@@ -165,6 +165,24 @@ int main() {
         RemoveDirectoryW(dir);
         wcscpy_s(g_dir, saved);
     }
+    {   // #123844: camera lines come from CamKi's export; none without CamKi, then real lines from the built ASI
+        std::vector<std::string> cam;
+        CameraLines(cam);
+        CHECK(cam.empty());
+        const char* asi = getenv("CAMKI_ASI");
+        if (asi && *asi) {
+            HMODULE m = LoadLibraryA(asi);  // no Nioh3.exe here: no hooks, the worker still records "no player" seconds
+            CHECK(m != nullptr);
+            Sleep(2500);
+            CameraLines(cam);
+            printf("camera lines: %zu, first: %s\n", cam.size(), cam.empty() ? "-" : cam[0].c_str());
+            CHECK(cam.size() >= 2 && cam.size() <= 30);
+            CHECK(cam[0].find("\"mod\":\"Camera\"") != std::string::npos && cam[0].find("CAM -") != std::string::npos);
+            CHECK(cam.back().find("no player") != std::string::npos);
+        } else {
+            printf("camera: CAMKI_ASI not set, export test skipped\n");
+        }
+    }
     printf("ALL PASSED: reportsend\n");
     return 0;
 }
