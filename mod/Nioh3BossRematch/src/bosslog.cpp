@@ -3110,11 +3110,17 @@ static bool FormFaceWrite(uint64_t cap, int ro, const float* r) {
 // up or down. Its physics body ([[seal+3B0]+30]+70, the controller that collides with the ground) is where it really stands, so that height
 // is tracked during the form: the follow ceiling is the higher of the start and the body, and the exit puts the player back on the body's
 // last ground height (start height only if the body was never readable). One rule for every core.
-struct FormFollowGroundState { uint64_t owner = 0; float y = 0; bool used = false; float bodyY = 0; bool bodyHave = false; };
+// TASK #138833 (human #138827): safe = last spot this press stood within 80 cm of the ground height (live yokai body, else start). A
+// Transform warps the player with 669AB8 (no collision), so a lunge can carry it under the map (44A82 live 11-26 3:07 pm: 735 m down).
+// Same rule for every core; [Spirit] FormMaxDropCm (0 = off).
+struct FormFollowGroundState { uint64_t owner = 0; float y = 0; bool used = false; float bodyY = 0; bool bodyHave = false;
+    float safe[3] = {}; bool haveSafe = false; int falls = 0; };
 FormFollowGroundState g_followGround;
 static bool FormSteerBodyPos(uint64_t seal, float* p);
 uint64_t ActorTableGlobal();
 static bool FormFollowGroundBody();  // defined after g_fh4
+std::atomic<int> g_formMaxDropCm{1000};
+std::atomic<ULONGLONG> g_formStickAt{0};  // last raw left-stick push past the XInput deadzone (read before FormBlockPad clears it)
 bool FormFollowWrite(uint64_t player, const float* target, bool* didWarp = nullptr) {
     const bool warped = g_fhWarp.load() && FormPinWarpCall(player,target);
     if (didWarp) *didWarp=warped;
@@ -3132,7 +3138,24 @@ void FormFollowGroundBegin(uint64_t player) {
         g_followGround = {player,
             g_pressSnap.player == player && g_pressSnap.t > 0 && Now() >= g_pressSnap.t && Now() - g_pressSnap.t <= 8.5
                 ? g_pressSnap.groundY : p[1], false};
-
+    if (g_followGround.owner) { memcpy(g_followGround.safe, p, 12); g_followGround.haveSafe = true; }
+}
+// TASK #138833: once per tick during a form. On the ground -> remember the spot. Fallen more than FormMaxDropCm under
+// the start height -> put the player back on the last ground spot (the yokai may keep going; the player does not).
+void FormFallGuard(uint64_t player, double now) {
+    const int drop = g_formMaxDropCm.load();
+    if (drop <= 0 || !player || player != g_followGround.owner) return;
+    float p[4] = {};
+    if (!Copy(p, player + 0x110, sizeof(p)) || !std::isfinite(p[0]) || !std::isfinite(p[1]) || !std::isfinite(p[2])) return;
+    // human #140988: the yokai walks up and down; its live body height is the ground (start height only without a body read)
+    const float ground = FormFollowGroundBody() ? g_followGround.bodyY : g_followGround.y;
+    if (std::fabs(p[1] - ground) <= 80.f) { memcpy(g_followGround.safe, p, 12); g_followGround.haveSafe = true; return; }
+    if (!g_followGround.haveSafe || p[1] >= ground - (float)drop) return;
+    float back[4] = { g_followGround.safe[0], g_followGround.safe[1], g_followGround.safe[2], p[3] };
+    const bool ok = FormFollowWrite(player, back);
+    if (g_followGround.falls++ < 3)
+        Log("FormFallGuard: player %.1f %.1f %.1f is %.0f cm under the ground -> back to %.1f %.1f %.1f ok=%d t=%.3f",
+            p[0], p[1], p[2], ground - p[1], back[0], back[1], back[2], ok, now);
 }
 bool FormFollowGroundTarget(uint64_t player, float* pos) {
     if (!player || player != g_followGround.owner || !std::isfinite(pos[0]) || !std::isfinite(pos[1]) || !std::isfinite(pos[2])) return false;
@@ -3158,13 +3181,19 @@ bool FormFollowGroundRestore(uint64_t player) {
         return true;
     }
     const float ground = g_followGround.bodyY;  // human #140988: where the yokai stands
-    if (std::fabs(before - ground) <= 80.f) {
+    // TASK #138833: more than FormMaxDropCm under the live yokai ground = under the map (pushed through a wall): X/Z back to the last
+    // spot the player stood on, not Y alone at an off-map X/Z.
+    const int drop = g_formMaxDropCm.load();
+    const bool fell = drop > 0 && g_followGround.haveSafe && before < ground - (float)drop;
+    if (!fell && std::fabs(before - ground) <= 80.f) {
         Log("FormFollow restore Y: player=%llX before=%.1f ground=%.1f (%s) start=%.1f dY=%.1f skipped (under 80)", (unsigned long long)player,
             before, ground, g_followGround.bodyHave ? "yokai body" : "start", g_followGround.y, before - ground);
         return true;
     }
-    pos[1] = ground; // exit puts the player on the yokai body's last ground height (start height only without a body read)
-    const bool changed = pos[1] != before;
+    if (fell) { memcpy(pos, g_followGround.safe, 12);
+        Log("FormFollow restore: fell %.0f cm -> last ground spot %.1f %.1f %.1f", ground - before, pos[0], pos[1], pos[2]); }
+    else pos[1] = ground; // exit puts the player on the yokai body's last ground height (start height only without a body read)
+    const bool changed = pos[1] != before || fell;
     const bool ok = !changed || FormFollowWrite(player,pos);
     Log("FormFollow restore Y: player=%llX before=%.1f restored=%.1f start=%.1f changed=%d ok=%d", (unsigned long long)player,
         before, pos[1], g_followGround.y, changed, ok);
@@ -3551,6 +3580,7 @@ DWORD WINAPI HkFormBlockPad(DWORD user, void* st) {
         WORD m = (WORD)g_fbMask.load(std::memory_order_relaxed);
         const bool trig = g_fbRT.load(std::memory_order_relaxed);
         bool ls = g_fbLS.load(std::memory_order_relaxed);
+        if (std::abs((int)s->pad.lx) > 7849 || std::abs((int)s->pad.ly) > 7849) g_formStickAt.store(GetTickCount64(), std::memory_order_relaxed);  // TASK #138833
         if (GetTickCount64() < g_fccPassUntil.load(std::memory_order_relaxed)) ls = false;  // human #122288 window: stick free; L3 eaten above (#122339)
         if ((s->pad.buttons & m) || (trig && (s->pad.rt || s->pad.lt)) || (ls && (s->pad.lx || s->pad.ly))) g_fbDropped.fetch_add(1, std::memory_order_relaxed);
         s->pad.buttons &= (WORD)~m;
@@ -5255,6 +5285,14 @@ static void FormSteerBoost(uint64_t player) {
     lt = now;
     const int spd = g_formSteerSpeed.load();
     if (fresh || (mul <= 1 && spd <= 0)) { lx = p[0]; lz = p[2]; return; }
+    // TASK #138833: boost only what the player steers. No stick/move key in the last 150 ms, or off the ground (falling or
+    // carried by the lunge) -> the game's own step stays x1. Before, a yokai push with no input was multiplied into walls.
+    const ULONGLONG tk = GetTickCount64();
+    const bool keys = (GetAsyncKeyState('W') | GetAsyncKeyState('A') | GetAsyncKeyState('S') | GetAsyncKeyState('D')) & 0x8000;
+    const bool steering = tk - g_formStickAt.load(std::memory_order_relaxed) < 150 || keys;
+    const float groundY = g_followGround.bodyHave ? g_followGround.bodyY : g_followGround.y;  // human #140988: the yokai may walk up/down
+    const bool grounded = player != g_followGround.owner || std::fabs(p[1] - groundY) <= 80.f;
+    if (!steering || !grounded) { lx = p[0]; lz = p[2]; return; }
     const float dx = p[0] - lx, dz = p[2] - lz;
     const float d = std::sqrt(dx * dx + dz * dz);
     if (!(d > 0.02f) || d > 250.f) { lx = p[0]; lz = p[2]; return; }
@@ -5904,6 +5942,7 @@ void FormHide4Tick(uint64_t player) {
                     }
                 } else if (fd == 1) FormFollow(player, g_fh4.seal);
                 else if (fd == 0) FormPin(player, g_fh4.seal);
+                FormFallGuard(player, now);  // TASK #138833: every core, every mode (follow, pin, steer)
                 Fh4KeepSeal();
             }  // timed: FH4perf ours= includes the pin + warp
         }
@@ -10252,6 +10291,8 @@ void Register(bool boss, bool rm, bool inv) {
     g_formSteerTravelCm.store(IniInt(L"Spirit", L"FormSteerTravelCm", 300));  // human #130619: moving yokai, not the 150 cm attack
     g_formSteerMove.store(IniInt(L"Spirit", L"FormSteerMove", 5));
     g_formSteerSpeed.store((std::clamp)(IniInt(L"Spirit", L"FormSteerSpeed", 1500), 0, 5000));  // TASK #139948  // human #130704: 5 = the stick moves the yokai five times as far
+    g_formMaxDropCm.store(IniInt(L"Spirit", L"FormMaxDropCm", 1000));  // TASK #138833: 0 = off
+    Log("FormMaxDropCm=%d", g_formMaxDropCm.load());
     Log("FormSteer=%d cm=%d travel=%d move=%d", g_formSteer.load(), g_formSteerCm.load(), g_formSteerTravelCm.load(), g_formSteerMove.load());
     {   // human #122288 crouch cancel window (ms, 0 = off) and the core count guard
         const int ms = IniInt(L"Spirit", L"FormCrouchCancel", 200);
