@@ -42,6 +42,10 @@
 #define SR_BOSSES 8
 #define SR_ACTS 192             // distinct move ids remembered per fight (more just stop counting)
 #define SR_HOLD_PCT 50          // [StyleMeter] ResultHoldPct (human 2026-11-26: 50 with rule 3; 2026-11-25 was 45)
+// human 2026-11-28: hidden Nioh rank (仁王), shown on the card only when earned: at least SR_NIOH_PCT % of the fight at SSS and
+// SR_NIOH_PTS final points (earned - lost). Worked out from the saved card's own fields, so older saved cards can show it too.
+#define SR_NIOH_PCT 80
+#define SR_NIOH_PTS 3000
 #define SR_HOLD_SSS_PCT 50      // [StyleMeter] ResultHoldPctSSS: % of the fight at SSS an SSS grade needs (other grades ResultHoldPct). human 2026-11-27: back to 50 (60 was too hard)
 #define SR_END_DELAY_MS 3000    // [StyleMeter] ResultEndDelayMs: wait after the last boss death for a next form
 #define SR_FORM_MS 1500         // [StyleMeter] ResultFormMs: a boss first seen this long after the fight went down is still its next form
@@ -248,6 +252,8 @@ static inline SrResult SrFinishTop(const SrFight* f, const SmState* s, int holdP
     for (int i = 0; i < f->nBoss; ++i) r.chr[i] = f->chr[i]; r.nChr = f->nBoss;
     return r;
 }
+static inline float SrFinalPts(const SrResult* r) { return r->earnedTotal - r->lostTotal; }
+static inline int SrNioh(const SrResult* r) { return r->pctAt[SM_RANKS - 1] >= (float)SR_NIOH_PCT && SrFinalPts(r) >= (float)SR_NIOH_PTS; }
 static inline SrResult SrFinishEx(const SrFight* f, const SmState* s, int holdPct, float hitPenaltyCenti) { return SrFinishTop(f, s, holdPct, holdPct, hitPenaltyCenti); }
 static inline SrResult SrFinish(const SrFight* f, const SmState* s, int holdPct) { return SrFinishEx(f, s, holdPct, 0); }
 // Per tick boss check. For each engaged boss: gone = no longer in the actor table, dead = death applied, hp0 = HP is 0 now (for a gone boss:
@@ -306,10 +312,10 @@ static inline int SrFmtPts(char* o, int n, const SrResult* r) {
 }
 // One log / card line of the counts.
 static inline int SrFmt(char* o, int n, const SrResult* r) {
-    return snprintf(o, n, "grade %s score %.2f (%.2f - %.2f for hits taken; held %s, next rank %.0f %%; average %.2f / raw %.2f, by average %s) peak %s | %.1f s, %d boss%s | moves %d, martial arts %u (%d different), ninjutsu %u, "
+    return snprintf(o, n, "grade %s%s score %.2f (%.2f - %.2f for hits taken; held %s, next rank %.0f %%; average %.2f / raw %.2f, by average %s) peak %s | %.1f s, %d boss%s | moves %d, martial arts %u (%d different), ninjutsu %u, "
         "soul cores %u, guardian spirit %u, weapon switches %u, style switches %u | hits %u, counters %u, block counters %u, burst breaks %u, dodges %u, deflects %u, displacements %u, crouch cancels %u, flux 1 %u, flux 2 %u, Ki pulses %u (%u perfect), hits taken %u, best combo %u, inputs %u (APM %.0f)"
         " | D %.0f%% C %.0f%% B %.0f%% A %.0f%% S %.0f%% SS %.0f%% SSS %.0f%%",
-        sm_rank_name[r->grade], r->score, r->rawScore, r->penalty, sm_rank_name[r->byHold], r->nextPct, r->avg, r->rawAvg, sm_rank_name[r->byAvg], sm_rank_name[r->peak], r->ms / 1000.0, r->bosses, r->bosses == 1 ? "" : "es",
+        sm_rank_name[r->grade], SrNioh(r) ? " (Nioh rank)" : "", r->score, r->rawScore, r->penalty, sm_rank_name[r->byHold], r->nextPct, r->avg, r->rawAvg, sm_rank_name[r->byAvg], sm_rank_name[r->peak], r->ms / 1000.0, r->bosses, r->bosses == 1 ? "" : "es",
         r->moves, r->n.maHits, r->maMoves, r->n.nins, r->n.souls, r->n.gsHits, r->n.swapHits, r->n.styles, r->n.hits, r->n.counters + r->n.counterAvoids, r->n.blockCounters, r->n.bursts, r->n.dodges, r->n.deflects, r->n.displaces, r->n.crouchCancels, r->n.flux1, r->n.flux2,
         r->n.kis, r->n.kiPerfects, r->n.damaged, r->comboBest, r->inputs, r->apm,
         r->pctAt[0], r->pctAt[1], r->pctAt[2], r->pctAt[3], r->pctAt[4], r->pctAt[5], r->pctAt[6]);
