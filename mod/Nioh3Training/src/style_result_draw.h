@@ -13,7 +13,7 @@
 #define SR_GOLD 0xC9B37Eu
 #define SR_LABEL 0xB9BEC6u
 #define SR_VALUE 0xF2E6C8u
-#define SR_NIOH_RGB 0xE8402Eu   // human 2026-11-28: Nioh rank red
+#define SR_NIOH_LINE 0xF0CF6Au  // human 2026-11-28: the Nioh rank's line under the score: gold (a positive colour), not red
 // Time-at-rank bar colours, D .. SSS: dull to hot, all distinct (the meter's own bar colours repeat at the top ranks).
 static const uint32_t sr_rank_rgb[SM_RANKS] = {0x7E7A73u, 0xB0703Cu, 0x9CA5B0u, 0xE0AE2Eu, 0xB8D4F0u, 0xE6C8EAu, 0xE8559Cu};  // the meter's rank colours, a little darker for the bar
 
@@ -65,6 +65,81 @@ static int SrFitPx(HDC ref, const char* s, int fpx, int weight, int maxW) {
     DeleteDC(dc); return fpx;
 }
 static void SrClock(char* o, int n, double ms) { const int s = (int)(ms / 1000.0 + 0.5); snprintf(o, n, "%d:%02d", s / 60, s % 60); }
+// human 2026-11-28: the hidden Nioh rank's letter, after the game's title look (not its art): "NIOH" in heavy brushed-silver capitals with a
+// dark rim over a red glow, 仁王 in white under it (Yu Gothic, then MS Gothic; no Japanese font = the English word alone). Drawn once into
+// the card's base (the card's own fade-in shows it).
+// Renders s white-on-black into a W x TH mask; returns its text width (0 = no listed font has every glyph).
+static int SrWideMask(HDC ref, uint32_t* tpx, HDC tdc, int TW, int TH, const wchar_t* s, const wchar_t* const* fonts, int nFonts, int charset, int weight, int spacing, int fpx) {
+    const int len = (int)wcslen(s); int w = 0; (void)ref;
+    for (int fi = 0; !w && fi < nFonts; ++fi) {
+        HFONT fn = CreateFontW(-fpx, 0, 0, 0, weight, 0, 0, 0, charset, 0, 0, ANTIALIASED_QUALITY, 0, fonts[fi]);
+        if (!fn) continue;
+        HGDIOBJ of = SelectObject(tdc, fn); WORD gi[16]; int have = len <= 16 && GetGlyphIndicesW(tdc, s, len, gi, GGI_MARK_NONEXISTING_GLYPHS) == (DWORD)len;
+        for (int i = 0; have && i < len; ++i) if (gi[i] == 0xFFFF) have = 0;
+        if (have) {
+            SetBkMode(tdc, TRANSPARENT); SetTextColor(tdc, RGB(255, 255, 255)); SetTextCharacterExtra(tdc, spacing);
+            SIZE sz = {0, 0}; GetTextExtentPoint32W(tdc, s, len, &sz);
+            memset(tpx, 0, (size_t)TW * TH * 4);
+            RECT rc = {0, 0, TW, TH}; DrawTextW(tdc, s, len, &rc, DT_LEFT | DT_TOP | DT_SINGLELINE | DT_NOPREFIX); GdiFlush();
+            w = (int)sz.cx - spacing; if (w < 1) w = 1;
+        }
+        SelectObject(tdc, of); DeleteObject(fn);
+    }
+    return w;
+}
+// brushed metal: light top, dark band under the middle, lighter again, dark foot; fine horizontal streaks
+static void SrMaskSilver(uint32_t* px, int W, int H, const uint32_t* tpx, int TW, int TH, int ox, int oy, int y0, int y1) {
+    for (int y = 0; y < TH; ++y) {
+        const int yy = oy + y; if (yy < 0 || yy >= H) continue;
+        float t = y1 > y0 ? (float)(y - y0) / (float)(y1 - y0) : 0.5f; if (t < 0.f) t = 0.f; if (t > 1.f) t = 1.f;
+        float v = t < 0.45f ? 236.f - 50.f * (t / 0.45f) : t < 0.6f ? 186.f + 40.f * ((t - 0.45f) / 0.15f) : 226.f - 96.f * ((t - 0.6f) / 0.4f);
+        for (int x = 0; x < TW; ++x) {
+            const unsigned cov = tpx[y * TW + x] & 0xFF; if (!cov) continue;
+            const int xx = ox + x; if (xx < 0 || xx >= W) continue;
+            unsigned hsh = (unsigned)(y * 2654435761u) ^ (unsigned)((x / 23) * 40503u); hsh ^= hsh >> 13; hsh *= 0x5bd1e995u; hsh ^= hsh >> 15;
+            float c = v + (float)((int)(hsh & 31) - 16) * 0.9f; if (c < 0.f) c = 0.f; if (c > 255.f) c = 255.f;
+            const unsigned cr = (unsigned)c, cg = (unsigned)(c * 0.99f), cb = (unsigned)(c * 1.02f > 255.f ? 255.f : c * 1.02f);
+            const unsigned sa = cov, inv = 255 - sa; uint32_t* d = &px[yy * W + xx]; const uint32_t dv = *d;
+            const unsigned r = cr * sa / 255 + ((dv >> 16) & 0xFF) * inv / 255, g = cg * sa / 255 + ((dv >> 8) & 0xFF) * inv / 255,
+                           b = cb * sa / 255 + (dv & 0xFF) * inv / 255, al = sa + (dv >> 24) * inv / 255;
+            *d = (al > 255 ? 255u : al) << 24 | (r > 255 ? 255u : r) << 16 | (g > 255 ? 255u : g) << 8 | (b > 255 ? 255u : b);
+        }
+    }
+}
+static void SrNiohDraw(HDC ref, uint32_t* px, int W, int H, int cx, int top, float k) {
+    static const wchar_t* const kLatin[] = {L"Arial Black", L"Impact", L"Georgia"};
+    static const wchar_t* const kJp[] = {L"Yu Gothic UI", L"Yu Gothic", L"MS Gothic"};
+    static const wchar_t kNi[] = {0x4EC1, 0x738B, 0};  // 仁王
+    const int fpx = (int)(92 * k), TH = (int)(fpx * 1.45f) + 2, TW = W;
+    BITMAPINFO bi; memset(&bi, 0, sizeof bi);
+    bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = TW; bi.bmiHeader.biHeight = -TH;
+    bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
+    uint32_t* tpx = 0; HDC tdc = CreateCompatibleDC(ref);
+    HBITMAP tb = tdc ? CreateDIBSection(tdc, &bi, DIB_RGB_COLORS, (void**)&tpx, 0, 0) : 0;
+    HGDIOBJ ob = tb ? SelectObject(tdc, tb) : 0;
+    if (tb && tpx) {
+        int w = SrWideMask(ref, tpx, tdc, TW, TH, L"NIOH", kLatin, 3, DEFAULT_CHARSET, FW_HEAVY, (int)(3 * k), fpx);
+        if (w) {
+            const int ox = cx - w / 2, o = fpx / 32 + 1;
+            for (int r = 6; r >= 1; --r) for (int d = 0; d < 16; ++d) {  // red glow behind, hotter near the letters
+                const float an = d * 0.3926991f, rr = r * 6.f * k;
+                SmMaskOver(px, W, H, tpx, TW, TH, ox + (int)(rr * cosf(an)), top + (int)(rr * sinf(an)) - (int)(r * 2 * k), r <= 2 ? 0xF04A1Eu : r <= 4 ? 0xC0241Au : 0x7A100Cu, 0.075f);
+            }
+            for (int dy = -2; dy <= 2; ++dy) for (int dx = -2; dx <= 2; ++dx) if (dx || dy) SmMaskOver(px, W, H, tpx, TW, TH, ox + dx * o, top + dy * o, 0x0A0806u, 0.8f);
+            SrMaskSilver(px, W, H, tpx, TW, TH, ox, top, (int)(fpx * 0.28f), (int)(fpx * 1.05f));
+        }
+        const int kf = (int)(50 * k), ktop = top + (int)(100 * k);
+        w = SrWideMask(ref, tpx, tdc, TW, TH, kNi, kJp, 3, SHIFTJIS_CHARSET, FW_HEAVY, (int)(12 * k), kf);
+        if (w) {
+            const int ox = cx - w / 2, o = kf / 22 + 1;
+            for (int dy = -2; dy <= 2; ++dy) for (int dx = -2; dx <= 2; ++dx) if (dx || dy) SmMaskOver(px, W, H, tpx, TW, TH, ox + dx * o, ktop + dy * o, 0x0A0806u, 0.8f);
+            SmMaskOver(px, W, H, tpx, TW, TH, ox, ktop, 0xF6F3EEu, 1.f);
+        }
+    }
+    if (ob) SelectObject(tdc, ob);
+    if (tb) DeleteObject(tb);
+    if (tdc) DeleteDC(tdc);
+}
 // The static part of the card (panel, texts, bar): everything but the grade letter.
 static void SrComposeBase(HDC ref, uint32_t* px, const SrGeo* g, const SrResult* r) {
     const int W = g->w, H = g->h; const float k = g->k;
@@ -87,6 +162,7 @@ static void SrComposeBase(HDC ref, uint32_t* px, const SrGeo* g, const SrResult*
         SrText(ref, px, W, H, "Final points", W - SRX(102), SRX(112), SRX(16), FW_NORMAL, 0, 1, SR_LABEL);
         SrText(ref, px, W, H, fp, W - SRX(102), SRX(134), SRX(34), FW_BOLD, 0, 1, SR_VALUE);
     }
+    if (SrNioh(r)) SrNiohDraw(ref, px, W, H, W / 2 - SRX(20), SRX(70), k);  // human 2026-11-28: hidden Nioh rank
     // score line under the letter
     char b[160], t[24]; SrClock(t, sizeof t, r->ms);
     snprintf(b, sizeof b, "Score %.2f / 7     Peak %s     Fight %s%s%s", r->score, sm_rank_name[r->peak], t, r->note[0] ? "     " : "",
@@ -105,7 +181,7 @@ static void SrComposeBase(HDC ref, uint32_t* px, const SrGeo* g, const SrResult*
     else if (r->grade < SM_RANKS - 1) snprintf(b, sizeof b, "Next: average %d.00", r->grade + 1);
     else if (r->score >= 6.995f) snprintf(b, sizeof b, "Heavenly");
     else snprintf(b, sizeof b, "SSS for %.0f%% of the fight", r->nextPct);
-    SrText(ref, px, W, H, b, W / 2, SRX(320), SRX(16), nioh ? FW_BOLD : FW_NORMAL, 1, 1, nioh ? SR_NIOH_RGB : hitCost ? 0xE6A050u : SR_LABEL);
+    SrText(ref, px, W, H, b, W / 2, SRX(320), SRX(16), nioh ? FW_BOLD : FW_NORMAL, 1, 1, nioh ? SR_NIOH_LINE : hitCost ? 0xE6A050u : SR_LABEL);
     // time at each rank: one bar split by share, then a legend row
     const int bx = SRX(40), bw = W - 2 * bx, by = SRX(352), bh = SRX(16) > 4 ? SRX(16) : 4;
     SrFill(px, W, H, bx - 1, by - 1, bw + 2, bh + 2, 0x000000u, 200);
@@ -209,51 +285,13 @@ static void SrComposeBreakdown(HDC ref, uint32_t* px, const SrGeo* g, const SrRe
     SrText(ref, px, W, H, "D-pad / arrows: back to the rank     A / Enter: close", W / 2, SRX(658 + (SR_STAT_ROWS - 8) * 28), SRX(15), FW_NORMAL, 1, 1, 0x8A8F96u);
 #undef SRX
 }
-// human 2026-11-28: the hidden Nioh rank's letter, 仁王 in a heavy Japanese font (Yu Gothic, then MS Gothic). A dark rim, the red body and
-// a thin gold edge, fading in. Returns 0 when no font has the two kanji (the caller draws "NIOH" instead).
-static int SrNiohDraw(HDC ref, uint32_t* px, int W, int H, int cx, int top, int fpx, float a) {
-    static const wchar_t kNi[] = {0x4EC1, 0x738B, 0};  // 仁王
-    static const wchar_t* const kFonts[] = {L"Yu Gothic UI", L"Yu Gothic", L"MS Gothic"};
-    const int TH = (int)(fpx * 1.35f) + 2, TW = W;
-    BITMAPINFO bi; memset(&bi, 0, sizeof bi);
-    bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = TW; bi.bmiHeader.biHeight = -TH;
-    bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
-    uint32_t* tpx = 0; HDC tdc = CreateCompatibleDC(ref); int ok = 0;
-    HBITMAP tb = tdc ? CreateDIBSection(tdc, &bi, DIB_RGB_COLORS, (void**)&tpx, 0, 0) : 0;
-    HGDIOBJ ob = tb ? SelectObject(tdc, tb) : 0;
-    for (unsigned fi = 0; tb && tpx && !ok && fi < sizeof kFonts / sizeof kFonts[0]; ++fi) {
-        HFONT fn = CreateFontW(-fpx, 0, 0, 0, FW_HEAVY, 0, 0, 0, SHIFTJIS_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, kFonts[fi]);
-        if (!fn) continue;
-        HGDIOBJ of = SelectObject(tdc, fn); WORD gi[2] = {0xFFFF, 0xFFFF};
-        if (GetGlyphIndicesW(tdc, kNi, 2, gi, GGI_MARK_NONEXISTING_GLYPHS) == 2 && gi[0] != 0xFFFF && gi[1] != 0xFFFF) {
-            SetBkMode(tdc, TRANSPARENT); SetTextColor(tdc, RGB(255, 255, 255));
-            SIZE sz = {0, 0}; GetTextExtentPoint32W(tdc, kNi, 2, &sz);
-            memset(tpx, 0, (size_t)TW * TH * 4);
-            RECT rc = {0, 0, TW, TH}; DrawTextW(tdc, kNi, 2, &rc, DT_LEFT | DT_TOP | DT_SINGLELINE | DT_NOPREFIX); GdiFlush();
-            const int ox = cx - (int)sz.cx / 2, o = fpx / 28 + 1;
-            for (int dy = -2; dy <= 2; ++dy) for (int dx = -2; dx <= 2; ++dx) if (dx || dy) SmMaskOver(px, W, H, tpx, TW, TH, ox + dx * o, top + dy * o, 0x000000, 0.55f * a);
-            SmMaskOver(px, W, H, tpx, TW, TH, ox + o, top + 2 * o, 0x5A0A08, a);        // deep red drop
-            SmMaskOver(px, W, H, tpx, TW, TH, ox - 1, top - 1, 0xE9C77A, a);           // gold edge
-            SmMaskOver(px, W, H, tpx, TW, TH, ox, top, SR_NIOH_RGB, a);               // red body
-            ok = 1;
-        }
-        SelectObject(tdc, of); DeleteObject(fn);
-    }
-    if (ob) SelectObject(tdc, ob);
-    if (tb) DeleteObject(tb);
-    if (tdc) DeleteDC(tdc);
-    return ok;
-}
 // One card frame: the grade letter on its own transparent layer (the meter's rank-up motions tint / clear rects around the letter and
 // assume nothing is under it), then that layer over the base. ageMs = ms since the card appeared: the meter's motion for the grade plays once.
 static void SrComposeFrame(HDC mem, uint32_t* px, const uint32_t* base, const SrGeo* g, const SrResult* r, double ageMs) {
     const int n = g->w * g->h;
     memset(px, 0, (size_t)n * 4);
-    if (SrNioh(r)) {
-        const float a = ageMs < SR_FADE_IN_MS * 2 ? (float)(ageMs / (SR_FADE_IN_MS * 2)) : 1.f;
-        if (!SrNiohDraw(mem, px, g->w, g->h, g->w / 2, (int)(70 * g->k), (int)(150 * g->k), a))
-            SrText(mem, px, g->w, g->h, "NIOH", g->w / 2, (int)(96 * g->k), (int)(120 * g->k), FW_HEAVY, 0, 1, SR_NIOH_RGB);
-    } else if (!g_sm_atlas_dc) SrText(mem, px, g->w, g->h, sm_rank_name[r->grade], g->w / 2, (int)(80 * g->k), (int)(160 * g->k), FW_HEAVY, 1, 1, 0xE64430u);
+    if (SrNioh(r)) {}  // human 2026-11-28: the Nioh rank's letter is in the base (SrComposeBase)
+    else if (!g_sm_atlas_dc) SrText(mem, px, g->w, g->h, sm_rank_name[r->grade], g->w / 2, (int)(80 * g->k), (int)(160 * g->k), FW_HEAVY, 1, 1, 0xE64430u);
     else {
         int mlw, mlh, mww, mwh; SmAtlasMax(&mlw, &mlh, &mww, &mwh);
         const float unit = g->k, kl = 180.f * g->k / (float)mlh, mid = g->w / 2.f, rowBottom = 72.f * g->k + mlh * kl;
