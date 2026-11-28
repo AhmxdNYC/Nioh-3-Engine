@@ -7246,6 +7246,11 @@ struct SealTailHitWatch {
     std::set<uint64_t> previous;
     double lastNew = -100;
     std::set<uint64_t> clusterOwners;
+    // Human #145719 (TASK #145723): a CERTAIN data count whose chain is cut (Yasha 5B402: C53 3 timed bursts, finish link to C54 outside
+    // the file). The tail counts only while the seal plays an action of that mapped chain (or idle); once it plays an action the map does
+    // not name (C54, the projectile throw that held the form 3.8 s), later bursts are that follow-up attack, not this form's count.
+    bool chainCap = false, leftChain = false;
+    SdhResult map;
 };
 std::vector<SealTailHitWatch> g_tailHitWatches;
 // TASK #142938: Rd as a plain callback for HitOwnerChar (shared/hit_owner.h).
@@ -7316,13 +7321,23 @@ void SealTailHitTick() {
             if (!w.previous.count(o)) { ++fresh; freshOwners.insert(owner); }
         }
         w.appearance.swap(remaining);
+        if (w.chainCap && !w.leftChain && present > 0) {  // TASK #145723
+            SieSample ts; SieRead(w.seal, ts);
+            if (SdhNeedsRemap(true, w.map, ts.act)) {
+                w.leftChain = true;
+                Log("SealTailHits core %X: seal plays act %X outside its certain cut chain at +%.3f - later bursts are not this form's count (%d so far)",
+                    w.sid, ts.act, now - w.sess, w.bursts);
+            }
+        }
         const bool newSource = std::any_of(freshOwners.begin(),freshOwners.end(),[&](uint64_t owner){return !w.clusterOwners.count(owner);});
         const bool newCluster = fresh && (now >= w.lastNew + 0.150 || newSource);
         if (newCluster) w.clusterOwners.clear();
         w.clusterOwners.insert(freshOwners.begin(),freshOwners.end());
         if (fresh) w.lastNew = now;
         w.previous.swap(current);
-        if (newCluster) {
+        if (newCluster && w.leftChain) {
+            Log("SealTailHits core %X: post-exit burst at +%.3f outside the mapped chain, not counted (diagnostic only)", w.sid, now - w.sess);
+        } else if (newCluster) {
             ++w.bursts;
             // Post-exit effects/actor reuse are diagnostic only, never training data.
             Log("SealTailHits core %X: post-exit burst %d at +%.3f (diagnostic only)",w.sid,w.bursts,now-w.sess);
@@ -7544,7 +7559,17 @@ void SealEndOnHitTick() {
             Log("SealEndFrame core %X: seal left act %X for %X at f%.1f before f%d - live count decides (burst %d/%d) t=%.3f", sid, lastAct, es.act, es.f, efFrame,
                 bursts, want, now);
         }
-        frameDue = efReachT >= 0 && now - efReachT >= (exitAtLastHitMs > 0 ? exitAtLastHitMs : 0) / 1000.0;
+        // TASK #145804 (pc2 #145767, Main PC 83-run 13:25/13:26: A2ACB and CEF83 'NO HITS' every use): bound in C53, map 'C53 > idle' with
+        // one window f20..f900; the frame exit fired at f20 with 0/1 live bursts and SealEndMinMs held it, then the seal played C56 (not
+        // in the map, its real hit window f65) and the hold ended the form before that hit. Once the seal plays an action the map does not
+        // name before the live count reaches the wanted count, the reached frame proves nothing: the live count (and the map SealExitZero
+        // rebuilds from the live action) decides, as when the seal leaves before the frame. Of 24 frame-exit cores in that run only these 2.
+        if (efReachT >= 0 && !efMissed && bursts < want && SdhNeedsRemap(shapeOk, shape, es.act)) {
+            efMissed = true; efReachT = -1;
+            Log("SealEndFrame core %X: seal plays act %X outside the mapped chain before its hit (burst %d/%d) - frame exit dropped, live count decides t=%.3f",
+                sid, es.act, bursts, want, now - sess);
+        }
+        frameDue = !efMissed && efReachT >= 0 && now - efReachT >= (exitAtLastHitMs > 0 ? exitAtLastHitMs : 0) / 1000.0;
     }
     const bool frameRule = efFrame >= 0 && !efMissed;
     // TASK #135613: a count that is not a certain data count (sdh.fromData) is low-confidence: its hit-N exit waits for
@@ -7961,6 +7986,7 @@ void SealEndOnHitTick() {
         watch.started = now; watch.bursts = watch.atExit = bursts; watch.open = open; watch.atkOnly = atkOnly; watch.census = censusComplete;
         for (const auto& a : appearance) watch.appearance.emplace(a.first, a.second.owner);
         watch.kids = sources;
+        watch.chainCap = shapeOk && shape.certain() && shape.cut; watch.map = shape;  // TASK #145723
         g_tailHitWatches.push_back(watch);
         Log("SealTailHits core %X: watching after ghost exit from burst %d until despawn", sid, bursts);
         g_tailT0.store(now);

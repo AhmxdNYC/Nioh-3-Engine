@@ -51,9 +51,12 @@ struct SdhResult {
     // TASK #141595 (regression risk in f939ac13): the last source action holds a damaging UNTIMED row (fired by a spawned object, no frame
     // of its own). Its frame says nothing about when that row can still hit, so that action is done only once the seal has LEFT it.
     bool srcUntimed = false;
-    // TASK #141195: a cut chain is never certain - the next action is outside the file and can still hit (live 02:29 Yasha 5B402:
-    // data 3, chain cut after C53, 4 live bursts every use). Before this the 3 counted as certain and, with nothing learned, ended the form at hit 3.
-    bool certain() const { return bursts > 0 && !untimed && !spawns && !cut; }
+    // TASK #141195 made a cut chain never certain (Yasha 5B402: data 3, chain cut after C53, 4 live bursts). Human #145719 (TASK #145723)
+    // reverted it: with the count not certain the form learned every burst up to the yokai's own end, including the chained action's
+    // projectile (6 bursts, form held 3.8 s), the idle time he does not want. A cut chain counts as certain again: the form ends at the
+    // bound action's last burst (a later live burst seen before the despawn still raises the learned count via the tail watch).
+    // The 0 ms proofs below keep their own !cut checks.
+    bool certain() const { return bursts > 0 && !untimed && !spawns; }
 };
 
 static inline uint16_t SdhU16(const uint8_t* p, int o) { uint16_t v; memcpy(&v, p + o, 2); return v; }

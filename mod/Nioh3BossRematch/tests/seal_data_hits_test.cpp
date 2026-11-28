@@ -27,10 +27,10 @@ int main() {
     a[1].ev[1] = 0xFFFF;
     Row(h3, 0xFFFF, 0xFFFF, 30); a[3].hb = h3.data(); a[3].nhb = 1; a[2].next = 0x100;  // untimed damaging row: not certain
     r = SdhCount(a, 4, 0xC52); assert(r.untimed == 1 && !r.certain() && r.chain == 4);
-    {   // TASK #141195 Yasha 5B402 (live 02:29): bound in C53 with 3 bursts, finish link to an action outside the file -> cut, not certain
+    {   // TASK #141195 Yasha 5B402 (live 02:29): bound in C53 with 3 bursts, finish link to an action outside the file -> cut, certain (#145723)
         std::vector<uint8_t> y; Row(y, 20, 26, 50); Row(y, 30, 40, 50); Row(y, 45, 60, 50);
         SdhAction ya[2]; ya[0].id = 0xC53; ya[0].next = 0xC54; ya[0].hb = y.data(); ya[0].nhb = 3; ya[1].id = 0x200; ya[1].next = 0x200;
-        SdhResult yr = SdhCount(ya, 2, 0xC53); assert(yr.bursts == 3 && yr.cut && !yr.certain());
+        SdhResult yr = SdhCount(ya, 2, 0xC53); assert(yr.bursts == 3 && yr.cut && yr.certain());  // human #145719: cut is certain again
         ya[0].next = 0xFFFF; yr = SdhCount(ya, 2, 0xC53); assert(yr.bursts == 3 && !yr.cut && yr.certain());  // chain ends in the file: certain
     }
     r = SdhCount(a, 4, 0x999); assert(r.chain == 0 && !r.certain() && r.firstIdx == -1 && r.lastIdx == -1);  // unknown start
