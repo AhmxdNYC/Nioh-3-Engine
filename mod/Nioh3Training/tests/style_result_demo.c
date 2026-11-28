@@ -33,6 +33,7 @@ int main(int argc, char** argv) {
     const char* out = argc > 1 ? argv[1] : "build/result_demo";
     CreateDirectoryA(out, 0);
     if (!SmAtlasLoad()) { printf("atlas failed\n"); return 1; }
+    if (argc > 2) snprintf(g_sr_logo_file, sizeof g_sr_logo_file, "%s", argv[2]);  // human 2026-11-28: a Nioh rank picture to preview
     static const float tA[SM_RANKS] = {8, 14, 30, 50, 40, 12, 3}, gA[SM_RANKS] = {.5f, .5f, .6f, .6f, .5f, .5f, .4f};   // a good fight: ~A
     static const float tB[SM_RANKS] = {70, 10, 5, 5, 5, 10, 40}, gB[SM_RANKS] = {0, .5f, .5f, .5f, .5f, .5f, .9f};      // bursty: held back
     static const float tC[SM_RANKS] = {4, 4, 4, 5, 6, 8, 160}, gC[SM_RANKS] = {.5f, .5f, .5f, .5f, .5f, .5f, 1.f};      // SSS

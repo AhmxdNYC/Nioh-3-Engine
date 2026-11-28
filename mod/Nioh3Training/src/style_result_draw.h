@@ -106,7 +106,80 @@ static void SrMaskSilver(uint32_t* px, int W, int H, const uint32_t* tpx, int TW
         }
     }
 }
+// human 2026-11-28: an optional picture for the Nioh rank: <game>\Nioh3Training_niohrank.png (not shipped: the player's own file). A
+// black background is keyed out (alpha = brightest channel), a transparent PNG is used as it is; dark borders are cropped. Loaded once.
+static char g_sr_logo_file[MAX_PATH];     // empty = the game folder's Nioh3Training_niohrank.png (the demo sets its own)
+static uint32_t* g_sr_logo; static int g_sr_logo_w, g_sr_logo_h, g_sr_logo_tried;
+static void SrLogoLoad(void) {
+    if (g_sr_logo_tried) return; g_sr_logo_tried = 1;
+    char path[MAX_PATH];
+    if (g_sr_logo_file[0]) snprintf(path, sizeof path, "%s", g_sr_logo_file);
+    else { GetModuleFileNameA(0, path, sizeof path); char* sl = strrchr(path, '\\'); if (sl) sl[1] = 0; strncat(path, "Nioh3Training_niohrank.png", sizeof path - strlen(path) - 1); }
+    if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) return;
+    wchar_t wp[MAX_PATH]; MultiByteToWideChar(CP_ACP, 0, path, -1, wp, MAX_PATH);
+    typedef HRESULT (WINAPI *CoInitFn)(LPVOID, DWORD);
+    typedef HRESULT (WINAPI *CoCreateFn)(REFCLSID, LPUNKNOWN, DWORD, REFIID, LPVOID*);
+    HMODULE ole = LoadLibraryW(L"ole32.dll");
+    CoInitFn coInit = ole ? (CoInitFn)(void*)GetProcAddress(ole, "CoInitializeEx") : 0;
+    CoCreateFn coCreate = ole ? (CoCreateFn)(void*)GetProcAddress(ole, "CoCreateInstance") : 0;
+    if (!coInit || !coCreate) return;
+    coInit(0, COINIT_MULTITHREADED);
+    IWICImagingFactory* f = 0; IWICBitmapDecoder* dec = 0; IWICBitmapFrameDecode* fr = 0; IWICFormatConverter* cv = 0; UINT w = 0, h = 0;
+    HRESULT hr = coCreate(&SM_CLSID_WICImagingFactory, 0, CLSCTX_INPROC_SERVER, &SM_IID_IWICImagingFactory, (LPVOID*)&f);
+    if (SUCCEEDED(hr)) hr = IWICImagingFactory_CreateDecoderFromFilename(f, wp, 0, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &dec);
+    if (SUCCEEDED(hr)) hr = IWICBitmapDecoder_GetFrame(dec, 0, &fr);
+    if (SUCCEEDED(hr)) hr = IWICImagingFactory_CreateFormatConverter(f, &cv);
+    if (SUCCEEDED(hr)) hr = IWICFormatConverter_Initialize(cv, (IWICBitmapSource*)fr, &SM_GUID_PBGRA, WICBitmapDitherTypeNone, 0, 0.0, WICBitmapPaletteTypeCustom);
+    if (SUCCEEDED(hr)) hr = IWICFormatConverter_GetSize(cv, &w, &h);
+    uint32_t* buf = 0;
+    if (SUCCEEDED(hr) && w > 0 && h > 0 && w <= 4096 && h <= 4096 && (buf = (uint32_t*)malloc((size_t)w * h * 4)) != 0) {
+        hr = IWICFormatConverter_CopyPixels(cv, 0, w * 4, w * 4 * h, (BYTE*)buf);
+        if (FAILED(hr)) { free(buf); buf = 0; }
+    }
+    if (cv) IWICFormatConverter_Release(cv);
+    if (fr) IWICBitmapFrameDecode_Release(fr);
+    if (dec) IWICBitmapDecoder_Release(dec);
+    if (f) IWICImagingFactory_Release(f);
+    if (!buf) { Log("STYLE RESULT: Nioh rank picture %s not decoded (hr %08lX): drawn letters instead", path, (unsigned long)hr); return; }
+    int opaque = 1; for (size_t i = 0; i < (size_t)w * h && opaque; ++i) if ((buf[i] >> 24) < 250) opaque = 0;
+    int x0 = (int)w, y0 = (int)h, x1 = -1, y1 = -1;
+    for (int y = 0; y < (int)h; ++y) for (int x = 0; x < (int)w; ++x) {
+        uint32_t* q = &buf[(size_t)y * w + x];
+        if (opaque) { unsigned r = (*q >> 16) & 0xFF, g = (*q >> 8) & 0xFF, b = *q & 0xFF, m = r > g ? r : g; if (b > m) m = b;
+                      m = m <= 12 ? 0 : (m - 12) * 255 / 243; *q = m << 24 | (r < m ? r : m) << 16 | (g < m ? g : m) << 8 | (b < m ? b : m); }
+        if ((*q >> 24) > 24) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
+    if (x1 < x0) { free(buf); return; }
+    const int cw = x1 - x0 + 1, ch = y1 - y0 + 1; uint32_t* c = (uint32_t*)malloc((size_t)cw * ch * 4);
+    if (c) for (int y = 0; y < ch; ++y) memcpy(c + (size_t)y * cw, buf + (size_t)(y + y0) * w + x0, (size_t)cw * 4);
+    free(buf); if (!c) return;
+    g_sr_logo = c; g_sr_logo_w = cw; g_sr_logo_h = ch;
+    Log("STYLE RESULT: Nioh rank picture %s (%ux%u, %s, cropped to %dx%d)", path, w, h, opaque ? "black keyed out" : "own alpha", cw, ch);
+}
+// the picture scaled (box filter) to fit bw x bh, centred on cx, top at y; premultiplied over
+static int SrLogoDraw(uint32_t* px, int W, int H, int cx, int y, int bw, int bh) {
+    SrLogoLoad(); if (!g_sr_logo) return 0;
+    float sc = (float)bw / g_sr_logo_w; if ((float)bh / g_sr_logo_h < sc) sc = (float)bh / g_sr_logo_h;
+    const int ow = (int)(g_sr_logo_w * sc), oh = (int)(g_sr_logo_h * sc), ox = cx - ow / 2; if (ow < 1 || oh < 1) return 0;
+    for (int j = 0; j < oh; ++j) {
+        const int yy = y + j; if (yy < 0 || yy >= H) continue;
+        const int sy0 = (int)(j / sc), sy1 = (int)((j + 1) / sc) > sy0 ? (int)((j + 1) / sc) : sy0 + 1;
+        for (int i = 0; i < ow; ++i) {
+            const int xx = ox + i; if (xx < 0 || xx >= W) continue;
+            const int sx0 = (int)(i / sc), sx1 = (int)((i + 1) / sc) > sx0 ? (int)((i + 1) / sc) : sx0 + 1;
+            unsigned a = 0, r = 0, g = 0, b = 0, n = 0;
+            for (int sy = sy0; sy < sy1 && sy < g_sr_logo_h; ++sy) for (int sx = sx0; sx < sx1 && sx < g_sr_logo_w; ++sx) {
+                const uint32_t q = g_sr_logo[(size_t)sy * g_sr_logo_w + sx]; a += q >> 24; r += (q >> 16) & 0xFF; g += (q >> 8) & 0xFF; b += q & 0xFF; ++n; }
+            if (!n) continue; a /= n; r /= n; g /= n; b /= n; if (!a) continue;
+            uint32_t* d = &px[yy * W + xx]; const uint32_t dv = *d; const unsigned inv = 255 - a;
+            const unsigned rr = r + ((dv >> 16) & 0xFF) * inv / 255, gg = g + ((dv >> 8) & 0xFF) * inv / 255, bb = b + (dv & 0xFF) * inv / 255, al = a + (dv >> 24) * inv / 255;
+            *d = (al > 255 ? 255u : al) << 24 | (rr > 255 ? 255u : rr) << 16 | (gg > 255 ? 255u : gg) << 8 | (bb > 255 ? 255u : bb);
+        }
+    }
+    return 1;
+}
 static void SrNiohDraw(HDC ref, uint32_t* px, int W, int H, int cx, int top, float k) {
+    if (SrLogoDraw(px, W, H, cx, top - (int)(8 * k), (int)(400 * k), (int)(196 * k))) return;  // the player's own picture
     static const wchar_t* const kLatin[] = {L"Arial Black", L"Impact", L"Georgia"};
     static const wchar_t* const kJp[] = {L"Yu Gothic UI", L"Yu Gothic", L"MS Gothic"};
     static const wchar_t kNi[] = {0x4EC1, 0x738B, 0};  // 仁王
