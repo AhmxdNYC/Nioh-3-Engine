@@ -357,8 +357,16 @@ static void Apm(void) {
     char b[900]; SrFmt(b, sizeof b, &r); CHECK(strstr(b, "inputs 150 (APM 300)") != 0);
     f.ending = 1; SrInputs(&f, 4, 10); CHECK(f.inputs == 150);  // end wait: not counted
 }
+// human 2026-11-28: hidden Nioh rank = 80 %+ of the fight at SSS and 3000+ final points (earned - lost); both needed.
+static void NiohRank(void) {
+    SrResult r; memset(&r, 0, sizeof r);
+    r.pctAt[SM_RANKS - 1] = 80.f; r.earnedTotal = 3500.f; r.lostTotal = 500.f; CHECK(SrFinalPts(&r) == 3000.f && SrNioh(&r));
+    r.lostTotal = 501.f; CHECK(!SrNioh(&r));                       // 2999 points
+    r.lostTotal = 0.f; r.pctAt[SM_RANKS - 1] = 79.9f; CHECK(!SrNioh(&r));  // not enough SSS
+    r.pctAt[SM_RANKS - 1] = 100.f; r.earnedTotal = 0.f; CHECK(!SrNioh(&r));
+}
 int main(void) {
-    HitPenalty(); GradeScore();
+    NiohRank(); HitPenalty(); GradeScore();
     DodgeDeflectCounter(); HalfAndHalf(); ShortBurst(); HoldRule(); SssIsHard(); NoClearTime(); Lifecycle(); Counts();
     Gauntlet(); Duo(); SecondForm(); Teardown(); PictureScroll(); Apm();
     printf("style_result_test: all %d checks passed\n", g_checks);
