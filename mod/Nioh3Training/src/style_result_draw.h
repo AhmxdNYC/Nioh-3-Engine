@@ -242,21 +242,24 @@ static void SrComposeBase(HDC ref, uint32_t* px, const SrGeo* g, const SrResult*
     SrFill(px, W, H, SRX(40), SRX(58), W - SRX(80), 1, 0xA89A6Cu, 140);
     {   // human 2026-11-28: final points (earned - lost, as page 2) beside the letter
         char fp[32]; snprintf(fp, sizeof fp, "%.0f", SrFinalPts(r) > 0.f ? SrFinalPts(r) : 0.f);
-        SrText(ref, px, W, H, "Final points", W - SRX(102), SRX(112), SRX(16), FW_NORMAL, 0, 1, SR_LABEL);
+        SrText(ref, px, W, H, "Final Points", W - SRX(102), SRX(112), SRX(16), FW_NORMAL, 0, 1, SR_LABEL);
         SrText(ref, px, W, H, fp, W - SRX(102), SRX(134), SRX(34), FW_BOLD, 0, 1, SR_VALUE);
     }
     if (SrNioh(r)) SrNiohDraw(ref, px, W, H, W / 2 - SRX(20), SRX(70), k);  // human 2026-11-28: hidden Nioh rank
     // score line under the letter
     char b[160], t[24]; SrClock(t, sizeof t, r->ms);
     snprintf(b, sizeof b, "Score %.2f / 7     Peak %s     Fight %s%s%s", r->score, sm_rank_name[r->peak], t, r->note[0] ? "     " : "",
-             r->note[0] ? r->note : r->place == 1 ? "     New best!" : r->place == 2 ? "     2nd best" : r->place == 3 ? "     3rd best" : "");  // human 2026-11-26: the grade score, not the average; its place in the boss's best scores
+             r->note[0] ? r->note : r->place == 1 ? "     New Best!" : r->place == 2 ? "     2nd Best" : r->place == 3 ? "     3rd Best" : "");  // human 2026-11-26: the grade score, not the average; its place in the boss's best scores
     SrText(ref, px, W, H, b, W / 2, SRX(266), SrFitPx(ref, b, SRX(21), FW_NORMAL, W - SRX(40)), FW_NORMAL, 0, 1, SR_VALUE);
     if (r->n.damaged == 0) snprintf(b, sizeof b, "No hits taken: no penalty");
     else snprintf(b, sizeof b, "Style %.2f  \x96 %.2f for %u hit%s taken", r->rawScore, r->penalty, r->n.damaged, r->n.damaged == 1 ? "" : "s");
     SrText(ref, px, W, H, b, W / 2, SRX(296), SRX(17), FW_BOLD, 0, 1, r->n.damaged == 0 ? 0x9FD49Au : 0xE08A7Au);
     const int hitCost = r->hold > 0 && r->grade < r->byHold;  // the hits took the grade below the rank that was held
     const int nioh = SrNioh(r);  // human 2026-11-28: the hidden rank says how it was earned
-    if (nioh) snprintf(b, sizeof b, "Nioh rank: %d%%+ of the fight at SSS, %d+ points, %d+ moves", SR_NIOH_PCT, SR_NIOH_PTS, SR_NIOH_MOVES);
+    const int capped = !nioh && r->hold > 0 && SrHitCapped(r);  // human 2026-11-29: hits taken capped the grade
+    if (nioh) snprintf(b, sizeof b, "Nioh rank: %d%%+ at SSS, %d+ points, %d+ moves, no hits or repeats", SR_NIOH_PCT, SR_NIOH_PTS, SR_NIOH_MOVES);
+    else if (capped && r->grade == 3) snprintf(b, sizeof b, "Hit %u times: S and up allow 1 hit at most", r->n.damaged);
+    else if (capped) snprintf(b, sizeof b, "Hit once: SSS needs a no-hit fight");
     else if (hitCost)
         snprintf(b, sizeof b, "Held %s for %d%%+ of the fight, but hits taken cost %d grade%s", sm_rank_name[r->byHold], r->byHold == SM_RANKS - 1 && r->holdTop ? r->holdTop : r->hold, r->byHold - r->grade, r->byHold - r->grade == 1 ? "" : "s");
     else if (r->grade < SM_RANKS - 1 && r->hold > 0)
@@ -264,7 +267,7 @@ static void SrComposeBase(HDC ref, uint32_t* px, const SrGeo* g, const SrResult*
     else if (r->grade < SM_RANKS - 1) snprintf(b, sizeof b, "Next: average %d.00", r->grade + 1);
     else if (r->score >= 6.995f) snprintf(b, sizeof b, "Heavenly");
     else snprintf(b, sizeof b, "SSS for %.0f%% of the fight", r->nextPct);
-    SrText(ref, px, W, H, b, W / 2, SRX(320), SRX(16), nioh ? FW_BOLD : FW_NORMAL, 1, 1, nioh ? SR_NIOH_LINE : hitCost ? 0xE6A050u : SR_LABEL);
+    SrText(ref, px, W, H, b, W / 2, SRX(320), SRX(16), nioh ? FW_BOLD : FW_NORMAL, 1, 1, nioh ? SR_NIOH_LINE : hitCost || capped ? 0xE6A050u : SR_LABEL);
     // time at each rank: one bar split by share, then a legend row
     const int bx = SRX(40), bw = W - 2 * bx, by = SRX(352), bh = SRX(16) > 4 ? SRX(16) : 4;
     SrFill(px, W, H, bx - 1, by - 1, bw + 2, bh + 2, 0x000000u, 200);
@@ -282,19 +285,20 @@ static void SrComposeBase(HDC ref, uint32_t* px, const SrGeo* g, const SrResult*
     enum { SR_NSTAT = 2 * SR_STAT_ROWS };
     // column-major: left column 0..SR_STAT_ROWS-1, right column after it
     enum { S_MOVES, S_MA, S_NIN, S_SOUL, S_GS, S_SWAP, S_STYLE, S_HITS, S_CTR, S_BCTR, S_FLUX1,
-           S_DODGE = SR_STAT_ROWS, S_DEFL, S_DISP, S_KI, S_TAKEN, S_COMBO, S_TMTM, S_APM, S_INPUTS, S_FLUX2 };
+           S_DODGE = SR_STAT_ROWS, S_DEFL, S_DISP, S_KI, S_TAKEN, S_COMBO, S_TMTM, S_APM, S_INPUTS, S_FLUX2, S_PURIFY };
     char v[SR_NSTAT][40]; const char* lab[SR_NSTAT];
     for (int i = 0; i < SR_NSTAT; ++i) { v[i][0] = 0; lab[i] = ""; }
-    lab[S_MOVES] = "Different moves"; lab[S_MA] = "Martial arts"; lab[S_NIN] = "Ninjutsu"; lab[S_SOUL] = "Soul cores"; lab[S_GS] = "Guardian spirit";
-    lab[S_SWAP] = "Weapon switches"; lab[S_STYLE] = "Style switches"; lab[S_HITS] = "Hits landed"; lab[S_CTR] = "Counters"; lab[S_BCTR] = "Block counters";
-    lab[S_FLUX1] = "Flux 1"; lab[S_DODGE] = "Dodges"; lab[S_DEFL] = "Deflects"; lab[S_DISP] = "Displacements"; lab[S_KI] = "Ki pulses";
-    lab[S_TAKEN] = "Hits taken"; lab[S_COMBO] = "Best combo"; lab[S_TMTM] = "Crouch cancels"; lab[S_APM] = "APM"; lab[S_INPUTS] = "Inputs"; lab[S_FLUX2] = "Flux 2";
+    lab[S_MOVES] = "Different Moves"; lab[S_MA] = "Martial Arts"; lab[S_NIN] = "Ninjutsu"; lab[S_SOUL] = "Soul Cores"; lab[S_GS] = "Guardian Spirit";
+    lab[S_SWAP] = "Weapon Switches"; lab[S_STYLE] = "Style Switches"; lab[S_HITS] = "Hits Landed"; lab[S_CTR] = "Counters"; lab[S_BCTR] = "Block Counters";
+    lab[S_FLUX1] = "Flux 1"; lab[S_DODGE] = "Dodges"; lab[S_DEFL] = "Deflects"; lab[S_DISP] = "Displacements"; lab[S_KI] = "Ki Pulses";
+    lab[S_TAKEN] = "Hits Taken"; lab[S_COMBO] = "Best Combo"; lab[S_TMTM] = "Crouch Cancels"; lab[S_APM] = "APM"; lab[S_INPUTS] = "Inputs"; lab[S_FLUX2] = "Flux 2"; lab[S_PURIFY] = "Realms Purified";
     snprintf(v[S_MOVES], 40, "%d", r->moves);
     if (r->n.maHits) snprintf(v[S_MA], 40, "%u (%d different)", r->n.maHits, r->maMoves); else snprintf(v[S_MA], 40, "0");
     snprintf(v[S_NIN], 40, "%u", r->n.nins); snprintf(v[S_SOUL], 40, "%u", r->n.souls); snprintf(v[S_GS], 40, "%u", r->n.gsHits); snprintf(v[S_SWAP], 40, "%u", r->n.swapHits);
     snprintf(v[S_STYLE], 40, "%u", r->n.styles);
     snprintf(v[S_HITS], 40, "%u", r->n.hits); if (r->n.bursts) snprintf(v[S_CTR], 40, "%u (%u burst)", r->n.counters + r->n.counterAvoids, r->n.bursts); else snprintf(v[S_CTR], 40, "%u", r->n.counters + r->n.counterAvoids);
     snprintf(v[S_BCTR], 40, "%u", r->n.blockCounters);  // human 2026-11-28
+    snprintf(v[S_PURIFY], 40, "%u", r->n.purifies);  // human 2026-11-28: Yokai Realm pools purified by a Ki pulse
     snprintf(v[S_FLUX1], 40, "%u", r->n.flux1); snprintf(v[S_FLUX2], 40, "%u", r->n.flux2);  // human 2026-11-26: Flux 1 / Flux 2
     snprintf(v[S_DODGE], 40, "%u", r->n.dodges); snprintf(v[S_DEFL], 40, "%u", r->n.deflects);
     snprintf(v[S_DISP], 40, "%u", r->n.displaces);  // human 2026-11-26
@@ -331,7 +335,7 @@ static void SrComposeBreakdown(HDC ref, uint32_t* px, const SrGeo* g, const SrRe
     char b[96];
     // human 2026-11-26: earned vs lost, and the final score (earned - lost)
     const float fin = r->earnedTotal - r->lostTotal;
-    const char* hl[3] = {"Earned", "Lost", "Final score"}; const float hv[3] = {r->earnedTotal, r->lostTotal, fin};
+    const char* hl[3] = {"Earned", "Lost", "Final Score"}; const float hv[3] = {r->earnedTotal, r->lostTotal, fin};
     const uint32_t hc[3] = {0x9FD49Au, 0xE08A7Au, SR_VALUE};
     for (int i = 0; i < 3; ++i) {
         const int cx = W * (2 * i + 1) / 6;
@@ -358,7 +362,7 @@ static void SrComposeBreakdown(HDC ref, uint32_t* px, const SrGeo* g, const SrRe
     // losses by cause
     const int ly = y0 + n * rh + 10;
     SrFill(px, W, H, SRX(40), SRX(ly), W - SRX(80), 1, 0xA89A6Cu, 140);
-    SrText(ref, px, W, H, "Points lost to", W / 2, SRX(ly + 8), SRX(16), FW_NORMAL, 1, 1, SR_LABEL);
+    SrText(ref, px, W, H, "Points Lost To", W / 2, SRX(ly + 8), SRX(16), FW_NORMAL, 1, 1, SR_LABEL);
     for (int i = 0; i < SM_PL_N; ++i) {
         const float v = r->n.lost[i] > 0.f ? r->n.lost[i] : 0.f;
         snprintf(b, sizeof b, "%s  -%.0f", sm_pl_name[i], v);

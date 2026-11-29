@@ -46,7 +46,12 @@
 // SR_NIOH_PTS final points (earned - lost). Worked out from the saved card's own fields, so older saved cards can show it too.
 #define SR_NIOH_PCT 80
 #define SR_NIOH_PTS 3000
-#define SR_NIOH_MOVES 70  // human 2026-11-28 (1.8.59): and at least this many distinct moves that landed a hit (the card's Moves)
+#define SR_NIOH_MOVES 70
+// human 2026-11-29: hits taken cap the grade: 2+ hits = A at most (no S / SS / SSS), 1 hit = SS at most (no SSS); the Nioh rank needs 0 hits.
+// The score is capped to the top of that grade (x.99) so best-score order matches the grade.
+#define SR_CAP_HITS_S 2      // this many hits or more: no S rank or higher
+#define SR_CAP_HITS_SSS 1    // this many hits or more: no SSS
+static inline int SrHitCap(uint32_t hits) { return hits >= SR_CAP_HITS_S ? 3 : hits >= SR_CAP_HITS_SSS ? 5 : SM_RANKS - 1; }  // human 2026-11-28 (1.8.59): and at least this many distinct moves that landed a hit (the card's Moves)
 #define SR_HOLD_SSS_PCT 50      // [StyleMeter] ResultHoldPctSSS: % of the fight at SSS an SSS grade needs (other grades ResultHoldPct). human 2026-11-27: back to 50 (60 was too hard)
 #define SR_END_DELAY_MS 3000    // [StyleMeter] ResultEndDelayMs: wait after the last boss death for a next form
 #define SR_FORM_MS 1500         // [StyleMeter] ResultFormMs: a boss first seen this long after the fight went down is still its next form
@@ -58,20 +63,20 @@
 // Counters taken from SmState at the fight start and at the end (the card shows the difference).
 typedef struct {
     uint32_t hits, dodges, kis, kiPerfects, damaged, counters, nins, souls, styles, swapHits, gsHits, maHits, deflects, counterAvoids, bursts;
-    uint32_t displaces, crouchCancels, flux1, flux2, blockCounters;
+    uint32_t displaces, crouchCancels, flux1, flux2, blockCounters, purifies, repeats;  // human 2026-11-28: purifies (Yokai Realm pools); 2026-11-29 repeats: every "Repetitive!" (loop penalty at S+ or half points at A)
     float earned[SM_PC_N], lost[SM_PL_N];  // human 2026-11-26: points by source / losses (card page 2)
 } SrCount;
 static inline SrCount SrCountOf(const SmState* s) {
     SrCount c; c.hits = s->hits; c.dodges = s->dodges; c.kis = s->kis; c.kiPerfects = s->kiPerfects; c.damaged = s->damaged;
     c.counters = s->counters; c.nins = s->nins; c.souls = s->souls; c.styles = s->styles; c.swapHits = s->swapHits; c.gsHits = s->gsHits;
-    c.maHits = s->maHits; c.deflects = s->deflects; c.counterAvoids = s->counterAvoids; c.bursts = s->bursts; c.displaces = s->displaces; c.crouchCancels = s->crouchCancels; c.flux1 = s->flux1; c.flux2 = s->flux2; c.blockCounters = s->blockCounters;
+    c.maHits = s->maHits; c.deflects = s->deflects; c.counterAvoids = s->counterAvoids; c.bursts = s->bursts; c.displaces = s->displaces; c.crouchCancels = s->crouchCancels; c.flux1 = s->flux1; c.flux2 = s->flux2; c.blockCounters = s->blockCounters; c.purifies = s->purifies; c.repeats = s->loopPens + s->loopHalfs;
     for (int i = 0; i < SM_PC_N; ++i) c.earned[i] = s->earned[i]; for (int i = 0; i < SM_PL_N; ++i) c.lost[i] = s->lost[i]; return c;
 }
 static inline SrCount SrCountSub(SrCount a, SrCount b) {
     SrCount c; c.hits = a.hits - b.hits; c.dodges = a.dodges - b.dodges; c.kis = a.kis - b.kis; c.kiPerfects = a.kiPerfects - b.kiPerfects;
     c.damaged = a.damaged - b.damaged; c.counters = a.counters - b.counters; c.nins = a.nins - b.nins; c.souls = a.souls - b.souls;
     c.styles = a.styles - b.styles; c.swapHits = a.swapHits - b.swapHits; c.gsHits = a.gsHits - b.gsHits; c.maHits = a.maHits - b.maHits; c.deflects = a.deflects - b.deflects; c.counterAvoids = a.counterAvoids - b.counterAvoids; c.bursts = a.bursts - b.bursts;
-    c.displaces = a.displaces - b.displaces; c.crouchCancels = a.crouchCancels - b.crouchCancels; c.flux1 = a.flux1 - b.flux1; c.flux2 = a.flux2 - b.flux2; c.blockCounters = a.blockCounters - b.blockCounters;
+    c.displaces = a.displaces - b.displaces; c.crouchCancels = a.crouchCancels - b.crouchCancels; c.flux1 = a.flux1 - b.flux1; c.flux2 = a.flux2 - b.flux2; c.blockCounters = a.blockCounters - b.blockCounters; c.purifies = a.purifies - b.purifies; c.repeats = a.repeats - b.repeats;
     for (int i = 0; i < SM_PC_N; ++i) c.earned[i] = a.earned[i] - b.earned[i]; for (int i = 0; i < SM_PL_N; ++i) c.lost[i] = a.lost[i] - b.lost[i];
     return c;
 }
@@ -244,6 +249,8 @@ static inline SrResult SrFinishTop(const SrFight* f, const SmState* s, int holdP
         r.score = r.rawScore - r.penalty; if (r.score < 0.f) r.score = 0.f;
         r.grade = (int)r.score; if (r.grade > SM_RANKS - 1) r.grade = SM_RANKS - 1;
     } else { r.rawScore = r.rawAvg; r.score = r.avg; r.byHold = r.grade; }  // ResultHoldPct 0: the average alone
+    {   const int cap = SrHitCap(r.n.damaged);  // human 2026-11-29
+        if (r.grade > cap) { r.grade = cap; if (r.score > (float)cap + 0.99f) r.score = (float)cap + 0.99f; } }
     for (int i = 0; i < SM_RANKS; ++i) r.pctAt[i] = f->ms > 0 ? (float)(f->atRank[i] * 100.0 / f->ms) : (i == 0 ? 100.f : 0.f);
     r.peak = f->peak; r.ms = f->ms; r.moves = f->nActs; r.maMoves = f->nMa; r.comboBest = f->comboBest;
     for (int i = 0; i < SM_PC_N; ++i) r.earnedTotal += r.n.earned[i] > 0.f ? r.n.earned[i] : 0.f;
@@ -254,7 +261,10 @@ static inline SrResult SrFinishTop(const SrFight* f, const SmState* s, int holdP
     return r;
 }
 static inline float SrFinalPts(const SrResult* r) { return r->earnedTotal - r->lostTotal; }
-static inline int SrNioh(const SrResult* r) { return r->pctAt[SM_RANKS - 1] >= (float)SR_NIOH_PCT && SrFinalPts(r) >= (float)SR_NIOH_PTS && r->moves >= SR_NIOH_MOVES; }
+// human 2026-11-29: the hit cap took the grade down (the score before the cap reached a higher grade)
+static inline int SrHitCapped(const SrResult* r) { const float sc = r->rawScore - r->penalty; return r->grade == SrHitCap(r->n.damaged) && r->grade < SM_RANKS - 1 && sc >= (float)(r->grade + 1); }
+static inline int SrNioh(const SrResult* r) { return r->pctAt[SM_RANKS - 1] >= (float)SR_NIOH_PCT && SrFinalPts(r) >= (float)SR_NIOH_PTS && r->moves >= SR_NIOH_MOVES && r->n.damaged == 0
+    && r->n.repeats == 0 && !(r->n.lost[SM_PL_LOOP] >= 0.5f); }  // human 2026-11-29: no "Repetitive!" (older saved cards: no repetition points lost)
 static inline SrResult SrFinishEx(const SrFight* f, const SmState* s, int holdPct, float hitPenaltyCenti) { return SrFinishTop(f, s, holdPct, holdPct, hitPenaltyCenti); }
 static inline SrResult SrFinish(const SrFight* f, const SmState* s, int holdPct) { return SrFinishEx(f, s, holdPct, 0); }
 // Per tick boss check. For each engaged boss: gone = no longer in the actor table, dead = death applied, hp0 = HP is 0 now (for a gone boss:
@@ -314,10 +324,10 @@ static inline int SrFmtPts(char* o, int n, const SrResult* r) {
 // One log / card line of the counts.
 static inline int SrFmt(char* o, int n, const SrResult* r) {
     return snprintf(o, n, "grade %s%s score %.2f (%.2f - %.2f for hits taken; held %s, next rank %.0f %%; average %.2f / raw %.2f, by average %s) peak %s | %.1f s, %d boss%s | moves %d, martial arts %u (%d different), ninjutsu %u, "
-        "soul cores %u, guardian spirit %u, weapon switches %u, style switches %u | hits %u, counters %u, block counters %u, burst breaks %u, dodges %u, deflects %u, displacements %u, crouch cancels %u, flux 1 %u, flux 2 %u, Ki pulses %u (%u perfect), hits taken %u, best combo %u, inputs %u (APM %.0f)"
+        "soul cores %u, guardian spirit %u, weapon switches %u, style switches %u | hits %u, counters %u, block counters %u, realms purified %u, burst breaks %u, dodges %u, deflects %u, displacements %u, crouch cancels %u, flux 1 %u, flux 2 %u, Ki pulses %u (%u perfect), hits taken %u, best combo %u, inputs %u (APM %.0f)"
         " | D %.0f%% C %.0f%% B %.0f%% A %.0f%% S %.0f%% SS %.0f%% SSS %.0f%%",
         sm_rank_name[r->grade], SrNioh(r) ? " (Nioh rank)" : "", r->score, r->rawScore, r->penalty, sm_rank_name[r->byHold], r->nextPct, r->avg, r->rawAvg, sm_rank_name[r->byAvg], sm_rank_name[r->peak], r->ms / 1000.0, r->bosses, r->bosses == 1 ? "" : "es",
-        r->moves, r->n.maHits, r->maMoves, r->n.nins, r->n.souls, r->n.gsHits, r->n.swapHits, r->n.styles, r->n.hits, r->n.counters + r->n.counterAvoids, r->n.blockCounters, r->n.bursts, r->n.dodges, r->n.deflects, r->n.displaces, r->n.crouchCancels, r->n.flux1, r->n.flux2,
+        r->moves, r->n.maHits, r->maMoves, r->n.nins, r->n.souls, r->n.gsHits, r->n.swapHits, r->n.styles, r->n.hits, r->n.counters + r->n.counterAvoids, r->n.blockCounters, r->n.purifies, r->n.bursts, r->n.dodges, r->n.deflects, r->n.displaces, r->n.crouchCancels, r->n.flux1, r->n.flux2,
         r->n.kis, r->n.kiPerfects, r->n.damaged, r->comboBest, r->inputs, r->apm,
         r->pctAt[0], r->pctAt[1], r->pctAt[2], r->pctAt[3], r->pctAt[4], r->pctAt[5], r->pctAt[6]);
 }

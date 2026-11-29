@@ -48,7 +48,7 @@
 // Decay: decayDelayMs after the last scoring event the gauge drains decayPerS points per second, +decayRankPct % per rank above D
 // (x decayLowPct % at ranks D..decayLowRank: 60 % = 40 % slower at D..B);
 // draining below 0 drops a rank (gauge refilled from that rank's top), at D it ends empty (idle).
-// Slow-move pause (human 2026-11-26, SmSlowHold): while the player's attack use has run slowMs or more without landing a hit and a boss is
+// Slow-move pause (human 2026-11-26, SmSlowHold): while the player's attack use has run slowPauseMs (human 2026-11-28: 300) or more without landing a hit and a boss is
 // within slowCm, the drain is held (s->drainHold: SmTick freezes the decay clock, lastScore is not refreshed), at most slowMaxMs per use.
 // Promotion: rankPts[r] points fill rank r; the overflow carries into the next rank. SSS caps at a full gauge.
 #ifndef STYLE_METER_H
@@ -65,6 +65,8 @@
                                   // on 15 directional deflect actions 25503..25621, 276 uses, never an attack frame; weapon counters have their own)
 #define SM_DEFLECT_SKILLS 8
 #define SM_KI_PTS 30  // #127568 (was 20)
+#define SM_PURIFY_PTS 60      // [StyleMeter] PurifyPts: a Ki pulse that purified a Yokai Realm pool (human 2026-11-28)
+#define SM_PURIFY_WIN_MS 600  // ... PurifyWindowMs: the game's purify check and the player's Ki pulse within this of each other
 #define SM_GRAPPLE_PTS 100    // [StyleMeter] GrapplePts: a grapple finisher on a Ki-broken boss (human 2026-11-26)
 #define SM_FLUX_PTS 15        // [StyleMeter] FluxPts: a Flux (Ki pulse + switch to another stance), on top of the Ki pulse (human 2026-11-26)
 #define SM_FLUX2_PTS 10       // ... Flux2Pts: + this for Flux 2 (two switches): 15 + 10 = 25
@@ -125,6 +127,8 @@
 #define SM_VERS_STEP 5        // [StyleMeter] VersatilityStep: versatility multiplier tier every this many distinct moves (0 = off), human 2026-11-26
 #define SM_VERS_BASE_PCT 10   // ... VersatilityBasePct: the first tier's multiplier (+10 % at 5 moves)
 #define SM_VERS_INC_PCT 5     // ... VersatilityIncPct: each later tier adds this much (10 moves +15 %, 15 +20 %, ..)
+#define SM_VERS_LATE_FROM 30  // ... VersatilityLateFrom: past this many distinct moves each tier adds VersatilityLateIncPct instead (human 2026-11-28; 0 = never)
+#define SM_VERS_LATE_INC 3    // ... VersatilityLateIncPct: 35 moves +38 %, 40 +41 %, .. no cap
 #define SM_DECAY_LOW_RANK 2   // [StyleMeter] DecayLowRank: ranks D..this (B) drain at DecayLowPct % (human 2026-11-26: casual friendly)
 #define SM_DECAY_LOW_PCT 78   // ... DecayLowPct: 78 = 22 % slower (human 2026-11-27: was 60; x1.3 so the x1.3 bars empty in the 1.8.47 time); 100 = same as A+
 #define SM_DECAY_HIGH_RANK 3  // [StyleMeter] DecayHighRank: ranks this (A) and up drain at DecayHighPct % (human 2026-11-26, 1.8.48: top ranks too easy to hold)
@@ -132,13 +136,14 @@
 #define SM_DECAY_S_PCT 100    // [StyleMeter] DecayPctS / DecayPctSS / DecayPctSSS (human 2026-11-26, 1.8.48): on top of DecayHighPct, S drains 20 %,
 #define SM_DECAY_SS_PCT 100   // SS 30 % and SSS 40 % faster again (100 = off)
 #define SM_DECAY_SSS_PCT 100  // human 2026-11-27: all three 100 (was 120 / 130 / 140): DecayHighPct alone sets A..SSS
-#define SM_SLOW_MS 500        // [StyleMeter] SlowMoveMs: a use that lands its first hit this long (ms) after it started is a slow move (0 = off)
+#define SM_SLOW_MS 300        // [StyleMeter] SlowMoveMs: a use that lands its first hit this long (ms) after it started is a slow move (0 = off)
 #define SM_SLOW_STEP_PCT 100  // ... SlowMoveStepPct: + this % per second past SlowMoveMs (100 = +1x a second; 0 = flat x2), human 2026-11-26
 #define SM_SLOW_TOP_PCT 300   // ... SlowMoveTopPct: the curve stops here (human 2026-11-26: 300 = x3, at 1.5 s)
 #define SM_SLOW_PCT 200       // ... SlowMovePct: a slow move's hits x this % (never below the startup ramp)
 #define SM_SLOW_CM 500        // ... SlowMovePauseCm: the drain pause AND the x2 need a boss this close (cm; 0 = any distance; human 2026-11-26)
 #define SM_FAR_CM 500         // [StyleMeter] FarDrainCm: the nearest boss farther than this (cm) -> drain x FarDrainPct (human 2026-11-26)
 #define SM_FAR_PCT 50         // ... FarDrainPct: 50 = half speed at every rank while the boss is far away (100 = off)
+#define SM_SLOW_PAUSE_MS 300  // ... SlowMovePauseMs: the drain pause starts this long into an attack with no hit yet (human 2026-11-28: 300, the x2 SlowMoveMs too)
 #define SM_SLOW_MAX_MS 5000   // ... SlowMovePauseMaxMs: longest drain pause per use (a held charge cannot freeze the meter; 0 = no pause; human 2026-11-26: was 3000)
 #define SM_VAR_STEP 5         // [StyleMeter] VarietyStep: a bonus every this many distinct moves in one run
 #define SM_VAR_BASE 20        // ... VarietyBonus: first milestone's bonus (0 = off)
@@ -151,12 +156,12 @@
 // extra to SM_PC_VERS; losses to SM_PL_* (drain, hits taken, repetition). The hit path splits a hit into its base, the startup / slow-move
 // extra and the counter bonus.
 enum { SM_PC_HIT, SM_PC_STARTUP, SM_PC_COUNTER, SM_PC_BLOCK, SM_PC_DODGE, SM_PC_DEFLECT, SM_PC_DISPLACE, SM_PC_KI, SM_PC_MA, SM_PC_NIN,
-       SM_PC_SOUL, SM_PC_GS, SM_PC_SWAP, SM_PC_STYLE, SM_PC_BURST, SM_PC_COMBO, SM_PC_VARIETY, SM_PC_FLUX, SM_PC_GRAPPLE, SM_PC_BLOCKCTR, SM_PC_VERS, SM_PC_N };
-static const char* const sm_pc_name[SM_PC_N] = {"Hits", "Slow / startup bonus", "Counters", "Blocked hits", "Dodges", "Deflects", "Displacements",
-       "Ki pulses", "Martial arts", "Ninjutsu", "Soul cores", "Guardian spirit", "Weapon switches", "Style switches", "Burst breaks",
-       "Combo milestones", "Variety milestones", "Flux", "Grapples", "Block counters", "Versatility bonus"};
+       SM_PC_SOUL, SM_PC_GS, SM_PC_SWAP, SM_PC_STYLE, SM_PC_BURST, SM_PC_COMBO, SM_PC_VARIETY, SM_PC_FLUX, SM_PC_GRAPPLE, SM_PC_BLOCKCTR, SM_PC_PURIFY, SM_PC_VERS, SM_PC_N };
+static const char* const sm_pc_name[SM_PC_N] = {"Hits", "Slow / Startup Bonus", "Counters", "Blocked Hits", "Dodges", "Deflects", "Displacements",
+       "Ki Pulses", "Martial Arts", "Ninjutsu", "Soul Cores", "Guardian Spirit", "Weapon Switches", "Style Switches", "Burst Breaks",
+       "Combo Milestones", "Variety Milestones", "Flux", "Grapples", "Block Counters", "Realms Purified", "Versatility Bonus"};
 enum { SM_PL_NONE = -1, SM_PL_DRAIN, SM_PL_DAMAGE, SM_PL_LOOP, SM_PL_N };
-static const char* const sm_pl_name[SM_PL_N] = {"Meter drain", "Hits taken", "Repetition"};
+static const char* const sm_pl_name[SM_PL_N] = {"Meter Drain", "Hits Taken", "Repetition"};
 // pseudo move ids for non-hit moves (variety set only; real act ids are small)
 #define SM_VAR_DODGE 0xFFFFFF01u
 #define SM_VAR_DEFLECT 0xFFFFFF02u
@@ -176,6 +181,13 @@ static const char* const sm_rank_word[SM_RANKS] = {"Dull", "Cunning", "Bold", "A
 // human 2026-11-28: every rank, SSS too, 20 % bigger (was 156 234 169 234 325 455 500).
 static const float sm_rank_pts_default[SM_RANKS] = {187.2f, 280.8f, 202.8f, 280.8f, 390.f, 546.f, 600.f};  // human 2026-11-25: D and C twice as long (was 60 90; #127568 was 100 150 200 250 325 400 500)
 
+// human 2026-11-28: defensive variety multiplier. Each defensive type that scored stays fresh DefenseMixMs (20 s; human 2026-11-29, was 30 s) after its last use;
+// the number of fresh types sets a multiplier on every point gain (after the versatility multiplier, booked to Versatility bonus):
+// 2 types +3 %, 3 +5 %, 4 +7 %, 5 +10 %, 6 +15 % ([StyleMeter] DefenseMixPct, the % for 0..6 types).
+enum { SM_DEF_DEFLECT, SM_DEF_DODGE, SM_DEF_JUMP, SM_DEF_COUNTER, SM_DEF_BLOCKCTR, SM_DEF_DISPLACE, SM_DEF_N };
+static const char* const sm_def_name[SM_DEF_N] = {"Deflect", "Dodge", "Jump Dodge", "Counter", "Block Counter", "Displacement"};
+#define SM_DEF_MS 20000
+static const int sm_def_pct_default[SM_DEF_N + 1] = {0, 0, 3, 5, 7, 10, 15};
 typedef struct {
     float hit, dodge, ki;                 // base points per event
     float deflect;                        // a clean avoid with the deflect signal, not a skill move
@@ -199,18 +211,20 @@ typedef struct {
     int loopHalfRank, loopFullRank, loopHalfPct;  // human: rank tiers of the loop penalty (below half = none; 7 = never)
     float burst; int burstMs, burstSkill; // human: Burst Break bonus / hit -> action end window / 1 = only skill / guardian spirit hits count
     uint32_t burstCtrAct;                 // the player's burst counter action id (its hit breaks a red attack that is already out; 0 = off)
-    int versStep, versBasePct, versIncPct; int decayLowRank, decayLowPct, decayHighRank, decayHighPct, decayTopPct[3];  // human 2026-11-26: versatility multiplier / slower D..B drain
+    int versStep, versBasePct, versIncPct, versLateFrom, versLateInc; int decayLowRank, decayLowPct, decayHighRank, decayHighPct, decayTopPct[3];  // human 2026-11-26: versatility multiplier / slower D..B drain
     int varStep, varBase, varInc, varMax, varGrow, varPct; // human: move variety milestone size / first bonus / bonus step / last milestone (distinct moves)
     int blockPct;                         // a hit the enemy guarded is worth this % of a hit (0 = blocked hits score nothing)
     float fluxPts, flux2Pts;  // human 2026-11-26: Flux bonus (SmOnFlux)
     float grapplePts;         // human 2026-11-26: SmOnGrapple
+    float purifyPts;          // human 2026-11-28: SmOnPurify
     int farCm, farPct;  // human 2026-11-26: drain x farPct % while the nearest boss is over farCm away
     int slowStepPct, slowTopPct;  // human 2026-11-26: slow-move curve (+% per second past slowMs, cap)
-    int slowMs, slowPct, slowCm, slowMaxMs;  // human 2026-11-26: slow move (time to land) multiplier / drain pause distance / pause cap
+    int slowMs, slowPct, slowCm, slowMaxMs, slowPauseMs;  // human 2026-11-26: slow move (time to land) multiplier / drain pause distance / pause cap
     float rankPts[SM_RANKS];
+    int defMs, defPct[SM_DEF_N + 1];      // human 2026-11-28: defensive variety window / % by fresh type count
 } SmCfg;
 
-typedef struct { int inWin, sawIfr, hit, sawDeflect, sawSkill; } SmDodge;
+typedef struct { int inWin, sawIfr, hit, sawDeflect, sawSkill, deflFirst, skillIfr; } SmDodge;  // deflFirst / skillIfr: human 2026-11-29
 enum { SM_AV_NONE = 0, SM_AV_DODGE = 1, SM_AV_DEFLECT = 2, SM_AV_COUNTER = 3 };
 
 typedef struct {
@@ -240,6 +254,7 @@ typedef struct {
     double lastSoul;        // game ms of the last scored soul core use (a switch inside that form counts, #126913)
     uint32_t deflects;      // clean avoids that were deflects
     uint32_t counterAvoids; // clean avoids during a skill move that counted as that move's counter
+    uint32_t purifies;      // human 2026-11-28: Yokai Realm pools purified by a Ki pulse (SmOnPurify)
     uint32_t blockCounters; // human 2026-11-28: Block Counter! (a guarded hit then a martial art at once / a parry row)
     uint32_t combo, comboBest, comboBonuses;  // human: landed hits in the current combo / longest combo / milestone bonuses paid
     double comboT;          // game ms of the combo's last hit
@@ -261,6 +276,11 @@ typedef struct {
     uint32_t varIds[SM_VAR_IDS]; int varN;  // human: distinct moves that scored this run (SmVarietyMove)
     int drainFar;           // human 2026-11-26: set by the glue each tick: the nearest boss is over farCm away -> SmTick drains x farPct %
     int drainHold;          // human 2026-11-26: set by the game glue each tick (slow-move wind-up near a boss): SmTick does not drain
+    int jumpPct;            // human 2026-11-28: set by the glue around the move scoring: the first air move after a Jump Dodge! (style_jump.h), 0/100 = none
+    uint32_t jumpDodges;    // human 2026-11-28: Jump Dodge! awards (also counted in dodges)
+    double defT[SM_DEF_N]; int defHas;  // human 2026-11-28: game ms each defensive type last scored / bit = seen since the reset
+    int defPctNow;          // set by the glue each tick (SmDefPct): the defensive variety % SmAdd applies
+    float defPts;           // points the defensive variety multiplier added
     uint32_t varBonuses; int varMile; float varLastPts, varPts; float versPts;  // variety milestones paid / the last one (distinct moves, bonus) / all bonus points
 } SmState;
 
@@ -278,15 +298,18 @@ static inline void SmCfgDefaults(SmCfg* c) {
     c->loopHalfRank = SM_LOOP_HALF_RANK; c->loopFullRank = SM_LOOP_FULL_RANK; c->loopHalfPct = SM_LOOP_HALF_PCT;
     c->combatMs = SM_COMBAT_MS; c->kiHitMs = SM_KI_HIT_MS; c->damageGraceMs = SM_DAMAGE_GRACE_MS; c->damagePct = SM_DAMAGE_PCT; c->damageFullRank = SM_DAMAGE_FULL_RANK;
     c->blockPct = SM_BLOCK_PCT;
-    c->farCm = SM_FAR_CM; c->farPct = SM_FAR_PCT; c->fluxPts = (float)SM_FLUX_PTS; c->flux2Pts = (float)SM_FLUX2_PTS; c->grapplePts = (float)SM_GRAPPLE_PTS;
+    c->farCm = SM_FAR_CM; c->farPct = SM_FAR_PCT; c->fluxPts = (float)SM_FLUX_PTS; c->flux2Pts = (float)SM_FLUX2_PTS; c->grapplePts = (float)SM_GRAPPLE_PTS; c->purifyPts = (float)SM_PURIFY_PTS;
     c->slowStepPct = SM_SLOW_STEP_PCT; c->slowTopPct = SM_SLOW_TOP_PCT;
-    c->slowMs = SM_SLOW_MS; c->slowPct = SM_SLOW_PCT; c->slowCm = SM_SLOW_CM; c->slowMaxMs = SM_SLOW_MAX_MS;
-    c->versStep = SM_VERS_STEP; c->versBasePct = SM_VERS_BASE_PCT; c->versIncPct = SM_VERS_INC_PCT; c->decayLowRank = SM_DECAY_LOW_RANK; c->decayLowPct = SM_DECAY_LOW_PCT; c->decayHighRank = SM_DECAY_HIGH_RANK; c->decayHighPct = SM_DECAY_HIGH_PCT; c->decayTopPct[0] = SM_DECAY_S_PCT; c->decayTopPct[1] = SM_DECAY_SS_PCT; c->decayTopPct[2] = SM_DECAY_SSS_PCT;
+    c->slowMs = SM_SLOW_MS; c->slowPct = SM_SLOW_PCT; c->slowCm = SM_SLOW_CM; c->slowMaxMs = SM_SLOW_MAX_MS; c->slowPauseMs = SM_SLOW_PAUSE_MS;
+    c->versStep = SM_VERS_STEP; c->versBasePct = SM_VERS_BASE_PCT; c->versIncPct = SM_VERS_INC_PCT; c->versLateFrom = SM_VERS_LATE_FROM; c->versLateInc = SM_VERS_LATE_INC; c->decayLowRank = SM_DECAY_LOW_RANK; c->decayLowPct = SM_DECAY_LOW_PCT; c->decayHighRank = SM_DECAY_HIGH_RANK; c->decayHighPct = SM_DECAY_HIGH_PCT; c->decayTopPct[0] = SM_DECAY_S_PCT; c->decayTopPct[1] = SM_DECAY_SS_PCT; c->decayTopPct[2] = SM_DECAY_SSS_PCT;
     c->varStep = SM_VAR_STEP; c->varBase = SM_VAR_BASE; c->varInc = SM_VAR_INC; c->varMax = SM_VAR_MAX; c->varGrow = SM_VAR_GROW; c->varPct = SM_VAR_PCT;
     for (int i = 0; i < SM_RANKS; ++i) c->rankPts[i] = sm_rank_pts_default[i];
+    c->defMs = SM_DEF_MS; for (int i = 0; i <= SM_DEF_N; ++i) c->defPct[i] = sm_def_pct_default[i];
 }
 // Clamp ini values into sane ranges (no zero-size rank, no negative points).
 static inline void SmCfgClamp(SmCfg* c) {
+    if (c->defMs < 0) c->defMs = 0; if (c->defMs > 600000) c->defMs = 600000;  // human 2026-11-28 defensive variety
+    for (int i = 0; i <= SM_DEF_N; ++i) { if (c->defPct[i] < 0) c->defPct[i] = 0; if (c->defPct[i] > 200) c->defPct[i] = 200; }
     if (c->hit < 0) c->hit = 0; if (c->dodge < 0) c->dodge = 0; if (c->deflect < 0) c->deflect = 0; if (c->ki < 0) c->ki = 0; if (c->kiPerfect < 0) c->kiPerfect = 0;
     if (c->repeatPct < 0) c->repeatPct = 0; if (c->repeatPct > 100) c->repeatPct = 100;
     if (c->repeatFloorPct < 0) c->repeatFloorPct = 0; if (c->repeatFloorPct > 100) c->repeatFloorPct = 100;
@@ -315,14 +338,15 @@ static inline void SmCfgClamp(SmCfg* c) {
     if (c->blockPct < 0) c->blockPct = 0; if (c->blockPct > 100) c->blockPct = 100;
     if (c->slowStepPct < 0) c->slowStepPct = 0; if (c->slowStepPct > 1000) c->slowStepPct = 1000; if (c->slowTopPct > 2000) c->slowTopPct = 2000;
     if (c->slowMs < 0) c->slowMs = 0; if (c->slowMs > 10000) c->slowMs = 10000; if (c->slowPct < 100) c->slowPct = 100; if (c->slowTopPct < c->slowPct) c->slowTopPct = c->slowPct; if (c->slowPct > 1000) c->slowPct = 1000;
-    if (c->grapplePts < 0.f) c->grapplePts = 0.f;
+    if (c->grapplePts < 0.f) c->grapplePts = 0.f; if (c->purifyPts < 0.f) c->purifyPts = 0.f;
     if (c->fluxPts < 0.f) c->fluxPts = 0.f; if (c->flux2Pts < 0.f) c->flux2Pts = 0.f;
     if (c->farCm < 0) c->farCm = 0; if (c->farPct < 0) c->farPct = 0; if (c->farPct > 100) c->farPct = 100;
-    if (c->slowCm < 0) c->slowCm = 0; if (c->slowCm > 100000) c->slowCm = 100000; if (c->slowMaxMs < 0) c->slowMaxMs = 0; if (c->slowMaxMs > 30000) c->slowMaxMs = 30000;
+    if (c->slowCm < 0) c->slowCm = 0; if (c->slowCm > 100000) c->slowCm = 100000; if (c->slowMaxMs < 0) c->slowMaxMs = 0; if (c->slowMaxMs > 30000) c->slowMaxMs = 30000; if (c->slowPauseMs < 0) c->slowPauseMs = 0; if (c->slowPauseMs > 10000) c->slowPauseMs = 10000;
     if (c->varStep < 1) c->varStep = 1; if (c->varStep > SM_VAR_IDS) c->varStep = SM_VAR_IDS; if (c->varBase < 0) c->varBase = 0; if (c->varInc < 0) c->varInc = 0; if (c->varGrow < 0) c->varGrow = 0; if (c->varPct < 0) c->varPct = 0; if (c->varPct > 1000) c->varPct = 1000;
     if (c->varMax < 0) c->varMax = 0; if (c->varMax > SM_VAR_IDS) c->varMax = SM_VAR_IDS;
     if (c->versStep < 0) c->versStep = 0; if (c->versBasePct < 0) c->versBasePct = 0; if (c->versIncPct < 0) c->versIncPct = 0;
     if (c->versBasePct > 1000) c->versBasePct = 1000; if (c->versIncPct > 1000) c->versIncPct = 1000;
+    if (c->versLateFrom < 0) c->versLateFrom = 0; if (c->versLateInc < 0) c->versLateInc = 0; if (c->versLateInc > 1000) c->versLateInc = 1000;
     if (c->decayLowPct < 0) c->decayLowPct = 0; if (c->decayLowPct > 1000) c->decayLowPct = 1000; if (c->decayLowRank < -1) c->decayLowRank = -1; if (c->decayLowRank > SM_RANKS - 1) c->decayLowRank = SM_RANKS - 1;
     if (c->decayHighPct < 0) c->decayHighPct = 0; if (c->decayHighPct > 1000) c->decayHighPct = 1000; if (c->decayHighRank < 0) c->decayHighRank = 0; if (c->decayHighRank > SM_RANKS) c->decayHighRank = SM_RANKS;
     for (int i = 0; i < 3; ++i) { if (c->decayTopPct[i] < 0) c->decayTopPct[i] = 0; if (c->decayTopPct[i] > 1000) c->decayTopPct[i] = 1000; }
@@ -339,23 +363,39 @@ static inline float SmGauge(const SmState* s, const SmCfg* c) {
     return g < 0.f ? 0.f : g > 1.f ? 1.f : g;
 }
 // Versatility multiplier (human 2026-11-26): every point gain is scaled by 1 + SmVersPct / 100, from the run's distinct move count (s->varN):
-// versStep (5) moves = versBasePct (10) %, then +versIncPct (5) % every versStep more (10 = 15 %, 15 = 20 %, ..), no cap. versStep 0 = off.
+// versStep (5) moves = versBasePct (10) %, then +versIncPct (5) % every versStep more (10 = 15 %, 15 = 20 %, ..), no cap; past versLateFrom (30) moves +versLateInc (3) % a tier. versStep 0 = off.
 static inline int SmVersPct(const SmState* s, const SmCfg* c) {
     if (c->versStep <= 0 || s->varN < c->versStep) return 0;
-    return c->versBasePct + (s->varN / c->versStep - 1) * c->versIncPct;
+    const int k = s->varN / c->versStep;  // tiers reached
+    // human 2026-11-28: from move versLateFrom + 1 on, each tier adds versLateInc (3 %) instead of versIncPct (5 %): 30 = +35 %, 35 +38 %, 40 +41 %
+    const int kl = c->versLateFrom > 0 ? c->versLateFrom / c->versStep : k;  // tiers at the full step
+    if (k <= kl) return c->versBasePct + (k - 1) * c->versIncPct;
+    return c->versBasePct + (kl - 1) * c->versIncPct + (k - kl) * c->versLateInc;
 }
+// human 2026-11-28: the sources that are a move's own points (the Jump Dodge! air bonus scales these, not combo / variety / Ki / avoids)
+static inline int SmJumpCat(int cat) { return cat == SM_PC_HIT || cat == SM_PC_BLOCK || cat == SM_PC_MA || cat == SM_PC_NIN || cat == SM_PC_SOUL || cat == SM_PC_GS; }
 // Adds pts x the versatility multiplier, booked to source `cat` (SM_PC_*; the multiplier's extra to SM_PC_VERS); returns the points
 // actually added (0 for pts <= 0).
 static inline float SmAdd(SmState* s, const SmCfg* c, float pts, int cat) {
     if (pts <= 0.f) return 0.f;
+    if (s->jumpPct > 100 && SmJumpCat(cat)) pts = pts * (float)s->jumpPct / 100.f;  // human 2026-11-28: air move after a Jump Dodge!
     if (cat >= 0 && cat < SM_PC_N) s->earned[cat] += pts;
     const int vp = SmVersPct(s, c);
     if (vp > 0) { const float x = pts * (float)vp / 100.f; pts += x; s->versPts += x; s->earned[SM_PC_VERS] += x; }
+    if (s->defPctNow > 0) { const float x = pts * (float)s->defPctNow / 100.f; pts += x; s->defPts += x; s->earned[SM_PC_VERS] += x; }  // human 2026-11-28
     s->active = 1; s->pts += pts;
     while (s->rank < SM_RANKS - 1 && s->pts >= c->rankPts[s->rank]) { s->pts -= c->rankPts[s->rank]; s->rank++; }
     if (s->rank == SM_RANKS - 1 && s->pts > c->rankPts[s->rank]) s->pts = c->rankPts[s->rank];
     return pts;
 }
+// human 2026-11-28: defensive variety. SmDefNote when a defensive event scored; SmDefCount = fresh types at t; SmDefPct = their %.
+static inline void SmDefNote(SmState* s, int type, double t) { if (type >= 0 && type < SM_DEF_N) { s->defT[type] = t; s->defHas |= 1 << type; } }
+static inline int SmDefCount(const SmState* s, const SmCfg* c, double t) {
+    int n = 0; for (int i = 0; i < SM_DEF_N; ++i) if ((s->defHas >> i & 1) && t - s->defT[i] <= (double)c->defMs) n++;
+    return n;
+}
+static inline int SmDefPct(const SmState* s, const SmCfg* c, double t) { const int n = SmDefCount(s, c, t); return c->defMs > 0 ? c->defPct[n] : 0; }
+static inline void SmDefReset(SmState* s) { s->defHas = 0; s->defPctNow = 0; }
 // Points lost (loop penalty): drains like SmTick's decay (below 0 drops a rank, refilled from that rank's top; at D it ends empty / idle).
 // Does not touch lastScore. Nothing to lose when idle.
 // Points the meter can still lose (this rank's gauge + every lower rank's bar).
@@ -567,10 +607,24 @@ static inline int SmSlowLand(SmSlow* w, double now) {
 static inline int SmSlowHold(SmSlow* w, const SmCfg* c, double now, double dt, int attack, float distCm) {
     w->capNew = 0;
     if (!w->on || w->landed || w->capped || !attack || c->slowMs <= 0 || c->slowMaxMs <= 0) return 0;
-    if (!(now - w->t0 >= (double)c->slowMs)) return 0;
+    if (!(now - w->t0 >= (double)c->slowPauseMs)) return 0;  // human 2026-11-28: SlowMovePauseMs (0.3 s), the x2 keeps SlowMoveMs
     if (!(distCm >= 0.f) || (c->slowCm > 0 && distCm > (float)c->slowCm)) return 0;
     if (dt > 0) w->heldMs += dt;
     if (w->heldMs >= (double)c->slowMaxMs) { w->capped = 1; w->capNew = 1; }
+    return 1;
+}
+// human 2026-11-28: moves that hold the drain the whole time they play ([StyleMeter] DrainPauseSkills, action-row skill words): the grapple
+// (0xBA40: grab 10222 -> throw 5778) and spear Bracing Breeze (0x885C: stance 25400 -> parry 5852 -> follow-up 25403 / 25401, a slow Block
+// Counter). Per tick: key = the current use (0 = none), match = its skill word is listed; 1 = hold the drain this tick. At most maxMs per
+// use (a held stance cannot freeze the meter; 0 = no cap); a new use starts fresh.
+typedef struct { uint64_t key; double heldMs; int capped, capNew; } SmSkillHold;
+static inline void SmSkillHoldReset(SmSkillHold* h) { h->key = 0; h->heldMs = 0.0; h->capped = h->capNew = 0; }
+static inline int SmSkillHoldStep(SmSkillHold* h, uint64_t key, int match, double dt, int maxMs) {
+    h->capNew = 0;
+    if (key != h->key) { SmSkillHoldReset(h); h->key = key; }
+    if (!key || !match || h->capped) return 0;
+    if (dt > 0) h->heldMs += dt;
+    if (maxMs > 0 && h->heldMs >= (double)maxMs) { h->capped = 1; h->capNew = 1; }
     return 1;
 }
 // Attack moves the glue has seen open a hit window (learned per act id; general, no ids written in): a later use of the same act is known
@@ -665,6 +719,13 @@ static inline float SmOnStyle(SmState* s, const SmCfg* c, double t) {
 static inline float SmOnDodge(SmState* s, const SmCfg* c, double t) {
     s->dodges++; s->lastEvent = t;
     const float p = SmLoopScale(s, c, SmLoopEvent(s, c, SM_LOOP_DODGE), c->dodge);
+    if (!(p > 0.f)) return 0.f;
+    const float gain_ = SmAdd(s, c, p, SM_PC_DODGE); s->lastScore = t; return gain_;
+}
+// human 2026-11-28: Jump Dodge! (style_jump.h): a dodge (counted in dodges, booked to Dodges) with its own loop id and points.
+static inline float SmOnJumpDodge(SmState* s, const SmCfg* c, double t, float pts) {
+    s->dodges++; s->jumpDodges++; s->lastEvent = t;
+    const float p = SmLoopScale(s, c, SmLoopEvent(s, c, 0xFFFFFF05u), pts);
     if (!(p > 0.f)) return 0.f;
     const float gain_ = SmAdd(s, c, p, SM_PC_DODGE); s->lastScore = t; return gain_;
 }
@@ -845,6 +906,26 @@ static inline float SmOnKiEx(SmState* s, const SmCfg* c, double t, int perfect) 
 }
 // human 2026-11-26: the player grappled a Ki-broken boss (the boss's finisher state starts inside its Ki break: training.c KiBreakTick). Flat
 // grapplePts, no loop scaling. Returns the points added.
+// human 2026-11-28: a Ki pulse purified a Yokai Realm pool. Flat purifyPts through SmAdd (every multiplier applies), no Ki-hit gate (the
+// pools are often cleared before the first hit). Returns the points added.
+static inline float SmOnPurify(SmState* s, const SmCfg* c, double t) {
+    s->purifies++;
+    if (!(c->purifyPts > 0.f)) return 0.f;
+    const float gain_ = SmAdd(s, c, c->purifyPts, SM_PC_PURIFY); s->lastEvent = s->lastScore = t; return gain_;
+}
+// human 2026-11-28 (Demon of Pride test, 19 pulses, 7 cleared): purifying a pool runs one game check (frame_meter_game.h KIFLAG hook
+// 2362ED7, pulse object +0x13C bit 0x2000) on the pool's parts ~1 tick after the R1 pulse; a pulse with nothing to purify never runs it.
+// Per tick: ki = the player's Ki pulse this tick, flag = the check ran this tick. Returns 1 = pay one purify (once per pulse), -1 = the
+// check ran with no pulse within winMs (logged, not paid), 0 = nothing.
+typedef struct { double tKi, tFlag; int kiPaid; } SmPurify;
+static inline void SmPurifyReset(SmPurify* p) { p->tKi = p->tFlag = -1e18; p->kiPaid = 1; }
+static inline int SmPurifyStep(SmPurify* p, double t, int ki, int flag, int winMs) {
+    if (ki) { p->tKi = t; p->kiPaid = 0; }
+    if (flag) p->tFlag = t;
+    if (p->tFlag > -1e17 && !p->kiPaid && p->tKi > -1e17 && (p->tFlag - p->tKi <= winMs && p->tKi - p->tFlag <= winMs)) { p->kiPaid = 1; p->tFlag = -1e18; return 1; }
+    if (p->tFlag > -1e17 && t - p->tFlag > winMs) { const int stray = !(p->kiPaid && p->tKi > -1e17 && p->tFlag - p->tKi <= winMs); p->tFlag = -1e18; return stray ? -1 : 0; }
+    return 0;
+}
 static inline float SmOnGrapple(SmState* s, const SmCfg* c, double t) {
     s->grapples++;
     if (!(c->grapplePts > 0.f)) return 0.f;
@@ -931,19 +1012,23 @@ static inline void SmTick(SmState* s, const SmCfg* c, double t, double dt) {
 // this tick. 1 on the tick the window closes when i-frames were seen inside it and no damage came in.
 // deflectNow / skillNow = the deflect signal / the player's move is a skill, this tick. Returns SM_AV_* on the tick the window closes clean
 // (i-frames seen, no damage): a skill move anywhere in the window = counter, else the deflect signal = deflect, else dodge.
+// human 2026-11-29 (DoP 00:51:13: deflect 25557 met the boss's swing, then counter art 25332 in the same window paid Counter!): a deflect
+// with i-frames before any skill move in the window did the avoiding: deflect, even when a skill move follows.
+// human 2026-11-29 ("25332 has no counter frames"; it paid Counter! 50 times on i-frames from the dodge / deflect / guard step before it):
+// a counter needs i-frames DURING the skill move (the same tick); a skill move without its own i-frames does not make the avoid a counter.
 static inline int SmDodgeStepEx(SmDodge* d, int enemyActive, int ifr, int tookHit, int deflectNow, int skillNow) {
     int award = SM_AV_NONE;
     if (enemyActive) {
-        if (!d->inWin) { d->inWin = 1; d->sawIfr = 0; d->hit = 0; d->sawDeflect = 0; d->sawSkill = 0; }
+        if (!d->inWin) { d->inWin = 1; d->sawIfr = 0; d->hit = 0; d->sawDeflect = 0; d->sawSkill = 0; d->deflFirst = 0; d->skillIfr = 0; }
         if (ifr) d->sawIfr = 1;
-        if (deflectNow) d->sawDeflect = 1;
-        if (skillNow) d->sawSkill = 1;
+        if (skillNow) { d->sawSkill = 1; if (ifr) d->skillIfr = 1; }
+        if (deflectNow) { d->sawDeflect = 1; if (ifr && !d->skillIfr) d->deflFirst = 1; }
         if (tookHit) d->hit = 1;
     } else if (d->inWin) {
         if (tookHit) d->hit = 1;  // the damage of the last frame of the window lands on the close tick
         if (deflectNow) d->sawDeflect = 1;
         if (skillNow) d->sawSkill = 1;
-        award = d->sawIfr && !d->hit ? (d->sawSkill ? SM_AV_COUNTER : d->sawDeflect ? SM_AV_DEFLECT : SM_AV_DODGE) : SM_AV_NONE;
+        award = d->sawIfr && !d->hit ? (d->skillIfr && !d->deflFirst ? SM_AV_COUNTER : d->sawDeflect ? SM_AV_DEFLECT : SM_AV_DODGE) : SM_AV_NONE;
         d->inWin = 0;
     }
     return award;

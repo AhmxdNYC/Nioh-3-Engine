@@ -881,7 +881,7 @@ static void SmCompose(HDC mem, uint32_t* px, const SmCanvas* c, const SmDrawSt* 
                 float in = 1.f; const float a = SmPopAlpha(&st->pops[i], st->now, st->lifeMs, &in);
                 if (a <= 0.f) continue;
                 char t[48], tb2[24]; const SmPop* pp = &st->pops[i];  // #127171 value first, then the bonus if it has one
-                snprintf(t, sizeof t, pp->pts < 0.f ? "%s %.0f" : "%s +%.0f", pp->label, pp->pts); tb2[0] = 0;  // a loss (loop penalty) shows "-N"
+                if (pp->pts == 0.f && pp->bonus == 0.f) snprintf(t, sizeof t, "%s", pp->label); else snprintf(t, sizeof t, pp->pts < 0.f ? "%s %.0f" : "%s +%.0f", pp->label, pp->pts); tb2[0] = 0;  // human 2026-11-28: a label-only note (no points)  // a loss (loop penalty) shows "-N"
                 if (pp->bonus > 0.5f) snprintf(tb2, sizeof tb2, " +%.0f", pp->bonus);
                 SIZE s1 = {0, 0}, s2 = {0, 0}; GetTextExtentPoint32A(tdc, t, (int)strlen(t), &s1);
                 if (tb2[0]) GetTextExtentPoint32A(tdc, tb2, (int)strlen(tb2), &s2);

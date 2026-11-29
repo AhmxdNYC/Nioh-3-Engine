@@ -1001,7 +1001,7 @@ static void Versatility(void) {
     for (uint32_t a = 105; a < 109; ++a) SmOnHitUse(&s, &c, t, a, run++, -1.f, 0, 0);
     CHECK(s.varN == 10 && SmVersPct(&s, &c) == 15);
     { const float p = SmOnHitUse(&s, &c, t, 109, run++, -1.f, 0, 0); CHECK(s.varN == 11 && near(p, c.hit * 1.15f)); }
-    struct { int n, pct; } tbl[] = {{14, 15}, {15, 20}, {20, 25}, {50, 55}, {100, 105}, {200, 205}};
+    struct { int n, pct; } tbl[] = {{14, 15}, {15, 20}, {20, 25}, {30, 35}, {34, 35}, {35, 38}, {40, 41}, {50, 47}, {60, 53}, {100, 77}, {200, 137}};
     for (unsigned i = 0; i < sizeof tbl / sizeof tbl[0]; ++i) { SmState q; SmReset(&q); for (uint32_t a = 1; a <= (uint32_t)tbl[i].n; ++a) SmVarietyMove(&q, &c, 0, a); CHECK(q.varN == tbl[i].n && SmVersPct(&q, &c) == tbl[i].pct); }
     CHECK(s.versPts > 0.f);
     SmVarietyReset(&s); CHECK(SmVersPct(&s, &c) == 0);  // a new run (fight start / death / load)
@@ -1030,7 +1030,10 @@ static void DecayLow(void) {
 // the startup ramp; the drain pause holds SmTick while the wind-up runs near a boss, capped per use.
 static void SlowMove(void) {
     SmCfg c; RealDefaults(&c);
-    CHECK(c.slowMs == 500 && c.slowPct == 200 && c.slowCm == 500 && c.slowMaxMs == 5000);
+    CHECK(c.slowMs == 300 && c.slowPct == 200 && c.slowCm == 500 && c.slowMaxMs == 5000);
+    // human 2026-11-28: x2 from 0.3 s (same as the drain pause), +1x a second, x3 at 1.3 s
+    CHECK(near(SmSlowMult(&c, 299.0), 1.f) && near(SmSlowMult(&c, 300.0), 2.f) && near(SmSlowMult(&c, 800.0), 2.5f) && near(SmSlowMult(&c, 1300.0), 3.f));
+    c.slowMs = 500;  // the checks below were written for the 0.5 s start
     // human 2026-11-26 curve: 0.5 s x2, 1 s x2.5, 1.5 s+ x3 (cap); under 0.5 s x1
     CHECK(c.slowStepPct == 100 && c.slowTopPct == 300);
     CHECK(near(SmSlowMult(&c, 499.0), 1.f) && near(SmSlowMult(&c, 500.0), 2.f) && near(SmSlowMult(&c, 1000.0), 2.5f) && near(SmSlowMult(&c, 1500.0), 3.f));
@@ -1054,8 +1057,10 @@ static void SlowMove(void) {
     // pause bookkeeping: use start t0 = 1000 (game ms)
     SmSlow w; SmSlowReset(&w);
     CHECK(SmSlowUse(&w, 77, 1000.0) == 1 && SmSlowUse(&w, 77, 1234.0) == 0 && w.t0 == 1000.0);
-    CHECK(SmSlowHold(&w, &c, 1400.0, 16.0, 1, 100.f) == 0);   // under 500 ms
-    CHECK(SmSlowHold(&w, &c, 1500.0, 16.0, 1, 100.f) == 1);   // 500 ms in, boss 1 m away
+    CHECK(c.slowPauseMs == 300);                               // human 2026-11-28: the pause starts at 0.3 s (the x2 still at 0.5 s)
+    CHECK(SmSlowHold(&w, &c, 1250.0, 16.0, 1, 100.f) == 0);   // under 300 ms
+    CHECK(SmSlowHold(&w, &c, 1300.0, 16.0, 1, 100.f) == 1);   // 300 ms in, boss 1 m away
+    CHECK(near(SmSlowMult(&c, 400.0), 1.f) && near(SmSlowMult(&c, 500.0), 2.f));  // the x2 keeps SlowMoveMs 500
     CHECK(SmSlowHold(&w, &c, 1516.0, 16.0, 0, 100.f) == 0);   // not an attack
     CHECK(SmSlowHold(&w, &c, 1532.0, 16.0, 1, 600.f) == 0);   // boss too far
     CHECK(SmSlowHold(&w, &c, 1548.0, 16.0, 1, -1.f) == 0);    // distance unknown
@@ -1065,11 +1070,39 @@ static void SlowMove(void) {
     CHECK(SmSlowHold(&w, &c, 2000.0, 16.0, 1, 100.f) == 0);   // landed: drain resumes
     // cap: 5000 ms (default) of pause per use, then never again for that use; a new use starts fresh
     SmCfg k = c; k.slowMaxMs = 100; SmSlow v; SmSlowReset(&v); SmSlowUse(&v, 5, 0.0); int held = 0, capT = 0;
-    for (int i = 0; i < 50; ++i) { held += SmSlowHold(&v, &k, 500.0 + 16.0 * i, 16.0, 1, 100.f); if (v.capNew) capT++; }
+    for (int i = 0; i < 50; ++i) { held += SmSlowHold(&v, &k, 300.0 + 16.0 * i, 16.0, 1, 100.f); if (v.capNew) capT++; }
     CHECK(held == 7 && capT == 1 && v.capped && v.heldMs >= 100.0);
     SmSlowUse(&v, 6, 2000.0); CHECK(!v.capped && SmSlowHold(&v, &k, 2600.0, 16.0, 1, 100.f) == 1);
     SmCfg np = c; np.slowMaxMs = 0; SmSlow u; SmSlowReset(&u); SmSlowUse(&u, 9, 0.0); CHECK(SmSlowHold(&u, &np, 900.0, 16.0, 1, 100.f) == 0);
     SmSlow z; SmSlowReset(&z); SmSlowUse(&z, 0, 0.0); CHECK(SmSlowHold(&z, &c, 900.0, 16.0, 1, 100.f) == 0);  // no use (key 0)
+    {   // human 2026-11-28: Yokai Realm purify: the game's purify check next to a Ki pulse = one purify, once per pulse
+        SmPurify p; SmPurifyReset(&p); double t = 0; int pay = 0, stray = 0, r;
+        r = SmPurifyStep(&p, t, 1, 0, 600); CHECK(r == 0); t += 16;           // a pulse, nothing purified yet
+        r = SmPurifyStep(&p, t, 0, 1, 600); CHECK(r == 1); t += 16;           // the check 1 tick later: paid
+        r = SmPurifyStep(&p, t, 0, 1, 600); CHECK(r == 0);                    // the pool's 2nd part next tick: same pulse, not paid again
+        for (int i = 0; i < 60; ++i) { t += 16; r = SmPurifyStep(&p, t, 0, 0, 600); pay += r > 0; stray += r < 0; }
+        CHECK(pay == 0 && stray == 0);
+        r = SmPurifyStep(&p, t, 1, 0, 600); t += 16; for (int i = 0; i < 60; ++i) { r = SmPurifyStep(&p, t, 0, 0, 600); pay += r > 0; t += 16; }
+        CHECK(pay == 0);                                                      // a pulse with nothing to purify: nothing
+        t += 2000; r = SmPurifyStep(&p, t, 0, 1, 600); CHECK(r == 0);         // a check with no pulse near ...
+        for (int i = 0; i < 60; ++i) { t += 16; r = SmPurifyStep(&p, t, 0, 0, 600); pay += r > 0; stray += r < 0; }
+        CHECK(pay == 0 && stray == 1);                                        // ... logged as stray, not paid
+        t += 2000; CHECK(SmPurifyStep(&p, t, 0, 1, 600) == 0); t += 100; CHECK(SmPurifyStep(&p, t, 1, 0, 600) == 1);  // the check a tick before the pulse: paid
+        SmCfg pc; RealDefaults(&pc); CHECK(pc.purifyPts == 60.f);
+        SmState q; SmReset(&q); CHECK(near(SmOnPurify(&q, &pc, 0), 60.f) && q.purifies == 1 && near(q.earned[SM_PC_PURIFY], 60.f));
+        for (uint32_t a2 = 1; a2 <= 10; ++a2) SmVarietyMove(&q, &pc, 0, a2);  // 10 moves: x1.15 like every other gain
+        const float g = SmOnPurify(&q, &pc, 0); CHECK(g > 60.f * 1.15f - 0.01f && g < 60.f * 1.15f + 0.01f);
+    }
+    {   // human 2026-11-28: grapple / Bracing Breeze hold the drain while they play, at most maxMs per use
+        SmSkillHold h; SmSkillHoldReset(&h); int n = 0;
+        CHECK(SmSkillHoldStep(&h, 4, 0, 16.0, 5000) == 0);              // another move: no hold
+        CHECK(SmSkillHoldStep(&h, 5, 1, 16.0, 5000) == 1);              // a listed move: hold from its first tick
+        for (int i = 0; i < 400; ++i) n += SmSkillHoldStep(&h, 5, 1, 16.0, 5000);
+        CHECK(h.capped && n == 312);                                    // 5 s cap (313 ticks of 16 ms in all), then the drain runs
+        CHECK(SmSkillHoldStep(&h, 6, 1, 16.0, 5000) == 1 && !h.capped); // the next use starts fresh
+        CHECK(SmSkillHoldStep(&h, 0, 1, 16.0, 5000) == 0);              // no use
+        SmSkillHold u; SmSkillHoldReset(&u); for (int i = 0; i < 1000; ++i) SmSkillHoldStep(&u, 7, 1, 16.0, 0); CHECK(!u.capped);  // 0 = no cap
+    }
     // SmTick: a held tick does not drain (and the decay clock stands still: the ramp does not grow), released it drains as before
     SmState a, b; SmReset(&a); SmReset(&b); a.active = b.active = 1; a.rank = b.rank = 3; a.pts = b.pts = 100.f; a.lastScore = b.lastScore = 0;
     double t = 0; for (int i = 0; i < 125; ++i) { t += 16.0; a.drainHold = 1; SmTick(&a, &c, t, 16.0); SmTick(&b, &c, t, 16.0); }
@@ -1106,7 +1139,7 @@ static void DrainFar(void) {
 static void Breakdown(void) {
     SmCfg c; RealDefaults(&c); c.decayDelayMs = 1000000; c.rankPts[0] = 100000.f;  // no decay, stay in D
     SmState s; SmReset(&s); float added = 0.f;
-    added += SmOnHitExL(&s, &c, 0, 101, 1, 10.f, 1000.0, 1);       // slow move (1 s: x2.5) with a counter bonus
+    added += SmOnHitExL(&s, &c, 0, 101, 1, 10.f, 800.0, 1);        // slow move (0.8 s: x2.5) with a counter bonus
     CHECK(near(s.earned[SM_PC_HIT], c.hit) && near(s.earned[SM_PC_STARTUP], c.hit * 1.5f) && near(s.earned[SM_PC_COUNTER], c.counter));
     added += SmOnDodge(&s, &c, 10); added += SmOnKi(&s, &c, 20); added += SmOnBlockedHit(&s, &c, 30, 102, 2, -1.f, 0);
     CHECK(near(s.earned[SM_PC_DODGE], c.dodge) && near(s.earned[SM_PC_KI], c.ki) && near(s.earned[SM_PC_BLOCK], c.hit * c.blockPct / 100.f));
@@ -1188,9 +1221,31 @@ static void BlockCounter(void) {
     SmState s; SmCfg c; RealDefaults(&c); SmReset(&s);
     CHECK(near(SmOnBlockCounter(&s, &c, 1000, 1, (float)SM_BC_PTS, 0x16DC, 77), (float)SM_BC_PTS));
     CHECK(s.blockCounters == 1 && s.counterAvoids == 0 && near(s.earned[SM_PC_BLOCKCTR], (float)SM_BC_PTS) && s.earned[SM_PC_COUNTER] == 0.f);
-    CHECK(!strcmp(sm_pc_name[SM_PC_BLOCKCTR], "Block counters"));
+    CHECK(!strcmp(sm_pc_name[SM_PC_BLOCKCTR], "Block Counters"));
+}
+// human 2026-11-28: defensive variety: distinct defensive types that scored within 20 s -> 2 +3 %, 3 +5 %, 4 +7 %, 5 +10 %, 6 +15 %.
+static void DefenseMix(void) {
+    SmCfg c; SmCfgDefaults(&c); c.versStep = 0; SmState s; SmReset(&s);
+    CHECK(c.defMs == 20000 && c.defPct[1] == 0 && c.defPct[2] == 3 && c.defPct[3] == 5 && c.defPct[4] == 7 && c.defPct[5] == 10 && c.defPct[6] == 15);
+    CHECK(SmDefCount(&s, &c, 0) == 0 && SmDefPct(&s, &c, 0) == 0);   // nothing seen (clock 0 is not "fresh")
+    SmDefNote(&s, SM_DEF_DODGE, 1000); CHECK(SmDefCount(&s, &c, 1000) == 1 && SmDefPct(&s, &c, 1000) == 0);
+    SmDefNote(&s, SM_DEF_DODGE, 2000); CHECK(SmDefCount(&s, &c, 2000) == 1);  // the same type again: still 1
+    SmDefNote(&s, SM_DEF_DEFLECT, 3000); CHECK(SmDefPct(&s, &c, 3000) == 3);
+    SmDefNote(&s, SM_DEF_JUMP, 4000); SmDefNote(&s, SM_DEF_COUNTER, 5000); CHECK(SmDefPct(&s, &c, 5000) == 7);
+    SmDefNote(&s, SM_DEF_BLOCKCTR, 6000); CHECK(SmDefPct(&s, &c, 6000) == 10);
+    SmDefNote(&s, SM_DEF_DISPLACE, 7000); CHECK(SmDefCount(&s, &c, 7000) == 6 && SmDefPct(&s, &c, 7000) == 15);
+    CHECK(SmDefCount(&s, &c, 22000) == 6);   // the dodge (last 2000) is fresh until 22000
+    CHECK(SmDefCount(&s, &c, 22001) == 5 && SmDefPct(&s, &c, 22001) == 10);  // ... then it runs out
+    CHECK(SmDefPct(&s, &c, 27001) == 0);     // all out
+    // every gain is scaled (after versatility); the extra is booked to Versatility bonus
+    SmReset(&s); SmDefNote(&s, SM_DEF_DODGE, 0); SmDefNote(&s, SM_DEF_DEFLECT, 0); SmDefNote(&s, SM_DEF_JUMP, 0);
+    s.defPctNow = SmDefPct(&s, &c, 100); CHECK(s.defPctNow == 5);
+    const float g = SmAdd(&s, &c, 100.f, SM_PC_HIT); CHECK(near(g, 105.f) && near(s.defPts, 5.f) && near(s.earned[SM_PC_VERS], 5.f) && near(s.earned[SM_PC_HIT], 100.f));
+    SmDefReset(&s); CHECK(s.defHas == 0 && SmDefCount(&s, &c, 100) == 0);
+    c.defMs = 0; SmDefNote(&s, SM_DEF_DODGE, 0); SmDefNote(&s, SM_DEF_DEFLECT, 0); CHECK(SmDefPct(&s, &c, 0) == 0);  // DefenseMixMs 0 = off
 }
 int main(void) {
+    DefenseMix();
     BlockCounter();
     SlowMove();
     MoveVariety(); Versatility(); DecayLow(); DrainFar(); Breakdown(); HurtChain(); Flux();
