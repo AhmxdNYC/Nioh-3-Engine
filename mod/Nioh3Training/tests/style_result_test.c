@@ -62,8 +62,9 @@ static void SssIsHard(void) {
     SrReset(&f); SrBossHit(&f, &s, 0x1000);
     Run(&f, &s, &c, 1, 0.5f, 3900); Run(&f, &s, &c, 3, 0.5f, 3000); Run(&f, &s, &c, 4, 0.5f, 5800); Run(&f, &s, &c, 5, 0.5f, 7400); Run(&f, &s, &c, 6, 0.3f, 32700);
     rr = Done(&f, &s, SR_HOLD_PCT); CHECK(rr.byAvg == 5 && rr.grade == 6);
-    rr = SrFinishEx(&f, &s, SR_HOLD_PCT, 12.5f); CHECK(rr.byHold == 6 && rr.grade == 6);  // 1 hit: 0.125, still SSS
-    s.damaged += 8; rr = SrFinishEx(&f, &s, SR_HOLD_PCT, 12.5f); CHECK(rr.byHold == 6 && rr.grade == 5); s.damaged -= 8;  // 8 hits: one grade off the score
+    rr = SrFinishEx(&f, &s, SR_HOLD_PCT, 12.5f); CHECK(rr.n.damaged == 0 && rr.byHold == 6 && rr.grade == 6 && !SrHitCapped(&rr));  // no hit: SSS
+    s.damaged += 1; rr = SrFinishEx(&f, &s, SR_HOLD_PCT, 12.5f); CHECK(rr.byHold == 6 && rr.grade == 5 && rr.score <= 5.99f && SrHitCapped(&rr)); s.damaged -= 1;  // human 2026-11-29: 1 hit = no SSS (was 0.125 off, still SSS)
+    s.damaged += 8; rr = SrFinishEx(&f, &s, SR_HOLD_PCT, 12.5f); CHECK(rr.byHold == 6 && rr.grade == 3 && rr.score <= 3.99f && SrHitCapped(&rr)); s.damaged -= 8;  // human 2026-11-29: 2+ hits = A at most (was SS)
     // 40 % at SSS (under 45 %), 60 % at SS: SS
     SrReset(&f); SrBossHit(&f, &s, 0x1000); Run(&f, &s, &c, 5, 0.5f, 60000); Run(&f, &s, &c, 6, 0.5f, 40000);
     rr = Done(&f, &s, SR_HOLD_PCT); CHECK(rr.byHold == 5 && rr.grade == 5);
@@ -232,6 +233,16 @@ static void DodgeDeflectCounter(void) {
     SmDodgeStepEx(&d, 1, 1, 0, 0, 0); CHECK(SmDodgeStepEx(&d, 0, 0, 0, 1, 0) == SM_AV_DEFLECT);                     // signal on the close tick
     SmDodgeStepEx(&d, 1, 1, 0, 0, 1); CHECK(SmDodgeStepEx(&d, 0, 0, 0, 0, 0) == SM_AV_COUNTER);                     // skill move: counter
     SmDodgeStepEx(&d, 1, 1, 0, 1, 1); CHECK(SmDodgeStepEx(&d, 0, 0, 0, 0, 0) == SM_AV_COUNTER);                     // skill wins over the deflect flag
+    // human 2026-11-29: a deflect with i-frames first, then a counter art in the same window: the deflect avoided it
+    SmDodgeStepEx(&d, 1, 0, 0, 0, 0); SmDodgeStepEx(&d, 1, 1, 0, 1, 0); SmDodgeStepEx(&d, 1, 1, 0, 0, 1); CHECK(SmDodgeStepEx(&d, 0, 0, 0, 0, 0) == SM_AV_DEFLECT);
+    // ... a deflect press with no i-frames (whiffed), then the counter art's i-frames: counter
+    SmDodgeStepEx(&d, 1, 0, 0, 1, 0); SmDodgeStepEx(&d, 1, 1, 0, 0, 1); CHECK(SmDodgeStepEx(&d, 0, 0, 0, 0, 0) == SM_AV_COUNTER);
+    // ... a skill move with no i-frames of its own after a dodge's i-frames: a dodge, not a counter (human 2026-11-29: 25332)
+    SmDodgeStepEx(&d, 1, 1, 0, 0, 0); SmDodgeStepEx(&d, 1, 0, 0, 0, 1); CHECK(SmDodgeStepEx(&d, 0, 0, 0, 0, 0) == SM_AV_DODGE);
+    // ... a deflect's i-frames, then a skill move with none: deflect
+    SmDodgeStepEx(&d, 1, 1, 0, 1, 0); SmDodgeStepEx(&d, 1, 0, 0, 0, 1); CHECK(SmDodgeStepEx(&d, 0, 0, 0, 0, 0) == SM_AV_DEFLECT);
+    // ... the counter art first, a deflect after it: counter
+    SmDodgeStepEx(&d, 1, 1, 0, 0, 1); SmDodgeStepEx(&d, 1, 1, 0, 1, 0); CHECK(SmDodgeStepEx(&d, 0, 0, 0, 0, 0) == SM_AV_COUNTER);
     SmDodgeStepEx(&d, 1, 1, 0, 1, 1); CHECK(SmDodgeStepEx(&d, 0, 0, 1, 0, 0) == SM_AV_NONE);                        // hit: nothing
     CHECK(SmDodgeHurtGate(SM_AV_DODGE, 5000, 4400) == SM_AV_NONE && SmDodgeHurtGate(SM_AV_DODGE, 5000, 3400) == SM_AV_DODGE);  // knockdown
     CHECK(SmDodgeHurtGate(SM_AV_DEFLECT, 5000, 4400) == SM_AV_DEFLECT && SmDodgeHurtGate(SM_AV_COUNTER, 5000, 4400) == SM_AV_COUNTER);
@@ -285,7 +296,7 @@ static void GradeScore(void) {
     e.earned[SM_PC_HIT] += 120.f; e.earned[SM_PC_DODGE] += 45.f; e.lost[SM_PL_DRAIN] += 30.f; e.lost[SM_PL_DAMAGE] += 60.f; Run(&f, &e, &c, 2, 0.5f, 1000);
     r = SrFinish(&f, &e, SR_HOLD_PCT);
     CHECK(near(r.n.earned[SM_PC_HIT], 120, 0.01) && near(r.earnedTotal, 165, 0.01) && near(r.lostTotal, 90, 0.01));
-    { char lb[600]; SrFmtPts(lb, sizeof lb, &r); CHECK(strstr(lb, "final 75 = earned 165 - lost 90") && strstr(lb, "Hits 120") && strstr(lb, "Hits taken 60")); }
+    { char lb[600]; SrFmtPts(lb, sizeof lb, &r); CHECK(strstr(lb, "final 75 = earned 165 - lost 90") && strstr(lb, "Hits 120") && strstr(lb, "Hits Taken 60")); }
 }
 // Picture Scroll (2026-11-25 log 02:55-03:00): three wave bosses on the HUD bar, no boss slot. Boss 1 (own actor) dies, boss 2 gets the bar
 // 10 s later at another address, boss 3 reuses boss 2's actor address with a new handle / HP block (tag) 8 s after boss 2 died. One card each.
@@ -365,6 +376,10 @@ static void NiohRank(void) {
     r.moves = 70; r.lostTotal = 501.f; CHECK(!SrNioh(&r));          // 2999 points
     r.lostTotal = 0.f; r.pctAt[SM_RANKS - 1] = 79.9f; CHECK(!SrNioh(&r));  // not enough SSS
     r.pctAt[SM_RANKS - 1] = 100.f; r.earnedTotal = 0.f; CHECK(!SrNioh(&r));
+    r.earnedTotal = 3500.f; CHECK(SrNioh(&r)); r.n.damaged = 1; CHECK(!SrNioh(&r)); r.n.damaged = 0;  // human 2026-11-29: a hit = no Nioh rank
+    r.n.repeats = 1; CHECK(!SrNioh(&r)); r.n.repeats = 0;  // human 2026-11-29: a "Repetitive!" = no Nioh rank
+    r.n.lost[SM_PL_LOOP] = 10.f; CHECK(!SrNioh(&r)); r.n.lost[SM_PL_LOOP] = 0.f; CHECK(SrNioh(&r));  // older cards: repetition points lost
+    CHECK(SrHitCap(0) == 6 && SrHitCap(1) == 5 && SrHitCap(2) == 3 && SrHitCap(9) == 3);
 }
 int main(void) {
     NiohRank(); HitPenalty(); GradeScore();

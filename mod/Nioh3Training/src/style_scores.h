@@ -23,22 +23,33 @@
 #define SC_NAME 96
 typedef struct { float score; int grade; double ms; uint32_t hits; char ver[16]; char date[20]; int hasCard; SrResult card; } ScRec;
 #define SC_LINE 4096
-// human 2026-11-28: cards saved before Block counters (1.8.48 .. 1.8.51) are SC_CARD_V1 bytes: SrCount without blockCounters and with one
-// earned[] slot fewer (no SM_PC_BLOCKCTR, which sits just before SM_PC_VERS). ScCardV1 rebuilds this build's card from one (both 0).
+// Older saved cards (each later build appended one count to SrCount and one earned[] source just before SM_PC_VERS):
+//   SC_CARD_V1 (1.8.48 .. 1.8.51): 19 counts, no blockCounters / purifies, earned without SM_PC_BLOCKCTR / SM_PC_PURIFY
+//   SC_CARD_V2 (1.8.52 .. 1.8.59): 20 counts, no purifies, earned without SM_PC_PURIFY (human 2026-11-28: Yokai Realm purifies)
+//   SC_CARD_V3 (2026-11-28 dev builds): 21 counts, no repeats (human 2026-11-29: Repetitive! count for the Nioh rank)
+// ScCardOld rebuilds this build's card from one (the new fields 0).
 #define SC_CARD_V1 488
-_Static_assert(offsetof(SrCount, blockCounters) == 19 * 4 && offsetof(SrCount, earned) == 20 * 4 && SM_PC_BLOCKCTR == SM_PC_N - 2 && SM_PC_VERS == SM_PC_N - 1,
-               "ScCardV1 assumes the 1.8.51 SrCount layout plus blockCounters / SM_PC_BLOCKCTR");
-_Static_assert(sizeof(SrResult) == SC_CARD_V1 + 8, "SrResult grew again: add a converter for the 1.8.52 cards");
-static inline void ScCardV1(const uint8_t* old, SrResult* c) {
-    const size_t on = offsetof(SrResult, n), nOld = 19 * 4 + (SM_PC_N - 1) * 4 + SM_PL_N * 4, nNew = sizeof(SrCount);
+#define SC_CARD_V2 496
+#define SC_CARD_V3 504
+#define SC_COUNTS 22  // uint32 counts at the start of SrCount
+_Static_assert(offsetof(SrCount, blockCounters) == 19 * 4 && offsetof(SrCount, purifies) == 20 * 4 && offsetof(SrCount, repeats) == 21 * 4 && offsetof(SrCount, earned) == SC_COUNTS * 4 &&
+               SM_PC_BLOCKCTR == SM_PC_N - 3 && SM_PC_PURIFY == SM_PC_N - 2 && SM_PC_VERS == SM_PC_N - 1,
+               "ScCardOld assumes counts appended at the end of SrCount and new sources just before SM_PC_VERS");
+_Static_assert(sizeof(SrResult) == SC_CARD_V3 + 8, "SrResult grew again: add its size to ScCardOld");  // +4 repeats, +4 end padding (8-byte alignment)
+// nCnt = the old card's counts, nPc = its earned[] sources (the first nPc - 1 in this build's order, then SM_PC_VERS).
+static inline void ScCardOld(const uint8_t* old, size_t oldSize, SrResult* c, int nCnt, int nPc) {
+    const size_t on = offsetof(SrResult, n), nOld = (size_t)nCnt * 4 + (size_t)nPc * 4 + SM_PL_N * 4, nNew = sizeof(SrCount);
     uint8_t* o = (uint8_t*)c; memset(c, 0, sizeof *c);
     memcpy(o, old, on);                                                  // grade .. holdTop
-    memcpy(o + on, old + on, 19 * 4);                                    // the counts (blockCounters = 0)
-    memcpy(&c->n.earned[0], old + on + 19 * 4, (SM_PC_N - 2) * 4);         // earned up to SM_PC_GRAPPLE (SM_PC_BLOCKCTR = 0)
-    memcpy(&c->n.earned[SM_PC_VERS], old + on + 19 * 4 + (SM_PC_N - 2) * 4, 4);
-    memcpy(&c->n.lost[0], old + on + 19 * 4 + (SM_PC_N - 1) * 4, SM_PL_N * 4);
-    memcpy(o + on + nNew, old + on + nOld, sizeof *c - on - nNew);        // comboBest .. note
+    memcpy(o + on, old + on, (size_t)nCnt * 4);                          // the counts (newer ones = 0)
+    memcpy(&c->n.earned[0], old + on + nCnt * 4, (size_t)(nPc - 1) * 4); // earned in the same order (newer sources = 0)
+    memcpy(&c->n.earned[SM_PC_VERS], old + on + nCnt * 4 + (nPc - 1) * 4, 4);
+    memcpy(&c->n.lost[0], old + on + nCnt * 4 + nPc * 4, SM_PL_N * 4);
+    const size_t tail = oldSize - on - nOld; memcpy(o + on + nNew, old + on + nOld, tail < sizeof *c - on - nNew ? tail : sizeof *c - on - nNew);  // comboBest .. note
 }
+static inline void ScCardV1(const uint8_t* old, SrResult* c) { ScCardOld(old, SC_CARD_V1, c, 19, SM_PC_N - 2); }
+static inline void ScCardV2(const uint8_t* old, SrResult* c) { ScCardOld(old, SC_CARD_V2, c, 20, SM_PC_N - 1); }
+static inline void ScCardV3(const uint8_t* old, SrResult* c) { ScCardOld(old, SC_CARD_V3, c, 21, SM_PC_N); }
 typedef struct { char key[SC_KEY]; char name[SC_NAME]; ScRec r[SC_KEEP]; int n; } ScBoss;
 typedef struct { ScBoss b[SC_BOSSES]; int n; } ScTable;
 
@@ -109,10 +120,10 @@ static inline int ScParseLine(ScTable* t, const char* line) {
     ScCopy(r.ver, (int)sizeof r.ver, f[6]); ScCopy(r.date, (int)sizeof r.date, f[7]);
     if (n >= 9 && f[8][0] == 'R') {  // the card: R<size>:<hex>, this build's SrResult or a 1.8.48 .. 1.8.51 one (SC_CARD_V1)
         char* c = strchr(f[8], ':'); const unsigned long sz = strtoul(f[8] + 1, 0, 10);
-        if (c && (sz == sizeof r.card || sz == SC_CARD_V1) && strlen(c + 1) == 2 * sz) {
+        if (c && (sz == sizeof r.card || sz == SC_CARD_V1 || sz == SC_CARD_V2 || sz == SC_CARD_V3) && strlen(c + 1) == 2 * sz) {
             static uint8_t raw[sizeof(SrResult)]; int ok = 1;
             for (size_t i = 0; i < sz && ok; ++i) { unsigned v = 0; ok = sscanf(c + 1 + 2 * i, "%2x", &v) == 1; raw[i] = (uint8_t)v; }
-            if (ok) { if (sz == sizeof r.card) memcpy(&r.card, raw, sizeof r.card); else ScCardV1(raw, &r.card); }
+            if (ok) { if (sz == sizeof r.card) memcpy(&r.card, raw, sizeof r.card); else if (sz == SC_CARD_V3) ScCardV3(raw, &r.card); else if (sz == SC_CARD_V2) ScCardV2(raw, &r.card); else ScCardV1(raw, &r.card); }
             r.hasCard = ok; r.card.name[sizeof r.card.name - 1] = 0; r.card.note[0] = 0;
             if (!ok) memset(&r.card, 0, sizeof r.card);
         }

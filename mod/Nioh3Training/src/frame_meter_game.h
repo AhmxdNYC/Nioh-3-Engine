@@ -1401,6 +1401,7 @@ static void FmArmHooks(void) {
     FmNameInstall();
     FmPickInstall();
     FmR1Install();
+    FmFlagInstall();  // human 2026-11-28: the style meter's Yokai Realm purify detector reads its call count (g_kp_flag.seq)
 }
 // Player i-frame bits for this tick (FMF_NODMG | the special-move flags), from the no-damage flags, the hurtbox scan and the #35411 predicates.
 // Keeps per-actor state, so call it at most once per pump tick (FmFeed's player row, else the style meter, style_meter_game.h).
