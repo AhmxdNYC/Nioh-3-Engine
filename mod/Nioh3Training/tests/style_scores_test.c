@@ -75,13 +75,13 @@ static void DFloor(void) {
 // human 2026-11-26 (1.8.48): rank ups cost 30 % more (SSS bar kept), A and up drain 30 % faster.
 static void Tuning48(void) {
     SmCfg c; SmCfgDefaults(&c);
-    static const float want[SM_RANKS] = {187.2f, 280.8f, 202.8f, 280.8f, 390.f, 546.f, 600.f};  // x1.3 over 1.8.47 (2026-11-27), then every rank incl. SSS x1.2 (2026-11-28)
+    static const float want[SM_RANKS] = {280.8f, 421.2f, 304.2f, 421.2f, 585.f, 1092.f, 1200.f};  // x1.3 over 1.8.47 (2026-11-27), x1.2 (2026-11-28), then D..S x1.5, SS and SSS x2 (2026-11-29)
     for (int r = 0; r < SM_RANKS; ++r) CHECK(c.rankPts[r] == want[r]);
-    CHECK(c.decayHighRank == 3 && c.decayHighPct == 182 && c.decayTopPct[0] == 100 && c.decayTopPct[1] == 100 && c.decayTopPct[2] == 100 && c.decayLowPct == 78);  // 2026-11-27
+    CHECK(c.decayHighRank == 3 && c.decayHighPct == 182 && c.decayTopPct[0] == 200 && c.decayTopPct[1] == 200 && c.decayTopPct[2] == 200 && c.decayLowPct == 78);  // 2026-11-29: S..SSS x2
     c.decayRankPct = 0; c.decayRampPct = 0; c.decayLowPct = 100; c.decayDelayMs = 0;
     float lost[SM_RANKS];
     for (int r = 2; r < SM_RANKS; ++r) { SmState s; SmReset(&s); s.active = 1; s.rank = r; s.pts = c.rankPts[r]; s.lastScore = 0; SmTick(&s, &c, 1000, 1000); lost[r] = c.rankPts[r] - s.pts; }
-    static const float k[SM_RANKS] = {0, 0, 1.f, 1.82f, 1.82f, 1.82f, 1.82f};  // 2026-11-27: B normal, A..SSS x1.82
+    static const float k[SM_RANKS] = {0, 0, 1.f, 1.82f, 3.64f, 3.64f, 3.64f};  // 2026-11-27: B normal, A x1.82; 2026-11-29: S..SSS twice that
     for (int r = 3; r < SM_RANKS; ++r) CHECK(lost[r] > lost[2] * k[r] * 0.999f && lost[r] < lost[2] * k[r] * 1.001f);
 }
 // 1.8.48: the whole card is kept with the score and comes back from the file (both pages' data); a card of another size is dropped, not the score.
@@ -110,17 +110,37 @@ static void SssHold(void) {
     s.rank = 6; for (int i = 0; i < 25; ++i) SrTick(&f, &s, &c, 100);                                 // 80 / 125 = 64 % SSS
     r = SrFinishTop(&f, &s, SR_HOLD_PCT, 60, 0); CHECK(r.grade == 6 && r.score > 6.09f && r.score < 6.11f);  // (64 - 60) / 40
 }
+// human 2026-11-29: the B, A, S and SS grades need only 30 % of the fight at that rank or higher (ResultHoldPctMid); C and SSS keep 50 %.
+static SrResult MidFight(const double* pct, int midPct) {
+    SmCfg c; SmCfgDefaults(&c); SmState s; SmReset(&s); SrFight f; SrReset(&f); SrBossHit(&f, &s, 0x10);
+    for (int r = 0; r < SM_RANKS; ++r) { s.active = 1; s.rank = r; s.pts = 1.f; for (int i = 0; i < (int)pct[r]; ++i) SrTick(&f, &s, &c, 100); }
+    return SrFinishMid(&f, &s, SR_HOLD_PCT, midPct, SR_HOLD_SSS_PCT, 0);
+}
+static void MidHold(void) {
+    CHECK(SR_HOLD_MID_PCT == 30 && SrHoldNeed(1, 50, 30, 50) == 50 && SrHoldNeed(2, 50, 30, 50) == 30 && SrHoldNeed(5, 50, 30, 50) == 30 && SrHoldNeed(6, 50, 30, 60) == 60);
+    CHECK(SrHoldNeed(3, 50, 0, 50) == 50);                                                    // 0 = ResultHoldPct (older saved cards)
+    double p[SM_RANKS] = {0};
+    p[1] = 65; p[3] = 35; SrResult r = MidFight(p, 30);                                       // 35 % A: A (was C with 50 %)
+    CHECK(r.grade == 3 && r.holdMid == 30 && r.score > 2.999f && r.score < 3.001f);
+    CHECK(MidFight(p, 0).grade == 1);                                                         // the old 50 % rule: C
+    memset(p, 0, sizeof p); p[2] = 69; p[5] = 31; r = MidFight(p, 30); CHECK(r.grade == 5);  // 31 % SS: SS
+    memset(p, 0, sizeof p); p[2] = 80; p[4] = 15; p[5] = 5; r = MidFight(p, 30);              // 20 % at S or higher: B + 20/30 toward S
+    CHECK(r.grade == 2 && r.score > 2.66f && r.score < 2.67f);
+    memset(p, 0, sizeof p); p[0] = 60; p[1] = 40; r = MidFight(p, 30);                        // C still needs 50 %: D + 40/50
+    CHECK(r.grade == 0 && r.score > 0.79f && r.score < 0.81f);
+    memset(p, 0, sizeof p); p[5] = 55; p[6] = 45; r = MidFight(p, 30); CHECK(r.grade == 5);  // SSS still needs 50 %
+}
 // human 2026-11-28: cards saved by older builds still load, every field in place: 1.8.48 .. 1.8.51 (488 bytes, no Block counters /
 // purifies) and 1.8.52 .. 1.8.59 (496 bytes, no purifies)
-static void CardOldOne(int size, int nCnt, int skipBc, int skipPur) {
+static void CardOldOne(int size, int nCnt, int skipBc, int skipPur, int skipJump, int skipGap) {
     SrResult a; memset(&a, 0, sizeof a);
     a.grade = 5; a.score = 5.58f; a.ms = 62052.0; a.moves = 15; a.n.hits = 187; a.n.flux2 = 4; a.comboBest = 41; a.inputs = 659; a.apm = 252.f;
     if (!skipBc) a.n.blockCounters = 3; if (!skipPur) a.n.purifies = 2;
-    for (int i = 0; i < SM_PC_N; ++i) a.n.earned[i] = 10.f + i; if (skipPur) a.n.earned[SM_PC_PURIFY] = 0.f; if (skipBc) a.n.earned[SM_PC_BLOCKCTR] = 0.f; a.n.lost[2] = 40.f;
+    for (int i = 0; i < SM_PC_N; ++i) a.n.earned[i] = 10.f + i; if (skipPur) a.n.earned[SM_PC_PURIFY] = 0.f; if (skipBc) a.n.earned[SM_PC_BLOCKCTR] = 0.f; if (skipJump) a.n.earned[SM_PC_JUMP] = 0.f; if (skipGap) a.n.earned[SM_PC_GAP] = 0.f; a.n.lost[2] = 40.f;
     snprintf(a.name, sizeof a.name, "Takeda Shingen");
-    static uint8_t old[SC_CARD_V3]; const size_t on = offsetof(SrResult, n); const uint8_t* p = (const uint8_t*)&a;  // pack the old layout
+    static uint8_t old[SC_CARD_V5]; const size_t on = offsetof(SrResult, n); const uint8_t* p = (const uint8_t*)&a;  // pack the old layout
     memcpy(old, p, on); memcpy(old + on, p + on, (size_t)nCnt * 4);
-    int j = 0; for (int i = 0; i < SM_PC_N; ++i) if (!(skipPur && i == SM_PC_PURIFY) && !(skipBc && i == SM_PC_BLOCKCTR)) { memcpy(old + on + nCnt * 4 + 4 * j, &a.n.earned[i], 4); ++j; }
+    int j = 0; for (int i = 0; i < SM_PC_N; ++i) if (!(skipPur && i == SM_PC_PURIFY) && !(skipBc && i == SM_PC_BLOCKCTR) && !(skipJump && i == SM_PC_JUMP) && !(skipGap && i == SM_PC_GAP)) { memcpy(old + on + nCnt * 4 + 4 * j, &a.n.earned[i], 4); ++j; }
     memcpy(old + on + nCnt * 4 + j * 4, a.n.lost, SM_PL_N * 4);
     const size_t head = on + nCnt * 4 + j * 4 + SM_PL_N * 4, tail = (size_t)size - head;  // the old card had no end padding
     CHECK(tail <= sizeof a - on - sizeof(SrCount) && tail + 8 >= sizeof a - on - sizeof(SrCount));
@@ -130,9 +150,9 @@ static void CardOldOne(int size, int nCnt, int skipBc, int skipPur) {
     static ScTable u; memset(&u, 0, sizeof u);
     CHECK(ScParseLine(&u, line) && u.b[0].r[0].hasCard);
     const SrResult* c = &u.b[0].r[0].card;
-    CHECK(c->grade == 5 && c->score == 5.58f && c->ms == 62052.0 && c->moves == 15 && c->n.hits == 187 && c->n.flux2 == 4 && c->n.blockCounters == a.n.blockCounters && c->n.purifies == a.n.purifies && c->n.repeats == 0);
+    CHECK(c->grade == 5 && c->score == 5.58f && c->ms == 62052.0 && c->moves == 15 && c->n.hits == 187 && c->n.flux2 == 4 && c->n.blockCounters == a.n.blockCounters && c->n.purifies == a.n.purifies && c->n.repeats == 0 && c->n.gapClosers == 0);
     CHECK(c->comboBest == 41 && c->inputs == 659 && c->apm == 252.f && !strcmp(c->name, "Takeda Shingen") && c->n.lost[2] == 40.f);
     for (int i = 0; i < SM_PC_N; ++i) CHECK(c->n.earned[i] == a.n.earned[i]);
 }
-static void CardV1(void) { CardOldOne(SC_CARD_V1, 19, 1, 1); CardOldOne(SC_CARD_V2, 20, 0, 1); CardOldOne(SC_CARD_V3, 21, 0, 0); CHECK(sizeof(SrResult) == SC_CARD_V3 + 8); }
-int main(void) { CardV1(); SssHold(); Card(); Tuning48(); Keys(); Top3(); Delete(); File(); DFloor(); printf("style scores ok: %d checks\n", g_checks); return 0; }
+static void CardV1(void) { CardOldOne(SC_CARD_V1, 19, 1, 1, 1, 1); CardOldOne(SC_CARD_V2, 20, 0, 1, 1, 1); CardOldOne(SC_CARD_V3, 21, 0, 0, 1, 1); CardOldOne(SC_CARD_V4, 22, 0, 0, 1, 1); CardOldOne(SC_CARD_V5, 22, 0, 0, 0, 1); CHECK(sizeof(SrResult) == SC_CARD_V5 + 8); }
+int main(void) { CardV1(); SssHold(); MidHold(); Card(); Tuning48(); Keys(); Top3(); Delete(); File(); DFloor(); printf("style scores ok: %d checks\n", g_checks); return 0; }
