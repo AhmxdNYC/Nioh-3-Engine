@@ -55,7 +55,7 @@ int main(int argc, char** argv) {
         for (int i = 0; i < SM_PC_N; ++i) { r->n.earned[i] *= k; r->earnedTotal += r->n.earned[i]; } for (int i = 0; i < SM_PL_N; ++i) { r->n.lost[i] *= k; r->lostTotal += r->n.lost[i]; } }
     { SrResult* r = &fights[2].r; const float k = 2860.f / (r->earnedTotal - r->lostTotal); r->earnedTotal = r->lostTotal = 0.f;
         for (int i = 0; i < SM_PC_N; ++i) { r->n.earned[i] *= k; r->earnedTotal += r->n.earned[i]; } for (int i = 0; i < SM_PL_N; ++i) { r->n.lost[i] *= k; r->lostTotal += r->n.lost[i]; } }
-    snprintf(fights[3].r.name, sizeof fights[3].r.name, "Takeda Shingen"); fights[3].r.place = 1;
+    snprintf(fights[3].r.name, sizeof fights[3].r.name, "Takeda Shingen"); fights[3].r.place = 1; fights[3].r.moves = 74;  // 1.8.59: 70+ moves
     fights[0].r.n.blockCounters = 3; fights[2].r.n.blockCounters = 6;  // human 2026-11-28
     // human 2026-11-26: boss names on the title + the place in the boss's best scores (sss: no name known = the old title)
     snprintf(fights[0].r.name, sizeof fights[0].r.name, "Demon of Pride"); fights[0].r.place = 1;

@@ -46,6 +46,7 @@
 // SR_NIOH_PTS final points (earned - lost). Worked out from the saved card's own fields, so older saved cards can show it too.
 #define SR_NIOH_PCT 80
 #define SR_NIOH_PTS 3000
+#define SR_NIOH_MOVES 70  // human 2026-11-28 (1.8.59): and at least this many distinct moves that landed a hit (the card's Moves)
 #define SR_HOLD_SSS_PCT 50      // [StyleMeter] ResultHoldPctSSS: % of the fight at SSS an SSS grade needs (other grades ResultHoldPct). human 2026-11-27: back to 50 (60 was too hard)
 #define SR_END_DELAY_MS 3000    // [StyleMeter] ResultEndDelayMs: wait after the last boss death for a next form
 #define SR_FORM_MS 1500         // [StyleMeter] ResultFormMs: a boss first seen this long after the fight went down is still its next form
@@ -253,7 +254,7 @@ static inline SrResult SrFinishTop(const SrFight* f, const SmState* s, int holdP
     return r;
 }
 static inline float SrFinalPts(const SrResult* r) { return r->earnedTotal - r->lostTotal; }
-static inline int SrNioh(const SrResult* r) { return r->pctAt[SM_RANKS - 1] >= (float)SR_NIOH_PCT && SrFinalPts(r) >= (float)SR_NIOH_PTS; }
+static inline int SrNioh(const SrResult* r) { return r->pctAt[SM_RANKS - 1] >= (float)SR_NIOH_PCT && SrFinalPts(r) >= (float)SR_NIOH_PTS && r->moves >= SR_NIOH_MOVES; }
 static inline SrResult SrFinishEx(const SrFight* f, const SmState* s, int holdPct, float hitPenaltyCenti) { return SrFinishTop(f, s, holdPct, holdPct, hitPenaltyCenti); }
 static inline SrResult SrFinish(const SrFight* f, const SmState* s, int holdPct) { return SrFinishEx(f, s, holdPct, 0); }
 // Per tick boss check. For each engaged boss: gone = no longer in the actor table, dead = death applied, hp0 = HP is 0 now (for a gone boss:

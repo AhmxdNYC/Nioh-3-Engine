@@ -106,8 +106,11 @@ static void SrMaskSilver(uint32_t* px, int W, int H, const uint32_t* tpx, int TW
         }
     }
 }
-// human 2026-11-28: an optional picture for the Nioh rank: <game>\Nioh3Training_niohrank.png (not shipped: the player's own file). A
-// black background is keyed out (alpha = brightest channel), a transparent PNG is used as it is; dark borders are cropped. Loaded once.
+// human 2026-11-28: the Nioh rank picture. 1.8.59: the logo cut-out (style/nioh_rank.png, NIOH + kanji, transparent) is built in;
+// <game>\Nioh3Training_niohrank.png, when present, replaces it. A black background is keyed out (alpha = brightest channel), a
+// transparent PNG is used as it is; dark borders are cropped. Loaded once. Both missing / undecodable: the drawn letters.
+__asm__(".section .rdata,\"dr\"\n\t.p2align 4\n\t.globl g_sr_nioh_png\ng_sr_nioh_png:\n\t.incbin \"style/nioh_rank.png\"\n\t.globl g_sr_nioh_png_end\ng_sr_nioh_png_end:\n\t.byte 0\n\t.text\n");
+extern const unsigned char g_sr_nioh_png[], g_sr_nioh_png_end[];
 static char g_sr_logo_file[MAX_PATH];     // empty = the game folder's Nioh3Training_niohrank.png (the demo sets its own)
 static uint32_t* g_sr_logo; static int g_sr_logo_w, g_sr_logo_h, g_sr_logo_tried;
 static void SrLogoLoad(void) {
@@ -115,7 +118,8 @@ static void SrLogoLoad(void) {
     char path[MAX_PATH];
     if (g_sr_logo_file[0]) snprintf(path, sizeof path, "%s", g_sr_logo_file);
     else { GetModuleFileNameA(0, path, sizeof path); char* sl = strrchr(path, '\\'); if (sl) sl[1] = 0; strncat(path, "Nioh3Training_niohrank.png", sizeof path - strlen(path) - 1); }
-    if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES) return;
+    const int own = GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES;  // else the built-in logo
+    if (!own) snprintf(path, sizeof path, "(built-in logo)");
     wchar_t wp[MAX_PATH]; MultiByteToWideChar(CP_ACP, 0, path, -1, wp, MAX_PATH);
     typedef HRESULT (WINAPI *CoInitFn)(LPVOID, DWORD);
     typedef HRESULT (WINAPI *CoCreateFn)(REFCLSID, LPUNKNOWN, DWORD, REFIID, LPVOID*);
@@ -124,9 +128,14 @@ static void SrLogoLoad(void) {
     CoCreateFn coCreate = ole ? (CoCreateFn)(void*)GetProcAddress(ole, "CoCreateInstance") : 0;
     if (!coInit || !coCreate) return;
     coInit(0, COINIT_MULTITHREADED);
-    IWICImagingFactory* f = 0; IWICBitmapDecoder* dec = 0; IWICBitmapFrameDecode* fr = 0; IWICFormatConverter* cv = 0; UINT w = 0, h = 0;
+    IWICImagingFactory* f = 0; IWICStream* st = 0; IWICBitmapDecoder* dec = 0; IWICBitmapFrameDecode* fr = 0; IWICFormatConverter* cv = 0; UINT w = 0, h = 0;
     HRESULT hr = coCreate(&SM_CLSID_WICImagingFactory, 0, CLSCTX_INPROC_SERVER, &SM_IID_IWICImagingFactory, (LPVOID*)&f);
-    if (SUCCEEDED(hr)) hr = IWICImagingFactory_CreateDecoderFromFilename(f, wp, 0, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &dec);
+    if (SUCCEEDED(hr) && own) hr = IWICImagingFactory_CreateDecoderFromFilename(f, wp, 0, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &dec);
+    else if (SUCCEEDED(hr)) {
+        hr = IWICImagingFactory_CreateStream(f, &st);
+        if (SUCCEEDED(hr)) hr = IWICStream_InitializeFromMemory(st, (BYTE*)g_sr_nioh_png, (DWORD)(g_sr_nioh_png_end - g_sr_nioh_png));
+        if (SUCCEEDED(hr)) hr = IWICImagingFactory_CreateDecoderFromStream(f, (IStream*)st, 0, WICDecodeMetadataCacheOnDemand, &dec);
+    }
     if (SUCCEEDED(hr)) hr = IWICBitmapDecoder_GetFrame(dec, 0, &fr);
     if (SUCCEEDED(hr)) hr = IWICImagingFactory_CreateFormatConverter(f, &cv);
     if (SUCCEEDED(hr)) hr = IWICFormatConverter_Initialize(cv, (IWICBitmapSource*)fr, &SM_GUID_PBGRA, WICBitmapDitherTypeNone, 0, 0.0, WICBitmapPaletteTypeCustom);
@@ -139,6 +148,7 @@ static void SrLogoLoad(void) {
     if (cv) IWICFormatConverter_Release(cv);
     if (fr) IWICBitmapFrameDecode_Release(fr);
     if (dec) IWICBitmapDecoder_Release(dec);
+    if (st) IWICStream_Release(st);
     if (f) IWICImagingFactory_Release(f);
     if (!buf) { Log("STYLE RESULT: Nioh rank picture %s not decoded (hr %08lX): drawn letters instead", path, (unsigned long)hr); return; }
     int opaque = 1; for (size_t i = 0; i < (size_t)w * h && opaque; ++i) if ((buf[i] >> 24) < 250) opaque = 0;
@@ -179,7 +189,7 @@ static int SrLogoDraw(uint32_t* px, int W, int H, int cx, int y, int bw, int bh)
     return 1;
 }
 static void SrNiohDraw(HDC ref, uint32_t* px, int W, int H, int cx, int top, float k) {
-    if (SrLogoDraw(px, W, H, cx, top - (int)(8 * k), (int)(400 * k), (int)(196 * k))) return;  // the player's own picture
+    if (SrLogoDraw(px, W, H, cx, top - (int)(8 * k), (int)(400 * k), (int)(196 * k))) return;  // the logo (built in, or the player's own picture)
     static const wchar_t* const kLatin[] = {L"Arial Black", L"Impact", L"Georgia"};
     static const wchar_t* const kJp[] = {L"Yu Gothic UI", L"Yu Gothic", L"MS Gothic"};
     static const wchar_t kNi[] = {0x4EC1, 0x738B, 0};  // 仁王
@@ -246,7 +256,7 @@ static void SrComposeBase(HDC ref, uint32_t* px, const SrGeo* g, const SrResult*
     SrText(ref, px, W, H, b, W / 2, SRX(296), SRX(17), FW_BOLD, 0, 1, r->n.damaged == 0 ? 0x9FD49Au : 0xE08A7Au);
     const int hitCost = r->hold > 0 && r->grade < r->byHold;  // the hits took the grade below the rank that was held
     const int nioh = SrNioh(r);  // human 2026-11-28: the hidden rank says how it was earned
-    if (nioh) snprintf(b, sizeof b, "Nioh rank: %d%%+ of the fight at SSS and %d+ points", SR_NIOH_PCT, SR_NIOH_PTS);
+    if (nioh) snprintf(b, sizeof b, "Nioh rank: %d%%+ of the fight at SSS, %d+ points, %d+ moves", SR_NIOH_PCT, SR_NIOH_PTS, SR_NIOH_MOVES);
     else if (hitCost)
         snprintf(b, sizeof b, "Held %s for %d%%+ of the fight, but hits taken cost %d grade%s", sm_rank_name[r->byHold], r->byHold == SM_RANKS - 1 && r->holdTop ? r->holdTop : r->hold, r->byHold - r->grade, r->byHold - r->grade == 1 ? "" : "s");
     else if (r->grade < SM_RANKS - 1 && r->hold > 0)
