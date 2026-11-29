@@ -15,6 +15,11 @@
 // current action to be a jump action ([StyleMeter] JumpActs; the glue passes jumpAct). Logs 11-28/29: every real jump (16) was
 // B -> 25459 -> 25463 (or 25406 -> 25407) -> 1128 in the air (peak 200-300 cm); the other "takeoffs" (dodges / attacks, 40-140 cm)
 // were never a jump act. A rise during any other action is the ground moving (slope, step, the move's own hop).
+// human 2026-11-29 (single jumps 12:24-12:26: 25459 -> 25463 -> landing 25451 with NO takeoff; the feet height actor+0x114 does not
+// rise in a plain jump, and in a double jump it steps up ~2 m at once at 25467 and then stays flat, so the 'still' rule landed it after
+// 150 ms): a jump action is the takeoff by itself (no height needed), and the player stays in the air while the action is a jump action;
+// height / still landing only once the jump actions are over. A second jump in the same airtime (JumpAgainActs, default 25467) gives a
+// new JumpGraceMs drain pause near a boss.
 #pragma once
 #include <stdint.h>
 #define SM_JUMP_MIN_CM 40        // [StyleMeter] JumpMinCm: feet this far above the ground = in the air
@@ -32,6 +37,7 @@ typedef struct {
     int win, winAir, winHit, winNear;           // the boss hit window being watched
     int armed; uint64_t lastAirUse, cand; int candPaid;  // air bonus: armed by a Jump Dodge! in the air / candidate move / it scored
     uint64_t prevUse;
+    uint32_t prevJumpAct;                         // the jump action id last tick (0 = none)
     uint32_t takeoffs, jumpDodges, x2Moves;
 } SmJump;
 typedef struct { int takeoff, landed, hold, dodge, isNear; float peakCm; double airMs; } SmJumpOut;
@@ -46,18 +52,19 @@ static inline void SmJumpReset(SmJump* j) { const uint32_t a = j->takeoffs, b = 
 static inline int SmJumpNear(const SmJumpCfg* c, float distCm) { return distCm >= 0.f && distCm <= (float)c->nearCm; }
 // Once per tick. yOk / y = the player's feet height; distCm = nearest boss (horizontal, -1 unknown); hurt = inside the hurt gate now;
 // win = a boss hit window is open; took = the player lost HP this tick; use = the current move's use key (0 = none).
-static inline void SmJumpStep(SmJump* j, const SmJumpCfg* c, double t, double dt, int yOk, float y, float distCm, int hurt, int dead, int win, int took, uint64_t use, int jumpAct, SmJumpOut* o) {
+// jumpAct = the current action is a jump action (JumpActs), its id (or 1); again = it is a second jump (JumpAgainActs).
+static inline void SmJumpStepEx(SmJump* j, const SmJumpCfg* c, double t, double dt, int yOk, float y, float distCm, int hurt, int dead, int win, int took, uint64_t use, uint32_t jumpAct, int again, SmJumpOut* o) {
     *o = (SmJumpOut){0};
     const int isNear = SmJumpNear(c, distCm); o->isNear = isNear;
     if (!c->on || !yOk || dead) {
         if (j->air) o->landed = 1;
         j->air = 0; j->armed = 0; j->groundOk = yOk && !dead; if (j->groundOk) { j->ground = y; j->lastY = y; }
-        j->win = 0; j->holdUntil = -1e18; j->prevUse = use; return;
+        j->win = 0; j->holdUntil = -1e18; j->prevUse = use; j->prevJumpAct = jumpAct; return;
     }
     if (!j->groundOk) { j->groundOk = 1; j->ground = j->lastY = y; }
     if (!j->air) {
         if (y - j->ground > (float)c->minCm && !jumpAct) j->ground = y;  // not a jump: the ground rose under the player
-        else if (y - j->ground > (float)c->minCm) {
+        else if (y - j->ground > (float)c->minCm || jumpAct) {
             j->air = 1; j->tAir = t; j->peak = y; j->stillMs = 0; j->hurtAir = hurt; j->armed = 0; j->takeoffs++; o->takeoff = 1;
             if (!hurt && isNear && c->graceMs > 0) j->holdUntil = t + (double)c->graceMs;
         } else if (y < j->ground) j->ground = y;
@@ -67,15 +74,16 @@ static inline void SmJumpStep(SmJump* j, const SmJumpCfg* c, double t, double dt
         const float v = dt > 0 ? (y - j->lastY) / (float)(dt / 1000.0) : 0.f;
         j->stillMs = (v < SM_JUMP_STILL_CM_S && v > -SM_JUMP_STILL_CM_S) ? j->stillMs + dt : 0;
         const double airMs = t - j->tAir;
-        if (y - j->ground <= (float)c->minCm * 0.5f || j->stillMs >= SM_JUMP_STILL_MS || airMs > SM_JUMP_MAX_AIR_MS) {
+        if (jumpAct && again && jumpAct != j->prevJumpAct && !j->hurtAir && isNear && c->graceMs > 0) j->holdUntil = t + (double)c->graceMs;  // second jump
+        if ((!jumpAct && (y - j->ground <= (float)c->minCm * 0.5f || j->stillMs >= SM_JUMP_STILL_MS)) || airMs > SM_JUMP_MAX_AIR_MS) {
             o->landed = 1; o->peakCm = j->peak - j->ground; o->airMs = airMs;
             j->air = 0; j->ground = y; j->armed = 0;  // the grace runs its full JumpGraceMs even after a short hop
         }
     }
-    j->lastY = y;
+    j->lastY = y; j->prevJumpAct = jumpAct;
     // the move used in the air (the air bonus candidate)
     if (use != j->prevUse) {
-        if (j->air && use) j->lastAirUse = use;
+        if (j->air && use && !o->takeoff) j->lastAirUse = use;  // the move that starts the jump is not an air move
         if (j->cand && use != j->cand) {  // the candidate ended
             const int again = !j->candPaid && j->air && j->armed && use;  // it scored nothing: the next air move takes the bonus
             j->cand = again ? use : 0; j->candPaid = 0;
@@ -96,6 +104,9 @@ static inline void SmJumpStep(SmJump* j, const SmJumpCfg* c, double t, double dt
         o->dodge = j->winAir && j->winNear && !j->winHit && !hurt;
         j->win = 0;
     }
+}
+static inline void SmJumpStep(SmJump* j, const SmJumpCfg* c, double t, double dt, int yOk, float y, float distCm, int hurt, int dead, int win, int took, uint64_t use, int jumpAct, SmJumpOut* o) {
+    SmJumpStepEx(j, c, t, dt, yOk, y, distCm, hurt, dead, win, took, use, (uint32_t)jumpAct, 0, o);
 }
 // The glue paid a Jump Dodge! this tick: in the air, arm the air bonus (the move already started in the air is the candidate).
 static inline void SmJumpArm(SmJump* j, uint64_t use) {

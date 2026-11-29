@@ -133,9 +133,9 @@
 #define SM_DECAY_LOW_PCT 78   // ... DecayLowPct: 78 = 22 % slower (human 2026-11-27: was 60; x1.3 so the x1.3 bars empty in the 1.8.47 time); 100 = same as A+
 #define SM_DECAY_HIGH_RANK 3  // [StyleMeter] DecayHighRank: ranks this (A) and up drain at DecayHighPct % (human 2026-11-26, 1.8.48: top ranks too easy to hold)
 #define SM_DECAY_HIGH_PCT 182 // ... DecayHighPct: 182 = 82 % faster (human 2026-11-27: was 130; a full A..SS bar empties ~15 % sooner than 1.8.47, SSS ~25 %); 100 = off
-#define SM_DECAY_S_PCT 100    // [StyleMeter] DecayPctS / DecayPctSS / DecayPctSSS (human 2026-11-26, 1.8.48): on top of DecayHighPct, S drains 20 %,
-#define SM_DECAY_SS_PCT 100   // SS 30 % and SSS 40 % faster again (100 = off)
-#define SM_DECAY_SSS_PCT 100  // human 2026-11-27: all three 100 (was 120 / 130 / 140): DecayHighPct alone sets A..SSS
+#define SM_DECAY_S_PCT 200    // [StyleMeter] DecayPctS / DecayPctSS / DecayPctSSS (human 2026-11-26, 1.8.48): on top of DecayHighPct, S drains 20 %,
+#define SM_DECAY_SS_PCT 200   // SS 30 % and SSS 40 % faster again (100 = off)
+#define SM_DECAY_SSS_PCT 200  // human 2026-11-27: all three 100; 2026-11-29: all three 200 = S..SSS drain twice as fast
 #define SM_SLOW_MS 300        // [StyleMeter] SlowMoveMs: a use that lands its first hit this long (ms) after it started is a slow move (0 = off)
 #define SM_SLOW_STEP_PCT 100  // ... SlowMoveStepPct: + this % per second past SlowMoveMs (100 = +1x a second; 0 = flat x2), human 2026-11-26
 #define SM_SLOW_TOP_PCT 300   // ... SlowMoveTopPct: the curve stops here (human 2026-11-26: 300 = x3, at 1.5 s)
@@ -156,10 +156,10 @@
 // extra to SM_PC_VERS; losses to SM_PL_* (drain, hits taken, repetition). The hit path splits a hit into its base, the startup / slow-move
 // extra and the counter bonus.
 enum { SM_PC_HIT, SM_PC_STARTUP, SM_PC_COUNTER, SM_PC_BLOCK, SM_PC_DODGE, SM_PC_DEFLECT, SM_PC_DISPLACE, SM_PC_KI, SM_PC_MA, SM_PC_NIN,
-       SM_PC_SOUL, SM_PC_GS, SM_PC_SWAP, SM_PC_STYLE, SM_PC_BURST, SM_PC_COMBO, SM_PC_VARIETY, SM_PC_FLUX, SM_PC_GRAPPLE, SM_PC_BLOCKCTR, SM_PC_PURIFY, SM_PC_VERS, SM_PC_N };
+       SM_PC_SOUL, SM_PC_GS, SM_PC_SWAP, SM_PC_STYLE, SM_PC_BURST, SM_PC_COMBO, SM_PC_VARIETY, SM_PC_FLUX, SM_PC_GRAPPLE, SM_PC_BLOCKCTR, SM_PC_PURIFY, SM_PC_JUMP, SM_PC_GAP, SM_PC_VERS, SM_PC_N };  // SM_PC_JUMP / SM_PC_GAP: human 2026-11-29 (Jump Dodges were booked to Dodges; Gap Closer! extra)
 static const char* const sm_pc_name[SM_PC_N] = {"Hits", "Slow / Startup Bonus", "Counters", "Blocked Hits", "Dodges", "Deflects", "Displacements",
        "Ki Pulses", "Martial Arts", "Ninjutsu", "Soul Cores", "Guardian Spirit", "Weapon Switches", "Style Switches", "Burst Breaks",
-       "Combo Milestones", "Variety Milestones", "Flux", "Grapples", "Block Counters", "Realms Purified", "Versatility Bonus"};
+       "Combo Milestones", "Variety Milestones", "Flux", "Grapples", "Block Counters", "Realms Purified", "Jump Dodges", "Gap Closers", "Versatility Bonus"};
 enum { SM_PL_NONE = -1, SM_PL_DRAIN, SM_PL_DAMAGE, SM_PL_LOOP, SM_PL_N };
 static const char* const sm_pl_name[SM_PL_N] = {"Meter Drain", "Hits Taken", "Repetition"};
 // pseudo move ids for non-hit moves (variety set only; real act ids are small)
@@ -179,15 +179,16 @@ static const char* const sm_rank_word[SM_RANKS] = {"Dull", "Cunning", "Bold", "A
 // human 2026-11-27: too hard now: A -> S, S -> SS and SS -> SSS need 20 % fewer points (257 390 592 -> 206 312 474).
 // human 2026-11-27 (later): every rank flat +30 % over 1.8.47 instead (A -> S 234, S -> SS 325, SS -> SSS 455).
 // human 2026-11-28: every rank, SSS too, 20 % bigger (was 156 234 169 234 325 455 500).
-static const float sm_rank_pts_default[SM_RANKS] = {187.2f, 280.8f, 202.8f, 280.8f, 390.f, 546.f, 600.f};  // human 2026-11-25: D and C twice as long (was 60 90; #127568 was 100 150 200 250 325 400 500)
+static const float sm_rank_pts_default[SM_RANKS] = {280.8f, 421.2f, 304.2f, 421.2f, 585.f, 1092.f, 1200.f};  // human 2026-11-29: D..S x1.5, SS and SSS x2 (was 187.2 280.8 202.8 280.8 390 546 600)
+// (history) human 2026-11-25: D and C twice as long (was 60 90; #127568 was 100 150 200 250 325 400 500)
 
 // human 2026-11-28: defensive variety multiplier. Each defensive type that scored stays fresh DefenseMixMs (20 s; human 2026-11-29, was 30 s) after its last use;
 // the number of fresh types sets a multiplier on every point gain (after the versatility multiplier, booked to Versatility bonus):
-// 2 types +3 %, 3 +5 %, 4 +7 %, 5 +10 %, 6 +15 % ([StyleMeter] DefenseMixPct, the % for 0..6 types).
+// 2 types +6 %, 3 +8 %, 4 +10 %, 5 +13 %, 6 +18 % ([StyleMeter] DefenseMixPct, the % for 0..6 types; human 2026-11-29: each +3, was 3 5 7 10 15).
 enum { SM_DEF_DEFLECT, SM_DEF_DODGE, SM_DEF_JUMP, SM_DEF_COUNTER, SM_DEF_BLOCKCTR, SM_DEF_DISPLACE, SM_DEF_N };
 static const char* const sm_def_name[SM_DEF_N] = {"Deflect", "Dodge", "Jump Dodge", "Counter", "Block Counter", "Displacement"};
 #define SM_DEF_MS 20000
-static const int sm_def_pct_default[SM_DEF_N + 1] = {0, 0, 3, 5, 7, 10, 15};
+static const int sm_def_pct_default[SM_DEF_N + 1] = {0, 0, 6, 8, 10, 13, 18};
 typedef struct {
     float hit, dodge, ki;                 // base points per event
     float deflect;                        // a clean avoid with the deflect signal, not a skill move
@@ -278,6 +279,8 @@ typedef struct {
     int drainHold;          // human 2026-11-26: set by the game glue each tick (slow-move wind-up near a boss): SmTick does not drain
     int jumpPct;            // human 2026-11-28: set by the glue around the move scoring: the first air move after a Jump Dodge! (style_jump.h), 0/100 = none
     uint32_t jumpDodges;    // human 2026-11-28: Jump Dodge! awards (also counted in dodges)
+    int gapPct;             // human 2026-11-29: set by the glue around the move scoring: the Gap Closer! move (style_gap.h), 0/100 = none
+    uint32_t gapClosers;    // ... Gap Closer! moves that scored (result card)
     double defT[SM_DEF_N]; int defHas;  // human 2026-11-28: game ms each defensive type last scored / bit = seen since the reset
     int defPctNow;          // set by the glue each tick (SmDefPct): the defensive variety % SmAdd applies
     float defPts;           // points the defensive variety multiplier added
@@ -380,6 +383,7 @@ static inline float SmAdd(SmState* s, const SmCfg* c, float pts, int cat) {
     if (pts <= 0.f) return 0.f;
     if (s->jumpPct > 100 && SmJumpCat(cat)) pts = pts * (float)s->jumpPct / 100.f;  // human 2026-11-28: air move after a Jump Dodge!
     if (cat >= 0 && cat < SM_PC_N) s->earned[cat] += pts;
+    if (s->gapPct > 100 && SmJumpCat(cat)) { const float x = pts * (float)(s->gapPct - 100) / 100.f; pts += x; s->earned[SM_PC_GAP] += x; }  // human 2026-11-29: Gap Closer! (extra booked to Gap Closers)
     const int vp = SmVersPct(s, c);
     if (vp > 0) { const float x = pts * (float)vp / 100.f; pts += x; s->versPts += x; s->earned[SM_PC_VERS] += x; }
     if (s->defPctNow > 0) { const float x = pts * (float)s->defPctNow / 100.f; pts += x; s->defPts += x; s->earned[SM_PC_VERS] += x; }  // human 2026-11-28
@@ -722,12 +726,12 @@ static inline float SmOnDodge(SmState* s, const SmCfg* c, double t) {
     if (!(p > 0.f)) return 0.f;
     const float gain_ = SmAdd(s, c, p, SM_PC_DODGE); s->lastScore = t; return gain_;
 }
-// human 2026-11-28: Jump Dodge! (style_jump.h): a dodge (counted in dodges, booked to Dodges) with its own loop id and points.
+// human 2026-11-28: Jump Dodge! (style_jump.h): a dodge (counted in dodges) with its own loop id and points; 2026-11-29 booked to Jump Dodges (card page 2).
 static inline float SmOnJumpDodge(SmState* s, const SmCfg* c, double t, float pts) {
     s->dodges++; s->jumpDodges++; s->lastEvent = t;
     const float p = SmLoopScale(s, c, SmLoopEvent(s, c, 0xFFFFFF05u), pts);
     if (!(p > 0.f)) return 0.f;
-    const float gain_ = SmAdd(s, c, p, SM_PC_DODGE); s->lastScore = t; return gain_;
+    const float gain_ = SmAdd(s, c, p, SM_PC_JUMP); s->lastScore = t; return gain_;
 }
 static inline float SmOnDeflect(SmState* s, const SmCfg* c, double t) {
     s->deflects++; s->lastEvent = t;

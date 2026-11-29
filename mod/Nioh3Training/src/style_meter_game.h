@@ -20,6 +20,7 @@
 #include "style_result.h"    // boss fight result card (average rank first boss hit -> boss death)
 #include "style_tmtm.h"      // human 2026-11-26: crouch (TMTM) cancel count for the result card
 #include "style_jump.h"  // human 2026-11-28: jump grace / Jump Dodge! / air bonus
+#include "style_gap.h"   // human 2026-11-29: Gap Closer!
 #include "style_displace.h"  // human: Displacement! (avoid an attack with a move that repositions, then counter)
 #include "style_atlas_gen.h"
 #define COBJMACROS
@@ -32,7 +33,8 @@ static uint32_t g_cfg_grapple_skill = SM_GRAPPLE_SKILL;  // [StyleMeter] Grapple
 #define SM_PAUSE_SKILLS 16  // human 2026-11-28 [StyleMeter] DrainPauseSkills: the drain stands still while one of these skill rows plays (SmSkillHold)
 static uint32_t g_cfg_pause_sk[SM_PAUSE_SKILLS] = {0xBA40}; static int g_cfg_pause_n = 1;  // grapple
 #define SM_JUMP_ACTS 16  // human 2026-11-29 [StyleMeter] JumpActs: only these actions start an airtime (style_jump.h)
-static uint32_t g_cfg_jump_acts[SM_JUMP_ACTS] = {1128, 25406, 25407, 25459, 25463, 25467}; static int g_cfg_jump_n = 6;
+static uint32_t g_cfg_jump_acts[SM_JUMP_ACTS] = {1128, 25406, 25407, 25451, 25455, 25459, 25463, 25467, 2101, 2102, 2109}; static int g_cfg_jump_n = 11;  // 2101/2102/2109: out of combat (log 12:39); 25451/25455: in combat (13:55)
+static uint32_t g_cfg_jump_again[SM_JUMP_ACTS] = {25467, 2109}; static int g_cfg_jump_again_n = 2;  // human 2026-11-29 [StyleMeter] JumpAgainActs: second jump (new drain pause)
 static int g_cfg_purify_win = SM_PURIFY_WIN_MS;  // human 2026-11-28 [StyleMeter] PurifyWindowMs (Yokai Realm purify: SmPurifyStep)
 static int g_cfg_bc_pause = 1;  // human 2026-11-28 [StyleMeter] BlockCounterPause: a listed parry row (Bracing Breeze) that paid Block Counter! holds the drain through its follow-up
 // human 2026-11-28 Block Counter! ([StyleMeter] BlockCounter / BlockCounterPts / BlockCounterMs / BlockCounterActs; style_meter.h SmBlkCtrStep)
@@ -41,7 +43,7 @@ static int g_cfg_bc = 1, g_cfg_bc_ms = SM_BC_MS, g_cfg_bc_nacts = 1; static floa
 static uint32_t g_cfg_bc_acts[SM_BC_ACTS] = {0x16DC};  // spear Bracing Breeze: the parry row (Tomoe log 2026-11-28: only ever after its stance 0x6338)
 static volatile LONG g_sm_plGuard;  // enemy hits that did Ki damage to the player since the last tick (SmKiEvent)
 static int g_sm_defNote; static char g_sm_defLbl[40];  // human 2026-11-28: defensive variety tier pop-up (set in SmFeed, shown with the other pop-ups)
-static SmCfg g_smc; static SmState g_sm; static SmDispCfg g_dpc; static SmJumpCfg g_jc; static SmJump g_jmp; static volatile LONG g_sm_enemyMask;  // boss slots with a hit window open (SmCapture)
+static SmCfg g_smc; static SmState g_sm; static SmDispCfg g_dpc; static SmJumpCfg g_jc; static SmJump g_jmp; static SmGapCfg g_gc; static SmGap g_gap; static volatile LONG g_sm_enemyMask;  // boss slots with a hit window open (SmCapture)
  static SRWLOCK g_sm_lock = SRWLOCK_INIT;
 #define SM_DEF_X 200  // default meter place (StyleMeterX / Y = -1), 1/1000 of the game window: top left
 #define SM_DEF_Y 270
@@ -88,7 +90,7 @@ static HWND g_sm_game;
 // Boss fight result ([StyleMeter] ResultCard, default on with the meter). g_sr: game thread only (SmFeed). The card: g_smfx_lock.
 static uint32_t g_sm_defl[SM_DEFLECT_SKILLS] = {SM_DEFLECT_SKILL}; static int g_sm_ndefl = 1;  // DeflectSkill list (low u16 of the skill word)
 static float g_cfg_sr_hitpen = SR_HIT_PENALTY;  // ResultHitPenalty, hundredths (human 2026-11-26: 12.5)
-static int g_cfg_sr_scale = SR_SCALE_PCT, g_cfg_sr = 1, g_cfg_sr_hold = SR_HOLD_PCT, g_cfg_sr_hold_sss = SR_HOLD_SSS_PCT, g_cfg_sr_delay = SR_END_DELAY_MS, g_cfg_sr_show = SR_SHOW_MS;
+static int g_cfg_sr_scale = SR_SCALE_PCT, g_cfg_sr = 1, g_cfg_sr_hold = SR_HOLD_PCT, g_cfg_sr_hold_sss = SR_HOLD_SSS_PCT, g_cfg_sr_hold_mid = SR_HOLD_MID_PCT, g_cfg_sr_delay = SR_END_DELAY_MS, g_cfg_sr_show = SR_SHOW_MS;
 static SrFight g_sr;
 static volatile LONG g_sm_versPct;  // human 2026-11-26: the versatility multiplier (%) shown on the variety banner
 static volatile LONG g_sm_mileKind;  // human: the banner under the combo counter: 0 = combo milestone, 1 = move variety milestone (g_sm_comboMile = distinct moves)
@@ -235,6 +237,7 @@ static void SmReadIni(const char* ini, int reset) {
     g_cfg_sr_scale = (int)GetPrivateProfileIntA("StyleMeter", "ResultScalePct", SR_SCALE_PCT, ini); if (g_cfg_sr_scale < 50 || g_cfg_sr_scale > 300) g_cfg_sr_scale = SR_SCALE_PCT;
     g_cfg_sr_hold = (int)GetPrivateProfileIntA("StyleMeter", "ResultHoldPct", SR_HOLD_PCT, ini); if (g_cfg_sr_hold < 0 || g_cfg_sr_hold > 100) g_cfg_sr_hold = SR_HOLD_PCT;
     g_cfg_sr_hold_sss = (int)GetPrivateProfileIntA("StyleMeter", "ResultHoldPctSSS", SR_HOLD_SSS_PCT, ini); if (g_cfg_sr_hold_sss < 1 || g_cfg_sr_hold_sss > 100) g_cfg_sr_hold_sss = SR_HOLD_SSS_PCT;  // 1.8.48
+    g_cfg_sr_hold_mid = (int)GetPrivateProfileIntA("StyleMeter", "ResultHoldPctMid", SR_HOLD_MID_PCT, ini); if (g_cfg_sr_hold_mid < 0 || g_cfg_sr_hold_mid > 100) g_cfg_sr_hold_mid = SR_HOLD_MID_PCT;  // human 2026-11-29: B..SS
     g_cfg_sr_delay = (int)GetPrivateProfileIntA("StyleMeter", "ResultEndDelayMs", SR_END_DELAY_MS, ini); if (g_cfg_sr_delay < 0 || g_cfg_sr_delay > 20000) g_cfg_sr_delay = SR_END_DELAY_MS;
     g_cfg_sr_show = (int)GetPrivateProfileIntA("StyleMeter", "ResultShowMs", SR_SHOW_MS, ini); if (g_cfg_sr_show != 0 && (g_cfg_sr_show < 2000 || g_cfg_sr_show > 600000)) g_cfg_sr_show = SR_SHOW_MS;  // 0 = until confirm
     SmCfg c; SmCfgDefaults(&c);
@@ -293,7 +296,7 @@ static void SmReadIni(const char* ini, int reset) {
     c.versLateFrom = (int)GetPrivateProfileIntA("StyleMeter", "VersatilityLateFrom", SM_VERS_LATE_FROM, ini);  // human 2026-11-28
     c.versLateInc = (int)GetPrivateProfileIntA("StyleMeter", "VersatilityLateIncPct", SM_VERS_LATE_INC, ini);
     c.defMs = (int)GetPrivateProfileIntA("StyleMeter", "DefenseMixMs", SM_DEF_MS, ini);  // human 2026-11-28: defensive variety
-    {   char b[128] = {0}; GetPrivateProfileStringA("StyleMeter", "DefenseMixPct", "0,0,3,5,7,10,15", b, sizeof b, ini);
+    {   char b[128] = {0}; GetPrivateProfileStringA("StyleMeter", "DefenseMixPct", "0,0,6,8,10,13,18", b, sizeof b, ini);
         int v[SM_DEF_N + 1], n = 0; const char* q = b;
         while (*q && n <= SM_DEF_N) { while (*q == ' ' || *q == ',') ++q; if (!*q) break; char* e; const long x = strtol(q, &e, 10); if (e == q) break; v[n++] = (int)x; q = e; }
         if (n == SM_DEF_N + 1) for (int i = 0; i <= SM_DEF_N; ++i) c.defPct[i] = v[i];
@@ -398,12 +401,24 @@ static void SmReadIni(const char* ini, int reset) {
     jc.nearCm = (int)GetPrivateProfileIntA("StyleMeter", "JumpNearCm", jc.nearCm, ini);
     {   char tb[256] = {0}; GetPrivateProfileStringA("StyleMeter", "JumpActs", "\x01", tb, sizeof tb, ini);  // human 2026-11-29
         if (tb[0] != 1) { uint32_t ids[SM_TMTM_IDS]; int k = SmTmtmParse(tb, ids); if (k > SM_JUMP_ACTS) k = SM_JUMP_ACTS; if (k > 0) { g_cfg_jump_n = k; for (int i = 0; i < k; ++i) g_cfg_jump_acts[i] = ids[i]; } } }
+    {   char tb[256] = {0}; GetPrivateProfileStringA("StyleMeter", "JumpAgainActs", "\x01", tb, sizeof tb, ini);  // human 2026-11-29: empty = none
+        if (tb[0] != 1) { uint32_t ids[SM_TMTM_IDS]; int k = SmTmtmParse(tb, ids); if (k > SM_JUMP_ACTS) k = SM_JUMP_ACTS; if (k < 0) k = 0; g_cfg_jump_again_n = k; for (int i = 0; i < k; ++i) g_cfg_jump_again[i] = ids[i]; } }
     SmJumpCfgClamp(&jc);
     Log("STYLE METER: jumps %s: in the air = feet %d cm over the ground, drain pause %d ms at a takeoff within %d cm of a boss, Jump Dodge! %.0f pts, first air move after it %d%%",
         jc.on ? "on" : "off", jc.minCm, jc.graceMs, jc.nearCm, jc.pts, jc.x2Pct);
+    SmGapCfg gc; SmGapCfgDefaults(&gc);  // human 2026-11-29: Gap Closer! (style_gap.h)
+    gc.on = (int)GetPrivateProfileIntA("StyleMeter", "GapCloser", 1, ini) ? 1 : 0;
+    gc.farCm = (int)GetPrivateProfileIntA("StyleMeter", "GapCloserFarCm", SM_GAP_FAR_CM, ini);
+    gc.closedCm = (int)GetPrivateProfileIntA("StyleMeter", "GapCloserClosedCm", SM_GAP_CLOSED_CM, ini);
+    gc.ms = (int)GetPrivateProfileIntA("StyleMeter", "GapCloserMs", SM_GAP_MS, ini);
+    gc.followMs = (int)GetPrivateProfileIntA("StyleMeter", "GapCloserFollowMs", SM_GAP_FOLLOW_MS, ini);
+    gc.pct = (int)GetPrivateProfileIntA("StyleMeter", "GapCloserPct", SM_GAP_PCT, ini);
+    if (gc.farCm < 0) gc.farCm = 0; if (gc.closedCm < 0) gc.closedCm = 0; if (gc.ms < 0) gc.ms = 0; if (gc.followMs < 0) gc.followMs = 0; if (gc.pct < 100) gc.pct = 100; if (gc.pct > 1000) gc.pct = 1000;
+    Log("STYLE METER: Gap Closer! %s: an attack started %d cm or more from the boss lands (or the next attack within %d ms of its end), within %d ms, %d cm or more closer -> that move x%.2f",
+        gc.on ? "on" : "off", gc.farCm, gc.followMs, gc.ms, gc.closedCm, gc.pct / 100.0);
     SmCfgClamp(&c);
     AcquireSRWLockExclusive(&g_sm_lock);
-    g_smc = c; g_dpc = dc; g_jc = jc;
+    g_smc = c; g_dpc = dc; g_jc = jc; g_gc = gc;
     if (reset) SmReset(&g_sm);
     else if (g_sm.pts > g_smc.rankPts[g_sm.rank]) g_sm.pts = g_smc.rankPts[g_sm.rank];  // live re-read (#126804): keep the rank, cap the gauge
     ReleaseSRWLockExclusive(&g_sm_lock);
@@ -970,7 +985,7 @@ static void SmFeed(double gdt) {
     // deflect / a guardian spirit spend, or a DisplaceActs id.
     // slowCm: the nearest boss slot's distance (slow-move drain pause), -1 = unknown
     float dpPl[2] = {0.f, 0.f}, dpBoss[2] = {0.f, 0.f}; int dpPlOk = 0, dpBossOk = 0, dpSlot = -1; float dpBest = 1e30f, slowCm = -1.f;
-    if (pl && (g_dpc.on || g_jc.on || g_smc.slowMs > 0 || g_smc.farPct < 100)) {
+    if (pl && (g_dpc.on || g_jc.on || g_gc.on || g_smc.slowMs > 0 || g_smc.farPct < 100)) {
         __try { dpPl[0] = *(volatile float*)(g_fp[FP_PL].a + 0x110); dpPl[1] = *(volatile float*)(g_fp[FP_PL].a + 0x118); dpPlOk = dpPl[0] == dpPl[0] && dpPl[1] == dpPl[1]; } __except (EXCEPTION_EXECUTE_HANDLER) { dpPlOk = 0; }
         const LONG em = g_sm_enemyMask;
         for (int s = 0; s < N3T_SLOTS && dpPlOk; ++s) {
@@ -1092,7 +1107,7 @@ static void SmFeed(double gdt) {
         if (SrBossHitTag(&g_sr, &g_sm, srHit[i], srTag[i], srSeen[i], SR_FORM_MS) == 1) {  // the next boss: this fight's card now, a fresh fight from this hit
             Log("STYLE RESULT: next boss %p hit %.1f s after the fight went down (first seen %+.1f s from it, a next form is seen within %.1f s): card now, new fight",
                 (void*)srHit[i], (srWall - g_sr.endWall) / 1000.0, (srSeen[i] - g_sr.endWall) / 1000.0, SR_FORM_MS / 1000.0);
-            if (srDone < 2) srRes[srDone++] = SrFinishTop(&g_sr, &g_sm, g_cfg_sr_hold, g_cfg_sr_hold_sss, g_cfg_sr_hitpen);
+            if (srDone < 2) srRes[srDone++] = SrFinishMid(&g_sr, &g_sm, g_cfg_sr_hold, g_cfg_sr_hold_mid, g_cfg_sr_hold_sss, g_cfg_sr_hitpen);
             SrReset(&g_sr); SrBossHitTag(&g_sr, &g_sm, srHit[i], srTag[i], srSeen[i], SR_FORM_MS); varReset = 2;
             Log("STYLE RESULT: fight started (next boss of a gauntlet, meter %s%s)", sm_rank_name[g_sm.rank], g_sm.active ? "" : " idle");
         }
@@ -1130,8 +1145,10 @@ static void SmFeed(double gdt) {
         float fy = 0.f; int fyOk = 0;
         if (pl) __try { fy = *(volatile float*)(g_fp[FP_PL].a + 0x114); fyOk = fy == fy && fy > -1e7f && fy < 1e7f; } __except (EXCEPTION_EXECUTE_HANDLER) { fyOk = 0; }
         const int hurtNow = g_sm_clock - avHurtT < (double)SM_DODGE_HURT_MS;
-        int jumpAct = 0; for (int i = 0; pl && i < g_cfg_jump_n; ++i) if (act == g_cfg_jump_acts[i]) jumpAct = 1;  // human 2026-11-29: JumpActs
-        SmJumpStep(&g_jmp, &g_jc, g_sm_clock, dt, fyOk, fy, slowCm, hurtNow, plDeadNow, g_sm_enemy, taken > 0, pl ? useKey : 0, jumpAct, &jo);
+        uint32_t jumpAct = 0; for (int i = 0; pl && i < g_cfg_jump_n; ++i) if (act == g_cfg_jump_acts[i]) jumpAct = act ? (uint32_t)act : 1u;  // human 2026-11-29: JumpActs
+        int jumpAgain = 0; for (int i = 0; jumpAct && i < g_cfg_jump_again_n; ++i) if (act == g_cfg_jump_again[i]) jumpAgain = 1;              // ... JumpAgainActs (second jump)
+        SmJumpStepEx(&g_jmp, &g_jc, g_sm_clock, dt, fyOk, fy, slowCm, hurtNow, plDeadNow, g_sm_enemy, taken > 0, pl ? useKey : 0, jumpAct, jumpAgain, &jo);
+        { static uint32_t pja; static int jal; if (jumpAgain && jumpAct != pja && g_jmp.air && jal < 2000) { ++jal; Log("STYLE JUMP: second jump act %u, nearest boss %.0f cm%s", (unsigned)act, slowCm, jo.hold ? ", drain paused" : ""); } pja = jumpAct; }
         static int jl;
         if (jo.takeoff && jl < 4000) { ++jl; Log("STYLE JUMP: takeoff act %u, nearest boss %.0f cm%s%s", (unsigned)act, slowCm, g_jmp.hurtAir ? " (hurt: knocked up, no grace / Jump Dodge!)" : "", jo.hold ? ", drain paused" : ""); }
         if (jo.landed && jl < 4000) { ++jl; Log("STYLE JUMP: landed act %u, peak %.0f cm, %.0f ms in the air", (unsigned)act, jo.peakCm, jo.airMs); }
@@ -1173,6 +1190,15 @@ static void SmFeed(double gdt) {
     g_sm.defPctNow = SmDefPct(&g_sm, &g_smc, g_sm_clock);  // human 2026-11-28: defensive variety multiplier for this tick's gains
     g_sm.jumpPct = pl ? SmJumpX2Pct(&g_jmp, &g_jc, useKey) : 100;  // human 2026-11-28: the first air move after a Jump Dodge! (SmAdd scales its points)
     const int jumpX2 = g_sm.jumpPct > 100;
+    {   // human 2026-11-29: Gap Closer! (style_gap.h): an attack (its run opened a hit window) started 5 m+ away lands, or the attack right after it
+        if (pl && SmGapStep(&g_gap, &g_gc, g_sm_clock, useKey, g_fp[FP_PL].run.hits > 0, ifr, slowCm, hits > 0 || blocked > 0)) {
+            static int gpl; if (gpl++ < 4000) Log("STYLE GAP: act %u closed %.0f -> %.0f cm, hit %.0f ms after the closing attack started%s: Gap Closer! x%.2f",
+                (unsigned)act, g_gap.lastCm0, slowCm, g_gap.lastAgo, g_gap.lastCm0 == g_gap.cm0 ? "" : " (the attack right after it)", g_gc.pct / 100.0);
+        }
+        if (!pl) SmGapReset(&g_gap);
+    }
+    g_sm.gapPct = pl ? SmGapPct(&g_gap, &g_gc, useKey) : 100;
+    const int gapX2 = g_sm.gapPct > 100; const float gapE0 = g_sm.earned[SM_PC_GAP];
     for (LONG i = 0; i < hits && i < 64; ++i) ph += SmOnHitExL(&g_sm, &g_smc, g_sm_clock, act, useKey, startupF, landMs, ctr && run != ctrPaidRun);
     float pb = 0.f;  // blocked hits: BlockPct % of a hit of this move (no counter bonus: that is paid by a hit that lands)
     for (int i = 0; i < blocked && i < 64; ++i) pb += SmOnBlockedHitL(&g_sm, &g_smc, g_sm_clock, act, useKey, startupF, landMs, 0);
@@ -1247,6 +1273,12 @@ static void SmFeed(double gdt) {
         }
     }
     g_sm.jumpPct = 0;
+    float pgap = 0.f;  // human 2026-11-29: Gap Closer!'s extra points this tick (pop-up)
+    if (gapX2) {
+        pgap = g_sm.earned[SM_PC_GAP] - gapE0;
+        if (pgap > 0.f) { if (!g_gap.candPaid) g_sm.gapClosers++; SmGapPaid(&g_gap); }
+    }
+    g_sm.gapPct = 0;
     if (sty) ps = SmOnStyle(&g_sm, &g_smc, g_sm_clock);
     if (ki) pk = SmOnKiEx(&g_sm, &g_smc, g_sm_clock, kiPerf);
     float ppur = 0.f;
@@ -1388,7 +1420,7 @@ static void SmFeed(double gdt) {
         if (st == 1) Log("STYLE RESULT: every boss of the fight is down (bosses:%s), card in %d ms unless its next form is hit", bl, g_cfg_sr_delay);
         else if (st == 2) {
             if (!wasEnding) Log("STYLE RESULT: %s with every boss of the fight down (bosses:%s): card now", !me ? "the player character went away" : "a load started", bl);
-            if (srDone < 2) srRes[srDone++] = SrFinishTop(&g_sr, &g_sm, g_cfg_sr_hold, g_cfg_sr_hold_sss, g_cfg_sr_hitpen);
+            if (srDone < 2) srRes[srDone++] = SrFinishMid(&g_sr, &g_sm, g_cfg_sr_hold, g_cfg_sr_hold_mid, g_cfg_sr_hold_sss, g_cfg_sr_hitpen);
             SrReset(&g_sr);
         }
         else if (st < 0) { Log("STYLE RESULT: fight dropped, no card (%s; %.1f s in; bosses:%s)", sr_drop_name[g_sr.drop], g_sr.ms / 1000.0, bl); SrReset(&g_sr); }
@@ -1439,6 +1471,7 @@ static void SmFeed(double gdt) {
         if (pd > 0.f) { SmFxPop("Dodge!", pd); big += pd; }
         if (pjd > 0.f) { SmFxPop("Jump Dodge!", pjd); big += pjd; }  // human 2026-11-28
         if (pjx > 0.f) SmFxPop("Air x2!", pjx);
+        if (pgap > 0.f) { SmFxPop("Gap Closer!", pgap); big += pgap; }  // human 2026-11-29
         if (g_sm_defNote) { g_sm_defNote = 0; SmFxNote(g_sm_defLbl); }  // human 2026-11-28: defensive variety tier up
         if (pp > 0.f) { SmFxPop("Deflect!", pp); big += pp; }
         if (pb > 0.f) SmFxPop("Blocked", pb);  // human: a guarded hit (BlockPct % of the hit); plain hits have no pop-up, this one is shown so it is seen

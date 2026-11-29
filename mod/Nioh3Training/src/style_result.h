@@ -53,6 +53,14 @@
 #define SR_CAP_HITS_SSS 1    // this many hits or more: no SSS
 static inline int SrHitCap(uint32_t hits) { return hits >= SR_CAP_HITS_S ? 3 : hits >= SR_CAP_HITS_SSS ? 5 : SM_RANKS - 1; }  // human 2026-11-28 (1.8.59): and at least this many distinct moves that landed a hit (the card's Moves)
 #define SR_HOLD_SSS_PCT 50      // [StyleMeter] ResultHoldPctSSS: % of the fight at SSS an SSS grade needs (other grades ResultHoldPct). human 2026-11-27: back to 50 (60 was too hard)
+#define SR_HOLD_MID_PCT 30      // [StyleMeter] ResultHoldPctMid: % of the fight at that rank or higher the B, A, S and SS grades need (human 2026-11-29; 0 = ResultHoldPct)
+#define SR_HOLD_MID_LO 2        // ... B
+#define SR_HOLD_MID_HI 5        // ... SS
+// the share grade 'rank' needs: SSS topPct, B..SS midPct (when > 0), D / C holdPct
+static inline int SrHoldNeed(int rank, int holdPct, int midPct, int topPct) {
+    if (rank >= SM_RANKS - 1) return topPct > 0 ? topPct : holdPct;
+    return rank >= SR_HOLD_MID_LO && rank <= SR_HOLD_MID_HI && midPct > 0 ? midPct : holdPct;
+}
 #define SR_END_DELAY_MS 3000    // [StyleMeter] ResultEndDelayMs: wait after the last boss death for a next form
 #define SR_FORM_MS 1500         // [StyleMeter] ResultFormMs: a boss first seen this long after the fight went down is still its next form
 #define SR_FORM_SLACK_MS 500    // ... or this long before it (the next form's bar can show a frame before the old HP reads 0)
@@ -63,20 +71,20 @@ static inline int SrHitCap(uint32_t hits) { return hits >= SR_CAP_HITS_S ? 3 : h
 // Counters taken from SmState at the fight start and at the end (the card shows the difference).
 typedef struct {
     uint32_t hits, dodges, kis, kiPerfects, damaged, counters, nins, souls, styles, swapHits, gsHits, maHits, deflects, counterAvoids, bursts;
-    uint32_t displaces, crouchCancels, flux1, flux2, blockCounters, purifies, repeats;  // human 2026-11-28: purifies (Yokai Realm pools); 2026-11-29 repeats: every "Repetitive!" (loop penalty at S+ or half points at A)
+    uint32_t displaces, crouchCancels, flux1, flux2, blockCounters, purifies, repeats, gapClosers;  // human 2026-11-28: purifies (Yokai Realm pools); 2026-11-29 repeats: every "Repetitive!" (loop penalty at S+ or half points at A)
     float earned[SM_PC_N], lost[SM_PL_N];  // human 2026-11-26: points by source / losses (card page 2)
 } SrCount;
 static inline SrCount SrCountOf(const SmState* s) {
     SrCount c; c.hits = s->hits; c.dodges = s->dodges; c.kis = s->kis; c.kiPerfects = s->kiPerfects; c.damaged = s->damaged;
     c.counters = s->counters; c.nins = s->nins; c.souls = s->souls; c.styles = s->styles; c.swapHits = s->swapHits; c.gsHits = s->gsHits;
-    c.maHits = s->maHits; c.deflects = s->deflects; c.counterAvoids = s->counterAvoids; c.bursts = s->bursts; c.displaces = s->displaces; c.crouchCancels = s->crouchCancels; c.flux1 = s->flux1; c.flux2 = s->flux2; c.blockCounters = s->blockCounters; c.purifies = s->purifies; c.repeats = s->loopPens + s->loopHalfs;
+    c.maHits = s->maHits; c.deflects = s->deflects; c.counterAvoids = s->counterAvoids; c.bursts = s->bursts; c.displaces = s->displaces; c.crouchCancels = s->crouchCancels; c.flux1 = s->flux1; c.flux2 = s->flux2; c.blockCounters = s->blockCounters; c.purifies = s->purifies; c.repeats = s->loopPens + s->loopHalfs; c.gapClosers = s->gapClosers;
     for (int i = 0; i < SM_PC_N; ++i) c.earned[i] = s->earned[i]; for (int i = 0; i < SM_PL_N; ++i) c.lost[i] = s->lost[i]; return c;
 }
 static inline SrCount SrCountSub(SrCount a, SrCount b) {
     SrCount c; c.hits = a.hits - b.hits; c.dodges = a.dodges - b.dodges; c.kis = a.kis - b.kis; c.kiPerfects = a.kiPerfects - b.kiPerfects;
     c.damaged = a.damaged - b.damaged; c.counters = a.counters - b.counters; c.nins = a.nins - b.nins; c.souls = a.souls - b.souls;
     c.styles = a.styles - b.styles; c.swapHits = a.swapHits - b.swapHits; c.gsHits = a.gsHits - b.gsHits; c.maHits = a.maHits - b.maHits; c.deflects = a.deflects - b.deflects; c.counterAvoids = a.counterAvoids - b.counterAvoids; c.bursts = a.bursts - b.bursts;
-    c.displaces = a.displaces - b.displaces; c.crouchCancels = a.crouchCancels - b.crouchCancels; c.flux1 = a.flux1 - b.flux1; c.flux2 = a.flux2 - b.flux2; c.blockCounters = a.blockCounters - b.blockCounters; c.purifies = a.purifies - b.purifies; c.repeats = a.repeats - b.repeats;
+    c.displaces = a.displaces - b.displaces; c.crouchCancels = a.crouchCancels - b.crouchCancels; c.flux1 = a.flux1 - b.flux1; c.flux2 = a.flux2 - b.flux2; c.blockCounters = a.blockCounters - b.blockCounters; c.purifies = a.purifies - b.purifies; c.repeats = a.repeats - b.repeats; c.gapClosers = a.gapClosers - b.gapClosers;
     for (int i = 0; i < SM_PC_N; ++i) c.earned[i] = a.earned[i] - b.earned[i]; for (int i = 0; i < SM_PL_N; ++i) c.lost[i] = a.lost[i] - b.lost[i];
     return c;
 }
@@ -106,6 +114,7 @@ typedef struct {
     char name[96];               // ... the bosses' names (glue: Nioh3Training_BossName), empty = not known: card title '<name>: Results'
     int place;                   // ... 1..3 = this score's place in that boss's best scores (style_scores.h), 0 = not in them / not kept
     char note[64];               // ... a saved card viewed again from the mod menu: '#2 best, build 1.8.48, 2026-11-26 19:40' (replaces the place text)
+    int holdMid;                 // human 2026-11-29: rule 2 share for the B..SS grades (ResultHoldPctMid); 0 = hold (older saved cards: was end padding)
 } SrResult;
 
 typedef struct {
@@ -222,30 +231,32 @@ static inline int SrGrade(const double* atRank, double ms, double area, int hold
 // off (0.125 per hit: 8 hits = one grade). grade = floor(score). holdPct 0: the old average (no hold rule).
 static inline float SrShareUp(const double* atRank, double ms, int r) { double up = 0; for (int i = r; i < SM_RANKS; ++i) up += atRank[i]; return (float)(up * 100.0 / ms); }
 // topPct (1.8.48): the share the SSS grade needs (ResultHoldPctSSS); the decimal toward SSS is out of it too.
-static inline float SrGradeScoreEx(const double* atRank, double ms, int holdPct, int topPct, int* held, float* nextPct) {
+static inline float SrGradeScoreMid(const double* atRank, double ms, int holdPct, int midPct, int topPct, int* held, float* nextPct) {
     *held = 0; *nextPct = 0.f;
     if (!(ms > 0.0)) return 0.f;
     if (topPct <= 0) topPct = holdPct;
     int h = SM_RANKS - 1;
-    for (; h > 0; --h) if (SrShareUp(atRank, ms, h) >= (float)(h == SM_RANKS - 1 ? topPct : holdPct)) break;
+    for (; h > 0; --h) if (SrShareUp(atRank, ms, h) >= (float)SrHoldNeed(h, holdPct, midPct, topPct)) break;
     *held = h;
     float d;
-    if (h < SM_RANKS - 1) { *nextPct = SrShareUp(atRank, ms, h + 1); d = *nextPct / (float)(h + 1 == SM_RANKS - 1 ? topPct : holdPct); }
+    if (h < SM_RANKS - 1) { *nextPct = SrShareUp(atRank, ms, h + 1); d = *nextPct / (float)SrHoldNeed(h + 1, holdPct, midPct, topPct); }
     else { *nextPct = SrShareUp(atRank, ms, h); d = topPct >= 100 ? 1.f : (*nextPct - (float)topPct) / (100.f - (float)topPct); }
     d = d < 0.f ? 0.f : d > 0.999f ? 0.999f : d;
     if (h == SM_RANKS - 1 && *nextPct >= 99.95f) d = 1.f;
     return (float)h + d;
 }
+static inline float SrGradeScoreEx(const double* atRank, double ms, int holdPct, int topPct, int* held, float* nextPct) { return SrGradeScoreMid(atRank, ms, holdPct, 0, topPct, held, nextPct); }
 static inline float SrGradeScore(const double* atRank, double ms, int holdPct, int* held, float* nextPct) { return SrGradeScoreEx(atRank, ms, holdPct, holdPct, held, nextPct); }
 // hitPenaltyCenti: average lost per hit taken, in hundredths (0 = none).
-static inline SrResult SrFinishTop(const SrFight* f, const SmState* s, int holdPct, int topPct, float hitPenaltyCenti) {
+// midPct (human 2026-11-29): the share the B..SS grades need (ResultHoldPctMid), 0 = holdPct.
+static inline SrResult SrFinishMid(const SrFight* f, const SmState* s, int holdPct, int midPct, int topPct, float hitPenaltyCenti) {
     SrResult r; uint8_t* p = (uint8_t*)&r; for (unsigned i = 0; i < sizeof r; ++i) p[i] = 0;
     r.n = SrCountSub(SrCountOf(s), f->c0);
     r.rawAvg = f->ms > 0 ? (float)(f->area / f->ms) : 0.f;
     r.penalty = hitPenaltyCenti > 0 ? (float)r.n.damaged * hitPenaltyCenti / 100.f : 0.f;
-    r.grade = SrGrade(f->atRank, f->ms, f->area, holdPct, r.penalty, &r.avg, &r.byAvg); r.hold = holdPct; r.holdTop = topPct > 0 ? topPct : holdPct;
+    r.grade = SrGrade(f->atRank, f->ms, f->area, holdPct, r.penalty, &r.avg, &r.byAvg); r.hold = holdPct; r.holdTop = topPct > 0 ? topPct : holdPct; r.holdMid = midPct > 0 ? midPct : 0;
     if (holdPct > 0) {
-        r.rawScore = SrGradeScoreEx(f->atRank, f->ms, holdPct, r.holdTop, &r.byHold, &r.nextPct);
+        r.rawScore = SrGradeScoreMid(f->atRank, f->ms, holdPct, r.holdMid, r.holdTop, &r.byHold, &r.nextPct);
         r.score = r.rawScore - r.penalty; if (r.score < 0.f) r.score = 0.f;
         r.grade = (int)r.score; if (r.grade > SM_RANKS - 1) r.grade = SM_RANKS - 1;
     } else { r.rawScore = r.rawAvg; r.score = r.avg; r.byHold = r.grade; }  // ResultHoldPct 0: the average alone
@@ -260,6 +271,7 @@ static inline SrResult SrFinishTop(const SrFight* f, const SmState* s, int holdP
     for (int i = 0; i < f->nBoss; ++i) r.chr[i] = f->chr[i]; r.nChr = f->nBoss;
     return r;
 }
+static inline SrResult SrFinishTop(const SrFight* f, const SmState* s, int holdPct, int topPct, float hitPenaltyCenti) { return SrFinishMid(f, s, holdPct, 0, topPct, hitPenaltyCenti); }
 static inline float SrFinalPts(const SrResult* r) { return r->earnedTotal - r->lostTotal; }
 // human 2026-11-29: the hit cap took the grade down (the score before the cap reached a higher grade)
 static inline int SrHitCapped(const SrResult* r) { const float sc = r->rawScore - r->penalty; return r->grade == SrHitCap(r->n.damaged) && r->grade < SM_RANKS - 1 && sc >= (float)(r->grade + 1); }
@@ -324,10 +336,10 @@ static inline int SrFmtPts(char* o, int n, const SrResult* r) {
 // One log / card line of the counts.
 static inline int SrFmt(char* o, int n, const SrResult* r) {
     return snprintf(o, n, "grade %s%s score %.2f (%.2f - %.2f for hits taken; held %s, next rank %.0f %%; average %.2f / raw %.2f, by average %s) peak %s | %.1f s, %d boss%s | moves %d, martial arts %u (%d different), ninjutsu %u, "
-        "soul cores %u, guardian spirit %u, weapon switches %u, style switches %u | hits %u, counters %u, block counters %u, realms purified %u, burst breaks %u, dodges %u, deflects %u, displacements %u, crouch cancels %u, flux 1 %u, flux 2 %u, Ki pulses %u (%u perfect), hits taken %u, best combo %u, inputs %u (APM %.0f)"
+        "soul cores %u, guardian spirit %u, weapon switches %u, style switches %u | hits %u, counters %u, block counters %u, realms purified %u, gap closers %u, burst breaks %u, dodges %u, deflects %u, displacements %u, crouch cancels %u, flux 1 %u, flux 2 %u, Ki pulses %u (%u perfect), hits taken %u, best combo %u, inputs %u (APM %.0f)"
         " | D %.0f%% C %.0f%% B %.0f%% A %.0f%% S %.0f%% SS %.0f%% SSS %.0f%%",
         sm_rank_name[r->grade], SrNioh(r) ? " (Nioh rank)" : "", r->score, r->rawScore, r->penalty, sm_rank_name[r->byHold], r->nextPct, r->avg, r->rawAvg, sm_rank_name[r->byAvg], sm_rank_name[r->peak], r->ms / 1000.0, r->bosses, r->bosses == 1 ? "" : "es",
-        r->moves, r->n.maHits, r->maMoves, r->n.nins, r->n.souls, r->n.gsHits, r->n.swapHits, r->n.styles, r->n.hits, r->n.counters + r->n.counterAvoids, r->n.blockCounters, r->n.purifies, r->n.bursts, r->n.dodges, r->n.deflects, r->n.displaces, r->n.crouchCancels, r->n.flux1, r->n.flux2,
+        r->moves, r->n.maHits, r->maMoves, r->n.nins, r->n.souls, r->n.gsHits, r->n.swapHits, r->n.styles, r->n.hits, r->n.counters + r->n.counterAvoids, r->n.blockCounters, r->n.purifies, r->n.gapClosers, r->n.bursts, r->n.dodges, r->n.deflects, r->n.displaces, r->n.crouchCancels, r->n.flux1, r->n.flux2,
         r->n.kis, r->n.kiPerfects, r->n.damaged, r->comboBest, r->inputs, r->apm,
         r->pctAt[0], r->pctAt[1], r->pctAt[2], r->pctAt[3], r->pctAt[4], r->pctAt[5], r->pctAt[6]);
 }

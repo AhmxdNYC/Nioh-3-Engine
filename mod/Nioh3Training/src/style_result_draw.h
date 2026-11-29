@@ -5,7 +5,7 @@
 #define STYLE_RESULT_DRAW_H
 
 #define SR_CARD_W 640           // 1080p design size (scaled by the client height and StyleMeterScale)
-#define SR_STAT_ROWS 11  // stats rows (2 columns): human 2026-11-26 +1 row for Displacements, +1 for Flux 1 / Flux 2; 2026-11-28 +1 for Block counters
+#define SR_STAT_ROWS 12  // human 2026-11-29 +1 for Gap Closers; stats rows (2 columns): human 2026-11-26 +1 row for Displacements, +1 for Flux 1 / Flux 2; 2026-11-28 +1 for Block counters
 #define SR_CARD_H (692 + (SR_STAT_ROWS - 8) * 28)  // human 2026-11-25: +28 for the APM / Inputs row
 #define SR_FADE_IN_MS 250
 #define SR_FADE_OUT_MS 350
@@ -261,9 +261,9 @@ static void SrComposeBase(HDC ref, uint32_t* px, const SrGeo* g, const SrResult*
     else if (capped && r->grade == 3) snprintf(b, sizeof b, "Hit %u times: S and up allow 1 hit at most", r->n.damaged);
     else if (capped) snprintf(b, sizeof b, "Hit once: SSS needs a no-hit fight");
     else if (hitCost)
-        snprintf(b, sizeof b, "Held %s for %d%%+ of the fight, but hits taken cost %d grade%s", sm_rank_name[r->byHold], r->byHold == SM_RANKS - 1 && r->holdTop ? r->holdTop : r->hold, r->byHold - r->grade, r->byHold - r->grade == 1 ? "" : "s");
+        snprintf(b, sizeof b, "Held %s for %d%%+ of the fight, but hits taken cost %d grade%s", sm_rank_name[r->byHold], SrHoldNeed(r->byHold, r->hold, r->holdMid, r->holdTop), r->byHold - r->grade, r->byHold - r->grade == 1 ? "" : "s");
     else if (r->grade < SM_RANKS - 1 && r->hold > 0)
-        snprintf(b, sizeof b, "Next: %d%% of the fight at %s or higher (now %.0f%%)", r->grade + 1 == SM_RANKS - 1 && r->holdTop ? r->holdTop : r->hold, sm_rank_name[r->grade + 1], r->nextPct);
+        snprintf(b, sizeof b, "Next: %d%% of the fight at %s or higher (now %.0f%%)", SrHoldNeed(r->grade + 1, r->hold, r->holdMid, r->holdTop), sm_rank_name[r->grade + 1], r->nextPct);
     else if (r->grade < SM_RANKS - 1) snprintf(b, sizeof b, "Next: average %d.00", r->grade + 1);
     else if (r->score >= 6.995f) snprintf(b, sizeof b, "Heavenly");
     else snprintf(b, sizeof b, "SSS for %.0f%% of the fight", r->nextPct);
@@ -284,20 +284,21 @@ static void SrComposeBase(HDC ref, uint32_t* px, const SrGeo* g, const SrResult*
     // stats: two columns, label left / value right
     enum { SR_NSTAT = 2 * SR_STAT_ROWS };
     // column-major: left column 0..SR_STAT_ROWS-1, right column after it
-    enum { S_MOVES, S_MA, S_NIN, S_SOUL, S_GS, S_SWAP, S_STYLE, S_HITS, S_CTR, S_BCTR, S_FLUX1,
+    enum { S_MOVES, S_MA, S_NIN, S_SOUL, S_GS, S_SWAP, S_STYLE, S_HITS, S_CTR, S_BCTR, S_FLUX1, S_GAP,
            S_DODGE = SR_STAT_ROWS, S_DEFL, S_DISP, S_KI, S_TAKEN, S_COMBO, S_TMTM, S_APM, S_INPUTS, S_FLUX2, S_PURIFY };
     char v[SR_NSTAT][40]; const char* lab[SR_NSTAT];
     for (int i = 0; i < SR_NSTAT; ++i) { v[i][0] = 0; lab[i] = ""; }
     lab[S_MOVES] = "Different Moves"; lab[S_MA] = "Martial Arts"; lab[S_NIN] = "Ninjutsu"; lab[S_SOUL] = "Soul Cores"; lab[S_GS] = "Guardian Spirit";
     lab[S_SWAP] = "Weapon Switches"; lab[S_STYLE] = "Style Switches"; lab[S_HITS] = "Hits Landed"; lab[S_CTR] = "Counters"; lab[S_BCTR] = "Block Counters";
     lab[S_FLUX1] = "Flux 1"; lab[S_DODGE] = "Dodges"; lab[S_DEFL] = "Deflects"; lab[S_DISP] = "Displacements"; lab[S_KI] = "Ki Pulses";
-    lab[S_TAKEN] = "Hits Taken"; lab[S_COMBO] = "Best Combo"; lab[S_TMTM] = "Crouch Cancels"; lab[S_APM] = "APM"; lab[S_INPUTS] = "Inputs"; lab[S_FLUX2] = "Flux 2"; lab[S_PURIFY] = "Realms Purified";
+    lab[S_TAKEN] = "Hits Taken"; lab[S_COMBO] = "Best Combo"; lab[S_TMTM] = "Crouch Cancels"; lab[S_APM] = "APM"; lab[S_INPUTS] = "Inputs"; lab[S_FLUX2] = "Flux 2"; lab[S_PURIFY] = "Realms Purified"; lab[S_GAP] = "Gap Closers";
     snprintf(v[S_MOVES], 40, "%d", r->moves);
     if (r->n.maHits) snprintf(v[S_MA], 40, "%u (%d different)", r->n.maHits, r->maMoves); else snprintf(v[S_MA], 40, "0");
     snprintf(v[S_NIN], 40, "%u", r->n.nins); snprintf(v[S_SOUL], 40, "%u", r->n.souls); snprintf(v[S_GS], 40, "%u", r->n.gsHits); snprintf(v[S_SWAP], 40, "%u", r->n.swapHits);
     snprintf(v[S_STYLE], 40, "%u", r->n.styles);
     snprintf(v[S_HITS], 40, "%u", r->n.hits); if (r->n.bursts) snprintf(v[S_CTR], 40, "%u (%u burst)", r->n.counters + r->n.counterAvoids, r->n.bursts); else snprintf(v[S_CTR], 40, "%u", r->n.counters + r->n.counterAvoids);
     snprintf(v[S_BCTR], 40, "%u", r->n.blockCounters);  // human 2026-11-28
+    snprintf(v[S_GAP], 40, "%u", r->n.gapClosers);  // human 2026-11-29
     snprintf(v[S_PURIFY], 40, "%u", r->n.purifies);  // human 2026-11-28: Yokai Realm pools purified by a Ki pulse
     snprintf(v[S_FLUX1], 40, "%u", r->n.flux1); snprintf(v[S_FLUX2], 40, "%u", r->n.flux2);  // human 2026-11-26: Flux 1 / Flux 2
     snprintf(v[S_DODGE], 40, "%u", r->n.dodges); snprintf(v[S_DEFL], 40, "%u", r->n.deflects);

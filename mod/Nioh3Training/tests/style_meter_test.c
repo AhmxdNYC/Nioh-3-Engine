@@ -168,11 +168,11 @@ static void Clamp(void) {
 // human #126755: shipped tuning is 2.5x the first (#126785); #127568: now the human's Main PC tuning.
 static void Tuning(void) {
     SmCfg c; RealDefaults(&c);
-    CHECK(near(c.rankPts[0], 187.2f) && near(c.rankPts[1], 280.8f) && near(c.deflect, 23.f) && near(c.rankPts[SM_RANKS - 1], 600.f) && near(c.decayPerS, 30.f) && c.decayDelayMs == 500);
+    CHECK(near(c.rankPts[0], 280.8f) && near(c.rankPts[1], 421.2f) && near(c.deflect, 23.f) && near(c.rankPts[SM_RANKS - 1], 1200.f) && near(c.decayPerS, 30.f) && c.decayDelayMs == 500);
     CHECK(near(c.hit, 20.f) && near(c.dodge, 45.f) && near(c.ki, 30.f) && c.repeatPct == 80 && c.repeatFloorPct == 40 && c.multiPct == 100 && c.decayRankPct == 50 && c.decayRampPct == 150);
     SmState s; SmReset(&s);
     for (uint32_t i = 0; i < 8; ++i) SmOnHit(&s, &c, 10.0 * i, 3000 + i, i);
-    CHECK(s.rank == 1 && near(SmGauge(&s, &c), 7.2f / 280.8f));  // 8 different moves = 194.4 points: D (187.2, 2026-11-28) full, 7.2 into C (280.8)
+    CHECK(s.rank == 0 && near(SmGauge(&s, &c), 194.4f / 280.8f));  // 8 different moves = 194.4 points: about 70 % of D (280.8, 2026-11-29 x1.5)
 }
 // #126821 startup scaling: x1 at <= min, x(1+pct) at >= max, linear between; unknown = x1; multi-hit keeps the use's factor.
 static void Startup(void) {
@@ -1143,6 +1143,15 @@ static void Breakdown(void) {
     CHECK(near(s.earned[SM_PC_HIT], c.hit) && near(s.earned[SM_PC_STARTUP], c.hit * 1.5f) && near(s.earned[SM_PC_COUNTER], c.counter));
     added += SmOnDodge(&s, &c, 10); added += SmOnKi(&s, &c, 20); added += SmOnBlockedHit(&s, &c, 30, 102, 2, -1.f, 0);
     CHECK(near(s.earned[SM_PC_DODGE], c.dodge) && near(s.earned[SM_PC_KI], c.ki) && near(s.earned[SM_PC_BLOCK], c.hit * c.blockPct / 100.f));
+    added += SmOnJumpDodge(&s, &c, 35, 45.f);  // human 2026-11-29: its own row on page 2, not in Dodges
+    CHECK(near(s.earned[SM_PC_JUMP], 45.f) && near(s.earned[SM_PC_DODGE], c.dodge) && s.jumpDodges == 1);
+    {   // human 2026-11-29: Gap Closer! x2 on the move's own points; the extra is booked to Gap Closers, the base stays in Hits
+        const float h0 = s.earned[SM_PC_HIT]; s.gapPct = 200;
+        const float g = SmOnHitEx(&s, &c, 36, 150, 900, -1.f, 0); added += g; s.gapPct = 0;
+        CHECK(g > 0.f && near(s.earned[SM_PC_GAP], s.earned[SM_PC_HIT] - h0));
+        const float k0 = s.earned[SM_PC_KI]; s.gapPct = 200; added += SmOnKi(&s, &c, 37); s.gapPct = 0;
+        CHECK(near(s.earned[SM_PC_KI] - k0, c.ki) && near(s.earned[SM_PC_GAP], s.earned[SM_PC_HIT] - h0));  // a Ki pulse is not a move's own points
+    }
     for (uint32_t a = 200; a < 210; ++a) added += SmOnHitEx(&s, &c, 40, a, 10 + a, -1.f, 0);  // 12 distinct moves: variety milestones + versatility
     CHECK(s.earned[SM_PC_VARIETY] > 0.f && s.earned[SM_PC_VERS] > 0.f);
     float sum = 0.f; for (int i = 0; i < SM_PC_N; ++i) sum += s.earned[i];
@@ -1223,24 +1232,24 @@ static void BlockCounter(void) {
     CHECK(s.blockCounters == 1 && s.counterAvoids == 0 && near(s.earned[SM_PC_BLOCKCTR], (float)SM_BC_PTS) && s.earned[SM_PC_COUNTER] == 0.f);
     CHECK(!strcmp(sm_pc_name[SM_PC_BLOCKCTR], "Block Counters"));
 }
-// human 2026-11-28: defensive variety: distinct defensive types that scored within 20 s -> 2 +3 %, 3 +5 %, 4 +7 %, 5 +10 %, 6 +15 %.
+// human 2026-11-28: defensive variety: distinct defensive types that scored within 20 s -> 2 +6 %, 3 +8 %, 4 +10 %, 5 +13 %, 6 +18 % (2026-11-29: each +3).
 static void DefenseMix(void) {
     SmCfg c; SmCfgDefaults(&c); c.versStep = 0; SmState s; SmReset(&s);
-    CHECK(c.defMs == 20000 && c.defPct[1] == 0 && c.defPct[2] == 3 && c.defPct[3] == 5 && c.defPct[4] == 7 && c.defPct[5] == 10 && c.defPct[6] == 15);
+    CHECK(c.defMs == 20000 && c.defPct[1] == 0 && c.defPct[2] == 6 && c.defPct[3] == 8 && c.defPct[4] == 10 && c.defPct[5] == 13 && c.defPct[6] == 18);
     CHECK(SmDefCount(&s, &c, 0) == 0 && SmDefPct(&s, &c, 0) == 0);   // nothing seen (clock 0 is not "fresh")
     SmDefNote(&s, SM_DEF_DODGE, 1000); CHECK(SmDefCount(&s, &c, 1000) == 1 && SmDefPct(&s, &c, 1000) == 0);
     SmDefNote(&s, SM_DEF_DODGE, 2000); CHECK(SmDefCount(&s, &c, 2000) == 1);  // the same type again: still 1
-    SmDefNote(&s, SM_DEF_DEFLECT, 3000); CHECK(SmDefPct(&s, &c, 3000) == 3);
-    SmDefNote(&s, SM_DEF_JUMP, 4000); SmDefNote(&s, SM_DEF_COUNTER, 5000); CHECK(SmDefPct(&s, &c, 5000) == 7);
-    SmDefNote(&s, SM_DEF_BLOCKCTR, 6000); CHECK(SmDefPct(&s, &c, 6000) == 10);
-    SmDefNote(&s, SM_DEF_DISPLACE, 7000); CHECK(SmDefCount(&s, &c, 7000) == 6 && SmDefPct(&s, &c, 7000) == 15);
+    SmDefNote(&s, SM_DEF_DEFLECT, 3000); CHECK(SmDefPct(&s, &c, 3000) == 6);
+    SmDefNote(&s, SM_DEF_JUMP, 4000); SmDefNote(&s, SM_DEF_COUNTER, 5000); CHECK(SmDefPct(&s, &c, 5000) == 10);
+    SmDefNote(&s, SM_DEF_BLOCKCTR, 6000); CHECK(SmDefPct(&s, &c, 6000) == 13);
+    SmDefNote(&s, SM_DEF_DISPLACE, 7000); CHECK(SmDefCount(&s, &c, 7000) == 6 && SmDefPct(&s, &c, 7000) == 18);
     CHECK(SmDefCount(&s, &c, 22000) == 6);   // the dodge (last 2000) is fresh until 22000
-    CHECK(SmDefCount(&s, &c, 22001) == 5 && SmDefPct(&s, &c, 22001) == 10);  // ... then it runs out
+    CHECK(SmDefCount(&s, &c, 22001) == 5 && SmDefPct(&s, &c, 22001) == 13);  // ... then it runs out
     CHECK(SmDefPct(&s, &c, 27001) == 0);     // all out
     // every gain is scaled (after versatility); the extra is booked to Versatility bonus
     SmReset(&s); SmDefNote(&s, SM_DEF_DODGE, 0); SmDefNote(&s, SM_DEF_DEFLECT, 0); SmDefNote(&s, SM_DEF_JUMP, 0);
-    s.defPctNow = SmDefPct(&s, &c, 100); CHECK(s.defPctNow == 5);
-    const float g = SmAdd(&s, &c, 100.f, SM_PC_HIT); CHECK(near(g, 105.f) && near(s.defPts, 5.f) && near(s.earned[SM_PC_VERS], 5.f) && near(s.earned[SM_PC_HIT], 100.f));
+    s.defPctNow = SmDefPct(&s, &c, 100); CHECK(s.defPctNow == 8);
+    const float g = SmAdd(&s, &c, 100.f, SM_PC_HIT); CHECK(near(g, 108.f) && near(s.defPts, 8.f) && near(s.earned[SM_PC_VERS], 8.f) && near(s.earned[SM_PC_HIT], 100.f));
     SmDefReset(&s); CHECK(s.defHas == 0 && SmDefCount(&s, &c, 100) == 0);
     c.defMs = 0; SmDefNote(&s, SM_DEF_DODGE, 0); SmDefNote(&s, SM_DEF_DEFLECT, 0); CHECK(SmDefPct(&s, &c, 0) == 0);  // DefenseMixMs 0 = off
 }

@@ -23,7 +23,7 @@ static void Jump(SmJump* j, const SmJumpCfg* c, double* t, float dist, int hurt,
     g_ja = 1;
     for (int i = 0; ; ++i) {
         const double a = i * DT / 1000.0; float y = GROUND + (float)(600.0 * a - 1000.0 * a * a);
-        if (i > 0 && y <= GROUND) y = GROUND;
+        if (i > 0 && y <= GROUND) { y = GROUND; g_ja = 0; }  // the landing action (25451) is not a jump action
         const int win = i >= winFrom && i < winTo;
         Tick(j, c, t, y, dist, hurt, win, took && win, useAt && i >= useAt ? use1 : use0, s);
         if (i > 0 && y <= GROUND) break;
@@ -133,6 +133,26 @@ int main(void) {
         SmJump m; SmJumpReset(&m); Sum w = {0}; double tm = 0; Stand(&m, &c, &tm, 5, 300.f, 2, &w);
         g_ja = 1; for (int i = 0; i < 14; ++i) Tick(&m, &c, &tm, GROUND + 5.f * i, 300.f, 0, 0, 0, 3, &w); g_ja = 0;
         CHECK(w.takeoffs == 1); }
+    // human 2026-11-29 (12:24-12:26): a single jump whose feet height never moves (25459 -> 25463, 650 ms): the jump action is the takeoff,
+    // the drain is held JumpGraceMs, the player is in the air the whole jump (a boss window in it = Jump Dodge!), landed when the action ends
+    {   SmJump k; SmJumpReset(&k); Sum z = {0}; double tt = 0; SmJumpOut o; int hold = 0, dodge = 0, airAll = 1;
+        Stand(&k, &c, &tt, 5, 150.f, 2, &z);
+        for (int i = 0; i < 46; ++i) { SmJumpStepEx(&k, &c, tt, DT, 1, GROUND, 150.f, 0, 0, i >= 10 && i < 20, 0, 2, i < 7 ? 25459u : 25463u, 0, &o); tt += DT;
+            hold += o.hold; dodge += o.dodge; z.takeoffs += o.takeoff; z.landed += o.landed; if (!k.air) airAll = 0; }
+        CHECK(z.takeoffs == 1 && z.landed == 0 && airAll && hold >= 28 && hold <= 31 && dodge == 1);
+        SmJumpStepEx(&k, &c, tt, DT, 1, GROUND, 150.f, 0, 0, 0, 0, 3, 0, 0, &o); tt += DT;  // landing action 25451
+        CHECK(o.landed && !k.air && k.takeoffs >= 1);
+        // a double jump: 25459 -> 25463 -> 25467 (the height steps up 200 cm at once and stays flat): one airtime, a new grace at 25467
+        SmJump m; SmJumpReset(&m); double tm = 0; int h2 = 0, offs = 0, lands = 0;
+        for (int i = 0; i < 5; ++i) { SmJumpStepEx(&m, &c, tm, DT, 1, GROUND, 150.f, 0, 0, 0, 0, 2, 0, 0, &o); tm += DT; }
+        for (int i = 0; i < 90; ++i) { const uint32_t a = i < 7 ? 25459u : i < 40 ? 25463u : 25467u;
+            SmJumpStepEx(&m, &c, tm, DT, 1, i < 40 ? GROUND : GROUND + 200.f, 150.f, 0, 0, 0, 0, 2, a, a == 25467u, &o); tm += DT;
+            offs += o.takeoff; lands += o.landed; if (i >= 40) h2 += o.hold; }
+        CHECK(offs == 1 && lands == 0 && m.air && h2 >= 28 && h2 <= 31);
+        // the far rule still applies: no grace at 6 m
+        SmJump f; SmJumpReset(&f); double tf = 0; int hf = 0;
+        for (int i = 0; i < 40; ++i) { SmJumpStepEx(&f, &c, tf, DT, 1, GROUND, 600.f, 0, 0, 0, 0, 2, i < 3 ? 0u : 25463u, 0, &o); tf += DT; hf += o.hold; }
+        CHECK(f.air && hf == 0); }
     printf("style_jump_test: all %d checks passed\n", g_checks);
     return 0;
 }

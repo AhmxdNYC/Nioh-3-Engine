@@ -2,7 +2,7 @@
 // TASK #142228: keys whose shipped default changed or that a release did not ship (mod/shared/ini_defaults.h moves them forward).
 #pragma once
 #include "../../shared/ini_defaults.h"
-#define INI_DEFAULTS_REV 10860  /* MOD_VERSION of the source this table was built from */
+#define INI_DEFAULTS_REV 10861  /* MOD_VERSION of the source this table was built from */
 static const IniDefHist kIniDefH0[] = {{10800, 0}, {10805, L"1"}};
 static const IniDefHist kIniDefH1[] = {{10800, 0}, {10835, L"0"}};
 static const IniDefHist kIniDefH2[] = {{10800, 0}, {10835, L"0"}};
@@ -141,6 +141,14 @@ static const IniDefHist kIniDefH134[] = {{10800, 0}, {10860, L"0xBA40"}};
 static const IniDefHist kIniDefH135[] = {{10800, 0}, {10860, L"1"}};
 static const IniDefHist kIniDefH136[] = {{10800, 0}, {10860, L"60"}};
 static const IniDefHist kIniDefH137[] = {{10800, 0}, {10860, L"600"}};
+static const IniDefHist kIniDefH138[] = {{10800, 0}};
+static const IniDefHist kIniDefH139[] = {{10800, 0}};
+static const IniDefHist kIniDefH140[] = {{10800, 0}};
+static const IniDefHist kIniDefH141[] = {{10800, 0}};
+static const IniDefHist kIniDefH142[] = {{10800, 0}};
+static const IniDefHist kIniDefH143[] = {{10800, 0}};
+static const IniDefHist kIniDefH144[] = {{10800, 0}};
+static const IniDefHist kIniDefH145[] = {{10800, 0}};
 static const IniDefKey kIniDefaults[] = {
     {L"ArenaSwap", L"EntryLoadScreen", L"1", kIniDefH0, 2},
     {L"Record", L"PlayerLog", L"0", kIniDefH1, 2},
@@ -210,9 +218,9 @@ static const IniDefKey kIniDefaults[] = {
     {L"StyleMeter", L"DecayLowPct", L"78", kIniDefH65, 3},
     {L"StyleMeter", L"DecayHighRank", L"3", kIniDefH66, 2},
     {L"StyleMeter", L"DecayHighPct", L"182", kIniDefH67, 2},
-    {L"StyleMeter", L"DecayPctS", L"100", kIniDefH68, 2},
-    {L"StyleMeter", L"DecayPctSS", L"100", kIniDefH69, 2},
-    {L"StyleMeter", L"DecayPctSSS", L"100", kIniDefH70, 2},
+    {L"StyleMeter", L"DecayPctS", L"200", kIniDefH68, 2},
+    {L"StyleMeter", L"DecayPctSS", L"200", kIniDefH69, 2},
+    {L"StyleMeter", L"DecayPctSSS", L"200", kIniDefH70, 2},
     {L"StyleMeter", L"FarDrainCm", L"500", kIniDefH71, 2},
     {L"StyleMeter", L"FarDrainPct", L"50", kIniDefH72, 2},
     {L"StyleMeter", L"RankPtsPct", L"100", kIniDefH73, 2},
@@ -270,9 +278,9 @@ static const IniDefKey kIniDefaults[] = {
     {L"StyleMeter", L"JumpGraceMs", L"500", kIniDefH125, 2},
     {L"StyleMeter", L"JumpAirBonusPct", L"200", kIniDefH126, 2},
     {L"StyleMeter", L"JumpNearCm", L"500", kIniDefH127, 2},
-    {L"StyleMeter", L"JumpActs", L"1128, 25406, 25407, 25459, 25463, 25467", kIniDefH128, 2},
+    {L"StyleMeter", L"JumpActs", L"1128, 25406, 25407, 25451, 25455, 25459, 25463, 25467, 2101, 2102, 2109", kIniDefH128, 2},
     {L"StyleMeter", L"DefenseMixMs", L"20000", kIniDefH129, 2},
-    {L"StyleMeter", L"DefenseMixPct", L"0,0,3,5,7,10,15", kIniDefH130, 2},
+    {L"StyleMeter", L"DefenseMixPct", L"0,0,6,8,10,13,18", kIniDefH130, 2},
     {L"StyleMeter", L"VersatilityLateFrom", L"30", kIniDefH131, 2},
     {L"StyleMeter", L"VersatilityLateIncPct", L"3", kIniDefH132, 2},
     {L"StyleMeter", L"SlowMovePauseMs", L"300", kIniDefH133, 2},
@@ -280,5 +288,13 @@ static const IniDefKey kIniDefaults[] = {
     {L"StyleMeter", L"BlockCounterPause", L"1", kIniDefH135, 2},
     {L"StyleMeter", L"PurifyPts", L"60", kIniDefH136, 2},
     {L"StyleMeter", L"PurifyWindowMs", L"600", kIniDefH137, 2},
+    {L"StyleMeter", L"ResultHoldPctMid", L"30", kIniDefH138, 1},
+    {L"StyleMeter", L"JumpAgainActs", L"25467, 2109", kIniDefH139, 1},
+    {L"StyleMeter", L"GapCloser", L"1", kIniDefH140, 1},
+    {L"StyleMeter", L"GapCloserFarCm", L"500", kIniDefH141, 1},
+    {L"StyleMeter", L"GapCloserClosedCm", L"250", kIniDefH142, 1},
+    {L"StyleMeter", L"GapCloserMs", L"2000", kIniDefH143, 1},
+    {L"StyleMeter", L"GapCloserFollowMs", L"300", kIniDefH145, 1},
+    {L"StyleMeter", L"GapCloserPct", L"200", kIniDefH144, 1},
 };
-#define INI_DEFAULTS_N 138
+#define INI_DEFAULTS_N 146
