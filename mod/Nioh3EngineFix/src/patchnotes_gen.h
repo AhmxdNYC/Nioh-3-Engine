@@ -29,11 +29,12 @@ inline const char* const kB11[] = {"Fast summon toss pose holds 200 ms (soul cor
 inline const Report kR11[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB12[] = {"After winning a boss fight, tilting the left stick left/right no longer fires soul cores"};
 inline const Report kR12[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB13[] = {"Soul cores turn you back right after the last hit", "F2 cycles soul cores; F3/F4 step each core through its forms", "Per-core soul core speed and movement in the ini", "Includes v1.8.47-1.8.49"};
-inline const Report kR13[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB14[] = {"Rank bars: SS and SSS now need 1.5x the 1.8.60 points like D to S (were 2x in 1.8.61)", "Bosses summoned outside a Practice session no longer heal or refuse to die", "Boss Rematch no longer spawns a wave boss a second time", "Hold key fix no longer changes enemy held attacks (player input only)"};
 inline const Report kR14[] = {{nullptr, 0, nullptr, nullptr}};
+inline const char* const kB13[] = {"Gap Closer!: only counts when you close the gap yourself, not when the boss rushes in", "Boss far away (over 5 m): the meter drains at 1/3 speed (was 1/2)", "Boss high in the air (above a double jump): the meter stops draining until it comes back down", "New settings are added to your Nioh3Training.ini automatically"};
+inline const Report kR13[] = {{nullptr, 0, nullptr, nullptr}};
 inline const Release kReleases[] = {
+    {"v1.8.65", "2026-11-30", "Style meter: Gap Closer! needs you to move in, slower drain far away, no drain while the boss is high in the air", kB13, 4, kR13, 0},
     {"v1.8.64", "2026-11-30", "Style meter: SS and SSS easier to fill; the mods no longer heal, respawn or steer bosses", kB14, 4, kR14, 0},
     {"v1.8.63", "2026-11-30", "Less stutter on 4-core CPUs, more fps on handhelds and integrated GPUs, plus a Patch notes tab", kB0, 4, kR0, 0},
     {"v1.8.62", "2026-11-30", "Soul Transformations get their own camera and lock-on framing, transformations hit harder", kB1, 6, kR1, 1},
@@ -48,7 +49,6 @@ inline const Release kReleases[] = {
     {"v1.8.53", "2026-11-28", "Style meter: Block Counter!", kB10, 4, kR10, 0},
     {"v1.8.52", "2026-11-27", "Fast summon soul cores hold their toss pose, Enenra's speed settings always apply, and soul", kB11, 4, kR11, 0},
     {"v1.8.51", "2026-11-27", "Hotfix for 1.8.50", kB12, 1, kR12, 0},
-    {"v1.8.50", "2026-11-27", "", kB13, 4, kR13, 0},
 };
 constexpr int kReleaseN = 15;
 }  // namespace patchnotes

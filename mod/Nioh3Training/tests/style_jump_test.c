@@ -33,7 +33,15 @@ static void Jump(SmJump* j, const SmJumpCfg* c, double* t, float dist, int hurt,
 int main(void) {
     SmJumpCfg c; SmJumpCfgDefaults(&c);
     CHECK(c.on && c.minCm == 40 && c.graceMs == 500 && c.x2Pct == 200 && c.pts == 45.f && c.nearCm == 500);
-    SmJump j; SmJumpReset(&j); double t = 0; Sum s = {0};
+    {   // human 2026-11-30: BossHighPauseCm: the boss over a double jump above the player's ground pauses the drain until it is back down
+        SmJump h = {0}; h.groundOk = 1; h.ground = 100.f;
+        CHECK(SM_BOSS_HIGH_CM == 300);
+        CHECK(!SmBossHigh(&h, 300, 1, 100.f) && !SmBossHigh(&h, 300, 1, 400.f) && SmBossHigh(&h, 300, 1, 401.f));
+        CHECK(!SmBossHigh(&h, 300, 0, 900.f) && !SmBossHigh(&h, 0, 1, 900.f));  // height unknown / off
+        h.air = 1; CHECK(SmBossHigh(&h, 300, 1, 450.f));  // measured from the ground the player jumped from, not their feet in the air
+        h.groundOk = 0; CHECK(!SmBossHigh(&h, 300, 1, 900.f));
+    }
+    SmJump j = {0}; SmJumpReset(&j); double t = 0; Sum s = {0};  // = {0}: SmJumpReset keeps the counters (x2Moves was stack garbage: flaky)
     // standing, a roll that lifts the feet 20 cm: never in the air
     Stand(&j, &c, &t, 10, 300.f, 1, &s);
     for (int i = 0; i < 20; ++i) Tick(&j, &c, &t, GROUND + (i < 10 ? 2.f * i : 2.f * (20 - i)), 300.f, 0, 0, 0, 1, &s);
