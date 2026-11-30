@@ -142,7 +142,7 @@
 #define SM_SLOW_PCT 200       // ... SlowMovePct: a slow move's hits x this % (never below the startup ramp)
 #define SM_SLOW_CM 500        // ... SlowMovePauseCm: the drain pause AND the x2 need a boss this close (cm; 0 = any distance; human 2026-11-26)
 #define SM_FAR_CM 500         // [StyleMeter] FarDrainCm: the nearest boss farther than this (cm) -> drain x FarDrainPct (human 2026-11-26)
-#define SM_FAR_PCT 50         // ... FarDrainPct: 50 = half speed at every rank while the boss is far away (100 = off)
+#define SM_FAR_PCT 33         // ... FarDrainPct: 33 = a third of the normal speed at every rank while the boss is far away (100 = off; human 2026-11-30, was 50)
 #define SM_SLOW_PAUSE_MS 300  // ... SlowMovePauseMs: the drain pause starts this long into an attack with no hit yet (human 2026-11-28: 300, the x2 SlowMoveMs too)
 #define SM_SLOW_MAX_MS 5000   // ... SlowMovePauseMaxMs: longest drain pause per use (a held charge cannot freeze the meter; 0 = no pause; human 2026-11-26: was 3000)
 #define SM_VAR_STEP 5         // [StyleMeter] VarietyStep: a bonus every this many distinct moves in one run
@@ -1004,7 +1004,7 @@ static inline void SmTick(SmState* s, const SmCfg* c, double t, double dt) {
     if (s->rank <= c->decayLowRank) d *= (float)c->decayLowPct / 100.f;
     if (s->rank >= c->decayHighRank) d *= (float)c->decayHighPct / 100.f;  // human 2026-11-26 (1.8.48): A and up drain 30 % faster
     if (s->rank >= 4) d *= (float)c->decayTopPct[s->rank - 4] / 100.f;     // ... and S / SS / SSS 20 / 30 / 40 % faster again
-    if (s->drainFar) d *= (float)c->farPct / 100.f;  // human 2026-11-26: the boss is far away (e.g. ran across the arena): half drain
+    if (s->drainFar) d *= (float)c->farPct / 100.f;  // human 2026-11-26: the boss is far away (e.g. ran across the arena): slower drain (2026-11-30: 1/3 speed)
     { const float h = SmHeld(s, c); s->lost[SM_PL_DRAIN] += d < h ? d : h; }  // human 2026-11-26: points breakdown
     s->pts -= d;
     while (s->pts < 0.f) {

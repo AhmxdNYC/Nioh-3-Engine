@@ -1123,15 +1123,15 @@ static void SlowMove(void) {
     // legacy cases: PinnedDefaults turns it off
     SmCfg pn; SmCfgDefaults(&pn); CHECK(pn.slowMs == 0 && near(SmHitMult(&pn, 10.f, 900.0), 1.f));
 }
-// human 2026-11-26: the nearest boss over 5 m away: drain at half speed at every rank (the glue sets drainFar).
+// human 2026-11-26: the nearest boss over 5 m away: drain slower at every rank (the glue sets drainFar); 2026-11-30: a third of the speed (was half).
 static void DrainFar(void) {
-    SmCfg c; RealDefaults(&c); CHECK(c.farCm == 500 && c.farPct == 50);
+    SmCfg c; RealDefaults(&c); CHECK(c.farCm == 500 && c.farPct == 33);
     for (int r = 0; r < SM_RANKS; ++r) {
         SmState a, b; SmReset(&a); SmReset(&b); a.active = b.active = 1; a.rank = b.rank = r; a.pts = b.pts = c.rankPts[r] - 1.f; a.lastScore = b.lastScore = 0;
         const double t = (double)c.decayDelayMs + 100.0;
         b.drainFar = 1; SmTick(&a, &c, t, 100); SmTick(&b, &c, t, 100);
         const float la = c.rankPts[r] - 1.f - a.pts, lb = c.rankPts[r] - 1.f - b.pts;
-        CHECK(la > 0.f && near(lb, la * 0.5f));
+        CHECK(la > 0.f && near(lb, la * 0.33f));
     }
     SmCfg k = c; k.farPct = 150; k.farCm = -5; SmCfgClamp(&k); CHECK(k.farPct == 100 && k.farCm == 0);
 }

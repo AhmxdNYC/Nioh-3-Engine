@@ -50,6 +50,12 @@ static inline void SmJumpCfgClamp(SmJumpCfg* c) {
 }
 static inline void SmJumpReset(SmJump* j) { const uint32_t a = j->takeoffs, b = j->jumpDodges, x = j->x2Moves; *j = (SmJump){0}; j->takeoffs = a; j->jumpDodges = b; j->x2Moves = x; j->holdUntil = -1e18; }
 static inline int SmJumpNear(const SmJumpCfg* c, float distCm) { return distCm >= 0.f && distCm <= (float)c->nearCm; }
+// human 2026-11-30: the nearest boss is high above the player (its feet, actor+0x114, more than highCm over the ground the player stands or
+// jumped from: higher than a double jump reaches): the meter does not drain at all until it comes back down to that height.
+// Probe 2026-11-30 (Takeda 0x4E5D-0x4E88 leaps): actor+0x114 is the body root, it rose 619-631 cm and is steady at rest (+-1 cm, right
+// over +0x110 / +0x118); the copies one pointer away ([+0x10]+0x18 / +0xD8) are bones / colliders (meters of noise at rest), not used.
+#define SM_BOSS_HIGH_CM 300  // [StyleMeter] BossHighPauseCm (0 = off); double jumps peak at 216-301 cm in the logs
+static inline int SmBossHigh(const SmJump* j, int highCm, int bossYOk, float bossY) { return highCm > 0 && bossYOk && j->groundOk && bossY - j->ground > (float)highCm; }
 // Once per tick. yOk / y = the player's feet height; distCm = nearest boss (horizontal, -1 unknown); hurt = inside the hurt gate now;
 // win = a boss hit window is open; took = the player lost HP this tick; use = the current move's use key (0 = none).
 // jumpAct = the current action is a jump action (JumpActs), its id (or 1); again = it is a second jump (JumpAgainActs).

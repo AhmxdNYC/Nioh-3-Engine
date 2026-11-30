@@ -36,6 +36,7 @@ static uint32_t g_cfg_pause_sk[SM_PAUSE_SKILLS] = {0xBA40}; static int g_cfg_pau
 static uint32_t g_cfg_jump_acts[SM_JUMP_ACTS] = {1128, 25406, 25407, 25451, 25455, 25459, 25463, 25467, 2101, 2102, 2109}; static int g_cfg_jump_n = 11;  // 2101/2102/2109: out of combat (log 12:39); 25451/25455: in combat (13:55)
 static uint32_t g_cfg_jump_again[SM_JUMP_ACTS] = {25467, 2109}; static int g_cfg_jump_again_n = 2;  // human 2026-11-29 [StyleMeter] JumpAgainActs: second jump (new drain pause)
 static int g_cfg_purify_win = SM_PURIFY_WIN_MS;  // human 2026-11-28 [StyleMeter] PurifyWindowMs (Yokai Realm purify: SmPurifyStep)
+static int g_cfg_high_cm = SM_BOSS_HIGH_CM;  // human 2026-11-30 [StyleMeter] BossHighPauseCm: the nearest boss this far above the player's ground: no drain (0 = off)
 static int g_cfg_bc_pause = 1;  // human 2026-11-28 [StyleMeter] BlockCounterPause: a listed parry row (Bracing Breeze) that paid Block Counter! holds the drain through its follow-up
 // human 2026-11-28 Block Counter! ([StyleMeter] BlockCounter / BlockCounterPts / BlockCounterMs / BlockCounterActs; style_meter.h SmBlkCtrStep)
 #define SM_BC_ACTS 16
@@ -330,6 +331,7 @@ static void SmReadIni(const char* ini, int reset) {
     c.slowCm = (int)GetPrivateProfileIntA("StyleMeter", "SlowMovePauseCm", SM_SLOW_CM, ini);
     c.farCm = (int)GetPrivateProfileIntA("StyleMeter", "FarDrainCm", SM_FAR_CM, ini);  // human 2026-11-26
     c.farPct = (int)GetPrivateProfileIntA("StyleMeter", "FarDrainPct", SM_FAR_PCT, ini);
+    g_cfg_high_cm = (int)GetPrivateProfileIntA("StyleMeter", "BossHighPauseCm", SM_BOSS_HIGH_CM, ini); if (g_cfg_high_cm < 0) g_cfg_high_cm = 0;  // human 2026-11-30
     c.slowMaxMs = (int)GetPrivateProfileIntA("StyleMeter", "SlowMovePauseMaxMs", SM_SLOW_MAX_MS, ini);
     c.slowPauseMs = (int)GetPrivateProfileIntA("StyleMeter", "SlowMovePauseMs", SM_SLOW_PAUSE_MS, ini);  // human 2026-11-28: 0.3 s (was SlowMoveMs)
     c.soul = (float)(int)GetPrivateProfileIntA("StyleMeter", "SoulCorePts", SM_SOUL_PTS, ini);            // #126850 / #126913 (PstPlayerSoul use count)
@@ -984,8 +986,10 @@ static void SmFeed(double gdt) {
     // open (nearest one if several; else the nearest boss slot, for the bearing at the use start), eligible = a skill row that is not the
     // deflect / a guardian spirit spend, or a DisplaceActs id.
     // slowCm: the nearest boss slot's distance (slow-move drain pause), -1 = unknown
+    // nbPos / nbY: that nearest boss's position (Gap Closer: the player's own approach) and feet height (actor+0x114, BossHighPauseCm)
     float dpPl[2] = {0.f, 0.f}, dpBoss[2] = {0.f, 0.f}; int dpPlOk = 0, dpBossOk = 0, dpSlot = -1; float dpBest = 1e30f, slowCm = -1.f;
-    if (pl && (g_dpc.on || g_jc.on || g_gc.on || g_smc.slowMs > 0 || g_smc.farPct < 100)) {
+    float nbPos[2] = {0.f, 0.f}, nbY = 0.f; int nbYOk = 0;
+    if (pl && (g_dpc.on || g_jc.on || g_gc.on || g_smc.slowMs > 0 || g_smc.farPct < 100 || g_cfg_high_cm > 0)) {
         __try { dpPl[0] = *(volatile float*)(g_fp[FP_PL].a + 0x110); dpPl[1] = *(volatile float*)(g_fp[FP_PL].a + 0x118); dpPlOk = dpPl[0] == dpPl[0] && dpPl[1] == dpPl[1]; } __except (EXCEPTION_EXECUTE_HANDLER) { dpPlOk = 0; }
         const LONG em = g_sm_enemyMask;
         for (int s = 0; s < N3T_SLOTS && dpPlOk; ++s) {
@@ -993,7 +997,9 @@ static void SmFeed(double gdt) {
             float b[2]; int ok = 0;
             __try { b[0] = *(volatile float*)(g_fp[s].a + 0x110); b[1] = *(volatile float*)(g_fp[s].a + 0x118); ok = b[0] == b[0] && b[1] == b[1]; } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; }
             if (!ok) continue;
-            { const float d = SmDispDist(dpPl, b); if (slowCm < 0.f || d < slowCm) slowCm = d; }
+            { const float d = SmDispDist(dpPl, b);
+              if (slowCm < 0.f || d < slowCm) { slowCm = d; nbPos[0] = b[0]; nbPos[1] = b[1];
+                  __try { nbY = *(volatile float*)(g_fp[s].a + 0x114); nbYOk = nbY == nbY && nbY > -1e7f && nbY < 1e7f; } __except (EXCEPTION_EXECUTE_HANDLER) { nbYOk = 0; } } }
             const float k = SmDispDist(dpPl, b) + (s < 32 && ((em >> s) & 1) ? 0.f : 1e6f);  // a slot that is attacking first
             if (k < dpBest) { dpBest = k; dpSlot = s; dpBoss[0] = b[0]; dpBoss[1] = b[1]; dpBossOk = 1; }
         }
@@ -1191,9 +1197,11 @@ static void SmFeed(double gdt) {
     g_sm.jumpPct = pl ? SmJumpX2Pct(&g_jmp, &g_jc, useKey) : 100;  // human 2026-11-28: the first air move after a Jump Dodge! (SmAdd scales its points)
     const int jumpX2 = g_sm.jumpPct > 100;
     {   // human 2026-11-29: Gap Closer! (style_gap.h): an attack (its run opened a hit window) started 5 m+ away lands, or the attack right after it
-        if (pl && SmGapStep(&g_gap, &g_gc, g_sm_clock, useKey, g_fp[FP_PL].run.hits > 0, ifr, slowCm, hits > 0 || blocked > 0)) {
-            static int gpl; if (gpl++ < 4000) Log("STYLE GAP: act %u closed %.0f -> %.0f cm, hit %.0f ms after the closing attack started%s: Gap Closer! x%.2f",
-                (unsigned)act, g_gap.lastCm0, slowCm, g_gap.lastAgo, g_gap.lastCm0 == g_gap.cm0 ? "" : " (the attack right after it)", g_gc.pct / 100.0);
+        if (pl && SmGapStep(&g_gap, &g_gc, g_sm_clock, useKey, g_fp[FP_PL].run.hits > 0, ifr, slowCm, dpPlOk ? dpPl : 0, slowCm >= 0.f ? nbPos : 0, hits > 0 || blocked > 0)) {
+            static int gpl; if (gpl++ < 4000) Log("STYLE GAP: act %u closed %.0f -> %.0f cm (the player moved in %.0f cm), hit %.0f ms after the closing attack started%s: Gap Closer! x%.2f",
+                (unsigned)act, g_gap.lastCm0, slowCm, g_gap.lastMoveCm, g_gap.lastAgo, g_gap.lastCm0 == g_gap.cm0 ? "" : " (the attack right after it)", g_gc.pct / 100.0);
+        } else if (pl && g_gap.bossClosed) {  // human 2026-11-30: the boss came to the player
+            g_gap.bossClosed = 0; static int gbl; if (gbl++ < 2000) Log("STYLE GAP: act %u landed at %.0f cm, but the player only moved in %.0f cm (the boss closed the gap): not a Gap Closer!", (unsigned)act, slowCm, g_gap.lastMoveCm);
         }
         if (!pl) SmGapReset(&g_gap);
     }
@@ -1381,6 +1389,15 @@ static void SmFeed(double gdt) {
         }
         if (slw.capNew) { static int slc; if (slc++ < 2000) Log("STYLE SLOW: act %u drain pause cap %d ms reached, %.0f ms into the move with no hit (drain resumes)",
             (unsigned)act, g_smc.slowMaxMs, g_fp_gms - slw.t0); }
+    }
+    {   // human 2026-11-30: the nearest boss jumped / flew higher than a double jump above the player: no drain at all until it is back down
+        static int highWas; static float highPeak;
+        const int high = pl && g_sm.active && slowCm >= 0.f && SmBossHigh(&g_jmp, g_cfg_high_cm, nbYOk, nbY);
+        if (high) { g_sm.drainHold = 1; if (nbY - g_jmp.ground > highPeak) highPeak = nbY - g_jmp.ground; }
+        static int hgl;
+        if (high && !highWas && hgl < 2000) { ++hgl; highPeak = nbY - g_jmp.ground; Log("STYLE HIGH: the nearest boss is %.0f cm above the player's ground (over BossHighPauseCm %d, %.0f cm away): drain paused", highPeak, g_cfg_high_cm, slowCm); }
+        if (!high && highWas && hgl < 2000) { ++hgl; Log("STYLE HIGH: the boss is back down (peak %.0f cm above the player's ground): drain resumes", highPeak); }
+        highWas = high;
     }
     g_sm.drainFar = pl && g_smc.farPct < 100 && slowCm > (float)g_smc.farCm;  // human 2026-11-26: nearest boss over FarDrainCm away: drain x FarDrainPct
     SmTick(&g_sm, &g_smc, g_sm_clock, dt);

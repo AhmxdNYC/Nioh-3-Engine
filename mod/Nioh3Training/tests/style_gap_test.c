@@ -9,13 +9,18 @@ static double T;
 // One move run: use, ms long, distance from cm0 to cm1 (linear), hit window opens at winAt ms (-1 = none), lands at landAt ms (-1 = no),
 // i-frames for the first ifrMs ms. Returns how many ticks were paid (SmGapStep 1) and leaves g_pct = the % of the landing tick.
 static int g_pct;
+// Positions (x, z cm): by default the boss stands at the origin and the player walks along x (x = the distance). g_bossFrom >= 0: the
+// player stands at x = g_bossFrom and the BOSS walks toward them instead (same distances). g_noPos: positions unknown.
+static float g_bossFrom = -1.f; static int g_noPos;
 static int Seg(SmGap* g, const SmGapCfg* c, uint64_t use, double ms, float cm0, float cm1, double winAt, double landAt, double ifrMs) {
     int paid = 0; int landedOnce = 0;
     for (double a = 0; a < ms; a += DT) {
         const float d = cm0 + (cm1 - cm0) * (float)(a / ms);
         const int atk = winAt >= 0 && a >= winAt, land = landAt >= 0 && a >= landAt && !landedOnce, ifr = a < ifrMs;
         if (land) landedOnce = 1;
-        paid += SmGapStep(g, c, T, use, atk, ifr, d, land);
+        float pl[2] = {d, 0.f}, b[2] = {0.f, 0.f};
+        if (g_bossFrom >= 0.f) { pl[0] = g_bossFrom; b[0] = g_bossFrom - d; }
+        paid += SmGapStep(g, c, T, use, atk, ifr, d, g_noPos ? 0 : pl, g_noPos ? 0 : b, land);
         if (land) g_pct = SmGapPct(g, c, use);
         T += DT;
     }
@@ -72,6 +77,28 @@ int main(void) {
     Seg(&g, &c, 100, 634, 627.f, 179.f, 200, -1, 0);
     Seg(&g, &c, 101, 400, 179.f, 150.f, 150, -1, 0);
     CHECK(Seg(&g, &c, 102, 600, 150.f, 45.f, 150, 200, 0) == 0);
+    // 13. human 2026-11-30: the BOSS rushes in from 7 m to 3 m while the player attacks in place: NOT one
+    SmGapReset(&g); T += 3000; g_bossFrom = 800.f;
+    CHECK(Seg(&g, &c, 120, 700, 700.f, 300.f, 300, 400, 0) == 0 && g_pct == 100 && g.lastMoveCm < 1.f);
+    // 14. ... and a missed far attack while the boss rushes in, then a follow-up that lands: NOT one
+    SmGapReset(&g); T += 3000;
+    Seg(&g, &c, 130, 634, 627.f, 179.f, 200, -1, 0);
+    CHECK(Seg(&g, &c, 131, 600, 174.f, 45.f, 150, 200, 0) == 0);
+    g_bossFrom = -1.f;
+    // 15. positions unknown: NOT one (the player's own approach cannot be checked)
+    SmGapReset(&g); T += 3000; g_noPos = 1;
+    CHECK(Seg(&g, &c, 140, 700, 655.f, 364.f, 450, 684, 0) == 0);
+    g_noPos = 0;
+    // 16. the player runs in 3 m with the attack while the boss backs off 1 m: still one (only the player's own movement counts)
+    SmGapReset(&g); T += 3000;
+    {   float pl[2], b[2]; int paid = 0;
+        for (double a = 0; a < 700; a += DT) {
+            const float f = (float)(a / 700); pl[0] = 600.f - 300.f * f; pl[1] = 0.f; b[0] = -100.f * f; b[1] = 0.f;
+            const int land = a >= 600 && a < 600 + DT;
+            paid += SmGapStep(&g, &c, T, 150, a >= 300, 0, pl[0] - b[0], pl, b, land); T += DT;
+        }
+        CHECK(paid == 1 && g.lastMoveCm >= 250.f);
+    }
     // 12. GapCloserPct 100 = off
     SmGapReset(&g); c.pct = 100; T += 3000;
     CHECK(Seg(&g, &c, 110, 700, 655.f, 300.f, 300, 400, 0) == 0 && g_pct == 100);
