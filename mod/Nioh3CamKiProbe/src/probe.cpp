@@ -2160,6 +2160,22 @@ static bool ApplySoulVertical(uint8_t* out,float y) {
     return Wr((uintptr_t)(out+0x14),&eye[1],4) && Wr((uintptr_t)(out+0x24),&target[1],4);
 }
 
+// pc2 #148479: during a soul transformation pull the eye back from the target by BossRematch's size scale (sqrt of the yokai's drawn size,
+// capped), eased so the start and end do not snap. Direction (yaw/pitch) and the target point are unchanged.
+static float g_soulDist=1.f;
+static bool ApplySoulDistance(uint8_t* out) {
+    using ReadScale=float (*)(); static ReadScale readScale=nullptr; static ULONGLONG retryAt=0;
+    const ULONGLONG now=GetTickCount64();
+    if(!readScale && now>=retryAt){retryAt=now+1000;HMODULE m=GetModuleHandleW(L"Nioh3BossRematch.asi");if(m)readScale=(ReadScale)GetProcAddress(m,"Nioh3BossRematch_CameraSizeScale");}
+    float want=readScale && g_soulSession ? readScale() : 1.f;
+    if(!std::isfinite(want)||want<1.f)want=1.f; if(want>6.f)want=6.f;
+    const float d=want-g_soulDist; g_soulDist=(d<0.005f&&d>-0.005f)?want:g_soulDist+d*0.1f;
+    if(g_soulDist<=1.0001f)return false;
+    float eye[4],target[4];
+    if(!Rd((uintptr_t)(out+0x10),eye,16)||!Rd((uintptr_t)(out+0x20),target,16)||!Fin3(eye)||!Fin3(target))return false;
+    for(int i=0;i<3;++i)eye[i]=target[i]+(eye[i]-target[i])*g_soulDist;
+    return Wr((uintptr_t)(out+0x10),eye,12);
+}
 static void OutTouch(uint8_t* out, uint64_t* retSlot) {
     float eye[4], tgt[4], f[3], r[3], u[3], len, d[3];
     LONG n;
@@ -2167,6 +2183,7 @@ static void OutTouch(uint8_t* out, uint64_t* retSlot) {
     InterlockedIncrement(&g_outCalls);
     const float soulY=SoulVerticalOffset();
     const bool soulApplied=ApplySoulVertical(out,soulY);
+    ApplySoulDistance(out);
     static uint64_t measured=0;static float maxSeal=0,maxApplied=0;
     if(measured!=g_soulSession) {
         if(measured)Log("SOUL press=%llu max seal dY=%.2f max applied cam dY=%.2f",measured,maxSeal,maxApplied);

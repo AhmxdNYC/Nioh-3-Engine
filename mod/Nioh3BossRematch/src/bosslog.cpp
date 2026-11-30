@@ -1296,6 +1296,84 @@ std::atomic<uint32_t> g_equippedCore[2];
 std::atomic<int> g_dirSlotFlip{0};
 std::atomic<int> g_pendingPick[3]{{-1}, {-1}, {-1}};  // -1 unset, 0 game summon, 1 transform
 SRWLOCK g_coreEditLock = SRWLOCK_INIT;
+// human #146233/#146227/#146220 (TASK #146237): every soul core use gets one press line (button, core, the mode that runs, what the
+// overlay line for that button shows, the live values) and one summary line when it ends (bound core, hit count and its source, thrown
+// helpers, bursts with times, after-hit speed-up, end path + time). Event-driven, no per-frame lines. Same for every core, no core rows.
+// A mismatch between the overlay and the mode that ran is flagged in the press line. g_scuLock: press (pad thread) vs form ticks.
+extern std::atomic<float> g_ftMul, g_afterHitMul, g_fastPlayerMul;
+extern std::atomic<int> g_fastSpeed, g_formShrink, g_formShrinkPct, g_formHugePct, g_sealHitsData;
+struct ScUseRec {
+    int n = 0; bool open = false; uint32_t core = 0, sid = 0; int dir = 0; char mode[4] = ""; double pressT = 0;
+    int want = -1, data = -1, learned = -1, helpers = -1, bursts = 0; bool fromData = false; double afterHit = -1;
+    char owners[33] = ""; char burstT[160] = "";
+};
+ScUseRec g_scu;
+SRWLOCK g_scuLock = SRWLOCK_INIT;
+const char* ScuTag(uint32_t core) {  // the overlay's tag rule (soul_core_tuning_menu.h ScOverlayTag), read the same way
+    if (!core) return "?";
+    const int c = FormCoreCallGet(core);
+    if (c == SC_CALL_FAST_SUMMON) return "FS";
+    if (!g_scForms.load() || sc_call_game_path(c)) return "S";
+    return FormCoreMoved(core) ? "TM" : "T";
+}
+void ScuFlushLocked(const char* end, double now) {
+    if (!g_scu.open) return;
+    const ScUseRec& u = g_scu;
+    Log("SoulCoreUse #%d end core %X dir=%c mode=%s: %s +%.3f s after the press | bound %X, hits want %d (%s; data %d, learned %d), thrown helpers %d (%s) | %d bursts%s%s%s (owners %s) | after-hit speed-up %s%.3f s",
+        u.n, u.core ? u.core : u.sid, u.dir == 1 ? 'L' : u.dir == 2 ? 'D' : '-', u.mode, end, now - u.pressT, u.sid, u.want, u.want < 0 ? "never bound" : u.fromData ? "game data" : "learned",
+        u.data, u.learned, u.helpers, u.helpers > 0 ? "learned" : u.helpers == 0 ? "none learned yet" : "not read", u.bursts,
+        u.bursts ? " at +" : "", u.burstT, u.bursts ? " s" : "", u.owners[0] ? u.owners : "-", u.afterHit >= 0 ? "at +" : "not reached ", u.afterHit >= 0 ? u.afterHit : 0.0);
+    g_scu.open = false;
+}
+void ScUseEnd(const char* end, double now) { AcquireSRWLockExclusive(&g_scuLock); ScuFlushLocked(end, now); ReleaseSRWLockExclusive(&g_scuLock); }
+void ScUsePress(uint32_t core, int dir, const char* mode, uint32_t overlayCore, int pending, double now) {
+    const char* tag = ScuTag(overlayCore);
+    const char* cls = !strcmp(tag, "TM") ? "T" : tag;  // TM = T that was seen moving, same mode
+    const bool same = overlayCore == core && !strcmp(cls, mode);
+    AcquireSRWLockExclusive(&g_scuLock);
+    ScuFlushLocked("next press", now);
+    const int n = g_scu.n + 1;
+    g_scu = ScUseRec{}; g_scu.n = n; g_scu.open = true; g_scu.core = core; g_scu.dir = dir; g_scu.pressT = now;
+    snprintf(g_scu.mode, sizeof g_scu.mode, "%s", mode);
+    ReleaseSRWLockExclusive(&g_scuLock);
+    Log("SoulCoreUse #%d press dir=%c core %X runs %s%s | overlay line shows core %X '%s'%s | FastThrow x%.2f, FormAfterHitSpeed x%.2f, FormShrink %d (%d%%, huge +%d%%), FastSummonSpeed x%.1f, FastSummonPlayerSpeed x%.2f, SealHitsData %d t=%.3f",
+        n, dir == 1 ? 'L' : 'D', core, mode, pending >= 0 ? " (pending pick for an unidentified seal)" : "", overlayCore, tag,
+        same ? "" : " - OVERLAY MISMATCH (shows another core or mode than the one that runs)", (double)g_ftMul.load(), (double)g_afterHitMul.load(),
+        g_formShrink.load(), g_formShrinkPct.load(), g_formHugePct.load(), g_fastSpeed.load() / 10.0, (double)g_fastPlayerMul.load(), g_sealHitsData.load(), now);
+}
+// human 20:55:34 (TASK #146224): a soul core can be used without a d-pad edge (the game's own soul core input): the seal action
+// 0x28FD started, a form bound and ended, and no press line was written. The seal action's press snapshot opens the record when no
+// d-pad press opened one for it; the core comes from the bind.
+void ScUseGameStart(double now) {
+    AcquireSRWLockExclusive(&g_scuLock);
+    if (g_scu.open && now - g_scu.pressT < 1.5) { ReleaseSRWLockExclusive(&g_scuLock); return; }  // this seal action belongs to that press
+    ScuFlushLocked("next use", now);
+    const int n = g_scu.n + 1;
+    g_scu = ScUseRec{}; g_scu.n = n; g_scu.open = true; g_scu.pressT = now; snprintf(g_scu.mode, sizeof g_scu.mode, "T");
+    ReleaseSRWLockExclusive(&g_scuLock);
+    Log("SoulCoreUse #%d press by the game's own soul core input (no d-pad edge): seal action started, core from the bind | FastThrow x%.2f, FormAfterHitSpeed x%.2f, FormShrink %d (%d%%, huge +%d%%), SealHitsData %d t=%.3f",
+        n, (double)g_ftMul.load(), (double)g_afterHitMul.load(), g_formShrink.load(), g_formShrinkPct.load(), g_formHugePct.load(), g_sealHitsData.load(), now);
+}
+void ScUseBind(uint32_t sid, int want, bool fromData, int data, int learned, int helpers) {
+    AcquireSRWLockExclusive(&g_scuLock);
+    if (g_scu.open) { g_scu.sid = sid; g_scu.want = want; g_scu.fromData = fromData; g_scu.data = data; g_scu.learned = learned; g_scu.helpers = helpers; }
+    ReleaseSRWLockExclusive(&g_scuLock);
+}
+void ScUseWant(int want, bool fromData) {
+    AcquireSRWLockExclusive(&g_scuLock); if (g_scu.open) { g_scu.want = want; g_scu.fromData = fromData; } ReleaseSRWLockExclusive(&g_scuLock);
+}
+void ScUseBurst(int bursts, char owner, double now) {
+    AcquireSRWLockExclusive(&g_scuLock);
+    if (g_scu.open) {
+        ScUseRec& u = g_scu; u.bursts = bursts;
+        const size_t l = strlen(u.owners); if (l < 32) { u.owners[l] = owner; u.owners[l + 1] = 0; }
+        const size_t b = strlen(u.burstT); if (b + 12 < sizeof u.burstT) snprintf(u.burstT + b, sizeof u.burstT - b, "%s%.2f", b ? "," : "", now - u.pressT);
+    }
+    ReleaseSRWLockExclusive(&g_scuLock);
+}
+void ScUseAfterHit(double now) {
+    AcquireSRWLockExclusive(&g_scuLock); if (g_scu.open && g_scu.afterHit < 0) g_scu.afterHit = now - g_scu.pressT; ReleaseSRWLockExclusive(&g_scuLock);
+}
 constexpr int kOffMax = SC_TABLE_MAX;  // human #143659: a 16-entry OFF list filled up and F3 / F4 could no longer set Summon / Fast summon
 std::atomic<uint32_t> g_offIds[kOffMax];
 std::atomic<int> g_offN{0};
@@ -1483,11 +1561,14 @@ void PickPoll() {
         FccPress(now, held);  // human #122288: crouch-cancel window + core count snapshot for this press
         if (PickGhostAlive()) { pressq::Queue(g_pressQ, held, GetTickCount64()); Log("FormCore press queued during the old seal's ghost exit: dir=%c t=%.3f", held == 1 ? 'L' : 'D', now); }
         else pressq::Clear(g_pressQ);
+        ScUsePress(core, held, pending >= 0 ? (pending ? "T" : "S") : fast ? "FS" : (off || !g_scForms.load()) ? "S" : "T",
+                   equipped ? g_equippedCore[held - 1].load() : core, pending, now);  // TASK #146237: overlay line = Yang slot of this button, no flip
         Log("FormCore %X res=%d dir=%c transform=%d reason=%s t=%.3f", core, CoreResReady(core) ? 1 : 0, held == 1 ? 'L' : 'D', off ? 0 : 1,
             pending >= 0 ? "unidentified seal: pending pick applies before first spawn" :
             !core ? "core unknown on this direction yet (form; spawn hit learns it)" : fast ? "core is Fast summon: the game's own summon, sped up (TASK #136502)"
             : off ? "core in FormCoresOff: the game's own summon" : "core transforms", now);
     } else if (!held && g_pickOff.load() && now - g_pickT.load() > 10.0) {
+        ScUseEnd("game summon window over (no mod form)", now);  // TASK #146237
         g_pickOff.store(false);  // the vanilla window is over: gates back for the next press
         g_pickFast.store(false);
     }
@@ -2675,6 +2756,33 @@ uint64_t ActorTableGlobal() {
     int32_t rel = 0;
     if (FormHideCodeMatches(0x2BF7E8, removeHead, sizeof(removeHead)) && Rd(g_base + Grva(0x2BF7F2), rel)) g = g_base + Grva(0x2BF7F6) + rel;
     return g;
+}
+// TASK #148163 (pc2 FAIL #148163: all 194 fired entities read 'actor table 0' while still firing - the +0xBA0 table holds characters
+// only). Fired projectile / effect entities are looked up in the game's object registry, the same table its own exists-check uses
+// (lookup 1182160: key = qword [obj] (type nibble | sub<<4, id), 0x1000 buckets at [reg+0x10], node = obj+0xE0). 1 in, 0 gone, -1 unread.
+uint64_t ObjRegGlobal() {
+    static uint64_t g = 0; static bool tried = false;
+    if (tried) return g;
+    tried = true;
+    static const uint8_t lookupHead[] = {0xC1,0xE2,0x04,0x44,0x8B,0xC9,0x41,0x83,0xE1,0x0F,0x44,0x89,0x44,0x24,0x24,0x44,0x0B,0xCA,
+        0x44,0x89,0x4C,0x24,0x20,0x41,0x83,0xE1,0xF0,0x48,0x8B,0x4C,0x24,0x20,0x41,0xC1,0xE1,0x0C,0x45,0x0B,0xC8,0x43,0x8D,0x04,0xC9,
+        0x41,0xC1,0xE9,0x10,0x8B,0xD0,0xC1,0xEA,0x0B,0x33,0xD0,0x48,0x8B,0x05};
+    int32_t rel = 0;
+    if (FormHideCodeMatches(0x1182160, lookupHead, sizeof(lookupHead)) && Rd(g_base + Grva(0x1182199), rel)) g = g_base + Grva(0x118219D) + rel;
+    return g;
+}
+int ObjRegPresent(uint64_t obj, uint64_t key) {  // never dereferences obj itself; the stored key also rejects a reused address
+    const uint64_t gl = ObjRegGlobal(); uint64_t reg = 0, tbl = 0, node = 0;
+    if (!obj || !key || !gl || !Rd(gl, reg) || !reg || !Rd(reg + 0x10, tbl) || !tbl) return -1;
+    const uint32_t h = (((uint32_t)key & ~0xFu) << 12) | (uint32_t)(key >> 32), e = h * 9u;
+    const uint32_t b = (((e >> 11) ^ e) + (h >> 16)) & 0xFFFu;
+    if (!Rd(tbl + (uint64_t)b * 16, node)) return -1;
+    for (unsigned s = 0; node; ++s) {
+        if (s > 512) return -1;
+        if (node == obj + 0xE0) { uint64_t k = 0; return Rd(node - 0xE0, k) ? (k == key ? 1 : 0) : -1; }
+        if (!Rd(node, node)) return -1;
+    }
+    return 0;
 }
 struct PressSnap { std::vector<uint64_t> nodes; double t = -100; bool ok = false; uint64_t player = 0; float groundY = 0; };
 PressSnap g_pressSnap;
@@ -4101,7 +4209,7 @@ std::atomic<int> g_formSizeWatch{0};  // human #144446: [Debug] FormSizeWatch=1 
 // +10E2690 (signed bound check) scaled 'bone -1' = the skeleton's +0x90 flags (4 -> 7), so +CC490 picked buffer slot 3 = skel+0x40 = the model
 // Obj and wrote bone 7 over Obj+0x150 (the resource pointer +203BF0 reads -> crash). The shrink now scales chr+0x1BC by the same factor, so the
 // actor's two scale fields keep their native ratio, as when the game itself sizes an actor.
-struct FormSizeEnt { uint64_t seal = 0; double formT = -1; float orig[3] = {}, applied = 1.f, ref = 0.f; bool big = false, huge = false, hasRef = false; };
+struct FormSizeEnt { uint64_t seal = 0; double formT = -1; float orig[3] = {}, applied = 1.f, ref = 0.f, size = 1.f; bool big = false, huge = false, hasRef = false; };
 static FormSizeEnt g_formSizeEnt[8];
 static std::atomic<int> g_formSizeShrunk{0};  // entries with applied < 1 (fast exit for every other actor)
 static SRWLOCK g_formSizeLock = SRWLOCK_INIT;
@@ -4358,6 +4466,7 @@ void FormSizeApply(uint64_t seal, uint64_t player) {
         e->big = FormSizeScale(player, ps) && FormSizeMeasure(seal, fw, fh) && FormSizeMeasure(player, pw, ph) && (fw > k * pw || fh > k * ph);
         const float hk = g_formHugeTrigger.load();
         e->huge = e->big && (fw > hk * pw || fh > hk * ph);  // human #143481
+        if (pw > 0 && ph > 0) e->size = (std::max)(fw / pw, fh / ph);  // pc2 #148479: camera distance follows the drawn size
         Log("FormSize: seal %llX body %.0fx%.0f vs player %.0fx%.0f (x%.2f / x%.2f, trigger x%.2f) -> %s, own scale %.3f t=%.3f", (unsigned long long)seal,
             fw, fh, pw, ph, pw > 0 ? fw / pw : 0.0, ph > 0 ? fh / ph : 0.0, (double)k, e->huge ? "huge" : e->big ? "big" : "normal", (double)sc[1], now);
     }
@@ -4377,6 +4486,15 @@ void FormSizeApply(uint64_t seal, uint64_t player) {
     }
     FormSizeWrite(*e, want);
     ReleaseSRWLockExclusive(&g_formSizeLock);
+}
+// pc2 #148479: the yokai camera sat inside big forms (Otoroshi, Itsumade). Drawn size of the form vs the player (bounds ratio x the shrink
+// actually applied), 0 if this seal has no measured entry. Read by SoulCameraVerticalTick for the CamKi distance scale.
+float FormDrawnSize(uint64_t seal) {
+    float r = 0.f;
+    AcquireSRWLockShared(&g_formSizeLock);
+    for (auto& x : g_formSizeEnt) if (x.seal && x.seal == seal) { r = x.size * x.applied; break; }
+    ReleaseSRWLockShared(&g_formSizeLock);
+    return r;
 }
 // g_poseActId is defined above ThrowMul (#143935)  // TASK #142704: the Fast summon pose toss action (learned) and its own length in anim ms
 std::atomic<double> g_poseLenMs{0};
@@ -5568,6 +5686,7 @@ void FormHide4Tick(uint64_t player) {
                 const bool ok = PressSnapTake(now);
                 Log("FormHide=4 press snapshot: %zu live actors%s (a form binds only an actor spawned after this) t=%.3f",
                     g_pressSnap.nodes.size(), ok ? "" : " - actor table unreadable, no snapshot", now);
+                if (ScOn()) ScUseGameStart(now);  // TASK #146224: a use without a d-pad edge still gets its SoulCoreUse lines
             }
         }
     }
@@ -5694,6 +5813,13 @@ void FormHide4Tick(uint64_t player) {
             RetireFormSeals(g_fh4.seal);
             ClearKeptExtras();
             Log("FormHide=4 end %s", reason);
+            // pc2 #148386: the game reuses a despawned seal's chr address for the next form (Joro-gumo 279612DBFD0, uses #13/#14).
+            // A ghost-exit or forced-end request keyed by that address and not consumed (#13 ended by seal-despawn first) ended
+            // the next form at its begin (+0.42 s, 0 bursts). Requests belong to this form only: drop them at every end.
+            if (const uint64_t gq = g_ghostReq.exchange(0)) Log("FormHide=4 end: dropped unconsumed ghost-exit request for seal %llX", (unsigned long long)gq);
+            g_ghostReqAt.store(0);
+            if (const uint64_t fq = g_fh4ForceEnd.exchange(0)) Log("FormHide=4 end: dropped unconsumed forced-end request for seal %llX", (unsigned long long)fq);
+            ScUseEnd(reason, now);  // TASK #146237
             g_formEndT = now;  // TASK #144253
             g_fh4EndWhy = reason; g_nativeExitPending = false;
             if ((!strcmp(reason, "ghost-exit") || !strcmp(reason, "seal-despawn")) && g_plFadeMs.load() > 0 && g_fh4.root) {  // human #58173: the body fades in, no pop
@@ -6250,6 +6376,91 @@ void SieRead(uint64_t chr, SieSample& s) {
     // action change, ~60/s x rate; Gaki C53, Dweller C5B/C5C/C5D). No end frame was found, so it is logged only (loop/hold rules stay idle).
     if (ctrl) { float af = 0; if (Rd(ctrl + 0x78, af) && std::isfinite(af)) s.f = af; }
 }
+// TASK #146322: the seal's live next-move state (seal_data_hits.h SdhQueue; offsets from notes/next-act-146322.md, offline RE of v2.02).
+static bool SdqRec(uint64_t a, uint64_t row, SdhTrans& r) {
+    uint8_t b[0x80];
+    if (!a || !Copy(b, a, sizeof b)) return false;
+    for (int i = 0; i < SDH_TR_TGT; ++i) { uint16_t v; memcpy(&v, b + 2 * i, 2); r.tgt[i] = v; r.w[i] = b[0x54 + i]; }
+    uint32_t fl; memcpy(&fl, b + 0x48, 4);
+    r.kind = b[0x19]; r.enabled = r.kind != 0xFF && !(fl & 0x2000040u); r.remap = b[0x2B] != 0;
+    // bounds: -100..-106 name a word of the live action row (+0x100, +0x24, +0x102, +0xE8, +0xEA, +0x26, +0xEE); a word with its sign bit
+    // set is an invalid bound (the game skips the window test); a resolved negative value counts as 0
+    static const uint16_t kRef[7] = {0x100, 0x24, 0x102, 0xE8, 0xEA, 0x26, 0xEE};
+    int bnd[2];
+    for (int j = 0; j < 2; ++j) {
+        int16_t v; memcpy(&v, b + 0x0C + 2 * j, 2);
+        if (j == 1 && (uint16_t)v == SDH_TR_END_OF_MOVE) { bnd[j] = SDH_TR_END_OF_MOVE; continue; }
+        if (v <= -100 && v >= -106) {
+            int16_t w = -1;
+            if (!row || !Rd(row + kRef[-100 - v], w)) return false;  // regression #146415: an unread bound is not the game's invalid bound
+            if (w < 0) { bnd[j] = -1; continue; }  // sign bit set in the row word: the game skips the window test
+            v = w;
+        }
+        bnd[j] = v < 0 ? 0 : v;
+    }
+    r.start = bnd[0]; r.end = bnd[1];
+    return true;
+}
+static uint64_t SdqCommonTable(uint32_t off) {  // [[g]+off], g = the game's action-system global (0x47452E0)
+    uint64_t g = 0, t = 0;
+    if (!Rd(g_base + Grva(0x47452E0), g) || !g || !Rd(g + off, t)) return 0;
+    return t;
+}
+// TASK #146620 (human #146616/#146622; pc2 RESULT #146829, 6 Doji 5129B uses on BR 87a8500f): the hit rows' frames run on the ACTIVE motion
+// clip's clock, not on the action frame ctrl+0x60. Doji C53 hits at row f356 while ctrl+0x60 reads f154 (clip slot BC0 on, frame 356.1/620),
+// so 'before its last source' compared the wrong clock and the form ended only at idle. The game's own clip pick (0x4814F4 / 0x481414,
+// notes/move-end-146620.md): the first slot whose flag byte is set (+0x10D7 -> +0x1060, +0x1183 -> +0x10F0, +0xBC0 -> +0xB38), else the
+// default frame +0x290. With no extra slot on, ctrl+0x60 stays the clock (proven on E268E / EF258 / A42D: live end on the hit close).
+float SealHitFrame(uint64_t chr, float actionFrame) {
+    uint64_t mo = 0;
+    if (!chr || !Rd(chr + 0x40, mo) || !mo) return actionFrame;
+    static const uint32_t slot[3][2] = {{0x10D7, 0x1060}, {0x1183, 0x10F0}, {0xBC0, 0xB38}};
+    for (const auto& sl : slot) {
+        uint8_t on = 0; float f = 0;
+        if (Rd(mo + sl[0], on) && on && Rd(mo + sl[1], f) && f == f && f >= 0.f) return f;
+    }
+    return actionFrame;
+}
+void SealQueueRead(uint64_t chr, SdhQueue& q) {
+    q = SdhQueue{};
+    uint64_t ai = 0, ctrl = 0, P = 0, row = 0, flags = 0;
+    if (!chr || !Rd(chr + 0x3B0, ai) || !ai || !Rd(ai + 8, ctrl) || !ctrl || !Rd(ctrl + 0xE8, P) || !P) return;
+    uint32_t id = 0;
+    if (!Rd(P, id) || !Rd(P + 0x20, row) || !row) return;
+    q.act = id;
+    float af = 0; q.frame = Rd(ctrl + 0x78, af) && std::isfinite(af) ? af : 0.f;  // the live action frame (SieRead, proven vs hitbox rows)
+    uint16_t lk = 0xFFFF; if (Rd(row + 0xE0, lk)) q.link = lk;
+    if (!Rd(ctrl + 0x758, q.resv) || !Rd(ctrl + 0xA8, flags) || !Rd(ctrl + 0x2E8, q.overlay) || !Rd(ctrl + 0x348, q.cache)) return;
+    q.held = (flags & 0x8000ull) != 0; q.fireNow = (flags & (1ull << 30)) != 0;
+    if (q.resv && !SdqRec(q.resv, row, q.resvT)) return;
+    auto add = [&](uint64_t rec) {
+        if (q.nt >= SDH_TR_MAX) { q.listCut = true; return; }
+        if (!SdqRec(rec, row, q.t[q.nt])) { q.listCut = true; return; }
+        ++q.nt;
+    };
+    uint64_t base = 0; uint16_t first = 0, cnt = 0;  // own list: action+0x50 pointer array, first +0x58, count +0x5A
+    if (!Rd(P + 0x50, base) || !Rd(P + 0x58, first) || !Rd(P + 0x5A, cnt)) return;
+    if (cnt > 512) return;
+    if (cnt && !base) q.listCut = true;  // regression #146415: records counted but no array: not proven empty
+    for (int i = 0; i < cnt && base; ++i) { uint64_t rec = 0; if (!Rd(base + 8ull * (first + i), rec) || !rec) { q.listCut = true; break; } add(rec); }
+    // common lists (layer 0): u16 id vectors at action+0xD8/+0xE0 and +0xC0/+0xC8, records [tbl+0x468] + id*0x80 (< [tbl+0x470])
+    static const uint32_t kVec[2][2] = {{0xD8, 0x5BE0}, {0xC0, 0x5BF8}};
+    for (const auto& v : kVec) {
+        uint64_t b0 = 0, b1 = 0;
+        if (!Rd(P + v[0], b0) || !Rd(P + v[0] + 8, b1)) { q.listCut = true; continue; }
+        if (!b0 || b1 <= b0) continue;
+        if (b1 - b0 > 2 * 256) { q.listCut = true; continue; }
+        const uint64_t tbl = SdqCommonTable(v[1]); uint64_t recs = 0, recEnd = 0;
+        if (!tbl || !Rd(tbl + 0x468, recs) || !recs || !Rd(tbl + 0x470, recEnd)) { q.listCut = true; continue; }
+        for (uint64_t a = b0; a < b1; a += 2) {
+            uint16_t cid = 0; if (!Rd(a, cid)) { q.listCut = true; break; }
+            const uint64_t rec = recs + 0x80ull * cid;
+            if (recEnd && (recEnd < recs ? cid >= recEnd : rec >= recEnd)) { q.listCut = true; break; }  // +0x470: end pointer (or a count)
+            add(rec);
+        }
+    }
+    q.ok = true;
+}
 void SealIdleEndTick() {
     const int mode = g_sieMode.load(), lg = g_sieLog.load();
     const bool hitFallback = g_ghostOn.load() > 0 && g_coverOn.load() > 0;
@@ -6356,8 +6567,10 @@ void SealIdleEndTick() {
 // X = [P+0x30], X +0x88 action objects / +0x90 row pointers / u16 +0x98 count, object +0x40 hitbox row pointer array, u16 +0x48 first,
 // +0x4A count). 1 = a certain data count is used before (and over) a learned one; 2 = logged only; 0 = off. Read only.
 std::atomic<int> g_sealHitsData{1};
+std::atomic<int> g_sealLiveEnd{1};  // TASK #146322: [Spirit] SealLiveEnd (default 1, 0 = the count rules): the form ends from the seal's live next-move state (SdhLiveDone); hit / helper counts only log
 std::atomic<int> g_sealEndFrame{1};  // TASK #140119: [Spirit] SealEndFrame (default 1, 0 = off): data-mapped forms end on the seal's action frame (SdhEndFrameOf)
 SdhResult g_sdhLastRead; bool g_sdhLastReadOk = false;  
+SdhLiveTab g_sdhLive; uint64_t g_sdhLiveFile = 0;  // TASK #146322: per-action table of the last file read
 bool g_sdhDumpAll = false;  int g_sdhKindN = 0; uint16_t g_sdhKindId[64]; uint8_t g_sdhKind[64]; uint16_t g_sdhKindEnd[64];  // TASK #138533: last damaging row end frame, SC_FAST_NO_END = not certain  // TASK #137616: last file read, per action can-hit  // TASK #137616: SealDataHits logs every action of the file (Fast summon trace)  // TASK #135803: shape of the last SealDataHits read (bind copies it)
 SdhDurTable g_sealDurs;  // TASK #135613: per-core attack duration (bind -> live end) of full forms this session, game thread only
 SdhDurTable g_sealLastHit;  // TASK #136328: per-core last hit close (bind -> close) of full forms this session, game thread only
@@ -6414,6 +6627,19 @@ int SealDataHits(uint64_t seal, uint32_t sid, char* desc, size_t cap) {
             for (int e = 0; e < SDH_EVENTS && o < 150; ++e) if (a.ev[e] && a.ev[e] != 0xFFFF) o += snprintf(ev + o, sizeof ev - o, " %u@f%u", a.ev[e], a.evFrame[e]);
             Log("FastSummon file chr %llX action[%d] %X -> %X: rows %d, bursts %d (first f%u, last ends f%u), untimed %d, events%s%s", (unsigned long long)seal, k,
                 a.id, a.next, a.nhb, b, b ? SdhActionFirstStart(a) : 0, le, ut, ev, a.id == (uint16_t)curId ? " <- current" : "");
+            // TASK #146620 (human #146616/#146622, Doji 5129B: data window C53 f356..366, live seal hit ~f156..166, action left at f315):
+            // the raw hitbox rows and the frame words of the current action's row, to prove which frame base the game tests them against.
+            if (a.id == (uint16_t)curId) {
+                uint8_t ar[SDH_ROW];
+                if (Copy(ar, rp[k], SDH_ROW))
+                    Log("SealRowDump core %X act %X row words +24=%d +26=%d +E8=%d +EA=%d +EC=%d (move end, <0 = clip end; notes/move-end-146620.md) +EE=%d +100=%d +102=%d", sid, a.id, (int16_t)SdhU16(ar, 0x24),
+                        (int16_t)SdhU16(ar, 0x26), (int16_t)SdhU16(ar, 0xE8), (int16_t)SdhU16(ar, 0xEA), (int16_t)SdhU16(ar, 0xEC), (int16_t)SdhU16(ar, 0xEE), (int16_t)SdhU16(ar, 0x100), (int16_t)SdhU16(ar, 0x102));
+                for (int i = 0; i < a.nhb; ++i) {
+                    const uint8_t* r = a.hb + (size_t)i * SDH_HB;
+                    Log("SealRowDump core %X act %X hitbox %d: start %u end %u len %u power %u element %u group %u", sid, a.id, i, SdhU16(r, 8), SdhU16(r, 0xA),
+                        SdhU16(r, 0xC), SdhU16(r, 0x10), SdhU16(r, 0x12), r[0xA5]);
+                }
+            }
         }
     }
     g_sdhKindN = 0;  // TASK #137616: can this action hit (damaging row timed / untimed, or a spawn event 20000+)
@@ -6441,6 +6667,18 @@ int SealDataHits(uint64_t seal, uint32_t sid, char* desc, size_t cap) {
             static uint64_t objLogX = 0;
             if (objLogX != X) { objLogX = X; Log("SealHitsData file %llX: spawned objects unreadable (%u objects, %u components) - every spawn counts as a hit source", (unsigned long long)X, c7, c8); }
         }
+    }
+    {   // TASK #146322: per action of this file (the seal's own, not chained): can it hit, its last source frame, untimed rows, finish link
+        SdhLiveTab lt; std::vector<SdhAction> one(acts);
+        for (int k = 0; k < n && lt.n < SDH_LT_MAX; ++k) {
+            const uint16_t nx = one[k].next; one[k].next = 0xFFFF;
+            const SdhResult s1 = SdhCount(one.data(), (int)n, acts[k].id); one[k].next = nx;
+            const int i = lt.n++;
+            lt.id[i] = acts[k].id; lt.next[i] = acts[k].next; lt.hit[i] = s1.srcIdx == 0; lt.srcEnd[i] = s1.srcEnd; lt.untimed[i] = s1.srcUntimed;
+            lt.rowEnd[i] = acts[k].id != SDH_IDLE_ACT ? SdhActionLastRowEnd(acts[k]) : 0;  // TASK #148301
+            if (lt.rowEnd[i] > lt.srcEnd[i]) Log("SealLiveTab file %llX act %X: last hitbox row ends f%u, damaging sources f%u", (unsigned long long)X, acts[k].id, lt.rowEnd[i], lt.srcEnd[i]);
+        }
+        g_sdhLive = lt; g_sdhLiveFile = X;
     }
     const SdhResult r = SdhCount(acts.data(), (int)n, (uint16_t)curId);
     g_sdhLastRead = r; g_sdhLastReadOk = r.chain > 0;  // TASK #135803
@@ -6583,6 +6821,24 @@ void SealHelperLastLearn(uint32_t id, int owner, const char* why) {  // owner: 1
     wchar_t k[16], w[4]; swprintf_s(k, L"%X", id); swprintf_s(w, L"%d", v);
     WritePrivateProfileStringW(SecHelperLast(), k, w, IniPath());
     Log("SealEndOnHit learn core %X: last burst owned by %s (was %d) -> [%ls] (%s)", id, v ? "a helper only" : "the seal", had, SecHelperLast(), why);
+}
+// TASK #146170 (human #146168, #145059 "people de transform after throwing the final hitbox whatever it is", projectile may stay active):
+// how many distinct thrown helpers (actors the yokai's attack spawns after the form began) open hit bursts in one complete form. Kasha 78A8D
+// throws one cart that then hits 4 times on its own (owner order HHHH, one actor); the hit-count guard of TASK #140119 held the form until the
+// cart's 4th hit (5.76 s). Once every helper the form throws is out, the form has thrown its final hitbox: the helper exit may fire.
+// 0 = not learned (the count guard decides, as before). Learned only from a form that saw the core's whole hit count.
+const wchar_t* SecHelperSpawns() { return g_sehAtk.load() > 0 ? L"SealHelperSpawnsA5" : L"SealHelperSpawns5"; }
+int SealHelperSpawnsFor(uint32_t id) {
+    wchar_t k[16]; swprintf_s(k, L"%X", id);
+    return (int)GetPrivateProfileIntW(SecHelperSpawns(), k, 0, IniPath());
+}
+void SealHelperSpawnsLearn(uint32_t id, int helpers, const char* order, const char* why) {
+    if (!id || helpers <= 0 || !order || !*order || strchr(order, 'S')) return;  // only a form whose every burst came from helpers alone
+    const int had = SealHelperSpawnsFor(id);
+    if (helpers <= had) return;  // keep the largest: waiting for one helper too many is the safe side
+    wchar_t k[16], w[8]; swprintf_s(k, L"%X", id); swprintf_s(w, L"%d", helpers);
+    WritePrivateProfileStringW(SecHelperSpawns(), k, w, IniPath());
+    Log("SealEndOnHit learn core %X: %d thrown helper(s) open its hit bursts (was %d, owner order %s) -> [%ls] (%s)", id, helpers, had, order, SecHelperSpawns(), why);
 }
 // pc #57269 (human #57262): [Spirit] SealExitFx=1 - exit transition instead of the sped-up tail: at the last-hit close the dark appear
 // effects the seal yokai shows when it first spawns (Ibaraki 5129B spawn hit: 63056 63047 6304A 6304D 63050 63053 6307E 63027, from its motion
@@ -6754,8 +7010,12 @@ int HexList(const wchar_t* key, const wchar_t* def, uint32_t* out, int cap) {
     return n;
 }
 std::atomic<int> g_cameraFollowVertical{1};
+std::atomic<int> g_cameraOnYokai{1};
+std::atomic<float> g_cameraSizeMax{3.f};
 void SealExitReplayLoad() {
     g_cameraFollowVertical.store(IniInt(L"SoulCore", L"CameraFollowVertical", 1) != 0);
+    g_cameraOnYokai.store(IniInt(L"SoulCore", L"CameraOnYokai", 1) != 0);
+    g_cameraSizeMax.store((std::clamp)(IniInt(L"SoulCore", L"CameraSizeMaxPct", 300), 100, 600) / 100.f);
     g_fxrOn.store(IniInt(L"Spirit", L"SealExitReplay", 1));
     g_fxrTailMs = IniInt(L"Spirit", L"SealExitReplayTailMs", 300);
     g_fxrMaxMs = IniInt(L"Spirit", L"SealExitReplayMaxMs", 2500);
@@ -7361,6 +7621,12 @@ void SealEndOnHitTick() {
     static double sess = 0;
     static uint64_t seal = 0;
     static int bursts = 0, want = 0;
+    // human #146609 ('I want the speed up applying for sure'): with the live end on, want is 0 (no count ends the form), but a core whose
+    // live state cannot prove its end (untimed hit row, open-ended last source: Yasha 5B402 C54 f65534, 2B9A8, 9B2ED, B0A08 on 11-28) only
+    // ended at its idle edge with no speed-up. speedWant keeps the data/learned count for FormAfterHitSpeed only; it never ends a form.
+    static int speedWant = 0;
+    static SdhLiveTab liveTab;  // TASK #146322: the bound seal's per-action table (SdhLiveDone)
+    const bool liveEnd = g_sealLiveEnd.load() > 0;
     static SdhWant sdh;  // TASK #135148/#135408: wanted burst count from game data (seal + every helper actor, pre-bind ones included)
     static bool open = false, fired = false, countedOpen = false;
     static std::set<uint64_t> previous;
@@ -7381,13 +7647,14 @@ void SealEndOnHitTick() {
     static double lastClose = 0;  // human #60327: latest burst close this form (s after the press)
     static double lastOpen = -1, exitOpen = -1;  // actual observed open, including opens before the seal is bound
     static int lastBurstOwner = 0;  // #108189: 0 no burst, 1 last burst from helper actors only, 2 the seal took part
-    static char ownerOrder[33] = {}; static int ownerLen = 0;  // #108262: burst owners this form, S = seal took part, H = helper only
+    static char ownerOrder[33] = {}; static int ownerLen = 0;
+    static std::set<uint64_t> thrownHit; static int helperSpawns = 0;  // TASK #146170: thrown helpers that opened a burst this form; learned helper count  // #108262: burst owners this form, S = seal took part, H = helper only
     // #135408: fold one helper actor's own loaded action data into the wanted count, once per actor, only after the seal is bound.
     auto SealHelperDataJoin = [&](uint64_t actor, const char* why) {
         if (!seal || actor == seal || !sdh.Take(actor)) return;
         char hd[320]; const int h = SealDataHits(actor, sid, hd, sizeof hd);
         const int before = want;
-        sdh.Join(h); want = sdh.want;
+        sdh.Join(h); speedWant = sdh.want; want = g_sealLiveEnd.load() > 0 ? 0 : sdh.want; ScUseWant(sdh.want, sdh.fromData);  // TASK #146237, #146322 count logs only
         Log("SealHitsData core %X: helper actor %llX joined (%s), its data %d -> want %d (was %d, learned %d) (%s)", sid, (unsigned long long)actor,
             why, h, want, before, sdh.learned, hd);
     };
@@ -7451,12 +7718,14 @@ void SealEndOnHitTick() {
             }
             SealFullMinNote(sid, bursts, "own despawn"); SealFullMaxNote(sid, bursts, "own despawn"); SealFullLowNote(sid, bursts, "own despawn");  // TASK #142009 min, #142146 max, #142184 low
             SealHelperLastLearn(sid, lastBurstOwner, "seal despawn");
+            SealHelperSpawnsLearn(sid, (int)thrownHit.size(), ownerOrder, "seal despawn");
         }
         if (const uint64_t ts = g_tailSeal.load(); ts && ts != g_ghostSeal.load()) {
             g_tailSeal.store(0);
             Log("SealTailSpeed: form over, seal %llX back to normal speed t=%.3f", (unsigned long long)ts, Now());
         }
-        sdh.Reset(); shapeOk = false; sess = on ? Now() : 0; g_formSid.store(0); seal = 0; sid = 0; want = 0; bursts = 0; open = false; fired = false; sxfSeal = 0; lastClose = 0; lastOpen = -1; exitOpen = -1; lastBurstOwner = 0; ownerLen = 0; ownerOrder[0] = 0;
+        sdh.Reset(); liveTab = SdhLiveTab{}; shapeOk = false; sess = on ? Now() : 0; g_formSid.store(0); seal = 0; sid = 0; want = 0; speedWant = 0; bursts = 0; open = false; fired = false; sxfSeal = 0; lastClose = 0; lastOpen = -1; exitOpen = -1; lastBurstOwner = 0; ownerLen = 0; ownerOrder[0] = 0;
+        thrownHit.clear(); helperSpawns = 0;
         countedOpen = false; boundAt = 0; appearance.clear(); previous.clear(); clusterOwners.clear(); lastNew = -100; prevRaw = prevMasked = -1; censusLines = 0;
         efSeen = efMissed = false; efReachT = -1; efState = -2;  // TASK #140119
         sources.clear(); sourceCensus.clear(); boundId = 0; censusComplete = true;
@@ -7479,18 +7748,36 @@ void SealEndOnHitTick() {
         if (!Rd(seal, k) || !(k >> 4)) { seal = 0; censusComplete = false; return; }
         boundId = k >> 4; sid = boundId; want = SealHitsFor(sid); // spawned actor is authoritative, never the latest pad event
         if (const int dm = g_sealHitsData.load(); dm > 0) {  // TASK #135148: count from game data, before the first use
-            char dd[320]; const int learned = want, data = SealDataHits(seal, sid, dd, sizeof dd);
+            // TASK #146620: the first form of each core this session dumps its action file, the bound action's raw rows and its live
+            // transition list (SealRowDump / SealTransDump), so one use proves where its hits and its move end come from.
+            static std::set<uint32_t> dumped; const bool dump = dumped.insert(sid).second;
+            char dd[320]; g_sdhDumpAll = dump; const int learned = want, data = SealDataHits(seal, sid, dd, sizeof dd); g_sdhDumpAll = false;
+            if (dump) {
+                SdhQueue tq; SealQueueRead(seal, tq);
+                Log("SealTransDump core %X act %X f%.1f: ok %d, %d transitions%s, link %X, reserved %llX", sid, tq.act, tq.frame, tq.ok, tq.nt, tq.listCut ? " (cut)" : "",
+                    tq.link, (unsigned long long)tq.resv);
+                for (int i = 0; i < tq.nt && i < SDH_TR_MAX; ++i) {
+                    const SdhTrans& r = tq.t[i];
+                    Log("SealTransDump core %X t%d: kind %u enabled %d remap %d window f%d..f%d targets %X/%u %X/%u %X/%u %X/%u %X/%u %X/%u", sid, i, r.kind, r.enabled,
+                        r.remap, r.start, r.end, r.tgt[0], r.w[0], r.tgt[1], r.w[1], r.tgt[2], r.w[2], r.tgt[3], r.w[3], r.tgt[4], r.w[4], r.tgt[5], r.w[5]);
+                }
+            }
             // live #135148 (13:19, 5129B): data 1 < learned 2, the second burst came from a helper actor, the form ended 1.79 s in with the
             // attack still going. Data never lowers a learned count; a data-only count is dropped when a helper actor joins (below).
             sdh.Bind(learned, data, dm);
             shape = g_sdhLastRead; shapeOk = g_sdhLastReadOk;  // TASK #135803 (read before any helper read overwrites it)
+            liveTab = g_sdhLastReadOk ? g_sdhLive : SdhLiveTab{};  // TASK #146322 (same read; a helper read overwrites g_sdhLive)
             want = sdh.want;
             Log("SealHitsData core %X: data %d%s, learned %d -> want %d (%s)", sid, data, data > 0 ? "" : data == 0 ? " (not certain)" : " (unread)",
                 learned, want, dd);
             // #135408: helper actors noted BEFORE the seal bound (spawn callbacks precede the bind) are in sources already: read them now.
             for (const uint64_t actor : sources) SealHelperDataJoin(actor, "before bind");
         }
+        speedWant = g_sealHitsData.load() > 0 ? sdh.want : want;  // regression #146695: a helper join before bind already zeroed want
+        if (liveEnd) want = 0;  // TASK #146322: no count ends the form (the counts above only log); SdhLiveDone below decides
         SealHelperLastBind(sid);  // #108262: one ini read per form
+        helperSpawns = SealHelperSpawnsFor(sid);  // TASK #146170
+        ScUseBind(sid, want, sdh.fromData, g_sealHitsData.load() > 0 ? sdh.sealData : -1, g_sealHitsData.load() > 0 ? sdh.learned : want, helperSpawns);  // TASK #146237
         SealExitReplayBound(now);
         g_fhFaceReq.store(true);
         CoreTplBind(sid, sess);
@@ -7536,7 +7823,7 @@ void SealEndOnHitTick() {
     // TASK #140119: a data-mapped form ends when the seal's action frame reaches the start of its last hit window, not on the live burst
     // count (it flips by one between uses of the same core when a window closes and reopens inside one tick). The count path stays for
     // every other form, and takes over if the seal leaves the last-burst action before that frame. Read every tick (helpers can join).
-    const int efFrame = g_sealEndFrame.load() > 0 && atOpen && !idleOnly && seal && !efMissed ? SdhEndFrameOf(shapeOk, shape, sdh) : -1;
+    const int efFrame = !liveEnd && g_sealEndFrame.load() > 0 && atOpen && !idleOnly && seal && !efMissed ? SdhEndFrameOf(shapeOk, shape, sdh) : -1;
     bool frameDue = false;
     if (seal && efFrame != efState) {
         if (efState != -2 || efFrame >= 0)
@@ -7613,6 +7900,42 @@ void SealEndOnHitTick() {
     int n = 0, body = 0, raw = 0, masked = 0, direct = 0, helper = 0, fresh = 0;
     std::set<uint64_t> current;
     std::map<uint64_t, int> actorRaw, freshActors;
+    // human #146610 (Kasha stayed transformed 4 s after her throw): actorRaw also counts the colliders the actor already had at its bind /
+    // spawn (appearance, masked) and plain body colliders. Those stay out while the yokai exists, so the live end read 'seal hit objects
+    // still open' until idle on every use. actorHit counts only the hit objects the burst count counts (n).
+    std::map<uint64_t, int> actorHit;
+    // TASK #147156 (pc2 diag #147091: 310 of 321 objects that blocked the live end were projectile/effect objects, aid 0, hits 0, untimed
+    // rows, open 0.5-1.4 s after the seal's last source frame): the hit objects of the actor's OWN body, not those it fired. A fired object
+    // (obj+8 = projectile / effect, chain 325F40) lives on its own after the ghost exit (2B9A8 post-exit burst 17 at +4.124, ghost exit
+    // +4.04), like a thrown helper; only the body's objects end with the form.
+    std::map<uint64_t, int> actorBodyHit, actorFired;
+    // TASK #147337 (pc2 #147336): a fired object still blocks while its row can still hit (SdhHitObjCanHit); actorFired keeps only the
+    // fired objects with no hit left, actorFiredLive the ones that can still hit (493B / BEF02 / 2B9A8: they make the attack's later hits).
+    std::map<uint64_t, int> actorFiredLive;
+    // TASK #147986 (pc2 FAIL #147986 on 8f82e0cc: 493B ended at 4 of 9 bursts with 'nothing open'): a fired projectile / effect entity
+    // ([collider+8], type 4 / 2 / 6) fires a NEW collider for each of its hits (493B: entity 1AB1C0DA1F0 fired colliders at +1.32 and
+    // +1.44 s, the tail bursts 5-6 came after the pool had drained to 1 dead object). Between two hits none of its colliders is open, so
+    // the pool alone reads 'no hit left'. Every entity that fired a collider that can hit is kept for the form (owner = firing actor);
+    // while it is still in the actor table it can fire again and blocks like an open collider. Gone from the table = its hits are over.
+    static double firedSrcSess = -1; static std::map<uint64_t, uint64_t> firedSrc, firedKey; static std::set<uint64_t> firedSrcSaid;
+    if (firedSrcSess != sess) { firedSrcSess = sess; firedSrc.clear(); firedKey.clear(); firedSrcSaid.clear(); }
+    auto readHitObj = [&](uint64_t o, SdhHitObjDiag& d) {
+        d.obj = o;
+        if (Rd(o, d.shape) && d.shape) d.shapeOk = Rd(d.shape + 0x10, d.mask);
+        Rd(o + 0xD4, d.d4); Rd(o + 0xD8, d.d8); Rd(o + 0x1E8, d.aid);
+        if (Rd(o + 0xB0, d.h) && d.h) {
+            d.hOk = Rd(d.h + 0xE4, d.hits); Rd(d.h + 0x13C, d.hbits);
+            if (Rd(d.h, d.row) && d.row)
+                d.rowOk = Rd(d.row + 0x08, d.start) && Rd(d.row + 0x0A, d.end) && Rd(d.row + 0x0C, d.len) && Rd(d.row + 0x10, d.power) &&
+                          Rd(d.row + 0x12, d.elem) && Rd(d.row + 0x14, d.type) && Rd(d.row + 0x21, d.cap) && Rd(d.row + 0x48, d.r48);
+        }
+    };
+    // TASK #147060: the objects actorHit counts, kept for the live end's 'hit objects still open' diagnostic (live end block below)
+    struct OpenHitObj { uint64_t o, raw8, own; int slot; bool chain; };
+    std::vector<OpenHitObj> openObjs;
+    static double hitBornSess = -1; static std::map<uint64_t, double> hitBorn;  // first tick each counted object was seen this form
+    static std::set<uint64_t> chainSaid;  // TASK #147060: SealHitChain once per collider per form (48 lines of one Yasha collider starved every later core)
+    if (hitBornSess != sess) { hitBornSess = sess; hitBorn.clear(); chainSaid.clear(); g_chainHitLines = 0; }
     for (uint64_t actor : sources) actorRaw[actor] = 0;
     if (seal) actorRaw[seal] = 0;
     if (poolOk) for (auto& entry : appearance) entry.second.seen = false;
@@ -7640,7 +7963,7 @@ void SealEndOnHitTick() {
             return (seal && a == seal) || std::find(sources.begin(), sources.end(), a) != sources.end(); }, &viaChain);
         bool mine = res != 0;
         if (mine) own = res;
-        if (viaChain && g_chainHitLines < 48) {
+        if (viaChain && g_chainHitLines < 48 && chainSaid.insert(o).second) {
             ++g_chainHitLines;
             Log("SealHitChain core %X +%.3f collider %llX owner %llX -> %s %llX (projectile/effect counted)", sid, now - sess,
                 (unsigned long long)o, (unsigned long long)raw8, own == seal ? "seal" : "helper", (unsigned long long)own);
@@ -7656,7 +7979,15 @@ void SealEndOnHitTick() {
             ++raw;
             if (excluded != appearance.end()) { ++masked; }
             else {
-                ++n; if (own == seal) ++direct; else ++helper;
+                ++n; ++actorHit[own]; if (own == seal) ++direct; else ++helper;
+                if (!viaChain) ++actorBodyHit[own];
+                else {
+                    SdhHitObjDiag fd; readHitObj(o, fd); const bool canHit = SdhHitObjCanHit(fd);
+                    ++(canHit ? actorFiredLive : actorFired)[own];
+                    if (canHit && raw8 != own) {  // TASK #147986: this entity can fire again; #148163: its registry key is read while its collider is open
+                        firedSrc[raw8] = own; uint64_t k = 0; if (!firedKey.count(raw8) && Rd(raw8, k)) firedKey[raw8] = k; }
+                }
+                openObjs.push_back(OpenHitObj{o, raw8, own, i, viaChain}); hitBorn.emplace(o, now);
                 current.insert(o); if (!previous.count(o)) { ++fresh; ++freshActors[own]; }
             }
         }
@@ -7665,6 +7996,7 @@ void SealEndOnHitTick() {
         for (auto a = appearance.begin(); a != appearance.end();) {
             if (!a->second.seen) a = appearance.erase(a); else ++a;
         }
+        for (auto b = hitBorn.begin(); b != hitBorn.end();) { if (!current.count(b->first)) b = hitBorn.erase(b); else ++b; }  // TASK #147060
         if ((raw != prevRaw || masked != prevMasked) && censusLines < 64) {
             Log("SealHitPool core %X +%.3f raw=%d appearance=%d attack=%d seal=%d helper=%d body=%d", sid,
                 now - sess, raw, masked, n, direct, helper, body);
@@ -7678,6 +8010,25 @@ void SealEndOnHitTick() {
                     (unsigned long long)a.first, now - sourceSince, a.second);
         }
         sourceCensus = actorRaw;
+    }
+    // TASK #147986: recorded fired entities with no collider open this tick that are still in the actor table (unreadable table = still
+    // out: unread is not proof of 'no hit left'). An entity that left the table is dropped for the rest of the form.
+    std::map<uint64_t, int> actorFiredOut;
+    if (poolOk && !firedSrc.empty()) {
+        std::set<uint64_t> openNow; for (const auto& h : openObjs) if (h.chain) openNow.insert(h.raw8);
+        for (auto f = firedSrc.begin(); f != firedSrc.end();) {
+            const auto fk = firedKey.find(f->first);
+            const int in = ObjRegPresent(f->first, fk != firedKey.end() ? fk->second : 0);  // TASK #148163: object registry, not the actor table
+            if (firedSrcSaid.insert(f->first).second)
+                Log("SealFiredSrc core %X +%.3f entity %llX -> %llX fired a collider that can hit, registry %d (1 in, 0 gone, -1 unread)", sid,
+                    now - sess, (unsigned long long)f->first, (unsigned long long)f->second, in);
+            if (in == 0 && !openNow.count(f->first)) {
+                Log("SealFiredSrc core %X +%.3f entity %llX left the object registry - its hits are over", sid, now - sess, (unsigned long long)f->first);
+                f = firedSrc.erase(f); continue;
+            }
+            if (!openNow.count(f->first)) ++actorFiredOut[f->second];
+            ++f;
+        }
     }
     // #82179: new eligible objects start a cluster even while earlier attacks remain open.
     // Same-source opens within 150 ms merge; a new attack owner starts a distinct cluster.
@@ -7700,10 +8051,25 @@ void SealEndOnHitTick() {
         ++bursts; lastOpen = now - sess;
         { auto me = freshActors.find(seal); lastBurstOwner = !seal || (me != freshActors.end() && me->second > 0) ? 2 : 1; }  // unbound seal = cannot prove helper-only
         if (ownerLen < 32) { ownerOrder[ownerLen++] = lastBurstOwner == 1 ? 'H' : 'S'; ownerOrder[ownerLen] = 0; }
+        ScUseBurst(bursts, lastBurstOwner == 1 ? 'H' : 'S', now);  // TASK #146237
         for (const auto& a : freshActors) Log("SealHitSource core %X burst %d actor=%llX new=%d +%.3f", sid,
             bursts, (unsigned long long)a.first, a.second, now - sourceSince);
         Log("SealEndOnHit core %X burst %d opens (%d NEW objects, %d active, %d excluded) %.3f s after the press", sid,
             bursts, fresh, n, masked, now - sess);
+        if (seal) {
+            SdhQueue bq; SealQueueRead(seal, bq);
+            // TASK #146620: the motion clock too (the game's end-of-move test compares the motion frame with row+0xEC, notes/move-end-146620.md);
+            // the active clip slot is picked by the flag bytes +0x10D7 / +0x1183 / +0xBC0 before the default +0x290 / +0x320.
+            uint64_t mo = 0; float mf = -1, me = -1, mr = -1, f1 = -1, e1 = -1, f2 = -1, e2 = -1, f3 = -1, e3 = -1; uint8_t s1 = 0, s2 = 0, s3 = 0;
+            if (Rd(seal + 0x40, mo) && mo) {
+                Rd(mo + 0x290, mf); Rd(mo + 0x320, me); Rd(mo + 0x324, mr);
+                Rd(mo + 0x10D7, s1); Rd(mo + 0x1060, f1); Rd(mo + 0x10BC, e1);
+                Rd(mo + 0x1183, s2); Rd(mo + 0x10F0, f2); Rd(mo + 0x116C, e2);
+                Rd(mo + 0xBC0, s3); Rd(mo + 0xB38, f3); Rd(mo + 0xBA4, e3);
+            }
+            Log("SealBurstFrame core %X burst %d: seal act %X f%.1f | motion f%.1f end %.1f rate %.3f, slots 10D7=%u f%.1f/%.1f 1183=%u f%.1f/%.1f BC0=%u f%.1f/%.1f (TASK #146620)",
+                sid, bursts, bq.act, bq.frame, mf, me, mr, s1, f1, e1, s2, f2, e2, s3, f3, e3);
+        }
     }
     // human #107991: first burst from a helper actor (not the seal) -> end the form SealExitOnHelperMs later, helper left visible
     // #108105/#108189 guard (universal, no core ids): the helper must own the core's LAST burst, learned per core from one natural form
@@ -7717,8 +8083,19 @@ void SealEndOnHitTick() {
     const bool helperLast = sealHitSess != sess && seal && sid && SealHelperLastCached(sid) == 1;
     // TASK #140119 (Biwa Boku-boku DCDAB: learned 3, helper exit fired at burst 1 of 5): a helper burst ends the form only once the
     // count is reached (or no count is known); an earlier helper burst is not the last hitbox, so the form keeps playing.
-    const bool helperCountOk = want <= 0 || bursts >= want;
-    if (newCluster && seal && g_exitOnHelperMs.load() >= 0 && helperLast && helperCountOk)
+    // TASK #146170: a burst actor spawned after the form began (not the seal, not the player) is a thrown helper; count the distinct ones.
+    if (newCluster)
+        for (const auto& a : freshActors) if (a.second > 0 && a.first != seal && a.first != g_fh4.owner) {
+            const auto hs = srcAt.find(a.first);
+            if (hs != srcAt.end() && boundAt > 0 && hs->second > boundAt) thrownHit.insert(a.first);
+        }
+    // TASK #146170 (human #145059/#146168): the count guard waits only for hitboxes the form has not thrown yet. Once the learned number of
+    // thrown helpers is out, their later bursts need no form (Kasha's cart hits 4 times on its own): the form ends after the throw.
+    const bool helpersOut = helperSpawns > 0 && (int)thrownHit.size() >= helperSpawns;
+    const bool helperCountOk = want <= 0 || bursts >= want || helpersOut;
+    // the core's whole count was seen this form (every burst so far from helpers): learn how many helpers it throws
+    if (newCluster && seal && sid && want > 0 && bursts >= want && sealHitSess != sess) SealHelperSpawnsLearn(sid, (int)thrownHit.size(), ownerOrder, "count reached");
+    if (!liveEnd && newCluster && seal && g_exitOnHelperMs.load() >= 0 && helperLast && helperCountOk)
         for (const auto& a : freshActors) if (a.second > 0 && a.first != seal && a.first != g_fh4.owner) {
             // TASK #137052 (human #137047, replaces the 100 ms rule of #136981): the form is the WHOLE set the summon spawns. Every actor
             // the game spawned for this press before the form began (bound seal) is part of the yokai's body (Sukuna CF875 = CF875 + 42FB
@@ -7733,8 +8110,9 @@ void SealEndOnHitTick() {
             helpers.insert(a.first);
             if (helperSess != sess) {
                 helperSess = sess; helperOpen = now - sess;
-                Log("SealExitOnHelper core %X: burst %d comes from helper %llX (not the seal %llX) %.3f s after the press - form ends in %d ms, helper stays visible",
-                    sid, bursts, (unsigned long long)a.first, (unsigned long long)seal, helperOpen, g_exitOnHelperMs.load());
+                Log("SealExitOnHelper core %X: burst %d comes from helper %llX (not the seal %llX) %.3f s after the press - form ends in %d ms, helper stays visible%s",
+                    sid, bursts, (unsigned long long)a.first, (unsigned long long)seal, helperOpen, g_exitOnHelperMs.load(),
+                    helpersOut && !(want <= 0 || bursts >= want) ? " (every thrown helper is out, TASK #146170)" : "");
             }
         }
     const bool helperDue = seal && helperSess == sess && helperOpen >= 0 && g_ghostOn.load() > 0 && g_exitOnHelperMs.load() >= 0 &&
@@ -7766,18 +8144,34 @@ void SealEndOnHitTick() {
         g_afterHitSeal.store(0); g_afterHitSess.store(-1);
         Log("FormAfterHit core %X: burst %d opened after the speed-up - back to form speed, waits for the next last hit t=%.3f", sid, bursts, now);
     }
+    // TASK #147909 (pc2 FAIL #147450: 493B 4 of 9 bursts, 2B9A8 1 of 16, 9B2ED 2 of 3): the x5 sped the yokai's animation while the
+    // projectile / effect objects it fired could still hit, so the form turned back before those objects made the attack's later hits.
+    // The speed-up waits until no fired object of the seal or of a body part (thrown helpers excluded, as in the live end) can still hit,
+    // and a running speed-up goes back to form speed when one can (re-armed by the rule below once they are spent). Every core, no rows.
+    int firedCanHit = 0;
+    for (const auto* fm : {&actorFiredLive, &actorFiredOut}) for (const auto& f : *fm) {  // TASK #147986: entities still out fire again
+        if (f.second <= 0 || !f.first || f.first == g_fh4.owner) continue;
+        if (f.first != seal) { const auto at = srcAt.find(f.first); if (at != srcAt.end() && boundAt > 0 && at->second > boundAt) continue; }
+        firedCanHit += f.second;
+    }
+    if (firedCanHit > 0 && seal && g_afterHitSeal.load() == seal && g_afterHitSess.load() == sess) {
+        g_afterHitSeal.store(0); g_afterHitSess.store(-1);
+        Log("FormAfterHit core %X: %d fired projectile/effect objects can still hit - back to form speed until they are spent t=%.3f", sid, firedCanHit, now);
+    }
     // TASK #145336 (human #145059 "people de transform after throwing the final hitbox whatever it is"; survey 11-28 11:54, 7 of 13 cores:
     // 9B2ED, 78A8D, 2B9A8, 78F80, 4084E: 0 closes; ADC1B, BEF02: only earlier bursts close): their last hit object stays in the collision pool
     // until the yokai goes idle, so 'the last hit closes' never came and the speed-up never started on any use. The last hit is thrown once
     // burst 'want' is complete: it closed, or no new hit object joined it for the burst merge time (the same 150 ms that splits bursts above).
     // A later burst still puts the form back to its own speed and re-arms (#143512). Same rule for every core.
     const bool lastThrown = (!open && lastClose > 0) || (open && poolOk && lastOpen >= 0 && now >= lastNew + 0.150);
-    if (seal && want > 0 && bursts >= want && lastThrown && g_afterHitMul.load() > 1.f && g_fh4.owner && seal == g_fh4.seal &&
+    const int ahWant = liveEnd ? speedWant : want;  // human #146609: speed only, the count never ends a live-end form
+    if (seal && ahWant > 0 && bursts >= ahWant && lastThrown && !firedCanHit && g_afterHitMul.load() > 1.f && g_fh4.owner && seal == g_fh4.seal &&
         g_afterHitSess.load() != sess) {
+        ScUseAfterHit(now);  // TASK #146237
         g_afterHitT0.store(now); g_afterHitFormT.store(g_fh4.started); g_afterHitSess.store(sess); g_afterHitSpedSess.store(sess); g_afterHitSeal.store(seal); afterHitBursts = bursts;
         if (open) Log("FormAfterHit core %X: hit %d/%d thrown at %.3f s, its hit object stays out (%s count) - form plays at x%.2f until it turns back (ramp %.0f ms) t=%.3f",
-                      sid, bursts, want, lastOpen, sdh.fromData ? "data" : "learned", (double)g_afterHitMul.load(), (double)g_tailRampMs.load(), now);
-        else Log("FormAfterHit core %X: hit %d/%d closed at %.3f s (%s count) - form plays at x%.2f until it turns back (ramp %.0f ms) t=%.3f", sid, bursts, want, lastClose, sdh.fromData ? "data" : "learned, any use #145066",
+                      sid, bursts, ahWant, lastOpen, sdh.fromData ? "data" : "learned", (double)g_afterHitMul.load(), (double)g_tailRampMs.load(), now);
+        else Log("FormAfterHit core %X: hit %d/%d closed at %.3f s (%s count) - form plays at x%.2f until it turns back (ramp %.0f ms) t=%.3f", sid, bursts, ahWant, lastClose, sdh.fromData ? "data" : "learned, any use #145066",
             (double)g_afterHitMul.load(), (double)g_tailRampMs.load(), now);
     }
     // human #61113/#61119/#61124: one rule for every core - end a fixed SealLastHitGraceMs after THIS form's real last hit close
@@ -7864,7 +8258,7 @@ void SealEndOnHitTick() {
             if (zs.act == zmap.ids[i] && (zmap.perAct[i] > 0 || i == zmap.srcIdx)) zPassed = true;
         if (zmapOk && zmap.srcIdx >= 0 && zs.act == zmap.ids[zmap.srcIdx]) zeroSeen = true;
     }
-    if (g_exitZero.load() > 0 && (!fire || minHeld) && !idleOnly && seal && poolOk && !n && !open && bursts > 0 && lastClose > 0) {
+    if (!liveEnd && g_exitZero.load() > 0 && (!fire || minHeld) && !idleOnly && seal && poolOk && !n && !open && bursts > 0 && lastClose > 0) {
         SieSample zs; SieRead(seal, zs);
         static double zWant0Sess = -1;  // TASK #141995: a rebuilt map needs a known hit count; say once per form when it cannot prove the end
         if (zmapLive && want <= 0 && zWant0Sess != sess) {
@@ -7904,6 +8298,88 @@ void SealEndOnHitTick() {
                 (int)((now - sess - lastClose) * 1000.0));
         }
     }
+    // TASK #146322 (human #146279/#146317): the form ends from the seal's live state, no hit count and nothing learned (SdhLiveDone,
+    // seal_data_hits.h): the seal is past the last hit source frame of the action it plays, nothing is reserved / cached / overlaid, and no
+    // transition that can still fire (mid-move window not behind the frame, end-of-move pick, finish link) leads to an action that can hit.
+    // Its own hit objects must be closed, and so must those of every body part that hit this form. Thrown helpers (spawned after the bind,
+    // Kasha's cart) need nothing: their spawn frame is a source frame, so they are out once the seal is past it, and they stay visible.
+    // TASK #147156 / #147337: a fired projectile / effect object blocks only while its row can still hit (actorFiredLive); one with no hit
+    // left (no damage, hit cap reached, no hit record, not an attack shape) outlives the form like a thrown helper (actorFired).
+    static double liveSess = -1; static int liveWhy = -1; static uint32_t liveAct = 0xFFFFFFFF;
+    if (liveSess != sess) { liveSess = sess; liveWhy = -1; liveAct = 0xFFFFFFFF; }
+    if (liveEnd && seal && !fire && !idleOnly && poolOk) {
+        SdhQueue lq; SealQueueRead(seal, lq);
+        char lw[200];
+        int ld = liveTab.n > 0 ? SdhLiveDone(liveTab, lq.act, SealHitFrame(seal, lq.frame), lq, lw, sizeof lw) : SDH_LD_UNREAD;  // TASK #146620: hit rows on the clip clock
+        if (liveTab.n <= 0) snprintf(lw, sizeof lw, "the seal's action file was not read at bind");
+        uint64_t blocker = 0;
+        const bool stateDone = !ld;  // the seal's own state has no hit left to play
+        if (!ld) {
+            const auto me = actorBodyHit.find(seal); const auto mf = actorFiredLive.find(seal);
+            if (me != actorBodyHit.end() && me->second > 0) { ld = 100; blocker = seal; snprintf(lw, sizeof lw, "seal hit objects still open"); }
+            else if (mf != actorFiredLive.end() && mf->second > 0) {
+                ld = 100; blocker = seal; snprintf(lw, sizeof lw, "%d fired projectile/effect objects of the seal can still hit", mf->second); }
+            else if (actorFiredOut.count(seal) && actorFiredOut[seal] > 0) {  // TASK #147986
+                ld = 100; blocker = seal; snprintf(lw, sizeof lw, "%d fired projectile/effect entities of the seal are still out (they fire again)", actorFiredOut[seal]); }
+        }
+        if (!ld) for (const uint64_t actor : sources) {
+            if (!actor || actor == seal || actor == g_fh4.owner || !zeroHit.count(actor)) continue;
+            const auto at = srcAt.find(actor);
+            if (at != srcAt.end() && boundAt > 0 && at->second > boundAt) continue;  // thrown helper: out, stays visible
+            const auto ar = actorBodyHit.find(actor); const auto af = actorFiredLive.find(actor);
+            if (ar != actorBodyHit.end() && ar->second > 0) { ld = 101; blocker = actor; snprintf(lw, sizeof lw, "body part %llX hit objects still open", (unsigned long long)actor); break; }
+            if (af != actorFiredLive.end() && af->second > 0) {
+                ld = 101; blocker = actor; snprintf(lw, sizeof lw, "body part %llX fired objects can still hit", (unsigned long long)actor); break; }
+            if (actorFiredOut.count(actor) && actorFiredOut[actor] > 0) {  // TASK #147986
+                ld = 101; blocker = actor; snprintf(lw, sizeof lw, "body part %llX fired entities are still out", (unsigned long long)actor); break; }
+        }
+        if (!ld && bursts <= 0) { ld = 102; snprintf(lw, sizeof lw, "no hit yet this form"); }
+        // TASK #147060 (diagnostic only): which objects keep the live end blocked. Each blocking object once when it first blocks, then the
+        // whole blocking set again every 500 ms while the block lasts (its hit count / row can change), at most 8 dumps and 48 lines a form.
+        static double dumpSess = -1, dumpAt = -1; static int dumps = 0, dumpLines = 0; static std::set<uint64_t> dumpSaid;
+        if (dumpSess != sess) { dumpSess = sess; dumpAt = -1; dumps = 0; dumpLines = 0; dumpSaid.clear(); }
+        if ((ld == 100 || ld == 101) && blocker) {
+            bool newObj = false;
+            for (const auto& h : openObjs) if (h.own == blocker && !dumpSaid.count(h.o)) newObj = true;
+            const bool again = dumpAt >= 0 && now - dumpAt >= 0.5;
+            if ((newObj || again) && dumps < 8 && dumpLines < 48) {
+                ++dumps; dumpAt = now; int k = 0;
+                for (const auto& h : openObjs) {
+                    if (h.own != blocker || dumpLines >= 48) continue;
+                    SdhHitObjDiag d; readHitObj(h.o, d); d.raw8 = h.raw8; d.own = h.own; d.slot = h.slot; d.chain = h.chain;
+                    const auto hb = hitBorn.find(h.o); d.age = hb != hitBorn.end() ? (float)(now - hb->second) : -1.f;
+                    char ol[400]; SdhHitObjLine(d, ol, sizeof ol);
+                    Log("SealLiveEnd open core %X dump %d #%d %s: %s | seal act %X f%.1f, bursts %d, last open %.3f t=%.3f", sid, dumps, k++,
+                        dumpSaid.insert(h.o).second ? "new" : "still", ol, lq.act, lq.frame, bursts, lastOpen, now - sess);
+                    ++dumpLines;
+                }
+            }
+        }
+        if (ld != liveWhy || (ld && lq.act != liveAct)) {
+            liveWhy = ld; liveAct = lq.act;
+            Log("SealLiveEnd core %X: %s | act %X f%.1f, reserved %llX%s, list %d%s, link %X, bursts %d t=%.3f", sid, lw, lq.act, lq.frame,
+                (unsigned long long)lq.resv, lq.held ? " (held)" : "", lq.nt, lq.listCut ? " cut" : "", lq.link, bursts, now - sess);
+        }
+        // human #146609 ('I want the speed up applying for sure'): with the live end the hit count is 0 (want), so FormAfterHitSpeed above
+        // never armed. Same rule from the live state: the seal has no hit left to play, a hit landed, and its last hit object is out
+        // (closed or no new object for 150 ms, lastThrown) but still open -> the form plays at FormAfterHitSpeed until it turns back.
+        // A later burst undoes it and re-arms, as above (#143512). Every core, no count.
+        if (stateDone && (ld == 100 || ld == 101) && bursts > 0 && lastThrown && !firedCanHit && g_afterHitMul.load() > 1.f && g_fh4.owner &&
+            seal == g_fh4.seal && g_afterHitSess.load() != sess) {
+            ScUseAfterHit(now);
+            g_afterHitT0.store(now); g_afterHitFormT.store(g_fh4.started); g_afterHitSess.store(sess); g_afterHitSpedSess.store(sess); g_afterHitSeal.store(seal); afterHitBursts = bursts;
+            Log("FormAfterHit core %X: live state has no hit left, hit %d is out (%s) - form plays at x%.2f until it turns back (ramp %.0f ms) t=%.3f",
+                sid, bursts, lw, (double)g_afterHitMul.load(), (double)g_tailRampMs.load(), now);
+        }
+        if (!ld) {
+            fire = zeroFire = true;
+            int fired = 0; for (const auto& f : actorFired) fired += f.second;
+            char fw[96] = "";
+            if (fired > 0) snprintf(fw, sizeof fw, ", %d fired projectile/effect objects with no hit left stay open (they outlive the form)", fired);
+            Log("SealLiveEnd core %X: attack over from live state (%s), %d bursts - turning back %.3f s after the press%s", sid, lw, bursts, now - sess, fw);
+        }
+        (void)blocker;
+    }
     // TASK #145111 (human #145066/#145106, first try slower than the second): the game's own idle edge (act->idle 0x1) is the attack's
     // end on EVERY exit path, so it teaches this core's hit count once per form right here. Before, the count was learned only inside the
     // idle fallback below: skipped when SealExitZero/last-hit had already fired that tick (ADC1B Demon of Pride, 9 bursts, never learned)
@@ -7927,7 +8403,8 @@ void SealEndOnHitTick() {
         // #108262: always visible in live logs, so an idle edge that falls between a helper and a later seal burst can be spotted
         Log("SealHelperLast core %X: native idle edge %.3f s after the press, %d bursts, owner order %s (S seal, H helper only) -> last %s",
             sid, now - sess, bursts, ownerOrder, lastBurstOwner == 1 ? "helper" : "seal");
-        SealHelperLastLearn(sid, lastBurstOwner, "idle edge");  // #108189: the owner of the last burst needs no closed window
+        SealHelperLastLearn(sid, lastBurstOwner, "idle edge");
+        SealHelperSpawnsLearn(sid, (int)thrownHit.size(), ownerOrder, "idle edge");  // like the owner flag: a helper still hitting at the edge needs no closed window (human 21:00:19, 3 bursts, cart mid-hit)  // #108189: the owner of the last burst needs no closed window
         // TASK #135613: the idle edge is the attack's live end: this core's duration for SealExitEndPct (memory only)
         if (boundAt > 0 && g_afterHitSpedSess.load() != sess) {  // regression #143747 / human #143437: not when sped after the last hit
             const int ms = (int)((now - boundAt) * 1000.0), was = g_sealDurs.Get(sid);
@@ -7945,7 +8422,29 @@ void SealEndOnHitTick() {
     // An idle edge alone can precede a helper attack; never truncate active attack windows.
     const bool terminalFallback = g_sieMode.load() > 0 ||
         (g_ghostOn.load() > 0 && g_coverOn.load() > 0 && poolOk && bursts > 0 && !n && !open && lastClose > 0);
-    if (idleFire && terminalFallback && !fire) {
+    // TASK #147986 (pc2 #147986: 2B9A8 ended at 7-8 of 16 bursts on 'act->idle' while 5 fired objects of the seal could still hit; the
+    // ghost exit despawned them): the seal's idle edge ends its OWN state, not the projectiles it fired. The edge waits until no fired
+    // collider of the seal / a non-thrown body part can hit and no fired entity of theirs is still out. FormMaxSec still caps the form.
+    int firedHold = 0;
+    if (seal && poolOk) {
+        auto add = [&](uint64_t a) {
+            const auto l = actorFiredLive.find(a); if (l != actorFiredLive.end()) firedHold += l->second;
+            const auto o = actorFiredOut.find(a); if (o != actorFiredOut.end()) firedHold += o->second; };
+        add(seal);
+        for (const uint64_t actor : sources) {
+            if (!actor || actor == seal || actor == g_fh4.owner) continue;
+            const auto at = srcAt.find(actor);
+            if (at != srcAt.end() && boundAt > 0 && at->second > boundAt) continue;  // thrown helper: outlives the form
+            add(actor);
+        }
+    }
+    static double idleHeldSess = -1;
+    if (idleFire && terminalFallback && !fire && firedHold > 0 && idleHeldSess != sess) {
+        idleHeldSess = sess;
+        Log("SealIdleEnd core %X: idle edge %.3f s after the press held - %d fired projectile/effect objects can still hit (%d bursts)", sid, now - sess,
+            firedHold, bursts);
+    }
+    if (idleFire && terminalFallback && !fire && firedHold <= 0) {
         // TASK #145111: a native idle edge was learned above (native idle learn), on every end path; a predicted motion end (loop/hold)
         // still gives the duration and last-hit time here, as before
         if (nativeLearnSess != sess && censusComplete && sid && boundAt > 0 && SealTimingIdentityMatches(seal, sid) && g_afterHitSpedSess.load() != sess) {  // regression #143747, human #143437
@@ -8415,6 +8914,44 @@ void SealLifeTick() {
 std::atomic<float> g_cameraVerticalTarget{0};
 std::atomic<ULONGLONG> g_cameraVerticalStamp{0};
 std::atomic<uint64_t> g_cameraVerticalSession{0};
+std::atomic<float> g_cameraSizeScale{1.f};
+float FormDrawnSize(uint64_t seal);
+// TASK #148015 (human #148009/#148010/#148016): during a Soul Transformation the game camera is based on the yokai, not the
+// hidden player. The camera picks its origin chr in 3B5B88: [topcam+5B8] if set, else PlayerCharacterGet(0); 2AEAA8 copies it
+// into cam+4B8 each frame and 2AB9F8 frames the lock-on target from [[origin+3B0]+8]+AE0. The game's own event command
+// 20DD72C(chr) sets that override on the top camera and 20D4F28() releases it (66FC28 uses both). Transform only (FormHide4
+// hides the player; summons never get here). Game thread.
+static int CamOriginCall(uint64_t chr) {
+    __try {
+        if (chr) ((void (*)(uint64_t))(g_base + Grva(0x20DD72C)))(chr);
+        else ((void (*)())(g_base + Grva(0x20D4F28)))();
+        return 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return 1; }
+}
+static uint64_t LockTargetOf(uint64_t chr) {
+    uint64_t c = 0, st = 0, t = 0;
+    if (chr && Copy(&c, chr + 0x3B0, 8) && c && Copy(&st, c + 8, 8) && st) Copy(&t, st + 0xAE0, 8);
+    return t;
+}
+void SoulCameraOriginTick(uint64_t player, uint64_t seal, bool active) {
+    static uint64_t onSeal = 0; static double nextLog = 0;
+    const bool want = active && g_cameraOnYokai.load() && Grva(0x20DD72C) && Grva(0x20D4F28);
+    if (want && onSeal != seal) {
+        const int rc = CamOriginCall(seal);
+        onSeal = rc == 0 ? seal : 0;
+        Log("SoulCamera origin -> yokai %llX rc=%d (lock target player=%llX yokai=%llX)", (unsigned long long)seal, rc,
+            (unsigned long long)LockTargetOf(player), (unsigned long long)LockTargetOf(seal));
+        nextLog = Now() + 1;
+    } else if (!want && onSeal) {
+        const int rc = CamOriginCall(0);
+        Log("SoulCamera origin -> player (released) rc=%d", rc);
+        onSeal = 0;
+    } else if (onSeal && Now() >= nextLog) {
+        nextLog = Now() + 1;
+        Log("SoulCamera origin on yokai %llX: lock target player=%llX yokai=%llX", (unsigned long long)onSeal,
+            (unsigned long long)LockTargetOf(player), (unsigned long long)LockTargetOf(onSeal));
+    }
+}
 void SoulCameraVerticalTick(uint64_t player) {
     static soulcamera::Target target;
     float sp[4]={},pp[4]={};
@@ -8447,6 +8984,13 @@ void SoulCameraVerticalTick(uint64_t player) {
     if(active && !g_cameraVerticalSession.load()) {
         cap=g_fh4.capT;maxY=0;g_cameraVerticalSession.store(++serial);
     }
+    SoulCameraOriginTick(player,seal,active);
+    {   // pc2 #148479: camera distance x sqrt(drawn size), 1..CameraSizeMaxPct/100, only while the camera is on the yokai
+        float k=1.f; const float r=active && g_cameraOnYokai.load() ? FormDrawnSize(seal) : 0.f;
+        if(r>1.f) k=(std::min)(std::sqrt(r),g_cameraSizeMax.load());
+        static float logged=1.f; if(std::fabs(k-logged)>0.01f){Log("SoulCamera distance x%.2f (yokai drawn size x%.2f)",k,r);logged=k;}
+        g_cameraSizeScale.store(k);
+    }
     const float y=target.Sample(player,seal,g_fh4.capT,sp[1],pp[1],active);
     maxY=(std::max)(maxY,std::fabs(y));
     g_cameraVerticalTarget.store(y);g_cameraVerticalStamp.store(GetTickCount64());
@@ -8454,6 +8998,10 @@ void SoulCameraVerticalTick(uint64_t player) {
 extern "C" __declspec(dllexport) float Nioh3BossRematch_CameraVerticalTarget() {
     if(!g_cameraFollowVertical.load() || GetTickCount64()-g_cameraVerticalStamp.load()>250)return 0;
     return g_cameraVerticalTarget.load();
+}
+extern "C" __declspec(dllexport) float Nioh3BossRematch_CameraSizeScale() {
+    if(GetTickCount64()-g_cameraVerticalStamp.load()>250)return 1.f;
+    return g_cameraSizeScale.load();
 }
 extern "C" __declspec(dllexport) uint64_t Nioh3BossRematch_CameraVerticalSession() {
     if(!g_cameraFollowVertical.load() || GetTickCount64()-g_cameraVerticalStamp.load()>250)return 0;
@@ -9394,19 +9942,27 @@ void FormKeySealDesc(uint32_t id) { if (PressSpawnForeign(id, 0)) return; g_fkSe
 static std::atomic<uint64_t> g_scActor[8];
 static std::atomic<uint32_t> g_scActorTick[8];
 static std::atomic<unsigned> g_scActorN{0};
+static std::atomic<uint8_t> g_scActorForm[8];  // TASK #148044: 1 = this yokai hit during a Soul Transformation form (ScActorIs)
 static void ScActorNote(uint64_t chr) {
     const uint32_t now = GetTickCount();
     for (int i = 0; i < 8; ++i) if (g_scActor[i].load() == chr) { g_scActorTick[i].store(now); return; }
     const unsigned k = g_scActorN.fetch_add(1) % 8;
     g_scActorTick[k].store(now);
+    g_scActorForm[k].store(0);  // TASK #148044: a reused slot starts as a summon until a form runs
     g_scActor[k].store(chr);
     static std::atomic<int> logs{0};
     if (logs.fetch_add(1) < 40) Log("SoulCoreActor: %llX is a soul-core yokai for 60 s (Soul core damage, TASK #136492)", (unsigned long long)chr);
 }
+// TASK #148044 (human #148021/#148041: separate damage for transformations and summons): 2 = the yokai hit while a Soul Transformation
+// form was running (PickFormActive: the form owns the player), 1 = a summon (fast summon or the game's own). A yokai seen in a form stays
+// 2 for its later hits (fired objects landing after the turn back), so one form's hits never split between the two values.
 int ScActorIs(uint64_t chr) {
     if (!chr) return 0;
     const uint32_t now = GetTickCount();
-    for (int i = 0; i < 8; ++i) if (g_scActor[i].load() == chr && now - g_scActorTick[i].load() < 60000u) return 1;
+    for (int i = 0; i < 8; ++i) if (g_scActor[i].load() == chr && now - g_scActorTick[i].load() < 60000u) {
+        if (PickFormActive()) g_scActorForm[i].store(1);
+        return g_scActorForm[i].load() ? 2 : 1;
+    }
     return 0;
 }
 void FormKeySealNote(uint64_t chr, uint32_t motion, float dist) {
@@ -9703,6 +10259,7 @@ void Register(bool boss, bool rm, bool inv) {
         g_sehAtk.store(IniInt(L"Spirit", L"SealHitAtkOnly", 1)); Log("SealHitAtkOnly=%d", g_sehAtk.load());  // human #61056
         g_sealHitsData.store(IniInt(L"Spirit", L"SealHitsData", 1)); Log("SealHitsData=%d", g_sealHitsData.load());  // TASK #135148
         g_sealEndFrame.store(IniInt(L"Spirit", L"SealEndFrame", 1)); Log("SealEndFrame=%d", g_sealEndFrame.load());  // TASK #140119
+        g_sealLiveEnd.store(IniInt(L"Spirit", L"SealLiveEnd", 1)); Log("SealLiveEnd=%d", g_sealLiveEnd.load());  // TASK #146322
         g_sieMode.store(IniInt(L"Spirit", L"SealIdleEnd", 0)); g_sieLog.store(IniInt(L"Spirit", L"SealIdleLog", 1));  // human #61026
         g_sieMinMs.store(IniInt(L"Spirit", L"SealIdleMinMs", 0)); g_sieLoop.store(IniInt(L"Spirit", L"SealIdleLoop", 1));
         g_sieHold.store(IniInt(L"Spirit", L"SealIdleHold", 1)); g_sieHoldMs.store(IniInt(L"Spirit", L"SealIdleHoldMs", 100));

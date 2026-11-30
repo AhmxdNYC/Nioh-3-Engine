@@ -116,7 +116,7 @@ template <class Add> void PstAddStyleRows(Add&& add) {
 // TASK #137249: Player > Player stats page rows (were flat on Player).
 template <class Add> void PstAddPlayerStatRows(Add&& add) {
     if (!PstAvailable()) return;
-    add(kItPstBase + PS_PLAYER_INF_KI); add(kItPstBase + PS_PLAYER_INF_NIN); add(kItPstBase + PS_PLAYER_INF_SOUL); add(kItPstBase + PS_DMG_DEALT); if (PstGet(PS_SOUL_DMG) >= 0) add(kItPstBase + PS_SOUL_DMG); add(kItPstBase + PS_KI_DEALT); add(kItPstBase + PS_PLAYER_SPEED);  // Player frame meter: Display Overlays only
+    add(kItPstBase + PS_PLAYER_INF_KI); add(kItPstBase + PS_PLAYER_INF_NIN); add(kItPstBase + PS_PLAYER_INF_SOUL); add(kItPstBase + PS_DMG_DEALT); if (PstGet(PS_SOUL_DMG) >= 0) add(kItPstBase + PS_SOUL_DMG); if (PstGet(PS_SOUL_DMG_TF) >= 0) add(kItPstBase + PS_SOUL_DMG_TF); add(kItPstBase + PS_KI_DEALT); add(kItPstBase + PS_PLAYER_SPEED);  // Player frame meter: Display Overlays only
 }
 // Practice hub rows. The frame meter switch, frame rows and KEY entries live only in the EngineFix menu's
 // Display Overlays > Frame meter settings page (human request: frame meter settings out of Practice).
@@ -149,12 +149,13 @@ const char* PstLabel(int what) {
     if (what == PS_FRAME_STYLE) return "Frame meter style:";
     if (what == PS_FRAME_PROW) return "Player attack lane:";  // human #38180
     if (what == PS_FRAME_IFR) return "Invincibility lane:";
-    if (what >= PS_KEY_STARTUP) { static const char* const k[] = {"Key: Startup:", "Key: Active:", "Key: Recovery:", "Key: Unblockable:", "Key: Grab:", "Key: No hit/Pending/Empty:", "Key: Action start/Total/Stun:", "Key: Ki Pulse/Ki debt/Perfect:", "Key: I-frames:"}; return k[what - PS_KEY_STARTUP]; }
+    if (what == PS_SOUL_DMG) return "Soul core damage:";  // #137544: 36 is past the key table below (k[12] of 9 crashed the menu)
+    if (what >= PS_KEY_STARTUP && what <= PS_KEY_IFR) { static const char* const k[] = {"Key: Startup:", "Key: Active:", "Key: Recovery:", "Key: Unblockable:", "Key: Grab:", "Key: No hit/Pending/Empty:", "Key: Action start/Total/Stun:", "Key: Ki Pulse/Ki debt/Perfect:", "Key: I-frames:"}; return k[what - PS_KEY_STARTUP]; }
     if (what == PS_HOLD_KI_V2) return "Hold with negative Ki:";  // user #23013
     if (what == PS_KI_FLOOR) return "Negative Ki depth:";
     if (what == PS_KI_LOG) return "Log Ki breaks:";
     if (what == PS_NEG_KI_METER) return "Negative Ki meter:";  // user #23400
-    return what == PS_TIME_OF_DAY ? "Time of day:" : what == PS_WEATHER ? "Weather:" : what == PS_HOLD_KI_BREAK ? "Hold Ki break:" : what == PS_PLAYER_METER ? "Player frame meter:" : what == PS_KI_DEALT ? "Player Ki damage:" : what == PS_ONE_HIT_KI ? "One-hit Ki break:" : what == PS_FRAME_METER ? "Frame meter:" : what == PS_BOSS_SPEED ? "Boss animation speed:" : what == PS_PLAYER_SPEED ? "Player animation speed:" : what == PS_PLAYER_INF_NIN ? "Infinite ninjutsu:" : what == PS_PLAYER_INF_KI ? "Infinite Ki:" : what == PS_DMG_DEALT ? "Player damage:" : what == PS_SOUL_DMG ? "Soul core damage:" : what == PS_DMG_TAKEN ? "Boss damage:" : "Boss Ki drain:";
+    return what == PS_TIME_OF_DAY ? "Time of day:" : what == PS_WEATHER ? "Weather:" : what == PS_HOLD_KI_BREAK ? "Hold Ki break:" : what == PS_PLAYER_METER ? "Player frame meter:" : what == PS_KI_DEALT ? "Player Ki damage:" : what == PS_ONE_HIT_KI ? "One-hit Ki break:" : what == PS_FRAME_METER ? "Frame meter:" : what == PS_BOSS_SPEED ? "Boss animation speed:" : what == PS_PLAYER_SPEED ? "Player animation speed:" : what == PS_PLAYER_INF_NIN ? "Infinite ninjutsu:" : what == PS_PLAYER_INF_KI ? "Infinite Ki:" : what == PS_DMG_DEALT ? "Player damage:" : what == PS_SOUL_DMG ? "Soul core summon damage:" : what == PS_SOUL_DMG_TF ? "Soul core transform damage:" : what == PS_DMG_TAKEN ? "Boss damage:" : "Boss Ki drain:";
 }
 void PstValueText(int what, int v, char* buf, size_t n) {
     if (v < 0) snprintf(buf, n, "?");
@@ -203,7 +204,7 @@ bool PstChange(int item, int dir) {
     char t[24]; PstValueText(what, v, t, sizeof t);
     Log("Rematch: menu Practice %s -> %d (#22389)", PstLabel(what), v);
     if (what == PS_PLAYER_INF_SOUL) snprintf(g_msg, sizeof g_msg, v ? "Infinite soul cores ON: soul-core uses are not used up, anywhere. Saved." : "Infinite soul cores OFF: normal uses. Saved.");
-    else if (what == PS_FRAME_PROW || what == PS_FRAME_IFR || what >= PS_KEY_STARTUP) snprintf(g_msg, sizeof g_msg, "%s %s. Saved.", PstLabel(what), t);
+    else if (what == PS_FRAME_PROW || what == PS_FRAME_IFR || (what >= PS_KEY_STARTUP && what <= PS_KEY_IFR) || what == PS_FRAME_STYLE || what == PS_FRAME_SIZE) snprintf(g_msg, sizeof g_msg, "%s %s. Saved.", PstLabel(what), t);  // GH #186: Soul core damage (36) gets its own message below
     else if (what == PS_PLAYER_METER) snprintf(g_msg, sizeof g_msg, v ? "Player frame meter ON: show player timing in the selected Row or Ring style. Close the menu to view. Saved." : "Player frame meter OFF. Saved.");
     else if (what == PS_FRAME_METER) snprintf(g_msg, sizeof g_msg, v ? "Frame meter ON: show the first spawned boss in the selected Row or Ring style. Close the menu to view. Saved." : "Frame meter OFF. Saved.");
     else if (what == PS_PLAYER_INF_KI) snprintf(g_msg, sizeof g_msg, v ? "Infinite Ki ON: keep your Ki full in Training and spawned Boss Matches. Saved." : "Infinite Ki OFF: normal Ki. Saved.");
@@ -220,7 +221,8 @@ bool PstChange(int item, int dir) {
     else if (what == PS_PLAYER_SPEED) snprintf(g_msg, sizeof g_msg, "Player animation speed %s, from your next move. Training / spawned Boss Matches. Saved.", t);
     else if (what == PS_BOSS_SPEED) snprintf(g_msg, sizeof g_msg, "Boss animation speed %s, from their next move. All spawned bosses. Saved for Training; not applied during Boss Matches.", t);
     else if (what == PS_BOSS_KI_DRAIN) snprintf(g_msg, sizeof g_msg, v ? "Boss Ki drain %s: all spawned bosses lose Ki, stopping just above zero. Saved for Training; not applied during Boss Matches." : "Boss Ki drain OFF. Saved for Training; not applied during Boss Matches.", t);
-    else if (what == PS_SOUL_DMG) snprintf(g_msg, sizeof g_msg, "Soul core damage %s: every soul core's yokai hits (transform or the game's own summon), everywhere. 100%% = normal, default 200%% (2x). Saved.", t);  // TASK #136492
+    else if (what == PS_SOUL_DMG) snprintf(g_msg, sizeof g_msg, "Soul core summon damage %s: yokai hits of fast summons and the game's own summons, everywhere. 100%% = normal, default 200%% (2x). Saved.", t);  // TASK #136492, #148044
+    else if (what == PS_SOUL_DMG_TF) snprintf(g_msg, sizeof g_msg, "Soul core transform damage %s: yokai hits while you are transformed, everywhere. 100%% = normal, default 400%% (4x). Saved.", t);  // TASK #148044
     else snprintf(g_msg, sizeof g_msg, "%s %s: scales HP and Ki damage of hits%s. Training / spawned Boss Matches. Saved.", PstLabel(what), t, what == PS_DMG_DEALT ? " you land" : " spawned bosses land");
     return true;
 }
@@ -277,7 +279,8 @@ const char* PstFooter(int item) {
     case PS_FRAME_STYLE: return "Choose straight rows or concentric rings. Each lane keeps its own visibility switch. Display only. Saved.";
     case PS_FRAME_SIZE: return "Ring size: Small, Medium, or Large. Applies only to Ring style; timing and lane settings stay the same. Saved.";
     case PS_PLAYER_INF_KI: return "Training / spawned Boss Matches: keep your Ki full. Does not apply to ordinary story fights. Saved.";
-    case PS_SOUL_DMG: return "Every soul core: scales the HP damage its yokai deals (one value for all cores, everywhere). Your own hits use Player damage. 100% = normal, default 200% (2x). [Practice] SoulCoreDamagePct. Saved.";  // TASK #136492
+    case PS_SOUL_DMG: return "Every soul core used as a summon (fast summon or the game's own): scales the HP damage its yokai deals, everywhere. Transformations use Soul core transform damage. 100% = normal, default 200% (2x). [Practice] SoulCoreDamagePct. Saved.";  // TASK #136492, #148044
+    case PS_SOUL_DMG_TF: return "Every soul core used as a Soul Transformation: scales the HP damage the yokai deals while you are transformed, everywhere. Summons use Soul core summon damage. 100% = normal, default 400% (4x). [Practice] SoulCoreTransformDamagePct. Saved.";  // TASK #148044
     case PS_DMG_DEALT: return "Training / spawned Boss Matches: scale your HP and Ki damage. 100% = normal. Ki damage also uses Player Ki damage, with a combined 1000% cap. Saved.";
     case PS_DMG_TAKEN: return "All spawned bosses in Training / Boss Matches: scale HP damage and Ki damage against you. 100% = normal; 0% = none. Saved.";
     case PS_KI_DEALT: return "Training / spawned Boss Matches: extra multiplier for your Ki damage only. 100% = normal; 0% = none. Combines with Player damage, capped at 1000%. Saved.";

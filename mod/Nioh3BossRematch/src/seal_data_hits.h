@@ -105,6 +105,18 @@ static inline uint16_t SdhActionLastStart(const SdhAction& a) {
     return best;
 }
 
+// TASK #148301: end frame of the last timed hitbox row of one action, power-0 / element-0 rows included (0 none). Not a burst count.
+static inline uint16_t SdhActionLastRowEnd(const SdhAction& a) {
+    uint16_t best = 0;
+    for (int i = 0; i < a.nhb && i < SDH_MAXROWS; ++i) {
+        const uint8_t* r = a.hb + (size_t)i * SDH_HB;
+        const uint16_t s = SdhU16(r, 8), ef = SdhU16(r, 0xA), ln = SdhU16(r, 0xC);
+        if (s == 0xFFFF) continue;
+        uint16_t e = ef != 0xFFFF ? ef : (uint16_t)(s + ln); if (e < s) e = s;
+        if (e > best) best = e;
+    }
+    return best;
+}
 // TASK #141441: end frame of the last damaging timed row of one action (0 none): the frame its last hitbox closes.
 static inline uint16_t SdhActionLastEnd(const SdhAction& a) {
     uint16_t best = 0;
@@ -450,3 +462,165 @@ static inline int SdhFullMaxNote(int fullMax, int bursts) {
 // is now its own key ([SealHitsFullLow*]) fed by all three complete sources, like the max; [SealHitsFull*] keeps capping the tail raise.
 // want == low: an agreed count above the wanted count (BEF02 landing 3 and 3 with [SealHits] 2) would still prove the end one burst early.
 static inline bool SdhCountAgreed(int fullLow, int fullMax, int want) { return fullLow > 0 && fullMax == fullLow && want == fullLow; }
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// TASK #146322 (human #146279 "isn't it from game state, no learning needed"; RE notes/next-act-146322.md, offline on the v2.02 dump).
+// The yokai of a soul core form (the seal) is AI-driven: what it plays next is NOT only the action row's finish link (+0xE0). The game
+// keeps the next move on the action state ctrl = [[chr+0x3B0]+8]: a reserved transition at [ctrl+0x758] (ctrl+0xA8 bit 15 held, bit 30
+// fire this tick), the current action's transition list (action+0x50 pointer array, first u16 +0x58, count u16 +0x5A; 0x80-byte records:
+// u16[6] targets +0x00, s16 window start +0x0C, s16 window end +0x0E (0x7FFF = end of move only), u8 kind +0x19 (0 take now, 1 replace /
+// end of move, 2 reserve, 3 overlay-dependent, 0xFF off), flags +0x48 (0x2000040 disabled), u8[6] weights +0x54), the common transition
+// lists, an overlay action ([ctrl+0x2E8]) and a one-tick cache ([ctrl+0x348]). At the end of a move the order is: reservation, then the
+// end-of-move search (kind 0 at the last frame, kind 1 with +0x0E 0x7FFF), then the finish link, then action 0.
+// So the attack is over (live state, no hit count, nothing learned) when the seal is past the last hit source frame of the action it plays,
+// nothing is reserved / cached / overlaid, and no transition that can still fire (a mid-move window not yet behind the action frame, an
+// end-of-move pick, the finish link) leads to an action of the seal's file that can hit. Same rule for every core id.
+enum { SDH_LT_MAX = 64, SDH_TR_MAX = 64, SDH_TR_TGT = 6, SDH_TR_END_OF_MOVE = 0x7FFF };
+// per action of the seal's file: can it hit (damaging row, untimed row, hitting spawn), its last source frame, untimed rows, finish link
+struct SdhLiveTab {
+    int n = 0;
+    uint16_t id[SDH_LT_MAX] = {}, srcEnd[SDH_LT_MAX] = {}, next[SDH_LT_MAX] = {};
+    uint8_t hit[SDH_LT_MAX] = {}, untimed[SDH_LT_MAX] = {};
+    // TASK #148301: end frame of the action's last timed hitbox row whatever its power / element (0 none). Live end only: a power-0,
+    // element-0 row still opens an attack collider that registers hits (493B C54 rows f90 / f115 / f130 hit 1 / 8 / 11 times on 674e4bc5).
+    uint16_t rowEnd[SDH_LT_MAX] = {};
+};
+static inline int SdhLtFind(const SdhLiveTab& t, uint32_t id) {
+    for (int i = 0; i < t.n && i < SDH_LT_MAX; ++i) if (t.id[i] == id) return i;
+    return -1;
+}
+static inline bool SdhLtIdle(uint32_t id) { return id == 0 || id == SDH_IDLE_ACT || id == 0x2; }  // 0 = the fallback action, 1/2 idle
+// Can playing 'id' still let out a hit: the action hits, or its finish-link chain reaches one that does (8 steps). An id the file does
+// not hold cannot be played by this character (the finish link of a cut chain names one; Yasha 5B402 C53 then played C54 from its list).
+static inline bool SdhLtMayHit(const SdhLiveTab& t, uint32_t id) {
+    for (int d = 0; d < SDH_MAXCHAIN; ++d) {
+        if (id == 0xFFFF || id == 0xFFFFFFFF || SdhLtIdle(id)) return false;
+        const int k = SdhLtFind(t, id);
+        if (k < 0) return false;
+        if (t.hit[k]) return true;
+        if (t.next[k] == id) return false;
+        id = t.next[k];
+    }
+    return true;  // a chain longer than the walk: not proven hit-free
+}
+// One transition record, decoded (glue reads them; bounds already resolved, -1 = invalid bounds: the game never window-checks it).
+struct SdhTrans {
+    uint16_t tgt[SDH_TR_TGT] = {0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF};
+    uint8_t w[SDH_TR_TGT] = {};
+    int start = -1, end = -1;  // action frames; end SDH_TR_END_OF_MOVE = end-of-move only
+    uint8_t kind = 0xFF;
+    bool enabled = false, remap = false;  // remap: +0x2B != 0, the target is remapped through chr+0xB100 (not read: not proven)
+};
+struct SdhQueue {
+    bool ok = false;
+    uint32_t act = 0xFFFFFFFF;
+    float frame = 0;  // ctrl+0x60, the action-local frame the windows are tested against
+    bool held = false, fireNow = false;
+    uint64_t resv = 0, overlay = 0, cache = 0;
+    SdhTrans resvT;  // the reserved record when resv != 0
+    int nt = 0; SdhTrans t[SDH_TR_MAX];
+    bool listCut = false;  // more records than SDH_TR_MAX or an unreadable one: not proven
+    uint16_t link = 0xFFFF;  // finish link of the live action's row
+};
+// A transition leads to a hit if any target with a weight (or the only target) may hit, or its target is remapped (unknown).
+static inline bool SdhTransMayHit(const SdhLiveTab& t, const SdhTrans& r, uint32_t* hitTgt) {
+    bool any = false;
+    for (int i = 0; i < SDH_TR_TGT; ++i) any |= r.tgt[i] != 0xFFFF && r.w[i] > 0;
+    for (int i = 0; i < SDH_TR_TGT; ++i) {
+        if (r.tgt[i] == 0xFFFF || (any && !r.w[i])) continue;
+        if (r.remap || SdhLtMayHit(t, r.tgt[i])) { if (hitTgt) *hitTgt = r.tgt[i]; return true; }
+    }
+    return false;
+}
+// 0 = the attack is over (from live state); otherwise the reason it is not (log text in why).
+enum { SDH_LD_DONE = 0, SDH_LD_UNREAD, SDH_LD_NOTFILE, SDH_LD_UNTIMED, SDH_LD_BEFORE_SRC, SDH_LD_RESERVED, SDH_LD_BUSY, SDH_LD_WINDOW,
+       SDH_LD_ENDPICK, SDH_LD_LINK, SDH_LD_LISTCUT };
+static inline int SdhLiveDone(const SdhLiveTab& t, uint32_t act, float f, const SdhQueue& q, char* why, size_t cap) {
+    if (why && cap) why[0] = 0;
+    if (!q.ok || act == 0xFFFFFFFF || act == 0xFFFF) { if (why) snprintf(why, cap, "action state unreadable"); return SDH_LD_UNREAD; }
+    // regression #146415: idle is done only with nothing in flight or reserved (a yokai can pass idle with its next attack queued)
+    const bool idle = SdhLtIdle(act);
+    const int k = idle ? -1 : SdhLtFind(t, act);
+    if (!idle && k < 0) { if (why) snprintf(why, cap, "act %X not in the seal's file", act); return SDH_LD_NOTFILE; }
+    if (!idle && t.hit[k]) {
+        if (t.untimed[k]) { if (why) snprintf(why, cap, "act %X has an untimed hit row (only leaving it is proof)", act); return SDH_LD_UNTIMED; }
+        if (!(f == f) || f < (float)t.srcEnd[k]) { if (why) snprintf(why, cap, "act %X f%.1f before its last source f%u", act, f, t.srcEnd[k]); return SDH_LD_BEFORE_SRC; }
+    }
+    if (!idle && t.rowEnd[k] && (!(f == f) || f < (float)t.rowEnd[k])) {  // TASK #148301: its own zero-power rows still open hitting colliders
+        if (why) snprintf(why, cap, "act %X f%.1f before its last hitbox row f%u", act, f, t.rowEnd[k]); return SDH_LD_BEFORE_SRC;
+    }
+    if (q.overlay || q.cache || q.fireNow) {
+        if (why) snprintf(why, cap, "transition in flight (overlay %d, cache %d, fire %d)", q.overlay != 0, q.cache != 0, q.fireNow); return SDH_LD_BUSY;
+    }
+    uint32_t tg = 0;
+    if (q.held || q.resv) {
+        if (!q.resv || SdhTransMayHit(t, q.resvT, &tg)) { if (why) snprintf(why, cap, "next move reserved (%X)", q.resv ? tg : 0xFFFF); return SDH_LD_RESERVED; }
+    }
+    if (idle) { if (why) snprintf(why, cap, "seal in idle act %X, nothing in flight or reserved", act); return SDH_LD_DONE; }
+    if (q.listCut) { if (why) snprintf(why, cap, "transition list not fully read"); return SDH_LD_LISTCUT; }
+    for (int i = 0; i < q.nt && i < SDH_TR_MAX; ++i) {
+        const SdhTrans& r = q.t[i];
+        if (!r.enabled || r.kind == 0xFF) continue;
+        const bool endPick = r.end == SDH_TR_END_OF_MOVE;
+        if (endPick) {
+            if ((r.kind == 0 || r.kind == 1) && SdhTransMayHit(t, r, &tg)) { if (why) snprintf(why, cap, "end-of-move transition can pick %X", tg); return SDH_LD_ENDPICK; }
+            continue;
+        }
+        if (r.start < 0 || r.end < 0) continue;  // invalid bounds: the game never window-checks it
+        if (r.kind == 1) continue;  // mid-move kind 1 only replaces a reservation (none held here)
+        if ((float)r.end + 1.f > q.frame && SdhTransMayHit(t, r, &tg)) {
+            if (why) snprintf(why, cap, "kind %u window f%d..f%d not behind f%.1f, can play %X", r.kind, r.start, r.end, q.frame, tg); return SDH_LD_WINDOW;
+        }
+    }
+    if (SdhLtMayHit(t, q.link != 0xFFFF ? q.link : t.next[k])) { if (why) snprintf(why, cap, "finish link %X can hit", q.link != 0xFFFF ? q.link : t.next[k]); return SDH_LD_LINK; }
+    if (why) snprintf(why, cap, "act %X f%.1f past its sources, nothing queued", act, f);
+    return SDH_LD_DONE;
+}
+// TASK #147060 (pc2 sweep #147060: 16 of 22 slow cores never got the live end, 'seal hit objects still open' until idle / despawn).
+// The live census counts every pool object of the seal / a body part that is not an appearance or body collider, and the BR log never
+// said WHAT those objects are (9B2ED: 4 objects, one per burst, stay in the pool 1.07 s until idle; B0A08 3; BEF02 up to 19). Diagnostic
+// only, no rule reads it: one line per open hit object while the live end is blocked on it, with the fields the game's own contact
+// handler 117A6D0 tests (notes/iframes.md 'Reject exits'): shape category mask [[obj]+0x10] (attack 0x440003F, damage 0x3FFFC0),
+// obj+0xD4 / +0xD8, hit record H = [obj+0xB0] (attack id obj+0x1E8), row = [H] (the action file's 192-byte hitbox row: u16 +0x08
+// start, +0x0A end, +0x0C length, +0x10 power, +0x12 element, +0x14 type, int8 +0x21 hit cap, u32 +0x48 flags), H+0xE4 hits done
+// vs that cap, H+0x13C hit bits. The 'hint' only names which proven reject rule would apply; it is not a verdict.
+struct SdhHitObjDiag {
+    uint64_t obj = 0, raw8 = 0, own = 0, shape = 0, h = 0, row = 0;
+    int slot = -1; bool chain = false, shapeOk = false, hOk = false, rowOk = false;
+    uint32_t mask = 0, d4 = 0, d8 = 0, aid = 0xFFFFFFFFu, hits = 0, hbits = 0, r48 = 0;
+    uint16_t start = 0xFFFF, end = 0xFFFF, len = 0, power = 0, elem = 0, type = 0xFFFF;
+    int8_t cap = 0; float age = 0;
+};
+static inline const char* SdhHitObjHint(const SdhHitObjDiag& d) {
+    if (d.shapeOk && !(d.mask & 0x440003Fu)) return "not an attack shape";
+    if (!d.h) return "no hit record";
+    if (!d.rowOk) return "row unreadable";
+    if (!d.power && !d.elem) return "row deals no damage";
+    if (d.cap > 0 && d.hOk && (int)d.hits >= (int)d.cap) return "hit cap reached";
+    return "can still hit";
+}
+// TASK #147337 (pc2 #147336: body-only live end cut 493B 9 -> 2 bursts, BEF02 6 -> 1, 2B9A8 16 -> 4): the projectile / effect objects a
+// seal fires ARE the rest of its attack (493B: act C54 has no hit row of its own, its hits 3-9 come from the 7-8 fired objects of C53,
+// row power 12). A fired object blocks the live end while the game's own contact rules can still apply its row: attack shape, a hit
+// record, a row that deals damage or element, hit cap not reached (the same reject rules SdhHitObjHint names; an unreadable row blocks). Only a fired object with
+// no hit left lives on after the form like a thrown helper.
+static inline bool SdhHitObjCanHit(const SdhHitObjDiag& d) {
+    if (d.shapeOk && !(d.mask & 0x440003Fu)) return false;
+    if (!d.h) return false;
+    if (!d.rowOk) return true;  // unread is not proof of 'no hit left'
+    if (!d.power && !d.elem) return false;
+    if (d.cap > 0 && d.hOk && (int)d.hits >= (int)d.cap) return false;
+    return true;
+}
+static inline int SdhHitObjLine(const SdhHitObjDiag& d, char* out, size_t cap) {
+    if (!out || !cap) return 0;
+    char sh[48], ro[160], hc[48];
+    if (d.shapeOk) snprintf(sh, sizeof sh, "mask %X", d.mask); else snprintf(sh, sizeof sh, "mask ?");
+    if (d.rowOk) snprintf(ro, sizeof ro, "row %llX f%u..f%u len %u power %u elem %u type %X cap %d flags %X", (unsigned long long)d.row, d.start, d.end,
+                          d.len, d.power, d.elem, d.type, (int)d.cap, d.r48);
+    else snprintf(ro, sizeof ro, "row %llX unreadable", (unsigned long long)d.row);
+    if (d.hOk) snprintf(hc, sizeof hc, "hits %u bits %X", d.hits, d.hbits); else snprintf(hc, sizeof hc, "hits ?");
+    return snprintf(out, cap, "obj %llX slot %d owner %llX%s -> %llX, age %.3f s, %s d4 %X d8 %X, H %llX aid %X %s, %s [%s]",
+                    (unsigned long long)d.obj, d.slot, (unsigned long long)d.raw8, d.chain ? " (projectile/effect chain)" : "",
+                    (unsigned long long)d.own, (double)d.age, sh, d.d4, d.d8, (unsigned long long)d.h, d.aid, hc, ro, SdhHitObjHint(d));
+}

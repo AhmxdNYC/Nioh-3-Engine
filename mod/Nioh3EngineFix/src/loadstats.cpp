@@ -651,6 +651,7 @@ struct SeqPoll {
 };
 SeqPoll g_sp;
 int g_outTick = 0, g_outFrames = 0;
+Snap g_outLast{};  // LoadStats = 3: last tick-out snapshot (first-summon freeze probe #147315)
 
 void PollSeq(uint64_t now) {
     const bool open = g_w.open;
@@ -705,8 +706,21 @@ DWORD WINAPI Sampler(void*) {
             g_outTick = 0;
             const int fr = ReadFrames(gm);
             if (fr != g_outFrames) {
-                g_log("LoadStats tick out %+.0f s: frames %d, 58A 0, FT %d, B %d, first failing gate %s", (double)(nowQ - g_qpc0) * g_qpcMs / 1000.0,
-                      fr - g_outFrames, g_sp.ft, g_sp.wb, GateName(g_evalFail.load()));
+                // read/inflate/PSO/CPU per second outside loads: shows what the game does while a first use stalls (#147315)
+                const Snap o = TakeSnap(fr);
+                const Snap& l = g_outLast;
+                uint64_t pn = 0, pt = 0;
+                for (int i = 0; i < 4; ++i) pn += o.psoN[i] - l.psoN[i], pt += o.psoTicks[i] - l.psoTicks[i];
+                const double secs = l.qpc ? (double)(o.qpc - l.qpc) * g_qpcMs / 1000.0 : 0.0;
+                g_log("LoadStats tick out %+.0f s: frames %d, 58A 0, FT %d, B %d, first failing gate %s | CPU %.2f cores, read %.1f MB "
+                      "(%llu calls, %.0f ms), inflate %.0f ms, PSO %llu (%.0f ms)", (double)(nowQ - g_qpc0) * g_qpcMs / 1000.0,
+                      fr - g_outFrames, g_sp.ft, g_sp.wb, GateName(g_evalFail.load()),
+                      secs > 0 ? (double)(o.cpu100ns - l.cpu100ns) / 1e7 / secs : 0.0,
+                      (double)(o.readBytes[0] + o.readBytes[1] - l.readBytes[0] - l.readBytes[1]) / kMB,
+                      (unsigned long long)(o.readCalls[0] + o.readCalls[1] - l.readCalls[0] - l.readCalls[1]),
+                      (double)(o.readTicks[0] + o.readTicks[1] - l.readTicks[0] - l.readTicks[1]) * g_qpcMs,
+                      (double)(o.inflTicks - l.inflTicks) * g_qpcMs, (unsigned long long)pn, (double)pt * g_qpcMs);
+                g_outLast = o;
                 g_outFrames = fr;
             }
         }

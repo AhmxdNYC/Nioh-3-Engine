@@ -10,6 +10,7 @@
 #include "../../shared/known_build.h"
 #include "ini_defaults_gen.h"  // TASK #142228: shipped default changes reach an updated ini
 
+#include <atomic>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -27,17 +28,70 @@ HANDLE g_logFile = INVALID_HANDLE_VALUE;
 HMODULE g_self = nullptr;
 }  // namespace
 
+// TASK #148001 (human #147989 'talk about soul cores by names, not ids ... logging should already have names tied'): every BR line that
+// prints a soul core writes 'core <hex>' (the seal's spawn character id) or 'core item <hex>' (the core's item id). Log() adds the yokai's
+// name after that id from Training's name cache (Nioh3Training_SoulCoreNameCached: cache only, any thread, no game reads; Training fills
+// it on its game thread from the game's own tables + text). One rule for every line and every core; no name cached yet = the id alone.
+static int LogCoreName(unsigned id, int bySpawn, char* out, int cap) {
+    using F = int (*)(unsigned, int, char*, int);
+    static std::atomic<F> s_f{nullptr};
+    static std::atomic<DWORD> s_tried{0};
+    F f = s_f.load();
+    if (!f) {
+        const DWORD now = GetTickCount(), t = s_tried.load();
+        if (t && now - t < 5000) return 0;
+        s_tried.store(now ? now : 1);
+        HMODULE m = GetModuleHandleW(L"Nioh3Training.asi");
+        f = m ? (F)GetProcAddress(m, "Nioh3Training_SoulCoreNameCached") : nullptr;
+        if (!f) return 0;
+        s_f.store(f);
+    }
+    return f(id, bySpawn, out, cap) > 0 && out[0];
+}
+static bool LogHex(char c) { return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F'); }
+static bool LogWord(char c) { return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_'; }
+// in: formatted body. out: the same body with ' (Name)' after each 'core [item ][0x]<hex>' whose name is cached. Returns the new length.
+int LogNameCores(const char* in, char* out, int cap) {
+    int o = 0;
+    for (const char* p = in; *p && o < cap - 1;) {
+        const bool word = (p[0] == 'c' || p[0] == 'C') && !strncmp(p + 1, "ore", 3) && (p == in || !LogWord(p[-1])) && (p[4] == ' ' || p[4] == '=');
+        if (!word) { out[o++] = *p++; continue; }
+        const char* q = p + 5;
+        int bySpawn = 1;
+        if (p[4] == ' ' && !strncmp(q, "item ", 5)) { q += 5; bySpawn = 0; }
+        if (!strncmp(q, "0x", 2)) q += 2;
+        const char* h = q;
+        unsigned v = 0;
+        while (LogHex(*q) && q - h < 8) { v = v * 16 + (unsigned)(*q <= '9' ? *q - '0' : *q - 'A' + 10); ++q; }
+        while (p < q && o < cap - 1) out[o++] = *p++;  // 'core [item ][0x]<hex>' as is
+        char nm[48];
+        if (q - h >= 3 && !LogWord(*q) && v && LogCoreName(v, bySpawn, nm, (int)sizeof nm)) {
+            const int k = snprintf(out + o, (size_t)(cap - o), " (%s)", nm);
+            o = k < 0 ? o : (o + k > cap - 1 ? cap - 1 : o + k);
+        }
+    }
+    out[o] = 0;
+    return o;
+}
+
 void Log(const char* fmt, ...) {
     char b[2048];
     SYSTEMTIME st;
     GetLocalTime(&st);
     int n = snprintf(b, sizeof(b), "[%02u:%02u:%02u.%03u] ", st.wHour, st.wMinute, st.wSecond, st.wMilliseconds);
+    const int pre = n;
     va_list a;
     va_start(a, fmt);
     const int m = vsnprintf(b + n, sizeof(b) - (size_t)n - 3, fmt, a);
     va_end(a);
     n = m < 0 ? n : n + m;
     if (n > (int)sizeof(b) - 3) n = (int)sizeof(b) - 3;
+    b[n] = 0;
+    if (strstr(b + pre, "core") || strstr(b + pre, "Core")) {  // TASK #148001: soul core names next to their ids
+        char t[2048];
+        n = pre + LogNameCores(b + pre, t, (int)sizeof(b) - pre - 3);
+        memcpy(b + pre, t, (size_t)(n - pre));
+    }
     b[n++] = '\r';
     b[n++] = '\n';
     AcquireSRWLockExclusive(&g_logLock);

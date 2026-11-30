@@ -1,5 +1,6 @@
 // user #22389: Practice stats, game side. Included by training.c after boss_vitals_game.h; PstTick runs on the game thread (h_pump, after BvTick).
 // Decisions: practice_stats.h. Menu: Boss Rematch practice_stats_menu.h (Practice > Player page and the Boss pages).
+static const char* ScnLogName(unsigned itemId);  // TASK #148001: soul_core_swap_game.h, cached core name for log lines
 // Levers (notes/practice-stats-22389.md has the evidence table):
 //   Player infinite Ki : player status st = [player+0x3A0]. The game's own Player::RecoverStamina binding (23AACA4, slot 397EA60) does
 //                        GetPlayer 20A914(0) -> 5FB5C8([p+0x3A0]+0x98): cur +0x14 = max +0x18, i.e. st+0xAC = st+0xB0 (PROVEN, disasm). Same raw write
@@ -16,7 +17,8 @@
 static volatile LONG g_pst_logs; static DWORD g_pst_t; static int g_pst_kiFail, g_pst_kiSeen; static int g_pst_drainOn[N3T_SLOTS];
 static void PstLog(const char* fmt, ...) { if (InterlockedIncrement(&g_pst_logs) > 200) return; char m[400]; va_list ap; va_start(ap, fmt); vsnprintf(m, sizeof m, fmt, ap); va_end(ap); Log("%s", m); }
 static const char* PstKey(int what) {
-    if (what == PS_SOUL_DMG) return "SoulCoreDamagePct";  // TASK #136492
+    if (what == PS_SOUL_DMG) return "SoulCoreDamagePct";  // TASK #136492 (since TASK #148044: summons; transforms use the next key)
+    if (what == PS_SOUL_DMG_TF) return "SoulCoreTransformDamagePct";  // TASK #148044
     if (what == PS_PLAYER_INF_SOUL) return "PlayerInfiniteSoulCore";  // pc #57367 (before the PS_FRAME_PROW.. table: it is past that range)
     if (what == PS_FRAME_STYLE) return "FrameMeterStyle";
     if (what == PS_FRAME_SIZE) return "FrameMeterRingSize";
@@ -366,19 +368,19 @@ static __attribute__((noinline)) void PstPlayerSoul(int fix) {
             if (!id || id != *(const uint16_t*)(r + 2)) { g_soul_have[i] = 0; continue; }
             volatile uint32_t* cnt = (volatile uint32_t*)(r + 4); const uint32_t c = *cnt;
             for (int k = 0; k < g_soul_nmin && fix; ++k)
-                if (g_soul_min_id[k] == id && c < g_soul_min_n[k]) { *cnt = g_soul_min_n[k]; PstLog("PRACTICE soul core floor: item 0x%X slot %d count %u -> %u (SoulCoreMin)", id, i, c, g_soul_min_n[k]); }
+                if (g_soul_min_id[k] == id && c < g_soul_min_n[k]) { *cnt = g_soul_min_n[k]; PstLog("PRACTICE soul core floor: item 0x%X %s slot %d count %u -> %u (SoulCoreMin)", id, ScnLogName(id), i, c, g_soul_min_n[k]); }
             int known = 0;  // human #58313: in ninja style the throw act 0x28FD lasts one frame (-> 0x82A) and the poll misses it; an item
             for (int k = 0; k < g_soul_nknown; ++k) if (g_soul_known[k] == id) { known = 1; break; }  // already put back once is a soul core
             if ((seal || known) && g_soul_have[i] && g_soul_prev[i] == c + 1 && c + 1 <= 99) {
                 if (!known && g_soul_nknown < 32) g_soul_known[g_soul_nknown++] = id;
                 InterlockedIncrement(&g_soul_uses);
                 if (!fix) { g_soul_prev[i] = c; g_soul_drop[i] = 0; continue; }
-                *cnt = g_soul_prev[i]; PstLog("PRACTICE infinite soul core: item 0x%X slot %d count %u -> %u (%s, put back)", id, i, c, g_soul_prev[i], seal ? "used in the seal throw" : "known soul core"); continue; }
+                *cnt = g_soul_prev[i]; PstLog("PRACTICE infinite soul core: item 0x%X %s slot %d count %u -> %u (%s, put back)", id, ScnLogName(id), i, c, g_soul_prev[i], seal ? "used in the seal throw" : "known soul core"); continue; }
             if (seal && g_soul_have[i] && g_soul_drop[i] && now - g_soul_drop[i] < 1500 && g_soul_dropc[i] == c && c + 1 <= 99) {
                 InterlockedIncrement(&g_soul_uses);
                 if (!fix) { g_soul_drop[i] = 0; if (g_soul_nknown < 32 && !known) g_soul_known[g_soul_nknown++] = id; g_soul_prev[i] = c; continue; }
                 *cnt = c + 1; g_soul_drop[i] = 0; if (g_soul_nknown < 32 && !known) g_soul_known[g_soul_nknown++] = id;
-                PstLog("PRACTICE infinite soul core: item 0x%X slot %d count %u -> %u (used just before the form start, put back)", id, i, c, c + 1);
+                PstLog("PRACTICE infinite soul core: item 0x%X %s slot %d count %u -> %u (used just before the form start, put back)", id, ScnLogName(id), i, c, c + 1);
                 g_soul_prev[i] = c + 1; continue; }
             if (g_soul_have[i] && g_soul_prev[i] == c + 1) { g_soul_drop[i] = now ? now : 1; g_soul_dropc[i] = c; }  // human #60993
             g_soul_prev[i] = c; g_soul_have[i] = 1;
@@ -615,7 +617,7 @@ static void PstTick(void) {
     }
     if (g_pst.v[PS_PLAYER_INF_SOUL] || g_cfg_sm) PstPlayerSoul(g_pst.v[PS_PLAYER_INF_SOUL] != 0);  // pc #57367: everywhere (+ #126913 style meter, read only)
     else memset(g_soul_have, 0, sizeof g_soul_have);
-    if (g_pst.v[PS_SOUL_DMG] != 100 && !g_hpdmg_hooked) HpDmgHookInstall("soul core damage (TASK #136492)");  // everywhere, like infinite soul core
+    if ((g_pst.v[PS_SOUL_DMG] != 100 || g_pst.v[PS_SOUL_DMG_TF] != 100) && !g_hpdmg_hooked) HpDmgHookInstall("soul core damage (TASK #136492)");  // everywhere, like infinite soul core
     if (!live) { memset(g_pst_hb, 0, sizeof g_pst_hb); memset(g_kl, 0, sizeof g_kl); return; }  // user #22918: no session and no Training boss = nothing held (no actor left to touch)
     if ((g_pst.v[PS_DMG_DEALT] != 100 || g_pst.v[PS_DMG_TAKEN] != 100) && !g_hpdmg_hooked) HpDmgHookInstall("damage multipliers (#22389)");
     if (g_pst.v[PS_BOSS_SPEED] != 100 || g_pst.v[PS_PLAYER_SPEED] != 100) PstSpdHookInstall();
@@ -660,7 +662,7 @@ N3T_API int Nioh3Training_PracticeStatSet(int what, int value, int persist) {
         if (!v) g_pst.v[PS_KI_WINDOW] = 0;
     }
     if (what == PS_PLAYER_INF_KI) g_pst_kiFail = 0, g_pst_kiSeen = 0;
-    if (what == PS_DMG_DEALT || what == PS_DMG_TAKEN || what == PS_SOUL_DMG) InterlockedExchange(&g_pst_dmg_logs, 0);
+    if (what == PS_DMG_DEALT || what == PS_DMG_TAKEN || what == PS_SOUL_DMG || what == PS_SOUL_DMG_TF) InterlockedExchange(&g_pst_dmg_logs, 0);
     if (what == PS_KI_DEALT || what == PS_ONE_HIT_KI) InterlockedExchange(&g_pst_ki_logs, 0);
     if (what == PS_BOSS_KI_DRAIN) for (int s = 0; s < N3T_SLOTS; ++s) g_pst_drainOn[s] = 0;
     if (what == PS_BOSS_SPEED || what == PS_PLAYER_SPEED) InterlockedExchange(&g_pst_spd_logs, 0);

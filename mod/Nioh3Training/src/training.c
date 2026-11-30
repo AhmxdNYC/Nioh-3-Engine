@@ -5752,22 +5752,22 @@ static int PstSoulActor(uint64_t atk) {
     return f && atk ? f(atk) : 0;
 }
 static __attribute__((noinline)) int PstDmgScale(uint64_t hp, int dmg, uint64_t hit) {
-    const int dealt = g_pst.v[PS_DMG_DEALT], boss = g_pst.v[PS_DMG_TAKEN], soul = g_pst.v[PS_SOUL_DMG];
+    const int dealt = g_pst.v[PS_DMG_DEALT], boss = g_pst.v[PS_DMG_TAKEN], soul = g_pst.v[PS_SOUL_DMG], soulTf = g_pst.v[PS_SOUL_DMG_TF];  // TASK #148044: summons / transformations
     const int practice = g_pst_live && (dealt != 100 || boss != 100);  // 'Damage I deal' / 'Boss damage' stay Practice-only
-    if ((!practice && soul == 100) || dmg <= 0 || !hp || !hit || !g_pst_atk_ok) return dmg;
+    if ((!practice && soul == 100 && soulTf == 100) || dmg <= 0 || !hp || !hit || !g_pst_atk_ok) return dmg;
     uint64_t me = PlayerChar(), st = 0; if (me) Rd64(me + 0x3A0, &st);
     const uint64_t atk = ((uint64_t (*)(uint64_t))(B + Grva(0x325F40)))(hit);
     const int atkPlayer = me && atk == me, vicPlayer = st && st + 0x38 == hp;
     const int atkBoss = practice && !atkPlayer && PstIsBossActor(atk);
     int pct = practice ? PstDmgPct(atkPlayer, atkBoss, vicPlayer, dealt, boss) : 100, atkSoul = 0;
-    if (soul != 100 && me && atk && !atkPlayer && !vicPlayer) {  // TASK #136492: a soul-core yokai's hit (live: not the player's own hit)
+    if ((soul != 100 || soulTf != 100) && me && atk && !atkPlayer && !vicPlayer) {  // TASK #136492: a soul-core yokai's hit (live: not the player's own hit)
         const int tm = ActorTeam(me);
-        atkSoul = tm != -999 && ActorTeam(atk) == tm && PstSoulActor(atk);
-        if (atkSoul) pct = PstSoulDmgPct(1, vicPlayer, soul);
+        atkSoul = tm != -999 && ActorTeam(atk) == tm ? PstSoulActor(atk) : 0;  // 2 = Soul Transformation form, 1 = summon (TASK #148044)
+        if (atkSoul) pct = PstSoulDmgPct(1, vicPlayer, atkSoul == 2 ? soulTf : soul);
         else if (tm != -999 && ActorTeam(atk) == tm && InterlockedIncrement(&g_pst_dmg_logs) <= 30) Log("SOULDMG: ally hit %d by %p is not a soul-core yokai (Boss Rematch list): unscaled", dmg, (void*)atk);
     }
     const int r = PstScaleDmg(dmg, pct);
-    if (r != dmg && InterlockedIncrement(&g_pst_dmg_logs) <= 30) Log("PRACTICE damage x%d.%02d: %s hit %d -> %d (attacker %p)", pct / 100, pct % 100, atkSoul ? "soul core yokai deals" : atkPlayer ? "player deals" : "boss deals", dmg, r, (void*)atk);
+    if (r != dmg && InterlockedIncrement(&g_pst_dmg_logs) <= 30) Log("PRACTICE damage x%d.%02d: %s hit %d -> %d (attacker %p)", pct / 100, pct % 100, atkSoul == 2 ? "soul core transformation deals" : atkSoul ? "soul core summon deals" : atkPlayer ? "player deals" : "boss deals", dmg, r, (void*)atk);
     return r;
 }
 static void FmIfHpLog(uint64_t hp, int raw, int scaled, int applied, uint64_t hit);  // #35391 frame_meter_game.h (IFrameProbe)

@@ -57,14 +57,14 @@ int main(void) {
     assert(!PstPlayerKiRefill(0, 10, 100) && PstPlayerKiRefill(1, 10, 100) && !PstPlayerKiRefill(1, 100, 100) && !PstPlayerKiRefill(1, 99.8f, 100));
     assert(!PstPlayerKiRefill(1, 0, 0) && !PstPlayerKiRefill(1, 0, 1e9f) && !PstPlayerKiRefill(1, 0, -5));  // garbage read: no write
     // boss speed + infinite ninjutsu
-    assert(c.v[PS_BOSS_SPEED] == 100 && c.v[PS_PLAYER_INF_NIN] == 0 && PS_N == 37);
+    assert(c.v[PS_BOSS_SPEED] == 100 && c.v[PS_PLAYER_INF_NIN] == 0 && PS_N == 38);
     assert(PstClamp(PS_BOSS_SPEED, 0) == 10 && PstClamp(PS_BOSS_SPEED, 999) == 300 && PstClamp(PS_PLAYER_INF_NIN, 7) == 1);
     assert(PstStep(PS_BOSS_SPEED, 100, 1) == 125 && PstStep(PS_BOSS_SPEED, 100, -1) == 75 && PstStep(PS_BOSS_SPEED, 10, -1) == 10 && PstStep(PS_BOSS_SPEED, 300, 1) == 300);
     assert(PstStep(PS_PLAYER_INF_NIN, 0, 0) == 1 && PstStep(PS_PLAYER_INF_NIN, 1, 0) == 0);
     assert(PstSpeedScale(100, 1.0f) == 1.0f && PstSpeedScale(50, 1.0f) == 0.5f && PstSpeedScale(200, 0.75f) == 1.5f);
     assert(PstSpeedScale(50, 0.0f) == 0.0f /* hit-stop stays 0 */ && PstSpeedScale(50, -1.0f) == -1.0f && PstSpeedScale(50, 1e9f) == 1e9f);
     assert(PstNinjutsuFill(1, 10, 100) && !PstNinjutsuFill(0, 10, 100) && !PstNinjutsuFill(1, 100, 100) && !PstNinjutsuFill(1, 0, 0) && !PstNinjutsuFill(1, 0, 1e9f));
-    assert(c.v[PS_PLAYER_SPEED] == 100 && PS_N == 37 && PstClamp(PS_PLAYER_SPEED, 0) == 10 && PstClamp(PS_PLAYER_SPEED, 999) == 300);
+    assert(c.v[PS_PLAYER_SPEED] == 100 && PS_N == 38 && PstClamp(PS_PLAYER_SPEED, 0) == 10 && PstClamp(PS_PLAYER_SPEED, 999) == 300);
     // pc #57367 infinite soul cores: an OFF-by-default 0/1 toggle
     assert(PS_PLAYER_INF_SOUL == 35 && c.v[PS_PLAYER_INF_SOUL] == 0 && PstIsToggle(PS_PLAYER_INF_SOUL) && PstClamp(PS_PLAYER_INF_SOUL, 5) == 1 && PstStep(PS_PLAYER_INF_SOUL, 0, 0) == 1);
     assert(PstStep(PS_PLAYER_SPEED, 100, 1) == 125 && PstStep(PS_PLAYER_SPEED, 100, -1) == 75 && PstStep(PS_PLAYER_SPEED, 300, 1) == 300);
@@ -74,6 +74,10 @@ int main(void) {
     /* TASK #136492: Soul core damage = a soul-core yokai hit on anyone but the player; default 100, 10..1000 */
     assert(PstSoulDmgPct(1, 0, 300) == 300 && PstSoulDmgPct(1, 1, 300) == 100 && PstSoulDmgPct(0, 0, 300) == 100);
     assert(PstDefault(PS_SOUL_DMG) == 200 && PstClamp(PS_SOUL_DMG, 0) == 10 && PstClamp(PS_SOUL_DMG, 5000) == 1000 && !PstIsToggle(PS_SOUL_DMG));
+    // TASK #148044: transformations get their own value, default 4x; 400 is a slider stop (300 -> 400 -> 500)
+    assert(PS_SOUL_DMG_TF == 37 && PstDefault(PS_SOUL_DMG_TF) == 400 && PstClamp(PS_SOUL_DMG_TF, 0) == 10 && PstClamp(PS_SOUL_DMG_TF, 5000) == 1000 && !PstIsToggle(PS_SOUL_DMG_TF));
+    assert(PstStep(PS_SOUL_DMG_TF, 300, 1) == 400 && PstStep(PS_SOUL_DMG_TF, 400, 1) == 500 && PstStep(PS_SOUL_DMG_TF, 400, -1) == 300);
+    assert(PstSoulDmgPct(1, 0, 400) == 400 && PstSoulDmgPct(1, 1, 400) == 100 && PstSoulDmgPct(0, 0, 400) == 100);
     assert(PstDmgPct(1, 0, 1, 200, 50) == 100 /* the player hurting itself */ && PstDmgPct(1, 1, 0, 200, 0) == 200 /* player wins */);
     assert(PstScaleDmg(400, PstDmgPct(0, 1, 1, 100, 0)) == 0 && PstScaleDmg(400, PstDmgPct(1, 0, 0, 10, 100)) == 40);
     // frame meter toggle (default OFF)

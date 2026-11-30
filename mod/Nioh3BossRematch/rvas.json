@@ -33,6 +33,15 @@
    ]
   },
   {
+   "rva": "0xCC87D",
+   "kind": "code",
+   "pattern": "4C 8B B4 24 00 01 00 00 0F 85 ?? ??",
+   "offset": 0,
+   "used_in": [
+    "bosslog.cpp"
+   ]
+  },
+  {
    "rva": "0xEFC30",
    "kind": "code",
    "pattern": "48 8B C4 48 89 58 10 55 56 57 48 8B",
@@ -936,6 +945,33 @@
    ]
   },
   {
+   "rva": "0x1182160",
+   "kind": "code",
+   "pattern": "C1 E2 04 44 8B C9 41 83 E1 0F 44 89 44 24 24 44 0B CA 44 89 4C 24 20 41 83 E1 F0",
+   "offset": 0,
+   "used_in": [
+    "bosslog.cpp"
+   ]
+  },
+  {
+   "rva": "0x1182199",
+   "kind": "code",
+   "pattern": "23 7E 5D 03 41 03 D1 81 E2 FF 0F 00 00 48 03 D2 48 8B 40 10",
+   "offset": 0,
+   "used_in": [
+    "bosslog.cpp"
+   ]
+  },
+  {
+   "rva": "0x118219D",
+   "kind": "code",
+   "pattern": "41 03 D1 81 E2 FF 0F 00 00 48 03 D2 48 8B 40 10 48 8B 04 D0",
+   "offset": 0,
+   "used_in": [
+    "bosslog.cpp"
+   ]
+  },
+  {
    "rva": "0x19D37F0",
    "kind": "code",
    "pattern": "38 50 08 74 09 48 83 C0 10 E9 ?? ??",
@@ -1057,6 +1093,24 @@
    "rva": "0x208B0E1",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 48 8B 8C 24 10 01 00 00 48 33 CC E8 ?? ?? ?? ?? 4C 8D 9C 24 20 01 00 00 49 8B 5B 18 49 8B 73 20 49 8B 7B 28 49 8B E3",
+   "offset": 0,
+   "used_in": [
+    "bosslog.cpp"
+   ]
+  },
+  {
+   "rva": "0x20D4F28",
+   "kind": "code",
+   "pattern": "48 83 EC 28 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 12 E8 ?? ?? ?? ?? 48 85 C0 74 08 48 8B C8 E8 ?? ?? ?? ?? 48 83 C4 28 C3 CC 48 89 5C 24",
+   "offset": 0,
+   "used_in": [
+    "bosslog.cpp"
+   ]
+  },
+  {
+   "rva": "0x20DD72C",
+   "kind": "code",
+   "pattern": "48 83 EC 28 48 8B D1 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 12 E8",
    "offset": 0,
    "used_in": [
     "bosslog.cpp"
@@ -1274,6 +1328,20 @@
    "insn_len": 7,
    "addend": 0,
    "what": "cmp qword ptr [rip + 0x4310fce], r15",
+   "used_in": [
+    "bosslog.cpp"
+   ]
+  },
+  {
+   "rva": "0x47452E0",
+   "kind": "global",
+   "pattern": "48 8B 0D ?? ?? ?? ?? 45 33 C0 48 81 C1 48 59 00 00 48 8B D0 E8 ?? ?? ?? ?? 4C 8B F0",
+   "offset": 0,
+   "anchor": "0xAE41E",
+   "disp_off": 3,
+   "insn_len": 7,
+   "addend": 0,
+   "what": "mov rcx, qword ptr [rip + 0x4696ebb]",
    "used_in": [
     "bosslog.cpp"
    ]

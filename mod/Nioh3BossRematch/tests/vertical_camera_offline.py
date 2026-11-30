@@ -17,6 +17,7 @@ void Log(const char*,...){}
 ULONGLONG ms=100;ULONGLONG TestMs(){return ms;}
 #define GetTickCount64 TestMs
 std::atomic<int> g_cameraFollowVertical{1};
+std::atomic<int> g_cameraOnYokai{1};std::atomic<float> g_cameraSizeMax{3.f};float FormDrawnSize(uint64_t){return 0.f;}uint64_t g_soulSession=0;uint64_t g_base=0;inline uint32_t Grva(uint32_t){return 0;}double Now(){return ms/1000.0;}
 struct {uint64_t owner=123,seal=456;double capT=1;}g_fh4;
 struct {uint64_t actorGlobal=1;}g_fhEnd;
 float player[4]={10,100,20,1},seal[4]={30,100,40,1};bool valid=true;int writes=0,reads=0;uint32_t actorKey=0x12340;uint64_t actorRoot=0x123456;bool failPosition=false;

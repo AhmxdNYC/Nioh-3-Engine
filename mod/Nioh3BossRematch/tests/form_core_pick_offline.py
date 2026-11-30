@@ -52,6 +52,8 @@ int menuGate=0;int PickMenuGate(){return menuGate;}  // TASK #145294: EngineFix 
 bool formActive=false;bool PickFormActive(){return formActive;}
 bool ghostAlive=false;bool PickGhostAlive(){return ghostAlive;}
 void PickEquipmentTick(){} // live reads are tested independently; model delayed worker completion here
+int FormCoreCallGet(uint32_t id); bool FormCoreMoved(uint32_t id);  // TASK #146237: the press log reads the overlay tag (defined in the api/moved slices)
+std::atomic<float> g_ftMul{0}, g_afterHitMul{3.f}, g_fastPlayerMul{2.f}; std::atomic<int> g_fastSpeed{0}, g_formShrink{1}, g_formShrinkPct{30}, g_formHugePct{15}, g_sealHitsData{1};  // TASK #146237 press-log value stubs
 '''
 ui = r'''
 bool SoulCoreForms(bool* hooked){if(hooked)*hooked=true;return g_scForms.load();}

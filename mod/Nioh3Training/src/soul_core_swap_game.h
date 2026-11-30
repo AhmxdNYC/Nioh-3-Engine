@@ -20,6 +20,8 @@ static volatile LONG g_scw_seq;          // bumped when a request finishes
 static uint16_t g_scw_ids[SCW_MAX_IDS];  // soul core item ids from the item master (immutable game data, built once)
 static int g_scw_nids;
 static volatile LONG g_scw_ids_done;
+static void ScnPrefetchTick(void);  // TASK #148001: game-thread name prefetch (defined with the name cache below)
+static const char* ScnLogName(unsigned itemId);  // TASK #148001: cached core name for log lines (defined with the name cache below)
 static volatile LONG g_scw_want;         // the menu has asked for the state once: the game thread may read the item master
 static DWORD g_scw_ids_t;
 static SRWLOCK g_scw_lock = SRWLOCK_INIT;
@@ -154,8 +156,8 @@ static __attribute__((noinline)) int ScwApply(int slot, uint32_t idx, const uint
         *stage = 7; ((ScwSndFn)(B + Grva(0x34EDF8)))(0xF53E7B0Cu, 0);
         *(volatile uint8_t*)(B + Grva(0x45C6F2F)) = 1;
         *stage = SCW_DONE;
-        Log("SOULCORE swap: slot %d old idx %d -> idx %u (item %X), shortcut %d", slot, slots[slot] == SCW_EMPTY ? -1 : (int)slots[slot], idx,
-            (unsigned)*(volatile uint16_t*)rec, sc);
+        Log("SOULCORE swap: slot %d old idx %d -> idx %u (item %X %s), shortcut %d", slot, slots[slot] == SCW_EMPTY ? -1 : (int)slots[slot], idx,
+            (unsigned)*(volatile uint16_t*)rec, ScnLogName((unsigned)*(volatile uint16_t*)rec), sc);
     } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SOULCORE swap: fault %08lX at stage %d", GetExceptionCode(), *stage); return SCW_FAULT; }
     return SCW_DONE;
 }
@@ -315,13 +317,14 @@ static int ScwRunItem(int slot, uint16_t itemId, int* stage) {
         if (!Rd64(inv + SCW_COUNT_OFF, &cnt) || cnt > SCW_MAX_INV) return SCW_NO_ADD;
         found = ScwFindItem(inv, cnt, itemId, &idx);
         if (found <= 0) return SCW_NO_ADD;
-        Log("SOULCORE swap: added item %X (was not owned) at idx %u, then the shrine equip", itemId, idx);
+        Log("SOULCORE swap: added item %X %s (was not owned) at idx %u, then the shrine equip", itemId, ScnLogName(itemId), idx);
         for (int s = 0; s < SCW_NSLOT; ++s) if (!ScwRd32((uintptr_t)(inv + SCW_SLOTS_OFF + 4u * s), &slots[s])) return SCW_NO_GAME;
     }
     return g_scw_yang_only ? ScwApplyYang(slot, idx, slots, stage) : ScwApplyUsable(slot, idx, slots, stage);
 }
 static void ScwTick(void) {  // game thread (pump)
-    if (g_scw_want && !g_scw_ids_done) { const DWORD now = GetTickCount(); if (!g_scw_ids_t || now - g_scw_ids_t > 2000) { g_scw_ids_t = now ? now : 1; ScwBuildIds(); } }
+    if (!g_scw_ids_done) { const DWORD now = GetTickCount(); if (!g_scw_ids_t || now - g_scw_ids_t > 2000) { g_scw_ids_t = now ? now : 1; ScwBuildIds(); } }
+    ScnPrefetchTick();  // TASK #148001
     if (!g_scw_req) return;
     const int slot = (int)g_scw_slot; const uint32_t idx = (uint32_t)g_scw_idx;
     int stage = 0;
@@ -399,7 +402,7 @@ N3T_API int Nioh3Training_SoulCoreEquipItem(int slot, int itemId) {
     InterlockedExchange(&g_scw_by_item, 1); InterlockedExchange(&g_scw_yang_only, 0);
     InterlockedExchange(&g_scw_result, SCW_PENDING);
     InterlockedExchange(&g_scw_req, 1);
-    Log("SOULCORE swap: menu asks slot %d item %X (human #136123)", slot, itemId);
+    Log("SOULCORE swap: menu asks slot %d item %X %s (human #136123)", slot, itemId, ScnLogName(itemId));
     return 1;
 }
 // human #143767: F2's equip by item id, Yang slots 0-1 only (no Yin slot / d-pad fallback; such a core is refused). 1 queued, 0 busy, -1 n/a.
@@ -411,7 +414,7 @@ N3T_API int Nioh3Training_SoulCoreEquipItemYang(int slot, int itemId) {
     InterlockedExchange(&g_scw_by_item, 1); InterlockedExchange(&g_scw_yang_only, 1);
     InterlockedExchange(&g_scw_result, SCW_PENDING);
     InterlockedExchange(&g_scw_req, 1);
-    Log("SOULCORE swap: F2 asks Yang slot %d item %X (human #143767)", slot, itemId);
+    Log("SOULCORE swap: F2 asks Yang slot %d item %X %s (human #143767)", slot, itemId, ScnLogName(itemId));
     return 1;
 }
 
@@ -434,9 +437,32 @@ static __attribute__((noinline)) int ScnGameText(uint32_t nid, uint16_t* w, int 
 }
 #define SCN_CACHE 256
 static SRWLOCK g_scn_lock = SRWLOCK_INIT;
-static struct { uint16_t id; int8_t state; char name[48]; } g_scn[SCN_CACHE];  // state 1 = named, -1 = no name in the game data
+static struct { uint16_t id; int8_t state; uint32_t spawn; char name[48]; } g_scn[SCN_CACHE];  // state 1 = named, -1 = no name in the game data
 static int g_scn_n, g_scn_chr = -2;  // character table GameData offset; -2 = not searched, -1 = searched, not found
 static DWORD g_scn_retry;
+static int g_scn_pre;  // TASK #148001: next g_scw_ids index the game-thread prefetch resolves (== g_scw_nids: all done)
+// caller holds g_scn_lock exclusive. 1 = named, 0 = no name (definite: *definite = 1) or not readable yet. Reads game tables + text.
+static int ScnResolveLocked(uint16_t itemId, char* name, uint32_t* spawnOut, int* definite) {
+    uint64_t gd = 0; ScnTable it, sc, ch; int got = 0; *definite = 0; *spawnOut = 0; name[0] = 0;
+    if (Rd64(B + Grva(0x45B9E30), &gd) && gd > 0x10000ull && ScnTableAt(ScnGameRead, 0, gd, 0x68, &it) && ScnTableAt(ScnGameRead, 0, gd, 0x118, &sc)) {
+        const uint32_t spawn = ScnSpawnId(ScnGameRead, 0, &it, &sc, itemId);
+        *spawnOut = spawn;
+        if (!spawn) *definite = 1;  // not a mapped core in this game's tables
+        else {
+            if (g_scn_chr == -2) {
+                g_scn_chr = ScnFindChr(ScnGameRead, 0, gd, spawn);
+                Log("SOULCORE name: character table at GameData+0x%X (core %X spawn %X, TASK #137305)", g_scn_chr, itemId, spawn);
+            }
+            uint32_t nid = 0;
+            if (g_scn_chr >= 0 && ScnTableAt(ScnGameRead, 0, gd, (uint32_t)g_scn_chr, &ch)) nid = ScnNameInChr(ScnGameRead, 0, &ch, spawn);
+            uint16_t w[96];
+            if (nid && ScnGameText(nid, w, 96) && ScnAscii(w, 96, name, 48)) got = 1;
+            *definite = g_scn_chr >= 0 && (got || !nid);  // a text miss may only be the language not loaded yet: retry later
+            Log("SOULCORE name: core %X spawn %X name id %u -> %s", itemId, spawn, nid, got ? name : "(none)");
+        }
+    }
+    return got;
+}
 // 1 = out holds the yokai's name (ASCII), 0 = not known (yet): the caller shows 'Core <id>'.
 N3T_API int Nioh3Training_SoulCoreName(int itemId, char* out, int cap) {
     if (!out || cap < 2 || itemId <= 0 || itemId >= 0xFFFF) return 0;
@@ -455,27 +481,52 @@ N3T_API int Nioh3Training_SoulCoreName(int itemId, char* out, int cap) {
         if (g_scn[i].state > 0) { snprintf(out, (size_t)cap, "%s", g_scn[i].name); got = 1; }
         ReleaseSRWLockExclusive(&g_scn_lock); return got;
     }
-    uint64_t gd = 0; ScnTable it, sc, ch; int definite = 0; char name[48] = {0};
-    if (Rd64(B + Grva(0x45B9E30), &gd) && gd > 0x10000ull && ScnTableAt(ScnGameRead, 0, gd, 0x68, &it) && ScnTableAt(ScnGameRead, 0, gd, 0x118, &sc)) {
-        const uint32_t spawn = ScnSpawnId(ScnGameRead, 0, &it, &sc, (uint16_t)itemId);
-        if (!spawn) definite = 1;  // not a mapped core in this game's tables
-        else {
-            if (g_scn_chr == -2) {
-                g_scn_chr = ScnFindChr(ScnGameRead, 0, gd, spawn);
-                Log("SOULCORE name: character table at GameData+0x%X (core %X spawn %X, TASK #137305)", g_scn_chr, itemId, spawn);
-            }
-            uint32_t nid = 0;
-            if (g_scn_chr >= 0 && ScnTableAt(ScnGameRead, 0, gd, (uint32_t)g_scn_chr, &ch)) nid = ScnNameInChr(ScnGameRead, 0, &ch, spawn);
-            uint16_t w[96];
-            if (nid && ScnGameText(nid, w, 96) && ScnAscii(w, 96, name, (int)sizeof name)) got = 1;
-            definite = g_scn_chr >= 0 && (got || !nid);  // a text miss may only be the language not loaded yet: retry later
-            Log("SOULCORE name: core %X spawn %X name id %u -> %s", itemId, spawn, nid, got ? name : "(none)");
-        }
-    }
+    char name[48]; uint32_t spawn = 0; int definite = 0;
+    got = ScnResolveLocked((uint16_t)itemId, name, &spawn, &definite);
     if ((got || definite) && g_scn_n < SCN_CACHE) {
-        g_scn[g_scn_n].id = (uint16_t)itemId; g_scn[g_scn_n].state = got ? 1 : -1; memcpy(g_scn[g_scn_n].name, name, sizeof name); ++g_scn_n;
+        g_scn[g_scn_n].id = (uint16_t)itemId; g_scn[g_scn_n].state = got ? 1 : -1; g_scn[g_scn_n].spawn = spawn; memcpy(g_scn[g_scn_n].name, name, sizeof name); ++g_scn_n;
     } else g_scn_retry = now ? now : 1;
     ReleaseSRWLockExclusive(&g_scn_lock);
     if (got) snprintf(out, (size_t)cap, "%s", name);
     return got;
+}
+// TASK #148001 (human #147989 'talk about soul cores by names, not ids'): game thread (ScwTick), a few cores per tick after the item master
+// id list is built, so every core's name is cached before log lines ask for it. No-op once all ids are done.
+static void ScnPrefetchTick(void) {
+    if (!g_scw_ids_done || g_scn_pre >= g_scw_nids || !ScwResolved()) return;
+    const DWORD now = GetTickCount();
+    if (g_scn_retry && now - g_scn_retry < 2000) return;
+    AcquireSRWLockExclusive(&g_scn_lock);
+    for (int k = 0; k < 8 && g_scn_pre < g_scw_nids; ++k) {
+        const uint16_t id = g_scw_ids[g_scn_pre];
+        int have = 0;
+        for (int i = 0; i < g_scn_n; ++i) if (g_scn[i].id == id) { have = 1; break; }
+        if (have) { ++g_scn_pre; continue; }
+        char name[48]; uint32_t spawn = 0; int definite = 0;
+        const int got = ScnResolveLocked(id, name, &spawn, &definite);
+        if (!(got || definite)) { g_scn_retry = now ? now : 1; break; }  // text or table not ready: same core again in 2 s
+        if (g_scn_n < SCN_CACHE) { g_scn[g_scn_n].id = id; g_scn[g_scn_n].state = got ? 1 : -1; g_scn[g_scn_n].spawn = spawn; memcpy(g_scn[g_scn_n].name, name, sizeof name); ++g_scn_n; }
+        ++g_scn_pre;
+    }
+    if (g_scn_pre >= g_scw_nids) Log("SOULCORE name: %d of %d soul core names cached for the logs (TASK #148001)", g_scn_n, g_scw_nids);
+    ReleaseSRWLockExclusive(&g_scn_lock);
+}
+// TASK #148001: cache only, any thread (log lines), never reads game memory. bySpawn 1 = id is the seal's spawn character id (BR's 'core'
+// in form lines), 0 = soul core item id. 1 = out holds the name.
+N3T_API int Nioh3Training_SoulCoreNameCached(unsigned id, int bySpawn, char* out, int cap) {
+    if (!out || cap < 2 || !id) return 0;
+    out[0] = 0;
+    int got = 0;
+    AcquireSRWLockShared(&g_scn_lock);
+    for (int i = 0; i < g_scn_n; ++i)
+        if (g_scn[i].state > 0 && (bySpawn ? g_scn[i].spawn == id : g_scn[i].id == id)) { snprintf(out, (size_t)cap, "%s", g_scn[i].name); got = 1; break; }
+    ReleaseSRWLockShared(&g_scn_lock);
+    return got;
+}
+// log helper: 'Name' or '?' (not cached yet). 4 rotating buffers, so one log line may name up to 4 cores.
+static const char* ScnLogName(unsigned itemId) {
+    static __declspec(thread) char buf[4][48]; static __declspec(thread) int k;
+    char* o = buf[k++ & 3];
+    if (!Nioh3Training_SoulCoreNameCached(itemId, 0, o, 48)) snprintf(o, 48, "?");
+    return o;
 }

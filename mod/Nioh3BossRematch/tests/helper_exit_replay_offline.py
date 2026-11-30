@@ -125,7 +125,10 @@ int main(){
         same = lambda a, b: abs(a[0] - b[0]) < 1e-6 and a[1:] == b[1:]
         body = f['body']  # TASK #137052: spawned before the form began = body part, never a helper exit
         if helper_only and not body:
-            last = f['bursts'][-1][0]
+            # TASK #146170 (human #145059/#146168: de-transform after throwing the final hitbox, the projectile may stay active): every
+            # helper burst in these forms comes from one thrown helper, so use 2 ends at its FIRST burst + 150 ms (the learned 1 thrown
+            # helper is out), not at its last hit. Replaces the #141682 baseline (last helper burst).
+            last = f['bursts'][0][0]
             # use 1 plays in full (flag not learned yet) and learns; use 2 ends at the LAST helper burst + 150 ms, helper visible, seal at form speed.
             # TASK #141682 re-baseline: #140119 (136d0921, helper exit only once the count is reached) + e21a9efb (hits up to the seal's despawn
             # raise the learned count) make use 2 wait for the whole attack. Live proof 11-27 (D:/nioh3-re/live-141572 survey log 07:58:07 and
@@ -136,7 +139,7 @@ int main(){
             ok = (same(n1, o1) and n1[2] == 0 and n2[0] > 0 and abs(n2[0] - (last + 0.150)) <= 0.035 and n2[1] == 0 and n2[2] == 1
                   and n2[3] == 0 and n1[3] == 1 and o1[3] == 1 and o2[3] == 1
                   and o1[0] >= n2[0] and o2[0] >= n2[0] and o2[2] == 0)  # rule off: never earlier than the helper exit
-            kind = 'full once, then at the last helper burst'
+            kind = 'full once, then at the first burst of the last thrown helper'
         else:
             ok = same(n1, o1) and same(n2, o2) and n1[2] == n2[2] == 0  # same() also compares the x2 tail flag: non-helper exits keep it
             kind = 'body part: unchanged' if helper_only else 'unchanged'

@@ -27,7 +27,7 @@ pre=r'''
 #include "seal_data_hits.h"
 #include "../../shared/hit_owner.h"  // TASK #142938
 std::map<std::wstring,std::wstring> ini;std::wstring writtenSection;std::map<std::wstring,std::wstring> legacyIni;
-std::wstring FakeKey(const wchar_t* section,const wchar_t* key){if(!wcsncmp(section,L"SealHitsFull",12))return std::wstring(L"F:")+section+L":"+key;return wcsncmp(section,L"SealHelperLast",14)?std::wstring(key):std::wstring(L"H:")+key;}
+std::wstring FakeKey(const wchar_t* section,const wchar_t* key){if(!wcsncmp(section,L"SealHelperSpawns",16))return std::wstring(L"P:")+key;if(!wcsncmp(section,L"SealHitsFull",12))return std::wstring(L"F:")+section+L":"+key;return wcsncmp(section,L"SealHelperLast",14)?std::wstring(key):std::wstring(L"H:")+key;}
 BOOL FakeWrite(const wchar_t* section,const wchar_t* key,const wchar_t* value,const wchar_t*){if(wcsncmp(section,L"SealHelperLast",14)&&wcsncmp(section,L"SealHitsFull",12))writtenSection=section;ini[FakeKey(section,key)]=value;return TRUE;}
 #define WritePrivateProfileStringW FakeWrite
 int IniInt(const wchar_t*,const wchar_t* key,int d){auto i=ini.find(key);return i==ini.end()?d:std::stoi(i->second);}
@@ -37,7 +37,10 @@ UINT FakeReadProfile(const wchar_t* section,const wchar_t* key,int d,const wchar
  auto& data=(!wcscmp(section,L"SealHits")||!wcscmp(section,L"SealHitsA")||!wcscmp(section,L"SealHitsA3")||!wcscmp(section,L"SealHits3")||!wcscmp(section,L"SealHitsA2")||!wcscmp(section,L"SealHits2")||!wcscmp(section,L"SealHitsA4")||!wcscmp(section,L"SealHits4"))?legacyIni:ini;
  auto i=data.find(FakeKey(section,key));return i==data.end()?d:std::stoi(i->second);
 }
-void Log(const char*,...){}
+#include <cstdarg>
+bool logOn=false;std::vector<std::string> logLines;  // TASK #147060: the live-end open-object diagnostic is checked by its log line
+void Log(const char* f,...){if(!logOn)return;char b[1200];va_list a;va_start(a,f);vsnprintf(b,sizeof b,f,a);va_end(a);logLines.push_back(b);}
+int LogHas(const char* a,const char* b=nullptr){int k=0;for(const auto& l:logLines)if(strstr(l.c_str(),a)&&(!b||strstr(l.c_str(),b)))++k;return k;}
 namespace bosslog {
 struct {uint64_t owner=0,seal=0;double started=0;} g_fh4;
 struct {double t=-100;} g_pressSnap;
@@ -50,6 +53,7 @@ SdhDurTable g_sealLastHit;int lastHitNotes=0;  // TASK #136328
 float SealMulNow();
 void SealLastHitNote(uint32_t sid,double lc,double bs,const char*){if(!sid||lc<=0||bs<0||lc<=bs)return;++lastHitNotes;g_sealLastHit.Note(sid,(int)((lc-bs)*1000.0),SealMulNow());}
 std::atomic<int> g_exitSettleMs{-1};SdhResult g_sdhLastRead;bool g_sdhLastReadOk=false;  // TASK #135803: settle off unless a case sets it
+std::atomic<int> g_sealLiveEnd{0};SdhLiveTab g_sdhLive;SdhQueue fakeQ;void SealQueueRead(uint64_t,SdhQueue& q){q=fakeQ;}bool g_sdhDumpAll=false;float SealHitFrame(uint64_t,float f){return f;}  // TASK #146322: these replays test the count rules (SealLiveEnd=0); seal_live_done_test covers the live rule
 int SealDataHits(uint64_t,uint32_t,char* d,size_t n){snprintf(d,n,"stub");return dataHits;}
 
 std::atomic<int> g_sehMode{0},g_ghostOn{1},g_coverOn{1},g_formSid{0},g_sieMode{2},g_exitAtLastHitMs{0},g_exitOnHelperMs{-1},g_lastHitGraceMs{50},g_exitLeadMs{600},g_sehAtk{1},g_sealEndMinMs{700},g_formMaxSec{20},g_exitSmokeAtMs{1450},g_sxfOn{0},g_ghostHideMs{0},g_revealMs{100},g_fhDelayMs{400},g_fccMs{250};
@@ -79,13 +83,17 @@ void SmokeFreezeTick(){}void SealExitReplayTick(){}void FxMuteTick(){}
 bool SealExitCore(uint32_t){return true;}int extraSmokes=0;int SealExitReplayQueue(uint64_t,uint64_t,bool append=false){if(append)++extraSmokes;else ++smokes;return 1;}
 '''+counts+r'''
 int SealHitsFor(uint32_t id){return hits<0?ReadLearnedHits(id):hits;}
-int tailPresent=1;uint64_t ActorTableGlobal(){return 1;}int FormHideSealPresent(uint64_t,uint64_t){return tailPresent;}
+int tailPresent=1;uint64_t ActorTableGlobal(){return 1;}int FormHideSealPresent(uint64_t,uint64_t){return tailPresent;}int ObjRegPresent(uint64_t,uint64_t){return tailPresent;}
 void SealExitReplayBegin(double){}void SealExitReplayBound(double){}void CoreTplBind(uint32_t,double){}
+void ScUseBind(uint32_t,int,bool,int,int,int){}void ScUseWant(int,bool){}void ScUseBurst(int,char,double){}void ScUseAfterHit(double){}void ScUseEnd(const char*,double){}  // TASK #146237 log-only hooks
 int SealQueueDespawn(uint64_t){++despawns;return 1;}void SealDeferRelease(const char*){++releases;}
 int SealExitFxSpawn(uint64_t){return 0;}void GhostHideSeal(uint64_t){++hidden;}
 std::vector<uint64_t> ghostActors;
 std::atomic<bool> g_ghostKeepSpeed{false};bool ghostKept=false;void PressGhostBegin(const std::vector<uint64_t>& a,bool){ghostActors=a;ghostKept=g_ghostKeepSpeed.load();}
+bool rowMode=false;int rowPower=0,rowHits=0;  // TASK #147060: hit record 0x30000 -> row 0x31000 (power, cap 1), hits done at H+0xE4
 template<class T>bool Rd(uint64_t a,T& v){
+ if(rowMode){if(a==0x30000){v=(T)0x31000;return true;}if(a==0x300E4){v=(T)rowHits;return true;}
+  if(a>=0x31000&&a<0x31100){v=(T)(a==0x31010?rowPower:a==0x31021?1:a==0x31008?20:a==0x3100A?40:0);return true;}}
  if(censusMode) for(const auto& c:census){
   if(a==c.first+8){v=(T)c.second;return true;}
   if(a==c.first+0xB0){v=(T)(censusBodies&&c.first<=0x21000?0:0x30000);return true;}
@@ -233,10 +241,11 @@ int main(){
   check(ini[L"H:60B86"]==(owner==456?L"0":L"1")); // #108189: owner of the last burst learned with the count
   start(-1,0,true,true,0x60B86);persistent=true;extraOwner=owner;
   if(owner!=456){g_sehKid[1]=owner;g_sehKidT[1]=base+.3;}
-  if(owner!=456){ // learned helper-only core: TASK #140119 (human #140029, Biwa Boku-boku exited at helper burst 1 of 5) - the helper exit waits for the
-   // learned count: burst 1 of 2 keeps the form, the 2nd (last) helper burst ends it at its spawn
-   extraAttack=true;step(.6,false);check(!smokes);step(.76,false);check(!smokes);extraAttack=false;step(.9,false);check(!smokes);
-   extraAttack=true;step(1.3,false);check(smokes==1&&g_ghostReq==456); // ends at the last helper hit's spawn (count reached)
+  if(owner!=456){ // learned helper-only core. TASK #140119 waited for the learned count (burst 2 of 2). TASK #146170 (human #145059/#146168:
+   // de-transform after throwing the final hitbox, the projectile may stay active): use 1 learned that one thrown helper opens every burst
+   // ([SealHelperSpawnsA5] = 1), so its first burst ends the form while the helper stays out
+   check(ini[L"P:60B86"]==L"1");
+   extraAttack=true;step(.6,false);check(!smokes);step(.76,false);check(smokes==1&&g_ghostReq==456); // burst 1 of 2 + SealExitOnHelperMs 150: the only thrown helper is out
    extraAttack=false;continue;}
   extraAttack=true;step(.6,false);extraAttack=false;step(.9,false);check(!smokes);
   extraAttack=true;step(1.3,false);check(smokes==1&&g_ghostReq==456);
@@ -608,6 +617,35 @@ int main(){
  {const double ss=g_afterHitSpedSess.load(),t0=g_afterHitT0.load();g_afterHitSpedSess=5.0;g_afterHitT0=5.8;
   check(SealLastHitUnsped(5.0,0.78));check(SealLastHitUnsped(5.0,0.8));check(!SealLastHitUnsped(5.0,0.95));check(SealLastHitUnsped(6.0,0.95));
   g_afterHitSpedSess=ss;g_afterHitT0=t0;}
+ // TASK #147060: the live end blocked on an open seal hit object logs each blocking object (fields the game's contact handler tests),
+ // once as 'new', then again as 'still' every 500 ms; closing it ends the form from the live state as before (diagnostic only, no rule change)
+ {g_sealLiveEnd=1;g_sdhLastReadOk=true;g_sdhLive=SdhLiveTab{};g_sdhLive.n=2;g_sdhLive.id[0]=0x4E59;g_sdhLive.hit[0]=1;g_sdhLive.srcEnd[0]=10;g_sdhLive.next[0]=1;
+  g_sdhLive.id[1]=1;g_sdhLive.next[1]=1;fakeQ=SdhQueue{};fakeQ.ok=true;fakeQ.act=0x4E59;fakeQ.frame=50;fakeQ.link=1;
+  ini.clear();logLines.clear();logOn=true;start(1);censusMode=true;census.clear();rowMode=true;rowPower=0;rowHits=0;
+  step(.75,false);check(LogHas("SealLiveEnd core 5129B: no hit yet this form"));check(!LogHas("SealLiveEnd open"));
+  census[0x22000]=456;step(.8,false);check(LogHas("SealLiveEnd core 5129B: seal hit objects still open"));
+  check(LogHas("SealLiveEnd open core 5129B dump 1 #0 new: obj 22000","H 30000")==1);
+  check(LogHas("dump 1 #0 new","row 31000 f20..f40 len 0 power 0 elem 0 type 0 cap 1")&&LogHas("dump 1 #0 new","[row deals no damage]"));
+  step(1.0,false);check(!LogHas("dump 2"));  // same object, under 500 ms: no new line
+  rowPower=30;rowHits=1;step(1.31,false);check(LogHas("dump 2 #0 still: obj 22000","[hit cap reached]")&&LogHas("dump 2","age 0.510 s"));
+  census[0x23000]=456;rowHits=0;step(1.4,false);check(LogHas("dump 3 #0 still: obj 22000","[can still hit]")&&LogHas("dump 3 #1 new: obj 23000"));
+  check(!LogHas("attack over from live state"));
+  census.clear();step(1.5,false);check(LogHas("SealLiveEnd core 5129B: attack over from live state"));
+  check(!LogHas("fired projectile/effect objects stay open"));
+  // TASK #147156 + #147337 (pc2 #147336): an open object the seal FIRED (obj+8 = its projectile/effect, chain 325F40) blocks the live end
+  // while its row can still hit (493B: the fired objects make hits 3-9); once it has no hit left it outlives the form and does not block.
+  logLines.clear();start(1);censusMode=true;rowPower=30;rowHits=0;step(.75,false);
+  census[0x22000]=456;step(.8,false);check(LogHas("seal hit objects still open"));
+  census.erase(0x22000);census[0x24000]=0x50000;step(1.0,false);
+  check(!LogHas("attack over from live state"));
+  check(LogHas("open core 5129B","obj 24000 slot")&&LogHas("(projectile/effect chain)","[can still hit]"));
+  rowPower=30;rowHits=1;step(1.2,false);  // hit cap 1 reached: no hit left
+  check(LogHas("SealLiveEnd core 5129B: attack over from live state","1 fired projectile/effect objects with no hit left stay open"));
+  logLines.clear();start(1);censusMode=true;rowPower=30;rowHits=0;step(.75,false);census[0x24000]=0x50000;step(.8,false);
+  check(LogHas("SealLiveEnd core 5129B: 1 fired projectile/effect objects of the seal can still hit"));check(!LogHas("attack over from live state"));
+  rowPower=0;step(1.0,false);  // row deals no damage
+  check(LogHas("SealLiveEnd core 5129B: attack over from live state","1 fired projectile/effect objects with no hit left stay open"));
+  logOn=false;rowMode=false;g_sealLiveEnd=0;g_sdhLastReadOk=false;g_sdhLive=SdhLiveTab{};fakeQ=SdhQueue{};census.clear();censusMode=false;logLines.clear();}
  printf("last-hit tick, ghost safety, settings and menu: %d checks PASS (offline)\n",checks);
 }
 '''

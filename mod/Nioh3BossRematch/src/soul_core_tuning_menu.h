@@ -230,7 +230,7 @@ void ScCallKey(int y, bool back = false) {
     if (!eq || !chr[y]) {
         if (item == 0xFFFF || !item) ToastF(cYellow, 3000, "Yang %d: no soul core in this slot.", y + 1);
         else ToastF(cYellow, 3000, "Yang %d (core %X): not detected yet. Load into the game first, then press F%d again.", y + 1, item, y + 3);
-        Log("Rematch: F%d soul core call: Yang %d not detected (eq=%d id=%X item=%X, TASK #137007)", y + 3, y + 1, eq ? 1 : 0, chr[y], item);
+        Log("Rematch: F%d soul core call: Yang %d not detected (eq=%d id=%X core item %X, TASK #137007)", y + 3, y + 1, eq ? 1 : 0, chr[y], item);
         return;
     }
     const uint32_t id = chr[y];
@@ -238,7 +238,7 @@ void ScCallKey(int y, bool back = false) {
     const int want = sc_call_step(cur, back ? -1 : 1);
     const int now = bosslog::FormCoreCallSet(id, want);
     const bool forms = bosslog::SoulCoreForms(nullptr);
-    Log("Rematch: %sF%d Yang %d core %X (item %X): %s -> %s (TASK #137007/#138484)", back ? "Shift+" : "", y + 3, y + 1, id, item, sc_call_name(cur), sc_call_name(now));
+    Log("Rematch: %sF%d Yang %d core %X (core item %X): %s -> %s (TASK #137007/#138484)", back ? "Shift+" : "", y + 3, y + 1, id, item, sc_call_name(cur), sc_call_name(now));
     const char* what = sc_call_forms(now) ? "Transform" : now == SC_CALL_FAST_SUMMON ? "Fast summon" : "Summon";
     if (sc_call_forms(now) && !forms) ToastF(cYellow, 4000, "Yang %d core %X: Transform (saved), but Soul core transformations is OFF in the menu.", y + 1, item);
     else if (now == want) ToastF(sc_call_forms(now) ? cGreen : cWhite, 3000, "Yang %d core %X: %s from the next use.", y + 1, item, what);
@@ -280,7 +280,7 @@ bool ScEqChange(int item, int dir) {
         int seq = 0; if (res) res(&seq);
         const int q = eq ? eq(g_scEqSlot, (int)(uint16_t)g_scEqPick) : -1;
         if (q == 1) g_scEqSeq = seq;
-        Log("Rematch: menu Equip core %X into %s (any core in the game) -> %d (human #136123)", (unsigned)(uint16_t)g_scEqPick, sn, q);
+        Log("Rematch: menu Equip core item %X into %s (any core in the game) -> %d (human #136123)", (unsigned)(uint16_t)g_scEqPick, sn, q);
         if (q == 1) snprintf(g_msg, sizeof g_msg, "Equipping core %X into %s...", (unsigned)(uint16_t)g_scEqPick, sn);
         else snprintf(g_msg, sizeof g_msg, "%s", q == 0 ? "A core change is already running; try again in a moment." : "This Nioh3Training.asi cannot equip cores on this game version.");
         return true;
@@ -301,7 +301,7 @@ bool ScEqChange(int item, int dir) {
     int seq = 0; if (res) res(&seq);
     const int q = eq ? eq(g_scEqSlot, (int)g_scEqPick) : -1;
     if (q == 1) g_scEqSeq = seq;
-    Log("Rematch: menu Equip core %X into %s (idx %u) -> %d (human #129277)", ScEqItemOf(st, g_scEqPick), sn, g_scEqPick, q);
+    Log("Rematch: menu Equip core item %X into %s (idx %u) -> %d (human #129277)", ScEqItemOf(st, g_scEqPick), sn, g_scEqPick, q);
     if (q == 1) snprintf(g_msg, sizeof g_msg, "Equipping core %X into %s...", ScEqItemOf(st, g_scEqPick), sn);
     else snprintf(g_msg, sizeof g_msg, "%s", q == 0 ? "A core change is already running; try again in a moment." : "This Nioh3Training.asi cannot equip cores on this game version.");
     return true;
@@ -436,7 +436,7 @@ void ScPairFinish(bool ok, int r) {
     g_scPairStage = 0;
     if (!ok && g_scPairCat && g_scPairSkips < 8) {  // TASK #136451: a core the game will not put in a Yang slot must not stop the walk
         ++g_scPairSkips;
-        Log("Rematch: F2 pair %d/%d (core %X + core %X) refused by the game r=%d: skipped, next pair (TASK #136451)", g_scPairNo, g_scPairOf, g_scPairItems[0], g_scPairItems[1], r);
+        Log("Rematch: F2 pair %d/%d (core item %X + core item %X) refused by the game r=%d: skipped, next pair (TASK #136451)", g_scPairNo, g_scPairOf, g_scPairItems[0], g_scPairItems[1], r);
         ScPairStep(g_scPairCatDir);
         return;
     }
@@ -447,7 +447,7 @@ void ScPairFinish(bool ok, int r) {
         return;
     }
     char rep[256]; Command("spirit gauge max", rep, sizeof rep);
-    Log("Rematch: pair %d/%d on: Yang 1 core %X, Yang 2 core %X; %s (human #135018)", g_scPairNo, g_scPairOf, g_scPairItems[0], g_scPairItems[1], rep);
+    Log("Rematch: pair %d/%d on: Yang 1 core item %X, Yang 2 core item %X; %s (human #135018)", g_scPairNo, g_scPairOf, g_scPairItems[0], g_scPairItems[1], rep);
     ToastF(cGreen, 5000, "Pair %d of %d: core %X (Yang 1) + core %X (Yang 2). F6 flag, F2 next", g_scPairNo, g_scPairOf, g_scPairItems[0], g_scPairItems[1]);
 }
 // Catalog pairs: entries (2p, 2p+1) of the item-master list, so F2 reaches the last core in the game, then wraps to pair 1.
@@ -502,7 +502,7 @@ void ScPairStep(int dir) {
         const bool sw = cat.slotItem[1] == g_scPairItems[0];
         g_scPairOrder[0] = sw ? 1 : 0; g_scPairOrder[1] = sw ? 0 : 1;
         g_scPairStage = 1; g_scPairT0 = Ms();
-        Log("Rematch: F2 pair %d/%d of every core in the game (%d cores): Yang 1 core %X, Yang 2 core %X (TASK #136451)", g_scPairNo, g_scPairOf, cat.n, g_scPairItems[0], g_scPairItems[1]);
+        Log("Rematch: F2 pair %d/%d of every core in the game (%d cores): Yang 1 core item %X, Yang 2 core item %X (TASK #136451)", g_scPairNo, g_scPairOf, cat.n, g_scPairItems[0], g_scPairItems[1]);
         const int s = ScPairSend(g_scPairOrder[0]);
         if (s == 2) g_scPairStage = 2; else if (s == 0) g_scPairStage = 4; else if (s < 0) ScPairFinish(false, s);
         ToastF(cWhite, 3000, "Changing to pair %d of %d (all %d cores): core %X + core %X...", g_scPairNo, g_scPairOf, cat.n, g_scPairItems[0], g_scPairItems[1]);
@@ -535,7 +535,7 @@ void ScPairFlag() {
     int it[2] = {-1, -1};
     for (int s = 0; s < 2; ++s) { const int k = L.slots[s] == SCW_EMPTY ? -1 : ScPairItemAt(L, L.slots[s]); if (k >= 0) it[s] = L.item[k]; }
     SYSTEMTIME t; GetLocalTime(&t);
-    Log("Rematch: FLAG pair Yang 1 core %X, Yang 2 core %X (human #135018)", it[0], it[1]);
+    Log("Rematch: FLAG pair Yang 1 core item %X, Yang 2 core item %X (human #135018)", it[0], it[1]);
     wchar_t path[MAX_PATH]; const DWORD m = GetModuleFileNameW(nullptr, path, MAX_PATH);
     if (m && m < MAX_PATH) {
         wchar_t* sl = wcsrchr(path, L'\\'); if (sl) wcscpy_s(sl + 1, MAX_PATH - (sl + 1 - path), L"Nioh3BossRematch_flags.txt");
