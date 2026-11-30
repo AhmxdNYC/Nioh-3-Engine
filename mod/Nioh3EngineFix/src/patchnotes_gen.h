@@ -31,9 +31,10 @@ inline const char* const kB12[] = {"After winning a boss fight, tilting the left
 inline const Report kR12[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB13[] = {"Soul cores turn you back right after the last hit", "F2 cycles soul cores; F3/F4 step each core through its forms", "Per-core soul core speed and movement in the ini", "Includes v1.8.47-1.8.49"};
 inline const Report kR13[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB14[] = {"Style meter: counter moves that reposition you (e.g"};
+inline const char* const kB14[] = {"Rank bars: SS and SSS now need 1.5x the 1.8.60 points like D to S (were 2x in 1.8.61)", "Bosses summoned outside a Practice session no longer heal or refuse to die", "Boss Rematch no longer spawns a wave boss a second time", "Hold key fix no longer changes enemy held attacks (player input only)"};
 inline const Report kR14[] = {{nullptr, 0, nullptr, nullptr}};
 inline const Release kReleases[] = {
+    {"v1.8.64", "2026-11-30", "Style meter: SS and SSS easier to fill; the mods no longer heal, respawn or steer bosses", kB14, 4, kR14, 0},
     {"v1.8.63", "2026-11-30", "Less stutter on 4-core CPUs, more fps on handhelds and integrated GPUs, plus a Patch notes tab", kB0, 4, kR0, 0},
     {"v1.8.62", "2026-11-30", "Soul Transformations get their own camera and lock-on framing, transformations hit harder", kB1, 6, kR1, 1},
     {"v1.8.61", "2026-11-29", "Style meter: harder ranks, easier grades, Gap Closer!, and single jumps", kB2, 7, kR2, 0},
@@ -48,7 +49,6 @@ inline const Release kReleases[] = {
     {"v1.8.52", "2026-11-27", "Fast summon soul cores hold their toss pose, Enenra's speed settings always apply, and soul", kB11, 4, kR11, 0},
     {"v1.8.51", "2026-11-27", "Hotfix for 1.8.50", kB12, 1, kR12, 0},
     {"v1.8.50", "2026-11-27", "", kB13, 4, kR13, 0},
-    {"v1.8.49", "2026-11-27", "Hotfix for 1.8.48", kB14, 1, kR14, 0},
 };
 constexpr int kReleaseN = 15;
 }  // namespace patchnotes

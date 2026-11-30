@@ -1529,12 +1529,21 @@ void OnStagedWave(uint64_t rcx, uint64_t, uint64_t, uint64_t, const uint64_t*) {
                 } else if (step == kWvAct) {
                     const LONG n = InterlockedIncrement(&g_wv.polls);
                     if (n == 30 || n == 90 || n == 180) {
+                        // human 2026-11-29 ("spawned bosses get revived"): a wave that went active and ended between two polls must not be
+                        // requested again (that spawns its boss a second time). Clear already = go on with the chain, no retry.
+                        bool clr = false;
+                        if (WaveCall(rcx, "WaveBattle::IsClearID", id, &clr) > 0 && clr) {
+                            g_wv.step = kWvClr;
+                            Log("Rematch: staged wave %u already clear at retry %ld (ran between polls): no RequestID again", id, n);
+                            goto wave_polled;
+                        }
                         const int again = WaveCall(rcx, "WaveBattle::RequestID", id, nullptr);
                         Log("Rematch: staged wave RequestID %u retry %ld (%s)", id, n, again > 0 ? "called" : again < 0 ? "fault" : "stack not ready");
                         if (again < 0) g_wv.step = kWvDone;
                     }
                 }
             }
+        wave_polled:
             if (g_wv.step == kWvAct || g_wv.step == kWvClr) StagedHpTry();
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) {

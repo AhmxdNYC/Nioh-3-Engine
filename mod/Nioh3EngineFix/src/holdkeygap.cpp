@@ -147,6 +147,31 @@ void WrapVt(int64_t* self) {
 constexpr uint32_t kHeldRva = 0x901BA4;
 using HeldFn = int (*)(uint64_t inp, int button);
 HeldFn g_heldOrig = nullptr;
+
+// human 2026-11-29 (GH reports: yokai Takeda Shingen's AI): player and AI characters share this input class, and the AI "presses"
+// buttons through it (docs/engineer/BOSS-PILOT-RESEARCH.md: AiPress -> input = [comp+0x28] ?: [comp+0x18], comp = [[actor+0x3B0]+0x50]).
+// The mods must never change boss / enemy behaviour, so the held fix is for the player's own input object only; every other input
+// object gets the stock value. Player 0 = [[PlayerTab] + 0xCD * 0x18] (tour.cpp / vpad.cpp).
+constexpr uint32_t kPlayerTabRva = 0x4745348;
+volatile uint64_t g_plInp[2] = {0, 0};
+volatile long g_aiStock = 0;  // held getter calls on a non-player input left stock
+uint64_t SafeRd64(uint64_t p) {
+    if (!p || (p & 7)) return 0;
+    __try { return *reinterpret_cast<volatile uint64_t*>(p); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
+// Once per frame (the slot-0 key scan): the player's input object(s).
+void RefreshPlayerInput() {
+    const uint64_t pt = SafeRd64(g_base + Grva(kPlayerTabRva));
+    const uint64_t a = pt ? SafeRd64(pt + 0xCD * 0x18) : 0;
+    const uint64_t ai = a ? SafeRd64(a + 0x3B0) : 0;
+    const uint64_t comp = ai ? SafeRd64(ai + 0x50) : 0;
+    const uint64_t i0 = comp ? SafeRd64(comp + 0x28) : 0, i1 = comp ? SafeRd64(comp + 0x18) : 0;
+    if (i0 != g_plInp[0] || i1 != g_plInp[1]) {
+        g_plInp[0] = i0; g_plInp[1] = i1;
+        if (g_log) g_log("HOLDKEYGAP: player input %p / %p (player %p): held fix for these only, AI inputs stay stock", (void*)i0, (void*)i1, (void*)a);
+    }
+}
+bool IsPlayerInp(uint64_t inp) { return inp && (inp == g_plInp[0] || inp == g_plInp[1]); }
 volatile long g_heldUp = 0;
 volatile long g_untracked = 0;  // GH #154: getter calls on an input object the tick never saw
 float g_emaDt = 0.0f;       // seconds per frame, EMA over the player's scan calls
@@ -298,6 +323,11 @@ void Tick(uint64_t inp, int64_t now, double freq) {
 int HeldHook(uint64_t inp, int button) {
     const int s = g_heldOrig(inp, button);
     if (button < 0 || button >= 0x40) return s;
+    if (!IsPlayerInp(inp)) {  // a boss / enemy (AI) input object: stock, always
+        const long u = InterlockedIncrement(&g_aiStock);
+        if (g_log && (u == 1 || (u & 65535) == 0)) g_log("HOLDKEYGAP: held getter on a non-player input %p left stock (#%ld)", (void*)inp, u);
+        return s;
+    }
     Tracker* tr = FindTr(inp);
     if (!tr) {
         const long u = InterlockedIncrement(&g_untracked);
@@ -370,6 +400,7 @@ uint64_t Hook(int64_t* self, int64_t res, float t, uint8_t slot) {
             q.qpc = now.QuadPart;
             const uint64_t* o = reinterpret_cast<const uint64_t*>(self);
             const uint64_t inp = o[3] ? o[3] : o[2];
+            RefreshPlayerInput();
             if (PatchHeldVt(inp)) Tick(inp, now.QuadPart, (double)freq.QuadPart);
         }
         return g_orig(self, res, t, slot);
@@ -411,6 +442,11 @@ uint64_t Hook(int64_t* self, int64_t res, float t, uint8_t slot) {
         return r;
     }
     if (lo == t) return g_orig(self, res, t, slot);
+    {   // human 2026-11-29: mode 1 widens the key-scan window for the player's input only (bosses / enemies stay stock)
+        const uint64_t* o = reinterpret_cast<const uint64_t*>(self);
+        RefreshPlayerInput();
+        if (!IsPlayerInp(o[3] ? o[3] : o[2])) return g_orig(self, res, t, slot);
+    }
     const float wide = t + step - lo;
     const long n = InterlockedIncrement(&g_fills);
     if (g_log && (n <= 40 || (n & 1023) == 0))

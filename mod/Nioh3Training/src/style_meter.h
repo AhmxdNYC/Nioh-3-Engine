@@ -179,7 +179,7 @@ static const char* const sm_rank_word[SM_RANKS] = {"Dull", "Cunning", "Bold", "A
 // human 2026-11-27: too hard now: A -> S, S -> SS and SS -> SSS need 20 % fewer points (257 390 592 -> 206 312 474).
 // human 2026-11-27 (later): every rank flat +30 % over 1.8.47 instead (A -> S 234, S -> SS 325, SS -> SSS 455).
 // human 2026-11-28: every rank, SSS too, 20 % bigger (was 156 234 169 234 325 455 500).
-static const float sm_rank_pts_default[SM_RANKS] = {280.8f, 421.2f, 304.2f, 421.2f, 585.f, 1092.f, 1200.f};  // human 2026-11-29: D..S x1.5, SS and SSS x2 (was 187.2 280.8 202.8 280.8 390 546 600)
+static const float sm_rank_pts_default[SM_RANKS] = {280.8f, 421.2f, 304.2f, 421.2f, 585.f, 819.f, 900.f};  // human 2026-11-29: D..S x1.5; 2026-11-30: SS and SSS x1.5 too (were x2 = 1092 1200 in 1.8.61; was 187.2 280.8 202.8 280.8 390 546 600)
 // (history) human 2026-11-25: D and C twice as long (was 60 90; #127568 was 100 150 200 250 325 400 500)
 
 // human 2026-11-28: defensive variety multiplier. Each defensive type that scored stays fresh DefenseMixMs (20 s; human 2026-11-29, was 30 s) after its last use;
