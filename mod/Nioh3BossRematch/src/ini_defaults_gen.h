@@ -2,7 +2,7 @@
 // TASK #142228: keys whose shipped default changed or that a release did not ship (mod/shared/ini_defaults.h moves them forward).
 #pragma once
 #include "../../shared/ini_defaults.h"
-#define INI_DEFAULTS_REV 10862  /* MOD_VERSION of the source this table was built from */
+#define INI_DEFAULTS_REV 10863  /* MOD_VERSION of the source this table was built from */
 static const IniDefHist kIniDefH0[] = {{10800, 0}, {10805, L"1"}};
 static const IniDefHist kIniDefH1[] = {{10800, 0}, {10807, L"0"}};
 static const IniDefHist kIniDefH2[] = {{10800, 0}, {10847, L"0"}};
@@ -51,8 +51,8 @@ static const IniDefHist kIniDefH44[] = {{10800, 0}, {10854, L"1"}};
 static const IniDefHist kIniDefH45[] = {{10800, 0}, {10854, L"60"}};
 static const IniDefHist kIniDefH46[] = {{10800, 0}, {10854, L"3"}};
 static const IniDefHist kIniDefH47[] = {{10800, 0}, {10811, L"1"}};
-static const IniDefHist kIniDefH48[] = {{10800, 0}};
-static const IniDefHist kIniDefH49[] = {{10800, 0}};
+static const IniDefHist kIniDefH48[] = {{10800, 0}, {10862, L"1"}};
+static const IniDefHist kIniDefH49[] = {{10800, 0}, {10862, L"300"}};
 static const IniDefKey kIniDefaults[] = {
     {L"Rematch", L"KeepGearInArenas", L"1", kIniDefH0, 2},
     {L"Rematch", L"IgnoreProgress", L"0", kIniDefH1, 2},
@@ -102,7 +102,7 @@ static const IniDefKey kIniDefaults[] = {
     {L"Spirit", L"FormAttackOpacity", L"60", kIniDefH45, 2},
     {L"Spirit", L"FormAfterHitSpeed", L"3", kIniDefH46, 2},
     {L"SoulCore", L"CameraFollowVertical", L"1", kIniDefH47, 2},
-    {L"SoulCore", L"CameraOnYokai", L"1", kIniDefH48, 1},
-    {L"SoulCore", L"CameraSizeMaxPct", L"300", kIniDefH49, 1},
+    {L"SoulCore", L"CameraOnYokai", L"1", kIniDefH48, 2},
+    {L"SoulCore", L"CameraSizeMaxPct", L"300", kIniDefH49, 2},
 };
 #define INI_DEFAULTS_N 50

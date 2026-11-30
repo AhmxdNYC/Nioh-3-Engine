@@ -26,7 +26,10 @@ void (*g_log)(const char*, ...) = nullptr;
 struct Cfg {
     int intervalUs = 1000, workers = 1, reportSec = 30, topN = 25, stackBytes = 2048, startDelaySec = 20;
     int focus = 0;  // 1.7.57: 1 = KIDSTaskScheduler0 (logic) gets its own group and, with the dispatcher, is sampled every tick
+    int hitchMs = 0;  // #148425: > 0 = also keep a hitch-only profile (every-tick threads, only the samples taken inside frames
+                      // whose Present-to-Present interval is >= hitchMs); needs the Present clock (StartInfo::presentQpc)
 } g_cfg;
+int64_t (*g_presentQpc)() = nullptr;
 
 // 1.7.36 Tour: windows follow the tour's dwells (sampling only inside a dwell, one report per dwell)
 volatile LONG g_ext = 0, g_sampling = 0, g_reqReset = 0, g_reqReport = 0;
@@ -137,12 +140,12 @@ uint32_t ModIndex(uintptr_t a) {
 }
 
 // ---- threads ----------------------------------------------------------------------------------------------------------
-enum Group : int { kMain = 0, kKidsTS, kKidsTs2, kDispatch, kAppOther, kLogic, kNumGroups };
+enum Group : int { kMain = 0, kKidsTS, kKidsTs2, kDispatch, kAppOther, kLogic, kEcl, kNumGroups };
 const char* kGroupName[kNumGroups] = {"main [App]Game", "KIDSTaskScheduler", "KIDSTS", "SynergisticDispatcher", "[App] other",
-                                      "logic KIDSTaskScheduler0"};
-const char* kGroupShort[kNumGroups] = {"main", "kidsTS", "kidsts", "dispatch", "app", "logic"};
+                                      "logic KIDSTaskScheduler0", "ExecuteCommandListsThread"};
+const char* kGroupShort[kNumGroups] = {"main", "kidsTS", "kidsts", "dispatch", "app", "logic", "ecl"};
 // groups sampled every tick (Focus = 1: main + logic + dispatcher; else main only)
-bool EveryTick(int g) { return g == kMain || (g_cfg.focus && (g == kLogic || g == kDispatch)); }
+bool EveryTick(int g) { return g == kMain || (g_cfg.focus && (g == kLogic || g == kDispatch || g == kEcl)); }
 
 struct Thr {
     DWORD tid;
@@ -159,6 +162,7 @@ int Classify(const wchar_t* d) {
     if (!wcsncmp(d, L"KIDSTaskSchedul", 15)) return kKidsTS;
     if (!wcsncmp(d, L"KIDSTS", 6)) return kKidsTs2;
     if (!wcsncmp(d, L"Synergistic", 11)) return kDispatch;
+    if (g_cfg.focus && wcsstr(d, L"ExecuteCommandList")) return kEcl;   // #148829: the ECL submit thread (2F144B4), every tick with Focus
     if (!wcsncmp(d, L"[App]", 5)) return kAppOther;
     return -1;
 }
@@ -236,6 +240,84 @@ uint64_t Key(int group, int kind, uint32_t mod, uint32_t rva) {
 
 std::vector<uint8_t> g_stack;
 
+// ---- hitch-only profile (#148425). Every-tick samples wait in g_pend with their QPC; when the Present clock moves, the
+// ones taken up to that Present belong to the frame that just ended: kept in g_htab if the frame was a hitch, else dropped.
+struct Pend {
+    int64_t qpc;
+    uint64_t key;
+};
+std::vector<Pend> g_pend;
+Slot* g_htab = nullptr;
+uint64_t g_hTotal[kNumGroups] = {}, g_hFrames = 0, g_frames = 0, g_hPendDrop = 0;
+double g_hMs = 0, g_hMaxMs = 0;
+int64_t g_lastPresent = 0, g_qpf = 1;
+bool g_pendOn = false;  // true only while the every-tick threads are sampled
+
+void CountIn(Slot* tab, uint64_t key) {
+    size_t i = (size_t)((key * 0x9E3779B97F4A7C15ull) >> 49) & (kSlots - 1);
+    for (size_t probe = 0; probe < kSlots; ++probe, i = (i + 1) & (kSlots - 1)) {
+        if (tab[i].n == 0) {
+            tab[i].key = key;
+            tab[i].n = 1;
+            return;
+        }
+        if (tab[i].key == key) {
+            ++tab[i].n;
+            return;
+        }
+    }
+}
+
+void Tally(uint64_t key) {
+    Count(key);
+    if (!g_pendOn) return;
+    if (g_pend.size() >= 262144) {
+        ++g_hPendDrop;
+        return;
+    }
+    LARGE_INTEGER q;
+    QueryPerformanceCounter(&q);
+    g_pend.push_back({q.QuadPart, key});
+}
+
+void HitchPoll() {
+    if (!g_htab || !g_presentQpc) return;
+    const int64_t p = g_presentQpc();
+    if (p <= 0 || p == g_lastPresent) return;
+    if (g_lastPresent == 0 || p < g_lastPresent) {  // first Present seen (or clock reset): start clean
+        g_lastPresent = p;
+        g_pend.clear();
+        return;
+    }
+    const double ms = 1000.0 * (double)(p - g_lastPresent) / (double)g_qpf;
+    const bool hitch = ms >= g_cfg.hitchMs;
+    ++g_frames;
+    if (hitch) {
+        ++g_hFrames;
+        g_hMs += ms;
+        g_hMaxMs = std::max(g_hMaxMs, ms);
+    }
+    size_t keep = 0;
+    for (size_t i = 0; i < g_pend.size(); ++i) {
+        if (g_pend[i].qpc > p) {
+            g_pend[keep++] = g_pend[i];  // taken after this Present: belongs to the next frame
+        } else if (hitch) {
+            CountIn(g_htab, g_pend[i].key);
+            ++g_hTotal[(int)(g_pend[i].key >> 56)];
+        }
+    }
+    g_pend.resize(keep);
+    g_lastPresent = p;
+}
+
+void HitchReset() {
+    if (!g_htab) return;
+    memset(g_htab, 0, sizeof(Slot) * kSlots);
+    memset(g_hTotal, 0, sizeof(g_hTotal));
+    g_hFrames = g_frames = g_hPendDrop = 0;
+    g_hMs = g_hMaxMs = 0;
+}
+
 void SampleOne(const Thr& t) {
     alignas(16) CONTEXT ctx{};
     ctx.ContextFlags = CONTEXT_CONTROL;
@@ -261,7 +343,7 @@ void SampleOne(const Thr& t) {
     const uintptr_t rip = ctx.Rip;
     if (rip >= g_base && rip < g_end) {
         ++g_inGame[t.group];
-        Count(Key(t.group, 0, 0, FuncStart((uint32_t)(rip - g_base))));
+        Tally(Key(t.group, 0, 0, FuncStart((uint32_t)(rip - g_base))));
         return;
     }
     const uint32_t mod = ModIndex(rip);
@@ -269,18 +351,46 @@ void SampleOne(const Thr& t) {
         uintptr_t v;
         memcpy(&v, g_stack.data() + off, 8);
         if (v >= g_base && v < g_end && IsReturnAddress(v)) {
-            Count(Key(t.group, 1, mod, FuncStart((uint32_t)(v - g_base))));
+            Tally(Key(t.group, 1, mod, FuncStart((uint32_t)(v - g_base))));
             return;
         }
     }
-    Count(Key(t.group, 2, mod, 0));
+    Tally(Key(t.group, 2, mod, 0));
+}
+
+void PrintTop(const Slot* tab, const uint64_t* total, int g, const char* prefix) {
+    std::vector<Slot> all;
+    for (size_t i = 0; i < kSlots; ++i)
+        if (tab[i].n && (int)(tab[i].key >> 56) == g) all.push_back(tab[i]);
+    std::sort(all.begin(), all.end(), [](const Slot& a, const Slot& b) { return a.n > b.n; });
+    int shown = 0;
+    for (const Slot& s : all) {
+        if (shown++ >= g_cfg.topN) break;
+        const int kind = (int)((s.key >> 48) & 0xFF);
+        const uint32_t mod = (uint32_t)((s.key >> 32) & 0xFFFF), rva = (uint32_t)s.key;
+        const double pct = 100.0 * s.n / total[g];
+        const char* mn = mod < g_mods.size() ? g_mods[mod].name : "unix/other";
+        if (kind == 0) SLOG("%s %-8s %5.1f %%  fn 0x%X", prefix, kGroupShort[g], pct, rva);
+        else if (kind == 1) SLOG("%s %-8s %5.1f %%  [%s] <- fn 0x%X", prefix, kGroupShort[g], pct, mn, rva);
+        else SLOG("%s %-8s %5.1f %%  [%s] (no game caller found)", prefix, kGroupShort[g], pct, mn);
+    }
+}
+
+void ReportHitch() {
+    if (!g_htab) return;
+    SLOG("SPH: %llu of %llu frames >= %d ms (%.2f %%), %.0f ms in them (max %.1f ms)%s", (unsigned long long)g_hFrames,
+         (unsigned long long)g_frames, g_cfg.hitchMs, g_frames ? 100.0 * g_hFrames / g_frames : 0.0, g_hMs, g_hMaxMs,
+         g_frames ? "" : " - no Present clock seen (needs the overlay/menu Present hook)");
+    if (g_hPendDrop) SLOG("SPH: %llu samples dropped (pending buffer full: no Present for a long time)", (unsigned long long)g_hPendDrop);
+    for (int g = 0; g < kNumGroups; ++g) {
+        if (!g_hTotal[g]) continue;
+        SLOG("SPH %s: %llu samples inside hitch frames", kGroupName[g], (unsigned long long)g_hTotal[g]);
+        PrintTop(g_htab, g_hTotal, g, "SPH");
+    }
+    HitchReset();
 }
 
 void Report(int seconds) {
-    std::vector<Slot> all;
-    for (size_t i = 0; i < kSlots; ++i)
-        if (g_tab[i].n) all.push_back(g_tab[i]);
-    std::sort(all.begin(), all.end(), [](const Slot& a, const Slot& b) { return a.n > b.n; });
     for (int g = 0; g < kNumGroups; ++g) {
         if (!g_total[g]) continue;
         int threads = 0;
@@ -288,19 +398,9 @@ void Report(int seconds) {
         SLOG("SP %s: %llu samples in %d s from %d thread(s), RIP in Nioh3.exe %.1f %% (the rest: system/driver code, "
              "attributed to the calling game function)",
              kGroupName[g], (unsigned long long)g_total[g], seconds, threads, 100.0 * g_inGame[g] / g_total[g]);
-        int shown = 0;
-        for (const Slot& s : all) {
-            if ((int)(s.key >> 56) != g) continue;
-            if (shown++ >= g_cfg.topN) break;
-            const int kind = (int)((s.key >> 48) & 0xFF);
-            const uint32_t mod = (uint32_t)((s.key >> 32) & 0xFFFF), rva = (uint32_t)s.key;
-            const double pct = 100.0 * s.n / g_total[g];
-            const char* mn = mod < g_mods.size() ? g_mods[mod].name : "unix/other";
-            if (kind == 0) SLOG("SP %-8s %5.1f %%  fn 0x%X", kGroupShort[g], pct, rva);
-            else if (kind == 1) SLOG("SP %-8s %5.1f %%  [%s] <- fn 0x%X", kGroupShort[g], pct, mn, rva);
-            else SLOG("SP %-8s %5.1f %%  [%s] (no game caller found)", kGroupShort[g], pct, mn);
-        }
+        PrintTop(g_tab, g_total, g, "SP");
     }
+    ReportHitch();
     if (g_failed) SLOG("SP: %llu samples failed (thread gone or not suspendable)", (unsigned long long)g_failed);
     memset(g_tab, 0, sizeof(Slot) * kSlots);
     memset(g_total, 0, sizeof(g_total));
@@ -316,6 +416,15 @@ DWORD WINAPI SamplerThread(LPVOID) {
         return 0;
     }
     g_stack.resize((size_t)g_cfg.stackBytes);
+    if (g_cfg.hitchMs > 0 && g_presentQpc) {
+        g_htab = static_cast<Slot*>(VirtualAlloc(nullptr, sizeof(Slot) * kSlots, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+        g_pend.reserve(16384);
+        LARGE_INTEGER qf;
+        QueryPerformanceFrequency(&qf);
+        g_qpf = qf.QuadPart;
+        SLOG("SPH: hitch-only profile %s (frames >= %d ms by the Present clock, every-tick threads)", g_htab ? "on" : "off (no memory)",
+             g_cfg.hitchMs);
+    }
     HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, 0x00000002 /*CREATE_WAITABLE_TIMER_HIGH_RESOLUTION*/, TIMER_ALL_ACCESS);
     SLOG("SP: sampling every %d us (%s timer), workers %s, report every %d s, %zu .pdata entries%s",
          g_cfg.intervalUs, timer ? "high-resolution" : "Sleep", g_cfg.workers ? "on (round-robin)" : "off",
@@ -339,6 +448,9 @@ DWORD WINAPI SamplerThread(LPVOID) {
                 memset(g_total, 0, sizeof(g_total));
                 memset(g_inGame, 0, sizeof(g_inGame));
                 g_failed = 0;
+                HitchReset();
+                g_pend.clear();
+                g_lastPresent = 0;
                 t0 = now;
             }
             if (!g_sampling) {
@@ -353,14 +465,17 @@ DWORD WINAPI SamplerThread(LPVOID) {
             if (!loggedThreads && !g_thr.empty()) {
                 int c[kNumGroups] = {};
                 for (const Thr& t : g_thr) ++c[t.group];
-                SLOG("SP: threads found - main %d, KIDSTaskScheduler %d, KIDSTS %d, dispatcher %d, other [App] %d, logic (Focus) %d", c[kMain],
-                     c[kKidsTS], c[kKidsTs2], c[kDispatch], c[kAppOther], c[kLogic]);
+                SLOG("SP: threads found - main %d, KIDSTaskScheduler %d, KIDSTS %d, dispatcher %d, other [App] %d, logic (Focus) %d, ECL (Focus) %d", c[kMain],
+                     c[kKidsTS], c[kKidsTs2], c[kDispatch], c[kAppOther], c[kLogic], c[kEcl]);
                 loggedThreads = c[kMain] > 0;
             }
         }
         // the main thread (+ logic + dispatcher with Focus) every tick, plus one other thread round-robin
+        g_pendOn = g_htab != nullptr;
         for (const Thr& t : g_thr)
             if (EveryTick(t.group)) SampleOne(t);
+        g_pendOn = false;
+        HitchPoll();
         if (g_thr.size() > 1) {
             for (size_t k = 0; k < g_thr.size(); ++k) {
                 const Thr& t = g_thr[(rr + k) % g_thr.size()];
@@ -412,6 +527,8 @@ void Start(const StartInfo& info) {
     g_cfg.stackBytes = std::clamp(I(L"StackBytes", g_cfg.stackBytes), 256, 16384) & ~7;
     g_cfg.startDelaySec = std::clamp(I(L"StartDelaySec", g_cfg.startDelaySec), 0, 600);
     g_cfg.focus = I(L"Focus", 0) == 1 ? 1 : 0;
+    g_cfg.hitchMs = std::clamp(I(L"SPHitchMs", 0), 0, 5000);
+    g_presentQpc = info.presentQpc;
     InitImage(info.base);
     HMODULE k32 = GetModuleHandleW(L"kernel32.dll");
     HMODULE kb = GetModuleHandleW(L"kernelbase.dll");

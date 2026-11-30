@@ -2,6 +2,7 @@
 // kOrder, ini keys and Remote() continue to describe exactly the same settings.
 #pragma once
 #include "../../menu_navigation.h"
+#include "patchnotes_gen.h"
 
 enum MenuPage { pRoot, pSettings, pDisplay, pFrameGen, pGameplay, pSafe, pExtra,
                 pExperimental, pCpu, pGpu, pScheduling, pProton, pDiagnostics, pBoot, pAll,
@@ -49,7 +50,18 @@ constexpr int kPlayerRow = kVrsRowFirst + vrsmenu::kRowN; // #83530 append-only 
 constexpr int kResetPageRow = kPlayerRow + 1;
 constexpr int kPlayerLogRow = kResetPageRow + 1;  // human #128100: Settings > Game 'Player log' (Training [Record] PlayerLog + PlayerClock)
 constexpr int kShareDataRow = kPlayerLogRow + 1;  // 1.8.41: first page, top: opt-in for crash upload + Report sends ([Report] ShareData)
-constexpr int kMenuRowCap = kShareDataRow + 1;
+// human #150388 / TASK #150390: first page 'Patch notes' (a tab) -> one row per release -> that release's short bullets, player
+// reports it answers highlighted. Data: patchnotes_gen.h (tools/gen_patch_notes.py from the GitHub release notes).
+constexpr int pPatchNotes = -5;    // private subpage, same reason as pSaveFiles
+constexpr int pPatchRelease = -6;  // one release's lines
+constexpr int kPatchNotesRow = kShareDataRow + 1;
+constexpr int kPatchRelFirst = kPatchNotesRow + 1;
+constexpr int kPatchRelMax = 15;
+constexpr int kPatchLineFirst = kPatchRelFirst + kPatchRelMax;
+constexpr int kPatchLineMax = 60;
+constexpr int kMenuRowCap = kPatchLineFirst + kPatchLineMax;
+static_assert(patchnotes::kReleaseN <= kPatchRelMax, "patch notes: more releases than menu rows (gen_patch_notes.py KEEP)");
+inline int g_patchRel = 0;  // release shown on pPatchRelease
 static_assert(kFrameMeterStyleRow < kMenuRowCap, "frame meter style must fit the menu id cap");
 static_assert(kWeatherRow < kMenuRowCap, "Display sky rows must fit the menu id cap");
 static_assert(kPsAllKeysRow < kMenuRowCap, "frame meter master rows must fit the menu id cap");
@@ -65,6 +77,8 @@ inline const char* PageName(int page) {
     if (page == pSaveFiles) return "Save files";
     if (page == pSaveActions) return "Selected save";
     if (page == pVrsTune) return "Variable rate shading";
+    if (page == pPatchNotes) return "Patch notes";
+    if (page == pPatchRelease) return g_patchRel >= 0 && g_patchRel < patchnotes::kReleaseN ? patchnotes::kReleases[g_patchRel].tag : "Patch notes";
     return page >= pCfgFirst && page < pCount ? kConfigGroupLabels[page - pCfgFirst] : kPageNames[page];  // user #13296: plain group names
 }
 inline int SettingsPage(int id) {

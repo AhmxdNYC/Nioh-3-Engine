@@ -103,6 +103,10 @@ bool SetVrsTuning(const char* key, const char* val, char* reply, size_t n);  // 
 int VrsBootMode();      // the mode the game started with; 0 = no VRS hooks this session
 bool VrsBootTracking(); // the game started with Selective's shader data and tracking
 void VrsSetLive(const vrsmenu::Values& v);  // no-op when VrsBootMode() is 0
+// #150571: is the default adapter (the one D3D12CreateDevice(nullptr) uses, as the game does) a UMA / integrated GPU?
+// 1 = UMA (APU handhelds: Ally, Legion Go, Steam Deck), 0 = discrete, -1 = unknown. Throw-away device straight from
+// d3d12.dll (not through the game's IAT hooks); call from a worker thread, never DllMain. Only picks a one-time ini default.
+int DefaultAdapterUma();
 State GetState();
 const char* StateName(State s);
 void SetBatching(bool on);          // live; off = pass-through (pending batches still get emitted at their next flush)

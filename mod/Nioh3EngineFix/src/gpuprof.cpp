@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "gpuprof.h"
+#include <dxgi1_4.h>
 #include "memstats.h"   // 1.7.48 VS: root-descriptor / VB / IB binds that point into system memory
 #include "mlprobe.h"
 #include "mpccheck.h"
@@ -61,6 +62,8 @@ struct Cfg {
     // meshlet markers, CS invocations per dispatch from pipeline-statistics queries in alternate sampled frames, raw event dump
     int mlp = 0, mlpTop = 40, mlpStats = 1, mlpDump = 0;
     int mlpBarriers = 1;                       // MeshletProbe_Barriers: 1 stamps before + after every barrier call, 0 dispatch stamps only
+    int gqSub = 0;                             // GQ_Submit (#149048): per list CPU submit time -> GPU clock, ECL call time, VRAM per frame (needs GQ)
+    int hitchMs = 0;                           // GPUProf2_HitchMs (#148829): frames whose DIRECT-queue GPU span is >= this go to a second (GP2H) table too
     int mpcCheck = 0;                          // MpcCheck (mpccheck.cpp): MPC tail-skip self-check, chains to verify (needs GPUProf = 2)
 };
 // GQ: further list calls that can be a list's first GPU command (besides ResourceBarrier, BeginEvent and the GP2 slots):
@@ -201,6 +204,8 @@ struct GqRec {   // GQ: one DIRECT list Reset in a sampled frame (filed in the f
     uint32_t sub;        // 1-based submission number among all DIRECT-queue ECL lists (0 = no ECL seen)
     uint32_t eclRa0, eclRa1;    // ECL call site: return RVA into Nioh3.exe and the next game frame (0 = none, 1 = not the exe)
     uint16_t eclN, eclIdx;      // lists in that ECL, position of this one
+    uint64_t subGpu;     // GQ_Submit: CPU time at the ECL call, converted to the GPU clock (0 = unknown)
+    float eclMs;         // GQ_Submit: time spent inside that ExecuteCommandLists call (-1 = unknown)
 };
 // 1.7.47 MLP: one stamp inside a meshlet region (kind: MlpKind) and one record per region instance (notes\meshlet-frontend.md)
 struct MlpEv {
@@ -420,6 +425,15 @@ struct GqPend { void* list; int slot; uint32_t idx, gen; };
 constexpr int kGqPend = 128;
 GqPend g_gqPend[kGqPend];
 SRWLOCK g_gqLock = SRWLOCK_INIT;
+// GQ_Submit (#149048): CPU -> GPU clock map from the DIRECT queue's GetClockCalibration, refreshed every 250 ms by the ECL hook
+SRWLOCK g_calLock = SRWLOCK_INIT;
+uint64_t g_calGpu = 0, g_calCpu = 0;
+double g_gpuPerQpc = 0;
+LARGE_INTEGER g_qpf{};
+ULONGLONG g_calAt = 0;
+IDXGIAdapter3* g_vAdapter = nullptr;
+struct VramS { float lu, lb, nlu, nlb; };
+VramS g_vram[kRing];   // per frame slot: QueryVideoMemoryInfo at that frame's start (MB; lb 0 = unknown)
 volatile LONG64 g_gqSub = 0;   // lists submitted on DIRECT queues (all callers): the submission numbers
 volatile LONG64 g_gqArmed = 0, g_gqNoHead = 0, g_gqFull = 0, g_gqPendFull = 0, g_gqLate = 0, g_gqBad = 0;
 uintptr_t g_exeLo = 0, g_exeHi = 0;
@@ -439,7 +453,7 @@ void GqFileLocked(ListState& s, int qe) {   // g_lsLock held; s.gqState == 2
     } else if (S.gq.size() < S.gq.capacity()) {
         idx = (uint32_t)S.gq.size();
         gen = S.gen;
-        S.gq.push_back(GqRec{s.gqHead, qe, s.gqWork, s.gqCov, s.gqFirstMk, s.gqLastMk, 0, 0, 0, 0, 0});
+        S.gq.push_back(GqRec{s.gqHead, qe, s.gqWork, s.gqCov, s.gqFirstMk, s.gqLastMk, 0, 0, 0, 0, 0, 0, -1.0f});
     } else {
         InterlockedIncrement64(&g_gqFull);
     }
@@ -1084,6 +1098,8 @@ struct Win2 {   // GP2 30 s window
     uint64_t frames = 0, intervals = 0, draws = 0, bad = 0;
 };
 Win2 g_win2;
+Win2 g_win2h;   // #148829 GP2H: the same, frames with GPU span >= GPUProf2_HitchMs only
+double g_win2MaxSpan = 0;   // longest frame GPU span in the window (ticks)
 SRWLOCK g_aggLock = SRWLOCK_INIT;
 char g_status[256] = "";
 SRWLOCK g_statusLock = SRWLOCK_INIT;
@@ -1104,6 +1120,12 @@ struct GqWin {
     std::vector<float> perFrameGapMs;
     std::unordered_map<uint32_t, GqEdge> edges;   // prev last marker << 16 | next first marker (known gaps only)
     std::vector<GqGap> worst;                     // the gqTop largest single gaps, largest first
+    // GQ_Submit (#149048): [0] all frames, [1] hitch frames (DIRECT span >= GPUProf2_HitchMs)
+    struct Sub {
+        uint64_t frames = 0, gaps = 0, gapsSub = 0, lists = 0, listsSub = 0, clockBad = 0, eclN = 0, vramN = 0, overBudget = 0;
+        double span = 0, gapT = 0, starvedT = 0, postT = 0, latT = 0, latMax = 0, eclT = 0, eclMax = 0;
+        double lu = 0, lb = 0, nlu = 0, nlb = 0, luMax = 0, headMin = 1e30;   // MB
+    } sub[2];
 };
 GqWin g_gqWin;
 double g_gp2UncovMs = -1;   // GP2 span - covered of the last logged window (for the GQ line)
@@ -1168,6 +1190,55 @@ void GqProcess(Slot& S, double maxTicks) {
         if (x.e > curEnd) { curEnd = x.e; owner = i; }
     }
     const double span = (double)(curEnd - v[0].h);
+    if (g_cfg.gqSub) {   // GQ_Submit (#149048): each gap split at the next list's CPU submit time; per list submit -> GPU start lag
+        const int r = (int)(&S - g_slot);
+        const bool hitch = g_cfg.hitchMs && span >= (double)g_cfg.hitchMs * g_ticksPerMs;
+        for (int t = 0; t < (hitch ? 2 : 1); ++t) {
+            GqWin::Sub& U = W.sub[t];
+            U.frames++;
+            U.span += span;
+            uint64_t end = v[0].e;
+            for (size_t i = 0; i < n; ++i) {
+                const L& x = v[i];
+                U.lists++;
+                if (x.r->eclMs >= 0) {
+                    U.eclN++;
+                    U.eclT += x.r->eclMs;
+                    if (x.r->eclMs > U.eclMax) U.eclMax = x.r->eclMs;
+                }
+                // a list starts after its submit; a submit time later than the start by > 1 ms is a clock-map error
+                if (x.r->subGpu && x.h + (uint64_t)g_ticksPerMs > x.r->subGpu) {
+                    U.listsSub++;
+                    const double lat = x.h > x.r->subGpu ? (double)(x.h - x.r->subGpu) : 0.0;
+                    U.latT += lat;
+                    if (lat > U.latMax) U.latMax = lat;
+                } else if (x.r->subGpu) {
+                    U.clockBad++;
+                }
+                if (i && x.h > end) {
+                    const double gt = (double)(x.h - end);
+                    U.gaps++;
+                    U.gapT += gt;
+                    if (x.r->subGpu) {
+                        U.gapsSub++;
+                        double st = x.r->subGpu > end ? (double)(x.r->subGpu - end) : 0.0;
+                        if (st > gt) st = gt;
+                        U.starvedT += st;
+                        U.postT += gt - st;
+                    }
+                }
+                if (x.e > end) end = x.e;
+            }
+            const VramS& vm = g_vram[r];
+            if (vm.lb > 0) {
+                U.vramN++;
+                U.lu += vm.lu; U.lb += vm.lb; U.nlu += vm.nlu; U.nlb += vm.nlb;
+                if (vm.lu > U.luMax) U.luMax = vm.lu;
+                if (vm.lb - vm.lu < U.headMin) U.headMin = vm.lb - vm.lu;
+                if (vm.lu > vm.lb) U.overBudget++;
+            }
+        }
+    }
     W.frames++;
     W.span += span;
     W.gapT += frameGap;
@@ -1219,30 +1290,44 @@ void ProcessSlot(int r) {
         }
     if (g_cfg.prof >= 2) {   // GP2 intervals: per (bucket, marker) time; DIRECT-queue intervals make up "covered"
         uint64_t l2 = ~0ull, h2 = 0;
-        Win2& w = g_win2;
-        for (const Rec2& rc : S.recs2) {
-            const uint64_t b = g_rbMap[rc.b], e = g_rbMap[rc.e];
-            if (!(b && e && e >= b && (double)(e - b) < maxTicks)) {
-                ++w.bad;
-                continue;
-            }
-            const double dt = (double)(e - b);
-            A2& a = w.m[(uint64_t)rc.bucket | ((uint64_t)rc.marker << 32) | ((uint64_t)rc.ctype << 48)];
-            a.ticks += dt;
-            a.n++;
-            a.draws += rc.draws;
-            w.intervals++;
-            w.draws += rc.draws;
-            if (rc.ctype == 0) {
-                w.covered += dt;
+        if (g_cfg.hitchMs)   // GP2H: the frame's DIRECT-queue span first, to know which table(s) it feeds
+            for (const Rec2& rc : S.recs2) {
+                const uint64_t b = g_rbMap[rc.b], e = g_rbMap[rc.e];
+                if (rc.ctype != 0 || !(b && e && e >= b && (double)(e - b) < maxTicks)) continue;
                 l2 = std::min(l2, b);
                 h2 = std::max(h2, e);
-            } else {
-                w.async += dt;
             }
+        const double fspan = h2 > l2 ? (double)(h2 - l2) : 0.0;
+        const bool hitch = g_cfg.hitchMs && had && fspan >= (double)g_cfg.hitchMs * g_ticksPerMs;
+        if (fspan > g_win2MaxSpan) g_win2MaxSpan = fspan;
+        l2 = ~0ull, h2 = 0;
+        for (Win2* w : {&g_win2, hitch ? &g_win2h : nullptr}) {
+            if (!w) continue;
+            l2 = ~0ull, h2 = 0;
+            for (const Rec2& rc : S.recs2) {
+                const uint64_t b = g_rbMap[rc.b], e = g_rbMap[rc.e];
+                if (!(b && e && e >= b && (double)(e - b) < maxTicks)) {
+                    ++w->bad;
+                    continue;
+                }
+                const double dt = (double)(e - b);
+                A2& a = w->m[(uint64_t)rc.bucket | ((uint64_t)rc.marker << 32) | ((uint64_t)rc.ctype << 48)];
+                a.ticks += dt;
+                a.n++;
+                a.draws += rc.draws;
+                w->intervals++;
+                w->draws += rc.draws;
+                if (rc.ctype == 0) {
+                    w->covered += dt;
+                    l2 = std::min(l2, b);
+                    h2 = std::max(h2, e);
+                } else {
+                    w->async += dt;
+                }
+            }
+            w->span += h2 > l2 ? (double)(h2 - l2) : 0.0;
+            if (had) w->frames++;
         }
-        w.span += h2 > l2 ? (double)(h2 - l2) : 0.0;
-        if (had) w.frames++;
     }
     if (g_cfg.gq) GqProcess(S, maxTicks);
     if (g_cfg.mlp) MlpProcess(S, r, maxTicks);
@@ -1427,6 +1512,10 @@ void LogGp2() {
     if (!w) return;
     AcquireSRWLockExclusive(&g_aggLock);
     std::swap(*w, g_win2);
+    Win2* wh = g_cfg.hitchMs ? new (std::nothrow) Win2() : nullptr;
+    if (wh) std::swap(*wh, g_win2h);
+    const double maxSpan = g_win2MaxSpan;
+    g_win2MaxSpan = 0;
     ReleaseSRWLockExclusive(&g_aggLock);
     const double fr = w->frames ? (double)w->frames : 1.0, ms = g_ticksPerMs;
     g_gp2UncovMs = w->frames ? (w->span - w->covered) / fr / ms : -1;   // GQ compares its decomposition with this
@@ -1491,6 +1580,42 @@ void LogGp2() {
         GLOG2("overhead: hook CPU %.3f ms/frame (%.0f calls/frame, ~%.0f ns/call, sampled), wall frame %.2f ms; A/B windows follow",
              hookMsFrame, callsFrame, nsCall, wallMs);
     }
+    if (wh) {   // GP2H (#148829): hitch frames (GPU span >= HitchMs) vs all frames, per (PSO set, marker), sorted by the hitch-frame excess
+        const double fh = wh->frames ? (double)wh->frames : 1.0;
+        GLOG2("H: %llu of %llu sampled frames had a GPU span >= %d ms (max %.1f ms); in them: span %.2f ms, covered %.2f ms, async %.2f ms, "
+              "%.0f intervals, %.0f draws+dispatches (all frames: %.2f / %.2f / %.2f ms, %.0f, %.0f)",
+              (unsigned long long)wh->frames, (unsigned long long)w->frames, g_cfg.hitchMs, maxSpan / ms, wh->span / fh / ms,
+              wh->covered / fh / ms, wh->async / fh / ms, (double)wh->intervals / fh, (double)wh->draws / fh, w->span / fr / ms,
+              w->covered / fr / ms, w->async / fr / ms, (double)w->intervals / fr, (double)w->draws / fr);
+        if (wh->frames) {
+            struct RowH { uint64_t key; double h, a; A2 x; };
+            std::vector<RowH> rows;
+            rows.reserve(wh->m.size());
+            for (const auto& kv : wh->m) {
+                const auto it = w->m.find(kv.first);
+                const double all = it != w->m.end() ? it->second.ticks / fr / ms : 0.0;
+                rows.push_back(RowH{kv.first, kv.second.ticks / fh / ms, all, kv.second});
+            }
+            std::sort(rows.begin(), rows.end(), [](const RowH& x, const RowH& y) { return x.h - x.a > y.h - y.a; });
+            GLOG2("H: top %d of %zu buckets by hitch excess - hash stage(s) | hitch ms/frame | all-frames ms/frame | excess | hitch draws/frame | [marker]",
+                  g_cfg.top2, rows.size());
+            int rank = 0;
+            for (const RowH& r : rows) {
+                if (++rank > g_cfg.top2) break;
+                const uint32_t bk = (uint32_t)(r.key & 0xFFFFFFFFu);
+                const uint16_t mk = (uint16_t)((r.key >> 32) & 0xFFFFu);
+                const int ct = (int)((r.key >> 48) & 0xFFu);
+                char desc[360];
+                if (bk == kBkNoPso) strcpy_s(desc, "(no PSO bound yet)");
+                else if (bk == kBkCopy) strcpy_s(desc, "(copy / resolve / clear)");
+                else if (bk & 0x80000000u) _snprintf_s(desc, sizeof desc, _TRUNCATE, "(PSO not created through the hooks @%07x)", bk & 0x7FFFFFFFu);
+                else if (!psoswap::DescribeSet(bk, desc, sizeof desc)) strcpy_s(desc, "(unnamed set)");
+                GLOG2("H %2d %s%s | %7.3f | %7.3f | %+7.3f | %7.1f | [%s]", rank, desc, ct ? " (async compute)" : "", r.h, r.a, r.h - r.a,
+                      (double)r.x.draws / fh, mk == kNoMarker ? "-" : NameOf(mk));
+            }
+        }
+        delete wh;
+    }
     delete w;
     ++window;   // A/B (SampleEvery = 1 only): windows 2 and 4 (index 1 and 3) run with the PSO stamps off
     if (!sampling) InterlockedExchange(&g_stampOn, (g_cfg.ab && (window == 1 || window == 3)) ? 0 : 1);
@@ -1531,6 +1656,20 @@ void LogGq() {
           unkMs, (double)w->gapsUnk / fr, headMs, tailMs, noCovMs, uncov, g_gqArmed - pArmed, g_gqNoHead - pNoHead, g_gqFull - pFull,
           g_gqPendFull - pPend, g_gqLate - pLate, g_gqBad - pBad);
     pArmed = g_gqArmed; pNoHead = g_gqNoHead; pFull = g_gqFull; pPend = g_gqPendFull; pLate = g_gqLate; pBad = g_gqBad;
+    if (g_cfg.gqSub)
+        for (int t = 0; t < 2; ++t) {
+            const GqWin::Sub& U = w->sub[t];
+            const double f = U.frames ? (double)U.frames : 1.0, vn = U.vramN ? (double)U.vramN : 1.0;
+            GQLOG("SUB %s: %llu frames, span %.2f ms | gaps %.2f ms/frame (%.1f/frame) = CPU-late (GPU waited for the submit) %.2f + "
+                  "after-submit (submitted, GPU not started) %.2f [%llu of %llu gaps with submit time] | list submit->GPU start mean %.2f max %.2f ms "
+                  "(%llu lists, %llu clock-map misses) | ECL call mean %.3f max %.2f ms (%llu) | VRAM local %.0f/%.0f MB (max %.0f, min headroom %.0f, "
+                  "over budget %llu frames) non-local %.0f/%.0f MB",
+                  t ? "HITCH" : "ALL", (unsigned long long)U.frames, U.span / f / ms, U.gapT / f / ms, (double)U.gaps / f, U.starvedT / f / ms,
+                  U.postT / f / ms, (unsigned long long)U.gapsSub, (unsigned long long)U.gaps, U.listsSub ? U.latT / (double)U.listsSub / ms : 0.0,
+                  U.latMax / ms, (unsigned long long)U.listsSub, (unsigned long long)U.clockBad, U.eclN ? U.eclT / (double)U.eclN : 0.0, U.eclMax,
+                  (unsigned long long)U.eclN, U.lu / vn, U.lb / vn, U.luMax, U.vramN ? U.headMin : 0.0, (unsigned long long)U.overBudget,
+                  U.nlu / vn, U.nlb / vn);
+        }
     struct E { uint32_t key; GqEdge e; };
     std::vector<E> es;
     es.reserve(w->edges.size());
@@ -1628,6 +1767,10 @@ void OnBarrier(void* list, int set, unsigned n, const void* barriers, bool post,
     }
 }
 
+thread_local LONG64 t_eclT0 = 0;   // GQ_Submit: QPC at the hooked ECL call entry
+thread_local GqPend t_eclPend[16];  // the GQ records of that call, for OnEclDone
+thread_local int t_eclN = 0;
+
 static void OnEclImpl(void* queue, unsigned n, void* const* lists, void* retAddr) {
     static thread_local void* t_q = nullptr;
     static thread_local bool t_direct = false;
@@ -1636,6 +1779,28 @@ static void OnEclImpl(void* queue, unsigned n, void* const* lists, void* retAddr
         t_direct = ((ID3D12CommandQueue*)queue)->GetDesc().Type == D3D12_COMMAND_LIST_TYPE_DIRECT;
     }
     if (!t_direct) return;
+    uint64_t subGpu = 0;
+    if (g_cfg.gqSub) {   // GQ_Submit: CPU entry time of this call on the GPU clock
+        LARGE_INTEGER now;
+        QueryPerformanceCounter(&now);
+        t_eclT0 = now.QuadPart;
+        t_eclN = 0;
+        const ULONGLONG tk = GetTickCount64();
+        if (tk - g_calAt >= 250) {
+            UINT64 g = 0, c = 0;
+            if (SUCCEEDED(((ID3D12CommandQueue*)queue)->GetClockCalibration(&g, &c)) && g && c) {
+                AcquireSRWLockExclusive(&g_calLock);
+                g_calGpu = g;
+                g_calCpu = c;
+                g_gpuPerQpc = g_ticksPerMs * 1000.0 / (double)g_qpf.QuadPart;
+                g_calAt = tk;
+                ReleaseSRWLockExclusive(&g_calLock);
+            }
+        }
+        AcquireSRWLockShared(&g_calLock);
+        if (g_calGpu) subGpu = (uint64_t)((double)g_calGpu + (double)(now.QuadPart - (LONG64)g_calCpu) * g_gpuPerQpc);
+        ReleaseSRWLockShared(&g_calLock);
+    }
     const LONG64 base = InterlockedExchangeAdd64(&g_gqSub, (LONG64)n);
     GqPend found[16];
     int fi[16];
@@ -1669,6 +1834,8 @@ static void OnEclImpl(void* queue, unsigned n, void* const* lists, void* retAddr
             r.eclRa1 = ra1;
             r.eclN = (uint16_t)std::min<unsigned>(n, 65535);
             r.eclIdx = (uint16_t)fi[k];
+            r.subGpu = subGpu;
+            if (g_cfg.gqSub && t_eclN < 16) t_eclPend[t_eclN++] = GqPend{nullptr, found[k].slot, found[k].idx, found[k].gen};
         } else {
             InterlockedIncrement64(&g_gqLate);
         }
@@ -1696,6 +1863,21 @@ void OnEcl(void* queue, unsigned n, void* const* lists, void* retAddr, bool game
     }
 }
 
+void OnEclDone() {   // GQ_Submit: after the original ExecuteCommandLists returned (same thread)
+    if (!t_eclN || !t_eclT0) return;
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    const float ms = (float)((double)(now.QuadPart - t_eclT0) * 1000.0 / (double)g_qpf.QuadPart);
+    for (int k = 0; k < t_eclN; ++k) {
+        Slot& S = g_slot[t_eclPend[k].slot];
+        AcquireSRWLockExclusive(&S.lock);
+        if (S.gen == t_eclPend[k].gen && t_eclPend[k].idx < S.gq.size()) S.gq[t_eclPend[k].idx].eclMs = ms;
+        ReleaseSRWLockExclusive(&S.lock);
+    }
+    t_eclN = 0;
+    t_eclT0 = 0;
+}
+
 void Start(const StartInfo& info) {
     g_log = info.log;
     g_base = info.base;
@@ -1715,8 +1897,11 @@ void Start(const StartInfo& info) {
     g_cfg.ab = I(L"GPUProf2_AB", 1, 0, 1);
     g_cfg.sampleEvery = I(L"GPUProf2_SampleEvery", 8, 1, 64);
     g_cfg.minRun = I(L"GPUProf2_MinRun", 4, 1, 64);
+    g_cfg.hitchMs = I(L"GPUProf2_HitchMs", 0, 0, 1000);
     g_cfg.gq = I(L"GQ", 0, 0, 1);
     g_cfg.gqTop = I(L"GQ_Top", 5, 1, 20);
+    g_cfg.gqSub = I(L"GQ_Submit", 0, 0, 1);
+    QueryPerformanceFrequency(&g_qpf);
     g_cfg.mlp = I(L"MeshletProbe", 0, 0, 1);
     g_cfg.mlpTop = I(L"MeshletProbe_Top", 40, 5, 200);
     g_cfg.mlpStats = I(L"MeshletProbe_Stats", 1, 0, 1);
@@ -1898,6 +2083,29 @@ void OnFrame() {
         }
     }
     if (g_cfg.mpcCheck) mpcck::OnFrame();
+    if (g_cfg.gqSub) {   // GQ_Submit: VRAM usage / budget at the start of the frame slot that is current now
+        VramS& vm = g_vram[f % kRing];
+        vm = VramS{0, 0, 0, 0};
+        static bool tried = false;
+        if (!tried && g_dev) {
+            tried = true;
+            const LUID luid = g_dev->GetAdapterLuid();
+            IDXGIFactory4* f4 = nullptr;
+            using CdfFn = HRESULT(WINAPI*)(REFIID, void**);   // dxgi.dll is loaded by the game; not linked here
+            HMODULE dx = GetModuleHandleW(L"dxgi.dll");
+            auto cdf = dx ? reinterpret_cast<CdfFn>(GetProcAddress(dx, "CreateDXGIFactory1")) : nullptr;
+            if (cdf && SUCCEEDED(cdf(__uuidof(IDXGIFactory4), (void**)&f4)) && f4) {
+                f4->EnumAdapterByLuid(luid, __uuidof(IDXGIAdapter3), (void**)&g_vAdapter);
+                f4->Release();
+            }
+            GQLOG("SUB: VRAM source %s", g_vAdapter ? "found" : "NOT found");
+        }
+        DXGI_QUERY_VIDEO_MEMORY_INFO l{}, nl{};
+        if (g_vAdapter && SUCCEEDED(g_vAdapter->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &l)) &&
+            SUCCEEDED(g_vAdapter->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL, &nl)))
+            vm = VramS{(float)(l.CurrentUsage / 1048576.0), (float)(l.Budget / 1048576.0), (float)(nl.CurrentUsage / 1048576.0),
+                       (float)(nl.Budget / 1048576.0)};
+    }
     __try {
         ProcessSlot((int)((f + 2) % kRing));  // the slot that was current 6 frames ago; current again 2 frames from now
     } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -1924,6 +2132,8 @@ void LogWindow(const char* tag) {
         memset(&g_win, 0, sizeof(g_win));
         Win2 empty;
         std::swap(empty, g_win2);
+        Win2 emptyH;
+        std::swap(emptyH, g_win2h);
         GqWin emptyGq;
         std::swap(emptyGq, g_gqWin);
         ReleaseSRWLockExclusive(&g_aggLock);

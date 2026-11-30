@@ -958,6 +958,10 @@ bool CallerIsGame(const void* ra) {
 void STDMETHODCALLTYPE HkExecuteCommandLists(ID3D12CommandQueue* q, UINT n, ID3D12CommandList* const* lists) {
     static thread_local bool lastIsDirect = false;
     tilestats::OnEcl(q, n, CallerIsGame(_ReturnAddress()));  // before g_origEcl for EVERY caller (TileBatch correctness)
+    struct GqDone {   // GQ_Submit (#149048): after the original call on every return path (no-op unless OnEcl armed this thread)
+        bool on;
+        ~GqDone() { if (on) gp::OnEclDone(); }
+    } gqDone{gp::g_gqHeads != 0};
     if (gp::g_gqHeads || gp::g_fcEcl) gp::OnEcl(q, n, (void* const*)lists, _ReturnAddress(), CallerIsGame(_ReturnAddress()));  // 1.7.40 GQ
     if (!CallerIsGame(_ReturnAddress())) {
         // 1.7.60-cbu2 CBF: the game's own submissions arrive here too when another hook sits in front of this one (RPF's

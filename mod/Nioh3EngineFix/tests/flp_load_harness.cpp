@@ -96,6 +96,7 @@ int main() {
     SetProcessAffinityMask(GetCurrentProcess(), two);
     HANDLE ld = CreateThread(nullptr, 0, Idle, (LPVOID)L"KTGLGraph.Cache.FileLoad", 0, nullptr);
     HANDLE po = CreateThread(nullptr, 0, Idle, (LPVOID)L"KTGLGraph.Cache.FileLoad.Poll", 0, nullptr);
+    HANDLE st = CreateThread(nullptr, 0, Idle, (LPVOID)L"KIDSTS[0:TrySync]", 0, nullptr);  // #150788 kind-3 streaming worker
     Sleep(200);
 
     thrsched::StartInfo si;
@@ -117,14 +118,15 @@ int main() {
 
     *flag = 0;
     Check(WaitPrio(ld, po, THREAD_PRIORITY_BELOW_NORMAL, 1500), "B: field -> both BELOW_NORMAL");
-    Check(Logged("FLP: lower FileLoad tid", "(field)") && Logged("FLP: lower FileLoad.Poll tid", "(field)"), "B: lower logged with reason");
+    Check(Logged("FLP: lower KTGLGraph.Cache.FileLoad tid", "(field)") && Logged("FLP: lower KTGLGraph.Cache.FileLoad.Poll tid", "(field)"), "B: lower logged with reason");
+    Check(GetThreadPriority(st) == THREAD_PRIORITY_BELOW_NORMAL && Logged("FLP: lower KIDSTS[0:TrySync] tid", "(field)"), "B: streaming worker (kind 3) lowered in the field");
 
     *flag = 1;
     const ULONGLONG t0 = GetTickCount64();
     const bool restored = WaitPrio(ld, po, 0, 600);
     printf("     restore took %llu ms\n", GetTickCount64() - t0);
     Check(restored, "C: load starts -> both restored to 0 within 600 ms");
-    Check(Logged("FLP: restore FileLoad tid", "(level load in progress)"), "C: restore logged with reason");
+    Check(Logged("FLP: restore KTGLGraph.Cache.FileLoad tid", "(level load in progress)"), "C: restore logged with reason");
 
     *slot = 0;
     *flag = 0;

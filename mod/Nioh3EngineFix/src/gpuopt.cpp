@@ -40,6 +40,7 @@ extern "C" bool RpForwardsNone(const void*, const void*) { return false; }
 #include "skipfx.h"
 #include "psoswap.h"
 #include "vrs_selective.h"
+#include "extraperf.h"
 
 #pragma intrinsic(_ReturnAddress)
 
@@ -936,6 +937,22 @@ extern "C" int GpuOptSlow(void* self, uint32_t setSlot, uintptr_t a1, uintptr_t 
 
 namespace gpuopt {
 
+int DefaultAdapterUma() {
+    HMODULE m = LoadLibraryW(L"d3d12.dll");
+    auto create = m ? reinterpret_cast<PFN_D3D12_CREATE_DEVICE>(GetProcAddress(m, "D3D12CreateDevice")) : nullptr;
+    if (!create) return -1;
+    ID3D12Device* dev = nullptr;
+    if (FAILED(create(nullptr, D3D_FEATURE_LEVEL_11_0, __uuidof(ID3D12Device), reinterpret_cast<void**>(&dev))) || !dev) return -1;
+    D3D12_FEATURE_DATA_ARCHITECTURE arch{};
+    const HRESULT hr = dev->CheckFeatureSupport(D3D12_FEATURE_ARCHITECTURE, &arch, sizeof arch);
+    dev->Release();
+    return SUCCEEDED(hr) ? (arch.UMA ? 1 : 0) : -1;
+}
+
+}  // namespace gpuopt
+
+namespace gpuopt {
+
 void Start(const StartInfo& info) {
     g_log = info.log;
     g_iniPath = info.iniPath ? info.iniPath : L"";
@@ -961,8 +978,14 @@ void Start(const StartInfo& info) {
     g_shaderHot = info.shaderHot;
     g_vrsMode = (int)GetPrivateProfileIntW(L"Perf", L"VrsCeiling", 0, g_iniPath.c_str());
     if (g_vrsMode < 0 || g_vrsMode > 3) g_vrsMode = 0;
+    // #150301: [ExtraPerf] Preset = 6 (Handheld max fps) includes World shading (VrsCeiling 1 + VrsWideExclude 0, every draw) when the
+    // ini leaves VRS off; an explicit VrsCeiling 1-3 wins.
+    const bool vrsFromPreset = g_vrsMode == 0 &&
+        extraperf::PresetWantsWorldShading((int)GetPrivateProfileIntW(L"ExtraPerf", L"Preset", 0, g_iniPath.c_str()));
+    if (vrsFromPreset) g_vrsMode = 1;
     g_vrsMotionGuard = GetPrivateProfileIntW(L"Perf", L"VrsGBufferMotion1x1", 0, g_iniPath.c_str()) != 0;
     g_vrsWideExclude = (g_vrsMode == 1 || g_vrsMode == 2) ? GetPrivateProfileIntW(L"Perf", L"VrsWideExclude", 0, g_iniPath.c_str()) & 0xFFu : 0;
+    if (vrsFromPreset) { g_vrsWideExclude = (unsigned)extraperf::kHandheldVrsWide; LOG("VRS: World shading on from [ExtraPerf] Preset 6 Handheld max fps (mode 1, every draw, wide exclude 0x%X) (#150301/#150469)", g_vrsWideExclude); }
     LOG("VRS wide exclude=0x%X (#119730; modes 1/2 only; 0=plain whole frame; bits unknown1 blend2 noDepth4 depthOnly8 forward16 motion32 skinned64 gbuffer128)", g_vrsWideExclude);
     g_vrsLayouts=vrsselect::LayoutMask((int)GetPrivateProfileIntW(L"Perf",L"VrsLayouts",7,g_iniPath.c_str()));
     g_vrsRate=vrsselect::RateOption((int)GetPrivateProfileIntW(L"Perf",L"VrsRate",0,g_iniPath.c_str()));

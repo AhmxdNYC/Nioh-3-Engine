@@ -601,4 +601,10 @@ int SteamPoll(char* out, size_t cap) {
     return 2;
 }
 
+std::string ReadOwnLog() {
+    std::string log;
+    if (g_dir[0]) ReadAll((std::wstring(g_dir) + L"Nioh3Reports\\reports.log").c_str(), log, 1u << 20);
+    return log;
+}
+
 }  // namespace reportsend

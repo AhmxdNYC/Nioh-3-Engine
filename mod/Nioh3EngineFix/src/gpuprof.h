@@ -61,6 +61,8 @@ extern volatile long g_gqHeads;   // != 0: GQ on and this frame is sampled (gpuo
 void OnListHead(void* list, int set);   // gpuopt HkResourceBarrier, before anything is recorded or deferred
 // osd HkExecuteCommandLists, for every caller, before the original: ECL order + call site of the GQ lists
 void OnEcl(void* queue, unsigned n, void* const* lists, void* retAddr, bool gameCaller);
+// GQ_Submit (#149048, [Profiler] GQ_Submit = 0): osd HkExecuteCommandLists after the original returned (time inside the call)
+void OnEclDone();
 
 // 1.7.47 MLP ([Profiler] MeshletProbe = 0, needs GPUProf = 2; notes\meshlet-frontend.md): meshlet front-end probe. Inside the meshlet
 // markers (MeshletResolveLOD, MeshletPreculling, MeshletInstanceCulling, MeshletCheckRequestLoad, MeshletRequestLoad, GenerateSceneHiZ,

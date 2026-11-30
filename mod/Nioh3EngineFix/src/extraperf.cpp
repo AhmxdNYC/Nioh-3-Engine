@@ -76,9 +76,13 @@ const int kPresetLv[kNumPresets][kNumOpts] = {
     // (trilinear froxel lookup), SSR half size (the engine's SSR STANDARD trace). Kept: fog / AO / blur / bloom / particles / LOD /
     // terrain / shadow distance. No XHALF (strobe risk, #216) and no XRES. notes\extreme-hq.md.
     {2, 0, 3, 0, 1, 0, 0, 0, 0, 0, 1, 1},
+    // #150301 Handheld max fps (human #150293: lower look OK in a preset; Ally ~40 fps, goal ~60): Extreme levels + SSR at
+    // half size (XSSR 1) + XRES 3, plus World shading (VRS, extraperf.h PresetWantsWorldShading). XSSR also keeps
+    // MatchPreset from reading it back as Extreme.
+    {3, 2, 4, 3, 2, 3, 3, 3, 1, 2, 0, 1},
 };
 // #67206 XRES level per preset (not a menu row; [ExtraPerf] XRES in the ini, a preset wins)
-const int kPresetRes[kNumPresets] = {0, 0, 0, 0, 3, 0};
+const int kPresetRes[kNumPresets] = {0, 0, 0, 0, 3, 0, 3};
 const float kResMul[kResLevels] = {1.0f, 0.9f, 0.8f, 0.7f, 0.6f};
 volatile LONG g_res = 0;          // scale this process is running
 volatile LONG g_resPending = 0;   // scale a save writes; preset picks do not copy it into g_res (#80507)
@@ -88,7 +92,8 @@ volatile LONG g_rdPct = 100;  // #67225: 50..100, step 5. 100 = the game's dista
 bool g_rdDraw = false, g_rdPlace = false, g_rdChar = false, g_rdProp = false;
 // #43269: the Optimizations preset row. Custom is not a level row; PresetName returns it when the XCLD-style levels match none of these.
 const char* const kPresetName[kNumPresets] = {"game (all off)", "Optimized with effect visuals", "Optimized", "Risky (max speed)",
-                                              "Extreme (lower picture quality, more fps)", "Extreme HQ (native res)"};
+                                              "Extreme (lower picture quality, more fps)", "Extreme HQ (native res)",
+                                              "Handheld max fps (lowest picture)"};
 
 bool g_wanted = false;
 volatile LONG g_level[kNumOpts] = {};

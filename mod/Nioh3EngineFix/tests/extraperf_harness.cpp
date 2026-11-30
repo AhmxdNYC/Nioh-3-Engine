@@ -125,6 +125,17 @@ int main() {
     Configure(si);
     CHECK(MatchPreset() == kPresetExtreme && ResLevel() == 3 && SharpLevel() == 4, "Preset = 4 + XSHARP = 4: match %d XRES %d sharp %d",
           MatchPreset(), ResLevel(), SharpLevel());
+    // #150301: Preset = 6 Handheld max fps = Extreme levels + XSSR 1 + XRES 3, reads back as itself (not Extreme), wants World shading
+    WritePrivateProfileStringW(L"ExtraPerf", L"Preset", L"6", ini);
+    WritePrivateProfileStringW(nullptr, nullptr, nullptr, ini);
+    Configure(si);
+    CHECK(MatchPreset() == kPresetHandheld && ResLevel() == 3, "ini Preset = 6: match %d XRES %d", MatchPreset(), ResLevel());
+    CHECK(Level(kSsr) == 1 && Level(kGi) == 4 && Level(kFog) == 2 && Level(kAO) == 1 && Level(kPost) == 2, "Handheld levels");
+    CHECK(PresetWantsWorldShading(kPresetHandheld) && !PresetWantsWorldShading(kPresetExtreme), "Handheld World shading flag");
+    CHECK(kHandheldVrsWide == 0, "#150469 Handheld VRS must be every draw (VrsWideExclude 0), got %d", kHandheldVrsWide);
+    CHECK(strcmp(PresetName(kPresetHandheld), "Handheld max fps (lowest picture)") == 0, "preset 6 name");
+    ApplyPreset(kPresetExtreme);
+    CHECK(MatchPreset() == kPresetExtreme, "Extreme after Handheld reads %d", MatchPreset());
     WritePrivateProfileStringW(L"ExtraPerf", L"Preset", L"0", ini);
     WritePrivateProfileStringW(L"ExtraPerf", L"XSHARP", L"9", ini);  // out of range -> 0
     WritePrivateProfileStringW(L"ExtraPerf", L"XFOGS", L"2", ini);

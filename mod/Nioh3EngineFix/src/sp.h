@@ -21,8 +21,11 @@ struct StartInfo {
     void (*log)(const char* fmt, ...) = nullptr;
     const wchar_t* iniPath = nullptr;  // [Profiler] SP, IntervalUs, Workers, ReportSec, TopN, StackBytes, StartDelaySec
     uintptr_t base = 0;                // Nioh3.exe image base
+    int64_t (*presentQpc)() = nullptr; // #148425 [Profiler] SPHitchMs: QPC of the newest Present (osd::LastPresentQpc)
 };
 
+// [Profiler] SPHitchMs = N (0 = off): each report also prints "SPH" lines = the every-tick threads' profile over only
+// the frames whose Present-to-Present interval was >= N ms (what the main thread does during hitches).
 // Reads [Profiler]; with SP = 0 returns at once and does nothing. Otherwise starts the sampler thread.
 void Start(const StartInfo& info);
 // 1.7.36 Tour (tour.cpp): with SetExternalWindows(true) the sampler only samples between BeginWindow() and EndWindow(tag)

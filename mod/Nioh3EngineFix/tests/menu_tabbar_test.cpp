@@ -27,9 +27,12 @@ int main() {
  osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);CHECK(CurrentIs("[Display]")&&Find(" Home ")>=0&&Find("[Home]")<0);
  EnterPage(pOvFrameMeter);osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1280,720);CHECK(CurrentIs("[Display]"));  // nested page keeps its tab
  savefiles::testAllowed=true;g_pressed=N_TAB_PREV;OnPresentImpl();CHECK(CurrentTab()==0&&g_pages.page==pRoot);  // #79226: Display -LB-> Home (Home is part of the loop)
- g_pressed=N_TAB_PREV;OnPresentImpl();CHECK(CurrentTab()==kSaveFilesRow);  // Home -LB-> wraps to the last tab
+ g_pressed=N_TAB_PREV;OnPresentImpl();CHECK(CurrentTab()==kPatchNotesRow&&g_pages.page==pPatchNotes);  // Home -LB-> wraps to the last tab (#150388 Patch notes)
+ osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);CHECK(CurrentIs("[Notes]"));
+ g_pressed=N_TAB_PREV;OnPresentImpl();CHECK(CurrentTab()==kSaveFilesRow);
  osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);CHECK(CurrentIs("[Saves]"));
- g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(CurrentTab()==0&&g_pages.page==pRoot);  // Saves -RB-> Home, not skipped
+ g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(CurrentTab()==kPatchNotesRow);  // Saves -RB-> Notes, not skipped
+ g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(CurrentTab()==0&&g_pages.page==pRoot);  // Notes -RB-> Home
  osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);CHECK(CurrentIs("[Home]"));
  // the loop in both directions visits every tab once and returns; the lit tab is always the tab shown
  {int seen=0,lap[2]={0,0};for(int dirn=0;dirn<2;++dirn){CHECK(CurrentTab()==0);int steps=0;do{g_pressed=dirn?N_TAB_PREV:N_TAB_NEXT;OnPresentImpl();++steps;

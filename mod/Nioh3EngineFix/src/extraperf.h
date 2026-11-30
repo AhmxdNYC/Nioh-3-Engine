@@ -66,7 +66,14 @@ namespace extraperf {
 
 // #67772: kFogScale (XFOGS) and kSsr (XSSR) appended so the ini keys / menu rows of the first ten keep their order
 enum Opt { kClouds, kFog, kGi, kShadowDist, kShadowFilter, kGeometry, kTerrain, kParticles, kAO, kPost, kFogScale, kSsr, kNumOpts };
-enum Preset { kPresetGame, kPresetPerformance, kPresetPotato, kPresetRisky, kPresetExtreme, kPresetExtremeHQ, kNumPresets };
+enum Preset { kPresetGame, kPresetPerformance, kPresetPotato, kPresetRisky, kPresetExtreme, kPresetExtremeHQ, kPresetHandheld, kNumPresets };
+// #150301 (human #150293/#150294: lower look is fine inside a preset): Handheld max fps = Extreme + half-size SSR + World
+// shading (VRS 2x2 whole frame with the glitter guard: [Perf] VrsCeiling 1 + VrsWideExclude 0, every draw). VRS installs at start, so
+// Preset = 6 in the ini turns it on at boot when VrsCeiling is 0, and picking it in the menu saves World shading on.
+inline bool PresetWantsWorldShading(int p) { return p == kPresetHandheld; }
+// #150469 (human #150463 'the biggest one'): the Handheld preset uses VRS 2x2 on EVERY draw (VrsWideExclude 0, the
+// #69382 arm: PC 109->123, pc2 50->59, some shimmer on shiny spots) instead of the glitter-guarded mask 6. Preset only.
+constexpr int kHandheldVrsWide = 0;
 constexpr int kResLevels = 5;   // #67206 XRES: 0 game, 1 = x0.9, 2 = x0.8, 3 = x0.7, 4 = x0.6 of the render size
 
 struct StartInfo {

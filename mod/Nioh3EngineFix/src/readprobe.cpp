@@ -3,6 +3,7 @@
 // except EP's two event hooks (pool hit / pool return), which are exact by construction (readprobe.h).
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <tlhelp32.h>
 #include "gamerva.h"
 #include <intrin.h>
 
@@ -61,7 +62,8 @@ inline void Add(std::atomic<uint64_t>& a, uint64_t v = 1) { a.fetch_add(v, std::
 
 void (*g_log)(const char*, ...) = nullptr;
 uintptr_t g_base = 0;
-int g_mode = 0;          // ReadProbe 0/1/2
+int g_mode = 0;          // ReadProbe 0/1/2/3 (3 = 2 + 60 s play windows outside 58A, #148899)
+DWORD g_mainTid = 0;     // earliest-created thread of the process = the game main thread (tagged "MAIN")
 bool g_rp = false;       // probe hooks live
 bool g_ep = false;       // EP live
 bool g_lsFeed = false;   // feed LoadStats' read counters
@@ -91,7 +93,8 @@ int ThreadClass() {  // may change the last-error value: callers restore it
     if (void* v = TlsGetValue(g_tls)) return (int)(uintptr_t)v - 1;
     char nm[24] = "unnamed";
     PWSTR d = nullptr;
-    if (g_getDesc && SUCCEEDED(g_getDesc(GetCurrentThread(), &d)) && d) {
+    if (g_mainTid && GetCurrentThreadId() == g_mainTid) strcpy_s(nm, "MAIN");
+    else if (g_getDesc && SUCCEEDED(g_getDesc(GetCurrentThread(), &d)) && d) {
         const wchar_t* s = d;
         const wchar_t* b = wcschr(d, L'[');
         const wchar_t* c = b ? wcschr(b, L':') : nullptr;
@@ -675,6 +678,7 @@ Mini TakeMini() {
 
 Snap g_s0, g_s1;
 bool g_open = false;
+bool g_play = false;  // the open window is a play window (ReadProbe 3), not a 58A load window
 int g_winN = 0;
 uint64_t g_trOpen = 0;
 constexpr double kMB = 1024.0 * 1024.0;
@@ -689,8 +693,9 @@ void LogMiniSpan(const char* label, const Mini& a, const Mini& b) {
           (unsigned long long)(b.cr - a.cr));
 }
 
-void OpenWindow() {
+void OpenWindow(bool play = false) {
     g_open = true;
+    g_play = play;
     ++g_winN;
     g_winId.fetch_add(1);
     for (HEnt& e : g_h) {
@@ -751,6 +756,7 @@ void FlushTrace(uint64_t trEnd) {
 
 void CloseWindow() {
     g_open = false;
+    if (g_play) g_log("ReadProbe #%d is a PLAY window (58A clear, ReadProbe 3)", g_winN);
     TakeSnap(g_s1);
     const uint64_t trEnd = g_trIdx.load();
     const Snap& a = g_s0;
@@ -966,9 +972,23 @@ DWORD WINAPI Sampler(void*) {
         if (!Rd(g_base + Grva(kGameMainPtr), gm) || !gm) continue;
         uint8_t f = 0;
         if (!Rd(gm + kGm58A, f)) continue;
+        if (g_open && g_play) {  // play window: close on 58A set (a load starts) or after 60 s
+            if (!f) {
+                if ((double)(Qpc() - g_s0.qpc) / (double)g_qpcFreq >= 60.0) {
+                    CloseWindow();
+                    OpenWindow(true);
+                } else if (tick % 100 == 0 && g_nMini < kMini) g_mini[g_nMini++] = TakeMini();
+                continue;
+            }
+            CloseWindow();  // 58A set: end the play window, the load window opens below
+        }
         if (!g_open) {
             if (f) {
                 OpenWindow();
+                continue;
+            }
+            if (g_mode >= 3 && calDone) {
+                OpenWindow(true);
                 continue;
             }
             int fr = 0;
@@ -1001,6 +1021,28 @@ int HookCallForFix(uint32_t rva, uint32_t iat, const void* hook, int stackArgs) 
     return HookIatCall(rva, iat, hook, stackArgs);
 }
 }  // namespace
+
+DWORD EarliestThread() {  // the process's first thread (lowest creation time) = the game main thread
+    HANDLE sn = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+    if (sn == INVALID_HANDLE_VALUE) return 0;
+    THREADENTRY32 te{sizeof(te)};
+    DWORD best = 0;
+    ULONGLONG bestT = ~0ull;
+    const DWORD pid = GetCurrentProcessId();
+    for (BOOL ok = Thread32First(sn, &te); ok; ok = Thread32Next(sn, &te)) {
+        if (te.th32OwnerProcessID != pid) continue;
+        HANDLE h = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, te.th32ThreadID);
+        if (!h) continue;
+        FILETIME c, e, k, u;
+        if (GetThreadTimes(h, &c, &e, &k, &u)) {
+            const ULONGLONG t = ((ULONGLONG)c.dwHighDateTime << 32) | c.dwLowDateTime;
+            if (t < bestT) { bestT = t; best = te.th32ThreadID; }
+        }
+        CloseHandle(h);
+    }
+    CloseHandle(sn);
+    return best;
+}
 
 bool Start(const StartInfo& info) {
     g_log = info.log;
@@ -1046,6 +1088,7 @@ bool Start(const StartInfo& info) {
     HMODULE kb = GetModuleHandleW(L"kernelbase.dll");
     if (!kb) kb = GetModuleHandleW(L"kernel32.dll");
     if (kb) g_getDesc = reinterpret_cast<GetThrDescFn>(GetProcAddress(kb, "GetThreadDescription"));
+    g_mainTid = EarliestThread();
     if (ep) {
         const uint8_t* a = (const uint8_t*)(g_base + Grva(kEvArgs));
         const uint8_t* w = (const uint8_t*)(g_base + Grva(kFreeWaitCall));
@@ -1135,6 +1178,8 @@ bool Start(const StartInfo& info) {
         g_log("ReadProbe: mode %d, %d/%d read sites (%d/7 LoadStats sites%s), events %d/3, game cache call %s%s%s", g_mode, nRead, kNSites,
               nLs, nLs < 7 ? " - LoadStats read counters incomplete" : "", nEv, cacheOk ? "hooked" : "not hooked",
               bl ? " - skipped:" : "", bad);
+        g_log("ReadProbe: main thread tid %lu (earliest-created, pool name MAIN)%s", g_mainTid,
+              g_mode >= 3 ? "; play windows every 60 s while 58A is clear" : "");
     } else if (bl && g_ep) {
         g_log("EP: skipped:%s", bad);
     }

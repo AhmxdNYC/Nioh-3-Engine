@@ -154,7 +154,7 @@
 //   list cut inside SynUploadCbvTable (never leaves a slot on a block of the retired list); CBF ([Patches] CBF = 0, test only,
 //   live Tuning.CBF / CBF_QUEUE / CBMODE bits 32 + 64): CB ring staged in system memory, one batched copy per game submission
 //   into a VRAM ring the CBVs point at (cbvstage.cpp)
-#define MOD_VERSION "1.8.62"
+#define MOD_VERSION "1.8.63"
 
 // ---- symbols shared with caves.asm -----------------------------------------------------------------------------
 extern "C" {
@@ -615,6 +615,35 @@ Config LoadConfig() {
         if (I(L"Patches", L"RC", 2) == 0) WritePrivateProfileStringW(L"Patches", L"RC", L"2", f);
         if (I(L"Patches", L"PollFix", 1) == 0) WritePrivateProfileStringW(L"Patches", L"PollFix", L"1", f);
         WritePrivateProfileStringW(L"Patches", L"LoadFixDefaultV", L"1", f);
+    }
+    // 4c/8t streaming defaults (#150427, pc2 0xFF walk worst hitch 402-696 -> 124-132 ms, fps flat): FileLoadPoll_MaxCpus 6 -> 8
+    // and FileLoadPrio_Stream 0 -> 1 (FileLoadPrio_MaxCpus has no ini line; its code default moved to 8). Both stay no-ops on
+    // more than 8 CPUs. Inis up to v1.8.62 wrote 6 / 0; flip those exact values once and stamp StreamFixDefaultV = 1 (same
+    // pattern as LoadFixDefaultV); with the marker present a later manual value sticks. Runs before thrsched reads them.
+    if (I(L"Patches", L"StreamFixDefaultV", 0) < 1) {
+        if (GetPrivateProfileIntW(L"Tuning", L"FileLoadPoll_MaxCpus", 8, f) == 6) WritePrivateProfileStringW(L"Tuning", L"FileLoadPoll_MaxCpus", L"8", f);
+        if (GetPrivateProfileIntW(L"Tuning", L"FileLoadPrio_Stream", 1, f) == 0) WritePrivateProfileStringW(L"Tuning", L"FileLoadPrio_Stream", L"1", f);
+        WritePrivateProfileStringW(L"Patches", L"StreamFixDefaultV", L"1", f);
+    }
+    // Handheld World shading default (#150571, human #150565 approved the look on the Ally itself; Ally ABBA #148868 stand
+    // 38.7 -> 40.7 fps +5.0 %, move 31.4 -> 32.5 +3.4 %; VRS v3 measured only +1.4 % there, #150481): on a UMA / integrated
+    // GPU (APU handhelds) turn World shading on (VrsCeiling 1 + VrsWideExclude 6, the menu's World shading toggle). Same
+    // keys, no new setting. Only the shipped VRS-off values (0 / 0) are flipped, once; the marker VrsHandheldDefaultV = 1
+    // makes a later manual Off stick. Discrete GPUs: marker only, nothing changes. Unknown GPU class: retried next boot.
+    if (I(L"Perf", L"VrsHandheldDefaultV", 0) < 1) {
+        const int uma = gpuopt::DefaultAdapterUma();
+        if (uma >= 0) {
+            const bool flip = uma == 1 && I(L"Perf", L"VrsCeiling", 0) == 0 && I(L"Perf", L"VrsWideExclude", 0) == 0;
+            if (flip) {
+                WritePrivateProfileStringW(L"Perf", L"VrsWideExclude", L"6", f);
+                WritePrivateProfileStringW(L"Perf", L"VrsCeiling", L"1", f);
+            }
+            WritePrivateProfileStringW(L"Perf", L"VrsHandheldDefaultV", L"1", f);
+            Log("VRS handheld default (#150571): default GPU %s -> %s", uma ? "UMA/integrated" : "discrete",
+                flip ? "World shading ON (VrsCeiling 1, VrsWideExclude 6)" : "ini unchanged");
+        } else {
+            Log("VRS handheld default (#150571): GPU class unknown (no D3D12 device) - ini unchanged, retry next boot");
+        }
     }
     // Held attack fix default (human #143300): inis since v1.8.24 shipped [General] HoldKeyGap = 0 (opt-in). Mode 3 is live-proven
     // (Main PC keyboard late MA 7/16 -> 0/16, pad 9/16 -> 1/32, notes/hold-re-120730.md). Flip an explicit 0 once and stamp
@@ -3477,6 +3506,7 @@ DWORD WINAPI Worker(LPVOID) {
             pi.log = &Log;
             pi.iniPath = iniPath.c_str();
             pi.base = reinterpret_cast<uintptr_t>(g_base);
+            pi.presentQpc = &osd::LastPresentQpc;
             sp::Start(pi);
         }
         {  // memory line (memstats.cpp, [Profiler] MemStats = 0 by default): measurement only

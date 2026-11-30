@@ -1014,7 +1014,7 @@ const ItemDef kItems[kCount] = {
     {"Cheaper barriers B (Proton)", "(R2b)", "EXPERIMENT. Same for UAV buffers. May flicker or show stale data.", "Judge with screenshots. Applies now."},
     {"Drop read->read barriers", "(R1 gpu)", "EXPERIMENT. Drops read->read superset barriers. Needs an image compare.", "Judge with screenshots. Applies now."},
     // 1.7.59 Extra performance (changes the look): extraperf.h; gains = notes\extra-performance-settings.md (pc2 RX 6650 XT 1080p / Ally)
-    {"Preset", "(XPRE)", "Off = every look row at the game value. Optimized with effect visuals = clouds, GI, shadow distance and detail only. Optimized = those plus coarser fog, ambient occlusion off and blur off. Extreme = lower picture quality for more fps (lower render size). Works with VRS; VRS changes need a restart. Extreme HQ = full render size, only GI / fog / clouds / reflections / shadow filtering cheaper. Custom = rows set by hand.",
+    {"Preset", "(XPRE)", "Off = every look row at the game value. Optimized with effect visuals = clouds, GI, shadow distance and detail only. Optimized = those plus coarser fog, ambient occlusion off and blur off. Extreme = lower picture quality for more fps (lower render size). Works with VRS; VRS changes need a restart. Extreme HQ = full render size, only GI / fog / clouds / reflections / shadow filtering cheaper. Handheld max fps = Extreme plus half-size reflections and VRS on every surface (restart; some shimmer on shiny spots); the lowest picture, for handhelds. Custom = rows set by hand.",
      "Changes the look. Restart after changing presets for full effect (render scale and half-rate passes). Left/Right picks the next preset. The CPU / GPU / Game groups stay under this row."},
     {"Cloud quality", "(XCLD)", "Fewer ray-march steps for the volumetric clouds (game: up to 256 per pixel).",
      "Blockier / noisier cloud edges. Applies now. PC RX 9070 (GPU-bound): no gain; Ally: untested."},
@@ -1107,6 +1107,7 @@ int g_sel = kPage;  // two-page menu (Layout=0) opens on the page switcher; grou
 int g_page = 0;       // 0 = same picture, 1 = may change the look
 bool g_dirty = false;
 bool g_bootVrs = false, g_vrsEdited = false;
+bool g_vrsFromHandheld = false;  // #150788: World shading turned on by picking Handheld (not on at boot)
 vrsmenu::Values g_vrsVals;   // #79098: what the page shows and Save writes
 bool g_vrsAdvanced = false;  // #79382 the raw rows stay hidden unless asked for, or the saved values are not a level
 bool g_vrsPresetOn = false;  // the ON row's preset is the last edit, so Save also writes its motion key
@@ -1424,9 +1425,33 @@ int SetGroup(int id) {
 }
 
 std::string g_saveName;int g_saveConfirm=0;uint64_t g_saveConfirmAt=0;
+// human #150388 / TASK #150390: Patch notes tab. The player's own report references (Nioh3Reports\reports.log beside the mod) are read
+// when the tab opens, so a release that answers one of them says "YOUR report".
+std::vector<std::string> g_patchOwn;
+constexpr size_t kPatchCols = 54;  // panel is 58 columns; "> " prefix + 2 spare
+void LoadPatchOwnRefs() {
+    g_patchOwn = patchnotes::ParseOwnRefs(reportsend::ReadOwnLog());  // reportsend owns reports.log (#150889)
+}
+std::vector<patchnotes::Line> PatchLines() {
+    if (g_patchRel < 0 || g_patchRel >= patchnotes::kReleaseN) return {};
+    std::vector<patchnotes::Line> v = patchnotes::Lines(patchnotes::kReleases[g_patchRel], g_patchOwn, kPatchCols);
+    if (v.size() > (size_t)kPatchLineMax) v.resize(kPatchLineMax);
+    return v;
+}
 int PageRowsBody(int* out, bool selectable) {
     int n = 0;
     auto add = [&](int id) { out[n++] = id; };
+    if (g_pages.page == pPatchNotes) {
+        for (int i = 0; i < patchnotes::kReleaseN; ++i) add(kPatchRelFirst + i);
+        add(kBackRow);
+        return n;
+    }
+    if (g_pages.page == pPatchRelease) {
+        const int lines = (int)PatchLines().size();
+        for (int i = 0; i < lines; ++i) add(kPatchLineFirst + i);
+        add(kBackRow);
+        return n;
+    }
     if (g_pages.page == pVrsTune) {
         add(kVrsRowFirst + vrsmenu::kRowLevel);
         add(kVrsRowFirst + vrsmenu::kRowAdvanced);
@@ -1586,6 +1611,7 @@ int PageRows(int* out, bool selectable) {
     }
     if (g_pages.page == pRoot) { out[n] = out[n-1]; out[n-1] = kSaveFilesRow; ++n; }
     if (g_pages.page == pRoot) { out[n] = out[n-1]; out[n-1] = kUpdatePageRow; ++n; }
+    if (g_pages.page == pRoot) { out[n] = out[n-1]; out[n-1] = kPatchNotesRow; ++n; }  // human #150388
     if (g_pages.page == pRoot) { out[n] = out[n-1]; out[n-1] = kReverseModsRow; ++n; }
     return n;
 }
@@ -2397,6 +2423,12 @@ void Change(int id, int dir) {
     }
     if (id == kCloseTopRow) { if (dir == 0) Close("Close row"); return; }
     if (id == kUpdatePageRow) { if (dir == 0) LaunchUpdatePage(); return; }
+    if (id == kPatchNotesRow) { if (dir >= 0) { LoadPatchOwnRefs(); EnterPage(pPatchNotes); } return; }
+    if (id >= kPatchRelFirst && id < kPatchRelFirst + patchnotes::kReleaseN) {
+        if (dir >= 0) { g_patchRel = id - kPatchRelFirst; EnterPage(pPatchRelease); }
+        return;
+    }
+    if (id >= kPatchLineFirst && id < kPatchLineFirst + kPatchLineMax) return;  // reading rows
     if (id == kReverseModsRow) { if (dir == 0) DoReverseMods(Now()); return; }
     if (id == kReportRow) { if (dir == 0) { rbox::OpenBox(g_okFromPad); g_rbOn = 1; } return; }  // #64882: the text box; its last row is the old DoReport
     if (id >= kPsRowFirst && id < kPsRowFirst + kPsToggleN) { ChangePs(id - kPsRowFirst); return; }
@@ -2470,7 +2502,17 @@ void Change(int id, int dir) {
         if (m < 0) m = 0;
         g_selectedEpPreset = (m + (dir < 0 ? extraperf::kNumPresets - 1 : 1)) % extraperf::kNumPresets;
         extraperf::ApplyPreset(g_selectedEpPreset);
+        if (extraperf::PresetWantsWorldShading(g_selectedEpPreset) && !g_bootVrs) {  // #150301: Handheld includes World shading
+            g_vrsPresetOn = false; g_vrsVals = vrsmenu::Values{}; g_vrsVals.mode = 1; g_vrsVals.wide = extraperf::kHandheldVrsWide;  // #150469 every draw; SaveValues writes the mask
+            VrsValuesChanged();
+            g_vrsFromHandheld = true;
+        } else if (!extraperf::PresetWantsWorldShading(g_selectedEpPreset) && g_vrsFromHandheld) {  // #150788 leaving Handheld undoes its VRS
+            g_vrsPresetOn = false; g_vrsVals.mode = 0;
+            VrsValuesChanged();
+            g_vrsFromHandheld = false;
+        }
     } else if (id == kVrs) {
+        g_vrsFromHandheld = false;  // manual World shading choice wins
         g_vrsPresetOn = !g_bootVrs;
         if (g_vrsPresetOn) { g_vrsVals = vrsmenu::Values{}; g_vrsVals.mode = 1; g_vrsVals.wide = 6; }  // #121288 tested 2x2 + glitter guard
         else g_vrsVals.mode = 0;
@@ -2569,7 +2611,7 @@ void MovePage(int dir) {
 // user #44232: while the menu is open LB / RB step through the first page's destinations ("tabs"), in the order that page lists
 // them (Boss Matches, Practice, Display Overlays, Camera settings, Settings, Save files - whatever is shown this session). From the
 // first page itself RB goes to the first tab and LB to the last; the ends wrap. View / Create returns to the first page (TryPadHome).
-bool IsTabRow(int id) { return id == kRematchRow || id == kPracticeRow || id == kPlayerRow || id == kSaveFilesRow || (id >= kPageRow && id < kBackRow); }
+bool IsTabRow(int id) { return id == kRematchRow || id == kPracticeRow || id == kPlayerRow || id == kSaveFilesRow || id == kPatchNotesRow || (id >= kPageRow && id < kBackRow); }
 int TabRows(int* out) {
     const int page = g_pages.page;
     g_pages.page = pRoot;  // PageRows describes the current page; borrow the first page's list (Present thread only)
@@ -2586,10 +2628,11 @@ int CurrentTab() {
     if (g_rematchPage) return g_hostTab;
     if (!g_pages.depth) return 0;
     const int top = g_pages.depth >= 2 ? g_pages.pages[1] : g_pages.page;
+    if (top == pPatchNotes || top == pPatchRelease) return kPatchNotesRow;
     return top == pSaveFiles || top == pSaveActions ? kSaveFilesRow : kPageRow + top;
 }
 const char* TabName(int id) {
-    return id == kRematchRow ? "Boss Matches" : id == kPracticeRow ? "Training" : id == kPlayerRow ? "Player" : id == kSaveFilesRow ? "Save files" : PageName(id - kPageRow);
+    return id == kPatchNotesRow ? "Patch notes" : id == kRematchRow ? "Boss Matches" : id == kPracticeRow ? "Training" : id == kPlayerRow ? "Player" : id == kSaveFilesRow ? "Save files" : PageName(id - kPageRow);
 }
 // #44353: the tab bar row at the top of every page: Home (the first page) then the LB / RB order, short names
 const char* TabShort(int id) {
@@ -2598,6 +2641,7 @@ const char* TabShort(int id) {
     if (id == kPlayerRow) return "Player";
     if (id == kPracticeRow) return "Training";  // the first page names this row Training
     if (id == kSaveFilesRow) return "Saves";
+    if (id == kPatchNotesRow) return "Notes";
     const int pg = id - kPageRow;
     return pg == pDisplay ? "Display" : pg == pCamera ? "Camera" : pg == pSettings ? "Optimize" : PageName(pg);
 }
@@ -3186,6 +3230,9 @@ void RowLabel(int id, char* out, int cap) {
     else if (id == kResetPageRow) snprintf(out, (size_t)cap, "Reset to defaults");
     else if (id == kPlayerLogRow) snprintf(out, (size_t)cap, "Player log");
     else if (id == kShareDataRow) snprintf(out, (size_t)cap, "Share data");
+    else if (id == kPatchNotesRow) snprintf(out, (size_t)cap, "Patch notes");
+    else if (id >= kPatchRelFirst && id < kPatchRelFirst + patchnotes::kReleaseN) snprintf(out, (size_t)cap, "%s", patchnotes::kReleases[id - kPatchRelFirst].tag);
+    else if (id >= kPatchLineFirst && id < kPatchLineFirst + kPatchLineMax) snprintf(out, (size_t)cap, "line %d", id - kPatchLineFirst + 1);
     else if (id >= kPageRow && id < kPageRow + pCount) snprintf(out, (size_t)cap, "%s", PageName(id - kPageRow));
     else snprintf(out, (size_t)cap, "row");
 }
@@ -3925,6 +3972,34 @@ float DrawImpl(unsigned W, unsigned H) {
 
             put(body,nb,128,text,value,"A: select",cWhite,cCyan,id==g_sel,false);continue;
         }
+        if (id == kPatchNotesRow) {
+            if (id == g_sel) selRow = nb;
+            put(body, nb, 128, id == g_sel ? "> Patch notes" : "  Patch notes", "", patchnotes::kReleaseN ? patchnotes::kReleases[0].tag : "",
+                cWhite, cCyan, id == g_sel, false);
+            continue;
+        }
+        if (id >= kPatchRelFirst && id < kPatchRelFirst + patchnotes::kReleaseN) {
+            if (id == g_sel) selRow = nb;
+            const patchnotes::Release& rel = patchnotes::kReleases[id - kPatchRelFirst];
+            char lab[64], val[48];
+            snprintf(lab, sizeof lab, "%s%s  %s", id == g_sel ? "> " : "  ", rel.tag, rel.date);
+            patchnotes::RowValue(rel, g_patchOwn, val, sizeof val);
+            const bool mine = patchnotes::OwnCount(rel, g_patchOwn) > 0;
+            put(body, nb, 128, lab, "", val, id == g_sel ? cWhite : cGray, mine ? cGold : rel.nReports ? cGreen : cDim, id == g_sel, false);
+            continue;
+        }
+        if (id >= kPatchLineFirst && id < kPatchLineFirst + kPatchLineMax) {
+            if (id == g_sel) selRow = nb;
+            static std::vector<patchnotes::Line> lines;
+            if (id == kPatchLineFirst) lines = PatchLines();  // rows come in order: one build per drawn page
+            const size_t k = (size_t)(id - kPatchLineFirst);
+            const patchnotes::Line ln = k < lines.size() ? lines[k] : patchnotes::Line{"", 1, false};
+            char lab[128];
+            snprintf(lab, sizeof lab, "%s%s", id == g_sel ? "> " : "  ", ln.text.c_str());
+            const uint32_t c = ln.kind == 2 ? (ln.own ? cGold : cGreen) : ln.kind == 3 ? (ln.own ? cYellow : cCyan) : ln.kind == 0 ? cCyan : cWhite;
+            put(body, nb, 128, lab, "", "", c, cWhite, id == g_sel, false);
+            continue;
+        }
         if (id == kUpdatePageRow) {
             if (id == g_sel) selRow = nb;
             put(body, nb, 128, id == g_sel ? "> Update + Page" : "  Update + Page", "",
@@ -4147,6 +4222,16 @@ float DrawImpl(unsigned W, unsigned H) {
     } else if(g_sel>=kSaveFilesRow&&g_sel<kSaveNamedFirst+savefiles::kMaxSlots){
         snprintf(what,sizeof what,"%s",savefiles::Pending()?"Cancel stops the pending save operation.":!savefiles::Allowed()?"Return to the title screen to manage saves; no game restart needed.":savefiles::Note());
         snprintf(effect,sizeof effect,"%s",g_saveConfirm&&Now()-g_saveConfirmAt<5000?"Press again to confirm. Then close this menu and Quit the game normally.":"Live import refreshes the title now. Switch after Quit waits for normal exit.");
+    } else if (g_sel == kPatchNotesRow) {
+        snprintf(what, sizeof(what), "What changed in each update, in short bullets.");
+        snprintf(effect, sizeof(effect), "Reports you sent that an update fixed are marked YOUR report.");
+    } else if (g_sel >= kPatchRelFirst && g_sel < kPatchRelFirst + patchnotes::kReleaseN) {
+        const patchnotes::Release& rel = patchnotes::kReleases[g_sel - kPatchRelFirst];
+        snprintf(what, sizeof(what), "%s", rel.summary);
+        snprintf(effect, sizeof(effect), "A: read. Green = a player report it fixed, gold = yours.");
+    } else if (g_sel >= kPatchLineFirst && g_sel < kPatchLineFirst + kPatchLineMax) {
+        snprintf(what, sizeof(what), "Green * = a player report this update fixed or logs more.");
+        snprintf(effect, sizeof(effect), "Gold = a report you sent from this PC. B: back to the list.");
     } else if (g_sel == kUpdatePageRow) {
         snprintf(what, sizeof(what), "Open website and show Nioh3Updater.exe in the game folder.");
         snprintf(effect, sizeof(effect), "Or use the Nioh3 Mod Website shortcut in the game folder.");
@@ -4509,11 +4594,15 @@ void Configure(const Host& h) {
         v.skip = GetPrivateProfileIntW(L"Perf", L"VrsSkipSkinned", 1, g_ini.c_str()) != 0;
         v.keep = GetPrivateProfileIntW(L"Perf", L"VrsKeepCharacters", 1, g_ini.c_str()) != 0;
         v.wide = (int)GetPrivateProfileIntW(L"Perf", L"VrsWideExclude", 0, g_ini.c_str());
+        // #150301: Preset 6 (Handheld max fps) turns World shading on at boot (gpuopt.cpp); show and save the same state
+        const bool fromPreset = v.mode == 0 &&
+            extraperf::PresetWantsWorldShading((int)GetPrivateProfileIntW(L"ExtraPerf", L"Preset", 0, g_ini.c_str()));
+        if (fromPreset) { v = vrsmenu::Values{}; v.mode = 1; v.wide = extraperf::kHandheldVrsWide; }  // #150469 every draw
         g_vrsVals = vrsmenu::Clamped(v);
+        g_vrsEdited = fromPreset;  // a menu save writes Preset = 0 + explicit keys, so World shading must be written too
+        g_vrsPresetOn = false;  // #150469: SaveValues (not the glitter-guard On switch) so the every-draw mask is saved
     }
     g_bootVrs = g_vrsVals.mode != 0;
-    g_vrsEdited = false;
-    g_vrsPresetOn = false;
     g_selectedEpPreset = -1;
     g_bootWorkerCap = h.workerCap;
     g_bootP12 = h.p12;

@@ -39,6 +39,10 @@ const char* Endpoint();
 // Menu navigation edge (dev "pad" / "key", what "up" / "ok" / ...). Ring of 400, copied into a report. Never typed text.
 void NoteInput(const char* dev, const char* what);
 
+// Read-only text of this player's Nioh3Reports\reports.log (step 4 above appends to it), last 1 MiB (newest refs); empty when missing or
+// before Start. The menu Patch notes tab uses it to mark releases that answer one of their reports (#150388).
+std::string ReadOwnLog();
+
 // Steam gamepad text input (steam_api64.dll is already loaded by the game; looked up by export name, no vtable guess).
 // SteamShow returns true when Steam accepted the request (its keyboard is up). SteamPoll: 0 still open, 1 submitted (text copied
 // to out), 2 dismissed / failed. SteamEnabled: [Report] SteamKeyboard and the exports exist.

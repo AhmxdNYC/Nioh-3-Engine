@@ -558,7 +558,21 @@ DWORD WINAPI RtpThread(LPVOID) {
 // hitch before a level is loaded): the loaders are lowered only after the first level load has been seen (G+58Ah = 1).
 // ======================================================================================================================
 constexpr uint32_t kFlpGameMainPtr = 0x4759910, kFlpGm58A = 0x58A;
-int g_flpMaxCpus = 6;
+int g_flpMaxCpus = 8;
+// #148792 FileLoadPrio_Stream ([Tuning], default 1 since #150427): also lower the streaming workers that fill a 4c/8t CPU in the field
+// (i7-6700 GH reports: KIDSTS[sN:TrySync], KIDSTS[sN:RequestLoad], [App]MuscleLoadManager, [App]TrySyncManager,
+// KTGLGraph.Cache.UpdateTile, 33-80 % of a core each, notes/weakcpu-148792.md). Same gate as the loaders: field only,
+// original priority during a level load, only while the affinity has <= FileLoadPrio_MaxCpus CPUs.
+int g_flpStream = 0;
+// 0 = not ours, 1 = FileLoad, 2 = FileLoad.Poll, 3 = streaming worker (FileLoadPrio_Stream)
+int FlpKind(PCWSTR d) {
+    if (!wcscmp(d, L"KTGLGraph.Cache.FileLoad")) return 1;
+    if (!wcscmp(d, L"KTGLGraph.Cache.FileLoad.Poll")) return 2;
+    if (!g_flpStream) return 0;
+    if (!wcsncmp(d, L"KIDSTS[", 7) && (wcsstr(d, L":TrySync]") || wcsstr(d, L":RequestLoad]"))) return 3;
+    if (!wcscmp(d, L"[App]MuscleLoadManager") || !wcscmp(d, L"[App]TrySyncManager") || !wcscmp(d, L"KTGLGraph.Cache.UpdateTile")) return 3;
+    return 0;
+}
 volatile LONG g_flpSets = 0, g_flpRestores = 0, g_flpThreads = 0;
 volatile LONG g_flpActive = 0;
 struct Lowered {
@@ -567,6 +581,7 @@ struct Lowered {
     int orig = THREAD_PRIORITY_NORMAL;
     bool lowered = false;
     bool poll = false;  // KTGLGraph.Cache.FileLoad.Poll (else FileLoad)
+    wchar_t name[64] = {};  // thread description (log label)
 };
 
 bool FlpSafeRead(uintptr_t a, void* out, size_t n) {
@@ -618,7 +633,7 @@ DWORD WINAPI FlpThread(LPVOID) {
             for (Lowered& l : lw)
                 if (!on && l.lowered) {
                     if (SetThreadPriority(l.h, l.orig)) InterlockedIncrement(&g_flpRestores);
-                    TLOG("FLP: restore %s tid %lu to %d (%s)", l.poll ? "FileLoad.Poll" : "FileLoad", (unsigned long)l.tid, l.orig, why);
+                    TLOG("FLP: restore %ls tid %lu to %d (%s)", l.name, (unsigned long)l.tid, l.orig, why);
                     l.lowered = false;
                 }
             g_flpActive = on ? 1 : 0;
@@ -626,6 +641,7 @@ DWORD WINAPI FlpThread(LPVOID) {
             continue;
         }
         // Both loaders found: no more full thread snapshots; only check that they still live (GetExitCodeThread).
+        // FileLoadPrio_Stream: the KIDSTS pools and streaming managers can start later, so keep the 1 s snapshot.
         bool haveLoad = false, havePoll = false;
         for (size_t i = 0; i < lw.size();) {
             DWORD ec = 0;
@@ -637,7 +653,7 @@ DWORD WINAPI FlpThread(LPVOID) {
             (lw[i].poll ? havePoll : haveLoad) = true;
             ++i;
         }
-        HANDLE snap = (haveLoad && havePoll) ? INVALID_HANDLE_VALUE : CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+        HANDLE snap = (haveLoad && havePoll && !g_flpStream) ? INVALID_HANDLE_VALUE : CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
         if (snap != INVALID_HANDLE_VALUE) {
             const DWORD pid = GetCurrentProcessId();
             std::vector<DWORD> alive;
@@ -657,11 +673,16 @@ DWORD WINAPI FlpThread(LPVOID) {
                 if (!q) continue;
                 PWSTR d = nullptr;
                 bool match = false, poll = false;
+                wchar_t nm[64] = {};
                 if (SUCCEEDED(g_getDesc(q, &d)) && d) {
                     if (*d) t = 5;  // named: decided
-                    poll = !wcscmp(d, L"KTGLGraph.Cache.FileLoad.Poll");
-                    match = poll || !wcscmp(d, L"KTGLGraph.Cache.FileLoad");
-                    if (match) TLOG("FLP: file loader thread %ls tid %lu found (priority %d)", d, (unsigned long)tid, GetThreadPriority(q));
+                    const int kind = FlpKind(d);
+                    poll = kind == 2;
+                    match = kind != 0;
+                    if (match) {
+                        wcsncpy_s(nm, d, _TRUNCATE);
+                        TLOG("FLP: %s thread %ls tid %lu found (priority %d)", kind == 3 ? "streaming" : "file loader", d, (unsigned long)tid, GetThreadPriority(q));
+                    }
                     LocalFree(d);
                 }
                 CloseHandle(q);
@@ -672,6 +693,7 @@ DWORD WINAPI FlpThread(LPVOID) {
                 if (!l.h) continue;
                 l.orig = GetThreadPriority(l.h);
                 l.poll = poll;
+                wcsncpy_s(l.name, nm, _TRUNCATE);
                 lw.push_back(l);
             }
             CloseHandle(snap);
@@ -692,12 +714,12 @@ DWORD WINAPI FlpThread(LPVOID) {
                 const int want = std::min(l.orig, (int)THREAD_PRIORITY_BELOW_NORMAL);  // never raise a thread
                 if (cur != want && SetThreadPriority(l.h, want)) {
                     InterlockedIncrement(&g_flpSets);
-                    TLOG("FLP: lower %s tid %lu %d -> %d (%s)", l.poll ? "FileLoad.Poll" : "FileLoad", (unsigned long)l.tid, cur, want, why);
+                    TLOG("FLP: lower %ls tid %lu %d -> %d (%s)", l.name, (unsigned long)l.tid, cur, want, why);
                 }
                 l.lowered = true;
             } else if (l.lowered) {
                 if (SetThreadPriority(l.h, l.orig)) InterlockedIncrement(&g_flpRestores);
-                TLOG("FLP: restore %s tid %lu to %d (%s)", l.poll ? "FileLoad.Poll" : "FileLoad", (unsigned long)l.tid, l.orig, why);
+                TLOG("FLP: restore %ls tid %lu to %d (%s)", l.name, (unsigned long)l.tid, l.orig, why);
                 l.lowered = false;
             }
         }
@@ -1076,17 +1098,18 @@ void Start(const StartInfo& info) {
         }
     }
 
-    // FLP ([Patches] FileLoadPrio = 0 | 1, default 1, [Tuning] FileLoadPrio_MaxCpus = 6): see FlpThread
+    // FLP ([Patches] FileLoadPrio = 0 | 1, default 1, [Tuning] FileLoadPrio_MaxCpus = 8): see FlpThread
     if (I(L"Patches", L"FileLoadPrio", 1) == 1) {  // default 1 since v1.8.19 (WalkFixDefaultV, dllmain)
-        g_flpMaxCpus = std::clamp(I(L"Tuning", L"FileLoadPrio_MaxCpus", 6), 1, 64);
+        g_flpMaxCpus = std::clamp(I(L"Tuning", L"FileLoadPrio_MaxCpus", 8), 1, 64);
+        g_flpStream = I(L"Tuning", L"FileLoadPrio_Stream", 1) == 1 ? 1 : 0;
         if (!g_getDesc) TLOG("FLP: GetThreadDescription not available - off");
         else if (HANDLE h = CreateThread(nullptr, 0, FlpThread, nullptr, 0, nullptr)) {
             CloseHandle(h);
-            TLOG("FLP: installed (KTGLGraph.Cache.FileLoad + .Poll BELOW_NORMAL in the field only, not during a level load, while the process affinity has <= %d CPUs)", g_flpMaxCpus);
+            TLOG("FLP: installed (KTGLGraph.Cache.FileLoad + .Poll%s BELOW_NORMAL in the field only, not during a level load, while the process affinity has <= %d CPUs)", g_flpStream ? " + streaming workers (FileLoadPrio_Stream)" : "", g_flpMaxCpus);
         }
     }
 
-    // FPW ([Patches] FileLoadPoll = 0 | 1, default 1; [Tuning] FileLoadPoll_MaxCpus 6, FileLoadPoll_SpinUs / _YieldUs /
+    // FPW ([Patches] FileLoadPoll = 0 | 1, default 1; [Tuning] FileLoadPoll_MaxCpus 8, FileLoadPoll_SpinUs / _YieldUs /
     // _SleepUs): see FpwBackoff. A missing key = 1 (#104135); an explicit FileLoadPoll = 0 stays off.
     // One-time versioned default (#104185, same pattern as DSDefaultV): v1.8.18 wrote FileLoadPoll = 0. Flip an explicit 0 to 1
     // once and stamp FpwDefaultV = 1; with the marker present the key is never touched again (a later manual 0 sticks).
@@ -1098,7 +1121,7 @@ void Start(const StartInfo& info) {
     const bool fpwKey = I(L"Patches", L"FileLoadPoll", 1) == 1;
     const bool pollFix = I(L"Patches", L"PollFix", 1) == 1;  // #108505, default 1 since v1.8.22 (LoadFixDefaultV, dllmain); independent of FileLoadPoll
     if (fpwKey || pollFix) {
-        g_fpwMaxCpus = std::clamp(I(L"Tuning", L"FileLoadPoll_MaxCpus", 6), 1, 64);
+        g_fpwMaxCpus = std::clamp(I(L"Tuning", L"FileLoadPoll_MaxCpus", 8), 1, 64);
         g_fpwSpinUs = std::clamp(I(L"Tuning", L"FileLoadPoll_SpinUs", 20), 0, 10000);
         g_fpwYieldUs = std::clamp(I(L"Tuning", L"FileLoadPoll_YieldUs", 200), g_fpwSpinUs, 100000);
         g_fpwSleepUs = std::clamp(I(L"Tuning", L"FileLoadPoll_SleepUs", 250), 0, 5000);

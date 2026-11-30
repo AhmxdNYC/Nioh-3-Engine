@@ -1,4 +1,4 @@
-#define _CRT_SECURE_NO_WARNINGS
+﻿#define _CRT_SECURE_NO_WARNINGS
 // Exercise the real menu.cpp model and input feed; no game, graphics, hooks or files.
 #include "../src/menu.cpp"
 #include <cstdlib>
@@ -106,6 +106,7 @@ void NoteInput(const char*, const char*) {}
 bool SteamEnabled() { return false; }
 bool SteamShow(const char*, unsigned) { return false; }
 int SteamPoll(char*, size_t) { return 0; }
+std::string ReadOwnLog() { return {}; }
 }
 namespace extraperf {
 bool Available(int) { return false; }
@@ -221,6 +222,55 @@ int main() {
     CHECK(!TryUpdateHintClick(true,true,30,15,10,10,20,20));
     CHECK(TryUpdateHintClick(true,true,10,10,10,10,20,20));
     CHECK(updatecheck::pageOpens == 1);
+    {   // human #150388 / TASK #150390: Patch notes tab = releases from the generated GitHub notes, report tags, own reports in gold
+        using namespace patchnotes;
+        const std::vector<std::string> own = ParseOwnRefs("2026-11-30 12:00:00 Nioh3Reports\\report-1.json via=pad bytes=10 http=202 ref=#180 err= dropped=0\r\n"
+                                                          "2026-11-30 12:01:00 Nioh3Reports\\report-2.json via=pad bytes=10 http=-1 ref= err= dropped=0\r\n");
+        CHECK(own.size() == 1 && own[0] == "#180" && IsOwn(own, "#180") && !IsOwn(own, "#18") && !IsOwn(own, nullptr));
+        const Report reps[] = {{"#180", 0, "Player stats page crash", "Player stats page crash fix"}, {"#77", 1, "Soul core ends early", "x"}};
+        const char* const bl[] = {"Player stats crash fixed", "A much longer bullet that has to wrap over the fifty-four column panel width of the menu"};
+        const Release rel = {"v9.9.9", "2026-11-30", "Summary line.", bl, 2, reps, 2};
+        CHECK(OwnCount(rel, own) == 1);
+        char v[48]; RowValue(rel, own, v, sizeof v); CHECK(!strcmp(v, "1 of YOUR reports"));
+        RowValue(rel, {}, v, sizeof v); CHECK(!strcmp(v, "2 reports answered"));
+        const std::vector<Line> ln = Lines(rel, own, 54);
+        CHECK(ln.size() >= 6 && ln[0].kind == 2 && ln[0].own && ln[0].text == "* Fixed: YOUR report #180");
+        CHECK(ln[2].kind == 2 && !ln[2].own && ln[2].text == "* More logging for a player report #77");
+        bool wrapped = false; for (const Line& l : ln) { CHECK(l.text.size() <= 54); wrapped |= l.text.rfind("  ", 0) == 0 && l.kind == 1; }
+        CHECK(wrapped);
+        CHECK(kReleaseN >= 1 && kReleaseN <= kPatchRelMax && kReleases[0].tag[0] == 'v');
+        g_pages.Reset(); g_sel = kPatchNotesRow; Change(kPatchNotesRow, 0);
+        CHECK(g_pages.page == pPatchNotes && CurrentTab() == kPatchNotesRow);
+        int pr[kMenuRowCap]; const int pn = PageRows(pr, true);
+        int relRows = 0; for (int i = 0; i < pn; ++i) relRows += pr[i] >= kPatchRelFirst && pr[i] < kPatchRelFirst + kReleaseN;
+        CHECK(relRows == kReleaseN);
+        Change(kPatchRelFirst, 0); CHECK(g_pages.page == pPatchRelease && g_patchRel == 0 && !strcmp(PageName(pPatchRelease), kReleases[0].tag));
+        const int ln2 = PageRows(pr, true); int lineRows = 0; for (int i = 0; i < ln2; ++i) lineRows += pr[i] >= kPatchLineFirst && pr[i] < kPatchLineFirst + kPatchLineMax;
+        CHECK(lineRows >= 1 && lineRows == (int)PatchLines().size());
+        char* pdump = nullptr; size_t pdumpLen = 0;
+        if (!_dupenv_s(&pdump, &pdumpLen, "N3_PATCH_DUMP") && pdump) {  // TASK #150390 preview: list + release page, real draw code
+            const bool wasOpen = g_open; g_open = true;
+            g_patchOwn = {"#180"};  // as if this PC had sent report #180
+            for (int pass = 0; pass < 2; ++pass) {
+                g_pages.Reset(); g_sel = kPatchNotesRow; Change(kPatchNotesRow, 0); g_patchOwn = {"#180"};
+                g_sel = kPatchRelFirst;
+                if (pass) { Change(kPatchRelFirst, 0); g_sel = kPatchLineFirst; }
+                osd::drawnRects.clear();osd::drawnTexts.clear();osd::drawnTextX.clear();osd::drawnTextY.clear();osd::drawnTextColor.clear();osd::drawnTextScale.clear();
+                const float sc = DrawImpl(1920u, 1080u);
+                const std::string path = std::string(pdump) + (pass ? ".release.txt" : ".list.txt");
+                FILE* f = nullptr;
+                if (!fopen_s(&f, path.c_str(), "w") && f) {
+                    fprintf(f,"S %g %d %d\n",sc,osd::kGlyphW,osd::kGlyphH);
+                    for(const auto& r:osd::drawnRects)fprintf(f,"R %g %g %g %g %08X\n",r.x,r.y,r.w,r.h,r.color);
+                    for(size_t i=0;i<osd::drawnTexts.size();++i)fprintf(f,"T %g %g %g %08X %s\n",osd::drawnTextX[i],osd::drawnTextY[i],osd::drawnTextScale[i],osd::drawnTextColor[i],osd::drawnTexts[i].c_str());
+                    fclose(f);
+                }
+            }
+            g_patchOwn.clear(); g_open = wasOpen;
+        }
+        free(pdump);
+        g_pages.Reset(); g_sel = TopLevelSel();
+    }
     Change(kUpdatePageRow, 1); CHECK(updatecheck::pageOpens == 1);
     Change(kUpdatePageRow, 0); CHECK(updatecheck::pageOpens == 2);
     updatecheck::wine=true; g_open=1; g_pressed=K_NAV; g_toggleReq=1;
@@ -265,8 +315,8 @@ int main() {
     CHECK(g_pages.page == pRoot && g_sel == kPageRow + pDisplay);
     int rootN = PageRows(rows, true);
     // #38437 top rows: Mod menu, Close, Report; 1.8.41 Share data (root only); then Display Overlays, Camera settings, Settings, Close
-    CHECK(rootN == 11 && rows[0] == kModMenuRow && rows[1] == kCloseTopRow && rows[2] == kReportRow && rows[3] == kShareDataRow && rows[4] == kPageRow + pDisplay &&
-          rows[5] == kPageRow + pCamera && rows[6] == kPageRow + pSettings && rows[7] == kSaveFilesRow && rows[8] == kUpdatePageRow && rows[9] == kReverseModsRow && rows[10] == kClose);
+    CHECK(rootN == 12 && rows[0] == kModMenuRow && rows[1] == kCloseTopRow && rows[2] == kReportRow && rows[3] == kShareDataRow && rows[4] == kPageRow + pDisplay &&
+          rows[5] == kPageRow + pCamera && rows[6] == kPageRow + pSettings && rows[7] == kSaveFilesRow && rows[8] == kUpdatePageRow && rows[9] == kPatchNotesRow && rows[10] == kReverseModsRow && rows[11] == kClose);
     {  // 1.8.41 data-sharing opt-in: OFF by default, never the landing row, A flips, Left / Right set, nothing else touches it
         CHECK(!crashupload::g_share && crashupload::g_shareSets == 0 && FirstOwnRow(rows, rootN) == kPageRow + pDisplay);
         Change(kShareDataRow, -1); CHECK(!crashupload::g_share && crashupload::g_shareSets == 0);   // already off: no write
@@ -669,8 +719,8 @@ int main() {
     Open("harness");
     g_rematchSession = 7;
     int bossN = PageRows(rows, true);
-    CHECK(bossN == 14 && rows[3] == kShareDataRow && rows[4] == kRematchRow && rows[5] == kPracticeRow && rows[6] == kPlayerRow && rows[7] == kPageRow + pDisplay &&
-          rows[8] == kPageRow + pCamera && rows[9] == kPageRow + pSettings && rows[10] == kSaveFilesRow && rows[11] == kUpdatePageRow && rows[12] == kReverseModsRow && rows[13] == kClose);
+    CHECK(bossN == 15 && rows[3] == kShareDataRow && rows[4] == kRematchRow && rows[5] == kPracticeRow && rows[6] == kPlayerRow && rows[7] == kPageRow + pDisplay &&
+          rows[8] == kPageRow + pCamera && rows[9] == kPageRow + pSettings && rows[10] == kSaveFilesRow && rows[11] == kUpdatePageRow && rows[12] == kPatchNotesRow && rows[13] == kReverseModsRow && rows[14] == kClose);
     g_rematchSession = 0;
     g_page = 0;
     g_cfg.layout = 1;
@@ -828,7 +878,7 @@ int main() {
     Open("host fixture");
     n=PageRows(rows,true); bool found=false; for(int i=0;i<n;++i) found |= rows[i]==kRematchRow;
     // #13223 first page: Settings / Boss Rematch / Practice / Close (no Save row)
-    CHECK(g_pages.page==pRoot && n==12 && rows[3]==kShareDataRow && rows[4]==kPageRow+pSettings && rows[5]==kRematchRow && rows[6]==kPracticeRow && rows[7]==kPlayerRow && rows[8]==kSaveFilesRow && rows[9]==kUpdatePageRow && rows[10]==kReverseModsRow && rows[11]==kClose);
+    CHECK(g_pages.page==pRoot && n==13 && rows[3]==kShareDataRow && rows[4]==kPageRow+pSettings && rows[5]==kRematchRow && rows[6]==kPracticeRow && rows[7]==kPlayerRow && rows[8]==kSaveFilesRow && rows[9]==kUpdatePageRow && rows[10]==kPatchNotesRow && rows[11]==kReverseModsRow && rows[12]==kClose);
     CHECK(found);
     Change(kRematchRow,0);
     CHECK(g_rematchPage && g_rematchAwait && hf::posted==rmb::OpenRematch);  // #13223: opens the Boss Rematch page directly
