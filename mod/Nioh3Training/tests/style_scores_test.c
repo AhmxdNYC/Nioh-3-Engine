@@ -75,7 +75,7 @@ static void DFloor(void) {
 // human 2026-11-26 (1.8.48): rank ups cost 30 % more (SSS bar kept), A and up drain 30 % faster.
 static void Tuning48(void) {
     SmCfg c; SmCfgDefaults(&c);
-    static const float want[SM_RANKS] = {280.8f, 421.2f, 304.2f, 421.2f, 585.f, 1092.f, 1200.f};  // x1.3 over 1.8.47 (2026-11-27), x1.2 (2026-11-28), then D..S x1.5, SS and SSS x2 (2026-11-29)
+    static const float want[SM_RANKS] = {280.8f, 421.2f, 304.2f, 421.2f, 585.f, 819.f, 900.f};  // x1.3 over 1.8.47 (2026-11-27), x1.2 (2026-11-28), then D..S x1.5, SS and SSS x2 (2026-11-29), SS and SSS x1.5 (2026-11-30)
     for (int r = 0; r < SM_RANKS; ++r) CHECK(c.rankPts[r] == want[r]);
     CHECK(c.decayHighRank == 3 && c.decayHighPct == 182 && c.decayTopPct[0] == 200 && c.decayTopPct[1] == 200 && c.decayTopPct[2] == 200 && c.decayLowPct == 78);  // 2026-11-29: S..SSS x2
     c.decayRankPct = 0; c.decayRampPct = 0; c.decayLowPct = 100; c.decayDelayMs = 0;
