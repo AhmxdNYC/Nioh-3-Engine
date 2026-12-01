@@ -37,6 +37,8 @@ bool PlacementSeenRecently(uint32_t, double) { return false; }
 double Now() { return 0; }
 void ForceEnd(const char*) {}  // f7fed86 LeaveArena (stub so the harness links again)
 void ConfirmNativeWin(uint32_t) {}
+bool CloseBossMode(const char*) { return false; }  // #107117 FightAgainDirect (stub so the harness links again, #150962)
+bool BossModeOpen() { return false; }
 }
 namespace bosslog { void FightBegin(uint64_t) {} }
 }
@@ -94,7 +96,8 @@ int main() {
     }
     g_sel = 11;  // filter occupies row 0; catalogue row 10 is still item 10
     CHECK(!UiAct() && g_uiPages.page == uActions && g_uiBoss == 10);
-    CHECK(Items(it, kMaxRows + 4) == 4 && it[0] == kItFight + 10 && it[1] == kItBossTrainHere + 10 && it[2] == kItShrine + 10 && it[3] == kItBack);
+    CHECK(Items(it, kMaxRows + 4) == 5 && it[0] == kItFight + 10 && it[1] == kItArenaTrain + 10 && it[2] == kItBossTrainHere + 10 &&
+          it[3] == kItShrine + 10 && it[4] == kItBack);  // human #107514 added Arena train
     g_confirm = 10;
     CHECK(!UiBack() && g_confirm == -9 && g_uiPages.page == uActions);
     CHECK(!UiBack() && g_uiPages.page == uRematch && g_sel == 11);
@@ -149,7 +152,7 @@ int main() {
         CHECK(bosses == 1 && it[1] == 5);
         g_sel = 1;
         CHECK(!UiAct() && g_uiPages.page == uActions && g_uiBoss == 5);
-        CHECK(Items(it, kMaxRows + 4) == 4 && it[0] == kItFight + 5);
+        CHECK(Items(it, kMaxRows + 4) == 5 && it[0] == kItFight + 5);
         CHECK(!UiBack() && g_uiPages.page == uRematch);
     }
     g_sel = 0;
@@ -230,7 +233,7 @@ int main() {
     CHECK(UiAct());  // explicit Close at root
     UiOpen(); g_sel = 1; UiAct(); g_sel = 1; UiAct();  // row 0 is the list filter; catalogue boss 0 is row 1
     g_cfg.fightNow = true; g_fnowOk = true;
-    CHECK(Items(it, kMaxRows + 4) == 4 && it[0] == kItFight && it[1] == kItBossTrainHere && it[2] == kItShrine && it[3] == kItBack);
+    CHECK(Items(it, kMaxRows + 4) == 5 && it[0] == kItFight && it[1] == kItArenaTrain && it[2] == kItBossTrainHere && it[3] == kItShrine && it[4] == kItBack);
     UiRow rows[24]; char footer[240];
     CHECK(UiFill(rows, 24, footer, sizeof(footer)) > 0);
     CHECK(strstr(rows[0].text, "Boss actions") != nullptr);
@@ -255,7 +258,7 @@ int main() {
         for (int i=0;i<count;++i) if (strstr(rows[i].text,text)) return true;
         return false;
     };
-    CHECK(Items(it,kMaxRows+4)==4 && it[0]==kItFight && it[1]==kItBossTrainHere && it[2]==kItShrine && it[3]==kItBack);
+    CHECK(Items(it,kMaxRows+4)==5 && it[0]==kItFight && it[1]==kItArenaTrain && it[2]==kItBossTrainHere && it[3]==kItShrine && it[4]==kItBack);
     CHECK(!shown("Replay mission:"));
     // Catalogue full: the old 0x30000 row was move 0. These rows must stay outside that span.
     const int savedMoves = g_n3cat_n;
@@ -265,7 +268,7 @@ int main() {
         for (int i = 0; i < nAct; ++i) CHECK(!IsMoveItem(it[i]));
     }
     CHECK(shown("Train here") && !shown("Idle"));
-    g_repPick = -1; g_confirm = -9; g_msg[0] = 0; g_sel = 1;
+    g_repPick = -1; g_confirm = -9; g_msg[0] = 0; g_sel = 2;  // Train here (row 1 is Arena train, #107514)
     CHECK(!UiAct() && g_repPick == -1 && strstr(g_msg, "Training is unavailable"));
     g_msg[0] = 0; UiChange(1); CHECK(g_repPick == -1 && !strstr(g_msg, "Idle"));
     g_msg[0] = 0; UiChange(-1); CHECK(g_repPick == -1 && !strstr(g_msg, "Idle"));
@@ -274,20 +277,20 @@ int main() {
     g_cfg.fightNow=false;
     CHECK(shown("Fight now") && shown("Shrine before the boss") && shown("FightNow = 1"));
     g_sel=0; CHECK(!UiAct() && !g_req && strstr(g_msg,"Fight now is off"));
-    g_sel=2; CHECK(!UiAct() && !g_req && strstr(g_msg,"Fight now is off"));
+    g_sel=3; CHECK(!UiAct() && !g_req && strstr(g_msg,"Fight now is off"));
     g_cfg.fightNow=true; practice.atFight=true; g_confirm=-9;
-    CHECK(Items(it,kMaxRows+4)==4 && shown("no separate shrine"));
+    CHECK(Items(it,kMaxRows+4)==5 && shown("no separate shrine"));
     CHECK(!UiAct() && !g_req && strstr(g_msg,"no separate shrine"));
     g_sel=0; CHECK(!UiAct() && UiAct() && (g_req.load()&0xFF)==kReqFight); g_req=0;
     practice.atFight=false; practice.fightStart=0; g_confirm=-9;
     CHECK(shown("no start point"));
-    g_sel=0; CHECK(!UiAct() && !g_req); g_sel=2; CHECK(!UiAct() && !g_req);
+    g_sel=0; CHECK(!UiAct() && !g_req); g_sel=3; CHECK(!UiAct() && !g_req);
     practice.fightStart=67064; practice.route=rcore::kX;
-    CHECK(Items(it,kMaxRows+4)==4 && shown("replayable missions only"));
+    CHECK(Items(it,kMaxRows+4)==5 && shown("replayable missions only"));
     CHECK(!UiAct() && !g_req); g_sel=0; CHECK(!UiAct() && !g_req);
     practice.route=rcore::kR; g_cfg.fightWarp=false;
     CHECK(shown("arena warp off")); CHECK(!UiAct() && !g_req);
-    g_sel=2; CHECK(!UiAct() && UiAct() && (g_req.load()&0xFF)==kReqShrine); g_req=0;
+    g_sel=3; CHECK(!UiAct() && UiAct() && (g_req.load()&0xFF)==kReqShrine); g_req=0;
     g_cfg.fightWarp=true; g_warpOk=true; practice.arenaOk=true; g_confirm=-9; g_sel=0;
     CHECK(!UiAct() && UiAct() && (g_req.load()&0xFF)==kReqFight); g_req=0;
     // Picture Scroll row: Fight now posts that record. Train here and shrine do not.
@@ -301,12 +304,12 @@ int main() {
         g_cfg.fightNow = true;
         g_req = 0; g_confirm = -9; g_msg[0] = 0;
         UiOpen(); g_sel = 1; UiAct(); g_sel = 1; UiAct();  // list filter is row 0; this scroll is catalogue boss 0
-        CHECK(Items(it, kMaxRows + 4) == 4 && it[0] == kItFight && it[1] == kItBossTrainHere && it[2] == kItShrine && it[3] == kItBack);
+        CHECK(Items(it, kMaxRows + 4) == 5 && it[0] == kItFight && it[1] == kItArenaTrain && it[2] == kItBossTrainHere && it[3] == kItShrine && it[4] == kItBack);
         CHECK(shown("Fight now (this scroll's waves)"));
         CHECK(shown("Train here does not pick this scroll"));
         CHECK(shown("a Picture Scroll has no shrine"));
-        g_sel = 1; CHECK(!UiAct() && !g_req && strstr(g_msg, "no shrine and no Train here"));
-        g_sel = 2; g_msg[0] = 0; CHECK(!UiAct() && !g_req && strstr(g_msg, "no shrine and no Train here"));
+        g_sel = 2; CHECK(!UiAct() && !g_req && strstr(g_msg, "no shrine and no Train here"));
+        g_sel = 3; g_msg[0] = 0; CHECK(!UiAct() && !g_req && strstr(g_msg, "no shrine and no Train here"));
         g_sel = 0; g_msg[0] = 0; g_confirm = -9;
         CHECK(!UiAct() && !g_req && strstr(g_msg, "No item used"));
         CHECK(UiAct() && (g_req.load() & 0xFF) == kReqEmaki && (g_req.load() >> 8) == 1);

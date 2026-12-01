@@ -3302,9 +3302,9 @@ void OnPresentImpl() {
     static bool hudLogged = false;
     if (!hudLogged) {
         hudLogged = true;
-        if (g_log) g_log("HUD patterns: master=%p call=%p target=%p weaponsId=%u soulCoresId=%u",
+        if (g_log) g_log("HUD patterns: master=%p call=%p target=%p weaponsId=%u weaponIconId=%u soulCoresId=%u",
             hudhide::g_master, hudhide::g_call, hudhide::g_target,
-            (unsigned)hudhide::g_weaponsId, (unsigned)hudhide::g_soulCoresId);
+            (unsigned)hudhide::g_weaponsId, (unsigned)hudhide::g_weaponIconId, (unsigned)hudhide::g_soulCoresId);
     }
     savefiles::Poll();
     if(savefiles::TakeMenuCloseRequest()&&g_open)Close("live title reset");

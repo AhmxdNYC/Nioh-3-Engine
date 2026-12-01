@@ -52,6 +52,8 @@
 #include "bootnotice.h"
 #include "padguard.h"
 #include "aichainguard.h"
+#include "aitimer120.h"
+#include "groupthink120.h"
 #include "motionguard.h"
 #include "resinfoguard.h"
 #include "assertguard.h"
@@ -154,7 +156,7 @@
 //   list cut inside SynUploadCbvTable (never leaves a slot on a block of the retired list); CBF ([Patches] CBF = 0, test only,
 //   live Tuning.CBF / CBF_QUEUE / CBMODE bits 32 + 64): CB ring staged in system memory, one batched copy per game submission
 //   into a VRAM ring the CBVs point at (cbvstage.cpp)
-#define MOD_VERSION "1.8.65"
+#define MOD_VERSION "1.8.66"
 
 // ---- symbols shared with caves.asm -----------------------------------------------------------------------------
 extern "C" {
@@ -3679,6 +3681,24 @@ DWORD WINAPI Worker(LPVOID) {
             agi.base = reinterpret_cast<uintptr_t>(g_base);
             agi.knownBuild = known;
             aichainguard::Start(agi);
+        }
+        {  // AiTimer120 (aitimer120.cpp, [General] AiTimer120 = 1): at the 120 fps cap the game runs a character's AI step every
+           // 2nd frame but six AI cooldown timers still subtract 1/fps per step (2x long); they now count the step's real time
+            aitimer120::StartInfo ati;
+            ati.log = &Log;
+            ati.iniPath = iniPath.c_str();
+            ati.base = reinterpret_cast<uintptr_t>(g_base);
+            ati.knownBuild = known;
+            aitimer120::Start(ati);
+        }
+        {  // GroupTimer120 (groupthink120.cpp, [General] GroupTimer120 = 1): enemy group-AI timers add a fixed count per tick that
+           // ignores the real fps (2.2x long at the 120 cap and 55 fps); the count now follows real time (stock at full speed)
+            groupthink120::StartInfo gti;
+            gti.log = &Log;
+            gti.iniPath = iniPath.c_str();
+            gti.base = reinterpret_cast<uintptr_t>(g_base);
+            gti.knownBuild = known;
+            groupthink120::Start(gti);
         }
         {  // MotionGuard (motionguard.cpp, [General] MotionGuard = 1): missing or freed motion data in the root-motion track
            // lookup / motion key walk reads as "no motion data" instead of crashing (GitHub #143 / #144 / #103; game-side)

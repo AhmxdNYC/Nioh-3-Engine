@@ -1,0 +1,255 @@
+// aitimer120.cpp - AiTimer120 ([General] AiTimer120 = 1 by default; FPS1). See aitimer120.h.
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include "gamerva.h"
+#include <intrin.h>
+
+#include <cstdint>
+#include <cstring>
+
+#include "aitimer120.h"
+#include "aitimer120_thunk.h"
+
+namespace aitimer120 {
+namespace {
+
+// ---- v2.02 RVAs ----
+constexpr uint32_t kModeGlobal = 0x475A148;  // mode object pointer (+1Dh = 120 mode, +1Ch = frame parity)
+constexpr uint32_t kFpsGlobal = 0x4759910;   // frame-timing object pointer (+614h = fps, written by EngineFix VRR)
+constexpr uint32_t kGetFps = 0x46594;        // int GetFps(): [[4759910]+614h], fallback 5AF604; leaf, rax only
+constexpr uint32_t kStepFactor = 0x27EC38;   // float AiStepFactor(char): [char+8E8h] (* fps / 60 in 120 mode)
+constexpr uint32_t kGate = 0x27EC74;         // bool AiHalfRateGate(char)
+constexpr uint32_t kHalfRateTest = 0x486BE0; // bool: [[char+3B0h]+50h]+1574h == 1
+constexpr uint32_t kGatedCall = 0x27EB96;    // call 27EC38 after the gate passed
+constexpr uint32_t kEveryCall = 0x27EC0F;    // call 27EC38 on the ungated path
+constexpr uint32_t kGateCall = 0x27EB8D;     // call 27EC74 (verified: the gated call follows it)
+constexpr uint32_t kStepExit = 0x27EC26;     // AI step 27EB18 epilogue (its only ret path): mov rbx,[rsp+40h] -> call Exit
+constexpr uint32_t kTimerCall[6] = {0x274878, 0x274636, 0x27D052, 0x27D0A2, 0x27D0E9, 0x27D5F7};  // call 46594
+const char* const kTimerName[6] = {"act-set recast", "C+1554/1930/1938", "C+1558", "C+1568", "C+1DB8", "C+192C"};
+
+// whole bodies (no rel32 inside except the noted ones, which are checked as targets)
+const uint8_t kGetFpsBytes[] = {0x48, 0x8B, 0x05, 0x75, 0x33, 0x71, 0x04, 0x48, 0x85, 0xC0, 0x74, 0x07,
+                                0x8B, 0x80, 0x14, 0x06, 0x00, 0x00, 0xC3};
+const uint8_t kGateBytes[] = {0x48, 0x83, 0xEC, 0x28, 0x48, 0x8B, 0x05, 0xC9, 0xB4, 0x4D, 0x04, 0x48, 0x85, 0xC0, 0x74, 0x33, 0x80, 0x78,
+                              0x1D, 0x00, 0x74, 0x2D, 0xE8, 0x51, 0x7F, 0x20, 0x00, 0x84, 0xC0, 0x74, 0x24, 0x48, 0x8B, 0x81, 0xB0, 0x03,
+                              0x00, 0x00, 0x48, 0x85, 0xC0, 0x74, 0x18, 0x48, 0x83, 0x78, 0x50, 0x00, 0x74, 0x11, 0x8B, 0x05, 0xDC, 0xAA,
+                              0x23, 0x04, 0x39, 0x81, 0x1C, 0xB5, 0x00, 0x00, 0x0F, 0x94, 0xC0, 0xEB, 0x02, 0xB0, 0x01, 0x48, 0x83, 0xC4,
+                              0x28, 0xC3};
+const uint8_t kHalfRateBytes[] = {0x48, 0x8B, 0x81, 0xB0, 0x03, 0x00, 0x00, 0x48, 0x85, 0xC0, 0x74, 0x14, 0x48, 0x8B, 0x40, 0x50, 0x48, 0x85,
+                                  0xC0, 0x74, 0x0B, 0x83, 0xB8, 0x74, 0x15, 0x00, 0x00, 0x01, 0x0F, 0x94, 0xC0, 0xC3, 0x32, 0xC0, 0xC3};
+// 27EC38 up to its two calls (20E954 Is120Mode, 46594 GetFps): sub rsp,28h ; movss xmm0,[rcx+8E8h] ; call ...
+const uint8_t kStepHead[] = {0x48, 0x83, 0xEC, 0x28, 0xF3, 0x0F, 0x10, 0x81, 0xE8, 0x08, 0x00, 0x00, 0xE8};
+// bytes right after each timer call: mov r8d,eax (5 sites) / movss xmm7,[rip+..] (27463B)
+const uint8_t kAfterMovR8[] = {0x44, 0x8B, 0xC0};
+const uint8_t kAfterMovss[] = {0xF3, 0x0F, 0x10, 0x3D};
+// after the gate call: test al,al ; je +52h ; (then the gated call)
+const uint8_t kAfterGate[] = {0x84, 0xC0, 0x74, 0x52};
+// after the ungated call: movaps xmm1,xmm0 ; mov rcx,r9 ; call 86CC38
+const uint8_t kAfterEvery[] = {0x0F, 0x28, 0xC8, 0x49, 0x8B, 0xC9, 0xE8};
+// 27EC26 .. 27EC37: mov rbx,[rsp+40h] ; movaps xmm6,[rsp+20h] ; add rsp,30h ; pop rdi ; ret ; int3 int3
+const uint8_t kStepEpilogue[] = {0x48, 0x8B, 0x5C, 0x24, 0x40, 0x0F, 0x28, 0x74, 0x24, 0x20,
+                                 0x48, 0x83, 0xC4, 0x30, 0x5F, 0xC3, 0xCC, 0xCC};
+
+void (*g_log)(const char*, ...) = nullptr;
+uint8_t* g_page = nullptr;
+bool g_installed = false;
+
+uintptr_t CallTarget(uintptr_t site) {
+    const uint8_t* p = (const uint8_t*)site;
+    if (p[0] != 0xE8) return 0;
+    int32_t rel;
+    memcpy(&rel, p + 1, 4);
+    return site + 5 + (intptr_t)rel;
+}
+
+uint8_t* AllocIn(uintptr_t from, uintptr_t to, size_t size) {
+    SYSTEM_INFO si;
+    GetSystemInfo(&si);
+    const uintptr_t g = si.dwAllocationGranularity;
+    MEMORY_BASIC_INFORMATION mbi;
+    for (uintptr_t a = (from + g - 1) & ~(g - 1); a < to;) {
+        if (!VirtualQuery((void*)a, &mbi, sizeof(mbi))) break;
+        const uintptr_t rb = (uintptr_t)mbi.BaseAddress, re = rb + mbi.RegionSize;
+        if (mbi.State == MEM_FREE) {
+            const uintptr_t c = (rb + g - 1) & ~(g - 1);
+            if (c >= from && c + size <= re && c + size <= to)
+                if (void* p = VirtualAlloc((void*)c, size, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE)) return (uint8_t*)p;
+        }
+        if (re <= a) break;
+        a = re;
+    }
+    return nullptr;
+}
+uint8_t* AllocNear(uintptr_t lo, uintptr_t hi, size_t size) {
+    const uintptr_t reach = 0x7FF00000ull - (hi - lo);
+    if (uint8_t* p = AllocIn(hi, hi + reach, size)) return p;
+    return AllocIn(lo > reach + 0x10000 ? lo - reach : 0x10000, lo, size);
+}
+
+// One interlocked 8- or 16-byte compare-exchange; a site that straddles 16 bytes parks on `jmp $` first (autocont.cpp scheme).
+bool PatchAtomic(uint8_t* p, const uint8_t* bytes, size_t len) {
+    const uintptr_t a = (uintptr_t)p, w8 = a & ~uintptr_t(7), w16 = a & ~uintptr_t(15);
+    const bool fit8 = a + len <= w8 + 8, fit16 = a + len <= w16 + 16;
+    if (!fit8 && !fit16) return false;
+    void* win = fit8 ? (void*)w8 : (void*)w16;
+    const size_t wlen = fit8 ? 8 : 16;
+    DWORD old = 0;
+    if (!VirtualProtect(win, wlen, PAGE_EXECUTE_READWRITE, &old)) return false;
+    bool ok = false;
+    if (fit8) {
+        volatile LONG64* q = (volatile LONG64*)w8;
+        const LONG64 cur = *q;
+        LONG64 nw = cur;
+        memcpy((uint8_t*)&nw + (a - w8), bytes, len);
+        ok = InterlockedCompareExchange64(q, nw, cur) == cur;
+    } else {
+        volatile LONG64* q = (volatile LONG64*)w16;
+        alignas(16) LONG64 cur[2] = {q[0], q[1]};
+        LONG64 nw[2] = {cur[0], cur[1]};
+        memcpy((uint8_t*)nw + (a - w16), bytes, len);
+        ok = _InterlockedCompareExchange128(q, nw[1], nw[0], cur) != 0;
+    }
+    VirtualProtect(win, wlen, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), win, wlen);
+    return ok;
+}
+bool PatchSpin(uint8_t* p, const uint8_t* bytes, size_t len) {
+    static const uint8_t spin[2] = {0xEB, 0xFE};
+    uint8_t orig[2] = {p[0], p[1]};
+    if (len < 3 || !PatchAtomic(p, spin, 2)) return false;
+    DWORD old = 0;
+    if (!VirtualProtect(p + 2, len - 2, PAGE_EXECUTE_READWRITE, &old)) {
+        PatchAtomic(p, orig, 2);
+        return false;
+    }
+    memcpy(p + 2, bytes + 2, len - 2);
+    VirtualProtect(p + 2, len - 2, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), p, len);
+    return PatchAtomic(p, bytes, 2);
+}
+bool Retarget(uintptr_t site, uintptr_t to) {
+    const intptr_t d = (intptr_t)to - (intptr_t)(site + 5);
+    if (d < INT32_MIN || d > INT32_MAX) return false;
+    uint8_t nb[5] = {0xE8, 0, 0, 0, 0};
+    const int32_t rel = (int32_t)d;
+    memcpy(nb + 1, &rel, 4);
+    // #153086: a site that already is `call rel32` keeps its E8 byte, so only the 4 rel32 bytes change. Swap just those in one
+    // interlocked write: the every-path call +27EC0F starts on the last byte of a 16-byte line, where neither the 5-byte
+    // write nor the 2-byte `jmp $` park fits one compare-exchange (pc2: 'step call write failed', fix never installed).
+    if (*(const uint8_t*)site == 0xE8 && PatchAtomic((uint8_t*)site + 1, nb + 1, 4)) return true;
+    return PatchAtomic((uint8_t*)site, nb, 5) || PatchSpin((uint8_t*)site, nb, 5);
+}
+
+// "armed" once at the first halved read, then one count line per 10 min while it keeps counting.
+DWORD WINAPI Watch(void*) {
+    volatile long* cnt = (volatile long*)(g_page + aitimer120_thunk::kCount);
+    long last = 0;
+    bool armed = false;
+    ULONGLONG lastLine = 0;
+    for (;;) {
+        Sleep(1000);
+        const long n = *cnt;
+        if (n == last) continue;
+        const ULONGLONG now = GetTickCount64();
+        if (!armed) {
+            armed = true;
+            lastLine = now;
+            g_log("AITIMER120: armed - 120 fps mode, half-rate AI step seen: AI timers now count 2 frames per step (real time)");
+        } else if (now - lastLine >= 600000) {
+            lastLine = now;
+            g_log("AITIMER120: %ld half-rate AI timer reads corrected so far", n);
+        }
+        last = n;
+    }
+}
+
+}  // namespace
+
+bool Installed() { return g_installed; }
+long Halved() { return g_page ? *(volatile long*)(g_page + aitimer120_thunk::kCount) : 0; }
+
+void Start(const StartInfo& info) {
+    g_log = info.log;
+    if (!g_log || !info.base || !info.iniPath || g_installed) return;
+    const int want = (int)GetPrivateProfileIntW(L"General", L"AiTimer120", 1, info.iniPath);
+    if (want == 0) {
+        g_log("AITIMER120: off ([General] AiTimer120 = 0) - AI timers stock (2x long at the 120 fps cap)");
+        return;
+    }
+    if (!info.knownBuild) {
+        g_log("AITIMER120: not installed (v2.02 only)");
+        return;
+    }
+    const uintptr_t b = info.base;
+    const uintptr_t getFps = b + Grva(kGetFps), step = b + Grva(kStepFactor), gate = b + Grva(kGate);
+    bool ok = memcmp((const void*)getFps, kGetFpsBytes, sizeof kGetFpsBytes) == 0 && ((const uint8_t*)getFps)[0x13] == 0xE9 &&
+              memcmp((const void*)gate, kGateBytes, sizeof kGateBytes) == 0 &&
+              memcmp((const void*)(b + Grva(kHalfRateTest)), kHalfRateBytes, sizeof kHalfRateBytes) == 0 &&
+              memcmp((const void*)step, kStepHead, sizeof kStepHead) == 0 &&
+              CallTarget(b + Grva(kGateCall)) == gate &&
+              memcmp((const void*)(b + Grva(kGateCall) + 5), kAfterGate, sizeof kAfterGate) == 0 &&
+              b + Grva(kGateCall) + 5 + sizeof kAfterGate == b + Grva(kGatedCall) &&
+              CallTarget(b + Grva(kGatedCall)) == step && CallTarget(b + Grva(kEveryCall)) == step &&
+              memcmp((const void*)(b + Grva(kEveryCall) + 5), kAfterEvery, sizeof kAfterEvery) == 0 &&
+              memcmp((const void*)(b + Grva(kStepExit)), kStepEpilogue, sizeof kStepEpilogue) == 0;
+    // the two globals the gate / GetFps read must be the ones the thunks read
+    ok = ok && gate + 0xB + *(const int32_t*)(gate + 7) == b + Grva(kModeGlobal) &&
+         getFps + 7 + *(const int32_t*)(getFps + 3) == b + Grva(kFpsGlobal);
+    for (int i = 0; ok && i < 6; ++i) {
+        const uintptr_t s = b + Grva(kTimerCall[i]);
+        ok = CallTarget(s) == getFps &&
+             (i == 1 ? memcmp((const void*)(s + 5), kAfterMovss, sizeof kAfterMovss) == 0
+                     : memcmp((const void*)(s + 5), kAfterMovR8, sizeof kAfterMovR8) == 0);
+    }
+    if (!ok) {
+        g_log("AITIMER120: not installed (AI step / timer code bytes differ - another patch or build)");
+        return;
+    }
+    const DWORD tls = TlsAlloc();
+    const uint32_t slotOff = aitimer120_thunk::SlotOffset(tls);
+    if (!slotOff) {
+        if (tls != TLS_OUT_OF_INDEXES) TlsFree(tls);
+        g_log("AITIMER120: not installed (no thread-local slot below 64)");
+        return;
+    }
+    const auto* dos = (const IMAGE_DOS_HEADER*)b;
+    const auto* nt = (const IMAGE_NT_HEADERS64*)(b + dos->e_lfanew);
+    g_page = AllocNear(b, b + nt->OptionalHeader.SizeOfImage, 4096);
+    if (!g_page) {
+        TlsFree(tls);
+        g_log("AITIMER120: not installed (no executable page within 2 GB of the image)");
+        return;
+    }
+    const auto L = aitimer120_thunk::Build(g_page, b + Grva(kModeGlobal), b + Grva(kFpsGlobal), getFps, step, slotOff);
+    if (!L.ok) {
+        g_log("AITIMER120: not installed (thunk build failed)");
+        return;
+    }
+    FlushInstructionCache(GetCurrentProcess(), g_page, aitimer120_thunk::kEnd);
+    // step-exit clear first, then the interval setters (harmless alone: nothing reads the slot yet), then the six timer
+    // reads. The exit site is not a call: write the 5-byte call over `mov rbx,[rsp+40h]` (jump targets keep their start).
+    if (!Retarget(b + Grva(kStepExit), (uintptr_t)(g_page + L.exit))) {
+        g_log("AITIMER120: not installed (step exit write failed)");
+        return;
+    }
+    if (!Retarget(b + Grva(kGatedCall), (uintptr_t)(g_page + L.gated)) ||
+        !Retarget(b + Grva(kEveryCall), (uintptr_t)(g_page + L.every))) {
+        g_log("AITIMER120: not installed (step call write failed)");
+        return;
+    }
+    int timers = 0;
+    for (int i = 0; i < 6; ++i) {
+        if (Retarget(b + Grva(kTimerCall[i]), (uintptr_t)(g_page + L.fps)))
+            ++timers;
+        else
+            g_log("AITIMER120: timer site +%X (%s) write failed - that timer stays stock", kTimerCall[i], kTimerName[i]);
+    }
+    g_installed = timers > 0;
+    if (HANDLE h = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr)) CloseHandle(h);
+    g_log("AITIMER120: installed - [General] AiTimer120 = %d, %d/6 AI timer sites (act-set recast +27487D, +27463B, +27D057, "
+          "+27D0A7, +27D0EE, +27D5FC) count the real time of each character's AI step (half-rate step at the 120 fps cap = "
+          "2 frames), interval cleared at AI step exit +27EC26; 30/60 caps unchanged",
+          want, timers);
+}
+
+}  // namespace aitimer120

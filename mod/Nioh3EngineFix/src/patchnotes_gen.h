@@ -3,52 +3,52 @@
 #pragma once
 #include "patchnotes.h"
 namespace patchnotes {
-inline const char* const kB0[] = {"Less stutter on CPUs with 8 threads or fewer", "World shading on for integrated GPUs: 3-5% more fps", "New Handheld preset (opt-in)", "New Patch notes tab in the mod menu"};
+inline const char* const kB0[] = {"Enemies at the 120 fps cap attack on time again", "Hide weapon slots also hides the weapon icon box", "Training log shows the real Ki break length", "Includes Zack7214's v1.8.64 and v1.8.65"};
 inline const Report kR0[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB1[] = {"Transform camera pulls back for big yokai", "Lock-on keeps the boss in frame", "Transform damage 4x, summon 2x", "Soul cores end at their last hit", "Core names in logs", "Player stats crash fixed"};
-inline const Report kR1[] = {{"#180", 0, "Player stats page crash fix", "Player stats page crash fix"}};
-inline const char* const kB2[] = {"Rank bars: D to S need 1.5x the points to rank up, SS and SSS need 2x", "Result grade: B, A, S and SS now need 30% of the fight at that rank or higher (was 50%)", "Gap Closer!: an attack started 5 m or more from the boss that lands, or a missed one", "Jumps: single jumps now count (before, only double jumps did): 0.5 s drain pause near a", "Defense Versatility: bigger bonuses: 2 types +6%, 3 +8%, 4 +10%, 5 +13%, 6 +18%", "Result card: Jump Dodges have their own row on the points page", "New settings are added to your Nioh3Training.ini automatically"};
+inline const char* const kB1[] = {"Gap Closer!: only counts when you close the gap yourself", "Boss far away: while the nearest boss is more than 5 m away, the meter drains at 1/3 speed", "Boss high in the air: while the nearest boss is more than 3 m above the ground you stand on", "New settings are added to your Nioh3Training.ini automatically"};
+inline const Report kR1[] = {{nullptr, 0, nullptr, nullptr}};
+inline const char* const kB2[] = {"Rank bars: SS and SSS now need 1.5x the 1.8.60 points, like D to S (they needed 2x in", "Summoned bosses: a Training boss summoned outside a Practice session no longer gets infinite", "Boss Rematch: a wave boss is no longer spawned a second time when its wave ended between two", "Hold key fix (HoldKeyGap): now only changes your own input"};
 inline const Report kR2[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB3[] = {"Jumps: jumping within 5 m of a boss pauses the meter drain for 0.5 s", "Defense Versatility: mixing Deflect, Dodge, Jump Dodge, Counter, Block Counter and", "Yokai Realm purify: clearing a Yokai Realm with a Ki pulse scores 60 points (with all", "Drain pauses: slow moves now pause the drain and score double from 0.3 s (was 0.5 s)", "Unique moves multiplier: past 30 different moves it grows +3% per 5 moves (was +5%), still", "Fairer avoids: Counter! now needs i-frames during the martial art itself, and a deflect that", "Result card: taking 2+ hits caps the grade at A, 1 hit caps it at SS", "New settings are added to your Nioh3Training.ini automatically"};
+inline const char* const kB3[] = {"Less stutter on CPUs with 8 threads or fewer", "World shading on for integrated GPUs: 3-5% more fps", "New Handheld preset (opt-in)", "New Patch notes tab in the mod menu"};
 inline const Report kR3[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB4[] = {"New requirement: besides 80%+ of the fight at SSS and 3000+ final points, the Nioh rank now", "NIOH logo built in: the card now shows the NIOH logo with its kanji on a transparent", "Saved best-score cards are checked by the same rule, so an old card with fewer than 70 moves"};
-inline const Report kR4[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB5[] = {"Final points: the first page now shows your final points (earned minus lost) beside the grade", "Nioh rank: a hidden rank above SSS that only appears on the card when you earn it: at least", "Nioh rank picture (optional): put a picture named Nioh3Training_niohrank.png in the game"};
+inline const char* const kB4[] = {"Transform camera pulls back for big yokai", "Lock-on keeps the boss in frame", "Transform damage 4x, summon 2x", "Soul cores end at their last hit", "Core names in logs", "Player stats crash fixed"};
+inline const Report kR4[] = {{"#180", 0, "Player stats page crash fix", "Player stats page crash fix"}};
+inline const char* const kB5[] = {"Rank bars: D to S need 1.5x the points to rank up, SS and SSS need 2x", "Result grade: B, A, S and SS now need 30% of the fight at that rank or higher (was 50%)", "Gap Closer!: an attack started 5 m or more from the boss that lands, or a missed one", "Jumps: single jumps now count (before, only double jumps did): 0.5 s drain pause near a", "Defense Versatility: bigger bonuses: 2 types +6%, 3 +8%, 4 +10%, 5 +13%, 6 +18%", "Result card: Jump Dodges have their own row on the points page", "New settings are added to your Nioh3Training.ini automatically"};
 inline const Report kR5[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB6[] = {"Yasha soul core no longer ends early", "Oni-bi soul cores keep their form until the hit lands"};
+inline const char* const kB6[] = {"Jumps: jumping within 5 m of a boss pauses the meter drain for 0.5 s", "Defense Versatility: mixing Deflect, Dodge, Jump Dodge, Counter, Block Counter and", "Yokai Realm purify: clearing a Yokai Realm with a Ki pulse scores 60 points (with all", "Drain pauses: slow moves now pause the drain and score double from 0.3 s (was 0.5 s)", "Unique moves multiplier: past 30 different moves it grows +3% per 5 moves (was +5%), still", "Fairer avoids: Counter! now needs i-frames during the martial art itself, and a deflect that", "Result card: taking 2+ hits caps the grade at A, 1 hit caps it at SS", "New settings are added to your Nioh3Training.ini automatically"};
 inline const Report kR6[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB7[] = {"Hit counts are learned on first use; shorter wait after a form's last hit", "Kasha no longer ends early", "The stick no longer acts as the d-pad outside menus (#183)", "D-pad presses in game menus no longer fire soul cores"};
+inline const char* const kB7[] = {"New requirement: besides 80%+ of the fight at SSS and 3000+ final points, the Nioh rank now", "NIOH logo built in: the card now shows the NIOH logo with its kanji on a transparent", "Saved best-score cards are checked by the same rule, so an old card with fewer than 70 moves"};
 inline const Report kR7[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB8[] = {"Getting hit: at A, S, SS and SSS a hit drops you one full rank with an empty gauge", "Rank sizes: every rank, SSS included, needs 20 % more points (D..SSS = 187.2 280.8 202.8", "Result card: full rank drops now show under \"Hits taken\" in the points breakdown"};
+inline const char* const kB8[] = {"Final points: the first page now shows your final points (earned minus lost) beside the grade", "Nioh rank: a hidden rank above SSS that only appears on the card when you earn it: at least", "Nioh rank picture (optional): put a picture named Nioh3Training_niohrank.png in the game"};
 inline const Report kR8[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB9[] = {"Soul core shrink no longer crashes on some big yokai (both size values shrink together)", "F2: a core the game refuses for a Yang slot puts the old core and the d-pad shortcuts back"};
+inline const char* const kB9[] = {"Yasha soul core no longer ends early", "Oni-bi soul cores keep their form until the hit lands"};
 inline const Report kR9[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB10[] = {"Guarding an enemy hit and going straight into a martial art now pays Block Counter! (54", "Spear Bracing Breeze: catching a hit with it pays Block Counter! right away, so the meter no", "Result card: a Block counters row on the first page and its own line in the points breakdown", "New [StyleMeter] keys in Nioh3Training.ini: BlockCounter (1 on / 0 off), BlockCounterPts"};
+inline const char* const kB10[] = {"Hit counts are learned on first use; shorter wait after a form's last hit", "Kasha no longer ends early", "The stick no longer acts as the d-pad outside menus (#183)", "D-pad presses in game menus no longer fire soul cores"};
 inline const Report kR10[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB11[] = {"Fast summon toss pose holds 200 ms (soul core menu, 0 = off)", "Enenra speed/steer settings apply however the core is used", "Soul core turn back waits for a certain hit count", "New default settings reach older installs"};
+inline const char* const kB11[] = {"Getting hit: at A, S, SS and SSS a hit drops you one full rank with an empty gauge", "Rank sizes: every rank, SSS included, needs 20 % more points (D..SSS = 187.2 280.8 202.8", "Result card: full rank drops now show under \"Hits taken\" in the points breakdown"};
 inline const Report kR11[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB12[] = {"After winning a boss fight, tilting the left stick left/right no longer fires soul cores"};
+inline const char* const kB12[] = {"Soul core shrink no longer crashes on some big yokai (both size values shrink together)", "F2: a core the game refuses for a Yang slot puts the old core and the d-pad shortcuts back"};
 inline const Report kR12[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB14[] = {"Rank bars: SS and SSS now need 1.5x the 1.8.60 points like D to S (were 2x in 1.8.61)", "Bosses summoned outside a Practice session no longer heal or refuse to die", "Boss Rematch no longer spawns a wave boss a second time", "Hold key fix no longer changes enemy held attacks (player input only)"};
-inline const Report kR14[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB13[] = {"Gap Closer!: only counts when you close the gap yourself, not when the boss rushes in", "Boss far away (over 5 m): the meter drains at 1/3 speed (was 1/2)", "Boss high in the air (above a double jump): the meter stops draining until it comes back down", "New settings are added to your Nioh3Training.ini automatically"};
+inline const char* const kB13[] = {"Guarding an enemy hit and going straight into a martial art now pays Block Counter! (54", "Spear Bracing Breeze: catching a hit with it pays Block Counter! right away, so the meter no", "Result card: a Block counters row on the first page and its own line in the points breakdown", "New [StyleMeter] keys in Nioh3Training.ini: BlockCounter (1 on / 0 off), BlockCounterPts"};
 inline const Report kR13[] = {{nullptr, 0, nullptr, nullptr}};
+inline const char* const kB14[] = {"Fast summon toss pose holds 200 ms (soul core menu, 0 = off)", "Enenra speed/steer settings apply however the core is used", "Soul core turn back waits for a certain hit count", "New default settings reach older installs"};
+inline const Report kR14[] = {{nullptr, 0, nullptr, nullptr}};
 inline const Release kReleases[] = {
-    {"v1.8.65", "2026-11-30", "Style meter: Gap Closer! needs you to move in, slower drain far away, no drain while the boss is high in the air", kB13, 4, kR13, 0},
-    {"v1.8.64", "2026-11-30", "Style meter: SS and SSS easier to fill; the mods no longer heal, respawn or steer bosses", kB14, 4, kR14, 0},
-    {"v1.8.63", "2026-11-30", "Less stutter on 4-core CPUs, more fps on handhelds and integrated GPUs, plus a Patch notes tab", kB0, 4, kR0, 0},
-    {"v1.8.62", "2026-11-30", "Soul Transformations get their own camera and lock-on framing, transformations hit harder", kB1, 6, kR1, 1},
-    {"v1.8.61", "2026-11-29", "Style meter: harder ranks, easier grades, Gap Closer!, and single jumps", kB2, 7, kR2, 0},
-    {"v1.8.60", "2026-11-29", "Style meter: jumps, Defense Versatility, Yokai Realm purify, and fairer avoids", kB3, 8, kR3, 0},
-    {"v1.8.59", "2026-11-29", "Hidden Nioh rank: one more requirement, and the real logo", kB4, 3, kR4, 0},
-    {"v1.8.58", "2026-11-29", "Boss result card: final points on the first page, and a hidden Nioh rank", kB5, 3, kR5, 0},
-    {"v1.8.57", "2026-11-28", "Yasha's soul core no longer ends early, and the Oni-bi soul cores no longer drop out of", kB6, 2, kR6, 0},
-    {"v1.8.56", "2026-11-28", "Soul core hit counts are learned on the first use, so the speed-up after the last hit works", kB7, 4, kR7, 0},
-    {"v1.8.55", "2026-11-28", "Style meter: getting hit at the top ranks hurts again, and every rank takes longer to fill", kB8, 3, kR8, 0},
-    {"v1.8.54", "2026-11-28", "Soul core shrink no longer crashes on some big yokai, and F2 cleans up after a core the game", kB9, 2, kR9, 0},
-    {"v1.8.53", "2026-11-28", "Style meter: Block Counter!", kB10, 4, kR10, 0},
-    {"v1.8.52", "2026-11-27", "Fast summon soul cores hold their toss pose, Enenra's speed settings always apply, and soul", kB11, 4, kR11, 0},
-    {"v1.8.51", "2026-11-27", "Hotfix for 1.8.50", kB12, 1, kR12, 0},
+    {"v1.8.66", "2026-11-30", "Enemies at the 120 fps cap act on time again, plus the weapon-hide and Training log fixes", kB0, 4, kR0, 0},
+    {"v1.8.65", "2026-11-30", "Style meter: Gap Closer! needs you to move in, slower drain far away, no drain while the", kB1, 4, kR1, 0},
+    {"v1.8.64", "2026-11-30", "Style meter: SS and SSS easier to fill; the mods no longer heal, respawn or steer bosses", kB2, 4, kR2, 0},
+    {"v1.8.63", "2026-11-30", "Less stutter on 4-core CPUs, more fps on handhelds and integrated GPUs, plus a Patch notes tab", kB3, 4, kR3, 0},
+    {"v1.8.62", "2026-11-30", "Soul Transformations get their own camera and lock-on framing, transformations hit harder", kB4, 6, kR4, 1},
+    {"v1.8.61", "2026-11-29", "Style meter: harder ranks, easier grades, Gap Closer!, and single jumps", kB5, 7, kR5, 0},
+    {"v1.8.60", "2026-11-29", "Style meter: jumps, Defense Versatility, Yokai Realm purify, and fairer avoids", kB6, 8, kR6, 0},
+    {"v1.8.59", "2026-11-29", "Hidden Nioh rank: one more requirement, and the real logo", kB7, 3, kR7, 0},
+    {"v1.8.58", "2026-11-29", "Boss result card: final points on the first page, and a hidden Nioh rank", kB8, 3, kR8, 0},
+    {"v1.8.57", "2026-11-28", "Yasha's soul core no longer ends early, and the Oni-bi soul cores no longer drop out of", kB9, 2, kR9, 0},
+    {"v1.8.56", "2026-11-28", "Soul core hit counts are learned on the first use, so the speed-up after the last hit works", kB10, 4, kR10, 0},
+    {"v1.8.55", "2026-11-28", "Style meter: getting hit at the top ranks hurts again, and every rank takes longer to fill", kB11, 3, kR11, 0},
+    {"v1.8.54", "2026-11-28", "Soul core shrink no longer crashes on some big yokai, and F2 cleans up after a core the game", kB12, 2, kR12, 0},
+    {"v1.8.53", "2026-11-28", "Style meter: Block Counter!", kB13, 4, kR13, 0},
+    {"v1.8.52", "2026-11-27", "Fast summon soul cores hold their toss pose, Enenra's speed settings always apply, and soul", kB14, 4, kR14, 0},
 };
 constexpr int kReleaseN = 15;
 }  // namespace patchnotes

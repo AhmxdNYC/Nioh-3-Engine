@@ -5272,16 +5272,21 @@ static void KbxTick(int s, uint64_t a, uint64_t ai, uint64_t ctrl, DWORD now, in
 // action id, Ki, bits before the call.
 static void (*o_kbA4F)(uint64_t); static void (*o_kb236)(uint64_t, float); static volatile LONG g_kbset_n;
 static uint32_t ActIdOf(uint64_t ctrl);
-static __attribute__((noinline)) void KbSetLog(const char* which, uint64_t ctrl, float secs, uintptr_t ra) {
+static __attribute__((noinline)) void KbSetLog(const char* which, uint64_t ctrl, float secs, uintptr_t ra, int haveBits, uint64_t bitsBefore) {
     for (int i = 0; i < KB_MAX; ++i) { uint64_t a = g_kb[i].a, ai = 0, c = 0, st = 0; if (!a || !Rd64(a + 0x3B0, &ai) || !ai || !Rd64(ai + 8, &c) || c != ctrl) continue;
         if (InterlockedIncrement(&g_kbset_n) > 200) return;
-        float kc = 0; uint64_t w0 = 0, wA8 = 0; __try { if (Rd64(a + 0x3A0, &st) && st) kc = *(float*)(st + 0xAC); w0 = *(volatile uint64_t*)(ctrl + 0x1060); wA8 = *(volatile uint64_t*)(ctrl + 0xA8); } __except (EXCEPTION_EXECUTE_HANDLER) { }
+        float kc = 0; uint64_t w0 = 0, wA8 = 0; __try { if (Rd64(a + 0x3A0, &st) && st) kc = *(float*)(st + 0xAC); w0 = haveBits ? bitsBefore : *(volatile uint64_t*)(ctrl + 0x1060); wA8 = *(volatile uint64_t*)(ctrl + 0xA8); } __except (EXCEPTION_EXECUTE_HANDLER) { }
         void* fr[3] = {0}; USHORT k = RtlCaptureStackBackTrace(1, 3, fr, 0); uint32_t f[3] = {0}; for (int j = 0; j < k && j < 3; ++j) f[j] = fr[j] ? (uint32_t)((uintptr_t)fr[j] - B) : 0;
         Log("KIBRK SET %s boss %p: from %X (%X %X %X), %.2f s, action 0x%X, Ki %.1f, bits1060 before %016llX A8 %016llX%s", which, (void*)a, (uint32_t)(ra - B), f[0], f[1], f[2], secs, ActIdOf(ctrl), kc, w0, wA8,
             (w0 & (1ull << 0x3A)) ? " (bit 0x3A already set)" : ""); return; }
 }
-static void KbSetA4F(uint64_t ctrl) { KbSetLog("A4F098 hit-apply", ctrl, -1.0f, (uintptr_t)__builtin_return_address(0)); o_kbA4F(ctrl); }
-static void KbSet236(uint64_t ctrl, float s) { KbSetLog("236DF4C action event", ctrl, s, (uintptr_t)__builtin_return_address(0)); o_kb236(ctrl, s); }
+// #152300: A4F098 takes no length argument; it writes ctrl+0x1014 itself = (float)word [[ctrl+0xE0]+0xE8 action row]+0x31E, or game param 0xA3FA when that
+// word is < 0, and does nothing when bit 0x3A is already set. The old log printed a -1.00 s placeholder here (read as 'timer -1' in GH #188); log the real value.
+static void KbSetA4F(uint64_t ctrl) { uint64_t w0 = 0; __try { w0 = *(volatile uint64_t*)(ctrl + 0x1060); } __except (EXCEPTION_EXECUTE_HANDLER) { }
+    uintptr_t ra = (uintptr_t)__builtin_return_address(0); o_kbA4F(ctrl);
+    float secs = 0.0f; __try { secs = *(volatile float*)(ctrl + 0x1014); } __except (EXCEPTION_EXECUTE_HANDLER) { }
+    KbSetLog("A4F098 hit-apply", ctrl, secs, ra, 1, w0); }
+static void KbSet236(uint64_t ctrl, float s) { KbSetLog("236DF4C action event", ctrl, s, (uintptr_t)__builtin_return_address(0), 0, 0); o_kb236(ctrl, s); }
 // pc2 #9508: boss current-action logger (read only). Every pump frame (>= 40 ms) for each boss (KbCollect): id = native 358528(state) = dword at
 // current-action state+E8 (FFFF = no current action); logs each change and buckets per (arena chr, id): samples, entries, total ms.
 // Written to Nioh3Training_actions.tsv in the game folder every 10 s (chr, action id, entries, samples, ms) so boss move lists can be built by id.

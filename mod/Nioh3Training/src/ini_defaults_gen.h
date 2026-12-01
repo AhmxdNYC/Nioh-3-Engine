@@ -2,7 +2,7 @@
 // TASK #142228: keys whose shipped default changed or that a release did not ship (mod/shared/ini_defaults.h moves them forward).
 #pragma once
 #include "../../shared/ini_defaults.h"
-#define INI_DEFAULTS_REV 10865  /* MOD_VERSION of the source this table was built from */
+#define INI_DEFAULTS_REV 10866  /* MOD_VERSION of the source this table was built from */
 static const IniDefHist kIniDefH0[] = {{10800, 0}, {10805, L"1"}};
 static const IniDefHist kIniDefH1[] = {{10800, 0}, {10835, L"0"}};
 static const IniDefHist kIniDefH2[] = {{10800, 0}, {10835, L"0"}};
@@ -95,61 +95,61 @@ static const IniDefHist kIniDefH88[] = {{10800, 0}, {10848, L"100"}, {10861, L"2
 static const IniDefHist kIniDefH89[] = {{10800, 0}, {10848, L"100"}, {10861, L"200"}};
 static const IniDefHist kIniDefH90[] = {{10800, 0}, {10843, L"500"}};
 static const IniDefHist kIniDefH91[] = {{10800, 0}, {10843, L"50"}, {10865, L"33"}};
-static const IniDefHist kIniDefH92[] = {{10800, 0}, {10834, L"100"}};
-static const IniDefHist kIniDefH93[] = {{10800, 0}, {10834, L""}};
-static const IniDefHist kIniDefH94[] = {{10800, 0}, {10834, L"3000"}};
-static const IniDefHist kIniDefH95[] = {{10800, 0}, {10834, L"30"}};
-static const IniDefHist kIniDefH96[] = {{10800, 0}, {10834, L"50"}};
-static const IniDefHist kIniDefH97[] = {{10800, 0}, {10834, L"8000"}};
-static const IniDefHist kIniDefH98[] = {{10800, 0}, {10834, L"1500"}};
-static const IniDefHist kIniDefH99[] = {{10800, 0}, {10834, L"15"}};
-static const IniDefHist kIniDefH100[] = {{10800, 0}, {10834, L"60"}};
-static const IniDefHist kIniDefH101[] = {{10800, 0}, {10834, L"100"}};
-static const IniDefHist kIniDefH102[] = {{10800, 0}, {10843, L"500"}, {10860, L"300"}};
-static const IniDefHist kIniDefH103[] = {{10800, 0}, {10843, L"200"}};
-static const IniDefHist kIniDefH104[] = {{10800, 0}, {10843, L"100"}};
-static const IniDefHist kIniDefH105[] = {{10800, 0}, {10843, L"300"}};
-static const IniDefHist kIniDefH106[] = {{10800, 0}, {10843, L"500"}};
-static const IniDefHist kIniDefH107[] = {{10800, 0}, {10843, L"5000"}};
-static const IniDefHist kIniDefH108[] = {{10800, 0}, {10860, L"300"}};
-static const IniDefHist kIniDefH109[] = {{10800, 0}, {10860, L"0xBA40"}};
-static const IniDefHist kIniDefH110[] = {{10800, 0}, {10860, L"1"}};
-static const IniDefHist kIniDefH111[] = {{10800, 0}, {10834, L"30"}};
-static const IniDefHist kIniDefH112[] = {{10800, 0}, {10834, L"15"}};
-static const IniDefHist kIniDefH113[] = {{10800, 0}, {10834, L"20"}};
-static const IniDefHist kIniDefH114[] = {{10800, 0}, {10834, L"15"}};
-static const IniDefHist kIniDefH115[] = {{10800, 0}, {10834, L"40"}};
-static const IniDefHist kIniDefH116[] = {{10800, 0}, {10834, L"1"}};
-static const IniDefHist kIniDefH117[] = {{10800, 0}, {10834, L"25"}, {10843, L"50"}};
-static const IniDefHist kIniDefH118[] = {{10800, 0}, {10840, L"3000"}};
-static const IniDefHist kIniDefH119[] = {{10800, 0}, {10834, L"25"}};
-static const IniDefHist kIniDefH120[] = {{10800, 0}, {10834, L"1000"}};
-static const IniDefHist kIniDefH121[] = {{10800, 0}, {10840, L"8000"}};
-static const IniDefHist kIniDefH122[] = {{10800, 0}, {10843, L"40"}};
-static const IniDefHist kIniDefH123[] = {{10800, 0}, {10843, L"1500"}};
-static const IniDefHist kIniDefH124[] = {{10800, 0}, {10843, L"0"}};
-static const IniDefHist kIniDefH125[] = {{10800, 0}, {10843, L"1095"}};
-static const IniDefHist kIniDefH126[] = {{10800, 0}, {10840, L"3000"}};
-static const IniDefHist kIniDefH127[] = {{10800, 0}, {10840, L"10"}};
-static const IniDefHist kIniDefH128[] = {{10800, 0}, {10840, L"25"}};
-static const IniDefHist kIniDefH129[] = {{10800, 0}, {10840, L"15"}};
-static const IniDefHist kIniDefH130[] = {{10800, 0}, {10840, L"100"}};
-static const IniDefHist kIniDefH131[] = {{10800, 0}, {10843, L"5"}};
-static const IniDefHist kIniDefH132[] = {{10800, 0}, {10843, L"20"}};
-static const IniDefHist kIniDefH133[] = {{10800, 0}, {10843, L"10"}};
-static const IniDefHist kIniDefH134[] = {{10800, 0}, {10843, L"3"}};
-static const IniDefHist kIniDefH135[] = {{10800, 0}, {10843, L"120"}};
-static const IniDefHist kIniDefH136[] = {{10800, 0}, {10843, L"60"}};
-static const IniDefHist kIniDefH137[] = {{10800, 0}, {10843, L"5"}};
-static const IniDefHist kIniDefH138[] = {{10800, 0}, {10843, L"10"}};
-static const IniDefHist kIniDefH139[] = {{10800, 0}, {10843, L"5"}};
-static const IniDefHist kIniDefH140[] = {{10800, 0}, {10860, L"30"}};
-static const IniDefHist kIniDefH141[] = {{10800, 0}, {10860, L"3"}};
-static const IniDefHist kIniDefH142[] = {{10800, 0}, {10834, L"1"}};
+static const IniDefHist kIniDefH92[] = {{10800, 0}, {10865, L"300"}};
+static const IniDefHist kIniDefH93[] = {{10800, 0}, {10834, L"100"}};
+static const IniDefHist kIniDefH94[] = {{10800, 0}, {10834, L""}};
+static const IniDefHist kIniDefH95[] = {{10800, 0}, {10834, L"3000"}};
+static const IniDefHist kIniDefH96[] = {{10800, 0}, {10834, L"30"}};
+static const IniDefHist kIniDefH97[] = {{10800, 0}, {10834, L"50"}};
+static const IniDefHist kIniDefH98[] = {{10800, 0}, {10834, L"8000"}};
+static const IniDefHist kIniDefH99[] = {{10800, 0}, {10834, L"1500"}};
+static const IniDefHist kIniDefH100[] = {{10800, 0}, {10834, L"15"}};
+static const IniDefHist kIniDefH101[] = {{10800, 0}, {10834, L"60"}};
+static const IniDefHist kIniDefH102[] = {{10800, 0}, {10834, L"100"}};
+static const IniDefHist kIniDefH103[] = {{10800, 0}, {10843, L"500"}, {10860, L"300"}};
+static const IniDefHist kIniDefH104[] = {{10800, 0}, {10843, L"200"}};
+static const IniDefHist kIniDefH105[] = {{10800, 0}, {10843, L"100"}};
+static const IniDefHist kIniDefH106[] = {{10800, 0}, {10843, L"300"}};
+static const IniDefHist kIniDefH107[] = {{10800, 0}, {10843, L"500"}};
+static const IniDefHist kIniDefH108[] = {{10800, 0}, {10843, L"5000"}};
+static const IniDefHist kIniDefH109[] = {{10800, 0}, {10860, L"300"}};
+static const IniDefHist kIniDefH110[] = {{10800, 0}, {10860, L"0xBA40"}};
+static const IniDefHist kIniDefH111[] = {{10800, 0}, {10860, L"1"}};
+static const IniDefHist kIniDefH112[] = {{10800, 0}, {10834, L"30"}};
+static const IniDefHist kIniDefH113[] = {{10800, 0}, {10834, L"15"}};
+static const IniDefHist kIniDefH114[] = {{10800, 0}, {10834, L"20"}};
+static const IniDefHist kIniDefH115[] = {{10800, 0}, {10834, L"15"}};
+static const IniDefHist kIniDefH116[] = {{10800, 0}, {10834, L"40"}};
+static const IniDefHist kIniDefH117[] = {{10800, 0}, {10834, L"1"}};
+static const IniDefHist kIniDefH118[] = {{10800, 0}, {10834, L"25"}, {10843, L"50"}};
+static const IniDefHist kIniDefH119[] = {{10800, 0}, {10840, L"3000"}};
+static const IniDefHist kIniDefH120[] = {{10800, 0}, {10834, L"25"}};
+static const IniDefHist kIniDefH121[] = {{10800, 0}, {10834, L"1000"}};
+static const IniDefHist kIniDefH122[] = {{10800, 0}, {10840, L"8000"}};
+static const IniDefHist kIniDefH123[] = {{10800, 0}, {10843, L"40"}};
+static const IniDefHist kIniDefH124[] = {{10800, 0}, {10843, L"1500"}};
+static const IniDefHist kIniDefH125[] = {{10800, 0}, {10843, L"0"}};
+static const IniDefHist kIniDefH126[] = {{10800, 0}, {10843, L"1095"}};
+static const IniDefHist kIniDefH127[] = {{10800, 0}, {10840, L"3000"}};
+static const IniDefHist kIniDefH128[] = {{10800, 0}, {10840, L"10"}};
+static const IniDefHist kIniDefH129[] = {{10800, 0}, {10840, L"25"}};
+static const IniDefHist kIniDefH130[] = {{10800, 0}, {10840, L"15"}};
+static const IniDefHist kIniDefH131[] = {{10800, 0}, {10840, L"100"}};
+static const IniDefHist kIniDefH132[] = {{10800, 0}, {10843, L"5"}};
+static const IniDefHist kIniDefH133[] = {{10800, 0}, {10843, L"20"}};
+static const IniDefHist kIniDefH134[] = {{10800, 0}, {10843, L"10"}};
+static const IniDefHist kIniDefH135[] = {{10800, 0}, {10843, L"3"}};
+static const IniDefHist kIniDefH136[] = {{10800, 0}, {10843, L"120"}};
+static const IniDefHist kIniDefH137[] = {{10800, 0}, {10843, L"60"}};
+static const IniDefHist kIniDefH138[] = {{10800, 0}, {10843, L"5"}};
+static const IniDefHist kIniDefH139[] = {{10800, 0}, {10843, L"10"}};
+static const IniDefHist kIniDefH140[] = {{10800, 0}, {10843, L"5"}};
+static const IniDefHist kIniDefH141[] = {{10800, 0}, {10860, L"30"}};
+static const IniDefHist kIniDefH142[] = {{10800, 0}, {10860, L"3"}};
 static const IniDefHist kIniDefH143[] = {{10800, 0}, {10834, L"1"}};
-static const IniDefHist kIniDefH144[] = {{10800, 0}, {10834, L"1200"}};
-static const IniDefHist kIniDefH145[] = {{10800, 0}, {10834, L"40"}};
-static const IniDefHist kIniDefH146[] = {{10800, 0}, {10865, L"300"}};
+static const IniDefHist kIniDefH144[] = {{10800, 0}, {10834, L"1"}};
+static const IniDefHist kIniDefH145[] = {{10800, 0}, {10834, L"1200"}};
+static const IniDefHist kIniDefH146[] = {{10800, 0}, {10834, L"40"}};
 static const IniDefKey kIniDefaults[] = {
     {L"ArenaSwap", L"EntryLoadScreen", L"1", kIniDefH0, 2},
     {L"Record", L"PlayerLog", L"0", kIniDefH1, 2},
@@ -243,60 +243,60 @@ static const IniDefKey kIniDefaults[] = {
     {L"StyleMeter", L"DecayPctSSS", L"200", kIniDefH89, 3},
     {L"StyleMeter", L"FarDrainCm", L"500", kIniDefH90, 2},
     {L"StyleMeter", L"FarDrainPct", L"33", kIniDefH91, 3},
-    {L"StyleMeter", L"RankPtsPct", L"100", kIniDefH92, 2},
-    {L"StyleMeter", L"RankPts", L"", kIniDefH93, 2},
-    {L"StyleMeter", L"KiHitMs", L"3000", kIniDefH94, 2},
-    {L"StyleMeter", L"DecayPerSec", L"30", kIniDefH95, 2},
-    {L"StyleMeter", L"DecayRankPct", L"50", kIniDefH96, 2},
-    {L"StyleMeter", L"CombatMs", L"8000", kIniDefH97, 2},
-    {L"StyleMeter", L"DamageGraceMs", L"1500", kIniDefH98, 2},
-    {L"StyleMeter", L"StartupMinFrames", L"15", kIniDefH99, 2},
-    {L"StyleMeter", L"StartupMaxFrames", L"60", kIniDefH100, 2},
-    {L"StyleMeter", L"StartupBonusPct", L"100", kIniDefH101, 2},
-    {L"StyleMeter", L"SlowMoveMs", L"300", kIniDefH102, 3},
-    {L"StyleMeter", L"SlowMovePct", L"200", kIniDefH103, 2},
-    {L"StyleMeter", L"SlowMoveStepPct", L"100", kIniDefH104, 2},
-    {L"StyleMeter", L"SlowMoveTopPct", L"300", kIniDefH105, 2},
-    {L"StyleMeter", L"SlowMovePauseCm", L"500", kIniDefH106, 2},
-    {L"StyleMeter", L"SlowMovePauseMaxMs", L"5000", kIniDefH107, 2},
-    {L"StyleMeter", L"SlowMovePauseMs", L"300", kIniDefH108, 2},
-    {L"StyleMeter", L"DrainPauseSkills", L"0xBA40", kIniDefH109, 2},
-    {L"StyleMeter", L"BlockCounterPause", L"1", kIniDefH110, 2},
-    {L"StyleMeter", L"CounterPts", L"30", kIniDefH111, 2},
-    {L"StyleMeter", L"StyleSwitchPts", L"15", kIniDefH112, 2},
-    {L"StyleMeter", L"NinjutsuPts", L"20", kIniDefH113, 2},
-    {L"StyleMeter", L"KiPerfectPts", L"15", kIniDefH114, 2},
-    {L"StyleMeter", L"SoulCorePts", L"40", kIniDefH115, 2},
-    {L"StyleMeter", L"MoveLog", L"1", kIniDefH116, 2},
-    {L"StyleMeter", L"WeaponSwapPts", L"50", kIniDefH117, 3},
-    {L"StyleMeter", L"WeaponSwitchMs", L"3000", kIniDefH118, 2},
-    {L"StyleMeter", L"GuardianSpiritPts", L"25", kIniDefH119, 2},
-    {L"StyleMeter", L"GuardianSpiritMs", L"1000", kIniDefH120, 2},
-    {L"StyleMeter", L"GuardianSummonMs", L"8000", kIniDefH121, 2},
-    {L"StyleMeter", L"BurstBreakPts", L"40", kIniDefH122, 2},
-    {L"StyleMeter", L"BurstBreakMs", L"1500", kIniDefH123, 2},
-    {L"StyleMeter", L"BurstBreakSkillOnly", L"0", kIniDefH124, 2},
-    {L"StyleMeter", L"BurstCounterAct", L"1095", kIniDefH125, 2},
-    {L"StyleMeter", L"ComboMs", L"3000", kIniDefH126, 2},
-    {L"StyleMeter", L"ComboStep", L"10", kIniDefH127, 2},
-    {L"StyleMeter", L"ComboBonus", L"25", kIniDefH128, 2},
-    {L"StyleMeter", L"ComboBonusStep", L"15", kIniDefH129, 2},
-    {L"StyleMeter", L"ComboBonusMax", L"100", kIniDefH130, 2},
-    {L"StyleMeter", L"VarietyStep", L"5", kIniDefH131, 2},
-    {L"StyleMeter", L"VarietyBonus", L"20", kIniDefH132, 2},
-    {L"StyleMeter", L"VarietyBonusStep", L"10", kIniDefH133, 2},
-    {L"StyleMeter", L"VarietyBonusGrow", L"3", kIniDefH134, 2},
-    {L"StyleMeter", L"VarietyPct", L"120", kIniDefH135, 2},
-    {L"StyleMeter", L"VarietyMax", L"60", kIniDefH136, 2},
-    {L"StyleMeter", L"VersatilityStep", L"5", kIniDefH137, 2},
-    {L"StyleMeter", L"VersatilityBasePct", L"10", kIniDefH138, 2},
-    {L"StyleMeter", L"VersatilityIncPct", L"5", kIniDefH139, 2},
-    {L"StyleMeter", L"VersatilityLateFrom", L"30", kIniDefH140, 2},
-    {L"StyleMeter", L"VersatilityLateIncPct", L"3", kIniDefH141, 2},
-    {L"StyleMeter", L"PopUps", L"1", kIniDefH142, 2},
-    {L"StyleMeter", L"Motion", L"1", kIniDefH143, 2},
-    {L"StyleMeter", L"PopUpMs", L"1200", kIniDefH144, 2},
-    {L"StyleMeter", L"ShakePts", L"40", kIniDefH145, 2},
-    {L"StyleMeter", L"BossHighPauseCm", L"300", kIniDefH146, 2},
+    {L"StyleMeter", L"BossHighPauseCm", L"300", kIniDefH92, 2},
+    {L"StyleMeter", L"RankPtsPct", L"100", kIniDefH93, 2},
+    {L"StyleMeter", L"RankPts", L"", kIniDefH94, 2},
+    {L"StyleMeter", L"KiHitMs", L"3000", kIniDefH95, 2},
+    {L"StyleMeter", L"DecayPerSec", L"30", kIniDefH96, 2},
+    {L"StyleMeter", L"DecayRankPct", L"50", kIniDefH97, 2},
+    {L"StyleMeter", L"CombatMs", L"8000", kIniDefH98, 2},
+    {L"StyleMeter", L"DamageGraceMs", L"1500", kIniDefH99, 2},
+    {L"StyleMeter", L"StartupMinFrames", L"15", kIniDefH100, 2},
+    {L"StyleMeter", L"StartupMaxFrames", L"60", kIniDefH101, 2},
+    {L"StyleMeter", L"StartupBonusPct", L"100", kIniDefH102, 2},
+    {L"StyleMeter", L"SlowMoveMs", L"300", kIniDefH103, 3},
+    {L"StyleMeter", L"SlowMovePct", L"200", kIniDefH104, 2},
+    {L"StyleMeter", L"SlowMoveStepPct", L"100", kIniDefH105, 2},
+    {L"StyleMeter", L"SlowMoveTopPct", L"300", kIniDefH106, 2},
+    {L"StyleMeter", L"SlowMovePauseCm", L"500", kIniDefH107, 2},
+    {L"StyleMeter", L"SlowMovePauseMaxMs", L"5000", kIniDefH108, 2},
+    {L"StyleMeter", L"SlowMovePauseMs", L"300", kIniDefH109, 2},
+    {L"StyleMeter", L"DrainPauseSkills", L"0xBA40", kIniDefH110, 2},
+    {L"StyleMeter", L"BlockCounterPause", L"1", kIniDefH111, 2},
+    {L"StyleMeter", L"CounterPts", L"30", kIniDefH112, 2},
+    {L"StyleMeter", L"StyleSwitchPts", L"15", kIniDefH113, 2},
+    {L"StyleMeter", L"NinjutsuPts", L"20", kIniDefH114, 2},
+    {L"StyleMeter", L"KiPerfectPts", L"15", kIniDefH115, 2},
+    {L"StyleMeter", L"SoulCorePts", L"40", kIniDefH116, 2},
+    {L"StyleMeter", L"MoveLog", L"1", kIniDefH117, 2},
+    {L"StyleMeter", L"WeaponSwapPts", L"50", kIniDefH118, 3},
+    {L"StyleMeter", L"WeaponSwitchMs", L"3000", kIniDefH119, 2},
+    {L"StyleMeter", L"GuardianSpiritPts", L"25", kIniDefH120, 2},
+    {L"StyleMeter", L"GuardianSpiritMs", L"1000", kIniDefH121, 2},
+    {L"StyleMeter", L"GuardianSummonMs", L"8000", kIniDefH122, 2},
+    {L"StyleMeter", L"BurstBreakPts", L"40", kIniDefH123, 2},
+    {L"StyleMeter", L"BurstBreakMs", L"1500", kIniDefH124, 2},
+    {L"StyleMeter", L"BurstBreakSkillOnly", L"0", kIniDefH125, 2},
+    {L"StyleMeter", L"BurstCounterAct", L"1095", kIniDefH126, 2},
+    {L"StyleMeter", L"ComboMs", L"3000", kIniDefH127, 2},
+    {L"StyleMeter", L"ComboStep", L"10", kIniDefH128, 2},
+    {L"StyleMeter", L"ComboBonus", L"25", kIniDefH129, 2},
+    {L"StyleMeter", L"ComboBonusStep", L"15", kIniDefH130, 2},
+    {L"StyleMeter", L"ComboBonusMax", L"100", kIniDefH131, 2},
+    {L"StyleMeter", L"VarietyStep", L"5", kIniDefH132, 2},
+    {L"StyleMeter", L"VarietyBonus", L"20", kIniDefH133, 2},
+    {L"StyleMeter", L"VarietyBonusStep", L"10", kIniDefH134, 2},
+    {L"StyleMeter", L"VarietyBonusGrow", L"3", kIniDefH135, 2},
+    {L"StyleMeter", L"VarietyPct", L"120", kIniDefH136, 2},
+    {L"StyleMeter", L"VarietyMax", L"60", kIniDefH137, 2},
+    {L"StyleMeter", L"VersatilityStep", L"5", kIniDefH138, 2},
+    {L"StyleMeter", L"VersatilityBasePct", L"10", kIniDefH139, 2},
+    {L"StyleMeter", L"VersatilityIncPct", L"5", kIniDefH140, 2},
+    {L"StyleMeter", L"VersatilityLateFrom", L"30", kIniDefH141, 2},
+    {L"StyleMeter", L"VersatilityLateIncPct", L"3", kIniDefH142, 2},
+    {L"StyleMeter", L"PopUps", L"1", kIniDefH143, 2},
+    {L"StyleMeter", L"Motion", L"1", kIniDefH144, 2},
+    {L"StyleMeter", L"PopUpMs", L"1200", kIniDefH145, 2},
+    {L"StyleMeter", L"ShakePts", L"40", kIniDefH146, 2},
 };
 #define INI_DEFAULTS_N 147
