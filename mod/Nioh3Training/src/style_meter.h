@@ -225,7 +225,7 @@ typedef struct {
     int defMs, defPct[SM_DEF_N + 1];      // human 2026-11-28: defensive variety window / % by fresh type count
 } SmCfg;
 
-typedef struct { int inWin, sawIfr, hit, sawDeflect, sawSkill, deflFirst, skillIfr; } SmDodge;  // deflFirst / skillIfr: human 2026-11-29
+typedef struct { int inWin, sawIfr, hit, sawDeflect, sawSkill, deflFirst, skillIfr, closeDefl; } SmDodge;  // closeDefl: human 2026-12-01  // deflFirst / skillIfr: human 2026-11-29
 enum { SM_AV_NONE = 0, SM_AV_DODGE = 1, SM_AV_DEFLECT = 2, SM_AV_COUNTER = 3 };
 
 typedef struct {
@@ -1020,7 +1020,12 @@ static inline void SmTick(SmState* s, const SmCfg* c, double t, double dt) {
 // with i-frames before any skill move in the window did the avoiding: deflect, even when a skill move follows.
 // human 2026-11-29 ("25332 has no counter frames"; it paid Counter! 50 times on i-frames from the dodge / deflect / guard step before it):
 // a counter needs i-frames DURING the skill move (the same tick); a skill move without its own i-frames does not make the avoid a counter.
-static inline int SmDodgeStepEx(SmDodge* d, int enemyActive, int ifr, int tookHit, int deflectNow, int skillNow) {
+// human 2026-12-01 (Demon of Pride blue projectile, live log 12:56:53 / 12:57:02): a projectile's hitbox ends on the very frame a deflect meets
+// it (deflect move 3 ms old, window closed 1 ms later), so no i-frames are ever seen inside the window. deflectFresh = the deflect move started
+// within SM_DEFL_CLOSE_MS of this tick: on the close tick it counts as the deflect that ended the window (Deflect!, unless damage came in).
+// A deflect that has been running longer (a late / missed one that was only a guard) still needs i-frames seen inside the window.
+#define SM_DEFL_CLOSE_MS 60.0
+static inline int SmDodgeStepDf(SmDodge* d, int enemyActive, int ifr, int tookHit, int deflectNow, int skillNow, int deflectFresh) {
     int award = SM_AV_NONE;
     if (enemyActive) {
         if (!d->inWin) { d->inWin = 1; d->sawIfr = 0; d->hit = 0; d->sawDeflect = 0; d->sawSkill = 0; d->deflFirst = 0; d->skillIfr = 0; }
@@ -1032,11 +1037,14 @@ static inline int SmDodgeStepEx(SmDodge* d, int enemyActive, int ifr, int tookHi
         if (tookHit) d->hit = 1;  // the damage of the last frame of the window lands on the close tick
         if (deflectNow) d->sawDeflect = 1;
         if (skillNow) d->sawSkill = 1;
+        d->closeDefl = 0;
+        if (deflectNow && deflectFresh && !d->sawIfr && !d->hit) { d->sawIfr = 1; d->sawDeflect = 1; d->deflFirst = 1; d->closeDefl = 1; }  // human 2026-12-01
         award = d->sawIfr && !d->hit ? (d->skillIfr && !d->deflFirst ? SM_AV_COUNTER : d->sawDeflect ? SM_AV_DEFLECT : SM_AV_DODGE) : SM_AV_NONE;
         d->inWin = 0;
     }
     return award;
 }
+static inline int SmDodgeStepEx(SmDodge* d, int enemyActive, int ifr, int tookHit, int deflectNow, int skillNow) { return SmDodgeStepDf(d, enemyActive, ifr, tookHit, deflectNow, skillNow, 0); }
 // human 2026-11-25: a knockdown / get-up has i-frames inside the boss's next hit window (log: acts 10087 / 10084 / 1480, a median 0.6 s
 // after the player took damage, 132 false "Dodge!"). A plain dodge (no skill row) closing this soon after the player was hurt is not paid.
 #define SM_DODGE_HURT_MS 1500

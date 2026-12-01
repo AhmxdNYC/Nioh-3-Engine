@@ -141,6 +141,17 @@ static void Dodge(void) {
     CHECK(!SmDodgeStep(&d, 0, 0, 0));                // hit inside the window: no dodge
     CHECK(!SmDodgeStep(&d, 1, 0, 0)); CHECK(!SmDodgeStep(&d, 0, 0, 0));  // no i-frames: no dodge
     CHECK(!SmDodgeStep(&d, 1, 1, 0)); CHECK(!SmDodgeStep(&d, 0, 0, 1));  // damage on the close tick: no dodge
+    {   // human 2026-12-01: a projectile's hitbox ends on the frame a fresh deflect meets it (no i-frames seen inside the window): Deflect!
+        SmDodge e; memset(&e, 0, sizeof e);
+        CHECK(!SmDodgeStepDf(&e, 1, 0, 0, 0, 0, 0)); CHECK(!SmDodgeStepDf(&e, 1, 0, 0, 1, 1, 1));
+        CHECK(SmDodgeStepDf(&e, 0, 0, 0, 1, 1, 1) == SM_AV_DEFLECT && e.closeDefl);
+        // a deflect running longer (a late one that was only a guard): still nothing without i-frames in the window
+        CHECK(!SmDodgeStepDf(&e, 1, 0, 0, 1, 1, 0)); CHECK(!SmDodgeStepDf(&e, 0, 0, 0, 1, 1, 0));
+        // damage on the close tick: nothing
+        CHECK(!SmDodgeStepDf(&e, 1, 0, 0, 0, 0, 0)); CHECK(!SmDodgeStepDf(&e, 0, 0, 1, 1, 1, 1));
+        // a normal dodge with i-frames is unchanged and not flagged
+        CHECK(!SmDodgeStepDf(&e, 1, 1, 0, 0, 0, 0)); CHECK(SmDodgeStepDf(&e, 0, 0, 0, 0, 0, 0) == SM_AV_DODGE && !e.closeDefl);
+    }
     // SmOnDamaged during a window cancels it too
     SmCfg c; SmCfgDefaults(&c); SmState s; SmReset(&s);
     SmDodgeStep(&s.dodge, 1, 1, 0); SmOnDamaged(&s, &c, 0);
