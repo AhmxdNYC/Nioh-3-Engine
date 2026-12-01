@@ -30,9 +30,10 @@
 #define SM_VAR_DISPLACE 0xFFFFFF05u  // variety pseudo id (next to SM_VAR_KI)
 #define SM_LOOP_DISPLACE 0xFFFFFF05u // loop sequence pseudo id (next to SM_LOOP_COUNTER)
 
-#define SM_DP_PTS 100         // [StyleMeter] DisplacePts: replaces the window's Dodge! / Counter! (45) (human 2026-11-27: 100; was 80, 65)
+#define SM_DP_PTS 120         // [StyleMeter] DisplacePts: replaces the window's Dodge! / Counter! (45) (human 2026-12-01: 120, hard to pull off; was 100, 80, 65)
 #define SM_DP_TRI_N 3          // [StyleMeter] DisplaceStreakN: every this many displacements landed with no repetition penalty ... (human 2026-11-26)
-#define SM_DP_TRI_PTS 150      // ... DisplaceStreakPts: ... this flat bonus (human 2026-11-27: 150, was 80)
+#define SM_DP_TRI_PTS 200      // ... DisplaceStreakPts: ... this flat bonus the first time (human 2026-12-01: 200, was 150, 80)
+#define SM_DP_TRI_STEP 50      // ... DisplaceStreakStepPts: each later streak bonus of the run pays this much more (human 2026-12-01: 3rd 200, 6th 250, 9th 300, ..)
 #define SM_DP_FOLLOW_MS 1500  // DisplaceFollowMs: the counter hit must land this soon after the boss's hit window closed (live 2026-11-25:
                               // Swift Step Heavy's slash lands ~850 ms into it, 0.93 / 0.98 s after a window that closed early in the step;
                               // a cancel's Y attack 0.9 .. 1.25 s after; 900 ms missed 2 of 7 clean uses)
@@ -62,10 +63,12 @@ enum { SM_DPM_DAMAGE = 1, SM_DPM_LATE = 2, SM_DPM_RUNS = 3, SM_DPM_MOTION = 4, S
 
 // ctrOnly ([StyleMeter] DisplaceCounterOnly, human 2026-11-27, Just Reprisal): 1 = a counter move (its avoid is a Counter!: a skill with
 // i-frames in the boss's window) that is not a DisplaceActs move pays its Counter! only, never a Displacement!; 0 = the old rule
-typedef struct { int on; float pts; int triN; float triPts; int followMs, followRuns, minCm, angDeg, listMinCm, listAngDeg, threatCm, graceMs, tailMs; uint32_t acts[SM_DP_ACTS]; int nActs; int ctrOnly; } SmDispCfg;
+typedef struct { int on; float pts; int triN; float triPts; int followMs, followRuns, minCm, angDeg, listMinCm, listAngDeg, threatCm, graceMs, tailMs, triStep; uint32_t acts[SM_DP_ACTS]; int nActs; int ctrOnly; } SmDispCfg;
 // move: this tick's run is a move (an attack window opened / a skill row / a guardian spirit / ninjutsu), not a transition run
 // ifr: the player has i-frames this tick (a dodge run that is not part of the displacement use ends it)
-typedef struct { uint64_t run, use; uint32_t act; int elig, move, ifr; int plOk; float pl[2]; int win; int bossOk; float boss[2]; int took, hits, avoid; } SmDispIn;
+// skw: the use's skill word (SmSkillWord), 0 = none / unknown. human 2026-12-01: one action id can belong to two skills (Samurai 25376 =
+// the counter skill 0xF53B's stance AND Flowing Shadow 0x17FA on the other weapon), so a learned counter move is (act, skw), not act alone.
+typedef struct { uint64_t run, use; uint32_t act, skw; int elig, move, ifr; int plOk; float pl[2]; int win; int bossOk; float boss[2]; int took, hits, avoid; } SmDispIn;
 // conv: this tick's avoid (not held) is a Counter! of a DisplaceActs move: the glue pays it as a Dodge! (Counter! is for parry skills)
 // asDodge: the released held Counter! was turned into a Dodge! (a displacement move that only missed the follow-up)
 // ctr (human 2026-11-27, Just Reprisal): a Counter! of a move that is not a DisplaceActs move ended / never opened a candidate: a counter
@@ -75,12 +78,12 @@ typedef struct {
     uint64_t run, use; uint32_t act; int runOn; double lastDmg;
     int evOn; uint64_t evRun; double evT0;    // the current run is an evade run (i-frames, not a move) since evT0
     double uT0; int uOn, uP0ok; float uP0[2], uB0[2]; int uMove;      // the use in progress: start, and whether it showed itself a move
-    uint64_t sUse; uint32_t sAct; int sLive, sElig, sListed; double sT0, sLast;  // the span: a move and the transition runs after it
+    uint64_t sUse; uint32_t sAct, sSkw; int sLive, sElig, sListed; double sT0, sLast;  // the span: a move and the transition runs after it
     int p0ok; float p0[2], b0[2], sMax;      // player / boss at the span start, farthest the player got from that start
     int winSeen, winOk, dmg; float dist0;     // the span saw a boss window open / it was in range then / damage since the span started
     int pre; float preP[2], preB[2];          // a hit landed while the window was still open (geometry at that hit)
-    int pend, runsAfter, held, pListed; double tClose; uint32_t pAct; uint64_t pUse; float pP0[2], pB0[2], pDist0, pMax, pAng;
-    uint32_t ctrActs[32]; int ctrN;           // ctrOnly: moves seen with a Counter! avoid (learned; a later use out of reach is still a counter move)
+    int pend, runsAfter, held, pListed; double tClose; uint32_t pAct, pSkw; uint64_t pUse; float pP0[2], pB0[2], pDist0, pMax, pAng;
+    uint32_t ctrActs[32], ctrSkw[32]; int ctrN;  // ctrOnly: moves (act + skill word) seen with a Counter! avoid (learned; a later use of the SAME skill out of reach is still a counter move)
 } SmDisp;
 
 static inline int SmDispParseActs(SmDispCfg* c, const char* q) {
@@ -99,10 +102,10 @@ static inline int SmDispParseActs(SmDispCfg* c, const char* q) {
 static inline void SmDispCfgDefaults(SmDispCfg* c) {
     c->on = 1; c->pts = (float)SM_DP_PTS; c->triN = SM_DP_TRI_N; c->triPts = (float)SM_DP_TRI_PTS; c->followMs = SM_DP_FOLLOW_MS; c->followRuns = SM_DP_FOLLOW_RUNS; c->minCm = SM_DP_MIN_CM;
     c->angDeg = SM_DP_ANG_DEG; c->listMinCm = SM_DP_LIST_MIN_CM; c->listAngDeg = SM_DP_LIST_ANG_DEG; c->threatCm = SM_DP_THREAT_CM;
-    c->graceMs = SM_DP_GRACE_MS; c->tailMs = SM_DP_TAIL_MS; SmDispParseActs(c, SM_DP_DEFAULT_ACTS); c->ctrOnly = 1;
+    c->graceMs = SM_DP_GRACE_MS; c->tailMs = SM_DP_TAIL_MS; c->triStep = SM_DP_TRI_STEP; SmDispParseActs(c, SM_DP_DEFAULT_ACTS); c->ctrOnly = 1;
 }
 static inline void SmDispCfgClamp(SmDispCfg* c) {
-    if (c->pts < 0) c->pts = 0; if (c->triN < 0) c->triN = 0; if (c->triPts < 0) c->triPts = 0; if (c->followMs < 100) c->followMs = 100; if (c->followMs > 3000) c->followMs = 3000;
+    if (c->pts < 0) c->pts = 0; if (c->triN < 0) c->triN = 0; if (c->triPts < 0) c->triPts = 0; if (c->triStep < 0) c->triStep = 0; if (c->followMs < 100) c->followMs = 100; if (c->followMs > 3000) c->followMs = 3000;
     if (c->followRuns < 0) c->followRuns = 0; if (c->followRuns > 4) c->followRuns = 4; if (c->minCm < 0) c->minCm = 0;
     if (c->angDeg < 0) c->angDeg = 0; if (c->angDeg > 180) c->angDeg = 180; if (c->listMinCm < 0) c->listMinCm = 0;
     if (c->listAngDeg < 0) c->listAngDeg = 0; if (c->listAngDeg > 180) c->listAngDeg = 180; if (c->threatCm < 100) c->threatCm = 100;
@@ -133,10 +136,13 @@ static inline int SmDispEnd(SmDisp* d, const SmDispCfg* c, SmDispOut* o, int why
     d->held = 0; d->pend = 0;
     return SM_DP_MISS;
 }
-static inline int SmDispCtrKnown(const SmDisp* d, uint32_t act) { for (int i = 0; i < d->ctrN; ++i) if (d->ctrActs[i] == act) return 1; return 0; }
-static inline void SmDispCtrLearn(SmDisp* d, uint32_t act) { if (act && !SmDispCtrKnown(d, act)) { if (d->ctrN < 32) d->ctrActs[d->ctrN++] = act; else d->ctrActs[act % 32] = act; } }
+static inline int SmDispCtrKnown(const SmDisp* d, uint32_t act, uint32_t skw) { for (int i = 0; i < d->ctrN; ++i) if (d->ctrActs[i] == act && d->ctrSkw[i] == skw) return 1; return 0; }
+static inline void SmDispCtrLearn(SmDisp* d, uint32_t act, uint32_t skw) {
+    if (!act || SmDispCtrKnown(d, act, skw)) return;
+    const int i = d->ctrN < 32 ? d->ctrN++ : (int)(act % 32); d->ctrActs[i] = act; d->ctrSkw[i] = skw;
+}
 static inline int SmDispJudge(SmDisp* d, const SmDispCfg* c, SmDispOut* o, double t, const float* p, const float* b) {
-    if (c->ctrOnly && !d->pListed && SmDispCtrKnown(d, d->pAct)) return SmDispEnd(d, c, o, SM_DPM_COUNTER, t);  // a counter move: no Displacement!
+    if (c->ctrOnly && !d->pListed && SmDispCtrKnown(d, d->pAct, d->pSkw)) return SmDispEnd(d, c, o, SM_DPM_COUNTER, t);  // a counter move: no Displacement!
     const float m = SmDispDist(d->pP0, p);
     o->moved = m > d->pMax ? m : d->pMax; o->ang = SmDispTurn(d->pP0, d->pB0, p, b);
     if (o->moved < (float)(d->pListed ? c->listMinCm : c->minCm)) return SmDispEnd(d, c, o, SM_DPM_MOTION, t);
@@ -147,15 +153,15 @@ static inline int SmDispJudge(SmDisp* d, const SmDispCfg* c, SmDispOut* o, doubl
 }
 // the span's boss window closed clean (or a new move started while it was still open): the span's use is a candidate
 static inline int SmDispCand(SmDisp* d, const SmDispCfg* c, SmDispOut* o, double t, int avoid) {
-    d->pend = 1; d->runsAfter = 0; d->tClose = t; d->pAct = d->sAct; d->pUse = d->sUse; d->pDist0 = d->dist0; d->held = 0; d->pListed = d->sListed;
+    d->pend = 1; d->runsAfter = 0; d->tClose = t; d->pAct = d->sAct; d->pSkw = d->sSkw; d->pUse = d->sUse; d->pDist0 = d->dist0; d->held = 0; d->pListed = d->sListed;
     d->pP0[0] = d->p0[0]; d->pP0[1] = d->p0[1]; d->pB0[0] = d->b0[0]; d->pB0[1] = d->b0[1]; d->pMax = d->sMax; d->pAng = 0.f;
-    if (c->ctrOnly && avoid == SM_AV_COUNTER && !d->pListed) { SmDispCtrLearn(d, d->pAct); d->pend = 0; d->pre = 0; o->ctr = 1; o->act = d->pAct; return SM_DP_NONE; }  // counter move: Counter! only
+    if (c->ctrOnly && avoid == SM_AV_COUNTER && !d->pListed) { SmDispCtrLearn(d, d->pAct, d->pSkw); d->pend = 0; d->pre = 0; o->ctr = 1; o->act = d->pAct; return SM_DP_NONE; }  // counter move: Counter! only
     if (avoid) { d->held = avoid; o->ate = 1; }
     if (d->pre) { d->pre = 0; return SmDispJudge(d, c, o, t, d->preP, d->preB); }
     return SM_DP_NONE;
 }
 static inline void SmDispSpan(SmDisp* d, const SmDispIn* in, double t) {
-    d->sUse = in->use; d->sAct = in->act; d->sLive = 1; d->sElig = d->sListed = 0; d->sT0 = d->uT0; d->sLast = t;
+    d->sUse = in->use; d->sAct = in->act; d->sSkw = in->skw; d->sLive = 1; d->sElig = d->sListed = 0; d->sT0 = d->uT0; d->sLast = t;
     d->p0ok = d->uP0ok; d->p0[0] = d->uP0[0]; d->p0[1] = d->uP0[1]; d->b0[0] = d->uB0[0]; d->b0[1] = d->uB0[1]; d->sMax = 0.f;
     d->winSeen = d->winOk = d->pre = 0; d->dmg = in->took || d->lastDmg >= d->uT0;
 }
@@ -200,13 +206,14 @@ static inline int SmDispStep(SmDisp* d, const SmDispCfg* c, double t, const SmDi
     if (d->sLive && in->use == d->sUse) {
         if (in->elig && d->sT0 - d->lastDmg > (double)c->graceMs) d->sElig = 1;  // any tick of the use (the row can be unreadable on its first tick)
         if (SmDispListed(c, in->act)) d->sListed = 1;
+        if (in->skw && !d->sSkw) d->sSkw = in->skw;  // the skill row can be unreadable on the use's first tick
     }
     if (d->sLive && d->p0ok && in->plOk) { const float m = SmDispDist(d->p0, in->pl); if (m > d->sMax) d->sMax = m; }
     if (d->pend && in->plOk) { const float m = SmDispDist(d->pP0, in->pl); if (m > d->pMax) d->pMax = m;
                                if (in->bossOk) d->pAng = SmDispTurn(d->pP0, d->pB0, in->pl, in->boss); }
     // a Counter! of a DisplaceActs move that is not held (no candidate: out of range, a window the span did not see open, ...) is a Dodge!
     if (in->avoid == SM_AV_COUNTER && d->sLive && d->sListed) o->conv = 1;
-    if (c->ctrOnly && in->avoid == SM_AV_COUNTER && d->sLive && !d->sListed) SmDispCtrLearn(d, d->sAct);
+    if (c->ctrOnly && in->avoid == SM_AV_COUNTER && d->sLive && !d->sListed) SmDispCtrLearn(d, d->sAct, d->sSkw);
     if (r == SM_DP_MISS) return r;
     if (d->pend && t - d->tClose > (double)c->followMs) return SmDispEnd(d, c, o, SM_DPM_LATE, t);
     if (d->sLive && in->win) {
@@ -220,7 +227,7 @@ static inline int SmDispStep(SmDisp* d, const SmDispCfg* c, double t, const SmDi
         if (!d->pend && d->sElig && d->winOk && !d->dmg) { const int q = SmDispCand(d, c, o, t, in->avoid); if (q) return q; }
         d->pre = 0;
     }
-    if (c->ctrOnly && d->pend && in->avoid == SM_AV_COUNTER && !o->ate && !d->held && !d->pListed) { SmDispCtrLearn(d, d->pAct); d->pend = 0; o->ctr = 1; o->act = d->pAct; return r; }  // counter move: Counter! only
+    if (c->ctrOnly && d->pend && in->avoid == SM_AV_COUNTER && !o->ate && !d->held && !d->pListed) { SmDispCtrLearn(d, d->pAct, d->pSkw); d->pend = 0; o->ctr = 1; o->act = d->pAct; return r; }  // counter move: Counter! only
     if (d->pend && in->avoid && !o->ate && !d->held) { d->held = in->avoid; o->ate = 1; o->conv = 0; }  // the avoid closed a tick later
     if (d->pend && in->hits > 0 && t > d->tClose) {
         if (!in->plOk || !in->bossOk) return SmDispEnd(d, c, o, SM_DPM_MOTION, t);
@@ -238,11 +245,11 @@ static inline float SmOnDisplace(SmState* s, const SmCfg* c, const SmDispCfg* dc
     const int tier = s->lpOn && s->lpRun == use ? s->lpPen : SmLoopEvent(s, c, SM_LOOP_DISPLACE);
     (void)act;
     if (dc->pts <= 0.f) return 0.f;
-    // human 2026-11-26: every DisplaceStreakN (3) displacements landed, a flat DisplaceStreakPts (80) on top. A displacement the repetition
+    // human 2026-11-26: every DisplaceStreakN (3) displacements landed, a DisplaceStreakPts (200) bonus on top, DisplaceStreakStepPts (50) more each later time in the run. A displacement the repetition
     // penalty applies to (looped at A or S+: half or none) neither counts nor pays it (same move repeated without a penalty, e.g. at D..B, counts).
     float tri = 0.f;
     if (dc->triN > 0 && tier == SM_LP_NONE && ++s->dispLanded % (uint32_t)dc->triN == 0 && dc->triPts > 0.f) {
-        tri = SmAdd(s, c, dc->triPts, SM_PC_DISPLACE); s->dispStreaks++; s->dispStreakLast = tri; s->lastScore = t; }
+        tri = SmAdd(s, c, dc->triPts + (float)dc->triStep * (float)s->dispStreaks, SM_PC_DISPLACE); s->dispStreaks++; s->dispStreakLast = tri; s->lastScore = t; }  // human 2026-12-01: the bonus grows each time
     const float p = SmLoopScale(s, c, tier, dc->pts);
     if (!(p > 0.f)) return tri;
     const float gain_ = SmAdd(s, c, p, SM_PC_DISPLACE) + tri; s->lastScore = t; s->displaces++;

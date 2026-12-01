@@ -371,6 +371,7 @@ static void SmReadIni(const char* ini, int reset) {
     dc.pts = (float)(int)GetPrivateProfileIntA("StyleMeter", "DisplacePts", SM_DP_PTS, ini);
     dc.triN = (int)GetPrivateProfileIntA("StyleMeter", "DisplaceStreakN", SM_DP_TRI_N, ini);  // human 2026-11-26
     dc.triPts = (float)(int)GetPrivateProfileIntA("StyleMeter", "DisplaceStreakPts", SM_DP_TRI_PTS, ini);
+    dc.triStep = (int)GetPrivateProfileIntA("StyleMeter", "DisplaceStreakStepPts", SM_DP_TRI_STEP, ini);  // human 2026-12-01
     dc.followMs = (int)GetPrivateProfileIntA("StyleMeter", "DisplaceFollowMs", SM_DP_FOLLOW_MS, ini);
     dc.followRuns = (int)GetPrivateProfileIntA("StyleMeter", "DisplaceFollowRuns", SM_DP_FOLLOW_RUNS, ini);
     dc.minCm = (int)GetPrivateProfileIntA("StyleMeter", "DisplaceMinCm", SM_DP_MIN_CM, ini);
@@ -1246,7 +1247,7 @@ static void SmFeed(double gdt) {
     static SmDisp dps; static int dpInit; if (!dpInit) { dpInit = 1; SmDispReset(&dps); }
     SmDispOut dpo; memset(&dpo, 0, sizeof dpo); float pdp = -1.f; int dpAv = avoid, dpBack = 0;
     SmDispIn dpi; memset(&dpi, 0, sizeof dpi);
-    dpi.run = run; dpi.use = useKey; dpi.act = act; dpi.elig = dpElig; dpi.ifr = ifr; dpi.move = pl && (g_fp[FP_PL].run.hits > 0 || skill > 0 || gsm.gs || ninMove); dpi.plOk = dpPlOk; dpi.pl[0] = dpPl[0]; dpi.pl[1] = dpPl[1];
+    dpi.run = run; dpi.use = useKey; dpi.act = act; dpi.skw = skill > 0 ? skw : 0; dpi.elig = dpElig; dpi.ifr = ifr; dpi.move = pl && (g_fp[FP_PL].run.hits > 0 || skill > 0 || gsm.gs || ninMove); dpi.plOk = dpPlOk; dpi.pl[0] = dpPl[0]; dpi.pl[1] = dpPl[1];
     dpi.win = g_sm_enemy; dpi.bossOk = dpBossOk; dpi.boss[0] = dpBoss[0]; dpi.boss[1] = dpBoss[1]; dpi.took = taken > 0; dpi.hits = bbPl ? 1 : 0; dpi.avoid = avoid;
     const int dpr = pl ? SmDispStep(&dps, &g_dpc, g_sm_clock, &dpi, &dpo) : SM_DP_NONE;
     if (dpo.ate) { if (avoid == SM_AV_COUNTER) ctrPaidRun = run; avoid = SM_AV_NONE; }  // held (no hit-counter bonus on top for this move)

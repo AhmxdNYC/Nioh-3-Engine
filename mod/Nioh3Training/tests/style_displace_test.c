@@ -333,17 +333,19 @@ static void FistsDrop(void) {
 // human 2026-11-26: every 3rd displacement landed adds a flat 80; one the repetition penalty applies to neither counts nor pays.
 static void Streak(void) {
     SmCfg sc; SmCfgDefaults(&sc); sc.loopFullRank = sc.loopHalfRank = 0; sc.versStep = 0; SmDispCfg c; SmDispCfgDefaults(&c); c.ctrOnly = 0; SmState s; SmReset(&s);
-    CHECK(c.triN == 3 && c.triPts == 150.f && c.pts == 100.f);
+    CHECK(c.triN == 3 && c.triPts == 200.f && c.triStep == 50 && c.pts == 120.f);  // human 2026-12-01
     SmOnHitUse(&s, &sc, 100, 25601, 1, -1.f, 0, 0); CHECK(SmOnDisplace(&s, &sc, &c, 100, 25601, 1) == c.pts);           // 1st
     SmOnHitUse(&s, &sc, 200, 25601, 2, -1.f, 0, 0); SmOnHitUse(&s, &sc, 300, 25601, 3, -1.f, 0, 0); CHECK(s.lpPen);
     CHECK(SmOnDisplace(&s, &sc, &c, 300, 25601, 3) == 0.f && s.dispLanded == 1);                                          // looped: not counted
     SmOnHitUse(&s, &sc, 400, 25700, 4, -1.f, 0, 0); CHECK(SmOnDisplace(&s, &sc, &c, 400, 25700, 4) == c.pts && s.dispLanded == 2);  // 2nd
     SmOnHitUse(&s, &sc, 500, 25800, 5, -1.f, 0, 0);
-    CHECK(SmOnDisplace(&s, &sc, &c, 500, 25800, 5) == c.pts + 150.f && s.dispStreaks == 1 && s.dispStreakLast == 150.f);  // 3rd: + 150
+    CHECK(SmOnDisplace(&s, &sc, &c, 500, 25800, 5) == c.pts + 200.f && s.dispStreaks == 1 && s.dispStreakLast == 200.f);  // 3rd: + 200
     // the same move repeated with no penalty (rank D..B: the default tiers) counts
     SmCfg dc = sc; SmCfgDefaults(&dc); dc.versStep = 0; dc.rankPts[0] = 100000.f; SmState r; SmReset(&r);  // stays at D
-    for (int i = 0; i < 6; ++i) { SmOnHitUse(&r, &dc, 100.0 * i, 25601, 20 + i, -1.f, 0, 0); SmOnDisplace(&r, &dc, &c, 100.0 * i, 25601, 20 + i); }
-    CHECK(r.rank < dc.loopHalfRank && r.dispLanded == 6 && r.dispStreaks == 2);
+    float bonus[3] = {0}; int nb = 0;
+    for (int i = 0; i < 9; ++i) { SmOnHitUse(&r, &dc, 100.0 * i, 25601, 20 + i, -1.f, 0, 0); const uint32_t k = r.dispStreaks; SmOnDisplace(&r, &dc, &c, 100.0 * i, 25601, 20 + i); if (r.dispStreaks != k && nb < 3) bonus[nb++] = r.dispStreakLast; }
+    CHECK(r.rank < dc.loopHalfRank && r.dispLanded == 9 && r.dispStreaks == 3);
+    CHECK(bonus[0] == 200.f && bonus[1] == 250.f && bonus[2] == 300.f);  // human 2026-12-01: 3rd 200, 6th 250, 9th 300
     SmDispCfg o = c; o.triN = 0; SmState q; SmReset(&q);
     for (int i = 0; i < 3; ++i) { SmOnHitUse(&q, &sc, 100.0 * i, 26000 + i, 10 + i, -1.f, 0, 0); SmOnDisplace(&q, &sc, &o, 100.0 * i, 26000 + i, 10 + i); }
     CHECK(q.dispStreaks == 0);
@@ -376,9 +378,31 @@ static void CounterOnly(void) {
     SwiftStepSlash(&d, &c, 1000, 0, 151, -150, -250, 150, SM_AV_COUNTER, 1100, &o, &r);
     CHECK(r == SM_DP_AWARD && o.listed);
 }
+// human 2026-12-01 (Demon of Pride log): Samurai action 25376 is the counter skill 0xF53B's stance AND Flowing Shadow 0x17FA (other weapon).
+// A Counter! with the counter skill must not take Displacement! away from Flowing Shadow: counter with move 1, displace with move 2 = Displacement!.
+static void CounterSharedAct(void) {
+    SmDispCfg c; SmDispCfgDefaults(&c); SmDisp d; SmDispReset(&d); SmDispOut o;
+    SmDispIn i;
+    i = In(1, 1, 25376, 1, 0, 300, 0, 0, 0); i.skw = 0xF53B; Step(&d, &c, 5000, i, &o);
+    i = In(1, 1, 25376, 1, 100, 250, 1, 0, 0); i.skw = 0xF53B; Step(&d, &c, 5100, i, &o);
+    i = In(1, 1, 25376, 1, 250, 100, 1, 0, 0); i.skw = 0xF53B; Step(&d, &c, 5200, i, &o);
+    i = In(1, 1, 25376, 1, 300, 0, 0, 0, SM_AV_COUNTER); i.skw = 0xF53B; CHECK(Step(&d, &c, 5250, i, &o) == SM_DP_NONE && o.ctr);
+    CHECK(SmDispCtrKnown(&d, 25376, 0xF53B) && !SmDispCtrKnown(&d, 25376, 0x17FA));
+    // Flowing Shadow (same action id, other skill word): around the boss through its window, then hits -> Displacement!
+    i = In(2, 2, 25376, 1, 0, 300, 0, 0, 0); i.skw = 0x17FA; Step(&d, &c, 9000, i, &o);
+    i = In(2, 2, 25376, 1, 100, 250, 1, 0, 0); i.skw = 0x17FA; Step(&d, &c, 9100, i, &o);
+    i = In(2, 2, 25376, 1, 250, 100, 1, 0, 0); i.skw = 0x17FA; Step(&d, &c, 9200, i, &o);
+    i = In(2, 2, 25376, 1, 300, 0, 0, 0, 0); i.skw = 0x17FA; Step(&d, &c, 9250, i, &o); CHECK(d.pend);
+    i = In(2, 2, 25376, 1, 300, 0, 0, 1, 0); i.skw = 0x17FA; CHECK(Step(&d, &c, 9450, i, &o) == SM_DP_AWARD && o.act == 25376);
+    // the counter skill itself, later and out of reach: still no Displacement! (learned)
+    i = In(3, 3, 25376, 1, 0, 300, 0, 0, 0); i.skw = 0xF53B; Step(&d, &c, 12000, i, &o);
+    i = In(3, 3, 25376, 1, 0, 300, 1, 0, 0); i.skw = 0xF53B; Step(&d, &c, 12050, i, &o);
+    i = In(3, 3, 25376, 1, 300, 0, 0, 0, 0); i.skw = 0xF53B; Step(&d, &c, 12100, i, &o); CHECK(d.pend);
+    i = In(3, 3, 25376, 1, 300, 0, 0, 1, 0); i.skw = 0xF53B; CHECK(Step(&d, &c, 12300, i, &o) == SM_DP_MISS && o.why == SM_DPM_COUNTER);
+}
 int main(void) {
     SameUse(); CancelFollow(); PlainRoll(); StraightLunge(); Misses(); PreHit(); Pay();
-    ReplayNoCancel(); ReplayCancel(); ReplayKeptOut(); DodgeAfterSkill(); ListedCancelIframes(); FistsDrop(); Streak(); CounterOnly();
+    ReplayNoCancel(); ReplayCancel(); ReplayKeptOut(); DodgeAfterSkill(); ListedCancelIframes(); FistsDrop(); Streak(); CounterOnly(); CounterSharedAct();
     printf("style_displace_test: all %d checks passed\n", g_checks);
     return 0;
 }
