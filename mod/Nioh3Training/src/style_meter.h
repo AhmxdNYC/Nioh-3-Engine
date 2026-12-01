@@ -89,7 +89,7 @@
 #define SM_NIN_PTS 20
 #define SM_SOUL_PTS 40
 #define SM_STYLE_PTS 15
-#define SM_SWAP_PTS 50      // #127057 weapon swap attack (human 2026-11-25: doubled from 25, hard to do mid combat)
+#define SM_SWAP_PTS 70      // #127057 weapon swap attack (human 2026-12-01: 70; 2026-11-25: 50, doubled from 25, hard to do mid combat)
 #define SM_SWAP_MS 600      // a move that starts within this of a weapon slot change is the swap attack (old rule, SmSwapHit)
 #define SM_SWITCH_MS 3000   // [StyleMeter] WeaponSwitchMs: a hit with another weapon within this of the last hit is a weapon switch
 #define SM_GS_PTS 25        // #127213 guardian spirit skill (Spirit Force gauge spent at a move start)

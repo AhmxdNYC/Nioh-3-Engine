@@ -2,7 +2,7 @@
 // TASK #142228: keys whose shipped default changed or that a release did not ship (mod/shared/ini_defaults.h moves them forward).
 #pragma once
 #include "../../shared/ini_defaults.h"
-#define INI_DEFAULTS_REV 10866  /* MOD_VERSION of the source this table was built from */
+#define INI_DEFAULTS_REV 10867  /* MOD_VERSION of the source this table was built from */
 static const IniDefHist kIniDefH0[] = {{10800, 0}, {10805, L"1"}};
 static const IniDefHist kIniDefH1[] = {{10800, 0}, {10835, L"0"}};
 static const IniDefHist kIniDefH2[] = {{10800, 0}, {10835, L"0"}};
@@ -53,9 +53,9 @@ static const IniDefHist kIniDefH46[] = {{10800, 0}, {10843, L"10"}};
 static const IniDefHist kIniDefH47[] = {{10800, 0}, {10843, L"100"}};
 static const IniDefHist kIniDefH48[] = {{10800, 0}, {10860, L"60"}};
 static const IniDefHist kIniDefH49[] = {{10800, 0}, {10860, L"600"}};
-static const IniDefHist kIniDefH50[] = {{10800, 0}, {10843, L"80"}, {10848, L"100"}};
+static const IniDefHist kIniDefH50[] = {{10800, 0}, {10843, L"80"}, {10848, L"100"}, {10867, L"120"}};
 static const IniDefHist kIniDefH51[] = {{10800, 0}, {10843, L"3"}};
-static const IniDefHist kIniDefH52[] = {{10800, 0}, {10843, L"80"}, {10848, L"150"}};
+static const IniDefHist kIniDefH52[] = {{10800, 0}, {10843, L"80"}, {10848, L"150"}, {10867, L"200"}};
 static const IniDefHist kIniDefH53[] = {{10800, 0}, {10849, L"1"}};
 static const IniDefHist kIniDefH54[] = {{10800, 0}, {10853, L"1"}};
 static const IniDefHist kIniDefH55[] = {{10800, 0}, {10853, L"54"}};
@@ -121,7 +121,7 @@ static const IniDefHist kIniDefH114[] = {{10800, 0}, {10834, L"20"}};
 static const IniDefHist kIniDefH115[] = {{10800, 0}, {10834, L"15"}};
 static const IniDefHist kIniDefH116[] = {{10800, 0}, {10834, L"40"}};
 static const IniDefHist kIniDefH117[] = {{10800, 0}, {10834, L"1"}};
-static const IniDefHist kIniDefH118[] = {{10800, 0}, {10834, L"25"}, {10843, L"50"}};
+static const IniDefHist kIniDefH118[] = {{10800, 0}, {10834, L"25"}, {10843, L"50"}, {10867, L"70"}};
 static const IniDefHist kIniDefH119[] = {{10800, 0}, {10840, L"3000"}};
 static const IniDefHist kIniDefH120[] = {{10800, 0}, {10834, L"25"}};
 static const IniDefHist kIniDefH121[] = {{10800, 0}, {10834, L"1000"}};
@@ -150,6 +150,7 @@ static const IniDefHist kIniDefH143[] = {{10800, 0}, {10834, L"1"}};
 static const IniDefHist kIniDefH144[] = {{10800, 0}, {10834, L"1"}};
 static const IniDefHist kIniDefH145[] = {{10800, 0}, {10834, L"1200"}};
 static const IniDefHist kIniDefH146[] = {{10800, 0}, {10834, L"40"}};
+static const IniDefHist kIniDefH147[] = {{10800, 0}, {10867, L"50"}};
 static const IniDefKey kIniDefaults[] = {
     {L"ArenaSwap", L"EntryLoadScreen", L"1", kIniDefH0, 2},
     {L"Record", L"PlayerLog", L"0", kIniDefH1, 2},
@@ -201,9 +202,10 @@ static const IniDefKey kIniDefaults[] = {
     {L"StyleMeter", L"GrapplePts", L"100", kIniDefH47, 2},
     {L"StyleMeter", L"PurifyPts", L"60", kIniDefH48, 2},
     {L"StyleMeter", L"PurifyWindowMs", L"600", kIniDefH49, 2},
-    {L"StyleMeter", L"DisplacePts", L"100", kIniDefH50, 3},
+    {L"StyleMeter", L"DisplacePts", L"120", kIniDefH50, 4},
     {L"StyleMeter", L"DisplaceStreakN", L"3", kIniDefH51, 2},
-    {L"StyleMeter", L"DisplaceStreakPts", L"150", kIniDefH52, 3},
+    {L"StyleMeter", L"DisplaceStreakPts", L"200", kIniDefH52, 4},
+    {L"StyleMeter", L"DisplaceStreakStepPts", L"50", kIniDefH147, 2},
     {L"StyleMeter", L"DisplaceCounterOnly", L"1", kIniDefH53, 2},
     {L"StyleMeter", L"BlockCounter", L"1", kIniDefH54, 2},
     {L"StyleMeter", L"BlockCounterPts", L"54", kIniDefH55, 2},
@@ -269,7 +271,7 @@ static const IniDefKey kIniDefaults[] = {
     {L"StyleMeter", L"KiPerfectPts", L"15", kIniDefH115, 2},
     {L"StyleMeter", L"SoulCorePts", L"40", kIniDefH116, 2},
     {L"StyleMeter", L"MoveLog", L"1", kIniDefH117, 2},
-    {L"StyleMeter", L"WeaponSwapPts", L"50", kIniDefH118, 3},
+    {L"StyleMeter", L"WeaponSwapPts", L"70", kIniDefH118, 4},
     {L"StyleMeter", L"WeaponSwitchMs", L"3000", kIniDefH119, 2},
     {L"StyleMeter", L"GuardianSpiritPts", L"25", kIniDefH120, 2},
     {L"StyleMeter", L"GuardianSpiritMs", L"1000", kIniDefH121, 2},
@@ -299,4 +301,4 @@ static const IniDefKey kIniDefaults[] = {
     {L"StyleMeter", L"PopUpMs", L"1200", kIniDefH145, 2},
     {L"StyleMeter", L"ShakePts", L"40", kIniDefH146, 2},
 };
-#define INI_DEFAULTS_N 147
+#define INI_DEFAULTS_N 148
