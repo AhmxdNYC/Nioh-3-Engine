@@ -1126,7 +1126,8 @@ static void SmFeed(double gdt) {
     const uint32_t vb0 = g_sm.varBonuses; const float vp0 = g_sm.varPts; const int vers0 = SmVersPct(&g_sm, &g_smc);
     SmKeepD(&g_sm, g_sr.on && !g_sr.ending);  // human 2026-11-26: D is the floor during a boss fight (not unranked)
     const int r0 = g_sm.rank, a0 = g_sm.active;
-    int avoid = SmDodgeStepEx(&g_sm.dodge, g_sm_enemy, ifr, taken > 0, deflectNow, skillNow);  // may be taken by a burst counter below
+    const int deflFresh = deflectNow && pl && g_fp_gms - g_fp[FP_PL].run.t0 <= SM_DEFL_CLOSE_MS;  // human 2026-12-01: projectile deflect on the closing frame
+    int avoid = SmDodgeStepDf(&g_sm.dodge, g_sm_enemy, ifr, taken > 0, deflectNow, skillNow, deflFresh);  // may be taken by a burst counter below
     {   // human 2026-11-29: which player moves showed i-frames in each boss hit window (a Counter! needs them during the skill move itself)
         static int wOn, wN; static uint32_t wAct[6]; static int wSk[6];
         if (g_sm_enemy) {
@@ -1136,7 +1137,8 @@ static void SmFeed(double gdt) {
             wOn = 0; static int wl;
             if ((avoid || wN) && wl < 4000) { ++wl; char b[160]; int k = 0; b[0] = 0;
                 for (int i = 0; i < wN; ++i) k += snprintf(b + k, sizeof b - k, "%s%u%s", i ? ", " : "", (unsigned)wAct[i], wSk[i] == 1 ? " (skill)" : wSk[i] == 2 ? " (deflect)" : "");
-                Log("STYLE AVOID: boss window closed, %s; i-frames seen during: %s", avoid == SM_AV_COUNTER ? "Counter!" : avoid == SM_AV_DEFLECT ? "Deflect!" : avoid == SM_AV_DODGE ? "Dodge!" : "no avoid", wN ? b : "none"); }
+                Log("STYLE AVOID: boss window closed, %s; i-frames seen during: %s%s", avoid == SM_AV_COUNTER ? "Counter!" : avoid == SM_AV_DEFLECT ? "Deflect!" : avoid == SM_AV_DODGE ? "Dodge!" : "no avoid", wN ? b : "none",
+                    g_sm.dodge.closeDefl ? " (deflect met the hitbox on its last frame: a projectile)" : ""); }
         }
     }
     static double avHurtT = -1e18; if (taken > 0) avHurtT = g_sm_clock;
