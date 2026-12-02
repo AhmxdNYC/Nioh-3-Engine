@@ -2,7 +2,7 @@
 // TASK #142228: keys whose shipped default changed or that a release did not ship (mod/shared/ini_defaults.h moves them forward).
 #pragma once
 #include "../../shared/ini_defaults.h"
-#define INI_DEFAULTS_REV 10867  /* MOD_VERSION of the source this table was built from */
+#define INI_DEFAULTS_REV 10869  /* MOD_VERSION of the source this table was built from */
 static const IniDefHist kIniDefH0[] = {{10800, 0}, {10805, L"1"}};
 static const IniDefHist kIniDefH1[] = {{10800, 0}, {10835, L"0"}};
 static const IniDefHist kIniDefH2[] = {{10800, 0}, {10835, L"0"}};
@@ -151,6 +151,7 @@ static const IniDefHist kIniDefH144[] = {{10800, 0}, {10834, L"1"}};
 static const IniDefHist kIniDefH145[] = {{10800, 0}, {10834, L"1200"}};
 static const IniDefHist kIniDefH146[] = {{10800, 0}, {10834, L"40"}};
 static const IniDefHist kIniDefH147[] = {{10800, 0}, {10867, L"50"}};
+static const IniDefHist kIniDefH148[] = {{10800, 0}, {10869, L"30"}};
 static const IniDefKey kIniDefaults[] = {
     {L"ArenaSwap", L"EntryLoadScreen", L"1", kIniDefH0, 2},
     {L"Record", L"PlayerLog", L"0", kIniDefH1, 2},
@@ -191,6 +192,7 @@ static const IniDefKey kIniDefaults[] = {
     {L"StyleMeter", L"ResultHoldPct", L"50", kIniDefH36, 2},
     {L"StyleMeter", L"ResultHoldPctSSS", L"50", kIniDefH37, 2},
     {L"StyleMeter", L"ResultHoldPctMid", L"30", kIniDefH38, 2},
+    {L"StyleMeter", L"ResultSMinSec", L"30", kIniDefH148, 2},
     {L"StyleMeter", L"TmtmThrowIds", L"0x28FD", kIniDefH39, 2},
     {L"StyleMeter", L"TmtmContinueIds", L"0x28FB,0x28AF", kIniDefH40, 2},
     {L"StyleMeter", L"CrouchIds", L"0x830,0x831,0x832,0x833,0x82A", kIniDefH41, 2},

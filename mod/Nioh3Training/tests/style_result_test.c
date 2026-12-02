@@ -371,7 +371,9 @@ static void Apm(void) {
 // human 2026-11-28: hidden Nioh rank = 80 %+ of the fight at SSS, 3000+ final points (earned - lost) and (1.8.59) 70+ distinct moves; all needed.
 static void NiohRank(void) {
     SrResult r; memset(&r, 0, sizeof r);
+    r.ms = 120000.0;  // human 2026-12-01: S+ time rule (96 s at SSS here)
     r.moves = 70; r.pctAt[SM_RANKS - 1] = 80.f; r.earnedTotal = 3500.f; r.lostTotal = 500.f; CHECK(SrFinalPts(&r) == 3000.f && SrNioh(&r));
+    { const int keep = g_sr_s_min_sec; g_sr_s_min_sec = SR_S_MIN_SEC; SrResult q = r; q.ms = 30000.0; CHECK(!SrNioh(&q)); g_sr_s_min_sec = keep; }  // 24 s at S or higher: no Nioh rank
     r.moves = 69; CHECK(!SrNioh(&r));                              // 69 distinct moves
     r.moves = 70; r.lostTotal = 501.f; CHECK(!SrNioh(&r));          // 2999 points
     r.lostTotal = 0.f; r.pctAt[SM_RANKS - 1] = 79.9f; CHECK(!SrNioh(&r));  // not enough SSS
@@ -381,7 +383,28 @@ static void NiohRank(void) {
     r.n.lost[SM_PL_LOOP] = 10.f; CHECK(!SrNioh(&r)); r.n.lost[SM_PL_LOOP] = 0.f; CHECK(SrNioh(&r));  // older cards: repetition points lost
     CHECK(SrHitCap(0) == 6 && SrHitCap(1) == 5 && SrHitCap(2) == 3 && SrHitCap(9) == 3);
 }
+// human 2026-12-01: S, SS, SSS need ResultSMinSec (30 s) at S or higher; under it the grade is A at most and the card says why.
+static void STimeRule(void) {
+    SmCfg c; SmCfgDefaults(&c); SmState s; SmReset(&s); SrFight f; SrResult rr;
+    SrReset(&f); SrBossHit(&f, &s, 0x1000); Run(&f, &s, &c, 6, 0.5f, 25000);  // a 25 s fight, all at SSS
+    rr = SrFinishEx(&f, &s, SR_HOLD_PCT, 12.5f); CHECK(rr.byHold == 6 && rr.grade == 3 && rr.score <= 3.99f && SrSTimeCapped(&rr) && !SrHitCapped(&rr) && !SrNioh(&rr));
+    SrReset(&f); SrBossHit(&f, &s, 0x1000); Run(&f, &s, &c, 6, 0.5f, 31000);  // 31 s at SSS: allowed
+    rr = SrFinishEx(&f, &s, SR_HOLD_PCT, 12.5f); CHECK(rr.grade == 6 && !SrSTimeCapped(&rr));
+    // a long fight, only 20 s at S..SSS in total (the rest at A): A, even though S was held for 30 %+ (ResultHoldPctMid)
+    SrReset(&f); SrBossHit(&f, &s, 0x1000); Run(&f, &s, &c, 3, 0.5f, 40000); Run(&f, &s, &c, 4, 0.5f, 20000);
+    rr = SrFinishMid(&f, &s, SR_HOLD_PCT, SR_HOLD_MID_PCT, SR_HOLD_SSS_PCT, 12.5f); CHECK(rr.grade == 3 && SrSTimeCapped(&rr));
+    // the time counts in total, not in one go: 2 x 16 s at S
+    SrReset(&f); SrBossHit(&f, &s, 0x1000); Run(&f, &s, &c, 4, 0.5f, 16000); Run(&f, &s, &c, 3, 0.5f, 10000); Run(&f, &s, &c, 4, 0.5f, 16000);
+    rr = SrFinishEx(&f, &s, SR_HOLD_PCT, 12.5f); CHECK(rr.grade == 4 && !SrSTimeCapped(&rr));
+    // off (ResultSMinSec 0): the 25 s SSS fight is SSS again
+    g_sr_s_min_sec = 0; SrReset(&f); SrBossHit(&f, &s, 0x1000); Run(&f, &s, &c, 6, 0.5f, 25000);
+    rr = SrFinishEx(&f, &s, SR_HOLD_PCT, 12.5f); CHECK(rr.grade == 6 && !SrSTimeCapped(&rr)); g_sr_s_min_sec = SR_S_MIN_SEC;
+    // an A by the share rule alone (not capped): not flagged
+    SrReset(&f); SrBossHit(&f, &s, 0x1000); Run(&f, &s, &c, 3, 0.5f, 60000);
+    rr = SrFinishEx(&f, &s, SR_HOLD_PCT, 12.5f); CHECK(rr.grade == 3 && !SrSTimeCapped(&rr));
+}
 int main(void) {
+    STimeRule(); g_sr_s_min_sec = 0;  // the other tests use short fights for the share / hit rules
     NiohRank(); HitPenalty(); GradeScore();
     DodgeDeflectCounter(); HalfAndHalf(); ShortBurst(); HoldRule(); SssIsHard(); NoClearTime(); Lifecycle(); Counts();
     Gauntlet(); Duo(); SecondForm(); Teardown(); PictureScroll(); Apm();

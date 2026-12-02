@@ -155,4 +155,4 @@ static void CardOldOne(int size, int nCnt, int skipBc, int skipPur, int skipJump
     for (int i = 0; i < SM_PC_N; ++i) CHECK(c->n.earned[i] == a.n.earned[i]);
 }
 static void CardV1(void) { CardOldOne(SC_CARD_V1, 19, 1, 1, 1, 1); CardOldOne(SC_CARD_V2, 20, 0, 1, 1, 1); CardOldOne(SC_CARD_V3, 21, 0, 0, 1, 1); CardOldOne(SC_CARD_V4, 22, 0, 0, 1, 1); CardOldOne(SC_CARD_V5, 22, 0, 0, 0, 1); CHECK(sizeof(SrResult) == SC_CARD_V5 + 8); }
-int main(void) { CardV1(); SssHold(); MidHold(); Card(); Tuning48(); Keys(); Top3(); Delete(); File(); DFloor(); printf("style scores ok: %d checks\n", g_checks); return 0; }
+int main(void) { g_sr_s_min_sec = 0;  /* human 2026-12-01 S+ time rule off: these fights are 10 s long (style_result_test covers it) */ CardV1(); SssHold(); MidHold(); Card(); Tuning48(); Keys(); Top3(); Delete(); File(); DFloor(); printf("style scores ok: %d checks\n", g_checks); return 0; }

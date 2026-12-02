@@ -36,10 +36,11 @@ int main(int argc, char** argv) {
     if (argc > 2) snprintf(g_sr_logo_file, sizeof g_sr_logo_file, "%s", argv[2]);  // human 2026-11-28: a Nioh rank picture to preview
     static const float tA[SM_RANKS] = {8, 14, 30, 50, 40, 12, 3}, gA[SM_RANKS] = {.5f, .5f, .6f, .6f, .5f, .5f, .4f};   // a good fight: ~A
     static const float tB[SM_RANKS] = {70, 10, 5, 5, 5, 10, 40}, gB[SM_RANKS] = {0, .5f, .5f, .5f, .5f, .5f, .9f};      // bursty: held back
+    static const float tS[SM_RANKS] = {2, 1, 1, 1, 2, 3, 15};  // human 2026-12-01: a short fight, 20 s at S or higher: A at most
     static const float tC[SM_RANKS] = {4, 4, 4, 5, 6, 8, 160}, gC[SM_RANKS] = {.5f, .5f, .5f, .5f, .5f, .5f, 1.f};      // SSS
     const SrCount nA = {187, 14, 41, 12, 3, 6, 5, 2, 9, 3, 1, 11}, nB = {120, 4, 12, 1, 9, 1, 0, 1, 2, 0, 0, 0}, nC = {260, 30, 60, 33, 0, 14, 8, 4, 22, 9, 3, 25};
     struct { const char* name; SrResult r; } fights[] = {
-        {"good", Fight(tA, gA, SR_HOLD_PCT, nA, 34, 4)}, {"bursty", Fight(tB, gB, SR_HOLD_PCT, nB, 12, 0)}, {"sss", Fight(tC, gC, SR_HOLD_PCT, nC, 41, 7)}, {"nioh", Fight(tC, gC, SR_HOLD_PCT, nC, 41, 7)},
+        {"good", Fight(tA, gA, SR_HOLD_PCT, nA, 34, 4)}, {"bursty", Fight(tB, gB, SR_HOLD_PCT, nB, 12, 0)}, {"sss", Fight(tC, gC, SR_HOLD_PCT, nC, 41, 7)}, {"nioh", Fight(tC, gC, SR_HOLD_PCT, nC, 41, 7)}, {"stime", Fight(tS, gC, SR_HOLD_PCT, nC, 41, 7)},
     };
     {   // human 2026-11-26: page 2 sample breakdowns
         static const float e[3][SM_PC_N] = {{2400, 610, 180, 40, 420, 230, 160, 330, 260, 0, 40, 75, 100, 60, 25, 300, 280, 135, 200, 162, 138, 90, 240, 390},
@@ -56,6 +57,7 @@ int main(int argc, char** argv) {
     { SrResult* r = &fights[2].r; const float k = 2860.f / (r->earnedTotal - r->lostTotal); r->earnedTotal = r->lostTotal = 0.f;
         for (int i = 0; i < SM_PC_N; ++i) { r->n.earned[i] *= k; r->earnedTotal += r->n.earned[i]; } for (int i = 0; i < SM_PL_N; ++i) { r->n.lost[i] *= k; r->lostTotal += r->n.lost[i]; } }
     snprintf(fights[3].r.name, sizeof fights[3].r.name, "Takeda Shingen"); fights[3].r.place = 1; fights[3].r.moves = 74;  // 1.8.59: 70+ moves
+    { SrResult* r = &fights[4].r; if (r->grade > 3 && SrSTimeShort(r)) { r->grade = 3; r->score = 3.99f; } }  // human 2026-12-01: the S+ time cap (Fight() regrades without caps)
     fights[0].r.n.blockCounters = 3; fights[2].r.n.blockCounters = 6;  // human 2026-11-28
     fights[0].r.n.purifies = 2; fights[2].r.n.purifies = 3; fights[3].r.n.purifies = 3;  // human 2026-11-28: Yokai Realm purifies
     // human 2026-11-26: boss names on the title + the place in the boss's best scores (sss: no name known = the old title)

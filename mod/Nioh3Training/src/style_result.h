@@ -52,6 +52,11 @@
 #define SR_CAP_HITS_S 2      // this many hits or more: no S rank or higher
 #define SR_CAP_HITS_SSS 1    // this many hits or more: no SSS
 static inline int SrHitCap(uint32_t hits) { return hits >= SR_CAP_HITS_S ? 3 : hits >= SR_CAP_HITS_SSS ? 5 : SM_RANKS - 1; }  // human 2026-11-28 (1.8.59): and at least this many distinct moves that landed a hit (the card's Moves)
+// human 2026-12-01: S, SS, SSS (and the Nioh rank) also need at least this much fight time at S or higher, in total (not in one go); a
+// fight short of it is A at most, whatever else it did. [StyleMeter] ResultSMinSec (0 = off). Worked out from the card's own fields (time
+// at each rank x fight length), so the saved-card format is unchanged.
+#define SR_S_MIN_SEC 30
+static int g_sr_s_min_sec = SR_S_MIN_SEC;
 #define SR_HOLD_SSS_PCT 50      // [StyleMeter] ResultHoldPctSSS: % of the fight at SSS an SSS grade needs (other grades ResultHoldPct). human 2026-11-27: back to 50 (60 was too hard)
 #define SR_HOLD_MID_PCT 30      // [StyleMeter] ResultHoldPctMid: % of the fight at that rank or higher the B, A, S and SS grades need (human 2026-11-29; 0 = ResultHoldPct)
 #define SR_HOLD_MID_LO 2        // ... B
@@ -116,6 +121,8 @@ typedef struct {
     char note[64];               // ... a saved card viewed again from the mod menu: '#2 best, build 1.8.48, 2026-11-26 19:40' (replaces the place text)
     int holdMid;                 // human 2026-11-29: rule 2 share for the B..SS grades (ResultHoldPctMid); 0 = hold (older saved cards: was end padding)
 } SrResult;
+static inline double SrSTimeMs(const SrResult* r) { return r->ms * (double)(r->pctAt[4] + r->pctAt[5] + r->pctAt[6]) / 100.0; }
+static inline int SrSTimeShort(const SrResult* r) { return g_sr_s_min_sec > 0 && SrSTimeMs(r) + 0.5 < (double)g_sr_s_min_sec * 1000.0; }
 
 typedef struct {
     int on;                      // a fight is running (first boss hit seen)
@@ -263,6 +270,8 @@ static inline SrResult SrFinishMid(const SrFight* f, const SmState* s, int holdP
     {   const int cap = SrHitCap(r.n.damaged);  // human 2026-11-29
         if (r.grade > cap) { r.grade = cap; if (r.score > (float)cap + 0.99f) r.score = (float)cap + 0.99f; } }
     for (int i = 0; i < SM_RANKS; ++i) r.pctAt[i] = f->ms > 0 ? (float)(f->atRank[i] * 100.0 / f->ms) : (i == 0 ? 100.f : 0.f);
+    r.ms = f->ms;  // SrSTimeShort reads it
+    if (r.grade > 3 && SrSTimeShort(&r)) { r.grade = 3; if (r.score > 3.99f) r.score = 3.99f; }  // human 2026-12-01: S and up need ResultSMinSec at S+
     r.peak = f->peak; r.ms = f->ms; r.moves = f->nActs; r.maMoves = f->nMa; r.comboBest = f->comboBest;
     for (int i = 0; i < SM_PC_N; ++i) r.earnedTotal += r.n.earned[i] > 0.f ? r.n.earned[i] : 0.f;
     for (int i = 0; i < SM_PL_N; ++i) r.lostTotal += r.n.lost[i] > 0.f ? r.n.lost[i] : 0.f;
@@ -275,7 +284,9 @@ static inline SrResult SrFinishTop(const SrFight* f, const SmState* s, int holdP
 static inline float SrFinalPts(const SrResult* r) { return r->earnedTotal - r->lostTotal; }
 // human 2026-11-29: the hit cap took the grade down (the score before the cap reached a higher grade)
 static inline int SrHitCapped(const SrResult* r) { const float sc = r->rawScore - r->penalty; return r->grade == SrHitCap(r->n.damaged) && r->grade < SM_RANKS - 1 && sc >= (float)(r->grade + 1); }
-static inline int SrNioh(const SrResult* r) { return r->pctAt[SM_RANKS - 1] >= (float)SR_NIOH_PCT && SrFinalPts(r) >= (float)SR_NIOH_PTS && r->moves >= SR_NIOH_MOVES && r->n.damaged == 0
+// human 2026-12-01: the S-time rule took the grade down to A (the score before the caps reached S or higher)
+static inline int SrSTimeCapped(const SrResult* r) { return r->hold > 0 && r->grade == 3 && r->rawScore - r->penalty >= 4.f && SrSTimeShort(r); }
+static inline int SrNioh(const SrResult* r) { return !SrSTimeShort(r) && r->pctAt[SM_RANKS - 1] >= (float)SR_NIOH_PCT && SrFinalPts(r) >= (float)SR_NIOH_PTS && r->moves >= SR_NIOH_MOVES && r->n.damaged == 0
     && r->n.repeats == 0 && !(r->n.lost[SM_PL_LOOP] >= 0.5f); }  // human 2026-11-29: no "Repetitive!" (older saved cards: no repetition points lost)
 static inline SrResult SrFinishEx(const SrFight* f, const SmState* s, int holdPct, float hitPenaltyCenti) { return SrFinishTop(f, s, holdPct, holdPct, hitPenaltyCenti); }
 static inline SrResult SrFinish(const SrFight* f, const SmState* s, int holdPct) { return SrFinishEx(f, s, holdPct, 0); }
