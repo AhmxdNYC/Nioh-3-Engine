@@ -239,6 +239,7 @@ static void SmReadIni(const char* ini, int reset) {
     g_cfg_sr_hold = (int)GetPrivateProfileIntA("StyleMeter", "ResultHoldPct", SR_HOLD_PCT, ini); if (g_cfg_sr_hold < 0 || g_cfg_sr_hold > 100) g_cfg_sr_hold = SR_HOLD_PCT;
     g_cfg_sr_hold_sss = (int)GetPrivateProfileIntA("StyleMeter", "ResultHoldPctSSS", SR_HOLD_SSS_PCT, ini); if (g_cfg_sr_hold_sss < 1 || g_cfg_sr_hold_sss > 100) g_cfg_sr_hold_sss = SR_HOLD_SSS_PCT;  // 1.8.48
     g_cfg_sr_hold_mid = (int)GetPrivateProfileIntA("StyleMeter", "ResultHoldPctMid", SR_HOLD_MID_PCT, ini); if (g_cfg_sr_hold_mid < 0 || g_cfg_sr_hold_mid > 100) g_cfg_sr_hold_mid = SR_HOLD_MID_PCT;  // human 2026-11-29: B..SS
+    g_sr_s_min_sec = (int)GetPrivateProfileIntA("StyleMeter", "ResultSMinSec", SR_S_MIN_SEC, ini); if (g_sr_s_min_sec < 0 || g_sr_s_min_sec > 3600) g_sr_s_min_sec = SR_S_MIN_SEC;  // human 2026-12-01
     g_cfg_sr_delay = (int)GetPrivateProfileIntA("StyleMeter", "ResultEndDelayMs", SR_END_DELAY_MS, ini); if (g_cfg_sr_delay < 0 || g_cfg_sr_delay > 20000) g_cfg_sr_delay = SR_END_DELAY_MS;
     g_cfg_sr_show = (int)GetPrivateProfileIntA("StyleMeter", "ResultShowMs", SR_SHOW_MS, ini); if (g_cfg_sr_show != 0 && (g_cfg_sr_show < 2000 || g_cfg_sr_show > 600000)) g_cfg_sr_show = SR_SHOW_MS;  // 0 = until confirm
     SmCfg c; SmCfgDefaults(&c);

@@ -257,7 +257,11 @@ static void SrComposeBase(HDC ref, uint32_t* px, const SrGeo* g, const SrResult*
     const int hitCost = r->hold > 0 && r->grade < r->byHold;  // the hits took the grade below the rank that was held
     const int nioh = SrNioh(r);  // human 2026-11-28: the hidden rank says how it was earned
     const int capped = !nioh && r->hold > 0 && SrHitCapped(r);  // human 2026-11-29: hits taken capped the grade
+    const int sCapped = !nioh && SrSTimeCapped(r);  // human 2026-12-01: under ResultSMinSec at S or higher: A at most
+    char st[24]; { const int sec = (int)(SrSTimeMs(r) / 1000.0); snprintf(st, sizeof st, sec == 1 ? "%d second" : "%d seconds", sec); }
     if (nioh) snprintf(b, sizeof b, "Nioh rank: %d%%+ at SSS, %d+ points, %d+ moves, no hits or repeats", SR_NIOH_PCT, SR_NIOH_PTS, SR_NIOH_MOVES);
+    else if (sCapped && capped) snprintf(b, sizeof b, "Hit %u times and only %s at S or higher: S and up need %d+ seconds and 1 hit at most", r->n.damaged, st, g_sr_s_min_sec);
+    else if (sCapped) snprintf(b, sizeof b, "Only %s at S or higher: S and up need %d+ seconds", st, g_sr_s_min_sec);
     else if (capped && r->grade == 3) snprintf(b, sizeof b, "Hit %u times: S and up allow 1 hit at most", r->n.damaged);
     else if (capped) snprintf(b, sizeof b, "Hit once: SSS needs a no-hit fight");
     else if (hitCost)
@@ -267,7 +271,7 @@ static void SrComposeBase(HDC ref, uint32_t* px, const SrGeo* g, const SrResult*
     else if (r->grade < SM_RANKS - 1) snprintf(b, sizeof b, "Next: average %d.00", r->grade + 1);
     else if (r->score >= 6.995f) snprintf(b, sizeof b, "Heavenly");
     else snprintf(b, sizeof b, "SSS for %.0f%% of the fight", r->nextPct);
-    SrText(ref, px, W, H, b, W / 2, SRX(320), SRX(16), nioh ? FW_BOLD : FW_NORMAL, 1, 1, nioh ? SR_NIOH_LINE : hitCost || capped ? 0xE6A050u : SR_LABEL);
+    SrText(ref, px, W, H, b, W / 2, SRX(320), SRX(16), nioh ? FW_BOLD : FW_NORMAL, 1, 1, nioh ? SR_NIOH_LINE : hitCost || capped || sCapped ? 0xE6A050u : SR_LABEL);
     // time at each rank: one bar split by share, then a legend row
     const int bx = SRX(40), bw = W - 2 * bx, by = SRX(352), bh = SRX(16) > 4 ? SRX(16) : 4;
     SrFill(px, W, H, bx - 1, by - 1, bw + 2, bh + 2, 0x000000u, 200);
