@@ -980,7 +980,7 @@ enum Id { kVrr, kHitStop, kW3, kW3Mode, kR1, kL1, kF1, kWk, kLat,
           kRd,  // #67225 Render distance. Not an extraperf::Opt (presets must not move it).
           kSharp,  // #67772 FSR sharpness (XSHARP). Not an extraperf::Opt either (Extreme + sharpen).
           kFps, kFrameTime, kSpeed, kPos, kScale, kFg, kFgState, kUpscaler, kOffX, kOffY, kPerfNote, kHint, kPage, kAutoCont,
-          kWorkerCap, kP12, kFreeze, kL1Wine, kFgWine, kFwp, kSave, kClose, kVrs, kCount };
+          kWorkerCap, kP12, kFreeze, kL1Wine, kFgWine, kFwp, kFgQueue, kSave, kClose, kVrs, kCount };
 #include "settings_catalog.h"
 #include "menu_shipped_defaults.h"
 #include "../../Nioh3Training/src/practice_stats.h"
@@ -1148,7 +1148,7 @@ const OrderEnt kOrder[] = {
     {kXFOGT, nullptr}, {kXCLDR, nullptr}, {kXRTP, "Experimental (CPU scheduling, A/B live)"}, {kXPCM, nullptr},
     {kGR2a, "Experimental (GPU, Proton)"}, {kGR2b, nullptr}, {kGR1, nullptr},
     {kXTS, "Diagnostics / logging"}, {kXWS, nullptr},
-    {kWorkerCap, "Next launch (saved to the ini)"}, {kP12, nullptr}, {kL1Wine, nullptr}, {kFgWine, nullptr}, {kFwp, nullptr},
+    {kWorkerCap, "Next launch (saved to the ini)"}, {kP12, nullptr}, {kL1Wine, nullptr}, {kFgWine, nullptr}, {kFwp, nullptr}, {kFgQueue, nullptr},
     {kSave, "Save & exit"}, {kClose, nullptr},
 };
 constexpr int kOrderN = (int)(sizeof(kOrder) / sizeof(kOrder[0]));
@@ -1168,7 +1168,7 @@ vrsmenu::Values g_vrsVals;   // #79098: what the page shows and Save writes
 bool g_vrsAdvanced = false;  // #79382 the raw rows stay hidden unless asked for, or the saved values are not a level
 bool g_vrsPresetOn = false;  // the ON row's preset is the last edit, so Save also writes its motion key
 int g_selectedEpPreset = -1;  // Only explicit preset picks change the startup half-rate choice.
-int g_bootWorkerCap = 0, g_bootP12 = 0, g_bootL1Wine = 0, g_bootFgWine = 0, g_bootFwp = 0;
+int g_bootWorkerCap = 0, g_bootP12 = 0, g_bootL1Wine = 0, g_bootFgWine = 0, g_bootFwp = 0, g_bootFgQueue = 0;
 int g_expIni0[kNumExp] = {};  // value at launch
 bool g_expAuto[kNumExp] = {};  // ini held -1 (auto by OS) at launch
 int g_latBoot = 0;
@@ -1486,7 +1486,7 @@ bool IsGameFixKey(const char* section, const char* key) {
 }
 // Settings sub-page of a performance row (layout 0): CPU / GPU / Game / Frame Gen; -1 = not a Settings row
 int SetGroup(int id) {
-    if (id == kF1 || id == kFgWine || id == kFg || id == kFgState || id == kUpscaler) return pFrameGen;  // #38461: frame-gen rows live only in Settings > Frame Gen
+    if (id == kF1 || id == kFgWine || id == kFgQueue || id == kFg || id == kFgState || id == kUpscaler) return pFrameGen;  // #38461: frame-gen rows live only in Settings > Frame Gen
     if (id == kEpPre) return -1;  // #43269: preset is the first row of Optimizations, not a row inside GPU
     if (id == kRd || id == kSharp) return pSGpu;  // #67225 / #67772: with the other look rows, not on the camera page
     if (id == kVrr || id == kHitStop || id == kLat || id == kWorkerCap || id == kP12 || id == kFreeze) return pSGame;
@@ -1963,6 +1963,7 @@ void Value(int id, char* buf, size_t n, uint32_t& color) {
         case kL1Wine: boot(g_bootL1Wine != 0, g_bootL1Wine != g_host.l1OnWine); break;
         case kFgWine: boot(g_bootFgWine != 0, g_bootFgWine != g_host.fgOnWine); break;
         case kFwp: boot(g_bootFwp != 0, g_bootFwp != g_host.fwp); break;
+        case kFgQueue: boot(g_bootFgQueue != 0, g_bootFgQueue != g_host.fgQueue); break;
         default: break;
     }
 }
@@ -2061,6 +2062,7 @@ void StartSave() {
     add(L"Patches", L"WorkerCap", std::to_wstring(g_bootWorkerCap));
     add(L"Patches", L"P12", b(g_bootP12 != 0));
     add(L"Patches", L"FWP", std::to_wstring(g_bootFwp));  // keeps 2 (measure-only) unless toggled
+    add(L"Patches", L"FgQueue", std::to_wstring(g_bootFgQueue));  // #165815 opt-in; keeps 2 unless toggled
     if (g_host.wine) {
         add(L"Patches", L"L1OnWine", b(g_bootL1Wine != 0));
         add(L"Patches", L"FGOnWine", b(g_bootFgWine != 0));
@@ -2662,6 +2664,7 @@ void Change(int id, int dir) {
         case kL1Wine: g_bootL1Wine = !g_bootL1Wine; break;
         case kFgWine: g_bootFgWine = !g_bootFgWine; break;
         case kFwp: g_bootFwp = g_bootFwp ? 0 : 1; break;
+        case kFgQueue: g_bootFgQueue = g_bootFgQueue ? 0 : 1; break;
         default: return;
     }
     SyncConfigFromLive(id);
@@ -2876,6 +2879,7 @@ bool RemoteValue(int id, int& v) {
         case kL1Wine: v = g_bootL1Wine; return true;
         case kFgWine: v = g_bootFgWine; return true;
         case kFwp: v = g_bootFwp; return true;
+        case kFgQueue: v = g_bootFgQueue; return true;
         default: return false;
     }
 }
@@ -4743,6 +4747,14 @@ bool ParseHold(const wchar_t* s, uint32_t& mask, char* name, size_t nameLen) {
 
 }  // namespace
 
+// HV log (#165609): the connected HID joysticks / gamepads, for the Worker's haptics stats line (same list as UO #10 / #8).
+int ConnectedPads(uint16_t* vid, uint16_t* pid, int cap) {
+    padcard::PadId pads[16];
+    const int n = EnumPads(pads, std::min(cap, 16));
+    for (int i = 0; i < n; ++i) { vid[i] = pads[i].vid; pid[i] = pads[i].pid; }
+    return n;
+}
+
 // Menu panel scale. The FPS counter uses osd::CounterScale ([Overlay] Scale), not this.
 float PanelScale(unsigned W, unsigned H) {
     return std::max(0.5f, std::min(AutoScale(H) * 0.75f, ((float)W * 0.46f - 16.f) / ((float)(58 + 3) * osd::kGlyphW)));
@@ -4778,6 +4790,7 @@ void Configure(const Host& h) {
     g_bootL1Wine = h.l1OnWine;
     g_bootFgWine = h.fgOnWine;
     g_bootFwp = h.fwp;
+    g_bootFgQueue = h.fgQueue;
     for (int e = 0; e < kNumExp; ++e) g_expIni[e] = h.exp[e].enable ? (*h.exp[e].enable ? 1 : 0) : h.exp[e].ini;
     for (int e = 0; e < kNumExp; ++e) {
         g_expIni0[e] = g_expIni[e];

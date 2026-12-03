@@ -28,6 +28,10 @@
 #include "../src/gpuprof.h"
 #include "../src/memstats.h"
 
+namespace osd {  // skipfx.cpp XHALF half-rate reads the game frame count (osd.cpp is not part of this test; #165770)
+int64_t GameFrames() { return 0; }
+}  // namespace osd
+
 namespace memstats {  // VS bind census is outside this rewrite test.
 bool BindsWanted() { return false; }
 void OnBind(int, uintptr_t, uintptr_t, uintptr_t, uint16_t, uint32_t) {}

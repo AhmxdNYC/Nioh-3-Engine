@@ -5,7 +5,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO = ROOT.parent.parent
-OUT = ROOT / "build" / "menutest"
+OUT = ROOT / "build" / "menutest-menu_harness"
 OUT.mkdir(parents=True, exist_ok=True)
 setup = next((p for p in (REPO / "tools/msvc/setup_x64.bat",
     pathlib.Path(r"D:/nioh3-wt/rc-187/tools/msvc/setup_x64.bat")) if p.exists()), None)

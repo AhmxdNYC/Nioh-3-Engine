@@ -1995,6 +1995,15 @@
    ]
   },
   {
+   "rva": "0x297536E",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 84 C0 0F 85 ?? ?? ?? ?? 44 88 64 24 40 4C 39",
+   "offset": 0,
+   "used_in": [
+    "dllmain.cpp"
+   ]
+  },
+  {
    "rva": "0x2978718",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 48 8B F0 8A 48 02 F3",

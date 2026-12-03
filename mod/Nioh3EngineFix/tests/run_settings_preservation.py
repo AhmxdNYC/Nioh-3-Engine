@@ -57,6 +57,18 @@ def source_checks():
     print('PASS: source contracts; FG read-only, own INI retained, repair/setter paths absent')
 
 
+def dll_link_objects():
+    """The .obj inputs of build.bat's `link /DLL ... Nioh3EngineFix.asi` line, without menu.obj (the harness stubs it)."""
+    text = (ROOT / 'build.bat').read_text(errors='replace')
+    text = re.sub(r'\^[ \t]*\r?\n', ' ', text)  # join ^ continuation lines
+    for line in text.splitlines():
+        if line.lstrip().lower().startswith('link ') and '/DLL' in line and 'Nioh3EngineFix.asi' in line:
+            objs = [t for t in line.split() if t.lower().endswith('.obj') and t.lower() != 'build\\menu.obj']
+            if objs:
+                return objs
+    raise SystemExit('BUILD BLOCKED: build.bat has no `link /DLL ... Nioh3EngineFix.asi` line with objects')
+
+
 def full_check(setup, skip_build=False):
     out = ROOT / 'build/settings-preservation'
     out.mkdir(parents=True, exist_ok=True)
@@ -73,11 +85,9 @@ def full_check(setup, skip_build=False):
         portable = ROOT.parents[1] / 'tools/msvc/setup_x64.bat'
         lines += [f'if exist "{portable}" call "{portable}"']
     lines += [
-        'set "TEST_OBJECTS="',
-        # skip menu.obj and build.bat's own *_test.obj (each has a main(); vrs_selective_test needs d3dcompiler)
-        'for %%f in (build\\*.obj) do if /I not "%%~nxf"=="menu.obj" (echo %%~nf| findstr /I /E "_test" >nul || call set "TEST_OBJECTS=%%TEST_OBJECTS%% %%f")',
-        # build.bat keeps libdeflate objs in build\libdeflate\ (needed by zinflate.obj since 1.8.22, #108787)
-        'for %%f in (build\\libdeflate\\*.obj) do call set "TEST_OBJECTS=%%TEST_OBJECTS%% %%f"',
+        # #165770: link exactly the objects of build.bat's DLL link line (minus menu.obj, which the harness replaces),
+        # not a build\*.obj glob: other harnesses leave their own objects (a main(), duplicate caves) in build\.
+        'set "TEST_OBJECTS=' + ' '.join(dll_link_objects()) + '"',
         'cl /nologo /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE '
         'tests\\settings_preservation_harness.cpp /Fobuild\\settings-preservation\\harness.obj '
         '/Febuild\\settings-preservation\\harness.exe /link /OPT:REF /OPT:ICF %TEST_OBJECTS% kernel32.lib user32.lib winhttp.lib',

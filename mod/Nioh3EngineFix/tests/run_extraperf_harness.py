@@ -14,6 +14,7 @@
 3. Source wiring: build.bat / CMakeLists, dllmain groups / targets / install / stats line, menu rows, ini keys, live_keys.
 Must end ALL PASSED.
 """
+import re
 import pathlib
 import struct
 import subprocess
@@ -113,8 +114,12 @@ dm = (src / "dllmain.cpp").read_text(encoding="utf-8")
 for s in ('extraperf::Wanted();  // 1.7.59: Extra performance rides on RCO', '"GIS") || !strcmp(g, "EPL") || !strcmp(g, "EPF")',
           "extraperf::Configure(ep)", "extraperf::SetGiInstalled", "extraperf::SetLodInstalled", "extraperf::SetFxInstalled",
           "extraperf::SetRcoInstalled", "extraperf::StatusLine", "gen::Target::caveFxDraw: return",
-          "kLastTarget = (int)gen::Target::caveHitStop", "extraperf::SetRdDraw", "extraperf::SetSsrInstalled"):
+          "extraperf::SetRdDraw", "extraperf::SetSsrInstalled"):
     check(s in dm, "dllmain.cpp lacks: " + s)
+# #165835: kLastTarget must be the last gen_header TARGETS entry (was pinned to caveHapSleep; broke when caveFgQueue was added)
+_tl = re.search(r"TARGETS = \[(.*?)\]", (ROOT / "tools" / "gen_header.py").read_text(encoding="utf-8"), re.S)
+_last = re.findall(r'"(\w+)"', _tl.group(1))[-1] if _tl else None
+check(bool(_last) and ("kLastTarget = (int)gen::Target::%s;" % _last) in dm, "dllmain.cpp kLastTarget is not the last gen_header target (%s)" % _last)
 check("extraperf::ApplyS(S)" in (src / "samelook.cpp").read_text(encoding="utf-8"), "samelook RcoApplyC does not call ApplyS")
 mc = (src / "menu.cpp").read_text(encoding="utf-8")
 for s in ('"(XPRE)"', '"(XCLD)"', '"(XFOG)"', '"(XGI)"', '"(XSHD)"', '"(XSHF)"', '"(XLOD)"', '"(XTER)"', '"(XPRT)"', '"(XAO)"', '"(XPOST)"',

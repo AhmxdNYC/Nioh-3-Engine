@@ -42,6 +42,7 @@
 #include "fhlinger.h"
 #include "patches_gen.h"
 #include "menu.h"
+#include "padcard.h"  // HV log (#165609): pad names / family
 #include "updatecheck.h"
 #include "titlegate.h"
 #include "osd.h"
@@ -160,7 +161,7 @@
 //   list cut inside SynUploadCbvTable (never leaves a slot on a block of the retired list); CBF ([Patches] CBF = 0, test only,
 //   live Tuning.CBF / CBF_QUEUE / CBMODE bits 32 + 64): CB ring staged in system memory, one batched copy per game submission
 //   into a VRAM ring the CBVs point at (cbvstage.cpp)
-#define MOD_VERSION "1.8.70"
+#define MOD_VERSION "1.8.71"
 
 // ---- symbols shared with caves.asm -----------------------------------------------------------------------------
 extern "C" {
@@ -171,6 +172,8 @@ void caveTier();
 void caveGov();
 void caveHold();
 void caveHitStop();
+void caveFgQueue();
+extern uint64_t fgq_sub;  // #165005 FgQueue: 1 = stock (waitable armed at framesSent-1)
 extern uint64_t gov_getFps, gov_obj;  // GovFpsFix / GovTrace (GitHub #98)
 extern uint32_t gov_fix, gov_fps;
 void caveMenu();
@@ -507,11 +510,23 @@ extern "C" void MWComplete(uint8_t* m) { g_mw.Complete(m + 0x5F8); }
 #include "framewaitpark.h"
 extern "C" void caveFwp();
 extern "C" uint64_t fwp_resume;
+extern "C" void caveHapSleep();  // HV (#165354): haptic stream loop pacing
+extern "C" uint64_t hv_loop, hv_exit;
+extern "C" uint32_t hv_enable;
+volatile LONG g_hvPaces = 0;  // HV: 1 ms sleeps inserted in the haptic stream loop
+HANDLE g_hvTimer = nullptr;  // HV: own high-resolution timer (Sleep(1) is 15.6 ms without a 1 ms timer request)
+// HV timing (#165630): the real pause per pass and the loop period (pass start to pass start), so a report proves the
+// haptic stream keeps its pace, not only the CPU drop. Sums/max are per 30 s window (HvLogTick swaps them to 0).
+volatile LONG64 g_hvPauseUs = 0, g_hvPeriodUs = 0;
+volatile LONG g_hvPauseMaxUs = 0, g_hvPeriodMaxUs = 0, g_hvPeriods = 0;
+static int g_hvState = 0;  // HV log (#165609): 0 = HV=0 in the ini, 1 = installed, 2 = HV=1 but NOT installed (stock loop)
 
 struct Config {
     int mw = 0, rd = 0;
+    int hv = 1;  // #165354 (report #193): HV sleeps 1 ms per pass of the PlayStation-pad haptic stream loop (stock: spins a core)
     int fwp = 0, fwpSpinUs = 200, fwpSleepUs = 100;  // #101247 frame-wait park (0 stock, 1 park, 2 measure-only)
     int m2s = 0;  // narrow completion-CAS seed loads, startup only; full M2 unchanged
+    int fgq = 0;  // #165005 FSR frame generation: FgQueue (extra real frames the game may queue). Opt-in (human #165815: default 0 until more players try it; Ally boss A/B #165789)
     int enabled = 1, log = 1, allowUnknownBuild = 0, decryptWaitSec = 60;
     int vrrOnline = -1, w1 = 1, w2 = 1, vrr = 1, w3 = 1, r1 = 1, l1 = 1, l1OnWine = 0, fg = 1, fgOnWine = 0, p12 = 0, w3WineSleep = 1, wk = 1, workerCap = 0, kidstsCapCpus = 0, as0 = 0;
     int arm[3] = {1, 1, 1};
@@ -722,11 +737,13 @@ Config LoadConfig() {
     c.m1 = I(L"Patches", L"M1", c.m1);
     c.m2 = I(L"Patches", L"M2", c.m2);
     c.m2s = I(L"Patches", L"M2S", c.m2s);
+    c.fgq = std::clamp(I(L"Patches", L"FgQueue", 0), 0, 2);
     c.j1 = I(L"Patches", L"J1", c.j1);
     c.x1 = I(L"Patches", L"X1", c.x1);
     c.e1 = I(L"Patches", L"E1", c.e1);
     c.rd = I(L"Patches", L"RD", 0); // startup-only paired renderer drain
     c.mw = I(L"Patches", L"MW", 0);  // explicit opt-in, never Auto
+    c.hv = I(L"Patches", L"HV", c.hv) ? 1 : 0;
     c.fwp = I(L"Patches", L"FWP", 0);  // explicit opt-in, never Auto
     c.fwpSpinUs = std::clamp(I(L"Patches", L"FWP_SpinUs", 200), 0, 2000);
     c.fwpSleepUs = std::clamp(I(L"Patches", L"FWP_SleepUs", 100), 20, 1000);
@@ -947,6 +964,7 @@ void* TargetFn(gen::Target t) {
         case gen::Target::caveGov: return (void*)&caveGov;
         case gen::Target::caveHold: return (void*)&caveHold;
         case gen::Target::caveHitStop: return (void*)&caveHitStop;
+        case gen::Target::caveFgQueue: return (void*)&caveFgQueue;
         case gen::Target::caveMenu: return (void*)&caveMenu;
         case gen::Target::hookPeek: return (void*)&hookPeek;
         case gen::Target::caveL1: return (void*)&caveL1;
@@ -965,6 +983,7 @@ void* TargetFn(gen::Target t) {
         case gen::Target::caveRDWake: return (void*)&caveRDWake;
         case gen::Target::caveMWWake: return (void*)&caveMWWake;
         case gen::Target::caveFwp: return (void*)&caveFwp;
+        case gen::Target::caveHapSleep: return (void*)&caveHapSleep;
         case gen::Target::caveW6: return (void*)&caveW6;
         case gen::Target::caveW6Wake: return (void*)&caveW6Wake;
         case gen::Target::caveIkKick: return (void*)&caveIkKick;
@@ -1035,7 +1054,7 @@ void* TargetFn(gen::Target t) {
     }
 }
 
-constexpr int kLastTarget = (int)gen::Target::caveHitStop;  // MUST be the last enum entry (1.7.2 left caveSPF: SPR trampolines were never written -> jump into zeroed memory); tests/test_patterns.py checks this
+constexpr int kLastTarget = (int)gen::Target::caveFgQueue;  // MUST be the last enum entry (1.7.2 left caveSPF: SPR trampolines were never written -> jump into zeroed memory); tests/test_patterns.py checks this
 static_assert(0x40 + kTrampSize * (kLastTarget + 1) <= kNearSize, "trampolines must fit the near page");
 
 uint8_t* Trampoline(gen::Target t) { return g_near + kTrampOff + kTrampSize * (size_t)t; }
@@ -1702,6 +1721,84 @@ static bool LiveTuning(const char* key, const char* val, char* reply, size_t n) 
 }
 
 // ---- main worker ------------------------------------------------------------------------------------------------
+// ---- HV log (#165609, human #165607): proof line for report #193 (a PlayStation pad's haptics thread spinning a core).
+// Every 30 s on the stats thread: the HV state, the connected pads (name + family), the CPU use of the game's
+// [App]AdvancedVibrationThread over the window (GetThreadTimes delta, % of one core), the HV sleeps, and the session mean and
+// peak so the last line is the summary. Read-only; works with HV = 0 too (the before arm). Logged when the thread used
+// >= 0.5 % or HV slept in the window, at the first tick, and every 5 min otherwise.
+using HvGetDescFn = HRESULT(WINAPI*)(HANDLE, PWSTR*);
+static void HvLogTick(int sec, HvGetDescFn getDesc) {
+    static HANDLE th = nullptr;
+    static uint64_t pCpu = 0, pWall = 0, sumCpu = 0, sumWall = 0;
+    static double peak = 0.0;
+    static LONG pH = 0;
+    auto ft = [](const FILETIME& f) { return ((uint64_t)f.dwHighDateTime << 32) | f.dwLowDateTime; };
+    if (th) {
+        DWORD code = 0;
+        if (!GetExitCodeThread(th, &code) || code != STILL_ACTIVE) { CloseHandle(th); th = nullptr; }
+    }
+    if (!th && getDesc) {  // find the thread by its name (the game sets it); rescanned each tick until found
+        HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+        if (snap != INVALID_HANDLE_VALUE) {
+            THREADENTRY32 te{};
+            te.dwSize = sizeof(te);
+            const DWORD pid = GetCurrentProcessId();
+            for (BOOL ok = Thread32First(snap, &te); ok && !th; ok = Thread32Next(snap, &te)) {
+                if (te.th32OwnerProcessID != pid) continue;
+                HANDLE h = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, te.th32ThreadID);
+                if (!h) continue;
+                PWSTR d = nullptr;
+                if (SUCCEEDED(getDesc(h, &d)) && d) {
+                    if (wcsstr(d, L"AdvancedVibration")) th = h;
+                    LocalFree(d);
+                }
+                if (h != th) CloseHandle(h);
+            }
+            CloseHandle(snap);
+        }
+        pCpu = pWall = 0;
+    }
+    FILETIME c, e, k, u, now;
+    GetSystemTimeAsFileTime(&now);
+    double pct = -1.0;
+    if (th && GetThreadTimes(th, &c, &e, &k, &u)) {
+        const uint64_t cpu = ft(k) + ft(u), wall = ft(now);
+        if (pWall && wall > pWall) {
+            pct = 100.0 * (double)(cpu - pCpu) / (double)(wall - pWall);
+            sumCpu += cpu - pCpu;
+            sumWall += wall - pWall;
+            peak = std::max(peak, pct);
+        }
+        pCpu = cpu;
+        pWall = wall;
+    }
+    const LONG h = g_hvPaces;
+    const LONG sleeps = h - pH;
+    pH = h;
+    const LONG64 pu = InterlockedExchange64(&g_hvPauseUs, 0), qu = InterlockedExchange64(&g_hvPeriodUs, 0);
+    const LONG pm = InterlockedExchange(&g_hvPauseMaxUs, 0), qm = InterlockedExchange(&g_hvPeriodMaxUs, 0);
+    const LONG qn = InterlockedExchange(&g_hvPeriods, 0);
+    const bool busy = pct >= 0.5 || sleeps > 0;
+    if (!busy && sec != 30 && sec % 300 != 0) return;
+    char pads[200] = "none";
+    uint16_t vid[8], pidv[8];
+    const int n = menu::ConnectedPads(vid, pidv, 8);
+    int off = 0;
+    for (int i = 0; i < n && off < (int)sizeof(pads) - 48; ++i) {
+        const char* nm = padcard::Name(vid[i], pidv[i]);
+        off += snprintf(pads + off, sizeof(pads) - off, "%s%s %04X:%04X (%s)", i ? ", " : "", nm ? nm : "pad", vid[i], pidv[i],
+                        padcard::FamilyName(pad_family::FamilyOfVid(vid[i])));
+    }
+    static const char* kSt[] = {"off (HV=0)", "ON", "NOT installed (stock loop)"};
+    char cur[32] = "thread not started";
+    if (th) snprintf(cur, sizeof(cur), pct >= 0 ? "%.1f%%" : "n/a", pct);
+    Log("stats/s HV: fix %s, pads %s, [App]AdvancedVibrationThread CPU %s of a core (30 s), session mean %.1f%% peak %.1f%%, "
+        "loop sleeps %ld/30s | real pause avg %lld us max %ld us | loop period avg %lld us max %ld us (%ld periods)",
+        kSt[g_hvState >= 0 && g_hvState <= 2 ? g_hvState : 0], pads, cur,
+        sumWall ? 100.0 * (double)sumCpu / (double)sumWall : 0.0, peak, sleeps,
+        sleeps > 0 ? (long long)(pu / sleeps) : 0LL, pm, qn > 0 ? (long long)(qu / qn) : 0LL, qm, qn);
+}
+
 DWORD WINAPI Worker(LPVOID) {
     Config cfg = LoadConfig();
     g_skipOds = cfg.skipOds != 0;
@@ -1966,7 +2063,9 @@ DWORD WINAPI Worker(LPVOID) {
         if (!strcmp(g, "RD")) return cfg.rd != 0;
         if (!strcmp(g, "MW")) return cfg.mw != 0;
         if (!strcmp(g, "FWP")) return cfg.fwp != 0;
+        if (!strcmp(g, "HV")) return cfg.hv != 0;
         if (!strcmp(g, "S1")) return cfg.s1 != 0;
+        if (!strcmp(g, "FGQ")) return cfg.fgq != 0;
         if (!strcmp(g, "IK")) return cfg.ik != 0 || cfg.ts != 0;  // the K/C sites carry the TS stamps too
         if (!strcmp(g, "TS")) return cfg.ts != 0;
         if (!strcmp(g, "WS")) return cfg.wakeStats != 0 || cfg.wg != 0;  // WG rides the WS sites
@@ -2275,6 +2374,29 @@ DWORD WINAPI Worker(LPVOID) {
         Log("MW: %s (paired meshlet completion wait/wake; startup-only; no job work skipped)",
             installed ? "ON" : g_mwInstallUncertain ? "UNRESOLVED publication; keep paired helpers valid" : "skipped, stock retained");
     }
+    // HV (#165354, report #193): the PlayStation-pad haptic stream loop of [App]AdvancedVibrationThread (0x2975210) has no
+    // wait; HV sleeps 1 ms per pass. Single site on that thread only; the buffers hold far more than 1 ms of audio.
+    if (cfg.hv) {
+        const bool hvOn = expGroup("HV", true, [&]() {
+            Item* it = findItem("HV");
+            if (!it || !it->addr) return false;
+            const uint8_t* a = it->addr;  // 84 C0 | 0F 85 rel32 (loop head 297536E) | 41 8B DC (exit 29759F0)
+            if (a[0] != 0x84 || a[1] != 0xC0 || a[2] != 0x0F || a[3] != 0x85) return false;
+            const uintptr_t head = (uintptr_t)(a + 8) + *reinterpret_cast<const int32_t*>(a + 4);
+            if (head != (uintptr_t)(g_base + Grva(0x297536E))) {
+                Log("HV: loop head differs from 297536E - stock retained");
+                return false;
+            }
+            if (!g_hvTimer) g_hvTimer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+            if (!g_hvTimer) { Log("HV: no high-resolution timer - stock retained"); return false; }
+            hv_loop = (uint64_t)head;
+            hv_exit = (uint64_t)(uintptr_t)(a + 8);
+            hv_enable = 1;
+            return true;
+        });
+        g_hvState = hvOn ? 1 : 2;
+        Log("HV: %s (haptic stream loop 2975210: 1 ms sleep per pass instead of a spin; #165354)", hvOn ? "installed" : "NOT installed (stock)");
+    }
     // FWP (#101247): RenderWaitForFrame job spin 4A4F1C -> kick once + own high-res timer park. Single site, main thread.
     if (cfg.fwp == 1 || cfg.fwp == 2) {
         g_fwpMode = cfg.fwp; g_fwpSpinUs = cfg.fwpSpinUs; g_fwpSleepUs = cfg.fwpSleepUs;
@@ -2413,6 +2535,17 @@ DWORD WINAPI Worker(LPVOID) {
         return true;
     });
     exDone[menu::kExpS1] = expGroup("S1", cfg.s1 != 0, nullptr);
+    // #165005 FSR frame generation (docs/dev/fg-re-1-waitable.md). FgQueue: the FG proxy arms the game's frame-latency
+    // waitable when the previous pair's generated frame is presented (framesSent-1); N lets the game start N more real
+    // frames ahead (framesSent-1-2N). Opt-in, default 0 (human #165815); Ally boss A/B #165789 stock FG 18 real fps /
+    // 109 ms input->present -> FgQueue=1 27.5 / 68 ms. Menu: Settings > Frame Gen 'Queue 1 more real frame'. Only runs inside the FSR FG proxy's Present, so FG OFF is untouched. Same picture; 0 = stock bytes.
+    // (FgAsync was dropped: +0 real fps in the same A/B.)
+    if (cfg.fgq) {
+        const bool on = expGroup("FGQ", true, [&]() { fgq_sub = 1 + 2 * (uint64_t)cfg.fgq; return true; });
+        Log("FgQueue: %s (game may queue %d more real frame(s) under FSR frame generation)", on ? "ON" : "not installed", cfg.fgq);
+    } else {
+        Log("FgQueue: off (stock; [Patches] FgQueue=1 or Settings > Frame Gen to try it)");  // #165815: every log/report names the state
+    }
     // RWb (notes\stutter.md 3.5): 22 code bytes at ResStateWaitSwap's cold spin; the wake moves behind the Sleep(0) wrap test
     // (one futile pool-1 wake per 256 spins instead of one per spin). Next launch only; no menu item.
     expGroup("RWb", cfg.rwb != 0, nullptr);
@@ -3095,6 +3228,7 @@ DWORD WINAPI Worker(LPVOID) {
                         (double)g_tgTicks, (double)g_tgRendered, (l1 - pL1) / 30);
                     pL1 = l1;
                 }
+                if (sec % 30 == 0) HvLogTick(sec, getDesc);  // HV proof line (#165609, report #193)
                 if (g_fwpOn && sec % 30 == 0) {
                     static LONG pC = 0, pP = 0, pK = 0, pB = 0;
                     static LONG64 pT = 0;
@@ -3309,6 +3443,7 @@ DWORD WINAPI Worker(LPVOID) {
         mh.l1OnWine = cfg.l1OnWine;
         mh.fwp = cfg.fwp;
         mh.fgOnWine = cfg.fgOnWine;
+        mh.fgQueue = cfg.fgq;
         // experimental patches: live switch when installed (M2/J1/S1 are code bytes only: next launch)
         auto U = [](uint32_t& v) { return reinterpret_cast<volatile uint32_t*>(&v); };
         volatile uint32_t* sw[menu::kNumExp] = {};
@@ -4084,6 +4219,41 @@ extern "C" DWORD WgSleep(HANDLE ev, DWORD ms, uint8_t* pool, uint8_t* slot) {
 // ---- DS (1.6.0): replaces the QueryPerformanceCounter call of the main loop's 1 ms retry spin (1A74BDA). Reads the
 // clock as before; when switched on and more than 200 us of the millisecond (minus DS_MarginUs) is left, it first
 // sleeps on its own high-resolution timer and reads the clock again. The spin's exit test is the game's, unchanged.
+// ---- HV (#165354): called from caveHapSleep on [App]AdvancedVibrationThread before each further pass of the haptic
+// stream loop (XAudio2 GetState + WAV refill). One 1 ms sleep replaces the busy spin; the voice keeps >= 1 buffer queued.
+static void HvMax(volatile LONG* m, LONG v) {
+    LONG o = *m;
+    while (v > o) {
+        const LONG r = InterlockedCompareExchange(m, v, o);
+        if (r == o) break;
+        o = r;
+    }
+}
+extern "C" void HvPace() {
+    InterlockedIncrement(&g_hvPaces);
+    static LONGLONG s_freq = 0, s_last = 0;  // one caller thread ([App]AdvancedVibrationThread)
+    if (!s_freq) { LARGE_INTEGER f; QueryPerformanceFrequency(&f); s_freq = f.QuadPart; }
+    LARGE_INTEGER t0, t1;
+    QueryPerformanceCounter(&t0);
+    if (s_last) {
+        const LONGLONG us = (t0.QuadPart - s_last) * 1000000 / s_freq;
+        if (us < 1000000) {  // a gap over 1 s = the loop sat idle between effects, not a period
+            InterlockedAdd64(&g_hvPeriodUs, us);
+            InterlockedIncrement(&g_hvPeriods);
+            HvMax(&g_hvPeriodMaxUs, (LONG)us);
+        }
+    }
+    s_last = t0.QuadPart;
+    LARGE_INTEGER due;
+    due.QuadPart = -10000;  // 1 ms relative, high-resolution: no 15.6 ms default-tick oversleep that could drain the voice
+    if (g_hvTimer && SetWaitableTimer(g_hvTimer, &due, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(g_hvTimer, 2);
+    else Sleep(1);
+    QueryPerformanceCounter(&t1);
+    const LONGLONG pu = (t1.QuadPart - t0.QuadPart) * 1000000 / s_freq;
+    InterlockedAdd64(&g_hvPauseUs, pu);
+    HvMax(&g_hvPauseMaxUs, (LONG)(pu > 0x7FFFFFFF ? 0x7FFFFFFF : pu));
+}
+
 extern "C" BOOL DsQpc(LARGE_INTEGER* now, int64_t start) {
     QueryPerformanceCounter(now);
     if (!g_dsEnable || !g_dsTimer || !g_qpcFreqDs) return TRUE;

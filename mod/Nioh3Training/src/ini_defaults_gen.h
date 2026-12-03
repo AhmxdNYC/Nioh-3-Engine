@@ -2,22 +2,22 @@
 // TASK #142228: keys whose shipped default changed or that a release did not ship (mod/shared/ini_defaults.h moves them forward).
 #pragma once
 #include "../../shared/ini_defaults.h"
-#define INI_DEFAULTS_REV 10870  /* MOD_VERSION of the source this table was built from */
+#define INI_DEFAULTS_REV 10871  /* MOD_VERSION of the source this table was built from */
 static const IniDefHist kIniDefH0[] = {{10800, 0}, {10805, L"1"}};
-static const IniDefHist kIniDefH1[] = {{10800, 0}};
+static const IniDefHist kIniDefH1[] = {{10800, 0}, {10870, L"1"}};
 static const IniDefHist kIniDefH2[] = {{10800, 0}, {10835, L"0"}};
 static const IniDefHist kIniDefH3[] = {{10800, 0}, {10835, L"0"}};
 static const IniDefHist kIniDefH4[] = {{10800, 0}, {10819, L"0"}};
 static const IniDefHist kIniDefH5[] = {{10800, 0}, {10834, L"2000"}};
-static const IniDefHist kIniDefH6[] = {{10800, 0}};
-static const IniDefHist kIniDefH7[] = {{10800, 0}};
-static const IniDefHist kIniDefH8[] = {{10800, 0}};
-static const IniDefHist kIniDefH9[] = {{10800, 0}};
-static const IniDefHist kIniDefH10[] = {{10800, 0}};
-static const IniDefHist kIniDefH11[] = {{10800, 0}};
-static const IniDefHist kIniDefH12[] = {{10800, 0}};
-static const IniDefHist kIniDefH13[] = {{10800, 0}};
-static const IniDefHist kIniDefH14[] = {{10800, 0}};
+static const IniDefHist kIniDefH6[] = {{10800, 0}, {10870, L"100"}};
+static const IniDefHist kIniDefH7[] = {{10800, 0}, {10870, L"boss"}};
+static const IniDefHist kIniDefH8[] = {{10800, 0}, {10870, L"100"}};
+static const IniDefHist kIniDefH9[] = {{10800, 0}, {10870, L"0"}};
+static const IniDefHist kIniDefH10[] = {{10800, 0}, {10870, L"0"}};
+static const IniDefHist kIniDefH11[] = {{10800, 0}, {10870, L"0"}};
+static const IniDefHist kIniDefH12[] = {{10800, 0}, {10870, L""}};
+static const IniDefHist kIniDefH13[] = {{10800, 0}, {10870, L"-1"}};
+static const IniDefHist kIniDefH14[] = {{10800, 0}, {10870, L"100"}};
 static const IniDefHist kIniDefH15[] = {{10800, 0}, {10834, L"0"}};
 static const IniDefHist kIniDefH16[] = {{10800, 0}, {10834, L"-1"}};
 static const IniDefHist kIniDefH17[] = {{10800, 0}, {10839, L"60"}};
@@ -162,37 +162,37 @@ static const IniDefHist kIniDefH155[] = {{10800, 0}, {10834, L"1"}};
 static const IniDefHist kIniDefH156[] = {{10800, 0}, {10834, L"1"}};
 static const IniDefHist kIniDefH157[] = {{10800, 0}, {10834, L"1200"}};
 static const IniDefHist kIniDefH158[] = {{10800, 0}, {10834, L"40"}};
-static const IniDefHist kIniDefH159[] = {{10800, 0}};
-static const IniDefHist kIniDefH160[] = {{10800, 0}};
-static const IniDefHist kIniDefH161[] = {{10800, 0}};
-static const IniDefHist kIniDefH162[] = {{10800, 0}};
-static const IniDefHist kIniDefH163[] = {{10800, 0}};
-static const IniDefHist kIniDefH164[] = {{10800, 0}};
-static const IniDefHist kIniDefH165[] = {{10800, 0}};
-static const IniDefHist kIniDefH166[] = {{10800, 0}};
-static const IniDefHist kIniDefH167[] = {{10800, 0}};
-static const IniDefHist kIniDefH168[] = {{10800, 0}};
-static const IniDefHist kIniDefH169[] = {{10800, 0}};
-static const IniDefHist kIniDefH170[] = {{10800, 0}};
-static const IniDefHist kIniDefH171[] = {{10800, 0}};
-static const IniDefHist kIniDefH172[] = {{10800, 0}};
-static const IniDefHist kIniDefH173[] = {{10800, 0}};
+static const IniDefHist kIniDefH159[] = {{10800, 0}, {10870, L"0"}};
+static const IniDefHist kIniDefH160[] = {{10800, 0}, {10870, L"0"}};
+static const IniDefHist kIniDefH161[] = {{10800, 0}, {10870, L"0"}};
+static const IniDefHist kIniDefH162[] = {{10800, 0}, {10870, L"0"}};
+static const IniDefHist kIniDefH163[] = {{10800, 0}, {10870, L"0"}};
+static const IniDefHist kIniDefH164[] = {{10800, 0}, {10870, L"0"}};
+static const IniDefHist kIniDefH165[] = {{10800, 0}, {10870, L"0"}};
+static const IniDefHist kIniDefH166[] = {{10800, 0}, {10870, L"2000"}};
+static const IniDefHist kIniDefH167[] = {{10800, 0}, {10870, L"-1"}};
+static const IniDefHist kIniDefH168[] = {{10800, 0}, {10870, L"0"}};
+static const IniDefHist kIniDefH169[] = {{10800, 0}, {10870, L"60"}};
+static const IniDefHist kIniDefH170[] = {{10800, 0}, {10870, L"0"}};
+static const IniDefHist kIniDefH171[] = {{10800, 0}, {10870, L"0"}};
+static const IniDefHist kIniDefH172[] = {{10800, 0}, {10870, L"1"}};
+static const IniDefHist kIniDefH173[] = {{10800, 0}, {10870, L"0"}};
 static const IniDefKey kIniDefaults[] = {
     {L"ArenaSwap", L"EntryLoadScreen", L"1", kIniDefH0, 2},
-    {L"Summon", L"TokoyamiLog", L"1", kIniDefH1, 1},
+    {L"Summon", L"TokoyamiLog", L"1", kIniDefH1, 2},
     {L"Record", L"PlayerLog", L"0", kIniDefH2, 2},
     {L"Record", L"PlayerClock", L"0", kIniDefH3, 2},
     {L"Debug", L"PostTrace", L"0", kIniDefH4, 2},
     {L"Training", L"BossRefillDelayMs", L"2000", kIniDefH5, 2},
-    {L"BossAI", L"AttackCooldownPct", L"100", kIniDefH6, 1},
-    {L"BossAI", L"AttackCooldownScope", L"boss", kIniDefH7, 1},
-    {L"BossAI", L"AttackRecoveryPct", L"100", kIniDefH8, 1},
-    {L"BossAI", L"GroupTurnLog", L"0", kIniDefH9, 1},
-    {L"BossAI", L"GroupTurnsTogether", L"0", kIniDefH10, 1},
-    {L"BossTree", L"Log", L"0", kIniDefH11, 1},
-    {L"BossTree", L"Edit", L"", kIniDefH12, 1},
-    {L"Practice", L"FrameMeterX", L"-1", kIniDefH13, 1},
-    {L"Practice", L"FrameMeterScale", L"100", kIniDefH14, 1},
+    {L"BossAI", L"AttackCooldownPct", L"100", kIniDefH6, 2},
+    {L"BossAI", L"AttackCooldownScope", L"boss", kIniDefH7, 2},
+    {L"BossAI", L"AttackRecoveryPct", L"100", kIniDefH8, 2},
+    {L"BossAI", L"GroupTurnLog", L"0", kIniDefH9, 2},
+    {L"BossAI", L"GroupTurnsTogether", L"0", kIniDefH10, 2},
+    {L"BossTree", L"Log", L"0", kIniDefH11, 2},
+    {L"BossTree", L"Edit", L"", kIniDefH12, 2},
+    {L"Practice", L"FrameMeterX", L"-1", kIniDefH13, 2},
+    {L"Practice", L"FrameMeterScale", L"100", kIniDefH14, 2},
     {L"StyleMeter", L"StyleMeter", L"0", kIniDefH15, 2},
     {L"StyleMeter", L"StyleMeterX", L"-1", kIniDefH16, 2},
     {L"StyleMeter", L"LetterPct", L"60", kIniDefH17, 2},
@@ -337,20 +337,20 @@ static const IniDefKey kIniDefaults[] = {
     {L"StyleMeter", L"Motion", L"1", kIniDefH156, 2},
     {L"StyleMeter", L"PopUpMs", L"1200", kIniDefH157, 2},
     {L"StyleMeter", L"ShakePts", L"40", kIniDefH158, 2},
-    {L"BossInsert", L"Enable", L"0", kIniDefH159, 1},
-    {L"BossInsert", L"Mission", L"0", kIniDefH160, 1},
-    {L"BossInsert", L"Chr", L"0", kIniDefH161, 1},
-    {L"BossInsert", L"X", L"0", kIniDefH162, 1},
-    {L"BossInsert", L"Y", L"0", kIniDefH163, 1},
-    {L"BossInsert", L"Z", L"0", kIniDefH164, 1},
-    {L"BossInsert", L"Yaw", L"0", kIniDefH165, 1},
-    {L"BossInsert", L"SettleMs", L"2000", kIniDefH166, 1},
-    {L"BossInsert", L"HpBar", L"-1", kIniDefH167, 1},
-    {L"BossInsert", L"GateProbe", L"0", kIniDefH168, 1},
-    {L"BossInsert", L"GateProbeRadius", L"60", kIniDefH169, 1},
-    {L"BossInsert", L"RewardProbe", L"0", kIniDefH170, 1},
-    {L"BossInsert", L"CollProbe", L"0", kIniDefH171, 1},
-    {L"BossInsert", L"WallRelease", L"1", kIniDefH172, 1},
-    {L"BossInsert", L"TwoBars", L"0", kIniDefH173, 1},
+    {L"BossInsert", L"Enable", L"0", kIniDefH159, 2},
+    {L"BossInsert", L"Mission", L"0", kIniDefH160, 2},
+    {L"BossInsert", L"Chr", L"0", kIniDefH161, 2},
+    {L"BossInsert", L"X", L"0", kIniDefH162, 2},
+    {L"BossInsert", L"Y", L"0", kIniDefH163, 2},
+    {L"BossInsert", L"Z", L"0", kIniDefH164, 2},
+    {L"BossInsert", L"Yaw", L"0", kIniDefH165, 2},
+    {L"BossInsert", L"SettleMs", L"2000", kIniDefH166, 2},
+    {L"BossInsert", L"HpBar", L"-1", kIniDefH167, 2},
+    {L"BossInsert", L"GateProbe", L"0", kIniDefH168, 2},
+    {L"BossInsert", L"GateProbeRadius", L"60", kIniDefH169, 2},
+    {L"BossInsert", L"RewardProbe", L"0", kIniDefH170, 2},
+    {L"BossInsert", L"CollProbe", L"0", kIniDefH171, 2},
+    {L"BossInsert", L"WallRelease", L"1", kIniDefH172, 2},
+    {L"BossInsert", L"TwoBars", L"0", kIniDefH173, 2},
 };
 #define INI_DEFAULTS_N 174

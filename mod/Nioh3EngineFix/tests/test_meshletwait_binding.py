@@ -1,13 +1,28 @@
 """Exact v2.02 MW bytes, stack/register ABI and atomic-install contract."""
 import json
+import os
 import pathlib
+import subprocess
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
+
+def dump_path():
+    """re/Nioh3.dump.exe is git-ignored: NIOH3_DUMP, else this tree's re/, else the main checkout's re/ (a worktree has
+    none; #165770)."""
+    if os.environ.get('NIOH3_DUMP'):
+        return pathlib.Path(os.environ['NIOH3_DUMP'])
+    here = ROOT.parents[1] / 're/Nioh3.dump.exe'
+    if here.exists():
+        return here
+    common = subprocess.run(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], cwd=ROOT,
+                            capture_output=True, text=True).stdout.strip()
+    return pathlib.Path(common).parent / 're/Nioh3.dump.exe' if common else here
+
 class Binding(unittest.TestCase):
     def test_native_sites_and_abi(self):
-        dump = (ROOT.parents[1] / 're/Nioh3.dump.exe').read_bytes()
+        dump = dump_path().read_bytes()
         doc = json.loads((ROOT / 'patches.json').read_text())
         sites = [s for s in doc['sites'] if s['group'] == 'MW']
         self.assertEqual({s['id'] for s in sites}, {'MWR', 'MWW'})

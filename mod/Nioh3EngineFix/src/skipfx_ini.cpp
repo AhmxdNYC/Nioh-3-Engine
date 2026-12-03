@@ -14,6 +14,8 @@ int HalfLevel(const wchar_t* ini) {
     // (Ally bisect #80801, main PC #80790). No preset turns it on any more, and an XHALF left in the ini by an older
     // Extreme / Risky menu save is ignored: it runs only with XHALF_Force = 1 (benchmark opt-in).
     if (GetPrivateProfileIntW(L"ExtraPerf", L"XHALF_Force", 0, ini) != 1) return 0;
+    // #165770: [ExtraPerf] Enabled = 0 (the section's master switch, extraperf.cpp) turns a forced XHALF off too.
+    if (GetPrivateProfileIntW(L"ExtraPerf", L"Enabled", 1, ini) != 1) return 0;
     int v = (int)GetPrivateProfileIntW(L"ExtraPerf", L"XHALF", 0, ini);
     return v < 0 ? 0 : v > 2 ? 2 : v;
 }

@@ -1,6 +1,7 @@
 """Exercise production NavRepeat with staggered diagonal holds (player report #40)."""
 from pathlib import Path
 import os
+import shutil
 import subprocess
 
 root = Path(__file__).resolve().parents[1]
@@ -63,9 +64,20 @@ out = root / 'build/nav-repeat-axis-test'
 out.mkdir(parents=True, exist_ok=True)
 unit = out / 'test.cpp'
 unit.write_text(test, encoding='utf-8')
-setup = os.environ.get('MSVC_SETUP', 'C:/Users/User/pmsvc/msvc/setup_x64.bat')
+def msvc_setup():  # MSVC_SETUP, else this machine's pmsvc / the repo's tools/msvc, else a cl already on PATH (#165770)
+    if os.environ.get('MSVC_SETUP'):
+        return os.environ['MSVC_SETUP']
+    for c in (Path('C:/Users/User/pmsvc/msvc/setup_x64.bat'), root.parents[1] / 'tools/msvc/setup_x64.bat'):
+        if c.exists():
+            return str(c)
+    if shutil.which('cl'):
+        return None
+    raise SystemExit('no MSVC: set MSVC_SETUP, or install pmsvc / tools/msvc/setup_x64.bat in the repo')
+
+
+setup = msvc_setup()
 exe = out / 'test.exe'
-cmd = f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /W4 /Fo"{out / "test.obj"}" /Fe"{exe}" "{unit}"'
+cmd = (f'call "{setup}" >nul && ' if setup else '') + f'cl /nologo /EHsc /std:c++17 /W4 /Fo"{out / "test.obj"}" /Fe"{exe}" "{unit}"'
 r = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)
 print(r.stdout, end=''); print(r.stderr, end=''); r.check_returncode()
 subprocess.run([str(exe)], check=True, timeout=30)

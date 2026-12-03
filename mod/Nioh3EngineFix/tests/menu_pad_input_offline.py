@@ -11,6 +11,7 @@ Nothing in src/ is changed: the text is cut out of menu.cpp at fixed markers, so
 """
 from pathlib import Path
 import os
+import shutil
 import re
 import subprocess
 
@@ -585,12 +586,14 @@ def msvc_setup():  # MSVC_SETUP, else this machine's pmsvc, else the repo's tool
     for c in (Path('C:/Users/User/pmsvc/msvc/setup_x64.bat'), root.parents[1] / 'tools/msvc/setup_x64.bat'):
         if c.exists():
             return str(c)
+    if shutil.which('cl'):  # #165770: a worktree has no tools/msvc; a shell that already ran the setup is enough
+        return None
     raise SystemExit('no MSVC: set MSVC_SETUP, or install pmsvc / tools/msvc/setup_x64.bat in the repo')
 
 
 setup = msvc_setup()
 exe = out / 'test.exe'
-cmd = (f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /W3 /wd4244 /I"{root / "src"}" '
+cmd = ((f'call "{setup}" >nul && ' if setup else '') + f'cl /nologo /EHsc /std:c++17 /W3 /wd4244 /I"{root / "src"}" '
        f'/Fo"{out / "test.obj"}" /Fe"{exe}" "{unit}" user32.lib')
 r = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)
 print(r.stdout, end=''); print(r.stderr, end=''); r.check_returncode()

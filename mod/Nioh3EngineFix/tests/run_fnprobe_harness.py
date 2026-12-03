@@ -127,8 +127,12 @@ for a, n in kdef:  # short jumps can only come from +-130 B
                 hits.append("rel8 %X -> %X" % (s, t))
 try:
     import numpy as np
+    # The dump's last section, .bind (Steam stub, IMAGE_SCN_MEM_EXECUTE), ends exactly at the end of the file (va + size =
+    # len(img)), so the 8-byte rel32 look-ahead past a section's end would read beyond the buffer. Pad with zeros (a zero
+    # byte is never E8/E9/0F, and padding only feeds the operand bytes of the last few offsets).
+    padded = img + bytes(8)
     for lo, hi in code:
-        seg = np.frombuffer(img, dtype=np.uint8, count=hi - lo + 8, offset=lo)
+        seg = np.frombuffer(padded, dtype=np.uint8, count=hi - lo + 8, offset=lo)
         # rel32 at every offset: build int32 from 4 shifted byte views
         n_ = hi - lo
         b0 = seg[1:n_ + 1].astype(np.int64)

@@ -32,6 +32,7 @@ PUBLIC caveGov, gov_fix, gov_getFps, gov_obj, gov_fps
 PUBLIC caveHold, vrr_hold60
 PUBLIC vrr_dtShift
 PUBLIC caveHitStop, vrr_hsK, vrr_hsOn, hs_callee
+PUBLIC caveFgQueue, fgq_sub
 PUBLIC vrr_teArm, vrr_ovrFrames, vrr_ovrVal, vrr_teFrames, vrr_clampFrames, vrr_clampLostNs
 
 .data
@@ -69,6 +70,7 @@ vrr_dtShift      dd 0
 vrr_hsK          REAL4 1.0      ; drain scale this frame (1.0 = stock)
 vrr_hsOn         dd 0           ; [VRR] HitStopFix
 hs_callee        dq 0           ; 0x7D13EC (taken from the P11 original call)
+fgq_sub          dq 1           ; #165005 FgQueue: PresentFence value = framesSent - fgq_sub (1 = stock)
 c_tiers          REAL8 30.0, 60.0, 120.0
 vrr_floorHoldNs  dq 0
 vrr_floorProbeNs dq 0
@@ -361,6 +363,24 @@ caveHitStop PROC
 hsGo:
     jmp     qword ptr [hs_callee]
 caveHitStop ENDP
+
+; ---- caveFgQueue (#165005 FgQueue): replaces `mov r8,[rdi+0E80h]` in the FSR FG proxy's interpolated Present (377704A),
+; right after `lea rax,[rbx-1]` (rbx = framesSent at entry). The next instructions are `test r14,r14; ...; cmovne rsi,rax;
+; ...; SetEventOnCompletion(rsi, r8)`: rax is the PresentFence value that releases the game's frame-latency waitable.
+; Same r8 load; rax = framesSent - fgq_sub, 0 when framesSent < fgq_sub (a value never reached would hang the game's
+; poll). fgq_sub 1 = stock. Flags are dead (test r14,r14 follows). Leaf, no stack use.
+caveFgQueue PROC
+    mov     r8, qword ptr [rdi+0E80h]
+    mov     rax, qword ptr [fgq_sub]
+    cmp     rbx, rax
+    jb      fgqZero
+    neg     rax
+    add     rax, rbx
+    ret
+fgqZero:
+    xor     eax, eax
+    ret
+caveFgQueue ENDP
 
 ; ---- caveHold (P10, HoldWindowFix, GitHub #98): replaces `mov ecx,[rbx+20h]; inc ecx` in the player notice-list walk.
 ; The game ages each notice by 1 per walk (once per frame) and drops it after 30, a window of 0.5 s at 60 fps but only
@@ -2318,4 +2338,44 @@ caveFwp PROC FRAME
     call    FwpRound
     jmp     qword ptr [fwp_resume]
 caveFwp ENDP
+
+; ---- HV (#165354, report #193): haptic stream pacing. [App]AdvancedVibrationThread plays PlayStation-pad haptic WAVs
+; through XAudio2 in 0x2975210; its refill loop 0x297536E..0x29759EA has no wait, so it spins a whole core while an
+; effect plays (34-56 % of a core in every report of a mouse+keyboard player with a PlayStation pad connected).
+; Site 29759E8 `test al,al; jne 297536E` (8 B) -> jmp here. al = 1: another pass -> HvPace (Sleep 1 ms) first, then the
+; native loop head; al = 0: the native exit 29759F0. The loop head calls 0x134A700 at once and only r12/r13/rsi/xmm7
+; (non-volatile) carry across, and the exit path reads no volatile register, so the call may clobber them. JMP-entered:
+; rsp is 16-aligned in the body (5 pushes + sub 290h) and its 20h outgoing home area is dead between calls, so HvPace
+; reuses it (no own stack). Unwind = the inherited native frame of 0x2975210 (its .pdata codes, handler omitted).
+EXTERN HvPace:PROC
+PUBLIC caveHapSleep, hv_enable, hv_loop, hv_exit
+hvdata SEGMENT ALIGN(16) READ WRITE 'DATA'
+hv_loop     DQ 0                ; Nioh3+297536E (the loop head), taken from the site's own jne
+hv_exit     DQ 0                ; Nioh3+29759F0 (the instruction after the site)
+hv_enable   DD 0                ; live switch ([Patches] HV)
+hvdata ENDS
+.code
+caveHapSleep PROC FRAME
+    .pushreg rbp
+    .pushreg r12
+    .pushreg r13
+    .pushreg r14
+    .pushreg r15
+    .allocstack 290h
+    .savereg rbx, 2C8h
+    .savereg rsi, 2D0h
+    .savereg rdi, 2D8h
+    .savexmm128 xmm6, 280h
+    .savexmm128 xmm7, 270h
+    .endprolog
+    test    al, al
+    jz      hvOut
+    cmp     dword ptr [hv_enable], 0
+    je      hvLoop
+    call    HvPace
+hvLoop:
+    jmp     qword ptr [hv_loop]
+hvOut:
+    jmp     qword ptr [hv_exit]
+caveHapSleep ENDP
 END

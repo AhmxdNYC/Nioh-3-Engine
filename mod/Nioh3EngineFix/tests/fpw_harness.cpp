@@ -149,6 +149,12 @@ int main() {
     GetTempPathW(MAX_PATH, ini);
     wcscat_s(ini, L"fpw_harness.ini");
     DeleteFileW(ini);
+    // This harness covers the FPW CPU-gated back-off alone. PollFix (#108505) is default 1 since v1.8.22 (6cd4b7a4) and backs
+    // off at ANY CPU count through the same thunks, which would hide the gate (I) and log FPW lines with FileLoadPoll = 0 (K);
+    // pin it off here. PollFix has its own harness (tests/run_pollfix_harness.py).
+    WritePrivateProfileStringW(L"Patches", L"PollFix", L"0", ini);
+    // FileLoadPoll_MaxCpus default: 6 -> 8 in 67849943 (#150427, 4c/8t streaming fix).
+    const int kCap = 8;
     // Few-CPU process (the gate's ON side): affinity = the first min(4, all) CPUs of the system mask.
     DWORD_PTR pm = 0, sysm = 0;
     GetProcessAffinityMask(GetCurrentProcess(), &pm, &sysm);
@@ -232,7 +238,7 @@ int main() {
     for (auto& l : g_lines) printf("  log: %s\n", l.c_str());
     CHECK(Logged("FPW: installed"));
     char want[96];
-    snprintf(want, sizeof want, "FPW: process affinity %d CPUs (cap 6) -> poll wait ON", nFour);
+    snprintf(want, sizeof want, "FPW: process affinity %d CPUs (cap %d) -> poll wait ON", nFour, kCap);
     CHECK(Logged(want));
     CHECK(GateOn());
     CHECK(b[kPollSite] == 0xE8 && b[kPollSite + 5] == 0x90 && b[kLoadSite] == 0xE8 && b[kLoadSite + 5] == 0x90);
@@ -334,11 +340,11 @@ int main() {
            h[6], h[7], h[8]);
 
     // I: CPU gate. Widen the affinity above the cap -> off within ~1 s, idle passes return at once; back -> ON.
-    if (nAll > 6) {
+    if (nAll > kCap) {
         g_lines.clear();
         CHECK(SetProcessAffinityMask(GetCurrentProcess(), sysm));
         CHECK(WaitGate(false));
-        snprintf(want, sizeof want, "FPW: process affinity %d CPUs (cap 6) -> poll wait off (stock loop)", nAll);
+        snprintf(want, sizeof want, "FPW: process affinity %d CPUs (cap %d) -> poll wait off (stock loop)", nAll, kCap);
         CHECK(Logged(want));
         long long i0[10], i1[10];
         Status(i0);
@@ -351,11 +357,11 @@ int main() {
         Status(i1);
         CHECK(i1[0] == i0[0] && i1[5] == i0[5]);  // gate off: FpwBackoff returns before it counts a pass
         CHECK(i1[1] == i0[1] && i1[2] == i0[2] && i1[3] == i0[3] && i1[6] == i0[6] && i1[7] == i0[7] && i1[8] == i0[8]);
-        printf("I gate off (%d CPUs > 6): 40000 idle passes in %.1f ms, pause/yield/sleep +%lld/+%lld/+%lld (stock)\n", nAll,
+        printf("I gate off (%d CPUs > %d): 40000 idle passes in %.1f ms, pause/yield/sleep +%lld/+%lld/+%lld (stock)\n", nAll, kCap,
                Us(t0, t1) / 1000, i1[1] + i1[6] - i0[1] - i0[6], i1[2] + i1[7] - i0[2] - i0[7], i1[3] + i1[8] - i0[3] - i0[8]);
         CHECK(SetProcessAffinityMask(GetCurrentProcess(), four));
         CHECK(WaitGate(true));
-        snprintf(want, sizeof want, "FPW: process affinity %d CPUs (cap 6) -> poll wait ON", nFour);
+        snprintf(want, sizeof want, "FPW: process affinity %d CPUs (cap %d) -> poll wait ON", nFour, kCap);
         CHECK(Logged(want));
         long long j[10];
         QueryPerformanceCounter(&t0);
@@ -368,7 +374,7 @@ int main() {
         printf("  gate back ON (%d CPUs): idle Poll passes sleep again (+%lld sleeps)\n", nFour, j[3] - i1[3]);
         for (auto& l : g_lines) printf("  log: %s\n", l.c_str());
     } else {
-        printf("I gate off side SKIPPED (this PC has %d CPUs, not above the cap 6)\n", nAll);
+        printf("I gate off side SKIPPED (this PC has %d CPUs, not above the cap %d)\n", nAll, kCap);
     }
 
     DeleteFileW(ini);

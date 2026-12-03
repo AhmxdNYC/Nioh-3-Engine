@@ -112,7 +112,9 @@ check("timerres::Start(ti)" in src and "timerres::StatusLine" in src and "mh.exp
       "dllmain starts TR, logs its line, wires the menu switch")
 check("kExpTR" in menu_h and 'L"TR"' in menu_cpp and "kXTR" in menu_cpp, "menu row TR")
 check(re.search(r"^TR = 0\s*$", ini, re.M) is not None, "ini: TR = 0 documented")
-check(re.search(r"^SkipDebugString = 0\s*$", ini, re.M) is not None, "ini: SkipDebugString = 0 documented")
+# Shipped ini default 0 -> 1 in 1e794509 (#37423, notes/menu-overlays-defaults-37423.md: pure-perf keys default ON);
+# the code default with the key missing stays 0 (Config skipOds).
+check(re.search(r"^SkipDebugString = 1\s*$", ini, re.M) is not None, "ini: SkipDebugString = 1 documented (shipped ON, #37423)")
 check("if (!g_skipOds || IsDebuggerPresent()) OutputDebugStringA(line);" in src and src.count("OutputDebugStringA(") == 1,
       "Log(): the only OutputDebugStringA is gated by SkipDebugString / debugger")
 check('c.skipOds = I(L"Debug", L"SkipDebugString", c.skipOds);' in src and "g_skipOds = cfg.skipOds != 0;" in src,

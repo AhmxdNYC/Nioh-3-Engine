@@ -192,12 +192,18 @@ int main() {
     WritePrivateProfileStringW(L"ExtraPerf", L"Preset", L"2", ini2.c_str());
     Check(!skipfx::IniWants(ini2.c_str()), "Preset 2: no half-rate");
     WritePrivateProfileStringW(L"ExtraPerf", L"Preset", L"3", ini2.c_str());
-    Check(skipfx::IniWants(ini2.c_str()), "Preset 3 without XHALF: half-rate wanted");
+    // #80829: XHALF flickered the GI / reflection light on every device; no preset turns it on, and an XHALF left by an
+    // older Extreme / Risky menu save is ignored. It runs only with XHALF_Force = 1 (benchmark opt-in).
+    Check(!skipfx::IniWants(ini2.c_str()), "#80829 Preset 3 without XHALF: no half-rate");
+    WritePrivateProfileStringW(L"ExtraPerf", L"XHALF", L"1", ini2.c_str());
+    Check(!skipfx::IniWants(ini2.c_str()), "#80829 Preset 3 + XHALF = 1 left by an old save, no XHALF_Force: off");
+    WritePrivateProfileStringW(L"ExtraPerf", L"XHALF_Force", L"1", ini2.c_str());
+    Check(skipfx::IniWants(ini2.c_str()), "#80829 XHALF = 1 + XHALF_Force = 1: half-rate wanted");
     WritePrivateProfileStringW(L"ExtraPerf", L"XHALF", L"0", ini2.c_str());
-    Check(!skipfx::IniWants(ini2.c_str()), "Preset 3 + XHALF = 0: off (explicit 0 wins)");
-    WritePrivateProfileStringW(L"ExtraPerf", L"XHALF", nullptr, ini2.c_str());
+    Check(!skipfx::IniWants(ini2.c_str()), "XHALF_Force = 1 + XHALF = 0: off (explicit 0 wins)");
+    WritePrivateProfileStringW(L"ExtraPerf", L"XHALF", L"2", ini2.c_str());
     WritePrivateProfileStringW(L"ExtraPerf", L"Preset", L"4", ini2.c_str());
-    Check(skipfx::IniWants(ini2.c_str()), "#67206 Preset 4 (Extreme) without XHALF: half-rate wanted");
+    Check(skipfx::IniWants(ini2.c_str()), "#67206 Preset 4 (Extreme) + forced XHALF 2: half-rate wanted");
     WritePrivateProfileStringW(L"ExtraPerf", L"XHALF_Mask", L"0", ini2.c_str());
     Check(!skipfx::IniWants(ini2.c_str()), "#67206 XHALF_Mask = 0: nothing to skip, off");
     WritePrivateProfileStringW(L"ExtraPerf", L"XHALF_Mask", L"12", ini2.c_str());
@@ -221,7 +227,6 @@ int main() {
         WritePrivateProfileStringW(L"ExtraPerf", L"XHALF_Period", nullptr, ini2.c_str());
         WritePrivateProfileStringW(L"ExtraPerf", L"XHALF_Run", nullptr, ini2.c_str());
     }
-    WritePrivateProfileStringW(L"ExtraPerf", L"XHALF", nullptr, ini2.c_str());
     WritePrivateProfileStringW(L"ExtraPerf", L"Enabled", L"0", ini2.c_str());
     Check(!skipfx::IniWants(ini2.c_str()), "Preset 3 but [ExtraPerf] Enabled = 0: off");
     WritePrivateProfileStringW(L"ExtraPerf", L"Enabled", nullptr, ini2.c_str());
