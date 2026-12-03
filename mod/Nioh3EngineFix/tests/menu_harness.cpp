@@ -110,17 +110,20 @@ std::string ReadOwnLog() { return {}; }
 }
 namespace extraperf {
 bool Available(int) { return false; }
-bool AnyAvailable() { return false; }
+bool g_testAny = false;  // regression #157059: preset row available only inside its test
+bool AnyAvailable() { return g_testAny; }
 int Levels(int) { return 4; }
 int Level(int) { return 0; }
 const char* Key(int) { return "stub"; }
 const char* LevelName(int, int) { return "OFF"; }
 void SetLevel(int, int) {}
-const char* PresetName(int) { return "OFF"; }
+const char* g_testPresetName = "OFF";  // regression #157059: the preset row text under test
+const char* PresetName(int) { return g_testPresetName; }
 void ApplyPreset(int) {}
 int MatchPreset() { return 0; }
 int PendingRes() { return 0; }
-bool ResRestartNeeded() { return false; }
+bool g_testRestart = false;
+bool ResRestartNeeded() { return g_testRestart; }
 int RdPct() { return 0; }
 float RdMul() { return 1.f; }
 void SetRdPct(int) {}
@@ -140,15 +143,16 @@ void NoteMenu(const char*, const char*, const char*, const char*, const char*) {
 }
 
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); return 1; } } while (0)
-int g_fm = 0, g_kw = 0, g_psv[35] = {};  // g_psv: the other Training switches (frame-meter master rows)
-int HarnessPstGet(int what) { return what == 7 ? g_fm : what == 21 ? g_kw : what >= 0 && what < 35 ? g_psv[what] : -1; }
+int g_fm = 0, g_kw = 0, g_psv[41] = {};  // g_psv: the other Training switches (frame-meter master rows)
+int HarnessPstGet(int what) { return what == 7 ? g_fm : what == 21 ? g_kw : what >= 0 && what < 41 ? g_psv[what] : -1; }
 int HarnessPstUnavailable(int) { return -1; }
 int g_skyPersist = 0;
 int HarnessPstSet(int what, int value, int persist) {
-    int* p = what == 7 ? &g_fm : what == 21 ? &g_kw : what >= 0 && what < 35 ? &g_psv[what] : nullptr;
+    int* p = what == 7 ? &g_fm : what == 21 ? &g_kw : what >= 0 && what < 41 ? &g_psv[what] : nullptr;
     if (!p) return -1;
     if (what == 12 || what == 13) { *p = std::clamp(value, 0, what == 12 ? 48 : 5); g_skyPersist += persist != 0; }
     else if (what == 34) *p=std::clamp(value,0,2);
+    else if (what >= 38 && what <= 40) *p = menu::PstClamp(what, value);  // human #156704 size / position
     else *p = value < 0 ? !*p : (value ? 1 : 0);
     return *p;
 }
@@ -343,9 +347,10 @@ int main() {
     Change(kPageRow + pDisplay, 0);
     {
         const int n = PageRows(rows, true);
-        CHECK(g_pages.page == pDisplay && n == 13 && rows[3] == kPageRow + pOvController && rows[4] == kPageRow + pOvFrameMeter &&
+        CHECK(g_pages.page == pDisplay && n == 14 && rows[3] == kPageRow + pOvController && rows[4] == kPageRow + pOvFrameMeter &&
               rows[5] == kPageRow + pOvInput && rows[6] == kPageRow + pOvFps && rows[7] == kTimeOfDayRow && rows[8] == kWeatherRow &&
-              rows[9] == kPageRow + pOvHud && rows[10] == kAutoCont && rows[11] == kResetPageRow && rows[12] == kBackRow);
+              rows[9] == kPageRow + pOvHud && rows[10] >= kSettingRow && !strcmp(kConfigSettings[rows[10] - kSettingRow].key, "HideOverlaysInGameMenus") &&  // human #156704
+              rows[11] == kAutoCont && rows[12] == kResetPageRow && rows[13] == kBackRow);
     }
     {   // 'Game HUD >' page: master Hide game HUD on top, then every per-element row once (hudhide::kElems), then Back
         const int saved = g_pages.page;
@@ -388,8 +393,10 @@ int main() {
     {
         g_pages.page = pOvFrameMeter;
         const int n = PageRows(rows, true);
-        CHECK(n == 3 + 5 + kPsToggleN + 3 && rows[3] == kFrameMeterRow && rows[4] == kFrameMeterStyleRow && rows[5] == kFrameMeterSizeRow && rows[6] == kPsAllRowsRow && rows[7] == kKiWindowRow && rows[8] == kPsRowFirst &&
-              rows[15] == kPsAllKeysRow && rows[16] == kPsRowFirst + 7 && rows[n - 3] == kPsRowFirst + kPsToggleN - 1);
+        CHECK(n == 3 + 5 + kPsToggleN + 3 + 3 && rows[3] == kFrameMeterRow && rows[4] == kFrameMeterStyleRow && rows[5] == kFrameMeterSizeRow &&
+              rows[6] == kFrameMeterScaleRow && rows[7] == kFrameMeterXRow && rows[8] == kFrameMeterYRow &&  // human #156704
+              rows[9] == kPsAllRowsRow && rows[10] == kKiWindowRow && rows[11] == kPsRowFirst &&
+              rows[18] == kPsAllKeysRow && rows[19] == kPsRowFirst + 7 && rows[n - 3] == kPsRowFirst + kPsToggleN - 1);
     }
     g_pstGet = HarnessPstGet;
     g_pstSet = HarnessPstSet;
@@ -399,6 +406,54 @@ int main() {
     Change(kFrameMeterSizeRow,1);CHECK(g_psv[34]==2);
     Change(kFrameMeterSizeRow,0);CHECK(g_psv[34]==0);
     Change(kFrameMeterSizeRow,-1);CHECK(g_psv[34]==0);
+    // human #156704: Meter size / Position X / Position Y rows step Training's PracticeStat 38..40 with PstStep
+    g_psv[38]=100;g_psv[39]=-1;g_psv[40]=-1;
+    Change(kFrameMeterScaleRow,1);CHECK(g_psv[38]==110);
+    Change(kFrameMeterScaleRow,-1);Change(kFrameMeterScaleRow,-1);CHECK(g_psv[38]==90);
+    Change(kFrameMeterScaleRow,0);CHECK(g_psv[38]==100);
+    Change(kFrameMeterXRow,1);CHECK(g_psv[39]==55);
+    Change(kFrameMeterXRow,1);CHECK(g_psv[39]==60);
+    Change(kFrameMeterXRow,0);CHECK(g_psv[39]==-1);
+    Change(kFrameMeterYRow,-1);CHECK(g_psv[40]==60);
+    CHECK(DefaultPsWhat(kFrameMeterScaleRow)==38 && DefaultPsWhat(kFrameMeterYRow)==40);
+    g_psv[38]=0;Change(kFrameMeterXRow,1);CHECK(g_psv[39]==-1);  // older Training (scale 0 / missing): row does nothing
+    g_psv[38]=100;g_psv[40]=-1;
+    {   // human #156704: overlays hide only while a game menu is open and the mod menu is closed, unless switched off
+        g_ovMenuGate=1;g_open=0;g_cfg.ovMenuHide=1;CHECK(OverlaysHiddenForGameMenu());
+        g_open=1;CHECK(!OverlaysHiddenForGameMenu());g_open=0;
+        g_cfg.ovMenuHide=0;CHECK(!OverlaysHiddenForGameMenu());g_cfg.ovMenuHide=1;
+        g_ovMenuGate=0;CHECK(!OverlaysHiddenForGameMenu());
+        g_ovMenuGate=0;g_gameMenuOpen=1;CHECK(!OverlaysHiddenForGameMenu());g_gameMenuOpen=0;  // #156832: stop flags alone (Practice freeze) keep overlays
+        int ovRow=-1;for(int i=0;i<kConfigN;++i)if(!strcmp(kConfigSettings[i].key,"HideOverlaysInGameMenus"))ovRow=kSettingRow+i;
+        CHECK(ovRow>=0&&has(pDisplay,ovRow));
+    }
+    {   // regression #157059 (8ae47264, #156832): the REAL PauseDetect, fed a fake frame manager whose stop flag 58B is up while frames
+        // advance (the Training Practice freeze / F9), must open the pause gate (g_gameMenuOpen, hold-repeat) but NOT the overlay hide gate;
+        // only the game menu signal or control-off bit 0 may hide overlays. Both game signals are unverified here (g_menuSigOk / g_ctlSigOk 0).
+        alignas(16) static uint8_t fakeG[0x700] = {};
+        static uint64_t gSlot = 0; gSlot = (uint64_t)(uintptr_t)fakeG;
+        const auto savedBase = g_host.base; const auto savedKnown = g_host.knownBuild; const bool savedMenuOk = g_menuSigOk, savedCtlOk = g_ctlSigOk;
+        g_host.base = reinterpret_cast<decltype(g_host.base)>(reinterpret_cast<uint8_t*>(&gSlot) - kRvaFrameMgrPtr); g_host.knownBuild = true;
+        g_menuSigOk = false; g_ctlSigOk = false; g_cfg.ovMenuHide = 1; g_open = 0;
+        ULONGLONG t = 1000000; uint32_t fc = 1;
+        auto tick = [&](uint8_t flags, ULONGLONG dt) {
+            for (int i = 0; i < 6; ++i) fakeG[kOffStopFlags + i] = (uint8_t)((flags >> i) & 1);
+            memcpy(fakeG + kOffFrameCounter, &fc, 4); ++fc; t += dt; PauseDetect(t);
+        };
+        tick(0, 16); tick(0, 16);
+        CHECK(!g_stopPaused && !g_gameMenuOpen && !g_ovMenuGate && !OverlaysHiddenForGameMenu());
+        for (int i = 0; i < 25; ++i) tick(0x08, 16);   // 58B held 400 ms with the frame counter moving: a Practice freeze
+        CHECK(g_stopPaused && g_gameMenuOpen == 1);    // the stop-flag pause path itself still works (hold-repeat gate)
+        CHECK(g_ovMenuGate == 0 && !OverlaysHiddenForGameMenu());  // ...but the frame meter / FPS / input overlays stay on
+        for (int i = 0; i < 25; ++i) tick(0x10, 16);   // 58C (the other game-time stop) behaves the same
+        CHECK(g_stopPaused && g_ovMenuGate == 0 && !OverlaysHiddenForGameMenu());
+        for (int i = 0; i < 25; ++i) tick(0x18, 16);
+        CHECK(g_ovMenuGate == 0 && !OverlaysHiddenForGameMenu());
+        tick(0, 16); tick(0, 16);
+        CHECK(!g_stopPaused && !g_gameMenuOpen && !g_ovMenuGate);
+        g_host.base = savedBase; g_host.knownBuild = savedKnown; g_menuSigOk = savedMenuOk; g_ctlSigOk = savedCtlOk;
+        g_stopPaused = false; g_gameMenuOpen = 0; g_ovMenuGate = 0; g_pauseCandSince = 0;
+    }
     // #79098 Variable rate shading page: reachable, one row per value, nothing moves until a row is touched, reset works.
     {
         const int savedPage = g_pages.page, savedDepth = g_pages.depth, savedSel = g_sel;
@@ -625,6 +680,26 @@ int main() {
     g_pages.Reset();
     Change(kPageRow + pSettings, 0);
     CHECK(g_pages.page == pSettings && g_sel == kEpPre);
+    {   // regression #157059 (9ea897ab, #155320 / #155516): restart note FIRST, yellow; the long value starts left of the value column so
+        // the whole "Restart needed: <preset>" stays visible on the fixed 58-column panel; no restart -> just the preset name.
+        auto drawnValue = [&](const char* want, float& x) {
+            osd::drawnTexts.clear(); osd::drawnTextX.clear(); osd::drawnTextY.clear(); osd::drawnTextColor.clear(); osd::drawnTextScale.clear(); osd::drawnRects.clear();
+            DrawImpl(1920u, 1080u);
+            for (size_t i = 0; i < osd::drawnTexts.size(); ++i) if (osd::drawnTexts[i] == want) { x = osd::drawnTextX[i]; return true; }
+            for (auto& d : osd::drawnTexts) if (d.find("Handheld") != std::string::npos) printf("  PRESET[%s]\n", d.c_str());
+            return false;
+        };
+        extraperf::g_testAny = true; extraperf::g_testPresetName = "Handheld max fps"; extraperf::g_testRestart = false;
+        char vb[96]; uint32_t vc = 0; Value(kEpPre, vb, sizeof vb, vc);
+        CHECK(!strcmp(vb, "Handheld max fps") && vc != cYellow);
+        float xPlain = -1, xRestart = -1;
+        CHECK(drawnValue("Handheld max fps", xPlain));
+        extraperf::g_testRestart = true; vc = 0; Value(kEpPre, vb, sizeof vb, vc);
+        CHECK(!strcmp(vb, "Restart needed: Handheld max fps") && vc == cYellow && !strstr(vb, "(restart needed)"));
+        CHECK(drawnValue("Restart needed: Handheld max fps", xRestart));  // drawn whole, not clipped with ".."
+        CHECK(xRestart > 0 && xPlain > 0 && xRestart < xPlain);           // long value moved left of the normal value column
+        extraperf::g_testPresetName = "OFF"; extraperf::g_testRestart = false; extraperf::g_testAny = false;
+    }
     Move(-1);
     CHECK(g_sel == kReportRow);
     Move(-1);

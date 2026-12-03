@@ -21,6 +21,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include "patch_defaults.h"
 #include <d3d12.h>
 #include <dxgi1_4.h>
 
@@ -63,6 +64,7 @@
 #include "padviz_atlas_data.h"
 #include "padviz_png.h"
 #include "presenter_role.h"
+#include "fgrates.h"
 
 // diagnostics exported by caves.asm (VRR). vrr_scale stays 1.0 when the VRR group is not installed.
 extern "C" {
@@ -334,18 +336,68 @@ void NotePresentThread(int64_t now) {
                    : role == presenter_role::Game ? "" : " (stack role unknown)");
 }
 
+// #154769 FG proxy chain (Ally/Proton): with FSR frame generation the game's present thread (1A82298) calls Present on
+// its own swapchain [GfxDevice+7730h] (1A822B8), which is then the FidelityFX FG proxy (statically linked in Nioh3.exe).
+// Under Proton that proxy's Present never reaches our bottom hook: only the "AMD FSR Presenter Thread" does, with real +
+// generated frames from one call site, so the game thread reads 0/s and the tick rate stood in for "rendered" (60 ticks
+// at a 60 cap vs 31 real frames -> ratio 1.03 -> "paused"). We count the proxy's Present calls instead (counting thunk,
+// arguments untouched). Probed only while the presenter runs and the game thread's presents do not reach the bottom
+// hook, so the PC's thread mode (game thread counted below the proxy) is never changed.
+constexpr uint32_t kRvaGfxDevice = 0x45BA588;  // g_GfxDevice (pmode.cpp)
+constexpr uint32_t kOffGameSwapchain = 0x7730;  // [dev+7730h] = the swapchain the present thread presents (1A822B8)
+volatile LONG64 g_nProxy = 0;
+using PresentFn = HRESULT(STDMETHODCALLTYPE*)(IDXGISwapChain*, UINT, UINT);
+PresentFn volatile g_origProxyPresent = nullptr;
+void** volatile g_proxyVt = nullptr;  // the proxy vtable whose Present slot we patched
+bool g_proxyModeLogged = false;
+HRESULT STDMETHODCALLTYPE HkPresent(IDXGISwapChain* sc, UINT sync, UINT flags);
+HRESULT STDMETHODCALLTYPE HkProxyPresent(IDXGISwapChain* sc, UINT sync, UINT flags) {
+    if (!(flags & DXGI_PRESENT_TEST)) InterlockedIncrement64(&g_nProxy);
+    return g_origProxyPresent(sc, sync, flags);
+}
+bool PatchSlot(void** slot, void* hook, void** orig, const char* name);
+
+void ProbeProxy() {
+    static void* lastSc = nullptr;
+    static bool otherLogged = false;
+    uintptr_t dev = 0;
+    void* sc = nullptr;
+    void** vt = nullptr;
+    void* present = nullptr;
+    if (!g_info.known || !g_info.base || !Rd(g_info.base + Grva(kRvaGfxDevice), dev) || dev < 0x10000) return;
+    if (!Rd(reinterpret_cast<const uint8_t*>(dev) + kOffGameSwapchain, sc) || !sc || sc == lastSc) return;
+    lastSc = sc;
+    if (!Rd(sc, vt) || !vt || !Rd(vt + kSlotPresent, present) || !present) return;
+    if (present == reinterpret_cast<void*>(&HkPresent) || present == reinterpret_cast<void*>(&HkProxyPresent)) return;
+    HMODULE m = nullptr;
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                            reinterpret_cast<LPCWSTR>(vt), &m)) return;  // vtable not in a module image: not a swapchain class
+    if (g_proxyVt && g_proxyVt != vt) {
+        if (!otherLogged) OLOG("FG proxy: game swapchain %p has another vtable (%s) - only the first proxy class is counted", sc, ModuleOf(vt).c_str());
+        otherLogged = true;
+        return;
+    }
+    // PatchSlot publishes the original before the hook, so HkProxyPresent never calls a null original
+    if (PatchSlot(vt + kSlotPresent, reinterpret_cast<void*>(&HkProxyPresent),
+                  reinterpret_cast<void**>(const_cast<PresentFn*>(&g_origProxyPresent)), "FG proxy Present (#154769)")) {
+        g_proxyVt = vt;
+        OLOG("FG proxy: game swapchain %p (vtable %s) - its presents count as the rendered frames", sc, ModuleOf(vt).c_str());
+    }
+}
+
 struct Stats {
     int64_t winStart = 0;
     uint32_t frame0 = 0;
     IDXGISwapChain* snapSc[4] = {};
     LONG64 snapN[4] = {};
-    LONG64 snapGame = 0, snapFsr = 0;
+    LONG64 snapGame = 0, snapFsr = 0, snapProxy = 0;
     double dtSum = 0;
     int dtN = 0;
     bool haveRates = false, haveReal = false, fgActive = false;
     double realFps = 0, presentFps = 0, tickFps = 0, frameMs = 0, speed = 0, ratio = 0;
     int chains = 0;             // swapchains that presented in the last window
     double gameThreadFps = 0, presenterFps = 0;  // per-thread present rates of the last window
+    double proxyFps = 0;                         // FG proxy chain presents/s (#154769)
     int64_t lastLog = 0;
     uint64_t draws = 0, skips = 0;
 };
@@ -405,29 +457,34 @@ void UpdateStats(int64_t now) {
     g_st.chains = chains;
     g_st.gameThreadFps = gameR;
     g_st.presenterFps = fsrR;
-    g_st.presentFps = hi;  // displayed: the busiest chain (incl. generated frames)
-    // rendered: the game's own chain when the FG presenter has its own one; with a single chain that carries
-    // generated frames too (presented well above the tick rate), the engine tick rate is the best estimate
-    const bool presenterRecent = g_lastFsrPresent && Secs(now - g_lastFsrPresent) < 1.0;
-    double rendered = chains >= 2 ? lo : hi;
-    if (chains < 2 && g_st.tickFps > 5 && (presenterRecent || hi > 1.4 * g_st.tickFps)) rendered = g_st.tickFps;  // presenter thread alive: tick rate is the real rate (fixes ratio==1.00 paused flicker at ~1.4x)
-    g_st.realFps = rendered;
-    g_st.frameMs = rendered > 0.5 ? 1000.0 / rendered : 0.0;
+    const bool presenterNow = g_lastFsrPresent && Secs(now - g_lastFsrPresent) < 1.0;
+    if (presenterNow && gameR < 5.0) ProbeProxy();  // #154769: game thread presents to an FG proxy we do not see
+    const double proxyR = (double)(g_nProxy - g_st.snapProxy) / el;
+    g_st.snapProxy = g_nProxy;
+    g_st.proxyFps = proxyR;
+    // rendered / displayed / FG running: fgrates.h (thread mode, proxy mode #154769, fallback)
+    fgrates::In fin;
+    fin.gameR = gameR;
+    fin.fsrR = fsrR;
+    fin.proxyR = proxyR;
+    fin.hi = hi;
+    fin.lo = lo;
+    fin.chains = chains;
+    fin.tickFps = g_st.tickFps;
+    fin.presenterRecent = presenterNow;
+    fin.wasActive = g_st.fgActive;
+    const fgrates::Out fo = fgrates::Pick(fin);
+    g_st.realFps = fo.rendered;
+    g_st.presentFps = fo.displayed;
+    g_st.frameMs = fo.rendered > 0.5 ? 1000.0 / fo.rendered : 0.0;
     g_st.speed = g_st.dtN ? g_st.tickFps * g_st.dtSum / g_st.dtN : 0.0;  // game seconds per real second
-    g_st.ratio = rendered > 0.5 ? hi / rendered : 0.0;
-    // FG runs when the displayed rate is well above the rendered one; a present from the FSR presenter thread counts
-    // as FG running unless no extra frames reach the screen (menus/cutscenes: the presenter passes frames through)
-    const bool threadMode = fsrR >= 5.0 && gameR >= 5.0;
-    if (threadMode) {  // both thread roles present: real = game thread, displayed = presenter thread
-        rendered = gameR;
-        g_st.realFps = gameR;
-        g_st.presentFps = fsrR;
-        g_st.frameMs = 1000.0 / gameR;
-        g_st.ratio = fsrR / gameR;
-        g_st.fgActive = g_st.ratio > (g_st.fgActive ? 1.08 : 1.15);
-    } else if (presenterRecent && rendered > 5 && g_st.ratio >= (g_st.fgActive ? 1.08 : 1.15)) g_st.fgActive = true;
-    else if (!g_st.fgActive && rendered > 5 && g_st.ratio > 1.4) g_st.fgActive = true;
-    else if (g_st.fgActive && (g_st.ratio < 1.2 || rendered <= 5)) g_st.fgActive = false;
+    g_st.ratio = fo.ratio;
+    g_st.fgActive = fo.active;
+    if (fo.mode == fgrates::kProxy && !g_proxyModeLogged) {
+        g_proxyModeLogged = true;
+        OLOG("FG rates: real frames counted on the FG proxy swapchain (%.1f/s), displayed %.1f/s - the game thread presents "
+             "%.1f/s to the bottom chain (#154769)", proxyR, hi, gameR);
+    }
     g_st.haveRates = true;
     if (g_rateSink) g_rateSink(g_st.realFps, g_st.tickFps);  // TG governor (dllmain)
     if (g_info.known) {  // the game's FG / upscaler settings: logged at the first window and whenever they change
@@ -447,8 +504,8 @@ void UpdateStats(int64_t now) {
         if (fs.state != lastState || (fs.state == kFgPaused && fs.pauseReason != lastReason)) {
             char txt[96];
             FgStateText(fs, txt, sizeof(txt));
-            OLOG("FG state: %s [setting %d, game thread %.1f/s, presenter thread %.1f/s, ratio %.2f, pause reason %d]", txt, fs.setting,
-                 g_st.gameThreadFps, g_st.presenterFps, g_st.ratio, fs.pauseReason);
+            OLOG("FG state: %s [setting %d, game thread %.1f/s, presenter thread %.1f/s, FG proxy %.1f/s, ratio %.2f, pause reason %d]", txt,
+                 fs.setting, g_st.gameThreadFps, g_st.presenterFps, g_st.proxyFps, g_st.ratio, fs.pauseReason);
             lastState = fs.state;
             lastReason = fs.pauseReason;
         }
@@ -494,10 +551,10 @@ void UpdateStats(int64_t now) {
     g_st.dtN = 0;
     if (Secs(now - g_st.lastLog) >= 30.0) {
         g_st.lastLog = now;
-        OLOG("stats: rendered %.1f fps, displayed %.1f fps (x%.2f, FG %s, %d chain(s)%s, threads game %.1f/s presenter %.1f/s), game ticks %.1f/s, speed %.2fx, "
+        OLOG("stats: rendered %.1f fps, displayed %.1f fps (x%.2f, FG %s, %d chain(s)%s, threads game %.1f/s presenter %.1f/s, FG proxy %.1f/s), game ticks %.1f/s, speed %.2fx, "
              "vrr tier %u cap %u armed %u, draws %llu, skipped %llu",
              g_st.realFps, g_st.presentFps, g_st.ratio, g_st.fgActive ? "active" : "off", g_st.chains,
-             presenterRecent ? ", FSR presenter" : "", g_st.gameThreadFps, g_st.presenterFps, g_st.tickFps, g_st.speed, vrr_tier, vrr_capCur, vrr_fpsOut,
+             presenterNow ? ", FSR presenter" : "", g_st.gameThreadFps, g_st.presenterFps, g_st.proxyFps, g_st.tickFps, g_st.speed, vrr_tier, vrr_capCur, vrr_fpsOut,
              (unsigned long long)g_st.draws, (unsigned long long)g_st.skips);
     }
 }
@@ -708,8 +765,11 @@ void BuildOverlay(UINT W, UINT H, int64_t now) {
     const bool right = g_cfg.pos == 1 || g_cfg.pos == 3;  // TopRight / BottomRight anchor to the right edge
     const bool bottom = g_cfg.pos >= 2;
 
+    // human #156704: the FPS counter, controller and input display hide while a game menu is open ([Menu] HideOverlaysInGameMenus);
+    // notices, the startup popup and the mod menu still draw
+    const bool ovHide = menu::OverlaysHiddenForGameMenu();
     Line counter;
-    if (g_cfg.fpsCounter) {
+    if (g_cfg.fpsCounter && !ovHide) {
         if (!g_st.haveRates) {
             counter.add(kWhite, "FPS: --");
         } else if (!g_st.haveReal) {
@@ -831,7 +891,7 @@ void BuildOverlay(UINT W, UINT H, int64_t now) {
     g_nMain = g_n;
     // controller display (padviz.h): top-left below the game's HUD bars (DefaultOffsetY) and below the counter when that sits there;
     // its own quad group: textured sprites from the skin's atlas (bound for this group only)
-    if (padviz::g_on) {
+    if (padviz::g_on && !ovHide) {
         const bool tl = g_cfg.pos == 0;
         float px = 16.0f * k1080, py = kCornerPx + (float)DefaultOffsetY(0) * k1080;  // #38199: moved up with the FPS overlay (was 160 px down)
         if (tl) {
@@ -854,7 +914,7 @@ void BuildOverlay(UINT W, UINT H, int64_t now) {
     // input history (inputhist_draw.h): same quad group (its face-button glyphs are the controller display's atlas sprites; its
     // numbers are text, so this group then carries the text scale). Left: below the FPS counter and, when the controller picture sits
     // top-left, below that; right: the top-right corner. Stays visible while the mod menu is open (#38920).
-    if (inputhist::g_on) {
+    if (inputhist::g_on && !ovHide) {
         const int skin = padviz::Style();
         const uint64_t nowMs = (uint64_t)GetTickCount64();
         if (PadAtlasReady(skin) && padviz::Live(nowMs)) {
@@ -2284,7 +2344,7 @@ void Start(const StartupInfo& si) {
     g_info.f1 = si.f1;
     if (si.iniPath) {
         const wchar_t* f = si.iniPath;
-        auto I = [&](const wchar_t* sec, const wchar_t* key, int def) { return (int)GetPrivateProfileIntW(sec, key, def, f); };
+        auto I = [&](const wchar_t* sec, const wchar_t* key, int def) { return (int)patchdef::SecIniInt(sec, key, def, f); };
         g_cfg.fpsCounter = I(L"Overlay", L"FpsCounter", g_cfg.fpsCounter);
         g_cfg.frameTime = I(L"Overlay", L"FrameTime", g_cfg.frameTime);
         g_cfg.speed = I(L"Overlay", L"SpeedFactor", g_cfg.speed);

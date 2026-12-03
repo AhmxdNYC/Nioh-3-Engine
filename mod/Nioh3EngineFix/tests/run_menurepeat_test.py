@@ -13,6 +13,9 @@ for need, why in (("menurepeat::Step(g_mrep[idx], raw, act, t, g_cfg.gmRepeatSpe
                   ("ctlNow = menurepeat::ControlOff(ok, ctlAgg);", "#183 control-off gate must be the game's bit-0 predicate, no reason-id list"),
                   ('crashreport::SetStateF("game menu gate"', "#183 report snapshot must show which game signal holds the gate"),
                   ("g_gameMenuStick = menurepeat::StickHeldBack(g_menuShown, g_stopPaused)", "#140978 stick hold-back must follow the menu signal and game time"),
+                  ("g_gameMenuLive = menurepeat::StickPulseLive(menuNow, g_blkCount, g_stopPaused, ctlNow)", "#192 live gate must be the raw game signals gated by the game's input-block list (no debounce tail)"),
+                  ("g_blkCount = n;", "#192 the input-block count must be published for the stick gate"),
+                  ("g_gameMenuLive != 0);", "#192 stick D-pad pulses must pass the live gate"),
                   ("if (act && alive && g_gameMenuStick && (g.sThumbLX || g.sThumbLY))", "#140978 pad hook must centre the left stick in time-running game menus")):
     if need not in mc: sys.exit("FAIL: " + why)
 src = ROOT / "tests/menurepeat_test.cpp"

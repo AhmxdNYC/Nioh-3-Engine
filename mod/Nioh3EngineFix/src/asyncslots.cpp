@@ -1,6 +1,7 @@
 // asyncslots.cpp - AS: engine async-compute slots at boot + live producer switch (default off). See asyncslots.h.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include "patch_defaults.h"
 #include "gamerva.h"
 #include <tlhelp32.h>
 
@@ -228,7 +229,7 @@ uint32_t PrimaryVendor() {
 bool BootWanted(const wchar_t* iniPath, BootCfg& b, void (*log)(const char*, ...)) {
     b = BootCfg{};
     if (!iniPath) return false;
-    b.mode = (int)GetPrivateProfileIntW(L"Patches", L"AS", 0, iniPath);
+    b.mode = (int)patchdef::PatchIniInt(L"AS", 0, iniPath);
     if (b.mode != 1 && b.mode != 2) { b.mode = 0; return false; }
     wchar_t s[128] = {};
     GetPrivateProfileStringW(L"Tuning", L"AS_Slots", L"0", s, 128, iniPath);

@@ -2,6 +2,7 @@
 // See timerres.h and notes\game-logic-audit.md section 3.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include "patch_defaults.h"
 #include <climits>
 #include <cstdio>
 #include <cstring>
@@ -111,7 +112,7 @@ void Sync() {
 
 void Start(const StartInfo& info) {
     s_log = info.log;
-    const int mode = info.iniPath ? (int)GetPrivateProfileIntW(L"Patches", L"TR", 0, info.iniPath) : 0;
+    const int mode = info.iniPath ? (int)patchdef::PatchIniInt(L"TR", 0, info.iniPath) : 0;
     if (mode <= 0) return;
     auto base = reinterpret_cast<uint8_t*>(info.base);
     void** sb = FindImport(base, "WINMM.dll", "timeBeginPeriod");

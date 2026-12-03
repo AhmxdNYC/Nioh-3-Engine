@@ -12,6 +12,8 @@
 //   pj_harness hand  <dir>  PJH = 1: the prewarm keeps its 3 PSOs; the engine's creates of the same descs get them back
 //                           (no create reaches the spy below PJ), and each handed object works (SetPipelineState + Close).
 //   pj_harness handoff <dir> PJH = 2 (installed, switch off): kept but not handed; the engine's own creates run.
+//   pj_harness pjoff|pj2h|pjdef <dir>  ini only (#159687): PJ = 0 + PJH = 1 is off, PJ = 2 + PJH = 1 has no hand-over,
+//                           no keys = PJ 1 + PJH 1.
 // Journal v2: every launch first creates a "boot list" PSO (made in every launch, never journaled) and a boot-only PSO
 // before the boot gate (quiet 200 ms); only creates after the gate are journaled.
 #define WIN32_LEAN_AND_MEAN
@@ -439,8 +441,8 @@ static int PlMain(const std::string& mode, const std::wstring& dir) {
         CHECK(pj::WaitIdleForTest(10000), "writer idle");
     }
     e.use = false;
-    if (mode != "pl2") CHECK(pj::WaitPlDoneForTest(20000), "PL closed");
-    else Sleep(300);
+    // pl2 too (#160246): PL = 2 logs the boot timing line on the PL close thread (low priority); a fixed 300 ms sleep raced it
+    CHECK(pj::WaitPlDoneForTest(20000), "PL closed");
     pj::GetStats(st);
     CHECK(e.useFail == 0, "loaded / created objects failed to work: %d of %d", e.useFail, e.used);
     CHECK(st.plErrors == 0 && st.plEarly == 0, "PL errors %llu early %llu", (unsigned long long)st.plErrors, (unsigned long long)st.plEarly);
@@ -493,11 +495,53 @@ static int PlMain(const std::string& mode, const std::wstring& dir) {
     ExitProcess(g_fail ? 1 : 0);
 }
 
+// #159687 the PJ / PJH ini combinations, no device: PJ decides, PJH applies only on top of PJ = 1.
+//   pjoff  PJ = 0 + PJH = 1  -> nothing runs (no prewarm, no hand-over, psoswap not armed for PJ)
+//   pj2h   PJ = 2 + PJH = 1  -> journal only: no prewarm, so no hand-over
+//   pjdef  no PJ / PJH keys  -> shipped defaults PJ = 1 + PJH = 1: prewarm + hand-over
+static int IniMain(const std::string& mode, const std::wstring& dir) {
+    const std::wstring ini = dir + L"\\test.ini";
+    if (mode != "pjdef") {
+        WritePrivateProfileStringW(L"Patches", L"PJ", mode == "pjoff" ? L"0" : L"2", ini.c_str());
+        WritePrivateProfileStringW(L"Patches", L"PJH", L"1", ini.c_str());
+    }
+    WritePrivateProfileStringW(L"Patches", L"PL", L"0", ini.c_str());
+    pj::StartInfo si;
+    si.log = &Log;
+    si.iniPath = ini.c_str();
+    si.folder = dir.c_str();
+    si.quietMs = 200;
+    pj::Start(si);
+    Sleep(300);
+    pj::Stats st;
+    pj::GetStats(st);
+    const int wantMode = mode == "pjoff" ? 0 : mode == "pj2h" ? 2 : 1;
+    const int wantHand = mode == "pjdef" ? 1 : 0;
+    CHECK(st.mode == wantMode, "%s: PJ mode %d (want %d)", mode.c_str(), st.mode, wantMode);
+    CHECK(st.handover == wantHand, "%s: PJH %d (want %d)", mode.c_str(), st.handover, wantHand);
+    CHECK((pj::HandoverSwitch() != nullptr) == (wantHand != 0), "%s: hand-over switch %s", mode.c_str(),
+          pj::HandoverSwitch() ? "installed" : "absent");
+    CHECK(pj::Wanted(ini.c_str()) == (wantMode != 0), "%s: Wanted = %d", mode.c_str(), (int)pj::Wanted(ini.c_str()));
+    CHECK(st.prewarmState == 0, "%s: prewarm state %d (no device yet: 0)", mode.c_str(), st.prewarmState);
+    if (mode == "pjoff") {
+        CHECK(g_logText.find("PJ = ") == std::string::npos, "pjoff: PJ logged nothing (did not start)");
+        CHECK(!pj::WaitPrewarmForTest(300), "pjoff: no prewarm ran");
+    } else {
+        CHECK(g_logText.find(mode == "pj2h" ? "journal only" : "journal + title-screen prewarm") != std::string::npos,
+              "%s: start line names the PJ mode", mode.c_str());
+        CHECK(g_logText.find(wantHand ? "hand-over ON" : "PJH = 0 (off") != std::string::npos, "%s: start line names PJH %d",
+              mode.c_str(), wantHand);
+    }
+    printf("%s: %s\n", mode.c_str(), g_fail ? "FAIL" : "OK");
+    return g_fail ? 1 : 0;
+}
+
 int main(int argc, char** argv) {
     if (argc < 3) return 2;
     const std::string mode = argv[1];
     const std::wstring dir = W(argv[2]);
     if (mode.compare(0, 2, "pl") == 0) return PlMain(mode, dir);
+    if (mode == "pjoff" || mode == "pj2h" || mode == "pjdef") return IniMain(mode, dir);
     const std::wstring ini = dir + L"\\test.ini";
     WritePrivateProfileStringW(L"Patches", L"PJ", L"1", ini.c_str());
     WritePrivateProfileStringW(L"Patches", L"PJ_MaxMB", L"8", ini.c_str());

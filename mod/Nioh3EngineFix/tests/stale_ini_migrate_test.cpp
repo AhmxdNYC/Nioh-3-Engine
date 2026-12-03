@@ -1,0 +1,122 @@
+// #155425 stale-ini fix: missing [Patches] keys read as the shipped value; explicit stale 0s of the generated flip list
+// (cpufix_flip_keys.h = keys an older packaged ini shipped as 0, rule #155562) flip once; keys that never shipped 0 keep the 0.
+// Uses the real Win32 profile API on temp copies (fixture = the Main PC's old installed ini from #155410, AABB/J1/LK = 0, no DQ/BPO/MA).
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#include "../src/patch_defaults.h"
+#include <cstdio>
+#include <fstream>
+#include <sstream>
+#include <string>
+
+static int g_fail = 0;
+#define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); ++g_fail; } } while (0)
+
+static std::string Read(const std::wstring& p) { std::ifstream f(p, std::ios::binary); std::stringstream s; s << f.rdbuf(); return s.str(); }
+static std::wstring Dir() { wchar_t b[MAX_PATH]; GetModuleFileNameW(nullptr, b, MAX_PATH); std::wstring s = b; return s.substr(0, s.find_last_of(L"\\/") + 1); }
+static std::wstring Temp(const wchar_t* name) { wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); return std::wstring(t) + name; }
+static int Raw(const wchar_t* k, const std::wstring& ini) { return (int)GetPrivateProfileIntW(L"Patches", k, -99999, ini.c_str()); }
+static int Eff(const wchar_t* k, const std::wstring& ini) { return (int)patchdef::PatchIniInt(k, 0, ini.c_str()); }
+
+int main(int argc, char** argv) {
+    // argv[1] = mod dir (contains Nioh3EngineFix.ini and tests\fixtures)
+    std::wstring mod = argc > 1 ? std::wstring(argv[1], argv[1] + strlen(argv[1])) + L"\\" : Dir() + L"..\\";
+    const std::wstring shipped = mod + L"Nioh3EngineFix.ini", old = mod + L"tests/fixtures/mainpc_old_ini_155410.ini";
+    const wchar_t* six[] = {L"AABB", L"J1", L"LK", L"BPO", L"DQ", L"MA"};
+
+    // table = shipped ini
+    for (auto k : six) CHECK(patchdef::Shipped(k, 0) == (int)GetPrivateProfileIntW(L"Patches", k, -7, shipped.c_str()));
+    for (auto k : six) CHECK(patchdef::Shipped(k, 0) == 1);
+    CHECK(patchdef::Shipped(L"aabb", 0) == 1);           // case-insensitive like the profile API
+    CHECK(patchdef::Shipped(L"W6", 0) == -1);            // auto stays auto
+    CHECK(patchdef::Shipped(L"NoSuchKey", 5) == 5);
+    CHECK(patchdef::Shipped(L"CpuFixDefaultV", 0) == 0); // stamp never comes from the table
+    CHECK(patchdef::SecIniInt(L"Tuning", L"AABB", 4, L"Z:/nope.ini") == 4);  // other sections keep their def
+
+    // 1) old Main PC ini: before, AABB/J1/LK explicit 0, BPO/DQ/MA missing
+    const std::wstring a = Temp(L"stale_ini_155425_old.ini");
+    CHECK(CopyFileW(old.c_str(), a.c_str(), FALSE));
+    CHECK(Raw(L"AABB", a) == 0 && Raw(L"J1", a) == 0 && Raw(L"LK", a) == 0);
+    CHECK(Raw(L"BPO", a) == -99999 && Raw(L"DQ", a) == -99999 && Raw(L"MA", a) == -99999);
+    for (auto k : {L"BPO", L"DQ", L"MA"}) CHECK(Eff(k, a) == 1);  // half 1: missing -> shipped
+    // expected note = every generated-list key that is an explicit 0 in the fixture, in list order
+    std::string want;
+    int listed0 = 0;
+    for (const wchar_t* k : patchdef::kCpuFixMigrateKeys) {
+        if (Raw(k, a) != 0) continue;
+        char b[96];
+        snprintf(b, sizeof(b), "ini migrate: %ls 0->%d\n", k, patchdef::Shipped(k, 0));
+        want += b;
+        ++listed0;
+    }
+    // user 0s for keys that never shipped 0 (rule #155562) must survive the migration
+    const wchar_t* keep0[] = {L"WorkerCap", L"AS0", L"M1", L"X1", L"TS", L"LC", L"SPR"};
+    for (auto k : keep0) CHECK(Raw(k, a) == 0);
+    std::string note = patchdef::MigrateCpuFixDefaults(a.c_str());
+    printf("old ini migrate (%d keys):\n%s", listed0, note.c_str());
+    CHECK(note == want);
+    CHECK(listed0 == 14);  // AABB J1 LK + FPC M2 E1 S1 IK ED WG SPF RWb GL1 LW (#155560 / #155562)
+    CHECK(note.find("ini migrate: AABB 0->1\n") != std::string::npos && note.find("ini migrate: GL1 0->1\n") != std::string::npos);
+    for (auto k : keep0) CHECK(Raw(k, a) == 0);
+    for (const wchar_t* k : patchdef::kCpuFixMigrateKeys) CHECK(Raw(k, a) != 0);
+    for (auto k : six) CHECK(Eff(k, a) == 1);
+    CHECK(Raw(L"CpuFixDefaultV", a) == 1);
+    CHECK(Raw(L"DSDefaultV", a) == 1);  // other stamps untouched
+    // second run flips nothing, file byte-identical
+    const std::string once = Read(a);
+    CHECK(patchdef::MigrateCpuFixDefaults(a.c_str()).empty());
+    CHECK(Read(a) == once);
+    // after the stamp a user's own 0 stays 0
+    WritePrivateProfileStringW(L"Patches", L"LK", L"0", a.c_str());
+    CHECK(patchdef::MigrateCpuFixDefaults(a.c_str()).empty());
+    CHECK(Eff(L"LK", a) == 0);
+
+    // 2) fresh shipped ini: no value changes; only the stamp is added
+    const std::wstring b = Temp(L"stale_ini_155425_fresh.ini");
+    CHECK(CopyFileW(shipped.c_str(), b.c_str(), FALSE));
+    CHECK(patchdef::MigrateCpuFixDefaults(b.c_str()).empty());
+    for (auto k : six) CHECK(Raw(k, b) == 1);
+    {
+        std::string s = Read(b), f = Read(shipped);
+        const std::string stamp = "CpuFixDefaultV=1\r\n";
+        const size_t at = s.find(stamp);
+        CHECK(at != std::string::npos);
+        if (at != std::string::npos) s.erase(at, stamp.size());
+        CHECK(s == f);
+    }
+    const std::string fresh1 = Read(b);
+    CHECK(patchdef::MigrateCpuFixDefaults(b.c_str()).empty());
+    CHECK(Read(b) == fresh1);
+
+    // 3) ini with an explicit nonzero value (e.g. BPO = 2 installed-off) is never touched
+    const std::wstring c = Temp(L"stale_ini_155425_two.ini");
+    CHECK(CopyFileW(old.c_str(), c.c_str(), FALSE));
+    WritePrivateProfileStringW(L"Patches", L"BPO", L"2", c.c_str());
+    patchdef::MigrateCpuFixDefaults(c.c_str());
+    CHECK(Raw(L"BPO", c) == 2);
+
+    // 4) #155817: keys an older one-time migration already flipped (its stamp present) keep a later manual 0
+    for (const auto& o : patchdef::kOlderMigrationKeys)
+        for (const wchar_t* k : patchdef::kCpuFixMigrateKeys) CHECK(_wcsicmp(o[0], k) != 0);  // never in both lists
+    CHECK(sizeof(patchdef::kOlderMigrationKeys) / sizeof(patchdef::kOlderMigrationKeys[0]) >= 6);  // DS RC PollFix KidstsCap FileLoadPrio FileLoadPoll
+    const std::wstring d = Temp(L"stale_ini_155817_manual0.ini");
+    CHECK(CopyFileW(old.c_str(), d.c_str(), FALSE));
+    WritePrivateProfileStringW(L"Patches", L"CpuFixDefaultV", nullptr, d.c_str());
+    for (const auto& o : patchdef::kOlderMigrationKeys) {
+        WritePrivateProfileStringW(L"Patches", o[1], L"1", d.c_str());
+        WritePrivateProfileStringW(L"Patches", o[0], L"0", d.c_str());
+    }
+    const std::string note4 = patchdef::MigrateCpuFixDefaults(d.c_str());
+    for (const auto& o : patchdef::kOlderMigrationKeys) {
+        CHECK(Raw(o[0], d) == 0);
+        char pfx[64];
+        snprintf(pfx, sizeof(pfx), "ini migrate: %ls 0->", o[0]);
+        CHECK(note4.find(pfx) == std::string::npos);
+    }
+    CHECK(Raw(L"CpuFixDefaultV", d) == 1);
+
+    DeleteFileW(a.c_str()); DeleteFileW(b.c_str()); DeleteFileW(c.c_str()); DeleteFileW(d.c_str());
+    printf(g_fail ? "stale_ini_migrate_test: %d FAIL\n" : "PASS stale_ini_migrate_test%.0d\n", g_fail);
+    return g_fail ? 1 : 0;
+}

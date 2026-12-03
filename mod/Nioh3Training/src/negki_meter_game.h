@@ -112,7 +112,7 @@ static DWORD WINAPI NkmThread(LPVOID p) {
         if (!g_nkm_game || !IsWindow(g_nkm_game)) { g_nkm_game = 0; EnumWindows(NkmFind, 0); }
         NkmRow rows[N3T_SLOTS]; AcquireSRWLockShared(&g_nkm_lock); memcpy(rows, g_nkm, sizeof rows); ReleaseSRWLockShared(&g_nkm_lock);
         const int n = NkmCount(rows);
-        const int want = g_pst.v[PS_NEG_KI_METER] && g_pst_live && g_nkm_any && n && g_nkm_game && !IsIconic(g_nkm_game) && GetForegroundWindow() == g_nkm_game && !GateMenuOpen();
+        const int want = g_pst.v[PS_NEG_KI_METER] && g_pst_live && g_nkm_any && n && g_nkm_game && !IsIconic(g_nkm_game) && GetForegroundWindow() == g_nkm_game && !GateMenuOpen() && !OvGameMenuHide();  // human #156704 game menus
         if (!want) { if (shown) { ShowWindow(g_nkm_wnd, SW_HIDE); shown = 0; } continue; }
         RECT cr; GetClientRect(g_nkm_game, &cr); POINT o = {0, 0}; ClientToScreen(g_nkm_game, &o);
         g_nkm_W = cr.right; g_nkm_H = cr.bottom;

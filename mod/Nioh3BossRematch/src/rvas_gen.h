@@ -99,6 +99,7 @@ constexpr Def kDefs[] = {
     {0x681E9C, kCode, "48 83 EC 28 48 8B D1 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 0C 48 81 C1 D0 0B 00 00 E8 ??", 0, 0x0, 0, 0, 0, ""},  // bosslog.cpp
     {0x705B5D, kCode, "89 41 34 48 8B F9 48 8B 59 18 48 8B", 0, 0x0, 0, 0, 0, ""},  // rematch.cpp
     {0x70EEA8, kCode, "41 B9 D7 40 00 00 83 F9 02 74 61 83", 0, 0x0, 0, 0, 0, ""},  // bosslog.cpp
+    {0x74C128, kCode, "85 D2 0F 84 ?? ?? ?? ?? 48 8B C4 48 89 58 08 48 89 70 18 89 50 10 57 48 83 EC 30 8B", 0, 0x0, 0, 0, 0, ""},  // bosslog.cpp
     {0x74C27F, kCode, "E8 ?? ?? ?? ?? 48 85 C0 74 2A 8B 78", 0, 0x0, 0, 0, 0, ""},  // bosslog.cpp
     {0x74C2FC, kCode, "48 8B 81 E0 00 00 00 45 33 C0 48 85", 0, 0x0, 0, 0, 0, ""},  // bosslog.cpp
     {0x74C438, kCode, "E8 ?? ?? ?? ?? 4C 8B F8 48 83 F8 FF 74 D8 48 8B 0D ?? ?? ??", 0, 0x0, 0, 0, 0, ""},  // bosslog.cpp

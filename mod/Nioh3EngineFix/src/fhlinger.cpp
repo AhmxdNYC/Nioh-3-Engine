@@ -1,6 +1,7 @@
 // fhlinger.cpp - FileLinger ([Patches] FileLinger = 0 by default). Contract, game objects and hooks: fhlinger.h.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include "patch_defaults.h"
 #include <intrin.h>
 
 #include <atomic>
@@ -194,14 +195,14 @@ uint8_t* AllocNear(uintptr_t lo, uintptr_t hi, size_t size) {
 void Start(const StartInfo& info) {
     if (!info.log || !info.iniPath || !info.base) return;
     g_log = info.log;
-    const int want = (int)GetPrivateProfileIntW(L"Patches", L"FileLinger", 0, info.iniPath);
+    const int want = (int)patchdef::PatchIniInt(L"FileLinger", 0, info.iniPath);
     if (want != 1) return;
     if (!info.knownBuild) {
         g_log("FileLinger: not installed (unknown game build)");
         return;
     }
-    g_max = (int)GetPrivateProfileIntW(L"Patches", L"FileLingerMax", 32, info.iniPath);
-    g_free = (int)GetPrivateProfileIntW(L"Patches", L"FileLingerFree", 24, info.iniPath);
+    g_max = (int)patchdef::PatchIniInt(L"FileLingerMax", 32, info.iniPath);
+    g_free = (int)patchdef::PatchIniInt(L"FileLingerFree", 24, info.iniPath);
     if (g_max < 1) g_max = 1;
     if (g_max > kRing - 4) g_max = kRing - 4;
     if (g_free < 4) g_free = 4;

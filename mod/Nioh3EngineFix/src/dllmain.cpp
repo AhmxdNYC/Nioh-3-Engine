@@ -11,7 +11,9 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include "patch_defaults.h"
 #include "gamerva.h"
+#include "../../shared/pattern_skip.h"  // #159253: report line per feature skipped for a missing pattern
 #include <tlhelp32.h>
 #include <intrin.h>
 
@@ -44,6 +46,7 @@
 #include "titlegate.h"
 #include "osd.h"
 #include "fnprobe.h"
+#include "ossprobe.h"
 #include "mlprobe.h"
 #include "padlat.h"
 #include "tour.h"
@@ -87,6 +90,7 @@
 #include "hitchlog.h"
 #include "perfsnap.h"
 #include "crashupload.h"
+#include "shaderfile.h"
 #include "../../shared/known_build.h"
 
 #define MOD_NAME "Nioh3EngineFix"
@@ -156,7 +160,7 @@
 //   list cut inside SynUploadCbvTable (never leaves a slot on a block of the retired list); CBF ([Patches] CBF = 0, test only,
 //   live Tuning.CBF / CBF_QUEUE / CBMODE bits 32 + 64): CB ring staged in system memory, one batched copy per game submission
 //   into a VRAM ring the CBVs point at (cbvstage.cpp)
-#define MOD_VERSION "1.8.69"
+#define MOD_VERSION "1.8.70"
 
 // ---- symbols shared with caves.asm -----------------------------------------------------------------------------
 extern "C" {
@@ -560,6 +564,7 @@ struct Config {
 
 // OS-auto keys (ini value -1): resolved here, logged right after the version line (the log is not open yet).
 static std::string g_autoNote;
+static std::string g_migrateNote;  // #155425 "ini migrate: KEY 0->N" lines (patch_defaults.h)
 static bool IsWineHost() {
     HMODULE nt = GetModuleHandleW(L"ntdll.dll");
     return nt && GetProcAddress(nt, "wine_get_version") != nullptr;
@@ -568,7 +573,7 @@ Config LoadConfig() {
     Config c;
     std::wstring ini = SelfPathWithExt(L".ini");
     const wchar_t* f = ini.c_str();
-    auto I = [&](const wchar_t* sec, const wchar_t* key, int def) { return (int)GetPrivateProfileIntW(sec, key, def, f); };
+    auto I = [&](const wchar_t* sec, const wchar_t* key, int def) { return (int)patchdef::SecIniInt(sec, key, def, f); };
     // -1 = auto by OS (one ini for Windows and Proton): wineV under Wine/Proton, winV on native Windows
     const bool wineHost = IsWineHost();
     auto A = [&](const wchar_t* sec, const wchar_t* key, int def, int wineV, int winV, const char* why) {
@@ -655,6 +660,10 @@ Config LoadConfig() {
         if (GetPrivateProfileIntW(L"General", L"HoldKeyGap", 3, f) == 0) WritePrivateProfileStringW(L"General", L"HoldKeyGap", L"3", f);
         WritePrivateProfileStringW(L"Patches", L"HoldKeyGapDefaultV", L"1", f);
     }
+    // Shipped-on CPU fixes (#155425, cause #155410): inis from older versions carry explicit AABB/J1/LK/BPO/DQ/MA = 0. Flip those 0s
+    // to the shipped value once and stamp CpuFixDefaultV = 1 (same pattern as DSDefaultV); with the marker present a later manual 0
+    // sticks. Runs before any of the six keys is read (here and drawprep DQ). Logged after the version line.
+    g_migrateNote = patchdef::MigrateCpuFixDefaults(f);
     // KidstsCap (#102935, default 1 since v1.8.19): size the job pools for the CPUs the game may actually use. 1 = the process affinity
     // mask at boot, N >= 2 = treat the machine as N CPUs (rigs that set affinity after launch). Only when WorkerCap = 0
     // and the count is below the logical CPU count; becomes WorkerCap = max(6, count) because the engine's own pool base
@@ -745,7 +754,7 @@ Config LoadConfig() {
     // One-time versioned default (#96048): installs updated from <=1.8.13 keep the old shipped DS = 0 in their ini. Flip an
     // explicit 0 to 1 once, then stamp DSDefaultV = 1 so a later manual DS = 0 sticks.
     if (I(L"Patches", L"DSDefaultV", 0) < 1) {
-        if (GetPrivateProfileIntW(L"Patches", L"DS", 1, f) == 0) WritePrivateProfileStringW(L"Patches", L"DS", L"1", f);
+        if (patchdef::PatchIniInt(L"DS", 1, f) == 0) WritePrivateProfileStringW(L"Patches", L"DS", L"1", f);
         WritePrivateProfileStringW(L"Patches", L"DSDefaultV", L"1", f);
     }
     c.ds = I(L"Patches", L"DS", c.ds);
@@ -1071,6 +1080,11 @@ bool Resolve(const gen::Site& s, const std::vector<Range>& ranges, bool known, I
     int n = FindPattern(p, ranges, &first);
     if (n != 1) {
         Log("  %-4s pattern %s (skipped)", s.id, n == 0 ? "NOT FOUND (other mod / different build?)" : "NOT UNIQUE");
+        if (n == 0) {  // #159253: the group turns off; one line in the Report text (feature = patches.json group + site id)
+            char f[96];
+            snprintf(f, sizeof f, "EngineFix %s (site %s)", s.group, s.id);
+            PSkip_NoteGroup(f, s.group);
+        }
         return false;
     }
     uint8_t* a = first + s.offset;
@@ -1708,7 +1722,9 @@ DWORD WINAPI Worker(LPVOID) {
     }
     Log(MOD_NAME " " MOD_VERSION " (built " __DATE__ ") - native port of the live-tested Nioh 3 engine patches");
     Log("OS: %s; ini keys set to -1 (auto) resolve by OS%s", IsWineHost() ? "Proton/Wine" : "native Windows", g_autoNote.empty() ? " - none are -1 in this ini" : ":");
+    for (const auto& o : shaderfile::Results()) Log("%s", o.line.c_str());
     for (size_t p = 0, q; p < g_autoNote.size(); p = q + 1) { q = g_autoNote.find('\n', p); if (q == std::string::npos) q = g_autoNote.size(); Log("%s", g_autoNote.substr(p, q - p).c_str()); }
+    for (size_t p = 0, q; p < g_migrateNote.size(); p = q + 1) { q = g_migrateNote.find('\n', p); if (q == std::string::npos) q = g_migrateNote.size(); Log("%s", g_migrateNote.substr(p, q - p).c_str()); }
     if (!cfg.enabled) { Log("disabled in ini ([General] Enabled=0)"); return 0; }
 
     // one instance per process (e.g. both an ASI loader and Nioh3ModLoader present)
@@ -1753,7 +1769,8 @@ DWORD WINAPI Worker(LPVOID) {
         pi.log = &Log;
         std::wstring psoIni = SelfPathWithExt(L".ini");
         pi.iniPath = psoIni.c_str();
-        // 1.7.31 PJ (psojournal.h, [Patches] PJ = 0): PSO journal + title-screen prewarm; psoswap reports the device
+        // 1.7.31 PJ (psojournal.h, [Patches] PJ = 1 shipped, 0 = off even with PJH = 1): PSO journal + title-screen prewarm;
+        // psoswap reports the device
         pj::StartInfo ji;
         ji.log = &Log;
         ji.iniPath = psoIni.c_str();
@@ -1845,7 +1862,7 @@ DWORD WINAPI Worker(LPVOID) {
     // 1.7.44 AS (asyncslots.cpp): engine async slots added before the renderer init (slot 0 = the AS0 byte + 11 / 12 table bytes)
     static asyncslots::BootCfg asBoot;  // read again by asyncslots::Start after decryption
     bool asPending = known && asyncslots::BootWanted(SelfPathWithExt(L".ini").c_str(), asBoot, &Log);
-    if (!known && GetPrivateProfileIntW(L"Patches", L"AS", 0, SelfPathWithExt(L".ini").c_str()))
+    if (!known && patchdef::PatchIniInt(L"AS", 0, SelfPathWithExt(L".ini").c_str()))
         Log("AS: skipped on an unknown build (it has to be written before the renderer initialises)");
     if (as0Pending && asPending && (asBoot.want & 1u)) {
         as0Pending = false;
@@ -3371,7 +3388,7 @@ DWORD WINAPI Worker(LPVOID) {
                 {menu::kExpDQ, L"DQ", drawprep::DqSwitch()}, {menu::kExpP1E7, L"P1E7", drawprep::P1e7Switch()},
                 {menu::kExpW1B, L"W1B", drawprep::W1bSwitch()}, {menu::kExpRPA, L"RPA", drawprep::RpaSwitch()}};  // 1.7.42
             for (const auto& r : dpRows) {
-                mh.exp[r.e].ini = GetPrivateProfileIntW(L"Patches", r.key, 0, iniPath.c_str()) ? 1 : 0;
+                mh.exp[r.e].ini = patchdef::PatchIniInt(r.key, 0, iniPath.c_str()) ? 1 : 0;
                 mh.exp[r.e].applied = r.sw != nullptr;
                 mh.exp[r.e].enable = r.sw;
             }
@@ -3387,8 +3404,8 @@ DWORD WINAPI Worker(LPVOID) {
             mh.exp[menu::kExpAS].applied = asyncslots::Switch() != nullptr;
             mh.exp[menu::kExpAS].enable = asyncslots::Switch();
         }
-        {  // PJH (psojournal.h, [Patches] PJH = 0): live switch of the PSO hand-over (pj::Start ran with psoswap, above)
-            mh.exp[menu::kExpPJH].ini = GetPrivateProfileIntW(L"Patches", L"PJH", 0, iniPath.c_str()) == 1 ? 1 : 0;
+        {  // PJH (psojournal.h, [Patches] PJH = 1): live switch of the PSO hand-over (pj::Start ran with psoswap, above)
+            mh.exp[menu::kExpPJH].ini = patchdef::PatchIniInt(L"PJH", 1, iniPath.c_str()) == 1 ? 1 : 0;
             mh.exp[menu::kExpPJH].applied = pj::HandoverSwitch() != nullptr;
             mh.exp[menu::kExpPJH].enable = pj::HandoverSwitch();
         }
@@ -3398,17 +3415,17 @@ DWORD WINAPI Worker(LPVOID) {
             ti.iniPath = iniPath.c_str();
             ti.base = reinterpret_cast<uintptr_t>(g_base);
             timerres::Start(ti);
-            mh.exp[menu::kExpTR].ini = GetPrivateProfileIntW(L"Patches", L"TR", 0, iniPath.c_str()) == 1 ? 1 : 0;
+            mh.exp[menu::kExpTR].ini = patchdef::PatchIniInt(L"TR", 0, iniPath.c_str()) == 1 ? 1 : 0;
             mh.exp[menu::kExpTR].applied = timerres::Switch() != nullptr;
             mh.exp[menu::kExpTR].enable = timerres::Switch();
         }
         {  // 1.7.49 same-look package rows (samelook.cpp): VSMA + the four update-rate knobs
             const struct { int e; int ini; volatile uint32_t* sw; } rows[] = {
                 {menu::kExpVSMA, samelook::VsmaIni(), samelook::VsmaSwitch()},
-                {menu::kExpLPVR, (int)GetPrivateProfileIntW(L"Patches", L"LPVR", 0, iniPath.c_str()), samelook::KnobSwitch(samelook::kLpv)},
-                {menu::kExpSKYR, (int)GetPrivateProfileIntW(L"Patches", L"SKYR", 0, iniPath.c_str()), samelook::KnobSwitch(samelook::kSky)},
-                {menu::kExpFOGT, (int)GetPrivateProfileIntW(L"Patches", L"FOGT", 0, iniPath.c_str()), samelook::KnobSwitch(samelook::kFogT)},
-                {menu::kExpCLDR, (int)GetPrivateProfileIntW(L"Patches", L"CLDR", 0, iniPath.c_str()), samelook::KnobSwitch(samelook::kCloud)},
+                {menu::kExpLPVR, (int)patchdef::PatchIniInt(L"LPVR", 0, iniPath.c_str()), samelook::KnobSwitch(samelook::kLpv)},
+                {menu::kExpSKYR, (int)patchdef::PatchIniInt(L"SKYR", 0, iniPath.c_str()), samelook::KnobSwitch(samelook::kSky)},
+                {menu::kExpFOGT, (int)patchdef::PatchIniInt(L"FOGT", 0, iniPath.c_str()), samelook::KnobSwitch(samelook::kFogT)},
+                {menu::kExpCLDR, (int)patchdef::PatchIniInt(L"CLDR", 0, iniPath.c_str()), samelook::KnobSwitch(samelook::kCloud)},
             };
             for (const auto& r : rows) {
                 mh.exp[r.e].ini = r.ini == 1 ? 1 : 0;
@@ -3460,10 +3477,10 @@ DWORD WINAPI Worker(LPVOID) {
             cbi.base = reinterpret_cast<uintptr_t>(g_base);
             cbi.knownBuild = known;
             cbvupload::Start(cbi);
-            mh.exp[menu::kExpPCM].ini = GetPrivateProfileIntW(L"Patches", L"PCM", 0, iniPath.c_str()) == 1 ? 1 : 0;
+            mh.exp[menu::kExpPCM].ini = patchdef::PatchIniInt(L"PCM", 0, iniPath.c_str()) == 1 ? 1 : 0;
             mh.exp[menu::kExpPCM].applied = psomemo::Switch() != nullptr;
             mh.exp[menu::kExpPCM].enable = psomemo::Switch();
-            mh.exp[menu::kExpRTP].ini = GetPrivateProfileIntW(L"Patches", L"RTP", 0, iniPath.c_str()) == 1 ? 1 : 0;
+            mh.exp[menu::kExpRTP].ini = patchdef::PatchIniInt(L"RTP", 0, iniPath.c_str()) == 1 ? 1 : 0;
             mh.exp[menu::kExpRTP].applied = thrsched::RtpSwitch() != nullptr;
             mh.exp[menu::kExpRTP].enable = thrsched::RtpSwitch();
         }
@@ -3609,6 +3626,15 @@ DWORD WINAPI Worker(LPVOID) {
             fi.base = reinterpret_cast<uintptr_t>(g_base);
             fi.knownBuild = known;
             fnprobe::Start(fi);
+        }
+        {  // OSS probe (ossprobe.cpp, [Debug] OctreeProbe/StreamPumpProbe/SaveSnapProbe = 0 by default; #152382/#152387/#152396)
+            ossprobe::StartInfo oi;
+            oi.log = &Log;
+            oi.iniPath = iniPath.c_str();
+            oi.base = reinterpret_cast<uintptr_t>(g_base);
+            oi.knownBuild = known;
+            oi.gameFrames = &osd::GameFrames;
+            ossprobe::Start(oi);
         }
         {  // VirtualPad / KeepRunningUnfocused (vpad.cpp, [Debug] both 0 by default; notes\virtual-input.md). Before padlat /
            // osd: our XInputGetState IAT hook then sits innermost, the mod menu and PadLatency see the virtual pad like a real one
@@ -4096,6 +4122,7 @@ BOOL APIENTRY DllMain(HMODULE mod, DWORD reason, LPVOID) {
         g_self = mod;
         DisableThreadLibraryCalls(mod);
         if (!HostIsNioh3()) return TRUE;  // loaded into something else: do nothing
+        shaderfile::RunAtStartup(mod);   // #165259 ShaderFiles: before the game opens shader_dx12 (lines logged by Worker)
         if (HANDLE h = CreateThread(nullptr, 0, Worker, nullptr, 0, nullptr)) CloseHandle(h);
     }
     return TRUE;

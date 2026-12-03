@@ -33,6 +33,15 @@
    ]
   },
   {
+   "rva": "0x46594",
+   "kind": "code",
+   "pattern": "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 07 8B 80 14 06 00 00 C3 E9",
+   "offset": 0,
+   "used_in": [
+    "aitimer120.cpp"
+   ]
+  },
+  {
    "rva": "0x48B9C",
    "kind": "code",
    "pattern": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 33 DB 44 8B C2 48 8B C1",
@@ -213,6 +222,33 @@
    ]
   },
   {
+   "rva": "0x118648",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 4C 8D 44 24 40 48 8B D3 48 8B CF E8 ?? ?? ?? ?? 4C 8D 44 24 40 48 8B D3 48 8B CF E8 ?? ?? ?? ?? 33 DB 3B AF 54 08 00",
+   "offset": 0,
+   "used_in": [
+    "cbvupload.cpp"
+   ]
+  },
+  {
+   "rva": "0x118798",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 4C 8D 44 24 30 48 8B D3 48 8B CF E8 ?? ?? ?? ?? 4C 8D 44 24 30 48 8B D3 48 8B CF E8 ?? ?? ?? ?? 3B B7 54 08 00 00 74",
+   "offset": 0,
+   "used_in": [
+    "cbvupload.cpp"
+   ]
+  },
+  {
+   "rva": "0x118C10",
+   "kind": "code",
+   "pattern": "48 89 5C 24 18 48 89 54 24 10 55 56 57 41 54 41 55 41 56 41 57 48 83 EC 30 48 8B F9",
+   "offset": 0,
+   "used_in": [
+    "cbvupload.cpp"
+   ]
+  },
+  {
    "rva": "0x118E19",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 83 A4 9F 70 0B 00 00",
@@ -375,6 +411,15 @@
    ]
   },
   {
+   "rva": "0x20E8F8",
+   "kind": "code",
+   "pattern": "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 04 8A 40 1E C3 C3 CC CC CC",
+   "offset": 0,
+   "used_in": [
+    "groupthink120.cpp"
+   ]
+  },
+  {
    "rva": "0x2477D4",
    "kind": "code",
    "pattern": "68 AB 69 03 EB E7 CC CC 41 BA 02 00 00 00 48 8D 41 10 4C 8B",
@@ -408,6 +453,114 @@
    "offset": 0,
    "used_in": [
     "frameoverlap.cpp"
+   ]
+  },
+  {
+   "rva": "0x274636",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? F3 0F 10 3D ?? ?? ?? ?? 0F 57 F6 44 8B C0 F3",
+   "offset": 0,
+   "used_in": [
+    "aitimer120.cpp"
+   ]
+  },
+  {
+   "rva": "0x274878",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 44 8B C0 0F 57 D2 F3 49 0F 2A D0 41 0F 2E D5",
+   "offset": 0,
+   "used_in": [
+    "aitimer120.cpp"
+   ]
+  },
+  {
+   "rva": "0x27D052",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 44 8B C0 0F 57 C9 F3 49 0F 2A C8 0F 2E CE 7A 06 75 04 41 0F 28 C8 F3",
+   "offset": 0,
+   "used_in": [
+    "aitimer120.cpp"
+   ]
+  },
+  {
+   "rva": "0x27D0A2",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 44 8B C0 0F 57 D2 F3 49 0F 2A D0 0F 2E D6 7A 06 75 04 41 0F 28 D0 0F 28 C7 F3 0F 5E C2 F3 0F 5C C8 EB 0A 44 88 B7 6C",
+   "offset": 0,
+   "used_in": [
+    "aitimer120.cpp"
+   ]
+  },
+  {
+   "rva": "0x27D0E9",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 44 8B C0 0F 57 D2 F3 49 0F 2A D0 0F 2E D6 7A 06 75 04 41 0F 28 D0 0F 28 C7 F3 0F 5E C2 F3 0F 5C C8 EB 03 0F 57 C9 F3",
+   "offset": 0,
+   "used_in": [
+    "aitimer120.cpp"
+   ]
+  },
+  {
+   "rva": "0x27D5F7",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 44 8B C0 0F 57 C9 F3 49 0F 2A C8 0F 2E CE 7A 06 75 04 41 0F 28 C8 0F",
+   "offset": 0,
+   "used_in": [
+    "aitimer120.cpp"
+   ]
+  },
+  {
+   "rva": "0x27EB8D",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 84 C0 74 52 E8 ?? ?? ?? ?? 0F 28 F0 8B 83 A4",
+   "offset": 0,
+   "used_in": [
+    "aitimer120.cpp"
+   ]
+  },
+  {
+   "rva": "0x27EB96",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 0F 28 F0 8B 83 A4 08",
+   "offset": 0,
+   "used_in": [
+    "aitimer120.cpp"
+   ]
+  },
+  {
+   "rva": "0x27EC0F",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 0F 28 C8 49 8B C9 E8 ?? ?? ?? ?? 48 89 BB DC",
+   "offset": 0,
+   "used_in": [
+    "aitimer120.cpp"
+   ]
+  },
+  {
+   "rva": "0x27EC26",
+   "kind": "code",
+   "pattern": "48 8B 5C 24 40 0F 28 74 24 20 48 83 C4 30 5F C3 CC CC 48 83 EC 28 F3 0F 10 81 E8 08",
+   "offset": 0,
+   "used_in": [
+    "aitimer120.cpp"
+   ]
+  },
+  {
+   "rva": "0x27EC38",
+   "kind": "code",
+   "pattern": "48 83 EC 28 F3 0F 10 81 E8 08 00 00",
+   "offset": 0,
+   "used_in": [
+    "aitimer120.cpp"
+   ]
+  },
+  {
+   "rva": "0x27EC74",
+   "kind": "code",
+   "pattern": "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 48 85 C0 74 33 80 78 1D 00",
+   "offset": 0,
+   "used_in": [
+    "aitimer120.cpp"
    ]
   },
   {
@@ -1036,6 +1189,15 @@
    "offset": 0,
    "used_in": [
     "padguard.cpp"
+   ]
+  },
+  {
+   "rva": "0x486BE0",
+   "kind": "code",
+   "pattern": "48 8B 81 B0 03 00 00 48 85 C0 74 14 48 8B 40 50 48 85 C0 74 0B 83 B8 74 15 00 00 01",
+   "offset": 0,
+   "used_in": [
+    "aitimer120.cpp"
    ]
   },
   {
@@ -1806,6 +1968,33 @@
    ]
   },
   {
+   "rva": "0x23D8178",
+   "kind": "code",
+   "pattern": "48 81 EC 58 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 40 01 00 00 48 8B D1 48 8D 4C 24 30 E8 ?? ?? ?? ?? B9 01 00 00 00 E8 ?? ?? ?? ?? 8D 51 01 84",
+   "offset": 0,
+   "used_in": [
+    "groupthink120.cpp"
+   ]
+  },
+  {
+   "rva": "0x23D819E",
+   "kind": "code",
+   "pattern": "B9 01 00 00 00 E8 ?? ?? ?? ?? 8D 51",
+   "offset": 0,
+   "used_in": [
+    "groupthink120.cpp"
+   ]
+  },
+  {
+   "rva": "0x23D81A3",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 8D 51 01 84 C0 0F 45",
+   "offset": 0,
+   "used_in": [
+    "groupthink120.cpp"
+   ]
+  },
+  {
    "rva": "0x2978718",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 48 8B F0 8A 48 02 F3",
@@ -2224,6 +2413,7 @@
     "dllmain.cpp",
     "gpuprof.cpp",
     "memstats.cpp",
+    "osd.cpp",
     "pmode.cpp",
     "rebar.cpp",
     "replayprof.cpp"
@@ -2556,6 +2746,7 @@
    "addend": 0,
    "what": "mov rcx, qword ptr [rip + 0x469aa7e]",
    "used_in": [
+    "holdkeygap.cpp",
     "tour.cpp",
     "vpad.cpp"
    ]
@@ -2614,6 +2805,8 @@
    "addend": 0,
    "what": "mov rdx, qword ptr [rip + 0x4714761]",
    "used_in": [
+    "aitimer120.cpp",
+    "groupthink120.cpp",
     "jt.cpp",
     "loadonly.cpp",
     "loadstats.cpp",
@@ -2628,6 +2821,21 @@
     "titlegate_core.h",
     "tour.cpp",
     "vpad.cpp"
+   ]
+  },
+  {
+   "rva": "0x475A148",
+   "kind": "global",
+   "pattern": "48 8B 05 ?? ?? ?? ?? 45 33 C0 48 85 C0 74 0F 44 38 40 1E 74",
+   "offset": 0,
+   "anchor": "0x20D260",
+   "disp_off": 3,
+   "insn_len": 7,
+   "addend": 0,
+   "what": "mov rax, qword ptr [rip + 0x454cee1]",
+   "used_in": [
+    "aitimer120.cpp",
+    "groupthink120.cpp"
    ]
   },
   {

@@ -28,6 +28,7 @@
 #include "gamerva.h"
 #include "native_entry_gates_gen.h"
 #include "native_entry_waves_gen.h"
+#include "boss_realm_gen.h"  // TASK #163556: catalogue row -> a boss of it has a Dark Realm (tools/bossai/gen_boss_realm.py)
 #include "staged_start.h"
 #include "rematch_core.h"
 #include "transition_cover.h"
@@ -1892,10 +1893,12 @@ void ExecScrollGive() {
 }
 // #77374 DEV: the game's own key -> byte draw (10DBED0 calls these two with the key's first dword). No patch involved.
 int ScrollDrawByte(uint32_t seed) {
-    if (!F_EMAKIREQ || F_EMAKIREQ - g_img.base != 0x10DBED0) return -2;  // only on the build these RVAs were read from
+    // #158477: both draw functions are pattern-resolved (Grva), so no build-pinned check of F_EMAKIREQ is needed
+    const uint64_t tierFn = g_img.base + Grva(0x102BB60), byteFn = g_img.base + Grva(0x102B840);
+    if (!F_EMAKIREQ || tierFn == g_img.base || byteFn == g_img.base) return -2;  // a pattern not found on this build: draw nothing
     __try {
-        const uint8_t tier = ((uint8_t (*)(uint64_t, uint32_t))(g_img.base + 0x102BB60))(0, seed);
-        return ((uint8_t (*)(uint64_t, uint32_t, uint32_t))(g_img.base + 0x102B840))(0, seed, tier);
+        const uint8_t tier = ((uint8_t (*)(uint64_t, uint32_t))tierFn)(0, seed);
+        return ((uint8_t (*)(uint64_t, uint32_t, uint32_t))byteFn)(0, seed, tier);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return -1;
     }
@@ -3917,7 +3920,20 @@ int LeaveArena(const char* src) {
 // user #13265: the boss-fight toggles (death / finisher options of the Boss Rematch page) on their own page, reachable from Practice, Practice tools
 // and the Training Return gate. user #13262: the Return gate page adapts to the session mode (Nioh3Training_SessionMode).
 constexpr int uFightOpts = 908, kItFightOpts = -50  /* -49 = kItLeaveArena */;
+int PstDarkRealmItem();  // practice_stats_menu.h: the Dark Realm row id, 0 when Training has no Practice stats
+int PstBossHasRealm();   // practice_stats_menu.h: 1 = a live boss has a Dark Realm in its action data (Training autobind)
+// TASK #163556 (human #163541/#156988): the Dark Realm row only for a boss that has one. Same data rule as Training's fight-time
+// check (its own action data, actionsets column 5): the catalogue row's flag from boss_realm_gen.h, or the live boss of a running fight.
+int RowRealmItem(int row) {
+    const int dr = PstDarkRealmItem();
+    return dr && row >= 0 && (size_t)row < g_rows.size() && BossRealmOf(g_rows[(size_t)row].id) == 1 ? dr : 0;
+}
+int FightRealmItem() {
+    if (const int dr = RowRealmItem(g_fightRow)) return dr;
+    return g_fightRow >= 0 && PstBossHasRealm() == 1 ? PstDarkRealmItem() : 0;
+}
 template <class Add> void AddBossFightItems(Add&& add) {  // shared by Boss Rematch, Boss fight settings and the Rematch Return gate
+    if (const int dr = FightRealmItem()) add(dr);  // human #156969/#156988: Dark Realm whole fight, only while the fight's boss has one
     if (TrainingExport("Nioh3Training_SetDeathCfg")) { add(kItDeathCut); add(kItDeathBlow); add(kItDeathLoot); }
     /* #13229: auto retry always on, row removed */
     if (LvSyncSupported()) add(kItLevelSync);
@@ -3925,7 +3941,7 @@ template <class Add> void AddBossFightItems(Add&& add) {  // shared by Boss Rema
     if (TrainingExport("Nioh3Training_SetTuning")) { add(kItFinT); add(kItHp0W); }
 }
 bool BossFightItemsAvailable() {
-    return LvSyncSupported() || TrainingExport("Nioh3Training_SetDeathCfg") || TrainingExport("Nioh3Training_SetNoFinisher") || TrainingExport("Nioh3Training_SetTuning");
+    return FightRealmItem() != 0 || LvSyncSupported() || TrainingExport("Nioh3Training_SetDeathCfg") || TrainingExport("Nioh3Training_SetNoFinisher") || TrainingExport("Nioh3Training_SetTuning");
 }
 int GateMode() {  // 0 = unknown / no session (old 2-option page), 1 = Boss Rematch fight, 2 = Training
     using Fn = int (*)();
@@ -4686,6 +4702,7 @@ int ItemsBase(int* out, int cap) {
     if (g_uiPages.page == uActions) {
         if (g_uiBoss >= 0 && (size_t)g_uiBoss < g_rows.size()) {
             if (RowStaged(g_uiBoss, nullptr, nullptr, nullptr)) add(kItStagedStart);
+            if (const int dr = RowRealmItem(g_uiBoss)) add(dr);  // TASK #163556: set Dark Realm for THIS boss before Fight now (only if it has one)
             add(kItFight + g_uiBoss);
             add(kItArenaTrain + g_uiBoss);  // human #107514
             add(kItBossTrainHere + g_uiBoss);
@@ -4898,8 +4915,8 @@ bool Prepare() {
         g_saveWrite = (SaveWriteFn)saveOrig;
         g_backupWrite = (BackupWriteFn)(backupOrig ? backupOrig : backupOrig2);
         uint8_t head[4] = {};
-        uint8_t* autosave = (uint8_t*)(g_img.base + 0x5B635C);
-        if (Copy(head, (uint64_t)autosave, 4) && head[0] == 0x48 && head[1] == 0x83 && head[2] == 0xEC && head[3] == 0x28)
+        uint8_t* autosave = (uint8_t*)(g_img.base + Grva(0x5B635C));
+        if (autosave != (uint8_t*)g_img.base && Copy(head, (uint64_t)autosave, 4) && head[0] == 0x48 && head[1] == 0x83 && head[2] == 0xEC && head[3] == 0x28)
             g_autoSave = (AutosaveFn)autosave;
         else Log("Rematch: resume hold has no autosave (prologue mismatch at +5B635C)");
         if (!g_saveWrite || !g_backupWrite) Log("Rematch: resume hold is incomplete (a save writer was not hooked)");
@@ -6950,6 +6967,8 @@ void Command(const char* line, char* reply, size_t n) {
                          g_status[i].load(), g_scanGen.load(), g_rows[i].fightStart, g_rows[i].fightConf[0] ? g_rows[i].fightConf : "-", g_rows[i].fightDist);
                 const size_t k = strlen(reply);
                 snprintf(reply + k, n - k, " arena=%d atfight=%d arenaconf=%s", g_rows[i].arenaOk, g_rows[i].atFight, g_rows[i].arenaConf[0] ? g_rows[i].arenaConf : "-");
+                const size_t k2 = strlen(reply);  // TASK #163556: the row's Dark Realm flag and whether its Boss Match page lists the Dark Realm row
+                snprintf(reply + k2, n - k2, " realm=%d realmrow=%d", BossRealmOf(g_rows[i].id), RowRealmItem((int)i) != 0);
                 return;
             }
         snprintf(reply, n, "error no row %s", arg);

@@ -113,6 +113,20 @@ static void AbTick(void) {
     }
 }
 
+// human #156969/#156988: does this live boss's own action data have a Dark Realm enter event (tools/gen_actionsets.py col 5)?
+// 1 = a block bound to a file with realm 1; 0 = binding final and no bound file has it; -1 = not bound yet / autobind off.
+static int AbActorRealm(uint64_t actor) {
+    if (!g_cfg_ab || g_ab_state != 1 || !actor) return -1;
+    for (int i = 0; i < META_ACTORS; ++i) if (g_abs[i].a == actor) {
+        int any = 0;
+        for (int k = 0; k < g_abs[i].nblk; ++k) {
+            const int f = g_abs[i].blk[k].file >= 0 ? g_abs[i].blk[k].file : g_abs[i].blk[k].cfile;
+            if (f >= 0 && f < g_ab.n) { any = 1; if (g_ab.f[f].realm) return 1; }
+        }
+        return g_abs[i].done && any ? 0 : -1;
+    }
+    return -1;
+}
 // Called only by the game-thread meter feed. Spawn index and Training slot are different namespaces.
 static int FmHumanBoss(uint64_t actor,uint32_t chr) {
     if(!g_cfg_ab || g_ab_state!=1 || !actor) return 0;

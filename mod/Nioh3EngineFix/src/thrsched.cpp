@@ -3,6 +3,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include "patch_defaults.h"
 #include <tlhelp32.h>
 #include <intrin.h>
 
@@ -32,7 +33,13 @@ unsigned long (*g_presentTid)() = nullptr;
 using NtQsiFn = LONG(NTAPI*)(ULONG, PVOID, ULONG, PULONG);
 using NtQitFn = LONG(NTAPI*)(HANDLE, ULONG, PVOID, ULONG, PULONG);
 using GetDescFn = HRESULT(WINAPI*)(HANDLE, PWSTR*);
+// CPU-set queries are optional (Windows 10+). Wine/Proton 11 does not export GetThreadSelectedCpuSets /
+// GetProcessDefaultCpuSets at all: a static import binds to Wine's stub thunk, which raises EXCEPTION_WINE_STUB
+// (0x80000100) on the first call; the game's fatal handler turned that into "Fatal error 0x80000100" at the first TSTATE
+// report (#157262). Resolved at run time instead; nullptr = the OS has no CPU sets, reported as such.
+using GetCpuSetsFn = BOOL(WINAPI*)(HANDLE, PULONG, ULONG, PULONG);
 NtQsiFn g_ntQsi = nullptr;
+GetCpuSetsFn g_getThrSets = nullptr, g_getProcSets = nullptr;
 NtQitFn g_ntQit = nullptr;
 GetDescFn g_getDesc = nullptr;
 
@@ -154,12 +161,40 @@ uint32_t g_snaps = 0;
 std::vector<uint32_t> g_costUs;
 uint64_t g_proc0 = 0, g_proc1 = 0;
 bool g_procSeen = false;
+// Wine/Proton fills SYSTEM_THREAD_INFORMATION with CPU times and priority only: ThreadState, WaitReason and
+// ContextSwitches are always 0 (state 0 = Initialized) for every thread (Proton 11 probe, tests/thrsched_wine_test.cpp).
+// Counting those zeros put every thread in "other 100 %" (#157262). A real Windows snapshot always has threads in
+// Waiting / Running, so: no snapshot in the window with any thread state != 0 = the OS does not report states, and the
+// state columns are printed as n/a (CPU % stays: kernel + user times are real on both).
+uint32_t g_stateSnaps = 0;  // snapshots in this window where at least one of our threads had a state != 0
+bool g_cswSeen = false;     // any of our threads had a non-zero context-switch count in this window
 DWORD g_selfTid = 0;
+
+#ifdef THRSCHED_TEST_HOOKS
+bool g_simWine = false;
+// Proton 11's answer (tests/thrsched_wine_test.cpp, probe 2026-12-01): state, wait reason and context switches 0 for every thread.
+void WineShape(uint8_t* p) {
+    for (;;) {
+        uint32_t nt, next;
+        memcpy(&nt, p + kPiThreads, 4);
+        for (uint32_t i = 0; i < nt; ++i) {
+            uint8_t* t = p + kPiSize + (size_t)i * kTiSize;
+            memset(t + kTiCsw, 0, 12);  // ContextSwitches, ThreadState, WaitReason
+        }
+        memcpy(&next, p + kPiNext, 4);
+        if (!next) return;
+        p += next;
+    }
+}
+#endif
 
 bool Snapshot() {
     ULONG need = 0;
     for (int tries = 0; tries < 4; ++tries) {
         const LONG st = g_ntQsi(5 /*SystemProcessInformation*/, g_buf.data(), (ULONG)g_buf.size(), &need);
+#ifdef THRSCHED_TEST_HOOKS
+        if (st >= 0 && g_simWine) WineShape(g_buf.data());
+#endif
         if (st >= 0) return true;
         if (st != (LONG)0xC0000004 /*STATUS_INFO_LENGTH_MISMATCH*/) return false;
         g_buf.resize(std::max<size_t>(need + 256 * 1024, g_buf.size() * 2));
@@ -185,6 +220,7 @@ void Ingest() {
                 g_procSeen = true;
             }
             const uint8_t* t = p + kPiSize;
+            bool anyState = false;
             for (uint32_t i = 0; i < nt; ++i, t += kTiSize) {
                 uintptr_t tid64;
                 memcpy(&tid64, t + kTiTid, 8);
@@ -211,9 +247,12 @@ void Ingest() {
                 r.csw1 = csw;
                 ++r.n[BucketOf(st, rs)];
                 ++r.seen;
+                if (st != 0) anyState = true;
+                if (csw) g_cswSeen = true;
                 r.prio = pr;
                 r.basePrio = bp;
             }
+            if (anyState) ++g_stateSnaps;
             return;
         }
         uint32_t next;
@@ -248,11 +287,21 @@ void AddRow(Row& g, const Thr& r, double secs) {
     ++g.threads;
 }
 
+bool StatesReported() { return g_stateSnaps > 0; }
+
 void LogThread(const char* label, DWORD tid, const Thr& r, double secs) {
     Row x;
     AddRow(x, r, secs);
     char st[96];
     FormatStart(r.start, st, sizeof st);
+    if (!StatesReported()) {
+        char csw[24];
+        if (g_cswSeen) snprintf(csw, sizeof csw, "%6.0f/s", x.csw);
+        else snprintf(csw, sizeof csw, "n/a");
+        TLOG("TSTATE  %-30s %6lu | cpu %5.1f %% | run/READY/sleep/wait n/a (no thread states from the OS) | csw %s | prio %d/%d | start %s",
+             label, (unsigned long)tid, 100 * x.cpu, csw, r.prio, r.basePrio, st);
+        return;
+    }
     TLOG("TSTATE  %-30s %6lu | cpu %5.1f %% | run %5.1f | READY %5.1f (preempt %4.1f) | sleep %5.1f | wait %5.1f | susp %4.1f | other %4.1f | "
          "csw %6.0f/s | prio %d/%d | start %s",
          label, (unsigned long)tid, 100 * x.cpu, 100 * x.sh[kRun], 100 * (x.sh[kReadyPre] + x.sh[kReadyWake]), 100 * x.sh[kReadyPre],
@@ -263,10 +312,11 @@ void LogCpuSets(DWORD tid, const char* label) {
     HANDLE h = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, tid);
     if (!h) return;
     ULONG ids[64] = {}, cnt = 0;
-    const BOOL ok = GetThreadSelectedCpuSets(h, ids, 64, &cnt);
+    const BOOL ok = g_getThrSets ? g_getThrSets(h, ids, 64, &cnt) : FALSE;
     PROCESSOR_NUMBER ideal{};
     const BOOL okI = GetThreadIdealProcessorEx(h, &ideal);
     char sets[200] = "none (any CPU)";
+    if (!g_getThrSets) snprintf(sets, sizeof sets, "n/a (the OS has no GetThreadSelectedCpuSets)");
     if (ok && cnt) {
         int o = snprintf(sets, sizeof sets, "%lu:", cnt);
         for (ULONG i = 0; i < cnt && i < 16 && o < (int)sizeof sets - 8; ++i) o += snprintf(sets + o, sizeof sets - o, " %lu", ids[i]);
@@ -275,17 +325,24 @@ void LogCpuSets(DWORD tid, const char* label) {
     CloseHandle(h);
 }
 
-void Report(double secs, const std::vector<uint32_t>& cost) {
+// System busy share since the previous call (-1 on the first call / when GetSystemTimes fails). CensusThread primes it at
+// the census start, so the first report has a real value too (it printed "system -1.0 %" before).
+uint64_t g_sysI = 0, g_sysK = 0, g_sysU = 0;
+bool g_sysSeen = false;
+double SysBusy() {
     FILETIME fi, fk, fu;
-    static uint64_t sI = 0, sK = 0, sU = 0;
-    static bool sSys = false;
     double sysBusy = -1;
     if (GetSystemTimes(&fi, &fk, &fu)) {
         auto Q = [](const FILETIME& f) { return ((uint64_t)f.dwHighDateTime << 32) | f.dwLowDateTime; };
         const uint64_t i = Q(fi), k = Q(fk), u = Q(fu);
-        if (sSys && (k + u) > (sK + sU)) sysBusy = 1.0 - (double)(i - sI) / (double)((k - sK) + (u - sU));  // kernel time includes idle
-        sI = i; sK = k; sU = u; sSys = true;
+        if (g_sysSeen && (k + u) > (g_sysK + g_sysU)) sysBusy = 1.0 - (double)(i - g_sysI) / (double)((k - g_sysK) + (u - g_sysU));  // kernel time includes idle
+        g_sysI = i; g_sysK = k; g_sysU = u; g_sysSeen = true;
     }
+    return sysBusy;
+}
+
+void Report(double secs, const std::vector<uint32_t>& cost) {
+    const double sysBusy = SysBusy();
     const DWORD ncpu = GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
     std::vector<uint32_t> c = cost;
     std::sort(c.begin(), c.end());
@@ -302,10 +359,17 @@ void Report(double secs, const std::vector<uint32_t>& cost) {
         AddRow(roles[role], r, secs);
         if (r.seen) readySum += (double)(r.n[kReadyPre] + r.n[kReadyWake]) / (double)std::max(1u, g_snaps);
     }
+    char readyTxt[48];
+    if (StatesReported()) snprintf(readyTxt, sizeof readyTxt, "%.2f thread-equivalents", readySum);
+    else snprintf(readyTxt, sizeof readyTxt, "n/a");
     TLOG("TSTATE: window %.0f s, %u snapshots (every %d us, cost p50 %u us max %u us, %zu KB) | CPU: system %.1f %% of %lu logical (%.2f busy), "
-         "game process %.2f cores | game threads runnable without a CPU (READY): %.2f thread-equivalents | present tid %lu",
+         "game process %.2f cores | game threads runnable without a CPU (READY): %s | present tid %lu",
          secs, g_snaps, g_cfg.us, p50, mx, g_buf.size() / 1024, sysBusy < 0 ? -1.0 : 100 * sysBusy, (unsigned long)ncpu, sysBusy < 0 ? -1.0 : sysBusy * ncpu,
-         (double)(g_proc1 - g_proc0) / 1e7 / secs, readySum, (unsigned long)ptid);
+         (double)(g_proc1 - g_proc0) / 1e7 / secs, readyTxt, (unsigned long)ptid);
+    if (!StatesReported())
+        TLOG("TSTATE: this OS reports no thread state, wait reason%s in its thread snapshot (every thread state 0, as on Wine/Proton): "
+             "per-thread CPU %% is real, the running / READY / wait shares are n/a",
+             g_cswSeen ? "" : " or context switches");
     TLOG("TSTATE  role / thread                     tid | cpu %% of one core | running %% | READY %% (preempted / quantum end) | Sleep %% | "
          "waiting on objects / condvars %% | suspended (SP) %% | other %% | context switches | priority cur/base | Win32 start");
     // critical threads, one row each (a role may have several threads, e.g. two named the same: all are shown)
@@ -345,6 +409,10 @@ void Report(double secs, const std::vector<uint32_t>& cost) {
     for (int role = kNumCritical; role < kNumRoles; ++role) {
         const Row& g = roles[role];
         if (!g.threads) continue;
+        if (!StatesReported()) {
+            TLOG("TSTATE group %-24s %3d threads | cpu %.2f cores | states n/a | csw %.0f/s", kRoleName[role], g.threads, g.cpu, g.csw);
+            continue;
+        }
         TLOG("TSTATE group %-24s %3d threads | cpu %.2f cores | running %.2f | READY %.2f (preempted %.2f) | Sleep %.2f | waiting %.2f | "
              "suspended %.2f | other %.2f thread-equivalents | csw %.0f/s",
              kRoleName[role], g.threads, g.cpu, g.sh[kRun], g.sh[kReadyPre] + g.sh[kReadyWake], g.sh[kReadyPre], g.sh[kSleep],
@@ -353,7 +421,7 @@ void Report(double secs, const std::vector<uint32_t>& cost) {
     if (!s_setsLogged) {
         HANDLE hp = GetCurrentProcess();
         ULONG cnt = 0;
-        const BOOL ok = GetProcessDefaultCpuSets(hp, nullptr, 0, &cnt);
+        const BOOL ok = g_getProcSets ? g_getProcSets(hp, nullptr, 0, &cnt) : FALSE;
         DWORD_PTR pm = 0, sm = 0;
         GetProcessAffinityMask(hp, &pm, &sm);
         int restricted = 0, total = 0;
@@ -363,11 +431,14 @@ void Report(double secs, const std::vector<uint32_t>& cost) {
             HANDLE h = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, kv.first);
             if (!h) continue;
             ULONG ids[64], n = 0;
-            if (GetThreadSelectedCpuSets(h, ids, 64, &n) && n) ++restricted;
+            if (g_getThrSets && g_getThrSets(h, ids, 64, &n) && n) ++restricted;
             CloseHandle(h);
         }
-        TLOG("TSTATE cpusets: process default CPU sets %lu (%s), process affinity %llX of %llX | KIDSTaskScheduler1+ with selected CPU sets: %d of %d",
-             cnt, ok ? "none = all CPUs" : "set", (unsigned long long)pm, (unsigned long long)sm, restricted, total);
+        if (!g_getProcSets || !g_getThrSets)
+            TLOG("TSTATE cpusets: n/a (the OS has no CPU-set API), process affinity %llX of %llX", (unsigned long long)pm, (unsigned long long)sm);
+        else
+            TLOG("TSTATE cpusets: process default CPU sets %lu (%s), process affinity %llX of %llX | KIDSTaskScheduler1+ with selected CPU sets: %d of %d",
+                 cnt, ok ? "none = all CPUs" : "set", (unsigned long long)pm, (unsigned long long)sm, restricted, total);
         s_setsLogged = true;
     }
 }
@@ -379,6 +450,7 @@ DWORD WINAPI CensusThread(LPVOID) {
     // ~16 ms snapshots there distorted the main thread's profile. HIGHEST so it samples on time when every core is busy.
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
     g_buf.resize(2 * 1024 * 1024);
+    SysBusy();  // baseline for the first report's system CPU
     HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, 0x00000002 /*HIGH_RESOLUTION*/, TIMER_ALL_ACCESS);
     TLOG("TSTATE: census every %d us (%s timer), report every %d s, top %d other threads, sampler at HIGHEST priority (not pinned)",
          g_cfg.us, timer ? "high-resolution" : "Sleep", g_cfg.sec, g_cfg.top);
@@ -416,6 +488,8 @@ DWORD WINAPI CensusThread(LPVOID) {
                 ++it;
             }
             g_snaps = 0;
+            g_stateSnaps = 0;
+            g_cswSeen = false;
             g_costUs.clear();
             g_procSeen = false;
             QueryPerformanceCounter(&t0);
@@ -1076,13 +1150,21 @@ void Start(const StartInfo& info) {
         auto nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(info.base + dos->e_lfanew);
         g_imgEnd = info.base + nt->OptionalHeader.SizeOfImage;
     }
-    auto I = [&](const wchar_t* sec, const wchar_t* key, int def) { return (int)GetPrivateProfileIntW(sec, key, def, info.iniPath); };
+    auto I = [&](const wchar_t* sec, const wchar_t* key, int def) { return (int)patchdef::SecIniInt(sec, key, def, info.iniPath); };
     HMODULE nt = GetModuleHandleW(L"ntdll.dll");
     HMODULE kb = GetModuleHandleW(L"kernelbase.dll"), k32 = GetModuleHandleW(L"kernel32.dll");
     g_ntQsi = nt ? reinterpret_cast<NtQsiFn>(GetProcAddress(nt, "NtQuerySystemInformation")) : nullptr;
     g_ntQit = nt ? reinterpret_cast<NtQitFn>(GetProcAddress(nt, "NtQueryInformationThread")) : nullptr;
     g_getDesc = reinterpret_cast<GetDescFn>(GetProcAddress(kb ? kb : k32, "GetThreadDescription"));
     if (!g_getDesc && k32) g_getDesc = reinterpret_cast<GetDescFn>(GetProcAddress(k32, "GetThreadDescription"));
+    for (HMODULE m : {kb, k32}) {
+        if (!m) continue;
+        if (!g_getThrSets) g_getThrSets = reinterpret_cast<GetCpuSetsFn>(GetProcAddress(m, "GetThreadSelectedCpuSets"));
+        if (!g_getProcSets) g_getProcSets = reinterpret_cast<GetCpuSetsFn>(GetProcAddress(m, "GetProcessDefaultCpuSets"));
+    }
+#ifdef THRSCHED_TEST_HOOKS
+    if (g_simWine) g_getThrSets = g_getProcSets = nullptr;  // Proton 11 exports neither
+#endif
 
     const int rtp = I(L"Patches", L"RTP", 0);
     if (rtp == 1 || rtp == 2) {
@@ -1114,7 +1196,7 @@ void Start(const StartInfo& info) {
     // One-time versioned default (#104185, same pattern as DSDefaultV): v1.8.18 wrote FileLoadPoll = 0. Flip an explicit 0 to 1
     // once and stamp FpwDefaultV = 1; with the marker present the key is never touched again (a later manual 0 sticks).
     if (I(L"Patches", L"FpwDefaultV", 0) < 1) {
-        if (GetPrivateProfileIntW(L"Patches", L"FileLoadPoll", 1, info.iniPath) == 0)
+        if (patchdef::PatchIniInt(L"FileLoadPoll", 1, info.iniPath) == 0)
             WritePrivateProfileStringW(L"Patches", L"FileLoadPoll", L"1", info.iniPath);
         WritePrivateProfileStringW(L"Patches", L"FpwDefaultV", L"1", info.iniPath);
     }
@@ -1184,6 +1266,12 @@ void FlpStatusLine(char* buf, unsigned n) {
         }
     }
 }
+
+#ifdef THRSCHED_TEST_HOOKS
+namespace test {
+void SimulateWine(bool on) { g_simWine = on; }
+}  // namespace test
+#endif
 
 volatile uint32_t* RtpSwitch() { return g_rtpInstalled ? &g_rtpSwitch : nullptr; }
 

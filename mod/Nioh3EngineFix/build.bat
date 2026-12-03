@@ -4,6 +4,15 @@ rem Finds a toolchain in this order: already on PATH (Developer prompt / CI), th
 rem ..\..\tools\msvc\setup_x64.bat (this PC), or Visual Studio / Build Tools via vswhere.
 setlocal
 cd /d "%~dp0"
+rem #162114 quiet gate: wait while a live fps measurement holds a measuring lock (uo quiet.py wait-lock; exit 11 after
+rem QG_LOCK_WAIT_MIN, default 120). QG_BUILD_NOWAIT=1 skips it (CI); no uo checkout or no py = no wait.
+if not defined UO_ROOT set "UO_ROOT=%USERPROFILE%\universal-optimizer"
+if "%QG_BUILD_NOWAIT%"=="1" goto :qgdone
+if not exist "%UO_ROOT%\tools\harness\quiet.py" goto :qgdone
+where py >nul 2>nul || goto :qgdone
+py -I "%UO_ROOT%\tools\harness\quiet.py" wait-lock
+if errorlevel 11 (echo ERROR: an fps measurement still holds the measuring lock - build not started & exit /b 11)
+:qgdone
 
 where cl >nul 2>nul && goto :have
 if exist "%~dp0..\..\tools\msvc\setup_x64.bat" (
@@ -24,6 +33,8 @@ where py >nul 2>nul && py -I tools\gen_header.py
 if errorlevel 1 (echo ERROR: gen_header.py failed & exit /b 1)
 where py >nul 2>nul && py -I tools\generate_menu_defaults.py --check
 if errorlevel 1 (echo ERROR: packaged menu defaults stale & exit /b 1)
+where py >nul 2>nul && py -I tools\generate_flip_keys.py --check
+if errorlevel 1 (echo ERROR: stale-ini flip keys differ from packaged-ini history - run tools\generate_flip_keys.py & exit /b 1)
 rem fixed game RVAs: rvas.json -> src\rvas_gen.h must be current; warn about any raw base + RVA left (tools\check_fixed_rvas.py)
 where py >nul 2>nul && py -I tools\gen_rvas.py --check
 if errorlevel 1 echo WARNING: rvas.json / rvas_gen.h out of date - run tools\gen_rvas.py with a decrypted dump
@@ -46,6 +57,11 @@ rem Preset startup persistence and VRS independence (no game/device).
 cl /nologo /EHsc /std:c++17 /W4 /Febuild\extraperf_menu_test.exe /Fobuild\extraperf_menu_test.obj tests\extraperf_menu_test.cpp || exit /b 1
 build\extraperf_menu_test.exe || exit /b 1
 
+rem #155425 stale-ini fix: missing [Patches] keys read as shipped, one-time CpuFixDefaultV flip of stale 0s (no game/device).
+if not exist build\ptsh mkdir build\ptsh
+cl /nologo /EHsc /std:c++17 /W4 /Febuild\stale_ini_migrate_test.exe /Fobuild\ptsh\ tests\stale_ini_migrate_test.cpp || exit /b 1
+build\stale_ini_migrate_test.exe "%~dp0." || exit /b 1
+
 rem PTS present-thread start guard (crash report #86): stock race crashes, guarded thread waits (no game/device).
 rem objs go to build\ptsh\ so tests that link build\*.obj do not pick up the harness main (#105462)
 if not exist build\ptsh mkdir build\ptsh
@@ -58,6 +74,12 @@ build\aitimer120_test.exe || exit /b 1
 rem GroupTimer120 (Groupthink timer count per real time at the 120 fps cap): stock values at full speed, 60 counts/s at any fps, thunk run in the game's value code (no game).
 cl /nologo /EHsc /std:c++17 /W4 /Febuild\groupthink120_test.exe /Fobuild\ptsh\ tests\groupthink120_test.cpp || exit /b 1
 build\groupthink120_test.exe || exit /b 1
+rem GridProbe/GridFast hook choice (#160086): GridFast = 1 hooks 0x4A2E00 without GridProbe.
+cl /nologo /EHsc /std:c++17 /W4 /Febuild\gridplan_test.exe /Fobuild\ptsh\ tests\gridplan_test.cpp || exit /b 1
+build\gridplan_test.exe || exit /b 1
+rem ShaderFiles swap / keep / restore rules on a fake game folder (#165259)
+cl /nologo /EHsc /std:c++17 /W4 /Febuild\shaderfile_test.exe /Fobuild\ptsh\ tests\shaderfile_test.cpp src\shaderfile.cpp || exit /b 1
+build\shaderfile_test.exe || exit /b 1
 
 rem VRS classification and command-list state regression tests (no game/device).
 cl /nologo /EHsc /std:c++17 /W4 /Febuild\vrs_menu_test.exe /Fobuild\vrs_menu_test.obj tests\vrs_menu_test.cpp || exit /b 1
@@ -154,6 +176,10 @@ cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DU
 rem FnProbe: live function probe ([Debug] FnProbe = 0 by default; notes\remaining-work.md 10.1)
 cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
    /Fobuild\fnprobe.obj src\fnprobe.cpp || exit /b 1
+rem OSS probe: Octree split / stream-in pump / save snapshot timers ([Debug] OctreeProbe/StreamPumpProbe/SaveSnapProbe = 0; #152382)
+cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
+   /Fobuild\ossprobe.obj src\ossprobe.cpp || exit /b 1
+ml64 /nologo /c /W3 /Fobuild\ossprobe_thunks.obj src\ossprobe.asm || exit /b 1
 rem PadLatency: controller input -> Present / GPU-done latency ([Debug] PadLatency = 0 by default; notes\pad-latency.md)
 cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
    /Fobuild\padlat.obj src\padlat.cpp || exit /b 1
@@ -217,6 +243,9 @@ cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DU
 rem SkipFx diagnostic skip list for the cost-vs-looks audit (skipfx.cpp; [Debug] SkipFx = 0; notes\cost-vs-looks.md)
 cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
    /Fobuild\skipfx.obj src\skipfx.cpp || exit /b 1
+rem SkipFx / XHALF stateless ini readers (skipfx_ini.cpp; psoswap reads IniWants; #159687)
+cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
+   /Fobuild\skipfx_ini.obj src\skipfx_ini.cpp || exit /b 1
 rem LiveCtl one-launch A/B control file (livectl.cpp; [Debug] LiveCtl = 0; notes\fast-testing.md)
 cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
    /Fobuild\livectl.obj src\livectl.cpp || exit /b 1
@@ -289,8 +318,15 @@ rem GH #133/#134 presenter role: a DLSS-G pacer thread (no game frame) must not 
 if not exist build\prt mkdir build\prt
 cl /nologo /EHsc /std:c++17 /W4 /Febuild\presenter_role_test.exe /Fobuild\prt\ tests\presenter_role_test.cpp || exit /b 1
 build\presenter_role_test.exe || exit /b 1
+rem #154769 FG rates: Ally/Proton FG proxy presents count as rendered frames; PC thread mode unchanged
+if not exist build\fgr mkdir build\fgr
+cl /nologo /EHsc /std:c++17 /W4 /Febuild\fgrates_test.exe /Fobuild\fgr\ tests\fgrates_test.cpp || exit /b 1
+build\fgrates_test.exe || exit /b 1
 rem version resource: CompanyName marks our mods for crashblame (#94704)
 rc /nologo /fo build\nioh3_version.res ..\shared\nioh3_version.rc || exit /b 1
+rem ShaderFiles (#165259): the embedded mod shader_dx12 files (shaderfile.rc) + the swap code
+rc /nologo /fo build\shaderfile.res src\shaderfile.rc || exit /b 1
+cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\shaderfile.obj src\shaderfile.cpp || exit /b 1
 rem automatic crash upload (crashupload.cpp; [Report] CrashUpload = 1, CrashUrl; bridge #64881)
 cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
    /Fobuild\crashupload.obj src\crashupload.cpp || exit /b 1
@@ -299,7 +335,7 @@ cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DU
    /Fobuild\inputlog.obj src\inputlog.cpp || exit /b 1
 link /nologo /DLL /OUT:bin\Nioh3EngineFix.asi /PDB:build\Nioh3EngineFix.pdb /DEBUG:FULL /OPT:REF /OPT:ICF ^
    /DYNAMICBASE /NXCOMPAT /MACHINE:X64 ^
-   build\fhlinger.obj build\updatecheck.obj build\gamerva.obj build\crashreport.obj build\crashblame.obj build\devremoved.obj build\nioh3_version.res build\crashupload.obj build\perfsnap.obj build\reportsend.obj build\inputlog.obj build\readprobe.obj build\readfix.obj build\ptstart.obj build\prefetch.obj build\loadonly.obj build\autocont.obj build\bootnotice.obj build\padguard.obj build\aichainguard.obj build\aitimer120.obj build\groupthink120.obj build\motionguard.obj build\resinfoguard.obj build\assertguard.obj build\holdkeygap.obj build\fnprobe.obj build\padlat.obj build\tour.obj build\vpad.obj build\tilestats.obj build\loadstats.obj build\zinflate.obj build\libdeflate\deflate_decompress.obj build\libdeflate\zlib_decompress.obj build\libdeflate\adler32.obj build\libdeflate\utils.obj build\libdeflate\cpu_features.obj build\loadmem.obj build\dllmain.obj build\dxgidiag.obj build\osd.obj build\hitchlog.obj build\menu.obj build\savefiles.obj build\savelib.obj build\gpuopt.obj build\gimerge.obj build\skipfx.obj build\livectl.obj build\gpuprof.obj build\sp.obj build\psoswap.obj build\psojournal.obj build\memstats.obj build\upmirror.obj build\rebar.obj build\scenemirror.obj build\drawprep.obj build\drawprep_caves.obj build\jt.obj build\jt_caves.obj build\pmode.obj build\pmode_caves.obj build\asyncslots.obj build\asyncslots_caves.obj build\timerres.obj build\thrsched.obj build\psomemo.obj build\bkstats.obj build\rnt.obj build\frameoverlap.obj build\replayprof.obj build\replayprof_thunks.obj build\cbvupload.obj build\cbvstage.obj build\samelook.obj build\samelook_caves.obj build\extraperf.obj build\extraperf_caves.obj build\mlprobe.obj build\mpccheck.obj build\mpcskip_caves.obj build\caves.obj build\gpuopt_thunks.obj kernel32.lib user32.lib shell32.lib winhttp.lib advapi32.lib bcrypt.lib version.lib || exit /b 1
+   build\ossprobe.obj build\ossprobe_thunks.obj build\fhlinger.obj build\updatecheck.obj build\gamerva.obj build\crashreport.obj build\crashblame.obj build\devremoved.obj build\nioh3_version.res build\shaderfile.res build\shaderfile.obj build\crashupload.obj build\perfsnap.obj build\reportsend.obj build\inputlog.obj build\readprobe.obj build\readfix.obj build\ptstart.obj build\prefetch.obj build\loadonly.obj build\autocont.obj build\bootnotice.obj build\padguard.obj build\aichainguard.obj build\aitimer120.obj build\groupthink120.obj build\motionguard.obj build\resinfoguard.obj build\assertguard.obj build\holdkeygap.obj build\fnprobe.obj build\padlat.obj build\tour.obj build\vpad.obj build\tilestats.obj build\loadstats.obj build\zinflate.obj build\libdeflate\deflate_decompress.obj build\libdeflate\zlib_decompress.obj build\libdeflate\adler32.obj build\libdeflate\utils.obj build\libdeflate\cpu_features.obj build\loadmem.obj build\dllmain.obj build\dxgidiag.obj build\osd.obj build\hitchlog.obj build\menu.obj build\savefiles.obj build\savelib.obj build\gpuopt.obj build\gimerge.obj build\skipfx.obj build\skipfx_ini.obj build\livectl.obj build\gpuprof.obj build\sp.obj build\psoswap.obj build\psojournal.obj build\memstats.obj build\upmirror.obj build\rebar.obj build\scenemirror.obj build\drawprep.obj build\drawprep_caves.obj build\jt.obj build\jt_caves.obj build\pmode.obj build\pmode_caves.obj build\asyncslots.obj build\asyncslots_caves.obj build\timerres.obj build\thrsched.obj build\psomemo.obj build\bkstats.obj build\rnt.obj build\frameoverlap.obj build\replayprof.obj build\replayprof_thunks.obj build\cbvupload.obj build\cbvstage.obj build\samelook.obj build\samelook_caves.obj build\extraperf.obj build\extraperf_caves.obj build\mlprobe.obj build\mpccheck.obj build\mpcskip_caves.obj build\caves.obj build\gpuopt_thunks.obj kernel32.lib user32.lib shell32.lib winhttp.lib advapi32.lib bcrypt.lib version.lib || exit /b 1
 copy /y Nioh3EngineFix.ini bin\ >nul
 rem Ship the Python helpers (only used with [SaveFiles] Native = 0; the default native path needs no Python).
 py ..\..\tools\saves\build_package.py || exit /b 1

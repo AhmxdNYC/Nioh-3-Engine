@@ -2,13 +2,21 @@ r"""run_pj_harness.py - PJ (PSO journal + prewarm, src/psojournal.cpp) on a real
 
     py -I tests/run_pj_harness.py
 
-Builds tests/pj_harness.cpp with the real src/psojournal.cpp + src/psoswap.cpp (the device reaches PJ through
-psoswap's observe-only D3D12CreateDevice IAT hook, as in the mod; same cl flags as build.bat; MSVC on PATH or
-..\..\tools\msvc\setup_x64.bat) into build/pjtest and runs six "launches" against one journal folder:
-rec (journal), warm (prewarm; descs below PJ equal the engine's), again (no growth), then on copies: trunc (cut tail),
-badsh (corrupt shader chunk), build (other exe stamp -> new journal), hand / handoff (PJH = 1 / 2: prewarmed PSOs
-handed to the engine's creates, or kept but not handed). Must end "ALL PJ CHECKS OK".
+Builds tests/pj_harness.cpp with the real src/psojournal.cpp + src/psoswap.cpp + src/skipfx_ini.cpp (the device reaches
+PJ through psoswap's observe-only D3D12CreateDevice IAT hook, as in the mod; same cl flags as build.bat; MSVC on PATH or
+..\..\tools\msvc\setup_x64.bat) into %TEMP%\nioh3_pjtest (PJ_TEST_OUT overrides) and runs six "launches" against one
+journal folder: rec (journal), warm (prewarm; descs below PJ equal the engine's), again (no growth), then on copies:
+trunc (cut tail), badsh (corrupt shader chunk), build (other exe stamp -> new journal), hand / handoff (PJH = 1 / 2:
+prewarmed PSOs handed to the engine's creates, or kept but not handed); the PL launches; then pjoff / pj2h / pjdef
+(#159687: PJ = 0 + PJH = 1 is off, PJ = 2 + PJH = 1 has no hand-over, no keys = PJ 1 + PJH 1).
+Must end "ALL PJ CHECKS OK".
+Scratch defaults to %TEMP% (PJ_TEST_OUT overrides; D: is the stress case). #160246 root cause of the random "writer idle" /
+"PL closed" timeouts and lost records on the main PC's busy D: HDD: the journal writer and the PL close ran in
+THREAD_MODE_BACKGROUND_BEGIN = very-low I/O priority, which Windows serves only when the disk is otherwise idle, so an
+extending write waited > 10 s and queued records were unwritten at exit. They now run at low CPU + low I/O priority
+(src/psojournal.cpp LowIo); ALL PJ CHECKS OK with scratch on D: as well as on C:.
 """
+import os
 import pathlib
 import shutil
 import struct
@@ -16,7 +24,7 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-OUT = ROOT / "build" / "pjtest"
+OUT = pathlib.Path(os.environ.get("PJ_TEST_OUT") or os.environ.get("TEMP") or str(ROOT / "build")) / "nioh3_pjtest"
 OUT.mkdir(parents=True, exist_ok=True)
 setup = ROOT.parent.parent / "tools" / "msvc" / "setup_x64.bat"
 if not setup.exists():  # git worktree: the portable toolchain lives in the main checkout
@@ -25,7 +33,7 @@ if not setup.exists():  # git worktree: the portable toolchain lives in the main
 pre = ('call "%s" >nul && ' % setup) if setup.exists() else ""
 cmd = pre + (
     'cl /nologo /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE '
-    '"{t}" "{s}\\psojournal.cpp" "{s}\\psoswap.cpp" /Fo"{o}\\\\" /Fe"{o}\\pj_harness.exe" '
+    '"{t}" "{s}\\psojournal.cpp" "{s}\\psoswap.cpp" "{s}\\skipfx_ini.cpp" /Fo"{o}\\\\" /Fe"{o}\\pj_harness.exe" '
     '/link d3d12.lib dxgi.lib d3dcompiler.lib kernel32.lib user32.lib'
 ).format(o=OUT, s=ROOT / "src", t=ROOT / "tests" / "pj_harness.cpp")
 r = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)
@@ -215,5 +223,11 @@ d2 = OUT / "pl2"
 shutil.rmtree(d2, ignore_errors=True)
 d2.mkdir()
 run("pl2", d2)
+# #159687: PJ decides; PJH applies only on top of PJ = 1 (PJ = 0 + PJH = 1 = no prewarm, no hand-over)
+for m in ("pjoff", "pj2h", "pjdef"):
+    di = OUT / ("ini_" + m)
+    shutil.rmtree(di, ignore_errors=True)
+    di.mkdir()
+    run(m, di)
 print("ALL PJ CHECKS OK" if not fails else "PJ CHECKS FAILED: %d" % fails)
 sys.exit(1 if fails else 0)

@@ -18,6 +18,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include "patch_defaults.h"
 #include "gamerva.h"
 #define DIRECTINPUT_VERSION 0x0800
 #include <dinput.h>
@@ -129,6 +130,7 @@ struct Cfg {
     int pauseSrc = 2;          // [Menu] PauseHintSource: 0 Menu (the game's own "menu open" signal), 1 StopFlags (G+58B/58C), 2 Both
     int freezeGame = 1;        // [Menu] FreezeGame: request the 58B stop flag (game time stops) while the mod menu is open
     int gmRepeat = 1;          // [Menu] GameMenuRepeat: held D-pad / bumpers repeat, a held left stick pulses the D-pad (#138311; triggers untouched, #137566) in the game's own menus (#137069); the left stick is centred for the game while a time-running game menu is open (#140978)
+    int ovMenuHide = 1;        // human #156704 [Menu] HideOverlaysInGameMenus: mod overlays hide while a game menu is open
     int gmRepeatSpeed = 1;     // [Menu] GameMenuRepeatSpeed: 0 Slow, 1 Normal (= mod menu 400 / 90 ms), 2 Fast
     uint8_t escDik = 0x01;     // [Menu] KeyTripleTap = Escape: press Escape 3x to open the menu (0 = off)
 };
@@ -171,16 +173,29 @@ volatile LONG g_keyMsgEdge = 0;
 volatile LONG g_keyMsgAt[16] = {};    // message time (GetTickCount ms) of the latest key-down per K_* bit
 uint32_t g_keySeenDownAt[16] = {};    // KeyFeed: low 32 bits of the time of the last read with that key down (KeyFeed thread only)
 inline int KeyBitIndex(uint32_t bit) { unsigned long i = 0; _BitScanForward(&i, bit); return (int)(i & 15); }
+inline uint32_t KeyBitForVk(UINT vk, bool extended) {  // the K_* bit of a virtual key (0 = not a menu key)
+    if (g_cfg.vk && vk == g_cfg.vk) return K_TOGGLE;
+    if (vk == VK_RETURN) return extended ? K_NPENTER : K_ENTER;
+    for (const NavKey& k : kNavKeys)
+        if (k.vk == vk) return k.bit;
+    return 0;
+}
+// UO #14 / #159254: injected keyboard input (SendInput / keybd_event: a harness, a macro tool, a remote desktop script) reaches
+// DirectInput and GetAsyncKeyState exactly like the player's own keys. The low-level keyboard hook (InjectWatchThread, below)
+// sees the LLKHF_INJECTED flag of every key-down and records it here per K_* bit: bit set = that key's latest key-down was
+// injected. KeyFeed lets such a press drive the menu as before, but it never switches the input modality.
+volatile LONG g_keyInjected = 0;
+volatile LONG g_injLogged = 0;  // one 'injected keyboard input' log line per session
+inline void NoteKeyDown(UINT vk, bool extended, bool injected) {
+    const uint32_t bit = KeyBitForVk(vk, extended);
+    if (!bit) return;
+    if (injected) InterlockedOr(&g_keyInjected, (LONG)bit);
+    else InterlockedAnd(&g_keyInjected, ~(LONG)bit);
+}
 inline void LatchKeyMsg(UINT msg, WPARAM wp, LPARAM lp, DWORD time) {
     if (msg != WM_KEYDOWN && msg != WM_SYSKEYDOWN) return;
     if (lp & (1LL << 30)) return;  // auto-repeat: the key was already down
-    const UINT vk = (UINT)wp;
-    uint32_t bit = 0;
-    if (g_cfg.vk && vk == g_cfg.vk) bit = K_TOGGLE;
-    else if (vk == VK_RETURN) bit = (lp & (1LL << 24)) ? K_NPENTER : K_ENTER;
-    else
-        for (const NavKey& k : kNavKeys)
-            if (k.vk == vk) { bit = k.bit; break; }
+    const uint32_t bit = KeyBitForVk((UINT)wp, (lp & (1LL << 24)) != 0);
     if (!bit) return;
     InterlockedExchange(&g_keyMsgAt[KeyBitIndex(bit)], (LONG)time);
     InterlockedOr(&g_keyMsgEdge, (LONG)bit);
@@ -222,7 +237,9 @@ PadSlot g_pad[4];
 menurepeat::State g_mrep[4];       // #137071 hold-to-repeat in game menus (pad input thread only)
 menurepeat::StickState g_mstk[4];  // #138311 left stick = D-pad in game menus (pad input thread only)
 volatile LONG g_mstkLogged = 0;
+volatile LONG g_ovMenuGate = 0;  // #156832: overlay hide gate = game menu signal or control-off bit 0 only (no stop flags: the Training Practice freeze stops game time too)
 volatile LONG g_gameMenuOpen = 0;  // PauseDetect (Present thread): a game menu is open (menu signal or pause stop flags)
+volatile LONG g_gameMenuLive = 0;   // #192 PauseDetect: a game menu still holds the pad at this poll (StickPulseGate): left stick D-pad pulses only then
 volatile LONG g_gameMenuStick = 0;  // #140978 PauseDetect: the game menu signal is on and game time runs (the player could walk): centre the left stick
 volatile LONG g_mstkBlockLogged = 0;
 volatile LONG g_mrepLogged = 0;
@@ -454,8 +471,12 @@ void PadFeed(DWORD idx, XINPUT_STATE* st, bool own) {
                 MLOG("game menu hold-repeat: first repeat (pad %lu, bits %06X, speed %s)", idx, rel, menurepeat::SpeedName(g_cfg.gmRepeatSpeed));
         }
         // #138311: a held left stick direction pulses the matching D-pad button (the stick itself: #140978 below)
-        const uint32_t dp = menurepeat::StickStep(g_mstk[idx], menurepeat::StickDominant(raw, g.sThumbLX, g.sThumbLY),
-                                                  raw & (menurepeat::kDUp | menurepeat::kDDown | menurepeat::kDLeft | menurepeat::kDRight), act, t, g_cfg.gmRepeatSpeed);
+        // #192: only while a game menu still holds the pad at this poll (not in the gate's 150 ms tail, not after the game's
+        // input-block list empties: the field reads the pad again then, ~0.5 s before the menu signal drops)
+        const uint32_t dp = menurepeat::StickPulseGate(
+            menurepeat::StickStep(g_mstk[idx], menurepeat::StickDominant(raw, g.sThumbLX, g.sThumbLY),
+                                  raw & (menurepeat::kDUp | menurepeat::kDDown | menurepeat::kDLeft | menurepeat::kDRight), act, t, g_cfg.gmRepeatSpeed),
+            g_gameMenuLive != 0);
         if (dp) {
             g.wButtons |= (WORD)dp;
             st->dwPacketNumber += 0x40000000u;
@@ -517,7 +538,13 @@ void KeyFeed(uint8_t* keys, bool own) {
     const uint32_t pressed = (raw & ~g_keyPrev) | tapped;
     const uint32_t released = g_keyPrev & ~raw;
     g_keyPrev = raw;
-    if (pressed && InputTrusted(1, 0, own)) ModalityToKey(pressed, own);  // UO #14; the press itself still acts below (#105941)
+    // UO #14; the press itself still acts below (#105941). #159254: injected keys (SendInput) never switch the modality either;
+    // the LL hook verdict applies to own polls too (GetAsyncKeyState sees injected keys like real ones).
+    const uint32_t injected = pressed & (uint32_t)g_keyInjected;
+    if (injected && !InterlockedExchange(&g_injLogged, 1))
+        MLOG("injected keyboard input (%s, SendInput): drives the menu but never switches input modality", KeyBitName(injected));
+    const uint32_t realPressed = pressed & ~injected;
+    if (realPressed && InputTrusted(1, 0, own)) ModalityToKey(realPressed, own);
     {
         const bool nav = g_open != 0;
         struct Hk { uint32_t bit; const char* name; int allow; };
@@ -619,6 +646,35 @@ void KeyFeedSafe(uint8_t* keys, bool own) {
 using XInputGetState_t = DWORD(WINAPI*)(DWORD, XINPUT_STATE*);
 XInputGetState_t g_xiOrig = nullptr;  // the game's previous IAT target (xinput1_4, possibly Steam-overlay-hooked)
 XInputGetState_t g_xiOwn = nullptr;   // dynamically loaded, for own polling
+// #159254: low-level keyboard hook on its own thread (an LL hook runs on the installing thread's message loop, so this thread only
+// pumps messages). It changes nothing: it records whether each menu key's latest key-down was injected (NoteKeyDown) and passes
+// the event on. If the hook cannot be installed every key counts as the player's (the behaviour before #159254).
+LRESULT CALLBACK InjectWatchProc(int code, WPARAM wp, LPARAM lp) {
+    if (code == HC_ACTION && (wp == WM_KEYDOWN || wp == WM_SYSKEYDOWN)) {
+        const KBDLLHOOKSTRUCT* k = (const KBDLLHOOKSTRUCT*)lp;
+        NoteKeyDown(k->vkCode, (k->flags & LLKHF_EXTENDED) != 0, (k->flags & LLKHF_INJECTED) != 0);
+    }
+    return CallNextHookEx(nullptr, code, wp, lp);
+}
+DWORD WINAPI InjectWatchThread(void*) {
+    HMODULE self = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)&InjectWatchProc, &self);
+    HHOOK h = SetWindowsHookExW(WH_KEYBOARD_LL, InjectWatchProc, self, 0);
+    if (!h) {
+        MLOG("keyboard: injected-key filter off (low-level hook failed, error %lu) - every key press may switch input modality", GetLastError());
+        return 0;
+    }
+    MLOG("keyboard: injected-key filter on - SendInput keys drive the menu but never switch input modality");
+    MSG m;
+    while (GetMessageW(&m, nullptr, 0, 0) > 0) {}
+    UnhookWindowsHookEx(h);
+    return 0;
+}
+void StartInjectWatch() {
+    if (HANDLE t = CreateThread(nullptr, 0, InjectWatchThread, nullptr, 0, nullptr)) CloseHandle(t);
+    else MLOG("keyboard: injected-key filter off (CreateThread failed, error %lu)", GetLastError());
+}
+
 bool g_padHooked = false, g_keyHooked = false;
 
 DWORD WINAPI HkXInputGetState(DWORD idx, XINPUT_STATE* st) {
@@ -1234,6 +1290,23 @@ void ChangeFrameMeterSize(int dir) {
     const int v=g_pstSet(kFrameMeterSizeWhat,next,1);
     snprintf(g_psNote,sizeof g_psNote,v<0?"Could not change ring size.":"Ring size saved in Training.");
 }
+// human #156704: whole-meter size and position (Training PracticeStat 38..40, same steps as Training's PstStep)
+constexpr int kFrameMeterScaleWhat = 38, kFrameMeterXWhat = 39, kFrameMeterYWhat = 40;
+int FrameMeterPlaceWhat(int id) { return id == kFrameMeterScaleRow ? kFrameMeterScaleWhat : id == kFrameMeterXRow ? kFrameMeterXWhat : id == kFrameMeterYRow ? kFrameMeterYWhat : -1; }
+void ChangeFrameMeterPlace(int id, int dir) {
+    const int what = FrameMeterPlaceWhat(id), cur = PsGet(what);
+    if (what < 0 || !g_pstSet || PsGet(kFrameMeterScaleWhat) <= 0) {  // an older Training answers -1 for ids past its PS_N; scale is never <= 0
+        snprintf(g_psNote, sizeof g_psNote, "Needs a newer Nioh3Training with frame meter size and position.");
+        return;
+    }
+    const int v = g_pstSet(what, PstStep(what, cur, dir), 1);
+    snprintf(g_psNote, sizeof g_psNote, v < -1 ? "Could not change the frame meter." : "Saved in Training.");
+}
+void FrameMeterPlaceText(int id, int v, char* out, size_t n) {
+    if (id == kFrameMeterScaleRow) { if (v <= 0) snprintf(out, n, "needs newer Training"); else snprintf(out, n, "< %d%% >", v); return; }
+    if (v < -1 || (v == -1 && PsGet(kFrameMeterScaleWhat) <= 0)) { snprintf(out, n, "needs newer Training"); return; }
+    if (v < 0) snprintf(out, n, "< Auto >"); else snprintf(out, n, "< %d%% >", v);
+}
 void ChangeFrameMeterStyle(int dir) {
     const int cur = PsGet(kFrameMeterStyleWhat);
     if (cur < 0 || !g_pstSet) {
@@ -1500,6 +1573,7 @@ int PageRowsBody(int* out, bool selectable) {
             for (int p : {pOvController, pOvFrameMeter, pOvInput, pOvFps}) add(kPageRow + p);
             add(kTimeOfDayRow); add(kWeatherRow);
             if (HideHudSettingRow() >= 0) add(kPageRow + pOvHud);  // one 'Game HUD >' row; the master + per-part rows live on that page
+            for (int i = 0; i < kConfigN; ++i) if (!strcmp(kConfigSettings[i].key, "HideOverlaysInGameMenus")) add(kSettingRow + i);  // human #156704
             if (Visible(kAutoCont)) add(kAutoCont);
             add(kBackRow);
             return n;
@@ -1524,6 +1598,9 @@ int PageRowsBody(int* out, bool selectable) {
             add(kFrameMeterRow);
             add(kFrameMeterStyleRow);
             add(kFrameMeterSizeRow);
+            add(kFrameMeterScaleRow);
+            add(kFrameMeterXRow);
+            add(kFrameMeterYRow);
             add(kPsAllRowsRow);
             add(kKiWindowRow);
             for (int i = 0; i < kPsToggleN; ++i) {
@@ -1808,7 +1885,8 @@ void Value(int id, char* buf, size_t n, uint32_t& color) {
     if (id == kEpPre) {
         const int m = extraperf::MatchPreset();
         if (extraperf::ResRestartNeeded()) {
-            snprintf(buf, n, "%s (restart needed)", extraperf::PresetName(m));
+            // #155320: note first; the long preset name gets cut on 1080p, the note must stay visible.
+            snprintf(buf, n, "Restart needed: %s", extraperf::PresetName(m));
             color = cYellow;
         } else {
             snprintf(buf, n, "%s", extraperf::PresetName(m));
@@ -2257,6 +2335,9 @@ void ApplyConfigValue(int index) {
         } else if (!strcmp(d.key, "GameMenuRepeat")) {  // #137071
             g_cfg.gmRepeat = atoi(v.c_str()) ? 1 : 0;
             snprintf(g_configReply, sizeof(g_configReply), g_cfg.gmRepeat ? "Held buttons repeat in game menus now. Save to keep it." : "Game menu hold-repeat off. Save to keep it.");
+        } else if (!strcmp(d.key, "HideOverlaysInGameMenus")) {  // human #156704
+            g_cfg.ovMenuHide = atoi(v.c_str()) ? 1 : 0;
+            snprintf(g_configReply, sizeof(g_configReply), g_cfg.ovMenuHide ? "Mod overlays hide while a game menu is open. Save to keep it." : "Mod overlays stay on in game menus. Save to keep it.");
         } else if (!strcmp(d.key, "GameMenuRepeatSpeed")) {
             g_cfg.gmRepeatSpeed = !_stricmp(v.c_str(), "Slow") ? 0 : !_stricmp(v.c_str(), "Fast") ? 2 : 1;
             snprintf(g_configReply, sizeof(g_configReply), "Game menu repeat speed %s applies now. Save to keep it.", menurepeat::SpeedName(g_cfg.gmRepeatSpeed));
@@ -2462,6 +2543,7 @@ void Change(int id, int dir) {
     if (id == kFrameMeterRow) { ChangeFrameMeter(); return; }
     if (id == kFrameMeterStyleRow) { ChangeFrameMeterStyle(dir); return; }
     if (id == kFrameMeterSizeRow) { ChangeFrameMeterSize(dir); return; }
+    if (FrameMeterPlaceWhat(id) >= 0) { ChangeFrameMeterPlace(id, dir); return; }
     if (id == kKiWindowRow) { ChangeKiWindow(); return; }
     if (id >= kSettingRow && id < kSettingRow + kConfigN) { ChangeConfig(id - kSettingRow, dir); return; }
     if (id >= kCount) {
@@ -3073,6 +3155,68 @@ uint32_t g_ctlLogged = 0xFFFFFFFFu;
 int g_ctlLogs = 0;
 volatile LONG g_ctlOff = 0;    // vpad state / tests: 1 = the game holds a control-off reason (debounced)
 
+// #192: the game's input-block list. SetInputBlock 0x3AA368 -> 0x9EA884 adds {u32 screenId, u32 type} entries to
+// [[4B5A7C8]+0x4E0]+0xF0..+0xF8 (type 0 removes an id); 0x438604 clears every gameplay key while that list is not empty, so the
+// field takes the pad again the moment it empties. Live (#165444): it empties ~0.5 s BEFORE the menu signal 5A37D4 drops, and a
+// held stick's D-pad pulse in that gap fired a soul core 32-75 ms later. Logged on change: count + the first 6 entries.
+constexpr uint32_t kRvaSetInputBlock = 0x3AA368, kRvaInputBlockAdd = 0x9EA884, kRvaKeyGate = 0x438617;
+const uint8_t kSetInputBlockHead[] = {0x8B, 0xC1, 0x44, 0x8B, 0xC2, 0x48, 0x8B, 0x0D};  // + rel32 to the input manager global
+const uint8_t kSetInputBlockTail[] = {0x8B, 0xD0, 0x48, 0x81, 0xC1, 0xE0, 0x04, 0x00, 0x00, 0xE9};
+const uint8_t kInputBlockAddBytes[] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x4C, 0x8D, 0x91, 0xF0, 0x00, 0x00, 0x00, 0x8B, 0xDA, 0x4C, 0x8B, 0xC9};
+const uint8_t kKeyGateBytes[] = {0x48, 0x8B, 0x81, 0xF8, 0x00, 0x00, 0x00, 0x48, 0x8B, 0xF9, 0x48, 0x39, 0x81, 0xF0, 0x00, 0x00, 0x00};
+bool g_blkProbeOk = false;
+long long g_blkCount = -1;  // entries in the list at the last poll; -1 = unreadable (the stick gate then falls back to the menu signal)
+uint8_t** g_inputMgrGlobal = nullptr;
+uint64_t g_blkLastSig = ~0ull;
+int g_blkLogs = 0;
+
+bool InitInputBlockProbe() {
+    if (!BytesAt(kRvaSetInputBlock, kSetInputBlockHead, sizeof(kSetInputBlockHead)) ||
+        !BytesAt(kRvaSetInputBlock + 12, kSetInputBlockTail, sizeof(kSetInputBlockTail)) ||
+        !BytesAt(kRvaInputBlockAdd, kInputBlockAddBytes, sizeof(kInputBlockAddBytes)) || !BytesAt(kRvaKeyGate, kKeyGateBytes, sizeof(kKeyGateBytes)))
+        return false;
+    __try {
+        uint8_t* at = g_host.base + Grva(kRvaSetInputBlock);
+        const int32_t rel = *reinterpret_cast<int32_t*>(at + 8);
+        g_inputMgrGlobal = reinterpret_cast<uint8_t**>(at + 12 + rel);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+    return g_inputMgrGlobal != nullptr;
+}
+
+void ReadInputBlocks() {
+    g_blkCount = -1;
+    if (!g_blkProbeOk) return;
+    uint32_t e[12] = {};
+    long long n = -1;
+    __try {
+        uint8_t* mgr = *g_inputMgrGlobal;
+        if (mgr) {
+            const uint8_t* b = *reinterpret_cast<uint8_t**>(mgr + 0x5D0);
+            const uint8_t* en = *reinterpret_cast<uint8_t**>(mgr + 0x5D8);
+            n = (b && en >= b) ? (en - b) / 8 : 0;
+            for (long long i = 0; i < n && i < 6; ++i) memcpy(&e[i * 2], b + i * 8, 8);
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        g_blkProbeOk = false;
+        MLOG("game input-block list unreadable (fault: off, stick D-pad gate falls back to the menu signal)");
+        return;
+    }
+    g_blkCount = n;
+    if (g_blkLogs >= 600) return;
+    uint64_t sig = static_cast<uint64_t>(n) * 0x9E3779B97F4A7C15ull;
+    for (int i = 0; i < 12; ++i) sig = (sig ^ e[i]) * 0x100000001B3ull;
+    if (sig == g_blkLastSig) return;
+    g_blkLastSig = sig;
+    ++g_blkLogs;
+    char list[160] = {};
+    size_t w = 0;
+    for (long long i = 0; i < n && i < 6 && w < sizeof(list) - 24; ++i)
+        w += static_cast<size_t>(snprintf(list + w, sizeof(list) - w, " %X/%u", e[i * 2], e[i * 2 + 1]));
+    MLOG("game input blocks n=%lld%s%s%s", n, list, n > 6 ? " ..." : "", g_blkLogs == 600 ? " (no further block lines)" : "");
+}
+
 // manager+0x34 (aggregate) and the active primary reasons (for the log); false = unreadable (signal treated as off)
 bool ReadControlOff(uint32_t& agg, uint8_t& r30, char* list, size_t n) {
     uint64_t m = 0, prim = 0, cnt = 0;
@@ -3150,6 +3294,7 @@ void PauseDetect(ULONGLONG t) {
             g_menuLogged = code;
         }
     }
+    ReadInputBlocks();  // #192 the field's own pad gate (stick D-pad pulses)
     if (menuNow) {
         if (!g_menuSince) g_menuSince = t;
         g_menuLastOpen = t;
@@ -3179,7 +3324,9 @@ void PauseDetect(ULONGLONG t) {
     }
     const bool ctlShown = g_ctlDeb.Update(ctlNow, t);
     g_ctlOff = ctlShown ? 1 : 0;
-    g_gameMenuOpen = (g_menuShown || g_stopPaused || ctlShown) ? 1 : 0;  // #137071 hold-repeat gate (pad thread)
+    g_gameMenuOpen = (g_menuShown || g_stopPaused || ctlShown) ? 1 : 0;
+    g_gameMenuLive = menurepeat::StickPulseLive(menuNow, g_blkCount, g_stopPaused, ctlNow) ? 1 : 0;  // #192 stick D-pad pulses stop the moment the field takes the pad
+    g_ovMenuGate = (g_menuShown || ctlShown) ? 1 : 0;  // #156832: a stop flag alone is not a menu (Practice freeze F9 raises 58B too)  // #137071 hold-repeat gate (pad thread)
     g_gameMenuStick = menurepeat::StickHeldBack(g_menuShown, g_stopPaused) ? 1 : 0;  // #140978 left stick centred for the game (pad thread)
     {   // #183: the report snapshot shows which game signal holds the gate (the change lines above are capped at 200 per session)
         static int lastGate = -1;
@@ -4123,6 +4270,13 @@ float DrawImpl(unsigned W, unsigned H) {
                 id==g_sel?cWhite:cGray,cGray,id==g_sel,false);
             continue;
         }
+        if (FrameMeterPlaceWhat(id) >= 0) {
+            if (id == g_sel) selRow = nb;
+            char fmTxt[32]; FrameMeterPlaceText(id, PsGet(FrameMeterPlaceWhat(id)), fmTxt, sizeof fmTxt);
+            const char* lab = id == kFrameMeterScaleRow ? (id == g_sel ? "> Meter size" : "  Meter size") : id == kFrameMeterXRow ? (id == g_sel ? "> Position X" : "  Position X") : (id == g_sel ? "> Position Y" : "  Position Y");
+            put(body, nb, 128, lab, "", fmTxt, id == g_sel ? cWhite : cGray, cGray, id == g_sel, false);
+            continue;
+        }
         if (id == kFrameMeterStyleRow) {
             if (id == g_sel) selRow = nb;
             const int v = PsGet(kFrameMeterStyleWhat);
@@ -4248,6 +4402,15 @@ float DrawImpl(unsigned W, unsigned H) {
         snprintf(what, sizeof(what), "%s", g_psNote[0] ? g_psNote : g_sel == kPsAllKeysRow ? "Turns the KEY under the meter and all of its entries ON or OFF together. The Key rows below switch single entries."
             : "Turns the frame-meter rows (boss, player, i-frames) ON or OFF together. The rows below keep only some.");
         snprintf(effect, sizeof(effect), "A flips; Left = all OFF, Right = all ON. Needs Nioh3Training. Training saves it.");
+    } else if (g_sel == kFrameMeterScaleRow) {
+        snprintf(what, sizeof what, "Size of the whole frame meter (Row or Ring): bars, text, rings and key together. 100%% = the normal size.");
+        snprintf(effect, sizeof effect, "Left / Right: 50%% .. 150%%. A: back to 100%%. Live. Saved in Training. %s", g_psNote);
+    } else if (g_sel == kFrameMeterXRow) {
+        snprintf(what, sizeof what, "Where the frame meter sits left to right (centre of the meter, %% of the screen width). Auto = centred.");
+        snprintf(effect, sizeof effect, "Left / Right: 5%% steps. A: back to Auto. Live. Saved in Training. %s", g_psNote);
+    } else if (g_sel == kFrameMeterYRow) {
+        snprintf(what, sizeof what, "Where the frame meter sits top to bottom (top of the meter, %% of the screen height). Auto = just above your health bars.");
+        snprintf(effect, sizeof effect, "Left / Right: 5%% steps (0 top .. 90). A: back to Auto. Live. Saved in Training. %s", g_psNote);
     } else if (g_sel == kFrameMeterSizeRow) {
         snprintf(what,sizeof what,"Size of the circular frame meter: Small, Medium or Large.");
         snprintf(effect,sizeof effect,"Small is the compact default. Row layout is unchanged. Saved in Training.");
@@ -4419,13 +4582,20 @@ float DrawImpl(unsigned W, unsigned H) {
 
     // #38102/#38134: every flat page is the same fixed right-side panel as the hosted pages (58 columns, 0.66 H high); long rows are clipped
     constexpr size_t cols = 58, valueCol = 34;
+    // #155516: a value longer than the value column starts left of it when the label leaves room, so a short label
+    // ("Preset (XPRE)") keeps 'Restart needed: Handheld max fps' whole; clip and drawRow share this start column.
+    auto valueStart = [&](const Row& rw) -> size_t {
+        const size_t lc = strlen(rw.label) + (rw.tech[0] ? 1 + strlen(rw.tech) : 0), vl = strlen(rw.value);
+        return std::max(lc + 2, std::min(valueCol, vl < cols ? cols - vl : (size_t)0));
+    };
     auto clip = [&](Row& rw, bool isHead) {
         if (rw.label[0] == '') return;
         auto cut = [](char* sx, size_t lim) { if (strlen(sx) > lim) { if (lim >= 3) memcpy(sx + lim - 2, "..", 3); else sx[lim] = 0; } };
         const size_t tl = rw.tech[0] ? 1 + strlen(rw.tech) : 0;
         if (!isHead && rw.value[0]) {
-            cut(rw.value, cols - valueCol);
             cut(rw.label, valueCol > tl + 4 ? valueCol - 2 - tl : 4);
+            const size_t vs = valueStart(rw);
+            cut(rw.value, vs < cols ? cols - vs : 0);
         } else cut(rw.label, cols - tl);
     };
     for (int i = 0; i < nb; ++i) clip(body[i], false);
@@ -4490,8 +4660,7 @@ float DrawImpl(unsigned W, unsigned H) {
         if (section) ms::Divider(lx + cw, y + lineH / 2 - sc, x0 + w - pad - lx - cw, sc, fa);
         if (rw.tech[0]) osd::DrawText(lx + cw, y, rw.tech, ms::Fade(rw.sel ? cGray : cDim, fa), sc);
         if (rw.value[0]) {
-            const size_t lc = strlen(rw.label) + (rw.tech[0] ? 1 + strlen(rw.tech) : 0);
-            const float vx = isHead ? x0 + w - pad - (float)strlen(rw.value) * cw : x0 + pad + (float)std::max(lc + 2, valueCol) * cw;
+            const float vx = isHead ? x0 + w - pad - (float)strlen(rw.value) * cw : x0 + pad + (float)valueStart(rw) * cw;
             uint32_t bg, fg;
             char tok[8] = {};
             const size_t tl = strcspn(rw.value, " ");
@@ -4612,7 +4781,7 @@ void Configure(const Host& h) {
     for (int e = 0; e < kNumExp; ++e) g_expIni[e] = h.exp[e].enable ? (*h.exp[e].enable ? 1 : 0) : h.exp[e].ini;
     for (int e = 0; e < kNumExp; ++e) {
         g_expIni0[e] = g_expIni[e];
-        g_expAuto[e] = GetPrivateProfileIntW(L"Patches", kExpIniKey[e], 0, g_ini.c_str()) < 0;
+        g_expAuto[e] = patchdef::PatchIniInt(kExpIniKey[e], 0, g_ini.c_str()) < 0;
     }
     g_latBoot = osd::Overlay().maxLatency;
     const wchar_t* f = g_ini.c_str();
@@ -4695,6 +4864,7 @@ void Configure(const Host& h) {
     g_cfg.pauseHint = (int)GetPrivateProfileIntW(L"Menu", L"PauseHint", 2, f);
     g_cfg.freezeGame = GetPrivateProfileIntW(L"Menu", L"FreezeGame", 1, f) != 0;
     g_cfg.gmRepeat = GetPrivateProfileIntW(L"Menu", L"GameMenuRepeat", 1, f) ? 1 : 0;  // #137071
+    g_cfg.ovMenuHide = GetPrivateProfileIntW(L"Menu", L"HideOverlaysInGameMenus", 1, f) ? 1 : 0;  // human #156704
     GetPrivateProfileStringW(L"Menu", L"GameMenuRepeatSpeed", L"Normal", b, 96, f);
     g_cfg.gmRepeatSpeed = !_wcsicmp(b, L"Slow") ? 0 : !_wcsicmp(b, L"Fast") ? 2 : 1;
     GetPrivateProfileStringW(L"Menu", L"PauseHintSource", L"Both", b, 96, f);
@@ -4707,6 +4877,8 @@ void Configure(const Host& h) {
     g_menuSigOk = g_host.knownBuild && g_host.base && BytesAt(kRvaMenuA, kMenuABytes, sizeof(kMenuABytes)) &&
                   BytesAt(kRvaMenuB, kMenuBBytes, sizeof(kMenuBBytes));
     g_ctlSigOk = g_host.knownBuild && g_host.base && BytesAt(kRvaCtlOffWrap, kCtlOffWrap, sizeof(kCtlOffWrap));
+    g_blkProbeOk = g_host.knownBuild && g_host.base && InitInputBlockProbe();
+    MLOG("game input-block list (3AA368 / 9EA884 / 438617): %s", g_blkProbeOk ? "bytes verified" : "not available");
     MLOG("game control-off signal (45BBD58 via 23AB184): %s", g_ctlSigOk ? "bytes verified" : "not available");
     MLOG("game menu signal (5A37D4 / D63C0): %s; pause hint source %s", g_menuSigOk ? "bytes verified" : "not available (stop flags only)",
          g_cfg.pauseSrc == 0 ? "Menu" : g_cfg.pauseSrc == 1 ? "StopFlags" : "Both");
@@ -4752,6 +4924,7 @@ void InstallInputHooks() {
     if (!Enabled()) return;
     g_padHooked = InstallPadHook();
     g_keyHooked = InstallKeyHook();
+    StartInjectWatch();  // #159254
     LoadOwnXInput();
     if (!g_padHooked) MLOG("controller: game's XInputGetState NOT hooked - menu buttons are polled by the mod and ALSO reach the game");
     if (!g_keyHooked) MLOG("keyboard: DirectInput NOT hooked - the menu keys are polled with GetAsyncKeyState and ALSO reach the game");
@@ -4830,6 +5003,7 @@ bool CoverTipAllowed() {
 }
 bool IsOpen() { return g_open != 0 && !g_disabled; }
 int GamePauseReason() { return (int)g_pauseReason; }
+bool OverlaysHiddenForGameMenu() { return g_cfg.ovMenuHide && g_ovMenuGate && !IsOpen(); }
 int GameMenuRepeatGate() { return (g_gameMenuOpen ? 1 : 0) | (g_ctlOff ? 2 : 0) | (g_gameMenuStick ? 4 : 0); }  // #137478 vpad state; bit2 #140978
 void ReleaseFreeze() {  // DLL unload: give the stop request back whatever state the menu is in
     InterlockedExchange(&g_open, 0);
@@ -4930,6 +5104,9 @@ extern "C" __declspec(dllexport) int Nioh3EngineFix_MenuOpen() { return menu::g_
 // pc2 #145252 (TASK #145294): Boss Rematch reads this game menu gate (#137071/#183: menu signal, time stop or control-off
 // bit 0, debounced in PauseDetect) so a d-pad / stick-as-d-pad pulse inside a game menu is never taken as a soul core press.
 // One gate for both mods: bit 0 = a game menu holds the pad, bit 1 = the mod menu is open.
+// human #156704: 1 while the mod's overlays should hide for an open game menu (menu::OverlaysHiddenForGameMenu); Training and
+// Boss Rematch ask it from their overlay threads. Absent in older EngineFix builds (callers then keep their overlays on).
+extern "C" __declspec(dllexport) int Nioh3EngineFix_OverlayHide() { return menu::OverlaysHiddenForGameMenu() ? 1 : 0; }
 extern "C" __declspec(dllexport) int Nioh3EngineFix_GameMenuGate() { return (menu::GameMenuRepeatGate() & 1) | (menu::IsOpen() ? 2 : 0); }
 // #13796 safety net: Nioh3Training asks to close the mod menu when a native modal (the game's own Yes/No box) opened at the Return object,
 // so our menu never masks the pad over a box the player must answer. Any thread; the close itself runs on the overlay's Present.

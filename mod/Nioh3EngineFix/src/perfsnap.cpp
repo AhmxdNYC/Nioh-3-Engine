@@ -2,6 +2,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include "gamerva.h"
 #include <dxgi1_4.h>
 #include <intrin.h>
 #include <tlhelp32.h>
@@ -187,14 +188,14 @@ void DecodeSettings(uintptr_t base, uintptr_t end, Buf& j, Buf& t, int& fpsCap, 
     j.raw("{");
     int w = 0;
     for (int i = 0; i < kKeys; ++i) {
-        const uintptr_t e = base + kRvaDesc + (uintptr_t)i * 0x30;
+        const uintptr_t e = base + Grva(kRvaDesc) + (uintptr_t)i * 0x30;
         const uintptr_t namep = *(const uintptr_t*)e;
         if (!InImage(namep, base, end) || !SafeName((const char*)namep)) continue;
         const char* name = (const char*)namep;
         bool want = false;
         for (const char* k : kWanted) want = want || !strcmp(k, name);
         if (!want) continue;
-        const int idx = *(const int*)(base + kRvaLive + 4u * (unsigned)i);
+        const int idx = *(const int*)(base + Grva(kRvaLive) + 4u * (unsigned)i);
         const uintptr_t vals = *(const uintptr_t*)(e + 8);
         const int count = *(const int*)(e + 0x24);
         char v[48];
@@ -230,13 +231,13 @@ int DecodeSettingsSeh(uintptr_t base, uintptr_t end, Buf& j, Buf& t, int& fpsCap
 int CountTableKeys(uintptr_t base, uintptr_t end) {
     int hits = 0;
     for (int i = 0; i < kKeys; ++i) {
-        const uintptr_t e = base + kRvaDesc + (uintptr_t)i * 0x30;
-        if (!InImage(e + 0x28, base, end) || !InImage(base + kRvaLive + 4u * (unsigned)i, base, end)) return 0;
+        const uintptr_t e = base + Grva(kRvaDesc) + (uintptr_t)i * 0x30;
+        if (!InImage(e + 0x28, base, end) || !InImage(base + Grva(kRvaLive) + 4u * (unsigned)i, base, end)) return 0;
         const uintptr_t namep = *(const uintptr_t*)e;
         if (!InImage(namep, base, end) || !SafeName((const char*)namep)) continue;
         bool want = false;
         for (const char* k : kWanted) want = want || !strcmp(k, (const char*)namep);
-        const int idx = *(const int*)(base + kRvaLive + 4u * (unsigned)i), count = *(const int*)(e + 0x24);
+        const int idx = *(const int*)(base + Grva(kRvaLive) + 4u * (unsigned)i), count = *(const int*)(e + 0x24);
         if (!want || count <= 0 || count >= 256 || idx < 0 || idx >= count) continue;
         // #98560: the value list must be in the image and its entry for this index a real name (idx 0 is a valid setting)
         const uintptr_t vals = *(const uintptr_t*)(e + 8);
@@ -252,14 +253,14 @@ int CountTableKeys(uintptr_t base, uintptr_t end) {
 int CheckLiveIndexes(uintptr_t base, uintptr_t end) {
     int found = 0, nonzero = 0, defNonzero = 0;
     for (int i = 0; i < kKeys; ++i) {
-        const uintptr_t e = base + kRvaDesc + (uintptr_t)i * 0x30;
-        if (!InImage(e + 0x28, base, end) || !InImage(base + kRvaLive + 4u * (unsigned)i, base, end)) return 0;
+        const uintptr_t e = base + Grva(kRvaDesc) + (uintptr_t)i * 0x30;
+        if (!InImage(e + 0x28, base, end) || !InImage(base + Grva(kRvaLive) + 4u * (unsigned)i, base, end)) return 0;
         const uintptr_t namep = *(const uintptr_t*)e;
         if (!InImage(namep, base, end) || !SafeName((const char*)namep)) continue;
         bool want = false;
         for (const char* k : kWanted) want = want || !strcmp(k, (const char*)namep);
         if (!want) continue;
-        const int idx = *(const int*)(base + kRvaLive + 4u * (unsigned)i), count = *(const int*)(e + 0x24);
+        const int idx = *(const int*)(base + Grva(kRvaLive) + 4u * (unsigned)i), count = *(const int*)(e + 0x24);
         const int def = *(const int*)(e + 0x20);
         if (count <= 0 || count >= 256 || idx < 0 || idx >= count) return 0;
         ++found;

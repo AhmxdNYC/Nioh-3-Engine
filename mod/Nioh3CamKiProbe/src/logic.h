@@ -1,0 +1,102 @@
+// logic.h - pure math and decoding with no game reads; the offline test (tests/probe_test.cpp) runs these.
+#pragma once
+#include <math.h>
+#include <stdint.h>
+#include <string.h>
+
+inline int Fin(float x) { return x == x && x < 1.0e6f && x > -1.0e6f; }
+inline int Fin3(const float* v) { return Fin(v[0]) && Fin(v[1]) && Fin(v[2]); }
+
+inline float Dist3(const float* a, const float* b) {
+    float dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2];
+    return sqrtf(dx * dx + dy * dy + dz * dz);
+}
+
+// 1 pos copy, 2 height above/below the player, 3 nearby point, 0 ignore.
+inline int KindOf(const float* v, const float* p, float* dist) {
+    if (!Fin3(v) || !Fin3(p)) return 0;
+    float dx = v[0] - p[0], dy = v[1] - p[1], dz = v[2] - p[2];
+    float xz = sqrtf(dx * dx + dz * dz);
+    *dist = sqrtf(dx * dx + dy * dy + dz * dz);
+    if (xz < 0.25f && dy > -0.15f && dy < 0.15f) return 1;
+    if (xz < 0.35f && ((dy >= 0.25f && dy <= 4.0f) || (dy <= -0.25f && dy >= -4.0f))) return 2;
+    if (*dist >= 0.8f && *dist <= 12.0f) return 3;
+    return 0;
+}
+
+inline int IsUnit(const float* v) {
+    if (!Fin3(v)) return 0;
+    float L = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+    return L > 0.81f && L < 1.21f;
+}
+
+inline void Basis(const float* m, int colMajor, int axis, float* o) {
+    if (colMajor) {
+        o[0] = m[axis];
+        o[1] = m[4 + axis];
+        o[2] = m[8 + axis];
+    } else {
+        o[0] = m[axis * 4];
+        o[1] = m[axis * 4 + 1];
+        o[2] = m[axis * 4 + 2];
+    }
+}
+
+inline int Ortho(const float* m, int colMajor) {
+    float c[3][3];
+    int i, k;
+    for (i = 0; i < 3; i++) Basis(m, colMajor, i, c[i]);
+    for (i = 0; i < 3; i++) {
+        float len = sqrtf(c[i][0] * c[i][0] + c[i][1] * c[i][1] + c[i][2] * c[i][2]);
+        if (len < 0.85f || len > 1.15f) return 0;
+    }
+    for (i = 0; i < 3; i++) {
+        float d;
+        k = (i + 1) % 3;
+        d = c[i][0] * c[k][0] + c[i][1] * c[k][1] + c[i][2] * c[k][2];
+        if (d > 0.2f || d < -0.2f) return 0;
+    }
+    return 1;
+}
+
+// Writes the translation that sits a camera-like distance from the player. 0 if not a matrix.
+inline int MatTrans(const float* m, float* out, const float* player, float* distOut) {
+    float t[2][3];
+    int mode;
+    if (!Fin(m[15]) || fabsf(m[15] - 1.0f) > 0.05f) return 0;
+    t[0][0] = m[12]; t[0][1] = m[13]; t[0][2] = m[14];
+    t[1][0] = m[3]; t[1][1] = m[7]; t[1][2] = m[11];
+    for (mode = 0; mode < 2; mode++) {
+        float d;
+        if (!Fin3(t[mode]) || !Ortho(m, mode)) continue;
+        d = Dist3(t[mode], player);
+        if (d >= 0.4f && d <= 15.0f) {
+            out[0] = t[mode][0];
+            out[1] = t[mode][1];
+            out[2] = t[mode][2];
+            *distOut = d;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Menu objects (base ctor 22beb6c): +0x10 id, +0x18 state (vfunc 0x100: state == 2), +0x2C (vfunc 0x48: != 0). Both true = on screen,
+   the same two tests the pause-screen getter 5A37D4 makes on [mgr+0x170]. */
+inline int MenuShown(uint32_t state, uint32_t v2c) { return state == 2 && v2c != 0; }
+/* the shrine factory bytes: 48 8B 35 (rsi) at +0x13, 4C 8B 35 (r14 = manager) at +0x1C, BA <id> at +0x60. 0 = not recognised. */
+inline int ShrineIdFromCode(const uint8_t* b, uint64_t at, uint64_t* mgrGlobal, uint32_t* id) {
+    int32_t disp = 0;
+    if (b[0x13] != 0x48 || b[0x14] != 0x8B || b[0x15] != 0x35) return 0;
+    if (b[0x1C] != 0x4C || b[0x1D] != 0x8B || b[0x1E] != 0x35) return 0;
+    if (b[0x5A] != 0x0F || b[0x5B] != 0x84 || b[0x60] != 0xBA) return 0;
+    memcpy(&disp, b + 0x1F, 4);
+    *mgrGlobal = at + 0x23 + (int64_t)disp;
+    memcpy(id, b + 0x61, 4);
+    return *id > 0 && *id < 0xED;
+}
+
+/* 1 = write the player's distance/lens. screenOpen means a game menu, the equipment appearance screen, or photo mode:
+   the game's own camera stays in charge until that screen closes. */
+inline int CamApply(int iniOn, int screenOpen) { return iniOn && !screenOpen; }
+inline float OffWant(float set, int screenOpen) { return screenOpen ? 0.f : set; }

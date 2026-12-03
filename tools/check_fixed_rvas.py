@@ -37,7 +37,7 @@ RX_DEFINE = re.compile(r"#\s*define\s+(k[A-Z]\w*)\s+\(?(0x[0-9A-Fa-f]+)")
 RX_ARR = re.compile(r"\b([A-Za-z_]\w*)\s*\[[^\]]*\]\s*=\s*\{", re.S)
 RX_FOR = re.compile(r"\bfor\s*\([^:;()]*?\b(\w+)\s*:\s*([A-Za-z_]\w*)\s*\)")
 RX_ALIAS = re.compile(r"\b(?:auto|uintptr_t|uint64_t|uint8_t\s*\*|const\s+uintptr_t|const\s+uint64_t|const\s+auto)\s+(\w+)\s*=\s*(?:\([^()]*\)\s*)?" + BASE + r"\s*;")
-RX_FUNC = re.compile(r"^[ \t]*(?:static\s+|inline\s+)*[\w:<>*& ]+?\b([A-Z]\w*)\s*\(([^()]*)\)\s*(?:const\s*)?\{", re.M)
+RX_FUNC = re.compile(r"^[ \t]*(?:static\s+|inline\s+|__attribute__\s*\(\([\w, ]*\)\)\s*|__declspec\s*\(\w+\)\s*)*[\w:<>*& ]+?\b([A-Z]\w*)\s*\(([^()]*)\)\s*(?:const\s*)?\{", re.M)
 RX_PARAM = re.compile(r"(?:uint32_t|uint64_t|uintptr_t|size_t|DWORD)\s+(rva|tgt|target|site|at|addr|off)\s*$")
 RX_HEX = re.compile(r"\b0x([0-9A-Fa-f]{4,8})\b")
 
@@ -169,6 +169,17 @@ def scan(tests=False):
                     helpers[m.group(1)] = i
                     if bl + body.count("\n", 0, g.start()) in marks[f]:
                         wrapped_helpers.add(m.group(1))
+    # macros that pass a parameter on to an RVA helper (#158711: Training HOOK_SET(slot, rva, ncopy, detour) -> HookTr/HookPatch)
+    for _ in range(2):
+        for f, t in srcs.items():
+            for m in re.finditer(r"#\s*define\s+([A-Z]\w*)\s*\(([^()]*)\)(.*)", t):
+                params = [x.strip() for x in m.group(2).split(",")]
+                for hm in re.finditer(r"\b(%s)\s*\(" % "|".join(map(re.escape, helpers)) if helpers else r"(?!x)x", m.group(3)):
+                    args = call_args(m.group(3), hm.end() - 1)
+                    i = helpers[hm.group(1)]
+                    a = args[i].strip("() ") if i < len(args) else ""
+                    if a in params and m.group(1) not in helpers:
+                        helpers[m.group(1)] = params.index(a)
     uses = []
 
     def add(rel, ln, kind, v, expr, **kw):
@@ -204,14 +215,23 @@ def scan(tests=False):
                 if v >= SIZE_OF_IMAGE or ((v & 0xFFFF) == 0 and re.search(r"(<=?|>=?)\s*\(?\s*$", before)):
                     kind = "bound"
                 uses.append({"file": rel, "line": ln, "kind": kind, "rva": v, "expr": m.group(0)})
-            if rel.startswith("mod/Nioh3Training/"):
-                for m in re.finditer(base + r"\s*\+\s*\(\s*[^?()]+\?\s*(0x[0-9A-Fa-f]+)\s*:\s*(0x[0-9A-Fa-f]+)\s*\)", line):
-                    for g in (m.group(1), m.group(2)):
-                        uses.append({"file": rel, "line": ln, "kind": "literal", "rva": int(g, 16), "expr": "B + (? %s : ...)" % g})
-                for m in re.finditer(r"(?<![\w.>])(\w+)\s*-\s*B\)?\s*(?:==|!=|<=?|>=?)\s*(0x[0-9A-Fa-f]{5,8})\b", line):
-                    v = int(m.group(2), 16)
+            # base + ( ... ): every RVA literal inside the parenthesised expression (ternary picks, sums) - #158477:
+            # `g_base + (which ? 0x74C128 : 0x74C2FC)` was missed because only `base + 0x...` matched outside Training
+            for m in re.finditer(base + r"\s*\+\s*\(", line):
+                depth, j = 1, m.end()
+                while j < len(line) and depth:
+                    depth += {"(": 1, ")": -1}.get(line[j], 0)
+                    j += 1
+                for h in re.finditer(r"\b0x([0-9A-Fa-f]{4,8})\b", line[m.end():j - 1]):
+                    v = int(h.group(1), 16)
                     if MIN_RVA <= v < SIZE_OF_IMAGE:
-                        uses.append({"file": rel, "line": ln, "kind": "literal", "rva": v, "expr": m.group(0)})
+                        uses.append({"file": rel, "line": ln, "kind": "literal", "rva": v, "expr": "%s... 0x%X ...)" % (m.group(0), v)})
+            # (p - base) compared with a literal RVA: a build-pinned address check (all mods, was Training only)
+            for m in re.finditer(r"(?<![\w.>])([\w.>-]+?)\s*-\s*(?:" + base + r")\)?\s*(==|!=|<=?|>=?)\s*(0x[0-9A-Fa-f]{5,8})\b", line):
+                v = int(m.group(3), 16)
+                if MIN_RVA <= v < SIZE_OF_IMAGE:
+                    kind = "bound" if m.group(2) not in ("==", "!=") and (v & 0xFFFF) == 0 else "literal"
+                    uses.append({"file": rel, "line": ln, "kind": kind, "rva": v, "expr": m.group(0)})
             for m in rx_const.finditer(line):
                 d = consts.get(m.group(1))
                 if d:

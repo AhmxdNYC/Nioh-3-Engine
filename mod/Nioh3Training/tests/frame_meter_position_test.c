@@ -1,7 +1,20 @@
 #include <assert.h>
 #include <stdio.h>
 #include "../src/frame_meter_position.h"
+static void place_tests(void) {  /* human #156704 */
+    FmPlace a = FmPlaceRect(1920, 1080, 100, -1, -1, 120, 1152);  /* default = the old placement: full-width window at x 0 */
+    assert(a.x == 0 && a.w == 1920 && a.refH == 1080 && a.y == FmPositionY(1080, 120, -1));
+    FmPlace b = FmPlaceRect(1920, 1080, 150, -1, -1, 180, 1728);  /* bigger: wider window, still centred, content on screen */
+    assert(b.w == 2880 && b.refH == 1620 && b.x + b.w / 2 == 960 && b.y == FmPositionY(1080, 180, -1));
+    FmPlace c = FmPlaceRect(1920, 1080, 50, 0, 10, 60, 576);  /* far left: content left edge at 0 */
+    assert(c.w == 960 && c.x + c.w / 2 - 576 / 2 == 0 && c.y == 108);
+    FmPlace d = FmPlaceRect(1920, 1080, 50, 100, 90, 60, 576); /* far right / bottom: content right edge at the screen edge */
+    assert(d.x + d.w / 2 + 576 / 2 == 1920 && d.y == 972);
+    FmPlace e = FmPlaceRect(1920, 1080, 10, 25, -1, 60, 400);  /* scale clamps to 50; centre at 25 % */
+    assert(e.w == 960 && e.x + e.w / 2 == 480);
+}
 int main(void) {
+    place_tests();
     /* Adding a Ki row leaves the bottom edge fixed above the player HUD. */
     assert(FmPositionY(1080,76,-1)+76 == 877);
     assert(FmPositionY(1080,94,-1)+94 == 877);

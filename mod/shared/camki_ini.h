@@ -1,0 +1,19 @@
+// camki_ini.h - the Nioh3CamKiProbe.ini contract between the CamKi add-on (reads it every 2 s, mod/Nioh3CamKiProbe/src/camera.cpp)
+// and the EngineFix Camera page (writes it, mod/Nioh3EngineFix/src/menu.cpp CamReadIni/CamWriteIni; moves onto this header in
+// rewrite module M4). Keys live in [CamKiProbe]. A missing key, or a value outside its range, leaves the game camera alone;
+// the offsets are clamped instead.
+#pragma once
+
+#define CAMKI_INI_FILE "Nioh3CamKiProbe.ini"
+#define CAMKI_INI_SECTION "CamKiProbe"
+#define CAMKI_KEY_DIST "CamDist"            // camera boom length (camera +B0), world units
+#define CAMKI_KEY_FOV "CamFovDeg"           // lens in degrees (camera +40 holds radians)
+#define CAMKI_KEY_RIGHT "CamOffsetRight"    // eye + target moved along the camera's right vector, world units
+#define CAMKI_KEY_UP "CamOffsetUp"          // ... along its up vector
+#define CAMKI_KEY_ON_PROTON "OnProton"      // Linux/Proton only: 0 hooks after a player exists, 1 at startup, 2 never
+
+namespace camki_ini {
+constexpr float kDistMin = 50.f, kDistMax = 4000.f;
+constexpr float kFovMin = 20.f, kFovMax = 90.f;
+constexpr float kOffsetMax = 400.f;  // offsets: -kOffsetMax..kOffsetMax
+}  // namespace camki_ini

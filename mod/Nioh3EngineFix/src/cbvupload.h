@@ -55,6 +55,14 @@ struct TestCounts {
     uint64_t calls, uploads, bytes, noopAny, noopSame, skipped, skippedBytes, tblCand, tblHit, copies, copyBytes;
 };
 TestCounts TestGet();
+// SRT (SynFlushSrvTables 118C10 wrapper): tests\srt_harness.cpp
+void TestSetupSrt(void (*orig)(uint8_t* c, uint8_t** layouts, uint64_t* fenceCache), int on, int stats);
+void TestSetSrtWine(int on);  // after TestSetupSrt: decode CPU handles like vkd3d-proton (SrtDescBytes)
+void TestResetSrt();
+struct SrtTestCounts {
+    uint64_t tables, hits, cuts, full, noHandle;
+};
+SrtTestCounts TestGetSrt();
 #endif
 
 }  // namespace cbvupload

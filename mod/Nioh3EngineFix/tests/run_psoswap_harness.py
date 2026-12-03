@@ -16,7 +16,7 @@ setup = ROOT.parent.parent / "tools" / "msvc" / "setup_x64.bat"
 pre = ('call "%s" >nul && ' % setup) if setup.exists() else ""
 cmd = pre + (
     'cl /nologo /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE '
-    '"{t}" "{s}\\psoswap.cpp" /Fo"{o}\\\\" /Fe"{o}\\psoswap_harness.exe" '
+    '"{t}" "{s}\\psoswap.cpp" "{s}\\skipfx_ini.cpp" /Fo"{o}\\\\" /Fe"{o}\\psoswap_harness.exe" '
     '/link d3d12.lib d3dcompiler.lib kernel32.lib user32.lib'
 ).format(o=OUT, s=ROOT / "src", t=ROOT / "tests" / "psoswap_harness.cpp")
 r = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)

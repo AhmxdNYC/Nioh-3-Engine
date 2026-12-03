@@ -2,6 +2,7 @@
 // CbvRecord. See cbvupload.h and notes\renderer\cbv-upload.md.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include "patch_defaults.h"
 #include "gamerva.h"
 #include <tlhelp32.h>
 #include <emmintrin.h>
@@ -376,6 +377,317 @@ extern "C" void CbuTableCall(uint8_t* c, int* rootIdx, int stage, uint8_t* layou
     }
 }
 
+// ---- SRT (F4 for SRV tables): reuse an identical SRV descriptor table of the same open list ----
+// SynFlushSrvTables 118C10(c, layouts, fenceCache), called at 118648 / 118798 (SynFlushPsoAndBindings 118604): for every
+// stage s < c+AF0h with bit s of c+10F0h and n = layouts[s]->+48h > 0 it allocates n descriptors in the shader-visible SRV
+// ring c+9D0h (1192B0; on failure: submit / wait / refresh = list cut, then alloc again), CopyDescriptorsSimple(n, ring slot,
+// staging c+940h + (70h + s*30h) * inc(c+938h)), SetGraphicsRootDescriptorTable([c+AF8h] + s, ring GPU handle) on the open list
+// c+580h, c+10F4h[s] = n, clears bit s. The table content is rebuilt from scratch at every dirty stage although the same set
+// of textures is bound again and again (pc2 RPF1: whole-table CopyDescriptorsSimple 2350/f at 675 ns inside 6A).
+// SRT keeps, per open list (fence tag c+6D0h + list c+580h + staging heap c+940h), the staging bytes of every table the
+// original copied and the ring handle it got. A dirty stage whose n staging descriptors are byte-identical to such a table
+// is bound to that earlier copy (same descriptors, same list, so its ring block is fenced by the same stamp and cannot be
+// reused before this list completes): SetGraphicsRootDescriptorTable + c+10F4h[s] = n + clear bit s, no ring alloc, no copy.
+// Every other stage goes through the original alone (the other dirty bits hidden and put back after), in stage order, so a
+// list cut happens at the same point as in stock. A cut (tag / list change) forgets everything.
+namespace {
+constexpr uint32_t kSrvSite1 = 0x118648, kSrvSite2 = 0x118798, kSrvFn = 0x118C10;
+constexpr size_t kSrvStages = 0xAF0, kSrvRoot = 0xAF8, kSrvDirty = 0x10F0, kSrvN = 0x10F4, kSrvRing = 0x9D0;
+constexpr uint32_t kSrvMaxN = 0x30;     // staging stride per stage
+constexpr uint32_t kSrtSlots = 4096;    // per-list index (power of two), entries valid only for the list's generation
+constexpr uint32_t kSrtArena = 1u << 20;  // staging byte copies per list; full = no more inserts until the next list
+
+using SrvFn = void (*)(uint8_t* c, uint8_t** layouts, uint64_t* fenceCache);
+SrvFn g_origSrv = nullptr;
+volatile uint32_t g_srt = 0, g_srtStats = 0;
+bool g_instSrt = false;
+bool g_srtWine = false;  // vkd3d-proton: CPU descriptor handles are tagged (SrtDescBytes)
+int g_srtSec = 10;
+
+struct SrtEnt {
+    uint64_t key = 0, handle = 0;
+    uint32_t gen = 0, n = 0, off = 0, len = 0;
+};
+struct SrtCounts {
+    uint64_t calls = 0, tables = 0, descs = 0, hits = 0, hitDescs = 0, cuts = 0, full = 0, unread = 0, noHandle = 0, cycles = 0;
+};
+struct SrtCtx {
+    uint8_t* c = nullptr;
+    uint64_t tag = 0, list = 0, stag = 0;
+    const uint8_t* bytes = nullptr;  // staging descriptor 0's bytes for stag (SrtDescBytes); nullptr = not comparable
+    uint32_t gen = 1, arenaUsed = 0, used = 0;
+    SrtEnt ent[kSrtSlots];
+    uint8_t arena[kSrtArena];
+    SrtCounts n;
+};
+constexpr int kMaxSrt = 8;
+SrtCtx* volatile g_srtCtx[kMaxSrt] = {};
+SRWLOCK g_srtLock = SRWLOCK_INIT;
+
+SrtCtx* SrtFind(uint8_t* c) {
+    for (int i = 0; i < kMaxSrt; ++i) {
+        SrtCtx* x = g_srtCtx[i];
+        if (!x) break;
+        if (x->c == c) return x;
+    }
+    AcquireSRWLockExclusive(&g_srtLock);
+    SrtCtx* r = nullptr;
+    for (int i = 0; i < kMaxSrt; ++i) {
+        SrtCtx* x = g_srtCtx[i];
+        if (x && x->c == c) { r = x; break; }
+        if (!x) {
+            x = static_cast<SrtCtx*>(VirtualAlloc(nullptr, sizeof(SrtCtx), MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));  // zeroed
+            if (x) {
+                x->c = c;
+                x->gen = 1;
+                MemoryBarrier();
+                g_srtCtx[i] = x;
+            }
+            r = x;
+            break;
+        }
+    }
+    ReleaseSRWLockExclusive(&g_srtLock);
+    return r;
+}
+
+// 4-lane 64-bit hash of len bytes (multiple of 8). false = unreadable (CPU descriptor memory is the driver's; never seen,
+// but SRT must not be able to crash the game: the stage then goes to the original).
+bool SrtHash(const uint8_t* p, uint32_t len, uint64_t* out) {
+    __try {
+        uint64_t a = 0x9E3779B97F4A7C15ull ^ len, b = 0xC2B2AE3D27D4EB4Full, d = 0x165667B19E3779F9ull, e = 0x27D4EB2F165667C5ull;
+        uint32_t i = 0;
+        for (; i + 32 <= len; i += 32) {
+            uint64_t w[4];
+            memcpy(w, p + i, 32);
+            a = (a ^ w[0]) * 0xFF51AFD7ED558CCDull;
+            b = (b ^ w[1]) * 0xC4CEB9FE1A85EC53ull;
+            d = (d ^ w[2]) * 0xFF51AFD7ED558CCDull;
+            e = (e ^ w[3]) * 0xC4CEB9FE1A85EC53ull;
+        }
+        for (; i + 8 <= len; i += 8) {
+            uint64_t w;
+            memcpy(&w, p + i, 8);
+            a = (a ^ w) * 0xFF51AFD7ED558CCDull;
+        }
+        uint64_t h = a ^ (b >> 1) ^ (d << 1) ^ (e >> 3) ^ ((b ^ e) << 7);
+        h ^= h >> 33;
+        h *= 0xC4CEB9FE1A85EC53ull;
+        h ^= h >> 29;
+        *out = h ? h : 1;
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+// Address of the bytes of staging descriptor 0 (CPU handle stag), or nullptr when the memory at the handle does not hold the
+// descriptors, so equal bytes would not mean equal tables.
+// Native D3D12: the CPU handle is the address of the descriptor. vkd3d-proton (Proton) tags it (libs/vkd3d/resource.c
+// d3d12_descriptor_heap_create; vkd3d_private.h d3d12_desc_decode_embedded_resource_va, d3d12_desc_decode_va):
+//  - embedded mutable descriptors (RADV with descriptor buffers, e.g. Ally): handle = payload | log2(heap bytes) (planar
+//    metadata, a non-shader-visible CBV_SRV_UAV heap) or payload | 1 (packed metadata). The payload (the GPU descriptor
+//    CopyDescriptorsSimple moves to the shader-visible heap) is at handle & ~31, stride = increment. Reading at the raw
+//    handle skips the first 1..31 bytes of the table (RADV image descriptor dword 0 = texture address >> 8), so two tables
+//    that differ only in their first texture's address would compare equal.
+//  - without them (no descriptor buffers / descriptor QA): handle = heap object | index << 5 | log2(count); the bytes there
+//    are the d3d12_descriptor_heap object and its metadata, not the descriptors. Detected by the ID3D12DescriptorHeap vtable
+//    at object + 18h (after void *fast_pointer_bank[3]) pointing into a loaded module: SRT then leaves every table to stock.
+const uint8_t* SrtDescBytes(uint64_t stag, uint32_t inc) {
+    if (!g_srtWine) return reinterpret_cast<const uint8_t*>(stag);
+    if (!stag || inc % 32) return nullptr;
+    const uintptr_t p = (uintptr_t)stag & ~(uintptr_t)31;
+    const void* vt = nullptr;
+    __try {
+        vt = *reinterpret_cast<const void* const*>(p + 0x18);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return nullptr;
+    }
+    HMODULE m = nullptr;
+    if (vt && GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)vt, &m) && m)
+        return nullptr;
+    return reinterpret_cast<const uint8_t*>(p);
+}
+
+void SrtNewList(SrtCtx* x, uint64_t tag, uint64_t list, uint64_t stag, uint32_t inc) {
+    if (stag != x->stag || !x->tag) x->bytes = SrtDescBytes(stag, inc);
+    x->tag = tag, x->list = list, x->stag = stag;
+    x->arenaUsed = 0;
+    x->used = 0;
+    if (++x->gen == 0) {  // wrapped: clear the index once every 2^32 lists
+        memset(x->ent, 0, sizeof x->ent);
+        x->gen = 1;
+    }
+}
+
+SrtEnt* SrtLookup(SrtCtx* x, uint64_t key, uint32_t n, const uint8_t* bytes, uint32_t len, SrtEnt** freeSlot) {
+    *freeSlot = nullptr;
+    uint32_t i = (uint32_t)(key >> 20) & (kSrtSlots - 1);
+    for (uint32_t probe = 0; probe < 64; ++probe, i = (i + 1) & (kSrtSlots - 1)) {
+        SrtEnt& e = x->ent[i];
+        if (e.gen != x->gen) {
+            *freeSlot = &e;
+            return nullptr;
+        }
+        if (e.key == key && e.n == n && e.len == len && memcmp(x->arena + e.off, bytes, len) == 0) return &e;
+    }
+    return nullptr;
+}
+
+void SrtSetTable(uint8_t* c, uint32_t root, uint64_t handle) {
+    void* l = At<void*>(c, kList);
+    using SetTbl = void(__stdcall*)(void*, uint32_t, uint64_t);
+    (*reinterpret_cast<SetTbl**>(l))[0x100 / 8](l, root, handle);
+}
+}  // namespace
+
+extern "C" void SrtCall(uint8_t* c, uint8_t** layouts, uint64_t* fenceCache) {
+    const uint32_t on = g_srt, st = g_srtStats;
+    const uint32_t nst = At<uint32_t>(c, kSrvStages);
+    uint32_t* dirtyp = &At<uint32_t>(c, kSrvDirty);
+    if ((!on && !st) || nst == 0 || nst > 8 || !(*dirtyp & ((1u << nst) - 1))) {
+        g_origSrv(c, layouts, fenceCache);
+        return;
+    }
+    SrtCtx* x = SrtFind(c);
+    if (!x) {
+        g_origSrv(c, layouts, fenceCache);
+        return;
+    }
+    const uint64_t t0 = st ? __rdtsc() : 0;
+    SrtCounts& k = x->n;
+    ++k.calls;
+    {
+        const uint64_t tag = At<uint64_t>(c, kTag), list = At<uint64_t>(c, kList), stag = At<uint64_t>(c, kStagBase);
+        if (tag != x->tag || list != x->list || stag != x->stag) SrtNewList(x, tag, list, stag, At<uint32_t>(c, kStagInc));
+    }
+    const uint32_t inc = At<uint32_t>(c, kStagInc);
+    uint8_t* ring = c + kSrvRing;
+    for (uint32_t s = 0; s < At<uint32_t>(c, kSrvStages) && s < 8; ++s) {
+        const uint32_t bit = 1u << s;
+        if (!(*dirtyp & bit) || !layouts[s]) continue;
+        const uint32_t n = At<uint32_t>(layouts[s], 0x48);
+        if (!n) continue;  // stock leaves the bit set
+        const uint8_t* stg = x->bytes ? x->bytes + (size_t)(0x70 + s * kSrvMaxN) * inc : nullptr;
+        const uint32_t len = n * inc;
+        uint64_t key = 0;
+        SrtEnt* slot = nullptr;
+        SrtEnt* hit = nullptr;
+        const bool readable = stg && n <= kSrvMaxN && inc && !(inc & 7) && SrtHash(stg, len, &key);
+        ++k.tables;
+        k.descs += n;
+        if (!readable) ++k.unread;
+        else hit = SrtLookup(x, key, n, stg, len, &slot);
+        if (hit && on) {
+            ++k.hits;
+            k.hitDescs += n;
+            SrtSetTable(c, At<uint32_t>(c, kSrvRoot) + s, hit->handle);
+            At<uint32_t>(c, kSrvN + s * 4) = n;
+            *dirtyp &= ~bit;
+            continue;
+        }
+        if (hit) {  // stats only: count what SRT would have reused, stock copy below
+            ++k.hits;
+            k.hitDescs += n;
+        }
+        // the original for this stage alone: hide the other dirty bits, put them back after (a cut may set more: kept)
+        const uint32_t others = *dirtyp & ~bit;
+        const uint32_t cur0 = At<uint32_t>(ring, 0x44), wraps0 = At<uint32_t>(ring, 0x4C);
+        const uint64_t tag = x->tag, list = x->list;
+        // c+10F4h of every hidden stage above s gets a marker (118C10 only writes it, = n when it binds the stage)
+        uint32_t saved10F4[8];
+        for (uint32_t t = s + 1; t < 8; ++t)
+            if (others >> t & 1) saved10F4[t] = At<uint32_t>(c, kSrvN + t * 4), At<uint32_t>(c, kSrvN + t * 4) = 0xFFFFFFFFu;
+        *dirtyp = bit;
+        g_origSrv(c, layouts, fenceCache);
+        uint32_t boundAfterCut = 0;
+        for (uint32_t t = s + 1; t < 8; ++t) {
+            if (!(others >> t & 1)) continue;
+            if (At<uint32_t>(c, kSrvN + t * 4) != 0xFFFFFFFFu) boundAfterCut |= 1u << t;
+            else At<uint32_t>(c, kSrvN + t * 4) = saved10F4[t];
+        }
+        const uint64_t tag2 = At<uint64_t>(c, kTag), list2 = At<uint64_t>(c, kList), stag2 = At<uint64_t>(c, kStagBase);
+        if (tag2 != tag || list2 != list || stag2 != x->stag) {  // cut inside: every earlier table belongs to the old list
+            // If the cut re-dirtied stages, the original's own loop went on past s in the new list (as stock does): a hidden
+            // stage it bound there is done (its bit is clear and c+10F4h was written). Put back only the hidden bits of stages
+            // the original did not bind after the cut, so nothing is bound twice and nothing pending is lost.
+            ++k.cuts;
+            SrtNewList(x, tag2, list2, stag2, inc);
+            *dirtyp |= others & ~boundAfterCut;
+            continue;
+        }
+        *dirtyp |= others;
+        if (!readable || hit) continue;
+        // the table the original just copied (as CBT: base + cursor, every stamp = this list's tag)
+        const uint32_t cur1 = At<uint32_t>(ring, 0x44), wraps1 = At<uint32_t>(ring, 0x4C);
+        const uint64_t* stamps = At<uint64_t*>(ring, 0x30);
+        bool ok = (cur1 == cur0 + n || (cur1 == 0 && wraps1 == wraps0 + 1)) && stamps;
+        for (uint32_t i = 0; ok && i < n; ++i) ok = stamps[cur0 + i] == tag;
+        if (!ok) {
+            ++k.noHandle;
+            continue;
+        }
+        if (!slot) continue;  // probe window full
+        if (x->arenaUsed + len > kSrtArena || x->used >= kSrtSlots / 2) {
+            ++k.full;
+            continue;
+        }
+        const uint32_t idxT = At<uint32_t>(ring, 0x38) + cur0;
+        memcpy(x->arena + x->arenaUsed, stg, len);  // staging is unchanged by the original (it only reads it)
+        slot->key = key;
+        slot->n = n;
+        slot->len = len;
+        slot->off = x->arenaUsed;
+        slot->handle = (uint64_t)(uint32_t)(idxT * At<uint32_t>(ring, 0x18)) + At<uint64_t>(ring, 0x28);
+        slot->gen = x->gen;
+        x->arenaUsed += (len + 15) & ~15u;
+        ++x->used;
+    }
+    if (st) k.cycles += __rdtsc() - t0;
+}
+
+namespace cbvupload {
+namespace {
+
+SrtCounts SrtSum() {
+    SrtCounts s;
+    for (int i = 0; i < kMaxSrt; ++i) {
+        SrtCtx* x = g_srtCtx[i];
+        if (!x) break;
+        const SrtCounts& k = x->n;
+        s.calls += k.calls, s.tables += k.tables, s.descs += k.descs, s.hits += k.hits, s.hitDescs += k.hitDescs, s.cuts += k.cuts;
+        s.full += k.full, s.unread += k.unread, s.noHandle += k.noHandle, s.cycles += k.cycles;
+    }
+    return s;
+}
+
+DWORD WINAPI SrtStatsThread(LPVOID) {
+    SrtCounts p = SrtSum();
+    LARGE_INTEGER f, t0, t1;
+    QueryPerformanceFrequency(&f);
+    QueryPerformanceCounter(&t0);
+    for (;;) {
+        Sleep((DWORD)g_srtSec * 1000);
+        QueryPerformanceCounter(&t1);
+        const double s = (double)(t1.QuadPart - t0.QuadPart) / (double)f.QuadPart;
+        t0 = t1;
+        const SrtCounts c = SrtSum();
+        const double tb = (double)(c.tables - p.tables), ds = (double)(c.descs - p.descs);
+        if (g_srtStats && tb > 0 && g_log) {
+            auto pct = [](double a, double b) { return b > 0 ? 100.0 * a / b : 0.0; };
+            g_log("SRT: %.1f s | switch %s | SRV tables %.0f/s (avg %.1f descriptors) | identical to an earlier table of the same list %.1f %% "
+                  "(%.1f %% of descriptors)%s | cuts %.0f, index full %.0f, unreadable %.0f, no handle %.0f | cost %.0f cycles/table",
+                  s, g_srt ? "ON" : "off", tb / s, ds / tb, pct((double)(c.hits - p.hits), tb), pct((double)(c.hitDescs - p.hitDescs), ds),
+                  g_srt ? " = reused" : " = would reuse", (double)(c.cuts - p.cuts), (double)(c.full - p.full), (double)(c.unread - p.unread),
+                  (double)(c.noHandle - p.noHandle), (double)(c.cycles - p.cycles) / tb);
+        }
+        p = c;
+    }
+}
+
+}  // namespace
+}  // namespace cbvupload
+
 namespace cbvupload {
 namespace {
 
@@ -534,7 +846,42 @@ DWORD WINAPI StatsThread(LPVOID) {
     }
 }
 
-int Key(const wchar_t* sec, const wchar_t* k, int def, const wchar_t* ini) { return (int)GetPrivateProfileIntW(sec, k, def, ini); }
+int Key(const wchar_t* sec, const wchar_t* k, int def, const wchar_t* ini) { return (int)patchdef::SecIniInt(sec, k, def, ini); }
+
+// [Patches] SRT = 0 / 1 / 2 and [Profiler] SrtStats = 0 / 1: both SynFlushSrvTables call sites -> SrtCall. Independent of CBS / CBN / CBT.
+void StartSrt(const StartInfo& info, int srt, int stats) {
+    const uintptr_t b = info.base;
+    constexpr Region kSrvRegion = {0x118C10, 0x198, 0x43630B68};  // SynFlushSrvTables
+    if (!info.knownBuild || Fnv(b, kSrvRegion) != kSrvRegion.fnv || Fnv(b, kDescFn) != kDescFn.fnv || !CallsTo(b, kSrvSite1, kSrvFn) ||
+        !CallsTo(b, kSrvSite2, kSrvFn)) {
+        g_log("SRT: SynFlushSrvTables 118C10 / its call sites 118648 + 118798 / 1192B0 differ from v2.02 (another mod or build?) - not installed");
+        return;
+    }
+    const auto* dos = (const IMAGE_DOS_HEADER*)b;
+    const auto* nt = (const IMAGE_NT_HEADERS64*)(b + dos->e_lfanew);
+    uint8_t* page = AllocNear(b, b + nt->OptionalHeader.SizeOfImage, 4096);
+    if (!page) {
+        g_log("SRT: no executable page within 2 GB of the image - not installed");
+        return;
+    }
+    g_origSrv = (SrvFn)(b + Grva(kSrvFn));
+    {
+        const HMODULE nt = GetModuleHandleW(L"ntdll.dll");
+        g_srtWine = nt && GetProcAddress(nt, "wine_get_version") != nullptr;
+    }
+    g_srtSec = Key(L"Profiler", L"SrtStatsSec", 10, info.iniPath) < 2 ? 2 : Key(L"Profiler", L"SrtStatsSec", 10, info.iniPath);
+    g_srt = srt == 1 ? 1u : 0u;
+    g_srtStats = stats ? 1u : 0u;
+    if (Retarget(b, kSrvSite1, page, (const void*)&SrtCall) && Retarget(b, kSrvSite2, page + 0x20, (const void*)&SrtCall)) {
+        g_instSrt = true;
+        g_log("SRT: SRV table reuse installed at 118648 + 118798 (switch %s, stats %s every %d s%s)", g_srt ? "ON" : "off", g_srtStats ? "ON" : "off", g_srtSec,
+              g_srtWine ? ", vkd3d-proton handle decode; 'unreadable' = no embedded descriptors, every table stock" : "");
+        if (HANDLE t = CreateThread(nullptr, 0, SrtStatsThread, nullptr, 0, nullptr)) CloseHandle(t);
+    } else {
+        g_srt = g_srtStats = 0;
+        g_log("SRT: call-site write failed - not installed (a half-written pair is harmless: both relays go to SrtCall, which calls the original when off)");
+    }
+}
 
 }  // namespace
 
@@ -560,6 +907,26 @@ TestCounts TestGet() {
 }
 #endif
 
+#ifdef CBU_HARNESS
+void TestSetupSrt(void (*orig)(uint8_t* c, uint8_t** layouts, uint64_t* fenceCache), int on, int stats) {
+    g_origSrv = orig;
+    g_srt = (uint32_t)on, g_srtStats = (uint32_t)stats;
+    g_instSrt = true;
+    g_srtWine = false;
+}
+void TestSetSrtWine(int on) { g_srtWine = on != 0; }
+void TestResetSrt() {
+    for (int i = 0; i < kMaxSrt; ++i) {
+        if (g_srtCtx[i]) VirtualFree(g_srtCtx[i], 0, MEM_RELEASE);
+        g_srtCtx[i] = nullptr;
+    }
+}
+SrtTestCounts TestGetSrt() {
+    const SrtCounts c = SrtSum();
+    return SrtTestCounts{c.tables, c.hits, c.cuts, c.full, c.noHandle};
+}
+#endif
+
 bool SetTuning(const char* key, const char* val, char* reply, size_t n) {
     volatile uint32_t* sw = nullptr;
     bool inst = false;
@@ -569,6 +936,8 @@ bool SetTuning(const char* key, const char* val, char* reply, size_t n) {
     else if (!_stricmp(key, "CBT")) sw = &g_cbt, inst = g_instCbt, name = "CBT";
     else if (!_stricmp(key, "CBSTATS")) sw = &g_stats, inst = g_instTbl, name = "CBSTATS";
     else if (!_stricmp(key, "CBS_FENCE")) sw = &g_cbsFence, inst = g_instCbs, name = "CBS_FENCE";
+    else if (!_stricmp(key, "SRT")) sw = &g_srt, inst = g_instSrt, name = "SRT";
+    else if (!_stricmp(key, "SRTSTATS")) sw = &g_srtStats, inst = g_instSrt, name = "SRTSTATS";
     else if (!_stricmp(key, "CBF")) sw = cbvstage::Switch(), inst = sw != nullptr, name = "CBF";
     else if (!_stricmp(key, "CBF_QUEUE")) sw = cbvstage::QueueSwitch(), inst = sw != nullptr, name = "CBF_QUEUE";
     else if (!_stricmp(key, "CBMODE")) {  // one key for one-launch A/B of combinations: 1 CBS, 2 CBN, 4 CBT, 8 CBS without sfence, 16 stats
@@ -632,6 +1001,10 @@ void Start(const StartInfo& info) {
     g_log = info.log;
     if (!g_log || !info.iniPath || !info.base) return;
     const wchar_t* ini = info.iniPath;
+    {
+        const int srt = Key(L"Patches", L"SRT", 0, ini), srtStats = Key(L"Profiler", L"SrtStats", 0, ini);
+        if (srt == 1 || srt == 2 || srtStats) StartSrt(info, srt, srtStats);
+    }
     const int cbs = Key(L"Patches", L"CBS", 0, ini), cbn = Key(L"Patches", L"CBN", 0, ini), cbt = Key(L"Patches", L"CBT", 0, ini);
     const int stats = Key(L"Profiler", L"CbvStats", 0, ini), rec = Key(L"Profiler", L"CbvRecord", 0, ini);
     if (!cbs && !cbn && !cbt && !stats && rec <= 0 && !Key(L"Patches", L"CBF", 0, ini)) return;

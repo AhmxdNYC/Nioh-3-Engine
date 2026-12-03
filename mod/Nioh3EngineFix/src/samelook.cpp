@@ -2,6 +2,7 @@
 // Design, proof and measurements: notes\same-look-package.md; header comment in samelook.h.
 #define WIN32_LEAN_AND_MEAN
 #include "samelook.h"
+#include "patch_defaults.h"
 
 #include <windows.h>
 
@@ -94,7 +95,7 @@ bool g_wroteLast[kNumKnobs] = {};
 void Configure(const StartInfo& si) {
     g_log = si.log;
     const wchar_t* ini = si.iniPath;
-    g_vsmaIni = (int)GetPrivateProfileIntW(L"Patches", L"VSMA", 0, ini);
+    g_vsmaIni = (int)patchdef::PatchIniInt(L"VSMA", 0, ini);
     if (g_vsmaIni < 0 || g_vsmaIni > 2) g_vsmaIni = 0;
     g_vsmaK = (uint32_t)GetPrivateProfileIntW(L"Tuning", L"VSMA_K", 2, ini);
     if (g_vsmaK < 1) g_vsmaK = 1;
@@ -104,7 +105,7 @@ void Configure(const StartInfo& si) {
     g_vsmaFirst = GetPrivateProfileIntW(L"Tuning", L"VSMA_First", 0, ini) ? 1u : 0u;
     static const wchar_t* const kKey[kNumKnobs] = {L"LPVR", L"SKYR", L"FOGT", L"CLDR"};
     for (int k = 0; k < kNumKnobs; ++k) {
-        int v = (int)GetPrivateProfileIntW(L"Patches", kKey[k], 0, ini);
+        int v = (int)patchdef::PatchIniInt(kKey[k], 0, ini);
         g_knobIni[k] = (v < 0 || v > 2) ? 0 : v;
     }
     g_lpvN = (uint32_t)GetPrivateProfileIntW(L"Tuning", L"LPVR_N", 2, ini);

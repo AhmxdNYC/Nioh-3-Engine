@@ -3,6 +3,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include "patch_defaults.h"
 #include "gamerva.h"
 #include <tlhelp32.h>
 
@@ -181,7 +182,7 @@ bool TestFind(void* cache, uint8_t* key) { return PmFind(cache, key); }
 void Start(const StartInfo& info) {
     g_log = info.log;
     if (!info.iniPath || !info.base) return;
-    const int pm = (int)GetPrivateProfileIntW(L"Patches", L"PCM", 0, info.iniPath);
+    const int pm = (int)patchdef::PatchIniInt(L"PCM", 0, info.iniPath);
     if (pm != 1 && pm != 2) return;
     uint8_t* site = (uint8_t*)(info.base + Grva(kSite));
     int32_t rel = 0;

@@ -57,14 +57,16 @@ int main(void) {
     assert(!PstPlayerKiRefill(0, 10, 100) && PstPlayerKiRefill(1, 10, 100) && !PstPlayerKiRefill(1, 100, 100) && !PstPlayerKiRefill(1, 99.8f, 100));
     assert(!PstPlayerKiRefill(1, 0, 0) && !PstPlayerKiRefill(1, 0, 1e9f) && !PstPlayerKiRefill(1, 0, -5));  // garbage read: no write
     // boss speed + infinite ninjutsu
-    assert(c.v[PS_BOSS_SPEED] == 100 && c.v[PS_PLAYER_INF_NIN] == 0 && PS_N == 38);
+    assert(c.v[PS_BOSS_SPEED] == 100 && c.v[PS_PLAYER_INF_NIN] == 0 && PS_N == 42);
+    // human #156969/#156988 Dark Realm whole fight: appended id 41, an OFF-by-default 0/1 toggle
+    assert(PS_DARK_REALM == 41 && c.v[PS_DARK_REALM] == 0 && PstIsToggle(PS_DARK_REALM) && PstClamp(PS_DARK_REALM, 5) == 1 && PstStep(PS_DARK_REALM, 0, 0) == 1);
     assert(PstClamp(PS_BOSS_SPEED, 0) == 10 && PstClamp(PS_BOSS_SPEED, 999) == 300 && PstClamp(PS_PLAYER_INF_NIN, 7) == 1);
     assert(PstStep(PS_BOSS_SPEED, 100, 1) == 125 && PstStep(PS_BOSS_SPEED, 100, -1) == 75 && PstStep(PS_BOSS_SPEED, 10, -1) == 10 && PstStep(PS_BOSS_SPEED, 300, 1) == 300);
     assert(PstStep(PS_PLAYER_INF_NIN, 0, 0) == 1 && PstStep(PS_PLAYER_INF_NIN, 1, 0) == 0);
     assert(PstSpeedScale(100, 1.0f) == 1.0f && PstSpeedScale(50, 1.0f) == 0.5f && PstSpeedScale(200, 0.75f) == 1.5f);
     assert(PstSpeedScale(50, 0.0f) == 0.0f /* hit-stop stays 0 */ && PstSpeedScale(50, -1.0f) == -1.0f && PstSpeedScale(50, 1e9f) == 1e9f);
     assert(PstNinjutsuFill(1, 10, 100) && !PstNinjutsuFill(0, 10, 100) && !PstNinjutsuFill(1, 100, 100) && !PstNinjutsuFill(1, 0, 0) && !PstNinjutsuFill(1, 0, 1e9f));
-    assert(c.v[PS_PLAYER_SPEED] == 100 && PS_N == 38 && PstClamp(PS_PLAYER_SPEED, 0) == 10 && PstClamp(PS_PLAYER_SPEED, 999) == 300);
+    assert(c.v[PS_PLAYER_SPEED] == 100 && PS_N == 42 && PstClamp(PS_PLAYER_SPEED, 0) == 10 && PstClamp(PS_PLAYER_SPEED, 999) == 300);
     // pc #57367 infinite soul cores: an OFF-by-default 0/1 toggle
     assert(PS_PLAYER_INF_SOUL == 35 && c.v[PS_PLAYER_INF_SOUL] == 0 && PstIsToggle(PS_PLAYER_INF_SOUL) && PstClamp(PS_PLAYER_INF_SOUL, 5) == 1 && PstStep(PS_PLAYER_INF_SOUL, 0, 0) == 1);
     assert(PstStep(PS_PLAYER_SPEED, 100, 1) == 125 && PstStep(PS_PLAYER_SPEED, 100, -1) == 75 && PstStep(PS_PLAYER_SPEED, 300, 1) == 300);
@@ -75,6 +77,13 @@ int main(void) {
     assert(PstSoulDmgPct(1, 0, 300) == 300 && PstSoulDmgPct(1, 1, 300) == 100 && PstSoulDmgPct(0, 0, 300) == 100);
     assert(PstDefault(PS_SOUL_DMG) == 200 && PstClamp(PS_SOUL_DMG, 0) == 10 && PstClamp(PS_SOUL_DMG, 5000) == 1000 && !PstIsToggle(PS_SOUL_DMG));
     // TASK #148044: transformations get their own value, default 4x; 400 is a slider stop (300 -> 400 -> 500)
+    // human #156704: whole frame meter size and position
+    assert(PS_FRAME_SCALE == 38 && PS_FRAME_X == 39 && PS_FRAME_Y == 40 && c.v[PS_FRAME_SCALE] == 100 && c.v[PS_FRAME_X] == -1 && c.v[PS_FRAME_Y] == -1);
+    assert(PstClamp(PS_FRAME_SCALE, 10) == 50 && PstClamp(PS_FRAME_SCALE, 999) == 150 && PstClamp(PS_FRAME_X, -5) == -1 && PstClamp(PS_FRAME_X, 300) == 100 && PstClamp(PS_FRAME_Y, 95) == 90);
+    assert(PstStep(PS_FRAME_SCALE, 100, 1) == 110 && PstStep(PS_FRAME_SCALE, 100, -1) == 90 && PstStep(PS_FRAME_SCALE, 150, 1) == 150 && PstStep(PS_FRAME_SCALE, 50, -1) == 50 && PstStep(PS_FRAME_SCALE, 70, 0) == 100);
+    assert(PstStep(PS_FRAME_X, -1, 1) == 55 && PstStep(PS_FRAME_X, -1, -1) == 45 && PstStep(PS_FRAME_X, 55, 1) == 60 && PstStep(PS_FRAME_X, 100, 1) == 100 && PstStep(PS_FRAME_X, 0, -1) == 0 && PstStep(PS_FRAME_X, 40, 0) == -1);
+    assert(PstStep(PS_FRAME_Y, -1, 1) == 70 && PstStep(PS_FRAME_Y, 90, 1) == 90 && PstStep(PS_FRAME_Y, 5, -1) == 0 && PstFromIni(PS_FRAME_Y, -1) == -1 && PstToIni(PS_FRAME_X, -1) == -1);
+    assert(!PstIsToggle(PS_FRAME_SCALE) && !PstIsToggle(PS_FRAME_X) && !PstIsToggle(PS_FRAME_Y));
     assert(PS_SOUL_DMG_TF == 37 && PstDefault(PS_SOUL_DMG_TF) == 400 && PstClamp(PS_SOUL_DMG_TF, 0) == 10 && PstClamp(PS_SOUL_DMG_TF, 5000) == 1000 && !PstIsToggle(PS_SOUL_DMG_TF));
     assert(PstStep(PS_SOUL_DMG_TF, 300, 1) == 400 && PstStep(PS_SOUL_DMG_TF, 400, 1) == 500 && PstStep(PS_SOUL_DMG_TF, 400, -1) == 300);
     assert(PstSoulDmgPct(1, 0, 400) == 400 && PstSoulDmgPct(1, 1, 400) == 100 && PstSoulDmgPct(0, 0, 400) == 100);

@@ -41,4 +41,12 @@ void RtpStatusLine(char* buf, unsigned n);
 // FLP file-loader priority status for the stats log ("" when not installed / no loader thread seen).
 void FlpStatusLine(char* buf, unsigned n);
 
+#ifdef THRSCHED_TEST_HOOKS
+namespace test {
+// Offline tests only: make every snapshot look like Wine/Proton's (thread state / wait reason / context switches all 0) and
+// hide the CPU-set API (Proton 11 does not export it). Call before Start.
+void SimulateWine(bool on);
+}  // namespace test
+#endif
+
 }  // namespace thrsched

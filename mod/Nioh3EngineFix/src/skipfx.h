@@ -37,6 +37,9 @@ void Start(const StartInfo& info);  // reads [Debug] SkipFx...; starts the contr
 // #66661: [Debug] SkipFx = 1 or the [ExtraPerf] XHALF half-rate list is on (XHALF = 1/2, or Preset = 3 without an XHALF key).
 // psoswap reads it to turn its PSO -> shader map on. Stateless, any time.
 bool IniWants(const wchar_t* ini);
+// XHALF level 0-2 (0 unless [ExtraPerf] XHALF_Force = 1) and its pass mask; skipfx_ini.cpp, stateless.
+int HalfLevel(const wchar_t* ini);
+int HalfMask(const wchar_t* ini, int level);
 // #67206 XHALF helpers (exposed for the harness): the PSO list for an XHALF_Mask (1 GI, 2 reflections, 4 clouds, 8 fog) and the
 // ini's Period / Run (defaults 4 / 2, run frames consecutive).
 std::string HalfList(int mask);

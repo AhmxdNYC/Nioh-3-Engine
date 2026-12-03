@@ -21,7 +21,7 @@ static FmKi g_fm_ki; static volatile LONG g_fm_ki_show;
 static volatile LONG g_fz_hold, g_fz_over, g_fz_frames, g_fz_steps; static int g_fz_vk_freeze, g_fz_vk_step;  // practice_freeze_game.h (Practice freeze + frame advance)
 static const char* FzKeyName(int vk, char* b, int n);
 static FmMeter g_fm, g_fmp; static volatile LONG g_fmp_show; static SRWLOCK g_fm_lock = SRWLOCK_INIT;
-static volatile LONG g_fm_ver, g_fm_show, g_fm_thread; static int g_fm_slot = -1; static double g_fm_clock, g_fm_last; static int g_cfg_fm_y = -1;
+static volatile LONG g_fm_ver, g_fm_show, g_fm_thread; static int g_fm_slot = -1; static double g_fm_clock, g_fm_last;
 static HWND g_fm_wnd, g_fm_game; static uint64_t g_fm_actor; static uint32_t g_fm_chr; static char g_fm_who[48] = "Boss A";
 // Label of the followed boss: "Boss B - <name>" (name from the arena table row of its character id, when there is one).
 static void FmWho(int slot, uint32_t chr, char* out, int n) {
@@ -43,8 +43,7 @@ static void FmLoadIni(const char* ini) {
     g_cfg_fm_unfocused = (int)GetPrivateProfileIntA("Debug", "FrameMeterUnfocused", 0, ini) ? 1 : 0;
     g_cfg_fm_drawcost = (int)GetPrivateProfileIntA("Debug", "FrameMeterDrawCost", 0, ini) ? 1 : 0;
     g_fm_ki_perfect_only = (int)GetPrivateProfileIntA("Practice", "KiWindowPerfectOnly", 1, ini) ? 1 : 0;
-    g_cfg_fm_y = (int)GetPrivateProfileIntA("Practice", "FrameMeterY", -1, ini); if (g_cfg_fm_y < -1 || g_cfg_fm_y > 90) g_cfg_fm_y = -1;
-    Log("FRAME METER: [Practice] FrameMeter %d, PlayerFrameMeter %d, KiWindow %d, FrameMeterY %d (-1 = above player HUD; otherwise top percent)", g_pst.v[PS_FRAME_METER], g_pst.v[PS_PLAYER_METER], g_pst.v[PS_KI_WINDOW], g_cfg_fm_y);
+    Log("FRAME METER: [Practice] FrameMeter %d, PlayerFrameMeter %d, KiWindow %d, FrameMeterY %d (-1 = above player HUD; otherwise top percent), FrameMeterX %d (-1 = centred; otherwise centre percent), FrameMeterScale %d %%", g_pst.v[PS_FRAME_METER], g_pst.v[PS_PLAYER_METER], g_pst.v[PS_KI_WINDOW], g_pst.v[PS_FRAME_Y], g_pst.v[PS_FRAME_X], g_pst.v[PS_FRAME_SCALE]);
     if (g_cfg_fm_unfocused) Log("FRAME METER: [Debug] FrameMeterUnfocused 1, still drawing when the game is not the front window");
     if (g_cfg_kipress) Log("KIPRESS on. Bar frame 0 is the tick the blue bar opens. R1 is XInput bit 0x0200.");
 }
@@ -216,7 +215,7 @@ static void FmCtInstall(void) {
     static const uint8_t pro[16] = {0x4C, 0x8B, 0xDC, 0x55, 0x57, 0x41, 0x56, 0x41, 0x57, 0x49, 0x8D, 0xAB, 0x18, 0xFE, 0xFF, 0xFF};
     if (g_fmct_hooked) return;
     if (memcmp((void*)(B + Grva(0x117A6D0)), pro, sizeof pro)) { g_fmct_hooked = 2; Log("IFRAMECT hook 117A6D0: bytes differ, probe off"); return; }
-    HOOK_SET(o_fmct, 0x117A6D0, 16, (void*)FmCtDetour); g_fmct_hooked = 1;
+    HOOK_SET(o_fmct, Grva(0x117A6D0), 16, (void*)FmCtDetour); g_fmct_hooked = 1;
     Log("IFRAMECT hook 117A6D0: on (log only, [Debug] IFrameProbe 1)");
 }
 // #35176 damage-pipeline probe (log only, IFrameProbe 1). 78A7F0(dmg) = evaluate a queued hit: 78AC18 (can be damaged) + dmg+0x14C, then 326C94
@@ -630,9 +629,9 @@ static void FmFxInstall(void) {
     stub[at++] = 0x47; stub[at++] = 0x89; stub[at++] = 0x44; stub[at++] = 0x9A; stub[at++] = 0x10; // mov [r10+r11*4+16], r8d
     stub[at++] = 0x43; stub[at++] = 0x89; stub[at++] = 0x44; stub[at++] = 0x9A; stub[at++] = 0x50; // mov [r10+r11*4+80], eax
     stub[at++] = 0xFF; stub[at++] = 0x25; *(uint32_t*)(stub + at) = 0; at += 4;                   // jmp qword [rip]
-    tr = HookTr(0x3EAB1C, 14);
+    tr = HookTr(Grva(0x3EAB1C), 14);
     *(uint64_t*)(stub + at) = (uint64_t)tr;
-    __sync_synchronize(); HookPatch(0x3EAB1C, 14, stub);
+    __sync_synchronize(); HookPatch(Grva(0x3EAB1C), 14, stub);
     g_kp_fx_hooked = 1;
     Log("KIPRESS fx hook 3EAB1C: bytes match, effect id is R8D, caller is the return RVA, calls 4CE90C");
 }
@@ -790,9 +789,9 @@ static void FmBuffInstall(void) {
     stub[at++] = 0x4B; stub[at++] = 0x89; stub[at++] = 0x4C; stub[at++] = 0x1A; stub[at++] = 0x08;
     stub[at++] = 0x4F; stub[at++] = 0x89; stub[at++] = 0x44; stub[at++] = 0x1A; stub[at++] = 0x10;
     stub[at++] = 0xFF; stub[at++] = 0x25; *(uint32_t*)(stub + at) = 0; at += 4;
-    tr = HookTr(0x3EFB90, 13);
+    tr = HookTr(Grva(0x3EFB90), 13);
     *(uint64_t*)(stub + at) = (uint64_t)tr;
-    __sync_synchronize(); HookPatch(0x3EFB90, 13, stub);
+    __sync_synchronize(); HookPatch(Grva(0x3EFB90), 13, stub);
     g_kp_buff_hooked = 1;
     Log("KIPRESS buff hook 3EFB90: bytes match, DX is the id, R8 is the actor candidate");
 }
@@ -871,7 +870,7 @@ static void FmR1Install(void) {
     static const uint8_t pro[15] = {0x48,0x8B,0xC4,0x48,0x89,0x58,0x08,0x48,0x89,0x70,0x10,0x48,0x89,0x78,0x18};
     if (g_kp_r1_hooked) return;
     if (memcmp((void*)(B + Grva(0x23644F0)), pro, sizeof pro)) { g_kp_r1_hooked = 2; Log("KIR1 hook 23644F0: bytes differ"); return; }
-    HOOK_SET(o_kir1, 0x23644F0, 15, (void*)KiR1Enter);
+    HOOK_SET(o_kir1, Grva(0x23644F0), 15, (void*)KiR1Enter);
     g_kp_r1_hooked = 1;
     Log("KIR1 hook 23644F0 on. Buff ids still come from the 3EFB90 log.");
 }
@@ -879,7 +878,7 @@ static void FmPickInstall(void) {
     static const uint8_t pro[15] = {0x48,0x89,0x5C,0x24,0x08,0x48,0x89,0x74,0x24,0x10,0x57,0x48,0x83,0xEC,0x40};
     if (g_kp_pick_hooked) return;
     if (memcmp((void*)(B + Grva(0x845148)), pro, sizeof pro)) { g_kp_pick_hooked = 2; Log("KIPICK hook 845148: bytes differ"); return; }
-    HOOK_SET(o_kipick, 0x845148, 15, (void*)KiPickEnter);
+    HOOK_SET(o_kipick, Grva(0x845148), 15, (void*)KiPickEnter);
     g_kp_pick_hooked = 1;
     Log("KIPICK hook 845148 on. bit80 set picks A605B or 73E5A from the grade byte.");
 }
@@ -1584,6 +1583,12 @@ static void FmRender(HWND wnd) {
                 style?"Ring":"Row",w,h,count[style],paint[style]/count[style],total[style]/count[style],peak[style]);
     }
 }
+static FmPlace FmPlaceMeter(int W, int H, int scale, int px, int py) {
+    const int s = FmScaleClamp(scale), sw = W * s / 100, sH = H * s / 100;
+    int cw, barH, lineH, pad; FmGeom(sw, sH, &cw, &barH, &lineH, &pad);
+    const int contentW = g_pst.v[PS_FRAME_STYLE] ? FmRingContentWidth(sw, sH) : cw * FM_DISPLAY_CELLS + lineH * 3 + pad * 2;
+    return FmPlaceRect(W, H, s, px, py, FmDrawHeight(sw, sH), contentW);
+}
 static LRESULT CALLBACK FmProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == WM_NCHITTEST) return HTTRANSPARENT;
     if (msg == WM_PAINT) {
@@ -1610,25 +1615,27 @@ static DWORD WINAPI FmThread(LPVOID p) {
         const int menu = GateMenuOpen();
         const uint8_t* lgs = GameState(); const int loading = lgs && lgs[2];  // #38144: no meter over a loading screen
         const int scope = FmScope(g_pst.v[PS_FRAME_METER], g_pst.v[PS_PLAYER_METER] || g_pst.v[PS_KI_WINDOW], g_pst_live != 0);
-        const int want = scope && FmPanels() && gameOk && fg && !loading;  // #38920: stays visible while the mod menu is open
+        const int gameMenu = OvGameMenuHide();  // human #156704: hidden while a game menu is open (EngineFix gate; the mod menu keeps it, #38920)
+        const int want = scope && FmPanels() && gameOk && fg && !loading && !gameMenu;
+        { static int lastGm = -1, gmLogs; if (have && gameMenu != lastGm && gmLogs < 60) { ++gmLogs; Log("FRAME METER: game menu %s -> meter %s (#156704)", gameMenu ? "open" : "closed", want ? "shown" : "hidden"); } if (have) lastGm = gameMenu; }  // #38920: stays visible while the mod menu is open
         if (have) {
             static int toldOn, toldWhy;
             if (want && !toldOn) { toldOn = 1; Log("FRAME METER: on screen"); }
             else if (!want && !toldWhy) {
                 toldWhy = 1;
-                Log("FRAME METER: hidden live %d panels %d game %d foreground %d menu %d unfocused %d", (int)g_pst_live, FmPanels(), gameOk ? 1 : 0, front ? 1 : 0, menu ? 1 : 0, g_cfg_fm_unfocused);
+                Log("FRAME METER: hidden live %d panels %d game %d foreground %d menu %d game menu %d unfocused %d", (int)g_pst_live, FmPanels(), gameOk ? 1 : 0, front ? 1 : 0, menu ? 1 : 0, gameMenu, g_cfg_fm_unfocused);
             }
         }
         if (!want) { if (shown) { ShowWindow(g_fm_wnd, SW_HIDE); shown = 0; } continue; }
         RECT cr; GetClientRect(g_fm_game, &cr); POINT o = {0, 0}; ClientToScreen(g_fm_game, &o);
-        int cw, barH, lineH, pad; g_fm_H = cr.bottom;
-        const int rowH = FmGeom(cr.right, cr.bottom, &cw, &barH, &lineH, &pad);
-        const int hh = FmDrawHeight(cr.right,cr.bottom);
-        (void)rowH;
-        const int top = o.y + FmPositionY(cr.bottom, hh, g_cfg_fm_y);
-        const int left = o.x + (g_cfg_fm_y < 0 ? FmPositionX(cr.right) : 0);
-        RECT want_r = {left, top, left + cr.right, top + hh};
+        // human #156704: FrameMeterScale draws the whole meter (Row or Ring) as if the window were scale % as large, so every
+        // size (cells, text, rings, legend) grows together; FrameMeterX / FrameMeterY place it (-1 = the automatic spot).
+        const FmPlace pl = FmPlaceMeter(cr.right, cr.bottom, g_pst.v[PS_FRAME_SCALE], g_pst.v[PS_FRAME_X], g_pst.v[PS_FRAME_Y]);
+        g_fm_H = pl.refH;
+        const int hh = pl.h;
+        RECT want_r = {o.x + pl.x, o.y + pl.y, o.x + pl.x + pl.w, o.y + pl.y + hh};
         if (!shown || memcmp(&want_r, &last, sizeof last)) {
+            static int toldPlace; if (toldPlace < 20) { ++toldPlace; Log("FRAME METER: place %dx%d at %d,%d in %dx%d (FrameMeterScale %d, FrameMeterX %d, FrameMeterY %d)", pl.w, hh, pl.x, pl.y, (int)cr.right, (int)cr.bottom, g_pst.v[PS_FRAME_SCALE], g_pst.v[PS_FRAME_X], g_pst.v[PS_FRAME_Y]); }
             SetWindowPos(g_fm_wnd, HWND_TOPMOST, want_r.left, want_r.top, want_r.right - want_r.left, hh, SWP_NOACTIVATE | SWP_SHOWWINDOW);
             last = want_r; shown = 1; lastVer = -1;
         }

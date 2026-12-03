@@ -51,6 +51,11 @@ bool SteamShow(const char* existing, unsigned maxChars);
 int SteamPoll(char* out, size_t cap);
 
 // ---- pure helpers (tests) ----
+// #159253: the "skipped, pattern not found: <feature> (<ini key>)" lines (mod/shared/pattern_skip.h) as one section at the TOP of the
+// report text (the 256 KB trim cuts the end first). Empty lines = snapshot unchanged.
+std::string AttachPatternSkips(const std::string& snapshot, const std::string& lines);
+// Lines of every <dir>*.skipped.txt written by this game process (pid header), in file-name order.
+std::string ReadPatternSkips(const std::wstring& dir, unsigned long pid);
 std::string Scrub(const std::string& s);
 void SetScrubNamesForTest(const char* user, const char* pc, const char* profile);
 std::string JsonString(const std::string& s);  // quoted, escaped, ASCII only

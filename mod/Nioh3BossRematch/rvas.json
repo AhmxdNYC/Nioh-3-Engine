@@ -764,6 +764,15 @@
    ]
   },
   {
+   "rva": "0x74C128",
+   "kind": "code",
+   "pattern": "85 D2 0F 84 ?? ?? ?? ?? 48 8B C4 48 89 58 08 48 89 70 18 89 50 10 57 48 83 EC 30 8B",
+   "offset": 0,
+   "used_in": [
+    "bosslog.cpp"
+   ]
+  },
+  {
    "rva": "0x74C27F",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 48 85 C0 74 2A 8B 78",

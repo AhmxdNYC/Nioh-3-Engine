@@ -59,7 +59,11 @@ constexpr int kPatchRelFirst = kPatchNotesRow + 1;
 constexpr int kPatchRelMax = 15;
 constexpr int kPatchLineFirst = kPatchRelFirst + kPatchRelMax;
 constexpr int kPatchLineMax = 60;
-constexpr int kMenuRowCap = kPatchLineFirst + kPatchLineMax;
+// human #156704: Frame meter settings 'Meter size' / 'Position X' / 'Position Y' (Training [Practice] FrameMeterScale / X / Y), append-only ids
+constexpr int kFrameMeterScaleRow = kPatchLineFirst + kPatchLineMax;
+constexpr int kFrameMeterXRow = kFrameMeterScaleRow + 1;
+constexpr int kFrameMeterYRow = kFrameMeterXRow + 1;
+constexpr int kMenuRowCap = kFrameMeterYRow + 1;
 static_assert(patchnotes::kReleaseN <= kPatchRelMax, "patch notes: more releases than menu rows (gen_patch_notes.py KEEP)");
 inline int g_patchRel = 0;  // release shown on pPatchRelease
 static_assert(kFrameMeterStyleRow < kMenuRowCap, "frame meter style must fit the menu id cap");

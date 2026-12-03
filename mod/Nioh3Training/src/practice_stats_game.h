@@ -22,6 +22,10 @@ static const char* PstKey(int what) {
     if (what == PS_PLAYER_INF_SOUL) return "PlayerInfiniteSoulCore";  // pc #57367 (before the PS_FRAME_PROW.. table: it is past that range)
     if (what == PS_FRAME_STYLE) return "FrameMeterStyle";
     if (what == PS_FRAME_SIZE) return "FrameMeterRingSize";
+    if (what == PS_DARK_REALM) return "DarkRealm";  // human #156969/#156988
+    if (what == PS_FRAME_SCALE) return "FrameMeterScale";  // human #156704
+    if (what == PS_FRAME_X) return "FrameMeterX";
+    if (what == PS_FRAME_Y) return "FrameMeterY";  // was read only by FmLoadIni (g_cfg_fm_y); same key, same range
     if (what == PS_KI_WINDOW) return "KiWindow";
     if (what == PS_FRAME_IFR) return "FrameMeterIFrames";
     if (what >= PS_FRAME_PROW) { static const char* const k[] = {"FrameMeterPlayerRow", "FrameMeterKeyStartup", "FrameMeterKeyActive", "FrameMeterKeyRecovery", "FrameMeterKeyUnblockable", "FrameMeterKeyGrab", "FrameMeterKeyOther", "FrameMeterKeyTiming", "FrameMeterKeyKi", "FrameMeterKeyIFrames"}; return k[what - PS_FRAME_PROW]; }
@@ -112,7 +116,7 @@ static void PstSpdHookInstall(void) {
     g_pst_spd_hooked = 2;
     // 134E68: mov rax,rsp | mov [rax+8],rbx | mov [rax+10h],rbp | mov [rax+18h],rsi | mov [rax+20h],rdi (19 bytes, no rip-relative operand)
     if (memcmp((void*)(B + Grva(0x134E68)), "\x48\x8B\xC4\x48\x89\x58\x08\x48\x89\x68\x10\x48\x89\x70\x18\x48\x89\x78\x20", 19)) { Log("hook ComputeMotionSpeed 134E68: bytes differ, boss speed off"); return; }
-    HOOK_SET(o_pstspd, 0x134E68, 19, (void*)PstSpdDetour); g_pst_spd_hooked = 1;
+    HOOK_SET(o_pstspd, Grva(0x134E68), 19, (void*)PstSpdDetour); g_pst_spd_hooked = 1;
     Log("hook ComputeMotionSpeed 134E68: on (boss speed #22389)");
 }
 // user #23013 (Kagetoki / Jubei 'negative Ki'), notes/human-boss-negative-ki-23013.md. Static RE re-checked on re/Nioh3.dump.exe (decomp.cmd, 2026-10-22):
@@ -594,6 +598,7 @@ static void PstEnvHookInstall(void) {
         Log("hook env 39B67D: on (user #22942: TimeOfDayMin %d, Weather %s)", PstTodToIni(g_pst.v[PS_TIME_OF_DAY]), PstWeatherName(g_pst.v[PS_WEATHER])); }
 }
 static int g_pst_env_sess;
+static void DrTick(int on); static void DrFail(void);  // darkrealm_game.h
 static void NkmTick(int live);  // user #23400 negative Ki meter (negki_meter_game.h)
 static void PstTick(void) {
     const DWORD now = GetTickCount();
@@ -618,6 +623,7 @@ static void PstTick(void) {
     if (g_pst.v[PS_PLAYER_INF_SOUL] || g_cfg_sm) PstPlayerSoul(g_pst.v[PS_PLAYER_INF_SOUL] != 0);  // pc #57367: everywhere (+ #126913 style meter, read only)
     else memset(g_soul_have, 0, sizeof g_soul_have);
     if ((g_pst.v[PS_SOUL_DMG] != 100 || g_pst.v[PS_SOUL_DMG_TF] != 100) && !g_hpdmg_hooked) HpDmgHookInstall("soul core damage (TASK #136492)");  // everywhere, like infinite soul core
+    __try { DrTick(g_pst.v[PS_DARK_REALM]); } __except (EXCEPTION_EXECUTE_HANDLER) { DrFail(); }  // human #156969/#156988 Dark Realm whole fight (any live boss, Training or Boss Match; before the !live return)
     if (!live) { memset(g_pst_hb, 0, sizeof g_pst_hb); memset(g_kl, 0, sizeof g_kl); return; }  // user #22918: no session and no Training boss = nothing held (no actor left to touch)
     if ((g_pst.v[PS_DMG_DEALT] != 100 || g_pst.v[PS_DMG_TAKEN] != 100) && !g_hpdmg_hooked) HpDmgHookInstall("damage multipliers (#22389)");
     if (g_pst.v[PS_BOSS_SPEED] != 100 || g_pst.v[PS_PLAYER_SPEED] != 100) PstSpdHookInstall();

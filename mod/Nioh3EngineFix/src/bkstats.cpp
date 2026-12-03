@@ -6,6 +6,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include "patch_defaults.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -402,7 +403,7 @@ void Start(const StartInfo& info) {
     g_base = info.base;
     g_known = info.knownBuild;
     InitializeCriticalSection(&g_klCs);
-    auto I = [&](const wchar_t* sec, const wchar_t* key, int def) { return (int)GetPrivateProfileIntW(sec, key, def, info.iniPath); };
+    auto I = [&](const wchar_t* sec, const wchar_t* key, int def) { return (int)patchdef::SecIniInt(sec, key, def, info.iniPath); };
     g_cfg.enabled = I(L"Profiler", L"Backend", 0);
     g_cfg.sampleUs = I(L"Profiler", L"BackendSampleUs", 1000);
     g_cfg.sec = std::clamp(I(L"Profiler", L"BackendSec", I(L"Profiler", L"ReportSec", 30)), 5, 600);

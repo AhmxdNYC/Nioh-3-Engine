@@ -1,0 +1,149 @@
+// Nioh3CamKiProbe. F7 is read-only. An ini can set distance, lens, and a right/up camera position offset.
+// F7: snapshot A (stick LEFT), B (stick RIGHT), C (stick STILL), then a diff.
+// F8: dump the Ki-pulse ring after about 10 R1 pulses.
+// Log: Nioh3CamKiProbe.log next to this ASI.
+//
+// Files: camera.cpp (the camera feature), screen.cpp (game screen open -> camera released), diag.cpp (F7/F8 research),
+// hook.cpp (entry hooks), game.cpp (player), rt.cpp (log, safe memory), logic.h (pure helpers, tests/probe_test.cpp).
+#include "rt.h"
+
+#include "../../shared/camki_ini.h"
+#include "../../shared/known_build.h"
+#include "camera.h"
+#include "diag.h"
+#include "game.h"
+#include "gamerva.h"
+#include "rvas_gen.h"
+#include "screen.h"
+
+static const char* kVer = "1.0.31-scan-on-f7";
+
+static volatile LONG g_run = 1;
+static int g_protonOff;
+static int g_protonDelay;
+static int g_unknownBuild;  // #77: pattern lookups run on this worker; keep it below the game threads until they are done
+
+static void InstallHooks(uint64_t base) {
+    InstallDiagHooks(base);
+    InstallCameraHooks(base);
+}
+
+static DWORD WINAPI Worker(LPVOID) {
+    uint32_t beat = 0, iniBeat = 0;
+    OpenLog();
+    Log("==== %s ====", kVer);
+    Log("Stand still. F7 with the camera stick LEFT, then RIGHT, then STILL.");
+    Log("The camera search walks every private page in small slices, starting at the first F7 (GitHub #98). F7 does not hitch.");
+    Log("Then attack, tap R1 at short gaps, and press F8. KiTick floats are status+0x98.");
+    Log("Nioh3CamKiProbe.ini beside this ASI: CamDist 50..4000 (camera +B0), CamFovDeg 20..90 (camera +40, radians). A missing key stays on the game.");
+    Log("CamYawDeg and CamPitchDeg are ignored in this build. +290/+294 are stick deltas, not angles.");
+    Log("CamOffsetRight / CamOffsetUp (world units, same as CamDist, -400..400): move the eye and target together along the camera right and up vectors at 243ed0 (return 2afc59). 0 or missing = native camera.");
+    Log("Writes happen at the entry of 9565e4 (before the eye offset reads +B0) and again at the entry of 2b0e4c.");
+    Log("A game menu, the equipment appearance screen, or photo mode releases those writes until the screen closes.");
+    if (g_protonOff) { Log("Linux/Proton: probe idle"); return 0; }
+    DWORD protonT0 = GetTickCount();
+    if (g_unknownBuild) SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    while (g_run) {
+        uint64_t base = (uint64_t)GetModuleHandleW(L"Nioh3.exe");
+        if (g_protonDelay) {
+            uint64_t actor = 0;
+            float pos[4] = {0, 0, 0, 0};
+            /* Boot walks the pad entity list while its next link is still 0
+               (mov edx,[rbx+10h] at Nioh3.exe+0x430a3e). Patching the camera
+               functions in DllMain makes that walk crash on Proton. Wait until
+               the boot crash window has passed and a player exists. */
+            if ((GetTickCount() - protonT0) < 8000 || !base || !Player(base, &actor, pos)) {
+                Sleep(50);
+                continue;
+            }
+            Log("Linux/Proton: player is in the world, installing camera hooks");
+            g_protonDelay = 0;
+        }
+        if (base) {
+            PollScreen(base);
+            InstallHooks(base);
+        }
+        if (GetTickCount() - iniBeat > 2000) {
+            LoadCamIni();
+            iniBeat = GetTickCount();
+        }
+        if (base) {
+            uint64_t actor = 0;
+            float pos[4] = {0, 0, 0, 0};
+            DiagWatchCamera(base);
+            if (Player(base, &actor, pos)) {
+                static int verified;
+                if (!verified) {
+                    verified = 1;
+                    gamerva::Verify();  // code is decrypted once the player exists; on another build this fills the lookup cache
+                    if (g_unknownBuild) SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_NORMAL);
+                }
+                DiagSearchStep(base);
+            }
+        }
+        DiagKeys(base);
+        if (GetTickCount() - beat > 10000) {
+            beat = GetTickCount();
+            DiagHeartbeat(base);
+            CameraHeartbeat(base);
+        }
+        Sleep(12);
+    }
+    CloseLog();
+    return 0;
+}
+
+extern "C" __declspec(dllexport) const char* Nioh3CamKiProbeVersion(void) { return kVer; }
+
+// Menu: 0 while Proton hooks are still waiting or switched off, so rows do not look live yet.
+extern "C" __declspec(dllexport) int Nioh3CamKiProbeActive(void) {
+    return (g_protonOff || g_protonDelay) ? 0 : 1;
+}
+
+/* Wine/Proton only. Windows returns 1 and patches in DllMain, same as before.
+   0 (default): worker patches after 8s and a live player. The boot crash is
+   mov edx,[rbx+10h] at +0x430a3e, the pad list's first link still 0 (Ally #62930).
+   1: patch in DllMain (the 1.8.2 path that crashed).
+   2: never patch. */
+static int ProtonMode(void) {
+    HMODULE nt = GetModuleHandleW(L"ntdll.dll");
+    wchar_t path[MAX_PATH];
+    if (!nt || !GetProcAddress(nt, "wine_get_version")) return 1;
+    if (!BesideAsi(L"" CAMKI_INI_FILE, path)) return 2;
+    const int mode = GetPrivateProfileIntW(L"" CAMKI_INI_SECTION, L"" CAMKI_KEY_ON_PROTON, 0, path);
+    if (mode == 1 || mode == 2) return mode;
+    return 0;
+}
+
+BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID) {
+    if (reason == DLL_PROCESS_ATTACH) {
+        g_mod = (HMODULE)h;
+        DisableThreadLibraryCalls((HMODULE)h);
+        OpenLog();
+        uint64_t base = (uint64_t)GetModuleHandleW(L"Nioh3.exe");
+        if (base) {  // Grva: identity on v2.02, byte-pattern lookup (rvas.json) on another build
+            const IMAGE_NT_HEADERS64* nt = (const IMAGE_NT_HEADERS64*)(base + ((const IMAGE_DOS_HEADER*)base)->e_lfanew);
+            // #77: shared check (mod/shared/known_build.h): the Steam exe, or v2.02 without the Steam DRM wrapper
+            static_assert(N3KB_STAMP == gamerva::rvas::kBuildTimestamp && N3KB_SIZE_STEAM == gamerva::rvas::kBuildSizeOfImage, "known_build.h vs rvas.json");
+            const int kind = n3kb_classify((uintptr_t)base);
+            gamerva::Init((uintptr_t)base, kind != N3KB_UNKNOWN, Log);
+            g_unknownBuild = kind == N3KB_UNKNOWN;
+            if (kind == N3KB_STRIPPED) Log("known-stripped: v2.02 code without the Steam DRM wrapper (SizeOfImage 0x%X)", (unsigned)nt->OptionalHeader.SizeOfImage);
+        }
+        const int mode = ProtonMode();
+        if (mode == 2) {
+            g_protonOff = 1;
+            Log("Linux/Proton: camera hooks off (OnProton=2)");
+            base = 0;
+        } else if (mode == 0) {
+            g_protonDelay = 1;
+            Log("Linux/Proton: camera hooks wait for a player (patching now crashes the pad list at +430a3e)");
+            base = 0;
+        }
+        if (base) InstallHooks(base);
+        CreateThread(0, 0, Worker, 0, 0, 0);
+    } else if (reason == DLL_PROCESS_DETACH) {
+        g_run = 0;
+    }
+    return TRUE;
+}

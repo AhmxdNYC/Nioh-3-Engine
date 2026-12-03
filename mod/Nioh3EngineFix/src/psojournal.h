@@ -37,7 +37,7 @@
 // and when the engine later creates the same desc (serialized before its call, same key) it gets that object (a fresh
 // reference of the requested interface) at once: no driver compile on the dispatcher, whatever state the driver's shader
 // cache is in. Same PSO: same device method, same desc bytes, same shaders, same root signature. Misses and the switch
-// off run the engine's own call unchanged. PJH != 0 implies PJ = 1.
+// off run the engine's own call unchanged. PJH applies only with PJ = 1: PJ = 0 or 2 turns it off (#159687).
 //
 // PL (1.7.46, [Patches] PL = 0 off | 1 on | 2 installed + off = boot-list timing line only; notes\boot-shader-compile.md):
 // a persistent ID3D12PipelineLibrary for the BOOT PSO list only (creates before the boot gate). Lookup by the PJ desc key

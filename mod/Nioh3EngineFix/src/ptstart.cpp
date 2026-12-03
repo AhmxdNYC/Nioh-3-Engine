@@ -3,6 +3,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include "patch_defaults.h"
 
 #include <algorithm>
 #include <cstring>
@@ -119,7 +120,7 @@ bool CtxMatches(const uint8_t* c) {
 
 }  // namespace
 
-bool BootWanted(const wchar_t* iniPath) { return GetPrivateProfileIntW(L"Patches", L"PTS", 1, iniPath) != 0; }
+bool BootWanted(const wchar_t* iniPath) { return patchdef::PatchIniInt(L"PTS", 1, iniPath) != 0; }
 
 bool Applied() { return g_applied; }
 

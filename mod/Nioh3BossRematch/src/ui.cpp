@@ -393,7 +393,12 @@ DWORD WINAPI OvThread(void*) {
             fgw = GetForegroundWindow();
         }
         const bool fg = g_gameWnd && !IsIconic(g_gameWnd) && (fgw == g_gameWnd || fgw == g_wnd);
-        const int n = fg && !addon::ui::g_open.load() ? addon::rematch::ScOverlayLines(lines, colors, 2) : 0;
+        // human #156704: hidden while a game menu is open (EngineFix Nioh3EngineFix_OverlayHide: game menu gate + [Menu]
+        // HideOverlaysInGameMenus; absent in older EngineFix builds = stays on)
+        static int (*efOvHide)() = nullptr; static bool efTried = false;
+        if (!efTried) { efTried = true; if (HMODULE ef = GetModuleHandleA("Nioh3EngineFix.asi")) efOvHide = reinterpret_cast<int (*)()>(GetProcAddress(ef, "Nioh3EngineFix_OverlayHide")); }
+        const bool gameMenu = efOvHide && efOvHide();
+        const int n = fg && !gameMenu && !addon::ui::g_open.load() ? addon::rematch::ScOverlayLines(lines, colors, 2) : 0;
         if (n <= 0) { if (shown) { ShowWindow(g_wnd, SW_HIDE); shown = false; } continue; }
         RECT cr; GetClientRect(g_gameWnd, &cr); POINT o = {0, 0}; ClientToScreen(g_gameWnd, &o);
         if (cr.right <= 0 || cr.bottom <= 0) continue;

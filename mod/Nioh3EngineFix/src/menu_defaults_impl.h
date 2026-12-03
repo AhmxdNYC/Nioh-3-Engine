@@ -14,6 +14,7 @@ int DefaultPsWhat(int id) {
     if(id==kKiWindowRow)return kKiWindowWhat;
     if(id==kFrameMeterStyleRow)return kFrameMeterStyleWhat;
     if(id==kFrameMeterSizeRow)return kFrameMeterSizeWhat;
+    if(FrameMeterPlaceWhat(id)>=0)return FrameMeterPlaceWhat(id);
     if(id==kTimeOfDayRow)return kTimeOfDayWhat;
     if(id==kWeatherRow)return kWeatherWhat;
     if(id>=kPsRowFirst&&id<kPsRowFirst+kPsToggleN)return kPsToggles[id-kPsRowFirst].what;
@@ -26,6 +27,7 @@ const char* DefaultPsKey(int what) {
     case PS_FRAME_READOUT:return "FrameMeterReadout";case PS_FRAME_KI:return "FrameMeterKi";
     case PS_KI_WINDOW:return "KiWindow";case PS_FRAME_IFR:return "FrameMeterIFrames";
     case PS_FRAME_STYLE:return "FrameMeterStyle";case PS_FRAME_SIZE:return "FrameMeterRingSize";
+    case PS_FRAME_SCALE:return "FrameMeterScale";case PS_FRAME_X:return "FrameMeterX";case PS_FRAME_Y:return "FrameMeterY";
     case PS_TIME_OF_DAY:return "TimeOfDayMin";case PS_WEATHER:return "Weather";
     default:break;
     }
@@ -86,7 +88,8 @@ void ResetCurrentPage() {
         if(what>=0) {
             ResolveFrameMeter();char fallback[24];snprintf(fallback,sizeof fallback,"%d",PstToIni(what,PstDefault(what)));
             const int value=PstFromIni(what,atoi(shipped_defaults::Get("Training.Practice",DefaultPsKey(what),fallback)));
-            if(g_pstSet&&g_pstSet(what,value,1)>=0)++changed;else ++missing;
+            const int got=g_pstSet?g_pstSet(what,value,1):-2;  // -1 is a real value for FrameMeterX / Y (Auto), #156704
+            if(got>=0||(got==-1&&value==-1&&PsGet(kFrameMeterScaleWhat)>0))++changed;else ++missing;
         } else if(id==kRd){extraperf::SetRdPct((int)std::lround(atof(shipped_defaults::Get("ExtraPerf","RenderDistance","1.00"))*100));++changed;}
         else if(id==kVrs){g_vrsVals=vrsmenu::Values{};g_vrsPresetOn=false;VrsValuesChanged();++changed;}
         else if(id>=kCamRowFirst&&id<kCamRowFirst+kCamRowN)camera=true;

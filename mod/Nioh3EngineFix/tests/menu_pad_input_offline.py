@@ -101,9 +101,10 @@ void ResetAll() {
     g_coverToken = 0; g_coverCancelUntil = 0; g_coverCancel = false; g_coverCaptures = false;
     g_modality = MOD_PAD; g_modalitySwitches = 0; g_inputVirtual = nullptr; g_virtPad = 0; g_virtKeys = false;
     g_virtLogged = 0; g_modalityLogged = 0; g_mlog[0] = 0; g_mlogLen = 0; g_mlogLines = 0;
+    g_keyInjected = 0; g_injLogged = 0;  // #159254
     g_keyMsgEdge = 0; for (int i = 0; i < 16; ++i) { g_keyMsgAt[i] = 0; g_keySeenDownAt[i] = 0; }
     g_cfg = Cfg{};
-    for (auto& r : g_mrep) r = menurepeat::State{}; for (auto& r : g_mstk) r = menurepeat::StickState{}; g_gameMenuOpen = 0; g_gameMenuStick = 0; g_mrepLogged = 0; g_mstkLogged = 0; g_mstkBlockLogged = 0;
+    for (auto& r : g_mrep) r = menurepeat::State{}; for (auto& r : g_mstk) r = menurepeat::StickState{}; g_gameMenuOpen = 0; g_gameMenuLive = 0; g_gameMenuStick = 0; g_mrepLogged = 0; g_mstkLogged = 0; g_mstkBlockLogged = 0;
     paddebug::g_on = 1; paddebug::g_store.blocked.store(0);
     g_fakeNow = 1000; g_lastPresent = 0;
 }
@@ -154,7 +155,7 @@ int main() {
     // ---- #137071 hold-repeat in the game's own menus (production PadFeed + menurepeat.h) ----
     ResetAll();  // gameplay (no game menu): a held D-pad stays held for the game, never released
     { bool allDown = true; for (ULONGLONG t = 1000; t < 3000; t += 8) allDown &= (Feed(t, DD).Gamepad.wButtons & DD) != 0; CHECK(allDown); }
-    ResetAll(); g_gameMenuOpen = 1;  // a game menu is open: held D-pad down gets released pulses after 400 ms, ~every 90 ms
+    ResetAll(); g_gameMenuOpen = 1; g_gameMenuLive = 1;  // a game menu is open: held D-pad down gets released pulses after 400 ms, ~every 90 ms
     { int edges = 0; bool prev = true, early = false;
       for (ULONGLONG t = 1000; t < 2400; t += 8) {
           const auto st = Feed(t, DD, 0, 0, 0, 0, 0, 0);
@@ -165,7 +166,7 @@ int main() {
       }
       CHECK(!early && edges >= 9 && edges <= 12);
       CHECK(strstr(g_mlog, "game menu hold-repeat: first repeat") != nullptr); }
-    ResetAll(); g_gameMenuOpen = 1;  // LB repeats; left stick, LT, A and the right stick are never touched (#137566)
+    ResetAll(); g_gameMenuOpen = 1; g_gameMenuLive = 1;  // LB repeats; left stick, LT, A and the right stick are never touched (#137566)
     { bool stickRel = false, lbRel = false, ltRel = false, aRel = false, rsRel = false;
       for (ULONGLONG t = 1000; t < 2400; t += 8) {
           const auto st = Feed(t, A | LB, 0, -30000, 5000, 6000, 200, 0);
@@ -173,14 +174,14 @@ int main() {
           aRel |= !(st.Gamepad.wButtons & A); rsRel |= st.Gamepad.sThumbRX != 5000 || st.Gamepad.sThumbRY != 6000;
       }
       CHECK(!stickRel && lbRel && !ltRel && !aRel && !rsRel); }
-    ResetAll(); g_gameMenuOpen = 1; g_cfg.gmRepeat = 0;  // row off: pass-through
+    ResetAll(); g_gameMenuOpen = 1; g_gameMenuLive = 1; g_cfg.gmRepeat = 0;  // row off: pass-through
     { bool allDown = true; for (ULONGLONG t = 1000; t < 3000; t += 8) allDown &= (Feed(t, DD).Gamepad.wButtons & DD) != 0; CHECK(allDown); }
-    ResetAll(); g_gameMenuOpen = 1; g_open = 1;  // the mod menu is open: it owns the pad (blank), no repeat bookkeeping
+    ResetAll(); g_gameMenuOpen = 1; g_gameMenuLive = 1; g_open = 1;  // the mod menu is open: it owns the pad (blank), no repeat bookkeeping
     { for (ULONGLONG t = 1000; t < 2000; t += 8) Feed(t, DD); CHECK(g_mrep[0].repeats == 0); }
 
     // ---- #140978 a game menu that keeps game time running: the left stick never reaches the game (character stays still),
     // the menu still steps from the stick D-pad pulses (fresh tilt at once, hold repeats); right stick + triggers untouched ----
-    ResetAll(); g_gameMenuOpen = 1; g_gameMenuStick = 1;
+    ResetAll(); g_gameMenuOpen = 1; g_gameMenuLive = 1; g_gameMenuStick = 1;
     { Feed(1000, 0);  // menu open, stick centred
       bool stickSeen = false, rsBad = false, ltBad = false; int edges = 0; bool prev = false, firstDown = false;
       for (ULONGLONG t = 1008; t < 2400; t += 8) {
@@ -201,21 +202,29 @@ int main() {
       const auto sm = Feed(2400, 0, 0, -9000); CHECK(sm.Gamepad.sThumbLY == 0 && !(sm.Gamepad.wButtons & DD));
       // centred stick: nothing to hold back, the pad passes through unchanged
       const auto c = Feed(2408, A); CHECK(c.Gamepad.wButtons == A && c.dwPacketNumber == 7 && !(Blocked() & paddebug::kGameMenuStick)); }
-    ResetAll(); g_gameMenuOpen = 1; g_gameMenuStick = 1;  // stick already held when the menu signal arrives: centred at once, no step before 400 ms
+    // ---- #192 the gate is still open (Debounce tail / input-block list already empty) but the menu no longer holds the pad
+    // (g_gameMenuLive = 0): a held stick never makes a D-pad press (it would reach gameplay as a soul core / item) ----
+    ResetAll(); g_gameMenuOpen = 1; g_gameMenuLive = 1;
+    { int inMenu = 0, leak = 0;
+      for (ULONGLONG t = 1000; t < 2000; t += 8) inMenu += (Feed(t, 0, 0, -30000).Gamepad.wButtons & DD) != 0;
+      g_gameMenuLive = 0;
+      for (ULONGLONG t = 2000; t < 2600; t += 8) leak += (Feed(t, 0, 0, -30000).Gamepad.wButtons & DD) != 0;
+      CHECK(inMenu > 0 && leak == 0); }
+    ResetAll(); g_gameMenuOpen = 1; g_gameMenuLive = 1; g_gameMenuStick = 1;  // stick already held when the menu signal arrives: centred at once, no step before 400 ms
     { bool stickSeen = false, early = false;
       for (ULONGLONG t = 1000; t < 1390; t += 8) { const auto st = Feed(t, 0, 0, 30000); stickSeen |= st.Gamepad.sThumbLY != 0; early |= (st.Gamepad.wButtons & DU) != 0; }
       CHECK(!stickSeen && !early); }
-    ResetAll(); g_gameMenuOpen = 1; g_gameMenuStick = 0;  // time stopped (58B/58C) or control-off only: the stick passes (analog screens)
+    ResetAll(); g_gameMenuOpen = 1; g_gameMenuLive = 1; g_gameMenuStick = 0;  // time stopped (58B/58C) or control-off only: the stick passes (analog screens)
     { const auto st = Feed(1000, 0, 3000, -30000); CHECK(st.Gamepad.sThumbLX == 3000 && st.Gamepad.sThumbLY == -30000 && !(Blocked() & paddebug::kGameMenuStick)); }
     ResetAll(); g_gameMenuStick = 1;  // gate off (gameplay): never touched even if the stick flag were stale
     { const auto st = Feed(1000, 0, 3000, -30000); CHECK(st.Gamepad.sThumbLY == -30000 && st.dwPacketNumber == 7); }
-    ResetAll(); g_gameMenuOpen = 1; g_gameMenuStick = 1; g_cfg.gmRepeat = 0;  // row off: the stick passes as before
+    ResetAll(); g_gameMenuOpen = 1; g_gameMenuLive = 1; g_gameMenuStick = 1; g_cfg.gmRepeat = 0;  // row off: the stick passes as before
     { const auto st = Feed(1000, 0, 3000, -30000); CHECK(st.Gamepad.sThumbLY == -30000 && st.Gamepad.sThumbLX == 3000); }
-    ResetAll(); g_gameMenuOpen = 1; g_gameMenuStick = 1;  // overlay stalled (no Present for > 1 s): never leaves the stick stuck
+    ResetAll(); g_gameMenuOpen = 1; g_gameMenuLive = 1; g_gameMenuStick = 1;  // overlay stalled (no Present for > 1 s): never leaves the stick stuck
     { Feed(1000, 0); const auto st = Feed(2600, 0, 0, -30000, 0, 0, 0, 0, false, false); CHECK(st.Gamepad.sThumbLY == -30000); }
-    ResetAll(); g_gameMenuOpen = 1; g_gameMenuStick = 1;  // own polling (menu input only) is never rewritten
+    ResetAll(); g_gameMenuOpen = 1; g_gameMenuLive = 1; g_gameMenuStick = 1;  // own polling (menu input only) is never rewritten
     { const auto st = Feed(1000, 0, 0, -30000, 0, 0, 0, 0, true); CHECK(st.Gamepad.sThumbLY == -30000); }
-    ResetAll(); g_gameMenuOpen = 1; g_gameMenuStick = 1; g_open = 1;  // mod menu (also the hosted Boss Rematch / Practice pages): blank, camera live
+    ResetAll(); g_gameMenuOpen = 1; g_gameMenuLive = 1; g_gameMenuStick = 1; g_open = 1;  // mod menu (also the hosted Boss Rematch / Practice pages): blank, camera live
     { const auto st = Feed(1000, 0, 3000, -30000, 5000, 6000, 200, 0);
       CHECK(!st.Gamepad.sThumbLX && !st.Gamepad.sThumbLY && st.Gamepad.sThumbRX == 5000 && !st.Gamepad.bLeftTrigger && (Blocked() & paddebug::kMenuOpen)); }
 
@@ -530,6 +539,33 @@ int main() {
     ResetAll(); Keys(1000, {}); Down(VK_DOWN, 1020); Keys(1100, {}); CHECK(TakePressed() == 0);
     // keys the menu does not use are not latched
     ResetAll(); g_open = 1; Keys(1000, {}); Down('W', 1020); Keys(1100, {}); CHECK(TakePressed() == 0 && g_keyMsgEdge == 0);
+    // ---- #159254: SendInput-injected keys (LL hook LLKHF_INJECTED -> NoteKeyDown) drive the menu but never switch modality ----
+    ResetAll(); g_open = 1;
+    NoteKeyDown(VK_DOWN, false, true); Keys(1000, {DIK_DOWN});
+    CHECK(g_modality == MOD_PAD && g_modalitySwitches == 0 && TakePressed() == N_DOWN);       // injected Down: acts, no switch
+    CHECK(g_mlogLines == 1 && strstr(g_mlog, "injected keyboard input (Down, SendInput)") != nullptr);
+    Keys(1050, {}); NoteKeyDown(VK_DOWN, false, true); Keys(1100, {DIK_DOWN}); CHECK(g_modality == MOD_PAD && g_mlogLines == 1);  // logged once
+    Keys(1150, {}); NoteKeyDown(VK_DOWN, false, false); Keys(1200, {DIK_DOWN});
+    CHECK(g_modality == MOD_KEY && g_modalitySwitches == 1 && TakePressed() == N_DOWN);       // the player's own Down: switches
+    // injected own poll (GetAsyncKeyState fallback sees SendInput keys too): no switch
+    ResetAll(); g_open = 1; NoteKeyDown(VK_UP, false, true); Keys(1000, {DIK_UP}, true);
+    CHECK(g_modality == MOD_PAD && TakePressed() == N_UP);
+    // injected short tap between two reads (message-hook edge): Back still acts, modality stays on pad
+    ResetAll(); g_open = 1; Keys(1000, {}); NoteKeyDown(VK_ESCAPE, false, true); Down(VK_ESCAPE, 1020); Keys(1100, {});
+    CHECK(TakePressed() == N_BACK && g_modality == MOD_PAD);
+    // a real key pressed in the same read as an injected one switches, and the log names the real key
+    ResetAll(); g_open = 1; NoteKeyDown(VK_DOWN, false, true); NoteKeyDown(VK_UP, false, false); Keys(1000, {DIK_DOWN, DIK_UP});
+    CHECK(g_modality == MOD_KEY && strstr(g_mlog, "input modality pad->key (Up, game keyboard read)") != nullptr);
+    // Enter and Num Enter are told apart by the extended flag; keys the menu does not use record nothing
+    ResetAll(); NoteKeyDown(VK_RETURN, true, true); CHECK(g_keyInjected == (LONG)K_NPENTER);
+    NoteKeyDown(VK_RETURN, false, true); CHECK(g_keyInjected == (LONG)(K_NPENTER | K_ENTER));
+    NoteKeyDown(VK_RETURN, true, false); CHECK(g_keyInjected == (LONG)K_ENTER);
+    NoteKeyDown('W', false, true); CHECK(g_keyInjected == (LONG)K_ENTER);
+    // the held-pad snapshot still holds on the way back after an injected key: injected keys never take a snapshot
+    ResetAll(); g_open = 1; Feed(1000, A); TakePressed(); NoteKeyDown(VK_DOWN, false, true); Keys(1050, {DIK_DOWN});
+    CHECK(g_modality == MOD_PAD && g_pad[0].modalSnap == 0);
+    Keys(1100, {}); NoteKeyDown(VK_DOWN, false, false); Keys(1150, {DIK_DOWN}); CHECK(g_modality == MOD_KEY && g_pad[0].modalSnap == A);
+    TakePressed(); Feed(1200, A | DU); CHECK(g_modality == MOD_PAD && TakePressed() == N_UP); // back to pad: held A no phantom OK
     printf("menu pad input: %d checks, %d failed (production menu.cpp PadFeed/KeyFeed/NavRepeat; offline)\n", checks, fails);
     return fails ? 1 : 0;
 }

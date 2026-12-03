@@ -27,6 +27,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include "patch_defaults.h"
 #include "gamerva.h"
 #include <d3d12.h>
 #include <dxgi1_4.h>
@@ -862,6 +863,12 @@ bool ReadAt(HANDLE h, uint64_t off, void* buf, uint32_t n) {
     DWORD got = 0;
     return ReadFile(h, buf, n, &got, &ov) && got == n;
 }
+// low I/O priority for one handle (#160246): below the game's normal reads, but never starved like very-low (background mode)
+void LowIo(HANDLE h) {
+    FILE_IO_PRIORITY_HINT_INFO hint{};
+    hint.PriorityHint = IoPriorityHintLow;
+    SetFileInformationByHandle(h, FileIoPriorityHintInfo, &hint, sizeof hint);
+}
 bool WriteAll(HANDLE h, uint64_t off, const void* buf, size_t n) {
     OVERLAPPED ov{};
     ov.Offset = (DWORD)off;
@@ -917,6 +924,7 @@ void OpenJournal(ID3D12Device* dev) {
     g_path = g_cfg.folder + L"\\" + wcls + L".bin";
     g_file = CreateFileW(g_path.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_ALWAYS,
                          FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (g_file != INVALID_HANDLE_VALUE) LowIo(g_file);
     if (g_file == INVALID_HANDLE_VALUE) {
         LOG("cannot open %ls (error %lu) - journal off for this session", g_path.c_str(), GetLastError());
         g_full = true;
@@ -1040,7 +1048,11 @@ void Flush(std::vector<uint8_t>& wbuf) {
 }
 
 DWORD WINAPI WriterMain(LPVOID) {
-    SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN);  // low CPU and I/O priority
+    // Low CPU priority, LOW (not very low) I/O priority (#160246). THREAD_MODE_BACKGROUND_BEGIN puts every I/O of the thread at
+    // very-low priority, which Windows serves only when the disk has no other work: on a busy HDD the journal's extending
+    // writes waited > 10 s per batch, so queued records were still unwritten at exit (lost) and the next launch prewarmed a
+    // partial journal. The journal's writes are a few KB per batch; low priority still yields to the game's own reads.
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST);
     while (!g_gameDev) Sleep(50);
     ID3D12Device* dev = static_cast<ID3D12Device*>(g_gameDev);
     dev->AddRef();
@@ -1454,6 +1466,7 @@ void PlSave() {
         hd.sumB = k.b;
         hd.entries = (uint32_t)std::min<uint64_t>(0xFFFFFFFFull, (g_pl.fromFile ? g_pl.fileEntries : 0) + stored);
         HANDLE fh = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (fh != INVALID_HANDLE_VALUE) LowIo(fh);
         ok = fh != INVALID_HANDLE_VALUE && WriteAll(fh, 0, &hd, sizeof hd);
         for (uint64_t off = 0; ok && off < sz; off += 16u << 20) {
             const size_t n = (size_t)std::min<uint64_t>(16u << 20, sz - off);
@@ -1494,7 +1507,7 @@ void LogBoot() {
 
 // the boot gate passed: close the library (no more loads / stores), log the boot list, write the library when it grew
 DWORD WINAPI PlCloseMain(LPVOID) {
-    SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN);
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST);  // low CPU, low (not very low) I/O: see WriterMain (#160246)
     AcquireSRWLockExclusive(&g_plLock);
     const int was = g_plPhase.exchange(2);
     ReleaseSRWLockExclusive(&g_plLock);
@@ -1779,43 +1792,45 @@ DWORD WINAPI PrewarmMain(LPVOID) {
 
 // ---- API ---------------------------------------------------------------------------------------------------------------------
 bool Wanted(const wchar_t* iniPath) {
-    return iniPath && (GetPrivateProfileIntW(L"Patches", L"PJ", 0, iniPath) != 0 || GetPrivateProfileIntW(L"Patches", L"PJH", 0, iniPath) != 0 ||
-                       GetPrivateProfileIntW(L"Patches", L"PL", 0, iniPath) != 0);
+    // PJH alone never turns PJ on (#159687): with PJH = 1 the shipped default, PJ = 0 must still mean off
+    return iniPath && (patchdef::PatchIniInt(L"PJ", 1, iniPath) != 0 || patchdef::PatchIniInt(L"PL", 0, iniPath) != 0);
 }
 
 void Start(const StartInfo& info) {
     g_log = info.log;
     const wchar_t* ini = info.iniPath ? info.iniPath : L"";
-    int mode = (int)GetPrivateProfileIntW(L"Patches", L"PJ", 0, ini);
+    int mode = (int)patchdef::PatchIniInt(L"PJ", 1, ini);
     if (mode < 0 || mode > 2) mode = 0;
-    int pjh = (int)GetPrivateProfileIntW(L"Patches", L"PJH", 0, ini);
+    int pjh = (int)patchdef::PatchIniInt(L"PJH", 1, ini);
     if (pjh < 0 || pjh > 2) pjh = 0;
-    if (pjh && mode != 1) mode = 1;  // the hand-over needs the journal + prewarm
+    // #159687: PJ decides. The hand-over hands over prewarmed PSOs, so it applies only on top of PJ = 1 (journal + prewarm);
+    // PJ = 0 (off) or 2 (journal only) turns it off. It used to force PJ = 1, so with PJH = 1 shipped PJ = 0 did nothing.
+    if (mode != 1) pjh = 0;
     g_cfg.mode = mode;
     g_cfg.handover = pjh;
     g_pjhSwitch = pjh == 1 ? 1u : 0u;
-    int pl = (int)GetPrivateProfileIntW(L"Patches", L"PL", 0, ini);
+    int pl = (int)patchdef::PatchIniInt(L"PL", 0, ini);
     if (pl < 0 || pl > 2) pl = 0;
     const char* plWhy = nullptr;  // PL = 1 refused: another hook below would see different creates, or not Windows
     if (pl == 1) {
         if (info.wine) plWhy = "Proton/Wine (vkd3d-proton keeps its own pipeline cache)";
         else if (GetPrivateProfileIntW(L"ShaderSwap", L"Enabled", 0, ini) || GetPrivateProfileIntW(L"Profiler", L"GPUProf", 0, ini) >= 2)
             plWhy = "[ShaderSwap] Enabled or [Profiler] GPUProf >= 2 hooks PSO creation (library loads would bypass it)";
-        else if (GetPrivateProfileIntW(L"Debug", L"GIProbe", 0, ini) || GetPrivateProfileIntW(L"Patches", L"GIMerge", 0, ini))
+        else if (GetPrivateProfileIntW(L"Debug", L"GIProbe", 0, ini) || patchdef::PatchIniInt(L"GIMerge", 0, ini))
             plWhy = "GIProbe / GIMerge hook PSO creation";
         if (plWhy) pl = 2;
     }
     g_cfg.pl = pl;
-    int plMb = (int)GetPrivateProfileIntW(L"Patches", L"PL_MaxMB", 1024, ini);
+    int plMb = (int)patchdef::PatchIniInt(L"PL_MaxMB", 1024, ini);
     plMb = plMb < 16 ? 16 : plMb > 4000 ? 4000 : plMb;
     g_cfg.plMaxBytes = (uint64_t)plMb << 20;
     if (!mode && !pl) return;
-    int keep = (int)GetPrivateProfileIntW(L"Patches", L"PJ_KeepMax", 4096, ini);
+    int keep = (int)patchdef::PatchIniInt(L"PJ_KeepMax", 4096, ini);
     g_cfg.keepMax = (uint32_t)(keep < 0 ? 0 : keep > 16384 ? 16384 : keep);
-    int mb = (int)GetPrivateProfileIntW(L"Patches", L"PJ_MaxMB", 64, ini);
+    int mb = (int)patchdef::PatchIniInt(L"PJ_MaxMB", 64, ini);
     mb = mb < 4 ? 4 : mb > 512 ? 512 : mb;
     g_cfg.maxBytes = (uint64_t)mb << 20;
-    int q = (int)GetPrivateProfileIntW(L"Patches", L"PJ_QuietMs", 3000, ini);
+    int q = (int)patchdef::PatchIniInt(L"PJ_QuietMs", 3000, ini);
     if (info.quietMs >= 0) q = info.quietMs;
     g_cfg.quietMs = q < 0 ? 0 : q > 60000 ? 60000 : q;
     g_cfg.base = info.base;

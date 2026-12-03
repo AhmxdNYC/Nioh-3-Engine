@@ -184,6 +184,22 @@ inline uint32_t StickStep(StickState& s, uint32_t stick, uint32_t dpad, bool act
 // takes control from the player). Universal: decided by the game's signals only, no per-menu list.
 inline bool StickHeldBack(bool menuSignal, bool timeStopped) { return menuSignal && !timeStopped; }
 
+// #192 (player report): closing a game menu with the left stick held fired D-pad presses in gameplay. The gate keeps a menu
+// "shown" for 150 ms after the game's signal drops (Debounce tail, so a one-frame blip does not restart the repeat), but the
+// game's field reads the pad again as soon as its menu closes: a stick pulse in that tail reached gameplay as a real D-pad
+// press (soul core / item). The pulses are made-up input, so they are sent only while a game menu signal is on at THIS poll
+// (live = menu signal, time stop or control-off read now, no debounce). In the tail the StickStep state keeps running (a
+// blip still resumes the repeat), but nothing is sent. Universal: the game's own signals, no per-menu list.
+inline uint32_t StickPulseGate(uint32_t pulse, bool live) { return live ? pulse : 0; }
+
+// #192 (live probe #165444): the game's field reads the pad again the moment its input-block list (SetInputBlock 0x3AA368)
+// empties, ~0.5 s BEFORE the menu signal 5A37D4 drops (the close animation); a held stick's pulse in that gap fired a soul core.
+// So the menu signal counts only while that list holds an entry. blocks < 0 = list unreadable: the menu signal alone (old rule).
+// Time stop and control-off stay as they were: there the field does not act on the pad (game time stopped / control taken).
+inline bool StickPulseLive(bool menuSignal, long long blocks, bool timeStopped, bool controlOff) {
+    return (menuSignal && blocks != 0) || timeStopped || controlOff;
+}
+
 // dominant-axis reduction of the stick bits (|x| vs |y|)
 inline uint32_t StickDominant(uint32_t raw, int lx, int ly) {
     uint32_t st = raw & (kSU | kSD | kSL | kSR);

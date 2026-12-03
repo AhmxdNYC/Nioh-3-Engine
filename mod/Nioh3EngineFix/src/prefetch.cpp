@@ -2,6 +2,7 @@
 // Ally data in notes\loading-ally-fixed.md 8.8.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include "patch_defaults.h"
 #include "gamerva.h"
 
 #include <atomic>
@@ -638,13 +639,13 @@ bool Init(int mode, int threads, int leadMB, int slots, int matchPct, const wcha
 }
 
 int IniInt(const wchar_t* ini, const wchar_t* key, int def, int lo, int hi) {
-    const int v = (int)GetPrivateProfileIntW(L"Patches", key, def, ini);
+    const int v = (int)patchdef::PatchIniInt(key, def, ini);
     return v < lo ? lo : v > hi ? hi : v;
 }
 
 }  // namespace
 
-bool Wants(const wchar_t* iniPath) { return iniPath && (int)GetPrivateProfileIntW(L"Patches", L"PF", 0, iniPath) > 0; }
+bool Wants(const wchar_t* iniPath) { return iniPath && (int)patchdef::PatchIniInt(L"PF", 0, iniPath) > 0; }
 
 bool Start(const StartInfo& info) {
     g_log = info.log;

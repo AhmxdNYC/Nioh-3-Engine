@@ -8,7 +8,7 @@
 #include <string.h>
 #include <stdio.h>
 enum { AB_MAX_FILES = 1024, AB_NAME = 40, AB_MIN_SCORE_PCT = 70, AB_MIN_GAP_PCT = 15 };  // bind only if best > 70 % and the runner-up is >= 15 points lower (#23770)
-typedef struct { char file[72]; char chr[AB_NAME]; int rows; int n; uint32_t* ids; } AbFile;  // ids sorted ascending, unique
+typedef struct { char file[72]; char chr[AB_NAME]; int rows; int n; uint32_t* ids; int realm; } AbFile;  // ids sorted ascending, unique; realm = TSV col 5 (1 = the file has a Dark Realm enter event, human #156969/#156988)
 typedef struct { AbFile f[AB_MAX_FILES]; int n; } AbTable;
 static inline int AbOk(uint32_t h) { return h && h != 0xFFFFFFFFu; }
 static int AbCmp32(const void* a, const void* b) { const uint32_t x = *(const uint32_t*)a, y = *(const uint32_t*)b; return x < y ? -1 : x > y; }
@@ -29,6 +29,7 @@ static int AbLoad(AbTable* t, char* text) {
             *c1 = *c2 = *c3 = 0;
             AbFile* f = &t->f[t->n];
             snprintf(f->file, sizeof f->file, "%s", line); snprintf(f->chr, sizeof f->chr, "%s", c1 + 1); f->rows = atoi(c2 + 1);
+            { char* c4 = strchr(c3 + 1, 9); f->realm = c4 ? atoi(c4 + 1) == 1 : 0; if (c4) *c4 = 0; }  // optional col 5 realm (older TSVs: 0); cut it off the id list
             int cap = 64; f->n = 0; f->ids = (uint32_t*)malloc(cap * sizeof(uint32_t));
             for (char* p = c3 + 1; *p; ) {
                 char* e; unsigned long v = strtoul(p, &e, 16);

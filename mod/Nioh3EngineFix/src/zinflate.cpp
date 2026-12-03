@@ -2,6 +2,7 @@
 // bytes out, the game's own zlib on any libdeflate error. Contract and proof: zinflate.h. Call sites: loadstats.cpp.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include "patch_defaults.h"
 
 #include <atomic>
 #include <cstdint>
@@ -164,7 +165,7 @@ int Decode(void* dst, uint32_t cap, uint64_t* outLen, const void* src, uint32_t 
 bool Start(const StartInfo& info) {
     g_log = info.log;
     g_base = info.base;
-    g_mode = (int)GetPrivateProfileIntW(L"Patches", L"Inflate", 0, info.iniPath);
+    g_mode = (int)patchdef::PatchIniInt(L"Inflate", 0, info.iniPath);
     if (g_mode != 1 && g_mode != 2) g_mode = 0;
     if (!g_mode || !g_log || !g_base) return false;
     if (!info.knownBuild) {

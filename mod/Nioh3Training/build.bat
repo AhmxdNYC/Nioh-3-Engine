@@ -2,6 +2,15 @@
 rem Windows equivalent of build.sh: same Zig/Clang target and SEH flags.
 setlocal
 cd /d "%~dp0"
+rem #162114 quiet gate: wait while a live fps measurement holds a measuring lock (uo quiet.py wait-lock; exit 11 after
+rem QG_LOCK_WAIT_MIN, default 120). QG_BUILD_NOWAIT=1 skips it (CI); no uo checkout or no py = no wait.
+if not defined UO_ROOT set "UO_ROOT=%USERPROFILE%\universal-optimizer"
+if "%QG_BUILD_NOWAIT%"=="1" goto :qgdone
+if not exist "%UO_ROOT%\tools\harness\quiet.py" goto :qgdone
+where py >nul 2>nul || goto :qgdone
+py -I "%UO_ROOT%\tools\harness\quiet.py" wait-lock
+if errorlevel 11 (echo ERROR: an fps measurement still holds the measuring lock - build not started & exit /b 11)
+:qgdone
 py -m ziglang cc -target x86_64-windows-gnu -shared -O2 -fms-extensions -Xclang -fasync-exceptions -Wall src/training.c -o Nioh3Training.asi -lgdi32 -lmsimg32
 if errorlevel 1 exit /b 1
 copy /y "..\..\data\boss-action-record.tsv" "Nioh3Training_action_records.tsv" >nul

@@ -9,7 +9,7 @@
    with a fake 60 Hz game, padrec.replay() sends the fixture over the pipe with the 'pad' command.
 3. Compare, per game frame: what the fake game read equals the recorded state at that frame's time, or the one before it
    (within 1 frame); every recorded state that lasted longer than the longest frame gap was read; no state the recording
-   does not have. Then: bad files are rejected, 'off by default' (the mod has no recorder, no ini key; VirtualPad = 0 default).
+   does not have. Then: bad files are rejected, 'off by default' (InputRecord = 0, VirtualPad = 0 default).
 Must end ALL PASSED.
 """
 import os
@@ -254,13 +254,12 @@ check(bad_file([H, '{"t": 0, "pad": [0,256,0,0,0,0,0]}']), "trigger 256 accepted
 check(bad_file([H, '{"t": 0, "pad": [0,0,0,0,0,0]}']), "6 values accepted")
 check(bad_file([H, '{"t": 0, "pad": [0,0,0,0,0,0,0]}', '{"type": "end", "events": 3}']), "event count mismatch accepted")
 check(bad_file(['{"type": "header", "format": "other", "version": 1}']), "foreign format accepted")
-mod_src = "".join(p.read_text(encoding="utf-8", errors="replace") for p in (ROOT / "src").glob("*.cpp"))
-check("padrec" not in mod_src.replace("tools/testmatrix/padrec.py", ""), "the mod must not record anything")
 ini = (ROOT / "Nioh3EngineFix.ini").read_text(encoding="utf-8")
 check("\nVirtualPad = 0" in ini, "VirtualPad default 0")
+check("\nInputRecord = 0" in ini, "the in-mod recorder (InputRecord, #159294; tests/run_inrec_test.py) is off by default")
 rc, _ = padrec.replay(str(fx), pipe=pipe + "_missing", quiet=True)
 check(rc == 2, "no pipe must exit 2 (%d)" % rc)
-print("files: 6 bad files rejected; off by default: no recorder in the mod, VirtualPad = 0, no pipe -> exit 2")
+print("files: 6 bad files rejected; off by default: InputRecord = 0, VirtualPad = 0, no pipe -> exit 2")
 
 if fails:
     print("FAILED (%d):" % len(fails))

@@ -1737,7 +1737,7 @@ static DWORD WINAPI SmThread(LPVOID p) {
         const int lay = SmLayerOk();
         SrCardTick(g_cfg_sm && gameOk && fg && !loading && !menu, lay);
         if (lay != wasLay) { if (shown) { if (wasLay) SmLayerHide(SM_LAYER_METER); else ShowWindow(g_sm_wnd, SW_HIDE); } shown = 0; wasLay = lay; }
-        const int want = g_cfg_sm && g_cfg_sm_show && g_sm_vis && gameOk && fg && !loading && !menu;  // ShowMeter 0: card only
+        const int want = g_cfg_sm && g_cfg_sm_show && g_sm_vis && gameOk && fg && !loading && !menu && !OvGameMenuHide();  // ShowMeter 0: card only; human #156704 game menus
         if (!want) { if (shown) { if (lay) SmLayerHide(SM_LAYER_METER); else ShowWindow(g_sm_wnd, SW_HIDE); shown = 0; } continue; }
         RECT cr; GetClientRect(g_sm_game, &cr); POINT o = {0, 0}; ClientToScreen(g_sm_game, &o);
         if (cr.right <= 0 || cr.bottom <= 0) continue;

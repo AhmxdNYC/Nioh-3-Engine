@@ -1,6 +1,7 @@
 // gimerge.cpp - GI gather light-group probe (A0) + merge (A1). See gimerge.h and notes\gi-highest-audit.md s2 / s6.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include "patch_defaults.h"
 #include <d3d12.h>
 #include <intrin.h>
 
@@ -872,7 +873,7 @@ int ArmImportHooksSafe() {
 }
 
 int IniInt(const wchar_t* sec, const wchar_t* key, int def, int lo, int hi, const wchar_t* ini) {
-    const int v = (int)GetPrivateProfileIntW(sec, key, def, ini);
+    const int v = (int)patchdef::SecIniInt(sec, key, def, ini);
     return v < lo ? lo : v > hi ? hi : v;
 }
 

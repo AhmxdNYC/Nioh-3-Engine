@@ -8,6 +8,7 @@
 // hooks.cpp chains onto it.
 #include "addon.h"
 #include "sites_gen.h"
+#include "../../shared/pattern_skip.h"  // #159253
 
 #include <algorithm>
 #include <cstdio>
@@ -265,7 +266,12 @@ void ResolveOne(int i) {
     if (!at) {
         uintptr_t hit = 0;
         const int n = Scan(pt, hit);
-        if (n == 0) return Fail(i, "pattern not found: %s", d.name);
+        if (n == 0) {  // #159253: the site's group turns off; one line in the Report text (feature = sites table group + site name)
+            char f[128];
+            snprintf(f, sizeof f, "BossRematch %s (site %s)", d.group, d.name);
+            PSkip_NoteGroup(f, d.group);
+            return Fail(i, "pattern not found: %s", d.name);
+        }
         if (n >= 2) return Fail(i, "pattern matches twice: %s", d.name);
         if (n < 0) return Fail(i, "pattern scan failed: %s", d.name);
         at = hit;

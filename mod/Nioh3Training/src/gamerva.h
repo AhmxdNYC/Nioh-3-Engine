@@ -16,6 +16,7 @@
 #include <string.h>
 #include "rvas_gen.h"
 #include "../../shared/known_build.h"
+#include "../../shared/pattern_skip.h"  /* #159253 */
 
 static int g_gr_known = 1;
 static uintptr_t g_gr_base;
@@ -159,7 +160,12 @@ static int GrVerify(void) {
             else if (d->kind == GRV_CODE && GrParse(d->pattern, &p) && (at[d->offset] == 0xE9 || at[d->offset] == 0xCC || (at[d->offset] == 0xFF && at[d->offset + 1] == 0x25)) && GrMatchAt(at, &p, (size_t)d->offset, (size_t)d->offset + 16)) { good = 1; ++hooked; }  // a hook already sits on the site
         }
         if (good) ++ok;
-        else { ++bad; size_t l = strlen(miss); if (l < sizeof miss - 12) snprintf(miss + l, sizeof miss - l, " %X", d->rva); }
+        else {
+            ++bad; size_t l = strlen(miss); if (l < sizeof miss - 12) snprintf(miss + l, sizeof miss - l, " %X", d->rva);
+            if (!g_gr_known) {  /* #159253: Grva() reads 0 here, the code using it stays off on this build; one Report line */
+                PSkip_NoteAddr("Training", d->rva, d->kind == GRV_IAT ? d->iat : NULL);
+            }
+        }
     }
     if (g_gr_log)
         g_gr_log("game RVAs (rvas.json, %d entries): %d %s (%d with a hook on them, %d imports by name), %d missing%s%s, %d without a pattern (known build only) [%lu ms]",

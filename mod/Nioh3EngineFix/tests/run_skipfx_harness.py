@@ -16,9 +16,9 @@ OUT.mkdir(parents=True, exist_ok=True)
 setup = ROOT.parent.parent / "tools" / "msvc" / "setup_x64.bat"
 pre = ('call "%s" >nul && ' % setup) if setup.exists() else ""
 cmd = pre + (
-    'cl /nologo /O2 /MT /GS /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE "{t}" "{s}" '
+    'cl /nologo /O2 /MT /GS /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE "{t}" "{s}" "{i}" '
     '/Fo"{o}\\\\" /Fe"{e}" /link kernel32.lib user32.lib'
-).format(o=OUT, s=ROOT / "src" / "skipfx.cpp", e=OUT / "skipfx_harness.exe",
+).format(o=OUT, s=ROOT / "src" / "skipfx.cpp", i=ROOT / "src" / "skipfx_ini.cpp", e=OUT / "skipfx_harness.exe",
          t=ROOT / "tests" / "skipfx_harness.cpp")
 r = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)
 print(r.stdout[-6000:], r.stderr[-2000:])

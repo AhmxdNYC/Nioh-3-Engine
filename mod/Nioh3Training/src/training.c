@@ -599,7 +599,12 @@ static uint64_t ResEntry(uint32_t id) {
 }
 static uint32_t g_arena_placement; // never use the arena native duplicate as a dynamic-spawn owner
 static uint32_t g_force_owner;  // debug (bridge 4878): ForceOwner / 'forceowner N' makes PickOwner return N (1 = reproduce the no-live-owner case on any save)
-static uint32_t PickOwner(void) {  // a registered placement with a live actor (not the player): enemy records first, then any live registered actor; 1 = the player (team fix below keeps the boss hostile)
+#include "boss_insert.h"
+static uint64_t ActorByHandle(uint32_t h);
+static uint64_t BiInsertActor(void);  // boss_insert_game.h (#154273 kill ins)
+static uint32_t g_owner_resv;  // #153920: owner of the inserted boss (boss_insert_game.h); skipped while its dynamic actor lives
+// needFree (#153920, boss insert): also skip any owner that already has a live dynamic actor (one CreateDynamic actor per owner, see BiOwnerBusy)
+static uint32_t PickOwnerEx(int needFree) {  // a registered placement with a live actor (not the player): enemy records first, then any live registered actor; 1 = the player (team fix below keeps the boss hostile)
     if (g_force_owner) return g_force_owner;
     uint64_t cm = 0, c0 = 0; Rd64(B + Grva(0x45B9E40), &cm); if (!cm) return 1; Rd64(cm, &c0); if (!c0) return 1;
     uint64_t* reg = *(uint64_t**)(c0 + 0x48); uint64_t arr = reg[0], cnt = reg[1], me = PlayerChar(), any = 0;
@@ -608,11 +613,13 @@ static uint32_t PickOwner(void) {  // a registered placement with a live actor (
         if (id <= 1 || id >= 0x10000000 || !w || id == g_arena_placement) continue;
         Rd64(w, &live); Rd64(w + 0x18, &rec);
         if (!live || live == me) continue;
+        if ((needFree || (g_owner_resv && id == g_owner_resv)) && BiOwnerBusy(id, g_owner_resv, needFree, ActorByHandle(BI_DYN_HANDLE(id)) != 0)) continue;
         if (rec) return id;
         if (!any) any = id;  // bridge 4506: a live non-enemy registered actor (id 9528 in Rajomon) also gives the boss hostile AI; a dead/unspawned placement is refused (CreateDynamic -> 0)
     }
     return any ? (uint32_t)any : 1;
 }
+static uint32_t PickOwner(void) { return PickOwnerEx(0); }
 // ---- bridge 4878: team of a CreateDynamic boss. CreateDynamic 1C0C5E0 builds the spawn request (683FE4 init, 683F74 enqueue) and copies the OWNER actor's
 // team id [[owner+0xB0]+0x10] into request+0x60 (the team every AI target check compares: same team = never a target, e.g. A23192.., 20CA86, 3273C2).
 // Owner = player (no live registered actor in the area, handle 0x50000001) puts the boss on the PLAYER's team: it idles and never attacks.
@@ -652,7 +659,7 @@ static volatile uint32_t g_fakeid = FAKE_GAUGE_ID, g_fakeid_shown = FAKE_GAUGE_I
 // own call: the actor must still be in the actor table with the same handle and the same +0x3B0 component; else clear wrapper[0] (the row loop
 // skips a null actor, as for a dead native boss) and let GaugeTick hide the bar outside the HUD loop.
 static uint32_t g_fw_h; static uint64_t g_fw_comp; static volatile LONG g_fw_gone;
-static __attribute__((noinline)) int FakeActorLive(uint64_t a) {
+static __attribute__((noinline)) int FakeActorLive(uint64_t a, uint32_t want_h, uint64_t want_comp) {  // #154174: identity passed in (fight bar / insert bar)
     uint64_t mgr = 0, bk = 0, comp = 0; int found = 0;
     if (!Rd64(B + Grva(0x4745348), &mgr) || !mgr || !Rd64(mgr + 0xB98 + 8, &bk) || !bk) return 1;  // no table readable: keep the old behaviour
     __try {
@@ -661,9 +668,9 @@ static __attribute__((noinline)) int FakeActorLive(uint64_t a) {
             for (int guard = 0; node && guard < 4096; ++guard, node = *(uint64_t*)node) if (node - 0xE0 == a) { found = 1; break; }
         }
         if (!found) return 0;
-        if (g_fw_h && *(volatile uint32_t*)(a + 4) != g_fw_h) return 0;  // pooled address reused by another actor
+        if (want_h && *(volatile uint32_t*)(a + 4) != want_h) return 0;  // pooled address reused by another actor
     } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
-    if (g_fw_comp && (!Rd64(a + 0x3B0, &comp) || comp != g_fw_comp)) return 0;
+    if (want_comp && (!Rd64(a + 0x3B0, &comp) || comp != want_comp)) return 0;
     return 1;
 }
 static __attribute__((noinline)) uint64_t ActorSameHandle(uint32_t h) {
@@ -675,10 +682,12 @@ static __attribute__((noinline)) uint64_t ActorSameHandle(uint32_t h) {
     }
     return 0;
 }
+static uint64_t Bar2Fw(uint32_t id);  // #154174 insert bar (TwoBars), 0 = not its id
 static uint64_t h_fw(uint64_t cm, uint32_t id) {
+    { uint64_t w2 = Bar2Fw(id); if (w2) return w2; }
     if ((id == g_fakeid || id == g_fakeid_shown) && (id & 0xFFFF0000u) == 0x7FFF0000u && g_fakew) {
         uint64_t a = g_fwbuf[0];
-        if (a && !FakeActorLive(a)) {
+        if (a && !FakeActorLive(a, g_fw_h, g_fw_comp)) {
             // GitHub #94: a dark-realm form is a new actor on the same handle.
             // Clearing wrapper[0] here hid the bar (live 06:12:25) before the
             // slot retarget. Point the bar at the new actor instead.
@@ -733,9 +742,18 @@ static __attribute__((noinline)) void GaugeElemVis(int rows, int details, uint8_
     } __except (EXCEPTION_EXECUTE_HANDLER) { Log("GAUGE elem vis exception %08lX", GetExceptionCode()); }
 }
 static DWORD g_forceHideAt;
+// TASK #154174: [BossInsert] TwoBars (default 0). 1 = the inserted boss gets its own bar slot next to the fight bar: own fake id range
+// (BiBar2Id), own wrapper copy and #23 identity, and every show passes both ids to ShowBossGauge (it rebuilds all rows, max 3).
+static int g_cfg_bi_two;
+static struct { int pending, shown; uint32_t handle, owner, id, h, n; uint64_t comp; DWORD t0, tVis, tHide; int waitLog; volatile uint64_t w; volatile LONG gone; uint64_t buf[64]; } g_b2;
+static int Bar2Up(void) { return g_cfg_bi_two && g_b2.shown; }
+static void GaugeShowIds(const char* why);
 static void FakeGaugeDrop(void) { g_fwbuf[0] = 0; g_fakew = 0; g_gg.tHide = 0; }
 static void FakeGaugeHide(const char* why) {  // the native hide is a queued message that looks the id up again later: keep the fake wrapper valid for 3 s (GaugeTick drops it)
     g_gg.pending = 0; g_elemShowAt = 0; if (!g_gg.shown) return;
+    if (BiBarHideKind(1, Bar2Up()) == BH_REBUILD) {  // #154174: the insert bar stays; rebuild the rows without the fight bar (no HUD-wide hide)
+        g_gg.shown = 0; g_gg.tHide = GetTickCount() | 1; Log("GAUGE fight bar 0x%X hidden (%s), insert bar 0x%X kept", g_fakeid_shown, why, g_b2.id); GaugeShowIds(why); return;
+    }
     ((void (*)(uint32_t, uint32_t, uint32_t))(B + Grva(0x1C208BC)))(g_fakeid_shown, 0, 0);
     g_gg.shown = 0; g_gg.tHide = GetTickCount() | 1; Log("GAUGE HideBossGauge(fake id) (%s)", why);
     GaugeForceHide(why); g_forceHideAt = GetTickCount() + 700; if (!g_forceHideAt) g_forceHideAt = 1;  // again after the queued native hide ran
@@ -759,12 +777,14 @@ static void GaugeHideOnKill(uint64_t a, const char* why) {
     if (g_gg.shown && g_fakew && g_fwbuf[0] == a) { Log("GAUGE kill-hide (%s): boss %p dead, hiding the bar now", why, (void*)a); FakeGaugeHide("boss killed"); }
     KillFadeNow(a);  // only our summoned boss with DeathBlowRequired=0 (checked inside)
 }
+static void Bar2Tick(void);
 static __attribute__((noinline)) void GaugeTick(void) {
+    Bar2Tick();  // #154174 (no-op unless [BossInsert] TwoBars)
     { uint64_t ka = g_killHideAct; if (ka) { g_killHideAct = 0; BossKilledNow(ka, "lethal hit, death-blow revive skipped"); } }
     if (InterlockedExchange(&g_fw_gone, 0)) { Log("GAUGE guard (#23): the bar's boss left the actor table or was replaced, row actor cleared; hiding the bar now"); FakeGaugeHide("boss gone (gauge guard)"); }
     if (g_forceHideAt && (int)(GetTickCount() - g_forceHideAt) >= 0) { g_forceHideAt = 0; GaugeForceHide("delayed"); }
     if (g_gg.tHide && GetTickCount() - g_gg.tHide > 3000) FakeGaugeDrop();
-    if (g_elemShowAt && (int)(GetTickCount() - g_elemShowAt) >= 0) { g_elemShowAt = 0; if (g_gg.shown) { GaugeElemVis(1, 0, 1); g_elemsHidden = 0; } }
+    if (g_elemShowAt && (int)(GetTickCount() - g_elemShowAt) >= 0) { g_elemShowAt = 0; if (g_gg.shown || Bar2Up()) { GaugeElemVis(1, 0, 1); g_elemsHidden = 0; } }
     if (!g_gg.pending) return;
     if (g_gg.bindNew && !g_gg.actor && g_newSeq != g_gg.seq && g_newH == g_gg.handle) g_gg.actor = g_newActor;
     uint64_t a = g_gg.bindNew ? g_gg.actor : ActorByHandle(g_gg.handle);
@@ -800,7 +820,7 @@ static __attribute__((noinline)) void GaugeTick(void) {
             if (g_cfg_gaugereset) { *(uint32_t*)(hud + 0x2C) = 0; *(uint8_t*)(hud + 0x1F) = 0; }
         } } __except (EXCEPTION_EXECUTE_HANDLER) { }
     }
-    ((void (*)(uint32_t, uint32_t, uint32_t))(B + Grva(0x1D115D4)))(g_fakeid, 0, 0);
+    ((void (*)(uint32_t, uint32_t, uint32_t))(B + Grva(0x1D115D4)))(g_fakeid, Bar2Up() ? g_b2.id : 0, 0);  // #154174: insert bar kept in row 2
     g_gg.pending = 0; g_gg.shown = 1;
     if (g_elemsHidden) { g_elemShowAt = GetTickCount() + 250; if (!g_elemShowAt) g_elemShowAt = 1; }  // bridge 12666: force hide left the row elements hidden: show them again after the native row exists
     {   // bridge 5437 diag: ShowBossGauge (1D05824) is synchronous; it needs hud vfunc +0x50 true, a FindWrapper hit and 4892A8(actor) false. rows = bars added.
@@ -808,7 +828,69 @@ static __attribute__((noinline)) void GaugeTick(void) {
         __try { if (hud) { v50 = ((uint8_t (*)(uint64_t))(*(uint64_t*)(*(uint64_t*)hud + 0x50)))(hud); r0 = *(uint64_t*)(hud + 0x3C0); r1 = *(uint64_t*)(hud + 0x3C8); } blk = ((uint8_t (*)(uint64_t))(B + Grva(0x4892A8)))(a); } __except (EXCEPTION_EXECUTE_HANDLER) { }
         Log("GAUGE diag #%u: hud %p vf50=%d rows=%lld actorBlocked(4892A8)=%d", g_gaugeN, (void*)hud, v50, r0 ? (long long)((r1 - r0) / 0x60) : -1LL, blk);
     }
-    Log("GAUGE ShowBossGauge(fake id 0x%X) for actor %p (handle 0x%X, wrapper template owner %u -> %p)", g_fakeid, (void*)a, g_gg.handle, g_gg.owner, (void*)tmpl);
+    Log("GAUGE ShowBossGauge(fake id 0x%X, row 2 0x%X) for actor %p (handle 0x%X, wrapper template owner %u -> %p)", g_fakeid, Bar2Up() ? g_b2.id : 0, (void*)a, g_gg.handle, g_gg.owner, (void*)tmpl);
+}
+// ---- TASK #154174 insert bar (TwoBars). Same recipe as GaugeTick for the fight bar, own state; see boss_insert.h BiGaugeIds / BiBarHideKind.
+static uint64_t Bar2Fw(uint32_t id) {  // in the HUD's FindWrapper call: our id -> our wrapper copy, with the #23 / #94 identity checks
+    if (!g_cfg_bi_two || !g_b2.w || id != g_b2.id || (id & 0xFFFF0000u) != 0x7FFF0000u) return 0;
+    uint64_t a = g_b2.buf[0];
+    if (a && !FakeActorLive(a, g_b2.h, g_b2.comp)) {
+        uint64_t neu = g_b2.h ? ActorSameHandle(g_b2.h) : 0, comp = 0;
+        if (neu && neu != a) { g_b2.buf[0] = neu; if (Rd64(neu + 0x3B0, &comp) && comp) g_b2.comp = comp; Log("GAUGE2 form kept: handle %08X actor %p -> %p", g_b2.h, (void*)a, (void*)neu); }
+        else { g_b2.buf[0] = 0; InterlockedExchange(&g_b2.gone, 1); }
+    }
+    return g_b2.w;
+}
+static __attribute__((noinline)) void GaugeShowIds(const char* why) {  // one ShowBossGauge with every live fake id (it rebuilds all rows)
+    uint32_t ids[3]; BiGaugeIds(g_gg.shown, g_fakeid_shown, Bar2Up(), g_b2.id, ids);
+    if (!ids[0]) return;
+    uint64_t root = 0, hud = 0, r0 = 0, r1 = 0; Rd64(B + Grva(0x45C84A8), &root); if (root) Rd64(root + 0xA8, &hud);
+    __try {
+        if (hud && g_hudHidden) { ((void (*)(uint64_t, uint8_t))(B + Grva(0x1CEC2E0)))(hud, 1); g_hudHidden = 0; }
+        if (hud && g_cfg_gaugereset) { *(uint32_t*)(hud + 0x2C) = 0; *(uint8_t*)(hud + 0x1F) = 0; }  // bridge 5479 idle state, as GaugeTick
+    } __except (EXCEPTION_EXECUTE_HANDLER) { }
+    g_forceHideAt = 0;
+    ((void (*)(uint32_t, uint32_t, uint32_t))(B + Grva(0x1D115D4)))(ids[0], ids[1], ids[2]);
+    if (g_elemsHidden) { g_elemShowAt = GetTickCount() + 250; if (!g_elemShowAt) g_elemShowAt = 1; }
+    __try { if (hud) { r0 = *(uint64_t*)(hud + 0x3C0); r1 = *(uint64_t*)(hud + 0x3C8); } } __except (EXCEPTION_EXECUTE_HANDLER) { }
+    Log("GAUGE2 show (%s): ShowBossGauge(0x%X, 0x%X, 0x%X) rows=%lld", why, ids[0], ids[1], ids[2], r0 ? (long long)((r1 - r0) / 0x60) : -1LL);
+}
+static void Bar2Hide(const char* why) {
+    g_b2.pending = 0; if (!g_b2.shown) return;
+    int k = BiBarHideKind(1, g_gg.shown);
+    g_b2.shown = 0; g_b2.tHide = GetTickCount() | 1;
+    if (k == BH_REBUILD) { Log("GAUGE2 insert bar 0x%X hidden (%s), fight bar 0x%X kept", g_b2.id, why, g_fakeid_shown); GaugeShowIds(why); return; }
+    ((void (*)(uint32_t, uint32_t, uint32_t))(B + Grva(0x1C208BC)))(g_b2.id, 0, 0);
+    Log("GAUGE2 HideBossGauge(0x%X) (%s), last bar", g_b2.id, why);
+    GaugeForceHide(why); g_forceHideAt = GetTickCount() + 700; if (!g_forceHideAt) g_forceHideAt = 1;
+}
+static void Bar2Request(uint32_t handle, uint32_t owner) {
+    Bar2Hide("new insert request"); g_b2.w = 0; g_b2.buf[0] = 0; g_b2.tHide = 0;
+    g_b2.pending = 1; g_b2.handle = handle; g_b2.owner = owner; g_b2.t0 = GetTickCount(); g_b2.tVis = 0; g_b2.waitLog = 0;
+}
+static __attribute__((noinline)) void Bar2Tick(void) {
+    if (!g_cfg_bi_two) return;
+    if (InterlockedExchange(&g_b2.gone, 0)) { Log("GAUGE2 guard (#23): the insert bar's boss left the actor table or was replaced; hiding it"); Bar2Hide("insert boss gone (gauge guard)"); }
+    if (g_b2.tHide && GetTickCount() - g_b2.tHide > 3000) { g_b2.w = 0; g_b2.buf[0] = 0; g_b2.tHide = 0; }
+    if (!g_b2.pending) return;
+    uint64_t a = ActorByHandle(g_b2.handle);
+    if (!a) { if (GetTickCount() - g_b2.t0 > 4000) { Log("GAUGE2 actor 0x%X never appeared, no insert bar", g_b2.handle); g_b2.pending = 0; } return; }
+    if (g_cfg_bar_vis >= 0) {  // #9685, as GaugeTick
+        DWORD nowg = GetTickCount(); int why = 0;
+        if (!BhScreenVisible(&why) && nowg - g_b2.t0 < 60000) { g_b2.tVis = 0; if (!g_b2.waitLog) { g_b2.waitLog = 1; Log("GAUGE2 insert bar held until the screen is visible (%d)", why); } return; }
+        if (!g_b2.tVis) g_b2.tVis = nowg;
+        if (nowg - g_b2.tVis < (DWORD)g_cfg_bar_vis && nowg - g_b2.t0 < 60000) return;
+    }
+    uint64_t cm = 0, tmpl = 0; Rd64(B + Grva(0x45B9E40), &cm);
+    if (g_b2.owner > 1 && cm) tmpl = o_fw(cm, g_b2.owner);
+    memset(g_b2.buf, 0, sizeof g_b2.buf);
+    if (tmpl) { __try { memcpy(g_b2.buf, (void*)tmpl, sizeof g_b2.buf); } __except (EXCEPTION_EXECUTE_HANDLER) { memset(g_b2.buf, 0, sizeof g_b2.buf); } }
+    g_b2.buf[0] = a; *(uint32_t*)((uint8_t*)g_b2.buf + 0xD4) = 0;
+    g_b2.h = g_b2.handle; g_b2.comp = 0; Rd64(a + 0x3B0, &g_b2.comp); InterlockedExchange(&g_b2.gone, 0);
+    g_b2.id = BiBar2Id(++g_b2.n); g_b2.w = (uint64_t)g_b2.buf;
+    g_b2.pending = 0; g_b2.shown = 1;
+    Log("GAUGE2 insert bar for actor %p (handle 0x%X, owner %u -> %p), fake id 0x%X, fight bar %s", (void*)a, g_b2.handle, g_b2.owner, (void*)tmpl, g_b2.id, g_gg.shown ? "kept" : "none");
+    GaugeShowIds("insert bar");
 }
 static int g_cfg_gate;  // [Return] ReturnGate (defined with the gate code)
 static int g_cfg_autoretry = 1;  // [Summon] AutoRetryOnDeath (merged with jumpfix InstantRespawn #7118). user #13229/#13230: ALWAYS 1 in Training/Rematch (ini and API cannot turn it off); see TrainTick / TrainLost
@@ -1968,6 +2050,7 @@ static ReqFn o_req;
 static uint32_t g_imgSize;
 #define PH_EXTRA_PROTECTION() EntryCoverProtect()
 #include "player_hp_entry.h"
+#include "boss_ai_cd.h"  // human #152657: [BossAI] AttackCooldownPct aggression knob (act-set recast scale, 9BACFC)
 static int g_cfg_xearly, g_xw_busy;
 static const char* SwapGate(const ArenaRow* r) {
     const uint8_t* st = GameState();
@@ -2090,6 +2173,7 @@ N3T_API int Nioh3Training_BossName(uint32_t chr, char* out, int cap) {
     for (int i = 0; chr && i < g_nsum; ++i) if (g_sum[i].chr == chr) { snprintf(out, (size_t)cap, "%s", g_sum[i].name); return 1; }
     return 0;
 }
+#include "boss_tree.h"  // TASK #154225: [BossTree] Log / Edit, KTBT parser 257F68 hook (edited boss behaviour trees)
 // user #22984: Practice > Summon a boss here. CanSummon(mission) = 1 when the catalogue row resolves to one boss (multi-boss rows do not:
 // their bosses are in the roster). Roster = the summon-only per-boss rows: RosterEntry fills the name and returns the character id (0 = none).
 N3T_API int Nioh3Training_CanSummon(uint32_t mission) { return SummonTok(mission) != 0; }
@@ -4170,6 +4254,12 @@ static int GateMenuOpen(void) {
     static int (*mo)(void); static int tried; if (!mo && !tried) { tried = 1; HMODULE ef = GetModuleHandleA("Nioh3EngineFix.asi"); mo = ef ? (int (*)(void))GetProcAddress(ef, "Nioh3EngineFix_MenuOpen") : 0; }
     return mo ? mo() : 0;
 }
+// human #156704: 1 while a game menu is open and EngineFix's [Menu] HideOverlaysInGameMenus is on (Nioh3EngineFix_OverlayHide: the
+// game menu gate, mod menu closed). The frame meter, style meter and negative Ki meter hide then. 0 without that export (older EngineFix).
+static int OvGameMenuHide(void) {
+    static int (*oh)(void); static int tried; if (!oh && !tried) { tried = 1; HMODULE ef = GetModuleHandleA("Nioh3EngineFix.asi"); oh = ef ? (int (*)(void))GetProcAddress(ef, "Nioh3EngineFix_OverlayHide") : 0; }
+    return oh ? oh() : 0;
+}
 #include "gate_zone.h"
 // user #13796 [Return] ReturnGateZone (1), ReturnGateOpenButtons (0x1000 = A), ReturnGateTapMs (350): see gate_zone.h
 static int g_cfg_gate_zone = 1, g_cfg_gate_open_btn = 0x1000, g_cfg_gate_tap_ms = 350;
@@ -4308,6 +4398,7 @@ static void SpPruneTick(void) {
                 if (g_bm.actor == a) g_bm.actor = neu;
                 if (g_gg.actor == a) g_gg.actor = neu;
                 if (g_fwbuf[0] == a) { uint64_t comp = 0; g_fwbuf[0] = neu; if (Rd64(neu + 0x3B0, &comp) && comp) g_fw_comp = comp; }
+                if (g_b2.buf[0] == a) { uint64_t comp = 0; g_b2.buf[0] = neu; if (Rd64(neu + 0x3B0, &comp) && comp) g_b2.comp = comp; }  // #154174
                 continue;
             }
         }
@@ -5049,9 +5140,12 @@ static __attribute__((noinline)) void Exec(char* line) {
         } else if (!strcmp(op, "kill")) {
             char w[16] = "last"; int drop = 0; sscanf(line, "%*s %15s %d", w, &drop);
             int idx = -1;
+            uint64_t live = 0;  // #154273: 'kill ins [drop]' = the [BossInsert] boss (CreateDynamic, never in the spawn table)
+            if (!strcmp(w, "ins")) { live = BiInsertActor(); if (!live) { Log("CMD kill: no inserted boss in the actor table"); return; } }
+            else {
             if (!strcmp(w, "last")) { for (int i = g_nsp - 1; i >= 0; --i) if (g_sp_actor[i]) { idx = i; break; } } else idx = atoi(w);
             if (idx < 0 || idx >= g_nsp || !g_sp_actor[idx]) { Log("CMD kill: no spawned actor %s", w); return; }
-            uint64_t live = g_sp_actor[idx]; uint32_t flag = *(uint32_t*)(live + 0xAB84); uint64_t comp = *(uint64_t*)(live + 0x3B0);
+            live = g_sp_actor[idx]; } uint32_t flag = *(uint32_t*)(live + 0xAB84); uint64_t comp = *(uint64_t*)(live + 0x3B0);
             Log("CMD kill #%d %p: +ab84=%08X comp=%p drop=%d", idx, (void*)live, flag, (void*)comp, drop);
             if (flag != 0xFFFFFFFFu || !comp) { Log("CMD kill: guard refused (needs +ab84==-1 and comp)"); return; }
             g_kill_act = live; ((void (*)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t))(B + Grva(0x786C84)))(comp, 0, 0, 0xFFFFFFFFull, drop ? 1 : 0, 1, 0, 0, 1); g_kill_act = 0;
@@ -5293,7 +5387,7 @@ static void KbSet236(uint64_t ctrl, float s) { KbSetLog("236DF4C action event", 
 static int g_cfg_actlog = 1;
 #define AL_MAX 768
 static struct { uint32_t chr, id; uint32_t entries, samples; DWORD ms; } g_al[AL_MAX]; static int g_al_n;
-static struct { uint64_t a; uint32_t who, id; DWORD t, seen; int valid; } g_alw[KB_MAX];
+static struct { uint64_t a; uint32_t who, id, chr; DWORD t, seen; int valid; } g_alw[KB_MAX];
 static DWORD g_al_lastDump, g_al_lastTick; static int g_al_dirty; static volatile LONG g_al_lines;
 static int AlSlot(uint32_t chr, uint32_t id) { for (int i = 0; i < g_al_n; ++i) if (g_al[i].chr == chr && g_al[i].id == id) return i; if (g_al_n >= AL_MAX) return -1; g_al[g_al_n].chr = chr; g_al[g_al_n].id = id; return g_al_n++; }
 static void AlDump(void) {
@@ -5320,6 +5414,16 @@ static void MoveDoneLog(uint32_t chr, uint32_t id, uint32_t next, DWORD ran) {
     Log("MOVE chr %u 0x%X %c ran %lu ms (typ %u) -> 0x%X%s%s%s", chr, id, m->kind ? m->kind : '?', (unsigned long)ran, m->ms, next,
         *m->label ? " \"" : "", m->label, *m->label ? "\"" : "");
 }
+// TASK #160333: the game's chr for boss actor a (ai = [a+0x3B0]): purpose-hook chr of its brain [ai+0x50], else its spawn record
+// (handle a+4 -> FindWrapper -> [w+0x18] = {handle, chr}, as PRUNE reads it), else the arena chr. Was always g_ar.chr = 0 outside Training.
+static uint32_t AlActorChr(uint64_t a, uint64_t ai) {
+    uint64_t brain = 0, w = 0, rec = 0; uint32_t h = 0, rc = 0;
+    if (!Rd64(ai + 0x50, &brain)) brain = 0;
+    __try { h = *(volatile uint32_t*)(a + 4); } __except (EXCEPTION_EXECUTE_HANDLER) { h = 0; }
+    if (h) w = FindWrapper(h);
+    __try { if (w && Rd64(w + 0x18, &rec) && rec && *(volatile uint32_t*)rec == h) rc = *(volatile uint32_t*)(rec + 4); } __except (EXCEPTION_EXECUTE_HANDLER) { rc = 0; }
+    return BtActorChr(brain, rc, g_ar.chr);
+}
 static __attribute__((noinline)) void ActLogTick(void) {
     if (!g_cfg_actlog) return;
     DWORD now = GetTickCount(); if (now - g_al_lastTick < 40) return; g_al_lastTick = now;
@@ -5334,7 +5438,8 @@ static __attribute__((noinline)) void ActLogTick(void) {
         if (s < 0) continue;
         if (reset) { memset(&g_alw[s], 0, sizeof g_alw[s]); g_alw[s].a = a; g_alw[s].who = who[k]; }
         else if (!g_alw[s].who && who[k]) g_alw[s].who = who[k];
-        uint32_t chr = g_ar.chr;
+        if (!g_alw[s].chr) g_alw[s].chr = AlActorChr(a, ai);  // TASK #160333: once per boss slot, the actor's own chr
+        uint32_t chr = g_alw[s].chr;
         if (g_alw[s].valid) {
             int b = AlSlot(chr, g_alw[s].id); if (b >= 0) { g_al[b].samples++; g_al[b].ms += now - g_alw[s].seen; }
         }
@@ -5492,8 +5597,8 @@ static int MvForce(uint32_t id) {
 static __attribute__((noinline)) void KiBreakTick(void) {
     if (!g_cfg_kibreak_log) return;
     {   static int once; if (!once) { once = 1;
-            if (!memcmp((void*)(B + Grva(0xA4F098)), "\x40\x53\x48\x83\xEC\x20\x48\x8B\xD9\x48\xB8", 11)) { HOOK_SET(o_kbA4F, 0xA4F098, 19, (void*)KbSetA4F); Log("KIBRK SET hook A4F098: on"); } else Log("KIBRK SET hook A4F098: bytes differ, off");
-            if (!memcmp((void*)(B + Grva(0x236DF4C)), "\x40\x53\x48\x83\xEC\x30\x0F\x29\x74\x24\x20\x48\x8B\xD9", 14)) { HOOK_SET(o_kb236, 0x236DF4C, 14, (void*)KbSet236); Log("KIBRK SET hook 236DF4C: on"); } else Log("KIBRK SET hook 236DF4C: bytes differ, off"); } }
+            if (!memcmp((void*)(B + Grva(0xA4F098)), "\x40\x53\x48\x83\xEC\x20\x48\x8B\xD9\x48\xB8", 11)) { HOOK_SET(o_kbA4F, Grva(0xA4F098), 19, (void*)KbSetA4F); Log("KIBRK SET hook A4F098: on"); } else Log("KIBRK SET hook A4F098: bytes differ, off");
+            if (!memcmp((void*)(B + Grva(0x236DF4C)), "\x40\x53\x48\x83\xEC\x30\x0F\x29\x74\x24\x20\x48\x8B\xD9", 14)) { HOOK_SET(o_kb236, Grva(0x236DF4C), 14, (void*)KbSet236); Log("KIBRK SET hook 236DF4C: on"); } else Log("KIBRK SET hook 236DF4C: bytes differ, off"); } }
     uint64_t act[KB_MAX]; uint32_t who[KB_MAX] = {0}; int n = KbCollect(act, KB_MAX, who); DWORD now = GetTickCount();
     for (int k = 0; k < n; ++k) {
         uint64_t a = act[k], st = 0, ai = 0, ctrl = 0, hc = 0, hm = 0;
@@ -5974,16 +6079,16 @@ static void NfInstallHooks(void) {
     }
     {   static const uint8_t mp[15] = {0x48,0x89,0x5C,0x24,0x08, 0x48,0x89,0x6C,0x24,0x10, 0x48,0x89,0x74,0x24,0x18};
         if (g_mot_orig) { } else if (memcmp((void*)(B + Grva(0x3F21A4)), mp, 15)) Log("NOFIN motion hook 3F21A4: prologue differs, OFF (HP floor keeps the native pose)");
-        else { HOOK_SET(g_mot_orig, 0x3F21A4, 15, (void*)NfMotDetour); Log("NOFIN motion hook 3F21A4: on (HP-floor motion 0x308 -> Ki-break stagger id %d (0 = learned), #9297)", g_cfg_stag_id); }
+        else { HOOK_SET(g_mot_orig, Grva(0x3F21A4), 15, (void*)NfMotDetour); Log("NOFIN motion hook 3F21A4: on (HP-floor motion 0x308 -> Ki-break stagger id %d (0 = learned), #9297)", g_cfg_stag_id); }
     }
     if (g_nf_nonlethal && !o_aioff) { static const uint8_t pro[13] = {0x40,0x53, 0x48,0x83,0xEC,0x20, 0x48,0x8B,0x99,0xB0,0x03,0x00,0x00};
         if (memcmp((void*)(B + Grva(0x668D74)), pro, 13)) Log("NOFIN kneel block 668D74: prologue differs, OFF");
-        else { HOOK_SET(o_aioff, 0x668D74, 13, (void*)NfAiOffDetour); Log("NOFIN kneel block 668D74: on (HP-0 window: no native HP-floor kneel / AI off, #9319)"); } }
+        else { HOOK_SET(o_aioff, Grva(0x668D74), 13, (void*)NfAiOffDetour); Log("NOFIN kneel block 668D74: on (HP-0 window: no native HP-floor kneel / AI off, #9319)"); } }
     if (g_nf_st27) {  // #9135 (b): StateTest default impl 2E9948 detour (shared with the nofintrace aid)
         static const uint8_t pro[15] = {0x48,0x8B,0xC4, 0x48,0x89,0x58,0x08, 0x48,0x89,0x70,0x10, 0x48,0x89,0x78,0x20};
         if (g_tr_orig) Log("NOFIN death-blow test 2E9948: on (detour already in)");
         else if (memcmp((void*)(B + Grva(0x2E9948)), pro, 15)) Log("NOFIN death-blow test 2E9948: prologue differs, OFF");
-        else { HOOK_SET(g_tr_orig, 0x2E9948, 15, (void*)NfStDetour); Log("NOFIN death-blow test 2E9948: on (StateTest 0x27 false for a gold boss, #9135)"); }
+        else { HOOK_SET(g_tr_orig, Grva(0x2E9948), 15, (void*)NfStDetour); Log("NOFIN death-blow test 2E9948: on (StateTest 0x27 false for a gold boss, #9135)"); }
     }
     Log("NOFIN hooks (KiBreakNoFinisher %d, window %d ms): CanGrapple %s, grab box %s, bit-31 box %s, bit-28 box %s (off by design), lethal cond %s, Ki row drain %s, grapple target %s, hit probe %s", g_cfg_nofin, g_cfg_nofin_ms,
         ok & 1 ? "on" : "OFF", ok & 2 ? "on" : "OFF", ok & 4 ? "on" : "OFF", ok & 8 ? "on" : "OFF", ok & 16 ? "on" : "OFF", ok & 32 ? "on" : "OFF", ok & 64 ? "on" : "OFF", ok & 128 ? "on" : "OFF");
@@ -6027,7 +6132,7 @@ static void NfTraceStart(DWORD ms) {
     if (!a || !Rd64(a + 0x3B0, &ai) || !ai || !Rd64(ai + 8, &ctrl) || !ctrl) { Log("CMD nofintrace: no boss"); return; }
     if (!g_tr_orig) { static const uint8_t pro[15] = {0x48,0x8B,0xC4, 0x48,0x89,0x58,0x08, 0x48,0x89,0x70,0x10, 0x48,0x89,0x78,0x20};
         if (memcmp((void*)(B + Grva(0x2E9948)), pro, 15)) { Log("CMD nofintrace: 2E9948 prologue differs"); return; }
-        HOOK_SET(g_tr_orig, 0x2E9948, 15, (void*)NfStDetour); }
+        HOOK_SET(g_tr_orig, Grva(0x2E9948), 15, (void*)NfStDetour); }
     memset((void*)g_ntr, 0, sizeof g_ntr); g_tr_ctrl = ctrl; g_tr_t0 = GetTickCount(); g_tr_until = g_tr_t0 + ms; g_tr_dumped = 0; g_tr_on = 1;
     Log("CMD nofintrace: boss %p ctrl %p, %lu ms", (void*)a, (void*)ctrl, ms);
 }
@@ -6545,6 +6650,7 @@ static void FieldArriveTick(void) {
     Log("FIELD cell %u star ready after %lu ms, summon %u -> %d", cell, (unsigned long)(now - g_fa.t0), g_fa.chr, ok);
     FieldArriveStop(ok ? "summon queued" : "summon refused");
 }
+#include "boss_insert_game.h"  // TASK #153750 boss insert at a fixed mission pose ([BossInsert], Nioh3Training_InsertAt)
 // user #14309: a boss that just took slot s starts with the defaults: Stand still (idle), aggro = saved BossAggro, HP / Ki controls OFF.
 static int g_cfg_dummy_inf = 1;  // [Summon] DummyInfiniteVitals (human #122116)
 static void SlotNew(int s) {
@@ -6559,6 +6665,91 @@ static void SlotNew(int s) {
 #include "native_slots_game.h"
 typedef uint64_t (*PumpFn)(uint64_t, uint64_t, uint64_t, uint64_t);
 static PumpFn o_pump;
+// TASK #152716: the boss list for [BossAI] AttackCooldownScope = boss and the AGGRO log name (boss_ai_cd.h). Game thread, every 250 ms while the hook
+// is installed. Bosses = what TR already treats as the fight: live Training boss slots (BvActor, the PstIsBossActor check) + every actor on the
+// boss HP bar rows and the Boss Match actor (KbCollect, the KIBREAK watch / result card check). Character id: the slot's, the session boss's
+// (g_tr.chr), or the bar row's placement in the fight roster / arena; name from the name table (Nioh3Training_BossName), else 'Boss <chr>'.
+static uint32_t AcdChrOf(uint64_t a, uint32_t placement) {
+    const int s = SlotOf(a); if (s >= 0 && g_slot_chr[s]) return g_slot_chr[s];
+    if (g_bm.active && g_tr.chr && (a == g_bm.actor || (placement && placement == g_bm.id))) return g_tr.chr;
+    if (placement && g_fb.row) for (unsigned i = 0; i < g_fb.row->count; ++i) if (g_fb.row->placement[i] == placement) return g_fb.row->chr[i];
+    if (placement && g_ar.placement == placement) return g_ar.chr;
+    return 0;
+}
+static void AcdAddBoss(AcdBoss* l, int* n, uint64_t a, uint32_t placement, uint64_t me) {
+    uint64_t c = 0, ai = 0;
+    if (!a || a == me || *n >= ACD_BOSS_MAX || !Rd64(a + 0x3B0, &c) || !c || !Rd64(c + 0x50, &ai) || !ai) return;  // brain = [[actor+0x3B0]+0x50]
+    for (int i = 0; i < *n; ++i) if (l[i].actor == a) return;
+    AcdBoss* b = &l[(*n)++]; memset(b, 0, sizeof *b);
+    b->ai = ai; b->actor = a; b->chr = AcdChrOf(a, placement);
+    if (!b->chr || !Nioh3Training_BossName(b->chr, b->name, (int)sizeof b->name) || !b->name[0])
+        snprintf(b->name, sizeof b->name, b->chr ? "Boss %X" : "boss on the HP bar", b->chr);
+}
+// The bosses of the current fight: live Training boss slots + every actor on the boss HP bar rows (game thread).
+static int AcdCollect(AcdBoss* l) {
+    int n = 0; const uint64_t me = PlayerChar();
+    for (int s = 0; s < N3T_SLOTS; ++s) AcdAddBoss(l, &n, BvActor(s), 0, me);
+    uint64_t act[KB_MAX]; uint32_t who[KB_MAX] = {0}; const int k = KbCollect(act, KB_MAX, who);
+    for (int i = 0; i < k; ++i) AcdAddBoss(l, &n, act[i], who[i], me);
+    return n;
+}
+// TASK #154225 [BossTree] Log = 1: once per boss agent, which tree hashes it holds (boss_tree.h BtLogBoss).
+static __attribute__((noinline)) void BtBossTick(void) {
+    static DWORD t; const DWORD now = GetTickCount();
+    if (!g_bt_log || g_bt_state != 1 || now - t < 1000) return;
+    t = now;
+    AcdBoss l[ACD_BOSS_MAX]; const int n = AcdCollect(l);
+    for (int i = 0; i < n; ++i) BtLogBoss(l[i].ai, l[i].chr, l[i].name);
+}
+// TASK #154562 (human #154549): Dark Realm (Tokoyami) enter / exit log, every boss, read only (tokoyami_watch.h has the RE).
+// [Summon] TokoyamiLog = 1 (default). Lines: 'TOKOYAMI enter boss=<name> ...', 'TOKOYAMI exit ...', plus first / flag / lost for RE.
+#include "tokoyami_watch.h"
+#include "darkrealm_game.h"  // human #156969/#156988 Dark Realm toggle (DrTick from PstTick)
+static int g_cfg_tklog = 1; static TkWatch g_tk; static volatile LONG g_tk_lines;
+static __attribute__((noinline)) void TokoyamiTick(void) {
+    if (!g_cfg_tklog) return;
+    uint64_t mgr = 0; uint8_t in = 0, x0d = 0; uint16_t realm = 0; int ok = 0;
+    if (Grva(0x45BC1A8)) __try { mgr = *(volatile uint64_t*)(B + Grva(0x45BC1A8)); if (mgr) { in = *(volatile uint8_t*)mgr; x0d = *(volatile uint8_t*)(mgr + 0x0D); realm = *(volatile uint16_t*)(mgr + 2); ok = 1; } }
+        __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; }
+    const DWORD now = GetTickCount();
+    const uint32_t tEnter = g_tk.tEnter;
+    const int ev = TkStep(&g_tk, ok, mgr, in, x0d, now);
+    if (ev == TK_NONE || InterlockedIncrement(&g_tk_lines) > 500) return;
+    char who[400] = "none"; int len = 0;
+    AcdBoss l[ACD_BOSS_MAX]; int n = 0;
+    __try { n = AcdCollect(l); } __except (EXCEPTION_EXECUTE_HANDLER) { n = 0; }
+    for (int i = 0; i < n && len < (int)sizeof who - 80; ++i) {
+        uint64_t hc = 0, hm = 0, st = 0; float kc = 0, km = 0;
+        ActorHp(l[i].actor, &hc, &hm);
+        __try { if (Rd64(l[i].actor + 0x3A0, &st) && st) { kc = *(float*)(st + 0xAC); km = *(float*)(st + 0xB0); } } __except (EXCEPTION_EXECUTE_HANDLER) { }
+        len += snprintf(who + len, sizeof who - (size_t)len, "%s%s (chr %X, HP %llu/%llu, Ki %.0f/%.0f)", i ? "; " : "", l[i].name, l[i].chr,
+                        (unsigned long long)hc, (unsigned long long)hm, kc, km);
+    }
+    static const char* const kEv[] = {"", "first", "enter", "exit", "flag", "lost"};
+    if (ev == TK_EXIT)
+        Log("TOKOYAMI exit boss=%s after %lu ms (enter #%d, realm %u, byte0D %u)", who, (unsigned long)(now - tEnter), g_tk.nEnter, realm, x0d);
+    else if (ev == TK_LOST)
+        Log("TOKOYAMI lost: manager gone (map unload), boss=%s", who);
+    else
+        Log("TOKOYAMI %s boss=%s in %u realm %u byte0D %u (enter #%d, mgr %p)", kEv[ev], who, g_tk.in, realm, g_tk.x0d, g_tk.nEnter, (void*)mgr);
+}
+static __attribute__((noinline)) void AcdBossTick(void) {
+    static DWORD t; static int lastN = -1; static uint64_t lastAi[ACD_BOSS_MAX];
+    const DWORD now = GetTickCount();
+    if ((g_acd_state != 1 && g_ea_state != 1) || now - t < 250) return;  // TASK #153400: the decide-frame hook uses the same list
+    t = now;
+    AcdBoss l[ACD_BOSS_MAX]; const int n = AcdCollect(l);
+    AcdPublish(l, n);
+    int changed = n != lastN; for (int i = 0; !changed && i < n; ++i) changed = l[i].ai != lastAi[i];
+    if (changed) {
+        lastN = n; for (int i = 0; i < n; ++i) lastAi[i] = l[i].ai;
+        static int nLog; if (++nLog <= 60) {
+            char m[400]; int o = snprintf(m, sizeof m, "AGGRO: bosses now %d", n);
+            for (int i = 0; i < n && o < (int)sizeof m - 1; ++i) o += snprintf(m + o, sizeof m - (size_t)o, "%s %s (chr %u, ai %p)", i ? "," : ":", l[i].name, l[i].chr, (void*)l[i].ai);
+            Log("%s", m);
+        }
+    }
+}
 static __attribute__((noinline)) uint64_t h_pump(uint64_t c, uint64_t d, uint64_t r8, uint64_t r9) {
     if (InterlockedIncrement(&g_ticks) == 1) Log("pump: first game-thread tick (thread %lu)", GetCurrentThreadId());
     if (g_have) {
@@ -6586,6 +6777,7 @@ static __attribute__((noinline)) uint64_t h_pump(uint64_t c, uint64_t d, uint64_
     __try { GaugeTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("GAUGE tick exception %08lX", GetExceptionCode()); g_gg.pending = 0; }
     __try { NativeSlotsTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }
     __try { KiBreakTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }
+    __try { TokoyamiTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // #154562 Dark Realm enter/exit log (read only)
     __try { MvTick(); ActLogTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // #9508 boss action-id logger (read only)  // #7290 passive Ki-break finisher log (read only), before BossTick
     __try { AbTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_cfg_ab = 0; }  // pc2 #23565
     __try { AmTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_cfg_am = 0; Log("AUTOMOVES tick exception %08lX, off", GetExceptionCode()); }  // pc2 #23907
@@ -6598,11 +6790,14 @@ static __attribute__((noinline)) uint64_t h_pump(uint64_t c, uint64_t d, uint64_
     __try { BossTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("BBM tick exception %08lX", GetExceptionCode()); g_bm.active = 0; }
     __try { ArenaTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("ARENA tick exception %08lX", GetExceptionCode()); g_ar.active = 0; }
     __try { FieldArriveTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("FIELD tick exception %08lX", GetExceptionCode()); g_fa.on = 0; InterlockedExchange(&g_field_hold, 0); }
+    __try { BossInsertTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("BOSSINSERT tick exception %08lX, off", GetExceptionCode()); g_bi_cfg.chr = 0; }  // TASK #153750
     __try { AwareTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_aw.a = 0; }
     __try { InfHpTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // user #22918
     __try { FightPlayerWatch(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("FIGHT watch exception %08lX", GetExceptionCode()); }
     __try { TrainTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("TRAIN tick exception %08lX", GetExceptionCode()); g_tr.active = 0; }
     __try { BvTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("BOSSVITALS tick exception %08lX", GetExceptionCode()); }  // user #14320
+    __try { AcdBossTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("AGGRO boss list tick exception %08lX", GetExceptionCode()); AcdPublish(0, 0); }  // TASK #152716
+    __try { BtBossTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("BTREE boss tick exception %08lX", GetExceptionCode()); }  // TASK #154225 (Log 1 only)
     __try { PstTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("PRACTICE stats tick exception %08lX", GetExceptionCode()); }  // user #22389
     __try { DeadDelTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("DESPAWN deferred tick exception %08lX", GetExceptionCode()); }
     __try { RqTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("MENU request tick exception %08lX", GetExceptionCode()); }
@@ -6656,16 +6851,16 @@ static DWORD WINAPI Worker(LPVOID x) {
     const uint8_t dynp[] = {0x48, 0x8B, 0xC4, 0x55, 0x53, 0x56, 0x57, 0x41, 0x54, 0x41, 0x56, 0x41, 0x57};
     const uint8_t lchp[] = {0x89, 0x54, 0x24, 0x10, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x8B, 0xC2, 0x45, 0x33, 0xC0};
     { static const uint8_t fwp[12] = {0x48, 0x8B, 0x09, 0x45, 0x33, 0xC0, 0x44, 0x8B, 0xDA, 0x48, 0x85, 0xC9};
-      if (!memcmp((void*)(B + Grva(0x135B78)), fwp, 12)) { HOOK_SET(o_fw, 0x135B78, 12, h_fw); Log("hook FindWrapper ok (boss gauge for dynamic bosses)"); } else Log("hook FindWrapper: prologue mismatch, boss gauge falls back to the legacy call"); }
-    if (!memcmp((void*)(B + Grva(0x1C0C5E0)), dynp, 13)) { HOOK_SET(o_dyn, 0x1C0C5E0, 13, h_dyn); Log("hook CreateDynamic ok"); }
+      if (!memcmp((void*)(B + Grva(0x135B78)), fwp, 12)) { HOOK_SET(o_fw, Grva(0x135B78), 12, h_fw); Log("hook FindWrapper ok (boss gauge for dynamic bosses)"); } else Log("hook FindWrapper: prologue mismatch, boss gauge falls back to the legacy call"); }
+    if (!memcmp((void*)(B + Grva(0x1C0C5E0)), dynp, 13)) { HOOK_SET(o_dyn, Grva(0x1C0C5E0), 13, h_dyn); Log("hook CreateDynamic ok"); }
     else Log("hook CreateDynamic: prologue mismatch");
-    if (!memcmp((void*)(B + Grva(0xA42A7C)), lchp, 14)) { HOOK_SET(o_lchr, 0xA42A7C, 14, h_lchr); Log("hook Load::Character ok"); }
+    if (!memcmp((void*)(B + Grva(0xA42A7C)), lchp, 14)) { HOOK_SET(o_lchr, Grva(0xA42A7C), 14, h_lchr); Log("hook Load::Character ok"); }
     else Log("hook Load::Character: prologue mismatch");
     { const uint8_t postp[] = {0x48, 0x89, 0x5C, 0x24, 0x10, 0x48, 0x89, 0x6C, 0x24, 0x18, 0x48, 0x89, 0x74, 0x24, 0x20};
-      if (!memcmp((void*)(B + Grva(0x60BE48)), postp, 15)) { HOOK_SET(o_post, 0x60BE48, 15, h_post); Log("hook registry Post ok"); } else Log("hook registry Post: prologue mismatch"); }
+      if (!memcmp((void*)(B + Grva(0x60BE48)), postp, 15)) { HOOK_SET(o_post, Grva(0x60BE48), 15, h_post); Log("hook registry Post ok"); } else Log("hook registry Post: prologue mismatch"); }
     {   // arena swap: config, table, MissionRequestById hook
         char ini[MAX_PATH]; snprintf(ini, sizeof ini, "%s\\Nioh3Training.ini", g_dir);
-        g_cfg_enable = GetPrivateProfileIntA("ArenaSwap", "Enable", 1, ini);
+        g_cfg_enable = GetPrivateProfileIntA("ArenaSwap", "Enable", 1, ini); BiLoadIni(ini);
         PstLoadIni(ini);  // user #22389 [Practice]
         g_post_trace = GetPrivateProfileIntA("Debug", "PostTrace", 0, ini) ? 1 : 0;  // #106727: research trace, off by default
         g_cfg_ab = GetPrivateProfileIntA("Debug", "AutoBind", 1, ini);
@@ -6703,7 +6898,7 @@ static DWORD WINAPI Worker(LPVOID x) {
         if (g_cfg_pskip || g_cfg_far) PsHook();
         if (g_cfg_cellskip) {  // 3A0534 prologue: mov [rsp+8],rbx; mov [rsp+10h],rsi; mov [rsp+18h],rdi (15 bytes, no rip-relative)
             static const uint8_t csp[15] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x48, 0x89, 0x7C, 0x24, 0x18};
-            if (!memcmp((void*)(B + Grva(0x3A0534)), csp, 15)) { HOOK_SET(o_cellreq, 0x3A0534, 15, h_cellreq); Log("hook stage cell request 3A0534 ok: CrossWorldCellSkip %d (%s)", g_cfg_cellskip, g_cfg_cellskip >= 2 ? "skip non-arena cells during cross-world Fight now" : "log only"); }
+            if (!memcmp((void*)(B + Grva(0x3A0534)), csp, 15)) { HOOK_SET(o_cellreq, Grva(0x3A0534), 15, h_cellreq); Log("hook stage cell request 3A0534 ok: CrossWorldCellSkip %d (%s)", g_cfg_cellskip, g_cfg_cellskip >= 2 ? "skip non-arena cells during cross-world Fight now" : "log only"); }
             else Log("hook stage cell request 3A0534: prologue mismatch, CrossWorldCellSkip disabled");
         }
         GetPrivateProfileStringA("Practice", "SoulCoreMin", "", g_soul_min_str, sizeof g_soul_min_str, ini); g_cfg_bossmode = GetPrivateProfileIntA("ArenaSwap", "BossMode", 1,ini); g_cfg_bgm = GetPrivateProfileIntA("ArenaSwap", "BossBgm", 1, ini); Log("Arena entry: all mission rows native-first; NativeEnter/NativeMissions legacy keys ignored");
@@ -6739,12 +6934,12 @@ static DWORD WINAPI Worker(LPVOID x) {
         LoadTable();
         const uint8_t reqp[] = {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x08, 0x48, 0x89, 0x70, 0x10, 0x48, 0x89, 0x78, 0x18, 0x4C, 0x89, 0x60, 0x20};
         if (!g_cfg_hook) Log("arena swap: Enable %d, Preload %d (max %d, ambient %d); API Nioh3Training_FightNow / _Preload for Boss Rematch; MissionRequestById hook off (HookFightNow = 0)", g_cfg_enable, g_cfg_preload, g_cfg_preload_max, g_cfg_ambient);
-        else if (!memcmp((void*)(B + Grva(0x2239600)), reqp, sizeof reqp)) { HOOK_SET(o_req, 0x2239600, 19, h_req); Log("hook MissionRequestById ok; arena swap on Fight now %s, preload %s (max %d), image 0x%X", g_cfg_enable ? "ON" : "off", g_cfg_preload ? "on" : "off", g_cfg_preload_max, g_imgSize); }
+        else if (!memcmp((void*)(B + Grva(0x2239600)), reqp, sizeof reqp)) { HOOK_SET(o_req, Grva(0x2239600), 19, h_req); Log("hook MissionRequestById ok; arena swap on Fight now %s, preload %s (max %d), image 0x%X", g_cfg_enable ? "ON" : "off", g_cfg_preload ? "on" : "off", g_cfg_preload_max, g_imgSize); }
         else Log("hook MissionRequestById: prologue mismatch (hooked by another add-on?): Fight now keeps the native load");
     }
     if (g_cfg_xaoskip > 0 || g_cfg_xforce) {  // bridge 6047c
         static const uint8_t aorp[] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x6C, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18};
-        if (!memcmp((void*)(B + Grva(0x3B3A28)), aorp, sizeof aorp)) { HOOK_SET(o_aor, 0x3B3A28, 15, h_aor); Log("hook StageAreasObjectsReady 3B3A28 ok (CrossWorldAreaObjSkipMs %d)", g_cfg_xaoskip); }
+        if (!memcmp((void*)(B + Grva(0x3B3A28)), aorp, sizeof aorp)) { HOOK_SET(o_aor, Grva(0x3B3A28), 15, h_aor); Log("hook StageAreasObjectsReady 3B3A28 ok (CrossWorldAreaObjSkipMs %d)", g_cfg_xaoskip); }
         else { g_cfg_xaoskip = 0; g_cfg_xforce = 0; Log("hook StageAreasObjectsReady 3B3A28: prologue mismatch, CrossWorldAreaObjSkipMs + CrossWorldForceCells off"); }
     }
     {   // user #6789 return gate + #6781 gold Ki bar
@@ -6787,8 +6982,17 @@ static DWORD WINAPI Worker(LPVOID x) {
         g_cfg_aggro = GetPrivateProfileIntA("Training", "BossAggro", 0, ini) != 0; g_cfg_aggro_range = GetPrivateProfileIntA("Training", "AggroRangeCm", 500, ini); if (g_cfg_aggro_range < 100) g_cfg_aggro_range = 100;
         g_cfg_aggro_face = GetPrivateProfileIntA("Training", "AggroFace", 1, ini) != 0; g_cfg_aggro_walk_ms = GetPrivateProfileIntA("Training", "AggroWalkTimeoutMs", 6000, ini);  // user #14147 / #14267
         Log("BossAggro %d, AggroRangeCm %d, AggroFace %d (user #13787 / #14147: Training bosses keep the player as target and close in before the repeat, Stand still too)", g_cfg_aggro, g_cfg_aggro_range, g_cfg_aggro_face);
+        { char sc[16] = {0}; GetPrivateProfileStringA("BossAI", "AttackCooldownScope", "boss", sc, sizeof sc, ini);  // TASK #152716: boss (default) | all
+          AcdInstall(GetPrivateProfileIntA("BossAI", "AttackCooldownPct", 100, ini), AcdScopeParse(sc));  // human #152657 aggression knob, 100 = stock (not installed)
+          GtSetLog(GetPrivateProfileIntA("BossAI", "GroupTurnLog", 0, ini));  // human #156969 / TASK #157091: read-only 2v1/3v1 attack turn log on the same hook
+          GtSetAll(GetPrivateProfileIntA("BossAI", "GroupTurnsTogether", 0, ini)); GtAllInstall();  // human #158680 / TASK #158690: role by distance + other-attacking veto off
+          AtkInstall(GetPrivateProfileIntA("BossAI", "AttackCooldownPct", 100, ini)); }  // TASK #152797: same knob scales the AI attack timer (2757A8, C+0xF9C)
+        BtInstall(ini);  // TASK #154225: [BossTree] edited boss behaviour trees + chr -> tree log probe, default off (not hooked)
+        EaInstall(GetPrivateProfileIntA("BossAI", "AttackRecoveryPct", 100, ini));  // TASK #153400 lever 4: boss 'may decide' frame row+0xEA x pct/100 (48008D / 4800D4 / 4801CC)
+        TmrInstall(GetPrivateProfileIntA("BossAI", "AttackCooldownPct", 100, ini));  // TASK #153194: same knob scales the AI timers algo+0x1098[12] (SetTimer 8DCA20 / SetTimerRandom 35F158), bosses only
         g_cfg_actlog = GetPrivateProfileIntA("Summon", "ActionLog", 1, ini); Log("ActionLog %d (#9508 boss current-action id log + Nioh3Training_actions.tsv)", g_cfg_actlog);
         g_cfg_kibreak_log = GetPrivateProfileIntA("Summon", "KiBreakLog", 1, ini); Log("KiBreakLog %d (#7290 passive Ki-break / grapple finisher log, read only)", g_cfg_kibreak_log);
+        g_cfg_tklog = GetPrivateProfileIntA("Summon", "TokoyamiLog", 1, ini); Log("TokoyamiLog %d (#154562 Dark Realm enter/exit log, read only)", g_cfg_tklog);
         { int ini_ar = GetPrivateProfileIntA("Summon", "AutoRetryOnDeath", GetPrivateProfileIntA("Summon", "InstantRespawn", 1, ini), ini); g_cfg_autoretry = 1; Log("AutoRetryOnDeath 1 (forced, user #13229: player beaten = instant dejavu reset; ini value %d ignored)", ini_ar); }
         Log("return gate (#6789): ReturnGate %d, FakeRecord %d, Distance %d, TouchMs %d, Radius %d, Ids %s; GoldKiBar %d", g_cfg_gate, g_cfg_gate_fake, g_cfg_gate_dist, g_cfg_gate_touch, g_cfg_gate_radius, g_gate_ids, g_cfg_goldki);
         g_cfg_gate_opena = GetPrivateProfileIntA("Return", "ReturnGateOpenOnA", 1, ini); g_cfg_gate_zone = GetPrivateProfileIntA("Return", "ReturnGateZone", 1, ini);
@@ -6805,27 +7009,27 @@ static DWORD WINAPI Worker(LPVOID x) {
         { HANDLE t = CreateThread(0, 0, MenuPauseThread, 0, 0, 0); if (t) CloseHandle(t); }
         if (!g_cfg_menupause) Log("MENU PAUSE off ([Training] MenuPause 0); boss-presence sampling remains available to EngineFix");
         static const uint8_t rrp[15] = {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x08, 0x48, 0x89, 0x68, 0x10, 0x48, 0x89, 0x70, 0x18};
-        if (g_cfg_gate) { if (!memcmp((void*)(B + Grva(0x22396D8)), rrp, 15)) { HOOK_SET(o_reqret, 0x22396D8, 15, h_reqret); Log("hook MissionRequestReturn 22396D8 ok (return gate)"); } else Log("hook MissionRequestReturn: prologue mismatch, gate works by touch only"); }
+        if (g_cfg_gate) { if (!memcmp((void*)(B + Grva(0x22396D8)), rrp, 15)) { HOOK_SET(o_reqret, Grva(0x22396D8), 15, h_reqret); Log("hook MissionRequestReturn 22396D8 ok (return gate)"); } else Log("hook MissionRequestReturn: prologue mismatch, gate works by touch only"); }
         g_cfg_gate_block = GetPrivateProfileIntA("Return", "ReturnGateBlockNativePrompt", 1, ini);
         {   static const uint8_t ecp[15] = {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x10, 0x48, 0x89, 0x70, 0x18, 0x48, 0x89, 0x78, 0x20};  // 12A1F80 v2.02
-            if (g_cfg_gate && g_cfg_gate_block) { if (!memcmp((void*)(B + Grva(0x12A1F80)), ecp, 15)) { HOOK_SET(o_endconf, 0x12A1F80, 15, h_endconf); Log("hook EndMissionConfirmOpen 12A1F80 ok (#9909: the native 'This will end the mission' box never opens while our Return gate is up)"); }
+            if (g_cfg_gate && g_cfg_gate_block) { if (!memcmp((void*)(B + Grva(0x12A1F80)), ecp, 15)) { HOOK_SET(o_endconf, Grva(0x12A1F80), 15, h_endconf); Log("hook EndMissionConfirmOpen 12A1F80 ok (#9909: the native 'This will end the mission' box never opens while our Return gate is up)"); }
                 else Log("hook EndMissionConfirmOpen 12A1F80: prologue mismatch, native end-mission prompt NOT blocked (input mask only)");
                 // #10020: pause menu decide handlers, same 14-byte prologue (mov [rsp+10],rbx; push rbp; lea rbp,[rsp-120]), no rip-relative bytes
                 static const uint8_t pmp[14] = {0x48, 0x89, 0x5C, 0x24, 0x10, 0x55, 0x48, 0x8D, 0xAC, 0x24, 0xE0, 0xFE, 0xFF, 0xFF};
-                if (!memcmp((void*)(B + Grva(0x1DAE4E0)), pmp, 14)) { HOOK_SET(o_pmdec1, 0x1DAE4E0, 14, h_pmdec1); Log("hook PauseMenuDecide 1DAE4E0 ok (#10020: pause-menu 'end mission' near our gate opens our gate page)"); }
+                if (!memcmp((void*)(B + Grva(0x1DAE4E0)), pmp, 14)) { HOOK_SET(o_pmdec1, Grva(0x1DAE4E0), 14, h_pmdec1); Log("hook PauseMenuDecide 1DAE4E0 ok (#10020: pause-menu 'end mission' near our gate opens our gate page)"); }
                 else Log("hook PauseMenuDecide 1DAE4E0: prologue mismatch, not hooked");
-                if (!memcmp((void*)(B + Grva(0x1DB58B0)), pmp, 14)) { HOOK_SET(o_pmdec2, 0x1DB58B0, 14, h_pmdec2); Log("hook PauseMenuDecide 1DB58B0 ok (#10020)"); }
+                if (!memcmp((void*)(B + Grva(0x1DB58B0)), pmp, 14)) { HOOK_SET(o_pmdec2, Grva(0x1DB58B0), 14, h_pmdec2); Log("hook PauseMenuDecide 1DB58B0 ok (#10020)"); }
                 else Log("hook PauseMenuDecide 1DB58B0: prologue mismatch, not hooked");
                 // #10022: DialogOpen 348274, 16-byte prologue (push rbp/rbx/rsi/rdi/r12/r14/r15; lea rbp,[rsp-70h]), no rip-relative bytes
                 g_cfg_gate_dlg = GetPrivateProfileIntA("Return", "ReturnGateBlockDialog", 1, ini);
                 static const uint8_t dop[16] = {0x40, 0x55, 0x53, 0x56, 0x57, 0x41, 0x54, 0x41, 0x56, 0x41, 0x57, 0x48, 0x8D, 0x6C, 0x24, 0x90};
                 if (!g_cfg_gate_dlg) Log("ReturnGateBlockDialog 0: DialogOpen 348274 not hooked");
-                else if (!memcmp((void*)(B + Grva(0x348274)), dop, 16)) { HOOK_SET(o_dlgopen, 0x348274, 16, h_dlgopen); Log("hook DialogOpen 348274 ok (#10022: any Yes/No box with the end-mission text is dropped near our gate; every box while the gate is up is logged with its stack)"); }
+                else if (!memcmp((void*)(B + Grva(0x348274)), dop, 16)) { HOOK_SET(o_dlgopen, Grva(0x348274), 16, h_dlgopen); Log("hook DialogOpen 348274 ok (#10022: any Yes/No box with the end-mission text is dropped near our gate; every box while the gate is up is logged with its stack)"); }
                 else Log("hook DialogOpen 348274: prologue mismatch, not hooked");
                 // gadget-script native UI::OpenCommonWindowTwoButton 23F8CC0: same 15-byte prologue as 12A1F80 (mov rax,rsp; 3 saves), no rip-relative bytes
                 g_cfg_gate_cw2 = GetPrivateProfileIntA("Return", "ReturnGateHookScriptBox", 1, ini);
                 if (!g_cfg_gate_cw2) Log("ReturnGateHookScriptBox 0: OpenCommonWindowTwoButton 23F8CC0 not hooked");
-                else if (!memcmp((void*)(B + Grva(0x23F8CC0)), ecp, 15)) { HOOK_SET(o_cw2, 0x23F8CC0, 15, h_cw2); Log("hook OpenCommonWindowTwoButton 23F8CC0 ok (clear gadget script's 'This will end the mission' box -> our gate page)"); }
+                else if (!memcmp((void*)(B + Grva(0x23F8CC0)), ecp, 15)) { HOOK_SET(o_cw2, Grva(0x23F8CC0), 15, h_cw2); Log("hook OpenCommonWindowTwoButton 23F8CC0 ok (clear gadget script's 'This will end the mission' box -> our gate page)"); }
                 else Log("hook OpenCommonWindowTwoButton 23F8CC0: prologue mismatch, not hooked"); }
             else Log("ReturnGateBlockNativePrompt %d: native end-mission prompt not blocked", g_cfg_gate_block); }
         g_cfg_goldki_dump = GetPrivateProfileIntA("Summon", "GoldKiDump", 0, ini); g_cfg_goldki_learn = GetPrivateProfileIntA("Summon", "GoldKiLearn", 1, ini);

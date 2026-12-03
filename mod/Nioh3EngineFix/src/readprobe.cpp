@@ -3,6 +3,7 @@
 // except EP's two event hooks (pool hit / pool return), which are exact by construction (readprobe.h).
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include "patch_defaults.h"
 #include <tlhelp32.h>
 #include "gamerva.h"
 #include <intrin.h>
@@ -1050,7 +1051,7 @@ bool Start(const StartInfo& info) {
     if (!g_log || !g_base || !info.iniPath) return false;
     g_mode = (int)GetPrivateProfileIntW(L"Profiler", L"ReadProbe", 0, info.iniPath);
     // 1.7.24: EP = -1 auto (default): on under Wine/Proton, off on native Windows; 0 off; 1 on
-    const int epIni = (int)GetPrivateProfileIntW(L"Patches", L"EP", -1, info.iniPath);
+    const int epIni = (int)patchdef::PatchIniInt(L"EP", -1, info.iniPath);
     bool wineHost = false;
     if (HMODULE nt0 = GetModuleHandleW(L"ntdll.dll")) wineHost = GetProcAddress(nt0, "wine_get_version") != nullptr;
     bool ep = epIni < 0 ? wineHost : epIni != 0;

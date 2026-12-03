@@ -2,6 +2,7 @@
 // (RenderParamsAssign range copy), all default off. See drawprep.h.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include "patch_defaults.h"
 #include "gamerva.h"
 #include <tlhelp32.h>
 
@@ -195,7 +196,7 @@ void Tramp(uint8_t* at, void (*cave)()) {
     memcpy(at + 6, &t, 8);
 }
 
-int Key(const wchar_t* sec, const wchar_t* k, int def, const wchar_t* ini) { return (int)GetPrivateProfileIntW(sec, k, def, ini); }
+int Key(const wchar_t* sec, const wchar_t* k, int def, const wchar_t* ini) { return (int)patchdef::SecIniInt(sec, k, def, ini); }
 
 uint32_t Fnv1a(uintptr_t base, uint32_t rva, uint32_t n) {
     uint32_t h = 0x811C9DC5u;

@@ -180,6 +180,48 @@ int main() {
         CHECK(!StickHeldBack(false, true));   // stop flags only
         CHECK(!StickHeldBack(false, false));  // gameplay, or control-off only (shrine / blacksmith: the game takes control itself)
     }
+    {   // #192 leaving a game menu with the left stick held: no D-pad pulse after the game's menu signal drops (the gate's
+        // 150 ms Debounce tail still reports the menu open; without the live gate a pulse in that tail reached gameplay)
+        int leakOld = 0, leakNew = 0, inMenu = 0;
+        static const int kSteps[] = {8, 16, 33};
+        for (int step : kSteps) for (int off = 0; off < 300; off += 7) {
+            Debounce d; StickState a, b; uint64_t t = 1000;
+            for (int e = 0; e < 600 + off; e += step, t += step) {             // menu open, stick held left: repeats run
+                const bool act = d.Update(true, t);
+                StickStep(a, kSL, 0, act, t, 1);
+                inMenu += StickPulseGate(StickStep(b, kSL, 0, act, t, 1), true) ? 1 : 0;
+            }
+            for (int e = 0; e < 400; e += step, t += step) {                   // menu closed (signal off), stick still held
+                const bool act = d.Update(false, t);
+                leakOld += StickStep(a, kSL, 0, act, t, 1) ? 1 : 0;
+                leakNew += StickPulseGate(StickStep(b, kSL, 0, act, t, 1), false) ? 1 : 0;
+            }
+        }
+        CHECK(inMenu > 0);     // the stick still steps the menu while it is open
+        CHECK(leakOld > 0);    // the old wiring leaked pulses after close (this case reproduces #192)
+        CHECK(leakNew == 0);   // fixed: none
+        Debounce d; StickState s; uint64_t t = 1000; uint32_t any = 0;  // a one-poll blip of the signal inside an open menu: repeat resumes
+        for (int i = 0; i < 80; ++i, t += 8) d.Update(true, t), StickStep(s, kSD, 0, d.shown, t, 1);
+        StickPulseGate(StickStep(s, kSD, 0, d.Update(false, t), t, 1), false); t += 8;
+        for (int i = 0; i < 40; ++i, t += 8) any |= StickPulseGate(StickStep(s, kSD, 0, d.Update(true, t), t, 1), true);
+        CHECK(any == kDDown);
+    }
+    {   // #192 v2 (live #165444): the input-block list empties ~0.5 s before the menu signal drops; the field reads the pad in that gap
+        CHECK(StickPulseLive(true, 1, false, false));     // menu open, list holds the menu's block: pulses pass
+        CHECK(!StickPulseLive(true, 0, false, false));    // closing: list empty, menu signal still on -> no pulse (the leak)
+        CHECK(StickPulseLive(true, -1, false, false));    // list unreadable: menu signal alone (old rule)
+        CHECK(!StickPulseLive(false, 1, false, false));   // no menu signal: none
+        CHECK(StickPulseLive(false, 0, true, false));     // time stopped: unchanged
+        CHECK(StickPulseLive(false, 0, false, true));     // control-off (shrine etc.): unchanged
+        // replay of the live trace (8 ms polls): open 960 ms (n=1), close pressed, n=0 at +330 ms, signal drops 0.5 s later
+        StickState s; Debounce d; uint64_t t = 1000; int inMenu = 0, gap = 0, after = 0;
+        for (int e = 0; e < 960; e += 8, t += 8) inMenu += StickPulseGate(StickStep(s, kSR, 0, d.Update(true, t), t, 1), StickPulseLive(true, 1, false, false)) ? 1 : 0;
+        for (int e = 0; e < 500; e += 8, t += 8) gap += StickPulseGate(StickStep(s, kSR, 0, d.Update(true, t), t, 1), StickPulseLive(true, 0, false, false)) ? 1 : 0;
+        for (int e = 0; e < 400; e += 8, t += 8) after += StickPulseGate(StickStep(s, kSR, 0, d.Update(false, t), t, 1), StickPulseLive(false, 0, false, false)) ? 1 : 0;
+        CHECK(inMenu > 0);
+        CHECK(gap == 0);
+        CHECK(after == 0);
+    }
     {   // dominant axis: a mostly-down diagonal pulses only D-down
         CHECK(StickDominant(kSD | kSR, 22000, -30000) == kSD);
         CHECK(StickDominant(kSD | kSR, 30000, -22000) == kSR);

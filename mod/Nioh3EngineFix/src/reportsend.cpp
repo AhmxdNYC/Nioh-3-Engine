@@ -17,6 +17,7 @@
 #include "reportsend.h"
 #include "crashupload.h"
 #include "inputlog.h"
+#include "../../shared/pattern_skip.h"  // #159253
 #ifndef REPORTSEND_NO_CRASHREPORT
 #include "crashreport.h"
 #endif
@@ -125,6 +126,40 @@ std::string WithPlayerLog(const std::string& snapshot, const std::wstring& dir) 
         snprintf(when, sizeof when, "%04u-%02u-%02u %02u:%02u:%02u", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     return AttachPlayerLog(snapshot, log, size > kPlayerLogCap, when);
 }
+
+}  // namespace
+
+std::string AttachPatternSkips(const std::string& snapshot, const std::string& lines) {
+    if (lines.empty()) return snapshot;
+    std::string sec = "-- skipped features (pattern not found on this game build) --\r\n" + lines;
+    if (sec.back() != '\n') sec += "\r\n";
+    return sec + "\r\n" + snapshot;
+}
+
+std::string ReadPatternSkips(const std::wstring& dir, unsigned long pid) {
+    std::vector<std::wstring> names;
+    WIN32_FIND_DATAW fd{};
+    HANDLE f = FindFirstFileW((dir + L"*.skipped.txt").c_str(), &fd);
+    if (f == INVALID_HANDLE_VALUE) return {};
+    do {
+        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) names.push_back(fd.cFileName);
+    } while (FindNextFileW(f, &fd));
+    FindClose(f);
+    std::sort(names.begin(), names.end());
+    // #159466: every mod's named feature lines first, then the unnamed game-address lines, so a full buffer drops addresses only
+    static char buf[32 * 1024];
+    buf[0] = 0;
+    std::vector<std::string> texts;
+    for (const std::wstring& n : names) {
+        std::string text;
+        if (ReadAll((dir + n).c_str(), text, 32 * 1024)) texts.push_back(std::move(text));
+    }
+    for (int kind : {PSKIP_NAMED, PSKIP_ADDR})
+        for (const std::string& text : texts) PSkip_TakeLines(text.c_str(), pid, buf, sizeof buf, kind);
+    return buf;
+}
+
+namespace {
 
 bool WriteAll(const wchar_t* path, const std::string& data, bool append) {
     HANDLE h = CreateFileW(path, append ? FILE_APPEND_DATA : GENERIC_WRITE, FILE_SHARE_READ, nullptr, append ? OPEN_ALWAYS : CREATE_ALWAYS,
@@ -267,6 +302,7 @@ DWORD WINAPI SendThread(LPVOID p) {
 #endif
     if (snapshot.empty()) snapshot = "(no snapshot: [Debug] CrashReport is off or the writer failed)";
     snapshot = WithPlayerLog(snapshot, g_dir);  // human #128257
+    snapshot = AttachPatternSkips(snapshot, ReadPatternSkips(g_dir, GetCurrentProcessId()));  // #159253
     // 2. recent event log: mod log tails, newest last; then the menu input ring
     std::vector<std::string> events;
     TailLines(L"Nioh3ModEvents.jsonl", "Events", 60, events);

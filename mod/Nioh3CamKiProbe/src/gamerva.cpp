@@ -16,6 +16,7 @@
 
 #include "gamerva.h"
 #include "rvas_gen.h"
+#include "../../shared/pattern_skip.h"  // #159253
 
 namespace gamerva {
 namespace {
@@ -208,6 +209,9 @@ int Verify() {
             ++bad;
             size_t l = strlen(miss);
             if (l < sizeof miss - 12) snprintf(miss + l, sizeof miss - l, " %X", d.rva);
+            if (!g_known) {  // #159253: Grva() reads 0 here, the code using it stays off on this build; one Report line
+                PSkip_NoteAddr("CamKiProbe", d.rva, d.kind == rvas::kIat ? d.iat : nullptr);
+            }
         }
     }
     if (g_log)

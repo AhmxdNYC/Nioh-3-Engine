@@ -2,6 +2,7 @@
 // off; contract and safety argument in readfix.h, design in notes\loading-ally-fixed.md 8.3 / 8.7.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include "patch_defaults.h"
 #include "gamerva.h"
 
 #include <atomic>
@@ -684,7 +685,7 @@ bool Init(int rcMode, int rcMB, int rcKB, int rcMaxKB, int aqMode, int aqThreads
 }
 
 int IniInt(const wchar_t* ini, const wchar_t* key, int def, int lo, int hi) {
-    int v = (int)GetPrivateProfileIntW(L"Patches", key, def, ini);
+    int v = (int)patchdef::PatchIniInt(key, def, ini);
     return v < lo ? lo : v > hi ? hi : v;
 }
 
@@ -711,7 +712,7 @@ DWORD WINAPI TsyReport(LPVOID) {
 
 int SrMode(const wchar_t* iniPath, int* iniOut, bool* wineOut) {
     // 1.7.28: SR = -1 auto (default): 1 (load windows) under Wine/Proton, 0 on native Windows; 0/1/2 force
-    const int ini = iniPath ? (int)GetPrivateProfileIntW(L"Patches", L"SR", -1, iniPath) : 0;
+    const int ini = iniPath ? (int)patchdef::PatchIniInt(L"SR", -1, iniPath) : 0;
     HMODULE ntm = GetModuleHandleW(L"ntdll.dll");
     const bool wine = ntm && GetProcAddress(ntm, "wine_get_version");
     if (iniOut) *iniOut = ini;
@@ -721,7 +722,7 @@ int SrMode(const wchar_t* iniPath, int* iniOut, bool* wineOut) {
 }
 
 bool Wants(const wchar_t* iniPath) {
-    return iniPath && (GetPrivateProfileIntW(L"Patches", L"RC", 2, iniPath) > 0 || GetPrivateProfileIntW(L"Patches", L"AQ", 0, iniPath) > 0 ||
+    return iniPath && (patchdef::PatchIniInt(L"RC", 2, iniPath) > 0 || patchdef::PatchIniInt(L"AQ", 0, iniPath) > 0 ||
                        SrMode(iniPath, nullptr, nullptr) > 0);
 }
 
@@ -835,9 +836,9 @@ int __stdcall Read(int site, void* hv, void* buf, unsigned long n, unsigned long
 
 bool BootWanted(const wchar_t* iniPath, BootCfg& cfg) {
     if (!iniPath) return false;
-    const int t = (int)GetPrivateProfileIntW(L"Patches", L"TSY", 0, iniPath);
+    const int t = (int)patchdef::PatchIniInt(L"TSY", 0, iniPath);
     cfg.tsy = t <= 0 ? 0 : t < 3 ? 3 : t > 8 ? 8 : t;
-    cfg.sh = GetPrivateProfileIntW(L"Patches", L"SH", 0, iniPath) != 0;
+    cfg.sh = patchdef::PatchIniInt(L"SH", 0, iniPath) != 0;
     return cfg.tsy || cfg.sh;
 }
 

@@ -18,6 +18,8 @@ int main(void) {
     assert(AbMatch(&tb, o3, 0, &p, &p2) == -1);
     uint32_t o4[] = {0x4E21, 0x4E22, 0x4E23};   // C 3/4 = 75 %, A 3/5 = 60 % -> gap exactly 15: binds C
     { const int r = AbMatch(&tb, o4, 3, &p, &p2); assert(r == 2 && p == 75 && p2 == 60); }
+    { char tr[] = "R\tCE_R_00\t4\t1,2\t1\nN\tCE_N_00\t4\t3,4\t0\nO\tCE_O_00\t4\t5,6\n"; AbTable b; assert(AbLoad(&b, tr) == 3);  // col 5 realm (#156988)
+      assert(b.f[0].realm == 1 && b.f[1].realm == 0 && b.f[2].realm == 0 && b.f[0].n == 2 && b.f[0].ids[1] == 2 && b.f[2].n == 2); AbFree(&b); }
     { char t2[] = "X\tCE_X_00\t4\t1,2,3,4\nY\tCE_Y_00\t4\t1,2,3,5\n"; AbTable b; AbLoad(&b, t2); uint32_t o[] = {1, 2, 3, 4, 5};
       assert(AbMatch(&b, o, 5, &p, &p2) == -1 && p == 80 && p2 == 80); AbFree(&b); }   // runner-up as good (80 % vs 80 %) -> unbound
     assert(AbIsShared(&(AbFile){.chr = "CP_HUMAN_COMMON"}) && !AbIsShared(&tb.f[0]));

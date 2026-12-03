@@ -137,7 +137,10 @@ void PstResetFight() {
         ToastF(cGreen, 2000, "Fight reset.");
     }
 }
-template <class Add> void PstAddBossRows(Add&& add) { if (PstAvailable()) { add(kItPstBase + PS_DMG_TAKEN); add(kItPstBase + PS_BOSS_KI_DRAIN); add(kItPstBase + PS_ONE_HIT_KI); add(kItPstBase + PS_HOLD_KI_BREAK); add(kItPstBase + PS_HOLD_KI_V2); add(kItPstBase + PS_KI_FLOOR); add(kItPstBase + PS_KI_LOG); add(kItPstBase + PS_NEG_KI_METER); add(kItPstBase + PS_BOSS_SPEED); } }
+int PstDarkRealmItem() { return PstAvailable() ? kItPstBase + PS_DARK_REALM : 0; }  // human #156969/#156988 (Boss Match fight options + Training boss page)
+// human #156988: the Training row only for a boss that has a Dark Realm (Training reads it from the boss's own action data; older Training: hidden)
+int PstBossHasRealm() { using F = int (*)(); const auto f = (F)TrainingExport("Nioh3Training_BossHasRealm"); return f ? f() : -1; }
+template <class Add> void PstAddBossRows(Add&& add) { if (PstAvailable()) { if (PstBossHasRealm() == 1) add(kItPstBase + PS_DARK_REALM); add(kItPstBase + PS_DMG_TAKEN); add(kItPstBase + PS_BOSS_KI_DRAIN); add(kItPstBase + PS_ONE_HIT_KI); add(kItPstBase + PS_HOLD_KI_BREAK); add(kItPstBase + PS_HOLD_KI_V2); add(kItPstBase + PS_KI_FLOOR); add(kItPstBase + PS_KI_LOG); add(kItPstBase + PS_NEG_KI_METER); add(kItPstBase + PS_BOSS_SPEED); } }
 int PstMasterState(const int* set, int n) {
     int on = 0, off = 0;
     for (int i = 0; i < n; ++i) { const int v = PstGet(set[i]); if (v < 0) return -1; (v ? on : off)++; }
@@ -145,6 +148,7 @@ int PstMasterState(const int* set, int n) {
 }
 const char* PstLabel(int what) {
     if (what == PS_PLAYER_INF_SOUL) return "Infinite soul cores:";  // pc #57367 (before the PS_KEY_STARTUP.. table: it is past that range)
+    if (what == PS_DARK_REALM) return "Dark Realm whole fight:";  // human #156969/#156988
     if (what == PS_FRAME_SIZE) return "Ring size:";
     if (what == PS_FRAME_STYLE) return "Frame meter style:";
     if (what == PS_FRAME_PROW) return "Player attack lane:";  // human #38180
@@ -211,6 +215,7 @@ bool PstChange(int item, int dir) {
     else if (what == PS_KI_DEALT) snprintf(g_msg, sizeof g_msg, "Player Ki damage %s: combines with Player damage in Training and spawned Boss Matches. Saved.", t);
     else if (what == PS_TIME_OF_DAY) snprintf(g_msg, sizeof g_msg, v ? "Sky time %s during gameplay. Stock restores the area time. Saved." : "Time of day Stock: the area's own time again. Saved.", t);
     else if (what == PS_WEATHER) snprintf(g_msg, sizeof g_msg, v ? "Weather %s during gameplay. Stock restores the area weather. Saved." : "Weather Stock: the area's own weather again. Saved.", t);
+    else if (what == PS_DARK_REALM) snprintf(g_msg, sizeof g_msg, v ? "Dark Realm ON: bosses that have a Dark Realm stay in it the whole fight, in Training and Boss Matches. Saved." : "Dark Realm OFF: bosses enter and leave the Dark Realm as normal. Saved.");
     else if (what == PS_HOLD_KI_BREAK) snprintf(g_msg, sizeof g_msg, v ? "Hold Ki break ON: hold broken bosses and stop attacks. Turn OFF to release; grapples or death can end the break. Saved for Training; not applied during Boss Matches." : "Hold Ki break OFF: a held boss recovers normally now. Saved for Training; not applied during Boss Matches.");
     else if (what == PS_HOLD_KI_V2) snprintf(g_msg, sizeof g_msg, v ? "Hold with negative Ki ON: use the Ki floor to hold breaks. Needs Hold Ki break ON. Experimental. Saved for Training; not applied during Boss Matches." : "Hold with negative Ki OFF: use the timer hold. Saved for Training; not applied during Boss Matches.");
     else if (what == PS_KI_FLOOR) snprintf(g_msg, sizeof g_msg, v == 100 ? "Negative Ki depth %s: normal depth for spawned bosses. Saved for Training; not applied during Boss Matches." : "Negative Ki depth %s of normal for spawned bosses. Experimental. Saved for Training; not applied during Boss Matches.", t);
@@ -287,6 +292,7 @@ const char* PstFooter(int item) {
     case PS_ONE_HIT_KI: return "All spawned bosses: your next eligible hit empties boss Ki. Skips bosses already broken, dying, or using infinite Ki. Saved for Training; not applied during Boss Matches.";
     case PS_TIME_OF_DAY: return "Global sky time during gameplay. Stock uses the area time; Left / Right changes it by 30 minutes. Cutscenes keep their lighting. Also in Display Overlays. Saved.";
     case PS_WEATHER: return "Global gameplay weather: Stock, Clear, Overcast, Rain, Storm, or Snow. Changes sky and weather effects; cutscenes keep their settings. Saved.";
+    case PS_DARK_REALM: return "A boss that has a Dark Realm phase keeps it up the whole fight (Training and Boss Matches), using the boss's own Dark Realm start. Bosses without one are not changed. OFF lets the game end it as normal. Saved.";
     case PS_HOLD_KI_BREAK: return "All spawned bosses: hold an existing Ki break and stop attacks until OFF or death. A grapple can end the break. Does not cause a break. Saved for Training; not applied during Boss Matches.";
     case PS_HOLD_KI_V2: return "Experimental hold method. Requires Hold Ki break ON; keeps Ki at the negative floor and blocks regeneration. OFF uses the timer hold. All spawned bosses. Saved for Training; not applied during Boss Matches.";
     case PS_KI_FLOOR: return "All spawned bosses: negative Ki limit. 100% = normal depth; 0% = no negative Ki; larger values allow deeper breaks. Experimental. Saved for Training; not applied during Boss Matches.";

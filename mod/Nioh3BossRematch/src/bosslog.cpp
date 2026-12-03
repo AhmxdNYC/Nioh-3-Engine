@@ -1111,7 +1111,7 @@ int g_tenBodyTick = 0;
 int g_tenSfRet = 0;  // al returned by the last TenshinSetFormCall
 int TenshinSetFormCall(uint64_t st, uint32_t id, int which) {
     __try {
-        g_tenSfRet = ((uint8_t(*)(uint64_t, uint32_t))(g_base + (which ? 0x74C128 : 0x74C2FC)))(st, id);
+        g_tenSfRet = ((uint8_t(*)(uint64_t, uint32_t))(which ? g_base + Grva(0x74C128) : g_base + Grva(0x74C2FC)))(st, id);
         return 0;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return 1;
@@ -4262,7 +4262,7 @@ static LONG CALLBACK FswVeh(EXCEPTION_POINTERS* e) {
         uint32_t v = 0; Rd(g_fswFlAddr, v);
         const uint32_t was = g_fswFlLast; g_fswFlLast = v;
         const uint64_t rip = c->Rip;
-        if (rip != g_base + 0xCC87D || ((v & 3) == 3)) {  // native rotation store skipped unless it produced slot 3
+        if (rip != g_base + Grva(0xCC87D) || ((v & 3) == 3)) {  // native rotation store skipped unless it produced slot 3
             const LONG n = g_fswFlN; bool seen = false;
             for (LONG i = 0; i < n && i < 16; ++i) if (g_fswFl[i].fr[0] == rip && g_fswFl[i].after == v) { InterlockedIncrement(&g_fswFl[i].cnt); seen = true; break; }
             if (!seen) { const LONG i = InterlockedIncrement(&g_fswFlN) - 1;

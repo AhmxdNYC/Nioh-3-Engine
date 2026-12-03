@@ -15,6 +15,7 @@
 
 #include "vpad.h"
 #include "vpad_core.h"
+#include "inrec_core.h"
 
 namespace vpad {
 namespace {
@@ -94,8 +95,42 @@ void Fill(XINPUT_STATE* st, const Pad& p) {
 
 volatile LONG g_padVirt = 0, g_keyVirt = 0;  // UO #14: the last game read of pad slot 0 / the keyboard carried virtual input
 
+// ---- InputRecord ([Debug] InputRecord, default 0; #159294): the real slot-0 reads the game makes, to JSONL ------------------
+// Only reads with no virtual input in them are offered (VirtualPad = 1 turns the recorder off; merge offers a read only while
+// nothing virtual is held and the real pads are not hidden). Hook side: one lock + compare + ring push; the file is written by
+// RecWriter every 50 ms (inrec_core.h).
+volatile LONG g_recOn = 0;
+SRWLOCK g_recLock = SRWLOCK_INIT;
+Recorder g_rec;
+volatile LONG g_recTag = kTagUnknown;  // RecWriter refreshes it every 50 ms from ReadGame + menu pause
+HANDLE g_recFile = INVALID_HANDLE_VALUE;
+int64_t g_recT0 = 0;
+uint64_t g_recEvents = 0;
+wchar_t g_recPath[MAX_PATH] = {};
+uint32_t GameFrame();
+
+void RecordRead(DWORD r, const XINPUT_STATE* st) {
+    const int64_t now = NowUs();
+    const uint32_t frame = GameFrame();
+    Pad p;
+    const bool conn = r == ERROR_SUCCESS;
+    if (conn) {
+        const XINPUT_GAMEPAD& g = st->Gamepad;
+        p.buttons = g.wButtons, p.lt = g.bLeftTrigger, p.rt = g.bRightTrigger;
+        p.lx = g.sThumbLX, p.ly = g.sThumbLY, p.rx = g.sThumbRX, p.ry = g.sThumbRY;
+    }
+    AcquireSRWLockExclusive(&g_recLock);
+    g_rec.Offer(now, frame, conn, p, (uint8_t)g_recTag);
+    ReleaseSRWLockExclusive(&g_recLock);
+}
+
 DWORD WINAPI HkXInputGetState(DWORD idx, XINPUT_STATE* st) {
-    if (!g_armed) { if (idx == 0) g_padVirt = 0; return g_xiOrig(idx, st); }
+    if (!g_armed) {
+        if (idx == 0) g_padVirt = 0;
+        const DWORD r = g_xiOrig(idx, st);
+        if (idx == 0 && st && g_recOn) RecordRead(r, st);
+        return r;
+    }
     if (g_mode == 1) {  // exclusive: slot 0 is the virtual pad, the real pads do not exist for the game
         if (idx != 0) return ERROR_DEVICE_NOT_CONNECTED;
         if (!st) return ERROR_BAD_ARGUMENTS;
@@ -121,6 +156,7 @@ DWORD WINAPI HkXInputGetState(DWORD idx, XINPUT_STATE* st) {
     }
     DWORD r = g_xiOrig(idx, st);
     if (idx != 0 || !st) return r;
+    const DWORD real = r;
     if (r != ERROR_SUCCESS) {
         memset(st, 0, sizeof(*st));
         r = ERROR_SUCCESS;
@@ -129,6 +165,7 @@ DWORD WINAPI HkXInputGetState(DWORD idx, XINPUT_STATE* st) {
     AcquireSRWLockExclusive(&g_lock);
     Pad p = g_comp.ReadPad(now);
     ReleaseSRWLockExclusive(&g_lock);
+    if (g_recOn && p == Pad{}) RecordRead(real, st);  // merge: only a read with nothing virtual in it is the player's input
     XINPUT_GAMEPAD& g = st->Gamepad;
     g.wButtons |= p.buttons;
     if (p.lt > g.bLeftTrigger) g.bLeftTrigger = p.lt;
@@ -378,6 +415,93 @@ GameState ReadGame() {
         s.ok = false;
     }
     return s;
+}
+
+// game frame counter for InputRecord events (hook side: two reads, 0 when GameMain is not up or the build is unknown)
+uint32_t GameFrame() {
+    if (!g_info.base || !g_info.knownBuild) return 0;
+    __try {
+        const uint64_t g = *(const volatile uint64_t*)(g_info.base + Grva(kRvaGameMain));
+        return g < 0x10000 ? 0 : *(const volatile uint32_t*)(uintptr_t)(g + 0x610);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 0;
+    }
+}
+
+uint8_t CurrentTag() {
+    const GameState g = ReadGame();
+    const int mp = g_info.pauseReason ? g_info.pauseReason() : -1;
+    return TagFrom(g.ok, g.player, g.stop[2], (g.stop[3] | g.stop[4]) != 0, mp);
+}
+
+// drains the ring to the file; false = a write failed
+bool RecFlush() {
+    static RecEvent ev[512];
+    static char buf[512 * 128];
+    for (;;) {
+        AcquireSRWLockExclusive(&g_recLock);
+        const int n = g_rec.Drain(ev, 512);
+        ReleaseSRWLockExclusive(&g_recLock);
+        if (!n) return true;
+        size_t len = 0;
+        for (int i = 0; i < n; ++i) len += (size_t)FormatEvent(buf + len, sizeof(buf) - len, ev[i], g_recT0);
+        DWORD wr = 0;
+        if (!WriteFile(g_recFile, buf, (DWORD)len, &wr, nullptr) || wr != len) return false;
+        g_recEvents += (uint64_t)n;
+    }
+}
+
+// every 50 ms: refresh the state tag, write what the hook recorded (WriteFile goes to the OS cache: a game crash loses <= 50 ms)
+DWORD WINAPI RecWriter(void*) {
+    uint64_t lastDropped = 0;
+    for (;;) {
+        InterlockedExchange(&g_recTag, CurrentTag());
+        if (!RecFlush()) {
+            InterlockedExchange(&g_recOn, 0);
+            VLOG("InputRecord: write to %ls failed (%lu) - recorder stopped after %llu events", g_recPath, GetLastError(),
+                 (unsigned long long)g_recEvents);
+            return 0;
+        }
+        AcquireSRWLockShared(&g_recLock);
+        const uint64_t dropped = g_rec.Dropped();
+        ReleaseSRWLockShared(&g_recLock);
+        if (dropped != lastDropped) {
+            VLOG("InputRecord: ring full - %llu reads not recorded so far (the writer fell behind)", (unsigned long long)dropped);
+            lastDropped = dropped;
+        }
+        Sleep(50);
+    }
+}
+
+// opens the JSONL file and starts the writer; the hook offers reads from then on
+bool StartRecorder(const wchar_t* path) {
+    wcsncpy_s(g_recPath, path, _TRUNCATE);
+    g_recFile = CreateFileW(g_recPath, GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (g_recFile == INVALID_HANDLE_VALUE) {
+        VLOG("InputRecord: cannot create %ls (%lu) - off", g_recPath, GetLastError());
+        return false;
+    }
+    SYSTEMTIME lt;
+    GetLocalTime(&lt);
+    char started[40], head[400];
+    snprintf(started, sizeof(started), "%04u-%02u-%02uT%02u:%02u:%02u", lt.wYear, lt.wMonth, lt.wDay, lt.wHour, lt.wMinute, lt.wSecond);
+    const int hl = FormatHeader(head, sizeof(head), g_info.version, started);
+    DWORD wr = 0;
+    HANDLE t = nullptr;
+    if (hl && WriteFile(g_recFile, head, (DWORD)hl, &wr, nullptr)) {
+        g_recTag = CurrentTag();
+        g_recT0 = NowUs();
+        t = CreateThread(nullptr, 0, RecWriter, nullptr, 0, nullptr);
+    }
+    if (!t) {
+        VLOG("InputRecord: header write or writer thread failed (%lu) - off", GetLastError());
+        CloseHandle(g_recFile);
+        g_recFile = INVALID_HANDLE_VALUE;
+        return false;
+    }
+    CloseHandle(t);
+    InterlockedExchange(&g_recOn, 1);
+    return true;
 }
 
 // ---- commands ------------------------------------------------------------------------------------------------------
@@ -694,21 +818,47 @@ void Start(const StartInfo& info) {
         if (info.knownBuild) InstallUnfocused(info.base);
         else VLOG("KeepRunningUnfocused: not installed (unknown build; addresses are v2.02)");
     }
+    const int rec = (int)GetPrivateProfileIntW(L"Debug", L"InputRecord", 0, info.iniPath);
+    bool recWanted = rec == 1;
+    if (rec && rec != 1) VLOG("InputRecord: InputRecord = %d is not 0 or 1 - off", rec);
+    if (recWanted && vp == 1) {
+        VLOG("InputRecord: off - VirtualPad = 1 hides the real pads, there is no player input to record (use VirtualPad = 0 or 2)");
+        recWanted = false;
+    }
+    int mode = vp;
     if (vp != 1 && vp != 2) {
         if (vp) VLOG("VPad: VirtualPad = %d is not 0, 1 or 2 - off", vp);
-        return;
+        mode = 0;
+        if (!recWanted) return;
     }
     void** slot = FindXInputSlot(info.base);
     if (!slot) {
-        VLOG("VPad: no XInputGetState import in Nioh3.exe - off");
+        VLOG("VPad: no XInputGetState import in Nioh3.exe - VirtualPad / InputRecord off");
         return;
     }
-    g_mode = vp;
+    g_mode = mode;
     InterlockedExchange64(&g_lastCmdUs, NowUs());
     if (!HookSlot(slot, info.base)) {
         g_mode = 0;
         return;
     }
+    if (recWanted) {
+        // next to the ini: Nioh3EngineFix-inputrec-YYYYMMDD-HHMMSS.jsonl (one file per launch)
+        wchar_t path[MAX_PATH];
+        wcsncpy_s(path, info.iniPath, _TRUNCATE);
+        wchar_t* slash = wcsrchr(path, L'\\');
+        if (wchar_t* s2 = wcsrchr(path, L'/'); s2 && (!slash || s2 > slash)) slash = s2;
+        const size_t dirLen = slash ? (size_t)(slash - path + 1) : 0;
+        SYSTEMTIME lt;
+        GetLocalTime(&lt);
+        swprintf_s(path + dirLen, MAX_PATH - dirLen, L"Nioh3EngineFix-inputrec-%04u%02u%02u-%02u%02u%02u.jsonl", lt.wYear, lt.wMonth,
+                   lt.wDay, lt.wHour, lt.wMinute, lt.wSecond);
+        if (StartRecorder(path))
+            VLOG("InputRecord: recording the real slot-0 pad the game reads to %ls (one line per change; replay: py -I "
+                 "tools\\testmatrix\\padrec.py replay FILE with VirtualPad = 1 or 2)%s", path,
+                 mode == 2 ? "; reads carrying virtual input are not recorded" : "");
+    }
+    if (!mode) return;  // InputRecord only: plain pass-through hook, no pipe, no virtual slot
     InterlockedExchange(&g_armed, 1);
     if (info.pipeName) wcsncpy_s(g_pipe, info.pipeName, _TRUNCATE);
     const bool pipe = StartPipe();
@@ -721,11 +871,13 @@ void Start(const StartInfo& info) {
 // ---- tests ----
 bool TestHookSlot(void** slot, uint8_t* hostBase, int mode) {
     g_mode = mode;
-    InterlockedExchange(&g_armed, 1);
+    InterlockedExchange(&g_armed, mode ? 1 : 0);  // mode 0 = InputRecord only: pass-through, like Start with VirtualPad = 0
     InterlockedExchange64(&g_lastCmdUs, NowUs());
     return HookSlot(slot, hostBase);
 }
 int TestExec(const char* line, char* reply, size_t n) { return Exec(line, reply, n); }
+bool TestStartRecord(const wchar_t* path) { return StartRecorder(path); }
+bool TestRecording() { return g_recOn != 0; }
 uint8_t* TestBuildThunk(void* isActive) {
     uint8_t* t = (uint8_t*)VirtualAlloc(nullptr, 4096, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
     if (t) BuildThunk(t, (uint64_t)isActive);
