@@ -3,6 +3,8 @@
 // Commands:
 //   pos                         log player position
 //   spawn charId [dist] [owner]  load the character's resources (Load::Character native) then CreateDynamic next to the player
+//   spawnq charId [dist] [angle] queued plain spawn (one after another), angle in degrees from the camera direction; spawnclear
+//   ga|rx|sq what value         live [GroupAI] / [Reactions] / [SquadRules] setting (menu ABI numbers), not saved (TEST.md)
 //   dyn a0 a4 a5 a6 [fwd]       native CharacterCreateDynamic 1C0C5E0(a0, &{player+fwd}, yaw, a4, a5, a6)
 //   act id                      ActivatePlacement 1180740(id, 0, 0, 0)
 //   lchr id                     Load::Character native A42A7C(loader, id) using the loader captured by the trace hook
@@ -592,6 +594,8 @@ static PlugFn g_plug;
 static int g_cfg_ownwait;
 static void SummonFinish(uint32_t h, uint32_t bgm);
 static struct { uint32_t id, owner, bgm; float dist; DWORD t0, tOwn; int active, boss, slot; } g_sp;
+static float g_sp_ang;  // degrees added to the camera yaw for a plain (non-boss) spawn; set by spawnq, 0 for 'spawn'
+static int g_sp_nogauge;  // spawnq: no fake boss bar (autogauge would make every test enemy a boss-bar instance); 'spawn' keeps the old behaviour
 static uint64_t ResEntry(uint32_t id) {
     uint64_t key = ((uint64_t (*)(uint64_t, uint32_t))(B + Grva(0x134314)))(0, id);
     uint64_t rm = 0; if (!Rd64(B + Grva(0x45B9E60), &rm) || !rm) return 0;
@@ -969,7 +973,8 @@ static void SpawnTick(void) {
     float pos[4]; uint64_t ch = PlayerChar();
     if (!PlayerPos(pos) || !ch) { Log("SPAWN %u: no player", g_sp.id); g_sp.active = 0; return; }
     // spawn dist units in front of the player (camera yaw), facing the player
-    float cy = CamYawDeg(), dx, dz; FwdVec(cy, &dx, &dz);
+    float cy = CamYawDeg(), dx, dz; if (!g_sp.boss) cy += g_sp_ang;  // spawnq angle (TEST.md): 0 = straight ahead, 90 = right ...
+    FwdVec(cy, &dx, &dz);
     __attribute__((aligned(16))) float p[4] = {pos[0] + dx * g_sp.dist, pos[1], pos[2] + dz * g_sp.dist, 1.0f};
     if (g_sp.boss && g_cfg_spawnverify) {
         if (!g_vf.attempt && g_candFor != g_sp.t0) { g_candFor = g_sp.t0; BuildCandidates(pos, cy, g_sp.dist); }
@@ -992,7 +997,7 @@ static void SpawnTick(void) {
     uint32_t r = CreateBoss(g_sp.id, p, face, owner, "SPAWN");
     g_watch = r != 0; g_watch_id = r; g_watch_t0 = GetTickCount(); g_watch_chr = g_sp.id; g_watch_slot = r ? g_sp.slot : -1; g_watch_session = r && g_tr.active && g_sp.boss && g_sp.slot < 0;
     Log("SPAWN %u: resources ready after %lu ms; camyaw %.1f fwd %.2f %.2f; CreateDynamic(owner %u) player %.0f %.0f %.0f -> at %.0f %.0f %.0f yaw %.1f -> 0x%X%s", g_sp.id, dt, cy, dx, dz, owner, pos[0], pos[1], pos[2], p[0], p[1], p[2], face, r, r ? "" : " (refused)");
-    if (r && g_autogauge) { FakeGaugeRequest(r, owner); Log("SPAWN %u: boss gauge requested for 0x%X", g_sp.id, r); }
+    if (r && g_autogauge && (g_sp.boss || !g_sp_nogauge)) { FakeGaugeRequest(r, owner); Log("SPAWN %u: boss gauge requested for 0x%X", g_sp.id, r); }  // spawnq: never a boss bar (a regular enemy)
     // ally #89 / #13167: a Training round boss (retry / Training here) in Idle stance is held from its first frame and handed to Idle stance,
     // as the arena boss is, instead of attacking until its first native idle
     if (r && g_sp.boss && g_sp.slot < 0 && g_tr.active && IhWantIdle()) BhStart(r);
@@ -5020,6 +5025,26 @@ static void PhaseTick(void) {
     }
     if (now - g_ms.t0 > g_ms.window) { Log("PHASE window of %lu ms over", g_ms.window); g_ms.active = 0; }
 }
+// ---- spawn queue (2026-12-03, TEST.md / later goons): 'spawnq charId [dist] [angle]' lines are started one at a time, each after the
+// previous one has loaded and appeared (Training spawns one character at a time: g_sp). Uses the plain 'spawn' path (no boss bar).
+enum { SPQ_MAX = 16 };
+static struct { uint32_t id; float dist, ang; } g_spq[SPQ_MAX]; static int g_spq_n; static DWORD g_spq_t;
+static void SpStartPlain(uint32_t id, float dist, float ang) {
+    g_sp.boss = 0; g_sp.tOwn = 0; g_sp.id = id; g_sp.dist = dist; g_sp.owner = 0; g_sp.t0 = GetTickCount(); g_sp_ang = ang; g_sp_nogauge = 1;
+    uint64_t e = ResEntry(g_sp.id);
+    if (!e || !*(uint8_t*)(e + 0x2c8)) { ((void (*)(uint32_t, uint32_t, uint32_t))(B + Grva(0x3F9E58)))(g_sp.id, 2, 0); PoolAdd(g_sp.id); }
+    Log("SPAWNQ start %u dist %.0f angle %.0f: %s (%d more queued)", id, dist, ang, e && *(uint8_t*)(e + 0x2c8) ? "resources already loaded" : "Load::Character requested", g_spq_n);
+    g_sp.active = 1; SpawnTick();
+}
+static void SpQueueTick(void) {
+    if (!g_spq_n || g_sp.active || g_watch || GetTickCount() - g_spq_t < 300) return;
+    const uint32_t id = g_spq[0].id; const float d = g_spq[0].dist, a = g_spq[0].ang;
+    memmove(&g_spq[0], &g_spq[1], sizeof g_spq[0] * (size_t)(g_spq_n - 1)); --g_spq_n; g_spq_t = GetTickCount();
+    SpStartPlain(id, d, a);
+}
+N3T_API int Nioh3Training_GroupAiSet(int what, int value, int persist);
+N3T_API int Nioh3Training_ReactSet(int what, int value, int persist);
+N3T_API int Nioh3Training_SquadSet(int what, int value, int persist);
 static __attribute__((noinline)) void Exec(char* line) {
     char op[32] = {0}; long long a[6] = {0};
     int n = sscanf(line, "%31s %lli %lli %lli %lli %lli %lli", op, &a[0], &a[1], &a[2], &a[3], &a[4], &a[5]);
@@ -5061,9 +5086,18 @@ static __attribute__((noinline)) void Exec(char* line) {
             __attribute__((aligned(16))) float p[4] = {pos[0] + fwd, pos[1], pos[2], 1.0f};
             uint32_t r = ((DynFn)(B + Grva(0x1C0C5E0)))((uint32_t)a[0], p, 0.0f, (uint32_t)a[1], (uint32_t)a[2], (uint32_t)a[3]);
             Log("CMD dyn a0=%llu a4=%llu a5=%llu a6=%llu at %.1f %.1f %.1f -> %u (0x%X)", a[0], a[1], a[2], a[3], p[0], p[1], p[2], r, r);
+        } else if (!strcmp(op, "spawnq")) {  // spawnq charId [dist cm] [angle deg]: queued plain spawn around the camera direction (TEST.md)
+            unsigned id = 0; float d = 400.0f, ang = 0.0f; sscanf(line, "%*s %u %f %f", &id, &d, &ang);
+            if (!id || g_spq_n >= SPQ_MAX) { Log("CMD spawnq %u: %s", id, id ? "queue full" : "no char id"); return; }
+            g_spq[g_spq_n].id = id; g_spq[g_spq_n].dist = d; g_spq[g_spq_n].ang = ang; ++g_spq_n; Log("CMD spawnq %u dist %.0f angle %.0f queued (%d)", id, d, ang, g_spq_n);
+        } else if (!strcmp(op, "spawnclear")) { Log("CMD spawnclear: %d queued spawns dropped", g_spq_n); g_spq_n = 0;
+        } else if (!strcmp(op, "ga") || !strcmp(op, "rx") || !strcmp(op, "sq")) {  // ga|rx|sq what value: live setting for a test, NOT saved to the ini
+            const int w = (int)a[0], v = (int)a[1];
+            const int r = op[0] == 'g' ? Nioh3Training_GroupAiSet(w, v, 0) : op[0] == 'r' ? Nioh3Training_ReactSet(w, v, 0) : Nioh3Training_SquadSet(w, v, 0);
+            Log("CMD %s %d %d -> %d", op, w, v, r);
         } else if (!strcmp(op, "spawn")) {
             if (g_sp.active) { Log("CMD spawn: previous spawn %u still loading", g_sp.id); return; }
-            g_sp.boss = 0; g_sp.tOwn = 0; g_sp.id = (uint32_t)a[0]; g_sp.dist = n >= 3 ? (float)a[1] : 400.0f; g_sp.owner = n >= 4 ? (uint32_t)a[2] : 0; g_sp.t0 = GetTickCount();
+            g_sp.boss = 0; g_sp.tOwn = 0; g_sp.id = (uint32_t)a[0]; g_sp.dist = n >= 3 ? (float)a[1] : 400.0f; g_sp.owner = n >= 4 ? (uint32_t)a[2] : 0; g_sp.t0 = GetTickCount(); g_sp_ang = 0; g_sp_nogauge = 0;
             uint64_t e = ResEntry(g_sp.id);
             if (!e || !*(uint8_t*)(e + 0x2c8)) { ((void (*)(uint32_t, uint32_t, uint32_t))(B + Grva(0x3F9E58)))(g_sp.id, 2, 0); PoolAdd(g_sp.id); }
             Log("CMD spawn %u dist %.0f: %s", g_sp.id, g_sp.dist, e && *(uint8_t*)(e + 0x2c8) ? "resources already loaded" : "Load::Character requested");
@@ -5483,6 +5517,10 @@ static void AgDrillFace(uint64_t a);  // aggro.h, user #14147: Stand still + agg
 #include "drill.h"  // user #13529: move drill in the Stand still stance
 #include "player_log.h"  // human #122228: inputs + player actions timeline ([Record] PlayerLog)
 #include "aggro.h"  // user #13787: Boss aggro on me / Reset boss position
+#include "group_ai.h"  // [GroupAI]: capped + staggered group attack turns (MaxMeleeAttackers, StaggerMs, outer ring); includes reactions.h (types)
+#include "reactions.h"  // [Reactions]: enemies punish openings (heal, items, ninjutsu, weapon switch, bow aim); port of CE Nioh3_Reactions_v7
+#include "observe.h"     // [Observe]: logging-only enemy move / travel / make-up statistics (TODO 1.12)
+#include "squad_rules.h"  // [SquadRules]: DESIGN 10.4 tag-team rules (hold / forced moves), every rule off by default
 static int IhIdleStance(void) { return InterlockedCompareExchange(&g_ih_idle_stance, 0, 0) != 0; }
 static int TrActive(void) { return g_tr.active; }
 static int SlotIdleDefault(void) { return g_tr.active && g_tr.practice; }
@@ -6811,6 +6849,11 @@ static __attribute__((noinline)) uint64_t h_pump(uint64_t c, uint64_t d, uint64_
     __try { IhTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("IDLEHOLD tick exception %08lX", GetExceptionCode()); IhStop("exception", 1); }
     __try { DrillTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("DRILL tick exception %08lX", GetExceptionCode()); g_dr_off = 1; DrStop("exception"); }
     __try { AggroTick(); ResetPosTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("AGGRO tick exception %08lX", GetExceptionCode()); g_ag_off = 1; for (int i = 0; i < MV_CHASE_MAX; ++i) g_mv_chase[i] = 0; }  // user #13787
+    __try { GaTypeTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedIncrement(&g_ga_n_fault); }  // [GroupAI] enemy types (LeaveAlone, per-type aggression)
+    __try { RxTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedIncrement(&g_rx_n_fault); g_rx_pending = 0; }  // [Reactions]
+    __try { SqTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedIncrement(&g_sq_n_fault); }  // [SquadRules]
+    __try { ObsTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_obs_enable = 0; Log("OBSERVE tick exception %08lX - off", GetExceptionCode()); }  // [Observe]
+    __try { SpQueueTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SPAWNQ tick exception %08lX", GetExceptionCode()); g_spq_n = 0; }
     return o_pump(c, d, r8, r9);
 }
 
@@ -6870,6 +6913,10 @@ static DWORD WINAPI Worker(LPVOID x) {
         SmLoadIni(ini);  // #126502 style meter
         NkmLoadIni(ini);  // user #23400 negative Ki meter
         FzLoadIni(ini);  // user #22589 Practice freeze keys
+        GaLoadIni(ini); GaInstall();  // [GroupAI] group attack turns (off unless Enable = 1)
+        RxLoadIni(ini);  // [Reactions] opening punishes (off unless Enable = 1; no hook, runs in the pump)
+        ObsLoadIni(ini);  // [Observe] logging only (off unless Enable = 1)
+        SqLoadIni(ini);  // [SquadRules] tag-team rules (off unless Enable = 1; HOLD needs [GroupAI] Enable = 1)
         { HANDLE t = CreateThread(0, 0, FzKeyThread, 0, 0, 0); if (t) CloseHandle(t); }
         g_cfg_aware = GetPrivateProfileIntA("Summon", "AwareFlag", 1, ini); g_cfg_aware_ms = GetPrivateProfileIntA("Summon", "AwareDelayMs", 400, ini);
         { int sp = (int)GetPrivateProfileIntA("Summon", "SummonPassiveMs", 3000, ini); g_cfg_sum_passive = sp < 0 ? 0 : sp > SUM_PASSIVE_MAX ? SUM_PASSIVE_MAX : sp; }  // user #13164

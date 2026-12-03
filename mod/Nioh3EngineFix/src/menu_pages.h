@@ -63,7 +63,13 @@ constexpr int kPatchLineMax = 60;
 constexpr int kFrameMeterScaleRow = kPatchLineFirst + kPatchLineMax;
 constexpr int kFrameMeterXRow = kFrameMeterScaleRow + 1;
 constexpr int kFrameMeterYRow = kFrameMeterXRow + 1;
-constexpr int kMenuRowCap = kFrameMeterYRow + 1;
+// AI Behaviour tab (Nioh3Training [GroupAI] + [Reactions]): its own private page, rows read and change Training live
+// (Nioh3Training_GroupAi* and Nioh3Training_React*).
+constexpr int pAiBehaviour = -7;  // private subpage, same reason as pSaveFiles
+constexpr int kAiTabRow = kFrameMeterYRow + 1;   // after the frame-meter rows (append-only ids)
+constexpr int kAiRowN = 49;       // menu.cpp kAiRows order: 11 group-turn rows (Enable .. Reset counters), 16 Reactions rows (header .. Reset), 22 squad-rule rows (header .. Reset)
+constexpr int kAiRowFirst = kAiTabRow + 1;
+constexpr int kMenuRowCap = kAiRowFirst + kAiRowN;
 static_assert(patchnotes::kReleaseN <= kPatchRelMax, "patch notes: more releases than menu rows (gen_patch_notes.py KEEP)");
 inline int g_patchRel = 0;  // release shown on pPatchRelease
 static_assert(kFrameMeterStyleRow < kMenuRowCap, "frame meter style must fit the menu id cap");
@@ -82,6 +88,7 @@ inline const char* PageName(int page) {
     if (page == pSaveActions) return "Selected save";
     if (page == pVrsTune) return "Variable rate shading";
     if (page == pPatchNotes) return "Patch notes";
+    if (page == pAiBehaviour) return "AI Behaviour";
     if (page == pPatchRelease) return g_patchRel >= 0 && g_patchRel < patchnotes::kReleaseN ? patchnotes::kReleases[g_patchRel].tag : "Patch notes";
     return page >= pCfgFirst && page < pCount ? kConfigGroupLabels[page - pCfgFirst] : kPageNames[page];  // user #13296: plain group names
 }

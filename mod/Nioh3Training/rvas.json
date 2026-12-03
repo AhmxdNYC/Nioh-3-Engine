@@ -24,12 +24,22 @@
    ]
   },
   {
-   "rva": "0xA83D4",
+   "rva": "0xA6BB0",
    "kind": "code",
-   "pattern": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 56 41 57 48 83 EC 20 44 8A FA",
+   "pattern": "48 85 C9 74 10 48 8B 41 50 48 85 C0 74 07 8A 80 E5 14 00 00",
    "offset": 0,
    "used_in": [
-    "boss_ai_cd.h"
+    "group_ai.h"
+   ]
+  },
+  {
+   "rva": "0xA83D4",
+   "kind": "code",
+   "pattern": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 56 41 57 48 83 EC 20 44 8A FA BA",
+   "offset": 0,
+   "used_in": [
+    "boss_ai_cd.h",
+    "group_ai.h"
    ]
   },
   {
@@ -38,6 +48,7 @@
    "pattern": "48 8B 89 B0 03 00 00 48 85 C9 74 0D 48 8B 49 50 48 85 C9 0F 85 ?? ?? ?? ?? 33 C0 C3 48 85 C9 74 0D 48 8B 49",
    "offset": 0,
    "used_in": [
+    "group_ai.h",
     "training.c"
    ]
   },
@@ -259,6 +270,15 @@
    ]
   },
   {
+   "rva": "0x2081D8",
+   "kind": "code",
+   "pattern": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 20 57 48 83 EC 20 48 8B F9 E8 ?? ?? ?? ??",
+   "offset": 0,
+   "used_in": [
+    "group_ai.h"
+   ]
+  },
+  {
    "rva": "0x2086D4",
    "kind": "code",
    "pattern": "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 07 8A 80 DC 01 00 00 C3 C3",
@@ -318,7 +338,8 @@
    "pattern": "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 8B 81 9C 0F 00",
    "offset": 0,
    "used_in": [
-    "boss_ai_cd.h"
+    "boss_ai_cd.h",
+    "group_ai.h"
    ]
   },
   {
@@ -919,6 +940,7 @@
    "pattern": "40 53 48 83 EC 20 48 8B 49 08 33 DB 48 85 C9 74 26 48 8B 01",
    "offset": 0,
    "used_in": [
+    "group_ai.h",
     "training.c"
    ]
   },
@@ -1523,6 +1545,15 @@
    "offset": 0,
    "used_in": [
     "training.c"
+   ]
+  },
+  {
+   "rva": "0x8C8C00",
+   "kind": "code",
+   "pattern": "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 48 85 C0 74 08 48 05 40 12",
+   "offset": 0,
+   "used_in": [
+    "group_ai.h"
    ]
   },
   {

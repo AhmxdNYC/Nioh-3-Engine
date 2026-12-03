@@ -30,3 +30,4 @@ saves/
 *.pyz
 *.dmp
 tools/saves/dist/
+/.vs

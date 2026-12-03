@@ -1360,6 +1360,208 @@ void ChangePlayerLog(int dir) {  // A flips, Right = ON, Left = OFF
     else snprintf(g_plogNote, sizeof(g_plogNote), v ? "Player log ON: writing Nioh3PlayerLog.txt in the game folder now. Saved." : "Player log OFF. Saved.");
     if (g_log) g_log("MENU: Player log -> %d (#128100)", v);
 }
+// AI Behaviour tab: Nioh3Training [GroupAI] (group attack turns) and [Reactions] (opening punishes). Training owns the values and
+// saves its own ini. kAiRows index = menu row; mod 0 = GroupAI (Nioh3Training_GroupAiGet / _GroupAiSet), 1 = Reactions
+// (Nioh3Training_ReactGet / _ReactSet); what = that module's index (-1 = Live, -2 = Reset counters, -3 = section header).
+struct AiRow { int what; const char* label; int step, lo, hi; const char* unit; const char* what_txt; const char* effect_txt; int mod; };
+const AiRow kAiRows[kAiRowN] = {
+    {0, "Group attack turns", 0, 0, 1, "",
+     "On: several enemies may attack you at once (up to the cap), one after another. Off: stock, one enemy at a time.",
+     "A switches; Right = ON, Left = OFF. Applies at once. Saved."},
+    {1, "Max melee attackers", 1, 1, 6, "",
+     "How many enemies may be mid-attack on you at the same time. 1 = stock.",
+     "Left / Right changes. Applies at once. Saved."},
+    {2, "Melee ring", 50, 300, 2000, " cm",
+     "Only attackers within this distance of you count toward the cap. Larger = lunging enemies count sooner.",
+     "Left / Right in 50 cm steps. Applies at once. Saved."},
+    {3, "Outer ring", 100, 400, 4000, " cm",
+     "An enemy further away than this is never held back: archers and gunners fire on their own timers.",
+     "Left / Right in 100 cm steps. Applies at once. Saved."},
+    {4, "Stagger", 50, 0, 1500, " ms",
+     "Shortest gap between two different enemies starting an attack, so hits arrive one after another. 0 = off.",
+     "Left / Right in 50 ms steps. Applies at once. Saved."},
+    {5, "Far enemies keep pace", 0, 0, 1, "",
+     "On: enemies further back count down to their next attack as fast as the nearest one (the game slows them by distance).",
+     "A switches. Applies at once. Saved."},
+    {7, "Leave friendly yokai alone", 0, 0, 1, "",
+     "On: Scampuss, Sudama, Kodama, Nurikabe and yokai field bosses in their own boss fight keep the game's turn rules.",
+     "A switches. Applies at once. Saved."},
+    {8, "Yasha aggression", 25, 25, 500, "%",
+     "How fast Yasha counts down to her next attack. 100% = stock, 200% = twice as fast. Includes her side-mission boss version.",
+     "Left / Right in 25% steps. Applies at once. Saved. Other types: Nioh3Training.ini [GroupAI] Aggression."},
+    {6, "Log counters", 0, 0, 1, "",
+     "Writes a GROUPAI counter line to Nioh3Training.log every 10 s while enemies fight you.",
+     "A switches. Saved."},
+    {-1, "Live", 0, 0, 0, "",
+     "Since the last reset: attacks held back by the cap / by the stagger, and attacks let through that stock would have cancelled.",
+     "Read only. Fight a group to see it move."},
+    {-2, "Reset live counters", 0, 0, 0, "",
+     "Sets the Live numbers back to 0.",
+     "A resets."},
+    // ---- Reactions (Nioh3Training [Reactions]); mod = 1
+    {-3, "Reactions: punish openings", 0, 0, 0, "",
+     "Enemies punish openings you give them: heal, talisman, items, ninjutsu, weapon switch, bow aim. One roll per opening.",
+     "The rows below change it live. Range, tolerance and triggers: Nioh3Training.ini [Reactions].", 1},
+    {0, "Punish openings", 0, 0, 1, "",
+     "On: after an opening, one free nearby enemy may start one of its own quick attacks. Never cuts an enemy's own attack.",
+     "A switches; Right = ON, Left = OFF. Applies at once. Saved.", 1},
+    {1, "Chance, 1 enemy near", 5, 0, 100, "%",
+     "Chance that an opening is punished when only one enemy is engaged with you.",
+     "Left / Right in 5% steps. Applies at once. Saved.", 1},
+    {2, "Chance, 2 enemies near", 5, 0, 100, "%",
+     "Chance when two enemies are engaged (lower, because two enemies already press harder).",
+     "Left / Right in 5% steps. Applies at once. Saved.", 1},
+    {3, "Chance, 3+ enemies near", 5, 0, 100, "%",
+     "Chance when three or more enemies are engaged.",
+     "Left / Right in 5% steps. Applies at once. Saved.", 1},
+    {4, "Reaction delay", 50, 0, 1000, " ms",
+     "Time between your opening and the enemy starting its punish. Lower = sharper, higher = more forgiving.",
+     "Left / Right in 50 ms steps. Applies at once. Saved.", 1},
+    {5, "Punish range", 50, 300, 2000, " cm",
+     "Only enemies this close may punish. A punish whose move cannot reach is never forced.",
+     "Left / Right in 50 cm steps. Applies at once. Saved.", 1},
+    {6, "Per-enemy cooldown", 500, 0, 30000, " ms",
+     "Shortest time between two punishes by the same enemy.",
+     "Left / Right in 500 ms steps. Applies at once. Saved.", 1},
+    {7, "Group cooldown", 250, 0, 10000, " ms",
+     "Shortest time between two punishes by anyone in the group.",
+     "Left / Right in 250 ms steps. Applies at once. Saved.", 1},
+    {8, "Busy enemies", 1, 0, 2, "",
+     "Strict: only enemies doing nothing may punish. Relaxed: also enemies recovering after their last hit. Off: anyone.",
+     "Left / Right changes. Applies at once. Saved.", 1},
+    {9, "Wait for a free enemy", 50, 0, 2000, " ms",
+     "If every nearby enemy is mid-attack, wait this long for one to be free, then let the opening go.",
+     "Left / Right in 50 ms steps. Applies at once. Saved.", 1},
+    {13, "Learn attack distances", 0, 0, 1, "",
+     "On: records the distance each enemy type starts its attacks from, so punishes use moves that reach.",
+     "A switches. Saved in Nioh3Training_reactions_learned.tsv.", 1},
+    {17, "Bosses punish too", 0, 0, 1, "",
+     "On: enemies with a boss health bar (e.g. side-mission boss versions of Yasha, Yoki) may punish too. Yokai field bosses never do.",
+     "A switches. Applies at once. Saved.", 1},
+    {14, "Log punishes", 0, 0, 1, "",
+     "Writes one REACT line per punish (or why none happened) to Nioh3Training.log.",
+     "A switches. Saved.", 1},
+    {-1, "Live", 0, 0, 0, "",
+     "Since the last reset: openings seen, punishes forced, and openings let go (roll, too far, everyone busy).",
+     "Read only. Heal near a group to see it move.", 1},
+    {-2, "Reset live counters", 0, 0, 0, "",
+     "Sets the Reactions Live numbers back to 0.",
+     "A resets.", 1},
+    // ---- Squad rules (Nioh3Training [SquadRules], DESIGN 10.4); mod = 2. Chances / cooldowns: ini or the 'sq' command
+    {-3, "Squad rules: teamwork", 0, 0, 0, "",
+     "Tag-team rules: enemies cover each other, punish turtling, whiffs and kiting, respect a big ally's swing. Each rule has its own switch.",
+     "Hold rules need Group attack turns ON. Chances and cooldowns: Nioh3Training.ini [SquadRules].", 2},
+    {0, "Squad rules", 0, 0, 1, "", "Master switch for every rule below.", "A switches. Applies at once. Saved.", 2},
+    {2, "Whiff punish (9)", 0, 0, 1, "", "Your heavy attack's recovery gets punished by the nearest free enemy.", "A switches. Applies at once. Saved.", 2},
+    {3, "Bow spacing (10)", 0, 0, 1, "", "While you aim a bow or gun, everyone but the nearest enemy waits.", "A switches. Applies at once. Saved.", 2},
+    {4, "Finisher (11)", 0, 0, 1, "", "When your Ki breaks or HP is critical, one enemy goes for you; the others wait a moment.", "A switches. Applies at once. Saved.", 2},
+    {5, "Landing punish (12)", 0, 0, 1, "", "Landing from a jump next to an enemy can get punished.", "A switches. Applies at once. Saved.", 2},
+    {6, "Read the roll (13)", 0, 0, 1, "", "Dodge the same way three times and an enemy uses a late-hitting attack.", "A switches. Applies at once. Saved.", 2},
+    {7, "Anti-turtle (17)", 0, 0, 1, "", "Guard too long while pressed: a nearby enemy grabs, and one fewer enemy swings.", "A switches. Applies at once. Saved.", 2},
+    {8, "Anti-kite (19)", 0, 0, 1, "", "Keep running at range: a shooter fires and one melee closes in.", "A switches. Applies at once. Saved.", 2},
+    {9, "Block and grab (20)", 0, 0, 1, "", "Guard while one enemy attacks: a different enemy may grab.", "A switches. Applies at once. Saved.", 2},
+    {10, "Cross-fire (21)", 0, 0, 1, "", "When a melee enemy swings, a free shooter fires too.", "A switches. Applies at once. Saved.", 2},
+    {11, "Protect the archer (22)", 0, 0, 1, "", "Close on a ranged enemy and a nearby melee enemy steps in.", "A switches. Applies at once. Saved.", 2},
+    {12, "Ally down (25)", 0, 0, 1, "", "When an enemy dies, the others hesitate briefly, or one rushes you.", "A switches. Applies at once. Saved.", 2},
+    {13, "Give the big one room (32)", 0, 0, 1, "", "Human enemies hold back while a big yokai swings near them.", "A switches. Applies at once. Saved.", 2},
+    {14, "Use the beast (33)", 0, 0, 1, "", "Dodge a big yokai's heavy and a human enemy punishes the dodge.", "A switches. Applies at once. Saved.", 2},
+    {15, "Beast frenzy (38)", 0, 0, 1, "", "A dog or gaki near a fallen human enemy attacks at once.", "A switches. Applies at once. Saved.", 2},
+    {16, "Tunnel-vision interrupt (39)", 0, 0, 1, "", "Keep hitting one enemy and another one interrupts you from the side.", "A switches. Applies at once. Saved.", 2},
+    {17, "Chase lane (41)", 0, 0, 1, "", "Back away from the group and one enemy chases with its longest move.", "A switches. Applies at once. Saved.", 2},
+    {18, "Mermaid heal grab (49)", 0, 0, 1, "", "A wounded Mermaid in reach goes for its healing grab.", "A switches. Applies at once. Saved.", 2},
+    {1, "Log squad rules", 0, 0, 1, "", "Writes one SQUAD line per rule firing (or why not) to Nioh3Training.log.", "A switches. Saved.", 2},
+    {-1, "Live", 0, 0, 0, "", "Since the last reset: rule firings (forced moves) and holds.", "Read only.", 2},
+    {-2, "Reset live counters", 0, 0, 0, "", "Sets the squad Live numbers back to 0.", "A resets.", 2},
+};
+char g_aiNote[200] = "";
+int (*g_aiGet)(int) = nullptr;
+int (*g_aiSet)(int, int, int) = nullptr;
+bool ResolveAi() {
+    if (g_aiGet && g_aiSet) return true;
+    const HMODULE m = GetModuleHandleW(L"Nioh3Training.asi");
+    if (!m) return false;
+    g_aiGet = reinterpret_cast<int (*)(int)>(GetProcAddress(m, "Nioh3Training_GroupAiGet"));
+    g_aiSet = reinterpret_cast<int (*)(int, int, int)>(GetProcAddress(m, "Nioh3Training_GroupAiSet"));
+    return g_aiGet && g_aiSet;
+}
+int AiGet(int what) { return ResolveAi() ? g_aiGet(what) : -1; }
+int (*g_rxGet)(int) = nullptr;
+int (*g_rxSet)(int, int, int) = nullptr;
+bool ResolveRx() {
+    if (g_rxGet && g_rxSet) return true;
+    const HMODULE m = GetModuleHandleW(L"Nioh3Training.asi");
+    if (!m) return false;
+    g_rxGet = reinterpret_cast<int (*)(int)>(GetProcAddress(m, "Nioh3Training_ReactGet"));
+    g_rxSet = reinterpret_cast<int (*)(int, int, int)>(GetProcAddress(m, "Nioh3Training_ReactSet"));
+    return g_rxGet && g_rxSet;
+}
+int RxGet(int what) { return ResolveRx() ? g_rxGet(what) : -1; }
+int (*g_sqGet)(int) = nullptr;
+int (*g_sqSet)(int, int, int) = nullptr;
+bool ResolveSq() {
+    if (g_sqGet && g_sqSet) return true;
+    const HMODULE m = GetModuleHandleW(L"Nioh3Training.asi");
+    if (!m) return false;
+    g_sqGet = reinterpret_cast<int (*)(int)>(GetProcAddress(m, "Nioh3Training_SquadGet"));
+    g_sqSet = reinterpret_cast<int (*)(int, int, int)>(GetProcAddress(m, "Nioh3Training_SquadSet"));
+    return g_sqGet && g_sqSet;
+}
+int SqGet(int what) { return ResolveSq() ? g_sqGet(what) : -1; }
+int AiRowGet(const AiRow& r, int what) { return r.mod == 2 ? SqGet(what) : r.mod ? RxGet(what) : AiGet(what); }
+void AiValueText(int index, char* text, size_t cap) {
+    const AiRow& r = kAiRows[index];
+    if (r.what == -3) { text[0] = 0; return; }
+    if (r.what == -2) { snprintf(text, cap, "A: reset"); return; }
+    if (r.what == -1 && r.mod == 2) {
+        if (SqGet(84) < 0) { snprintf(text, cap, "needs Training with squad rules"); return; }
+        snprintf(text, cap, "rules on %d | forced %d | holds %d", SqGet(85), SqGet(81), SqGet(80));
+        return;
+    }
+    if (r.what == -1 && r.mod) {
+        if (RxGet(20) < 0) { snprintf(text, cap, "needs Training with Reactions"); return; }
+        snprintf(text, cap, "openings %d | punished %d | let go %d", RxGet(21), RxGet(23), RxGet(22) + RxGet(26) + RxGet(27) + RxGet(29) + RxGet(30));
+        return;
+    }
+    if (r.what == -1) {
+        if (AiGet(20) < 0) { snprintf(text, cap, AiGet(0) < 0 ? "needs Training" : "hook refused (see log)"); return; }
+        snprintf(text, cap, "held %d + %d | let through %d", AiGet(23), AiGet(24), AiGet(25));
+        return;
+    }
+    const int v = AiRowGet(r, r.what);
+    if (v < 0) { snprintf(text, cap, r.mod == 2 ? "needs Training with squad rules" : r.mod ? "needs Training with Reactions" : AiGet(0) >= 0 ? "needs a newer Training" : "needs Training"); return; }
+    if (r.step == 0) { snprintf(text, cap, v ? "ON" : "OFF"); return; }
+    if (r.mod == 1 && r.what == 8) { snprintf(text, cap, v == 0 ? "off" : v == 1 ? "strict" : "relaxed"); return; }
+    if (!r.mod && r.what == 1 && v == 1) { snprintf(text, cap, "1 (stock)"); return; }
+    if (!r.mod && r.what == 4 && v == 0) { snprintf(text, cap, "off"); return; }
+    if (!r.mod && r.what == 8 && v == 100) { snprintf(text, cap, "100%% (stock)"); return; }
+    snprintf(text, cap, "%d%s", v, r.unit);
+}
+void ChangeAi(int index, int dir) {  // switches: A flips, Right = ON, Left = OFF; numbers: Left / Right step
+    const AiRow& r = kAiRows[index];
+    if (r.what == -3) return;
+    if (r.mod == 2 ? !ResolveSq() : r.mod ? !ResolveRx() : !ResolveAi()) {
+        snprintf(g_aiNote, sizeof(g_aiNote), r.mod == 2 ? "Needs a Nioh3Training.asi with squad rules, loaded into the game." : r.mod ? "Needs a Nioh3Training.asi with Reactions, loaded into the game."
+                                                   : "Needs a Nioh3Training.asi with group attack turns, loaded into the game.");
+        return;
+    }
+    int (*get)(int) = r.mod == 2 ? g_sqGet : r.mod ? g_rxGet : g_aiGet;
+    int (*set)(int, int, int) = r.mod == 2 ? g_sqSet : r.mod ? g_rxSet : g_aiSet;
+    if (r.what == -1) return;
+    if (r.what == -2) { if (dir == 0) { set(r.mod == 2 ? 80 : 21, 0, 0); snprintf(g_aiNote, sizeof(g_aiNote), "Live counters reset."); } return; }
+    const int cur = get(r.what);
+    int next;
+    if (r.step == 0) next = dir > 0 ? 1 : dir < 0 ? 0 : -1;
+    else {
+        if (dir == 0) return;
+        next = std::clamp(cur + (dir > 0 ? r.step : -r.step), r.lo, r.hi);
+        if (next == cur) return;
+    }
+    const int v = set(r.what, next, 1);
+    if (v < 0) { snprintf(g_aiNote, sizeof(g_aiNote), "Could not change this setting."); return; }
+    char text[48]; AiValueText(index, text, sizeof(text));
+    snprintf(g_aiNote, sizeof(g_aiNote), "%s: %s. Saved.", r.label, text);
+    if (g_log) g_log("MENU: AI Behaviour %s -> %d", r.label, v);
+}
 void ChangePs(int index) {
     ResolveFrameMeter();
     const PsToggle& t = kPsToggles[index];
@@ -1514,6 +1716,11 @@ std::vector<patchnotes::Line> PatchLines() {
 int PageRowsBody(int* out, bool selectable) {
     int n = 0;
     auto add = [&](int id) { out[n++] = id; };
+    if (g_pages.page == pAiBehaviour) {
+        for (int i = 0; i < kAiRowN; ++i) add(kAiRowFirst + i);
+        add(kBackRow);
+        return n;
+    }
     if (g_pages.page == pPatchNotes) {
         for (int i = 0; i < patchnotes::kReleaseN; ++i) add(kPatchRelFirst + i);
         add(kBackRow);
@@ -1623,6 +1830,7 @@ int PageRowsBody(int* out, bool selectable) {
             return n;
         }
         if (g_rematchSession.load()) { add(kRematchRow); add(kPracticeRow); add(kPlayerRow); }
+        add(kAiTabRow);
         add(kPageRow + pDisplay);
         add(kPageRow + pCamera);
         add(kPageRow + pSettings);
@@ -1633,6 +1841,7 @@ int PageRowsBody(int* out, bool selectable) {
     if (page == pRoot) {
         add(kPageRow + pSettings);  // user #13223: Settings / Boss Rematch / Practice (+ Close)
         if (g_rematchSession.load()) { add(kRematchRow); add(kPracticeRow); add(kPlayerRow); }
+        add(kAiTabRow);
     }
     else if (page == pSettings) {
         for (int p : {pDisplay, pFrameGen, pGameplay, pSafe, pExtra, pExperimental, pDiagnostics, pBoot, pAll, pConfig}) {
@@ -2507,6 +2716,8 @@ void Change(int id, int dir) {
     if (id == kCloseTopRow) { if (dir == 0) Close("Close row"); return; }
     if (id == kUpdatePageRow) { if (dir == 0) LaunchUpdatePage(); return; }
     if (id == kPatchNotesRow) { if (dir >= 0) { LoadPatchOwnRefs(); EnterPage(pPatchNotes); } return; }
+    if (id == kAiTabRow) { if (dir >= 0) { g_aiNote[0] = 0; EnterPage(pAiBehaviour); } return; }
+    if (id >= kAiRowFirst && id < kAiRowFirst + kAiRowN) { ChangeAi(id - kAiRowFirst, dir); return; }
     if (id >= kPatchRelFirst && id < kPatchRelFirst + patchnotes::kReleaseN) {
         if (dir >= 0) { g_patchRel = id - kPatchRelFirst; EnterPage(pPatchRelease); }
         return;
@@ -2696,7 +2907,7 @@ void MovePage(int dir) {
 // user #44232: while the menu is open LB / RB step through the first page's destinations ("tabs"), in the order that page lists
 // them (Boss Matches, Practice, Display Overlays, Camera settings, Settings, Save files - whatever is shown this session). From the
 // first page itself RB goes to the first tab and LB to the last; the ends wrap. View / Create returns to the first page (TryPadHome).
-bool IsTabRow(int id) { return id == kRematchRow || id == kPracticeRow || id == kPlayerRow || id == kSaveFilesRow || id == kPatchNotesRow || (id >= kPageRow && id < kBackRow); }
+bool IsTabRow(int id) { return id == kAiTabRow || id == kRematchRow || id == kPracticeRow || id == kPlayerRow || id == kSaveFilesRow || id == kPatchNotesRow || (id >= kPageRow && id < kBackRow); }
 int TabRows(int* out) {
     const int page = g_pages.page;
     g_pages.page = pRoot;  // PageRows describes the current page; borrow the first page's list (Present thread only)
@@ -2714,10 +2925,11 @@ int CurrentTab() {
     if (!g_pages.depth) return 0;
     const int top = g_pages.depth >= 2 ? g_pages.pages[1] : g_pages.page;
     if (top == pPatchNotes || top == pPatchRelease) return kPatchNotesRow;
+    if (top == pAiBehaviour) return kAiTabRow;
     return top == pSaveFiles || top == pSaveActions ? kSaveFilesRow : kPageRow + top;
 }
 const char* TabName(int id) {
-    return id == kPatchNotesRow ? "Patch notes" : id == kRematchRow ? "Boss Matches" : id == kPracticeRow ? "Training" : id == kPlayerRow ? "Player" : id == kSaveFilesRow ? "Save files" : PageName(id - kPageRow);
+    return id == kAiTabRow ? "AI Behaviour" : id == kPatchNotesRow ? "Patch notes" : id == kRematchRow ? "Boss Matches" : id == kPracticeRow ? "Training" : id == kPlayerRow ? "Player" : id == kSaveFilesRow ? "Save files" : PageName(id - kPageRow);
 }
 // #44353: the tab bar row at the top of every page: Home (the first page) then the LB / RB order, short names
 const char* TabShort(int id) {
@@ -2727,6 +2939,7 @@ const char* TabShort(int id) {
     if (id == kPracticeRow) return "Training";  // the first page names this row Training
     if (id == kSaveFilesRow) return "Saves";
     if (id == kPatchNotesRow) return "Notes";
+    if (id == kAiTabRow) return "AI";
     const int pg = id - kPageRow;
     return pg == pDisplay ? "Display" : pg == pCamera ? "Camera" : pg == pSettings ? "Optimize" : PageName(pg);
 }
@@ -3382,6 +3595,8 @@ void RowLabel(int id, char* out, int cap) {
     else if (id == kPlayerLogRow) snprintf(out, (size_t)cap, "Player log");
     else if (id == kShareDataRow) snprintf(out, (size_t)cap, "Share data");
     else if (id == kPatchNotesRow) snprintf(out, (size_t)cap, "Patch notes");
+    else if (id == kAiTabRow) snprintf(out, (size_t)cap, "AI Behaviour");
+    else if (id >= kAiRowFirst && id < kAiRowFirst + kAiRowN) snprintf(out, (size_t)cap, "%s", kAiRows[id - kAiRowFirst].label);
     else if (id >= kPatchRelFirst && id < kPatchRelFirst + patchnotes::kReleaseN) snprintf(out, (size_t)cap, "%s", patchnotes::kReleases[id - kPatchRelFirst].tag);
     else if (id >= kPatchLineFirst && id < kPatchLineFirst + kPatchLineMax) snprintf(out, (size_t)cap, "line %d", id - kPatchLineFirst + 1);
     else if (id >= kPageRow && id < kPageRow + pCount) snprintf(out, (size_t)cap, "%s", PageName(id - kPageRow));
@@ -4123,6 +4338,25 @@ float DrawImpl(unsigned W, unsigned H) {
 
             put(body,nb,128,text,value,"A: select",cWhite,cCyan,id==g_sel,false);continue;
         }
+        if (id == kAiTabRow) {
+            if (id == g_sel) selRow = nb;
+            const int on = AiGet(0), rx = RxGet(0);
+            put(body, nb, 128, id == g_sel ? "> AI Behaviour" : "  AI Behaviour", "",
+                on < 0 ? "needs Training" : on && rx > 0 ? "turns + punishes ON" : on ? "group turns ON" : rx > 0 ? "punishes ON" : "stock",
+                cWhite, on > 0 || rx > 0 ? cGreen : cCyan, id == g_sel, false);
+            continue;
+        }
+        if (id >= kAiRowFirst && id < kAiRowFirst + kAiRowN) {
+            if (id == g_sel) selRow = nb;
+            const AiRow& r = kAiRows[id - kAiRowFirst];
+            char lab[96], text[48];
+            snprintf(lab, sizeof(lab), "%s%s", id == g_sel ? "> " : "  ", r.label);
+            AiValueText(id - kAiRowFirst, text, sizeof(text));
+            const int v = r.what >= 0 ? AiRowGet(r, r.what) : 0;
+            const uint32_t vc = r.what == -1 ? cCyan : r.what < 0 ? cGray : v < 0 ? cDim : r.step == 0 ? (v ? cGreen : cGray) : cYellow;
+            put(body, nb, 128, lab, "", text, id == g_sel ? cWhite : cGray, vc, id == g_sel, false);
+            continue;
+        }
         if (id == kPatchNotesRow) {
             if (id == g_sel) selRow = nb;
             put(body, nb, 128, id == g_sel ? "> Patch notes" : "  Patch notes", "", patchnotes::kReleaseN ? patchnotes::kReleases[0].tag : "",
@@ -4380,6 +4614,13 @@ float DrawImpl(unsigned W, unsigned H) {
     } else if(g_sel>=kSaveFilesRow&&g_sel<kSaveNamedFirst+savefiles::kMaxSlots){
         snprintf(what,sizeof what,"%s",savefiles::Pending()?"Cancel stops the pending save operation.":!savefiles::Allowed()?"Return to the title screen to manage saves; no game restart needed.":savefiles::Note());
         snprintf(effect,sizeof effect,"%s",g_saveConfirm&&Now()-g_saveConfirmAt<5000?"Press again to confirm. Then close this menu and Quit the game normally.":"Live import refreshes the title now. Switch after Quit waits for normal exit.");
+    } else if (g_sel == kAiTabRow) {
+        snprintf(what, sizeof(what), "Enemy AI: how many enemies may attack you at once, how their attacks are spaced, and punishes for openings.");
+        snprintf(effect, sizeof(effect), "Changes apply at once and are saved in Nioh3Training.ini [GroupAI] / [Reactions]. Offline play.");
+    } else if (g_sel >= kAiRowFirst && g_sel < kAiRowFirst + kAiRowN) {
+        const AiRow& r = kAiRows[g_sel - kAiRowFirst];
+        snprintf(what, sizeof(what), "%s", g_aiNote[0] ? g_aiNote : r.what_txt);
+        snprintf(effect, sizeof(effect), "%s", r.effect_txt);
     } else if (g_sel == kPatchNotesRow) {
         snprintf(what, sizeof(what), "What changed in each update, in short bullets.");
         snprintf(effect, sizeof(effect), "Reports you sent that an update fixed are marked YOUR report.");
