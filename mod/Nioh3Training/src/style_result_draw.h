@@ -288,19 +288,20 @@ static void SrComposeBase(HDC ref, uint32_t* px, const SrGeo* g, const SrResult*
     // stats: two columns, label left / value right
     enum { SR_NSTAT = 2 * SR_STAT_ROWS };
     // column-major: left column 0..SR_STAT_ROWS-1, right column after it
-    enum { S_MOVES, S_MA, S_NIN, S_SOUL, S_GS, S_SWAP, S_STYLE, S_HITS, S_CTR, S_BCTR, S_FLUX1, S_GAP,
-           S_DODGE = SR_STAT_ROWS, S_DEFL, S_DISP, S_KI, S_TAKEN, S_COMBO, S_TMTM, S_APM, S_INPUTS, S_FLUX2, S_PURIFY };
+    // human 2026-12-04: Burst Counters on their own row under Counters; Flux 1 / Flux 2 together under Ki Pulses
+    enum { S_MOVES, S_MA, S_NIN, S_SOUL, S_GS, S_SWAP, S_STYLE, S_HITS, S_CTR, S_BURST, S_BCTR, S_GAP,
+           S_DODGE = SR_STAT_ROWS, S_DEFL, S_DISP, S_KI, S_FLUX1, S_FLUX2, S_TAKEN, S_COMBO, S_TMTM, S_APM, S_INPUTS, S_PURIFY };
     char v[SR_NSTAT][40]; const char* lab[SR_NSTAT];
     for (int i = 0; i < SR_NSTAT; ++i) { v[i][0] = 0; lab[i] = ""; }
     lab[S_MOVES] = "Different Moves"; lab[S_MA] = "Martial Arts"; lab[S_NIN] = "Ninjutsu"; lab[S_SOUL] = "Soul Cores"; lab[S_GS] = "Guardian Spirit";
-    lab[S_SWAP] = "Weapon Switches"; lab[S_STYLE] = "Style Switches"; lab[S_HITS] = "Hits Landed"; lab[S_CTR] = "Counters"; lab[S_BCTR] = "Block Counters";
+    lab[S_SWAP] = "Weapon Switches"; lab[S_STYLE] = "Style Switches"; lab[S_HITS] = "Hits Landed"; lab[S_CTR] = "Counters"; lab[S_BURST] = "Burst Counters"; lab[S_BCTR] = "Block Counters";
     lab[S_FLUX1] = "Flux 1"; lab[S_DODGE] = "Dodges"; lab[S_DEFL] = "Deflects"; lab[S_DISP] = "Displacements"; lab[S_KI] = "Ki Pulses";
     lab[S_TAKEN] = "Hits Taken"; lab[S_COMBO] = "Best Combo"; lab[S_TMTM] = "Crouch Cancels"; lab[S_APM] = "APM"; lab[S_INPUTS] = "Inputs"; lab[S_FLUX2] = "Flux 2"; lab[S_PURIFY] = "Realms Purified"; lab[S_GAP] = "Gap Closers";
     snprintf(v[S_MOVES], 40, "%d", r->moves);
     if (r->n.maHits) snprintf(v[S_MA], 40, "%u (%d different)", r->n.maHits, r->maMoves); else snprintf(v[S_MA], 40, "0");
     snprintf(v[S_NIN], 40, "%u", r->n.nins); snprintf(v[S_SOUL], 40, "%u", r->n.souls); snprintf(v[S_GS], 40, "%u", r->n.gsHits); snprintf(v[S_SWAP], 40, "%u", r->n.swapHits);
     snprintf(v[S_STYLE], 40, "%u", r->n.styles);
-    snprintf(v[S_HITS], 40, "%u", r->n.hits); if (r->n.bursts) snprintf(v[S_CTR], 40, "%u (%u burst)", r->n.counters + r->n.counterAvoids, r->n.bursts); else snprintf(v[S_CTR], 40, "%u", r->n.counters + r->n.counterAvoids);
+    snprintf(v[S_HITS], 40, "%u", r->n.hits); snprintf(v[S_CTR], 40, "%u", r->n.counters + r->n.counterAvoids); snprintf(v[S_BURST], 40, "%u", r->n.bursts);  // human 2026-12-04: own row
     snprintf(v[S_BCTR], 40, "%u", r->n.blockCounters);  // human 2026-11-28
     snprintf(v[S_GAP], 40, "%u", r->n.gapClosers);  // human 2026-11-29
     snprintf(v[S_PURIFY], 40, "%u", r->n.purifies);  // human 2026-11-28: Yokai Realm pools purified by a Ki pulse
@@ -354,7 +355,7 @@ static void SrComposeBreakdown(HDC ref, uint32_t* px, const SrGeo* g, const SrRe
     for (int i = 0; i < n; ++i) ord[i] = i;
     for (int i = 1; i < n; ++i) { const int v = ord[i]; int j = i; while (j > 0 && r->n.earned[ord[j - 1]] < r->n.earned[v]) { ord[j] = ord[j - 1]; --j; } ord[j] = v; }
     const float top = r->n.earned[ord[0]] > 0.f ? r->n.earned[ord[0]] : 1.f, tot = r->earnedTotal > 0.f ? r->earnedTotal : 1.f;
-    const int y0 = 162, rh = 22, lx = SRX(40), bx = SRX(268), bwMax = SRX(170), vx = SRX(600);
+    const int y0 = 162, rh = 21,  /* human 2026-12-04: 21 (was 22) for the 25th source, Juggle Combos */ lx = SRX(40), bx = SRX(268), bwMax = SRX(170), vx = SRX(600);
     for (int i = 0; i < n; ++i) {
         const int c = ord[i], y = SRX(y0 + i * rh); const float v = r->n.earned[c] > 0.f ? r->n.earned[c] : 0.f; const int on = v >= 0.5f;
         SrText(ref, px, W, H, sm_pc_name[c], lx, y, SRX(16), FW_NORMAL, 0, 0, on ? SR_LABEL : 0x6A6E74u);

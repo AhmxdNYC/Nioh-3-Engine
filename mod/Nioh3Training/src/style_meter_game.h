@@ -21,6 +21,7 @@
 #include "style_tmtm.h"      // human 2026-11-26: crouch (TMTM) cancel count for the result card
 #include "style_jump.h"  // human 2026-11-28: jump grace / Jump Dodge! / air bonus
 #include "style_gap.h"   // human 2026-11-29: Gap Closer!
+#include "style_juggle.h"  // human 2026-12-04: Juggle Combo!
 #include "style_displace.h"  // human: Displacement! (avoid an attack with a move that repositions, then counter)
 #include "style_atlas_gen.h"
 #define COBJMACROS
@@ -46,7 +47,7 @@ static int g_cfg_bc = 1, g_cfg_bc_ms = SM_BC_MS, g_cfg_bc_nacts = 1; static floa
 static uint32_t g_cfg_bc_acts[SM_BC_ACTS] = {0x16DC};  // spear Bracing Breeze: the parry row (Tomoe log 2026-11-28: only ever after its stance 0x6338)
 static volatile LONG g_sm_plGuard;  // enemy hits that did Ki damage to the player since the last tick (SmKiEvent)
 static int g_sm_defNote; static char g_sm_defLbl[40];  // human 2026-11-28: defensive variety tier pop-up (set in SmFeed, shown with the other pop-ups)
-static SmCfg g_smc; static SmState g_sm; static SmDispCfg g_dpc; static SmJumpCfg g_jc; static SmJump g_jmp; static SmGapCfg g_gc; static SmGap g_gap; static volatile LONG g_sm_enemyMask;  // boss slots with a hit window open (SmCapture)
+static SmCfg g_smc; static SmState g_sm; static SmDispCfg g_dpc; static SmJumpCfg g_jc; static SmJump g_jmp; static SmGapCfg g_gc; static SmGap g_gap; static SmJugCfg g_jgc; static SmJug g_jug[N3T_SLOTS]; static volatile LONG g_sm_enemyMask;  // boss slots with a hit window open (SmCapture)
  static SRWLOCK g_sm_lock = SRWLOCK_INIT;
 #define SM_DEF_X 200  // default meter place (StyleMeterX / Y = -1), 1/1000 of the game window: top left
 #define SM_DEF_Y 270
@@ -424,9 +425,17 @@ static void SmReadIni(const char* ini, int reset) {
     if (gc.farCm < 0) gc.farCm = 0; if (gc.closedCm < 0) gc.closedCm = 0; if (gc.ms < 0) gc.ms = 0; if (gc.followMs < 0) gc.followMs = 0; if (gc.pct < 100) gc.pct = 100; if (gc.pct > 1000) gc.pct = 1000;
     Log("STYLE METER: Gap Closer! %s: an attack started %d cm or more from the boss lands (or the next attack within %d ms of its end), within %d ms, %d cm or more closer -> that move x%.2f",
         gc.on ? "on" : "off", gc.farCm, gc.followMs, gc.ms, gc.closedCm, gc.pct / 100.0);
+    SmJugCfg jg; SmJugCfgDefaults(&jg);  // human 2026-12-04: Juggle Combo! (style_juggle.h)
+    jg.pct = (int)GetPrivateProfileIntA("StyleMeter", "JugglePct", SM_JUG_PCT, ini);
+    jg.minCm = (int)GetPrivateProfileIntA("StyleMeter", "JuggleMinCm", SM_JUG_MIN_CM, ini);
+    jg.hits = (int)GetPrivateProfileIntA("StyleMeter", "JuggleHits", SM_JUG_HITS, ini);
+    jg.moves = (int)GetPrivateProfileIntA("StyleMeter", "JuggleMoves", SM_JUG_MOVES, ini);
+    SmJugCfgClamp(&jg);
+    Log("STYLE METER: Juggle Combo! %s: a human boss %d cm+ in the air hit %d+ times with %d+ different moves -> those moves x%.2f until it lands",
+        jg.pct > 100 ? "on" : "off", jg.minCm, jg.hits, jg.moves, jg.pct / 100.0);
     SmCfgClamp(&c);
     AcquireSRWLockExclusive(&g_sm_lock);
-    g_smc = c; g_dpc = dc; g_jc = jc; g_gc = gc;
+    g_smc = c; g_dpc = dc; g_jc = jc; g_gc = gc; g_jgc = jg;
     if (reset) SmReset(&g_sm);
     else if (g_sm.pts > g_smc.rankPts[g_sm.rank]) g_sm.pts = g_smc.rankPts[g_sm.rank];  // live re-read (#126804): keep the rank, cap the gauge
     ReleaseSRWLockExclusive(&g_sm_lock);
@@ -1291,6 +1300,22 @@ static void SmFeed(double gdt) {
     }
     g_sm.gapPct = pl ? SmGapPct(&g_gap, &g_gc, useKey) : 100;
     const int gapX2 = g_sm.gapPct > 100; const float gapE0 = g_sm.earned[SM_PC_GAP];
+    int jugStart = 0;  // human 2026-12-04: Juggle Combo! (style_juggle.h): per boss slot, before this tick's hits score
+    g_sm.jugglePct = 100;
+    for (int s = 0; s < N3T_SLOTS; ++s) {
+        float y = 0.f; int yOk = 0; const int valid = g_fp[s].valid && g_fp[s].a;
+        if (valid) { __try { y = *(volatile float*)(g_fp[s].a + 0x114); yOk = y == y && y > -1e7f && y < 1e7f; } __except (EXCEPTION_EXECUTE_HANDLER) { yOk = 0; } }
+        const int hitS = pl && s < 32 && ((bbPl >> s) & 1), human = valid && FmHumanBoss(g_fp[s].a, g_fp[s].chr);
+        const int was = g_jug[s].air; const float pk = g_jug[s].peak - g_jug[s].ground, gnd = g_jug[s].ground;
+        const int jr = SmJugStep(&g_jug[s], &g_jgc, g_sm_clock, dt, valid && yOk, human, y, hitS, act);
+        static int jgl;
+        if (jr == SM_JUG_AIR && jgl < 4000) { ++jgl; Log("STYLE JUGGLE: boss %c (%s) in the air: feet %.0f cm over its ground", 'A' + s, human ? "human" : "not human", y - g_jug[s].ground); }
+        if (jr == SM_JUG_LAND && was && jgl < 4000) { ++jgl; Log("STYLE JUGGLE: boss %c landed (peak %.0f cm, %d player hits, %d different moves in the air)", 'A' + s, pk, g_jug[s].hits, g_jug[s].nActs); }
+        if (jr == SM_JUG_START) { jugStart = 1; g_sm.juggles++; if (jgl < 4000) { ++jgl; Log("STYLE JUGGLE: boss %c Juggle Combo! (%d hits, %d different moves in the air, act %u) -> x%.2f until it lands", 'A' + s, g_jug[s].hits, g_jug[s].nActs, (unsigned)act, g_jgc.pct / 100.0); } }
+        if (hitS && human && !g_jug[s].air && jgl < 4000) { static int jpl; if (jpl++ < 300) { ++jgl; Log("STYLE JUGGLE probe: hit on human boss %c on the ground (feet %.0f, ground %.0f), act %u", 'A' + s, y, gnd, (unsigned)act); } }
+        if (hitS) { const int p = SmJugPct(&g_jug[s], &g_jgc); if (p > g_sm.jugglePct) g_sm.jugglePct = p; }
+    }
+    const float jugE0 = g_sm.earned[SM_PC_JUGGLE];
     for (LONG i = 0; i < hits && i < 64; ++i) ph += SmOnHitExL(&g_sm, &g_smc, g_sm_clock, act, useKey, startupF, landMs, ctr && run != ctrPaidRun);
     float pb = 0.f;  // blocked hits: BlockPct % of a hit of this move (no counter bonus: that is paid by a hit that lands)
     for (int i = 0; i < blocked && i < 64; ++i) pb += SmOnBlockedHitL(&g_sm, &g_smc, g_sm_clock, act, useKey, startupF, landMs, 0);
@@ -1371,6 +1396,7 @@ static void SmFeed(double gdt) {
         if (pgap > 0.f) { if (!g_gap.candPaid) g_sm.gapClosers++; SmGapPaid(&g_gap); }
     }
     g_sm.gapPct = 0;
+    const float pjug = g_sm.earned[SM_PC_JUGGLE] - jugE0; g_sm.jugglePct = 0;  // human 2026-12-04: Juggle Combo!'s extra this tick
     if (sty) ps = SmOnStyle(&g_sm, &g_smc, g_sm_clock);
     if (ki) pk = SmOnKiEx(&g_sm, &g_smc, g_sm_clock, kiPerf);
     float ppur = 0.f;
@@ -1573,6 +1599,7 @@ static void SmFeed(double gdt) {
         if (pjd > 0.f) { SmFxPop("Jump Dodge!", pjd); big += pjd; }  // human 2026-11-28
         if (pjx > 0.f) SmFxPop("Air x2!", pjx);
         if (pgap > 0.f) { SmFxPop("Gap Closer!", pgap); big += pgap; }  // human 2026-11-29
+        if (jugStart) { SmFxPop("Juggle Combo!", pjug); big += pjug; }  // human 2026-12-04: once, at its start (later juggling hits add silently)
         if (g_sm_defNote) { g_sm_defNote = 0; SmFxNote(g_sm_defLbl); }  // human 2026-11-28: defensive variety tier up
         if (pp > 0.f) { SmFxPop("Deflect!", pp); big += pp; }
         if (pb > 0.f) SmFxPop("Blocked", pb);  // human: a guarded hit (BlockPct % of the hit); plain hits have no pop-up, this one is shown so it is seen

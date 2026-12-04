@@ -6588,8 +6588,10 @@ N3T_API int Nioh3Training_AutoMoves(uint32_t chr, void* out, int cap, int abi) {
     return n;
 }
 #include "negki_meter_game.h"  // user #23400 negative Ki meter ([Practice] NegKiMeter, default 1)
+#include "boss_numbers_game.h"  // human 2026-12-03 boss HP / Ki numbers ([Practice] BossNumbers, default 0)
 #include "practice_freeze.h"
 #include "practice_freeze_game.h"  // user #22589: Practice freeze + frame advance (F9 / F6, Practice hub rows)
+#include "boss_hotkeys_game.h"  // human 2026-12-03: boss action keyboard shortcuts (Num 1..5, [Practice] BossKey*)
 #include "hazard_guard_game.h"
 #include "field_hold.h"
 // #89181: same-world field teleport. The stage can already be state 5 while the destination cell
@@ -6882,6 +6884,8 @@ static DWORD WINAPI Worker(LPVOID x) {
         g_cfg_fp = GetPrivateProfileIntA("Debug", "FrameProbe", 0, ini); if (g_cfg_fp || g_pst.v[PS_FRAME_METER] || g_pst.v[PS_PLAYER_METER] || g_pst.v[PS_KI_WINDOW]) FpInstall(); else Log("FRAMEPROBE off ([Debug] FrameProbe 0, [Practice] FrameMeter 0, PlayerFrameMeter 0, KiWindow 0)");  // user #22356
         FmLoadIni(ini);  // Practice frame meter
         SmLoadIni(ini);  // #126502 style meter
+        BnLoadIni(ini);  // human 2026-12-03 boss HP / Ki numbers
+        BhkLoadIni(ini);  // human 2026-12-03 boss action keyboard shortcuts
         NkmLoadIni(ini);  // user #23400 negative Ki meter
         FzLoadIni(ini);  // user #22589 Practice freeze keys
         { HANDLE t = CreateThread(0, 0, FzKeyThread, 0, 0, 0); if (t) CloseHandle(t); }
