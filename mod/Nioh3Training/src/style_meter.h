@@ -156,10 +156,10 @@
 // extra to SM_PC_VERS; losses to SM_PL_* (drain, hits taken, repetition). The hit path splits a hit into its base, the startup / slow-move
 // extra and the counter bonus.
 enum { SM_PC_HIT, SM_PC_STARTUP, SM_PC_COUNTER, SM_PC_BLOCK, SM_PC_DODGE, SM_PC_DEFLECT, SM_PC_DISPLACE, SM_PC_KI, SM_PC_MA, SM_PC_NIN,
-       SM_PC_SOUL, SM_PC_GS, SM_PC_SWAP, SM_PC_STYLE, SM_PC_BURST, SM_PC_COMBO, SM_PC_VARIETY, SM_PC_FLUX, SM_PC_GRAPPLE, SM_PC_BLOCKCTR, SM_PC_PURIFY, SM_PC_JUMP, SM_PC_GAP, SM_PC_VERS, SM_PC_N };  // SM_PC_JUMP / SM_PC_GAP: human 2026-11-29 (Jump Dodges were booked to Dodges; Gap Closer! extra)
+       SM_PC_SOUL, SM_PC_GS, SM_PC_SWAP, SM_PC_STYLE, SM_PC_BURST, SM_PC_COMBO, SM_PC_VARIETY, SM_PC_FLUX, SM_PC_GRAPPLE, SM_PC_BLOCKCTR, SM_PC_PURIFY, SM_PC_JUMP, SM_PC_GAP, SM_PC_JUGGLE, SM_PC_VERS, SM_PC_N };  // SM_PC_JUGGLE: human 2026-12-04 (Juggle Combo! extra)  // SM_PC_JUMP / SM_PC_GAP: human 2026-11-29 (Jump Dodges were booked to Dodges; Gap Closer! extra)
 static const char* const sm_pc_name[SM_PC_N] = {"Hits", "Slow / Startup Bonus", "Counters", "Blocked Hits", "Dodges", "Deflects", "Displacements",
        "Ki Pulses", "Martial Arts", "Ninjutsu", "Soul Cores", "Guardian Spirit", "Weapon Switches", "Style Switches", "Burst Breaks",
-       "Combo Milestones", "Variety Milestones", "Flux", "Grapples", "Block Counters", "Realms Purified", "Jump Dodges", "Gap Closers", "Versatility Bonus"};
+       "Combo Milestones", "Variety Milestones", "Flux", "Grapples", "Block Counters", "Realms Purified", "Jump Dodges", "Gap Closers", "Juggle Combos", "Versatility Bonus"};
 enum { SM_PL_NONE = -1, SM_PL_DRAIN, SM_PL_DAMAGE, SM_PL_LOOP, SM_PL_N };
 static const char* const sm_pl_name[SM_PL_N] = {"Meter Drain", "Hits Taken", "Repetition"};
 // pseudo move ids for non-hit moves (variety set only; real act ids are small)
@@ -281,6 +281,8 @@ typedef struct {
     uint32_t jumpDodges;    // human 2026-11-28: Jump Dodge! awards (also counted in dodges)
     int gapPct;             // human 2026-11-29: set by the glue around the move scoring: the Gap Closer! move (style_gap.h), 0/100 = none
     uint32_t gapClosers;    // ... Gap Closer! moves that scored (result card)
+    int jugglePct;          // human 2026-12-04: set by the glue around the move scoring: a Juggle Combo! runs on the boss hit (style_juggle.h), 0/100 = none
+    uint32_t juggles;       // ... Juggle Combo! starts (result card)
     double defT[SM_DEF_N]; int defHas;  // human 2026-11-28: game ms each defensive type last scored / bit = seen since the reset
     int defPctNow;          // set by the glue each tick (SmDefPct): the defensive variety % SmAdd applies
     float defPts;           // points the defensive variety multiplier added
@@ -384,6 +386,7 @@ static inline float SmAdd(SmState* s, const SmCfg* c, float pts, int cat) {
     if (s->jumpPct > 100 && SmJumpCat(cat)) pts = pts * (float)s->jumpPct / 100.f;  // human 2026-11-28: air move after a Jump Dodge!
     if (cat >= 0 && cat < SM_PC_N) s->earned[cat] += pts;
     if (s->gapPct > 100 && SmJumpCat(cat)) { const float x = pts * (float)(s->gapPct - 100) / 100.f; pts += x; s->earned[SM_PC_GAP] += x; }  // human 2026-11-29: Gap Closer! (extra booked to Gap Closers)
+    if (s->jugglePct > 100 && SmJumpCat(cat)) { const float x = pts * (float)(s->jugglePct - 100) / 100.f; pts += x; s->earned[SM_PC_JUGGLE] += x; }  // human 2026-12-04: Juggle Combo!
     const int vp = SmVersPct(s, c);
     if (vp > 0) { const float x = pts * (float)vp / 100.f; pts += x; s->versPts += x; s->earned[SM_PC_VERS] += x; }
     if (s->defPctNow > 0) { const float x = pts * (float)s->defPctNow / 100.f; pts += x; s->defPts += x; s->earned[SM_PC_VERS] += x; }  // human 2026-11-28

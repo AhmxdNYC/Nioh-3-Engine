@@ -621,6 +621,10 @@ std::atomic<int> g_lvSyncWant{-1};   // menu choice ([Rematch] LevelSync): 0 off
 std::atomic<bool> g_lvSyncOwn{false}; // a Boss Match the add-on started is live: keep the byte at the choice
 ULONGLONG g_lvSyncSwapAt = 0;        // in-place swap start (no mission state to follow): grace before the Training session shows live
 bool g_lvSyncWrote = false;          // we wrote a 1 during this match
+// human 2026-12-03: the row shows the match's real setting. LvSyncTick caches whether a mission is running (solo, not loading); then the row
+// shows the game's own flag (also when the game's replay menu set it), and A / Left / Right also apply the choice to the running mission.
+std::atomic<bool> g_lvMission{false}; // a mission runs, solo, not loading (LvSyncTick)
+std::atomic<int> g_lvApply{-1};       // menu toggle during a mission: value to write on the game thread (-1 none)
 uint64_t LvSyncAddr() {
     uint64_t g = 0, o = 0;
     if (!g_img.base || !Grva(0x4751848) || !Rd(g_img.base + Grva(0x4751848), g) || !g || !Rd(g + 8, o) || !o) return 0;
@@ -650,10 +654,13 @@ DWORD WINAPI LvSyncSaveThread(void* p) {
     return 0;
 }
 void LvSyncToggle(int dir) {  // menu: A flips, Right on, Left off; saved at once, applied by LvSyncTick
-    const int v = dir ? (dir > 0 ? 1 : 0) : !LvSyncWant();
+    const int game = !g_lvSyncOwn.load() && g_lvMission.load() ? LvSyncRead() : -1;  // human 2026-12-03: A flips what the row shows
+    const int v = dir ? (dir > 0 ? 1 : 0) : game >= 0 ? !game : !LvSyncWant();
     g_lvSyncWant.store(v);
     if (HANDLE h = CreateThread(nullptr, 0, LvSyncSaveThread, v ? (void*)1 : nullptr, 0, nullptr)) CloseHandle(h);
-    Log("Rematch: menu Level sync -> %s%s", v ? "ON" : "OFF", g_lvSyncOwn.load() ? " (Boss Match live: applies now)" : " (applies at the next Boss Match)");
+    const bool now = !g_lvSyncOwn.load() && g_lvMission.load();
+    if (now) g_lvApply.store(v);  // human 2026-12-03: the row is the running mission's setting, so the choice applies to it too
+    Log("Rematch: menu Level sync -> %s%s", v ? "ON" : "OFF", g_lvSyncOwn.load() || now ? " (match live: applies now)" : " (applies at the next Boss Match)");
 }
 void LvSyncBegin(const char* why) {  // game thread, right after the add-on's own request / in-place swap
     g_lvSyncOwn.store(true);
@@ -3384,6 +3391,12 @@ bool PracticeSessionLive();
 // Level sync upkeep (game thread, every 250 ms while an add-on Boss Match is live): keeps the byte at the menu choice, so a toggle in
 // the arena applies at once and a retry reload that cleared it gets it back. Ends with the match; a 1 we wrote outside a mission is reset.
 void LvSyncTick(const Snap& s, ULONGLONG t) {
+    {   // human 2026-12-03: the running mission (any start, also the game's replay menu) for the menu row; a toggle made in it is applied here
+        const bool mission = s.msOk && s.ms28 && !s.st[2] && s.onlineOk && !s.online;
+        g_lvMission.store(mission);
+        const int ap = g_lvApply.exchange(-1);
+        if (ap >= 0 && mission && !g_lvSyncOwn.load() && LvSyncRead() >= 0 && LvSyncRead() != ap) LvSyncWrite((uint8_t)ap, "menu, running mission");
+    }
     if (!g_lvSyncOwn.load()) return;
     static ULONGLONG nx = 0;
     if (t < nx) return;
@@ -3930,6 +3943,7 @@ int LeaveArena(const char* src) {
 constexpr int uFightOpts = 908, kItFightOpts = -50  /* -49 = kItLeaveArena */;
 int PstDarkRealmItem();  // practice_stats_menu.h: the Dark Realm row id, 0 when Training has no Practice stats
 int PstBossHasRealm();   // practice_stats_menu.h: 1 = a live boss has a Dark Realm in its action data (Training autobind)
+int PstDarkNowItem();    // practice_stats_menu.h: 'Enter Dark Realm now' row id, 0 = Training too old (human 2026-12-03)
 // TASK #163556 (human #163541/#156988): the Dark Realm row only for a boss that has one. Same data rule as Training's fight-time
 // check (its own action data, actionsets column 5): the catalogue row's flag from boss_realm_gen.h, or the live boss of a running fight.
 int RowRealmItem(int row) {
@@ -3941,7 +3955,7 @@ int FightRealmItem() {
     return g_fightRow >= 0 && PstBossHasRealm() == 1 ? PstDarkRealmItem() : 0;
 }
 template <class Add> void AddBossFightItems(Add&& add) {  // shared by Boss Rematch, Boss fight settings and the Rematch Return gate
-    if (const int dr = FightRealmItem()) add(dr);  // human #156969/#156988: Dark Realm whole fight, only while the fight's boss has one
+    if (const int dr = FightRealmItem()) { if (g_fightRow >= 0 && PstBossHasRealm() == 1) if (const int dn = PstDarkNowItem()) add(dn); add(dr); }  // human #156969/#156988: Dark Realm whole fight, only while the fight's boss has one; human 2026-12-03: Enter now while it is live
     if (TrainingExport("Nioh3Training_SetDeathCfg")) { add(kItDeathCut); add(kItDeathBlow); add(kItDeathLoot); }
     /* #13229: auto retry always on, row removed */
     if (LvSyncSupported()) add(kItLevelSync);
@@ -5886,6 +5900,10 @@ int UiFill(UiRow* rows, int cap, char* footer, size_t nf) {
         else if (it[i] == kItLevelSync) {
             const bool on = LvSyncWant() != 0;
             const int cur = g_lvSyncOwn.load() ? LvSyncRead() : -1;
+            const int game = !g_lvSyncOwn.load() && g_lvMission.load() ? LvSyncRead() : -1;  // human 2026-12-03: the running mission's real setting
+            if (game >= 0)
+                add(sel ? cWhite : cGray, sel, "%s %-24s %s   A / Left / Right   (this mission)", mk, "Level sync:", game ? "ON" : "OFF");
+            else
             add(sel ? cWhite : cGray, sel, "%s %-24s %s   A / Left / Right%s", mk, "Level sync:", on ? "ON" : "OFF",
                 cur < 0 ? "" : cur == (int)on ? "   (active now)" : "   (applying...)");
         }
@@ -6193,7 +6211,7 @@ int UiFill(UiRow* rows, int cap, char* footer, size_t nf) {
         else if (item == kItReturnHome && NativeGateMission()) snprintf(footer, nf, "Return to where you entered this Boss Match.");
         else if (item == kItReturnHome) snprintf(footer, nf, "Ends the arena session (boss removed) and puts you back where you stood before it started, in that world. Works after a kill, with no boss, or mid-switch.");
         else if (item == kItAutoRetry) snprintf(footer, nf, "Training and arena Boss Matches retry in place after defeat. Auto retry is always enabled.");
-        else if (item == kItLevelSync) snprintf(footer, nf, "Boss Matches: start with the game's level sync, like the replay menu's level sync option. Changing it in the arena applies at once. Saved.");
+        else if (item == kItLevelSync) snprintf(footer, nf, "Shows the running mission's real level sync (also when set in the game's replay menu); changing it applies at once. Boss Matches start with this choice. Saved.");
         else if (item == kItNoFin) snprintf(footer, nf, "Training / spawned Boss Matches: block grapples during Ki break. At zero HP, keep attacking until the combo timeout expires. Boss Matches start this OFF.");
         else if (item == kItFinT) snprintf(footer, nf, "Death animation / Boss loot: kill when the first final-blow animation ends, or after this timeout. Left / Right: 0.5 s. Saved.");
         else if (item == kItHp0W) snprintf(footer, nf, "With No grapple ON, a zero-HP boss dies after this long without a hit. Left / Right: 0.1 s. Shared by Training and spawned Boss Matches. Saved.");

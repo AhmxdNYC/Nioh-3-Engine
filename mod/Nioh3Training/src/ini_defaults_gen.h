@@ -2,7 +2,7 @@
 // TASK #142228: keys whose shipped default changed or that a release did not ship (mod/shared/ini_defaults.h moves them forward).
 #pragma once
 #include "../../shared/ini_defaults.h"
-#define INI_DEFAULTS_REV 10872  /* MOD_VERSION of the source this table was built from */
+#define INI_DEFAULTS_REV 10873  /* MOD_VERSION of the source this table was built from */
 static const IniDefHist kIniDefH0[] = {{10800, 0}, {10805, L"1"}};
 static const IniDefHist kIniDefH1[] = {{10800, 0}, {10870, L"1"}};
 static const IniDefHist kIniDefH2[] = {{10800, 0}, {10835, L"0"}};
@@ -179,6 +179,22 @@ static const IniDefHist kIniDefH172[] = {{10800, 0}, {10870, L"0"}};
 static const IniDefHist kIniDefH173[] = {{10800, 0}, {10870, L"0"}};
 static const IniDefHist kIniDefH174[] = {{10800, 0}, {10870, L"1"}};
 static const IniDefHist kIniDefH175[] = {{10800, 0}, {10870, L"0"}};
+static const IniDefHist kIniDefH176[] = {{10800, 0}, {10873, L"0"}};
+static const IniDefHist kIniDefH177[] = {{10800, 0}, {10873, L"672"}};
+static const IniDefHist kIniDefH178[] = {{10800, 0}, {10873, L"66"}};
+static const IniDefHist kIniDefH179[] = {{10800, 0}, {10873, L"1"}};
+static const IniDefHist kIniDefH180[] = {{10800, 0}, {10873, L"50"}};
+static const IniDefHist kIniDefH181[] = {{10800, 0}, {10873, L"49"}};
+static const IniDefHist kIniDefH182[] = {{10800, 0}, {10873, L"51"}};
+static const IniDefHist kIniDefH183[] = {{10800, 0}, {10873, L"52"}};
+static const IniDefHist kIniDefH184[] = {{10800, 0}, {10873, L"53"}};
+static const IniDefHist kIniDefH185[] = {{10800, 0}, {10873, L"54"}};
+static const IniDefHist kIniDefH186[] = {{10800, 0}, {10873, L"55"}};
+static const IniDefHist kIniDefH187[] = {{10800, 0}, {10873, L"56"}};
+static const IniDefHist kIniDefH188[] = {{10800, 0}, {10873, L"120"}};
+static const IniDefHist kIniDefH189[] = {{10800, 0}, {10873, L"60"}};
+static const IniDefHist kIniDefH190[] = {{10800, 0}, {10873, L"2"}};
+static const IniDefHist kIniDefH191[] = {{10800, 0}, {10873, L"2"}};
 static const IniDefKey kIniDefaults[] = {
     {L"ArenaSwap", L"EntryLoadScreen", L"1", kIniDefH0, 2},
     {L"Summon", L"TokoyamiLog", L"1", kIniDefH1, 2},
@@ -356,5 +372,21 @@ static const IniDefKey kIniDefaults[] = {
     {L"BossInsert", L"CollProbe", L"0", kIniDefH173, 2},
     {L"BossInsert", L"WallRelease", L"1", kIniDefH174, 2},
     {L"BossInsert", L"TwoBars", L"0", kIniDefH175, 2},
+    {L"Practice", L"BossNumbers", L"0", kIniDefH176, 2},
+    {L"Practice", L"BossNumbersX", L"672", kIniDefH177, 2},
+    {L"Practice", L"BossNumbersY", L"66", kIniDefH178, 2},
+    {L"Practice", L"BossHotkeys", L"1", kIniDefH179, 2},
+    {L"Practice", L"BossKeyRepeat", L"50", kIniDefH180, 2},
+    {L"Practice", L"BossKeyStill", L"49", kIniDefH181, 2},
+    {L"Practice", L"BossKeyKiBreak", L"51", kIniDefH182, 2},
+    {L"Practice", L"BossKeyInfHp", L"52", kIniDefH183, 2},
+    {L"Practice", L"BossKeyInfKi", L"53", kIniDefH184, 2},
+    {L"Practice", L"BossKeyThirdHp", L"54", kIniDefH185, 2},
+    {L"Practice", L"BossKeyDarkNow", L"55", kIniDefH186, 2},
+    {L"Practice", L"BossKeyDarkKeep", L"56", kIniDefH187, 2},
+    {L"StyleMeter", L"JugglePct", L"120", kIniDefH188, 2},
+    {L"StyleMeter", L"JuggleMinCm", L"60", kIniDefH189, 2},
+    {L"StyleMeter", L"JuggleHits", L"2", kIniDefH190, 2},
+    {L"StyleMeter", L"JuggleMoves", L"2", kIniDefH191, 2},
 };
-#define INI_DEFAULTS_N 176
+#define INI_DEFAULTS_N 192

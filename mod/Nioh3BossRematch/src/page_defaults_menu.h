@@ -50,7 +50,7 @@ bool ResetPageDefaults() {
     }
     else if (page == uBossKi) {  // TASK #137249: the boss stat rows that were on Boss health and Ki
         const int ids[] = {PS_DMG_TAKEN,PS_BOSS_KI_DRAIN,PS_ONE_HIT_KI,PS_HOLD_KI_BREAK,PS_HOLD_KI_V2,
-                           PS_KI_FLOOR,PS_KI_LOG,PS_NEG_KI_METER,PS_BOSS_SPEED};
+                           PS_KI_FLOOR,PS_KI_LOG,PS_NEG_KI_METER,PS_BOSS_NUMBERS,PS_BOSS_SPEED};
         ok = ResetPracticeStats(ids);
     }
 #if BR_SOULCORE

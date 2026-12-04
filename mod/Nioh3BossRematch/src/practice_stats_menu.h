@@ -13,10 +13,11 @@ constexpr int kItPstFreeze = kItPstBase + 0x81;  // user #22589: 'Freeze fight' 
 constexpr int kItPstStep = kItPstBase + 0x82;    // user #22589: 'Step 1 frame' action row
 constexpr int kItPstAllRows = kItPstBase + 0x83;  // human #38180: master for the frame-meter rows (boss / player / i-frames)
 constexpr int kItPstAllKeys = kItPstBase + 0x84;  // human #38180: master for the KEY (legend) and every KEY entry group
+constexpr int kItPstDarkNow = kItPstBase + 0x85;  // human 2026-12-03: 'Enter Dark Realm now' action row (Nioh3Training_DarkRealmEnterNow)
 // human #126804 Style meter rows (Player page): Nioh3Training_StyleGet / _StyleSet, what 0 on/off, 1 rank size %, 2 drain speed %, 3 drain delay ms.
 constexpr int kItStyBase = kItPstBase + 0x90, kStyN = 26;  // human 2026-11-26: 25 = show the meter (card only when OFF); 24 = boss fight result card; human #129172: 23 = always on; human #128855: 20..22 = X, Y, opacity;  // #127075: 4 = Perfect Ki bonus; human #127379: 5..19 full control (see kSty)
 bool IsStyItem(int item) { return item >= kItStyBase && item < kItStyBase + kStyN; }
-bool IsPstItem(int item) { return IsStyItem(item) || (item >= kItPstBase && item < kItPstBase + PS_N) || item == kItPstResetFight || item == kItPstFreeze || item == kItPstStep || item == kItPstAllRows || item == kItPstAllKeys; }
+bool IsPstItem(int item) { return IsStyItem(item) || (item >= kItPstBase && item < kItPstBase + PS_N) || item == kItPstResetFight || item == kItPstFreeze || item == kItPstStep || item == kItPstAllRows || item == kItPstAllKeys || item == kItPstDarkNow; }
 // the settings each master covers; value 1 = all ON, 0 = all OFF, 2 = mixed, -1 = Nioh3Training too old
 constexpr int kPstRowSet[] = {PS_FRAME_METER, PS_PLAYER_METER, PS_FRAME_PROW, PS_FRAME_IFR};
 constexpr int kPstKeySet[] = {PS_FRAME_LEGEND, PS_KEY_STARTUP, PS_KEY_ACTIVE, PS_KEY_RECOVERY, PS_KEY_UNBLOCK, PS_KEY_GRAB, PS_KEY_OTHER, PS_KEY_TIMING, PS_KEY_KI, PS_KEY_IFR};
@@ -140,13 +141,25 @@ void PstResetFight() {
 int PstDarkRealmItem() { return PstAvailable() ? kItPstBase + PS_DARK_REALM : 0; }  // human #156969/#156988 (Boss Match fight options + Training boss page)
 // human #156988: the Training row only for a boss that has a Dark Realm (Training reads it from the boss's own action data; older Training: hidden)
 int PstBossHasRealm() { using F = int (*)(); const auto f = (F)TrainingExport("Nioh3Training_BossHasRealm"); return f ? f() : -1; }
-template <class Add> void PstAddBossRows(Add&& add) { if (PstAvailable()) { if (PstBossHasRealm() == 1) add(kItPstBase + PS_DARK_REALM); add(kItPstBase + PS_DMG_TAKEN); add(kItPstBase + PS_BOSS_KI_DRAIN); add(kItPstBase + PS_ONE_HIT_KI); add(kItPstBase + PS_HOLD_KI_BREAK); add(kItPstBase + PS_HOLD_KI_V2); add(kItPstBase + PS_KI_FLOOR); add(kItPstBase + PS_KI_LOG); add(kItPstBase + PS_NEG_KI_METER); add(kItPstBase + PS_BOSS_SPEED); } }
+// human 2026-12-03: 'Enter Dark Realm now' row id (0 = Training too old), shown next to the Dark Realm toggle
+int PstDarkNowItem() { return PstAvailable() && TrainingExport("Nioh3Training_DarkRealmEnterNow") ? kItPstDarkNow : 0; }
+void PstDarkRealmNow() {
+    using F = int (*)(); const auto f = (F)TrainingExport("Nioh3Training_DarkRealmEnterNow");
+    const int rc = f ? f() : -2;
+    Log("Rematch: menu Enter Dark Realm now -> %d", rc);
+    if (rc == -2) snprintf(g_msg, sizeof g_msg, "Needs a newer Nioh3Training.asi.");
+    else if (rc == 1) { snprintf(g_msg, sizeof g_msg, "Dark Realm: the boss enters it now (its own Dark Realm start). It ends the normal way unless 'Dark Realm whole fight' is ON."); ToastF(cGreen, 2000, "Dark Realm now."); }
+    else if (rc == 0) snprintf(g_msg, sizeof g_msg, "This boss has no Dark Realm.");
+    else snprintf(g_msg, sizeof g_msg, "No live boss: start the fight first.");
+}
+template <class Add> void PstAddBossRows(Add&& add) { if (PstAvailable()) { if (PstBossHasRealm() == 1) { if (const int dn = PstDarkNowItem()) add(dn); add(kItPstBase + PS_DARK_REALM); } add(kItPstBase + PS_DMG_TAKEN); add(kItPstBase + PS_BOSS_KI_DRAIN); add(kItPstBase + PS_ONE_HIT_KI); add(kItPstBase + PS_HOLD_KI_BREAK); add(kItPstBase + PS_HOLD_KI_V2); add(kItPstBase + PS_KI_FLOOR); add(kItPstBase + PS_KI_LOG); add(kItPstBase + PS_NEG_KI_METER); if (PstGet(PS_BOSS_NUMBERS) >= 0) add(kItPstBase + PS_BOSS_NUMBERS); add(kItPstBase + PS_BOSS_SPEED); } }
 int PstMasterState(const int* set, int n) {
     int on = 0, off = 0;
     for (int i = 0; i < n; ++i) { const int v = PstGet(set[i]); if (v < 0) return -1; (v ? on : off)++; }
     return !off ? 1 : !on ? 0 : 2;
 }
 const char* PstLabel(int what) {
+    if (what == PS_BOSS_NUMBERS) return "Boss HP / Ki numbers:";  // human 2026-12-03 (past the key table)
     if (what == PS_PLAYER_INF_SOUL) return "Infinite soul cores:";  // pc #57367 (before the PS_KEY_STARTUP.. table: it is past that range)
     if (what == PS_DARK_REALM) return "Dark Realm whole fight:";  // human #156969/#156988
     if (what == PS_FRAME_SIZE) return "Ring size:";
@@ -187,6 +200,7 @@ bool PstChange(int item, int dir) {
         return true;
     }
     if (item == kItPstResetFight) { if (!dir) PstResetFight(); return true; }  // action row: Left / Right do nothing
+    if (item == kItPstDarkNow) { if (!dir) PstDarkRealmNow(); return true; }  // human 2026-12-03, action row
     if (item == kItPstFreeze || item == kItPstStep) {  // user #22589
         char kf[16], ks[16]; PfzKey(0, kf, sizeof kf); PfzKey(1, ks, sizeof ks);
         const int op = item == kItPstStep ? (dir ? -9 : 2) : dir > 0 ? 1 : dir < 0 ? 0 : -1;
@@ -207,7 +221,8 @@ bool PstChange(int item, int dir) {
     const int v = PstSet(what, want);
     char t[24]; PstValueText(what, v, t, sizeof t);
     Log("Rematch: menu Practice %s -> %d (#22389)", PstLabel(what), v);
-    if (what == PS_PLAYER_INF_SOUL) snprintf(g_msg, sizeof g_msg, v ? "Infinite soul cores ON: soul-core uses are not used up, anywhere. Saved." : "Infinite soul cores OFF: normal uses. Saved.");
+    if (what == PS_BOSS_NUMBERS) snprintf(g_msg, sizeof g_msg, "%s", v ? "Boss HP / Ki numbers ON: each spawned boss's HP and Ki are shown as numbers right of its bars. Close the menu to view. Saved." : "Boss HP / Ki numbers OFF. Saved.");
+    else if (what == PS_PLAYER_INF_SOUL) snprintf(g_msg, sizeof g_msg, v ? "Infinite soul cores ON: soul-core uses are not used up, anywhere. Saved." : "Infinite soul cores OFF: normal uses. Saved.");
     else if (what == PS_FRAME_PROW || what == PS_FRAME_IFR || (what >= PS_KEY_STARTUP && what <= PS_KEY_IFR) || what == PS_FRAME_STYLE || what == PS_FRAME_SIZE) snprintf(g_msg, sizeof g_msg, "%s %s. Saved.", PstLabel(what), t);  // GH #186: Soul core damage (36) gets its own message below
     else if (what == PS_PLAYER_METER) snprintf(g_msg, sizeof g_msg, v ? "Player frame meter ON: show player timing in the selected Row or Ring style. Close the menu to view. Saved." : "Player frame meter OFF. Saved.");
     else if (what == PS_FRAME_METER) snprintf(g_msg, sizeof g_msg, v ? "Frame meter ON: show the first spawned boss in the selected Row or Ring style. Close the menu to view. Saved." : "Frame meter OFF. Saved.");
@@ -247,6 +262,7 @@ bool PstRowText(int item, bool sel, const char* mk, char* buf, size_t n, uint32_
         return true;
     }
     if (item == kItPstResetFight) { snprintf(buf, n, "%s Reset fight   A: refill and return to start", mk); *color = sel ? cWhite : cGreen; return true; }
+    if (item == kItPstDarkNow) { snprintf(buf, n, "%s Enter Dark Realm now   A", mk); *color = sel ? cWhite : cGreen; return true; }  // human 2026-12-03
     if (item == kItPstFreeze || item == kItPstStep) {  // user #22589
         const int r = PfzCall(3); char kf[16], ks[16]; PfzKey(0, kf, sizeof kf); PfzKey(1, ks, sizeof ks);
         if (item == kItPstFreeze) snprintf(buf, n, "%s %-22s %s   A / Left / Right  (%s)", mk, "Freeze fight:", r < 0 ? "?" : (r & 1) ? "FROZEN" : (r & 2) ? "freezing..." : "OFF", kf);
@@ -280,6 +296,7 @@ const char* PstFooter(int item) {
     if (item - kItPstBase == PS_FRAME_IFR) return "Show a separate gold lane for player invincibility frames. Requires Player frame meter ON. Row and Ring styles. Saved.";
     if (item - kItPstBase >= PS_KEY_STARTUP && item - kItPstBase <= PS_KEY_IFR) return "Show or hide this legend entry. Meter colors stay unchanged. Applies to Row and Ring styles. Saved.";
     if (item == kItPstResetFight) return "Training / spawned Boss Matches: refill player and boss HP/Ki and reset boss positions. You return to the session start if one is recorded.";
+    if (item == kItPstDarkNow) return "The boss enters its Dark Realm right away, using its own Dark Realm start. It ends the normal way; turn on 'Dark Realm whole fight' to keep it.";
     switch (item - kItPstBase) {
     case PS_FRAME_STYLE: return "Choose straight rows or concentric rings. Each lane keeps its own visibility switch. Display only. Saved.";
     case PS_FRAME_SIZE: return "Ring size: Small, Medium, or Large. Applies only to Ring style; timing and lane settings stay the same. Saved.";
@@ -296,6 +313,7 @@ const char* PstFooter(int item) {
     case PS_HOLD_KI_BREAK: return "All spawned bosses: hold an existing Ki break and stop attacks until OFF or death. A grapple can end the break. Does not cause a break. Saved for Training; not applied during Boss Matches.";
     case PS_HOLD_KI_V2: return "Experimental hold method. Requires Hold Ki break ON; keeps Ki at the negative floor and blocks regeneration. OFF uses the timer hold. All spawned bosses. Saved for Training; not applied during Boss Matches.";
     case PS_KI_FLOOR: return "All spawned bosses: negative Ki limit. 100% = normal depth; 0% = no negative Ki; larger values allow deeper breaks. Experimental. Saved for Training; not applied during Boss Matches.";
+    case PS_BOSS_NUMBERS: return "Show each spawned boss's HP and Ki as numbers right of its bars (Training / Boss Matches). Display only; OFF by default. Position: [Practice] BossNumbersX / BossNumbersY in Nioh3Training.ini. Saved.";
     case PS_NEG_KI_METER: return "Show negative Ki below spawned bosses' Ki bars. Appears only below zero; shows current Ki, reserve, and floor. Display only; OFF by default. Saved.";
     case PS_KI_LOG: return "Write spawned bosses' Ki-break details to Nioh3Training.log every 0.1 s and on hits. Diagnostic only; does not change the fight. Saved.";
     case PS_PLAYER_INF_SOUL: return "Soul cores (d-pad) are not used up: each use is put back right after the throw. Works everywhere, for testing. Other items are not touched. Saved.";
