@@ -15,7 +15,7 @@ constexpr int kItPstAllRows = kItPstBase + 0x83;  // human #38180: master for th
 constexpr int kItPstAllKeys = kItPstBase + 0x84;  // human #38180: master for the KEY (legend) and every KEY entry group
 constexpr int kItPstDarkNow = kItPstBase + 0x85;  // human 2026-12-03: 'Enter Dark Realm now' action row (Nioh3Training_DarkRealmEnterNow)
 // human #126804 Style meter rows (Player page): Nioh3Training_StyleGet / _StyleSet, what 0 on/off, 1 rank size %, 2 drain speed %, 3 drain delay ms.
-constexpr int kItStyBase = kItPstBase + 0x90, kStyN = 26;  // human 2026-11-26: 25 = show the meter (card only when OFF); 24 = boss fight result card; human #129172: 23 = always on; human #128855: 20..22 = X, Y, opacity;  // #127075: 4 = Perfect Ki bonus; human #127379: 5..19 full control (see kSty)
+constexpr int kItStyBase = kItPstBase + 0x90, kStyN = 27;  // human 2026-12-04: 26 = classic rank colours; human 2026-11-26: 25 = show the meter (card only when OFF); 24 = boss fight result card; human #129172: 23 = always on; human #128855: 20..22 = X, Y, opacity;  // #127075: 4 = Perfect Ki bonus; human #127379: 5..19 full control (see kSty)
 bool IsStyItem(int item) { return item >= kItStyBase && item < kItStyBase + kStyN; }
 bool IsPstItem(int item) { return IsStyItem(item) || (item >= kItPstBase && item < kItPstBase + PS_N) || item == kItPstResetFight || item == kItPstFreeze || item == kItPstStep || item == kItPstAllRows || item == kItPstAllKeys || item == kItPstDarkNow; }
 // the settings each master covers; value 1 = all ON, 0 = all OFF, 2 = mixed, -1 = Nioh3Training too old
@@ -71,6 +71,7 @@ const StyRow kSty[kStyN] = {
     {"Style meter always on:", 0, 0, {}, "ON = the meter stays on screen all the time (rank D, empty bar when idle). OFF = it shows only while you fight. Applies at once. Saved."},  // human #129172
     {"Boss fight result card:", 1, 0, {}, "ON = when a boss dies, a card shows your average style rank for the fight (first hit on the boss to its death) and what you used, until you press A or Enter. Needs the style meter ON. Fight length is never scored. Saved."},
     {"Show style meter:", 1, 0, {}, "OFF = no style meter on screen during fights (no pop-ups or combo counter), but your play is still scored and the boss fight result card still shows at the end. Needs the style meter ON. Saved."},  // human 2026-11-26
+    {"Classic rank colors:", 0, 0, {}, "OFF = ranks in Nioh's gear rarity colours (C Common white, B Uncommon yellow, A Rare blue, S Exotic purple, SS Divine green, SSS Ethereal red). ON = the old colours (bronze, silver, gold, platinum, pearl, rainbow). Meter and result card. Applies at once. Saved."},  // human 2026-12-04 index 26
 };
 const char* StyLabel(int what) { return kSty[what].label; }
 int StyDefault(int what) { return kSty[what].def; }
@@ -102,6 +103,7 @@ bool StyChange(int item, int dir) {
     Log("Rematch: menu %s -> %d (#126804)", StyLabel(what), v);
     if (what == 0) snprintf(g_msg, sizeof g_msg, v ? "Style meter ON: rank D to SSS for landed hits, Ki pulses after a hit and clean dodges, shown in any fight. Saved." : "Style meter OFF. Saved.");
     else if (what == 25) snprintf(g_msg, sizeof g_msg, v ? "Style meter shown on screen. Saved." : "Style meter hidden: still scored, the boss fight result card still shows. Saved.");
+    else if (what == 26) snprintf(g_msg, sizeof g_msg, v ? "Classic rank colors: bronze, silver, gold, platinum, pearl, rainbow. Saved." : "Nioh gear rank colors: Common, Uncommon, Rare, Exotic, Divine, Ethereal. Saved.");
     else snprintf(g_msg, sizeof g_msg, "%s %s. Applies now. Saved. Tell us what feels right with Report a problem.", StyLabel(what), t);
     return true;
 }
