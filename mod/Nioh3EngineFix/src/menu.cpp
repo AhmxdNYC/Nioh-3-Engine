@@ -3198,6 +3198,8 @@ const uint8_t kInputBlockAddBytes[] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x4C,
 const uint8_t kKeyGateBytes[] = {0x48, 0x8B, 0x81, 0xF8, 0x00, 0x00, 0x00, 0x48, 0x8B, 0xF9, 0x48, 0x39, 0x81, 0xF0, 0x00, 0x00, 0x00};
 bool g_blkProbeOk = false;
 menurepeat::MenuBlockSeen g_blkSeen;  // #168467: the open menu has put an entry in the list (an empty list means closing only then)
+bool g_blkStickType = false;  // #196 an entry of type 6 (map) is in the list: the left stick goes to the game
+int g_blkStickLogs = 0;
 long long g_blkCount = -1;  // entries in the list at the last poll; -1 = unreadable (the stick gate then falls back to the menu signal)
 uint8_t** g_inputMgrGlobal = nullptr;
 uint64_t g_blkLastSig = ~0ull;
@@ -3220,9 +3222,10 @@ bool InitInputBlockProbe() {
 
 void ReadInputBlocks() {
     g_blkCount = -1;
-    if (!g_blkProbeOk) return;
+    if (!g_blkProbeOk) { g_blkStickType = false; return; }
     uint32_t e[12] = {};
     long long n = -1;
+    bool stickType = false;
     __try {
         uint8_t* mgr = *g_inputMgrGlobal;
         if (mgr) {
@@ -3230,13 +3233,30 @@ void ReadInputBlocks() {
             const uint8_t* en = *reinterpret_cast<uint8_t**>(mgr + 0x5D8);
             n = (b && en >= b) ? (en - b) / 8 : 0;
             for (long long i = 0; i < n && i < 6; ++i) memcpy(&e[i * 2], b + i * 8, 8);
+            for (long long i = 0; i < n && i < 256 && !stickType; ++i) {  // #196 every entry, not only the 6 logged
+                uint32_t pair[2];
+                memcpy(pair, b + i * 8, 8);
+                stickType = menurepeat::InputBlocksHaveType(pair, 1, menurepeat::kInputBlockStickType);
+            }
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         g_blkProbeOk = false;
+        g_blkStickType = false;
         MLOG("game input-block list unreadable (fault: off, stick D-pad gate falls back to the menu signal)");
         return;
     }
     g_blkCount = n;
+    if (stickType != g_blkStickType) {
+        g_blkStickType = stickType;
+        if (g_blkStickLogs < 200) {
+            if (stickType) {
+                MLOG("left stick passed through (input block type %u)", menurepeat::kInputBlockStickType);
+                MLOG("left stick D-pad pulses off (input block type %u)", menurepeat::kInputBlockStickType);
+            }
+            else MLOG("left stick pass-through ended (no input block type %u)", menurepeat::kInputBlockStickType);
+        }
+        ++g_blkStickLogs;
+    }
     if (g_blkLogs >= 600) return;
     uint64_t sig = static_cast<uint64_t>(n) * 0x9E3779B97F4A7C15ull;
     for (int i = 0; i < 12; ++i) sig = (sig ^ e[i]) * 0x100000001B3ull;
@@ -3358,9 +3378,9 @@ void PauseDetect(ULONGLONG t) {
     const bool ctlShown = g_ctlDeb.Update(ctlNow, t);
     g_ctlOff = ctlShown ? 1 : 0;
     g_gameMenuOpen = (g_menuShown || g_stopPaused || ctlShown) ? 1 : 0;
-    g_gameMenuLive = menurepeat::StickPulseLive(menuNow, g_blkCount, g_blkSeen.Update(menuNow, g_blkCount), g_stopPaused, ctlNow) ? 1 : 0;  // #192 stick D-pad pulses stop the moment the field takes the pad
+    g_gameMenuLive = menurepeat::StickPulseLive(menuNow, g_blkCount, g_blkSeen.Update(menuNow, g_blkCount), g_stopPaused, ctlNow, g_blkStickType) ? 1 : 0;  // #192 stick D-pad pulses stop the moment the field takes the pad
     g_ovMenuGate = (g_menuShown || ctlShown) ? 1 : 0;  // #156832: a stop flag alone is not a menu (Practice freeze F9 raises 58B too)  // #137071 hold-repeat gate (pad thread)
-    g_gameMenuStick = menurepeat::StickHeldBack(g_menuShown, g_stopPaused) ? 1 : 0;  // #140978 left stick centred for the game (pad thread)
+    g_gameMenuStick = menurepeat::StickHeldBack(g_menuShown, g_stopPaused, g_blkStickType) ? 1 : 0;  // #140978 / #196 left stick centred for the game (pad thread)
     {   // #183: the report snapshot shows which game signal holds the gate (the change lines above are capped at 200 per session)
         static int lastGate = -1;
         static uint32_t lastAgg = 0xFFFFFFFFu;

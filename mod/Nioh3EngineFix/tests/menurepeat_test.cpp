@@ -180,6 +180,28 @@ int main() {
         CHECK(!StickHeldBack(false, true));   // stop flags only
         CHECK(!StickHeldBack(false, false));  // gameplay, or control-off only (shrine / blacksmith: the game takes control itself)
     }
+    {   // #196 the BACK map (input block type 6) keeps its analog stick; the Start menu (type 3 only) still holds it back
+        const uint32_t start[] = {0x2E, 3};
+        const uint32_t map[] = {0x2E, 3, 0x42, 6};
+        const uint32_t idSix[] = {6, 3};  // a screen id of 6 is not a type
+        CHECK(!InputBlocksHaveType(start, 1, kInputBlockStickType));
+        CHECK(InputBlocksHaveType(map, 2, kInputBlockStickType));
+        CHECK(!InputBlocksHaveType(map, 1, kInputBlockStickType));  // only the entries in the list count
+        CHECK(!InputBlocksHaveType(idSix, 1, kInputBlockStickType));
+        CHECK(!InputBlocksHaveType(nullptr, 3, kInputBlockStickType));
+        CHECK(StickHeldBack(true, false, InputBlocksHaveType(start, 1, kInputBlockStickType)));   // Start: character must not walk
+        CHECK(!StickHeldBack(true, false, InputBlocksHaveType(map, 2, kInputBlockStickType)));    // map: stick pans
+        CHECK(!StickHeldBack(false, false, true));
+        // pulses: map (type 6) none, whatever the other signals say; Start (2E/3 only) as before
+        const bool m6 = InputBlocksHaveType(map, 2, kInputBlockStickType), s6 = InputBlocksHaveType(start, 1, kInputBlockStickType);
+        CHECK(!StickPulseLive(true, 2, true, false, false, m6));
+        CHECK(!StickPulseLive(true, 2, true, true, true, m6));
+        CHECK(StickPulseLive(true, 1, true, false, false, s6));
+        CHECK(!StickPulseLive(true, 0, true, false, false, s6));   // #192 closing gap unchanged
+        CHECK(StickPulseLive(true, 0, false, false, false, s6));   // #168467 menus without an entry unchanged
+        CHECK(!StickHeldBack(true, false, m6) && !StickPulseLive(true, 2, true, false, false, m6));  // map: stick to the game, no pulse
+        CHECK(StickHeldBack(true, false, s6) && StickPulseLive(true, 1, true, false, false, s6));    // Start: hold-back + pulses
+    }
     {   // #192 leaving a game menu with the left stick held: no D-pad pulse after the game's menu signal drops (the gate's
         // 150 ms Debounce tail still reports the menu open; without the live gate a pulse in that tail reached gameplay)
         int leakOld = 0, leakNew = 0, inMenu = 0;
