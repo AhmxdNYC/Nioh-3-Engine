@@ -23,8 +23,14 @@
 //          character's step, written by AiStepReal; bit 32 = set) the register gets it, else the original truncation.
 //          Touch only the destination register and flags (IntC ends with the original `test eax,eax`, so its flags are
 //          the site's). Exit also clears the step-int slot, so a site reached outside an AI step is stock.
-// The interval slot is a TlsAlloc slot read and written as gs:[1480h + 8*index] (TEB TlsSlots, index < 64), so a step on
-// another thread never sees this thread's value. TlsAlloc zeroes the slot in every thread: 0 = not set = stock.
+// The interval and step-int slots are two qwords of this module's static TLS (C++ thread_local, see ThreadSlots), reached
+// as [[gs:[58h] + 8*_tls_index] + offset] (TEB ThreadLocalStoragePointer -> this module's block), so a step on another
+// thread never sees this thread's value. The loader allocates the block zeroed in every thread (threads running at
+// module load included): 0 = not set = stock. No TlsAlloc index: a process whose 64 TEB TlsSlots are all taken by other
+// DLLs (report 200: AITIMER120 'no thread-local slot below 64') installs the same way (#174992).
+// Each slot access loads the block pointer into a register the thunk may clobber at that point: rax (Gated / Every, before
+// the jump to the getter that clobbers rax; Fps, before it loads fps), rbx (Exit, before its rbx load), the destination
+// register (IntA/IntB r12, IntC rsi, before it is written).
 #pragma once
 #include <cstddef>
 #include <cstdint>
@@ -43,15 +49,25 @@ constexpr size_t kCount = 0x24;    // dword: halved timer reads (not atomic; a c
 constexpr size_t kSwitch = 0x28;   // byte: 1 = fix on, 0 = stock (the thunks stay, Fps returns GetFps unchanged)
 constexpr size_t kPReal = 0x30;    // qword: AiStepReal (C++), called by Real
 constexpr size_t kGated = 0x40;
-constexpr size_t kEvery = 0xC0;
-constexpr size_t kFps = 0x100;
-constexpr size_t kExit = 0x180;
-constexpr size_t kIntA = 0x1A0;
-constexpr size_t kIntB = 0x1C0;
-constexpr size_t kIntC = 0x1E0;
-constexpr size_t kReal = 0x200;
-constexpr size_t kRealUnwind = 0x220;  // UNWIND_INFO of Real (4-byte aligned)
-constexpr size_t kEnd = 0x230;
+constexpr size_t kEvery = 0x100;
+constexpr size_t kFps = 0x140;
+constexpr size_t kExit = 0x200;
+constexpr size_t kIntA = 0x240;
+constexpr size_t kIntB = 0x280;
+constexpr size_t kIntC = 0x2C0;
+constexpr size_t kReal = 0x300;
+constexpr size_t kRealUnwind = 0x320;  // UNWIND_INFO of Real (4-byte aligned)
+constexpr size_t kEnd = 0x330;
+
+// Where the two per-thread slots live: arrDisp = 8 * _tls_index (this module's entry in the TEB TLS pointer array),
+// interval / stepInt = byte offsets of the two qwords inside this module's TLS block. ok = false: not usable.
+struct Slots {
+    uint32_t arrDisp = 0, interval = 0, stepInt = 0;
+    bool ok = false;
+};
+
+// Register numbers used by the emitter
+constexpr uint8_t kRax = 0, kRbx = 3, kRsi = 6, kR12 = 12;
 
 struct Layout {
     size_t gated = 0, every = 0, fps = 0, exit = 0, intA = 0, intB = 0, intC = 0, real = 0, realEnd = 0, realUnwind = 0, size = 0;
@@ -79,10 +95,37 @@ struct Em {
         return at++;
     }
     void Fix(size_t rel8At, size_t target) { page[rel8At] = (uint8_t)(int8_t)((intptr_t)target - (intptr_t)(rel8At + 1)); }
-    void SetSlot(uint32_t slotOff, uint32_t v) {  // mov qword ptr gs:[slotOff], v
-        B({0x65, 0x48, 0xC7, 0x04, 0x25});
-        D32(slotOff);
+    // [base + disp32] memory operand with ModRM.reg = reg (low 3 bits); SIB when base is rsp/r12
+    void Mem(uint8_t reg, uint8_t base, uint32_t disp) {
+        page[at++] = (uint8_t)(0x80 | ((reg & 7) << 3) | (base & 7));
+        if ((base & 7) == 4) page[at++] = 0x24;
+        D32(disp);
+    }
+    // r = this module's TLS block of the running thread: mov r,gs:[58h] ; mov r,[r + 8*_tls_index]. No flags.
+    void TlsBase(uint8_t r, const Slots& s) {
+        B({0x65, (uint8_t)(0x48 | (r >= 8 ? 0x04 : 0)), 0x8B, (uint8_t)(0x04 | ((r & 7) << 3)), 0x25, 0x58, 0x00, 0x00, 0x00});
+        B({(uint8_t)(0x48 | (r >= 8 ? 0x05 : 0)), 0x8B});
+        Mem(r, r, s.arrDisp);
+    }
+    void StoreQ(uint8_t base, uint32_t disp, uint32_t v) {  // mov qword [base+disp], imm32 (no flags)
+        B({(uint8_t)(0x48 | (base >= 8 ? 0x01 : 0)), 0xC7});
+        Mem(0, base, disp);
         D32(v);
+    }
+    void CmpQ(uint8_t base, uint32_t disp, uint8_t v) {  // cmp qword [base+disp], imm8
+        B({(uint8_t)(0x48 | (base >= 8 ? 0x01 : 0)), 0x83});
+        Mem(7, base, disp);
+        B({v});
+    }
+    void LoadD(uint8_t dst, uint8_t base, uint32_t disp) {  // mov dst32, dword [base+disp]
+        const uint8_t rex = (uint8_t)(0x40 | (dst >= 8 ? 0x04 : 0) | (base >= 8 ? 0x01 : 0));
+        if (rex != 0x40) B({rex});
+        B({0x8B});
+        Mem(dst, base, disp);
+    }
+    void SetSlot(const Slots& s, uint32_t v) {  // rax = TLS block ; mov qword [rax+interval], v
+        TlsBase(kRax, s);
+        StoreQ(kRax, s.interval, v);
     }
     void JmpVia(size_t ptrOff) {  // jmp qword ptr [rip+ptr]
         B({0xFF, 0x25});
@@ -91,15 +134,26 @@ struct Em {
 };
 }  // namespace detail
 
-// TEB TlsSlots offset of a TlsAlloc index (x64), 0 when the index is an expansion slot (>= 64).
-inline uint32_t SlotOffset(unsigned long tlsIndex) { return tlsIndex < 64 ? 0x1480u + 8u * (uint32_t)tlsIndex : 0u; }
+// Slots for two qword thread_local variables of the calling module (interval, stepInt), from the running thread's TLS
+// block: tlsIndex = the module's _tls_index, block = gs:[58h][tlsIndex]. Every thread's block has the same layout.
+inline Slots ThreadSlots(unsigned long tlsIndex, uintptr_t block, const void* interval, const void* stepInt) {
+    Slots s;
+    if (!block || tlsIndex >= 0x10000000u) return s;
+    const uintptr_t a = (uintptr_t)interval, b = (uintptr_t)stepInt;
+    if (a < block || b < block || a - block > 0x7FFFFFF0u || b - block > 0x7FFFFFF0u || a == b) return s;
+    s.arrDisp = (uint32_t)tlsIndex * 8u;
+    s.interval = (uint32_t)(a - block);
+    s.stepInt = (uint32_t)(b - block);
+    s.ok = true;
+    return s;
+}
 
 // Writes data + code into page (>= kEnd bytes, executable). modeGlobal/fpsGlobal = addresses of the game's two global
-// pointers; getFps / step = the original callees. intSlotOff = TEB offset of the step-int slot (0 = no AiStepReal thunks).
-inline Layout Build(uint8_t* page, uintptr_t modeGlobal, uintptr_t fpsGlobal, uintptr_t getFps, uintptr_t step, uint32_t slotOff,
-                    uint32_t intSlotOff = 0) {
+// pointers; getFps / step = the original callees. slots = the two per-thread qwords; withInt = also the AiStepReal thunks.
+inline Layout Build(uint8_t* page, uintptr_t modeGlobal, uintptr_t fpsGlobal, uintptr_t getFps, uintptr_t step, const Slots& slots,
+                    bool withInt = false) {
     Layout L;
-    if (!page || !slotOff) return L;
+    if (!page || !slots.ok) return L;
     memset(page, 0xCC, kEnd);
     memcpy(page + kPMode, &modeGlobal, 8);
     memcpy(page + kPFps, &fpsGlobal, 8);
@@ -125,34 +179,36 @@ inline Layout Build(uint8_t* page, uintptr_t modeGlobal, uintptr_t fpsGlobal, ui
     const size_t f4 = e.J8();
     e.B({0x80, 0x78, 0x1D, 0x00, 0x74});              // cmp byte [rax+1Dh],0 ; je full
     const size_t f5 = e.J8();
-    e.SetSlot(slotOff, 2);
+    e.SetSlot(slots, 2);
     e.JmpVia(kPStep);
     const size_t full = e.at;
     for (size_t f : {f1, f2, f3, f4, f5}) e.Fix(f, full);
-    e.SetSlot(slotOff, 1);
+    e.SetSlot(slots, 1);
     e.JmpVia(kPStep);
     if (e.at > kEvery) return L;
     // ---- Every ----
     e.at = kEvery;
-    e.SetSlot(slotOff, 1);
+    e.SetSlot(slots, 1);
     e.JmpVia(kPStep);
     if (e.at > kFps) return L;
     // ---- Fps ----
+    // switch off or interval slot != 2: eax = [[pFps]+614h] (null object: tail-jump to GetFps). Else halve (odd fps
+    // alternating floor/ceil), unless fps < 2.
     e.at = kFps;
-    e.B({0x48, 0x8B, 0x05});  // mov rax,[rip+pFps]
-    e.Rip(kPFps);
-    e.B({0x48, 0x8B, 0x00});  // mov rax,[rax]
-    e.B({0x48, 0x85, 0xC0, 0x74});  // test ; jz stock
-    const size_t s1 = e.J8();
-    e.B({0x8B, 0x80, 0x14, 0x06, 0x00, 0x00});  // mov eax,[rax+614h]
     e.B({0x80, 0x3D});                          // cmp byte [rip+switch],0
     e.Rip(kSwitch, 1);
-    e.B({0x00, 0x74});                          // je done
-    const size_t d1 = e.J8();
-    e.B({0x65, 0x48, 0x83, 0x3C, 0x25});        // cmp qword gs:[slot],2
-    e.D32(slotOff);
-    e.B({0x02, 0x75});                          // jne done
-    const size_t d2 = e.J8();
+    e.B({0x00, 0x74});                          // je plain
+    const size_t p1 = e.J8();
+    e.TlsBase(kRax, slots);
+    e.CmpQ(kRax, slots.interval, 2);            // cmp qword [rax+interval],2
+    e.B({0x75});                                // jne plain
+    const size_t p2 = e.J8();
+    e.B({0x48, 0x8B, 0x05});                    // mov rax,[rip+pFps]
+    e.Rip(kPFps);
+    e.B({0x48, 0x8B, 0x00});                    // mov rax,[rax]
+    e.B({0x48, 0x85, 0xC0, 0x74});              // test ; jz stock
+    const size_t s1 = e.J8();
+    e.B({0x8B, 0x80, 0x14, 0x06, 0x00, 0x00});  // mov eax,[rax+614h]
     e.B({0x83, 0xF8, 0x02, 0x72});              // cmp eax,2 ; jb done
     const size_t d3 = e.J8();
     e.B({0x83, 0x35});                          // xor dword [rip+toggle],1
@@ -163,44 +219,59 @@ inline Layout Build(uint8_t* page, uintptr_t modeGlobal, uintptr_t fpsGlobal, ui
     e.B({0xD1, 0xE8});                          // shr eax,1
     e.B({0xFF, 0x05});                          // inc dword [rip+count]
     e.Rip(kCount);
-    const size_t done = e.at;
-    for (size_t d : {d1, d2, d3}) e.Fix(d, done);
+    e.Fix(d3, e.at);
+    e.B({0xC3});                                // done: ret
+    const size_t plain = e.at;
+    e.Fix(p1, plain);
+    e.Fix(p2, plain);
+    e.B({0x48, 0x8B, 0x05});                    // plain: mov rax,[rip+pFps]
+    e.Rip(kPFps);
+    e.B({0x48, 0x8B, 0x00});                    // mov rax,[rax]
+    e.B({0x48, 0x85, 0xC0, 0x74});              // test ; jz stock
+    const size_t s2 = e.J8();
+    e.B({0x8B, 0x80, 0x14, 0x06, 0x00, 0x00});  // mov eax,[rax+614h]
     e.B({0xC3});                                // ret
     e.Fix(s1, e.at);
+    e.Fix(s2, e.at);
     e.JmpVia(kPGetFps);                         // stock: GetFps (its own fallback)
     if (e.at > kExit) return L;
     // ---- Exit ----
     e.at = kExit;
-    e.SetSlot(slotOff, 0);
-    if (intSlotOff) e.SetSlot(intSlotOff, 0);
+    e.TlsBase(kRbx, slots);                     // rbx is reloaded below: free here
+    e.StoreQ(kRbx, slots.interval, 0);
+    if (withInt) e.StoreQ(kRbx, slots.stepInt, 0);
     e.B({0x48, 0x8B, 0x5C, 0x24, 0x48});        // mov rbx,[rsp+48h] (the replaced mov rbx,[rsp+40h], one return address down)
     e.B({0xC3});                                // ret
     if (e.at > kIntA) return L;
-    if (intSlotOff) {
-        // IntA / IntB: cmp qword gs:[int],0 ; je stock ; mov r12d,dword gs:[int] ; ret ; stock: cvttss2si r12d,xmmN ; ret
+    if (withInt) {
+        // IntA / IntB: r12 = TLS block ; cmp qword [r12+int],0 ; je stock ; mov r12d,[r12+int] ; ret ;
+        //              stock: cvttss2si r12d,xmmN ; ret   (r12 is the destination: free before it is written)
         const uint8_t src[2] = {0xE4, 0xE6};    // modrm r12d <- xmm12 (REX 45) / xmm6 (REX 44)
         const uint8_t rex[2] = {0x45, 0x44};
         const size_t at[2] = {kIntA, kIntB};
         for (int i = 0; i < 2; ++i) {
             e.at = at[i];
-            e.B({0x65, 0x48, 0x83, 0x3C, 0x25});
-            e.D32(intSlotOff);
-            e.B({0x00, 0x74, 0x0A});
-            e.B({0x65, 0x44, 0x8B, 0x24, 0x25});
-            e.D32(intSlotOff);
+            e.TlsBase(kR12, slots);
+            e.CmpQ(kR12, slots.stepInt, 0);
+            e.B({0x74});
+            const size_t st = e.J8();
+            e.LoadD(kR12, kR12, slots.stepInt);
             e.B({0xC3});
+            e.Fix(st, e.at);
             e.B({0xF3, rex[i], 0x0F, 0x2C, src[i]});
             e.B({0xC3});
-            if (e.at > at[i] + 0x20) return L;
+            if (e.at > at[i] + 0x40) return L;
         }
-        // IntC: cmp ; je stock ; mov esi,dword gs:[int] ; jmp tail ; stock: cvttss2si esi,xmm1 ; tail: test eax,eax ; ret
+        // IntC: rsi = TLS block ; cmp ; je stock ; mov esi,[rsi+int] ; jmp tail ; stock: cvttss2si esi,xmm1 ;
+        //       tail: test eax,eax ; ret
         e.at = kIntC;
-        e.B({0x65, 0x48, 0x83, 0x3C, 0x25});
-        e.D32(intSlotOff);
-        e.B({0x00, 0x74, 0x0A});
-        e.B({0x65, 0x8B, 0x34, 0x25});
-        e.D32(intSlotOff);
+        e.TlsBase(kRsi, slots);
+        e.CmpQ(kRsi, slots.stepInt, 0);
+        e.B({0x74});
+        const size_t sc = e.J8();
+        e.LoadD(kRsi, kRsi, slots.stepInt);
         e.B({0xEB, 0x04});
+        e.Fix(sc, e.at);
         e.B({0xF3, 0x0F, 0x2C, 0xF1});
         e.B({0x85, 0xC0, 0xC3});
         if (e.at > kReal) return L;

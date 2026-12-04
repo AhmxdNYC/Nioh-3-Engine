@@ -12,6 +12,8 @@
 #include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 #include "aistepreal_calc.h"
 
+extern "C" unsigned long _tls_index;  // this module's TLS index (CRT tlssup): its block = gs:[58h][_tls_index]
+
 namespace aitimer120 {
 namespace {
 
@@ -63,7 +65,13 @@ uint8_t* g_page = nullptr;
 bool g_installed = false;
 using StepFn = float (*)(void*);
 StepFn g_origStep = nullptr;
-uint32_t g_intervalSlot = 0, g_intSlot = 0;
+// The two per-thread slots the thunks read and write (aitimer120_thunk.h ThreadSlots): static TLS of this module, so no
+// TlsAlloc index is needed (report 200: all 64 TEB TlsSlots taken -> AITIMER120 was not installed, #174992).
+struct AiSlots {
+    uint64_t interval;  // 0 = not inside an AI step, 1 = full-rate step, 2 = half-rate step
+    uint64_t stepInt;   // AiStepReal: bit 32 = set, low dword = whole 1/60 s units of this step
+};
+thread_local AiSlots t_ai = {0, 0};
 aistepreal::Ent g_tab[aistepreal::kTab];
 volatile long g_realSteps = 0;  // AI steps whose whole units differ from the game's truncation
 RUNTIME_FUNCTION g_realFn{};    // unwind entry of the Real thunk
@@ -71,11 +79,11 @@ RUNTIME_FUNCTION g_realFn{};    // unwind entry of the Real thunk
 // Replaces 27EC38 behind the Gated / Every thunks (they set the interval slot, then jump here with rcx = character).
 float AiStepReal(void* chr) {
     const float stock = g_origStep(chr);
-    const uintptr_t interval = (uintptr_t)__readgsqword(g_intervalSlot);
+    const uintptr_t interval = (uintptr_t)t_ai.interval;
     const float perFrame = *(const float*)((const uint8_t*)chr + 0x8E8);
     const float s = aistepreal::RealStep(stock, perFrame, interval);
     const int n = aistepreal::Whole(g_tab, chr, s, GetTickCount());
-    __writegsqword(g_intSlot, (1ull << 32) | (uint32_t)n);
+    t_ai.stepInt = (1ull << 32) | (uint32_t)n;
     if (n != (int)stock) InterlockedIncrement(&g_realSteps);
     return s;
 }
@@ -254,22 +262,22 @@ void Start(const StartInfo& info) {
         PSkip_Off("EngineFix", "AITIMER120", "AiTimer120");  // #163749
         return;
     }
-    const DWORD tls = TlsAlloc();
-    const uint32_t slotOff = aitimer120_thunk::SlotOffset(tls);
-    if (!slotOff) {
-        if (tls != TLS_OUT_OF_INDEXES) TlsFree(tls);
-        g_log("AITIMER120: not installed (no thread-local slot below 64)");
+    AiSlots* const mine = &t_ai;  // this thread's copy: its offset in the block is the same in every thread
+    const uintptr_t* const tlsArr = (const uintptr_t*)__readgsqword(0x58);
+    const aitimer120_thunk::Slots slots =
+        aitimer120_thunk::ThreadSlots(_tls_index, tlsArr ? tlsArr[_tls_index] : 0, &mine->interval, &mine->stepInt);
+    if (!slots.ok) {
+        g_log("AITIMER120: not installed (module thread-local block not found)");
         return;
     }
     const auto* dos = (const IMAGE_DOS_HEADER*)b;
     const auto* nt = (const IMAGE_NT_HEADERS64*)(b + dos->e_lfanew);
     g_page = AllocNear(b, b + nt->OptionalHeader.SizeOfImage, 4096);
     if (!g_page) {
-        TlsFree(tls);
         g_log("AITIMER120: not installed (no executable page within 2 GB of the image)");
         return;
     }
-    // AiStepReal ([General] AiStepReal = 1): needs its own slot and the three truncation sites byte-verified
+    // AiStepReal ([General] AiStepReal = 1): needs the three truncation sites byte-verified
     const int realIni = (int)GetPrivateProfileIntW(L"General", L"AiStepReal", 1, info.iniPath);
     int real = realIni;
     const uint8_t* const kIntBytes[3] = {kIntA, kIntB, kIntC};
@@ -280,18 +288,7 @@ void Start(const StartInfo& info) {
             PSkip_Off("EngineFix", "AISTEPREAL", "AiStepReal");  // #163749
             real = 0;
         }
-    DWORD tlsInt = TLS_OUT_OF_INDEXES;
-    uint32_t intOff = 0;
-    if (real) {
-        tlsInt = TlsAlloc();
-        intOff = aitimer120_thunk::SlotOffset(tlsInt);
-        if (!intOff) {
-            if (tlsInt != TLS_OUT_OF_INDEXES) TlsFree(tlsInt);
-            g_log("AISTEPREAL: not installed (no second thread-local slot below 64)");
-            real = 0;
-        }
-    }
-    const auto L = aitimer120_thunk::Build(g_page, b + Grva(kModeGlobal), b + Grva(kFpsGlobal), getFps, step, slotOff, intOff);
+    const auto L = aitimer120_thunk::Build(g_page, b + Grva(kModeGlobal), b + Grva(kFpsGlobal), getFps, step, slots, real != 0);
     if (!L.ok) {
         g_log("AITIMER120: not installed (thunk build failed)");
         return;
@@ -330,8 +327,6 @@ void Start(const StartInfo& info) {
     }
     if (real && L.intA) {
         g_origStep = (StepFn)step;
-        g_intervalSlot = slotOff;
-        g_intSlot = intOff;
         const uintptr_t fn = (uintptr_t)&AiStepReal;
         memcpy(g_page + aitimer120_thunk::kPReal, &fn, 8);
         FlushInstructionCache(GetCurrentProcess(), g_page, aitimer120_thunk::kEnd);
