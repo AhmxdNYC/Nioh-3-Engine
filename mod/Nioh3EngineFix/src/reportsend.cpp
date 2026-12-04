@@ -214,6 +214,69 @@ void TailLines(const wchar_t* name, const char* mod, int maxLines, std::vector<s
         out.push_back(std::string("{\"mod\":") + JsonString(mod) + ",\"event\":\"log\",\"fields\":{\"line\":" + JsonString(Scrub(lines[i])) + "}}");
 }
 
+// human #174843 (report #199): the 40/80-line tails above are all spam (ACTLOG / HOLDPRESS / InvLog), so a Ki or Dark Realm
+// report carried no TOKOYAMI / KIBREAK line and no FULLRATE120 / AISTEPREAL install line. Key lines: the lines whose tag
+// (first word after the "[time] " stamp) is a boss-Ki / Dark Realm / 120-cap timer tag, from the log's first 256 KB
+// (install lines, max 16) and its newest 4 MB (newest maxLines). Event "key" so they read apart from the plain tail.
+const char* const kKeyTags[] = {"TOKOYAMI", "KIBREAK", "KIBRK", "KISTART", "KIFINISHER", "FIGHT", "FULLRATE120:", "AISTEPREAL:",
+                                "AITIMER120:", "GROUPTHINK120:", "GROUPTIMER120:", "TokoyamiLog"};
+bool IsKeyLine(const std::string& ln) {
+    size_t a = 0;
+    if (!ln.empty() && ln[0] == '[') {
+        a = ln.find("] ");
+        if (a == std::string::npos) return false;
+        a += 2;
+    }
+    for (const char* t : kKeyTags) {
+        const size_t n = strlen(t);
+        if (ln.compare(a, n, t) == 0 && (a + n == ln.size() || ln[a + n] == ' ' || t[n - 1] == ':')) return true;
+    }
+    return false;
+}
+void KeyLinesOf(const std::string& data, bool dropFirst, size_t maxLines, std::vector<std::string>& lines) {
+    std::vector<std::string> got;
+    size_t start = 0;
+    if (dropFirst) {  // a tail read starts mid-line
+        const size_t e = data.find('\n');
+        start = e == std::string::npos ? data.size() : e + 1;
+    }
+    while (start < data.size()) {
+        size_t e = data.find('\n', start);
+        if (e == std::string::npos) e = data.size();
+        std::string ln = data.substr(start, e - start);
+        while (!ln.empty() && (ln.back() == '\r' || ln.back() == ' ')) ln.pop_back();
+        if (IsKeyLine(ln)) got.push_back(ln.size() > 300 ? ln.substr(0, 300) : ln);
+        start = e + 1;
+    }
+    const size_t from = got.size() > maxLines ? got.size() - maxLines : 0;
+    lines.insert(lines.end(), got.begin() + (std::ptrdiff_t)from, got.end());
+}
+void KeyLines(const wchar_t* name, const char* mod, int maxLines, std::vector<std::string>& out) {
+    const std::wstring path = std::wstring(g_dir) + name;
+    constexpr size_t kKeyHeadBytes = 256 * 1024, kKeyTailBytes = 4 * 1024 * 1024;
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return;
+    LARGE_INTEGER sz{};
+    GetFileSizeEx(h, &sz);
+    std::vector<std::string> lines;
+    if (sz.QuadPart > (LONGLONG)kKeyTailBytes) {  // big log: install lines from the head, the rest from the newest kKeyTailBytes bytes
+        std::string head(kKeyHeadBytes, 0);
+        DWORD got = 0;
+        if (ReadFile(h, &head[0], (DWORD)head.size(), &got, nullptr)) {
+            head.resize(got);
+            const size_t cut = head.rfind('\n');
+            head.resize(cut == std::string::npos ? 0 : cut + 1);
+            KeyLinesOf(head, false, 16, lines);
+        }
+    }
+    CloseHandle(h);
+    std::string tail;
+    if (!ReadAll(path.c_str(), tail, kKeyTailBytes)) return;
+    KeyLinesOf(tail, sz.QuadPart > (LONGLONG)kKeyTailBytes, (size_t)maxLines, lines);
+    for (const std::string& ln : lines)
+        out.push_back(std::string("{\"mod\":") + JsonString(mod) + ",\"event\":\"key\",\"fields\":{\"line\":" + JsonString(Scrub(ln)) + "}}");
+}
+
 // ---- HTTP -----------------------------------------------------------------------------------------------------------------
 struct HInt {
     HINTERNET h;
@@ -310,6 +373,9 @@ DWORD WINAPI SendThread(LPVOID p) {
     TailLines(L"Nioh3BossRematch.log", "BossRematch", 40, events);
     TailLines(L"Nioh3CamKiProbe.log", "CamKiProbe", 20, events);
     TailLines(L"Nioh3EngineFix.log", "EngineFix", 80, events);
+    // key lines last: the cap drops the oldest events first, so they survive (human #174843)
+    KeyLines(L"Nioh3Training.log", "Training", 60, events);
+    KeyLines(L"Nioh3EngineFix.log", "EngineFix", 30, events);
     std::vector<std::string> input;
     AcquireSRWLockShared(&g_lock);
     for (int i = 0; i < g_inCount; ++i) {

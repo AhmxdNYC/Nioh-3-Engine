@@ -101,6 +101,45 @@ int main() {
         printf("live: %s\n", msg);
         CHECK(st == State::Sent);
     }
+    {   // human #174843 / report #199: key lines (Dark Realm, Ki break, 120-cap install lines) survive a spam-filled log
+        CHECK(IsKeyLine("[01:04:42.827] TOKOYAMI enter boss=Yasha in 1 realm 2") && IsKeyLine("KIBRK boss x") &&
+              IsKeyLine("[0] FULLRATE120: installed") && !IsKeyLine("[0] ACTLOG boss 1") && !IsKeyLine("[0] FIGHTER x") &&
+              !IsKeyLine("[0] HOLDPRESS #7 TOKOYAMI"));
+        wchar_t dir[MAX_PATH];
+        GetTempPathW(MAX_PATH, dir);
+        wcscat_s(dir, L"n3keylines\\");
+        CreateDirectoryW(dir, nullptr);
+        wchar_t saved[MAX_PATH * 2];
+        wcscpy_s(saved, g_dir);
+        wcscpy_s(g_dir, dir);
+        std::string klog = "[00:00:01.000] FULLRATE120: installed C:/Users/Jane Doe/x\n[00:00:01.001] AISTEPREAL: installed\n";
+        while (klog.size() < 6 * 1024 * 1024) klog += "[00:01:00.000] ACTLOG boss 000001AF840D9BC0 chr 42450: action 0x4E37 spam spam spam\n";
+        klog += "[00:02:00.000] TOKOYAMI enter boss=Yasha in 1 realm 2\n";
+        for (int i = 0; i < 2000; ++i) klog += "[00:02:01.000] HOLDPRESS #8 in6 other b2 113ms\n";
+        klog += "[00:02:05.000] KIBRK boss Yasha broken 3900 ms\n";
+        for (int i = 0; i < 200; ++i) klog += "[00:02:06.000] InvLog #74: add item\n";
+        HANDLE f = CreateFileW((std::wstring(dir) + L"Nioh3Training.log").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+        DWORD w = 0;
+        WriteFile(f, klog.data(), (DWORD)klog.size(), &w, nullptr);
+        CloseHandle(f);
+        std::vector<std::string> ev;
+        TailLines(L"Nioh3Training.log", "Training", 40, ev);
+        bool tailHas = false;
+        for (auto& e : ev) tailHas = tailHas || e.find("TOKOYAMI") != std::string::npos;
+        CHECK(!tailHas);  // the bug: the plain tail alone loses the Dark Realm line
+        ev.clear();
+        KeyLines(L"Nioh3Training.log", "Training", 60, ev);
+        CHECK(ev.size() == 4);
+        CHECK(ev[0].find("FULLRATE120: installed") != std::string::npos && ev[0].find("Jane") == std::string::npos);
+        CHECK(ev[1].find("AISTEPREAL") != std::string::npos && ev[2].find("TOKOYAMI enter boss=Yasha") != std::string::npos);
+        CHECK(ev[3].find("KIBRK boss Yasha") != std::string::npos && ev[3].find("\"event\":\"key\"") != std::string::npos);
+        ev.clear();
+        KeyLines(L"missing.log", "X", 60, ev);
+        CHECK(ev.empty());
+        DeleteFileW((std::wstring(dir) + L"Nioh3Training.log").c_str());
+        RemoveDirectoryW(dir);
+        wcscpy_s(g_dir, saved);
+    }
     printf("ALL PASSED: reportsend\n");
     return 0;
 }

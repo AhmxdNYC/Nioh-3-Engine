@@ -3,52 +3,52 @@
 #pragma once
 #include "patchnotes.h"
 namespace patchnotes {
-inline const char* const kB0[] = {"Map: the left stick pans the map again (report #196)"};
+inline const char* const kB0[] = {"Bug reports: the Report box also sends the key log lines (Dark Realm, Ki break, 120 fps"};
 inline const Report kR0[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB1[] = {"Frame generation on: overlays and mod menu work in gameplay, no flicker", "L3/R3 show as icons in the input display", "120 fps cap: every character updates every frame", "Particle Amount v1 (experimental): 100/75/50% particles"};
+inline const char* const kB1[] = {"Map: the left stick pans the map again (report #196)"};
 inline const Report kR1[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB2[] = {"Style rank colors now follow Nioh's gear rarities, from Common white (C) to Ethereal red (SSS)", "Classic rank colors: a new Style meter row brings back the old colors"};
+inline const char* const kB2[] = {"Frame generation on: overlays and mod menu work in gameplay, no flicker", "L3/R3 show as icons in the input display", "120 fps cap: every character updates every frame", "Particle Amount v1 (experimental): 100/75/50% particles"};
 inline const Report kR2[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB3[] = {"Boss keyboard shortcuts in Training: keys 1 to 8 on the top row of the keyboard", "Boss HP / Ki numbers: a new Boss page toggle shows them next to the boss bars", "Dark Realm rows are back (the boss data file had lost its Dark Realm column), plus Enter now", "Juggle Combo!: hit an airborne human boss with 2 different moves for x1.2 points", "Level sync row shows the running mission's real setting", "Result card: Burst Counters get their own row, Flux 1 and Flux 2 sit together"};
+inline const char* const kB3[] = {"Style rank colors now follow Nioh's gear rarities, from Common white (C) to Ethereal red (SSS)", "Classic rank colors: a new Style meter row brings back the old colors"};
 inline const Report kR3[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB4[] = {"Frame gen: queue 1 more real frame now on by default (Ally input lag 109 -> 68 ms, real fps", "Fixed: crash after changing buttons (report #51, #87, #88)", "Fixed: hold-attack fix and enemy timers (report #194)"};
-inline const Report kR4[] = {{"#51", 0, "Fixed: crash after changing buttons (report", "Fixed: crash after changing buttons (report"}, {"#87", 0, "Fixed: crash after changing buttons (report", "Fixed: crash after changing buttons (report"}, {"#88", 0, "Fixed: crash after changing buttons (report", "Fixed: crash after changing buttons (report"}, {"#193", 1, "More logging for report : the game log now checks the PC's clock and timer health, to find", "More logging for report : the game log now checks the PC's clock and timer health, to find"}};
-inline const char* const kB5[] = {"PS5 haptics no longer spin a CPU core (report #193)", "Frame Gen: queue 1 more real frame (off by default)", "ExtraPerf off also turns forced XHALF off", "New settings are added to your ini files automatically"};
-inline const Report kR5[] = {{"#193", 0, "PS5 haptics no longer spin a CPU core (report", "PS5 haptics no longer spin a CPU core (report"}};
-inline const char* const kB6[] = {"Faster GPU culling: Engine Fix puts a rewritten meshlet culling shader in place at start", "Restore Vanilla Game also puts the game's own shader file back", "Shader prewarm (PJ/PJH) is on by default: fewer shader-compile stutters on repeat visits", "Mod overlays hide while a game menu is open; the frame meter has size and position settings", "Dark Realm whole fight toggle in Boss Match and Training (only for bosses that have a Dark", "Fixed: ThreadState crash and wrong values under Wine/Proton", "Includes Zack7214's v1.8.67, v1.8.68 (Deflect! on boss projectiles) and v1.8.69 (S and up", "Fixed: closing a game menu while holding the left stick no longer fires a soul core or skill"};
-inline const Report kR6[] = {{"#192", 0, "Fixed: closing a game menu while holding the left stick no longer fires a soul core or skill", "Fixed: closing a game menu while holding the left stick no longer fires a soul core or skill"}};
-inline const char* const kB7[] = {"30+ seconds at S or higher: the S, SS and SSS grades and the hidden Nioh rank now also need", "The card says why: when this rule holds you at A, the card shows a line such as \"Only 20", "New setting: ResultSMinSec = 30 under [StyleMeter] in Nioh3Training.ini (0 turns the rule off)"};
-inline const Report kR7[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB8[] = {"Deflect! on projectiles: a projectile's hitbox disappears on the same frame your deflect"};
+inline const char* const kB4[] = {"Boss keyboard shortcuts in Training: keys 1 to 8 on the top row of the keyboard", "Boss HP / Ki numbers: a new Boss page toggle shows them next to the boss bars", "Dark Realm rows are back (the boss data file had lost its Dark Realm column), plus Enter now", "Juggle Combo!: hit an airborne human boss with 2 different moves for x1.2 points", "Level sync row shows the running mission's real setting", "Result card: Burst Counters get their own row, Flux 1 and Flux 2 sit together"};
+inline const Report kR4[] = {{nullptr, 0, nullptr, nullptr}};
+inline const char* const kB5[] = {"Frame gen: queue 1 more real frame now on by default (Ally input lag 109 -> 68 ms, real fps", "Fixed: crash after changing buttons (report #51, #87, #88)", "Fixed: hold-attack fix and enemy timers (report #194)"};
+inline const Report kR5[] = {{"#51", 0, "Fixed: crash after changing buttons (report", "Fixed: crash after changing buttons (report"}, {"#87", 0, "Fixed: crash after changing buttons (report", "Fixed: crash after changing buttons (report"}, {"#88", 0, "Fixed: crash after changing buttons (report", "Fixed: crash after changing buttons (report"}, {"#193", 1, "More logging for report : the game log now checks the PC's clock and timer health, to find", "More logging for report : the game log now checks the PC's clock and timer health, to find"}};
+inline const char* const kB6[] = {"PS5 haptics no longer spin a CPU core (report #193)", "Frame Gen: queue 1 more real frame (off by default)", "ExtraPerf off also turns forced XHALF off", "New settings are added to your ini files automatically"};
+inline const Report kR6[] = {{"#193", 0, "PS5 haptics no longer spin a CPU core (report", "PS5 haptics no longer spin a CPU core (report"}};
+inline const char* const kB7[] = {"Faster GPU culling: Engine Fix puts a rewritten meshlet culling shader in place at start", "Restore Vanilla Game also puts the game's own shader file back", "Shader prewarm (PJ/PJH) is on by default: fewer shader-compile stutters on repeat visits", "Mod overlays hide while a game menu is open; the frame meter has size and position settings", "Dark Realm whole fight toggle in Boss Match and Training (only for bosses that have a Dark", "Fixed: ThreadState crash and wrong values under Wine/Proton", "Includes Zack7214's v1.8.67, v1.8.68 (Deflect! on boss projectiles) and v1.8.69 (S and up", "Fixed: closing a game menu while holding the left stick no longer fires a soul core or skill"};
+inline const Report kR7[] = {{"#192", 0, "Fixed: closing a game menu while holding the left stick no longer fires a soul core or skill", "Fixed: closing a game menu while holding the left stick no longer fires a soul core or skill"}};
+inline const char* const kB8[] = {"30+ seconds at S or higher: the S, SS and SSS grades and the hidden Nioh rank now also need", "The card says why: when this rule holds you at A, the card shows a line such as \"Only 20", "New setting: ResultSMinSec = 30 under [StyleMeter] in Nioh3Training.ini (0 turns the rule off)"};
 inline const Report kR8[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB9[] = {"Displacement! after a counter: a counter with one skill no longer stops a different skill on", "Displacement!: worth 120 (was 100)", "Every 3rd Displacement!: +200 the first time (was +150), then 50 more each time in the same", "Weapon Switch: worth 70 (was 50)", "Your Nioh3Training.ini is updated automatically: these values move to the new defaults"};
+inline const char* const kB9[] = {"Deflect! on projectiles: a projectile's hitbox disappears on the same frame your deflect"};
 inline const Report kR9[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB10[] = {"Enemies at the 120 fps cap attack on time again", "Hide weapon slots also hides the weapon icon box", "Training log shows the real Ki break length", "Includes Zack7214's v1.8.64 and v1.8.65"};
+inline const char* const kB10[] = {"Displacement! after a counter: a counter with one skill no longer stops a different skill on", "Displacement!: worth 120 (was 100)", "Every 3rd Displacement!: +200 the first time (was +150), then 50 more each time in the same", "Weapon Switch: worth 70 (was 50)", "Your Nioh3Training.ini is updated automatically: these values move to the new defaults"};
 inline const Report kR10[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB11[] = {"Gap Closer!: only counts when you close the gap yourself", "Boss far away: while the nearest boss is more than 5 m away, the meter drains at 1/3 speed", "Boss high in the air: while the nearest boss is more than 3 m above the ground you stand on", "New settings are added to your Nioh3Training.ini automatically"};
+inline const char* const kB11[] = {"Enemies at the 120 fps cap attack on time again", "Hide weapon slots also hides the weapon icon box", "Training log shows the real Ki break length", "Includes Zack7214's v1.8.64 and v1.8.65"};
 inline const Report kR11[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB12[] = {"Rank bars: SS and SSS now need 1.5x the 1.8.60 points, like D to S (they needed 2x in", "Summoned bosses: a Training boss summoned outside a Practice session no longer gets infinite", "Boss Rematch: a wave boss is no longer spawned a second time when its wave ended between two", "Hold key fix (HoldKeyGap): now only changes your own input"};
+inline const char* const kB12[] = {"Gap Closer!: only counts when you close the gap yourself", "Boss far away: while the nearest boss is more than 5 m away, the meter drains at 1/3 speed", "Boss high in the air: while the nearest boss is more than 3 m above the ground you stand on", "New settings are added to your Nioh3Training.ini automatically"};
 inline const Report kR12[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB13[] = {"Less stutter on CPUs with 8 threads or fewer", "World shading on for integrated GPUs: 3-5% more fps", "New Handheld preset (opt-in)", "New Patch notes tab in the mod menu"};
+inline const char* const kB13[] = {"Rank bars: SS and SSS now need 1.5x the 1.8.60 points, like D to S (they needed 2x in", "Summoned bosses: a Training boss summoned outside a Practice session no longer gets infinite", "Boss Rematch: a wave boss is no longer spawned a second time when its wave ended between two", "Hold key fix (HoldKeyGap): now only changes your own input"};
 inline const Report kR13[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB14[] = {"Transform camera pulls back for big yokai", "Lock-on keeps the boss in frame", "Transform damage 4x, summon 2x", "Soul cores end at their last hit", "Core names in logs", "Player stats crash fixed"};
-inline const Report kR14[] = {{"#180", 0, "Player stats page crash fix", "Player stats page crash fix"}};
+inline const char* const kB14[] = {"Less stutter on CPUs with 8 threads or fewer", "World shading on for integrated GPUs: 3-5% more fps", "New Handheld preset (opt-in)", "New Patch notes tab in the mod menu"};
+inline const Report kR14[] = {{nullptr, 0, nullptr, nullptr}};
 inline const Release kReleases[] = {
-    {"v1.8.76", "2026-12-04", "", kB0, 1, kR0, 0},
-    {"v1.8.75", "2026-12-04", "", kB1, 4, kR1, 0},
-    {"v1.8.74", "2026-12-04", "Style rank colors now follow Nioh's gear rarities, with a toggle for the old colors", kB2, 2, kR2, 0},
-    {"v1.8.73", "2026-12-04", "Boss keyboard shortcuts, boss HP / Ki numbers, Juggle Combo!, and the Dark Realm rows are back", kB3, 6, kR3, 0},
-    {"v1.8.72", "2026-12-04", "Fixes the start-up crash some players got after changing the button layout, makes the", kB4, 3, kR4, 4},
-    {"v1.8.71", "2026-12-03", "PS5 controller haptics no longer spin a CPU core, a new Frame Gen option to queue one more", kB5, 4, kR5, 1},
-    {"v1.8.70", "2026-12-03", "Faster meshlet culling on the GPU (same picture), shader prewarm on by default, mod overlays", kB6, 8, kR6, 1},
-    {"v1.8.69", "2026-12-02", "Result card: S and up need 30+ seconds at S rank or higher", kB7, 3, kR7, 0},
-    {"v1.8.68", "2026-12-01", "Style meter: deflecting a boss projectile scores Deflect!", kB8, 1, kR8, 0},
-    {"v1.8.67", "2026-12-01", "Style meter: Displacement! counts after a counter with another skill, and Displacement! and", kB9, 5, kR9, 0},
-    {"v1.8.66", "2026-12-01", "Enemies at the 120 fps cap act on time again, plus the weapon-hide and Training log fixes", kB10, 4, kR10, 0},
-    {"v1.8.65", "2026-11-30", "Style meter: Gap Closer! needs you to move in, slower drain far away, no drain while the", kB11, 4, kR11, 0},
-    {"v1.8.64", "2026-11-30", "Style meter: SS and SSS easier to fill; the mods no longer heal, respawn or steer bosses", kB12, 4, kR12, 0},
-    {"v1.8.63", "2026-11-30", "Less stutter on 4-core CPUs, more fps on handhelds and integrated GPUs, plus a Patch notes tab", kB13, 4, kR13, 0},
-    {"v1.8.62", "2026-11-30", "Soul Transformations get their own camera and lock-on framing, transformations hit harder", kB14, 6, kR14, 1},
+    {"v1.8.77", "2026-12-04", "", kB0, 1, kR0, 0},
+    {"v1.8.76", "2026-12-04", "", kB1, 1, kR1, 0},
+    {"v1.8.75", "2026-12-04", "", kB2, 4, kR2, 0},
+    {"v1.8.74", "2026-12-04", "Style rank colors now follow Nioh's gear rarities, with a toggle for the old colors", kB3, 2, kR3, 0},
+    {"v1.8.73", "2026-12-04", "Boss keyboard shortcuts, boss HP / Ki numbers, Juggle Combo!, and the Dark Realm rows are back", kB4, 6, kR4, 0},
+    {"v1.8.72", "2026-12-04", "Fixes the start-up crash some players got after changing the button layout, makes the", kB5, 3, kR5, 4},
+    {"v1.8.71", "2026-12-03", "PS5 controller haptics no longer spin a CPU core, a new Frame Gen option to queue one more", kB6, 4, kR6, 1},
+    {"v1.8.70", "2026-12-03", "Faster meshlet culling on the GPU (same picture), shader prewarm on by default, mod overlays", kB7, 8, kR7, 1},
+    {"v1.8.69", "2026-12-02", "Result card: S and up need 30+ seconds at S rank or higher", kB8, 3, kR8, 0},
+    {"v1.8.68", "2026-12-01", "Style meter: deflecting a boss projectile scores Deflect!", kB9, 1, kR9, 0},
+    {"v1.8.67", "2026-12-01", "Style meter: Displacement! counts after a counter with another skill, and Displacement! and", kB10, 5, kR10, 0},
+    {"v1.8.66", "2026-12-01", "Enemies at the 120 fps cap act on time again, plus the weapon-hide and Training log fixes", kB11, 4, kR11, 0},
+    {"v1.8.65", "2026-11-30", "Style meter: Gap Closer! needs you to move in, slower drain far away, no drain while the", kB12, 4, kR12, 0},
+    {"v1.8.64", "2026-11-30", "Style meter: SS and SSS easier to fill; the mods no longer heal, respawn or steer bosses", kB13, 4, kR13, 0},
+    {"v1.8.63", "2026-11-30", "Less stutter on 4-core CPUs, more fps on handhelds and integrated GPUs, plus a Patch notes tab", kB14, 4, kR14, 0},
 };
 constexpr int kReleaseN = 15;
 }  // namespace patchnotes
