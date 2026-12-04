@@ -5,6 +5,7 @@
 // Output: <mod dir>\Nioh3Training_observe.tsv (rewritten every 30 s when something changed) and "OBS group" lines in the mod log.
 // Never changes any game state. INI: [Observe] Enable=0 (default off), MaxMoveMs=6000 (longer = ignore the sample).
 #pragma once
+#include "enemy_state.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -30,7 +31,8 @@ static void ObsAdd(int file, uint32_t id, int travel, int ms, int startD, int ki
 
 #ifndef RX_PURE_ONLY
 enum { OBS_SLOTS = 48 };
-typedef struct { uint64_t chr; uint32_t id; int file, startD, kiAtStart; float x0, z0, x1, z1; uint64_t t0, seenT; int active, logged; } ObsEnemy;
+typedef struct { uint64_t chr; uint32_t id; int file, startD, kiAtStart; float x0, z0, x1, z1; uint64_t t0, seenT; int active, logged; uint32_t cid; } ObsEnemy;
+static int g_obs_nchg;   // "OBS char change" lines written (cap 200)
 static ObsEnemy g_obs_e[OBS_SLOTS];
 static uint32_t g_obs_pid; static uint64_t g_obs_pt0; static int g_obs_pm, g_obs_pn;   // player reaction states (knockdown / flinch ids, TODO 2.7 / rules 26, 40)
 static int g_obs_enable, g_obs_maxms = 6000; static uint64_t g_obs_next_dump, g_obs_last_tick; static uint32_t g_obs_sig;
@@ -85,7 +87,12 @@ static void ObsTick(void) {
         ObsEnemy* e = ObsSlot(c, now); e->seenT = now;
         if (!e->logged && file >= 0) {   // live char id: u32 at chr+0x2B8 (code: the chara-table lookup 0x134358 reads it; FINDINGS 20.1) - compare with the id you spawned
             e->logged = 1; uint64_t v = 0; const int ok = Rd64(c + 0x2B8, &v);
-            Log("OBS char %p id %u (0x%X) read %s, move file %08X, %d cm", (void*)c, (uint32_t)v, (uint32_t)v, ok ? "ok" : "FAILED", kRxFileKey[file], d); }
+            e->cid = (uint32_t)v;
+            Log("OBS char %p id %u (0x%X) read %s, move file %08X, %d cm, state %s", (void*)c, (uint32_t)v, (uint32_t)v, ok ? "ok" : "FAILED", kRxFileKey[file], d, EsName(EsFlags((uint32_t)v, id))); }
+        else if (e->logged) {   // the same character later: a live char swap (Gaki growth, Imp -> Oni, Mikoshi shrink) shows up as an id change
+            uint64_t v = 0; if (Rd64(c + 0x2B8, &v) && (uint32_t)v != e->cid) {
+                if (g_obs_nchg < 200) { ++g_obs_nchg; Log("OBS char change %p id %u -> %u at action 0x%X motion %d (%s -> %s)", (void*)c, e->cid, (uint32_t)v, id, m, EsName(EsBase(e->cid)), EsName(EsBase((uint32_t)v))); }
+                e->cid = (uint32_t)v; } }
         float x = 0, z = 0; SqPos(c, &x, &z);
         if (e->active) { e->x1 = x; e->z1 = z; }
         if (id != e->id || file != e->file) {
@@ -104,7 +111,14 @@ static void ObsTick(void) {
     }
     if (now >= g_obs_next_dump) { g_obs_next_dump = now + 30000; ObsDump(); }
 }
+static int ObsXGet(int what) { (void)what; return g_obs_enable; }
+static int ObsXSet(int what, int value, int persist) {   // F10 AI tab: Observe switch, live (ObsTick reads g_obs_enable every tick)
+    (void)what; g_obs_enable = value < 0 ? !g_obs_enable : value != 0;
+    if (persist) { char ini[MAX_PATH]; snprintf(ini, sizeof ini, "%s\\Nioh3Training.ini", g_dir); WritePrivateProfileStringA("Observe", "Enable", g_obs_enable ? "1" : "0", ini); }
+    Log("OBSERVE menu: Enable = %d%s", g_obs_enable, persist ? " (saved)" : ""); return g_obs_enable;
+}
 static void ObsLoadIni(const char* ini) {
+    g_sq_xget = ObsXGet; g_sq_xset = ObsXSet;
     g_obs_enable = GetPrivateProfileIntA("Observe", "Enable", 0, ini) != 0;
     g_obs_maxms = SqClampI((int)GetPrivateProfileIntA("Observe", "MaxMoveMs", 6000, ini), 500, 30000);
     Log("OBSERVE ini: Enable %d, MaxMoveMs %d", g_obs_enable, g_obs_maxms);

@@ -215,6 +215,15 @@ int main(void) {
     g_ini_list = ""; g_ini_yasha = 100; g_ini_leave = 1; GaLoadIni("x.ini");
     assert(g_ga_nboost == 0 && g_ga_leave == 1 && GaPctOfFile(spear) == 100);
 
+    // human cap
+    assert(GaCapFor(1, 2, 0) == 2 && GaCapFor(1, 2, 4) == 4 && GaCapFor(0, 2, 4) == 2 && GaCapFor(1, 3, 2) == 3);
     printf("group_ai_test: ALL OK\n");
+        // lanes: swarmer pairs share one cap slot, at most 2 swarmers attack at once
+    assert(GaSwarmOthers(0, 0, 0) == 0 && GaSwarmOthers(2, 0, 0) == 2);
+    assert(GaSwarmOthers(1, 1, 0) == 1 && GaSwarmOthers(2, 2, 0) == 1 && GaSwarmOthers(3, 3, 0) == 2);
+    assert(GaSwarmOthers(1, 1, 1) == 0);                 // second swarmer joins the first one's slot
+    assert(GaSwarmOthers(2, 2, 1) == -1);                // a third swarmer waits
+    assert(GaSwarmOthers(3, 1, 1) == 2);                 // 2 melee + 1 swarmer: the second swarmer joins that slot (2 slots used)
+    assert(GaSwarmOthers(1, 0, 1) == 1);                 // swarmer behind a non-swarmer: normal slot count
     return 0;
 }

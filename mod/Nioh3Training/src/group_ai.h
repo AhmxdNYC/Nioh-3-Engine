@@ -31,6 +31,8 @@
 // An enemy the table does not know yet (not in the list, no live row) is a regular enemy: exactly the behaviour before.
 #pragma once
 #include <stdint.h>
+#include "squad_rules_data_gen.h"   // type flags (SQF_HUMAN) for the human cap
+#include "roles.h"       // lanes: swarmers share a cap slot (RoPrimary)
 #include "reactions.h"   // link data (RX_NFILES, RxFileByKey), exclusions (RxExcl); game side: RxFileOf, RxList ...
 
 enum { GA_ALLOW = 0, GA_VETO_CAP = 1, GA_VETO_STAGGER = 2 };
@@ -42,6 +44,20 @@ static int GaVerdict(int others, int cap, uint64_t now, uint64_t lastT, uint64_t
     if (others >= cap) return GA_VETO_CAP;
     if (stagMs > 0 && self != lastChr && lastT && now - lastT < (uint64_t)stagMs) return GA_VETO_STAGGER;
     return GA_ALLOW;
+}
+
+// Human cap (user 2026-12-03): a group of humans (bandits, samurai ...) may attack with a higher cap than yokai. cap for an asking enemy:
+// humCap 0 = same as the general cap; otherwise a human enemy uses max(cap, humCap). Yokai and the anti-turtle delta are unaffected.
+static int GaCapFor(int selfHuman, int cap, int humCap) { return selfHuman && humCap > cap ? humCap : cap; }
+
+// Swarmer pairs (DESIGN 7.2, [GroupAI] SwarmerPairs): two swarmers share ONE cap slot, and never more than 2 swarmers attack at once.
+// n = other attackers counted, sw = how many of them are swarmers, selfSwarm = the asking enemy is one. Returns the head count to compare with
+// the cap, or -1 = veto (a third swarmer). A swarmer that joins a half-filled swarmer slot costs nothing extra.
+static int GaSwarmOthers(int n, int sw, int selfSwarm) {
+    if (sw < 0) sw = 0; if (sw > n) sw = n;
+    if (selfSwarm && sw >= 2) return -1;
+    const int slots = (n - sw) + (sw + 1) / 2;
+    return selfSwarm && (sw & 1) ? slots - 1 : slots;
 }
 
 // ---- enemy type table (pure part, unit-tested) ----------------------------------------------------------------------------
@@ -104,6 +120,7 @@ static void GaSetYasha(int pct) {
     for (size_t i = 0; i < sizeof kGaYashaKeys / sizeof kGaYashaKeys[0]; ++i) GaSetPct(RxFileByKey(kGaYashaKeys[i]), g_ga_yasha);
 }
 
+static int g_ga_swarm = 0, g_ga_max_hum = 0;   // [GroupAI] SwarmerPairs, MaxMeleeAttackersHuman   // [GroupAI] SwarmerPairs
 static int g_ga_enable = 0, g_ga_max = 2, g_ga_stag_ms = 400, g_ga_lift = 0, g_ga_log = 0, g_ga_leave = 1;
 static float g_ga_ring = 700.0f, g_ga_outer = 800.0f;
 static volatile LONG g_ga_hooked = 0;  // 0 not tried, 1 installed, -1 refused
@@ -157,14 +174,15 @@ static float GaDist2(uint64_t a, uint64_t b) {
 }
 
 // Same walk as 0xA83D4, but it counts instead of stopping at the first attacker. Returns -1 when the native answer is wanted.
-static __attribute__((noinline)) int GaCountOthers(uint64_t brain, uint64_t* selfOut, int* outerFree) {
-    *outerFree = 0;
+static __attribute__((noinline)) int GaCountOthers(uint64_t brain, uint64_t* selfOut, int* outerFree, int* swarmOut, int* selfSwarm) {
+    *outerFree = 0; *swarmOut = 0; *selfSwarm = 0;
     uint64_t self = ((uint64_t (*)(uint64_t, int))(B + Grva(0x2081D8)))(brain, 1);  // brain -> own character
     if (!self) return -1;
     uint64_t (*tgtOf)(uint64_t) = (uint64_t (*)(uint64_t))(B + Grva(0xA8520));     // character -> current target
     uint64_t tgt = tgtOf(self);
     if (!tgt) return -1;
     *selfOut = self;
+    if (g_ga_swarm) *selfSwarm = RoPrimary(GaInfoFile(GaLookup(g_ga_tc, self))) == RO_SWARM;
     uint64_t pl = PlayerChar();
     float ring2 = g_ga_ring * g_ga_ring, outer2 = g_ga_outer * g_ga_outer;
     if (pl && GaDist2(self, pl) > outer2) { *outerFree = 1; return 0; }
@@ -182,7 +200,7 @@ static __attribute__((noinline)) int GaCountOthers(uint64_t brain, uint64_t* sel
         if (comp) {  // native: no component counts as attacking
             if (!state(comp, 0x11) || state(comp, 0x42) || excl(comp)) continue;
         }
-        ++n;
+        ++n; if (g_ga_swarm && RoPrimary(GaInfoFile(GaLookup(g_ga_tc, c))) == RO_SWARM) ++*swarmOut;
     }
     return n;
 }
@@ -198,8 +216,8 @@ static uint8_t h_ga_veto(uint64_t brain, uint8_t attacking) {
     if (!attacking || !g_ga_enable) return o_ga_veto(brain, attacking);
     if (GaLeftAlone(GaLookup(g_ga_tb, brain))) { InterlockedIncrement(&g_ga_n_pass); return o_ga_veto(brain, attacking); }
     if (GaHeld(brain, GetTickCount64())) { InterlockedIncrement(&g_ga_n_held); return 1; }   // squad rule HOLD
-    uint64_t self = 0; int outer = 0, n;
-    __try { n = GaCountOthers(brain, &self, &outer); }
+    uint64_t self = 0; int outer = 0, n, sw = 0, selfSw = 0;
+    __try { n = GaCountOthers(brain, &self, &outer, &sw, &selfSw); }
     __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedIncrement(&g_ga_n_fault); n = -1; }
     if (n < 0) return o_ga_veto(brain, attacking);
     InterlockedIncrement(&g_ga_n_check);
@@ -207,7 +225,9 @@ static uint8_t h_ga_veto(uint64_t brain, uint8_t attacking) {
     GaMaybeLog(now);
     if (outer) { InterlockedIncrement(&g_ga_n_outer); return 0; }
     if (n > 0) InterlockedIncrement(&g_ga_n_stock);
-    const int cap = g_ga_max + g_ga_cap_delta < 1 ? 1 : g_ga_max + g_ga_cap_delta;   // anti-turtle may lower it (squad rule 17)
+    int cap = g_ga_max + g_ga_cap_delta < 1 ? 1 : g_ga_max + g_ga_cap_delta;
+    { const int sf = GaInfoFile(GaLookup(g_ga_tc, self)); if (sf >= 0 && sf < RX_NFILES) cap = GaCapFor((kSqFlags[sf] & SQF_HUMAN) != 0, cap, g_ga_max_hum); }   // anti-turtle may lower it (squad rule 17)
+    if (g_ga_swarm && n > 0) { const int e = GaSwarmOthers(n, sw, selfSw); if (e < 0) { InterlockedIncrement(&g_ga_n_cap); return 1; } n = e; }   // lane: swarmer pairs
     int v = GaVerdict(n, cap, now, (uint64_t)g_ga_last_t, self, (uint64_t)g_ga_last_chr, g_ga_stag_ms);
     if (v == GA_VETO_CAP) { InterlockedIncrement(&g_ga_n_cap); return 1; }
     if (v == GA_VETO_STAGGER) { InterlockedIncrement(&g_ga_n_stag); return 1; }
@@ -248,14 +268,16 @@ static void GaLoadIni(const char* ini) {
     g_ga_lift = GetPrivateProfileIntA("GroupAI", "LiftRoles", 0, ini) != 0;
     g_ga_log = GetPrivateProfileIntA("GroupAI", "Log", 0, ini) != 0;
     g_ga_leave = GetPrivateProfileIntA("GroupAI", "LeaveAlone", 1, ini) != 0;
+    g_ga_swarm = GetPrivateProfileIntA("GroupAI", "SwarmerPairs", 0, ini) != 0;
+    g_ga_max_hum = GaClampI((int)GetPrivateProfileIntA("GroupAI", "MaxMeleeAttackersHuman", 0, ini), 0, 8);
     RxExclInit();   // the exclusion classes (reactions.h); idempotent, RxLoadIni runs it again
     memset(g_ga_pct, 0, sizeof g_ga_pct); g_ga_nboost = 0;
     char list[1024] = ""; GetPrivateProfileStringA("GroupAI", "Aggression", "", list, sizeof list, ini);
     const int nl = GaParseAggr(list);
     GaSetYasha((int)GetPrivateProfileIntA("GroupAI", "AggressionYasha", 100, ini));   // after the list: the Yasha key wins
     InterlockedExchange(&g_ga_ready, 1);
-    Log("GROUPAI ini: Enable %d, MaxMeleeAttackers %d, MeleeRingCm %d, OuterRingCm %d, StaggerMs %d, LiftRoles %d, Log %d, LeaveAlone %d, AggressionYasha %d%%, Aggression list %d entries; %d AI files sped up",
-        g_ga_enable, g_ga_max, (int)g_ga_ring, (int)g_ga_outer, g_ga_stag_ms, g_ga_lift, g_ga_log, g_ga_leave, g_ga_yasha, nl, g_ga_nboost);
+    Log("GROUPAI ini: Enable %d, MaxMeleeAttackers %d, MeleeRingCm %d, OuterRingCm %d, StaggerMs %d, LiftRoles %d, Log %d, LeaveAlone %d, SwarmerPairs %d, MaxMeleeAttackersHuman %d, AggressionYasha %d%%, Aggression list %d entries; %d AI files sped up",
+        g_ga_enable, g_ga_max, (int)g_ga_ring, (int)g_ga_outer, g_ga_stag_ms, g_ga_lift, g_ga_log, g_ga_leave, g_ga_swarm, g_ga_max_hum, g_ga_yasha, nl, g_ga_nboost);
 }
 
 // The veto hook is installed once Enable is on (at start or from the menu); the countdown hook once LiftRoles is on or a type

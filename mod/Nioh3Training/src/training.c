@@ -596,6 +596,10 @@ static void SummonFinish(uint32_t h, uint32_t bgm);
 static struct { uint32_t id, owner, bgm; float dist; DWORD t0, tOwn; int active, boss, slot; } g_sp;
 static float g_sp_ang;  // degrees added to the camera yaw for a plain (non-boss) spawn; set by spawnq, 0 for 'spawn'
 static int g_sp_nogauge;  // spawnq: no fake boss bar (autogauge would make every test enemy a boss-bar instance); 'spawn' keeps the old behaviour
+static int g_sp_freeowner;  // spawnq / adds (2026-12-03 20:45): pick an owner WITHOUT a live dynamic actor (PickOwnerEx(1)); CreateDynamic keeps one actor per owner (#153920),
+                            // so a second queued spawn with the first one's owner would return the first enemy and spawn nothing. 'spawn' / summon keep PickOwner().
+static float g_sp_at[4]; static int g_sp_abs; static float g_sp_abs_yaw;  // adds.h: absolute spawn position (cm) + facing instead of "dist in front of the camera"
+static void (*g_sp_done)(uint32_t handle, uint32_t owner);  // adds.h: told the CreateDynamic result of an absolute spawn (handle 0 = refused)
 static uint64_t ResEntry(uint32_t id) {
     uint64_t key = ((uint64_t (*)(uint64_t, uint32_t))(B + Grva(0x134314)))(0, id);
     uint64_t rm = 0; if (!Rd64(B + Grva(0x45B9E60), &rm) || !rm) return 0;
@@ -641,6 +645,7 @@ static int EnemyTeam(const char** src) {
     if (best >= 0) { *src = "live actors"; return best; }
     *src = "default"; return DEFAULT_ENEMY_TEAM;
 }
+#include "camp_probe.h"   // log-only enemy camp probe (campscan / campwatch; TODO 5.5)
 static uint32_t CreateBoss(uint32_t chr, const float* p, float yaw, uint32_t owner, const char* tag) {
     uint64_t me = PlayerChar(); int32_t* tp = (owner == 1 && g_cfg_teamfix) ? TeamPtr(me) : 0; int old = 0, et = -1; const char* src = "";
     if (tp) { old = *tp; et = EnemyTeam(&src); if (et == old) { Log("%s TEAM: enemy team %d (%s) equals the player's, no override", tag, et, src); tp = 0; } }
@@ -967,15 +972,16 @@ static void SpawnTick(void) {
     uint64_t e = ResEntry(g_sp.id);
     DWORD dt = GetTickCount() - g_sp.t0;
     if (!e || !*(uint8_t*)(e + 0x2c8)) {
-        if (dt > 30000) { Log("SPAWN %u: resources not ready after %lu ms, giving up", g_sp.id, dt); g_sp.active = 0; }
+        if (dt > 30000) { Log("SPAWN %u: resources not ready after %lu ms, giving up", g_sp.id, dt); g_sp.active = 0; if (g_sp_abs) { g_sp_abs = 0; if (g_sp_done) g_sp_done(0, 0); } }
         return;
     }
     float pos[4]; uint64_t ch = PlayerChar();
-    if (!PlayerPos(pos) || !ch) { Log("SPAWN %u: no player", g_sp.id); g_sp.active = 0; return; }
+    if (!PlayerPos(pos) || !ch) { Log("SPAWN %u: no player", g_sp.id); g_sp.active = 0; if (g_sp_abs) { g_sp_abs = 0; if (g_sp_done) g_sp_done(0, 0); } return; }
     // spawn dist units in front of the player (camera yaw), facing the player
     float cy = CamYawDeg(), dx, dz; if (!g_sp.boss) cy += g_sp_ang;  // spawnq angle (TEST.md): 0 = straight ahead, 90 = right ...
     FwdVec(cy, &dx, &dz);
     __attribute__((aligned(16))) float p[4] = {pos[0] + dx * g_sp.dist, pos[1], pos[2] + dz * g_sp.dist, 1.0f};
+    if (g_sp_abs && !g_sp.boss) { p[0] = g_sp_at[0]; p[1] = g_sp_at[1]; p[2] = g_sp_at[2]; cy = g_sp_abs_yaw + 180.0f; }  // adds.h: absolute position; face = cy + 180 below
     if (g_sp.boss && g_cfg_spawnverify) {
         if (!g_vf.attempt && g_candFor != g_sp.t0) { g_candFor = g_sp.t0; BuildCandidates(pos, cy, g_sp.dist); }
         if (g_candIdx < g_ncand) { p[0] = g_cand[g_candIdx].p[0]; p[1] = g_cand[g_candIdx].p[1]; p[2] = g_cand[g_candIdx].p[2]; }
@@ -984,7 +990,9 @@ static void SpawnTick(void) {
         float fx = pos[0] - p[0], fz = pos[2] - p[2];  // face the player
         cy = atan2f(-fx, -fz) * 57.2957795f;
     }
-    uint32_t owner = g_sp.owner ? g_sp.owner : PickOwner();
+    uint32_t owner = g_sp.owner ? g_sp.owner : (g_sp_freeowner && !g_sp.boss) ? PickOwnerEx(1) : PickOwner();
+    if (g_sp_freeowner && !g_sp.boss && owner && ActorByHandle(BI_DYN_HANDLE(owner)))
+        Log("SPAWNQ WARNING owner %u already has a live dynamic actor (CreateDynamic keeps one actor per owner, #153920): this spawn returns that enemy instead of a new one", owner);
     if (owner <= 1 && g_sp.boss && g_cfg_ownwait > 0 && !g_sp.tOwn) g_sp.tOwn = GetTickCount();
     if (owner <= 1 && g_sp.boss && g_sp.tOwn && GetTickCount() - g_sp.tOwn < (DWORD)g_cfg_ownwait) return;  // summon: keep retrying the owner pick
     if (owner <= 1) { Log("SPAWN WARNING no live registered actor to own the boss: owner = player"); DumpOwnerState("spawn-no-owner"); g_dump_pending = 1; g_dump_owner = owner; }
@@ -998,6 +1006,7 @@ static void SpawnTick(void) {
     g_watch = r != 0; g_watch_id = r; g_watch_t0 = GetTickCount(); g_watch_chr = g_sp.id; g_watch_slot = r ? g_sp.slot : -1; g_watch_session = r && g_tr.active && g_sp.boss && g_sp.slot < 0;
     Log("SPAWN %u: resources ready after %lu ms; camyaw %.1f fwd %.2f %.2f; CreateDynamic(owner %u) player %.0f %.0f %.0f -> at %.0f %.0f %.0f yaw %.1f -> 0x%X%s", g_sp.id, dt, cy, dx, dz, owner, pos[0], pos[1], pos[2], p[0], p[1], p[2], face, r, r ? "" : " (refused)");
     if (r && g_autogauge && (g_sp.boss || !g_sp_nogauge)) { FakeGaugeRequest(r, owner); Log("SPAWN %u: boss gauge requested for 0x%X", g_sp.id, r); }  // spawnq: never a boss bar (a regular enemy)
+    if (g_sp_abs && !g_sp.boss) { g_sp_abs = 0; if (g_sp_done) g_sp_done(r, owner); }  // adds.h tracks its own spawns
     // ally #89 / #13167: a Training round boss (retry / Training here) in Idle stance is held from its first frame and handed to Idle stance,
     // as the arena boss is, instead of attacking until its first native idle
     if (r && g_sp.boss && g_sp.slot < 0 && g_tr.active && IhWantIdle()) BhStart(r);
@@ -1759,7 +1768,7 @@ static int SummonStart(const char* tok, float d) {
     if (!chr) { Log("SUMMON: unknown boss '%s'", tok); return 0; }
     if (g_bm.active) { IhKeepForSummon(); BossModeEnd("new summon"); }  // #14304: the held session boss stays idle (slot hold), not AI on
     BgmStop("new summon"); g_vf.attempt = 0; g_vf.active = 0; g_vf.respawnAt = 0;
-    g_sp.slot = g_sp_slot_next; g_sp_slot_next = -1; g_sp.id = chr; g_sp.dist = d; g_sp.owner = 0; g_sp.boss = 1; g_sp.bgm = bgm; g_sp.tOwn = 0; g_sp.t0 = GetTickCount();
+    g_sp.slot = g_sp_slot_next; g_sp_slot_next = -1; g_sp.id = chr; g_sp.dist = d; g_sp.owner = 0; g_sp.boss = 1; g_sp.bgm = bgm; g_sp.tOwn = 0; g_sp.t0 = GetTickCount(); g_sp_freeowner = 0; g_sp_abs = 0;
     uint64_t e = ResEntry(chr);
     if (!e || !*(uint8_t*)(e + 0x2c8)) { ((void (*)(uint32_t, uint32_t, uint32_t))(B + Grva(0x3F9E58)))(chr, 2, 0); PoolAdd(chr); }
     Log("SUMMON %s -> char %u dist %.0f world 0x%02X: %s", tok, chr, d, CurWorld(), e && *(uint8_t*)(e + 0x2c8) ? "resources already loaded" : "Load::Character requested");
@@ -5030,7 +5039,7 @@ static void PhaseTick(void) {
 enum { SPQ_MAX = 16 };
 static struct { uint32_t id; float dist, ang; } g_spq[SPQ_MAX]; static int g_spq_n; static DWORD g_spq_t;
 static void SpStartPlain(uint32_t id, float dist, float ang) {
-    g_sp.boss = 0; g_sp.tOwn = 0; g_sp.id = id; g_sp.dist = dist; g_sp.owner = 0; g_sp.t0 = GetTickCount(); g_sp_ang = ang; g_sp_nogauge = 1;
+    g_sp.boss = 0; g_sp.tOwn = 0; g_sp.id = id; g_sp.dist = dist; g_sp.owner = 0; g_sp.t0 = GetTickCount(); g_sp_ang = ang; g_sp_nogauge = 1; g_sp_freeowner = 1;
     uint64_t e = ResEntry(g_sp.id);
     if (!e || !*(uint8_t*)(e + 0x2c8)) { ((void (*)(uint32_t, uint32_t, uint32_t))(B + Grva(0x3F9E58)))(g_sp.id, 2, 0); PoolAdd(g_sp.id); }
     Log("SPAWNQ start %u dist %.0f angle %.0f: %s (%d more queued)", id, dist, ang, e && *(uint8_t*)(e + 0x2c8) ? "resources already loaded" : "Load::Character requested", g_spq_n);
@@ -5097,7 +5106,7 @@ static __attribute__((noinline)) void Exec(char* line) {
             Log("CMD %s %d %d -> %d", op, w, v, r);
         } else if (!strcmp(op, "spawn")) {
             if (g_sp.active) { Log("CMD spawn: previous spawn %u still loading", g_sp.id); return; }
-            g_sp.boss = 0; g_sp.tOwn = 0; g_sp.id = (uint32_t)a[0]; g_sp.dist = n >= 3 ? (float)a[1] : 400.0f; g_sp.owner = n >= 4 ? (uint32_t)a[2] : 0; g_sp.t0 = GetTickCount(); g_sp_ang = 0; g_sp_nogauge = 0;
+            g_sp.boss = 0; g_sp.tOwn = 0; g_sp.id = (uint32_t)a[0]; g_sp.dist = n >= 3 ? (float)a[1] : 400.0f; g_sp.owner = n >= 4 ? (uint32_t)a[2] : 0; g_sp.t0 = GetTickCount(); g_sp_ang = 0; g_sp_nogauge = 0; g_sp_freeowner = 0; g_sp_abs = 0;
             uint64_t e = ResEntry(g_sp.id);
             if (!e || !*(uint8_t*)(e + 0x2c8)) { ((void (*)(uint32_t, uint32_t, uint32_t))(B + Grva(0x3F9E58)))(g_sp.id, 2, 0); PoolAdd(g_sp.id); }
             Log("CMD spawn %u dist %.0f: %s", g_sp.id, g_sp.dist, e && *(uint8_t*)(e + 0x2c8) ? "resources already loaded" : "Load::Character requested");
@@ -5161,6 +5170,11 @@ static __attribute__((noinline)) void Exec(char* line) {
         } else if (!strcmp(op, "movestat")) { Log("CMD movestat: hooked %d, %d blocked, %ld select vetoes, %ld rerolls", g_mv_hooked, g_mv_nblock, (long)g_mv_vetoes, (long)g_mv_rerolls);
         } else if (!strcmp(op, "nodeath")) { PlayerSetNoDeath((int)a[0]);
         } else if (!strcmp(op, "recover")) { PlayerRecoverFull();
+        } else if (!strcmp(op, "campscan")) {   // campscan [radiusM]: snapshot of registered live enemies around you (log only)
+            if (n >= 2 && a[0] >= 5) g_cp_radius = (float)a[0] * 100.0f; CampScan("command");
+        } else if (!strcmp(op, "campwatch")) {  // campwatch <0|1> [radiusM]: log placements appearing / disappearing near you every 500 ms
+            g_cp_watch = (int)a[0]; if (n >= 3 && a[1] >= 5) g_cp_radius = (float)a[1] * 100.0f; g_cp_nseen = 0;
+            Log("CMD campwatch %d radius %.0f m", g_cp_watch, g_cp_radius / 100.0f);
         } else if (!strcmp(op, "actors")) {
             uint64_t cur[1024]; int n = Actors(cur, 1024); uint64_t me = PlayerChar();
             Log("CMD actors: %d in table, player=%p", n, (void*)me);
@@ -5520,7 +5534,9 @@ static void AgDrillFace(uint64_t a);  // aggro.h, user #14147: Stand still + agg
 #include "group_ai.h"  // [GroupAI]: capped + staggered group attack turns (MaxMeleeAttackers, StaggerMs, outer ring); includes reactions.h (types)
 #include "reactions.h"  // [Reactions]: enemies punish openings (heal, items, ninjutsu, weapon switch, bow aim); port of CE Nioh3_Reactions_v7
 #include "observe.h"     // [Observe]: logging-only enemy move / travel / make-up statistics (TODO 1.12)
+#include "encounter_cfg.h"   // [Encounter] / [Roles] Lean* / [Spawns]: config + pure helpers only (DESIGN 8.8-8.11, TODO 3.18 / 3.19 / 1.17 / 5.6)
 #include "squad_rules.h"  // [SquadRules]: DESIGN 10.4 tag-team rules (hold / forced moves), every rule off by default
+#include "adds.h"   // [Spawns] CompositionAdds (default 0) + AddsDryRun (default 1): adds next to small yokai pockets (TODO 1.17, DESIGN 8.8)
 static int IhIdleStance(void) { return InterlockedCompareExchange(&g_ih_idle_stance, 0, 0) != 0; }
 static int TrActive(void) { return g_tr.active; }
 static int SlotIdleDefault(void) { return g_tr.active && g_tr.practice; }
@@ -6852,8 +6868,10 @@ static __attribute__((noinline)) uint64_t h_pump(uint64_t c, uint64_t d, uint64_
     __try { GaTypeTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedIncrement(&g_ga_n_fault); }  // [GroupAI] enemy types (LeaveAlone, per-type aggression)
     __try { RxTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedIncrement(&g_rx_n_fault); g_rx_pending = 0; }  // [Reactions]
     __try { SqTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedIncrement(&g_sq_n_fault); }  // [SquadRules]
+    __try { CampWatchTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_cp_watch = 0; }
     __try { ObsTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_obs_enable = 0; Log("OBSERVE tick exception %08lX - off", GetExceptionCode()); }  // [Observe]
     __try { SpQueueTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SPAWNQ tick exception %08lX", GetExceptionCode()); g_spq_n = 0; }
+    __try { AdTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_ec_adds = 0; g_adq_n = 0; g_sp_abs = 0; Log("ADDS tick exception %08lX - off", GetExceptionCode()); }  // [Spawns] CompositionAdds
     return o_pump(c, d, r8, r9);
 }
 
@@ -6916,6 +6934,8 @@ static DWORD WINAPI Worker(LPVOID x) {
         GaLoadIni(ini); GaInstall();  // [GroupAI] group attack turns (off unless Enable = 1)
         RxLoadIni(ini);  // [Reactions] opening punishes (off unless Enable = 1; no hook, runs in the pump)
         ObsLoadIni(ini);  // [Observe] logging only (off unless Enable = 1)
+        EcLoadIni(ini);  // [Encounter] [Roles] (used by squad rules: fight membership, role lean) [Spawns]
+        AdLoadIni(ini);  // [Spawns] CompositionAdds / AddsDryRun: composition adds (off by default; dry run logs only)
         SqLoadIni(ini);  // [SquadRules] tag-team rules (off unless Enable = 1; HOLD needs [GroupAI] Enable = 1)
         { HANDLE t = CreateThread(0, 0, FzKeyThread, 0, 0, 0); if (t) CloseHandle(t); }
         g_cfg_aware = GetPrivateProfileIntA("Summon", "AwareFlag", 1, ini); g_cfg_aware_ms = GetPrivateProfileIntA("Summon", "AwareDelayMs", 400, ini);

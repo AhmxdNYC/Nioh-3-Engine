@@ -77,13 +77,14 @@ int main(void) {
     // 15b heavy feint + ABI
     { int k, ix; assert(SqWhat(2, &k, &ix) && k == 0 && ix == 0 && SqWhat(19, &k, &ix) && ix == 17 && SqWhat(37, &k, &ix) && k == 1 && ix == 17);
       assert(SqWhat(100, &k, &ix) && k == 0 && ix == 18 && SqWhat(120, &k, &ix) && k == 1 && ix == 18 && SqWhat(160, &k, &ix) && k == 3 && ix == 18 && !SqWhat(38, &k, &ix));
-      assert(SQ_RN == 28 && kSqRuleNo[SQ_R15] == 15 && !strcmp(kSqKey[SQ_R15], "HeavyFeint")); }
+      assert(SQ_RN == 29 && kSqRuleNo[SQ_R15] == 15 && !strcmp(kSqKey[SQ_R15], "HeavyFeint")); }
     assert(kSqRuleNo[SQ_R18] == 18 && kSqRuleNo[SQ_R24] == 24 && !strcmp(kSqKey[SQ_R24], "FeintAndGrab"));
     { int k, ix; assert(SqWhat(101, &k, &ix) && ix == 19 && SqWhat(102, &k, &ix) && ix == 20); }
     assert(kSqRuleNo[SQ_R34] == 34 && kSqRuleNo[SQ_R35] == 35 && !strcmp(kSqKey[SQ_R35], "HoldHimDown") && g_sq_ch[0] == 0);
     { int k, ix; assert(SqWhat(103, &k, &ix) && ix == 21 && SqWhat(104, &k, &ix) && ix == 22); }
     assert(kSqRuleNo[SQ_R2] == 2 && kSqRuleNo[SQ_R36] == 36 && !strcmp(kSqKey[SQ_R28], "WoundedRetreat"));
-    { int k, ix; assert(SqWhat(109, &k, &ix) && ix == 27 && !SqWhat(110, &k, &ix) && SqWhat(165, &k, &ix) && k == 3 && ix == 23); }
+    { int k, ix; assert(SqWhat(109, &k, &ix) && ix == 27 && SqWhat(110, &k, &ix) && ix == 28 && !SqWhat(111, &k, &ix) && SqWhat(165, &k, &ix) && k == 3 && ix == 23); }
+    assert(kSqRuleNo[SQ_R27] == 27 && !strcmp(kSqKey[SQ_R27], "OffAngle") && kSqDefChance[SQ_R27] == 25 && kSqDefCd[SQ_R27] == 9000);
     assert(SqInWindup(30, 90) && !SqInWindup(5, 90) && !SqInWindup(85, 90) && !SqInWindup(30, 40));
     { int with = 0; for (int f = 0; f < RX_NFILES; ++f) { const uint32_t id = SqCancelPick(f, 12345u); if (id) ++with; else assert(kCnOff[f + 1] == kCnOff[f]); }
       assert(with == 38 && SqCancelPick(-1, 1) == 0); }
@@ -93,7 +94,7 @@ int main(void) {
     // 42 flank: player at origin facing +z; enemy behind (-z) is flanking, in front / side is not
     assert(SqIsBehind(0, 0, 0, 1, 0, -300, 100) && SqIsBehind(0, 0, 0, 1, 200, -100, 100));
     assert(!SqIsBehind(0, 0, 0, 1, 0, 300, 100) && !SqIsBehind(0, 0, 0, 1, 300, 0, 100) && !SqIsBehind(0, 0, 0, 1, 300, -30, 100));
-    assert(kSqRuleNo[SQ_R42] == 42 && SQ_RN == 28 && !strcmp(kSqKey[SQ_R42], "FlankFair"));
+    assert(kSqRuleNo[SQ_R42] == 42 && SQ_RN == 29 && !strcmp(kSqKey[SQ_R42], "FlankFair"));
     assert(fabsf(SqAngle(1, 0, 0, 1) - 90.0f) < 0.01f && fabsf(SqAngle(100, 0, -100, 0) - 180.0f) < 0.01f && SqAngle(0, 0, 5, 5) == 0.0f);
     // 7. rolls: switch, chance, cooldown
     g_sq_on[SQ_R9] = 0; g_sq_ch[SQ_R9] = 100; g_sq_cd[SQ_R9] = 5000; assert(!SqRoll(SQ_R9, 1000, &rng));
