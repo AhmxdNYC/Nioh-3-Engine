@@ -28,6 +28,10 @@ namespace {
 constexpr size_t kBodyCap = 256 * 1024;  // site cap (api/report.py MAX_BODY)
 constexpr size_t kTextCap = 1000;
 constexpr int kInputCap = 400;
+// site/feedback-api/report_api.py MAX_EVENTS / MAX_SNAPSHOT: one over = HTTP 400 "events must be a list of at most 200
+// objects" (v1.8.77, human #174910: d28e4466 added 90 key-line events on top of the 240 tail lines).
+constexpr size_t kMaxEvents = 200;
+constexpr size_t kSnapshotCap = 220 * 1024 - 64;
 
 void (*g_log)(const char*, ...) = nullptr;
 #define RLOG(...)                                 \
@@ -217,7 +221,8 @@ void TailLines(const wchar_t* name, const char* mod, int maxLines, std::vector<s
 // human #174843 (report #199): the 40/80-line tails above are all spam (ACTLOG / HOLDPRESS / InvLog), so a Ki or Dark Realm
 // report carried no TOKOYAMI / KIBREAK line and no FULLRATE120 / AISTEPREAL install line. Key lines: the lines whose tag
 // (first word after the "[time] " stamp) is a boss-Ki / Dark Realm / 120-cap timer tag, from the log's first 256 KB
-// (install lines, max 16) and its newest 4 MB (newest maxLines). Event "key" so they read apart from the plain tail.
+// (install lines, max 16) and its newest 4 MB (newest maxLines). They go in the snapshot text as one "-- key log lines --"
+// section (before the settings sections, like the player log), not as events: events are capped at 200 by the site (#174910).
 const char* const kKeyTags[] = {"TOKOYAMI", "KIBREAK", "KIBRK", "KISTART", "KIFINISHER", "FIGHT", "FULLRATE120:", "AISTEPREAL:",
                                 "AITIMER120:", "GROUPTHINK120:", "GROUPTIMER120:", "TokoyamiLog"};
 bool IsKeyLine(const std::string& ln) {
@@ -251,7 +256,7 @@ void KeyLinesOf(const std::string& data, bool dropFirst, size_t maxLines, std::v
     const size_t from = got.size() > maxLines ? got.size() - maxLines : 0;
     lines.insert(lines.end(), got.begin() + (std::ptrdiff_t)from, got.end());
 }
-void KeyLines(const wchar_t* name, const char* mod, int maxLines, std::vector<std::string>& out) {
+void KeyLines(const wchar_t* name, const char* mod, int maxLines, std::string& out) {
     const std::wstring path = std::wstring(g_dir) + name;
     constexpr size_t kKeyHeadBytes = 256 * 1024, kKeyTailBytes = 4 * 1024 * 1024;
     HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
@@ -273,8 +278,33 @@ void KeyLines(const wchar_t* name, const char* mod, int maxLines, std::vector<st
     std::string tail;
     if (!ReadAll(path.c_str(), tail, kKeyTailBytes)) return;
     KeyLinesOf(tail, sz.QuadPart > (LONGLONG)kKeyTailBytes, (size_t)maxLines, lines);
-    for (const std::string& ln : lines)
-        out.push_back(std::string("{\"mod\":") + JsonString(mod) + ",\"event\":\"key\",\"fields\":{\"line\":" + JsonString(Scrub(ln)) + "}}");
+    for (const std::string& ln : lines) out += std::string("  [") + mod + "] " + ln + "\r\n";
+}
+// The key-line section into the report text, before the settings sections (the body trim cuts the END first).
+std::string AttachKeyLines(const std::string& snapshot, const std::string& keyText) {
+    if (keyText.empty()) return snapshot;
+    const std::string sec = "\r\n-- key log lines (Dark Realm, Ki break, fights, 120-cap timer installs; #174843) --\r\n" + keyText;
+    const size_t at = snapshot.find("\r\n-- mod settings (");
+    if (at == std::string::npos) return snapshot + sec;
+    return snapshot.substr(0, at) + sec + snapshot.substr(at);
+}
+std::string WithKeyLines(const std::string& snapshot) {
+    std::string keyText;
+    KeyLines(L"Nioh3Training.log", "Training", 60, keyText);
+    KeyLines(L"Nioh3EngineFix.log", "EngineFix", 30, keyText);
+    return AttachKeyLines(snapshot, keyText);
+}
+// Mod log tails as events, newest last. The tails sum to kMaxEvents (40+40+30+10+80 = 200; the old 60/40/40/20/80 was 240
+// when every log existed); the final cap keeps the site limit whatever the sizes become (oldest = front go first).
+std::vector<std::string> CollectEvents() {
+    std::vector<std::string> events;
+    TailLines(L"Nioh3ModEvents.jsonl", "Events", 40, events);
+    TailLines(L"Nioh3Training.log", "Training", 40, events);
+    TailLines(L"Nioh3BossRematch.log", "BossRematch", 30, events);
+    TailLines(L"Nioh3CamKiProbe.log", "CamKiProbe", 10, events);
+    TailLines(L"Nioh3EngineFix.log", "EngineFix", 80, events);
+    if (events.size() > kMaxEvents) events.erase(events.begin(), events.begin() + (std::ptrdiff_t)(events.size() - kMaxEvents));
+    return events;
 }
 
 // ---- HTTP -----------------------------------------------------------------------------------------------------------------
@@ -367,15 +397,8 @@ DWORD WINAPI SendThread(LPVOID p) {
     snapshot = WithPlayerLog(snapshot, g_dir);  // human #128257
     snapshot = AttachPatternSkips(snapshot, ReadPatternSkips(g_dir, GetCurrentProcessId()));  // #159253
     // 2. recent event log: mod log tails, newest last; then the menu input ring
-    std::vector<std::string> events;
-    TailLines(L"Nioh3ModEvents.jsonl", "Events", 60, events);
-    TailLines(L"Nioh3Training.log", "Training", 40, events);
-    TailLines(L"Nioh3BossRematch.log", "BossRematch", 40, events);
-    TailLines(L"Nioh3CamKiProbe.log", "CamKiProbe", 20, events);
-    TailLines(L"Nioh3EngineFix.log", "EngineFix", 80, events);
-    // key lines last: the cap drops the oldest events first, so they survive (human #174843)
-    KeyLines(L"Nioh3Training.log", "Training", 60, events);
-    KeyLines(L"Nioh3EngineFix.log", "EngineFix", 30, events);
+    snapshot = WithKeyLines(snapshot);  // human #174843; a text section, not events (#174910)
+    std::vector<std::string> events = CollectEvents();
     std::vector<std::string> input;
     AcquireSRWLockShared(&g_lock);
     for (int i = 0; i < g_inCount; ++i) {
@@ -567,6 +590,9 @@ std::string BuildBody(const std::string& id, const std::string& ver, const std::
                ",\"event_count\":" + std::to_string(eventCount) + ",\"events\":[" + eventsJson + "],\"input_count\":" +
                std::to_string(inputCount) + ",\"input\":[" + inputJson + "]}";
     };
+    if (snapshot.size() > kSnapshotCap)  // site MAX_SNAPSHOT (220 KB) is its own 400, apart from the body cap
+        return BuildBody(id, ver, via, text, snapshot.substr(0, kSnapshotCap - 64) + "\n...(cut to fit 220 KB)", eventsJson, eventCount,
+                         inputJson, inputCount, cap, perfJson);
     std::string body = make(snapshot);
     if (!cap || body.size() <= cap) return body;
     const size_t over = body.size() - cap;  // the escaped snapshot shrinks about 1:1 with its raw size

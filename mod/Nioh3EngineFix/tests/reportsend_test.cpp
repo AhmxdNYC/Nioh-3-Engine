@@ -127,15 +127,40 @@ int main() {
         bool tailHas = false;
         for (auto& e : ev) tailHas = tailHas || e.find("TOKOYAMI") != std::string::npos;
         CHECK(!tailHas);  // the bug: the plain tail alone loses the Dark Realm line
-        ev.clear();
-        KeyLines(L"Nioh3Training.log", "Training", 60, ev);
-        CHECK(ev.size() == 4);
-        CHECK(ev[0].find("FULLRATE120: installed") != std::string::npos && ev[0].find("Jane") == std::string::npos);
-        CHECK(ev[1].find("AISTEPREAL") != std::string::npos && ev[2].find("TOKOYAMI enter boss=Yasha") != std::string::npos);
-        CHECK(ev[3].find("KIBRK boss Yasha") != std::string::npos && ev[3].find("\"event\":\"key\"") != std::string::npos);
-        ev.clear();
-        KeyLines(L"missing.log", "X", 60, ev);
-        CHECK(ev.empty());
+        std::string kt;
+        KeyLines(L"Nioh3Training.log", "Training", 60, kt);
+        const size_t p0 = kt.find("FULLRATE120: installed"), p1 = kt.find("AISTEPREAL"), p2 = kt.find("TOKOYAMI enter boss=Yasha"),
+                     p3 = kt.find("KIBRK boss Yasha");
+        CHECK(p0 != std::string::npos && p0 < p1 && p1 < p2 && p2 < p3 && p3 != std::string::npos);
+        CHECK(kt.find("ACTLOG") == std::string::npos && kt.find("HOLDPRESS") == std::string::npos);
+        std::string kt2;
+        KeyLines(L"missing.log", "X", 60, kt2);
+        CHECK(kt2.empty());
+        // #174910: the key lines ride in the report text (before the settings), the events stay within the site's 200
+        const std::string snap = Scrub(WithKeyLines("head\r\n-- mod settings (x) --\r\nA=1\r\n"));
+        CHECK(snap.find("-- key log lines") != std::string::npos && snap.find("-- key log lines") < snap.find("-- mod settings ("));
+        CHECK(snap.find("TOKOYAMI enter boss=Yasha") != std::string::npos && snap.find("Jane") == std::string::npos);
+        // every log present and long: the v1.8.77 body had 330 events -> HTTP 400
+        const wchar_t* logs[] = {L"Nioh3ModEvents.jsonl", L"Nioh3BossRematch.log", L"Nioh3CamKiProbe.log", L"Nioh3EngineFix.log"};
+        for (const wchar_t* n : logs) {
+            std::string t;
+            for (int i = 0; i < 500; ++i) t += "[00:03:00.000] FIGHT line " + std::to_string(i) + "\n";
+            HANDLE g = CreateFileW((std::wstring(dir) + n).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+            WriteFile(g, t.data(), (DWORD)t.size(), &w, nullptr);
+            CloseHandle(g);
+        }
+        std::vector<std::string> all = CollectEvents();
+        CHECK(all.size() == 200 && all.back().find("EngineFix") != std::string::npos);
+        std::string evAll;
+        for (size_t i = 0; i < all.size(); ++i) evAll += (i ? "," : "") + all[i];
+        std::string snapBig = WithKeyLines(std::string(230 * 1024, 's') + "\r\n-- mod settings (x) --\r\n");
+        const std::string kbody = BuildBody("0123456789abcdef0123456789abcdef", "1.8.78", "keyboard", "ki report", Scrub(snapBig), evAll,
+                                           (int)all.size(), "", 0, 256 * 1024, "");
+        CHECK(!kbody.empty() && kbody.size() <= 256 * 1024);
+        HANDLE b = CreateFileW(L"report_body_174910.json", GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);  // run_*.py validates it
+        WriteFile(b, kbody.data(), (DWORD)kbody.size(), &w, nullptr);
+        CloseHandle(b);
+        for (const wchar_t* n : logs) DeleteFileW((std::wstring(dir) + n).c_str());
         DeleteFileW((std::wstring(dir) + L"Nioh3Training.log").c_str());
         RemoveDirectoryW(dir);
         wcscpy_s(g_dir, saved);
