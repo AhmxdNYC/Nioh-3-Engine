@@ -31,7 +31,9 @@ struct StartInfo {
     volatile long long *w6Ticks = nullptr, *gfTicks = nullptr, *dsTicks = nullptr;  // QPC ticks
     bool (*backendWaitsMs)(double out[4]) = nullptr;  // bkstats::CumWaitsMs
     const char* (*gpuPasses)(char* buf, size_t n) = nullptr;  // gp::StatusLine
-    bool (*menuOpen)() = nullptr;    // menu::IsOpen: the frame window freezes when the menu opens (#98365, TASK #98471)
+    bool (*menuOpen)() = nullptr;
+    bool (*lastFrameDraws)(uint32_t& draws) = nullptr;  // #169553 bkstats::LastFrameDraws (engine's per-frame draw count)
+    size_t (*mainTop)(char* out, size_t cap) = nullptr;  // #169553 sp::MainTopText ([App]Game top 5 functions, last 60 s)    // menu::IsOpen: the frame window freezes when the menu opens (#98365, TASK #98471)
 };
 void Start(const StartInfo& info);  // never blocks
 
@@ -56,7 +58,7 @@ size_t Text(char* out, size_t cap, bool crashPath);
 void ResetForTest(const StartInfo& info);  // like Start without the worker thread; clears the rings
 void SetHardwareForTest(const char* cpu, int cores, const char* gpu, const char* ids, const char* driver, uint64_t vramTotalMb,
                         uint64_t vramUsedMb, uint64_t vramBudgetMb, uint64_t ramTotalMb, uint64_t ramUsedMb);
-void ThreadTickForTest();  // one per-thread CPU tick now (the live worker runs one per second)
+void ThreadTickForTest();
 void RefreshModForTest();                  // the worker's 30 s mod_settings re-read, now (#97850)
 const char* ThreadNameForTest(unsigned long tid);  // cached per-thread name ("" = not tracked) (#97817)
 bool SettingsTableFoundForTest(uintptr_t base, uintptr_t end);  // #98375 hash-free table gate

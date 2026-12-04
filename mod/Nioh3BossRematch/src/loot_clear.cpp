@@ -6,6 +6,7 @@
 // list uses to free one object) for every type-0x10 object, which does not grant the item.
 // All four sites are found by byte pattern. Nothing here is a fixed address.
 #include "addon.h"
+#include "../../shared/pattern_skip.h"  // #163749
 
 #include <cstdint>
 #include <cstring>
@@ -134,6 +135,9 @@ int RcxGlobalsBeforeCall(const uint8_t* target, uint64_t* out, int cap) {
     return n;
 }
 
+// #163749: a pattern miss leaves the clear off (Nioh3Training asks for it; no BossRematch ini key): one Report line
+void LootOff() { PSkip_Off("BossRematch", "Rematch loot clear", nullptr); }
+
 Fns Resolve() {
     Fns f;
     const uint8_t* hit[8] = {};
@@ -144,6 +148,7 @@ Fns Resolve() {
     const int nk = Scan(kill, hit, 8);
     if (nk != 1) {
         addon::Log("Rematch loot: remove pattern matched %d times (want 1) - clear off", nk);
+        LootOff();  // #163749
         return f;
     }
     f.kill = (KillFn)hit[0];
@@ -154,6 +159,7 @@ Fns Resolve() {
     const int ng = Scan(get, hit, 8);
     if (ng < 1) {
         addon::Log("Rematch loot: drop-list pattern matched 0 times - clear off");
+        LootOff();  // #163749
         return f;
     }
     int pick = -1, picks = 0;
@@ -167,6 +173,7 @@ Fns Resolve() {
     }
     if (picks != 1) {
         addon::Log("Rematch loot: drop-list pattern matched %d times, %d of them are the remove's manager (want 1) - clear off", ng, picks);
+        LootOff();  // #163749
         f.mgrSlot = 0;
         return f;
     }
@@ -177,6 +184,7 @@ Fns Resolve() {
     const int nb = Scan(bind, hit, 8);
     if (nb < 1) {
         addon::Log("Rematch loot: iterator bind pattern matched 0 times - clear off");
+        LootOff();  // #163749
         return f;
     }
     f.bind = (BindFn)hit[0];
@@ -185,6 +193,7 @@ Fns Resolve() {
     const int nn = Scan(next, hit, 8);
     if (nn < 1) {
         addon::Log("Rematch loot: iterator next pattern matched 0 times - clear off");
+        LootOff();  // #163749
         return f;
     }
     f.next = (NextFn)hit[0];

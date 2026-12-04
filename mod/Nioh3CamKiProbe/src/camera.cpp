@@ -8,6 +8,7 @@
 
 #include "../../shared/camki_ini.h"
 #include "../../shared/soul_camera_vertical.h"
+#include "../../shared/pattern_skip.h"  // #163749
 #include "game.h"
 #include "gamerva.h"
 #include "hook.h"
@@ -357,6 +358,7 @@ static int OutCallSiteKnown(uint64_t base) {
     memset(call, 0, sizeof call);
     if (!Rd((uintptr_t)(base + Grva(kOutRet) - 5), call, 5) || memcmp(call, kCall, 5) != 0) {
         Log("OFFSET call site 2afc54 differs. %02X%02X%02X%02X%02X hook skipped", call[0], call[1], call[2], call[3], call[4]);
+        PSkip_Off("CamKiProbe", "OFFSET call site", "CamOffsetRight");  // #163749
         return 0;
     }
     g_outRetAbs = base + Grva(kOutRet);

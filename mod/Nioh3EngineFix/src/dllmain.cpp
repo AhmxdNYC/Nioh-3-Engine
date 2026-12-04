@@ -31,6 +31,7 @@
 #include "skipfx.h"
 #include "gpuopt.h"
 #include "gpuprof.h"
+#include "fgstamp.h"
 #include "sp.h"
 #include "psoswap.h"
 #include "psojournal.h"
@@ -48,16 +49,21 @@
 #include "osd.h"
 #include "fnprobe.h"
 #include "ossprobe.h"
+#include "uimirror.h"
 #include "mlprobe.h"
+#include "dsubcount.h"
 #include "padlat.h"
 #include "tour.h"
 #include "vpad.h"
 #include "autocont.h"
 #include "bootnotice.h"
 #include "padguard.h"
+#include "padmaplock.h"
 #include "aichainguard.h"
 #include "aitimer120.h"
+#include "fullrate120.h"
 #include "groupthink120.h"
+#include "charhelp.h"
 #include "motionguard.h"
 #include "resinfoguard.h"
 #include "assertguard.h"
@@ -66,6 +72,8 @@
 #include "crashreport.h"
 #include "reportsend.h"
 #include "drawprep.h"
+#include "dswake.h"
+#include "meshflags.h"
 #include "asyncslots.h"
 #include "loadonly.h"
 #include "readfix.h"
@@ -161,7 +169,7 @@
 //   list cut inside SynUploadCbvTable (never leaves a slot on a block of the retired list); CBF ([Patches] CBF = 0, test only,
 //   live Tuning.CBF / CBF_QUEUE / CBMODE bits 32 + 64): CB ring staged in system memory, one batched copy per game submission
 //   into a VRAM ring the CBVs point at (cbvstage.cpp)
-#define MOD_VERSION "1.8.71"
+#define MOD_VERSION "1.8.72"
 
 // ---- symbols shared with caves.asm -----------------------------------------------------------------------------
 extern "C" {
@@ -174,6 +182,10 @@ void caveHold();
 void caveHitStop();
 void caveFgQueue();
 extern uint64_t fgq_sub;  // #165005 FgQueue: 1 = stock (waitable armed at framesSent-1)
+#include "fguiwait.h"
+static uint64_t g_fguSub = 0;  // #170894 FgUiWait: 0 = stock CompositionFence value, 2 = one Present older
+// FGU1 site (0x3774CC7): same rcx = game queue, rdx = CompositionFence, r8 = framesSent as the stock Wait call
+static long caveFgUiWait(void* queue, void* fence, uint64_t framesSent) { return fguiwait::CallQueueWait(queue, fence, framesSent, g_fguSub); }
 extern uint64_t gov_getFps, gov_obj;  // GovFpsFix / GovTrace (GitHub #98)
 extern uint32_t gov_fix, gov_fps;
 void caveMenu();
@@ -411,6 +423,7 @@ volatile LONG64 g_wgSkipped = 0, g_wgCounted = 0, g_wgStale = 0, g_wgCalls = 0;
 volatile uint32_t g_tgEnable = 0;
 volatile long g_tgState = 0;      // 0 off, 1 governing (cap > 0), 2 refused: L1 not active, 3 VRR not armed, 4 nothing to govern
 int g_tgFloor = 30, g_tgRatioPct = 125;
+bool g_lwOn = false;              // #163749: LW applied (LoadStats leaves the 3 Sleep sites to it)
 int g_loaderCap = 10;            // 1.7.14: resource-load in-flight cap (16 when LC is applied), for LoadStats
 int g_lcCapWanted = 16;          // 1.7.30: LC = 1 -> 16, LC = 11..64 -> that cap (BuildRepl rewrites the LCa/LCb immediates)
 bool g_tgL1 = false;              // L1 installed this session
@@ -449,11 +462,15 @@ volatile uint32_t g_dsEnable = 0;
 HANDLE g_dsTimer = nullptr;
 volatile LONG g_dsTid = 0;
 int64_t g_dsMarginUs = 150;
+bool g_dsAdaptiveWake = false;  // #169820: [Tuning] DS_AdaptiveWake, 0 = old fixed-length sleep (default)
 int64_t g_dsDqMarginUs = 80;  // margin when DQ's short quantum is the spin's period (#96142)
 volatile long g_dsLate = 0;   // DQ mode: timer woke after the quantum had already run out
 int64_t g_qpcFreqDs = 0;
 volatile long g_dsWaits = 0;
 volatile long long g_dsTicks = 0;
+volatile long g_dsSkipped = 0;    // #169686: wait shorter than the timer's learned wake overshoot -> spun, not slept
+volatile long g_dsProbes = 0;     // #169686: calibration sleeps (<= 1/s) while skipping
+volatile long g_dsOvershootUs = 0; // #169686: learned wake overshoot (EWMA)
 constexpr uint32_t kRvaEngineTimer = 0x45BA780;  // DS: engine timer object (+12h QPC mode byte, +18h frequency)
 
 // v2.02 engine addresses used by the experimental caves (verified by tests/test_patterns.py deps / the live scripts)
@@ -526,7 +543,9 @@ struct Config {
     int hv = 1;  // #165354 (report #193): HV sleeps 1 ms per pass of the PlayStation-pad haptic stream loop (stock: spins a core)
     int fwp = 0, fwpSpinUs = 200, fwpSleepUs = 100;  // #101247 frame-wait park (0 stock, 1 park, 2 measure-only)
     int m2s = 0;  // narrow completion-CAS seed loads, startup only; full M2 unchanged
-    int fgq = 0;  // #165005 FSR frame generation: FgQueue (extra real frames the game may queue). Opt-in (human #165815: default 0 until more players try it; Ally boss A/B #165789)
+    int fga = 0;  // #167320 FSR frame generation: FgAsync (frame interpolation on the FI proxy's async compute queue, not after the game frame on the game queue). Opt-in
+    int fgu = 0;  // #170894 FSR frame generation: FgUiWait (game queue waits for the composite one Present older). Opt-in diagnostic, needs FgAsync 0
+    int fgq = 1;  // #165005 FSR frame generation: FgQueue (extra real frames the game may queue). Default 1 since 1.8.72 (human #172592; was opt-in per #165815; Ally boss A/B #165789)
     int enabled = 1, log = 1, allowUnknownBuild = 0, decryptWaitSec = 60;
     int vrrOnline = -1, w1 = 1, w2 = 1, vrr = 1, w3 = 1, r1 = 1, l1 = 1, l1OnWine = 0, fg = 1, fgOnWine = 0, p12 = 0, w3WineSleep = 1, wk = 1, workerCap = 0, kidstsCapCpus = 0, as0 = 0;
     int arm[3] = {1, 1, 1};
@@ -542,7 +561,7 @@ struct Config {
     char stockSites[128] = {};  // GitHub #98 bisection (test only): VRR site ids left stock, e.g. "P3a,P3b" (P3a-g, P6, P8a-d, P9)
     int w3Ms = 1, r1Ms = 2, l1MarginUs = 1000, l1MinUs = 500;
     // experimental CPU-power patches (known build only; 0 = not installed)
-    int b = 0, pp = 0, fpc = 0, aabb = 0, m1 = 0, m2 = 0, j1 = 0, x1 = 0, e1 = 0, w6 = 0, s1 = 0;
+    int b = 0, pp = 1, fpc = 0, aabb = 0, m1 = 0, m2 = 0, j1 = 0, x1 = 0, e1 = 0, w6 = 0, s1 = 0;
     int ppPeriod = 4, e1N = 2, w6SpinUs = 50, w6TimeoutMs = 1;
     // input latency (1.2.0)
     int ik = 0, ts = 0, ikCapMs = 0;
@@ -560,6 +579,7 @@ struct Config {
     int wg = 0, wgMaxPending = 1, wgWindowUs = 2000;
     int tg = 0, tgFloor = 30, tgRatioPct = 125;
     int ds = 1, dsMarginUs = 150, dsDqMarginUs = 80;  // DS default on (#96048; -5.5% CPU at a 60 fps cap, #96036)
+    int dsAdaptiveWake = 0;  // #169820: DS_AdaptiveWake off (Main PC: no fps gain, main thread spins)
     int lk = 0, cp = 0, spf = 0;
     int ma = 0;  // 1.7.39: main-thread locked "atomic loads" (code bytes, next launch)
     int bpo = 0, bpoMask = 7, bpoTableBits = 14;  // 1.7.40: BoundsFromPartObbs (1 = on, 2 = installed off; mask 1 Q, 2 L, 4 V)
@@ -609,11 +629,17 @@ Config LoadConfig() {
     c.vrr = I(L"Patches", L"VRR", c.vrr);
     c.vrrOnline = I(L"Patches", L"VRROnline", c.vrrOnline);
     c.w3 = I(L"Patches", L"W3", c.w3);
-    c.r1 = I(L"Patches", L"R1", c.r1);
+    // #169145: R1 / L1OnWine / FGOnWine shipped 0 and now ship -1 (auto); flip an upgraded ini's stale 0 once (patch_defaults.h)
+    const std::string spinCutNote = patchdef::MigrateSpinCutDefaults(f);
+    using patchdef::SpinCutAuto;
+    c.r1 = A(L"Patches", L"R1", c.r1, SpinCutAuto(L"R1", true), SpinCutAuto(L"R1", false),
+             "Wine: render-begin latency poll becomes a timed wait (#169134); Windows: stock poll");
     c.l1 = I(L"Patches", L"L1", c.l1);
-    c.l1OnWine = I(L"Patches", L"L1OnWine", c.l1OnWine);
+    c.l1OnWine = A(L"Patches", L"L1OnWine", c.l1OnWine, SpinCutAuto(L"L1OnWine", true), SpinCutAuto(L"L1OnWine", false),
+                   "Wine: L1/DS high-resolution timer sleeps (#169134); Windows: not read");
     c.fg = I(L"Patches", L"FG", c.fg);
-    c.fgOnWine = I(L"Patches", L"FGOnWine", c.fgOnWine);
+    c.fgOnWine = A(L"Patches", L"FGOnWine", c.fgOnWine, SpinCutAuto(L"FGOnWine", true), SpinCutAuto(L"FGOnWine", false),
+                   "Wine: F1 presenter timer sleep instead of a QPC spin (#169134); Windows: not read");
     c.fgc = I(L"Patches", L"FGC", c.fgc);
     c.fgToggle = I(L"Menu", L"FrameGenToggle", c.fgToggle);
     c.p12 = I(L"Patches", L"P12", c.p12);
@@ -678,7 +704,25 @@ Config LoadConfig() {
     // Shipped-on CPU fixes (#155425, cause #155410): inis from older versions carry explicit AABB/J1/LK/BPO/DQ/MA = 0. Flip those 0s
     // to the shipped value once and stamp CpuFixDefaultV = 1 (same pattern as DSDefaultV); with the marker present a later manual 0
     // sticks. Runs before any of the six keys is read (here and drawprep DQ). Logged after the version line.
-    g_migrateNote = patchdef::MigrateCpuFixDefaults(f);
+    g_migrateNote = patchdef::MigrateCpuFixDefaults(f) + spinCutNote;
+    // 1.8.72 (#172164): AS, C419 and FgUiWait shipped 0 and now ship 1 (PC2 AS +2.4% #172002, C419 #172019, Ally FG
+    // FgUiWait #172075). An ini already stamped CpuFixDefaultV = 1 never re-runs that list, so an upgraded install keeps the
+    // stale shipped 0. Flip those explicit 0s once and stamp PerfDefaultV = 1, so a later manual 0 sticks.
+    if (I(L"Patches", L"PerfDefaultV", 0) < 1) {
+        if (GetPrivateProfileIntW(L"Patches", L"AS", -99999, f) == 0)
+            WritePrivateProfileStringW(L"Patches", L"AS", L"1", f), g_migrateNote += "ini migrate: AS 0->1\n";
+        if (GetPrivateProfileIntW(L"Patches", L"C419", -99999, f) == 0)
+            WritePrivateProfileStringW(L"Patches", L"C419", L"1", f), g_migrateNote += "ini migrate: C419 0->1\n";
+        if (GetPrivateProfileIntW(L"Patches", L"FgUiWait", -99999, f) == 0)
+            WritePrivateProfileStringW(L"Patches", L"FgUiWait", L"1", f), g_migrateNote += "ini migrate: FgUiWait 0->1\n";
+    }
+    // 1.8.72 (#172601): FgQueue shipped 0 and now ships 1 (human #172592; Ally FG input lag 109 -> 68 ms #165789). Its own step 2,
+    // so an ini already stamped PerfDefaultV = 1 by an earlier 1.8.72 candidate still gets it once; a later manual 0 sticks.
+    if (I(L"Patches", L"PerfDefaultV", 0) < 2) {
+        if (GetPrivateProfileIntW(L"Patches", L"FgQueue", -99999, f) == 0)
+            WritePrivateProfileStringW(L"Patches", L"FgQueue", L"1", f), g_migrateNote += "ini migrate: FgQueue 0->1\n";
+        WritePrivateProfileStringW(L"Patches", L"PerfDefaultV", L"2", f);
+    }
     // KidstsCap (#102935, default 1 since v1.8.19): size the job pools for the CPUs the game may actually use. 1 = the process affinity
     // mask at boot, N >= 2 = treat the machine as N CPUs (rigs that set affinity after launch). Only when WorkerCap = 0
     // and the count is below the logical CPU count; becomes WorkerCap = max(6, count) because the engine's own pool base
@@ -737,7 +781,9 @@ Config LoadConfig() {
     c.m1 = I(L"Patches", L"M1", c.m1);
     c.m2 = I(L"Patches", L"M2", c.m2);
     c.m2s = I(L"Patches", L"M2S", c.m2s);
-    c.fgq = std::clamp(I(L"Patches", L"FgQueue", 0), 0, 2);
+    c.fgq = std::clamp(I(L"Patches", L"FgQueue", c.fgq), 0, 2);
+    c.fga = std::clamp(I(L"Patches", L"FgAsync", 0), 0, 1);
+    c.fgu = std::clamp(I(L"Patches", L"FgUiWait", 0), 0, 1);
     c.j1 = I(L"Patches", L"J1", c.j1);
     c.x1 = I(L"Patches", L"X1", c.x1);
     c.e1 = I(L"Patches", L"E1", c.e1);
@@ -799,6 +845,7 @@ Config LoadConfig() {
     c.tgRatioPct = std::clamp(I(L"Tuning", L"TG_RatioPct", c.tgRatioPct), 100, 200);
     c.dsMarginUs = std::clamp(I(L"Tuning", L"DS_MarginUs", c.dsMarginUs), 50, 900);
     c.dsDqMarginUs = std::clamp(I(L"Tuning", L"DS_DqMarginUs", c.dsDqMarginUs), 20, 150);
+    c.dsAdaptiveWake = I(L"Tuning", L"DS_AdaptiveWake", c.dsAdaptiveWake) ? 1 : 0;
     c.gpuProf = I(L"Profiler", L"GPUProf", c.gpuProf);
     c.gpuMarkers = I(L"Profiler", L"GPUProf_Markers", c.gpuMarkers);
     c.jt = I(L"Profiler", L"JT", I(L"Patches", L"JT", c.jt));  // [Patches] JT too: the abba2 harness writes unknown arm keys there
@@ -965,6 +1012,7 @@ void* TargetFn(gen::Target t) {
         case gen::Target::caveHold: return (void*)&caveHold;
         case gen::Target::caveHitStop: return (void*)&caveHitStop;
         case gen::Target::caveFgQueue: return (void*)&caveFgQueue;
+        case gen::Target::caveFgUiWait: return (void*)&caveFgUiWait;
         case gen::Target::caveMenu: return (void*)&caveMenu;
         case gen::Target::hookPeek: return (void*)&hookPeek;
         case gen::Target::caveL1: return (void*)&caveL1;
@@ -1054,7 +1102,7 @@ void* TargetFn(gen::Target t) {
     }
 }
 
-constexpr int kLastTarget = (int)gen::Target::caveFgQueue;  // MUST be the last enum entry (1.7.2 left caveSPF: SPR trampolines were never written -> jump into zeroed memory); tests/test_patterns.py checks this
+constexpr int kLastTarget = (int)gen::Target::caveFgUiWait;  // MUST be the last enum entry (1.7.2 left caveSPF: SPR trampolines were never written -> jump into zeroed memory); tests/test_patterns.py checks this
 static_assert(0x40 + kTrampSize * (kLastTarget + 1) <= kNearSize, "trampolines must fit the near page");
 
 uint8_t* Trampoline(gen::Target t) { return g_near + kTrampOff + kTrampSize * (size_t)t; }
@@ -1080,13 +1128,25 @@ struct Item {
     std::vector<uint8_t> repl;
 };
 
+// #163749: a site that turns off on a byte miss (not unique / wrong RVA / original bytes / slot value): same line as n == 0
+static void SiteOff(const gen::Site& s) {
+    char f[96];
+    snprintf(f, sizeof f, "%s (site %s)", s.group, s.id);
+    PSkip_Off("EngineFix", f, s.group);
+}
+
 bool Resolve(const gen::Site& s, const std::vector<Range>& ranges, bool known, Item& it) {
     it.s = &s;
     if (s.kind == gen::Kind::VPtr) {  // .rdata pointer slot: known build only, verified by value
-        if (!known) { Log("  %-4s data slot, known build only (skipped)", s.id); return false; }
+        if (!known) {
+            Log("  %-4s data slot, known build only (skipped)", s.id);
+            SiteOff(s);  // #169438
+            return false;
+        }
         uint64_t cur = *reinterpret_cast<const volatile uint64_t*>(g_base + s.rva);
         if (cur != (uint64_t)(uintptr_t)(g_base + s.expectRva)) {
             Log("  %-4s slot RVA %X holds %llX, expected Nioh3+%X (another mod?) (skipped)", s.id, s.rva, (unsigned long long)cur, s.expectRva);
+            SiteOff(s);  // #163749
             return false;
         }
         it.addr = g_base + s.rva;
@@ -1094,7 +1154,11 @@ bool Resolve(const gen::Site& s, const std::vector<Range>& ranges, bool known, I
         return true;
     }
     Pattern p;
-    if (!ParsePattern(s.pattern, p)) { Log("  %-4s bad pattern", s.id); return false; }
+    if (!ParsePattern(s.pattern, p)) {
+        Log("  %-4s bad pattern", s.id);
+        SiteOff(s);  // #169438: the group turns off like a pattern miss
+        return false;
+    }
     uint8_t* first = nullptr;
     int n = FindPattern(p, ranges, &first);
     if (n != 1) {
@@ -1103,6 +1167,8 @@ bool Resolve(const gen::Site& s, const std::vector<Range>& ranges, bool known, I
             char f[96];
             snprintf(f, sizeof f, "EngineFix %s (site %s)", s.group, s.id);
             PSkip_NoteGroup(f, s.group);
+        } else {
+            SiteOff(s);  // #163749: NOT UNIQUE turns the site off too
         }
         return false;
     }
@@ -1110,6 +1176,7 @@ bool Resolve(const gen::Site& s, const std::vector<Range>& ranges, bool known, I
     uint32_t rva = (uint32_t)(a - g_base);
     if (known && rva != s.rva) {
         Log("  %-4s found at RVA %X, expected %X on this build (skipped)", s.id, rva, s.rva);
+        SiteOff(s);  // #163749
         return false;
     }
     // original bytes: exact on the known build; on another build the pattern's wildcards inside the site are allowed
@@ -1117,6 +1184,7 @@ bool Resolve(const gen::Site& s, const std::vector<Range>& ranges, bool known, I
         bool wildHere = p.wild[s.offset + k] != 0;
         if (a[k] != s.orig[k] && (known || !wildHere)) {
             Log("  %-4s original bytes differ at RVA %X+%d (already patched by another mod?) (skipped)", s.id, rva, k);
+            SiteOff(s);  // #163749
             return false;
         }
     }
@@ -1139,6 +1207,9 @@ bool DepsOk(const char* group) {
         const bool ok = d.bytes ? memcmp(a, d.bytes, d.len) == 0 : Fnv1a(a, d.len) == d.fnv1a;
         if (!ok) {
             Log("%s: original code at RVA %X (%u bytes) differs from v2.02 (another mod?) - group skipped", group, d.rva, d.len);
+            char f[96];  // #163749: deps bytes differ -> the group is off
+            snprintf(f, sizeof f, "%s (deps RVA %X)", group, d.rva);
+            PSkip_Off("EngineFix", f, group);
             return false;
         }
     }
@@ -1906,7 +1977,10 @@ DWORD WINAPI Worker(LPVOID) {
     for (int i = 0; i < gen::kNumSites; ++i)
         if (!strcmp(gen::kSites[i].id, "P12")) p12 = &gen::kSites[i];
     bool p12Pending = cfg.p12 && known && p12;
-    if (cfg.p12 && !known) Log("P12: skipped on an unknown build (it has to be written before the pools are sized)");
+    if (cfg.p12 && !known) {
+        Log("P12: skipped on an unknown build (it has to be written before the pools are sized)");
+        PSkip_UnknownBuild("EngineFix", "P12", "P12");  // #169438
+    }
     auto tryP12 = [&]() {
         uint8_t* a = g_base + p12->rva;
         if (memcmp(a, p12->orig, p12->len) != 0) return;
@@ -1955,12 +2029,17 @@ DWORD WINAPI Worker(LPVOID) {
         if (!strcmp(gen::kSites[i].id, "AS0")) as0s = &gen::kSites[i];
     s_asyncKnown = known;
     bool as0Pending = cfg.as0 && known && as0s;
-    if (cfg.as0 && !known) Log("AS0: skipped on an unknown build (it has to be written before the renderer initialises)");
+    if (cfg.as0 && !known) {
+        Log("AS0: skipped on an unknown build (it has to be written before the renderer initialises)");
+        PSkip_UnknownBuild("EngineFix", "AS0", "AS0");  // #169438
+    }
     // 1.7.44 AS (asyncslots.cpp): engine async slots added before the renderer init (slot 0 = the AS0 byte + 11 / 12 table bytes)
     static asyncslots::BootCfg asBoot;  // read again by asyncslots::Start after decryption
     bool asPending = known && asyncslots::BootWanted(SelfPathWithExt(L".ini").c_str(), asBoot, &Log);
-    if (!known && patchdef::PatchIniInt(L"AS", 0, SelfPathWithExt(L".ini").c_str()))
+    if (!known && patchdef::PatchIniInt(L"AS", 0, SelfPathWithExt(L".ini").c_str())) {
         Log("AS: skipped on an unknown build (it has to be written before the renderer initialises)");
+        PSkip_UnknownBuild("EngineFix", "AS boot slots", "AS");  // #169438
+    }
     if (as0Pending && asPending && (asBoot.want & 1u)) {
         as0Pending = false;
         Log("AS0: superseded by AS (AS_Slots has slot 0)");
@@ -2018,14 +2097,17 @@ DWORD WINAPI Worker(LPVOID) {
     if (p12Pending) tryP12();
     if (wcPending) tryWC();
     if (as0Pending) tryAS0();
-    if (as0Pending) Log("AS0: site not in its original state after decryption - skipped");
+    if (as0Pending) { Log("AS0: site not in its original state after decryption - skipped"); PSkip_Off("EngineFix", "AS0", "AS0"); }  // #163749
     if (asPending) asPending = asyncslots::BootTry(reinterpret_cast<uintptr_t>(g_base), asBoot, &Log);
-    if (asPending) Log("AS: gate / AsyncSlotGetCtx / slot table not in the v2.02 state after decryption - boot slots skipped");
+    if (asPending) {
+        Log("AS: gate / AsyncSlotGetCtx / slot table not in the v2.02 state after decryption - boot slots skipped");
+        PSkip_Off("EngineFix", "AS boot slots", "AS");  // #163749
+    }
     if (asBoot.gateWritten) s_as0Applied = true;
-    if (wcPending) Log("WC: sites not in their original state after decryption - skipped");
-    if (p12Pending) Log("P12: site not in its original state after decryption - skipped");
+    if (wcPending) { Log("WC: sites not in their original state after decryption - skipped"); PSkip_Off("EngineFix", "WC", "WorkerCap"); }  // #163749
+    if (p12Pending) { Log("P12: site not in its original state after decryption - skipped"); PSkip_Off("EngineFix", "P12", "P12"); }  // #163749
     if (ptsPending) tryPTS();
-    if (ptsPending) Log("PTS: present thread entry not in its original state after decryption - skipped");
+    if (ptsPending) { Log("PTS: present thread entry not in its original state after decryption - skipped"); PSkip_Off("EngineFix", "PTS", "PTS"); }  // #163749
     if (ready) Sleep(200);  // let the unpacker finish whatever it does after the last byte
     Log(ready ? "code is decrypted (%lu ms after start)" : "code did not reach the expected state within %lu ms - scanning anyway, each site is still verified",
         GetTickCount() - t0);
@@ -2066,6 +2148,8 @@ DWORD WINAPI Worker(LPVOID) {
         if (!strcmp(g, "HV")) return cfg.hv != 0;
         if (!strcmp(g, "S1")) return cfg.s1 != 0;
         if (!strcmp(g, "FGQ")) return cfg.fgq != 0;
+        if (!strcmp(g, "FGA")) return cfg.fga != 0;
+        if (!strcmp(g, "FGU")) return cfg.fgu != 0 && cfg.fga == 0;  // #171871: FGU1 was never resolved (no line here) -> "FGU: SKIPPED" on the Ally run
         if (!strcmp(g, "IK")) return cfg.ik != 0 || cfg.ts != 0;  // the K/C sites carry the TS stamps too
         if (!strcmp(g, "TS")) return cfg.ts != 0;
         if (!strcmp(g, "WS")) return cfg.wakeStats != 0 || cfg.wg != 0;  // WG rides the WS sites
@@ -2089,6 +2173,7 @@ DWORD WINAPI Worker(LPVOID) {
         if (!strcmp(g, "GIS") || !strcmp(g, "EPL") || !strcmp(g, "EPF")) return extraperf::Wanted();  // 1.7.59 XGI / XLOD / XPRT
         if (!strcmp(g, "XRS")) return extraperf::Wanted() && extraperf::ResLevel() > 0;  // #67206: was missing, so XRES never resolved
         if (!strcmp(g, "RDD") || !strcmp(g, "RDP") || !strcmp(g, "RDC") || !strcmp(g, "RDF")) return extraperf::Wanted();  // #67225 RenderDistance, including 1.00
+        if (!strcmp(g, "DSC")) return false;  // #169579 DrawSubmit counter call site: verified offline (test_patterns), hooked by dsubcount.cpp
         if (!strcmp(g, "MLP")) return false;  // MeshletProbe recorder entry sites: verified offline (test_patterns), hooked by mlprobe.cpp
         if (!strcmp(g, "GL1")) return cfg.gl1 != 0;
         if (!strcmp(g, "LC")) return cfg.lc != 0;
@@ -2250,7 +2335,10 @@ DWORD WINAPI Worker(LPVOID) {
                 g_peekSlot = slot;
                 g_w3Ms = (DWORD)cfg.w3Ms;
                 g_w3Enable = cfg.w3 ? 1 : 0;
-            } else Log("W3: IAT slot looks wrong - skipped");
+            } else {
+                Log("W3: IAT slot looks wrong - skipped");
+                PSkip_Off("EngineFix", "W3", "W3");  // #163749
+            }
         }
         w3Done = run("W3", v, ok);
     }
@@ -2287,6 +2375,7 @@ DWORD WINAPI Worker(LPVOID) {
             uint8_t* a = v[0]->addr;  // 33 D2 48 8B CE E8 rel32
             uintptr_t callee = (uintptr_t)(a + 10 + *(int32_t*)(a + 6));
             ok = InModule(callee);
+            if (!ok) PSkip_Off("EngineFix", "L1", "L1");  // #163749: call target outside the module (L1: SKIPPED below)
             if (ok) {
                 l1_callee = callee;
                 g_l1MarginUs = (uint64_t)cfg.l1MarginUs;
@@ -2306,7 +2395,10 @@ DWORD WINAPI Worker(LPVOID) {
             uint8_t* a = v[0]->addr;  // E8 rel32 -> the stock waitUntil(QPC): push rbx; ...; QueryPerformanceCounter loop
             uintptr_t callee = (uintptr_t)(a + 5 + *(int32_t*)(a + 1));
             ok = InModule(callee);
-            if (!ok) Log("F1: call target outside the module - skipped");
+            if (!ok) {
+                Log("F1: call target outside the module - skipped");
+                PSkip_Off("EngineFix", "F1", "FG");  // #163749
+            }
         }
         if (ok) {
             g_fgTimer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
@@ -2385,6 +2477,7 @@ DWORD WINAPI Worker(LPVOID) {
             const uintptr_t head = (uintptr_t)(a + 8) + *reinterpret_cast<const int32_t*>(a + 4);
             if (head != (uintptr_t)(g_base + Grva(0x297536E))) {
                 Log("HV: loop head differs from 297536E - stock retained");
+                PSkip_Off("EngineFix", "HV haptics wait", "HV");  // #168694 fail-soft report
                 return false;
             }
             if (!g_hvTimer) g_hvTimer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
@@ -2404,11 +2497,12 @@ DWORD WINAPI Worker(LPVOID) {
             Item* it = findItem("FWP");
             if (!it || !it->addr) return false;
             const uint8_t* a = it->addr;  // 48 8B 8F C8 01 00 00 | E8 rel32 (kick) | FF C3 84 DB | 0F 85 rel32 (loop head)
-            if (a[7] != 0xE8 || a[16] != 0x0F || a[17] != 0x85) return false;
+            if (a[7] != 0xE8 || a[16] != 0x0F || a[17] != 0x85) { PSkip_Off("EngineFix", "FWP", "FWP"); return false; }  // #163749
             const uintptr_t kick = (uintptr_t)(a + 12) + *reinterpret_cast<const int32_t*>(a + 8);
             const uintptr_t head = (uintptr_t)(a + 22) + *reinterpret_cast<const int32_t*>(a + 18);
             if (kick != (uintptr_t)(g_base + Grva(0x3EB04)) || head != (uintptr_t)(g_base + Grva(0x4A4F3B))) {
                 Log("FWP: kick/loop-head targets differ from 3EB04/4A4F3B - stock retained");
+                PSkip_Off("EngineFix", "FWP", "FWP");  // #163749
                 return false;
             }
             LARGE_INTEGER q; QueryPerformanceFrequency(&q); g_fwpQpf = q.QuadPart;
@@ -2430,7 +2524,7 @@ DWORD WINAPI Worker(LPVOID) {
             Item* i1 = findItem("FGC1");
             Item* i2 = findItem("FGC2");
             const uintptr_t t = (uintptr_t)(g_base + i1->s->expectRva);
-            if (calleeOf(i1->addr) != t || calleeOf(i2->addr) != t) return false;
+            if (calleeOf(i1->addr) != t || calleeOf(i2->addr) != t) { PSkip_Off("EngineFix", "FGC", "FGC"); return false; }  // #163749
             fgc_target = t;
             return true;
         });
@@ -2469,7 +2563,7 @@ DWORD WINAPI Worker(LPVOID) {
     });
     exDone[menu::kExpPP] = expGroup("PP", cfg.pp != 0, [&]() {
         const uintptr_t t = calleeOf(findItem("PP")->addr);
-        if (t != (uintptr_t)(g_base + findItem("PP")->s->expectRva)) return false;
+        if (t != (uintptr_t)(g_base + findItem("PP")->s->expectRva)) { PSkip_Off("EngineFix", "PP", "PP"); return false; }  // #163749
         pp_target = t;
         pp_mask = (uint32_t)(cfg.ppPeriod - 1);
         pp_enable = 1;
@@ -2518,7 +2612,11 @@ DWORD WINAPI Worker(LPVOID) {
     exDone[menu::kExpX1] = expGroup("X1", cfg.x1 != 0, [&]() {
         uint8_t* a = findItem("X1")->addr;  // FF 15 disp32
         uint8_t* slot = a + 6 + *(int32_t*)(a + 2);
-        if (!InModule((uintptr_t)slot) || !*(void**)slot) { Log("X1: IAT slot looks wrong"); return false; }
+        if (!InModule((uintptr_t)slot) || !*(void**)slot) {
+            Log("X1: IAT slot looks wrong");
+            PSkip_Off("EngineFix", "X1", "X1");  // #163749
+            return false;
+        }
         x1_iat = (uint64_t)(uintptr_t)slot;
         x1_pmgr = (uint64_t)(uintptr_t)(g_base + Grva(kRvaPadMgr));
         x1_enable = 1;
@@ -2526,7 +2624,7 @@ DWORD WINAPI Worker(LPVOID) {
     });
     exDone[menu::kExpE1] = expGroup("E1", cfg.e1 != 0, [&]() {
         const uintptr_t enq = calleeOf(findItem("E1B")->addr);
-        if (enq != (uintptr_t)(g_base + findItem("E1B")->s->expectRva)) return false;
+        if (enq != (uintptr_t)(g_base + findItem("E1B")->s->expectRva)) { PSkip_Off("EngineFix", "E1", "E1"); return false; }  // #163749
         e1_enq = enq;
         e1_aback = (uint64_t)(uintptr_t)(findItem("E1A")->addr + 5);  // 7E82B9
         e1_mask = (uint32_t)(cfg.e1N - 1);
@@ -2537,14 +2635,38 @@ DWORD WINAPI Worker(LPVOID) {
     exDone[menu::kExpS1] = expGroup("S1", cfg.s1 != 0, nullptr);
     // #165005 FSR frame generation (docs/dev/fg-re-1-waitable.md). FgQueue: the FG proxy arms the game's frame-latency
     // waitable when the previous pair's generated frame is presented (framesSent-1); N lets the game start N more real
-    // frames ahead (framesSent-1-2N). Opt-in, default 0 (human #165815); Ally boss A/B #165789 stock FG 18 real fps /
-    // 109 ms input->present -> FgQueue=1 27.5 / 68 ms. Menu: Settings > Frame Gen 'Queue 1 more real frame'. Only runs inside the FSR FG proxy's Present, so FG OFF is untouched. Same picture; 0 = stock bytes.
+    // frames ahead (framesSent-1-2N). Default 1 since 1.8.72 (#172592; opt-in before, #165815); Ally boss A/B #165789 stock FG 18 real fps /
+    // 109 ms input->present -> FgQueue=1 27.5 / 68 ms. Menu: Settings > Frame Gen 'Queue 1 more real frame'. Only runs inside the FSR FG proxy's Present, so FG OFF is untouched. Same picture; 0 = stock bytes. Default 1 since 1.8.72 (human #172592).
     // (FgAsync was dropped: +0 real fps in the same A/B.)
     if (cfg.fgq) {
         const bool on = expGroup("FGQ", true, [&]() { fgq_sub = 1 + 2 * (uint64_t)cfg.fgq; return true; });
         Log("FgQueue: %s (game may queue %d more real frame(s) under FSR frame generation)", on ? "ON" : "not installed", cfg.fgq);
     } else {
         Log("FgQueue: off (stock; [Patches] FgQueue=1 or Settings > Frame Gen to try it)");  // #165815: every log/report names the state
+    }
+    // #167320 FgAsync (patches.json FGA1/FGA2): the game creates the FSR FG context with async-workload support but
+    // passes allowAsyncWorkloads = 0 every frame (ApplyGraphicsSettings 39A7F4 zeroes RS+0x205C/D), so the FI proxy runs
+    // the whole interpolation (optical flow + FI, ~5.3 ms per real frame on the Ally, 1.55 ms on the RX 9070) on the game
+    // queue, strictly after the game frame and before the next one. 1 = always pass 1: the proxy moves the same dispatch
+    // to its own COMPUTE queue (sc+B48), fenced on GameFence/InterpolationFence as before, so it overlaps the next game
+    // frame. Same shaders, same inputs, same picture. The proxy flushes once when the value changes (0x3777CB0).
+    if (cfg.fga) {
+        const bool on = expGroup("FGA", true, nullptr);
+        Log("FgAsync: %s (frame-gen interpolation on the async compute queue)", on ? "ON" : "not installed");
+    } else {
+        Log("FgAsync: off (stock)");
+    }
+    // #170894 FgUiWait (patches.json FGU1, src/fguiwait.h): the proxy Present's gameQueue->Wait(CompositionFence,
+    // framesSent) holds the game queue until the presenter composites the previous REAL frame, which it submits only
+    // after pacing the generated one (Ally trace qp167867: game queue thread blocked 8.9 ms per real frame on it).
+    // 1 = wait for the composite one Present older. Needs FgAsync 0 (FI on the game queue keeps its inputs ordered).
+    if (cfg.fgu && cfg.fga) {
+        Log("FgUiWait: NOT installed (needs [Patches] FgAsync = 0; stock wait kept)");
+    } else if (cfg.fgu) {
+        const bool on = expGroup("FGU", true, [&]() { g_fguSub = 2; return true; });
+        Log("FgUiWait: %s (game queue waits for the frame-gen composite one Present older)", on ? "ON" : "not installed");
+    } else {
+        Log("FgUiWait: off (stock)");
     }
     // RWb (notes\stutter.md 3.5): 22 code bytes at ResStateWaitSwap's cold spin; the wake moves behind the Sleep(0) wrap test
     // (one futile pool-1 wake per 256 spins instead of one per spin). Next launch only; no menu item.
@@ -2564,6 +2686,7 @@ DWORD WINAPI Worker(LPVOID) {
             gl1_endB = (uint64_t)(uintptr_t)(b + 5 + *(int8_t*)(b + 4));
             if (gl1_endA != (uint64_t)(uintptr_t)(g_base + Grva(0xE2686F)) || gl1_endB != (uint64_t)(uintptr_t)(g_base + Grva(0xE266A4))) {
                 Log("GL1: loop exits are not where the cave expects them");
+                PSkip_Off("EngineFix", "GL1", "GL1");  // #163749
                 return false;
             }
             return true;
@@ -2595,15 +2718,20 @@ DWORD WINAPI Worker(LPVOID) {
             lw_pSet = (uint64_t)(uintptr_t)pe;
             lw_resSig = (uint64_t)(uintptr_t)(findItem("LWs")->addr + 8);  // 1343D3D
             return true;
-        }))
+        })) {
+        g_lwOn = true;
         Log("LW: loader managers wait on an event (1 ms timeout) instead of Sleep(1); ResourceStepJob completion signals it");
+    }
     // SPR (notes\stutter.md): count/time runtime graphics-PSO creates and upload-heap fallbacks. Measurement only.
     static bool s_sprDone = false;
     s_sprDone = expGroup("SPR", cfg.spr != 0, [&]() {
         Item* g = findItem("SPg");
         Item* u = findItem("SPu");
         const uintptr_t gf = calleeOf(g->addr), uf = calleeOf(u->addr);
-        if (gf != (uintptr_t)(g_base + g->s->expectRva) || uf != (uintptr_t)(g_base + u->s->expectRva)) return false;
+        if (gf != (uintptr_t)(g_base + g->s->expectRva) || uf != (uintptr_t)(g_base + u->s->expectRva)) {
+            PSkip_Off("EngineFix", "SPR", "SPR");  // #163749
+            return false;
+        }
         LARGE_INTEGER q0, q1;  // rdtsc ticks per ms
         QueryPerformanceCounter(&q0);
         const uint64_t t0 = __rdtsc();
@@ -2627,11 +2755,18 @@ DWORD WINAPI Worker(LPVOID) {
         Item* k = findItem("IK");
         Item* c = findItem("IKc");
         const uintptr_t kick = calleeOf(k->addr), wait1 = calleeOf(c->addr);
-        if (kick != (uintptr_t)(g_base + k->s->expectRva) || wait1 != (uintptr_t)(g_base + c->s->expectRva)) return false;
+        if (kick != (uintptr_t)(g_base + k->s->expectRva) || wait1 != (uintptr_t)(g_base + c->s->expectRva)) {
+            PSkip_Off("EngineFix", "IK", cfg.ik ? "IK" : "TS");  // #163749
+            return false;
+        }
         uint8_t* w = reinterpret_cast<uint8_t*>(wait1);  // 86C018: lea rcx,[padStageEvent] @+17h; call KtglEventWaitFor @+1Eh
         const uintptr_t ev = (uintptr_t)(w + 0x1E + *(int32_t*)(w + 0x1A));
         const uintptr_t waitN = calleeOf(w + 0x1E);
-        if (!InModule(ev) || !InModule(waitN)) { Log("IK: pad-stage event / wait function out of the module"); return false; }
+        if (!InModule(ev) || !InModule(waitN)) {
+            Log("IK: pad-stage event / wait function out of the module");
+            PSkip_Off("EngineFix", "IK", cfg.ik ? "IK" : "TS");  // #163749
+            return false;
+        }
         lat_inputKick = kick;
         lat_padWait1 = wait1;
         lat_padEvent = ev;
@@ -2647,9 +2782,13 @@ DWORD WINAPI Worker(LPVOID) {
             Item* b = findItem("TSb");
             Item* p = findItem("TSp");
             const uintptr_t marker = calleeOf(b->addr);
-            if (marker != (uintptr_t)(g_base + b->s->expectRva)) return false;
+            if (marker != (uintptr_t)(g_base + b->s->expectRva)) { PSkip_Off("EngineFix", "TS", "TS"); return false; }  // #163749
             uint8_t* slot = p->addr + 6 + *(int32_t*)(p->addr + 2);  // FF 15 disp32 -> SetEvent IAT slot
-            if (!InModule((uintptr_t)slot) || !*(void**)slot) { Log("TS: SetEvent IAT slot looks wrong"); return false; }
+            if (!InModule((uintptr_t)slot) || !*(void**)slot) {
+                Log("TS: SetEvent IAT slot looks wrong");
+                PSkip_Off("EngineFix", "TS", "TS");  // #163749
+                return false;
+            }
             lat_latMarker = marker;
             lat_iatSetEvent = (uint64_t)(uintptr_t)slot;
             lat_ts = 1;
@@ -2670,9 +2809,17 @@ DWORD WINAPI Worker(LPVOID) {
         };
         uint8_t* se = slotOf("WS0");
         uint8_t* wt = slotOf("WSs");
-        if (!se || !wt) { Log("WS: IAT slot looks wrong"); return false; }
+        if (!se || !wt) {
+            Log("WS: IAT slot looks wrong");
+            PSkip_Off("EngineFix", "WS", cfg.wakeStats ? "WakeStats" : "WG");  // #163749
+            return false;
+        }
         for (const char* id : {"WS1", "WS2", "WS3", "WS4", "WS5"})
-            if (slotOf(id) != se) { Log("WS: %s does not call the same SetEvent slot", id); return false; }
+            if (slotOf(id) != se) {
+                Log("WS: %s does not call the same SetEvent slot", id);
+                PSkip_Off("EngineFix", "WS", cfg.wakeStats ? "WakeStats" : "WG");  // #163749
+                return false;
+            }
         ws_iatSetEvent = (uint64_t)(uintptr_t)se;
         ws_iatWait = (uint64_t)(uintptr_t)wt;
         ws_ret[0] = (uint64_t)(uintptr_t)(g_base + Grva(0x3FF5E));  // the 40800 calls in 3FE14 / 403A0 / 207200 (deps-checked)
@@ -2710,7 +2857,10 @@ DWORD WINAPI Worker(LPVOID) {
         Item* k = findItem("EDk");
         Item* j = findItem("EDj");
         const uintptr_t kick = calleeOf(k->addr), join = calleeOf(j->addr);
-        if (kick != (uintptr_t)(g_base + k->s->expectRva) || join != (uintptr_t)(g_base + j->s->expectRva)) return false;
+        if (kick != (uintptr_t)(g_base + k->s->expectRva) || join != (uintptr_t)(g_base + j->s->expectRva)) {
+            PSkip_Off("EngineFix", "ED", "ED");  // #163749
+            return false;
+        }
         ed_kickFn = kick;
         ed_joinFn = join;
         ed_enable = cfg.ed == 1 ? 1u : 0u;  // 2 = installed with the switch off (live A/B from the menu)
@@ -2753,6 +2903,7 @@ DWORD WINAPI Worker(LPVOID) {
         if (!g_dsTimer) { Log("DS: high-resolution waitable timer not available"); return false; }
         g_dsMarginUs = cfg.dsMarginUs;
         g_dsDqMarginUs = cfg.dsDqMarginUs;
+        g_dsAdaptiveWake = cfg.dsAdaptiveWake != 0;
         g_qpcFreqDs = qf.QuadPart;
         g_dsEnable = cfg.ds == 1 ? 1u : 0u;
         return true;
@@ -2771,7 +2922,11 @@ DWORD WINAPI Worker(LPVOID) {
         if (!IsProcessorFeaturePresent(37 /*PF_SSE4_1_INSTRUCTIONS_AVAILABLE*/)) { Log("BPO: needs SSE4.1"); return false; }
         // V: the six 71C60 call sites must call Vec4CopyW0 174610 (the cave falls back to it)
         const uintptr_t v = calleeOf(findItem("BPOV1")->addr);
-        if (v != (uintptr_t)(g_base + findItem("BPOV1")->s->expectRva)) { Log("BPO: 72310 does not call 174610"); return false; }
+        if (v != (uintptr_t)(g_base + findItem("BPOV1")->s->expectRva)) {
+            Log("BPO: 72310 does not call 174610");
+            PSkip_Off("EngineFix", "BPO", "BPO");  // #163749
+            return false;
+        }
         bpo_vStock = v;
         // quaternion memo: 2^BPO_TableBits x 32-byte seqlock entries, zero = empty (default 16384 = 512 KB, never freed)
         const uint64_t entries = 1ull << cfg.bpoTableBits;
@@ -2798,7 +2953,11 @@ DWORD WINAPI Worker(LPVOID) {
         cp_enable = cfg.cp == 1 ? 1u : 0u;
         // DL (same group, second site D83F4 `call D8740`): the callee must be the one the cave tail-calls
         Item* dl = findItem("DL");
-        if (calleeOf(dl->addr) != (uintptr_t)(g_base + dl->s->expectRva)) { Log("DL: D83F4 does not call D8740"); return false; }
+        if (calleeOf(dl->addr) != (uintptr_t)(g_base + dl->s->expectRva)) {
+            Log("DL: D83F4 does not call D8740");
+            PSkip_Off("EngineFix", "CP/DL", cfg.cp ? "CP" : "DL");  // #163749: the whole CP group stays off
+            return false;
+        }
         dl_fn = (uint64_t)calleeOf(dl->addr);
         dl_resume = (uint64_t)(uintptr_t)(g_base + Grva(0xD8400));
         dl_enable = cfg.dl == 1 ? 1u : 0u;
@@ -2812,7 +2971,11 @@ DWORD WINAPI Worker(LPVOID) {
     exDone[menu::kExpSPF] = expGroup("SPF", cfg.spf != 0, [&]() {
         uint8_t* a = findItem("SPF")->addr;  // 48 8B 05 rel32: mov rax,[rip+rel] = g_CollisionWorld
         const uintptr_t gw = (uintptr_t)(a + 7 + *(int32_t*)(a + 3));
-        if (gw != (uintptr_t)(g_base + Grva(0x45B9E58))) { Log("SPF: g_CollisionWorld reference differs"); return false; }
+        if (gw != (uintptr_t)(g_base + Grva(0x45B9E58))) {
+            Log("SPF: g_CollisionWorld reference differs");
+            PSkip_Off("EngineFix", "SPF", "SPF");  // #163749
+            return false;
+        }
         spf_gworld = gw;
         spf_resume = (uint64_t)(uintptr_t)(a + 7);  // DB8C6
         spf_enable = cfg.spf == 1 ? 1u : 0u;
@@ -2842,7 +3005,11 @@ DWORD WINAPI Worker(LPVOID) {
             uint8_t* a = findItem("MPCSa")->addr;
             uint8_t* b = findItem("MPCSb")->addr;
             uint8_t* c = findItem("MPCSc")->addr;
-            if (a + 0x11 != b || c - b != 0x53C) { Log("MPCS: sites are not where the caves expect them"); return false; }
+            if (a + 0x11 != b || c - b != 0x53C) {
+                Log("MPCS: sites are not where the caves expect them");
+                PSkip_Off("EngineFix", "MPCS", "MPCS");  // #163749
+                return false;
+            }
             mpcs_resB = (uint64_t)(uintptr_t)(b + 8);                // 530FEC: #28 PSO bind
             mpcs_skipB = (uint64_t)(uintptr_t)(g_base + Grva(0x5313C5));  // deps-checked: the #24 section
             mpcs_resC = (uint64_t)(uintptr_t)(c + 8);                // 531528: #26 PSO bind
@@ -2865,6 +3032,7 @@ DWORD WINAPI Worker(LPVOID) {
             if (ta != (uintptr_t)(g_base + a->s->expectRva) || tb != (uintptr_t)(g_base + b->s->expectRva) ||
                 tc != (uintptr_t)(g_base + c->s->expectRva)) {
                 Log("VSMA: call targets differ from v2.02");
+                PSkip_Off("EngineFix", "VSMA", "VSMA");  // #163749
                 return false;
             }
             samelook::SetVsmaTargets(ta, tb, tc, (uintptr_t)(g_base + Grva(0x8F041C)));  // 8F041C deps-checked
@@ -2896,7 +3064,10 @@ DWORD WINAPI Worker(LPVOID) {
                         ssrOk = true;
                     }
                 }
-                if (!ssrOk) Log("XSSR: ApplySsrQuality bytes differ from v2.02 - SSR half-size flag NOT installed (ray-step scale only)");
+                if (!ssrOk) {
+                    Log("XSSR: ApplySsrQuality bytes differ from v2.02 - SSR half-size flag NOT installed (ray-step scale only)");
+                    PSkip_Off("EngineFix", "XSSR SSR half-size flag", "XSSR");  // #163749
+                }
             }
         } else {
             Log("RCO: render-config overrides NOT installed (update-rate knobs / Extra performance render-config options)");
@@ -2911,6 +3082,7 @@ DWORD WINAPI Worker(LPVOID) {
                 Item* it = findItem(id);
                 if (calleeOf(it->addr) != (uintptr_t)(g_base + it->s->expectRva)) {
                     Log("XGI: %s callee differs from v2.02", id);
+                    PSkip_Off("EngineFix", "XGI", "XGI");  // #163749
                     return false;
                 }
             }
@@ -2923,6 +3095,7 @@ DWORD WINAPI Worker(LPVOID) {
             const uintptr_t t = calleeOf(it->addr);
             if (t != (uintptr_t)(g_base + it->s->expectRva)) {
                 Log("XLOD: EPL1 callee differs from v2.02");
+                PSkip_Off("EngineFix", "XLOD", "XLOD");  // #163749
                 return false;
             }
             extraperf::SetLodInstalled(t);
@@ -2937,6 +3110,7 @@ DWORD WINAPI Worker(LPVOID) {
             void* draw = b + 8 + *(int32_t*)(b + 4);
             if (sim != (void*)(g_base + Grva(0x4566008)) || draw != (void*)(g_base + Grva(0x4566000))) {
                 Log("XPRT: fraction globals differ from v2.02");
+                PSkip_Off("EngineFix", "XPRT", "XPRT");  // #163749
                 return false;
             }
             extraperf::SetFxInstalled(sim, draw);
@@ -2951,6 +3125,7 @@ DWORD WINAPI Worker(LPVOID) {
                     Item* it = findItem(id);
                     if (calleeOf(it->addr) != (uintptr_t)(g_base + it->s->expectRva)) {
                         Log("XRES: %s callee differs from v2.02", id);
+                        PSkip_Off("EngineFix", "XRES", "XRES");  // #163749
                         return false;
                     }
                 }
@@ -2975,10 +3150,12 @@ DWORD WINAPI Worker(LPVOID) {
                 if (!out) out = c;
                 else if (c != out) {
                     Log("%s: %s callee is not the shared one", tag, ids[i]);
+                    PSkip_Off("EngineFix", tag, "RenderDistance");  // #163749
                     return false;
                 }
                 if (known && c != (uintptr_t)(g_base + it->s->expectRva)) {
                     Log("%s: %s callee differs from v2.02", tag, ids[i]);
+                    PSkip_Off("EngineFix", tag, "RenderDistance");  // #163749
                     return false;
                 }
             }
@@ -2996,6 +3173,7 @@ DWORD WINAPI Worker(LPVOID) {
                              p[7] == 0x10 && p[8] == 0x82 && p[9] == 0x18 && p[10] == 0x01 && p[11] == 0x00 && p[12] == 0x00;
             if (!pro) {
                 Log("RDD: draw-distance prologue mismatch");
+                PSkip_Off("EngineFix", "RDD", "RenderDistance");  // #163749
                 return false;
             }
             extraperf::SetRdDraw(cal);
@@ -3006,6 +3184,7 @@ DWORD WINAPI Worker(LPVOID) {
             if (!sharedCallee("RDP", kPlaceIds, 10, cal)) return false;
             if (!prefixOk(cal, kPlacePro, sizeof kPlacePro)) {
                 Log("RDP: placeable prologue mismatch");
+                PSkip_Off("EngineFix", "RDP", "RenderDistance");  // #163749
                 return false;
             }
             extraperf::SetRdPlace(cal);
@@ -3015,11 +3194,15 @@ DWORD WINAPI Worker(LPVOID) {
             Item* it = findItem("RDC1");
             if (!it || !it->found) return false;
             uint8_t* s = it->addr;
-            if (s[0] != 0x41 || s[1] != 0x0F || s[2] != 0x2F || s[3] != 0xF0 || s[4] != 0x77) return false;
+            if (s[0] != 0x41 || s[1] != 0x0F || s[2] != 0x2F || s[3] != 0xF0 || s[4] != 0x77) {
+                PSkip_Off("EngineFix", "RDC", "RenderDistanceCharacters");  // #163749
+                return false;
+            }
             const uintptr_t fall = (uintptr_t)(s + 6);
             const uintptr_t take = (uintptr_t)(s + 6 + (int8_t)s[5]);
             if (!InModule(fall) || !InModule(take)) {
                 Log("RDC: character LOD branch leaves the module");
+                PSkip_Off("EngineFix", "RDC", "RenderDistanceCharacters");  // #163749
                 return false;
             }
             extraperf::SetRdChar(fall, take);
@@ -3031,16 +3214,19 @@ DWORD WINAPI Worker(LPVOID) {
             uint8_t* s = it->addr;
             if (!InModule((uintptr_t)(s - 19)) || s[-19] != 0x39 || s[-18] != 0x06) {
                 Log("RDF: property hash compare is not in front of the copy");
+                PSkip_Off("EngineFix", "RDF", "RenderDistance");  // #163749
                 return false;
             }
             const uintptr_t c = calleeOf(s);
             static const uint8_t kCopyPro[] = {0x48, 0x8B, 0xC1};  // mov rax, rcx
             if (!prefixOk(c, kCopyPro, sizeof kCopyPro)) {
                 Log("RDF: property-copy prologue mismatch");
+                PSkip_Off("EngineFix", "RDF", "RenderDistance");  // #163749
                 return false;
             }
             if (known && c != (uintptr_t)(g_base + it->s->expectRva)) {
                 Log("RDF: callee differs from v2.02");
+                PSkip_Off("EngineFix", "RDF", "RenderDistance");  // #163749
                 return false;
             }
             extraperf::SetRdProp(c);
@@ -3061,6 +3247,7 @@ DWORD WINAPI Worker(LPVOID) {
         uint8_t* sr = slotOf("PT1r");
         if (sa != g_base + Grva(0x38E2628) || sr != g_base + Grva(0x38E2630) || !*(void**)sa || !*(void**)sr) {
             Log("PT1: SRW lock IAT slots look wrong");
+            PSkip_Off("EngineFix", "PT1", "PT1");  // #163749
             return false;
         }
         pt1_pAcq = (uint64_t)(uintptr_t)*(void**)sa;
@@ -3093,6 +3280,7 @@ DWORD WINAPI Worker(LPVOID) {
         const uint64_t* tok = reinterpret_cast<const uint64_t*>(g_base + Grva(0x3C02220));  // KtglTokenHandlerTable
         if (ok && (tok[0xA5] != (uint64_t)(uintptr_t)(g_base + Grva(0x114024)) || tok[0xA6] != (uint64_t)(uintptr_t)(g_base + Grva(0x113FC8)))) {
             Log("GP: the marker token handlers (A5/A6) are not the engine's - GP off");
+            PSkip_Off("EngineFix", "GP", cfg.gpuProf ? "GPUProf" : "GPUProf_Markers");  // #163749
             ok = false;
         }
         s_gpCodeOk = ok;
@@ -3188,6 +3376,9 @@ DWORD WINAPI Worker(LPVOID) {
                     char b[160];
                     drawprep::StatusLine(b, sizeof(b));
                     if (b[0]) Log("stats/s %s", b);
+                    char c[200];
+                    meshflags::StatusLine(c, sizeof(c));  // C419 (meshflags.cpp); empty when not installed
+                    if (c[0]) Log("stats/s %s", c);
                 }
                 if (s_wsDone && ws_enable && sec % 30 == 0) WakeStatsLog();
                 if (s_sprDone && sec % 30 == 0) SprLog();
@@ -3247,9 +3438,12 @@ DWORD WINAPI Worker(LPVOID) {
                     const long long tk = g_dsTicks;
                     static long pL = 0;
                     const long late = g_dsLate;
-                    Log("stats/s DS: retry-spin timer sleeps %ld, avg %.0f us, late wakes (past the DQ quantum) %ld/30s (switch %s)", (w - pW) / 30,
-                        w > pW ? (double)(tk - pT) * 1e6 / (double)f.QuadPart / (double)(w - pW) : 0.0, late - pL, g_dsEnable ? "ON" : "off");
-                    pW = w; pT = tk; pL = late;
+                    static long pS = 0, pR = 0;
+                    const long sk = g_dsSkipped, pr = g_dsProbes;
+                    Log("stats/s DS: retry-spin timer sleeps %ld, avg %.0f us, late wakes (past the DQ quantum) %ld/30s, skipped (timer too coarse) %ld/s, probes %ld/30s, wake overshoot %ld us (switch %s)", (w - pW) / 30,
+                        w > pW ? (double)(tk - pT) * 1e6 / (double)f.QuadPart / (double)(w - pW) : 0.0, late - pL, (sk - pS) / 30, pr - pR,
+                        (long)g_dsOvershootUs, g_dsEnable ? "ON" : "off");
+                    pW = w; pT = tk; pL = late; pS = sk; pR = pr;
                 }
                 if (s_asyncKnown && sec % 30 == 0) {  // async compute queues the engine created (live slot table, .bss 0x45C0460)
                     const uint8_t* tb = g_base + Grva(0x45C0460);
@@ -3270,7 +3464,9 @@ DWORD WINAPI Worker(LPVOID) {
                 if (sec % 30 == 0) memstats::LogLine();  // no-op unless [Profiler] MemStats = 1
                 memstats::Tick1s();                      // 1.7.48 VS: no-op unless [Profiler] MemStats = 2
                 if (sec % 30 == 0) loadmem::LogLine();  // no-op unless [Memory] LM = 1
+                if (sec % 30 == 0) fgstamp::LogLine();   // no-op unless [Profiler] FgStamp != 0
                 if (sec % 30 == 0) gp::LogLine();        // no-op unless [Profiler] GPUProf = 1
+                if (sec % 30 == 0) dsubcount::LogLine();  // no-op unless [Profiler] DrawSubmitCount = 1
                 if (sec % 30 == 0) mlprobe::LogLine();   // no-op unless [Profiler] MeshletProbe = 1 (CPU half)
                 if (sec % 30 == 0) scenemirror::LogLine();   // no-op unless SceneBufMirror / SceneBufProbe != 0
                 if (s_mpcsDone && sec % 30 == 0) {       // 1.7.47 MPCS
@@ -3518,6 +3714,12 @@ DWORD WINAPI Worker(LPVOID) {
             di.base = reinterpret_cast<uintptr_t>(g_base);
             di.knownBuild = known;
             drawprep::Start(di);
+            // C419 (meshflags.cpp, [Patches] C419 = 0): after the MA group, whose plain-load bytes it accepts inside 419A8
+            meshflags::StartInfo mi;
+            mi.log = &Log;
+            mi.iniPath = iniPath.c_str();
+            mi.base = reinterpret_cast<uintptr_t>(g_base);
+            meshflags::Start(mi);
             // 1.7.39: live menu rows for the two drawprep switches (same in-launch A/B as the other experimental rows)
             const struct { int e; const wchar_t* key; volatile uint32_t* sw; } dpRows[] = {
                 {menu::kExpDQ, L"DQ", drawprep::DqSwitch()}, {menu::kExpP1E7, L"P1E7", drawprep::P1e7Switch()},
@@ -3629,6 +3831,7 @@ DWORD WINAPI Worker(LPVOID) {
             pi.codeOk = s_gpCodeOk;
             pi.wine = wine;
             gp::Start(pi);
+            fgstamp::Start(&Log, iniPath.c_str(), g_base);  // #168393 FGS ([Profiler] FgStamp = 0)
             skipfx::StartInfo sk;  // [Debug] SkipFx diagnostic (cost-vs-looks skip list; default 0 = nothing installed)
             sk.log = &Log;
             sk.iniPath = iniPath.c_str();
@@ -3640,6 +3843,7 @@ DWORD WINAPI Worker(LPVOID) {
             gi.gpuProf = gp::WantsHooks();
             gi.giMerge = gimerge::WantsHooks();  // 1.7.29: GIProbe / GIMerge ride on gpuopt's command-list thunks
             gi.skipFx = skipfx::WantsHooks();
+            gi.fgStamp = fgstamp::WantsHooks();     // #168566 FgStamp = 3: per-list stamps tagged by first PSO
             gi.shaderHot = psoswap::HotEnabled();  // fast-testing: twin-PSO rebind (diagnostic, default off)
             if (gi.shaderHot && gimerge::WantsHooks())
                 Log("ShaderHot: WARNING GIProbe / GIMerge is on - a Dispatch it holds and replays keeps the game's own PSO");
@@ -3655,13 +3859,13 @@ DWORD WINAPI Worker(LPVOID) {
             li.hotGet = &psoswap::HotGet;
             livectl::Start(li);
         }
-        {  // sampling profiler (sp.cpp, [Profiler] SP = 0 by default): measurement only
+        {  // sampling profiler (sp.cpp, [Profiler] SP = 0 by default; ReportTop = 1 light sampler for reports): measurement only
             sp::StartInfo pi;
             pi.log = &Log;
             pi.iniPath = iniPath.c_str();
             pi.base = reinterpret_cast<uintptr_t>(g_base);
             pi.presentQpc = &osd::LastPresentQpc;
-            sp::Start(pi);
+            sp::Start(pi);  // #169553: with SP = 0 still the light report top-5 sampler ([Profiler] ReportTop = 1)
         }
         {  // memory line (memstats.cpp, [Profiler] MemStats = 0 by default): measurement only
             memstats::StartInfo mi;
@@ -3710,6 +3914,7 @@ DWORD WINAPI Worker(LPVOID) {
             ls.knownBuild = known;
             ls.loaderCap = g_loaderCap;
             ls.readsByProbe = known && readprobe::WantsReads(iniPath.c_str());
+            ls.sleepsByLW = g_lwOn;
             const bool lsOn = loadstats::Start(ls);
             // 1.7.23: RP read probe ([Profiler] ReadProbe, needs LoadStats) + EP event pool ([Patches] EP); readprobe.cpp
             readprobe::StartInfo ri;
@@ -3721,6 +3926,7 @@ DWORD WINAPI Worker(LPVOID) {
             readprobe::Start(ri);
         }
         Log("LoadOnlyCpuFixes = %d (%s); user GF %d W6 %d RWb %d", cfg.loadOnly, cfg.loadOnly ? (known ? "gate thread starting" : "refused: unknown build") : "off, GF/W6/RWb follow their own keys", cfg.gfUser, cfg.w6User, cfg.rwbUser);
+        if (cfg.loadOnly && !known) PSkip_UnknownBuild("EngineFix", "LoadOnlyCpuFixes", "LoadOnlyCpuFixes");  // #169438 (loadonly::Start is not reached)
         if (cfg.loadOnly && known) {  // 1.7.23 LO: GF/W6/RWb only inside the 58A load window (loadonly.cpp)
             loadonly::StartInfo oi;
             oi.log = &Log;
@@ -3736,6 +3942,14 @@ DWORD WINAPI Worker(LPVOID) {
             for (auto& k : moved)
                 if (GetPrivateProfileIntW(k[0], k[1], 0, iniPath.c_str()))
                     Log("[%ls] %ls: moved to Nioh3BossRematch (set it in Nioh3BossRematch.ini; this ASI has no boss hooks since 1.7.41)", k[0], k[1]);
+        }
+        {  // #169579 DSC DrawSubmit counter (dsubcount.cpp, [Profiler] DrawSubmitCount = 0 by default): measurement only
+            dsubcount::StartInfo di;
+            di.log = &Log;
+            di.iniPath = iniPath.c_str();
+            di.base = reinterpret_cast<uintptr_t>(g_base);
+            di.knownBuild = known;
+            dsubcount::Start(di);
         }
         {  // 1.7.47 MLP CPU half (mlprobe.cpp, [Profiler] MeshletProbe = 0 by default; notes\meshlet-frontend.md): measurement only
             mlprobe::StartInfo mi;
@@ -3770,6 +3984,14 @@ DWORD WINAPI Worker(LPVOID) {
             oi.knownBuild = known;
             oi.gameFrames = &osd::GameFrames;
             ossprobe::Start(oi);
+        }
+        {  // UQ UiQuadMirror (uimirror.cpp, [Debug] UiQuadMirror = 0 by default; #170805): UI quad build on a cached vertex copy
+            uimirror::StartInfo ui;
+            ui.log = &Log;
+            ui.iniPath = iniPath.c_str();
+            ui.base = reinterpret_cast<uintptr_t>(g_base);
+            ui.knownBuild = known;
+            uimirror::Start(ui);
         }
         {  // VirtualPad / KeepRunningUnfocused (vpad.cpp, [Debug] both 0 by default; notes\virtual-input.md). Before padlat /
            // osd: our XInputGetState IAT hook then sits innermost, the mod menu and PadLatency see the virtual pad like a real one
@@ -3834,6 +4056,15 @@ DWORD WINAPI Worker(LPVOID) {
             pgi.knownBuild = known;
             padguard::Start(pgi);
         }
+        {  // PadMapLock (padmaplock.cpp, [General] PadMapLock = 1): the key-config rebuild of the pad maps (worker thread) and the
+           // per-frame pad walks share one lock, so a walk never at()s a half-rebuilt map (GitHub #51 / #87 / #88 root cause)
+            padmaplock::StartInfo pmi;
+            pmi.log = &Log;
+            pmi.iniPath = iniPath.c_str();
+            pmi.base = reinterpret_cast<uintptr_t>(g_base);
+            pmi.knownBuild = known;
+            padmaplock::Start(pmi);
+        }
         {  // AiChainGuard (aichainguard.cpp, [General] AiChainGuard = 1): a boss AI chain list that runs into unreadable memory
            // ends the copy at the last readable row instead of crashing (GitHub #95 / #30; game-side, see aichainguard.h)
             aichainguard::StartInfo agi;
@@ -3852,6 +4083,15 @@ DWORD WINAPI Worker(LPVOID) {
             ati.knownBuild = known;
             aitimer120::Start(ati);
         }
+        {  // FullRate120 (fullrate120.cpp, [General] FullRate120, default 0): the 120 fps cap uses the game's full-rate frame
+           // mode flags, so no character runs its update every 2nd frame and every half-rate timer counts real time (#166345)
+            fullrate120::StartInfo fri;
+            fri.log = &Log;
+            fri.iniPath = iniPath.c_str();
+            fri.base = reinterpret_cast<uintptr_t>(g_base);
+            fri.knownBuild = known;
+            fullrate120::Start(fri);
+        }
         {  // GroupTimer120 (groupthink120.cpp, [General] GroupTimer120 = 1): enemy group-AI timers add a fixed count per tick that
            // ignores the real fps (2.2x long at the 120 cap and 55 fps); the count now follows real time (stock at full speed)
             groupthink120::StartInfo gti;
@@ -3860,6 +4100,15 @@ DWORD WINAPI Worker(LPVOID) {
             gti.base = reinterpret_cast<uintptr_t>(g_base);
             gti.knownBuild = known;
             groupthink120::Start(gti);
+        }
+        {  // CharHelpWait (charhelp.cpp, [Perf] CharHelpWait = 0): Scheduler0 help-runs the character phase-6 jobs at the
+           // CharacterUpdateEventJoin 90CA90 (same JobHelpStep as the phase-5 join) instead of sleeping (TASK #170620)
+            charhelp::StartInfo chi;
+            chi.log = &Log;
+            chi.iniPath = iniPath.c_str();
+            chi.base = reinterpret_cast<uintptr_t>(g_base);
+            chi.knownBuild = known;
+            charhelp::Start(chi);
         }
         {  // MotionGuard (motionguard.cpp, [General] MotionGuard = 1): missing or freed motion data in the root-motion track
            // lookup / motion key walk reads as "no motion data" instead of crashing (GitHub #143 / #144 / #103; game-side)
@@ -3936,6 +4185,8 @@ DWORD WINAPI Worker(LPVOID) {
             pi.backendWaitsMs = &bkstats::CumWaitsMs;
             pi.gpuPasses = &gp::StatusLine;
             pi.menuOpen = &menu::IsOpen;  // #98365: a report from the menu shows the 10 s before it opened
+            pi.lastFrameDraws = &bkstats::LastFrameDraws;  // #169553: engine draws per frame in every report
+            pi.mainTop = &sp::MainTopText;                 // #169553: [App]Game top 5 functions ([Profiler] ReportTop = 1)
             perfsnap::Start(pi);
             crashupload::SetPerfJson(&perfsnap::Json);
             crashreport::SetPerfText(&perfsnap::Text);
@@ -4272,13 +4523,34 @@ extern "C" BOOL DsQpc(LARGE_INTEGER* now, int64_t start) {
     const int64_t marginUs = qUs ? std::min<int64_t>(g_dsDqMarginUs, qUs / 2) : g_dsMarginUs;
     const int64_t left = (qUs ? freq * qUs / 1000000 : freq / 1000) - elapsed - freq * marginUs / 1000000;  // engine ticks
     if (left <= (qUs ? freq / 33333 : freq / 5000)) return TRUE;
-    const int64_t leftQpc = left * g_qpcFreqDs / freq;
+    // #169686: the timer wakes late (~0.5 ms on Windows); sleep only when the wait is longer than the learned overshoot,
+    // shortened by it, else return to the spin (DQ polls at its quantum as designed). src/dswake.h, tests/dswake_test.cpp.
+    // #169820: DS_AdaptiveWake is off by default (Main PC 12-03: late wakes ~10,500 -> 27 per 30 s, but no fps gain
+    // and [App]Game spins on QPC instead of idling); 0 keeps the old fixed-length sleep below.
+    static dswake::State s_wake;  // one thread only (g_dsTid)
+    const int64_t qf = g_qpcFreqDs;
     LARGE_INTEGER due;
-    due.QuadPart = -(leftQpc * 10000000 / g_qpcFreqDs);
-    if (due.QuadPart >= 0 || !SetWaitableTimer(g_dsTimer, &due, 0, nullptr, nullptr, FALSE)) return TRUE;
+    int64_t reqUs = 0, nowUs = 0;
+    bool probe = false;
+    if (g_dsAdaptiveWake) {
+        nowUs = now->QuadPart / qf * 1000000 + now->QuadPart % qf * 1000000 / qf;
+        reqUs = dswake::Plan(s_wake, left * 1000000 / freq, nowUs, &probe);
+        if (reqUs <= 0) { InterlockedIncrement(&g_dsSkipped); return TRUE; }
+        due.QuadPart = -(reqUs * 10);
+    } else {
+        const int64_t leftQpc = left * qf / freq;
+        due.QuadPart = -(leftQpc * 10000000 / qf);
+        if (due.QuadPart >= 0) return TRUE;
+    }
+    if (!SetWaitableTimer(g_dsTimer, &due, 0, nullptr, nullptr, FALSE)) return TRUE;
     WaitForSingleObject(g_dsTimer, 2);
     const int64_t before = now->QuadPart;
     QueryPerformanceCounter(now);
+    if (g_dsAdaptiveWake) {
+        dswake::Learn(s_wake, reqUs, (now->QuadPart - before) * 1000000 / qf, nowUs + (now->QuadPart - before) * 1000000 / qf);
+        g_dsOvershootUs = (long)s_wake.overshootUs;
+        if (probe) InterlockedIncrement(&g_dsProbes);
+    }
     InterlockedIncrement(&g_dsWaits);
     InterlockedAdd64(&g_dsTicks, now->QuadPart - before);
     if (qUs && (now->QuadPart - start) * 1000000 > (int64_t)g_qpcFreqDs * qUs) InterlockedIncrement(&g_dsLate);

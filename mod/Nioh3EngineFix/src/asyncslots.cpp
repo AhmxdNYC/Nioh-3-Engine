@@ -11,6 +11,7 @@
 #include <cwchar>
 
 #include "asyncslots.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 extern "C" {
 void caveAs0();
@@ -205,8 +206,8 @@ void SlotList(char* out, size_t n, uint32_t mask) {
     size_t o = 0;
     out[0] = 0;
     for (int i = 0; i < kSlots && o + 4 < n; ++i)
-        if (mask & (1u << i)) o += (size_t)snprintf(out + o, n - o, " %d", i);
-    if (!o) snprintf(out, n, " -");
+        if (mask & (1u << i)) o += (size_t)snprintf(out + o, n - o, o ? ",%d" : " slot %d", i);
+    if (!o) snprintf(out, n, " none");
 }
 
 // PCI vendor of the primary display adapter ("PCI\VEN_1002&..."), 0 if unknown. user32 only: no DXGI before the game's own.
@@ -376,6 +377,7 @@ void Start(const StartInfo& info) {
     }
     if (!Same(b, kGetCtx, kGetCtxBytes, sizeof(kGetCtxBytes))) {
         g_log("AS: AsyncSlotGetCtx 52BE1C differs from v2.02 (another mod?) - live switch not installed");
+        PSkip_Off("EngineFix", "AS live switch", "AS");  // #163749
         return;
     }
     const auto* dos = (const IMAGE_DOS_HEADER*)b;
@@ -402,10 +404,12 @@ void Start(const StartInfo& info) {
         if (!(want & (1u << kSites[k].slot))) continue;
         if (kSites[k].slot == 0 && !gatesOk) {
             g_log("AS: slot-0 join gates (RS+13ACh) differ from v2.02 - no live switch for slot 0 (it stays as created)");
+            PSkip_Off("EngineFix", "AS slot 0 live switch", "AS");  // #163749
             continue;
         }
         if (!CallTargets(b, kSites[k].rva, b + Grva(kGetCtx))) {
             g_log("AS: producer site %X (%s, slot %d) is not `call 52BE1C` - not installed", kSites[k].rva, kSites[k].name, kSites[k].slot);
+            PSkip_Off("EngineFix", "AS live switch", "AS");  // #163749
             ok = false;
             break;
         }

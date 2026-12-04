@@ -4,6 +4,7 @@
 
 #include "gamerva.h"
 #include "rt.h"
+#include "../../shared/pattern_skip.h"  // #163749
 
 // push rcx/rdx/r8/r9; sub rsp,88h; movaps [rsp+20h..70h], xmm0..xmm5; lea rdx,[rsp+0A8h] (return slot); mov rcx,[rsp+0A0h];
 // mov rax, imm64 (fn follows)
@@ -38,6 +39,7 @@ int HeadMatches(const char* tag, const char* differWhere, const uint8_t* site, c
     memset(have, 0, sizeof have);
     if (Rd((uintptr_t)site, have, headLen) && memcmp(have, head, headLen) == 0) return 1;
     Log("%s bytes differ%s. first=%02X%02X%02X%02X hook skipped", tag, differWhere, have[0], have[1], have[2], have[3]);
+    PSkip_Off("CamKiProbe", tag, nullptr);  // #163749: hook skipped, one Report line (every hook head check goes through here)
     return 0;
 }
 

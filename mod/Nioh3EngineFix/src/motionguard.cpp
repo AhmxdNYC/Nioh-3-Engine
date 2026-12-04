@@ -8,6 +8,7 @@
 
 #include "motionguard.h"
 #include "motionguard_bytes.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 namespace motionguard {
 namespace {
@@ -117,6 +118,7 @@ void Start(const StartInfo& info) {
     }
     if (!okA && !okB) {
         g_log("MOTIONGUARD: not installed (motion code bytes differ - another patch or build)");
+        PSkip_Off("EngineFix", "MOTIONGUARD", "MotionGuard");  // #163749
         return;
     }
     g_base = info.base;
@@ -137,6 +139,8 @@ void Start(const StartInfo& info) {
         return;
     }
     if (HANDLE h = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr)) CloseHandle(h);
+    if (!okA) PSkip_Off("EngineFix", "MOTIONGUARD root-motion track", "MotionGuard");  // #163749: this half's bytes differ
+    if (!okB) PSkip_Off("EngineFix", "MOTIONGUARD motion key list", "MotionGuard");    // #163749
     g_log("MOTIONGUARD: installed (%s) - root-motion track +%X %s, motion key list +%X %s - [General] MotionGuard = %d "
           "(#143/#144: missing or freed motion data reads as 'no motion data' instead of crashing)",
           info.knownBuild ? "v2.02" : "found by pattern", okA ? (unsigned)(g_siteA - info.base) : 0u, okA ? "on" : "bytes differ",

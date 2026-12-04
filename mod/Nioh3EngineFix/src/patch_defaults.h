@@ -68,4 +68,43 @@ inline std::string MigrateCpuFixDefaults(const wchar_t* ini) {
     return note;
 }
 
+// #169145 / #169134: R1, L1OnWine and FGOnWine shipped 0 and now ship -1 = auto by OS: on under Wine/Proton (they cut the
+// CPU spins that take power from the GPU on the Ally with frame generation on), the old value 0 on Windows, so native
+// Windows behaviour is unchanged. One table for LoadConfig and the offline test.
+struct SpinCutKey {
+    const wchar_t* key;
+    int wineV, winV;
+};
+inline constexpr SpinCutKey kSpinCutKeys[] = {{L"R1", 1, 0}, {L"L1OnWine", 1, 0}, {L"FGOnWine", 1, 0}};
+// What an ini value of -1 resolves to for key (wine = running under Wine/Proton); 0 for keys not in the table.
+inline int SpinCutAuto(const wchar_t* key, bool wine) {
+    for (const auto& k : kSpinCutKeys)
+        if (!_wcsicmp(k.key, key)) return wine ? k.wineV : k.winV;
+    return 0;
+}
+// Value LoadConfig uses: an explicit 0/1 as is, -1 (auto) by OS.
+inline int SpinCutResolve(const wchar_t* key, int raw, bool wine) { return raw >= 0 ? raw : SpinCutAuto(key, wine); }
+
+// One-time versioned default (same pattern as DSDefaultV): every older packaged ini shipped these three keys as 0, and
+// install_mod.py keeps an upgraded user's ini, so an explicit 0 is the old shipped value. Flip it to -1 once and stamp
+// SpinCutDefaultV = 1, so a later manual 0 sticks (generate_flip_keys.py lists the keys under kOlderMigrationKeys).
+// Explicit 1s and missing keys (read as the shipped -1) are left alone. Returns one "ini migrate: KEY 0->-1" line per flip.
+inline std::string MigrateSpinCutDefaults(const wchar_t* ini) {
+    std::string note;
+    if (!ini) return note;
+    auto I = [&](const wchar_t* sec, const wchar_t* key, int def) { return (int)GetPrivateProfileIntW(sec, key, def, ini); };
+    auto flip = [&](const wchar_t* key) {
+        char b[96];
+        snprintf(b, sizeof(b), "ini migrate: %ls 0->-1\n", key);
+        note += b;
+    };
+    if (I(L"Patches", L"SpinCutDefaultV", 0) < 1) {
+        if (I(L"Patches", L"R1", -99999) == 0) WritePrivateProfileStringW(L"Patches", L"R1", L"-1", ini), flip(L"R1");
+        if (I(L"Patches", L"L1OnWine", -99999) == 0) WritePrivateProfileStringW(L"Patches", L"L1OnWine", L"-1", ini), flip(L"L1OnWine");
+        if (I(L"Patches", L"FGOnWine", -99999) == 0) WritePrivateProfileStringW(L"Patches", L"FGOnWine", L"-1", ini), flip(L"FGOnWine");
+        WritePrivateProfileStringW(L"Patches", L"SpinCutDefaultV", L"1", ini);
+    }
+    return note;
+}
+
 }  // namespace patchdef

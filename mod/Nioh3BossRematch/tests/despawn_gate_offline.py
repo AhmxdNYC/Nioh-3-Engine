@@ -16,6 +16,7 @@ pre = r'''
 #include <initializer_list>
 int present = 1, queued = 0, origCalls = 0; uint64_t lastQueued = 0;
 void Log(const char*, ...) {}
+static void PSkip_Off(const char*, const char*, const char*) {}  // fail-soft report stub (#163749)
 double Now() { return 1.0; }
 static void FakeWrapper(uint64_t a) { ++queued; lastQueued = a; }
 static void FakeOrig(uint64_t, uint64_t a) { ++origCalls; lastQueued = a; }

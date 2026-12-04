@@ -12,9 +12,12 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <cwchar>
+#include <intrin.h>
 
 #include "bkstats.h"
+#include "clockhealth_core.h"
 #include "hitchlog.h"
 #include "psojournal.h"
 #include "loadstats.h"
@@ -132,6 +135,126 @@ void TrainingState(int* mode, int* active) {
     }
     *mode = fMode ? fMode() : -1;
     *active = fActive ? fActive() : -1;
+}
+
+// ---- CLOCK log (#166315): startup clock facts + one 'CLOCK 30s' line (clockhealth_core.h) ----
+clockhealth::Acc g_clk;
+int64_t g_clkNext = 0;       // QPC of the next CLOCK 30s line; 0 = window not begun
+int64_t g_bossNext = 0;      // QPC of the next Training boss-state read (1 per second)
+bool g_boss = false;
+long g_clkLines = 0;
+
+uint64_t InterruptNow() {
+    ULONGLONG t = 0;
+    QueryUnbiasedInterruptTime(&t);
+    return t;
+}
+
+using NtQueryTimerResolutionFn = LONG(NTAPI*)(PULONG, PULONG, PULONG);
+// current / finest / coarsest Windows timer resolution in ms (-1 when unknown)
+void TimerRes(double* cur, double* finest, double* coarsest) {
+    *cur = *finest = *coarsest = -1;
+    static NtQueryTimerResolutionFn q = nullptr;
+    if (!q)
+        if (HMODULE nt = GetModuleHandleW(L"ntdll.dll")) q = reinterpret_cast<NtQueryTimerResolutionFn>(GetProcAddress(nt, "NtQueryTimerResolution"));
+    ULONG c = 0, f = 0, k = 0;  // 100 ns; NT names: coarsest, finest, current
+    if (q && q(&c, &f, &k) == 0) {
+        *coarsest = c / 1e4;
+        *finest = f / 1e4;
+        *cur = k / 1e4;
+    }
+}
+
+DWORD RegDword(const wchar_t* key, const wchar_t* val, DWORD def) {
+    DWORD v = 0, n = sizeof v;
+    return RegGetValueW(HKEY_LOCAL_MACHINE, key, val, RRF_RT_REG_DWORD, nullptr, &v, &n) == ERROR_SUCCESS ? v : def;
+}
+
+const char* PowerPlan(char* buf, unsigned n) {
+    wchar_t g[64] = {};
+    DWORD sz = sizeof g;
+    if (RegGetValueW(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Control\\Power\\User\\PowerSchemes", L"ActivePowerScheme",
+                     RRF_RT_REG_SZ, nullptr, g, &sz) != ERROR_SUCCESS)
+        return "unknown";
+    struct { const wchar_t* id; const char* name; } kn[] = {{L"381b4222", "Balanced"}, {L"8c5e7fda", "High performance"},
+                                                         {L"a1841308", "Power saver"}, {L"e9a42b02", "Ultimate"}};
+    for (auto& k : kn)
+        if (_wcsnicmp(g, k.id, 8) == 0) return k.name;
+    std::snprintf(buf, n, "%ls", g);
+    return buf;
+}
+
+void ClockStartLine() {
+    if (!g_log) return;
+    int r[4] = {};
+    char brand[49] = {};
+    __cpuid(r, 0x80000000);
+    const unsigned maxExt = (unsigned)r[0];
+    bool invTsc = false;
+    if (maxExt >= 0x80000004) {
+        for (int i = 0; i < 3; ++i) {
+            __cpuid(r, 0x80000002 + i);
+            memcpy(brand + 16 * i, r, 16);
+        }
+    }
+    if (maxExt >= 0x80000007) {
+        __cpuid(r, 0x80000007);
+        invTsc = (r[3] >> 8) & 1;
+    }
+    const char* b = brand;
+    while (*b == ' ') ++b;
+    for (size_t e = strlen(brand); e && brand[e - 1] == ' '; --e) brand[e - 1] = 0;  // cpuid pads the name with spaces
+    RTL_OSVERSIONINFOW os{};
+    os.dwOSVersionInfoSize = sizeof os;
+    using RtlGetVersionFn = LONG(WINAPI*)(RTL_OSVERSIONINFOW*);
+    if (HMODULE nt = GetModuleHandleW(L"ntdll.dll"))
+        if (auto f = reinterpret_cast<RtlGetVersionFn>(GetProcAddress(nt, "RtlGetVersion"))) f(&os);
+    const bool wine = GetModuleHandleW(L"ntdll.dll") && GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version");
+    const DWORD hags = RegDword(L"SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers", L"HwSchMode", 0);
+    double tc, tf, tk;
+    TimerRes(&tc, &tf, &tk);
+    char pb[80];
+    const char* plan = PowerPlan(pb, sizeof pb);
+    SYSTEM_INFO si{};
+    GetNativeSystemInfo(&si);
+    g_log("CLOCK start: qpc %lld Hz | invariant TSC %s | timer %.3f ms (finest %.3f, coarsest %.3f) | cpu %s, %lu threads | "
+          "os %lu.%lu.%lu%s | HAGS %s | power %s",
+          (long long)g_freq, maxExt >= 0x80000007 ? (invTsc ? "yes" : "NO") : "unknown", tc, tf, tk, *b ? b : "unknown",
+          (unsigned long)si.dwNumberOfProcessors, (unsigned long)os.dwMajorVersion, (unsigned long)os.dwMinorVersion,
+          (unsigned long)os.dwBuildNumber, wine ? " (Wine/Proton)" : "", hags == 2 ? "on" : hags == 1 ? "off" : "default (HwSchMode unset)", plan);
+}
+
+// game presenting thread, every frame (under g_lock); dt = QPC since the previous present of the same thread
+void ClockFrame(int64_t now, int64_t dt) {
+    if (!g_clkNext) {
+        g_clk.Begin(now, InterruptNow());
+        g_clkNext = now + 30 * g_freq;
+        return;
+    }
+    if (now >= g_bossNext) {  // Training exports, once per second
+        int mode = 0, active = 0;
+        TrainingState(&mode, &active);
+        g_boss = mode > 0 && active > 0 && (active & 2);  // Boss Match or Practice, summoned boss alive (as menu.cpp)
+        g_bossNext = now + g_freq;
+    }
+    g_clk.Add(dt, g_freq, g_boss);
+    if (now < g_clkNext) return;
+    g_clk.End(now, InterruptNow());
+    const clockhealth::Window& w = g_clk.Get();
+    const clockhealth::Summary s = clockhealth::Summarize(w, g_freq);
+    char flags[96];
+    clockhealth::Flags(w, s, flags, sizeof flags);
+    double tc, tf, tk;
+    TimerRes(&tc, &tf, &tk);
+    ++g_clkLines;
+    if (g_log)
+        g_log("CLOCK 30s #%ld: %s | frames %llu fps %.1f | dt mean %.2f sd %.2f min %.2f max %.1f ms cv %.2f | dt<=0 %llu jumps %llu | "
+              ">60fps %.0f%% | boss %.0f s >60fps %.0f%% | qpc-vs-interrupt %s%.0f ppm | timer %.3f ms",
+              g_clkLines, flags, (unsigned long long)w.frames, s.fps, s.meanMs, s.sdMs, s.minMs, s.maxMs, s.cv,
+              (unsigned long long)w.nonPos, (unsigned long long)w.jumps, s.over60Pct, s.bossSec, s.bossOver60Pct,
+              s.driftKnown ? "" : "n/a ", s.driftKnown ? s.driftPpm : 0.0, tc);
+    g_clk.Begin(now, InterruptNow());
+    g_clkNext = now + 30 * g_freq;
 }
 
 double Ms(int64_t ticks) { return (double)ticks * 1000.0 / (double)g_freq; }
@@ -294,6 +417,7 @@ void OnGamePresent(int64_t now) {
     if (g_prev.valid && g_prev.tid == tid) {
         const int64_t gap = now - g_prev.qpc;
         if (gap > g_threshTicks) LogHitch(now, gap, cur, maxPack, maxTid);
+        ClockFrame(now, gap);  // #166315 CLOCK 30s line
     } else if (g_prev.valid && g_log) {
         g_log("HitchLog: game present thread %lu -> %lu", (unsigned long)g_prev.tid, (unsigned long)tid);
     }
@@ -317,6 +441,7 @@ void Start(const StartInfo& si) {
     if (g_log) g_log("HitchLog = %d, HitchLogMs = %d%s", on, ms, on ? " (one HITCH line per game-thread present gap over the threshold)" : "");
     if (!on) return;
     perfsnap::SetHitchThresholdMs(ms);  // #98471: reports carry every freeze
+    ClockStartLine();  // #166315 CLOCK start line (registry + cpuid, once)
     if (HANDLE h = CreateThread(nullptr, 0, AdapterThread, nullptr, 0, nullptr)) CloseHandle(h);
     InterlockedExchange(&g_on, 1);
 }

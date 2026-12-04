@@ -134,7 +134,7 @@ static void FpInstall(void) {
     if (g_fp_hooked) return;
     LARGE_INTEGER f; QueryPerformanceFrequency(&f); g_fp_qpf = 1000.0 / (double)f.QuadPart;
     static const uint8_t pro[21] = {0x48, 0x85, 0xC9, 0x0F, 0x84, 0x80, 0x0F, 0x00, 0x00, 0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x10, 0x4C, 0x89, 0x48, 0x20, 0x55};
-    if (memcmp((void*)(B + Grva(0x2B4A3C)), pro, sizeof pro)) { g_fp_hooked = 2; Log("FRAMEPROBE hook 2B4A3C: bytes differ, probe off"); return; }
+    if (memcmp((void*)(B + Grva(0x2B4A3C)), pro, sizeof pro)) { g_fp_hooked = 2; Log("FRAMEPROBE hook 2B4A3C: bytes differ, probe off"); PSkip_Off("Training", "FRAMEPROBE hook 2B4A3C", g_cfg_fp ? "FrameProbe" : g_pst.v[PS_FRAME_METER] ? "FrameMeter" : g_pst.v[PS_PLAYER_METER] ? "PlayerFrameMeter" : "KiWindow");  /* #163749 */ return; }
     HOOK_SET(o_fp, Grva(0x2B4A45), 12, (void*)FpEntry); g_fp_hooked = 1;
     Log("FRAMEPROBE hook 2B4A3C (+9 = 2B4A45): on, read only (%s)", g_cfg_fp ? "log on, [Debug] FrameProbe 1" : "frame meter only, no log lines");
 }

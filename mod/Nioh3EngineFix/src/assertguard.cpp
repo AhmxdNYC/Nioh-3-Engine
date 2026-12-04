@@ -7,6 +7,7 @@
 #include <cstring>
 
 #include "assertguard.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 namespace assertguard {
 namespace {
@@ -128,11 +129,13 @@ void Start(const StartInfo& info) {
     const uint32_t rva = Grva(kLogger);
     if (!rva) {
         g_log("ASSERTGUARD: not installed (game assert logger not found)");
+        PSkip_Off("EngineFix", "ASSERTGUARD", "AssertGuard");  // #163749
         return;
     }
     const uint8_t* fn = reinterpret_cast<const uint8_t*>(info.base + Grva(kLogger));
     if (!LoggerMatches(fn)) {
         g_log("ASSERTGUARD: not installed (assert logger bytes differ - another patch or build)");
+        PSkip_Off("EngineFix", "ASSERTGUARD", "AssertGuard");  // #163749
         return;
     }
     int32_t disp = 0;

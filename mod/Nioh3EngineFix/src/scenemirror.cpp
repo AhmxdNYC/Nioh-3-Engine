@@ -16,6 +16,7 @@
 
 #include "rebar.h"
 #include "scenemirror.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 namespace scenemirror {
 namespace {
@@ -647,6 +648,7 @@ bool Start(const StartInfo& info) {
     if (site[0] != 0xE8 || (uintptr_t)(site + 5 + rel) != g_base + Grva(kCallee) || memcmp(site - sizeof kBefore, kBefore, sizeof kBefore) != 0 ||
         memcmp(site + 5, kAfter, sizeof kAfter) != 0) {
         SLOG("SBM: not installed (MeshletFrameBegin call 5D417 bytes differ - another patch or build)");
+        PSkip_Off("EngineFix", "SBM", g_mode ? "SceneBufMirror" : "SceneBufProbe");  // #163749
         g_mode = g_probe = 0;
         return false;
     }

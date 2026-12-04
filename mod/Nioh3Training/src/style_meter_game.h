@@ -35,6 +35,8 @@ static uint32_t g_cfg_pause_sk[SM_PAUSE_SKILLS] = {0xBA40}; static int g_cfg_pau
 #define SM_JUMP_ACTS 16  // human 2026-11-29 [StyleMeter] JumpActs: only these actions start an airtime (style_jump.h)
 static uint32_t g_cfg_jump_acts[SM_JUMP_ACTS] = {1128, 25406, 25407, 25451, 25455, 25459, 25463, 25467, 2101, 2102, 2109}; static int g_cfg_jump_n = 11;  // 2101/2102/2109: out of combat (log 12:39); 25451/25455: in combat (13:55)
 static uint32_t g_cfg_jump_again[SM_JUMP_ACTS] = {25467, 2109}; static int g_cfg_jump_again_n = 2;  // human 2026-11-29 [StyleMeter] JumpAgainActs: second jump (new drain pause)
+static int g_cfg_sm_padfast;  // #169692 [StyleMeter] PadPollFast (SmPadSnap)
+static int g_cfg_sm_keyfast;  // #169769 [StyleMeter] KeyScanFast (SmKeysNow)
 static int g_cfg_purify_win = SM_PURIFY_WIN_MS;  // human 2026-11-28 [StyleMeter] PurifyWindowMs (Yokai Realm purify: SmPurifyStep)
 static int g_cfg_high_cm = SM_BOSS_HIGH_CM;  // human 2026-11-30 [StyleMeter] BossHighPauseCm: the nearest boss this far above the player's ground: no drain (0 = off)
 static int g_cfg_bc_pause = 1;  // human 2026-11-28 [StyleMeter] BlockCounterPause: a listed parry row (Bracing Breeze) that paid Block Counter! holds the drain through its follow-up
@@ -225,6 +227,8 @@ static void SmReadIni(const char* ini, int reset) {
     { char cb[16] = {0}; GetPrivateProfileStringA("StyleMeter", "BarColor", "", cb, sizeof cb, ini); char* e = 0; const char* q = cb[0] == '#' ? cb + 1 : cb;
       const unsigned long v = strtoul(q, &e, 16); g_sm_bar_rgb = (q[0] && e && *e == 0 && v <= 0xFFFFFFul) ? (unsigned)v : 0xA89A6Cu; }  // human #129320 purple fill  // human #129306 game-HUD look
     g_cfg_sm_movelog = (int)GetPrivateProfileIntA("StyleMeter", "MoveLog", 1, ini);
+    g_cfg_sm_padfast = (int)GetPrivateProfileIntA("StyleMeter", "PadPollFast", 1, ini) ? 1 : 0;  // #169692
+    g_cfg_sm_keyfast = (int)GetPrivateProfileIntA("StyleMeter", "KeyScanFast", 1, ini) ? 1 : 0;  // #169769
     g_cfg_sm_pops = (int)GetPrivateProfileIntA("StyleMeter", "PopUps", 1, ini) ? 1 : 0;  // #127085
     g_cfg_sm_motion = (int)GetPrivateProfileIntA("StyleMeter", "Motion", 1, ini) ? 1 : 0;
     g_cfg_sm_popms = (int)GetPrivateProfileIntA("StyleMeter", "PopUpMs", SM_POP_LIFE_MS, ini); if (g_cfg_sm_popms < 300 || g_cfg_sm_popms > 5000) g_cfg_sm_popms = SM_POP_LIFE_MS;
@@ -764,11 +768,32 @@ static __attribute__((noinline)) int SmBurstRow(uint64_t ctrl, uint32_t act, uin
     } __except (EXCEPTION_EXECUTE_HANDLER) { *fl = 0; *next = SM_ACT_NONE; return -1; }
     return (*fl & 0x2000) != 0;
 }
+// #169692 [StyleMeter] PadPollFast (default 1, #170341): one pad snapshot per SmFeed tick, empty slots re-asked every 2 s (style_padpoll.h).
+// Old reads: SmPadNow 1-2x + SmInputNow 1x per tick, each XInputGetState on all 4 slots. 0 = old reads.
+#include "style_padpoll.h"
+static SmXgsFn SmXgs(void) {
+    static SmXgsFn xgs; static int tried;
+    if (!xgs && !tried) { tried = 1; HMODULE x = LoadLibraryA("xinput1_4.dll"); if (!x) x = LoadLibraryA("xinput1_3.dll"); xgs = x ? (SmXgsFn)GetProcAddress(x, "XInputGetState") : 0; }
+    return xgs;
+}
+static uint32_t g_sm_feedSeq;  // ++ per SmFeed tick (game thread only, like every reader)
+static SmPadPoll g_sm_pad; static int g_sm_padInit;
+static const SmPadPoll* SmPadSnap(void) {  // 0 = no XInput
+    const SmXgsFn xgs = SmXgs(); if (!xgs) return 0;
+    if (!g_sm_padInit) { g_sm_padInit = 1; SmPadPollInit(&g_sm_pad); }
+    static DWORD t0; static unsigned reads, ticks; static int lines; const DWORD now = GetTickCount();
+    ticks += g_sm_pad.seq != g_sm_feedSeq; reads += (unsigned)SmPadPollTick(&g_sm_pad, g_sm_feedSeq, now, xgs);
+    if (!t0) t0 = now; else if (now - t0 >= 30000u) {
+        if (lines < 400) { ++lines; Log("STYLE PADPOLL: %u XInput reads in %lu ms over %u ticks (%.2f/tick, pads %d%d%d%d; old reads ~%u/tick) (#169692)", reads, (unsigned long)(now - t0),
+            ticks, ticks ? (double)reads / ticks : 0.0, g_sm_pad.ok[0], g_sm_pad.ok[1], g_sm_pad.ok[2], g_sm_pad.ok[3], 8u); }
+        t0 = now; reads = ticks = 0; }
+    return &g_sm_pad;
+}
 // #127003 move logger pad snapshot: raw XInput (xinput1_4 directly, not the game's IAT slot), the first connected pad with input, else pad 0.
 static void SmPadNow(uint16_t* b, uint8_t* lt, uint8_t* rt) {
-    typedef DWORD (WINAPI *XgsFn)(DWORD, void*); static XgsFn xgs; static int tried;
     *b = 0; *lt = *rt = 0;
-    if (!xgs && !tried) { tried = 1; HMODULE x = LoadLibraryA("xinput1_4.dll"); if (!x) x = LoadLibraryA("xinput1_3.dll"); xgs = x ? (XgsFn)GetProcAddress(x, "XInputGetState") : 0; }
+    if (g_cfg_sm_padfast) { const SmPadPoll* p = SmPadSnap(); if (p) SmPadPick(p, b, lt, rt); return; }
+    const SmXgsFn xgs = SmXgs();
     if (!xgs) return;
     for (DWORD i = 0; i < 4; ++i) { uint8_t st[16] = {0}; if (xgs(i, st) != 0) continue;  // XINPUT_STATE: packet, wButtons +4, LT +6, RT +7
         const uint16_t bb = *(uint16_t*)(st + 4); if (bb || st[6] > 64 || st[7] > 64 || !*b) { *b = bb; *lt = st[6]; *rt = st[7]; } if (bb || st[6] > 64 || st[7] > 64) return; }
@@ -776,13 +801,67 @@ static void SmPadNow(uint16_t* b, uint8_t* lt, uint8_t* rt) {
 // human 2026-11-25 APM on the result card: every button held this tick. Pads: raw XInput (xinput1_4 directly), all 4 pads OR'd (buttons
 // and the larger trigger value). Keys / mouse buttons: GetAsyncKeyState, only while the game window is in front (alt-tab typing is not
 // counted); the generic Shift / Ctrl / Alt codes are skipped (their left / right codes are counted).
+// #169769/#169882 [StyleMeter] KeyScanFast (default 1, #170341): the 251-key GetAsyncKeyState scan only after a key / mouse button event seen by a
+// WH_GETMESSAGE hook on the game window's thread (style_keyscan.h), plus one scan per second. Same held keys every tick (unit test vs
+// the old loop). 0 = scan every tick.
+#include "style_keyscan.h"
+static SmKeyScan g_sm_keys;
+static volatile LONG g_sm_keyseq;  // key / button events seen by SmKeyMsgProc
+static HHOOK g_sm_keyhook; static DWORD g_sm_keyhook_tid;
+static LRESULT CALLBACK SmKeyMsgProc(int code, WPARAM wp, LPARAM lp) {
+    if (code == HC_ACTION && lp) { const MSG* m = (const MSG*)lp;
+        if (SmKeyMsgCounts(m->message)) InterlockedIncrement(&g_sm_keyseq);
+        else if (m->message == WM_INPUT) {  // raw input: keyboard, or mouse with a button / not just a move or wheel
+            RAWINPUT ri; UINT sz = sizeof ri;
+            if (GetRawInputData((HRAWINPUT)m->lParam, RID_INPUT, &ri, &sz, sizeof(RAWINPUTHEADER)) != (UINT)-1) {
+                if (ri.header.dwType == RIM_TYPEKEYBOARD) InterlockedIncrement(&g_sm_keyseq);
+                else if (ri.header.dwType == RIM_TYPEMOUSE && (ri.data.mouse.usButtonFlags & ~(RI_MOUSE_WHEEL | RI_MOUSE_HWHEEL)))
+                    InterlockedIncrement(&g_sm_keyseq);
+            } else InterlockedIncrement(&g_sm_keyseq);  // HID / unreadable: count it (one extra scan)
+        }
+    }
+    return CallNextHookEx(0, code, wp, lp);
+}
+// Hook the thread that owns the game window in front; re-hooks if that window's thread changes. 1 = hook live.
+static int SmKeyHookFor(HWND fg) {
+    const DWORD tid = fg ? GetWindowThreadProcessId(fg, 0) : 0;
+    if (!tid) return g_sm_keyhook != 0;
+    if (g_sm_keyhook && tid == g_sm_keyhook_tid) return 1;
+    static int fails;
+    HHOOK h = SetWindowsHookExW(WH_GETMESSAGE, SmKeyMsgProc, 0, tid);
+    if (!h) {
+        if (fails++ < 3) Log("STYLE KEYSCAN: WH_GETMESSAGE hook on thread %lu failed (err %lu): scan every tick (#169882)",
+            (unsigned long)tid, (unsigned long)GetLastError());
+        return 0;
+    }
+    if (g_sm_keyhook) UnhookWindowsHookEx(g_sm_keyhook);
+    g_sm_keyhook = h; g_sm_keyhook_tid = tid; InterlockedIncrement(&g_sm_keyseq);
+    Log("STYLE KEYSCAN: key / button event hook on game window thread %lu (#169882)", (unsigned long)tid);
+    return 1;
+}
+static void SmKeysNow(HWND fg, int front, uint32_t keys[8]) {
+    const DWORD now = GetTickCount();
+    const int gate = front ? SmKeyHookFor(fg) : g_sm_keyhook != 0;
+    const int n = SmKeyScanTick(&g_sm_keys, front, gate, InterlockedCompareExchange(&g_sm_keyseq, 0, 0), now, GetAsyncKeyState, keys);
+    static DWORD t0; static unsigned scans, ticks; static int lines; static LONG seq0; static unsigned miss0;
+    ++ticks; scans += n != 0;
+    if (!t0) { t0 = now; seq0 = g_sm_keyseq; } else if (now - t0 >= 30000u) {
+        const LONG seq = g_sm_keyseq;
+        if (lines < 400) { ++lines; Log("STYLE KEYSCAN: %u key scans in %lu ms over %u ticks (%.2f/tick, old 1/tick in front), %ld key/button events, "
+            "%u misses (#169882)", scans, (unsigned long)(now - t0), ticks, ticks ? (double)scans / ticks : 0.0, (long)(seq - seq0),
+            g_sm_keys.misses - miss0); }
+        t0 = now; scans = ticks = 0; seq0 = seq; miss0 = g_sm_keys.misses; }
+}
 static void SmInputNow(uint16_t* b, uint8_t* lt, uint8_t* rt, uint32_t keys[8]) {
-    typedef DWORD (WINAPI *XgsFn)(DWORD, void*); static XgsFn xgs; static int tried;
     *b = 0; *lt = *rt = 0; for (int i = 0; i < 8; ++i) keys[i] = 0;
-    if (!xgs && !tried) { tried = 1; HMODULE x = LoadLibraryA("xinput1_4.dll"); if (!x) x = LoadLibraryA("xinput1_3.dll"); xgs = x ? (XgsFn)GetProcAddress(x, "XInputGetState") : 0; }
-    if (xgs) for (DWORD i = 0; i < 4; ++i) { uint8_t st[16] = {0}; if (xgs(i, st) != 0) continue;
-        *b |= *(uint16_t*)(st + 4); if (st[6] > *lt) *lt = st[6]; if (st[7] > *rt) *rt = st[7]; }
+    if (g_cfg_sm_padfast) { const SmPadPoll* p = SmPadSnap(); if (p) SmPadOr(p, b, lt, rt); }
+    else {
+        const SmXgsFn xgs = SmXgs();
+        if (xgs) for (DWORD i = 0; i < 4; ++i) { uint8_t st[16] = {0}; if (xgs(i, st) != 0) continue;
+            *b |= *(uint16_t*)(st + 4); if (st[6] > *lt) *lt = st[6]; if (st[7] > *rt) *rt = st[7]; }
+    }
     DWORD pid = 0; const HWND fg = GetForegroundWindow(); if (fg) GetWindowThreadProcessId(fg, &pid);
+    if (g_cfg_sm_keyfast) { SmKeysNow(fg, pid == GetCurrentProcessId(), keys); return; }
     if (pid != GetCurrentProcessId()) return;
     for (int vk = 0x01; vk <= 0xFE; ++vk) {
         if (vk == VK_SHIFT || vk == VK_CONTROL || vk == VK_MENU) continue;
@@ -843,7 +922,7 @@ static __attribute__((noinline)) const char* SmWsResolve(void) {
 }
 static DWORD WINAPI SmWsThread(LPVOID p) {
     (void)p; const char* why = SmWsResolve();
-    if (why) Log("STYLE METER: weapon slot getter off: %s (#127057)", why);
+    if (why) { Log("STYLE METER: weapon slot getter off: %s (#127057)", why); if (strncmp(why, "fault", 5)) PSkip_Off("Training", "STYLE METER weapon slot getter", "StyleMeter"); }  /* #163749 */
     InterlockedExchange(&g_ws_state, why ? 3 : 2); return 0;
 }
 static __attribute__((noinline)) int SmWeaponSlot(void) {  // -1 = unknown
@@ -875,6 +954,7 @@ static DWORD WINAPI SmThread(LPVOID p);
 // FpTick, after FmFeed (FpLock held).
 static void SmFeed(double gdt) {
     if (!g_cfg_sm) return;
+    ++g_sm_feedSeq;  // #169692 one pad snapshot per tick (SmPadSnap)
     if (!g_hpdmg_hooked) HpDmgHookInstall("style meter (#126502)");
     if (!g_sm_thread && InterlockedExchange(&g_sm_thread, 1) == 0) { HANDLE t = CreateThread(0, 0, SmThread, 0, 0, 0); if (t) CloseHandle(t); else Log("STYLE METER: draw thread failed (%lu)", GetLastError()); }
     double dt = gdt; if (dt < 0) dt = 0; if (dt > 150) dt = 150;

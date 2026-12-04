@@ -20,6 +20,7 @@ int gets=0,plays=0,checks=0;
 bool t_fxReplaying=false,t_coldCover=false;
 uint64_t g_base=0;
 void Log(const char*,...) {}
+static void PSkip_Off(const char*, const char*, const char*) {}  // fail-soft report stub (#163749)
 double Now(){return 10.;}
 bool FormHideCodeMatches(uint64_t rva,const uint8_t*,size_t){return rva==0x2C7E90?guardGet:guardPlay;}
 uint64_t FakeGet(uint64_t player){assert(player==123);assert(t_fxReplaying&&t_coldCover);++gets;

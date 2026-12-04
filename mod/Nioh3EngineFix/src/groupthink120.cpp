@@ -9,6 +9,7 @@
 #include "groupthink120.h"
 #include "groupthink120_calc.h"
 #include "groupthink120_thunk.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 namespace groupthink120 {
 namespace {
@@ -167,6 +168,7 @@ void Start(const StartInfo& info) {
     }
     if (!info.knownBuild) {
         g_log("GROUPTHINK120: not installed (v2.02 only)");
+        PSkip_UnknownBuild("EngineFix", "GroupTimer120", "GroupTimer120");  // #169438
         return;
     }
     const uintptr_t b = info.base;
@@ -180,6 +182,7 @@ void Start(const StartInfo& info) {
          memcmp((const void*)(callAt + 5), kValueBytes + 10, sizeof kValueBytes - 10) == 0;
     if (!ok) {
         g_log("GROUPTHINK120: not installed (Groupthink timer code bytes differ - another patch or build)");
+        PSkip_Off("EngineFix", "GROUPTHINK120", "GroupTimer120");  // #163749
         return;
     }
     const auto* dos = (const IMAGE_DOS_HEADER*)b;

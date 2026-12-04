@@ -48,6 +48,7 @@ struct Sample {
     long l1 = 0;
     bool bk = false;
     double bkMs[4] = {};
+    uint32_t draws = 0;  // #169553: engine draws in the last frame at this sample (0 = unknown)
 };
 Sample g_s[kSamples];
 volatile LONG g_sHead = 0;
@@ -693,6 +694,10 @@ struct Snap {
     double menuS = 0;     // seconds the menu has been open
     ThreadView tv;
     bool haveThr = false;
+    int drawsN = 0;              // #169553: samples with a draw count in the window
+    double drawsAvg = 0;
+    uint32_t drawsMax = 0;
+    char mainTop[320] = "";      // #169553: [App]Game top 5 (sp::MainTopText)
 };
 
 void Build(Snap& s, bool crashPath) {
@@ -749,7 +754,17 @@ void Build(Snap& s, bool crashPath) {
             for (int i = 0; i < 4; ++i) s.w.bkMs[i] = s.w.bk ? (b.bkMs[i] - a.bkMs[i]) / fr : 0;
             s.haveWindow = true;
         }
+        for (int k = 1; k <= back + 1 && k <= (int)sh; ++k) {  // #169553: draws per frame over the same window (one per 250 ms sample)
+            const Sample& c = smp[(sh - k) % kSamples];
+            if (c.qpc < a.qpc) break;
+            if (!c.draws) continue;
+            ++s.drawsN;
+            s.drawsAvg += c.draws;
+            if (c.draws > s.drawsMax) s.drawsMax = c.draws;
+        }
+        if (s.drawsN) s.drawsAvg /= s.drawsN;
     }
+    if (g_si.mainTop) g_si.mainTop(s.mainTop, sizeof s.mainTop);
     if (got) InterlockedExchange(&g_busy, 0);  // the static frame / sample copies are free again
     s.fpsCap = g_fpsCap;
     s.bound = Classify(s.f, s.w, s.fpsCap, s.why, sizeof s.why, s.haveThr ? s.tv.top[0].name : nullptr, s.haveThr ? s.tv.top[0].pct : -1);
@@ -981,6 +996,8 @@ void OnGamePresent(int64_t now) {
     s.ds = Rd(g_si.dsTicks);
     s.l1 = Rd(g_si.l1);
     s.bk = g_si.backendWaitsMs && g_si.backendWaitsMs(s.bkMs);
+    uint32_t d = 0;
+    s.draws = g_si.lastFrameDraws && g_si.lastFrameDraws(d) ? d : 0;
     InterlockedExchange(&g_sHead, sh + 1);
 }
 
@@ -1050,6 +1067,8 @@ size_t Json(char* out, size_t cap, bool crashPath) {
         j.raw("]");
     }
     if (s.gpuPasses[0]) { j.raw(",\"gpu_passes\":"); j.str(s.gpuPasses, 250); }
+    if (s.drawsN) j.f(",\"draws_per_frame\":{\"avg\":%.0f,\"max\":%u,\"samples\":%d}", s.drawsAvg, s.drawsMax, s.drawsN);  // #169553
+    if (s.mainTop[0]) { j.raw(",\"main_top5\":"); j.str(s.mainTop, 290); }
     if (!j.over) HitchJson(j, crashPath);  // #98471: every freeze of the session (totals) + the newest in detail
     j.raw("}");
     if (j.over) { out[0] = 0; return 0; }  // cut JSON would make the site reject the whole record
@@ -1086,6 +1105,9 @@ size_t Text(char* out, size_t cap, bool crashPath) {
         t.raw("\r\n");
     }
     if (s.gpuPasses[0]) t.f("  GPU passes: %s\r\n", s.gpuPasses);
+    if (s.drawsN) t.f("  draws per frame (engine count): avg %.0f, max %u over %d samples\r\n", s.drawsAvg, s.drawsMax, s.drawsN);  // #169553
+    else t.raw("  draws per frame: (not read: unknown game build or no frames)\r\n");
+    t.f("  top 5 functions on [App]Game: %s\r\n", s.mainTop[0] ? s.mainTop : "(not sampled yet, or [Profiler] ReportTop = 0)");
     const ThreadView& tv = s.tv;
     if (s.haveThr) {  // #97673
         t.f("  threads (last %.0f s, %d threads, %% of one core): busiest %s %.0f%%; top:", tv.winS, tv.count, tv.top[0].name,

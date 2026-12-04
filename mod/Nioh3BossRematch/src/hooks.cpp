@@ -4,6 +4,7 @@
 // Volatile registers incl. r10/r11 and xmm0-5 are preserved (the 1.7.17 / 1.7.19 lessons of the perf ASI: LTCG callers keep
 // values live across calls to functions the compiler knows do not write them).
 #include "addon.h"
+#include "../../shared/pattern_skip.h"  // #163749
 #include "sites_gen.h"
 
 #include <cstdio>
@@ -307,7 +308,11 @@ bool InstallVeto(const char* site, Veto v, const char** why) {
     const uint64_t p = (uint64_t)Site(site);
     if (!p) { if (why) *why = "unresolved"; return false; }
     uint64_t ctor = 0, fin = 0;
-    if (!ParseNative(p, &ctor, &fin)) { if (why) *why = "binding layout not recognised (ctor/fin)"; return false; }
+    if (!ParseNative(p, &ctor, &fin)) {
+        if (why) *why = "binding layout not recognised (ctor/fin)";
+        char f[128]; snprintf(f, sizeof f, "veto on %s (script binding layout)", site); PSkip_Off("BossRematch", f, nullptr);  // #163749
+        return false;
+    }
     Slot* s = nullptr;
     for (int k = 0; k < g_nslots && !s; ++k)
         if (g_slots[k].site == i) s = &g_slots[k];
@@ -371,6 +376,7 @@ bool InstallPump(void (*tick)(), const char** why) {
     uint8_t b[5];
     if (!Copy(b, (uint64_t)p, 5) || b[0] != 0xE8) {
         if (why) *why = "PUMP call site is not a call";
+        PSkip_Off("BossRematch", "Shared pump (PerFrameTickCall call guard)", nullptr);  // #163749
         return false;
     }
     int32_t rel = 0;

@@ -24,9 +24,9 @@ def section(source, start, end):
 
 # #97604: baseline = last public release (v1.8.66 = installer-pc/rc-1866 ce6bfc25 (main + fps120 AI merge incl. ec12791c straddle fix + public v1.8.64-65 Zack port); was v1.8.63 = installer-pc/rc-1863 6af9f063 (v1.8.62 + 4c/8t stream prio default on #150427 + Handheld preset 6 #150301); was v1.8.62 = installer-pc/rc-1862 3ab296fc (23fd4274 + stats crash fix 0a63f3ae): camsize 7c7e9f7b (transform camera, split damage, early end, core names) + public v1.8.58-61 Training port; was v1.8.57 = installer-pc/rc-1857-145902 fd4ae9e5: v1.8.56 + Yasha early end + Oni-bi frame exit fix (pc0/yashaearly-145723 f70839de); was v1.8.56 = 0e4bc728; was v1.8.52 = installer-pc/rc-1852 efc9e399 on main 5237c0ba: Fast summon pose hold 200 ms (page reset fix #142837) + Enenra speed/steer everywhere + menu stick reason-39 fix; was v1.8.51 = installer-pc/rc-1851 a9c0513e on main + pc1/remapvar-142184 54049a74 (BR 188c459a): soul core hit count agreement from all complete sources; was v1.8.50 = installer-pc/rc-1850 fc80c85e on main ceb38f78: public v1.8.47-1.8.49 port (style meter rebalance, best scores, Level sync, held-stick fix) + 0 ms soul core turn-back f939ac13 + F2/F3/F4 core keys + per-core speed/move + 60% form opacity; was v1.8.46 = installer-pc/rc-1846 69c5b848 on pc0/combo-139151 3419ee2a: two soul core crash fixes + unsure-hit-count cores play to end; was v1.8.45 = installer-pc/rc-1845 362276d7 on pc0/combo-138711 db311f78: soul core transform end, Fast summon end pose, Shift+F3/F3 core toggles, soul core box restyle, left-stick gap; was v1.8.44 = installer-pc/rc-1844b pc0/combo-1844b 852f9eec: Zack7214 v1.8.43 style meter port 9ac64057 + loading-screen hide 7e55ed59 + key hold-repeat 37434e99 + left-stick d-pad 676ecfd2; was v1.8.42 = installer-pc/rc-1842-135713b 0f2b874f, HitStopFix + HITSTOP/SPDW log, ported to main by pc/0; was v1.8.39 = installer-pc/rc-1839-129560 d4518e85, style meter + soul core equip + arena fight-start ce36cc58/11a6b827; was v1.8.38 = installer-pc/rc-1838-128555 20205e87, Player log speed/WPN/SET/CLK d84434c3; was v1.8.37 = installer-pc/rc-1837-128290 dbfac8b3, Report attaches Player log 6833fbb6; was v1.8.36 = installer-pc/rc-1836-128164 0e5ff892, Player log menu row cba84d94; was v1.8.35 = installer-pc/rc-1835-128004 61828d1f, hold log + PlayerClock + GH #155 opt-in rc-127959 429409b2; was v1.8.34 = installer-pc/rc-1834-127581 3aaa88bf, style meter + boss refill delay eaacf59d; was v1.8.33 = installer-pc/rc-1833-126836 23c07ffc, RC 105c1ee1 GH #153; was v1.8.32 = installer-pc/rc-1832-126689 09310fb0, RC bb4a83c3 GH #152; was v1.8.31 = installer-pc/rc-1831-126561 3cbe0f35, RC ea076751; was v1.8.30 ca444f88 = installer-pc/rc-1830-126419, RC 14abf0c0; was v1.8.29 4fa17c98 = installer-pc/rc-1829-126247 4fa17c98, RC 845382a4; was v1.8.28 9aac6ce7 = installer-pc/rc-1828-126154, RC b447510c; was v1.8.27 37ba8a0a = installer-pc/rc-1827-125580, RC 56a68936; was v1.8.26 030b9b61 = installer-pc/rc-1826-125285, RC 58fae5d4; was v1.8.25 c600620c = installer-pc/rc-1825-121820 427ca129, RC 5859c227; was v1.8.24 852642c3, v1.8.23 daa61c1d, v1.8.22 = main 3e6e730f = installer-pc/rc-1822on dd381ed2, regression #110443; was v1.8.21 29d49561, was v1.8.17 47505850, was v1.8.15 2e9efc04, v1.8.14 667edbe8). The old v1.7.67 pins (8fcb81b / 0b25b2b) predate
 # every default flip and version bump since; bump RELEASE when a new release ships.
-RELEASE = 'abfdfef5'  # v1.8.71 RC head (#165894); reset to the shipped RC at the next release
+RELEASE = 'b07d279c'  # v1.8.72 RC head (#172956); reset to the shipped RC at the next release
 # v1.8.22 loading fix ON by default (PC2 #109923, Ally #110220; LoadFixDefaultV migration in EF dllmain)
-INTENDED_FLIPS = {'Nioh3EngineFix': {('General', 'HoldKeyGap'): ('0', '3'), ('Tuning', 'FileLoadPoll_MaxCpus'): ('6', '8'), ('Patches', 'PJ'): ('0', '1'), ('Patches', 'PJH'): ('0', '1')}, 'Nioh3BossRematch': {('Spirit', 'SealExitEndPct'): ('80', '100')}}  # #159261: PJ + PJH prewarm default on (#159156);  # #150427: 4c/8t stream prio default on (FileLoadPoll_MaxCpus 6->8);  # human #143448: his soul core values are the defaults;  # human #143300: held attack fix on by default (clear at the next RELEASE bump); cleared at v1.8.50 (SealExitAfterShotMs 700->0 f939ac13 now baseline). Earlier: RC 0->2 flip shipped in v1.8.22
+INTENDED_FLIPS = {'Nioh3EngineFix': {('General', 'HoldKeyGap'): ('0', '3'), ('Tuning', 'FileLoadPoll_MaxCpus'): ('6', '8'), ('Patches', 'PJ'): ('0', '1'), ('Patches', 'PJH'): ('0', '1'), ('Patches', 'R1'): ('0', '-1'), ('Patches', 'L1OnWine'): ('0', '-1'), ('Patches', 'FGOnWine'): ('0', '-1'), ('Patches', 'AS'): ('0', '1'), ('Patches', 'FgQueue'): ('0', '1')}, 'Nioh3BossRematch': {('Spirit', 'SealExitEndPct'): ('80', '100')}}  # #159261: PJ + PJH prewarm default on (#159156);  # #150427: 4c/8t stream prio default on (FileLoadPoll_MaxCpus 6->8);  # human #143448: his soul core values are the defaults;  # human #143300: held attack fix on by default (clear at the next RELEASE bump); cleared at v1.8.50 (SealExitAfterShotMs 700->0 f939ac13 now baseline). Earlier: RC 0->2 flip shipped in v1.8.22;  # human #172592: FgQueue on by default in 1.8.72; AS 0->1 #172164 (fea9bb27)
 
 def protected(engine, addon):
     return {'engine_enum': section(engine, 'enum Id {', '#include "settings_catalog.h"'),
@@ -132,6 +132,16 @@ def main():
             # TASK #141891) may be added; every release line stays, in order, so the native request / pump / observer code is never replaced
             it = iter(code_lines(actual[key]))
             assert all(any(o == a for a in it) for o in code_lines(expected)), ('protected source drift', key)
+        elif key == 'addon_prepare':  # #168787: fail-soft (#163749) may add PSkip_ report lines next to a miss log; every
+            # release line stays verbatim and in order, and every added line must be a PSkip_ report (no native code change)
+            old, new = code_lines(expected), code_lines(actual[key])
+            it = iter(new)
+            assert all(any(o == a for a in it) for o in old), ('protected source drift', key)
+            extra = list(new)
+            for o in old:
+                extra.remove(o)
+            only = re.compile(r'^(char \w+\[\d+\];\s*snprintf\([^;]*\);\s*)?(if\s*\([^;]*\)\s*)?PSkip_\w+\([^;]*\);$')  # #168861: the added line is only the report
+            assert all(only.match(l) for l in extra), ('protected source drift', key, [l for l in extra if not only.match(l)])
         else:
             assert actual[key] == expected, ('protected source drift', key)
     assert tree('mod/Nioh3BossRematch/src/training.cpp') == content(RELEASE, 'mod/Nioh3BossRematch/src/training.cpp')
@@ -167,6 +177,51 @@ def merged_1201_present():
     assert "'frame_meter_ini_test'" in tree('mod/Nioh3Training/tests/run_frame_meter_draw.py'), 'frame_meter_ini_test wired into the Training runner'
     print('PASS: 12-01 merges present: overlay gate ignores stop flags, preset Restart needed + value column, frame meter scale/X/Y ini keys')
 
+def padfast_keyfast_present():
+    # regression #170294: guard the PadPollFast + KeyScanFast win (+12.7% fps ABBA #170251) against a later merge or regen dropping it.
+    # Training ini repeats some sections (e.g. [Fade]), so read [StyleMeter] directly instead of configparser
+    ini = tree('mod/Nioh3Training/Nioh3Training.ini')
+    sm = re.search(r'^\[StyleMeter\]\n(.*?)(?=^\[|\Z)', ini, re.M | re.S)
+    assert sm, 'shipped Nioh3Training.ini lacks [StyleMeter]'
+    gen = tree('mod/Nioh3Training/src/ini_defaults_gen.h')
+    game = tree('mod/Nioh3Training/src/style_meter_game.h')
+    tr = tree('mod/Nioh3Training/src/training.c')
+    for k, var in (('PadPollFast', 'g_cfg_sm_padfast'), ('KeyScanFast', 'g_cfg_sm_keyfast')):
+        assert re.search(r'^%s\s*=\s*1\s*$' % k, sm.group(1), re.M), ('shipped Nioh3Training.ini [StyleMeter] lacks default-1 (#170341)', k)
+        assert re.search(r'\{L"StyleMeter", L"%s", L"1"' % k, gen), ('ini_defaults_gen.h lacks default 1', k)
+        assert re.search(r'%s = \(int\)GetPrivateProfileIntA\("StyleMeter", "%s", 1, ini\)' % (var, k), game), ('ini read default 1 missing', k)
+    # meter fast paths (pad snapshot, key scan only after events)
+    assert 'if (g_cfg_sm_padfast) { const SmPadPoll* p = SmPadSnap();' in game, 'style meter PadPollFast path'
+    assert 'if (g_cfg_sm_keyfast) { SmKeysNow(' in game, 'style meter KeyScanFast path'
+    # cbc8734f / #170264: Return gate pad reads share the snapshot; the old 4-slot loops stay for PadPollFast = 0
+    assert 'if (g_cfg_sm_padfast) return (GatePadSnapButtons((SmXgsFn)xgs) & 0x1000) != 0;' in tr, 'GatePadA early return'
+    assert 'if (g_cfg_sm_padfast) return GatePadSnapButtons((SmXgsFn)xgs);' in tr, 'GatePadButtons early return'
+    assert 'SmPadPollTick(&p, (uint32_t)g_ticks, GetTickCount(), xgs);' in tr, 'GatePadSnapButtons per-tick snapshot'
+    # the unit tests run at -O0 with asserts on (zig -O2 defines NDEBUG and would hide a failure)
+    out = Path(__import__('tempfile').mkdtemp(prefix='padkey_'))
+    for t in ('style_padpoll_test', 'style_keyscan_test'):
+        src = ROOT / 'mod' / 'Nioh3Training' / 'tests' / (t + '.c')
+        exe = out / (t + '.exe')
+        subprocess.run([sys.executable, '-m', 'ziglang', 'cc', '-O0', '-UNDEBUG', str(src), '-o', str(exe)], cwd=src.parent, check=True)
+        r = subprocess.run([str(exe)], capture_output=True, text=True)
+        assert r.returncode == 0 and 'OK' in r.stdout, (t, r.returncode, r.stdout[-300:], r.stderr[-300:])
+    print('PASS: PadPollFast/KeyScanFast ini + gen keys, meter and Return-gate fast paths, padpoll/keyscan tests at -O0')
+
+def pp_p1e7_default_on():
+    # #170566 (human #170564, Ally ABBA #170557 +6.0%): EF [Patches] PP + P1E7 on by default, in the shipped ini AND as the
+    # code fallback (an ini without the line, e.g. a trimmed or old one, must not turn them off).
+    ini = tree('mod/Nioh3EngineFix/Nioh3EngineFix.ini')
+    for k in ('PP', 'P1E7'):
+        assert re.search(r'^%s\s*=\s*1\s*$' % k, ini, re.M), ('shipped Nioh3EngineFix.ini lacks default-1', k)
+    dm = tree('mod/Nioh3EngineFix/src/dllmain.cpp')
+    assert re.search(r'int b = \d+, pp = 1,', dm), 'Config pp fallback is not 1'
+    assert 'c.pp = I(L"Patches", L"PP", c.pp);' in dm, 'PP ini read missing'
+    dp = tree('mod/Nioh3EngineFix/src/drawprep.cpp')
+    assert 'pf = Key(L"Patches", L"P1E7", 1, info.iniPath);' in dp, 'P1E7 fallback is not 1'
+    print('PASS: EF PP/P1E7 default 1 in shipped ini and code fallback')
+
 if __name__ == '__main__':
     main()
     merged_1201_present()
+    padfast_keyfast_present()
+    pp_p1e7_default_on()

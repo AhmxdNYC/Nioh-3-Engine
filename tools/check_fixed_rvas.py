@@ -150,6 +150,19 @@ def scan(tests=False):
     for f in files(tests):
         srcs[f], marks[f] = unwrap(strip(f.read_text(encoding="utf-8", errors="replace")))
     consts = {}
+    # #170748: a k-constant resolves to the using file's own definition, else to one in a header it #includes; only then
+    # to any file defining that name (charhelp_sites.h kCallAt vs groupthink120.cpp kCallAt labelled 0x23D81A3 charhelp.cpp)
+    incs = {f: [(f.parent / m.group(1)).resolve() for m in re.finditer(r'#\s*include\s+"([^"]+)"', f.read_text(encoding="utf-8", errors="replace"))]
+            for f in srcs}
+
+    def pick(d, f):
+        if f in d:
+            return d[f]
+        for h in incs.get(f, ()):
+            for g, v in d.items():
+                if g.resolve() == h:
+                    return v
+        return next(iter(d.values()))
     for f, t in srcs.items():
         for rx in (RX_DEF, RX_DEFINE):
             for m in rx.finditer(t):
@@ -235,7 +248,7 @@ def scan(tests=False):
             for m in rx_const.finditer(line):
                 d = consts.get(m.group(1))
                 if d:
-                    add(rel, ln, "const", d.get(f, next(iter(d.values()))), m.group(0), name=m.group(1))
+                    add(rel, ln, "const", pick(d, f), m.group(0), name=m.group(1))
             for m in rx_table.finditer(line):
                 table(f, m.group(1), rel, ln, m.group(0), 0x10000)
         # range-for over a table whose element (or element.field) is added to the base within 20 lines
@@ -260,7 +273,7 @@ def scan(tests=False):
                             "%s(%s)" % (m.group(1), args[i]), name=m.group(1))
                     elif re.fullmatch(r"k[A-Z]\w*", args[i]) and args[i] in consts:
                         d = consts[args[i]]
-                        add(rel, t.count("\n", 0, m.start()) + 1, "helper", d.get(f, next(iter(d.values()))),
+                        add(rel, t.count("\n", 0, m.start()) + 1, "helper", pick(d, f),
                             "%s(%s)" % (m.group(1), args[i]), name=m.group(1))
     # pattern-resolved: the use sits on a Grva( line (table: the use line; helper: the helper's own base + rva line)
     tables = {}

@@ -2,6 +2,7 @@
 // Native 787268 writes death at hp+10 and zero at hp+20 before tick refills.
 // Uses the current player identity on EVERY call; no cached actor survives load.
 typedef uint64_t (*PhDamageFn)(uint64_t, int, uint8_t, uint8_t);
+#include "../../shared/pattern_skip.h"  /* #163749: PSkip_Off on a pattern miss (also when a test includes this header alone) */
 #ifndef PH_EXTRA_PROTECTION
 #define PH_EXTRA_PROTECTION() 0
 #endif
@@ -36,7 +37,7 @@ static int PhDamageEntryInstall(void) {
     const uintptr_t rva=Grva(0x787268);
     uint8_t* site=(uint8_t*)(B+rva);
     if(!rva || memcmp(site,kPhDamagePrologue,sizeof kPhDamagePrologue)) {
-        g_ph_entry_state=-1; Log("INFHP ENTRY 787268 unavailable: prologue mismatch; call-site protection only"); return 0;
+        g_ph_entry_state=-1; Log("INFHP ENTRY 787268 unavailable: prologue mismatch; call-site protection only"); PSkip_Off("Training", "INFHP ENTRY 787268", "PlayerCantDie");  /* #163749 */ return 0;
     }
     uint8_t* trampoline=(uint8_t*)VirtualAlloc(0,64,MEM_COMMIT|MEM_RESERVE,PAGE_EXECUTE_READWRITE);
     if(!trampoline) { g_ph_entry_state=-1; Log("INFHP ENTRY unavailable: trampoline allocation failed"); return 0; }

@@ -1447,7 +1447,8 @@ void Start(const StartInfo& info) {
     g_cfg.dumpMode = IniInt(L"DumpMode", 0, 0, 2, ini);
     g_cfg.logAll = IniInt(L"LogAll", 0, 0, 1, ini);
     g_cfg.track = (GetPrivateProfileIntW(L"Profiler", L"GPUProf", 0, ini.c_str()) >= 2 ||
-                   skipfx::IniWants(ini.c_str()) ||   // [Debug] SkipFx or [ExtraPerf] XHALF (#66661)
+                   skipfx::IniWants(ini.c_str()) ||
+                   GetPrivateProfileIntW(L"Profiler", L"FgStamp", 0, ini.c_str()) >= 3 ||   // #168566 FGS per-list PSO tags   // [Debug] SkipFx or [ExtraPerf] XHALF (#66661)
 
                    GetPrivateProfileIntW(L"Profiler", L"FrameCap", 0, ini.c_str()) != 0) ? 1 : 0;   // GP2 / SkipFx / FC need the PSO -> shader map
     const int vm = (int)GetPrivateProfileIntW(L"Perf", L"VrsCeiling", 0, ini.c_str());

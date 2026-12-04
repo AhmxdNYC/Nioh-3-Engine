@@ -15,6 +15,7 @@
 
 #include "cbvupload.h"
 #include "cbvstage.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 namespace cbvupload {
 namespace {
@@ -855,6 +856,7 @@ void StartSrt(const StartInfo& info, int srt, int stats) {
     if (!info.knownBuild || Fnv(b, kSrvRegion) != kSrvRegion.fnv || Fnv(b, kDescFn) != kDescFn.fnv || !CallsTo(b, kSrvSite1, kSrvFn) ||
         !CallsTo(b, kSrvSite2, kSrvFn)) {
         g_log("SRT: SynFlushSrvTables 118C10 / its call sites 118648 + 118798 / 1192B0 differ from v2.02 (another mod or build?) - not installed");
+        PSkip_Off("EngineFix", "SRT", srt ? "SRT" : "SrtStats");  // #163749
         return;
     }
     const auto* dos = (const IMAGE_DOS_HEADER*)b;
@@ -1015,6 +1017,7 @@ void Start(const StartInfo& info) {
     const bool csOk = Fnv(b, kCsFn) == kCsFn.fnv && CallsTo(b, kCsCopy, kMemcpy);
     if (!fnOk) {
         g_log("CBU: SynFlushCbvTables / SynUploadCbvTable / ShaderVisibleDescRingAlloc differ from v2.02 (another mod?) - not installed");
+        PSkip_Off("EngineFix", "CBU", cbn ? "CBN" : cbt ? "CBT" : cbs ? "CBS" : Key(L"Patches", L"CBF", 0, ini) ? "CBF" : stats ? "CbvStats" : "CbvRecord");  // #163749
         return;
     }
     if ((wantCbn || wantCbt) && Key(L"GpuOpt", L"CbvMirror", 0, ini) != 0) {
@@ -1025,6 +1028,7 @@ void Start(const StartInfo& info) {
     if (cbf != 1 && cbf != 2) cbf = 0;
     if (cbf && !csOk) {
         g_log("CBU: CBF not installed: CmdListUploadComputeCbvTable 4959EC differs (its ring writes could not be noted)");
+        PSkip_Off("EngineFix", "CBU CBF", "CBF");  // #163749
         cbf = 0;
     }
     if (cbf && Key(L"GpuOpt", L"CbvMirror", 0, ini) != 0) {
@@ -1083,6 +1087,7 @@ void Start(const StartInfo& info) {
             g_log("CBU: CBS streaming copy %s at 118F4D%s (switch %s)", g_instCbs ? "installed" : "NOT installed",
                   csOk ? " + 495AF2" : " (compute 4959EC differs: graphics only)", g_cbs ? "ON" : "off");
         if (wantCbf && !(okGfx && relays)) g_log("CBU: CBF not installed: copy relays not written");
+        if (wantCbs && !csOk) PSkip_Off("EngineFix", "CBU CBS compute copy", "CBS");  // #163749: 4959EC differs, graphics only
     }
     if (wantCbf && relays) {
         cbvstage::Configure(g_log, cbf, Key(L"Tuning", L"CBF_Queue", 0, ini));

@@ -13,6 +13,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "hud_patterns.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 namespace hudhide {
 inline int g_want = 0;     // 1 = hide (menu / ini)
@@ -89,12 +90,20 @@ inline bool Sync() {
     if (g_bad || g_want == g_applied) return !g_bad;
     Resolve();
     uint8_t* p = g_master;
-    if (!p) { g_bad = 1; return false; }
+    if (!p) {
+        g_bad = 1;  // latched: Sync returns early from now on, so this runs once
+        PSkip_Off("EngineFix", "Hide game HUD", "HideGameHud");  // #163749
+        return false;
+    }
     __try {
         uint8_t expected[8];
         memcpy(expected, g_masterOrig, sizeof(expected));
         if (g_applied) { expected[0] = 0x31; expected[1] = 0xC0; expected[2] = 0xC3; }
-        if (memcmp(p, expected, sizeof(expected)) != 0) { g_bad = 1; return false; }
+        if (memcmp(p, expected, sizeof(expected)) != 0) {
+            g_bad = 1;
+            PSkip_Off("EngineFix", "Hide game HUD", "HideGameHud");  // #163749
+            return false;
+        }
         uint64_t v;
         memcpy(&v, p, 8);
         uint8_t nb[8];
@@ -208,7 +217,11 @@ inline bool BuildThunk() {
     if (g_idsBad) return false;
     uint8_t* b = (uint8_t*)GetModuleHandleW(nullptr);
     Resolve();
-    if (!g_call || !g_target) { g_idsBad = 1; return false; }
+    if (!g_call || !g_target) {
+        g_idsBad = 1;  // latched: BuildThunk returns early from now on
+        PSkip_Off("EngineFix", "Per-element HUD hide", nullptr);  // #163749: one key per element, none to name
+        return false;
+    }
     const auto* nt = (const IMAGE_NT_HEADERS*)(b + ((const IMAGE_DOS_HEADER*)b)->e_lfanew);
     const uintptr_t lo = (uintptr_t)b, hi = lo + nt->OptionalHeader.SizeOfImage, reach = 0x7FF00000ull - (hi - lo);
     uint8_t* p = AllocIn(hi, hi + reach);
@@ -247,7 +260,11 @@ inline bool Redirect(bool on) {
     const int32_t thunk = (int32_t)((intptr_t)g_page - (intptr_t)(g_call + 5));
     int32_t current;
     memcpy(&current, r, sizeof(current));
-    if (g_call[0] != 0xE8 || current != (g_redirected ? thunk : orig)) { g_idsBad = 1; return false; }
+    if (g_call[0] != 0xE8 || current != (g_redirected ? thunk : orig)) {
+        if (!g_idsBad) PSkip_Off("EngineFix", "Per-element HUD hide", nullptr);  // #163749: once (g_idsBad latches)
+        g_idsBad = 1;
+        return false;
+    }
     DWORD old = 0, t = 0;
     if (!VirtualProtect(r, 4, PAGE_EXECUTE_READWRITE, &old)) return false;
     InterlockedExchange((volatile LONG*)r, on ? thunk : orig);

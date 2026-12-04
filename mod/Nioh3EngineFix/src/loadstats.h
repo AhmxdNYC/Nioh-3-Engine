@@ -42,6 +42,7 @@ struct StartInfo {
     bool knownBuild = false;           // v2.02 only; other builds refuse
     int loaderCap = 10;                // resource-load in-flight cap actually in force (16 when the ASI patch LC is applied)
     bool readsByProbe = false;         // 1.7.23: [Profiler] ReadProbe owns the 7 ReadFile sites and feeds NoteRead (readprobe.cpp)
+    bool sleepsByLW = false;           // #163749: [Patches] LW is applied; its caveLdWait owns the 3 manager Sleep(1) sites (one hook per site)
 };
 
 // Reads [Profiler] LoadStats. When != 0 and the build is known: verifies and installs the hooks and starts the sampler.

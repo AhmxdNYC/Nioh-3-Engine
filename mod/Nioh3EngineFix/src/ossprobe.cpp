@@ -9,6 +9,7 @@
 
 #include "ossprobe.h"
 #include "gridplan.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 extern "C" {
 extern uint64_t oss_callee[6];
@@ -516,6 +517,7 @@ bool Start(const StartInfo& info) {
     if (!any) return false;
     if (!info.knownBuild) {
         g_log("OSS probe: refused (unknown build; RVAs are v2.02)");
+        PSkip_UnknownBuild("EngineFix", "OSS probe", gridHook ? "GridProbe" : nullptr);  // #169438
         return false;
     }
     QueryPerformanceFrequency(&g_freq);
@@ -534,6 +536,9 @@ bool Start(const StartInfo& info) {
             uint64_t* slot = (uint64_t*)(g_base + kSites[i].site);
             if (*slot != g_base + kSites[i].callee) {
                 g_log("OSS probe %s: vtable slot %X != %X - skipped", kSites[i].key, kSites[i].site, kSites[i].callee);
+                char f[64];  // #163749
+                snprintf(f, sizeof f, "OSS probe %s", kSites[i].key);
+                PSkip_Off("EngineFix", f, kSites[i].key);
                 g_on[i] = false;
                 continue;
             }
@@ -554,6 +559,9 @@ bool Start(const StartInfo& info) {
         const uintptr_t tgt = (uintptr_t)p + 5 + rel;
         if (p[0] != 0xE8 || tgt != g_base + kSites[i].callee) {
             g_log("OSS probe %s: site %X not 'call %X' - skipped", kSites[i].key, kSites[i].site, kSites[i].callee);
+            char f[64];  // #163749
+            snprintf(f, sizeof f, "OSS probe %s", kSites[i].key);
+            PSkip_Off("EngineFix", f, kSites[i].key);
             g_on[i] = false;
             continue;
         }
@@ -576,6 +584,7 @@ bool Start(const StartInfo& info) {
         uint8_t* p = (uint8_t*)(g_base + 0x4A2E00);
         const uintptr_t tgt = (uintptr_t)p + 5 + *(const int32_t*)(p + 1);
         bool ok = p[0] == 0xE8 && tgt == g_base + 0x12AA5C;
+        if (!ok) PSkip_Off("EngineFix", "OSS probe GridProbe", g_gridOn ? "GridProbe" : "GridFast");  // #163749: bytes differ
         if (ok) {
             uint8_t* stub = page + kN * 16;
             static const uint8_t jmp[6] = {0xFF, 0x25, 0, 0, 0, 0};

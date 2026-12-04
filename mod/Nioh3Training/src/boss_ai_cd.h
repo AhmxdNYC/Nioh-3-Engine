@@ -17,6 +17,7 @@
 #pragma once
 #include <stdint.h>
 #include <string.h>
+#include "../../shared/pattern_skip.h"  /* #163749: PSkip_Off on a pattern miss (also when a test includes this header alone) */
 
 #define ACD_ENTRY_SIZE 0x44
 #define ACD_OFF_RECAST 0x1A  // s16, 1/60 s
@@ -316,7 +317,7 @@ static int AcdInstall(int pct_ini, int scope) {
     const uintptr_t rva = Grva(0x9BACFC);  // 0 = pattern not found on this build
     uint8_t* site = (uint8_t*)(B + Grva(0x9BACFC));
     if (!rva || memcmp(site, kAcdPrologue, sizeof kAcdPrologue) || memcmp(site + 0x83, "\xC3", 1)) {
-        g_acd_state = -1; Log("AGGRO: 9BACFC prologue mismatch, not installed (pct=%d ignored)", pct); return 0;
+        g_acd_state = -1; Log("AGGRO: 9BACFC prologue mismatch, not installed (pct=%d ignored)", pct); PSkip_Off("Training", "AGGRO 9BACFC", "AttackCooldownPct");  /* #163749 */ return 0;
     }
     uint8_t* tr = (uint8_t*)VirtualAlloc(0, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
     if (!tr) { g_acd_state = -1; Log("AGGRO: trampoline allocation failed, not installed"); return 0; }
@@ -452,7 +453,7 @@ static int GtAllInstall(void) {
     const uintptr_t rva = Grva(GT_ALL_RVA);
     uint8_t* site = (uint8_t*)(B + rva);
     if (!rva || memcmp(site, kGtAllPrologue, sizeof kGtAllPrologue)) {
-        g_gt_all_state = -1; GtSetAll(0); Log("GTALL: A83D4 prologue mismatch, group turns stay stock"); return 0;
+        g_gt_all_state = -1; GtSetAll(0); Log("GTALL: A83D4 prologue mismatch, group turns stay stock"); PSkip_Off("Training", "GTALL A83D4", "GroupTurnsTogether");  /* #163749 */ return 0;
     }
     uint8_t* tr = (uint8_t*)VirtualAlloc(0, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
     if (!tr) { g_gt_all_state = -1; GtSetAll(0); Log("GTALL: trampoline allocation failed, group turns stay stock"); return 0; }
@@ -520,7 +521,7 @@ static int AtkInstall(int pct_ini) {
     if (pct == 100 && !g_gt_log && !g_gt_all) return 0;
     const uintptr_t rva = Grva(0x2757A8);
     uint8_t* site = (uint8_t*)(B + Grva(0x2757A8));
-    if (!rva || memcmp(site, kAtkPrologue, sizeof kAtkPrologue)) { g_atk_state = -1; Log("ATKT: 2757A8 prologue mismatch, attack timer not scaled"); return 0; }
+    if (!rva || memcmp(site, kAtkPrologue, sizeof kAtkPrologue)) { g_atk_state = -1; Log("ATKT: 2757A8 prologue mismatch, attack timer not scaled"); PSkip_Off("Training", "ATKT 2757A8", pct != 100 ? "AttackCooldownPct" : g_gt_all ? "GroupTurnsTogether" : "GroupTurnLog");  /* #163749 */ return 0; }
     uint8_t* tr = (uint8_t*)VirtualAlloc(0, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
     if (!tr) { g_atk_state = -1; Log("ATKT: trampoline allocation failed, not installed"); return 0; }
     AtkTrampoline(tr, (uint64_t)site);
@@ -633,13 +634,13 @@ static int EaInstall(int pct_ini) {
     uint8_t* site[3];
     for (int i = 0; i < 3; ++i) {
         site[i] = i == 0 ? (uint8_t*)(B + Grva(0x48008D)) : i == 1 ? (uint8_t*)(B + Grva(0x4800D4)) : (uint8_t*)(B + Grva(0x4801CC));
-        if (site[i] == (uint8_t*)B || memcmp(site[i], kEaLoad[i], 7)) { g_ea_state = -1; Log("AGGREA: load %zX mismatch, decide frame not scaled (pct=%d ignored)", (size_t)kRva[i], pct); return 0; }
+        if (site[i] == (uint8_t*)B || memcmp(site[i], kEaLoad[i], 7)) { g_ea_state = -1; Log("AGGREA: load %zX mismatch, decide frame not scaled (pct=%d ignored)", (size_t)kRva[i], pct); PSkip_Off("Training", "AGGREA decide frame", "AttackRecoveryPct");  /* #163749 */ return 0; }
     }
     // TASK #153902: the two bit-19 tests (main row rdi, sub row rsi) report bit 19 for a fallback row; all five sites or nothing.
     uint8_t* bit[2] = {(uint8_t*)(B + Grva(0x480105)), (uint8_t*)(B + Grva(0x4801C2))};
     for (int i = 0; i < 2; ++i)
         if (bit[i] == (uint8_t*)B || memcmp(bit[i], kEaBit[i], 8)) {
-            g_ea_state = -1; Log("AGGREA: bit-19 test %s mismatch, decide frame not scaled (pct=%d ignored)", i ? "4801C2" : "480105", pct); return 0;
+            g_ea_state = -1; Log("AGGREA: bit-19 test %s mismatch, decide frame not scaled (pct=%d ignored)", i ? "4801C2" : "480105", pct); PSkip_Off("Training", "AGGREA decide frame", "AttackRecoveryPct");  /* #163749 */ return 0;
         }
     uint8_t* st = 0;
     for (uintptr_t a = ((uintptr_t)site[0] - 0x70000000) & ~0xFFFFull; a < (uintptr_t)site[0] + 0x70000000 && !st; a += 0x10000)
@@ -700,7 +701,7 @@ static uint8_t TmrRndLeaf(uint64_t node, uint64_t ctx, uint64_t algo) {
     return 1;
 }
 static int TmrPatchLeaf(uint8_t* site, const uint8_t* want, int len, uint64_t fn, const char* tag) {
-    if (site == (uint8_t*)B || memcmp(site, want, (size_t)len)) { Log("AITMR: %s leaf mismatch, %s timers stock", tag, tag); return 0; }
+    if (site == (uint8_t*)B || memcmp(site, want, (size_t)len)) { Log("AITMR: %s leaf mismatch, %s timers stock", tag, tag); { char f[48]; snprintf(f, sizeof f, "AITMR %s", tag); PSkip_Off("Training", f, "AttackCooldownPct"); }  /* #163749 */ return 0; }
     uint8_t patch[12]; TmrJmp(patch, fn);
     DWORD old;
     if (!VirtualProtect(site, sizeof patch, PAGE_EXECUTE_READWRITE, &old)) { Log("AITMR: %s site protection failed", tag); return 0; }

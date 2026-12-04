@@ -12,6 +12,7 @@
 #include <cstring>
 
 #include "psomemo.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 namespace psomemo {
 namespace {
@@ -190,6 +191,7 @@ void Start(const StartInfo& info) {
     if (site[0] != 0xE8 || (uintptr_t)(site + 5 + rel) != info.base + Grva(kCallee) || memcmp(site - sizeof kBefore, kBefore, sizeof kBefore) != 0 ||
         memcmp(site + 5, kAfter, sizeof kAfter) != 0) {
         PLOG("PCM: not installed (PsoGetOrCreateGfx call 1196BD bytes differ - another patch or build)");
+        PSkip_Off("EngineFix", "PCM", "PCM");  // #163749
         return;
     }
     g_tab = static_cast<Slot*>(VirtualAlloc(nullptr, sizeof(Slot) * kSlots, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));

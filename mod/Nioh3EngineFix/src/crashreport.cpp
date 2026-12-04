@@ -45,6 +45,12 @@ char g_fatalTitle[160];
 char g_url[300] = "https://nioh3-mod-feedback.vercel.app";  // [Report] Url (placeholder: the feedback site)
 bool g_urlOpen = false;
 char g_lastSnapshot[MAX_PATH * 2];
+// #171640: newest crash report that holds an exception record + stack. The popup watcher reports the same crash ~1 s later
+// with no exception pointers; it used to reuse the same <date>-<time> file name (CREATE_ALWAYS) and so erased the stack of
+// the C++ throw behind the "Fatal error" box (MPCS title crash on PC2, 12-03). Now every report gets its own file, the
+// popup report names the earlier one, and -latest keeps the one with the stack.
+wchar_t g_excReport[MAX_PATH * 2];
+DWORD g_excTick = 0;
 
 // hand-off to the helper thread (own stack): filled by the faulting thread, consumed by Writer()
 HANDLE g_evGo = nullptr, g_evDone = nullptr;
@@ -60,6 +66,114 @@ struct Req {
 volatile LONG g_inReport = 0;
 volatile LONG g_written = 0;
 LPTOP_LEVEL_EXCEPTION_FILTER g_prevFilter = nullptr;
+
+// Game-caught access violations (#170698): the engine's own __except catches an AV in game code and shows its "Fatal error!"
+// box, so neither the unhandled filter nor the popup report sees registers or a stack (73A2DE reports, 12-03). A last-in-chain
+// VEH keeps the newest AV inside Nioh3.exe (record, context, 32 unwound frames, taken at once: the faulting frames are
+// overwritten once the handler runs). No heap, no log inside the handler; the report prints it.
+constexpr int kGavFrames = 32;
+struct GameAv {
+    DWORD tid;
+    DWORD tick;
+    EXCEPTION_RECORD er;
+    CONTEXT ctx;
+    DWORD64 frames[kGavFrames];
+    int nFrames;
+};
+GameAv g_gav;
+volatile LONG g_gavSeq = 0;    // captures stored
+volatile LONG g_gavCount = 0;  // AVs seen in game code (stored or not)
+volatile LONG g_gavBusy = 0;
+uintptr_t g_imgEnd = 0;
+
+int UnwindFrames(CONTEXT c, DWORD64* out, int cap) {
+    int n = 0;
+    __try {
+        for (; n < cap && c.Rip >= 0x10000; ++n) {
+            out[n] = c.Rip;
+            DWORD64 imgBase = 0;
+            RUNTIME_FUNCTION* rf = RtlLookupFunctionEntry(c.Rip, &imgBase, nullptr);
+            if (!rf) {
+                if (!c.Rsp) { ++n; break; }
+                c.Rip = *(DWORD64*)c.Rsp;  // leaf frame
+                c.Rsp += 8;
+            } else {
+                void* hd = nullptr;
+                DWORD64 ef = 0;
+                RtlVirtualUnwind(UNW_FLAG_NHANDLER, imgBase, c.Rip, rf, &c, &hd, &ef, nullptr);
+            }
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+    return n;
+}
+
+LONG CALLBACK GameAvVeh(EXCEPTION_POINTERS* ep) {
+    if (!ep || !ep->ExceptionRecord || !ep->ContextRecord) return EXCEPTION_CONTINUE_SEARCH;
+    const EXCEPTION_RECORD* er = ep->ExceptionRecord;
+    if (er->ExceptionCode != 0xC0000005u) return EXCEPTION_CONTINUE_SEARCH;
+    const uintptr_t a = (uintptr_t)er->ExceptionAddress;
+    if (!g_base || a < g_base || a >= g_imgEnd) return EXCEPTION_CONTINUE_SEARCH;
+    InterlockedIncrement(&g_gavCount);
+    if (InterlockedCompareExchange(&g_gavBusy, 1, 0) != 0) return EXCEPTION_CONTINUE_SEARCH;
+    g_gav.tid = GetCurrentThreadId();
+    g_gav.tick = GetTickCount();
+    g_gav.er = *er;
+    g_gav.er.ExceptionRecord = nullptr;
+    g_gav.ctx = *ep->ContextRecord;
+    g_gav.nFrames = UnwindFrames(*ep->ContextRecord, g_gav.frames, kGavFrames);
+    InterlockedIncrement(&g_gavSeq);
+    InterlockedExchange(&g_gavBusy, 0);
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+// #171640 CxxExceptionText helper: walks the MSVC x64 throw info (image-relative offsets) under __try. Returns true when one
+// of the types is std::exception (then `what` holds _Data._What of the thrown object).
+bool CxxTypes(uintptr_t ti, uintptr_t img, uintptr_t obj, char* types, size_t tcap, char* what, size_t wcap) {
+    bool isStd = false;
+    size_t n = 0;
+    types[0] = 0;
+    __try {
+        if (!ti || !img) {
+            strncpy_s(types, tcap, "(no throw info: rethrow)", _TRUNCATE);
+            return false;
+        }
+        const int cta = *reinterpret_cast<const int*>(ti + 12);  // ThrowInfo.pCatchableTypeArray
+        const int cnt = *reinterpret_cast<const int*>(img + cta);
+        for (int i = 0; i < cnt && i < 6; ++i) {
+            const int ct = *reinterpret_cast<const int*>(img + cta + 4 + 4 * i);
+            const int td = *reinterpret_cast<const int*>(img + ct + 4);    // CatchableType.pType
+            const char* nm = reinterpret_cast<const char*>(img + td + 16);  // TypeDescriptor.name
+            if (i && n + 3 < tcap) { memcpy(types + n, " : ", 3); n += 3; types[n] = 0; }
+            for (size_t k = 0; nm[k] && k < 90 && n + 1 < tcap; ++k) types[n++] = nm[k] < 32 ? '?' : nm[k];
+            types[n] = 0;
+            if (!strcmp(nm, ".?AVexception@std@@")) isStd = true;
+        }
+        if (isStd && obj && wcap) {
+            what[0] = 0;
+            const char* w = *reinterpret_cast<const char* const*>(obj + 8);  // std::exception::_Data._What
+            size_t k = 0;
+            for (; w && w[k] && k + 1 < wcap; ++k) what[k] = w[k] < 32 ? ' ' : w[k];
+            what[k] = 0;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        types[n < tcap ? n : tcap - 1] = 0;  // the fault can land mid-name, before the terminator is written
+        if (n + 14 < tcap) strcat_s(types, tcap, " (unreadable)");
+    }
+    return isStd;
+}
+
+uintptr_t ImageEnd(uintptr_t base) {
+    __try {
+        auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+        if (dos->e_magic != IMAGE_DOS_SIGNATURE) return 0;
+        auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
+        if (nt->Signature != IMAGE_NT_SIGNATURE) return 0;
+        return base + nt->OptionalHeader.SizeOfImage;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 0;
+    }
+}
 
 void CopyTrunc(char* dst, size_t cap, const char* src) {
     size_t i = 0;
@@ -411,6 +525,30 @@ std::string SettingsText(const wchar_t* path) {
     return out.empty() ? "  (empty)\r\n" : out;
 }
 
+}  // namespace
+
+// #171640: what a C++ throw (0xE06D7363) carried: the thrown type and its bases (MSVC ThrowInfo -> CatchableTypeArray ->
+// TypeDescriptor names), the module that owns the ThrowInfo, and std::exception::what() when the type derives from it. The
+// thrower itself is in the stack below (RaiseException <- _CxxThrowException <- thrower). Reads under __try only.
+bool CxxExceptionText(const void* erv, char* out, size_t cap) {
+    const EXCEPTION_RECORD* er = static_cast<const EXCEPTION_RECORD*>(erv);
+    if (!er || !out || cap < 64 || er->ExceptionCode != 0xE06D7363u || er->NumberParameters < 4) return false;
+    const ULONG_PTR magic = er->ExceptionInformation[0];
+    if (magic != 0x19930520 && magic != 0x19930521 && magic != 0x19930522) return false;
+    const uintptr_t obj = er->ExceptionInformation[1], ti = er->ExceptionInformation[2], img = er->ExceptionInformation[3];
+    char types[400] = "";
+    char what[160] = "";
+    const bool isStd = CxxTypes(ti, img, obj, types, sizeof types, what, sizeof what);
+    char mod[64] = "?";
+    uintptr_t off = 0;
+    if (img) ModuleOf((void*)img, &off, mod, sizeof mod);
+    int w = snprintf(out, cap, "c++ type:  %s  [throw info in %s]\r\n", types, mod);
+    if (isStd && w > 0 && (size_t)w < cap) snprintf(out + w, cap - w, "what():    %s\r\n", what);
+    return true;
+}
+
+namespace {
+
 void WriteReport(const char* reason, const EXCEPTION_RECORD* er, const CONTEXT* ctx, DWORD faultTid, bool snapshot) {
     const wchar_t* kind = snapshot ? L"report" : L"crash";
     SYSTEMTIME st;
@@ -419,12 +557,24 @@ void WriteReport(const char* reason, const EXCEPTION_RECORD* er, const CONTEXT* 
     swprintf(path, MAX_PATH * 2, L"%sNioh3EngineFix-%s-%04u%02u%02u-%02u%02u%02u.txt", g_dir, kind, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     swprintf(latest, MAX_PATH * 2, L"%sNioh3EngineFix-%s-latest.txt", g_dir, kind);
     Out o;
-    o.f = CreateFileW(path, GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    o.f = CreateFileW(path, GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    for (int k = 2; o.f == INVALID_HANDLE_VALUE && GetLastError() == ERROR_FILE_EXISTS && k <= 999; ++k) {  // #171640: never overwrite
+        swprintf(path, MAX_PATH * 2, L"%sNioh3EngineFix-%s-%04u%02u%02u-%02u%02u%02u-%d.txt", g_dir, kind, st.wYear, st.wMonth, st.wDay,
+                 st.wHour, st.wMinute, st.wSecond, k);
+        o.f = CreateFileW(path, GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    }
     if (o.f == INVALID_HANDLE_VALUE) return;
+    // A report without exception pointers (popup watcher) soon after one with them is the same crash seen again.
+    const bool laterSight = !snapshot && !er && g_excReport[0] && GetTickCount() - g_excTick < 60000;
 
     o.P(snapshot ? "Nioh 3 mod state snapshot (menu Report)\r\n======================================\r\n" : "Nioh 3 mod crash report\r\n=======================\r\n");
     o.P("time:      %04u-%02u-%02u %02u:%02u:%02u (local)\r\n", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     o.P("reason:    %s\r\n", reason);
+    if (laterSight) {
+        const wchar_t* nm = wcsrchr(g_excReport, L'\\');
+        o.P("see also:  %ls (written %lu ms earlier: the exception, registers and stack of this crash)\r\n", nm ? nm + 1 : g_excReport,
+            (unsigned long)(GetTickCount() - g_excTick));
+    }
     o.P("uptime:    %lu s since mod start\r\n", (unsigned long)((GetTickCount() - g_startTick) / 1000));
     o.P("process:   pid %lu, crashing thread %lu\r\n", GetCurrentProcessId(), faultTid);
     o.P("exe base:  0x%llx, known build (v2.02): %s\r\n", (unsigned long long)g_base, g_known ? "yes" : "NO");
@@ -499,6 +649,8 @@ void WriteReport(const char* reason, const EXCEPTION_RECORD* er, const CONTEXT* 
             o.P("access:    %s of 0x%llx\r\n", k, (unsigned long long)er->ExceptionInformation[1]);
         }
         o.P("flags:     0x%lX, %lu parameters\r\n", er->ExceptionFlags, er->NumberParameters);
+        char cx[512];
+        if (CxxExceptionText(er, cx, sizeof cx)) o.P("%s", cx);
     }
     if (ctx) {
         o.P("\r\n-- registers --\r\n");
@@ -527,6 +679,46 @@ void WriteReport(const char* reason, const EXCEPTION_RECORD* er, const CONTEXT* 
                 RtlVirtualUnwind(UNW_FLAG_NHANDLER, imgBase, c.Rip, rf, &c, &hd, &ef, nullptr);
             }
             if (c.Rip < 0x10000) break;
+        }
+    }
+
+    if (g_gavSeq) {  // #170698: newest AV in game code, caught by the game's own handler (popup path has no ep)
+        GameAv g = g_gav;  // copy: a later AV may overwrite the slot while we print
+        o.P("\r\n-- newest access violation in game code (first-chance, %ld seen this session; %lu ms before this report) --\r\n",
+            (long)g_gavCount, (unsigned long)(GetTickCount() - g.tick));
+        char tn[96] = "-";
+        using GTD = HRESULT(WINAPI*)(HANDLE, PWSTR*);
+        if (GTD gtd = (GTD)GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetThreadDescription")) {
+            if (HANDLE th = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, g.tid)) {
+                PWSTR w = nullptr;
+                if (SUCCEEDED(gtd(th, &w)) && w) {
+                    if (w[0]) snprintf(tn, sizeof(tn), "%ls", w);
+                    LocalFree(w);
+                }
+                CloseHandle(th);
+            }
+        }
+        char nm[64];
+        uintptr_t off = 0;
+        ModuleOf(g.er.ExceptionAddress, &off, nm, sizeof(nm));
+        o.P("thread:    %lu (%s)\r\naddress:   0x%llx = %s+0x%llx\r\n", (unsigned long)g.tid, tn,
+            (unsigned long long)(uintptr_t)g.er.ExceptionAddress, nm, (unsigned long long)off);
+        if (g.er.NumberParameters >= 2) {
+            const char* k = g.er.ExceptionInformation[0] == 0 ? "read" : g.er.ExceptionInformation[0] == 1 ? "write" : "execute";
+            o.P("access:    %s of 0x%llx\r\n", k, (unsigned long long)g.er.ExceptionInformation[1]);
+        }
+        const CONTEXT* x = &g.ctx;
+        o.P("RIP %016llx RSP %016llx RBP %016llx EFLAGS %08lx\r\n", x->Rip, x->Rsp, x->Rbp, x->EFlags);
+        o.P("RAX %016llx RBX %016llx RCX %016llx RDX %016llx\r\n", x->Rax, x->Rbx, x->Rcx, x->Rdx);
+        o.P("RSI %016llx RDI %016llx R8  %016llx R9  %016llx\r\n", x->Rsi, x->Rdi, x->R8, x->R9);
+        o.P("R10 %016llx R11 %016llx R12 %016llx R13 %016llx\r\n", x->R10, x->R11, x->R12, x->R13);
+        o.P("R14 %016llx R15 %016llx\r\n", x->R14, x->R15);
+        o.P("stack (unwound at the fault):\r\n");
+        for (int i = 0; i < g.nFrames && i < kGavFrames; ++i) {
+            char fm[64];
+            uintptr_t fo = 0;
+            ModuleOf((void*)g.frames[i], &fo, fm, sizeof(fm));
+            o.P("#%02d 0x%016llx %s+0x%llx\r\n", i, g.frames[i], fm, (unsigned long long)fo);
         }
     }
 
@@ -593,15 +785,20 @@ void WriteReport(const char* reason, const EXCEPTION_RECORD* er, const CONTEXT* 
     o.P("\r\n(end of report)\r\n");
     FlushFileBuffers(o.f);
     CloseHandle(o.f);
-    CopyFileW(path, latest, FALSE);
+    if (!laterSight) CopyFileW(path, latest, FALSE);  // -latest keeps the report with the stack
+    if (!snapshot && er) {
+        wcsncpy_s(g_excReport, path, _TRUNCATE);
+        g_excTick = GetTickCount();
+    }
 
     if (g_dump && er && ctx) {  // opt-in minidump of the crashed state
-        wchar_t dmp[MAX_PATH * 2];
-        swprintf(dmp, MAX_PATH * 2, L"%sNioh3EngineFix-crash-%04u%02u%02u-%02u%02u%02u.dmp", g_dir, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+        wchar_t dmp[MAX_PATH * 2];  // same name as its report (incl. the -N suffix), so two crashes in one second keep both dumps
+        wcsncpy_s(dmp, path, _TRUNCATE);
+        if (wchar_t* ext = wcsrchr(dmp, L'.')) wcscpy_s(ext, MAX_PATH * 2 - (ext - dmp), L".dmp");
         if (HMODULE dh = LoadLibraryW(L"dbghelp.dll")) {
             using MDW = BOOL(WINAPI*)(HANDLE, DWORD, HANDLE, int, void*, void*, void*);
             if (MDW fn = (MDW)GetProcAddress(dh, "MiniDumpWriteDump")) {
-                HANDLE df = CreateFileW(dmp, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+                HANDLE df = CreateFileW(dmp, GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
                 if (df != INVALID_HANDLE_VALUE) {
                     struct { DWORD ThreadId; EXCEPTION_POINTERS* ExceptionPointers; BOOL ClientPointers; } mei = {faultTid, &g_req.ep, FALSE};
                     fn(GetCurrentProcess(), GetCurrentProcessId(), df, 0x00000001 /*MiniDumpWithDataSegs*/ | 0x00000004 /*WithHandleData*/ | 0x00001000 /*WithThreadInfo*/, &mei, nullptr, nullptr);
@@ -885,6 +1082,8 @@ void Start(const StartInfo& info) {
     if (HANDLE h = CreateThread(nullptr, 64 * 1024, PopupWatcher, nullptr, 0, nullptr)) CloseHandle(h);
     if (HANDLE h = CreateThread(nullptr, 256 * 1024, SpecsThread, nullptr, 0, nullptr)) CloseHandle(h);
     g_prevFilter = SetUnhandledExceptionFilter(Filter);
+    g_imgEnd = g_base ? ImageEnd(g_base) : 0;
+    if (g_imgEnd) AddVectoredExceptionHandler(0, GameAvVeh);  // last in the chain: guards that fix an AV and continue run first
     signal(SIGABRT, OnSignalAbort);
     _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);  // our handler reports; no CRT message box in front of it
     std::set_terminate(OnTerminate);

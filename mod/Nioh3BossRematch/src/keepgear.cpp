@@ -9,6 +9,7 @@
 // (what Item::ResetReserveItem does) is run when the trip ends, so the stashed items come back.
 #include "addon.h"
 #include "sites_gen.h"
+#include "../../shared/pattern_skip.h"  // #163749
 
 #include <atomic>
 #include <cstdio>
@@ -172,6 +173,7 @@ void Install() {
         if (!InstallEntry("InventoryAddItem", &HkAdd, &why)) Log("KeepGear: item-add watch off - %s", why ? why : "?");
     }
     Log("KeepGear: %d/%d script natives guarded during mod arena trips; reserve safety net %s", ok, n, g_isRes ? "on" : "OFF (ResetReserveItem layout not recognised)");
+    if (!g_isRes) PSkip_Off("BossRematch", "KeepGear reserve safety net (ResetReserveItem layout)", "KeepGearInArenas");  // #163749
 }
 
 // Per frame (shared pump, game thread): trip start/end bookkeeping + the reserve safety net.

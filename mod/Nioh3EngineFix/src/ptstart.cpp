@@ -11,6 +11,7 @@
 
 #include "gamerva.h"
 #include "ptstart.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 namespace ptstart {
 
@@ -128,6 +129,7 @@ bool Apply(uint8_t* ctx, LogFn log) {
     uint8_t* site = ctx + kCtxOffset;
     if (!CtxMatches(ctx) || memcmp(site, kOrig, sizeof(kOrig)) != 0) {
         if (log) log("PTS: present thread entry is not in the v2.02 state - skipped");
+        PSkip_Off("EngineFix", "PTS", "PTS");  // #163749
         return false;
     }
     void* sleepFn = (void*)GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "Sleep");

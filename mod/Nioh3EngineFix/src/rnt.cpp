@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "rnt.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 namespace rnt {
 namespace {
@@ -352,6 +353,7 @@ void StartImpl(const StartInfo& info) {
     g_bytesOk = bytes && BytesMatch(g_base, bytes);
     if (!g_bytesOk) {
         RLOG("%s", "off, render-graph bytes are not v2.02");
+        PSkip_Off("EngineFix", "RNT", "NodeTimer");  // #163749
         return;
     }
     if (!info.knownBuild) RLOG("%s", "bytes match; build flag was off");

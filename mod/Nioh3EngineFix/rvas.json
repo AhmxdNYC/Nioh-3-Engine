@@ -6,6 +6,15 @@
  },
  "rvas": [
   {
+   "rva": "0x3E7CC",
+   "kind": "code",
+   "pattern": "48 89 5C 24 08 48 89 6C 24 18 56 57 41 56 48 83 EC 20 48 8B 71 08 45 33 F6 41 8B FE",
+   "offset": 0,
+   "used_in": [
+    "charhelp.cpp"
+   ]
+  },
+  {
    "rva": "0x3EB04",
    "kind": "code",
    "pattern": "48 83 EC 28 48 8B 49 08 48 85 C9 74 0A 48 8B 49 20 FF 15 ??",
@@ -24,12 +33,39 @@
    ]
   },
   {
+   "rva": "0x403A0",
+   "kind": "code",
+   "pattern": "40 53 56 41 55 41 57 48 83 EC 38 0F",
+   "offset": 0,
+   "used_in": [
+    "charhelp.cpp"
+   ]
+  },
+  {
    "rva": "0x403D7",
    "kind": "code",
    "pattern": "44 0F B6 C8 4D 8B C5 48 8B 03 48 85",
    "offset": 0,
    "used_in": [
     "dllmain.cpp"
+   ]
+  },
+  {
+   "rva": "0x419A8",
+   "kind": "code",
+   "pattern": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 4C 8B D1 E8",
+   "offset": 0,
+   "used_in": [
+    "meshflags.cpp"
+   ]
+  },
+  {
+   "rva": "0x419AD",
+   "kind": "code",
+   "pattern": "48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 4C 8B D1 E8",
+   "offset": 0,
+   "used_in": [
+    "meshflags.cpp"
    ]
   },
   {
@@ -57,6 +93,24 @@
    "offset": 0,
    "used_in": [
     "scenemirror.cpp"
+   ]
+  },
+  {
+   "rva": "0x4FBD4",
+   "kind": "code",
+   "pattern": "48 89 74 24 10 48 89 7C 24 18 55 41 54 41 55 41 56 41 57 48 8B EC 48 81 EC 80 00 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 F0 4C 8B 69 10 48 8B F9 4C 8B 71 30 4C 8B 79 50 4C 8B",
+   "offset": 0,
+   "used_in": [
+    "uimirror.cpp"
+   ]
+  },
+  {
+   "rva": "0x4FD84",
+   "kind": "code",
+   "pattern": "48 89 5C 24 18 55 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 E1 48 81 EC C0 00 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 0F 33 DB 44 89 45 9F 48 89 1A 4D 8B F9 83 79 68 04 4C 8B",
+   "offset": 0,
+   "used_in": [
+    "uimirror.cpp"
    ]
   },
   {
@@ -147,6 +201,24 @@
    "offset": 0,
    "used_in": [
     "dllmain.cpp"
+   ]
+  },
+  {
+   "rva": "0xED062",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? FF C6 3B F5 0F 82 ?? ?? ?? ?? 48 8B 9C 24 B8",
+   "offset": 0,
+   "used_in": [
+    "ossprobe.cpp"
+   ]
+  },
+  {
+   "rva": "0xED08C",
+   "kind": "code",
+   "pattern": "4C 8B DC 49 89 5B 08 49 89 6B 10 49 89 73 18 49 89 7B 20 41 54 41 56 41 57 48 83 EC 50 44 8B B9 6C 01 00 00",
+   "offset": 0,
+   "used_in": [
+    "ossprobe.cpp"
    ]
   },
   {
@@ -285,12 +357,39 @@
    ]
   },
   {
+   "rva": "0x11970A",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 48 89 86 88 00 00 00 48 85 C0 74 23 48 8B D6",
+   "offset": 0,
+   "used_in": [
+    "loadstats.cpp"
+   ]
+  },
+  {
    "rva": "0x11976C",
    "kind": "code",
    "pattern": "40 53 48 83 EC 20 48 8B 09 48 8B DA 48 89 54 24 30 48 8D 54 24 30 E8 ?? ?? ?? ?? 48 85 C0 74 54 0F 10 00 B9",
    "offset": 0,
    "used_in": [
     "psomemo.cpp"
+   ]
+  },
+  {
+   "rva": "0x119AE1",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 48 89 45 D8 48 8B D8",
+   "offset": 0,
+   "used_in": [
+    "loadstats.cpp"
+   ]
+  },
+  {
+   "rva": "0x119D86",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 48 89 45 D8 48 8B F8 48 85 C0 0F 84 ?? ?? ?? ?? 48 8B 0E 48 8D 45 D0",
+   "offset": 0,
+   "used_in": [
+    "loadstats.cpp"
    ]
   },
   {
@@ -339,6 +438,24 @@
    ]
   },
   {
+   "rva": "0x12AA5C",
+   "kind": "code",
+   "pattern": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 54 41 55 41 56 41 57 48 83 EC 20 83 79 08 00 4C 8B EA 48",
+   "offset": 0,
+   "used_in": [
+    "ossprobe.cpp"
+   ]
+  },
+  {
+   "rva": "0x12AB0C",
+   "kind": "code",
+   "pattern": "40 55 41 54 41 55 41 56 41 57 48 81 EC 90 00 00 00 48 8D 6C 24 30 48 89 9D 90 00 00 00 48 89 B5 98 00 00 00 48 89 BD A0 00 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C5 48 89 45 58 48 8B 99",
+   "offset": 0,
+   "used_in": [
+    "ossprobe.cpp"
+   ]
+  },
+  {
    "rva": "0x13335C",
    "kind": "code",
    "pattern": "40 53 48 83 EC 20 48 8B D9 48 8D 51 20 48 8D 4C 24 38 E8 ?? ?? ?? ?? 4C 8B 13 49 8B",
@@ -354,6 +471,24 @@
    "offset": 0,
    "used_in": [
     "asyncslots.cpp"
+   ]
+  },
+  {
+   "rva": "0x1CD74A",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 48 8B 2E 48 85 ED 0F",
+   "offset": 0,
+   "used_in": [
+    "uimirror.cpp"
+   ]
+  },
+  {
+   "rva": "0x1D2F60",
+   "kind": "code",
+   "pattern": "48 89 5C 24 20 48 89 4C 24 08 55 56 57 41 54 41 55 41 56 41 57 48 83 EC 50 48 8B 71",
+   "offset": 0,
+   "used_in": [
+    "dsubcount.cpp"
    ]
   },
   {
@@ -381,6 +516,42 @@
    "offset": 0,
    "used_in": [
     "drawprep.cpp"
+   ]
+  },
+  {
+   "rva": "0x1EAA5C",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 48 8B 75 98 45 33 C9",
+   "offset": 0,
+   "used_in": [
+    "dsubcount.cpp"
+   ]
+  },
+  {
+   "rva": "0x1FEE68",
+   "kind": "code",
+   "pattern": "FF 15 ?? ?? ?? ?? E9 ?? ?? ?? ?? 41 BD 01 00 00 00 44 88 A9",
+   "offset": 0,
+   "used_in": [
+    "loadstats.cpp"
+   ]
+  },
+  {
+   "rva": "0x1FF18C",
+   "kind": "code",
+   "pattern": "FF 15 ?? ?? ?? ?? 41 80 BE 4C 02 00",
+   "offset": 0,
+   "used_in": [
+    "loadstats.cpp"
+   ]
+  },
+  {
+   "rva": "0x1FF371",
+   "kind": "code",
+   "pattern": "FF 15 ?? ?? ?? ?? E9 ?? ?? ?? ?? 4C 89 A4 24 30 11 00 00 41",
+   "offset": 0,
+   "used_in": [
+    "loadstats.cpp"
    ]
   },
   {
@@ -456,6 +627,24 @@
    ]
   },
   {
+   "rva": "0x258A5A",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 84 C0 0F 84 ?? ?? ?? ?? 8B 45 30 48 2B D8 48",
+   "offset": 0,
+   "used_in": [
+    "loadstats.cpp"
+   ]
+  },
+  {
+   "rva": "0x273317",
+   "kind": "code",
+   "pattern": "F3 44 0F 2C E6 E8 ?? ?? ?? ?? BE 02",
+   "offset": 0,
+   "used_in": [
+    "aitimer120.cpp"
+   ]
+  },
+  {
    "rva": "0x274636",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? F3 0F 10 3D ?? ?? ?? ?? 0F 57 F6 44 8B C0 F3",
@@ -468,6 +657,24 @@
    "rva": "0x274878",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 44 8B C0 0F 57 D2 F3 49 0F 2A D0 41 0F 2E D5",
+   "offset": 0,
+   "used_in": [
+    "aitimer120.cpp"
+   ]
+  },
+  {
+   "rva": "0x2757C2",
+   "kind": "code",
+   "pattern": "F3 0F 2C F1 85 C0 7F 18 C6 81 BD 1F",
+   "offset": 0,
+   "used_in": [
+    "aitimer120.cpp"
+   ]
+  },
+  {
+   "rva": "0x27CCB7",
+   "kind": "code",
+   "pattern": "F3 45 0F 2C E4 E8 ?? ?? ?? ?? 8D 4E",
    "offset": 0,
    "used_in": [
     "aitimer120.cpp"
@@ -609,6 +816,15 @@
    ]
   },
   {
+   "rva": "0x311D17",
+   "kind": "code",
+   "pattern": "FF 15 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ?? 8B 44 24 40 48 89",
+   "offset": 0,
+   "used_in": [
+    "loadstats.cpp"
+   ]
+  },
+  {
    "rva": "0x311ED5",
    "kind": "code",
    "pattern": "45 33 C9 45 33 C0 33 C9 41 8D 51 01 FF 15 ?? ?? ?? ?? 49 89",
@@ -663,6 +879,33 @@
    ]
   },
   {
+   "rva": "0x312DD2",
+   "kind": "code",
+   "pattern": "FF 15 ?? ?? ?? ?? 85 C0 74 16 48 8B",
+   "offset": 0,
+   "used_in": [
+    "loadstats.cpp"
+   ]
+  },
+  {
+   "rva": "0x31305A",
+   "kind": "code",
+   "pattern": "FF 15 ?? ?? ?? ?? 85 C0 75 11 FF 15 ?? ?? ?? ?? 3D E5 03 00 00 0F 85 ?? ?? ?? ?? FF 47 1C 33 C0 48 89 6F 20",
+   "offset": 0,
+   "used_in": [
+    "loadstats.cpp"
+   ]
+  },
+  {
+   "rva": "0x3130D6",
+   "kind": "code",
+   "pattern": "FF 15 ?? ?? ?? ?? 85 C0 75 0D FF 15",
+   "offset": 0,
+   "used_in": [
+    "loadstats.cpp"
+   ]
+  },
+  {
    "rva": "0x314181",
    "kind": "code",
    "pattern": "25 00 02 00 00 45 33 C9 C1 E0 15 0F",
@@ -672,12 +915,57 @@
    ]
   },
   {
+   "rva": "0x31F87E",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 84 C0 74 07 C6 83 04 01 00 00 00 33 C9 E8 ??",
+   "offset": 0,
+   "used_in": [
+    "ossprobe.cpp"
+   ]
+  },
+  {
+   "rva": "0x37025C",
+   "kind": "code",
+   "pattern": "48 89 54 24 10 53 55 56 57 41 54 41 55 41 56 41 57 48 83 EC 38 48 8B 05 ?? ?? ?? ??",
+   "offset": 0,
+   "used_in": [
+    "ossprobe.cpp"
+   ]
+  },
+  {
+   "rva": "0x3963A8",
+   "kind": "code",
+   "pattern": "40 53 48 83 EC 20 80 B9 08 14 00 00 00 48 8B C2 48 8B D9 74 16 48 85 C0 74 0A 33 D2 48 8B C8 E8 ?? ?? ?? ?? C6 83 08 14 00 00 00 83 25 ?? ?? ?? ?? 00 48 83 C4 20 5B C3 48 89 5C 24 08 57 48 83 EC 20 48 8B",
+   "offset": 0,
+   "used_in": [
+    "charhelp.cpp"
+   ]
+  },
+  {
    "rva": "0x39B0F7",
    "kind": "code",
    "pattern": "48 8B 0D ?? ?? ?? ?? BA 9D 84 3D EF",
    "offset": 0,
    "used_in": [
     "dllmain.cpp"
+   ]
+  },
+  {
+   "rva": "0x39EE34",
+   "kind": "code",
+   "pattern": "48 83 EC 28 48 8B D1 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 09 48 8B 52 08 E8 ?? ?? ?? ?? 48 83 C4 28 C3 CC CC CC 48 83 EC 78 0F 29 74 24",
+   "offset": 0,
+   "used_in": [
+    "charhelp.cpp"
+   ]
+  },
+  {
+   "rva": "0x3AA368",
+   "kind": "code",
+   "pattern": "8B C1 44 8B C2 48 8B 0D ?? ?? ?? ?? 8B D0 48 81 C1 E0 04 00",
+   "offset": 0,
+   "used_in": [
+    "menu.cpp"
    ]
   },
   {
@@ -834,6 +1122,15 @@
    ]
   },
   {
+   "rva": "0x3D7CC8",
+   "kind": "code",
+   "pattern": "48 89 5C 24 08 57 48 83 EC 20 48 8B D9 E8 ?? ?? ?? ?? 85 C0 75 38 80 BB 99 00 00 00",
+   "offset": 0,
+   "used_in": [
+    "charhelp.cpp"
+   ]
+  },
+  {
    "rva": "0x418643",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 48 8B D8 48 85 C0 0F 85 ?? ?? ?? ?? 48 8B 07",
@@ -867,6 +1164,24 @@
    "offset": 0,
    "used_in": [
     "bkstats.cpp"
+   ]
+  },
+  {
+   "rva": "0x4201F5",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 84 C0 74 35 8B 44 24",
+   "offset": 0,
+   "used_in": [
+    "loadstats.cpp"
+   ]
+  },
+  {
+   "rva": "0x420605",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 4C 39 74 24 50 75 2D",
+   "offset": 0,
+   "used_in": [
+    "loadstats.cpp"
    ]
   },
   {
@@ -1147,12 +1462,39 @@
    ]
   },
   {
+   "rva": "0x435454",
+   "kind": "code",
+   "pattern": "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 80 B8 08 0B 00 00 00 74 0B",
+   "offset": 0,
+   "used_in": [
+    "padmaplock.cpp"
+   ]
+  },
+  {
    "rva": "0x436758",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 45 33 ED 84 C0 75 1F",
    "offset": 0,
    "used_in": [
     "vpad.cpp"
+   ]
+  },
+  {
+   "rva": "0x436792",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 48 8D 8B E0 04 00 00 E8 ?? ?? ?? ?? 33 C0 48",
+   "offset": 0,
+   "used_in": [
+    "padmaplock.cpp"
+   ]
+  },
+  {
+   "rva": "0x43679E",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 33 C0 48 8D 4D D8 0F",
+   "offset": 0,
+   "used_in": [
+    "padmaplock.cpp"
    ]
   },
   {
@@ -1171,6 +1513,24 @@
    "offset": 0,
    "used_in": [
     "vpad.cpp"
+   ]
+  },
+  {
+   "rva": "0x4385B8",
+   "kind": "code",
+   "pattern": "40 53 48 83 EC 20 48 8B 05 ?? ?? ?? ?? 48 8B D9 33 C9 38 88 08 0B 00 00 74 2B 48 39",
+   "offset": 0,
+   "used_in": [
+    "padmaplock.cpp"
+   ]
+  },
+  {
+   "rva": "0x438617",
+   "kind": "code",
+   "pattern": "48 8B 81 F8 00 00 00 48 8B F9 48 39",
+   "offset": 0,
+   "used_in": [
+    "menu.cpp"
    ]
   },
   {
@@ -1264,6 +1624,15 @@
    ]
   },
   {
+   "rva": "0x4A2E00",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 84 C0 75 09 48 8B 5B 38 48 85 DB 75 E7 48 8B",
+   "offset": 0,
+   "used_in": [
+    "ossprobe.cpp"
+   ]
+  },
+  {
    "rva": "0x4A4F3B",
    "kind": "code",
    "pattern": "48 8B 97 C8 01 00 00 33 C0 F0 0F B1",
@@ -1279,6 +1648,24 @@
    "offset": 0,
    "used_in": [
     "frameoverlap.cpp"
+   ]
+  },
+  {
+   "rva": "0x4A5768",
+   "kind": "code",
+   "pattern": "33 C0 39 81 1C 01 00 00 76 0E F7 81 AC 01 00 00",
+   "offset": 0,
+   "used_in": [
+    "meshflags.cpp"
+   ]
+  },
+  {
+   "rva": "0x4C2FB8",
+   "kind": "code",
+   "pattern": "FF 83 E0 FE EB E7 48 89 5C 24 08 48 89 6C 24 10 48 89",
+   "offset": 6,
+   "used_in": [
+    "ossprobe.cpp"
    ]
   },
   {
@@ -1363,6 +1750,24 @@
    ]
   },
   {
+   "rva": "0x58BF92",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 48 89 45 F0 48 8B F8 48 85 C0 74 26 48 8D 55",
+   "offset": 0,
+   "used_in": [
+    "loadstats.cpp"
+   ]
+  },
+  {
+   "rva": "0x58C07A",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 48 89 44 24 30 48 8B D8 48 85 C0 74 2A 48 8D",
+   "offset": 0,
+   "used_in": [
+    "loadstats.cpp"
+   ]
+  },
+  {
    "rva": "0x58C2B0",
    "kind": "code",
    "pattern": "4C 8B DC 53 48 83 EC 60 48 8B 81 F0",
@@ -1399,12 +1804,30 @@
    ]
   },
   {
+   "rva": "0x5B7857",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 4C 8D 5C 24 60 49 8B 5B 30 49 8B 73 38 49 8B 7B 40 49 8B E3 41 5F 41 5E 41 5D 41 5C 5D C3 CC CC 48 83 EC 28 48 8B 89",
+   "offset": 0,
+   "used_in": [
+    "ossprobe.cpp"
+   ]
+  },
+  {
    "rva": "0x5B7BB4",
    "kind": "code",
    "pattern": "40 55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 68 F8 FF FF 48 81 EC 98 08 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 80 07 00 00 48 8B 9D 00 08 00 00",
    "offset": 0,
    "used_in": [
     "tour.cpp"
+   ]
+  },
+  {
+   "rva": "0x5B8AAC",
+   "kind": "code",
+   "pattern": "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 8B F1 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8D 7E 08 33 D2",
+   "offset": 0,
+   "used_in": [
+    "ossprobe.cpp"
    ]
   },
   {
@@ -1417,12 +1840,39 @@
    ]
   },
   {
+   "rva": "0x6D7A82",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 48 83 C4 38 C3 F3 0F 10 05 ?? ?? ?? ?? F3 0F",
+   "offset": 0,
+   "used_in": [
+    "fgstamp.cpp"
+   ]
+  },
+  {
    "rva": "0x702B64",
    "kind": "code",
    "pattern": "48 8B C4 48 89 58 18 89 50 10 57 48 83 EC 20 48 8B 59 08 4C 8D 40 10 48 8B F9 48 8D 50 08 48 8D 8B C8 02 00 00 E8 ?? ?? ?? ?? 48 8B 54 24 30 48 3B 93 D0 02 00 00 74 1C 48 8B CF E8",
    "offset": 0,
    "used_in": [
     "tour.cpp"
+   ]
+  },
+  {
+   "rva": "0x7251E5",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 84 C0 75 0A 48 83 C3 08 48 83 C6 08 EB E1 4C",
+   "offset": 0,
+   "used_in": [
+    "ossprobe.cpp"
+   ]
+  },
+  {
+   "rva": "0x740392",
+   "kind": "code",
+   "pattern": "FF 15 ?? ?? ?? ?? 85 C0 75 11 FF 15 ?? ?? ?? ?? 3D E5 03 00 00 0F 85 ?? ?? ?? ?? FF 43 1C FF C5 49 83 C6 20",
+   "offset": 0,
+   "used_in": [
+    "loadstats.cpp"
    ]
   },
   {
@@ -1561,6 +2011,15 @@
    ]
   },
   {
+   "rva": "0x90CA90",
+   "kind": "code",
+   "pattern": "40 53 48 83 EC 20 80 B9 08 14 00 00 00 48 8B D9 74 18 48 85 D2 74 0C 48 81 C1 48 14 00 00 E8 ?? ?? ?? ?? C6 83 08 14 00 00 00 83 25 ?? ?? ?? ?? 00 48 83 C4 20 5B C3 CC 48 8B D1 41",
+   "offset": 0,
+   "used_in": [
+    "charhelp.cpp"
+   ]
+  },
+  {
    "rva": "0x9290D8",
    "kind": "code",
    "pattern": "48 89 5C 24 18 48 89 74 24 20 55 57 41 54 41 56 41 57 48 8D AC 24 50 FD FF FF 48 81",
@@ -1585,6 +2044,24 @@
    "offset": 0,
    "used_in": [
     "frameoverlap.cpp"
+   ]
+  },
+  {
+   "rva": "0x9EA884",
+   "kind": "code",
+   "pattern": "40 53 48 83 EC 20 4C 8D 91 F0 00 00",
+   "offset": 0,
+   "used_in": [
+    "menu.cpp"
+   ]
+  },
+  {
+   "rva": "0xA099DD",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 84 C0 74 3B 8B 44 24 50 48 2B D8 48 01 06 48",
+   "offset": 0,
+   "used_in": [
+    "loadstats.cpp"
    ]
   },
   {
@@ -1640,6 +2117,42 @@
    "offset": 0,
    "used_in": [
     "bootnotice.cpp"
+   ]
+  },
+  {
+   "rva": "0x10F17E0",
+   "kind": "code",
+   "pattern": "40 53 55 56 57 41 56 48 83 EC 70 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 44 24 60 48 8B 05 ?? ?? ?? ?? 4D 8B F0",
+   "offset": 0,
+   "used_in": [
+    "fgstamp.cpp"
+   ]
+  },
+  {
+   "rva": "0x1334980",
+   "kind": "code",
+   "pattern": "83 FA 1E 74 18 83 FA 3C 74 0C 83 FA",
+   "offset": 0,
+   "used_in": [
+    "fullrate120.cpp"
+   ]
+  },
+  {
+   "rva": "0x134B174",
+   "kind": "code",
+   "pattern": "48 89 5C 24 10 48 89 74 24 18 55 57 41 56 48 8D AC 24 10 EE",
+   "offset": 0,
+   "used_in": [
+    "padmaplock.cpp"
+   ]
+  },
+  {
+   "rva": "0x134B304",
+   "kind": "code",
+   "pattern": "48 89 5C 24 10 48 89 74 24 18 55 57 41 56 48 8D AC 24 20 EE",
+   "offset": 0,
+   "used_in": [
+    "padmaplock.cpp"
    ]
   },
   {
@@ -1887,12 +2400,30 @@
    ]
   },
   {
+   "rva": "0x1FC3BB8",
+   "kind": "code",
+   "pattern": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 54 41 55 41 56 41 57 48 83 EC 20 BB 01 00 00 00 48 8B F9",
+   "offset": 0,
+   "used_in": [
+    "ossprobe.cpp"
+   ]
+  },
+  {
    "rva": "0x1FD9A48",
    "kind": "code",
    "pattern": "48 8B C4 48 89 58 08 48 89 68 18 48 89 70 20 48 89 50 10 57 48 83 EC 30 33 DB 49 8B",
    "offset": 0,
    "used_in": [
     "tour.cpp"
+   ]
+  },
+  {
+   "rva": "0x1FD9CA3",
+   "kind": "code",
+   "pattern": "FF 15 ?? ?? ?? ?? 48 8B CE 8B D8 FF 15 ?? ?? ?? ?? 85 DB 74",
+   "offset": 0,
+   "used_in": [
+    "loadstats.cpp"
    ]
   },
   {
@@ -2049,6 +2580,24 @@
    ]
   },
   {
+   "rva": "0x2EFE1F2",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 48 8B D8 48 85 C0 0F 84 ?? ?? ?? ?? 41 B8 08",
+   "offset": 0,
+   "used_in": [
+    "loadstats.cpp"
+   ]
+  },
+  {
+   "rva": "0x2EFE47C",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 48 8B F8 48 85 C0 0F 84 ?? ?? ?? ?? 41 B8 80",
+   "offset": 0,
+   "used_in": [
+    "loadstats.cpp"
+   ]
+  },
+  {
    "rva": "0x2F0D684",
    "kind": "code",
    "pattern": "48 89 5C 24 18 55 56 57 48 83 EC 70 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 44 24 60 48 83 02 04 48 8B DA 48 8B",
@@ -2094,6 +2643,42 @@
    ]
   },
   {
+   "rva": "0x324BD61",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 84 C0 74 24 8B 44 24",
+   "offset": 0,
+   "used_in": [
+    "loadstats.cpp"
+   ]
+  },
+  {
+   "rva": "0x324C372",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 4C 39 74 24 50 75 1A 0F B7 44 73 50 FF C7 4C",
+   "offset": 0,
+   "used_in": [
+    "loadstats.cpp"
+   ]
+  },
+  {
+   "rva": "0x324C409",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 4C 39 74 24 50 75 1A 48 63 44 B3 50 FF C7 4C 01 73 38 48 01 43 40 48 8B 4B 38 3B 7B 4C 72 C2 EB 12 44 8B 43 4C 48 8D 0D ?? ?? ?? ?? 8B D7 E8 ?? ?? ?? ?? 48 8B 5C 24 58 33 C0 48 8B 6C 24 60 48 83 C4 30 41 5E 5F 5E C3 CC CC 48 89 5C 24 10",
+   "offset": 0,
+   "used_in": [
+    "loadstats.cpp"
+   ]
+  },
+  {
+   "rva": "0x324C4A1",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 4C 39 74 24 50 75 1A 48 63 44 B3 50 FF C7 4C 01 73 38 48 01 43 40 48 8B 4B 38 3B 7B 4C 72 C2 EB 12 44 8B 43 4C 48 8D 0D ?? ?? ?? ?? 8B D7 E8 ?? ?? ?? ?? 48 8B 5C 24 58 33 C0 48 8B 6C 24 60 48 83 C4 30 41 5E 5F 5E C3 CC CC 48 89 5C 24 08",
+   "offset": 0,
+   "used_in": [
+    "loadstats.cpp"
+   ]
+  },
+  {
    "rva": "0x324D064",
    "kind": "code",
    "pattern": "40 55 53 56 57 41 56 41 57 48 8D AC 24 48 80 FF FF B8 B8 80",
@@ -2101,6 +2686,15 @@
    "used_in": [
     "loadstats.cpp",
     "zinflate.cpp"
+   ]
+  },
+  {
+   "rva": "0x32562BE",
+   "kind": "code",
+   "pattern": "FF 15 ?? ?? ?? ?? 85 C0 75 3C FF 15",
+   "offset": 0,
+   "used_in": [
+    "loadstats.cpp"
    ]
   },
   {
@@ -2128,6 +2722,15 @@
    "offset": 0,
    "used_in": [
     "frameoverlap.cpp"
+   ]
+  },
+  {
+   "rva": "0x346D49C",
+   "kind": "code",
+   "pattern": "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 56 48 83 EC 30 48 8B D9 49 8B F8 48 8B 89 20 01",
+   "offset": 0,
+   "used_in": [
+    "ossprobe.cpp"
    ]
   },
   {
@@ -2236,6 +2839,20 @@
    ]
   },
   {
+   "rva": "0x3903248",
+   "kind": "global",
+   "pattern": "4C 8D 05 ?? ?? ?? ?? 4C 89 07 48 8D 8F 30 01 00 00 41 0F 10",
+   "offset": 0,
+   "anchor": "0x7E46C5",
+   "disp_off": 3,
+   "insn_len": 7,
+   "addend": 16,
+   "what": "lea r8, [rip + 0x311eb6c] (+0x10)",
+   "used_in": [
+    "ossprobe.cpp"
+   ]
+  },
+  {
    "rva": "0x3AAF600",
    "kind": "global",
    "pattern": "48 8D 05 ?? ?? ?? ?? 48 8B CB 48 89 03 48 8B 84 24 20 01 00",
@@ -2305,6 +2922,20 @@
    "what": "lea rax, [rip + 0xde6544]",
    "used_in": [
     "frameoverlap.cpp"
+   ]
+  },
+  {
+   "rva": "0x40EC650",
+   "kind": "global",
+   "pattern": "48 8D 05 ?? ?? ?? ?? 41 C7 47 24 02",
+   "offset": 0,
+   "anchor": "0x346B79E",
+   "disp_off": 3,
+   "insn_len": 7,
+   "addend": 16,
+   "what": "lea rax, [rip + 0xc80e9b] (+0x10)",
+   "used_in": [
+    "ossprobe.cpp"
    ]
   },
   {
@@ -2771,7 +3402,8 @@
    "addend": 0,
    "what": "mov rax, qword ptr [rip + 0x470a9d6]",
    "used_in": [
-    "tour.cpp"
+    "tour.cpp",
+    "vpad.cpp"
    ]
   },
   {
@@ -2909,6 +3541,20 @@
    "what": "cmp qword ptr [rip + 0x4abcad7], r14",
    "used_in": [
     "gpuprof.cpp"
+   ]
+  },
+  {
+   "rva": "0x4BD0AC0",
+   "kind": "global",
+   "pattern": "4C 8B 1D ?? ?? ?? ?? 48 8B F2 48 8B",
+   "offset": 0,
+   "anchor": "0x136F93",
+   "disp_off": 3,
+   "insn_len": 7,
+   "addend": 0,
+   "what": "mov r11, qword ptr [rip + 0x4a99b26]",
+   "used_in": [
+    "uimirror.cpp"
    ]
   }
  ]

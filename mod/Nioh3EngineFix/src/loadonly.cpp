@@ -8,6 +8,7 @@
 #include <cstring>
 
 #include "loadonly.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 namespace loadonly {
 namespace {
@@ -182,12 +183,14 @@ bool Start(const StartInfo& info) {
     if (!g_log || !g_base) return false;
     if (!info.knownBuild) {
         g_log("LO: refused (unknown build; addresses are v2.02)");
+        PSkip_UnknownBuild("EngineFix", "LoadOnlyCpuFixes", "LoadOnlyCpuFixes");  // #169438
         return false;
     }
     g_words[0] = info.gf;
     g_words[1] = info.w6;
     const int r = InstallRwb(info.rwbUser);
     if (r) g_log("LO: RWb switchable cave not installed (%s) - RWb stays stock", r == 1 ? "bytes differ" : r == 2 ? "no page" : "not atomic");
+    if (r == 1) PSkip_Off("EngineFix", "LO RWb", "RWb");  // #163749: bytes differ only
     if (!g_words[0] && !g_words[1] && !g_words[2]) {
         g_log("LO: nothing to gate (GF, W6 and RWb all unavailable)");
         return false;

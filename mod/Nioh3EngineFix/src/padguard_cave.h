@@ -160,7 +160,7 @@ inline constexpr uint32_t kAtCalls[] = {0x42FC11, 0x42FD92, 0x4301A2, 0x43028F, 
 constexpr int kNumAtCalls = (int)(sizeof(kAtCalls) / sizeof(kAtCalls[0]));
 constexpr size_t kMapCave = 0x800, kMapRets = 0x880, kMapScratch = 0x900, kMapCounter = 0x940, kMapUnwind = 0x960;
 constexpr size_t kMapScratchLen = 0x40;
-static_assert(kTable + 12 * (kNumSites + 2) <= kMapCave && kTable + 16 * 12 <= kMapCave && kMapRets + 8 * 16 <= kMapScratch && kMapUnwind + 16 <= 0x1000, "map page layout");
+static_assert(kTable + 12 * (kNumSites + 4) <= kMapCave && kTable + 16 * 12 <= kMapCave && kMapRets + 8 * 16 <= kMapScratch && kMapUnwind + 16 <= 0x1000, "map page layout");
 
 // ---- second map (GitHub #115 / #118 / #63 / #51) ----
 // The pad manager keeps a second unordered_map<uint32, 8-byte pad state> with its own at() copy (431E6C, same FNV-1a lookup,
@@ -184,6 +184,75 @@ inline constexpr MapLayout kMap2 = {0xA00, 0xA80, 0xB00, 0xB40, 0xB60};
 static_assert(kMapUnwind + 16 <= kMap2.cave && kMap2.rets + 8 * 16 <= kMap2.scratch && kMap2.scratch + kMapScratchLen <= kMap2.counter &&
                   kMap2.counter + 4 <= kMap2.unwind && kMap2.unwind + 16 <= 0x1000,
               "second map page layout");
+
+// ---- null bucket / chain node inside at() (PC2 #167794) ----
+// Both at() copies look the key up from the bucket's last node backwards:
+//   node = bucket.hi ; cmp node, end ; je miss
+//   loop: cmp ecx, [node+10h] ; jne cold      (cold: node == bucket.lo ? miss : node = [node+8] ; jmp loop)
+//         test node, node ; je miss ; return node+14h
+// The game's own null check (`test node,node ; je miss`) sits AFTER the compare that reads [node+10h]. When the other thread
+// inserts a pad and the map rehashes, the bucket array this thread already loaded is freed / reused, so node can be 0 and the
+// compare faults on [0+10h] (#167794: PC2 at the title 8 s after start, VPad A with 0 real pads, read 0x10, RAX 0 at 431EBE).
+// The guard runs that same null check before the compare:
+//   test rax,rax ; jz null ; cmp ecx,[rax+10h] ; jne -> cold ; jmp -> the original test/je (unchanged)
+//   null: lock inc [hits] ; jmp miss
+// miss is at()'s own miss path, already the zeroed "no input this frame" value for its pad callers (#96 / #115 above).
+constexpr uint32_t kNullOff = 0x17;  // loop head = miss - 17h in both copies (4316E2 / 431EBE)
+constexpr uint8_t kNullLen = 9;      // cmp ecx,[rax+10h] (3B 48 10) ; jne rel32 (0F 85 rel32)
+inline constexpr uint8_t kNullHead[5] = {0x3B, 0x48, 0x10, 0x0F, 0x85};
+inline constexpr uint8_t kNullAfter[5] = {0x48, 0x85, 0xC0, 0x74, 0x09};  // test rax,rax ; je miss (the game's own check)
+struct NullLayout {
+    size_t cave, counter, unwind;
+};
+inline constexpr NullLayout kNull1 = {0xC00, 0xD00, 0xD20}, kNull2 = {0xC80, 0xD10, 0xD30};
+constexpr size_t kNullBlock = 0x80, kNullSlotCont = 0x30, kNullSlotCold = 0x38, kNullSlotMiss = 0x40;
+static_assert(kMap2.unwind + 16 <= kNull1.cave && kNull1.cave + kNullBlock <= kNull2.cave && kNull2.cave + kNullBlock <= kNull1.counter &&
+                  kNull1.counter + 4 <= kNull2.counter && kNull2.counter + 4 <= kNull1.unwind && kNull2.unwind + 16 <= 0x1000,
+              "null-node page layout");
+
+// Exact shape at `site` (the loop head): cmp ; jne rel32 ; test rax,rax ; je miss, and miss == site + kNullOff.
+inline bool NullShaped(const uint8_t* site) {
+    return memcmp(site, kNullHead, sizeof kNullHead) == 0 && memcmp(site + kNullLen, kNullAfter, sizeof kNullAfter) == 0 &&
+           kNullLen + sizeof kNullAfter + (size_t)site[kNullLen + 4] == kNullOff;
+}
+// jne rel32 target (the cold chunk) of the loop head at `site`
+inline uintptr_t NullCold(uintptr_t site) {
+    int32_t d;
+    memcpy(&d, (const void*)(site + 5), 4);
+    return site + kNullLen + (intptr_t)d;
+}
+
+// Writes the null-node cave at `out` (kNullBlock bytes). cont = site + kNullLen, cold = the jne target, miss = site + kNullOff,
+// counter = absolute address of its hit counter (rel32 reach). Flags at cont / cold are the original compare's. Returns the
+// code size, 0 when the counter is out of reach.
+inline size_t BuildNull(uint8_t* out, uintptr_t cont, uintptr_t cold, uintptr_t miss, uintptr_t counter) {
+    size_t n = 0;
+    auto rel = [&](uintptr_t target, size_t insnEnd) -> bool {
+        const intptr_t d = (intptr_t)target - (intptr_t)((uintptr_t)out + insnEnd);
+        if (d < INT32_MIN || d > INT32_MAX) return false;
+        const int32_t v = (int32_t)d;
+        memcpy(out + n, &v, 4);
+        n += 4;
+        return true;
+    };
+    memset(out, 0xCC, kNullBlock);
+    out[n++] = 0x48, out[n++] = 0x85, out[n++] = 0xC0;  // 0   test rax, rax
+    out[n++] = 0x74, out[n++] = 0x13;                   // 3   jz null (24)
+    out[n++] = 0x3B, out[n++] = 0x48, out[n++] = 0x10;  // 5   cmp ecx, [rax+10h] (original)
+    out[n++] = 0x75, out[n++] = 0x07;                   // 8   jne coldj (17)
+    out[n++] = 0x40, out[n++] = 0xFF, out[n++] = 0x25;  // 10  jmp [slotCont] (REX 40: never read as an epilogue)
+    rel((uintptr_t)out + kNullSlotCont, n + 4);
+    out[n++] = 0x40, out[n++] = 0xFF, out[n++] = 0x25;  // 17  coldj: jmp [slotCold]
+    rel((uintptr_t)out + kNullSlotCold, n + 4);
+    out[n++] = 0xF0, out[n++] = 0xFF, out[n++] = 0x05;  // 24  null: lock inc dword [counter]
+    if (!rel(counter, n + 4)) return 0;
+    out[n++] = 0x40, out[n++] = 0xFF, out[n++] = 0x25;  // 31  jmp [slotMiss]
+    rel((uintptr_t)out + kNullSlotMiss, n + 4);
+    memcpy(out + kNullSlotCont, &cont, 8);
+    memcpy(out + kNullSlotCold, &cold, 8);
+    memcpy(out + kNullSlotMiss, &miss, 8);
+    return n;  // 38
+}
 
 // rel32 target of the E8 call at `at`
 inline uintptr_t CallTarget(uintptr_t at) {

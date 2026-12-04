@@ -12,6 +12,7 @@
 #include "../../shared/soul_camera_vertical.h"
 #include "../../shared/soul_core_api.h"  // TASK #136197
 #include "../../shared/hit_owner.h"  // TASK #142938
+#include "../../shared/pattern_skip.h"  // #163749: byte-guard misses -> one Report line
 
 #include <intrin.h>
 #include <tlhelp32.h>
@@ -2377,7 +2378,11 @@ void PartProbeInstall() {
         uint8_t b[5] = {};
         int32_t rel = 0;
         if (Copy(b, (uint64_t)p, 5)) memcpy(&rel, b + 1, 4);
-        if (b[0] != 0xE8 || (uint64_t)(p + 5 + rel) != g_base + tgt) { Log("PartProbe: +%X is not 'call %X' - skipped", rva, tgt); return false; }
+        if (b[0] != 0xE8 || (uint64_t)(p + 5 + rel) != g_base + tgt) {
+            Log("PartProbe: +%X is not 'call %X' - skipped", rva, tgt);
+            char f[64]; snprintf(f, sizeof f, "PartProbe (call guard +%X)", rva); PSkip_Off("BossRematch", f, "PartProbe");  // #163749
+            return false;
+        }
         const char* w = nullptr;
         void* o = nullptr;
         if (!InstallCallRetargetAt(p, name, fn, &o, &w)) { Log("PartProbe: +%X failed: %s", rva, w ? w : "?"); return false; }
@@ -2532,6 +2537,7 @@ void FormCommitInstall() {
         ++n;
     }
     Log("FormCommit: 3FD37C hooked on %d/20 call sites; not a direct call:%s", n, o ? skipped : " none");
+    if (o) PSkip_Off("BossRematch", "FormCommit (3FD37C call guard, some sites)", "FormCommit");  // #163749
 }
 struct FcSnap { uint32_t st, v40, v20; uint8_t f8, f9; uint64_t p10, p328; };
 void FcRead(uint64_t s, FcSnap& x) {
@@ -2653,7 +2659,11 @@ void FormAttachInstall() {
         uint8_t b[5] = {};
         int32_t rel = 0;
         if (Copy(b, (uint64_t)p, 5)) memcpy(&rel, b + 1, 4);
-        if (b[0] != 0xE8 || (uint64_t)(p + 5 + rel) != g_base + tgt) { Log("FormAttach: +%X is not 'call %X' - skipped", rva, tgt); return false; }
+        if (b[0] != 0xE8 || (uint64_t)(p + 5 + rel) != g_base + tgt) {
+            Log("FormAttach: +%X is not 'call %X' - skipped", rva, tgt);
+            char f[64]; snprintf(f, sizeof f, "FormAttach (call guard +%X)", rva); PSkip_Off("BossRematch", f, "FormAttach");  // #163749
+            return false;
+        }
         const char* w = nullptr;
         if (!InstallCallRetargetAt(p, name, fn, orig, &w)) { Log("FormAttach: +%X failed: %s", rva, w ? w : "?"); return false; }
         return true;
@@ -2755,6 +2765,7 @@ uint64_t ActorTableGlobal() {
         0x48,0x85,0xC9,0x74,0x0C,0x48,0x81,0xC1,0x98,0x0B,0,0,0xE8,0x11,0,0,0};
     int32_t rel = 0;
     if (FormHideCodeMatches(0x2BF7E8, removeHead, sizeof(removeHead)) && Rd(g_base + Grva(0x2BF7F2), rel)) g = g_base + Grva(0x2BF7F6) + rel;
+    if (!g) PSkip_Off("BossRematch", "actor table lookup (2BF7E8 guard)", nullptr);  // #163749: seal presence checks read 'unknown'
     return g;
 }
 // TASK #148163 (pc2 FAIL #148163: all 194 fired entities read 'actor table 0' while still firing - the +0xBA0 table holds characters
@@ -2769,6 +2780,7 @@ uint64_t ObjRegGlobal() {
         0x41,0xC1,0xE9,0x10,0x8B,0xD0,0xC1,0xEA,0x0B,0x33,0xD0,0x48,0x8B,0x05};
     int32_t rel = 0;
     if (FormHideCodeMatches(0x1182160, lookupHead, sizeof(lookupHead)) && Rd(g_base + Grva(0x1182199), rel)) g = g_base + Grva(0x118219D) + rel;
+    if (!g) PSkip_Off("BossRematch", "object registry lookup (1182160 guard)", nullptr);  // #163749
     return g;
 }
 int ObjRegPresent(uint64_t obj, uint64_t key) {  // never dereferences obj itself; the stored key also rejects a reused address
@@ -2832,6 +2844,9 @@ void FormHideEndBegin(uint64_t player, uint64_t seal) {
         int32_t rel = 0;
         if (Rd(g_base + Grva(0x2BF7F2), rel)) g_fhEnd.actorGlobal = g_base + Grva(0x2BF7F6) + rel;
     }
+    static bool laNoted = false, atNoted = false;  // #163749: once per process (runs at every form start)
+    if (!g_fhEnd.laGuard && !laNoted) { laNoted = true; PSkip_Off("BossRematch", "FormHideUntilEnd LA guard (1AB4C5C/843040)", "FormHideUntilEnd"); }
+    if (!g_fhEnd.actorGlobal && !atNoted) { atNoted = true; PSkip_Off("BossRematch", "FormHideUntilEnd actor table guard (2BF7E8)", "FormHideUntilEnd"); }
     Log("FormHideUntilEnd begin player=%llX seal=%llX LAguard=%d actorTableGuard=%d (unobserved signals fall back to 20s)",
         (unsigned long long)player, (unsigned long long)seal, g_fhEnd.laGuard, g_fhEnd.actorGlobal != 0);
 }
@@ -2881,6 +2896,7 @@ static bool FormPinWarpCall(uint64_t cap, const float* pos) {
         uint8_t b[sizeof(want)] = {};
         guard = Copy(b, g_base + Grva(0x669AB8), sizeof(b)) && memcmp(b, want, sizeof(b)) == 0;
         Log("FormPinWarp: 669AB8 guard %s", guard ? "ok" : "differs - falling back to the +110 write");
+        if (!guard) PSkip_Off("BossRematch", "FormPinWarp (669AB8 guard)", "FormPinWarp");  // #163749
     }
     if (!guard) return false;
     alignas(16) float p[4] = {pos[0], pos[1], pos[2], 1.0f};  // 3578E0 / 669C40 use movaps
@@ -2904,6 +2920,8 @@ bool FormPin(uint64_t pchr, uint64_t cap) {
         static const uint8_t mov[3] = {0x48, 0x8B, 0x0D};
         int32_t rel = 0;
         if (FormHideCodeMatches(0x2BF7EF, mov, 3) && Rd(g_base + Grva(0x2BF7F2), rel)) ag = g_base + Grva(0x2BF7F6) + rel;
+        static bool noted = false;  // #163749: per frame - one note per process
+        if (!ag && !noted) { noted = true; PSkip_Off("BossRematch", "FormPinWarp (2BF7EF actor manager guard)", "FormPinWarp"); }
     }
     const bool warped = g_fhWarp.load() && (g_fh4Mask.load() & 64) && FormHideSealPresent(ag, cap) == 1 && FormPinWarpCall(cap, pos);
     if (!warped && !WrBytes(cap + 0x110, pos, 16)) return false;
@@ -3045,6 +3063,7 @@ static bool FormFaceSetYaw(uint64_t chr, const float* pos, float yawDeg) {
         uint8_t e = 0; int32_t rel = 0;
         if (a && Copy(&e, a + 0xB, 1) && e == 0xE8 && Rd(a + 0xC, rel)) fn = a + 0xB + 5 + rel;
         Log("FormFace: game yaw setter %s", fn ? "found" : "not found - rows only");
+        if (!fn) PSkip_Off("BossRematch", "FormFace yaw setter", "FormFaceOnSpawn");  // #163749
     }
     if (!fn) return false;
     alignas(16) float p[4] = {pos[0], pos[1], pos[2], 1.0f};
@@ -3149,6 +3168,8 @@ bool FormFollow(uint64_t pchr, uint64_t cap) {
         static const uint8_t mov[3] = {0x48, 0x8B, 0x0D};
         int32_t rel = 0;
         if (FormHideCodeMatches(0x2BF7EF, mov, 3) && Rd(g_base + Grva(0x2BF7F2), rel)) ag = g_base + Grva(0x2BF7F6) + rel;
+        static bool noted = false;  // #163749: per frame - one note per process
+        if (!ag && !noted) { noted = true; PSkip_Off("BossRematch", "FormFollowSeal (2BF7EF actor manager guard)", "FormFollowSeal"); }
     }
     if (FormHideSealPresent(ag, cap) != 1) return false;
     float pos[4] = {};
@@ -4013,39 +4034,41 @@ void FormHide4Install() {
     attempted = true;
     // Check the actual offset-bearing instructions, never fake a known executable.
     static const uint8_t g0[] = {0x48,0x8B,0x81,0x60,0x9F,0x00,0x00,0x48,0x85,0xC0,0x75,0x05,0x48,0x8D,0x41,0x20,0xC3,0x83,0xB9,0x6C,0x9F,0x00,0x00,0x00,0x75,0xF6,0xEB,0xF0};
-    if (!FormHideCodeMatches(0xF5358, g0, sizeof(g0))) { Log("FormHide=4 layout guard +F5358 failed"); return; }
+    if (!FormHideCodeMatches(0xF5358, g0, sizeof(g0))) { Log("FormHide=4 layout guard +F5358 failed"); PSkip_Off("BossRematch", "FormHide=4 layout guard +F5358", "FormHide"); return; }  // #163749
     static const uint8_t g1[] = {0x48,0x8B,0x53,0x20,0x48,0x85,0xD2,0x74,0x2A,0xF3,0x0F,0x10,0x83,0x44,0xB4,0x00,0x00,0x0F,0x2F,0xC6,0x73,0x04,0xF3,0x0F,0x5C,0xF0,0xF3,0x0F,0x11,0x72,0x0C};
-    if (!FormHideCodeMatches(0x401985, g1, sizeof(g1))) { Log("FormHide=4 layout guard +401985 failed"); return; }
+    if (!FormHideCodeMatches(0x401985, g1, sizeof(g1))) { Log("FormHide=4 layout guard +401985 failed"); PSkip_Off("BossRematch", "FormHide=4 layout guard +401985", "FormHide"); return; }  // #163749
     static const uint8_t g2[] = {0xF3,0x0F,0x10,0xB7,0x48,0x02,0x00,0x00,0xF3,0x44,0x0F,0x10,0x87,0xA8,0x03,0x00,0x00};
-    if (!FormHideCodeMatches(0xEFD5A, g2, sizeof(g2))) { Log("FormHide=4 layout guard +EFD5A failed"); return; }
+    if (!FormHideCodeMatches(0xEFD5A, g2, sizeof(g2))) { Log("FormHide=4 layout guard +EFD5A failed"); PSkip_Off("BossRematch", "FormHide=4 layout guard +EFD5A", "FormHide"); return; }  // #163749
     static const uint8_t g3[] = {0x49,0x8B,0x50,0x10,0x48,0x85,0xD2,0x74,0x3D,0x4C,0x8B,0x4A,0x20,0x4D,0x85,0xC9,0x74,0x34,0x49,0x8B,0x43,0x08,0x8B,0x08,0x41,0x89,0x49,0x0C};
-    if (!FormHideCodeMatches(0xFDE6A2, g3, sizeof(g3))) { Log("FormHide=4 layout guard +FDE6A2 failed"); return; }
+    if (!FormHideCodeMatches(0xFDE6A2, g3, sizeof(g3))) { Log("FormHide=4 layout guard +FDE6A2 failed"); PSkip_Off("BossRematch", "FormHide=4 layout guard +FDE6A2", "FormHide"); return; }  // #163749
     static const uint8_t g4[] = {0x48,0x89,0x5C,0x24,0x10,0x57,0x48,0x83,0xEC,0x20,0x80,0xB9,0xD4,0x09,0x00,0x00,0x00,0x40,0x8A,0xFA,0x48,0x8B,0xD9,0x88,0x91,0x40,0xB4,0x00,0x00};
-    if (!FormHideCodeMatches(0xA550E8, g4, sizeof(g4))) { Log("FormHide=4 layout guard +A550E8 failed"); return; }
+    if (!FormHideCodeMatches(0xA550E8, g4, sizeof(g4))) { Log("FormHide=4 layout guard +A550E8 failed"); PSkip_Off("BossRematch", "FormHide=4 layout guard +A550E8", "FormHide"); return; }  // #163749
     static const uint8_t g5[] = {0xF3,0x41,0x0F,0x10,0x8B,0x44,0xB4,0x00,0x00,0x48,0x8D,0x45,0x20,0xF3,0x0F,0x10};
-    if (!FormHideCodeMatches(0xEFC99, g5, sizeof(g5))) { Log("FormHide=4 layout guard +EFC99 failed"); return; }
+    if (!FormHideCodeMatches(0xEFC99, g5, sizeof(g5))) { Log("FormHide=4 layout guard +EFC99 failed"); PSkip_Off("BossRematch", "FormHide=4 layout guard +EFC99", "FormHide"); return; }  // #163749
     static const uint8_t g6[] = {0xF3,0x0F,0x11,0x8E,0x44,0xB4,0x00,0x00};
-    if (!FormHideCodeMatches(0x403E99, g6, sizeof(g6))) { Log("FormHide=4 layout guard +403E99 failed"); return; }
+    if (!FormHideCodeMatches(0x403E99, g6, sizeof(g6))) { Log("FormHide=4 layout guard +403E99 failed"); PSkip_Off("BossRematch", "FormHide=4 layout guard +403E99", "FormHide"); return; }  // #163749
     static const uint8_t g7[] = {0x48,0x8B,0xC4,0x48,0x89,0x58,0x08,0x48,0x89,0x70,0x10,0x57,0x48,0x83,0xEC,0x50,0x80,0xB9,0x08,0x01,0x00,0x00,0x00,0x48,0x8B,0xF2,0x0F,0x29,0x70,0xE8};
-    if (!FormHideCodeMatches(0x567568, g7, sizeof(g7))) { Log("FormHide=4 layout guard +567568 failed"); return; }
+    if (!FormHideCodeMatches(0x567568, g7, sizeof(g7))) { Log("FormHide=4 layout guard +567568 failed"); PSkip_Off("BossRematch", "FormHide=4 layout guard +567568", "FormHide"); return; }  // #163749
     static const uint8_t g8[] = {0xF3,0x0F,0x11,0xB6,0xA8,0x03,0x00,0x00};
-    if (!FormHideCodeMatches(0x56778C, g8, sizeof(g8))) { Log("FormHide=4 layout guard +56778C failed"); return; }
+    if (!FormHideCodeMatches(0x56778C, g8, sizeof(g8))) { Log("FormHide=4 layout guard +56778C failed"); PSkip_Off("BossRematch", "FormHide=4 layout guard +56778C", "FormHide"); return; }  // #163749
     static const uint8_t g9[] = {0x48,0x8B,0xD6,0x48,0x8B,0xCF,0xE8,0x63,0x53,0x40,0x00,0x48,0x8B,0xD6,0x48,0x8B};
-    if (!FormHideCodeMatches(0x1621FA, g9, sizeof(g9))) { Log("FormHide=4 layout guard +1621FA failed"); return; }
+    if (!FormHideCodeMatches(0x1621FA, g9, sizeof(g9))) { Log("FormHide=4 layout guard +1621FA failed"); PSkip_Off("BossRematch", "FormHide=4 layout guard +1621FA", "FormHide"); return; }  // #163749
     static const uint8_t shellWriter[] = {0x48,0x8B,0x83,0x60,0x9F,0x00,0x00,0x48,0x85,0xC0,0x74,0x09,0x83,0xBB,0x6C,0x9F,0x00,0x00,0x00,0x75,0x04,0x48,0x8D,0x43,0x20,0x48,0x8B,0x88,0x90,0x95,0x00,0x00,0x48,0x85,0xC9,0x74,0x76,0x4C,0x8B,0x41,0x20,0x4D,0x85,0xC0,0x74,0x6D,0x0F,0x28,0xC6,0xF3,0x0F,0x59,0x45,0x20,0xF3,0x41,0x0F,0x59,0xC0,0xF3,0x41,0x0F,0x11,0x40,0x0C,0x8B,0x01,0xC1,0xE8,0x04,0x3D,0xA4,0xC2,0x58,0x00};
-    if (!FormHideCodeMatches(0xEFD74, shellWriter, sizeof(shellWriter))) { Log("FormHide=4 shell guard +EFD74 failed"); return; }
+    if (!FormHideCodeMatches(0xEFD74, shellWriter, sizeof(shellWriter))) { Log("FormHide=4 shell guard +EFD74 failed"); PSkip_Off("BossRematch", "FormHide=4 shell guard +EFD74", "FormHide"); return; }  // #163749
     static const uint8_t shellCall[] = {0x48,0x8B,0x7C,0x24,0x38,0x41,0x8A,0xD4,0x4C,0x8B,0xC7,0x48,0x8B,0xCB,0xE8,0x7B,0x9F,0xFF,0xFF,0x48,0x8B,0x0B};
-    if (!FormHideCodeMatches(0xF5CA2, shellCall, sizeof(shellCall))) { Log("FormHide=4 shell guard +F5CA2 failed"); return; }
+    if (!FormHideCodeMatches(0xF5CA2, shellCall, sizeof(shellCall))) { Log("FormHide=4 shell guard +F5CA2 failed"); PSkip_Off("BossRematch", "FormHide=4 shell guard +F5CA2", "FormHide"); return; }  // #163749
     static const uint8_t shellOwner[] = {0x4C,0x8B,0x19,0x49,0x8B,0xF8,0x0F,0x29,0x70,0xD8,0x40,0x8A,0xF2,0x0F,0x29,0x78,0xC8,0x48,0x8B,0xD9,0x44,0x0F,0x29,0x40,0xB8};
-    if (!FormHideCodeMatches(0xEFC41, shellOwner, sizeof(shellOwner))) { Log("FormHide=4 shell guard +EFC41 failed"); return; }
+    if (!FormHideCodeMatches(0xEFC41, shellOwner, sizeof(shellOwner))) { Log("FormHide=4 shell guard +EFC41 failed"); PSkip_Off("BossRematch", "FormHide=4 shell guard +EFC41", "FormHide"); return; }  // #163749
     static const uint32_t calls[] = {0x403495,0x403EC6,0x1A219A6,0x1C3687E,0x2052EA7,0x2055969,0x162200,0xF5CB0};
     for (uint32_t rva : calls) {
         const uint64_t target = rva == 0xF5CB0 ? 0xEFC30 : rva == 0x162200 ? 0x567568 : 0x40169C;
         uint8_t b[5] = {}; int32_t rel = 0;
-        if (!Copy(b, g_base + Grva(rva), 5)) return;
+        if (!Copy(b, g_base + Grva(rva), 5)) { PSkip_Off("BossRematch", "FormHide=4 call guard (unreadable)", "FormHide"); return; }  // #163749
         memcpy(&rel, b + 1, 4);
         if (b[0] != 0xE8 || g_base + Grva(rva) + 5 + rel != g_base + target) {
-            Log("FormHide=4 call guard +%X failed", rva); return;
+            Log("FormHide=4 call guard +%X failed", rva);
+            char f[64]; snprintf(f, sizeof f, "FormHide=4 call guard +%X", rva); PSkip_Off("BossRematch", f, "FormHide");  // #163749
+            return;
         }
     }
     // Set originals before installing any live retarget; partial installation never arms writes.
@@ -4903,14 +4926,14 @@ void FastThrowInstall() {
     }
     g_ftN.store(n);
     static const uint8_t pro[] = {0x48,0x8B,0xC4,0x48,0x89,0x58,0x08,0x48,0x89,0x68,0x10,0x48,0x89,0x70,0x18,0x48,0x89,0x78,0x20};
-    if (!FormHideCodeMatches(0x134E68, pro, sizeof(pro))) { Log("FastThrow: 134E68 prologue differs - off"); return; }
+    if (!FormHideCodeMatches(0x134E68, pro, sizeof(pro))) { Log("FastThrow: 134E68 prologue differs - off"); PSkip_Off("BossRematch", "FastThrow", "FastThrow"); return; }  // #163749
     static const uint32_t calls[] = {0x133C3F,0x20DCCB,0x20DF26,0x20DF3F,0x4F3827,0x66CB7C,0x66CD36,0x66D883,0x66D8F4,0x66DEC0,0x66EC3C,0x673B2C,
                                      0x67B1DE,0x6860F5,0x6861B8,0x9B8133,0x9B819F,0x201821A};
     for (uint32_t rva : calls) {  // verify every site first; never install a partial set
         uint8_t b[5] = {}; int32_t rel = 0;
-        if (!Copy(b, g_base + rva, 5)) { Log("FastThrow: +%X unreadable - off", rva); return; }
+        if (!Copy(b, g_base + rva, 5)) { Log("FastThrow: +%X unreadable - off", rva); PSkip_Off("BossRematch", "FastThrow", "FastThrow"); return; }  // #163749
         memcpy(&rel, b + 1, 4);
-        if (b[0] != 0xE8 || g_base + rva + 5 + rel != g_base + Grva(0x134E68)) { Log("FastThrow: call guard +%X failed - off", rva); return; }
+        if (b[0] != 0xE8 || g_base + rva + 5 + rel != g_base + Grva(0x134E68)) { Log("FastThrow: call guard +%X failed - off", rva); PSkip_Off("BossRematch", "FastThrow", "FastThrow"); return; }  // #163749
     }
     g_ftOrig = (void*)(g_base + Grva(0x134E68));
     unsigned k = 0;
@@ -4959,7 +4982,9 @@ void OrbSkipInstall() {
     static const uint8_t land[] = {0x81,0xC2,0x32,0x05,0x00,0x00,0xE8,0xD2,0x0D,0x38,0x00,0x84,0xC0,0x74,0x21};
     static const uint8_t fx[] = {0x48,0x8B,0xCF,0xE8,0xDB,0xC5,0xF7,0xFF,0x8B,0x08,0x89,0x4F,0x78};
     if (!FormHideCodeMatches(0x322DD3, land, sizeof(land)) || !FormHideCodeMatches(0x322955, fx, sizeof(fx))) {
-        Log("OrbSkip: 322468 call bytes differ (not this game build) - off"); return;
+        Log("OrbSkip: 322468 call bytes differ (not this game build) - off");
+        PSkip_Off("BossRematch", "OrbSkip", "OrbSkip");  // #163749
+        return;
     }
     const char* why = nullptr;
     if (!InstallCallRetargetAt((uint8_t*)(g_base + Grva(0x322DD9)), "call:OrbSkipGround", (void*)&HkOrbGround, &g_orbLandOrig, &why)) {
@@ -5063,7 +5088,7 @@ void AttackCancelSkillInstall() {
                                    0x48,0x83,0xEC,0x20,0x48,0x8B,0x99,0xE0,0x00,0x00,0x00,0x45,0x33,0xED,0x0F,0xB7,0xF2,0x4C,0x8B,0xF9,0x48,0x85,0xDB};
     const uint64_t fn = (uint64_t)Site("fn:HasSkill");
     uint8_t b[sizeof(want)] = {};
-    if (!fn || !Copy(b, fn, sizeof(b)) || memcmp(b, want, sizeof(want))) { Log("AttackCancel: HasSkill pattern not found - skill hook off"); return; }
+    if (!fn || !Copy(b, fn, sizeof(b)) || memcmp(b, want, sizeof(want))) { Log("AttackCancel: HasSkill pattern not found - skill hook off"); PSkip_Off("BossRematch", "AttackCancel skill hook", "AttackCancel"); return; }  // #163749
     const auto* dos = (const IMAGE_DOS_HEADER*)g_base;
     const auto* nt = (const IMAGE_NT_HEADERS64*)(g_base + dos->e_lfanew);
     const IMAGE_SECTION_HEADER* sec = IMAGE_FIRST_SECTION(nt);
@@ -5074,7 +5099,7 @@ void AttackCancelSkillInstall() {
         for (uint64_t a = a0; a + 8 <= a1; a += 8)
             if (*(const uint64_t*)a == fn) { slot = a; ++hits; }
     }
-    if (hits != 1) { Log("AttackCancel: HasSkill vtable slots=%d (want 1) - skill hook off", hits); return; }
+    if (hits != 1) { Log("AttackCancel: HasSkill vtable slots=%d (want 1) - skill hook off", hits); PSkip_Off("BossRematch", "AttackCancel skill hook", "AttackCancel"); return; }  // #163749
     DWORD old = 0;
     if (!VirtualProtect((void*)slot, 8, PAGE_READWRITE, &old)) { Log("AttackCancel: vtable slot not writable - skill hook off"); return; }
     g_hasSkillOrig = (HasSkillFn)fn;
@@ -5086,14 +5111,14 @@ void AttackCancelInstall() {
     if (IniInt(L"Spirit", L"AttackCancel", 0) <= 0) return;
     const uint64_t s = (uint64_t)Site("chk:AttackCancelGate");
     uint8_t b[4] = {};
-    if (!s || !Copy(b, s + 20, 4)) { Log("AttackCancel: item gate pattern not found (game patch?) - off"); return; }
+    if (!s || !Copy(b, s + 20, 4)) { Log("AttackCancel: item gate pattern not found (game patch?) - off"); PSkip_Off("BossRematch", "AttackCancel", "AttackCancel"); return; }  // #163749
     if (b[0] == 0x0C && b[1] == 0x01) {
         Log("AttackCancel: already on at +%llX", (unsigned long long)(s + 20 - g_base));
         g_acGateOn.store(1); g_acGate.store(s + 20);
         if (!g_scForms.load()) AcGateSet(false);  // human #61869
         return;
     }
-    if (b[0] != 0x84 || b[1] != 0xC0 || b[2] != 0x0F || b[3] != 0x84) { Log("AttackCancel: +%llX is not 'test al,al; jz' - off", (unsigned long long)(s + 20 - g_base)); return; }
+    if (b[0] != 0x84 || b[1] != 0xC0 || b[2] != 0x0F || b[3] != 0x84) { Log("AttackCancel: +%llX is not 'test al,al; jz' - off", (unsigned long long)(s + 20 - g_base)); PSkip_Off("BossRematch", "AttackCancel", "AttackCancel"); return; }  // #163749
     g_acGateOn.store(0); g_acGate.store(s + 20);
     // human #61869: with SoulCoreForms=0 the gate stays the game's own until the menu turns forms ON (AcGateSet), the skill hook passes through
     if (g_scForms.load() && AcGateSet(true) < 0) { g_acGate.store(0); Log("AttackCancel: patch +%llX failed - off", (unsigned long long)(s + 20 - g_base)); return; }
@@ -5174,6 +5199,7 @@ static int FormSteerWallRay(uint64_t chr, const float* from3, const float* to3, 
                         FormHideCodeMatches(0xB9E50, kind, 16) && FormHideCodeMatches(0xB9C74, extra, 16);
         guard = ok ? 1 : 0;
         Log("FormSteerWall: world ray 19BB08 + mask 70EEA8 %s", ok ? "ok - the stick step is wall-checked" : "code differs - no extra stick step");
+        if (!ok) PSkip_Off("BossRematch", "FormSteerWall", "FormSteer");  // #163749
     }
     if (!guard || !chr) return -1;
     uint64_t ctx = 0;
@@ -6099,7 +6125,7 @@ void FormHideDirectTick(uint64_t pchr) {
     if (!press && (mode != 3 || !pchr || !cap || now < capT || (attempted == cap && attemptedT == capT))) return;
     if (!press) { attempted = cap; attemptedT = capT; }
     if (!ScOn()) return;  // human #61869: forms OFF = no new mode-3 hide
-    if (!guarded()) { Log("FormHide=3: full 29-byte A550E8 guard differs - skipped"); return; }
+    if (!guarded()) { Log("FormHide=3: full 29-byte A550E8 guard differs - skipped"); static bool s_off = false; if (!s_off) { s_off = true; PSkip_Off("BossRematch", "FormHide=3", "FormHide"); } return; }  // #163749
     uint8_t before = 0xFF, after = 0xFF;
     if (!Rd(pchr + 0xB440, before)) { Log("FormHide=3: hide-byte read failed - skipped"); return; }
     const uint8_t hide = 1;
@@ -6140,7 +6166,7 @@ void FormHideTick(uint64_t pchr) {
     auto call = [&](uint8_t h) {
         static const uint8_t want[16] = {0x48, 0x89, 0x5C, 0x24, 0x10, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x80, 0xB9, 0xD4, 0x09, 0x00, 0x00};
         uint8_t b[16] = {};
-        if (!Copy(b, g_base + Grva(0xA550E8), 16) || memcmp(b, want, 16) != 0) { Log("FormHide: A550E8 bytes differ - skipped"); return false; }
+        if (!Copy(b, g_base + Grva(0xA550E8), 16) || memcmp(b, want, 16) != 0) { Log("FormHide: A550E8 bytes differ - skipped"); static bool s_off = false; if (!s_off) { s_off = true; PSkip_Off("BossRematch", "FormHide", "FormHide"); } return false; }  // #163749
         uint8_t before = 0xFF, after = 0xFF;
         Rd(pchr + 0xB440, before);
         bool ok = true;
@@ -6275,7 +6301,7 @@ int SealQueueDespawn(uint64_t cap) {
         static const uint8_t want[] = {0x48, 0x83, 0xEC, 0x28, 0x48, 0x8B, 0xD1, 0x48, 0x8B, 0x0D};
         uint8_t b[sizeof(want)] = {};
         bytesOk = Copy(b, g_base + Grva(0x681E9C), sizeof(b)) && !memcmp(b, want, sizeof(want));
-        if (!bytesOk) Log("SealEnd: 681E9C bytes not found in this update - off");
+        if (!bytesOk) { Log("SealEnd: 681E9C bytes not found in this update - off"); PSkip_Off("BossRematch", "SealEnd", "SealEndOnHit"); }  // #163749
     }
     if (!bytesOk) return -1;
     // report #67: never queue an actor that is not in the actor table. FormCap queued seal 25243899130 in the frame the game had already
@@ -6891,7 +6917,7 @@ int SealExitFxSpawn(uint64_t owner) {  // game thread; returns effects created
         static const uint8_t w2[] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x83, 0x21, 0x00, 0x48, 0x8B};
         uint8_t b1[sizeof(w1)] = {}, b2[sizeof(w2)] = {};
         bytesOk = Copy(b1, g_base + Grva(0x2C6CE0), sizeof(b1)) && !memcmp(b1, w1, sizeof(w1)) && Copy(b2, g_base + Grva(0x48E97C), sizeof(b2)) && !memcmp(b2, w2, sizeof(w2));
-        if (!bytesOk) Log("SealExitFx: 2C6CE0/48E97C bytes not found in this update - off");
+        if (!bytesOk) { Log("SealExitFx: 2C6CE0/48E97C bytes not found in this update - off"); PSkip_Off("BossRematch", "SealExitFx", "SealExitFx"); }  // #163749
     }
     if (!bytesOk || !owner) return 0;
     uint64_t mgr = 0;
@@ -7077,6 +7103,7 @@ bool FxMute(uint32_t id) {
             if (Copy(c, f + 0x5D, 7) && c[0] == 0x44 && c[1] == 0x39 && c[2] == 0x2D) { memcpy(&r0, c + 3, 4); allCell = f + 0x5D + 7 + r0; ok = 1; }
         }
         Log("FormStyleFx: effect mute %s (table %llX lookup %llX)", ok ? "ready" : "bytes not found in this update - falls back to detach", tblCell - g_base, lookup - g_base);
+        if (!ok) PSkip_Off("BossRematch", "FormStyleFx effect mute", "FormStyleFxHide");  // #163749
     }
     if (!ok) return false;
     uint64_t t = 0;
@@ -7352,6 +7379,8 @@ bool CoverNativeSmoke(uint64_t player) {
     if (!FormHideCodeMatches(0x2C7E90, getHead, sizeof(getHead)) ||
         !FormHideCodeMatches(0x2A10B4, playHead, sizeof(playHead))) {
         Log("FormCore first-press native-smoke guard failed; keeping game smoke");
+        static bool noted = false;  // #163749: per press - one note per process
+        if (!noted) { noted = true; PSkip_Off("BossRematch", "FormCore first-press native smoke (2C7E90/2A10B4 guard)", nullptr); }
         return false;
     }
     const bool wasReplay = t_fxReplaying, wasCold = t_coldCover;
@@ -7430,7 +7459,7 @@ void SealExitReplayTick() {  // game thread
         static const uint8_t w[] = {0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x8D, 0xA8, 0x88, 0xFC, 0xFF, 0xFF};
         uint8_t b[sizeof(w)] = {};
         bytesOk = Copy(b, g_base + Grva(0x4CE90C) + 5, sizeof(b)) && !memcmp(b, w, sizeof(w));
-        if (!bytesOk) Log("SealExitReplay: 4CE90C bytes not found in this update - off");
+        if (!bytesOk) { Log("SealExitReplay: 4CE90C bytes not found in this update - off"); PSkip_Off("BossRematch", "SealExitReplay", "SealExitReplay"); }  // #163749
     }
     uint64_t mgr = 0;
     if (!bytesOk || !Rd(g_base + Grva(0x45B9E38), mgr) || !mgr) { g_fxPlayN = 0; return; }
@@ -8836,6 +8865,8 @@ void FastSpawnSpotTick() {
             static const uint8_t mov[3] = {0x48, 0x8B, 0x0D};
             int32_t rel = 0;
             if (FormHideCodeMatches(0x2BF7EF, mov, 3) && Rd(g_base + Grva(0x2BF7F2), rel)) ag = g_base + Grva(0x2BF7F6) + rel;
+            static bool noted = false;  // #163749: once per process
+            if (!ag && !noted) { noted = true; PSkip_Off("BossRematch", "FastSummon spawn spot warp (2BF7EF actor manager guard)", "FastSummonSpawnCm"); }
         }
         const bool warped = FormHideSealPresent(ag, chr) == 1 && FormPinWarpCall(chr, np);
         const bool ok = warped || WrBytes(chr + 0x110, np, 16);
@@ -10008,6 +10039,7 @@ bool FormKeyInstall() {
             int32_t rel = 0;
             if (!Copy(b, g_base + rva, 5) || b[0] != 0xE8 || (memcpy(&rel, b + 1, 4), g_base + rva + 5 + rel) != g_base + Grva(0x681044)) {
                 Log("SealDefer: call %X does not target 681044 - skipped", rva);
+                char f[64]; snprintf(f, sizeof f, "SealDefer (call guard +%X)", rva); PSkip_Off("BossRematch", f, "SealDefer");  // #163749
                 continue;
             }
             if (InstallCallRetargetAt((uint8_t*)(g_base + rva), "call:DespawnEnqueue", (void*)&HkDespawnEnq, &o, &w)) {
@@ -10029,6 +10061,7 @@ bool FormKeyInstall() {
         if (Copy(b, (uint64_t)p, 5)) memcpy(&rel, b + 1, 4);
         if (b[0] != 0xE8 || (uint64_t)(p + 5 + rel) != g_base + Grva(0x11793D0)) {
             Log("FormKey: call +%X is not 'call 11793D0' - key override not installed there", rva);
+            char f[64]; snprintf(f, sizeof f, "FormKey key override (call guard +%X)", rva); PSkip_Off("BossRematch", f, "FormKey");  // #163749
             continue;
         }
         const char* w = nullptr;
@@ -10042,7 +10075,10 @@ bool FormKeyInstall() {
         int32_t rel = 0;
         if (Copy(b, (uint64_t)p, 5)) memcpy(&rel, b + 1, 4);
         const char* w = nullptr;
-        if (b[0] != 0xE8 || (uint64_t)(p + 5 + rel) != g_base + Grva(0x1175400)) Log("FormKey: +74C79D is not 'call 1175400' - model override not installed");
+        if (b[0] != 0xE8 || (uint64_t)(p + 5 + rel) != g_base + Grva(0x1175400)) {
+            Log("FormKey: +74C79D is not 'call 1175400' - model override not installed");
+            PSkip_Off("BossRematch", "FormKey model override", "FormKey");  // #163749
+        }
         else if (InstallCallKeyOverride(p, "call:FormKeyModel1175400", &g_fkMCell, &g_fkMHits, &w)) Log("FormKey: model override on +74C79D (FormModel=%d)", g_fkModelMode.load());
         else Log("FormKey: model override at +74C79D failed: %s", w ? w : "?");
     }
@@ -10052,7 +10088,10 @@ bool FormKeyInstall() {
         int32_t rel = 0;
         if (Copy(b, (uint64_t)p, 5)) memcpy(&rel, b + 1, 4);
         const char* w = nullptr;
-        if (b[0] != 0xE8 || (uint64_t)(p + 5 + rel) != g_base + Grva(0xF3D78)) Log("FormKey: +F38AE is not 'call F3D78' - part-47 hook not installed");
+        if (b[0] != 0xE8 || (uint64_t)(p + 5 + rel) != g_base + Grva(0xF3D78)) {
+            Log("FormKey: +F38AE is not 'call F3D78' - part-47 hook not installed");
+            PSkip_Off("BossRematch", "FormKey part-47 hook", "FormKey");  // #163749
+        }
         else if (InstallCallRetargetAt(p, "call:FormPart47F3D78", (void*)&HkPart47, &g_fkPartOrig, &w)) Log("FormKey: part-47 hook on +F38AE (FormPart=%d)", g_fkPartMode.load());
         else Log("FormKey: part-47 hook at +F38AE failed: %s", w ? w : "?");
     }

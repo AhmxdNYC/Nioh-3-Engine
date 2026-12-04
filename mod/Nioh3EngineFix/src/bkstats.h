@@ -40,5 +40,7 @@ bool SetTuning(const char* key, const char* val, char* reply, size_t n);
 // [3] handle wait, [4] sync-point GPU wait, [5] sync-point max. False = unknown build / layout differs / no device yet.
 bool CumWaitsMs(double out[4]);
 bool LastFrameWaitsMs(double out[6]);
+// #169553: draws the main thread recorded in the last finished frame (CmdStreamEndFrame snapshot +3D00h). One guarded read.
+bool LastFrameDraws(uint32_t& draws);
 
 }  // namespace bkstats

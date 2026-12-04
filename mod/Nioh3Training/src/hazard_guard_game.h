@@ -9,10 +9,10 @@ static void HgInstall(void) {
     uint8_t* sites[4];
     for(int i=0;i<4;i++) {
         uintptr_t r=Grva(rv[i]),target=Grva(i ? 0x786C84 : 0xAF910);
-        if(!r || !target) {Log("HAZARD guard unavailable: unresolved native site");return;}
+        if(!r || !target) {Log("HAZARD guard unavailable: unresolved native site"); PSkip_Off("Training", "HAZARD guard", NULL);  /* #163749 */return;}
         sites[i]=(uint8_t*)(B+r);
         if(sites[i][0]!=0xE8 || (uintptr_t)(sites[i]+5)+*(int32_t*)(sites[i]+1)!=B+target) {
-            Log("HAZARD guard unavailable: native call %llX differs",(unsigned long long)rv[i]);return;
+            Log("HAZARD guard unavailable: native call %llX differs",(unsigned long long)rv[i]); PSkip_Off("Training", "HAZARD guard", NULL);  /* #163749 */return;
         }
     }
     uint8_t* stub=NearPage(sites[0]); if(!stub) {Log("HAZARD guard allocation failed");return;}

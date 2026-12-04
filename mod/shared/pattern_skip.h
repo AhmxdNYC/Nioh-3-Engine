@@ -184,6 +184,26 @@ PSKIP_INLINE int PSkip_NoteGroup(const char* feature, const char* group) {
     return PSkip_Note(feature, key);
 }
 
+/* #163749: the one call every byte-pattern / byte-guard miss makes when it turns a feature off (the rest keeps running).
+ * mod = "EngineFix" / "BossRematch" / "Training" / "CamKiProbe"; feature = the name the module's log already uses; iniName = the ini
+ * key (or patch-table group) that turns the feature on, looked up in this .asi's ini like PSkip_NoteGroup (NULL / "" = no key).
+ * Line: "skipped, pattern not found: <mod> <feature> ([Section] Key)". Same feature twice in one process = one line. */
+PSKIP_INLINE int PSkip_Off(const char* mod, const char* feature, const char* iniName) {
+    char f[160];
+    snprintf(f, sizeof f, "%s %s", mod && *mod ? mod : "?", feature && *feature ? feature : "?");
+    if (!iniName || !*iniName) return PSkip_Note(f, NULL);
+    return PSkip_NoteGroup(f, iniName);
+}
+
+/* fail-soft #169438: a feature whose addresses are fixed v2.02 RVAs (no byte pattern) turns off on any other game build. Same Report
+ * line as a pattern miss, so a player on a new game patch sees each feature the mod could not use:
+ * "skipped, pattern not found: <mod> <feature> (unknown game build) ([Section] Key)". */
+PSKIP_INLINE int PSkip_UnknownBuild(const char* mod, const char* feature, const char* iniName) {
+    char f[128];
+    snprintf(f, sizeof f, "%s (unknown game build)", feature && *feature ? feature : "?");
+    return PSkip_Off(mod, f, iniName);
+}
+
 /* Reader for reportsend: the skip lines of `kind` (PSKIP_NAMED / PSKIP_ADDR / PSKIP_ANY) of one *.skipped.txt text when its "pid="
  * header is `pid`; appended to out (cap bytes, NUL-terminated). Returns the number of lines taken. */
 PSKIP_INLINE int PSkip_TakeLines(const char* fileText, unsigned long pid, char* out, size_t cap, int kind) {

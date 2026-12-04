@@ -194,11 +194,23 @@ inline uint32_t StickPulseGate(uint32_t pulse, bool live) { return live ? pulse 
 
 // #192 (live probe #165444): the game's field reads the pad again the moment its input-block list (SetInputBlock 0x3AA368)
 // empties, ~0.5 s BEFORE the menu signal 5A37D4 drops (the close animation); a held stick's pulse in that gap fired a soul core.
-// So the menu signal counts only while that list holds an entry. blocks < 0 = list unreadable: the menu signal alone (old rule).
+// So once the open menu has put an entry in that list, the menu signal counts only while the list still holds one.
+// #168467 (human, Main PC): menus that never add an entry (signal D63C0: title / system screens, live log n=0 for the whole
+// open) lost left-stick navigation under the plain "list empty = no pulse" rule; an empty list means "closing" only after
+// the menu had an entry (blockSeen). blocks < 0 = list unreadable: the menu signal alone (old rule).
 // Time stop and control-off stay as they were: there the field does not act on the pad (game time stopped / control taken).
-inline bool StickPulseLive(bool menuSignal, long long blocks, bool timeStopped, bool controlOff) {
-    return (menuSignal && blocks != 0) || timeStopped || controlOff;
+inline bool StickPulseLive(bool menuSignal, long long blocks, bool blockSeen, bool timeStopped, bool controlOff) {
+    return (menuSignal && (blocks != 0 || !blockSeen)) || timeStopped || controlOff;
 }
+// blockSeen for StickPulseLive: set while the menu signal is on and the list holds an entry, cleared when the signal drops.
+struct MenuBlockSeen {
+    bool seen = false;
+    bool Update(bool menuSignal, long long blocks) {
+        if (!menuSignal) seen = false;
+        else if (blocks > 0) seen = true;
+        return seen;
+    }
+};
 
 // dominant-axis reduction of the stick bits (|x| vs |y|)
 inline uint32_t StickDominant(uint32_t raw, int lx, int ly) {

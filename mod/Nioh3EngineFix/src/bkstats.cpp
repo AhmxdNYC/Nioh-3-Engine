@@ -7,6 +7,7 @@
 #endif
 #include <windows.h>
 #include "patch_defaults.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 #include <algorithm>
 #include <cstdio>
@@ -370,6 +371,7 @@ bool HitchReady() {
         const bool same = !memcmp((void*)(g_base + Grva(0x86F775)), kEcl, sizeof kEcl) &&
                           !memcmp((void*)(g_base + Grva(0x418F46)), kDrain, sizeof kDrain);
         if (same && g_tickMs <= 0) InitClock();
+        if (!same) PSkip_Off("EngineFix", "HitchLog backend waits", "HitchLog");  // #163749: once (ok is cached below)
         ok = same ? 1 : 0;
     }
     return ok == 1 && g_tickMs > 0;
@@ -398,6 +400,11 @@ bool LastFrameWaitsMs(double out[6]) {
     return ReadMs(at, 6, out);
 }
 
+bool LastFrameDraws(uint32_t& draws) {
+    const uintptr_t g = HitchReady() ? Gfx() : 0;
+    return g && RdU32(g + kSnapDraws, draws);
+}
+
 void Start(const StartInfo& info) {
     g_log = info.log;
     g_base = info.base;
@@ -414,6 +421,7 @@ void Start(const StartInfo& info) {
     if (!g_cfg.enabled && !g_klDiv && !live) return;
     if (!g_known) {
         g_log("BKS: unknown game build - Backend census and KL off");
+        PSkip_UnknownBuild("EngineFix", "Backend census / KL", g_cfg.enabled ? "Backend" : g_klDiv ? "KL_Div" : "LiveCtl");  // #169438
         return;
     }
     // layout self-check (v2.02 bytes): EclRingPush passes CmdListRing+B0h as its stall stat; WaitDispatcherDrainSpin's stat
@@ -424,6 +432,7 @@ void Start(const StartInfo& info) {
     if (memcmp((void*)(g_base + Grva(0x86F775)), kEcl, sizeof kEcl) || memcmp((void*)(g_base + Grva(0x418F46)), kDrain, sizeof kDrain) ||
         memcmp((void*)(g_base + Grva(0x418F90)), kBusy, sizeof kBusy)) {
         g_log("BKS: layout check FAILED (86F775 / 418F46 / 418F90) - Backend census and KL off");
+        PSkip_Off("EngineFix", "BKS", g_cfg.enabled ? "Backend" : g_klDiv ? "KL_Div" : "LiveCtl");  // #163749
         return;
     }
     if (HANDLE h = CreateThread(nullptr, 0, CensusThread, nullptr, 0, nullptr)) {
