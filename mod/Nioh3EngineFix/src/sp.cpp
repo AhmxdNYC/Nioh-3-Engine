@@ -26,6 +26,8 @@ void (*g_log)(const char*, ...) = nullptr;
 struct Cfg {
     int intervalUs = 1000, workers = 1, reportSec = 30, topN = 25, stackBytes = 2048, startDelaySec = 20;
     int focus = 0;  // 1.7.57: 1 = KIDSTaskScheduler0 (logic) gets its own group and, with the dispatcher, is sampled every tick
+    int light = 0;    // #169553: SP = 0 with ReportTop = 1: [App]Game only, no log lines, feeds only the report's top-5 ring
+    int topMs = 100;  // #169553 [Profiler] ReportTopMs: one ring sample per topMs (10 Hz), ring = the last kTopWindowS seconds
     int hitchMs = 0;  // #148425: > 0 = also keep a hitch-only profile (every-tick threads, only the samples taken inside frames
                       // whose Present-to-Present interval is >= hitchMs); needs the Present clock (StartInfo::presentQpc)
 } g_cfg;
@@ -318,13 +320,35 @@ void HitchReset() {
     g_hMs = g_hMaxMs = 0;
 }
 
-void SampleOne(const Thr& t) {
+// light mode (SP = 0) has no hash table: Report / Tally never run there
+// ---- #169553 report top 5: ring of [App]Game sample keys, the last kTopWindowS seconds at ~1 sample per topMs -------------
+constexpr int kTopWindowS = 60, kRingMax = 4096;
+uint64_t g_ring[kRingMax];
+int g_ringN = 0, g_ringHead = 0, g_ringCap = 600, g_ringStride = 1, g_ringSkip = 0;
+char g_topBuf[2][320];
+volatile LONG g_topIdx = -1;  // -1 = nothing published yet
+
+void RingPush(uint64_t key) {
+    if (++g_ringSkip < g_ringStride) return;
+    g_ringSkip = 0;
+    g_ring[g_ringHead] = key;
+    g_ringHead = (g_ringHead + 1) % g_ringCap;
+    if (g_ringN < g_ringCap) ++g_ringN;
+}
+
+// one sample of t: true + key (group | kind | module | fn), false = failed. Only kernel calls while t is suspended.
+// suspend window (SuspendThread call .. ResumeThread return): the most the sampled thread can be stopped per sample
+volatile LONG64 g_suspTicks = 0, g_suspMax = 0, g_suspN = 0;
+
+bool SampleKey(const Thr& t, uint64_t& key) {
     alignas(16) CONTEXT ctx{};
     ctx.ContextFlags = CONTEXT_CONTROL;
     SIZE_T got = 0;
+    LARGE_INTEGER q0, q1;
+    QueryPerformanceCounter(&q0);
     if (SuspendThread(t.h) == (DWORD)-1) {
         ++g_failed;
-        return;
+        return false;
     }
     // only kernel calls between Suspend and Resume: no heap, no loader lock
     const BOOL okCtx = GetThreadContext(t.h, &ctx);
@@ -335,27 +359,76 @@ void SampleOne(const Thr& t) {
             else got = 0;
     }
     ResumeThread(t.h);
+    QueryPerformanceCounter(&q1);
+    const LONG64 w = q1.QuadPart - q0.QuadPart;
+    g_suspTicks += w;
+    if (w > g_suspMax) g_suspMax = w;
+    ++g_suspN;
     if (!okCtx) {
         ++g_failed;
-        return;
+        return false;
     }
     ++g_total[t.group];
     const uintptr_t rip = ctx.Rip;
     if (rip >= g_base && rip < g_end) {
         ++g_inGame[t.group];
-        Tally(Key(t.group, 0, 0, FuncStart((uint32_t)(rip - g_base))));
-        return;
+        key = Key(t.group, 0, 0, FuncStart((uint32_t)(rip - g_base)));
+        return true;
     }
     const uint32_t mod = ModIndex(rip);
     for (SIZE_T off = 0; off + 8 <= got; off += 8) {
         uintptr_t v;
         memcpy(&v, g_stack.data() + off, 8);
         if (v >= g_base && v < g_end && IsReturnAddress(v)) {
-            Tally(Key(t.group, 1, mod, FuncStart((uint32_t)(v - g_base))));
-            return;
+            key = Key(t.group, 1, mod, FuncStart((uint32_t)(v - g_base)));
+            return true;
         }
     }
-    Tally(Key(t.group, 2, mod, 0));
+    key = Key(t.group, 2, mod, 0);
+    return true;
+}
+
+void SampleOne(const Thr& t) {
+    uint64_t key = 0;
+    if (!SampleKey(t, key)) return;
+    if (t.group == kMain) RingPush(key);
+    if (!g_cfg.light) Tally(key);
+}
+
+// #169553: top 5 of the ring as one short line, published to the report (double buffer: the reader copies the newest whole one)
+void PublishTop() {
+    static uint64_t keys[kRingMax];
+    const int n = g_ringN;
+    if (n < 20) return;  // under 2 s of samples: nothing worth a line
+    memcpy(keys, g_ring, sizeof(uint64_t) * (size_t)n);
+    std::sort(keys, keys + n);
+    struct Run { uint64_t key; int c; } top[5] = {};
+    for (int i = 0; i < n;) {
+        int j = i;
+        while (j < n && keys[j] == keys[i]) ++j;
+        const Run r{keys[i], j - i};
+        for (int k = 0; k < 5; ++k)
+            if (r.c > top[k].c) {
+                for (int m = 4; m > k; --m) top[m] = top[m - 1];
+                top[k] = r;
+                break;
+            }
+        i = j;
+    }
+    const int nxt = g_topIdx == 0 ? 1 : 0;
+    char* b = g_topBuf[nxt];
+    const size_t cap = sizeof g_topBuf[0];
+    int w = snprintf(b, cap, "%d samples / %d s:", n, (int)((double)n * g_cfg.topMs / 1000.0 + 0.5));
+    for (int k = 0; k < 5 && top[k].c && w > 0 && (size_t)w < cap; ++k) {
+        const int kind = (int)((top[k].key >> 48) & 0xFF);
+        const uint32_t mod = (uint32_t)((top[k].key >> 32) & 0xFFFF), rva = (uint32_t)top[k].key;
+        const char* mn = mod < g_mods.size() ? g_mods[mod].name : "other";
+        const double pct = 100.0 * top[k].c / n;
+        if (kind == 0) w += snprintf(b + w, cap - (size_t)w, " fn 0x%X %.1f%%;", rva, pct);
+        else if (kind == 1) w += snprintf(b + w, cap - (size_t)w, " [%s]<-0x%X %.1f%%;", mn, rva, pct);
+        else w += snprintf(b + w, cap - (size_t)w, " [%s] %.1f%%;", mn, pct);
+    }
+    InterlockedExchange(&g_topIdx, nxt);
 }
 
 void PrintTop(const Slot* tab, const uint64_t* total, int g, const char* prefix) {
@@ -410,13 +483,13 @@ void Report(int seconds) {
 
 DWORD WINAPI SamplerThread(LPVOID) {
     Sleep((DWORD)g_cfg.startDelaySec * 1000);
-    g_tab = static_cast<Slot*>(VirtualAlloc(nullptr, sizeof(Slot) * kSlots, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
-    if (!g_tab) {
+    if (!g_cfg.light) g_tab = static_cast<Slot*>(VirtualAlloc(nullptr, sizeof(Slot) * kSlots, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+    if (!g_tab && !g_cfg.light) {
         SLOG("SP: out of memory - profiler off");
         return 0;
     }
     g_stack.resize((size_t)g_cfg.stackBytes);
-    if (g_cfg.hitchMs > 0 && g_presentQpc) {
+    if (g_cfg.hitchMs > 0 && g_presentQpc && !g_cfg.light) {
         g_htab = static_cast<Slot*>(VirtualAlloc(nullptr, sizeof(Slot) * kSlots, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
         g_pend.reserve(16384);
         LARGE_INTEGER qf;
@@ -426,7 +499,7 @@ DWORD WINAPI SamplerThread(LPVOID) {
              g_cfg.hitchMs);
     }
     HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, 0x00000002 /*CREATE_WAITABLE_TIMER_HIGH_RESOLUTION*/, TIMER_ALL_ACCESS);
-    SLOG("SP: sampling every %d us (%s timer), workers %s, report every %d s, %zu .pdata entries%s",
+    if (!g_cfg.light) SLOG("SP: sampling every %d us (%s timer), workers %s, report every %d s, %zu .pdata entries%s",
          g_cfg.intervalUs, timer ? "high-resolution" : "Sleep", g_cfg.workers ? "on (round-robin)" : "off",
          g_cfg.reportSec, g_pdataN, g_cfg.focus ? ", Focus: [App]Game + KIDSTaskScheduler0 + dispatcher every tick" : "");
     LARGE_INTEGER f, t0, now;
@@ -434,10 +507,11 @@ DWORD WINAPI SamplerThread(LPVOID) {
     QueryPerformanceCounter(&t0);
     LONGLONG lastRefresh = 0;
     size_t rr = 0;
-    bool loggedThreads = false;
+    LONGLONG lastPublish = 0;
+    bool loggedThreads = !!g_cfg.light;  // light mode writes no log lines
     for (;;) {
         QueryPerformanceCounter(&now);
-        if (g_ext) {  // Tour windows
+        if (g_ext && !g_cfg.light) {  // Tour windows (full SP only; light mode keeps its rolling ring)
             if (InterlockedExchange(&g_reqReport, 0)) {
                 SLOG("SP window %s", g_winTag);
                 Report((int)((double)(now.QuadPart - t0.QuadPart) / (double)f.QuadPart + 0.5));
@@ -471,12 +545,16 @@ DWORD WINAPI SamplerThread(LPVOID) {
             }
         }
         // the main thread (+ logic + dispatcher with Focus) every tick, plus one other thread round-robin
+        if (!lastPublish || now.QuadPart - lastPublish > f.QuadPart * 5) {
+            PublishTop();
+            lastPublish = now.QuadPart;
+        }
         g_pendOn = g_htab != nullptr;
         for (const Thr& t : g_thr)
             if (EveryTick(t.group)) SampleOne(t);
         g_pendOn = false;
         HitchPoll();
-        if (g_thr.size() > 1) {
+        if (g_thr.size() > 1 && !g_cfg.light) {
             for (size_t k = 0; k < g_thr.size(); ++k) {
                 const Thr& t = g_thr[(rr + k) % g_thr.size()];
                 if (!EveryTick(t.group)) {
@@ -487,14 +565,14 @@ DWORD WINAPI SamplerThread(LPVOID) {
             }
         }
         const double el = (double)(now.QuadPart - t0.QuadPart) / (double)f.QuadPart;
-        if (!g_ext && el >= g_cfg.reportSec) {
+        if (!g_ext && !g_cfg.light && el >= g_cfg.reportSec) {
             Report((int)el);
             QueryPerformanceCounter(&t0);
         }
         if (timer) {
             LARGE_INTEGER due;
-            due.QuadPart = -(LONGLONG)g_cfg.intervalUs * 10;
-            if (SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(timer, 100);
+            due.QuadPart = -(LONGLONG)g_cfg.intervalUs * 10;  // light: intervalUs = topMs * 1000
+            if (SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(timer, (DWORD)(g_cfg.intervalUs / 1000 + 100));  // #169704: cap above the period (ReportTopMs up to 1000)
             else Sleep(1);
         } else {
             Sleep(std::max(1, g_cfg.intervalUs / 1000));
@@ -503,6 +581,21 @@ DWORD WINAPI SamplerThread(LPVOID) {
 }
 
 }  // namespace
+
+void SuspendStatsForTest(double& totalUs, double& maxUs, long long& n) {
+    LARGE_INTEGER f;
+    QueryPerformanceFrequency(&f);
+    totalUs = 1e6 * (double)g_suspTicks / (double)f.QuadPart;
+    maxUs = 1e6 * (double)g_suspMax / (double)f.QuadPart;
+    n = g_suspN;
+}
+
+size_t MainTopText(char* out, size_t cap) {
+    if (!out || !cap) return 0;
+    const LONG i = g_topIdx;
+    if (i < 0) { out[0] = 0; return 0; }
+    return (size_t)snprintf(out, cap, "%s", g_topBuf[i]);
+}
 
 void SetExternalWindows(bool on) { InterlockedExchange(&g_ext, on ? 1 : 0); }
 void BeginWindow() {
@@ -519,7 +612,16 @@ void Start(const StartInfo& info) {
     g_log = info.log;
     if (!info.iniPath || !info.base) return;
     auto I = [&](const wchar_t* key, int def) { return (int)GetPrivateProfileIntW(L"Profiler", key, def, info.iniPath); };
-    if (!I(L"SP", 0)) return;
+    const bool full = I(L"SP", 0) != 0;
+    int topRaw = I(L"ReportTop", kReportTopDefault);  // #169553: [App]Game top 5 in every player / crash report
+    if (topRaw < 0) {  // #169704: -1 = auto, Windows only (Wine: suspend + context reads are wineserver calls)
+        HMODULE nt = GetModuleHandleW(L"ntdll.dll");
+        topRaw = (nt && GetProcAddress(nt, "wine_get_version")) ? 0 : 1;
+        if (!topRaw && !full) SLOG("SP: report top-5 sampler off under Wine/Proton (ReportTop = -1 auto; 1 forces it on)");
+    }
+    const bool top = topRaw != 0;
+    if (!full && !top) return;
+    g_cfg.topMs = std::clamp(I(L"ReportTopMs", g_cfg.topMs), 20, 1000);
     g_cfg.intervalUs = std::clamp(I(L"IntervalUs", g_cfg.intervalUs), 200, 100000);
     g_cfg.workers = I(L"Workers", g_cfg.workers);
     g_cfg.reportSec = std::clamp(I(L"ReportSec", g_cfg.reportSec), 5, 600);
@@ -529,6 +631,17 @@ void Start(const StartInfo& info) {
     g_cfg.focus = I(L"Focus", 0) == 1 ? 1 : 0;
     g_cfg.hitchMs = std::clamp(I(L"SPHitchMs", 0), 0, 5000);
     g_presentQpc = info.presentQpc;
+    if (!full) {  // light: [App]Game only, one sample per topMs, short stack copy, no hitch profile, no log lines
+        g_cfg.light = 1;
+        g_cfg.intervalUs = g_cfg.topMs * 1000;
+        g_cfg.workers = 0;
+        g_cfg.focus = 0;
+        g_cfg.hitchMs = 0;
+        g_cfg.stackBytes = 1024;
+        g_cfg.startDelaySec = std::clamp(I(L"StartDelaySec", 20), 0, 600);
+    }
+    g_ringStride = std::max(1, g_cfg.topMs * 1000 / g_cfg.intervalUs);
+    g_ringCap = std::clamp(kTopWindowS * 1000 / g_cfg.topMs, 20, kRingMax);
     InitImage(info.base);
     HMODULE k32 = GetModuleHandleW(L"kernel32.dll");
     HMODULE kb = GetModuleHandleW(L"kernelbase.dll");
@@ -543,7 +656,8 @@ void Start(const StartInfo& info) {
     if (HANDLE h = CreateThread(nullptr, 0, SamplerThread, nullptr, 0, nullptr)) {
         SetThreadPriority(h, THREAD_PRIORITY_ABOVE_NORMAL);  // so a busy CPU doesn't skew the sampling interval
         CloseHandle(h);
-        SLOG("SP: profiler armed (starts after %d s)", g_cfg.startDelaySec);
+        if (g_cfg.light) SLOG("SP: report top-5 sampler armed ([App]Game every %d ms, last %d s; ReportTop = 0 turns it off)", g_cfg.topMs, kTopWindowS);
+        else SLOG("SP: profiler armed (starts after %d s)", g_cfg.startDelaySec);
     }
 }
 

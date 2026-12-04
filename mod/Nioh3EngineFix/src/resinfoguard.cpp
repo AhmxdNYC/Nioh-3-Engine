@@ -7,6 +7,7 @@
 #include <cstring>
 
 #include "resinfoguard.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 namespace resinfoguard {
 namespace {
@@ -73,11 +74,13 @@ void Start(const StartInfo& info) {
     const uint32_t rva = Grva(kJne);
     if (!rva) {
         g_log("RESINFOGUARD: not installed (resource-header check not found)");
+        PSkip_Off("EngineFix", "RESINFOGUARD", "ResInfoGuard");  // #163749
         return;
     }
     uint8_t* site = reinterpret_cast<uint8_t*>(info.base + Grva(kJne));
     if (!Arm(site)) {
         g_log("RESINFOGUARD: not installed (header-check bytes differ - another patch or build)");
+        PSkip_Off("EngineFix", "RESINFOGUARD", "ResInfoGuard");  // #163749
         return;
     }
     g_on = true;

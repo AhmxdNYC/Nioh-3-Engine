@@ -7,6 +7,7 @@
 #include <cstring>
 
 #include "holdkeygap.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 namespace holdkeygap {
 namespace {
@@ -160,12 +161,17 @@ uint64_t SafeRd64(uint64_t p) {
     __try { return *reinterpret_cast<volatile uint64_t*>(p); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
 // Once per frame (the slot-0 key scan): the player's input object(s).
+// #167486: the player's input is the one its key scan reads: ctrl = [[player+0x3B0]+8] (the scan's `self`, same chain as
+// BossRematch's player action read), input = [ctrl+0x18] ?: [ctrl+0x10] (Hook's o[3] ?: o[2]). The AiPress chain
+// [[player+0x3B0]+0x50]+0x28/+0x18 used since v1.8.66 gives 0 and a static exe address for the player, so every player
+// input was taken for AI and the held fix never ran for the player (0 "held fix" lines in 1.8.71 logs vs 30 in 1.8.63).
 void RefreshPlayerInput() {
     const uint64_t pt = SafeRd64(g_base + Grva(kPlayerTabRva));
     const uint64_t a = pt ? SafeRd64(pt + 0xCD * 0x18) : 0;
     const uint64_t ai = a ? SafeRd64(a + 0x3B0) : 0;
-    const uint64_t comp = ai ? SafeRd64(ai + 0x50) : 0;
-    const uint64_t i0 = comp ? SafeRd64(comp + 0x28) : 0, i1 = comp ? SafeRd64(comp + 0x18) : 0;
+    const uint64_t ctrl = ai ? SafeRd64(ai + 8) : 0;
+    const uint64_t o3 = ctrl ? SafeRd64(ctrl + 0x18) : 0, o2 = ctrl ? SafeRd64(ctrl + 0x10) : 0;
+    const uint64_t i0 = o3 ? o3 : o2, i1 = 0;
     if (i0 != g_plInp[0] || i1 != g_plInp[1]) {
         g_plInp[0] = i0; g_plInp[1] = i1;
         if (g_log) g_log("HOLDKEYGAP: player input %p / %p (player %p): held fix for these only, AI inputs stay stock", (void*)i0, (void*)i1, (void*)a);
@@ -495,6 +501,7 @@ void Start(const StartInfo& info) {
     const uintptr_t fn = info.base + Grva(kScanRva);
     if (fn == info.base || memcmp((const void*)fn, kHead, sizeof kHead) != 0 || (fn & 7) != 0) {
         g_log("HOLDKEYGAP: not installed (key scan bytes differ - another patch or build)");
+        PSkip_Off("EngineFix", "HOLDKEYGAP", "HoldKeyGap");  // #163749
         return;
     }
     uint8_t* page = AllocNear(fn, 0x1000);

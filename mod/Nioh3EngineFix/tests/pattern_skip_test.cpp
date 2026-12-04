@@ -118,6 +118,68 @@ int main() {
     CHECK(rep.find(snap) != std::string::npos && rep.find(want) < rep.find(snap));
     CHECK(AttachPatternSkips(snap, "") == snap);
 
+    // 7. #163749 PSkip_Off, the one call every byte-guard miss makes: a planted miss writes one line with the module, the feature
+    // and its ini key (the feature stays off); all guards hitting write nothing (no file at all).
+    {
+        static const uint8_t kHead[8] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x57, 0x48, 0x83};
+        uint8_t game[8];
+        auto guard = [&](const char* feature, const char* iniName) -> bool {  // shape of every wired site: compare, on a miss note + off
+            if (!memcmp(game, kHead, sizeof kHead)) return true;
+            PSkip_Off("EngineFix", feature, iniName);
+            return false;
+        };
+        const std::wstring file3 = dir + L"Nioh3Off.skipped.txt";
+        DeleteFileW(file3.c_str());
+        PSkip_SetPathForTest(file3.c_str());
+        memcpy(game, kHead, sizeof game);
+        CHECK(guard("AITIMER120", "AiTimer120") && guard("HOLDKEYGAP", nullptr));  // all hits
+        CHECK(GetFileAttributesW(file3.c_str()) == INVALID_FILE_ATTRIBUTES);   // no line, no file
+        game[3] ^= 0xFF;                                                          // planted miss
+        WritePrivateProfileStringW(L"Fixes", L"AiTimer120", L"1", ini.c_str());
+        PSkip_SetPathForTest(file3.c_str());
+        CHECK(!guard("AITIMER120", nullptr));  // feature off
+        CHECK(!guard("AITIMER120", nullptr));  // same miss again: still off, no second line
+        CHECK(!guard("HOLDKEYGAP", ""));
+        CHECK(ReadAll(file3.c_str(), text, 1 << 20));
+        CHECK(CountLines(text, PSKIP_PREFIX) == 2);
+        CHECK(text.find("skipped, pattern not found: EngineFix AITIMER120 (no ini key)\r\n") != std::string::npos);
+        CHECK(text.find("skipped, pattern not found: EngineFix HOLDKEYGAP (no ini key)\r\n") != std::string::npos);
+        // ini key resolved from the mod's ini by name (any section), through the same lookup PSkip_NoteGroup uses
+        char k2[96];
+        CHECK(!strcmp(PSkip_IniKeyOfFile(ini.c_str(), "AiTimer120", k2, sizeof k2), "[Fixes] AiTimer120"));
+        char l2[320];
+        PSkip_Format(l2, sizeof l2, "EngineFix AITIMER120", k2);
+        CHECK(!strcmp(l2, "skipped, pattern not found: EngineFix AITIMER120 ([Fixes] AiTimer120)"));
+        const std::string g2 = ReadPatternSkips(dir, GetCurrentProcessId());
+        CHECK(g2.find("EngineFix AITIMER120 (no ini key)") != std::string::npos);  // reaches the Report text
+        printf("PSkip_Off: all hits -> 0 lines; planted miss -> %d lines, feature off\n", CountLines(text, PSKIP_PREFIX));
+        DeleteFileW(file3.c_str());
+    }
+
+    // 8. #169438 PSkip_UnknownBuild: a feature on fixed v2.02 addresses refused on another game build writes the same Report line
+    // with "(unknown game build)" and its ini key; a second refusal of the same feature adds nothing.
+    {
+        const std::wstring file4 = dir + L"Nioh3Build.skipped.txt";
+        DeleteFileW(file4.c_str());
+        PSkip_SetPathForTest(file4.c_str());
+        WritePrivateProfileStringW(L"Debug", L"Tour", L"1", ini.c_str());
+        CHECK(PSkip_IniKeyOfFile(ini.c_str(), "Tour", key, sizeof key)[0] != 0);
+        char l4[320];
+        PSkip_Format(l4, sizeof l4, "EngineFix Tour (unknown game build)", key);
+        CHECK(!strcmp(l4, "skipped, pattern not found: EngineFix Tour (unknown game build) ([Debug] Tour)"));
+        CHECK(PSkip_UnknownBuild("EngineFix", "Tour", nullptr) == 1);
+        CHECK(PSkip_UnknownBuild("EngineFix", "Tour", nullptr) == 0);  // same feature again: one line
+        CHECK(PSkip_UnknownBuild("EngineFix", "LoadOnlyCpuFixes", "") == 1);
+        CHECK(ReadAll(file4.c_str(), text, 1 << 20));
+        CHECK(CountLines(text, PSKIP_PREFIX) == 2);
+        CHECK(text.find("skipped, pattern not found: EngineFix Tour (unknown game build) (no ini key)\r\n") != std::string::npos);
+        CHECK(text.find(PSKIP_ADDR_TAG) == std::string::npos);  // a named line: never starved by address lines
+        const std::string g4 = ReadPatternSkips(dir, GetCurrentProcessId());
+        CHECK(g4.find("EngineFix LoadOnlyCpuFixes (unknown game build) (no ini key)") != std::string::npos);
+        printf("PSkip_UnknownBuild: 2 features refused -> %d lines\n", CountLines(text, PSKIP_PREFIX));
+        DeleteFileW(file4.c_str());
+    }
+
     for (const wchar_t* n : {L"Nioh3EngineFix.skipped.txt", L"Nioh3BossRematch.skipped.txt", L"Nioh3Old.skipped.txt", L"t.ini"})
         DeleteFileW((dir + n).c_str());
     RemoveDirectoryW(dir.c_str());

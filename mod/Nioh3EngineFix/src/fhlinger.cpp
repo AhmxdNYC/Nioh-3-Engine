@@ -10,6 +10,7 @@
 
 #include "fhlinger.h"
 #include "gamerva.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 namespace fhlinger {
 namespace {
@@ -199,6 +200,7 @@ void Start(const StartInfo& info) {
     if (want != 1) return;
     if (!info.knownBuild) {
         g_log("FileLinger: not installed (unknown game build)");
+        PSkip_UnknownBuild("EngineFix", "FileLinger", "FileLinger");  // #169438
         return;
     }
     g_max = (int)patchdef::PatchIniInt(L"FileLingerMax", 32, info.iniPath);
@@ -216,6 +218,7 @@ void Start(const StartInfo& info) {
         *slotAcq != b + Grva(kAcquire) || *slotRel != b + Grva(kRelease) || ((uintptr_t)blk & 15) != 0 ||
         (uintptr_t)(blk + (kSite - kBlock)) != b + Grva(kSite)) {
         g_log("FileLinger: not installed (game bytes differ)");
+        PSkip_Off("EngineFix", "FileLinger", "FileLinger");  // #163749
         return;
     }
     g_vt = b + Grva(kVtable);

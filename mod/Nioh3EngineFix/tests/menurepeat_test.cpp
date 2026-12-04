@@ -207,20 +207,34 @@ int main() {
         CHECK(any == kDDown);
     }
     {   // #192 v2 (live #165444): the input-block list empties ~0.5 s before the menu signal drops; the field reads the pad in that gap
-        CHECK(StickPulseLive(true, 1, false, false));     // menu open, list holds the menu's block: pulses pass
-        CHECK(!StickPulseLive(true, 0, false, false));    // closing: list empty, menu signal still on -> no pulse (the leak)
-        CHECK(StickPulseLive(true, -1, false, false));    // list unreadable: menu signal alone (old rule)
-        CHECK(!StickPulseLive(false, 1, false, false));   // no menu signal: none
-        CHECK(StickPulseLive(false, 0, true, false));     // time stopped: unchanged
-        CHECK(StickPulseLive(false, 0, false, true));     // control-off (shrine etc.): unchanged
+        CHECK(StickPulseLive(true, 1, true, false, false));     // menu open, list holds the menu's block: pulses pass
+        CHECK(!StickPulseLive(true, 0, true, false, false));    // closing: list emptied, menu signal still on -> no pulse (the leak)
+        CHECK(StickPulseLive(true, -1, false, false, false));   // list unreadable: menu signal alone (old rule)
+        CHECK(!StickPulseLive(false, 1, false, false, false));  // no menu signal: none
+        CHECK(StickPulseLive(false, 0, false, true, false));    // time stopped: unchanged
+        CHECK(StickPulseLive(false, 0, false, false, true));    // control-off (shrine etc.): unchanged
+        CHECK(StickPulseLive(true, 0, false, false, false));    // #168467: a menu that never adds a block entry (D63C0) keeps the stick
         // replay of the live trace (8 ms polls): open 960 ms (n=1), close pressed, n=0 at +330 ms, signal drops 0.5 s later
         StickState s; Debounce d; uint64_t t = 1000; int inMenu = 0, gap = 0, after = 0;
-        for (int e = 0; e < 960; e += 8, t += 8) inMenu += StickPulseGate(StickStep(s, kSR, 0, d.Update(true, t), t, 1), StickPulseLive(true, 1, false, false)) ? 1 : 0;
-        for (int e = 0; e < 500; e += 8, t += 8) gap += StickPulseGate(StickStep(s, kSR, 0, d.Update(true, t), t, 1), StickPulseLive(true, 0, false, false)) ? 1 : 0;
-        for (int e = 0; e < 400; e += 8, t += 8) after += StickPulseGate(StickStep(s, kSR, 0, d.Update(false, t), t, 1), StickPulseLive(false, 0, false, false)) ? 1 : 0;
+        for (int e = 0; e < 960; e += 8, t += 8) inMenu += StickPulseGate(StickStep(s, kSR, 0, d.Update(true, t), t, 1), StickPulseLive(true, 1, true, false, false)) ? 1 : 0;
+        for (int e = 0; e < 500; e += 8, t += 8) gap += StickPulseGate(StickStep(s, kSR, 0, d.Update(true, t), t, 1), StickPulseLive(true, 0, true, false, false)) ? 1 : 0;
+        for (int e = 0; e < 400; e += 8, t += 8) after += StickPulseGate(StickStep(s, kSR, 0, d.Update(false, t), t, 1), StickPulseLive(false, 0, false, false, false)) ? 1 : 0;
         CHECK(inMenu > 0);
         CHECK(gap == 0);
         CHECK(after == 0);
+    }
+    {   // #168467 replay of the live Main PC log (EF 6bbbe78f): D63C0 menu open 18 s with n=0, then a 5A37D4 menu with 2E/3 closing
+        MenuBlockSeen b; StickState s; Debounce d; uint64_t t = 1000; int sysMenu = 0, inMenu = 0, gap = 0, after = 0;
+        for (int e = 0; e < 2000; e += 8, t += 8) sysMenu += StickPulseGate(StickStep(s, kSD, 0, d.Update(true, t), t, 1), StickPulseLive(true, 0, b.Update(true, 0), false, false)) ? 1 : 0;
+        for (int e = 0; e < 400; e += 8, t += 8) StickPulseGate(StickStep(s, 0, 0, d.Update(false, t), t, 1), StickPulseLive(false, 0, b.Update(false, 0), false, false));
+        for (int e = 0; e < 960; e += 8, t += 8) inMenu += StickPulseGate(StickStep(s, kSR, 0, d.Update(true, t), t, 1), StickPulseLive(true, 1, b.Update(true, 1), false, false)) ? 1 : 0;
+        for (int e = 0; e < 500; e += 8, t += 8) gap += StickPulseGate(StickStep(s, kSR, 0, d.Update(true, t), t, 1), StickPulseLive(true, 0, b.Update(true, 0), false, false)) ? 1 : 0;
+        for (int e = 0; e < 400; e += 8, t += 8) after += StickPulseGate(StickStep(s, kSR, 0, d.Update(false, t), t, 1), StickPulseLive(false, 0, b.Update(false, 0), false, false)) ? 1 : 0;
+        CHECK(sysMenu > 0);  // the stick steps a menu that never blocks (was 0: the human's report)
+        CHECK(inMenu > 0);
+        CHECK(gap == 0);     // #192 leak still closed
+        CHECK(after == 0);
+        CHECK(!b.seen);      // reset when the signal drops
     }
     {   // dominant axis: a mostly-down diagonal pulses only D-down
         CHECK(StickDominant(kSD | kSR, 22000, -30000) == kSD);

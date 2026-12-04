@@ -17,6 +17,12 @@
 //          after the step ran): the original `mov rbx,[rsp+40h]` (5 bytes) becomes a 5-byte call here: interval slot = 0,
 //          then the same load (rsp is 8 lower inside the call: [rsp+48h]); touches rbx only, no flags. So a timer site this
 //          thread reaches outside an AI step (another caller of 2732B8 / 27CC04) never reads the last step's interval.
+//   IntA/IntB/IntC (AiStepReal, aistepreal_calc.h; only when Build gets a second slot): the three `cvttss2si` that turn
+//          the AI step into whole 1/60 s units (27CCB7 r12d<-xmm12, 273317 r12d<-xmm6, 2757C2 esi<-xmm1 + the following
+//          `test eax,eax`) become calls here: if the step-int slot is set (low dword = the carried whole units of this
+//          character's step, written by AiStepReal; bit 32 = set) the register gets it, else the original truncation.
+//          Touch only the destination register and flags (IntC ends with the original `test eax,eax`, so its flags are
+//          the site's). Exit also clears the step-int slot, so a site reached outside an AI step is stock.
 // The interval slot is a TlsAlloc slot read and written as gs:[1480h + 8*index] (TEB TlsSlots, index < 64), so a step on
 // another thread never sees this thread's value. TlsAlloc zeroes the slot in every thread: 0 = not set = stock.
 #pragma once
@@ -35,14 +41,20 @@ constexpr size_t kPStep = 0x18;    // qword: AI step-factor getter 27EC38
 constexpr size_t kToggle = 0x20;   // dword: odd-fps floor/ceil alternation
 constexpr size_t kCount = 0x24;    // dword: halved timer reads (not atomic; a counter for the log)
 constexpr size_t kSwitch = 0x28;   // byte: 1 = fix on, 0 = stock (the thunks stay, Fps returns GetFps unchanged)
+constexpr size_t kPReal = 0x30;    // qword: AiStepReal (C++), called by Real
 constexpr size_t kGated = 0x40;
 constexpr size_t kEvery = 0xC0;
 constexpr size_t kFps = 0x100;
 constexpr size_t kExit = 0x180;
-constexpr size_t kEnd = 0x1A0;
+constexpr size_t kIntA = 0x1A0;
+constexpr size_t kIntB = 0x1C0;
+constexpr size_t kIntC = 0x1E0;
+constexpr size_t kReal = 0x200;
+constexpr size_t kRealUnwind = 0x220;  // UNWIND_INFO of Real (4-byte aligned)
+constexpr size_t kEnd = 0x230;
 
 struct Layout {
-    size_t gated = 0, every = 0, fps = 0, exit = 0, size = 0;
+    size_t gated = 0, every = 0, fps = 0, exit = 0, intA = 0, intB = 0, intC = 0, real = 0, realEnd = 0, realUnwind = 0, size = 0;
     bool ok = false;
 };
 
@@ -83,8 +95,9 @@ struct Em {
 inline uint32_t SlotOffset(unsigned long tlsIndex) { return tlsIndex < 64 ? 0x1480u + 8u * (uint32_t)tlsIndex : 0u; }
 
 // Writes data + code into page (>= kEnd bytes, executable). modeGlobal/fpsGlobal = addresses of the game's two global
-// pointers; getFps / step = the original callees.
-inline Layout Build(uint8_t* page, uintptr_t modeGlobal, uintptr_t fpsGlobal, uintptr_t getFps, uintptr_t step, uint32_t slotOff) {
+// pointers; getFps / step = the original callees. intSlotOff = TEB offset of the step-int slot (0 = no AiStepReal thunks).
+inline Layout Build(uint8_t* page, uintptr_t modeGlobal, uintptr_t fpsGlobal, uintptr_t getFps, uintptr_t step, uint32_t slotOff,
+                    uint32_t intSlotOff = 0) {
     Layout L;
     if (!page || !slotOff) return L;
     memset(page, 0xCC, kEnd);
@@ -159,9 +172,57 @@ inline Layout Build(uint8_t* page, uintptr_t modeGlobal, uintptr_t fpsGlobal, ui
     // ---- Exit ----
     e.at = kExit;
     e.SetSlot(slotOff, 0);
+    if (intSlotOff) e.SetSlot(intSlotOff, 0);
     e.B({0x48, 0x8B, 0x5C, 0x24, 0x48});        // mov rbx,[rsp+48h] (the replaced mov rbx,[rsp+40h], one return address down)
     e.B({0xC3});                                // ret
-    if (e.at > kEnd) return L;
+    if (e.at > kIntA) return L;
+    if (intSlotOff) {
+        // IntA / IntB: cmp qword gs:[int],0 ; je stock ; mov r12d,dword gs:[int] ; ret ; stock: cvttss2si r12d,xmmN ; ret
+        const uint8_t src[2] = {0xE4, 0xE6};    // modrm r12d <- xmm12 (REX 45) / xmm6 (REX 44)
+        const uint8_t rex[2] = {0x45, 0x44};
+        const size_t at[2] = {kIntA, kIntB};
+        for (int i = 0; i < 2; ++i) {
+            e.at = at[i];
+            e.B({0x65, 0x48, 0x83, 0x3C, 0x25});
+            e.D32(intSlotOff);
+            e.B({0x00, 0x74, 0x0A});
+            e.B({0x65, 0x44, 0x8B, 0x24, 0x25});
+            e.D32(intSlotOff);
+            e.B({0xC3});
+            e.B({0xF3, rex[i], 0x0F, 0x2C, src[i]});
+            e.B({0xC3});
+            if (e.at > at[i] + 0x20) return L;
+        }
+        // IntC: cmp ; je stock ; mov esi,dword gs:[int] ; jmp tail ; stock: cvttss2si esi,xmm1 ; tail: test eax,eax ; ret
+        e.at = kIntC;
+        e.B({0x65, 0x48, 0x83, 0x3C, 0x25});
+        e.D32(intSlotOff);
+        e.B({0x00, 0x74, 0x0A});
+        e.B({0x65, 0x8B, 0x34, 0x25});
+        e.D32(intSlotOff);
+        e.B({0xEB, 0x04});
+        e.B({0xF3, 0x0F, 0x2C, 0xF1});
+        e.B({0x85, 0xC0, 0xC3});
+        if (e.at > kReal) return L;
+        // Real: the AI step-factor getter for AiStepReal. The game keeps r9 live across its call to 27EC38 (27EB96 / 27EC0F
+        // -> r9 = [char+3B0h] used after it; the original getter never touches r9), but a C++ function may clobber every
+        // volatile register, so Real saves r9 around the C++ call (push r9 ; sub rsp,20h ; call [pReal] ; add rsp,20h ;
+        // pop r9 ; ret). Entry rsp = 8 mod 16 (the game's call), so the C++ call is 16-aligned. Unwind data at kRealUnwind
+        // (RtlAddFunctionTable by the installer): prolog 6 bytes, codes {6: UWOP_ALLOC_SMALL (20h-8)/8 = 3}, {2: PUSH_NONVOL r9}.
+        e.at = kReal;
+        e.B({0x41, 0x51, 0x48, 0x83, 0xEC, 0x20, 0xFF, 0x15});
+        e.Rip(kPReal);
+        e.B({0x48, 0x83, 0xC4, 0x20, 0x41, 0x59, 0xC3});
+        if (e.at > kRealUnwind) return L;
+        L.realEnd = e.at;
+        e.at = kRealUnwind;
+        e.B({0x01, 0x06, 0x02, 0x00, 0x06, 0x32, 0x02, 0x90});
+        L.real = kReal;
+        L.realUnwind = kRealUnwind;
+        L.intA = kIntA;
+        L.intB = kIntB;
+        L.intC = kIntC;
+    }
     L.gated = kGated;
     L.every = kEvery;
     L.fps = kFps;

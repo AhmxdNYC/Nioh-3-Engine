@@ -18,6 +18,7 @@
 #include <initializer_list>
 
 #include "frameoverlap.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 namespace frameoverlap {
 
@@ -1415,6 +1416,7 @@ void Start(const StartInfo& info) {
     g_ppWaitTail = std::clamp((int)GetPrivateProfileIntW(L"Tuning", L"FO_PPWait", 2, info.iniPath), 0, 2);
     if (!info.knownBuild) {
         FLOG("FO: not installed (unknown build; the sites are v2.02)");
+        PSkip_UnknownBuild("EngineFix", "FO frame overlap", "FrameOverlap");  // #169438
         return;
     }
     const uintptr_t b = info.base;
@@ -1506,6 +1508,7 @@ void Start(const StartInfo& info) {
         }
     if (!ok) {
         FLOG("FO: not installed (byte / table check failed)");
+        PSkip_Off("EngineFix", "FO", "FrameOverlap");  // #163749
         return;
     }
     const auto* dos = (const IMAGE_DOS_HEADER*)b;

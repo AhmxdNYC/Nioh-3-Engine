@@ -17,6 +17,7 @@
 #include "replayprof.h"
 #include "replayprof_detail.h"
 #include "replayprof_names.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 // ---- asm side (replayprof.asm) ------------------------------------------------------------------------------------------
 extern "C" {
@@ -849,7 +850,10 @@ DWORD WINAPI Thread(LPVOID) {
         if (GetModuleHandleW(L"d3d12.dll") && RdPtr(g_base + Grva(kRvaGfx), g) && g && RdPtr(g + kSynList, l) && l) break;
         Sleep(1000);
     }
-    if (!VerifyLayout()) return 0;
+    if (!VerifyLayout()) {
+        PSkip_Off("EngineFix", "RPF", "ReplayProf");  // #163749: layout / token table check failed (logged by VerifyLayout)
+        return 0;
+    }
     g_table = g_base + Grva(kRvaTable);
     g_loopRet = g_base + Grva(kRvaLoopRet);
     g_waitRet = g_base + Grva(kRvaWaitRet);
@@ -938,6 +942,7 @@ void Start(const StartInfo& info) {
     g_want = g_cfg.mode == 1 ? 1 : 0;
     if (!g_known) {
         g_log("RPF: unknown game build - replay profiler off");
+        PSkip_UnknownBuild("EngineFix", "ReplayProf", "ReplayProf");  // #169438
         return;
     }
     InitializeCriticalSection(&g_cs);

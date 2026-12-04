@@ -23,7 +23,7 @@ static int PlayerCameraReset(void) {
     if (!r) return 0;
     __try {
         // Camera::Reset (238AB44 -> 3B3B1C), no VM arguments.
-        if (memcmp((void*)(B+r), "\x48\x83\xEC\x28\x48\x8B\x0D", 7)) return 0;
+        if (memcmp((void*)(B+r), "\x48\x83\xEC\x28\x48\x8B\x0D", 7)) { PSkip_Off("Training", "RECOVERY camera reset 3B3B1C", NULL); return 0; }  /* #163749 */
         ((void (*)(void))(B+r))(); return 1;
     } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
@@ -37,7 +37,7 @@ static int PlayerNativeRecoveryPos(float p[4]) {
     uint64_t manager = 0;
     if (!fn || !global || !Rd64(B+global, &manager) || !manager) return 0;
     __try {
-        if (memcmp((void*)(B+fn), "\x40\x53\x48\x83\xEC\x20\x48\x8B\x19", 9)) return 0;
+        if (memcmp((void*)(B+fn), "\x40\x53\x48\x83\xEC\x20\x48\x8B\x19", 9)) { PSkip_Off("Training", "RECOVERY native position 2169D30", NULL); return 0; }  /* #163749 */
         const float* native = ((const float* (*)(uint64_t))(B+fn))(manager);
         if (!native) return 0;
         for (int i=0;i<3;i++) { p[i]=native[i]; if (!isfinite(p[i])) return 0; }

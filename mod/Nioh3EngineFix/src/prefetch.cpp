@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "prefetch.h"
+#include "../../shared/pattern_skip.h"  // #169438: report line when an unknown build turns a feature off
 
 namespace prefetch {
 namespace {
@@ -655,6 +656,7 @@ bool Start(const StartInfo& info) {
     if (!mode) return false;
     if (!info.knownBuild) {
         g_log("Prefetch: refused (unknown build; read sites and G+58Ah are v2.02)");
+        PSkip_UnknownBuild("EngineFix", "Prefetch", "PF");  // #169438
         return false;
     }
     wchar_t dir[MAX_PATH];

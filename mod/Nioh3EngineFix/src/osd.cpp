@@ -41,6 +41,7 @@
 #include "gpuopt.h"
 #include "devremoved.h"
 #include "gpuprof.h"
+#include "fgstamp.h"
 #include "menu.h"
 #include "padlat.h"
 #include "pmode.h"
@@ -55,6 +56,7 @@
 #include "psoswap.h"
 #include "tilestats.h"
 #include "samelook.h"
+#include "dsubcount.h"
 #include "livectl.h"
 #include "osd_font.h"
 #include "../../shared/osd_stroke_data.h"
@@ -65,6 +67,7 @@
 #include "padviz_png.h"
 #include "presenter_role.h"
 #include "fgrates.h"
+#include "../../shared/pattern_skip.h"  // #169438: report line when an unknown build turns a feature off
 
 // diagnostics exported by caves.asm (VRR). vrr_scale stays 1.0 when the VRR group is not installed.
 extern "C" {
@@ -1017,6 +1020,13 @@ bool CallerIsGame(const void* ra) {
 
 void STDMETHODCALLTYPE HkExecuteCommandLists(ID3D12CommandQueue* q, UINT n, ID3D12CommandList* const* lists) {
     static thread_local bool lastIsDirect = false;
+    // #168393 FGS ([Profiler] FgStamp = 0): GPU timestamps around this submission (our two lists join the caller's)
+    fgstamp::Call fgsCall;
+    struct FgsDone {
+        fgstamp::Call& c;
+        bool on;
+        ~FgsDone() { if (on) fgstamp::After(c); }
+    } fgsDone{fgsCall, fgstamp::g_on != 0 && fgstamp::Before(q, n, lists, _ReturnAddress(), fgsCall)};
     tilestats::OnEcl(q, n, CallerIsGame(_ReturnAddress()));  // before g_origEcl for EVERY caller (TileBatch correctness)
     struct GqDone {   // GQ_Submit (#149048): after the original call on every return path (no-op unless OnEcl armed this thread)
         bool on;
@@ -1809,9 +1819,11 @@ void OnPresent(IDXGISwapChain* sc, cover_present::Ticket* cover) {
     gpuopt::OnFrame();  // once per frame of the drawing (game) swapchain
     gimerge::OnFrame(); // 1.7.29 GIProbe / GIMerge frame counter
     tilestats::OnFrame();
+    dsubcount::OnFrame();   // #169579 DSC frame clock (no-op unless [Profiler] DrawSubmitCount = 1)
     samelook::OnPresent();  // 1.7.49 VSMA: calls per frame in the stats line
     livectl::OnFrame();     // 1.7.53 fast testing: the A/B windows' frame clock (no-op unless [Debug] LiveCtl = 1)
     gp::OnFrame();      // GP profiler: reads the timestamps of 6 frames ago
+    fgstamp::OnFrame(); // #168566 FGS FgStamp = 3: per-frame call ordinal of the stamped submit site
     if (!g_firstDraw) g_firstDraw = now;  // popup clock starts at the first hooked game frame
     UpdateStats(now);
     menu::OnPresent();  // menu input + runtime switches (needs a working drawing context, checked above)
@@ -2162,6 +2174,7 @@ DWORD WINAPI InstallThread(LPVOID) {
         while (GetTickCount() - t0 < 120000 && !(GetModuleHandleW(L"d3d12.dll") && GetModuleHandleW(L"dxgi.dll"))) Sleep(250);
         Sleep(10000);
         OLOG("unknown build: installing the Present hook %lu ms after start (no engine readouts)", GetTickCount() - t0);
+        PSkip_UnknownBuild("EngineFix", "overlay engine readouts (frame / CPU-thread numbers)", nullptr);  // #169438
     }
     if (!InstallHooks()) {
         OLOG("Present hook NOT installed - no overlay this session (the patches are unaffected)");

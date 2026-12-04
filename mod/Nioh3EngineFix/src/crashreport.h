@@ -49,6 +49,10 @@ void OpenReportFolder(const char* path);  // Explorer selects the snapshot, or o
 // #97638: "-- performance (last ~10 s) --" section (perfsnap::Text). crashPath = true on a crash: static data only.
 void SetPerfText(size_t (*fn)(char* out, size_t cap, bool crashPath));
 
+// #171640: one or two report lines for a C++ throw (0xE06D7363): thrown type + bases, owning module, std::exception what().
+// er = EXCEPTION_RECORD*. False when er is not a C++ throw. Exposed for crashreport_report_test.
+bool CxxExceptionText(const void* er, char* out, size_t cap);
+
 // Feeds the last-log-lines ring (called from the mod's Log()).
 void NoteLog(const char* line);
 

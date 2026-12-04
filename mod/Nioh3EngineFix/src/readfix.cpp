@@ -13,6 +13,7 @@
 #include <new>
 
 #include "readfix.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 namespace readfix {
 namespace {
@@ -732,6 +733,7 @@ bool Start(const StartInfo& info) {
     if (!g_log || !g_base || !info.iniPath || !Wants(info.iniPath)) return false;
     if (!info.knownBuild || !info.hookCall) {
         g_log("ReadFix: refused (unknown build; addresses are v2.02)");
+        PSkip_UnknownBuild("EngineFix", "ReadFix", "RC");  // #169438
         return false;
     }
     if (g_started) return g_live.load();
@@ -898,8 +900,14 @@ bool BootTry(uintptr_t base, BootCfg& cfg, int wcCap, unsigned long logicalCpus,
 }
 
 void BootGiveUp(BootCfg& cfg, void (*log)(const char*, ...)) {
-    if (cfg.tsy) log("TSY: pool table never held its stock values (weight 4 / count 3) - skipped");
-    if (cfg.sh) log("SH: FileOpenWin32 314181 not in its original state after decryption - skipped");
+    if (cfg.tsy) {
+        log("TSY: pool table never held its stock values (weight 4 / count 3) - skipped");
+        PSkip_Off("EngineFix", "TSY", "TSY");  // #163749
+    }
+    if (cfg.sh) {
+        log("SH: FileOpenWin32 314181 not in its original state after decryption - skipped");
+        PSkip_Off("EngineFix", "SH", "SH");  // #163749
+    }
     cfg.tsy = 0;
     cfg.sh = false;
 }

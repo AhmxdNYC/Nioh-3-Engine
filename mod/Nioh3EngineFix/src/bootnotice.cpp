@@ -9,6 +9,7 @@
 #include <initializer_list>
 
 #include "bootnotice.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 namespace bootnotice {
 namespace {
@@ -179,6 +180,7 @@ void Start(const StartInfo& info) {
     const uint8_t* seq = (const uint8_t*)(info.base + Grva(kSeqAt));
     if (memcmp(seq, kSeqBytes, sizeof(kSeqBytes)) != 0 || memcmp((const void*)(info.base + Grva(kFree)), kFreeBytes, sizeof(kFreeBytes)) != 0) {
         g_log("BootNotice: not installed (boot sequencer code bytes differ - another patch or build)");
+        PSkip_Off("EngineFix", "BootNotice", "SkipBootNotice");  // #163749
         return;
     }
     uint8_t* s1 = (uint8_t*)(info.base + Grva(kSite1));
@@ -188,6 +190,7 @@ void Start(const StartInfo& info) {
     memcpy(&r2, s2 + 1, 4);
     if ((uintptr_t)(s1 + 5 + r1) != info.base + Grva(kShow) || (uintptr_t)(s2 + 5 + r2) != info.base + Grva(kCheck)) {
         g_log("BootNotice: not installed (call targets differ)");
+        PSkip_Off("EngineFix", "BootNotice", "SkipBootNotice");  // #163749
         return;
     }
     const auto* dos = (const IMAGE_DOS_HEADER*)info.base;

@@ -93,6 +93,51 @@ static int Unit() {
     q.lx = 1234;
     CHECK(f.Offer(999999, 0, true, q, kTagField), "change after drain recorded");
 
+    // #170464 game lines: vitals sanity, change gate, JSON + state formats
+    {
+        GameSnap g;
+        SetVitals(&g, 500, 1000, 80.4f, 100.0f);
+        CHECK(g.vitals && g.hp == 500 && g.hpMax == 1000, "vitals set");
+        GameSnap bad;
+        SetVitals(&bad, 1200, 1000, 50, 100);
+        CHECK(!bad.vitals, "hp above max = no vitals");
+        SetVitals(&bad, 10, 0, 50, 100);
+        CHECK(!bad.vitals, "max 0 = no vitals");
+        SetVitals(&bad, 10, 100, 50, 0);
+        CHECK(!bad.vitals, "ki max 0 = no vitals");
+        g.missionOk = true, g.mission = 0x1CBC;
+        SnapGate gate;
+        CHECK(gate.Changed(g, 0), "first snapshot written");
+        CHECK(!gate.Changed(g, 50000), "same snapshot not written");
+        GameSnap k = g;
+        k.ki = 80.45f;
+        CHECK(!gate.Changed(k, 100000), "Ki under 1 point not written");
+        k.ki = 82.0f;
+        CHECK(!gate.Changed(k, 100000), "Ki-only change within 250 ms not written");
+        CHECK(gate.Changed(k, 300000), "Ki-only change after 250 ms written");
+        GameSnap h = k;
+        h.hp = 430;
+        CHECK(gate.Changed(h, 310000), "HP change written at once (a hit)");
+        GameSnap m = h;
+        m.mission = 0x497;
+        CHECK(gate.Changed(m, 320000), "mission change written at once");
+        GameSnap gone = m;
+        gone.vitals = false;
+        CHECK(gate.Changed(gone, 330000), "player gone written");
+        CHECK(!gate.Changed(gone, 900000), "still gone not written");
+        char sb[300];
+        CHECK(FormatSnap(sb, sizeof(sb), 1000000 + 2500, 99, h, 1000000) > 0 &&
+                  !strcmp(sb, "{\"t\": 2.500, \"frame\": 99, \"game\": {\"mission\": 7356, \"hp\": [430, 1000], \"ki\": [82.0, 100.0]}}\n"),
+              "game line: %s", sb);
+        GameSnap none;
+        CHECK(FormatSnap(sb, sizeof(sb), 5, 0, none, 0) > 0 &&
+                  !strcmp(sb, "{\"t\": 0.005, \"frame\": 0, \"game\": {\"mission\": null, \"hp\": null, \"ki\": null}}\n"),
+              "empty game line: %s", sb);
+        CHECK(FormatSnap(sb, 30, 5, 0, h, 0) == 0, "game line short buffer -> 0");
+        CHECK(FormatSnapState(sb, sizeof(sb), h) > 0 && !strcmp(sb, " hp=430/1000 ki=82.0/100.0 mission=0x1CBC"), "state: %s", sb);
+        CHECK(FormatSnapState(sb, sizeof(sb), none) > 0 && !strcmp(sb, " hp=- ki=- mission=-"), "state none: %s", sb);
+    }
+
     char b[300];
     RecEvent e;
     e.us = 1000000 + 12345;

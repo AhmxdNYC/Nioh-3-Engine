@@ -104,10 +104,10 @@ static __attribute__((noinline)) int BiGpCheck(void) {
     uint8_t buf[64];
     for (unsigned i = 0; i < sizeof k / sizeof k[0]; ++i) {
         uint32_t r = Grva(k[i].rva);
-        if (!r || !BiRdMem(B + r + k[i].off, buf, sizeof buf) || !BiPatMatch(buf, k[i].pat)) { Log("BOSSINSERT GATEPROBE off: bytes at %X+%X differ (fail closed)", k[i].rva, k[i].off); return 0; }
+        if (!r || !BiRdMem(B + r + k[i].off, buf, sizeof buf) || !BiPatMatch(buf, k[i].pat)) { Log("BOSSINSERT GATEPROBE off: bytes at %X+%X differ (fail closed)", k[i].rva, k[i].off); PSkip_Off("Training", "BOSSINSERT GATEPROBE", "GateProbe");  /* #163749 */ return 0; }
     }
     uint64_t site = B + Grva(0x60C6BC); int32_t disp = 0, rel = 0;
-    if (!BiRdMem(site + 0xF, &disp, 4) || !BiRdMem(site + 0x14, &rel, 4) || site + 0x18 + (int64_t)rel != B + Grva(0x1325620)) { Log("BOSSINSERT GATEPROBE off: 60C6CF does not call GadgetFindByHash (fail closed)"); return 0; }
+    if (!BiRdMem(site + 0xF, &disp, 4) || !BiRdMem(site + 0x14, &rel, 4) || site + 0x18 + (int64_t)rel != B + Grva(0x1325620)) { Log("BOSSINSERT GATEPROBE off: 60C6CF does not call GadgetFindByHash (fail closed)"); PSkip_Off("Training", "BOSSINSERT GATEPROBE", "GateProbe");  /* #163749 */ return 0; }
     g_bi_gp_reg = site + 0x13 + (int64_t)disp;
     Log("BOSSINSERT GATEPROBE bytes ok, registry global RVA %llX", (unsigned long long)(g_bi_gp_reg - B));
     return 1;
@@ -309,13 +309,13 @@ static __attribute__((noinline)) int BiCpInstall(void) {
     uint8_t buf[48];
     for (unsigned i = 0; i < sizeof k / sizeof k[0]; ++i) {
         uint32_t r = Grva(k[i].rva);
-        if (!r || !BiRdMem(B + r + k[i].off, buf, sizeof buf) || !BiPatMatch(buf, k[i].pat)) { Log("BOSSINSERT COLLPROBE/WALLRELEASE off: bytes at %X+%X differ (fail closed)", k[i].rva, k[i].off); return 0; }
+        if (!r || !BiRdMem(B + r + k[i].off, buf, sizeof buf) || !BiPatMatch(buf, k[i].pat)) { Log("BOSSINSERT COLLPROBE/WALLRELEASE off: bytes at %X+%X differ (fail closed)", k[i].rva, k[i].off); PSkip_Off("Training", "BOSSINSERT COLLPROBE/WALLRELEASE", g_cfg_bi_cp ? "CollProbe" : "WallRelease");  /* #163749 */ return 0; }
     }
     static const struct { uint32_t from, off, to; } kc[] = {{0x23AFB00, 0x76, 0x2385730}, {0xA13878, 0x26, 0x1363D4}, {0xA13878, 0x31, 0x137C1C},
                                                            {0x60A59C, 0x43, 0x60A5FC}, {0x1C0B120, 0x40, 0x60A5FC}, {0x60A5FC, 0x1F, 0xD8D90}};
     for (unsigned i = 0; i < sizeof kc / sizeof kc[0]; ++i) {
         uint64_t site = B + Grva(kc[i].from) + kc[i].off; int32_t rel = 0;
-        if (!BiRdMem(site + 1, &rel, 4) || site + 5 + (int64_t)rel != B + Grva(kc[i].to)) { Log("BOSSINSERT COLLPROBE off: %X+%X does not call %X (fail closed)", kc[i].from, kc[i].off, kc[i].to); return 0; }
+        if (!BiRdMem(site + 1, &rel, 4) || site + 5 + (int64_t)rel != B + Grva(kc[i].to)) { Log("BOSSINSERT COLLPROBE off: %X+%X does not call %X (fail closed)", kc[i].from, kc[i].off, kc[i].to); PSkip_Off("Training", "BOSSINSERT COLLPROBE/WALLRELEASE", g_cfg_bi_cp ? "CollProbe" : "WallRelease");  /* #163749 */ return 0; }
     }
     uint64_t site = B + Grva(0x60A59C) + 0xF; int32_t disp = 0;
     if (!BiRdMem(site + 3, &disp, 4)) { Log("BOSSINSERT COLLPROBE off: stage list global unreadable"); return 0; }
@@ -491,12 +491,12 @@ static __attribute__((noinline)) int BiRpInstall(void) {
     uint8_t buf[32];
     for (unsigned i = 0; i < sizeof rp / sizeof rp[0]; ++i) {
         uint32_t r = Grva(rp[i].rva);
-        if (!r || !BiRdMem(B + r + rp[i].off, buf, sizeof buf) || !BiPatMatch(buf, rp[i].pat)) { Log("BOSSINSERT REWARDPROBE off: bytes at %X+%X differ (fail closed)", rp[i].rva, rp[i].off); return 0; }
+        if (!r || !BiRdMem(B + r + rp[i].off, buf, sizeof buf) || !BiPatMatch(buf, rp[i].pat)) { Log("BOSSINSERT REWARDPROBE off: bytes at %X+%X differ (fail closed)", rp[i].rva, rp[i].off); PSkip_Off("Training", "BOSSINSERT REWARDPROBE", "RewardProbe");  /* #163749 */ return 0; }
     }
     static const struct { uint32_t from, off, to; } rpc[] = {{0x54C9E4, 0x2D, 0x54E728}, {0x625954, 0x2DE, 0x9D92B0}, {0x6251A0, 0x40E, 0x622F3C}};
     for (unsigned i = 0; i < sizeof rpc / sizeof rpc[0]; ++i) {
         uint64_t site = B + Grva(rpc[i].from) + rpc[i].off; int32_t rel = 0;
-        if (!BiRdMem(site + 1, &rel, 4) || site + 5 + (int64_t)rel != B + Grva(rpc[i].to)) { Log("BOSSINSERT REWARDPROBE off: %X+%X does not call %X (fail closed)", rpc[i].from, rpc[i].off, rpc[i].to); return 0; }
+        if (!BiRdMem(site + 1, &rel, 4) || site + 5 + (int64_t)rel != B + Grva(rpc[i].to)) { Log("BOSSINSERT REWARDPROBE off: %X+%X does not call %X (fail closed)", rpc[i].from, rpc[i].off, rpc[i].to); PSkip_Off("Training", "BOSSINSERT REWARDPROBE", "RewardProbe");  /* #163749 */ return 0; }
     }
     HOOK_SET(o_bi_rp_stat, Grva(0x622F3C), 15, BiRpStat);  // inner hooks first: an outer detour never runs before its pair is in
     HOOK_SET(o_bi_rp_roll, Grva(0x9D92B0), 13, BiRpRoll);

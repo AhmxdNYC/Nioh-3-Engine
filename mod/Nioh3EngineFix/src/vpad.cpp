@@ -16,6 +16,7 @@
 #include "vpad.h"
 #include "vpad_core.h"
 #include "inrec_core.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 namespace vpad {
 namespace {
@@ -37,6 +38,7 @@ const Site kSites[] = {
 };
 constexpr uint32_t kRvaGameMain = 0x4759910;  // G (GameMain / frame manager): +1ABh appActive, +588h stop flags, +610h frames
 constexpr uint32_t kRvaPlayerTab = 0x4745348; // player 0 = [P + 0xCD * 0x18], position floats at +110h (tour.cpp)
+constexpr uint32_t kRvaMissionMgr = 0x47514D0; // [[M]+8]+28h = running mission id (BossRematch g:MissionMgr, rematch.cpp ms28)
 
 void (*g_log)(const char* fmt, ...) = nullptr;
 #define VLOG(...) \
@@ -104,6 +106,7 @@ SRWLOCK g_recLock = SRWLOCK_INIT;
 Recorder g_rec;
 volatile LONG g_recTag = kTagUnknown;  // RecWriter refreshes it every 50 ms from ReadGame + menu pause
 HANDLE g_recFile = INVALID_HANDLE_VALUE;
+SnapGate g_snap;  // RecWriter only
 int64_t g_recT0 = 0;
 uint64_t g_recEvents = 0;
 wchar_t g_recPath[MAX_PATH] = {};
@@ -357,6 +360,7 @@ void BuildThunk(uint8_t* t, uint64_t target) {
 void InstallUnfocused(uint8_t* base) {
     if (!CodeOk(base)) {
         VLOG("KeepRunningUnfocused: not installed (IsAppActive call sites differ - another patch or build)");
+        PSkip_Off("EngineFix", "KeepRunningUnfocused", "KeepRunningUnfocused");  // #163749
         return;
     }
     const auto* dos = (const IMAGE_DOS_HEADER*)base;
@@ -384,6 +388,31 @@ void InstallUnfocused(uint8_t* base) {
 }
 
 // ---- game state (state command) ------------------------------------------------------------------------------------
+// player status st = [player+3A0h]: HP cur +58h / max +50h (int64, Character::GetHpRate; Training boss_vitals_game.h reads the
+// same fields on bosses and the player), Ki (stamina) cur +ACh / max +B0h (floats). Own __try: a bad status leaves vitals 0.
+void ReadVitals(uint64_t pl, GameSnap* o) {
+    __try {
+        const uint64_t st = *(const volatile uint64_t*)(uintptr_t)(pl + 0x3A0);
+        if (st < 0x10000) return;
+        const int64_t hc = *(const volatile int64_t*)(uintptr_t)(st + 0x58), hm = *(const volatile int64_t*)(uintptr_t)(st + 0x50);
+        const float kc = *(const volatile float*)(uintptr_t)(st + 0xAC), km = *(const volatile float*)(uintptr_t)(st + 0xB0);
+        SetVitals(o, hc, hm, kc, km);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        o->vitals = false;
+    }
+}
+void ReadMission(GameSnap* o) {
+    __try {
+        const uint64_t m = *(const volatile uint64_t*)(g_info.base + Grva(kRvaMissionMgr));
+        if (m < 0x10000) return;
+        const uint64_t ms = *(const volatile uint64_t*)(uintptr_t)(m + 8);
+        if (ms < 0x10000) return;
+        o->mission = *(const volatile uint32_t*)(uintptr_t)(ms + 0x28);
+        o->missionOk = true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        o->missionOk = false;
+    }
+}
 struct GameState {
     bool ok;
     uint32_t frame;
@@ -391,6 +420,7 @@ struct GameState {
     uint8_t active;
     bool player;
     float pos[3];
+    GameSnap snap;  // #170464: mission id, player HP / Ki (inrec_core.h)
 };
 GameState ReadGame() {
     GameState s = {};
@@ -409,8 +439,10 @@ GameState ReadGame() {
             if (pl >= 0x10000) {
                 s.player = true;
                 for (int i = 0; i < 3; ++i) s.pos[i] = *(const volatile float*)(uintptr_t)(pl + 0x110 + 4 * i);
+                ReadVitals(pl, &s.snap);
             }
         }
+        ReadMission(&s.snap);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         s.ok = false;
     }
@@ -455,8 +487,19 @@ bool RecFlush() {
 DWORD WINAPI RecWriter(void*) {
     uint64_t lastDropped = 0;
     for (;;) {
-        InterlockedExchange(&g_recTag, CurrentTag());
-        if (!RecFlush()) {
+        const GameState gs = ReadGame();
+        {
+            const int mp = g_info.pauseReason ? g_info.pauseReason() : -1;
+            InterlockedExchange(&g_recTag, TagFrom(gs.ok, gs.player, gs.stop[2], (gs.stop[3] | gs.stop[4]) != 0, mp));
+        }
+        bool ok = RecFlush();
+        if (ok && gs.ok && g_snap.Changed(gs.snap, NowUs())) {  // #170464: game line after the events it follows (time order kept)
+            char line[256];
+            const int l = FormatSnap(line, sizeof(line), NowUs(), gs.frame, gs.snap, g_recT0);
+            DWORD wr = 0;
+            ok = l && WriteFile(g_recFile, line, (DWORD)l, &wr, nullptr) && wr == (DWORD)l;
+        }
+        if (!ok) {
             InterlockedExchange(&g_recOn, 0);
             VLOG("InputRecord: write to %ls failed (%lu) - recorder stopped after %llu events", g_recPath, GetLastError(),
                  (unsigned long long)g_recEvents);
@@ -677,12 +720,16 @@ int Exec(const char* line, char* r, size_t n) {
             const uint64_t reads = g_comp.PadReads();
             const Pad h = g_comp.Held();
             ReleaseSRWLockShared(&g_lock);
-            char gs[240] = "game=?";
+            char gs[360] = "game=?";
             const int mp = g_info.pauseReason ? g_info.pauseReason() : -1;
             if (g.ok)
                 snprintf(gs, sizeof(gs), "frame=%u active=%u loading=%u paused=%u player=%d pos=%.1f,%.1f,%.1f field=%d", g.frame, g.active,
                          g.stop[2], (g.stop[3] | g.stop[4]) ? 1u : 0u, g.player ? 1 : 0, g.pos[0], g.pos[1], g.pos[2],
                          (g.player && !g.stop[2] && !(g.stop[3] | g.stop[4]) && mp == 0) ? 1 : 0);
+            if (g.ok) {  // #170464: hp=cur/max ki=cur/max mission=0xID (padrec.py records them as game lines)
+                const size_t l = strlen(gs);
+                FormatSnapState(gs + l, sizeof(gs) - l, g.snap);
+            }
             return Reply(r, n, 0, "%s menu_pause=%d fg=%d armed=%ld pad_reads=%llu pad_age_ms=%lld key_age_ms=%lld held=%04X lx=%d ly=%d "
                          "unfocused=%s/%ld clients=%ld menu_repeat=%d", gs, mp, ForegroundIsGame() ? 1 : 0,
                          (long)g_armed, (unsigned long long)reads, lp ? (long long)((now - lp) / 1000) : -1LL,
@@ -816,7 +863,10 @@ void Start(const StartInfo& info) {
     g_idleSec = (int)GetPrivateProfileIntW(L"Debug", L"VirtualPadIdleReleaseSec", 600, info.iniPath);
     if (kru) {
         if (info.knownBuild) InstallUnfocused(info.base);
-        else VLOG("KeepRunningUnfocused: not installed (unknown build; addresses are v2.02)");
+        else {
+            VLOG("KeepRunningUnfocused: not installed (unknown build; addresses are v2.02)");
+            PSkip_UnknownBuild("EngineFix", "KeepRunningUnfocused", "KeepRunningUnfocused");  // #169438
+        }
     }
     const int rec = (int)GetPrivateProfileIntW(L"Debug", L"InputRecord", 0, info.iniPath);
     bool recWanted = rec == 1;

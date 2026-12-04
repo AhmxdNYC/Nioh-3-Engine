@@ -115,7 +115,7 @@ static void PstSpdHookInstall(void) {
     if (g_pst_spd_hooked) return;
     g_pst_spd_hooked = 2;
     // 134E68: mov rax,rsp | mov [rax+8],rbx | mov [rax+10h],rbp | mov [rax+18h],rsi | mov [rax+20h],rdi (19 bytes, no rip-relative operand)
-    if (memcmp((void*)(B + Grva(0x134E68)), "\x48\x8B\xC4\x48\x89\x58\x08\x48\x89\x68\x10\x48\x89\x70\x18\x48\x89\x78\x20", 19)) { Log("hook ComputeMotionSpeed 134E68: bytes differ, boss speed off"); return; }
+    if (memcmp((void*)(B + Grva(0x134E68)), "\x48\x8B\xC4\x48\x89\x58\x08\x48\x89\x68\x10\x48\x89\x70\x18\x48\x89\x78\x20", 19)) { Log("hook ComputeMotionSpeed 134E68: bytes differ, boss speed off"); PSkip_Off("Training", "hook ComputeMotionSpeed 134E68", g_pst.v[PS_BOSS_SPEED] != 100 ? "BossSpeedPct" : "PlayerSpeedPct");  /* #163749 */ return; }
     HOOK_SET(o_pstspd, Grva(0x134E68), 19, (void*)PstSpdDetour); g_pst_spd_hooked = 1;
     Log("hook ComputeMotionSpeed 134E68: on (boss speed #22389)");
 }
@@ -187,7 +187,7 @@ static void KfHookInstall(void) {
             && !memcmp((void*)(B + Grva(0x84460F)), "\x48\x8B\xD9", 3) && !memcmp(s2 - 2, "\x76\xED", 2) && !memcmp(s2 + 5, "\xF3\x0F\x10\x53\x60", 5)   // KiDamage: mov rbx,rcx .. call KiFloor; movss xmm2,[rbx+60h]
             && s1[0] == 0xE8 && (uintptr_t)(s1 + 5) + *(int32_t*)(s1 + 1) == B + Grva(0x2F89C8) && s2[0] == 0xE8 && (uintptr_t)(s2 + 5) + *(int32_t*)(s2 + 1) == B + Grva(0x2F89C8);
     } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; }
-    if (!ok) { Log("hook Ki floor 2F8914 / 84464E: bytes differ, Ki floor depth off"); return; }
+    if (!ok) { Log("hook Ki floor 2F8914 / 84464E: bytes differ, Ki floor depth off"); PSkip_Off("Training", "hook Ki floor 2F8914 / 84464E", "KiFloorDepth");  /* #163749 */ return; }
     uint8_t* t1 = KfStub(s1); uint8_t* t2 = KfStub(s2);
     if (!t1 || !t2) { Log("hook Ki floor: no stub page, Ki floor depth off"); return; }
     if (!NfPatchCall(s1, B + Grva(0x2F89C8), t1, "Ki floor 2F8914")) return;
@@ -294,7 +294,7 @@ static void PstKiHookInstall(void) {
     uint8_t* site = (uint8_t*)(B + Grva(0x329E9D));
     // site - 20: mov r14d,98h | movaps xmm1,xmm13 | mov rcx,[rax+3A0h] | add rcx,r14 (then call 844604)
     if (!g_pst_atk_ok || memcmp(site - 20, "\x41\xBE\x98\x00\x00\x00\x41\x0F\x28\xCD\x48\x8B\x88\xA0\x03\x00\x00\x49\x03\xCE", 20)) {
-        Log("hook Ki damage 329E9D: bytes differ (attacker getter ok %d), Ki damage I deal / one-hit Ki break off", (int)g_pst_atk_ok); return; }
+        Log("hook Ki damage 329E9D: bytes differ (attacker getter ok %d), Ki damage I deal / one-hit Ki break off", (int)g_pst_atk_ok); PSkip_Off("Training", "hook Ki damage 329E9D", "KiDamageDealtPct");  /* #163749 */ return; }
     uint8_t* s = NearPage(site); if (!s) { Log("hook Ki damage 329E9D: no stub page, off"); return; }
     uint8_t* p = s; *p++ = 0x4D; *p++ = 0x8B; *p++ = 0xC5;  // mov r8, r13 (the hit) = PstKiDamage's 3rd argument
     p = E_mov_rax(p, (uint64_t)PstKiDamage); *p++ = 0xFF; *p++ = 0xE0; FlushInstructionCache(GetCurrentProcess(), s, 16);
@@ -332,10 +332,10 @@ static __attribute__((noinline)) uint64_t PstSoulFindGlob(void) {
                 if (p[0] == 0x48 && p[1] == 0x8B && p[2] == 0x2D && p[7] == 0x45 && p[8] == 0x33 && p[9] == 0xD2 && p[10] == 0x45 && p[11] == 0x8A) {
                     hit = (uint64_t)(p + 7 + *(const int32_t*)(p + 3)); ++n; }
             if (n == 1) { Log("SOULCORE g:Inventory found at +%llX (load at a unique site)", (unsigned long long)(hit - B)); return hit; }
-            if (n) { Log("SOULCORE g:Inventory signature hit %d times, infinite soul cores off", n); return 0; }
+            if (n) { Log("SOULCORE g:Inventory signature hit %d times, infinite soul cores off", n); PSkip_Off("Training", "SOULCORE g:Inventory signature", "PlayerInfiniteSoulCore");  /* #163749 */ return 0; }
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
-    Log("SOULCORE g:Inventory signature not found, infinite soul cores off"); return 0;
+    Log("SOULCORE g:Inventory signature not found, infinite soul cores off"); PSkip_Off("Training", "SOULCORE g:Inventory signature", "PlayerInfiniteSoulCore");  /* #163749 */ return 0;
 }
 // #126913 style meter soul core bonus: the same detection counts uses into g_soul_uses (SmFeed takes them). fix 0 = read only (style meter
 // on, PlayerInfiniteSoulCore off): nothing is written back, a use is still counted once.
@@ -434,7 +434,7 @@ static __attribute__((noinline)) void PstHbV2Restore(int s, int dead) {
     const uint64_t a = g_pst_hb[s].a; uint64_t st = 0;
     if (!a || !Rd64(a + 0x3A0, &st) || !st) return;
     const uint64_t K = st + 0x98; int clr = 0;
-    if (g_pst_kbc_ok < 0) g_pst_kbc_ok = !memcmp((void*)(B + Grva(0x8455B4)), "\x33\xC0\x48\x89\x41\x5C\x89\x41\x64", 9);
+    if (g_pst_kbc_ok < 0) { g_pst_kbc_ok = !memcmp((void*)(B + Grva(0x8455B4)), "\x33\xC0\x48\x89\x41\x5C\x89\x41\x64", 9); if (!g_pst_kbc_ok) PSkip_Off("Training", "PRACTICE hold Ki break v2 KiBreakClear 8455B4", "HoldKiBreakV2"); }  /* #163749 */
     __try {
         *(volatile uint8_t*)(K + 0x54) = g_pst_hb[s].sav54; *(volatile uint8_t*)(K + 0x85) = g_pst_hb[s].sav85;
         if (!dead && g_pst_kbc_ok) { ((void (*)(uint64_t))(B + Grva(0x8455B4)))(K); clr = 1; }
@@ -524,7 +524,7 @@ static __attribute__((noinline)) int PstEnvEvent(void) {
     __try {
         if (g_pst_env_evOk < 0) {
             g_pst_env_evOk = !memcmp((void*)(B + Grva(0xDA7C0)), "\x48\x8B\x0D\x39\x40\x4F\x04\x48\x85\xC9\x0F\x85", 12);  // mov rcx,[rip+..] | test rcx,rcx | jne
-            if (!g_pst_env_evOk) Log("DISPLAY env: event-scene signature differs; sky overrides disabled");
+            if (!g_pst_env_evOk) { Log("DISPLAY env: event-scene signature differs; sky overrides disabled"); PSkip_Off("Training", "DISPLAY env event-scene signature DA7C0", g_pst.v[PS_TIME_OF_DAY] ? "TimeOfDayMin" : "Weather"); }  /* #163749 */
         }
         if (!g_pst_env_evOk) return 1;  // unknown event state is never permission to override a cutscene
         return ((uint8_t (*)(void))(B + Grva(0xDA7C0)))() != 0;
@@ -591,7 +591,7 @@ static void PstEnvHookInstall(void) {
     g_pst_env_hooked = 2;
     uint8_t* site = (uint8_t*)(B + Grva(0x39B67D));
     // site - 3: mov rcx,rsi (then call 39BEA4); 39BEA4: sub rsp,28h | mov rdx,rcx | mov rcx,[rip+..] (the storm lerp wrapper)
-    if (memcmp(site - 3, "\x48\x8B\xCE", 3) || memcmp((void*)(B + Grva(0x39BEA4)), "\x48\x83\xEC\x28\x48\x8B\xD1\x48\x8B\x0D", 10)) { Log("hook env 39B67D: bytes differ, time of day / weather off"); return; }
+    if (memcmp(site - 3, "\x48\x8B\xCE", 3) || memcmp((void*)(B + Grva(0x39BEA4)), "\x48\x83\xEC\x28\x48\x8B\xD1\x48\x8B\x0D", 10)) { Log("hook env 39B67D: bytes differ, time of day / weather off"); PSkip_Off("Training", "hook env 39B67D", g_pst.v[PS_TIME_OF_DAY] ? "TimeOfDayMin" : "Weather");  /* #163749 */ return; }
     uint8_t* s = NearPage(site); if (!s) { Log("hook env 39B67D: no stub page, off"); return; }
     uint8_t* p = E_mov_rax(s, (uint64_t)PstEnvDetour); *p++ = 0xFF; *p++ = 0xE0; FlushInstructionCache(GetCurrentProcess(), s, 16);
     if (NfPatchCall(site, B + Grva(0x39BEA4), s, "env 39B67D")) { g_pst_env_hooked = 1;

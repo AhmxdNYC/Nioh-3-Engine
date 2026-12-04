@@ -50,9 +50,9 @@ static int FzLatchInstall(void) {
     uint8_t* site = (uint8_t*)(B + Grva(0x5AD64A));
     static const uint8_t pre[7] = {0x48, 0x8D, 0x8F, 0x88, 0x05, 0x00, 0x00};  // lea rcx,[rdi+588h] at 5AD643
     static const uint8_t lat[10] = {0x48, 0x8D, 0x51, 0x08, 0x41, 0xB8, 0x06, 0x00, 0x00, 0x00};  // 89B6EC: lea rdx,[rcx+8] / mov r8d,6
-    if (memcmp(site - 7, pre, 7) || site[0] != 0xE8) { Log("PRACTICE FREEZE: latch call 5AD64A bytes differ, frame step OFF (freeze still works)"); return 0; }
+    if (memcmp(site - 7, pre, 7) || site[0] != 0xE8) { Log("PRACTICE FREEZE: latch call 5AD64A bytes differ, frame step OFF (freeze still works)"); PSkip_Off("Training", "PRACTICE FREEZE frame step", NULL);  /* #163749 */ return 0; }
     const uintptr_t prev = (uintptr_t)(site + 5) + *(int32_t*)(site + 1);
-    if (prev == B + Grva(0x89B6EC) && memcmp((void*)prev, lat, 10)) { Log("PRACTICE FREEZE: latch 89B6EC bytes differ, frame step OFF"); return 0; }
+    if (prev == B + Grva(0x89B6EC) && memcmp((void*)prev, lat, 10)) { Log("PRACTICE FREEZE: latch 89B6EC bytes differ, frame step OFF"); PSkip_Off("Training", "PRACTICE FREEZE frame step", NULL);  /* #163749 */ return 0; }
     uint8_t* stub = 0;
     for (uintptr_t a = ((uintptr_t)site - 0x70000000) & ~0xFFFFull; a < (uintptr_t)site + 0x70000000 && !stub; a += 0x10000)
         stub = (uint8_t*)VirtualAlloc((void*)a, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);

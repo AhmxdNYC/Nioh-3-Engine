@@ -18,6 +18,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../../shared/pattern_skip.h"  /* #163749: PSkip_Off on a pattern miss (also when a test includes this header alone) */
 
 #define BT_MAX_EDITS 8
 #define BT_MAX_PAYLOAD (16u << 20)
@@ -356,7 +357,7 @@ static __attribute__((noinline)) void BtLogBoss(uint64_t ai, uint32_t chr, const
 }
 // site = B + Grva(rva): Grva gives 0 when the pattern is not found on another build, so rva 0 / site == B is "not found".
 static int BtHook(uintptr_t rva, uint8_t* site, const uint8_t* pro, int (*tramp)(uint8_t*, uint64_t), void* detour, void** orig, const char* tag) {
-    if (!rva || memcmp(site, pro, 12)) { Log("BTREE: %s prologue mismatch, not hooked", tag); return -1; }
+    if (!rva || memcmp(site, pro, 12)) { Log("BTREE: %s prologue mismatch, not hooked", tag); { char f[48]; snprintf(f, sizeof f, "BTREE %s", tag); PSkip_Off("Training", f, g_bt_nedits ? "Edit" : "Log"); }  /* #163749 */ return -1; }
     uint8_t* tr = (uint8_t*)VirtualAlloc(0, BT_TR_SIZE, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
     if (!tr) { Log("BTREE: %s trampoline allocation failed", tag); return -1; }
     tramp(tr, (uint64_t)site); FlushInstructionCache(GetCurrentProcess(), tr, BT_TR_SIZE);

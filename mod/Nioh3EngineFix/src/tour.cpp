@@ -23,6 +23,7 @@
 #include "sp.h"
 #include "memstats.h"
 #include "menu.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 namespace tour {
 namespace {
@@ -1201,6 +1202,7 @@ void Start(const StartInfo& info) {
     if (!g_cfg.mode) return;
     if (!info.knownBuild) {
         TLOG("Tour: not installed (unknown build; addresses are v2.02) - saves are NOT blocked, the tour does not run");
+        PSkip_UnknownBuild("EngineFix", "Tour", "Tour");  // #169438
         return;
     }
     auto I = [&](const wchar_t* k, int def, int lo, int hi) {
@@ -1235,6 +1237,7 @@ void Start(const StartInfo& info) {
         if (!HeadOk(h.rva, h.b, h.n, &hooked)) {
             TLOG("Tour: not installed (code at %X differs - another build or patch); saves are NOT blocked, the tour does not run",
                  h.rva);
+            PSkip_Off("EngineFix", "Tour", "Tour");  // #163749
             return;
         }
         if (hooked) TLOG("Tour: %X carries another module's entry hook (E9 rel32, e.g. Nioh3BossRematch) - verified, the tour calls through it", h.rva);
@@ -1244,6 +1247,7 @@ void Start(const StartInfo& info) {
     if (!CallSiteTarget(kTickSite, kTickCallee, &tickTarget, &tickChained) || !CallSiteOk(kSb1Site, kSb1Callee) ||
         !CallSiteOk(kSb2Site, kSbBackupCallee) || !CallSiteOk(kSb3Site, kSbBackupCallee)) {
         TLOG("Tour: not installed (TT1 / SB1-SB3 call sites differ); saves are NOT blocked, the tour does not run");
+        PSkip_Off("EngineFix", "Tour", "Tour");  // #163749
         return;
     }
     if (tickChained) TLOG("Tour: tick site 56529C already retargeted by another module (thunk at %p) - chaining onto it", (void*)tickTarget);

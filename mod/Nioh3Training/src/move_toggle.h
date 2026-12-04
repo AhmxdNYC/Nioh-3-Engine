@@ -1,5 +1,6 @@
 // Included by training.c after the training-session and boss ownership helpers.
 #include "../../boss_moves.h"
+#include "../../shared/pattern_skip.h"  /* #163749: PSkip_Off on a pattern miss (also when a test includes this header alone) */
 
 static uint32_t g_mv_block[64];
 static volatile int g_mv_nblock;
@@ -488,7 +489,7 @@ static void MvInstall(void) {
     static const uint8_t selp[15] = {0x48,0x89,0x5C,0x24,0x08,0x48,0x89,0x74,0x24,0x10,0x57,0x48,0x83,0xEC,0x30};
     static const uint8_t comp[15] = {0x48,0x8B,0xC4,0x48,0x89,0x58,0x08,0x48,0x89,0x70,0x18,0x48,0x89,0x78,0x20};
     if (memcmp((void*)(B + Grva(0x35EF04)), selp, 15) || memcmp((void*)(B + Grva(0x35BC68)), comp, 15)) {
-        Log("MoveToggle: prologue mismatch (35EF04/35BC68), not installed"); InterlockedExchange(&g_mv_hooked, -1); return;
+        Log("MoveToggle: prologue mismatch (35EF04/35BC68), not installed"); PSkip_Off("Training", "MoveToggle", NULL);  /* #163749 */ InterlockedExchange(&g_mv_hooked, -1); return;
     }
     HOOK_SET(o_mvsel, Grva(0x35EF04), 15, (void*)h_mvsel);
     HOOK_SET(o_mvcom, Grva(0x35BC68), 15, (void*)h_mvcom);

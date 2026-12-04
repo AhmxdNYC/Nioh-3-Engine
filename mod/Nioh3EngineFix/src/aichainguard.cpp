@@ -7,6 +7,7 @@
 #include <cstring>
 
 #include "aichainguard.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 namespace aichainguard {
 namespace {
@@ -84,6 +85,7 @@ void Start(const StartInfo& info) {
         memcmp((const void*)(fn + kExitBlkOff), kExitBlk, sizeof kExitBlk) != 0 ||
         memcmp((const void*)(fn + kLoopOff), kLoop, sizeof kLoop) != 0) {
         g_log("AICHAINGUARD: not installed (boss AI chain copy bytes differ - another patch or build)");
+        PSkip_Off("EngineFix", "AICHAINGUARD", "AiChainGuard");  // #163749
         return;
     }
     g_base = info.base;

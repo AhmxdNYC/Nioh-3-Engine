@@ -29,6 +29,12 @@ static volatile long long g_w6 = 0, g_gf = 0, g_ds = 0;
 static bool g_fakeMenu = false;
 static bool FakeMenu() { return g_fakeMenu; }
 static volatile long g_l1 = 0;
+// #169553 fakes: the engine's last-frame draw count cycles 9000 / 9100 / 9200; the sampler's published top-5 line
+static uint32_t g_drawCalls = 0;
+static bool FakeDraws(uint32_t& d) { d = 9000 + 100 * (g_drawCalls++ % 3); return true; }
+static size_t FakeTop(char* o, size_t n) {
+    return (size_t)snprintf(o, n, "%s", "600 samples / 60 s: fn 0x418F40 12.5%; [ntdll.dll]<-0x7D9E90 8.0%; fn 0x113204 6.2%;");
+}
 static bool FakeBk(double out[4]) {
     static double t = 0;
     t += 0.5;  // 0.5 ms of ECL stall per sample
@@ -215,6 +221,7 @@ int main(int argc, char** argv) {
     // ---- 3. End to end ----
     StartInfo si;
     si.w6Ticks = &g_w6, si.gfTicks = &g_gf, si.dsTicks = &g_ds, si.l1 = &g_l1, si.backendWaitsMs = &FakeBk;
+    si.lastFrameDraws = &FakeDraws, si.mainTop = &FakeTop;  // #169553
     ResetForTest(si);
     SetHardwareForTest("AMD Ryzen 7 7800X3D 8-Core Processor", 16, "AMD Radeon RX 9070 \"test\"", "1002:7550", "32.0.21025.1024",
                        16304, 9120, 15480, 32448, 14210);
@@ -273,6 +280,11 @@ int main(int argc, char** argv) {
     CHECK(strstr(js, "\"name\":\"GPU fence wait (GF)\",\"ms\":6.6") != nullptr);  // 40 % of 16.67 ms, the top part
     CHECK(strstr(js, "\"limiter_per_frame\":0.50") != nullptr);
     CHECK(strstr(js, "engine ECL ring full") != nullptr);
+    // #169553: engine draws per frame over the 10 s window (samples every 250 ms read 9000 / 9100 / 9200 in turn) + [App]Game top 5
+    CHECK(strstr(js, "\"draws_per_frame\":{\"avg\":91") != nullptr && strstr(js, "\"max\":9200,") != nullptr);
+    CHECK(strstr(js, "\"main_top5\":\"600 samples / 60 s: fn 0x418F40 12.5%;") != nullptr);
+    CHECK(strstr(tx, "draws per frame (engine count): avg 91") != nullptr && strstr(tx, "max 9200") != nullptr);
+    CHECK(strstr(tx, "top 5 functions on [App]Game: 600 samples / 60 s: fn 0x418F40 12.5%;") != nullptr);
     CHECK(strstr(tx, "bound: gpu") != nullptr);
     CHECK(strstr(js, "\"busiest_thread\":{\"name\":\"") != nullptr);  // six spinners tie for busiest
     {

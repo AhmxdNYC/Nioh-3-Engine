@@ -485,6 +485,16 @@ def main():
     ents = [e.strip() for e in m.group(1).split(",") if e.strip()] if m else []
     m2 = re.search(r"kLastTarget = \(int\)gen::Target::(\w+)", (ROOT / "src" / "dllmain.cpp").read_text(encoding="utf-8"))
     check(bool(ents) and bool(m2) and m2.group(1) == ents[-1], "kLastTarget (%s) is not the last Target enum entry (%s)" % (m2 and m2.group(1), ents and ents[-1]))
+    # #171871: a group that expGroup()/run() installs must also be resolved by groupOn(), else its sites are never
+    # scanned, allFound() is false and the log only says "<group>: SKIPPED" (FgUiWait probe FGU1 on the Ally run).
+    dsrc = (ROOT / "src" / "dllmain.cpp").read_text(encoding="utf-8")
+    gb = re.search(r"auto groupOn = \[&\]\(const char\* g\) \{(.*?)\n    \};", dsrc, re.S)
+    gon = set()
+    for ln in (gb.group(1).splitlines() if gb else []):
+        mm = re.match(r'\s*if \((.*?)\) return (?!false)', ln)
+        if mm: gon |= set(re.findall(r'!strcmp\(g, "(\w+)"\)', mm.group(1)))
+    used = set(re.findall(r'expGroup\("(\w+)"', dsrc))
+    check(bool(gb) and not (used - gon), "groups installed by expGroup but never resolved by groupOn: %s" % sorted(used - gon))
     # 1.7.43: drawprep FrozenWrite's saved-protection array must hold one entry per site write Start can queue (1.7.42 kept
     # `DWORD oldProt[2]` beside `Write w[4]`: with 3-4 groups on, VirtualProtect overran it, the worker faulted with every
     # game thread suspended and the game hung at boot). Every array of Writes / old protections is sized kMaxWrites, and

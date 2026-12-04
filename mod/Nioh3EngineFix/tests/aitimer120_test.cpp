@@ -9,6 +9,9 @@
 #include <vector>
 
 #include "../src/aitimer120_thunk.h"
+#include "../src/aistepreal_calc.h"
+#include <cmath>
+#include <random>
 
 namespace T = aitimer120_thunk;
 
@@ -161,6 +164,143 @@ int main() {
     assert(slotVal() == 0);
     stepExit(7);                                                     // exit without a setter (gate failed / no AI): stays 0
     assert(slotVal() == 0);
+
+    // ---- AiStepReal: RealStep / Whole (aistepreal_calc.h) ----
+    {
+        namespace R = aistepreal;
+        assert(R::RealStep(1.0f, 0.8108f, 2) == 2.0f * 0.8108f);  // half-rate step = 2 frames
+        assert(R::RealStep(1.0f, 0.8108f, 1) == 1.0f && R::RealStep(1.18f, 1.18f, 0) == 1.18f);  // others: the game's
+        assert(R::RealStep(1.0f, 0.0f, 2) == 1.0f && R::RealStep(1.0f, NAN, 2) == 1.0f);           // bad per-frame: stock
+        static R::Ent tab[R::kTab];
+        int k1 = 0, k2 = 0;
+        // 1 real second at each setting: whole units must total 60 (+-1), every fps and pacing
+        auto second = [&](void* key, float perFrame, int frames, int every, uint32_t t0) {
+            int sum = 0;
+            for (int f = 0; f < frames; f += every) sum += R::Whole(tab, key, (float)every * perFrame, t0);
+            return sum;
+        };
+        int s1 = second(&k1, 60.0f / 51, 51, 1, 1000);   // 60 cap, 51 fps: stock truncation gives 51
+        assert(s1 >= 59 && s1 <= 61);
+        int s2 = second(&k2, 60.0f / 74, 74, 2, 1000);   // 120 cap, 74 fps, half rate: stock gives 37
+        assert(s2 >= 59 && s2 <= 61);
+        int k3 = 0, s3 = second(&k3, 0.5f, 120, 2, 1000); // true 120 fps half rate: 1 per step = stock
+        assert(s3 == 60);
+        int k4 = 0, s4 = second(&k4, 60.0f / 150, 150, 2, 1000);  // uncapped 150 fps: 0.8 per step
+        assert(s4 >= 59 && s4 <= 61);
+        int k5 = 0, s5 = second(&k5, 1.0f, 60, 1, 1000);  // 60 fps: 1 per frame = stock
+        assert(s5 == 60);
+        // uneven pacing: random frame times 4..40 ms for 10 s, half rate; units must track real time
+        std::mt19937 rng(193);
+        std::uniform_real_distribution<float> ms(4.0f, 40.0f);
+        int k6 = 0, s6 = 0;
+        double t = 0;
+        while (t < 10000.0) {
+            const float fa = ms(rng), fb = ms(rng);
+            t += fa + fb;
+            s6 += R::Whole(tab, &k6, 60.0f * fa / 1000.0f + 60.0f * fb / 1000.0f, 2000);
+        }
+        assert(std::fabs(s6 - t * 0.06) <= 1.0);
+        // negative / NaN: the game's truncation, carry untouched
+        assert(R::Whole(tab, &k6, -2.5f, 2000) == -2);
+        // stale entry is taken over after 10 s; a fresh key never sees another key's carry
+        R::Ent tab1[R::kTab] = {};
+        int ka = 0, kb = 0;
+        R::Whole(tab1, &ka, 0.75f, 0);
+        assert(R::Whole(tab1, &kb, 0.75f, 100) == 0 && R::Whole(tab1, &kb, 0.75f, 200) == 1);
+        assert(R::Whole(tab1, &ka, 0.75f, 300) == 1);  // ka kept its 0.75
+        printf("PASS aistepreal calc: 60cap@51 %d, 120cap@74 %d, 120@120 %d, uncapped@150 %d, 60@60 %d units/s; uneven 10 s %d vs %.1f\n",
+               s1, s2, s3, s4, s5, s6, t * 0.06);
+    }
+
+    // ---- AiStepReal thunks IntA/IntB/IntC ----
+    {
+        const DWORD tlsInt = TlsAlloc();
+        const uint32_t intSlot = T::SlotOffset(tlsInt);
+        assert(intSlot);
+        uint8_t* pg = (uint8_t*)VirtualAlloc(nullptr, 4096, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
+        const T::Layout M = T::Build(pg, (uintptr_t)&g_modeGlobal, (uintptr_t)&g_fpsGlobal, (uintptr_t)getFps, (uintptr_t)step, slot, intSlot);
+        assert(M.ok && M.intA == T::kIntA && M.intB == T::kIntB && M.intC == T::kIntC && M.size <= T::kEnd);
+        const T::Layout N0 = T::Build(pg + 0x400, (uintptr_t)&g_modeGlobal, (uintptr_t)&g_fpsGlobal, (uintptr_t)getFps, (uintptr_t)step, slot);
+        assert(N0.ok && N0.intA == 0);  // no second slot: no int thunks
+        T::Build(pg, (uintptr_t)&g_modeGlobal, (uintptr_t)&g_fpsGlobal, (uintptr_t)getFps, (uintptr_t)step, slot, intSlot);
+        // stubs (rcx = float*, rdx = out*, r8 = int* for eax): load the source xmm, call the thunk, store the result
+        std::vector<uint8_t> va, b2, c2;
+        Put(va, {0x41, 0x54, 0x48, 0x83, 0xEC, 0x20, 0xF3, 0x44, 0x0F, 0x7F, 0x24, 0x24, 0xF3, 0x44, 0x0F, 0x10, 0x21});
+        Imm(va, 0x48, 0xB8, (uintptr_t)(pg + M.intA));
+        Put(va, {0xFF, 0xD0, 0x44, 0x89, 0x22, 0xF3, 0x44, 0x0F, 0x6F, 0x24, 0x24, 0x48, 0x83, 0xC4, 0x20, 0x41, 0x5C, 0xC3});
+        Put(b2, {0x41, 0x54, 0x48, 0x83, 0xEC, 0x20, 0xF3, 0x0F, 0x7F, 0x34, 0x24, 0xF3, 0x0F, 0x10, 0x31});
+        Imm(b2, 0x48, 0xB8, (uintptr_t)(pg + M.intB));
+        Put(b2, {0xFF, 0xD0, 0x44, 0x89, 0x22, 0xF3, 0x0F, 0x6F, 0x34, 0x24, 0x48, 0x83, 0xC4, 0x20, 0x41, 0x5C, 0xC3});
+        Put(c2, {0x56, 0x48, 0x83, 0xEC, 0x20, 0xF3, 0x0F, 0x10, 0x09, 0x41, 0x8B, 0x00});
+        Imm(c2, 0x49, 0xBB, (uintptr_t)(pg + M.intC));
+        Put(c2, {0x41, 0xFF, 0xD3, 0x89, 0x32, 0x0F, 0x9F, 0xC0, 0x88, 0x42, 0x04, 0x48, 0x83, 0xC4, 0x20, 0x5E, 0xC3});
+        memcpy(pg + 0x800, va.data(), va.size());
+        memcpy(pg + 0x880, b2.data(), b2.size());
+        memcpy(pg + 0x900, c2.data(), c2.size());
+        FlushInstructionCache(GetCurrentProcess(), pg, 4096);
+        auto runA = reinterpret_cast<void (*)(const float*, int32_t*)>(pg + 0x800);
+        auto runB = reinterpret_cast<void (*)(const float*, int32_t*)>(pg + 0x880);
+        auto runC = reinterpret_cast<void (*)(const float*, int32_t*, const int*)>(pg + 0x900);
+        const float f = 1.62f;
+        int32_t out[2] = {};
+        const int pos = 5, zero = 0, neg = -3;
+        TlsSetValue(tlsInt, nullptr);  // slot empty: the game's truncation
+        runA(&f, out); assert(out[0] == 1);
+        runB(&f, out); assert(out[0] == 1);
+        runC(&f, out, &pos); assert(out[0] == 1 && (out[1] & 0xFF) == 1);   // test eax,eax ; jg taken for 5
+        runC(&f, out, &zero); assert(out[0] == 1 && (out[1] & 0xFF) == 0);
+        TlsSetValue(tlsInt, (void*)((1ull << 32) | 2u));  // AiStepReal wrote 2 whole units
+        runA(&f, out); assert(out[0] == 2);
+        runB(&f, out); assert(out[0] == 2);
+        runC(&f, out, &pos); assert(out[0] == 2 && (out[1] & 0xFF) == 1);
+        runC(&f, out, &neg); assert(out[0] == 2 && (out[1] & 0xFF) == 0);
+        TlsSetValue(tlsInt, (void*)(1ull << 32));         // 0 whole units (fraction carried): 0, not the truncation
+        runA(&f, out); assert(out[0] == 0);
+        // Exit clears both slots
+        std::vector<uint8_t> x2;
+        Put(x2, {0x53, 0x48, 0x83, 0xEC, 0x48, 0x48, 0x89, 0x4C, 0x24, 0x40, 0x31, 0xDB});
+        Imm(x2, 0x48, 0xB8, (uintptr_t)(pg + M.exit));
+        Put(x2, {0xFF, 0xD0, 0x48, 0x89, 0xD8, 0x48, 0x83, 0xC4, 0x48, 0x5B, 0xC3});
+        memcpy(pg + 0xA00, x2.data(), x2.size());
+        FlushInstructionCache(GetCurrentProcess(), pg, 4096);
+        TlsSetValue(g_tls, (void*)2);
+        assert(reinterpret_cast<uint64_t (*)(uint64_t)>(pg + 0xA00)(9) == 9);
+        assert(TlsGetValue(g_tls) == nullptr && TlsGetValue(tlsInt) == nullptr);
+        runA(&f, out); assert(out[0] == 1);  // after the step: stock again
+        // Real: r9 survives a callee that clobbers it (the game keeps r9 live across 27EC38), xmm0 = the callee's result,
+        // and the unwind entry is found for an address inside it.
+        {
+            std::vector<uint8_t> cl, rs;
+            Put(cl, {0x4D, 0x31, 0xC9, 0xB8, 0x00, 0x00, 0x20, 0x40, 0x66, 0x0F, 0x6E, 0xC0, 0xC3});  // xor r9,r9 ; xmm0 = 2.5f ; ret
+            memcpy(pg + 0xB00, cl.data(), cl.size());
+            const uintptr_t clobber = (uintptr_t)(pg + 0xB00);
+            memcpy(pg + T::kPReal, &clobber, 8);
+            Put(rs, {0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x89, 0xCB});
+            Imm(rs, 0x49, 0xB9, 0x1122334455667788ull);
+            Imm(rs, 0x48, 0xB8, (uintptr_t)(pg + M.real));
+            Put(rs, {0xFF, 0xD0, 0x4C, 0x89, 0x0B, 0xF3, 0x0F, 0x11, 0x43, 0x08, 0x48, 0x83, 0xC4, 0x20, 0x5B, 0xC3});
+            memcpy(pg + 0xB40, rs.data(), rs.size());
+            FlushInstructionCache(GetCurrentProcess(), pg, 4096);
+            uint64_t res[2] = {};
+            reinterpret_cast<void (*)(uint64_t*)>(pg + 0xB40)(res);
+            float got;
+            memcpy(&got, &res[1], 4);
+            assert(res[0] == 0x1122334455667788ull && got == 2.5f);
+            assert(M.real == T::kReal && M.realEnd > M.real && M.realEnd <= T::kRealUnwind && M.realUnwind == T::kRealUnwind);
+            RUNTIME_FUNCTION rf = {(DWORD)M.real, (DWORD)M.realEnd, (DWORD)M.realUnwind};
+            const BOOLEAN added = RtlAddFunctionTable(&rf, 1, (DWORD64)pg);
+            assert(added);
+            DWORD64 ib = 0;
+            const PRUNTIME_FUNCTION found = RtlLookupFunctionEntry((DWORD64)(pg + M.real + 8), &ib, nullptr);
+            assert(found != nullptr && ib == (DWORD64)pg);
+            RtlDeleteFunctionTable(&rf);
+            printf("PASS aistepreal Real thunk: r9 kept across a clobbering callee, xmm0 returned, unwind entry registered\n");
+        }
+        TlsFree(tlsInt);
+        VirtualFree(pg, 0, MEM_RELEASE);
+        printf("PASS aistepreal thunks: IntA/IntB/IntC give the carried units inside a step, the truncation outside, "
+               "IntC keeps test eax,eax flags, Exit clears both slots\n");
+    }
 
     TlsFree(g_tls);
     VirtualFree(page, 0, MEM_RELEASE);

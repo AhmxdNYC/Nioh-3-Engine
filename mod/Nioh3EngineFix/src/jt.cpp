@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "jt.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 extern "C" {
 extern volatile uint64_t jt_waitCv;
@@ -752,6 +753,7 @@ bool Prepare(const StartInfo& info, uint8_t* siteW, uint8_t* siteX, uint8_t* sit
         siteN2[1] != 0xFF || siteN2[2] != 0x25 || sw != sx || !inExe(sw) || !inExe(s1) || !inExe(s2) || s1 == s2 ||
         !*reinterpret_cast<void**>(sw) || !*reinterpret_cast<void**>(s1) || !*reinterpret_cast<void**>(s2)) {
         JLOG("%s", "IAT slots of the condition-variable sites look wrong - JT off");
+        PSkip_Off("EngineFix", "JT", "JT");  // #163749
         return false;
     }
     HMODULE k32 = GetModuleHandleW(L"kernel32.dll");

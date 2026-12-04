@@ -214,7 +214,7 @@ __attribute__((used)) static void FmCtDetour(uint64_t atk, uint64_t dmg) {
 static void FmCtInstall(void) {
     static const uint8_t pro[16] = {0x4C, 0x8B, 0xDC, 0x55, 0x57, 0x41, 0x56, 0x41, 0x57, 0x49, 0x8D, 0xAB, 0x18, 0xFE, 0xFF, 0xFF};
     if (g_fmct_hooked) return;
-    if (memcmp((void*)(B + Grva(0x117A6D0)), pro, sizeof pro)) { g_fmct_hooked = 2; Log("IFRAMECT hook 117A6D0: bytes differ, probe off"); return; }
+    if (memcmp((void*)(B + Grva(0x117A6D0)), pro, sizeof pro)) { g_fmct_hooked = 2; Log("IFRAMECT hook 117A6D0: bytes differ, probe off"); PSkip_Off("Training", "IFRAMECT hook 117A6D0", "IFrameProbe");  /* #163749 */ return; }
     HOOK_SET(o_fmct, Grva(0x117A6D0), 16, (void*)FmCtDetour); g_fmct_hooked = 1;
     Log("IFRAMECT hook 117A6D0: on (log only, [Debug] IFrameProbe 1)");
 }
@@ -261,7 +261,7 @@ static void FmDmInstall(void) {
     static const uint8_t pro[14] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0xD9, 0xE8, 0x1A, 0x04, 0x00, 0x00};
     if (g_fmdm_hooked) return;
     uint8_t* site = (uint8_t*)(B + Grva(0x78A7F0));
-    if (memcmp(site, pro, sizeof pro)) { g_fmdm_hooked = 2; Log("IFRAMEDM hook 78A7F0: bytes differ, probe off"); return; }
+    if (memcmp(site, pro, sizeof pro)) { g_fmdm_hooked = 2; Log("IFRAMEDM hook 78A7F0: bytes differ, probe off"); PSkip_Off("Training", "IFRAMEDM hook 78A7F0", "IFrameProbe");  /* #163749 */ return; }
     uint8_t* tr = (uint8_t*)VirtualAlloc(0, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
     if (!tr) { g_fmdm_hooked = 2; return; }
     int k = 0;
@@ -611,9 +611,9 @@ static void FmFxInstall(void) {
     uint8_t* site = (uint8_t*)(B + Grva(0x3EAB1C));
     int32_t rel; uint8_t* stub; uint8_t* tr; int at;
     if (g_kp_fx_hooked) return;
-    if (memcmp(site, pro, sizeof pro)) { g_kp_fx_hooked = 2; Log("KIPRESS fx hook 3EAB1C: bytes differ, effect id off"); return; }
+    if (memcmp(site, pro, sizeof pro)) { g_kp_fx_hooked = 2; Log("KIPRESS fx hook 3EAB1C: bytes differ, effect id off"); PSkip_Off("Training", "KIPRESS fx hook 3EAB1C", "KiPressProbe");  /* #163749 */ return; }
     rel = *(int32_t*)(site + 0x24);
-    if (site[0x23] != 0xE8 || (uint32_t)(Grva(0x3EAB44) + rel) != Grva(0x4CE90C)) { g_kp_fx_hooked = 2; Log("KIPRESS fx hook 3EAB1C: call is not 4CE90C, effect id off"); return; }
+    if (site[0x23] != 0xE8 || (uint32_t)(Grva(0x3EAB44) + rel) != Grva(0x4CE90C)) { g_kp_fx_hooked = 2; Log("KIPRESS fx hook 3EAB1C: call is not 4CE90C, effect id off"); PSkip_Off("Training", "KIPRESS fx hook 3EAB1C", "KiPressProbe");  /* #163749 */ return; }
     stub = (uint8_t*)VirtualAlloc(0, 128, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
     if (!stub) { g_kp_fx_hooked = 2; Log("KIPRESS fx hook: no stub page"); return; }
     at = 0;
@@ -731,7 +731,7 @@ static void FmRowInstall(void) {
     if (memcmp(site, pro, 12)) {
         g_kirow_hooked = 2;
         Log("KIROW hook 3EA2C8: bytes differ %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X %02X",
-            site[0], site[1], site[2], site[3], site[4], site[5], site[6], site[7], site[8], site[9], site[10], site[11]);
+            site[0], site[1], site[2], site[3], site[4], site[5], site[6], site[7], site[8], site[9], site[10], site[11]); PSkip_Off("Training", "KIROW hook 3EA2C8", NULL);  /* #163749 */
         return;
     }
     stub = (uint8_t*)VirtualAlloc(0, 160, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
@@ -771,7 +771,7 @@ static void FmBuffInstall(void) {
     uint8_t* site = (uint8_t*)(B + Grva(0x3EFB90));
     uint8_t* stub; uint8_t* tr; int at;
     if (g_kp_buff_hooked) return;
-    if (memcmp(site, pro, sizeof pro)) { g_kp_buff_hooked = 2; Log("KIPRESS buff hook 3EFB90: bytes differ, buff log off"); return; }
+    if (memcmp(site, pro, sizeof pro)) { g_kp_buff_hooked = 2; Log("KIPRESS buff hook 3EFB90: bytes differ, buff log off"); PSkip_Off("Training", "KIPRESS buff hook 3EFB90", "KiPressProbe");  /* #163749 */ return; }
     stub = (uint8_t*)VirtualAlloc(0, 128, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
     if (!stub) { g_kp_buff_hooked = 2; Log("KIPRESS buff hook: no stub page"); return; }
     at = 0;
@@ -807,7 +807,7 @@ static void FmFlagInstall(void) {
     if (g_kp_flag_hooked) return;
     if (memcmp(site, pro, sizeof pro)) {
         g_kp_flag_hooked = 2;
-        Log("KIFLAG hook 2362ED7: bytes differ, flag log off");
+        Log("KIFLAG hook 2362ED7: bytes differ, flag log off"); PSkip_Off("Training", "KIFLAG hook 2362ED7", NULL);  /* #163749 */
         return;
     }
     stub = (uint8_t*)VirtualAlloc(0, 160, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
@@ -869,7 +869,7 @@ static void KiPickEnter(uint64_t rcx, uint64_t rdx) {
 static void FmR1Install(void) {
     static const uint8_t pro[15] = {0x48,0x8B,0xC4,0x48,0x89,0x58,0x08,0x48,0x89,0x70,0x10,0x48,0x89,0x78,0x18};
     if (g_kp_r1_hooked) return;
-    if (memcmp((void*)(B + Grva(0x23644F0)), pro, sizeof pro)) { g_kp_r1_hooked = 2; Log("KIR1 hook 23644F0: bytes differ"); return; }
+    if (memcmp((void*)(B + Grva(0x23644F0)), pro, sizeof pro)) { g_kp_r1_hooked = 2; Log("KIR1 hook 23644F0: bytes differ"); PSkip_Off("Training", "KIR1 hook 23644F0", NULL);  /* #163749 */ return; }
     HOOK_SET(o_kir1, Grva(0x23644F0), 15, (void*)KiR1Enter);
     g_kp_r1_hooked = 1;
     Log("KIR1 hook 23644F0 on. Buff ids still come from the 3EFB90 log.");
@@ -877,7 +877,7 @@ static void FmR1Install(void) {
 static void FmPickInstall(void) {
     static const uint8_t pro[15] = {0x48,0x89,0x5C,0x24,0x08,0x48,0x89,0x74,0x24,0x10,0x57,0x48,0x83,0xEC,0x40};
     if (g_kp_pick_hooked) return;
-    if (memcmp((void*)(B + Grva(0x845148)), pro, sizeof pro)) { g_kp_pick_hooked = 2; Log("KIPICK hook 845148: bytes differ"); return; }
+    if (memcmp((void*)(B + Grva(0x845148)), pro, sizeof pro)) { g_kp_pick_hooked = 2; Log("KIPICK hook 845148: bytes differ"); PSkip_Off("Training", "KIPICK hook 845148", NULL);  /* #163749 */ return; }
     HOOK_SET(o_kipick, Grva(0x845148), 15, (void*)KiPickEnter);
     g_kp_pick_hooked = 1;
     Log("KIPICK hook 845148 on. bit80 set picks A605B or 73E5A from the grade byte.");
@@ -1069,7 +1069,7 @@ static void FmFxRingInstall(void) {
     uint8_t* site; uint8_t* stub; int at;
     if (g_kifx_hooked || !g_cfg_kipress) return;
     site = (uint8_t*)(B + Grva(0x4CE90C));
-    if (memcmp(site, proD, 29)) { g_kifx_hooked = 2; Log("KIFX hook 4CE90C: bytes differ"); return; }
+    if (memcmp(site, proD, 29)) { g_kifx_hooked = 2; Log("KIFX hook 4CE90C: bytes differ"); PSkip_Off("Training", "KIFX hook 4CE90C", "KiPressProbe");  /* #163749 */ return; }
     if ((char*)&g_kifx.slot[0] - (char*)&g_kifx != 8 || sizeof(g_kifx.slot[0]) != 32) { g_kifx_hooked = 2; Log("KIFX hook: slot layout differs"); return; }
     if (!(stub = (uint8_t*)VirtualAlloc(0, 512, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE))) { g_kifx_hooked = 2; Log("KIFX hook: no stub page"); return; }
     at = 0;
@@ -1185,7 +1185,7 @@ static void FmNameInstall(void) {
     uint8_t* site; uint8_t* stub; int at;
     if (!g_nm_start_hooked) {
         site = (uint8_t*)(B + Grva(0x3EC0F4));
-        if (memcmp(site, proS, 15)) { g_nm_start_hooked = 2; Log("KISTART hook 3EC0F4: bytes differ"); }
+        if (memcmp(site, proS, 15)) { g_nm_start_hooked = 2; Log("KISTART hook 3EC0F4: bytes differ"); PSkip_Off("Training", "KISTART hook 3EC0F4", NULL);  /* #163749 */ }
         else if (!(stub = (uint8_t*)VirtualAlloc(0, 512, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE))) { g_nm_start_hooked = 2; Log("KISTART hook: no stub page"); }
         else {
             at = 0; KiCallStub(stub, &at, g_nm_start, (void*)KiStartLog); KiFinish(stub, &at, site, 15, proS);
@@ -1195,7 +1195,7 @@ static void FmNameInstall(void) {
     }
     if (!g_nm_obj_hooked) {
         site = (uint8_t*)(B + Grva(0x660B98));
-        if (memcmp(site, proO, 24)) { g_nm_obj_hooked = 2; Log("KIOBJ hook 660B98: bytes differ"); }
+        if (memcmp(site, proO, 24)) { g_nm_obj_hooked = 2; Log("KIOBJ hook 660B98: bytes differ"); PSkip_Off("Training", "KIOBJ hook 660B98", NULL);  /* #163749 */ }
         else if (!(stub = (uint8_t*)VirtualAlloc(0, 512, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE))) { g_nm_obj_hooked = 2; Log("KIOBJ hook: no stub page"); }
         else {
             int je1, je2, jmp;

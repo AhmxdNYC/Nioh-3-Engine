@@ -9,6 +9,8 @@
 
 #include "aitimer120.h"
 #include "aitimer120_thunk.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
+#include "aistepreal_calc.h"
 
 namespace aitimer120 {
 namespace {
@@ -50,9 +52,33 @@ const uint8_t kAfterEvery[] = {0x0F, 0x28, 0xC8, 0x49, 0x8B, 0xC9, 0xE8};
 const uint8_t kStepEpilogue[] = {0x48, 0x8B, 0x5C, 0x24, 0x40, 0x0F, 0x28, 0x74, 0x24, 0x20,
                                  0x48, 0x83, 0xC4, 0x30, 0x5F, 0xC3, 0xCC, 0xCC};
 
+// AiStepReal (aistepreal_calc.h): the three sites that truncate the AI step to whole 1/60 s units
+constexpr uint32_t kIntSite[3] = {0x27CCB7, 0x273317, 0x2757C2};
+const uint8_t kIntA[] = {0xF3, 0x45, 0x0F, 0x2C, 0xE4, 0xE8};             // cvttss2si r12d,xmm12 ; call (20E8F8)
+const uint8_t kIntB[] = {0xF3, 0x44, 0x0F, 0x2C, 0xE6, 0xE8};             // cvttss2si r12d,xmm6 ; call (B93F00)
+const uint8_t kIntC[] = {0xF3, 0x0F, 0x2C, 0xF1, 0x85, 0xC0, 0x7F, 0x18};  // cvttss2si esi,xmm1 ; test eax,eax ; jg +18h
+
 void (*g_log)(const char*, ...) = nullptr;
 uint8_t* g_page = nullptr;
 bool g_installed = false;
+using StepFn = float (*)(void*);
+StepFn g_origStep = nullptr;
+uint32_t g_intervalSlot = 0, g_intSlot = 0;
+aistepreal::Ent g_tab[aistepreal::kTab];
+volatile long g_realSteps = 0;  // AI steps whose whole units differ from the game's truncation
+RUNTIME_FUNCTION g_realFn{};    // unwind entry of the Real thunk
+
+// Replaces 27EC38 behind the Gated / Every thunks (they set the interval slot, then jump here with rcx = character).
+float AiStepReal(void* chr) {
+    const float stock = g_origStep(chr);
+    const uintptr_t interval = (uintptr_t)__readgsqword(g_intervalSlot);
+    const float perFrame = *(const float*)((const uint8_t*)chr + 0x8E8);
+    const float s = aistepreal::RealStep(stock, perFrame, interval);
+    const int n = aistepreal::Whole(g_tab, chr, s, GetTickCount());
+    __writegsqword(g_intSlot, (1ull << 32) | (uint32_t)n);
+    if (n != (int)stock) InterlockedIncrement(&g_realSteps);
+    return s;
+}
 
 uintptr_t CallTarget(uintptr_t site) {
     const uint8_t* p = (const uint8_t*)site;
@@ -163,6 +189,27 @@ DWORD WINAPI Watch(void*) {
     }
 }
 
+DWORD WINAPI WatchReal(void*) {
+    long last = 0;
+    bool armed = false;
+    ULONGLONG lastLine = 0;
+    for (;;) {
+        Sleep(1000);
+        const long n = g_realSteps;
+        if (n == last) continue;
+        const ULONGLONG now = GetTickCount64();
+        if (!armed) {
+            armed = true;
+            lastLine = now;
+            g_log("AISTEPREAL: armed - an AI step's whole 1/60 s units now follow its real time (first corrected step)");
+        } else if (now - lastLine >= 600000) {
+            lastLine = now;
+            g_log("AISTEPREAL: %ld AI steps counted in real time so far", n);
+        }
+        last = n;
+    }
+}
+
 }  // namespace
 
 bool Installed() { return g_installed; }
@@ -178,6 +225,7 @@ void Start(const StartInfo& info) {
     }
     if (!info.knownBuild) {
         g_log("AITIMER120: not installed (v2.02 only)");
+        PSkip_UnknownBuild("EngineFix", "AiTimer120", "AiTimer120");  // #169438
         return;
     }
     const uintptr_t b = info.base;
@@ -203,6 +251,7 @@ void Start(const StartInfo& info) {
     }
     if (!ok) {
         g_log("AITIMER120: not installed (AI step / timer code bytes differ - another patch or build)");
+        PSkip_Off("EngineFix", "AITIMER120", "AiTimer120");  // #163749
         return;
     }
     const DWORD tls = TlsAlloc();
@@ -220,7 +269,29 @@ void Start(const StartInfo& info) {
         g_log("AITIMER120: not installed (no executable page within 2 GB of the image)");
         return;
     }
-    const auto L = aitimer120_thunk::Build(g_page, b + Grva(kModeGlobal), b + Grva(kFpsGlobal), getFps, step, slotOff);
+    // AiStepReal ([General] AiStepReal = 1): needs its own slot and the three truncation sites byte-verified
+    const int realIni = (int)GetPrivateProfileIntW(L"General", L"AiStepReal", 1, info.iniPath);
+    int real = realIni;
+    const uint8_t* const kIntBytes[3] = {kIntA, kIntB, kIntC};
+    const size_t kIntLen[3] = {sizeof kIntA, sizeof kIntB, sizeof kIntC};
+    for (int i = 0; real && i < 3; ++i)
+        if (memcmp((const void*)(b + Grva(kIntSite[i])), kIntBytes[i], kIntLen[i]) != 0) {
+            g_log("AISTEPREAL: not installed (AI step truncation site +%X bytes differ)", kIntSite[i]);
+            PSkip_Off("EngineFix", "AISTEPREAL", "AiStepReal");  // #163749
+            real = 0;
+        }
+    DWORD tlsInt = TLS_OUT_OF_INDEXES;
+    uint32_t intOff = 0;
+    if (real) {
+        tlsInt = TlsAlloc();
+        intOff = aitimer120_thunk::SlotOffset(tlsInt);
+        if (!intOff) {
+            if (tlsInt != TLS_OUT_OF_INDEXES) TlsFree(tlsInt);
+            g_log("AISTEPREAL: not installed (no second thread-local slot below 64)");
+            real = 0;
+        }
+    }
+    const auto L = aitimer120_thunk::Build(g_page, b + Grva(kModeGlobal), b + Grva(kFpsGlobal), getFps, step, slotOff, intOff);
     if (!L.ok) {
         g_log("AITIMER120: not installed (thunk build failed)");
         return;
@@ -246,6 +317,53 @@ void Start(const StartInfo& info) {
     }
     g_installed = timers > 0;
     if (HANDLE h = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr)) CloseHandle(h);
+    // AiStepReal: route the step through AiStepReal first (it writes the step-int slot), then the truncation sites read it.
+    // A step already in flight on another thread has an empty slot and keeps the game's truncation for that one step.
+    // The Gated / Every thunks reach AiStepReal through the Real thunk, which keeps r9 (live in the game's AI step across
+    // the getter call) intact around the C++ call; Real's unwind data must be registered first.
+    if (real && L.intA) {
+        g_realFn = {(DWORD)L.real, (DWORD)L.realEnd, (DWORD)L.realUnwind};
+        if (!RtlAddFunctionTable(&g_realFn, 1, (DWORD64)g_page)) {
+            g_log("AISTEPREAL: not installed (step thunk unwind registration failed)");
+            real = 0;
+        }
+    }
+    if (real && L.intA) {
+        g_origStep = (StepFn)step;
+        g_intervalSlot = slotOff;
+        g_intSlot = intOff;
+        const uintptr_t fn = (uintptr_t)&AiStepReal;
+        memcpy(g_page + aitimer120_thunk::kPReal, &fn, 8);
+        FlushInstructionCache(GetCurrentProcess(), g_page, aitimer120_thunk::kEnd);
+        InterlockedExchange64((volatile LONG64*)(g_page + aitimer120_thunk::kPStep), (LONG64)(uintptr_t)(g_page + L.real));
+        const size_t at[3] = {L.intA, L.intB, L.intC};
+        int sites = 0;
+        for (int i = 0; i < 3; ++i) {
+            const uintptr_t site = b + Grva(kIntSite[i]);
+            bool ok2;
+            if (i < 2) {
+                ok2 = Retarget(site, (uintptr_t)(g_page + at[i]));  // 5-byte cvttss2si -> call
+            } else {
+                const intptr_t d = (intptr_t)(g_page + at[i]) - (intptr_t)(site + 5);
+                uint8_t nb[6] = {0xE8, 0, 0, 0, 0, 0x90};  // call IntC ; nop (over cvttss2si esi,xmm1 + test eax,eax)
+                const int32_t rel = (int32_t)d;
+                memcpy(nb + 1, &rel, 4);
+                ok2 = d >= INT32_MIN && d <= INT32_MAX && (PatchAtomic((uint8_t*)site, nb, 6) || PatchSpin((uint8_t*)site, nb, 6));
+            }
+            if (ok2)
+                ++sites;
+            else
+                g_log("AISTEPREAL: site +%X write failed - that truncation stays stock", kIntSite[i]);
+        }
+        if (HANDLE h = CreateThread(nullptr, 0, WatchReal, nullptr, 0, nullptr)) CloseHandle(h);
+        g_log("AISTEPREAL: installed - [General] AiStepReal = 1, %d/3 AI step truncation sites (+27CCB7, +273317, +2757C2) "
+              "use the step's real whole 1/60 s units with the fraction carried per character; 120-mode half-rate step = "
+              "2 x [char+8E8h] (2 frames); integer AI timers (attack timer C+F9C, C+FA8..1018, C+18D0) run in real time at "
+              "any fps and frame pacing",
+              sites);
+    } else if (realIni == 0) {
+        g_log("AISTEPREAL: off - AI integer timers stock (count fps/2 per second at the 120 fps cap)");
+    }
     g_log("AITIMER120: installed - [General] AiTimer120 = %d, %d/6 AI timer sites (act-set recast +27487D, +27463B, +27D057, "
           "+27D0A7, +27D0EE, +27D5FC) count the real time of each character's AI step (half-rate step at the 120 fps cap = "
           "2 frames), interval cleared at AI step exit +27EC26; 30/60 caps unchanged",

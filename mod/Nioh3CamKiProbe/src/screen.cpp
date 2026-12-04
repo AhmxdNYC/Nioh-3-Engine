@@ -7,6 +7,7 @@
 #include "gamerva.h"
 #include "logic.h"
 #include "rt.h"
+#include "../../shared/pattern_skip.h"  // #163749
 
 static const uintptr_t kMenuOpenA = 0x5A37D4;  /* UI screen open: [0x45C84A8+0x170] vfunc 0x100 && vfunc 0x48 */
 static const uintptr_t kMenuOpenB = 0xD63C0;   /* UI screen open: vfunc 8 of [0x4758BA0] */
@@ -59,10 +60,10 @@ static void ShrineInit(uint64_t base, uint64_t fa) {
     uint32_t id = 0;
     const uint64_t f = base + Grva(kMenuShrineMake);
     g_shrineSt = 0;
-    if (!Rd((uintptr_t)f, b, sizeof b) || !ShrineIdFromCode(b, f, &g, &id)) { Log("shrine menu signal: factory code not recognised, shrine keeps the camera offsets"); return; }
+    if (!Rd((uintptr_t)f, b, sizeof b) || !ShrineIdFromCode(b, f, &g, &id)) { Log("shrine menu signal: factory code not recognised, shrine keeps the camera offsets"); PSkip_Off("CamKiProbe", "shrine menu signal", nullptr); return; }  // #163749
     if (!Rd((uintptr_t)(fa + 9), &disp, sizeof disp)) return;
     ga = fa + 13 + (int64_t)disp;
-    if (g != ga) { Log("shrine menu signal: menu manager differs (+%llX vs +%llX), off", (unsigned long long)(g - base), (unsigned long long)(ga - base)); return; }
+    if (g != ga) { Log("shrine menu signal: menu manager differs (+%llX vs +%llX), off", (unsigned long long)(g - base), (unsigned long long)(ga - base)); PSkip_Off("CamKiProbe", "shrine menu signal", nullptr); return; }  // #163749
     g_menuMgrG = g;
     g_shrineId = id;
     g_shrineSt = 1;
@@ -121,6 +122,7 @@ void PollScreen(uint64_t base) {
         } else if (Player(base, &actor, pos)) {
             g_menuBytesOk = 0;
             Log("game screen signal bytes differ, camera stays on in menus");
+            PSkip_Off("CamKiProbe", "game screen signal", nullptr);  // #163749
         } else {
             return;
         }

@@ -16,6 +16,7 @@
 
 #include "fnprobe_core.h"
 #include "mlprobe.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 namespace mlprobe {
 namespace {
@@ -456,6 +457,7 @@ bool Start(const StartInfo& info) {
     if (GetPrivateProfileIntW(L"Profiler", L"MeshletProbe", 0, info.iniPath) == 0) return false;
     if (!info.knownBuild) {
         g_log("MLPC: refused (unknown build; the recorder RVAs and MeshletSys offsets are v2.02)");
+        PSkip_UnknownBuild("EngineFix", "MeshletProbe", "MeshletProbe");  // #169438
         return false;
     }
     const auto* dos = (const IMAGE_DOS_HEADER*)g_base;
@@ -476,6 +478,9 @@ bool Start(const StartInfo& info) {
         uint8_t* p = (uint8_t*)(g_base + Grva(s.rva));
         if (memcmp(p, kProl, 5) != 0) {
             bl += (size_t)_snprintf_s(bad + bl, sizeof bad - bl, _TRUNCATE, " %X(%s)", s.rva, p[0] == 0xE9 ? "already hooked" : "bytes");
+            char f[48];  // #163749: this recorder prologue stays unhooked
+            snprintf(f, sizeof f, "MLPC site %X", s.rva);
+            PSkip_Off("EngineFix", f, "MeshletProbe");
             continue;
         }
         uint8_t* t = thunks + used;

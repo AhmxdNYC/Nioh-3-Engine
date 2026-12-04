@@ -10,6 +10,7 @@
 
 #include "autocont.h"
 #include "autocont_thunk.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 namespace autocont {
 namespace {
@@ -136,6 +137,7 @@ volatile uint8_t* Start(const StartInfo& info) {
         memcmp((const void*)(info.base + Grva(kCheck)), kCheckBytes, sizeof(kCheckBytes)) != 0 ||
         memcmp((const void*)(info.base + Grva(kTick)), kTickBytes, sizeof(kTickBytes)) != 0) {
         g_log("AutoContinue: not installed (tip page code bytes differ - another patch or build)");
+        PSkip_Off("EngineFix", "AutoContinue", "AutoContinueLoad");  // #163749
         return nullptr;
     }
     const auto* dos = (const IMAGE_DOS_HEADER*)info.base;

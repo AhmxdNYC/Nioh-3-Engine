@@ -11,6 +11,7 @@
 #include <cstring>
 
 #include "drawprep.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 extern "C" {
 void caveDq();
@@ -225,7 +226,7 @@ void StatusLine(char* buf, unsigned n) {
 void Start(const StartInfo& info) {
     g_log = info.log;
     if (!g_log || !info.iniPath || !info.base) return;
-    const int dq = Key(L"Patches", L"DQ", 0, info.iniPath), pf = Key(L"Patches", L"P1E7", 0, info.iniPath);
+    const int dq = Key(L"Patches", L"DQ", 0, info.iniPath), pf = Key(L"Patches", L"P1E7", 1, info.iniPath);  // #170566 default 1 (human #170564)
     const int w1b = Key(L"Patches", L"W1B", 0, info.iniPath), rpa = Key(L"Patches", L"RPA", 0, info.iniPath);
     int us = Key(L"Tuning", L"DQ_QuantumUs", 200, info.iniPath);
     if (us < 50) us = 50;
@@ -240,21 +241,25 @@ void Start(const StartInfo& info) {
         else if (!Same(b, kW1bSite, kW1bOrig, sizeof(kW1bOrig))) wantW1b = false;
         if (!wantW1b || Fnv1a(b, kW1bHeadRva, kW1bHeadLen) != kW1bHeadFnv || Fnv1a(b, kW1bTailRva, kW1bTailLen) != kW1bTailFnv) {
             g_log("W1B: glyph padding clear 61B1C differs from v2.02 (another mod?) - skipped");
+            PSkip_Off("EngineFix", "W1B", "W1B");  // #163749
             wantW1b = false;
         }
     }
     if (wantRpa && (!Same(b, kRpaSite, kRpaOrig, sizeof(kRpaOrig)) || Fnv1a(b, kRpaCodeRva, kRpaCodeLen) != kRpaCodeFnv)) {
         g_log("RPA: RenderParamsAssign 2477D4..24ECE9 differs from v2.02 (another mod or a probe?) - skipped");
+        PSkip_Off("EngineFix", "RPA", "RPA");  // #163749
         wantRpa = false;
     }
     if (wantDq && !(Same(b, kDqSite, kDqOrig, sizeof(kDqOrig)) && Same(b, kDqXmm6Rva, kDqXmm6, sizeof(kDqXmm6)) &&
                     Same(b, kDqLoop, kDqHead, sizeof(kDqHead)) && Same(b, kDqBodyRva, kDqBody, sizeof(kDqBody)) &&
                     Same(b, kDqExit, kDqTail, sizeof(kDqTail)))) {
         g_log("DQ: main-loop retry spin (1A74BD0..1A74C4F) differs from v2.02 (another mod?) - skipped");
+        PSkip_Off("EngineFix", "DQ", "DQ");  // #163749
         wantDq = false;
     }
     if (wantPf && !Same(b, kPfLoopRva, kPfLoop, sizeof(kPfLoop))) {
         g_log("P1E7: texture loop of 1E7050 (1E72C0..1E732E) differs from v2.02 (another mod?) - skipped");
+        PSkip_Off("EngineFix", "P1E7", "P1E7");  // #163749
         wantPf = false;
     }
     if (!wantDq && !wantPf && !wantW1b && !wantRpa) return;

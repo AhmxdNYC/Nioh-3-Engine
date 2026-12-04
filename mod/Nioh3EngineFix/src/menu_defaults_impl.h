@@ -51,7 +51,8 @@ void ResetLegacyDefault(int id,const char* text) {
     else switch(id) {
     case kVrr:case kHitStop:case kW3:case kW3Mode:case kL1:case kF1:case kWk:
         if(Available(id))SetLiveBool(id,raw==1);break;
-    case kR1:if(Available(id))*g_host.r1Timeout=atoi(shipped_defaults::Get("Patches","R1","0"))==1?raw:0;break;
+    case kR1:if(Available(id)){const int on=raw<0?(g_host.wine?1:0):raw==1;g_r1Auto=raw<0;g_r1AutoOn=on;
+        *g_host.r1Timeout=on?(g_host.r1Default?g_host.r1Default:2u):0u;}break;
     case kFps:o.fpsCounter=raw;break;case kFrameTime:o.frameTime=raw;break;case kSpeed:o.speed=raw;break;
     case kPos:o.pos=!strcmp(text,"TopRight")?1:!strcmp(text,"BottomLeft")?2:!strcmp(text,"BottomRight")?3:0;break;
     case kScale:o.scale=(float)atof(text);break;
@@ -59,7 +60,8 @@ void ResetLegacyDefault(int id,const char* text) {
     case kHint:g_cfg.pauseHint=raw;break;case kFreeze:g_cfg.freezeGame=raw;break;
     case kAutoCont:if(Available(id))*g_host.autoContinue=(uint8_t)raw;break;
     case kWorkerCap:g_bootWorkerCap=raw;break;case kP12:g_bootP12=raw;break;
-    case kL1Wine:g_bootL1Wine=raw;break;case kFgWine:g_bootFgWine=raw;break;case kFgQueue:g_bootFgQueue=raw;break;
+    case kL1Wine:g_l1WineAuto=raw<0;g_bootL1Wine=g_l1WineAutoVal=raw<0?(g_host.wine?1:0):raw;break;
+    case kFgWine:g_fgWineAuto=raw<0;g_bootFgWine=g_fgWineAutoVal=raw<0?(g_host.wine?1:0):raw;break;case kFgQueue:g_bootFgQueue=raw;break;
     case kLat:o.maxLatencyAuto=raw<0;o.maxLatency=raw<0?(g_host.wine?1:0):raw;g_latBoot=o.maxLatency;break;
     case kGpu:if(Available(id))gpuopt::SetBatching(raw==1);break;
     case kGR2a:case kGR2b:case kGR1:if(Available(id))gpuopt::SetRewrite(id-kGR2a,raw==1);break;

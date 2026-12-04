@@ -10,6 +10,7 @@
 #include <algorithm>
 #include "savefiles.h"
 #include "savelib.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 #include <atomic>
 namespace savefiles {
 namespace {
@@ -107,7 +108,9 @@ void Configure(uint8_t* b,bool k,const wchar_t* ini,void (*log)(const char*,...)
  // Byte check the game's exact top-mode predicate; never invoke it or patch it.
  static const unsigned char bytes[]={0x48,0x8b,0x15,0xe9,0x41,0x68,0x04,0x33,0xc0,0x48,0x85,0xd2,0x74,0x1c,0x4c,0x8b,0x42,0x08,0x4c,0x39,0x02,0x74,0x13,0x49,0x8b,0x50,0xf8,0x48,0x85,0xd2,0x74,0x0a,0x48,0x8b,0x01,0x48,0x39,0x42,0x08,0x0f,0x94,0xc0,0xc3};
  unsigned char found[sizeof bytes]{};SIZE_T n=0;
+ const bool wasKnown=known&&base;  // #163749
  if(!known||!base||!ReadProcessMemory(GetCurrentProcess(),base+Grva(0x85960),found,sizeof found,&n)||n!=sizeof found||memcmp(found,bytes,sizeof bytes))known=false;
+ if(wasKnown&&!known&&(enabled||probe))PSkip_Off("EngineFix","SaveFiles top-mode check",nullptr);  // #163749: bytes differ -> title gate stays closed
  allowed=false;gate={};polled=0;
  snprintf(note,sizeof note,"%s: choose a slot, then queue and quit normally.",realRoot?"Full-root backup required":"Copy-only test");
  if(logfn)logfn("SaveFiles: title candidate promoted; Enabled=%d RealRoot=%d; 1000ms stable + fresh action reads",enabled,realRoot);

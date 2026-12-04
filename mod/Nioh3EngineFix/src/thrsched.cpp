@@ -17,6 +17,7 @@
 
 #include "thrsched.h"
 #include "gamerva.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 namespace thrsched {
 namespace {
@@ -1036,6 +1037,7 @@ bool FpwInstall() {
     const uint32_t rPf = Grva(kFpwPollFn), rPs = Grva(kFpwPollSite), rLf = Grva(kFpwLoadFn), rLs = Grva(kFpwLoadSite);
     if (!rPf || !rPs || !rLf || !rLs) {
         TLOG("FPW: not installed (loader poll loop not found on this build)");
+        PSkip_Off("EngineFix", "FPW", "FileLoadPoll");  // #163749 (also PollFix)
         return false;
     }
     uint8_t* pf = (uint8_t*)(g_base + Grva(kFpwPollFn));
@@ -1060,6 +1062,7 @@ bool FpwInstall() {
     }
     if (!ok) {
         TLOG("FPW: not installed (loader poll loop bytes differ - another patch or build)");
+        PSkip_Off("EngineFix", "FPW", "FileLoadPoll");  // #163749 (also PollFix)
         return false;
     }
     g_fpwPage = FpwAllocNear(g_base, g_imgEnd, 4096);

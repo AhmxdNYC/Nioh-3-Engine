@@ -217,6 +217,13 @@ void Fail(int i, const char* fmt, const char* nm) {
     g_res[i].why = g_why[i].c_str();
 }
 
+// #163749: any other miss that leaves the site unresolved (its group off): the same one Report line as the n==0 path
+void SiteOff(const sites::Def& d) {
+    char f[128];
+    snprintf(f, sizeof f, "%s (site %s)", d.group, d.name);
+    PSkip_Off("BossRematch", f, d.group);
+}
+
 bool HeadHooked(uintptr_t p, size_t head) {  // E9 rel32 + NOPs over the head (another module's entry hook)
     uint8_t b[16] = {};
     if (head < 5 || head > 16 || !Copy(b, p, head) || b[0] != 0xE9) return false;
@@ -233,12 +240,13 @@ void ResolveOne(int i) {
         if (g_nativeWhy) {
             g_why[i] = g_nativeWhy;
             r.why = g_why[i].c_str();
+            PSkip_Off("BossRematch", g_nativeWhy, nullptr);  // #163749: one line for every native site (text dedup), not one per site
             return;
         }
         auto it = g_natives.find(d.native);
-        if (it == g_natives.end()) return Fail(i, "native %s not in the table", d.native);
+        if (it == g_natives.end()) return SiteOff(d), Fail(i, "native %s not in the table", d.native);  // #163749
         uint8_t cur[16] = {};
-        if (!Copy(cur, it->second, pt.b.size())) return Fail(i, "native %s unreadable", d.native);
+        if (!Copy(cur, it->second, pt.b.size())) return SiteOff(d), Fail(i, "native %s unreadable", d.native);  // #163749
         if (MatchAt(cur, pt)) {
             r.addr = it->second;
             return;
@@ -248,6 +256,7 @@ void ResolveOne(int i) {
             r.hookedByOther = true;
             return;
         }
+        SiteOff(d);  // #163749
         return Fail(i, "head bytes of %s differ (game patch: re-derive)", d.native);
     }
     uintptr_t at = 0;
@@ -272,17 +281,18 @@ void ResolveOne(int i) {
             PSkip_NoteGroup(f, d.group);
             return Fail(i, "pattern not found: %s", d.name);
         }
-        if (n >= 2) return Fail(i, "pattern matches twice: %s", d.name);
-        if (n < 0) return Fail(i, "pattern scan failed: %s", d.name);
+        if (n >= 2) return SiteOff(d), Fail(i, "pattern matches twice: %s", d.name);  // #163749
+        if (n < 0) return SiteOff(d), Fail(i, "pattern scan failed: %s", d.name);    // #163749
         at = hit;
     }
     const uintptr_t site = at + d.offset;
     if (d.kind == sites::kGlobal) {
         int32_t disp = 0;
-        if (!Rd(site + d.dispOff, disp)) return Fail(i, "anchor unreadable: %s", d.name);
+        if (!Rd(site + d.dispOff, disp)) return SiteOff(d), Fail(i, "anchor unreadable: %s", d.name);  // #163749
         r.addr = (uintptr_t)((int64_t)site + d.insnLen + disp + d.addend);
         if (!InImg(r.addr)) {
             r.addr = 0;
+            SiteOff(d);  // #163749
             return Fail(i, "global outside the image: %s", d.name);
         }
         return;

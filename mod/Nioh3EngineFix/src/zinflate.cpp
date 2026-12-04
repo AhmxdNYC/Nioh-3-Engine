@@ -12,6 +12,7 @@
 #include "gamerva.h"
 #include "zinflate.h"
 #include "../third_party/libdeflate/libdeflate.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 namespace zinfl {
 namespace {
@@ -170,14 +171,18 @@ bool Start(const StartInfo& info) {
     if (!g_mode || !g_log || !g_base) return false;
     if (!info.knownBuild) {
         g_log("Inflate: refused (unknown build; the wrapper contract is proven on v2.02 only)");
+        PSkip_UnknownBuild("EngineFix", "Inflate", "Inflate");  // #169438
         g_mode = 0;
         return false;
     }
     const bool a = BodyOk(kWrapA), c = BodyOk(kWrapC) && BodyOk(kSumC);
     g_repl[0] = a;
     g_repl[2] = c;
-    if (!a || !c)
+    if (!a || !c) {
         g_log("Inflate: wrapper bytes differ, left to the game:%s%s", a ? "" : " 420654", c ? "" : " A09A40 (or checksum A347D8)");
+        if (!a) PSkip_Off("EngineFix", "Inflate wrapper 420654", "Inflate");  // #163749
+        if (!c) PSkip_Off("EngineFix", "Inflate wrapper A09A40", "Inflate");  // #163749
+    }
     if (!a && !c) {
         g_mode = 0;
         return false;

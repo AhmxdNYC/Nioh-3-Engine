@@ -26,6 +26,7 @@
 #include "addon.h"
 #include "../../shared/soul_core_api.h"  // TASK #136197
 #include "gamerva.h"
+#include "../../shared/pattern_skip.h"  // #163749: byte-guard misses -> one Report line
 #include "native_entry_gates_gen.h"
 #include "native_entry_waves_gen.h"
 #include "boss_realm_gen.h"  // TASK #163556: catalogue row -> a boss of it has a Dark Realm (tools/bossai/gen_boss_realm.py)
@@ -749,6 +750,7 @@ bool ResolveWarp(const char** why) {
     if (!a || !b || !Copy(e, a + 0xB, 1) || !Copy(e + 1, a + 0x4A, 1) || !Copy(e + 2, b + 7, 1) || !Copy(e + 3, b + 0x33, 1) ||
         !Copy(e + 4, b + 0x48, 1) || e[0] != 0xE8 || e[1] != 0xE8 || e[2] != 0xE8 || e[3] != 0xE8 || e[4] != 0xE8) {
         *why = "Player::SetPos tail calls not where expected";
+        PSkip_Off("BossRematch", "Rematch WARP (Player::SetPos tail guard)", "FightNowWarp");  // #163749
         return false;
     }
     F_SETPOSYAW = Rel32(a + 0xB, 1, 5);
@@ -762,10 +764,12 @@ bool ResolveWarp(const char** why) {
     for (uintptr_t f : {F_SETPOSYAW, F_ACTORSYNC, F_POSNOTIFY, F_SCENEPOS, F_STAGEPATH, G_SCENE})
         if (f < lo || f >= hi) {
             *why = "a Player::SetPos call target is outside the image";
+            PSkip_Off("BossRematch", "Rematch WARP (Player::SetPos tail guard)", "FightNowWarp");  // #163749
             return false;
         }
     if (am != G_CH) {
         *why = "Player::SetPos actor manager differs from g:CharMgr";
+        PSkip_Off("BossRematch", "Rematch WARP (Player::SetPos tail guard)", "FightNowWarp");  // #163749
         return false;
     }
     return true;
@@ -783,10 +787,12 @@ bool ResolveSpawn(const char** why) {
     // 3B271C (pos) starts 0xA bytes before its +48h read, 3B2678 (yaw) 0xD bytes before its +4Ch read (sites_gen.h windows)
     if (Rel32(pf, 1, 5) != F_WPFIND || Rel32(pf + 0x18, 1, 5) != pos - 0xA || Rel32(pf + 0x2B, 1, 5) != yaw - 0xD) {
         *why = "the player placement does not call WarpPointFind / the record pos / yaw getters";
+        PSkip_Off("BossRematch", "Rematch SPAWN (player placement guard)", "FightNowSpawn");  // #163749
         return false;
     }
     if (Rel32(cam + 0xE, 1, 5) != F_WPFIND || Rel32(pr, 3, 7) != G_MS || Rel32(cam, 3, 7) != G_MS) {
         *why = "the placement / arrival camera do not read the retry point of g:MissionMgr";
+        PSkip_Off("BossRematch", "Rematch SPAWN (player placement guard)", "FightNowSpawn");  // #163749
         return false;
     }
     return true;
@@ -1895,6 +1901,8 @@ void ExecScrollGive() {
 int ScrollDrawByte(uint32_t seed) {
     // #158477: both draw functions are pattern-resolved (Grva), so no build-pinned check of F_EMAKIREQ is needed
     const uint64_t tierFn = g_img.base + Grva(0x102BB60), byteFn = g_img.base + Grva(0x102B840);
+    static bool noted = false;  // #163749: called per seed - one note per process; release line below kept verbatim (test_catalog)
+    if ((!F_EMAKIREQ || tierFn == g_img.base || byteFn == g_img.base) && !noted) { noted = true; PSkip_Off("BossRematch", "Rematch scroll seed draw (emaki draw patterns)", nullptr); }
     if (!F_EMAKIREQ || tierFn == g_img.base || byteFn == g_img.base) return -2;  // a pattern not found on this build: draw nothing
     __try {
         const uint8_t tier = ((uint8_t (*)(uint64_t, uint32_t))tierFn)(0, seed);
@@ -4848,6 +4856,7 @@ bool Prepare() {
     }
     g_coverReadOk=CoverAnchors();
     Log("Rematch: transition readiness anchors %s",g_coverReadOk?"matched":"unavailable");
+    if(!g_coverReadOk)PSkip_Off("BossRematch","Rematch transition readiness anchors (loading cover)",nullptr);  // #163749
     G_DATA = Site("g:DataDb");
     G_CLEAR = Site("g:ClearDb");
     G_MS = Site("g:MissionMgr");
@@ -4892,6 +4901,7 @@ bool Prepare() {
             uint8_t b[5] = {};
             if (!Copy(b, (uint64_t)p, 5) || b[0] != 0xE8) {
                 Log("Rematch: resume hold did not install %s (call site +%X is not a call)", name, rva);
+                char f[96]; snprintf(f, sizeof f, "Rematch resume hold %s (call guard)", name); PSkip_Off("BossRematch", f, nullptr);  // #163749
                 return;
             }
             int32_t rel = 0;
@@ -4900,6 +4910,7 @@ bool Prepare() {
             if (dest != g_img.base + callee) {
                 Log("Rematch: resume hold did not install %s (call +%X target is +%llX)", name, rva,
                     (unsigned long long)(dest - g_img.base));
+                char f[96]; snprintf(f, sizeof f, "Rematch resume hold %s (call guard)", name); PSkip_Off("BossRematch", f, nullptr);  // #163749
                 return;
             }
             const char* why = nullptr;
@@ -4919,6 +4930,7 @@ bool Prepare() {
         if (autosave != (uint8_t*)g_img.base && Copy(head, (uint64_t)autosave, 4) && head[0] == 0x48 && head[1] == 0x83 && head[2] == 0xEC && head[3] == 0x28)
             g_autoSave = (AutosaveFn)autosave;
         else Log("Rematch: resume hold has no autosave (prologue mismatch at +5B635C)");
+        if (!g_autoSave) PSkip_Off("BossRematch", "Rematch resume hold autosave (5B635C prologue)", nullptr);  // #163749
         if (!g_saveWrite || !g_backupWrite) Log("Rematch: resume hold is incomplete (a save writer was not hooked)");
         else Log("Rematch: resume hold on. A trip save waits until the resume mission is home");
     }
@@ -6527,6 +6539,23 @@ void Command(const char* line, char* reply, size_t n) {
                  "placements=[%s] last=%s",
                  g_state.load(), g_activeRow.load() >= 0 ? g_rows[(size_t)g_activeRow.load()].id : "-", fight::g_fights, fight::g_active, s.emaki,
                  s.st[2], s.player, s.ms14, s.ms28, FnName(g_fn.load()), g_warps, g_loadMs.load(), g_sp.last, pok ? pp[0] : 0.f, pok ? pp[1] : 0.f, pok ? pp[2] : 0.f, gate ? gate : "ok", pl, last);
+        return;
+    }
+    if (!strcmp(cmd, "bossstance")) {  // ops #167237 (human #167221): bossstance idle|fight|status [slot A-D|0-3] = the Training 'Boss stance' row (BossStanceSet) for harnesses
+        int slot = 0;
+        char c0[32] = "", c1[16] = "", c2[8] = "";
+        sscanf_s(line, "%31s %15s %7s", c0, (unsigned)sizeof(c0), c1, (unsigned)sizeof(c1), c2, (unsigned)sizeof(c2));
+        if (c2[0] >= 'A' && c2[0] <= 'D') slot = c2[0] - 'A'; else if (c2[0] >= 'a' && c2[0] <= 'd') slot = c2[0] - 'a'; else if (c2[0] >= '0' && c2[0] <= '3') slot = c2[0] - '0';
+        const bool idle = !strncmp(arg, "idle", 4), fightArg = !strncmp(arg, "fight", 5);
+        const int st = SlotStance(slot);
+        if (st == -3) { snprintf(reply, n, "error bossstance: Nioh3Training.asi has no per-boss stance export"); return; }
+        if (!idle && !fightArg) { snprintf(reply, n, "bossstance slot=%c stance=%d (%s)", 'A' + slot, st, StanceName(st)); return; }
+        if (st == -2) { snprintf(reply, n, "error bossstance: boss %c not active", 'A' + slot); return; }
+        using Fn = int (*)(int, int);
+        const auto f = (Fn)TrainingExport("Nioh3Training_SetSlotStance");
+        const int rc = f ? f(slot, idle ? 1 : 0) : 0;
+        Log("Rematch: pipe Boss %c BossStance=%s (rc %d)", 'A' + slot, idle ? "idle" : "fight", rc);
+        snprintf(reply, n, rc ? "bossstance slot=%c BossStance=%s rc=%d" : "error bossstance slot=%c BossStance=%s rc=%d (no live boss)", 'A' + slot, idle ? "idle" : "fight", rc);
         return;
     }
 #if BR_SOULCORE

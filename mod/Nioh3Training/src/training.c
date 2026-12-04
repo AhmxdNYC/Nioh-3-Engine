@@ -501,7 +501,7 @@ static __attribute__((noinline)) uint8_t h_cond(uint64_t comp, uint32_t cond) {
 static int HookDeathBlowCond(void) {
     uint8_t* site = (uint8_t*)(B + Grva(0x787004));
     static const uint8_t pre[8] = {0xBA, 0x27, 0x00, 0x00, 0x00, 0x48, 0x8B, 0xCF}, post[4] = {0x84, 0xC0, 0x74, 0x4B};
-    if (memcmp(site - 8, pre, 8) || site[0] != 0xE8 || memcmp(site + 5, post, 4) || memcmp((void*)(B + Grva(0x787219)), "\x84\xDB\x75\x08", 4)) { Log("DEATHBLOW hook 787004: bytes mismatch, DeathBlowRequired=0 falls back to the native kill only"); return 0; }
+    if (memcmp(site - 8, pre, 8) || site[0] != 0xE8 || memcmp(site + 5, post, 4) || memcmp((void*)(B + Grva(0x787219)), "\x84\xDB\x75\x08", 4)) { Log("DEATHBLOW hook 787004: bytes mismatch, DeathBlowRequired=0 falls back to the native kill only"); PSkip_Off("Training", "DEATHBLOW hook 787004", "DeathBlowRequired");  /* #163749 */ return 0; }
     uintptr_t prev = (uintptr_t)(site + 5) + *(int32_t*)(site + 1);
     uint8_t* stub = 0;
     for (uintptr_t a = ((uintptr_t)site - 0x70000000) & ~0xFFFFull; a < (uintptr_t)site + 0x70000000 && !stub; a += 0x10000)
@@ -518,7 +518,7 @@ static int HookDeathBlowCond(void) {
     {   const uint8_t* t = (const uint8_t*)(B + Grva(0x78714B));
         g_db_stub3 = !memcmp((void*)(B + Grva(0x78700D)), "\x48\x8B\x07\xBA\x01\x00\x00\x00", 8) && !memcmp((void*)(B + Grva(0x7870E4)), "\x41\xBE\x08\x03\x00\x00", 6) &&
                      t[0] == 0xE8 && (uintptr_t)(t + 5) + *(int32_t*)(t + 1) == B + Grva(0x2086D4);
-        Log("DEATHBLOW hook 787004: HP-floor stagger path (KiBreakHp0Stagger) %s", g_db_stub3 ? "available" : "OFF (bytes differ)"); }
+        Log("DEATHBLOW hook 787004: HP-floor stagger path (KiBreakHp0Stagger) %s", g_db_stub3 ? "available" : "OFF (bytes differ)"); if (!g_db_stub3) PSkip_Off("Training", "DEATHBLOW HP-floor stagger path 787004", "KiBreakHp0Stagger");  /* #163749 */ }
     FlushInstructionCache(GetCurrentProcess(), stub, sizeof code);
     o_cond = (CondFn)prev;
     int32_t rel = (int32_t)((intptr_t)stub - (intptr_t)(site + 5));
@@ -2774,7 +2774,7 @@ static int CellCapSet(int n) {  // returns 1 when both imm8 now hold n
     static const uint8_t a0[] = {0x83, 0xF8}, a1[] = {0x0F, 0x8D, 0x3D, 0x01, 0x00, 0x00}, b0[] = {0x48, 0x83, 0xBB, 0x48, 0x1B, 0x00, 0x00}, b1[] = {0x0F, 0x83, 0x2F, 0x01, 0x00, 0x00};
     uint8_t* pa = (uint8_t*)(B + Grva(0x31E0B2)); uint8_t* pb = (uint8_t*)(B + Grva(0x31E0BB));
     if (n < 1 || n > 0x7F) return 0;
-    if (memcmp(pa, a0, 2) || memcmp(pa + 3, a1, 6) || memcmp(pb, b0, 7) || memcmp(pb + 8, b1, 6)) { Log("XSTREAM cell cap: bytes at 31E0B2/31E0BB differ (game version?), not patched"); return 0; }
+    if (memcmp(pa, a0, 2) || memcmp(pa + 3, a1, 6) || memcmp(pb, b0, 7) || memcmp(pb + 8, b1, 6)) { Log("XSTREAM cell cap: bytes at 31E0B2/31E0BB differ (game version?), not patched"); PSkip_Off("Training", "XSTREAM cell cap 31E0B2/31E0BB", "CrossWorldCellLoads");  /* #163749 */ return 0; }
     if (pa[2] == n && pb[7] == n) return 1;
     DWORD old; if (!VirtualProtect(pa, 0x18, PAGE_EXECUTE_READWRITE, &old)) return 0;
     pa[2] = (uint8_t)n; pb[7] = (uint8_t)n;  // single-byte stores: the game thread sees the old or the new immediate, never a torn instruction
@@ -2900,7 +2900,7 @@ static __attribute__((noinline)) int PsHook(void) {  // installs the D90C0 retar
     uint8_t* site = (uint8_t*)(B + Grva(0xD90B6));
     __try {
         if (memcmp(site, pre, 16) || memcmp((void*)(B + Grva(0xD97E0)), ld3a, 8) || memcmp((void*)(B + Grva(0xD9EBF)), ld3b, 8) || memcmp((void*)(B + Grva(0xD91FA)), tgt, 7) || memcmp((void*)(B + Grva(0xD9EF2)), tgt, 7)) {
-            Log("PSKIP: bytes at D90B6/D97E0/D9EBF/D91FA/D9EF2 differ (game version or another patch), CrossWorldPlaceableSkip disabled"); return 0; }
+            Log("PSKIP: bytes at D90B6/D97E0/D9EBF/D91FA/D9EF2 differ (game version or another patch), CrossWorldPlaceableSkip disabled"); PSkip_Off("Training", "PSKIP D90B6", g_cfg_pskip ? "CrossWorldPlaceableSkip" : "NearArenaOnly");  /* #163749 */ return 0; }
     } __except (EXCEPTION_EXECUTE_HANDLER) { Log("PSKIP: site not readable, disabled"); return 0; }
     uint8_t* st = 0;
     for (uintptr_t a = ((uintptr_t)site - 0x70000000) & ~0xFFFFull; a < (uintptr_t)site + 0x70000000 && !st; a += 0x10000)
@@ -4243,10 +4243,22 @@ static int GateUse(void) {
 // #9664/#9670 [Return] ReturnGateOpenOnA (default 1): raw pad A (XInputGetState read directly from xinput1_4, not through the game's hooked IAT
 // slot, so the EngineFix mask does not hide it from us) near the gate opens our page. GateMenuOpen: EngineFix_MenuOpen (0 when the export is missing).
 static int g_cfg_gate_opena = 1;
+// #170153 with [StyleMeter] PadPollFast = 1 the gate's pad reads share one snapshot per pump tick (style_padpoll.h): connected slots
+// read once per tick, empty slots re-asked every 2 s. Old reads: 4 XInputGetState per call, each empty slot a device re-enumeration
+// (DeviceIoControl) on KIDSTaskScheduler0 every tick while the Return gate is up. 0 (default) = the old reads.
+#include "style_padpoll.h"
+static int g_cfg_sm_padfast;     // #169692 [StyleMeter] PadPollFast (read in style_meter_game.h)
+static volatile LONG g_ticks;    // ++ per pump tick (h_pump)
+static int GatePadSnapButtons(SmXgsFn xgs) {  // every answering pad's buttons OR'd, from this tick's snapshot
+    static SmPadPoll p; static int init; if (!init) { init = 1; SmPadPollInit(&p); }
+    SmPadPollTick(&p, (uint32_t)g_ticks, GetTickCount(), xgs);
+    uint16_t b; uint8_t lt, rt; SmPadOr(&p, &b, &lt, &rt); return b;
+}
 static int GatePadA(void) {
     typedef DWORD (WINAPI *XgsFn)(DWORD, void*); static XgsFn xgs; static int tried;
     if (!xgs && !tried) { tried = 1; HMODULE x = LoadLibraryA("xinput1_4.dll"); if (!x) x = LoadLibraryA("xinput1_3.dll"); xgs = x ? (XgsFn)GetProcAddress(x, "XInputGetState") : 0; }
     if (!xgs) return 0;
+    if (g_cfg_sm_padfast) return (GatePadSnapButtons((SmXgsFn)xgs) & 0x1000) != 0;
     for (DWORD i = 0; i < 4; ++i) { uint8_t st[16] = {0}; if (xgs(i, st) == 0 && (*(uint16_t*)(st + 4) & 0x1000)) return 1; }  // XINPUT_STATE: dwPacketNumber, Gamepad.wButtons; A = 0x1000
     return 0;
 }
@@ -4267,6 +4279,7 @@ static int GatePadButtons(void) {  // raw XInput (xinput1_4 directly, not the ga
     typedef DWORD (WINAPI *XgsFn)(DWORD, void*); static XgsFn xgs; static int tried;
     if (!xgs && !tried) { tried = 1; HMODULE x = LoadLibraryA("xinput1_4.dll"); if (!x) x = LoadLibraryA("xinput1_3.dll"); xgs = x ? (XgsFn)GetProcAddress(x, "XInputGetState") : 0; }
     if (!xgs) return 0;
+    if (g_cfg_sm_padfast) return GatePadSnapButtons((SmXgsFn)xgs);
     int b = 0; for (DWORD i = 0; i < 4; ++i) { uint8_t st[16] = {0}; if (xgs(i, st) == 0) b |= *(uint16_t*)(st + 4); }
     return b;
 }
@@ -4805,7 +4818,7 @@ static __attribute__((noinline)) uint8_t KiStyleHook(uint64_t charParam) {
 }
 static void HookGoldKi(void) {
     uint8_t* site = (uint8_t*)(B + Grva(0x1D220C1));
-    if (site[0] != 0xE8 || (uintptr_t)(site + 5) + *(int32_t*)(site + 1) != B + Grva(0x5D4434)) { Log("GOLDKI: call site 1D220C1 is not 'call 5D4434', not hooked"); return; }
+    if (site[0] != 0xE8 || (uintptr_t)(site + 5) + *(int32_t*)(site + 1) != B + Grva(0x5D4434)) { Log("GOLDKI: call site 1D220C1 is not 'call 5D4434', not hooked"); PSkip_Off("Training", "GOLDKI call site 1D220C1", "GoldKiBar");  /* #163749 */ return; }
     uint8_t* stub = 0;
     for (uintptr_t a = ((uintptr_t)site - 0x70000000) & ~0xFFFFull; a < (uintptr_t)site + 0x70000000 && !stub; a += 0x10000) stub = (uint8_t*)VirtualAlloc((void*)a, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
     if (!stub) { Log("GOLDKI: no near stub"); return; }
@@ -4967,7 +4980,7 @@ static __attribute__((noinline)) void __cdecl GoldWalk(uint8_t* obj, uint8_t* ba
 }
 static void HookGoldQuad(void) {
     uint8_t* site = (uint8_t*)(B + Grva(0x1CD7CD));  // mov rax, [rip+X] (g_UiSettings 4BD0AC0); cmp byte [rax+368h], r12b
-    if (site[0] != 0x48 || site[1] != 0x8B || site[2] != 0x05 || (uintptr_t)(site + 7) + *(int32_t*)(site + 3) != B + Grva(0x4BD0AC0)) { Log("GOLDKI: UiQuadBuild 1CD7CD bytes differ, vertex tint off"); return; }
+    if (site[0] != 0x48 || site[1] != 0x8B || site[2] != 0x05 || (uintptr_t)(site + 7) + *(int32_t*)(site + 3) != B + Grva(0x4BD0AC0)) { Log("GOLDKI: UiQuadBuild 1CD7CD bytes differ, vertex tint off"); PSkip_Off("Training", "GOLDKI UiQuadBuild 1CD7CD", "GoldKiBar");  /* #163749 */ return; }
     uint8_t* s = 0;
     for (uintptr_t a = ((uintptr_t)site - 0x70000000) & ~0xFFFFull; a < (uintptr_t)site + 0x70000000 && !s; a += 0x10000) s = (uint8_t*)VirtualAlloc((void*)a, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
     if (!s) { Log("GOLDKI: no near stub for 1CD7CD"); return; }
@@ -5597,8 +5610,8 @@ static int MvForce(uint32_t id) {
 static __attribute__((noinline)) void KiBreakTick(void) {
     if (!g_cfg_kibreak_log) return;
     {   static int once; if (!once) { once = 1;
-            if (!memcmp((void*)(B + Grva(0xA4F098)), "\x40\x53\x48\x83\xEC\x20\x48\x8B\xD9\x48\xB8", 11)) { HOOK_SET(o_kbA4F, Grva(0xA4F098), 19, (void*)KbSetA4F); Log("KIBRK SET hook A4F098: on"); } else Log("KIBRK SET hook A4F098: bytes differ, off");
-            if (!memcmp((void*)(B + Grva(0x236DF4C)), "\x40\x53\x48\x83\xEC\x30\x0F\x29\x74\x24\x20\x48\x8B\xD9", 14)) { HOOK_SET(o_kb236, Grva(0x236DF4C), 14, (void*)KbSet236); Log("KIBRK SET hook 236DF4C: on"); } else Log("KIBRK SET hook 236DF4C: bytes differ, off"); } }
+            if (!memcmp((void*)(B + Grva(0xA4F098)), "\x40\x53\x48\x83\xEC\x20\x48\x8B\xD9\x48\xB8", 11)) { HOOK_SET(o_kbA4F, Grva(0xA4F098), 19, (void*)KbSetA4F); Log("KIBRK SET hook A4F098: on"); } else { Log("KIBRK SET hook A4F098: bytes differ, off"); PSkip_Off("Training", "KIBRK SET hook A4F098", "KiBreakLog"); }  /* #163749 */
+            if (!memcmp((void*)(B + Grva(0x236DF4C)), "\x40\x53\x48\x83\xEC\x30\x0F\x29\x74\x24\x20\x48\x8B\xD9", 14)) { HOOK_SET(o_kb236, Grva(0x236DF4C), 14, (void*)KbSet236); Log("KIBRK SET hook 236DF4C: on"); } else { Log("KIBRK SET hook 236DF4C: bytes differ, off"); PSkip_Off("Training", "KIBRK SET hook 236DF4C", "KiBreakLog"); }  /* #163749 */ } }
     uint64_t act[KB_MAX]; uint32_t who[KB_MAX] = {0}; int n = KbCollect(act, KB_MAX, who); DWORD now = GetTickCount();
     for (int k = 0; k < n; ++k) {
         uint64_t a = act[k], st = 0, ai = 0, ctrl = 0, hc = 0, hm = 0;
@@ -5697,7 +5710,7 @@ static uint8_t* E_cmp4(uint8_t* p, int reg, uint8_t** je) {
 }
 static void E_bind(uint8_t** je, int n, uint8_t* target) { for (int i = 0; i < n; ++i) *je[i] = (uint8_t)(target - (je[i] + 1)); }
 static int NfPatchCall(uint8_t* site, uintptr_t expect, uint8_t* stub, const char* what) {  // retarget an E8 rel32 call
-    if (site[0] != 0xE8 || (uintptr_t)(site + 5) + *(int32_t*)(site + 1) != expect) { Log("NOFIN hook %s at %llX: bytes differ, not hooked", what, (unsigned long long)((uintptr_t)site - B)); return 0; }
+    if (site[0] != 0xE8 || (uintptr_t)(site + 5) + *(int32_t*)(site + 1) != expect) { Log("NOFIN hook %s at %llX: bytes differ, not hooked", what, (unsigned long long)((uintptr_t)site - B)); { char f[64]; snprintf(f, sizeof f, "NOFIN hook %s", what); PSkip_Off("Training", f, strncmp(what, "HP damage", 9) ? "KiBreakNoFinisher" : NULL); }  /* #163749 */ return 0; }
     int32_t rel = (int32_t)((intptr_t)stub - (intptr_t)(site + 5)); DWORD old; VirtualProtect(site, 5, PAGE_EXECUTE_READWRITE, &old);
     InterlockedExchange((volatile LONG*)(site + 1), rel); VirtualProtect(site, 5, old, &old); FlushInstructionCache(GetCurrentProcess(), site, 5);
     return 1;
@@ -5973,14 +5986,14 @@ static int HpDmgHookInstall(const char* who) {
     uint8_t* site = (uint8_t*)(B + Grva(0x329890)); uint8_t* s = NearPage(site);
     // 325F40 (attacker of a hit, #22389): mov rcx,[rcx+198h] | jmp 325F4C (E9 00000000)
     g_pst_atk_ok = !memcmp((void*)(B + Grva(0x325F40)), "\x48\x8B\x89\x98\x01\x00\x00\xE9\x00\x00\x00\x00", 12);
-    if (!g_pst_atk_ok) Log("hook HP damage 329890: attacker getter 325F40 bytes differ, damage multipliers off");
+    if (!g_pst_atk_ok) { Log("hook HP damage 329890: attacker getter 325F40 bytes differ, damage multipliers off"); PSkip_Off("Training", "hook HP damage 329890 attacker getter 325F40", "DamageDealtPct"); }  /* #163749 */
     // site - 22: mov r8b,[r13+28Dh] | xor r9d,r9d | cvttss2si edx,xmm15 | mov rcx,r12 (then movaps xmm11,xmm0 | call 787268)
     if (s && !memcmp(site - 22, "\x45\x8A\x85\x8D\x02\x00\x00\x45\x33\xC9\xF3\x41\x0F\x2C\xD7\x49\x8B\xCC", 18)) {
         uint8_t* p = s; *p++ = 0x4D; *p++ = 0x8B; *p++ = 0xCD;  // mov r9, r13 (the hit) = NfHpDamage's 4th argument
         p = E_mov_rax(p, (uint64_t)NfHpDamage); *p++ = 0xFF; *p++ = 0xE0; FlushInstructionCache(GetCurrentProcess(), s, 16);
         if (NfPatchCall(site, B + Grva(0x787268), s, "HP damage 329890")) { g_hpdmg_hooked = 1;
             Log("hook HP damage 329890: on for %s (KiBreakHp0NonLethal %d: hits at the HP floor stay normal hits; damage I deal %d %%, boss deals %d %%)", who, g_nf_nonlethal, g_pst.v[PS_DMG_DEALT], g_pst.v[PS_DMG_TAKEN]); } }
-    else Log("hook HP damage 329890: bytes differ, off (%s; HP-floor hits stay lethal, damage multipliers off)", who);
+    else { Log("hook HP damage 329890: bytes differ, off (%s; HP-floor hits stay lethal, damage multipliers off)", who); if (s) PSkip_Off("Training", "hook HP damage 329890", NULL); }  /* #163749 */
     return g_hpdmg_hooked == 1;
 }
 static void NfInstallHooks(void) {
@@ -5989,7 +6002,7 @@ static void NfInstallHooks(void) {
     {   // A5F7F8 CanGrapple(rcx self, rdx target) entry: 48 89 5C 24 08 (mov [rsp+8],rbx) | 57 push rdi
         uint8_t* site = (uint8_t*)(B + Grva(0xA5F7F8)); static const uint8_t pro[6] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x57};
         uint8_t* s = memcmp(site, pro, 6) ? 0 : NearPage(site);
-        if (!s) Log("NOFIN hook CanGrapple A5F7F8: prologue differs / no stub, grapple selection not blocked");
+        if (!s) { Log("NOFIN hook CanGrapple A5F7F8: prologue differs / no stub, grapple selection not blocked"); if (memcmp(site, pro, 6)) PSkip_Off("Training", "NOFIN hook CanGrapple A5F7F8", "KiBreakNoFinisher"); }  /* #163749 */
         else { uint8_t* p = s; uint8_t* je[NF_N];
             p = E_mov_rax(p, (uint64_t)&g_nf_cg_tgt); *p++ = 0x48; *p++ = 0x89; *p++ = 0x10; p = E_inc(p, &g_nf_cnt_cg);  // diag: mov [&g_nf_cg_tgt], rdx; lock inc calls
             p = E_mov_rax(p, (uint64_t)g_nf_act); p = E_cmp4(p, 2, je);
@@ -6003,7 +6016,7 @@ static void NfInstallHooks(void) {
     {   // 117A9EE: mov rax,[rcx]; mov edx,23h; call [rax+0C0h] (rcx = victim ctrl) -> call stub; nop. Watched boss: drop the return address, jmp 117C6ED (reject)
         uint8_t* site = (uint8_t*)(B + Grva(0x117A9EE)); static const uint8_t org[6] = {0xFF, 0x90, 0xC0, 0x00, 0x00, 0x00};
         uint8_t* s = (memcmp(site, org, 6) || memcmp(site - 5, "\xBA\x23\x00\x00\x00", 5)) ? 0 : NearPage(site);
-        if (!s) Log("NOFIN hook grab box 117A9EE: bytes differ / no stub, not hooked");
+        if (!s) { Log("NOFIN hook grab box 117A9EE: bytes differ / no stub, not hooked"); if (memcmp(site, org, 6) || memcmp(site - 5, "\xBA\x23\x00\x00\x00", 5)) PSkip_Off("Training", "NOFIN hook grab box 117A9EE", "KiBreakNoFinisher"); }  /* #163749 */
         else { uint8_t* p = s; uint8_t* je[NF_N]; p = E_mov_rax(p, (uint64_t)g_nf_ctrl); p = E_cmp4(p, 1, je);
             *p++ = 0x48; *p++ = 0x8B; *p++ = 0x01; *p++ = 0xFF; *p++ = 0xA0; *p++ = 0xC0; *p++ = 0; *p++ = 0; *p++ = 0;  // mov rax,[rcx]; jmp [rax+0C0h]
             E_bind(je, NF_N, p); p = E_inc(p, &g_nf_cnt_grab); *p++ = 0x48; *p++ = 0x83; *p++ = 0xC4; *p++ = 0x08;  // add rsp,8
@@ -6032,7 +6045,7 @@ static void NfInstallHooks(void) {
             *p++ = 0x48; *p++ = 0x83; *p++ = 0xEC; *p++ = 0x28; p = E_mov_rax(p, (uint64_t)NfLethalCond); *p++ = 0xFF; *p++ = 0xD0; *p++ = 0x48; *p++ = 0x83; *p++ = 0xC4; *p++ = 0x28;
             *p++ = 0x3C; *p++ = 0x02; *p++ = 0x75; uint8_t* jn = p++; p = E_mov_rax(p, B + Grva(0x329D1A)); *p++ = 0x48; *p++ = 0x89; *p++ = 0x04; *p++ = 0x24; *p++ = 0x31; *p++ = 0xC0;
             *jn = (uint8_t)(p - (jn + 1)); *p++ = 0xC3; FlushInstructionCache(GetCurrentProcess(), s, p - s);
-            if (NfPatchCall(site, B + Grva(0x4893B8), s, "lethal-hit cond 0x27 329C9F")) ok |= 16; } else Log("NOFIN hook 329C9F: bytes differ, HP-0 window off");
+            if (NfPatchCall(site, B + Grva(0x4893B8), s, "lethal-hit cond 0x27 329C9F")) ok |= 16; } else { Log("NOFIN hook 329C9F: bytes differ, HP-0 window off"); if (s) PSkip_Off("Training", "NOFIN hook 329C9F", "KiBreakNoFinisher"); }  /* #163749 */
     }
     {   uint8_t* site = (uint8_t*)(B + Grva(0x1D220E3)); uint8_t* s = NearPage(site);
         if (s) { uint8_t* p = E_mov_rax(s, (uint64_t)NfKiRow); *p++ = 0xFF; *p++ = 0xE0; FlushInstructionCache(GetCurrentProcess(), s, 16);
@@ -6041,12 +6054,13 @@ static void NfInstallHooks(void) {
     {   uint8_t* site = (uint8_t*)(B + Grva(0x326E81)); uint8_t* s = NearPage(site);
         if (s && !memcmp(site - 7, "\x48\x8B\x88\xB0\x03\x00\x00", 7)) { uint8_t* p = E_mov_rax(s, (uint64_t)NfHitProbe); *p++ = 0xFF; *p++ = 0xE0; FlushInstructionCache(GetCurrentProcess(), s, 16);
             if (NfPatchCall(site, B + Grva(0x4893B8), s, "hit probe 326E81")) ok |= 128; }
+        else if (s) PSkip_Off("Training", "NOFIN hook hit probe 326E81", "KiBreakNoFinisher");  /* #163749 */
     }
     HpDmgHookInstall("KiBreakNoFinisher");  // HP damage 329890, shared with the #22389 damage multipliers
     {   uint8_t* site = (uint8_t*)(B + Grva(0x1D220B5)); uint8_t* s2 = NearPage(site);  // HP row (rdx = row, r8 = HP snapshot copy)
         if (s2 && !memcmp(site - 9, "\x4C\x8D\x44\x24\x30\x48\x8D\x4D\x90", 9)) { uint8_t* p = E_mov_rax(s2, (uint64_t)NfHpRow); *p++ = 0xFF; *p++ = 0xE0; FlushInstructionCache(GetCurrentProcess(), s2, 16);
             if (NfPatchCall(site, B + Grva(0x235F92C), s2, "HP row 1D220B5") && (g_nf_hprow_ok = 1)) Log("NOFIN hook HP row 1D220B5: on (shown HP = real - reserve, KiBreakHp0Reserve %d)", g_nf_reserve); }
-        else Log("NOFIN hook HP row 1D220B5: bytes differ, off");
+        else { Log("NOFIN hook HP row 1D220B5: bytes differ, off"); if (s2) PSkip_Off("Training", "NOFIN hook HP row 1D220B5", "KiBreakHp0Reserve"); }  /* #163749 */
     }
     {   uint8_t* site = (uint8_t*)(B + Grva(0x2F7045)); uint8_t* s = NearPage(site);
         if (s) { uint8_t* p = E_mov_rax(s, (uint64_t)NfGrappleTarget); *p++ = 0xFF; *p++ = 0xE0; FlushInstructionCache(GetCurrentProcess(), s, 16);
@@ -6059,7 +6073,7 @@ static void NfInstallHooks(void) {
     {   // #9135 (a) 117A9AC: test al,al; jns 117AA2A; mov rax,[rsi+3B0h] (11 bytes) -> jmp stub. Victim actor = rbx (its ctrl is tested at 117A9EE).
         uint8_t* site = (uint8_t*)(B + Grva(0x117A9AC)); static const uint8_t org[11] = {0x84, 0xC0, 0x79, 0x7A, 0x48, 0x8B, 0x86, 0xB0, 0x03, 0x00, 0x00};
         uint8_t* s = memcmp(site, org, 11) ? 0 : NearPage(site);
-        if (!s) Log("NOFIN hook plain grab box 117A9AC: bytes differ / no stub, not hooked (%02X %02X %02X %02X)", site[0], site[1], site[2], site[3]);
+        if (!s) { Log("NOFIN hook plain grab box 117A9AC: bytes differ / no stub, not hooked (%02X %02X %02X %02X)", site[0], site[1], site[2], site[3]); if (memcmp(site, org, 11)) PSkip_Off("Training", "NOFIN hook plain grab box 117A9AC", "KiBreakBlockDeathBlow"); }  /* #163749 */
         else { uint8_t* p = s; uint8_t* je[4]; uint8_t* jz;
             *p++ = 0x48; *p++ = 0x85; *p++ = 0xDB; *p++ = 0x74; jz = p++;  // test rbx,rbx; jz orig
             *p++ = 0x50; p = E_mov_rax(p, (uint64_t)g_nf_goldact); p = E_cmp4(p, 3, je); *p++ = 0x58;  // push rax; cmp rbx,[rax+8i] x4; pop rax
@@ -6078,16 +6092,16 @@ static void NfInstallHooks(void) {
             Log("NOFIN hook plain grab box 117A9AC: on (grab boxes without the Ki-broken flag miss a gold boss, #9135)"); }
     }
     {   static const uint8_t mp[15] = {0x48,0x89,0x5C,0x24,0x08, 0x48,0x89,0x6C,0x24,0x10, 0x48,0x89,0x74,0x24,0x18};
-        if (g_mot_orig) { } else if (memcmp((void*)(B + Grva(0x3F21A4)), mp, 15)) Log("NOFIN motion hook 3F21A4: prologue differs, OFF (HP floor keeps the native pose)");
+        if (g_mot_orig) { } else if (memcmp((void*)(B + Grva(0x3F21A4)), mp, 15)) { Log("NOFIN motion hook 3F21A4: prologue differs, OFF (HP floor keeps the native pose)"); PSkip_Off("Training", "NOFIN motion hook 3F21A4", "KiBreakNoFinisher"); }  /* #163749 */
         else { HOOK_SET(g_mot_orig, Grva(0x3F21A4), 15, (void*)NfMotDetour); Log("NOFIN motion hook 3F21A4: on (HP-floor motion 0x308 -> Ki-break stagger id %d (0 = learned), #9297)", g_cfg_stag_id); }
     }
     if (g_nf_nonlethal && !o_aioff) { static const uint8_t pro[13] = {0x40,0x53, 0x48,0x83,0xEC,0x20, 0x48,0x8B,0x99,0xB0,0x03,0x00,0x00};
-        if (memcmp((void*)(B + Grva(0x668D74)), pro, 13)) Log("NOFIN kneel block 668D74: prologue differs, OFF");
+        if (memcmp((void*)(B + Grva(0x668D74)), pro, 13)) { Log("NOFIN kneel block 668D74: prologue differs, OFF"); PSkip_Off("Training", "NOFIN kneel block 668D74", "KiBreakHp0NonLethal"); }  /* #163749 */
         else { HOOK_SET(o_aioff, Grva(0x668D74), 13, (void*)NfAiOffDetour); Log("NOFIN kneel block 668D74: on (HP-0 window: no native HP-floor kneel / AI off, #9319)"); } }
     if (g_nf_st27) {  // #9135 (b): StateTest default impl 2E9948 detour (shared with the nofintrace aid)
         static const uint8_t pro[15] = {0x48,0x8B,0xC4, 0x48,0x89,0x58,0x08, 0x48,0x89,0x70,0x10, 0x48,0x89,0x78,0x20};
         if (g_tr_orig) Log("NOFIN death-blow test 2E9948: on (detour already in)");
-        else if (memcmp((void*)(B + Grva(0x2E9948)), pro, 15)) Log("NOFIN death-blow test 2E9948: prologue differs, OFF");
+        else if (memcmp((void*)(B + Grva(0x2E9948)), pro, 15)) { Log("NOFIN death-blow test 2E9948: prologue differs, OFF"); PSkip_Off("Training", "NOFIN death-blow test 2E9948", "KiBreakBlockDeathBlow"); }  /* #163749 */
         else { HOOK_SET(g_tr_orig, Grva(0x2E9948), 15, (void*)NfStDetour); Log("NOFIN death-blow test 2E9948: on (StateTest 0x27 false for a gold boss, #9135)"); }
     }
     Log("NOFIN hooks (KiBreakNoFinisher %d, window %d ms): CanGrapple %s, grab box %s, bit-31 box %s, bit-28 box %s (off by design), lethal cond %s, Ki row drain %s, grapple target %s, hit probe %s", g_cfg_nofin, g_cfg_nofin_ms,
@@ -6817,7 +6831,7 @@ static __attribute__((noinline)) uint64_t h_pump(uint64_t c, uint64_t d, uint64_
 // Chain the per-frame call at 56529C (E8 rel32; BossRematch may already redirect it): retarget rel32 to a near stub.
 static int HookPump(void) {
     uint8_t* site = (uint8_t*)(B + Grva(0x56529C));
-    if (site[0] != 0xE8) { Log("pump site byte %02X != E8", site[0]); return 0; }
+    if (site[0] != 0xE8) { Log("pump site byte %02X != E8", site[0]); PSkip_Off("Training", "pump hook 56529C", NULL);  /* #163749 */ return 0; }
     uintptr_t prev = (uintptr_t)(site + 5) + *(int32_t*)(site + 1);
     uint8_t* stub = 0;
     for (uintptr_t a = ((uintptr_t)site - 0x70000000) & ~0xFFFFull; a < (uintptr_t)site + 0x70000000 && !stub; a += 0x10000)
@@ -6851,13 +6865,13 @@ static DWORD WINAPI Worker(LPVOID x) {
     const uint8_t dynp[] = {0x48, 0x8B, 0xC4, 0x55, 0x53, 0x56, 0x57, 0x41, 0x54, 0x41, 0x56, 0x41, 0x57};
     const uint8_t lchp[] = {0x89, 0x54, 0x24, 0x10, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x8B, 0xC2, 0x45, 0x33, 0xC0};
     { static const uint8_t fwp[12] = {0x48, 0x8B, 0x09, 0x45, 0x33, 0xC0, 0x44, 0x8B, 0xDA, 0x48, 0x85, 0xC9};
-      if (!memcmp((void*)(B + Grva(0x135B78)), fwp, 12)) { HOOK_SET(o_fw, Grva(0x135B78), 12, h_fw); Log("hook FindWrapper ok (boss gauge for dynamic bosses)"); } else Log("hook FindWrapper: prologue mismatch, boss gauge falls back to the legacy call"); }
+      if (!memcmp((void*)(B + Grva(0x135B78)), fwp, 12)) { HOOK_SET(o_fw, Grva(0x135B78), 12, h_fw); Log("hook FindWrapper ok (boss gauge for dynamic bosses)"); } else { Log("hook FindWrapper: prologue mismatch, boss gauge falls back to the legacy call"); PSkip_Off("Training", "hook FindWrapper 135B78", NULL); }  /* #163749 */ }
     if (!memcmp((void*)(B + Grva(0x1C0C5E0)), dynp, 13)) { HOOK_SET(o_dyn, Grva(0x1C0C5E0), 13, h_dyn); Log("hook CreateDynamic ok"); }
-    else Log("hook CreateDynamic: prologue mismatch");
+    else { Log("hook CreateDynamic: prologue mismatch"); PSkip_Off("Training", "hook CreateDynamic 1C0C5E0", NULL); }  /* #163749 */
     if (!memcmp((void*)(B + Grva(0xA42A7C)), lchp, 14)) { HOOK_SET(o_lchr, Grva(0xA42A7C), 14, h_lchr); Log("hook Load::Character ok"); }
-    else Log("hook Load::Character: prologue mismatch");
+    else { Log("hook Load::Character: prologue mismatch"); PSkip_Off("Training", "hook Load::Character A42A7C", NULL); }  /* #163749 */
     { const uint8_t postp[] = {0x48, 0x89, 0x5C, 0x24, 0x10, 0x48, 0x89, 0x6C, 0x24, 0x18, 0x48, 0x89, 0x74, 0x24, 0x20};
-      if (!memcmp((void*)(B + Grva(0x60BE48)), postp, 15)) { HOOK_SET(o_post, Grva(0x60BE48), 15, h_post); Log("hook registry Post ok"); } else Log("hook registry Post: prologue mismatch"); }
+      if (!memcmp((void*)(B + Grva(0x60BE48)), postp, 15)) { HOOK_SET(o_post, Grva(0x60BE48), 15, h_post); Log("hook registry Post ok"); } else { Log("hook registry Post: prologue mismatch"); PSkip_Off("Training", "hook registry Post 60BE48", NULL); }  /* #163749 */ }
     {   // arena swap: config, table, MissionRequestById hook
         char ini[MAX_PATH]; snprintf(ini, sizeof ini, "%s\\Nioh3Training.ini", g_dir);
         g_cfg_enable = GetPrivateProfileIntA("ArenaSwap", "Enable", 1, ini); BiLoadIni(ini);
@@ -6899,7 +6913,7 @@ static DWORD WINAPI Worker(LPVOID x) {
         if (g_cfg_cellskip) {  // 3A0534 prologue: mov [rsp+8],rbx; mov [rsp+10h],rsi; mov [rsp+18h],rdi (15 bytes, no rip-relative)
             static const uint8_t csp[15] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x48, 0x89, 0x7C, 0x24, 0x18};
             if (!memcmp((void*)(B + Grva(0x3A0534)), csp, 15)) { HOOK_SET(o_cellreq, Grva(0x3A0534), 15, h_cellreq); Log("hook stage cell request 3A0534 ok: CrossWorldCellSkip %d (%s)", g_cfg_cellskip, g_cfg_cellskip >= 2 ? "skip non-arena cells during cross-world Fight now" : "log only"); }
-            else Log("hook stage cell request 3A0534: prologue mismatch, CrossWorldCellSkip disabled");
+            else { Log("hook stage cell request 3A0534: prologue mismatch, CrossWorldCellSkip disabled"); PSkip_Off("Training", "hook stage cell request 3A0534", "CrossWorldCellSkip"); }  /* #163749 */
         }
         GetPrivateProfileStringA("Practice", "SoulCoreMin", "", g_soul_min_str, sizeof g_soul_min_str, ini); g_cfg_bossmode = GetPrivateProfileIntA("ArenaSwap", "BossMode", 1,ini); g_cfg_bgm = GetPrivateProfileIntA("ArenaSwap", "BossBgm", 1, ini); Log("Arena entry: all mission rows native-first; NativeEnter/NativeMissions legacy keys ignored");
         g_cfg_notify = GetPrivateProfileIntA("ArenaSwap", "BossModeNotify", 1, ini);
@@ -6935,12 +6949,12 @@ static DWORD WINAPI Worker(LPVOID x) {
         const uint8_t reqp[] = {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x08, 0x48, 0x89, 0x70, 0x10, 0x48, 0x89, 0x78, 0x18, 0x4C, 0x89, 0x60, 0x20};
         if (!g_cfg_hook) Log("arena swap: Enable %d, Preload %d (max %d, ambient %d); API Nioh3Training_FightNow / _Preload for Boss Rematch; MissionRequestById hook off (HookFightNow = 0)", g_cfg_enable, g_cfg_preload, g_cfg_preload_max, g_cfg_ambient);
         else if (!memcmp((void*)(B + Grva(0x2239600)), reqp, sizeof reqp)) { HOOK_SET(o_req, Grva(0x2239600), 19, h_req); Log("hook MissionRequestById ok; arena swap on Fight now %s, preload %s (max %d), image 0x%X", g_cfg_enable ? "ON" : "off", g_cfg_preload ? "on" : "off", g_cfg_preload_max, g_imgSize); }
-        else Log("hook MissionRequestById: prologue mismatch (hooked by another add-on?): Fight now keeps the native load");
+        else { Log("hook MissionRequestById: prologue mismatch (hooked by another add-on?): Fight now keeps the native load"); PSkip_Off("Training", "hook MissionRequestById 2239600", "HookFightNow"); }  /* #163749 */
     }
     if (g_cfg_xaoskip > 0 || g_cfg_xforce) {  // bridge 6047c
         static const uint8_t aorp[] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x6C, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18};
         if (!memcmp((void*)(B + Grva(0x3B3A28)), aorp, sizeof aorp)) { HOOK_SET(o_aor, Grva(0x3B3A28), 15, h_aor); Log("hook StageAreasObjectsReady 3B3A28 ok (CrossWorldAreaObjSkipMs %d)", g_cfg_xaoskip); }
-        else { g_cfg_xaoskip = 0; g_cfg_xforce = 0; Log("hook StageAreasObjectsReady 3B3A28: prologue mismatch, CrossWorldAreaObjSkipMs + CrossWorldForceCells off"); }
+        else { g_cfg_xaoskip = 0; g_cfg_xforce = 0; Log("hook StageAreasObjectsReady 3B3A28: prologue mismatch, CrossWorldAreaObjSkipMs + CrossWorldForceCells off"); PSkip_Off("Training", "hook StageAreasObjectsReady 3B3A28", "CrossWorldAreaObjSkipMs");  /* #163749 */ }
     }
     {   // user #6789 return gate + #6781 gold Ki bar
         char ini[MAX_PATH]; snprintf(ini, sizeof ini, "%s\\Nioh3Training.ini", g_dir);
@@ -7009,28 +7023,28 @@ static DWORD WINAPI Worker(LPVOID x) {
         { HANDLE t = CreateThread(0, 0, MenuPauseThread, 0, 0, 0); if (t) CloseHandle(t); }
         if (!g_cfg_menupause) Log("MENU PAUSE off ([Training] MenuPause 0); boss-presence sampling remains available to EngineFix");
         static const uint8_t rrp[15] = {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x08, 0x48, 0x89, 0x68, 0x10, 0x48, 0x89, 0x70, 0x18};
-        if (g_cfg_gate) { if (!memcmp((void*)(B + Grva(0x22396D8)), rrp, 15)) { HOOK_SET(o_reqret, Grva(0x22396D8), 15, h_reqret); Log("hook MissionRequestReturn 22396D8 ok (return gate)"); } else Log("hook MissionRequestReturn: prologue mismatch, gate works by touch only"); }
+        if (g_cfg_gate) { if (!memcmp((void*)(B + Grva(0x22396D8)), rrp, 15)) { HOOK_SET(o_reqret, Grva(0x22396D8), 15, h_reqret); Log("hook MissionRequestReturn 22396D8 ok (return gate)"); } else { Log("hook MissionRequestReturn: prologue mismatch, gate works by touch only"); PSkip_Off("Training", "hook MissionRequestReturn 22396D8", "ReturnGate"); }  /* #163749 */ }
         g_cfg_gate_block = GetPrivateProfileIntA("Return", "ReturnGateBlockNativePrompt", 1, ini);
         {   static const uint8_t ecp[15] = {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x10, 0x48, 0x89, 0x70, 0x18, 0x48, 0x89, 0x78, 0x20};  // 12A1F80 v2.02
             if (g_cfg_gate && g_cfg_gate_block) { if (!memcmp((void*)(B + Grva(0x12A1F80)), ecp, 15)) { HOOK_SET(o_endconf, Grva(0x12A1F80), 15, h_endconf); Log("hook EndMissionConfirmOpen 12A1F80 ok (#9909: the native 'This will end the mission' box never opens while our Return gate is up)"); }
-                else Log("hook EndMissionConfirmOpen 12A1F80: prologue mismatch, native end-mission prompt NOT blocked (input mask only)");
+                else { Log("hook EndMissionConfirmOpen 12A1F80: prologue mismatch, native end-mission prompt NOT blocked (input mask only)"); PSkip_Off("Training", "hook EndMissionConfirmOpen 12A1F80", "ReturnGateBlockNativePrompt"); }  /* #163749 */
                 // #10020: pause menu decide handlers, same 14-byte prologue (mov [rsp+10],rbx; push rbp; lea rbp,[rsp-120]), no rip-relative bytes
                 static const uint8_t pmp[14] = {0x48, 0x89, 0x5C, 0x24, 0x10, 0x55, 0x48, 0x8D, 0xAC, 0x24, 0xE0, 0xFE, 0xFF, 0xFF};
                 if (!memcmp((void*)(B + Grva(0x1DAE4E0)), pmp, 14)) { HOOK_SET(o_pmdec1, Grva(0x1DAE4E0), 14, h_pmdec1); Log("hook PauseMenuDecide 1DAE4E0 ok (#10020: pause-menu 'end mission' near our gate opens our gate page)"); }
-                else Log("hook PauseMenuDecide 1DAE4E0: prologue mismatch, not hooked");
+                else { Log("hook PauseMenuDecide 1DAE4E0: prologue mismatch, not hooked"); PSkip_Off("Training", "hook PauseMenuDecide 1DAE4E0", "ReturnGateBlockNativePrompt"); }  /* #163749 */
                 if (!memcmp((void*)(B + Grva(0x1DB58B0)), pmp, 14)) { HOOK_SET(o_pmdec2, Grva(0x1DB58B0), 14, h_pmdec2); Log("hook PauseMenuDecide 1DB58B0 ok (#10020)"); }
-                else Log("hook PauseMenuDecide 1DB58B0: prologue mismatch, not hooked");
+                else { Log("hook PauseMenuDecide 1DB58B0: prologue mismatch, not hooked"); PSkip_Off("Training", "hook PauseMenuDecide 1DB58B0", "ReturnGateBlockNativePrompt"); }  /* #163749 */
                 // #10022: DialogOpen 348274, 16-byte prologue (push rbp/rbx/rsi/rdi/r12/r14/r15; lea rbp,[rsp-70h]), no rip-relative bytes
                 g_cfg_gate_dlg = GetPrivateProfileIntA("Return", "ReturnGateBlockDialog", 1, ini);
                 static const uint8_t dop[16] = {0x40, 0x55, 0x53, 0x56, 0x57, 0x41, 0x54, 0x41, 0x56, 0x41, 0x57, 0x48, 0x8D, 0x6C, 0x24, 0x90};
                 if (!g_cfg_gate_dlg) Log("ReturnGateBlockDialog 0: DialogOpen 348274 not hooked");
                 else if (!memcmp((void*)(B + Grva(0x348274)), dop, 16)) { HOOK_SET(o_dlgopen, Grva(0x348274), 16, h_dlgopen); Log("hook DialogOpen 348274 ok (#10022: any Yes/No box with the end-mission text is dropped near our gate; every box while the gate is up is logged with its stack)"); }
-                else Log("hook DialogOpen 348274: prologue mismatch, not hooked");
+                else { Log("hook DialogOpen 348274: prologue mismatch, not hooked"); PSkip_Off("Training", "hook DialogOpen 348274", "ReturnGateBlockDialog"); }  /* #163749 */
                 // gadget-script native UI::OpenCommonWindowTwoButton 23F8CC0: same 15-byte prologue as 12A1F80 (mov rax,rsp; 3 saves), no rip-relative bytes
                 g_cfg_gate_cw2 = GetPrivateProfileIntA("Return", "ReturnGateHookScriptBox", 1, ini);
                 if (!g_cfg_gate_cw2) Log("ReturnGateHookScriptBox 0: OpenCommonWindowTwoButton 23F8CC0 not hooked");
                 else if (!memcmp((void*)(B + Grva(0x23F8CC0)), ecp, 15)) { HOOK_SET(o_cw2, Grva(0x23F8CC0), 15, h_cw2); Log("hook OpenCommonWindowTwoButton 23F8CC0 ok (clear gadget script's 'This will end the mission' box -> our gate page)"); }
-                else Log("hook OpenCommonWindowTwoButton 23F8CC0: prologue mismatch, not hooked"); }
+                else { Log("hook OpenCommonWindowTwoButton 23F8CC0: prologue mismatch, not hooked"); PSkip_Off("Training", "hook OpenCommonWindowTwoButton 23F8CC0", "ReturnGateHookScriptBox"); }  /* #163749 */ }
             else Log("ReturnGateBlockNativePrompt %d: native end-mission prompt not blocked", g_cfg_gate_block); }
         g_cfg_goldki_dump = GetPrivateProfileIntA("Summon", "GoldKiDump", 0, ini); g_cfg_goldki_learn = GetPrivateProfileIntA("Summon", "GoldKiLearn", 1, ini);
         { char b[160]; GetPrivateProfileStringA("Summon", "GoldKiColors", "", b, sizeof b, ini); for (char* s = strtok(b, ", "); s && g_goldki_ncols < 8; s = strtok(0, ", ")) g_goldki_cols[g_goldki_ncols++] = (uint32_t)strtoul(s, 0, 16);

@@ -12,6 +12,7 @@
 
 #include "loadstats.h"
 #include "zinflate.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 namespace loadstats {
 namespace {
@@ -399,6 +400,19 @@ const void* HookFor(const Site& s) {
     }
 }
 
+uintptr_t g_imgEnd = 0;  // game image end (base + SizeOfImage), set in Start
+// #164326: true when the site already holds a call/jmp (after optional nops) into memory outside the game image, i.e. another
+// hook owns it (EngineFix's own patch such as LW at the 3 Sleep(1) sites, or another mod). That is not a missing pattern.
+static bool HookedOutsideImage(const uint8_t* p, uintptr_t imgEnd) {
+    size_t i = 0;
+    while (i < 4 && p[i] == 0x90) ++i;
+    if (p[i] != 0xE8 && p[i] != 0xE9) return false;
+    int32_t rel;
+    memcpy(&rel, p + i + 1, 4);
+    const uintptr_t t = (uintptr_t)(p + i + 5) + (intptr_t)rel;
+    return t < g_base || t >= imgEnd;
+}
+
 // Verifies one site and installs it. Returns 0 ok, 1 bytes differ (other patch / other build), 2 no room / not atomic.
 int InstallSite(const Site& s) {
     uint8_t* p = (uint8_t*)(g_base + s.rva);
@@ -784,7 +798,10 @@ bool Start(const StartInfo& info) {
     const bool zi = g_inflCall[0] || g_inflCall[1] || g_inflCall[2];
     if ((g_mode <= 0 && !zi) || !g_log || !g_base) return false;
     if (!info.knownBuild) {
-        if (g_mode > 0) g_log("LoadStats: refused (unknown build; addresses are v2.02)");
+        if (g_mode > 0) {
+            g_log("LoadStats: refused (unknown build; addresses are v2.02)");
+            PSkip_UnknownBuild("EngineFix", "LoadStats", "LoadStats");  // #169438
+        }
         return false;
     }
     LARGE_INTEGER fq;
@@ -792,7 +809,8 @@ bool Start(const StartInfo& info) {
     g_qpcMs = 1000.0 / (double)fq.QuadPart;
     const auto* dos = (const IMAGE_DOS_HEADER*)g_base;
     const auto* nt = (const IMAGE_NT_HEADERS64*)(g_base + dos->e_lfanew);
-    g_thunks = AllocNear(g_base, g_base + nt->OptionalHeader.SizeOfImage);
+    g_imgEnd = g_base + nt->OptionalHeader.SizeOfImage;
+    g_thunks = AllocNear(g_base, g_imgEnd);
     if (!g_thunks) {
         g_log("LoadStats: no executable page within 2 GB of the image - hooks off, polling only");
     }
@@ -807,6 +825,11 @@ bool Start(const StartInfo& info) {
             const int r = g_thunks ? InstallSite(s) : 2;
             if (r == 0) { ++zok; continue; }
             if (zl < sizeof(zbad) - 16) zl += (size_t)snprintf(zbad + zl, sizeof(zbad) - zl, " %X%s", s.rva, r == 1 ? "(bytes)" : "(atomic)");
+            if (r == 1) {  // #163749: this wrapper call site stays stock
+                char f[48];
+                snprintf(f, sizeof f, "Inflate site %X", s.rva);
+                PSkip_Off("EngineFix", f, "Inflate");
+            }
         }
         zinfl::NoteSites(zok, zwant, zbad);
         return false;  // LoadStats itself stays off (no sampler, Enabled() false)
@@ -828,6 +851,13 @@ bool Start(const StartInfo& info) {
         }
         (r == 1 ? differ : skipped)++;
         if (bl < sizeof(bad) - 16) bl += (size_t)snprintf(bad + bl, sizeof(bad) - bl, " %X%s", s.rva, r == 1 ? "(bytes)" : "(atomic)");
+        if (r == 1 && HookedOutsideImage((const uint8_t*)(g_base + s.rva), g_imgEnd)) {  // #164326: our own patch (e.g. LW), not a miss
+            g_log("LoadStats: site %X already hooked by another patch (e.g. [Patches] LW) - not counted, no skipped line", s.rva);
+        } else if (r == 1) {  // #163749: this site stays stock
+            char f[48];
+            snprintf(f, sizeof f, "LoadStats site %X", s.rva);
+            PSkip_Off("EngineFix", f, "LoadStats");
+        }
     }
     if (g_lg) {
         int gok = 0;
@@ -838,6 +868,11 @@ bool Start(const StartInfo& info) {
             const int r = g_thunks ? InstallSite(gs) : 2;
             if (r == 0) { ++gok; continue; }
             if (gl < sizeof(gbad) - 24) gl += (size_t)snprintf(gbad + gl, sizeof(gbad) - gl, " G%d(%s)", i + 1, r == 1 ? "bytes" : "atomic");
+            if (r == 1) {  // #163749
+                char f[48];
+                snprintf(f, sizeof f, "LoadGates G%d", i + 1);
+                PSkip_Off("EngineFix", f, "LoadGates");
+            }
         }
         g_log("LoadGates: %d/%d gate call sites hooked%s%s", gok, kNumGates, gl ? " -" : "", gbad);
     }

@@ -208,6 +208,59 @@ int main(int argc, char** argv) {
     CHECK(g_msgSeen == msg, "B2: thrower rcx %zX, want msg", (size_t)g_msgSeen);
     CHECK(*(volatile long*)(page + kMap2.counter) == 1, "B2 counted as a hit");
 
+    // 5. null node inside at() (PC2 #167794): dump shape of both loop heads and their cold chunks, then run the cave
+    {
+        const uint32_t heads[2] = {kAtMiss - kNullOff, kAt2Miss - kNullOff}, misses[2] = {kAtMiss, kAt2Miss};
+        for (int m = 0; m < 2; ++m) {
+            const uint32_t h = heads[m];
+            CHECK(NullShaped(d.data() + h), "null site %X: shape differs", h);
+            const size_t cold = (size_t)(NullCold(B + h) - B);
+            // cold: cmp rax, r8 ; je miss ; mov rax, [rax+8] ; jmp loop head
+            CHECK(d[cold] == 0x49 && d[cold + 1] == 0x3B && d[cold + 2] == 0xC0 && d[cold + 3] == 0x0F && d[cold + 4] == 0x84,
+                  "cold %zX: not cmp rax,r8 ; je", cold);
+            int32_t r;
+            memcpy(&r, d.data() + cold + 5, 4);
+            CHECK(cold + 9 + (intptr_t)r == misses[m], "cold %zX: je not to the miss path", cold);
+            CHECK(d[cold + 9] == 0x48 && d[cold + 10] == 0x8B && d[cold + 11] == 0x40 && d[cold + 12] == 0x08, "cold %zX: no mov rax,[rax+8]", cold);
+            memcpy(&r, d.data() + cold + 14, 4);
+            CHECK(d[cold + 13] == 0xE9 && cold + 18 + (intptr_t)r == h, "cold %zX: jmp not back to the loop head %X", cold, h);
+            printf("null site %X: cold %zX, miss %X ok\n", h, cold, misses[m]);
+        }
+        // run: entry stub (rcx = node, edx = key): mov rax, rcx ; mov ecx, edx ; mov r11, cave ; jmp r11.
+        // cont / cold / miss stubs return 1 / 2 / 3 to the caller (the cave never touches rsp).
+        uint8_t* s5 = stubs + 0x400;
+        uint8_t* outs[3] = {s5 + 0x80, s5 + 0x90, s5 + 0xA0};
+        for (int i = 0; i < 3; ++i) {
+            uint8_t* o = outs[i];
+            o[0] = 0xB8, o[1] = (uint8_t)(i + 1), o[2] = o[3] = o[4] = 0, o[5] = 0xC3;  // mov eax, i+1 ; ret
+        }
+        for (int m = 0; m < 2; ++m) {
+            const NullLayout& L = m ? kNull2 : kNull1;
+            memset(page + L.counter, 0, 4);
+            const size_t ln = BuildNull(page + L.cave, (uintptr_t)outs[0], (uintptr_t)outs[1], (uintptr_t)outs[2], (uintptr_t)(page + L.counter));
+            CHECK(ln > 0 && ln <= kNullSlotCont, "null cave %d size %zu", m, ln);
+            size_t k = 0;
+            s5[k++] = 0x48, s5[k++] = 0x89, s5[k++] = 0xC8;  // mov rax, rcx
+            s5[k++] = 0x89, s5[k++] = 0xD1;                  // mov ecx, edx
+            s5[k++] = 0x49, s5[k++] = 0xBB;                  // mov r11, cave
+            const uintptr_t c = (uintptr_t)(page + L.cave);
+            memcpy(s5 + k, &c, 8), k += 8;
+            s5[k++] = 0x41, s5[k++] = 0xFF, s5[k++] = 0xE3;  // jmp r11
+            FlushInstructionCache(GetCurrentProcess(), page, 0x2000);
+            using NFn = int (*)(const void* node, uint32_t key);
+            const NFn run = (NFn)(void*)s5;
+            uint8_t node[0x20] = {};
+            const uint32_t key = 0x1234ABCD;
+            memcpy(node + 0x10, &key, 4);
+            CHECK(run(nullptr, key) == 3, "null %d: null node did not reach miss", m);
+            CHECK(*(volatile long*)(page + L.counter) == 1, "null %d: counter %ld", m, *(volatile long*)(page + L.counter));
+            CHECK(run(node, key) == 1, "null %d: matching node did not continue", m);
+            CHECK(run(node, key + 1) == 2, "null %d: other key did not go to cold", m);
+            CHECK(*(volatile long*)(page + L.counter) == 1, "null %d: non-null counted", m);
+            printf("null cave %d: %zu bytes, null -> miss, match -> cont, other -> cold ok\n", m, ln);
+        }
+    }
+
     if (g_fail) {
         printf("FAILED %d\n", g_fail);
         return 1;

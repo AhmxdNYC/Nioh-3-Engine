@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstring>
 #include "timerres.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 namespace timerres {
 namespace {
@@ -119,6 +120,7 @@ void Start(const StartInfo& info) {
     void** se = FindImport(base, "WINMM.dll", "timeEndPeriod");
     if (!sb || !se || !*sb || !*se) {
         if (s_log) s_log("TR: Nioh3.exe has no WINMM timeBeginPeriod/timeEndPeriod import slot - not installed");
+        PSkip_Off("EngineFix", "TR", "TR");  // #163749: game import table lookup missed
         return;
     }
     s_tls = TlsAlloc();

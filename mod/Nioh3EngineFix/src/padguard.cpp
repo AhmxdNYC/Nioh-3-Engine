@@ -10,6 +10,7 @@
 
 #include "padguard.h"
 #include "padguard_cave.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 namespace padguard {
 namespace {
@@ -25,8 +26,12 @@ uintptr_t g_siteAt[kNumSites] = {};
 bool g_mapOn[2] = {};  // map-miss cave installed: [0] = #96 at() 431690, [1] = #115 at() 431E6C
 const padguard_cave::MapLayout* const kMapAt[2] = {&padguard_cave::kMap1, &padguard_cave::kMap2};
 const char* const kMapTag[2] = {"#96", "#115"};
+bool g_nullOn[2] = {};  // null-node guard inside at(): [0] = 4316E2 (#96 map), [1] = 431EBE (#115 map, PC2 #167794)
+const padguard_cave::NullLayout* const kNullAt[2] = {&padguard_cave::kNull1, &padguard_cave::kNull2};
+uintptr_t g_nullSite[2] = {};
 
 volatile long* MapCounter(int m) { return (volatile long*)(g_page + kMapAt[m]->counter); }
+volatile long* NullCounter(int m) { return (volatile long*)(g_page + kNullAt[m]->counter); }
 
 uint8_t* AllocIn(uintptr_t from, uintptr_t to, size_t size) {
     SYSTEM_INFO si;
@@ -57,7 +62,7 @@ struct Write {
     uint8_t bytes[16];
     unsigned len;
 };
-constexpr int kMaxWrites = kNumSites + 2;  // + the #96 and #115 map-miss sites
+constexpr int kMaxWrites = kNumSites + 4;  // + the #96 and #115 map-miss sites + their two null-node sites
 
 // Same scheme as asyncslots.cpp / drawprep.cpp FrozenWrite: all other threads suspended, none stopped strictly inside a site
 // (a thread at a site's first byte is at an instruction boundary in both encodings; the replaced cmp / je contain no call, so
@@ -124,8 +129,8 @@ volatile long* Counter(int k) { return (volatile long*)(g_page + padguard_cave::
 DWORD WINAPI Watch(void*) {
     long seen[kNumSites] = {}, lines[kNumSites] = {};
     ULONGLONG lastLine[kNumSites] = {};
-    long mapSeen[2] = {}, mapLines[2] = {};
-    ULONGLONG mapLast[2] = {};
+    long mapSeen[2] = {}, mapLines[2] = {}, nullSeen[2] = {}, nullLines[2] = {};
+    ULONGLONG mapLast[2] = {}, nullLast[2] = {};
     for (;;) {
         Sleep(100);
         const ULONGLONG now = GetTickCount64();
@@ -136,6 +141,15 @@ DWORD WINAPI Watch(void*) {
             ++mapLines[m];
             g_log("PADGUARD: pad missing from the pad map (hit %ld) - read as no input this frame (%s)%s", mapSeen[m], kMapTag[m],
                   mapLines[m] == 20 ? " - further hits: one line per 10 s" : "");
+        }
+        for (int m = 0; m < 2; ++m) {
+            if (!g_nullOn[m] || *NullCounter(m) == nullSeen[m] || (nullLines[m] >= 20 && now - nullLast[m] < 10000)) continue;
+            nullSeen[m] = *NullCounter(m);
+            nullLast[m] = now;
+            ++nullLines[m];
+            g_log("PADGUARD: null node in the pad map lookup at +%X (hit %ld) - read as no input this frame (%s, #167794)%s",
+                  (unsigned)(g_nullSite[m] - g_base), nullSeen[m], kMapTag[m],
+                  nullLines[m] == 20 ? " - further hits: one line per 10 s" : "");
         }
         for (int k = 0; k < kNumSites; ++k) {
             if (!(g_installed & (1u << k))) continue;
@@ -158,6 +172,8 @@ long MapHits() {
     long n = 0;
     for (int m = 0; m < 2; ++m)
         if (g_mapOn[m]) n += *MapCounter(m);
+    for (int m = 0; m < 2; ++m)
+        if (g_nullOn[m]) n += *NullCounter(m);
     return n;
 }
 
@@ -197,6 +213,7 @@ void Start(const StartInfo& info) {
     }
     if (!okMask) {
         g_log("PADGUARD: not installed (pad manager code bytes differ at every site - another patch or build)");
+        PSkip_Off("EngineFix", "PADGUARD", "PadListGuard");  // #163749
         return;
     }
     const auto* dos = (const IMAGE_DOS_HEADER*)info.base;
@@ -213,6 +230,7 @@ void Start(const StartInfo& info) {
         memset(p + L->scratch, 0, padguard_cave::kMapScratchLen);
         memset(p + L->counter, 0, 4);
     }
+    for (const padguard_cave::NullLayout* L : kNullAt) memset(p + L->counter, 0, 4);
     // caves + chained unwind info (host function's own RUNTIME_FUNCTION): a stack walk stopped inside a cave unwinds like the
     // host's loop. The cave's jumps carry a REX 40 prefix so RtlVirtualUnwind never mistakes them for an epilogue tail jump.
     const uintptr_t tableBase = (uintptr_t)p < info.base ? (uintptr_t)p : info.base;
@@ -291,6 +309,7 @@ void Start(const StartInfo& info) {
             if (!len || jd < INT32_MIN || jd > INT32_MAX) {
                 g_log("PADGUARD: pad map guard %s not installed (at() bytes or its pad calls differ - another patch or build)",
                       kMapTag[m]);
+                PSkip_Off("EngineFix", m == 0 ? "PADGUARD pad map guard #96" : "PADGUARD pad map guard #115", "PadListGuard");  // #163749
                 continue;
             }
             Write& mw = w[nw];
@@ -313,12 +332,48 @@ void Start(const StartInfo& info) {
             ++nw;
             g_mapOn[m] = true;
         }
+        // null node inside each at() (PC2 #167794): its own null check runs before the compare that reads [node+10h].
+        // Only where that at()'s miss path is guarded, so a null node always ends as the zeroed "no input" value.
+        for (int m = 0; m < 2; ++m) {
+            if (!g_mapOn[m]) continue;
+            const NullLayout& L = *kNullAt[m];
+            const uintptr_t nsite = maps[m].miss - kNullOff;
+            const uintptr_t cold = NullShaped((const uint8_t*)nsite) ? NullCold(nsite) : 0;
+            const size_t len = cold ? BuildNull(p + L.cave, nsite + kNullLen, cold, maps[m].miss, (uintptr_t)(p + L.counter)) : 0;
+            const intptr_t jd = (intptr_t)(p + L.cave) - (intptr_t)(nsite + 5);
+            if (!len || jd < INT32_MIN || jd > INT32_MAX) {
+                g_log("PADGUARD: null-node guard %s not installed (at() loop bytes differ - another patch or build)", kMapTag[m]);
+                PSkip_Off("EngineFix", "PADGUARD null-node guard", "PadListGuard");  // #168694 fail-soft report
+                continue;
+            }
+            Write& nwr = w[nw];
+            const int32_t v = (int32_t)jd;
+            nwr.bytes[0] = 0xE9;
+            memcpy(nwr.bytes + 1, &v, 4);
+            for (unsigned i = 5; i < kNullLen; ++i) nwr.bytes[i] = 0x90;
+            nwr.at = (uint8_t*)nsite;
+            nwr.len = kNullLen;
+            DWORD64 hostBase = 0;
+            if (const PRUNTIME_FUNCTION host = RtlLookupFunctionEntry(nsite, &hostBase, nullptr)) {
+                uint8_t* uw = p + L.unwind;
+                WriteChained(uw, tableBase, hostBase + host->BeginAddress, hostBase + host->EndAddress,
+                             hostBase + (host->UnwindData & ~1u), host->UnwindData & 1u);
+                rf[nrf].BeginAddress = (DWORD)((uintptr_t)(p + L.cave) - tableBase);
+                rf[nrf].EndAddress = (DWORD)((uintptr_t)(p + L.cave) + len - tableBase);
+                rf[nrf].UnwindData = (DWORD)((uintptr_t)uw - tableBase);
+                ++nrf;
+            }
+            ++nw;
+            g_nullSite[m] = nsite;
+            g_nullOn[m] = true;
+        }
     }
     FlushInstructionCache(GetCurrentProcess(), p, 4096);
     const bool unwound = nrf > 0 && RtlAddFunctionTable(rf, (DWORD)nrf, tableBase);
     if (!nw || !FrozenWrite(w, nw)) {
         if (unwound) RtlDeleteFunctionTable(rf);
         g_mapOn[0] = g_mapOn[1] = false;
+        g_nullOn[0] = g_nullOn[1] = false;
         g_log("PADGUARD: not installed (site write failed)");
         return;
     }
@@ -326,9 +381,15 @@ void Start(const StartInfo& info) {
                           "that frame instead of crashing)", (unsigned)Grva(padguard_cave::kAtMiss));
     if (g_mapOn[1]) g_log("PADGUARD: pad map guard installed at +%X (#115: a pad missing from the pad state map reads as no "
                           "input for that frame instead of crashing)", (unsigned)Grva(padguard_cave::kAt2Miss));
+    for (int m = 0; m < 2; ++m)
+        if (g_nullOn[m]) g_log("PADGUARD: null-node guard installed at +%X (%s map lookup, #167794: a pad state map node freed by a "
+                               "rehash on another thread reads as no input for that frame instead of crashing)",
+                               (unsigned)(g_nullSite[m] - info.base), kMapTag[m]);
     for (int k = 0; k < kNumSites; ++k) g_siteAt[k] = site[k];
     g_installed = okMask;
     if (HANDLE h = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr)) CloseHandle(h);
+    int nWalks = 0;  // walk sites written (nw also counts the map sites)
+    for (int k = 0; k < kNumSites; ++k) nWalks += (int)((okMask >> k) & 1u);
     char list[256];
     size_t lo = 0;
     list[0] = 0;
@@ -336,8 +397,11 @@ void Start(const StartInfo& info) {
         if ((okMask & (1u << k)) && lo + 12 < sizeof list) lo += (size_t)snprintf(list + lo, sizeof list - lo, " %X", (unsigned)(site[k] - info.base));
     g_log("PADGUARD: installed at %d of %d pad list walks (%s) -%s; unwind %s - [General] PadListGuard = %d (#79/#55: a null link "
           "ends that walk for the frame instead of crashing)",
-          nw, kNumSites, info.knownBuild ? "v2.02" : "found by pattern", list, unwound ? "registered" : "NOT registered", want);
-    if (skipped[0]) g_log("PADGUARD: walks NOT guarded (bytes differ - another patch or build):%s", skipped);
+          nWalks, kNumSites, info.knownBuild ? "v2.02" : "found by pattern", list, unwound ? "registered" : "NOT registered", want);
+    if (skipped[0]) {
+        g_log("PADGUARD: walks NOT guarded (bytes differ - another patch or build):%s", skipped);
+        PSkip_Off("EngineFix", "PADGUARD pad list walks", "PadListGuard");  // #163749: some walks unguarded
+    }
 }
 
 }  // namespace padguard

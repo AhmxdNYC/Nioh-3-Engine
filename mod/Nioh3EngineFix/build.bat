@@ -61,6 +61,12 @@ rem #155425 stale-ini fix: missing [Patches] keys read as shipped, one-time CpuF
 if not exist build\ptsh mkdir build\ptsh
 cl /nologo /EHsc /std:c++17 /W4 /Febuild\stale_ini_migrate_test.exe /Fobuild\ptsh\ tests\stale_ini_migrate_test.cpp || exit /b 1
 build\stale_ini_migrate_test.exe "%~dp0." || exit /b 1
+rem #169145 R1/L1OnWine/FGOnWine auto (-1): Windows resolves all three to the old 0, Wine to 1; SpinCutDefaultV flip (no game).
+cl /nologo /EHsc /std:c++17 /W4 /Febuild\spincut_auto_test.exe /Fobuild\ptsh\ tests\spincut_auto_test.cpp || exit /b 1
+build\spincut_auto_test.exe "%~dp0." || exit /b 1
+rem #169686 DS adaptive sleep: sleeps only when the wait beats the learned timer overshoot (model + real timer, no game).
+cl /nologo /EHsc /std:c++17 /W4 /Febuild\dswake_test.exe /Fobuild\ptsh\ tests\dswake_test.cpp || exit /b 1
+build\dswake_test.exe || exit /b 1
 
 rem PTS present-thread start guard (crash report #86): stock race crashes, guarded thread waits (no game/device).
 rem objs go to build\ptsh\ so tests that link build\*.obj do not pick up the harness main (#105462)
@@ -74,6 +80,16 @@ build\aitimer120_test.exe || exit /b 1
 rem GroupTimer120 (Groupthink timer count per real time at the 120 fps cap): stock values at full speed, 60 counts/s at any fps, thunk run in the game's value code (no game).
 cl /nologo /EHsc /std:c++17 /W4 /Febuild\groupthink120_test.exe /Fobuild\ptsh\ tests\groupthink120_test.cpp || exit /b 1
 build\groupthink120_test.exe || exit /b 1
+rem CharHelpWait (#170620): help loop on a fake job pool (phase-6 jobs once each, shallower jobs never taken) + site bytes vs the dump when present.
+cl /nologo /EHsc /std:c++17 /W4 /Febuild\charhelp_test.exe /Fobuild\ptsh\ tests\charhelp_test.cpp || exit /b 1
+build\charhelp_test.exe || exit /b 1
+cl /nologo /EHsc /std:c++17 /W4 /Febuild\fullrate120_test.exe /Fobuild\ptsh\ tests\fullrate120_test.cpp || exit /b 1
+build\fullrate120_test.exe || exit /b 1
+cl /nologo /EHsc /std:c++17 /W4 /Febuild\fgvo_test.exe /Fobuild\ptsh\ tests\fgvo_test.cpp || exit /b 1
+build\fgvo_test.exe || exit /b 1
+rem FgUiWait (#170894): Present CompositionFence wait value + vtable slot 15 call
+cl /nologo /EHsc /std:c++17 /W4 /Febuild\fguiwait_test.exe /Fobuild\ptsh\ tests\fguiwait_test.cpp || exit /b 1
+build\fguiwait_test.exe || exit /b 1
 rem GridProbe/GridFast hook choice (#160086): GridFast = 1 hooks 0x4A2E00 without GridProbe.
 cl /nologo /EHsc /std:c++17 /W4 /Febuild\gridplan_test.exe /Fobuild\ptsh\ tests\gridplan_test.cpp || exit /b 1
 build\gridplan_test.exe || exit /b 1
@@ -112,6 +128,8 @@ cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DU
 cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
    /Fobuild\drawprep.obj src\drawprep.cpp || exit /b 1
 cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
+   /Fobuild\meshflags.obj src\meshflags.cpp || exit /b 1
+cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
    /Fobuild\dllmain.obj src\dllmain.cpp || exit /b 1
 cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\updatecheck.obj src\updatecheck.cpp || exit /b 1
 rem Grva() pattern table for fixed game RVAs (gamerva.h / rvas.json; tools\gen_rvas.py)
@@ -141,6 +159,9 @@ cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DU
 rem CM per-draw constant buffers mirrored into VRAM (upmirror.cpp; [GpuOpt] CbvMirror = 0; notes\root-cause-vram-streaming.md)
 cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
    /Fobuild\upmirror.obj src\upmirror.cpp || exit /b 1
+rem FGS: GPU time per ECL call site ([Profiler] FgStamp = 0; #168393)
+cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
+   /Fobuild\fgstamp.obj src\fgstamp.cpp || exit /b 1
 rem GPU pass profiler ([Profiler] GPUProf = 0 by default)
 cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
    /Fobuild\gpuprof.obj src\gpuprof.cpp || exit /b 1
@@ -180,6 +201,9 @@ rem OSS probe: Octree split / stream-in pump / save snapshot timers ([Debug] Oct
 cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
    /Fobuild\ossprobe.obj src\ossprobe.cpp || exit /b 1
 ml64 /nologo /c /W3 /Fobuild\ossprobe_thunks.obj src\ossprobe.asm || exit /b 1
+rem UQ UiQuadMirror: UI quad builder on a cached copy of its write-combined vertex buffer ([Debug] UiQuadMirror = 0; #170805)
+cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
+   /Fobuild\uimirror.obj src\uimirror.cpp || exit /b 1
 rem PadLatency: controller input -> Present / GPU-done latency ([Debug] PadLatency = 0 by default; notes\pad-latency.md)
 cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
    /Fobuild\padlat.obj src\padlat.cpp || exit /b 1
@@ -195,6 +219,9 @@ cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DU
 rem PadListGuard: a null link in the pad manager's list walks ends the walk instead of crashing ([General] PadListGuard = 1; GitHub #79 / #55)
 cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
    /Fobuild\padguard.obj src\padguard.cpp || exit /b 1
+rem PadMapLock: key-config pad map rebuild and the per-frame pad walks share one lock ([General] PadMapLock = 1; GitHub #51 / #87 / #88)
+cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
+   /Fobuild\padmaplock.obj src\padmaplock.cpp || exit /b 1
 rem AiChainGuard: a boss AI chain list copy that runs into unreadable memory ends at the last readable row ([General] AiChainGuard = 1; GitHub #95 / #30)
 cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
    /Fobuild\aichainguard.obj src\aichainguard.cpp || exit /b 1
@@ -204,6 +231,11 @@ cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DU
 rem GroupTimer120: enemy group-AI timers (Groupthink::GetNumberToBeAddedToTimerByFPS) count real time, not frames ([General] GroupTimer120 = 1; FPS1 #152425)
 cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
    /Fobuild\groupthink120.obj src\groupthink120.cpp || exit /b 1
+rem CharHelpWait: Scheduler0 help-runs the character phase-6 jobs at the 90CA90 join ([Perf] CharHelpWait = 0; #170620)
+cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
+   /Fobuild\charhelp.obj src\charhelp.cpp || exit /b 1
+cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
+   /Fobuild\fullrate120.obj src\fullrate120.cpp || exit /b 1
 rem MotionGuard: missing or freed motion data in two game animation reads = "no motion data" instead of a crash ([General] MotionGuard = 1; GitHub #143 / #144)
 cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
    /Fobuild\motionguard.obj src\motionguard.cpp || exit /b 1
@@ -255,6 +287,9 @@ cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DU
 rem SBM meshlet scene-buffer mirror ([GpuOpt] SceneBufMirror = 0, [Profiler] SceneBufProbe = 0; notes\rebar-fix-v3.md)
 cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
    /Fobuild\scenemirror.obj src\scenemirror.cpp || exit /b 1
+rem DSC DrawSubmit counter (dsubcount.cpp, [Profiler] DrawSubmitCount = 0; #169579)
+cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
+   /Fobuild\dsubcount.obj src\dsubcount.cpp || exit /b 1
 rem MLP meshlet probe CPU half + MpcCheck self-check + MPCS caves (mlprobe.cpp / mpccheck.cpp / mpcskip.asm; notes\meshlet-frontend.md)
 cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^
    /Fobuild\mlprobe.obj src\mlprobe.cpp || exit /b 1
@@ -305,6 +340,9 @@ rem   (test first: its /Fobuild\ objects are then replaced by the release perfsn
 cl /nologo /EHsc /std:c++17 /W4 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS /Febuild\perfsnap_test.exe /Fobuild\ tests\perfsnap_test.cpp src\perfsnap.cpp || exit /b 1
 build\perfsnap_test.exe build\perfsnap_sample.json build\perfsnap_sample.txt >nul || exit /b 1
 cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\perfsnap.obj src\perfsnap.cpp || exit /b 1
+rem #166315 CLOCK log core (clockhealth_core.h, used by hitchlog.cpp): synthetic clock faults -> flags
+cl /nologo /EHsc /std:c++17 /W4 /D_CRT_SECURE_NO_WARNINGS /Febuild\clockhealth_test.exe /Fobuild\ tests\clockhealth_test.cpp || exit /b 1
+build\clockhealth_test.exe || exit /b 1
 rem who crashed: our mod / another mod / driver / Windows / game, unload trace (crashblame.cpp; human #94391/#94396)
 cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\crashblame.obj src\crashblame.cpp || exit /b 1
 rem GPU removal reason for crash records (#96825) + its offline test with a fake removed device
@@ -335,7 +373,7 @@ cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DU
    /Fobuild\inputlog.obj src\inputlog.cpp || exit /b 1
 link /nologo /DLL /OUT:bin\Nioh3EngineFix.asi /PDB:build\Nioh3EngineFix.pdb /DEBUG:FULL /OPT:REF /OPT:ICF ^
    /DYNAMICBASE /NXCOMPAT /MACHINE:X64 ^
-   build\ossprobe.obj build\ossprobe_thunks.obj build\fhlinger.obj build\updatecheck.obj build\gamerva.obj build\crashreport.obj build\crashblame.obj build\devremoved.obj build\nioh3_version.res build\shaderfile.res build\shaderfile.obj build\crashupload.obj build\perfsnap.obj build\reportsend.obj build\inputlog.obj build\readprobe.obj build\readfix.obj build\ptstart.obj build\prefetch.obj build\loadonly.obj build\autocont.obj build\bootnotice.obj build\padguard.obj build\aichainguard.obj build\aitimer120.obj build\groupthink120.obj build\motionguard.obj build\resinfoguard.obj build\assertguard.obj build\holdkeygap.obj build\fnprobe.obj build\padlat.obj build\tour.obj build\vpad.obj build\tilestats.obj build\loadstats.obj build\zinflate.obj build\libdeflate\deflate_decompress.obj build\libdeflate\zlib_decompress.obj build\libdeflate\adler32.obj build\libdeflate\utils.obj build\libdeflate\cpu_features.obj build\loadmem.obj build\dllmain.obj build\dxgidiag.obj build\osd.obj build\hitchlog.obj build\menu.obj build\savefiles.obj build\savelib.obj build\gpuopt.obj build\gimerge.obj build\skipfx.obj build\skipfx_ini.obj build\livectl.obj build\gpuprof.obj build\sp.obj build\psoswap.obj build\psojournal.obj build\memstats.obj build\upmirror.obj build\rebar.obj build\scenemirror.obj build\drawprep.obj build\drawprep_caves.obj build\jt.obj build\jt_caves.obj build\pmode.obj build\pmode_caves.obj build\asyncslots.obj build\asyncslots_caves.obj build\timerres.obj build\thrsched.obj build\psomemo.obj build\bkstats.obj build\rnt.obj build\frameoverlap.obj build\replayprof.obj build\replayprof_thunks.obj build\cbvupload.obj build\cbvstage.obj build\samelook.obj build\samelook_caves.obj build\extraperf.obj build\extraperf_caves.obj build\mlprobe.obj build\mpccheck.obj build\mpcskip_caves.obj build\caves.obj build\gpuopt_thunks.obj kernel32.lib user32.lib shell32.lib winhttp.lib advapi32.lib bcrypt.lib version.lib || exit /b 1
+   build\ossprobe.obj build\ossprobe_thunks.obj build\uimirror.obj build\fhlinger.obj build\updatecheck.obj build\gamerva.obj build\crashreport.obj build\crashblame.obj build\devremoved.obj build\nioh3_version.res build\shaderfile.res build\shaderfile.obj build\crashupload.obj build\perfsnap.obj build\reportsend.obj build\inputlog.obj build\readprobe.obj build\readfix.obj build\ptstart.obj build\prefetch.obj build\loadonly.obj build\autocont.obj build\bootnotice.obj build\padguard.obj build\padmaplock.obj build\aichainguard.obj build\aitimer120.obj build\groupthink120.obj build\charhelp.obj build\fullrate120.obj build\motionguard.obj build\resinfoguard.obj build\assertguard.obj build\holdkeygap.obj build\fnprobe.obj build\padlat.obj build\tour.obj build\vpad.obj build\tilestats.obj build\loadstats.obj build\zinflate.obj build\libdeflate\deflate_decompress.obj build\libdeflate\zlib_decompress.obj build\libdeflate\adler32.obj build\libdeflate\utils.obj build\libdeflate\cpu_features.obj build\loadmem.obj build\dllmain.obj build\dxgidiag.obj build\osd.obj build\hitchlog.obj build\menu.obj build\savefiles.obj build\savelib.obj build\gpuopt.obj build\gimerge.obj build\skipfx.obj build\skipfx_ini.obj build\livectl.obj build\gpuprof.obj build\fgstamp.obj build\sp.obj build\psoswap.obj build\psojournal.obj build\memstats.obj build\upmirror.obj build\rebar.obj build\scenemirror.obj build\drawprep.obj build\meshflags.obj build\drawprep_caves.obj build\jt.obj build\jt_caves.obj build\pmode.obj build\pmode_caves.obj build\asyncslots.obj build\asyncslots_caves.obj build\timerres.obj build\thrsched.obj build\psomemo.obj build\bkstats.obj build\rnt.obj build\frameoverlap.obj build\replayprof.obj build\replayprof_thunks.obj build\cbvupload.obj build\cbvstage.obj build\samelook.obj build\samelook_caves.obj build\extraperf.obj build\extraperf_caves.obj build\mlprobe.obj build\dsubcount.obj build\mpccheck.obj build\mpcskip_caves.obj build\caves.obj build\gpuopt_thunks.obj kernel32.lib user32.lib shell32.lib winhttp.lib advapi32.lib bcrypt.lib version.lib || exit /b 1
 copy /y Nioh3EngineFix.ini bin\ >nul
 rem Ship the Python helpers (only used with [SaveFiles] Native = 0; the default native path needs no Python).
 py ..\..\tools\saves\build_package.py || exit /b 1

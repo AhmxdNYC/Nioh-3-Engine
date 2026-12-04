@@ -51,6 +51,7 @@ struct StartInfo {
     bool gpuProf = false;                         // 1.7.0: the GP profiler needs the hooks (installs them with Barriers = 0)
     bool giMerge = false;                         // 1.7.29: gimerge (GIProbe / GIMerge) needs them too
     bool skipFx = false;                          // skipfx ([Debug] SkipFx diagnostic, cost-vs-looks) needs them too
+    bool fgStamp = false;                         // #168566 FGS FgStamp = 3: first PSO of each command list (fgstamp.cpp)
     bool shaderHot = false;                       // psoswap ShaderHot (fast-testing live shader A/B) rebinds PSOs through them
 };
 

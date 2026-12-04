@@ -40,11 +40,18 @@ inline const wchar_t* const kCpuFixMigrateKeys[] = {
 };
 // Shipped-0 keys left to their own older migration: {key, stamp} (stale_ini_migrate_test checks they stay 0).
 inline const wchar_t* const kOlderMigrationKeys[][2] = {
+    {L"AS", L"PerfDefaultV"},
+    {L"C419", L"PerfDefaultV"},
     {L"DS", L"DSDefaultV"},
+    {L"FGOnWine", L"SpinCutDefaultV"},
+    {L"FgQueue", L"PerfDefaultV"},
+    {L"FgUiWait", L"PerfDefaultV"},
     {L"FileLoadPoll", L"FpwDefaultV"},
     {L"FileLoadPrio", L"WalkFixDefaultV"},
     {L"KidstsCap", L"WalkFixDefaultV"},
+    {L"L1OnWine", L"SpinCutDefaultV"},
     {L"PollFix", L"LoadFixDefaultV"},
+    {L"R1", L"SpinCutDefaultV"},
     {L"RC", L"LoadFixDefaultV"},
 };
 }  // namespace patchdef

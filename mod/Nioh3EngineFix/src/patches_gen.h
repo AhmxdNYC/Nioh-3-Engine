@@ -5,7 +5,7 @@
 namespace gen {
 
 enum class Kind : uint8_t { Bytes, Call, RipLoad, Jmp, VPtr, Check };  // Check: verified, never written
-enum class Target : uint8_t { none, caveFps, caveScale, caveLim, caveTier, caveMenu, hookPeek, caveL1, fgWait, caveWakeGate, caveGallop, cavePP, caveFPC, caveAabb, caveM1, caveX1, caveE1A, caveE1B, caveW6, caveW6Wake, caveIkKick, caveIkPadWait, caveTsL, caveTsW, caveTsB, caveTsP, caveWs0, caveWs1, caveWs2, caveWs3, caveWs4, caveWs5, caveWsSleep, caveEdKick, caveEdJoin, caveGf1, caveGf2, caveWL, caveDs, caveCP, caveSPF, caveSprG, caveSprU, caveDL, caveMQ, capPt1Acq, capPt1Rel, cavePt1B, cavePt1C, cavePt1D, caveGl1A, caveGl1B, caveLdWait, caveLdSig, caveBpoQA, caveBpoQB, caveBpoL1, caveBpoL2, caveBpoV, caveJtJob, caveJtWait, caveJtWake1, caveJtWakeAll, caveFgcSrc, caveFgcDst, caveFgp, caveSiW, caveSiS, caveMpcsA, caveMpcsB, caveMpcsC, caveVsmaEntry, caveVsmaBudget, caveVsmaBind, caveRco, caveGiScale, caveMeshLod, caveFxSim, caveFxDraw, caveRenderDims, caveMW, caveMWWake, caveRDWait, caveDrawLimit, cavePlaceDist, caveCharLod, cavePropDist, caveRDWake, caveGov, caveHold, caveFwp, caveHitStop, caveHapSleep, caveFgQueue };
+enum class Target : uint8_t { none, caveFps, caveScale, caveLim, caveTier, caveMenu, hookPeek, caveL1, fgWait, caveWakeGate, caveGallop, cavePP, caveFPC, caveAabb, caveM1, caveX1, caveE1A, caveE1B, caveW6, caveW6Wake, caveIkKick, caveIkPadWait, caveTsL, caveTsW, caveTsB, caveTsP, caveWs0, caveWs1, caveWs2, caveWs3, caveWs4, caveWs5, caveWsSleep, caveEdKick, caveEdJoin, caveGf1, caveGf2, caveWL, caveDs, caveCP, caveSPF, caveSprG, caveSprU, caveDL, caveMQ, capPt1Acq, capPt1Rel, cavePt1B, cavePt1C, cavePt1D, caveGl1A, caveGl1B, caveLdWait, caveLdSig, caveBpoQA, caveBpoQB, caveBpoL1, caveBpoL2, caveBpoV, caveJtJob, caveJtWait, caveJtWake1, caveJtWakeAll, caveFgcSrc, caveFgcDst, caveFgp, caveSiW, caveSiS, caveMpcsA, caveMpcsB, caveMpcsC, caveVsmaEntry, caveVsmaBudget, caveVsmaBind, caveRco, caveGiScale, caveMeshLod, caveFxSim, caveFxDraw, caveRenderDims, caveMW, caveMWWake, caveRDWait, caveDrawLimit, cavePlaceDist, caveCharLod, cavePropDist, caveRDWake, caveGov, caveHold, caveFwp, caveHitStop, caveHapSleep, caveFgQueue, caveFgUiWait };
 enum class Data : uint8_t { none, ticks120, ticks60, r1Timeout };
 enum class Reads : uint8_t { None, IatDisp32At2, CalleeRel32At1, CalleeRel32At6 };
 
@@ -76,6 +76,11 @@ static const uint8_t repl_R1j[] = { 0x75, 0xED };
 static const uint8_t orig_L1[] = { 0x33, 0xD2, 0x48, 0x8B, 0xCE, 0xE8, 0x34, 0x79, 0xF3, 0xFE };
 static const uint8_t orig_F1[] = { 0xE8, 0x33, 0x7B, 0xF9, 0xFF };
 static const uint8_t orig_FGQ1[] = { 0x4C, 0x8B, 0x87, 0x80, 0x0E, 0x00, 0x00 };
+static const uint8_t orig_FGU1[] = { 0x48, 0x8B, 0x01, 0xFF, 0x50, 0x78 };
+static const uint8_t orig_FGA1[] = { 0x74, 0x10 };
+static const uint8_t repl_FGA1[] = { 0x66, 0x90 };
+static const uint8_t orig_FGA2[] = { 0x75, 0x07 };
+static const uint8_t repl_FGA2[] = { 0xEB, 0x07 };
 static const uint8_t orig_FGC1[] = { 0xE8, 0xE6, 0xBA, 0xD3, 0xFC };
 static const uint8_t orig_FGC2[] = { 0xE8, 0xC8, 0xBA, 0xD3, 0xFC };
 static const uint8_t orig_FGP[] = { 0xE8, 0x6A, 0x8F, 0x20, 0x00 };
@@ -370,6 +375,7 @@ static const uint8_t orig_MPCSc[] = { 0x48, 0x8B, 0x06, 0xBA, 0x0B, 0x00, 0x00, 
 static const uint8_t orig_MLP1[] = { 0x48, 0x89, 0x5C, 0x24, 0x10 };
 static const uint8_t orig_MLP2[] = { 0x48, 0x89, 0x5C, 0x24, 0x10 };
 static const uint8_t orig_MLP3[] = { 0x48, 0x89, 0x5C, 0x24, 0x10 };
+static const uint8_t orig_DSC1[] = { 0xE8, 0xFF, 0x84, 0xFE, 0xFF };
 static const uint8_t orig_SBM1[] = { 0xE8, 0xD0, 0xE7, 0xFE, 0xFF };
 static const uint8_t orig_PCM1[] = { 0xE8, 0xAA, 0x00, 0x00, 0x00 };
 static const uint8_t orig_CBU1[] = { 0xE8, 0x0A, 0x00, 0x00, 0x00 };
@@ -445,6 +451,9 @@ static const Site kSites[] = {
     { "L1", "L1", 0x19DF57E, 10, orig_L1, "41 89 4F 30 E9 ?? ?? ?? ?? 33 D2 48 8B CE E8 ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B D0", 9, Kind::Call, nullptr, Target::caveL1, 0, { 0x00, 0x00 }, Data::none, Reads::CalleeRel32At6, 0x0 },
     { "F1", "FG", 0x3777A40, 5, orig_F1, "48 8B 0F 48 03 4C 24 20 E8 ?? ?? ?? ?? 48 8D 4C 24 20 FF 15 ?? ?? ?? ?? 44 8B C6", 8, Kind::Call, nullptr, Target::fgWait, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
     { "FGQ1", "FGQ", 0x377704A, 7, orig_FGQ1, "48 8B 8F 70 0B 00 00 48 8D 43 FF 4C 8B 87 80 0E 00 00 4D 85 F6", 11, Kind::Call, nullptr, Target::caveFgQueue, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "FGU1", "FGU", 0x3774CC7, 6, orig_FGU1, "48 8B 8B 50 0B 00 00 4D 8B C6 48 8B 93 80 0B 00 00 48 8B 01 FF 50 78 48 8B CB E8", 17, Kind::Call, nullptr, Target::caveFgUiWait, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "FGA1", "FGA", 0x18D934A, 2, orig_FGA1, "44 38 9D CD 28 00 00 74 10 C6 05 ?? ?? ?? ?? 01 44 38 9D CC 28 00 00 75 07", 7, Kind::Bytes, repl_FGA1, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "FGA2", "FGA", 0x18D935A, 2, orig_FGA2, "C6 05 ?? ?? ?? ?? 01 44 38 9D CC 28 00 00 75 07 44 88 1D", 14, Kind::Bytes, repl_FGA2, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
     { "FGC1", "FGC", 0x3718DD9, 5, orig_FGC1, "48 63 82 88 00 00 00 4C 8B D2 4C 8B 59 38 33 D2 48 6B C8 38 49 8B D8 4A 8B 0C 19 E8 ?? ?? ?? ?? 49 63 92 90 00 00 00", 27, Kind::Call, nullptr, Target::caveFgcSrc, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x4548C4 },
     { "FGC2", "FGC", 0x3718DF7, 5, orig_FGC2, "49 63 92 90 00 00 00 4C 8B C8 48 6B CA 38 33 D2 48 89 44 24 40 4A 8B 0C 19 E8 ?? ?? ?? ?? 48 8B F8 4D 85 C9", 25, Kind::Call, nullptr, Target::caveFgcDst, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x4548C4 },
     { "FGP", "FGP", 0x39A865, 5, orig_FGP, "66 89 BB E0 20 00 00 E8 ?? ?? ?? ?? 84 C0 75 0C E8 ?? ?? ?? ?? 41 8A F7 84 C0 74 03 40 8A F7", 7, Kind::Call, nullptr, Target::caveFgp, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x5A37D4 },
@@ -675,6 +684,7 @@ static const Site kSites[] = {
     { "MLP1", "MLP", 0x531948, 5, orig_MLP1, "48 89 5C 24 10 4C 89 4C 24 20 55 56 57 41 54 41 55 41 56 41 57 48 83 EC 50 8B", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
     { "MLP2", "MLP", 0x5301FC, 5, orig_MLP2, "48 89 5C 24 10 55 56 57 41 54 41 55 41 56 41 57 48 83 EC 30 4C 8B BC", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
     { "MLP3", "MLP", 0x53FD3C, 5, orig_MLP3, "48 89 5C 24 10 44 88 4C 24 20 55 56 57 41 54", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "DSC1", "DSC", 0x1EAA5C, 5, orig_DSC1, "0F B6 85 C8 03 00 00 88 44 24 20 E8 ?? ?? ?? ?? 48 8B 75", 11, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x1D2F60 },
     { "SBM1", "SBM", 0x5D417, 5, orig_SBM1, "44 88 44 24 20 45 8B C6 E8 ?? ?? ?? ?? 48 8B 06 48 8B CE 4C 8B B3 C0 01 00 00", 8, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x4BBEC },
     { "PCM1", "PCM", 0x1196BD, 5, orig_PCM1, "48 8D AB 08 07 00 00 48 8B D6 48 8B CD E8 ?? ?? ?? ?? 33 FF 84 C0", 13, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x11976C },
     { "CBU1", "CBU", 0x118E19, 5, orig_CBU1, "48 8B CF 48 89 6C 24 20 E8 ?? ?? ?? ?? 83 A4 9F 70 0B 00 00 00", 8, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x118E28 },

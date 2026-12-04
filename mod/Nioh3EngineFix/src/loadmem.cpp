@@ -13,6 +13,7 @@
 #include <unordered_map>
 
 #include "loadmem.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 namespace loadmem {
 namespace {
@@ -325,7 +326,11 @@ bool Start(const StartInfo& info) {
     if (!lm) return false;
     g_base = info.base;
     QueryPerformanceFrequency(&g_qpf);
-    if (!CodeLooksRight()) { LLOG("LM: _Mtx_lock/_Mtx_unlock bytes differ from v2.02 - not started"); return false; }
+    if (!CodeLooksRight()) {
+        LLOG("LM: _Mtx_lock/_Mtx_unlock bytes differ from v2.02 - not started");
+        PSkip_Off("EngineFix", "LM", "LM");  // #163749
+        return false;
+    }
     g_force = GetPrivateProfileIntW(L"Memory", L"LM_Force", 0, info.iniPath) != 0;
     g_periodMs = (DWORD)GetPrivateProfileIntW(L"Memory", L"LM_PeriodMs", 1000, info.iniPath);
     if (g_periodMs < 250) g_periodMs = 250;

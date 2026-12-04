@@ -18,6 +18,7 @@
 #include "prefetch.h"
 #include "readfix.h"
 #include "readprobe.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 namespace readprobe {
 namespace {
@@ -1073,6 +1074,11 @@ bool Start(const StartInfo& info) {
     if (!rp && !ep && !fixWanted && !pfWanted) return false;
     if (!info.knownBuild) {
         g_log("ReadProbe/EP/ReadFix: refused (unknown build; addresses are v2.02)");
+        // #169438: readfix / prefetch Start are only reached past this check, so every wanted feature gets its line here
+        if (rp) PSkip_UnknownBuild("EngineFix", "ReadProbe", "ReadProbe");
+        if (ep) PSkip_UnknownBuild("EngineFix", "EP", "EP");
+        if (fixWanted) PSkip_UnknownBuild("EngineFix", "ReadFix", "RC");
+        if (pfWanted) PSkip_UnknownBuild("EngineFix", "Prefetch", "PF");
         return false;
     }
     LARGE_INTEGER fq;
@@ -1101,6 +1107,7 @@ bool Start(const StartInfo& info) {
         else if (!g_ntReset) why = "no NtResetEvent";
         if (why) {
             g_log("EP: off (%s)", why);
+            if (g_ntReset) PSkip_Off("EngineFix", "EP", "EP");  // #163749: the two byte checks only, not "no NtResetEvent"
             ep = false;
         }
     }
@@ -1143,8 +1150,16 @@ bool Start(const StartInfo& info) {
     }
     char bad[400] = {0};
     size_t bl = 0;
+    // #163749: the ini key of the feature that wanted the hooked sites (read sites: ReadProbe / ReadFix / Prefetch; events: EP)
+    const char* const readIni = rp ? "ReadProbe" : fixWanted ? "RC" : "PF";
     auto note = [&](const char* what, uint32_t rva, int r) {
         if (r && bl < sizeof(bad) - 40) bl += (size_t)snprintf(bad + bl, sizeof(bad) - bl, " %s %X(%s)", what, rva, r == 1 ? "bytes" : "atomic");
+        if (r == 1) {  // #163749: bytes differ -> that site stays stock
+            char f[64];
+            snprintf(f, sizeof f, "ReadProbe site %s %X", what, rva);
+            const bool ev = !strcmp(what, "CreateEventA") || !strcmp(what, "CloseHandle");
+            PSkip_Off("EngineFix", f, ev ? (rp ? "ReadProbe" : "EP") : readIni);
+        }
         return r == 0;
     };
     int nRead = 0, nLs = 0, nEv = 0;

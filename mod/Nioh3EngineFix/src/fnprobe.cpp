@@ -13,6 +13,7 @@
 
 #include "fnprobe.h"
 #include "fnprobe_core.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 #pragma warning(disable : 4324)  // Slot is padded to its cache-line alignment on purpose
 
@@ -427,6 +428,7 @@ bool Start(const StartInfo& info) {
     if (GetPrivateProfileIntW(L"Debug", L"FnProbe", 0, info.iniPath) == 0) return false;
     if (!info.knownBuild) {
         g_log("FnProbe: refused (unknown build; RVAs are v2.02)");
+        PSkip_UnknownBuild("EngineFix", "FnProbe", "FnProbe");  // #169438
         return false;
     }
     const int profRs = (int)GetPrivateProfileIntW(L"Profiler", L"ReportSec", 30, info.iniPath);
@@ -489,6 +491,11 @@ bool Start(const StartInfo& info) {
         }
         if (why) {
             if (bl + 32 < sizeof(bad)) bl += (size_t)snprintf(bad + bl, sizeof(bad) - bl, " %X(%s)", rva, why);
+            if (!strcmp(why, "bytes") || !strcmp(why, "prologue")) {  // #163749: game bytes, not a list error
+                char f[48];
+                snprintf(f, sizeof f, "FnProbe site %X", rva);
+                PSkip_Off("EngineFix", f, "FnProbe");
+            }
             continue;
         }
         if (g_thunkUsed + kThunkMax > kThunkPage) break;

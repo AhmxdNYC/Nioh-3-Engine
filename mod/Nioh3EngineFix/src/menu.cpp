@@ -62,6 +62,7 @@ static_assert(padcard::kDeadL == XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE && padcard::
 #include "inputhist.h"
 #include "hudhide.h"
 #include "../../rematch_menu_bridge.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 namespace menu {
 // Tests set this to 0 or 1. The game leaves it at -1, which asks whether Nioh3CamKiProbe.asi is loaded.
@@ -1169,6 +1170,9 @@ bool g_vrsAdvanced = false;  // #79382 the raw rows stay hidden unless asked for
 bool g_vrsPresetOn = false;  // the ON row's preset is the last edit, so Save also writes its motion key
 int g_selectedEpPreset = -1;  // Only explicit preset picks change the startup half-rate choice.
 int g_bootWorkerCap = 0, g_bootP12 = 0, g_bootL1Wine = 0, g_bootFgWine = 0, g_bootFwp = 0, g_bootFgQueue = 0;
+// #169145 R1 / L1OnWine / FGOnWine may be -1 (auto by OS): Save writes -1 back while the row still shows what auto resolved to
+bool g_r1Auto = false, g_l1WineAuto = false, g_fgWineAuto = false;
+int g_r1AutoOn = 0, g_l1WineAutoVal = 0, g_fgWineAutoVal = 0;
 int g_expIni0[kNumExp] = {};  // value at launch
 bool g_expAuto[kNumExp] = {};  // ini held -1 (auto by OS) at launch
 int g_latBoot = 0;
@@ -2014,7 +2018,8 @@ void StartSave() {
     if (Visible(kW3Mode) && Available(kW3Mode)) add(L"Patches", L"W3WineSleep", b(LiveBool(kW3Mode)));
     if (Available(kR1)) {
         add(L"Tuning", L"R1_TimeoutMs", std::to_wstring(*g_host.r1Timeout));
-        add(L"Patches", L"R1", *g_host.r1Timeout ? L"1" : L"0");  // 0 still installs the hook next launch
+        const int on = *g_host.r1Timeout ? 1 : 0;  // 0 still installs the hook next launch
+        add(L"Patches", L"R1", g_r1Auto && on == g_r1AutoOn ? std::wstring(L"-1") : b(on != 0));  // unchanged auto stays auto
     }
     if (Available(kL1)) add(L"Patches", L"L1", b(LiveBool(kL1)));
     if (Available(kF1)) add(L"Patches", L"FG", b(LiveBool(kF1)));
@@ -2062,10 +2067,10 @@ void StartSave() {
     add(L"Patches", L"WorkerCap", std::to_wstring(g_bootWorkerCap));
     add(L"Patches", L"P12", b(g_bootP12 != 0));
     add(L"Patches", L"FWP", std::to_wstring(g_bootFwp));  // keeps 2 (measure-only) unless toggled
-    add(L"Patches", L"FgQueue", std::to_wstring(g_bootFgQueue));  // #165815 opt-in; keeps 2 unless toggled
+    add(L"Patches", L"FgQueue", std::to_wstring(g_bootFgQueue));  // default 1 since 1.8.72 (#172592); keeps 2 unless toggled
     if (g_host.wine) {
-        add(L"Patches", L"L1OnWine", b(g_bootL1Wine != 0));
-        add(L"Patches", L"FGOnWine", b(g_bootFgWine != 0));
+        add(L"Patches", L"L1OnWine", g_l1WineAuto && g_bootL1Wine == g_l1WineAutoVal ? std::wstring(L"-1") : b(g_bootL1Wine != 0));
+        add(L"Patches", L"FGOnWine", g_fgWineAuto && g_bootFgWine == g_fgWineAutoVal ? std::wstring(L"-1") : b(g_bootFgWine != 0));
     }
     osd::OverlaySettings& o = osd::Overlay();
     if (o.offUser) {
@@ -3169,6 +3174,7 @@ const uint8_t kSetInputBlockTail[] = {0x8B, 0xD0, 0x48, 0x81, 0xC1, 0xE0, 0x04, 
 const uint8_t kInputBlockAddBytes[] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x4C, 0x8D, 0x91, 0xF0, 0x00, 0x00, 0x00, 0x8B, 0xDA, 0x4C, 0x8B, 0xC9};
 const uint8_t kKeyGateBytes[] = {0x48, 0x8B, 0x81, 0xF8, 0x00, 0x00, 0x00, 0x48, 0x8B, 0xF9, 0x48, 0x39, 0x81, 0xF0, 0x00, 0x00, 0x00};
 bool g_blkProbeOk = false;
+menurepeat::MenuBlockSeen g_blkSeen;  // #168467: the open menu has put an entry in the list (an empty list means closing only then)
 long long g_blkCount = -1;  // entries in the list at the last poll; -1 = unreadable (the stick gate then falls back to the menu signal)
 uint8_t** g_inputMgrGlobal = nullptr;
 uint64_t g_blkLastSig = ~0ull;
@@ -3329,7 +3335,7 @@ void PauseDetect(ULONGLONG t) {
     const bool ctlShown = g_ctlDeb.Update(ctlNow, t);
     g_ctlOff = ctlShown ? 1 : 0;
     g_gameMenuOpen = (g_menuShown || g_stopPaused || ctlShown) ? 1 : 0;
-    g_gameMenuLive = menurepeat::StickPulseLive(menuNow, g_blkCount, g_stopPaused, ctlNow) ? 1 : 0;  // #192 stick D-pad pulses stop the moment the field takes the pad
+    g_gameMenuLive = menurepeat::StickPulseLive(menuNow, g_blkCount, g_blkSeen.Update(menuNow, g_blkCount), g_stopPaused, ctlNow) ? 1 : 0;  // #192 stick D-pad pulses stop the moment the field takes the pad
     g_ovMenuGate = (g_menuShown || ctlShown) ? 1 : 0;  // #156832: a stop flag alone is not a menu (Practice freeze F9 raises 58B too)  // #137071 hold-repeat gate (pad thread)
     g_gameMenuStick = menurepeat::StickHeldBack(g_menuShown, g_stopPaused) ? 1 : 0;  // #140978 left stick centred for the game (pad thread)
     {   // #183: the report snapshot shows which game signal holds the gate (the change lines above are capped at 200 per session)
@@ -4796,6 +4802,12 @@ void Configure(const Host& h) {
         g_expIni0[e] = g_expIni[e];
         g_expAuto[e] = patchdef::PatchIniInt(kExpIniKey[e], 0, g_ini.c_str()) < 0;
     }
+    g_r1Auto = (int)patchdef::PatchIniInt(L"R1", 0, g_ini.c_str()) < 0;
+    g_r1AutoOn = h.r1Timeout && *h.r1Timeout ? 1 : 0;
+    g_l1WineAuto = (int)patchdef::PatchIniInt(L"L1OnWine", 0, g_ini.c_str()) < 0;
+    g_l1WineAutoVal = h.l1OnWine;
+    g_fgWineAuto = (int)patchdef::PatchIniInt(L"FGOnWine", 0, g_ini.c_str()) < 0;
+    g_fgWineAutoVal = h.fgOnWine;
     g_latBoot = osd::Overlay().maxLatency;
     const wchar_t* f = g_ini.c_str();
     g_configValues.Load(kConfigSettings, f);
@@ -4892,6 +4904,10 @@ void Configure(const Host& h) {
     g_ctlSigOk = g_host.knownBuild && g_host.base && BytesAt(kRvaCtlOffWrap, kCtlOffWrap, sizeof(kCtlOffWrap));
     g_blkProbeOk = g_host.knownBuild && g_host.base && InitInputBlockProbe();
     MLOG("game input-block list (3AA368 / 9EA884 / 438617): %s", g_blkProbeOk ? "bytes verified" : "not available");
+    if (g_host.knownBuild && g_host.base) {  // #163749: the bytes differ (not an unknown build) -> that signal stays off
+        if (!g_menuSigOk) PSkip_Off("EngineFix", "game menu signal", "PauseHintSource");
+        if (!g_ctlSigOk) PSkip_Off("EngineFix", "game control-off signal", nullptr);
+    }
     MLOG("game control-off signal (45BBD58 via 23AB184): %s", g_ctlSigOk ? "bytes verified" : "not available");
     MLOG("game menu signal (5A37D4 / D63C0): %s; pause hint source %s", g_menuSigOk ? "bytes verified" : "not available (stop flags only)",
          g_cfg.pauseSrc == 0 ? "Menu" : g_cfg.pauseSrc == 1 ? "StopFlags" : "Both");

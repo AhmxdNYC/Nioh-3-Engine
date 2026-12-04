@@ -39,6 +39,7 @@ extern "C" bool RpForwardsNone(const void*, const void*) { return false; }
 #include "gpuprof.h"
 #include "skipfx.h"
 #include "psoswap.h"
+#include "fgstamp.h"
 #include "vrs_selective.h"
 #include "extraperf.h"
 
@@ -56,6 +57,7 @@ extern volatile uint8_t gpuopt_hook2[96];  // 1.7.29 gimerge.cpp: slots that alw
 extern void* volatile gpuopt_hold;         // 1.7.29 gimerge.cpp: list with a held Dispatch (all its calls: slow path)
 extern volatile uint8_t gpuopt_hook3[96];  // skipfx.cpp ([Debug] SkipFx diagnostic): slots that always take the slow path
 extern volatile uint8_t gpuopt_vrs[96];
+extern volatile uint8_t gpuopt_hook5[96];  // #168566 fgstamp.cpp FgStamp = 3: Reset / ClearState / SetPipelineState (first PSO per list)
 extern volatile uint8_t gpuopt_hook4[96];  // psoswap ShaderHot (fast-testing): SetPipelineState / Reset / ClearState rebind
 extern void* gpuopt_thunks0[96];
 extern void* gpuopt_thunks1[96];
@@ -163,6 +165,7 @@ volatile LONG g_r2a = 0, g_r2b = 0, g_r1 = 0;  // live switches (Start copies th
 bool g_gpuProf = false;  // the GP profiler needs the hooks even with Barriers = 0 (batching then stays off)
 bool g_giHooks = false;  // 1.7.29: gimerge (GIProbe / GIMerge) needs them too
 bool g_skipFx = false;   // skipfx ([Debug] SkipFx diagnostic) needs them too
+bool g_fgStamp = false;    // #168566 FGS FgStamp = 3 needs the PSO-bind slots (first PSO of each list)
 bool g_shaderHot = false;  // psoswap ShaderHot (live shader A/B, fast-testing) needs the PSO-bind slots
 SRWLOCK g_installLock = SRWLOCK_INIT;
 
@@ -918,6 +921,8 @@ extern "C" int GpuOptSlow(void* self, uint32_t setSlot, uintptr_t a1, uintptr_t 
     if (gp::g_fcCap && gpuopt_hook[slot]) gp::FcListCall(self, set, slot, a1, a2, a3, regs);  // FC frame capture
     // SkipFx diagnostic (cost-vs-looks): after the flush, so a skipped draw / dispatch leaves every resource state as recorded
     if (gpuopt_hook3[slot] && skipfx::OnListCall(self, set, slot, a1, a2, a3)) skip = true;
+    // #168566 FGS FgStamp = 3: first PSO of each list (observe only; sees the game's own PSO, before ShaderHot)
+    if (gpuopt_hook5[slot]) fgstamp::OnListCall(self, slot, a1, a2);
     // ShaderHot (diagnostic): LAST, after every observer above saw the game's own PSO (GP2 / SkipFx attribution stay stock):
     // the method itself is called with the twin when the set's live switch says so. regs: [0] r9, [1] r8, [2] rdx.
     if (gpuopt_hook4[slot] && regs && !skip) {
@@ -976,6 +981,7 @@ void Start(const StartInfo& info) {
     g_giHooks = info.giMerge;
     g_skipFx = info.skipFx;
     g_shaderHot = info.shaderHot;
+    g_fgStamp = info.fgStamp;
     g_vrsMode = (int)GetPrivateProfileIntW(L"Perf", L"VrsCeiling", 0, g_iniPath.c_str());
     if (g_vrsMode < 0 || g_vrsMode > 3) g_vrsMode = 0;
     // #150301: [ExtraPerf] Preset = 6 (Handheld max fps) includes World shading (VrsCeiling 1 + VrsWideExclude 0, every draw) when the
@@ -1002,7 +1008,7 @@ void Start(const StartInfo& info) {
     }
     if (!info.wine) g_cfg.r2a = g_cfg.r2b = g_cfg.r1 = 0;  // the rewrites are designed for vkd3d-proton only
     if (g_cfg.barriers == 0) g_cfg.barriers = 2;  // 1.8.2: OFF still installs the hook; 1 = batching on, 2 = hooked and off
-    if (!g_cfg.barriers && !g_cfg.traceRecords && !g_gpuProf && !g_giHooks && !g_skipFx && !g_shaderHot && !g_cfg.r2a && !g_cfg.r2b && !g_cfg.r1) {
+    if (!g_cfg.barriers && !g_cfg.traceRecords && !g_gpuProf && !g_giHooks && !g_skipFx && !g_shaderHot && !g_fgStamp && !g_cfg.r2a && !g_cfg.r2b && !g_cfg.r1) {
         g_state = (LONG)State::Off;
         return;
     }
@@ -1045,6 +1051,10 @@ bool InstallNow() {
             if (g_gpuProf) gp::EnableHooks(gpuopt_hook, kSlots);
             if (g_giHooks) gimerge::EnableHooks(gpuopt_hook2, kSlots, gpuopt_orig0, g_vt[1] ? gpuopt_orig1 : nullptr, &gpuopt_hold);
             if (g_skipFx) skipfx::EnableHooks(gpuopt_hook3, kSlots, gpuopt_orig0, g_vt[1] ? gpuopt_orig1 : nullptr);
+            if (g_fgStamp) {     // #168566: Reset 10, ClearState 11, SetPipelineState 25 -> fgstamp::OnListCall (observe only)
+                gpuopt_hook5[10] = gpuopt_hook5[11] = gpuopt_hook5[25] = 1;
+                LOG("FGS: PSO-bind slots (SetPipelineState, Reset, ClearState) observed for FgStamp = 3");
+            }
             if (g_shaderHot) {   // Reset 10, ClearState 11, SetPipelineState 25
                 gpuopt_hook4[10] = gpuopt_hook4[11] = gpuopt_hook4[25] = 1;
                 LOG("ShaderHot: PSO-bind slots (SetPipelineState, Reset, ClearState) routed to the twin map");

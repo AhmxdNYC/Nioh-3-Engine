@@ -2,7 +2,7 @@
 
 A [Patches] key joins the list only when some committed packaged ini shipped it as 0 and the current packaged ini ships it
 nonzero: an upgraded user's explicit 0 for such a key is a stale shipped value, not their choice. Keys that never shipped 0
-keep the user's 0. Keys an older one-time migration already flips (an `if (I(L"Patches", L"<X>DefaultV", 0) < 1) { ... }`
+keep the user's 0. Keys an older one-time migration already flips (an `if (I(L"Patches", L"<X>DefaultV", 0) < N) { ... }`
 block in src that writes the [Patches] key) are left to that block: its stamp promises a later manual 0 sticks (#155817).
 No hand list (#87625). For each key the comment names the commit where it went 0 -> nonzero (the last such change; no
 release tag, so --check is the same on a tagless clone and after a release). Writes src/cpufix_flip_keys.h; --check fails
@@ -34,7 +34,7 @@ def as_int(v):
     return int(m.group(0)) if m else None
 
 
-STAMP_IF = re.compile(r'L"Patches"\s*,\s*L"(\w+DefaultV)"\s*,\s*0\s*\)\s*<\s*1\s*\)\s*\{')
+STAMP_IF = re.compile(r'L"Patches"\s*,\s*L"(\w+DefaultV)"\s*,\s*0\s*\)\s*<\s*\d+\s*\)\s*\{')
 PATCH_WRITE = re.compile(r'WritePrivateProfileStringW\(\s*L"Patches"\s*,\s*L"(\w+)"')
 
 
