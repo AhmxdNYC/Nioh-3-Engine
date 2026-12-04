@@ -111,4 +111,35 @@ inline void ShoulderCap(int style, int b, float bx, float cy, float icon, uint32
     GlyphStr(t, x0 + w * 0.5f, y0 + (h - gh) * 0.5f + h * 0.04f, gh, true, text);
 }
 
+// Stick-click cap (L3 / R3, #173208): a round thumbstick top the size of the face buttons (icon), in the shoulder caps' fill with
+// a darker inner rim like a stick's concave top, label in the shoulder caps' text style. b: 0 left stick, 1 right stick.
+// Label per skin like the shoulder caps: PlayStation L3 / R3, Xbox and Nintendo LS / RS.
+inline void StickCap(int style, int b, float bx, float cy, float icon, uint32_t fill, uint32_t rim, uint32_t text) {
+    const float R = Snap(icon) * 0.5f, cx = Snap(bx) + R, ccy = Snap(cy - R) + R, rIn = R * 0.80f, rOut = R * 0.88f;
+    const int n = (int)std::ceil(R) + 1;
+    auto cov = [](float r, float d) { return std::min(1.0f, std::max(0.0f, r + 0.5f - d)); };
+    for (int y = -n; y < n; ++y) {  // 1 px rows, runs of equal colour (anti-aliased edge in 8 alpha steps, like FaceGlyph)
+        int runStart = -n;
+        uint32_t runC = 0;
+        for (int x = -n; x <= n; ++x) {
+            uint32_t c = 0;
+            if (x < n) {
+                const float d = std::sqrt(((float)x + 0.5f) * ((float)x + 0.5f) + ((float)y + 0.5f) * ((float)y + 0.5f));
+                const int q = (int)std::lround(cov(R, d) * 8.0f);
+                if (q > 0) {
+                    const uint32_t base = std::min(cov(rOut, d), 1.0f - cov(rIn, d)) > 0.5f ? rim : fill;  // rim band or cap fill
+                    c = (((base >> 24) * (uint32_t)q / 8u) << 24) | (base & 0x00FFFFFFu);
+                }
+            }
+            if (c != runC || x == n) {
+                if (runC >> 24) osd::DrawRect(cx + (float)runStart, ccy + (float)y, (float)(x - runStart), 1.0f, runC);
+                runStart = x; runC = c;
+            }
+        }
+    }
+    char t[3] = {b ? 'R' : 'L', style == 1 ? '3' : 'S', 0};
+    const float gh = std::floor(icon * 0.40f);
+    GlyphStr(t, cx, ccy - gh * 0.5f, gh, true, text);
+}
+
 }  // namespace hint_shapes

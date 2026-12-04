@@ -12,6 +12,8 @@
 
 extern "C" float fxSimProbe(float v);   // extraperf_harness.asm
 extern "C" float fxDrawProbe(float v);
+extern "C" float pamProbe(float count, float dt, float* acc);  // #151195 caveParticleSpawn driver
+extern "C" float pamScaled;
 extern "C" int charLodProbe(float limit, float cam);  // xmm0 limit, xmm1 camera; returns 1 visible, 2 culled
 extern "C" float charLodScaled;
 extern "C" void* propProbe(void* dst, const void* src, size_t n, uint32_t key);
@@ -495,6 +497,40 @@ int main() {
     SetSharpLevel(0);
     ApplyPreset(kPresetGame);
     SetRdPct(100);
+
+    // ---- #151195 ParticleAmount (caveParticleSpawn): rate ticks scale, bursts keep >= 1, 100 % is the original
+    {
+        float acc = 0.25f;
+        SetPamPct(100);
+        CHECK(pamProbe(3.0f, 0.016f, &acc) == 3.25f && pamScaled == 3.0f, "PAM 100: %f", pamScaled);
+        SetPamPct(50);
+        CHECK(PamPct() == 50 && approx(pamProbe(3.0f, 0.016f, &acc), 1.75f) && approx(pamScaled, 1.5f), "PAM 50 rate: %f", pamScaled);
+        CHECK(approx(pamProbe(1.0f, 0.016f, &acc), 0.75f), "PAM 50 1-per-tick: rate tick not floored (%f)", pamScaled);
+        CHECK(approx(pamProbe(1.0f, 0.0f, &acc), 1.25f) && approx(pamScaled, 1.0f), "PAM 50 burst of 1 keeps 1: %f", pamScaled);
+        CHECK(approx(pamProbe(20.0f, 0.0f, &acc), 10.25f), "PAM 50 burst of 20 -> 10: %f", pamScaled);
+        CHECK(approx(pamProbe(0.5f, 0.0f, &acc), 0.5f), "PAM 50 burst < 1 scaled: %f", pamScaled);
+        // a 1-per-tick emitter at 50 %: the accumulator carries the half, so every second tick emits one (none lost)
+        float a2 = 0.0f;
+        int emitted = 0;
+        for (int t = 0; t < 10; ++t) {
+            const float v = pamProbe(1.0f, 0.016f, &a2);
+            const int k = (int)v;
+            a2 = v - (float)k;
+            emitted += k;
+        }
+        CHECK(emitted == 5, "PAM 50: 10 ticks of 1 emitted %d (want 5)", emitted);
+        SetPamPct(75);
+        CHECK(PamPct() == 75 && approx(pamProbe(4.0f, 0.016f, &acc), 3.25f), "PAM 75: %f", pamScaled);
+        SetPamPct(60);
+        CHECK(PamPct() == 50, "PAM snaps 60 -> 50 (%d)", PamPct());
+        StepPam(+1);
+        CHECK(PamPct() == 75, "StepPam +1 from 50 -> %d", PamPct());
+        StepPam(0);
+        CHECK(PamPct() == 100, "StepPam 0 -> %d", PamPct());
+        ApplyPreset(kPresetExtreme);
+        CHECK(PamPct() == 100, "a preset moved ParticleAmount to %d", PamPct());
+        ApplyPreset(kPresetGame);
+    }
 
     printf(g_fail ? "%d FAILED\n" : "ALL PASSED\n", g_fail);
     return g_fail ? 1 : 0;

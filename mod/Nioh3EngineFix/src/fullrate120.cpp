@@ -17,7 +17,7 @@ bool Installed() { return g_installed; }
 
 void Start(const StartInfo& info) {
     if (!info.log || !info.base || !info.iniPath || g_installed) return;
-    const int want = (int)GetPrivateProfileIntW(L"General", L"FullRate120", 0, info.iniPath);
+    const int want = (int)GetPrivateProfileIntW(L"General", L"FullRate120", 1, info.iniPath);
     if (want == 0) {
         info.log("FULLRATE120: off ([General] FullRate120 = 0) - the 120 fps cap keeps the game's half-rate mode");
         return;

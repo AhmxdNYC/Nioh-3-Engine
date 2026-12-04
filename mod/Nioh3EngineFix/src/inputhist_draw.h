@@ -115,6 +115,12 @@ inline float Draw(unsigned W, unsigned H, float x, float y, bool right, uint64_t
                 bx += slotW;
                 ++used;
             }
+        for (int b = 0; b < 2 && used < kSlots; ++b)
+            if (e[i].btn & (bL3 << b)) {  // #173208: stick clicks
+                hint_shapes::StickCap(style, b, bx + (slotW - icon) * 0.5f, cy, icon, menu_style::kBumperBg, 0xF0404044u, 0xFFEBECF0u);
+                bx += slotW;
+                ++used;
+            }
     }
     return sc;
 }

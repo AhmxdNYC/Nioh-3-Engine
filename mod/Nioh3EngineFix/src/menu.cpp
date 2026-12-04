@@ -979,6 +979,7 @@ enum Id { kVrr, kHitStop, kW3, kW3Mode, kR1, kL1, kF1, kWk, kLat,
           kEpPre, kEp0, kEp1, kEp2, kEp3, kEp4, kEp5, kEp6, kEp7, kEp8, kEp9,  // 1.7.59 Extra performance (extraperf.h order)
           kEp10, kEp11,  // #67772 XFOGS / XSSR (extraperf kFogScale / kSsr)
           kRd,  // #67225 Render distance. Not an extraperf::Opt (presets must not move it).
+          kPam,  // #151195 Particle amount. Not an extraperf::Opt either (separate from XPRT and the presets).
           kSharp,  // #67772 FSR sharpness (XSHARP). Not an extraperf::Opt either (Extreme + sharpen).
           kFps, kFrameTime, kSpeed, kPos, kScale, kFg, kFgState, kUpscaler, kOffX, kOffY, kPerfNote, kHint, kPage, kAutoCont,
           kWorkerCap, kP12, kFreeze, kL1Wine, kFgWine, kFwp, kFgQueue, kSave, kClose, kVrs, kCount };
@@ -1099,6 +1100,8 @@ const ItemDef kItems[kCount] = {
      "Softer reflections on wet / shiny surfaces. Applies now. Part of Extreme HQ. Not measured yet."},
     {"Render distance", "(RenderDistance)", "How far entities and grass are drawn (1.00 = the game). Lower hides distant detail. Characters keep the game distance.",
      "Pop-in closer to the camera. Applies now. Separate from the presets. Estimate 0.3-1 ms on the Ally, not measured in game yet."},
+    {"Particle amount", "(ParticleAmount)", "Share of particles each effect emits: 100 = the game, 75 or 50 = fewer sparks, embers, smoke and hit particles.",
+     "Thinner effects, never removed: every fire, spark and hit effect still shows. Applies now. Separate from GPU particles (XPRT) and the presets."},
     {"Upscaler sharpening", "(XSHARP)", "FSR 3 sharpening strength (RCAS), overriding the game's FSR sharpness. Game = your FSR setting.",
      "Crisper image, more shimmer at high values. Applies now. Only with the game's FSR upscaler. Separate from the presets (use with Extreme)."},
     {"Show FPS counter", "", "Real fps (the game's frames) and, with frame gen, the displayed fps incl. generated frames.", "Overlay only. Applies now."},
@@ -1138,7 +1141,7 @@ const OrderEnt kOrder[] = {
     {kAutoCont, "Gameplay"},
     {kVrs, "Extra performance (changes the look)"}, {kEpPre, nullptr}, {kEp0, nullptr}, {kEp1, nullptr}, {kEp2, nullptr}, {kEp3, nullptr},
     {kEp4, nullptr}, {kEp5, nullptr}, {kEp6, nullptr}, {kEp7, nullptr}, {kEp8, nullptr}, {kEp9, nullptr}, {kEp10, nullptr},
-    {kEp11, nullptr}, {kRd, nullptr}, {kSharp, nullptr},
+    {kEp11, nullptr}, {kRd, nullptr}, {kPam, nullptr}, {kSharp, nullptr},
     {kVrr, "Performance fixes (safe)"}, {kHitStop, nullptr}, {kW3, nullptr}, {kW3Mode, nullptr}, {kR1, nullptr}, {kL1, nullptr}, {kF1, nullptr}, {kWk, nullptr},
     {kLat, nullptr}, {kFreeze, nullptr}, {kGpu, nullptr},
     {kXW6, "Experimental (CPU, A/B live)"}, {kXGF, nullptr}, {kXIK, nullptr}, {kXED, nullptr}, {kXWL, nullptr}, {kXB, nullptr}, {kXPP, nullptr}, {kXFPC, nullptr}, {kXAABB, nullptr}, {kXM1, nullptr},
@@ -1196,7 +1199,7 @@ bool ReadOnly(int id) { return id == kFg || id == kFgState || id == kUpscaler; }
 
 // Page 2 is only the rows whose text says the picture can change. Everything else stays on page 1.
 bool LookChanging(int id) {
-    return id == kVrs || id == kEpPre || IsEp(id) || id == kRd || id == kSharp || id == kFg || id == kFgState || id == kUpscaler ||
+    return id == kVrs || id == kEpPre || IsEp(id) || id == kRd || id == kPam || id == kSharp || id == kFg || id == kFgState || id == kUpscaler ||
            id == kXLPVR || id == kXSKYR || id == kXFOGT || id == kXCLDR || id == kGR2b || id == kGR1;
 }
 bool OnPage(int id) {
@@ -1492,7 +1495,7 @@ bool IsGameFixKey(const char* section, const char* key) {
 int SetGroup(int id) {
     if (id == kF1 || id == kFgWine || id == kFgQueue || id == kFg || id == kFgState || id == kUpscaler) return pFrameGen;  // #38461: frame-gen rows live only in Settings > Frame Gen
     if (id == kEpPre) return -1;  // #43269: preset is the first row of Optimizations, not a row inside GPU
-    if (id == kRd || id == kSharp) return pSGpu;  // #67225 / #67772: with the other look rows, not on the camera page
+    if (id == kRd || id == kPam || id == kSharp) return pSGpu;  // #67225 / #67772: with the other look rows, not on the camera page
     if (id == kVrr || id == kHitStop || id == kLat || id == kWorkerCap || id == kP12 || id == kFreeze) return pSGame;
     if (id == kEp9 || OverlayRow(id) || id == kPage || id == kSave || id == kClose || id == kL1Wine || id == kFwp) return (id == kL1Wine || id == kFwp) ? pSCpu : -1;
     const int sp = SettingsPage(id);
@@ -1725,6 +1728,7 @@ bool Available(int id) {
         case kAutoCont: return g_host.autoContinue != nullptr;
         case kEpPre: return extraperf::AnyAvailable();
         case kRd: return extraperf::RdAvailable();
+        case kPam: return extraperf::PamAvailable();
         case kSharp: return extraperf::SharpAvailable();
         case kFg: return g_host.knownBuild && g_host.base;
         case kGpu:
@@ -1754,6 +1758,7 @@ const char* NaText(int id) {
         return "GPU hook is off in the settings file";
     }
     if (id == kRd) return "render-distance hook was not found - see the log";
+    if (id == kPam) return "particle-spawn hook was not found - see the log";
     if (id == kEpPre || IsEp(id) || id == kSharp) return "extra-performance hook was not found - see the log";
     if (id == kAutoCont) return "tip-page hook was not found - see the log";
     if (id == kHitStop) return "hit-stop patch (P11) not installed: needs VRR - see the log";
@@ -1901,6 +1906,12 @@ void Value(int id, char* buf, size_t n, uint32_t& color) {
     if (id == kRd) {
         snprintf(buf, n, "%.2f", extraperf::RdMul());
         color = extraperf::RdPct() >= 100 ? cGray : cCyan;
+        return;
+    }
+    if (id == kPam) {
+        const int p = extraperf::PamPct();
+        snprintf(buf, n, p >= 100 ? "100%% (game)" : "%d%%", p);
+        color = p >= 100 ? cGray : cCyan;
         return;
     }
     if (id == kSharp) {
@@ -2053,6 +2064,7 @@ void StartSave() {
         wchar_t rd[16];
         swprintf(rd, 16, L"%.2f", (double)extraperf::RdMul());
         add(L"ExtraPerf", L"RenderDistance", rd);
+        add(L"ExtraPerf", L"ParticleAmount", std::to_wstring(extraperf::PamPct()));  // #151195
         if (extraperf::AnyAvailable()) add(L"ExtraPerf", L"XSHARP", std::to_wstring(extraperf::SharpLevel()));  // #67772
     }
     if (Available(kGpu))  // hooks installed only for the GP profiler (Barriers 0 at launch) stay 0 unless switched on here
@@ -2608,6 +2620,8 @@ void Change(int id, int dir) {
         VrsValuesChanged();
     } else if (id == kRd) {  // left/right steps 0.05; A returns to 1.00. Falls through so the ini is marked dirty.
         extraperf::StepRd(dir);
+    } else if (id == kPam) {  // #151195: Left/Right 100 / 75 / 50; A returns to 100. Falls through so the ini is marked dirty.
+        extraperf::StepPam(dir);
     } else if (id == kSharp) {  // #67772: Left/Right step, A cycles (wraps to the game's value)
         const int l = extraperf::SharpLevel(), nl = extraperf::kSharpLevels;
         extraperf::SetSharpLevel(dir == 0 ? (l + 1) % nl : std::clamp(l + dir, 0, nl - 1));
@@ -2861,6 +2875,10 @@ bool RemoteValue(int id, int& v) {
         v = extraperf::RdPct();  // 50..100; 50 is distance 0.50
         return true;
     }
+    if (id == kPam) {
+        v = extraperf::PamPct();  // 100 / 75 / 50
+        return true;
+    }
     if (id == kSharp) {
         v = extraperf::SharpLevel();  // 0 game, 1..5 = 0.0 .. 1.0
         return true;
@@ -2980,6 +2998,11 @@ void RunRemote(RemoteReq& q) {
                 break;
             case kRd:  // 50..100 percent. 50 = half distance. Snapped to 5.
                 extraperf::SetRdPct(q.value);
+                g_dirty = true;
+                LogItem(id);
+                break;
+            case kPam:  // #151195: 100 / 75 / 50 percent of the particles every effect emits
+                extraperf::SetPamPct(q.value);
                 g_dirty = true;
                 LogItem(id);
                 break;
@@ -3452,6 +3475,9 @@ uint32_t NavRepeat(uint32_t pressed, ULONGLONG t) {
     return acts;
 }
 
+static void CaptureRematchAction();
+static void CloseRematchAction();
+
 void OnPresentImpl() {
     if (!g_btnStyleChecked) RefreshButtonStyle();  // UO #10: first frame, pad glyphs for the overlays too
     hudhide::Sync();
@@ -3549,7 +3575,7 @@ void OnPresentImpl() {
             const bool back = g_rematchLastAction == rmb::Back || toHost, fromAddon = g_rematchFromAddon && !toHost;
             CloseRematchHostPage();
             if (toHost) { g_pages.Reset(); g_sel = TopLevelSel(); }
-            else if (!back) Close("rematch action");
+            else if (!back) CloseRematchAction();
             else if (fromAddon) Close("B on the Return object page");
             return;
         }
@@ -3570,7 +3596,7 @@ void OnPresentImpl() {
         else if (acts & N_DOWN) PostRematchNav(rmb::Down);
         else if (acts & N_LEFT) PostRematchNav(rmb::Left);
         else if (acts & N_RIGHT) PostRematchNav(rmb::Right);
-        else if (pressed & N_OK) PostRematchNav(rmb::Accept);
+        else if (pressed & N_OK) { CaptureRematchAction(); PostRematchNav(rmb::Accept); }
         else RetryRematchNav();
         return;
     }
@@ -3598,6 +3624,76 @@ void OnPresentImpl() {
     }
     if (pressed & N_OK) ChangeLogged(g_sel, 0);
     NoteSelection();
+}
+
+// human #121835: 'MENU: closed (rematch action)' named no page and no row, so a real Boss Match
+// could not be told from the Training row the player pressed. Captured on Accept, while the
+// hosted snapshot still shows the page title and the selected row.
+// After OnPresentImpl on purpose: nav_repeat_axis_offline and menu_pad_input_offline compile
+// the slice from NavRepeat up to 'void OnPresentImpl()', and this block needs strlen, HMODULE,
+// g_rematchView and std::min.
+static char g_actPage[96];
+static char g_actRow[112];
+
+static void CopyMenuLabel(char* dst, size_t n, const char* s) {
+    if (!dst || n < 2) return;
+    size_t i = 0;
+    if (!s) s = "";
+    while (*s == ' ' || *s == '>') ++s;
+    for (; *s && i + 1 < n; ++s) {
+        unsigned char c = (unsigned char)*s;
+        if (c < 32 || c == '"' || c == '%') c = ' ';
+        dst[i++] = (char)c;
+    }
+    dst[i] = 0;
+    for (char* p = dst; *p; ++p) {
+        if (*p == '\t' || (p[0] == ' ' && p[1] == ' ' && p[2] == ' ')) { *p = 0; break; }
+    }
+    size_t k = strlen(dst);
+    while (k && dst[k - 1] == ' ') dst[--k] = 0;
+}
+
+static void TellTrainingMenuAction() {
+    using Fn = void (*)(const char*, const char*);
+    HMODULE m = GetModuleHandleW(L"Nioh3Training.asi");
+    Fn fn = m ? (Fn)GetProcAddress(m, "Nioh3Training_SetMenuAction") : nullptr;
+    if (fn) fn(g_actPage, g_actRow[0] ? g_actRow : "(no row)");
+}
+
+static void CaptureRematchAction() {
+    g_actPage[0] = 0;
+    g_actRow[0] = 0;
+    if (g_rematchView.rowCount && !g_rematchView.rows[0].selected) {
+        const char* t = g_rematchView.rows[0].text;
+        const char* ver = strstr(t, " (");
+        if (ver && ver > t) {
+            char tmp[112];
+            snprintf(tmp, sizeof tmp, "%.*s", (int)std::min((size_t)(ver - t), sizeof tmp - 1), t);
+            CopyMenuLabel(g_actPage, sizeof g_actPage, tmp);
+        } else {
+            CopyMenuLabel(g_actPage, sizeof g_actPage, t);
+        }
+    }
+    if (!g_actPage[0]) {
+        const char* tab = TabName(g_hostTab);
+        CopyMenuLabel(g_actPage, sizeof g_actPage, tab && tab[0] ? tab : "Boss Matches");
+    }
+    for (uint32_t i = 0; i < g_rematchView.rowCount; ++i) {
+        if (!g_rematchView.rows[i].selected) continue;
+        CopyMenuLabel(g_actRow, sizeof g_actRow, g_rematchView.rows[i].text);
+        break;
+    }
+    if (!g_actRow[0]) snprintf(g_actRow, sizeof g_actRow, "(no row)");
+    TellTrainingMenuAction();
+}
+
+static void CloseRematchAction() {
+    if (!g_actPage[0]) CaptureRematchAction();
+    char how[240];
+    snprintf(how, sizeof how, "rematch action page \"%s\" row \"%s\"", g_actPage, g_actRow[0] ? g_actRow : "(no row)");
+    g_actPage[0] = 0;
+    g_actRow[0] = 0;
+    Close(how);
 }
 
 // ---- drawing --------------------------------------------------------------------------------------------------------------

@@ -33,6 +33,7 @@ int main() {
     CHECK(DirOf(0, -20000, -20000) == DL);
     CHECK(DirOf(0, 5000, 5000) == N);  // inside the deadzone
     CHECK(BtnOf(0x1000 | 0x0200, 255, 0) == (bA | bRB | bLT));
+    CHECK(BtnOf(0x0040, 0, 0) == bL3 && BtnOf(0x0080, 0, 0) == bR3 && BtnOf(0x00C0 | 0x1000, 0, 0) == (bL3 | bR3 | bA));  // #173208
     // history: dedupe, new entry on change, newest first, ring wrap
     Push(0, 0, 0, 0, 0, 1000);
     Push(0, 0, 0, 0, 0, 1016);  // same state: no new entry

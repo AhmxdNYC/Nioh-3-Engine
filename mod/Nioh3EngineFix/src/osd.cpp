@@ -131,6 +131,14 @@ struct Info {
 Settings g_cfg;
 Info g_info;
 LARGE_INTEGER g_freq{};
+// #174105 (human #174102 '1 tiny flicker every bit of time'): per displayed frame on the FG presenter path, whether the
+// overlay went in. Counted lock-free, logged with the 30 s stats line.
+volatile LONG64 g_fgPresN = 0;      // presenter presents that took the FG overlay path
+volatile LONG64 g_fgDrawnN = 0;     // ... overlay drawn
+volatile LONG64 g_fgMissDraw = 0;   // ... DrawFrame returned false (no quads, fence 50 ms, ctx failure)
+volatile LONG64 g_fgMissCtx = 0;    // ... no FG context (waiting for the queue, dead, rebuild)
+volatile LONG64 g_fgLockWaits = 0;  // presenter found the tick lock held: before #174105 this frame lost the overlay
+volatile LONG64 g_fgLockWaitUs = 0, g_fgLockWaitMaxUs = 0;
 
 // ---- hooks ----------------------------------------------------------------------------------------------------------
 using PresentFn = HRESULT(STDMETHODCALLTYPE*)(IDXGISwapChain*, UINT, UINT);
@@ -354,10 +362,43 @@ PresentFn volatile g_origProxyPresent = nullptr;
 void** volatile g_proxyVt = nullptr;  // the proxy vtable whose Present slot we patched
 bool g_proxyModeLogged = false;
 HRESULT STDMETHODCALLTYPE HkPresent(IDXGISwapChain* sc, UINT sync, UINT flags);
-HRESULT STDMETHODCALLTYPE HkProxyPresent(IDXGISwapChain* sc, UINT sync, UINT flags) {
-    if (!(flags & DXGI_PRESENT_TEST)) InterlockedIncrement64(&g_nProxy);
-    return g_origProxyPresent(sc, sync, flags);
+// #172664: with FSR frame generation running, the bottom swapchain is presented only by the "AMD FSR Presenter Thread",
+// which has no DIRECT queue of its own; drawing there would submit on the game's queue from the FSR thread (the original
+// crash), so OnPresent refused it - and the frame tick (menu input, PauseDetect, stats) sat behind that refusal, leaving
+// menu_pause stuck at 1 and the mod menu dead in the field. The game thread still calls the FG proxy's Present once per
+// REAL frame, after submitting that frame on its own DIRECT queue (ExecuteCommandLists on the same thread). That call is
+// the overlay's present site while the proxy is hooked: same thread and queue as with frame generation off, and the proxy's
+// back buffer (FidelityFX replacement buffer) is drawn before the proxy hands it to the presenter. The bottom present
+// nested inside it (FG paused/off) or coming from the presenter thread then only counts.
+thread_local int t_inProxy = 0;       // this thread is inside the FG proxy's Present
+thread_local int t_inProxyCall = 0;   // OnPresent runs for the FG proxy's present (before the original is called)
+thread_local int t_proxyTicked = 0;   // ... and that Present ran the overlay frame tick
+volatile LONG64 g_proxyTickAt = 0;    // last QPC the proxy present ran the overlay frame tick
+HRESULT STDMETHODCALLTYPE HkProxyPresent(IDXGISwapChain* sc, UINT sync, UINT flags);  // defined after Hooked
+// #172772: the FG proxy's game queue. The proxy's Present makes the game queue wait for the presenter's composite
+// (ID3D12CommandQueue::Wait, its first queue call) and signals it once the frame is handed over; the presenter copies the
+// back buffer only after that signal. Pixels submitted on any other queue are not ordered with that copy: on Main PC the
+// overlay's captured queue (last DIRECT queue of the present thread) was not the proxy's game queue, and the menu drawn
+// into the proxy back buffer never reached the screen (0/10 shots). The first Wait made inside the proxy's Present
+// names that queue; the overlay submits on it from the next frame on (same device checked).
+using QueueWaitFn = HRESULT(STDMETHODCALLTYPE*)(ID3D12CommandQueue*, ID3D12Fence*, UINT64);
+constexpr int kSlotQueueWait = 15;
+QueueWaitFn g_origQueueWait = nullptr;
+SRWLOCK g_proxyQLock = SRWLOCK_INIT;
+ID3D12CommandQueue* g_proxyQ = nullptr;  // AddRef'd: the queue the FG proxy's Present waits on / signals
+thread_local int t_proxyWaitSeen = 0;
+void NoteProxyQueue(ID3D12CommandQueue* q);
+thread_local ID3D12CommandQueue* t_lastWaitQ = nullptr;  // #173519: last queue this thread made Wait (raw, compare only)
+HRESULT STDMETHODCALLTYPE HkQueueWait(ID3D12CommandQueue* q, ID3D12Fence* f, UINT64 v) {
+    t_lastWaitQ = q;
+    if (t_inProxy && !t_proxyWaitSeen) {
+        t_proxyWaitSeen = 1;
+        NoteProxyQueue(q);
+    }
+    return g_origQueueWait(q, f, v);
 }
+// AddRef'd FG proxy game queue on the overlay's device, or nullptr
+ID3D12CommandQueue* ProxyQueueFor(ID3D12Device* dev);
 bool PatchSlot(void** slot, void* hook, void** orig, const char* name);
 
 void ProbeProxy() {
@@ -554,6 +595,16 @@ void UpdateStats(int64_t now) {
     g_st.dtN = 0;
     if (Secs(now - g_st.lastLog) >= 30.0) {
         g_st.lastLog = now;
+        {
+            static LONG64 lp = 0, ld = 0, lmd = 0, lmc = 0, lw = 0, lwu = 0;
+            const LONG64 p = g_fgPresN, d = g_fgDrawnN, md = g_fgMissDraw, mc = g_fgMissCtx, w = g_fgLockWaits,
+                         wu = g_fgLockWaitUs, wmax = InterlockedExchange64(&g_fgLockWaitMaxUs, 0);
+            if (p != lp)
+                OLOG("FG overlay frames (30 s, #174105): presenter %lld, overlay drawn %lld, missed %lld (draw %lld, no context %lld) | "
+                     "tick lock busy %lld (waited, avg %lld us, max %lld us; before #174105 each was a frame without overlay)",
+                     p - lp, d - ld, (p - lp) - (d - ld), md - lmd, mc - lmc, w - lw, (w - lw) ? (wu - lwu) / (w - lw) : 0LL, wmax);
+            lp = p; ld = d; lmd = md; lmc = mc; lw = w; lwu = wu;
+        }
         OLOG("stats: rendered %.1f fps, displayed %.1f fps (x%.2f, FG %s, %d chain(s)%s, threads game %.1f/s presenter %.1f/s, FG proxy %.1f/s), game ticks %.1f/s, speed %.2fx, "
              "vrr tier %u cap %u armed %u, draws %llu, skipped %llu",
              g_st.realFps, g_st.presentFps, g_st.ratio, g_st.fgActive ? "active" : "off", g_st.chains,
@@ -990,6 +1041,19 @@ struct Ctx {
     bool ok = false;
 };
 Ctx g_ctx;
+// #173519 (human #173504 'overlays flickering crazy'): with FSR frame generation the proxy present (#172664) draws into
+// the REAL frames only; the generated frames in between are built from the game's own FG inputs, so the overlay showed
+// on every other displayed frame. The FG presenter presents every displayed frame on the real swapchain, whose own
+// present queue (IDXGISwapChain::GetDevice) is ordered with that Present: a second context there draws the overlay
+// onto real and generated frames alike, after FidelityFX's composite and before the flip.
+Ctx g_fgCtx;
+bool g_fgCtxDead = false;          // the presenter's swapchain gave no DIRECT queue of its own: proxy drawing stays
+int g_fgCtxBuilds = 0;
+volatile LONG64 g_fgDrawAt = 0;    // last QPC the presenter drew the overlay
+bool FgDrawLive(int64_t now) {
+    const LONG64 at = g_fgDrawAt;
+    return at && (double)(now - at) / (double)g_freq.QuadPart < 0.1;
+}
 IDXGISwapChain* g_bad[8] = {};
 int g_badN = 0;
 int g_ctxBuilds = 0;
@@ -1553,6 +1617,45 @@ void BuildLayers(UINT W, UINT H) {
 }
 
 // returns true when something was drawn
+void NoteProxyQueue(ID3D12CommandQueue* q) {
+    if (!q) return;
+    AcquireSRWLockExclusive(&g_proxyQLock);
+    const bool changed = q != g_proxyQ;
+    if (changed) {
+        q->AddRef();
+        if (g_proxyQ) g_proxyQ->Release();
+        g_proxyQ = q;
+    }
+    ReleaseSRWLockExclusive(&g_proxyQLock);
+    if (changed)
+        OLOG("FG proxy game queue %p (%s) - the overlay submits on it while the proxy presents (overlay queue %p%s)", (void*)q,
+             ModuleOf(*(void**)q).c_str(), (void*)g_ctx.q, (void*)q == (void*)g_ctx.q ? ", same" : ", different");
+}
+
+ID3D12CommandQueue* ProxyQueueFor(ID3D12Device* dev) {
+    ID3D12CommandQueue* q = nullptr;
+    AcquireSRWLockShared(&g_proxyQLock);
+    if (g_proxyQ) {
+        q = g_proxyQ;
+        q->AddRef();
+    }
+    ReleaseSRWLockShared(&g_proxyQLock);
+    if (!q) return nullptr;
+    ID3D12Device* qd = nullptr;
+    const bool same = SUCCEEDED(q->GetDevice(IID_PPV_ARGS(&qd))) && qd == dev;
+    if (qd) qd->Release();
+    if (!same) {
+        static bool logged = false;
+        if (!logged) {
+            logged = true;
+            OLOG("FG proxy game queue %p is on another device - the overlay keeps its own queue", (void*)q);
+        }
+        q->Release();
+        return nullptr;
+    }
+    return q;
+}
+
 bool DrawFrame(Ctx& c, int64_t now) {
     const UINT idx = c.sc3->GetCurrentBackBufferIndex();
     ID3D12Resource* bb = nullptr;
@@ -1675,8 +1778,13 @@ bool DrawFrame(Ctx& c, int64_t now) {
             break;
         }
         ID3D12CommandList* lists[1] = {c.cl};
-        c.q->ExecuteCommandLists(1, lists);
-        if (FAILED(c.q->Signal(c.fence, ++c.fenceVal))) {
+        // #172772: inside the FG proxy's Present submit on the proxy's game queue (ordered before the presenter's copy)
+        ID3D12CommandQueue* pq = t_inProxyCall ? ProxyQueueFor(c.dev) : nullptr;
+        ID3D12CommandQueue* sq = pq ? pq : c.q;
+        sq->ExecuteCommandLists(1, lists);
+        const HRESULT shr = sq->Signal(c.fence, ++c.fenceVal);
+        if (pq) pq->Release();
+        if (FAILED(shr)) {
             OLOG("queue Signal failed (device removed?) - overlay off");
             c.ok = false;
             break;
@@ -1759,8 +1867,9 @@ void OnPresent(IDXGISwapChain* sc, cover_present::Ticket* cover) {
     const int64_t now = Qpc();
     if (sc != g_ctx.sc) {
         if (IsBad(sc)) return;
-        // another swapchain is presenting: switch only when the current one went quiet (e.g. FG toggled -> new chain)
-        if (g_ctx.sc && Secs(now - g_ctx.lastPresent) < 1.0) return;
+        // another swapchain is presenting: switch only when the current one went quiet (e.g. FG toggled -> new chain).
+        // #172664: the FG proxy's game-thread present takes over at once (the bottom chain it feeds never goes quiet).
+        if (g_ctx.sc && Secs(now - g_ctx.lastPresent) < 1.0 && !t_inProxyCall) return;
         if (g_ctx.sc) OLOG("presenting swapchain changed %p -> %p", (void*)g_ctx.sc, (void*)sc);
         DestroyCtx(g_ctx);
         g_st = Stats{};
@@ -1827,8 +1936,14 @@ void OnPresent(IDXGISwapChain* sc, cover_present::Ticket* cover) {
     if (!g_firstDraw) g_firstDraw = now;  // popup clock starts at the first hooked game frame
     UpdateStats(now);
     menu::OnPresent();  // menu input + runtime switches (needs a working drawing context, checked above)
+    if (t_inProxyCall) {  // #172664: the proxy present owns this real frame's tick; the bottom presents only count
+        t_proxyTicked = 1;
+        g_proxyTickAt = now;
+    }
     static bool loggedFirst = false;
-    if (DrawFrame(g_ctx, now)) {
+    // #173519: while the FG presenter draws the overlay on every displayed frame (real + generated), the proxy present
+    // only ticks; drawing here too would put the overlay into the real frames twice (and only there).
+    if (!(t_inProxyCall && FgDrawLive(now)) && DrawFrame(g_ctx, now)) {
         cover->id=menu::CoverDrawn((uint64_t)sc,g_coverContextGeneration.load());
         cover->submitted=cover_present::Valid(cover->id);
         if (!loggedFirst) {
@@ -1894,6 +2009,139 @@ void OnPresentSafe(IDXGISwapChain* sc, cover_present::Ticket* cover) {
     }
 }
 
+// #173519: the overlay on the frame-generation presenter's own swapchain + queue (real and generated frames alike). The tick
+// (menu input, PauseDetect, BuildOverlay state) stays on the proxy present; this only draws the current state.
+// Streamline's sl.interposer wraps the frame-generation presenter's real swapchain; its proxy GetDevice gives no queue
+// (E_NOINTERFACE). QueryInterface with Streamline's StreamlineRetrieveBaseInterface IID returns the native DXGI swapchain,
+// whose GetDevice(ID3D12CommandQueue) is the queue the presenter presents on.
+const GUID kSlBaseIid = {0xADEC44E2, 0x61F0, 0x45C3, {0xAD, 0x9F, 0x1B, 0x37, 0x37, 0x92, 0x84, 0xFF}};
+IDXGISwapChain* g_fgKey = nullptr;  // the swapchain the presenter calls Present on (proxy); g_fgCtx.sc may be the native one
+// native swapchain with its own present queue (raw pointer: the proxy keeps it alive), or nullptr
+IDXGISwapChain* NativeWithQueue(IDXGISwapChain* sc, HRESULT* qiHr, HRESULT* devHr) {
+    IDXGISwapChain* cand[2] = {sc, nullptr};
+    IUnknown* base = nullptr;
+    *qiHr = sc->QueryInterface(kSlBaseIid, (void**)&base);
+    if (SUCCEEDED(*qiHr) && base) {
+        IDXGISwapChain* nat = nullptr;
+        if (SUCCEEDED(base->QueryInterface(IID_PPV_ARGS(&nat))) && nat) {
+            cand[1] = nat;
+            nat->Release();
+        }
+        base->Release();
+    }
+    for (IDXGISwapChain* c : cand) {
+        if (!c) continue;
+        ID3D12CommandQueue* q = nullptr;
+        *devHr = c->GetDevice(IID_PPV_ARGS(&q));
+        if (SUCCEEDED(*devHr) && q) {
+            const bool direct = q->GetDesc().Type == D3D12_COMMAND_LIST_TYPE_DIRECT;
+            q->Release();
+            if (direct) return c;
+        }
+    }
+    return nullptr;
+}
+// The presenter thread's present queue when the swapchain cannot name it: the DIRECT queue this thread last submitted
+// on, else the DIRECT queue it last made Wait (FSR's presenter waits on its present queue for the interpolated frame
+// right before Present, even when it submits no command lists itself). Both are ordered with this thread's Present.
+ID3D12CommandQueue* PresenterThreadQueue() {
+    if (t_lastDirectQ) return t_lastDirectQ;
+    static thread_local ID3D12CommandQueue* checked = nullptr;
+    static thread_local bool checkedDirect = false;
+    ID3D12CommandQueue* w = t_lastWaitQ;
+    if (!w) return nullptr;
+    if (w != checked) {
+        checked = w;
+        checkedDirect = w->GetDesc().Type == D3D12_COMMAND_LIST_TYPE_DIRECT;
+    }
+    return checkedDirect ? w : nullptr;
+}
+ID3D12CommandQueue* g_fgThreadQ = nullptr;  // the presenter-thread queue g_fgCtx was built on (nullptr: swapchain's own)
+void FgPresenterDraw(IDXGISwapChain* sc, int64_t now) {
+    if (g_fgCtxDead || !g_ctx.ok) return;
+    ID3D12CommandQueue* const thrQ = PresenterThreadQueue();
+    if (g_fgCtx.ok && g_fgKey == sc && g_fgThreadQ && thrQ && thrQ != g_fgThreadQ) {
+        OLOG("FG presenter overlay: presenter queue %p -> %p - rebuilding", (void*)g_fgThreadQ, (void*)thrQ);
+        g_fgCtx.ok = false;
+    }
+    if (g_fgKey != sc || !g_fgCtx.ok) {
+        if (g_fgCtx.sc) {
+            DestroyCtx(g_fgCtx);
+            if (g_ctx.dev) devremoved::NoteDevice(g_ctx.dev);  // DestroyCtx forgot the shared device
+        }
+        g_fgKey = sc;
+        g_fgDrawAt = 0;
+        g_fgThreadQ = nullptr;
+        HRESULT qiHr = E_FAIL, devHr = E_FAIL;
+        IDXGISwapChain* nat = NativeWithQueue(sc, &qiHr, &devHr);
+        IDXGISwapChain* target = nat ? nat : sc;
+        if (!nat && !thrQ) {
+            static int waits = 0;  // the first presents after a frame-generation (re)start come before any queue call
+            if (++waits < 600) {
+                g_fgKey = nullptr;
+                return;
+            }
+        }
+        if ((!nat && !thrQ) || IsBad(sc) || ++g_fgCtxBuilds > 16) {
+            OLOG("FG presenter overlay: swapchain %p (%s) %s (Streamline base QI %08lX, GetDevice %08lX) - drawing on real "
+                 "frames only", (void*)sc, ModuleOf(*(void**)sc).c_str(),
+                 (nat || thrQ) ? "rebuilt too often" : "has no DIRECT present queue we can see", (unsigned long)qiHr,
+                 (unsigned long)devHr);
+            g_fgCtxDead = true;
+            return;
+        }
+        const bool needQ = g_needQueue;
+        const int builds = g_ctxBuilds;
+        const int qWaits = g_queueWaits;
+        ID3D12CommandQueue* const savedDirect = t_lastDirectQ;
+        if (!nat) t_lastDirectQ = thrQ;  // BuildCtx's queue capture takes this thread's queue (device-checked there)
+        const bool ok = BuildCtx(g_fgCtx, target);
+        t_lastDirectQ = savedDirect;
+        g_needQueue = needQ;
+        g_ctxBuilds = builds;
+        g_queueWaits = qWaits;
+        if (!ok || (g_fgCtx.qFallback && g_fgCtx.q != thrQ)) {
+            OLOG("FG presenter overlay: context on swapchain %p failed - drawing on real frames only", (void*)target);
+            DestroyCtx(g_fgCtx);
+            if (g_ctx.dev) devremoved::NoteDevice(g_ctx.dev);
+            g_fgCtxDead = true;
+            return;
+        }
+        if (g_fgCtx.qFallback) g_fgThreadQ = thrQ;
+        OLOG("FG presenter overlay: drawing on swapchain %p (%s), present queue %p from %s (every displayed frame, #173519)",
+             (void*)sc, nat ? (nat == sc ? "own" : "Streamline base") : "proxy", (void*)g_fgCtx.q,
+             g_fgThreadQ ? (g_fgThreadQ == savedDirect ? "presenter submit" : "presenter Wait") : "swapchain");
+    }
+    if (DrawFrame(g_fgCtx, now)) {
+        g_fgDrawAt = now;
+        InterlockedIncrement64(&g_fgDrawnN);
+    } else {
+        InterlockedIncrement64(&g_fgMissDraw);
+    }
+}
+void FgPresenterDrawSafe(IDXGISwapChain* sc, int64_t now) {
+    InterlockedIncrement64(&g_fgPresN);
+    const LONG64 before = g_fgDrawnN + g_fgMissDraw;
+    __try {
+        FgPresenterDraw(sc, now);
+        if (g_fgDrawnN + g_fgMissDraw == before) InterlockedIncrement64(&g_fgMissCtx);
+    } __except (OsdFaultFilter(GetExceptionInformation())) {
+        const DWORD code = GetExceptionCode();
+        InterlockedExchange(&g_disabled, 1);
+        __try {
+            LogOsdFault(code);
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+        }
+    }
+}
+
+// #172664: the proxy present ticks this frame, or ticked recently and this is the FSR / frame-generation presenter thread
+bool ProxyOwnsFrame(int64_t now) {
+    if (t_inProxy) return t_proxyTicked != 0;
+    const LONG64 at = g_proxyTickAt;
+    return (t_isFsr || t_foreign) && at && Secs(now - at) < 0.5;
+}
+
 void Hooked(IDXGISwapChain* sc, UINT flags, cover_present::Ticket* cover) {
     cover->outermost=t_depth==1;cover->testPresent=(flags & DXGI_PRESENT_TEST)!=0;
     if (t_depth != 1 || (flags & DXGI_PRESENT_TEST) || g_disabled) return;
@@ -1902,13 +2150,63 @@ void Hooked(IDXGISwapChain* sc, UINT flags, cover_present::Ticket* cover) {
     NotePresentThread(now);
     if (!t_isFsr) hitchlog::OnGamePresent(now);  // [Debug] HitchLog: game-thread frame gap line (lock-free of the overlay)
     if (!t_isFsr) perfsnap::OnGamePresent(now);  // #97638 report perf snapshot: one ring store per frame, a sample every 250 ms
-    if (!TryAcquireSRWLockExclusive(&g_lock)) return;  // another thread is drawing: just present
+    if (!TryAcquireSRWLockExclusive(&g_lock)) {
+        // #174105: the FG presenter must draw every displayed frame. The lock is held only by the game thread's proxy tick
+        // (ProxyHooked: OnPresent with no presenter dependency, well under a millisecond), so the presenter waits for it;
+        // returning here ("just present") put a frame without the overlay on screen each time the two overlapped (the
+        // light periodic flicker after v5). Other threads still skip.
+        if (t_inProxy || !(t_isFsr || t_foreign) || !ProxyOwnsFrame(now)) return;  // another thread is drawing: just present
+        AcquireSRWLockExclusive(&g_lock);
+        const LONG64 us = (LONG64)((Qpc() - now) * 1000000 / g_freq.QuadPart);
+        InterlockedIncrement64(&g_fgLockWaits);
+        InterlockedAdd64(&g_fgLockWaitUs, us);
+        for (LONG64 m = g_fgLockWaitMaxUs; us > m; m = g_fgLockWaitMaxUs)
+            if (InterlockedCompareExchange64(&g_fgLockWaitMaxUs, us, m) == m) break;
+    }
     __try {
         ApplyLatency(sc, now);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
     }
-    OnPresentSafe(sc,cover);
+    if (t_isFsr || t_foreign) {
+        // #172664: while frame generation runs, the game thread's presents stop reaching this hook, so UpdateStats (which
+        // probes the proxy for #154769) never runs; probe from the presenter (cheap reads, a vtable patch once).
+        static int64_t lastProbe = 0;
+        if (!g_proxyVt && Secs(now - lastProbe) >= 0.25) {
+            lastProbe = now;
+            ProbeProxy();
+        }
+    }
+    if (!ProxyOwnsFrame(now)) OnPresentSafe(sc, cover);
+    else if (!t_inProxy && (t_isFsr || t_foreign)) FgPresenterDrawSafe(sc, now);  // #173519 every displayed frame
     ReleaseSRWLockExclusive(&g_lock);
+}
+
+// #172664: the overlay frame on the FG proxy's present (game thread, real frames, the game's own DIRECT queue).
+void ProxyHooked(IDXGISwapChain* sc, cover_present::Ticket* cover) {
+    cover->outermost = true;
+    cover->testPresent = false;
+    t_proxyTicked = 0;
+    if (t_depth != 0 || g_disabled) return;
+    if (!TryAcquireSRWLockExclusive(&g_lock)) return;  // another thread is drawing: the nested bottom present may tick
+    t_inProxyCall = 1;
+    OnPresentSafe(sc, cover);
+    t_inProxyCall = 0;
+    ReleaseSRWLockExclusive(&g_lock);
+}
+
+HRESULT STDMETHODCALLTYPE HkProxyPresent(IDXGISwapChain* sc, UINT sync, UINT flags) {
+    if (flags & DXGI_PRESENT_TEST) return g_origProxyPresent(sc, sync, flags);
+    InterlockedIncrement64(&g_nProxy);
+    if (t_inProxy) return g_origProxyPresent(sc, sync, flags);  // re-entered: the outer call owns this frame
+    cover_present::Ticket cover{};
+    ProxyHooked(sc, &cover);
+    t_inProxy = 1;
+    t_proxyWaitSeen = 0;
+    const HRESULT hr = g_origProxyPresent(sc, sync, flags);
+    t_inProxy = 0;
+    t_proxyTicked = 0;
+    menu::CoverPresented(cover, g_coverContextGeneration.load(), hr);
+    return hr;
 }
 
 // 1.7.44 pmode (present mode log + [Latency] VrrPresent): outermost call only, never DXGI_PRESENT_TEST. Thread role from
@@ -2121,6 +2419,9 @@ bool InstallHooks() {
         // queue first: by the time Present is hooked the game's queue is being captured (fallback for proxy swapchains)
         if (!PatchSlot(&qvt[kSlotExecuteCommandLists], (void*)&HkExecuteCommandLists, (void**)&g_origEcl, "ExecuteCommandLists"))
             g_origEcl = nullptr;
+        // #172772: names the FG proxy's game queue (first Wait inside the proxy's Present)
+        if (!PatchSlot(&qvt[kSlotQueueWait], (void*)&HkQueueWait, (void**)&g_origQueueWait, "CommandQueue::Wait"))
+            g_origQueueWait = nullptr;
         if (tilestats::WantsHooks()) tilestats::InstallOnQueueVtable(qvt, /*eclViaOsd=*/g_origEcl != nullptr);
         g_realPresent = reinterpret_cast<PresentFn>(vtdisk::OriginalSlotValue(&vt[kSlotPresent]));
         g_realPresent1 = reinterpret_cast<Present1Fn>(vtdisk::OriginalSlotValue(&vt[kSlotPresent1]));

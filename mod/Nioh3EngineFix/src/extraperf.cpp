@@ -23,6 +23,9 @@ volatile uint64_t ep_resCalls = 0;
 float ep_rdMul = 1.0f;
 uintptr_t ep_drawOrig = 0, ep_placeOrig = 0, ep_propOrig = 0, ep_charFall = 0, ep_charTake = 0;
 volatile uint64_t ep_propCalls = 0;
+// #151195 ParticleAmount (caveParticleSpawn in extraperf.asm). 1.0 = stock. Presets never write this.
+float ep_pamMul = 1.0f;
+volatile uint64_t ep_pamCalls = 0;
 }
 
 namespace extraperf {
@@ -88,6 +91,8 @@ volatile LONG g_res = 0;          // scale this process is running
 volatile LONG g_resPending = 0;   // scale a save writes; preset picks do not copy it into g_res (#80507)
 bool g_resInst = false;
 bool g_rdChars = false;  // GH #142: [ExtraPerf] RenderDistanceCharacters (default 0)
+volatile LONG g_pamPct = 100;  // #151195: 100 / 75 / 50. Not part of any preset.
+bool g_pamInst = false;
 volatile LONG g_rdPct = 100;  // #67225: 50..100, step 5. 100 = the game's distance. Not part of any preset.
 bool g_rdDraw = false, g_rdPlace = false, g_rdChar = false, g_rdProp = false;
 // #43269: the Optimizations preset row. Custom is not a level row; PresetName returns it when the XCLD-style levels match none of these.
@@ -233,7 +238,10 @@ void UpdateCaveData() {
     if (pct < 50) pct = 50;
     if (pct > 100) pct = 100;
     ep_rdMul = (float)pct / 100.0f;
+    ep_pamMul = (float)g_pamPct / 100.0f;
 }
+
+int SnapPam(int pct) { return pct >= 88 ? 100 : pct >= 63 ? 75 : 50; }
 
 int SnapRd(int pct) {
     if (pct < 50) pct = 50;
@@ -275,6 +283,8 @@ void Configure(const StartInfo& si) {
     int pct = 100;
     if (rdEnd != rdBuf && rd == rd) pct = (int)(rd * 100.0 + (rd >= 0 ? 0.5 : -0.5));
     g_rdPct = SnapRd(pct);
+    // #151195 ParticleAmount: not a preset field either.
+    g_pamPct = SnapPam((int)GetPrivateProfileIntW(L"ExtraPerf", L"ParticleAmount", 100, ini));
     // GH #142: the character limit at UpdateCharacterLodDistance is the actor ACTIVATION distance (+0xAE14), not only a
     // draw distance. Scaled to 0.50, a far camera (battle-scroll / cutscene camera) switched the player's own character off
     // and it stayed invisible. Characters keep the game's distance unless the ini asks for the old behaviour.
@@ -348,6 +358,24 @@ void SetRdPct(int pct) {
 void StepRd(int dir) {
     if (dir == 0) SetRdPct(100);
     else SetRdPct((int)g_rdPct + (dir > 0 ? 5 : -5));
+}
+int PamPct() { return (int)g_pamPct; }
+void SetPamPct(int pct) {
+    pct = SnapPam(pct);
+    const LONG old = InterlockedExchange(&g_pamPct, pct);
+    UpdateCaveData();
+    if (old != pct) XLOG("EXTRA: ParticleAmount -> %d%%%s", pct, g_pamInst ? "" : " - not installed");
+}
+void StepPam(int dir) {
+    const int p = (int)g_pamPct;
+    if (dir == 0) SetPamPct(100);
+    else if (dir > 0) SetPamPct(p >= 75 ? 100 : 75);
+    else SetPamPct(p <= 75 ? 50 : 75);
+}
+bool PamAvailable() { return g_pamInst; }
+void SetPamInstalled(bool ok) {
+    g_pamInst = ok;
+    XLOG("EXTRA: particle amount %s (ParticleAmount %d%%)", ok ? "installed" : "NOT installed", (int)g_pamPct);
 }
 bool RdAvailable() { return g_rdDraw || g_rdPlace || g_rdChar || g_rdProp; }
 void SetRdDraw(uintptr_t orig) {
@@ -542,6 +570,13 @@ void StatusLine(char* buf, unsigned n) {
     int k = snprintf(buf, n, "stats/30s EXTRA: levels");
     for (int o = 0; o < kNumOpts && k > 0 && (unsigned)k < n; ++o)
         k += snprintf(buf + k, n - k, " %s=%d%s", kOpt[o].key, (int)g_level[o], Available(o) ? "" : "(n/a)");
+    if (k > 0 && (unsigned)k < n) {  // #151195: scaled emitter calls since the last line (0 at 100 %)
+        static uint64_t pp = 0;
+        const uint64_t c = ep_pamCalls;
+        k += snprintf(buf + k, n - k, " ParticleAmount=%d%%%s scaled emits %llu;", (int)g_pamPct, g_pamInst ? "" : "(n/a)",
+                      (unsigned long long)(c - pp));
+        pp = c;
+    }
     if (k > 0 && (unsigned)k < n) {
         const int m = MatchPreset();
         k += snprintf(buf + k, n - k, " preset %s; RCO ticks %llu, LOD ticks %llu; fields written/refilled:", PresetName(m),

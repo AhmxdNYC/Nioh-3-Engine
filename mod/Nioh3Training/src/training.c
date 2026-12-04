@@ -36,6 +36,7 @@
 // Config Nioh3Training.ini [ArenaSwap]; table Nioh3Training_arenas.tsv (tools/gen_arena_table.py). Exports: Nioh3Training_FightNow / _Preload / _Version.
 // Trace hooks (log only): CreateDynamic native 1C0C5E0, Load::Character native A42A7C.
 #include <windows.h>
+#include <stdatomic.h>
 #include "gamerva.h"
 #include "fightlog.h"
 #include <stdio.h>
@@ -3816,7 +3817,66 @@ static void EntryLsTick(void) {
     if (!g_el.tStable) g_el.tStable = now;
     if (now - g_el.tStable >= (DWORD)g_cfg_fade_stable) EntryLs(0, "player can move");
 }
+// human #121835: the menu names the page and the row that started this Fight now.
+// EngineFix calls Nioh3Training_SetMenuAction on Accept (menu thread). Fight now reads it
+// on the game thread. training.c is C, so this is C11 atomic (the same acquire/release as
+// std::atomic): state 0 empty, 1 one side owns the text, 2 a note is published. Only the
+// owner touches the bytes, so the log line is never a torn read.
+static char g_menuActPage[96];
+static char g_menuActRow[112];
+static DWORD g_menuActAt;
+static atomic_int g_menuActSt;
+
+static void MenuActCopy(char* dst, int n, const char* s) {
+    int i = 0;
+    if (!s) s = "";
+    if (n < 2) return;
+    for (; *s && i + 1 < n; ++s) {
+        unsigned char c = (unsigned char)*s;
+        if (c < 32 || c == '"' || c == '%') c = ' ';
+        dst[i++] = (char)c;
+    }
+    dst[i] = 0;
+}
+
+static int MenuActOwn(void) {
+    for (int n = 0; n < 64; ++n) {
+        int e = 0;
+        if (atomic_compare_exchange_weak_explicit(&g_menuActSt, &e, 1, memory_order_acq_rel, memory_order_relaxed))
+            return 1;
+        e = 2;
+        if (atomic_compare_exchange_weak_explicit(&g_menuActSt, &e, 1, memory_order_acq_rel, memory_order_relaxed))
+            return 1;
+    }
+    return 0;
+}
+
+N3T_API void Nioh3Training_SetMenuAction(const char* page, const char* row) {
+    if (!MenuActOwn()) return;
+    MenuActCopy(g_menuActPage, (int)sizeof g_menuActPage, page && page[0] ? page : "(none)");
+    MenuActCopy(g_menuActRow, (int)sizeof g_menuActRow, row && row[0] ? row : "(no row)");
+    g_menuActAt = GetTickCount();
+    if (!g_menuActAt) g_menuActAt = 1;
+    atomic_store_explicit(&g_menuActSt, 2, memory_order_release);
+}
+
+static void FightNowMenuLine(void) {
+    int e = 2;
+    char page[96], row[112];
+    DWORD t;
+    if (!atomic_compare_exchange_strong_explicit(&g_menuActSt, &e, 1, memory_order_acq_rel, memory_order_relaxed))
+        return;
+    t = g_menuActAt;
+    memcpy(page, g_menuActPage, sizeof page);
+    memcpy(row, g_menuActRow, sizeof row);
+    g_menuActAt = 0;
+    atomic_store_explicit(&g_menuActSt, 0, memory_order_release);
+    if (!t || (DWORD)(GetTickCount() - t) > 3000) return;
+    Log("FIGHTNOW menu page \"%s\" row \"%s\"", page, row);
+}
+
 N3T_API int Nioh3Training_FightNow(uint32_t mission) {
+    FightNowMenuLine();
     g_pick = 0;
     // #107514: an arena-only pick never takes the in-place swap (it spawns the boss); Boss Rematch then does the native load and its own warp
     if (g_arena_only_next && !NativeFirst(FindRow(mission))) { g_arena_only_next = 0; Log("FIGHTNOW mission 0x%X: Train in this arena: no native row here, in-place swap refused", mission); return 0; }
@@ -3843,6 +3903,7 @@ N3T_API void Nioh3Training_SetArenaOnlyNext(int on) { g_arena_only_next = on != 
 // cross-world switch or summon); 0 = no row / not handled: the caller must NOT issue a native mission request for it (a field row's mission id is
 // an open-field region), summon it here instead (Nioh3Training_SummonSlotChr).
 N3T_API int Nioh3Training_FightNowChr(uint32_t chr) {
+    FightNowMenuLine();
     ArenaRow* r = FindRowChr(chr);
     if (!r) { Log("FIGHTNOW chr %u: no arena row", chr); return 0; }
     g_pick = r; Log("FIGHTNOW chr %u -> %s (%s) kind %s, mission 0x%X world 0x%02X", chr, r->id, r->name, r->kind, r->mission, r->world);

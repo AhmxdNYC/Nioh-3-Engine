@@ -7,6 +7,8 @@ EXTERN caveFxSim:PROC
 EXTERN caveFxDraw:PROC
 EXTERN caveCharLod:PROC
 EXTERN cavePropDist:PROC
+EXTERN caveParticleSpawn:PROC
+PUBLIC pamProbe, pamScaled
 EXTERN ep_charFall:QWORD
 EXTERN ep_charTake:QWORD
 PUBLIC fxSimProbe, fxDrawProbe, charLodProbe, charLodScaled, propProbe
@@ -92,5 +94,32 @@ propProbe PROC
     pop     rsi
     ret
 propProbe ENDP
+
+; #151195 pamProbe(float count xmm0, float dt xmm1, float* emitterAcc r8) -> PAM1 state: rdi = acc - 74h, xmm7 = count,
+; xmm10 = dt, call caveParticleSpawn. Returns xmm6 (count' + acc, what C702B truncates); pamScaled = xmm7 after the cave.
+; xmm6/7/10 are callee-saved: kept around the probe.
+.data
+ALIGN 4
+pamScaled REAL4 0.0
+.code
+pamProbe PROC
+    push    rdi
+    sub     rsp, 40h
+    movups  xmmword ptr [rsp], xmm6
+    movups  xmmword ptr [rsp+10h], xmm7
+    movups  xmmword ptr [rsp+20h], xmm10
+    lea     rdi, [r8-74h]              ; 3rd argument (Win64: xmm0, xmm1, r8)
+    movaps  xmm7, xmm0
+    movaps  xmm10, xmm1
+    call    caveParticleSpawn
+    movss   dword ptr [pamScaled], xmm7
+    movaps  xmm0, xmm6
+    movups  xmm6, xmmword ptr [rsp]
+    movups  xmm7, xmmword ptr [rsp+10h]
+    movups  xmm10, xmmword ptr [rsp+20h]
+    add     rsp, 40h
+    pop     rdi
+    ret
+pamProbe ENDP
 
 END

@@ -610,35 +610,71 @@ int CallRequestById(uint16_t id, uint8_t slot, uint32_t start) {
         return 1;
     }
 }
-// ---- Level sync (user 2026-11-26): the native replay confirm's "level sync" choice for Boss Matches ----
-// MissionReplayMenu_Decide (F1FD80): choice 1 (sync) makes the same MissionRequestById call as choice 0, then writes
-// [[G 4751848]+8]+0xCF8 = 1 (F2040A). The readers (550938, 552AA4, 6235A9, 118D848, 218DD3C) test it next to the co-op checks,
-// so the stats are synced while it is set; 2160096 clears it. User test 2026-11-26, Demon of Pride (0xA0CB), same move first hit:
-// 1270 HP damage with sync off, 982 with it on. The add-on writes the byte the same way, right after its own request, and keeps it
-// at the menu choice while its Boss Match is live (a toggle in the arena applies at once). Solo / offline only: the byte shares
-// the readers with co-op sync. When the match ends outside a mission, a 1 we wrote is put back to 0.
+// ---- Level sync (GH #130): Boss Match choice Off / On, written once before MissionRequestById ----
+// Battle Scroll confirm (MissionReplayMenu_Decide) stores the flag after its request and before the load.
+// Choice 0 ("Begin") does not clear a leftover 1, so this write runs for 0 and for 1.
+// The level clamp does not rerun for a fight that is already loaded, so the menu does not write mid-fight.
+// kLvSyncStore is the confirm's mov rax,[rip+g_ClearDb]; mov rcx,[rax+obj]; mov [rcx+disp],r13b.
+// The global and the field displacement are read from that pattern. A miss logs once and leaves the byte alone.
+constexpr uint32_t kLvSyncStore = 0xF203FF;
 std::atomic<int> g_lvSyncWant{-1};   // menu choice ([Rematch] LevelSync): 0 off, 1 on; -1 = not read yet
-std::atomic<bool> g_lvSyncOwn{false}; // a Boss Match the add-on started is live: keep the byte at the choice
-ULONGLONG g_lvSyncSwapAt = 0;        // in-place swap start (no mission state to follow): grace before the Training session shows live
-bool g_lvSyncWrote = false;          // we wrote a 1 during this match
-// human 2026-12-03: the row shows the match's real setting. LvSyncTick caches whether a mission is running (solo, not loading); then the row
-// shows the game's own flag (also when the game's replay menu set it), and A / Left / Right also apply the choice to the running mission.
-std::atomic<bool> g_lvMission{false}; // a mission runs, solo, not loading (LvSyncTick)
-std::atomic<int> g_lvApply{-1};       // menu toggle during a mission: value to write on the game thread (-1 none)
-uint64_t LvSyncAddr() {
-    uint64_t g = 0, o = 0;
-    if (!g_img.base || !Grva(0x4751848) || !Rd(g_img.base + Grva(0x4751848), g) || !g || !Rd(g + 8, o) || !o) return 0;
-    return o + 0xCF8;
+std::atomic<bool> g_lvSyncOwn{false}; // a Boss Match request we wrote is still the running mission
+bool g_lvSyncWrote = false;          // we wrote a 1 for this request
+struct LvSyncSite {
+    bool tried = false, ok = false;
+    uint32_t clear = 0;
+    int objOff = 0;
+    int32_t disp = 0;
+};
+LvSyncSite g_lvSyncSite;
+void LvSyncMiss() {
+    static bool logged = false;
+    if (!logged) { logged = true; Log("Rematch: level sync pattern missing, byte left alone"); }
 }
-bool LvSyncSupported() { return g_img.base && Grva(0x4751848); }  // menu row shown whenever the flag's global resolves
+bool LvSyncSiteOk() {
+    if (g_lvSyncSite.tried) return g_lvSyncSite.ok;
+    if (!g_img.base || !gamerva::g_resolve) return false;
+    g_lvSyncSite.tried = true;
+    // g_resolve is keyed by the v2.02 RVA. Grva() on another build returns that same relocated RVA.
+    const uint32_t store = gamerva::g_resolve(kLvSyncStore);
+    const uint32_t clear = gamerva::g_resolve(0x4751848);
+    uint8_t b[18] = {};
+    if (!store || store != Grva(kLvSyncStore) || !clear || clear != Grva(0x4751848) ||
+        !Copy(b, g_img.base + Grva(kLvSyncStore), sizeof b) || b[0] != 0x48 || b[1] != 0x8B || b[2] != 0x05 ||
+        b[7] != 0x48 || b[8] != 0x8B || b[9] != 0x48 || b[11] != 0x44 || b[12] != 0x88 || b[13] != 0xA9) {
+        LvSyncMiss();
+        return false;
+    }
+    int32_t rip = 0, disp = 0;
+    memcpy(&rip, b + 3, 4);
+    memcpy(&disp, b + 14, 4);
+    const uint32_t tgt = store + 7u + (uint32_t)rip;
+    if (tgt != clear || b[10] <= 0 || disp <= 0 || disp > 0x2000) { LvSyncMiss(); return false; }
+    g_lvSyncSite.ok = true;
+    g_lvSyncSite.clear = clear;
+    g_lvSyncSite.objOff = b[10];
+    g_lvSyncSite.disp = disp;
+    return true;
+}
+uint64_t LvSyncAddr() {
+    if (!LvSyncSiteOk()) return 0;
+    uint64_t g = 0, o = 0;
+    if (!Rd(g_img.base + g_lvSyncSite.clear, g) || !g || !Rd(g + g_lvSyncSite.objOff, o) || !o) return 0;
+    return o + (uint32_t)g_lvSyncSite.disp;
+}
+bool LvSyncSupported() { return LvSyncSiteOk(); }
 int LvSyncRead() {
     uint8_t v = 0;
     const uint64_t a = LvSyncAddr();
-    return a && Rd(a, v) ? v : -1;
+    return a && Rd(a, v) ? (int)v : -1;
 }
 bool LvSyncWrite(uint8_t v, const char* why) {  // game thread
     const uint64_t a = LvSyncAddr();
-    if (!a || !WrBytes(a, &v, 1)) { Log("Rematch: level sync %s NOT written (%s): flag unreadable", v ? "ON" : "OFF", why); return false; }
+    if (!a || !WrBytes(a, &v, 1)) {
+        if (!g_lvSyncSite.ok) return false;  // pattern miss already logged
+        Log("Rematch: level sync %s NOT written (%s): flag unreadable", v ? "ON" : "OFF", why);
+        return false;
+    }
     if (v) g_lvSyncWrote = true;
     Log("Rematch: level sync %s (%s)", v ? "ON" : "OFF", why);
     return true;
@@ -653,16 +689,13 @@ DWORD WINAPI LvSyncSaveThread(void* p) {
     if (ini && ini[0]) WritePrivateProfileStringW(L"Rematch", L"LevelSync", p ? L"1" : L"0", ini);
     return 0;
 }
-void LvSyncToggle(int dir) {  // menu: A flips, Right on, Left off; saved at once, applied by LvSyncTick
-    const int game = !g_lvSyncOwn.load() && g_lvMission.load() ? LvSyncRead() : -1;  // human 2026-12-03: A flips what the row shows
-    const int v = dir ? (dir > 0 ? 1 : 0) : game >= 0 ? !game : !LvSyncWant();
+void LvSyncToggle(int dir) {  // menu: A flips, Right on, Left off. Saved. The byte changes on the next mission load only.
+    const int v = dir ? (dir > 0 ? 1 : 0) : !LvSyncWant();
     g_lvSyncWant.store(v);
     if (HANDLE h = CreateThread(nullptr, 0, LvSyncSaveThread, v ? (void*)1 : nullptr, 0, nullptr)) CloseHandle(h);
-    const bool now = !g_lvSyncOwn.load() && g_lvMission.load();
-    if (now) g_lvApply.store(v);  // human 2026-12-03: the row is the running mission's setting, so the choice applies to it too
-    Log("Rematch: menu Level sync -> %s%s", v ? "ON" : "OFF", g_lvSyncOwn.load() || now ? " (match live: applies now)" : " (applies at the next Boss Match)");
+    Log("Rematch: menu Level Sync -> %s (applies at the next Boss Match load)", v ? "On" : "Off");
 }
-void LvSyncBegin(const char* why) {  // game thread, right after the add-on's own request / in-place swap
+void LvSyncBegin(const char* why) {  // game thread, immediately before MissionRequestById. Writes 0 and 1.
     g_lvSyncOwn.store(true);
     g_lvSyncWrote = false;
     LvSyncWrite((uint8_t)LvSyncWant(), why);
@@ -1706,10 +1739,9 @@ void ExecDirect(int row, const Snap& s, ULONGLONG t, bool fight, bool warp) {
         static const auto swap = (FightNowFn)TrainingExport("Nioh3Training_FightNow");
         if (swap && swap(r.missionId)) {
             Log("Rematch: F %s: arena swap in place by Nioh3Training (no mission load)", r.id);
+            Log("Rematch: level sync unchanged (arena swap, no mission load)");
             ResumeArm(s.ms28, s.ms28, t, true);
             g_swappedInPlace.store(true);
-            g_lvSyncSwapAt = t ? t : 1;
-            LvSyncBegin("arena swap in place");
             Result("started %s (fight now, in place)", r.id);
             ToastF(cGreen, 6000, "Boss Matches: into the fight with %s...", r.name);
             return;
@@ -1734,12 +1766,12 @@ void ExecDirect(int row, const Snap& s, ULONGLONG t, bool fight, bool warp) {
     AttemptBegin(r.missionId, start, slot, row, freeSlot, t, s, before);
     // Arm before the request can execute any native script, including an uncertain admission.
     if (fight && g_bypassId == r.missionId) UnbeatenArm(r.missionId, r.id);
+    LvSyncBegin("before MissionRequestById");
     const int callResult = CallRequestById(r.missionId, slot, start);
     if (callResult != 0) {
         AttemptMatch(nullptr, false, false);
         return Refuse("native request outcome uncertain after exception; restart game");
     }
-    LvSyncBegin(fight ? "Fight now request, as the replay confirm's level sync choice" : "direct replay request");
     const uint8_t* q = after + freeSlot * 0x58;
     uint32_t qid = 0;
     uint64_t mode = 0;
@@ -3387,33 +3419,19 @@ void ExecField(int row, const Snap& s) {
 }
 
 void AutoMovesTick();  // pc2 #23907, end of file
-bool PracticeSessionLive();
-// Level sync upkeep (game thread, every 250 ms while an add-on Boss Match is live): keeps the byte at the menu choice, so a toggle in
-// the arena applies at once and a retry reload that cleared it gets it back. Ends with the match; a 1 we wrote outside a mission is reset.
+// Level sync upkeep: no mid-fight rewrite. The level clamp does not rerun for a fight that is already loaded.
+// When the match ends outside a mission, a 1 we wrote is put back to 0 so the next non-mod load is not stuck on.
 void LvSyncTick(const Snap& s, ULONGLONG t) {
-    {   // human 2026-12-03: the running mission (any start, also the game's replay menu) for the menu row; a toggle made in it is applied here
-        const bool mission = s.msOk && s.ms28 && !s.st[2] && s.onlineOk && !s.online;
-        g_lvMission.store(mission);
-        const int ap = g_lvApply.exchange(-1);
-        if (ap >= 0 && mission && !g_lvSyncOwn.load() && LvSyncRead() >= 0 && LvSyncRead() != ap) LvSyncWrite((uint8_t)ap, "menu, running mission");
-    }
     if (!g_lvSyncOwn.load()) return;
     static ULONGLONG nx = 0;
     if (t < nx) return;
     nx = t + 250;
-    if (g_lvSyncSwapAt && t - g_lvSyncSwapAt >= 15000 && !TrainingOwnsFight() && !fight::g_active && !PracticeSessionLive()) g_lvSyncSwapAt = 0;
-    const bool live = g_state.load() != kIdle || g_lvSyncSwapAt != 0;
+    const bool live = g_state.load() != kIdle;
     const bool solo = s.onlineOk && !s.online;
-    if (!live || !solo) {
-        g_lvSyncOwn.store(false);
-        g_lvSyncSwapAt = 0;
-        if (g_lvSyncWrote && LvSyncRead() == 1 && (!solo || !s.ms28)) LvSyncWrite(0, !solo ? "online session: Boss Match sync removed" : "Boss Match ended");
-        g_lvSyncWrote = false;
-        return;
-    }
-    if (s.st[2]) return;  // loading: apply once it ends
-    const int want = LvSyncWant(), cur = LvSyncRead();
-    if (cur >= 0 && cur != want) LvSyncWrite((uint8_t)want, "Boss Match live, menu choice");
+    if (live && solo) return;
+    g_lvSyncOwn.store(false);
+    if (g_lvSyncWrote && LvSyncRead() == 1 && (!solo || !s.ms28)) LvSyncWrite(0, !solo ? "online session: Boss Match sync removed" : "Boss Match ended");
+    g_lvSyncWrote = false;
 }
 
 void Tick() {
@@ -3871,7 +3889,7 @@ constexpr int kItFightAgain = -24;
 constexpr int kItAutoRetry = -25;
 // user #7465: KiBreakNoFinisher (Nioh3Training [Summon]): no grapple finisher on a Ki-broken boss, gold Ki bar, HP-0 window
 constexpr int kItNoFin = -26;
-// user 2026-11-26: Level sync (the native replay confirm's choice) for every Boss Match the add-on starts; live in the arena too
+// GH #130: Level Sync Off / On. Written before the mission load, not during a fight that is already loaded.
 constexpr int kItLevelSync = -35;
 // user #9585: sliders for Nioh3Training [Summon] FinisherKillTimeoutMs (CutsceneOnKill finisher window) and KiBreakHp0WindowMs (HP-0 no-hit window).
 // Live + saved through Nioh3Training_Get/SetTuning; the kill toggles themselves are not touched.
@@ -3974,13 +3992,6 @@ int GateMode() {  // 0 = unknown / no session (old 2-option page), 1 = Boss Rema
 void SetPracticeNext(int on) {
     using Fn = void (*)(int);
     if (const auto f = (Fn)TrainingExport("Nioh3Training_SetPracticeNext")) f(on);
-}
-uint32_t SlotChr(int slot);
-uint32_t MoveBoss();
-bool PracticeSessionLive() {
-    using Fn = int (*)();
-    if (const auto f = (Fn)TrainingExport("Nioh3Training_SessionActive")) return f() != 0;
-    return MoveBoss() != 0 || SlotChr(0) != 0 || SlotChr(1) != 0;  // older Nioh3Training.asi without the export
 }
 bool PracticeToolsAvailable() {
     return TrainingExport("Nioh3Training_SetIdleHold") || TrainingExport("Nioh3Training_SetMoveAllowed") || TrainingExport("Nioh3Training_SummonSlot") ||
@@ -5899,13 +5910,7 @@ int UiFill(UiRow* rows, int cap, char* footer, size_t nf) {
         }
         else if (it[i] == kItLevelSync) {
             const bool on = LvSyncWant() != 0;
-            const int cur = g_lvSyncOwn.load() ? LvSyncRead() : -1;
-            const int game = !g_lvSyncOwn.load() && g_lvMission.load() ? LvSyncRead() : -1;  // human 2026-12-03: the running mission's real setting
-            if (game >= 0)
-                add(sel ? cWhite : cGray, sel, "%s %-24s %s   A / Left / Right   (this mission)", mk, "Level sync:", game ? "ON" : "OFF");
-            else
-            add(sel ? cWhite : cGray, sel, "%s %-24s %s   A / Left / Right%s", mk, "Level sync:", on ? "ON" : "OFF",
-                cur < 0 ? "" : cur == (int)on ? "   (active now)" : "   (applying...)");
+            add(sel ? cWhite : cGray, sel, "%s %-24s %s   A / Left / Right", mk, "Level Sync:", on ? "On" : "Off");
         }
         else if (it[i] == kItNoFin) {
             using G = int (*)();
@@ -6211,7 +6216,7 @@ int UiFill(UiRow* rows, int cap, char* footer, size_t nf) {
         else if (item == kItReturnHome && NativeGateMission()) snprintf(footer, nf, "Return to where you entered this Boss Match.");
         else if (item == kItReturnHome) snprintf(footer, nf, "Ends the arena session (boss removed) and puts you back where you stood before it started, in that world. Works after a kill, with no boss, or mid-switch.");
         else if (item == kItAutoRetry) snprintf(footer, nf, "Training and arena Boss Matches retry in place after defeat. Auto retry is always enabled.");
-        else if (item == kItLevelSync) snprintf(footer, nf, "Shows the running mission's real level sync (also when set in the game's replay menu); changing it applies at once. Boss Matches start with this choice. Saved.");
+        else if (item == kItLevelSync) snprintf(footer, nf, "Boss Matches: Level Sync Off or On is written before the mission load. It does not change a fight that is already loaded. Saved.");
         else if (item == kItNoFin) snprintf(footer, nf, "Training / spawned Boss Matches: block grapples during Ki break. At zero HP, keep attacking until the combo timeout expires. Boss Matches start this OFF.");
         else if (item == kItFinT) snprintf(footer, nf, "Death animation / Boss loot: kill when the first final-blow animation ends, or after this timeout. Left / Right: 0.5 s. Saved.");
         else if (item == kItHp0W) snprintf(footer, nf, "With No grapple ON, a zero-HP boss dies after this long without a hit. Left / Right: 0.1 s. Shared by Training and spawned Boss Matches. Saved.");

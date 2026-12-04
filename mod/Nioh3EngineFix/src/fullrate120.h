@@ -1,4 +1,4 @@
-// fullrate120.h - FullRate120 ([General] FullRate120, default 0 until the live 60-vs-120 proof; TASK #166345, human #166343).
+// fullrate120.h - FullRate120 ([General] FullRate120, default 1 since 1.8.75, human #173706; TASK #166345, human #166343).
 // One switch for every timer of the game's 120 fps "half-rate" mode, instead of one patch per timer.
 //
 // Cause (static, v2.02, notes/frame-counted-timers-166345.md): at the 120 fps cap the per-frame dt setup 5AD5F8 calls
@@ -23,7 +23,7 @@ namespace fullrate120 {
 
 struct StartInfo {
     void (*log)(const char* fmt, ...) = nullptr;
-    const wchar_t* iniPath = nullptr;  // [General] FullRate120 (default 0)
+    const wchar_t* iniPath = nullptr;  // [General] FullRate120 (default 1 since 1.8.75)
     uintptr_t base = 0;                // Nioh3.exe image base
     bool knownBuild = false;           // v2.02 or pattern-resolved
 };
