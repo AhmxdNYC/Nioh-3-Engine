@@ -15,7 +15,9 @@
 #define SR_VALUE 0xF2E6C8u
 #define SR_NIOH_LINE 0xF0CF6Au  // human 2026-11-28: the Nioh rank's line under the score: gold (a positive colour), not red
 // Time-at-rank bar colours, D .. SSS: dull to hot, all distinct (the meter's own bar colours repeat at the top ranks).
-static const uint32_t sr_rank_rgb[SM_RANKS] = {0x7E7A73u, 0xB0703Cu, 0x9CA5B0u, 0xE0AE2Eu, 0xB8D4F0u, 0xE6C8EAu, 0xE8559Cu};  // the meter's rank colours, a little darker for the bar
+static const uint32_t sr_rank_rgb_classic[SM_RANKS] = {0x7E7A73u, 0xB0703Cu, 0x9CA5B0u, 0xE0AE2Eu, 0xB8D4F0u, 0xE6C8EAu, 0xE8559Cu};  // the meter's rank colours, a little darker for the bar
+static const uint32_t sr_rank_rgb_nioh[SM_RANKS] = {0x6A6660u, 0xC8C6C0u, 0xD8B840u, 0x4890E0u, 0x9C64E6u, 0x4CBC58u, 0xE85430u};      // human 2026-12-04: same for the Nioh gear colours
+#define sr_rank_rgb (g_sm_rank_classic_on ? sr_rank_rgb_classic : sr_rank_rgb_nioh)
 
 typedef struct { int w, h; float k; } SrGeo;
 static SrGeo SrGeom(int clientH, int scalePct) {

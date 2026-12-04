@@ -55,6 +55,7 @@ static int g_cfg_sm_x = -1, g_cfg_sm_y = -1, g_cfg_sm_scale = 100, g_cfg_sm_alph
 static int g_cfg_sm_actlog, g_cfg_sm_movelog;
 static int g_cfg_sm_ingame = 1;  // DrawInGame: 1 = meter + result card drawn into the game's frames by Nioh3EngineFix (OBS Game Capture records them)
 static int g_cfg_sm_always;  // human #129172 AlwaysOn 1 = meter stays on screen (rank D, empty bar) between hits
+static volatile LONG g_cfg_sm_classic;  // human 2026-12-04 [StyleMeter] ClassicRankColors 1 = the old medal rank colours (0 = Nioh gear colours)
 static int g_cfg_sm_show = 1;  // human 2026-11-26 ShowMeter 0 = the meter (and its pop-ups / combo) is not drawn; scoring and the result card still run
 #define SM_BAR_HK_DEF 1.7f  // = style_meter_draw.h default (#127273)
 static float g_sm_bar_hk = SM_BAR_HK_DEF;  // human #129225 [StyleMeter] BarHeightPct (100 = 1.7x sprite gauge height), live
@@ -220,7 +221,8 @@ static void SmReadIni(const char* ini, int reset) {
     g_cfg_sm_y = (int)GetPrivateProfileIntA("StyleMeter", "StyleMeterY", -1, ini); if (g_cfg_sm_y < -1 || g_cfg_sm_y > 1000) g_cfg_sm_y = -1;
     g_cfg_sm_actlog = (int)GetPrivateProfileIntA("StyleMeter", "ActLog", 0, ini);
     g_cfg_sm_always = (int)GetPrivateProfileIntA("StyleMeter", "AlwaysOn", 0, ini) ? 1 : 0;  // human #129172
-    g_cfg_sm_show = (int)GetPrivateProfileIntA("StyleMeter", "ShowMeter", 1, ini) ? 1 : 0;  // human 2026-11-26
+    g_cfg_sm_show = (int)GetPrivateProfileIntA("StyleMeter", "ShowMeter", 1, ini) ? 1 : 0;
+    InterlockedExchange(&g_cfg_sm_classic, GetPrivateProfileIntA("StyleMeter", "ClassicRankColors", 0, ini) ? 1 : 0);  // human 2026-12-04  // human 2026-11-26
     { int bp = (int)GetPrivateProfileIntA("StyleMeter", "BarHeightPct", 100, ini); if (bp < 50 || bp > 400) bp = 100; g_sm_bar_hk = SM_BAR_HK_DEF * (float)bp / 100.f; }  // human #129225 thicker bar
     { int lp = (int)GetPrivateProfileIntA("StyleMeter", "LetterPct", 60, ini); if (lp < 15 || lp > 150) lp = 60; g_sm_letter_pct = lp; }  // human #129306 smaller rank letter
     g_sm_bar_style = (int)GetPrivateProfileIntA("StyleMeter", "BarStyle", 0, ini) ? 1 : 0;
@@ -493,6 +495,7 @@ static const SmMenuKey sm_menu_keys[] = {
     {"AlwaysOn", 0, 0, 1},  // human #129172 index 23
     {"ResultCard", 1, 0, 1},  // index 24: boss fight result card (style_result.h)
     {"ShowMeter", 1, 0, 1},   // index 25 (human 2026-11-26): 0 = no meter on screen, the result card still shows
+    {"ClassicRankColors", 0, 0, 1},  // index 26 (human 2026-12-04): 1 = the old medal rank colours, 0 = Nioh gear rarity colours
 };
 #define SM_MENU_KEYS ((int)(sizeof sm_menu_keys / sizeof sm_menu_keys[0]))
 static const char* SmKey(int what) { return what >= 0 && what < SM_MENU_KEYS ? sm_menu_keys[what].key : 0; }
@@ -1824,7 +1827,9 @@ static void SrCardTick(int ok, int lay) {
 }
 static DWORD WINAPI SmThread(LPVOID p) {
     (void)p;
+    int palette = (int)InterlockedCompareExchange(&g_cfg_sm_classic, 0, 0); SmRankPalette(palette);
     __try { SmAtlasLoad(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_sm_atlas_dc = 0; Log("STYLE METER: atlas decode faulted, text fallback"); }
+    Log("STYLE METER: rank colours %s", palette ? "classic (ClassicRankColors 1)" : "Nioh gear");
     WNDCLASSEXW wc = {sizeof wc}; wc.lpfnWndProc = SmProc; wc.hInstance = GetModuleHandleW(0); wc.lpszClassName = L"Nioh3TrainingStyleMeter";
     RegisterClassExW(&wc);
     g_sm_wnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, wc.lpszClassName, L"", WS_POPUP, 0, 0, 100, 100, 0, 0, wc.hInstance, 0);
@@ -1836,6 +1841,16 @@ static DWORD WINAPI SmThread(LPVOID p) {
         Sleep(33);
         const double now = SmWallMs(), dtw = now - lastT; lastT = now;
         MSG msg; while (PeekMessageW(&msg, 0, 0, 0, PM_REMOVE)) DispatchMessageW(&msg);
+        {   // human 2026-12-04: 'Classic rank colors' changed: new palette, and the letter sprites are re-decoded so they are tinted with it
+            const int pal = (int)InterlockedCompareExchange(&g_cfg_sm_classic, 0, 0);
+            if (pal != palette) {
+                palette = pal; SmRankPalette(pal);
+                if (g_sm_atlas_dc) DeleteDC(g_sm_atlas_dc); if (g_sm_atlas_bmp) DeleteObject(g_sm_atlas_bmp); g_sm_atlas_dc = 0; g_sm_atlas_bmp = 0;
+                __try { SmAtlasLoad(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_sm_atlas_dc = 0; Log("STYLE METER: atlas decode faulted, text fallback"); }
+                Log("STYLE METER: rank colours now %s", pal ? "classic" : "Nioh gear");
+                lastRank = -1;  // redraw
+            }
+        }
         if (!g_sm_game || !IsWindow(g_sm_game)) { g_sm_game = 0; EnumWindows(SmFind, 0); }
         const int gameOk = g_sm_game && !IsIconic(g_sm_game);
         const int fg = gameOk && (GetForegroundWindow() == g_sm_game || g_cfg_fm_unfocused);

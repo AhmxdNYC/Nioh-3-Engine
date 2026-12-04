@@ -2,7 +2,7 @@
 // TASK #142228: keys whose shipped default changed or that a release did not ship (mod/shared/ini_defaults.h moves them forward).
 #pragma once
 #include "../../shared/ini_defaults.h"
-#define INI_DEFAULTS_REV 10873  /* MOD_VERSION of the source this table was built from */
+#define INI_DEFAULTS_REV 10874  /* MOD_VERSION of the source this table was built from */
 static const IniDefHist kIniDefH0[] = {{10800, 0}, {10805, L"1"}};
 static const IniDefHist kIniDefH1[] = {{10800, 0}, {10870, L"1"}};
 static const IniDefHist kIniDefH2[] = {{10800, 0}, {10835, L"0"}};
@@ -195,6 +195,7 @@ static const IniDefHist kIniDefH188[] = {{10800, 0}, {10873, L"120"}};
 static const IniDefHist kIniDefH189[] = {{10800, 0}, {10873, L"60"}};
 static const IniDefHist kIniDefH190[] = {{10800, 0}, {10873, L"2"}};
 static const IniDefHist kIniDefH191[] = {{10800, 0}, {10873, L"2"}};
+static const IniDefHist kIniDefH192[] = {{10800, 0}, {10874, L"0"}};
 static const IniDefKey kIniDefaults[] = {
     {L"ArenaSwap", L"EntryLoadScreen", L"1", kIniDefH0, 2},
     {L"Summon", L"TokoyamiLog", L"1", kIniDefH1, 2},
@@ -388,5 +389,6 @@ static const IniDefKey kIniDefaults[] = {
     {L"StyleMeter", L"JuggleMinCm", L"60", kIniDefH189, 2},
     {L"StyleMeter", L"JuggleHits", L"2", kIniDefH190, 2},
     {L"StyleMeter", L"JuggleMoves", L"2", kIniDefH191, 2},
+    {L"StyleMeter", L"ClassicRankColors", L"0", kIniDefH192, 2},
 };
-#define INI_DEFAULTS_N 192
+#define INI_DEFAULTS_N 193
