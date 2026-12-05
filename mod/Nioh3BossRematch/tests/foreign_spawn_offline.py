@@ -44,10 +44,24 @@ int main() {
   const uint32_t y1 = 0x5216E, y2 = 0x80D5F; g_equippedCore[0] = y1; g_equippedCore[1] = y2;
   press(800, y1); snapT = 800; clockNow = 801.6; check(!PressSpawnForeign(y1, 11), "Y1 press binds Y1");
   snapT = 806.67; clockNow = 807.11; check(!PressSpawnForeign(y2, 12), "stale pick: the Y2 use's own yokai is not foreign");
-  check(!PressSpawnForeign(crab, 13), "stale pick = old rule for any spawn");
+  check(!PressSpawnForeign(crab, 13), "stale pick: a spawn inside the Y2 yokai helper window belongs to the use");
   press(900, y1); snapT = 900; clockNow = 900.3; check(PressSpawnForeign(crab, 14), "fresh pick: a wave crab is still foreign");
   clockNow = 900.4; check(!PressSpawnForeign(y2, 15), "the other equipped core's chr is never foreign");
   g_equippedCore[0] = 0; g_equippedCore[1] = 0;
+  // GH #127 (report #125, Kunimatsu): a use with no d-pad pick: the boss's guardian spirit is foreign, an equipped core's yokai and its helper are not
+  const uint32_t spirit = 0x4B1D0;
+  g_equippedCore[0] = 0x5569F; g_equippedCore[1] = 0x37D60;
+  g_pickT = 1090; g_pickCore = 0x5569F; snapT = 1100; clockNow = 1100.3;
+  check(PressSpawnForeign(spirit, 21), "no pick: boss spirit before the yokai is foreign");
+  clockNow = 1100.8; check(!PressSpawnForeign(0x5569F, 22), "no pick: equipped Y1 core is the seal");
+  clockNow = 1101.2; check(!PressSpawnForeign(helper, 23), "no pick: helper after the equipped core's yokai belongs to the use");
+  clockNow = 1103.0; check(PressSpawnForeign(spirit, 24), "no pick: spawn after the helper window is foreign");
+  snapT = 1200; clockNow = 1200.5; check(!PressSpawnForeign(0x37D60, 25), "no pick: equipped Y2 core is the seal too");
+  clockNow = 1211; check(!PressSpawnForeign(spirit, 26), "no use in flight (snapshot > 10 s) = old rule");
+  g_equippedCore[0] = 0; g_equippedCore[1] = 0; snapT = 1300; clockNow = 1300.3;
+  check(!PressSpawnForeign(spirit, 27), "no equipped core id = old rule");
+  g_equippedCore[0] = 0x5569F; g_equippedReady = false; check(!PressSpawnForeign(spirit, 28), "no equipment map, no pick = old rule");
+  g_equippedReady = true; g_equippedCore[0] = 0;
   printf("foreign spawn ok: %d checks, %d log lines\n", n, logs);
   return 0;
 }

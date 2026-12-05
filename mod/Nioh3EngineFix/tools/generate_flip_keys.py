@@ -35,7 +35,8 @@ def as_int(v):
 
 
 STAMP_IF = re.compile(r'L"Patches"\s*,\s*L"(\w+DefaultV)"\s*,\s*0\s*\)\s*<\s*\d+\s*\)\s*\{')
-PATCH_WRITE = re.compile(r'WritePrivateProfileStringW\(\s*L"Patches"\s*,\s*L"(\w+)"')
+# 059f03a5 (#174048) routes migrate writes through patchdef::MigrateWrite; both forms write the key
+PATCH_WRITE = re.compile(r'(?:WritePrivateProfileStringW|MigrateWrite)\(\s*L"Patches"\s*,\s*L"(\w+)"')
 
 
 def older_migrations():

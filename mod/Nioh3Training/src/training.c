@@ -6625,10 +6625,11 @@ static DWORD WINAPI MenuPauseThread(LPVOID p) {
 #include "metadata_actors_game.h"
 #include "autobind_game.h"  // pc2 #23565: automatic boss action-file binding ([Debug] AutoBind, default 1, log only)
 #include "auto_moves_game.h"  // pc2 #23907: runtime boss move list from the loaded action file ([Debug] AutoMoves, default 1)
-static void N3CatMergeAuto(uint32_t chr, const AmTable* t) {
+static void N3CatMergeAuto(uint32_t chr, const AmTable* t, int form) {
     char nm[64] = {0}; Nioh3Training_BossName(chr, nm, (int)sizeof nm);
-    const int add = N3CatMerge(chr, t->m, t->n, nm);
-    Log("AUTOMOVES chr %u: move catalogue now from game data (%d moves, %d new rows; next links, hits and unblockable replaced)", chr, t->n, add);
+    const int add = N3CatMergeEx(chr, t->m, t->n, nm, form);
+    Log("AUTOMOVES chr %u: move catalogue now from game data (%d moves, %d new rows; next links, hits and unblockable replaced)%s", chr, t->n, add,
+        form ? " - new form: its own action file replaced the old one (GitHub #94)" : "");
     if (g_n3cat_dropped) Log("AUTOMOVES catalogue full (%d rows of %d): %ld runtime rows dropped so far; a boss without rows has no move list or Repeat last move (GitHub #126)", (int)g_n3cat_n, N3CAT_CAP, (long)g_n3cat_dropped);
 }
 // pc2 #23907: the runtime move list of a boss for Nioh3BossRematch (its Boss moves page). abi = sizeof(AmMove) of the caller (-1 if it differs);

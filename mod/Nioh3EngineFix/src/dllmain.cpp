@@ -169,7 +169,7 @@
 //   list cut inside SynUploadCbvTable (never leaves a slot on a block of the retired list); CBF ([Patches] CBF = 0, test only,
 //   live Tuning.CBF / CBF_QUEUE / CBMODE bits 32 + 64): CB ring staged in system memory, one batched copy per game submission
 //   into a VRAM ring the CBVs point at (cbvstage.cpp)
-#define MOD_VERSION "1.8.79"
+#define MOD_VERSION "1.8.80"
 
 // ---- symbols shared with caves.asm -----------------------------------------------------------------------------
 extern "C" {
@@ -710,24 +710,24 @@ Config LoadConfig() {
     // stale shipped 0. Flip those explicit 0s once and stamp PerfDefaultV = 1, so a later manual 0 sticks.
     if (I(L"Patches", L"PerfDefaultV", 0) < 1) {
         if (GetPrivateProfileIntW(L"Patches", L"AS", -99999, f) == 0)
-            WritePrivateProfileStringW(L"Patches", L"AS", L"1", f), g_migrateNote += "ini migrate: AS 0->1\n";
+            g_migrateNote += patchdef::MigrateWrite(L"Patches", L"AS", L"1", f);
         if (GetPrivateProfileIntW(L"Patches", L"C419", -99999, f) == 0)
-            WritePrivateProfileStringW(L"Patches", L"C419", L"1", f), g_migrateNote += "ini migrate: C419 0->1\n";
+            g_migrateNote += patchdef::MigrateWrite(L"Patches", L"C419", L"1", f);
         if (GetPrivateProfileIntW(L"Patches", L"FgUiWait", -99999, f) == 0)
-            WritePrivateProfileStringW(L"Patches", L"FgUiWait", L"1", f), g_migrateNote += "ini migrate: FgUiWait 0->1\n";
+            g_migrateNote += patchdef::MigrateWrite(L"Patches", L"FgUiWait", L"1", f);
     }
     // 1.8.72 (#172601): FgQueue shipped 0 and now ships 1 (human #172592; Ally FG input lag 109 -> 68 ms #165789). Its own step 2,
     // so an ini already stamped PerfDefaultV = 1 by an earlier 1.8.72 candidate still gets it once; a later manual 0 sticks.
     if (I(L"Patches", L"PerfDefaultV", 0) < 2) {
         if (GetPrivateProfileIntW(L"Patches", L"FgQueue", -99999, f) == 0)
-            WritePrivateProfileStringW(L"Patches", L"FgQueue", L"1", f), g_migrateNote += "ini migrate: FgQueue 0->1\n";
+            g_migrateNote += patchdef::MigrateWrite(L"Patches", L"FgQueue", L"1", f);
         WritePrivateProfileStringW(L"Patches", L"PerfDefaultV", L"2", f);
     }
     // 1.8.75 (#173987): [General] FullRate120 shipped 0 and now ships 1 (human #173706: real-time timers at the 120 cap; PC2 rounds
     // #173382 + #173679 same fps/CPU on or off). Step 3: an upgraded ini's explicit shipped 0 flips once; a later manual 0 sticks.
     if (I(L"Patches", L"PerfDefaultV", 0) < 3) {
         if (GetPrivateProfileIntW(L"General", L"FullRate120", -99999, f) == 0)
-            WritePrivateProfileStringW(L"General", L"FullRate120", L"1", f), g_migrateNote += "ini migrate: FullRate120 0->1\n";
+            g_migrateNote += patchdef::MigrateWrite(L"General", L"FullRate120", L"1", f);
         WritePrivateProfileStringW(L"Patches", L"PerfDefaultV", L"3", f);
     }
     // KidstsCap (#102935, default 1 since v1.8.19): size the job pools for the CPUs the game may actually use. 1 = the process affinity

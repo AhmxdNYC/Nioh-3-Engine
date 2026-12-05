@@ -113,6 +113,12 @@ static int AmWindows(const uint8_t* d, const AmTable* t, const uint16_t* idx, in
     return no;
 }
 static int AmFind(const AmTable* t, uint32_t id) { for (int i = 0; i < t->n; ++i) if (t->m[i].id == id) return i; return -1; }
+// GitHub #94: t is another form's own file when it has an id `had` lacks or a shared id with another kind (Nuribotoke dark form: step 0x3FD
+// missing, 0x4E45 M->A). Row order, extra ids only in `had` and other motions/flags of the same ids do not count.
+static int AmNewForm(const AmTable* had, const AmTable* t) {
+    for (int i = 0; i < t->n; ++i) { const int k = AmFind(had, t->m[i].id); if (k < 0 || had->m[k].kind != t->m[i].kind) return 1; }
+    return 0;
+}
 
 // human #123773: can a spawned object hit? Sub-table 7 = 336-byte object rows (action event 20000+N spawns row N), sub-table 8 = 80-byte object
 // components. Layout, checked on all 373 archive_01 action files (tools/hits/spawn_hits.c): sub-table 0 u16 +30 / +32 / +34 / +36 = count / record

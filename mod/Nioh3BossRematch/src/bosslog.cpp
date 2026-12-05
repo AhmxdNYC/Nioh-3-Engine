@@ -1590,18 +1590,26 @@ double g_pressCoreFor = -100, g_pressCoreT = -100;
 bool PressSpawnForeign(uint32_t id, uint64_t chr) {
     const int helperMs = g_formHelperMs.load();
     if (helperMs <= 0 || !id || !g_equippedReady.load()) return false;
-    const double pickT = g_pickT.load(), now = Now();
-    const uint32_t wanted = g_pickCore.load();
-    if (!wanted || pickT <= 0 || now < pickT || now - pickT > 10.0) return false;  // no press in flight: not a press actor anyway
-    if (PressSnapT() > pickT + 0.5) return false;  // #136367: a later press the pick never saw - its core is not known here
-    if (id == wanted || id == g_equippedCore[0].load() || id == g_equippedCore[1].load()) {  // #136367: either equipped core is a seal
-        if (g_pressCoreFor != pickT) { g_pressCoreFor = pickT; g_pressCoreT = now; } return false; }
-    if (g_pressCoreFor == pickT && now - g_pressCoreT <= helperMs / 1000.0) return false;  // helper of the core's own yokai
+    const double pickT = g_pickT.load(), now = Now(), snapT = PressSnapT();
+    const uint32_t picked = g_pickCore.load(), y1 = g_equippedCore[0].load(), y2 = g_equippedCore[1].load();
+    // #136367: a pick older than the current press signal (snapshot) is not this press's pick.
+    const bool pressed = picked && pickT > 0 && now >= pickT && now - pickT <= 10.0 && !(snapT > pickT + 0.5);
+    // GH #127 (report #125, 1.8.23, Kunimatsu: 'he summoned his guardian spirit, I turned into it'): a use with no d-pad pick (keyboard, a pad
+    // XInput does not see, or a stale pick) skipped this rule, so the boss's guardian spirit spawned near the player right after the use became
+    // the form's body. With the equipped map published, such a use (anchored at its press snapshot) accepts only the chr of one of the two
+    // equipped Yang cores, or its helper within FormHelperMs. No equipped core id / no use in flight = the old rule.
+    if (!pressed && (!(y1 || y2) || snapT <= 0 || now < snapT || now - snapT > 10.0)) return false;
+    const double anchor = pressed ? pickT : snapT;
+    if ((pressed && id == picked) || id == y1 || id == y2) {  // #136367: either equipped core is a seal
+        if (g_pressCoreFor != anchor) { g_pressCoreFor = anchor; g_pressCoreT = now; } return false; }
+    if (g_pressCoreFor == anchor && now - g_pressCoreT <= helperMs / 1000.0) return false;  // helper of the core's own yokai
     static uint64_t loggedChr = 0; static uint32_t loggedId = 0; static double loggedPick = -100;
-    if (loggedPick != pickT || loggedId != id || loggedChr != chr) {
-        loggedPick = pickT; loggedId = id; loggedChr = chr;
-        Log("FormCore foreign spawn chr=%llX id=%X %.2f s after the press of core %X (%s) - not this press's seal t=%.3f", (unsigned long long)chr, id,
-            now - pickT, wanted, g_pressCoreFor == pickT ? "after the helper window" : "core's yokai not out yet", now);
+    if (loggedPick != anchor || loggedId != id || loggedChr != chr) {
+        loggedPick = anchor; loggedId = id; loggedChr = chr;
+        if (pressed) Log("FormCore foreign spawn chr=%llX id=%X %.2f s after the press of core %X (%s) - not this press's seal t=%.3f", (unsigned long long)chr, id,
+            now - pickT, picked, g_pressCoreFor == pickT ? "after the helper window" : "core's yokai not out yet", now);
+        else Log("FormCore foreign spawn chr=%llX id=%X %.2f s after a use with no d-pad pick (equipped Y1=%X Y2=%X, %s) - not this use's seal t=%.3f",
+            (unsigned long long)chr, id, now - snapT, y1, y2, g_pressCoreFor == snapT ? "after the helper window" : "core's yokai not out yet", now);
     }
     return true;
 }
@@ -6751,6 +6759,9 @@ uint64_t PressPrimarySeal(double* at) {
         uint32_t key = 0;
         if (wanted && Rd(entry.actor, key) && (key >> 4) == wanted) { *at = entry.at; return entry.actor; }
     }
+    // GH #127: a pressed core read from the equipped Yang slots (game tables) is certain: no blind first-spawn fallback then (that is how
+    // an unrelated actor near the player became the form). A core only learned from an earlier use may be stale (new equip): keep the fallback.
+    if (wanted && g_equippedReady.load()) return 0;
     if (first) { *at = first->at; return first->actor; }
     return 0;
 }

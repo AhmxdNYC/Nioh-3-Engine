@@ -244,14 +244,17 @@ static int MvRepAtk(int i, uint32_t chr, uint32_t a) {
     return low && MlAttack(chr, a);
 }
 // the rest action to hold a boss in during the gap: 0x2 when it is rest for this boss, else its first data rest row, 0 = none
+#ifndef N3CAT_GEN
+#define N3CAT_GEN 0  // static tables only (no move_catalog.h): rows never change
+#endif
 static uint32_t MvIdleId(uint32_t chr) {
-    static uint32_t s_chr, s_idle;
-    if (chr && chr == s_chr) return s_idle;
+    static uint32_t s_chr, s_idle; static long s_gen;
+    if (chr && chr == s_chr && s_gen == N3CAT_GEN) return s_idle;  // GitHub #94: a form's own rows re-read the rest
     uint32_t idle = 0; const int k2 = N3MoveFind(chr, 2);
     if (k2 >= 0 && (kN3Moves[k2].kind == 'I' || kN3Moves[k2].kind == 0)) idle = 2;
     else for (int i = 0; i < N3_MOVE_COUNT && !idle; ++i) if (kN3Moves[i].chr == chr && kN3Moves[i].id && MvRest(chr, kN3Moves[i].id)) idle = kN3Moves[i].id;
     if (!idle && k2 >= 0) idle = 2;  // old behaviour when the data has no rest row
-    if (idle) { s_idle = idle; s_chr = chr; }  // not cached before the boss's rows are merged
+    if (idle) { s_idle = idle; s_chr = chr; s_gen = N3CAT_GEN; }  // not cached before the boss's rows are merged
     return idle;
 }
 // GitHub #126 (live #119454): a round boundary for Repeat last. Rest, as before; and, only for a boss whose rest is a data rest row (not
@@ -264,6 +267,23 @@ static int MvCalm(uint32_t chr, uint32_t act) {
     if (MvRest(chr, act)) return 1;
     if (act >= 0x4E20 || !act || act == 0xFFFF || act == 0xFFFFFFFFu || !MvDataRest(chr)) return 0;
     return N3MoveFind(chr, act) >= 0 && !MlAttack(chr, act) && !N3MoveUnsafe(chr, act) && !N3MoveProtected(act);
+}
+// GitHub #94 (live #119705): Nuribotoke's dark form (CE_NURIBOTOKE_01) rests in 0x2 by data but never goes there in a fight: it walks
+// between attacks (0x3FD / 0x4E6A / 0x4E71, kind M, motion 80-83) and picks its next attack during the walk. Repeat last armed and made 0 picks
+// in 23 s. Data rule, no boss list: once the boss has not been in rest for MV_REST_STARVE_MS (since the arm or its last rest), its own
+// locomotion row (kind M, motion 1..999: no attack family, no reaction 30000+) is a round boundary too. A boss that rests in between
+// (Yoritomo / Nobuharu / Shingen, #69187) keeps the rest-only rule; attacks (Yoritomo's landing 0x18D1 is kind A) never count.
+#ifndef MV_REST_STARVE_MS
+#define MV_REST_STARVE_MS 5000
+#endif
+static DWORD g_rep_restt[MV_REP_MAX];  // last time the repeat boss was read in rest (the arm time until then)
+static int MvCalmAt(int i, uint32_t chr, uint32_t act, DWORD now) {
+    if (MvCalm(chr, act)) return 1;
+    if (MvDataRest(chr) || !g_rep_restt[i] || now - g_rep_restt[i] < MV_REST_STARVE_MS) return 0;
+    if (!act || act == 0xFFFF || act == 0xFFFFFFFFu) return 0;
+    const int k = N3MoveFind(chr, act); const unsigned mo = MvMotion(chr, act);
+    // MlAttack counts every id >= 0x4E20; here the row's own data decides (kind M, a locomotion motion), low ids also by the attack rule
+    return k >= 0 && kN3Moves[k].kind == 'M' && mo > 0 && mo < 1000 && (act >= 0x4E20 || !MlAttack(chr, act)) && !N3MoveUnsafe(chr, act) && !N3MoveProtected(act);
 }
 // 1 = pick is the running action cur's own next piece (see above). Boss-killing moves never are.
 // 1 = id is a looping part (a link into it carries the loop flag: 0x4E21 > 0x4E22 loops until the game picks the exit 0x4E23)
@@ -364,7 +384,7 @@ static uint32_t MvSeqPick(int i, uint64_t st, uint32_t chr, uint32_t id) {
     if (g_rep_phase[i] == 1) return (uint32_t)g_rep_id[i];  // head requested, not started yet: keep asking for it
     // A captured cycle can advance only from confirmed native idle. Reactions,
     // unreadable frames and low-ID landing recovery are not round boundaries.
-    if (g_rep_lastn[i] && !MvCalm(chr, act)) return 0;  // #119466: a data-rest boss steps before it attacks (MvCalm)
+    if (g_rep_lastn[i] && !MvCalmAt(i, chr, act, now)) return 0;  // #119466: a data-rest boss steps before it attacks (MvCalm)
     if (MvChasing(st)) return MvChaseFilter(chr, id);  // user #13787 / #14462: aggro ON and the boss is far: it walks up, no attacks
     if (gap > 0 && g_rep_end[i] && now - g_rep_end[i] < (DWORD)gap) {
         if (MvGapLog(i, id)) Log("REPEAT chr %u sequence gap hold pick 0x%X -> idle (%lu/%d ms since the sequence ended)", chr, id, now - g_rep_end[i], gap);
@@ -381,6 +401,7 @@ static uint32_t MvRepeatPick(uint64_t st, uint32_t id) {
     // 0xC61..) and a data rest row (Toad 0xBB8) count as well; low-id steps / turns / guards / reactions still play natively.
     if (id == 0xFFFF || id == 0xFFFFFFFFu) return 0;
     uint32_t chr = MvBossChr(st); int i = MvRepFind(chr); if (i < 0 || !MvRepLive(i)) return 0;
+    if (MvRest(chr, ActIdOf(st))) { const DWORD t = GetTickCount(); g_rep_restt[i] = t ? t : 1; }  // GitHub #94: MvCalmAt
     // #119454: from rest the Toad picks a step, not an attack: that pick is the repeat's chance too (data-rest bosses only, MvCalm)
     if (id < 0x4E20 && !MvRest(chr, id) && !MvRepAtk(i, chr, id) && !(MvRest(chr, ActIdOf(st)) && MvDataRest(chr))) return 0;
     if (id < 0x4E20 && id != 2 && InterlockedIncrement(&g_rep_lowlog) <= 40) Log("REPEAT chr %u low-id pick 0x%X (%s), action 0x%X", chr, id, MvRest(chr, id) ? "rest" : "attack", ActIdOf(st));
@@ -424,7 +445,7 @@ static uint32_t MvRepeatPick(uint64_t st, uint32_t id) {
             return MvFollow(i, chr, act, id, now);
         else if (!g_rep_seen[i] && attack && gap == 0 && g_rep_nlist[i] > 1 && g_rep_lastn[i] > 1 && now - g_rep_last[i] < 30000)
             return rep;  // #91: the previous move is still the action. Keep this request. Do not step the list again.
-        else if (!g_rep_seen[i] && (MvCalm(chr, act) || attack) && now - g_rep_last[i] < SEQ_START_MS) return rep;  // asked for, not playing yet: keep asking
+        else if (!g_rep_seen[i] && (MvCalmAt(i, chr, act, now) || attack) && now - g_rep_last[i] < SEQ_START_MS) return rep;  // asked for, not playing yet: keep asking
         else { g_rep_end[i] = now ? now : 1; MvRoundReset(i); }  // back in idle / a reaction / never started: the move has ended, the gap starts now
     }
     // GitHub #91: delay 0 does not wait until the action is idle 2. A positive gap,
@@ -435,7 +456,7 @@ static uint32_t MvRepeatPick(uint64_t st, uint32_t id) {
     // list stepped every call and 4E7C lasted 47 ms).
     if (!chain_now && gap == 0 && g_rep_nlist[i] > 1 && g_rep_lastn[i] > 1 && !g_rep_seen[i] && attack && act != rep && g_rep_last[i] && now - g_rep_last[i] < 30000)
         return rep;
-    if (!chain_now && g_rep_lastn[i] && !MvCalm(chr, act) && (gap > 0 || !MvRest(chr, id))) return 0;
+    if (!chain_now && g_rep_lastn[i] && !MvCalmAt(i, chr, act, now) && (gap > 0 || !MvRest(chr, id))) return 0;
     if (MvChasing(st)) return MvChaseFilter(chr, id);  // user #13787 / #14462: aggro ON and the boss is far: it walks up (no attacks), the repeat waits
     if (gap > 0 && g_rep_end[i] && now - g_rep_end[i] < (DWORD)gap) {
         if (MvGapLog(i, id)) Log("REPEAT chr %u gap hold pick 0x%X -> idle (%lu/%d ms since end)", chr, id, now - g_rep_end[i], gap);
@@ -566,7 +587,7 @@ static int MvRepArm(uint32_t chr, uint32_t id, int on, int seq) {
     g_rep_phase[i] = 0; g_rep_st[i] = 0; g_rep_kmax[i] = -1; MvRoundReset(i);
     g_rep_nlist[i] = 0; g_rep_li[i] = 0; InterlockedExchange(&g_rep_lastn[i], 0);  // a move / sequence row replaces a 'Repeat last move'
     InterlockedExchange(&g_rep_seq[i], seq ? 1 : 0);
-    InterlockedExchange(&g_rep_bmgen[i], MvBossMatch() ? g_bm_gen : 0); InterlockedExchange(&g_rep_id[i], (LONG)id); InterlockedExchange(&g_rep_count[i], 0); g_rep_last[i] = 0; g_rep_end[i] = 0; InterlockedExchange(&g_rep_chr[i], (LONG)chr);
+    InterlockedExchange(&g_rep_bmgen[i], MvBossMatch() ? g_bm_gen : 0); InterlockedExchange(&g_rep_id[i], (LONG)id); InterlockedExchange(&g_rep_count[i], 0); g_rep_last[i] = 0; g_rep_end[i] = 0; { const DWORD t = GetTickCount(); g_rep_restt[i] = t ? t : 1; } InterlockedExchange(&g_rep_chr[i], (LONG)chr);
     InterlockedExchange(&g_mv_install_pending, 1);
     for (int k = 0; k < g_nsp; ++k) { uint64_t a = g_sp_actor[k], ai = 0, ctrl = 0; if (a && g_sp_chr[k] == chr && Rd64(a + 0x3B0, &ai) && ai) Rd64(ai + 8, &ctrl); if (a && g_sp_chr[k] == chr) Log("REPEAT chr %u actor %p ai %p ctrl %p", chr, (void*)a, (void*)ai, (void*)ctrl); }
     if (seq) {

@@ -44,7 +44,7 @@ int LogHas(const char* a,const char* b=nullptr){int k=0;for(const auto& l:logLin
 namespace bosslog {
 struct {uint64_t owner=0,seal=0;double started=0;} g_fh4;
 struct {double t=-100;} g_pressSnap;
-std::atomic<uint32_t> g_pickCore{0};
+std::atomic<uint32_t> g_pickCore{0};std::atomic<bool> g_equippedReady{false};  // GH #127: PressPrimarySeal reads it
 // TASK #135148/#135613: seal data count stub (dataHits: >0 certain, 0 not certain, <0 unread) and the end-% rule; both off = the old rule
 std::atomic<int> g_sealHitsData{0},g_sealEndFrame{1},g_exitEndPct{0},g_exitAfterShotMs{-1},g_formSteerMove{5},g_formSteerSpeed{1300},g_fastSpeed{0},g_exitZero{1},g_fastPoseMs{200},g_formShrink{1},g_formHugePct{15},g_formShrinkPct{30},g_formScaleAtk{1},g_formAtkPct{60};std::atomic<float> g_formSizeTrigger{2.5f};int dataHits=-1;
 std::atomic<float> g_fastStartMul{6.f},g_fastEndMul{6.f},g_fastPlayerMul{2.f};std::atomic<int> g_fastSpawnCm{0};std::atomic<int> g_fastSpawnSide{0};std::atomic<int> g_fastEarlyF{0};  // human #143831  // human #143782  // human #143572  // TASK #137323
