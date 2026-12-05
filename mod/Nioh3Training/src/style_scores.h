@@ -30,6 +30,7 @@ typedef struct { float score; int grade; double ms; uint32_t hits; char ver[16];
 //   SC_CARD_V4 (1.8.60): 22 counts, earned without SM_PC_JUMP / SM_PC_GAP (human 2026-11-29: Jump Dodges row on page 2; they were in Dodges)
 //   SC_CARD_V5 (2026-11-29 dev builds): 22 counts, no gapClosers, earned without SM_PC_GAP (human 2026-11-29: Gap Closer!)
 //   SC_CARD_V6 (1.8.61 .. 1.8.71): 23 counts, no juggles, earned without SM_PC_JUGGLE (human 2026-12-04: Juggle Combo!)
+//   SC_CARD_V7 (1.8.73 .. 1.8.81): 24 counts, no lastSecDodges / perfectEvades, earned without SM_PC_LASTSEC / SM_PC_EVADE (human 2026-12-04)
 // ScCardOld rebuilds this build's card from one (the new fields 0).
 #define SC_CARD_V1 488
 #define SC_CARD_V2 496
@@ -37,11 +38,12 @@ typedef struct { float score; int grade; double ms; uint32_t hits; char ver[16];
 #define SC_CARD_V4 512
 #define SC_CARD_V5 520
 #define SC_CARD_V6 528
-#define SC_COUNTS 24  // uint32 counts at the start of SrCount
-_Static_assert(offsetof(SrCount, blockCounters) == 19 * 4 && offsetof(SrCount, purifies) == 20 * 4 && offsetof(SrCount, repeats) == 21 * 4 && offsetof(SrCount, gapClosers) == 22 * 4 && offsetof(SrCount, juggles) == 23 * 4 && offsetof(SrCount, earned) == SC_COUNTS * 4 &&
-               SM_PC_BLOCKCTR == SM_PC_N - 6 && SM_PC_PURIFY == SM_PC_N - 5 && SM_PC_JUMP == SM_PC_N - 4 && SM_PC_GAP == SM_PC_N - 3 && SM_PC_JUGGLE == SM_PC_N - 2 && SM_PC_VERS == SM_PC_N - 1,
+#define SC_CARD_V7 536
+#define SC_COUNTS 26  // uint32 counts at the start of SrCount
+_Static_assert(offsetof(SrCount, blockCounters) == 19 * 4 && offsetof(SrCount, purifies) == 20 * 4 && offsetof(SrCount, repeats) == 21 * 4 && offsetof(SrCount, gapClosers) == 22 * 4 && offsetof(SrCount, juggles) == 23 * 4 && offsetof(SrCount, lastSecDodges) == 24 * 4 && offsetof(SrCount, perfectEvades) == 25 * 4 && offsetof(SrCount, earned) == SC_COUNTS * 4 &&
+               SM_PC_BLOCKCTR == SM_PC_N - 8 && SM_PC_PURIFY == SM_PC_N - 7 && SM_PC_JUMP == SM_PC_N - 6 && SM_PC_GAP == SM_PC_N - 5 && SM_PC_JUGGLE == SM_PC_N - 4 && SM_PC_LASTSEC == SM_PC_N - 3 && SM_PC_EVADE == SM_PC_N - 2 && SM_PC_VERS == SM_PC_N - 1,
                "ScCardOld assumes counts appended at the end of SrCount and new sources just before SM_PC_VERS");
-_Static_assert(sizeof(SrResult) == SC_CARD_V6 + 8, "SrResult grew again: add its size to ScCardOld");  // V6 + 4 juggles + 4 earned[SM_PC_JUGGLE] (2026-12-04)
+_Static_assert(sizeof(SrResult) == SC_CARD_V7 + 16, "SrResult grew again: add its size to ScCardOld");  // V7 + 2 counts + 2 earned (Last-Second Dodges, Perfect Evades, 2026-12-04)
 // nCnt = the old card's counts, nPc = its earned[] sources (the first nPc - 1 in this build's order, then SM_PC_VERS).
 static inline void ScCardOld(const uint8_t* old, size_t oldSize, SrResult* c, int nCnt, int nPc) {
     const size_t on = offsetof(SrResult, n), nOld = (size_t)nCnt * 4 + (size_t)nPc * 4 + SM_PL_N * 4, nNew = sizeof(SrCount);
@@ -53,12 +55,13 @@ static inline void ScCardOld(const uint8_t* old, size_t oldSize, SrResult* c, in
     memcpy(&c->n.lost[0], old + on + nCnt * 4 + nPc * 4, SM_PL_N * 4);
     const size_t tail = oldSize - on - nOld; memcpy(o + on + nNew, old + on + nOld, tail < sizeof *c - on - nNew ? tail : sizeof *c - on - nNew);  // comboBest .. note
 }
-static inline void ScCardV1(const uint8_t* old, SrResult* c) { ScCardOld(old, SC_CARD_V1, c, 19, SM_PC_N - 5); }
-static inline void ScCardV2(const uint8_t* old, SrResult* c) { ScCardOld(old, SC_CARD_V2, c, 20, SM_PC_N - 4); }
-static inline void ScCardV3(const uint8_t* old, SrResult* c) { ScCardOld(old, SC_CARD_V3, c, 21, SM_PC_N - 3); }
-static inline void ScCardV4(const uint8_t* old, SrResult* c) { ScCardOld(old, SC_CARD_V4, c, 22, SM_PC_N - 3); }
-static inline void ScCardV5(const uint8_t* old, SrResult* c) { ScCardOld(old, SC_CARD_V5, c, 22, SM_PC_N - 2); }
-static inline void ScCardV6(const uint8_t* old, SrResult* c) { ScCardOld(old, SC_CARD_V6, c, 23, SM_PC_N - 1); }  // human 2026-12-04
+static inline void ScCardV1(const uint8_t* old, SrResult* c) { ScCardOld(old, SC_CARD_V1, c, 19, SM_PC_N - 7); }
+static inline void ScCardV2(const uint8_t* old, SrResult* c) { ScCardOld(old, SC_CARD_V2, c, 20, SM_PC_N - 6); }
+static inline void ScCardV3(const uint8_t* old, SrResult* c) { ScCardOld(old, SC_CARD_V3, c, 21, SM_PC_N - 5); }
+static inline void ScCardV4(const uint8_t* old, SrResult* c) { ScCardOld(old, SC_CARD_V4, c, 22, SM_PC_N - 5); }
+static inline void ScCardV5(const uint8_t* old, SrResult* c) { ScCardOld(old, SC_CARD_V5, c, 22, SM_PC_N - 4); }
+static inline void ScCardV6(const uint8_t* old, SrResult* c) { ScCardOld(old, SC_CARD_V6, c, 23, SM_PC_N - 3); }  // human 2026-12-04
+static inline void ScCardV7(const uint8_t* old, SrResult* c) { ScCardOld(old, SC_CARD_V7, c, 24, SM_PC_N - 2); }  // human 2026-12-04: Last-Second Dodges / Perfect Evades
 typedef struct { char key[SC_KEY]; char name[SC_NAME]; ScRec r[SC_KEEP]; int n; } ScBoss;
 typedef struct { ScBoss b[SC_BOSSES]; int n; } ScTable;
 
@@ -129,10 +132,10 @@ static inline int ScParseLine(ScTable* t, const char* line) {
     ScCopy(r.ver, (int)sizeof r.ver, f[6]); ScCopy(r.date, (int)sizeof r.date, f[7]);
     if (n >= 9 && f[8][0] == 'R') {  // the card: R<size>:<hex>, this build's SrResult or a 1.8.48 .. 1.8.51 one (SC_CARD_V1)
         char* c = strchr(f[8], ':'); const unsigned long sz = strtoul(f[8] + 1, 0, 10);
-        if (c && (sz == sizeof r.card || sz == SC_CARD_V1 || sz == SC_CARD_V2 || sz == SC_CARD_V3 || sz == SC_CARD_V4 || sz == SC_CARD_V5 || sz == SC_CARD_V6) && strlen(c + 1) == 2 * sz) {
+        if (c && (sz == sizeof r.card || sz == SC_CARD_V1 || sz == SC_CARD_V2 || sz == SC_CARD_V3 || sz == SC_CARD_V4 || sz == SC_CARD_V5 || sz == SC_CARD_V6 || sz == SC_CARD_V7) && strlen(c + 1) == 2 * sz) {
             static uint8_t raw[sizeof(SrResult)]; int ok = 1;
             for (size_t i = 0; i < sz && ok; ++i) { unsigned v = 0; ok = sscanf(c + 1 + 2 * i, "%2x", &v) == 1; raw[i] = (uint8_t)v; }
-            if (ok) { if (sz == sizeof r.card) memcpy(&r.card, raw, sizeof r.card); else if (sz == SC_CARD_V6) ScCardV6(raw, &r.card); else if (sz == SC_CARD_V5) ScCardV5(raw, &r.card); else if (sz == SC_CARD_V4) ScCardV4(raw, &r.card); else if (sz == SC_CARD_V3) ScCardV3(raw, &r.card); else if (sz == SC_CARD_V2) ScCardV2(raw, &r.card); else ScCardV1(raw, &r.card); }
+            if (ok) { if (sz == sizeof r.card) memcpy(&r.card, raw, sizeof r.card); else if (sz == SC_CARD_V7) ScCardV7(raw, &r.card); else if (sz == SC_CARD_V6) ScCardV6(raw, &r.card); else if (sz == SC_CARD_V5) ScCardV5(raw, &r.card); else if (sz == SC_CARD_V4) ScCardV4(raw, &r.card); else if (sz == SC_CARD_V3) ScCardV3(raw, &r.card); else if (sz == SC_CARD_V2) ScCardV2(raw, &r.card); else ScCardV1(raw, &r.card); }
             r.hasCard = ok; r.card.name[sizeof r.card.name - 1] = 0; r.card.note[0] = 0;
             if (!ok) memset(&r.card, 0, sizeof r.card);
         }
