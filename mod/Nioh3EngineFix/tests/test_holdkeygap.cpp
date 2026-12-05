@@ -94,6 +94,40 @@ static void TestMode3() {
         assert(stock < 12);
         assert(f >= 12 && f <= 16);
     }
+    // 2026-12-04: a 78 ms tap (5 counted frames), then the count freezes at 5 after key-up. The live log had the fix climb to
+    // 37 (>= 12 = martial art). With the release seen, the frozen press must stay put however long the getter is asked.
+    {
+        const float d = 1.0f / 60.0f;
+        float held = 0.0f, since = 0.0f;
+        uint32_t c = 0, last = 0;
+        for (int i = 0; i < 5; ++i) { ++c; held = holdkeygap::NextHeldSec(held, c, last, last ? d : 0.0f, d, false, d); last = c; }
+        const float tap = held;
+        for (int i = 0; i < 60; ++i) {  // 1 s of frames after the release, count frozen
+            since += d;
+            held = holdkeygap::NextHeldSec(held, c, last, d, d, true, since);
+            assert(holdkeygap::HeldReal(2, held, c, last) < 12);
+        }
+        assert(held == tap);
+        // no release seen (missed edge): the stall still stops adding at 0.25 s
+        held = tap; since = 0.0f;
+        for (int i = 0; i < 60; ++i) { since += d; held = holdkeygap::NextHeldSec(held, c, last, d, d, false, since); }
+        assert(held < tap + 0.26f);
+    }
+    // GH #150 kept: count stuck at 2 for 14 frames at 63 fps while the key is still down (no release) -> still >= 12
+    {
+        float held = 0.0f, since = 0.0f;
+        uint32_t c = 0, last = 0;
+        const float d = 1.0f / 63.0f;
+        for (int i = 0; i < 14; ++i) {
+            const uint32_t prev = c;
+            if (i == 0) c = 1;
+            else if (i == 1) c = 2;
+            since = (c != prev) ? d : since + d;
+            held = holdkeygap::NextHeldSec(held, c, last, last ? d : 0.0f, d, false, since);
+            last = c;
+        }
+        assert(holdkeygap::HeldReal(1, held, c, last) >= 12);
+    }
     std::printf("PASS mode 3\n");
 }
 

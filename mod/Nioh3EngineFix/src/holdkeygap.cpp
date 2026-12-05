@@ -195,6 +195,7 @@ struct Tracker {
     PressStat press[0x40];  // GH #154 diagnostic: the current press of each button
     float riseSec[0x40];    // real seconds held at the last tick the count rose (the hold length once it freezes)
     int still[0x40];        // ticks in a row with the count unchanged (PressStopped)
+    int64_t riseQpc[0x40];  // QPC of the last tick the count rose / a press began (NextHeldSec sinceRise)
     bool closed[0x40];      // this press already has its record (count frozen after key-up)
 };
 constexpr int kTrackers = 32;
@@ -232,6 +233,7 @@ Tracker* NewTr(uint64_t inp, int64_t now, double freq) {
             memset(tr->riseSec, 0, sizeof tr->riseSec);
             memset(tr->still, 0, sizeof tr->still);
             memset(tr->closed, 0, sizeof tr->closed);
+            memset(tr->riseQpc, 0, sizeof tr->riseQpc);
             MemoryBarrier();
             tr->inp = inp;
             if (!reused) InterlockedIncrement(&g_nTr);
@@ -303,6 +305,8 @@ void Tick(uint64_t inp, int64_t now, double freq) {
     }
     tr->lastTick = now;
     const float dt = g_emaDt;
+    long long relAge = -1;  // the newest real key / button release (inputlog), ms ago
+    const bool haveRel = g_lastRelease && g_lastRelease(&relAge, nullptr) && relAge >= 0;
     for (int b = 0; b < 0x40; ++b) {
         const uint32_t c = *reinterpret_cast<const uint32_t*>(inp + 0xA4 + (uint64_t)b * 4);
         const uint32_t lc = tr->lastCnt[b];
@@ -320,8 +324,11 @@ void Tick(uint64_t inp, int64_t now, double freq) {
                 tr->closed[b] = true;
             }
         }
-        tr->heldSec[b] = NextHeldSec(tr->heldSec[b], c, lc, d, dt);
-        if (c && (c != lc)) tr->riseSec[b] = tr->heldSec[b];
+        const float sinceRise = tr->riseQpc[b] ? (float)((double)(now - tr->riseQpc[b]) / freq) : 1.0f;
+        // a release up to 50 ms before the last rise still counts (pad poll and the game's count are not in lockstep)
+        const bool released = haveRel && (double)relAge <= (double)sinceRise * 1000.0 + 50.0;
+        tr->heldSec[b] = NextHeldSec(tr->heldSec[b], c, lc, d, dt, released, sinceRise);
+        if (c && (c != lc)) { tr->riseSec[b] = tr->heldSec[b]; tr->riseQpc[b] = now; }
         tr->lastCnt[b] = c;
     }
 }
