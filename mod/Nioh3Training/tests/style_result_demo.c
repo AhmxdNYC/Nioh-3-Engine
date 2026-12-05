@@ -43,9 +43,9 @@ int main(int argc, char** argv) {
         {"good", Fight(tA, gA, SR_HOLD_PCT, nA, 34, 4)}, {"bursty", Fight(tB, gB, SR_HOLD_PCT, nB, 12, 0)}, {"sss", Fight(tC, gC, SR_HOLD_PCT, nC, 41, 7)}, {"nioh", Fight(tC, gC, SR_HOLD_PCT, nC, 41, 7)}, {"stime", Fight(tS, gC, SR_HOLD_PCT, nC, 41, 7)},
     };
     {   // human 2026-11-26: page 2 sample breakdowns
-        static const float e[3][SM_PC_N] = {{2400, 610, 180, 40, 420, 230, 160, 330, 260, 0, 40, 75, 100, 60, 25, 300, 280, 135, 200, 162, 138, 90, 240, 120, 390},
+        static const float e[3][SM_PC_N] = {{2400, 610, 180, 40, 420, 230, 160, 330, 260, 0, 40, 75, 100, 60, 25, 300, 280, 135, 200, 162, 138, 90, 240, 120, 150, 210, 390},
                                             {1500, 90, 30, 0, 120, 20, 0, 120, 0, 0, 40, 0, 0, 40, 0, 200, 24, 0, 54, 60},
-                                            {3900, 1250, 470, 0, 900, 230, 560, 1500, 500, 160, 160, 75, 450, 440, 0, 900, 1200, 310, 300, 324, 207, 180, 520, 260, 1350}};
+                                            {3900, 1250, 470, 0, 900, 230, 560, 1500, 500, 160, 160, 75, 450, 440, 0, 900, 1200, 310, 300, 324, 207, 180, 520, 260, 280, 420, 1350}};
         static const float l[3][SM_PL_N] = {{900, 380, 40}, {2400, 1100, 120}, {350, 0, 0}};
         for (int fi = 0; fi < 3; ++fi) { SrResult* r = &fights[fi].r; r->earnedTotal = r->lostTotal = 0.f;
             for (int i = 0; i < SM_PC_N; ++i) { r->n.earned[i] = e[fi][i]; r->earnedTotal += e[fi][i]; }
@@ -58,6 +58,7 @@ int main(int argc, char** argv) {
         for (int i = 0; i < SM_PC_N; ++i) { r->n.earned[i] *= k; r->earnedTotal += r->n.earned[i]; } for (int i = 0; i < SM_PL_N; ++i) { r->n.lost[i] *= k; r->lostTotal += r->n.lost[i]; } }
     snprintf(fights[3].r.name, sizeof fights[3].r.name, "Takeda Shingen"); fights[3].r.place = 1; fights[3].r.moves = 74;  // 1.8.59: 70+ moves
     { SrResult* r = &fights[4].r; if (r->grade > 3 && SrSTimeShort(r)) { r->grade = 3; r->score = 3.99f; } }  // human 2026-12-01: the S+ time cap (Fight() regrades without caps)
+    fights[0].r.n.lastSecDodges = 4; fights[0].r.n.perfectEvades = 3; fights[2].r.n.lastSecDodges = fights[3].r.n.lastSecDodges = 7; fights[2].r.n.perfectEvades = fights[3].r.n.perfectEvades = 5;  // human 2026-12-04
     fights[0].r.n.blockCounters = 3; fights[2].r.n.blockCounters = 6;  // human 2026-11-28
     fights[0].r.n.purifies = 2; fights[2].r.n.purifies = 3; fights[3].r.n.purifies = 3;  // human 2026-11-28: Yokai Realm purifies
     // human 2026-11-26: boss names on the title + the place in the boss's best scores (sss: no name known = the old title)

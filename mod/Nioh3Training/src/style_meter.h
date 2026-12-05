@@ -156,10 +156,10 @@
 // extra to SM_PC_VERS; losses to SM_PL_* (drain, hits taken, repetition). The hit path splits a hit into its base, the startup / slow-move
 // extra and the counter bonus.
 enum { SM_PC_HIT, SM_PC_STARTUP, SM_PC_COUNTER, SM_PC_BLOCK, SM_PC_DODGE, SM_PC_DEFLECT, SM_PC_DISPLACE, SM_PC_KI, SM_PC_MA, SM_PC_NIN,
-       SM_PC_SOUL, SM_PC_GS, SM_PC_SWAP, SM_PC_STYLE, SM_PC_BURST, SM_PC_COMBO, SM_PC_VARIETY, SM_PC_FLUX, SM_PC_GRAPPLE, SM_PC_BLOCKCTR, SM_PC_PURIFY, SM_PC_JUMP, SM_PC_GAP, SM_PC_JUGGLE, SM_PC_VERS, SM_PC_N };  // SM_PC_JUGGLE: human 2026-12-04 (Juggle Combo! extra)  // SM_PC_JUMP / SM_PC_GAP: human 2026-11-29 (Jump Dodges were booked to Dodges; Gap Closer! extra)
-static const char* const sm_pc_name[SM_PC_N] = {"Hits", "Slow / Startup Bonus", "Counters", "Blocked Hits", "Dodges", "Deflects", "Displacements",
+       SM_PC_SOUL, SM_PC_GS, SM_PC_SWAP, SM_PC_STYLE, SM_PC_BURST, SM_PC_COMBO, SM_PC_VARIETY, SM_PC_FLUX, SM_PC_GRAPPLE, SM_PC_BLOCKCTR, SM_PC_PURIFY, SM_PC_JUMP, SM_PC_GAP, SM_PC_JUGGLE, SM_PC_LASTSEC, SM_PC_EVADE, SM_PC_VERS, SM_PC_N };  // SM_PC_LASTSEC / SM_PC_EVADE: human 2026-12-04 (Last-Second Dodge!, Perfect Evade!)  // SM_PC_JUGGLE: human 2026-12-04 (Juggle Combo! extra)  // SM_PC_JUMP / SM_PC_GAP: human 2026-11-29 (Jump Dodges were booked to Dodges; Gap Closer! extra)
+static const char* const sm_pc_name[SM_PC_N] = {"Hits", "Slow / Startup Bonus", "Counters", "Blocked Hits", "I-Frame Dodges", "Deflects", "Displacements",
        "Ki Pulses", "Martial Arts", "Ninjutsu", "Soul Cores", "Guardian Spirit", "Weapon Switches", "Style Switches", "Burst Breaks",
-       "Combo Milestones", "Variety Milestones", "Flux", "Grapples", "Block Counters", "Realms Purified", "Jump Dodges", "Gap Closers", "Juggle Combos", "Versatility Bonus"};
+       "Combo Milestones", "Variety Milestones", "Flux", "Grapples", "Block Counters", "Realms Purified", "Jump Dodges", "Gap Closers", "Juggle Combos", "Last-Second Dodges", "Perfect Evades", "Versatility Bonus"};
 enum { SM_PL_NONE = -1, SM_PL_DRAIN, SM_PL_DAMAGE, SM_PL_LOOP, SM_PL_N };
 static const char* const sm_pl_name[SM_PL_N] = {"Meter Drain", "Hits Taken", "Repetition"};
 // pseudo move ids for non-hit moves (variety set only; real act ids are small)
@@ -184,11 +184,13 @@ static const float sm_rank_pts_default[SM_RANKS] = {280.8f, 421.2f, 304.2f, 421.
 
 // human 2026-11-28: defensive variety multiplier. Each defensive type that scored stays fresh DefenseMixMs (20 s; human 2026-11-29, was 30 s) after its last use;
 // the number of fresh types sets a multiplier on every point gain (after the versatility multiplier, booked to Versatility bonus):
-// 2 types +6 %, 3 +8 %, 4 +10 %, 5 +13 %, 6 +18 % ([StyleMeter] DefenseMixPct, the % for 0..6 types; human 2026-11-29: each +3, was 3 5 7 10 15).
-enum { SM_DEF_DEFLECT, SM_DEF_DODGE, SM_DEF_JUMP, SM_DEF_COUNTER, SM_DEF_BLOCKCTR, SM_DEF_DISPLACE, SM_DEF_N };
-static const char* const sm_def_name[SM_DEF_N] = {"Deflect", "Dodge", "Jump Dodge", "Counter", "Block Counter", "Displacement"};
+// 2 types +6 %, 3 +8 %, 4 +10 %, 5 +13 %, 6 +18 %, 7 +21 %, 8 +24 % ([StyleMeter] DefenseMixPct, the % for 0..8 types; human 2026-11-29: each +3,
+// was 3 5 7 10 15). human 2026-12-04: Last-Second Dodge! and Perfect Evade! are types of their own (7 and 8 types added).
+enum { SM_DEF_DEFLECT, SM_DEF_DODGE, SM_DEF_JUMP, SM_DEF_COUNTER, SM_DEF_BLOCKCTR, SM_DEF_DISPLACE, SM_DEF_LASTSEC, SM_DEF_EVADE, SM_DEF_N };
+static const char* const sm_def_name[SM_DEF_N] = {"Deflect", "I-Frame Dodge", "Jump Dodge", "Counter", "Block Counter", "Displacement", "Last-Second Dodge", "Perfect Evade"};
 #define SM_DEF_MS 20000
-static const int sm_def_pct_default[SM_DEF_N + 1] = {0, 0, 6, 8, 10, 13, 18};
+#define SM_DEF_PCT_STR "0,0,6,8,10,13,18,21,24"
+static const int sm_def_pct_default[SM_DEF_N + 1] = {0, 0, 6, 8, 10, 13, 18, 21, 24};
 typedef struct {
     float hit, dodge, ki;                 // base points per event
     float deflect;                        // a clean avoid with the deflect signal, not a skill move
@@ -283,6 +285,7 @@ typedef struct {
     uint32_t gapClosers;    // ... Gap Closer! moves that scored (result card)
     int jugglePct;          // human 2026-12-04: set by the glue around the move scoring: a Juggle Combo! runs on the boss hit (style_juggle.h), 0/100 = none
     uint32_t juggles;       // ... Juggle Combo! starts (result card)
+    uint32_t lastSecDodges, perfectEvades;  // human 2026-12-04: Last-Second Dodge! / Perfect Evade! awards (result card; not in dodges / counterAvoids)
     double defT[SM_DEF_N]; int defHas;  // human 2026-11-28: game ms each defensive type last scored / bit = seen since the reset
     int defPctNow;          // set by the glue each tick (SmDefPct): the defensive variety % SmAdd applies
     float defPts;           // points the defensive variety multiplier added
@@ -728,6 +731,26 @@ static inline float SmOnDodge(SmState* s, const SmCfg* c, double t) {
     const float p = SmLoopScale(s, c, SmLoopEvent(s, c, SM_LOOP_DODGE), c->dodge);
     if (!(p > 0.f)) return 0.f;
     const float gain_ = SmAdd(s, c, p, SM_PC_DODGE); s->lastScore = t; return gain_;
+}
+// human 2026-12-04 (style_dodge_near.h): Last-Second Dodge! = left the spot just before the attack, no i-frames. Dodge points, its own loop id,
+// count and card line (not in dodges).
+#define SM_LOOP_LASTSEC 0xFFFFFF06u
+static inline float SmOnLastSecDodge(SmState* s, const SmCfg* c, double t) {
+    s->lastSecDodges++; s->lastEvent = t;
+    const float p = SmLoopScale(s, c, SmLoopEvent(s, c, SM_LOOP_LASTSEC), c->dodge);
+    if (!(p > 0.f)) return 0.f;
+    const float gain_ = SmAdd(s, c, p, SM_PC_LASTSEC); s->lastScore = t; return gain_;
+}
+// human 2026-12-04: Perfect Evade! (the game's Evade move: a Ninja dodge right before the hit). Dodge points, its own repetition sequence
+// (like the dodges: "subject to the move repeat penalty"), count and card line. count = 0 when this move was already counted (glue).
+#define SM_LOOP_EVADE 0xFFFFFF07u
+static inline float SmOnPerfectEvade(SmState* s, const SmCfg* c, double t, int count, uint32_t act, uint64_t run) {
+    (void)act; (void)run;
+    if (count) s->perfectEvades++;
+    s->lastEvent = t;
+    const float p = SmLoopScale(s, c, SmLoopEvent(s, c, SM_LOOP_EVADE), c->dodge);
+    if (!(p > 0.f)) return 0.f;
+    const float gain_ = SmAdd(s, c, p, SM_PC_EVADE); s->lastScore = t; return gain_;
 }
 // human 2026-11-28: Jump Dodge! (style_jump.h): a dodge (counted in dodges) with its own loop id and points; 2026-11-29 booked to Jump Dodges (card page 2).
 static inline float SmOnJumpDodge(SmState* s, const SmCfg* c, double t, float pts) {
