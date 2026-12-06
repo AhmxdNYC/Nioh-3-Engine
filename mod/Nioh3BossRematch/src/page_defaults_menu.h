@@ -6,6 +6,7 @@ bool PageHasDefaults(int page) {
         page == uPlayer || page == uFightOpts || page == uBossVitals || page == uBoss ||
         page == uMoves || page == uMoveCat ||
         page == uPlayerStats || page == uBossKi || page == uStyle ||  // TASK #137249 sub pages
+        (page == uWeapons && EwAvailable()) ||  // extra-weapons branch
         (page == uRematch && BossFightItemsAvailable()) ||
         (page == uGate && !WavesGateNow() && GateMode() == 1 && BossFightItemsAvailable()) ||
         (page == uPracticeHub && TrainingExport("Nioh3Training_PracticeFreeze")) ||
@@ -53,6 +54,7 @@ bool ResetPageDefaults() {
                            PS_KI_FLOOR,PS_KI_LOG,PS_NEG_KI_METER,PS_BOSS_NUMBERS,PS_BOSS_SPEED};
         ok = ResetPracticeStats(ids);
     }
+    else if (page == uWeapons) EwPageReset();  // extra-weapons branch: feature OFF, the weapon list stays
 #if BR_SOULCORE
     else if (page == uSoulCores) {  // TASK #137249: the soul core rows that were on Player
         bosslog::SoulCoreFormsSet(1,nullptr);

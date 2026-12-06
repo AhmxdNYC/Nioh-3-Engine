@@ -2,7 +2,7 @@
 // TASK #142228: keys whose shipped default changed or that a release did not ship (mod/shared/ini_defaults.h moves them forward).
 #pragma once
 #include "../../shared/ini_defaults.h"
-#define INI_DEFAULTS_REV 10884  /* MOD_VERSION of the source this table was built from */
+#define INI_DEFAULTS_REV 10885  /* MOD_VERSION of the source this table was built from */
 static const IniDefHist kIniDefH0[] = {{10800, 0}, {10805, L"1"}};
 static const IniDefHist kIniDefH1[] = {{10800, 0}, {10870, L"1"}};
 static const IniDefHist kIniDefH2[] = {{10800, 0}, {10835, L"0"}};
@@ -22,10 +22,10 @@ static const IniDefHist kIniDefH15[] = {{10800, 0}, {10873, L"66"}};
 static const IniDefHist kIniDefH16[] = {{10800, 0}, {10873, L"1"}};
 static const IniDefHist kIniDefH17[] = {{10800, 0}, {10873, L"50"}};
 static const IniDefHist kIniDefH18[] = {{10800, 0}, {10873, L"49"}};
-static const IniDefHist kIniDefH19[] = {{10800, 0}, {10873, L"51"}};
-static const IniDefHist kIniDefH20[] = {{10800, 0}, {10873, L"52"}};
-static const IniDefHist kIniDefH21[] = {{10800, 0}, {10873, L"53"}};
-static const IniDefHist kIniDefH22[] = {{10800, 0}, {10873, L"54"}};
+static const IniDefHist kIniDefH19[] = {{10800, 0}, {10873, L"51"}, {10885, L"52"}};
+static const IniDefHist kIniDefH20[] = {{10800, 0}, {10873, L"52"}, {10885, L"53"}};
+static const IniDefHist kIniDefH21[] = {{10800, 0}, {10873, L"53"}, {10885, L"54"}};
+static const IniDefHist kIniDefH22[] = {{10800, 0}, {10873, L"54"}, {10885, L"51"}};
 static const IniDefHist kIniDefH23[] = {{10800, 0}, {10873, L"55"}};
 static const IniDefHist kIniDefH24[] = {{10800, 0}, {10873, L"56"}};
 static const IniDefHist kIniDefH25[] = {{10800, 0}, {10870, L"-1"}};
@@ -224,10 +224,10 @@ static const IniDefKey kIniDefaults[] = {
     {L"Practice", L"BossHotkeys", L"1", kIniDefH16, 2},
     {L"Practice", L"BossKeyRepeat", L"50", kIniDefH17, 2},
     {L"Practice", L"BossKeyStill", L"49", kIniDefH18, 2},
-    {L"Practice", L"BossKeyKiBreak", L"51", kIniDefH19, 2},
-    {L"Practice", L"BossKeyInfHp", L"52", kIniDefH20, 2},
-    {L"Practice", L"BossKeyInfKi", L"53", kIniDefH21, 2},
-    {L"Practice", L"BossKeyThirdHp", L"54", kIniDefH22, 2},
+    {L"Practice", L"BossKeyKiBreak", L"52", kIniDefH19, 3},
+    {L"Practice", L"BossKeyInfHp", L"53", kIniDefH20, 3},
+    {L"Practice", L"BossKeyInfKi", L"54", kIniDefH21, 3},
+    {L"Practice", L"BossKeyThirdHp", L"51", kIniDefH22, 3},
     {L"Practice", L"BossKeyDarkNow", L"55", kIniDefH23, 2},
     {L"Practice", L"BossKeyDarkKeep", L"56", kIniDefH24, 2},
     {L"Practice", L"PlayerKeyCantDie", L"57", kIniDefH199, 2},

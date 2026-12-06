@@ -55,7 +55,7 @@ for hub in HUBS:
 
 # 2. Player and Boss health and Ki open the moved features.
 pl = block("uPlayer") or ""
-for which in ("kSubSoulCores", "kSubStyle", "kSubPlayerStats"):
+for which in ("kSubSoulCores", "kSubStyle", "kSubPlayerStats", "kSubWeapons"):
     check("SubAddOpenRow(add, %s)" % which in pl, "Player lacks the %s open row" % which)
 check("SubAddOpenRow(add, kSubBossKi)" in (block("uBossVitals") or ""), "Boss health and Ki lacks the Boss damage and Ki open row")
 check("if (SubAddPage(add)) { add(kItBack); return n; }" in rm, "sub pages must end with Back")
@@ -74,7 +74,7 @@ for name, val in ids.items():
 
 # 4. Every sub page: table row (label, title, footer), a rows case and a page-defaults case.
 pages = re.findall(r"\{(u\w+), \"([^\"]+)\", \"([^\"]+)\",\s*\"([^\"]+)\"\}", sp)
-check(len(pages) == 4, "expected 4 sub pages, found %d" % len(pages))
+check(len(pages) == 5, "expected 5 sub pages, found %d" % len(pages))  # + Extra weapon slots (extra-weapons branch)
 for page, label, title, foot in pages:
     check(page in ids, "%s has no page id" % page)
     check(("if (p == %s)" % page) in sp, "%s lists no rows in SubAddPage" % page)
@@ -87,6 +87,7 @@ check("add(kItPstBase + PS_PLAYER_INF_KI)" in ps and "PS_PLAYER_SPEED" in ps, "p
 for row in ("add(kItScForms);", "SctAddCoreRows(add);", "ScEqAddRows(add);", "SctAddHubRow(add);"):
     check(row in sp, "Soul cores page lost %s" % row)
 check("PstAddBossRows(add)" in sp, "Boss damage and Ki page lists PstAddBossRows")
+check("EwAddRows(add)" in sp, "Extra weapon slots page lists EwAddRows")
 
 if fails:
     print("\n".join("FAIL " + f for f in fails))

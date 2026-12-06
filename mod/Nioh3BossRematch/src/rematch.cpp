@@ -4382,6 +4382,7 @@ void NoFinToggle(int dir) {
 #if BR_SOULCORE
 #include "soul_core_tuning_menu.h"  // human #58117: live LEFT soul core reveal / smoke / speed values
 #endif  // BR_SOULCORE
+#include "extra_weapons_menu.h"  // extra-weapons branch 2026-12-04: Player > Extra weapon slots (Nioh3Training_Ew*)
 #include "sub_pages_menu.h"  // TASK #137249 (human #137196): Soul cores / Style meter / Player stats / Boss damage and Ki pages
 #include "style_scores_menu.h"  // human 2026-11-26: Style meter > Best scores (3 per boss, delete)
 #include "training_bosses_menu.h"  // user #14309 / #14313 / #14317 / #14336: Training Bosses, Boss X pages, timer, Sequences
@@ -4556,6 +4557,7 @@ int ItemsBase(int* out, int cap) {
         SubAddOpenRow(add, kSubSoulCores);  // human #61869 / #81220 / #129277 / #58117 rows
         SubAddOpenRow(add, kSubStyle);  // human #126804
         SubAddOpenRow(add, kSubPlayerStats);  // user #22389
+        SubAddOpenRow(add, kSubWeapons);  // extra-weapons branch 2026-12-04
         add(kItBack);
         return n;
     }
@@ -5164,6 +5166,7 @@ void UiChange(int dir) {
     if (item == kItCantDie) { CantDieToggle(dir); return; }  // user #14150
     if (BvChange(item, dir)) return;  // user #14320
     if (SubOpenChange(item, dir)) return;  // TASK #137249
+    if (EwChange(item, dir)) return;  // extra-weapons branch
     if (ScoresAct(item, dir)) return;  // human 2026-11-26
     if (PstChange(item, dir)) return;  // user #22389
 #if BR_SOULCORE
@@ -5444,6 +5447,7 @@ bool UiAct() {
     if (item == kItCantDie) { CantDieToggle(0); return false; }  // user #14150
     if (BvAct(item)) return false;  // user #14320
     if (SubOpenChange(item, 0)) return false;  // TASK #137249: opens the page
+    if (EwChange(item, 0)) return false;  // extra-weapons branch: A = on / off, set the picked weapon
     if (const int sa = ScoresAct(item, 0)) return sa == 2;  // human 2026-11-26: open / view the card (closes the menu) / delete all (twice)
     if (PstChange(item, 0)) return false;  // user #22389
 #if BR_SOULCORE
@@ -5792,7 +5796,7 @@ int UiFill(UiRow* rows, int cap, char* footer, size_t nf) {
             continue;
         }
         char bvText[sizeof rows[0].text]; uint32_t bvColor = cGray;  // user #14320
-        if (BvRowText(it[i], sel, mk, bvText, sizeof bvText, &bvColor) || SubOpenRowText(it[i], sel, mk, bvText, sizeof bvText, &bvColor) || ScoresRowText(it[i], sel, mk, bvText, sizeof bvText, &bvColor) || PstRowText(it[i], sel, mk, bvText, sizeof bvText, &bvColor)
+        if (BvRowText(it[i], sel, mk, bvText, sizeof bvText, &bvColor) || SubOpenRowText(it[i], sel, mk, bvText, sizeof bvText, &bvColor) || EwRowText(it[i], sel, mk, bvText, sizeof bvText, &bvColor) || ScoresRowText(it[i], sel, mk, bvText, sizeof bvText, &bvColor) || PstRowText(it[i], sel, mk, bvText, sizeof bvText, &bvColor)
 #if BR_SOULCORE
             || SctRowText(it[i], sel, mk, bvText, sizeof bvText, &bvColor)
 #endif  // BR_SOULCORE
@@ -6107,6 +6111,7 @@ int UiFill(UiRow* rows, int cap, char* footer, size_t nf) {
         else if (item == kItStagedStart) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Full climb plays every staged wave in order. Final wave requests only the last one and sets that boss's health to the script's pre-final fraction for this session. Nothing is written to the save.");
         else if (const char* bvf = BvFooter(item)) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : bvf);  // user #14320
         else if (const char* sbf = SubOpenFooter(item)) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : sbf);  // TASK #137249
+        else if (const char* ewf = EwFooter(item)) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : ewf);  // extra-weapons branch
         else if (const char* scf2 = ScoresFooter(item)) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : scf2);  // human 2026-11-26
         else if (const char* psf = PstFooter(item)) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : psf);  // user #22389
 #if BR_SOULCORE

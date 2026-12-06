@@ -15,6 +15,15 @@
    ]
   },
   {
+   "rva": "0x85930",
+   "kind": "code",
+   "pattern": "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 08 83 78 34 01 0F 94 C0 C3",
+   "offset": 0,
+   "used_in": [
+    "extra_weapons_game.h"
+   ]
+  },
+  {
    "rva": "0x85948",
    "kind": "code",
    "pattern": "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 08 83 78 34 02 0F 94 C0 C3",
@@ -615,6 +624,15 @@
    ]
   },
   {
+   "rva": "0x34E3B8",
+   "kind": "code",
+   "pattern": "48 83 EC 28 44 8B 49 74 4C 8B C1 45",
+   "offset": 0,
+   "used_in": [
+    "extra_weapons_game.h"
+   ]
+  },
+  {
    "rva": "0x34EDF8",
    "kind": "code",
    "pattern": "48 89 5C 24 08 57 48 83 EC 20 40 8A FA 8B D9 E8 ?? ?? ?? ??",
@@ -851,6 +869,24 @@
    ]
   },
   {
+   "rva": "0x3FBCD4",
+   "kind": "code",
+   "pattern": "85 D2 74 13 83 FA 01 74 03 32 C0 C3",
+   "offset": 0,
+   "used_in": [
+    "extra_weapons_game.h"
+   ]
+  },
+  {
+   "rva": "0x400B14",
+   "kind": "code",
+   "pattern": "48 8B 01 44 0F B7 D2 33 D2 4C 8B 88",
+   "offset": 0,
+   "used_in": [
+    "extra_weapons_game.h"
+   ]
+  },
+  {
    "rva": "0x48008D",
    "kind": "code",
    "pattern": "0F BF 87 EA 00 00 00 33 D2 F3 0F 10",
@@ -986,6 +1022,24 @@
    ]
   },
   {
+   "rva": "0x551364",
+   "kind": "code",
+   "pattern": "48 83 EC 28 44 8B C2 83 FA 03 76 39",
+   "offset": 0,
+   "used_in": [
+    "extra_weapons_game.h"
+   ]
+  },
+  {
+   "rva": "0x55300C",
+   "kind": "code",
+   "pattern": "48 8B 09 49 63 C0 4C 6B C0 44 49 03",
+   "offset": 0,
+   "used_in": [
+    "extra_weapons_game.h"
+   ]
+  },
+  {
    "rva": "0x56529C",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 48 8B D3 E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ??",
@@ -1018,6 +1072,7 @@
    "pattern": "44 8B C1 48 8B 0D ?? ?? ?? ?? 8B 91",
    "offset": 0,
    "used_in": [
+    "extra_weapons_game.h",
     "training.c"
    ]
   },
@@ -1994,6 +2049,15 @@
    ]
   },
   {
+   "rva": "0x215BE10",
+   "kind": "code",
+   "pattern": "48 89 5C 24 08 57 48 83 EC 40 E8 ?? ?? ?? ?? 44 8A 4C 24 78",
+   "offset": 0,
+   "used_in": [
+    "extra_weapons_game.h"
+   ]
+  },
+  {
    "rva": "0x215F85C",
    "kind": "code",
    "pattern": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 48 8B F1 33 DB 33 FF 44",
@@ -2472,6 +2536,7 @@
    "addend": 0,
    "what": "mov rbp, qword ptr [rip + 0x465d009]",
    "used_in": [
+    "extra_weapons_game.h",
     "soul_core_swap_game.h"
    ]
   },
