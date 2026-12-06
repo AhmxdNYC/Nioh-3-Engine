@@ -11,13 +11,17 @@
 //   BossKeyDarkKeep 56 8    'Dark Realm whole fight' on / off ([Practice] DarkRealm, saved like the menu row), human 2026-12-04
 //   PlayerKeyCantDie 57 9   the player's "Can't die" on / off (hits take HP, never the last 1; Nioh3Training_SetPlayerCantDie 2, saved like the
 //                            Player page row; off goes back to the mode it had before), human 2026-12-05. Works with no boss summoned.
+//   BossKeyKill     48 0    kill every live Training boss now (human 2026-12-06): the native EnemyForceKill 786C84 through ForceKillActorEx, the
+//                            same call the KiBreakNoFinisher HP-0 window and the 'kill' pipe command use, so the game runs its own death (animation,
+//                            boss mode / BGM end, drop per [Summon] BossLoot, win respawn, result card). The death-blow revive (cond 0x27) and the
+//                            infinite-health floor let it through (g_kill_act). Boss AI / Ki untouched.
 // [Practice] BossHotkeys 1/0 (default 1) turns all of them off. Keys work only while a Practice session (Training / Boss Match) is live, the game
 // window is in front and the mod menu is closed. They apply to every live Training boss (Boss A, B, ..); a toggle sets all of them to the
 // opposite of the first live boss. Key thread: edge detection only; the actions run on the game thread (BhkTick from PstTick).
 // A short line confirms each press at the top of the screen (click-through layered GDI window, like the boss numbers).
-enum { BHK_REPEAT = 0, BHK_STILL = 1, BHK_KIBREAK = 2, BHK_INFHP = 3, BHK_INFKI = 4, BHK_THIRD = 5, BHK_DARKNOW = 6, BHK_DARKKEEP = 7, BHK_CANTDIE = 8, BHK_N = 9 };
-static const char* const kBhkIni[BHK_N] = {"BossKeyRepeat", "BossKeyStill", "BossKeyKiBreak", "BossKeyInfHp", "BossKeyInfKi", "BossKeyThirdHp", "BossKeyDarkNow", "BossKeyDarkKeep", "PlayerKeyCantDie"};
-static const int kBhkDef[BHK_N] = {'2', '1', '3', '4', '5', '6', '7', '8', '9'};
+enum { BHK_REPEAT = 0, BHK_STILL = 1, BHK_KIBREAK = 2, BHK_INFHP = 3, BHK_INFKI = 4, BHK_THIRD = 5, BHK_DARKNOW = 6, BHK_DARKKEEP = 7, BHK_CANTDIE = 8, BHK_KILL = 9, BHK_N = 10 };
+static const char* const kBhkIni[BHK_N] = {"BossKeyRepeat", "BossKeyStill", "BossKeyKiBreak", "BossKeyInfHp", "BossKeyInfKi", "BossKeyThirdHp", "BossKeyDarkNow", "BossKeyDarkKeep", "PlayerKeyCantDie", "BossKeyKill"};
+static const int kBhkDef[BHK_N] = {'2', '1', '3', '4', '5', '6', '7', '8', '9', '0'};
 static int g_bhk_on = 1, g_bhk_vk[BHK_N];
 static volatile LONG g_bhk_req;  // bit per BHK_* (key thread -> game thread)
 static char g_bhk_msg[160]; static volatile LONG g_bhk_msg_t, g_bhk_msg_ver; static SRWLOCK g_bhk_lock = SRWLOCK_INIT;
@@ -122,6 +126,19 @@ static void BhkTick(int live) {
         const int what = w == BHK_INFHP ? BV_INF_HP : BV_INF_KI, on = !(what == BV_INF_HP ? g_bv[s0].infHp : g_bv[s0].infKi);
         for (int s = 0; s < N3T_SLOTS && s < BV_SLOTS; ++s) if (SlotAlive(s) && g_slot_act[s]) Nioh3Training_BossVitalsSet(s, what, on);
         BhkSay("%s: infinite %s %s", who, what == BV_INF_HP ? "health" : "Ki", on ? "ON" : "OFF");
+    }
+    if (rq & (1 << BHK_KILL)) {  // human 2026-12-06: kill every live Training boss (native force kill, drop per BossLoot)
+        int tried = 0, dead = 0;
+        for (int s = 0; s < N3T_SLOTS; ++s) {
+            const uint64_t a = g_slot_act[s]; if (!SlotAlive(s) || !a) continue;
+            int dd = 0; uint64_t c = 1, m = 0;
+            if (ActorDeadNow(a, &dd, &c, &m)) continue;  // already dying
+            ++tried; ForceKillActorEx(a, g_cfg_loot, "hotkey BossKeyKill", 1);
+            dead += ActorDeadNow(a, &dd, &c, &m) != 0;
+        }
+        if (!tried) BhkSay("%s: already dead", who);
+        else if (dead == tried) BhkSay("%s killed", who);
+        else BhkSay("%s: kill not possible right now (%d of %d)", who, dead, tried);
     }
 }
 // ---- confirmation line (1.6 s, top centre of the 16:9 picture)
