@@ -3,52 +3,52 @@
 #pragma once
 #include "patchnotes.h"
 namespace patchnotes {
-inline const char* const kB0[] = {"Block Counter!: drain while blocking comes back, no drain during the counter move", "Deflect!: paid when the boss's attack ends (never held for Displacement!), no drain until then", "A guard that blocked a hit, or the Block Counter! move, is never a Displacement!", "Keyboard 0 kills the Training boss (every live boss)"};
+inline const char* const kB0[] = {"Extra weapon slots (Player page, off by default): the game's weapon swap cycles three weapons per style", "Boss keyboard shortcuts: 3 sets the boss HP to 1/3; Ki break, infinite health and infinite Ki move to 4, 5 and 6"};
 inline const Report kR0[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB1[] = {"Can't die: Player > Infinite health now cycles OFF / ON / CAN'T DIE (hits take HP, a lethal hit leaves 1 HP)", "Keyboard 9 turns Can't die on / off in Training (no boss needed)", "Style meter: a move started in the air gets the air bonus after a Jump Dodge!, even when you land first"};
+inline const char* const kB1[] = {"Block Counter!: drain while blocking comes back, no drain during the counter move", "Deflect!: paid when the boss's attack ends (never held for Displacement!), no drain until then", "A guard that blocked a hit, or the Block Counter! move, is never a Displacement!", "Keyboard 0 kills the Training boss (every live boss)"};
 inline const Report kR1[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB2[] = {"Dodges: I-Frame Dodge! (Samurai, boss within 1.5 m), Last-Second Dodge!, Perfect Evade! (Ninja)", "Only a real dodge move scores a dodge (i-frames from other moves no longer do)", "Result card: I-Frame Dodges, Last-Second Dodges and Perfect Evades rows", "Defense Versatility counts up to 8 types (+21% at 7, +24% at 8)", "Swift Step Heavy and spear Flying Monkey: no meter drain while they play and 0.5 s after"};
+inline const char* const kB2[] = {"Can't die: Player > Infinite health now cycles OFF / ON / CAN'T DIE (hits take HP, a lethal hit leaves 1 HP)", "Keyboard 9 turns Can't die on / off in Training (no boss needed)", "Style meter: a move started in the air gets the air bonus after a Jump Dodge!, even when you land first"};
 inline const Report kR2[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB3[] = {"Fixed: a light tap of an attack button no longer comes out as the held martial art", "Held attack fix: stops counting the hold when you let go of the button"};
+inline const char* const kB3[] = {"Dodges: I-Frame Dodge! (Samurai, boss within 1.5 m), Last-Second Dodge!, Perfect Evade! (Ninja)", "Only a real dodge move scores a dodge (i-frames from other moves no longer do)", "Result card: I-Frame Dodges, Last-Second Dodges and Perfect Evades rows", "Defense Versatility counts up to 8 types (+21% at 7, +24% at 8)", "Swift Step Heavy and spear Flying Monkey: no meter drain while they play and 0.5 s after"};
 inline const Report kR3[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB4[] = {"Fixed: Training \"Repeat last\" now works on Nuribotoke's second phase (Dark Realm form)", "Fixed: using a soul core while a boss summons his guardian spirit no longer turns you into"};
-inline const Report kR4[] = {{"#92", 0, "Nuribotoke second phase (dark realm) not working with traini", "Fixed: Training \"Repeat last\" now works on Nuribotoke's second phase (Dark Realm form) (report"}, {"#125", 0, "Mod report: kunimatsu summoned his guardian spirit, I turned", "Fixed: using a soul core while a boss summons his guardian spirit no longer turns you into"}};
-inline const char* const kB5[] = {"120 fps Ki fix (AI timers) now turns on for players whose game had no free fast thread slot (report 200)."};
-inline const Report kR5[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB6[] = {"Fixed: bug reports could not be sent in v1.8.77 (too big for the report site)"};
+inline const char* const kB4[] = {"Fixed: a light tap of an attack button no longer comes out as the held martial art", "Held attack fix: stops counting the hold when you let go of the button"};
+inline const Report kR4[] = {{nullptr, 0, nullptr, nullptr}};
+inline const char* const kB5[] = {"Fixed: Training \"Repeat last\" now works on Nuribotoke's second phase (Dark Realm form)", "Fixed: using a soul core while a boss summons his guardian spirit no longer turns you into"};
+inline const Report kR5[] = {{"#92", 0, "Nuribotoke second phase (dark realm) not working with traini", "Fixed: Training \"Repeat last\" now works on Nuribotoke's second phase (Dark Realm form) (report"}, {"#125", 0, "Mod report: kunimatsu summoned his guardian spirit, I turned", "Fixed: using a soul core while a boss summons his guardian spirit no longer turns you into"}};
+inline const char* const kB6[] = {"120 fps Ki fix (AI timers) now turns on for players whose game had no free fast thread slot (report 200)."};
 inline const Report kR6[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB7[] = {"Bug reports: the Report box also sends the key log lines (Dark Realm, Ki break, 120 fps"};
+inline const char* const kB7[] = {"Fixed: bug reports could not be sent in v1.8.77 (too big for the report site)"};
 inline const Report kR7[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB8[] = {"Map: the left stick pans the map again (report #196)"};
+inline const char* const kB8[] = {"Bug reports: the Report box also sends the key log lines (Dark Realm, Ki break, 120 fps"};
 inline const Report kR8[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB9[] = {"Frame generation on: overlays and mod menu work in gameplay, no flicker", "L3/R3 show as icons in the input display", "120 fps cap: every character updates every frame", "Particle Amount v1 (experimental): 100/75/50% particles"};
+inline const char* const kB9[] = {"Map: the left stick pans the map again (report #196)"};
 inline const Report kR9[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB10[] = {"Style rank colors now follow Nioh's gear rarities, from Common white (C) to Ethereal red (SSS)", "Classic rank colors: a new Style meter row brings back the old colors"};
+inline const char* const kB10[] = {"Frame generation on: overlays and mod menu work in gameplay, no flicker", "L3/R3 show as icons in the input display", "120 fps cap: every character updates every frame", "Particle Amount v1 (experimental): 100/75/50% particles"};
 inline const Report kR10[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB11[] = {"Boss keyboard shortcuts in Training: keys 1 to 8 on the top row of the keyboard", "Boss HP / Ki numbers: a new Boss page toggle shows them next to the boss bars", "Dark Realm rows are back (the boss data file had lost its Dark Realm column), plus Enter now", "Juggle Combo!: hit an airborne human boss with 2 different moves for x1.2 points", "Level sync row shows the running mission's real setting", "Result card: Burst Counters get their own row, Flux 1 and Flux 2 sit together"};
+inline const char* const kB11[] = {"Style rank colors now follow Nioh's gear rarities, from Common white (C) to Ethereal red (SSS)", "Classic rank colors: a new Style meter row brings back the old colors"};
 inline const Report kR11[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB12[] = {"Frame gen: queue 1 more real frame now on by default (Ally input lag 109 -> 68 ms, real fps", "Fixed: crash after changing buttons (report #51, #87, #88)", "Fixed: hold-attack fix and enemy timers (report #194)"};
-inline const Report kR12[] = {{"#51", 0, "Fixed: crash after changing buttons (report", "Fixed: crash after changing buttons (report"}, {"#87", 0, "Fixed: crash after changing buttons (report", "Fixed: crash after changing buttons (report"}, {"#88", 0, "Fixed: crash after changing buttons (report", "Fixed: crash after changing buttons (report"}, {"#193", 1, "More logging for report : the game log now checks the PC's clock and timer health, to find", "More logging for report : the game log now checks the PC's clock and timer health, to find"}};
-inline const char* const kB13[] = {"PS5 haptics no longer spin a CPU core (report #193)", "Frame Gen: queue 1 more real frame (off by default)", "ExtraPerf off also turns forced XHALF off", "New settings are added to your ini files automatically"};
-inline const Report kR13[] = {{"#193", 0, "PS5 haptics no longer spin a CPU core (report", "PS5 haptics no longer spin a CPU core (report"}};
-inline const char* const kB14[] = {"Faster GPU culling: Engine Fix puts a rewritten meshlet culling shader in place at start", "Restore Vanilla Game also puts the game's own shader file back", "Shader prewarm (PJ/PJH) is on by default: fewer shader-compile stutters on repeat visits", "Mod overlays hide while a game menu is open; the frame meter has size and position settings", "Dark Realm whole fight toggle in Boss Match and Training (only for bosses that have a Dark", "Fixed: ThreadState crash and wrong values under Wine/Proton", "Includes Zack7214's v1.8.67, v1.8.68 (Deflect! on boss projectiles) and v1.8.69 (S and up", "Fixed: closing a game menu while holding the left stick no longer fires a soul core or skill"};
-inline const Report kR14[] = {{"#192", 0, "Fixed: closing a game menu while holding the left stick no longer fires a soul core or skill", "Fixed: closing a game menu while holding the left stick no longer fires a soul core or skill"}};
+inline const char* const kB12[] = {"Boss keyboard shortcuts in Training: keys 1 to 8 on the top row of the keyboard", "Boss HP / Ki numbers: a new Boss page toggle shows them next to the boss bars", "Dark Realm rows are back (the boss data file had lost its Dark Realm column), plus Enter now", "Juggle Combo!: hit an airborne human boss with 2 different moves for x1.2 points", "Level sync row shows the running mission's real setting", "Result card: Burst Counters get their own row, Flux 1 and Flux 2 sit together"};
+inline const Report kR12[] = {{nullptr, 0, nullptr, nullptr}};
+inline const char* const kB13[] = {"Frame gen: queue 1 more real frame now on by default (Ally input lag 109 -> 68 ms, real fps", "Fixed: crash after changing buttons (report #51, #87, #88)", "Fixed: hold-attack fix and enemy timers (report #194)"};
+inline const Report kR13[] = {{"#51", 0, "Fixed: crash after changing buttons (report", "Fixed: crash after changing buttons (report"}, {"#87", 0, "Fixed: crash after changing buttons (report", "Fixed: crash after changing buttons (report"}, {"#88", 0, "Fixed: crash after changing buttons (report", "Fixed: crash after changing buttons (report"}, {"#193", 1, "More logging for report : the game log now checks the PC's clock and timer health, to find", "More logging for report : the game log now checks the PC's clock and timer health, to find"}};
+inline const char* const kB14[] = {"PS5 haptics no longer spin a CPU core (report #193)", "Frame Gen: queue 1 more real frame (off by default)", "ExtraPerf off also turns forced XHALF off", "New settings are added to your ini files automatically"};
+inline const Report kR14[] = {{"#193", 0, "PS5 haptics no longer spin a CPU core (report", "PS5 haptics no longer spin a CPU core (report"}};
 inline const Release kReleases[] = {
-    {"v1.8.84", "2026-12-06", "Block Counter! and Deflect! keep the meter up, and keyboard 0 kills the Training boss", kB0, 4, kR0, 0},
-    {"v1.8.83", "2026-12-05", "Can't die mode (keyboard 9) and the air bonus after a Jump Dodge! on landing", kB1, 3, kR1, 0},
-    {"v1.8.82", "2026-12-05", "Style meter: three kinds of dodge, and no drain on Swift Step Heavy / Flying Monkey cancels", kB2, 5, kR2, 0},
-    {"v1.8.81", "2026-12-04", "Light taps no longer turn into held martial arts", kB3, 2, kR3, 0},
-    {"v1.8.80", "2026-12-04", "", kB4, 2, kR4, 2},
-    {"v1.8.79", "2026-12-04", "", kB5, 1, kR5, 0},
-    {"v1.8.78", "2026-12-04", "", kB6, 1, kR6, 0},
-    {"v1.8.77", "2026-12-04", "", kB7, 1, kR7, 0},
-    {"v1.8.76", "2026-12-04", "", kB8, 1, kR8, 0},
-    {"v1.8.75", "2026-12-04", "", kB9, 4, kR9, 0},
-    {"v1.8.74", "2026-12-04", "Style rank colors now follow Nioh's gear rarities, with a toggle for the old colors", kB10, 2, kR10, 0},
-    {"v1.8.73", "2026-12-04", "Boss keyboard shortcuts, boss HP / Ki numbers, Juggle Combo!, and the Dark Realm rows are back", kB11, 6, kR11, 0},
-    {"v1.8.72", "2026-12-04", "Fixes the start-up crash some players got after changing the button layout, makes the", kB12, 3, kR12, 4},
-    {"v1.8.71", "2026-12-03", "PS5 controller haptics no longer spin a CPU core, a new Frame Gen option to queue one more", kB13, 4, kR13, 1},
-    {"v1.8.70", "2026-12-03", "Faster meshlet culling on the GPU (same picture), shader prewarm on by default, mod overlays", kB14, 8, kR14, 1},
+    {"v1.8.85", "2026-12-06", "Extra weapon slots: a third weapon per style, and boss HP 1/3 moves to keyboard 3", kB0, 2, kR0, 0},
+    {"v1.8.84", "2026-12-06", "Block Counter! and Deflect! keep the meter up, and keyboard 0 kills the Training boss", kB1, 4, kR1, 0},
+    {"v1.8.83", "2026-12-05", "Can't die mode (keyboard 9) and the air bonus after a Jump Dodge! on landing", kB2, 3, kR2, 0},
+    {"v1.8.82", "2026-12-05", "Style meter: three kinds of dodge, and no drain on Swift Step Heavy / Flying Monkey cancels", kB3, 5, kR3, 0},
+    {"v1.8.81", "2026-12-04", "Light taps no longer turn into held martial arts", kB4, 2, kR4, 0},
+    {"v1.8.80", "2026-12-04", "", kB5, 2, kR5, 2},
+    {"v1.8.79", "2026-12-04", "", kB6, 1, kR6, 0},
+    {"v1.8.78", "2026-12-04", "", kB7, 1, kR7, 0},
+    {"v1.8.77", "2026-12-04", "", kB8, 1, kR8, 0},
+    {"v1.8.76", "2026-12-04", "", kB9, 1, kR9, 0},
+    {"v1.8.75", "2026-12-04", "", kB10, 4, kR10, 0},
+    {"v1.8.74", "2026-12-04", "Style rank colors now follow Nioh's gear rarities, with a toggle for the old colors", kB11, 2, kR11, 0},
+    {"v1.8.73", "2026-12-04", "Boss keyboard shortcuts, boss HP / Ki numbers, Juggle Combo!, and the Dark Realm rows are back", kB12, 6, kR12, 0},
+    {"v1.8.72", "2026-12-04", "Fixes the start-up crash some players got after changing the button layout, makes the", kB13, 3, kR13, 4},
+    {"v1.8.71", "2026-12-03", "PS5 controller haptics no longer spin a CPU core, a new Frame Gen option to queue one more", kB14, 4, kR14, 1},
 };
 constexpr int kReleaseN = 15;
 }  // namespace patchnotes

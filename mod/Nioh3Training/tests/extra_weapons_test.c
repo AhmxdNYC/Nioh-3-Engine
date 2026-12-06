@@ -1,0 +1,124 @@
+// Extra weapon slots: pure logic (src/extra_weapons.h). No game.
+#include <stdio.h>
+#include "../src/extra_weapons.h"
+static int g_fail, g_n;
+static void expect(int cond, const char* msg) {
+    ++g_n;
+    if (cond) return;
+    fprintf(stderr, "FAIL %s\n", msg);
+    g_fail = 1;
+}
+static EwState St(uint32_t r0, uint32_t r1, uint32_t r2, uint32_t n0, uint32_t n1, int active) {
+    EwState s;
+    s.ring[0] = r0; s.ring[1] = r1; s.ring[2] = r2;
+    s.nat[0] = n0; s.nat[1] = n1; s.active = active; s.loaded[0] = s.loaded[1] = -1;
+    EwSync(&s);
+    return s;
+}
+#define N EW_NONE
+int main(void) {
+    // ---- key text
+    EwKey k = {0x1A2B, 0x0123456789ABCDEFull, 57}, k2; char t[64];
+    EwKeyFormat(&k, t, sizeof t);
+    expect(!strcmp(t, "1A2B,123456789ABCDEF,57"), "key format");
+    expect(EwKeyParse(t, &k2) && k2.id == k.id && k2.serial == k.serial && k2.idx == k.idx, "key round trip");
+    expect(!EwKeyParse("", &k2) && EwKeyEmpty(&k2), "empty text = empty key");
+    expect(!EwKeyParse("zz", &k2) && !EwKeyParse("0,1,2", &k2) && !EwKeyParse("FFFF,1,2", &k2), "malformed / id 0 / id FFFF refused");
+    EwKey e = {0, 0, 0}; EwKeyFormat(&e, t, sizeof t); expect(t[0] == 0, "empty key formats to nothing");
+
+    // ---- resolve
+    uint16_t ids[6] = {10, 20, 20, 30, 40, 20};
+    uint64_t ser[6] = {1, 2, 3, 4, 5, 0};
+    int weak = 0;
+    EwKey a = {20, 3, 2};
+    expect(EwResolve(&a, ids, ser, 6, &weak) == 2 && !weak, "exact index");
+    a.idx = 4; expect(EwResolve(&a, ids, ser, 6, &weak) == 2 && !weak, "moved record found by (id, serial)");
+    a.serial = 99; a.idx = 1; expect(EwResolve(&a, ids, ser, 6, &weak) == 1 && weak, "serial changed: same index and id still match (weak)");
+    a.idx = 0; expect(EwResolve(&a, ids, ser, 6, &weak) == EW_NONE, "3 records with id 20, none at the index: ambiguous = not resolved");
+    EwKey b = {30, 77, 0}; expect(EwResolve(&b, ids, ser, 6, &weak) == 3 && weak, "unique id fallback");
+    EwKey c = {50, 1, 0}; expect(EwResolve(&c, ids, ser, 6, &weak) == EW_NONE, "not owned");
+    expect(EwResolve(&e, ids, ser, 6, &weak) == EW_NONE, "empty key");
+    EwKey d = {40, 5, 9999}; expect(EwResolve(&d, ids, ser, 6, &weak) == 4, "index past the bag end");
+
+    // ---- the game's own switch (RB + LT) cycles A=100 B=101 C=102: the put-away slot gets the weapon after the one in your hands
+    EwState s = St(100, 101, 102, 100, 101, 0);  // A in hand, B put away: B is next, already there
+    EwPlan p = EwPlanTick(&s, 1, 0); expect(p.op == EW_OP_NONE, "A in hand, B put away: nothing to do");
+    s = St(100, 101, 102, 100, 101, 1);          // the game switched to B (slot 1): C goes into slot 0 (A put away)
+    p = EwPlanTick(&s, 1, 0); expect(p.op == EW_OP_EQUIP && p.slot == 0 && p.idx == 102 && p.pos == 2, "B in hand: C into the put-away slot");
+    s = St(100, 101, 102, 102, 101, 0);          // the game switched to C (slot 0): A into slot 1 (B put away)
+    p = EwPlanTick(&s, 1, 0); expect(p.op == EW_OP_EQUIP && p.slot == 1 && p.idx == 100 && p.pos == 0, "C in hand: A next (wraps)");
+    s = St(100, 101, 102, 102, 100, 1);          // the game switched to A (slot 1): B into slot 0 (C put away)
+    p = EwPlanTick(&s, 1, 0); expect(p.op == EW_OP_EQUIP && p.slot == 0 && p.idx == 101 && p.pos == 1, "A in hand again: B next");
+    s = St(100, 101, N, 101, 100, 0);
+    p = EwPlanTick(&s, 1, 0); expect(p.op == EW_OP_NONE, "no extra weapon: the game's two slots as always");
+    s = St(100, N, N, 100, 101, 0); s.ring[1] = N;
+    p = EwFollow(&s); expect(p.op == EW_OP_NONE, "one weapon only: nothing");
+    s = St(100, 101, 102, 100, 101, 7); p = EwFollow(&s); expect(p.op == EW_OP_NONE, "unknown hands slot: nothing");
+
+    // ---- capture: new ring
+    s = St(N, N, N, 100, 101, 0);
+    p = EwPlanTick(&s, 1, 0); expect(p.op == EW_OP_CAPTURE && p.slot == 0 && p.pos == 0 && p.idx == 100, "new ring: slot 0 -> position 1");
+    s.ring[0] = 100; EwSync(&s);
+    p = EwPlanTick(&s, 1, 0); expect(p.op == EW_OP_CAPTURE && p.slot == 1 && p.pos == 1 && p.idx == 101, "then slot 1 -> position 2");
+    s.ring[1] = 101; EwSync(&s);
+    p = EwPlanTick(&s, 1, 0); expect(p.op == EW_OP_NONE, "then nothing (no extra yet)");
+    // game menu changes the weapon of the slot that holds extra C (position 3): X replaces C, not A or B
+    s = St(100, 101, 102, 100, 102, 0);
+    s.nat[1] = 200; EwSync(&s);
+    p = EwPlanTick(&s, 1, 0); expect(p.op == EW_OP_CAPTURE && p.slot == 1 && p.pos == 2 && p.idx == 200, "game menu edit replaces the position loaded there");
+    // unknown history, position j holds the weapon of the other slot: the empty extra position
+    s = St(101, 100, N, 300, 101, 0);
+    p = EwPlanTick(&s, 1, 0); expect(p.op == EW_OP_CAPTURE && p.pos == 2 && p.idx == 300, "busy position: the extra position");
+    s = St(101, 100, 102, 300, 101, 0);
+    p = EwCapture(&s); expect(p.op == EW_OP_NONE, "ring full and position busy: no capture");
+    // weapons 1 / 2 out of date (neither in the game's slots, ring full): the game's slots become weapons 1 / 2, weapon 3 kept
+    s = St(400, 401, 102, 300, 301, 1);
+    p = EwPlanTick(&s, 1, 0); expect(p.op == EW_OP_CAPTURE && p.slot == 0 && p.pos == 0 && p.idx == 300, "stale list: slot 0 -> weapon 1");
+    s.ring[0] = 300; EwSync(&s);
+    p = EwPlanTick(&s, 1, 0); expect(p.op == EW_OP_CAPTURE && p.slot == 1 && p.pos == 1 && p.idx == 301, "stale list: slot 1 -> weapon 2");
+    s.ring[1] = 301; EwSync(&s);
+    p = EwPlanTick(&s, 1, 0); expect(p.op == EW_OP_EQUIP && p.slot == 0 && p.idx == 102, "stale list fixed: weapon 3 joins the cycle");
+    s = St(N, N, N, 100, 101, 0);
+    p = EwPlanTick(&s, 0, 0); expect(p.op == EW_OP_NONE, "feature OFF and no restore: nothing at all");
+    s = St(500, N, N, 100, 101, 0);
+    p = EwPlanTick(&s, 1, 0); expect(p.op == EW_OP_CAPTURE && p.slot == 0 && p.pos == 0 && p.idx == 100, "weapon 1 not in the game's slots: the game slot wins");
+    s = St(N, N, 500, 100, 101, 0);
+    p = EwCapture(&s); expect(p.op == EW_OP_CAPTURE && p.pos == 0, "weapon 3 (mod menu pick) is never overwritten");
+
+    // ---- mod menu re-pick of the held weapon's position (detached slot): no capture back; the cycle goes on from that position
+    s = St(100, 101, 102, 102, 101, 0);       // holding C (position 3) in slot 0
+    s.ring[2] = 103; s.loaded[0] = -2 - 2;    // the menu set position 3 = D while C is in hand
+    p = EwCapture(&s); expect(p.op == EW_OP_NONE, "re-picked held position: no capture of C");
+    p = EwFollow(&s); expect(p.op == EW_OP_EQUIP && p.slot == 1 && p.idx == 100, "after a re-pick: next after position 3 is A");
+    s.nat[0] = 103; EwSync(&s);
+    expect(s.loaded[0] == 2, "detached slot attaches again once it holds a ring weapon");
+
+    // ---- restore (OFF): straight back, the put-away slot first, then the slot in your hands
+    s = St(100, 101, 102, 102, 101, 0);
+    p = EwPlanTick(&s, 0, 1); expect(p.op == EW_OP_EQUIP && p.slot == 0 && p.idx == 100 && p.pos == 0, "restore: A into your hands (B already in the other slot)");
+    s = St(100, 101, 102, 102, 103, 0);
+    p = EwPlanTick(&s, 0, 1); expect(p.op == EW_OP_EQUIP && p.slot == 1 && p.idx == 100, "restore: put-away slot first");
+    s = St(100, 101, 102, 102, 100, 0);
+    p = EwPlanTick(&s, 0, 1); expect(p.op == EW_OP_EQUIP && p.slot == 0 && p.idx == 101, "restore: then the slot in your hands");
+    s = St(100, 101, 102, 101, 100, 1);
+    p = EwPlanTick(&s, 0, 1); expect(p.op == EW_OP_RESTORED, "restore complete (either order)");
+    s = St(100, N, 102, 102, 300, 0);
+    p = EwPlanTick(&s, 0, 1); expect(p.op == EW_OP_EQUIP && p.idx == 100 && p.slot == 1, "restore with one home weapon");
+    s = St(N, N, 102, 102, 300, 0);
+    p = EwPlanTick(&s, 0, 1); expect(p.op == EW_OP_RESTORED, "nothing to restore");
+
+    // ---- picker (the extra position 3)
+    uint32_t own[5] = {100, 101, 102, 103, 104}, ring[EW_MAXPOS] = {100, 101, N};
+    uint32_t q = EwPickStep(EW_NONE, 1, own, 5, ring, 2);
+    expect(q == 102, "picker skips weapons already in the ring");
+    q = EwPickStep(q, 1, own, 5, ring, 2); expect(q == 103, "next");
+    q = EwPickStep(104, 1, own, 5, ring, 2); expect(q == EW_NONE, "wraps to (empty)");
+    q = EwPickStep(EW_NONE, -1, own, 5, ring, 2); expect(q == 104, "left from (empty) = last");
+    uint32_t ring2[EW_MAXPOS] = {100, 101, 102};
+    q = EwPickStep(EW_NONE, 1, own, 5, ring2, 2); expect(q == 102, "the edited position's own weapon is a choice");
+    uint32_t own2[3] = {100, 101, 102};
+    q = EwPickStep(102, 1, own2, 3, ring2, 2); expect(q == EW_NONE, "nothing else left to pick");
+
+    if (!g_fail) printf("extra_weapons_test: %d checks OK\n", g_n);
+    return g_fail;
+}

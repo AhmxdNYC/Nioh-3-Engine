@@ -2,10 +2,10 @@
 // Keys ([Practice], virtual-key codes; 0 = off; defaults the top-row number keys 1..5, human 2026-12-04: no number pad on their keyboard):
 //   BossKeyRepeat  50 2      repeat the boss's last move on / off      (Nioh3Training_SetRepeatLast n 1 / 0, the Boss X page 'Repeat last move')
 //   BossKeyStill   49 1      Stand still / Fight normally               (Nioh3Training_SetSlotStance)
-//   BossKeyKiBreak 51 3      Ki break: the boss's Ki is held at 0.5 for up to 10 s, so your next hit breaks it the natural way (kibreaknow)
-//   BossKeyInfHp   52 4      infinite health on / off                    (Nioh3Training_BossVitalsSet BV_INF_HP)
-//   BossKeyInfKi   53 5      infinite Ki (stamina) on / off              (Nioh3Training_BossVitalsSet BV_INF_KI)
-//   BossKeyThirdHp 54 6     boss HP to 1/3 of max, once (Nioh3Training_BossVitalsSet BV_HP_PCT 33, = Set boss HP %; also the infinite-health
+//   BossKeyKiBreak 52 4      Ki break: the boss's Ki is held at 0.5 for up to 10 s, so your next hit breaks it the natural way (kibreaknow)
+//   BossKeyInfHp   53 5      infinite health on / off                    (Nioh3Training_BossVitalsSet BV_INF_HP)
+//   BossKeyInfKi   54 6      infinite Ki (stamina) on / off              (Nioh3Training_BossVitalsSet BV_INF_KI)
+//   BossKeyThirdHp 51 3     boss HP to 1/3 of max, once (Nioh3Training_BossVitalsSet BV_HP_PCT 33, = Set boss HP %; also the infinite-health
 //                            level, human 2026-12-04)
 //   BossKeyDarkNow  55 7    Enter Dark Realm now (Nioh3Training_DarkRealmEnterNow, the Boss page row), human 2026-12-04
 //   BossKeyDarkKeep 56 8    'Dark Realm whole fight' on / off ([Practice] DarkRealm, saved like the menu row), human 2026-12-04
@@ -21,7 +21,7 @@
 // A short line confirms each press at the top of the screen (click-through layered GDI window, like the boss numbers).
 enum { BHK_REPEAT = 0, BHK_STILL = 1, BHK_KIBREAK = 2, BHK_INFHP = 3, BHK_INFKI = 4, BHK_THIRD = 5, BHK_DARKNOW = 6, BHK_DARKKEEP = 7, BHK_CANTDIE = 8, BHK_KILL = 9, BHK_N = 10 };
 static const char* const kBhkIni[BHK_N] = {"BossKeyRepeat", "BossKeyStill", "BossKeyKiBreak", "BossKeyInfHp", "BossKeyInfKi", "BossKeyThirdHp", "BossKeyDarkNow", "BossKeyDarkKeep", "PlayerKeyCantDie", "BossKeyKill"};
-static const int kBhkDef[BHK_N] = {'2', '1', '3', '4', '5', '6', '7', '8', '9', '0'};
+static const int kBhkDef[BHK_N] = {'2', '1', '4', '5', '6', '3', '7', '8', '9', '0'};  // human 2026-12-06: boss HP 1/3 on 3, the others after it
 static int g_bhk_on = 1, g_bhk_vk[BHK_N];
 static volatile LONG g_bhk_req;  // bit per BHK_* (key thread -> game thread)
 static char g_bhk_msg[160]; static volatile LONG g_bhk_msg_t, g_bhk_msg_ver; static SRWLOCK g_bhk_lock = SRWLOCK_INIT;
