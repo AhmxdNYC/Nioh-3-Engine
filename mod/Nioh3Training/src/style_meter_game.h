@@ -1520,7 +1520,7 @@ static void SmFeed(double gdt) {
         pjd = SmOnJumpDodge(&g_sm, &g_smc, g_sm_clock, g_jc.pts);
         SmJumpArm(&g_jmp, useKey);
         static int jdl; if (jdl++ < 2000) Log("STYLE JUMP: Jump Dodge! +%.0f (act %u, %s, nearest boss %.0f cm)%s", pjd, (unsigned)act, avoidRaw ? "had i-frames: paid instead of Dodge!" : "no i-frames",
-            slowCm, g_jmp.armed ? g_jmp.cand ? ", air bonus on the move already used in the air" : ", air bonus on the next move in the air" : " (landed already: no air bonus)");
+            slowCm, g_jmp.armed ? g_jmp.cand ? g_jmp.air ? ", air bonus on the move already used in the air" : ", landed: air bonus on the move started in the air (still playing)" : ", air bonus on the next move in the air" : " (landed, no move started in the air still playing: no air bonus)");
     } else if (dodge) pd = g_stepDodgeNow ? SmOnLastSecDodge(&g_sm, &g_smc, g_sm_clock) : SmOnDodge(&g_sm, &g_smc, g_sm_clock);  // human 2026-12-04
     if (ctrHit) ctrPaidRun = run;
     if (deflect) pp = SmOnDeflect(&g_sm, &g_smc, g_sm_clock);

@@ -4023,13 +4023,13 @@ static DWORD WINAPI AutoRetrySaveThread(LPVOID p) {
 }
 static DWORD WINAPI CantDieSaveThread(LPVOID p) {
     (void)p; char ini[MAX_PATH]; snprintf(ini, sizeof ini, "%s\\Nioh3Training.ini", g_dir);
-    WritePrivateProfileStringA("Summon", "PlayerCantDie", g_cfg_cantdie ? "1" : "0", ini); WritePrivateProfileStringA(0, 0, 0, ini); return 0;
+    char v[4]; snprintf(v, sizeof v, "%d", g_cfg_cantdie); WritePrivateProfileStringA("Summon", "PlayerCantDie", v, ini); WritePrivateProfileStringA(0, 0, 0, ini); return 0;
 }
 // user #14150: 'Player can't die' menu toggle (see g_cfg_cantdie). Returns the new value; persist = save [Summon] PlayerCantDie.
 N3T_API int Nioh3Training_GetPlayerCantDie(void) { return g_cfg_cantdie; }
 N3T_API int Nioh3Training_SetPlayerCantDie(int on, int persist) {
-    g_cfg_cantdie = on != 0;
-    Log("API Player can't die %s%s", g_cfg_cantdie ? "ON (infinite health: HP refilled whenever it drops)" : "OFF (normal damage; HP at the floor = instant respawn in the arena, round reset)", persist ? " (saved to ini)" : "");
+    g_cfg_cantdie = on < 0 ? 0 : on > PH_CANTDIE ? PH_CANTDIE : on;  // human 2026-12-05: 2 = Can't die (hits take HP, never the last 1)
+    Log("API Player can't die %s%s", g_cfg_cantdie == PH_CANTDIE ? "CAN'T DIE (normal damage, a lethal hit leaves 1 HP, refilled at the floor)" : g_cfg_cantdie ? "ON (infinite health: HP refilled whenever it drops)" : "OFF (normal damage; HP at the floor = instant respawn in the arena, round reset)", persist ? " (saved to ini)" : "");
     if (persist) { HANDLE t = CreateThread(0, 0, CantDieSaveThread, 0, 0, 0); if (t) CloseHandle(t); }
     return g_cfg_cantdie;
 }
@@ -5976,12 +5976,15 @@ static __attribute__((noinline)) uint64_t NfHpDamage(uint64_t hp, int dmg, uint8
     if (g_cfg_cantdie && dmg > 0 && hp) {  // user #22918: cut player HP damage whenever the toggle is ON, including after Return clears the session
         uint64_t me = PlayerChar(), pst = 0;
         if (me && Rd64(me + 0x3A0, &pst) && pst && pst + 0x38 == hp) {
-            static volatile LONG ncut; static DWORD lastHitLog; const int d0 = dmg; dmg = PhDamageCut(g_cfg_cantdie, 1, 1, dmg);
+            static volatile LONG ncut; static DWORD lastHitLog; const int d0 = dmg;
+            if (g_cfg_cantdie == PH_CANTDIE) { int64_t cur = 0; __try { cur = *(volatile int64_t*)(hp + 0x20); } __except (EXCEPTION_EXECUTE_HANDLER) { cur = 0; }
+                dmg = PhDamageMode(PH_CANTDIE, cur, dmg); }  // human 2026-12-05 Can't die: normal damage, never the last HP
+            else dmg = PhDamageCut(g_cfg_cantdie, 1, 1, dmg);
             const LONG hitNo = InterlockedIncrement(&ncut);
             const DWORD hitAt = GetTickCount();
             if (hitNo <= 20 || hitAt - lastHitLog >= 1000) {
                 lastHitLog = hitAt;
-                Log("TRAIN infinite health: hit of %d on the player cut to %d (%s; total=%ld)", d0, dmg, g_tr.active ? "Practice" : g_bm.active ? "Boss Match" : g_ar.active ? "arena" : "toggle still on", hitNo);
+                if (dmg != d0) Log("TRAIN %s: hit of %d on the player cut to %d (%s; total=%ld)", g_cfg_cantdie == PH_CANTDIE ? "can't die" : "infinite health", d0, dmg, g_tr.active ? "Practice" : g_bm.active ? "Boss Match" : g_ar.active ? "arena" : "toggle still on", hitNo);
             }
         }
     }
@@ -6954,7 +6957,7 @@ static DWORD WINAPI Worker(LPVOID x) {
         g_cfg_aware = GetPrivateProfileIntA("Summon", "AwareFlag", 1, ini); g_cfg_aware_ms = GetPrivateProfileIntA("Summon", "AwareDelayMs", 400, ini);
         { int sp = (int)GetPrivateProfileIntA("Summon", "SummonPassiveMs", 3000, ini); g_cfg_sum_passive = sp < 0 ? 0 : sp > SUM_PASSIVE_MAX ? SUM_PASSIVE_MAX : sp; }  // user #13164
         g_cfg_spawnverify = GetPrivateProfileIntA("Summon", "SpawnVerify", 1, ini); g_cfg_fn_summon = GetPrivateProfileIntA("Summon", "FightNowSummon", 1, ini); g_cfg_fn_arena = GetPrivateProfileIntA("Summon", "FightNowArena", 1, ini); g_cfg_tr_dist = GetPrivateProfileIntA("Summon", "Distance", 300, ini);
-        g_cfg_tr_nodeath = GetPrivateProfileIntA("Summon", "PlayerNoDeath", 1, ini); g_cfg_session_nodeath = GetPrivateProfileIntA("Summon", "SessionNoDeath", 1, ini) != 0; g_cfg_cantdie = GetPrivateProfileIntA("Summon", "PlayerCantDie", 1, ini) != 0; g_cfg_beat_ms = GetPrivateProfileIntA("Summon", "BeatenRespawnMs", 0, ini); if (g_cfg_beat_ms < 0) g_cfg_beat_ms = 0; if (g_cfg_beat_ms > 5000) g_cfg_beat_ms = 5000; g_cfg_tr_win = GetPrivateProfileIntA("Summon", "RespawnOnWinMs", 0, ini); g_cfg_tr_respawn = GetPrivateProfileIntA("Summon", "RetryRespawnMs", 2000, ini); g_cfg_body_fade = GetPrivateProfileIntA("Summon", "BodyFade", 1, ini); g_cfg_body_delay = GetPrivateProfileIntA("Summon", "BodyFadeDelayMs", 25000, ini); g_cfg_kill_fade_frames = GetPrivateProfileIntA("Summon", "KillFadeFrames", 120, ini); g_cfg_kill_fade_delay = GetPrivateProfileIntA("Summon", "KillFadeDelayMs", 5000, ini);
+        g_cfg_tr_nodeath = GetPrivateProfileIntA("Summon", "PlayerNoDeath", 1, ini); g_cfg_session_nodeath = GetPrivateProfileIntA("Summon", "SessionNoDeath", 1, ini) != 0; g_cfg_cantdie = GetPrivateProfileIntA("Summon", "PlayerCantDie", 1, ini); if (g_cfg_cantdie < 0 || g_cfg_cantdie > 2) g_cfg_cantdie = 1; g_cfg_beat_ms = GetPrivateProfileIntA("Summon", "BeatenRespawnMs", 0, ini); if (g_cfg_beat_ms < 0) g_cfg_beat_ms = 0; if (g_cfg_beat_ms > 5000) g_cfg_beat_ms = 5000; g_cfg_tr_win = GetPrivateProfileIntA("Summon", "RespawnOnWinMs", 0, ini); g_cfg_tr_respawn = GetPrivateProfileIntA("Summon", "RetryRespawnMs", 2000, ini); g_cfg_body_fade = GetPrivateProfileIntA("Summon", "BodyFade", 1, ini); g_cfg_body_delay = GetPrivateProfileIntA("Summon", "BodyFadeDelayMs", 25000, ini); g_cfg_kill_fade_frames = GetPrivateProfileIntA("Summon", "KillFadeFrames", 120, ini); g_cfg_kill_fade_delay = GetPrivateProfileIntA("Summon", "KillFadeDelayMs", 5000, ini);
         g_cfg_loot = GetPrivateProfileIntA("Summon", "BossLoot", 0, ini); g_cfg_deathblow = GetPrivateProfileIntA("Summon", "DeathBlowRequired", 1, ini); g_cfg_cutscene = GetPrivateProfileIntA("Summon", "CutsceneOnKill", 0, ini); g_cfg_fin_timeout = GetPrivateProfileIntA("Summon", "FinisherKillTimeoutMs", 6000, ini);
         Log("summon death (#6185): BossLoot %d, DeathBlowRequired %d, CutsceneOnKill %d, FinisherKillTimeoutMs %d, BodyFade %d, BodyFadeDelayMs %d, KillFadeFrames %d", g_cfg_loot, g_cfg_deathblow, g_cfg_cutscene, g_cfg_fin_timeout, g_cfg_body_fade, g_cfg_body_delay, g_cfg_kill_fade_frames);
         g_cfg_tr_nodeath_summon = GetPrivateProfileIntA("Summon", "SummonNoDeath", 0, ini);  // user #13197: default 0

@@ -4305,15 +4305,20 @@ int CantDieGet() {
     const auto g = (G)TrainingExport("Nioh3Training_GetPlayerCantDie");
     return g ? g() : -1;
 }
-void CantDieToggle(int dir) {  // user #14150: dir 0 flips, > 0 on, < 0 off
+// human 2026-12-05: three modes OFF (0) / ON (1, no HP lost) / Can't die (2, hits take HP, never the last 1). A / Right = next, Left = previous.
+static const char* CantDieName(int v) { return v < 0 ? "?" : v == 2 ? "CAN'T DIE" : v ? "ON" : "OFF"; }
+void CantDieToggle(int dir) {  // user #14150: dir 0 / > 0 next mode, < 0 previous
     using S = int (*)(int, int);
     const auto set = (S)TrainingExport("Nioh3Training_SetPlayerCantDie");
     const int v = CantDieGet();
     if (!set || v < 0) { snprintf(g_msg, sizeof g_msg, "Needs a Nioh3Training.asi with 'Player can't die'."); return; }
-    const int on = set(dir ? dir > 0 : !v, 1);
+    const int want = dir < 0 ? (v + 2) % 3 : (v + 1) % 3;
+    int on = set(want, 1);
+    if (want == 2 && on != 2) on = set(dir < 0 ? 1 : 0, 1);  // an older Nioh3Training.asi has no Can't die: skip it
     Log("Rematch: menu Player can't die -> %d", on);
-    snprintf(g_msg, sizeof g_msg, "%s", on ? "Infinite health ON: refill your HP during Training and Boss Matches. Saved."
-                                         : "Infinite health OFF: normal damage. Training and arena Boss Matches retry in place after defeat. Saved.");
+    snprintf(g_msg, sizeof g_msg, "%s", on == 2 ? "Can't die: hits take HP as normal, but you never die (a lethal hit leaves 1 HP, then refills). Keyboard 9 toggles it. Saved."
+                                      : on ? "Infinite health ON: refill your HP during Training and Boss Matches. Saved."
+                                           : "Infinite health OFF: normal damage. Training and arena Boss Matches retry in place after defeat. Saved.");
 }
 void ResetBossPos() {  // user #13787
     using F = int (*)();
@@ -5963,7 +5968,7 @@ int UiFill(UiRow* rows, int cap, char* footer, size_t nf) {
         else if (it[i] == kItBossSumm) add(sel ? cWhite : cGray, sel, "%s Summon a boss here   A: open", mk);
         else if (it[i] == kItPlayerOpen) {  // user #14267
             const int v = CantDieGet();
-            add(sel ? cWhite : cGray, sel, "%s Player settings (infinite health: %s)   A: open", mk, v < 0 ? "?" : v ? "ON" : "OFF");
+            add(sel ? cWhite : cGray, sel, "%s Player settings (infinite health: %s)   A: open", mk, CantDieName(v));
         }
         else if (it[i] >= kItTrainHere && it[i] < kItTrainHereEnd) {
             const int row = it[i] - kItTrainHere;
@@ -6004,7 +6009,7 @@ int UiFill(UiRow* rows, int cap, char* footer, size_t nf) {
         }
         else if (it[i] == kItCantDie) {  // user #14150
             const int v = CantDieGet();
-            add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s Infinite health: %s   A / Left / Right", mk, v < 0 ? "?" : v ? "ON" : "OFF");
+            add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s Infinite health: %s   A / Left / Right", mk, CantDieName(v));
         }
         else if (it[i] == kItResetPos) add(sel ? cWhite : cGray, sel, "%s Reset boss position   press A", mk);  // user #13787
         else if (it[i] == kItShowTw) {  // user #13786
@@ -6145,7 +6150,7 @@ int UiFill(UiRow* rows, int cap, char* footer, size_t nf) {
         } else if (item == kItAggro) {  // user #13787
             snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON: the boss keeps you as its target and walks up to you, then does the repeating move at you. Works in both stances (Stand still: it walks up when you are out of range (5 m), then drills). Saved.");
         } else if (item == kItCantDie) {  // user #14150
-            snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Training and Boss Matches: ON refills your health. OFF allows damage. Training and arena Boss Matches retry in place after defeat. Saved.");
+            snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Training and Boss Matches: ON refills your health. CAN'T DIE: hits take HP but you never die (keyboard 9). OFF allows damage; Training and arena Boss Matches retry in place after defeat. Saved.");
         } else if (item == kItResetPos) {
             snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "A: puts the boss back where it first appeared in this Training session (summoned bosses: where they appeared), facing you.");
         } else if (item == kItRepNow) {  // user #13293
