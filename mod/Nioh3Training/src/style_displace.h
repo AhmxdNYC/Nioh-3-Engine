@@ -68,7 +68,7 @@ typedef struct { int on; float pts; int triN; float triPts; int followMs, follow
 // ifr: the player has i-frames this tick (a dodge run that is not part of the displacement use ends it)
 // skw: the use's skill word (SmSkillWord), 0 = none / unknown. human 2026-12-01: one action id can belong to two skills (Samurai 25376 =
 // the counter skill 0xF53B's stance AND Flowing Shadow 0x17FA on the other weapon), so a learned counter move is (act, skw), not act alone.
-typedef struct { uint64_t run, use; uint32_t act, skw; int elig, move, ifr; int plOk; float pl[2]; int win; int bossOk; float boss[2]; int took, hits, avoid; } SmDispIn;
+typedef struct { uint64_t run, use; uint32_t act, skw; int elig, move, ifr; int plOk; float pl[2]; int win; int bossOk; float boss[2]; int took, hits, avoid; uint64_t noUse; } SmDispIn;
 // conv: this tick's avoid (not held) is a Counter! of a DisplaceActs move: the glue pays it as a Dodge! (Counter! is for parry skills)
 // asDodge: the released held Counter! was turned into a Dodge! (a displacement move that only missed the follow-up)
 // ctr (human 2026-11-27, Just Reprisal): a Counter! of a move that is not a DisplaceActs move ended / never opened a candidate: a counter
@@ -83,6 +83,8 @@ typedef struct {
     int winSeen, winOk, dmg; float dist0;     // the span saw a boss window open / it was in range then / damage since the span started
     int pre; float preP[2], preB[2];          // a hit landed while the window was still open (geometry at that hit)
     int pend, runsAfter, held, pListed; double tClose; uint32_t pAct, pSkw; uint64_t pUse; float pP0[2], pB0[2], pDist0, pMax, pAng;
+    int pWinOpen; double tAvClose;         // human 2026-12-06: the candidate's own boss window is still open / closed at (its avoid may still come)
+    uint64_t noUse[2]; int noN;               // human 2026-12-06: uses that guarded a hit / were the Block Counter! (never a candidate)
     uint32_t ctrActs[32], ctrSkw[32]; int ctrN;  // ctrOnly: moves (act + skill word) seen with a Counter! avoid (learned; a later use of the SAME skill out of reach is still a counter move)
 } SmDisp;
 
@@ -155,11 +157,18 @@ static inline int SmDispJudge(SmDisp* d, const SmDispCfg* c, SmDispOut* o, doubl
 static inline int SmDispCand(SmDisp* d, const SmDispCfg* c, SmDispOut* o, double t, int avoid) {
     d->pend = 1; d->runsAfter = 0; d->tClose = t; d->pAct = d->sAct; d->pSkw = d->sSkw; d->pUse = d->sUse; d->pDist0 = d->dist0; d->held = 0; d->pListed = d->sListed;
     d->pP0[0] = d->p0[0]; d->pP0[1] = d->p0[1]; d->pB0[0] = d->b0[0]; d->pB0[1] = d->b0[1]; d->pMax = d->sMax; d->pAng = 0.f;
+    d->pWinOpen = 0; d->tAvClose = t;
+    // human 2026-12-06: "if you deflect, that's a deflect on that attack": a deflected attack is never a displacement's attack; its
+    // Deflect! is paid at once (never held), a displacement can only come from a later attack
+    if (avoid == SM_AV_DEFLECT) { d->pend = 0; d->pre = 0; return SM_DP_NONE; }
     if (c->ctrOnly && avoid == SM_AV_COUNTER && !d->pListed) { SmDispCtrLearn(d, d->pAct, d->pSkw); d->pend = 0; d->pre = 0; o->ctr = 1; o->act = d->pAct; return SM_DP_NONE; }  // counter move: Counter! only
     if (avoid) { d->held = avoid; o->ate = 1; }
     if (d->pre) { d->pre = 0; return SmDispJudge(d, c, o, t, d->preP, d->preB); }
     return SM_DP_NONE;
 }
+// human 2026-12-06 (log 00:44:49: the guard that blocked a hit, 0xAC06, was a candidate and held the window's Deflect! 1.2 s while the
+// meter drained): a use that guarded a hit or was the Block Counter! is not a displacement; a later move (a cancel) still can be.
+static inline int SmDispNo(const SmDisp* d, uint64_t use) { return use && (d->noUse[0] == use || d->noUse[1] == use); }
 static inline void SmDispSpan(SmDisp* d, const SmDispIn* in, double t) {
     d->sUse = in->use; d->sAct = in->act; d->sSkw = in->skw; d->sLive = 1; d->sElig = d->sListed = 0; d->sT0 = d->uT0; d->sLast = t;
     d->p0ok = d->uP0ok; d->p0[0] = d->uP0[0]; d->p0[1] = d->uP0[1]; d->b0[0] = d->uB0[0]; d->b0[1] = d->uB0[1]; d->sMax = 0.f;
@@ -173,6 +182,7 @@ static inline int SmDispStep(SmDisp* d, const SmDispCfg* c, double t, const SmDi
         d->lastDmg = t; d->dmg = 1;
         if (d->pend) return SmDispEnd(d, c, o, SM_DPM_DAMAGE, t);
     }
+    if (in->noUse && !SmDispNo(d, in->noUse)) { d->noUse[d->noN & 1] = in->noUse; d->noN++; }
     if (!d->runOn || in->run != d->run) { d->runOn = 1; d->run = in->run; d->act = in->act; }
     if (!d->uOn || in->use != d->use) {  // a new use (a later segment of the same use keeps the use's start)
         d->uOn = 1; d->use = in->use; d->uT0 = t; d->uMove = 0;
@@ -193,10 +203,10 @@ static inline int SmDispStep(SmDisp* d, const SmDispCfg* c, double t, const SmDi
         d->uMove = 1;
         if (d->pend && in->use != d->pUse && ++d->runsAfter > c->followRuns) r = SmDispEnd(d, c, o, SM_DPM_RUNS, t);
         int claimed = 0;
-        if (d->sLive && d->winSeen && d->sElig && d->winOk && !d->dmg && !d->pend && r == SM_DP_NONE) {
+        if (d->sLive && d->winSeen && d->sElig && !SmDispNo(d, d->sUse) && d->winOk && !d->dmg && !d->pend && r == SM_DP_NONE) {
             // the displacement's boss window is still open while the follow-up starts: the candidate opens now (a hit of that window
             // still ends it as damage; its avoid, at the real close, is held below), this move is its first follow-up
-            r = SmDispCand(d, c, o, t, 0); claimed = 1;
+            r = SmDispCand(d, c, o, t, 0); claimed = 1; if (d->pend) d->pWinOpen = 1;
             if (d->pend) { d->runsAfter = 1; if (d->runsAfter > c->followRuns) r = SmDispEnd(d, c, o, SM_DPM_RUNS, t); }
         }
         SmDispSpan(d, in, t);
@@ -224,11 +234,13 @@ static inline int SmDispStep(SmDisp* d, const SmDispCfg* c, double t, const SmDi
         }
     } else if (d->sLive && d->winSeen) {  // the window closed this tick: a candidate when clean
         d->winSeen = 0;
-        if (!d->pend && d->sElig && d->winOk && !d->dmg) { const int q = SmDispCand(d, c, o, t, in->avoid); if (q) return q; }
+        if (d->pend && d->pWinOpen) { d->pWinOpen = 0; d->tAvClose = t; }  // the claimed candidate's window closed: its avoid comes now
+        if (!d->pend && d->sElig && !SmDispNo(d, d->sUse) && d->winOk && !d->dmg) { const int q = SmDispCand(d, c, o, t, in->avoid); if (q) return q; }
         d->pre = 0;
     }
     if (c->ctrOnly && d->pend && in->avoid == SM_AV_COUNTER && !o->ate && !d->held && !d->pListed) { SmDispCtrLearn(d, d->pAct, d->pSkw); d->pend = 0; o->ctr = 1; o->act = d->pAct; return r; }  // counter move: Counter! only
-    if (d->pend && in->avoid && !o->ate && !d->held) { d->held = in->avoid; o->ate = 1; o->conv = 0; }  // the avoid closed a tick later
+    if (d->pend && in->avoid == SM_AV_DEFLECT && !o->ate && !d->held && (d->pWinOpen || t - d->tAvClose <= 100.0)) { d->pend = 0; d->pre = 0; return r; }  // human 2026-12-06: its attack was deflected: no displacement, Deflect! paid
+    if (d->pend && in->avoid && in->avoid != SM_AV_DEFLECT && !o->ate && !d->held) { d->held = in->avoid; o->ate = 1; o->conv = 0; }  // the avoid closed a tick later
     if (d->pend && in->hits > 0 && t > d->tClose) {
         if (!in->plOk || !in->bossOk) return SmDispEnd(d, c, o, SM_DPM_MOTION, t);
         return SmDispJudge(d, c, o, t, in->pl, in->boss);

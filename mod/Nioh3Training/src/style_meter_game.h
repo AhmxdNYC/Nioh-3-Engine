@@ -59,7 +59,8 @@ static int g_cfg_sm_padfast;  // #169692 [StyleMeter] PadPollFast (SmPadSnap)
 static int g_cfg_sm_keyfast;  // #169769 [StyleMeter] KeyScanFast (SmKeysNow)
 static int g_cfg_purify_win = SM_PURIFY_WIN_MS;  // human 2026-11-28 [StyleMeter] PurifyWindowMs (Yokai Realm purify: SmPurifyStep)
 static int g_cfg_high_cm = SM_BOSS_HIGH_CM;  // human 2026-11-30 [StyleMeter] BossHighPauseCm: the nearest boss this far above the player's ground: no drain (0 = off)
-static int g_cfg_bc_pause = 1;  // human 2026-11-28 [StyleMeter] BlockCounterPause: a listed parry row (Bracing Breeze) that paid Block Counter! holds the drain through its follow-up
+static uint64_t g_dpBcUse;  // human 2026-12-06: use key of the Block Counter! paid this tick (fed to SmDispStep next tick as noUse)
+static int g_cfg_bc_pause = 1;  // human 2026-11-28 [StyleMeter] BlockCounterPause: a move that paid Block Counter! holds the drain through it (2026-12-06: any Block Counter!, was the parry row only)
 // human 2026-11-28 Block Counter! ([StyleMeter] BlockCounter / BlockCounterPts / BlockCounterMs / BlockCounterActs; style_meter.h SmBlkCtrStep)
 #define SM_BC_ACTS 16
 static int g_cfg_bc = 1, g_cfg_bc_ms = SM_BC_MS, g_cfg_bc_nacts = 1; static float g_cfg_bc_pts = (float)SM_BC_PTS;
@@ -1454,6 +1455,8 @@ static void SmFeed(double gdt) {
     SmDispIn dpi; memset(&dpi, 0, sizeof dpi);
     dpi.run = run; dpi.use = useKey; dpi.act = act; dpi.skw = skill > 0 ? skw : 0; dpi.elig = dpElig; dpi.ifr = ifr; dpi.move = pl && (g_fp[FP_PL].run.hits > 0 || skill > 0 || gsm.gs || ninMove); dpi.plOk = dpPlOk; dpi.pl[0] = dpPl[0]; dpi.pl[1] = dpPl[1];
     dpi.win = g_sm_enemy; dpi.bossOk = dpBossOk; dpi.boss[0] = dpBoss[0]; dpi.boss[1] = dpBoss[1]; dpi.took = taken > 0; dpi.hits = bbPl ? 1 : 0; dpi.avoid = avoid;
+    // human 2026-12-06: a use that guarded a hit now, else the Block Counter! use paid last tick: never a Displacement! candidate (SmDispNo)
+    if (pl && g_cfg_bc && plGuard > 0 && taken <= 0) dpi.noUse = useKey; else { dpi.noUse = g_dpBcUse; g_dpBcUse = 0; }
     const int dpr = pl ? SmDispStep(&dps, &g_dpc, g_sm_clock, &dpi, &dpo) : SM_DP_NONE;
     if (dpo.ate) { if (avoid == SM_AV_COUNTER) ctrPaidRun = run; avoid = SM_AV_NONE; }  // held (no hit-counter bonus on top for this move)
     int dpConv = 0; if (dpo.conv && avoid == SM_AV_COUNTER) { avoid = SM_AV_DODGE; dpConv = 1; }  // a displacement move's avoid is a Dodge!
@@ -1538,9 +1541,31 @@ static void SmFeed(double gdt) {
         bcKind = g_cfg_bc ? SmBlkCtrStep(&bct, g_sm_clock, pl ? run : 0, guarded, ma, listed, g_cfg_bc_ms) : SM_BC_NONE;
         if (guarded && g_cfg_bc) { static int gl; if (gl++ < 400) Log("STYLE BLOCKCTR: guarded hit x%ld on the player (Ki damage, no HP), act %u", (long)plGuard, (unsigned)act); }
         if (bcKind) {
+            const float rf = SmBlkCtrRefund(&g_sm, &g_smc, g_sm_clock, SM_BC_REFUND_MS);  // human 2026-12-06: the drain while blocking comes back
+            if (rf > 0.f) { static int rl; if (rl++ < 400) Log("STYLE BLOCKCTR: gave back %.1f drained while blocking -> %s %.0f", rf, sm_rank_name[g_sm.rank], g_sm.pts); }
+            g_dpBcUse = useKey;  // human 2026-12-06: the Block Counter! move is not a Displacement! (SmDispNo)
             pbc = SmOnBlockCounter(&g_sm, &g_smc, g_sm_clock, run != ctrPaidRun, g_cfg_bc_pts, act, useKey); ctrPaidRun = run;  // loop / repeat rules of this use
             if (pbc > 0.f) SmVarietyMove(&g_sm, &g_smc, g_sm_clock, SM_VAR_COUNTER);
             static int bl; if (bl++ < 400) Log("STYLE BLOCKCTR: Block Counter! +%.1f, act %u (%s)", pbc, (unsigned)act, bcKind == SM_BC_LISTED ? "parry row in BlockCounterActs" : "martial art right after a guarded hit");
+        }
+    }
+    int dfHold = 0;
+    {   // human 2026-12-06: a deflect that met a boss hit holds the drain until the avoid it belongs to is paid (the avoid is judged when the
+        // boss's attack ends, a Displacement! check can hold it longer). Scoring is unchanged: only the drain clock stops while it waits.
+        // Ends when an avoid of that attack is paid (any kind), a hit is taken, the attack ends with nothing held, or SlowMovePauseMaxMs.
+        static int dfOn; static double dfHeld; static uint32_t dfAct; dfHold = 0;
+        if (pl && g_sm.active && g_sm_enemy && deflectNow && ifr && !dfOn) { dfOn = 1; dfHeld = 0.0; dfAct = act;
+            static int dfl; if (dfl++ < 2000) Log("STYLE PAUSE: deflect act %u met a boss hit: drain held until its points are paid", (unsigned)act); }
+        if (dfOn) {
+            int heldAny = dps.pend || dpQueued; for (int s2 = 0; s2 < N3T_SLOTS; ++s2) if (bbs[s2].held) heldAny = 1;
+            const char* why = 0;
+            if (pp >= 0.f || pd >= 0.f || pac >= 0.f || pdp >= 0.f || pjd >= 0.f) why = "avoid paid";
+            else if (taken > 0) why = "hit taken";
+            else if (!pl || !g_sm.active) why = "meter off";
+            else if (!g_sm_enemy && !heldAny) why = "attack over, nothing held";
+            else { if (dt > 0) dfHeld += dt; if (g_smc.slowMaxMs > 0 && dfHeld >= (double)g_smc.slowMaxMs) why = "cap reached"; }
+            if (why) { dfOn = 0; static int del; if (del++ < 2000) Log("STYLE PAUSE: deflect act %u: drain resumes (%s, held %.0f ms)", (unsigned)dfAct, why, dfHeld); }
+            else dfHold = 1;
         }
     }
     // human 2026-11-28: defensive variety: the types that scored this tick, then the tier pop-up when it went up
@@ -1577,6 +1602,7 @@ static void SmFeed(double gdt) {
     {   const int atkNow = pl && g_sm.active && !deflectNow && (skill > 0 || gsm.gs || ninMove || g_fp[FP_PL].run.hits > 0 || SmAtkKnown(&atkSet, act));
         g_sm.drainHold = pl && SmSlowHold(&slw, &g_smc, g_fp_gms, dt, atkNow, slowCm);
         if (pl && jo.hold) g_sm.drainHold = 1;  // human 2026-11-28: jump grace (takeoff near a boss, once per airtime)
+        if (dfHold) g_sm.drainHold = 1;  // human 2026-12-06: a deflect waiting for its points (above)
         {   // human 2026-11-28: grapple / Bracing Breeze: no drain while the move plays (DrainPauseSkills, at most SlowMovePauseMaxMs per use)
             static SmSkillHold skh; static int skhInit, skhWas; if (!skhInit) { skhInit = 1; SmSkillHoldReset(&skh); }
             int match = 0; if (pl && g_sm.active && skill > 0) for (int i = 0; i < g_cfg_pause_n; ++i) if (skw == g_cfg_pause_sk[i]) match = 1;
@@ -1612,8 +1638,9 @@ static void SmFeed(double gdt) {
         {   // human 2026-11-28: Bracing Breeze only when it worked: the parry row paid Block Counter! (the stance alone pauses nothing). From then
             // the drain holds while the same skill row plays (parry, then the follow-up that hits: 0x885C), at most SlowMovePauseMaxMs.
             static int bbOn; static uint32_t bbSkw; static double bbHeld;
-            if (pl && g_cfg_bc_pause && bcKind == SM_BC_LISTED && pbc >= 0.f && skill > 0) { bbOn = 1; bbSkw = skw; bbHeld = 0.0;
-                static int bbl; if (bbl++ < 2000) Log("STYLE PAUSE: Block Counter! parry act %u (skill 0x%X): drain held through its follow-up", (unsigned)act, skw); }
+            if (pl && g_cfg_bc_pause && bcKind && pbc >= 0.f && skill > 0) { bbOn = 1;  // human 2026-12-06: every Block Counter! (a martial art after a guarded hit too), not only the parry row
+                bbSkw = skw; bbHeld = 0.0;
+                static int bbl; if (bbl++ < 2000) Log("STYLE PAUSE: Block Counter! act %u (skill 0x%X): drain held through the move", (unsigned)act, skw); }
             if (bbOn && (!pl || !g_sm.active || skill <= 0 || skw != bbSkw)) bbOn = 0;  // the row ended (a new move / no skill row)
             if (bbOn) { if (dt > 0) bbHeld += dt; if (g_smc.slowMaxMs > 0 && bbHeld >= (double)g_smc.slowMaxMs) bbOn = 0; else g_sm.drainHold = 1; }
         }
