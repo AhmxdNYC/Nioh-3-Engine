@@ -291,7 +291,10 @@ static __attribute__((noinline)) int EwEquip(uint64_t ctx, uint64_t inv, int set
         before == EW_NONE ? "empty" : before < g_ew_n ? EwLogName(g_ew_ids[before]) : "?", pos + 1, EwLogName(id), idx, id, why, ok ? "" : " - FAILED (slot did not change as expected)");
     return ok;
 }
-#define EW_FOLLOW_MS 400  // the weapon in hand unchanged this long after the game's switch (its swap move is over): refill the put-away slot
+// human 2026-12-06: with RB held, each d-pad down swaps again inside the same swap move (1104) every 0.3-0.37 s, so the old 400 ms
+// "unchanged" wait never came and only the two game slots cycled. The put-away slot is free as soon as the weapon in hand has changed.
+#define EW_FOLLOW_MS 120  // the weapon in hand unchanged this long after the game's switch: refill the put-away slot
+#define EW_FOLLOW_GAP 150 // and at least this long after our previous equip
 static void EwTick(void) {
     static DWORD last, tChange, tEquip; static uint64_t sig; static int wasOn = -1;
     const DWORD now = GetTickCount();
@@ -340,7 +343,7 @@ static void EwTick(void) {
             whyLast = why;
         }
     }
-    const int actNow = acting && !why && now - tChange >= (DWORD)(on ? EW_FOLLOW_MS : g_ew_settle) && now - tEquip >= 400;
+    const int actNow = acting && !why && now - tChange >= (DWORD)(on ? EW_FOLLOW_MS : g_ew_settle) && now - tEquip >= (DWORD)(on ? EW_FOLLOW_GAP : 400);
     static DWORD tSnap;
     const int snapDue = menu && now - tSnap >= 300;
     if (!actNow && !snapDue && !g_ew_reqOn) return;  // the bag (2500 records) is read only when it is needed
