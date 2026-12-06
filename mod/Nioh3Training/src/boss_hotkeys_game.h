@@ -9,13 +9,15 @@
 //                            level, human 2026-12-04)
 //   BossKeyDarkNow  55 7    Enter Dark Realm now (Nioh3Training_DarkRealmEnterNow, the Boss page row), human 2026-12-04
 //   BossKeyDarkKeep 56 8    'Dark Realm whole fight' on / off ([Practice] DarkRealm, saved like the menu row), human 2026-12-04
+//   PlayerKeyCantDie 57 9   the player's "Can't die" on / off (hits take HP, never the last 1; Nioh3Training_SetPlayerCantDie 2, saved like the
+//                            Player page row; off goes back to the mode it had before), human 2026-12-05. Works with no boss summoned.
 // [Practice] BossHotkeys 1/0 (default 1) turns all of them off. Keys work only while a Practice session (Training / Boss Match) is live, the game
 // window is in front and the mod menu is closed. They apply to every live Training boss (Boss A, B, ..); a toggle sets all of them to the
 // opposite of the first live boss. Key thread: edge detection only; the actions run on the game thread (BhkTick from PstTick).
 // A short line confirms each press at the top of the screen (click-through layered GDI window, like the boss numbers).
-enum { BHK_REPEAT = 0, BHK_STILL = 1, BHK_KIBREAK = 2, BHK_INFHP = 3, BHK_INFKI = 4, BHK_THIRD = 5, BHK_DARKNOW = 6, BHK_DARKKEEP = 7, BHK_N = 8 };
-static const char* const kBhkIni[BHK_N] = {"BossKeyRepeat", "BossKeyStill", "BossKeyKiBreak", "BossKeyInfHp", "BossKeyInfKi", "BossKeyThirdHp", "BossKeyDarkNow", "BossKeyDarkKeep"};
-static const int kBhkDef[BHK_N] = {'2', '1', '3', '4', '5', '6', '7', '8'};
+enum { BHK_REPEAT = 0, BHK_STILL = 1, BHK_KIBREAK = 2, BHK_INFHP = 3, BHK_INFKI = 4, BHK_THIRD = 5, BHK_DARKNOW = 6, BHK_DARKKEEP = 7, BHK_CANTDIE = 8, BHK_N = 9 };
+static const char* const kBhkIni[BHK_N] = {"BossKeyRepeat", "BossKeyStill", "BossKeyKiBreak", "BossKeyInfHp", "BossKeyInfKi", "BossKeyThirdHp", "BossKeyDarkNow", "BossKeyDarkKeep", "PlayerKeyCantDie"};
+static const int kBhkDef[BHK_N] = {'2', '1', '3', '4', '5', '6', '7', '8', '9'};
 static int g_bhk_on = 1, g_bhk_vk[BHK_N];
 static volatile LONG g_bhk_req;  // bit per BHK_* (key thread -> game thread)
 static char g_bhk_msg[160]; static volatile LONG g_bhk_msg_t, g_bhk_msg_ver; static SRWLOCK g_bhk_lock = SRWLOCK_INIT;
@@ -73,6 +75,14 @@ static int BhkSlotsTxt(char* b, size_t n) {  // "Boss A" / "Bosses A, B"
 static void BhkTick(int live) {
     const LONG rq = InterlockedExchange(&g_bhk_req, 0);
     if (!rq || !live) return;
+    if (rq & (1 << BHK_CANTDIE)) {  // human 2026-12-05: the player's Can't die, no boss needed
+        static int before = 1;  // the mode to go back to (Infinite health ON is the shipped default)
+        const int cur = Nioh3Training_GetPlayerCantDie();
+        if (cur == PH_CANTDIE) { Nioh3Training_SetPlayerCantDie(before == PH_CANTDIE ? 0 : before, 1);
+            BhkSay("Can't die OFF (%s)", before == 1 ? "back to infinite health" : "normal damage"); }
+        else { before = cur; Nioh3Training_SetPlayerCantDie(PH_CANTDIE, 1); BhkSay("Can't die ON: hits take HP, you never die"); }
+        if (rq == (1 << BHK_CANTDIE)) return;
+    }
     const int s0 = BhkFirstSlot(); char who[48];
     if (s0 < 0 || !BhkSlotsTxt(who, sizeof who)) { BhkSay("No Training boss: summon one first"); return; }
     if (rq & (1 << BHK_REPEAT)) {

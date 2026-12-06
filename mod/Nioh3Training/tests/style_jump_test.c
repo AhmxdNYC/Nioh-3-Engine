@@ -108,6 +108,29 @@ int main(void) {
         Stand(&j, &c, &t, 3, 300.f, 21, &s);
         CHECK(j.cand == 0 && SmJumpX2Pct(&j, &c, 21) == 100);
     }
+    // human 2026-12-05: an air move started in the air, the window closes after the landing: the still-playing air move takes the bonus
+    {   SmJumpOut o; Stand(&j, &c, &t, 5, 300.f, 2, &s); int paidAfterLanding = 0, landedAt = -1;
+        for (int i = 0; i < 40; ++i) {
+            const double a = i * DT / 1000.0; float y = GROUND + (float)(600.0 * a - 1000.0 * a * a); if (i > 0 && y <= GROUND) y = GROUND;
+            const uint64_t use = i < 8 ? 2 : 40;  // 40 = the air move, started mid-air, plays on after the landing
+            SmJumpStep(&j, &c, t, DT, 1, y, 300.f, 0, 0, i >= 3 && i < (landedAt >= 0 ? landedAt + 3 : 100), 0, use, i < 8, &o); t += DT;
+            if (o.landed && landedAt < 0) landedAt = i;
+            if (o.dodge) { SmJumpArm(&j, use); paidAfterLanding = !j.air; CHECK(j.cand == 40); break; }
+        }
+        CHECK(landedAt >= 0 && paidAfterLanding && SmJumpX2Pct(&j, &c, 40) == 200);
+        Stand(&j, &c, &t, 3, 300.f, 41, &s);
+        CHECK(j.cand == 0 && SmJumpX2Pct(&j, &c, 41) == 100);
+        // the same, but the move after the landing is a new one (not started in the air): no bonus
+        Stand(&j, &c, &t, 5, 300.f, 2, &s); landedAt = -1;
+        for (int i = 0; i < 40; ++i) {
+            const double a = i * DT / 1000.0; float y = GROUND + (float)(600.0 * a - 1000.0 * a * a); if (i > 0 && y <= GROUND) y = GROUND;
+            const uint64_t use = landedAt >= 0 ? 51 : 2;
+            SmJumpStep(&j, &c, t, DT, 1, y, 300.f, 0, 0, i >= 3 && i < (landedAt >= 0 ? landedAt + 3 : 100), 0, use, i < 8, &o); t += DT;
+            if (o.landed && landedAt < 0) landedAt = i;
+            if (o.dodge) { SmJumpArm(&j, landedAt >= 0 ? 51 : 2); CHECK(!j.armed && j.cand == 0); break; }
+        }
+        CHECK(SmJumpX2Pct(&j, &c, 51) == 100);
+    }
     // a candidate that scores nothing in the air is replaced by the next air move
     {   SmJumpOut o; Stand(&j, &c, &t, 5, 300.f, 2, &s); int sawB = 0;
         for (int i = 0; ; ++i) {
