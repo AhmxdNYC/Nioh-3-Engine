@@ -651,6 +651,15 @@
    ]
   },
   {
+   "rva": "0x357818",
+   "kind": "code",
+   "pattern": "48 8B 89 A0 03 00 00 48 85 C9 74 0C 48 81 C1 00 33 00 00 E9 18 93 F2 FF 33 C0 C3",
+   "offset": 0,
+   "used_in": [
+    "ap_info_game.h"
+   ]
+  },
+  {
    "rva": "0x358528",
    "kind": "code",
    "pattern": "48 8B 81 E8 00 00 00 48 85 C0 74 03 8B 00 C3 B8 FF FF 00 00",
@@ -1301,6 +1310,7 @@
    "pattern": "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 40 48 8B 01 41 8B D8 0F 29 74 24 30 8B FA",
    "offset": 0,
    "used_in": [
+    "extra_weapons_game.h",
     "move_toggle.h",
     "training.c"
    ]

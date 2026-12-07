@@ -76,20 +76,20 @@ static inline int SrHoldNeed(int rank, int holdPct, int midPct, int topPct) {
 // Counters taken from SmState at the fight start and at the end (the card shows the difference).
 typedef struct {
     uint32_t hits, dodges, kis, kiPerfects, damaged, counters, nins, souls, styles, swapHits, gsHits, maHits, deflects, counterAvoids, bursts;
-    uint32_t displaces, crouchCancels, flux1, flux2, blockCounters, purifies, repeats, gapClosers, juggles, lastSecDodges, perfectEvades;  // human 2026-12-04 lastSecDodges / perfectEvades;  // human 2026-12-04 juggles (Juggle Combo!); 2026-11-28: purifies (Yokai Realm pools); 2026-11-29 repeats: every "Repetitive!" (loop penalty at S+ or half points at A)
+    uint32_t displaces, crouchCancels, flux1, flux2, blockCounters, purifies, repeats, gapClosers, juggles, lastSecDodges, perfectEvades, apLongestMs, apTotalMs;  // human 2026-12-07 apLongestMs / apTotalMs: Arts Proficiency longest chain / total time this fight (game ms; NOT differences: the tracker restarts at the fight start)  // human 2026-12-04 lastSecDodges / perfectEvades;  // human 2026-12-04 juggles (Juggle Combo!); 2026-11-28: purifies (Yokai Realm pools); 2026-11-29 repeats: every "Repetitive!" (loop penalty at S+ or half points at A)
     float earned[SM_PC_N], lost[SM_PL_N];  // human 2026-11-26: points by source / losses (card page 2)
 } SrCount;
 static inline SrCount SrCountOf(const SmState* s) {
     SrCount c; c.hits = s->hits; c.dodges = s->dodges; c.kis = s->kis; c.kiPerfects = s->kiPerfects; c.damaged = s->damaged;
     c.counters = s->counters; c.nins = s->nins; c.souls = s->souls; c.styles = s->styles; c.swapHits = s->swapHits; c.gsHits = s->gsHits;
-    c.maHits = s->maHits; c.deflects = s->deflects; c.counterAvoids = s->counterAvoids; c.bursts = s->bursts; c.displaces = s->displaces; c.crouchCancels = s->crouchCancels; c.flux1 = s->flux1; c.flux2 = s->flux2; c.blockCounters = s->blockCounters; c.purifies = s->purifies; c.repeats = s->loopPens + s->loopHalfs; c.gapClosers = s->gapClosers; c.juggles = s->juggles; c.lastSecDodges = s->lastSecDodges; c.perfectEvades = s->perfectEvades;
+    c.maHits = s->maHits; c.deflects = s->deflects; c.counterAvoids = s->counterAvoids; c.bursts = s->bursts; c.displaces = s->displaces; c.crouchCancels = s->crouchCancels; c.flux1 = s->flux1; c.flux2 = s->flux2; c.blockCounters = s->blockCounters; c.purifies = s->purifies; c.repeats = s->loopPens + s->loopHalfs; c.gapClosers = s->gapClosers; c.juggles = s->juggles; c.lastSecDodges = s->lastSecDodges; c.perfectEvades = s->perfectEvades; c.apLongestMs = s->apLongestMs; c.apTotalMs = s->apTotalMs;
     for (int i = 0; i < SM_PC_N; ++i) c.earned[i] = s->earned[i]; for (int i = 0; i < SM_PL_N; ++i) c.lost[i] = s->lost[i]; return c;
 }
 static inline SrCount SrCountSub(SrCount a, SrCount b) {
     SrCount c; c.hits = a.hits - b.hits; c.dodges = a.dodges - b.dodges; c.kis = a.kis - b.kis; c.kiPerfects = a.kiPerfects - b.kiPerfects;
     c.damaged = a.damaged - b.damaged; c.counters = a.counters - b.counters; c.nins = a.nins - b.nins; c.souls = a.souls - b.souls;
     c.styles = a.styles - b.styles; c.swapHits = a.swapHits - b.swapHits; c.gsHits = a.gsHits - b.gsHits; c.maHits = a.maHits - b.maHits; c.deflects = a.deflects - b.deflects; c.counterAvoids = a.counterAvoids - b.counterAvoids; c.bursts = a.bursts - b.bursts;
-    c.displaces = a.displaces - b.displaces; c.crouchCancels = a.crouchCancels - b.crouchCancels; c.flux1 = a.flux1 - b.flux1; c.flux2 = a.flux2 - b.flux2; c.blockCounters = a.blockCounters - b.blockCounters; c.purifies = a.purifies - b.purifies; c.repeats = a.repeats - b.repeats; c.gapClosers = a.gapClosers - b.gapClosers; c.juggles = a.juggles - b.juggles; c.lastSecDodges = a.lastSecDodges - b.lastSecDodges; c.perfectEvades = a.perfectEvades - b.perfectEvades;
+    c.displaces = a.displaces - b.displaces; c.crouchCancels = a.crouchCancels - b.crouchCancels; c.flux1 = a.flux1 - b.flux1; c.flux2 = a.flux2 - b.flux2; c.blockCounters = a.blockCounters - b.blockCounters; c.purifies = a.purifies - b.purifies; c.repeats = a.repeats - b.repeats; c.gapClosers = a.gapClosers - b.gapClosers; c.juggles = a.juggles - b.juggles; c.lastSecDodges = a.lastSecDodges - b.lastSecDodges; c.perfectEvades = a.perfectEvades - b.perfectEvades; c.apLongestMs = a.apLongestMs; c.apTotalMs = a.apTotalMs;
     for (int i = 0; i < SM_PC_N; ++i) c.earned[i] = a.earned[i] - b.earned[i]; for (int i = 0; i < SM_PL_N; ++i) c.lost[i] = a.lost[i] - b.lost[i];
     return c;
 }

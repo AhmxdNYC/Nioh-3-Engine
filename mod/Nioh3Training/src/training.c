@@ -6624,6 +6624,7 @@ static DWORD WINAPI MenuPauseThread(LPVOID p) {
 }
 
 #include "boss_vitals_game.h"  // user #14320/#14323/#14324: per-boss HP / Ki controls (Boss A / B pages)
+#include "ap_info_game.h"  // human 2026-12-07 Arts Proficiency tracking (always, read-only) + info panel ([ArtsProficiency] Info, default 0)
 #include "practice_stats_game.h"  // user #22389: player infinite Ki, damage multipliers, boss Ki drain
 #include "frame_probe_game.h"  // user #22356: FRAMEPROBE log-only boss frame data ([Debug] FrameProbe, default 0)
 #include "frame_meter_game.h"  // Practice frame meter ([Practice] FrameMeter, default 0): drawn from the FRAMEPROBE signals
@@ -6889,6 +6890,7 @@ static __attribute__((noinline)) uint64_t h_pump(uint64_t c, uint64_t d, uint64_
     __try { RqTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("MENU request tick exception %08lX", GetExceptionCode()); }
     __try { SpPruneTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("PRUNE tick exception %08lX", GetExceptionCode()); }  // crash 2026-10-18
     __try { ScwTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SOULCORE swap tick exception %08lX", GetExceptionCode()); InterlockedExchange(&g_scw_req, 0); }  // human #129277
+    __try { if (g_ap_info || g_cfg_sm) ApTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("ARTS PROFICIENCY tick exception %08lX - off for this session", GetExceptionCode()); g_ap_ok = 0; }  // human 2026-12-07 (read-only; only while the panel or the style meter is on)
     __try { EwTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("EXTRA WEAPONS tick exception %08lX - off for this session", GetExceptionCode()); InterlockedExchange(&g_ew_status, -1); }  // 2026-12-04 Extra weapon slots
     __try { SumNoDeathTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SUMNODEATH tick exception %08lX", GetExceptionCode()); }  // user #13197
     __try { StanceTimerTick(); SphTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SUMPASSIVE tick exception %08lX", GetExceptionCode()); for (int k = 0; k < N3T_SLOTS; ++k) g_sph[k].phase = 0; }  // user #13164
@@ -6958,6 +6960,7 @@ static DWORD WINAPI Worker(LPVOID x) {
         BnLoadIni(ini);  // human 2026-12-03 boss HP / Ki numbers
         BhkLoadIni(ini);  // human 2026-12-03 boss action keyboard shortcuts
         EwLoadIni(ini);  // 2026-12-04 Extra weapon slots
+        ApLoadIni(ini);  // human 2026-12-07 Arts Proficiency Info panel + AP points multiplier
         NkmLoadIni(ini);  // user #23400 negative Ki meter
         FzLoadIni(ini);  // user #22589 Practice freeze keys
         { HANDLE t = CreateThread(0, 0, FzKeyThread, 0, 0, 0); if (t) CloseHandle(t); }

@@ -66,6 +66,7 @@ static int g_cfg_bc_pause = 1;  // human 2026-11-28 [StyleMeter] BlockCounterPau
 static int g_cfg_bc = 1, g_cfg_bc_ms = SM_BC_MS, g_cfg_bc_nacts = 1; static float g_cfg_bc_pts = (float)SM_BC_PTS;
 static uint32_t g_cfg_bc_acts[SM_BC_ACTS] = {0x16DC};  // spear Bracing Breeze: the parry row (Tomoe log 2026-11-28: only ever after its stance 0x6338)
 static volatile LONG g_sm_plGuard;  // enemy hits that did Ki damage to the player since the last tick (SmKiEvent)
+static int g_sm_apNote; static char g_sm_apLbl[48];  // human 2026-12-07: AP chain multiplier step pop-up (set under g_sm_lock, shown with the other pop-ups)
 static int g_sm_defNote; static char g_sm_defLbl[40];  // human 2026-11-28: defensive variety tier pop-up (set in SmFeed, shown with the other pop-ups)
 static SmCfg g_smc; static SmState g_sm; static SmDispCfg g_dpc; static SmJumpCfg g_jc; static SmJump g_jmp; static SmGapCfg g_gc; static SmGap g_gap; static SmJugCfg g_jgc; static SmJug g_jug[N3T_SLOTS]; static SmDnCfg g_dnc = {SM_DN_NEAR_CM, SM_DN_STEP_CM, SM_DN_LEAD_MS, SM_DN_IFR_NEAR_CM}; static SmDn g_dn; static volatile LONG g_sm_enemyMask;  // boss slots with a hit window open (SmCapture)
  static SRWLOCK g_sm_lock = SRWLOCK_INIT;
@@ -1262,6 +1263,18 @@ static void SmFeed(double gdt) {
     if (!srWas && g_sr.on) varReset = 2;  // a boss fight started with this tick's hit: the run starts here (before the hit is scored)
     if (varReset && g_sm.varN > 0) { Log("STYLE VARIETY: new run (%s), %d distinct moves, %u milestones so far", varReset == 2 ? "boss fight start" : "death / load", g_sm.varN, g_sm.varBonuses); SmVarietyReset(&g_sm); }
     if (varReset && g_sm.defHas) SmDefReset(&g_sm);  // human 2026-11-28: defensive variety restarts with the run too
+    {   // human 2026-12-07: Arts Proficiency (ap_info_game.h): a boss fight start is a new run; the chain multiplier + the card's AP rows
+        if (varReset == 2) ApNewRun("boss fight start");
+        static int apWas;
+        const int ap = ApPctNow();
+        if (ap > apWas && ap > 0) {
+            snprintf(g_sm_apLbl, sizeof g_sm_apLbl, "Arts Proficiency %d s! x%.3f", (int)(g_ap.chainMs / 1000.0), 1.0 + ap / 1000.0); g_sm_apNote = 1;
+            static int apl; if (apl++ < 4000) Log("STYLE AP: chain %.1f s -> points x%.3f while it lasts (+%.0f from AP so far)", g_ap.chainMs / 1000.0, 1.0 + ap / 1000.0, g_sm.apPts);
+        } else if (ap < apWas) { static int apl2; if (apl2++ < 4000) Log("STYLE AP: chain over -> points x1 (+%.0f from AP so far)", g_sm.apPts); }
+        apWas = ap;
+        g_sm.apPct10 = ap;
+        g_sm.apLongestMs = (uint32_t)(g_ap.longestMs + 0.5); g_sm.apTotalMs = (uint32_t)(g_ap.totalMs + 0.5);
+    }
     const uint32_t vb0 = g_sm.varBonuses; const float vp0 = g_sm.varPts; const int vers0 = SmVersPct(&g_sm, &g_smc);
     SmKeepD(&g_sm, g_sr.on && !g_sr.ending);  // human 2026-11-26: D is the floor during a boss fight (not unranked)
     const int r0 = g_sm.rank, a0 = g_sm.active;
@@ -1747,7 +1760,8 @@ static void SmFeed(double gdt) {
         if (pjx > 0.f) SmFxPop("Air x2!", pjx);
         if (pgap > 0.f) { SmFxPop("Gap Closer!", pgap); big += pgap; }  // human 2026-11-29
         if (jugStart) { SmFxPop("Juggle Combo!", pjug); big += pjug; }  // human 2026-12-04: once, at its start (later juggling hits add silently)
-        if (g_sm_defNote) { g_sm_defNote = 0; SmFxNote(g_sm_defLbl); }  // human 2026-11-28: defensive variety tier up
+        if (g_sm_defNote) { g_sm_defNote = 0; SmFxNote(g_sm_defLbl); }
+        if (g_sm_apNote) { g_sm_apNote = 0; SmFxNote(g_sm_apLbl); }  // human 2026-12-07: AP chain multiplier step  // human 2026-11-28: defensive variety tier up
         if (pp > 0.f) { SmFxPop("Deflect!", pp); big += pp; }
         if (pb > 0.f) SmFxPop("Blocked", pb);  // human: a guarded hit (BlockPct % of the hit); plain hits have no pop-up, this one is shown so it is seen
         if (pac > 0.f) { SmFxPop(g_evadeNow || ctrEvade ? "Perfect Evade!" : "Counter!", pac); big += pac; }
@@ -1830,7 +1844,7 @@ static void SmFeed(double gdt) {
 #include "style_meter_draw.h"
 #include "style_result_draw.h"
 static BOOL CALLBACK SmFind(HWND h, LPARAM lp) { (void)lp;
-    DWORD pid; GetWindowThreadProcessId(h, &pid); if (pid != GetCurrentProcessId() || !IsWindowVisible(h) || h == g_sm_wnd || h == g_sr_wnd || h == g_fm_wnd || h == g_fd_wnd || GetWindow(h, GW_OWNER)) return TRUE;
+    DWORD pid; GetWindowThreadProcessId(h, &pid); if (pid != GetCurrentProcessId() || !IsWindowVisible(h) || h == g_ap_wnd || h == g_sm_wnd || h == g_sr_wnd || h == g_fm_wnd || h == g_fd_wnd || GetWindow(h, GW_OWNER)) return TRUE;
     RECT r; GetClientRect(h, &r); if (r.right < 400 || r.bottom < 300) return TRUE;
     g_sm_game = h; return FALSE;
 }

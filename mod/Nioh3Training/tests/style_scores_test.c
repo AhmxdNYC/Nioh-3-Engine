@@ -132,27 +132,27 @@ static void MidHold(void) {
 }
 // human 2026-11-28: cards saved by older builds still load, every field in place: 1.8.48 .. 1.8.51 (488 bytes, no Block counters /
 // purifies) and 1.8.52 .. 1.8.59 (496 bytes, no purifies)
-static void CardOldOne(int size, int nCnt, int skipBc, int skipPur, int skipJump, int skipGap, int hasJug) {
+static void CardOldOne(int size, int nCnt, int skipBc, int skipPur, int skipJump, int skipGap, int hasJug, int hasLs) {  // hasLs: Last-Second Dodges / Perfect Evades (1.8.82+)
     SrResult a; memset(&a, 0, sizeof a);
     a.grade = 5; a.score = 5.58f; a.ms = 62052.0; a.moves = 15; a.n.hits = 187; a.n.flux2 = 4; a.comboBest = 41; a.inputs = 659; a.apm = 252.f;
     if (!skipBc) a.n.blockCounters = 3; if (!skipPur) a.n.purifies = 2;
-    for (int i = 0; i < SM_PC_N; ++i) a.n.earned[i] = 10.f + i; if (skipPur) a.n.earned[SM_PC_PURIFY] = 0.f; if (skipBc) a.n.earned[SM_PC_BLOCKCTR] = 0.f; if (skipJump) a.n.earned[SM_PC_JUMP] = 0.f; if (skipGap) a.n.earned[SM_PC_GAP] = 0.f; if (!hasJug) a.n.earned[SM_PC_JUGGLE] = 0.f; else a.n.juggles = 2; a.n.earned[SM_PC_LASTSEC] = a.n.earned[SM_PC_EVADE] = 0.f; a.n.lost[2] = 40.f;  // every old card: no Juggle Combos (2026-12-04)
+    for (int i = 0; i < SM_PC_N; ++i) a.n.earned[i] = 10.f + i; if (skipPur) a.n.earned[SM_PC_PURIFY] = 0.f; if (skipBc) a.n.earned[SM_PC_BLOCKCTR] = 0.f; if (skipJump) a.n.earned[SM_PC_JUMP] = 0.f; if (skipGap) a.n.earned[SM_PC_GAP] = 0.f; if (!hasJug) a.n.earned[SM_PC_JUGGLE] = 0.f; else a.n.juggles = 2; if (!hasLs) a.n.earned[SM_PC_LASTSEC] = a.n.earned[SM_PC_EVADE] = 0.f; else { a.n.lastSecDodges = 4; a.n.perfectEvades = 3; } a.n.earned[SM_PC_AP] = 0.f; a.n.lost[2] = 40.f;  /* every old card: no Arts Proficiency (2026-12-07) */  // every old card: no Juggle Combos (2026-12-04)
     snprintf(a.name, sizeof a.name, "Takeda Shingen");
-    static uint8_t old[SC_CARD_V7]; const size_t on = offsetof(SrResult, n); const uint8_t* p = (const uint8_t*)&a;  // pack the old layout
+    static uint8_t old[SC_CARD_V8]; const size_t on = offsetof(SrResult, n); const uint8_t* p = (const uint8_t*)&a;  // pack the old layout
     memcpy(old, p, on); memcpy(old + on, p + on, (size_t)nCnt * 4);
-    int j = 0; for (int i = 0; i < SM_PC_N; ++i) if (!(skipPur && i == SM_PC_PURIFY) && !(skipBc && i == SM_PC_BLOCKCTR) && !(skipJump && i == SM_PC_JUMP) && !(skipGap && i == SM_PC_GAP) && (hasJug || i != SM_PC_JUGGLE) && i != SM_PC_LASTSEC && i != SM_PC_EVADE) { memcpy(old + on + nCnt * 4 + 4 * j, &a.n.earned[i], 4); ++j; }
+    int j = 0; for (int i = 0; i < SM_PC_N; ++i) if (!(skipPur && i == SM_PC_PURIFY) && !(skipBc && i == SM_PC_BLOCKCTR) && !(skipJump && i == SM_PC_JUMP) && !(skipGap && i == SM_PC_GAP) && (hasJug || i != SM_PC_JUGGLE) && (hasLs || (i != SM_PC_LASTSEC && i != SM_PC_EVADE)) && i != SM_PC_AP) { memcpy(old + on + nCnt * 4 + 4 * j, &a.n.earned[i], 4); ++j; }
     memcpy(old + on + nCnt * 4 + j * 4, a.n.lost, SM_PL_N * 4);
     const size_t head = on + nCnt * 4 + j * 4 + SM_PL_N * 4, tail = (size_t)size - head;  // the old card had no end padding
-    CHECK(tail <= sizeof a - on - sizeof(SrCount) && tail + 8 >= sizeof a - on - sizeof(SrCount));
+    CHECK(tail <= sizeof a - on - sizeof(SrCount) + 8 && tail + 8 >= sizeof a - on - sizeof(SrCount));  // 1.8.82 .. 1.8.87 cards end in 4 bytes of padding
     memcpy(old + head, p + on + sizeof(SrCount), tail);
     static char line[SC_LINE]; int k = snprintf(line, sizeof line, "c:A5D2\tTakeda Shingen\t5.58\t5\t62052\t0\t1.8.50\t2026-11-27 14:16\tR%d:", size);
     for (int i = 0; i < size; ++i) k += snprintf(line + k, sizeof line - k, "%02x", old[i]);
     static ScTable u; memset(&u, 0, sizeof u);
     CHECK(ScParseLine(&u, line) && u.b[0].r[0].hasCard);
     const SrResult* c = &u.b[0].r[0].card;
-    CHECK(c->grade == 5 && c->score == 5.58f && c->ms == 62052.0 && c->moves == 15 && c->n.hits == 187 && c->n.flux2 == 4 && c->n.blockCounters == a.n.blockCounters && c->n.purifies == a.n.purifies && c->n.repeats == 0 && c->n.juggles == a.n.juggles && c->n.lastSecDodges == 0 && c->n.perfectEvades == 0 && (skipGap || c->n.gapClosers == a.n.gapClosers));
+    CHECK(c->grade == 5 && c->score == 5.58f && c->ms == 62052.0 && c->moves == 15 && c->n.hits == 187 && c->n.flux2 == 4 && c->n.blockCounters == a.n.blockCounters && c->n.purifies == a.n.purifies && c->n.repeats == 0 && c->n.juggles == a.n.juggles && c->n.lastSecDodges == a.n.lastSecDodges && c->n.perfectEvades == a.n.perfectEvades && c->n.apLongestMs == 0 && c->n.apTotalMs == 0 && (skipGap || c->n.gapClosers == a.n.gapClosers));
     CHECK(c->comboBest == 41 && c->inputs == 659 && c->apm == 252.f && !strcmp(c->name, "Takeda Shingen") && c->n.lost[2] == 40.f);
     for (int i = 0; i < SM_PC_N; ++i) CHECK(c->n.earned[i] == a.n.earned[i]);
 }
-static void CardV1(void) { CardOldOne(SC_CARD_V1, 19, 1, 1, 1, 1, 0); CardOldOne(SC_CARD_V2, 20, 0, 1, 1, 1, 0); CardOldOne(SC_CARD_V3, 21, 0, 0, 1, 1, 0); CardOldOne(SC_CARD_V4, 22, 0, 0, 1, 1, 0); CardOldOne(SC_CARD_V5, 22, 0, 0, 0, 1, 0); CardOldOne(SC_CARD_V6, 23, 0, 0, 0, 0, 0); CardOldOne(SC_CARD_V7, 24, 0, 0, 0, 0, 1); CHECK(sizeof(SrResult) == SC_CARD_V7 + 16); }
+static void CardV1(void) { CardOldOne(SC_CARD_V1, 19, 1, 1, 1, 1, 0, 0); CardOldOne(SC_CARD_V2, 20, 0, 1, 1, 1, 0, 0); CardOldOne(SC_CARD_V3, 21, 0, 0, 1, 1, 0, 0); CardOldOne(SC_CARD_V4, 22, 0, 0, 1, 1, 0, 0); CardOldOne(SC_CARD_V5, 22, 0, 0, 0, 1, 0, 0); CardOldOne(SC_CARD_V6, 23, 0, 0, 0, 0, 0, 0); CardOldOne(SC_CARD_V7, 24, 0, 0, 0, 0, 1, 0); CardOldOne(SC_CARD_V8, 26, 0, 0, 0, 0, 1, 1); CHECK(sizeof(SrResult) == SC_CARD_V8 + 8); }
 int main(void) { g_sr_s_min_sec = 0;  /* human 2026-12-01 S+ time rule off: these fights are 10 s long (style_result_test covers it) */ CardV1(); SssHold(); MidHold(); Card(); Tuning48(); Keys(); Top3(); Delete(); File(); DFloor(); printf("style scores ok: %d checks\n", g_checks); return 0; }

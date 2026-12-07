@@ -6,7 +6,8 @@
 
 #define SR_CARD_W 640           // 1080p design size (scaled by the client height and StyleMeterScale)
 #define SR_STAT_ROWS 13  // human 2026-12-04 +1: Last-Second Dodges and Perfect Evades rows (Realms Purified moved to the left column); human 2026-11-29 +1 for Gap Closers; stats rows (2 columns): human 2026-11-26 +1 row for Displacements, +1 for Flux 1 / Flux 2; 2026-11-28 +1 for Block counters
-#define SR_CARD_H (692 + (SR_STAT_ROWS - 8) * 28)  // human 2026-11-25: +28 for the APM / Inputs row
+#define SR_AP_H 92               // human 2026-12-07: "Arts Proficiency" section under the stats (header + Longest Chain / Total Time rows)
+#define SR_CARD_H (692 + (SR_STAT_ROWS - 8) * 28 + SR_AP_H)  // human 2026-11-25: +28 for the APM / Inputs row
 #define SR_FADE_IN_MS 250
 #define SR_FADE_OUT_MS 350
 #define SR_ARM_MS 800           // a confirm press counts only after the card has been up this long (button mashing at the kill)
@@ -324,8 +325,19 @@ static void SrComposeBase(HDC ref, uint32_t* px, const SrGeo* g, const SrResult*
         SrText(ref, px, W, H, v[i], rx, y, SRX(18), FW_BOLD, 0, 2, i == SR_HITS_TAKEN && r->n.damaged == 0 ? 0x9FD49Au : i == SR_HITS_TAKEN ? 0xE08A7Au : SR_VALUE);
     }
     SrFill(px, W, H, W / 2, SRX(424), 1, SRX(SR_STAT_ROWS * 28 - 8), 0xA89A6Cu, 70);
-    SrFill(px, W, H, SRX(40), SRX(650 + (SR_STAT_ROWS - 8) * 28), W - SRX(80), 1, 0xA89A6Cu, 90);
-    SrText(ref, px, W, H, "D-pad / arrows: points breakdown     A / Enter: close", W / 2, SRX(658 + (SR_STAT_ROWS - 8) * 28), SRX(15), FW_NORMAL, 1, 1, 0x8A8F96u);
+    {   // human 2026-12-07: Arts Proficiency section (style meter AP tracking, ap_track.h): longest AP chain / all AP time in the fight
+        const int y = SRX(424 + SR_STAT_ROWS * 28 + 4);
+        SrFill(px, W, H, SRX(40), y, W - SRX(80), 1, 0xA89A6Cu, 90);
+        SrText(ref, px, W, H, "Arts Proficiency", W / 2, y + SRX(8), SRX(17), FW_BOLD, 0, 1, SR_GOLD);
+        char a[40], t[40]; snprintf(a, sizeof a, "%.1f s", r->n.apLongestMs / 1000.0); snprintf(t, sizeof t, "%.1f s", r->n.apTotalMs / 1000.0);
+        const uint32_t ca = r->n.apLongestMs ? SR_VALUE : 0x6A6E74u, ct = r->n.apTotalMs ? SR_VALUE : 0x6A6E74u;
+        SrText(ref, px, W, H, "Longest Arts Proficiency Chain", SRX(40), y + SRX(34), SRX(18), FW_NORMAL, 0, 0, SR_LABEL);
+        SrText(ref, px, W, H, a, SRX(600), y + SRX(34), SRX(18), FW_BOLD, 0, 2, ca);
+        SrText(ref, px, W, H, "Total Arts Proficiency Time", SRX(40), y + SRX(62), SRX(18), FW_NORMAL, 0, 0, SR_LABEL);
+        SrText(ref, px, W, H, t, SRX(600), y + SRX(62), SRX(18), FW_BOLD, 0, 2, ct);
+    }
+    SrFill(px, W, H, SRX(40), SRX(650 + (SR_STAT_ROWS - 8) * 28 + SR_AP_H), W - SRX(80), 1, 0xA89A6Cu, 90);
+    SrText(ref, px, W, H, "D-pad / arrows: points breakdown     A / Enter: close", W / 2, SRX(658 + (SR_STAT_ROWS - 8) * 28 + SR_AP_H), SRX(15), FW_NORMAL, 1, 1, 0x8A8F96u);
 #undef SRX
 }
 // human 2026-11-26: page 2 of the card (D-pad left / right): every point earned in the fight by source, biggest first, and what was lost.
@@ -358,7 +370,7 @@ static void SrComposeBreakdown(HDC ref, uint32_t* px, const SrGeo* g, const SrRe
     for (int i = 0; i < n; ++i) ord[i] = i;
     for (int i = 1; i < n; ++i) { const int v = ord[i]; int j = i; while (j > 0 && r->n.earned[ord[j - 1]] < r->n.earned[v]) { ord[j] = ord[j - 1]; --j; } ord[j] = v; }
     const float top = r->n.earned[ord[0]] > 0.f ? r->n.earned[ord[0]] : 1.f, tot = r->earnedTotal > 0.f ? r->earnedTotal : 1.f;
-    const int y0 = 162, rh = 20,  /* human 2026-12-04: 20 for 27 sources (Last-Second Dodges, Perfect Evades); 21 for the 25th, Juggle Combos */ lx = SRX(40), bx = SRX(268), bwMax = SRX(170), vx = SRX(600);
+    const int y0 = 162, rh = 20,  /* human 2026-12-07: 28 sources fit (the card grew by SR_AP_H); human 2026-12-04: 20 for 27 sources (Last-Second Dodges, Perfect Evades); 21 for the 25th, Juggle Combos */ lx = SRX(40), bx = SRX(268), bwMax = SRX(170), vx = SRX(600);
     for (int i = 0; i < n; ++i) {
         const int c = ord[i], y = SRX(y0 + i * rh); const float v = r->n.earned[c] > 0.f ? r->n.earned[c] : 0.f; const int on = v >= 0.5f;
         SrText(ref, px, W, H, sm_pc_name[c], lx, y, SRX(16), FW_NORMAL, 0, 0, on ? SR_LABEL : 0x6A6E74u);
@@ -377,8 +389,8 @@ static void SrComposeBreakdown(HDC ref, uint32_t* px, const SrGeo* g, const SrRe
         snprintf(b, sizeof b, "%s  -%.0f", sm_pl_name[i], v);
         SrText(ref, px, W, H, b, W * (2 * i + 1) / (2 * SM_PL_N), SRX(ly + 32), SRX(17), FW_BOLD, 0, 1, v >= 0.5f ? 0xE08A7Au : 0x6A6E74u);
     }
-    SrFill(px, W, H, SRX(40), SRX(650 + (SR_STAT_ROWS - 8) * 28), W - SRX(80), 1, 0xA89A6Cu, 90);
-    SrText(ref, px, W, H, "D-pad / arrows: back to the rank     A / Enter: close", W / 2, SRX(658 + (SR_STAT_ROWS - 8) * 28), SRX(15), FW_NORMAL, 1, 1, 0x8A8F96u);
+    SrFill(px, W, H, SRX(40), SRX(650 + (SR_STAT_ROWS - 8) * 28 + SR_AP_H), W - SRX(80), 1, 0xA89A6Cu, 90);
+    SrText(ref, px, W, H, "D-pad / arrows: back to the rank     A / Enter: close", W / 2, SRX(658 + (SR_STAT_ROWS - 8) * 28 + SR_AP_H), SRX(15), FW_NORMAL, 1, 1, 0x8A8F96u);
 #undef SRX
 }
 // One card frame: the grade letter on its own transparent layer (the meter's rank-up motions tint / clear rects around the letter and

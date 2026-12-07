@@ -156,10 +156,10 @@
 // extra to SM_PC_VERS; losses to SM_PL_* (drain, hits taken, repetition). The hit path splits a hit into its base, the startup / slow-move
 // extra and the counter bonus.
 enum { SM_PC_HIT, SM_PC_STARTUP, SM_PC_COUNTER, SM_PC_BLOCK, SM_PC_DODGE, SM_PC_DEFLECT, SM_PC_DISPLACE, SM_PC_KI, SM_PC_MA, SM_PC_NIN,
-       SM_PC_SOUL, SM_PC_GS, SM_PC_SWAP, SM_PC_STYLE, SM_PC_BURST, SM_PC_COMBO, SM_PC_VARIETY, SM_PC_FLUX, SM_PC_GRAPPLE, SM_PC_BLOCKCTR, SM_PC_PURIFY, SM_PC_JUMP, SM_PC_GAP, SM_PC_JUGGLE, SM_PC_LASTSEC, SM_PC_EVADE, SM_PC_VERS, SM_PC_N };  // SM_PC_LASTSEC / SM_PC_EVADE: human 2026-12-04 (Last-Second Dodge!, Perfect Evade!)  // SM_PC_JUGGLE: human 2026-12-04 (Juggle Combo! extra)  // SM_PC_JUMP / SM_PC_GAP: human 2026-11-29 (Jump Dodges were booked to Dodges; Gap Closer! extra)
+       SM_PC_SOUL, SM_PC_GS, SM_PC_SWAP, SM_PC_STYLE, SM_PC_BURST, SM_PC_COMBO, SM_PC_VARIETY, SM_PC_FLUX, SM_PC_GRAPPLE, SM_PC_BLOCKCTR, SM_PC_PURIFY, SM_PC_JUMP, SM_PC_GAP, SM_PC_JUGGLE, SM_PC_LASTSEC, SM_PC_EVADE, SM_PC_AP, SM_PC_VERS, SM_PC_N };  // SM_PC_AP: human 2026-12-07 (Arts Proficiency chain multiplier extra)  // SM_PC_LASTSEC / SM_PC_EVADE: human 2026-12-04 (Last-Second Dodge!, Perfect Evade!)  // SM_PC_JUGGLE: human 2026-12-04 (Juggle Combo! extra)  // SM_PC_JUMP / SM_PC_GAP: human 2026-11-29 (Jump Dodges were booked to Dodges; Gap Closer! extra)
 static const char* const sm_pc_name[SM_PC_N] = {"Hits", "Slow / Startup Bonus", "Counters", "Blocked Hits", "I-Frame Dodges", "Deflects", "Displacements",
        "Ki Pulses", "Martial Arts", "Ninjutsu", "Soul Cores", "Guardian Spirit", "Weapon Switches", "Style Switches", "Burst Breaks",
-       "Combo Milestones", "Variety Milestones", "Flux", "Grapples", "Block Counters", "Realms Purified", "Jump Dodges", "Gap Closers", "Juggle Combos", "Last-Second Dodges", "Perfect Evades", "Versatility Bonus"};
+       "Combo Milestones", "Variety Milestones", "Flux", "Grapples", "Block Counters", "Realms Purified", "Jump Dodges", "Gap Closers", "Juggle Combos", "Last-Second Dodges", "Perfect Evades", "Arts Proficiency Bonus", "Versatility Bonus"};
 enum { SM_PL_NONE = -1, SM_PL_DRAIN, SM_PL_DAMAGE, SM_PL_LOOP, SM_PL_N };
 static const char* const sm_pl_name[SM_PL_N] = {"Meter Drain", "Hits Taken", "Repetition"};
 // pseudo move ids for non-hit moves (variety set only; real act ids are small)
@@ -296,6 +296,9 @@ typedef struct {
     uint32_t varBonuses; int varMile; float varLastPts, varPts; float versPts;  // variety milestones paid / the last one (distinct moves, bonus) / all bonus points
     float drB[SM_DRB_N]; int64_t drBi[SM_DRB_N]; float drPeak;  // human 2026-12-06: drain since the last gain (100 ms buckets) / the meter held at that gain (SmBlkCtrRefund)
     float bcRefunded;       // human 2026-12-06: drain points a Block Counter! gave back (log)
+    int apPct10;            // human 2026-12-07: set by the glue each tick: Arts Proficiency chain multiplier, tenths of a % (1.5 % per full 10 s of the current AP chain; 0 = AP off)
+    float apPts;            // ... points it added
+    uint32_t apLongestMs, apTotalMs;  // ... set by the glue each tick: this run's longest AP chain / all AP time (game ms; the tracker restarts them at a fight start / death / load)
 } SmState;
 
 static inline void SmCfgDefaults(SmCfg* c) {
@@ -416,6 +419,7 @@ static inline float SmAdd(SmState* s, const SmCfg* c, float pts, int cat) {
     const int vp = SmVersPct(s, c);
     if (vp > 0) { const float x = pts * (float)vp / 100.f; pts += x; s->versPts += x; s->earned[SM_PC_VERS] += x; }
     if (s->defPctNow > 0) { const float x = pts * (float)s->defPctNow / 100.f; pts += x; s->defPts += x; s->earned[SM_PC_VERS] += x; }  // human 2026-11-28
+    if (s->apPct10 > 0) { const float x = pts * (float)s->apPct10 / 1000.f; pts += x; s->apPts += x; s->earned[SM_PC_AP] += x; }  // human 2026-12-07: Arts Proficiency chain (every gain while AP runs)
     SmRaise(s, c, pts);
     SmDrClear(s); s->drPeak = SmHeld(s, c);  // human 2026-12-06: a gain starts a new drain stretch (SmBlkCtrRefund)
     return pts;

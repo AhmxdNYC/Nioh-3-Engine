@@ -86,6 +86,7 @@ static const GrDef k_grdefs[] = {
     {0x34E3B8, GRV_CODE, "48 83 EC 28 44 8B 49 74 4C 8B C1 45", 0, 0x0, 0, 0, 0, ""},  // extra_weapons_game.h
     {0x34EDF8, GRV_CODE, "48 89 5C 24 08 57 48 83 EC 20 40 8A FA 8B D9 E8 ?? ?? ?? ??", 0, 0x0, 0, 0, 0, ""},  // soul_core_swap_game.h
     {0x356018, GRV_CODE, "40 53 48 83 EC 30 48 8B D9 E8 ?? ?? ?? ?? 48 8D 93 20 01 00", 0, 0x0, 0, 0, 0, ""},  // training.c
+    {0x357818, GRV_CODE, "48 8B 89 A0 03 00 00 48 85 C9 74 0C 48 81 C1 00 33 00 00 E9 18 93 F2 FF 33 C0 C3", 0, 0x0, 0, 0, 0, ""},  // ap_info_game.h
     {0x358528, GRV_CODE, "48 8B 81 E8 00 00 00 48 85 C0 74 03 8B 00 C3 B8 FF FF 00 00", 0, 0x0, 0, 0, 0, ""},  // frame_probe_game.h, training.c
     {0x35BC68, GRV_CODE, "48 8B C4 48 89 58 08 48 89 70 18 48 89 78 20 89 50 10 55 41 54 41 55 41 56 41 57 48 8D 68 A9 48 81 EC B0 00", 0, 0x0, 0, 0, 0, ""},  // move_toggle.h
     {0x35EF04, GRV_CODE, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 30 48 8B FA 48 8B D9 BE FF FF 00 00 48 85", 0, 0x0, 0, 0, 0, ""},  // move_toggle.h
@@ -157,7 +158,7 @@ static const GrDef k_grdefs[] = {
     {0x66BBF4, GRV_CODE, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 56 41 57 48 83 EC 20 4C 8B F2 48 8B F1 48 8B 11 48 85 D2", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x66C188, GRV_CODE, "48 89 5C 24 08 48 89 74 24 10 57 48 81 EC B0 00 00 00 48 8B 79 08 48 8B DA 4C 8B D9", 0, 0x0, 0, 0, 0, ""},  // boss_vitals_game.h, training.c
     {0x66C330, GRV_CODE, "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 56 48 83 EC 50 48 8B F9 8B F2 48 81 C1 78 01 00", 0, 0x0, 0, 0, 0, ""},  // aggro.h
-    {0x66C4A8, GRV_CODE, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 40 48 8B 01 41 8B D8 0F 29 74 24 30 8B FA", 0, 0x0, 0, 0, 0, ""},  // move_toggle.h, training.c
+    {0x66C4A8, GRV_CODE, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 40 48 8B 01 41 8B D8 0F 29 74 24 30 8B FA", 0, 0x0, 0, 0, 0, ""},  // extra_weapons_game.h, move_toggle.h, training.c
     {0x68210C, GRV_CODE, "48 83 EC 28 48 8B 49 40 48 85 C9 74 0E 48 85 D2 74 09 48 83", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x70275C, GRV_CODE, "48 89 5C 24 08 48 89 6C 24 18 44 88", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x705218, GRV_CODE, "40 53 48 83 EC 20 48 8B D9 48 8B 09 48 85 C9 75 06 48 83 C4 20 5B C3 48 8B 53 08 E8 ?? ?? ?? ?? 48 8B 13 E8 ?? ?? ?? ?? 48 83 23 00 48 83 63 08 00 48 83 63 10 00 EB D9 48 89 5C 24 08 57 48 83 EC 20 48 8B", 0, 0x0, 0, 0, 0, ""},  // training.c
