@@ -25,6 +25,7 @@
 #include <string.h>
 #include <math.h>
 #include "reactions_data_gen.h"
+#include "force_lock.h"   // FrcOwned/FrcClaim - shared priority lock vs squad/pressure/flank (2026-12-07)
 
 // ---- pure logic ------------------------------------------------------------------------------------------------------------
 enum { RX_ST_FREE = 0, RX_ST_TAIL = 1, RX_ST_BUSY = 2, RX_ST_REACT = 3 };
@@ -49,7 +50,9 @@ static const char* RxTriggerName(int bit) {
     return bit == RX_T_HEAL ? "heal" : bit == RX_T_TALISMAN ? "talisman" : bit == RX_T_ITEM ? "item" : bit == RX_T_NINJUTSU ? "ninjutsu"
          : bit == RX_T_SWITCH ? "weapon switch" : bit == RX_T_BOW ? "bow aim" : bit == RX_T_SPIRIT ? "guardian spirit skill" : "?";
 }
+static int g_pr_bonus;   // combo pressure (pressure.h): percentage points added to every punish / squad-rule chance while an enemy near you is 'hot' (0 = off)
 static int RxChance(int engaged, int solo, int duo, int group) { return engaged <= 1 ? solo : engaged == 2 ? duo : group; }
+static int RxBonus(int ch) { ch += g_pr_bonus; return ch > 100 ? 100 : ch; }
 
 static uint32_t RxRand(uint32_t* s) { uint32_t x = *s ? *s : 0x9E3779B9u; x ^= x << 13; x ^= x >> 17; x ^= x << 5; return *s = x; }
 
@@ -414,9 +417,14 @@ static int RxFire(uint64_t c, int d, int st, DWORD now, const char* why) {
         if (g_rx_log && g_rx_nlog++ < 2000) Log("REACT %s: enemy %p at %d cm, no move (%s, file %08X)", why, (void*)c, d, how == RX_MV_FAR ? "too far, nothing learned for this distance" : how == RX_MV_NOFILE ? "move file not found" : "no pool pokes", f >= 0 ? kRxFileKey[f] : 0);
         return 0;
     }
+    if (FrcOwned(c, FRC_PRI_PUNISH, now)) {
+        if (g_rx_log && g_rx_nlog++ < 2000) Log("REACT %s: enemy %p at %d cm, skipped (deflect already owns this enemy)", why, (void*)c, d);
+        return 0;
+    }
     int ok = 1;
     MV_PREFORCE(ctrl);
     __try { MV_FORCE(ctrl, id); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; InterlockedIncrement(&g_rx_n_fault); }
+    if (ok) FrcClaim(c, FRC_PRI_PUNISH, now);
     const int s = RxSlot(c, now); g_rx_chr[s].lastFire = now ? now : 1; g_rx_last_squad = now ? now : 1;
     if (ok) { InterlockedIncrement(&g_rx_n_fire); InterlockedIncrement(how == RX_MV_LEARNED ? &g_rx_n_learned : &g_rx_n_close); }
     if (g_rx_log && g_rx_nlog++ < 2000)
@@ -443,7 +451,7 @@ static void RxTick(void) {
             InterlockedIncrement(&g_rx_n_open);
             if (g_rx_last_squad && now - g_rx_last_squad < (DWORD)g_rx_scd) InterlockedIncrement(&g_rx_n_squad);
             else {
-                const int n = RxEngaged(pl), ch = RxChance(n, g_rx_solo, g_rx_duo, g_rx_group);
+                const int n = RxEngaged(pl), ch = RxBonus(RxChance(n, g_rx_solo, g_rx_duo, g_rx_group));
                 InterlockedExchange(&g_rx_last_eng, n); InterlockedExchange(&g_rx_last_ch, ch);
                 if ((int)(RxRand(&g_rx_rng) % 100u) >= ch) InterlockedIncrement(&g_rx_n_roll);
                 else { g_rx_pending = now + (DWORD)g_rx_delay; if (!g_rx_pending) g_rx_pending = 1; g_rx_pending_bit = bit; g_rx_deadline = 0; }

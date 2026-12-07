@@ -14,6 +14,15 @@ static int RoFixed(int file) { return file >= 0 && file < RX_NFILES && (kRoData[
 static void RoAssign(int n, const int* file, int* role) {
     int cnt[RO_N] = {0};
     for (int i = 0; i < n; ++i) { int p = RoPrimary(file[i]); role[i] = p ? p : RO_PRESSER; ++cnt[role[i]]; }
+    // ONE Breaker per group (user 2026-12-07; grabs: only one enemy should be the dedicated grabber): a FLEXIBLE enemy that would be a second Breaker takes its secondary role
+    // (Presser when that is none / also Breaker). Fixed-role yokai keep their reviewed role. The fixed Breaker, else the first flexible one, stays. When the Breaker dies the caller
+    // re-runs this on the new set, and the composition fill below hands the role to a flexible enemy whose secondary is Breaker.
+    if (n >= 2) {
+        int keep = -1; for (int i = 0; i < n; ++i) if (role[i] == RO_BREAKER && RoFixed(file[i])) { keep = i; break; }
+        if (keep < 0) for (int i = 0; i < n; ++i) if (role[i] == RO_BREAKER) { keep = i; break; }
+        for (int i = 0; i < n; ++i) if (role[i] == RO_BREAKER && i != keep && !RoFixed(file[i])) {
+            const int sec = RoSecond(file[i]); --cnt[RO_BREAKER]; role[i] = (sec && sec != RO_BREAKER) ? sec : RO_PRESSER; ++cnt[role[i]]; }
+    }
     // Support is NOT capped (user decision 2026-12-03): every Support-role enemy keeps it; its purpose is met by companions (top-ups), not by a quota.
     // composition: a group of 3+ flexible enemies lacks Breaker / Skirmisher / Anchor -> a flexible enemy whose secondary is that role takes it
     // (only from a role held by 2+ enemies, so no role is emptied to fill another)

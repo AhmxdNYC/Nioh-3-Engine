@@ -8,6 +8,7 @@
 static int fails;
 #define CK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); ++fails; } } while (0)
 int main(void) {
+    { if (AdScaleCount(3, 100) != 3 || AdScaleCount(3, 50) != 2 || AdScaleCount(1, 10) != 1 || AdScaleCount(2, 0) != 0 || AdScaleCount(3, 400) != AD_MAXADD || AdScaleCount(0, 100) != 0) { printf("FAIL AdScaleCount\n"); return 1; } }
     // ---- generated table: sorted, unique anchors; every pocket has 1..AD_MAXADD adds inside kAdChar; every anchor resolves to its pocket
     for (int i = 1; i < AD_NANCHORS; ++i) CK(kAdAnchor[i - 1].pid < kAdAnchor[i].pid);
     int bad = 0, maxadd = 0;

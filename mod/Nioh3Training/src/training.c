@@ -599,6 +599,8 @@ static int g_sp_nogauge;  // spawnq: no fake boss bar (autogauge would make ever
 static int g_sp_freeowner;  // spawnq / adds (2026-12-03 20:45): pick an owner WITHOUT a live dynamic actor (PickOwnerEx(1)); CreateDynamic keeps one actor per owner (#153920),
                             // so a second queued spawn with the first one's owner would return the first enemy and spawn nothing. 'spawn' / summon keep PickOwner().
 static float g_sp_at[4]; static int g_sp_abs; static float g_sp_abs_yaw;  // adds.h: absolute spawn position (cm) + facing instead of "dist in front of the camera"
+static int g_sp_hp, g_sp_row = -1;  // elite.h: HP percent (0 = stock) and roster row of the plain spawn being made
+static void ElSpawned(uint32_t h, int hpPct, int row);  // elite.h
 static void (*g_sp_done)(uint32_t handle, uint32_t owner);  // adds.h: told the CreateDynamic result of an absolute spawn (handle 0 = refused)
 static uint64_t ResEntry(uint32_t id) {
     uint64_t key = ((uint64_t (*)(uint64_t, uint32_t))(B + Grva(0x134314)))(0, id);
@@ -612,8 +614,29 @@ static uint64_t ActorByHandle(uint32_t h);
 static uint64_t BiInsertActor(void);  // boss_insert_game.h (#154273 kill ins)
 static uint32_t g_owner_resv;  // #153920: owner of the inserted boss (boss_insert_game.h); skipped while its dynamic actor lives
 // needFree (#153920, boss insert): also skip any owner that already has a live dynamic actor (one CreateDynamic actor per owner, see BiOwnerBusy)
+// 2026-12-05 owner reservation: CreateDynamic builds its actor asynchronously, so a second spawn started within the same few hundred ms still sees the first
+// owner as "free" (no live dynamic actor yet) and gets the SAME owner -> CreateDynamic returns / replaces the first enemy (TF3 2026-12-04: 3 queued, 2 alive,
+// no warning). Every owner handed out to a free-owner spawn is reserved for OWN_RESV_MS; PickOwnerEx(1) skips reserved owners.
+#define OWN_RESV_N 24
+#define OWN_RESV_MS 4000
+static struct { uint32_t id; DWORD t; } g_own_resv[OWN_RESV_N];
+static int OwnerReserved(uint32_t id, DWORD now) {
+    for (int i = 0; i < OWN_RESV_N; ++i) if (g_own_resv[i].id == id && now - g_own_resv[i].t < OWN_RESV_MS) return 1;
+    return 0;
+}
+static void OwnerReserve(uint32_t id) {
+    if (id <= 1) return;
+    const DWORD now = GetTickCount(); int slot = 0; DWORD best = 0;  // reuse this id's slot, else the oldest (an empty slot has age 0xFFFFFFFF)
+    for (int i = 0; i < OWN_RESV_N; ++i) {
+        if (g_own_resv[i].id == id) { slot = i; break; }
+        const DWORD age = g_own_resv[i].id ? now - g_own_resv[i].t : 0xFFFFFFFFu;
+        if (age >= best) { best = age; slot = i; }
+    }
+    g_own_resv[slot].id = id; g_own_resv[slot].t = now;
+}
 static uint32_t PickOwnerEx(int needFree) {  // a registered placement with a live actor (not the player): enemy records first, then any live registered actor; 1 = the player (team fix below keeps the boss hostile)
     if (g_force_owner) return g_force_owner;
+    const DWORD resvNow = GetTickCount();
     uint64_t cm = 0, c0 = 0; Rd64(B + Grva(0x45B9E40), &cm); if (!cm) return 1; Rd64(cm, &c0); if (!c0) return 1;
     uint64_t* reg = *(uint64_t**)(c0 + 0x48); uint64_t arr = reg[0], cnt = reg[1], me = PlayerChar(), any = 0;
     for (uint64_t i = 0; i < cnt; ++i) {
@@ -621,6 +644,7 @@ static uint32_t PickOwnerEx(int needFree) {  // a registered placement with a li
         if (id <= 1 || id >= 0x10000000 || !w || id == g_arena_placement) continue;
         Rd64(w, &live); Rd64(w + 0x18, &rec);
         if (!live || live == me) continue;
+        if (needFree && OwnerReserved(id, resvNow)) continue;
         if ((needFree || (g_owner_resv && id == g_owner_resv)) && BiOwnerBusy(id, g_owner_resv, needFree, ActorByHandle(BI_DYN_HANDLE(id)) != 0)) continue;
         if (rec) return id;
         if (!any) any = id;  // bridge 4506: a live non-enemy registered actor (id 9528 in Rajomon) also gives the boss hostile AI; a dead/unspawned placement is refused (CreateDynamic -> 0)
@@ -972,7 +996,8 @@ static void SpawnTick(void) {
     uint64_t e = ResEntry(g_sp.id);
     DWORD dt = GetTickCount() - g_sp.t0;
     if (!e || !*(uint8_t*)(e + 0x2c8)) {
-        if (dt > 30000) { Log("SPAWN %u: resources not ready after %lu ms, giving up", g_sp.id, dt); g_sp.active = 0; if (g_sp_abs) { g_sp_abs = 0; if (g_sp_done) g_sp_done(0, 0); } }
+        static DWORD s_lastDiag; if (dt / 5000 != s_lastDiag / 5000 || dt < 100) { s_lastDiag = dt; Log("SPAWN %u: waiting %lu ms, resource entry %p flag2c8 %d", g_sp.id, dt, (void*)e, e ? (int)*(uint8_t*)(e + 0x2c8) : -1); }
+        if (dt > 30000) { Log("SPAWN %u: resources not ready after %lu ms, giving up (entry %p)", g_sp.id, dt, (void*)e); g_sp.active = 0; if (g_sp_abs) { g_sp_abs = 0; if (g_sp_done) g_sp_done(0, 0); } }
         return;
     }
     float pos[4]; uint64_t ch = PlayerChar();
@@ -991,6 +1016,7 @@ static void SpawnTick(void) {
         cy = atan2f(-fx, -fz) * 57.2957795f;
     }
     uint32_t owner = g_sp.owner ? g_sp.owner : (g_sp_freeowner && !g_sp.boss) ? PickOwnerEx(1) : PickOwner();
+    if (g_sp_freeowner && !g_sp.boss && !g_sp.owner) OwnerReserve(owner);  // see OwnerReserved: the next spawn must not get the same owner while this actor is still being built
     if (g_sp_freeowner && !g_sp.boss && owner && ActorByHandle(BI_DYN_HANDLE(owner)))
         Log("SPAWNQ WARNING owner %u already has a live dynamic actor (CreateDynamic keeps one actor per owner, #153920): this spawn returns that enemy instead of a new one", owner);
     if (owner <= 1 && g_sp.boss && g_cfg_ownwait > 0 && !g_sp.tOwn) g_sp.tOwn = GetTickCount();
@@ -1006,6 +1032,8 @@ static void SpawnTick(void) {
     g_watch = r != 0; g_watch_id = r; g_watch_t0 = GetTickCount(); g_watch_chr = g_sp.id; g_watch_slot = r ? g_sp.slot : -1; g_watch_session = r && g_tr.active && g_sp.boss && g_sp.slot < 0;
     Log("SPAWN %u: resources ready after %lu ms; camyaw %.1f fwd %.2f %.2f; CreateDynamic(owner %u) player %.0f %.0f %.0f -> at %.0f %.0f %.0f yaw %.1f -> 0x%X%s", g_sp.id, dt, cy, dx, dz, owner, pos[0], pos[1], pos[2], p[0], p[1], p[2], face, r, r ? "" : " (refused)");
     if (r && g_autogauge && (g_sp.boss || !g_sp_nogauge)) { FakeGaugeRequest(r, owner); Log("SPAWN %u: boss gauge requested for 0x%X", g_sp.id, r); }  // spawnq: never a boss bar (a regular enemy)
+    if (r && !g_sp.boss && g_sp_hp) ElSpawned(r, g_sp_hp, g_sp_row);  // elite.h: HP scale once the actor exists (a plain spawn has no boss bar, mode or hold)
+    g_sp_hp = 0; g_sp_row = -1;
     if (g_sp_abs && !g_sp.boss) { g_sp_abs = 0; if (g_sp_done) g_sp_done(r, owner); }  // adds.h tracks its own spawns
     // ally #89 / #13167: a Training round boss (retry / Training here) in Idle stance is held from its first frame and handed to Idle stance,
     // as the arena boss is, instead of attacking until its first native idle
@@ -5050,8 +5078,9 @@ static void PhaseTick(void) {
 // ---- spawn queue (2026-12-03, TEST.md / later goons): 'spawnq charId [dist] [angle]' lines are started one at a time, each after the
 // previous one has loaded and appeared (Training spawns one character at a time: g_sp). Uses the plain 'spawn' path (no boss bar).
 enum { SPQ_MAX = 16 };
-static struct { uint32_t id; float dist, ang; } g_spq[SPQ_MAX]; static int g_spq_n; static DWORD g_spq_t;
-static void SpStartPlain(uint32_t id, float dist, float ang) {
+static struct { uint32_t id; float dist, ang; int hp, row; } g_spq[SPQ_MAX]; static int g_spq_n; static DWORD g_spq_t;
+static void SpStartPlain(uint32_t id, float dist, float ang, int hp, int row) {
+    g_sp_hp = hp; g_sp_row = row;
     g_sp.boss = 0; g_sp.tOwn = 0; g_sp.id = id; g_sp.dist = dist; g_sp.owner = 0; g_sp.t0 = GetTickCount(); g_sp_ang = ang; g_sp_nogauge = 1; g_sp_freeowner = 1;
     uint64_t e = ResEntry(g_sp.id);
     if (!e || !*(uint8_t*)(e + 0x2c8)) { ((void (*)(uint32_t, uint32_t, uint32_t))(B + Grva(0x3F9E58)))(g_sp.id, 2, 0); PoolAdd(g_sp.id); }
@@ -5060,13 +5089,27 @@ static void SpStartPlain(uint32_t id, float dist, float ang) {
 }
 static void SpQueueTick(void) {
     if (!g_spq_n || g_sp.active || g_watch || GetTickCount() - g_spq_t < 300) return;
-    const uint32_t id = g_spq[0].id; const float d = g_spq[0].dist, a = g_spq[0].ang;
+    const uint32_t id = g_spq[0].id; const float d = g_spq[0].dist, a = g_spq[0].ang; const int hp = g_spq[0].hp, row = g_spq[0].row;
     memmove(&g_spq[0], &g_spq[1], sizeof g_spq[0] * (size_t)(g_spq_n - 1)); --g_spq_n; g_spq_t = GetTickCount();
-    SpStartPlain(id, d, a);
+    SpStartPlain(id, d, a, hp, row);
 }
 N3T_API int Nioh3Training_GroupAiSet(int what, int value, int persist);
 N3T_API int Nioh3Training_ReactSet(int what, int value, int persist);
 N3T_API int Nioh3Training_SquadSet(int what, int value, int persist);
+N3T_API int Nioh3Training_PlayerLogSet(int on);   // player_log.h (included below)
+static void AdSetLive(int on, int dry, int chance, int count);   // adds.h (included below)
+static uint32_t ElResolveCmd(long long v, int* row);   // elite.h glue below
+static void ElSetLive(int on, int dry, int chance, int hp);   // elite.h
+static void ElSetRules(int pockets, int bases, int bmin, int bmax, int p2, int p3, int p4, int second);   // elite.h
+static void AqCmd(const char* key, int v);   // aggmeter.h
+static void ElSetBase(int pct, int mx, int hold);   // elite.h
+static void DfCmd(const char* key, uint32_t a, uint32_t b, int ms);   // deflect.h
+static void AggrLive(int pct, const char* scope);   // glue below
+static void PrCmd(const char* key, int v);   // pressure.h
+static void GtSet(int ms, int range, int cd);   // squad_rules.h grab test
+static void FkCmd(const char* key, int v);   // flank.h
+static void DaCmd(const char* key, int v);   // deflect_ai.h
+static void DsCmd(const char* key); static void DpCmd(const char* line);   // deflect_snap.h
 static __attribute__((noinline)) void Exec(char* line) {
     char op[32] = {0}; long long a[6] = {0};
     int n = sscanf(line, "%31s %lli %lli %lli %lli %lli %lli", op, &a[0], &a[1], &a[2], &a[3], &a[4], &a[5]);
@@ -5111,7 +5154,32 @@ static __attribute__((noinline)) void Exec(char* line) {
         } else if (!strcmp(op, "spawnq")) {  // spawnq charId [dist cm] [angle deg]: queued plain spawn around the camera direction (TEST.md)
             unsigned id = 0; float d = 400.0f, ang = 0.0f; sscanf(line, "%*s %u %f %f", &id, &d, &ang);
             if (!id || g_spq_n >= SPQ_MAX) { Log("CMD spawnq %u: %s", id, id ? "queue full" : "no char id"); return; }
-            g_spq[g_spq_n].id = id; g_spq[g_spq_n].dist = d; g_spq[g_spq_n].ang = ang; ++g_spq_n; Log("CMD spawnq %u dist %.0f angle %.0f queued (%d)", id, d, ang, g_spq_n);
+            g_spq[g_spq_n].id = id; g_spq[g_spq_n].dist = d; g_spq[g_spq_n].ang = ang; g_spq[g_spq_n].hp = 0; g_spq[g_spq_n].row = -1; ++g_spq_n; Log("CMD spawnq %u dist %.0f angle %.0f queued (%d)", id, d, ang, g_spq_n);
+        } else if (!strcmp(op, "elite")) {   // elite <n|chr> [dist] [angle] [hp%]: a human boss as a plain barless spawn (elite.h)
+            int row = -1; const uint32_t id = ElResolveCmd(a[0], &row); const float d = n >= 3 ? (float)a[1] : 700.0f, ang = n >= 4 ? (float)a[2] : 0.0f; const int hp = n >= 5 ? (int)a[3] : 0;
+            if (!id || g_spq_n >= SPQ_MAX) { Log("CMD elite %lld: %s", a[0], id ? "queue full" : "no such roster row / character id"); return; }
+            g_spq[g_spq_n].id = id; g_spq[g_spq_n].dist = d; g_spq[g_spq_n].ang = ang; g_spq[g_spq_n].hp = hp; g_spq[g_spq_n].row = row; ++g_spq_n;
+            Log("CMD elite chr %u (%s) dist %.0f angle %.0f hp %d%% queued (%d)", id, row >= 0 ? "roster" : "not on the roster", d, ang, hp ? hp : 100, g_spq_n);
+        } else if (!strcmp(op, "ep")) { ElSetRules((int)a[0], n >= 3 ? (int)a[1] : -1, n >= 4 ? (int)a[2] : 0, n >= 5 ? (int)a[3] : 0, n >= 6 ? (int)a[4] : -1, n >= 7 ? (int)a[5] : -1, n >= 8 ? (int)a[6] : -1, n >= 9 ? (int)a[7] : -1);
+        } else if (!strcmp(op, "gt")) { GtSet(n >= 2 ? (int)a[0] : 0, n >= 3 ? (int)a[1] : -1, n >= 4 ? (int)a[2] : -1);   // gt <holdMs|0> [rangeCm] [cdMs]: grab test (squad_rules.h)
+        } else if (!strcmp(op, "eb")) { ElSetBase((int)a[0], n >= 3 ? (int)a[1] : -1, n >= 4 ? (int)a[2] : -1);   // eb <pct> [max] [hold]: base reinforcements + conquest hold
+        } else if (!strcmp(op, "ec")) { ElSetLive((int)a[0], n >= 3 ? (int)a[1] : 1, n >= 4 ? (int)a[2] : -1, n >= 5 ? (int)a[3] : 0);   // ec <on> [dry] [chance] [hp]: camp elites live
+        } else if (!strcmp(op, "df")) {   // df run <guardAct> <deflectAct> <delayMs> | df hold <guardAct> | df off: enemy deflect probe (deflect.h)
+            char dk[16] = "off"; unsigned da = 0, db = 0; int dm = 300; sscanf(line, "%*s %15s %i %i %i", dk, (int*)&da, (int*)&db, &dm); DfCmd(dk, da, db, dm);
+        } else if (!strcmp(op, "ds")) {   // ds on|off: native-deflect memory snapshots (deflect_snap.h)
+            char dsk[16] = "on"; sscanf(line, "%*s %15s", dsk); DsCmd(dsk);
+        } else if (!strcmp(op, "dp")) {   // dp <region> <off> <size> <value> [holdMs] | dp off: poke on forced-raise enemies
+            DpCmd(line);
+        } else if (!strcmp(op, "da")) {   // da <key> <value>: enemy deflect hook (keys on chance lead range cd raise log reset)
+            char dak[24] = "on"; int dav = 0; sscanf(line, "%*s %23s %i", dak, &dav); DaCmd(dak, dav);
+        } else if (!strcmp(op, "am")) {   // am <key> [value]: aggression meter (keys on range win reset report)
+            char amk[24] = "on"; int amv = 0; sscanf(line, "%*s %23s %i", amk, &amv); AqCmd(amk, amv);
+        } else if (!strcmp(op, "fk")) {   // fk <key> <value>: flanking (keys on log move step err min max ring try reset)
+            char fkk[24] = "on"; int fkv = 0; sscanf(line, "%*s %23s %i", fkk, &fkv); FkCmd(fkk, fkv);
+        } else if (!strcmp(op, "pr")) {   // pr <key> <value>: combo pressure live (keys: on boss log hitlog gap start step max decay agg aggmax esc0 esc share cd bpt bcap reach reset)
+            char pk[24] = "on"; int pv = 0; sscanf(line, "%*s %23s %i", pk, &pv); PrCmd(pk, pv);
+        } else if (!strcmp(op, "aggr")) {   // aggr <pct> [boss|all]: act-set recast scale (9BACFC, [BossAI] AttackCooldownPct live); 100 = stock, 60 = attacks come back sooner
+            char sc[16] = "all"; sscanf(line, "%*s %*i %15s", sc); AggrLive((int)a[0], sc);
         } else if (!strcmp(op, "spawnclear")) { Log("CMD spawnclear: %d queued spawns dropped", g_spq_n); g_spq_n = 0;
         } else if (!strcmp(op, "ga") || !strcmp(op, "rx") || !strcmp(op, "sq")) {  // ga|rx|sq what value: live setting for a test, NOT saved to the ini
             const int w = (int)a[0], v = (int)a[1];
@@ -5119,7 +5187,7 @@ static __attribute__((noinline)) void Exec(char* line) {
             Log("CMD %s %d %d -> %d", op, w, v, r);
         } else if (!strcmp(op, "spawn")) {
             if (g_sp.active) { Log("CMD spawn: previous spawn %u still loading", g_sp.id); return; }
-            g_sp.boss = 0; g_sp.tOwn = 0; g_sp.id = (uint32_t)a[0]; g_sp.dist = n >= 3 ? (float)a[1] : 400.0f; g_sp.owner = n >= 4 ? (uint32_t)a[2] : 0; g_sp.t0 = GetTickCount(); g_sp_ang = 0; g_sp_nogauge = 0; g_sp_freeowner = 0; g_sp_abs = 0;
+            g_sp_hp = 0; g_sp_row = -1; g_sp.boss = 0; g_sp.tOwn = 0; g_sp.id = (uint32_t)a[0]; g_sp.dist = n >= 3 ? (float)a[1] : 400.0f; g_sp.owner = n >= 4 ? (uint32_t)a[2] : 0; g_sp.t0 = GetTickCount(); g_sp_ang = 0; g_sp_nogauge = 0; g_sp_freeowner = 0; g_sp_abs = 0;
             uint64_t e = ResEntry(g_sp.id);
             if (!e || !*(uint8_t*)(e + 0x2c8)) { ((void (*)(uint32_t, uint32_t, uint32_t))(B + Grva(0x3F9E58)))(g_sp.id, 2, 0); PoolAdd(g_sp.id); }
             Log("CMD spawn %u dist %.0f: %s", g_sp.id, g_sp.dist, e && *(uint8_t*)(e + 0x2c8) ? "resources already loaded" : "Load::Character requested");
@@ -5185,6 +5253,12 @@ static __attribute__((noinline)) void Exec(char* line) {
         } else if (!strcmp(op, "recover")) { PlayerRecoverFull();
         } else if (!strcmp(op, "campscan")) {   // campscan [radiusM]: snapshot of registered live enemies around you (log only)
             if (n >= 2 && a[0] >= 5) g_cp_radius = (float)a[0] * 100.0f; CampScan("command");
+        } else if (!strcmp(op, "mark")) {  // mark <id>: writes a MARK line so the test kit (Nioh3_Test_v1.ct) can cut the log per scenario
+            Log("MARK %s", line + 4 + (line[4] == ' '));
+        } else if (!strcmp(op, "plog")) {  // plog <0|1>: Player log ([Record] PlayerLog + PlayerClock) on / off, like the menu row; this one saves to the ini
+            Log("CMD plog %d -> %d", (int)a[0], Nioh3Training_PlayerLogSet((int)a[0]));
+        } else if (!strcmp(op, "ad")) {  // ad <0|1> [dry 0|1]: live CompositionAdds / AddsDryRun for a test (not saved; default dry 1)
+            AdSetLive((int)a[0], n >= 3 ? (int)a[1] : 1, n >= 4 ? (int)a[2] : -1, n >= 5 ? (int)a[3] : -1);   // ad <on> [dry] [chance%] [count%]
         } else if (!strcmp(op, "campwatch")) {  // campwatch <0|1> [radiusM]: log placements appearing / disappearing near you every 500 ms
             g_cp_watch = (int)a[0]; if (n >= 3 && a[1] >= 5) g_cp_radius = (float)a[1] * 100.0f; g_cp_nseen = 0;
             Log("CMD campwatch %d radius %.0f m", g_cp_watch, g_cp_radius / 100.0f);
@@ -5548,8 +5622,25 @@ static void AgDrillFace(uint64_t a);  // aggro.h, user #14147: Stand still + agg
 #include "reactions.h"  // [Reactions]: enemies punish openings (heal, items, ninjutsu, weapon switch, bow aim); port of CE Nioh3_Reactions_v7
 #include "observe.h"     // [Observe]: logging-only enemy move / travel / make-up statistics (TODO 1.12)
 #include "encounter_cfg.h"   // [Encounter] / [Roles] Lean* / [Spawns]: config + pure helpers only (DESIGN 8.8-8.11, TODO 3.18 / 3.19 / 1.17 / 5.6)
+#include "ki_regen.h"   // [KiRegen]: regen-rate buff for ALL human enemies (bosses + our elites included); user 2026-12-05 22:31, simplified 2026-12-07
 #include "squad_rules.h"  // [SquadRules]: DESIGN 10.4 tag-team rules (hold / forced moves), every rule off by default
+static volatile LONG g_pst_atk_ok;  // defined below with the HP damage hook (tentative definition: pressure.h needs it)
+#include "pressure.h"   // [Pressure] combo pressure: heat per enemy from your hit strings -> faster, steps out, higher punish chances (default OFF)
+#include "aggmeter.h"  // [AggMeter] objective aggression numbers per window (coverage, gaps, attack starts, idle shares); log only, console `am`
+#include "flank.h"      // [Flank] enemies spread around the player and close in (default OFF, experimental; MoveId 0 = log only)
+#include "deflect_snap.h" // native deflect flag probe (ds / dp)
+#include "deflect_ai.h" // [Deflect] enemy deflect hook: force the enemy's guard RAISE just before the player's hit lands (default OFF)
+#include "deflect.h"    // [Deflect] probe: force one enemy through guard 2061 -> 116x (the player's deflect chain) and log what it does (df run/hold/off)
+#include "elite.h"   // [Spawns] EliteCamps (default 0) / EliteDryRun (1) + commands elite / ec: human bosses as barless elite spawns (DESIGN 9)
 #include "adds.h"   // [Spawns] CompositionAdds (default 0) + AddsDryRun (default 1): adds next to small yokai pockets (TODO 1.17, DESIGN 8.8)
+static uint32_t ElResolveCmd(long long v, int* row) { return ElResolve(v, ElRnd(), g_el_set, row); }   // command `elite`: roster row / random / raw character id
+// command `aggr <pct> [boss|all]`: the [BossAI] AttackCooldownPct act-set recast scale, live (boss_ai_cd.h AcdInstall installs the 9BACFC hook on the first non-100 value).
+// Shorter recast = the same attack pattern can be picked again sooner. The countdown side of the attack rate is `ga 11..13` (AggressionAll / Human / Yokai).
+static void AggrLive(int pct, const char* scope) {
+    const int sc = AcdScopeParse(scope);
+    const int ok = AcdInstall(pct, sc);
+    Log("CMD aggr %d%% scope %s -> hook %s", AcdClampPct(pct), sc == ACD_SCOPE_ALL ? "all" : "boss", ok ? "on" : (AcdClampPct(pct) == 100 ? "off (100 = stock)" : "unavailable"));
+}
 static int IhIdleStance(void) { return InterlockedCompareExchange(&g_ih_idle_stance, 0, 0) != 0; }
 static int TrActive(void) { return g_tr.active; }
 static int SlotIdleDefault(void) { return g_tr.active && g_tr.practice; }
@@ -5999,6 +6090,7 @@ static __attribute__((noinline)) uint64_t NfHpDamage(uint64_t hp, int dmg, uint8
     }
     FmIfHpLog(hp, rawDmg, scaledDmg, dmg, hit);
     SmHpEvent(hp, rawDmg, hit);
+    __try { PrOnHit(hp, rawDmg, hit); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // [Pressure]
     return ((uint64_t (*)(uint64_t, int, uint8_t, uint8_t))(B + Grva(0x787268)))(hp, dmg, keep, p4);
 }
 static __attribute__((noinline)) void NfHpRow(uint64_t w, uint64_t row, uint64_t snap, float ratio, float x5) {  // 1D220B5: boss HP row widget 235F92C(w, row, HP snapshot copy, ...)
@@ -6882,10 +6974,17 @@ static __attribute__((noinline)) uint64_t h_pump(uint64_t c, uint64_t d, uint64_
     __try { GaTypeTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedIncrement(&g_ga_n_fault); }  // [GroupAI] enemy types (LeaveAlone, per-type aggression)
     __try { RxTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedIncrement(&g_rx_n_fault); g_rx_pending = 0; }  // [Reactions]
     __try { SqTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedIncrement(&g_sq_n_fault); }  // [SquadRules]
+    __try { AqTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_aq_on = 0; Log("AGG tick exception: off"); }
+    __try { FkTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_fk_on = 0; Log("FLANK tick exception: off"); }
+    __try { DaTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_da_on = 0; Log("DEFLECT ai tick exception: off"); }
+    __try { DfTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_df.stage = 0; Log("DEFLECT tick exception: off"); }
+    __try { PrTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_pr_on = 0; g_pr_bonus = 0; Log("PRESSURE tick exception: off"); }  // [Pressure]
     __try { CampWatchTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_cp_watch = 0; }
     __try { ObsTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_obs_enable = 0; Log("OBSERVE tick exception %08lX - off", GetExceptionCode()); }  // [Observe]
     __try { SpQueueTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SPAWNQ tick exception %08lX", GetExceptionCode()); g_spq_n = 0; }
+    __try { ElTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_el_camps = 0; g_elq_n = 0; g_sp_abs = 0; g_sp_done = AdDone; Log("ELITE tick exception %08lX - off", GetExceptionCode()); }
     __try { AdTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_ec_adds = 0; g_adq_n = 0; g_sp_abs = 0; Log("ADDS tick exception %08lX - off", GetExceptionCode()); }  // [Spawns] CompositionAdds
+    __try { KrTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedIncrement(&g_kr_n_fault); Log("KIREGEN tick exception %08lX", GetExceptionCode()); }  // [KiRegen]
     return o_pump(c, d, r8, r9);
 }
 
@@ -6949,7 +7048,10 @@ static DWORD WINAPI Worker(LPVOID x) {
         RxLoadIni(ini);  // [Reactions] opening punishes (off unless Enable = 1; no hook, runs in the pump)
         ObsLoadIni(ini);  // [Observe] logging only (off unless Enable = 1)
         EcLoadIni(ini);  // [Encounter] [Roles] (used by squad rules: fight membership, role lean) [Spawns]
-        AdLoadIni(ini);  // [Spawns] CompositionAdds / AddsDryRun: composition adds (off by default; dry run logs only)
+        AdLoadIni(ini); ElLoadIni(ini);  // [Spawns] CompositionAdds / AddsDryRun: composition adds (off by default; dry run logs only)
+        KrLoadIni(ini);  // [KiRegen] regen-rate buff for all human enemies, bosses included (on by default, user 2026-12-05 22:31 / simplified 2026-12-07)
+        FrcLoadIni(ini);  // [ForceLock] shared per-enemy priority lock: deflect > punish > squad > pressure > flank (2026-12-07)
+        FkLoadIni(ini); PrLoadIni(ini); DaLoadIni(ini);  // [Pressure] combo pressure (off unless Enable = 1)
         SqLoadIni(ini);  // [SquadRules] tag-team rules (off unless Enable = 1; HOLD needs [GroupAI] Enable = 1)
         { HANDLE t = CreateThread(0, 0, FzKeyThread, 0, 0, 0); if (t) CloseHandle(t); }
         g_cfg_aware = GetPrivateProfileIntA("Summon", "AwareFlag", 1, ini); g_cfg_aware_ms = GetPrivateProfileIntA("Summon", "AwareDelayMs", 400, ini);

@@ -6,6 +6,7 @@
 // Levers: FORCE (one of the enemy's own moves, chosen per bucket and distance) and HOLD (group_ai.h: no new attack starts for N ms;
 // needs [GroupAI] Enable = 1 because it lives in GroupAI's hooks). Anti-turtle also lowers GroupAI's cap by 1 while you turtle.
 //
+// REMOVED 2026-12-05 (user rule: no rule may hold an attack back): 10, 11, 25, 32, 35, 42 and the anti-turtle cap -1. Their keys stay for ABI.
 //  #  key            trigger (what the player / squad does)                         who / lever
 //  9  WhiffPunish    you are in the recovery of one of your heavy attacks           nearest free enemy: quick poke
 // 10  BowSpacing     you aim a bow / gun                                            everyone but the nearest enemy: HOLD
@@ -25,7 +26,7 @@
 // 39  TunnelVision   you hit the same enemy TunnelHits times in a row              a waiting enemy (side / back first): attack
 // 41  ChaseLane      you back away (distance to the nearest enemy rising)          one free enemy: its longest learned move
 // 49  HealGrab       a Mermaid under 40% HP is in grab range                        the Mermaid: grab (it heals)
-// 42  FlankFair     an enemy stands behind you (> FlankDeg off your facing) while another is on you  the rear one: HOLD FlankHoldMs
+// 42  FlankFair     REMOVED 2026-12-05 (was: rear enemies HOLD). Enemies out of view are exactly as aggressive as the ones in front.
 // 15b HeavyFeint    a heavy enemy is in its wind-up (8 f in, 10 f before the hit) and you start a dodge / attack  that enemy: CANCEL (forced dodge / stance step / feint move of its file, 38 files; >= 15 s per enemy)
 // 2   DontEatCharge you start a heavy whose first hit is >= 70 f   nearest free enemy: quick poke before it lands
 // 16  BreakTheLoop  the same attack of yours 3 times in a row   nearest free enemy: steps out (dodge / stance step of its file)
@@ -50,6 +51,7 @@
 #include "squad_rules_data_gen.h"
 #include "cancel_data_gen.h"   // rule 15b: per move file the quiet moves (dodge / stance step / feint) an enemy can be forced into
 #include "encounter_cfg.h"   // live fight membership (EcFight, TODO 3.19) + role lean (EcHonour, TODO 3.18; DESIGN 8.9 / 8.10)
+#include "force_lock.h"      // FrcOwned/FrcClaim - shared priority lock vs deflect/punish/pressure/flank (2026-12-07)
 
 // ---- pure logic --------------------------------------------------------------------------------------------------------------
 enum { SQ_MK_NONE = 0, SQ_MK_GUARD = 1, SQ_MK_DODGE = 2 };
@@ -132,10 +134,20 @@ static int SqIsBehind(float px, float pz, float fx, float fz, float ex, float ez
     return SqAngle(fx, fz, ex - px, ez - pz) >= minDeg;
 }
 // 15b heavy feint: pick the cancel move for move file f (index into kRxFileKey); 0 = this file has none. rnd = any random number.
+// 2026-12-07 (TB6 crash): forcing a cancel specifically into move id 0x61EE crashed the game (ACCESS_VIOLATION, null-
+// pointer read, exact timestamp match to SQUAD R23 TagOut forcing it) while five OTHER ids forced via the same rule in
+// the same window did not. 0x61EE appears as a cancel candidate in several files in the generated table (it's not file-
+// specific as far as the evidence shows), and every rule that forces a cancel goes through this one picker, so the
+// exclusion lives here rather than in one rule - skip it and re-roll within the same file's pool; if the whole pool is
+// just that one id, return 0 (no cancel this time) rather than force the one id known to crash.
 static uint32_t SqCancelPick(int f, uint32_t rnd) {
     if (f < 0 || f >= RX_NFILES) return 0;
     const int n = kCnOff[f + 1] - kCnOff[f]; if (n <= 0) return 0;
-    return kCn[kCnOff[f] + (int)(rnd % (uint32_t)n)];
+    for (int tries = 0; tries < n; ++tries) {
+        const uint32_t id = kCn[kCnOff[f] + (int)((rnd + (uint32_t)tries) % (uint32_t)n)];
+        if (id != 0x61EEu) return id;
+    }
+    return 0;   // every candidate in this file's pool is 0x61EE: no safe cancel available, skip forcing one
 }
 // the wind-up window of a heavy move at frame fr: at least 8 frames in, at least 10 frames before the first hit (the cancel must be readable)
 static int SqInWindup(float fr, int firstHit) { return firstHit >= 60 && fr >= 8.0f && fr <= (float)(firstHit - 10); }
@@ -163,13 +175,18 @@ static uint64_t g_sq_last[SQ_RN];
 static int SqRoll(int r, uint64_t now, uint32_t* rng) {
     if (!g_sq_on[r]) return 0;
     if (g_sq_last[r] && g_sq_cd[r] && now - g_sq_last[r] < (uint64_t)g_sq_cd[r]) return 0;
-    return (int)(RxRand(rng) % 100u) < g_sq_ch[r];
+    return (int)(RxRand(rng) % 100u) < RxBonus(g_sq_ch[r]);
 }
 
 #ifndef RX_PURE_ONLY
 // ---- game side ---------------------------------------------------------------------------------------------------------------
 static int g_sq_enable = 0, g_sq_log = 0, g_sq_react = 300, g_sq_turtle = 1500, g_sq_crithp = 25, g_sq_tunnel = 5, g_sq_kite = 3000,
            g_sq_lanegap = 600, g_sq_rush2 = 20, g_sq_flank = 100, g_sq_flankms = 600;
+// ---- GRAB TEST (2026-12-07, console "gt <holdMs> [rangeCm] [cdMs]", 0 = off): after the player has held guard for holdMs the NEAREST free enemy within rangeCm tries its FASTEST grab
+// from the grab table (lowest first-hit frame; catches/throws with no timing are used only when nothing else exists). Ignores the 250 cm window, the "seen it itself" rule and the role / chance
+// rolls, so every sampled type can be checked. Logs GRABTEST lines (choice, then the enemy's act and distance at +250 / +1000 / +2200 ms).
+static int g_gt_ms, g_gt_range = 500, g_gt_cd = 4000; static uint64_t g_gt_last; static struct { uint64_t chr, t0; int step; uint32_t id; } g_gt_f;
+static void GtSet(int ms, int range, int cd) { g_gt_ms = ms < 0 ? 0 : ms; if (range > 0) g_gt_range = range; if (cd >= 0) g_gt_cd = cd; g_gt_last = 0; memset(&g_gt_f, 0, sizeof g_gt_f); Log("CMD gt: grab test %s, hold %d ms, range %d cm, cooldown %d ms (needs sq 0 1)", g_gt_ms ? "ON" : "off", g_gt_ms, g_gt_range, g_gt_cd); }
 static volatile LONG g_sq_ready, g_sq_n_hold, g_sq_n_force, g_sq_n_nomove, g_sq_n_fault;
 static uint32_t g_sq_rng, g_sq_rolesig; static int g_sq_nroles;   // roles: signature of the living set, log lines written
 static int g_sq_nlog;
@@ -230,9 +247,20 @@ static void SqHold(uint64_t c, int ms, uint64_t now, int r) {
     SqLogf("R%d hold enemy %p for %d ms", kSqRuleNo[r], (void*)c, ms);
 }
 // bucket -1 = quick poke (reactions' choice), -2 = a learned move for this distance, else SQ_B_*
+// ---- GRAB CAP (user 2026-12-07): only [GroupAI] GrabCap (default 1) enemies may be in a grab at the same time. Counts enemies whose current act is one of their own grab-table ids,
+// plus a 2.5 s claim after a grab WE forced (its catch phase may not be in the table). Applies to every grab the mod forces and to the cap-exempt native grabs; a native grab that the
+// game picks inside the normal attacker cap cannot be told apart from a swing at that point and is not stopped.
+static uint64_t g_gr_until;
+static int SqGrabActive(void) {
+    const uint64_t now = GetTickCount64(); int n = 0;
+    for (int i = 0; i < SQ_SLOTS; ++i) { const SqEnemy* e = &g_sq_e[i]; if (e->chr && e->alive && now - e->seenT < 400 && e->file >= 0 && SqFind(SQ_B_GRAB, e->file, e->id)) ++n; }
+    if (!n && g_gr_until && now < g_gr_until) n = 1;
+    return n;
+}
 static int SqForce(uint64_t c, int bucket, int r, uint64_t now) {
     const DWORD now32 = (DWORD)now;
     if (!SqFree(c, now32)) return 0;
+    if (bucket == SQ_B_GRAB && g_ga_grabcap > 0 && SqGrabActive() >= g_ga_grabcap) { SqLogf("R%d enemy %p: grab refused (grab cap %d: another enemy is already grabbing)", kSqRuleNo[r], (void*)c, g_ga_grabcap); return 0; }
     if (g_sq_last_force && now - g_sq_last_force < (uint64_t)g_sq_lanegap) return 0;   // one forced move at a time across all rules
     const uint64_t ctrl = RxCtrl(c), row = RxRow(ctrl); if (!ctrl || !row) return 0;
     const int f = RxFileOf(c, row, now32), d = RxDist(c, g_sq_p.chr); int why = 0;
@@ -242,12 +270,14 @@ static int SqForce(uint64_t c, int bucket, int r, uint64_t now) {
                 : SqChoose(&g_rx_lt, bucket, f, d, g_rx_reach, g_rx_tol, &e->seen, &g_sq_rng);
     if (!id && bucket == -2 && d <= g_rx_reach) id = RxChooseMove(&g_rx_lt, f, d, g_rx_reach, g_rx_tol, &g_sq_rng, &why);
     if (!id) { InterlockedIncrement(&g_sq_n_nomove); SqLogf("R%d enemy %p at %d cm: no fitting move (bucket %d, file %08X)", kSqRuleNo[r], (void*)c, d, bucket, f >= 0 ? kRxFileKey[f] : 0); return 0; }
+    if (FrcOwned(c, FRC_PRI_SQUAD, now32)) { SqLogf("R%d enemy %p at %d cm: skipped (deflect/punish already owns this enemy)", kSqRuleNo[r], (void*)c, d); return 0; }
     int ok = 1;
     MV_PREFORCE(ctrl);
     __try { MV_FORCE(ctrl, id); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; InterlockedIncrement(&g_sq_n_fault); }
+    if (ok) FrcClaim(c, FRC_PRI_SQUAD, now32);
     const int s = RxSlot(c, now32); g_rx_chr[s].lastFire = now32 ? now32 : 1;
     g_sq_last_force = now; g_sq_last[r] = now;
-    if (ok) { InterlockedIncrement(&g_sq_n_force); InterlockedIncrement(&g_sq_n_fire[r]); }
+    if (ok) { InterlockedIncrement(&g_sq_n_force); InterlockedIncrement(&g_sq_n_fire[r]); if (bucket == SQ_B_GRAB) g_gr_until = now + 2500; }
     SqLogf("R%d %s: enemy %p at %d cm forced 0x%X (bucket %d) from file %08X%s", kSqRuleNo[r], kSqKey[r], (void*)c, d, id, bucket, f >= 0 ? kRxFileKey[f] : 0, ok ? "" : " FAULTED");
     return ok;
 }
@@ -255,8 +285,10 @@ static int SqForce(uint64_t c, int bucket, int r, uint64_t now) {
 static int SqForceId(uint64_t c, uint32_t id, int r, uint64_t now) {
     const DWORD now32 = (DWORD)now; const uint64_t ctrl = RxCtrl(c); if (!ctrl || !id) return 0;
     if (g_sq_last_force && now - g_sq_last_force < (uint64_t)g_sq_lanegap) return 0;
+    if (FrcOwned(c, FRC_PRI_SQUAD, now32)) { SqLogf("R%d enemy %p: skipped (deflect/punish already owns this enemy)", kSqRuleNo[r], (void*)c); return 0; }
     int ok = 1; MV_PREFORCE(ctrl);
     __try { MV_FORCE(ctrl, id); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; InterlockedIncrement(&g_sq_n_fault); }
+    if (ok) FrcClaim(c, FRC_PRI_SQUAD, now32);
     const int s = RxSlot(c, now32); g_rx_chr[s].lastFire = now32 ? now32 : 1;
     g_sq_last_force = now; g_sq_last[r] = now;
     if (ok) { InterlockedIncrement(&g_sq_n_force); InterlockedIncrement(&g_sq_n_fire[r]); }
@@ -291,17 +323,7 @@ static int SqAnyBusyNear(int maxD, uint64_t notChr, uint64_t now) {
     return 0;
 }
 static void SqOnDeath(SqEnemy* dead, uint64_t now) {
-    // 25 ally down: survivors hesitate, or the nearest one rushes
-    int survivors = 0; for (int i = 0; i < SQ_SLOTS; ++i) if (g_sq_e[i].chr && g_sq_e[i].alive && g_sq_e[i].seenT == now && g_sq_e[i].d <= 1500) ++survivors;
-    if (survivors && dead->d <= 1500 && g_sq_on[SQ_R25]) {
-        if (SqRoll(SQ_R25, now, &g_sq_rng)) {
-            const int ms = 500 + (int)(RxRand(&g_sq_rng) % 501u);
-            for (int i = 0; i < SQ_SLOTS; ++i) if (g_sq_e[i].chr && g_sq_e[i].alive && g_sq_e[i].seenT == now && g_sq_e[i].d <= 1500) SqHold(g_sq_e[i].chr, ms, now, SQ_R25);
-            g_sq_last[SQ_R25] = now; InterlockedIncrement(&g_sq_n_fire[SQ_R25]);
-        } else if ((int)(RxRand(&g_sq_rng) % 100u) < g_sq_rush2) {
-            SqEnemy* n = SqNearest(1500, 0, 0, 1, now); if (n) SqLater(n->chr, -1, SQ_R25, now + 300);
-        }
-    }
+    // 25 AllyDown REMOVED 2026-12-05 (no hesitation after a death)
     // 38 beast frenzy: a human died next to a beast yokai
     if ((SqFlags(dead->file) & SQF_HUMAN) && g_sq_on[SQ_R38]) {
         for (int i = 0; i < SQ_SLOTS; ++i) { SqEnemy* e = &g_sq_e[i];
@@ -367,24 +389,7 @@ static void SqTick(void) {
         if (id != prevId && prevId != 0xFFFFFFFFu && m < RX_REACT_MOTION) {
             const int fl = SqFlags(e->file);
             const SqMove* hv = (fl & SQF_BIG) ? SqFind(SQ_B_HEAVY, e->file, id) : 0;
-            if (hv && g_sq_on[SQ_R32] && SqRoll(SQ_R32, now, &g_sq_rng)) {
-                int ms = hv->last ? hv->last * 1000 / 60 : 1200; ms = ms < 500 ? 500 : ms > 2500 ? 2500 : ms;
-                int k2 = 0;
-                for (int k = 0; k < SQ_SLOTS; ++k) { SqEnemy* o = &g_sq_e[k];
-                    if (!o->chr || o->chr == c || !o->alive || o->seenT != now || !(SqFlags(o->file) & SQF_HUMAN)) continue;
-                    const float dx = o->x - e->x, dz = o->z - e->z; if (dx * dx + dz * dz > 600.0f * 600.0f) continue;
-                    SqHold(o->chr, ms, now, SQ_R32); ++k2; }
-                if (k2) { g_sq_last[SQ_R32] = now; InterlockedIncrement(&g_sq_n_fire[SQ_R32]); }
-            }
-            // 35 hold him down: a big yokai starts a grab move next to you -> every human near it waits until it is over
-            { const SqMove* gr = ((fl & SQF_BIG) && d <= 450) ? SqFind(SQ_B_GRAB, e->file, id) : 0;
-              if (gr && SqRoll(SQ_R35, now, &g_sq_rng)) {
-                  int ms = (gr->last ? gr->last * 1000 / 60 : 1500) + 300; ms = ms < 800 ? 800 : ms > 4000 ? 4000 : ms; int k2 = 0;
-                  for (int k = 0; k < SQ_SLOTS; ++k) { SqEnemy* o = &g_sq_e[k];
-                      if (!o->chr || o->chr == c || !o->alive || o->seenT != now || !(SqFlags(o->file) & SQF_HUMAN)) continue;
-                      const float dx = o->x - e->x, dz = o->z - e->z; if (dx * dx + dz * dz > 900.0f * 900.0f) continue;
-                      SqHold(o->chr, ms, now, SQ_R35); ++k2; }
-                  if (k2) { g_sq_last[SQ_R35] = now; InterlockedIncrement(&g_sq_n_fire[SQ_R35]); } } }
+            // 32 BigOneRoom and 35 HoldHimDown REMOVED 2026-12-05 (humans never wait for a yokai)
             e->combo = (now - e->comboT < 2500) ? e->combo + 1 : 1; e->comboT = now;   // 23 tag out: attacks in a row by this enemy
             if (hv) e->busyT = now;   // remembered for 33 use the beast
             int last = -1;
@@ -417,22 +422,7 @@ static void SqTick(void) {
           SqEnemy* t = SqNearest(g_rx_range, 0, 0, 1, now);
           if (t && SqRoll(SQ_R9, now, &g_sq_rng)) SqLater(t->chr, -1, SQ_R9, now + 150);
       } }
-    // 10 bow spacing: while you aim, everyone but the nearest waits
-    { const int aim = g_sq_p.id == 0x3BB || g_sq_p.id == 0x6D66;
-      if (aim && !g_sq_p.aimBow) g_sq_p.aimBow = SqRoll(SQ_R10, now, &g_sq_rng) ? 2 : 1;
-      if (!aim) g_sq_p.aimBow = 0;
-      if (g_sq_p.aimBow == 2) for (int i = 0; i < SQ_SLOTS; ++i) { SqEnemy* e = &g_sq_e[i];
-          if (e->chr && e->alive && e->seenT == now && e != nearE && e->d <= 1200) SqHold(e->chr, 400, now, SQ_R10); } }
-    // 11 finisher: Ki broken / HP critical (edge)
-    { const int kb = SqKiBroken(pl), hp = SqHpPct(pl), crit = kb || hp <= g_sq_crithp;
-      if (crit && !g_sq_p.kiBroken) {
-          SqEnemy* t = SqNearest(g_rx_range, 0, 0, 1, now);
-          if (t && SqRoll(SQ_R11, now, &g_sq_rng)) {
-              for (int i = 0; i < SQ_SLOTS; ++i) { SqEnemy* e = &g_sq_e[i]; if (e->chr && e->alive && e->seenT == now && e != t && e->d <= 1200) SqHold(e->chr, 800, now, SQ_R11); }
-              SqLater(t->chr, -1, SQ_R11, now + (uint64_t)g_sq_react);
-          }
-      }
-      g_sq_p.kiBroken = crit; g_sq_p.hpPct = hp; }
+    // 10 BowSpacing and 11 Finisher REMOVED 2026-12-05 (no holds while you aim / break)
     // 12 landing punish: 0x835 jump, then 0x803 landing
     if (g_sq_p.id == 0x835) g_sq_p.lastJumpT = now;
     if (g_sq_p.id == 0x803 && g_sq_p.prevId != 0x803 && g_sq_p.lastJumpT && now - g_sq_p.lastJumpT < 3000) {
@@ -471,10 +461,28 @@ static void SqTick(void) {
               "?ELH"[li[i]->inFight & 3], li[i]->aware ? "a" : ""); }   // /E engaged, /L linked, /H held; a = aware of you
           if (g_sq_nroles < 200) { ++g_sq_nroles; SqLogf("%s", b); }
       } }
+    // GRAB TEST (see g_gt_ms): not a rule, a test tool
+    if (g_gt_f.chr && g_gt_f.step < 3) { static const int T[3] = {250, 1000, 2200}; if (now - g_gt_f.t0 >= (uint64_t)T[g_gt_f.step]) {
+        const uint64_t ec = RxCtrl(g_gt_f.chr); Log("GRABTEST +%d ms: enemy %p act 0x%X at %d cm | player act 0x%X", T[g_gt_f.step], (void*)g_gt_f.chr, ec ? ActIdOf(ec) : 0, RxDist(g_gt_f.chr, g_sq_p.chr), ActIdOf(g_sq_p.ctrl)); ++g_gt_f.step; } }
+    if (g_gt_ms > 0 && g_sq_p.guardT0 && now - g_sq_p.guardT0 >= (uint64_t)g_gt_ms && (!g_gt_last || now - g_gt_last >= (uint64_t)g_gt_cd)) {
+        SqEnemy* best = 0;
+        for (int i = 0; i < SQ_SLOTS; ++i) { SqEnemy* e = &g_sq_e[i]; if (e->chr && e->alive && e->seenT == now && e->d <= g_gt_range && SqFree(e->chr, (DWORD)now) && SqHas(SQ_B_GRAB, e->file) && (!best || e->d < best->d)) best = e; }
+        if (best) {
+            const SqMove* m; const int n = SqList(SQ_B_GRAB, best->file, &m); const SqMove* pick = 0;
+            for (int i = 0; i < n; ++i) if (m[i].first > 0 && m[i].last > 0 && (!pick || m[i].first < pick->first)) pick = &m[i];
+            if (!pick) pick = &m[0];
+            g_gt_last = now;
+            const int capHit = g_ga_grabcap > 0 && SqGrabActive() >= g_ga_grabcap;
+            const int ok = capHit ? 0 : SqForceId(best->chr, pick->id, SQ_R17, now);
+            if (ok) g_gr_until = now + 2500;
+            Log("GRABTEST: guard held %d ms -> enemy %p (file %08X) at %d cm, fastest grab 0x%X (first hit %d, last %d) of %d in its table: %s", (int)(now - g_sq_p.guardT0), (void*)best->chr, best->file >= 0 ? kRxFileKey[best->file] : 0, best->d, pick->id, pick->first, pick->last, n, ok ? "FORCED" : capHit ? "refused (grab cap: another enemy is grabbing)" : "refused (busy / lane gap / higher-priority owner)");
+            if (ok) { g_gt_f.chr = best->chr; g_gt_f.t0 = now; g_gt_f.step = 0; g_gt_f.id = pick->id; }
+        } else { static uint64_t lastNo; if (now - lastNo > 3000) { lastNo = now; Log("GRABTEST: guard held but no free enemy with a grab within %d cm", g_gt_range); } }
+    }
     // 17 anti-turtle (+ cap - 1) / 20 block-and-grab
     { const int guardMs = g_sq_p.guardT0 ? (int)(now - g_sq_p.guardT0) : 0;
       const int turtle = guardMs >= g_sq_turtle && SqAnyBusyNear(700, 0, now);
-      InterlockedExchange(&g_ga_cap_delta, g_sq_on[SQ_R17] && guardMs >= g_sq_turtle ? -1 : 0);
+      InterlockedExchange(&g_ga_cap_delta, 0);   // 2026-12-05: turtling no longer lowers the attacker cap
       if (turtle && SqRoll(SQ_R17, now, &g_sq_rng)) {
           for (int ps = SqRoleFirst() ? 0 : 1, done = 0; ps < 2 && !done; ++ps) for (int i = 0; i < SQ_SLOTS && !done; ++i) { SqEnemy* e = &g_sq_e[i];   // pass 0: Breakers first (lean roll)
               if (ps == 0 && e->role != RO_BREAKER) continue;
@@ -573,22 +581,7 @@ static void SqTick(void) {
             }
         }
     } else g_sq_p.kiteT0 = 0;
-    // 42 flank fairness: enemies behind you wait while one in front is busy with you (HOLD, short)
-    if (g_sq_on[SQ_R42] && nearE && nearE->d <= 700) {
-        float fx = 0, fz = 0;
-        if (RxRdF(pl + 0x140, &fx) && RxRdF(pl + 0x148, &fz) && (fx * fx + fz * fz) > 0.25f) {
-            static int nlogf; if (g_sq_log && nlogf < 12) { ++nlogf; SqLogf("facing player fwd %.2f %.2f yaw %.0f deg, nearest enemy at %d cm angle %.0f", fx, fz, atan2f(fx, fz) * 57.2957795f, nearE->d, SqAngle(fx, fz, nearE->x - g_sq_p.x, nearE->z - g_sq_p.z)); }
-            int k = 0;
-            for (int i = 0; i < SQ_SLOTS && !k; ++i) { SqEnemy* e = &g_sq_e[i];
-                if (e->chr && e->alive && e->seenT == now && e != nearE && e->d <= 700 && SqIsBehind(g_sq_p.x, g_sq_p.z, fx, fz, e->x, e->z, (float)g_sq_flank)) k = 1; }
-            if (k && SqRoll(SQ_R42, now, &g_sq_rng)) {
-                for (int i = 0; i < SQ_SLOTS; ++i) { SqEnemy* e = &g_sq_e[i];
-                    if (e->chr && e->alive && e->seenT == now && e != nearE && e->d <= 700 && SqIsBehind(g_sq_p.x, g_sq_p.z, fx, fz, e->x, e->z, (float)g_sq_flank)) {
-                        SqHold(e->chr, g_sq_flankms, now, SQ_R42); SqLogf("flank hold %p angle %.0f", (void*)e->chr, SqAngle(fx, fz, e->x - g_sq_p.x, e->z - g_sq_p.z)); } }
-                g_sq_last[SQ_R42] = now; InterlockedIncrement(&g_sq_n_fire[SQ_R42]);
-            }
-        }
-    }
+    // 42 flank fairness: REMOVED 2026-12-05 (user: enemies out of view must be just as aggressive). The index stays so the menu / ini ABI does not move; nothing reads g_sq_on[SQ_R42].
     // 27 off-angle: two enemies already press the front -> a spare human enemy off your front darts in (quick poke; real flanking walk needs the MOVE lever)
     if (g_sq_on[SQ_R27] && nearE && nearE->d <= 600) {
         float fx = 0, fz = 0;
@@ -623,7 +616,7 @@ static void SqTick(void) {
 
 static int SqClampI(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 static void SqLoadIni(const char* ini) {
-    g_sq_enable = GetPrivateProfileIntA("SquadRules", "Enable", 0, ini) != 0;
+    g_sq_enable = GetPrivateProfileIntA("SquadRules", "Enable", 0, ini) != 0; g_ga_grab_active = SqGrabActive;
     g_sq_log = GetPrivateProfileIntA("SquadRules", "Log", 0, ini) != 0;
     g_sq_react = SqClampI((int)GetPrivateProfileIntA("SquadRules", "ReactionMs", 300, ini), 0, 2000);
     g_sq_turtle = SqClampI((int)GetPrivateProfileIntA("SquadRules", "TurtleMs", 1500, ini), 300, 10000);

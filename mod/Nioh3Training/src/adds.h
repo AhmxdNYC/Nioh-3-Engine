@@ -33,6 +33,9 @@ static int AdDecide(int st, int live, int d, int minCm, int maxCm, int addsAlive
     if (d <= maxCm) { *spawn = 1; return AD_ST_DONE; }
     return AD_ST_IDLE;
 }
+// live tweak of the proposal (user 2026-12-04): AddsChancePct = chance that a proposed pocket really gets its adds this visit, AddsCountPct = scale of the add count
+// (100 = as proposed; >100 more, <100 fewer, never below 1 while the percent is > 0, never above AD_MAXADD)
+static int AdScaleCount(int n, int pct) { if (n <= 0 || pct <= 0) return 0; int r = (n * pct + 50) / 100; if (r < 1) r = 1; return r > AD_MAXADD ? AD_MAXADD : r; }
 // position of add k of n: on the far side of the anchor (a) from the player (p), spread over +-60 deg, r cm from the anchor
 static void AdSpot(float ax, float az, float px, float pz, int k, int n, float r, float* ox, float* oz) {
     const float away = atan2f(ax - px, az - pz), sp = 1.0471976f;   // 60 deg
@@ -41,6 +44,7 @@ static void AdSpot(float ax, float az, float px, float pz, int k, int n, float r
 }
 #ifndef RX_PURE_ONLY
 // ---- game side ----
+static int g_ad_chance = 100, g_ad_count = 100;
 static int g_ad_dry = 1, g_ad_min = 2500, g_ad_max = 7000, g_ad_reset = 60000, g_ad_spread = 400;
 static struct { uint8_t st; uint64_t lastLive; uint32_t h[AD_MAXADD]; } g_ad[AD_NPOCKETS];
 static struct { uint32_t chr; float p[3], yaw; int pk, k; } g_adq[16]; static int g_adq_n, g_ad_cur_pk = -1, g_ad_cur_k, g_ad_nlog;
@@ -64,6 +68,7 @@ static int AdAlive(int pk) {
 }
 static void AdLoadIni(const char* ini) {
     g_ad_dry = GetPrivateProfileIntA("Spawns", "AddsDryRun", 1, ini) != 0;
+    g_ad_chance = EcClamp((int)GetPrivateProfileIntA("Spawns", "AddsChancePct", 100, ini), 0, 100); g_ad_count = EcClamp((int)GetPrivateProfileIntA("Spawns", "AddsCountPct", 100, ini), 0, 400);
     g_ad_min = EcClamp((int)GetPrivateProfileIntA("Spawns", "AddsMinM", 25, ini), 5, 200) * 100;
     g_ad_max = EcClamp((int)GetPrivateProfileIntA("Spawns", "AddsMaxM", 70, ini), 10, 300) * 100; if (g_ad_max < g_ad_min) g_ad_max = g_ad_min;
     g_ad_reset = EcClamp((int)GetPrivateProfileIntA("Spawns", "AddsResetS", 60, ini), 5, 3600) * 1000;
@@ -95,6 +100,13 @@ static __attribute__((noinline)) int AdCollect(int* pk, uint32_t* pid, float* po
     } __except (EXCEPTION_EXECUTE_HANDLER) { return n; }
     return n;
 }
+// live switch for tests (command `ad <on> <dry>`, not saved): clears the per-pocket visit state so a pocket seen in a dry run can be added live
+static void AdSetLive(int on, int dry, int chance, int count) {
+    if (chance >= 0) g_ad_chance = EcClamp(chance, 0, 100); if (count >= 0) g_ad_count = EcClamp(count, 0, 400);
+    g_ec_adds = on != 0; g_ad_dry = dry != 0; memset(g_ad, 0, sizeof g_ad); g_adq_n = 0; g_ad_cur_pk = -1; g_sp_abs = 0;
+    Log("CMD ad: CompositionAdds %d, DryRun %d, chance %d%%, count %d%% (pocket state cleared)", g_ec_adds, g_ad_dry, g_ad_chance, g_ad_count);
+}
+static uint32_t g_ad_rng = 0x1234567u; static uint32_t ElRndAd(void) { g_ad_rng ^= g_ad_rng << 13; g_ad_rng ^= g_ad_rng >> 17; g_ad_rng ^= g_ad_rng << 5; return g_ad_rng; }
 static void AdTick(void) {
     if (!g_ec_adds) return;
     // spawn pump: one add at a time, after Training's own test queue (spawnq) and spawn / watch are idle
@@ -103,7 +115,7 @@ static void AdTick(void) {
         memcpy(g_sp_at, g_adq[0].p, 12); g_sp_at[3] = 1.0f; g_sp_abs_yaw = g_adq[0].yaw; g_sp_abs = 1;
         const uint32_t chr = g_adq[0].chr;
         memmove(&g_adq[0], &g_adq[1], sizeof g_adq[0] * (size_t)(g_adq_n - 1)); --g_adq_n;
-        SpStartPlain(chr, 0.0f, 0.0f);   // free owner, no boss bar; SpawnTick reads g_sp_abs and calls AdDone
+        SpStartPlain(chr, 0.0f, 0.0f, 0, -1);   // free owner, no boss bar; SpawnTick reads g_sp_abs and calls AdDone
     }
     const ULONGLONG now = GetTickCount64(); if (now - g_ad_t < 500) return; g_ad_t = now;
     if (g_tr.active) return;   // never inside a Training / Boss Match session
@@ -118,14 +130,17 @@ static void AdTick(void) {
         if (st == AD_ST_CLOSE && g_ad[p].st != AD_ST_CLOSE) { InterlockedIncrement(&g_ad_n_close); AdLog("pocket %u (%s): anchor %u first seen %.1f m away, closer than %d m: skipped this visit (no pop-in)", P->pocket, kAdReason[P->reason & 3], pid[i], dist[i] / 100.0f, g_ad_min / 100); }
         g_ad[p].st = (uint8_t)st;
         if (!go) continue;
+        if ((int)(ElRndAd() % 100u) >= g_ad_chance) { AdLog("pocket %u: tweak chance %d%% -> no adds this visit", P->pocket, g_ad_chance); continue; }
+        const int nadd = AdScaleCount(P->nadd, g_ad_count);
+        if (!nadd) continue;
         char b[160]; int o = 0; for (int k = 0; k < P->nadd && o < 140; ++k) o += snprintf(b + o, sizeof b - o, "%s%u", k ? "," : "", kAdChar[P->add0 + k]);
         InterlockedIncrement(&g_ad_n_would);
-        AdLog("pocket %u (%s): anchor %u live %.1f m away at %.0f %.0f %.0f -> %s %d add(s): char %s", P->pocket, kAdReason[P->reason & 3], pid[i], dist[i] / 100.0f,
-              pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], g_ad_dry ? "DRY RUN, would add" : "adding", P->nadd, b);
+        AdLog("pocket %u (%s): anchor %u live %.1f m away at %.0f %.0f %.0f -> %s %d add(s) (proposal %d, count %d%%): char %s", P->pocket, kAdReason[P->reason & 3], pid[i], dist[i] / 100.0f,
+              pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], g_ad_dry ? "DRY RUN, would add" : "adding", nadd, P->nadd, g_ad_count, b);
         if (g_ad_dry) continue;
-        for (int k = 0; k < P->nadd && k < AD_MAXADD && g_adq_n < 16; ++k) {
-            float ox, oz; AdSpot(pos[i * 3], pos[i * 3 + 2], pp[0], pp[2], k, P->nadd, (float)g_ad_spread, &ox, &oz);
-            g_adq[g_adq_n].chr = kAdChar[P->add0 + k]; g_adq[g_adq_n].p[0] = ox; g_adq[g_adq_n].p[1] = pos[i * 3 + 1]; g_adq[g_adq_n].p[2] = oz;
+        for (int k = 0; k < nadd && k < AD_MAXADD && g_adq_n < 16; ++k) {
+            float ox, oz; AdSpot(pos[i * 3], pos[i * 3 + 2], pp[0], pp[2], k, nadd, (float)g_ad_spread, &ox, &oz);
+            g_adq[g_adq_n].chr = kAdChar[P->add0 + (k % P->nadd)]; g_adq[g_adq_n].p[0] = ox; g_adq[g_adq_n].p[1] = pos[i * 3 + 1]; g_adq[g_adq_n].p[2] = oz;
             g_adq[g_adq_n].yaw = atan2f(pp[0] - ox, pp[2] - oz) * 57.2957795f; g_adq[g_adq_n].pk = p; g_adq[g_adq_n].k = k; ++g_adq_n;
         }
     }

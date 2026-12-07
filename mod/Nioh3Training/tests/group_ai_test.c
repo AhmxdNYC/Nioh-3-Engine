@@ -144,6 +144,12 @@ int main(void) {
     assert(Nioh3Training_GroupAiSet(GA_W_STAGGER, 250, 0) == 250 && g_ga_stag_ms == 250);
     assert(Nioh3Training_GroupAiSet(GA_W_LOG, -1, 0) == 1 && Nioh3Training_GroupAiSet(GA_W_LOG, -1, 0) == 0);
     assert(Nioh3Training_GroupAiSet(99, 1, 0) == -1 && Nioh3Training_GroupAiGet(99) == -1);
+    // general attack rate (2026-12-04): all x class x type / 10^4, clamped 25..500; live get / set of the three settings
+    assert(GaEffPct(100, 100, 100) == 100 && GaEffPct(150, 100, 100) == 150 && GaEffPct(150, 120, 100) == 180 && GaEffPct(150, 100, 200) == 300);
+    assert(GaEffPct(500, 500, 500) == GA_PCT_HI && GaEffPct(25, 25, 25) == GA_PCT_LO && GaEffPct(100, 100, 10) == GA_PCT_LO);
+    assert(Nioh3Training_GroupAiSet(GA_W_AGGALL, 130, 0) == 130 && Nioh3Training_GroupAiGet(GA_W_AGGALL) == 130 && g_ga_all == 130 && GaAnyClassPct());
+    assert(Nioh3Training_GroupAiSet(GA_W_AGGHUM, 9999, 0) == GA_PCT_HI && Nioh3Training_GroupAiSet(GA_W_AGGYOK, 1, 0) == GA_PCT_LO);
+    assert(Nioh3Training_GroupAiSet(GA_W_AGGHUM, 100, 0) == 100 && Nioh3Training_GroupAiSet(GA_W_AGGYOK, 100, 0) == 100 && Nioh3Training_GroupAiSet(GA_W_AGGALL, 100, 0) == 100 && !GaAnyClassPct());
     g_ga_n_cap = 5; assert(Nioh3Training_GroupAiGet(23) == 5 && Nioh3Training_GroupAiSet(21, 0, 0) == 0 && g_ga_n_cap == 0);
 
     // ---- enemy types (2026-12-03) ----
