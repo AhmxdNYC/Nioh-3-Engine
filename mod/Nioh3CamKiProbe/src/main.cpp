@@ -16,7 +16,7 @@
 #include "rvas_gen.h"
 #include "screen.h"
 
-static const char* kVer = "1.0.31-scan-on-f7";
+static const char* kVer = "1.0.32-lock-yaw";
 
 static volatile LONG g_run = 1;
 static int g_protonOff;
@@ -36,9 +36,9 @@ static DWORD WINAPI Worker(LPVOID) {
     Log("The camera search walks every private page in small slices, starting at the first F7 (GitHub #98). F7 does not hitch.");
     Log("Then attack, tap R1 at short gaps, and press F8. KiTick floats are status+0x98.");
     Log("Nioh3CamKiProbe.ini beside this ASI: CamDist 50..4000 (camera +B0), CamFovDeg 20..90 (camera +40, radians). A missing key stays on the game.");
-    Log("CamYawDeg and CamPitchDeg are ignored in this build. +290/+294 are stick deltas, not angles.");
+    Log("CamYawDeg -180..180 and CamPitchDeg -80..80 orbit the eye around the look target at 243ed0 (return 2afc59). 0 or missing = today's camera. +290/+294 stay stick deltas.");
     Log("CamOffsetRight / CamOffsetUp (world units, same as CamDist, -400..400): move the eye and target together along the camera right and up vectors at 243ed0 (return 2afc59). 0 or missing = native camera.");
-    Log("LockOnStrength 0..100 (missing = 100): the lock-on snap at 2AC09F (camera+250). 0 leaves that aim. 100 is the game.");
+    Log("LockOnStrength 0..100 (missing = 100): scales the aim 2AB9F8 chases, only while camera+4D0 is set (gate 481290, target at state+AE0). 0 leaves that aim. 100 is the game. Free look is not changed.");
     Log("Writes happen at the entry of 9565e4 (before the eye offset reads +B0) and again at the entry of 2b0e4c.");
     Log("A game menu, the equipment appearance screen, or photo mode releases those writes until the screen closes.");
     if (g_protonOff) { Log("Linux/Proton: probe idle"); return 0; }

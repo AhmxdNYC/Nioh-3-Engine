@@ -66,7 +66,9 @@ constexpr int kFrameMeterYRow = kFrameMeterXRow + 1;
 constexpr int kBossKiDrainRow = kFrameMeterYRow + 1;  // #177741 Settings > Game, Training PS_BOSS_KI_DRAIN
 constexpr int kHoldKiBreakRow = kBossKiDrainRow + 1;  // #177741 Settings > Game, Training PS_HOLD_KI_BREAK
 constexpr int kLockOnCamRow = kHoldKiBreakRow + 1;  // #178504 Camera settings. Not a Training switch. 0..100, 100 = the game.
-constexpr int kMenuRowCap = kLockOnCamRow + 1;
+constexpr int kCamYawRow = kLockOnCamRow + 1;      // #178512 Camera settings. Degrees. 0 = today's camera.
+constexpr int kCamPitchRow = kCamYawRow + 1;       // #178512 Camera settings. Degrees. 0 = today's camera.
+constexpr int kMenuRowCap = kCamPitchRow + 1;
 static_assert(patchnotes::kReleaseN <= kPatchRelMax, "patch notes: more releases than menu rows (gen_patch_notes.py KEEP)");
 inline int g_patchRel = 0;  // release shown on pPatchRelease
 static_assert(kFrameMeterStyleRow < kMenuRowCap, "frame meter style must fit the menu id cap");

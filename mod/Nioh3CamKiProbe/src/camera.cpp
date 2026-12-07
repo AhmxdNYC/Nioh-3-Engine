@@ -43,6 +43,8 @@ static volatile float g_distSet;
 static volatile float g_fovDeg;
 static volatile float g_offRightSet;
 static volatile float g_offUpSet;
+static volatile float g_yawSet;
+static volatile float g_pitchSet;
 static volatile int g_lockPct = 100;  // #178504. 100 = the game's lock-on snap.
 
 // "Key=<number>" at the start of the line (no spaces around '='), section ignored.
@@ -71,8 +73,8 @@ static int IniFloat(const char* s, const char* key, float* out) {
 void LoadCamIni(void) {
     wchar_t path[MAX_PATH];
     char line[160];
-    int sawDist = 0, sawFov = 0, distOn = 0, fovOn = 0, sawLock = 0;
-    float dist = 0.f, fov = 0.f, offR = 0.f, offU = 0.f, lockF = 100.f;
+    int sawDist = 0, sawFov = 0, distOn = 0, fovOn = 0, sawLock = 0, sawYaw = 0, sawPitch = 0;
+    float dist = 0.f, fov = 0.f, offR = 0.f, offU = 0.f, lockF = 100.f, yaw = 0.f, pitch = 0.f;
     if (!BesideAsi(L"" CAMKI_INI_FILE, path)) return;
     if (FILE* f = _wfopen(path, L"rb")) {
         while (fgets(line, (int)sizeof line, f)) {
@@ -82,6 +84,8 @@ void LoadCamIni(void) {
             IniFloat(line, CAMKI_KEY_RIGHT, &offR);
             IniFloat(line, CAMKI_KEY_UP, &offU);
             if (IniFloat(line, CAMKI_KEY_LOCK, &lockF)) sawLock = 1;
+            if (IniFloat(line, CAMKI_KEY_YAW, &yaw)) sawYaw = 1;
+            if (IniFloat(line, CAMKI_KEY_PITCH, &pitch)) sawPitch = 1;
         }
         fclose(f);
         distOn = sawDist && dist >= camki_ini::kDistMin && dist <= camki_ini::kDistMax;
@@ -96,6 +100,16 @@ void LoadCamIni(void) {
         Log("CAM ini offset right=%.1f up=%.1f%s", offR, offU, (offR == 0.f && offU == 0.f) ? " (released, native camera)" : "");
     g_offRightSet = offR;
     g_offUpSet = offU;
+    if (!sawYaw) yaw = 0.f;
+    if (yaw < -180.f) yaw = -180.f;
+    if (yaw > 180.f) yaw = 180.f;
+    if (!sawPitch) pitch = 0.f;
+    if (pitch < -80.f) pitch = -80.f;
+    if (pitch > 80.f) pitch = 80.f;
+    if (yaw != g_yawSet || pitch != g_pitchSet)
+        Log("CAM ini yaw=%.1f pitch=%.1f (0 = today's camera)", yaw, pitch);
+    g_yawSet = yaw;
+    g_pitchSet = pitch;
     int lockPct = 100;
     if (sawLock) {
         if (!(lockF >= 0.f && lockF <= 100.f)) lockF = lockF < 0.f ? 0.f : 100.f;
@@ -295,9 +309,30 @@ static volatile LONG g_outCalls;
 static volatile LONG g_outWrites;
 static float g_offRight;
 static float g_offUp;
+static float g_yaw;
+static float g_pitch;
 static volatile float g_offEyeSeen[3];
 static volatile float g_offRightSeen;
 static volatile float g_offUpSeen;
+
+// #178512: add yaw and pitch, in degrees, to the eye while it stays the same distance from the target.
+// Zero does not write, so the stick keeps today's camera. Same output-camera site as the position offset.
+static bool OrbitEye(float* eye, const float* tgt, float yawDeg, float pitchDeg) {
+    const float v0 = eye[0] - tgt[0], v1 = eye[1] - tgt[1], v2 = eye[2] - tgt[2];
+    const float dist = sqrtf(v0 * v0 + v1 * v1 + v2 * v2);
+    if (!(dist > 1.f)) return false;
+    const float horiz = sqrtf(v0 * v0 + v2 * v2);
+    const float yaw = atan2f(v0, v2) + yawDeg * 0.017453292f;
+    float pitch = atan2f(v1, horiz) + pitchDeg * 0.017453292f;
+    const float lim = 80.f * 0.017453292f;
+    if (pitch > lim) pitch = lim;
+    if (pitch < -lim) pitch = -lim;
+    const float cp = cosf(pitch), sp = sinf(pitch);
+    eye[0] = tgt[0] + dist * cp * sinf(yaw);
+    eye[1] = tgt[1] + dist * sp;
+    eye[2] = tgt[2] + dist * cp * cosf(yaw);
+    return std::isfinite(eye[0]) && std::isfinite(eye[1]) && std::isfinite(eye[2]);
+}
 
 static float Ease(float cur, float want) {
     float d = want - cur;
@@ -323,39 +358,57 @@ static void OutTouch(uint8_t* out, uint64_t* retSlot) {
     if(measured){maxSeal=(std::max)(maxSeal,std::fabs(g_soulTarget));if(soulApplied)maxApplied=(std::max)(maxApplied,std::fabs(soulY));}
     g_offRight = Ease(g_offRight, OffWant(g_offRightSet, hold));
     g_offUp = Ease(g_offUp, OffWant(g_offUpSet, hold));
+    g_yaw = Ease(g_yaw, OffWant(g_yawSet, hold));
+    g_pitch = Ease(g_pitch, OffWant(g_pitchSet, hold));
     g_offRightSeen = g_offRight;
     g_offUpSeen = g_offUp;
-    if (g_offRight == 0.f && g_offUp == 0.f) return;
+    const bool pos = g_offRight != 0.f || g_offUp != 0.f;
+    const bool ang = g_yaw != 0.f || g_pitch != 0.f;
+    if (!pos && !ang) return;
     if (!Rd((uintptr_t)(out + 0x10), eye, 16) || !Rd((uintptr_t)(out + 0x20), tgt, 16)) return;
     if (!Fin3(eye) || !Fin3(tgt)) return;
-    f[0] = tgt[0] - eye[0];
-    f[1] = tgt[1] - eye[1];
-    f[2] = tgt[2] - eye[2];
-    len = sqrtf(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
-    if (!(len > 1.0f)) return;
-    f[0] /= len; f[1] /= len; f[2] /= len;
-    /* right = forward x worldUp (horizontal), up = worldUp with the forward part removed. */
-    r[0] = -f[2]; r[1] = 0.f; r[2] = f[0];
-    len = sqrtf(r[0] * r[0] + r[2] * r[2]);
-    if (len < 0.01f) return;
-    r[0] /= len; r[2] /= len;
-    u[0] = -f[0] * f[1]; u[1] = 1.f - f[1] * f[1]; u[2] = -f[2] * f[1];
-    len = sqrtf(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]);
-    if (len < 0.01f) return;
-    u[0] /= len; u[1] /= len; u[2] /= len;
-    d[0] = r[0] * g_offRight + u[0] * g_offUp;
-    d[1] = r[1] * g_offRight + u[1] * g_offUp;
-    d[2] = r[2] * g_offRight + u[2] * g_offUp;
-    eye[0] += d[0]; eye[1] += d[1]; eye[2] += d[2];
-    tgt[0] += d[0]; tgt[1] += d[1]; tgt[2] += d[2];
-    if (!Wr((uintptr_t)(out + 0x10), eye, 12) || !Wr((uintptr_t)(out + 0x20), tgt, 12)) return;
+    bool moved = false;
+    if (pos) {
+        f[0] = tgt[0] - eye[0];
+        f[1] = tgt[1] - eye[1];
+        f[2] = tgt[2] - eye[2];
+        len = sqrtf(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
+        if (len > 1.0f) {
+            f[0] /= len; f[1] /= len; f[2] /= len;
+            /* right = forward x worldUp (horizontal), up = worldUp with the forward part removed. */
+            r[0] = -f[2]; r[1] = 0.f; r[2] = f[0];
+            len = sqrtf(r[0] * r[0] + r[2] * r[2]);
+            if (len >= 0.01f) {
+                r[0] /= len; r[2] /= len;
+                u[0] = -f[0] * f[1]; u[1] = 1.f - f[1] * f[1]; u[2] = -f[2] * f[1];
+                len = sqrtf(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]);
+                if (len >= 0.01f) {
+                    u[0] /= len; u[1] /= len; u[2] /= len;
+                    d[0] = r[0] * g_offRight + u[0] * g_offUp;
+                    d[1] = r[1] * g_offRight + u[1] * g_offUp;
+                    d[2] = r[2] * g_offRight + u[2] * g_offUp;
+                    eye[0] += d[0]; eye[1] += d[1]; eye[2] += d[2];
+                    tgt[0] += d[0]; tgt[1] += d[1]; tgt[2] += d[2];
+                    moved = true;
+                }
+            }
+        }
+    }
+    if (ang) {
+        const float keep0 = eye[0], keep1 = eye[1], keep2 = eye[2];
+        if (OrbitEye(eye, tgt, g_yaw, g_pitch)) moved = true;
+        else { eye[0] = keep0; eye[1] = keep1; eye[2] = keep2; }
+    }
+    if (!moved) return;
+    if (!Wr((uintptr_t)(out + 0x10), eye, 12)) return;
+    if (pos && !Wr((uintptr_t)(out + 0x20), tgt, 12)) return;
     g_offEyeSeen[0] = eye[0];
     g_offEyeSeen[1] = eye[1];
     g_offEyeSeen[2] = eye[2];
     n = InterlockedIncrement(&g_outWrites);
     if (FirstOrNth(n, 3, 600))
-        Log("OFFSET fire n=%ld out=%llx right %.1f up %.1f fwd %.3f %.3f %.3f rightv %.3f %.3f eye now %.1f %.1f %.1f",
-            (long)n, (unsigned long long)(uintptr_t)out, g_offRight, g_offUp, f[0], f[1], f[2], r[0], r[2],
+        Log("OFFSET fire n=%ld out=%llx right %.1f up %.1f yaw %.1f pitch %.1f eye now %.1f %.1f %.1f",
+            (long)n, (unsigned long long)(uintptr_t)out, g_offRight, g_offUp, g_yaw, g_pitch,
             eye[0], eye[1], eye[2]);
 }
 
@@ -391,59 +444,65 @@ static CallHook g_outHook = {"OFFSET", " at 243ed0", kOutHead, sizeof kOutHead, 
     "OFFSET hook installed. rva 243ed0, acts only for the return 2afc59 (third-person output camera). An OFFSET fire line is the proof it moved the eye.",
     nullptr, 0};
 
-// #178504: 2AC09F is the lock-on snap. Reached only when camera+231 != 0.
-// xmm0 is the aim already at camera+250. xmm1 is the lock aim from [rbp-0x79].
-// The next instruction stores xmm0 at camera+400, then jumps to the epilogue.
-// Strength 100 copies xmm1 (the game). 0 leaves camera+250. In between, this frame's aim moves that far toward the lock.
-static const uint32_t kLockSnap = 0x2AC09F;
-static const uint8_t kLockHead[16] = {
-    0xF3, 0x0F, 0x7F, 0x8E, 0x50, 0x02, 0x00, 0x00,  // movdqu [rsi+250h], xmm1
-    0xF3, 0x0F, 0x7F, 0x86, 0x00, 0x04, 0x00, 0x00}; // movdqu [rsi+400h], xmm0
+// #178504: 2AC086 is the branch before both aim writers in 2AB9F8.
+// camera+231 == 0 falls through to the blend stores (2AC126 / 2AC16A / 2AC1BA). Non-zero snaps at 2AC09F.
+// Both writers chase the aim at [rbp-0x79]. This stub runs first. It calls LockScale only when camera+4D0
+// is set. That byte is written at 2ABEBC from the result of gate 481290, which returns true only when
+// character state +AE0 holds a target. Free look keeps +4D0 clear, so the stub replays the 14 stolen
+// bytes and does not change the aim. Strength 100 leaves the aim. 0 copies the current aim over it,
+// so the snap and the blend both chase where the camera already is.
+static const uint32_t kLockGate = 0x2AC086;
+static const uint8_t kLockHead[14] = {
+    0x80, 0xBE, 0x31, 0x02, 0x00, 0x00, 0x00,  // cmp byte [rsi+231h], 0
+    0x0F, 0x10, 0x86, 0x50, 0x02, 0x00, 0x00}; // movups xmm0, [rsi+250h]
 
-static void LockOnBlend(float* cur, const float* lockAim) {
+static void LockScale(float* cur, float* desired) {
     int p = g_lockPct;
-    if (p >= 100) {
-        cur[0] = lockAim[0]; cur[1] = lockAim[1]; cur[2] = lockAim[2]; cur[3] = lockAim[3];
+    if (p >= 100) return;
+    if (p <= 0) {
+        desired[0] = cur[0]; desired[1] = cur[1]; desired[2] = cur[2]; desired[3] = cur[3];
         return;
     }
-    if (p <= 0) return;
     const float t = (float)p / 100.f;
     float out[4];
     for (int i = 0; i < 4; ++i) {
-        const float a = cur[i], b = lockAim[i];
+        const float a = cur[i], b = desired[i];
         if (!std::isfinite(a) || !std::isfinite(b)) return;
         out[i] = a + (b - a) * t;
     }
-    for (int i = 0; i < 4; ++i) cur[i] = out[i];
+    for (int i = 0; i < 4; ++i) desired[i] = out[i];
 }
 
 static int InstallLockHook(uint64_t base) {
     static int tried = 0;
     if (!base || tried) return 0;
     tried = 1;
-    uint8_t* site = (uint8_t*)(base + Grva(kLockSnap));
-    if (!HeadMatches("LOCK", " at 2AC09F", site, kLockHead, sizeof kLockHead)) return 0;
+    uint8_t* site = (uint8_t*)(base + Grva(kLockGate));
+    if (!HeadMatches("LOCK", " at 2AC086", site, kLockHead, sizeof kLockHead)) return 0;
     uint8_t* stub = AllocStub("LOCK", 128);
     if (!stub) return 0;
     memset(stub, 0, 128);
-    // Saves xmm0, calls LockOnBlend(camera+250, lock aim at rbp-0x79), stores the old aim at camera+400, jumps to 2AC0AF.
+    // cmp [rsi+4D0]; je replay. Else align, LockScale(camera+250, [rbp-0x79]), restore rsp.
+    // Replay the stolen cmp and movups so the je at 2AC099 still sees the flags, then jump to 2AC094.
     static const uint8_t kTpl[] = {
-        0x53, 0x48, 0x89, 0xE3, 0x48, 0x83, 0xE4, 0xF0, 0x48, 0x83, 0xEC, 0x30,
-        0xF3, 0x0F, 0x7F, 0x44, 0x24, 0x20, 0x48, 0x8D, 0x8E, 0x50, 0x02, 0x00, 0x00,
-        0x48, 0x8D, 0x95, 0x87, 0xFF, 0xFF, 0xFF, 0x48, 0xB8,
-        0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0xFF, 0xD0,
-        0xF3, 0x0F, 0x6F, 0x44, 0x24, 0x20, 0x48, 0x89, 0xDC, 0x5B,
-        0xF3, 0x0F, 0x7F, 0x86, 0x00, 0x04, 0x00, 0x00,
+        0x80, 0xBE, 0xD0, 0x04, 0x00, 0x00, 0x00, 0x74, 0x2A,
+        0x53, 0x48, 0x89, 0xE3, 0x48, 0x83, 0xE4, 0xF0, 0x48, 0x83, 0xEC, 0x20,
+        0x48, 0x8D, 0x8E, 0x50, 0x02, 0x00, 0x00,
+        0x48, 0x8D, 0x95, 0x87, 0xFF, 0xFF, 0xFF,
+        0x48, 0xB8, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0xFF, 0xD0,
+        0x48, 0x89, 0xDC, 0x5B,
+        0x80, 0xBE, 0x31, 0x02, 0x00, 0x00, 0x00,
+        0x0F, 0x10, 0x86, 0x50, 0x02, 0x00, 0x00,
         0xFF, 0x25, 0x00, 0x00, 0x00, 0x00,
         0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22};
-    static_assert(sizeof kTpl == 76, "lock stub");
+    static_assert(sizeof kTpl == 79, "lock stub");
     memcpy(stub, kTpl, sizeof kTpl);
-    const uint64_t fn = (uint64_t)(void*)LockOnBlend;
+    const uint64_t fn = (uint64_t)(void*)LockScale;
     const uint64_t back = (uint64_t)(site + sizeof kLockHead);
-    memcpy(stub + 0x22, &fn, 8);
-    memcpy(stub + 0x44, &back, 8);
+    memcpy(stub + 37, &fn, 8);
+    memcpy(stub + 71, &back, 8);
     if (!PatchJmp("LOCK", site, sizeof kLockHead, stub, 128)) return 0;
-    Log("LOCK hook installed. rva 2AC09F camera+250. LockOnStrength %d. 0 leaves the aim, 100 is the game snap.", g_lockPct);
+    Log("LOCK hook installed. rva 2AC086, scales the aim only while camera+4D0 is set. LockOnStrength %d. 0 leaves the aim, 100 is the game.", g_lockPct);
     return 1;
 }
 

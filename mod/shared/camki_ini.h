@@ -11,6 +11,8 @@
 #define CAMKI_KEY_RIGHT "CamOffsetRight"    // eye + target moved along the camera's right vector, world units
 #define CAMKI_KEY_UP "CamOffsetUp"          // ... along its up vector
 #define CAMKI_KEY_LOCK "LockOnStrength"     // #178504: 0 lock-on does not move the camera, 100 is the game snap. Missing = 100.
+#define CAMKI_KEY_YAW "CamYawDeg"           // #178512: degrees added around the look target. 0 or missing = today's camera.
+#define CAMKI_KEY_PITCH "CamPitchDeg"       // #178512: degrees of tilt around the look target. 0 or missing = today's camera.
 #define CAMKI_KEY_ON_PROTON "OnProton"      // Linux/Proton only: 0 hooks after a player exists, 1 at startup, 2 never
 
 namespace camki_ini {
