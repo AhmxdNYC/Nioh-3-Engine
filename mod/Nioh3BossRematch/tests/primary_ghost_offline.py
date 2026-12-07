@@ -22,7 +22,7 @@ template<class T>bool Rd(uint64_t a,T& x){auto i=mem.find(a);if(i==mem.end()||i-
 bool WrBytes(uint64_t a,const void* x,size_t n){auto& b=mem[a];b.resize(n);memcpy(b.data(),x,n);return true;}
 double clockNow=10;double Now(){return clockNow;}uint64_t FkPlayer(){return 123;}
 void Log(const char*,...){}
-struct {double t=10;} g_pressSnap;std::atomic<double> g_pickT{10};std::atomic<uint32_t> g_pickCore{0x16127};
+struct {double t=10;} g_pressSnap;std::atomic<double> g_pickT{10};std::atomic<uint32_t> g_pickCore{0x16127};std::atomic<bool> g_equippedReady{false};
 std::set<uint64_t> oldActors,dead;bool AliveAtPress(uint64_t a){return oldActors.count(a)!=0;}
 uint64_t ActorTableGlobal(){return 1;}std::set<uint64_t> unread;int FormHideSealPresent(uint64_t,uint64_t a){return dead.count(a)?0:unread.count(a)?-1:1;}
 SRWLOCK g_fh4Lock=SRWLOCK_INIT;
@@ -62,6 +62,7 @@ int main(){
  check(PressPrimarySeal(&at)==456&&at==10.30);
  g_pressHitSources={{789,10.30},{456,10.42}};check(PressPrimarySeal(&at)==456&&at==10.42);
  g_pickCore=0x999;check(PressPrimarySeal(&at)==789&&at==10.30);g_pickCore=0x16127;
+ g_equippedReady=true;g_pickCore=0x999;check(PressPrimarySeal(&at)==0);g_pickCore=0;check(PressPrimarySeal(&at)==789);g_pickCore=0x16127;g_equippedReady=false; // GH #127
  oldActors.insert(456);check(PressPrimarySeal(&at)==789);oldActors.clear();
  g_hitSourceSnapshot=9;check(!PressPrimarySeal(&at));g_hitSourceSnapshot=10;
  g_pressHitSources={{456,10.30},{789,10.42}};g_fh4.seal=789;g_fh4.capT=10.42;

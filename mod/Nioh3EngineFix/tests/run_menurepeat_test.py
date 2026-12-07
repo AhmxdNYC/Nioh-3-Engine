@@ -12,8 +12,11 @@ for need, why in (("menurepeat::Step(g_mrep[idx], raw, act, t, g_cfg.gmRepeatSpe
                   ('!strcmp(key, "GameMenuRepeat")', "rows must be on Settings > Game"),
                   ("ctlNow = menurepeat::ControlOff(ok, ctlAgg);", "#183 control-off gate must be the game's bit-0 predicate, no reason-id list"),
                   ('crashreport::SetStateF("game menu gate"', "#183 report snapshot must show which game signal holds the gate"),
-                  ("g_gameMenuStick = menurepeat::StickHeldBack(g_menuShown, g_stopPaused)", "#140978 stick hold-back must follow the menu signal and game time"),
-                  ("g_gameMenuLive = menurepeat::StickPulseLive(menuNow, g_blkCount, g_blkSeen.Update(menuNow, g_blkCount), g_stopPaused, ctlNow)", "#192/#168467 live gate must be the raw game signals gated by the game's input-block list once the menu added an entry (no debounce tail)"),
+                  ("g_gameMenuStick = menurepeat::StickHeldBack(g_menuShown, g_stopPaused, g_blkStickType)", "#140978/#196 stick hold-back must follow the menu signal, game time and the input-block type"),
+                  ("stickType = menurepeat::InputBlocksHaveType(pair, 1, menurepeat::kInputBlockStickType);", "#196 every input-block entry must be checked for the block type (no screen id)"),
+                  ('MLOG("left stick passed through (input block type %u)"', "#196 pass-through must be logged"),
+                  ('MLOG("left stick D-pad pulses off (input block type %u)"', "#196 pulses-off must be logged"),
+                  ("g_gameMenuLive = menurepeat::StickPulseLive(menuNow, g_blkCount, g_blkSeen.Update(menuNow, g_blkCount), g_stopPaused, ctlNow, g_blkStickType)", "#196/#192/#168467 live gate must be the raw game signals gated by the game's input-block list once the menu added an entry (no debounce tail)"),
                   ("g_blkCount = n;", "#192 the input-block count must be published for the stick gate"),
                   ("g_gameMenuLive != 0);", "#192 stick D-pad pulses must pass the live gate"),
                   ("if (act && alive && g_gameMenuStick && (g.sThumbLX || g.sThumbLY))", "#140978 pad hook must centre the left stick in time-running game menus")):

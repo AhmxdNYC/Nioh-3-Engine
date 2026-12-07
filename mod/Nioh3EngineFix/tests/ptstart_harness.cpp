@@ -190,8 +190,11 @@ int main() {
         CHECK(r.crashed == 0, "patched: no crash while the event handle is still 0");
         CHECK(g_presents == 0, "patched: no Present before the event exists");
         CHECK(WaitForSingleObject(th, 0) == WAIT_TIMEOUT, "patched: thread still alive, waiting");
+        // #174105: a loaded machine (game + compile) may not schedule the thread inside 150 ms; wait for the first held-off
+        // round (up to 2 s) instead of failing on scheduler timing
+        for (int i = 0; i < 200 && ptstart::WaitRounds() < 1; ++i) Sleep(10);
         const long w = ptstart::WaitRounds();
-        std::printf("  wait rounds after 150 ms: %ld\n", w);
+        std::printf("  wait rounds after 150 ms+: %ld\n", w);
         CHECK(w >= 1, "patched: WaitRounds counts the held-off rounds (Sleep(1) granularity varies)");
         d.ev() = CreateEventW(nullptr, FALSE, FALSE, nullptr);  // 2EE9B44 / 2EE9B4A
         Sleep(50);

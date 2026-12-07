@@ -24,6 +24,11 @@ int main(void) {
     // user #22918: damage cut (any session) + Boss Match refill of a living player
     assert(PhDamageCut(1, 1, 1, 4000) == 0 /* one-hit lethal damage never lands */ && PhDamageCut(1, 1, 0, 4000) == 4000 /* boss HP untouched */ && PhDamageCut(0, 1, 1, 4000) == 4000 && PhDamageCut(1, 0, 1, 4000) == 4000 && PhDamageCut(1, 1, 1, -5) == -5);
     assert(PhMatchRefill(1, 1, M - 1, M) && PhMatchRefill(1, 1, 1, M) && PhMatchRefill(1, 1, 0, M) /* 0 HP is refilled on the next tick */ && !PhMatchRefill(1, 1, M, M) && !PhMatchRefill(0, 1, 5, M) && !PhMatchRefill(1, 0, 5, M) && !PhMatchRefill(1, 1, 5, 0));
+    // human 2026-12-05: Can't die (2): normal damage, a lethal hit leaves 1 HP, refill only at the floor
+    assert(PhDamageMode(2, 1000, 300) == 300 && PhDamageMode(2, 1000, 1000) == 999 && PhDamageMode(2, 1000, 5000) == 999 && PhDamageMode(2, 1, 50) == 0 && PhDamageMode(2, 0, 50) == 0);
+    assert(PhDamageMode(1, 1000, 300) == 0 && PhDamageMode(0, 1000, 5000) == 5000 && PhDamageMode(2, 1000, -5) == -5);
+    assert(PhDecide(2, 1, 0, 0, M - 500, M) == PH_NONE && PhDecide(2, 1, 0, 0, 27, M) == PH_NONE && PhDecide(2, 1, 0, 0, 1, M) == PH_REFILL && PhDecide(2, 0, 0, 0, 0, M) == PH_REFILL);
+    assert(!PhMatchRefill(2, 1, M - 500, M) && PhMatchRefill(2, 1, 1, M) && PhMatchRefill(2, 1, 0, M));
     puts("PASS: infinite health ON refills any lost HP (never beaten); OFF keeps damage and respawns at the HP floor (#14267)");
     return 0;
 }

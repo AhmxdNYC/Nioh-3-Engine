@@ -14,7 +14,7 @@ typedef struct { uint64_t base; int n; AmTable* t; } AmImg;
 static AmImg g_ami[AM_FILES]; static int g_ami_n;
 static struct { uint32_t chr; int img; } g_amc[AM_CHRS]; static volatile LONG g_amc_n;  // chr -> its own file (final)
 static struct { uint64_t a; uint32_t chr; DWORD t0, tNext, tLast; int done, nf, miss; int f[AM_SPF]; } g_ams[META_ACTORS];
-static void N3CatMergeAuto(uint32_t chr, const AmTable* t);  // move_catalog.h: the runtime list becomes the boss's move catalogue
+static void N3CatMergeAuto(uint32_t chr, const AmTable* t, int form);  // move_catalog.h: the runtime list becomes the boss's move catalogue
 static __attribute__((noinline)) int AmRd(uint64_t a, void* out, uint32_t n) { __try { memcpy(out, (const void*)a, n); return 1; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } }
 static int AmImgOf(uint64_t x) { for (int i = 0; i < g_ami_n; ++i) if (g_ami[i].base == x) return i; return -1; }
 // Loaded action data of one file, from the current action object P (proven live on Yoritomo 2026-10-22: every byte of the 173 rows and the 182
@@ -120,7 +120,18 @@ static void AmFinal(int s, const char* why) {
     }
     Log("AUTOMOVES chr %u sequences:%s", chr, sb[0] ? sb : " none");
     { const int k = AmFind(t, 0x4E6E); if (k >= 0) Log("AUTOMOVES chr %u action 0x4E6E: hits %u (windows %u), unblockable %u, attack block %u", chr, t->m[k].hits, t->m[k].nwin, t->m[k].great, t->m[k].block); }
-    if (!AmFor(chr) && g_amc_n < AM_CHRS) { g_amc[g_amc_n].chr = chr; g_amc[g_amc_n].img = best; InterlockedIncrement(&g_amc_n); N3CatMergeAuto(chr, t); }
+    // GitHub #94: a boss that changes form keeps its chr but runs another action file (Nuribotoke 392871 -> CE_NURIBOTOKE_01). The first
+    // file used to stay the move list: the new form's attacks read as moves, its steps were unknown, and Repeat last made 0 picks there.
+    // Another file (different rows) for a known chr is merged over it and becomes its file; the same rows again change nothing.
+    // Only a real new form counts (regression #119899): t has an id the current file lacks, or a shared id changed kind. A human boss's union
+    // differs per respawn only in row order / which shared files it touched, and the largest single file (g_ami full) is a subset: neither re-merges,
+    // so the shared CP_HUMAN links/hits stay. The chr's g_amc entry is updated in place (one slot per chr).
+    const AmTable* had = AmFor(chr);
+    if (!had) { if (g_amc_n < AM_CHRS) { g_amc[g_amc_n].chr = chr; g_amc[g_amc_n].img = best; InterlockedIncrement(&g_amc_n); N3CatMergeAuto(chr, t, 0); } }
+    else if (AmNewForm(had, t)) {
+        for (int i = (int)g_amc_n - 1; i >= 0; --i) if (g_amc[i].chr == chr) { g_amc[i].img = best; break; }
+        N3CatMergeAuto(chr, t, 1);
+    }
 }
 static void AmTick(void) {
     if (!g_cfg_am) return;

@@ -129,6 +129,10 @@ float RdMul() { return 1.f; }
 void SetRdPct(int) {}
 void StepRd(int) {}
 bool RdAvailable() { return false; }
+int PamPct() { return 100; }           // ParticleAmount (fcaf741c): menu.cpp calls these, regression #174522
+void SetPamPct(int) {}
+void StepPam(int) {}
+bool PamAvailable() { return false; }
 int SharpLevel() { return 0; }
 void SetSharpLevel(int) {}
 const char* SharpName(int) { return "OFF"; }

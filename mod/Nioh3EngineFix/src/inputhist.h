@@ -20,7 +20,7 @@ constexpr int kMinRows = 4, kMaxRows = 32;
 constexpr int kCap = 40;  // ring capacity (>= kMaxRows + 1 so the oldest visible row always has its end time)
 
 enum Dir : uint8_t { N = 0, U, UR, R, DR, D, DL, L, UL };  // numpad-style order, clockwise from up
-enum Btn : uint16_t { bA = 1, bB = 2, bX = 4, bY = 8, bLB = 16, bRB = 32, bLT = 64, bRT = 128 };
+enum Btn : uint16_t { bA = 1, bB = 2, bX = 4, bY = 8, bLB = 16, bRB = 32, bLT = 64, bRT = 128, bL3 = 256, bR3 = 512 };  // L3/R3 = stick clicks (#173208)
 
 struct Entry {
     uint8_t dir = N;
@@ -63,6 +63,8 @@ inline uint16_t BtnOf(uint32_t buttons, int lt, int rt) {
     if (buttons & 0x8000) m |= bY;
     if (buttons & 0x0100) m |= bLB;
     if (buttons & 0x0200) m |= bRB;
+    if (buttons & 0x0040) m |= bL3;
+    if (buttons & 0x0080) m |= bR3;
     if (lt >= kTrigDown) m |= bLT;
     if (rt >= kTrigDown) m |= bRT;
     return m;

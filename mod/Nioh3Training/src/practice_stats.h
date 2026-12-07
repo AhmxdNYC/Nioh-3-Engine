@@ -37,6 +37,7 @@
 //   PS_FRAME_IFR      FrameMeterIFrames   0/1    (default ON, human #37322) own "I-FR" row under the PLAYER row showing only the i-frame (no damage) cells in gold;
 //                                         OFF = the gold stripe on the PLAYER row as before.
 //   PS_FRAME_PROW     FrameMeterPlayerRow 0/1    (default ON, human #38180) draw the PLAYER row; OFF keeps the I-FR row (only i-frames)
+//   PS_BOSS_NUMBERS   BossNumbers         0/1    (human 2026-12-03, default OFF) boss HP / Ki numbers right of the boss bars (boss_numbers_game.h; read only)
 //   PS_KEY_*          FrameMeterKey<Startup|Active|Recovery|Unblockable|Grab|Other|Timing|Ki|IFrames> 0/1 (default ON) one legend (KEY) entry group each:
 //                     Other = No hit / Pending / Empty, Timing = Action start / Total frames / Stun, Ki = Ki Pulse / Ki debt / Perfect, IFrames = the 4 I FR entries
 #pragma once
@@ -48,8 +49,9 @@ enum { PS_PLAYER_INF_KI = 0, PS_DMG_DEALT = 1, PS_DMG_TAKEN = 2, PS_BOSS_KI_DRAI
        // human #156704: whole frame meter size (%, Row and Ring) and position (-1 = automatic; X = centre in % of the window width, Y = top in %)
        PS_FRAME_SCALE = 38, PS_FRAME_X = 39, PS_FRAME_Y = 40,
        PS_DARK_REALM = 41,  // human #156969/#156988: boss fight held in the Dark Realm (darkrealm_game.h)
-       PS_N = 42 }; // append-only ABI: 0 Row (default), 1 Ring
-static inline int PstIsToggle(int what) { return what == PS_DARK_REALM || (what >= PS_FRAME_PROW && what <= PS_FRAME_STYLE) || what == PS_PLAYER_INF_KI || what == PS_PLAYER_INF_NIN || what == PS_PLAYER_INF_SOUL || what == PS_FRAME_METER || what == PS_ONE_HIT_KI || what == PS_PLAYER_METER || what == PS_HOLD_KI_BREAK || what == PS_KI_LOG || what == PS_HOLD_KI_V2 || what == PS_NEG_KI_METER || what == PS_FRAME_LEGEND || what == PS_FRAME_KI || what == PS_FRAME_READOUT || what == PS_KI_WINDOW || what == PS_FRAME_IFR; }
+       PS_BOSS_NUMBERS = 42,  // human 2026-12-03: boss HP / Ki numbers on screen (boss_numbers_game.h)
+       PS_N = 43 }; // append-only ABI: 0 Row (default), 1 Ring
+static inline int PstIsToggle(int what) { return what == PS_DARK_REALM || (what >= PS_FRAME_PROW && what <= PS_FRAME_STYLE) || what == PS_PLAYER_INF_KI || what == PS_PLAYER_INF_NIN || what == PS_PLAYER_INF_SOUL || what == PS_FRAME_METER || what == PS_ONE_HIT_KI || what == PS_PLAYER_METER || what == PS_HOLD_KI_BREAK || what == PS_KI_LOG || what == PS_HOLD_KI_V2 || what == PS_NEG_KI_METER || what == PS_BOSS_NUMBERS || what == PS_FRAME_LEGEND || what == PS_FRAME_KI || what == PS_FRAME_READOUT || what == PS_KI_WINDOW || what == PS_FRAME_IFR; }
 typedef struct { int v[PS_N]; } PstCfg;
 static inline int PstDefault(int what) { return what == PS_FRAME_SCALE ? 100 : what == PS_FRAME_X || what == PS_FRAME_Y ? -1 : what == PS_SOUL_DMG_TF ? 400 : what == PS_SOUL_DMG ? 200 : what == PS_DMG_DEALT || what == PS_DMG_TAKEN || what == PS_KI_DEALT || what == PS_BOSS_SPEED || what == PS_PLAYER_SPEED || what == PS_KI_FLOOR ? 100 : what == PS_FRAME_LEGEND || what == PS_FRAME_KI || what == PS_FRAME_READOUT || what == PS_FRAME_IFR || (what >= PS_FRAME_PROW && what <= PS_KEY_IFR) ? 1 : 0; }  // #38077: NegKiMeter + KiWindow overlays default OFF; style defaults Row
 static inline void PstDefaults(PstCfg* c) { for (int i = 0; i < PS_N; ++i) c->v[i] = PstDefault(i); }

@@ -182,7 +182,17 @@ inline uint32_t StickStep(StickState& s, uint32_t stick, uint32_t dpad, bool act
 // game (centred); the D-pad pulses still navigate. Not when only the stop flags are on (58B/58C: game time is stopped,
 // the player cannot move, any screen there keeps its analog stick) or only control-off (shrine, blacksmith: the game itself
 // takes control from the player). Universal: decided by the game's signals only, no per-menu list.
-inline bool StickHeldBack(bool menuSignal, bool timeStopped) { return menuSignal && !timeStopped; }
+// #196 (player report, live probe #172646): the BACK map pans with the left stick, so holding it back froze the map. The map
+// adds an input-block entry of type 6 (map 42/6; Start menu only 2E/3, character walks there). While any entry in the game's
+// input-block list has type 6, the stick goes to the game unchanged. Universal: decided by the block TYPE the game itself
+// sets (SetInputBlock edx), no screen id or per-menu list (#87625).
+constexpr uint32_t kInputBlockStickType = 6;
+inline bool InputBlocksHaveType(const uint32_t* pairs, long long n, uint32_t type) {
+    for (long long i = 0; pairs && i < n; ++i)
+        if (pairs[i * 2 + 1] == type) return true;
+    return false;
+}
+inline bool StickHeldBack(bool menuSignal, bool timeStopped, bool stickBlock = false) { return menuSignal && !timeStopped && !stickBlock; }
 
 // #192 (player report): closing a game menu with the left stick held fired D-pad presses in gameplay. The gate keeps a menu
 // "shown" for 150 ms after the game's signal drops (Debounce tail, so a one-frame blip does not restart the repeat), but the
@@ -199,7 +209,10 @@ inline uint32_t StickPulseGate(uint32_t pulse, bool live) { return live ? pulse 
 // open) lost left-stick navigation under the plain "list empty = no pulse" rule; an empty list means "closing" only after
 // the menu had an entry (blockSeen). blocks < 0 = list unreadable: the menu signal alone (old rule).
 // Time stop and control-off stay as they were: there the field does not act on the pad (game time stopped / control taken).
-inline bool StickPulseLive(bool menuSignal, long long blocks, bool blockSeen, bool timeStopped, bool controlOff) {
+// #196: while an input block of type 6 (map) is in the list the stick goes to the game (StickHeldBack), so no D-pad pulse
+// either: the map would get both a pan and a D-pad press (layer / menu jump).
+inline bool StickPulseLive(bool menuSignal, long long blocks, bool blockSeen, bool timeStopped, bool controlOff, bool stickBlock = false) {
+    if (stickBlock) return false;
     return (menuSignal && (blocks != 0 || !blockSeen)) || timeStopped || controlOff;
 }
 // blockSeen for StickPulseLive: set while the menu signal is on and the list holds an entry, cleared when the signal drops.

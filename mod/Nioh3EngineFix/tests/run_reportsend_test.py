@@ -24,3 +24,8 @@ r = subprocess.run([str(exe)], capture_output=True, text=True, timeout=60, cwd=s
 print(r.stdout.strip())
 if r.returncode or "ALL PASSED" not in r.stdout:
     sys.exit("reportsend test failed")
+# #174910: the body the client builds (every log long, 230 KB snapshot) must pass the site's own validator
+sys.path.insert(0, str(REPO / "site" / "feedback-api"))
+import report_api  # noqa: E402
+rec = report_api.validate((OUT / "report_body_174910.json").read_bytes())
+print("site validate: OK, %d events, snapshot %d chars" % (len(rec["events"]), len(rec["snapshot"])))

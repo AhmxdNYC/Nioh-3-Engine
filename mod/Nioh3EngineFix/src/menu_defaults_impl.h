@@ -37,7 +37,7 @@ const char* DefaultPsKey(int what) {
 bool ResettableRow(int id) {
     if(id>=kSettingRow&&id<kSettingRow+kConfigN) return kConfigSettings[id-kSettingRow].kind!=setting_ui::Kind::Manual;
     if(id<0||id==kPage||id==kSave||id==kClose||ReadOnly(id))return false;
-    return DefaultCatalogIndex(id)>=0 || DefaultPsWhat(id)>=0 || id==kRd || id==kVrs ||
+    return DefaultCatalogIndex(id)>=0 || DefaultPsWhat(id)>=0 || id==kRd || id==kPam || id==kVrs ||
         (id>=kCamRowFirst&&id<kCamRowFirst+kCamRowN);
 }
 void ResetLegacyDefault(int id,const char* text) {
@@ -93,6 +93,7 @@ void ResetCurrentPage() {
             const int got=g_pstSet?g_pstSet(what,value,1):-2;  // -1 is a real value for FrameMeterX / Y (Auto), #156704
             if(got>=0||(got==-1&&value==-1&&PsGet(kFrameMeterScaleWhat)>0))++changed;else ++missing;
         } else if(id==kRd){extraperf::SetRdPct((int)std::lround(atof(shipped_defaults::Get("ExtraPerf","RenderDistance","1.00"))*100));++changed;}
+        else if(id==kPam){extraperf::SetPamPct(atoi(shipped_defaults::Get("ExtraPerf","ParticleAmount","100")));++changed;}
         else if(id==kVrs){g_vrsVals=vrsmenu::Values{};g_vrsPresetOn=false;VrsValuesChanged();++changed;}
         else if(id>=kCamRowFirst&&id<kCamRowFirst+kCamRowN)camera=true;
     }

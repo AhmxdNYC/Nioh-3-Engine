@@ -47,6 +47,15 @@ inline UINT SecIniInt(const wchar_t* sec, const wchar_t* key, int def, const wch
     return GetPrivateProfileIntW(sec, key, (sec && !_wcsicmp(sec, L"Patches")) ? Shipped(key, def) : def, ini);
 }
 
+// #174048: one ini-migrate write + its log line. The line says FAILED (with GetLastError) when the write did not land, e.g. a
+// read-only ini, so the log never claims a flip that did not happen.
+inline std::string MigrateWrite(const wchar_t* sec, const wchar_t* key, const wchar_t* val, const wchar_t* ini) {
+    char b[160];
+    if (WritePrivateProfileStringW(sec, key, val, ini)) snprintf(b, sizeof(b), "ini migrate: %ls 0->%ls\n", key, val);
+    else snprintf(b, sizeof(b), "ini migrate: %ls 0->%ls FAILED (ini not writable, error %lu)\n", key, val, GetLastError());
+    return b;
+}
+
 // One-time versioned default (same pattern as DSDefaultV/LoadFixDefaultV): inis written by older versions carry an explicit 0
 // for keys an older packaged ini shipped as 0 and the current one ships on (list = cpufix_flip_keys.h, rule #155562; keys that
 // never shipped 0 keep the user's 0). Main PC ini #155410: AABB/J1/LK + 11 more = 0. Flip an explicit 0 to the shipped value once, then stamp
@@ -59,10 +68,7 @@ inline std::string MigrateCpuFixDefaults(const wchar_t* ini) {
         const int want = Shipped(k, 0);
         if (!want || (int)GetPrivateProfileIntW(L"Patches", k, -99999, ini) != 0) continue;
         const std::wstring v = std::to_wstring(want);
-        WritePrivateProfileStringW(L"Patches", k, v.c_str(), ini);
-        char b[96];
-        snprintf(b, sizeof(b), "ini migrate: %ls 0->%d\n", k, want);
-        note += b;
+        note += MigrateWrite(L"Patches", k, v.c_str(), ini);
     }
     WritePrivateProfileStringW(L"Patches", L"CpuFixDefaultV", L"1", ini);
     return note;
@@ -93,15 +99,11 @@ inline std::string MigrateSpinCutDefaults(const wchar_t* ini) {
     std::string note;
     if (!ini) return note;
     auto I = [&](const wchar_t* sec, const wchar_t* key, int def) { return (int)GetPrivateProfileIntW(sec, key, def, ini); };
-    auto flip = [&](const wchar_t* key) {
-        char b[96];
-        snprintf(b, sizeof(b), "ini migrate: %ls 0->-1\n", key);
-        note += b;
-    };
+    // explicit key literals in each write: generate_flip_keys.py reads them to keep these keys out of the CpuFix list
     if (I(L"Patches", L"SpinCutDefaultV", 0) < 1) {
-        if (I(L"Patches", L"R1", -99999) == 0) WritePrivateProfileStringW(L"Patches", L"R1", L"-1", ini), flip(L"R1");
-        if (I(L"Patches", L"L1OnWine", -99999) == 0) WritePrivateProfileStringW(L"Patches", L"L1OnWine", L"-1", ini), flip(L"L1OnWine");
-        if (I(L"Patches", L"FGOnWine", -99999) == 0) WritePrivateProfileStringW(L"Patches", L"FGOnWine", L"-1", ini), flip(L"FGOnWine");
+        if (I(L"Patches", L"R1", -99999) == 0) note += MigrateWrite(L"Patches", L"R1", L"-1", ini);
+        if (I(L"Patches", L"L1OnWine", -99999) == 0) note += MigrateWrite(L"Patches", L"L1OnWine", L"-1", ini);
+        if (I(L"Patches", L"FGOnWine", -99999) == 0) note += MigrateWrite(L"Patches", L"FGOnWine", L"-1", ini);
         WritePrivateProfileStringW(L"Patches", L"SpinCutDefaultV", L"1", ini);
     }
     return note;

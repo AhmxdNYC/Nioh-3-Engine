@@ -18,7 +18,18 @@ static float g_sm_letter_dx[SM_RANKS];
 // Rank colours (human: each rank its own colour, medal-style): D stone, C bronze, B silver, A gold, S platinum (icy white-blue),
 // SS pure platinum (pearl sheen, pink -> white -> cyan), SSS prismatic (full hue sweep). The letter sprites are tinted once at load
 // (SmLetterTint) and the bar fills in the same colour; SS / SSS are gradients (SmRankRgbAt), these are their average for flat uses.
-static const uint32_t g_sm_rank_rgb[SM_RANKS] = {0xA8A29Au, 0xD0874Au, 0xB8C0CAu, 0xFFC63Au, 0xC8E2FFu, 0xF4E2F6u, 0xFF6FB4u};
+// (These medal colours are now the 'Classic rank colors' option, see g_sm_rank_classic.)
+// human 2026-12-04: the default is now Nioh's gear rarity colours (the inventory's item tiers): D no tier (dim grey), C Common (white),
+// B Uncommon (yellow), A Rare (blue), S Exotic (purple), SS Divine (green, mint -> deep green), SSS Ethereal (red -> orange -> gold).
+// [StyleMeter] ClassicRankColors 1 (Player > Style meter 'Classic rank colors') brings back the medal colours above.
+static const uint32_t g_sm_rank_classic[SM_RANKS] = {0xA8A29Au, 0xD0874Au, 0xB8C0CAu, 0xFFC63Au, 0xC8E2FFu, 0xF4E2F6u, 0xFF6FB4u};
+static const uint32_t g_sm_rank_nioh[SM_RANKS] = {0x7A7670u, 0xE8E6E0u, 0xF2D25Au, 0x5AA8FFu, 0xB57CFFu, 0x5FD86Au, 0xFF6A3Du};
+static uint32_t g_sm_rank_rgb[SM_RANKS] = {0x7A7670u, 0xE8E6E0u, 0xF2D25Au, 0x5AA8FFu, 0xB57CFFu, 0x5FD86Au, 0xFF6A3Du};
+static int g_sm_rank_classic_on;  // the palette g_sm_rank_rgb / SmRankRgbAt use (set by SmRankPalette, draw thread)
+static void SmRankPalette(int classic) {
+    g_sm_rank_classic_on = classic ? 1 : 0;
+    for (int i = 0; i < SM_RANKS; ++i) g_sm_rank_rgb[i] = classic ? g_sm_rank_classic[i] : g_sm_rank_nioh[i];
+}
 // #127259 the bar fills in the letters' colour (cream, style/word_letters.py FILL 236,232,222), the same at every rank.
 // SM_BAR_RANK_RGB 1 brings back the per-rank colours above.
 #ifndef SM_BAR_RANK_RGB
@@ -38,6 +49,14 @@ static uint32_t SmHsv(float h, float sat, float v) {  // h 0..1 -> 0xRRGGBB
 // colour of `rank` at position t (0..1 along the letter's height / the bar's length)
 static uint32_t SmRankRgbAt(int rank, float t) {
     if (t < 0.f) t = 0.f; if (t > 1.f) t = 1.f;
+    if (!g_sm_rank_classic_on && (rank == 5 || rank == 6)) {  // SS Divine: pale mint -> green -> deep green; SSS Ethereal: deep red -> orange -> gold
+        static const uint32_t k[2][3] = {{0x9CF5A8u, 0x5FD86Au, 0x2E9E48u}, {0xE0303Au, 0xFF6A3Du, 0xFFB347u}};
+        const uint32_t* c = k[rank - 5]; const int i = t < 0.5f ? 0 : 1; const float u = t < 0.5f ? t * 2.f : (t - 0.5f) * 2.f;
+        const uint32_t a = c[i], b = c[i + 1];
+        const unsigned r = (unsigned)(((a >> 16) & 255) + (((float)((b >> 16) & 255)) - ((a >> 16) & 255)) * u), g = (unsigned)(((a >> 8) & 255) + (((float)((b >> 8) & 255)) - ((a >> 8) & 255)) * u),
+                       bl = (unsigned)((a & 255) + (((float)(b & 255)) - (a & 255)) * u);
+        return (r << 16) | (g << 8) | bl;
+    }
     if (rank == 6) return SmHsv(0.95f - 0.80f * t, 0.62f, 1.f);  // SSS: magenta -> red -> gold -> green -> cyan -> blue
     if (rank == 5) {  // SS pearl: soft pink -> white -> soft cyan
         const uint32_t a = t < 0.5f ? 0xFFD2EEu : 0xFFFFFFu, b = t < 0.5f ? 0xFFFFFFu : 0xC4F0FFu; const float u = t < 0.5f ? t * 2.f : (t - 0.5f) * 2.f;

@@ -21,6 +21,8 @@
 #include "style_tmtm.h"      // human 2026-11-26: crouch (TMTM) cancel count for the result card
 #include "style_jump.h"  // human 2026-11-28: jump grace / Jump Dodge! / air bonus
 #include "style_gap.h"   // human 2026-11-29: Gap Closer!
+#include "style_juggle.h"
+#include "style_dodge_near.h"  // human 2026-12-04: Samurai I-Frame Dodge! distance, Last-Second Dodge!, Ninja Perfect Evade!  // human 2026-12-04: Juggle Combo!
 #include "style_displace.h"  // human: Displacement! (avoid an attack with a move that repositions, then counter)
 #include "style_atlas_gen.h"
 #define COBJMACROS
@@ -32,6 +34,24 @@ static uint32_t g_cfg_flux_skill = SM_FLUX_SKILL;  // [StyleMeter] FluxSkill (hu
 static uint32_t g_cfg_grapple_skill = SM_GRAPPLE_SKILL;  // [StyleMeter] GrappleSkill (human 2026-11-26, 1.8.48)
 #define SM_PAUSE_SKILLS 16  // human 2026-11-28 [StyleMeter] DrainPauseSkills: the drain stands still while one of these skill rows plays (SmSkillHold)
 static uint32_t g_cfg_pause_sk[SM_PAUSE_SKILLS] = {0xBA40}; static int g_cfg_pause_n = 1;  // grapple
+// human 2026-12-05 [StyleMeter] CancelGraceSkills / CancelGraceMs: Swift Step Heavy (skill 0xCCF6: 25563 -> 25564) holds the drain while it
+// plays and CancelGraceMs after it ends (crouch-cancelled early or not), when a boss was within SlowMovePauseCm as it started.
+// human 2026-12-05: spear Flying Monkey (skill 0xA6E1, 25158 X -> 25255) too, same 0.5 s grace. "skill:ms" sets one move's grace.
+static uint32_t g_cfg_cg_sk[SM_PAUSE_SKILLS] = {0xCCF6, 0xA6E1}; static int g_cfg_cg_skms[SM_PAUSE_SKILLS] = {-1, -1}; static int g_cfg_cg_n = 2, g_cfg_cg_ms = 500;
+// "0xCCF6, 0xA6E1:1000" -> ids + per-id grace ms (-1 = CancelGraceMs). Returns the count.
+static int SmCgParse(const char* s, uint32_t* ids, int* ms, int max) {
+    int n = 0;
+    while (*s && n < max) {
+        while (*s == ' ' || *s == ',' || *s == '\t') ++s;
+        if (!*s) break;
+        char* e = 0; const unsigned long v = strtoul(s, &e, 0);
+        if (e == s) { ++s; continue; }
+        s = e; int m = -1;
+        if (*s == ':') { ++s; m = (int)strtol(s, &e, 10); if (e == s) m = -1; s = e; if (m > 3000) m = 3000; if (m < -1) m = -1; }
+        ids[n] = (uint32_t)v; ms[n] = m; ++n;
+    }
+    return n;
+}
 #define SM_JUMP_ACTS 16  // human 2026-11-29 [StyleMeter] JumpActs: only these actions start an airtime (style_jump.h)
 static uint32_t g_cfg_jump_acts[SM_JUMP_ACTS] = {1128, 25406, 25407, 25451, 25455, 25459, 25463, 25467, 2101, 2102, 2109}; static int g_cfg_jump_n = 11;  // 2101/2102/2109: out of combat (log 12:39); 25451/25455: in combat (13:55)
 static uint32_t g_cfg_jump_again[SM_JUMP_ACTS] = {25467, 2109}; static int g_cfg_jump_again_n = 2;  // human 2026-11-29 [StyleMeter] JumpAgainActs: second jump (new drain pause)
@@ -39,14 +59,16 @@ static int g_cfg_sm_padfast;  // #169692 [StyleMeter] PadPollFast (SmPadSnap)
 static int g_cfg_sm_keyfast;  // #169769 [StyleMeter] KeyScanFast (SmKeysNow)
 static int g_cfg_purify_win = SM_PURIFY_WIN_MS;  // human 2026-11-28 [StyleMeter] PurifyWindowMs (Yokai Realm purify: SmPurifyStep)
 static int g_cfg_high_cm = SM_BOSS_HIGH_CM;  // human 2026-11-30 [StyleMeter] BossHighPauseCm: the nearest boss this far above the player's ground: no drain (0 = off)
-static int g_cfg_bc_pause = 1;  // human 2026-11-28 [StyleMeter] BlockCounterPause: a listed parry row (Bracing Breeze) that paid Block Counter! holds the drain through its follow-up
+static uint64_t g_dpBcUse;  // human 2026-12-06: use key of the Block Counter! paid this tick (fed to SmDispStep next tick as noUse)
+static int g_cfg_bc_pause = 1;  // human 2026-11-28 [StyleMeter] BlockCounterPause: a move that paid Block Counter! holds the drain through it (2026-12-06: any Block Counter!, was the parry row only)
 // human 2026-11-28 Block Counter! ([StyleMeter] BlockCounter / BlockCounterPts / BlockCounterMs / BlockCounterActs; style_meter.h SmBlkCtrStep)
 #define SM_BC_ACTS 16
 static int g_cfg_bc = 1, g_cfg_bc_ms = SM_BC_MS, g_cfg_bc_nacts = 1; static float g_cfg_bc_pts = (float)SM_BC_PTS;
 static uint32_t g_cfg_bc_acts[SM_BC_ACTS] = {0x16DC};  // spear Bracing Breeze: the parry row (Tomoe log 2026-11-28: only ever after its stance 0x6338)
 static volatile LONG g_sm_plGuard;  // enemy hits that did Ki damage to the player since the last tick (SmKiEvent)
+static int g_sm_apNote; static char g_sm_apLbl[48];  // human 2026-12-07: AP chain multiplier step pop-up (set under g_sm_lock, shown with the other pop-ups)
 static int g_sm_defNote; static char g_sm_defLbl[40];  // human 2026-11-28: defensive variety tier pop-up (set in SmFeed, shown with the other pop-ups)
-static SmCfg g_smc; static SmState g_sm; static SmDispCfg g_dpc; static SmJumpCfg g_jc; static SmJump g_jmp; static SmGapCfg g_gc; static SmGap g_gap; static volatile LONG g_sm_enemyMask;  // boss slots with a hit window open (SmCapture)
+static SmCfg g_smc; static SmState g_sm; static SmDispCfg g_dpc; static SmJumpCfg g_jc; static SmJump g_jmp; static SmGapCfg g_gc; static SmGap g_gap; static SmJugCfg g_jgc; static SmJug g_jug[N3T_SLOTS]; static SmDnCfg g_dnc = {SM_DN_NEAR_CM, SM_DN_STEP_CM, SM_DN_LEAD_MS, SM_DN_IFR_NEAR_CM}; static SmDn g_dn; static volatile LONG g_sm_enemyMask;  // boss slots with a hit window open (SmCapture)
  static SRWLOCK g_sm_lock = SRWLOCK_INIT;
 #define SM_DEF_X 200  // default meter place (StyleMeterX / Y = -1), 1/1000 of the game window: top left
 #define SM_DEF_Y 270
@@ -54,6 +76,7 @@ static int g_cfg_sm_x = -1, g_cfg_sm_y = -1, g_cfg_sm_scale = 100, g_cfg_sm_alph
 static int g_cfg_sm_actlog, g_cfg_sm_movelog;
 static int g_cfg_sm_ingame = 1;  // DrawInGame: 1 = meter + result card drawn into the game's frames by Nioh3EngineFix (OBS Game Capture records them)
 static int g_cfg_sm_always;  // human #129172 AlwaysOn 1 = meter stays on screen (rank D, empty bar) between hits
+static volatile LONG g_cfg_sm_classic;  // human 2026-12-04 [StyleMeter] ClassicRankColors 1 = the old medal rank colours (0 = Nioh gear colours)
 static int g_cfg_sm_show = 1;  // human 2026-11-26 ShowMeter 0 = the meter (and its pop-ups / combo) is not drawn; scoring and the result card still run
 #define SM_BAR_HK_DEF 1.7f  // = style_meter_draw.h default (#127273)
 static float g_sm_bar_hk = SM_BAR_HK_DEF;  // human #129225 [StyleMeter] BarHeightPct (100 = 1.7x sprite gauge height), live
@@ -219,7 +242,8 @@ static void SmReadIni(const char* ini, int reset) {
     g_cfg_sm_y = (int)GetPrivateProfileIntA("StyleMeter", "StyleMeterY", -1, ini); if (g_cfg_sm_y < -1 || g_cfg_sm_y > 1000) g_cfg_sm_y = -1;
     g_cfg_sm_actlog = (int)GetPrivateProfileIntA("StyleMeter", "ActLog", 0, ini);
     g_cfg_sm_always = (int)GetPrivateProfileIntA("StyleMeter", "AlwaysOn", 0, ini) ? 1 : 0;  // human #129172
-    g_cfg_sm_show = (int)GetPrivateProfileIntA("StyleMeter", "ShowMeter", 1, ini) ? 1 : 0;  // human 2026-11-26
+    g_cfg_sm_show = (int)GetPrivateProfileIntA("StyleMeter", "ShowMeter", 1, ini) ? 1 : 0;
+    InterlockedExchange(&g_cfg_sm_classic, GetPrivateProfileIntA("StyleMeter", "ClassicRankColors", 0, ini) ? 1 : 0);  // human 2026-12-04  // human 2026-11-26
     { int bp = (int)GetPrivateProfileIntA("StyleMeter", "BarHeightPct", 100, ini); if (bp < 50 || bp > 400) bp = 100; g_sm_bar_hk = SM_BAR_HK_DEF * (float)bp / 100.f; }  // human #129225 thicker bar
     { int lp = (int)GetPrivateProfileIntA("StyleMeter", "LetterPct", 60, ini); if (lp < 15 || lp > 150) lp = 60; g_sm_letter_pct = lp; }  // human #129306 smaller rank letter
     g_sm_bar_style = (int)GetPrivateProfileIntA("StyleMeter", "BarStyle", 0, ini) ? 1 : 0;
@@ -302,7 +326,7 @@ static void SmReadIni(const char* ini, int reset) {
     c.versLateFrom = (int)GetPrivateProfileIntA("StyleMeter", "VersatilityLateFrom", SM_VERS_LATE_FROM, ini);  // human 2026-11-28
     c.versLateInc = (int)GetPrivateProfileIntA("StyleMeter", "VersatilityLateIncPct", SM_VERS_LATE_INC, ini);
     c.defMs = (int)GetPrivateProfileIntA("StyleMeter", "DefenseMixMs", SM_DEF_MS, ini);  // human 2026-11-28: defensive variety
-    {   char b[128] = {0}; GetPrivateProfileStringA("StyleMeter", "DefenseMixPct", "0,0,6,8,10,13,18", b, sizeof b, ini);
+    {   char b[128] = {0}; GetPrivateProfileStringA("StyleMeter", "DefenseMixPct", SM_DEF_PCT_STR, b, sizeof b, ini);
         int v[SM_DEF_N + 1], n = 0; const char* q = b;
         while (*q && n <= SM_DEF_N) { while (*q == ' ' || *q == ',') ++q; if (!*q) break; char* e; const long x = strtol(q, &e, 10); if (e == q) break; v[n++] = (int)x; q = e; }
         if (n == SM_DEF_N + 1) for (int i = 0; i <= SM_DEF_N; ++i) c.defPct[i] = v[i];
@@ -359,6 +383,11 @@ static void SmReadIni(const char* ini, int reset) {
             k = SmTmtmParse(tb, ids); if (k < 0) k = 0; if (k > SM_PAUSE_SKILLS) k = SM_PAUSE_SKILLS;
             g_cfg_pause_n = k; for (int i = 0; i < k; ++i) g_cfg_pause_sk[i] = ids[i];
         }
+        GetPrivateProfileStringA("StyleMeter", "CancelGraceSkills", "\x01", tb, sizeof tb, ini);
+        if (tb[0] != 1) {  // human 2026-12-05: key missing = defaults; empty = none
+            g_cfg_cg_n = SmCgParse(tb, g_cfg_cg_sk, g_cfg_cg_skms, SM_PAUSE_SKILLS);
+        }
+        g_cfg_cg_ms = (int)GetPrivateProfileIntA("StyleMeter", "CancelGraceMs", 500, ini); if (g_cfg_cg_ms < 0) g_cfg_cg_ms = 0; if (g_cfg_cg_ms > 3000) g_cfg_cg_ms = 3000;
     }
     {   // human #126968: RankPts = "D,C,B,A,S,SS,SSS" points per rank (low ranks easier, top ranks harder); empty/bad = defaults
         char buf[128] = {0}; GetPrivateProfileStringA("StyleMeter", "RankPts", "", buf, sizeof buf, ini);
@@ -414,6 +443,14 @@ static void SmReadIni(const char* ini, int reset) {
     SmJumpCfgClamp(&jc);
     Log("STYLE METER: jumps %s: in the air = feet %d cm over the ground, drain pause %d ms at a takeoff within %d cm of a boss, Jump Dodge! %.0f pts, first air move after it %d%%",
         jc.on ? "on" : "off", jc.minCm, jc.graceMs, jc.nearCm, jc.pts, jc.x2Pct);
+    {   SmDnCfg dc; SmDnCfgDefaults(&dc);  // human 2026-12-04: style_dodge_near.h
+        dc.nearCm = (int)GetPrivateProfileIntA("StyleMeter", "DodgeNearCm", SM_DN_NEAR_CM, ini);
+        dc.stepCm = (int)GetPrivateProfileIntA("StyleMeter", "DodgeStepCm", SM_DN_STEP_CM, ini);
+        dc.leadMs = (int)GetPrivateProfileIntA("StyleMeter", "DodgeLeadMs", SM_DN_LEAD_MS, ini);
+        dc.ifrNearCm = (int)GetPrivateProfileIntA("StyleMeter", "DodgeIFrameNearCm", SM_DN_IFR_NEAR_CM, ini);
+        SmDnCfgClamp(&dc); g_dnc = dc;
+        Log("STYLE METER: Samurai I-Frame Dodge! needs a boss within %d cm (DodgeIFrameNearCm); Last-Second Dodge! = %d cm+ from the spot %d ms before the attack, no i-frames, boss within %d cm (DodgeNearCm, both styles); Ninja i-frames in an attack = Perfect Evade!",
+            dc.ifrNearCm, dc.stepCm, dc.leadMs, dc.nearCm); }
     SmGapCfg gc; SmGapCfgDefaults(&gc);  // human 2026-11-29: Gap Closer! (style_gap.h)
     gc.on = (int)GetPrivateProfileIntA("StyleMeter", "GapCloser", 1, ini) ? 1 : 0;
     gc.farCm = (int)GetPrivateProfileIntA("StyleMeter", "GapCloserFarCm", SM_GAP_FAR_CM, ini);
@@ -424,9 +461,17 @@ static void SmReadIni(const char* ini, int reset) {
     if (gc.farCm < 0) gc.farCm = 0; if (gc.closedCm < 0) gc.closedCm = 0; if (gc.ms < 0) gc.ms = 0; if (gc.followMs < 0) gc.followMs = 0; if (gc.pct < 100) gc.pct = 100; if (gc.pct > 1000) gc.pct = 1000;
     Log("STYLE METER: Gap Closer! %s: an attack started %d cm or more from the boss lands (or the next attack within %d ms of its end), within %d ms, %d cm or more closer -> that move x%.2f",
         gc.on ? "on" : "off", gc.farCm, gc.followMs, gc.ms, gc.closedCm, gc.pct / 100.0);
+    SmJugCfg jg; SmJugCfgDefaults(&jg);  // human 2026-12-04: Juggle Combo! (style_juggle.h)
+    jg.pct = (int)GetPrivateProfileIntA("StyleMeter", "JugglePct", SM_JUG_PCT, ini);
+    jg.minCm = (int)GetPrivateProfileIntA("StyleMeter", "JuggleMinCm", SM_JUG_MIN_CM, ini);
+    jg.hits = (int)GetPrivateProfileIntA("StyleMeter", "JuggleHits", SM_JUG_HITS, ini);
+    jg.moves = (int)GetPrivateProfileIntA("StyleMeter", "JuggleMoves", SM_JUG_MOVES, ini);
+    SmJugCfgClamp(&jg);
+    Log("STYLE METER: Juggle Combo! %s: a human boss %d cm+ in the air hit %d+ times with %d+ different moves -> those moves x%.2f until it lands",
+        jg.pct > 100 ? "on" : "off", jg.minCm, jg.hits, jg.moves, jg.pct / 100.0);
     SmCfgClamp(&c);
     AcquireSRWLockExclusive(&g_sm_lock);
-    g_smc = c; g_dpc = dc; g_jc = jc; g_gc = gc;
+    g_smc = c; g_dpc = dc; g_jc = jc; g_gc = gc; g_jgc = jg;
     if (reset) SmReset(&g_sm);
     else if (g_sm.pts > g_smc.rankPts[g_sm.rank]) g_sm.pts = g_smc.rankPts[g_sm.rank];  // live re-read (#126804): keep the rank, cap the gauge
     ReleaseSRWLockExclusive(&g_sm_lock);
@@ -484,6 +529,7 @@ static const SmMenuKey sm_menu_keys[] = {
     {"AlwaysOn", 0, 0, 1},  // human #129172 index 23
     {"ResultCard", 1, 0, 1},  // index 24: boss fight result card (style_result.h)
     {"ShowMeter", 1, 0, 1},   // index 25 (human 2026-11-26): 0 = no meter on screen, the result card still shows
+    {"ClassicRankColors", 0, 0, 1},  // index 26 (human 2026-12-04): 1 = the old medal rank colours, 0 = Nioh gear rarity colours
 };
 #define SM_MENU_KEYS ((int)(sizeof sm_menu_keys / sizeof sm_menu_keys[0]))
 static const char* SmKey(int what) { return what >= 0 && what < SM_MENU_KEYS ? sm_menu_keys[what].key : 0; }
@@ -754,6 +800,19 @@ static __attribute__((noinline)) int SmSkillWord(uint64_t ctrl, uint32_t act, ui
         *w = *(volatile uint32_t*)(r + 0xDC);
     } __except (EXCEPTION_EXECUTE_HANDLER) { *w = 0xFFFFFFFFu; return -1; }
     return SmSkillRow(*w);
+}
+// human 2026-12-04: the game's dodge marker on the player's current action row R = [[ctrl+0xE8]+0x20] (only when [P] == act): R+0x02 bit 0x20
+// and R+0xF8 bit 0x10 = a dodge move; *evade = R+0x02 bit 0x02 too (the Ninja Evade, 0x22). Returns 1 dodge, 0 not / unreadable. Read only.
+static __attribute__((noinline)) int SmDodgeRow(uint64_t ctrl, uint32_t act, int* evade) {
+    *evade = 0; uint64_t p = 0, r = 0; uint8_t b2 = 0, f8 = 0;
+    if (!ctrl || act == SM_ACT_NONE || !Rd64(ctrl + 0xE8, &p) || p < 0x10000) return 0;
+    __try {
+        if (*(volatile uint32_t*)p != act) return 0;
+        r = *(volatile uint64_t*)(p + 0x20); if (r < 0x10000) return 0;
+        b2 = *(volatile uint8_t*)(r + 0x02); f8 = *(volatile uint8_t*)(r + 0xF8);
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    if (!(b2 & 0x20) || !(f8 & 0x10)) return 0;
+    *evade = (b2 & 0x02) != 0; return 1;
 }
 // human: Burst Break. A boss's current action row R = [[ctrl+0xE8]+0x20] (same object as SmSkillWord; only when [P] == act): u16 R+0x04
 // bit 0x2000 = GreatAttack (the red unblockable attack, auto_moves.h), u16 R+0xE0 = its next action id. Returns 1 burst row, 0 not,
@@ -1204,6 +1263,18 @@ static void SmFeed(double gdt) {
     if (!srWas && g_sr.on) varReset = 2;  // a boss fight started with this tick's hit: the run starts here (before the hit is scored)
     if (varReset && g_sm.varN > 0) { Log("STYLE VARIETY: new run (%s), %d distinct moves, %u milestones so far", varReset == 2 ? "boss fight start" : "death / load", g_sm.varN, g_sm.varBonuses); SmVarietyReset(&g_sm); }
     if (varReset && g_sm.defHas) SmDefReset(&g_sm);  // human 2026-11-28: defensive variety restarts with the run too
+    {   // human 2026-12-07: Arts Proficiency (ap_info_game.h): a boss fight start is a new run; the chain multiplier + the card's AP rows
+        if (varReset == 2) ApNewRun("boss fight start");
+        static int apWas;
+        const int ap = ApPctNow();
+        if (ap > apWas && ap > 0) {
+            snprintf(g_sm_apLbl, sizeof g_sm_apLbl, "Arts Proficiency %d s! x%.3f", (int)(g_ap.chainMs / 1000.0), 1.0 + ap / 1000.0); g_sm_apNote = 1;
+            static int apl; if (apl++ < 4000) Log("STYLE AP: chain %.1f s -> points x%.3f while it lasts (+%.0f from AP so far)", g_ap.chainMs / 1000.0, 1.0 + ap / 1000.0, g_sm.apPts);
+        } else if (ap < apWas) { static int apl2; if (apl2++ < 4000) Log("STYLE AP: chain over -> points x1 (+%.0f from AP so far)", g_sm.apPts); }
+        apWas = ap;
+        g_sm.apPct10 = ap;
+        g_sm.apLongestMs = (uint32_t)(g_ap.longestMs + 0.5); g_sm.apTotalMs = (uint32_t)(g_ap.totalMs + 0.5);
+    }
     const uint32_t vb0 = g_sm.varBonuses; const float vp0 = g_sm.varPts; const int vers0 = SmVersPct(&g_sm, &g_smc);
     SmKeepD(&g_sm, g_sr.on && !g_sr.ending);  // human 2026-11-26: D is the floor during a boss fight (not unranked)
     const int r0 = g_sm.rank, a0 = g_sm.active;
@@ -1230,6 +1301,54 @@ static void SmFeed(double gdt) {
       if (av0 && !avoid) Log("STYLE DODGE: not paid, %.0f ms after the player's hurt / knockdown / get-up (i-frames), act %u", g_sm_clock - avHurtT, (unsigned)act); }
     if (avoid && plDeadNow) { Log("STYLE DODGE: not paid, the player is dead (act %u)", (unsigned)act); avoid = 0; }  // human 2026-11-26
     // human 2026-11-28: jumps (style_jump.h). Feet height = actor+0x114; nearest boss = slowCm (horizontal, the near / far rule).
+    // human 2026-12-04: the three dodges, from the game's own dodge marker on the player's action row (SmDodgeRow; found with the user over
+    // blind count tests, both styles, several weapons, deaths / reloads): R+0x02 bit 0x20 and R+0xF8 bit 0x10 = a dodge move (any weapon /
+    // stance, the mid-stance follow-up too), R+0x02 bit 0x02 as well = the Evade the game switches a Ninja dodge into right before a hit.
+    //   Perfect Evade!     an Evade move from DodgeLeadMs before the boss attack to its end, i-frames, no damage
+    //   I-Frame Dodge!     Samurai: a dodge move had i-frames inside the attack, a boss within DodgeIFrameNearCm (150), no damage
+    //   Last-Second Dodge! either style: a dodge move from DodgeLeadMs before the attack, left the spot (DodgeStepCm), a boss that near, no
+    //                      damage / guard, and neither of the two above (a plain Ninja dodge, i-frames or not, is judged here)
+    // i-frames from any other non-skill move are not a dodge (skill moves stay Counter!, the deflect Deflect!). Each kind has its own
+    // repetition sequence (SmOnDodge / SmOnLastSecDodge / SmOnPerfectEvade).
+    static int g_evadeNow, g_stepDodgeNow; g_evadeNow = 0; g_stepDodgeNow = 0;
+    {   static int dnGuard, wOpen, winDodgeIfr; static double winOpenT, lastDodgeT = -1e18, lastEvadeT = -1e18; static uint32_t winDodgeAct, lastDodgeAct, winIfrAct;
+        int dEv = 0; const int dMove = pl ? SmDodgeRow(g_fp[FP_PL].ctrl, act, &dEv) : 0;
+        if (dMove) { lastDodgeT = g_sm_clock; lastDodgeAct = (uint32_t)act; if (dEv) lastEvadeT = g_sm_clock; }
+        if (g_sm_enemy) {
+            if (!wOpen) { wOpen = 1; winOpenT = g_sm_clock; winDodgeIfr = 0; dnGuard = 0; winDodgeAct = winIfrAct = 0; }
+            if (pl && ifr) { if (!winIfrAct) winIfrAct = (uint32_t)act; if (dMove) { winDodgeIfr = 1; winDodgeAct = (uint32_t)act; } }
+            if (plGuard > 0) dnGuard = 1;
+        }
+        SmDnOut dno; SmDnStep(&g_dn, &g_dnc, g_sm_clock, g_sm_enemy, pl && dpPlOk, dpPl[0], dpPl[1], pl ? slowCm : -1.f, &dno);
+        if (dno.closed) {
+            wOpen = 0;
+            const double lead = winOpenT - (double)g_dnc.leadMs;
+            const int evade = lastEvadeT >= lead, dodged = lastDodgeT >= lead;
+            uint8_t sb = 0xFF; if (pl) __try { sb = *(volatile uint8_t*)(g_fp[FP_PL].a + 0xA95C); } __except (EXCEPTION_EXECUTE_HANDLER) { sb = 0xFF; }
+            const int samurai = sb == 0;
+            static int dnl;
+            if (avoid == SM_AV_DODGE && evade) {
+                avoid = SM_AV_COUNTER; g_evadeNow = 1;
+                if (dnl++ < 4000) Log("STYLE EVADE: Perfect Evade! (the game's Evade move, last dodge act %u), now act %u", (unsigned)lastDodgeAct, (unsigned)act);
+            } else if (avoid == SM_AV_DODGE && samurai && winDodgeIfr) {
+                if (!dno.ifrNear) { avoid = SM_AV_NONE; if (dnl++ < 4000) Log("STYLE DODGE: I-Frame Dodge! not paid: nearest boss %.0f cm during the attack (DodgeIFrameNearCm %d), dodge act %u", dno.minD, g_dnc.ifrNearCm, (unsigned)winDodgeAct); }
+                else if (dnl++ < 4000) Log("STYLE DODGE: I-Frame Dodge! (Samurai dodge act %u had i-frames in the attack, nearest boss %.0f cm)", (unsigned)winDodgeAct, dno.minD);
+            } else if (avoid == SM_AV_DODGE) {  // i-frames, but not a Samurai dodge's: a plain Ninja dodge (Last-Second rule below) or another move
+                avoid = SM_AV_NONE;
+                if (!winDodgeIfr && dnl++ < 4000) Log("STYLE DODGE: i-frames from act %u in the attack, not a dodge move: no dodge", (unsigned)winIfrAct);
+            }
+            if (avoid == SM_AV_NONE && !g_evadeNow && dodged && !g_sm.dodge.hit && !dnGuard && dno.isNear && dno.stepped
+                && g_sm_clock - avHurtT >= (double)SM_DODGE_HURT_MS && !plDeadNow) {
+                avoid = SM_AV_DODGE; g_stepDodgeNow = 1;
+                if (dnl++ < 4000) Log("STYLE DODGE: Last-Second Dodge! (%s dodge act %u%s): moved %.0f cm from the spot %d ms before the attack, nearest boss %.0f cm",
+                    samurai ? "Samurai" : "Ninja", (unsigned)lastDodgeAct, winDodgeIfr ? ", had i-frames" : "", dno.step, g_dnc.leadMs, dno.minD);
+            } else if (avoid == SM_AV_NONE && dodged && !g_sm.dodge.hit && dnl < 4000) {
+                ++dnl; Log("STYLE DODGE: dodge act %u near the attack, no Last-Second Dodge! (moved %.0f cm, need %d; nearest boss %.0f cm, need %d%s)",
+                    (unsigned)lastDodgeAct, dno.step, g_dnc.stepCm, dno.minD, g_dnc.nearCm, dnGuard ? "; guarded" : "");
+            }
+            dnGuard = 0;
+        }
+    }
     const int avoidRaw = avoid;  // this window's i-frame avoid before the burst counter / displacement take it
     SmJumpOut jo; {
         float fy = 0.f; int fyOk = 0;
@@ -1291,6 +1410,22 @@ static void SmFeed(double gdt) {
     }
     g_sm.gapPct = pl ? SmGapPct(&g_gap, &g_gc, useKey) : 100;
     const int gapX2 = g_sm.gapPct > 100; const float gapE0 = g_sm.earned[SM_PC_GAP];
+    int jugStart = 0;  // human 2026-12-04: Juggle Combo! (style_juggle.h): per boss slot, before this tick's hits score
+    g_sm.jugglePct = 100;
+    for (int s = 0; s < N3T_SLOTS; ++s) {
+        float y = 0.f; int yOk = 0; const int valid = g_fp[s].valid && g_fp[s].a;
+        if (valid) { __try { y = *(volatile float*)(g_fp[s].a + 0x114); yOk = y == y && y > -1e7f && y < 1e7f; } __except (EXCEPTION_EXECUTE_HANDLER) { yOk = 0; } }
+        const int hitS = pl && s < 32 && ((bbPl >> s) & 1), human = valid && FmHumanBoss(g_fp[s].a, g_fp[s].chr);
+        const int was = g_jug[s].air; const float pk = g_jug[s].peak - g_jug[s].ground, gnd = g_jug[s].ground;
+        const int jr = SmJugStep(&g_jug[s], &g_jgc, g_sm_clock, dt, valid && yOk, human, y, hitS, act);
+        static int jgl;
+        if (jr == SM_JUG_AIR && jgl < 4000) { ++jgl; Log("STYLE JUGGLE: boss %c (%s) in the air: feet %.0f cm over its ground", 'A' + s, human ? "human" : "not human", y - g_jug[s].ground); }
+        if (jr == SM_JUG_LAND && was && jgl < 4000) { ++jgl; Log("STYLE JUGGLE: boss %c landed (peak %.0f cm, %d player hits, %d different moves in the air)", 'A' + s, pk, g_jug[s].hits, g_jug[s].nActs); }
+        if (jr == SM_JUG_START) { jugStart = 1; g_sm.juggles++; if (jgl < 4000) { ++jgl; Log("STYLE JUGGLE: boss %c Juggle Combo! (%d hits, %d different moves in the air, act %u) -> x%.2f until it lands", 'A' + s, g_jug[s].hits, g_jug[s].nActs, (unsigned)act, g_jgc.pct / 100.0); } }
+        if (hitS && human && !g_jug[s].air && jgl < 4000) { static int jpl; if (jpl++ < 300) { ++jgl; Log("STYLE JUGGLE probe: hit on human boss %c on the ground (feet %.0f, ground %.0f), act %u", 'A' + s, y, gnd, (unsigned)act); } }
+        if (hitS) { const int p = SmJugPct(&g_jug[s], &g_jgc); if (p > g_sm.jugglePct) g_sm.jugglePct = p; }
+    }
+    const float jugE0 = g_sm.earned[SM_PC_JUGGLE];
     for (LONG i = 0; i < hits && i < 64; ++i) ph += SmOnHitExL(&g_sm, &g_smc, g_sm_clock, act, useKey, startupF, landMs, ctr && run != ctrPaidRun);
     float pb = 0.f;  // blocked hits: BlockPct % of a hit of this move (no counter bonus: that is paid by a hit that lands)
     for (int i = 0; i < blocked && i < 64; ++i) pb += SmOnBlockedHitL(&g_sm, &g_smc, g_sm_clock, act, useKey, startupF, landMs, 0);
@@ -1300,6 +1435,7 @@ static void SmFeed(double gdt) {
         const float keep = psw * (float)g_smc.loopHalfPct / 100.f; SmSub(&g_sm, &g_smc, psw - keep, SM_PL_NONE); g_sm.earned[SM_PC_SWAP] -= psw - keep; g_sm.loopHalfLost += psw - keep; psw = keep; }
     if (psw > 0.f) g_sm_swapRun = run;
     const int ctrHit = g_sm.counters != c0;
+    const int ctrEvade = 0;  // human 2026-12-04: the B+RT move (1649) carries no dodge marker: a hit counter stays Counter!
     if (gsMark) g_sm.gsUses++;
     gsPts += ph + pb;
     const float pgs0 = SmGsPay(&g_sm, &g_smc, &gsm, g_sm_clock, gsPts);  // #127213 value = the move's own points so far
@@ -1332,6 +1468,8 @@ static void SmFeed(double gdt) {
     SmDispIn dpi; memset(&dpi, 0, sizeof dpi);
     dpi.run = run; dpi.use = useKey; dpi.act = act; dpi.skw = skill > 0 ? skw : 0; dpi.elig = dpElig; dpi.ifr = ifr; dpi.move = pl && (g_fp[FP_PL].run.hits > 0 || skill > 0 || gsm.gs || ninMove); dpi.plOk = dpPlOk; dpi.pl[0] = dpPl[0]; dpi.pl[1] = dpPl[1];
     dpi.win = g_sm_enemy; dpi.bossOk = dpBossOk; dpi.boss[0] = dpBoss[0]; dpi.boss[1] = dpBoss[1]; dpi.took = taken > 0; dpi.hits = bbPl ? 1 : 0; dpi.avoid = avoid;
+    // human 2026-12-06: a use that guarded a hit now, else the Block Counter! use paid last tick: never a Displacement! candidate (SmDispNo)
+    if (pl && g_cfg_bc && plGuard > 0 && taken <= 0) dpi.noUse = useKey; else { dpi.noUse = g_dpBcUse; g_dpBcUse = 0; }
     const int dpr = pl ? SmDispStep(&dps, &g_dpc, g_sm_clock, &dpi, &dpo) : SM_DP_NONE;
     if (dpo.ate) { if (avoid == SM_AV_COUNTER) ctrPaidRun = run; avoid = SM_AV_NONE; }  // held (no hit-counter bonus on top for this move)
     int dpConv = 0; if (dpo.conv && avoid == SM_AV_COUNTER) { avoid = SM_AV_DODGE; dpConv = 1; }  // a displacement move's avoid is a Dodge!
@@ -1371,6 +1509,7 @@ static void SmFeed(double gdt) {
         if (pgap > 0.f) { if (!g_gap.candPaid) g_sm.gapClosers++; SmGapPaid(&g_gap); }
     }
     g_sm.gapPct = 0;
+    const float pjug = g_sm.earned[SM_PC_JUGGLE] - jugE0; g_sm.jugglePct = 0;  // human 2026-12-04: Juggle Combo!'s extra this tick
     if (sty) ps = SmOnStyle(&g_sm, &g_smc, g_sm_clock);
     if (ki) pk = SmOnKiEx(&g_sm, &g_smc, g_sm_clock, kiPerf);
     float ppur = 0.f;
@@ -1397,15 +1536,16 @@ static void SmFeed(double gdt) {
         pjd = SmOnJumpDodge(&g_sm, &g_smc, g_sm_clock, g_jc.pts);
         SmJumpArm(&g_jmp, useKey);
         static int jdl; if (jdl++ < 2000) Log("STYLE JUMP: Jump Dodge! +%.0f (act %u, %s, nearest boss %.0f cm)%s", pjd, (unsigned)act, avoidRaw ? "had i-frames: paid instead of Dodge!" : "no i-frames",
-            slowCm, g_jmp.armed ? g_jmp.cand ? ", air bonus on the move already used in the air" : ", air bonus on the next move in the air" : " (landed already: no air bonus)");
-    } else if (dodge) pd = SmOnDodge(&g_sm, &g_smc, g_sm_clock);
+            slowCm, g_jmp.armed ? g_jmp.cand ? g_jmp.air ? ", air bonus on the move already used in the air" : ", landed: air bonus on the move started in the air (still playing)" : ", air bonus on the next move in the air" : " (landed, no move started in the air still playing: no air bonus)");
+    } else if (dodge) pd = g_stepDodgeNow ? SmOnLastSecDodge(&g_sm, &g_smc, g_sm_clock) : SmOnDodge(&g_sm, &g_smc, g_sm_clock);  // human 2026-12-04
     if (ctrHit) ctrPaidRun = run;
     if (deflect) pp = SmOnDeflect(&g_sm, &g_smc, g_sm_clock);
     float pac = -1.f;
     // the avoid counter is a loop step of the same use as the move's hits: the use key, not the raw run (live 2026-11-25: Lightning Blade
     // 25376 -> 25377 is one use keyed by 25376's run; keyed by 25377's run its avoid and hits alternated two keys, every switch a new
     // use = a new step of act 25377, so one cast (hit, avoid, hit, avoid) read as A A A A: 'Repetitive!' x2 on a single cast)
-    if (avCtr) { pac = SmOnAvoidCounterUse(&g_sm, &g_smc, g_sm_clock, run != ctrPaidRun, act, useKey); ctrPaidRun = run; }
+    if (avCtr) { pac = g_evadeNow ? SmOnPerfectEvade(&g_sm, &g_smc, g_sm_clock, 1, act, useKey)  // human 2026-12-04
+                                              : SmOnAvoidCounterUse(&g_sm, &g_smc, g_sm_clock, run != ctrPaidRun, act, useKey); ctrPaidRun = run; }
     // human 2026-11-28 Block Counter!: a guarded hit then a martial art at once, or a listed parry row (Bracing Breeze 0x16DC)
     float pbc = -1.f; int bcKind = 0;
     {   static SmBlkCtr bct; static int bcInit; if (!bcInit) { bcInit = 1; SmBlkCtrReset(&bct); }
@@ -1414,16 +1554,38 @@ static void SmFeed(double gdt) {
         bcKind = g_cfg_bc ? SmBlkCtrStep(&bct, g_sm_clock, pl ? run : 0, guarded, ma, listed, g_cfg_bc_ms) : SM_BC_NONE;
         if (guarded && g_cfg_bc) { static int gl; if (gl++ < 400) Log("STYLE BLOCKCTR: guarded hit x%ld on the player (Ki damage, no HP), act %u", (long)plGuard, (unsigned)act); }
         if (bcKind) {
+            const float rf = SmBlkCtrRefund(&g_sm, &g_smc, g_sm_clock, SM_BC_REFUND_MS);  // human 2026-12-06: the drain while blocking comes back
+            if (rf > 0.f) { static int rl; if (rl++ < 400) Log("STYLE BLOCKCTR: gave back %.1f drained while blocking -> %s %.0f", rf, sm_rank_name[g_sm.rank], g_sm.pts); }
+            g_dpBcUse = useKey;  // human 2026-12-06: the Block Counter! move is not a Displacement! (SmDispNo)
             pbc = SmOnBlockCounter(&g_sm, &g_smc, g_sm_clock, run != ctrPaidRun, g_cfg_bc_pts, act, useKey); ctrPaidRun = run;  // loop / repeat rules of this use
             if (pbc > 0.f) SmVarietyMove(&g_sm, &g_smc, g_sm_clock, SM_VAR_COUNTER);
             static int bl; if (bl++ < 400) Log("STYLE BLOCKCTR: Block Counter! +%.1f, act %u (%s)", pbc, (unsigned)act, bcKind == SM_BC_LISTED ? "parry row in BlockCounterActs" : "martial art right after a guarded hit");
         }
     }
+    int dfHold = 0;
+    {   // human 2026-12-06: a deflect that met a boss hit holds the drain until the avoid it belongs to is paid (the avoid is judged when the
+        // boss's attack ends, a Displacement! check can hold it longer). Scoring is unchanged: only the drain clock stops while it waits.
+        // Ends when an avoid of that attack is paid (any kind), a hit is taken, the attack ends with nothing held, or SlowMovePauseMaxMs.
+        static int dfOn; static double dfHeld; static uint32_t dfAct; dfHold = 0;
+        if (pl && g_sm.active && g_sm_enemy && deflectNow && ifr && !dfOn) { dfOn = 1; dfHeld = 0.0; dfAct = act;
+            static int dfl; if (dfl++ < 2000) Log("STYLE PAUSE: deflect act %u met a boss hit: drain held until its points are paid", (unsigned)act); }
+        if (dfOn) {
+            int heldAny = dps.pend || dpQueued; for (int s2 = 0; s2 < N3T_SLOTS; ++s2) if (bbs[s2].held) heldAny = 1;
+            const char* why = 0;
+            if (pp >= 0.f || pd >= 0.f || pac >= 0.f || pdp >= 0.f || pjd >= 0.f) why = "avoid paid";
+            else if (taken > 0) why = "hit taken";
+            else if (!pl || !g_sm.active) why = "meter off";
+            else if (!g_sm_enemy && !heldAny) why = "attack over, nothing held";
+            else { if (dt > 0) dfHeld += dt; if (g_smc.slowMaxMs > 0 && dfHeld >= (double)g_smc.slowMaxMs) why = "cap reached"; }
+            if (why) { dfOn = 0; static int del; if (del++ < 2000) Log("STYLE PAUSE: deflect act %u: drain resumes (%s, held %.0f ms)", (unsigned)dfAct, why, dfHeld); }
+            else dfHold = 1;
+        }
+    }
     // human 2026-11-28: defensive variety: the types that scored this tick, then the tier pop-up when it went up
     if (pp > 0.f) SmDefNote(&g_sm, SM_DEF_DEFLECT, g_sm_clock);
-    if (pd > 0.f) SmDefNote(&g_sm, SM_DEF_DODGE, g_sm_clock);
+    if (pd > 0.f) SmDefNote(&g_sm, g_stepDodgeNow ? SM_DEF_LASTSEC : SM_DEF_DODGE, g_sm_clock);  // human 2026-12-04: own types
     if (pjd > 0.f) SmDefNote(&g_sm, SM_DEF_JUMP, g_sm_clock);
-    if (pac > 0.f || (ctrHit && g_smc.counter > 0.f)) SmDefNote(&g_sm, SM_DEF_COUNTER, g_sm_clock);
+    if (pac > 0.f || (ctrHit && g_smc.counter > 0.f)) SmDefNote(&g_sm, g_evadeNow || ctrEvade ? SM_DEF_EVADE : SM_DEF_COUNTER, g_sm_clock);
     if (pbc > 0.f) SmDefNote(&g_sm, SM_DEF_BLOCKCTR, g_sm_clock);
     if (pdp > 0.f) SmDefNote(&g_sm, SM_DEF_DISPLACE, g_sm_clock);
     {   const int dn = SmDefCount(&g_sm, &g_smc, g_sm_clock), dp = g_smc.defMs > 0 ? g_smc.defPct[dn] : 0;
@@ -1436,10 +1598,10 @@ static void SmFeed(double gdt) {
             dnWas = dn;
         }
     }
-    if (pd > 0.f) SmVarietyMove(&g_sm, &g_smc, g_sm_clock, SM_VAR_DODGE);
+    if (pd > 0.f) SmVarietyMove(&g_sm, &g_smc, g_sm_clock, g_stepDodgeNow ? SM_LOOP_LASTSEC : SM_VAR_DODGE);
     if (pjd > 0.f) SmVarietyMove(&g_sm, &g_smc, g_sm_clock, SM_LOOP_JUMP);  // human: scored non-hit moves count as distinct moves too
     if (pp > 0.f) SmVarietyMove(&g_sm, &g_smc, g_sm_clock, SM_VAR_DEFLECT);
-    if (pac > 0.f) SmVarietyMove(&g_sm, &g_smc, g_sm_clock, SM_VAR_COUNTER);
+    if (pac > 0.f) SmVarietyMove(&g_sm, &g_smc, g_sm_clock, g_evadeNow || ctrEvade ? 0xFFFFFF07u : SM_VAR_COUNTER);  // human 2026-12-04: Perfect Evade! its own
     if (pk > 0.f) SmVarietyMove(&g_sm, &g_smc, g_sm_clock, SM_VAR_KI);
     const uint32_t varN = g_sm.varBonuses - vb0; const float pvar = g_sm.varPts - vp0; const int varMile = g_sm.varMile;
     // loop penalty this tick: looped attack uses and looped dodges / deflects / avoid counters (each scored 0 and cost LoopPenaltyPts)
@@ -1453,6 +1615,7 @@ static void SmFeed(double gdt) {
     {   const int atkNow = pl && g_sm.active && !deflectNow && (skill > 0 || gsm.gs || ninMove || g_fp[FP_PL].run.hits > 0 || SmAtkKnown(&atkSet, act));
         g_sm.drainHold = pl && SmSlowHold(&slw, &g_smc, g_fp_gms, dt, atkNow, slowCm);
         if (pl && jo.hold) g_sm.drainHold = 1;  // human 2026-11-28: jump grace (takeoff near a boss, once per airtime)
+        if (dfHold) g_sm.drainHold = 1;  // human 2026-12-06: a deflect waiting for its points (above)
         {   // human 2026-11-28: grapple / Bracing Breeze: no drain while the move plays (DrainPauseSkills, at most SlowMovePauseMaxMs per use)
             static SmSkillHold skh; static int skhInit, skhWas; if (!skhInit) { skhInit = 1; SmSkillHoldReset(&skh); }
             int match = 0; if (pl && g_sm.active && skill > 0) for (int i = 0; i < g_cfg_pause_n; ++i) if (skw == g_cfg_pause_sk[i]) match = 1;
@@ -1463,11 +1626,34 @@ static void SmFeed(double gdt) {
             if (skh.capNew && skl < 2000) { ++skl; Log("STYLE PAUSE: act %u pause cap %d ms reached (drain resumes)", (unsigned)act, g_smc.slowMaxMs); }
             skhWas = on;
         }
+        {   // human 2026-12-05: Swift Step Heavy cancel grace (CancelGraceSkills): a boss within SlowMovePauseCm as the move starts = no drain
+            // while it plays (at most SlowMovePauseMaxMs) and CancelGraceMs after it ends, so a crouch cancel into the next move costs nothing.
+            // human 2026-12-05: only the first 2 in a row get it (a landed hit by any move starts the count over), so cancel spam cannot freeze the meter.
+            static uint64_t cgKey; static int cgNear, cgOn, cgRow; static double cgHeld, cgUntil = -1e18;
+            if (hits > 0 || blocked > 0) cgRow = 0;
+            int match = 0, cgMs = g_cfg_cg_ms; if (pl && g_sm.active && skill > 0) for (int i = 0; i < g_cfg_cg_n; ++i) if (skw == g_cfg_cg_sk[i]) { match = 1; if (g_cfg_cg_skms[i] >= 0) cgMs = g_cfg_cg_skms[i]; }
+            static int cgLastMs;
+            static int cgl;
+            if (match) {
+                if (useKey != cgKey) { cgKey = useKey; cgHeld = 0.0; cgNear = SmSlowNear(&g_smc, slowCm);
+                    const int cgFar = !cgNear; if (cgNear) ++cgRow;
+                    if (cgRow > 2) cgNear = 0;
+                    if (cgl < 2000) { ++cgl; Log("STYLE PAUSE: act %u (skill 0x%X, CancelGraceSkills): %s (nearest boss %.0f cm, need %d; %d in a row without a hit)", (unsigned)act, skw,
+                        cgFar ? "no boss near, no hold" : cgNear ? "drain held while it plays and for CancelGraceMs after" : "3rd+ in a row, no hold", slowCm, g_smc.slowCm, cgRow); } }
+                if (cgNear) { if (dt > 0) cgHeld += dt; if (g_smc.slowMaxMs <= 0 || cgHeld < (double)g_smc.slowMaxMs) { g_sm.drainHold = 1; cgUntil = g_sm_clock + (double)cgMs; cgLastMs = cgMs; } }
+                cgOn = 1;
+            } else {
+                if (cgOn && cgNear && cgl < 2000) { ++cgl; Log("STYLE PAUSE: CancelGraceSkills move ended (now act %u): %d ms grace", (unsigned)act, cgLastMs); }
+                cgOn = 0;
+                if (pl && g_sm.active && g_sm_clock < cgUntil) g_sm.drainHold = 1;
+            }
+        }
         {   // human 2026-11-28: Bracing Breeze only when it worked: the parry row paid Block Counter! (the stance alone pauses nothing). From then
             // the drain holds while the same skill row plays (parry, then the follow-up that hits: 0x885C), at most SlowMovePauseMaxMs.
             static int bbOn; static uint32_t bbSkw; static double bbHeld;
-            if (pl && g_cfg_bc_pause && bcKind == SM_BC_LISTED && pbc >= 0.f && skill > 0) { bbOn = 1; bbSkw = skw; bbHeld = 0.0;
-                static int bbl; if (bbl++ < 2000) Log("STYLE PAUSE: Block Counter! parry act %u (skill 0x%X): drain held through its follow-up", (unsigned)act, skw); }
+            if (pl && g_cfg_bc_pause && bcKind && pbc >= 0.f && skill > 0) { bbOn = 1;  // human 2026-12-06: every Block Counter! (a martial art after a guarded hit too), not only the parry row
+                bbSkw = skw; bbHeld = 0.0;
+                static int bbl; if (bbl++ < 2000) Log("STYLE PAUSE: Block Counter! act %u (skill 0x%X): drain held through the move", (unsigned)act, skw); }
             if (bbOn && (!pl || !g_sm.active || skill <= 0 || skw != bbSkw)) bbOn = 0;  // the row ended (a new move / no skill row)
             if (bbOn) { if (dt > 0) bbHeld += dt; if (g_smc.slowMaxMs > 0 && bbHeld >= (double)g_smc.slowMaxMs) bbOn = 0; else g_sm.drainHold = 1; }
         }
@@ -1567,16 +1753,18 @@ static void SmFeed(double gdt) {
     {   // #127085 one pop-up per scored bonus (plain hits are not bonuses); a big bonus tick shakes the meter
         float big = 0.f;
         if (bbN) { if (bbHitPts > 0.f) SmFxPop2("Burst Break!", bbHitPts, pbb); else SmFxPop("Burst Break!", pbb); big += pbb; }  // human: the breaking hit's value, then the bonus (BurstBreakPts 0: the hit value only)
-        if (ctrHit && g_smc.counter > 0.f) { SmFxPop2("Counter!", ph - g_smc.counter > 0.f ? ph - g_smc.counter : 0.f, g_smc.counter); big += g_smc.counter; }  // #127171 hit value, then the counter bonus
+        if (ctrHit && g_smc.counter > 0.f) { SmFxPop2(ctrEvade ? "Perfect Evade!" : "Counter!", ph - g_smc.counter > 0.f ? ph - g_smc.counter : 0.f, g_smc.counter); big += g_smc.counter; }  // #127171 hit value, then the counter bonus
         if (pk > 0.f) { const int pf = kiPerf && g_smc.kiPerfect > 0.f && pk > g_smc.kiPerfect; SmFxPop2(pf ? "Perfect Ki" : "Ki Pulse", pf ? pk - g_smc.kiPerfect : pk, pf ? g_smc.kiPerfect : 0.f); big += pk; }
-        if (pd > 0.f) { SmFxPop("Dodge!", pd); big += pd; }
+        if (pd > 0.f) { SmFxPop(g_stepDodgeNow ? "Last-Second Dodge!" : "I-Frame Dodge!", pd); big += pd; }  // human 2026-12-04
         if (pjd > 0.f) { SmFxPop("Jump Dodge!", pjd); big += pjd; }  // human 2026-11-28
         if (pjx > 0.f) SmFxPop("Air x2!", pjx);
         if (pgap > 0.f) { SmFxPop("Gap Closer!", pgap); big += pgap; }  // human 2026-11-29
-        if (g_sm_defNote) { g_sm_defNote = 0; SmFxNote(g_sm_defLbl); }  // human 2026-11-28: defensive variety tier up
+        if (jugStart) { SmFxPop("Juggle Combo!", pjug); big += pjug; }  // human 2026-12-04: once, at its start (later juggling hits add silently)
+        if (g_sm_defNote) { g_sm_defNote = 0; SmFxNote(g_sm_defLbl); }
+        if (g_sm_apNote) { g_sm_apNote = 0; SmFxNote(g_sm_apLbl); }  // human 2026-12-07: AP chain multiplier step  // human 2026-11-28: defensive variety tier up
         if (pp > 0.f) { SmFxPop("Deflect!", pp); big += pp; }
         if (pb > 0.f) SmFxPop("Blocked", pb);  // human: a guarded hit (BlockPct % of the hit); plain hits have no pop-up, this one is shown so it is seen
-        if (pac > 0.f) { SmFxPop("Counter!", pac); big += pac; }
+        if (pac > 0.f) { SmFxPop(g_evadeNow || ctrEvade ? "Perfect Evade!" : "Counter!", pac); big += pac; }
         if (pbc > 0.f) { SmFxPop("Block Counter!", pbc); big += pbc; }  // human 2026-11-28
         if (pdp > 0.f) { if (pdtri > 0.f) { SmFxPop("Displacement!", pdp - pdtri); SmFxPop("Displacement x3!", pdtri); } else SmFxPop("Displacement!", pdp); big += pdp; }
         if (pgrap > 0.f) { SmFxPop("Grapple!", pgrap); big += pgrap; }  // human 2026-11-26
@@ -1656,7 +1844,7 @@ static void SmFeed(double gdt) {
 #include "style_meter_draw.h"
 #include "style_result_draw.h"
 static BOOL CALLBACK SmFind(HWND h, LPARAM lp) { (void)lp;
-    DWORD pid; GetWindowThreadProcessId(h, &pid); if (pid != GetCurrentProcessId() || !IsWindowVisible(h) || h == g_sm_wnd || h == g_sr_wnd || h == g_fm_wnd || h == g_fd_wnd || GetWindow(h, GW_OWNER)) return TRUE;
+    DWORD pid; GetWindowThreadProcessId(h, &pid); if (pid != GetCurrentProcessId() || !IsWindowVisible(h) || h == g_ap_wnd || h == g_sm_wnd || h == g_sr_wnd || h == g_fm_wnd || h == g_fd_wnd || GetWindow(h, GW_OWNER)) return TRUE;
     RECT r; GetClientRect(h, &r); if (r.right < 400 || r.bottom < 300) return TRUE;
     g_sm_game = h; return FALSE;
 }
@@ -1797,7 +1985,9 @@ static void SrCardTick(int ok, int lay) {
 }
 static DWORD WINAPI SmThread(LPVOID p) {
     (void)p;
+    int palette = (int)InterlockedCompareExchange(&g_cfg_sm_classic, 0, 0); SmRankPalette(palette);
     __try { SmAtlasLoad(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_sm_atlas_dc = 0; Log("STYLE METER: atlas decode faulted, text fallback"); }
+    Log("STYLE METER: rank colours %s", palette ? "classic (ClassicRankColors 1)" : "Nioh gear");
     WNDCLASSEXW wc = {sizeof wc}; wc.lpfnWndProc = SmProc; wc.hInstance = GetModuleHandleW(0); wc.lpszClassName = L"Nioh3TrainingStyleMeter";
     RegisterClassExW(&wc);
     g_sm_wnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, wc.lpszClassName, L"", WS_POPUP, 0, 0, 100, 100, 0, 0, wc.hInstance, 0);
@@ -1809,6 +1999,16 @@ static DWORD WINAPI SmThread(LPVOID p) {
         Sleep(33);
         const double now = SmWallMs(), dtw = now - lastT; lastT = now;
         MSG msg; while (PeekMessageW(&msg, 0, 0, 0, PM_REMOVE)) DispatchMessageW(&msg);
+        {   // human 2026-12-04: 'Classic rank colors' changed: new palette, and the letter sprites are re-decoded so they are tinted with it
+            const int pal = (int)InterlockedCompareExchange(&g_cfg_sm_classic, 0, 0);
+            if (pal != palette) {
+                palette = pal; SmRankPalette(pal);
+                if (g_sm_atlas_dc) DeleteDC(g_sm_atlas_dc); if (g_sm_atlas_bmp) DeleteObject(g_sm_atlas_bmp); g_sm_atlas_dc = 0; g_sm_atlas_bmp = 0;
+                __try { SmAtlasLoad(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_sm_atlas_dc = 0; Log("STYLE METER: atlas decode faulted, text fallback"); }
+                Log("STYLE METER: rank colours now %s", pal ? "classic" : "Nioh gear");
+                lastRank = -1;  // redraw
+            }
+        }
         if (!g_sm_game || !IsWindow(g_sm_game)) { g_sm_game = 0; EnumWindows(SmFind, 0); }
         const int gameOk = g_sm_game && !IsIconic(g_sm_game);
         const int fg = gameOk && (GetForegroundWindow() == g_sm_game || g_cfg_fm_unfocused);

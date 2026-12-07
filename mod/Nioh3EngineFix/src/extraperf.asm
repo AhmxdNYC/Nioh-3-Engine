@@ -30,8 +30,15 @@ EXTERN ep_rdMul:DWORD
 EXTERN ep_charFall:QWORD
 EXTERN ep_charTake:QWORD
 EXTERN ExtraPerfPropC:PROC
+EXTERN ep_pamMul:DWORD
+EXTERN ep_pamCalls:QWORD
+PUBLIC caveParticleSpawn
 PUBLIC caveGiScale, caveMeshLod, caveFxSim, caveFxDraw, caveRenderDims
 PUBLIC caveDrawLimit, cavePlaceDist, caveCharLod, cavePropDist
+
+.data
+ALIGN 4
+pamOne REAL4 1.0
 
 .code
 caveGiScale PROC
@@ -82,6 +89,33 @@ caveFxDraw PROC
     lea     rsp, [rsp+28h]
     ret
 caveFxDraw ENDP
+
+; #151195 ParticleAmount. PAM1 C7023 in EmitterEmit C6FCC (emitter rdi, spawn count xmm7, dt xmm10): replaces
+;   movaps xmm6, xmm7 / addss xmm6, [rdi+74h]   (8 bytes -> E8 rel32 + 3-byte nop; returns to C702B cvttss2si r14d, xmm6)
+; Every CPU emitter tick (rate * dt, fixed or curve count) and every script burst (dt = 0) passes here, so one multiply thins
+; every effect evenly: the fractional accumulator [rdi+74h] carries the rest, so 0.5 emits every second particle of a
+; 1-per-tick emitter instead of none. A burst (dt = 0) that asked for >= 1 particle keeps >= 1, so no effect vanishes.
+; Scratch: xmm0 (C7030 overwrites it) and the flags (C7041 test r14d sets them before any read). xmm7 = the scaled count on
+; return (the sub-frame spacing dt / count and the continuous path at C7317 read it, both want the scaled count).
+caveParticleSpawn PROC
+    movss   xmm0, dword ptr [ep_pamMul]
+    comiss  xmm0, dword ptr [pamOne]
+    jae     pamDone                     ; 100 %: the original instructions only
+    inc     qword ptr [ep_pamCalls]     ; stats (racy add on purpose: a count, not a lock)
+    movaps  xmm6, xmm7                  ; original count
+    mulss   xmm7, xmm0
+    xorps   xmm0, xmm0
+    ucomiss xmm10, xmm0
+    jne     pamDone                     ; dt != 0: a rate tick, the accumulator keeps the fraction
+    jp      pamDone
+    comiss  xmm6, dword ptr [pamOne]
+    jb      pamDone                     ; burst of < 1: as scaled
+    maxss   xmm7, dword ptr [pamOne]    ; burst of >= 1 keeps at least 1 particle
+pamDone:
+    movaps  xmm6, xmm7
+    addss   xmm6, dword ptr [rdi+74h]
+    ret
+caveParticleSpawn ENDP
 
 ; #67206 XRES: XRS1-4 `call RenderDimsGet 5AC428` (rcx = out {u32 w, u32 h}, returns rax = out). Calls the original, then
 ; ExtraPerfResC(out) scales w / h by ep_resMul (1.0 = untouched).

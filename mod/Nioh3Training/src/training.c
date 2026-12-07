@@ -2,6 +2,7 @@
 // Command file <game>\Nioh3Training.cmd (one command per line, consumed on the game thread), log <game>\Nioh3Training.log.
 // Commands:
 //   pos                         log player position
+//   ew [2 bag]                  Extra weapon slots probe (extra_weapons_game.h): log slots / style / in-hand bytes / ring; '2 bag' = equip that bag weapon into the put-away slot
 //   spawn charId [dist] [owner]  load the character's resources (Load::Character native) then CreateDynamic next to the player
 //   spawnq charId [dist] [angle] queued plain spawn (one after another), angle in degrees from the camera direction; spawnclear
 //   ga|rx|sq what value         live [GroupAI] / [Reactions] / [SquadRules] setting (menu ABI numbers), not saved (TEST.md)
@@ -38,6 +39,7 @@
 // Config Nioh3Training.ini [ArenaSwap]; table Nioh3Training_arenas.tsv (tools/gen_arena_table.py). Exports: Nioh3Training_FightNow / _Preload / _Version.
 // Trace hooks (log only): CreateDynamic native 1C0C5E0, Load::Character native A42A7C.
 #include <windows.h>
+#include <stdatomic.h>
 #include "gamerva.h"
 #include "fightlog.h"
 #include <stdio.h>
@@ -3858,7 +3860,66 @@ static void EntryLsTick(void) {
     if (!g_el.tStable) g_el.tStable = now;
     if (now - g_el.tStable >= (DWORD)g_cfg_fade_stable) EntryLs(0, "player can move");
 }
+// human #121835: the menu names the page and the row that started this Fight now.
+// EngineFix calls Nioh3Training_SetMenuAction on Accept (menu thread). Fight now reads it
+// on the game thread. training.c is C, so this is C11 atomic (the same acquire/release as
+// std::atomic): state 0 empty, 1 one side owns the text, 2 a note is published. Only the
+// owner touches the bytes, so the log line is never a torn read.
+static char g_menuActPage[96];
+static char g_menuActRow[112];
+static DWORD g_menuActAt;
+static atomic_int g_menuActSt;
+
+static void MenuActCopy(char* dst, int n, const char* s) {
+    int i = 0;
+    if (!s) s = "";
+    if (n < 2) return;
+    for (; *s && i + 1 < n; ++s) {
+        unsigned char c = (unsigned char)*s;
+        if (c < 32 || c == '"' || c == '%') c = ' ';
+        dst[i++] = (char)c;
+    }
+    dst[i] = 0;
+}
+
+static int MenuActOwn(void) {
+    for (int n = 0; n < 64; ++n) {
+        int e = 0;
+        if (atomic_compare_exchange_weak_explicit(&g_menuActSt, &e, 1, memory_order_acq_rel, memory_order_relaxed))
+            return 1;
+        e = 2;
+        if (atomic_compare_exchange_weak_explicit(&g_menuActSt, &e, 1, memory_order_acq_rel, memory_order_relaxed))
+            return 1;
+    }
+    return 0;
+}
+
+N3T_API void Nioh3Training_SetMenuAction(const char* page, const char* row) {
+    if (!MenuActOwn()) return;
+    MenuActCopy(g_menuActPage, (int)sizeof g_menuActPage, page && page[0] ? page : "(none)");
+    MenuActCopy(g_menuActRow, (int)sizeof g_menuActRow, row && row[0] ? row : "(no row)");
+    g_menuActAt = GetTickCount();
+    if (!g_menuActAt) g_menuActAt = 1;
+    atomic_store_explicit(&g_menuActSt, 2, memory_order_release);
+}
+
+static void FightNowMenuLine(void) {
+    int e = 2;
+    char page[96], row[112];
+    DWORD t;
+    if (!atomic_compare_exchange_strong_explicit(&g_menuActSt, &e, 1, memory_order_acq_rel, memory_order_relaxed))
+        return;
+    t = g_menuActAt;
+    memcpy(page, g_menuActPage, sizeof page);
+    memcpy(row, g_menuActRow, sizeof row);
+    g_menuActAt = 0;
+    atomic_store_explicit(&g_menuActSt, 0, memory_order_release);
+    if (!t || (DWORD)(GetTickCount() - t) > 3000) return;
+    Log("FIGHTNOW menu page \"%s\" row \"%s\"", page, row);
+}
+
 N3T_API int Nioh3Training_FightNow(uint32_t mission) {
+    FightNowMenuLine();
     g_pick = 0;
     // #107514: an arena-only pick never takes the in-place swap (it spawns the boss); Boss Rematch then does the native load and its own warp
     if (g_arena_only_next && !NativeFirst(FindRow(mission))) { g_arena_only_next = 0; Log("FIGHTNOW mission 0x%X: Train in this arena: no native row here, in-place swap refused", mission); return 0; }
@@ -3885,6 +3946,7 @@ N3T_API void Nioh3Training_SetArenaOnlyNext(int on) { g_arena_only_next = on != 
 // cross-world switch or summon); 0 = no row / not handled: the caller must NOT issue a native mission request for it (a field row's mission id is
 // an open-field region), summon it here instead (Nioh3Training_SummonSlotChr).
 N3T_API int Nioh3Training_FightNowChr(uint32_t chr) {
+    FightNowMenuLine();
     ArenaRow* r = FindRowChr(chr);
     if (!r) { Log("FIGHTNOW chr %u: no arena row", chr); return 0; }
     g_pick = r; Log("FIGHTNOW chr %u -> %s (%s) kind %s, mission 0x%X world 0x%02X", chr, r->id, r->name, r->kind, r->mission, r->world);
@@ -4004,13 +4066,13 @@ static DWORD WINAPI AutoRetrySaveThread(LPVOID p) {
 }
 static DWORD WINAPI CantDieSaveThread(LPVOID p) {
     (void)p; char ini[MAX_PATH]; snprintf(ini, sizeof ini, "%s\\Nioh3Training.ini", g_dir);
-    WritePrivateProfileStringA("Summon", "PlayerCantDie", g_cfg_cantdie ? "1" : "0", ini); WritePrivateProfileStringA(0, 0, 0, ini); return 0;
+    char v[4]; snprintf(v, sizeof v, "%d", g_cfg_cantdie); WritePrivateProfileStringA("Summon", "PlayerCantDie", v, ini); WritePrivateProfileStringA(0, 0, 0, ini); return 0;
 }
 // user #14150: 'Player can't die' menu toggle (see g_cfg_cantdie). Returns the new value; persist = save [Summon] PlayerCantDie.
 N3T_API int Nioh3Training_GetPlayerCantDie(void) { return g_cfg_cantdie; }
 N3T_API int Nioh3Training_SetPlayerCantDie(int on, int persist) {
-    g_cfg_cantdie = on != 0;
-    Log("API Player can't die %s%s", g_cfg_cantdie ? "ON (infinite health: HP refilled whenever it drops)" : "OFF (normal damage; HP at the floor = instant respawn in the arena, round reset)", persist ? " (saved to ini)" : "");
+    g_cfg_cantdie = on < 0 ? 0 : on > PH_CANTDIE ? PH_CANTDIE : on;  // human 2026-12-05: 2 = Can't die (hits take HP, never the last 1)
+    Log("API Player can't die %s%s", g_cfg_cantdie == PH_CANTDIE ? "CAN'T DIE (normal damage, a lethal hit leaves 1 HP, refilled at the floor)" : g_cfg_cantdie ? "ON (infinite health: HP refilled whenever it drops)" : "OFF (normal damage; HP at the floor = instant respawn in the arena, round reset)", persist ? " (saved to ini)" : "");
     if (persist) { HANDLE t = CreateThread(0, 0, CantDieSaveThread, 0, 0, 0); if (t) CloseHandle(t); }
     return g_cfg_cantdie;
 }
@@ -5075,6 +5137,7 @@ static void PhaseTick(void) {
     }
     if (now - g_ms.t0 > g_ms.window) { Log("PHASE window of %lu ms over", g_ms.window); g_ms.active = 0; }
 }
+static void EwCmd(int mode, long long arg);  // extra_weapons_game.h (2026-12-04): 'ew' / 'ew 2 <bag>' probe
 // ---- spawn queue (2026-12-03, TEST.md / later goons): 'spawnq charId [dist] [angle]' lines are started one at a time, each after the
 // previous one has loaded and appeared (Training spawns one character at a time: g_sp). Uses the plain 'spawn' path (no boss bar).
 enum { SPQ_MAX = 16 };
@@ -5116,7 +5179,9 @@ static __attribute__((noinline)) void Exec(char* line) {
     if (n < 1) return;
     float pos[4] = {0};
     __try {
-        if (!strcmp(op, "gate")) {  // spawn the return gate now (test)
+        if (!strcmp(op, "ew")) {  // 2026-12-04 Extra weapon slots probe: 'ew' logs what the feature reads; 'ew 2 <bag>' equips that weapon into the put-away slot
+            EwCmd(n >= 2 ? (int)a[0] : 1, a[1]);
+        } else if (!strcmp(op, "gate")) {  // spawn the return gate now (test)
             Log("CMD gate -> %d", GateSpawn("command"));
         } else if (!strcmp(op, "pos")) {
             uint64_t ch = PlayerChar(); int ok = PlayerPos(pos);
@@ -6060,12 +6125,15 @@ static __attribute__((noinline)) uint64_t NfHpDamage(uint64_t hp, int dmg, uint8
     if (g_cfg_cantdie && dmg > 0 && hp) {  // user #22918: cut player HP damage whenever the toggle is ON, including after Return clears the session
         uint64_t me = PlayerChar(), pst = 0;
         if (me && Rd64(me + 0x3A0, &pst) && pst && pst + 0x38 == hp) {
-            static volatile LONG ncut; static DWORD lastHitLog; const int d0 = dmg; dmg = PhDamageCut(g_cfg_cantdie, 1, 1, dmg);
+            static volatile LONG ncut; static DWORD lastHitLog; const int d0 = dmg;
+            if (g_cfg_cantdie == PH_CANTDIE) { int64_t cur = 0; __try { cur = *(volatile int64_t*)(hp + 0x20); } __except (EXCEPTION_EXECUTE_HANDLER) { cur = 0; }
+                dmg = PhDamageMode(PH_CANTDIE, cur, dmg); }  // human 2026-12-05 Can't die: normal damage, never the last HP
+            else dmg = PhDamageCut(g_cfg_cantdie, 1, 1, dmg);
             const LONG hitNo = InterlockedIncrement(&ncut);
             const DWORD hitAt = GetTickCount();
             if (hitNo <= 20 || hitAt - lastHitLog >= 1000) {
                 lastHitLog = hitAt;
-                Log("TRAIN infinite health: hit of %d on the player cut to %d (%s; total=%ld)", d0, dmg, g_tr.active ? "Practice" : g_bm.active ? "Boss Match" : g_ar.active ? "arena" : "toggle still on", hitNo);
+                if (dmg != d0) Log("TRAIN %s: hit of %d on the player cut to %d (%s; total=%ld)", g_cfg_cantdie == PH_CANTDIE ? "can't die" : "infinite health", d0, dmg, g_tr.active ? "Practice" : g_bm.active ? "Boss Match" : g_ar.active ? "arena" : "toggle still on", hitNo);
             }
         }
     }
@@ -6702,6 +6770,7 @@ static DWORD WINAPI MenuPauseThread(LPVOID p) {
 }
 
 #include "boss_vitals_game.h"  // user #14320/#14323/#14324: per-boss HP / Ki controls (Boss A / B pages)
+#include "ap_info_game.h"  // human 2026-12-07 Arts Proficiency tracking (always, read-only) + info panel ([ArtsProficiency] Info, default 0)
 #include "practice_stats_game.h"  // user #22389: player infinite Ki, damage multipliers, boss Ki drain
 #include "frame_probe_game.h"  // user #22356: FRAMEPROBE log-only boss frame data ([Debug] FrameProbe, default 0)
 #include "frame_meter_game.h"  // Practice frame meter ([Practice] FrameMeter, default 0): drawn from the FRAMEPROBE signals
@@ -6710,10 +6779,11 @@ static DWORD WINAPI MenuPauseThread(LPVOID p) {
 #include "metadata_actors_game.h"
 #include "autobind_game.h"  // pc2 #23565: automatic boss action-file binding ([Debug] AutoBind, default 1, log only)
 #include "auto_moves_game.h"  // pc2 #23907: runtime boss move list from the loaded action file ([Debug] AutoMoves, default 1)
-static void N3CatMergeAuto(uint32_t chr, const AmTable* t) {
+static void N3CatMergeAuto(uint32_t chr, const AmTable* t, int form) {
     char nm[64] = {0}; Nioh3Training_BossName(chr, nm, (int)sizeof nm);
-    const int add = N3CatMerge(chr, t->m, t->n, nm);
-    Log("AUTOMOVES chr %u: move catalogue now from game data (%d moves, %d new rows; next links, hits and unblockable replaced)", chr, t->n, add);
+    const int add = N3CatMergeEx(chr, t->m, t->n, nm, form);
+    Log("AUTOMOVES chr %u: move catalogue now from game data (%d moves, %d new rows; next links, hits and unblockable replaced)%s", chr, t->n, add,
+        form ? " - new form: its own action file replaced the old one (GitHub #94)" : "");
     if (g_n3cat_dropped) Log("AUTOMOVES catalogue full (%d rows of %d): %ld runtime rows dropped so far; a boss without rows has no move list or Repeat last move (GitHub #126)", (int)g_n3cat_n, N3CAT_CAP, (long)g_n3cat_dropped);
 }
 // pc2 #23907: the runtime move list of a boss for Nioh3BossRematch (its Boss moves page). abi = sizeof(AmMove) of the caller (-1 if it differs);
@@ -6734,8 +6804,11 @@ N3T_API int Nioh3Training_AutoMoves(uint32_t chr, void* out, int cap, int abi) {
     return n;
 }
 #include "negki_meter_game.h"  // user #23400 negative Ki meter ([Practice] NegKiMeter, default 1)
+#include "boss_numbers_game.h"  // human 2026-12-03 boss HP / Ki numbers ([Practice] BossNumbers, default 0)
 #include "practice_freeze.h"
 #include "practice_freeze_game.h"  // user #22589: Practice freeze + frame advance (F9 / F6, Practice hub rows)
+#include "boss_hotkeys_game.h"  // human 2026-12-03: boss action keyboard shortcuts (Num 1..5, [Practice] BossKey*)
+#include "extra_weapons_game.h"  // 2026-12-04 Extra weapon slots ([ExtraWeapons] Enabled, default 0 = nothing read or changed)
 #include "hazard_guard_game.h"
 #include "field_hold.h"
 // #89181: same-world field teleport. The stage can already be state 5 while the destination cell
@@ -6963,6 +7036,8 @@ static __attribute__((noinline)) uint64_t h_pump(uint64_t c, uint64_t d, uint64_
     __try { RqTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("MENU request tick exception %08lX", GetExceptionCode()); }
     __try { SpPruneTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("PRUNE tick exception %08lX", GetExceptionCode()); }  // crash 2026-10-18
     __try { ScwTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SOULCORE swap tick exception %08lX", GetExceptionCode()); InterlockedExchange(&g_scw_req, 0); }  // human #129277
+    __try { if (g_ap_info || g_cfg_sm) ApTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("ARTS PROFICIENCY tick exception %08lX - off for this session", GetExceptionCode()); g_ap_ok = 0; }  // human 2026-12-07 (read-only; only while the panel or the style meter is on)
+    __try { EwTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("EXTRA WEAPONS tick exception %08lX - off for this session", GetExceptionCode()); InterlockedExchange(&g_ew_status, -1); }  // 2026-12-04 Extra weapon slots
     __try { SumNoDeathTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SUMNODEATH tick exception %08lX", GetExceptionCode()); }  // user #13197
     __try { StanceTimerTick(); SphTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SUMPASSIVE tick exception %08lX", GetExceptionCode()); for (int k = 0; k < N3T_SLOTS; ++k) g_sph[k].phase = 0; }  // user #13164
     __try { SpawnTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SPAWN tick exception %08lX", GetExceptionCode()); g_sp.active = 0; }
@@ -7042,6 +7117,10 @@ static DWORD WINAPI Worker(LPVOID x) {
         g_cfg_fp = GetPrivateProfileIntA("Debug", "FrameProbe", 0, ini); if (g_cfg_fp || g_pst.v[PS_FRAME_METER] || g_pst.v[PS_PLAYER_METER] || g_pst.v[PS_KI_WINDOW]) FpInstall(); else Log("FRAMEPROBE off ([Debug] FrameProbe 0, [Practice] FrameMeter 0, PlayerFrameMeter 0, KiWindow 0)");  // user #22356
         FmLoadIni(ini);  // Practice frame meter
         SmLoadIni(ini);  // #126502 style meter
+        BnLoadIni(ini);  // human 2026-12-03 boss HP / Ki numbers
+        BhkLoadIni(ini);  // human 2026-12-03 boss action keyboard shortcuts
+        EwLoadIni(ini);  // 2026-12-04 Extra weapon slots
+        ApLoadIni(ini);  // human 2026-12-07 Arts Proficiency Info panel + AP points multiplier
         NkmLoadIni(ini);  // user #23400 negative Ki meter
         FzLoadIni(ini);  // user #22589 Practice freeze keys
         GaLoadIni(ini); GaInstall();  // [GroupAI] group attack turns (off unless Enable = 1)
@@ -7057,7 +7136,7 @@ static DWORD WINAPI Worker(LPVOID x) {
         g_cfg_aware = GetPrivateProfileIntA("Summon", "AwareFlag", 1, ini); g_cfg_aware_ms = GetPrivateProfileIntA("Summon", "AwareDelayMs", 400, ini);
         { int sp = (int)GetPrivateProfileIntA("Summon", "SummonPassiveMs", 3000, ini); g_cfg_sum_passive = sp < 0 ? 0 : sp > SUM_PASSIVE_MAX ? SUM_PASSIVE_MAX : sp; }  // user #13164
         g_cfg_spawnverify = GetPrivateProfileIntA("Summon", "SpawnVerify", 1, ini); g_cfg_fn_summon = GetPrivateProfileIntA("Summon", "FightNowSummon", 1, ini); g_cfg_fn_arena = GetPrivateProfileIntA("Summon", "FightNowArena", 1, ini); g_cfg_tr_dist = GetPrivateProfileIntA("Summon", "Distance", 300, ini);
-        g_cfg_tr_nodeath = GetPrivateProfileIntA("Summon", "PlayerNoDeath", 1, ini); g_cfg_session_nodeath = GetPrivateProfileIntA("Summon", "SessionNoDeath", 1, ini) != 0; g_cfg_cantdie = GetPrivateProfileIntA("Summon", "PlayerCantDie", 1, ini) != 0; g_cfg_beat_ms = GetPrivateProfileIntA("Summon", "BeatenRespawnMs", 0, ini); if (g_cfg_beat_ms < 0) g_cfg_beat_ms = 0; if (g_cfg_beat_ms > 5000) g_cfg_beat_ms = 5000; g_cfg_tr_win = GetPrivateProfileIntA("Summon", "RespawnOnWinMs", 0, ini); g_cfg_tr_respawn = GetPrivateProfileIntA("Summon", "RetryRespawnMs", 2000, ini); g_cfg_body_fade = GetPrivateProfileIntA("Summon", "BodyFade", 1, ini); g_cfg_body_delay = GetPrivateProfileIntA("Summon", "BodyFadeDelayMs", 25000, ini); g_cfg_kill_fade_frames = GetPrivateProfileIntA("Summon", "KillFadeFrames", 120, ini); g_cfg_kill_fade_delay = GetPrivateProfileIntA("Summon", "KillFadeDelayMs", 5000, ini);
+        g_cfg_tr_nodeath = GetPrivateProfileIntA("Summon", "PlayerNoDeath", 1, ini); g_cfg_session_nodeath = GetPrivateProfileIntA("Summon", "SessionNoDeath", 1, ini) != 0; g_cfg_cantdie = GetPrivateProfileIntA("Summon", "PlayerCantDie", 1, ini); if (g_cfg_cantdie < 0 || g_cfg_cantdie > 2) g_cfg_cantdie = 1; g_cfg_beat_ms = GetPrivateProfileIntA("Summon", "BeatenRespawnMs", 0, ini); if (g_cfg_beat_ms < 0) g_cfg_beat_ms = 0; if (g_cfg_beat_ms > 5000) g_cfg_beat_ms = 5000; g_cfg_tr_win = GetPrivateProfileIntA("Summon", "RespawnOnWinMs", 0, ini); g_cfg_tr_respawn = GetPrivateProfileIntA("Summon", "RetryRespawnMs", 2000, ini); g_cfg_body_fade = GetPrivateProfileIntA("Summon", "BodyFade", 1, ini); g_cfg_body_delay = GetPrivateProfileIntA("Summon", "BodyFadeDelayMs", 25000, ini); g_cfg_kill_fade_frames = GetPrivateProfileIntA("Summon", "KillFadeFrames", 120, ini); g_cfg_kill_fade_delay = GetPrivateProfileIntA("Summon", "KillFadeDelayMs", 5000, ini);
         g_cfg_loot = GetPrivateProfileIntA("Summon", "BossLoot", 0, ini); g_cfg_deathblow = GetPrivateProfileIntA("Summon", "DeathBlowRequired", 1, ini); g_cfg_cutscene = GetPrivateProfileIntA("Summon", "CutsceneOnKill", 0, ini); g_cfg_fin_timeout = GetPrivateProfileIntA("Summon", "FinisherKillTimeoutMs", 6000, ini);
         Log("summon death (#6185): BossLoot %d, DeathBlowRequired %d, CutsceneOnKill %d, FinisherKillTimeoutMs %d, BodyFade %d, BodyFadeDelayMs %d, KillFadeFrames %d", g_cfg_loot, g_cfg_deathblow, g_cfg_cutscene, g_cfg_fin_timeout, g_cfg_body_fade, g_cfg_body_delay, g_cfg_kill_fade_frames);
         g_cfg_tr_nodeath_summon = GetPrivateProfileIntA("Summon", "SummonNoDeath", 0, ini);  // user #13197: default 0

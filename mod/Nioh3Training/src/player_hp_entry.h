@@ -19,7 +19,9 @@ static __attribute__((noinline)) uint64_t PhDamageEntry(uint64_t hp,int dmg,uint
         if (player && PhCanBlock(player) && Rd64(player+0x3A0,&stats) && stats && stats+0x38==hp) {
             PhNoteHazard(player); // recover on the pump, never teleport inside native damage
             const int before=dmg;
-            dmg=PhDamageCut(protected_player,1,1,dmg);
+            if (g_cfg_cantdie==PH_CANTDIE) { int64_t cur=0; __try { cur=*(volatile int64_t*)(hp+0x20); } __except(EXCEPTION_EXECUTE_HANDLER) { cur=0; }
+                dmg=PhDamageMode(PH_CANTDIE,cur,dmg); }  // human 2026-12-05 Can't die: the hit lands, never the last HP
+            else dmg=PhDamageCut(protected_player,1,1,dmg);
             if (dmg!=before) {
                 LONG n=InterlockedIncrement(&g_ph_entry_cuts);
                 uintptr_t caller=(uintptr_t)__builtin_return_address(0);

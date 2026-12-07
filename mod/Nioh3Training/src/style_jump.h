@@ -9,7 +9,8 @@
 //   air bonus   after a Jump Dodge! while still in the air: the first move used in the air (the move already started in the air when the
 //               dodge was paid, else the next one) scores JumpAirBonusPct % on all its points (every hit, its martial art / ninjutsu /
 //               guardian spirit / soul core bonus). A move that scores nothing is replaced by the next one used in the air; after the
-//               landing no new move can take it. The bonus ends when that move ends.
+//               landing no new move can take it. The bonus ends when that move ends. A Jump Dodge! paid after the landing still gives
+//               it to a move that started in the air and is still playing (2026-12-05).
 // Airtime that starts within the hurt gate (a knock-up by the boss) gets no grace and no Jump Dodge!.
 // human 2026-11-29 (DoP 00:39:52: a dodge 25155 around the boss lifted the feet 65 cm and paid Jump Dodge!): a takeoff needs the player's
 // current action to be a jump action ([StyleMeter] JumpActs; the glue passes jumpAct). Logs 11-28/29: every real jump (16) was
@@ -115,11 +116,13 @@ static inline void SmJumpStep(SmJump* j, const SmJumpCfg* c, double t, double dt
     SmJumpStepEx(j, c, t, dt, yOk, y, distCm, hurt, dead, win, took, use, (uint32_t)jumpAct, 0, o);
 }
 // The glue paid a Jump Dodge! this tick: in the air, arm the air bonus (the move already started in the air is the candidate).
+// human 2026-12-05 (18:58:43: jump, air martial art 25602 started in the air, the window closed 200 ms after the landing): a move that
+// started in the air and is still playing takes the bonus even when the Jump Dodge! is paid after the landing (no new move after it).
 static inline void SmJumpArm(SmJump* j, uint64_t use) {
     j->jumpDodges++;
-    if (!j->air || j->hurtAir) return;
-    j->armed = 1; j->candPaid = 0;
-    j->cand = use && use == j->lastAirUse ? use : 0;
+    if (j->air && j->hurtAir) return;
+    if (j->air) { j->armed = 1; j->candPaid = 0; j->cand = use && use == j->lastAirUse ? use : 0; return; }
+    if (use && use == j->lastAirUse) { j->armed = 1; j->candPaid = 0; j->cand = use; }
 }
 // Percent the current move's points are scored at (100 = none). The glue marks a scored tick with SmJumpPaid.
 static inline int SmJumpX2Pct(const SmJump* j, const SmJumpCfg* c, uint64_t use) { return c->on && j->cand && use == j->cand ? c->x2Pct : 100; }

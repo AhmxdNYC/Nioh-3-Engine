@@ -169,7 +169,7 @@
 //   list cut inside SynUploadCbvTable (never leaves a slot on a block of the retired list); CBF ([Patches] CBF = 0, test only,
 //   live Tuning.CBF / CBF_QUEUE / CBMODE bits 32 + 64): CB ring staged in system memory, one batched copy per game submission
 //   into a VRAM ring the CBVs point at (cbvstage.cpp)
-#define MOD_VERSION "1.8.72"
+#define MOD_VERSION "1.8.88"
 
 // ---- symbols shared with caves.asm -----------------------------------------------------------------------------
 extern "C" {
@@ -710,18 +710,25 @@ Config LoadConfig() {
     // stale shipped 0. Flip those explicit 0s once and stamp PerfDefaultV = 1, so a later manual 0 sticks.
     if (I(L"Patches", L"PerfDefaultV", 0) < 1) {
         if (GetPrivateProfileIntW(L"Patches", L"AS", -99999, f) == 0)
-            WritePrivateProfileStringW(L"Patches", L"AS", L"1", f), g_migrateNote += "ini migrate: AS 0->1\n";
+            g_migrateNote += patchdef::MigrateWrite(L"Patches", L"AS", L"1", f);
         if (GetPrivateProfileIntW(L"Patches", L"C419", -99999, f) == 0)
-            WritePrivateProfileStringW(L"Patches", L"C419", L"1", f), g_migrateNote += "ini migrate: C419 0->1\n";
+            g_migrateNote += patchdef::MigrateWrite(L"Patches", L"C419", L"1", f);
         if (GetPrivateProfileIntW(L"Patches", L"FgUiWait", -99999, f) == 0)
-            WritePrivateProfileStringW(L"Patches", L"FgUiWait", L"1", f), g_migrateNote += "ini migrate: FgUiWait 0->1\n";
+            g_migrateNote += patchdef::MigrateWrite(L"Patches", L"FgUiWait", L"1", f);
     }
     // 1.8.72 (#172601): FgQueue shipped 0 and now ships 1 (human #172592; Ally FG input lag 109 -> 68 ms #165789). Its own step 2,
     // so an ini already stamped PerfDefaultV = 1 by an earlier 1.8.72 candidate still gets it once; a later manual 0 sticks.
     if (I(L"Patches", L"PerfDefaultV", 0) < 2) {
         if (GetPrivateProfileIntW(L"Patches", L"FgQueue", -99999, f) == 0)
-            WritePrivateProfileStringW(L"Patches", L"FgQueue", L"1", f), g_migrateNote += "ini migrate: FgQueue 0->1\n";
+            g_migrateNote += patchdef::MigrateWrite(L"Patches", L"FgQueue", L"1", f);
         WritePrivateProfileStringW(L"Patches", L"PerfDefaultV", L"2", f);
+    }
+    // 1.8.75 (#173987): [General] FullRate120 shipped 0 and now ships 1 (human #173706: real-time timers at the 120 cap; PC2 rounds
+    // #173382 + #173679 same fps/CPU on or off). Step 3: an upgraded ini's explicit shipped 0 flips once; a later manual 0 sticks.
+    if (I(L"Patches", L"PerfDefaultV", 0) < 3) {
+        if (GetPrivateProfileIntW(L"General", L"FullRate120", -99999, f) == 0)
+            g_migrateNote += patchdef::MigrateWrite(L"General", L"FullRate120", L"1", f);
+        WritePrivateProfileStringW(L"Patches", L"PerfDefaultV", L"3", f);
     }
     // KidstsCap (#102935, default 1 since v1.8.19): size the job pools for the CPUs the game may actually use. 1 = the process affinity
     // mask at boot, N >= 2 = treat the machine as N CPUs (rigs that set affinity after launch). Only when WorkerCap = 0
@@ -1093,6 +1100,7 @@ void* TargetFn(gen::Target t) {
         case gen::Target::caveMeshLod: return (void*)&caveMeshLod;
         case gen::Target::caveFxSim: return (void*)&caveFxSim;
         case gen::Target::caveFxDraw: return (void*)&caveFxDraw;
+        case gen::Target::caveParticleSpawn: return (void*)&caveParticleSpawn;  // #151195 ParticleAmount
         case gen::Target::caveRenderDims: return (void*)&caveRenderDims;  // #67206 XRES (extraperf.asm)
         case gen::Target::caveDrawLimit: return (void*)&caveDrawLimit;  // #67225 RenderDistance
         case gen::Target::cavePlaceDist: return (void*)&cavePlaceDist;
@@ -2170,7 +2178,7 @@ DWORD WINAPI Worker(LPVOID) {
         if (!strcmp(g, "MPCS")) return cfg.mpcs != 0;
         if (!strcmp(g, "VSMA")) return samelook::VsmaIni() != 0;  // 1.7.49 same-look package
         if (!strcmp(g, "RCO")) return samelook::RcoIni() != 0 || extraperf::Wanted();  // 1.7.59: Extra performance rides on RCO
-        if (!strcmp(g, "GIS") || !strcmp(g, "EPL") || !strcmp(g, "EPF")) return extraperf::Wanted();  // 1.7.59 XGI / XLOD / XPRT
+        if (!strcmp(g, "GIS") || !strcmp(g, "EPL") || !strcmp(g, "EPF") || !strcmp(g, "PAM")) return extraperf::Wanted();  // + #151195 ParticleAmount (installs at 100 too, so the row is live)  // 1.7.59 XGI / XLOD / XPRT
         if (!strcmp(g, "XRS")) return extraperf::Wanted() && extraperf::ResLevel() > 0;  // #67206: was missing, so XRES never resolved
         if (!strcmp(g, "RDD") || !strcmp(g, "RDP") || !strcmp(g, "RDC") || !strcmp(g, "RDF")) return extraperf::Wanted();  // #67225 RenderDistance, including 1.00
         if (!strcmp(g, "DSC")) return false;  // #169579 DrawSubmit counter call site: verified offline (test_patterns), hooked by dsubcount.cpp
@@ -3117,6 +3125,8 @@ DWORD WINAPI Worker(LPVOID) {
             return true;
         });
         if (!fx) Log("XPRT: GPU particle share NOT installed");
+        // #151195 ParticleAmount: PAM1 is matched by its 18-byte pattern (unique in v2.02); the cave is a pass-through at 100.
+        extraperf::SetPamInstalled(expGroup("PAM", true, [&]() { return true; }));
         // #67206 XRES (Extreme preset / [ExtraPerf] XRES >= 1 at start only: level 0 users get no hook at all)
         if (extraperf::ResLevel() > 0) {
             const bool rs = expGroup("XRS", true, [&]() {
@@ -4083,7 +4093,7 @@ DWORD WINAPI Worker(LPVOID) {
             ati.knownBuild = known;
             aitimer120::Start(ati);
         }
-        {  // FullRate120 (fullrate120.cpp, [General] FullRate120, default 0): the 120 fps cap uses the game's full-rate frame
+        {  // FullRate120 (fullrate120.cpp, [General] FullRate120, default 1 since 1.8.75): the 120 fps cap uses the game's full-rate frame
            // mode flags, so no character runs its update every 2nd frame and every half-rate timer counts real time (#166345)
             fullrate120::StartInfo fri;
             fri.log = &Log;

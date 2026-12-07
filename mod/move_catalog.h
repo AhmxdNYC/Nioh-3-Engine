@@ -45,6 +45,8 @@ static void N3CatIndexPut(volatile int32_t* ix, unsigned slot, int row) {
     for (unsigned k = 0; k < N3CAT_HASH; ++k, slot = (slot + 1) & (N3CAT_HASH - 1)) if (!ix[slot]) { ix[slot] = row + 1; return; }
 }
 static volatile uint32_t g_n3auto[256]; static volatile int g_n3auto_n;  // bosses whose runtime list is merged
+static volatile long g_n3cat_gen;  // GitHub #94: +1 per merge (a boss form's own file replaced its rows): cached per-boss facts are re-read
+#define N3CAT_GEN g_n3cat_gen
 static int g_n3cat_init;
 static void N3CatInit(int hand) {
     if (g_n3cat_init) return;
@@ -95,8 +97,10 @@ static inline const char* N3CatLabel(const AmMove* m) {
 }
 // The runtime list of chr wins: kinds of known rows are replaced, new ids are appended, the hand links / facts of chr are retired and the runtime
 // ones appended. boss = display name (copied) for new rows; the hand name is kept when the boss has hand rows. Returns rows appended.
-static int N3CatMerge(uint32_t chr, const AmMove* m, int n, const char* boss) {
-    if (!chr || n <= 0 || N3CatIsAuto(chr)) return 0;
+// form = 1: chr is merged already and now runs another action file (GitHub #94: Nuribotoke 392871 turns into CE_NURIBOTOKE_01 under the
+// same chr; there 0x4E45 / 0x4E62 / 0x4E63 are attacks and its step 0x3FD was not in the list): that form's rows replace the current ones.
+static int N3CatMergeEx(uint32_t chr, const AmMove* m, int n, const char* boss, int form) {
+    if (!chr || n <= 0 || (!form && N3CatIsAuto(chr))) return 0;
     const char* name = 0;
     for (int i = 0; i < g_n3cat_n && !name; ++i) if (g_n3cat[i].chr == chr) name = g_n3cat[i].boss;
     if (!name) { size_t L = strlen(boss && *boss ? boss : "boss"); char* c = (char*)malloc(L + 16); if (!c) return 0;
@@ -130,9 +134,11 @@ static int N3CatMerge(uint32_t chr, const AmMove* m, int n, const char* boss) {
         if (j >= 0) g_n3mo[j].motion = m[k].motion;
         else if (g_n3mo_n < N3CAT_MOTION_CAP) { N3Motion x; x.chr = chr; x.id = m[k].id; x.motion = m[k].motion; const int at = g_n3mo_n; g_n3mo[at] = x; N3CatIndexPut(g_n3mo_ix, N3CatHash(chr, x.id), at); g_n3mo_n = at + 1; }
     }
-    if (g_n3auto_n < 256) { g_n3auto[g_n3auto_n] = chr; g_n3auto_n = g_n3auto_n + 1; }
+    if (!N3CatIsAuto(chr) && g_n3auto_n < 256) { g_n3auto[g_n3auto_n] = chr; g_n3auto_n = g_n3auto_n + 1; }
+    g_n3cat_gen = g_n3cat_gen + 1;
     return added;
 }
+static int N3CatMerge(uint32_t chr, const AmMove* m, int n, const char* boss) { return N3CatMergeEx(chr, m, n, boss, 0); }
 #define AMC_MOVES kN3MovesHand
 #define AMC_MOVE_COUNT kN3MovesHandN
 #define AMC_NEXT kN3NextHand

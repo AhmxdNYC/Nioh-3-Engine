@@ -116,6 +116,20 @@ int main(int argc, char** argv) {
     }
     CHECK(Raw(L"CpuFixDefaultV", d) == 1);
 
+    // #174048: a read-only ini keeps its 0 and the log line says FAILED instead of claiming the flip.
+    const std::wstring ro = Temp(L"nioh3_migrate_ro.ini");
+    SetFileAttributesW(ro.c_str(), FILE_ATTRIBUTE_NORMAL);
+    CHECK(WritePrivateProfileStringW(L"General", L"FullRate120", L"0", ro.c_str()));
+    CHECK(SetFileAttributesW(ro.c_str(), FILE_ATTRIBUTE_READONLY));
+    const std::string roNote = patchdef::MigrateWrite(L"General", L"FullRate120", L"1", ro.c_str());
+    printf("read-only ini: %s", roNote.c_str());
+    CHECK(roNote.rfind("ini migrate: FullRate120 0->1 FAILED", 0) == 0);
+    CHECK((int)GetPrivateProfileIntW(L"General", L"FullRate120", -7, ro.c_str()) == 0);
+    SetFileAttributesW(ro.c_str(), FILE_ATTRIBUTE_NORMAL);
+    CHECK(patchdef::MigrateWrite(L"General", L"FullRate120", L"1", ro.c_str()) == "ini migrate: FullRate120 0->1\n");
+    CHECK((int)GetPrivateProfileIntW(L"General", L"FullRate120", -7, ro.c_str()) == 1);
+    DeleteFileW(ro.c_str());
+
     DeleteFileW(a.c_str()); DeleteFileW(b.c_str()); DeleteFileW(c.c_str()); DeleteFileW(d.c_str());
     printf(g_fail ? "stale_ini_migrate_test: %d FAIL\n" : "PASS stale_ini_migrate_test%.0d\n", g_fail);
     return g_fail ? 1 : 0;

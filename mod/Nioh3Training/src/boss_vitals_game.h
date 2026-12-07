@@ -106,6 +106,7 @@ static __attribute__((noinline)) int BvHpDmgFloor(uint64_t hp, int dmg) {
         if (!g_bv[s].infHp) continue;
         const uint64_t a = BvActor(s); uint64_t st = 0;
         if (!a || !Rd64(a + 0x3A0, &st) || !st || st + 0x38 != hp) continue;
+        if (a == g_kill_act) return dmg;  // human 2026-12-06: our own force kill (BossKeyKill / NOFIN / BossTick) is never floored
         const int nf = BvNfSlot(a);
         if (nf >= 0 && g_nf[nf].win == 1) return dmg;  // the HP-0 window owns the HP
         uint64_t cur = 0; int dead = 0;

@@ -400,7 +400,49 @@ static void CounterSharedAct(void) {
     i = In(3, 3, 25376, 1, 300, 0, 0, 0, 0); i.skw = 0xF53B; Step(&d, &c, 12100, i, &o); CHECK(d.pend);
     i = In(3, 3, 25376, 1, 300, 0, 0, 1, 0); i.skw = 0xF53B; CHECK(Step(&d, &c, 12300, i, &o) == SM_DP_MISS && o.why == SM_DPM_COUNTER);
 }
+// human 2026-12-06: the guard that blocked a hit (and the Block Counter! move) is never a candidate: the window's Deflect! is not held.
+// A later move (a cancel into a repositioning skill) still can be.
+static void BlockGuardNot(void) {
+    SmDispCfg c; SmDispCfgDefaults(&c); c.ctrOnly = 0; SmDisp d; SmDispReset(&d); SmDispOut o;
+    SmDispIn i = In(1, 1, 25590, 1, 0, 300, 1, 0, 0); i.noUse = 1;  // the guarded hit: this use guarded
+    Step(&d, &c, 0, i, &o);
+    Step(&d, &c, 50, In(1, 1, 25590, 1, 250, 100, 1, 0, 0), &o);
+    CHECK(Step(&d, &c, 100, In(1, 1, 25590, 1, 300, 0, 0, 0, SM_AV_DODGE), &o) == SM_DP_NONE && !o.ate && !d.pend);  // its avoid is paid at once
+    // the same shape without the guard: a candidate that holds the avoid
+    SmDispReset(&d);
+    Step(&d, &c, 0, In(1, 1, 25590, 1, 0, 300, 1, 0, 0), &o);
+    Step(&d, &c, 50, In(1, 1, 25590, 1, 250, 100, 1, 0, 0), &o);
+    Step(&d, &c, 100, In(1, 1, 25590, 1, 300, 0, 0, 0, SM_AV_DODGE), &o); CHECK(o.ate && d.pend);
+    // a later use (not the guarded one) still becomes a candidate
+    SmDispReset(&d); i = In(5, 5, 25590, 1, 0, 300, 0, 0, 0); i.noUse = 5; Step(&d, &c, 0, i, &o);
+    Step(&d, &c, 100, In(6, 6, 25400, 1, 0, 300, 0, 0, 0), &o);
+    Step(&d, &c, 150, In(6, 6, 25400, 1, 0, 200, 1, 0, 0), &o);
+    Step(&d, &c, 200, In(6, 6, 25400, 1, 50, -150, 0, 0, SM_AV_DODGE), &o); CHECK(o.ate && d.pend);
+}
+// human 2026-12-06: "if you deflect, that's a deflect on that attack; if you displace the next attack, that's a displacement".
+static void DeflectNeverHeld(void) {
+    SmDispCfg c; SmDispCfgDefaults(&c); c.ctrOnly = 0; SmDisp d; SmDispReset(&d); SmDispOut o;
+    // a skill move in range, its attack deflected: Deflect! at once, no candidate
+    Step(&d, &c, 0, In(1, 1, 25400, 1, 0, 300, 0, 0, 0), &o);
+    Step(&d, &c, 50, In(1, 1, 25400, 1, 0, 200, 1, 0, 0), &o);
+    CHECK(Step(&d, &c, 100, In(1, 1, 25400, 1, 50, -150, 0, 0, SM_AV_DEFLECT), &o) == SM_DP_NONE && !o.ate && !d.pend);
+    CHECK(Step(&d, &c, 300, In(2, 2, 25570, 0, 40, -200, 0, 1, 0), &o) == SM_DP_NONE);  // the hit after it: no Displacement! for that attack
+    // the deflect closes a tick after the candidate opened: the candidate is dropped, the deflect not eaten
+    SmDispReset(&d);
+    Step(&d, &c, 0, In(1, 1, 25400, 1, 0, 300, 0, 0, 0), &o);
+    Step(&d, &c, 50, In(1, 1, 25400, 1, 0, 200, 1, 0, 0), &o);
+    Step(&d, &c, 100, In(1, 1, 25400, 1, 50, -150, 0, 0, 0), &o); CHECK(d.pend);
+    CHECK(Step(&d, &c, 116, In(1, 1, 25400, 1, 50, -150, 0, 0, SM_AV_DEFLECT), &o) == SM_DP_NONE && !o.ate && !d.pend);
+    // a displacement of an earlier attack is pending: a deflect of a LATER attack is paid, not eaten, and does not end it
+    SmDispReset(&d);
+    Step(&d, &c, 0, In(1, 1, 25400, 1, 0, 300, 0, 0, 0), &o);
+    Step(&d, &c, 50, In(1, 1, 25400, 1, 0, 200, 1, 0, 0), &o);
+    Step(&d, &c, 100, In(1, 1, 25400, 1, 50, -150, 0, 0, 0), &o); CHECK(d.pend && !d.held);
+    CHECK(Step(&d, &c, 600, In(1, 1, 25400, 1, 50, -150, 0, 0, SM_AV_DEFLECT), &o) == SM_DP_NONE && !o.ate && d.pend);
+}
 int main(void) {
+    DeflectNeverHeld();
+    BlockGuardNot();
     SameUse(); CancelFollow(); PlainRoll(); StraightLunge(); Misses(); PreHit(); Pay();
     ReplayNoCancel(); ReplayCancel(); ReplayKeptOut(); DodgeAfterSkill(); ListedCancelIframes(); FistsDrop(); Streak(); CounterOnly(); CounterSharedAct();
     printf("style_displace_test: all %d checks passed\n", g_checks);

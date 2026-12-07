@@ -7,9 +7,13 @@
 // so there was never a floor to react to; with the old ON (heal only at the floor) ON and OFF looked the same until the floor.
 enum { PH_NONE = 0, PH_REFILL = 1, PH_BEATEN = 2 };
 static int PhFloor(uint64_t c, uint64_t m) { return m && (c <= 1 || c * 100 <= m); }
+// human 2026-12-05: cantdie 2 = "Can't die": hits take HP as normal (you see the damage), a hit that would kill leaves 1 HP (PhDamageMode),
+// and HP at the floor refills to full. Never 'beaten'. 1 = the old Infinite health (no HP lost at all).
+#define PH_CANTDIE 2
 static int PhDecide(int cantdie, int nodeath, int beaten, int lost, uint64_t c, uint64_t m) {
     (void)nodeath;  // native NoDeath is a separate floor-at-1. Infinite health must not depend on it.
     if (!m || beaten || lost) return PH_NONE;
+    if (cantdie == PH_CANTDIE) return PhFloor(c, m) ? PH_REFILL : PH_NONE;  // Can't die: refill only at the floor
     if (cantdie) return c < m ? PH_REFILL : PH_NONE;  // ON: any lost HP, including 0, is a refill. Never 'beaten'.
     return PhFloor(c, m) ? PH_BEATEN : PH_NONE;
 }
@@ -18,4 +22,11 @@ static int PhDecide(int cantdie, int nodeath, int beaten, int lost, uint64_t c, 
 // the HP damage itself is cut to 0 when the victim is the player and any session is live (hook 787268 at 329890), and the Boss Match tick refills a hurt, living player.
 static int PhDamageCut(int cantdie, int session, int victimIsPlayer, int dmg) { return cantdie && session && victimIsPlayer && dmg > 0 ? 0 : dmg; }
 // c == 0 is included: a hit that missed the damage hook already emptied the bar, and the next tick has to bring it back.
-static int PhMatchRefill(int cantdie, int session, uint64_t c, uint64_t m) { return cantdie && session && m && c < m; }
+static int PhMatchRefill(int cantdie, int session, uint64_t c, uint64_t m) { return cantdie && session && m && (cantdie == PH_CANTDIE ? PhFloor(c, m) : c < m); }
+// The player's HP damage for a mode: 1 = cut to 0; PH_CANTDIE = normal, but never down to 0 (cur = HP before the hit; leaves 1 HP).
+static int PhDamageMode(int cantdie, int64_t cur, int dmg) {
+    if (dmg <= 0 || !cantdie) return dmg;
+    if (cantdie != PH_CANTDIE) return 0;
+    if (cur <= 1) return 0;
+    return (int64_t)dmg >= cur ? (int)(cur - 1) : dmg;
+}

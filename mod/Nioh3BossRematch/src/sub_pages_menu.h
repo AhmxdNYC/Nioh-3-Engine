@@ -7,7 +7,7 @@
 
 constexpr int uStyle = 960, uPlayerStats = 961, uBossKi = 962, uSoulCores = 963;
 constexpr int kItSubOpenBase = 0xF1000;  // + SubPageId (0xF1000: no other range uses it)
-enum SubPageId { kSubSoulCores, kSubStyle, kSubPlayerStats, kSubBossKi, kSubN };
+enum SubPageId { kSubSoulCores, kSubStyle, kSubPlayerStats, kSubBossKi, kSubWeapons, kSubN };
 struct SubPageDef { int page; const char* label; const char* title; const char* foot; };
 const SubPageDef kSubPages[kSubN] = {
     {uSoulCores, "Soul cores", "Soul cores (live, saved)",
@@ -18,6 +18,8 @@ const SubPageDef kSubPages[kSubN] = {
      "Infinite Ki / ninjutsu / soul core, damage you deal, soul core damage, Ki damage you deal and your speed."},
     {uBossKi, "Boss damage and Ki", "Boss damage and Ki - Training / spawned Boss Matches",
      "Damage the boss deals, boss Ki drain, one hit Ki break, hold Ki break, Ki floor, Ki log, negative Ki meter and boss speed."},
+    {uWeapons, "Extra weapon slots", "Extra weapon slots (saved, solo play)",
+     "A third weapon per style for the game's own weapon swap (off by default): on / off and the extra weapon for Samurai and Ninja."},
 };
 bool IsSubOpenItem(int item) { return item >= kItSubOpenBase && item < kItSubOpenBase + kSubN; }
 bool IsSubPage(int page) { for (const auto& s : kSubPages) if (s.page == page) return true; return false; }
@@ -27,6 +29,7 @@ bool SubPageHasRows(int which) {
     switch (which) {
     case kSubStyle: return TrainingExport("Nioh3Training_StyleSet") != nullptr;
     case kSubPlayerStats: case kSubBossKi: return PstAvailable();
+    case kSubWeapons: return EwAvailable();  // extra-weapons branch
 #if BR_SOULCORE
     case kSubSoulCores: return true;
 #endif
@@ -41,6 +44,7 @@ template <class Add> bool SubAddPage(Add&& add) {
     if (p == uStyle) { PstAddStyleRows(add); return true; }  // human 2026-11-26: rematch.cpp adds the 'Best scores' row (style_scores_menu.h) before these
     if (p == uPlayerStats) { PstAddPlayerStatRows(add); return true; }
     if (p == uBossKi) { PstAddBossRows(add); return true; }
+    if (p == uWeapons) { EwAddRows(add); return true; }  // extra-weapons branch
 #if BR_SOULCORE
     if (p == uSoulCores) {
         add(kItScForms);  // human #61869: Soul core transformations ON / OFF
@@ -76,5 +80,6 @@ const char* SubPageGroup(int page, int item) {
     if (page == uStyle) return "Style meter";
     if (page == uPlayerStats) return "Player stats (Training / spawned Boss Matches)";
     if (page == uBossKi) return "Boss settings (see each setting for mode)";
+    if (page == uWeapons) return "Extra weapon slots";
     return nullptr;
 }

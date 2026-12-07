@@ -5,7 +5,7 @@
 namespace gen {
 
 enum class Kind : uint8_t { Bytes, Call, RipLoad, Jmp, VPtr, Check };  // Check: verified, never written
-enum class Target : uint8_t { none, caveFps, caveScale, caveLim, caveTier, caveMenu, hookPeek, caveL1, fgWait, caveWakeGate, caveGallop, cavePP, caveFPC, caveAabb, caveM1, caveX1, caveE1A, caveE1B, caveW6, caveW6Wake, caveIkKick, caveIkPadWait, caveTsL, caveTsW, caveTsB, caveTsP, caveWs0, caveWs1, caveWs2, caveWs3, caveWs4, caveWs5, caveWsSleep, caveEdKick, caveEdJoin, caveGf1, caveGf2, caveWL, caveDs, caveCP, caveSPF, caveSprG, caveSprU, caveDL, caveMQ, capPt1Acq, capPt1Rel, cavePt1B, cavePt1C, cavePt1D, caveGl1A, caveGl1B, caveLdWait, caveLdSig, caveBpoQA, caveBpoQB, caveBpoL1, caveBpoL2, caveBpoV, caveJtJob, caveJtWait, caveJtWake1, caveJtWakeAll, caveFgcSrc, caveFgcDst, caveFgp, caveSiW, caveSiS, caveMpcsA, caveMpcsB, caveMpcsC, caveVsmaEntry, caveVsmaBudget, caveVsmaBind, caveRco, caveGiScale, caveMeshLod, caveFxSim, caveFxDraw, caveRenderDims, caveMW, caveMWWake, caveRDWait, caveDrawLimit, cavePlaceDist, caveCharLod, cavePropDist, caveRDWake, caveGov, caveHold, caveFwp, caveHitStop, caveHapSleep, caveFgQueue, caveFgUiWait };
+enum class Target : uint8_t { none, caveFps, caveScale, caveLim, caveTier, caveMenu, hookPeek, caveL1, fgWait, caveWakeGate, caveGallop, cavePP, caveFPC, caveAabb, caveM1, caveX1, caveE1A, caveE1B, caveW6, caveW6Wake, caveIkKick, caveIkPadWait, caveTsL, caveTsW, caveTsB, caveTsP, caveWs0, caveWs1, caveWs2, caveWs3, caveWs4, caveWs5, caveWsSleep, caveEdKick, caveEdJoin, caveGf1, caveGf2, caveWL, caveDs, caveCP, caveSPF, caveSprG, caveSprU, caveDL, caveMQ, capPt1Acq, capPt1Rel, cavePt1B, cavePt1C, cavePt1D, caveGl1A, caveGl1B, caveLdWait, caveLdSig, caveBpoQA, caveBpoQB, caveBpoL1, caveBpoL2, caveBpoV, caveJtJob, caveJtWait, caveJtWake1, caveJtWakeAll, caveFgcSrc, caveFgcDst, caveFgp, caveSiW, caveSiS, caveMpcsA, caveMpcsB, caveMpcsC, caveVsmaEntry, caveVsmaBudget, caveVsmaBind, caveRco, caveGiScale, caveMeshLod, caveFxSim, caveFxDraw, caveParticleSpawn, caveRenderDims, caveMW, caveMWWake, caveRDWait, caveDrawLimit, cavePlaceDist, caveCharLod, cavePropDist, caveRDWake, caveGov, caveHold, caveFwp, caveHitStop, caveHapSleep, caveFgQueue, caveFgUiWait };
 enum class Data : uint8_t { none, ticks120, ticks60, r1Timeout };
 enum class Reads : uint8_t { None, IatDisp32At2, CalleeRel32At1, CalleeRel32At6 };
 
@@ -396,6 +396,7 @@ static const uint8_t orig_XRS4[] = { 0xE8, 0xBD, 0x48, 0xD0, 0xFD };
 static const uint8_t orig_EPL1[] = { 0xE8, 0x72, 0x19, 0x00, 0x00 };
 static const uint8_t orig_EPF1[] = { 0xF3, 0x0F, 0x11, 0x0D, 0x8A, 0x04, 0x0C, 0x04 };
 static const uint8_t orig_EPF2[] = { 0xF3, 0x0F, 0x11, 0x15, 0x7A, 0x04, 0x0C, 0x04 };
+static const uint8_t orig_PAM1[] = { 0x0F, 0x28, 0xF7, 0xF3, 0x0F, 0x58, 0x77, 0x74 };
 static const uint8_t orig_RDR[] = { 0xE8, 0x28, 0x00, 0x00, 0x00 };
 static const uint8_t orig_RDW[] = { 0xF0, 0xFF, 0x4B, 0x30, 0xE9, 0x3D, 0xFF, 0xFF, 0xFF };
 static const uint8_t orig_M2S0[] = { 0xF0, 0x45, 0x0F, 0xB1, 0x29 };
@@ -705,6 +706,7 @@ static const Site kSites[] = {
     { "EPL1", "EPL", 0x233A49, 5, orig_EPL1, "48 8B 4F 18 48 8B D6 E8 ?? ?? ?? ?? 48 8B D6 48 8B CF E8", 7, Kind::Call, nullptr, Target::caveMeshLod, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x2353C0 },
     { "EPF1", "EPF", 0x4A5B76, 8, orig_EPF1, "F3 0F 11 05 ?? ?? ?? ?? F3 0F 11 0D ?? ?? ?? ?? F3 0F 11 15 ?? ?? ?? ?? 44 89 1D", 8, Kind::Call, nullptr, Target::caveFxSim, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
     { "EPF2", "EPF", 0x4A5B7E, 8, orig_EPF2, "F3 0F 11 0D ?? ?? ?? ?? F3 0F 11 15 ?? ?? ?? ?? 44 89 1D ?? ?? ?? ?? 44 89 1D", 8, Kind::Call, nullptr, Target::caveFxDraw, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "PAM1", "PAM", 0xC7023, 8, orig_PAM1, "0F 28 F7 F3 0F 58 77 74 F3 44 0F 2C F6 66 41 0F 6E C6", 0, Kind::Call, nullptr, Target::caveParticleSpawn, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
     { "RDR", "RD", 0x418f63, 5, orig_RDR, "48 8B CB E8 28 00 00 00 88 05 32", 3, Kind::Call, nullptr, Target::caveRDWait, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
     { "RDW", "RD", 0x1a7c4af, 9, orig_RDW, "6C A1 FE F0 FF 4B 30 E9 3D FF FF FF 48 8B 5C", 3, Kind::Jmp, nullptr, Target::caveRDWake, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
     { "M2S0", "M2S", 0x49412, 5, orig_M2S0, "45 33 ED 44 89 28 33 C0 F0 45 0F B1 29 66 0F 1F 84 00 00 00 00 00", 8, Kind::Bytes, repl_M2S0, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },

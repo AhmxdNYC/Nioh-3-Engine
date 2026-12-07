@@ -107,6 +107,15 @@ void SetRdChar(uintptr_t fallThrough, uintptr_t taken);
 bool RdChars();                      // GH #142: scale the character activation distance too (default off)
 void SetRdProp(uintptr_t propMemcpy);
 
+// #151195 Particle amount. Percent 100 / 75 / 50 (100 = stock): the share of new particles every CPU particle emitter spawns
+// (caveParticleSpawn scales the engine's spawn count; a count >= 1 stays >= 1, so no effect disappears). Not a preset level,
+// separate from XPRT. Live.
+int PamPct();
+void SetPamPct(int pct);             // snaps to 100 / 75 / 50
+void StepPam(int dir);               // -1 / +1 step, 0 = back to 100
+bool PamAvailable();
+void SetPamInstalled(bool ok);
+
 // #67772 XSSR: the RLR parameter-object lookup ApplySsrQuality uses (2386FC(table, key)) and the global whose +0x530 is the
 // table (4759910). Both null = XSSR level 1/2 only scales the ray steps (level 2) and the half-size flag is not written.
 void SetSsrInstalled(void* const* mgrGlobal, uintptr_t lookup);
@@ -143,6 +152,7 @@ extern "C" {
 void caveGiScale();   // GIS1-4: call GiScaleLookup, xmm0 = max(xmm0 * ep_giMul, ep_giMin)
 void caveMeshLod();   // EPL1: call ApplyMeshletLodScales(rcx, rdx), then ExtraPerfLodC(rcx)
 void caveFxSim();     // EPF1: replaces movss [g_ViewGpuEffectSimFraction], xmm1  (stores xmm1 * ep_fxMul)
+void caveParticleSpawn();  // #151195 PAM1: EmitterEmit spawn count x ep_pamMul (bursts keep >= 1)
 void caveFxDraw();    // EPF2: replaces movss [g_ViewGpuEffectDrawFraction], xmm2 (stores xmm2 * ep_fxMul)
 void caveRenderDims();  // XRS1-4: call RenderDimsGet(rcx = out), then ExtraPerfResC(out): {w, h} x ep_resMul
 void ExtraPerfResC(uint32_t* dims);

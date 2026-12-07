@@ -19,6 +19,7 @@ static void PstLog(const char* fmt, ...) { if (InterlockedIncrement(&g_pst_logs)
 static const char* PstKey(int what) {
     if (what == PS_SOUL_DMG) return "SoulCoreDamagePct";  // TASK #136492 (since TASK #148044: summons; transforms use the next key)
     if (what == PS_SOUL_DMG_TF) return "SoulCoreTransformDamagePct";  // TASK #148044
+    if (what == PS_BOSS_NUMBERS) return "BossNumbers";  // human 2026-12-03 (past the PS_FRAME_PROW.. table)
     if (what == PS_PLAYER_INF_SOUL) return "PlayerInfiniteSoulCore";  // pc #57367 (before the PS_FRAME_PROW.. table: it is past that range)
     if (what == PS_FRAME_STYLE) return "FrameMeterStyle";
     if (what == PS_FRAME_SIZE) return "FrameMeterRingSize";
@@ -600,11 +601,13 @@ static void PstEnvHookInstall(void) {
 static int g_pst_env_sess;
 static void DrTick(int on); static void DrFail(void);  // darkrealm_game.h
 static void NkmTick(int live);  // user #23400 negative Ki meter (negki_meter_game.h)
+static void BnTick(int live);  // human 2026-12-03 boss HP / Ki numbers (boss_numbers_game.h)
+static void BhkTick(int live);  // human 2026-12-03 boss action keyboard shortcuts (boss_hotkeys_game.h)
 static void PstTick(void) {
     const DWORD now = GetTickCount();
     if (now - g_pst_t < 50) return;
     const int dt = g_pst_t ? (int)(now - g_pst_t) : 50; g_pst_t = now;
-    if (GameState() && GameState()[2]) { __try { NkmTick(0); } __except (EXCEPTION_EXECUTE_HANDLER) { } return; }  // loading (#23400: no stale negative Ki meter over a load)
+    if (GameState() && GameState()[2]) { __try { NkmTick(0); BnTick(0); } __except (EXCEPTION_EXECUTE_HANDLER) { } return; }  // loading (#23400: no stale negative Ki meter over a load)
     PstIniPoll();
     // Install independently of Practice. The detour still requires the active gameplay sky and fails
     // closed during loading, without a player, or in an event scene (including an unknown signature).
@@ -615,6 +618,8 @@ static void PstTick(void) {
     if (live != g_pst_live) { InterlockedExchange(&g_pst_live, live); InterlockedExchange(&g_pst_logs, 0); g_pst_kiSeen = 0; InterlockedExchange(&g_kl_lines, 0); InterlockedExchange(&g_kf_logs, 0); }
     KfRefresh(live);  // user #23013: Training boss Ki structs for the floor hook / KiLog
     __try { NkmTick(live); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // user #23400 negative Ki meter (read only; clears itself when not live)
+    __try { BnTick(live); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // human 2026-12-03 boss HP / Ki numbers (read only)
+    __try { BhkTick(live); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // human 2026-12-03 boss action keyboard shortcuts
     {   // user #22942: one read-only line of the sky time / weather at each session start (Training boss alive, then a Practice session)
         const int sess = live ? 1 + (g_tr.active != 0) : 0;
         if (sess > g_pst_env_sess) PstEnvLogState(g_tr.active ? "Practice session start" : "Training boss alive");

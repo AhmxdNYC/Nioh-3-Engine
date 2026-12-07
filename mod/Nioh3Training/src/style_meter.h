@@ -156,10 +156,10 @@
 // extra to SM_PC_VERS; losses to SM_PL_* (drain, hits taken, repetition). The hit path splits a hit into its base, the startup / slow-move
 // extra and the counter bonus.
 enum { SM_PC_HIT, SM_PC_STARTUP, SM_PC_COUNTER, SM_PC_BLOCK, SM_PC_DODGE, SM_PC_DEFLECT, SM_PC_DISPLACE, SM_PC_KI, SM_PC_MA, SM_PC_NIN,
-       SM_PC_SOUL, SM_PC_GS, SM_PC_SWAP, SM_PC_STYLE, SM_PC_BURST, SM_PC_COMBO, SM_PC_VARIETY, SM_PC_FLUX, SM_PC_GRAPPLE, SM_PC_BLOCKCTR, SM_PC_PURIFY, SM_PC_JUMP, SM_PC_GAP, SM_PC_VERS, SM_PC_N };  // SM_PC_JUMP / SM_PC_GAP: human 2026-11-29 (Jump Dodges were booked to Dodges; Gap Closer! extra)
-static const char* const sm_pc_name[SM_PC_N] = {"Hits", "Slow / Startup Bonus", "Counters", "Blocked Hits", "Dodges", "Deflects", "Displacements",
+       SM_PC_SOUL, SM_PC_GS, SM_PC_SWAP, SM_PC_STYLE, SM_PC_BURST, SM_PC_COMBO, SM_PC_VARIETY, SM_PC_FLUX, SM_PC_GRAPPLE, SM_PC_BLOCKCTR, SM_PC_PURIFY, SM_PC_JUMP, SM_PC_GAP, SM_PC_JUGGLE, SM_PC_LASTSEC, SM_PC_EVADE, SM_PC_AP, SM_PC_VERS, SM_PC_N };  // SM_PC_AP: human 2026-12-07 (Arts Proficiency chain multiplier extra)  // SM_PC_LASTSEC / SM_PC_EVADE: human 2026-12-04 (Last-Second Dodge!, Perfect Evade!)  // SM_PC_JUGGLE: human 2026-12-04 (Juggle Combo! extra)  // SM_PC_JUMP / SM_PC_GAP: human 2026-11-29 (Jump Dodges were booked to Dodges; Gap Closer! extra)
+static const char* const sm_pc_name[SM_PC_N] = {"Hits", "Slow / Startup Bonus", "Counters", "Blocked Hits", "I-Frame Dodges", "Deflects", "Displacements",
        "Ki Pulses", "Martial Arts", "Ninjutsu", "Soul Cores", "Guardian Spirit", "Weapon Switches", "Style Switches", "Burst Breaks",
-       "Combo Milestones", "Variety Milestones", "Flux", "Grapples", "Block Counters", "Realms Purified", "Jump Dodges", "Gap Closers", "Versatility Bonus"};
+       "Combo Milestones", "Variety Milestones", "Flux", "Grapples", "Block Counters", "Realms Purified", "Jump Dodges", "Gap Closers", "Juggle Combos", "Last-Second Dodges", "Perfect Evades", "Arts Proficiency Bonus", "Versatility Bonus"};
 enum { SM_PL_NONE = -1, SM_PL_DRAIN, SM_PL_DAMAGE, SM_PL_LOOP, SM_PL_N };
 static const char* const sm_pl_name[SM_PL_N] = {"Meter Drain", "Hits Taken", "Repetition"};
 // pseudo move ids for non-hit moves (variety set only; real act ids are small)
@@ -184,11 +184,17 @@ static const float sm_rank_pts_default[SM_RANKS] = {280.8f, 421.2f, 304.2f, 421.
 
 // human 2026-11-28: defensive variety multiplier. Each defensive type that scored stays fresh DefenseMixMs (20 s; human 2026-11-29, was 30 s) after its last use;
 // the number of fresh types sets a multiplier on every point gain (after the versatility multiplier, booked to Versatility bonus):
-// 2 types +6 %, 3 +8 %, 4 +10 %, 5 +13 %, 6 +18 % ([StyleMeter] DefenseMixPct, the % for 0..6 types; human 2026-11-29: each +3, was 3 5 7 10 15).
-enum { SM_DEF_DEFLECT, SM_DEF_DODGE, SM_DEF_JUMP, SM_DEF_COUNTER, SM_DEF_BLOCKCTR, SM_DEF_DISPLACE, SM_DEF_N };
-static const char* const sm_def_name[SM_DEF_N] = {"Deflect", "Dodge", "Jump Dodge", "Counter", "Block Counter", "Displacement"};
+// 2 types +6 %, 3 +8 %, 4 +10 %, 5 +13 %, 6 +18 %, 7 +21 %, 8 +24 % ([StyleMeter] DefenseMixPct, the % for 0..8 types; human 2026-11-29: each +3,
+// was 3 5 7 10 15). human 2026-12-04: Last-Second Dodge! and Perfect Evade! are types of their own (7 and 8 types added).
+// human 2026-12-06 (log 00:44:49: guard, weapon swap, guarded hit, then Block Counter! +74 on an SSS gauge the drain had emptied from 613):
+// a Block Counter! gives back the drain since the last gain, at most the last SM_BC_REFUND_MS (100 ms buckets, SmBlkCtrRefund).
+#define SM_DRB_N 64
+#define SM_BC_REFUND_MS 3000
+enum { SM_DEF_DEFLECT, SM_DEF_DODGE, SM_DEF_JUMP, SM_DEF_COUNTER, SM_DEF_BLOCKCTR, SM_DEF_DISPLACE, SM_DEF_LASTSEC, SM_DEF_EVADE, SM_DEF_N };
+static const char* const sm_def_name[SM_DEF_N] = {"Deflect", "I-Frame Dodge", "Jump Dodge", "Counter", "Block Counter", "Displacement", "Last-Second Dodge", "Perfect Evade"};
 #define SM_DEF_MS 20000
-static const int sm_def_pct_default[SM_DEF_N + 1] = {0, 0, 6, 8, 10, 13, 18};
+#define SM_DEF_PCT_STR "0,0,6,8,10,13,18,21,24"
+static const int sm_def_pct_default[SM_DEF_N + 1] = {0, 0, 6, 8, 10, 13, 18, 21, 24};
 typedef struct {
     float hit, dodge, ki;                 // base points per event
     float deflect;                        // a clean avoid with the deflect signal, not a skill move
@@ -281,10 +287,18 @@ typedef struct {
     uint32_t jumpDodges;    // human 2026-11-28: Jump Dodge! awards (also counted in dodges)
     int gapPct;             // human 2026-11-29: set by the glue around the move scoring: the Gap Closer! move (style_gap.h), 0/100 = none
     uint32_t gapClosers;    // ... Gap Closer! moves that scored (result card)
+    int jugglePct;          // human 2026-12-04: set by the glue around the move scoring: a Juggle Combo! runs on the boss hit (style_juggle.h), 0/100 = none
+    uint32_t juggles;       // ... Juggle Combo! starts (result card)
+    uint32_t lastSecDodges, perfectEvades;  // human 2026-12-04: Last-Second Dodge! / Perfect Evade! awards (result card; not in dodges / counterAvoids)
     double defT[SM_DEF_N]; int defHas;  // human 2026-11-28: game ms each defensive type last scored / bit = seen since the reset
     int defPctNow;          // set by the glue each tick (SmDefPct): the defensive variety % SmAdd applies
     float defPts;           // points the defensive variety multiplier added
     uint32_t varBonuses; int varMile; float varLastPts, varPts; float versPts;  // variety milestones paid / the last one (distinct moves, bonus) / all bonus points
+    float drB[SM_DRB_N]; int64_t drBi[SM_DRB_N]; float drPeak;  // human 2026-12-06: drain since the last gain (100 ms buckets) / the meter held at that gain (SmBlkCtrRefund)
+    float bcRefunded;       // human 2026-12-06: drain points a Block Counter! gave back (log)
+    int apPct10;            // human 2026-12-07: set by the glue each tick: Arts Proficiency chain multiplier, tenths of a % (1.5 % per full 10 s of the current AP chain; 0 = AP off)
+    float apPts;            // ... points it added
+    uint32_t apLongestMs, apTotalMs;  // ... set by the glue each tick: this run's longest AP chain / all AP time (game ms; the tracker restarts them at a fight start / death / load)
 } SmState;
 
 static inline void SmCfgDefaults(SmCfg* c) {
@@ -355,10 +369,19 @@ static inline void SmCfgClamp(SmCfg* c) {
     for (int i = 0; i < 3; ++i) { if (c->decayTopPct[i] < 0) c->decayTopPct[i] = 0; if (c->decayTopPct[i] > 1000) c->decayTopPct[i] = 1000; }
     for (int i = 0; i < SM_RANKS; ++i) if (!(c->rankPts[i] >= 1.f)) c->rankPts[i] = 1.f;
 }
+// human 2026-12-06: drain since the last gain, in 100 ms buckets (SmTick notes, SmAdd / a hit taken clears).
+static inline void SmDrClear(SmState* s) { for (int i = 0; i < SM_DRB_N; ++i) { s->drB[i] = 0.f; s->drBi[i] = -1; } }
+static inline void SmDrNote(SmState* s, double t, float d) {
+    if (!(d > 0.f)) return;
+    const int64_t bi = (int64_t)(t / 100.0); const int k = (int)(((bi % SM_DRB_N) + SM_DRB_N) % SM_DRB_N);
+    if (s->drBi[k] != bi) { s->drBi[k] = bi; s->drB[k] = 0.f; }
+    s->drB[k] += d;
+}
 static inline void SmReset(SmState* s) {
     uint8_t* p = (uint8_t*)s; for (unsigned i = 0; i < sizeof *s; ++i) p[i] = 0;
     s->useAct = SM_ACT_NONE; s->lastScore = s->lastEvent = s->lastHit = s->lastSoul = s->lastSwap = s->lastStyleT = s->hitSlotT = s->comboT = -1e18; s->lastDamaged = -1; s->hitSlot = -1;
     s->lpA = s->lpB = SM_ACT_NONE;
+    SmDrClear(s);
 }
 static inline float SmGauge(const SmState* s, const SmCfg* c) {
     if (!s->active) return 0.f;
@@ -377,6 +400,14 @@ static inline int SmVersPct(const SmState* s, const SmCfg* c) {
 }
 // human 2026-11-28: the sources that are a move's own points (the Jump Dodge! air bonus scales these, not combo / variety / Ki / avoids)
 static inline int SmJumpCat(int cat) { return cat == SM_PC_HIT || cat == SM_PC_BLOCK || cat == SM_PC_MA || cat == SM_PC_NIN || cat == SM_PC_SOUL || cat == SM_PC_GS; }
+// Points the meter can still lose (this rank's gauge + every lower rank's bar).
+static inline float SmHeld(const SmState* s, const SmCfg* c) { float a = s->active ? s->pts : 0.f; for (int r = 0; r < s->rank; ++r) a += c->rankPts[r]; return a; }
+// human 2026-12-06: raw meter raise (ranks up, capped at the top); books nothing.
+static inline void SmRaise(SmState* s, const SmCfg* c, float pts) {
+    s->active = 1; s->pts += pts;
+    while (s->rank < SM_RANKS - 1 && s->pts >= c->rankPts[s->rank]) { s->pts -= c->rankPts[s->rank]; s->rank++; }
+    if (s->rank == SM_RANKS - 1 && s->pts > c->rankPts[s->rank]) s->pts = c->rankPts[s->rank];
+}
 // Adds pts x the versatility multiplier, booked to source `cat` (SM_PC_*; the multiplier's extra to SM_PC_VERS); returns the points
 // actually added (0 for pts <= 0).
 static inline float SmAdd(SmState* s, const SmCfg* c, float pts, int cat) {
@@ -384,12 +415,13 @@ static inline float SmAdd(SmState* s, const SmCfg* c, float pts, int cat) {
     if (s->jumpPct > 100 && SmJumpCat(cat)) pts = pts * (float)s->jumpPct / 100.f;  // human 2026-11-28: air move after a Jump Dodge!
     if (cat >= 0 && cat < SM_PC_N) s->earned[cat] += pts;
     if (s->gapPct > 100 && SmJumpCat(cat)) { const float x = pts * (float)(s->gapPct - 100) / 100.f; pts += x; s->earned[SM_PC_GAP] += x; }  // human 2026-11-29: Gap Closer! (extra booked to Gap Closers)
+    if (s->jugglePct > 100 && SmJumpCat(cat)) { const float x = pts * (float)(s->jugglePct - 100) / 100.f; pts += x; s->earned[SM_PC_JUGGLE] += x; }  // human 2026-12-04: Juggle Combo!
     const int vp = SmVersPct(s, c);
     if (vp > 0) { const float x = pts * (float)vp / 100.f; pts += x; s->versPts += x; s->earned[SM_PC_VERS] += x; }
     if (s->defPctNow > 0) { const float x = pts * (float)s->defPctNow / 100.f; pts += x; s->defPts += x; s->earned[SM_PC_VERS] += x; }  // human 2026-11-28
-    s->active = 1; s->pts += pts;
-    while (s->rank < SM_RANKS - 1 && s->pts >= c->rankPts[s->rank]) { s->pts -= c->rankPts[s->rank]; s->rank++; }
-    if (s->rank == SM_RANKS - 1 && s->pts > c->rankPts[s->rank]) s->pts = c->rankPts[s->rank];
+    if (s->apPct10 > 0) { const float x = pts * (float)s->apPct10 / 1000.f; pts += x; s->apPts += x; s->earned[SM_PC_AP] += x; }  // human 2026-12-07: Arts Proficiency chain (every gain while AP runs)
+    SmRaise(s, c, pts);
+    SmDrClear(s); s->drPeak = SmHeld(s, c);  // human 2026-12-06: a gain starts a new drain stretch (SmBlkCtrRefund)
     return pts;
 }
 // human 2026-11-28: defensive variety. SmDefNote when a defensive event scored; SmDefCount = fresh types at t; SmDefPct = their %.
@@ -402,11 +434,9 @@ static inline int SmDefPct(const SmState* s, const SmCfg* c, double t) { const i
 static inline void SmDefReset(SmState* s) { s->defHas = 0; s->defPctNow = 0; }
 // Points lost (loop penalty): drains like SmTick's decay (below 0 drops a rank, refilled from that rank's top; at D it ends empty / idle).
 // Does not touch lastScore. Nothing to lose when idle.
-// Points the meter can still lose (this rank's gauge + every lower rank's bar).
 // human 2026-11-26: a boss fight is running (glue, every tick): the meter shows at least D from the first boss hit to the fight's end, so
 // stopping or running away sits at D instead of going unranked. Off again: an empty D goes idle with the next decay as before.
 static inline void SmKeepD(SmState* s, int on) { s->keepD = on ? 1 : 0; if (on && !s->active) { s->active = 1; s->rank = 0; s->pts = 0.f; } }
-static inline float SmHeld(const SmState* s, const SmCfg* c) { float a = s->active ? s->pts : 0.f; for (int r = 0; r < s->rank; ++r) a += c->rankPts[r]; return a; }
 // lcat: the loss's source (SM_PL_*; SM_PL_NONE = not booked).
 static inline void SmSub(SmState* s, const SmCfg* c, float pts, int lcat) {
     if (!(pts > 0.f) || !s->active) return;
@@ -726,6 +756,26 @@ static inline float SmOnDodge(SmState* s, const SmCfg* c, double t) {
     if (!(p > 0.f)) return 0.f;
     const float gain_ = SmAdd(s, c, p, SM_PC_DODGE); s->lastScore = t; return gain_;
 }
+// human 2026-12-04 (style_dodge_near.h): Last-Second Dodge! = left the spot just before the attack, no i-frames. Dodge points, its own loop id,
+// count and card line (not in dodges).
+#define SM_LOOP_LASTSEC 0xFFFFFF06u
+static inline float SmOnLastSecDodge(SmState* s, const SmCfg* c, double t) {
+    s->lastSecDodges++; s->lastEvent = t;
+    const float p = SmLoopScale(s, c, SmLoopEvent(s, c, SM_LOOP_LASTSEC), c->dodge);
+    if (!(p > 0.f)) return 0.f;
+    const float gain_ = SmAdd(s, c, p, SM_PC_LASTSEC); s->lastScore = t; return gain_;
+}
+// human 2026-12-04: Perfect Evade! (the game's Evade move: a Ninja dodge right before the hit). Dodge points, its own repetition sequence
+// (like the dodges: "subject to the move repeat penalty"), count and card line. count = 0 when this move was already counted (glue).
+#define SM_LOOP_EVADE 0xFFFFFF07u
+static inline float SmOnPerfectEvade(SmState* s, const SmCfg* c, double t, int count, uint32_t act, uint64_t run) {
+    (void)act; (void)run;
+    if (count) s->perfectEvades++;
+    s->lastEvent = t;
+    const float p = SmLoopScale(s, c, SmLoopEvent(s, c, SM_LOOP_EVADE), c->dodge);
+    if (!(p > 0.f)) return 0.f;
+    const float gain_ = SmAdd(s, c, p, SM_PC_EVADE); s->lastScore = t; return gain_;
+}
 // human 2026-11-28: Jump Dodge! (style_jump.h): a dodge (counted in dodges) with its own loop id and points; 2026-11-29 booked to Jump Dodges (card page 2).
 static inline float SmOnJumpDodge(SmState* s, const SmCfg* c, double t, float pts) {
     s->dodges++; s->jumpDodges++; s->lastEvent = t;
@@ -756,6 +806,21 @@ static inline float SmOnBlockCounter(SmState* s, const SmCfg* c, double t, int c
     const float p = SmLoopScale(s, c, SmLoopUse(s, c, act, run), pts);
     if (!(p > 0.f)) return 0.f;
     const float gain_ = SmAdd(s, c, p, SM_PC_BLOCKCTR); s->lastScore = t; return gain_;
+}
+// human 2026-12-06: a Block Counter! (call before SmOnBlockCounter) gives back the drain since the last gain within the last ms (blocking
+// scores nothing, so the meter drained while the player guarded). Never above the meter held at that gain (a rank floor refilled it) and
+// not across a hit taken. Unbooks it from 'Meter Drain'. Returns the points given back.
+static inline float SmBlkCtrRefund(SmState* s, const SmCfg* c, double t, int ms) {
+    if (ms <= 0) return 0.f;
+    const int64_t lo = (int64_t)((t - (double)ms) / 100.0), hi = (int64_t)(t / 100.0);
+    float sum = 0.f;
+    for (int i = 0; i < SM_DRB_N; ++i) if (s->drBi[i] >= lo && s->drBi[i] <= hi) sum += s->drB[i];
+    const float room = s->drPeak - SmHeld(s, c), r = sum < room ? sum : room;
+    if (!(r > 0.f)) return 0.f;
+    SmRaise(s, c, r);
+    s->lost[SM_PL_DRAIN] -= r; if (s->lost[SM_PL_DRAIN] < 0.f) s->lost[SM_PL_DRAIN] = 0.f;
+    s->bcRefunded += r; SmDrClear(s);
+    return r;
 }
 static inline float SmOnAvoidCounter(SmState* s, const SmCfg* c, double t, int count) {
     if (count) s->counterAvoids++;
@@ -950,6 +1015,7 @@ static inline float SmOnKi(SmState* s, const SmCfg* c, double t) {
 }
 static inline void SmOnDamaged(SmState* s, const SmCfg* c, double t) {
     s->damaged++; s->lastEvent = t; s->combo = 0;  // getting hit breaks the combo
+    SmDrClear(s); s->drPeak = 0.f;  // human 2026-12-06: a hit taken ends the stretch a Block Counter! could give back
     if (s->dodge.inWin) s->dodge.hit = 1;
     if (s->lastDamaged >= 0 && t - s->lastDamaged < (double)c->damageGraceMs) {  // same combo: no second drop
         if (s->dmgFull) { if (s->active && s->pts > 0.f) s->lost[SM_PL_DAMAGE] += s->pts; s->pts = 0.f; }
@@ -1005,7 +1071,7 @@ static inline void SmTick(SmState* s, const SmCfg* c, double t, double dt) {
     if (s->rank >= c->decayHighRank) d *= (float)c->decayHighPct / 100.f;  // human 2026-11-26 (1.8.48): A and up drain 30 % faster
     if (s->rank >= 4) d *= (float)c->decayTopPct[s->rank - 4] / 100.f;     // ... and S / SS / SSS 20 / 30 / 40 % faster again
     if (s->drainFar) d *= (float)c->farPct / 100.f;  // human 2026-11-26: the boss is far away (e.g. ran across the arena): slower drain (2026-11-30: 1/3 speed)
-    { const float h = SmHeld(s, c); s->lost[SM_PL_DRAIN] += d < h ? d : h; }  // human 2026-11-26: points breakdown
+    { const float h = SmHeld(s, c); s->lost[SM_PL_DRAIN] += d < h ? d : h; SmDrNote(s, t, d < h ? d : h); }  // human 2026-11-26: points breakdown
     s->pts -= d;
     while (s->pts < 0.f) {
         if (s->rank == 0) { s->pts = 0.f; s->active = s->keepD ? 1 : 0; s->useOn = 0; break; }

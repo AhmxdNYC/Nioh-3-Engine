@@ -44,6 +44,7 @@ static ArenaRow rowR = {0xE18C, "RE18C"}, rowD = {0x2EE9, "D2EE9"}, rowS = {0x77
 static ArenaRow* FindRow(uint32_t m) { return m == rowR.mission ? &rowR : m == rowD.mission ? &rowD : m == rowS.mission ? &rowS : 0; }
 static int entries, summons, summonOk = 1, practiceAtSummon, arenas, arenaOk = 1, practiceAtArena;
 static int NativeFirst(const ArenaRow* r);
+static void FightNowMenuLine(void) {}  /* production FightNow logs the menu page; this mock has no menu */
 // the production FightNowEntry: native-first -> 0 (Boss Rematch issues the real mission load); otherwise the arena swap / world switch
 static int FightNowEntry(uint32_t m) { if (NativeFirst(FindRow(m))) { ++entries; return 0; } ++arenas; practiceAtArena = g_practice_next; return arenaOk; }
 static int Nioh3Training_Summon(uint32_t m) { (void)m; ++summons; practiceAtSummon = g_practice_next; if (summonOk) g_practice_next = 0; return summonOk; }

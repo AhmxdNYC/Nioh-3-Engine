@@ -26,8 +26,13 @@ static __attribute__((noinline)) int DrInRealm(void) {
     __try { mgr = *(volatile uint64_t*)(B + Grva(0x45BC1A8)); if (mgr) in = *(volatile uint8_t*)mgr != 0; } __except (EXCEPTION_EXECUTE_HANDLER) { in = 0; }
     return in;
 }
+// human 2026-12-03: 'Enter Dark Realm now' (Boss page action row). The menu sets the request, the next tick runs the boss's own enter call once
+// for every live boss that has a Dark Realm and is not in it. Not tracked as ours: the realm then ends the normal way (the boss's leave event /
+// the native timer) unless 'Dark Realm whole fight' is on.
+static volatile LONG g_drk_now;
 static void DrTick(int on) {
-    if (DrIdle(&g_drk, on)) return;  // OFF and nothing of ours to release: no boss scan, no game reads
+    const int now1 = InterlockedExchange(&g_drk_now, 0) != 0;
+    if (DrIdle(&g_drk, on) && !now1) return;  // OFF and nothing of ours to release: no boss scan, no game reads
     AcdBoss l[ACD_BOSS_MAX]; int n = 0;
     __try { n = AcdCollect(l); } __except (EXCEPTION_EXECUTE_HANDLER) { n = 0; }
     const DWORD now = GetTickCount();
@@ -36,6 +41,11 @@ static void DrTick(int on) {
     for (int i = 0; i < n && nc < DR_MAX; ++i) {
         uint64_t hc = 0, hm = 0;
         if (!l[i].actor || !ActorHp(l[i].actor, &hc, &hm) || !hm) continue;
+        if (now1 && hc > 0 && DrBossHasRealm(l[i].actor, l[i].name, l[i].chr)) {
+            const int was = DrIsOn(l[i].actor);
+            if (!was) DrSet(l[i].actor, 1);
+            Log("DARK REALM enter now (menu) boss=%s (chr %X): %s, sphere now %d", l[i].name, l[i].chr, was ? "already in it" : "boss's own enter call", DrIsOn(l[i].actor));
+        }
         if (on && !DrBossHasRealm(l[i].actor, l[i].name, l[i].chr) && DrMineIdx(&g_drk, l[i].actor) < 0) continue;  // OFF still sees ours to release them
         cur[nc].actor = l[i].actor; cur[nc].alive = hc > 0; cur[nc].sphere = cur[nc].alive ? DrIsOn(l[i].actor) : 0; ++nc;
     }
@@ -52,6 +62,14 @@ static void DrTick(int on) {
 }
 // Boss Rematch menu (Training boss page row, human #156988 'train with a boss who has it available'): 1 = a live boss has a Dark Realm in its
 // action data, 0 = live bosses are bound and none has one, -1 = no live boss or not bound yet. Reads autobind state only (no game memory).
+// human 2026-12-03: menu 'Enter Dark Realm now'. Returns Nioh3Training_BossHasRealm's answer; 1 = requested (runs on the next game tick).
+N3T_API int Nioh3Training_BossHasRealm(void);
+N3T_API int Nioh3Training_DarkRealmEnterNow(void) {
+    const int r = Nioh3Training_BossHasRealm();
+    if (r == 1) InterlockedExchange(&g_drk_now, 1);
+    Log("DARK REALM: menu Enter now -> %d (%s)", r, r == 1 ? "requested" : r == 0 ? "no live boss has a Dark Realm" : "no live boss");
+    return r;
+}
 N3T_API int Nioh3Training_BossHasRealm(void) {
     AcdBoss l[ACD_BOSS_MAX]; int n = 0, res = -1;
     __try { n = AcdCollect(l); } __except (EXCEPTION_EXECUTE_HANDLER) { n = 0; }

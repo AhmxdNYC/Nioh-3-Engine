@@ -1264,7 +1264,38 @@ static void DefenseMix(void) {
     SmDefReset(&s); CHECK(s.defHas == 0 && SmDefCount(&s, &c, 100) == 0);
     c.defMs = 0; SmDefNote(&s, SM_DEF_DODGE, 0); SmDefNote(&s, SM_DEF_DEFLECT, 0); CHECK(SmDefPct(&s, &c, 0) == 0);  // DefenseMixMs 0 = off
 }
+// human 2026-12-06: a Block Counter! gives back the drain since the last gain (at most SM_BC_REFUND_MS back), never across a hit taken.
+static void BlockCounterRefund(void) {
+    SmCfg c; RealDefaults(&c); c.versStep = 0; SmState s; SmReset(&s);
+    SmAdd(&s, &c, 300.f, SM_PC_HIT); s.lastScore = 0;
+    const float held0 = SmHeld(&s, &c);
+    for (double t = 16; t <= 2000; t += 16) SmTick(&s, &c, t, 16);  // guard, swap, block: nothing scores, the meter drains
+    const float drained = held0 - SmHeld(&s, &c);
+    CHECK(drained > 50.f && near(s.lost[SM_PL_DRAIN], drained));
+    const float r = SmBlkCtrRefund(&s, &c, 2000, SM_BC_REFUND_MS);
+    CHECK(near(r, drained) && near(SmHeld(&s, &c), held0) && s.lost[SM_PL_DRAIN] < 0.01f);
+    CHECK(SmBlkCtrRefund(&s, &c, 2000, SM_BC_REFUND_MS) == 0.f);  // once
+    // only the last SM_BC_REFUND_MS comes back
+    SmReset(&s); SmAdd(&s, &c, 2000.f, SM_PC_HIT); s.lastScore = 0;
+    const float h1 = SmHeld(&s, &c);
+    for (double t = 16; t <= 6000; t += 16) SmTick(&s, &c, t, 16);
+    const float all = h1 - SmHeld(&s, &c), r2 = SmBlkCtrRefund(&s, &c, 6000, SM_BC_REFUND_MS);
+    CHECK(r2 > 0.f && r2 < all);
+    // a hit taken in between: nothing back
+    SmReset(&s); SmAdd(&s, &c, 300.f, SM_PC_HIT); s.lastScore = 0;
+    for (double t = 16; t <= 1500; t += 16) SmTick(&s, &c, t, 16);
+    SmOnDamaged(&s, &c, 1500);
+    for (double t = 1516; t <= 2000; t += 16) SmTick(&s, &c, t, 16);
+    CHECK(SmBlkCtrRefund(&s, &c, 2000, SM_BC_REFUND_MS) == 0.f);
+    // a rank floor refilled the gauge: never above the meter held at the last gain
+    SmReset(&s); SmAdd(&s, &c, 300.f, SM_PC_HIT); s.lastScore = 0;
+    const float h2 = SmHeld(&s, &c);
+    for (double t = 16; t <= 2000; t += 16) SmTick(&s, &c, t, 16);
+    s.rank = SM_RANKS - 1; s.pts = 0.f;  // floor at SSS
+    CHECK(SmBlkCtrRefund(&s, &c, 2000, SM_BC_REFUND_MS) == 0.f || SmHeld(&s, &c) <= h2 + 0.01f);
+}
 int main(void) {
+    BlockCounterRefund();
     DefenseMix();
     BlockCounter();
     SlowMove();

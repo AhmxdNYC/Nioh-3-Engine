@@ -3,52 +3,52 @@
 #pragma once
 #include "patchnotes.h"
 namespace patchnotes {
-inline const char* const kB0[] = {"Frame gen: queue 1 more real frame now on by default (Ally input lag 109 -> 68 ms, real fps", "Fixed: crash after changing buttons (report #51, #87, #88)", "Fixed: hold-attack fix and enemy timers (report #194)"};
-inline const Report kR0[] = {{"#51", 0, "Fixed: crash after changing buttons (report", "Fixed: crash after changing buttons (report"}, {"#87", 0, "Fixed: crash after changing buttons (report", "Fixed: crash after changing buttons (report"}, {"#88", 0, "Fixed: crash after changing buttons (report", "Fixed: crash after changing buttons (report"}, {"#193", 1, "More logging for report : the game log now checks the PC's clock and timer health, to find", "More logging for report : the game log now checks the PC's clock and timer health, to find"}};
-inline const char* const kB1[] = {"PS5 haptics no longer spin a CPU core (report #193)", "Frame Gen: queue 1 more real frame (off by default)", "ExtraPerf off also turns forced XHALF off", "New settings are added to your ini files automatically"};
-inline const Report kR1[] = {{"#193", 0, "PS5 haptics no longer spin a CPU core (report", "PS5 haptics no longer spin a CPU core (report"}};
-inline const char* const kB2[] = {"Faster GPU culling: Engine Fix puts a rewritten meshlet culling shader in place at start", "Restore Vanilla Game also puts the game's own shader file back", "Shader prewarm (PJ/PJH) is on by default: fewer shader-compile stutters on repeat visits", "Mod overlays hide while a game menu is open; the frame meter has size and position settings", "Dark Realm whole fight toggle in Boss Match and Training (only for bosses that have a Dark", "Fixed: ThreadState crash and wrong values under Wine/Proton", "Includes Zack7214's v1.8.67, v1.8.68 (Deflect! on boss projectiles) and v1.8.69 (S and up", "Fixed: closing a game menu while holding the left stick no longer fires a soul core or skill"};
-inline const Report kR2[] = {{"#192", 0, "Fixed: closing a game menu while holding the left stick no longer fires a soul core or skill", "Fixed: closing a game menu while holding the left stick no longer fires a soul core or skill"}};
-inline const char* const kB3[] = {"30+ seconds at S or higher: the S, SS and SSS grades and the hidden Nioh rank now also need", "The card says why: when this rule holds you at A, the card shows a line such as \"Only 20", "New setting: ResultSMinSec = 30 under [StyleMeter] in Nioh3Training.ini (0 turns the rule off)"};
+inline const char* const kB0[] = {"Arts Proficiency Info (Player page, off by default): a panel shows your AP chain time, longest and total AP time this boss run, and the AP level (1-6)", "Style meter: while Arts Proficiency runs, points get +1.5% per 10 s of the chain", "Result card: Longest Arts Proficiency Chain and Total Arts Proficiency Time"};
+inline const Report kR0[] = {{nullptr, 0, nullptr, nullptr}};
+inline const char* const kB1[] = {"Extra weapon slots: new Swap control row (off by default). Direct: the game's weapon swap stays on weapons 1 and 2, and R1 / RB + d-pad up swaps straight to weapon 3 and back"};
+inline const Report kR1[] = {{nullptr, 0, nullptr, nullptr}};
+inline const char* const kB2[] = {"Extra weapon slots: quick swaps (RB + d-pad down held, or fast RB + LT) now reach weapon 3 too"};
+inline const Report kR2[] = {{nullptr, 0, nullptr, nullptr}};
+inline const char* const kB3[] = {"Extra weapon slots (Player page, off by default): the game's weapon swap cycles three weapons per style", "Boss keyboard shortcuts: 3 sets the boss HP to 1/3; Ki break, infinite health and infinite Ki move to 4, 5 and 6"};
 inline const Report kR3[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB4[] = {"Deflect! on projectiles: a projectile's hitbox disappears on the same frame your deflect"};
+inline const char* const kB4[] = {"Block Counter!: drain while blocking comes back, no drain during the counter move", "Deflect!: paid when the boss's attack ends (never held for Displacement!), no drain until then", "A guard that blocked a hit, or the Block Counter! move, is never a Displacement!", "Keyboard 0 kills the Training boss (every live boss)"};
 inline const Report kR4[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB5[] = {"Displacement! after a counter: a counter with one skill no longer stops a different skill on", "Displacement!: worth 120 (was 100)", "Every 3rd Displacement!: +200 the first time (was +150), then 50 more each time in the same", "Weapon Switch: worth 70 (was 50)", "Your Nioh3Training.ini is updated automatically: these values move to the new defaults"};
+inline const char* const kB5[] = {"Can't die: Player > Infinite health now cycles OFF / ON / CAN'T DIE (hits take HP, a lethal hit leaves 1 HP)", "Keyboard 9 turns Can't die on / off in Training (no boss needed)", "Style meter: a move started in the air gets the air bonus after a Jump Dodge!, even when you land first"};
 inline const Report kR5[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB6[] = {"Enemies at the 120 fps cap attack on time again", "Hide weapon slots also hides the weapon icon box", "Training log shows the real Ki break length", "Includes Zack7214's v1.8.64 and v1.8.65"};
+inline const char* const kB6[] = {"Dodges: I-Frame Dodge! (Samurai, boss within 1.5 m), Last-Second Dodge!, Perfect Evade! (Ninja)", "Only a real dodge move scores a dodge (i-frames from other moves no longer do)", "Result card: I-Frame Dodges, Last-Second Dodges and Perfect Evades rows", "Defense Versatility counts up to 8 types (+21% at 7, +24% at 8)", "Swift Step Heavy and spear Flying Monkey: no meter drain while they play and 0.5 s after"};
 inline const Report kR6[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB7[] = {"Gap Closer!: only counts when you close the gap yourself", "Boss far away: while the nearest boss is more than 5 m away, the meter drains at 1/3 speed", "Boss high in the air: while the nearest boss is more than 3 m above the ground you stand on", "New settings are added to your Nioh3Training.ini automatically"};
+inline const char* const kB7[] = {"Fixed: a light tap of an attack button no longer comes out as the held martial art", "Held attack fix: stops counting the hold when you let go of the button"};
 inline const Report kR7[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB8[] = {"Rank bars: SS and SSS now need 1.5x the 1.8.60 points, like D to S (they needed 2x in", "Summoned bosses: a Training boss summoned outside a Practice session no longer gets infinite", "Boss Rematch: a wave boss is no longer spawned a second time when its wave ended between two", "Hold key fix (HoldKeyGap): now only changes your own input"};
-inline const Report kR8[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB9[] = {"Less stutter on CPUs with 8 threads or fewer", "World shading on for integrated GPUs: 3-5% more fps", "New Handheld preset (opt-in)", "New Patch notes tab in the mod menu"};
+inline const char* const kB8[] = {"Fixed: Training \"Repeat last\" now works on Nuribotoke's second phase (Dark Realm form)", "Fixed: using a soul core while a boss summons his guardian spirit no longer turns you into"};
+inline const Report kR8[] = {{"#92", 0, "Nuribotoke second phase (dark realm) not working with traini", "Fixed: Training \"Repeat last\" now works on Nuribotoke's second phase (Dark Realm form) (report"}, {"#125", 0, "Mod report: kunimatsu summoned his guardian spirit, I turned", "Fixed: using a soul core while a boss summons his guardian spirit no longer turns you into"}};
+inline const char* const kB9[] = {"120 fps Ki fix (AI timers) now turns on for players whose game had no free fast thread slot (report 200)."};
 inline const Report kR9[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB10[] = {"Transform camera pulls back for big yokai", "Lock-on keeps the boss in frame", "Transform damage 4x, summon 2x", "Soul cores end at their last hit", "Core names in logs", "Player stats crash fixed"};
-inline const Report kR10[] = {{"#180", 0, "Player stats page crash fix", "Player stats page crash fix"}};
-inline const char* const kB11[] = {"Rank bars: D to S need 1.5x the points to rank up, SS and SSS need 2x", "Result grade: B, A, S and SS now need 30% of the fight at that rank or higher (was 50%)", "Gap Closer!: an attack started 5 m or more from the boss that lands, or a missed one", "Jumps: single jumps now count (before, only double jumps did): 0.5 s drain pause near a", "Defense Versatility: bigger bonuses: 2 types +6%, 3 +8%, 4 +10%, 5 +13%, 6 +18%", "Result card: Jump Dodges have their own row on the points page", "New settings are added to your Nioh3Training.ini automatically"};
+inline const char* const kB10[] = {"Fixed: bug reports could not be sent in v1.8.77 (too big for the report site)"};
+inline const Report kR10[] = {{nullptr, 0, nullptr, nullptr}};
+inline const char* const kB11[] = {"Bug reports: the Report box also sends the key log lines (Dark Realm, Ki break, 120 fps"};
 inline const Report kR11[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB12[] = {"Jumps: jumping within 5 m of a boss pauses the meter drain for 0.5 s", "Defense Versatility: mixing Deflect, Dodge, Jump Dodge, Counter, Block Counter and", "Yokai Realm purify: clearing a Yokai Realm with a Ki pulse scores 60 points (with all", "Drain pauses: slow moves now pause the drain and score double from 0.3 s (was 0.5 s)", "Unique moves multiplier: past 30 different moves it grows +3% per 5 moves (was +5%), still", "Fairer avoids: Counter! now needs i-frames during the martial art itself, and a deflect that", "Result card: taking 2+ hits caps the grade at A, 1 hit caps it at SS", "New settings are added to your Nioh3Training.ini automatically"};
+inline const char* const kB12[] = {"Map: the left stick pans the map again (report #196)"};
 inline const Report kR12[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB13[] = {"New requirement: besides 80%+ of the fight at SSS and 3000+ final points, the Nioh rank now", "NIOH logo built in: the card now shows the NIOH logo with its kanji on a transparent", "Saved best-score cards are checked by the same rule, so an old card with fewer than 70 moves"};
+inline const char* const kB13[] = {"Frame generation on: overlays and mod menu work in gameplay, no flicker", "L3/R3 show as icons in the input display", "120 fps cap: every character updates every frame", "Particle Amount v1 (experimental): 100/75/50% particles"};
 inline const Report kR13[] = {{nullptr, 0, nullptr, nullptr}};
-inline const char* const kB14[] = {"Final points: the first page now shows your final points (earned minus lost) beside the grade", "Nioh rank: a hidden rank above SSS that only appears on the card when you earn it: at least", "Nioh rank picture (optional): put a picture named Nioh3Training_niohrank.png in the game"};
+inline const char* const kB14[] = {"Style rank colors now follow Nioh's gear rarities, from Common white (C) to Ethereal red (SSS)", "Classic rank colors: a new Style meter row brings back the old colors"};
 inline const Report kR14[] = {{nullptr, 0, nullptr, nullptr}};
 inline const Release kReleases[] = {
-    {"v1.8.72", "2026-12-04", "Fixes the start-up crash some players got after changing the button layout, makes the", kB0, 3, kR0, 4},
-    {"v1.8.71", "2026-12-02", "PS5 controller haptics no longer spin a CPU core, a new Frame Gen option to queue one more", kB1, 4, kR1, 1},
-    {"v1.8.70", "2026-12-02", "Faster meshlet culling on the GPU (same picture), shader prewarm on by default, mod overlays", kB2, 8, kR2, 1},
-    {"v1.8.69", "2026-12-02", "Result card: S and up need 30+ seconds at S rank or higher", kB3, 3, kR3, 0},
-    {"v1.8.68", "2026-12-01", "Style meter: deflecting a boss projectile scores Deflect!", kB4, 1, kR4, 0},
-    {"v1.8.67", "2026-12-01", "Style meter: Displacement! counts after a counter with another skill, and Displacement! and", kB5, 5, kR5, 0},
-    {"v1.8.66", "2026-12-01", "Enemies at the 120 fps cap act on time again, plus the weapon-hide and Training log fixes", kB6, 4, kR6, 0},
-    {"v1.8.65", "2026-11-30", "Style meter: Gap Closer! needs you to move in, slower drain far away, no drain while the", kB7, 4, kR7, 0},
-    {"v1.8.64", "2026-11-30", "Style meter: SS and SSS easier to fill; the mods no longer heal, respawn or steer bosses", kB8, 4, kR8, 0},
-    {"v1.8.63", "2026-11-30", "Less stutter on 4-core CPUs, more fps on handhelds and integrated GPUs, plus a Patch notes tab", kB9, 4, kR9, 0},
-    {"v1.8.62", "2026-11-30", "Soul Transformations get their own camera and lock-on framing, transformations hit harder", kB10, 6, kR10, 1},
-    {"v1.8.61", "2026-11-29", "Style meter: harder ranks, easier grades, Gap Closer!, and single jumps", kB11, 7, kR11, 0},
-    {"v1.8.60", "2026-11-29", "Style meter: jumps, Defense Versatility, Yokai Realm purify, and fairer avoids", kB12, 8, kR12, 0},
-    {"v1.8.59", "2026-11-29", "Hidden Nioh rank: one more requirement, and the real logo", kB13, 3, kR13, 0},
-    {"v1.8.58", "2026-11-29", "Boss result card: final points on the first page, and a hidden Nioh rank", kB14, 3, kR14, 0},
+    {"v1.8.88", "2026-12-07", "Arts Proficiency Info panel, and an AP points bonus on the style meter", kB0, 3, kR0, 0},
+    {"v1.8.87", "2026-12-06", "Extra weapon slots: R1 / RB + d-pad up goes straight to weapon 3 (Swap control: Direct)", kB1, 1, kR1, 0},
+    {"v1.8.86", "2026-12-06", "Extra weapon slots: quick swaps with RB + d-pad down reach weapon 3", kB2, 1, kR2, 0},
+    {"v1.8.85", "2026-12-06", "Extra weapon slots: a third weapon per style, and boss HP 1/3 moves to keyboard 3", kB3, 2, kR3, 0},
+    {"v1.8.84", "2026-12-06", "Block Counter! and Deflect! keep the meter up, and keyboard 0 kills the Training boss", kB4, 4, kR4, 0},
+    {"v1.8.83", "2026-12-05", "Can't die mode (keyboard 9) and the air bonus after a Jump Dodge! on landing", kB5, 3, kR5, 0},
+    {"v1.8.82", "2026-12-05", "Style meter: three kinds of dodge, and no drain on Swift Step Heavy / Flying Monkey cancels", kB6, 5, kR6, 0},
+    {"v1.8.81", "2026-12-04", "Light taps no longer turn into held martial arts", kB7, 2, kR7, 0},
+    {"v1.8.80", "2026-12-04", "", kB8, 2, kR8, 2},
+    {"v1.8.79", "2026-12-04", "", kB9, 1, kR9, 0},
+    {"v1.8.78", "2026-12-04", "", kB10, 1, kR10, 0},
+    {"v1.8.77", "2026-12-04", "", kB11, 1, kR11, 0},
+    {"v1.8.76", "2026-12-04", "", kB12, 1, kR12, 0},
+    {"v1.8.75", "2026-12-04", "", kB13, 4, kR13, 0},
+    {"v1.8.74", "2026-12-04", "Style rank colors now follow Nioh's gear rarities, with a toggle for the old colors", kB14, 2, kR14, 0},
 };
 constexpr int kReleaseN = 15;
 }  // namespace patchnotes

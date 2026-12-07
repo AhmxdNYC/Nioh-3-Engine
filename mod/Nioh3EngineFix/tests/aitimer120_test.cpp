@@ -12,6 +12,7 @@
 #include "../src/aistepreal_calc.h"
 #include <cmath>
 #include <random>
+#include <intrin.h>
 
 namespace T = aitimer120_thunk;
 
@@ -20,7 +21,10 @@ alignas(16) static uint8_t g_fpsObj[0x700];
 static void* g_modeGlobal = g_modeObj;
 static void* g_fpsGlobal = g_fpsObj;
 alignas(16) static uint8_t g_char[0x400], g_comp[0x60], g_ctrl[0x1600];
-static DWORD g_tls;
+// the two per-thread slots, as in aitimer120.cpp (static TLS of this exe, reached by the thunks via gs:[58h][_tls_index])
+struct TSlots { uint64_t interval, stepInt; };
+static thread_local TSlots t_s = {0, 0};
+extern "C" unsigned long _tls_index;
 
 struct Regs { uint64_t rax, rcx, rdx, r8, r9, r10, r11; };
 
@@ -34,9 +38,20 @@ static void Imm(std::vector<uint8_t>& v, uint8_t rex, uint8_t op, uint64_t x) {
 int main() {
     uint8_t* page = (uint8_t*)VirtualAlloc(nullptr, 4096, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
     assert(page);
-    g_tls = TlsAlloc();
-    const uint32_t slot = T::SlotOffset(g_tls);
-    assert(slot);
+    // report 200 (#174992): take every TEB TlsSlot (index < 64) first, as other DLLs did in that player's game; the
+    // thunks must not need one
+    std::vector<DWORD> taken;
+    for (;;) {
+        const DWORD i = TlsAlloc();
+        assert(i != TLS_OUT_OF_INDEXES);
+        taken.push_back(i);
+        if (i >= 64) break;
+    }
+    const uintptr_t* tlsArr = (const uintptr_t*)__readgsqword(0x58);
+    const T::Slots slot = T::ThreadSlots(_tls_index, tlsArr[_tls_index], &t_s.interval, &t_s.stepInt);
+    assert(slot.ok && slot.stepInt == slot.interval + 8);
+    assert(!T::ThreadSlots(_tls_index, 0, &t_s.interval, &t_s.stepInt).ok);
+    assert(!T::Build(page, 0, 0, 0, 0, T::Slots{}).ok);
     // fake callees: GetFps fallback = mov eax,777 ; ret   step factor = mov rax,rcx ; ret
     uint8_t* getFps = page + 0x800;
     memcpy(getFps, "\xB8\x09\x03\x00\x00\xC3", 6);
@@ -65,11 +80,11 @@ int main() {
 
     // ---- Fps thunk ----
     setFps(120);
-    TlsSetValue(g_tls, (void*)0);
+    t_s.interval = 0;
     assert(callFps() == 120);                       // slot unset (not inside an AI step) = stock
-    TlsSetValue(g_tls, (void*)1);
+    t_s.interval = 1;
     assert(callFps() == 120 && count() == 0);       // full-rate step = stock
-    TlsSetValue(g_tls, (void*)2);
+    t_s.interval = 2;
     assert(callFps() == 60 && callFps() == 60 && count() == 2);  // half-rate step: k/60 = 2 frames of 1/120
     setFps(55);
     const uint32_t a = callFps(), b = callFps();
@@ -105,8 +120,8 @@ int main() {
     const int one = 1, two = 2;
     memcpy(g_ctrl + 0x1574, &one, 4);
     g_modeObj[0x1D] = 1;
-    auto slotVal = []() { return (uintptr_t)TlsGetValue(g_tls); };
-    TlsSetValue(g_tls, (void*)0);
+    auto slotVal = []() { return (uintptr_t)t_s.interval; };
+    t_s.interval = 0;
     assert(gated(g_char) == (uintptr_t)g_char && slotVal() == 2);  // half-rate path; jumps on with rcx intact
     assert(every(g_char) == (uintptr_t)g_char && slotVal() == 1);
     g_modeObj[0x1D] = 0;                                            // 60/30 mode: gate passes every frame
@@ -214,15 +229,12 @@ int main() {
 
     // ---- AiStepReal thunks IntA/IntB/IntC ----
     {
-        const DWORD tlsInt = TlsAlloc();
-        const uint32_t intSlot = T::SlotOffset(tlsInt);
-        assert(intSlot);
         uint8_t* pg = (uint8_t*)VirtualAlloc(nullptr, 4096, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
-        const T::Layout M = T::Build(pg, (uintptr_t)&g_modeGlobal, (uintptr_t)&g_fpsGlobal, (uintptr_t)getFps, (uintptr_t)step, slot, intSlot);
+        const T::Layout M = T::Build(pg, (uintptr_t)&g_modeGlobal, (uintptr_t)&g_fpsGlobal, (uintptr_t)getFps, (uintptr_t)step, slot, true);
         assert(M.ok && M.intA == T::kIntA && M.intB == T::kIntB && M.intC == T::kIntC && M.size <= T::kEnd);
         const T::Layout N0 = T::Build(pg + 0x400, (uintptr_t)&g_modeGlobal, (uintptr_t)&g_fpsGlobal, (uintptr_t)getFps, (uintptr_t)step, slot);
         assert(N0.ok && N0.intA == 0);  // no second slot: no int thunks
-        T::Build(pg, (uintptr_t)&g_modeGlobal, (uintptr_t)&g_fpsGlobal, (uintptr_t)getFps, (uintptr_t)step, slot, intSlot);
+        T::Build(pg, (uintptr_t)&g_modeGlobal, (uintptr_t)&g_fpsGlobal, (uintptr_t)getFps, (uintptr_t)step, slot, true);
         // stubs (rcx = float*, rdx = out*, r8 = int* for eax): load the source xmm, call the thunk, store the result
         std::vector<uint8_t> va, b2, c2;
         Put(va, {0x41, 0x54, 0x48, 0x83, 0xEC, 0x20, 0xF3, 0x44, 0x0F, 0x7F, 0x24, 0x24, 0xF3, 0x44, 0x0F, 0x10, 0x21});
@@ -244,17 +256,17 @@ int main() {
         const float f = 1.62f;
         int32_t out[2] = {};
         const int pos = 5, zero = 0, neg = -3;
-        TlsSetValue(tlsInt, nullptr);  // slot empty: the game's truncation
+        t_s.stepInt = 0;  // slot empty: the game's truncation
         runA(&f, out); assert(out[0] == 1);
         runB(&f, out); assert(out[0] == 1);
         runC(&f, out, &pos); assert(out[0] == 1 && (out[1] & 0xFF) == 1);   // test eax,eax ; jg taken for 5
         runC(&f, out, &zero); assert(out[0] == 1 && (out[1] & 0xFF) == 0);
-        TlsSetValue(tlsInt, (void*)((1ull << 32) | 2u));  // AiStepReal wrote 2 whole units
+        t_s.stepInt = (1ull << 32) | 2u;  // AiStepReal wrote 2 whole units
         runA(&f, out); assert(out[0] == 2);
         runB(&f, out); assert(out[0] == 2);
         runC(&f, out, &pos); assert(out[0] == 2 && (out[1] & 0xFF) == 1);
         runC(&f, out, &neg); assert(out[0] == 2 && (out[1] & 0xFF) == 0);
-        TlsSetValue(tlsInt, (void*)(1ull << 32));         // 0 whole units (fraction carried): 0, not the truncation
+        t_s.stepInt = 1ull << 32;         // 0 whole units (fraction carried): 0, not the truncation
         runA(&f, out); assert(out[0] == 0);
         // Exit clears both slots
         std::vector<uint8_t> x2;
@@ -263,9 +275,9 @@ int main() {
         Put(x2, {0xFF, 0xD0, 0x48, 0x89, 0xD8, 0x48, 0x83, 0xC4, 0x48, 0x5B, 0xC3});
         memcpy(pg + 0xA00, x2.data(), x2.size());
         FlushInstructionCache(GetCurrentProcess(), pg, 4096);
-        TlsSetValue(g_tls, (void*)2);
+        t_s.interval = 2;
         assert(reinterpret_cast<uint64_t (*)(uint64_t)>(pg + 0xA00)(9) == 9);
-        assert(TlsGetValue(g_tls) == nullptr && TlsGetValue(tlsInt) == nullptr);
+        assert(t_s.interval == 0 && t_s.stepInt == 0);
         runA(&f, out); assert(out[0] == 1);  // after the step: stock again
         // Real: r9 survives a callee that clobbers it (the game keeps r9 live across 27EC38), xmm0 = the callee's result,
         // and the unwind entry is found for an address inside it.
@@ -296,17 +308,19 @@ int main() {
             RtlDeleteFunctionTable(&rf);
             printf("PASS aistepreal Real thunk: r9 kept across a clobbering callee, xmm0 returned, unwind entry registered\n");
         }
-        TlsFree(tlsInt);
         VirtualFree(pg, 0, MEM_RELEASE);
         printf("PASS aistepreal thunks: IntA/IntB/IntC give the carried units inside a step, the truncation outside, "
                "IntC keeps test eax,eax flags, Exit clears both slots\n");
     }
 
-    TlsFree(g_tls);
+    const size_t nTaken = taken.size();
+    const unsigned long lastIdx = taken.back();
+    for (DWORD i : taken) TlsFree(i);
     VirtualFree(page, 0, MEM_RELEASE);
     printf("PASS aitimer120 thunks: %zu bytes; half-rate step 120 fps -> 60 (k*2/fps), 55 fps -> 27/28 mean %.5f (want %.5f), "
            "full-rate/unset/off/other thread stock, gate replica 7 cases, rcx..r11 kept, 1 s at 120 = 1 s of recast, "
-           "step exit clears the slot (stock read after exit), rbx load kept\n",
-           L.size, mean, want);
+           "step exit clears the slot (stock read after exit), rbx load kept; all TEB TlsSlots taken "
+           "(%zu TlsAlloc, last index %lu >= 64)\n",
+           L.size, mean, want, nTaken, lastIdx);
     return 0;
 }

@@ -51,11 +51,20 @@ inline float WindowStart(bool sameMove, float prevEnd, float prevT, float t, flo
 // in full. There is no per-count cap: GH #149 capped the whole hold at count/30, then count/15. On a 120 setting that
 // cap is 4 units of 1/60 s per counted frame (66.67 ms). GH #150's log is that cap saturating ("frames 6 stock 6 real
 // 24 (frame 66.67 ms)") while the game still ran at ~63 fps, so a hold whose counter lagged real time stayed under 12.
-inline float NextHeldSec(float heldSec, uint32_t c, uint32_t lastCnt, float d, float dt) {
+//
+// 2026-12-04 (human: "held down martial art while barely pressing Y"): the game's count FREEZES at its last value on key-up
+// (PressStopped below), and the old rule kept adding real time to the frozen press every frame, so after a short tap the
+// getter climbed past 12 (live log: "frames 9 stock 9 real 10, 11, 12 ... 20" one per frame after the release, "frames 1
+// stock 1 real 148"). A count that did not rise now only adds time while the counter may be stalled on a HELD key (GH #150):
+// no real key / button release since the count last rose (released = false) and the stall under 0.25 s (sinceRise = real
+// seconds since the count last rose, including this tick). A count that rose always adds d.
+inline float NextHeldSec(float heldSec, uint32_t c, uint32_t lastCnt, float d, float dt, bool released = false, float sinceRise = 0.0f) {
     if (c == 0) return 0.0f;
-    if (c < lastCnt || lastCnt == 0) heldSec = (float)c * (dt > 0.0f ? dt : 1.0f / 60.0f);  // new press
-    else if (d > 0.0f && d < 0.25f) heldSec += d;
-    return heldSec;
+    if (c < lastCnt || lastCnt == 0) return (float)c * (dt > 0.0f ? dt : 1.0f / 60.0f);  // new press
+    if (!(d > 0.0f && d < 0.25f)) return heldSec;
+    if (c > lastCnt) return heldSec + d;
+    if (released || !(sinceRise < 0.25f)) return heldSec;  // key up (frozen count): the hold is over
+    return heldSec + d;                                   // counter stalled on a held key
 }
 // Held getter result: max(stock, real hold in 1/60 s). Stock when the press is not tracked yet or the count went back.
 // Truncates: rounding a fraction up changed steady-fps counts and let 10.2/60 s reach 12 (regression review, GH #150).
