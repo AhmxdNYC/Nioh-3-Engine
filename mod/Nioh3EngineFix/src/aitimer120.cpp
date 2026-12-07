@@ -277,8 +277,8 @@ void Start(const StartInfo& info) {
         g_log("AITIMER120: not installed (no executable page within 2 GB of the image)");
         return;
     }
-    // AiStepReal ([General] AiStepReal = 1): needs the three truncation sites byte-verified
-    const int realIni = (int)GetPrivateProfileIntW(L"General", L"AiStepReal", 1, info.iniPath);
+    // AiStepReal ([General] AiStepReal, default 0, human #177828): needs the three truncation sites byte-verified
+    const int realIni = (int)GetPrivateProfileIntW(L"General", L"AiStepReal", 0, info.iniPath);
     int real = realIni;
     const uint8_t* const kIntBytes[3] = {kIntA, kIntB, kIntC};
     const size_t kIntLen[3] = {sizeof kIntA, sizeof kIntB, sizeof kIntC};

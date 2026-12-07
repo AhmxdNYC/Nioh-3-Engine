@@ -56,6 +56,8 @@ static void f_4(uint64_t ctx, uint8_t s, uint64_t rec) { C('4'); if (ctx != a_ct
 static void f_5(uint64_t ctx) { C('5'); if (ctx != a_ctx) C('!'); }
 static void f_6(uint64_t ctx, int32_t sc, uint8_t s) { C('6'); a_scarg = sc; if (ctx != a_ctx || s != a_slot) C('!'); }
 static void f_7(uint32_t h, uint64_t z) { C('7'); if (h != 0xF53E7B0Cu || z) C('!'); }
+static void f_save(void) { C('S'); }   // AutosaveRequest 5B635C, once after a successful equip
+static void f_after(void) { C('I'); }  // 1C20634, the call the shrine makes right after the autosave
 static uintptr_t Grva(uint32_t rva) {
     switch (rva) {
     case 0x4751530: return (uintptr_t)&g_ctxslot;
@@ -68,6 +70,8 @@ static uintptr_t Grva(uint32_t rva) {
     case 0x215F85C: return (uintptr_t)f_5;
     case 0x2182968: return (uintptr_t)f_6;
     case 0x34EDF8: return (uintptr_t)f_7;
+    case 0x5B635C: return (uintptr_t)f_save;
+    case 0x1C20634: return (uintptr_t)f_after;
     case 0x54CCD0: return (uintptr_t)f_build;
     case 0x54D324: return (uintptr_t)f_add;
     }
@@ -126,7 +130,7 @@ int main(void) {
     expect(!g_calls[0], "not run off the game thread");
     ScwTick();
     int seq = 0;
-    expect(!strcmp(g_calls, "1234567") && g_hud == 1 && a_scarg == 2 && a_slot == 0, "order 1..7 + HUD byte, shortcut 2 passed on");
+    expect(!strcmp(g_calls, "1234567SI") && g_hud == 1 && a_scarg == 2 && a_slot == 0, "order 1..7, then the shrine autosave, shortcut 2 passed on");
     expect(a_rec == (uint64_t)(g_inv + 0x10 + 4 * 0xF0), "record of idx 4");
     expect(Nioh3Training_SoulCoreEquipResult(&seq) == SCW_DONE && seq == 1, "result done, seq 1");
     expect(*(uint32_t*)(g_inv + 0x23B6B8) == 4, "slot now idx 4");
@@ -142,7 +146,7 @@ int main(void) {
     expect(!strcmp(g_calls, "1") && Nioh3Training_SoulCoreEquipResult(0) == SCW_REFUSED, "game refuses: only the check ran");
     // old core without a shortcut: step 6 skipped
     g_ok = 1; g_sc = -1; g_calls[0] = 0; a_scarg = 99; Nioh3Training_SoulCoreEquip(1, 2); ScwTick();
-    expect(!strcmp(g_calls, "123457") && a_scarg == 99 && Nioh3Training_SoulCoreEquipResult(0) == SCW_DONE, "no shortcut: 6 skipped");
+    expect(!strcmp(g_calls, "123457SI") && a_scarg == 99 && Nioh3Training_SoulCoreEquipResult(0) == SCW_DONE, "no shortcut: 6 skipped, then one save");
     // no save: ctx null
     g_ctxslot = 0; g_calls[0] = 0; Nioh3Training_SoulCoreEquip(2, 1); ScwTick();
     expect(!g_calls[0] && Nioh3Training_SoulCoreEquipResult(0) == SCW_NO_GAME, "no save loaded: no call");
@@ -164,23 +168,23 @@ int main(void) {
     expect(Nioh3Training_SoulCoreEquipItem(0, 0x2A4) == 1, "unowned queued");
     expect(Nioh3Training_SoulCoreEquipItem(0, 0x2A5) == 0, "second item request busy");
     ScwTick();
-    expect(!strcmp(g_calls, "BA1234567") && Nioh3Training_SoulCoreEquipResult(0) == SCW_DONE, "unowned core: add then the same shrine order");
+    expect(!strcmp(g_calls, "BA1234567SI") && Nioh3Training_SoulCoreEquipResult(0) == SCW_DONE, "unowned core: add, shrine order, one save");
     expect(*(uint32_t*)(g_inv + 0x23B6B8) == 5, "slot now the new idx 5");
     uint16_t got = 0; memcpy(&got, g_inv + 0x10 + 5 * 0xF0, 2);
     expect(got == 0x2A4, "new record is item 2A4");
     g_calls[0] = 0; Nioh3Training_SoulCoreEquipItem(1, 0x2A1); ScwTick();
-    expect(!strcmp(g_calls, "1234567") && Nioh3Training_SoulCoreEquipResult(0) == SCW_DONE, "owned core: shrine only, no add");
+    expect(!strcmp(g_calls, "1234567SI") && Nioh3Training_SoulCoreEquipResult(0) == SCW_DONE, "owned core: shrine, then one save");
     // TASK #140431 / #141562: a core with no usable item in a d-pad slot (live CE1B) goes into slot 2, the d-pad shortcut moves onto it
     g_nodpad_id = 0x2A2; g_sc = 2; g_calls[0] = 0; a_scarg = 99;
     expect(*(uint32_t*)(g_inv + 0x23B6B8 + 4 * 2) == 0xFFFFFFFFu, "slot 2 empty before");
     Nioh3Training_SoulCoreEquip(0, 2); ScwTick();
-    expect(!strcmp(g_calls, "1234567134567") && Nioh3Training_SoulCoreEquipResult(0) == SCW_DONE, "no d-pad item: d-pad equip, then slot 2 + shortcut");
+    expect(!strcmp(g_calls, "1234567134567SI") && Nioh3Training_SoulCoreEquipResult(0) == SCW_DONE, "no d-pad item: two equips, one save at the end");
     expect(a_slot == 2 && a_scarg == 2, "slot 2 equip got the d-pad shortcut 2");
     expect(*(uint32_t*)(g_inv + 0x23B6B8 + 4 * 2) == 2 && *(uint32_t*)(g_inv + 0x23B6B8) == 0xFFFFFFFFu, "core now in slot 2, gone from slot 0");
     { int f = 0; for (int i = 0; i < 8; ++i) { uint16_t u0 = 0; memcpy(&u0, g_inv + 0x1E0AD0 + i * 0xE8, 2); if (u0 == use_of(0x2A2)) f = 1; } expect(f, "its usable item is in the list"); }
     // a usable core in the d-pad slot makes its own usable item: no fallback
     g_nodpad_id = 0; g_calls[0] = 0; Nioh3Training_SoulCoreEquip(0, 4); ScwTick();
-    expect(!strcmp(g_calls, "1234567") && a_slot == 0 && Nioh3Training_SoulCoreEquipResult(0) == SCW_DONE, "usable core: d-pad equip only");
+    expect(!strcmp(g_calls, "1234567SI") && a_slot == 0 && Nioh3Training_SoulCoreEquipResult(0) == SCW_DONE, "usable core: d-pad equip, then one save");
     if (!g_fail) printf("soul_core_swap_harness PASS\n");
     return g_fail;
 }

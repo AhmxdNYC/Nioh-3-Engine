@@ -20,6 +20,9 @@ assert 'KeyEdge(VK_F3), f4 = KeyEdge(VK_F4)' in ui and 'rematch::SoulCallKeyTick
 assert 'ScOverlayKick()' in ui and 'WaitForSingleObject(g_kick, 250)' in ui, 'F2 / F3 / F4 redraw the overlay at once'
 assert 'addon::rematch::ScOverlayLook(look)' in ui and 'N3StrokeWindowAlpha(g_wnd, PaintOv' in ui, 'overlay uses the look rows'
 assert 'if (g_uiPages.page == uScOverlay) { add(kItScOverlay);' in rm, 'look page lists the on/off row first'
+assert 'uScEquipList = 952' in s and 'Equip Soul Cores list opened' in s, 'human #176523: Equip core opens the name list'
+assert 'add(kItScEqCore); add(kItScEqYang2);' in s and 'human #176598' in s, 'human #176598: Yang 1 and Yang 2 each open the list'
+assert 'if (g_uiPages.page == uScEquipList) { ScListAddPage(add);' in rm, 'the name list is its own page'
 assert 'add(kItScOvOpen);' in s, 'Player > Soul cores has the look page row'
 assert '(op * 255 + 50) / 100' in ui, 'opacity rounds: 92% = alpha 235 (#137543)'
 assert "colors[n] = (tag[0] == 'S' || tag[0] == 'F') ? th[0]" in rm, "'?' lines use the T colour (white), not the S gray (#137543)"

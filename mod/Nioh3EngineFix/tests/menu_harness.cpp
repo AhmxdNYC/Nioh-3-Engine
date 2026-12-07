@@ -157,6 +157,7 @@ int HarnessPstSet(int what, int value, int persist) {
     if (what == 12 || what == 13) { *p = std::clamp(value, 0, what == 12 ? 48 : 5); g_skyPersist += persist != 0; }
     else if (what == 34) *p=std::clamp(value,0,2);
     else if (what >= 38 && what <= 40) *p = menu::PstClamp(what, value);  // human #156704 size / position
+    else if (what == 3) *p = menu::PstClamp(what, value < 0 ? *p : value);  // #177741 Boss Ki drain is Ki/sec, not a 0/1 toggle
     else *p = value < 0 ? !*p : (value ? 1 : 0);
     return *p;
 }
@@ -678,6 +679,27 @@ int main() {
         int hkg = -1;
         for (int i = 0; i < kConfigN; ++i) if (!strcmp(kConfigSettings[i].section, "General") && !strcmp(kConfigSettings[i].key, "HoldKeyGap")) hkg = i;
         CHECK(hkg >= 0 && has(pSGame, kSettingRow + hkg) && !has(pSCpu, kSettingRow + hkg) && !has(pSGpu, kSettingRow + hkg));
+    }
+    {  // #177741: Boss Ki fix + Full 120 fps are Game toggles; Boss Ki drain and Hold Ki break sit on that same page
+        int ai = -1, fr = -1;
+        for (int i = 0; i < kConfigN; ++i) {
+            if (!strcmp(kConfigSettings[i].section, "General") && !strcmp(kConfigSettings[i].key, "AiStepReal")) ai = i;
+            if (!strcmp(kConfigSettings[i].section, "General") && !strcmp(kConfigSettings[i].key, "FullRate120")) fr = i;
+        }
+        CHECK(ai >= 0 && fr >= 0 && !strcmp(kConfigSettings[ai].label, "Boss Ki fix") && !strcmp(kConfigSettings[fr].label, "Full 120 fps"));
+        CHECK(has(pSGame, kSettingRow + ai) && !has(pSCpu, kSettingRow + ai) && !has(pSGpu, kSettingRow + ai) && !has(pFrameGen, kSettingRow + ai));
+        CHECK(has(pSGame, kSettingRow + fr) && !has(pSCpu, kSettingRow + fr) && !has(pSGpu, kSettingRow + fr) && !has(pFrameGen, kSettingRow + fr));
+        CHECK(has(pSGame, kBossKiDrainRow) && has(pSGame, kHoldKiBreakRow) && has(pSGame, kPlayerLogRow));
+        CHECK(!has(pSCpu, kBossKiDrainRow) && !has(pSGpu, kBossKiDrainRow) && !has(pFrameGen, kBossKiDrainRow));
+        CHECK(!has(pSCpu, kHoldKiBreakRow) && !has(pSGpu, kHoldKiBreakRow) && !has(pOvFrameMeter, kBossKiDrainRow));
+        g_pstGet = HarnessPstGet; g_pstSet = HarnessPstSet;
+        g_psv[3] = 0; Change(kBossKiDrainRow, 1); CHECK(g_psv[3] == 5);
+        Change(kBossKiDrainRow, 1); CHECK(g_psv[3] == 10);
+        Change(kBossKiDrainRow, -1); CHECK(g_psv[3] == 5);
+        Change(kBossKiDrainRow, 0); CHECK(g_psv[3] == 5);
+        g_psv[11] = 0; Change(kHoldKiBreakRow, 0); CHECK(g_psv[11] == 1);
+        Change(kHoldKiBreakRow, -1); CHECK(g_psv[11] == 0);
+        CHECK(DefaultPsWhat(kBossKiDrainRow) == 3 && DefaultPsWhat(kHoldKiBreakRow) == 11);
     }
     CHECK(has(pFrameGen, kF1) && !has(pFrameGen, kFps));
     // navigation: Move wraps through the top rows; Mod menu row returns to the root; Report row writes a snapshot via crashreport

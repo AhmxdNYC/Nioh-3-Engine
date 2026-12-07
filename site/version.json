@@ -1,5 +1,5 @@
 {
-  "version": "1.8.88",
+  "version": "1.8.89",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "Public source release 1.8.88."
+  "notes": "Game page: Boss Ki drain and Hold Ki break. Boss Ki fix and Full 120 start off. Yokai body opacity starts at 80%."
 }

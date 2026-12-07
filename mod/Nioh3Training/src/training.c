@@ -5502,6 +5502,62 @@ static uint32_t AlActorChr(uint64_t a, uint64_t ai) {
     __try { if (w && Rd64(w + 0x18, &rec) && rec && *(volatile uint32_t*)rec == h) rc = *(volatile uint32_t*)(rec + 4); } __except (EXCEPTION_EXECUTE_HANDLER) { rc = 0; }
     return BtActorChr(brain, rc, g_ar.chr);
 }
+#include "ai_decision_log.h"  // #177453 / #177454: plan, AI request, chosen attack, timers
+#define AIDEC_SLOTS 16
+static struct { uint64_t actor; AiDecSnap prev; int seen; } g_aidec[AIDEC_SLOTS];
+static int g_aidec_next;
+static volatile LONG g_aidec_lines;
+// Reads the AI controller (algo = [actor+0x3B0]+0x50) and the combo brain (actor+0xB100).
+// Fail closed: a bad pointer logs nothing. Does not write the game.
+static int AiDecRead(uint64_t actor, uint64_t algo, uint64_t ctrl, AiDecSnap* s) {
+    memset(s, 0, sizeof *s);
+    s->plan = s->req = s->attack = s->idx = -1; s->recast = -1.f;
+    if (!algo || (algo & 7) || algo < 0x10000) return 0;
+    __try {
+        s->plan = *(volatile short*)(algo + 0x1426);
+        s->beh = *(volatile int*)(algo + 0x1AA8);
+        s->atk = *(volatile int*)(algo + 0xF9C);
+        s->t1554 = *(volatile float*)(algo + 0x1554);
+        s->t1930 = *(volatile float*)(algo + 0x1930);
+        s->t1938 = *(volatile float*)(algo + 0x1938);
+        s->t1558 = *(volatile float*)(algo + 0x1558);
+        s->t1568 = *(volatile float*)(algo + 0x1568);
+        s->t1db8 = *(volatile float*)(algo + 0x1DB8);
+        s->t192c = *(volatile float*)(algo + 0x192C);
+        if (s->plan >= 0 && s->plan < 256) {
+            int n = *(volatile unsigned char*)(algo + 0x1FF8);
+            uint64_t p = *(volatile uint64_t*)(algo + 0x14F0);
+            if (p && (p & 3) == 0 && s->plan < n) s->recast = *(volatile float*)(p + (uint64_t)s->plan * 4);
+        }
+        if (ctrl > 0x10000) {
+            int req = *(volatile int*)(ctrl + 0x2E4);
+            if (req >= 0 && req <= 0xFFFF) s->req = req;
+            uint64_t b = actor > 0x10000 ? *(volatile uint64_t*)(actor + 0xB100) : 0;
+            if (b > 0x10000 && (b & 7) == 0 && *(volatile unsigned char*)(b + 0xBA) && *(volatile unsigned char*)(b + 0xB8)) {
+                int idx = *(volatile int*)(b + 0xBC);
+                uint64_t recp = *(volatile uint64_t*)(ctrl + 0x260);
+                if (idx >= 0 && idx < 6 && recp > 0x10000 && (recp & 1) == 0) {
+                    unsigned id = *(volatile unsigned short*)(recp + (uint64_t)idx * 2);
+                    if (id && id != 0xFFFF) { s->attack = (int)id; s->idx = idx; }
+                }
+            }
+        }
+        s->ok = 1;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { s->ok = 0; }
+    return s->ok;
+}
+static void AiDecTick(uint64_t actor, uint64_t algo, uint64_t ctrl, uint32_t chr) {
+    AiDecSnap now;
+    if (!AiDecRead(actor, algo, ctrl, &now)) return;
+    int i = 0; for (; i < AIDEC_SLOTS && g_aidec[i].actor != actor; ++i) {}
+    if (i == AIDEC_SLOTS) { i = g_aidec_next; g_aidec_next = (g_aidec_next + 1) % AIDEC_SLOTS; g_aidec[i].actor = actor; g_aidec[i].seen = 0; }
+    const int want = AiDecWant(g_aidec[i].seen ? &g_aidec[i].prev : 0, &now);
+    g_aidec[i].prev = now; g_aidec[i].seen = 1; g_aidec[i].actor = actor;
+    if (!want || InterlockedIncrement(&g_aidec_lines) > 3000) return;
+    char nm[48] = ""; Nioh3Training_BossName(chr, nm, (int)sizeof nm);
+    char line[480]; AiDecFormat(line, sizeof line, nm, chr, &now);
+    Log("%s", line);
+}
 static __attribute__((noinline)) void ActLogTick(void) {
     if (!g_cfg_actlog) return;
     DWORD now = GetTickCount(); if (now - g_al_lastTick < 40) return; g_al_lastTick = now;
@@ -5528,6 +5584,7 @@ static __attribute__((noinline)) void ActLogTick(void) {
             g_alw[s].id = id; g_alw[s].t = now; g_al_dirty = 1;
         }
         g_alw[s].valid = 1; g_alw[s].seen = now;
+        { uint64_t algo = 0; if (!Rd64(ai + 0x50, &algo)) algo = 0; AiDecTick(a, algo, ctrl, chr); }  // #177453 / #177454, not the ACTLOG line above
     }
     if (g_al_dirty && now - g_al_lastDump > 10000) { g_al_lastDump = now; g_al_dirty = 0; AlDump(); }
 }
@@ -7084,6 +7141,7 @@ static DWORD WINAPI Worker(LPVOID x) {
         EaInstall(GetPrivateProfileIntA("BossAI", "AttackRecoveryPct", 100, ini));  // TASK #153400 lever 4: boss 'may decide' frame row+0xEA x pct/100 (48008D / 4800D4 / 4801CC)
         TmrInstall(GetPrivateProfileIntA("BossAI", "AttackCooldownPct", 100, ini));  // TASK #153194: same knob scales the AI timers algo+0x1098[12] (SetTimer 8DCA20 / SetTimerRandom 35F158), bosses only
         g_cfg_actlog = GetPrivateProfileIntA("Summon", "ActionLog", 1, ini); Log("ActionLog %d (#9508 boss current-action id log + Nioh3Training_actions.tsv)", g_cfg_actlog);
+        if (g_cfg_actlog) Log("AIDEC on with ActionLog (#177453 timers + AI decision, #177454 attack the AI picks): plan, req, attack, timers atk/recast/1554/1930/1938/1558/1568/1DB8/192C. Not the ACTLOG move-start line.");
         g_cfg_kibreak_log = GetPrivateProfileIntA("Summon", "KiBreakLog", 1, ini); Log("KiBreakLog %d (#7290 passive Ki-break / grapple finisher log, read only)", g_cfg_kibreak_log);
         g_cfg_tklog = GetPrivateProfileIntA("Summon", "TokoyamiLog", 1, ini); Log("TokoyamiLog %d (#154562 Dark Realm enter/exit log, read only)", g_cfg_tklog);
         { int ini_ar = GetPrivateProfileIntA("Summon", "AutoRetryOnDeath", GetPrivateProfileIntA("Summon", "InstantRespawn", 1, ini), ini); g_cfg_autoretry = 1; Log("AutoRetryOnDeath 1 (forced, user #13229: player beaten = instant dejavu reset; ini value %d ignored)", ini_ar); }

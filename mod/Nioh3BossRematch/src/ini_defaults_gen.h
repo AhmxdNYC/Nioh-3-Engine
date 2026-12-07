@@ -2,7 +2,7 @@
 // TASK #142228: keys whose shipped default changed or that a release did not ship (mod/shared/ini_defaults.h moves them forward).
 #pragma once
 #include "../../shared/ini_defaults.h"
-#define INI_DEFAULTS_REV 10888  /* MOD_VERSION of the source this table was built from */
+#define INI_DEFAULTS_REV 10889  /* next public version after shipped 1.8.88 (10888 still has SealBodyOpacity 60) */
 static const IniDefHist kIniDefH0[] = {{10800, 0}, {10805, L"1"}};
 static const IniDefHist kIniDefH1[] = {{10800, 0}, {10807, L"0"}};
 static const IniDefHist kIniDefH2[] = {{10800, 0}, {10847, L"0"}};
@@ -41,7 +41,7 @@ static const IniDefHist kIniDefH34[] = {{10800, 0}, {10844, L"80"}, {10854, L"10
 static const IniDefHist kIniDefH35[] = {{10800, 0}, {10844, L"200"}};
 static const IniDefHist kIniDefH36[] = {{10800, 0}, {10844, L"700"}, {10850, L"0"}};
 static const IniDefHist kIniDefH37[] = {{10800, 0}, {10850, L"1"}};
-static const IniDefHist kIniDefH38[] = {{10800, 0}, {10850, L"60"}};
+static const IniDefHist kIniDefH38[] = {{10800, 0}, {10850, L"60"}, {10889, L"80"}};
 static const IniDefHist kIniDefH39[] = {{10800, 0}, {10854, L"1"}};
 static const IniDefHist kIniDefH40[] = {{10800, 0}, {10854, L"20"}};
 static const IniDefHist kIniDefH41[] = {{10800, 0}, {10854, L"2.5"}};
@@ -92,7 +92,7 @@ static const IniDefKey kIniDefaults[] = {
     {L"Spirit", L"SealExitSettleMs", L"200", kIniDefH35, 2},
     {L"Spirit", L"SealExitAfterShotMs", L"0", kIniDefH36, 3},
     {L"Spirit", L"SealExitZero", L"1", kIniDefH37, 2},
-    {L"Spirit", L"SealBodyOpacity", L"60", kIniDefH38, 2},
+    {L"Spirit", L"SealBodyOpacity", L"80", kIniDefH38, 3},
     {L"Spirit", L"FormShrink", L"1", kIniDefH39, 2},
     {L"Spirit", L"FormShrinkPct", L"20", kIniDefH40, 2},
     {L"Spirit", L"FormSizeTriggerX", L"2.5", kIniDefH41, 2},

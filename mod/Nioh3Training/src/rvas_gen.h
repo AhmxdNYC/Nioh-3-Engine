@@ -136,6 +136,7 @@ static const GrDef k_grdefs[] = {
     {0x5A16F8, GRV_CODE, "48 83 EC 28 E8 ?? ?? ?? ?? 48 85 C0 74 09 48 8B 40 10 48 83", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x5A4B04, GRV_CODE, "44 8B C1 48 8B 0D ?? ?? ?? ?? 8B 91", 0, 0x0, 0, 0, 0, ""},  // extra_weapons_game.h, training.c
     {0x5AD64A, GRV_CODE, "E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? 48 8B D3 E8 ?? ?? ?? ?? 8B 87 20 06", 0, 0x0, 0, 0, 0, ""},  // practice_freeze_game.h
+    {0x5B635C, GRV_CODE, "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 48 8B 00 80 B8 84 00 00 00", 0, 0x0, 0, 0, 0, ""},  // soul_core_swap_game.h
     {0x5D1D8C, GRV_CODE, "48 83 EC 28 48 8B 41 30 44 8A CA 48 39 41 18 74 25 48 83 C1", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x5D4434, GRV_CODE, "8B 91 80 00 00 00 33 C0 85 D2 74 06", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x5ECE50, GRV_CODE, "40 53 48 83 EC 20 4C 8D 44 24 30 0F 28 C1 48 8D 54 24 40 48 8B D9 E8 ?? ?? ?? ?? F3 0F 10 4C 24 40 B8 00 00 80 3F F3 0F 10 44 24 30 89 43 3C 48 89 43 14 33", 0, 0x0, 0, 0, 0, ""},  // aggro.h
@@ -229,6 +230,7 @@ static const GrDef k_grdefs[] = {
     {0x1C1AE20, GRV_CODE, "48 83 EC 28 48 8B 01 80 B8 28 30 00", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x1C1DF80, GRV_CODE, "44 8B C2 BA 02 00 00 00 E9 ?? ?? ?? ?? CC CC CC 48 83 EC 78", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x1C20600, GRV_CODE, "48 83 EC 28 0F B7 D1 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 05 E8 ?? ?? ?? ?? 48 83 C4 28 C3 CC CC CC 48 8B 0D ??", 0, 0x0, 0, 0, 0, ""},  // training.c
+    {0x1C20634, GRV_CODE, "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 48 8B 08 80 B9 84 00 00 00", 0, 0x0, 0, 0, 0, ""},  // soul_core_swap_game.h
     {0x1C208BC, GRV_CODE, "48 83 EC 38 8B C1 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 12 44 88 44 24 20 45 33 C9 4C 8B", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x1C27010, GRV_CODE, "48 85 C9 0F 84 ?? ?? ?? ?? 53 48 81 EC 80 00 00 00 0F 29 74", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x1C272F0, GRV_CODE, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 81 EC D0 00 00 00 48 8B B9 B0 00", 0, 0x0, 0, 0, 0, ""},  // training.c

@@ -1,4 +1,4 @@
-// aistepreal_calc.h - AiStepReal ([General] AiStepReal = 1 by default, part of AiTimer120; #193 / #165902 / #166328).
+// aistepreal_calc.h - AiStepReal ([General] AiStepReal = 0 by default, human #177828; part of AiTimer120; #193 / #165902 / #166328).
 // Pure logic, no game access: tests/aitimer120_test.cpp runs it.
 //
 // Cause (live-proven on PC2, 2026-12-02, report #193 "enemies stay out of Ki way longer at the 120 fps cap"):

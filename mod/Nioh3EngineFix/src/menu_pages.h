@@ -63,7 +63,9 @@ constexpr int kPatchLineMax = 60;
 constexpr int kFrameMeterScaleRow = kPatchLineFirst + kPatchLineMax;
 constexpr int kFrameMeterXRow = kFrameMeterScaleRow + 1;
 constexpr int kFrameMeterYRow = kFrameMeterXRow + 1;
-constexpr int kMenuRowCap = kFrameMeterYRow + 1;
+constexpr int kBossKiDrainRow = kFrameMeterYRow + 1;  // #177741 Settings > Game, Training PS_BOSS_KI_DRAIN
+constexpr int kHoldKiBreakRow = kBossKiDrainRow + 1;  // #177741 Settings > Game, Training PS_HOLD_KI_BREAK
+constexpr int kMenuRowCap = kHoldKiBreakRow + 1;
 static_assert(patchnotes::kReleaseN <= kPatchRelMax, "patch notes: more releases than menu rows (gen_patch_notes.py KEEP)");
 inline int g_patchRel = 0;  // release shown on pPatchRelease
 static_assert(kFrameMeterStyleRow < kMenuRowCap, "frame meter style must fit the menu id cap");
