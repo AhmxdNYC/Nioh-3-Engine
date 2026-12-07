@@ -3,8 +3,8 @@
 // and send one setting / one ring edit at a time. Older Nioh3Training.asi (no exports): the page is not listed.
 #include "../../Nioh3Training/src/extra_weapons.h"
 constexpr int uWeapons = 970;
-constexpr int kItEwOn = 0xF4000, kItEwStyle = 0xF4001, kItEwPosBase = 0xF4010;  // + ring position 0..2 (0 / 1 = the game slots, shown only; 2 = the extra weapon)
-bool IsEwItem(int item) { return item == kItEwOn || item == kItEwStyle || (item >= kItEwPosBase && item < kItEwPosBase + EW_MAXPOS); }
+constexpr int kItEwOn = 0xF4000, kItEwStyle = 0xF4001, kItEwCtrl = 0xF4002, kItEwPosBase = 0xF4010;  // + ring position 0..2 (0 / 1 = the game slots, shown only; 2 = the extra weapon)
+bool IsEwItem(int item) { return item == kItEwOn || item == kItEwStyle || item == kItEwCtrl || (item >= kItEwPosBase && item < kItEwPosBase + EW_MAXPOS); }
 bool EwAvailable() { return TrainingExport("Nioh3Training_EwSnapshot") && TrainingExport("Nioh3Training_EwSet") && TrainingExport("Nioh3Training_EwSetRing"); }
 int g_ewStyle = -1;                 // style whose list the page shows (-1 = follow the current style once)
 uint32_t g_ewPick[2][EW_MAXPOS];    // picker position per row (EW_NONE = '(empty)'); valid while g_ewPicking bit is set
@@ -46,6 +46,7 @@ int EwShownStyle() {
 }
 template <class Add> void EwAddRows(Add&& add) {
     add(kItEwOn);
+    add(kItEwCtrl);
     add(kItEwStyle);
     for (int p = 0; p < EW_MAXPOS; ++p) add(kItEwPosBase + p);
 }
@@ -58,6 +59,13 @@ bool EwChange(int item, int dir) {  // dir 0 = A
         Log("Rematch: menu Extra weapon slots %s", now > 0 ? "ON" : "OFF");
         if (now > 0) snprintf(g_msg, sizeof g_msg, "Extra weapon slots ON. Pick your extra weapon below; the game's own weapon swap then cycles weapon 1 -> 2 -> 3. Saved.");
         else snprintf(g_msg, sizeof g_msg, "Extra weapon slots OFF. Weapons 1 and 2 go back into the game's two slots when you close the menu. Saved.");
+        return true;
+    }
+    if (item == kItEwCtrl) {  // human 2026-12-06: Cycle (the game's swap 1 -> 2 -> 3) or Direct (R1 / RB + d-pad up = weapon 3)
+        const int now = EwSet(3, !(EwGet(3) > 0));
+        Log("Rematch: menu Extra weapon slots control %s", now > 0 ? "Direct" : "Cycle");
+        if (now > 0) snprintf(g_msg, sizeof g_msg, "Direct: the game's weapon swap goes between weapons 1 and 2; R1 / RB + d-pad up goes straight to weapon 3 (again: back). Saved.");
+        else snprintf(g_msg, sizeof g_msg, "Cycle: the game's weapon swap goes 1 -> 2 -> 3 -> 1. Saved.");
         return true;
     }
     const int s = EwShownStyle();
@@ -95,6 +103,12 @@ bool EwRowText(int item, bool sel, const char* mk, char* buf, size_t n, uint32_t
         *color = sel ? cWhite : st < 0 ? cDim : on > 0 ? cGreen : cGray;
         return true;
     }
+    if (item == kItEwCtrl) {
+        const int c = EwGet(3);
+        snprintf(buf, n, "%s Swap control: %s   A / Left / Right", mk, c > 0 ? "Direct (R1 / RB + up = weapon 3)" : c == 0 ? "Cycle (weapon swap 1 -> 2 -> 3)" : "(update Nioh3Training)");
+        *color = sel ? cWhite : c < 0 ? cDim : cGray;
+        return true;
+    }
     const int s = EwShownStyle();
     if (item == kItEwStyle) {
         snprintf(buf, n, "%s List for: %s%s   Left / Right", mk, EwStyleName(s), ok && g_ewSnap.style == s ? " (your style now)" : "");
@@ -127,10 +141,13 @@ const char* EwFooter(int item) {
     if (item == kItEwOn)
         return "ON: the game's own weapon swap cycles three weapons per style: 1 -> 2 -> 3 -> 1 (right after a swap, the weapon you put away "
                "is replaced by the next one). The swap button itself is not changed. Solo only. OFF (default): weapons 1 and 2 come back. Saved.";
+    if (item == kItEwCtrl)
+        return "Cycle (default): the game's weapon swap goes 1 -> 2 -> 3 -> 1. Direct: the game's weapon swap goes between weapons 1 and 2, and "
+               "R1 / RB + d-pad up goes straight to weapon 3 with the game's swap; press it again to go back. Saved.";
     if (item == kItEwStyle) return "Which list the rows below show: Samurai or Ninja. Each style has its own weapons; a weapon must be usable in that style.";
     if (item >= kItEwPosBase && item < kItEwPosBase + EW_MAXPOS)
         return "Weapons 1 / 2: your two game slots (change them in the game's equipment menu). Weapon 3: Left / Right picks one of your weapons "
                "(or empty), A sets it. Changing a weapon in the game's equipment menu while it is in your hands also updates its place here.";
     return nullptr;
 }
-void EwPageReset() { EwSet(0, 0); for (auto& b : g_ewPicking) b = 0; }  // Reset to defaults: feature OFF; your weapon list stays
+void EwPageReset() { EwSet(0, 0); EwSet(3, 0); for (auto& b : g_ewPicking) b = 0; }  // Reset to defaults: feature OFF; your weapon list stays

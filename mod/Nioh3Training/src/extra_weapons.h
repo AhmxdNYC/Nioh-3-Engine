@@ -127,6 +127,31 @@ static inline EwPlan EwFollow(const EwState* s) {
     r.op = EW_OP_EQUIP; r.slot = x; r.idx = s->ring[t]; r.pos = t;
     return r;
 }
+// ---- Control = Direct (human 2026-12-06: "R1+Dpad right (later: up) goes directly into the 3rd weapon slot") --------------------------------------
+// The game's own swap stays between weapons 1 and 2: holding weapon 1 or 2, the put-away slot keeps the other of the two. Holding
+// weapon 3 (reached with R1 + up), the put-away slot keeps the weapon you came from, so the game's swap goes back to it.
+static inline EwPlan EwFollowDirect(const EwState* s) {
+    EwPlan r = {EW_OP_NONE, -1, EW_NONE, -1};
+    if (s->active != 0 && s->active != 1) return r;
+    const int a = s->active, x = 1 - a, k = EwFind(s->ring, s->nat[a]);
+    if (k != 0 && k != 1) return r;  // weapon 3 or unknown in hand: leave the put-away slot alone
+    const int t = 1 - k;
+    if (s->ring[t] == EW_NONE || s->nat[x] == s->ring[t]) return r;
+    r.op = EW_OP_EQUIP; r.slot = x; r.idx = s->ring[t]; r.pos = t;
+    return r;
+}
+// R1 + up pressed: EW_OP_EQUIP = load weapon 3 into the put-away slot first; EW_OP_SWAP = start the game's swap now (the put-away
+// slot already holds weapon 3, or weapon 3 is in your hands and the put-away slot holds the weapon you came from); NONE = no weapon 3.
+enum { EW_OP_SWAP = 4 };
+static inline EwPlan EwDirectPress(const EwState* s) {
+    EwPlan r = {EW_OP_NONE, -1, EW_NONE, -1};
+    if ((s->active != 0 && s->active != 1) || s->ring[2] == EW_NONE) return r;
+    const int a = s->active, x = 1 - a;
+    if (s->nat[a] == s->ring[2]) { if (s->nat[x] != EW_NONE) { r.op = EW_OP_SWAP; r.slot = x; } return r; }
+    if (s->nat[x] == s->ring[2]) { r.op = EW_OP_SWAP; r.slot = x; r.idx = s->ring[2]; r.pos = 2; return r; }
+    r.op = EW_OP_EQUIP; r.slot = x; r.idx = s->ring[2]; r.pos = 2;
+    return r;
+}
 // Feature turned OFF: weapons 1 and 2 (ring positions 0 / 1) go straight back into the game's two slots (the put-away slot first, then
 // the one in your hands). Either order counts as restored.
 static inline int EwIsHome(uint32_t v, uint32_t r0, uint32_t r1) { return v != EW_NONE && (v == r0 || v == r1); }
@@ -144,6 +169,14 @@ static inline EwPlan EwRestore(const EwState* s) {
 }
 // One settled tick. on = feature ON (a game-menu change is captured first, then the put-away slot follows the ring, EwFollow); restore =
 // OFF with a pending restore.
+// direct = Control Direct (EwFollowDirect instead of the 1 -> 2 -> 3 cycle).
+static inline EwPlan EwPlanTickMode(const EwState* s, int on, int restore, int direct) {
+    EwPlan r = {EW_OP_NONE, -1, EW_NONE, -1};
+    if (s->active != 0 && s->active != 1) return r;
+    if (on) { r = EwCapture(s); return r.op ? r : direct ? EwFollowDirect(s) : EwFollow(s); }
+    if (restore) return EwRestore(s);
+    return r;
+}
 static inline EwPlan EwPlanTick(const EwState* s, int on, int restore) {
     EwPlan r = {EW_OP_NONE, -1, EW_NONE, -1};
     if (s->active != 0 && s->active != 1) return r;
