@@ -43,6 +43,7 @@ static volatile float g_distSet;
 static volatile float g_fovDeg;
 static volatile float g_offRightSet;
 static volatile float g_offUpSet;
+static volatile int g_lockPct = 100;  // #178504. 100 = the game's lock-on snap.
 
 // "Key=<number>" at the start of the line (no spaces around '='), section ignored.
 static int IniFloat(const char* s, const char* key, float* out) {
@@ -70,8 +71,8 @@ static int IniFloat(const char* s, const char* key, float* out) {
 void LoadCamIni(void) {
     wchar_t path[MAX_PATH];
     char line[160];
-    int sawDist = 0, sawFov = 0, distOn = 0, fovOn = 0;
-    float dist = 0.f, fov = 0.f, offR = 0.f, offU = 0.f;
+    int sawDist = 0, sawFov = 0, distOn = 0, fovOn = 0, sawLock = 0;
+    float dist = 0.f, fov = 0.f, offR = 0.f, offU = 0.f, lockF = 100.f;
     if (!BesideAsi(L"" CAMKI_INI_FILE, path)) return;
     if (FILE* f = _wfopen(path, L"rb")) {
         while (fgets(line, (int)sizeof line, f)) {
@@ -80,6 +81,7 @@ void LoadCamIni(void) {
             if (IniFloat(line, CAMKI_KEY_FOV, &fov)) sawFov = 1;
             IniFloat(line, CAMKI_KEY_RIGHT, &offR);
             IniFloat(line, CAMKI_KEY_UP, &offU);
+            if (IniFloat(line, CAMKI_KEY_LOCK, &lockF)) sawLock = 1;
         }
         fclose(f);
         distOn = sawDist && dist >= camki_ini::kDistMin && dist <= camki_ini::kDistMax;
@@ -94,6 +96,13 @@ void LoadCamIni(void) {
         Log("CAM ini offset right=%.1f up=%.1f%s", offR, offU, (offR == 0.f && offU == 0.f) ? " (released, native camera)" : "");
     g_offRightSet = offR;
     g_offUpSet = offU;
+    int lockPct = 100;
+    if (sawLock) {
+        if (!(lockF >= 0.f && lockF <= 100.f)) lockF = lockF < 0.f ? 0.f : 100.f;
+        lockPct = (int)(lockF + 0.5f);
+    }
+    if (lockPct != g_lockPct) Log("CAM ini lock-on strength %d (0 = camera stays, 100 = game snap)", lockPct);
+    g_lockPct = lockPct;
     g_distSet = distOn ? dist : 0.f;
     g_fovDeg = fovOn ? fov : 0.f;
     g_distOn = distOn;
@@ -382,11 +391,68 @@ static CallHook g_outHook = {"OFFSET", " at 243ed0", kOutHead, sizeof kOutHead, 
     "OFFSET hook installed. rva 243ed0, acts only for the return 2afc59 (third-person output camera). An OFFSET fire line is the proof it moved the eye.",
     nullptr, 0};
 
+// #178504: 2AC09F is the lock-on snap. Reached only when camera+231 != 0.
+// xmm0 is the aim already at camera+250. xmm1 is the lock aim from [rbp-0x79].
+// The next instruction stores xmm0 at camera+400, then jumps to the epilogue.
+// Strength 100 copies xmm1 (the game). 0 leaves camera+250. In between, this frame's aim moves that far toward the lock.
+static const uint32_t kLockSnap = 0x2AC09F;
+static const uint8_t kLockHead[16] = {
+    0xF3, 0x0F, 0x7F, 0x8E, 0x50, 0x02, 0x00, 0x00,  // movdqu [rsi+250h], xmm1
+    0xF3, 0x0F, 0x7F, 0x86, 0x00, 0x04, 0x00, 0x00}; // movdqu [rsi+400h], xmm0
+
+static void LockOnBlend(float* cur, const float* lockAim) {
+    int p = g_lockPct;
+    if (p >= 100) {
+        cur[0] = lockAim[0]; cur[1] = lockAim[1]; cur[2] = lockAim[2]; cur[3] = lockAim[3];
+        return;
+    }
+    if (p <= 0) return;
+    const float t = (float)p / 100.f;
+    float out[4];
+    for (int i = 0; i < 4; ++i) {
+        const float a = cur[i], b = lockAim[i];
+        if (!std::isfinite(a) || !std::isfinite(b)) return;
+        out[i] = a + (b - a) * t;
+    }
+    for (int i = 0; i < 4; ++i) cur[i] = out[i];
+}
+
+static int InstallLockHook(uint64_t base) {
+    static int tried = 0;
+    if (!base || tried) return 0;
+    tried = 1;
+    uint8_t* site = (uint8_t*)(base + Grva(kLockSnap));
+    if (!HeadMatches("LOCK", " at 2AC09F", site, kLockHead, sizeof kLockHead)) return 0;
+    uint8_t* stub = AllocStub("LOCK", 128);
+    if (!stub) return 0;
+    memset(stub, 0, 128);
+    // Saves xmm0, calls LockOnBlend(camera+250, lock aim at rbp-0x79), stores the old aim at camera+400, jumps to 2AC0AF.
+    static const uint8_t kTpl[] = {
+        0x53, 0x48, 0x89, 0xE3, 0x48, 0x83, 0xE4, 0xF0, 0x48, 0x83, 0xEC, 0x30,
+        0xF3, 0x0F, 0x7F, 0x44, 0x24, 0x20, 0x48, 0x8D, 0x8E, 0x50, 0x02, 0x00, 0x00,
+        0x48, 0x8D, 0x95, 0x87, 0xFF, 0xFF, 0xFF, 0x48, 0xB8,
+        0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0xFF, 0xD0,
+        0xF3, 0x0F, 0x6F, 0x44, 0x24, 0x20, 0x48, 0x89, 0xDC, 0x5B,
+        0xF3, 0x0F, 0x7F, 0x86, 0x00, 0x04, 0x00, 0x00,
+        0xFF, 0x25, 0x00, 0x00, 0x00, 0x00,
+        0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22, 0x22};
+    static_assert(sizeof kTpl == 76, "lock stub");
+    memcpy(stub, kTpl, sizeof kTpl);
+    const uint64_t fn = (uint64_t)(void*)LockOnBlend;
+    const uint64_t back = (uint64_t)(site + sizeof kLockHead);
+    memcpy(stub + 0x22, &fn, 8);
+    memcpy(stub + 0x44, &back, 8);
+    if (!PatchJmp("LOCK", site, sizeof kLockHead, stub, 128)) return 0;
+    Log("LOCK hook installed. rva 2AC09F camera+250. LockOnStrength %d. 0 leaves the aim, 100 is the game snap.", g_lockPct);
+    return 1;
+}
+
 void InstallCameraHooks(uint64_t base) {
     InstallCallHook(g_orbitHook, base, kOrbitFn);
     InstallCallHook(g_blendHook, base, kBlendFn);
     InstallCallHook(g_fovHook, base, kFovFn);
     InstallCallHook(g_outHook, base, kOutFn);
+    InstallLockHook(base);
 }
 
 // ---- heartbeat (read only) ----

@@ -650,6 +650,14 @@ int main() {
         CHECK(GetPrivateProfileIntW(L"CamKiProbe", L"CamOffsetRight", 999, probe.c_str()) == 999);
         CHECK(has(pCamera, kCamRowFirst + kCamRight) && has(pCamera, kCamRowFirst + kCamUp));
         CHECK(kCamRowN == 5 && has(pCamera, kCamRowFirst + kCamDistance) && has(pCamera, kCamRowFirst + kCamLens));
+        CHECK(has(pCamera, kLockOnCamRow) && !has(pSGame, kLockOnCamRow));
+        Change(kLockOnCamRow, -1); CHECK(g_lockOn == 90);
+        CHECK(GetPrivateProfileIntW(L"CamKiProbe", L"LockOnStrength", 999, probe.c_str()) == 90);
+        Change(kLockOnCamRow, 0); CHECK(g_lockOn == 100 && !CamAny());
+        Change(kLockOnCamRow, 1); CHECK(g_lockOn == 100);
+        for (int i = 0; i < 20; ++i) Change(kLockOnCamRow, -1);
+        CHECK(g_lockOn == 0);
+        Change(kCamRowFirst + kCamReset, 0); CHECK(g_lockOn == 100 && !CamAny());
         // Every slider crosses the actual unset center; restarting preserves saved values.
         for (int axis : {kCamRight, kCamUp, kCamDistance, kCamLens}) {
             Change(kCamRowFirst + axis, -1); CHECK(CamValue(axis) < 0.f);

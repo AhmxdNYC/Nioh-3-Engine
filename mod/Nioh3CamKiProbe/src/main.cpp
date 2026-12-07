@@ -38,6 +38,7 @@ static DWORD WINAPI Worker(LPVOID) {
     Log("Nioh3CamKiProbe.ini beside this ASI: CamDist 50..4000 (camera +B0), CamFovDeg 20..90 (camera +40, radians). A missing key stays on the game.");
     Log("CamYawDeg and CamPitchDeg are ignored in this build. +290/+294 are stick deltas, not angles.");
     Log("CamOffsetRight / CamOffsetUp (world units, same as CamDist, -400..400): move the eye and target together along the camera right and up vectors at 243ed0 (return 2afc59). 0 or missing = native camera.");
+    Log("LockOnStrength 0..100 (missing = 100): the lock-on snap at 2AC09F (camera+250). 0 leaves that aim. 100 is the game.");
     Log("Writes happen at the entry of 9565e4 (before the eye offset reads +B0) and again at the entry of 2b0e4c.");
     Log("A game menu, the equipment appearance screen, or photo mode releases those writes until the screen closes.");
     if (g_protonOff) { Log("Linux/Proton: probe idle"); return 0; }

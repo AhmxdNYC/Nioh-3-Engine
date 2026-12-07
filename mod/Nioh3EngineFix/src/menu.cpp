@@ -1654,7 +1654,9 @@ int PageRowsBody(int* out, bool selectable) {
             return n;
         }
         if (pg == pCamera) {  // the camera options the mod already has: motion blur / depth of field / bloom (XPOST)
-            for (int i : {kCamRight, kCamUp, kCamDistance, kCamLens, kCamReset}) add(kCamRowFirst + i);
+            for (int i : {kCamRight, kCamUp, kCamDistance, kCamLens}) add(kCamRowFirst + i);
+            add(kLockOnCamRow);  // #178504 lock-on strength. Not a Training switch.
+            add(kCamRowFirst + kCamReset);
             if (Visible(kEp9)) add(kEp9);
             add(kBackRow);
             return n;
@@ -2431,6 +2433,7 @@ constexpr float kCamDistDefault = 585.f, kCamDistStep = 60.f, kCamDistMin = 50.f
 constexpr float kCamFovDefault = 47.5f, kCamFovStep = 5.f, kCamFovMin = 20.f, kCamFovMax = 90.f;
 float g_camDist = 0.f, g_camFov = 0.f;
 float g_camRight = 0.f, g_camUp = 0.f;
+int g_lockOn = 100;  // #178504. 100 = the game's lock-on snap.
 char g_camNote[160] = "";
 std::wstring CamIniPath() {
     const size_t slash = g_ini.find_last_of(L"\\/");
@@ -2446,10 +2449,13 @@ void CamReadIni() {
     };
     g_camRight = read(L"CamOffsetRight", -400.f, 400.f);
     g_camUp = read(L"CamOffsetUp", -400.f, 400.f);
+    g_lockOn = (int)GetPrivateProfileIntW(L"CamKiProbe", L"LockOnStrength", 100, p.c_str());
+    if (g_lockOn < 0) g_lockOn = 0;
+    if (g_lockOn > 100) g_lockOn = 100;
     g_camDist = read(L"CamDist", 0.f, 4000.f);
     g_camFov = read(L"CamFovDeg", 0.f, 90.f);
 }
-bool CamAny() { return g_camDist > 0.f || g_camFov > 0.f || g_camRight != 0.f || g_camUp != 0.f; }
+bool CamAny() { return g_camDist > 0.f || g_camFov > 0.f || g_camRight != 0.f || g_camUp != 0.f || g_lockOn != 100; }
 void CamWriteIni() {
     if (g_ini.empty()) return;
     const auto p = CamIniPath();
@@ -2462,6 +2468,8 @@ void CamWriteIni() {
     put(L"CamFovDeg", g_camFov > 0.f, g_camFov, L"%.1f");
     put(L"CamOffsetRight", g_camRight != 0.f, g_camRight, L"%.0f");
     put(L"CamOffsetUp", g_camUp != 0.f, g_camUp, L"%.0f");
+    swprintf(v, 32, L"%d", g_lockOn);
+    WritePrivateProfileStringW(L"CamKiProbe", L"LockOnStrength", v, p.c_str());
 }
 // Always land on the unset center, including when coming from an old absolute
 // INI value or an asymmetric clamped endpoint that is not a multiple of the step.
@@ -2490,6 +2498,7 @@ void ChangeCamera(int which, int dir) {
         (distance ? g_camDist : g_camFov) = v == 0.f ? 0.f : ref + v;
     } else if (which == kCamReset && dir == 0) {
         g_camDist = g_camFov = g_camRight = g_camUp = 0.f;
+        g_lockOn = 100;
     } else return;
     snprintf(g_camNote, sizeof(g_camNote), "Saved. Applies within 2 s. Zero releases the selected override to the game's own camera.");
     CamWriteIni();
@@ -2590,6 +2599,25 @@ void Change(int id, int dir) {
             return;
         }
         ChangeCamera(id - kCamRowFirst, dir);
+        return;
+    }
+    if (id == kLockOnCamRow) {  // #178504
+        if (!CamProbeLoaded()) {
+            snprintf(g_camNote, sizeof(g_camNote), "Needs the CamKiProbe add-on. Nioh3CamKiProbe.asi is not loaded, so this row does nothing.");
+            return;
+        }
+        if (CamProbeProtonOff()) {
+            snprintf(g_camNote, sizeof(g_camNote), "Linux/Proton: the camera turns on once you are in the world (or OnProton=2 in Nioh3CamKiProbe.ini switched it off).");
+            return;
+        }
+        CamReadIni();
+        if (dir == 0) g_lockOn = 100;
+        else if (dir > 0) g_lockOn = (std::min)(100, (g_lockOn / 10 + 1) * 10);
+        else g_lockOn = (std::max)(0, ((g_lockOn + 9) / 10 - 1) * 10);
+        if (g_lockOn <= 0) snprintf(g_camNote, sizeof(g_camNote), "Lock-on no longer moves the camera. Saved. Applies within 2 s.");
+        else if (g_lockOn >= 100) snprintf(g_camNote, sizeof(g_camNote), "Lock-on camera is the game's own snap. Saved. Applies within 2 s.");
+        else snprintf(g_camNote, sizeof(g_camNote), "Lock-on moves the camera %d%% of the way. Saved. Applies within 2 s.", g_lockOn);
+        CamWriteIni();
         return;
     }
     if (id == kFrameMeterRow) { ChangeFrameMeter(); return; }
@@ -3467,6 +3495,7 @@ void RowLabel(int id, char* out, int cap) {
     else if (id == kPlayerLogRow) snprintf(out, (size_t)cap, "Player log");
     else if (id == kBossKiDrainRow) snprintf(out, (size_t)cap, "Boss Ki drain");
     else if (id == kHoldKiBreakRow) snprintf(out, (size_t)cap, "Hold Ki break");
+    else if (id == kLockOnCamRow) snprintf(out, (size_t)cap, "Lock-on camera");
     else if (id == kShareDataRow) snprintf(out, (size_t)cap, "Share data");
     else if (id == kPatchNotesRow) snprintf(out, (size_t)cap, "Patch notes");
     else if (id >= kPatchRelFirst && id < kPatchRelFirst + patchnotes::kReleaseN) snprintf(out, (size_t)cap, "%s", patchnotes::kReleases[id - kPatchRelFirst].tag);
@@ -4440,6 +4469,18 @@ float DrawImpl(unsigned W, unsigned H) {
             put(body, nb, 128, lab, "", text, id == g_sel ? cWhite : cGray, on ? cYellow : cGray, id == g_sel, false);
             continue;
         }
+        if (id == kLockOnCamRow) {  // #178504
+            CamReadIni();
+            if (id == g_sel) selRow = nb;
+            char text[48];
+            if (!CamProbeLoaded()) snprintf(text, sizeof(text), "CamKiProbe.asi not loaded");
+            else if (CamProbeProtonOff()) snprintf(text, sizeof(text), "starts in the world (Linux)");
+            else snprintf(text, sizeof(text), "< %d%% >", g_lockOn);
+            const bool dim = !CamProbeLoaded() || CamProbeProtonOff();
+            put(body, nb, 128, id == g_sel ? "> Lock-on camera" : "  Lock-on camera", "", text,
+                id == g_sel ? cWhite : dim ? cDim : cGray, dim ? cDim : g_lockOn == 100 ? cGray : cYellow, id == g_sel, false);
+            continue;
+        }
         if (id == kFrameMeterSizeRow) {
             if(id==g_sel)selRow=nb;
             const int v=PsGet(kFrameMeterSizeWhat);
@@ -4645,6 +4686,14 @@ float DrawImpl(unsigned W, unsigned H) {
             ? "The game started with this off: it is saved now and needs one restart. After that all rows work live."
             : gpuopt::VrsBootTracking() ? "Applies on the next draw, no restart. Saved when the menu closes."
             : "The game started in Whole frame: Selective and its rows need one restart. Off and Whole frame work live.");
+    } else if (g_sel == kLockOnCamRow) {
+        if (!CamProbeLoaded()) {
+            snprintf(what, sizeof(what), "Nioh3CamKiProbe.asi is not loaded, so this camera row cannot move the camera.");
+            snprintf(effect, sizeof(effect), "The mod package should include Nioh3CamKiProbe.asi next to Nioh3.exe.");
+        } else {
+            snprintf(what, sizeof(what), "How much lock-on moves the camera. 100%% is the game. 0%% leaves the camera where it is. A returns to 100%%.");
+            snprintf(effect, sizeof(effect), "%s", g_camNote[0] ? g_camNote : "Steps of 10. Saved. The running game picks it up within 2 s.");
+        }
     } else if (g_sel >= kCamRowFirst && g_sel < kCamRowFirst + kCamRowN) {
         if (g_sel != kCamRowFirst + kCamReset && !CamProbeLoaded()) {
             snprintf(what, sizeof(what), "Nioh3CamKiProbe.asi is not loaded, so this camera row cannot move the camera.");
