@@ -1218,6 +1218,10 @@ bool OverlayRow(int id) {
 // PS_FRAME_METER is index 7 in Nioh3Training. Its only menu row is Display Overlays > Frame meter settings.
 constexpr int kFrameMeterWhat = 7;
 constexpr int kKiWindowWhat = 21;  // PS_KI_WINDOW in Nioh3Training (#34558)
+constexpr int kBossKiDrainWhat = 3;   // PS_BOSS_KI_DRAIN (#177741)
+constexpr int kHoldKiBreakWhat = 11;  // PS_HOLD_KI_BREAK (#177741)
+char g_bossKiNote[240] = "";
+char g_holdKiNote[240] = "";
 int (*g_pstGet)(int) = nullptr;
 int (*g_pstSet)(int, int, int) = nullptr;
 char g_frameMeterNote[200] = "Boss frame meter. Needs Nioh3Training.";
@@ -1261,7 +1265,6 @@ void ChangeKiWindow() {
     else snprintf(g_kiWindowNote, sizeof(g_kiWindowNote), v ? "Ki window ON. Dark blue on the player frame meter. Saved in Training."
                                                              : "Ki window OFF. The dark blue is hidden. Saved in Training.");
 }
-
 // #38437: the rest of Training's frame-meter switches as rows of the "Frame meter settings" page (same PracticeStat flip as the
 // Frame meter / Ki window rows; Training saves its own ini). kPsToggleN in menu_pages.h must match this table.
 struct PsToggle { int what; const char* label; const char* note; };
@@ -1358,6 +1361,26 @@ int PlayerLogGet() {
     const HMODULE m = GetModuleHandleW(L"Nioh3Training.asi");
     const auto f = m ? reinterpret_cast<int (*)()>(GetProcAddress(m, "Nioh3Training_PlayerLogGet")) : nullptr;
     return f ? f() : -1;
+}
+void ChangeBossKiDrain(int dir) {  // #177741: same steps as Training's Boss Ki drain (PstStep). A leaves the rate.
+    ResolveFrameMeter();
+    const int cur = g_pstGet ? g_pstGet(kBossKiDrainWhat) : -1;
+    if (cur < 0 || !g_pstSet) { snprintf(g_bossKiNote, sizeof(g_bossKiNote), "Needs Nioh3Training."); return; }
+    const int next = PstStep(kBossKiDrainWhat, cur, dir);
+    if (next == cur) return;
+    const int v = g_pstSet(kBossKiDrainWhat, next, 1);
+    if (v < 0) snprintf(g_bossKiNote, sizeof(g_bossKiNote), "Could not change Boss Ki drain.");
+    else if (!v) snprintf(g_bossKiNote, sizeof(g_bossKiNote), "Boss Ki drain OFF. Saved. A Boss Match does not use it.");
+    else snprintf(g_bossKiNote, sizeof(g_bossKiNote), "Boss Ki drain %d Ki / s. Saved. A Boss Match does not use it.", v);
+}
+void ChangeHoldKiBreak(int dir) {  // #177741: A flips, Right = ON, Left = OFF. Training PracticeStat 11.
+    ResolveFrameMeter();
+    if (!g_pstSet) { snprintf(g_holdKiNote, sizeof(g_holdKiNote), "Needs Nioh3Training."); return; }
+    const int v = g_pstSet(kHoldKiBreakWhat, dir > 0 ? 1 : dir < 0 ? 0 : -1, 1);
+    if (v < 0) snprintf(g_holdKiNote, sizeof(g_holdKiNote), "Needs Nioh3Training.");
+    else snprintf(g_holdKiNote, sizeof(g_holdKiNote), v
+        ? "Hold Ki break ON. A broken boss stays broken until this is off. Saved. A Boss Match does not use it."
+        : "Hold Ki break OFF. A broken boss recovers again. Saved. A Boss Match does not use it.");
 }
 void ChangePlayerLog(int dir) {  // A flips, Right = ON, Left = OFF
     const HMODULE m = GetModuleHandleW(L"Nioh3Training.asi");
@@ -1489,7 +1512,7 @@ bool IsLoadFixKey(const char* key) { return key && (strcmp(key, "PollFix") == 0 
 bool IsGameFixKey(const char* section, const char* key) {
     if (!section || !key) return false;
     if (!strcmp(section, "Menu")) return !strcmp(key, "GameMenuRepeat") || !strcmp(key, "GameMenuRepeatSpeed");  // #137071
-    return strcmp(section, "General") == 0 && strcmp(key, "HoldKeyGap") == 0;
+    return strcmp(section, "General") == 0 && (!strcmp(key, "HoldKeyGap") || !strcmp(key, "AiStepReal") || !strcmp(key, "FullRate120"));  // #177741 Game toggles
 }
 // Settings sub-page of a performance row (layout 0): CPU / GPU / Game / Frame Gen; -1 = not a Settings row
 int SetGroup(int id) {
@@ -1572,7 +1595,11 @@ int PageRowsBody(int* out, bool selectable) {
             if (pg == pSGame)
                 for (int i = 0; i < kConfigN; ++i)
                     if (IsGameFixKey(kConfigSettings[i].section, kConfigSettings[i].key)) add(kSettingRow + i);
-            if (pg == pSGame) add(kPlayerLogRow);  // human #128100
+            if (pg == pSGame) {  // #177741: same Game page as the Boss Ki fix and full 120 toggles
+                add(kBossKiDrainRow);
+                add(kHoldKiBreakRow);
+                add(kPlayerLogRow);  // human #128100
+            }
             add(kBackRow);
             return n;
         }
@@ -2535,6 +2562,8 @@ void Change(int id, int dir) {
     if (id == kPsAllRowsRow || id == kPsAllKeysRow) { ChangePsMaster(id == kPsAllKeysRow, dir); return; }
     if (id == kTimeOfDayRow || id == kWeatherRow) { ChangeSky(id, dir); return; }
     if (id == kPlayerLogRow) { ChangePlayerLog(dir); return; }
+    if (id == kBossKiDrainRow) { ChangeBossKiDrain(dir); return; }  // #177741
+    if (id == kHoldKiBreakRow) { ChangeHoldKiBreak(dir); return; }  // #177741
     if (id == kShareDataRow) {  // A flips, Right = ON, Left = OFF
         const bool on = dir > 0 ? true : dir < 0 ? false : !crashupload::ShareData();
         if (on != crashupload::ShareData()) crashupload::SetShareData(on);
@@ -3429,6 +3458,8 @@ void RowLabel(int id, char* out, int cap) {
     else if (id == kPlayerRow) snprintf(out, (size_t)cap, "Player");
     else if (id == kResetPageRow) snprintf(out, (size_t)cap, "Reset to defaults");
     else if (id == kPlayerLogRow) snprintf(out, (size_t)cap, "Player log");
+    else if (id == kBossKiDrainRow) snprintf(out, (size_t)cap, "Boss Ki drain");
+    else if (id == kHoldKiBreakRow) snprintf(out, (size_t)cap, "Hold Ki break");
     else if (id == kShareDataRow) snprintf(out, (size_t)cap, "Share data");
     else if (id == kPatchNotesRow) snprintf(out, (size_t)cap, "Patch notes");
     else if (id >= kPatchRelFirst && id < kPatchRelFirst + patchnotes::kReleaseN) snprintf(out, (size_t)cap, "%s", patchnotes::kReleases[id - kPatchRelFirst].tag);
@@ -4329,6 +4360,20 @@ float DrawImpl(unsigned W, unsigned H) {
                 id == g_sel ? cWhite : cGray, v == 1 ? cGreen : v == 2 ? cYellow : cGray, id == g_sel, false);
             continue;
         }
+        if (id == kBossKiDrainRow || id == kHoldKiBreakRow) {  // #177741: same Game page as Boss Ki fix and Full 120 fps
+            if (id == g_sel) selRow = nb;
+            const bool drain = id == kBossKiDrainRow;
+            const int v = PsGet(drain ? kBossKiDrainWhat : kHoldKiBreakWhat);
+            char text[40];
+            if (drain) {
+                if (v < 0) snprintf(text, sizeof(text), "needs Training");
+                else if (!v) snprintf(text, sizeof(text), "OFF");
+                else snprintf(text, sizeof(text), "< %d Ki / s >", v);
+            } else snprintf(text, sizeof(text), "%s", v < 0 ? "needs Training" : v ? "ON" : "OFF");
+            put(body, nb, 128, drain ? (id == g_sel ? "> Boss Ki drain" : "  Boss Ki drain") : (id == g_sel ? "> Hold Ki break" : "  Hold Ki break"),
+                "", text, id == g_sel ? cWhite : cGray, v > 0 ? cGreen : cGray, id == g_sel, false);
+            continue;
+        }
         if (id == kTimeOfDayRow || id == kWeatherRow) {
             if (id == g_sel) selRow = nb;
             const int value = PsGet(id == kTimeOfDayRow ? kTimeOfDayWhat : kWeatherWhat);
@@ -4549,6 +4594,12 @@ float DrawImpl(unsigned W, unsigned H) {
     } else if (g_sel == kShareDataRow) {
         snprintf(what, sizeof(what), "Off by default: nothing is sent. On: crash reports go to the mod's feedback site automatically, and the Report box can send.");
         snprintf(effect, sizeof(effect), "Sends: crash details, game/mod versions and settings, PC specs (CPU, GPU, RAM, OS), fps, recent mod logs and button presses, a random ID. No names, paths or Steam ID.");
+    } else if (g_sel == kBossKiDrainRow) {  // #177741 #177749: Game page, not a Training switch
+        snprintf(what, sizeof(what), "%s", g_bossKiNote[0] ? g_bossKiNote : "Training bosses lose this much Ki per second. OFF is stock. Applies in Training now. A Boss Match leaves this off.");
+        snprintf(effect, sizeof(effect), "Left / Right steps the rate. A leaves it. Saved in Training.");
+    } else if (g_sel == kHoldKiBreakRow) {  // #177741 #177749
+        snprintf(what, sizeof(what), "%s", g_holdKiNote[0] ? g_holdKiNote : "A Ki-broken Training boss stays broken until this is off. Applies in Training now. A Boss Match leaves this off.");
+        snprintf(effect, sizeof(effect), "A switches; Right = ON, Left = OFF. Saved in Training.");
     } else if (g_sel == kPlayerLogRow) {  // human #128100
         snprintf(what, sizeof(what), "%s", g_plogNote[0] ? g_plogNote : "Writes Nioh3PlayerLog.txt in the game folder: your button presses, moves, fps on every line, and a once-a-second game clock line that shows slow motion.");
         snprintf(effect, sizeof(effect), "A switches; Right = ON, Left = OFF. Starts and stops at once. Off by default. Send the file with a report.");

@@ -4582,6 +4582,7 @@ int ItemsBase(int* out, int cap) {
 #if BR_SOULCORE
     if (g_uiPages.page == uSoulTune) { SctAddPage(add); add(kItBack); return n; }  // human #58117
     if (g_uiPages.page == uScOverlay) { add(kItScOverlay); for (int i = 0; i < kScOvN; ++i) add(kItScOvBase + i); add(kItBack); return n; }  // TASK #137007
+    if (g_uiPages.page == uScEquipList) { ScListAddPage(add); add(kItBack); return n; }  // human #176523
 #endif  // BR_SOULCORE
     if (g_uiPages.page == uBossVitals) { BvAddPage(add); SubAddOpenRow(add, kSubBossKi); add(kItBack); return n; }  // TASK #137249: boss stat rows on their own page  // user #14320: Boss A / B health and Ki
     if (g_uiPages.page == uFightOpts) {  // user #13265: the Boss Rematch boss-fight toggles, also for Training
@@ -5716,6 +5717,7 @@ const char* PageTitle(const char* movesTitle) {
 #if BR_SOULCORE
         p == uSoulTune ? "Soul core tuning - LEFT form (live, saved)" :
         p == uScOverlay ? "Soul core overlay look (live, saved)" :
+        p == uScEquipList ? ScListTitle() :
 #endif  // BR_SOULCORE
         p == uMoves || p == uMoveCat ? movesTitle : "Mod menu";
 }

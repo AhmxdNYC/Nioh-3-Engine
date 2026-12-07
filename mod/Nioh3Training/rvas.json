@@ -1104,6 +1104,15 @@
    ]
   },
   {
+   "rva": "0x5B635C",
+   "kind": "code",
+   "pattern": "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 48 8B 00 80 B8 84 00 00 00",
+   "offset": 0,
+   "used_in": [
+    "soul_core_swap_game.h"
+   ]
+  },
+  {
    "rva": "0x5D1D8C",
    "kind": "code",
    "pattern": "48 83 EC 28 48 8B 41 30 44 8A CA 48 39 41 18 74 25 48 83 C1",
@@ -1948,6 +1957,15 @@
    "offset": 0,
    "used_in": [
     "training.c"
+   ]
+  },
+  {
+   "rva": "0x1C20634",
+   "kind": "code",
+   "pattern": "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 48 8B 08 80 B9 84 00 00 00",
+   "offset": 0,
+   "used_in": [
+    "soul_core_swap_game.h"
    ]
   },
   {

@@ -3747,11 +3747,11 @@ bool Fh4ClampRoot(uint64_t chr, uint64_t root, bool nativeFresh) {
 // then until the SealDefer deadline. [Spirit] FormSealKeep=1 (default) holds the seal root +248 at 1.0 while FormHide=4 owns a captured
 // seal that is still in the actor table, with its own root (never the player's).
 std::atomic<int> g_fhSealKeep{1};
-// human #140631 (TASK #140634/#140408): [Spirit] SealBodyOpacity=<0..100> (default 60). The transformed yokai body is drawn at this opacity
-// for the whole form, every core alike: the hold value of its own model root fade [[seal+20]+248] (the fade it vanishes with) is 0.60
-// instead of 1.0, the start fade-in ramps 0 -> 0.60 and the exit fade starts from it. Body only: effects/projectiles are not this root.
+// human #140631 (TASK #140634/#140408), default raised #177825: [Spirit] SealBodyOpacity=<0..100> (default 80). The transformed yokai body is drawn at this opacity
+// for the whole form, every core alike: the hold value of its own model root fade [[seal+20]+248] (the fade it vanishes with) is 0.80
+// instead of 1.0, the start fade-in ramps 0 -> 0.80 and the exit fade starts from it. Body only: effects/projectiles are not this root.
 // 100 = the game's full body. Re-read from the ini file every 0.5 s (FormSteerPoll), so an edit applies in the running game.
-std::atomic<int> g_sealBodyPct{60};
+std::atomic<int> g_sealBodyPct{80};
 static float SealBodyAlpha() { const int p = (std::clamp)(g_sealBodyPct.load(std::memory_order_relaxed), 0, 100); return p / 100.f; }
 uint64_t PressPrimarySeal(double* at);
 bool NativeSealExitReady(uint64_t seal, double captureAt, uint64_t player);
@@ -9691,6 +9691,20 @@ void HkFormKeyInput(uint64_t a, uint64_t, uint64_t, uint64_t, const uint64_t*) {
 // human #58117: Soul core tuning menu page (rematch.cpp soul_core_tuning_menu.h). Each value is the live global the effect reads at use time,
 // so a change applies on the next LEFT soul core use; it is also written to [Spirit] of Nioh3BossRematch.ini. *live = false: the hooks it
 // needs are not installed this session (saved only, applies next launch).
+int SealBodyOpacityMenu(int dir) {  // #177762: yokai body opacity, not the overlay. 10% steps, default 80 (#177825).
+    static const int st[] = {0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100};
+    const int n = (int)(sizeof st / sizeof st[0]);
+    int v = (std::clamp)(g_sealBodyPct.load(), 0, 100);
+    if (dir == 2) v = 80;
+    else if (dir > 0) { int i = 0; while (i < n && st[i] <= v) ++i; v = i < n ? st[i] : st[n - 1]; }
+    else if (dir < 0) { int i = n - 1; while (i >= 0 && st[i] >= v) --i; v = i >= 0 ? st[i] : st[0]; }
+    else return v;
+    g_sealBodyPct.store(v);
+    wchar_t b[16]; swprintf(b, 16, L"%d", v);
+    WritePrivateProfileStringW(L"Spirit", L"SealBodyOpacity", b, IniPath());
+    Log("SealBodyOpacity menu %d (human #177762)", v);
+    return v;
+}
 double SoulTune(int which, int dir, bool* live) {
     struct T { const wchar_t* key; double step, lo, hi; bool flt; };
     static const T k[] = {{L"SealExitRevealMs", 50, 0, 2000, false}, {L"SealExitSmokeFwd", 10, -200, 200, false}, {L"SealExitSmokeSide", 10, -200, 200, false},
@@ -10218,7 +10232,7 @@ void Register(bool boss, bool rm, bool inv) {
     g_foxMode.store(IniInt(L"Spirit", L"FormObjFix", 0));  // ally #55149: copy the seal obj fields onto the player kind-0 obj after the commit
     g_fhUntilEnd.store(IniInt(L"Spirit", L"FormHideUntilEnd", 0) != 0);
     g_fhSealKeep.store(IniInt(L"Spirit", L"FormSealKeep", 1));
-    g_sealBodyPct.store((std::clamp)(IniInt(L"Spirit", L"SealBodyOpacity", 60), 0, 100));  // human #140631 default 60
+    g_sealBodyPct.store((std::clamp)(IniInt(L"Spirit", L"SealBodyOpacity", 80), 0, 100));  // human #140631, default 80 (#177825)
     g_formPreloadSmoke.store(IniInt(L"Spirit", L"FormPreloadSmoke", 1) ? 1 : 0);  // TASK #143219
     g_formShrink.store(IniInt(L"Spirit", L"FormShrink", 1) ? 1 : 0); g_formShrinkPct.store((std::clamp)(IniInt(L"Spirit", L"FormShrinkPct", 20), 5, 90));  // TASK #143133
     g_formScaleAtk.store(IniInt(L"Spirit", L"FormScaleAttacks", 1) ? 1 : 0); g_formAtkPct.store((std::clamp)(IniInt(L"Spirit", L"FormAttackOpacity", 60), 0, 100));

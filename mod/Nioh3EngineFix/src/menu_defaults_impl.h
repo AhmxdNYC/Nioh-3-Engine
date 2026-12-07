@@ -12,6 +12,8 @@ const char* DefaultConfigText(int index) {
 int DefaultPsWhat(int id) {
     if(id==kFrameMeterRow)return kFrameMeterWhat;
     if(id==kKiWindowRow)return kKiWindowWhat;
+    if(id==kBossKiDrainRow)return kBossKiDrainWhat;
+    if(id==kHoldKiBreakRow)return kHoldKiBreakWhat;
     if(id==kFrameMeterStyleRow)return kFrameMeterStyleWhat;
     if(id==kFrameMeterSizeRow)return kFrameMeterSizeWhat;
     if(FrameMeterPlaceWhat(id)>=0)return FrameMeterPlaceWhat(id);
@@ -26,6 +28,7 @@ const char* DefaultPsKey(int what) {
     case PS_NEG_KI_METER:return "NegKiMeter";case PS_FRAME_LEGEND:return "FrameMeterLegend";
     case PS_FRAME_READOUT:return "FrameMeterReadout";case PS_FRAME_KI:return "FrameMeterKi";
     case PS_KI_WINDOW:return "KiWindow";case PS_FRAME_IFR:return "FrameMeterIFrames";
+    case PS_BOSS_KI_DRAIN:return "BossKiDrainPerSec";case PS_HOLD_KI_BREAK:return "HoldKiBreak";
     case PS_FRAME_STYLE:return "FrameMeterStyle";case PS_FRAME_SIZE:return "FrameMeterRingSize";
     case PS_FRAME_SCALE:return "FrameMeterScale";case PS_FRAME_X:return "FrameMeterX";case PS_FRAME_Y:return "FrameMeterY";
     case PS_TIME_OF_DAY:return "TimeOfDayMin";case PS_WEATHER:return "Weather";
