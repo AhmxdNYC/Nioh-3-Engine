@@ -59,6 +59,7 @@ int main(int argc, char** argv) {
     snprintf(fights[3].r.name, sizeof fights[3].r.name, "Takeda Shingen"); fights[3].r.place = 1; fights[3].r.moves = 74;  // 1.8.59: 70+ moves
     { SrResult* r = &fights[4].r; if (r->grade > 3 && SrSTimeShort(r)) { r->grade = 3; r->score = 3.99f; } }  // human 2026-12-01: the S+ time cap (Fight() regrades without caps)
     fights[0].r.n.lastSecDodges = 4; fights[0].r.n.perfectEvades = 3; fights[2].r.n.lastSecDodges = fights[3].r.n.lastSecDodges = 7; fights[2].r.n.perfectEvades = fights[3].r.n.perfectEvades = 5;  // human 2026-12-04
+    fights[0].r.n.apLongestMs = 61560; fights[0].r.n.apTotalMs = 83900; fights[0].r.n.earned[SM_PC_AP] = 412.f; fights[2].r.n.apLongestMs = 22200; fights[2].r.n.apTotalMs = 29600; fights[2].r.n.earned[SM_PC_AP] = 96.f;  // human 2026-12-07
     fights[0].r.n.blockCounters = 3; fights[2].r.n.blockCounters = 6;  // human 2026-11-28
     fights[0].r.n.purifies = 2; fights[2].r.n.purifies = 3; fights[3].r.n.purifies = 3;  // human 2026-11-28: Yokai Realm purifies
     // human 2026-11-26: boss names on the title + the place in the boss's best scores (sss: no name known = the old title)
