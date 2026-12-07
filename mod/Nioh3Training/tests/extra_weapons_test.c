@@ -55,6 +55,26 @@ int main(void) {
     p = EwFollow(&s); expect(p.op == EW_OP_NONE, "one weapon only: nothing");
     s = St(100, 101, 102, 100, 101, 7); p = EwFollow(&s); expect(p.op == EW_OP_NONE, "unknown hands slot: nothing");
 
+    // ---- Control Direct: the game's swap stays 1 <-> 2, R1 + up goes to weapon 3 and back
+    s = St(100, 101, 102, 100, 101, 0);
+    p = EwPlanTickMode(&s, 1, 0, 1); expect(p.op == EW_OP_NONE, "direct: A in hand, B put away: nothing");
+    s = St(100, 101, 102, 100, 102, 0);          // came back from C to A: B goes back into the put-away slot
+    p = EwPlanTickMode(&s, 1, 0, 1); expect(p.op == EW_OP_EQUIP && p.slot == 1 && p.idx == 101, "direct: back on A, B returns to the put-away slot");
+    s = St(100, 101, 102, 102, 101, 0);          // C in hand (came from B): put-away B stays
+    p = EwPlanTickMode(&s, 1, 0, 1); expect(p.op == EW_OP_NONE, "direct: C in hand, the weapon you came from stays put away");
+    s = St(100, 101, 102, 101, 100, 0);
+    p = EwPlanTickMode(&s, 1, 0, 1); expect(p.op == EW_OP_NONE, "direct: B in hand, A put away: nothing (never C)");
+    s = St(100, 101, 102, 100, 101, 0);
+    p = EwDirectPress(&s); expect(p.op == EW_OP_EQUIP && p.slot == 1 && p.idx == 102, "press on A: C into the put-away slot first");
+    s = St(100, 101, 102, 100, 102, 0);
+    p = EwDirectPress(&s); expect(p.op == EW_OP_SWAP && p.slot == 1, "press with C put away: swap now");
+    s = St(100, 101, 102, 102, 100, 0);
+    p = EwDirectPress(&s); expect(p.op == EW_OP_SWAP && p.slot == 1, "press on C: swap back to the weapon you came from");
+    s = St(100, 101, N, 100, 101, 0);
+    p = EwDirectPress(&s); expect(p.op == EW_OP_NONE, "press with no weapon 3: nothing");
+    s = St(100, 101, 102, 100, 101, 1);
+    p = EwPlanTickMode(&s, 1, 0, 0); expect(p.op == EW_OP_EQUIP && p.idx == 102, "mode 0 is still the 1 -> 2 -> 3 cycle");
+
     // ---- capture: new ring
     s = St(N, N, N, 100, 101, 0);
     p = EwPlanTick(&s, 1, 0); expect(p.op == EW_OP_CAPTURE && p.slot == 0 && p.pos == 0 && p.idx == 100, "new ring: slot 0 -> position 1");

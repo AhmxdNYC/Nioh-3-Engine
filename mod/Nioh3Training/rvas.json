@@ -977,6 +977,15 @@
    ]
   },
   {
+   "rva": "0x4F3B20",
+   "kind": "code",
+   "pattern": "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 54 41 56 41 57 48 83 EC 20 48 8B 81 E0 00 00 00 4C 8B F9 44 0F B6 F2 48 8B 68 40 48 85 ED",
+   "offset": 0,
+   "used_in": [
+    "extra_weapons_game.h"
+   ]
+  },
+  {
    "rva": "0x54AFBC",
    "kind": "code",
    "pattern": "48 8B C4 48 89 58 08 48 89 70 10 48 89 78 18 4C 89 70 20 41 57 48 81 EC B0 00 00 00",
@@ -1342,6 +1351,15 @@
    ]
   },
   {
+   "rva": "0x74C1DC",
+   "kind": "code",
+   "pattern": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 4C 8B 81 E0",
+   "offset": 0,
+   "used_in": [
+    "extra_weapons_game.h"
+   ]
+  },
+  {
    "rva": "0x786C84",
    "kind": "code",
    "pattern": "48 8B C4 48 89 58 08 44 89 48 20 44 89 40 18 55 56 57 41 54 41 55 41 56 41 57 48 8D 68 A8 48 81 EC 20 01 00",
@@ -1524,6 +1542,33 @@
    "offset": 0,
    "used_in": [
     "practice_stats_game.h"
+   ]
+  },
+  {
+   "rva": "0x8458EC",
+   "kind": "code",
+   "pattern": "48 8B 81 E8 00 00 00 48 85 C0 74 16 48 8B 40 20 48 85 C0 74 0D 8B 80 10 01 00 00 48 0F BA E0 0D 72 03 B0 01 C3",
+   "offset": 0,
+   "used_in": [
+    "extra_weapons_game.h"
+   ]
+  },
+  {
+   "rva": "0x845970",
+   "kind": "code",
+   "pattern": "48 8B C4 48 89 58 08 48 89 70 10 48 89 78 18 55 41 54 41 55 41 56 41 57 48 8D 68 98 48 81 EC 40 01 00 00 45 33 ED 0F 29 70 C8 44 8A FA 48 8B D9 44 38 A9 40 0A 00 00",
+   "offset": 0,
+   "used_in": [
+    "extra_weapons_game.h"
+   ]
+  },
+  {
+   "rva": "0x846FBC",
+   "kind": "code",
+   "pattern": "83 FA 03 77 4C 48 8B 81 E0 00 00 00 4C 8B 90 A0 03 00 00 49 63 82 70 24 00 00",
+   "offset": 0,
+   "used_in": [
+    "extra_weapons_game.h"
    ]
   },
   {
