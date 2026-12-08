@@ -17,6 +17,7 @@ using ScanFn = uint64_t (*)(int64_t* self, int64_t res, float t, uint8_t slot);
 void (*g_log)(const char*, ...) = nullptr;
 void (*g_setState)(const char*, const char*) = nullptr;
 bool (*g_lastRelease)(long long*, long long*) = nullptr;
+bool (*g_anyDown)() = nullptr;  // human 2026-12-08 (StallKeyUp)
 ScanFn g_orig = nullptr;
 volatile long g_fills = 0;
 volatile long g_calls = 0;
@@ -307,6 +308,7 @@ void Tick(uint64_t inp, int64_t now, double freq) {
     const float dt = g_emaDt;
     long long relAge = -1;  // the newest real key / button release (inputlog), ms ago
     const bool haveRel = g_lastRelease && g_lastRelease(&relAge, nullptr) && relAge >= 0;
+    const bool anyDown = g_anyDown ? g_anyDown() : true;  // human 2026-12-08: once per tick
     for (int b = 0; b < 0x40; ++b) {
         const uint32_t c = *reinterpret_cast<const uint32_t*>(inp + 0xA4 + (uint64_t)b * 4);
         const uint32_t lc = tr->lastCnt[b];
@@ -326,7 +328,7 @@ void Tick(uint64_t inp, int64_t now, double freq) {
         }
         const float sinceRise = tr->riseQpc[b] ? (float)((double)(now - tr->riseQpc[b]) / freq) : 1.0f;
         // a release up to 50 ms before the last rise still counts (pad poll and the game's count are not in lockstep)
-        const bool released = haveRel && (double)relAge <= (double)sinceRise * 1000.0 + 50.0;
+        const bool released = StallKeyUp(haveRel && (double)relAge <= (double)sinceRise * 1000.0 + 50.0, g_anyDown != nullptr, anyDown);
         tr->heldSec[b] = NextHeldSec(tr->heldSec[b], c, lc, d, dt, released, sinceRise);
         if (c && (c != lc)) { tr->riseSec[b] = tr->heldSec[b]; tr->riseQpc[b] = now; }
         tr->lastCnt[b] = c;
@@ -499,6 +501,7 @@ void Start(const StartInfo& info) {
     g_log = info.log;
     g_setState = info.setState;
     g_lastRelease = info.lastRelease;
+    g_anyDown = info.anyDown;
     if (!g_log || !info.base || !info.iniPath || g_on) return;
     const int want = (int)GetPrivateProfileIntW(L"General", L"HoldKeyGap", 3, info.iniPath);
     if (want == 0) {

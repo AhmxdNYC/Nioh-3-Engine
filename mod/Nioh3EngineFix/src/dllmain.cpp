@@ -169,7 +169,7 @@
 //   list cut inside SynUploadCbvTable (never leaves a slot on a block of the retired list); CBF ([Patches] CBF = 0, test only,
 //   live Tuning.CBF / CBF_QUEUE / CBMODE bits 32 + 64): CB ring staged in system memory, one batched copy per game submission
 //   into a VRAM ring the CBVs point at (cbvstage.cpp)
-#define MOD_VERSION "1.8.90"
+#define MOD_VERSION "1.8.91"
 
 // ---- symbols shared with caves.asm -----------------------------------------------------------------------------
 extern "C" {
@@ -4151,6 +4151,7 @@ DWORD WINAPI Worker(LPVOID) {
             hki.knownBuild = known;
             hki.setState = &crashreport::SetState;  // GH #154 last held presses in the report
             hki.lastRelease = &inputlog::LastRelease;  // GH #154 player presses vs AI
+            hki.anyDown = &inputlog::AnyDown;  // human 2026-12-08: no stall time while no key / button is down (native PS pad)
             holdkeygap::Start(hki);
         }
         {  // 1.7.48 SkipBootNotice (bootnotice.cpp, [Debug] SkipBootNotice = -1: on only when Tour or VirtualPad is on):

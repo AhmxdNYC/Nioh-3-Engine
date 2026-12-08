@@ -3,6 +3,8 @@
 #pragma once
 #include "patchnotes.h"
 namespace patchnotes {
+inline const char* const kB17[] = {"Fixed: with a PlayStation controller the game reads directly (no Steam Input), light attack taps came out as the held martial art"};
+inline const Report kR17[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB16[] = {"Style meter: the Arts Proficiency and Defense Versatility pop-ups now show their full text (they were cut off)", "Result card page 2 (Points Breakdown): bigger text, rows fill the whole card"};
 inline const Report kR16[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB15[] = {"Game page: Boss Ki drain and Hold Ki break", "Boss Ki fix and Full 120 start off", "Yokai body opacity starts at 80%", "Yang 1 and Yang 2 open the soul core list"};
@@ -38,6 +40,7 @@ inline const Report kR13[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB14[] = {"Style rank colors now follow Nioh's gear rarities, from Common white (C) to Ethereal red (SSS)", "Classic rank colors: a new Style meter row brings back the old colors"};
 inline const Report kR14[] = {{nullptr, 0, nullptr, nullptr}};
 inline const Release kReleases[] = {
+    {"v1.8.91", "2026-12-08", "Fixed: light taps came out as held martial arts on a PlayStation controller without Steam Input", kB17, 1, kR17, 0},
     {"v1.8.90", "2026-12-07", "Full Arts Proficiency pop-up text, and a bigger Points Breakdown page", kB16, 2, kR16, 0},
     {"v1.8.89", "2026-12-07", "Game page: Boss Ki drain and Hold Ki break. Boss Ki fix and Full 120 start off. Yokai body starts at 80%.", kB15, 4, kR15, 0},
     {"v1.8.88", "2026-12-07", "Arts Proficiency Info panel, and an AP points bonus on the style meter", kB0, 3, kR0, 0},
@@ -52,7 +55,6 @@ inline const Release kReleases[] = {
     {"v1.8.79", "2026-12-04", "", kB9, 1, kR9, 0},
     {"v1.8.78", "2026-12-04", "", kB10, 1, kR10, 0},
     {"v1.8.77", "2026-12-04", "", kB11, 1, kR11, 0},
-    {"v1.8.76", "2026-12-04", "", kB12, 1, kR12, 0},
 };
 constexpr int kReleaseN = 15;
 }  // namespace patchnotes

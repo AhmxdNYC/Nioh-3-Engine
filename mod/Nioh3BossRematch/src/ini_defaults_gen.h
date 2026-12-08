@@ -2,7 +2,7 @@
 // TASK #142228: keys whose shipped default changed or that a release did not ship (mod/shared/ini_defaults.h moves them forward).
 #pragma once
 #include "../../shared/ini_defaults.h"
-#define INI_DEFAULTS_REV 10890  /* next public version after shipped 1.8.88 (10888 still has SealBodyOpacity 60) */
+#define INI_DEFAULTS_REV 10891  /* next public version after shipped 1.8.88 (10888 still has SealBodyOpacity 60) */
 static const IniDefHist kIniDefH0[] = {{10800, 0}, {10805, L"1"}};
 static const IniDefHist kIniDefH1[] = {{10800, 0}, {10807, L"0"}};
 static const IniDefHist kIniDefH2[] = {{10800, 0}, {10847, L"0"}};
