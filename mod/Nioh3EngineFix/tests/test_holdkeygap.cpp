@@ -230,7 +230,26 @@ static void TestPressRecord() {
     assert(f.calls == 1 && f.stockCalls == 1 && f.fixAt < 0.0f);
 }
 
+// human 2026-12-08: native PlayStation pad (no XInput): no release is ever seen and nothing is ever down. A 1-frame tap's
+// frozen count must stay a tap (live 1.8.90: "frames 1 stock 1 real 14"). A key the mod sees down still gets the GH #150 stall.
+static void TestStallNeedsKeyDown() {
+    using holdkeygap::NextHeldSec; using holdkeygap::HeldReal; using holdkeygap::StallKeyUp;
+    const float d = 1.0f / 60.0f;
+    for (int down = 0; down < 2; ++down) {
+        float held = NextHeldSec(0.0f, 1, 0, 0.0f, d);  // new press, count 1
+        float since = d;
+        for (int f = 0; f < 30; ++f, since += d)
+            held = NextHeldSec(held, 1, 1, d, d, StallKeyUp(false, true, down != 0), since);
+        const int r = HeldReal(1, held, 1, 1);
+        if (down) assert(r >= 12);   // held key, count stalled: real time counts (GH #150)
+        else assert(r == 1);         // tap, nothing down: stays 1
+    }
+    assert(StallKeyUp(true, true, true) && StallKeyUp(true, false, false));
+    assert(!StallKeyUp(false, false, false));  // no down info (old builds / no hook): old rule
+}
+
 int main() {
+    TestStallNeedsKeyDown();
     TestMode3();
     TestPressRecord();
     TestTrackers();
