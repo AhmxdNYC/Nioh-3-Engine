@@ -1268,7 +1268,7 @@ static void SmFeed(double gdt) {
         static int apWas;
         const int ap = ApPctNow();
         if (ap > apWas && ap > 0) {
-            snprintf(g_sm_apLbl, sizeof g_sm_apLbl, "Arts Proficiency %d s! x%.3f", (int)(g_ap.chainMs / 1000.0), 1.0 + ap / 1000.0); g_sm_apNote = 1;
+            snprintf(g_sm_apLbl, sizeof g_sm_apLbl, "Arts Proficiency x%.3f", 1.0 + ap / 1000.0); g_sm_apNote = 1;  // human 2026-12-07: show the multiplier like Variety / Defense Versatility
             static int apl; if (apl++ < 4000) Log("STYLE AP: chain %.1f s -> points x%.3f while it lasts (+%.0f from AP so far)", g_ap.chainMs / 1000.0, 1.0 + ap / 1000.0, g_sm.apPts);
         } else if (ap < apWas) { static int apl2; if (apl2++ < 4000) Log("STYLE AP: chain over -> points x1 (+%.0f from AP so far)", g_sm.apPts); }
         apWas = ap;

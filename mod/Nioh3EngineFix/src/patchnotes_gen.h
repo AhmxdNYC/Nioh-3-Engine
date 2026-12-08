@@ -3,6 +3,8 @@
 #pragma once
 #include "patchnotes.h"
 namespace patchnotes {
+inline const char* const kB16[] = {"Style meter: the Arts Proficiency and Defense Versatility pop-ups now show their full text (they were cut off)", "Result card page 2 (Points Breakdown): bigger text, rows fill the whole card"};
+inline const Report kR16[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB15[] = {"Game page: Boss Ki drain and Hold Ki break", "Boss Ki fix and Full 120 start off", "Yokai body opacity starts at 80%", "Yang 1 and Yang 2 open the soul core list"};
 inline const Report kR15[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB0[] = {"Arts Proficiency Info (Player page, off by default): a panel shows your AP chain time, longest and total AP time this boss run, and the AP level (1-6)", "Style meter: while Arts Proficiency runs, points get +1.5% per 10 s of the chain", "Result card: Longest Arts Proficiency Chain and Total Arts Proficiency Time"};
@@ -36,6 +38,7 @@ inline const Report kR13[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB14[] = {"Style rank colors now follow Nioh's gear rarities, from Common white (C) to Ethereal red (SSS)", "Classic rank colors: a new Style meter row brings back the old colors"};
 inline const Report kR14[] = {{nullptr, 0, nullptr, nullptr}};
 inline const Release kReleases[] = {
+    {"v1.8.90", "2026-12-07", "Full Arts Proficiency pop-up text, and a bigger Points Breakdown page", kB16, 2, kR16, 0},
     {"v1.8.89", "2026-12-07", "Game page: Boss Ki drain and Hold Ki break. Boss Ki fix and Full 120 start off. Yokai body starts at 80%.", kB15, 4, kR15, 0},
     {"v1.8.88", "2026-12-07", "Arts Proficiency Info panel, and an AP points bonus on the style meter", kB0, 3, kR0, 0},
     {"v1.8.87", "2026-12-06", "Extra weapon slots: R1 / RB + d-pad up goes straight to weapon 3 (Swap control: Direct)", kB1, 1, kR1, 0},
@@ -50,7 +53,6 @@ inline const Release kReleases[] = {
     {"v1.8.78", "2026-12-04", "", kB10, 1, kR10, 0},
     {"v1.8.77", "2026-12-04", "", kB11, 1, kR11, 0},
     {"v1.8.76", "2026-12-04", "", kB12, 1, kR12, 0},
-    {"v1.8.75", "2026-12-04", "", kB13, 4, kR13, 0},
 };
 constexpr int kReleaseN = 15;
 }  // namespace patchnotes

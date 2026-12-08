@@ -22,7 +22,7 @@
 
 // #127171 pts = what the move / event itself is worth, bonus = the extra on top (0 = none); shown 'Label +pts +bonus'. count = merges.
 // pts < 0 = a loss (loop penalty, SmFxPopLoss), shown "Label -N".
-typedef struct { char label[24]; float pts, bonus; int count; double t0, tLast; } SmPop;
+typedef struct { char label[32]; float pts, bonus; int count; double t0, tLast; } SmPop;  // human 2026-12-07: 24 -> 32 ("Defense Versatility! x1.05" / "Arts Proficiency x1.030" were cut)
 typedef struct { SmPop p[SM_POPS]; int n; } SmPopQ;  // p[0] = oldest
 
 static inline void SmPopPrune(SmPopQ* q, double t, int lifeMs) {
