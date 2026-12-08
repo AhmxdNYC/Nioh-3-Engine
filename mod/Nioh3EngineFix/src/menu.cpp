@@ -1126,7 +1126,7 @@ const ItemDef kItems[kCount] = {
     {"Frame wait parks instead of spinning", "(FWP)", "The render thread sleeps on a timer while it waits for the frame, instead of spinning a core. Experimental.", "Picture unchanged. Applies at the next launch. Lowers CPU use where the frame wait spins; fps gain unproven."},
     {"Save to ini", "", "Saves mod choices to Nioh3EngineFix.ini.", "Applies at the next launch."},
     {"Close menu", "", "Also: B / Esc / the menu key / the open gesture.", ""},
-    {"World shading", "(VRS)", "Whole-frame 2x2 shading with the glitter guard: see-through effects and overlays stay full detail. More fps, slightly softer picture.", "Off by default. Saved when the menu closes; applies at the next launch. Requires hardware variable-rate shading."},
+    {"World shading strength", "(VRS)", "Left/Right: Off, then 1 (weakest) to 6 (most fps, softest). 1-2 world surfaces only, 3 whole frame 2x2 with characters sharp, 4 the tested World shading, 5 2x2 on everything, 6 4x4 on everything. A: Off / 4.", "Off by default. Saved when the menu closes; applies at the next launch. Requires hardware variable-rate shading."},
 };
 
 struct OrderEnt {
@@ -1556,6 +1556,7 @@ int PageRowsBody(int* out, bool selectable) {
         return n;
     }
     if (g_pages.page == pVrsTune) {
+        add(kVrsRowFirst + vrsmenu::kRowStrength);  // #150941 first: the one slider
         add(kVrsRowFirst + vrsmenu::kRowLevel);
         add(kVrsRowFirst + vrsmenu::kRowAdvanced);
         if (g_vrsAdvanced) for (int i = vrsmenu::kRowAdvanced + 1; i < vrsmenu::kRowReset; ++i) add(kVrsRowFirst + i);
@@ -1908,7 +1909,8 @@ void Value(int id, char* buf, size_t n, uint32_t& color) {
         return;
     }
     if (id == kVrs) {
-        snprintf(buf, n, "%s (%s)", g_bootVrs ? "ON" : "OFF", vrsmenu::RowEffect(vrsmenu::kRowMode, g_vrsVals, gpuopt::VrsBootMode(), gpuopt::VrsBootTracking()) == vrsmenu::kLive ? "live" : "next launch");
+        // #151081: the Off + 1-6 strength slider lives on this row; the VRS page it was built on (#150941) is not linked from any page (#79450)
+        snprintf(buf, n, "%s (%s)", vrsmenu::StrengthName(vrsmenu::StrengthOf(g_vrsVals), gpuopt::Vrs4x4() != 0), vrsmenu::RowEffect(vrsmenu::kRowStrength, g_vrsVals, gpuopt::VrsBootMode(), gpuopt::VrsBootTracking()) == vrsmenu::kLive ? "live" : "next launch");
         color = g_bootVrs ? cGreen : cGray;
         return;
     }
@@ -2570,7 +2572,7 @@ void Change(int id, int dir) {
         MLOG("Share data row -> %d", on ? 1 : 0);
         return;
     }
-    if (id == kVrsPageRow) { if (dir >= 0 && gpuopt::VrsSupport() >= 0) { g_vrsAdvanced = vrsmenu::LevelOf(g_vrsVals) == vrsmenu::kLevelCustom; EnterPage(pVrsTune); } return; }
+    if (id == kVrsPageRow) { if (dir >= 0 && gpuopt::VrsSupport() >= 0) { g_vrsAdvanced = vrsmenu::LevelOf(g_vrsVals) == vrsmenu::kLevelCustom && vrsmenu::StrengthOf(g_vrsVals) < 0; EnterPage(pVrsTune); } return; }
     if (id >= kVrsRowFirst && id < kVrsRowFirst + vrsmenu::kRowN) {
         if (id == kVrsRowFirst + vrsmenu::kRowAdvanced) { g_vrsAdvanced = !g_vrsAdvanced; return; }
         if (vrsmenu::Step(g_vrsVals, id - kVrsRowFirst, dir)) { g_vrsPresetOn = false; VrsValuesChanged(); }
@@ -2641,6 +2643,9 @@ void Change(int id, int dir) {
             VrsValuesChanged();
             g_vrsFromHandheld = false;
         }
+    } else if (id == kVrs && dir != 0) {  // #151081 Left/Right = the Off + 1-6 strength slider (human #150939)
+        g_vrsFromHandheld = false;
+        if (vrsmenu::Step(g_vrsVals, vrsmenu::kRowStrength, dir)) { g_vrsPresetOn = false; VrsValuesChanged(); }
     } else if (id == kVrs) {
         g_vrsFromHandheld = false;  // manual World shading choice wins
         g_vrsPresetOn = !g_bootVrs;
@@ -4392,13 +4397,13 @@ float DrawImpl(unsigned W, unsigned H) {
         }
         if (id >= kVrsRowFirst && id < kVrsRowFirst + vrsmenu::kRowN) {
             if (id == g_sel) selRow = nb;
-            static const char* const kVrsLabels[vrsmenu::kRowN] = {"Performance level", "Advanced options", "Shading mode", "Surface layouts", "Coarse rate", "Skip skinned models", "Keep characters sharp", "Glitter guard", "Reset to defaults"};
+            static const char* const kVrsLabels[vrsmenu::kRowN] = {"VRS strength (Off, 1-6)", "Performance level", "Advanced options", "Shading mode", "Surface layouts", "Coarse rate", "Skip skinned models", "Keep characters sharp", "Glitter guard", "Reset to defaults"};
             const int k = id - kVrsRowFirst;
             char lab[96], text[64];
             snprintf(lab, sizeof(lab), "%s%s", id == g_sel ? "> " : "  ", kVrsLabels[k]);
             const vrsmenu::Effect fx = vrsmenu::RowEffect(k, g_vrsVals, gpuopt::VrsBootMode(), gpuopt::VrsBootTracking());
             const char* note = fx == vrsmenu::kLive ? "live" : fx == vrsmenu::kNextLaunch ? "next launch" : "Selective only";
-            const char* value = k == vrsmenu::kRowLevel ? vrsmenu::LevelName(vrsmenu::LevelOf(g_vrsVals)) : k == vrsmenu::kRowAdvanced ? (g_vrsAdvanced ? "Shown" : "Hidden") : k == vrsmenu::kRowMode ? vrsmenu::ModeName(g_vrsVals.mode) : k == vrsmenu::kRowLayouts ? vrsmenu::LayoutsName(g_vrsVals.layouts) :
+            const char* value = k == vrsmenu::kRowStrength ? vrsmenu::StrengthName(vrsmenu::StrengthOf(g_vrsVals), gpuopt::Vrs4x4() != 0) : k == vrsmenu::kRowLevel ? vrsmenu::LevelName(vrsmenu::LevelOf(g_vrsVals)) : k == vrsmenu::kRowAdvanced ? (g_vrsAdvanced ? "Shown" : "Hidden") : k == vrsmenu::kRowMode ? vrsmenu::ModeName(g_vrsVals.mode) : k == vrsmenu::kRowLayouts ? vrsmenu::LayoutsName(g_vrsVals.layouts) :
                 k == vrsmenu::kRowRate ? vrsmenu::RateName(g_vrsVals.rate) : k == vrsmenu::kRowSkip ? (g_vrsVals.skip ? "On" : "Off") : k == vrsmenu::kRowWide ? vrsmenu::WideName(g_vrsVals.wide) : g_vrsVals.keep ? "On" : "Off";
             if (k == vrsmenu::kRowReset) snprintf(text, sizeof(text), "A: reset (%s)", note);
             else if (k == vrsmenu::kRowAdvanced) snprintf(text, sizeof(text), "A: %s", value);
@@ -4613,6 +4618,7 @@ float DrawImpl(unsigned W, unsigned H) {
         snprintf(effect, sizeof(effect), "%s", gpuopt::VrsSupport() < 0 ? "This graphics card or driver has no hardware VRS." : "Changes the look. Off by default.");
     } else if (g_sel >= kVrsRowFirst && g_sel < kVrsRowFirst + vrsmenu::kRowN) {
         static const char* const kVrsWhat[vrsmenu::kRowN] = {
+            "Off, then 1 (weakest) to 6 (most fps, softest). 1-2 Selective: world surfaces only. 3 whole frame 2x2, characters and effects sharp. 4 the tested World shading. 5 2x2 on everything (Handheld preset). 6 4x4 on everything.",
             "Higher = more fps, softer picture. Medium: world surfaces coarse, characters sharp. High: most fps, characters soften too.",
             "The raw values behind the level. Most players never need these. Changing one can show the level as Custom.",
             "Off, the whole frame coarse (also menus and effects), or Selective: only safe world surfaces.",
@@ -4623,6 +4629,11 @@ float DrawImpl(unsigned W, unsigned H) {
             "Whole frame 2x2 or 4x4 keeps see-through draws and screen overlays at full detail (rain, fog, the HUD). On is the tested setting. Off is plain whole-frame shading, which glitters. Selective ignores this.",
             "Off, all surfaces, 2x2, both protections on. Saved when the menu closes."};
         snprintf(what, sizeof(what), "%s", kVrsWhat[g_sel - kVrsRowFirst]);
+        if (g_sel == kVrsRowFirst + vrsmenu::kRowStrength) {
+            snprintf(effect, sizeof(effect), "%s", vrsmenu::RowEffect(vrsmenu::kRowStrength, g_vrsVals, gpuopt::VrsBootMode(), gpuopt::VrsBootTracking()) == vrsmenu::kLive
+                ? "Applies on the next draw, no restart. Saved when the menu closes."
+                : "Saved now. Needs one restart (the game started with VRS off or without the glitter guard); after that every step is live.");
+        } else
         if (g_sel == kVrsRowFirst + vrsmenu::kRowWide) {
             snprintf(effect, sizeof(effect), "%s", vrsmenu::RowEffect(vrsmenu::kRowWide, g_vrsVals, gpuopt::VrsBootMode(), gpuopt::VrsBootTracking()) == vrsmenu::kLive
                 ? "Applies on the next draw. Saved when the menu closes. Needs Shading mode Whole frame 2x2 or 4x4."

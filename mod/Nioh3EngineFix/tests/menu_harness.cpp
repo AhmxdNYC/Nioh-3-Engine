@@ -70,6 +70,7 @@ void SetBatching(bool) {}
 void SetRewrite(int, bool) {}
 int g_vrsSupportStub = 0, g_vrsBootStub = 0, g_vrsLiveCalls = 0; bool g_vrsTrackStub = false; vrsmenu::Values g_vrsLiveStub;
 int VrsSupport() { return g_vrsSupportStub; }
+int Vrs4x4() { return 1; }  // #150941 slider label; the harness GPU has 4x4
 int VrsBootMode() { return g_vrsBootStub; }
 bool VrsBootTracking() { return g_vrsTrackStub; }
 void VrsSetLive(const vrsmenu::Values& v) { ++g_vrsLiveCalls; g_vrsLiveStub = v; }
@@ -471,7 +472,7 @@ int main() {
         Change(kVrsPageRow, 0); CHECK(g_pages.page == pVrsTune);
         CHECK(!g_vrsEdited && !g_dirty && gpuopt::g_vrsLiveCalls == 0);  // opening the page changes nothing
         int r[kMenuRowCap]; int rn = PageRows(r, true);
-        CHECK(!g_vrsAdvanced && rn == 3 + 2 + 2 && r[3] == kVrsRowFirst + vrsmenu::kRowLevel && r[4] == kVrsRowFirst + vrsmenu::kRowAdvanced && r[rn - 1] == kBackRow);  // #79382 simple page: level + advanced only
+        CHECK(!g_vrsAdvanced && rn == 3 + 3 + 2 && r[3] == kVrsRowFirst + vrsmenu::kRowStrength && r[4] == kVrsRowFirst + vrsmenu::kRowLevel && r[5] == kVrsRowFirst + vrsmenu::kRowAdvanced && r[rn - 1] == kBackRow);  // #150941 strength first  // #79382 simple page: level + advanced only
         Change(kVrsRowFirst + vrsmenu::kRowLevel, 1); CHECK(vrsmenu::LevelOf(g_vrsVals) == vrsmenu::kLevelMedium && g_vrsEdited && g_dirty && gpuopt::g_vrsLiveCalls == 1 && gpuopt::g_vrsLiveStub.rate == 0 && gpuopt::g_vrsLiveStub.layouts == 7 && g_bootVrs);
         Change(kVrsRowFirst + vrsmenu::kRowLevel, -1); CHECK(g_vrsVals.mode == 0 && !g_bootVrs && gpuopt::g_vrsLiveStub.mode == 0);
         g_vrsEdited = false; g_dirty = false; gpuopt::g_vrsLiveCalls = 0;
@@ -491,6 +492,15 @@ int main() {
         Change(kVrs, 0); CHECK(g_bootVrs && g_vrsPresetOn && g_vrsVals.mode == 1 && g_vrsVals.wide == 6 && gpuopt::g_vrsLiveStub.mode == 1 && gpuopt::g_vrsLiveStub.wide == 6);  // #121288 ON = 2x2 + glitter guard
         Change(kVrsRowFirst + vrsmenu::kRowLayouts, -1); CHECK(g_vrsVals.layouts == 6 && !g_vrsPresetOn);
         Change(kVrs, 0); CHECK(!g_bootVrs && !g_vrsPresetOn && g_vrsVals.mode == 0 && g_vrsVals.layouts == 6);
+        // #151081 the strength slider is on the GPU page row itself (the VRS page has no link): Left/Right walk Off..6 and stop at the ends
+        g_vrsVals = vrsmenu::Values{}; g_bootVrs = false; g_vrsPresetOn = false;
+        Change(kVrs, -1); CHECK(vrsmenu::StrengthOf(g_vrsVals) == 0 && !g_bootVrs);
+        for (int s = 1; s <= vrsmenu::kStrengthTop; ++s) { Change(kVrs, 1); CHECK(vrsmenu::StrengthOf(g_vrsVals) == s && g_bootVrs && !g_vrsPresetOn && gpuopt::g_vrsLiveStub.mode == g_vrsVals.mode && gpuopt::g_vrsLiveStub.wide == g_vrsVals.wide); }
+        Change(kVrs, 1); CHECK(vrsmenu::StrengthOf(g_vrsVals) == vrsmenu::kStrengthTop);
+        for (int s = vrsmenu::kStrengthTop - 1; s >= 0; --s) { Change(kVrs, -1); CHECK(vrsmenu::StrengthOf(g_vrsVals) == s); }
+        CHECK(!g_bootVrs && gpuopt::g_vrsLiveStub.mode == 0);
+        { char vb[64]; uint32_t vc = 0; Change(kVrs, 1); Change(kVrs, 1); Change(kVrs, 1); Value(kVrs, vb, sizeof vb, vc); CHECK(strstr(vb, "3 2x2 chars sharp") != nullptr); }
+        Change(kVrs, 0); CHECK(!g_bootVrs && g_vrsVals.mode == 0);  // A turns any strength Off
         g_vrsVals = vrsmenu::Values{}; g_vrsVals.mode = 3; g_vrsVals.layouts = 5; g_pages.page = savedPage; Change(kVrsPageRow, 0); CHECK(g_vrsAdvanced);  // saved Custom values open with their rows showing
         g_vrsAdvanced = false;
         g_vrsVals = vrsmenu::Values{}; g_bootVrs = false; g_vrsPresetOn = false; g_vrsEdited = editedWas; g_dirty = dirtyWas;
