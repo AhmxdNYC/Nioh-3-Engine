@@ -1,5 +1,5 @@
 {
-  "version": "1.8.89",
+  "version": "1.8.90",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "Game page: Boss Ki drain and Hold Ki break. Boss Ki fix and Full 120 start off. Yokai body opacity starts at 80%."
+  "notes": "Full Arts Proficiency pop-up text, and a bigger Points Breakdown page on the result card."
 }
