@@ -465,6 +465,28 @@ int main() {
         const int savedPage = g_pages.page, savedDepth = g_pages.depth, savedSel = g_sel;
         const bool dirtyWas = g_dirty, editedWas = g_vrsEdited;
         CHECK(has(pSGpu, kVrs) && !has(pSGpu, kVrsPageRow) && !has(pExtra, kVrsPageRow) && !has(pDisplay, kVrsPageRow));  // #79450 one switch, no values page
+        {  // #179193: a missing kItems row zero-fills kVrs. GPU then draws (null) and Change crashes on tech[0].
+            char lab[64];
+            RowLabel(kVrs, lab, (int)sizeof lab);
+            CHECK(!strcmp(lab, "World shading strength"));
+            const int gpuPage = g_pages.page, gpuSel = g_sel;
+            const LONG wasOpen = g_open;
+            g_pages.page = pSGpu;
+            g_sel = kVrs;
+            g_open = 1;
+            osd::drawnTexts.clear();
+            DrawImpl(1920u, 1080u);
+            bool named = false, nul = false;
+            for (const auto& d : osd::drawnTexts) {
+                if (d.find("World shading") != std::string::npos) named = true;
+                if (d.find("(null)") != std::string::npos) nul = true;
+            }
+            if (!named || nul) for (const auto& d : osd::drawnTexts) printf("  GPU[%s]\n", d.c_str());
+            CHECK(named && !nul);
+            g_open = wasOpen;
+            g_pages.page = gpuPage;
+            g_sel = gpuSel;
+        }
         CHECK(std::string(PageName(pVrsTune)) == "Variable rate shading");
         g_vrsVals = vrsmenu::Values{}; g_bootVrs = false; g_vrsEdited = false; g_dirty = false; gpuopt::g_vrsLiveCalls = 0;
         gpuopt::g_vrsSupportStub = -1; Change(kVrsPageRow, 0); CHECK(g_pages.page != pVrsTune);  // no hardware VRS: page stays shut
