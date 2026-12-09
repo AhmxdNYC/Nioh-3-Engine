@@ -276,6 +276,7 @@ static __attribute__((noinline)) float PstKiScale(uint64_t K, float amt, uint64_
     return r;
 }
 static void SmKiEvent(uint64_t K, float amt, uint64_t hit);  // style_meter_game.h: blocked hits (BlockPct), read only
+static volatile LONG g_dps_on; static void DpsKiEvent(uint64_t K, float amt, uint64_t hit);  // dps_meter_game.h: Ki damage the player deals (read only)
 static uint8_t PstKiDamage(uint64_t K, float amt, uint64_t hit) {
     const float amt0 = amt; float c0 = 0.0f, s0 = 0.0f;
     __try { SmKiEvent(K, amt0, hit); } __except (EXCEPTION_EXECUTE_HANDLER) { }
@@ -283,7 +284,10 @@ static uint8_t PstKiDamage(uint64_t K, float amt, uint64_t hit) {
     __try { amt = BvKiDmgFloor(K, amt); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // #127382: delayed infinite boss Ki, no break from small hits
     const int lg = g_pst.v[PS_KI_LOG] && g_pst_live && KfBossSlot(K) >= 0;  // user #23013 KiLog: one line per Ki-damage hit on a Training boss
     if (lg) { __try { c0 = *(volatile float*)(K + 0x14); s0 = *(volatile float*)(K + 0x60); } __except (EXCEPTION_EXECUTE_HANDLER) { } }
+    float d0 = 0.0f, d1 = 0.0f; const int dps = g_dps_on != 0;  // human 2026-12-08 DPS meter: only a hit that really took Ki counts
+    if (dps) { __try { d0 = *(volatile float*)(K + 0x14); } __except (EXCEPTION_EXECUTE_HANDLER) { } }
     const uint8_t r = ((PstKiFn)(B + Grva(0x844604)))(K, amt);
+    if (dps) { __try { d1 = *(volatile float*)(K + 0x14); if (d1 != d0) DpsKiEvent(K, amt0, hit); } __except (EXCEPTION_EXECUTE_HANDLER) { } }
     if (lg) { __try { KlHit(K, amt0, amt, c0, s0, r); } __except (EXCEPTION_EXECUTE_HANDLER) { } }
     return r;
 }
