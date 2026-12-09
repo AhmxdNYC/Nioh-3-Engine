@@ -1,5 +1,5 @@
 {
-  "version": "1.8.91",
+  "version": "1.8.92",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "Fixed: light taps came out as held martial arts with a PlayStation controller read without Steam Input."
+  "notes": "New DPS meter (Player page, off by default): DPS and Ki damage per second from your first hit to your last."
 }

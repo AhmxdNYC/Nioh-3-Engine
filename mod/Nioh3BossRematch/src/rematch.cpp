@@ -3923,6 +3923,20 @@ void ApInfoToggle(int dir) {
     snprintf(g_msg, sizeof g_msg, "%s", on ? "Arts Proficiency Info ON: right side of the screen shows your AP chain time, longest / total AP time this boss run and the AP level (1-6). Saved."
                                          : "Arts Proficiency Info OFF: no panel. Saved.");
 }
+// human 2026-12-08: Player row 'DPS meter' (Nioh3Training_DpsGet/Set, [DpsMeter] On, default OFF): a panel on the right of the screen with
+// your damage per second from your first to your last hit on an enemy or boss, total damage, hits, biggest / last hit and a rolling 5 s DPS.
+constexpr int kItDps = 0xF4201;
+int DpsGet() { using G = int (*)(); const auto g = (G)TrainingExport("Nioh3Training_DpsGet"); return g ? g() : -1; }
+void DpsToggle(int dir) {
+    using S = int (*)(int);
+    const auto set = (S)TrainingExport("Nioh3Training_DpsSet");
+    const int v = DpsGet();
+    if (!set || v < 0) { snprintf(g_msg, sizeof g_msg, "Needs a Nioh3Training.asi with the DPS meter."); return; }
+    const int on = set(dir > 0 ? 1 : dir < 0 ? 0 : !v);
+    Log("Rematch: menu DPS meter -> %d", on);
+    snprintf(g_msg, sizeof g_msg, "%s", on ? "DPS meter ON: right side of the screen shows your damage per second (first hit to last hit), Ki damage per second, total damage, hits and biggest hit. Saved."
+                                         : "DPS meter OFF: no panel. Saved.");
+}
 // user #14291: Boss moves = drill rows + one row per move group (move_cats.h); A opens that group's page uMoveCat (its move rows, same
 // per-row controls: A on / off, Right REPEAT, Left stop). B / Back returns to the group list.
 constexpr int uMoveCat = 915, kItMoveCatBase = -70;  // kItMoveCatBase - group (-70 .. -90, #22349 hit groups; -94.. = boss vitals)
@@ -4568,6 +4582,7 @@ int ItemsBase(int* out, int cap) {
     if (g_uiPages.page == uPlayer) {  // user #14267: player options (infinite health for now)
         if (TrainingExport("Nioh3Training_SetPlayerCantDie")) add(kItCantDie);
         if (TrainingExport("Nioh3Training_ApInfoSet")) add(kItApInfo);  // human 2026-12-07
+        if (TrainingExport("Nioh3Training_DpsSet")) add(kItDps);  // human 2026-12-08
         // TASK #137249 (human #137196): each feature with 3+ settings is its own page (sub_pages_menu.h)
         SubAddOpenRow(add, kSubSoulCores);  // human #61869 / #81220 / #129277 / #58117 rows
         SubAddOpenRow(add, kSubStyle);  // human #126804
@@ -5181,6 +5196,7 @@ void UiChange(int dir) {
     if (item == kItAggro) { AggroToggle(dir); return; }  // user #13787
     if (item == kItCantDie) { CantDieToggle(dir); return; }  // user #14150
     if (item == kItApInfo) { ApInfoToggle(dir); return; }  // human 2026-12-07
+    if (item == kItDps) { DpsToggle(dir); return; }  // human 2026-12-08
     if (BvChange(item, dir)) return;  // user #14320
     if (SubOpenChange(item, dir)) return;  // TASK #137249
     if (EwChange(item, dir)) return;  // extra-weapons branch
@@ -5463,6 +5479,7 @@ bool UiAct() {
     if (item == kItAggro) { AggroToggle(0); return false; }  // user #13787
     if (item == kItCantDie) { CantDieToggle(0); return false; }  // user #14150
     if (item == kItApInfo) { ApInfoToggle(0); return false; }  // human 2026-12-07
+    if (item == kItDps) { DpsToggle(0); return false; }  // human 2026-12-08
     if (BvAct(item)) return false;  // user #14320
     if (SubOpenChange(item, 0)) return false;  // TASK #137249: opens the page
     if (EwChange(item, 0)) return false;  // extra-weapons branch: A = on / off, set the picked weapon
@@ -5730,7 +5747,7 @@ const char* ItemGroup(int item) {
     if (p == uRematch) return item == kItLevelSync ? "Boss Match rules" : IsFightRule(item) ? "Death and loot (Training / Boss Matches)" : item == kItReturnHome ? "Leave" : item >= 0 && item < kItFight ? "Bosses you can fight again" : "More";
     if (p == uGate) return item == kItFightAgain ? "This fight" : item == kItPlayerOpen ? "Player" : IsFightRule(item) || item == kItFightOpts ? "Boss Match rules" : item == kItReturnHome || item == kItLeaveArena ? "Leave" : "Active bosses";
     if (p == uBossVitals) return IsSubOpenItem(item) ? "Boss settings (see each setting for mode)" : BvGroup(item);  // user #14320 / #22389, TASK #137249
-    if (p == uPlayer) return item == kItCantDie ? "Health" : item == kItApInfo ? "Info" : IsSubOpenItem(item) ? "Settings pages (A: open)" : nullptr;  // TASK #137249
+    if (p == uPlayer) return item == kItCantDie ? "Health" : item == kItApInfo ? "Info" : item == kItDps ? "DPS" : IsSubOpenItem(item) ? "Settings pages (A: open)" : nullptr;  // TASK #137249
     if (IsSubPage(p)) return item == kItScoresOpen ? "Your results" : SubPageGroup(p, item);  // TASK #137249
     if (p == uScores || p == uScoreBoss) return ScoresGroup(p, item);  // human 2026-11-26
     if (p == uTools) return IsBossOpenItem(item) ? "Active bosses (Training / Boss Matches)" : item == kItSumAnother ? "Add a boss" : item == kItStanceTimer || item == kItDespawnAll ? "All bosses" : item == kItReturnHome ? "Leave" : nullptr;
@@ -6038,6 +6055,10 @@ int UiFill(UiRow* rows, int cap, char* footer, size_t nf) {
             const int v = ApInfoGet();
             add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s Arts Proficiency Info: %s   A / Left / Right", mk, v < 0 ? "?" : v ? "ON" : "OFF");
         }
+        else if (it[i] == kItDps) {  // human 2026-12-08
+            const int v = DpsGet();
+            add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s DPS meter: %s   A / Left / Right", mk, v < 0 ? "?" : v ? "ON" : "OFF");
+        }
         else if (it[i] == kItResetPos) add(sel ? cWhite : cGray, sel, "%s Reset boss position   press A", mk);  // user #13787
         else if (it[i] == kItShowTw) {  // user #13786
             int tw = 0;
@@ -6181,6 +6202,8 @@ int UiFill(UiRow* rows, int cap, char* footer, size_t nf) {
             snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Training and Boss Matches: ON refills your health. CAN'T DIE: hits take HP but you never die (keyboard 9). OFF allows damage; Training and arena Boss Matches retry in place after defeat. Saved.");
         } else if (item == kItApInfo) {  // human 2026-12-07
             snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON: a panel on the right of the screen shows Arts Proficiency live: the current chain's time, the longest and total AP time this boss run (a death or leaving resets them) and the hidden AP level (1-6). OFF by default. Saved.");
+        } else if (item == kItDps) {  // human 2026-12-08
+            snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON: a panel on the right of the screen shows your DPS (damage per second, your first hit to your last hit on an enemy or boss), KDPS (Ki damage per second), total damage and Ki damage, hits, biggest and last hit, and the last 5 s. A fight ends 15 s after your last hit. OFF by default. Saved.");
         } else if (item == kItResetPos) {
             snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "A: puts the boss back where it first appeared in this Training session (summoned bosses: where they appeared), facing you.");
         } else if (item == kItRepNow) {  // user #13293
