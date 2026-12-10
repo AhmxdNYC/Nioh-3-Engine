@@ -52,6 +52,27 @@ int main(void) {
     for (int i = 0; i < 1000; ++i) DpsHit(&d, i * 10.0, 1, DPS_WIN_MS);
     assert(d.hits == 1000 && d.total == 1000 && DpsWinSum(&d, 9990.0, 1000) == 100.0); ++checks;
     assert(DpsWinSum(&d, 9990.0, DPS_WIN_MS) == DPS_RING); ++checks;   // older ones dropped out of the ring
+    // DPS timer: a 10 s test. Idle does not end it, the clock runs between hits, it freezes at exactly 10 s.
+    DpsInit(&d); DpsSetTimer(&d, 10000);
+    DpsLines(&d, 0, DPS_WIN_MS, l); assert(!strcmp(l[4], "Timer    10 s  (first hit starts)")); ++checks;
+    assert(DpsHit(&d, 1000, 1000, DPS_WIN_MS) == 1 && d.timed && d.testMs == 10000.0); ++checks;
+    DpsHit(&d, 2000, 1000, DPS_WIN_MS); DpsKi(&d, 2000, 50.f);
+    assert(DpsTimerTick(&d, 6000) == 0 && DpsSpanMs(&d) == 5000.0); ++checks;   // 2000 dmg over 5 s so far
+    DpsLines(&d, 6000, DPS_WIN_MS, l); assert(!strcmp(l[0], "DPS      400") && !strcmp(l[4], "Timer    5.0 / 10 s")); checks += 2;
+    DpsHit(&d, 10999, 3000, DPS_WIN_MS);
+    assert(DpsTimerTick(&d, 11000) == 1 && !d.active && d.timedDone && DpsSpanMs(&d) == 10000.0); ++checks;
+    assert(DpsValue(&d) > 499.9 && DpsValue(&d) < 500.1 && DpsKiValue(&d) > 4.99 && DpsKiValue(&d) < 5.01); ++checks;  // 5000 / 10 s, 50 Ki / 10 s
+    DpsLines(&d, 12000, DPS_WIN_MS, l); assert(!strcmp(l[0], "DPS      500  (10 s test)") && !strcmp(l[4], "Timer    10 s  done")); checks += 2;
+    // a hit right after the end is not counted and does not start a new test; one 3 s later does
+    assert(DpsHit(&d, 12000, 9999, DPS_WIN_MS) == 0 && d.total == 5000 && !d.active); ++checks;
+    assert(DpsHit(&d, 14000, 100, DPS_WIN_MS) == 1 && d.active && d.total == 100 && d.fights == 2); ++checks;
+    // a late hit after the end time but before the tick: the test ends first, the hit is not in it
+    assert(DpsHit(&d, 24500, 777, DPS_WIN_MS) == 0 && d.timedDone && d.total == 100 && DpsSpanMs(&d) == 10000.0); ++checks;
+    // idle does not end a timed test
+    DpsInit(&d); DpsSetTimer(&d, 60000); DpsHit(&d, 0, 5, DPS_WIN_MS);
+    assert(DpsIdle(&d, DPS_IDLE_MS + 1, DPS_IDLE_MS) == 0 && d.active); ++checks;
+    // timer off again: normal fights
+    DpsSetTimer(&d, 0); DpsEnd(&d); assert(DpsHit(&d, 70000, 5, DPS_WIN_MS) == 1 && !d.timed); ++checks;
     DpsGroup(1234567, l[0], 48); assert(!strcmp(l[0], "1,234,567")); ++checks;
     printf("dps_meter_test: all %d checks passed\n", checks);
     return 0;

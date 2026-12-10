@@ -3937,6 +3937,37 @@ void DpsToggle(int dir) {
     snprintf(g_msg, sizeof g_msg, "%s", on ? "DPS meter ON: right side of the screen shows your damage per second (first hit to last hit), Ki damage per second, total damage, hits and biggest hit. Saved."
                                          : "DPS meter OFF: no panel. Saved.");
 }
+// human 2026-12-10: Player row 'DPS timer' (Nioh3Training_DpsTimerGet/Set, [DpsMeter] TimerSec, default Off): a fixed-length DPS test.
+// A / Right: next length, Left: previous (Off, 10, 30, 60, 120 s).
+constexpr int kItDpsTimer = 0xF4203;
+int DpsTimerGet() { using G = int (*)(); const auto g = (G)TrainingExport("Nioh3Training_DpsTimerGet"); return g ? g() : -1; }
+void DpsTimerStep(int dir) {
+    using S = int (*)(int);
+    const auto set = (S)TrainingExport("Nioh3Training_DpsTimerSet");
+    const int v = DpsTimerGet();
+    if (!set || v < 0) { snprintf(g_msg, sizeof g_msg, "Needs a Nioh3Training.asi with the DPS timer."); return; }
+    static const int kLen[] = {0, 10, 30, 60, 120}; constexpr int n = 5;
+    int i = 0; while (i < n && kLen[i] != v) ++i; if (i == n) i = 0;
+    i = dir < 0 ? (i + n - 1) % n : (i + 1) % n;
+    const int s = set(kLen[i]);
+    Log("Rematch: menu DPS timer -> %d s", s);
+    if (s) snprintf(g_msg, sizeof g_msg, "DPS timer %d s: your next hit starts a %d s DPS test; DPS and KDPS then freeze over exactly %d s. Turn the DPS meter on to see it. Saved.", s, s, s);
+    else snprintf(g_msg, sizeof g_msg, "DPS timer OFF: the DPS meter measures from your first hit to your last. Saved.");
+}
+// human 2026-12-10: Player row 'Crouch cancel' (Nioh3Training_CcGet/Set, [CrouchCancel] On, default OFF): a panel that counts the frames from
+// the crouch that cancels a Summoning Seal throw to your next attack.
+constexpr int kItCc = 0xF4202;
+int CcGet() { using G = int (*)(); const auto g = (G)TrainingExport("Nioh3Training_CcGet"); return g ? g() : -1; }
+void CcToggle(int dir) {
+    using S = int (*)(int);
+    const auto set = (S)TrainingExport("Nioh3Training_CcSet");
+    const int v = CcGet();
+    if (!set || v < 0) { snprintf(g_msg, sizeof g_msg, "Needs a Nioh3Training.asi with the crouch cancel trainer."); return; }
+    const int on = set(dir > 0 ? 1 : dir < 0 ? 0 : !v);
+    Log("Rematch: menu Crouch cancel -> %d", on);
+    snprintf(g_msg, sizeof g_msg, "%s", on ? "Crouch cancel ON: throw a Summoning Seal, crouch to cancel it, then attack. The panel shows how many frames from the crouch to the attack (fewer is better). Saved."
+                                         : "Crouch cancel OFF: no panel. Saved.");
+}
 // user #14291: Boss moves = drill rows + one row per move group (move_cats.h); A opens that group's page uMoveCat (its move rows, same
 // per-row controls: A on / off, Right REPEAT, Left stop). B / Back returns to the group list.
 constexpr int uMoveCat = 915, kItMoveCatBase = -70;  // kItMoveCatBase - group (-70 .. -90, #22349 hit groups; -94.. = boss vitals)
@@ -4583,6 +4614,8 @@ int ItemsBase(int* out, int cap) {
         if (TrainingExport("Nioh3Training_SetPlayerCantDie")) add(kItCantDie);
         if (TrainingExport("Nioh3Training_ApInfoSet")) add(kItApInfo);  // human 2026-12-07
         if (TrainingExport("Nioh3Training_DpsSet")) add(kItDps);  // human 2026-12-08
+        if (TrainingExport("Nioh3Training_DpsTimerSet")) add(kItDpsTimer);  // human 2026-12-10
+        if (TrainingExport("Nioh3Training_CcSet")) add(kItCc);  // human 2026-12-10
         // TASK #137249 (human #137196): each feature with 3+ settings is its own page (sub_pages_menu.h)
         SubAddOpenRow(add, kSubSoulCores);  // human #61869 / #81220 / #129277 / #58117 rows
         SubAddOpenRow(add, kSubStyle);  // human #126804
@@ -5197,6 +5230,8 @@ void UiChange(int dir) {
     if (item == kItCantDie) { CantDieToggle(dir); return; }  // user #14150
     if (item == kItApInfo) { ApInfoToggle(dir); return; }  // human 2026-12-07
     if (item == kItDps) { DpsToggle(dir); return; }  // human 2026-12-08
+    if (item == kItDpsTimer) { DpsTimerStep(dir); return; }  // human 2026-12-10
+    if (item == kItCc) { CcToggle(dir); return; }  // human 2026-12-10
     if (BvChange(item, dir)) return;  // user #14320
     if (SubOpenChange(item, dir)) return;  // TASK #137249
     if (EwChange(item, dir)) return;  // extra-weapons branch
@@ -5480,6 +5515,8 @@ bool UiAct() {
     if (item == kItCantDie) { CantDieToggle(0); return false; }  // user #14150
     if (item == kItApInfo) { ApInfoToggle(0); return false; }  // human 2026-12-07
     if (item == kItDps) { DpsToggle(0); return false; }  // human 2026-12-08
+    if (item == kItDpsTimer) { DpsTimerStep(1); return false; }  // human 2026-12-10
+    if (item == kItCc) { CcToggle(0); return false; }  // human 2026-12-10
     if (BvAct(item)) return false;  // user #14320
     if (SubOpenChange(item, 0)) return false;  // TASK #137249: opens the page
     if (EwChange(item, 0)) return false;  // extra-weapons branch: A = on / off, set the picked weapon
@@ -5747,7 +5784,7 @@ const char* ItemGroup(int item) {
     if (p == uRematch) return item == kItLevelSync ? "Boss Match rules" : IsFightRule(item) ? "Death and loot (Training / Boss Matches)" : item == kItReturnHome ? "Leave" : item >= 0 && item < kItFight ? "Bosses you can fight again" : "More";
     if (p == uGate) return item == kItFightAgain ? "This fight" : item == kItPlayerOpen ? "Player" : IsFightRule(item) || item == kItFightOpts ? "Boss Match rules" : item == kItReturnHome || item == kItLeaveArena ? "Leave" : "Active bosses";
     if (p == uBossVitals) return IsSubOpenItem(item) ? "Boss settings (see each setting for mode)" : BvGroup(item);  // user #14320 / #22389, TASK #137249
-    if (p == uPlayer) return item == kItCantDie ? "Health" : item == kItApInfo ? "Info" : item == kItDps ? "DPS" : IsSubOpenItem(item) ? "Settings pages (A: open)" : nullptr;  // TASK #137249
+    if (p == uPlayer) return item == kItCantDie ? "Health" : item == kItApInfo ? "Info" : item == kItDps || item == kItDpsTimer ? "DPS" : item == kItCc ? "Training" : IsSubOpenItem(item) ? "Settings pages (A: open)" : nullptr;  // TASK #137249
     if (IsSubPage(p)) return item == kItScoresOpen ? "Your results" : SubPageGroup(p, item);  // TASK #137249
     if (p == uScores || p == uScoreBoss) return ScoresGroup(p, item);  // human 2026-11-26
     if (p == uTools) return IsBossOpenItem(item) ? "Active bosses (Training / Boss Matches)" : item == kItSumAnother ? "Add a boss" : item == kItStanceTimer || item == kItDespawnAll ? "All bosses" : item == kItReturnHome ? "Leave" : nullptr;
@@ -6059,6 +6096,15 @@ int UiFill(UiRow* rows, int cap, char* footer, size_t nf) {
             const int v = DpsGet();
             add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s DPS meter: %s   A / Left / Right", mk, v < 0 ? "?" : v ? "ON" : "OFF");
         }
+        else if (it[i] == kItDpsTimer) {  // human 2026-12-10
+            const int v = DpsTimerGet();
+            char b[16]; snprintf(b, sizeof b, "%d s", v);
+            add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s DPS timer: %s   A / Left / Right", mk, v < 0 ? "?" : v ? b : "OFF");
+        }
+        else if (it[i] == kItCc) {  // human 2026-12-10
+            const int v = CcGet();
+            add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s Crouch cancel: %s   A / Left / Right", mk, v < 0 ? "?" : v ? "ON" : "OFF");
+        }
         else if (it[i] == kItResetPos) add(sel ? cWhite : cGray, sel, "%s Reset boss position   press A", mk);  // user #13787
         else if (it[i] == kItShowTw) {  // user #13786
             int tw = 0;
@@ -6204,6 +6250,10 @@ int UiFill(UiRow* rows, int cap, char* footer, size_t nf) {
             snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON: a panel on the right of the screen shows Arts Proficiency live: the current chain's time, the longest and total AP time this boss run (a death or leaving resets them) and the hidden AP level (1-6). OFF by default. Saved.");
         } else if (item == kItDps) {  // human 2026-12-08
             snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON: a panel on the right of the screen shows your DPS (damage per second, your first hit to your last hit on an enemy or boss), KDPS (Ki damage per second), total damage and Ki damage, hits, biggest and last hit, and the last 5 s. A fight ends 15 s after your last hit. OFF by default. Saved.");
+        } else if (item == kItDpsTimer) {  // human 2026-12-10
+            snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "A fixed-length DPS test for the DPS meter: OFF, 10, 30, 60 or 120 s. Your first hit starts the timer; when it runs out, DPS and KDPS freeze over exactly that time. A new test starts on a hit 3 s later. OFF by default. Saved.");
+        } else if (item == kItCc) {  // human 2026-12-10
+            snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON: after you cancel a Summoning Seal throw with a crouch, a panel shows how many frames passed from the crouch to your next attack (fewer is better), with your best, average and last 5. OFF by default. Saved.");
         } else if (item == kItResetPos) {
             snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "A: puts the boss back where it first appeared in this Training session (summoned bosses: where they appeared), facing you.");
         } else if (item == kItRepNow) {  // user #13293
