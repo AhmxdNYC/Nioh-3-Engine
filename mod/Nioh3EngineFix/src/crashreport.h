@@ -53,6 +53,10 @@ void SetPerfText(size_t (*fn)(char* out, size_t cap, bool crashPath));
 // er = EXCEPTION_RECORD*. False when er is not a C++ throw. Exposed for crashreport_report_test.
 bool CxxExceptionText(const void* er, char* out, size_t cap);
 
+// GH #214: popup watcher test. hwnd = HWND. True (out = "title | first static text", UTF-8) only for a message box: a #32770
+// dialog with at least one Button and no child other than Static/Button. Folder/file pickers and other dialogs return false.
+bool PopupLine(void* hwnd, char* out, size_t cap);
+
 // Feeds the last-log-lines ring (called from the mod's Log()).
 void NoteLog(const char* line);
 

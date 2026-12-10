@@ -872,41 +872,63 @@ void __cdecl OnPurecall() {
 }
 
 // "Fatal error" popup path: the engine's fatal handler (18956D0) and the crash box sit in a MODAL dialog on the main thread, so
-// the process is alive and no exception reaches the filter. A watcher thread looks for a visible dialog window (#32770) of this
-// process once a second and writes one report per distinct dialog title, quoting the title and the static text.
+// the process is alive and no exception reaches the filter. A watcher thread looks for a visible message box of this process
+// once a second and writes one report per distinct dialog title, quoting the title and the static text (UTF-8).
+// GH #214: only a MESSAGE BOX counts (a #32770 whose children are all Static/Button: icon, text, buttons). Other #32770
+// dialogs in the game process - the shell "Select Folder" / file pickers another mod or overlay opens (Edit, ComboBoxEx32,
+// DirectUIHWND, SysTreeView32, ...) - are not errors; a Turkish "Klasor Sec" folder picker was uploaded as a crash.
+}  // namespace
+
+bool PopupLine(void* hwnd, char* out, size_t cap) {
+    HWND w = (HWND)hwnd;
+    if (!out || cap == 0) return false;
+    out[0] = 0;
+    wchar_t cls[64] = {};
+    GetClassNameW(w, cls, 64);
+    if (wcscmp(cls, L"#32770") != 0) return false;
+    wchar_t title[160] = {}, text[256] = {};
+    GetWindowTextW(w, title, 160);
+    int buttons = 0;
+    for (HWND ch = GetWindow(w, GW_CHILD); ch; ch = GetWindow(ch, GW_HWNDNEXT)) {
+        wchar_t cc[32] = {};
+        GetClassNameW(ch, cc, 32);
+        if (wcscmp(cc, L"Button") == 0) { ++buttons; continue; }
+        if (wcscmp(cc, L"Static") != 0) return false;  // not a message box (folder/file picker, property sheet, ...)
+        wchar_t t[200] = {};
+        GetWindowTextW(ch, t, 200);
+        if (t[0] && !text[0]) wcsncpy_s(text, t, _TRUNCATE);
+    }
+    if (buttons == 0) return false;
+    char t8[480] = {}, x8[768] = {};
+    WideCharToMultiByte(CP_UTF8, 0, title, -1, t8, (int)sizeof t8 - 1, nullptr, nullptr);
+    WideCharToMultiByte(CP_UTF8, 0, text, -1, x8, (int)sizeof x8 - 1, nullptr, nullptr);
+    snprintf(out, cap, "%s | %s", t8, x8);
+    return true;
+}
+
+namespace {
+
+struct PopupScan { char line[400]; };
 BOOL CALLBACK EnumWnd(HWND w, LPARAM lp) {
     DWORD pid = 0;
     GetWindowThreadProcessId(w, &pid);
     if (pid != GetCurrentProcessId() || !IsWindowVisible(w)) return TRUE;
-    wchar_t cls[64] = {};
-    GetClassNameW(w, cls, 64);
-    if (wcscmp(cls, L"#32770") != 0) return TRUE;
-    wchar_t title[160] = {}, text[256] = {};
-    GetWindowTextW(w, title, 160);
-    for (HWND ch = GetWindow(w, GW_CHILD); ch; ch = GetWindow(ch, GW_HWNDNEXT)) {
-        wchar_t cc[32] = {};
-        GetClassNameW(ch, cc, 32);
-        if (wcscmp(cc, L"Static") == 0) {
-            wchar_t t[200] = {};
-            GetWindowTextW(ch, t, 200);
-            if (t[0] && !text[0]) wcsncpy_s(text, t, _TRUNCATE);
-        }
-    }
-    snprintf((char*)lp, 400, "%ls | %ls", title, text);
-    return FALSE;
+    PopupScan* ps = (PopupScan*)lp;
+    return PopupLine(w, ps->line, sizeof ps->line) ? FALSE : TRUE;  // skip non-message-box dialogs, keep looking
 }
 
 DWORD WINAPI PopupWatcher(LPVOID) {
     char seen[400] = {};
     for (;;) {
         Sleep(1000);
-        char cur[400] = {};
-        EnumWindows(EnumWnd, (LPARAM)cur);
+        PopupScan ps = {};
+        EnumWindows(EnumWnd, (LPARAM)&ps);
+        const char* cur = ps.line;
         if (!cur[0] || strcmp(cur, seen) == 0) continue;
         strcpy_s(seen, cur);
         char why[480];
         snprintf(why, sizeof(why), "error popup shown: %s", cur);
-        for (char* p = why; *p; ++p) if (*p < 32) *p = ' ';
+        for (char* p = why; *p; ++p) if ((unsigned char)*p < 32) *p = ' ';  // control chars only; UTF-8 bytes stay (#214)
         CopyTrunc(g_fatalTitle, sizeof(g_fatalTitle), cur);
         SetState("last_popup", g_fatalTitle);
         Submit(why, nullptr, 8000);

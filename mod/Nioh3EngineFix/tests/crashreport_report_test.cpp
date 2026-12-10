@@ -46,6 +46,31 @@ int wmain(int argc, wchar_t** argv) {
         char t[128];
         CHECK(!crashreport::CxxExceptionText(&av, t, sizeof t));
     }
+    // GH #214: only a message box is an "error popup"; a folder picker (Edit/ComboBoxEx32/tree children) is not.
+    {
+        HWND mb = CreateWindowExW(0, L"#32770", L"Nioh 3", WS_POPUP, 0, 0, 200, 100, nullptr, nullptr, nullptr, nullptr);
+        CreateWindowExW(0, L"Static", L"", WS_CHILD, 0, 0, 10, 10, mb, nullptr, nullptr, nullptr);  // icon
+        CreateWindowExW(0, L"Static", L"Fatal error! [Code] 0xC0000005", WS_CHILD, 0, 0, 10, 10, mb, nullptr, nullptr, nullptr);
+        CreateWindowExW(0, L"Button", L"OK", WS_CHILD, 0, 0, 10, 10, mb, nullptr, nullptr, nullptr);
+        char line[400];
+        CHECK(crashreport::PopupLine(mb, line, sizeof line));
+        CHECK(strcmp(line, "Nioh 3 | Fatal error! [Code] 0xC0000005") == 0);
+        HWND fp = CreateWindowExW(0, L"#32770", L"Klas\u00f6r Se\u00e7", WS_POPUP, 0, 0, 200, 100, nullptr, nullptr, nullptr, nullptr);
+        CreateWindowExW(0, L"Static", L"Klas\u00f6r:", WS_CHILD, 0, 0, 10, 10, fp, nullptr, nullptr, nullptr);
+        CreateWindowExW(0, L"Edit", L"", WS_CHILD, 0, 0, 10, 10, fp, nullptr, nullptr, nullptr);
+        CreateWindowExW(0, L"Button", L"Klas\u00f6r Se\u00e7", WS_CHILD, 0, 0, 10, 10, fp, nullptr, nullptr, nullptr);
+        CHECK(!crashreport::PopupLine(fp, line, sizeof line));
+        HWND tr = CreateWindowExW(0, L"#32770", L"Hata", WS_POPUP, 0, 0, 200, 100, nullptr, nullptr, nullptr, nullptr);
+        CreateWindowExW(0, L"Static", L"\u00c7\u00f6kt\u00fc", WS_CHILD, 0, 0, 10, 10, tr, nullptr, nullptr, nullptr);
+        CreateWindowExW(0, L"Button", L"Tamam", WS_CHILD, 0, 0, 10, 10, tr, nullptr, nullptr, nullptr);
+        CHECK(crashreport::PopupLine(tr, line, sizeof line));
+        CHECK(strcmp(line, "Hata | \xC3\x87\xC3\xB6kt\xC3\xBC") == 0);  // UTF-8, not '?' or spaces
+        HWND nb = CreateWindowExW(0, L"#32770", L"x", WS_POPUP, 0, 0, 200, 100, nullptr, nullptr, nullptr, nullptr);
+        CreateWindowExW(0, L"Static", L"text only", WS_CHILD, 0, 0, 10, 10, nb, nullptr, nullptr, nullptr);
+        CHECK(!crashreport::PopupLine(nb, line, sizeof line));  // no button: not a message box
+        DestroyWindow(mb); DestroyWindow(fp); DestroyWindow(tr); DestroyWindow(nb);
+        printf("popup filter (#214): checked\n");
+    }
     crashreport::SetState("menu", "test");
     char path[600] = {};
     CHECK(crashreport::Snapshot(path, sizeof path));
