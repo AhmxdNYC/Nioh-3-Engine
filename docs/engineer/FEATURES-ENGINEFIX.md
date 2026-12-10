@@ -248,6 +248,7 @@ fault, and leaves every other fault to the normal crash report.
 | `AiChainGuard = 1` | Boss AI chain-row copy reading past the end of a list (`0x31074A`). | Vectored handler resumes at the loop exit, so the vector keeps the readable rows. | `aichainguard.cpp` |
 | `MotionGuard = 1` | Missing or freed animation data right after a level load (root-motion track lookup `0x48A164`; motion key walk `0xA0C2A`). | Handler returns the game's own "no data" result for that frame. | `motionguard.cpp`, `motionguard_bytes.h` |
 | `ResInfoGuard = 1` | Resource header whose sizes do not add up reaches a leftover breakpoint during load (`0x18CBDF7`). | Mismatch branch (`0x2E0384`) retargeted to the existing "header rejected" return. | `resinfoguard.cpp` |
+| `BannerGuard = 1` | Area-name banner closed by a pause (e.g. Steam overlay) as it starts reads area id 0 and crashes (`0x3A0130`, GitHub #213). | The banner text call (`0x3A291E`) skips the text build when the area is not in the area table, as every other caller of that lookup already does. | `bannerguard.cpp` |
 | `AssertGuard = 1` | Any failed game assert reaches the same leftover `int3` and closes the game. | Handler on that one breakpoint resumes after it and logs the game's message (`ASSERTGUARD:`). | `assertguard.cpp` |
 | `[Patches] PTS = 1` | Start-up race: the Present thread starts before its wake event exists (fatal error 1-2 s into boot). | A 7-byte load becomes a call to a stub that waits for the handle. | `ptstart.cpp` |
 | `FGC` | See section 2. | | |

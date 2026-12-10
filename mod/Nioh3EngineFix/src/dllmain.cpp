@@ -66,6 +66,7 @@
 #include "charhelp.h"
 #include "motionguard.h"
 #include "resinfoguard.h"
+#include "bannerguard.h"
 #include "assertguard.h"
 #include "holdkeygap.h"
 #include "inputlog.h"
@@ -4132,6 +4133,15 @@ DWORD WINAPI Worker(LPVOID) {
             rii.base = reinterpret_cast<uintptr_t>(g_base);
             rii.knownBuild = known;
             resinfoguard::Start(rii);
+        }
+        {  // BannerGuard (bannerguard.cpp, [General] BannerGuard = 1): an area-name banner closed by a pause while it starts
+           // (key reset to id 0) skips its text instead of reading a missing area record (GitHub #213; game-side)
+            bannerguard::StartInfo bgi;
+            bgi.log = &Log;
+            bgi.iniPath = iniPath.c_str();
+            bgi.base = reinterpret_cast<uintptr_t>(g_base);
+            bgi.knownBuild = known;
+            bannerguard::Start(bgi);
         }
         {  // AssertGuard (assertguard.cpp, [General] AssertGuard = 1): a game assert logs its message and continues past the
            // game's leftover debug break instead of closing (GitHub #153; the call sites' own recovery code runs)

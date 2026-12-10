@@ -18,6 +18,7 @@ inline constexpr Entry kEntries[] = {
     {"General", "GroupTimer120", "1"},
     {"General", "MotionGuard", "1"},
     {"General", "ResInfoGuard", "1"},
+    {"General", "BannerGuard", "1"},
     {"General", "AssertGuard", "1"},
     {"General", "HoldKeyGap", "3"},
     {"General", "ReBarNotice", "1"},

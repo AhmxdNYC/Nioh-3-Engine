@@ -960,6 +960,15 @@
    ]
   },
   {
+   "rva": "0x3A291E",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? C7 83 C0 03 00 00 01 00 00 00 4C 8D 9C 24 B0 00 00 00 49 8B 5B 30 49",
+   "offset": 0,
+   "used_in": [
+    "bannerguard.cpp"
+   ]
+  },
+  {
    "rva": "0x3AA368",
    "kind": "code",
    "pattern": "8B C1 44 8B C2 48 8B 0D ?? ?? ?? ?? 8B D0 48 81 C1 E0 04 00",
