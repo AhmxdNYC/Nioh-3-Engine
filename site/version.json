@@ -1,5 +1,5 @@
 {
-  "version": "1.8.92",
+  "version": "1.8.93",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "New DPS meter (Player page, off by default): DPS and Ki damage per second from your first hit to your last."
+  "notes": "Crouch cancel trainer (frames from crouch to your next attack) and a fixed-length DPS timer for the DPS meter."
 }

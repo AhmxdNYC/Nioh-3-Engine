@@ -43,6 +43,8 @@ bool ResetPageDefaults() {
         using S1 = int (*)(int);
         if (const auto ap = (S1)TrainingExport("Nioh3Training_ApInfoSet")) ap(0);  // human 2026-12-07: Arts Proficiency Info default OFF
         if (const auto dps = (S1)TrainingExport("Nioh3Training_DpsSet")) dps(0);  // human 2026-12-08: DPS meter default OFF
+        if (const auto dt = (S1)TrainingExport("Nioh3Training_DpsTimerSet")) dt(0);  // human 2026-12-10: DPS timer default OFF
+        if (const auto cc = (S1)TrainingExport("Nioh3Training_CcSet")) cc(0);  // human 2026-12-10: crouch cancel trainer default OFF
     }
     else if (page == uPlayerStats) {  // TASK #137249: the rows that were on Player
         const int ids[] = {PS_PLAYER_INF_KI,PS_PLAYER_INF_NIN,PS_PLAYER_INF_SOUL,PS_DMG_DEALT,PS_SOUL_DMG,PS_SOUL_DMG_TF,PS_KI_DEALT,PS_PLAYER_SPEED};

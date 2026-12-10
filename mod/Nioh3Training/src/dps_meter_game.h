@@ -23,6 +23,9 @@ static void DpsLoadIni(const char* ini) {
     g_cfg_dps_y = (int)GetPrivateProfileIntA("DpsMeter", "Y", 220, ini); if (g_cfg_dps_y < 0 || g_cfg_dps_y > 950) g_cfg_dps_y = 160;
     const int idle = (int)GetPrivateProfileIntA("DpsMeter", "IdleSec", 15, ini); g_cfg_dps_idle_ms = idle >= 1 && idle <= 600 ? idle * 1000 : DPS_IDLE_MS;
     const int win = (int)GetPrivateProfileIntA("DpsMeter", "WindowSec", 5, ini); g_cfg_dps_win_ms = win >= 1 && win <= 60 ? win * 1000 : DPS_WIN_MS;
+    const int tsec = (int)GetPrivateProfileIntA("DpsMeter", "TimerSec", 0, ini);  // human 2026-12-10 DPS timer (0 = off)
+    AcquireSRWLockExclusive(&g_dps_lock); DpsSetTimer(&g_dps, tsec > 0 && tsec <= 600 ? tsec * 1000 : 0); ReleaseSRWLockExclusive(&g_dps_lock);
+    Log("DPS METER: timer %d s (0 = off)", g_dps.timerMs / 1000);
     Log("DPS METER: [DpsMeter] On %d (panel at %d / %d of 1000), fight ends after %d s with no hit, rolling window %d s (read-only)",
         (int)g_dps_on, g_cfg_dps_x, g_cfg_dps_y, g_cfg_dps_idle_ms / 1000, g_cfg_dps_win_ms / 1000);
 }
@@ -84,6 +87,7 @@ static void DpsTick(void) {
     AcquireSRWLockExclusive(&g_dps_lock);
     if (dead && !wasDead) { if (DpsEnd(&g_dps)) why = "death"; }
     else if (hadPlayer && !hasPlayer) { if (DpsEnd(&g_dps)) why = "load / left the area"; }
+    else if (DpsTimerTick(&g_dps, g_dps_clock)) why = "timer ran out";  // human 2026-12-10 DPS timer
     else if (DpsIdle(&g_dps, g_dps_clock, g_cfg_dps_idle_ms)) why = "no hit for a while";
     ReleaseSRWLockExclusive(&g_dps_lock);
     wasDead = dead; hadPlayer = hasPlayer;
@@ -97,6 +101,20 @@ N3T_API int Nioh3Training_DpsSet(int on) {
     if (g_dps_ini[0]) WritePrivateProfileStringA("DpsMeter", "On", on ? "1" : "0", g_dps_ini);
     Log("DPS METER: %s (mod menu)", on ? "on" : "off");
     return (int)g_dps_on;
+}
+// human 2026-12-10 DPS timer: seconds of a fixed-length DPS test (0 = off). Menu Player > "DPS timer" cycles Off / 10 / 30 / 60 / 120 s.
+N3T_API int Nioh3Training_DpsTimerGet(void) { return g_dps.timerMs / 1000; }
+N3T_API int Nioh3Training_DpsTimerSet(int sec) {
+    if (sec < 0 || sec > 600) sec = 0;
+    AcquireSRWLockExclusive(&g_dps_lock);
+    DpsSetTimer(&g_dps, sec * 1000);
+    DpsEnd(&g_dps); g_dps.timedDone = 0;  // a running fight / test ends; the next hit starts with the new setting
+    ReleaseSRWLockExclusive(&g_dps_lock);
+    char b[16]; snprintf(b, sizeof b, "%d", sec);
+    if (g_dps_ini[0]) WritePrivateProfileStringA("DpsMeter", "TimerSec", b, g_dps_ini);
+    InterlockedIncrement(&g_dps_ver);
+    Log("DPS METER: timer %d s (mod menu)", sec);
+    return sec;
 }
 #define DPS_KEY RGB(255, 0, 255)
 static int g_dps_W, g_dps_H;
