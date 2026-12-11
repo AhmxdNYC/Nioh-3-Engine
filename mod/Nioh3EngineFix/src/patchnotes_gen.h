@@ -3,8 +3,8 @@
 #pragma once
 #include "patchnotes.h"
 namespace patchnotes {
-inline const char* const kB22[] = {"Fixed: a crash after changing VSync or Frame Generation when the game failed to reset the display"};
-inline const Report kR22[] = {{"#215", 0, "Crash: Nioh3.exe+0x2526d1 0xC0000005 EngineFix 1.8.93", "Fixed: a crash after changing VSync or Frame Generation when the game failed to reset the display"}, {"#216", 0, "Crash: Nioh3.exe+0x4a5335 0xC0000005 EngineFix 1.8.93", "Fixed: a crash after changing VSync or Frame Generation when the game failed to reset the display"}};
+inline const char* const kB22[] = {"Fixed: a crash, and the FPS overlay disappearing, after changing Frame Generation or VSync (also with screen recorders like Medal)"};
+inline const Report kR22[] = {{"#215", 0, "Crash: Nioh3.exe+0x2526d1 0xC0000005 EngineFix 1.8.93", "Fixed: a crash, and the FPS overlay disappearing, after changing Frame Generation or VSync (also with screen recorders like Medal)"}, {"#216", 0, "Crash: Nioh3.exe+0x4a5335 0xC0000005 EngineFix 1.8.93", "Fixed: a crash, and the FPS overlay disappearing, after changing Frame Generation or VSync (also with screen recorders like Medal)"}};
 inline const char* const kB21[] = {"Fixed: a crash when you paused while an area name banner was on screen", "Crash reports: only a real error box counts as a crash pop-up, so other windows (like a folder picker) are no longer reported"};
 inline const Report kR21[] = {{"#213", 0, "Crash: Nioh3.exe+0x3a0130 0xC0000005 EngineFix 1.8.90", "Fixed: a crash when you paused while an area name banner was on screen"}, {"#214", 0, "Crash: error popup shown (EngineFix 1.8.91)", "Crash reports: only a real error box counts as a crash pop-up"}};
 inline const char* const kB20[] = {"Repeat last 2 / 3 moves (Fight normally): the next move starts at the boss's own chain point, no early cancel; the gap after the cycle is the pause you set", "Level Sync: switching it in a fight applies at once (no reload)", "Boss keyboard shortcuts now need Shift (Shift + 1 ... Shift + 0): the game uses keys 2 and 4 for soul cores ([Practice] BossHotkeysShift = 0 for the plain keys)"};
