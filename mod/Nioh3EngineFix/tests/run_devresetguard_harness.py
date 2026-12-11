@@ -14,13 +14,11 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO = ROOT.parent.parent
-DUMP = sys.argv[1] if len(sys.argv) > 1 else r"C:\Users\Ahmad Hamza\nioh3-engine\re\Nioh3.dump.exe"
+DUMP = sys.argv[1] if len(sys.argv) > 1 else str(REPO / "re" / "Nioh3.dump.exe")
 OUT = ROOT / "build" / "devresetguardtest"
 OUT.mkdir(parents=True, exist_ok=True)
 
 setup = pathlib.Path(os.environ.get("N3_MSVC_SETUP", str(REPO / "tools" / "msvc" / "setup_x64.bat")))
-if not setup.exists():
-    setup = pathlib.Path(r"C:/Users/Ahmad Hamza/nioh3-engine/tools/msvc/setup_x64.bat")
 pre = ('call "%s" >nul && ' % setup) if setup.exists() else ""
 cmd = pre + (
     'ml64 /nologo /c /W3 /Fo"{o}\\devresetguard_caves.obj" "{s}\\devresetguard.asm" && '
