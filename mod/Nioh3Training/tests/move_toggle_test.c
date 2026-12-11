@@ -513,6 +513,25 @@ int main(void) {
         Nioh3Training_SetRepeatLast(16102u, 0); MvGapPut(16102u, 0);
         puts("PASS: Last 2 hands A into B at the boss's own recovery pick, delay only after the cycle (#122170)");
     }
+    // human 2026-12-10 (Takeda 0x4E41, own chain 2765 ms): with a chain point learned from the boss's own fight, an earlier (reactive) pick
+    // does not cut A; the pick at / after the learned point hands over. A repeat-time pick never changes the learned point.
+    {
+        g_tr.practice = 1; g_tr.active = g_bm.active = 1; g_bm.id = 7; g_bm.actor = 0; g_tr.chr = 16102u;
+        Nioh3Training_SetMoveRepeat(16102u, 0, 0); memset(g_ml, 0, sizeof g_ml); memset(g_hand, 0, sizeof g_hand); MvGapPut(16102u, 1000);
+        fake_now = 700000;
+        const uint32_t seen[] = {2, 0x4E64, 0x4E68, 2};  // the boss chains 4E64 straight into 4E68 1641 ms in: learned
+        const DWORD dt[] = {20, 20, 1641, 20};
+        for (unsigned k = 0; k < sizeof seen / sizeof seen[0]; ++k) { cur_act = seen[k]; fake_now += dt[k]; MvLastTick(); }
+        assert(MvHandGet(16102u, 0x4E64) == 1641);
+        assert(Nioh3Training_SetRepeatLast(16102u, 2) == 2);
+        cur_act = 2; fake_now += 50; Pick(0x4E30); assert(h_mvsel(0x3000, 0) == 0x4E64);
+        cur_act = 0x4E64; fake_now += 20; Pick(0x4E6C); assert(h_mvsel(0x3000, 0) == MV_KEEP);   // start-of-move pick
+        fake_now += 668; Pick(0x4E4E); assert(h_mvsel(0x3000, 0) == MV_KEEP);                    // reactive pick 668 ms in: A plays on
+        assert(MvHandGet(16102u, 0x4E64) == 1641);                                                // not learned from the repeat
+        fake_now += 973; Pick(0x4E4E); assert(h_mvsel(0x3000, 0) == 0x4E68);                     // at the learned 1641 ms: B now
+        Nioh3Training_SetRepeatLast(16102u, 0); MvGapPut(16102u, 0);
+        puts("PASS: a learned chain point holds A until then; repeat picks are not learned (Takeda 0x4E41)");
+    }
     // human #122193: Pause mode keeps the old A -> idle -> B; the chain point is learned from the boss's own fights for Stand still
     {
         g_tr.practice = 1; g_tr.active = g_bm.active = 1; g_bm.id = 7; g_bm.actor = 0; g_tr.chr = 16102u;

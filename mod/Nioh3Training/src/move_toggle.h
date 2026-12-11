@@ -80,6 +80,10 @@ static volatile int g_cfg_rep_gap = 1000;
 // human #122193: 'Between moves' for Repeat last 2 / 3: 1 = Flow (the next captured move starts where the boss chains attacks itself,
 // #122170), 0 = Pause (each move plays out to idle first, the old behaviour). Global, [Training] RepeatFlow, default 1.
 static volatile int g_cfg_rep_flow = 1;
+// human 2026-12-10 [Debug] RepeatProbe 1 (default 0, log only): REPPROBE lines for every boss with a repeat on: each action change with how long
+// the previous action ran, idle time between moves, every AI pick and what the repeat made of it, and why Stand still Flow did not hand over.
+static int g_cfg_rp; static volatile LONG g_rp_lines;
+static int RpOk(void) { return g_cfg_rp && InterlockedIncrement(&g_rp_lines) <= 20000; }
 // human #122193: Stand still has the AI off, so no AI pick marks the hand-over point. Learned instead, per boss character and attack: how
 // long the attack ran before the boss itself went straight into another attack (no rest / step / reaction between). Fed by the move
 // recorder (MlNote, the boss's own fights) and by Fight-normally hand-overs (MvRepeatPick). The drill forces the next member at that time.
@@ -195,6 +199,8 @@ static int MvSeqIndex(int i, uint32_t act) { for (int k = 0; k < g_rep_nchain[i]
 #define SEQ_CONFIRM_MS 100
 #define SEQ_START_MS 1500
 static int g_rep_kmax[MV_REP_MAX];                  // highest chain part seen playing this round (-1 none)
+// human 2026-12-10 Fight normally Flow: the AI state that last received a cycle member, and when / which member was first read playing
+static uint64_t g_rep_fst[MV_REP_MAX]; static DWORD g_rep_ft0[MV_REP_MAX]; static uint32_t g_rep_fid[MV_REP_MAX];
 static DWORD g_rep_seen[MV_REP_MAX];                // phase 1: first read of the head (0 = not read yet); single move: the move was read playing
 static volatile LONG g_rep_subs;                    // log cap for follow-up pick decisions
 // user #14702 / #14710 / #14712 (live 00:37-00:38, Yoritomo 0x4E78 > 0x4E7A, repeats 39-42): the select hook is also the game's own 'next
@@ -435,11 +441,17 @@ static uint32_t MvRepeatPick(uint64_t st, uint32_t id) {
         // recovery (live 00:43:49 0x4E4E / 0x4E7B / 0x4E5C during 0x4E64 at 1641-1719 ms, then idle 0x2 at 1750): that pick is where the game
         // itself hands one attack into the next, so the next captured move takes it (fluid A -> B like the boss's own combo). Picks in A's
         // first MV_HAND_MIN_MS are the start-of-move decision (live '0 ms after the start'), not a hand-over; those still wait (MV_KEEP).
-        const int hand = g_cfg_rep_flow && chain91 && !MvContinues(chr, curp, id) && now - g_rep_seen[i] >= MV_HAND_MIN_MS
+        // human 2026-12-10 (RepeatProbe, Takeda 0x4E41): a reactive AI pick 688 ms in cut the move and was learned as its chain point (the
+        // boss's own chain is 2765 ms), so every later cycle cancelled there. A pick now hands over only once the move has reached the chain
+        // point learned from the boss's OWN fights (MlNote); a move with no learned point keeps the #122170 rule (its recovery pick hands over).
+        // Repeat-time picks are no longer learned.
+        const DWORD learned = MvHandGet(chr, rep);
+        const int hand = g_cfg_rep_flow && chain91 && !MvContinues(chr, curp, id) && now - g_rep_seen[i] >= MV_HAND_MIN_MS && (!learned || now - g_rep_seen[i] + 17 >= learned)
             && !MvLastUnsafe(chr, id) && !N3MoveUnsafe(chr, curp) && !N3MoveProtected(curp);
+        if (g_cfg_rep_flow && chain91 && !hand && !MvContinues(chr, curp, id) && RpOk())
+            Log("REPPROBE chr %u AI pick 0x%X during 0x%X %lu ms in: no hand-over (%s %lu ms)", chr, id, curp, now - g_rep_seen[i], now - g_rep_seen[i] < MV_HAND_MIN_MS ? "start-of-move pick" : "before the learned chain point", learned);
         if (hand && InterlockedIncrement(&g_rep_subs) <= 400)
-            Log("REPEAT chr %u cycle: game pick 0x%X during 0x%X %lu ms in = hand-over point, next captured move starts now (#122170)", chr, id, curp, now - g_rep_seen[i]);
-        if (hand) MvHandPut(chr, rep, now - g_rep_seen[i]);
+            Log("REPEAT chr %u cycle: game pick 0x%X during 0x%X %lu ms in = hand-over point (learned %lu ms), next captured move starts now (#122170)", chr, id, curp, now - g_rep_seen[i], learned);
         if (chain91 && (hand || MvContinues(chr, curp, id))) { g_rep_end[i] = now ? now : 1; MvRoundReset(i); chain_now = 1; }
         else if (g_rep_seen[i] && attack && now - g_rep_last[i] < 30000 && (gap > 0 || !MvRest(chr, id)))
             return MvFollow(i, chr, act, id, now);
@@ -479,7 +491,13 @@ static int MvRepAllows(uint32_t chr, uint32_t id) {
 static uint32_t h_mvsel(uint64_t st, uint64_t tr) {
     uint32_t raw = o_mvsel(st, tr);
     uint32_t rep = MvRepeatPick(st, raw);
-    if (rep) return rep;
+    if (g_cfg_rp && raw != 0xFFFF && raw != 0xFFFFFFFFu) {  // human 2026-12-10 RepeatProbe: every AI pick of a repeated boss
+        const uint32_t pc = MvBossChr(st); const int pi = MvRepFind(pc);
+        if (pi >= 0 && g_rep_id[pi] && RpOk()) Log("REPPROBE chr %u AI pick 0x%X during 0x%X -> %s 0x%X | member 0x%X li %d/%d gap %d seen %lu ms end %lu ms",
+            pc, raw, ActIdOf(st), rep ? "repeat gives" : "native", rep ? rep : raw, (uint32_t)g_rep_id[pi], g_rep_li[pi], g_rep_nlist[pi], MvGapEff(pi, pc),
+            g_rep_seen[pi] ? GetTickCount() - g_rep_seen[pi] : 0UL, g_rep_end[pi] ? GetTickCount() - g_rep_end[pi] : 0UL);
+    }
+    if (rep) { const int k = MvRepFind(MvBossChr(st)); if (k >= 0) g_rep_fst[k] = st; return rep; }  // human 2026-12-10: MvFlowTick follows this state
     uint32_t id = IhSelect(st, raw);
     uint32_t chr = MvBossChr(st);
     if (!chr || !MvBlocked(chr, id)) return id;
@@ -745,11 +763,26 @@ N3T_API int Nioh3Training_SetRepeatFlow(int on, int persist) {
 }
 // human #122193: Stand still Flow: ms into the running member at which the drill starts the next one (0 = wait for idle as before). Only
 // inside a Last 2 / 3 cycle (no gap before the next member), only while an attack (not a reaction / rest) runs, only once learned.
-static DWORD MvHandFlow(uint32_t chr, uint32_t id, uint32_t cur) {
+static DWORD MvHandFlowWhy(uint32_t chr, uint32_t id, uint32_t cur, const char** why) {
     const int i = MvRepFind(chr);
-    if (!g_cfg_rep_flow || i < 0 || !MvRepLive(i) || g_rep_nlist[i] < 2 || g_rep_lastn[i] < 2 || MvGapEff(i, chr) != 0) return 0;
-    if (!MvRepAtk(i, chr, cur) || N3MoveUnsafe(chr, cur) || N3MoveProtected(cur)) return 0;
-    return MvHandGet(chr, id);
+    if (!g_cfg_rep_flow) { *why = "Between moves = Pause"; return 0; }
+    if (i < 0 || !MvRepLive(i)) { *why = "no live repeat"; return 0; }
+    if (g_rep_nlist[i] < 2 || g_rep_lastn[i] < 2) { *why = "not a Repeat last 2 / 3 cycle"; return 0; }
+    if (MvGapEff(i, chr) != 0) { *why = "last member of the cycle (the gap comes next)"; return 0; }
+    if (!MvRepAtk(i, chr, cur)) { *why = "current action is not an attack"; return 0; }
+    if (N3MoveUnsafe(chr, cur) || N3MoveProtected(cur)) { *why = "current action unsafe / protected"; return 0; }
+    const DWORD ms = MvHandGet(chr, id);
+    *why = ms ? "learned" : "no chain point learned for this move yet";
+    return ms;
+}
+static DWORD MvHandFlow(uint32_t chr, uint32_t id, uint32_t cur) {
+    const char* why = ""; const DWORD ms = MvHandFlowWhy(chr, id, cur, &why);
+    if (g_cfg_rp) {  // log once per (move, current action, reason)
+        static uint32_t lid, lcur; static const char* lwhy;
+        if ((id != lid || cur != lcur || why != lwhy) && RpOk()) Log("REPPROBE chr %u flow check: member 0x%X during 0x%X -> %lu ms (%s)", chr, id, cur, ms, why);
+        lid = id; lcur = cur; lwhy = why;
+    }
+    return ms;
 }
 N3T_API int Nioh3Training_SetRepeatGap(int ms, int persist) {
     if (ms < 0) ms = 0; if (ms > MV_REP_GAP_MAX) ms = MV_REP_GAP_MAX;
@@ -779,11 +812,47 @@ N3T_API int Nioh3Training_SetRepeatGapChr(uint32_t chr, int ms, int persist) {
 // bridge 12958: game thread (pump). The native idle the boss gets during the gap runs ~6 s before the AI picks again (live 19:35: 1000 ms set,
 // 6.0 s measured), so when the gap has passed and the boss is still in idle 0x2 the repeated move is started with SetActionID's forced
 // transition 66C4A8(ctrl, id, 0, 0.0) (the KiBreakActFix path).
+// human 2026-12-10 (RepeatProbe: Takeda Last 2 in Fight normally, 0x4E41 ran 4703 ms to its end before 0x4E44, the boss's own chain is at 2765 ms):
+// in Fight normally the hand-over (#122170) needs an AI pick inside the move's recovery, and Takeda's AI makes none until the move has
+// ended, so the whole recovery plays as a pause. With Between moves = Flow, inside a Last 2 / 3 cycle (no gap before the next member) the
+// next member now starts at the learned chain point (MvHandGet, the same HANDOVER times the Stand still drill uses), counted from the
+// first frame the member is read playing. The gap after the last member is unchanged. Not in Stand still (the drill does it there).
+static void MvFlowTick(int i, DWORD now) {
+    const uint32_t chr = (uint32_t)g_rep_chr[i], rep = (uint32_t)g_rep_id[i]; const uint64_t st = g_rep_fst[i];
+    if (!chr || !rep || !st || g_rep_seq[i] || !g_cfg_rep_flow || g_rep_lastn[i] < 2 || g_rep_nlist[i] < 2 || MvRepStanding(chr)) { g_rep_ft0[i] = 0; return; }
+    if (MvBossChr(st) != chr) { g_rep_fst[i] = 0; g_rep_ft0[i] = 0; return; }
+    const uint32_t cur = ActIdOf(st);
+    if (g_rep_fid[i] != rep) { g_rep_fid[i] = rep; g_rep_ft0[i] = 0; }
+    if (cur == rep && !g_rep_ft0[i]) g_rep_ft0[i] = now ? now : 1;
+    if (!g_rep_ft0[i]) return;  // not playing yet
+    if (MvGapEff(i, chr) != 0) {  // the last member: when it is back at rest the round ends NOW, so the gap is the pause (was: ~6 s until the AI's next pick)
+        if ((cur == 2 || MvRest(chr, cur)) && !g_rep_end[i]) {
+            g_rep_end[i] = now ? now : 1; g_rep_st[i] = st; MvRoundReset(i); g_rep_ft0[i] = 0;
+            if (RpOk()) Log("REPPROBE chr %u cycle end: 0x%X back at rest (0x%X), gap %d ms starts now", chr, rep, cur, MvGapEff(i, chr));
+        }
+        return;
+    }
+    const DWORD hm = MvHandGet(chr, rep), ran = now - g_rep_ft0[i];
+    if (!hm || ran < hm) return;
+    g_rep_ft0[i] = 0;  // one decision per member
+    const uint32_t nx = g_rep_list[i][g_rep_li[i] % g_rep_nlist[i]];
+    const char* why = cur == 0xFFFFFFFFu || cur == 2 || MvRest(chr, cur) ? "already back at rest" : !MvRepAtk(i, chr, cur) ? "not in an attack (reaction / step)"
+                    : N3MoveUnsafe(chr, cur) || N3MoveProtected(cur) ? "current action unsafe / protected" : MvLastUnsafe(chr, nx) ? "next member unsafe" : MvChasing(st) ? "chasing" : 0;
+    if (why) { if (RpOk()) Log("REPPROBE chr %u flow (Fight normally): no hand-over from 0x%X at %lu ms (learned %lu): %s, action 0x%X", chr, rep, ran, hm, why, cur); return; }
+    MV_PREFORCE(st);
+    const uint32_t id = MvRepNext(i);
+    int ok = 1;
+    __try { MV_FORCE(st, id); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; }
+    g_rep_last[i] = now ? now : 1; g_rep_end[i] = 0; MvRoundReset(i);
+    LONG n = InterlockedIncrement(&g_rep_count[i]);
+    if (n <= 500) Log("REPEAT chr %u flow: 0x%X -> 0x%X %lu ms in (the boss's own chain point, Fight normally)%s, action now 0x%X", chr, rep, id, ran, ok ? "" : " FAULTED", ActIdOf(st));
+}
 static __attribute__((noinline)) void MvRepTick(void) {
     __try { MvLastTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // human #68578 recorder (read only)
     DWORD now = GetTickCount();
     for (int i = 0; i < MV_REP_MAX; ++i) {
         if (!MvRepLive(i)) continue;  // Boss Match: only a repeat armed during the match (#59523)
+        __try { MvFlowTick(i, now); } __except (EXCEPTION_EXECUTE_HANDLER) { g_rep_fst[i] = 0; }  // human 2026-12-10 Fight normally Flow
         uint32_t chr = (uint32_t)g_rep_chr[i], rep = (uint32_t)g_rep_id[i]; uint64_t st = g_rep_st[i];
         if (chr && rep && st && g_rep_seq[i]) {  // user #14423: sequence mode follows the real action every frame
             if (MvBossChr(st) != chr) { g_rep_st[i] = 0; g_rep_phase[i] = 0; continue; }

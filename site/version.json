@@ -1,5 +1,5 @@
 {
-  "version": "1.8.93",
+  "version": "1.8.94",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "Crouch cancel trainer (frames from crouch to your next attack) and a fixed-length DPS timer for the DPS meter."
+  "notes": "Boss Repeat last 2/3 flows into the next move, Level Sync switches live in a fight, boss keyboard shortcuts need Shift."
 }
