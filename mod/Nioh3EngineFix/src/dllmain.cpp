@@ -209,7 +209,7 @@ BOOL WINAPI hookPeek(LPMSG msg, HWND wnd, UINT fmin, UINT fmax, UINT remove);
 int L1Wait(uint64_t now, uint64_t last, uint64_t ticksPerFrame, uint64_t freq);
 void fgWait(int64_t target);
 void caveWakeGate();
-extern uint32_t wk_enable, wk_skipped, wk_kept;
+extern uint32_t wk_enable, wk_skipped, wk_kept, wk_rescued;  // wkgate.asm; wk_rescued = #183411 head re-check keeps
 // experimental CPU-power caves (caves.asm, second half)
 void caveGallop();
 void cavePP();
@@ -3663,9 +3663,13 @@ DWORD WINAPI Worker(LPVOID) {
                     s_pHits = hits;
                 }
                 Snap n = take();
-                Log("stats/s: W3 waits %ld (%s), L1 timer sleeps %ld, F1 timer sleeps %ld, WK wakes kept %u / skipped %u",
+                static uint32_t s_pRescued = 0;  // #183411: lost wakes the list-head re-check kept (count per 30 s, not /s)
+                const uint32_t rescued = wk_rescued;
+                Log("stats/s: W3 waits %ld (%s), L1 timer sleeps %ld, F1 timer sleeps %ld, WK wakes kept %u / skipped %u "
+                    "(head re-check kept %u in 30 s)",
                     (n.w3 - p.w3) / 30, g_w3UseSleep ? "Sleep" : "MsgWait", (n.l1 - p.l1) / 30, (n.fg - p.fg) / 30,
-                    (n.kk - p.kk) / 30, (n.ks - p.ks) / 30);
+                    (n.kk - p.kk) / 30, (n.ks - p.ks) / 30, rescued - s_pRescued);
+                s_pRescued = rescued;
                 const LONG w6n = n.w6w - p.w6w;
                 const double w6us = w6n > 0 ? (double)(n.w6t - p.w6t) * 1e6 / (double)f.QuadPart / w6n : 0.0;
                 const uint64_t fh = n.fh - p.fh, fm = n.fm - p.fm;

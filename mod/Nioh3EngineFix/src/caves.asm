@@ -26,7 +26,6 @@ PUBLIC caveFps, caveScale, caveLim, caveTier, caveMenu, caveL1
 PUBLIC vrr_minNs, vrr_maxNs, vrr_pNear, vrr_getDelta60, l1_callee
 PUBLIC vrr_enable, vrr_tier, vrr_capCur, vrr_arm, vrr_cap, vrr_fpsOut, vrr_scale, vrr_last
 PUBLIC vrr_floorNs, vrr_floorHoldNs, vrr_floorProbeNs, vrr_floorOn, vrr_floorEnters
-PUBLIC caveWakeGate, wk_enable, wk_skipped, wk_kept
 PUBLIC tg_cap
 PUBLIC caveGov, gov_fix, gov_getFps, gov_obj, gov_fps
 PUBLIC caveHold, vrr_hold60
@@ -444,84 +443,7 @@ lOrig:
     jmp     qword ptr [l1_callee]
 caveL1 ENDP
 
-; ---- WK: job-system wake gate (notes\job-system.md 2a). Site 40A4C `mov rcx,[r15+440h]` (7 B) -> call + nop2.
-; Skips the SetEvent of the "wake one more worker" step when no queue of this pool holds work (the woken worker
-; would find nothing). Skip path = the stock "no sleeper found" path: resumes at 40B10 with r8 = 0.
-; Keep path executes the displaced instruction. Preserves every register and the flags.
-.data
-ALIGN 4
-wk_enable  DD 0
-wk_skipped DD 0
-wk_kept    DD 0
-.code
-caveWakeGate PROC
-    pushfq
-    push    rax
-    push    rdx
-    push    r8
-    push    r9
-    ; WS (1.3.0): split the wake checks by the caller of JobWorkerPoll 40800. Its frame is 8 pushes + 68h, so its
-    ; return address is at site rsp + 0A8h = [rsp + 0D8h] here (call 8 + pushfq + 4 pushes = 30h).
-    cmp     dword ptr [ws_enable], 0
-    je      wsNoSplit
-    mov     rax, qword ptr [rsp+0D8h]
-    mov     edx, 3
-    cmp     rax, qword ptr [ws_ret]
-    jne     @F
-    xor     edx, edx
-@@:
-    cmp     rax, qword ptr [ws_ret+8]
-    jne     @F
-    mov     edx, 1
-@@:
-    cmp     rax, qword ptr [ws_ret+10h]
-    jne     @F
-    mov     edx, 2
-@@:
-    shl     edx, 6
-    lea     rax, ws_chk
-    lock inc qword ptr [rax+rdx]
-wsNoSplit:
-    cmp     dword ptr [wk_enable], 0
-    je      wkKeep
-    mov     rax, [r15+440h]
-    mov     r8d, dword ptr [rax+28h]
-    mov     rax, [rax+10h]
-    test    r8d, r8d
-    jle     wkKeepC
-wkScan:
-    mov     rdx, [rax+448h]
-    test    rdx, rdx
-    je      wkNext
-    mov     r9d, dword ptr [rdx]
-    or      r9d, dword ptr [rdx+4]
-    or      r9d, dword ptr [rdx+8]
-    or      r9d, dword ptr [rdx+0Ch]
-    jne     wkKeepC
-wkNext:
-    add     rax, 458h
-    dec     r8d
-    jne     wkScan
-    lock inc dword ptr [wk_skipped]
-    add     qword ptr [rsp+28h], 0BFh          ; return 40A51 -> 40B10
-    mov     qword ptr [rsp+8], 0               ; saved r8 := 0 (its value on the stock path)
-    pop     r9
-    pop     r8
-    pop     rdx
-    pop     rax
-    popfq
-    ret
-wkKeepC:
-    lock inc dword ptr [wk_kept]
-wkKeep:
-    pop     r9
-    pop     r8
-    pop     rdx
-    pop     rax
-    popfq
-    mov     rcx, [r15+440h]
-    ret
-caveWakeGate ENDP
+; ---- WK: job-system wake gate moved to wkgate.asm (#183411, so tests/wkgate_harness can link it alone).
 
 ; =================================================================================================================
 ; EXPERIMENTAL CPU-power caves (ini default 0). 1:1 ports of the Iced caves in the live scripts named per cave; the
