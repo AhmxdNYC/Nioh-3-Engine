@@ -72,6 +72,8 @@ bool InstallPump(void (*tick)(), const char** why);
 // retarget an E8 call site (kind "call") to fn (same signature); *orig = the callee it had
 bool InstallCallRetarget(const char* site, void* fn, void** orig, const char** why);
 bool InstallCallRetargetAt(uint8_t* p, const char* site, void* fn, void** orig, const char** why);
+// GH #203: the character component's timed-lerp list can hold a non-node. Skip that call and empty the list.
+bool InstallLerpNodeGuard(const char** why);
 #if BR_SOULCORE
 // E8 call site: while *cell != 0 the call returns *cell (one shot: cell cleared, ++*hits) instead of calling the callee
 bool InstallCallKeyOverride(uint8_t* p, const char* site, volatile uint64_t* cell, volatile LONG* hits, const char** why);

@@ -852,6 +852,118 @@ int main(int argc, char** argv) {
         CHECK(rr == 77 && g_ticks == 1, "pump: tick first, then the original callee (rax intact)");
         ((int (*)())caller)();
         CHECK(g_ticks == 2, "pump ticks every call");
+
+        // GH #203: timed-lerp node guard. A real node reaches TimedLerpAdvance; an unaligned or
+        // unreadable one does not, and the sentinel becomes an empty list.
+        // Result slots sit in this page. A RIP-relative store cannot reach a static in the exe:
+        // this page is its own VirtualAlloc and is often more than 2GB away.
+        uint8_t* slot = code + 0xC00;  // qword rax, float dt, int calls
+        memset(slot, 0, 16);
+        uint8_t* orig = code + 0x900;
+        const uint8_t addss[] = {0xF3, 0x0F, 0x58, 0x49, 0x0C};
+        memcpy(orig, addss, sizeof(addss));
+        orig[5] = 0x48;
+        orig[6] = 0x89;
+        orig[7] = 0x05;
+        const int32_t dRax = (int32_t)(slot - (orig + 12));
+        memcpy(orig + 8, &dRax, 4);
+        orig[12] = 0xF3;
+        orig[13] = 0x0F;
+        orig[14] = 0x11;
+        orig[15] = 0x0D;
+        const int32_t dDt = (int32_t)((slot + 8) - (orig + 20));
+        memcpy(orig + 16, &dDt, 4);
+        orig[20] = 0xFF;
+        orig[21] = 0x05;
+        const int32_t dN = (int32_t)((slot + 12) - (orig + 26));
+        memcpy(orig + 22, &dN, 4);
+        orig[26] = 0xC3;
+        static const uint8_t lerpPre[] = {
+            0x48, 0x8B, 0x81, 0x58, 0x04, 0x00, 0x00, 0x48, 0x8B, 0x00, 0x48, 0x3B, 0x83, 0x58, 0x04, 0x00, 0x00, 0x75, 0x10,
+            0x0F, 0x28, 0x74, 0x24, 0x30, 0x0F, 0x28, 0x7C, 0x24, 0x20, 0x48, 0x83, 0xC4, 0x40, 0x5B, 0xC3, 0x48, 0x8D, 0x48,
+            0x14, 0x0F, 0x28, 0xCF, 0xE8};
+        uint8_t* site = code + 0xA00;
+        memcpy(site, lerpPre, sizeof(lerpPre));
+        const int32_t toOrig = (int32_t)(orig - (site + sizeof(lerpPre) + 4));
+        memcpy(site + sizeof(lerpPre), &toOrig, 4);
+        CHECK(addon::InstallLerpNodeGuard(&why), why ? why : "lerp guard");
+        int32_t hooked = 0;
+        memcpy(&hooked, site + sizeof(lerpPre), 4);
+        uint8_t* thunk = site + sizeof(lerpPre) + 4 + hooked;
+        const uint8_t walk[] = {0x49, 0x89, 0xC9, 0x53, 0x48, 0x83, 0xEC, 0x40, 0x4C, 0x89, 0xC3, 0xB8, 0x00, 0x00, 0x80, 0x3F,
+                                0x66, 0x0F, 0x6E, 0xC8, 0x48, 0x89, 0xD0, 0x48, 0x8D, 0x48, 0x14, 0x41, 0xFF, 0xD1, 0x48, 0x83,
+                                0xC4, 0x40, 0x5B, 0xC3};
+        uint8_t* walker = code + 0xB00;
+        memcpy(walker, walk, sizeof(walk));
+        struct Sent {
+            uint64_t next, prev;
+        };
+        alignas(16) Sent sent{};
+        alignas(16) uint8_t node[0x40] = {};
+        alignas(16) uint8_t obj[0x490] = {};
+        alignas(16) uint64_t buckets[8] = {};  // 4 (lo, hi) pairs
+        *reinterpret_cast<float*>(node + 0x20) = 2.f;
+        sent.next = (uint64_t)node;
+        sent.prev = (uint64_t)&sent;
+        *reinterpret_cast<uint64_t*>(obj + 0x458) = (uint64_t)&sent;
+        auto mapFill = [&](uint64_t bad) {  // size 2, two buckets point at nodes
+            *reinterpret_cast<uint64_t*>(obj + 0x460) = 2;
+            *reinterpret_cast<uint64_t*>(obj + 0x468) = (uint64_t)buckets;
+            *reinterpret_cast<uint64_t*>(obj + 0x470) = (uint64_t)(buckets + 8);
+            *reinterpret_cast<uint64_t*>(obj + 0x478) = (uint64_t)(buckets + 8);
+            *reinterpret_cast<uint64_t*>(obj + 0x480) = 3;
+            for (int i = 0; i < 8; ++i) buckets[i] = (uint64_t)&sent;
+            buckets[2] = buckets[3] = bad;
+            buckets[6] = buckets[7] = (uint64_t)node;
+        };
+        auto mapEmpty = [&]() {
+            if (*reinterpret_cast<uint64_t*>(obj + 0x460) != 0) return false;
+            for (int i = 0; i < 8; ++i)
+                if (buckets[i] != (uint64_t)&sent) return false;
+            return *reinterpret_cast<uint64_t*>(obj + 0x480) == 3;
+        };
+        mapFill((uint64_t)node);
+        auto go = (void (*)(void*, void*, void*))walker;
+        auto lerpRead = [&](uint64_t& rax, float& dt, int& calls) {
+            memcpy(&rax, slot, 8);
+            memcpy(&dt, slot + 8, 4);
+            memcpy(&calls, slot + 12, 4);
+        };
+        go(thunk, node, obj);
+        uint64_t gotRax = 0;
+        float gotDt = 0;
+        int gotCalls = 0;
+        lerpRead(gotRax, gotDt, gotCalls);
+        CHECK(gotCalls == 1 && gotRax == (uint64_t)node && gotDt == 3.f, "good node still runs TimedLerpAdvance");
+        CHECK(sent.next == (uint64_t)node, "good node leaves the list linked");
+        CHECK(*reinterpret_cast<uint64_t*>(obj + 0x460) == 2 && buckets[2] == (uint64_t)node, "good node leaves size and buckets");
+        mapFill((uint64_t)node + 1);
+        sent.next = (uint64_t)node + 1;
+        sent.prev = 0x111;
+        const int calls = gotCalls;
+        go(thunk, (void*)((uint64_t)node + 1), obj);
+        lerpRead(gotRax, gotDt, gotCalls);
+        CHECK(gotCalls == calls, "unaligned node does not call TimedLerpAdvance");
+        CHECK(sent.next == (uint64_t)&sent && sent.prev == (uint64_t)&sent, "unaligned node empties the sentinel");
+        CHECK(mapEmpty(), "unaligned node: size 0, every bucket = head, mask kept");
+        uint8_t* dead = (uint8_t*)VirtualAlloc(nullptr, 0x1000, MEM_RESERVE | MEM_COMMIT, PAGE_NOACCESS);
+        CHECK(dead != nullptr, "noaccess page");
+        mapFill((uint64_t)dead);
+        sent.next = (uint64_t)dead;
+        sent.prev = 0x222;
+        go(thunk, dead, obj);
+        lerpRead(gotRax, gotDt, gotCalls);
+        CHECK(gotCalls == calls, "unreadable node does not call TimedLerpAdvance");
+        CHECK(sent.next == (uint64_t)&sent && sent.prev == (uint64_t)&sent, "unreadable node empties the sentinel");
+        CHECK(mapEmpty(), "unreadable node: size 0, every bucket = head");
+        // A bucket vector the guard cannot trust (odd length) is left alone; the list is still emptied.
+        mapFill((uint64_t)node + 1);
+        *reinterpret_cast<uint64_t*>(obj + 0x470) = (uint64_t)(buckets + 7);
+        sent.next = (uint64_t)node + 1;
+        go(thunk, (void*)((uint64_t)node + 1), obj);
+        CHECK(sent.next == (uint64_t)&sent && *reinterpret_cast<uint64_t*>(obj + 0x460) == 0 && buckets[2] == (uint64_t)node + 1,
+              "odd bucket vector: list emptied, buckets untouched");
+        if (dead) VirtualFree(dead, 0, MEM_RELEASE);
     }
     printf("%d checks, %d failed\n", g_ok + g_fail, g_fail);
     if (!g_fail) printf("ALL PASSED\n");

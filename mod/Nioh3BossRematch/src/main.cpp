@@ -202,6 +202,10 @@ DWORD WINAPI Init(void*) {
     Sleep(200);
     Log("code ready %lu ms after start", GetTickCount() - t0);
     ResolveAll();
+    {
+        const char* lw = nullptr;
+        if (!InstallLerpNodeGuard(&lw)) Log("TimedLerp guard off: %s", lw ? lw : "?");
+    }
 #if BR_SOULCORE
     // Before any [Spirit] FormKey / SoulCoreForms read: a 1.7.90 ini has no SoulCoreForms key.
     if (const int n = UpgradeAbsentSoulCoreForms(g_ini))
