@@ -51,6 +51,38 @@ static uintptr_t B;
 static char g_dir[MAX_PATH];
 static CRITICAL_SECTION g_logcs;
 
+// #184508: Log() used to CreateFile+WriteFile+CloseHandle on the CALLING thread. Game threads log (STYLE ACT/MOVE on every
+// player action), and with a ~100 MB log one NTFS write held the game's logic thread (KIDSTaskScheduler0) 0.55 s = a 654 ms
+// field freeze on Main PC. Now callers only copy the line into a memory queue; LogWriter (own thread) appends it to the
+// file in batches every <=50 ms with the same open/append/close, so an external delete or truncate still works.
+// Log over 64 MB is renamed to Nioh3Training.old.log (one generation). Queue full = line dropped and counted.
+#define LOGQ_CAP (1u << 20)
+#define LOG_ROTATE_BYTES (64ull << 20)
+static char g_logq[LOGQ_CAP], g_logw[LOGQ_CAP];
+static DWORD g_logqn;
+static volatile LONG g_logdrop, g_logthr;
+static HANDLE g_logev;
+static void LogAppendFile(const char* data, DWORD n) {
+    char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\Nioh3Training.log", g_dir);
+    HANDLE h = CreateFileA(p, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, 0, OPEN_ALWAYS, 0, 0);
+    if (h == INVALID_HANDLE_VALUE) return;
+    LARGE_INTEGER sz; int rot = GetFileSizeEx(h, &sz) && (unsigned long long)sz.QuadPart > LOG_ROTATE_BYTES;
+    DWORD w; WriteFile(h, data, n, &w, 0); CloseHandle(h);
+    if (rot) { char o[MAX_PATH]; snprintf(o, sizeof o, "%s\\Nioh3Training.old.log", g_dir); MoveFileExA(p, o, MOVEFILE_REPLACE_EXISTING); }
+}
+static DWORD LogTake(void) {  // caller holds g_logcs
+    DWORD n = g_logqn; memcpy(g_logw, g_logq, n); g_logqn = 0; return n;
+}
+static DWORD WINAPI LogWriter(LPVOID x) {
+    (void)x;
+    for (;;) {
+        WaitForSingleObject(g_logev, 50);
+        EnterCriticalSection(&g_logcs); DWORD n = LogTake(); LeaveCriticalSection(&g_logcs);
+        LONG d = InterlockedExchange(&g_logdrop, 0);
+        if (d) { char m[96]; int k = snprintf(m, sizeof m, "[log] %ld lines dropped (queue full)\n", d); if (n + k <= LOGQ_CAP) { memcpy(g_logw + n, m, k); n += k; } }
+        if (n) LogAppendFile(g_logw, n);
+    }
+}
 static void Log(const char* fmt, ...) {
     char buf[1024];
     SYSTEMTIME t; GetLocalTime(&t);
@@ -58,11 +90,20 @@ static void Log(const char* fmt, ...) {
     va_list a; va_start(a, fmt); n += vsnprintf(buf + n, sizeof buf - n, fmt, a); va_end(a);
     if (n > (int)sizeof buf - 2) n = sizeof buf - 2;
     buf[n++] = '\n';
-    char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\Nioh3Training.log", g_dir);
     EnterCriticalSection(&g_logcs);
-    HANDLE h = CreateFileA(p, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_ALWAYS, 0, 0);
-    if (h != INVALID_HANDLE_VALUE) { DWORD w; WriteFile(h, buf, n, &w, 0); CloseHandle(h); }
+    if (!g_logthr) { LogAppendFile(buf, n); LeaveCriticalSection(&g_logcs); return; }  // no writer thread: old synchronous path
+    if (g_logqn + n <= LOGQ_CAP) { memcpy(g_logq + g_logqn, buf, n); g_logqn += n; } else InterlockedIncrement(&g_logdrop);
     LeaveCriticalSection(&g_logcs);
+    if (n > 0 && g_logqn > LOGQ_CAP / 2) SetEvent(g_logev);
+}
+static void LogStart(void) {  // DllMain attach, after g_dir
+    g_logev = CreateEventA(0, FALSE, FALSE, 0);
+    if (g_logev && CreateThread(0, 0, LogWriter, 0, 0, 0)) InterlockedExchange(&g_logthr, 1);
+}
+static void LogFlushAtDetach(void) {  // other threads may be gone mid-lock at process exit: never block
+    if (!g_logthr || !TryEnterCriticalSection(&g_logcs)) return;
+    DWORD n = LogTake(); LeaveCriticalSection(&g_logcs);
+    if (n) LogAppendFile(g_logw, n);
 }
 
 // ---- inline hooks: 12-byte movabs rax / jmp rax at entry (rax is scratch at entry), trampoline = copied bytes + jmp back
@@ -7222,9 +7263,12 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID x) {
         B = (uintptr_t)GetModuleHandleA(0);
         GetModuleFileNameA(0, g_dir, sizeof g_dir);
         char* s = strrchr(g_dir, '\\'); if (s) *s = 0;
+        LogStart();  // #184508: file writes off the game threads
         GrInit(B, Log);  // after g_dir: Log() needs the folder (#99090)
         Log("Nioh3Training probe loaded, base %p", (void*)B);
         CreateThread(0, 0, Worker, 0, 0, 0);
+    } else if (reason == DLL_PROCESS_DETACH) {
+        LogFlushAtDetach();
     }
     return TRUE;
 }
