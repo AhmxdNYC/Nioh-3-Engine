@@ -127,6 +127,19 @@ void OpenLog(void) {
     }
 }
 
+// #184705 review: write what is still queued when the game exits. Process exit already ended the writer thread, maybe
+// while it held a lock, so only TryEnter (never wait in DllMain); a held lock costs at most the last 50 ms of lines.
+void LogFlushAtDetach(void) {
+    if (!g_logCsReady || !g_logThr) return;
+    if (!TryEnterCriticalSection(&g_fileCs)) return;
+    if (TryEnterCriticalSection(&g_logCs)) {
+        const DWORD n = LogTake();
+        LeaveCriticalSection(&g_logCs);
+        LogWriteBatch(n);
+    }
+    LeaveCriticalSection(&g_fileCs);
+}
+
 void CloseLog(void) {
     if (g_logCsReady && g_logThr) {  // drain what is queued, then close
         EnterCriticalSection(&g_fileCs);

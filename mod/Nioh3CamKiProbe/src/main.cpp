@@ -144,6 +144,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID) {
         CreateThread(0, 0, Worker, 0, 0, 0);
     } else if (reason == DLL_PROCESS_DETACH) {
         g_run = 0;
+        LogFlushAtDetach();
     }
     return TRUE;
 }

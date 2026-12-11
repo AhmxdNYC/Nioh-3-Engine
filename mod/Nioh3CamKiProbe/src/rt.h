@@ -9,6 +9,7 @@ extern HMODULE g_mod;  // this ASI (DllMain)
 
 void OpenLog(void);    // Nioh3CamKiProbe.log beside the ASI (working directory if the path is unusable)
 void CloseLog(void);
+void LogFlushAtDetach(void);
 void Log(const char* fmt, ...);
 
 int Rd(uintptr_t a, void* dst, size_t n);  // 1 = copied; 0 = the read faulted
