@@ -99,7 +99,7 @@ void* __fastcall FakeLookup(void* table, uint32_t id) {
 
 int main(int argc, char** argv) {
     setvbuf(stdout, nullptr, _IONBF, 0);
-    const char* dump = argc > 1 ? argv[1] : "C:\\Users\\Ahmad Hamza\\nioh3-engine\\re\\Nioh3.dump.exe";
+    const char* dump = argc > 1 ? argv[1] : "..\\..\\..\\re\\Nioh3.dump.exe";
     FILE* f = fopen(dump, "rb");
     if (!f) {
         printf("FAIL cannot open dump %s\n", dump);
