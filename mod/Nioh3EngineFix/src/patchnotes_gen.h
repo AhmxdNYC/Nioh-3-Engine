@@ -3,7 +3,7 @@
 #pragma once
 #include "patchnotes.h"
 namespace patchnotes {
-inline const char* const kB23[] = {"Fixed: report #203, the game could crash when Yasha's soul core transformation ran during a Boss Rematch"};
+inline const char* const kB23[] = {"Fixed: report #203, the game could crash when Yasha's soul core transformation ran during a Boss Rematch", "Fixed: a rare stall where game work could wait longer than it should", "Training and the camera mod now save their logs in the background, so a long session no longer makes the game stutter"};
 inline const Report kR23[] = {{"#203", 0, "Crash: Nioh3.exe+0x468fc 0xC0000005 EngineFix 1.8.86", "Fixed: report #203, the game could crash when Yasha's soul core transformation ran during a Boss Rematch"}};
 inline const char* const kB22[] = {"Fixed: a crash, and the FPS overlay disappearing, after changing Frame Generation or VSync (also with screen recorders like Medal)"};
 inline const Report kR22[] = {{"#215", 0, "Crash: Nioh3.exe+0x2526d1 0xC0000005 EngineFix 1.8.93", "Fixed: a crash, and the FPS overlay disappearing, after changing Frame Generation or VSync (also with screen recorders like Medal)"}, {"#216", 0, "Crash: Nioh3.exe+0x4a5335 0xC0000005 EngineFix 1.8.93", "Fixed: a crash, and the FPS overlay disappearing, after changing Frame Generation or VSync (also with screen recorders like Medal)"}};
@@ -52,7 +52,7 @@ inline const Report kR13[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB14[] = {"Style rank colors now follow Nioh's gear rarities, from Common white (C) to Ethereal red (SSS)", "Classic rank colors: a new Style meter row brings back the old colors"};
 inline const Report kR14[] = {{nullptr, 0, nullptr, nullptr}};
 inline const Release kReleases[] = {
-    {"v1.8.97", "2026-12-11", "Fixed: crash when Yasha's soul core transformation ran during a Boss Rematch", kB23, 1, kR23, 1},
+    {"v1.8.97", "2026-12-11", "Fixed: crash when Yasha's soul core transformation ran during a Boss Rematch", kB23, 3, kR23, 1},
     {"v1.8.96", "2026-12-11", "Fixed: crash after changing VSync or Frame Generation", kB22, 1, kR22, 2},
     {"v1.8.95", "2026-12-10", "Fixed: crash when pausing during an area name banner; crash reports skip non-error windows", kB21, 2, kR21, 2},
     {"v1.8.94", "2026-12-10", "Boss Repeat flows into the next move, live Level Sync, Shift + key boss shortcuts", kB20, 3, kR20, 0},

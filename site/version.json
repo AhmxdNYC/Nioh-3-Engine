@@ -1,5 +1,5 @@
 {
   "version": "1.8.97",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "Fixed: report #203, the game could crash when Yasha's soul core transformation ran during a Boss Rematch."
+  "notes": "Fixed: report #203, the game could crash when Yasha's soul core transformation ran during a Boss Rematch. Also fixes a rare stall, and Training and the camera mod now save their logs in the background."
 }

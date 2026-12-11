@@ -14,7 +14,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO = ROOT.parent.parent
-DUMP = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path(r"C:\Users\Ahmad Hamza\nioh3-engine\re\Nioh3.dump.exe")
+DUMP = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else REPO / "re" / "Nioh3.dump.exe"
 OUT = ROOT / "build" / "wkgatetest"
 OUT.mkdir(parents=True, exist_ok=True)
 fails = []
@@ -27,8 +27,6 @@ def check(c, msg):
 
 
 setup = REPO / "tools" / "msvc" / "setup_x64.bat"
-if not setup.exists():
-    setup = pathlib.Path(r"C:\Users\Ahmad Hamza\nioh3-engine\tools\msvc\setup_x64.bat")
 pre = ('call "%s" >nul && ' % setup) if setup.exists() else ""
 cmd = pre + (
     r'ml64 /nologo /c /W3 /Fo"{o}\wkgate.obj" "{s}\wkgate.asm" && '
