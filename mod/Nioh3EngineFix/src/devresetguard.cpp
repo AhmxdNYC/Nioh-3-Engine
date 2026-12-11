@@ -1,0 +1,366 @@
+// devresetguard.cpp - DeviceResetGuard ([General] DeviceResetGuard = 1 by default; GitHub #215 / #216). See devresetguard.h.
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <tlhelp32.h>
+#include "gamerva.h"
+
+#include <cstdint>
+#include <cstring>
+
+#include "devresetguard.h"
+#include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
+
+extern "C" {
+void drgRs();
+void drgPre();
+extern uint64_t drg_skipPre;
+extern uint32_t drg_down;
+}
+
+namespace devresetguard {
+namespace {
+
+void (*g_log)(const char*, ...) = nullptr;
+bool g_on = false;
+volatile LONG g_gaveUp = 0;
+uint32_t (*g_now)() = nullptr;
+FrameFn g_frame = nullptr;     // 3D1F20, the original target of the frame call
+volatile LONG64 g_fails = 0;
+volatile LONG64 g_recovered = 0;
+volatile LONG64 g_skipFrame = 0;
+uint32_t g_streak = 0;         // failed resets in a row (main thread only: the watcher runs there)
+uint32_t g_streakStartMs = 0;
+uint64_t g_streakSkips = 0;    // g_skipFrame when the streak started
+
+struct Site {
+    uint8_t len;
+    uint8_t orig[7];
+    uint8_t* at = nullptr;
+};
+Site g_sites[3] = {
+    {7, {0xC6, 0x87, 0x38, 0x01, 0x00, 0x00, 0x00}},  // 1350CB0 mov byte [rdi+138h],0
+    {5, {0xE8}},                                      // 1A749CB call 3D1F20 (rel32 read at install)
+    {6, {0xFF, 0x90, 0x00, 0x01, 0x00, 0x00}},        // 1A746EE call qword [rax+100h]
+};
+
+uint32_t NowMs() { return g_now ? g_now() : GetTickCount(); }
+
+bool Readable(const void* p, size_t n) {
+    const uint8_t* b = static_cast<const uint8_t*>(p);
+    __try {
+        volatile uint8_t x = 0;
+        for (size_t i = 0; i < n; ++i) x = b[i];
+        (void)x;
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+bool Match(const uint8_t* p, const uint8_t* want, size_t n) { return Readable(p, n) && memcmp(p, want, n) == 0; }
+
+// The code around each site, beyond the bytes we replace: proves the registers / stack slots the thunks rely on.
+// 1350C99 `mov [rsp+39h],al; mov byte [rdi+139h],0; call 226D140; mov rdx,[rip+..]` then the 7-byte site.
+// The call's rel32 is not checked (the [Debug] ResetLog cave may have retargeted it); its opcode is.
+bool RsContext(const uint8_t* site) {
+    static const uint8_t kPre[] = {0x88, 0x44, 0x24, 0x39, 0xC6, 0x87, 0x39, 0x01, 0x00, 0x00, 0x00};
+    static const uint8_t kMid[] = {0x48, 0x8B, 0x15};
+    static const uint8_t kPost[] = {0x48, 0x85, 0xD2};  // 1350CB7 test rdx,rdx
+    const uint8_t* pre = site - 0x17;
+    return Match(pre, kPre, sizeof kPre) && pre[0x0B] == 0xE8 && Match(pre + 0x10, kMid, sizeof kMid) &&
+           Match(site + 7, kPost, sizeof kPost);
+}
+
+// 1350A8B `mov dword [rdi+13Ch],5; mov byte [rdi+138h],1`: the watcher's own arm (field offsets the retry writes).
+bool ArmMatches(const uint8_t* arm) {
+    static const uint8_t kArm[] = {0xC7, 0x87, 0x3C, 0x01, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00,
+                                   0xC6, 0x87, 0x38, 0x01, 0x00, 0x00, 0x01};
+    return Match(arm, kArm, sizeof kArm);
+}
+
+// 1A749BF `xor r9d,r9d; movzx r8d,sil; xor edx,edx; mov rcx,r13` + `call 3D1F20` + 1A749D0 `test al,al; mov rcx,r15;
+// mov rax,[r15]; sete sil`: the loop reads the frame result exactly as stock. 3D1F20 starts with its own prologue.
+const uint8_t* FrameTarget(const uint8_t* site) {
+    static const uint8_t kPre[] = {0x45, 0x33, 0xC9, 0x44, 0x0F, 0xB6, 0xC6, 0x33, 0xD2, 0x49, 0x8B, 0xCD};
+    static const uint8_t kPost[] = {0x84, 0xC0, 0x49, 0x8B, 0xCF, 0x49, 0x8B, 0x07, 0x40, 0x0F, 0x94, 0xC6};
+    static const uint8_t kHead[] = {0x48, 0x89, 0x5C, 0x24, 0x20, 0x44, 0x88, 0x44, 0x24, 0x18, 0x48, 0x89, 0x54, 0x24,
+                                    0x10, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57};
+    if (!Match(site - sizeof kPre, kPre, sizeof kPre) || site[0] != 0xE8 || !Match(site + 5, kPost, sizeof kPost))
+        return nullptr;
+    int32_t rel = 0;
+    memcpy(&rel, site + 1, 4);
+    const uint8_t* fn = site + 5 + rel;
+    return Match(fn, kHead, sizeof kHead) ? fn : nullptr;
+}
+
+// 1A746E4 `mov rcx,[r13+F8h]; mov rax,[rcx]` before the pre-frame call, 1A746F4 `xor edx,edx` after it (result dead).
+bool PreContext(const uint8_t* site) {
+    static const uint8_t kPre[] = {0x49, 0x8B, 0x8D, 0xF8, 0x00, 0x00, 0x00, 0x48, 0x8B, 0x01};
+    static const uint8_t kPost[] = {0x33, 0xD2};
+    return Match(site - sizeof kPre, kPre, sizeof kPre) && Match(site + 6, kPost, sizeof kPost);
+}
+
+// An executable page within rel32 reach of the sites: one `jmp [rip+0]; dq thunk` stub per site.
+uint8_t* StubsNear(uintptr_t s) {
+    SYSTEM_INFO si{};
+    GetSystemInfo(&si);
+    const uintptr_t gran = si.dwAllocationGranularity ? si.dwAllocationGranularity : 0x10000;
+    const uintptr_t span = 0x7F000000;  // leaves room for the sites' spread (1350CB0 - 4A532E < 16 MB)
+    const uintptr_t lo = s > span ? s - span : gran;
+    const uintptr_t hi = s + span;
+    for (uintptr_t step = gran; step < span; step += gran) {
+        for (int dir = 0; dir < 2; ++dir) {
+            const uintptr_t a = dir ? (s + step) & ~(gran - 1) : (s - step) & ~(gran - 1);
+            if (a < lo || a > hi) continue;
+            void* p = VirtualAlloc(reinterpret_cast<void*>(a), 0x1000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+            if (p) return static_cast<uint8_t*>(p);
+        }
+    }
+    return nullptr;
+}
+
+bool Rel32(const uint8_t* from, const uint8_t* to, int32_t* rel) {
+    const intptr_t d = reinterpret_cast<intptr_t>(to) - reinterpret_cast<intptr_t>(from);
+    if (d < INT32_MIN || d > INT32_MAX) return false;
+    *rel = static_cast<int32_t>(d);
+    return true;
+}
+
+struct Write {
+    uint8_t* at;
+    const uint8_t* bytes;
+    unsigned len;
+};
+
+// Same scheme as dllmain.cpp ApplyBatch / drawprep.cpp FrozenWrite: all other threads suspended, none stopped strictly
+// inside a site (a thread at a site's first byte is at an instruction boundary in both encodings), then all sites are
+// written at once. The frame sites span several instructions, so a plain write could tear one the main thread is
+// running. No heap / CRT / logging while threads are suspended.
+bool FrozenWrite(const Write* w, int n) {
+    constexpr int kMaxWrites = 3;
+    if (n < 0 || n > kMaxWrites) return false;
+    DWORD oldProt[kMaxWrites] = {};
+    for (int i = 0; i < n; ++i)
+        if (!VirtualProtect(w[i].at, w[i].len, PAGE_EXECUTE_READWRITE, &oldProt[i])) {
+            for (int j = 0; j < i; ++j) {
+                DWORD t;
+                VirtualProtect(w[j].at, w[j].len, oldProt[j], &t);
+            }
+            return false;
+        }
+    const DWORD self = GetCurrentThreadId(), pid = GetCurrentProcessId();
+    constexpr int kMaxT = 1024;
+    static DWORD tids[kMaxT];
+    static HANDLE hs[kMaxT];
+    static bool sus[kMaxT];
+    bool written = false;
+    for (int attempt = 0; attempt < 200 && !written; ++attempt) {
+        int nt = 0;
+        HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+        if (snap != INVALID_HANDLE_VALUE) {
+            THREADENTRY32 te{};
+            te.dwSize = sizeof(te);
+            for (BOOL ok = Thread32First(snap, &te); ok && nt < kMaxT; ok = Thread32Next(snap, &te))
+                if (te.th32OwnerProcessID == pid && te.th32ThreadID != self) tids[nt++] = te.th32ThreadID;
+            CloseHandle(snap);
+        }
+        int nh = 0;
+        for (int i = 0; i < nt; ++i)
+            if (HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, tids[i]))
+                hs[nh++] = h;
+        // ---- frozen section ----
+        for (int i = 0; i < nh; ++i) sus[i] = SuspendThread(hs[i]) != (DWORD)-1;
+        bool clash = false;
+        for (int i = 0; i < nh && !clash; ++i) {
+            if (!sus[i]) continue;
+            CONTEXT ctx{};
+            ctx.ContextFlags = CONTEXT_CONTROL;
+            if (!GetThreadContext(hs[i], &ctx)) continue;
+            for (int k = 0; k < n; ++k)
+                if (ctx.Rip > (uintptr_t)w[k].at && ctx.Rip < (uintptr_t)w[k].at + w[k].len) {
+                    clash = true;
+                    break;
+                }
+        }
+        if (!clash) {
+            for (int k = 0; k < n; ++k) memcpy(w[k].at, w[k].bytes, w[k].len);
+            FlushInstructionCache(GetCurrentProcess(), nullptr, 0);
+            written = true;
+        }
+        for (int i = 0; i < nh; ++i)
+            if (sus[i]) ResumeThread(hs[i]);
+        // ---- end frozen section ----
+        for (int i = 0; i < nh; ++i) CloseHandle(hs[i]);
+        if (!written) Sleep(1 + attempt % 4);
+    }
+    for (int i = 0; i < n; ++i) {
+        DWORD t;
+        VirtualProtect(w[i].at, w[i].len, oldProt[i], &t);
+    }
+    if (!written) return false;
+    for (int i = 0; i < n; ++i)
+        if (memcmp(w[i].at, w[i].bytes, w[i].len) != 0) return false;
+    return true;
+}
+
+// Checks every site, then writes the stubs and the calls. Nothing is written unless all three sites match.
+const char* Install(uintptr_t base, FrameFn testFrame) {
+    if (!Grva(kRsClear) || !Grva(kFrameCall) || !Grva(kPreCall) || !Grva(kRsArm)) return "site not found";
+    g_sites[0].at = reinterpret_cast<uint8_t*>(base + Grva(kRsClear));
+    g_sites[1].at = reinterpret_cast<uint8_t*>(base + Grva(kFrameCall));
+    g_sites[2].at = reinterpret_cast<uint8_t*>(base + Grva(kPreCall));
+    if (!Match(g_sites[0].at, g_sites[0].orig, 7) || !Match(g_sites[2].at, g_sites[2].orig, 6)) return "site bytes differ";
+    if (!ArmMatches(reinterpret_cast<const uint8_t*>(base + Grva(kRsArm)))) return "watcher arm bytes differ";
+    if (!RsContext(g_sites[0].at)) return "reset call bytes differ";
+    const uint8_t* frame = FrameTarget(g_sites[1].at);
+    if (!frame) return "frame call bytes differ";
+    if (!PreContext(g_sites[2].at)) return "pre-frame call bytes differ";
+    memcpy(g_sites[1].orig, g_sites[1].at, 5);
+    g_frame = testFrame ? testFrame : reinterpret_cast<FrameFn>(const_cast<uint8_t*>(frame));
+    uint8_t* page = StubsNear(reinterpret_cast<uintptr_t>(g_sites[1].at));
+    if (!page) return "no stub page near the game code";
+    void* const thunks[3] = {reinterpret_cast<void*>(&drgRs), reinterpret_cast<void*>(&DrgFrame),
+                             reinterpret_cast<void*>(&drgPre)};
+    uint8_t calls[3][7];
+    for (int i = 0; i < 3; ++i) {
+        uint8_t* stub = page + 16 * i;
+        static const uint8_t kJmp[] = {0xFF, 0x25, 0x00, 0x00, 0x00, 0x00};
+        memcpy(stub, kJmp, sizeof kJmp);
+        const uint64_t fn = reinterpret_cast<uint64_t>(thunks[i]);
+        memcpy(stub + sizeof kJmp, &fn, 8);
+        int32_t rel = 0;
+        if (!Rel32(g_sites[i].at + 5, stub, &rel)) {
+            VirtualFree(page, 0, MEM_RELEASE);
+            return "stub page out of reach";
+        }
+        calls[i][0] = 0xE8;
+        memcpy(&calls[i][1], &rel, 4);
+        for (int k = 5; k < g_sites[i].len; ++k) calls[i][k] = 0x90;  // only the pre-frame site's return lands here
+    }
+    DWORD old = 0;
+    if (!VirtualProtect(page, 0x1000, PAGE_EXECUTE_READ, &old)) {
+        VirtualFree(page, 0, MEM_RELEASE);
+        return "stub page not executable";
+    }
+    FlushInstructionCache(GetCurrentProcess(), page, 0x1000);
+    // All three in one frozen write: a retry is never armed without the torn-down frame handling.
+    const Write w[3] = {{g_sites[0].at, calls[0], g_sites[0].len},
+                        {g_sites[1].at, calls[1], g_sites[1].len},
+                        {g_sites[2].at, calls[2], g_sites[2].len}};
+    if (!FrozenWrite(w, 3)) return "site not writable (a thread stayed inside it)";
+    return nullptr;
+}
+
+// Puts the two frame sites back (called on the main thread from the watcher, a sibling of the frame loop, so no frame
+// site is on its stack). The reset site stays: we are running from it (its return address is inside the original 7 bytes); after give-up its
+// thunk does exactly the original store and DrgResetResult returns at once.
+void Restore() {
+    if (!g_sites[1].at || !g_sites[2].at) return;
+    const Write w[2] = {{g_sites[1].at, g_sites[1].orig, g_sites[1].len}, {g_sites[2].at, g_sites[2].orig, g_sites[2].len}};
+    FrozenWrite(w, 2);
+}
+
+}  // namespace
+
+bool Installed() { return g_on; }
+bool GaveUp() { return g_gaveUp != 0; }
+uint64_t ResetFails() { return static_cast<uint64_t>(g_fails); }
+uint64_t ResetRecovered() { return static_cast<uint64_t>(g_recovered); }
+uint64_t FramesSkipped() { return static_cast<uint64_t>(g_skipFrame); }
+uint64_t PreSkipped() { return drg_skipPre; }
+void SetClockForTest(uint32_t (*nowMs)()) { g_now = nowMs; }
+
+bool InstallForTest(uintptr_t base, void (*log)(const char*, ...), FrameFn frameFn) {
+    g_log = log;
+    const char* why = Install(base, frameFn);
+    if (why && g_log) g_log("DEVRESETGUARD: test install refused (%s)", why);
+    g_on = !why;
+    return g_on;
+}
+
+void Start(const StartInfo& info) {
+    g_log = info.log;
+    if (!g_log || !info.base || !info.iniPath || g_on) return;
+    const int want = static_cast<int>(GetPrivateProfileIntW(L"General", L"DeviceResetGuard", 1, info.iniPath));
+    if (want == 0) {
+        g_log("DEVRESETGUARD: off ([General] DeviceResetGuard = 0) - a failed display reset after a VSync / Frame "
+              "Generation change can still crash the game (+2526D1 / +4A5335)");
+        return;
+    }
+    const char* why = Install(info.base, nullptr);
+    if (why) {
+        g_log("DEVRESETGUARD: not installed (%s - another patch or build)", why);
+        PSkip_Off("EngineFix", "DEVRESETGUARD", "DeviceResetGuard");  // #163749
+        return;
+    }
+    g_on = true;
+    g_log("DEVRESETGUARD: installed (%s) - a display reset that fails after a VSync / Frame Generation change is "
+          "retried by the game every %d ticks while frames are held (no crash at +2526D1 / +4A5335, GitHub #215) - "
+          "[General] DeviceResetGuard = %d",
+          info.knownBuild ? "v2.02" : "found by pattern", kRetryFrames, want);
+}
+
+}  // namespace devresetguard
+
+using namespace devresetguard;
+
+// Device torn down: no command stream, or (after a failed reset) no swapchain. Frames cannot run on it; stock crashes.
+static bool Torn(void* engine) {
+    const uint8_t* renderer = *reinterpret_cast<uint8_t* const*>(static_cast<uint8_t*>(engine) + 0xF8);
+    if (!renderer) return false;
+    const uint8_t* dev = *reinterpret_cast<uint8_t* const*>(renderer + 0x70);
+    if (!dev) return false;  // no device at all: the game's own checks (RenderFrameBegin 4A5468)
+    if (*reinterpret_cast<const uint64_t*>(dev + 0x3C30) == 0) return true;
+    return drg_down && *reinterpret_cast<const uint64_t*>(dev + 0x4278) == 0;
+}
+
+extern "C" uint8_t DrgFrame(void* engine, uint64_t a2, uint64_t a3, uint64_t a4) {
+    if (Torn(engine)) {
+        InterlockedIncrement64(&g_skipFrame);
+        return 0;  // what the frame returns when it could not render: the loop skips frame end + Present
+    }
+    return g_frame(engine, a2, a3, a4);
+}
+
+extern "C" void DrgResetResult(uint8_t* watcher, uint32_t ok, uint32_t force) {
+    if (ok) {
+        if (g_streak) {
+            const LONG64 n = InterlockedIncrement64(&g_recovered);
+            if (g_log)
+                g_log("DEVRESETGUARD: display reset succeeded on retry %u after %u ms (%llu frames held); recovered "
+                      "%lld time(s) this session",
+                      g_streak, NowMs() - g_streakStartMs,
+                      static_cast<unsigned long long>(g_skipFrame - g_streakSkips), n);
+        }
+        g_streak = 0;
+        drg_down = 0;
+        return;
+    }
+    InterlockedIncrement64(&g_fails);
+    if (g_gaveUp) return;  // frame sites already restored; the reset site's thunk did the original store
+    if (g_streak == 0) {
+        g_streakStartMs = NowMs();
+        g_streakSkips = static_cast<uint64_t>(g_skipFrame);
+    }
+    ++g_streak;
+    const uint32_t ms = NowMs() - g_streakStartMs;
+    if (ms >= kGiveUpSec * 1000u && g_streak > 3) {
+        InterlockedExchange(&g_gaveUp, 1);
+        drg_down = 0;
+        Restore();
+        if (g_log)
+            g_log("DEVRESETGUARD: display reset still failing after %u tries / %u ms - guard removed, the game now "
+                  "behaves as stock (it will close with its own error)",
+                  g_streak, ms);
+        return;
+    }
+    drg_down = 1;
+    // The watcher's own retry: pending flag, countdown, and the full-reset byte it consumed for this attempt.
+    *reinterpret_cast<volatile int32_t*>(watcher + 0x13C) = kRetryFrames;
+    watcher[0x139] = static_cast<uint8_t>(force);
+    *reinterpret_cast<volatile uint8_t*>(watcher + 0x138) = 1;
+    if (g_log && (g_streak <= 8 || (g_streak & (g_streak - 1)) == 0))
+        g_log("DEVRESETGUARD: display reset failed (swapchain / device recreate returned false; the game would crash "
+              "at +2526D1 / +4A5335, GitHub #215) - retry %u in %d ticks, frames held until it works",
+              g_streak, kRetryFrames);
+}

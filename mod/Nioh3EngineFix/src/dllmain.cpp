@@ -67,10 +67,12 @@
 #include "motionguard.h"
 #include "resinfoguard.h"
 #include "bannerguard.h"
+#include "devresetguard.h"
 #include "assertguard.h"
 #include "holdkeygap.h"
 #include "inputlog.h"
 #include "crashreport.h"
+#include "devremoved.h"  // GitHub #215/#216 RS: GetDeviceRemovedReason on a failed display reset
 #include "reportsend.h"
 #include "drawprep.h"
 #include "dswake.h"
@@ -271,6 +273,9 @@ void caveJtWakeAll();
 // 1.7.44 PM: SyncInterval writer probes (pmode.asm)
 void caveSiW();
 void caveSiS();
+// GitHub #215/#216 RS: display-reset result probe (pmode.asm)
+void caveRs();
+extern uint64_t rs_target;
 // 1.7.47 MPCS: MPC tail skip (mpcskip.asm)
 void caveMpcsA();
 void caveMpcsB();
@@ -287,7 +292,7 @@ void GfWait(void** fence, uint64_t value);
 // WL: waitable-handle leak fix
 void caveWL();
 extern uint32_t wl_enable;
-extern uint64_t wl_prev, wl_closed, wl_closeHandle;
+extern uint64_t wl_prev, wl_prevSc, wl_closed, wl_dropped, wl_closeHandle;
 extern uint64_t w6_wakeAll, w6_wakes;
 // 1.6.0: TG tick governor (caveLim), WG wake gate (WS2/WS3/WSs), DS, CP, SPF
 extern uint32_t tg_cap;
@@ -499,6 +504,51 @@ void Log(const char* fmt, ...) {
     }
 }
 
+// ---- GitHub #215/#216 RS: display-reset result (caveRs, pmode.asm) ----------------------------------------------
+// DisplaySettingsWatcher 1350210 runs DisplayResetRebuildSwapchain 226D140 (FG / resolution / display-mode / HDR / window
+// size change) on the [App]Game thread and ignores its bool: RecreateSwapchainDevice 2EEA690 tears the device down first
+// (stream GfxDevice+3C30.. zeroed, swapchain +4278 released) and a failure after that leaves it so; the next
+// RenderFrameBegin then faults (Nioh3+4A5335 null swapchain, Nioh3+2526D1 null stream). Logged here, on the game thread,
+// before that frame, so the line reaches the log and the crash report. Measurement only.
+namespace {
+struct RsDevState { uintptr_t dev = 0, sc = 0, stream = 0; int fg = -1, vs = -1; };
+RsDevState RsReadState() {
+    RsDevState s;
+    __try {
+        const uint32_t g = Grva(kRvaGfxGlobal), fg = Grva(0x45BB008), vs = Grva(0x45BAF3C);
+        if (g) s.dev = *reinterpret_cast<const volatile uintptr_t*>(g_base + g);
+        if (s.dev) {
+            s.sc = *reinterpret_cast<const volatile uintptr_t*>(s.dev + 0x4278);      // IDXGISwapChain3*
+            s.stream = *reinterpret_cast<const volatile uintptr_t*>(s.dev + 0x3C30);  // command stream base
+        }
+        if (fg) s.fg = *reinterpret_cast<const volatile int*>(g_base + fg);  // FRAME_GENERATION slot
+        if (vs) s.vs = *reinterpret_cast<const volatile int*>(g_base + vs);  // VSYNC slot
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+    return s;
+}
+volatile LONG g_rsCalls = 0, g_rsFails = 0;
+}  // namespace
+
+extern "C" void RsNote(uint32_t result) {
+    const LONG n = InterlockedIncrement(&g_rsCalls);
+    const RsDevState s = RsReadState();
+    if (result & 0xFF) {
+        if (n <= 100)
+            Log("RESET: swapchain recreate result ok (%ld) - swapchain %p, stream %p, FRAME_GENERATION %d, VSYNC %d", n,
+                (void*)s.sc, (void*)s.stream, s.fg, s.vs);
+        return;
+    }
+    const LONG f = InterlockedIncrement(&g_rsFails);
+    if (f > 20) return;
+    char why[512];
+    devremoved::Describe(why, sizeof why);
+    for (size_t k = strlen(why); k && (why[k - 1] == 10 || why[k - 1] == 13); --k) why[k - 1] = 0;  // drop the trailing newline
+    Log("RESET: swapchain recreate result FAIL (%ld, failure %ld) - the game ignores it: device %p left with swapchain %p, "
+        "stream %p (null = torn down; the next frame faults), FRAME_GENERATION %d, VSYNC %d; %s",
+        n, f, (void*)s.dev, (void*)s.sc, (void*)s.stream, s.fg, s.vs, why[0] ? why : "GetDeviceRemovedReason n/a");
+}
+
 std::wstring SelfPathWithExt(const wchar_t* ext) {
     wchar_t p[MAX_PATH * 2] = {};
     DWORD n = GetModuleFileNameW(g_self, p, (DWORD)(sizeof(p) / sizeof(p[0])));
@@ -576,6 +626,8 @@ struct Config {
     // 1.7.44 [Debug] PresentModeLog (pmode.cpp): 1 = present-mode change lines + the PM SyncInterval writer probes (measurement only)
     int skipOds = 0;  // 1.7.45 [Debug] SkipDebugString (notes\game-logic-audit.md 4)
     int pmLog = 1;
+    // GitHub #215/#216 [Debug] ResetLog: log the result of every display reset (swapchain/device recreate); measurement only
+    int rsLog = 1;
     // 1.6.0 (notes\cpu-hotspots-ally.md, notes\worker-jobs-opt.md): all opt-in, 0 = off / not installed
     int wg = 0, wgMaxPending = 1, wgWindowUs = 2000;
     int tg = 0, tgFloor = 30, tgRatioPct = 125;
@@ -813,6 +865,7 @@ Config LoadConfig() {
     c.gf = A(L"Patches", L"GF", c.gf, 1, 0, "Wine: removes ~0.6 core of fence spin; Windows: +0.38 pct fps, below the keep bar");
     c.wl = I(L"Patches", L"WL", c.wl);
     c.pmLog = std::clamp(I(L"Debug", L"PresentModeLog", c.pmLog), 0, 2);
+    c.rsLog = I(L"Debug", L"ResetLog", c.rsLog);
     c.skipOds = I(L"Debug", L"SkipDebugString", c.skipOds);
     c.gfTimeoutMs = std::clamp(I(L"Tuning", L"GF_TimeoutMs", c.gfTimeoutMs), 1, 1000);
     c.wg = I(L"Patches", L"WG", c.wg);
@@ -1085,6 +1138,7 @@ void* TargetFn(gen::Target t) {
         case gen::Target::caveFgp: return (void*)&caveFgp;
         case gen::Target::caveSiW: return (void*)&caveSiW;
         case gen::Target::caveSiS: return (void*)&caveSiS;
+        case gen::Target::caveRs: return (void*)&caveRs;
         case gen::Target::caveMpcsA: return (void*)&caveMpcsA;
         case gen::Target::caveMpcsB: return (void*)&caveMpcsB;
         case gen::Target::caveMpcsC: return (void*)&caveMpcsC;
@@ -1106,7 +1160,7 @@ void* TargetFn(gen::Target t) {
     }
 }
 
-constexpr int kLastTarget = (int)gen::Target::caveFgUiWait;  // MUST be the last enum entry (1.7.2 left caveSPF: SPR trampolines were never written -> jump into zeroed memory); tests/test_patterns.py checks this
+constexpr int kLastTarget = (int)gen::Target::caveRs;  // MUST be the last enum entry (1.7.2 left caveSPF: SPR trampolines were never written -> jump into zeroed memory); tests/test_patterns.py checks this
 static_assert(0x40 + kTrampSize * (kLastTarget + 1) <= kNearSize, "trampolines must fit the near page");
 
 uint8_t* Trampoline(gen::Target t) { return g_near + kTrampOff + kTrampSize * (size_t)t; }
@@ -2161,6 +2215,7 @@ DWORD WINAPI Worker(LPVOID) {
         if (!strcmp(g, "GF")) return cfg.gf != 0;
         if (!strcmp(g, "WL")) return cfg.wl != 0;
         if (!strcmp(g, "PM")) return cfg.pmLog != 0;
+        if (!strcmp(g, "RS")) return cfg.rsLog != 0;
         if (!strcmp(g, "DS")) return cfg.ds != 0;
         if (!strcmp(g, "LK")) return cfg.lk != 0;
         if (!strcmp(g, "MA")) return cfg.ma != 0;
@@ -3307,6 +3362,22 @@ DWORD WINAPI Worker(LPVOID) {
     // ---- 1.7.44 PM: who writes the engine's Present SyncInterval (GfxDevice+424Ch). Measurement only: the two caves do the
     // original store and record it; pmode.cpp reports it with the present-mode change lines (notes\vrr-present.md).
     pmode::SetWriterProbes(expGroup("PM", cfg.pmLog != 0, nullptr));
+    // ---- GitHub #215/#216 RS: the display-settings watcher ignores DisplayResetRebuildSwapchain's result, so a failed
+    // swapchain/device recreate leaves the device torn down and the next RenderFrameBegin faults. caveRs calls the original
+    // unchanged and logs the result (RsNote). Measurement only: no frame gate, no retry.
+    if (expGroup("RS", cfg.rsLog != 0, [&]() {
+            Item* it = findItem("RS1");
+            if (!it || !it->addr) return false;
+            const uintptr_t t = calleeOf(it->addr);
+            if (t != (uintptr_t)(g_base + it->s->expectRva)) {
+                Log("RS: reset call target differs from 226D140 - not installed");
+                PSkip_Off("EngineFix", "RS reset log", "RS");
+                return false;
+            }
+            rs_target = t;
+            return true;
+        }))
+        Log("RS: display reset result log installed (DisplaySettingsWatcher -> 226D140; grep RESET)");
 
     static bool s_tgAvail = false;
     s_tgAvail = vrrDone;
@@ -3520,8 +3591,10 @@ DWORD WINAPI Worker(LPVOID) {
                 if (s_wlDone && sec % 30 == 0) {
                     static uint64_t pC = 0;
                     const uint64_t cl = wl_closed;
-                    Log("stats/s WL: waitable handles closed %llu (total %llu, switch %s; 0 = no waitable swapchain, e.g. Proton)",
-                        (unsigned long long)((cl - pC) / 30), (unsigned long long)cl, wl_enable ? "ON" : "off");
+                    Log("stats/s WL: waitable handles closed %llu (total %llu, switch %s; 0 = no waitable swapchain, e.g. Proton); "
+                        "dropped unclosed on a swapchain change %llu",
+                        (unsigned long long)((cl - pC) / 30), (unsigned long long)cl, wl_enable ? "ON" : "off",
+                        (unsigned long long)wl_dropped);
                     pC = cl;
                 }
                 if (s_gfDone && sec % 30 == 0) {
@@ -4142,6 +4215,15 @@ DWORD WINAPI Worker(LPVOID) {
             bgi.base = reinterpret_cast<uintptr_t>(g_base);
             bgi.knownBuild = known;
             bannerguard::Start(bgi);
+        }
+        {  // DeviceResetGuard (devresetguard.cpp, [General] DeviceResetGuard = 1): a display reset that fails after a VSync /
+           // Frame Generation change is retried by the game's own watcher while frames are held (GitHub #215 / #216)
+            devresetguard::StartInfo dri;
+            dri.log = &Log;
+            dri.iniPath = iniPath.c_str();
+            dri.base = reinterpret_cast<uintptr_t>(g_base);
+            dri.knownBuild = known;
+            devresetguard::Start(dri);
         }
         {  // AssertGuard (assertguard.cpp, [General] AssertGuard = 1): a game assert logs its message and continues past the
            // game's leftover debug break instead of closing (GitHub #153; the call sites' own recovery code runs)

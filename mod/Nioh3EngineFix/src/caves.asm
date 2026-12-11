@@ -1467,8 +1467,12 @@ caveGf2 ENDP
 ; (6 bytes) -> call here; nop. Gets the handle exactly as before (rcx = swapchain, rax = its vtable), then closes the
 ; PREVIOUS frame's handle: its wait loop is over (rbp's only use is 4A534C; rbp is overwritten at 4A5461).
 ; The same value as last time means the runtime does not duplicate: kept. Switch off = stock (nothing closed).
+; GitHub #215/#216: the previous handle is closed only when it came from the SAME swapchain. After a swapchain rebuild
+; (FG toggle, resize) the old handle belonged to the old chain, which closed it on release (or still owns it); closing
+; that value again could close an unrelated, reused handle. On a swapchain change the old handle is dropped unclosed
+; (counted in wl_dropped).
 ; =================================================================================================================
-PUBLIC caveWL, wl_enable, wl_prev, wl_closed, wl_closeHandle
+PUBLIC caveWL, wl_enable, wl_prev, wl_prevSc, wl_closed, wl_dropped, wl_closeHandle
 
 wldata SEGMENT ALIGN(64) READ WRITE 'DATA'
 wl_enable       DD 0
@@ -1476,6 +1480,8 @@ wl_enable       DD 0
 wl_prev         DQ 0
 wl_closed       DQ 0
 wl_closeHandle  DQ 0            ; kernel32!CloseHandle
+wl_prevSc       DQ 0            ; swapchain that returned wl_prev
+wl_dropped      DQ 0            ; previous handles left unclosed because the swapchain changed
 wldata ENDS
 
 .code
@@ -1483,18 +1489,26 @@ caveWL PROC FRAME
     sub     rsp, 38h
     .allocstack 38h
     .endprolog
+    mov     qword ptr [rsp+30h], rcx                    ; the swapchain (this)
     call    qword ptr [rax+108h]                        ; h = GetFrameLatencyWaitableObject()
     mov     qword ptr [rsp+28h], rax
+    mov     rdx, qword ptr [rsp+30h]
+    xchg    rdx, qword ptr [wl_prevSc]                  ; rdx = the swapchain of the previous handle; store this one
     mov     rcx, rax
     xchg    rcx, qword ptr [wl_prev]                    ; rcx = the previous frame's handle; store h
     test    rcx, rcx
     jz      wlDone
     cmp     rcx, qword ptr [rsp+28h]
     je      wlDone
+    cmp     rdx, qword ptr [rsp+30h]
+    jne     wlDrop                                      ; another swapchain's handle: never close it
     cmp     dword ptr [wl_enable], 0
     je      wlDone
     call    qword ptr [wl_closeHandle]
     lock inc qword ptr [wl_closed]
+    jmp     wlDone
+wlDrop:
+    lock inc qword ptr [wl_dropped]
 wlDone:
     mov     rax, qword ptr [rsp+28h]
     add     rsp, 38h
