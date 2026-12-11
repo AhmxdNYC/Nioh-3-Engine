@@ -1,5 +1,5 @@
 {
-  "version": "1.8.94",
+  "version": "1.8.95",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "Boss Repeat last 2/3 flows into the next move, Level Sync switches live in a fight, boss keyboard shortcuts need Shift."
+  "notes": "Fixed a crash when pausing during an area name banner; crash reports now skip windows that are not error boxes."
 }
