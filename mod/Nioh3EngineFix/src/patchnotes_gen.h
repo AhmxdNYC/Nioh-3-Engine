@@ -3,6 +3,8 @@
 #pragma once
 #include "patchnotes.h"
 namespace patchnotes {
+inline const char* const kB20[] = {"Repeat last 2 / 3 moves (Fight normally): the next move starts at the boss's own chain point, no early cancel; the gap after the cycle is the pause you set", "Level Sync: switching it in a fight applies at once (no reload)", "Boss keyboard shortcuts now need Shift (Shift + 1 ... Shift + 0): the game uses keys 2 and 4 for soul cores ([Practice] BossHotkeysShift = 0 for the plain keys)"};
+inline const Report kR20[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB19[] = {"Crouch cancel trainer (Player page, off by default): after a Summoning Seal throw cut off by a crouch, a panel shows how many frames passed from the crouch to your next attack, with best, average and last 5", "DPS timer (Player page, off by default): a fixed-length DPS test of 10, 30, 60 or 120 s; your first hit starts it, then DPS and KDPS freeze over exactly that time"};
 inline const Report kR19[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB18[] = {"DPS meter (Player page, off by default): a panel shows your DPS and KDPS (Ki damage per second) from your first hit to your last hit", "Also shows total damage, Ki damage, fight time, hits, biggest hit, last hit, last 5 s and peak 5 s; the last fight stays on screen"};
@@ -44,6 +46,7 @@ inline const Report kR13[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB14[] = {"Style rank colors now follow Nioh's gear rarities, from Common white (C) to Ethereal red (SSS)", "Classic rank colors: a new Style meter row brings back the old colors"};
 inline const Report kR14[] = {{nullptr, 0, nullptr, nullptr}};
 inline const Release kReleases[] = {
+    {"v1.8.94", "2026-12-10", "Boss Repeat flows into the next move, live Level Sync, Shift + key boss shortcuts", kB20, 3, kR20, 0},
     {"v1.8.93", "2026-12-10", "Crouch cancel trainer, and a DPS timer for the DPS meter", kB19, 2, kR19, 0},
     {"v1.8.92", "2026-12-09", "DPS meter: DPS and KDPS from your first hit to your last", kB18, 2, kR18, 0},
     {"v1.8.91", "2026-12-08", "Fixed: light taps came out as held martial arts on a PlayStation controller without Steam Input", kB17, 1, kR17, 0},
@@ -58,7 +61,6 @@ inline const Release kReleases[] = {
     {"v1.8.82", "2026-12-05", "Style meter: three kinds of dodge, and no drain on Swift Step Heavy / Flying Monkey cancels", kB6, 5, kR6, 0},
     {"v1.8.81", "2026-12-04", "Light taps no longer turn into held martial arts", kB7, 2, kR7, 0},
     {"v1.8.80", "2026-12-04", "", kB8, 2, kR8, 2},
-    {"v1.8.79", "2026-12-04", "", kB9, 1, kR9, 0},
 };
 constexpr int kReleaseN = 15;
 }  // namespace patchnotes

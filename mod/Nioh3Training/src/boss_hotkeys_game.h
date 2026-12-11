@@ -15,6 +15,8 @@
 //                            same call the KiBreakNoFinisher HP-0 window and the 'kill' pipe command use, so the game runs its own death (animation,
 //                            boss mode / BGM end, drop per [Summon] BossLoot, win respawn, result card). The death-blow revive (cond 0x27) and the
 //                            infinite-health floor let it through (g_kill_act). Boss AI / Ki untouched.
+// human 2026-12-10: [Practice] BossHotkeysShift 1 (default): a shortcut fires only while Shift is held (Shift + 1, Shift + 2, ...). The game binds
+// keyboard 2 / 4 to soul core use, and a plain press of the mod's keys also threw a seal; 0 = the old plain keys.
 // [Practice] BossHotkeys 1/0 (default 1) turns all of them off. Keys work only while a Practice session (Training / Boss Match) is live, the game
 // window is in front and the mod menu is closed. They apply to every live Training boss (Boss A, B, ..); a toggle sets all of them to the
 // opposite of the first live boss. Key thread: edge detection only; the actions run on the game thread (BhkTick from PstTick).
@@ -22,7 +24,7 @@
 enum { BHK_REPEAT = 0, BHK_STILL = 1, BHK_KIBREAK = 2, BHK_INFHP = 3, BHK_INFKI = 4, BHK_THIRD = 5, BHK_DARKNOW = 6, BHK_DARKKEEP = 7, BHK_CANTDIE = 8, BHK_KILL = 9, BHK_N = 10 };
 static const char* const kBhkIni[BHK_N] = {"BossKeyRepeat", "BossKeyStill", "BossKeyKiBreak", "BossKeyInfHp", "BossKeyInfKi", "BossKeyThirdHp", "BossKeyDarkNow", "BossKeyDarkKeep", "PlayerKeyCantDie", "BossKeyKill"};
 static const int kBhkDef[BHK_N] = {'2', '1', '4', '5', '6', '3', '7', '8', '9', '0'};  // human 2026-12-06: boss HP 1/3 on 3, the others after it
-static int g_bhk_on = 1, g_bhk_vk[BHK_N];
+static int g_bhk_on = 1, g_bhk_shift = 1, g_bhk_vk[BHK_N];
 static volatile LONG g_bhk_req;  // bit per BHK_* (key thread -> game thread)
 static char g_bhk_msg[160]; static volatile LONG g_bhk_msg_t, g_bhk_msg_ver; static SRWLOCK g_bhk_lock = SRWLOCK_INIT;
 static DWORD WINAPI BhkKeyThread(LPVOID p);
@@ -37,6 +39,7 @@ static const char* BhkKeyName(int vk, char* b, size_t n) {
 }
 static void BhkLoadIni(const char* ini) {
     g_bhk_on = (int)GetPrivateProfileIntA("Practice", "BossHotkeys", 1, ini) != 0;
+    g_bhk_shift = (int)GetPrivateProfileIntA("Practice", "BossHotkeysShift", 1, ini) != 0;  // human 2026-12-10
     char line[320]; size_t o = 0; line[0] = 0;
     for (int k = 0; k < BHK_N; ++k) {
         int vk = (int)GetPrivateProfileIntA("Practice", kBhkIni[k], kBhkDef[k], ini); if (vk < 0 || vk > 0xFE) vk = kBhkDef[k];
@@ -44,7 +47,7 @@ static void BhkLoadIni(const char* ini) {
         o += (size_t)snprintf(line + o, o < sizeof line ? sizeof line - o : 0, " %s %s", kBhkIni[k], BhkKeyName(vk, nm, sizeof nm));
         if (o >= sizeof line) o = sizeof line - 1;
     }
-    Log("BOSS HOTKEYS: [Practice] BossHotkeys %d,%s (Practice live, game in front, menu closed)", g_bhk_on, line);
+    Log("BOSS HOTKEYS: [Practice] BossHotkeys %d, Shift %s,%s (Practice live, game in front, menu closed)", g_bhk_on, g_bhk_shift ? "needed" : "not needed", line);
     if (g_bhk_on) { HANDLE t = CreateThread(0, 0, BhkKeyThread, 0, 0, 0); if (t) CloseHandle(t); else Log("BOSS HOTKEYS: key thread failed (%lu)", GetLastError()); }
 }
 static void BhkSay(const char* fmt, ...) {
@@ -59,7 +62,7 @@ static DWORD WINAPI BhkKeyThread(LPVOID p) {
     for (;;) {
         Sleep(20);
         HWND w = GetForegroundWindow(); DWORD pid = 0; if (w) GetWindowThreadProcessId(w, &pid);
-        const int ok = pid == GetCurrentProcessId() && g_pst_live && !GateMenuOpen();
+        const int ok = pid == GetCurrentProcessId() && g_pst_live && !GateMenuOpen() && (!g_bhk_shift || (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0);  // human 2026-12-10: Shift + key
         for (int k = 0; k < BHK_N; ++k) {
             const int d = ok && g_bhk_vk[k] && (GetAsyncKeyState(g_bhk_vk[k]) & 0x8000) != 0;
             if (d && !was[k]) InterlockedOr(&g_bhk_req, 1 << k);
