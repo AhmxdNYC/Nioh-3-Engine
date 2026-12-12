@@ -1,5 +1,6 @@
 """Tests for the clean-folder launch gate (#187316). py -I tools/setup/test_smoke_artifacts.py"""
 from pathlib import Path
+import hashlib
 import subprocess
 import sys
 import tempfile
@@ -22,8 +23,10 @@ def pyz(path, with_updater=True, payload=True):
             z.write(ROOT / "tools/updater/updater.py", "updater.py")
         if payload:
             buf = Path(path).with_suffix(".payload")
+            asi = b"test asi"
             with zipfile.ZipFile(buf, "w") as p:
-                p.writestr("Nioh3EngineFix.asi", b"x")
+                p.writestr("Nioh3EngineFix.asi", asi)
+                p.writestr("SHA256SUMS.txt", hashlib.sha256(asi).hexdigest() + "  Nioh3EngineFix.asi" + chr(10))
             z.write(buf, "payload.zip")
             z.writestr("version.txt", "9.9.9")
 
@@ -42,6 +45,7 @@ class Gate(unittest.TestCase):
         ok, line = smoke_artifacts.check(f)
         self.assertTrue(ok, line)
         self.assertIn("SELF-CHECK OK setup 9.9.9", line)
+        self.assertIn("test install OK", line)
 
     def test_missing_updater_fails(self):
         f = self.dir / "Nioh3-Setup-Linux.pyz"
@@ -49,6 +53,17 @@ class Gate(unittest.TestCase):
         ok, line = smoke_artifacts.check(f)
         self.assertFalse(ok)
         self.assertIn("ModuleNotFoundError", line)
+
+    def test_install_signature_mismatch_fails(self):
+        # v1.8.89-v1.8.97: setup.py passed fresh_ok= to an install_mod.install() without it; --help passed, installs failed.
+        f = self.dir / "Nioh3-Setup-Linux.pyz"
+        pyz(f)
+        old = (ROOT / "release/install_mod.py").read_text(encoding="utf-8").replace(", fresh_ok=False)", ")")
+        with zipfile.ZipFile(f, "a") as z:
+            z.writestr("install_mod.py", old)  # later entry wins on import
+        ok, line = smoke_artifacts.check(f)
+        self.assertFalse(ok)
+        self.assertIn("fresh_ok", line)
 
     def test_missing_payload_fails(self):
         f = self.dir / "Nioh3-Setup-Linux.pyz"

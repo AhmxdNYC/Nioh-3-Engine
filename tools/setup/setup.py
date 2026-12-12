@@ -83,6 +83,17 @@ def enable_loader(pfx):
     return True
 
 
+def install_payload(payload, game, saves, **kw):
+    """Unpack the embedded full-install zip and install it (backup of saves and replaced files first)."""
+    with tempfile.TemporaryDirectory(prefix="nioh3-setup-") as tmp:
+        with zipfile.ZipFile(io.BytesIO(payload)) as z:
+            for name in z.namelist():
+                if "/" in name or "\\" in name or name.startswith("."):
+                    raise RuntimeError(f"Unexpected path in payload: {name}")
+            z.extractall(tmp)
+        return install_mod.install(tmp, game, saves, Path(saves).parent / "NIOH3-mod-backups", fresh_ok=True, **kw)
+
+
 def run(game_dir=None, saves=None, payload=None):
     version = (bundled("version.txt") or b"?").decode().strip()
     payload = payload or bundled("payload.zip")
@@ -94,13 +105,7 @@ def run(game_dir=None, saves=None, payload=None):
     updater.wait_stopped()
     saves = Path(saves) if saves else saves_dir(game)
     saves.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="nioh3-setup-") as tmp:
-        with zipfile.ZipFile(io.BytesIO(payload)) as z:
-            for name in z.namelist():
-                if "/" in name or "\\" in name or name.startswith("."):
-                    raise RuntimeError(f"Unexpected path in payload: {name}")
-            z.extractall(tmp)
-        backup = install_mod.install(tmp, game, saves, saves.parent / "NIOH3-mod-backups", fresh_ok=True)
+    backup = install_payload(payload, game, saves)
     print(f"Installed {version}. Backup of saves and replaced files: {backup}")
     if os.name != "nt":
         if enable_loader(proton_prefix(game)):
@@ -117,7 +122,8 @@ def self_check():
     """Build gate (#187316): the packaged setup can import its modules and carries a complete payload.
 
     Reaching this function already proves `import install_mod` / `import updater` worked inside the bundle
-    (v1.8.97's Setup.exe shipped without updater and crashed at launch). Touches no game or save files.
+    (v1.8.97's Setup.exe shipped without updater and crashed at launch), then installs into a temp folder.
+    Touches no real game or save files.
     """
     version = (bundled("version.txt") or b"").decode().strip()
     payload = bundled("payload.zip")
@@ -129,10 +135,18 @@ def self_check():
         if bad:
             raise RuntimeError(f"payload.zip is damaged at {bad}")
         names = z.namelist()
-    for mod, fn in ((install_mod, "install"), (updater, "choose_game")):
-        if not callable(getattr(mod, fn, None)):
-            raise RuntimeError(f"bundled module {mod.__name__} has no {fn}(); wrong module was packaged")
-    print(f"SELF-CHECK OK setup {version}: modules install_mod+updater, payload {len(names)} files")
+    if not callable(getattr(updater, "choose_game", None)):
+        raise RuntimeError("bundled module updater has no choose_game(); wrong module was packaged")
+    # Full install into a throw-away game folder (v1.8.89-1.8.97 Setup.exe failed here: install() had no fresh_ok).
+    with tempfile.TemporaryDirectory(prefix="nioh3-selfcheck-") as tmp:
+        game, saves = Path(tmp) / "game", Path(tmp) / "saves"
+        game.mkdir(); saves.mkdir()
+        (game / "Nioh3.exe").write_bytes(b"self-check")
+        install_payload(payload, game, saves, running=lambda: False)
+        missing = [n for n in names if n in install_mod.FILES and not (game / n).is_file()]
+        if missing:
+            raise RuntimeError(f"install left out {missing}")
+    print(f"SELF-CHECK OK setup {version}: modules install_mod+updater, payload {len(names)} files, test install OK")
     return 0
 
 
