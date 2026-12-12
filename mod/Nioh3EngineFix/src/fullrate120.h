@@ -16,6 +16,10 @@
 // by construction. Cost: half-rate characters' AI runs every frame at the 120 cap (CPU; measured in the live A/B).
 // Byte-verified (whole 36-byte function) before the 1-byte write; any mismatch = not installed.
 // Log: "FULLRATE120: installed ..." / "FULLRATE120: off ...".
+// AI cadence (#186675, fullrate120_cadence.h): full rate makes the AI step 60/fps = 0.5 units at 120 fps, which ~15 integer
+// AI counters truncate to 0 (Hino-enma stood in its spawn action, 0 attacks). Above 60 fps each AI character's AI step
+// runs on every 2nd pass with whole 1/60 s units (the stock cadence of every mode); everything else stays full rate.
+// Log: "FULLRATE120: AI cadence installed ..." / "... armed ..." at the first step.
 #pragma once
 #include <cstdint>
 
@@ -48,5 +52,7 @@ inline bool Apply(uint8_t* buf) {
 
 void Start(const StartInfo& info);
 bool Installed();
+// True while the AI cadence runs (FullRate120 on, no 120-mode flag, fps > 60): GroupTimer120 treats it as 2-frame steps.
+bool AiCadenceOn();
 
 }  // namespace fullrate120
