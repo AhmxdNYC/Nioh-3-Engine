@@ -1263,6 +1263,7 @@ static void SmFeed(double gdt) {
     if (!srWas && g_sr.on) varReset = 2;  // a boss fight started with this tick's hit: the run starts here (before the hit is scored)
     if (varReset && g_sm.varN > 0) { Log("STYLE VARIETY: new run (%s), %d distinct moves, %u milestones so far", varReset == 2 ? "boss fight start" : "death / load", g_sm.varN, g_sm.varBonuses); SmVarietyReset(&g_sm); }
     if (varReset && g_sm.defHas) SmDefReset(&g_sm);  // human 2026-11-28: defensive variety restarts with the run too
+    if (varReset && (g_sm.dispLanded || g_sm.dispStreaks)) { Log("STYLE DISPLACE: new run, x3 streak count reset (%u landed, %u streaks)", g_sm.dispLanded, g_sm.dispStreaks); SmDispRunReset(&g_sm); }  // 2026-12-12: the x3 streak bonus is per run too
     {   // human 2026-12-07: Arts Proficiency (ap_info_game.h): a boss fight start is a new run; the chain multiplier + the card's AP rows
         if (varReset == 2) ApNewRun("boss fight start");
         static int apWas;

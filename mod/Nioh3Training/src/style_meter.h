@@ -491,6 +491,8 @@ static inline float SmLoopScale(SmState* s, const SmCfg* c, int tier, float pts)
 }
 // Move variety: a new run (fight start / death / load). The meter itself is untouched.
 static inline void SmVarietyReset(SmState* s) { s->varN = 0; s->varMile = 0; s->varLastPts = 0.f; }
+// Displacement x3 streak: a new run (fight start / death / load) starts the count and the growing bonus again (it grew all session: +3800 seen 2026-12-12).
+static inline void SmDispRunReset(SmState* s) { s->dispLanded = 0; s->dispStreaks = 0; s->dispStreakLast = 0.f; }
 // Move variety: move `id` scored (a real act id or SM_VAR_*). A new distinct move that brings the count to a milestone (every varStep, up to
 // varMax) pays the bonus (added to the gauge, refreshes the decay delay) and returns it; else 0 (s->varMile = the count it paid at).
 static inline float SmVarietyMove(SmState* s, const SmCfg* c, double t, uint32_t id) {
