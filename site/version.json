@@ -1,5 +1,5 @@
 {
-  "version": "1.8.97",
+  "version": "1.8.98",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "Fixed: report #203, the game could crash when Yasha's soul core transformation ran during a Boss Rematch. Also fixes a rare stall, and Training and the camera mod now save their logs in the background."
+  "notes": "Two new CPU savers (MW and AW) for 4-core CPUs and handhelds, off for now: set MW = 1 and AW = 1 under [Patches] in Nioh3EngineFix.ini. Also includes v1.8.97: report #203 Yasha soul core crash fix, a rare stall fix, and background log saving."
 }

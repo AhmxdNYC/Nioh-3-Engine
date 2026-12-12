@@ -3,6 +3,8 @@
 #pragma once
 #include "patchnotes.h"
 namespace patchnotes {
+inline const char* const kB24[] = {"Two new CPU savers, MW and AW: the game's main thread stops waking itself over and over while it waits for its helper threads. Same picture. Most help on 4-core CPUs and handhelds (Main PC held to 4 cores: about +80% fps from MW and +69% from AW)", "Both are off in this version: set MW = 1 and AW = 1 under [Patches] in Nioh3EngineFix.ini to try them now"};
+inline const Report kR24[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB23[] = {"Fixed: report #203, the game could crash when Yasha's soul core transformation ran during a Boss Rematch", "Fixed: a rare stall where game work could wait longer than it should", "Training and the camera mod now save their logs in the background, so a long session no longer makes the game stutter"};
 inline const Report kR23[] = {{"#203", 0, "Crash: Nioh3.exe+0x468fc 0xC0000005 EngineFix 1.8.86", "Fixed: report #203, the game could crash when Yasha's soul core transformation ran during a Boss Rematch"}};
 inline const char* const kB22[] = {"Fixed: a crash, and the FPS overlay disappearing, after changing Frame Generation or VSync (also with screen recorders like Medal)"};
@@ -52,6 +54,7 @@ inline const Report kR13[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB14[] = {"Style rank colors now follow Nioh's gear rarities, from Common white (C) to Ethereal red (SSS)", "Classic rank colors: a new Style meter row brings back the old colors"};
 inline const Report kR14[] = {{nullptr, 0, nullptr, nullptr}};
 inline const Release kReleases[] = {
+    {"v1.8.98", "2026-12-11", "Two new CPU savers for 4-core CPUs and handhelds (MW and AW, off for now)", kB24, 2, kR24, 0},
     {"v1.8.97", "2026-12-11", "Fixed: crash when Yasha's soul core transformation ran during a Boss Rematch", kB23, 3, kR23, 1},
     {"v1.8.96", "2026-12-11", "Fixed: crash after changing VSync or Frame Generation", kB22, 1, kR22, 2},
     {"v1.8.95", "2026-12-10", "Fixed: crash when pausing during an area name banner; crash reports skip non-error windows", kB21, 2, kR21, 2},
@@ -66,7 +69,6 @@ inline const Release kReleases[] = {
     {"v1.8.86", "2026-12-06", "Extra weapon slots: quick swaps with RB + d-pad down reach weapon 3", kB2, 1, kR2, 0},
     {"v1.8.85", "2026-12-06", "Extra weapon slots: a third weapon per style, and boss HP 1/3 moves to keyboard 3", kB3, 2, kR3, 0},
     {"v1.8.84", "2026-12-06", "Block Counter! and Deflect! keep the meter up, and keyboard 0 kills the Training boss", kB4, 4, kR4, 0},
-    {"v1.8.83", "2026-12-05", "Can't die mode (keyboard 9) and the air bonus after a Jump Dodge! on landing", kB5, 3, kR5, 0},
 };
 constexpr int kReleaseN = 15;
 }  // namespace patchnotes
