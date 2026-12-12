@@ -1,5 +1,5 @@
 {
-  "version": "1.8.99",
+  "version": "1.9.0",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "Fixed: report #219, at the 120 fps cap below 120 fps some enemies backed off or chased endlessly and stopped attacking. Also removed the FWP setting, which did nothing."
+  "notes": "The Boss Ki fix setting is renamed 'Boss Ki + enemy attack fix (120 fps cap)': turn it on if enemies back off without attacking at the 120 fps cap (report #219). Off by default."
 }
