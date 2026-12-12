@@ -351,6 +351,9 @@ cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DU
 rem #166315 CLOCK log core (clockhealth_core.h, used by hitchlog.cpp): synthetic clock faults -> flags
 cl /nologo /EHsc /std:c++17 /W4 /D_CRT_SECURE_NO_WARNINGS /Febuild\clockhealth_test.exe /Fobuild\ tests\clockhealth_test.cpp || exit /b 1
 build\clockhealth_test.exe || exit /b 1
+rem #185936 few-cores gate for AX/PD/LW2 (+AW)
+cl /nologo /EHsc /std:c++17 /W4 /D_CRT_SECURE_NO_WARNINGS /Febuild\fewcores_test.exe /Fobuild\ tests\fewcores_test.cpp || exit /b 1
+build\fewcores_test.exe || exit /b 1
 rem who crashed: our mod / another mod / driver / Windows / game, unload trace (crashblame.cpp; human #94391/#94396)
 cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\crashblame.obj src\crashblame.cpp || exit /b 1
 rem GPU removal reason for crash records (#96825) + its offline test with a fake removed device

@@ -25,7 +25,7 @@ TARGETS = ["none", "caveFps", "caveScale", "caveLim", "caveTier", "caveMenu", "h
            "caveFgcSrc", "caveFgcDst", "caveFgp", "caveSiW", "caveSiS",
            "caveMpcsA", "caveMpcsB", "caveMpcsC",
            "caveVsmaEntry", "caveVsmaBudget", "caveVsmaBind", "caveRco",
-           "caveGiScale", "caveMeshLod", "caveFxSim", "caveFxDraw", "caveParticleSpawn", "caveRenderDims", "caveMW", "caveMWWake", "caveAJ", "caveAR", "caveAWWake", "caveRDWait",
+           "caveGiScale", "caveMeshLod", "caveFxSim", "caveFxDraw", "caveParticleSpawn", "caveRenderDims", "caveMW", "caveMWWake", "caveAJ", "caveAR", "caveAWWake", "caveSRJ", "caveMWC", "cavePDS", "caveRDWait",
            "caveDrawLimit", "cavePlaceDist", "caveCharLod", "cavePropDist", "caveRDWake", "caveGov", "caveHold", "caveFwp", "caveHitStop", "caveHapSleep", "caveFgQueue", "caveFgUiWait", "caveRs"]
 DATAS = ["none", "ticks120", "ticks60", "r1Timeout"]
 KINDS = {"bytes": "Bytes", "call": "Call", "ripload": "RipLoad", "jmp": "Jmp", "vptr": "VPtr", "check": "Check"}

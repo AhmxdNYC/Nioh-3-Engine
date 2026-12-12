@@ -105,6 +105,7 @@ what was actually measured.
 | `MA = 1` | 25 locked "atomic load" idioms (`lock cmpxchg` against zero) on the main thread become plain loads. | group `MA` |
 | `S1 = 1` | `PAUSE` in the main thread's end-of-frame spin on the submit thread. | group `S1` |
 | `MW`, `RD`, `FWP` (all 0) | Experimental waits: paired meshlet completion wait, paired renderer-drain wait, frame-wait park (`FWP = 1` park, `2` measure the stock spin only). | `src/meshletwait.h`, `drainwait.h`; `framewaitpark.h`; harnesses `tests/run_fwp_harness.py`, `meshletwait_harness.cpp` |
+| `AW`, `AX`, `PD` (all 0) | Experimental waits (#751, #185491): `AW` KIDS task wait/wake for the LLCulling join and ReqMap loops (`2` adds one kick per round); `AX` (needs `AW`) adds the meshlet SubReqLoad join `0x4A2D0` and MW's task path `0x3FD10` on the same writer; `PD` backs off the present-queue drain spin `0x252730` (PAUSE x64, then `SwitchToThread`). Native re-checks unchanged. | groups `AW`, `AWK`, `AX`, `PD`; `src/meshletwait.h`; `tests/awwait_harness.cpp`, `test_meshletwait_binding.py`; `notes/waits-185491.md` |
 
 ### 3.2 Logic thread and job workers
 
@@ -159,7 +160,7 @@ Most of these keys matter only under Wine/Proton, where per-file-read overhead i
 | `RC = 2`, `RCMB = 64`, `RCKB = 64`, `RCMaxReadKB = 64` | Read cache: small reads are served from aligned RAM blocks (1 = during loads, 2 = always). | `src/readfix.cpp` |
 | `AQ = 0`, `AQThreads = 4`, `SH = 0` | Async archive reads on worker threads; synchronous archive handles (the crude sibling of SR). Opt-in. | `src/readfix.cpp` |
 | `PF = 0` (`PFThreads`, `PFLeadMB`, `PFTraces`, `PFMatchPct`) | Trace prefetch: remembers which file ranges a load read (`Nioh3EngineFix_pf0..3.bin`) and reads them a little ahead so the game's reads hit the OS cache. Only `package` files. | `src/prefetch.cpp` |
-| `LC = 0`, `LW = 1` | In-flight limit of the two resource-load managers (10 -> 16, or 11..64); `LW` replaces their three `Sleep(1)` polls with an event wait capped at 1 ms. | groups `LC`, `LW` |
+| `LC = 0`, `LW = 1` | In-flight limit of the two resource-load managers (10 -> 16, or 11..64); `LW` replaces their three `Sleep(1)` polls with an event wait capped at 1 ms (`LW = 2`: a finished step signals once per armed wait, not on every completion; #185491). | groups `LC`, `LW` |
 | `RWb = 1` | The resource-state spin wakes a ResourceLoad worker once per 256 spins instead of every spin. | `0x1A3146A` |
 | `LoadOnlyCpuFixes = 0` | GF, W6 and RWb are active only while a level loads (a 10 ms thread watches the load-window byte `G+58Ah`); stock code while playing. | `src/loadonly.cpp` |
 | `Inflate = 0` (`2` = verify) | libdeflate in place of the game's zlib 1.1.4 for its 16 KiB chunks, same bytes out, falls back to the game on error. | `src/zinflate.cpp`, `third_party/` |

@@ -951,6 +951,50 @@ caveAWWake PROC FRAME
     jmp AWComplete
 caveAWWake ENDP
 
+; AX (#185491 items 3+4, notes/waits-185491.md): two more KIDS task readers on AW's writer (AWW wakes every task).
+; Both replace a 256-poll `xor ecx,ecx; call [Sleep]` with `nop; call cave`; the natives jump straight back to their
+; atomic bit0 re-check and all volatile regs are dead after the stock Sleep. Frames are 16-aligned with home space.
+; SRJ 19285F8: MeshletRequestJob 4A2D0 cold join, rdi = M (callee-saved), r14d = N (reloaded at 19285DC, the count the
+;   native round at 192856A uses). SRJWait waits on the first busy P = [[M+5D0h]+8i]; none busy -> returns at once.
+; MWC 1927A17: MW wait 3FD10 cold task path, rsi = M (callee-saved), P = [M+5C8h] (MMM_ReqLoad).
+EXTERN SRJWait:PROC
+PUBLIC caveSRJ, caveMWC
+caveSRJ PROC
+    mov rcx, rdi
+    mov edx, r14d
+    jmp SRJWait
+caveSRJ ENDP
+caveMWC PROC
+    mov rcx, [rsi+5C8h]
+    jmp AWWait
+caveMWC ENDP
+
+; PD (#185491 item 2): present-queue drain leaf 252730 `while ([q+2Ch] != [q+30h])` (rcx = q) spins with no pause.
+; Site 252746 `test al,al; jne 252732; ret` -> jmp here. Not done: back off (PAUSE x64, then SwitchToThread) and resume
+; at the native re-check 252732 (pd_resume, resolved at install from the site). Done: ret for the leaf.
+; Stack: a leaf entered by call has rsp = 8 mod 16; push rcx + sub 20h makes the call 16-aligned with home space.
+; Volatile regs other than rcx are dead (the leaf's callers follow the x64 ABI; 252732 reloads eax).
+EXTERN PdsBackoff:PROC
+PUBLIC cavePDS, pd_resume
+.data
+pd_resume DQ 0                  ; Nioh3+252732 = PDS site - 14h
+.code
+cavePDS PROC FRAME
+    test al, al
+    jz pds_ret
+    push rcx
+    .pushreg rcx
+    sub rsp, 20h
+    .allocstack 20h
+    .endprolog
+    call PdsBackoff
+    add rsp, 20h
+    pop rcx
+    jmp qword ptr [pd_resume]
+pds_ret:
+    ret
+cavePDS ENDP
+
 ; ---- W6: present wait. Site 7D9EA2 `xor ecx,ecx; call [Sleep]` inside `while ([ctx+7728h]) Sleep(0)` (7D9E90,
 ; rbx = ctx) -> call here; nop3. W6Wait (C++) blocks until the flag clears (or Sleep(0)s once when switched off); the
 ; loop's own re-check at 7D9EAA then exits. Stack: 7D9E90 keeps rsp 16-aligned + 20h home space, so this is a
@@ -1917,7 +1961,7 @@ cavePt1D ENDP
 ; notes\gamelogic.md GL1, notes\loading.md section 3 rows 4-5.
 ; =================================================================================================================
 PUBLIC caveGl1A, caveGl1B, gl1_resA, gl1_endA, gl1_resB, gl1_endB
-PUBLIC caveLdWait, caveLdSig, lw_event, lw_pWait, lw_pSleep, lw_pSet, lw_resSig, lw_waiting, lw_signals
+PUBLIC caveLdWait, caveLdSig, lw_event, lw_pWait, lw_pSleep, lw_pSet, lw_resSig, lw_waiting, lw_signals, lw_mode, lw_armed
 
 gldata SEGMENT ALIGN(64) READ WRITE 'DATA'
 gl1_resA    DQ 0                ; Nioh3+E266DB (mov rdi,[rbx+8])
@@ -1931,6 +1975,8 @@ lw_pSet     DQ 0                ; SetEvent
 lw_resSig   DQ 0                ; Nioh3+1343D3D
 lw_waiting  DD 0                ; managers currently inside the wait (the signal only costs a syscall when > 0)
 lw_signals  DD 0                ; SetEvent calls issued (stats)
+lw_mode     DD 0                ; ini LW value, set at install (2 = signal once per armed wait, #185491 item 1)
+lw_armed    DD 0                ; LW=2: a manager armed the event; the first completion takes it (xchg) and signals
 gldata ENDS
 
 .code
@@ -1980,6 +2026,10 @@ caveLdWait PROC
     jz      lw_stock
     sub     rsp, 28h
     lock inc dword ptr [lw_waiting]
+    cmp     dword ptr [lw_mode], 2
+    jne     lw_noarm
+    mov     dword ptr [lw_armed], 1
+lw_noarm:
     call    qword ptr [lw_pWait]
     lock dec dword ptr [lw_waiting]
     add     rsp, 28h
@@ -1991,10 +2041,20 @@ caveLdWait ENDP
 
 ; ---- LW signal: 1343D35 in ResourceStepJob_Run (rbx = job), displaced `or [rbx+24h],1` / `mov rax,[rbx+38h]`.
 ; Only signals while a manager is waiting. rsp is 16-aligned here (jmp from the job body, not a call).
+; LW=2 (#185491 item 1): signal once per armed wait instead of on every completion (SetEvent on an already-set auto-reset
+; event is still a syscall); a second waiter on the shared event falls back to its 1 ms timeout (the stock Sleep(1) bound).
+; eax and the flags are dead here (the displaced mov rax and the native cmp at 1343D3D overwrite them).
 caveLdSig PROC
     or      dword ptr [rbx+24h], 1
     cmp     dword ptr [lw_waiting], 0
     je      ls_out
+    cmp     dword ptr [lw_mode], 2
+    jne     ls_set
+    xor     eax, eax
+    xchg    dword ptr [lw_armed], eax
+    test    eax, eax
+    jz      ls_out
+ls_set:
     mov     rcx, qword ptr [lw_event]
     sub     rsp, 20h
     call    qword ptr [lw_pSet]

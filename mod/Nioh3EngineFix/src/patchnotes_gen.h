@@ -3,7 +3,7 @@
 #pragma once
 #include "patchnotes.h"
 namespace patchnotes {
-inline const char* const kB24[] = {"Two new CPU savers, MW and AW: the game's main thread stops waking itself over and over while it waits for its helper threads. Same picture. Most help on 4-core CPUs and handhelds (Main PC held to 4 cores: about +80% fps from MW and +69% from AW)", "Both are on for everyone, also on existing installs (set MW = 0 or AW = 0 under [Patches] in Nioh3EngineFix.ini to turn one off)", "New in the Practice menu: 'Dark Realm whole fight' keeps a boss that has a Dark Realm in it for the whole fight (Training and Boss Matches), and 'Enter Dark Realm now' starts it right away. Shown only for bosses that have one"};
+inline const char* const kB24[] = {"Two new CPU savers, MW and AW: the game's main thread stops waking itself over and over while it waits for its helper threads. Same picture. Most help on 4-core CPUs and handhelds (Main PC held to 4 cores: about +80% fps from MW and +69% from AW)", "Both are on for everyone, also on existing installs (set MW = 0 or AW = 0 under [Patches] in Nioh3EngineFix.ini to turn one off)", "New in the Practice menu: 'Dark Realm whole fight' keeps a boss that has a Dark Realm in it for the whole fight (Training and Boss Matches), and 'Enter Dark Realm now' starts it right away. Shown only for bosses that have one", "On PCs where the game can use 4 CPUs or fewer, three more waits (AX, PD and LW = 2) also stop spinning a core: Main PC held to 4 cores about +13% fps and far fewer stalls. PCs with more CPUs keep them off (FewCoresOnly = 1 under [Patches]; set it to 0 to use them everywhere)"};
 inline const Report kR24[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB23[] = {"Fixed: report #203, the game could crash when Yasha's soul core transformation ran during a Boss Rematch", "Fixed: a rare stall where game work could wait longer than it should", "Training and the camera mod now save their logs in the background, so a long session no longer makes the game stutter"};
 inline const Report kR23[] = {{"#203", 0, "Crash: Nioh3.exe+0x468fc 0xC0000005 EngineFix 1.8.86", "Fixed: report #203, the game could crash when Yasha's soul core transformation ran during a Boss Rematch"}};
@@ -54,7 +54,7 @@ inline const Report kR13[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB14[] = {"Style rank colors now follow Nioh's gear rarities, from Common white (C) to Ethereal red (SSS)", "Classic rank colors: a new Style meter row brings back the old colors"};
 inline const Report kR14[] = {{nullptr, 0, nullptr, nullptr}};
 inline const Release kReleases[] = {
-    {"v1.8.98", "2026-12-11", "Two new CPU savers, on for everyone: big fps gains on 4-core CPUs and handhelds; Dark Realm options in the Practice menu", kB24, 3, kR24, 0},
+    {"v1.8.98", "2026-12-11", "Two new CPU savers, on for everyone: big fps gains on 4-core CPUs and handhelds; Dark Realm options in the Practice menu; extra savers on 4-CPU PCs", kB24, 4, kR24, 0},
     {"v1.8.97", "2026-12-11", "Fixed: crash when Yasha's soul core transformation ran during a Boss Rematch", kB23, 3, kR23, 1},
     {"v1.8.96", "2026-12-11", "Fixed: crash after changing VSync or Frame Generation", kB22, 1, kR22, 2},
     {"v1.8.95", "2026-12-10", "Fixed: crash when pausing during an area name banner; crash reports skip non-error windows", kB21, 2, kR21, 2},

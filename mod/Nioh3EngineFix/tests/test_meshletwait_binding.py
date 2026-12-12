@@ -76,4 +76,43 @@ class Binding(unittest.TestCase):
         self.assertIn('if (I(L"Patches", L"AWDefaultV", 0) < 1)', source)
         self.assertIn('const bool kick = installed && expGroup("AWK"', source)
 
+    def test_ax_pd_lw2_sites_and_abi(self):
+        """#185491: AX readers (SRJ, MWC) on AW's writer, PD present-queue backoff, LW=2 signal-once (notes/waits-185491.md)."""
+        dump = dump_path().read_bytes()
+        doc = json.loads((ROOT / 'patches.json').read_text())
+        sites = {s['id']: s for s in doc['sites'] if s['group'] in ('AX', 'PD')}
+        self.assertEqual(set(sites), {'SRJ', 'MWC', 'PDS'})
+        for s in sites.values():
+            a = int(s['rva'], 16)
+            self.assertEqual(dump[a:a+s['len']], bytes.fromhex(s['orig']), s['id'])
+        for i in ('SRJ', 'MWC'):
+            a = int(sites[i]['rva'], 16)
+            self.assertEqual(sites[i]['call_at'] + 5, sites[i]['len'])  # returns to the native code after the Sleep call
+            self.assertEqual(dump[a-2:a], bytes.fromhex('33 C9'))        # xor ecx,ecx: Sleep(0)
+        self.assertEqual(dump[0x19285FE:0x1928606], bytes.fromhex('45 33 C0 E9 64 FF FF FF'))  # r8 re-zeroed, jmp 192856A
+        self.assertEqual(dump[0x1927A1D:0x1927A1F], bytes.fromhex('EB C4'))                    # jmp 19279E3 re-check
+        p = sites['PDS']; a = int(p['rva'], 16)
+        self.assertEqual(p['len'], 5)
+        self.assertEqual(dump[a-0x14:a-0x14+6], bytes.fromhex('8B 41 30 39 41 2C'))  # pd_resume = site - 14h
+        for d in doc['deps']:
+            if d['group'] in ('AX', 'PD'):
+                a = int(d['rva'], 16); b = bytes.fromhex(d['bytes'])
+                self.assertEqual(dump[a:a+len(b)], b, d['rva'])
+        asm = (ROOT / 'src/caves.asm').read_text()
+        self.assertIn('caveSRJ PROC\n    mov rcx, rdi\n    mov edx, r14d\n    jmp SRJWait', asm)
+        self.assertIn('caveMWC PROC\n    mov rcx, [rsi+5C8h]\n    jmp AWWait', asm)
+        self.assertIn('    test al, al\n    jz pds_ret\n    push rcx', asm)
+        self.assertIn('    call PdsBackoff\n    add rsp, 20h\n    pop rcx\n    jmp qword ptr [pd_resume]\npds_ret:\n    ret', asm)
+        self.assertIn('    xor     eax, eax\n    xchg    dword ptr [lw_armed], eax\n    test    eax, eax\n    jz      ls_out', asm)
+        self.assertIn('    cmp     dword ptr [lw_mode], 2\n    jne     lw_noarm\n    mov     dword ptr [lw_armed], 1\nlw_noarm:\n'
+                      '    call    qword ptr [lw_pWait]', asm)
+        source = (ROOT / 'src/dllmain.cpp').read_text()
+        self.assertIn('const bool installed = expGroup("AX", true, nullptr);', source)
+        self.assertIn('if (!awOn) Log("AX: skipped', source)
+        self.assertIn('expGroup("PD", yield != nullptr', source)
+        self.assertIn('c.ax = std::clamp(I(L"Patches", L"AX", 0), 0, 1)', source)
+        self.assertIn('c.pd = std::clamp(I(L"Patches", L"PD", 0), 0, 1)', source)
+        self.assertIn('c.lw = std::clamp(I(L"Patches", L"LW", c.lw), 0, 2)', source)
+        self.assertIn('lw_mode = (uint32_t)cfg.lw;', source)
+
 if __name__ == '__main__': unittest.main()

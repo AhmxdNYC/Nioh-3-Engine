@@ -52,6 +52,7 @@
 #include "uimirror.h"
 #include "mlprobe.h"
 #include "dsubcount.h"
+#include "fewcores.h"  // #185936 few-cores gate for AX/PD/LW2 (+AW)
 #include "padlat.h"
 #include "tour.h"
 #include "vpad.h"
@@ -325,7 +326,7 @@ void caveGl1B();
 void caveLdWait();
 void caveLdSig();
 extern uint64_t gl1_resA, gl1_endA, gl1_resB, gl1_endB, lw_event, lw_pWait, lw_pSleep, lw_pSet, lw_resSig;
-extern uint32_t lw_waiting, lw_signals;
+extern uint32_t lw_waiting, lw_signals, lw_mode, lw_armed;
 extern uint32_t mq_enable, mq_count, dl_count, dl_enable, pt1_enable, pt1_owner, pt1_claims, pt1_saved;
 extern uint64_t mq_resume, mq_calls, dl_fn, dl_resume, dl_skips;
 extern uint64_t pt1_pAcq, pt1_pRel, pt1_ret, pt1_resB, pt1_resC, pt1_resD, pt1_jeD;
@@ -583,6 +584,21 @@ extern "C" void caveAWWake();
 extern "C" uint64_t aw_setbits;
 extern "C" void AWWait(volatile LONG* task) { g_aw.Round(task); }
 extern "C" void AWComplete(volatile LONG* task) { g_aw.Complete(task); }
+// AX (#185491 items 3+4): SubReqLoad join in MeshletRequestJob (SRJ) + MW cold task path (MWC), readers on AW's writer.
+bool g_axInstallUncertain = false;
+volatile LONG g_srjWaits = 0, g_srjIdle = 0;
+extern "C" void caveSRJ();
+extern "C" void caveMWC();
+extern "C" void SRJWait(uint8_t* m, uint32_t n) {
+    if (volatile LONG* p = meshletwait::FirstBusyTask(m, n)) { InterlockedIncrement(&g_srjWaits); g_aw.Round(p); }
+    else InterlockedIncrement(&g_srjIdle);  // none busy: the native round re-checks and exits
+}
+// PD (#185491 item 2): present-queue drain spin 252730 -> PAUSE backoff + SwitchToThread, native re-check decides.
+meshletwait::PresentDrain g_pd;
+bool g_pdInstallUncertain = false;
+extern "C" void cavePDS();
+extern "C" uint64_t pd_resume;
+extern "C" void PdsBackoff(const volatile uint8_t* q) { g_pd.Backoff(q); }
 #include "framewaitpark.h"
 extern "C" void caveFwp();
 extern "C" uint64_t fwp_resume;
@@ -600,6 +616,9 @@ static int g_hvState = 0;  // HV log (#165609): 0 = HV=0 in the ini, 1 = install
 struct Config {
     int mw = 0, rd = 0;
     int aw = 0;  // #751 KIDS worker-task waits (0 stock, 1 wait/wake, 2 = 1 + kick once per round)
+    int ax = 0;  // #185491 AW extras SRJ + MWC (needs AW installed)
+    int pd = 0;  // #185491 present-queue drain spin backoff
+    int fc = 1, fcMaxCpus = 4;  // #185936 FewCoresOnly gate (0 off, 1 AX/PD/LW2, 2 + AW) + FewCores_MaxCpus
     int hv = 1;  // #165354 (report #193): HV sleeps 1 ms per pass of the PlayStation-pad haptic stream loop (stock: spins a core)
     int fwp = 0, fwpSpinUs = 200, fwpSleepUs = 100;  // #101247 frame-wait park (0 stock, 1 park, 2 measure-only)
     int m2s = 0;  // narrow completion-CAS seed loads, startup only; full M2 unchanged
@@ -747,6 +766,17 @@ Config LoadConfig() {
         if (I(L"Patches", L"AW", 1) == 0) WritePrivateProfileStringW(L"Patches", L"AW", L"1", f);
         WritePrivateProfileStringW(L"Patches", L"AWDefaultV", L"1", f);
     }
+    // Few-core waits default (#185491/#185936, v1.8.98 few-cores variant): AX, PD and LW = 2 ship on, gated by FewCoresOnly = 1 so
+    // they apply only when the game may use at most FewCores_MaxCpus (4) CPUs (4C/4T +13% fps, stalls 55 s -> 12 s; 6+ cores
+    // keep stock AX/PD and LW = 1). Inis up to v1.8.98-final held LW = 1 and no AX/PD/FewCoresOnly (test builds: 0); flip those
+    // exact values once and stamp WaitsDefaultV = 1; with the marker present a later manual value sticks.
+    if (I(L"Patches", L"WaitsDefaultV", 0) < 1) {
+        if (I(L"Patches", L"LW", 2) == 1) WritePrivateProfileStringW(L"Patches", L"LW", L"2", f);
+        if (I(L"Patches", L"AX", 1) == 0) WritePrivateProfileStringW(L"Patches", L"AX", L"1", f);
+        if (I(L"Patches", L"PD", 1) == 0) WritePrivateProfileStringW(L"Patches", L"PD", L"1", f);
+        if (I(L"Patches", L"FewCoresOnly", 1) == 0) WritePrivateProfileStringW(L"Patches", L"FewCoresOnly", L"1", f);
+        WritePrivateProfileStringW(L"Patches", L"WaitsDefaultV", L"1", f);
+    }
     // Handheld World shading default (#150571, human #150565 approved the look on the Ally itself; Ally ABBA #148868 stand
     // 38.7 -> 40.7 fps +5.0 %, move 31.4 -> 32.5 +3.4 %; VRS v3 measured only +1.4 % there, #150481): on a UMA / integrated
     // GPU (APU handhelds) turn World shading on (VrsCeiling 1 + VrsWideExclude 6, the menu's World shading toggle). Same
@@ -866,6 +896,10 @@ Config LoadConfig() {
     c.rd = I(L"Patches", L"RD", 0); // startup-only paired renderer drain
     c.mw = I(L"Patches", L"MW", 1);  // default on (#185146); 0 = stock, never Auto
     c.aw = std::clamp(I(L"Patches", L"AW", 1), 0, 2);  // #751 default on (#185444); 0 = stock, never Auto
+    c.ax = std::clamp(I(L"Patches", L"AX", 1), 0, 1);  // #185491; default 1, gated by FewCoresOnly (#185936)
+    c.pd = std::clamp(I(L"Patches", L"PD", 1), 0, 1);  // #185491; default 1, gated by FewCoresOnly (#185936)
+    c.fc = std::clamp(I(L"Patches", L"FewCoresOnly", 1), 0, 2);  // #185936; default 1 (gated waits only on few cores)
+    c.fcMaxCpus = std::clamp(I(L"Tuning", L"FewCores_MaxCpus", 4), 1, 64);
     c.hv = I(L"Patches", L"HV", c.hv) ? 1 : 0;
     c.fwp = I(L"Patches", L"FWP", 0);  // explicit opt-in, never Auto
     c.fwpSpinUs = std::clamp(I(L"Patches", L"FWP_SpinUs", 200), 0, 2000);
@@ -916,7 +950,7 @@ Config LoadConfig() {
     c.spr = I(L"Patches", L"SPR", c.spr);
     c.gl1 = I(L"Patches", L"GL1", c.gl1);
     c.lc = I(L"Patches", L"LC", c.lc);
-    c.lw = I(L"Patches", L"LW", c.lw);
+    c.lw = std::clamp(I(L"Patches", L"LW", c.lw), 0, 2);  // 2 = signal once per armed wait (#185491)
     c.wgMaxPending = std::clamp(I(L"Tuning", L"WG_MaxPending", c.wgMaxPending), 1, 8);
     c.wgWindowUs = std::clamp(I(L"Tuning", L"WG_WindowUs", c.wgWindowUs), 100, 100000);
     c.tgFloor = std::clamp(I(L"Tuning", L"TG_Floor", c.tgFloor), 24, 60);
@@ -1111,6 +1145,9 @@ void* TargetFn(gen::Target t) {
         case gen::Target::caveAJ: return (void*)&caveAJ;
         case gen::Target::caveAR: return (void*)&caveAR;
         case gen::Target::caveAWWake: return (void*)&caveAWWake;
+        case gen::Target::caveSRJ: return (void*)&caveSRJ;
+        case gen::Target::caveMWC: return (void*)&caveMWC;
+        case gen::Target::cavePDS: return (void*)&cavePDS;
         case gen::Target::caveFwp: return (void*)&caveFwp;
         case gen::Target::caveHapSleep: return (void*)&caveHapSleep;
         case gen::Target::caveW6: return (void*)&caveW6;
@@ -1625,8 +1662,11 @@ bool ApplyBatch(const char* name, std::vector<Item*>& items) {
     if (items.empty()) return true;
     const bool isRD = !strcmp(name, "RD");
     const bool isAW = !strcmp(name, "AW");
-    const bool strictMW = !strcmp(name, "MW") || isRD || isAW;
-    bool& installUncertain = isRD ? g_rdInstallUncertain : isAW ? g_awInstallUncertain : g_mwInstallUncertain;
+    const bool isAX = !strcmp(name, "AX");
+    const bool isPD = !strcmp(name, "PD");  // RIP strictly inside 252746..25274A (the spin's jne/ret) rejects the freeze
+    const bool strictMW = !strcmp(name, "MW") || isRD || isAW || isAX || isPD;
+    bool& installUncertain = isRD ? g_rdInstallUncertain : isAW ? g_awInstallUncertain : isAX ? g_axInstallUncertain
+        : isPD ? g_pdInstallUncertain : g_mwInstallUncertain;
     using NextThreadFn = LONG(NTAPI*)(HANDLE, HANDLE, ACCESS_MASK, ULONG, ULONG, PHANDLE);
     NextThreadFn nextThread = nullptr;
     if (strictMW) {
@@ -1979,6 +2019,15 @@ DWORD WINAPI Worker(LPVOID) {
     for (size_t p = 0, q; p < g_autoNote.size(); p = q + 1) { q = g_autoNote.find('\n', p); if (q == std::string::npos) q = g_autoNote.size(); Log("%s", g_autoNote.substr(p, q - p).c_str()); }
     for (size_t p = 0, q; p < g_migrateNote.size(); p = q + 1) { q = g_migrateNote.find('\n', p); if (q == std::string::npos) q = g_migrateNote.size(); Log("%s", g_migrateNote.substr(p, q - p).c_str()); }
     if (!cfg.enabled) { Log("disabled in ini ([General] Enabled=0)"); return 0; }
+    if (cfg.fc) {  // #185936: once, before any patch installs (AX/PD/LW/AW are startup-only)
+        DWORD_PTR pm = 0, sm = 0;
+        const int cpus = GetProcessAffinityMask(GetCurrentProcess(), &pm, &sm) ? fewcores::CountBits((unsigned long long)pm) : 64;
+        fewcores::Keys k{cfg.aw, cfg.ax, cfg.pd, cfg.lw};
+        const fewcores::Result r = fewcores::Apply(cfg.fc, cfg.fcMaxCpus, cpus, k);
+        cfg.aw = k.aw; cfg.ax = k.ax; cfg.pd = k.pd; cfg.lw = k.lw;
+        Log("FewCoresOnly = %d: process affinity %d CPUs (cap %d) -> %s | AW %d->%d AX %d->%d PD %d->%d LW %d->%d", cfg.fc, cpus, cfg.fcMaxCpus,
+            r.gated ? "many cores, gated waits stay stock" : "keys apply as set", r.before.aw, k.aw, r.before.ax, k.ax, r.before.pd, k.pd, r.before.lw, k.lw);
+    }
 
     // one instance per process (e.g. both an ASI loader and Nioh3ModLoader present)
     wchar_t mtx[64];
@@ -2231,6 +2280,8 @@ DWORD WINAPI Worker(LPVOID) {
         if (!strcmp(g, "MW")) return cfg.mw != 0;
         if (!strcmp(g, "AW")) return cfg.aw != 0;
         if (!strcmp(g, "AWK")) return cfg.aw == 2;
+        if (!strcmp(g, "AX")) return cfg.ax != 0 && cfg.aw != 0;
+        if (!strcmp(g, "PD")) return cfg.pd != 0;
         if (!strcmp(g, "FWP")) return cfg.fwp != 0;
         if (!strcmp(g, "HV")) return cfg.hv != 0;
         if (!strcmp(g, "S1")) return cfg.s1 != 0;
@@ -2557,6 +2608,7 @@ DWORD WINAPI Worker(LPVOID) {
     // AW (#751): both KIDS task readers + the worker completion writer are ONE atomic group (a reader without the
     // writer would sleep out the 1 ms timeout every round). AW=2 adds AWK (kick once per 256-poll round instead of a
     // SetEvent on every poll), only on top of an installed AW.
+    bool awOn = false;
     if (cfg.aw) {
         HMODULE kb = GetModuleHandleW(L"kernelbase.dll");
         auto wait = kb ? reinterpret_cast<meshletwait::WaitFn>(GetProcAddress(kb, "WaitOnAddress")) : nullptr;
@@ -2571,12 +2623,44 @@ DWORD WINAPI Worker(LPVOID) {
             return true;
         });
         if (!installed && !g_awInstallUncertain) g_aw.enabled = false;
+        awOn = installed;
         Log("AW: %s (paired KIDS task wait/wake: LLCulling join 3EB38 + ReqMap 4A4F1C; startup-only; no work skipped)",
             installed ? "ON" : g_awInstallUncertain ? "UNRESOLVED publication; keep paired helpers valid" : "skipped, stock retained");
         if (cfg.aw == 2) {
             const bool kick = installed && expGroup("AWK", true, nullptr);
             Log("AWK: %s (task kick once per 256-poll round instead of every poll)", kick ? "ON" : "skipped, stock kicks retained");
         }
+    }
+    // AX (#185491 items 3+4): two more readers of AW's KIDS task wait (SubReqLoad join 4A2D0 cold 19285F8, MW cold task
+    // path 1927A17). They rely on AW's writer (AWW wakes every task completion), so they install only on top of an
+    // installed AW; one strict atomic group like AW.
+    if (cfg.ax) {
+        if (!awOn) Log("AX: skipped (needs AW = 1 or 2 installed), stock retained");
+        else {
+            const bool installed = expGroup("AX", true, nullptr);
+            Log("AX: %s (AW extras: SubReqLoad join 4A2D0 + MW task path 3FD10 wait on the KIDS task; startup-only; no work skipped)",
+                installed ? "ON" : g_axInstallUncertain ? "UNRESOLVED publication; keep paired helpers valid" : "skipped, stock retained");
+        }
+    }
+    // PD (#185491 item 2): present-queue drain leaf 252730 spins on push != pop with no pause. Backoff only (PAUSE x64,
+    // then SwitchToThread); the native re-check at 252732 still decides. Strict group: the Game thread may be spinning
+    // inside the 5-byte site at install, so the frozen RIP check rejects 252747..25274A.
+    if (cfg.pd) {
+        HMODULE k32 = GetModuleHandleW(L"kernel32.dll");
+        auto yield = k32 ? reinterpret_cast<meshletwait::PresentDrain::YieldFn>(GetProcAddress(k32, "SwitchToThread")) : nullptr;
+        const bool installed = expGroup("PD", yield != nullptr, [&]() {
+            Item* it = findItem("PDS");
+            if (!it || !it->addr) return false;
+            const uint8_t* head = it->addr - 0x14;  // 252732: mov eax,[rcx+30h]; cmp [rcx+2Ch],eax (deps checked)
+            static const uint8_t kHead[] = {0x8B, 0x41, 0x30, 0x39, 0x41, 0x2C};
+            if (memcmp(head, kHead, sizeof(kHead))) { Log("PD: loop head differs from 252732 - stock retained"); return false; }
+            pd_resume = (uint64_t)(uintptr_t)head;
+            g_pd.yield = yield; g_pd.enabled = true;
+            return true;
+        });
+        if (!installed && !g_pdInstallUncertain) g_pd.enabled = false;
+        Log("PD: %s (present-queue drain spin 252730: PAUSE x64 then SwitchToThread; native re-check decides; startup-only)",
+            installed ? "ON" : g_pdInstallUncertain ? "UNRESOLVED publication; keep helpers valid" : "skipped, stock retained");
     }
     // HV (#165354, report #193): the PlayStation-pad haptic stream loop of [App]AdvancedVibrationThread (0x2975210) has no
     // wait; HV sleeps 1 ms per pass. Single site on that thread only; the buffers hold far more than 1 ms of audio.
@@ -2829,10 +2913,14 @@ DWORD WINAPI Worker(LPVOID) {
             lw_pSleep = (uint64_t)(uintptr_t)ps;
             lw_pSet = (uint64_t)(uintptr_t)pe;
             lw_resSig = (uint64_t)(uintptr_t)(findItem("LWs")->addr + 8);  // 1343D3D
+            lw_mode = (uint32_t)cfg.lw;  // 2 = signal once per armed wait (#185491 item 1); 1 = every completion while waiting
             return true;
         })) {
         g_lwOn = true;
-        Log("LW: loader managers wait on an event (1 ms timeout) instead of Sleep(1); ResourceStepJob completion signals it");
+        if (cfg.lw == 2)
+            Log("LW: loader managers wait on an event (1 ms timeout) instead of Sleep(1); ResourceStepJob completion signals it once per armed wait (LW = 2, signal-once)");
+        else
+            Log("LW: loader managers wait on an event (1 ms timeout) instead of Sleep(1); ResourceStepJob completion signals it");
     }
     // SPR (notes\stutter.md): count/time runtime graphics-PSO creates and upload-heap fallbacks. Measurement only.
     static bool s_sprDone = false;
@@ -3707,6 +3795,10 @@ DWORD WINAPI Worker(LPVOID) {
                     g_mw.rounds, g_mw.timeouts, g_mw.wakes, g_mw.errors);
                 if (g_aw.enabled) Log("AW totals: wait rounds %ld timeouts %ld wakes %ld errors %ld",
                     g_aw.rounds, g_aw.timeouts, g_aw.wakes, g_aw.errors);
+                if (g_srjWaits || g_srjIdle) Log("AX totals: SRJ waits %ld none-busy %ld", g_srjWaits, g_srjIdle);
+                if (g_pd.enabled) Log("PD totals: backoff rounds %ld done-in-spin %ld yields %ld",
+                    g_pd.rounds, g_pd.quick, g_pd.yields);
+                if (g_lwOn && lw_mode == 2) Log("LW totals: signals %u (signal-once)", lw_signals);
                 if (g_fgcOn) {
                     static uint32_t s_pSrc = 0, s_pHits = 0;
                     const uint32_t src = fgc_src, hits = fgp_hits;
