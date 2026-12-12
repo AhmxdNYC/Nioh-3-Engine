@@ -1189,6 +1189,7 @@ bool Visible(int id) {
         case kW3Mode: return g_host.wine && g_host.w3Enable && g_host.w3UseSleep;
         case kL1Wine:
         case kFgWine: return g_host.wine;
+        case kFwp: return false;  // #188110: no-gain switch (Nov 14 PC2 + Main PC), hidden; [Patches] FWP stays a dev-only ini key
         case kFg: case kFgState: case kUpscaler: return g_host.knownBuild && g_host.base;  // engine slots: v2.02 only
         case kGpu: return gpuopt::GetState() != gpuopt::State::Off;
         case kGR2a: case kGR2b: case kGR1: return g_host.wine && gpuopt::GetState() != gpuopt::State::Off;
@@ -2113,7 +2114,7 @@ void StartSave() {
     if (g_vrsEdited) { if (g_vrsPresetOn) vrsmenu::Save(true, add); else vrsmenu::SaveValues(g_vrsVals, add); }
     add(L"Patches", L"WorkerCap", std::to_wstring(g_bootWorkerCap));
     add(L"Patches", L"P12", b(g_bootP12 != 0));
-    add(L"Patches", L"FWP", std::to_wstring(g_bootFwp));  // keeps 2 (measure-only) unless toggled
+    if (g_bootFwp) add(L"Patches", L"FWP", std::to_wstring(g_bootFwp));  // #188110: dev-only key, never written as 0
     add(L"Patches", L"FgQueue", std::to_wstring(g_bootFgQueue));  // default 1 since 1.8.72 (#172592); keeps 2 unless toggled
     if (g_host.wine) {
         add(L"Patches", L"L1OnWine", g_l1WineAuto && g_bootL1Wine == g_l1WineAutoVal ? std::wstring(L"-1") : b(g_bootL1Wine != 0));

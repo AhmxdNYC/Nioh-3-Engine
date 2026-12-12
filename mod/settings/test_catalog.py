@@ -28,6 +28,9 @@ RELEASE = '48163a52'
 # v1.8.22 loading fix ON by default (PC2 #109923, Ally #110220; LoadFixDefaultV migration in EF dllmain)
 INTENDED_FLIPS = {'Nioh3EngineFix': {('General', 'HoldKeyGap'): ('0', '3'), ('Tuning', 'FileLoadPoll_MaxCpus'): ('6', '8'), ('Patches', 'PJ'): ('0', '1'), ('Patches', 'PJH'): ('0', '1'), ('Patches', 'R1'): ('0', '-1'), ('Patches', 'L1OnWine'): ('0', '-1'), ('Patches', 'FGOnWine'): ('0', '-1'), ('Patches', 'AS'): ('0', '1'), ('Patches', 'FgQueue'): ('0', '1'), ('General', 'FullRate120'): ('1', '0'), ('General', 'AiStepReal'): ('1', '0'), ('Patches', 'MW'): ('0', '1'), ('Patches', 'AW'): ('0', '1'), ('Patches', 'LW'): ('1', '2')}, 'Nioh3BossRematch': {('Spirit', 'SealExitEndPct'): ('80', '100'), ('Spirit', 'SealBodyOpacity'): ('60', '80')}}  # #159261: PJ + PJH prewarm default on (#159156);  # #150427: 4c/8t stream prio default on (FileLoadPoll_MaxCpus 6->8);  # human #143448: his soul core values are the defaults;  # human #143300: held attack fix on by default (clear at the next RELEASE bump); cleared at v1.8.50 (SealExitAfterShotMs 700->0 f939ac13 now baseline). Earlier: RC 0->2 flip shipped in v1.8.22;  # human #172592: FgQueue on by default in 1.8.72; AS 0->1 #172164 (fea9bb27);  # human #177828: FullRate120 and AiStepReal off by default (was on in 1.8.75, #173706)
 
+# INTENDED_REMOVALS: shipped ini keys deliberately dropped since RELEASE; clear when RELEASE is bumped
+INTENDED_REMOVALS = {'Nioh3EngineFix': {('Patches', 'FWP')}}  # human #188110: no-gain FWP switch out of the ini/menu for v1.8.99
+
 def protected(engine, addon):
     return {'engine_enum': section(engine, 'enum Id {', '#include "settings_catalog.h"'),
         'engine_order': section(engine, 'const OrderEnt kOrder[] = {', 'constexpr int kOrderN'),
@@ -97,7 +100,7 @@ def main():
         baseline = ini_values(content(RELEASE, 'mod/' + mod + '/' + mod + '.ini'))
         # INTENDED_FLIPS: deliberate default changes since RELEASE (key -> (old, new)); clear when RELEASE is bumped
         flips = INTENDED_FLIPS.get(mod, {})
-        assert all(values[key] == (flips[key][1] if key in flips and flips[key][0] == value else value) for key, value in baseline.items()), (mod, 'changed shipped default')
+        assert all(values[key] == (flips[key][1] if key in flips and flips[key][0] == value else value) for key, value in baseline.items() if key not in INTENDED_REMOVALS.get(mod, set())), (mod, 'changed shipped default')
         # codeDefault: rows whose shipped ini value differs from the ASI's missing-key default; the menu shows the code
         # default (what actually runs when a user ini lacks the key), so these must differ from the shipped ini (#97660)
         coded = {tuple(k.split('.', 1)) for k in data.get('codeDefault', [])}

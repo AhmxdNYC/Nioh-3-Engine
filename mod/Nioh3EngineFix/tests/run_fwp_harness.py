@@ -5,8 +5,8 @@
 1. Builds tests/fwp_harness.cpp (includes src/framewaitpark.h, the code caveFwp calls) into build/fwptest and runs it: a worker
    clears bit 0 of a fake job after 5..3000 us; mode 2 (stock shape) vs mode 1 (park). Never returns while bit 0 is set;
    for waits >= 1 ms (past the 200 us spin) the park halves the caller CPU cycles; >= 300 us it kicks 10x less. Prints the added wake latency.
-2. Source wiring: patches.json FWP site/deps, caveFwp in caves.asm, dllmain reads [Patches] FWP (default 0), the ini and the
-   shipped defaults document FWP = 0.
+2. Source wiring: patches.json FWP site/deps, caveFwp in caves.asm, dllmain reads [Patches] FWP (default 0); #188110: the ini,
+   shipped defaults and menu no longer show FWP (no CPU/fps gain Nov 14, dev-only key).
 Must end ALL PASSED.
 """
 import json
@@ -55,8 +55,9 @@ check('c.fwp = I(L"Patches", L"FWP", 0)' in dll, "dllmain reads [Patches] FWP de
 check('if (!strcmp(g, "FWP")) return cfg.fwp != 0;' in dll, "dllmain group switch")
 check("case gen::Target::caveFwp" in dll, "dllmain cave target")
 ini = (ROOT / "Nioh3EngineFix.ini").read_text(encoding="utf-8")
-check("\nFWP = 0" in ini.replace("\r\n", "\n"), "ini documents FWP = 0")
-check('{"Patches", "FWP", "0"}' in (ROOT / "src" / "menu_shipped_defaults.h").read_text(encoding="utf-8"), "shipped default FWP 0")
+check("\nFWP" not in ini.replace("\r\n", "\n"), "ini does not ship FWP (#188110)")
+check('"FWP"' not in (ROOT / "src" / "menu_shipped_defaults.h").read_text(encoding="utf-8"), "no shipped default FWP")
+check("case kFwp: return false;" in (ROOT / "src" / "menu.cpp").read_text(encoding="utf-8"), "menu FWP row hidden")
 
 if fails:
     print("FAILED:")
