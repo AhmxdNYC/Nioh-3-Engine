@@ -1,5 +1,5 @@
 {
   "version": "1.8.98",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "Two new CPU savers (MW and AW) for 4-core CPUs and handhelds, off for now: set MW = 1 and AW = 1 under [Patches] in Nioh3EngineFix.ini. Also includes v1.8.97: report #203 Yasha soul core crash fix, a rare stall fix, and background log saving."
+  "notes": "Two new CPU savers (MW and AW), on for everyone: less CPU use, with the biggest fps gains on 4-core CPUs and handhelds. Also includes v1.8.97: report #203 Yasha soul core crash fix, a rare stall fix, and background log saving."
 }

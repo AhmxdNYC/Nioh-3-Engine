@@ -735,6 +735,18 @@ Config LoadConfig() {
         if (GetPrivateProfileIntW(L"Tuning", L"FileLoadPrio_Stream", 1, f) == 0) WritePrivateProfileStringW(L"Tuning", L"FileLoadPrio_Stream", L"1", f);
         WritePrivateProfileStringW(L"Patches", L"StreamFixDefaultV", L"1", f);
     }
+    // MW default on (#185131 4C/4T Main PC +82% fps, flat on 4C/8T/6C/12T; regression #185146). Inis up to v1.8.97 shipped
+    // MW = 0 (opt-in experiment); flip that exact 0 once and stamp MWDefaultV = 1; with the marker present a later manual 0 sticks.
+    if (I(L"Patches", L"MWDefaultV", 0) < 1) {
+        if (I(L"Patches", L"MW", 1) == 0) WritePrivateProfileStringW(L"Patches", L"MW", L"1", f);
+        WritePrivateProfileStringW(L"Patches", L"MWDefaultV", L"1", f);
+    }
+    // AW default on (#185253 4C/4T Main PC +69% fps, 6C/12T +11%; regression GO #185330/#185444). Inis up to v1.8.98 shipped
+    // AW = 0 (opt-in); flip that exact 0 once and stamp AWDefaultV = 1; with the marker present a later manual 0 sticks.
+    if (I(L"Patches", L"AWDefaultV", 0) < 1) {
+        if (I(L"Patches", L"AW", 1) == 0) WritePrivateProfileStringW(L"Patches", L"AW", L"1", f);
+        WritePrivateProfileStringW(L"Patches", L"AWDefaultV", L"1", f);
+    }
     // Handheld World shading default (#150571, human #150565 approved the look on the Ally itself; Ally ABBA #148868 stand
     // 38.7 -> 40.7 fps +5.0 %, move 31.4 -> 32.5 +3.4 %; VRS v3 measured only +1.4 % there, #150481): on a UMA / integrated
     // GPU (APU handhelds) turn World shading on (VrsCeiling 1 + VrsWideExclude 6, the menu's World shading toggle). Same
@@ -852,8 +864,8 @@ Config LoadConfig() {
     c.x1 = I(L"Patches", L"X1", c.x1);
     c.e1 = I(L"Patches", L"E1", c.e1);
     c.rd = I(L"Patches", L"RD", 0); // startup-only paired renderer drain
-    c.mw = I(L"Patches", L"MW", 0);  // explicit opt-in, never Auto
-    c.aw = std::clamp(I(L"Patches", L"AW", 0), 0, 2);  // #751 explicit opt-in, never Auto
+    c.mw = I(L"Patches", L"MW", 1);  // default on (#185146); 0 = stock, never Auto
+    c.aw = std::clamp(I(L"Patches", L"AW", 1), 0, 2);  // #751 default on (#185444); 0 = stock, never Auto
     c.hv = I(L"Patches", L"HV", c.hv) ? 1 : 0;
     c.fwp = I(L"Patches", L"FWP", 0);  // explicit opt-in, never Auto
     c.fwpSpinUs = std::clamp(I(L"Patches", L"FWP_SpinUs", 200), 0, 2000);

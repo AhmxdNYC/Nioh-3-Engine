@@ -44,7 +44,8 @@ class Binding(unittest.TestCase):
         source = (ROOT / 'src/dllmain.cpp').read_text()
         self.assertIn('expGroup("MW", wait && wake', source)
         self.assertIn('if (!installed && !g_mwInstallUncertain) g_mw.enabled = false;', source)
-        self.assertIn('c.mw = I(L"Patches", L"MW", 0)', source)
+        self.assertIn('c.mw = I(L"Patches", L"MW", 1)', source)
+        self.assertIn('if (I(L"Patches", L"MWDefaultV", 0) < 1)', source)
 
     def test_aw_sites_and_abi(self):
         """#751 AW: two KIDS task readers + worker completion writer, AWK kick rewrites (notes/aw-3eb38-re-750.md)."""
@@ -71,6 +72,8 @@ class Binding(unittest.TestCase):
         self.assertIn('call qword ptr [aw_setbits]\n    mov rcx, rbx', asm)
         source = (ROOT / 'src/dllmain.cpp').read_text()
         self.assertIn('expGroup("AW", wait && wake', source)
+        self.assertIn('c.aw = std::clamp(I(L"Patches", L"AW", 1), 0, 2)', source)
+        self.assertIn('if (I(L"Patches", L"AWDefaultV", 0) < 1)', source)
         self.assertIn('const bool kick = installed && expGroup("AWK"', source)
         self.assertIn('c.aw = std::clamp(I(L"Patches", L"AW", 0), 0, 2)', source)
 
