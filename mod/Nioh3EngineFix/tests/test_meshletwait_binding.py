@@ -75,6 +75,5 @@ class Binding(unittest.TestCase):
         self.assertIn('c.aw = std::clamp(I(L"Patches", L"AW", 1), 0, 2)', source)
         self.assertIn('if (I(L"Patches", L"AWDefaultV", 0) < 1)', source)
         self.assertIn('const bool kick = installed && expGroup("AWK"', source)
-        self.assertIn('c.aw = std::clamp(I(L"Patches", L"AW", 0), 0, 2)', source)
 
 if __name__ == '__main__': unittest.main()
