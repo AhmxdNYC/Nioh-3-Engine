@@ -177,8 +177,10 @@ int main() {
             CameraLines(cam);
             printf("camera lines: %zu, first: %s\n", cam.size(), cam.empty() ? "-" : cam[0].c_str());
             CHECK(cam.size() >= 2 && cam.size() <= 30);
-            CHECK(cam[0].find("\"mod\":\"Camera\"") != std::string::npos && cam[0].find("CAM -") != std::string::npos);
-            CHECK(cam.back().find("no player") != std::string::npos);
+            if (!cam.empty()) {  // no cam[0] on an empty list (the CHECK above already counted that failure)
+                CHECK(cam[0].find("\"mod\":\"Camera\"") != std::string::npos && cam[0].find("CAM -") != std::string::npos);
+                CHECK(cam.back().find("no player") != std::string::npos);
+            }
         } else {
             printf("camera: CAMKI_ASI not set, export test skipped\n");
         }

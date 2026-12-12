@@ -16,7 +16,7 @@
 #include "rvas_gen.h"
 #include "screen.h"
 
-static const char* kVer = "1.0.32-lock-yaw";
+static const char* kVer = "1.0.33-camlog";
 
 static volatile LONG g_run = 1;
 static int g_protonOff;
@@ -39,6 +39,7 @@ static DWORD WINAPI Worker(LPVOID) {
     Log("CamYawDeg -180..180 and CamPitchDeg -80..80 orbit the eye around the look target at 243ed0 (return 2afc59). 0 or missing = today's camera. +290/+294 stay stick deltas.");
     Log("CamOffsetRight / CamOffsetUp (world units, same as CamDist, -400..400): move the eye and target together along the camera right and up vectors at 243ed0 (return 2afc59). 0 or missing = native camera.");
     Log("LockOnStrength 0..100 (missing = 100): scales the aim 2AB9F8 chases, only while camera+4D0 is set (gate 481290, target at state+AE0). 0 leaves that aim. 100 is the game. Free look is not changed.");
+    Log("Camera history: one CAM record a second, last 30 s go into every player report (no F7 needed, #123844).");
     Log("Writes happen at the entry of 9565e4 (before the eye offset reads +B0) and again at the entry of 2b0e4c.");
     Log("A game menu, the equipment appearance screen, or photo mode releases those writes until the screen closes.");
     if (g_protonOff) { Log("Linux/Proton: probe idle"); return 0; }
@@ -83,6 +84,7 @@ static DWORD WINAPI Worker(LPVOID) {
             }
         }
         DiagKeys(base);
+        CamRecSample(base);  // #123844: one record a second (no player = a "no player" record)
         if (GetTickCount() - beat > 10000) {
             beat = GetTickCount();
             DiagHeartbeat(base);
@@ -95,6 +97,10 @@ static DWORD WINAPI Worker(LPVOID) {
 }
 
 extern "C" __declspec(dllexport) const char* Nioh3CamKiProbeVersion(void) { return kVer; }
+
+/* #123844: last ~30 s of camera state, one line a second, oldest first, '\n' between lines. Returns bytes written
+   (no NUL counted); 0 when there is nothing yet. Called from EF's report thread (reportsend.cpp CameraLines). */
+extern "C" __declspec(dllexport) int Nioh3CamKiProbeCamLog(char* buf, int cap) { return CamRecCopy(buf, cap); }
 
 // Menu: 0 while Proton hooks are still waiting or switched off, so rows do not look live yet.
 extern "C" __declspec(dllexport) int Nioh3CamKiProbeActive(void) {

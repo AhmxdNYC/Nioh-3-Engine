@@ -599,6 +599,7 @@ static void LogChain(uint64_t base) {
         c344, b340, b341, b324, b610, f238, f23c, f364, i36c, b231);
 }
 
+static void LogCamNow(void);  // #123844, below
 void CameraHeartbeat(uint64_t base) {
     static LONG prevOrbit, prevFov;
     const LONG oc = g_orbitCalls, fc = g_fovCalls, ow = g_orbitWrites;
@@ -615,6 +616,99 @@ void CameraHeartbeat(uint64_t base) {
         g_offEyeSeen[0], g_offEyeSeen[1], g_offEyeSeen[2]);
     LogBoom(base);
     LogChain(base);
+    LogCamNow();  // #123844: the newest camera-history line
     prevOrbit = oc;
     prevFov = fc;
+}
+
+/* #123844: the camera history ring. The worker fills one CamRec a second; EF's report thread copies it out through
+   Nioh3CamKiProbeCamLog (main.cpp) under the same lock. Reads only, through Rd (no write, no scan). */
+static const int kCamRecCap = 30;
+static CamRec g_camRec[kCamRecCap];
+static int g_camRecHead, g_camRecN;
+static SRWLOCK g_camRecLock = SRWLOCK_INIT;
+static DWORD g_camRecLast;
+
+void CamRecSample(uint64_t base) {
+    CamRec r;
+    uint64_t actor = 0, mgr = 0, begin = 0, end = 0, listCam = 0, oc = g_orbitCamSeen;
+    float pos[4] = {0, 0, 0, 0}, fovRad = 0.f;
+    uint8_t hit = 0, snap = 0, framing = 0;
+    const DWORD now = GetTickCount();
+    if ((DWORD)(now - g_camRecLast) < 1000) return;
+    g_camRecLast = now;
+    memset(&r, 0, sizeof r);
+    r.tick = now;
+    r.released = ScreenHold() ? 1 : 0;
+    r.distSet = g_distOn ? g_distSet : 0.f;
+    if (base && Player(base, &actor, pos)) {
+        r.player = 1;
+        memcpy(r.pos, pos, 12);
+    }
+    if (base && Rd(base + Grva(kCamMgr), &mgr, 8) && mgr > 0x10000) {
+        Rd((uintptr_t)(mgr + 0x40), r.eye, 12);
+        Rd((uintptr_t)(mgr + 0x50), r.tgt, 12);
+        if (Rd((uintptr_t)(mgr + 8), &begin, 8) && Rd((uintptr_t)(mgr + 0x10), &end, 8)
+            && end >= begin + 8 && (end - begin) <= 0x2000)
+            Rd((uintptr_t)(end - 8), &listCam, 8);
+    }
+    if (oc > 0x10000) {
+        r.orbit = 1;
+        r.sameCam = (listCam == oc) ? 1 : 0;
+        Rd((uintptr_t)(oc + 0xb0), &r.dist, 4);
+        if (Rd((uintptr_t)(oc + 0x40), &fovRad, 4)) r.fovDeg = fovRad * 57.29578f;
+        Rd((uintptr_t)(oc + 0x340), &hit, 1);
+        Rd((uintptr_t)(oc + 0x344), &r.wallLen, 4);
+        Rd((uintptr_t)(oc + 0x36c), &r.lock, 4);
+        Rd((uintptr_t)(oc + 0x364), &r.lockBlend, 4);
+        Rd((uintptr_t)(oc + 0x231), &snap, 1);
+        Rd((uintptr_t)(oc + 0x610), &framing, 1);
+        r.wallHit = hit ? 1 : 0;
+        r.snap = snap ? 1 : 0;
+        r.framing = framing ? 1 : 0;
+    }
+    if (!Fin3(r.eye)) memset(r.eye, 0, sizeof r.eye);
+    if (!Fin3(r.tgt)) memset(r.tgt, 0, sizeof r.tgt);
+    if (!Fin(r.dist)) r.dist = 0.f;
+    if (!Fin(r.fovDeg)) r.fovDeg = 0.f;
+    if (!Fin(r.wallLen)) r.wallLen = 0.f;
+    if (!Fin(r.lockBlend)) r.lockBlend = 0.f;
+    AcquireSRWLockExclusive(&g_camRecLock);
+    g_camRec[g_camRecHead] = r;
+    g_camRecHead = (g_camRecHead + 1) % kCamRecCap;
+    if (g_camRecN < kCamRecCap) ++g_camRecN;
+    ReleaseSRWLockExclusive(&g_camRecLock);
+}
+
+static void LogCamNow(void) {
+    CamRec r;
+    char line[512];
+    int have;
+    AcquireSRWLockShared(&g_camRecLock);
+    have = g_camRecN > 0;
+    if (have) r = g_camRec[(g_camRecHead + kCamRecCap - 1) % kCamRecCap];
+    ReleaseSRWLockShared(&g_camRecLock);
+    if (have && CamRecLine(&r, GetTickCount(), line, sizeof line) > 0) Log("%s", line);
+}
+
+int CamRecCopy(char* buf, int cap) {
+    CamRec copy[kCamRecCap];
+    int n, i, used = 0;
+    const DWORD now = GetTickCount();
+    if (!buf || cap < 2) return 0;
+    buf[0] = 0;
+    AcquireSRWLockShared(&g_camRecLock);
+    n = g_camRecN;
+    for (i = 0; i < n; ++i) copy[i] = g_camRec[(g_camRecHead + kCamRecCap - n + i) % kCamRecCap];
+    ReleaseSRWLockShared(&g_camRecLock);
+    for (i = 0; i < n; ++i) {
+        int w;
+        if (cap - used < 64) break;
+        w = CamRecLine(&copy[i], now, buf + used, cap - used - 1);
+        if (w <= 0) continue;
+        used += w;
+        buf[used++] = '\n';
+        buf[used] = 0;
+    }
+    return used;
 }

@@ -14,7 +14,7 @@
 #include <stdint.h>
 #include <string.h>
 
-static const char* kVer = "1.0.32-camlog";
+static const char* kVer = "1.0.31-scan-on-f7";
 static const uintptr_t kCamVt = 0x38ef208;
 static const uintptr_t kCamTag = 0x44c9ac0;
 static const uintptr_t kGameVt = 0x38ef168;
@@ -129,42 +129,6 @@ static int ShrineIdFromCode(const uint8_t* b, uint64_t at, uint64_t* mgrGlobal, 
 static int CamApply(int iniOn, int screenOpen) { return iniOn && !screenOpen; }
 static float OffWant(float set, int screenOpen) { return screenOpen ? 0.f : set; }
 
-/* #123844: always-on camera history for player reports. No F7 and no memory search (GitHub #98): one record a
-   second from the camera manager (eye +0x40, target +0x50) and the orbit camera the hooks already hold. */
-struct CamRec {
-    uint32_t tick;
-    uint8_t player, orbit, sameCam, released, wallHit, snap, framing, pad;
-    int32_t lock;
-    float eye[3], tgt[3], pos[3];
-    float dist, distSet, fovDeg, wallLen, lockBlend;
-};
-
-/* One readable line, ages counted back from now. y is up. Returns chars written (0 on a bad buffer). */
-static int CamRecLine(const CamRec* r, uint32_t now, char* out, int cap) {
-    float dx = r->tgt[0] - r->eye[0], dy = r->tgt[1] - r->eye[1], dz = r->tgt[2] - r->eye[2];
-    float horiz = sqrtf(dx * dx + dz * dz);
-    float yaw = (horiz > 1e-3f) ? atan2f(dx, dz) * 57.29578f : 0.f;
-    float pitch = (horiz > 1e-3f || fabsf(dy) > 1e-3f) ? atan2f(dy, horiz) * 57.29578f : 0.f;
-    float ex = r->eye[0] - r->pos[0], ey = r->eye[1] - r->pos[1], ez = r->eye[2] - r->pos[2];
-    float toPlayer = sqrtf(ex * ex + ey * ey + ez * ez);
-    float age = (float)(uint32_t)(now - r->tick) / 1000.f;
-    int n;
-    if (!out || cap < 32) return 0;
-    if (!r->player) {
-        n = snprintf(out, (size_t)cap, "CAM -%.0fs no player (loading, menu or title)%s", age, r->released ? " | released" : "");
-        return n < 0 ? 0 : (n >= cap ? cap - 1 : n);
-    }
-    n = snprintf(out, (size_t)cap,
-        "CAM -%.0fs eye %.0f %.0f %.0f | look yaw %.0f pitch %.0f | to player %.0f | dist %.0f%s | fov %.1f | wall %s %.0f | lock %d %.2f | %s%s%s%s | player %.0f %.0f %.0f",
-        age, r->eye[0], r->eye[1], r->eye[2], yaw, pitch, toPlayer,
-        r->orbit ? r->dist : 0.f, r->distSet > 0.f ? " (mod)" : "", r->orbit ? r->fovDeg : 0.f,
-        r->wallHit ? "hit" : "clear", r->wallLen, r->lock, r->lockBlend,
-        r->orbit ? (r->sameCam ? "orbit cam" : "other cam (cutscene/special)") : "no orbit cam",
-        r->framing ? " framing" : "", r->snap ? " snap" : "", r->released ? " | released" : "",
-        r->pos[0], r->pos[1], r->pos[2]);
-    return n < 0 ? 0 : (n >= cap ? cap - 1 : n);
-}
-
 #ifdef PROBE_TEST
 int main(void) {
     float p[3] = {10.f, 20.f, 30.f};
@@ -213,26 +177,6 @@ int main(void) {
         if (s1 > 20.f || s2 > 20.f || s1 < -20.f || s2 < -20.f) return 13;
         for (int i = 0; i < 30; ++i) rise.Step(0.f, 1.f / 60.f, false, 0);
         if (rise.y > 1.f || rise.y < -1.f) return 14;
-    }
-    {
-        CamRec r;
-        char line[400];
-        memset(&r, 0, sizeof r);
-        r.tick = 1000; r.player = 1; r.orbit = 1; r.sameCam = 1;
-        r.eye[0] = 0.f; r.eye[1] = 100.f; r.eye[2] = 0.f;
-        r.tgt[0] = 0.f; r.tgt[1] = 100.f; r.tgt[2] = 50.f;
-        r.pos[0] = 0.f; r.pos[1] = 0.f; r.pos[2] = 0.f;
-        r.dist = 405.f; r.fovDeg = 72.5f;
-        if (CamRecLine(&r, 4000, line, sizeof line) <= 0) return 22;
-        if (!strstr(line, "CAM -3s") || !strstr(line, "yaw 0 pitch 0") || !strstr(line, "to player 100") || !strstr(line, "dist 405 |") || !strstr(line, "orbit cam")) return 23;
-        r.tgt[0] = 50.f; r.tgt[2] = 0.f; r.tgt[1] = 50.f; r.wallHit = 1; r.released = 1; r.sameCam = 0;
-        CamRecLine(&r, 4000, line, sizeof line);
-        if (!strstr(line, "yaw 90 pitch -45") || !strstr(line, "wall hit") || !strstr(line, "other cam") || !strstr(line, "released")) return 24;
-        r.player = 0;
-        CamRecLine(&r, 4000, line, sizeof line);
-        if (!strstr(line, "no player")) return 25;
-        if (CamRecLine(&r, 4000, line, 8) != 0) return 26;
-        if (CamRecLine(&r, 4000, line, 40) != 39) return 27;
     }
     printf("probe_test ok\n");
     return 0;
@@ -2527,76 +2471,6 @@ static void LogChain(uint64_t base) {
         c344, b340, b341, b324, b610, f238, f23c, f364, i36c, b231);
 }
 
-/* #123844: the camera history ring. Worker fills one CamRec a second; EF's report thread copies it out through
-   Nioh3CamKiProbeCamLog under the same lock. Reads only, through Rd (no write, no scan). */
-static const int kCamRecCap = 30;
-static CamRec g_camRec[kCamRecCap];
-static int g_camRecHead, g_camRecN;
-static SRWLOCK g_camRecLock = SRWLOCK_INIT;
-static DWORD g_camRecLast;
-
-static void CamRecSample(uint64_t base) {
-    CamRec r;
-    uint64_t actor = 0, mgr = 0, begin = 0, end = 0, listCam = 0, oc = g_orbitCamSeen;
-    float pos[4] = {0, 0, 0, 0}, fovRad = 0.f;
-    uint8_t hit = 0, snap = 0, framing = 0;
-    DWORD now = GetTickCount();
-    if ((DWORD)(now - g_camRecLast) < 1000) return;
-    g_camRecLast = now;
-    memset(&r, 0, sizeof r);
-    r.tick = now;
-    r.released = g_holdCam ? 1 : 0;
-    r.distSet = g_distOn ? g_distSet : 0.f;
-    if (base && Player(base, &actor, pos)) {
-        r.player = 1;
-        memcpy(r.pos, pos, 12);
-    }
-    if (base && Rd(base + Grva(kCamMgr), &mgr, 8) && mgr > 0x10000) {
-        Rd((uintptr_t)(mgr + 0x40), r.eye, 12);
-        Rd((uintptr_t)(mgr + 0x50), r.tgt, 12);
-        if (Rd((uintptr_t)(mgr + 8), &begin, 8) && Rd((uintptr_t)(mgr + 0x10), &end, 8)
-            && end >= begin + 8 && (end - begin) <= 0x2000)
-            Rd((uintptr_t)(end - 8), &listCam, 8);
-    }
-    if (oc > 0x10000) {
-        r.orbit = 1;
-        r.sameCam = (listCam == oc) ? 1 : 0;
-        Rd((uintptr_t)(oc + 0xb0), &r.dist, 4);
-        if (Rd((uintptr_t)(oc + 0x40), &fovRad, 4)) r.fovDeg = fovRad * 57.29578f;
-        Rd((uintptr_t)(oc + 0x340), &hit, 1);
-        Rd((uintptr_t)(oc + 0x344), &r.wallLen, 4);
-        Rd((uintptr_t)(oc + 0x36c), &r.lock, 4);
-        Rd((uintptr_t)(oc + 0x364), &r.lockBlend, 4);
-        Rd((uintptr_t)(oc + 0x231), &snap, 1);
-        Rd((uintptr_t)(oc + 0x610), &framing, 1);
-        r.wallHit = hit ? 1 : 0;
-        r.snap = snap ? 1 : 0;
-        r.framing = framing ? 1 : 0;
-    }
-    if (!Fin3(r.eye)) memset(r.eye, 0, sizeof r.eye);
-    if (!Fin3(r.tgt)) memset(r.tgt, 0, sizeof r.tgt);
-    if (!Fin(r.dist)) r.dist = 0.f;
-    if (!Fin(r.fovDeg)) r.fovDeg = 0.f;
-    if (!Fin(r.wallLen)) r.wallLen = 0.f;
-    if (!Fin(r.lockBlend)) r.lockBlend = 0.f;
-    AcquireSRWLockExclusive(&g_camRecLock);
-    g_camRec[g_camRecHead] = r;
-    g_camRecHead = (g_camRecHead + 1) % kCamRecCap;
-    if (g_camRecN < kCamRecCap) ++g_camRecN;
-    ReleaseSRWLockExclusive(&g_camRecLock);
-}
-
-static void LogCamNow(void) {
-    CamRec r;
-    char line[512];
-    int have;
-    AcquireSRWLockShared(&g_camRecLock);
-    have = g_camRecN > 0;
-    if (have) r = g_camRec[(g_camRecHead + kCamRecCap - 1) % kCamRecCap];
-    ReleaseSRWLockShared(&g_camRecLock);
-    if (have && CamRecLine(&r, GetTickCount(), line, sizeof line) > 0) Log("%s", line);
-}
-
 static int g_protonOff;
 static int g_protonDelay;
 static int g_unknownBuild;  // #77: pattern lookups run on this worker; keep it below the game threads until they are done
@@ -2605,7 +2479,6 @@ static DWORD WINAPI Worker(LPVOID) {
     uint32_t beat = 0, iniBeat = 0;
     OpenLog();
     Log("==== %s ====", kVer);
-    Log("Camera history: one CAM record a second, last 30 s go into every player report (no F7 needed, #123844).");
     Log("Stand still. F7 with the camera stick LEFT, then RIGHT, then STILL.");
     Log("The camera search walks every private page in small slices, starting at the first F7 (GitHub #98). F7 does not hitch.");
     Log("Then attack, tap R1 at short gaps, and press F8. KiTick floats are status+0x98.");
@@ -2693,11 +2566,9 @@ static DWORD WINAPI Worker(LPVOID) {
                 g_offEyeSeen[0], g_offEyeSeen[1], g_offEyeSeen[2]);
             LogBoom(base);
             LogChain(base);
-            LogCamNow();
             prevOrbit = oc;
             prevFov = fc;
         }
-        CamRecSample(base);
         Sleep(12);
     }
     if (g_log) fclose(g_log);
@@ -2706,30 +2577,6 @@ static DWORD WINAPI Worker(LPVOID) {
 }
 
 extern "C" __declspec(dllexport) const char* Nioh3CamKiProbeVersion(void) { return kVer; }
-
-/* #123844: last ~30 s of camera state, one line a second, oldest first, '\n' between lines. Returns bytes written
-   (no NUL counted); 0 when there is nothing yet. Called from EF's report thread (reportsend.cpp). */
-extern "C" __declspec(dllexport) int Nioh3CamKiProbeCamLog(char* buf, int cap) {
-    CamRec copy[kCamRecCap];
-    int n, i, used = 0;
-    DWORD now = GetTickCount();
-    if (!buf || cap < 2) return 0;
-    buf[0] = 0;
-    AcquireSRWLockShared(&g_camRecLock);
-    n = g_camRecN;
-    for (i = 0; i < n; ++i) copy[i] = g_camRec[(g_camRecHead + kCamRecCap - n + i) % kCamRecCap];
-    ReleaseSRWLockShared(&g_camRecLock);
-    for (i = 0; i < n; ++i) {
-        int w;
-        if (cap - used < 64) break;
-        w = CamRecLine(&copy[i], now, buf + used, cap - used - 1);
-        if (w <= 0) continue;
-        used += w;
-        buf[used++] = '\n';
-        buf[used] = 0;
-    }
-    return used;
-}
 
 // Menu: 0 while Proton hooks are still waiting or switched off, so rows do not look live yet.
 extern "C" __declspec(dllexport) int Nioh3CamKiProbeActive(void) {
