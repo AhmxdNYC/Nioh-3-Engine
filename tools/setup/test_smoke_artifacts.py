@@ -1,0 +1,77 @@
+"""Tests for the clean-folder launch gate (#187316). py -I tools/setup/test_smoke_artifacts.py"""
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(HERE))
+import smoke_artifacts  # noqa: E402
+
+
+def pyz(path, with_updater=True, payload=True):
+    """A setup .pyz like build_linux.py makes, optionally missing updater.py (the v1.8.97 fault)."""
+    with zipfile.ZipFile(path, "w") as z:
+        z.write(HERE / "setup.py", "setup.py")
+        z.writestr("__main__.py", "import sys, setup\nsys.exit(setup.main())\n")
+        z.write(ROOT / "release/install_mod.py", "install_mod.py")
+        if with_updater:
+            z.write(ROOT / "tools/updater/updater.py", "updater.py")
+        if payload:
+            buf = Path(path).with_suffix(".payload")
+            with zipfile.ZipFile(buf, "w") as p:
+                p.writestr("Nioh3EngineFix.asi", b"x")
+            z.write(buf, "payload.zip")
+            z.writestr("version.txt", "9.9.9")
+
+
+class Gate(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_good_bundle_passes(self):
+        f = self.dir / "Nioh3-Setup-Linux.pyz"
+        pyz(f)
+        ok, line = smoke_artifacts.check(f)
+        self.assertTrue(ok, line)
+        self.assertIn("SELF-CHECK OK setup 9.9.9", line)
+
+    def test_missing_updater_fails(self):
+        f = self.dir / "Nioh3-Setup-Linux.pyz"
+        pyz(f, with_updater=False)
+        ok, line = smoke_artifacts.check(f)
+        self.assertFalse(ok)
+        self.assertIn("ModuleNotFoundError", line)
+
+    def test_missing_payload_fails(self):
+        f = self.dir / "Nioh3-Setup-Linux.pyz"
+        pyz(f, payload=False)
+        ok, line = smoke_artifacts.check(f)
+        self.assertFalse(ok)
+        self.assertIn("payload.zip=MISSING", line)
+
+    def test_repo_on_cwd_does_not_hide_fault(self):
+        # A copy of updater.py next to the bundle's start folder must not mask the missing module.
+        f = self.dir / "Nioh3-Setup-Linux.pyz"
+        pyz(f, with_updater=False)
+        (self.dir / "updater.py").write_bytes((ROOT / "tools/updater/updater.py").read_bytes())
+        self.assertFalse(smoke_artifacts.check(f)[0])
+
+    def test_build_linux_gates(self):
+        src = self.dir / "Nioh3-9.9.9-full-install.zip"
+        with zipfile.ZipFile(src, "w") as z:
+            z.writestr("x", "y")
+        r = subprocess.run([sys.executable, "-I", str(HERE / "build_linux.py"), str(src), str(self.dir / "o.pyz")],
+                           capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)  # incomplete payload is refused before packaging
+
+
+if __name__ == "__main__":
+    unittest.main()

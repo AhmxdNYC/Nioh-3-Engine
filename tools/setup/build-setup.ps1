@@ -21,8 +21,16 @@ New-Item -ItemType Directory -Force $stage | Out-Null
 Copy-Item -LiteralPath $Zip (Join-Path $stage 'payload.zip') -Force
 $version = [regex]::Match([IO.Path]::GetFileName($Zip), '\d+\.\d+\.\d+').Value
 Set-Content -LiteralPath (Join-Path $stage 'version.txt') -Value $version -Encoding ascii
+# setup.py imports install_mod + updater; name them explicitly (#187316: v1.8.97 shipped without updater).
+foreach ($m in "$repo/release/install_mod.py", "$repo/tools/updater/updater.py") {
+    if (!(Test-Path -LiteralPath $m)) { throw "Missing $m; run this from a full checkout" }
+}
 & $Python -m PyInstaller --clean --noconfirm --onefile --console --name Nioh3-Setup `
     --paths "$repo/release" --paths "$repo/tools/updater" `
+    --hidden-import install_mod --hidden-import updater `
     --add-data "$stage/payload.zip;." --add-data "$stage/version.txt;." setup.py
 if ($LASTEXITCODE -ne 0) { throw 'Setup executable build failed' }
+# Gate: run the built exe in an empty temp folder with no repo on the path (imports + payload).
+& py -3 -I "$PSScriptRoot/smoke_artifacts.py" "$PSScriptRoot/dist/Nioh3-Setup.exe"
+if ($LASTEXITCODE -ne 0) { throw 'Built Nioh3-Setup.exe fails its clean-folder launch check; do not ship it' }
 Write-Host "Ready: $PSScriptRoot/dist/Nioh3-Setup.exe ($version)"
