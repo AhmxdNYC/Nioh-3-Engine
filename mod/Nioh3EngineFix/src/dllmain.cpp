@@ -741,8 +741,8 @@ Config LoadConfig() {
         if (I(L"Patches", L"MW", 1) == 0) WritePrivateProfileStringW(L"Patches", L"MW", L"1", f);
         WritePrivateProfileStringW(L"Patches", L"MWDefaultV", L"1", f);
     }
-    // AW default on (#185253 4C/4T Main PC +69% fps, 6C/12T +11%; regression GO #185330/#185444). Inis up to v1.8.98 shipped
-    // AW = 0 (opt-in); flip that exact 0 once and stamp AWDefaultV = 1; with the marker present a later manual 0 sticks.
+    // AW default on (#185253 4C/4T Main PC +69% fps, 6C/12T +11%; regression GO #185330/#185444). Older inis can
+    // hold AW = 0 (pre-v1.8.98 test builds); flip that exact 0 once and stamp AWDefaultV = 1; with the marker present a later manual 0 sticks.
     if (I(L"Patches", L"AWDefaultV", 0) < 1) {
         if (I(L"Patches", L"AW", 1) == 0) WritePrivateProfileStringW(L"Patches", L"AW", L"1", f);
         WritePrivateProfileStringW(L"Patches", L"AWDefaultV", L"1", f);
