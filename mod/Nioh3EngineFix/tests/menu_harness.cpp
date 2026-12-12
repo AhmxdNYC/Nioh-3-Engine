@@ -657,6 +657,7 @@ int main() {
         Change(kLockOnCamRow, 1); CHECK(g_lockOn == 100);
         for (int i = 0; i < 20; ++i) Change(kLockOnCamRow, -1);
         CHECK(g_lockOn == 0);
+        g_pages.page = pCamera;  // has() above left the page on Game; the reset row resets the CURRENT page
         Change(kCamRowFirst + kCamReset, 0); CHECK(g_lockOn == 100 && !CamAny());
         CHECK(has(pCamera, kCamYawRow) && has(pCamera, kCamPitchRow));
         CHECK(!has(pSGame, kCamYawRow) && !has(pSGame, kCamPitchRow));
@@ -665,6 +666,7 @@ int main() {
         Change(kCamYawRow, 0); CHECK(g_camYaw == 0.f && !CamAny());
         Change(kCamPitchRow, -1); CHECK(g_camPitch == -5.f);
         CHECK(GetPrivateProfileIntW(L"CamKiProbe", L"CamPitchDeg", 999, probe.c_str()) == -5);
+        g_pages.page = pCamera;
         Change(kCamRowFirst + kCamReset, 0); CHECK(g_camYaw == 0.f && g_camPitch == 0.f && g_lockOn == 100 && !CamAny());
         // Every slider crosses the actual unset center; restarting preserves saved values.
         for (int axis : {kCamRight, kCamUp, kCamDistance, kCamLens}) {
