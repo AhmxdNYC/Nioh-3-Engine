@@ -19,7 +19,7 @@ inline const wchar_t* const kCpuFixMigrateKeys[] = {
     L"IK",  // ships 1; 0 -> 1 in 1e794509
     L"J1",  // ships 1; 0 -> 1 in 1e794509
     L"LK",  // ships 1; 0 -> 1 in 1e794509
-    L"LW",  // ships 1; 0 -> 1 in 1e794509
+    L"LW",  // ships 2; 0 -> 2 in 1e794509
     L"M2",  // ships 1; 0 -> 1 in 1e794509
     L"MA",  // ships 1; 0 -> 1 in 1e794509
     L"MQ",  // ships -1; 0 -> -1 in 306f7382
