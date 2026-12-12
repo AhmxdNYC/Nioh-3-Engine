@@ -1,11 +1,18 @@
 // Set when the void stand has been tried enough times. A later load clears the attempt
 // counter, so this stays set until the next Fight now or the player is yanked back into the air.
 static int g_ph_giveup, g_ph_anchor_dead;
+#ifndef PH_NODEATH_PROTECT
+#define PH_NODEATH_PROTECT() 0
+#endif
+#ifndef PH_SAFE_START
+#define PH_SAFE_START() ((void)0)
+#endif
 static void PlayerHazardRecoverTick(void) {
     if (g_field_hold) return; // #89181: the open-world hold is re-placing the player; a void fall here is unloaded ground, not a death
     uint64_t player=PlayerChar(), hp=0, max=0;
     const uint8_t* gs=GameState();
-    if (!g_cfg_cantdie || !player || !gs || gs[2]) {
+    // GH #158: native NoDeath on is the same promise as Infinite health for a world kill (fall / void).
+    if (!(g_cfg_cantdie || PH_NODEATH_PROTECT()) || !player || !gs || gs[2]) {
         g_ph_hazard_actor=0;g_ph_native_death_actor=0;g_ph_recovery_player=0;g_ph_recovery_attempts=0;return;
     }
     if(g_ph_recovery_player!=player) {
@@ -26,6 +33,7 @@ static void PlayerHazardRecoverTick(void) {
     if (NativeFightRecoverPos(p)) native = 2; // far start row: stay at the boss, not the mission respawn
     else if (!native) {
         if (!g_tr.active || !g_tr.hasStart) {PlayerAllowNativeHazardDeath(player);return;}
+        PH_SAFE_START(); // GH #158: never the floorless round-1 pose
         memcpy(p,g_tr.pp,sizeof p);
         for(int i=0;i<4;i++) if(!isfinite(p[i])) {PlayerAllowNativeHazardDeath(player);return;}
     }

@@ -412,6 +412,7 @@ static __attribute__((noinline)) void PstResetFightTick(void) {
         }
     }
     if (warp && g_tr.active && g_tr.hasStart) {
+        TrSafeStart("reset fight");
         __try { w = PlayerRecoveryWarp(g_tr.pp); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("RESETFIGHT player Warp faulted %08lX", GetExceptionCode()); }
     }
     Log("RESETFIGHT player: HP refill %d, Ki refill %d, back to start %s (Warp %d, start %.0f %.0f %.0f)", hpOk, kiOk, warp ? "requested" : "no start recorded", w, g_tr.pp[0], g_tr.pp[1], g_tr.pp[2]);

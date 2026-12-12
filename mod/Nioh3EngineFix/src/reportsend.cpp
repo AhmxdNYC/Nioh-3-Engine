@@ -296,12 +296,14 @@ std::string WithKeyLines(const std::string& snapshot) {
 }
 // Mod log tails as events, newest last. The tails sum to kMaxEvents (40+40+30+10+80 = 200; the old 60/40/40/20/80 was 240
 // when every log existed); the final cap keeps the site limit whatever the sizes become (oldest = front go first).
+void CameraLines(std::vector<std::string>& out);  // #123844, below
 std::vector<std::string> CollectEvents() {
     std::vector<std::string> events;
     TailLines(L"Nioh3ModEvents.jsonl", "Events", 40, events);
     TailLines(L"Nioh3Training.log", "Training", 40, events);
     TailLines(L"Nioh3BossRematch.log", "BossRematch", 30, events);
     TailLines(L"Nioh3CamKiProbe.log", "CamKiProbe", 10, events);
+    CameraLines(events);  // #123844: last ~30 s of camera, one line a second, straight from CamKi (no F7)
     TailLines(L"Nioh3EngineFix.log", "EngineFix", 80, events);
     if (events.size() > kMaxEvents) events.erase(events.begin(), events.begin() + (std::ptrdiff_t)(events.size() - kMaxEvents));
     return events;
@@ -380,6 +382,23 @@ std::string Stamp(const SYSTEMTIME& st, bool file) {
     if (file) snprintf(b, sizeof b, "%04u%02u%02u-%02u%02u%02u", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     else snprintf(b, sizeof b, "%04u-%02u-%02uT%02u:%02u:%02u", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
     return b;
+}
+
+// #123844: CamKi keeps a one-a-second camera ring (eye, look angle, distance, lens, wall hit, lock-on, player position).
+// Missing or older CamKi (no export) = no camera lines; the CamKiProbe log tail above still carries its 10 s lines.
+void CameraLines(std::vector<std::string>& out) {
+    HMODULE m = GetModuleHandleW(L"Nioh3CamKiProbe.asi");
+    auto get = m ? reinterpret_cast<int(__cdecl*)(char*, int)>(GetProcAddress(m, "Nioh3CamKiProbeCamLog")) : nullptr;
+    if (!get) return;
+    static char buf[16 * 1024];
+    const int n = get(buf, (int)sizeof buf);
+    if (n <= 0 || n >= (int)sizeof buf) return;
+    std::string all(buf, (size_t)n), ln;
+    for (size_t i = 0; i < all.size(); ++i) {
+        if (all[i] != '\n') { ln += all[i]; continue; }
+        if (!ln.empty()) out.push_back(std::string("{\"mod\":\"Camera\",\"event\":\"log\",\"fields\":{\"line\":") + JsonString(Scrub(ln)) + "}}");
+        ln.clear();
+    }
 }
 
 DWORD WINAPI SendThread(LPVOID p) {

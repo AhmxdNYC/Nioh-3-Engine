@@ -944,6 +944,8 @@ static struct { int active, round, nodeath, beaten, hasStart, bodyGone, lost, pr
 // (1) the player's own recent trail (0.5 s samples, 20 s): a point the player stood on is on the floor and connected to the player; (2) a post-spawn progress check
 // (VerifyTick): a boss that has not closed in after 5 s is deleted and respawned at the next candidate. Candidate order: trail points 4-9 m away, then a fan around the camera
 // front (Distance, 5 m, 8 m; angles 0/+-45/+-90/+-135/180), last the player's own spot offset 1.5 m. Every candidate is logged.
+#include "retry_pose.h"  // GH #158: floor proof for the retry pose (grounded trail samples)
+static int CurWorld(void); static int RpSampleOk(void);
 #define TRAILN 40
 #define MAXCAND 40
 static struct { float p[3]; DWORD t; } g_trail[TRAILN]; static int g_trN, g_trHead; static DWORD g_trLast; static float g_trPrev[3];
@@ -958,6 +960,7 @@ static void TrailTick(void) {
     g_trPrev[0] = pos[0]; g_trPrev[1] = pos[1]; g_trPrev[2] = pos[2];
     g_trail[g_trHead].p[0] = pos[0]; g_trail[g_trHead].p[1] = pos[1]; g_trail[g_trHead].p[2] = pos[2]; g_trail[g_trHead].t = now;
     g_trHead = (g_trHead + 1) % TRAILN; if (g_trN < TRAILN) g_trN++;
+    RpSampleTick(pos, CurWorld(), now, RpSampleOk(), g_tr.hasStart ? g_tr.pp : 0);  // GH #158
 }
 static void AddCand(const char* kind, float x, float y, float z) { if (g_ncand >= MAXCAND) return; g_cand[g_ncand].p[0] = x; g_cand[g_ncand].p[1] = y; g_cand[g_ncand].p[2] = z; snprintf(g_cand[g_ncand].kind, sizeof g_cand[0].kind, "%s", kind); g_ncand++; }
 static void BuildCandidates(const float* pos, float camYaw, float dist) {
@@ -1074,6 +1077,7 @@ static int Warp(float x, float y, float z, float yaw, int full) {
     ((void (*)(uint64_t, const float*, float))(B + Grva(0x1C27010)))(pl, p, yaw);
     uint64_t comp = *(uint64_t*)(pl + 0x3B0), ph = *(uint64_t*)(comp + 0x28); if (!ph) ph = *(uint64_t*)(comp + 0x18);
     ((void (*)(uint64_t))(*(uint64_t*)(*(uint64_t*)ph + 0xD0)))(ph);
+    RpNoteWarp(GetTickCount());  // GH #158 / #128938: no floor proof from the settle window after a warp
     if (!full) return 1;
     uint64_t cm = *(uint64_t*)(B + Grva(0x45B9E40)), c0 = *(uint64_t*)cm, am = *(uint64_t*)(c0 + 0x48);
     memcpy((void*)(am + 0xD0), (void*)(pl + 0x110), 16);
@@ -1746,7 +1750,22 @@ static void PlayerRecoverFull(void) {  // Player::RecoverFull (VM 23AAB04)
 }
 static int NativeFightRecoverPos(float p[4]);
 static volatile LONG g_field_hold; // #89181: open-world teleport is holding the player on the target
+// GH #158: native NoDeath on (PlayerNoDeath / SessionNoDeath) must stop a world kill too, not only Infinite health.
+#define PH_NODEATH_PROTECT() (g_tr_nodeath_now != 0)
+static void TrSafeStart(const char* why);
+#define PH_SAFE_START() TrSafeStart("hazard rescue")
 #include "player_recovery_game.h"
+// GH #158: a grounded trail sample counts only while alive, loaded, not held and not in a native hazard.
+static int RpSampleOk(void) { uint64_t c = 0, m = 0; const uint8_t* gs = GameState(); uint64_t a = PlayerChar();
+    return a && gs && !gs[2] && !g_field_hold && !PlayerNativeHazard(a) && PlayerHp(&c, &m) && c && m; }
+// GH #158: a round-1 pose no grounded sample ever matched (a void: report 158 76403 3557 55897 in world 0x96) is replaced
+// by the newest place the player stood in this world, so a retry cannot warp him back into the fall. Yaw stays.
+static void TrSafeStart(const char* why) {
+    if (!g_tr.hasStart) return;
+    float o[4]; if (RpPick(g_tr.pp, CurWorld(), o) != 2) return;
+    Log("TRAIN %s: round-1 pose %.0f %.0f %.0f has no floor proof (never stood near it); using last grounded pose %.0f %.0f %.0f", why, g_tr.pp[0], g_tr.pp[1], g_tr.pp[2], o[0], o[1], o[2]);
+    g_tr.pp[0] = o[0]; g_tr.pp[1] = o[1]; g_tr.pp[2] = o[2];
+}
 // user #14267 Infinite health ON: HP below max -> set back to max at once. Direct write of the HP field PlayerHp reads ([[actor+0x3A0]+0x58]);
 // if the write does not stick 3 times (the game keeps HP elsewhere), Player::RecoverFull every 250 ms instead (proven: TrainRetry).
 static void PlayerRefill(uint64_t c, uint64_t m) {
@@ -1947,6 +1966,7 @@ static void TrainRetry(const char* why) {
         g_ar.active = 0;
     }
     TrainClear(why); PlayerRecoverFull(); if (TrNoDeath() && !g_tr.nodeath) PlayerSetNoDeath(1);
+    TrSafeStart("retry");
     if (g_tr.hasStart) { int w = PlayerRecoveryWarp(g_tr.pp); Log("TRAIN retry: player back to the round-1 position %.0f %.0f %.0f -> %d", g_tr.pp[0], g_tr.pp[1], g_tr.pp[2], w); }
     g_dead_at = 0; g_dead_id = 0;
     g_tr.round++; g_tr.beaten = 0; g_tr.lost = 0; g_tr.tWin = 0; g_tr.bodyGone = 0; g_tr.tFade = 0; g_tr.tFadeAt = 0; g_tr.tBeat = 0; g_tr.tCmd = GetTickCount(); g_tr.tRespawn = GetTickCount() + g_cfg_tr_respawn;  // bridge 6566: 300 ms after the delete the new boss kept ai+1AA8 = -1 (passive, only jumps)
@@ -1959,6 +1979,7 @@ static void TrainLost(void) {  // AutoRetryOnDeath 0: player beaten -> boss gone
     g_gate_maskUntil = GetTickCount() + 2500; if (!g_gate_maskUntil) g_gate_maskUntil = 1;  // #9909: the put-back lands next to the gate: no unmasked frames while the position settles
     TrainClear("player beaten"); PlayerRecoverFull(); if (TrNoDeath() && !g_tr.nodeath) PlayerSetNoDeath(1);
     g_sp.active = 0; g_vf.active = 0; g_vf.respawnAt = 0;
+    TrSafeStart("lost");
     if (g_tr.hasStart) { int w = PlayerRecoveryWarp(g_tr.pp); Log("TRAIN lost: player back to the round-1 position %.0f %.0f %.0f -> %d", g_tr.pp[0], g_tr.pp[1], g_tr.pp[2], w); }
     g_dead_at = 0; g_dead_id = 0;
     g_tr.beaten = 0; g_tr.tBeat = 0; g_tr.tRespawn = 0; g_tr.tReport = 0; g_tr.tWin = 0; g_tr.bodyGone = 0; g_tr.tFade = 0; g_tr.tFadeAt = 0; g_tr.lost = 1;
@@ -2003,7 +2024,7 @@ static void InfHpTick(void) {
     PlayerHazardRecoverTick();
     if(g_ph_native_death_actor && g_ph_native_death_actor==PlayerChar()) return;
     // Return (TrainStop) clears g_tr / g_ar and the saved toggle was left ON, so the heal must not require a live session.
-    if (!g_cfg_cantdie) return;
+    if (!g_cfg_cantdie) { if (PH_NODEATH_PROTECT()) PhDamageEntryInstall(); return; }  // GH #158: NoDeath world-kill cut
     PhDamageEntryInstall();
     HpDmgHookInstall("Infinite health (#22918)");
     uint64_t c = 0, m = 0;

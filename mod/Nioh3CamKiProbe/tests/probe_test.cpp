@@ -52,6 +52,26 @@ int main(void) {
         for (int i = 0; i < 30; ++i) rise.Step(0.f, 1.f / 60.f, false, 0);
         if (rise.y > 1.f || rise.y < -1.f) return 14;
     }
+    {   // #123844: camera history line (CamRecLine, logic.h)
+        CamRec r;
+        char line[400];
+        memset(&r, 0, sizeof r);
+        r.tick = 1000; r.player = 1; r.orbit = 1; r.sameCam = 1;
+        r.eye[0] = 0.f; r.eye[1] = 100.f; r.eye[2] = 0.f;
+        r.tgt[0] = 0.f; r.tgt[1] = 100.f; r.tgt[2] = 50.f;
+        r.pos[0] = 0.f; r.pos[1] = 0.f; r.pos[2] = 0.f;
+        r.dist = 405.f; r.fovDeg = 72.5f;
+        if (CamRecLine(&r, 4000, line, sizeof line) <= 0) return 42;
+        if (!strstr(line, "CAM -3s") || !strstr(line, "yaw 0 pitch 0") || !strstr(line, "to player 100") || !strstr(line, "dist 405 |") || !strstr(line, "orbit cam")) return 43;
+        r.tgt[0] = 50.f; r.tgt[2] = 0.f; r.tgt[1] = 50.f; r.wallHit = 1; r.released = 1; r.sameCam = 0;
+        CamRecLine(&r, 4000, line, sizeof line);
+        if (!strstr(line, "yaw 90 pitch -45") || !strstr(line, "wall hit") || !strstr(line, "other cam") || !strstr(line, "released")) return 44;
+        r.player = 0;
+        CamRecLine(&r, 4000, line, sizeof line);
+        if (!strstr(line, "no player")) return 45;
+        if (CamRecLine(&r, 4000, line, 8) != 0) return 46;
+        if (CamRecLine(&r, 4000, line, 40) != 39) return 47;
+    }
     printf("probe_test ok\n");
     return 0;
 }
