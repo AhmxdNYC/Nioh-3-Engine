@@ -1,0 +1,67 @@
+name: release-installer-check
+# Starts every installer file of a release from an empty folder (tools/setup/smoke_artifacts.py) on Windows and Linux.
+# Why: v1.8.97's Nioh3-Setup.exe crashed at launch (No module named 'updater') and v1.8.89-v1.8.97 stopped at the
+# install step (fresh_ok); nothing ran the uploaded files. This runs for every release, whoever uploads it.
+# On FAIL: the release is marked pre-release (so GitHub's Latest falls back to the last good one), and an issue
+# with the error is opened. Tags starting with 'ci-smoke-test' are test runs: they fail/pass the same way but
+# skip the pre-release mark and the issue.
+on:
+  release:
+    types: [published, edited]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to check
+        required: true
+permissions:
+  contents: write
+  issues: write
+concurrency:
+  group: installer-check-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: true
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'release' && github.event.repository.default_branch || github.ref }}
+          sparse-checkout: tools/setup
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download installer files
+        shell: bash
+        run: |
+          mkdir "$RUNNER_TEMP/assets"
+          pats=(-p '*.pyz')
+          if [ "$RUNNER_OS" = Windows ]; then pats+=(-p 'Nioh3-Setup.exe' -p 'Nioh3Updater.exe'); fi
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D "$RUNNER_TEMP/assets" "${pats[@]}" || true
+          ls -la "$RUNNER_TEMP/assets"
+          if [ -z "$(ls -A "$RUNNER_TEMP/assets")" ]; then echo "no installer files in $TAG"; echo NONE=1 >> "$GITHUB_ENV"; fi
+      - name: Start each file from an empty folder
+        if: env.NONE != '1'
+        id: smoke
+        shell: bash
+        run: |
+          set -o pipefail
+          python -I tools/setup/smoke_artifacts.py --old-ok "$RUNNER_TEMP"/assets/* 2>&1 | tee "$RUNNER_TEMP/smoke.txt"
+      - name: Pull the broken release from Latest and open an issue
+        if: failure() && steps.smoke.outcome == 'failure' && !startsWith(env.TAG, 'ci-smoke-test')
+        shell: bash
+        run: |
+          gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --prerelease --latest=false || true
+          body="$(printf 'The installer check failed on %s for release %s, so the release was marked pre-release (GitHub Latest falls back to the previous release).\n\nRun: %s/%s/actions/runs/%s\n\n```\n%s\n```\n\nFix: rebuild the file with tools/setup/build-setup.ps1 (or build_linux.py) and replace it on the release; this check runs again on edit.' \
+            "$RUNNER_OS" "$TAG" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$(tail -c 3000 "$RUNNER_TEMP/smoke.txt")")"
+          gh issue create -R "$GITHUB_REPOSITORY" --title "Release $TAG: installer file fails to start ($RUNNER_OS)" --label bug --body "$body"
+      - name: Test run result
+        if: failure() && startsWith(env.TAG, 'ci-smoke-test')
+        shell: bash
+        run: echo "TEST RUN $TAG FAILED as a real release would; pre-release mark and issue skipped for ci-smoke-test tags"
