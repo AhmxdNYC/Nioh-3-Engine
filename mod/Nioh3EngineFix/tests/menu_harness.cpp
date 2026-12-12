@@ -736,7 +736,7 @@ int main() {
             if (!strcmp(kConfigSettings[i].section, "General") && !strcmp(kConfigSettings[i].key, "AiStepReal")) ai = i;
             if (!strcmp(kConfigSettings[i].section, "General") && !strcmp(kConfigSettings[i].key, "FullRate120")) fr = i;
         }
-        CHECK(ai >= 0 && fr >= 0 && !strcmp(kConfigSettings[ai].label, "Boss Ki fix") && !strcmp(kConfigSettings[fr].label, "Full 120 fps"));
+        CHECK(ai >= 0 && fr >= 0 && !strcmp(kConfigSettings[ai].label, "Boss Ki + enemy attack fix (120 fps cap)") && !strcmp(kConfigSettings[fr].label, "Full 120 fps"));
         CHECK(has(pSGame, kSettingRow + ai) && !has(pSCpu, kSettingRow + ai) && !has(pSGpu, kSettingRow + ai) && !has(pFrameGen, kSettingRow + ai));
         CHECK(has(pSGame, kSettingRow + fr) && !has(pSCpu, kSettingRow + fr) && !has(pSGpu, kSettingRow + fr) && !has(pFrameGen, kSettingRow + fr));
         CHECK(has(pSGame, kBossKiDrainRow) && has(pSGame, kHoldKiBreakRow) && has(pSGame, kPlayerLogRow));
