@@ -38,8 +38,9 @@ bool Installed();
 long Halved();
 // FullRate120 AI cadence (fullrate120_cadence.h, #186675): called on the AI thread right before an AI step that covers
 // `frames` AI passes (1 or 2) with `whole` 1/60 s units. Sets this thread's interval slot (the six timer reads then count
-// `frames` / fps) and, with AiStepReal, the step-int slot (the three truncation sites read `whole`). The step exit +27EC26
-// clears both. No-op when AiTimer120 is not installed.
-void CadenceStep(int frames, int whole);
+// `frames` / fps) and, with AiStepReal, the step-int slot (the three truncation sites read `whole`) and the step-real slot
+// (`real` = the 1/60 s units those passes covered: the approach-rate divide +273EBE uses it, GH #219). The step exit +27EC26
+// clears all three. No-op when AiTimer120 is not installed.
+void CadenceStep(int frames, int whole, float real);
 
 }  // namespace aitimer120

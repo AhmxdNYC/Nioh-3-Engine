@@ -33,6 +33,7 @@ struct Ent {
     uint32_t used;     // GetTickCount of the last pass (stale entries are reused)
     uint32_t passes;   // passes since the entry was taken (bit 0 + phase = run / skip)
     uint32_t phase;    // 0 / 1: which passes run (spreads characters over the two frames, like the game's phase B51Ch)
+    float since;       // 1/60 s units of the passes since the last AI step (its real length, GH #219)
 };
 constexpr unsigned kTab = 4096;       // power of 2
 constexpr unsigned kProbe = 32;
@@ -44,6 +45,7 @@ struct Out {
     Act act = Act::Pass;
     float step = 0.0f;  // Run: the step to pass to the AI (whole 1/60 s units)
     int frames = 1;     // Run: AI passes this step covers (2 normally)
+    float real = 0.0f;  // Run: 1/60 s units those passes covered (the approach-rate divide uses it, GH #219)
 };
 
 // Active: FullRate120's full-rate mode at the 120 cap and the frame rate above 60 (no 120-mode flag, fps > 60).
@@ -65,6 +67,7 @@ inline Out Decide(Ent* tab, void* key, float step, uint32_t nowMs) {
         } else if (!k || nowMs - s.used > kStaleMs) {
             if (InterlockedCompareExchangePointer((PVOID volatile*)&s.key, key, k) == k) {
                 s.carry = 0.0f;
+                s.since = 0.0f;
                 s.passes = 0;
                 s.phase = (uint32_t)(h >> 40) & 1;
                 e = &s;
@@ -74,6 +77,7 @@ inline Out Decide(Ent* tab, void* key, float step, uint32_t nowMs) {
     if (!e) return o;  // table full: the game's own value
     e->used = nowMs;
     e->carry += step;
+    e->since += step;
     const uint32_t n = e->passes++;
     if (((n + e->phase) & 1) == 0) {  // phase 1: passes 0, 2, 4.. run; phase 0: passes 1, 3, 5.. run
         o.act = Act::Skip;
@@ -88,6 +92,8 @@ inline Out Decide(Ent* tab, void* key, float step, uint32_t nowMs) {
     }
     o.act = Act::Run;
     o.step = w;
+    o.real = e->since > (float)kMaxWhole ? (float)kMaxWhole : e->since;
+    e->since = 0.0f;
     o.frames = n == 0 ? 1 : 2;
     return o;
 }

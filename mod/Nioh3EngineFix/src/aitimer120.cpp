@@ -59,6 +59,11 @@ constexpr uint32_t kIntSite[3] = {0x27CCB7, 0x273317, 0x2757C2};
 const uint8_t kIntA[] = {0xF3, 0x45, 0x0F, 0x2C, 0xE4, 0xE8};             // cvttss2si r12d,xmm12 ; call (20E8F8)
 const uint8_t kIntB[] = {0xF3, 0x44, 0x0F, 0x2C, 0xE6, 0xE8};             // cvttss2si r12d,xmm6 ; call (B93F00)
 const uint8_t kIntC[] = {0xF3, 0x0F, 0x2C, 0xF1, 0x85, 0xC0, 0x7F, 0x18};  // cvttss2si esi,xmm1 ; test eax,eax ; jg +18h
+// GH #219 (aistepreal_calc.h RealRate): the approach-rate divide in 2732B8. 273EB9: test r12d,r12d ; jle +8 ; then the
+// 8 bytes at 273EBE (mov eax,ecx ; cdq ; idiv r12d ; mov ecx,eax) become call Rate ; nop3 (jle lands on 273EC6, kept).
+constexpr uint32_t kRateCheck = 0x273EB9;  // the patched 8 bytes start 5 bytes in (+273EBE)
+const uint8_t kRateBytes[] = {0x45, 0x85, 0xE4, 0x7E, 0x08, 0x8B, 0xC1, 0x99, 0x41, 0xF7, 0xFC, 0x8B, 0xC8,
+                              0x3B, 0x8F, 0x94, 0x01, 0x00, 0x00};  // .. ; cmp ecx,[rdi+194h]
 
 void (*g_log)(const char*, ...) = nullptr;
 uint8_t* g_page = nullptr;
@@ -70,10 +75,17 @@ StepFn g_origStep = nullptr;
 struct AiSlots {
     uint64_t interval;  // 0 = not inside an AI step, 1 = full-rate step, 2 = half-rate step
     uint64_t stepInt;   // AiStepReal: bit 32 = set, low dword = whole 1/60 s units of this step
+    uint64_t stepReal;  // AiStepReal (GH #219): bit 32 = set, low dword = float bits of this step's real 1/60 s units
 };
-thread_local AiSlots t_ai = {0, 0};
+thread_local AiSlots t_ai = {0, 0, 0};
 aistepreal::Ent g_tab[aistepreal::kTab];
 volatile long g_realSteps = 0;  // AI steps whose whole units differ from the game's truncation
+bool g_rateOn = false;          // GH #219 Rate site installed (the step-real slot is read by the approach-rate divide)
+uint64_t RealBits(float s) {
+    uint32_t u;
+    memcpy(&u, &s, 4);
+    return (1ull << 32) | u;
+}
 RUNTIME_FUNCTION g_realFn{};    // unwind entry of the Real thunk
 bool g_realOn = false;          // AiStepReal installed (the step-int slot is read by the three truncation sites)
 
@@ -85,6 +97,7 @@ float AiStepReal(void* chr) {
     const float s = aistepreal::RealStep(stock, perFrame, interval);
     const int n = aistepreal::Whole(g_tab, chr, s, GetTickCount());
     t_ai.stepInt = (1ull << 32) | (uint32_t)n;
+    t_ai.stepReal = RealBits(s);
     if (n != (int)stock) InterlockedIncrement(&g_realSteps);
     return s;
 }
@@ -222,10 +235,11 @@ DWORD WINAPI WatchReal(void*) {
 }  // namespace
 
 bool Installed() { return g_installed; }
-void CadenceStep(int frames, int whole) {
+void CadenceStep(int frames, int whole, float real) {
     if (!g_installed) return;
     t_ai.interval = frames >= 2 ? 2 : 1;
     if (g_realOn) t_ai.stepInt = (1ull << 32) | (uint32_t)(whole < 0 ? 0 : whole);
+    if (g_rateOn) t_ai.stepReal = RealBits(real);
 }
 long Halved() { return g_page ? *(volatile long*)(g_page + aitimer120_thunk::kCount) : 0; }
 
@@ -270,8 +284,8 @@ void Start(const StartInfo& info) {
     }
     AiSlots* const mine = &t_ai;  // this thread's copy: its offset in the block is the same in every thread
     const uintptr_t* const tlsArr = (const uintptr_t*)__readgsqword(0x58);
-    const aitimer120_thunk::Slots slots =
-        aitimer120_thunk::ThreadSlots(_tls_index, tlsArr ? tlsArr[_tls_index] : 0, &mine->interval, &mine->stepInt);
+    const aitimer120_thunk::Slots slots = aitimer120_thunk::ThreadSlots(_tls_index, tlsArr ? tlsArr[_tls_index] : 0,
+                                                                        &mine->interval, &mine->stepInt, &mine->stepReal);
     if (!slots.ok) {
         g_log("AITIMER120: not installed (module thread-local block not found)");
         return;
@@ -356,13 +370,30 @@ void Start(const StartInfo& info) {
             else
                 g_log("AISTEPREAL: site +%X write failed - that truncation stays stock", kIntSite[i]);
         }
+        // GH #219: the approach-rate divide uses the step's real length (needs IntB: its n is the jle test there)
+        const uintptr_t rateAt = Grva(kRateCheck) ? b + Grva(kRateCheck) : 0;
+        bool rateOk = sites == 3 && L.rate && rateAt && memcmp((const void*)rateAt, kRateBytes, sizeof kRateBytes) == 0;
+        if (rateOk) {
+            const intptr_t d = (intptr_t)(g_page + L.rate) - (intptr_t)(rateAt + 5 + 5);
+            uint8_t nb[8] = {0xE8, 0, 0, 0, 0, 0x0F, 0x1F, 0x00};  // call Rate ; nop dword [rax]
+            const int32_t rel = (int32_t)d;
+            memcpy(nb + 1, &rel, 4);
+            uint8_t* site = (uint8_t*)(rateAt + 5);
+            rateOk = d >= INT32_MIN && d <= INT32_MAX && (PatchAtomic(site, nb, 8) || PatchSpin(site, nb, 8));
+        }
+        g_rateOn = rateOk;
+        if (!rateOk) {
+            g_log("AISTEPREAL: approach-rate site +%X not patched (bytes differ or write failed) - its divide stays stock",
+                  kRateCheck + 5);
+            PSkip_Off("EngineFix", "AISTEPREAL rate", "AiStepReal");
+        }
         if (HANDLE h = CreateThread(nullptr, 0, WatchReal, nullptr, 0, nullptr)) CloseHandle(h);
         g_realOn = sites > 0;
         g_log("AISTEPREAL: installed - [General] AiStepReal = 1, %d/3 AI step truncation sites (+27CCB7, +273317, +2757C2) "
               "use the step's real whole 1/60 s units with the fraction carried per character; 120-mode half-rate step = "
               "2 x [char+8E8h] (2 frames); integer AI timers (attack timer C+F9C, C+FA8..1018, C+18D0) run in real time at "
-              "any fps and frame pacing",
-              sites);
+              "any fps and frame pacing; approach rate +273EBE %s",
+              sites, g_rateOn ? "divides by the step's real length (GH #219)" : "stock");
     } else if (realIni == 0) {
         g_log("AISTEPREAL: off - AI integer timers stock (count fps/2 per second at the 120 fps cap)");
     }

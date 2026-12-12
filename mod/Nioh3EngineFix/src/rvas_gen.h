@@ -87,6 +87,7 @@ constexpr Def kDefs[] = {
     {0x252510, kCode, "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 57 48 81 EC 50 01 00 00", 0, 0x0, 0, 0, 0, ""},  // frameoverlap.cpp
     {0x258A5A, kCode, "E8 ?? ?? ?? ?? 84 C0 0F 84 ?? ?? ?? ?? 8B 45 30 48 2B D8 48", 0, 0x0, 0, 0, 0, ""},  // loadstats.cpp
     {0x273317, kCode, "F3 44 0F 2C E6 E8 ?? ?? ?? ?? BE 02", 0, 0x0, 0, 0, 0, ""},  // aitimer120.cpp
+    {0x273EB9, kCode, "45 85 E4 7E 08 8B C1 99 41 F7 FC 8B", 0, 0x0, 0, 0, 0, ""},  // aitimer120.cpp
     {0x274636, kCode, "E8 ?? ?? ?? ?? F3 0F 10 3D ?? ?? ?? ?? 0F 57 F6 44 8B C0 F3", 0, 0x0, 0, 0, 0, ""},  // aitimer120.cpp
     {0x274878, kCode, "E8 ?? ?? ?? ?? 44 8B C0 0F 57 D2 F3 49 0F 2A D0 41 0F 2E D5", 0, 0x0, 0, 0, 0, ""},  // aitimer120.cpp
     {0x2757C2, kCode, "F3 0F 2C F1 85 C0 7F 18 C6 81 BD 1F", 0, 0x0, 0, 0, 0, ""},  // aitimer120.cpp

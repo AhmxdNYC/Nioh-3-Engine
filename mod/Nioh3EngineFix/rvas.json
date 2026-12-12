@@ -654,6 +654,15 @@
    ]
   },
   {
+   "rva": "0x273EB9",
+   "kind": "code",
+   "pattern": "45 85 E4 7E 08 8B C1 99 41 F7 FC 8B",
+   "offset": 0,
+   "used_in": [
+    "aitimer120.cpp"
+   ]
+  },
+  {
    "rva": "0x274636",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? F3 0F 10 3D ?? ?? ?? ?? 0F 57 F6 44 8B C0 F3",
