@@ -110,8 +110,10 @@ class Binding(unittest.TestCase):
         self.assertIn('const bool installed = expGroup("AX", true, nullptr);', source)
         self.assertIn('if (!awOn) Log("AX: skipped', source)
         self.assertIn('expGroup("PD", yield != nullptr', source)
-        self.assertIn('c.ax = std::clamp(I(L"Patches", L"AX", 0), 0, 1)', source)
-        self.assertIn('c.pd = std::clamp(I(L"Patches", L"PD", 0), 0, 1)', source)
+        self.assertIn('c.ax = std::clamp(I(L"Patches", L"AX", 1), 0, 1)', source)
+        self.assertIn('c.pd = std::clamp(I(L"Patches", L"PD", 1), 0, 1)', source)
+        self.assertIn('c.fc = std::clamp(I(L"Patches", L"FewCoresOnly", 1), 0, 2)', source)  # few-cores variant (#186376)
+        self.assertIn('I(L"Patches", L"WaitsDefaultV", 0) < 1', source)
         self.assertIn('c.lw = std::clamp(I(L"Patches", L"LW", c.lw), 0, 2)', source)
         self.assertIn('lw_mode = (uint32_t)cfg.lw;', source)
 
