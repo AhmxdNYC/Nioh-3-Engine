@@ -46,4 +46,32 @@ class Binding(unittest.TestCase):
         self.assertIn('if (!installed && !g_mwInstallUncertain) g_mw.enabled = false;', source)
         self.assertIn('c.mw = I(L"Patches", L"MW", 0)', source)
 
+    def test_aw_sites_and_abi(self):
+        """#751 AW: two KIDS task readers + worker completion writer, AWK kick rewrites (notes/aw-3eb38-re-750.md)."""
+        dump = dump_path().read_bytes()
+        doc = json.loads((ROOT / 'patches.json').read_text())
+        sites = {s['id']: s for s in doc['sites'] if s['group'] in ('AW', 'AWK')}
+        self.assertEqual(set(sites), {'AJR', 'ARR', 'AWW', 'AJK', 'ARK'})
+        for s in sites.values():
+            a = int(s['rva'], 16)
+            self.assertEqual(dump[a:a+s['len']], bytes.fromhex(s['orig']), s['id'])
+        for i in ('AJR', 'ARR'):
+            self.assertEqual(sites[i]['call_at'] + 5, sites[i]['len'])  # returns to the native jmp back to the re-check
+        w = sites['AWW']; a = int(w['rva'], 16)
+        self.assertEqual(a + 5 + int.from_bytes(dump[a+1:a+5], 'little', signed=True), 0x42050)
+        for i in ('AJK', 'ARK'):
+            self.assertEqual(len(bytes.fromhex(sites[i]['new'])), sites[i]['len'])
+        for d in doc['deps']:
+            if d['group'] in ('AW', 'AWK'):
+                a = int(d['rva'], 16); b = bytes.fromhex(d['bytes'])
+                self.assertEqual(dump[a:a+len(b)], b, d['rva'])
+        asm = (ROOT / 'src/caves.asm').read_text()
+        self.assertIn('caveAJ PROC\n    mov rcx, [rdi+1D0h]\n    jmp AWWait', asm)
+        self.assertIn('caveAR PROC\n    mov rcx, [rdi+1C8h]\n    jmp AWWait', asm)
+        self.assertIn('call qword ptr [aw_setbits]\n    mov rcx, rbx', asm)
+        source = (ROOT / 'src/dllmain.cpp').read_text()
+        self.assertIn('expGroup("AW", wait && wake', source)
+        self.assertIn('const bool kick = installed && expGroup("AWK"', source)
+        self.assertIn('c.aw = std::clamp(I(L"Patches", L"AW", 0), 0, 2)', source)
+
 if __name__ == '__main__': unittest.main()

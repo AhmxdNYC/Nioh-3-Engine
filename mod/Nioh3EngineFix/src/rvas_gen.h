@@ -22,6 +22,7 @@ constexpr Def kDefs[] = {
     {0x403D7, kCode, "44 0F B6 C8 4D 8B C5 48 8B 03 48 85", 0, 0x0, 0, 0, 0, ""},  // dllmain.cpp
     {0x419A8, kCode, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 4C 8B D1 E8", 0, 0x0, 0, 0, 0, ""},  // meshflags.cpp
     {0x419AD, kCode, "48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 4C 8B D1 E8", 0, 0x0, 0, 0, 0, ""},  // meshflags.cpp
+    {0x42050, kCode, "44 8B CA 45 8B D8 33 D2 33 C0 F0 0F", 0, 0x0, 0, 0, 0, ""},  // dllmain.cpp
     {0x46594, kCode, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 07 8B 80 14 06 00 00 C3 E9", 0, 0x0, 0, 0, 0, ""},  // aitimer120.cpp
     {0x48B9C, kCode, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 33 DB 44 8B C2 48 8B C1", 0, 0x0, 0, 0, 0, ""},  // loadonly.cpp
     {0x4BBEC, kCode, "48 89 5C 24 20 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 40 C0 FF FF B8 C0 40 00", 0, 0x0, 0, 0, 0, ""},  // scenemirror.cpp

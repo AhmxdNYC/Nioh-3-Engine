@@ -57,6 +57,7 @@ inline constexpr Entry kEntries[] = {
     {"Menu", "PauseHintFlags", "58B 58C"},
     {"Menu", "FrameGenToggle", "0"},
     {"Patches", "MW", "0"},
+    {"Patches", "AW", "0"},
     {"Patches", "RD", "0"},
     {"Patches", "FWP", "0"},
     {"Patches", "HV", "1"},

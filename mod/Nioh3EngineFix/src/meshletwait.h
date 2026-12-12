@@ -61,4 +61,30 @@ struct State {
         }
     }
 };
+// AW (#751): KIDS worker task P, dword state at P+0, bit0 = run requested/in progress (bit31 = quit). The game clears
+// bit0 with its own atomic RMW (0x42050) inside the worker; TaskComplete runs AFTER that call and only wakes, never
+// writes the game's dword. The waiter compares the whole dword, so any concurrent state change ends its sleep.
+struct TaskState {
+    WaitFn wait = nullptr;
+    WakeFn wake = nullptr;
+    bool enabled = false;
+    volatile LONG rounds = 0, timeouts = 0, wakes = 0, errors = 0;
+    void Round(volatile LONG* state) {
+        if (!enabled || !wait || !wake || !state) { Sleep(0); return; }
+        LONG seen = *state;  // native 256 polls (and their kicks) already ran
+        if (!(seen & 1)) return;
+        InterlockedIncrement(&rounds);
+        if (!wait(state, &seen, sizeof(seen), 1)) {
+            if (GetLastError() == ERROR_TIMEOUT) InterlockedIncrement(&timeouts);
+            else { InterlockedIncrement(&errors); Sleep(0); }
+        }
+        // Spurious wake/timeout is fine: the native loop re-checks bit0 atomically; never clear here.
+    }
+    void Complete(volatile LONG* state) {  // the game's lock cmpxchg already ordered the clear (full barrier)
+        if (enabled && wait && wake && state) {
+            wake(const_cast<LONG*>(state));
+            InterlockedIncrement(&wakes);
+        }
+    }
+};
 }

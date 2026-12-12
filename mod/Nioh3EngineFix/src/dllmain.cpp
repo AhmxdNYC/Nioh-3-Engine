@@ -575,6 +575,14 @@ extern "C" void caveMW();
 extern "C" void caveMWWake();
 extern "C" void MWWait(uint8_t* m) { g_mw.Round(m + 0x5F8); }
 extern "C" void MWComplete(uint8_t* m) { g_mw.Complete(m + 0x5F8); }
+meshletwait::TaskState g_aw;  // #751 KIDS worker-task waits (AsyncSlotJoin 3EB38, WaitReqMap 4A4F1C)
+bool g_awInstallUncertain = false;
+extern "C" void caveAJ();
+extern "C" void caveAR();
+extern "C" void caveAWWake();
+extern "C" uint64_t aw_setbits;
+extern "C" void AWWait(volatile LONG* task) { g_aw.Round(task); }
+extern "C" void AWComplete(volatile LONG* task) { g_aw.Complete(task); }
 #include "framewaitpark.h"
 extern "C" void caveFwp();
 extern "C" uint64_t fwp_resume;
@@ -591,6 +599,7 @@ static int g_hvState = 0;  // HV log (#165609): 0 = HV=0 in the ini, 1 = install
 
 struct Config {
     int mw = 0, rd = 0;
+    int aw = 0;  // #751 KIDS worker-task waits (0 stock, 1 wait/wake, 2 = 1 + kick once per round)
     int hv = 1;  // #165354 (report #193): HV sleeps 1 ms per pass of the PlayStation-pad haptic stream loop (stock: spins a core)
     int fwp = 0, fwpSpinUs = 200, fwpSleepUs = 100;  // #101247 frame-wait park (0 stock, 1 park, 2 measure-only)
     int m2s = 0;  // narrow completion-CAS seed loads, startup only; full M2 unchanged
@@ -844,6 +853,7 @@ Config LoadConfig() {
     c.e1 = I(L"Patches", L"E1", c.e1);
     c.rd = I(L"Patches", L"RD", 0); // startup-only paired renderer drain
     c.mw = I(L"Patches", L"MW", 0);  // explicit opt-in, never Auto
+    c.aw = std::clamp(I(L"Patches", L"AW", 0), 0, 2);  // #751 explicit opt-in, never Auto
     c.hv = I(L"Patches", L"HV", c.hv) ? 1 : 0;
     c.fwp = I(L"Patches", L"FWP", 0);  // explicit opt-in, never Auto
     c.fwpSpinUs = std::clamp(I(L"Patches", L"FWP_SpinUs", 200), 0, 2000);
@@ -1086,6 +1096,9 @@ void* TargetFn(gen::Target t) {
         case gen::Target::caveRDWait: return (void*)&caveRDWait;
         case gen::Target::caveRDWake: return (void*)&caveRDWake;
         case gen::Target::caveMWWake: return (void*)&caveMWWake;
+        case gen::Target::caveAJ: return (void*)&caveAJ;
+        case gen::Target::caveAR: return (void*)&caveAR;
+        case gen::Target::caveAWWake: return (void*)&caveAWWake;
         case gen::Target::caveFwp: return (void*)&caveFwp;
         case gen::Target::caveHapSleep: return (void*)&caveHapSleep;
         case gen::Target::caveW6: return (void*)&caveW6;
@@ -1599,7 +1612,9 @@ bool BuildRepl(Item& it) {
 bool ApplyBatch(const char* name, std::vector<Item*>& items) {
     if (items.empty()) return true;
     const bool isRD = !strcmp(name, "RD");
-    const bool strictMW = !strcmp(name, "MW") || isRD;
+    const bool isAW = !strcmp(name, "AW");
+    const bool strictMW = !strcmp(name, "MW") || isRD || isAW;
+    bool& installUncertain = isRD ? g_rdInstallUncertain : isAW ? g_awInstallUncertain : g_mwInstallUncertain;
     using NextThreadFn = LONG(NTAPI*)(HANDLE, HANDLE, ACCESS_MASK, ULONG, ULONG, PHANDLE);
     NextThreadFn nextThread = nullptr;
     if (strictMW) {
@@ -1750,8 +1765,8 @@ bool ApplyBatch(const char* name, std::vector<Item*>& items) {
             });
             written = result == meshletwait::Publication::Applied;
             if(!written && !originalMismatch){++md.rollback;md.stage="PublicationRollback";}
-            (isRD ? g_rdInstallUncertain : g_mwInstallUncertain) = result == meshletwait::Publication::Uncertain;
-            if (isRD ? g_rdInstallUncertain : g_mwInstallUncertain) attempts = 200; // never retry an uncertain write
+            installUncertain = result == meshletwait::Publication::Uncertain;
+            if (installUncertain) attempts = 200; // never retry an uncertain write
         } else if (!clash) {
             for (Item* it : items) {
                 if (it->s->kind == gen::Kind::VPtr)  // vtable slot: one aligned 8-byte store
@@ -1772,7 +1787,7 @@ bool ApplyBatch(const char* name, std::vector<Item*>& items) {
     if(strictMW) Log("MW install diagnostics: snapshot=%u open=%u owner=%u suspend=%u context=%u rip=%u census=%u census_api=%u census_unknown=%u census_bound=%u original=%u rollback=%u last=%s tid=%lu error=%lu status=%08lX site=%s rip=%llX",
         md.snapshot,md.open,md.owner,md.suspend,md.context,md.rip,md.census,md.censusApi,md.censusUnknown,md.censusBound,md.original,md.rollback,md.stage,md.tid,md.error,md.status,md.site,static_cast<unsigned long long>(md.ip));
     if(strictMW) Log("MW thread lifetime: positively signaled observations=%u last_terminated_tid=%lu (no exit-code-only exclusion)",md.terminated,md.terminatedTid);
-    if (!written) { Log("%s: not installed after %d attempts; %s", name, attempts, g_mwInstallUncertain && strictMW ? "UNRESOLVED rollback/cache flush - do not claim stock" : "no writes retained"); return false; }
+    if (!written) { Log("%s: not installed after %d attempts; %s", name, attempts, installUncertain && strictMW ? "UNRESOLVED rollback/cache flush - do not claim stock" : "no writes retained"); return false; }
     // MW readback and any rollback happened before resume, not after publication.
     // Other groups retain their existing behavior.
     if (!strictMW) for (Item* it : items)
@@ -2202,6 +2217,8 @@ DWORD WINAPI Worker(LPVOID) {
         if (!strcmp(g, "W6") || !strcmp(g, "W6W")) return cfg.w6 != 0;
         if (!strcmp(g, "RD")) return cfg.rd != 0;
         if (!strcmp(g, "MW")) return cfg.mw != 0;
+        if (!strcmp(g, "AW")) return cfg.aw != 0;
+        if (!strcmp(g, "AWK")) return cfg.aw == 2;
         if (!strcmp(g, "FWP")) return cfg.fwp != 0;
         if (!strcmp(g, "HV")) return cfg.hv != 0;
         if (!strcmp(g, "S1")) return cfg.s1 != 0;
@@ -2524,6 +2541,30 @@ DWORD WINAPI Worker(LPVOID) {
         if (!installed && !g_mwInstallUncertain) g_mw.enabled = false;
         Log("MW: %s (paired meshlet completion wait/wake; startup-only; no job work skipped)",
             installed ? "ON" : g_mwInstallUncertain ? "UNRESOLVED publication; keep paired helpers valid" : "skipped, stock retained");
+    }
+    // AW (#751): both KIDS task readers + the worker completion writer are ONE atomic group (a reader without the
+    // writer would sleep out the 1 ms timeout every round). AW=2 adds AWK (kick once per 256-poll round instead of a
+    // SetEvent on every poll), only on top of an installed AW.
+    if (cfg.aw) {
+        HMODULE kb = GetModuleHandleW(L"kernelbase.dll");
+        auto wait = kb ? reinterpret_cast<meshletwait::WaitFn>(GetProcAddress(kb, "WaitOnAddress")) : nullptr;
+        auto wake = kb ? reinterpret_cast<meshletwait::WakeFn>(GetProcAddress(kb, "WakeByAddressAll")) : nullptr;
+        const bool installed = expGroup("AW", wait && wake, [&]() {
+            Item* w = findItem("AWW");
+            if (!w || !w->addr) return false;
+            const uintptr_t setbits = calleeOf(w->addr);
+            if (setbits != (uintptr_t)(g_base + Grva(0x42050))) { Log("AW: completion callee differs from 42050 - stock retained"); return false; }
+            aw_setbits = (uint64_t)setbits;
+            g_aw.wait = wait; g_aw.wake = wake; g_aw.enabled = true;
+            return true;
+        });
+        if (!installed && !g_awInstallUncertain) g_aw.enabled = false;
+        Log("AW: %s (paired KIDS task wait/wake: LLCulling join 3EB38 + ReqMap 4A4F1C; startup-only; no work skipped)",
+            installed ? "ON" : g_awInstallUncertain ? "UNRESOLVED publication; keep paired helpers valid" : "skipped, stock retained");
+        if (cfg.aw == 2) {
+            const bool kick = installed && expGroup("AWK", true, nullptr);
+            Log("AWK: %s (task kick once per 256-poll round instead of every poll)", kick ? "ON" : "skipped, stock kicks retained");
+        }
     }
     // HV (#165354, report #193): the PlayStation-pad haptic stream loop of [App]AdvancedVibrationThread (0x2975210) has no
     // wait; HV sleeps 1 ms per pass. Single site on that thread only; the buffers hold far more than 1 ms of audio.
@@ -3652,6 +3693,8 @@ DWORD WINAPI Worker(LPVOID) {
                     g_rd.rounds,g_rd.timeouts,g_rd.wakes,g_rd.errors,g_rd.failed);
                 if (g_mw.enabled) Log("MW totals: wait rounds %ld timeouts %ld wakes %ld errors %ld",
                     g_mw.rounds, g_mw.timeouts, g_mw.wakes, g_mw.errors);
+                if (g_aw.enabled) Log("AW totals: wait rounds %ld timeouts %ld wakes %ld errors %ld",
+                    g_aw.rounds, g_aw.timeouts, g_aw.wakes, g_aw.errors);
                 if (g_fgcOn) {
                     static uint32_t s_pSrc = 0, s_pHits = 0;
                     const uint32_t src = fgc_src, hits = fgp_hits;

@@ -923,6 +923,34 @@ caveMWWake PROC
     jmp MWComplete
 caveMWWake ENDP
 
+; AW (#751, notes/aw-3eb38-re-750.md): KIDS worker-task waits. Readers replace the 256-poll `call [Sleep]` of
+; AsyncSlotJoin 3EB38 (rdi = X, task P = [X+1D0h]) and WaitReqMap cold chunk 19B2726 (rdi = Y, P = [Y+1C8h]);
+; both natives jump straight back to their atomic bit0 re-check, all volatile regs dead (stock Sleep clobbers them).
+; Writer replaces the worker's completion call 42050(P,1,0) at 1A7A3BC: call the original atomic RMW first, then
+; wake P (rbx = P, callee-saved). Site rsp is 16-aligned with 20h home, so cave entry is a normal function entry.
+EXTERN AWWait:PROC, AWComplete:PROC
+PUBLIC caveAJ, caveAR, caveAWWake, aw_setbits
+.data
+aw_setbits DQ 0                 ; Nioh3+42050 atomic *p = (*p & ~mask) | val, resolved from the AWW call at install
+.code
+caveAJ PROC
+    mov rcx, [rdi+1D0h]
+    jmp AWWait
+caveAJ ENDP
+caveAR PROC
+    mov rcx, [rdi+1C8h]
+    jmp AWWait
+caveAR ENDP
+caveAWWake PROC FRAME
+    sub rsp, 28h
+    .allocstack 28h
+    .endprolog
+    call qword ptr [aw_setbits]
+    mov rcx, rbx
+    add rsp, 28h
+    jmp AWComplete
+caveAWWake ENDP
+
 ; ---- W6: present wait. Site 7D9EA2 `xor ecx,ecx; call [Sleep]` inside `while ([ctx+7728h]) Sleep(0)` (7D9E90,
 ; rbx = ctx) -> call here; nop3. W6Wait (C++) blocks until the flag clears (or Sleep(0)s once when switched off); the
 ; loop's own re-check at 7D9EAA then exits. Stack: 7D9E90 keeps rsp 16-aligned + 20h home space, so this is a
