@@ -3,6 +3,8 @@
 #pragma once
 #include "patchnotes.h"
 namespace patchnotes {
+inline const char* const kB23[] = {"Style meter: the Displacement x3! bonus starts over at 200 each fight (after a death or a load too); it kept growing all session and could pay thousands of points"};
+inline const Report kR23[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB22[] = {"Fixed: a crash, and the FPS overlay disappearing, after changing Frame Generation or VSync (also with screen recorders like Medal)"};
 inline const Report kR22[] = {{"#215", 0, "Crash: Nioh3.exe+0x2526d1 0xC0000005 EngineFix 1.8.93", "Fixed: a crash, and the FPS overlay disappearing, after changing Frame Generation or VSync (also with screen recorders like Medal)"}, {"#216", 0, "Crash: Nioh3.exe+0x4a5335 0xC0000005 EngineFix 1.8.93", "Fixed: a crash, and the FPS overlay disappearing, after changing Frame Generation or VSync (also with screen recorders like Medal)"}};
 inline const char* const kB21[] = {"Fixed: a crash when you paused while an area name banner was on screen", "Crash reports: only a real error box counts as a crash pop-up, so other windows (like a folder picker) are no longer reported"};
@@ -50,6 +52,7 @@ inline const Report kR13[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB14[] = {"Style rank colors now follow Nioh's gear rarities, from Common white (C) to Ethereal red (SSS)", "Classic rank colors: a new Style meter row brings back the old colors"};
 inline const Report kR14[] = {{nullptr, 0, nullptr, nullptr}};
 inline const Release kReleases[] = {
+    {"v1.8.97", "2026-12-12", "Fixed: the Displacement x3! bonus grew all session", kB23, 1, kR23, 0},
     {"v1.8.96", "2026-12-11", "Fixed: crash after changing VSync or Frame Generation", kB22, 1, kR22, 2},
     {"v1.8.95", "2026-12-10", "Fixed: crash when pausing during an area name banner; crash reports skip non-error windows", kB21, 2, kR21, 2},
     {"v1.8.94", "2026-12-10", "Boss Repeat flows into the next move, live Level Sync, Shift + key boss shortcuts", kB20, 3, kR20, 0},
@@ -64,7 +67,6 @@ inline const Release kReleases[] = {
     {"v1.8.85", "2026-12-06", "Extra weapon slots: a third weapon per style, and boss HP 1/3 moves to keyboard 3", kB3, 2, kR3, 0},
     {"v1.8.84", "2026-12-06", "Block Counter! and Deflect! keep the meter up, and keyboard 0 kills the Training boss", kB4, 4, kR4, 0},
     {"v1.8.83", "2026-12-05", "Can't die mode (keyboard 9) and the air bonus after a Jump Dodge! on landing", kB5, 3, kR5, 0},
-    {"v1.8.82", "2026-12-05", "Style meter: three kinds of dodge, and no drain on Swift Step Heavy / Flying Monkey cancels", kB6, 5, kR6, 0},
 };
 constexpr int kReleaseN = 15;
 }  // namespace patchnotes

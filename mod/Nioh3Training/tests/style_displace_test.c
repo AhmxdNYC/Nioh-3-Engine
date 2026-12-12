@@ -346,6 +346,9 @@ static void Streak(void) {
     for (int i = 0; i < 9; ++i) { SmOnHitUse(&r, &dc, 100.0 * i, 25601, 20 + i, -1.f, 0, 0); const uint32_t k = r.dispStreaks; SmOnDisplace(&r, &dc, &c, 100.0 * i, 25601, 20 + i); if (r.dispStreaks != k && nb < 3) bonus[nb++] = r.dispStreakLast; }
     CHECK(r.rank < dc.loopHalfRank && r.dispLanded == 9 && r.dispStreaks == 3);
     CHECK(bonus[0] == 200.f && bonus[1] == 250.f && bonus[2] == 300.f);  // human 2026-12-01: 3rd 200, 6th 250, 9th 300
+    SmDispRunReset(&r); CHECK(r.dispLanded == 0 && r.dispStreaks == 0);  // 2026-12-12: a new run starts the streak again (it grew all session: +3800)
+    for (int i = 0; i < 3; ++i) { SmOnHitUse(&r, &dc, 2000.0 + 100.0 * i, 25601, 40 + i, -1.f, 0, 0); SmOnDisplace(&r, &dc, &c, 2000.0 + 100.0 * i, 25601, 40 + i); }
+    CHECK(r.dispStreaks == 1 && r.dispStreakLast == 200.f);
     SmDispCfg o = c; o.triN = 0; SmState q; SmReset(&q);
     for (int i = 0; i < 3; ++i) { SmOnHitUse(&q, &sc, 100.0 * i, 26000 + i, 10 + i, -1.f, 0, 0); SmOnDisplace(&q, &sc, &o, 100.0 * i, 26000 + i, 10 + i); }
     CHECK(q.dispStreaks == 0);

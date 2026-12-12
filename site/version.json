@@ -1,5 +1,5 @@
 {
-  "version": "1.8.96",
+  "version": "1.8.97",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "Fixed a crash, and the FPS overlay disappearing, after changing Frame Generation or VSync (also with screen recorders like Medal)."
+  "notes": "Style meter: the Displacement x3 bonus starts over each fight (it kept growing all session, up to thousands of points)."
 }
