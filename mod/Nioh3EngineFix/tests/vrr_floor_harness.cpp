@@ -15,6 +15,7 @@ extern uint32_t vrr_enable, vrr_tier, vrr_capCur, vrr_arm[3], vrr_cap[3], vrr_fp
 // caves.asm externs not used by caveFps
 void L1Wait() {} void W6Wait() {} void MWWait() {} void MWComplete() {} void WgWake() {} void WgSleep() {}
 void GfWait() {} void DsQpc() {} void RDWait() {} void RDComplete() {} void FwpRound() {} void HvPace() {}
+void AWWait() {} void AWComplete() {} void SRJWait() {} void PdsBackoff() {}
 }
 static uint8_t G[0x800];
 static uint32_t nearPage[4];
