@@ -1077,6 +1077,7 @@ static int Warp(float x, float y, float z, float yaw, int full) {
     ((void (*)(uint64_t, const float*, float))(B + Grva(0x1C27010)))(pl, p, yaw);
     uint64_t comp = *(uint64_t*)(pl + 0x3B0), ph = *(uint64_t*)(comp + 0x28); if (!ph) ph = *(uint64_t*)(comp + 0x18);
     ((void (*)(uint64_t))(*(uint64_t*)(*(uint64_t*)ph + 0xD0)))(ph);
+    RpNoteWarp(GetTickCount());  // GH #158 / #128938: no floor proof from the settle window after a warp
     if (!full) return 1;
     uint64_t cm = *(uint64_t*)(B + Grva(0x45B9E40)), c0 = *(uint64_t*)cm, am = *(uint64_t*)(c0 + 0x48);
     memcpy((void*)(am + 0xD0), (void*)(pl + 0x110), 16);
