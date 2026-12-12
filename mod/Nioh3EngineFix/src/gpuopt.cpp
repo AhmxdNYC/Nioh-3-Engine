@@ -67,14 +67,18 @@ int GpuOptSlow(void* self, uint32_t setSlot, uintptr_t a1, uintptr_t a2, uintptr
 
 namespace gpuopt {
 static volatile LONG g_vrsMenuSupport = 0;
+static volatile LONG g_vrs4x4 = -1;
 void ObserveVrsDevice(ID3D12Device* device) {
     D3D12_FEATURE_DATA_D3D12_OPTIONS6 options{};
     const bool ok = device && SUCCEEDED(device->CheckFeatureSupport(
         D3D12_FEATURE_D3D12_OPTIONS6, &options, sizeof options));
     InterlockedExchange(&g_vrsMenuSupport,
         vrsmenu::Supported(ok, (unsigned)options.VariableShadingRateTier) ? 1 : -1);
+    // #150941 menu strength 6 label: same test as the draw hook's fourByFour (vrs_ceiling.inl)
+    InterlockedExchange(&g_vrs4x4, ok && options.VariableShadingRateTier >= D3D12_VARIABLE_SHADING_RATE_TIER_2 && options.AdditionalShadingRatesSupported ? 1 : 0);
 }
 int VrsSupport() { return (int)InterlockedCompareExchange(&g_vrsMenuSupport, 0, 0); }
+int Vrs4x4() { return (int)InterlockedCompareExchange(&g_vrs4x4, 0, 0); }
 
 namespace {
 

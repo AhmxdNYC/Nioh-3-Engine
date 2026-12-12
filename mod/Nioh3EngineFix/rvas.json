@@ -69,6 +69,15 @@
    ]
   },
   {
+   "rva": "0x42050",
+   "kind": "code",
+   "pattern": "44 8B CA 45 8B D8 33 D2 33 C0 F0 0F",
+   "offset": 0,
+   "used_in": [
+    "dllmain.cpp"
+   ]
+  },
+  {
    "rva": "0x46594",
    "kind": "code",
    "pattern": "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 07 8B 80 14 06 00 00 C3 E9",
@@ -717,6 +726,15 @@
    ]
   },
   {
+   "rva": "0x27EB30",
+   "kind": "code",
+   "pattern": "48 8B D9 4C 8B C8 48 85 C0 74 32 39",
+   "offset": 0,
+   "used_in": [
+    "fullrate120.cpp"
+   ]
+  },
+  {
    "rva": "0x27EB8D",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 84 C0 74 52 E8 ?? ?? ?? ?? 0F 28 F0 8B 83 A4",
@@ -735,12 +753,48 @@
    ]
   },
   {
+   "rva": "0x27EBB9",
+   "kind": "code",
+   "pattern": "0F 28 C8 49 8B C9 E8 ?? ?? ?? ?? 0F 2F 35 ?? ?? ?? ?? 76 59",
+   "offset": 0,
+   "used_in": [
+    "fullrate120.cpp"
+   ]
+  },
+  {
+   "rva": "0x27EBD8",
+   "kind": "code",
+   "pattern": "0F 28 CE E8 ?? ?? ?? ?? EB 44 85 C0",
+   "offset": 0,
+   "used_in": [
+    "fullrate120.cpp"
+   ]
+  },
+  {
+   "rva": "0x27EBE8",
+   "kind": "code",
+   "pattern": "49 8B 49 50 48 85 C9 74 35 E8 ?? ??",
+   "offset": 0,
+   "used_in": [
+    "fullrate120.cpp"
+   ]
+  },
+  {
    "rva": "0x27EC0F",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 0F 28 C8 49 8B C9 E8 ?? ?? ?? ?? 48 89 BB DC",
    "offset": 0,
    "used_in": [
     "aitimer120.cpp"
+   ]
+  },
+  {
+   "rva": "0x27EC14",
+   "kind": "code",
+   "pattern": "0F 28 C8 49 8B C9 E8 ?? ?? ?? ?? 48 89 BB DC 08 00 00 48 8B",
+   "offset": 0,
+   "used_in": [
+    "fullrate120.cpp"
    ]
   },
   {
@@ -957,6 +1011,15 @@
    "offset": 0,
    "used_in": [
     "charhelp.cpp"
+   ]
+  },
+  {
+   "rva": "0x3A291E",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? C7 83 C0 03 00 00 01 00 00 00 4C 8D 9C 24 B0 00 00 00 49 8B 5B 30 49",
+   "offset": 0,
+   "used_in": [
+    "bannerguard.cpp"
    ]
   },
   {
@@ -2156,6 +2219,24 @@
    ]
   },
   {
+   "rva": "0x1350A8B",
+   "kind": "code",
+   "pattern": "C7 87 3C 01 00 00 05 00 00 00 C6 87",
+   "offset": 0,
+   "used_in": [
+    "devresetguard.cpp"
+   ]
+  },
+  {
+   "rva": "0x1350CB0",
+   "kind": "code",
+   "pattern": "C6 87 38 01 00 00 00 48 85 D2 74 2B",
+   "offset": 0,
+   "used_in": [
+    "devresetguard.cpp"
+   ]
+  },
+  {
    "rva": "0x18CBDAC",
    "kind": "code",
    "pattern": "48 8B C4 48 89 48 08 48 89 50 10 4C 89 40 18 4C 89 48 20 48 83 EC 48 BA 01 00 00 00",
@@ -2225,6 +2306,24 @@
    "offset": 0,
    "used_in": [
     "drawprep.cpp"
+   ]
+  },
+  {
+   "rva": "0x1A746EE",
+   "kind": "code",
+   "pattern": "FF 90 00 01 00 00 33 D2 41 B8 87 A6 B6 E1 49 8B CD 44 8D 4A",
+   "offset": 0,
+   "used_in": [
+    "devresetguard.cpp"
+   ]
+  },
+  {
+   "rva": "0x1A749CB",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 84 C0 49 8B CF 49 8B",
+   "offset": 0,
+   "used_in": [
+    "devresetguard.cpp"
    ]
   },
   {
@@ -3447,6 +3546,7 @@
    "what": "mov rdx, qword ptr [rip + 0x4714761]",
    "used_in": [
     "aitimer120.cpp",
+    "fullrate120.cpp",
     "groupthink120.cpp",
     "jt.cpp",
     "loadonly.cpp",
@@ -3476,6 +3576,7 @@
    "what": "mov rax, qword ptr [rip + 0x454cee1]",
    "used_in": [
     "aitimer120.cpp",
+    "fullrate120.cpp",
     "groupthink120.cpp"
    ]
   },

@@ -3,7 +3,8 @@
 // effect reads at use time (next LEFT use picks a change up) + WritePrivateProfileStringW to Nioh3BossRematch.ini [Spirit].
 //   Player > Soul core tuning: A opens the page; on it Left / Right (A = Right) step the value.
 constexpr int uSoulTune = 950;
-constexpr int kItSctOpen = 0xE0000, kItSctBase = 0xE0010, kSctN = 35;  // human #143831: row 34 = Fast summon yokai earlier  // human #143826: row 33 = Fast summon spawn left/right  // human #143782: row 32 = Fast summon spawn distance  // human #143572: row 31 = Fast summon your speed  // human #143486: row 30 = Extra shrink, huge forms  // human #143437: row 29 = Speed after last hit  // human #143310: see-through attacks row (29 Attack opacity) hidden from the menu  // TASK #143133 (human #143083/#143099/#143119/#143086): +4 form size rows (26 shrink, 27 shrink %, 28 scale attacks, 29 attack opacity)  // TASK #137323: +2 Fast summon startup / end pose speed rows (22, 23); TASK #136502: +1 Fast summon speed row (21); TASK #136492: +1 move sensitivity row (20); TASK #136113: +1 after-last-projectile row (19); TASK #135613: +4 exit rows (15-18);  // human #128855: +3 throw layers; #129070: row 14 = start + end speed together (menu-only, steps 11 and 6);  // kItSctBase + bosslog::SoulTune 'which' (0xE0000: no other range uses it)
+constexpr int kItSctOpen = 0xE0000, kItSctBase = 0xE0010, kSctN = 35;
+constexpr int kItSctBody = 0xE00F0;  // #177762 yokai body opacity (SealBodyOpacity). Not an overlay row.  // human #143831: row 34 = Fast summon yokai earlier  // human #143826: row 33 = Fast summon spawn left/right  // human #143782: row 32 = Fast summon spawn distance  // human #143572: row 31 = Fast summon your speed  // human #143486: row 30 = Extra shrink, huge forms  // human #143437: row 29 = Speed after last hit  // human #143310: see-through attacks row (29 Attack opacity) hidden from the menu  // TASK #143133 (human #143083/#143099/#143119/#143086): +4 form size rows (26 shrink, 27 shrink %, 28 scale attacks, 29 attack opacity)  // TASK #137323: +2 Fast summon startup / end pose speed rows (22, 23); TASK #136502: +1 Fast summon speed row (21); TASK #136492: +1 move sensitivity row (20); TASK #136113: +1 after-last-projectile row (19); TASK #135613: +4 exit rows (15-18);  // human #128855: +3 throw layers; #129070: row 14 = start + end speed together (menu-only, steps 11 and 6);  // kItSctBase + bosslog::SoulTune 'which' (0xE0000: no other range uses it)
 bool IsSctItem(int item) { return item == kItSctOpen || (item >= kItSctBase && item < kItSctBase + kSctN); }
 // human #61869: Player settings row 'Soul core transformations: ON/OFF' (bosslog::SoulCoreFormsSet, [Spirit] SoulCoreForms, default ON).
 // OFF = the game's own soul cores, as if the form code were not there; live from the next use (a form already up ends normally).
@@ -13,7 +14,7 @@ template <class Add> void SctAddHubRow(Add&& add) { add(kItSctOpen); }
 // (OFF = the game's own summon for that core). [Spirit] FormCoresOff.
 constexpr int kItScCore = 0xE0200, kScCoreN = 12;  // two equipped + eight learned IDs + two pending unknown seals
 bool IsScCoreItem(int item) { return item >= kItScCore && item < kItScCore + kScCoreN; }
-template <class Add> void SctAddPage(Add&& add) { for (int i = 0; i < kSctN; ++i) add(kItSctBase + i); }
+template <class Add> void SctAddPage(Add&& add) { add(kItSctBody); for (int i = 0; i < kSctN; ++i) add(kItSctBase + i); }
 // Two selectable seal placeholders exist immediately; learning replaces them with rows keyed by core ID.
 template <class Add> void SctAddCoreRows(Add&& add) {
     uint32_t ids[kScCoreN]; int dirs[kScCoreN];
@@ -73,7 +74,9 @@ void SctValueText(int w, double v, char* b, size_t n) {
 // TASK #136129: when SoulCoreCatalog is present the picker is every soul core in the item master, not only ones this save owns.
 #include "../../Nioh3Training/src/soul_core_swap.h"
 constexpr int kItScEqSlot = 0xE0300, kItScEqCore = 0xE0301, kItScOverlay = 0xE0302;
-bool IsScEqItem(int item) { return item == kItScEqSlot || item == kItScEqCore || item == kItScOverlay; }
+constexpr int kItScEqYang2 = 0xE0304;  // human #176598. 0xE0303 is the overlay-look row.
+bool IsScEqItem(int item) { return item == kItScEqSlot || item == kItScEqCore || item == kItScEqYang2 || item == kItScOverlay; }
+bool IsScYangOpen(int item) { return item == kItScEqCore || item == kItScEqYang2; }
 // TASK #137000 (human #136998 / #137004): small bottom-left gameplay overlay, one line per Yang slot '<yokai name> | S / FS / T / TM' ('Core <item>' until the name is known, #137305)
 // (S = the game's own summon, FS = Fast summon (TASK #138484, human #138482), T = Transform, TM = Transform whose yokai the detection has seen move). [Menu] SoulCoreOverlay.
 std::atomic<int> g_scOverlay{-1};
@@ -145,6 +148,10 @@ const uint32_t kScOvTheme[3][4] = {
     {0x6E96AA, 0x96E1FF, 0x3CBEFF, 0x081218},   // Gold
 };
 int g_scEqSlot = 0;
+// human #176523: the 117-name chart as its own page. Ids sit above the overlay rows (0xE0310) and below sub-page opens (0xF1000).
+constexpr int uScEquipList = 952;
+constexpr int kItScListBase = 0xE2000, kScListMax = 256;
+bool IsScListItem(int item) { return item >= kItScListBase && item < kItScListBase + kScListMax; }
 uint32_t g_scEqPick = SCW_EMPTY;
 int g_scEqSeq = -1;  // finished-request count when our request was sent (-1 = none outstanding)
 struct ScEqState { uint32_t slots[SCW_NSLOT]; uint32_t idx[64]; uint16_t item[64]; int n; };
@@ -158,7 +165,7 @@ template <class Add> void ScEqAddRows(Add&& add) {
     add(kItScOverlay);  // TASK #137000
     add(kItScOvOpen);  // TASK #137007: overlay look page
     if (!TrainingExport("Nioh3Training_SoulCoreEquip")) return;  // older Nioh3Training.asi: no rows
-    add(kItScEqSlot); add(kItScEqCore);
+    add(kItScEqCore); add(kItScEqYang2);  // human #176598: Yang 1 and Yang 2 each open the list
 }
 int ScEqItemOf(const ScEqState& st, uint32_t idx) { for (int i = 0; i < st.n; ++i) if (st.idx[i] == idx) return st.item[i]; return -1; }
 struct ScCat { uint16_t ids[SCW_MAX_IDS]; int n; uint16_t slotItem[SCW_NSLOT]; };
@@ -178,6 +185,18 @@ bool ScCoreName(uint16_t item, char* out, int cap) {
     if (cap > 0) out[0] = 0;
     return f && item && item != 0xFFFF && f(item, out, cap) > 0 && out[0];
 }
+// TASK #175369 (human #175367): Equip core and the per-core rows. Cache only, same table the overlay uses.
+// Nioh3Training_SoulCoreName walks game tables on a miss (ScnFindChr). These rows redraw on the menu thread, so they must not (#65085).
+// The game-thread prefetch fills Nioh3Training_SoulCoreNameCached. bySpawn 0 = soul-core item id, 1 = seal spawn id.
+// No name yet, or an older Training build: "core HEX", the same fallback the overlay uses.
+void ScCoreMenuName(unsigned id, int bySpawn, char* out, int cap) {
+    using F = int (*)(unsigned, int, char*, int);
+    const auto f = (F)TrainingExport("Nioh3Training_SoulCoreNameCached");
+    char nm[48];
+    if (cap < 2) { if (cap > 0) out[0] = 0; return; }
+    if (id && id != 0xFFFFu && f && f(id, bySpawn, nm, (int)sizeof nm) > 0 && nm[0]) snprintf(out, (size_t)cap, "%s", nm);
+    else snprintf(out, (size_t)cap, "core %X", id);
+}
 // Item id of the core in Yang slot y (0/1), 0xFFFF = empty or not readable.
 uint16_t ScSlotItem(int y) {
     ScCat cat;
@@ -186,6 +205,96 @@ uint16_t ScSlotItem(int y) {
     if (!ScEqRead(&st)) return 0xFFFF;
     const int it = st.slots[y] != SCW_EMPTY ? ScEqItemOf(st, st.slots[y]) : -1;
     return it >= 0 ? (uint16_t)it : 0xFFFF;
+}
+// human #176523: chart order. Every core in the game, the one already in the chosen slot last (the chart's gold row).
+// Cache-only names (ScCoreMenuName). This runs on the menu thread and must not walk game tables (#65085).
+int ScListOrder(uint16_t* out, int cap) {
+    if (!out || cap <= 0) return 0;
+    uint16_t inItem = 0xFFFF;
+    int nsrc = 0;
+    const uint16_t* src = nullptr;
+    uint16_t owned[64];
+    ScCat cat;
+    if (ScCatRead(&cat)) {
+        src = cat.ids;
+        nsrc = cat.n;
+        if (g_scEqSlot >= 0 && g_scEqSlot < SCW_NSLOT) inItem = cat.slotItem[g_scEqSlot];
+    } else {
+        ScEqState st;
+        if (!ScEqRead(&st) || st.n <= 0) return 0;
+        nsrc = st.n < 64 ? st.n : 64;
+        for (int i = 0; i < nsrc; ++i) owned[i] = st.item[i];
+        src = owned;
+        if (g_scEqSlot >= 0 && g_scEqSlot < SCW_NSLOT && st.slots[g_scEqSlot] != SCW_EMPTY) {
+            const int it = ScEqItemOf(st, st.slots[g_scEqSlot]);
+            if (it >= 0) inItem = (uint16_t)it;
+        }
+    }
+    int n = 0;
+    bool saw = false;
+    for (int i = 0; i < nsrc && n < cap; ++i) {
+        if (inItem != 0xFFFF && src[i] == inItem) { saw = true; continue; }
+        out[n++] = src[i];
+    }
+    if (saw && inItem != 0xFFFF && n < cap) out[n++] = inItem;
+    return n;
+}
+const char* ScListTitle() {
+    static char b[64];
+    uint16_t ids[kScListMax];
+    const int n = ScListOrder(ids, kScListMax);
+    char sn[16]; ScwSlotName(g_scEqSlot, sn, sizeof sn);
+    if (n > 0) snprintf(b, sizeof b, "%s soul cores (%d)", sn, n);
+    else snprintf(b, sizeof b, "%s soul cores", sn);
+    return b;
+}
+int ScListSlotOf(uint16_t id) {
+    ScCat cat;
+    if (ScCatRead(&cat)) {
+        for (int s = 0; s < SCW_NSLOT; ++s) if (cat.slotItem[s] == id) return s;
+        return -1;
+    }
+    ScEqState st;
+    if (!ScEqRead(&st)) return -1;
+    for (int s = 0; s < SCW_NSLOT; ++s) {
+        if (st.slots[s] == SCW_EMPTY) continue;
+        const int it = ScEqItemOf(st, st.slots[s]);
+        if (it >= 0 && (uint16_t)it == id) return s;
+    }
+    return -1;
+}
+bool ScEqSendItem(uint16_t itemId) {
+    char sn[16]; ScwSlotName(g_scEqSlot, sn, sizeof sn);
+    char nm[48]; ScCoreMenuName(itemId, 0, nm, sizeof nm);
+    if (ScListSlotOf(itemId) == g_scEqSlot) {
+        snprintf(g_msg, sizeof g_msg, "%s is already in %s.", nm, sn);
+        Log("Rematch: menu Equip core list %s (%X) already in %s (human #176523)", nm, (unsigned)itemId, sn);
+        return true;
+    }
+    using E = int (*)(int, int); using R = int (*)(int*);
+    const auto eq = (E)TrainingExport("Nioh3Training_SoulCoreEquipItem");
+    const auto res = (R)TrainingExport("Nioh3Training_SoulCoreEquipResult");
+    int seq = 0; if (res) res(&seq);
+    int q = eq ? eq(g_scEqSlot, (int)itemId) : -1;
+    if (q < 0) {
+        ScEqState st;
+        const auto eqi = (E)TrainingExport("Nioh3Training_SoulCoreEquip");
+        int idx = -1;
+        if (eqi && ScEqRead(&st)) {
+            for (int i = 0; i < st.n; ++i) if (st.item[i] == itemId) { idx = (int)st.idx[i]; break; }
+        }
+        if (idx >= 0) q = eqi(g_scEqSlot, idx);
+    }
+    if (q == 1) g_scEqSeq = seq;
+    Log("Rematch: menu Equip core list %s (%X) into %s -> %d (human #176523)", nm, (unsigned)itemId, sn, q);
+    if (q == 1) snprintf(g_msg, sizeof g_msg, "Equipping %s into %s...", nm, sn);
+    else snprintf(g_msg, sizeof g_msg, "%s", q == 0 ? "A core change is already running; try again in a moment." : "This Nioh3Training.asi cannot equip cores on this game version.");
+    return true;
+}
+template <class Add> void ScListAddPage(Add&& add) {
+    uint16_t ids[kScListMax];
+    const int n = ScListOrder(ids, kScListMax);
+    for (int i = 0; i < n; ++i) add(kItScListBase + i);
 }
 // TASK #137007: overlay look rows (A / Left / Right). The open row enters uScOverlay.
 bool ScOvChange(int item, int dir) {
@@ -246,6 +355,14 @@ void ScCallKey(int y, bool back = false) {
 }
 bool ScEqChange(int item, int dir) {
     if (ScOvChange(item, dir)) return true;  // TASK #137007
+    if (IsScListItem(item)) {  // human #176523: A on a name equips it. Left / Right do nothing. Opening the page does not.
+        if (dir) return true;
+        uint16_t ids[kScListMax];
+        const int n = ScListOrder(ids, kScListMax);
+        const int ix = item - kItScListBase;
+        if (ix < 0 || ix >= n) return true;
+        return ScEqSendItem(ids[ix]);
+    }
     if (!IsScEqItem(item)) return false;
     if (item == kItScOverlay) {  // TASK #137000: A flips, Left OFF, Right ON
         const bool v = dir > 0 ? true : dir < 0 ? false : !ScOverlayOn();
@@ -255,6 +372,18 @@ bool ScEqChange(int item, int dir) {
         snprintf(g_msg, sizeof g_msg, v ? "Soul core overlay ON: bottom left, one line per Yang slot. Saved." : "Soul core overlay OFF. Saved.");
         return true;
     }
+    if (IsScYangOpen(item)) {  // human #176598: A on Yang 1 or Yang 2 opens that slot's list. Left / Right do not equip.
+        if (dir) return true;
+        g_scEqSlot = item == kItScEqYang2 ? 1 : 0;
+        if (!g_uiPages.Enter(uScEquipList, g_sel)) return true;
+        uint16_t ids[kScListMax];
+        const int n = ScListOrder(ids, kScListMax);
+        g_sel = n > 0 ? n - 1 : 0;
+        g_msg[0] = 0; g_confirm = -9;
+        char sn[16]; ScwSlotName(g_scEqSlot, sn, sizeof sn);
+        Log("Rematch: Equip Soul Cores list opened for %s (%d cores, human #176598)", sn, n);
+        return true;
+    }
     ScEqState st;
     if (!ScEqRead(&st)) { snprintf(g_msg, sizeof g_msg, "Soul cores cannot be read right now (load a save first)."); return true; }
     if (item == kItScEqSlot) {
@@ -262,49 +391,7 @@ bool ScEqChange(int item, int dir) {
         g_scEqPick = SCW_EMPTY; g_msg[0] = 0;
         return true;
     }
-    ScCat cat;
-    if (ScCatRead(&cat)) {
-        const uint16_t inItem = cat.slotItem[g_scEqSlot];
-        char sn[16]; ScwSlotName(g_scEqSlot, sn, sizeof sn);
-        if (dir) {
-            g_scEqPick = ScwStepId(g_scEqPick, dir, inItem, cat.ids, cat.n);
-            g_msg[0] = 0;
-            return true;
-        }
-        if (g_scEqPick == SCW_EMPTY || ScwCheckId(g_scEqSlot, (uint16_t)g_scEqPick, 1, inItem)) {
-            snprintf(g_msg, sizeof g_msg, "Pick a core with Left / Right first (one that is not already in %s).", sn);
-            return true;
-        }
-        using E = int (*)(int, int); using R = int (*)(int*);
-        const auto eq = (E)TrainingExport("Nioh3Training_SoulCoreEquipItem"); const auto res = (R)TrainingExport("Nioh3Training_SoulCoreEquipResult");
-        int seq = 0; if (res) res(&seq);
-        const int q = eq ? eq(g_scEqSlot, (int)(uint16_t)g_scEqPick) : -1;
-        if (q == 1) g_scEqSeq = seq;
-        Log("Rematch: menu Equip core item %X into %s (any core in the game) -> %d (human #136123)", (unsigned)(uint16_t)g_scEqPick, sn, q);
-        if (q == 1) snprintf(g_msg, sizeof g_msg, "Equipping core %X into %s...", (unsigned)(uint16_t)g_scEqPick, sn);
-        else snprintf(g_msg, sizeof g_msg, "%s", q == 0 ? "A core change is already running; try again in a moment." : "This Nioh3Training.asi cannot equip cores on this game version.");
-        return true;
-    }
-    const uint32_t inSlot = st.slots[g_scEqSlot];
-    if (dir) {
-        g_scEqPick = ScwStep(g_scEqPick, dir, inSlot, st.idx, st.n);
-        g_msg[0] = 0;
-        return true;
-    }
-    char sn[16]; ScwSlotName(g_scEqSlot, sn, sizeof sn);
-    if (g_scEqPick == SCW_EMPTY || ScwCheck(g_scEqSlot, g_scEqPick, st.slots, st.idx, st.n)) {
-        snprintf(g_msg, sizeof g_msg, "Pick a core with Left / Right first (one that is not already in %s).", sn);
-        return true;
-    }
-    using E = int (*)(int, int); using R = int (*)(int*);
-    const auto eq = (E)TrainingExport("Nioh3Training_SoulCoreEquip"); const auto res = (R)TrainingExport("Nioh3Training_SoulCoreEquipResult");
-    int seq = 0; if (res) res(&seq);
-    const int q = eq ? eq(g_scEqSlot, (int)g_scEqPick) : -1;
-    if (q == 1) g_scEqSeq = seq;
-    Log("Rematch: menu Equip core item %X into %s (idx %u) -> %d (human #129277)", ScEqItemOf(st, g_scEqPick), sn, g_scEqPick, q);
-    if (q == 1) snprintf(g_msg, sizeof g_msg, "Equipping core %X into %s...", ScEqItemOf(st, g_scEqPick), sn);
-    else snprintf(g_msg, sizeof g_msg, "%s", q == 0 ? "A core change is already running; try again in a moment." : "This Nioh3Training.asi cannot equip cores on this game version.");
-    return true;
+    return false;
 }
 void ScEqPoll() {  // finished request -> message (called from the row text, menu thread)
     if (g_scEqSeq < 0) return;
@@ -325,6 +412,24 @@ void ScEqPoll() {  // finished request -> message (called from the row text, men
 }
 bool ScEqRowText(int item, bool sel, const char* mk, char* buf, size_t n, uint32_t* color) {
     if (ScOvRowText(item, sel, mk, buf, n, color)) return true;  // TASK #137007
+    if (IsScListItem(item)) {  // human #176523: one numbered name. Gold = already equipped, same mark as the chart.
+        ScEqPoll();
+        uint16_t ids[kScListMax];
+        const int cnt = ScListOrder(ids, kScListMax);
+        const int ix = item - kItScListBase;
+        if (ix < 0 || ix >= cnt) { snprintf(buf, n, "%s", mk); *color = cDim; return true; }
+        char nm[48]; ScCoreMenuName(ids[ix], 0, nm, sizeof nm);
+        const int where = ScListSlotOf(ids[ix]);
+        if (where >= 0) {
+            char sn[16]; ScwSlotName(where, sn, sizeof sn);
+            snprintf(buf, n, "%s %3d. %s   equipped in %s", mk, ix + 1, nm, sn);
+            *color = where == g_scEqSlot ? cYellow : cGreen;
+        } else {
+            snprintf(buf, n, "%s %3d. %s", mk, ix + 1, nm);
+            *color = sel ? cWhite : cGray;
+        }
+        return true;
+    }
     if (!IsScEqItem(item)) return false;
     if (item == kItScOverlay) {  // TASK #137000
         const bool v = ScOverlayOn();
@@ -336,34 +441,33 @@ bool ScEqRowText(int item, bool sel, const char* mk, char* buf, size_t n, uint32
     ScEqState st; const bool ok = ScEqRead(&st);
     char sn[16]; ScwSlotName(g_scEqSlot, sn, sizeof sn);
     ScCat cat; const bool catOk = ScCatRead(&cat);
+    if (IsScYangOpen(item)) {  // human #176598: the name in this slot, then A opens the list for it
+        const int slot = item == kItScEqYang2 ? 1 : 0;
+        char slotName[16]; ScwSlotName(slot, slotName, sizeof slotName);
+        char now[48];
+        if (catOk && cat.slotItem[slot] != 0xFFFF) ScCoreMenuName(cat.slotItem[slot], 0, now, sizeof now);
+        else if (ok && st.slots[slot] != SCW_EMPTY) {
+            const int it = ScEqItemOf(st, st.slots[slot]);
+            if (it >= 0) ScCoreMenuName((unsigned)it, 0, now, sizeof now);
+            else snprintf(now, sizeof now, "?");
+        } else snprintf(now, sizeof now, "%s", ok ? "empty" : "not readable");
+        snprintf(buf, n, "%s %s   %s   A: open", mk, slotName, now);
+        *color = sel ? cWhite : cGray;
+        return true;
+    }
     if (item == kItScEqSlot) {
         const uint32_t cur = ok ? st.slots[g_scEqSlot] : SCW_EMPTY;
         const int it = ok && cur != SCW_EMPTY ? ScEqItemOf(st, cur) : -1;
-        char now[24];
-        if (catOk && cat.slotItem[g_scEqSlot] != 0xFFFF) snprintf(now, sizeof now, "core %X", cat.slotItem[g_scEqSlot]);
-        else if (it >= 0) snprintf(now, sizeof now, "core %X", it);
+        char now[48];
+        if (catOk && cat.slotItem[g_scEqSlot] != 0xFFFF) ScCoreMenuName(cat.slotItem[g_scEqSlot], 0, now, sizeof now);
+        else if (it >= 0) ScCoreMenuName((unsigned)it, 0, now, sizeof now);
         else snprintf(now, sizeof now, "%s", cur == SCW_EMPTY ? "empty" : "?");
         snprintf(buf, n, "%s Equip core slot: %s (now %s)   Left / Right", mk, sn, ok ? now : "not readable");
         *color = sel ? cWhite : ok ? cGray : cDim;
         return true;
     }
-    if (catOk) {
-        const uint16_t inItem = cat.slotItem[g_scEqSlot];
-        int pos = 0, cand = 0;
-        for (int i = 0; i < cat.n; ++i) if (cat.ids[i] != inItem) { ++cand; if (g_scEqPick != SCW_EMPTY && cat.ids[i] == (uint16_t)g_scEqPick) pos = cand; }
-        if (g_scEqPick != SCW_EMPTY && !pos) g_scEqPick = SCW_EMPTY;
-        if (g_scEqPick == SCW_EMPTY) snprintf(buf, n, "%s Equip core: pick one (%d cores in the game)   Left / Right, A: equip", mk, cat.n);
-        else snprintf(buf, n, "%s Equip core: core %X (%d of %d in the game)   Left / Right, A: equip into %s", mk, (unsigned)(uint16_t)g_scEqPick, pos, cat.n, sn);
-        *color = sel ? cWhite : g_scEqPick == SCW_EMPTY ? cGray : cYellow;
-        return true;
-    }
-    if (!ok) { snprintf(buf, n, "%s Equip core: (load a save)", mk); *color = cDim; return true; }
-    int pos = 0, cand = 0;
-    for (int i = 0; i < st.n; ++i) if (st.idx[i] != st.slots[g_scEqSlot]) { ++cand; if (st.idx[i] == g_scEqPick) pos = cand; }
-    if (g_scEqPick != SCW_EMPTY && !pos) g_scEqPick = SCW_EMPTY;  // picked core gone / now in this slot
-    if (g_scEqPick == SCW_EMPTY) snprintf(buf, n, "%s Equip core: pick one (%d cores)   Left / Right, A: equip", mk, cand);
-    else snprintf(buf, n, "%s Equip core: core %X (%d of %d)   Left / Right, A: equip into %s", mk, ScEqItemOf(st, g_scEqPick), pos, cand, sn);
-    *color = sel ? cWhite : g_scEqPick == SCW_EMPTY ? cGray : cYellow;
+    snprintf(buf, n, "%s", mk);
+    *color = cDim;
     return true;
 }
 // human #135018: hands-on pair stepping from the keyboard (no menu, no chat). F2 = next pair (TASK #136451: every soul core in the game when
@@ -590,7 +694,8 @@ bool SctChange(int item, int dir) {
         const int cur = bosslog::FormCoreCallGet(id);
         const int v = bosslog::FormCoreCallSet(id, sc_call_step(cur, dir < 0 ? -1 : 1));
         Log("Rematch: menu soul core %X call -> %s (TASK #136197)", id, sc_call_name(v));
-        snprintf(g_msg, sizeof g_msg, "Core %X: %s from the next use. Saved.", id,
+        char nm[48]; ScCoreMenuName(id, 1, nm, sizeof nm);
+        snprintf(g_msg, sizeof g_msg, "%s: %s from the next use. Saved.", nm,
                  sc_call_forms(v) ? "transform (moves if the yokai can move, detected)"  // TASK #136987
                  : v == SC_CALL_FAST_SUMMON ? "fast summon (the game's own summon, sped up)" : "the game's own summon");  // TASK #136502
         return true;
@@ -602,6 +707,11 @@ bool SctChange(int item, int dir) {
         snprintf(g_msg, sizeof g_msg, "%s", v ? "Soul core transformations ON: soul cores transform again from the next use. Saved."
                  : up ? "Soul core transformations OFF: the form now up ends normally, then the game's own soul cores. Saved."
                       : "Soul core transformations OFF: the game's own soul cores from the next use. Saved.");
+        return true;
+    }
+    if (item == kItSctBody) {  // #177762 yokai body, not the overlay
+        const int v = bosslog::SealBodyOpacityMenu(dir == 2 ? 2 : dir ? dir : 1);
+        snprintf(g_msg, sizeof g_msg, "Yokai body opacity %d%%. The body draws at this now. Saved.", v);
         return true;
     }
     if (!IsSctItem(item)) return false;
@@ -648,7 +758,8 @@ bool SctRowText(int item, bool sel, const char* mk, char* buf, size_t n, uint32_
         const bool v = c != SC_CALL_GAME;
         const char* label = (d & 12) == 12 ? "(Yang 1 + 2)" : (d & 4) ? "(Yang 1)" : (d & 8) ? "(Yang 2)" :
             d == 1 ? "(LEFT last used)" : d == 2 ? "(DOWN last used)" : d == 3 ? "(LEFT/DOWN last used)" : "";
-        snprintf(buf, n, "%s Core %X %s: %s   A / Left / Right", mk, id, label, sc_call_name(c));
+        char nm[48]; ScCoreMenuName(id, 1, nm, sizeof nm);
+        snprintf(buf, n, "%s %s %s: %s   A / Left / Right", mk, nm, label, sc_call_name(c));
         *color = sel ? cWhite : v ? cGray : cYellow;
         return true;
     }
@@ -657,6 +768,12 @@ bool SctRowText(int item, bool sel, const char* mk, char* buf, size_t n, uint32_
         const bool v = bosslog::SoulCoreForms(&hooked);
         snprintf(buf, n, "%s Soul core transformations: %s   A / Left / Right%s", mk, v ? "ON" : "OFF", hooked ? "" : "  (FormKey off)");
         *color = sel ? cWhite : !hooked ? cDim : v ? cGray : cYellow;
+        return true;
+    }
+    if (item == kItSctBody) {
+        const int v = bosslog::SealBodyOpacityMenu(0);
+        snprintf(buf, n, "%s %-26s %d %%        Left / Right", mk, "Yokai body opacity:", v);
+        *color = sel ? cWhite : v == 80 ? cGray : cYellow;
         return true;
     }
     if (!IsSctItem(item)) return false;
@@ -677,11 +794,22 @@ bool SctRowText(int item, bool sel, const char* mk, char* buf, size_t n, uint32_
 }
 const char* SctFooter(int item) {
     if (const char* f = ScOvFooter(item)) return f;  // TASK #137007
+    if (item == kItSctBody) return "How solid the transformed yokai body is. 100% is the game's full body. 80% is the current look. The overlay is a different row. Applies now. Saved.";
     if (item == kItScOverlay) return "Small text at the bottom left while you play: each Yang slot's core and how it plays. S = summon (the game's own or Fast summon), T = Transform, TM = Transform whose yokai has been seen moving (detected, nothing to set). Updates at once. [Menu] SoulCoreOverlay. Saved.";  // TASK #137000
-    if (IsScEqItem(item)) return item == kItScEqSlot ? "Which soul core slot to change (Yang 1-2, then Yin). Shows the core in it now."
-        : TrainingExport("Nioh3Training_SoulCoreCatalog")
-            ? "Left / Right: every soul core in the game, including ones this save does not own. A: equip it into the slot above. One you do not own is added with the game's own item add, then equipped the same way as one you own. Live."
-            : "Left / Right: pick an owned core. A: equip it into the slot above, like at a shrine (the game's own check; the d-pad shortcut follows). Live.";  // human #129277, #136123
+    if (IsScListItem(item)) {
+        static char b[220];
+        char sn[16]; ScwSlotName(g_scEqSlot, sn, sizeof sn);
+        snprintf(b, sizeof b, "A equips the highlighted core into %s. One already in %s stays. Up and Down move. PgUp and PgDn jump. Esc goes back without equipping.", sn, sn);
+        return b;
+    }
+    if (IsScYangOpen(item)) {
+        static char b[200];
+        const int slot = item == kItScEqYang2 ? 1 : 0;
+        char sn[16]; ScwSlotName(slot, sn, sizeof sn);
+        snprintf(b, sizeof b, "Opens every soul core. A on a name equips it into %s. Esc goes back without equipping.", sn);
+        return b;
+    }
+    if (IsScEqItem(item)) return "Which soul core slot to change (Yang 1-2, then Yin). Shows the yokai name in it now (the id until the name is known).";
     if (IsScCoreItem(item)) return "Each core: Game's own / Transform (the left stick steers only if that yokai moves, detected; still cores stay locked) / Fast summon (the game's own summon, faster toss and yokai; the game ends it). [Spirit] FormCoreCalls. Yang rows show equipped cores. Choices follow the core. If equipment cannot be read, choose an unidentified seal's next use; its choice follows the core once identified. Saved.";
     if (item == kItScForms)  // human #61869
         return "ON: soul cores transform you into the yokai (mod forms). OFF: the game's original soul cores. Live from the next use. [Spirit] SoulCoreForms. Saved.";

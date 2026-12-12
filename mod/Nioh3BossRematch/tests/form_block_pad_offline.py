@@ -34,8 +34,10 @@ prelude = r'''
 #include <cstdio>
 #include <cstring>
 #include <initializer_list>
+#include <cstdlib>
 #include "press_queue.h"
 ULONGLONG g_fakeNow = 1000;
+std::atomic<ULONGLONG> g_formStickAt{0};  // TASK #138833: defined next to g_followGround in bosslog.cpp, stored by HkFormBlockPad
 #define GetTickCount64() g_fakeNow
 double Now() { return (double)g_fakeNow / 1000.0; }
 char g_lastLog[512];

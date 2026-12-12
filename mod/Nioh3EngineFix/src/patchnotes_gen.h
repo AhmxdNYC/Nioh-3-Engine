@@ -3,6 +3,26 @@
 #pragma once
 #include "patchnotes.h"
 namespace patchnotes {
+inline const char* const kB25[] = {"Two new CPU savers, MW and AW: the game's main thread stops waking itself over and over while it waits for its helper threads. Same picture. Most help on 4-core CPUs and handhelds (Main PC held to 4 cores: about +80% fps from MW and +69% from AW)", "Both are on for everyone, also on existing installs (set MW = 0 or AW = 0 under [Patches] in Nioh3EngineFix.ini to turn one off)", "New in the Practice menu: 'Dark Realm whole fight' keeps a boss that has a Dark Realm in it for the whole fight (Training and Boss Matches), and 'Enter Dark Realm now' starts it right away. Shown only for bosses that have one", "On PCs where the game can use 4 CPUs or fewer, three more waits (AX, PD and LW = 2) also stop spinning a core: Main PC held to 4 cores about +13% fps and far fewer stalls. PCs with more CPUs keep them off (FewCoresOnly = 1 under [Patches]; set it to 0 to use them everywhere)", "Fixed: reports #206, #207 and #208, with the 120 fps cap and FullRate120 on, some bosses and enemies (yokai like Hino-enma) stopped using their normal attacks. Their AI now runs at the same pace as at 60 fps", "Fixed: report #203, the game could crash when Yasha's soul core transformation ran during a Boss Rematch", "Fixed: a rare stall where game work could wait longer than it should", "Training and the camera mod now save their logs in the background, so a long session no longer makes the game stutter", "World shading (GPU page) has six levels now (Off and 1 to 6) for finer control of the same-look shading saver", "Camera page: Rotate and Tilt turn the camera view, and a Lock-on strength row sets how hard lock-on pulls the camera (100 = the game, 0 = no pull). 0 rotate/tilt keeps today's camera", "Fixed: the World shading row on the GPU page showed an empty name and could crash the mod menu (the Frame Generation queue row was missing)", "Fixed: GitHub issue #158, with No Death on in Training a fall into the void still killed you and the retry could put you back into the fall. No Death now stops fall and void deaths and puts you back on solid ground", "Boss Rematch: a soul core transformation can no longer drop you through the map (you are put back on the last ground spot), and its steer boost only applies to your own stick or keyboard moves", "Boss Rematch keeps the previous session log when the game starts, even if another program has the old log open", "Player reports now include the last 30 s of camera history (no F7 needed), to help fix camera problems"};
+inline const Report kR25[] = {{"#206", 0, "Boss only uses ability moves at the 120 fps cap", "Fixed: at the 120 fps cap some bosses and enemies stopped using their normal attacks"}, {"#207", 0, "Limited boss moves stopped after setting the cap to 60", "Fixed: at the 120 fps cap some bosses and enemies stopped using their normal attacks"}, {"#208", 0, "Enemy walks at the player and never attacks at the 120 fps cap", "Fixed: at the 120 fps cap some bosses and enemies stopped using their normal attacks"}, {"#203", 0, "Crash: Nioh3.exe+0x468fc 0xC0000005 EngineFix 1.8.86", "Fixed: report #203, the game could crash when Yasha's soul core transformation ran during a Boss Rematch"}};
+inline const char* const kB23[] = {"Style meter: the Displacement x3! bonus starts over at 200 each fight (after a death or a load too); it kept growing all session and could pay thousands of points"};
+inline const Report kR23[] = {{nullptr, 0, nullptr, nullptr}};
+inline const char* const kB22[] = {"Fixed: a crash, and the FPS overlay disappearing, after changing Frame Generation or VSync (also with screen recorders like Medal)"};
+inline const Report kR22[] = {{"#215", 0, "Crash: Nioh3.exe+0x2526d1 0xC0000005 EngineFix 1.8.93", "Fixed: a crash, and the FPS overlay disappearing, after changing Frame Generation or VSync (also with screen recorders like Medal)"}, {"#216", 0, "Crash: Nioh3.exe+0x4a5335 0xC0000005 EngineFix 1.8.93", "Fixed: a crash, and the FPS overlay disappearing, after changing Frame Generation or VSync (also with screen recorders like Medal)"}};
+inline const char* const kB21[] = {"Fixed: a crash when you paused while an area name banner was on screen", "Crash reports: only a real error box counts as a crash pop-up, so other windows (like a folder picker) are no longer reported"};
+inline const Report kR21[] = {{"#213", 0, "Crash: Nioh3.exe+0x3a0130 0xC0000005 EngineFix 1.8.90", "Fixed: a crash when you paused while an area name banner was on screen"}, {"#214", 0, "Crash: error popup shown (EngineFix 1.8.91)", "Crash reports: only a real error box counts as a crash pop-up"}};
+inline const char* const kB20[] = {"Repeat last 2 / 3 moves (Fight normally): the next move starts at the boss's own chain point, no early cancel; the gap after the cycle is the pause you set", "Level Sync: switching it in a fight applies at once (no reload)", "Boss keyboard shortcuts now need Shift (Shift + 1 ... Shift + 0): the game uses keys 2 and 4 for soul cores ([Practice] BossHotkeysShift = 0 for the plain keys)"};
+inline const Report kR20[] = {{nullptr, 0, nullptr, nullptr}};
+inline const char* const kB19[] = {"Crouch cancel trainer (Player page, off by default): after a Summoning Seal throw cut off by a crouch, a panel shows how many frames passed from the crouch to your next attack, with best, average and last 5", "DPS timer (Player page, off by default): a fixed-length DPS test of 10, 30, 60 or 120 s; your first hit starts it, then DPS and KDPS freeze over exactly that time"};
+inline const Report kR19[] = {{nullptr, 0, nullptr, nullptr}};
+inline const char* const kB18[] = {"DPS meter (Player page, off by default): a panel shows your DPS and KDPS (Ki damage per second) from your first hit to your last hit", "Also shows total damage, Ki damage, fight time, hits, biggest hit, last hit, last 5 s and peak 5 s; the last fight stays on screen"};
+inline const Report kR18[] = {{nullptr, 0, nullptr, nullptr}};
+inline const char* const kB17[] = {"Fixed: with a PlayStation controller the game reads directly (no Steam Input), light attack taps came out as the held martial art"};
+inline const Report kR17[] = {{nullptr, 0, nullptr, nullptr}};
+inline const char* const kB16[] = {"Style meter: the Arts Proficiency and Defense Versatility pop-ups now show their full text (they were cut off)", "Result card page 2 (Points Breakdown): bigger text, rows fill the whole card"};
+inline const Report kR16[] = {{nullptr, 0, nullptr, nullptr}};
+inline const char* const kB15[] = {"Game page: Boss Ki drain and Hold Ki break", "Boss Ki fix and Full 120 start off", "Yokai body opacity starts at 80%", "Yang 1 and Yang 2 open the soul core list"};
+inline const Report kR15[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB0[] = {"Arts Proficiency Info (Player page, off by default): a panel shows your AP chain time, longest and total AP time this boss run, and the AP level (1-6)", "Style meter: while Arts Proficiency runs, points get +1.5% per 10 s of the chain", "Result card: Longest Arts Proficiency Chain and Total Arts Proficiency Time"};
 inline const Report kR0[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB1[] = {"Extra weapon slots: new Swap control row (off by default). Direct: the game's weapon swap stays on weapons 1 and 2, and R1 / RB + d-pad up swaps straight to weapon 3 and back"};
@@ -34,21 +54,21 @@ inline const Report kR13[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB14[] = {"Style rank colors now follow Nioh's gear rarities, from Common white (C) to Ethereal red (SSS)", "Classic rank colors: a new Style meter row brings back the old colors"};
 inline const Report kR14[] = {{nullptr, 0, nullptr, nullptr}};
 inline const Release kReleases[] = {
+    {"v1.8.98", "2026-12-12", "Two new CPU savers on for everyone (big fps gains on 4-core CPUs and handhelds), six-level World shading, camera rotate/tilt and lock-on strength, Dark Realm practice options, enemies attack again at the 120 fps cap, Yasha soul core crash fix, No Death void fix", kB25, 15, kR25, 4},
+    {"v1.8.97", "2026-12-12", "Fixed: the Displacement x3! bonus grew all session", kB23, 1, kR23, 0},
+    {"v1.8.96", "2026-12-11", "Fixed: crash after changing VSync or Frame Generation", kB22, 1, kR22, 2},
+    {"v1.8.95", "2026-12-10", "Fixed: crash when pausing during an area name banner; crash reports skip non-error windows", kB21, 2, kR21, 2},
+    {"v1.8.94", "2026-12-10", "Boss Repeat flows into the next move, live Level Sync, Shift + key boss shortcuts", kB20, 3, kR20, 0},
+    {"v1.8.93", "2026-12-10", "Crouch cancel trainer, and a DPS timer for the DPS meter", kB19, 2, kR19, 0},
+    {"v1.8.92", "2026-12-09", "DPS meter: DPS and KDPS from your first hit to your last", kB18, 2, kR18, 0},
+    {"v1.8.91", "2026-12-08", "Fixed: light taps came out as held martial arts on a PlayStation controller without Steam Input", kB17, 1, kR17, 0},
+    {"v1.8.90", "2026-12-07", "Full Arts Proficiency pop-up text, and a bigger Points Breakdown page", kB16, 2, kR16, 0},
+    {"v1.8.89", "2026-12-07", "Game page: Boss Ki drain and Hold Ki break. Boss Ki fix and Full 120 start off. Yokai body starts at 80%.", kB15, 4, kR15, 0},
     {"v1.8.88", "2026-12-07", "Arts Proficiency Info panel, and an AP points bonus on the style meter", kB0, 3, kR0, 0},
     {"v1.8.87", "2026-12-06", "Extra weapon slots: R1 / RB + d-pad up goes straight to weapon 3 (Swap control: Direct)", kB1, 1, kR1, 0},
     {"v1.8.86", "2026-12-06", "Extra weapon slots: quick swaps with RB + d-pad down reach weapon 3", kB2, 1, kR2, 0},
     {"v1.8.85", "2026-12-06", "Extra weapon slots: a third weapon per style, and boss HP 1/3 moves to keyboard 3", kB3, 2, kR3, 0},
     {"v1.8.84", "2026-12-06", "Block Counter! and Deflect! keep the meter up, and keyboard 0 kills the Training boss", kB4, 4, kR4, 0},
-    {"v1.8.83", "2026-12-05", "Can't die mode (keyboard 9) and the air bonus after a Jump Dodge! on landing", kB5, 3, kR5, 0},
-    {"v1.8.82", "2026-12-05", "Style meter: three kinds of dodge, and no drain on Swift Step Heavy / Flying Monkey cancels", kB6, 5, kR6, 0},
-    {"v1.8.81", "2026-12-04", "Light taps no longer turn into held martial arts", kB7, 2, kR7, 0},
-    {"v1.8.80", "2026-12-04", "", kB8, 2, kR8, 2},
-    {"v1.8.79", "2026-12-04", "", kB9, 1, kR9, 0},
-    {"v1.8.78", "2026-12-04", "", kB10, 1, kR10, 0},
-    {"v1.8.77", "2026-12-04", "", kB11, 1, kR11, 0},
-    {"v1.8.76", "2026-12-04", "", kB12, 1, kR12, 0},
-    {"v1.8.75", "2026-12-04", "", kB13, 4, kR13, 0},
-    {"v1.8.74", "2026-12-04", "Style rank colors now follow Nioh's gear rarities, with a toggle for the old colors", kB14, 2, kR14, 0},
 };
 constexpr int kReleaseN = 15;
 }  // namespace patchnotes

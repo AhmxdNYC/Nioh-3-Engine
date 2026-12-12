@@ -9,6 +9,7 @@
 #include "groupthink120.h"
 #include "groupthink120_calc.h"
 #include "groupthink120_thunk.h"
+#include "fullrate120.h"
 #include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 namespace groupthink120 {
@@ -46,11 +47,14 @@ int GetAdd() {
     const uint8_t* g = *(uint8_t* const volatile*)(g_base + Grva(kFpsGlobal));
     const bool is30 = mode && mode[0x1E] != 0;
     if (!mode || !g) return StockAdd(is30);
-    const bool is120 = mode[0x1D] != 0;
+    // FullRate120's AI cadence (#186675) runs the group scripts' AI steps every 2nd frame like 120 mode; tick parity
+    // stands in for the frame parity +1Ch (which only flips in 120 mode)
+    const bool mode120 = mode[0x1D] != 0;
+    const bool is120 = mode120 || fullrate120::AiCadenceOn();
     const int fps = *(const volatile int32_t*)(g + 0x614);
     const uint32_t tick = *(const volatile uint32_t*)(g + 0x610);
     AcquireSRWLockExclusive(&g_lock);
-    const int n = Add(g_acc, fps, is30, is120, mode[0x1C], tick);
+    const int n = Add(g_acc, fps, is30, is120, mode120 ? mode[0x1C] : (uint8_t)(tick & 1), tick);
     ReleaseSRWLockExclusive(&g_lock);
     InterlockedExchangeAdd(&g_adds, n);
     g_lastFps = fps;

@@ -6,6 +6,18 @@ typedef uint64_t (*PhDamageFn)(uint64_t, int, uint8_t, uint8_t);
 #ifndef PH_EXTRA_PROTECTION
 #define PH_EXTRA_PROTECTION() 0
 #endif
+#ifndef PH_NODEATH_PROTECT
+#define PH_NODEATH_PROTECT() 0
+#endif
+// GH #158 (#128707): native NoDeath (keep 1) covers combat hits only; a world kill (fall / void, native hazard
+// flag set) reaches this entry with keep 0 and empties the bar, so a NoDeath session saw HP 0 and retried forever.
+// NoDeath ON and Infinite health OFF: a hazard hit is cut to 0 and left to the pump rescue (warp to safe ground);
+// any other hit keeps the native NoDeath floor of 1 HP. Combat damage below the bar is untouched.
+static int PhNoDeathDamage(int hazard,uint64_t cur,int dmg) {
+    if (dmg<=0 || !cur) return dmg;
+    if (hazard) return 0;
+    return (uint64_t)dmg>=cur ? (int)(cur-1) : dmg;
+}
 static PhDamageFn g_ph_damage_original;
 static volatile LONG g_ph_entry_state, g_ph_entry_cuts;
 static const uint8_t kPhDamagePrologue[17]={
@@ -27,6 +39,21 @@ static __attribute__((noinline)) uint64_t PhDamageEntry(uint64_t hp,int dmg,uint
                 uintptr_t caller=(uintptr_t)__builtin_return_address(0);
                 if(n<=20 || n%100==0) Log("INFHP ENTRY #%ld: player HP damage %d -> %d before native death check; caller %llX keep %u p4 %u",n,before,dmg,
                     (unsigned long long)(caller>=B && caller<B+g_imgSize ? caller-B : 0),keep,p4);
+            }
+        }
+    }
+    else if (!protected_player && PH_NODEATH_PROTECT() && hp && dmg>0) {
+        uint64_t player=PlayerChar(), stats=0;
+        if (player && PhCanBlock(player) && Rd64(player+0x3A0,&stats) && stats && stats+0x38==hp) {
+            const int hazard=PlayerNativeHazard(player), before=dmg;
+            uint64_t cur=0; __try { cur=*(volatile uint64_t*)(hp+0x20); } __except(EXCEPTION_EXECUTE_HANDLER) { cur=0; }
+            if (hazard) PhNoteHazard(player);
+            dmg=PhNoDeathDamage(hazard,cur,dmg);
+            if (dmg!=before) {
+                LONG n=InterlockedIncrement(&g_ph_entry_cuts);
+                uintptr_t caller=(uintptr_t)__builtin_return_address(0);
+                if(n<=20 || n%100==0) Log("INFHP ENTRY #%ld: NoDeath %s: player HP damage %d -> %d (HP %llu); caller %llX keep %u p4 %u",n,hazard ? "world kill" : "lethal hit floor",
+                    before,dmg,(unsigned long long)cur,(unsigned long long)(caller>=B && caller<B+g_imgSize ? caller-B : 0),keep,p4);
             }
         }
     }

@@ -21,6 +21,7 @@ $g2.InterpolationMode = [Drawing.Drawing2D.InterpolationMode]::Bilinear
 while ((Get-Date) -lt $end) {
     if (Test-Path (Join-Path $dir "stop")) { $why = "stop file"; break }
     if ($GamePid -and -not (Get-Process -Id $GamePid -ErrorAction SilentlyContinue)) { $why = "game exited"; break }
+    if ((Test-Path $log) -and (Get-Item $log).Length -lt $off) { $off = 0 }  # log rotated (#184705)
     if ((Test-Path $log) -and (Get-Item $log).Length -gt $off) {
         $fs = [IO.File]::Open($log, 'Open', 'Read', 'ReadWrite'); $fs.Seek($off, 'Begin') | Out-Null; $sr = New-Object IO.StreamReader($fs); $t = $sr.ReadToEnd(); $off = $fs.Position; $fs.Close()
         if ($t -match 'RETURN done') { $why = "RETURN done"; break }

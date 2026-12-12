@@ -4,7 +4,7 @@ namespace vrsmenu {
 inline bool Supported(bool queryOk, unsigned tier) { return queryOk && tier >= 1; }
 // #79098 live tuning page. No Windows or D3D here: range, stepping, what each row can do this session, and persistence.
 struct Values { int mode = 0, layouts = 7, rate = 0; bool skip = true, keep = true; int wide = 0; };
-enum Row { kRowLevel, kRowAdvanced, kRowMode, kRowLayouts, kRowRate, kRowSkip, kRowKeep, kRowWide, kRowReset, kRowN };
+enum Row { kRowStrength, kRowLevel, kRowAdvanced, kRowMode, kRowLayouts, kRowRate, kRowSkip, kRowKeep, kRowWide, kRowReset, kRowN };
 // #79382 the one setting most players need: higher = more fps, softer picture. All levels stay in Selective,
 // because the whole-frame modes also coarsen menus and effects and sparkle.
 // #79445 surface layouts and coarse rate always at their max (All, 2x2): the human saw no difference, so no level trades them away.
@@ -35,6 +35,38 @@ inline int LevelOf(const Values& v) {
 inline const char* LevelName(int level) {
     return level == kLevelOff ? "Off" : level == kLevelMedium ? "Medium" : level == kLevelHigh ? "High" : "Custom";
 }
+// #150941 (human #150939 "have 123456 as sliders for vrs"): ONE strength row, Off + 1-6 from weakest to strongest. Every
+// step is live after a boot with whole-frame VRS + glitter guard (the integrated-GPU default) or Selective; otherwise next launch.
+// 1-2 = Selective Medium / High, 3 = whole frame 2x2 with characters, see-through, post/UI and motion draws kept sharp,
+// 4 = whole frame 2x2 + glitter guard (the shipped World shading), 5 = 2x2 on every draw (the Handheld preset),
+// 6 = 4x4 on every draw (the GPU's 2x2 when it has no 4x4: log 'fourByFour=0').
+constexpr int kStrengthTop = 6;
+constexpr int kWideKeepCharacters = 1 | 2 | 4 | 32 | 64;  // unknown, alpha blend, depth off, motion, skinned
+inline Values StrengthValues(int s) {
+    Values v;
+    if (s == 1) v = LevelValues(kLevelMedium);
+    else if (s == 2) v = LevelValues(kLevelHigh);
+    else if (s == 3) { v.mode = 1; v.wide = kWideKeepCharacters; }
+    else if (s == 4) { v.mode = 1; v.wide = 6; }
+    else if (s == 5) { v.mode = 1; v.wide = 0; }
+    else if (s == 6) { v.mode = 2; v.wide = 0; }
+    return v;
+}
+// Mode 0 is Off whatever else is held; -1 = Custom (no strength matches exactly).
+inline int StrengthOf(const Values& v) {
+    if (v.mode == 0) return 0;
+    for (int s = 1; s <= kStrengthTop; ++s) {
+        const Values l = StrengthValues(s);
+        const bool wideMatters = l.mode == 1 || l.mode == 2;
+        if (v.mode == l.mode && v.layouts == l.layouts && v.rate == l.rate && v.skip == l.skip && v.keep == l.keep && (!wideMatters || v.wide == l.wide)) return s;
+    }
+    return -1;
+}
+inline const char* StrengthName(int s, bool fourByFour) {
+    static const char* const k[kStrengthTop + 1] = {"Off", "1 Selective medium", "2 Selective high", "3 2x2 chars sharp", "4 2x2 world", "5 2x2 everything", "6 4x4 everything"};
+    if (s == 6 && !fourByFour) return "6 (=5, no 4x4 here)";
+    return s >= 0 && s <= kStrengthTop ? k[s] : "Custom";
+}
 inline int StepInt(int v, int dir, int top) {
     if (dir == 0) return v >= top ? 0 : v + 1;  // A / Enter wraps, left / right stop at the ends
     const int next = v + (dir < 0 ? -1 : 1);
@@ -48,6 +80,12 @@ inline bool Step(Values& v, int row, int dir) {
             const int level = LevelOf(v);  // Custom has no place on the scale: any press lands on Medium
             v = LevelValues(level == kLevelCustom ? kLevelMedium : StepInt(level, dir, kLevelTop));
             if (level == kLevelOff && LevelOf(v) == kLevelOff) v = was;  // already at the end: keep what Off is holding
+            break;
+        }
+        case kRowStrength: {
+            const int s = StrengthOf(v);  // Custom has no place on the scale: any press lands on 4 (the shipped World shading)
+            v = StrengthValues(s < 0 ? 4 : StepInt(s, dir, kStrengthTop));
+            if (s == 0 && StrengthOf(v) == 0) v = was;  // already Off at the end: keep what Off is holding
             break;
         }
         case kRowMode: v.mode = StepInt(v.mode, dir, 3); break;
@@ -71,6 +109,7 @@ enum Effect { kLive, kNextLaunch, kSelectiveOnly };
 inline Effect RowEffect(int row, const Values& v, int bootMode, bool bootTracking) {
     if (!bootMode) return kNextLaunch;
     if (row == kRowReset || row == kRowAdvanced) return kLive;
+    if (row == kRowStrength) return bootTracking ? kLive : kNextLaunch;  // #150941 its steps change the glitter mask and Selective
     // The mask is applied on the next draw only when this boot already captured draw classes and shading is whole-frame.
     if (row == kRowWide) return bootTracking && (v.mode == 1 || v.mode == 2) ? kLive : kNextLaunch;
     if (row == kRowMode || row == kRowLevel) return v.mode == 3 && !bootTracking ? kNextLaunch : kLive;

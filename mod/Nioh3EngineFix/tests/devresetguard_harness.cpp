@@ -1,0 +1,302 @@
+// devresetguard_harness.cpp - DeviceResetGuard offline test (src/devresetguard.cpp + .asm, GitHub #215). Not a game test.
+// Copies the v2.02 watcher (1350000..1351FFF), frame loop (1A74000..1A74FFF) and frame head (3D1000) pages from the
+// decrypted dump into a fake image, checks the install / refuse paths, then RUNS the patched sites through entry stubs:
+//  - frames with a ready device call the real frame function and the renderer's pre-frame method;
+//  - a failed reset re-arms the watcher's own retry (pending 138h, countdown 13Ch, full-reset byte 139h);
+//  - while the command stream / swapchain are null no frame and no pre-frame call runs, and the loop sees al = 0;
+//  - the retry that succeeds logs the recovery and the next frame is stock again;
+//  - after the give-up time the frame sites get their original bytes back and a failure is no longer re-armed.
+// devresetguard_harness.exe <Nioh3.dump.exe> prints ALL OK, exit 0.
+#define _CRT_SECURE_NO_WARNINGS
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+
+#include <cstdarg>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+
+#include "../src/devresetguard.h"
+
+namespace {
+
+int g_fail = 0;
+#define CHECK(c, ...)                                  \
+    do {                                               \
+        if (!(c)) {                                    \
+            ++g_fail;                                  \
+            printf("FAIL %s:%d ", __FILE__, __LINE__); \
+            printf(__VA_ARGS__);                       \
+            printf("\n");                              \
+        }                                              \
+    } while (0)
+
+char g_logBuf[16384];
+size_t g_logLen = 0;
+void Log(const char* fmt, ...) {
+    char line[512];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(line, sizeof line, fmt, ap);
+    va_end(ap);
+    printf("  log: %s\n", line);
+    const size_t n = strlen(line);
+    if (g_logLen + n + 2 < sizeof g_logBuf) {
+        memcpy(g_logBuf + g_logLen, line, n);
+        g_logLen += n;
+        g_logBuf[g_logLen++] = '\n';
+        g_logBuf[g_logLen] = 0;
+    }
+}
+bool LogHas(const char* s) { return strstr(g_logBuf, s) != nullptr; }
+void LogClear() {
+    g_logLen = 0;
+    g_logBuf[0] = 0;
+}
+
+uint32_t g_clock = 1000;
+uint32_t Clock() { return g_clock; }
+
+constexpr uint32_t kSpan = 0x1A80000;
+constexpr uint32_t kPages[] = {0x1350000, 0x1351000, 0x1A74000, 0x3D1000};
+constexpr uint32_t kStubs = 0x1A74F00;  // harness entry stubs (tail of the frame loop page copy, past 1A74C48)
+
+int g_frameCalls = 0, g_preCalls = 0;
+void* g_frameEngine = nullptr;
+uint64_t g_frameArgs[3] = {};
+uint8_t __fastcall FakeFrame(void* engine, uint64_t a2, uint64_t a3, uint64_t a4) {
+    ++g_frameCalls;
+    g_frameEngine = engine;
+    g_frameArgs[0] = a2;
+    g_frameArgs[1] = a3;
+    g_frameArgs[2] = a4;
+    return 1;
+}
+uint64_t __fastcall FakePre(void*) {
+    ++g_preCalls;
+    return 0x55;
+}
+
+uint8_t* LoadImage(const char* dump) {
+    uint8_t* img = static_cast<uint8_t*>(VirtualAlloc(nullptr, kSpan, MEM_RESERVE, PAGE_NOACCESS));
+    if (!img) return nullptr;
+    FILE* f = fopen(dump, "rb");
+    if (!f) return nullptr;
+    for (uint32_t page : kPages) {
+        uint8_t* dst = static_cast<uint8_t*>(VirtualAlloc(img + page, 0x1000, MEM_COMMIT, PAGE_EXECUTE_READWRITE));
+        if (!dst || _fseeki64(f, page, SEEK_SET) || fread(dst, 1, 0x1000, f) != 0x1000) {
+            fclose(f);
+            return nullptr;
+        }
+    }
+    fclose(f);
+    return img;
+}
+
+void Put(uint8_t* at, const uint8_t* b, size_t n) {
+    memcpy(at, b, n);
+    FlushInstructionCache(GetCurrentProcess(), at, n);
+}
+
+void PutCall(uint8_t* at, const uint8_t* to) {
+    at[0] = 0xE8;
+    const int32_t rel = static_cast<int32_t>(to - (at + 5));
+    memcpy(at + 1, &rel, 4);
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    if (argc < 2) {
+        printf("usage: devresetguard_harness <Nioh3.dump.exe>\n");
+        return 2;
+    }
+    devresetguard::SetClockForTest(&Clock);
+
+    // 1. Refuse: one changed byte at any checked place leaves every site untouched.
+    {
+        struct Mut {
+            uint32_t rva;
+            const char* what;
+        } muts[] = {{0x1350CB0, "reset site"},    {0x1350A8B + 6, "arm countdown"}, {0x1350C99, "saved 139h"},
+                    {0x1350CB7, "test rdx"},      {0x1A749C2, "frame args"},     {0x1A749CB, "frame call"},
+                    {0x1A749D9, "sete sil"},      {0x3D1F25, "frame head"},      {0x1A746EF, "pre call"},
+                    {0x1A746E6, "renderer load"}, {0x1A746F4, "pre result"}};
+        for (const Mut& m : muts) {
+            uint8_t* img = LoadImage(argv[1]);
+            CHECK(img, "dump %s not loaded", argv[1]);
+            if (!img) return 1;
+            img[m.rva] ^= 0x01;
+            LogClear();
+            const bool ok = devresetguard::InstallForTest(reinterpret_cast<uintptr_t>(img), &Log, &FakeFrame);
+            CHECK(!ok, "installed with a changed %s byte", m.what);
+            CHECK(img[0x1350CB0] == 0xC6 || m.rva == 0x1350CB0, "%s: reset site written", m.what);
+            CHECK(memcmp(img + 0x1A749CB, "\xE8\x50\xD5\x95", 4) == 0 || m.rva == 0x1A749CB, "%s: frame site written", m.what);
+            CHECK(img[0x1A746EE] == 0xFF, "%s: pre-frame site written", m.what);
+            VirtualFree(img, 0, MEM_RELEASE);
+        }
+    }
+
+    // 2. Install on the real bytes.
+    uint8_t* img = LoadImage(argv[1]);
+    CHECK(img, "dump not loaded");
+    if (!img) return 1;
+    uint8_t frameOrig[5], preOrig[6];
+    memcpy(frameOrig, img + 0x1A749CB, 5);
+    memcpy(preOrig, img + 0x1A746EE, 6);
+    LogClear();
+    CHECK(devresetguard::InstallForTest(reinterpret_cast<uintptr_t>(img), &Log, &FakeFrame), "install refused on v2.02 bytes");
+    if (g_fail) {
+        printf("%d failure(s)\n", g_fail);
+        return 1;
+    }
+    CHECK(img[0x1350CB0] == 0xE8 && img[0x1350CB5] == 0x90 && img[0x1350CB6] == 0x90, "reset site not a call + pad");
+    CHECK(img[0x1A749CB] == 0xE8 && memcmp(img + 0x1A749CB, frameOrig, 5) != 0, "frame call not retargeted");
+    CHECK(img[0x1A746EE] == 0xE8 && img[0x1A746F3] == 0x90, "pre-frame site not a call + pad");
+
+    // Markers where the game code continues (bytes already checked at install): 1A749D0 / 1A746F4 / 1350CB7: ret.
+    static const uint8_t kRet[] = {0xC3};
+    Put(img + 0x1A749D0, kRet, 1);
+    Put(img + 0x1A746F4, kRet, 1);
+    Put(img + 0x1350CB7, kRet, 1);
+
+    // Entry stubs (the registers the sites expect):
+    //  frame(engine):  push r13; mov r13,rcx; xor r9d,r9d; mov r8d,7; xor edx,edx; mov rcx,r13; call 1A749CB; pop r13; ret
+    //  pre(renderer):  mov rax,[rcx]; call 1A746EE; ret                      (rax after = the method's result or kept)
+    //  reset(w,ok,f):  push rdi; sub rsp,48h; mov rdi,rcx; mov [rsp+31h],r8b; mov al,dl; call 1350CB0;
+    //                  add rsp,48h; pop rdi; ret   (site rsp = rsp-8 -> its [rsp+39h] = our [rsp+31h]; the site
+    //                  sees rsp % 16 == 0 like the watcher body, so the thunk's C++ call is aligned)
+    uint8_t* fs = img + kStubs;
+    {
+        uint8_t b[] = {0x41, 0x55, 0x4C, 0x8B, 0xE9, 0x45, 0x33, 0xC9, 0x41, 0xB8, 0x07, 0x00, 0x00, 0x00, 0x33, 0xD2,
+                       0x49, 0x8B, 0xCD, 0, 0, 0, 0, 0, 0x41, 0x5D, 0xC3};
+        memcpy(fs, b, sizeof b);
+        PutCall(fs + 19, img + 0x1A749CB);
+    }
+    uint8_t* ps = fs + 0x30;
+    {
+        uint8_t b[] = {0x48, 0x8B, 0x01, 0, 0, 0, 0, 0, 0xC3};
+        memcpy(ps, b, sizeof b);
+        PutCall(ps + 3, img + 0x1A746EE);
+    }
+    uint8_t* rs = fs + 0x50;
+    {
+        uint8_t b[] = {0x57, 0x48, 0x83, 0xEC, 0x48, 0x48, 0x8B, 0xF9, 0x44, 0x88, 0x44, 0x24, 0x31,
+                       0x8A, 0xC2, 0, 0, 0, 0, 0, 0x48, 0x83, 0xC4, 0x48, 0x5F, 0xC3};
+        memcpy(rs, b, sizeof b);
+        PutCall(rs + 15, img + 0x1350CB0);
+    }
+    FlushInstructionCache(GetCurrentProcess(), fs, 0x100);
+    using FrameEntry = uint8_t(__fastcall*)(void* engine);
+    using PreEntry = uint64_t(__fastcall*)(void* renderer);
+    using ResetEntry = void(__fastcall*)(void* watcher, uint64_t ok, uint64_t force);
+    auto frame = reinterpret_cast<FrameEntry>(fs);
+    auto pre = reinterpret_cast<PreEntry>(ps);
+    auto reset = reinterpret_cast<ResetEntry>(rs);
+
+    static uint8_t dev[0x8000];
+    static uint8_t renderer[0x100];
+    static uint8_t engine[0x200];
+    static uint8_t watcher[0x200];
+    static void* rendererVtbl[0x40];
+    rendererVtbl[0x100 / 8] = reinterpret_cast<void*>(&FakePre);
+    *reinterpret_cast<void**>(renderer) = rendererVtbl;
+    *reinterpret_cast<void**>(renderer + 0x70) = dev;
+    *reinterpret_cast<void**>(engine + 0xF8) = renderer;
+    auto setDev = [&](bool swap, bool stream) {
+        *reinterpret_cast<uint64_t*>(dev + 0x4278) = swap ? 0x2000 : 0;
+        *reinterpret_cast<uint64_t*>(dev + 0x3C30) = stream ? 0x1000 : 0;
+    };
+
+    // 3. Device ready: stock path everywhere (same arguments reach the frame function).
+    setDev(true, true);
+    CHECK(frame(engine) == 1 && g_frameCalls == 1, "ready device: frame not run");
+    CHECK(g_frameEngine == engine && g_frameArgs[0] == 0 && g_frameArgs[1] == 7 && g_frameArgs[2] == 0,
+          "ready device: frame arguments changed");
+    CHECK(pre(renderer) == 0x55 && g_preCalls == 1, "ready device: pre-frame method not run");
+    setDev(false, true);  // swapchain null but no failed reset: not ours to judge (stock)
+    CHECK(frame(engine) == 1 && g_frameCalls == 2, "swapchain null without a failed reset: frame changed");
+    *reinterpret_cast<void**>(renderer + 0x70) = nullptr;  // no device at all: stock
+    CHECK(frame(engine) == 1 && pre(renderer) == 0x55, "null device: not stock");
+    *reinterpret_cast<void**>(renderer + 0x70) = dev;
+    setDev(true, false);  // stream null: every frame would crash at 2526D1 -> held
+    CHECK(frame(engine) == 0 && g_frameCalls == 3, "null command stream: frame not held");
+    CHECK(devresetguard::FramesSkipped() == 1, "frames held %llu", (unsigned long long)devresetguard::FramesSkipped());
+    setDev(true, true);
+    g_frameCalls = g_preCalls = 0;
+
+    // 4. A successful reset with no failure before it: only the original clear, no log.
+    watcher[0x138] = 1;
+    LogClear();
+    reset(watcher, 1, 0);
+    CHECK(watcher[0x138] == 0, "ok reset: pending flag not cleared");
+    CHECK(!LogHas("DEVRESETGUARD"), "ok reset logged");
+
+    // 5. The #215 case: the recreate fails and leaves the device torn down.
+    setDev(false, false);
+    watcher[0x138] = 1;
+    watcher[0x139] = 0;  // the watcher cleared it before the call; its saved copy is the stack byte
+    *reinterpret_cast<int32_t*>(watcher + 0x13C) = 0;
+    reset(watcher, 0, 1);
+    CHECK(watcher[0x138] == 1, "failed reset: retry not armed");
+    CHECK(*reinterpret_cast<int32_t*>(watcher + 0x13C) == devresetguard::kRetryFrames, "failed reset: countdown %d",
+          *reinterpret_cast<int32_t*>(watcher + 0x13C));
+    CHECK(watcher[0x139] == 1, "failed reset: full-reset byte not restored");
+    CHECK(LogHas("retry 1"), "failed reset not logged");
+    CHECK(devresetguard::ResetFails() == 1, "fail count %llu", (unsigned long long)devresetguard::ResetFails());
+
+    // 6. Frames while torn down: nothing runs on the device; the loop sees "not rendered".
+    CHECK(frame(engine) == 0 && g_frameCalls == 0, "torn device: frame ran (would crash at 4A5335 / 2526D1)");
+    CHECK(pre(renderer) != 0x55 && g_preCalls == 0, "torn device: pre-frame stream work ran");
+    setDev(true, false);  // swapchain back, stream still null (#215 2526D1 shape)
+    CHECK(frame(engine) == 0 && pre(renderer) != 0x55, "null command stream: not held");
+    setDev(false, true);  // #216 shape, after the failed reset
+    CHECK(frame(engine) == 0 && pre(renderer) != 0x55, "null swapchain after a failed reset: not held");
+    CHECK(g_frameCalls == 0 && g_preCalls == 0, "torn device: game code ran");
+    CHECK(devresetguard::FramesSkipped() == 4, "frames held %llu", (unsigned long long)devresetguard::FramesSkipped());
+    CHECK(devresetguard::PreSkipped() == 3, "pre-frame skips %llu", (unsigned long long)devresetguard::PreSkipped());
+
+    // 7. Second try fails too (re-armed again), third succeeds: logged, cleared, next frame stock.
+    g_clock += 500;
+    reset(watcher, 0, 0);
+    CHECK(watcher[0x138] == 1 && watcher[0x139] == 0, "second failure: retry not armed (or 139h wrong)");
+    g_clock += 500;
+    setDev(true, true);
+    LogClear();
+    reset(watcher, 1, 0);
+    CHECK(watcher[0x138] == 0, "recovered: pending flag not cleared");
+    CHECK(LogHas("succeeded on retry 2") && LogHas("3 frames held"), "recovery not logged");
+    CHECK(devresetguard::ResetRecovered() == 1, "recovered count");
+    CHECK(frame(engine) == 1 && g_frameCalls == 1, "after recovery: frame not stock");
+    CHECK(pre(renderer) == 0x55 && g_preCalls == 1, "after recovery: pre-frame not stock");
+    setDev(false, true);
+    CHECK(frame(engine) == 1, "after recovery: a null swapchain alone is stock again");
+    setDev(true, true);
+
+    // 8. Give-up: failures for longer than kGiveUpSec put the frame sites back and stop re-arming.
+    setDev(false, false);
+    for (int i = 0; i < 5; ++i) {
+        reset(watcher, 0, 0);
+        CHECK(watcher[0x138] == 1, "give-up run: try %d not re-armed", i + 1);
+        g_clock += 1000;
+    }
+    g_clock += devresetguard::kGiveUpSec * 1000;
+    LogClear();
+    reset(watcher, 0, 0);
+    CHECK(devresetguard::GaveUp(), "no give-up after %u s", devresetguard::kGiveUpSec);
+    CHECK(watcher[0x138] == 0, "give-up: still re-armed");
+    CHECK(LogHas("guard removed"), "give-up not logged");
+    CHECK(memcmp(img + 0x1A749CB, frameOrig, 5) == 0, "give-up: frame call not restored");
+    CHECK(memcmp(img + 0x1A746EE, preOrig, 6) == 0, "give-up: pre-frame call not restored");
+    CHECK(img[0x1350CB0] == 0xE8, "give-up: reset site must stay (we return into it)");
+    watcher[0x138] = 1;
+    reset(watcher, 0, 0);
+    CHECK(watcher[0x138] == 0, "after give-up: reset site no longer does the original clear");
+
+    if (g_fail) {
+        printf("%d failure(s)\n", g_fail);
+        return 1;
+    }
+    printf("ALL OK\n");
+    return 0;
+}

@@ -75,6 +75,7 @@ thread_local AiSlots t_ai = {0, 0};
 aistepreal::Ent g_tab[aistepreal::kTab];
 volatile long g_realSteps = 0;  // AI steps whose whole units differ from the game's truncation
 RUNTIME_FUNCTION g_realFn{};    // unwind entry of the Real thunk
+bool g_realOn = false;          // AiStepReal installed (the step-int slot is read by the three truncation sites)
 
 // Replaces 27EC38 behind the Gated / Every thunks (they set the interval slot, then jump here with rcx = character).
 float AiStepReal(void* chr) {
@@ -221,6 +222,11 @@ DWORD WINAPI WatchReal(void*) {
 }  // namespace
 
 bool Installed() { return g_installed; }
+void CadenceStep(int frames, int whole) {
+    if (!g_installed) return;
+    t_ai.interval = frames >= 2 ? 2 : 1;
+    if (g_realOn) t_ai.stepInt = (1ull << 32) | (uint32_t)(whole < 0 ? 0 : whole);
+}
 long Halved() { return g_page ? *(volatile long*)(g_page + aitimer120_thunk::kCount) : 0; }
 
 void Start(const StartInfo& info) {
@@ -277,8 +283,8 @@ void Start(const StartInfo& info) {
         g_log("AITIMER120: not installed (no executable page within 2 GB of the image)");
         return;
     }
-    // AiStepReal ([General] AiStepReal = 1): needs the three truncation sites byte-verified
-    const int realIni = (int)GetPrivateProfileIntW(L"General", L"AiStepReal", 1, info.iniPath);
+    // AiStepReal ([General] AiStepReal, default 0, human #177828): needs the three truncation sites byte-verified
+    const int realIni = (int)GetPrivateProfileIntW(L"General", L"AiStepReal", 0, info.iniPath);
     int real = realIni;
     const uint8_t* const kIntBytes[3] = {kIntA, kIntB, kIntC};
     const size_t kIntLen[3] = {sizeof kIntA, sizeof kIntB, sizeof kIntC};
@@ -351,6 +357,7 @@ void Start(const StartInfo& info) {
                 g_log("AISTEPREAL: site +%X write failed - that truncation stays stock", kIntSite[i]);
         }
         if (HANDLE h = CreateThread(nullptr, 0, WatchReal, nullptr, 0, nullptr)) CloseHandle(h);
+        g_realOn = sites > 0;
         g_log("AISTEPREAL: installed - [General] AiStepReal = 1, %d/3 AI step truncation sites (+27CCB7, +273317, +2757C2) "
               "use the step's real whole 1/60 s units with the fraction carried per character; 120-mode half-rate step = "
               "2 x [char+8E8h] (2 frames); integer AI timers (attack timer C+F9C, C+FA8..1018, C+18D0) run in real time at "

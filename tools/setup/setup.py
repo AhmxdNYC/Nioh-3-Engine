@@ -83,6 +83,17 @@ def enable_loader(pfx):
     return True
 
 
+def install_payload(payload, game, saves, **kw):
+    """Unpack the embedded full-install zip and install it (backup of saves and replaced files first)."""
+    with tempfile.TemporaryDirectory(prefix="nioh3-setup-") as tmp:
+        with zipfile.ZipFile(io.BytesIO(payload)) as z:
+            for name in z.namelist():
+                if "/" in name or "\\" in name or name.startswith("."):
+                    raise RuntimeError(f"Unexpected path in payload: {name}")
+            z.extractall(tmp)
+        return install_mod.install(tmp, game, saves, Path(saves).parent / "NIOH3-mod-backups", fresh_ok=True, **kw)
+
+
 def run(game_dir=None, saves=None, payload=None):
     version = (bundled("version.txt") or b"?").decode().strip()
     payload = payload or bundled("payload.zip")
@@ -94,13 +105,7 @@ def run(game_dir=None, saves=None, payload=None):
     updater.wait_stopped()
     saves = Path(saves) if saves else saves_dir(game)
     saves.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="nioh3-setup-") as tmp:
-        with zipfile.ZipFile(io.BytesIO(payload)) as z:
-            for name in z.namelist():
-                if "/" in name or "\\" in name or name.startswith("."):
-                    raise RuntimeError(f"Unexpected path in payload: {name}")
-            z.extractall(tmp)
-        backup = install_mod.install(tmp, game, saves, saves.parent / "NIOH3-mod-backups", fresh_ok=True)
+    backup = install_payload(payload, game, saves)
     print(f"Installed {version}. Backup of saves and replaced files: {backup}")
     if os.name != "nt":
         if enable_loader(proton_prefix(game)):
@@ -113,12 +118,51 @@ def run(game_dir=None, saves=None, payload=None):
     return backup
 
 
+def self_check():
+    """Build gate (#187316): the packaged setup can import its modules and carries a complete payload.
+
+    Reaching this function already proves `import install_mod` / `import updater` worked inside the bundle
+    (v1.8.97's Setup.exe shipped without updater and crashed at launch), then installs into a temp folder.
+    Touches no real game or save files.
+    """
+    version = (bundled("version.txt") or b"").decode().strip()
+    payload = bundled("payload.zip")
+    if not version or not payload:
+        raise RuntimeError(f"bundle incomplete: version.txt={'yes' if version else 'MISSING'}, "
+                           f"payload.zip={'yes' if payload else 'MISSING'}")
+    with zipfile.ZipFile(io.BytesIO(payload)) as z:
+        bad = z.testzip()
+        if bad:
+            raise RuntimeError(f"payload.zip is damaged at {bad}")
+        names = z.namelist()
+    if not callable(getattr(updater, "choose_game", None)):
+        raise RuntimeError("bundled module updater has no choose_game(); wrong module was packaged")
+    # Full install into a throw-away game folder (v1.8.89-1.8.97 Setup.exe failed here: install() had no fresh_ok).
+    with tempfile.TemporaryDirectory(prefix="nioh3-selfcheck-") as tmp:
+        game, saves = Path(tmp) / "game", Path(tmp) / "saves"
+        game.mkdir(); saves.mkdir()
+        (game / "Nioh3.exe").write_bytes(b"self-check")
+        install_payload(payload, game, saves, running=lambda: False)
+        missing = [n for n in names if n in install_mod.FILES and not (game / n).is_file()]
+        if missing:
+            raise RuntimeError(f"install left out {missing}")
+    print(f"SELF-CHECK OK setup {version}: modules install_mod+updater, payload {len(names)} files, test install OK")
+    return 0
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--game-dir", type=Path)
     p.add_argument("--save-root", type=Path, help="Testing only: save folder to back up")
     p.add_argument("--no-pause", action="store_true", help="For scripted use")
+    p.add_argument("--self-check", action="store_true", help="Build gate: check the bundle only, install nothing")
     args = p.parse_args(argv)
+    if args.self_check:
+        try:
+            return self_check()
+        except Exception as e:
+            print(f"SELF-CHECK FAIL: {e}", file=sys.stderr)
+            return 1
     try:
         run(args.game_dir, saves=args.save_root)
         return 0

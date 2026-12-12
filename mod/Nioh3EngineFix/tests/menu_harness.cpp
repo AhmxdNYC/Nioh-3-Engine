@@ -70,6 +70,7 @@ void SetBatching(bool) {}
 void SetRewrite(int, bool) {}
 int g_vrsSupportStub = 0, g_vrsBootStub = 0, g_vrsLiveCalls = 0; bool g_vrsTrackStub = false; vrsmenu::Values g_vrsLiveStub;
 int VrsSupport() { return g_vrsSupportStub; }
+int Vrs4x4() { return 1; }  // #150941 slider label; the harness GPU has 4x4
 int VrsBootMode() { return g_vrsBootStub; }
 bool VrsBootTracking() { return g_vrsTrackStub; }
 void VrsSetLive(const vrsmenu::Values& v) { ++g_vrsLiveCalls; g_vrsLiveStub = v; }
@@ -157,6 +158,7 @@ int HarnessPstSet(int what, int value, int persist) {
     if (what == 12 || what == 13) { *p = std::clamp(value, 0, what == 12 ? 48 : 5); g_skyPersist += persist != 0; }
     else if (what == 34) *p=std::clamp(value,0,2);
     else if (what >= 38 && what <= 40) *p = menu::PstClamp(what, value);  // human #156704 size / position
+    else if (what == 3) *p = menu::PstClamp(what, value < 0 ? *p : value);  // #177741 Boss Ki drain is Ki/sec, not a 0/1 toggle
     else *p = value < 0 ? !*p : (value ? 1 : 0);
     return *p;
 }
@@ -463,6 +465,28 @@ int main() {
         const int savedPage = g_pages.page, savedDepth = g_pages.depth, savedSel = g_sel;
         const bool dirtyWas = g_dirty, editedWas = g_vrsEdited;
         CHECK(has(pSGpu, kVrs) && !has(pSGpu, kVrsPageRow) && !has(pExtra, kVrsPageRow) && !has(pDisplay, kVrsPageRow));  // #79450 one switch, no values page
+        {  // #179193: a missing kItems row zero-fills kVrs. GPU then draws (null) and Change crashes on tech[0].
+            char lab[64];
+            RowLabel(kVrs, lab, (int)sizeof lab);
+            CHECK(!strcmp(lab, "World shading strength"));
+            const int gpuPage = g_pages.page, gpuSel = g_sel;
+            const LONG wasOpen = g_open;
+            g_pages.page = pSGpu;
+            g_sel = kVrs;
+            g_open = 1;
+            osd::drawnTexts.clear();
+            DrawImpl(1920u, 1080u);
+            bool named = false, nul = false;
+            for (const auto& d : osd::drawnTexts) {
+                if (d.find("World shading") != std::string::npos) named = true;
+                if (d.find("(null)") != std::string::npos) nul = true;
+            }
+            if (!named || nul) for (const auto& d : osd::drawnTexts) printf("  GPU[%s]\n", d.c_str());
+            CHECK(named && !nul);
+            g_open = wasOpen;
+            g_pages.page = gpuPage;
+            g_sel = gpuSel;
+        }
         CHECK(std::string(PageName(pVrsTune)) == "Variable rate shading");
         g_vrsVals = vrsmenu::Values{}; g_bootVrs = false; g_vrsEdited = false; g_dirty = false; gpuopt::g_vrsLiveCalls = 0;
         gpuopt::g_vrsSupportStub = -1; Change(kVrsPageRow, 0); CHECK(g_pages.page != pVrsTune);  // no hardware VRS: page stays shut
@@ -470,7 +494,7 @@ int main() {
         Change(kVrsPageRow, 0); CHECK(g_pages.page == pVrsTune);
         CHECK(!g_vrsEdited && !g_dirty && gpuopt::g_vrsLiveCalls == 0);  // opening the page changes nothing
         int r[kMenuRowCap]; int rn = PageRows(r, true);
-        CHECK(!g_vrsAdvanced && rn == 3 + 2 + 2 && r[3] == kVrsRowFirst + vrsmenu::kRowLevel && r[4] == kVrsRowFirst + vrsmenu::kRowAdvanced && r[rn - 1] == kBackRow);  // #79382 simple page: level + advanced only
+        CHECK(!g_vrsAdvanced && rn == 3 + 3 + 2 && r[3] == kVrsRowFirst + vrsmenu::kRowStrength && r[4] == kVrsRowFirst + vrsmenu::kRowLevel && r[5] == kVrsRowFirst + vrsmenu::kRowAdvanced && r[rn - 1] == kBackRow);  // #150941 strength first  // #79382 simple page: level + advanced only
         Change(kVrsRowFirst + vrsmenu::kRowLevel, 1); CHECK(vrsmenu::LevelOf(g_vrsVals) == vrsmenu::kLevelMedium && g_vrsEdited && g_dirty && gpuopt::g_vrsLiveCalls == 1 && gpuopt::g_vrsLiveStub.rate == 0 && gpuopt::g_vrsLiveStub.layouts == 7 && g_bootVrs);
         Change(kVrsRowFirst + vrsmenu::kRowLevel, -1); CHECK(g_vrsVals.mode == 0 && !g_bootVrs && gpuopt::g_vrsLiveStub.mode == 0);
         g_vrsEdited = false; g_dirty = false; gpuopt::g_vrsLiveCalls = 0;
@@ -490,6 +514,15 @@ int main() {
         Change(kVrs, 0); CHECK(g_bootVrs && g_vrsPresetOn && g_vrsVals.mode == 1 && g_vrsVals.wide == 6 && gpuopt::g_vrsLiveStub.mode == 1 && gpuopt::g_vrsLiveStub.wide == 6);  // #121288 ON = 2x2 + glitter guard
         Change(kVrsRowFirst + vrsmenu::kRowLayouts, -1); CHECK(g_vrsVals.layouts == 6 && !g_vrsPresetOn);
         Change(kVrs, 0); CHECK(!g_bootVrs && !g_vrsPresetOn && g_vrsVals.mode == 0 && g_vrsVals.layouts == 6);
+        // #151081 the strength slider is on the GPU page row itself (the VRS page has no link): Left/Right walk Off..6 and stop at the ends
+        g_vrsVals = vrsmenu::Values{}; g_bootVrs = false; g_vrsPresetOn = false;
+        Change(kVrs, -1); CHECK(vrsmenu::StrengthOf(g_vrsVals) == 0 && !g_bootVrs);
+        for (int s = 1; s <= vrsmenu::kStrengthTop; ++s) { Change(kVrs, 1); CHECK(vrsmenu::StrengthOf(g_vrsVals) == s && g_bootVrs && !g_vrsPresetOn && gpuopt::g_vrsLiveStub.mode == g_vrsVals.mode && gpuopt::g_vrsLiveStub.wide == g_vrsVals.wide); }
+        Change(kVrs, 1); CHECK(vrsmenu::StrengthOf(g_vrsVals) == vrsmenu::kStrengthTop);
+        for (int s = vrsmenu::kStrengthTop - 1; s >= 0; --s) { Change(kVrs, -1); CHECK(vrsmenu::StrengthOf(g_vrsVals) == s); }
+        CHECK(!g_bootVrs && gpuopt::g_vrsLiveStub.mode == 0);
+        { char vb[64]; uint32_t vc = 0; Change(kVrs, 1); Change(kVrs, 1); Change(kVrs, 1); Value(kVrs, vb, sizeof vb, vc); CHECK(strstr(vb, "3 2x2 chars sharp") != nullptr); }
+        Change(kVrs, 0); CHECK(!g_bootVrs && g_vrsVals.mode == 0);  // A turns any strength Off
         g_vrsVals = vrsmenu::Values{}; g_vrsVals.mode = 3; g_vrsVals.layouts = 5; g_pages.page = savedPage; Change(kVrsPageRow, 0); CHECK(g_vrsAdvanced);  // saved Custom values open with their rows showing
         g_vrsAdvanced = false;
         g_vrsVals = vrsmenu::Values{}; g_bootVrs = false; g_vrsPresetOn = false; g_vrsEdited = editedWas; g_dirty = dirtyWas;
@@ -617,6 +650,24 @@ int main() {
         CHECK(GetPrivateProfileIntW(L"CamKiProbe", L"CamOffsetRight", 999, probe.c_str()) == 999);
         CHECK(has(pCamera, kCamRowFirst + kCamRight) && has(pCamera, kCamRowFirst + kCamUp));
         CHECK(kCamRowN == 5 && has(pCamera, kCamRowFirst + kCamDistance) && has(pCamera, kCamRowFirst + kCamLens));
+        CHECK(has(pCamera, kLockOnCamRow) && !has(pSGame, kLockOnCamRow));
+        Change(kLockOnCamRow, -1); CHECK(g_lockOn == 90);
+        CHECK(GetPrivateProfileIntW(L"CamKiProbe", L"LockOnStrength", 999, probe.c_str()) == 90);
+        Change(kLockOnCamRow, 0); CHECK(g_lockOn == 100 && !CamAny());
+        Change(kLockOnCamRow, 1); CHECK(g_lockOn == 100);
+        for (int i = 0; i < 20; ++i) Change(kLockOnCamRow, -1);
+        CHECK(g_lockOn == 0);
+        g_pages.page = pCamera;  // has() above left the page on Game; the reset row resets the CURRENT page
+        Change(kCamRowFirst + kCamReset, 0); CHECK(g_lockOn == 100 && !CamAny());
+        CHECK(has(pCamera, kCamYawRow) && has(pCamera, kCamPitchRow));
+        CHECK(!has(pSGame, kCamYawRow) && !has(pSGame, kCamPitchRow));
+        Change(kCamYawRow, 1); CHECK(g_camYaw == 5.f);
+        CHECK(GetPrivateProfileIntW(L"CamKiProbe", L"CamYawDeg", 999, probe.c_str()) == 5);
+        Change(kCamYawRow, 0); CHECK(g_camYaw == 0.f && !CamAny());
+        Change(kCamPitchRow, -1); CHECK(g_camPitch == -5.f);
+        CHECK(GetPrivateProfileIntW(L"CamKiProbe", L"CamPitchDeg", 999, probe.c_str()) == -5);
+        g_pages.page = pCamera;
+        Change(kCamRowFirst + kCamReset, 0); CHECK(g_camYaw == 0.f && g_camPitch == 0.f && g_lockOn == 100 && !CamAny());
         // Every slider crosses the actual unset center; restarting preserves saved values.
         for (int axis : {kCamRight, kCamUp, kCamDistance, kCamLens}) {
             Change(kCamRowFirst + axis, -1); CHECK(CamValue(axis) < 0.f);
@@ -678,6 +729,27 @@ int main() {
         int hkg = -1;
         for (int i = 0; i < kConfigN; ++i) if (!strcmp(kConfigSettings[i].section, "General") && !strcmp(kConfigSettings[i].key, "HoldKeyGap")) hkg = i;
         CHECK(hkg >= 0 && has(pSGame, kSettingRow + hkg) && !has(pSCpu, kSettingRow + hkg) && !has(pSGpu, kSettingRow + hkg));
+    }
+    {  // #177741: Boss Ki fix + Full 120 fps are Game toggles; Boss Ki drain and Hold Ki break sit on that same page
+        int ai = -1, fr = -1;
+        for (int i = 0; i < kConfigN; ++i) {
+            if (!strcmp(kConfigSettings[i].section, "General") && !strcmp(kConfigSettings[i].key, "AiStepReal")) ai = i;
+            if (!strcmp(kConfigSettings[i].section, "General") && !strcmp(kConfigSettings[i].key, "FullRate120")) fr = i;
+        }
+        CHECK(ai >= 0 && fr >= 0 && !strcmp(kConfigSettings[ai].label, "Boss Ki fix") && !strcmp(kConfigSettings[fr].label, "Full 120 fps"));
+        CHECK(has(pSGame, kSettingRow + ai) && !has(pSCpu, kSettingRow + ai) && !has(pSGpu, kSettingRow + ai) && !has(pFrameGen, kSettingRow + ai));
+        CHECK(has(pSGame, kSettingRow + fr) && !has(pSCpu, kSettingRow + fr) && !has(pSGpu, kSettingRow + fr) && !has(pFrameGen, kSettingRow + fr));
+        CHECK(has(pSGame, kBossKiDrainRow) && has(pSGame, kHoldKiBreakRow) && has(pSGame, kPlayerLogRow));
+        CHECK(!has(pSCpu, kBossKiDrainRow) && !has(pSGpu, kBossKiDrainRow) && !has(pFrameGen, kBossKiDrainRow));
+        CHECK(!has(pSCpu, kHoldKiBreakRow) && !has(pSGpu, kHoldKiBreakRow) && !has(pOvFrameMeter, kBossKiDrainRow));
+        g_pstGet = HarnessPstGet; g_pstSet = HarnessPstSet;
+        g_psv[3] = 0; Change(kBossKiDrainRow, 1); CHECK(g_psv[3] == 5);
+        Change(kBossKiDrainRow, 1); CHECK(g_psv[3] == 10);
+        Change(kBossKiDrainRow, -1); CHECK(g_psv[3] == 5);
+        Change(kBossKiDrainRow, 0); CHECK(g_psv[3] == 5);
+        g_psv[11] = 0; Change(kHoldKiBreakRow, 0); CHECK(g_psv[11] == 1);
+        Change(kHoldKiBreakRow, -1); CHECK(g_psv[11] == 0);
+        CHECK(DefaultPsWhat(kBossKiDrainRow) == 3 && DefaultPsWhat(kHoldKiBreakRow) == 11);
     }
     CHECK(has(pFrameGen, kF1) && !has(pFrameGen, kFps));
     // navigation: Move wraps through the top rows; Mod menu row returns to the root; Report row writes a snapshot via crashreport

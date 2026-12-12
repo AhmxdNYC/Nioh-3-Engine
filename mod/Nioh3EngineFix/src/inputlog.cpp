@@ -188,6 +188,11 @@ bool LastRelease(long long* ageMs, long long* heldMs) {
     return true;
 }
 
+bool AnyDown() {  // human 2026-12-08: HoldKeyGap stall rule (holdkeygap.h StallKeyUp)
+    for (const Slot& s : g_slot) if (s.buttons || s.lt || s.rt) return true;
+    for (int c = 1; c < 256; ++c) if (g_kb[c]) return true;
+    return g_mouse != 0;
+}
 
 void Reset() {
     Lock();

@@ -1005,7 +1005,7 @@ struct ItemDef {
 };
 #define E_CPU "Picture unchanged. Applies now. CPU only: no fps change on the Ally."
 #define E_CPU_NEXT "Picture unchanged. Applies at the next launch (save to ini). CPU only: no fps change on the Ally."
-const ItemDef kItems[kCount] = {
+const ItemDef kItems[] = {
     {"Smoother frame pacing", "(VRR)", "Game speed stays real below the fps cap instead of the whole game slowing down.", "Changes timing, not the picture. Applies now. Auto-suspended while an online session is detected (VRROnline)."},
     {"Fix hit slow-mo", "(HitStopFix)", "After a hit, the short freeze (hit-stop) lasts the game's normal time at any fps instead of longer below the cap.", "Only matters while Smoother frame pacing is on. Changes timing, not the picture. Applies now."},
     {"Message thread sleeps, not spins", "(W3)", "The window-message thread sleeps (<=1 ms) instead of spinning a CPU core.", E_CPU},
@@ -1124,10 +1124,12 @@ const ItemDef kItems[kCount] = {
     {"Sleeping limiter on Proton", "(L1)", "Install L1 under Wine/Proton too (Wine may not honour the timer).", "Picture unchanged. Applies at the next launch."},
     {"Sleeping FG presenter on Proton", "(F1)", "Install F1 under Wine/Proton too (same timer caveat as L1).", "Picture unchanged. Applies at the next launch."},
     {"Frame wait parks instead of spinning", "(FWP)", "The render thread sleeps on a timer while it waits for the frame, instead of spinning a core. Experimental.", "Picture unchanged. Applies at the next launch. Lowers CPU use where the frame wait spins; fps gain unproven."},
+    {"Queue 1 more real frame", "(FgQueue)", "With the game's FSR frame generation on, the next real frame starts one frame earlier.", "Same picture. On by default. Applies at the next launch. Ally boss test: input lag 109 ms to 68 ms."},
     {"Save to ini", "", "Saves mod choices to Nioh3EngineFix.ini.", "Applies at the next launch."},
     {"Close menu", "", "Also: B / Esc / the menu key / the open gesture.", ""},
-    {"World shading", "(VRS)", "Whole-frame 2x2 shading with the glitter guard: see-through effects and overlays stay full detail. More fps, slightly softer picture.", "Off by default. Saved when the menu closes; applies at the next launch. Requires hardware variable-rate shading."},
+    {"World shading strength", "(VRS)", "Left/Right: Off, then 1 (weakest) to 6 (most fps, softest). 1-2 world surfaces only, 3 whole frame 2x2 with characters sharp, 4 the tested World shading, 5 2x2 on everything, 6 4x4 on everything. A: Off / 4.", "Off by default. Saved when the menu closes; applies at the next launch. Requires hardware variable-rate shading."},
 };
+static_assert(sizeof(kItems) / sizeof(kItems[0]) == kCount, "every menu id needs a kItems row, in enum order");
 
 struct OrderEnt {
     int id;
@@ -1218,6 +1220,10 @@ bool OverlayRow(int id) {
 // PS_FRAME_METER is index 7 in Nioh3Training. Its only menu row is Display Overlays > Frame meter settings.
 constexpr int kFrameMeterWhat = 7;
 constexpr int kKiWindowWhat = 21;  // PS_KI_WINDOW in Nioh3Training (#34558)
+constexpr int kBossKiDrainWhat = 3;   // PS_BOSS_KI_DRAIN (#177741)
+constexpr int kHoldKiBreakWhat = 11;  // PS_HOLD_KI_BREAK (#177741)
+char g_bossKiNote[240] = "";
+char g_holdKiNote[240] = "";
 int (*g_pstGet)(int) = nullptr;
 int (*g_pstSet)(int, int, int) = nullptr;
 char g_frameMeterNote[200] = "Boss frame meter. Needs Nioh3Training.";
@@ -1261,7 +1267,6 @@ void ChangeKiWindow() {
     else snprintf(g_kiWindowNote, sizeof(g_kiWindowNote), v ? "Ki window ON. Dark blue on the player frame meter. Saved in Training."
                                                              : "Ki window OFF. The dark blue is hidden. Saved in Training.");
 }
-
 // #38437: the rest of Training's frame-meter switches as rows of the "Frame meter settings" page (same PracticeStat flip as the
 // Frame meter / Ki window rows; Training saves its own ini). kPsToggleN in menu_pages.h must match this table.
 struct PsToggle { int what; const char* label; const char* note; };
@@ -1358,6 +1363,26 @@ int PlayerLogGet() {
     const HMODULE m = GetModuleHandleW(L"Nioh3Training.asi");
     const auto f = m ? reinterpret_cast<int (*)()>(GetProcAddress(m, "Nioh3Training_PlayerLogGet")) : nullptr;
     return f ? f() : -1;
+}
+void ChangeBossKiDrain(int dir) {  // #177741: same steps as Training's Boss Ki drain (PstStep). A leaves the rate.
+    ResolveFrameMeter();
+    const int cur = g_pstGet ? g_pstGet(kBossKiDrainWhat) : -1;
+    if (cur < 0 || !g_pstSet) { snprintf(g_bossKiNote, sizeof(g_bossKiNote), "Needs Nioh3Training."); return; }
+    const int next = PstStep(kBossKiDrainWhat, cur, dir);
+    if (next == cur) return;
+    const int v = g_pstSet(kBossKiDrainWhat, next, 1);
+    if (v < 0) snprintf(g_bossKiNote, sizeof(g_bossKiNote), "Could not change Boss Ki drain.");
+    else if (!v) snprintf(g_bossKiNote, sizeof(g_bossKiNote), "Boss Ki drain OFF. Saved. A Boss Match does not use it.");
+    else snprintf(g_bossKiNote, sizeof(g_bossKiNote), "Boss Ki drain %d Ki / s. Saved. A Boss Match does not use it.", v);
+}
+void ChangeHoldKiBreak(int dir) {  // #177741: A flips, Right = ON, Left = OFF. Training PracticeStat 11.
+    ResolveFrameMeter();
+    if (!g_pstSet) { snprintf(g_holdKiNote, sizeof(g_holdKiNote), "Needs Nioh3Training."); return; }
+    const int v = g_pstSet(kHoldKiBreakWhat, dir > 0 ? 1 : dir < 0 ? 0 : -1, 1);
+    if (v < 0) snprintf(g_holdKiNote, sizeof(g_holdKiNote), "Needs Nioh3Training.");
+    else snprintf(g_holdKiNote, sizeof(g_holdKiNote), v
+        ? "Hold Ki break ON. A broken boss stays broken until this is off. Saved. A Boss Match does not use it."
+        : "Hold Ki break OFF. A broken boss recovers again. Saved. A Boss Match does not use it.");
 }
 void ChangePlayerLog(int dir) {  // A flips, Right = ON, Left = OFF
     const HMODULE m = GetModuleHandleW(L"Nioh3Training.asi");
@@ -1733,7 +1758,7 @@ bool IsLoadFixKey(const char* key) { return key && (strcmp(key, "PollFix") == 0 
 bool IsGameFixKey(const char* section, const char* key) {
     if (!section || !key) return false;
     if (!strcmp(section, "Menu")) return !strcmp(key, "GameMenuRepeat") || !strcmp(key, "GameMenuRepeatSpeed");  // #137071
-    return strcmp(section, "General") == 0 && strcmp(key, "HoldKeyGap") == 0;
+    return strcmp(section, "General") == 0 && (!strcmp(key, "HoldKeyGap") || !strcmp(key, "AiStepReal") || !strcmp(key, "FullRate120"));  // #177741 Game toggles
 }
 // Settings sub-page of a performance row (layout 0): CPU / GPU / Game / Frame Gen; -1 = not a Settings row
 int SetGroup(int id) {
@@ -1782,6 +1807,7 @@ int PageRowsBody(int* out, bool selectable) {
         return n;
     }
     if (g_pages.page == pVrsTune) {
+        add(kVrsRowFirst + vrsmenu::kRowStrength);  // #150941 first: the one slider
         add(kVrsRowFirst + vrsmenu::kRowLevel);
         add(kVrsRowFirst + vrsmenu::kRowAdvanced);
         if (g_vrsAdvanced) for (int i = vrsmenu::kRowAdvanced + 1; i < vrsmenu::kRowReset; ++i) add(kVrsRowFirst + i);
@@ -1821,7 +1847,11 @@ int PageRowsBody(int* out, bool selectable) {
             if (pg == pSGame)
                 for (int i = 0; i < kConfigN; ++i)
                     if (IsGameFixKey(kConfigSettings[i].section, kConfigSettings[i].key)) add(kSettingRow + i);
-            if (pg == pSGame) add(kPlayerLogRow);  // human #128100
+            if (pg == pSGame) {  // #177741: same Game page as the Boss Ki fix and full 120 toggles
+                add(kBossKiDrainRow);
+                add(kHoldKiBreakRow);
+                add(kPlayerLogRow);  // human #128100
+            }
             add(kBackRow);
             return n;
         }
@@ -1873,7 +1903,11 @@ int PageRowsBody(int* out, bool selectable) {
             return n;
         }
         if (pg == pCamera) {  // the camera options the mod already has: motion blur / depth of field / bloom (XPOST)
-            for (int i : {kCamRight, kCamUp, kCamDistance, kCamLens, kCamReset}) add(kCamRowFirst + i);
+            for (int i : {kCamRight, kCamUp, kCamDistance, kCamLens}) add(kCamRowFirst + i);
+            add(kLockOnCamRow);  // #178504 lock-on strength. Not a Training switch.
+            add(kCamYawRow);     // #178512 rotate. 0 = today's camera.
+            add(kCamPitchRow);   // #178512 tilt. 0 = today's camera.
+            add(kCamRowFirst + kCamReset);
             if (Visible(kEp9)) add(kEp9);
             add(kBackRow);
             return n;
@@ -2132,7 +2166,8 @@ void Value(int id, char* buf, size_t n, uint32_t& color) {
         return;
     }
     if (id == kVrs) {
-        snprintf(buf, n, "%s (%s)", g_bootVrs ? "ON" : "OFF", vrsmenu::RowEffect(vrsmenu::kRowMode, g_vrsVals, gpuopt::VrsBootMode(), gpuopt::VrsBootTracking()) == vrsmenu::kLive ? "live" : "next launch");
+        // #151081: the Off + 1-6 strength slider lives on this row; the VRS page it was built on (#150941) is not linked from any page (#79450)
+        snprintf(buf, n, "%s (%s)", vrsmenu::StrengthName(vrsmenu::StrengthOf(g_vrsVals), gpuopt::Vrs4x4() != 0), vrsmenu::RowEffect(vrsmenu::kRowStrength, g_vrsVals, gpuopt::VrsBootMode(), gpuopt::VrsBootTracking()) == vrsmenu::kLive ? "live" : "next launch");
         color = g_bootVrs ? cGreen : cGray;
         return;
     }
@@ -2651,6 +2686,8 @@ constexpr float kCamDistDefault = 585.f, kCamDistStep = 60.f, kCamDistMin = 50.f
 constexpr float kCamFovDefault = 47.5f, kCamFovStep = 5.f, kCamFovMin = 20.f, kCamFovMax = 90.f;
 float g_camDist = 0.f, g_camFov = 0.f;
 float g_camRight = 0.f, g_camUp = 0.f;
+int g_lockOn = 100;  // #178504. 100 = the game's lock-on snap.
+float g_camYaw = 0.f, g_camPitch = 0.f;  // #178512. Degrees. 0 = today's camera.
 char g_camNote[160] = "";
 std::wstring CamIniPath() {
     const size_t slash = g_ini.find_last_of(L"\\/");
@@ -2666,10 +2703,15 @@ void CamReadIni() {
     };
     g_camRight = read(L"CamOffsetRight", -400.f, 400.f);
     g_camUp = read(L"CamOffsetUp", -400.f, 400.f);
+    g_lockOn = (int)GetPrivateProfileIntW(L"CamKiProbe", L"LockOnStrength", 100, p.c_str());
+    if (g_lockOn < 0) g_lockOn = 0;
+    if (g_lockOn > 100) g_lockOn = 100;
+    g_camYaw = read(L"CamYawDeg", -180.f, 180.f);
+    g_camPitch = read(L"CamPitchDeg", -80.f, 80.f);
     g_camDist = read(L"CamDist", 0.f, 4000.f);
     g_camFov = read(L"CamFovDeg", 0.f, 90.f);
 }
-bool CamAny() { return g_camDist > 0.f || g_camFov > 0.f || g_camRight != 0.f || g_camUp != 0.f; }
+bool CamAny() { return g_camDist > 0.f || g_camFov > 0.f || g_camRight != 0.f || g_camUp != 0.f || g_lockOn != 100 || g_camYaw != 0.f || g_camPitch != 0.f; }
 void CamWriteIni() {
     if (g_ini.empty()) return;
     const auto p = CamIniPath();
@@ -2682,6 +2724,10 @@ void CamWriteIni() {
     put(L"CamFovDeg", g_camFov > 0.f, g_camFov, L"%.1f");
     put(L"CamOffsetRight", g_camRight != 0.f, g_camRight, L"%.0f");
     put(L"CamOffsetUp", g_camUp != 0.f, g_camUp, L"%.0f");
+    put(L"CamYawDeg", g_camYaw != 0.f, g_camYaw, L"%.0f");
+    put(L"CamPitchDeg", g_camPitch != 0.f, g_camPitch, L"%.0f");
+    swprintf(v, 32, L"%d", g_lockOn);
+    WritePrivateProfileStringW(L"CamKiProbe", L"LockOnStrength", v, p.c_str());
 }
 // Always land on the unset center, including when coming from an old absolute
 // INI value or an asymmetric clamped endpoint that is not a multiple of the step.
@@ -2709,7 +2755,8 @@ void ChangeCamera(int which, int dir) {
             (distance ? kCamDistMin : kCamFovMin) - ref, (distance ? kCamDistMax : kCamFovMax) - ref);
         (distance ? g_camDist : g_camFov) = v == 0.f ? 0.f : ref + v;
     } else if (which == kCamReset && dir == 0) {
-        g_camDist = g_camFov = g_camRight = g_camUp = 0.f;
+        g_camDist = g_camFov = g_camRight = g_camUp = g_camYaw = g_camPitch = 0.f;
+        g_lockOn = 100;
     } else return;
     snprintf(g_camNote, sizeof(g_camNote), "Saved. Applies within 2 s. Zero releases the selected override to the game's own camera.");
     CamWriteIni();
@@ -2788,13 +2835,15 @@ void Change(int id, int dir) {
     if (id == kPsAllRowsRow || id == kPsAllKeysRow) { ChangePsMaster(id == kPsAllKeysRow, dir); return; }
     if (id == kTimeOfDayRow || id == kWeatherRow) { ChangeSky(id, dir); return; }
     if (id == kPlayerLogRow) { ChangePlayerLog(dir); return; }
+    if (id == kBossKiDrainRow) { ChangeBossKiDrain(dir); return; }  // #177741
+    if (id == kHoldKiBreakRow) { ChangeHoldKiBreak(dir); return; }  // #177741
     if (id == kShareDataRow) {  // A flips, Right = ON, Left = OFF
         const bool on = dir > 0 ? true : dir < 0 ? false : !crashupload::ShareData();
         if (on != crashupload::ShareData()) crashupload::SetShareData(on);
         MLOG("Share data row -> %d", on ? 1 : 0);
         return;
     }
-    if (id == kVrsPageRow) { if (dir >= 0 && gpuopt::VrsSupport() >= 0) { g_vrsAdvanced = vrsmenu::LevelOf(g_vrsVals) == vrsmenu::kLevelCustom; EnterPage(pVrsTune); } return; }
+    if (id == kVrsPageRow) { if (dir >= 0 && gpuopt::VrsSupport() >= 0) { g_vrsAdvanced = vrsmenu::LevelOf(g_vrsVals) == vrsmenu::kLevelCustom && vrsmenu::StrengthOf(g_vrsVals) < 0; EnterPage(pVrsTune); } return; }
     if (id >= kVrsRowFirst && id < kVrsRowFirst + vrsmenu::kRowN) {
         if (id == kVrsRowFirst + vrsmenu::kRowAdvanced) { g_vrsAdvanced = !g_vrsAdvanced; return; }
         if (vrsmenu::Step(g_vrsVals, id - kVrsRowFirst, dir)) { g_vrsPresetOn = false; VrsValuesChanged(); }
@@ -2810,6 +2859,43 @@ void Change(int id, int dir) {
             return;
         }
         ChangeCamera(id - kCamRowFirst, dir);
+        return;
+    }
+    if (id == kLockOnCamRow) {  // #178504
+        if (!CamProbeLoaded()) {
+            snprintf(g_camNote, sizeof(g_camNote), "Needs the CamKiProbe add-on. Nioh3CamKiProbe.asi is not loaded, so this row does nothing.");
+            return;
+        }
+        if (CamProbeProtonOff()) {
+            snprintf(g_camNote, sizeof(g_camNote), "Linux/Proton: the camera turns on once you are in the world (or OnProton=2 in Nioh3CamKiProbe.ini switched it off).");
+            return;
+        }
+        CamReadIni();
+        if (dir == 0) g_lockOn = 100;
+        else if (dir > 0) g_lockOn = (std::min)(100, (g_lockOn / 10 + 1) * 10);
+        else g_lockOn = (std::max)(0, ((g_lockOn + 9) / 10 - 1) * 10);
+        if (g_lockOn <= 0) snprintf(g_camNote, sizeof(g_camNote), "Lock-on no longer moves the camera. Saved. Applies within 2 s.");
+        else if (g_lockOn >= 100) snprintf(g_camNote, sizeof(g_camNote), "Lock-on camera is the game's own snap. Saved. Applies within 2 s.");
+        else snprintf(g_camNote, sizeof(g_camNote), "Lock-on moves the camera %d%% of the way. Saved. Applies within 2 s.", g_lockOn);
+        CamWriteIni();
+        return;
+    }
+    if (id == kCamYawRow || id == kCamPitchRow) {  // #178512
+        if (!CamProbeLoaded()) {
+            snprintf(g_camNote, sizeof(g_camNote), "Needs the CamKiProbe add-on. Nioh3CamKiProbe.asi is not loaded, so this row does nothing.");
+            return;
+        }
+        if (CamProbeProtonOff()) {
+            snprintf(g_camNote, sizeof(g_camNote), "Linux/Proton: the camera turns on once you are in the world (or OnProton=2 in Nioh3CamKiProbe.ini switched it off).");
+            return;
+        }
+        CamReadIni();
+        float& value = id == kCamYawRow ? g_camYaw : g_camPitch;
+        const float lim = id == kCamYawRow ? 180.f : 80.f;
+        value = CamStep(value, dir, 5.f, -lim, lim);
+        if (value == 0.f) snprintf(g_camNote, sizeof(g_camNote), "%s is the game's own camera. Saved. Applies within 2 s.", id == kCamYawRow ? "Rotate" : "Tilt");
+        else snprintf(g_camNote, sizeof(g_camNote), "%s %+.0f degrees. Saved. Applies within 2 s.", id == kCamYawRow ? "Rotate" : "Tilt", value);
+        CamWriteIni();
         return;
     }
     if (id == kFrameMeterRow) { ChangeFrameMeter(); return; }
@@ -2865,6 +2951,9 @@ void Change(int id, int dir) {
             VrsValuesChanged();
             g_vrsFromHandheld = false;
         }
+    } else if (id == kVrs && dir != 0) {  // #151081 Left/Right = the Off + 1-6 strength slider (human #150939)
+        g_vrsFromHandheld = false;
+        if (vrsmenu::Step(g_vrsVals, vrsmenu::kRowStrength, dir)) { g_vrsPresetOn = false; VrsValuesChanged(); }
     } else if (id == kVrs) {
         g_vrsFromHandheld = false;  // manual World shading choice wins
         g_vrsPresetOn = !g_bootVrs;
@@ -3684,6 +3773,11 @@ void RowLabel(int id, char* out, int cap) {
     else if (id == kPlayerRow) snprintf(out, (size_t)cap, "Player");
     else if (id == kResetPageRow) snprintf(out, (size_t)cap, "Reset to defaults");
     else if (id == kPlayerLogRow) snprintf(out, (size_t)cap, "Player log");
+    else if (id == kBossKiDrainRow) snprintf(out, (size_t)cap, "Boss Ki drain");
+    else if (id == kHoldKiBreakRow) snprintf(out, (size_t)cap, "Hold Ki break");
+    else if (id == kLockOnCamRow) snprintf(out, (size_t)cap, "Lock-on camera");
+    else if (id == kCamYawRow) snprintf(out, (size_t)cap, "Rotate camera");
+    else if (id == kCamPitchRow) snprintf(out, (size_t)cap, "Tilt camera");
     else if (id == kShareDataRow) snprintf(out, (size_t)cap, "Share data");
     else if (id == kPatchNotesRow) snprintf(out, (size_t)cap, "Patch notes");
     else if (id == kAiTabRow) snprintf(out, (size_t)cap, "AI Behaviour");
@@ -4605,6 +4699,20 @@ float DrawImpl(unsigned W, unsigned H) {
                 id == g_sel ? cWhite : cGray, v == 1 ? cGreen : v == 2 ? cYellow : cGray, id == g_sel, false);
             continue;
         }
+        if (id == kBossKiDrainRow || id == kHoldKiBreakRow) {  // #177741: same Game page as Boss Ki fix and Full 120 fps
+            if (id == g_sel) selRow = nb;
+            const bool drain = id == kBossKiDrainRow;
+            const int v = PsGet(drain ? kBossKiDrainWhat : kHoldKiBreakWhat);
+            char text[40];
+            if (drain) {
+                if (v < 0) snprintf(text, sizeof(text), "needs Training");
+                else if (!v) snprintf(text, sizeof(text), "OFF");
+                else snprintf(text, sizeof(text), "< %d Ki / s >", v);
+            } else snprintf(text, sizeof(text), "%s", v < 0 ? "needs Training" : v ? "ON" : "OFF");
+            put(body, nb, 128, drain ? (id == g_sel ? "> Boss Ki drain" : "  Boss Ki drain") : (id == g_sel ? "> Hold Ki break" : "  Hold Ki break"),
+                "", text, id == g_sel ? cWhite : cGray, v > 0 ? cGreen : cGray, id == g_sel, false);
+            continue;
+        }
         if (id == kTimeOfDayRow || id == kWeatherRow) {
             if (id == g_sel) selRow = nb;
             const int value = PsGet(id == kTimeOfDayRow ? kTimeOfDayWhat : kWeatherWhat);
@@ -4623,13 +4731,13 @@ float DrawImpl(unsigned W, unsigned H) {
         }
         if (id >= kVrsRowFirst && id < kVrsRowFirst + vrsmenu::kRowN) {
             if (id == g_sel) selRow = nb;
-            static const char* const kVrsLabels[vrsmenu::kRowN] = {"Performance level", "Advanced options", "Shading mode", "Surface layouts", "Coarse rate", "Skip skinned models", "Keep characters sharp", "Glitter guard", "Reset to defaults"};
+            static const char* const kVrsLabels[vrsmenu::kRowN] = {"VRS strength (Off, 1-6)", "Performance level", "Advanced options", "Shading mode", "Surface layouts", "Coarse rate", "Skip skinned models", "Keep characters sharp", "Glitter guard", "Reset to defaults"};
             const int k = id - kVrsRowFirst;
             char lab[96], text[64];
             snprintf(lab, sizeof(lab), "%s%s", id == g_sel ? "> " : "  ", kVrsLabels[k]);
             const vrsmenu::Effect fx = vrsmenu::RowEffect(k, g_vrsVals, gpuopt::VrsBootMode(), gpuopt::VrsBootTracking());
             const char* note = fx == vrsmenu::kLive ? "live" : fx == vrsmenu::kNextLaunch ? "next launch" : "Selective only";
-            const char* value = k == vrsmenu::kRowLevel ? vrsmenu::LevelName(vrsmenu::LevelOf(g_vrsVals)) : k == vrsmenu::kRowAdvanced ? (g_vrsAdvanced ? "Shown" : "Hidden") : k == vrsmenu::kRowMode ? vrsmenu::ModeName(g_vrsVals.mode) : k == vrsmenu::kRowLayouts ? vrsmenu::LayoutsName(g_vrsVals.layouts) :
+            const char* value = k == vrsmenu::kRowStrength ? vrsmenu::StrengthName(vrsmenu::StrengthOf(g_vrsVals), gpuopt::Vrs4x4() != 0) : k == vrsmenu::kRowLevel ? vrsmenu::LevelName(vrsmenu::LevelOf(g_vrsVals)) : k == vrsmenu::kRowAdvanced ? (g_vrsAdvanced ? "Shown" : "Hidden") : k == vrsmenu::kRowMode ? vrsmenu::ModeName(g_vrsVals.mode) : k == vrsmenu::kRowLayouts ? vrsmenu::LayoutsName(g_vrsVals.layouts) :
                 k == vrsmenu::kRowRate ? vrsmenu::RateName(g_vrsVals.rate) : k == vrsmenu::kRowSkip ? (g_vrsVals.skip ? "On" : "Off") : k == vrsmenu::kRowWide ? vrsmenu::WideName(g_vrsVals.wide) : g_vrsVals.keep ? "On" : "Off";
             if (k == vrsmenu::kRowReset) snprintf(text, sizeof(text), "A: reset (%s)", note);
             else if (k == vrsmenu::kRowAdvanced) snprintf(text, sizeof(text), "A: %s", value);
@@ -4662,6 +4770,35 @@ float DrawImpl(unsigned W, unsigned H) {
                 else snprintf(text, sizeof(text), "< 0 (default) >");
             } else { on = CamAny(); snprintf(text, sizeof(text), "%s", on ? "A: reset" : "default"); }
             put(body, nb, 128, lab, "", text, id == g_sel ? cWhite : cGray, on ? cYellow : cGray, id == g_sel, false);
+            continue;
+        }
+        if (id == kLockOnCamRow) {  // #178504
+            CamReadIni();
+            if (id == g_sel) selRow = nb;
+            char text[48];
+            if (!CamProbeLoaded()) snprintf(text, sizeof(text), "CamKiProbe.asi not loaded");
+            else if (CamProbeProtonOff()) snprintf(text, sizeof(text), "starts in the world (Linux)");
+            else snprintf(text, sizeof(text), "< %d%% >", g_lockOn);
+            const bool dim = !CamProbeLoaded() || CamProbeProtonOff();
+            put(body, nb, 128, id == g_sel ? "> Lock-on camera" : "  Lock-on camera", "", text,
+                id == g_sel ? cWhite : dim ? cDim : cGray, dim ? cDim : g_lockOn == 100 ? cGray : cYellow, id == g_sel, false);
+            continue;
+        }
+        if (id == kCamYawRow || id == kCamPitchRow) {  // #178512
+            CamReadIni();
+            if (id == g_sel) selRow = nb;
+            const float value = id == kCamYawRow ? g_camYaw : g_camPitch;
+            char text[48];
+            if (!CamProbeLoaded()) snprintf(text, sizeof(text), "CamKiProbe.asi not loaded");
+            else if (CamProbeProtonOff()) snprintf(text, sizeof(text), "starts in the world (Linux)");
+            else if (value == 0.f) snprintf(text, sizeof(text), "< 0 (default) >");
+            else snprintf(text, sizeof(text), "< %+.0f deg >", value);
+            const bool dim = !CamProbeLoaded() || CamProbeProtonOff();
+            const char* lab = id == kCamYawRow ? "Rotate camera" : "Tilt camera";
+            char shown[64];
+            snprintf(shown, sizeof(shown), "%s%s", id == g_sel ? "> " : "  ", lab);
+            put(body, nb, 128, shown, "", text, id == g_sel ? cWhite : dim ? cDim : cGray,
+                dim ? cDim : value == 0.f ? cGray : cYellow, id == g_sel, false);
             continue;
         }
         if (id == kFrameMeterSizeRow) {
@@ -4832,6 +4969,12 @@ float DrawImpl(unsigned W, unsigned H) {
     } else if (g_sel == kShareDataRow) {
         snprintf(what, sizeof(what), "Off by default: nothing is sent. On: crash reports go to the mod's feedback site automatically, and the Report box can send.");
         snprintf(effect, sizeof(effect), "Sends: crash details, game/mod versions and settings, PC specs (CPU, GPU, RAM, OS), fps, recent mod logs and button presses, a random ID. No names, paths or Steam ID.");
+    } else if (g_sel == kBossKiDrainRow) {  // #177741 #177749: Game page, not a Training switch
+        snprintf(what, sizeof(what), "%s", g_bossKiNote[0] ? g_bossKiNote : "Training bosses lose this much Ki per second. OFF is stock. Applies in Training now. A Boss Match leaves this off.");
+        snprintf(effect, sizeof(effect), "Left / Right steps the rate. A leaves it. Saved in Training.");
+    } else if (g_sel == kHoldKiBreakRow) {  // #177741 #177749
+        snprintf(what, sizeof(what), "%s", g_holdKiNote[0] ? g_holdKiNote : "A Ki-broken Training boss stays broken until this is off. Applies in Training now. A Boss Match leaves this off.");
+        snprintf(effect, sizeof(effect), "A switches; Right = ON, Left = OFF. Saved in Training.");
     } else if (g_sel == kPlayerLogRow) {  // human #128100
         snprintf(what, sizeof(what), "%s", g_plogNote[0] ? g_plogNote : "Writes Nioh3PlayerLog.txt in the game folder: your button presses, moves, fps on every line, and a once-a-second game clock line that shows slow motion.");
         snprintf(effect, sizeof(effect), "A switches; Right = ON, Left = OFF. Starts and stops at once. Off by default. Send the file with a report.");
@@ -4845,6 +4988,7 @@ float DrawImpl(unsigned W, unsigned H) {
         snprintf(effect, sizeof(effect), "%s", gpuopt::VrsSupport() < 0 ? "This graphics card or driver has no hardware VRS." : "Changes the look. Off by default.");
     } else if (g_sel >= kVrsRowFirst && g_sel < kVrsRowFirst + vrsmenu::kRowN) {
         static const char* const kVrsWhat[vrsmenu::kRowN] = {
+            "Off, then 1 (weakest) to 6 (most fps, softest). 1-2 Selective: world surfaces only. 3 whole frame 2x2, characters and effects sharp. 4 the tested World shading. 5 2x2 on everything (Handheld preset). 6 4x4 on everything.",
             "Higher = more fps, softer picture. Medium: world surfaces coarse, characters sharp. High: most fps, characters soften too.",
             "The raw values behind the level. Most players never need these. Changing one can show the level as Custom.",
             "Off, the whole frame coarse (also menus and effects), or Selective: only safe world surfaces.",
@@ -4855,6 +4999,11 @@ float DrawImpl(unsigned W, unsigned H) {
             "Whole frame 2x2 or 4x4 keeps see-through draws and screen overlays at full detail (rain, fog, the HUD). On is the tested setting. Off is plain whole-frame shading, which glitters. Selective ignores this.",
             "Off, all surfaces, 2x2, both protections on. Saved when the menu closes."};
         snprintf(what, sizeof(what), "%s", kVrsWhat[g_sel - kVrsRowFirst]);
+        if (g_sel == kVrsRowFirst + vrsmenu::kRowStrength) {
+            snprintf(effect, sizeof(effect), "%s", vrsmenu::RowEffect(vrsmenu::kRowStrength, g_vrsVals, gpuopt::VrsBootMode(), gpuopt::VrsBootTracking()) == vrsmenu::kLive
+                ? "Applies on the next draw, no restart. Saved when the menu closes."
+                : "Saved now. Needs one restart (the game started with VRS off or without the glitter guard); after that every step is live.");
+        } else
         if (g_sel == kVrsRowFirst + vrsmenu::kRowWide) {
             snprintf(effect, sizeof(effect), "%s", vrsmenu::RowEffect(vrsmenu::kRowWide, g_vrsVals, gpuopt::VrsBootMode(), gpuopt::VrsBootTracking()) == vrsmenu::kLive
                 ? "Applies on the next draw. Saved when the menu closes. Needs Shading mode Whole frame 2x2 or 4x4."
@@ -4864,12 +5013,28 @@ float DrawImpl(unsigned W, unsigned H) {
             ? "The game started with this off: it is saved now and needs one restart. After that all rows work live."
             : gpuopt::VrsBootTracking() ? "Applies on the next draw, no restart. Saved when the menu closes."
             : "The game started in Whole frame: Selective and its rows need one restart. Off and Whole frame work live.");
+    } else if (g_sel == kLockOnCamRow) {
+        if (!CamProbeLoaded()) {
+            snprintf(what, sizeof(what), "Nioh3CamKiProbe.asi is not loaded, so this camera row cannot move the camera.");
+            snprintf(effect, sizeof(effect), "The mod package should include Nioh3CamKiProbe.asi next to Nioh3.exe.");
+        } else {
+            snprintf(what, sizeof(what), "How much lock-on moves the camera. 100%% is the game. 0%% leaves the camera where it is. A returns to 100%%.");
+            snprintf(effect, sizeof(effect), "%s", g_camNote[0] ? g_camNote : "Steps of 10. Saved. The running game picks it up within 2 s.");
+        }
+    } else if (g_sel == kCamYawRow || g_sel == kCamPitchRow) {
+        if (!CamProbeLoaded()) {
+            snprintf(what, sizeof(what), "Nioh3CamKiProbe.asi is not loaded, so this camera row cannot move the camera.");
+            snprintf(effect, sizeof(effect), "The mod package should include Nioh3CamKiProbe.asi next to Nioh3.exe.");
+        } else {
+            snprintf(what, sizeof(what), "Turns the camera around what you look at. 0 degrees is today's camera. A returns to 0.");
+            snprintf(effect, sizeof(effect), "%s", g_camNote[0] ? g_camNote : "Steps of 5 degrees. Saved. The running game picks it up within 2 s.");
+        }
     } else if (g_sel >= kCamRowFirst && g_sel < kCamRowFirst + kCamRowN) {
         if (g_sel != kCamRowFirst + kCamReset && !CamProbeLoaded()) {
             snprintf(what, sizeof(what), "Nioh3CamKiProbe.asi is not loaded, so this camera row cannot move the camera.");
             snprintf(effect, sizeof(effect), "The mod package should include Nioh3CamKiProbe.asi next to Nioh3.exe.");
         } else {
-            snprintf(what, sizeof(what), "Left / Right adjusts the selected axis; A / Enter resets it. Zero uses the game camera. Return to default resets all four.");
+            snprintf(what, sizeof(what), "Left / Right adjusts the selected axis; A / Enter resets it. Zero uses the game camera. Return to default resets the camera rows.");
             snprintf(effect, sizeof(effect), "%s", g_camNote[0] ? g_camNote : "Steps: position 20, distance 60, lens 5 degrees. Left = closer / narrower; right = farther / wider.");
         }
     } else if (g_sel == kKiWindowRow) {
@@ -4878,7 +5043,7 @@ float DrawImpl(unsigned W, unsigned H) {
     } else if (!g_cfg.layout && g_sel >= kPageRow && g_sel < kBackRow) {
         const int pg = g_sel - kPageRow;
         const char* w = pg == pDisplay ? "Display: overlays, FPS, time of day, weather and loading-screen auto-click."
-            : pg == pCamera ? "Camera settings: lens adjustment, return to the native camera, and motion blur / depth of field / bloom options."
+            : pg == pCamera ? "Camera settings: position, distance, lens, lock-on strength, rotate, tilt, and return to the native camera."
             : pg == pSettings ? "Optimizations: a preset at the top, then CPU, GPU, Game and Frame Gen."
             : pg == pOvController ? "Controller overlay: on/off, position, size, opacity, pressed colour, button style."
             : pg == pOvFrameMeter ? "Frame meter: the meter, Ki window, player and i-frame lanes, readout and every colour-key group."

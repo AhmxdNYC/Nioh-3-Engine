@@ -128,6 +128,23 @@ int main() {
         Values adv; assert(!Step(adv, kRowAdvanced, 0) && !Step(adv, kRowAdvanced, 1));  // showing rows is not an edit
         assert(std::string(LevelName(kLevelCustom)) == "Custom" && std::string(LevelName(kLevelHigh)) == "High");
     }
+    // #150941 the strength row: Off + 1-6, each reads back, stepping stops at the ends, A wraps, Custom lands on 4.
+    {
+        for (int st = 0; st <= kStrengthTop; ++st) assert(StrengthOf(StrengthValues(st)) == st);
+        assert(StrengthValues(4).mode == 1 && StrengthValues(4).wide == 6);   // the shipped World shading
+        assert(StrengthValues(5).mode == 1 && StrengthValues(5).wide == 0);   // the Handheld preset (every draw)
+        assert(StrengthValues(6).mode == 2 && StrengthValues(1).mode == 3 && StrengthValues(2).mode == 3);
+        Values v;
+        for (int st = 1; st <= kStrengthTop; ++st) assert(Step(v, kRowStrength, 1) && StrengthOf(v) == st);
+        assert(!Step(v, kRowStrength, 1) && StrengthOf(v) == 6);
+        assert(Step(v, kRowStrength, 0) && StrengthOf(v) == 0);
+        assert(!Step(v, kRowStrength, -1) && StrengthOf(v) == 0);
+        Values c; c.mode = 1; c.wide = 128; assert(StrengthOf(c) == -1 && Step(c, kRowStrength, 1) && StrengthOf(c) == 4);
+        assert(RowEffect(kRowStrength, v, 1, true) == kLive && RowEffect(kRowStrength, v, 1, false) == kNextLaunch && RowEffect(kRowStrength, v, 0, false) == kNextLaunch);
+        assert(std::string(StrengthName(6, false)) != std::string(StrengthName(6, true)) && std::string(StrengthName(-1, true)) == "Custom");
+        std::map<std::wstring,std::wstring> s5; SaveValues(StrengthValues(5), [&](const wchar_t*, const wchar_t* k, const wchar_t* val) { s5[k] = val; });
+        assert(s5[L"VrsCeiling"] == L"1" && s5[L"VrsWideExclude"] == L"0");
+    }
     assert(std::string(ModeName(0)) == "Off" && std::string(ModeName(3)) == "Selective" && std::string(RateName(2)) == "2x1" && std::string(LayoutsName(7)) == "All" && std::string(LayoutsName(0)) == "None");
     puts("VRS menu: capability failures, Tier1/2, exact two-key ON preset (2x2 + glitter guard), ON->OFF and fresh OFF, value range, stepping, persist, row effect PASS");
 }

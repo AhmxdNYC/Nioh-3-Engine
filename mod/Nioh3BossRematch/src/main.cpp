@@ -2,6 +2,7 @@
 // Coexistence: a named mutex (Local\Nioh3BossRematch.<pid>) keeps a second copy from installing anything; the perf ASI
 // (Nioh3EngineFix >= 1.7.41) hooks no boss site, and the only site both may touch (the per-frame call, used by its debug Tour) is
 // chained by hooks.cpp whichever loads first (the Tour refuses to install over us; logged by both).
+#include "log_keep.h"
 #include "addon.h"
 #include "gamerva.h"
 #include "rvas_gen.h"
@@ -202,6 +203,10 @@ DWORD WINAPI Init(void*) {
     Sleep(200);
     Log("code ready %lu ms after start", GetTickCount() - t0);
     ResolveAll();
+    {
+        const char* lw = nullptr;
+        if (!InstallLerpNodeGuard(&lw)) Log("TimedLerp guard off: %s", lw ? lw : "?");
+    }
 #if BR_SOULCORE
     // Before any [Spirit] FormKey / SoulCoreForms read: a 1.7.90 ini has no SoulCoreForms key.
     if (const int n = UpgradeAbsentSoulCoreForms(g_ini))
@@ -247,12 +252,13 @@ void Boot() {
     swprintf_s(mx, L"Local\\Nioh3BossRematch.%lu", GetCurrentProcessId());
     HANDLE m = CreateMutexW(nullptr, TRUE, mx);
     if (!m || GetLastError() == ERROR_ALREADY_EXISTS) return;  // a second copy (renamed ASI): the first one owns every site
-    {  // #139042: keep the previous run as .old, so a crash log survives the next launch (two sweep crashes lost theirs)
-        wchar_t prev[MAX_PATH];
-        swprintf_s(prev, L"%s.old", g_logPath);
-        MoveFileExW(g_logPath, prev, MOVEFILE_REPLACE_EXISTING);
-    }
-    g_logFile = CreateFileW(g_logPath, GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    // #139042: keep the previous run as .old, so a crash log survives the next launch (two sweep crashes lost theirs).
+    // #146370: never wipe the previous run when .old or the log is held (log_keep.h).
+    wchar_t keepNote[MAX_PATH + 96] = {};
+    const DWORD logDisp = LogKeepPrevious(g_logPath, keepNote, _countof(keepNote));
+    g_logFile = CreateFileW(g_logPath, GENERIC_WRITE, FILE_SHARE_READ, nullptr, logDisp, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (g_logFile != INVALID_HANDLE_VALUE && logDisp == OPEN_ALWAYS) SetFilePointer(g_logFile, 0, nullptr, FILE_END);
+    if (keepNote[0]) Log("LogKeep: %ls", keepNote);
     {   // TASK #142228 (human #142225): the updater never rewrites an ini, so carry changed/added shipped defaults in before any setting is read
         const int n = IniDefaultsApply(g_ini, kIniDefaults, INI_DEFAULTS_N, INI_DEFAULTS_REV,
             [](const wchar_t* sec, const wchar_t* key, const wchar_t* from, const wchar_t* to, const char* why) {

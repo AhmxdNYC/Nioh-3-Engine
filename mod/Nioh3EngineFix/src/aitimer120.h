@@ -36,5 +36,10 @@ void Start(const StartInfo& info);
 bool Installed();
 // Timer reads that used the half-rate interval since start (0 when not installed or never in 120 mode).
 long Halved();
+// FullRate120 AI cadence (fullrate120_cadence.h, #186675): called on the AI thread right before an AI step that covers
+// `frames` AI passes (1 or 2) with `whole` 1/60 s units. Sets this thread's interval slot (the six timer reads then count
+// `frames` / fps) and, with AiStepReal, the step-int slot (the three truncation sites read `whole`). The step exit +27EC26
+// clears both. No-op when AiTimer120 is not installed.
+void CadenceStep(int frames, int whole);
 
 }  // namespace aitimer120

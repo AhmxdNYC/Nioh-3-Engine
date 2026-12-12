@@ -689,11 +689,27 @@ DWORD WINAPI LvSyncSaveThread(void* p) {
     if (ini && ini[0]) WritePrivateProfileStringW(L"Rematch", L"LevelSync", p ? L"1" : L"0", ini);
     return 0;
 }
-void LvSyncToggle(int dir) {  // menu: A flips, Right on, Left off. Saved. The byte changes on the next mission load only.
-    const int v = dir ? (dir > 0 ? 1 : 0) : !LvSyncWant();
+// human 2026-12-09/10: Level Sync changed during a fight must apply to that fight, without a reload (human 2026-12-10: "flip it on/off without
+// resetting the whole fight"). The game has its own live path (RE 2026-12-10, v2.02): every update 550750 compares (sync active 550938,
+// three level values) with its cache at [ctx+0x1688] and on a change sets the stat refresh byte [[4745348]+0x140E] = 1; 5BD630 then
+// recomputes every character's stats (376C6C on each status object) and clears it. So a toggle in a solo mission writes the flag now
+// (game thread, LvSyncTick) and also sets that refresh byte (only when the watcher's own bytes at 5507AB prove the address).
+std::atomic<int> g_lvApply{-1};  // menu -> game thread: write this value now (-1 none)
+bool LvSyncApplyLive(int v);     // defined after the native gate helpers
+void LvSyncWriteLive(int v, const char* why);  // game thread, defined before LvSyncTick
+// The flag the game has differs from the menu choice: an in-place arena swap (no mission load) would keep the old sync, so load instead.
+bool LvSyncNeedsLoad() {
+    if (!LvSyncSupported()) return false;
+    const int cur = LvSyncRead();
+    return cur >= 0 && cur != LvSyncWant();
+}
+void LvSyncToggle(int dir) {  // menu: A flips, Right on, Left off. Saved. Applies at a mission load; during a Boss Match the fight reloads.
+    const int old = LvSyncWant();
+    const int v = dir ? (dir > 0 ? 1 : 0) : !old;
     g_lvSyncWant.store(v);
     if (HANDLE h = CreateThread(nullptr, 0, LvSyncSaveThread, v ? (void*)1 : nullptr, 0, nullptr)) CloseHandle(h);
-    Log("Rematch: menu Level Sync -> %s (applies at the next Boss Match load)", v ? "On" : "Off");
+    const bool live = v != old && LvSyncApplyLive(v);
+    Log("Rematch: menu Level Sync -> %s (%s)", v ? "On" : "Off", live ? "applied to the running fight now" : "applies at the next Boss Match load");
 }
 void LvSyncBegin(const char* why) {  // game thread, immediately before MissionRequestById. Writes 0 and 1.
     g_lvSyncOwn.store(true);
@@ -1739,7 +1755,8 @@ void ExecDirect(int row, const Snap& s, ULONGLONG t, bool fight, bool warp) {
         static const auto swap = (FightNowFn)TrainingExport("Nioh3Training_FightNow");
         if (swap && swap(r.missionId)) {
             Log("Rematch: F %s: arena swap in place by Nioh3Training (no mission load)", r.id);
-            Log("Rematch: level sync unchanged (arena swap, no mission load)");
+            if (LvSyncNeedsLoad()) LvSyncWriteLive(LvSyncWant(), "arena swap, applied live");
+            else Log("Rematch: level sync unchanged (arena swap, no mission load)");
             ResumeArm(s.ms28, s.ms28, t, true);
             g_swappedInPlace.store(true);
             Result("started %s (fight now, in place)", r.id);
@@ -3222,6 +3239,17 @@ int NativeGateRow() {
     const int won = RetiredGateRow(ReadSnap());
     return won >= 0 && g_rows[(size_t)won].missionId == mission ? won : -1;
 }
+bool LvSyncApplyLive(int v) {  // menu side: queue the write for the game thread (LvSyncTick)
+    const Snap s = ReadSnap();
+    const bool solo = s.onlineOk && !s.online;
+    if (!LvSyncSupported() || !solo || !s.msOk || !s.ms28 || s.st[2] || !s.player) {
+        Log("Rematch: Level Sync %s: not applied live (%s)", v ? "On" : "Off", !LvSyncSupported() ? "flag not found" : !solo ? "online or unknown session" : "no solo mission running");
+        return false;
+    }
+    g_lvApply.store(v);
+    ToastF(cWhite, 5000, "Level Sync %s: applied to this fight", v ? "On" : "Off");
+    return true;
+}
 // The game thread revalidates a queued native Fight again: the open attempt, or the won one retired at this gate (#121854).
 bool NativeAgainOwned(int row, const Snap& s) {
     if (row < 0 || (size_t)row >= g_rows.size()) return false;
@@ -3421,7 +3449,40 @@ void ExecField(int row, const Snap& s) {
 void AutoMovesTick();  // pc2 #23907, end of file
 // Level sync upkeep: no mid-fight rewrite. The level clamp does not rerun for a fight that is already loaded.
 // When the match ends outside a mission, a 1 we wrote is put back to 0 so the next non-mod load is not stuck on.
+// The game's stat refresh byte: [[G 4745348]+0x140E], proven from the watcher's own bytes at 5507AB (mov rcx,[rip+G]; test rcx,rcx; jz;
+// mov byte [rcx+140E],1). 0 = not proven (another game build): the watcher alone then has to see the change.
+uint64_t LvSyncDirtyAddr() {
+    static int ok = -1; static uint64_t glob = 0;
+    if (ok < 0) {
+        ok = 0; uint8_t b[19] = {};
+        const uint32_t at = Grva(0x5507AB);
+        if (at && Copy(b, g_img.base + at, sizeof b) && b[0] == 0x48 && b[1] == 0x8B && b[2] == 0x0D && b[7] == 0x48 && b[8] == 0x85 && b[9] == 0xC9 &&
+            b[12] == 0xC6 && b[13] == 0x81 && b[14] == 0x0E && b[15] == 0x14 && b[16] == 0 && b[17] == 0 && b[18] == 1) {
+            int32_t d = 0; memcpy(&d, b + 3, 4); glob = g_img.base + at + 7 + d; ok = 1;
+            Log("Rematch: level sync live: stat refresh byte proven (global +%X)", (unsigned)(glob - g_img.base));
+        } else Log("Rematch: level sync live: stat refresh site not proven at +%X; only the game's own watcher will refresh", at);
+    }
+    uint64_t o = 0;
+    return ok == 1 && Rd(glob, o) && o ? o + 0x140E : 0;
+}
+void LvSyncWriteLive(int v, const char* why) {  // game thread
+    if (!LvSyncWrite((uint8_t)v, why)) return;
+    g_lvSyncOwn.store(true);  // the match-end reset covers a 1 written here too
+    if (const uint64_t d = LvSyncDirtyAddr()) { const uint8_t one = 1; WrBytes(d, &one, 1); }
+}
 void LvSyncTick(const Snap& s, ULONGLONG t) {
+    static ULONGLONG chk1 = 0, chk2 = 0;
+    const int ap = g_lvApply.exchange(-1);
+    if (ap >= 0) {
+        const bool solo = s.onlineOk && !s.online;
+        if (solo && s.msOk && s.ms28 && !s.st[2] && s.player) { LvSyncWriteLive(ap, "menu, live in the running fight"); chk1 = t + 300; chk2 = t + 1500; }
+        else Log("Rematch: Level Sync live write dropped (the mission changed before the game thread ran)");
+    }
+    if ((chk1 && t >= chk1) || (chk2 && t >= chk2)) {  // human 2026-12-10 test: does the game keep the flag and consume the refresh byte?
+        const uint64_t d = LvSyncDirtyAddr(); uint8_t db = 0xFF; if (d) Rd(d, db);
+        Log("Rematch: level sync live check +%s: flag %d (menu %d), stat refresh byte %d (0 = the game refreshed)", chk1 && t >= chk1 ? "0.3 s" : "1.5 s", LvSyncRead(), LvSyncWant(), (int)db);
+        if (chk1 && t >= chk1) chk1 = 0; else chk2 = 0;
+    }
     if (!g_lvSyncOwn.load()) return;
     static ULONGLONG nx = 0;
     if (t < nx) return;
@@ -3923,6 +3984,51 @@ void ApInfoToggle(int dir) {
     snprintf(g_msg, sizeof g_msg, "%s", on ? "Arts Proficiency Info ON: right side of the screen shows your AP chain time, longest / total AP time this boss run and the AP level (1-6). Saved."
                                          : "Arts Proficiency Info OFF: no panel. Saved.");
 }
+// human 2026-12-08: Player row 'DPS meter' (Nioh3Training_DpsGet/Set, [DpsMeter] On, default OFF): a panel on the right of the screen with
+// your damage per second from your first to your last hit on an enemy or boss, total damage, hits, biggest / last hit and a rolling 5 s DPS.
+constexpr int kItDps = 0xF4201;
+int DpsGet() { using G = int (*)(); const auto g = (G)TrainingExport("Nioh3Training_DpsGet"); return g ? g() : -1; }
+void DpsToggle(int dir) {
+    using S = int (*)(int);
+    const auto set = (S)TrainingExport("Nioh3Training_DpsSet");
+    const int v = DpsGet();
+    if (!set || v < 0) { snprintf(g_msg, sizeof g_msg, "Needs a Nioh3Training.asi with the DPS meter."); return; }
+    const int on = set(dir > 0 ? 1 : dir < 0 ? 0 : !v);
+    Log("Rematch: menu DPS meter -> %d", on);
+    snprintf(g_msg, sizeof g_msg, "%s", on ? "DPS meter ON: right side of the screen shows your damage per second (first hit to last hit), Ki damage per second, total damage, hits and biggest hit. Saved."
+                                         : "DPS meter OFF: no panel. Saved.");
+}
+// human 2026-12-10: Player row 'DPS timer' (Nioh3Training_DpsTimerGet/Set, [DpsMeter] TimerSec, default Off): a fixed-length DPS test.
+// A / Right: next length, Left: previous (Off, 10, 30, 60, 120 s).
+constexpr int kItDpsTimer = 0xF4203;
+int DpsTimerGet() { using G = int (*)(); const auto g = (G)TrainingExport("Nioh3Training_DpsTimerGet"); return g ? g() : -1; }
+void DpsTimerStep(int dir) {
+    using S = int (*)(int);
+    const auto set = (S)TrainingExport("Nioh3Training_DpsTimerSet");
+    const int v = DpsTimerGet();
+    if (!set || v < 0) { snprintf(g_msg, sizeof g_msg, "Needs a Nioh3Training.asi with the DPS timer."); return; }
+    static const int kLen[] = {0, 10, 30, 60, 120}; constexpr int n = 5;
+    int i = 0; while (i < n && kLen[i] != v) ++i; if (i == n) i = 0;
+    i = dir < 0 ? (i + n - 1) % n : (i + 1) % n;
+    const int s = set(kLen[i]);
+    Log("Rematch: menu DPS timer -> %d s", s);
+    if (s) snprintf(g_msg, sizeof g_msg, "DPS timer %d s: your next hit starts a %d s DPS test; DPS and KDPS then freeze over exactly %d s. Turn the DPS meter on to see it. Saved.", s, s, s);
+    else snprintf(g_msg, sizeof g_msg, "DPS timer OFF: the DPS meter measures from your first hit to your last. Saved.");
+}
+// human 2026-12-10: Player row 'Crouch cancel' (Nioh3Training_CcGet/Set, [CrouchCancel] On, default OFF): a panel that counts the frames from
+// the crouch that cancels a Summoning Seal throw to your next attack.
+constexpr int kItCc = 0xF4202;
+int CcGet() { using G = int (*)(); const auto g = (G)TrainingExport("Nioh3Training_CcGet"); return g ? g() : -1; }
+void CcToggle(int dir) {
+    using S = int (*)(int);
+    const auto set = (S)TrainingExport("Nioh3Training_CcSet");
+    const int v = CcGet();
+    if (!set || v < 0) { snprintf(g_msg, sizeof g_msg, "Needs a Nioh3Training.asi with the crouch cancel trainer."); return; }
+    const int on = set(dir > 0 ? 1 : dir < 0 ? 0 : !v);
+    Log("Rematch: menu Crouch cancel -> %d", on);
+    snprintf(g_msg, sizeof g_msg, "%s", on ? "Crouch cancel ON: throw a Summoning Seal, crouch to cancel it, then attack. The panel shows how many frames from the crouch to the attack (fewer is better). Saved."
+                                         : "Crouch cancel OFF: no panel. Saved.");
+}
 // user #14291: Boss moves = drill rows + one row per move group (move_cats.h); A opens that group's page uMoveCat (its move rows, same
 // per-row controls: A on / off, Right REPEAT, Left stop). B / Back returns to the group list.
 constexpr int uMoveCat = 915, kItMoveCatBase = -70;  // kItMoveCatBase - group (-70 .. -90, #22349 hit groups; -94.. = boss vitals)
@@ -4330,7 +4436,7 @@ void CantDieToggle(int dir) {  // user #14150: dir 0 / > 0 next mode, < 0 previo
     int on = set(want, 1);
     if (want == 2 && on != 2) on = set(dir < 0 ? 1 : 0, 1);  // an older Nioh3Training.asi has no Can't die: skip it
     Log("Rematch: menu Player can't die -> %d", on);
-    snprintf(g_msg, sizeof g_msg, "%s", on == 2 ? "Can't die: hits take HP as normal, but you never die (a lethal hit leaves 1 HP, then refills). Keyboard 9 toggles it. Saved."
+    snprintf(g_msg, sizeof g_msg, "%s", on == 2 ? "Can't die: hits take HP as normal, but you never die (a lethal hit leaves 1 HP, then refills). Shift + 9 toggles it. Saved."
                                       : on ? "Infinite health ON: refill your HP during Training and Boss Matches. Saved."
                                            : "Infinite health OFF: normal damage. Training and arena Boss Matches retry in place after defeat. Saved.");
 }
@@ -4568,6 +4674,9 @@ int ItemsBase(int* out, int cap) {
     if (g_uiPages.page == uPlayer) {  // user #14267: player options (infinite health for now)
         if (TrainingExport("Nioh3Training_SetPlayerCantDie")) add(kItCantDie);
         if (TrainingExport("Nioh3Training_ApInfoSet")) add(kItApInfo);  // human 2026-12-07
+        if (TrainingExport("Nioh3Training_DpsSet")) add(kItDps);  // human 2026-12-08
+        if (TrainingExport("Nioh3Training_DpsTimerSet")) add(kItDpsTimer);  // human 2026-12-10
+        if (TrainingExport("Nioh3Training_CcSet")) add(kItCc);  // human 2026-12-10
         // TASK #137249 (human #137196): each feature with 3+ settings is its own page (sub_pages_menu.h)
         SubAddOpenRow(add, kSubSoulCores);  // human #61869 / #81220 / #129277 / #58117 rows
         SubAddOpenRow(add, kSubStyle);  // human #126804
@@ -4582,6 +4691,7 @@ int ItemsBase(int* out, int cap) {
 #if BR_SOULCORE
     if (g_uiPages.page == uSoulTune) { SctAddPage(add); add(kItBack); return n; }  // human #58117
     if (g_uiPages.page == uScOverlay) { add(kItScOverlay); for (int i = 0; i < kScOvN; ++i) add(kItScOvBase + i); add(kItBack); return n; }  // TASK #137007
+    if (g_uiPages.page == uScEquipList) { ScListAddPage(add); add(kItBack); return n; }  // human #176523
 #endif  // BR_SOULCORE
     if (g_uiPages.page == uBossVitals) { BvAddPage(add); SubAddOpenRow(add, kSubBossKi); add(kItBack); return n; }  // TASK #137249: boss stat rows on their own page  // user #14320: Boss A / B health and Ki
     if (g_uiPages.page == uFightOpts) {  // user #13265: the Boss Rematch boss-fight toggles, also for Training
@@ -5180,6 +5290,9 @@ void UiChange(int dir) {
     if (item == kItAggro) { AggroToggle(dir); return; }  // user #13787
     if (item == kItCantDie) { CantDieToggle(dir); return; }  // user #14150
     if (item == kItApInfo) { ApInfoToggle(dir); return; }  // human 2026-12-07
+    if (item == kItDps) { DpsToggle(dir); return; }  // human 2026-12-08
+    if (item == kItDpsTimer) { DpsTimerStep(dir); return; }  // human 2026-12-10
+    if (item == kItCc) { CcToggle(dir); return; }  // human 2026-12-10
     if (BvChange(item, dir)) return;  // user #14320
     if (SubOpenChange(item, dir)) return;  // TASK #137249
     if (EwChange(item, dir)) return;  // extra-weapons branch
@@ -5462,6 +5575,9 @@ bool UiAct() {
     if (item == kItAggro) { AggroToggle(0); return false; }  // user #13787
     if (item == kItCantDie) { CantDieToggle(0); return false; }  // user #14150
     if (item == kItApInfo) { ApInfoToggle(0); return false; }  // human 2026-12-07
+    if (item == kItDps) { DpsToggle(0); return false; }  // human 2026-12-08
+    if (item == kItDpsTimer) { DpsTimerStep(1); return false; }  // human 2026-12-10
+    if (item == kItCc) { CcToggle(0); return false; }  // human 2026-12-10
     if (BvAct(item)) return false;  // user #14320
     if (SubOpenChange(item, 0)) return false;  // TASK #137249: opens the page
     if (EwChange(item, 0)) return false;  // extra-weapons branch: A = on / off, set the picked weapon
@@ -5716,6 +5832,7 @@ const char* PageTitle(const char* movesTitle) {
 #if BR_SOULCORE
         p == uSoulTune ? "Soul core tuning - LEFT form (live, saved)" :
         p == uScOverlay ? "Soul core overlay look (live, saved)" :
+        p == uScEquipList ? ScListTitle() :
 #endif  // BR_SOULCORE
         p == uMoves || p == uMoveCat ? movesTitle : "Mod menu";
 }
@@ -5728,7 +5845,7 @@ const char* ItemGroup(int item) {
     if (p == uRematch) return item == kItLevelSync ? "Boss Match rules" : IsFightRule(item) ? "Death and loot (Training / Boss Matches)" : item == kItReturnHome ? "Leave" : item >= 0 && item < kItFight ? "Bosses you can fight again" : "More";
     if (p == uGate) return item == kItFightAgain ? "This fight" : item == kItPlayerOpen ? "Player" : IsFightRule(item) || item == kItFightOpts ? "Boss Match rules" : item == kItReturnHome || item == kItLeaveArena ? "Leave" : "Active bosses";
     if (p == uBossVitals) return IsSubOpenItem(item) ? "Boss settings (see each setting for mode)" : BvGroup(item);  // user #14320 / #22389, TASK #137249
-    if (p == uPlayer) return item == kItCantDie ? "Health" : item == kItApInfo ? "Info" : IsSubOpenItem(item) ? "Settings pages (A: open)" : nullptr;  // TASK #137249
+    if (p == uPlayer) return item == kItCantDie ? "Health" : item == kItApInfo ? "Info" : item == kItDps || item == kItDpsTimer ? "DPS" : item == kItCc ? "Training" : IsSubOpenItem(item) ? "Settings pages (A: open)" : nullptr;  // TASK #137249
     if (IsSubPage(p)) return item == kItScoresOpen ? "Your results" : SubPageGroup(p, item);  // TASK #137249
     if (p == uScores || p == uScoreBoss) return ScoresGroup(p, item);  // human 2026-11-26
     if (p == uTools) return IsBossOpenItem(item) ? "Active bosses (Training / Boss Matches)" : item == kItSumAnother ? "Add a boss" : item == kItStanceTimer || item == kItDespawnAll ? "All bosses" : item == kItReturnHome ? "Leave" : nullptr;
@@ -5936,7 +6053,8 @@ int UiFill(UiRow* rows, int cap, char* footer, size_t nf) {
         }
         else if (it[i] == kItLevelSync) {
             const bool on = LvSyncWant() != 0;
-            add(sel ? cWhite : cGray, sel, "%s %-24s %s   A / Left / Right", mk, "Level Sync:", on ? "On" : "Off");
+            const bool pending = NativeGateMission() && LvSyncNeedsLoad();  // this fight was loaded with the other choice
+            add(sel ? cWhite : cGray, sel, "%s %-24s %s%s   A / Left / Right", mk, "Level Sync:", on ? "On" : "Off", pending ? " (not in this fight)" : "");
         }
         else if (it[i] == kItNoFin) {
             using G = int (*)();
@@ -6035,6 +6153,19 @@ int UiFill(UiRow* rows, int cap, char* footer, size_t nf) {
         else if (it[i] == kItApInfo) {  // human 2026-12-07
             const int v = ApInfoGet();
             add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s Arts Proficiency Info: %s   A / Left / Right", mk, v < 0 ? "?" : v ? "ON" : "OFF");
+        }
+        else if (it[i] == kItDps) {  // human 2026-12-08
+            const int v = DpsGet();
+            add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s DPS meter: %s   A / Left / Right", mk, v < 0 ? "?" : v ? "ON" : "OFF");
+        }
+        else if (it[i] == kItDpsTimer) {  // human 2026-12-10
+            const int v = DpsTimerGet();
+            char b[16]; snprintf(b, sizeof b, "%d s", v);
+            add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s DPS timer: %s   A / Left / Right", mk, v < 0 ? "?" : v ? b : "OFF");
+        }
+        else if (it[i] == kItCc) {  // human 2026-12-10
+            const int v = CcGet();
+            add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s Crouch cancel: %s   A / Left / Right", mk, v < 0 ? "?" : v ? "ON" : "OFF");
         }
         else if (it[i] == kItResetPos) add(sel ? cWhite : cGray, sel, "%s Reset boss position   press A", mk);  // user #13787
         else if (it[i] == kItShowTw) {  // user #13786
@@ -6176,9 +6307,15 @@ int UiFill(UiRow* rows, int cap, char* footer, size_t nf) {
         } else if (item == kItAggro) {  // user #13787
             snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON: the boss keeps you as its target and walks up to you, then does the repeating move at you. Works in both stances (Stand still: it walks up when you are out of range (5 m), then drills). Saved.");
         } else if (item == kItCantDie) {  // user #14150
-            snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Training and Boss Matches: ON refills your health. CAN'T DIE: hits take HP but you never die (keyboard 9). OFF allows damage; Training and arena Boss Matches retry in place after defeat. Saved.");
+            snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Training and Boss Matches: ON refills your health. CAN'T DIE: hits take HP but you never die (Shift + 9). OFF allows damage; Training and arena Boss Matches retry in place after defeat. Saved.");
         } else if (item == kItApInfo) {  // human 2026-12-07
             snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON: a panel on the right of the screen shows Arts Proficiency live: the current chain's time, the longest and total AP time this boss run (a death or leaving resets them) and the hidden AP level (1-6). OFF by default. Saved.");
+        } else if (item == kItDps) {  // human 2026-12-08
+            snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON: a panel on the right of the screen shows your DPS (damage per second, your first hit to your last hit on an enemy or boss), KDPS (Ki damage per second), total damage and Ki damage, hits, biggest and last hit, and the last 5 s. A fight ends 15 s after your last hit. OFF by default. Saved.");
+        } else if (item == kItDpsTimer) {  // human 2026-12-10
+            snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "A fixed-length DPS test for the DPS meter: OFF, 10, 30, 60 or 120 s. Your first hit starts the timer; when it runs out, DPS and KDPS freeze over exactly that time. A new test starts on a hit 3 s later. OFF by default. Saved.");
+        } else if (item == kItCc) {  // human 2026-12-10
+            snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON: after you cancel a Summoning Seal throw with a crouch, a panel shows how many frames passed from the crouch to your next attack (fewer is better), with your best, average and last 5. OFF by default. Saved.");
         } else if (item == kItResetPos) {
             snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "A: puts the boss back where it first appeared in this Training session (summoned bosses: where they appeared), facing you.");
         } else if (item == kItRepNow) {  // user #13293

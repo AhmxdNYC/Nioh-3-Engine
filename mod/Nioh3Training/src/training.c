@@ -53,6 +53,38 @@ static uintptr_t B;
 static char g_dir[MAX_PATH];
 static CRITICAL_SECTION g_logcs;
 
+// #184508: Log() used to CreateFile+WriteFile+CloseHandle on the CALLING thread. Game threads log (STYLE ACT/MOVE on every
+// player action), and with a ~100 MB log one NTFS write held the game's logic thread (KIDSTaskScheduler0) 0.55 s = a 654 ms
+// field freeze on Main PC. Now callers only copy the line into a memory queue; LogWriter (own thread) appends it to the
+// file in batches every <=50 ms with the same open/append/close, so an external delete or truncate still works.
+// Log over 64 MB is renamed to Nioh3Training.old.log (one generation). Queue full = line dropped and counted.
+#define LOGQ_CAP (1u << 20)
+#define LOG_ROTATE_BYTES (64ull << 20)
+static char g_logq[LOGQ_CAP], g_logw[LOGQ_CAP];
+static DWORD g_logqn;
+static volatile LONG g_logdrop, g_logthr;
+static HANDLE g_logev;
+static void LogAppendFile(const char* data, DWORD n) {
+    char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\Nioh3Training.log", g_dir);
+    HANDLE h = CreateFileA(p, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, 0, OPEN_ALWAYS, 0, 0);
+    if (h == INVALID_HANDLE_VALUE) return;
+    LARGE_INTEGER sz; int rot = GetFileSizeEx(h, &sz) && (unsigned long long)sz.QuadPart > LOG_ROTATE_BYTES;
+    DWORD w; WriteFile(h, data, n, &w, 0); CloseHandle(h);
+    if (rot) { char o[MAX_PATH]; snprintf(o, sizeof o, "%s\\Nioh3Training.old.log", g_dir); MoveFileExA(p, o, MOVEFILE_REPLACE_EXISTING); }
+}
+static DWORD LogTake(void) {  // caller holds g_logcs
+    DWORD n = g_logqn; memcpy(g_logw, g_logq, n); g_logqn = 0; return n;
+}
+static DWORD WINAPI LogWriter(LPVOID x) {
+    (void)x;
+    for (;;) {
+        WaitForSingleObject(g_logev, 50);
+        EnterCriticalSection(&g_logcs); DWORD n = LogTake(); LeaveCriticalSection(&g_logcs);
+        LONG d = InterlockedExchange(&g_logdrop, 0);
+        if (d) { char m[96]; int k = snprintf(m, sizeof m, "[log] %ld lines dropped (queue full)\n", d); if (n + k <= LOGQ_CAP) { memcpy(g_logw + n, m, k); n += k; } }
+        if (n) LogAppendFile(g_logw, n);
+    }
+}
 static void Log(const char* fmt, ...) {
     char buf[1024];
     SYSTEMTIME t; GetLocalTime(&t);
@@ -60,11 +92,20 @@ static void Log(const char* fmt, ...) {
     va_list a; va_start(a, fmt); n += vsnprintf(buf + n, sizeof buf - n, fmt, a); va_end(a);
     if (n > (int)sizeof buf - 2) n = sizeof buf - 2;
     buf[n++] = '\n';
-    char p[MAX_PATH]; snprintf(p, sizeof p, "%s\\Nioh3Training.log", g_dir);
     EnterCriticalSection(&g_logcs);
-    HANDLE h = CreateFileA(p, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, 0, OPEN_ALWAYS, 0, 0);
-    if (h != INVALID_HANDLE_VALUE) { DWORD w; WriteFile(h, buf, n, &w, 0); CloseHandle(h); }
+    if (!g_logthr) { LogAppendFile(buf, n); LeaveCriticalSection(&g_logcs); return; }  // no writer thread: old synchronous path
+    if (g_logqn + n <= LOGQ_CAP) { memcpy(g_logq + g_logqn, buf, n); g_logqn += n; } else InterlockedIncrement(&g_logdrop);
     LeaveCriticalSection(&g_logcs);
+    if (n > 0 && g_logqn > LOGQ_CAP / 2) SetEvent(g_logev);
+}
+static void LogStart(void) {  // DllMain attach, after g_dir
+    g_logev = CreateEventA(0, FALSE, FALSE, 0);
+    if (g_logev && CreateThread(0, 0, LogWriter, 0, 0, 0)) InterlockedExchange(&g_logthr, 1);
+}
+static void LogFlushAtDetach(void) {  // other threads may be gone mid-lock at process exit: never block
+    if (!g_logthr || !TryEnterCriticalSection(&g_logcs)) return;
+    DWORD n = LogTake(); LeaveCriticalSection(&g_logcs);
+    if (n) LogAppendFile(g_logw, n);
 }
 
 // ---- inline hooks: 12-byte movabs rax / jmp rax at entry (rax is scratch at entry), trampoline = copied bytes + jmp back
@@ -937,6 +978,8 @@ static struct { int active, round, nodeath, beaten, hasStart, bodyGone, lost, pr
 // (1) the player's own recent trail (0.5 s samples, 20 s): a point the player stood on is on the floor and connected to the player; (2) a post-spawn progress check
 // (VerifyTick): a boss that has not closed in after 5 s is deleted and respawned at the next candidate. Candidate order: trail points 4-9 m away, then a fan around the camera
 // front (Distance, 5 m, 8 m; angles 0/+-45/+-90/+-135/180), last the player's own spot offset 1.5 m. Every candidate is logged.
+#include "retry_pose.h"  // GH #158: floor proof for the retry pose (grounded trail samples)
+static int CurWorld(void); static int RpSampleOk(void);
 #define TRAILN 40
 #define MAXCAND 40
 static struct { float p[3]; DWORD t; } g_trail[TRAILN]; static int g_trN, g_trHead; static DWORD g_trLast; static float g_trPrev[3];
@@ -951,6 +994,7 @@ static void TrailTick(void) {
     g_trPrev[0] = pos[0]; g_trPrev[1] = pos[1]; g_trPrev[2] = pos[2];
     g_trail[g_trHead].p[0] = pos[0]; g_trail[g_trHead].p[1] = pos[1]; g_trail[g_trHead].p[2] = pos[2]; g_trail[g_trHead].t = now;
     g_trHead = (g_trHead + 1) % TRAILN; if (g_trN < TRAILN) g_trN++;
+    RpSampleTick(pos, CurWorld(), now, RpSampleOk(), g_tr.hasStart ? g_tr.pp : 0);  // GH #158
 }
 static void AddCand(const char* kind, float x, float y, float z) { if (g_ncand >= MAXCAND) return; g_cand[g_ncand].p[0] = x; g_cand[g_ncand].p[1] = y; g_cand[g_ncand].p[2] = z; snprintf(g_cand[g_ncand].kind, sizeof g_cand[0].kind, "%s", kind); g_ncand++; }
 static void BuildCandidates(const float* pos, float camYaw, float dist) {
@@ -1076,6 +1120,7 @@ static int Warp(float x, float y, float z, float yaw, int full) {
     ((void (*)(uint64_t, const float*, float))(B + Grva(0x1C27010)))(pl, p, yaw);
     uint64_t comp = *(uint64_t*)(pl + 0x3B0), ph = *(uint64_t*)(comp + 0x28); if (!ph) ph = *(uint64_t*)(comp + 0x18);
     ((void (*)(uint64_t))(*(uint64_t*)(*(uint64_t*)ph + 0xD0)))(ph);
+    RpNoteWarp(GetTickCount());  // GH #158 / #128938: no floor proof from the settle window after a warp
     if (!full) return 1;
     uint64_t cm = *(uint64_t*)(B + Grva(0x45B9E40)), c0 = *(uint64_t*)cm, am = *(uint64_t*)(c0 + 0x48);
     memcpy((void*)(am + 0xD0), (void*)(pl + 0x110), 16);
@@ -1748,7 +1793,22 @@ static void PlayerRecoverFull(void) {  // Player::RecoverFull (VM 23AAB04)
 }
 static int NativeFightRecoverPos(float p[4]);
 static volatile LONG g_field_hold; // #89181: open-world teleport is holding the player on the target
+// GH #158: native NoDeath on (PlayerNoDeath / SessionNoDeath) must stop a world kill too, not only Infinite health.
+#define PH_NODEATH_PROTECT() (g_tr_nodeath_now != 0)
+static void TrSafeStart(const char* why);
+#define PH_SAFE_START() TrSafeStart("hazard rescue")
 #include "player_recovery_game.h"
+// GH #158: a grounded trail sample counts only while alive, loaded, not held and not in a native hazard.
+static int RpSampleOk(void) { uint64_t c = 0, m = 0; const uint8_t* gs = GameState(); uint64_t a = PlayerChar();
+    return a && gs && !gs[2] && !g_field_hold && !PlayerNativeHazard(a) && PlayerHp(&c, &m) && c && m; }
+// GH #158: a round-1 pose no grounded sample ever matched (a void: report 158 76403 3557 55897 in world 0x96) is replaced
+// by the newest place the player stood in this world, so a retry cannot warp him back into the fall. Yaw stays.
+static void TrSafeStart(const char* why) {
+    if (!g_tr.hasStart) return;
+    float o[4]; if (RpPick(g_tr.pp, CurWorld(), o) != 2) return;
+    Log("TRAIN %s: round-1 pose %.0f %.0f %.0f has no floor proof (never stood near it); using last grounded pose %.0f %.0f %.0f", why, g_tr.pp[0], g_tr.pp[1], g_tr.pp[2], o[0], o[1], o[2]);
+    g_tr.pp[0] = o[0]; g_tr.pp[1] = o[1]; g_tr.pp[2] = o[2];
+}
 // user #14267 Infinite health ON: HP below max -> set back to max at once. Direct write of the HP field PlayerHp reads ([[actor+0x3A0]+0x58]);
 // if the write does not stick 3 times (the game keeps HP elsewhere), Player::RecoverFull every 250 ms instead (proven: TrainRetry).
 static void PlayerRefill(uint64_t c, uint64_t m) {
@@ -1949,6 +2009,7 @@ static void TrainRetry(const char* why) {
         g_ar.active = 0;
     }
     TrainClear(why); PlayerRecoverFull(); if (TrNoDeath() && !g_tr.nodeath) PlayerSetNoDeath(1);
+    TrSafeStart("retry");
     if (g_tr.hasStart) { int w = PlayerRecoveryWarp(g_tr.pp); Log("TRAIN retry: player back to the round-1 position %.0f %.0f %.0f -> %d", g_tr.pp[0], g_tr.pp[1], g_tr.pp[2], w); }
     g_dead_at = 0; g_dead_id = 0;
     g_tr.round++; g_tr.beaten = 0; g_tr.lost = 0; g_tr.tWin = 0; g_tr.bodyGone = 0; g_tr.tFade = 0; g_tr.tFadeAt = 0; g_tr.tBeat = 0; g_tr.tCmd = GetTickCount(); g_tr.tRespawn = GetTickCount() + g_cfg_tr_respawn;  // bridge 6566: 300 ms after the delete the new boss kept ai+1AA8 = -1 (passive, only jumps)
@@ -1961,6 +2022,7 @@ static void TrainLost(void) {  // AutoRetryOnDeath 0: player beaten -> boss gone
     g_gate_maskUntil = GetTickCount() + 2500; if (!g_gate_maskUntil) g_gate_maskUntil = 1;  // #9909: the put-back lands next to the gate: no unmasked frames while the position settles
     TrainClear("player beaten"); PlayerRecoverFull(); if (TrNoDeath() && !g_tr.nodeath) PlayerSetNoDeath(1);
     g_sp.active = 0; g_vf.active = 0; g_vf.respawnAt = 0;
+    TrSafeStart("lost");
     if (g_tr.hasStart) { int w = PlayerRecoveryWarp(g_tr.pp); Log("TRAIN lost: player back to the round-1 position %.0f %.0f %.0f -> %d", g_tr.pp[0], g_tr.pp[1], g_tr.pp[2], w); }
     g_dead_at = 0; g_dead_id = 0;
     g_tr.beaten = 0; g_tr.tBeat = 0; g_tr.tRespawn = 0; g_tr.tReport = 0; g_tr.tWin = 0; g_tr.bodyGone = 0; g_tr.tFade = 0; g_tr.tFadeAt = 0; g_tr.lost = 1;
@@ -2005,7 +2067,7 @@ static void InfHpTick(void) {
     PlayerHazardRecoverTick();
     if(g_ph_native_death_actor && g_ph_native_death_actor==PlayerChar()) return;
     // Return (TrainStop) clears g_tr / g_ar and the saved toggle was left ON, so the heal must not require a live session.
-    if (!g_cfg_cantdie) return;
+    if (!g_cfg_cantdie) { if (PH_NODEATH_PROTECT()) PhDamageEntryInstall(); return; }  // GH #158: NoDeath world-kill cut
     PhDamageEntryInstall();
     HpDmgHookInstall("Infinite health (#22918)");
     uint64_t c = 0, m = 0;
@@ -3444,7 +3506,7 @@ static int g_cfg_fade_areawait = 500;  // pc 05:29: 1500 left the boss live 2.2 
 static volatile LONG g_fd_want, g_fd_alpha;   // want: overlay target (1 = black); alpha 0..255 as drawn
 static struct { int pend, phase, inside, areaSkip, cross; uint32_t mission; DWORD tPend, tSwap, tStable, tWant, tBase; } g_fd;  // phase 2 = waiting for the world/swap then the settle check
 static HWND g_fd_wnd, g_fd_game;
-static HWND g_sm_wnd; static int g_cfg_sm;  // #126502 style meter overlay window / [StyleMeter] StyleMeter (style_meter_game.h)
+static HWND g_sm_wnd; static int g_cfg_sm; static volatile LONG g_cc_on;  /* human 2026-12-10 crouch cancel trainer (crouch_cancel_game.h): runs the probe pump + player entry */  // #126502 style meter overlay window / [StyleMeter] StyleMeter (style_meter_game.h)
 static DWORD g_fd_tPl;
 static int g_fd_ok;  // overlay available: Nioh3EngineFix.asi export (D3D, drawn in the game's own frame) or the fallback GDI window
 static int (*p_osdFade)(int, int), (*p_osdAlpha)(void);
@@ -5639,6 +5701,62 @@ static uint32_t AlActorChr(uint64_t a, uint64_t ai) {
     __try { if (w && Rd64(w + 0x18, &rec) && rec && *(volatile uint32_t*)rec == h) rc = *(volatile uint32_t*)(rec + 4); } __except (EXCEPTION_EXECUTE_HANDLER) { rc = 0; }
     return BtActorChr(brain, rc, g_ar.chr);
 }
+#include "ai_decision_log.h"  // #177453 / #177454: plan, AI request, chosen attack, timers
+#define AIDEC_SLOTS 16
+static struct { uint64_t actor; AiDecSnap prev; int seen; } g_aidec[AIDEC_SLOTS];
+static int g_aidec_next;
+static volatile LONG g_aidec_lines;
+// Reads the AI controller (algo = [actor+0x3B0]+0x50) and the combo brain (actor+0xB100).
+// Fail closed: a bad pointer logs nothing. Does not write the game.
+static int AiDecRead(uint64_t actor, uint64_t algo, uint64_t ctrl, AiDecSnap* s) {
+    memset(s, 0, sizeof *s);
+    s->plan = s->req = s->attack = s->idx = -1; s->recast = -1.f;
+    if (!algo || (algo & 7) || algo < 0x10000) return 0;
+    __try {
+        s->plan = *(volatile short*)(algo + 0x1426);
+        s->beh = *(volatile int*)(algo + 0x1AA8);
+        s->atk = *(volatile int*)(algo + 0xF9C);
+        s->t1554 = *(volatile float*)(algo + 0x1554);
+        s->t1930 = *(volatile float*)(algo + 0x1930);
+        s->t1938 = *(volatile float*)(algo + 0x1938);
+        s->t1558 = *(volatile float*)(algo + 0x1558);
+        s->t1568 = *(volatile float*)(algo + 0x1568);
+        s->t1db8 = *(volatile float*)(algo + 0x1DB8);
+        s->t192c = *(volatile float*)(algo + 0x192C);
+        if (s->plan >= 0 && s->plan < 256) {
+            int n = *(volatile unsigned char*)(algo + 0x1FF8);
+            uint64_t p = *(volatile uint64_t*)(algo + 0x14F0);
+            if (p && (p & 3) == 0 && s->plan < n) s->recast = *(volatile float*)(p + (uint64_t)s->plan * 4);
+        }
+        if (ctrl > 0x10000) {
+            int req = *(volatile int*)(ctrl + 0x2E4);
+            if (req >= 0 && req <= 0xFFFF) s->req = req;
+            uint64_t b = actor > 0x10000 ? *(volatile uint64_t*)(actor + 0xB100) : 0;
+            if (b > 0x10000 && (b & 7) == 0 && *(volatile unsigned char*)(b + 0xBA) && *(volatile unsigned char*)(b + 0xB8)) {
+                int idx = *(volatile int*)(b + 0xBC);
+                uint64_t recp = *(volatile uint64_t*)(ctrl + 0x260);
+                if (idx >= 0 && idx < 6 && recp > 0x10000 && (recp & 1) == 0) {
+                    unsigned id = *(volatile unsigned short*)(recp + (uint64_t)idx * 2);
+                    if (id && id != 0xFFFF) { s->attack = (int)id; s->idx = idx; }
+                }
+            }
+        }
+        s->ok = 1;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { s->ok = 0; }
+    return s->ok;
+}
+static void AiDecTick(uint64_t actor, uint64_t algo, uint64_t ctrl, uint32_t chr) {
+    AiDecSnap now;
+    if (!AiDecRead(actor, algo, ctrl, &now)) return;
+    int i = 0; for (; i < AIDEC_SLOTS && g_aidec[i].actor != actor; ++i) {}
+    if (i == AIDEC_SLOTS) { i = g_aidec_next; g_aidec_next = (g_aidec_next + 1) % AIDEC_SLOTS; g_aidec[i].actor = actor; g_aidec[i].seen = 0; }
+    const int want = AiDecWant(g_aidec[i].seen ? &g_aidec[i].prev : 0, &now);
+    g_aidec[i].prev = now; g_aidec[i].seen = 1; g_aidec[i].actor = actor;
+    if (!want || InterlockedIncrement(&g_aidec_lines) > 3000) return;
+    char nm[48] = ""; Nioh3Training_BossName(chr, nm, (int)sizeof nm);
+    char line[480]; AiDecFormat(line, sizeof line, nm, chr, &now);
+    Log("%s", line);
+}
 static __attribute__((noinline)) void ActLogTick(void) {
     if (!g_cfg_actlog) return;
     DWORD now = GetTickCount(); if (now - g_al_lastTick < 40) return; g_al_lastTick = now;
@@ -5665,6 +5783,7 @@ static __attribute__((noinline)) void ActLogTick(void) {
             g_alw[s].id = id; g_alw[s].t = now; g_al_dirty = 1;
         }
         g_alw[s].valid = 1; g_alw[s].seen = now;
+        { uint64_t algo = 0; if (!Rd64(ai + 0x50, &algo)) algo = 0; AiDecTick(a, algo, ctrl, chr); }  // #177453 / #177454, not the ACTLOG line above
     }
     if (g_al_dirty && now - g_al_lastDump > 10000) { g_al_lastDump = now; g_al_dirty = 0; AlDump(); }
 }
@@ -6121,6 +6240,7 @@ static __attribute__((noinline)) int PstDmgScale(uint64_t hp, int dmg, uint64_t 
     return r;
 }
 static void FmIfHpLog(uint64_t hp, int raw, int scaled, int applied, uint64_t hit);  // #35391 frame_meter_game.h (IFrameProbe)
+static void DpsHpEvent(uint64_t hp, int raw, uint64_t hit);  // human 2026-12-08 dps_meter_game.h: player hits for the DPS meter (read only)
 static void SmHpEvent(uint64_t hp, int raw, uint64_t hit);  // #126502 style_meter_game.h: count player hits landed / taken (read only)
 static int BvHpDmgFloor(uint64_t hp, int dmg);  // #127382 boss_vitals_game.h: delayed infinite boss health never lets the boss die
 static __attribute__((noinline)) uint64_t NfHpDamage(uint64_t hp, int dmg, uint8_t keep, uint64_t hit) {
@@ -6787,11 +6907,14 @@ static DWORD WINAPI MenuPauseThread(LPVOID p) {
 }
 
 #include "boss_vitals_game.h"  // user #14320/#14323/#14324: per-boss HP / Ki controls (Boss A / B pages)
+#include "repeat_probe_game.h"  // human 2026-12-10 [Debug] RepeatProbe: boss repeat timeline (log only)
 #include "ap_info_game.h"  // human 2026-12-07 Arts Proficiency tracking (always, read-only) + info panel ([ArtsProficiency] Info, default 0)
 #include "practice_stats_game.h"  // user #22389: player infinite Ki, damage multipliers, boss Ki drain
+#include "dps_meter_game.h"  // human 2026-12-08 DPS meter panel ([DpsMeter] On, default 0); after practice_stats_game.h (Ki hook)
 #include "frame_probe_game.h"  // user #22356: FRAMEPROBE log-only boss frame data ([Debug] FrameProbe, default 0)
 #include "frame_meter_game.h"  // Practice frame meter ([Practice] FrameMeter, default 0): drawn from the FRAMEPROBE signals
 #include "style_meter_game.h"  // #126502 style meter ([StyleMeter] StyleMeter, default 0): rank D..SSS from the same pump, any fight
+#include "crouch_cancel_game.h"  // human 2026-12-10 crouch cancel trainer ([CrouchCancel] On, default 0); after style_meter_game.h (g_tmc ids)
 #include "soul_core_swap_game.h"  // human #129277: mod menu Equip core (shrine order on the game thread; nothing runs unless the row asks)
 #include "metadata_actors_game.h"
 #include "autobind_game.h"  // pc2 #23565: automatic boss action-file binding ([Debug] AutoBind, default 1, log only)
@@ -7054,11 +7177,13 @@ static __attribute__((noinline)) uint64_t h_pump(uint64_t c, uint64_t d, uint64_
     __try { SpPruneTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("PRUNE tick exception %08lX", GetExceptionCode()); }  // crash 2026-10-18
     __try { ScwTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SOULCORE swap tick exception %08lX", GetExceptionCode()); InterlockedExchange(&g_scw_req, 0); }  // human #129277
     __try { if (g_ap_info || g_cfg_sm) ApTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("ARTS PROFICIENCY tick exception %08lX - off for this session", GetExceptionCode()); g_ap_ok = 0; }  // human 2026-12-07 (read-only; only while the panel or the style meter is on)
+    __try { if (g_dps_on) DpsTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("DPS METER tick exception %08lX - off for this session", GetExceptionCode()); InterlockedExchange(&g_dps_on, 0); }  // human 2026-12-08 (read-only; only while on)
     __try { EwTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("EXTRA WEAPONS tick exception %08lX - off for this session", GetExceptionCode()); InterlockedExchange(&g_ew_status, -1); }  // 2026-12-04 Extra weapon slots
     __try { SumNoDeathTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SUMNODEATH tick exception %08lX", GetExceptionCode()); }  // user #13197
     __try { StanceTimerTick(); SphTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SUMPASSIVE tick exception %08lX", GetExceptionCode()); for (int k = 0; k < N3T_SLOTS; ++k) g_sph[k].phase = 0; }  // user #13164
     __try { SpawnTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SPAWN tick exception %08lX", GetExceptionCode()); g_sp.active = 0; }
     __try { MvRepTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("REPEAT tick exception %08lX", GetExceptionCode()); }
+    __try { RpTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_cfg_rp = 0; Log("REPPROBE tick exception %08lX - off", GetExceptionCode()); }  // human 2026-12-10
     __try { PlTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_cfg_plog = 0; g_cfg_pclk = 0; Log("PLAYERLOG tick exception %08lX - off", GetExceptionCode()); }  // human #122228
     __try { IhTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("IDLEHOLD tick exception %08lX", GetExceptionCode()); IhStop("exception", 1); }
     __try { DrillTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("DRILL tick exception %08lX", GetExceptionCode()); g_dr_off = 1; DrStop("exception"); }
@@ -7132,12 +7257,15 @@ static DWORD WINAPI Worker(LPVOID x) {
         g_post_trace = GetPrivateProfileIntA("Debug", "PostTrace", 0, ini) ? 1 : 0;  // #106727: research trace, off by default
         g_cfg_ab = GetPrivateProfileIntA("Debug", "AutoBind", 1, ini);
         g_cfg_am = GetPrivateProfileIntA("Debug", "AutoMoves", 1, ini);  // pc2 #23907
+        g_cfg_rp = GetPrivateProfileIntA("Debug", "RepeatProbe", 0, ini) ? 1 : 0; Log("REPPROBE %s ([Debug] RepeatProbe)", g_cfg_rp ? "ON" : "off");  // human 2026-12-10
         g_cfg_fp = GetPrivateProfileIntA("Debug", "FrameProbe", 0, ini); if (g_cfg_fp || g_pst.v[PS_FRAME_METER] || g_pst.v[PS_PLAYER_METER] || g_pst.v[PS_KI_WINDOW]) FpInstall(); else Log("FRAMEPROBE off ([Debug] FrameProbe 0, [Practice] FrameMeter 0, PlayerFrameMeter 0, KiWindow 0)");  // user #22356
         FmLoadIni(ini);  // Practice frame meter
         SmLoadIni(ini);  // #126502 style meter
         BnLoadIni(ini);  // human 2026-12-03 boss HP / Ki numbers
         BhkLoadIni(ini);  // human 2026-12-03 boss action keyboard shortcuts
         EwLoadIni(ini);  // 2026-12-04 Extra weapon slots
+        DpsLoadIni(ini);  // human 2026-12-08 DPS meter
+        CcLoadIni(ini);  // human 2026-12-10 crouch cancel trainer
         ApLoadIni(ini);  // human 2026-12-07 Arts Proficiency Info panel + AP points multiplier
         NkmLoadIni(ini);  // user #23400 negative Ki meter
         FzLoadIni(ini);  // user #22589 Practice freeze keys
@@ -7273,6 +7401,7 @@ static DWORD WINAPI Worker(LPVOID x) {
         EaInstall(GetPrivateProfileIntA("BossAI", "AttackRecoveryPct", 100, ini));  // TASK #153400 lever 4: boss 'may decide' frame row+0xEA x pct/100 (48008D / 4800D4 / 4801CC)
         TmrInstall(GetPrivateProfileIntA("BossAI", "AttackCooldownPct", 100, ini));  // TASK #153194: same knob scales the AI timers algo+0x1098[12] (SetTimer 8DCA20 / SetTimerRandom 35F158), bosses only
         g_cfg_actlog = GetPrivateProfileIntA("Summon", "ActionLog", 1, ini); Log("ActionLog %d (#9508 boss current-action id log + Nioh3Training_actions.tsv)", g_cfg_actlog);
+        if (g_cfg_actlog) Log("AIDEC on with ActionLog (#177453 timers + AI decision, #177454 attack the AI picks): plan, req, attack, timers atk/recast/1554/1930/1938/1558/1568/1DB8/192C. Not the ACTLOG move-start line.");
         g_cfg_kibreak_log = GetPrivateProfileIntA("Summon", "KiBreakLog", 1, ini); Log("KiBreakLog %d (#7290 passive Ki-break / grapple finisher log, read only)", g_cfg_kibreak_log);
         g_cfg_tklog = GetPrivateProfileIntA("Summon", "TokoyamiLog", 1, ini); Log("TokoyamiLog %d (#154562 Dark Realm enter/exit log, read only)", g_cfg_tklog);
         { int ini_ar = GetPrivateProfileIntA("Summon", "AutoRetryOnDeath", GetPrivateProfileIntA("Summon", "InstantRespawn", 1, ini), ini); g_cfg_autoretry = 1; Log("AutoRetryOnDeath 1 (forced, user #13229: player beaten = instant dejavu reset; ini value %d ignored)", ini_ar); }
@@ -7343,9 +7472,12 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID x) {
         B = (uintptr_t)GetModuleHandleA(0);
         GetModuleFileNameA(0, g_dir, sizeof g_dir);
         char* s = strrchr(g_dir, '\\'); if (s) *s = 0;
+        LogStart();  // #184508: file writes off the game threads
         GrInit(B, Log);  // after g_dir: Log() needs the folder (#99090)
         Log("Nioh3Training probe loaded, base %p", (void*)B);
         CreateThread(0, 0, Worker, 0, 0, 0);
+    } else if (reason == DLL_PROCESS_DETACH) {
+        LogFlushAtDetach();
     }
     return TRUE;
 }

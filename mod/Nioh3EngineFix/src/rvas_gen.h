@@ -22,6 +22,7 @@ constexpr Def kDefs[] = {
     {0x403D7, kCode, "44 0F B6 C8 4D 8B C5 48 8B 03 48 85", 0, 0x0, 0, 0, 0, ""},  // dllmain.cpp
     {0x419A8, kCode, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 4C 8B D1 E8", 0, 0x0, 0, 0, 0, ""},  // meshflags.cpp
     {0x419AD, kCode, "48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 4C 8B D1 E8", 0, 0x0, 0, 0, 0, ""},  // meshflags.cpp
+    {0x42050, kCode, "44 8B CA 45 8B D8 33 D2 33 C0 F0 0F", 0, 0x0, 0, 0, 0, ""},  // dllmain.cpp
     {0x46594, kCode, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 07 8B 80 14 06 00 00 C3 E9", 0, 0x0, 0, 0, 0, ""},  // aitimer120.cpp
     {0x48B9C, kCode, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 33 DB 44 8B C2 48 8B C1", 0, 0x0, 0, 0, 0, ""},  // loadonly.cpp
     {0x4BBEC, kCode, "48 89 5C 24 20 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 40 C0 FF FF B8 C0 40 00", 0, 0x0, 0, 0, 0, ""},  // scenemirror.cpp
@@ -94,9 +95,14 @@ constexpr Def kDefs[] = {
     {0x27D0A2, kCode, "E8 ?? ?? ?? ?? 44 8B C0 0F 57 D2 F3 49 0F 2A D0 0F 2E D6 7A 06 75 04 41 0F 28 D0 0F 28 C7 F3 0F 5E C2 F3 0F 5C C8 EB 0A 44 88 B7 6C", 0, 0x0, 0, 0, 0, ""},  // aitimer120.cpp
     {0x27D0E9, kCode, "E8 ?? ?? ?? ?? 44 8B C0 0F 57 D2 F3 49 0F 2A D0 0F 2E D6 7A 06 75 04 41 0F 28 D0 0F 28 C7 F3 0F 5E C2 F3 0F 5C C8 EB 03 0F 57 C9 F3", 0, 0x0, 0, 0, 0, ""},  // aitimer120.cpp
     {0x27D5F7, kCode, "E8 ?? ?? ?? ?? 44 8B C0 0F 57 C9 F3 49 0F 2A C8 0F 2E CE 7A 06 75 04 41 0F 28 C8 0F", 0, 0x0, 0, 0, 0, ""},  // aitimer120.cpp
+    {0x27EB30, kCode, "48 8B D9 4C 8B C8 48 85 C0 74 32 39", 0, 0x0, 0, 0, 0, ""},  // fullrate120.cpp
     {0x27EB8D, kCode, "E8 ?? ?? ?? ?? 84 C0 74 52 E8 ?? ?? ?? ?? 0F 28 F0 8B 83 A4", 0, 0x0, 0, 0, 0, ""},  // aitimer120.cpp
     {0x27EB96, kCode, "E8 ?? ?? ?? ?? 0F 28 F0 8B 83 A4 08", 0, 0x0, 0, 0, 0, ""},  // aitimer120.cpp
+    {0x27EBB9, kCode, "0F 28 C8 49 8B C9 E8 ?? ?? ?? ?? 0F 2F 35 ?? ?? ?? ?? 76 59", 0, 0x0, 0, 0, 0, ""},  // fullrate120.cpp
+    {0x27EBD8, kCode, "0F 28 CE E8 ?? ?? ?? ?? EB 44 85 C0", 0, 0x0, 0, 0, 0, ""},  // fullrate120.cpp
+    {0x27EBE8, kCode, "49 8B 49 50 48 85 C9 74 35 E8 ?? ??", 0, 0x0, 0, 0, 0, ""},  // fullrate120.cpp
     {0x27EC0F, kCode, "E8 ?? ?? ?? ?? 0F 28 C8 49 8B C9 E8 ?? ?? ?? ?? 48 89 BB DC", 0, 0x0, 0, 0, 0, ""},  // aitimer120.cpp
+    {0x27EC14, kCode, "0F 28 C8 49 8B C9 E8 ?? ?? ?? ?? 48 89 BB DC 08 00 00 48 8B", 0, 0x0, 0, 0, 0, ""},  // fullrate120.cpp
     {0x27EC26, kCode, "48 8B 5C 24 40 0F 28 74 24 20 48 83 C4 30 5F C3 CC CC 48 83 EC 28 F3 0F 10 81 E8 08", 0, 0x0, 0, 0, 0, ""},  // aitimer120.cpp
     {0x27EC38, kCode, "48 83 EC 28 F3 0F 10 81 E8 08 00 00", 0, 0x0, 0, 0, 0, ""},  // aitimer120.cpp
     {0x27EC74, kCode, "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 48 85 C0 74 33 80 78 1D 00", 0, 0x0, 0, 0, 0, ""},  // aitimer120.cpp
@@ -121,6 +127,7 @@ constexpr Def kDefs[] = {
     {0x3963A8, kCode, "40 53 48 83 EC 20 80 B9 08 14 00 00 00 48 8B C2 48 8B D9 74 16 48 85 C0 74 0A 33 D2 48 8B C8 E8 ?? ?? ?? ?? C6 83 08 14 00 00 00 83 25 ?? ?? ?? ?? 00 48 83 C4 20 5B C3 48 89 5C 24 08 57 48 83 EC 20 48 8B", 0, 0x0, 0, 0, 0, ""},  // charhelp.cpp
     {0x39B0F7, kCode, "48 8B 0D ?? ?? ?? ?? BA 9D 84 3D EF", 0, 0x0, 0, 0, 0, ""},  // dllmain.cpp
     {0x39EE34, kCode, "48 83 EC 28 48 8B D1 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 09 48 8B 52 08 E8 ?? ?? ?? ?? 48 83 C4 28 C3 CC CC CC 48 83 EC 78 0F 29 74 24", 0, 0x0, 0, 0, 0, ""},  // charhelp.cpp
+    {0x3A291E, kCode, "E8 ?? ?? ?? ?? C7 83 C0 03 00 00 01 00 00 00 4C 8D 9C 24 B0 00 00 00 49 8B 5B 30 49", 0, 0x0, 0, 0, 0, ""},  // bannerguard.cpp
     {0x3AA368, kCode, "8B C1 44 8B C2 48 8B 0D ?? ?? ?? ?? 8B D0 48 81 C1 E0 04 00", 0, 0x0, 0, 0, 0, ""},  // menu.cpp
     {0x3B2528, kCode, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 20 57 41 56 41 57 48 83 EC 30 48 8B F1 44", 0, 0x0, 0, 0, 0, ""},  // tour.cpp
     {0x3B3443, kCode, "E8 ?? ?? ?? ?? 33 DB 84 C0 0F 84 ?? ?? ?? ?? 48 8B 0D ?? ??", 0, 0x0, 0, 0, 0, ""},  // loadstats.cpp
@@ -371,8 +378,8 @@ constexpr Def kDefs[] = {
     {0x47514D0, kGlobal, "48 8B 05 ?? ?? ?? ?? 48 8B 70 08 8B", 0, 0x46AF3, 3, 7, 0, ""},  // tour.cpp, vpad.cpp
     {0x4751848, kGlobal, "48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 84 C0 0F 85 ?? ?? ?? ?? 8A 4F 54 84 C9 0F 85 ??", 0, 0x9022D, 3, 7, 0, ""},  // tour.cpp
     {0x4757470, kGlobal, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 0C 8B 00 83 E8 05 83 F8 01", 0, 0x27EA4C, 3, 7, 0, ""},  // loadstats.cpp, tour.cpp
-    {0x4759910, kGlobal, "48 8B 15 ?? ?? ?? ?? 33 C0 48 85 D2 74 06 8B 82 E0 06 00 00", 0, 0x451A8, 3, 7, 0, ""},  // aitimer120.cpp, groupthink120.cpp, jt.cpp, loadonly.cpp, loadstats.cpp, memstats.cpp, menu
-    {0x475A148, kGlobal, "48 8B 05 ?? ?? ?? ?? 45 33 C0 48 85 C0 74 0F 44 38 40 1E 74", 0, 0x20D260, 3, 7, 0, ""},  // aitimer120.cpp, groupthink120.cpp
+    {0x4759910, kGlobal, "48 8B 15 ?? ?? ?? ?? 33 C0 48 85 D2 74 06 8B 82 E0 06 00 00", 0, 0x451A8, 3, 7, 0, ""},  // aitimer120.cpp, fullrate120.cpp, groupthink120.cpp, jt.cpp, loadonly.cpp, loadstats.cpp, m
+    {0x475A148, kGlobal, "48 8B 05 ?? ?? ?? ?? 45 33 C0 48 85 C0 74 0F 44 38 40 1E 74", 0, 0x20D260, 3, 7, 0, ""},  // aitimer120.cpp, fullrate120.cpp, groupthink120.cpp
     {0x4B50348, kGlobal, "48 8B 05 ?? ?? ?? ?? 49 8B F8 48 8B D9 48 85 C0 74 09 48 8B 88 B0 5D 3F 00 EB 03 48", 0, 0x43984, 3, 7, 0, ""},  // loadmem.cpp
     {0x4B723B4, kNone, "", 0, 0x0, 0, 0, 0, ""},  // readfix.cpp
     {0x4B723B8, kGlobal, "0F 10 0D ?? ?? ?? ?? 0F 28 05 ?? ?? ?? ?? F2 0F 11 4D D0 4C", 0, 0x1192A83, 3, 7, 120, ""},  // readfix.cpp

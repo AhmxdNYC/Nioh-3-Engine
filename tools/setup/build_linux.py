@@ -25,6 +25,9 @@ def main(src, out):
             z.write(ROOT / "tools/updater/updater.py", "updater.py")
             z.write(src, "payload.zip", compress_type=zipfile.ZIP_STORED)
             z.writestr("version.txt", version)
+    # Gate (#187316): run the .pyz from an empty temp folder with no repo on the path.
+    if subprocess.run([sys.executable, "-I", str(ROOT / "tools/setup/smoke_artifacts.py"), str(out)]).returncode:
+        raise SystemExit(f"Built {out.name} fails its clean-folder launch check; do not ship it")
     print(f"Ready: {out} ({version})")
 
 

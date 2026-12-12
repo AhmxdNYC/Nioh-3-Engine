@@ -72,6 +72,8 @@ bool InstallPump(void (*tick)(), const char** why);
 // retarget an E8 call site (kind "call") to fn (same signature); *orig = the callee it had
 bool InstallCallRetarget(const char* site, void* fn, void** orig, const char** why);
 bool InstallCallRetargetAt(uint8_t* p, const char* site, void* fn, void** orig, const char** why);
+// GH #203: the character component's timed-lerp list can hold a non-node. Skip that call and empty the list.
+bool InstallLerpNodeGuard(const char** why);
 #if BR_SOULCORE
 // E8 call site: while *cell != 0 the call returns *cell (one shot: cell cleared, ++*hits) instead of calling the callee
 bool InstallCallKeyOverride(uint8_t* p, const char* site, volatile uint64_t* cell, volatile LONG* hits, const char** why);
@@ -102,6 +104,7 @@ void FormKeySealDesc(uint32_t id);  // #54190: desc[0] at the 65A8A8 entry
 // human #58117: Soul core tuning menu: which 0 SealExitRevealMs, 1 SealExitSmokeFwd, 2 SealExitSmokeSide, 3 SealExitSmokeRepeatMs, 4 FormHideDelayMs,
 // 5 SealSpeed, 6 SealTailSpeed. dir 0 = read, +-1 = one step (live + saved to [Spirit]); *live false = saved only, next launch.
 double SoulTune(int which, int dir, bool* live); // dir2 = shipped-default reset
+int SealBodyOpacityMenu(int dir); // #177762 yokai body. 0 = read, +-1 = 10% step, 2 = 80. Live + [Spirit] SealBodyOpacity.
 void SoulTuneReset();
 void FormCoreReset();
 // human #61869: Player settings 'Soul core transformations' ([Spirit] SoulCoreForms). OFF = the game's own soul cores (no new form, gate

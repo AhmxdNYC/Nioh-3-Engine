@@ -8,7 +8,8 @@ Open-source engine fixes, boss practice add-ons and reverse-engineering research
 
 > **Unofficial fan project.** Not affiliated with, endorsed by or supported by Koei Tecmo or Team Ninja.
 > **No game files are included** in this repository or its downloads (no executable, archives, shaders, dumps or saves).
-> You need your own legal copy of Nioh 3 on Steam. Back up your saves before installing any mod.
+> **We do NOT condone piracy. You MUST own a legal copy of Nioh 3 (Steam) to use this mod.**
+> Back up your saves before installing any mod.
 > What was deliberately left out: [PUBLIC_EXCLUSIONS.md](PUBLIC_EXCLUSIONS.md).
 
 ## Features

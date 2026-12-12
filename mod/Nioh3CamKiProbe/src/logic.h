@@ -2,6 +2,7 @@
 #pragma once
 #include <math.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 inline int Fin(float x) { return x == x && x < 1.0e6f && x > -1.0e6f; }
@@ -100,3 +101,39 @@ inline int ShrineIdFromCode(const uint8_t* b, uint64_t at, uint64_t* mgrGlobal, 
    the game's own camera stays in charge until that screen closes. */
 inline int CamApply(int iniOn, int screenOpen) { return iniOn && !screenOpen; }
 inline float OffWant(float set, int screenOpen) { return screenOpen ? 0.f : set; }
+
+/* #123844: always-on camera history for player reports. No F7 and no memory search (GitHub #98): one record a
+   second from the camera manager (eye +0x40, target +0x50) and the orbit camera the hooks already hold. */
+struct CamRec {
+    uint32_t tick;
+    uint8_t player, orbit, sameCam, released, wallHit, snap, framing, pad;
+    int32_t lock;
+    float eye[3], tgt[3], pos[3];
+    float dist, distSet, fovDeg, wallLen, lockBlend;
+};
+
+/* One readable line, ages counted back from now. y is up. Returns chars written (0 on a bad buffer). */
+inline int CamRecLine(const CamRec* r, uint32_t now, char* out, int cap) {
+    float dx = r->tgt[0] - r->eye[0], dy = r->tgt[1] - r->eye[1], dz = r->tgt[2] - r->eye[2];
+    float horiz = sqrtf(dx * dx + dz * dz);
+    float yaw = (horiz > 1e-3f) ? atan2f(dx, dz) * 57.29578f : 0.f;
+    float pitch = (horiz > 1e-3f || fabsf(dy) > 1e-3f) ? atan2f(dy, horiz) * 57.29578f : 0.f;
+    float ex = r->eye[0] - r->pos[0], ey = r->eye[1] - r->pos[1], ez = r->eye[2] - r->pos[2];
+    float toPlayer = sqrtf(ex * ex + ey * ey + ez * ez);
+    float age = (float)(uint32_t)(now - r->tick) / 1000.f;
+    int n;
+    if (!out || cap < 32) return 0;
+    if (!r->player) {
+        n = snprintf(out, (size_t)cap, "CAM -%.0fs no player (loading, menu or title)%s", age, r->released ? " | released" : "");
+        return n < 0 ? 0 : (n >= cap ? cap - 1 : n);
+    }
+    n = snprintf(out, (size_t)cap,
+        "CAM -%.0fs eye %.0f %.0f %.0f | look yaw %.0f pitch %.0f | to player %.0f | dist %.0f%s | fov %.1f | wall %s %.0f | lock %d %.2f | %s%s%s%s | player %.0f %.0f %.0f",
+        age, r->eye[0], r->eye[1], r->eye[2], yaw, pitch, toPlayer,
+        r->orbit ? r->dist : 0.f, r->distSet > 0.f ? " (mod)" : "", r->orbit ? r->fovDeg : 0.f,
+        r->wallHit ? "hit" : "clear", r->wallLen, r->lock, r->lockBlend,
+        r->orbit ? (r->sameCam ? "orbit cam" : "other cam (cutscene/special)") : "no orbit cam",
+        r->framing ? " framing" : "", r->snap ? " snap" : "", r->released ? " | released" : "",
+        r->pos[0], r->pos[1], r->pos[2]);
+    return n < 0 ? 0 : (n >= cap ? cap - 1 : n);
+}

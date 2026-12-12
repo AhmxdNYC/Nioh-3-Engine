@@ -19,7 +19,7 @@ inline const wchar_t* const kCpuFixMigrateKeys[] = {
     L"IK",  // ships 1; 0 -> 1 in 1e794509
     L"J1",  // ships 1; 0 -> 1 in 1e794509
     L"LK",  // ships 1; 0 -> 1 in 1e794509
-    L"LW",  // ships 1; 0 -> 1 in 1e794509
+    L"LW",  // ships 2; 0 -> 2 in 1e794509
     L"M2",  // ships 1; 0 -> 1 in 1e794509
     L"MA",  // ships 1; 0 -> 1 in 1e794509
     L"MQ",  // ships -1; 0 -> -1 in 306f7382
@@ -41,6 +41,7 @@ inline const wchar_t* const kCpuFixMigrateKeys[] = {
 // Shipped-0 keys left to their own older migration: {key, stamp} (stale_ini_migrate_test checks they stay 0).
 inline const wchar_t* const kOlderMigrationKeys[][2] = {
     {L"AS", L"PerfDefaultV"},
+    {L"AW", L"AWDefaultV"},
     {L"C419", L"PerfDefaultV"},
     {L"DS", L"DSDefaultV"},
     {L"FGOnWine", L"SpinCutDefaultV"},
@@ -50,6 +51,7 @@ inline const wchar_t* const kOlderMigrationKeys[][2] = {
     {L"FileLoadPrio", L"WalkFixDefaultV"},
     {L"KidstsCap", L"WalkFixDefaultV"},
     {L"L1OnWine", L"SpinCutDefaultV"},
+    {L"MW", L"MWDefaultV"},
     {L"PollFix", L"LoadFixDefaultV"},
     {L"R1", L"SpinCutDefaultV"},
     {L"RC", L"LoadFixDefaultV"},

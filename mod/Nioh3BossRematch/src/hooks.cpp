@@ -528,4 +528,137 @@ bool InstallCallRetargetAt(uint8_t* p, const char* site, void* fn, void** orig, 
     return true;
 }
 
+// GH #203. CharacterUpdate (0x27ed9c) calls the timed-lerp walk (0x27e92c) on [chr+0x20].
+// The walk does node = [[obj+0x458]] and calls TimedLerpAdvance(node+0x14). A node that is
+// not 8-byte aligned, or whose 0x28-byte body is unreadable, is the 0x468fc access violation
+// (read of [node+0x20] in free memory). The old mod write that stored floats over +0x450/+0x458
+// is gone; this only runs when the list is already bad. The game then reads [rax+0x1c], so a
+// bad node must not return to that instruction: the return is sent to the walk's epilogue
+// after the sentinel is made empty (next = prev = sentinel).
+static int LerpNodeReadable(uint64_t node) {
+    if (!node || (node & 7)) return 0;
+    __try {
+        volatile uint8_t b = *(volatile uint8_t*)node;
+        volatile uint8_t e = *(volatile uint8_t*)(node + 0x27);
+        (void)b;
+        (void)e;
+        return 1;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 0;
+    }
+}
+static void LerpListClear(uint64_t obj) {
+    uint64_t p = 0;
+    __try {
+        p = *(uint64_t*)(obj + 0x458);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return;
+    }
+    if (!p || (p & 7)) return;
+    // obj+0x450 is an MSVC unordered_map: head +0x458, size +0x460, bucket vector
+    // [+0x468, +0x470) of (lo, hi) node pairs, mask +0x480 (erase 0x65e038 / 0x65e0f8).
+    // Empty it the way the game's own clear does: head links to itself, size 0, every bucket
+    // entry = head (an empty bucket, as at 0x65e110). The dropped nodes are left as they are
+    // (one is not a real node, so it is never freed). Without the bucket reset the next
+    // insert or find into one of those buckets walks the dropped nodes.
+    __try {
+        const uint64_t first = *(uint64_t*)(obj + 0x468);
+        const uint64_t last = *(uint64_t*)(obj + 0x470);
+        *(uint64_t*)p = p;
+        *(uint64_t*)(p + 8) = p;
+        *(uint64_t*)(obj + 0x460) = 0;
+        if (first && !(first & 7) && last >= first && ((last - first) & 15) == 0 && last - first <= (uint64_t(1) << 24)) {
+            for (uint64_t q = first; q < last; q += 8) *(uint64_t*)q = p;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return;
+    }
+    static volatile LONG n = 0;
+    const LONG k = InterlockedIncrement(&n);
+    if (k <= 8)
+        Log("TimedLerp: dropped a bad list node on the character component, list cleared (%ld)", k);
+}
+
+bool InstallLerpNodeGuard(const char** why) {
+    // 0x27e9d2 .. the E8 at 0x27e9fc. One match, and the callee must be TimedLerpAdvance (addss xmm1,[rcx+0xC]).
+    static const uint8_t kPre[] = {
+        0x48, 0x8B, 0x81, 0x58, 0x04, 0x00, 0x00, 0x48, 0x8B, 0x00, 0x48, 0x3B, 0x83, 0x58, 0x04, 0x00, 0x00, 0x75, 0x10,
+        0x0F, 0x28, 0x74, 0x24, 0x30, 0x0F, 0x28, 0x7C, 0x24, 0x20, 0x48, 0x83, 0xC4, 0x40, 0x5B, 0xC3, 0x48, 0x8D, 0x48,
+        0x14, 0x0F, 0x28, 0xCF, 0xE8};
+    static const uint8_t kCallee[] = {0xF3, 0x0F, 0x58, 0x49, 0x0C};
+    if (!g_img.base || g_img.end <= g_img.base + sizeof(kPre) + 4) {
+        if (why) *why = "no game image";
+        return false;
+    }
+    uint8_t* base = (uint8_t*)g_img.base;
+    const size_t n = (size_t)(g_img.end - g_img.base);
+    uint8_t* found = nullptr;
+    int hits = 0;
+    for (size_t i = 0; i + sizeof(kPre) + 4 <= n; ++i) {
+        if (memcmp(base + i, kPre, sizeof(kPre)) != 0) continue;
+        int32_t rel = 0;
+        memcpy(&rel, base + i + sizeof(kPre), 4);
+        uint8_t* tgt = base + i + sizeof(kPre) + 4 + rel;
+        if (tgt < base || tgt + sizeof(kCallee) > base + n || memcmp(tgt, kCallee, sizeof(kCallee)) != 0) continue;
+        found = base + i;
+        ++hits;
+    }
+    if (hits != 1 || !found) {
+        if (why) *why = hits ? "timed-lerp walk matched more than once" : "timed-lerp walk not found";
+        PSkip_Off("BossRematch", "TimedLerp node guard (GH #203)", nullptr);
+        return false;
+    }
+    uint8_t* call = found + (sizeof(kPre) - 1);
+    uint8_t* epilogue = found + 19;
+    int32_t rel = 0;
+    memcpy(&rel, call + 1, 4);
+    const uint64_t orig = (uint64_t)(call + 5 + rel);
+    if (!Thunks() || g_used + 128 > kPage) {
+        if (why) *why = "no thunk room";
+        return false;
+    }
+    uint8_t* t = g_thunks + g_used;
+    uint8_t* w = t;
+    auto put = [&](std::initializer_list<uint8_t> x) {
+        for (uint8_t c : x) *w++ = c;
+    };
+    auto put64 = [&](uint64_t v) {
+        memcpy(w, &v, 8);
+        w += 8;
+    };
+    // Entry rsp%16==8. Two pushes leave rsp%16==8; sub 0x38 leaves rsp%16==0 before the call.
+    // xmm1 is the dt TimedLerpAdvance adds. The probe is a normal call and may clobber it.
+    put({0x50, 0x51, 0x48, 0x83, 0xEC, 0x38, 0xF3, 0x0F, 0x11, 0x4C, 0x24, 0x28, 0x48, 0x89, 0xC1, 0x48, 0xB8});
+    put64((uint64_t)&LerpNodeReadable);
+    put({0xFF, 0xD0, 0xF3, 0x0F, 0x10, 0x4C, 0x24, 0x28, 0x85, 0xC0, 0x74, 0x14});  // jz bad; good cleanup is 20 bytes
+    put({0x48, 0x83, 0xC4, 0x38, 0x59, 0x58, 0xFF, 0x25, 0x00, 0x00, 0x00, 0x00});
+    put64(orig);
+    put({0x48, 0x83, 0xC4, 0x38, 0x59, 0x58, 0x48, 0x89, 0xD9, 0x48, 0xB8});
+    put64((uint64_t)&LerpListClear);
+    put({0x48, 0x83, 0xEC, 0x28, 0xFF, 0xD0, 0x48, 0x83, 0xC4, 0x28, 0x48, 0xB8});
+    put64((uint64_t)epilogue);
+    put({0x48, 0x89, 0x04, 0x24, 0xC3});
+    const size_t bytes = (size_t)(w - t);
+    if (bytes > 120) {
+        if (why) *why = "guard thunk too big";
+        return false;
+    }
+    FlushInstructionCache(GetCurrentProcess(), t, bytes);
+    g_used += (bytes + 15) & ~size_t(15);
+    const intptr_t dd = (intptr_t)t - (intptr_t)(call + 5);
+    if (dd < INT32_MIN || dd > INT32_MAX) {
+        if (why) *why = "thunk out of rel32 range";
+        return false;
+    }
+    uint8_t nb[4];
+    const int32_t r2 = (int32_t)dd;
+    memcpy(nb, &r2, 4);
+    if (!Patch(call + 1, nb, 4)) {
+        if (why) *why = "atomic write failed";
+        return false;
+    }
+    Log("Hook: timed-lerp node guard on +%llX (bad node empties the list)", (unsigned long long)((uintptr_t)call - g_img.base));
+    return true;
+}
+
 }  // namespace addon

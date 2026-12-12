@@ -27,6 +27,9 @@ static void PlayerRecoverFull(void){++recovers;hazard=0;}
 static int PlayerRecoveryWarp(const float* p){++warps;memcpy(actual,p,sizeof actual);return warp_ok;}
 static int NativeFightRecoverPos(float p[4]){(void)p;return 0;}
 static int g_field_hold;
+static int nodeath_on, safe_calls, safe_on;
+#define PH_NODEATH_PROTECT() nodeath_on
+#define PH_SAFE_START() (++safe_calls, safe_on ? (g_tr.pp[1]=33) : 0)
 #define Log(...) ((void)0)
 #include "../src/player_recovery_tick.h"
 static void Reset(void){
@@ -58,5 +61,11 @@ int main(void){
  assert(warps==4 && actual[1]==22 && g_ph_native_death_actor==1 && g_ph_giveup==1 && g_ph_anchor_dead==1);
  PlayerHazardRecoverTick();assert(warps==4);
  gs[2]=1;PlayerHazardRecoverTick();assert(!g_ph_native_death_actor && !g_ph_recovery_attempts);
- puts("player recovery PASS: native point, fallback, bounded attempts, native respawn escape, OFF/loading/dead/stale guards");
+ // GH #158: NoDeath ON with Infinite health OFF also rescues a world kill; round-start fallback goes through the floor check.
+ Reset();nodeath_on=1;g_cfg_cantdie=0;hazard=1;PlayerHazardRecoverTick();assert(warps==1 && recovers==1 && actual[1]==2);
+ Reset();nodeath_on=1;g_cfg_cantdie=0;hazard=1;native_ok=0;g_tr.active=g_tr.hasStart=1;g_tr.pp[1]=22;safe_calls=0;safe_on=1;
+ PlayerHazardRecoverTick();assert(warps==1 && safe_calls==1 && actual[1]==33);
+ Reset();nodeath_on=0;g_cfg_cantdie=0;hazard=1;PlayerHazardRecoverTick();assert(!warps);
+ nodeath_on=0;safe_on=0;
+ puts("player recovery PASS: GH158 NoDeath rescue + safe start; native point, fallback, bounded attempts, native respawn escape, OFF/loading/dead/stale guards");
 }

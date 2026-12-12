@@ -5,6 +5,9 @@
 //   21607A4(ctx, rec); 2183744(ctx, dl=slot, r8=rec); 215F85C(ctx)    (write the slot, rebuild the core list)
 //   if sc != -1: 2182968(ctx, edx=sc, r8b=slot)           (move the shortcut onto the new core; without it the old count shows 0)
 //   34EDF8(0xF53E7B0C, 0); byte [45C6F2F] = 1             (menu sound / HUD shortcut refresh, as Item::SetShortCut)
+//   on success: AutosaveRequest 5B635C, then 1C20634    (shrine confirm 1DAE4BD and menu leave 1DE0E75/1DE0FD0)
+// The slot write is only memory. SaveFileWriteAtomic runs only after SaveRequest, which AutosaveRequest queues.
+// Skipping it is why a picked core is gone on the next launch (human #175389). Not an ini reapply and not our own SAVEDATA write.
 // ctx = [4751530] (read on the game thread). Every address is Grva() (pattern on another build, 0 = off). Nothing runs unless the menu
 // row asks: Nioh3Training_SoulCoreEquip queues one request, the next pump tick runs it.
 #include "soul_core_swap.h"
@@ -322,6 +325,17 @@ static int ScwRunItem(int slot, uint16_t itemId, int* stage) {
     }
     return g_scw_yang_only ? ScwApplyYang(slot, idx, slots, stage) : ScwApplyUsable(slot, idx, slots, stage);
 }
+// Shrine soul-core confirm (1DAE4BD) and the menu leave (1DE0E75, 1DE0FD0) call this pair after the slot write.
+// 5B635C is AutosaveRequest: SaveRequest(saveMgr, 2, 0x31, 1), the only path into the user-save writer.
+// 1C20634 is the call those sites make immediately after. A refused equip does not get here, so a failed pick is not saved.
+static void ScwCommitSave(void) {
+    if (!Grva(0x5B635C)) { Log("SOULCORE swap: game autosave not found on this build; the equipped core stays for this session only"); return; }
+    __try {
+        ((void (*)(void))(B + Grva(0x5B635C)))();
+        if (Grva(0x1C20634)) ((void (*)(void))(B + Grva(0x1C20634)))();
+        Log("SOULCORE swap: asked the game to save the equipped core");
+    } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SOULCORE swap: game autosave fault %08lX", GetExceptionCode()); }
+}
 static void ScwTick(void) {  // game thread (pump)
     if (!g_scw_ids_done) { const DWORD now = GetTickCount(); if (!g_scw_ids_t || now - g_scw_ids_t > 2000) { g_scw_ids_t = now ? now : 1; ScwBuildIds(); } }
     ScnPrefetchTick();  // TASK #148001
@@ -329,7 +343,8 @@ static void ScwTick(void) {  // game thread (pump)
     const int slot = (int)g_scw_slot; const uint32_t idx = (uint32_t)g_scw_idx;
     int stage = 0;
     const int r = g_scw_by_item ? ScwRunItem(slot, (uint16_t)idx, &stage) : ScwRun(slot, idx, &stage);
-    if (r != SCW_DONE) Log("SOULCORE swap: slot %d idx %u not equipped (code %d, stage %d)", slot, idx, r, stage);
+    if (r == SCW_DONE) ScwCommitSave();
+    else Log("SOULCORE swap: slot %d idx %u not equipped (code %d, stage %d)", slot, idx, r, stage);
     InterlockedExchange(&g_scw_result, r);
     InterlockedExchange(&g_scw_req, 0);
     InterlockedIncrement(&g_scw_seq);

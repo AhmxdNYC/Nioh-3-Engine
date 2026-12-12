@@ -1,4 +1,4 @@
-// fullrate120.h - FullRate120 ([General] FullRate120, default 1 since 1.8.75, human #173706; TASK #166345, human #166343).
+// fullrate120.h - FullRate120 ([General] FullRate120, default 0, human #177828; TASK #166345, human #166343).
 // One switch for every timer of the game's 120 fps "half-rate" mode, instead of one patch per timer.
 //
 // Cause (static, v2.02, notes/frame-counted-timers-166345.md): at the 120 fps cap the per-frame dt setup 5AD5F8 calls
@@ -16,6 +16,10 @@
 // by construction. Cost: half-rate characters' AI runs every frame at the 120 cap (CPU; measured in the live A/B).
 // Byte-verified (whole 36-byte function) before the 1-byte write; any mismatch = not installed.
 // Log: "FULLRATE120: installed ..." / "FULLRATE120: off ...".
+// AI cadence (#186675, fullrate120_cadence.h): full rate makes the AI step 60/fps = 0.5 units at 120 fps, which ~15 integer
+// AI counters truncate to 0 (Hino-enma stood in its spawn action, 0 attacks). Above 60 fps each AI character's AI step
+// runs on every 2nd pass with whole 1/60 s units (the stock cadence of every mode); everything else stays full rate.
+// Log: "FULLRATE120: AI cadence installed ..." / "... armed ..." at the first step.
 #pragma once
 #include <cstdint>
 
@@ -23,7 +27,7 @@ namespace fullrate120 {
 
 struct StartInfo {
     void (*log)(const char* fmt, ...) = nullptr;
-    const wchar_t* iniPath = nullptr;  // [General] FullRate120 (default 1 since 1.8.75)
+    const wchar_t* iniPath = nullptr;  // [General] FullRate120 (default 0, human #177828)
     uintptr_t base = 0;                // Nioh3.exe image base
     bool knownBuild = false;           // v2.02 or pattern-resolved
 };
@@ -48,5 +52,7 @@ inline bool Apply(uint8_t* buf) {
 
 void Start(const StartInfo& info);
 bool Installed();
+// True while the AI cadence runs (FullRate120 on, no 120-mode flag, fps > 60): GroupTimer120 treats it as 2-frame steps.
+bool AiCadenceOn();
 
 }  // namespace fullrate120

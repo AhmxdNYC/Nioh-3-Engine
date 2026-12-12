@@ -1263,12 +1263,13 @@ static void SmFeed(double gdt) {
     if (!srWas && g_sr.on) varReset = 2;  // a boss fight started with this tick's hit: the run starts here (before the hit is scored)
     if (varReset && g_sm.varN > 0) { Log("STYLE VARIETY: new run (%s), %d distinct moves, %u milestones so far", varReset == 2 ? "boss fight start" : "death / load", g_sm.varN, g_sm.varBonuses); SmVarietyReset(&g_sm); }
     if (varReset && g_sm.defHas) SmDefReset(&g_sm);  // human 2026-11-28: defensive variety restarts with the run too
+    if (varReset && (g_sm.dispLanded || g_sm.dispStreaks)) { Log("STYLE DISPLACE: new run, x3 streak count reset (%u landed, %u streaks)", g_sm.dispLanded, g_sm.dispStreaks); SmDispRunReset(&g_sm); }  // 2026-12-12: the x3 streak bonus is per run too
     {   // human 2026-12-07: Arts Proficiency (ap_info_game.h): a boss fight start is a new run; the chain multiplier + the card's AP rows
         if (varReset == 2) ApNewRun("boss fight start");
         static int apWas;
         const int ap = ApPctNow();
         if (ap > apWas && ap > 0) {
-            snprintf(g_sm_apLbl, sizeof g_sm_apLbl, "Arts Proficiency %d s! x%.3f", (int)(g_ap.chainMs / 1000.0), 1.0 + ap / 1000.0); g_sm_apNote = 1;
+            snprintf(g_sm_apLbl, sizeof g_sm_apLbl, "Arts Proficiency x%.3f", 1.0 + ap / 1000.0); g_sm_apNote = 1;  // human 2026-12-07: show the multiplier like Variety / Defense Versatility
             static int apl; if (apl++ < 4000) Log("STYLE AP: chain %.1f s -> points x%.3f while it lasts (+%.0f from AP so far)", g_ap.chainMs / 1000.0, 1.0 + ap / 1000.0, g_sm.apPts);
         } else if (ap < apWas) { static int apl2; if (apl2++ < 4000) Log("STYLE AP: chain over -> points x1 (+%.0f from AP so far)", g_sm.apPts); }
         apWas = ap;

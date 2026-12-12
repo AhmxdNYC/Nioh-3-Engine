@@ -52,6 +52,7 @@
 #include "uimirror.h"
 #include "mlprobe.h"
 #include "dsubcount.h"
+#include "fewcores.h"  // #185936 few-cores gate for AX/PD/LW2 (+AW)
 #include "padlat.h"
 #include "tour.h"
 #include "vpad.h"
@@ -66,10 +67,13 @@
 #include "charhelp.h"
 #include "motionguard.h"
 #include "resinfoguard.h"
+#include "bannerguard.h"
+#include "devresetguard.h"
 #include "assertguard.h"
 #include "holdkeygap.h"
 #include "inputlog.h"
 #include "crashreport.h"
+#include "devremoved.h"  // GitHub #215/#216 RS: GetDeviceRemovedReason on a failed display reset
 #include "reportsend.h"
 #include "drawprep.h"
 #include "dswake.h"
@@ -169,7 +173,7 @@
 //   list cut inside SynUploadCbvTable (never leaves a slot on a block of the retired list); CBF ([Patches] CBF = 0, test only,
 //   live Tuning.CBF / CBF_QUEUE / CBMODE bits 32 + 64): CB ring staged in system memory, one batched copy per game submission
 //   into a VRAM ring the CBVs point at (cbvstage.cpp)
-#define MOD_VERSION "1.8.88"
+#define MOD_VERSION "1.8.98"
 
 // ---- symbols shared with caves.asm -----------------------------------------------------------------------------
 extern "C" {
@@ -206,7 +210,7 @@ BOOL WINAPI hookPeek(LPMSG msg, HWND wnd, UINT fmin, UINT fmax, UINT remove);
 int L1Wait(uint64_t now, uint64_t last, uint64_t ticksPerFrame, uint64_t freq);
 void fgWait(int64_t target);
 void caveWakeGate();
-extern uint32_t wk_enable, wk_skipped, wk_kept;
+extern uint32_t wk_enable, wk_skipped, wk_kept, wk_rescued;  // wkgate.asm; wk_rescued = #183411 head re-check keeps
 // experimental CPU-power caves (caves.asm, second half)
 void caveGallop();
 void cavePP();
@@ -270,6 +274,9 @@ void caveJtWakeAll();
 // 1.7.44 PM: SyncInterval writer probes (pmode.asm)
 void caveSiW();
 void caveSiS();
+// GitHub #215/#216 RS: display-reset result probe (pmode.asm)
+void caveRs();
+extern uint64_t rs_target;
 // 1.7.47 MPCS: MPC tail skip (mpcskip.asm)
 void caveMpcsA();
 void caveMpcsB();
@@ -286,7 +293,7 @@ void GfWait(void** fence, uint64_t value);
 // WL: waitable-handle leak fix
 void caveWL();
 extern uint32_t wl_enable;
-extern uint64_t wl_prev, wl_closed, wl_closeHandle;
+extern uint64_t wl_prev, wl_prevSc, wl_closed, wl_dropped, wl_closeHandle;
 extern uint64_t w6_wakeAll, w6_wakes;
 // 1.6.0: TG tick governor (caveLim), WG wake gate (WS2/WS3/WSs), DS, CP, SPF
 extern uint32_t tg_cap;
@@ -319,7 +326,7 @@ void caveGl1B();
 void caveLdWait();
 void caveLdSig();
 extern uint64_t gl1_resA, gl1_endA, gl1_resB, gl1_endB, lw_event, lw_pWait, lw_pSleep, lw_pSet, lw_resSig;
-extern uint32_t lw_waiting, lw_signals;
+extern uint32_t lw_waiting, lw_signals, lw_mode, lw_armed;
 extern uint32_t mq_enable, mq_count, dl_count, dl_enable, pt1_enable, pt1_owner, pt1_claims, pt1_saved;
 extern uint64_t mq_resume, mq_calls, dl_fn, dl_resume, dl_skips;
 extern uint64_t pt1_pAcq, pt1_pRel, pt1_ret, pt1_resB, pt1_resC, pt1_resD, pt1_jeD;
@@ -498,6 +505,51 @@ void Log(const char* fmt, ...) {
     }
 }
 
+// ---- GitHub #215/#216 RS: display-reset result (caveRs, pmode.asm) ----------------------------------------------
+// DisplaySettingsWatcher 1350210 runs DisplayResetRebuildSwapchain 226D140 (FG / resolution / display-mode / HDR / window
+// size change) on the [App]Game thread and ignores its bool: RecreateSwapchainDevice 2EEA690 tears the device down first
+// (stream GfxDevice+3C30.. zeroed, swapchain +4278 released) and a failure after that leaves it so; the next
+// RenderFrameBegin then faults (Nioh3+4A5335 null swapchain, Nioh3+2526D1 null stream). Logged here, on the game thread,
+// before that frame, so the line reaches the log and the crash report. Measurement only.
+namespace {
+struct RsDevState { uintptr_t dev = 0, sc = 0, stream = 0; int fg = -1, vs = -1; };
+RsDevState RsReadState() {
+    RsDevState s;
+    __try {
+        const uint32_t g = Grva(kRvaGfxGlobal), fg = Grva(0x45BB008), vs = Grva(0x45BAF3C);
+        if (g) s.dev = *reinterpret_cast<const volatile uintptr_t*>(g_base + g);
+        if (s.dev) {
+            s.sc = *reinterpret_cast<const volatile uintptr_t*>(s.dev + 0x4278);      // IDXGISwapChain3*
+            s.stream = *reinterpret_cast<const volatile uintptr_t*>(s.dev + 0x3C30);  // command stream base
+        }
+        if (fg) s.fg = *reinterpret_cast<const volatile int*>(g_base + fg);  // FRAME_GENERATION slot
+        if (vs) s.vs = *reinterpret_cast<const volatile int*>(g_base + vs);  // VSYNC slot
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+    return s;
+}
+volatile LONG g_rsCalls = 0, g_rsFails = 0;
+}  // namespace
+
+extern "C" void RsNote(uint32_t result) {
+    const LONG n = InterlockedIncrement(&g_rsCalls);
+    const RsDevState s = RsReadState();
+    if (result & 0xFF) {
+        if (n <= 100)
+            Log("RESET: swapchain recreate result ok (%ld) - swapchain %p, stream %p, FRAME_GENERATION %d, VSYNC %d", n,
+                (void*)s.sc, (void*)s.stream, s.fg, s.vs);
+        return;
+    }
+    const LONG f = InterlockedIncrement(&g_rsFails);
+    if (f > 20) return;
+    char why[512];
+    devremoved::Describe(why, sizeof why);
+    for (size_t k = strlen(why); k && (why[k - 1] == 10 || why[k - 1] == 13); --k) why[k - 1] = 0;  // drop the trailing newline
+    Log("RESET: swapchain recreate result FAIL (%ld, failure %ld) - the game ignores it: device %p left with swapchain %p, "
+        "stream %p (null = torn down; the next frame faults), FRAME_GENERATION %d, VSYNC %d; %s",
+        n, f, (void*)s.dev, (void*)s.sc, (void*)s.stream, s.fg, s.vs, why[0] ? why : "GetDeviceRemovedReason n/a");
+}
+
 std::wstring SelfPathWithExt(const wchar_t* ext) {
     wchar_t p[MAX_PATH * 2] = {};
     DWORD n = GetModuleFileNameW(g_self, p, (DWORD)(sizeof(p) / sizeof(p[0])));
@@ -524,6 +576,29 @@ extern "C" void caveMW();
 extern "C" void caveMWWake();
 extern "C" void MWWait(uint8_t* m) { g_mw.Round(m + 0x5F8); }
 extern "C" void MWComplete(uint8_t* m) { g_mw.Complete(m + 0x5F8); }
+meshletwait::TaskState g_aw;  // #751 KIDS worker-task waits (AsyncSlotJoin 3EB38, WaitReqMap 4A4F1C)
+bool g_awInstallUncertain = false;
+extern "C" void caveAJ();
+extern "C" void caveAR();
+extern "C" void caveAWWake();
+extern "C" uint64_t aw_setbits;
+extern "C" void AWWait(volatile LONG* task) { g_aw.Round(task); }
+extern "C" void AWComplete(volatile LONG* task) { g_aw.Complete(task); }
+// AX (#185491 items 3+4): SubReqLoad join in MeshletRequestJob (SRJ) + MW cold task path (MWC), readers on AW's writer.
+bool g_axInstallUncertain = false;
+volatile LONG g_srjWaits = 0, g_srjIdle = 0;
+extern "C" void caveSRJ();
+extern "C" void caveMWC();
+extern "C" void SRJWait(uint8_t* m, uint32_t n) {
+    if (volatile LONG* p = meshletwait::FirstBusyTask(m, n)) { InterlockedIncrement(&g_srjWaits); g_aw.Round(p); }
+    else InterlockedIncrement(&g_srjIdle);  // none busy: the native round re-checks and exits
+}
+// PD (#185491 item 2): present-queue drain spin 252730 -> PAUSE backoff + SwitchToThread, native re-check decides.
+meshletwait::PresentDrain g_pd;
+bool g_pdInstallUncertain = false;
+extern "C" void cavePDS();
+extern "C" uint64_t pd_resume;
+extern "C" void PdsBackoff(const volatile uint8_t* q) { g_pd.Backoff(q); }
 #include "framewaitpark.h"
 extern "C" void caveFwp();
 extern "C" uint64_t fwp_resume;
@@ -540,6 +615,10 @@ static int g_hvState = 0;  // HV log (#165609): 0 = HV=0 in the ini, 1 = install
 
 struct Config {
     int mw = 0, rd = 0;
+    int aw = 0;  // #751 KIDS worker-task waits (0 stock, 1 wait/wake, 2 = 1 + kick once per round)
+    int ax = 0;  // #185491 AW extras SRJ + MWC (needs AW installed)
+    int pd = 0;  // #185491 present-queue drain spin backoff
+    int fc = 1, fcMaxCpus = 4;  // #185936 FewCoresOnly gate (0 off, 1 AX/PD/LW2, 2 + AW) + FewCores_MaxCpus
     int hv = 1;  // #165354 (report #193): HV sleeps 1 ms per pass of the PlayStation-pad haptic stream loop (stock: spins a core)
     int fwp = 0, fwpSpinUs = 200, fwpSleepUs = 100;  // #101247 frame-wait park (0 stock, 1 park, 2 measure-only)
     int m2s = 0;  // narrow completion-CAS seed loads, startup only; full M2 unchanged
@@ -575,6 +654,8 @@ struct Config {
     // 1.7.44 [Debug] PresentModeLog (pmode.cpp): 1 = present-mode change lines + the PM SyncInterval writer probes (measurement only)
     int skipOds = 0;  // 1.7.45 [Debug] SkipDebugString (notes\game-logic-audit.md 4)
     int pmLog = 1;
+    // GitHub #215/#216 [Debug] ResetLog: log the result of every display reset (swapchain/device recreate); measurement only
+    int rsLog = 1;
     // 1.6.0 (notes\cpu-hotspots-ally.md, notes\worker-jobs-opt.md): all opt-in, 0 = off / not installed
     int wg = 0, wgMaxPending = 1, wgWindowUs = 2000;
     int tg = 0, tgFloor = 30, tgRatioPct = 125;
@@ -673,6 +754,29 @@ Config LoadConfig() {
         if (GetPrivateProfileIntW(L"Tuning", L"FileLoadPrio_Stream", 1, f) == 0) WritePrivateProfileStringW(L"Tuning", L"FileLoadPrio_Stream", L"1", f);
         WritePrivateProfileStringW(L"Patches", L"StreamFixDefaultV", L"1", f);
     }
+    // MW default on (#185131 4C/4T Main PC +82% fps, flat on 4C/8T/6C/12T; regression #185146). Inis up to v1.8.97 shipped
+    // MW = 0 (opt-in experiment); flip that exact 0 once and stamp MWDefaultV = 1; with the marker present a later manual 0 sticks.
+    if (I(L"Patches", L"MWDefaultV", 0) < 1) {
+        if (I(L"Patches", L"MW", 1) == 0) WritePrivateProfileStringW(L"Patches", L"MW", L"1", f);
+        WritePrivateProfileStringW(L"Patches", L"MWDefaultV", L"1", f);
+    }
+    // AW default on (#185253 4C/4T Main PC +69% fps, 6C/12T +11%; regression GO #185330/#185444). Older inis can
+    // hold AW = 0 (pre-v1.8.98 test builds); flip that exact 0 once and stamp AWDefaultV = 1; with the marker present a later manual 0 sticks.
+    if (I(L"Patches", L"AWDefaultV", 0) < 1) {
+        if (I(L"Patches", L"AW", 1) == 0) WritePrivateProfileStringW(L"Patches", L"AW", L"1", f);
+        WritePrivateProfileStringW(L"Patches", L"AWDefaultV", L"1", f);
+    }
+    // Few-core waits default (#185491/#185936, v1.8.98 few-cores variant): AX, PD and LW = 2 ship on, gated by FewCoresOnly = 1 so
+    // they apply only when the game may use at most FewCores_MaxCpus (4) CPUs (4C/4T +13% fps, stalls 55 s -> 12 s; 6+ cores
+    // keep stock AX/PD and LW = 1). Inis up to v1.8.98-final held LW = 1 and no AX/PD/FewCoresOnly (test builds: 0); flip those
+    // exact values once and stamp WaitsDefaultV = 1; with the marker present a later manual value sticks.
+    if (I(L"Patches", L"WaitsDefaultV", 0) < 1) {
+        if (I(L"Patches", L"LW", 2) == 1) WritePrivateProfileStringW(L"Patches", L"LW", L"2", f);
+        if (I(L"Patches", L"AX", 1) == 0) WritePrivateProfileStringW(L"Patches", L"AX", L"1", f);
+        if (I(L"Patches", L"PD", 1) == 0) WritePrivateProfileStringW(L"Patches", L"PD", L"1", f);
+        if (I(L"Patches", L"FewCoresOnly", 1) == 0) WritePrivateProfileStringW(L"Patches", L"FewCoresOnly", L"1", f);
+        WritePrivateProfileStringW(L"Patches", L"WaitsDefaultV", L"1", f);
+    }
     // Handheld World shading default (#150571, human #150565 approved the look on the Ally itself; Ally ABBA #148868 stand
     // 38.7 -> 40.7 fps +5.0 %, move 31.4 -> 32.5 +3.4 %; VRS v3 measured only +1.4 % there, #150481): on a UMA / integrated
     // GPU (APU handhelds) turn World shading on (VrsCeiling 1 + VrsWideExclude 6, the menu's World shading toggle). Same
@@ -723,13 +827,8 @@ Config LoadConfig() {
             g_migrateNote += patchdef::MigrateWrite(L"Patches", L"FgQueue", L"1", f);
         WritePrivateProfileStringW(L"Patches", L"PerfDefaultV", L"2", f);
     }
-    // 1.8.75 (#173987): [General] FullRate120 shipped 0 and now ships 1 (human #173706: real-time timers at the 120 cap; PC2 rounds
-    // #173382 + #173679 same fps/CPU on or off). Step 3: an upgraded ini's explicit shipped 0 flips once; a later manual 0 sticks.
-    if (I(L"Patches", L"PerfDefaultV", 0) < 3) {
-        if (GetPrivateProfileIntW(L"General", L"FullRate120", -99999, f) == 0)
-            g_migrateNote += patchdef::MigrateWrite(L"General", L"FullRate120", L"1", f);
-        WritePrivateProfileStringW(L"Patches", L"PerfDefaultV", L"3", f);
-    }
+    // human #177828: FullRate120 and AiStepReal ship 0. Do not flip an explicit 0 back to 1 (the 1.8.75
+    // PerfDefaultV step 3 did that for FullRate120). A missing key stays missing and reads as 0. A later manual 1 sticks.
     // KidstsCap (#102935, default 1 since v1.8.19): size the job pools for the CPUs the game may actually use. 1 = the process affinity
     // mask at boot, N >= 2 = treat the machine as N CPUs (rigs that set affinity after launch). Only when WorkerCap = 0
     // and the count is below the logical CPU count; becomes WorkerCap = max(6, count) because the engine's own pool base
@@ -795,7 +894,12 @@ Config LoadConfig() {
     c.x1 = I(L"Patches", L"X1", c.x1);
     c.e1 = I(L"Patches", L"E1", c.e1);
     c.rd = I(L"Patches", L"RD", 0); // startup-only paired renderer drain
-    c.mw = I(L"Patches", L"MW", 0);  // explicit opt-in, never Auto
+    c.mw = I(L"Patches", L"MW", 1);  // default on (#185146); 0 = stock, never Auto
+    c.aw = std::clamp(I(L"Patches", L"AW", 1), 0, 2);  // #751 default on (#185444); 0 = stock, never Auto
+    c.ax = std::clamp(I(L"Patches", L"AX", 1), 0, 1);  // #185491; default 1, gated by FewCoresOnly (#185936)
+    c.pd = std::clamp(I(L"Patches", L"PD", 1), 0, 1);  // #185491; default 1, gated by FewCoresOnly (#185936)
+    c.fc = std::clamp(I(L"Patches", L"FewCoresOnly", 1), 0, 2);  // #185936; default 1 (gated waits only on few cores)
+    c.fcMaxCpus = std::clamp(I(L"Tuning", L"FewCores_MaxCpus", 4), 1, 64);
     c.hv = I(L"Patches", L"HV", c.hv) ? 1 : 0;
     c.fwp = I(L"Patches", L"FWP", 0);  // explicit opt-in, never Auto
     c.fwpSpinUs = std::clamp(I(L"Patches", L"FWP_SpinUs", 200), 0, 2000);
@@ -817,6 +921,7 @@ Config LoadConfig() {
     c.gf = A(L"Patches", L"GF", c.gf, 1, 0, "Wine: removes ~0.6 core of fence spin; Windows: +0.38 pct fps, below the keep bar");
     c.wl = I(L"Patches", L"WL", c.wl);
     c.pmLog = std::clamp(I(L"Debug", L"PresentModeLog", c.pmLog), 0, 2);
+    c.rsLog = I(L"Debug", L"ResetLog", c.rsLog);
     c.skipOds = I(L"Debug", L"SkipDebugString", c.skipOds);
     c.gfTimeoutMs = std::clamp(I(L"Tuning", L"GF_TimeoutMs", c.gfTimeoutMs), 1, 1000);
     c.wg = I(L"Patches", L"WG", c.wg);
@@ -845,7 +950,7 @@ Config LoadConfig() {
     c.spr = I(L"Patches", L"SPR", c.spr);
     c.gl1 = I(L"Patches", L"GL1", c.gl1);
     c.lc = I(L"Patches", L"LC", c.lc);
-    c.lw = I(L"Patches", L"LW", c.lw);
+    c.lw = std::clamp(I(L"Patches", L"LW", c.lw), 0, 2);  // 2 = signal once per armed wait (#185491)
     c.wgMaxPending = std::clamp(I(L"Tuning", L"WG_MaxPending", c.wgMaxPending), 1, 8);
     c.wgWindowUs = std::clamp(I(L"Tuning", L"WG_WindowUs", c.wgWindowUs), 100, 100000);
     c.tgFloor = std::clamp(I(L"Tuning", L"TG_Floor", c.tgFloor), 24, 60);
@@ -1037,6 +1142,12 @@ void* TargetFn(gen::Target t) {
         case gen::Target::caveRDWait: return (void*)&caveRDWait;
         case gen::Target::caveRDWake: return (void*)&caveRDWake;
         case gen::Target::caveMWWake: return (void*)&caveMWWake;
+        case gen::Target::caveAJ: return (void*)&caveAJ;
+        case gen::Target::caveAR: return (void*)&caveAR;
+        case gen::Target::caveAWWake: return (void*)&caveAWWake;
+        case gen::Target::caveSRJ: return (void*)&caveSRJ;
+        case gen::Target::caveMWC: return (void*)&caveMWC;
+        case gen::Target::cavePDS: return (void*)&cavePDS;
         case gen::Target::caveFwp: return (void*)&caveFwp;
         case gen::Target::caveHapSleep: return (void*)&caveHapSleep;
         case gen::Target::caveW6: return (void*)&caveW6;
@@ -1089,6 +1200,7 @@ void* TargetFn(gen::Target t) {
         case gen::Target::caveFgp: return (void*)&caveFgp;
         case gen::Target::caveSiW: return (void*)&caveSiW;
         case gen::Target::caveSiS: return (void*)&caveSiS;
+        case gen::Target::caveRs: return (void*)&caveRs;
         case gen::Target::caveMpcsA: return (void*)&caveMpcsA;
         case gen::Target::caveMpcsB: return (void*)&caveMpcsB;
         case gen::Target::caveMpcsC: return (void*)&caveMpcsC;
@@ -1110,7 +1222,7 @@ void* TargetFn(gen::Target t) {
     }
 }
 
-constexpr int kLastTarget = (int)gen::Target::caveFgUiWait;  // MUST be the last enum entry (1.7.2 left caveSPF: SPR trampolines were never written -> jump into zeroed memory); tests/test_patterns.py checks this
+constexpr int kLastTarget = (int)gen::Target::caveRs;  // MUST be the last enum entry (1.7.2 left caveSPF: SPR trampolines were never written -> jump into zeroed memory); tests/test_patterns.py checks this
 static_assert(0x40 + kTrampSize * (kLastTarget + 1) <= kNearSize, "trampolines must fit the near page");
 
 uint8_t* Trampoline(gen::Target t) { return g_near + kTrampOff + kTrampSize * (size_t)t; }
@@ -1549,13 +1661,18 @@ bool BuildRepl(Item& it) {
 bool ApplyBatch(const char* name, std::vector<Item*>& items) {
     if (items.empty()) return true;
     const bool isRD = !strcmp(name, "RD");
-    const bool strictMW = !strcmp(name, "MW") || isRD;
+    const bool isAW = !strcmp(name, "AW");
+    const bool isAX = !strcmp(name, "AX");
+    const bool isPD = !strcmp(name, "PD");  // RIP strictly inside 252746..25274A (the spin's jne/ret) rejects the freeze
+    const bool strictMW = !strcmp(name, "MW") || isRD || isAW || isAX || isPD;
+    bool& installUncertain = isRD ? g_rdInstallUncertain : isAW ? g_awInstallUncertain : isAX ? g_axInstallUncertain
+        : isPD ? g_pdInstallUncertain : g_mwInstallUncertain;
     using NextThreadFn = LONG(NTAPI*)(HANDLE, HANDLE, ACCESS_MASK, ULONG, ULONG, PHANDLE);
     NextThreadFn nextThread = nullptr;
     if (strictMW) {
         HMODULE nt = GetModuleHandleW(L"ntdll.dll");
         nextThread = nt ? reinterpret_cast<NextThreadFn>(GetProcAddress(nt, "NtGetNextThread")) : nullptr;
-        if (!nextThread) { Log("MW: kernel thread census unavailable; stock retained"); return false; }
+        if (!nextThread) { Log("%s: kernel thread census unavailable; stock retained", name); return false; }
     }
     for (Item* it : items)
         if (!BuildRepl(*it)) { Log("%s: cannot encode %s (out of rel32 range?) - group skipped", name, it->s->id); return false; }
@@ -1700,8 +1817,8 @@ bool ApplyBatch(const char* name, std::vector<Item*>& items) {
             });
             written = result == meshletwait::Publication::Applied;
             if(!written && !originalMismatch){++md.rollback;md.stage="PublicationRollback";}
-            (isRD ? g_rdInstallUncertain : g_mwInstallUncertain) = result == meshletwait::Publication::Uncertain;
-            if (isRD ? g_rdInstallUncertain : g_mwInstallUncertain) attempts = 200; // never retry an uncertain write
+            installUncertain = result == meshletwait::Publication::Uncertain;
+            if (installUncertain) attempts = 200; // never retry an uncertain write
         } else if (!clash) {
             for (Item* it : items) {
                 if (it->s->kind == gen::Kind::VPtr)  // vtable slot: one aligned 8-byte store
@@ -1719,10 +1836,10 @@ bool ApplyBatch(const char* name, std::vector<Item*>& items) {
         if (!written) Sleep(1 + attempts % 4);
     }
     for (size_t i = 0; i < items.size(); ++i) { DWORD t; VirtualProtect(items[i]->addr, items[i]->s->len, oldProt[i], &t); }
-    if(strictMW) Log("MW install diagnostics: snapshot=%u open=%u owner=%u suspend=%u context=%u rip=%u census=%u census_api=%u census_unknown=%u census_bound=%u original=%u rollback=%u last=%s tid=%lu error=%lu status=%08lX site=%s rip=%llX",
-        md.snapshot,md.open,md.owner,md.suspend,md.context,md.rip,md.census,md.censusApi,md.censusUnknown,md.censusBound,md.original,md.rollback,md.stage,md.tid,md.error,md.status,md.site,static_cast<unsigned long long>(md.ip));
-    if(strictMW) Log("MW thread lifetime: positively signaled observations=%u last_terminated_tid=%lu (no exit-code-only exclusion)",md.terminated,md.terminatedTid);
-    if (!written) { Log("%s: not installed after %d attempts; %s", name, attempts, g_mwInstallUncertain && strictMW ? "UNRESOLVED rollback/cache flush - do not claim stock" : "no writes retained"); return false; }
+    if(strictMW) Log("%s install diagnostics: snapshot=%u open=%u owner=%u suspend=%u context=%u rip=%u census=%u census_api=%u census_unknown=%u census_bound=%u original=%u rollback=%u last=%s tid=%lu error=%lu status=%08lX site=%s rip=%llX",
+        name,md.snapshot,md.open,md.owner,md.suspend,md.context,md.rip,md.census,md.censusApi,md.censusUnknown,md.censusBound,md.original,md.rollback,md.stage,md.tid,md.error,md.status,md.site,static_cast<unsigned long long>(md.ip));
+    if(strictMW) Log("%s thread lifetime: positively signaled observations=%u last_terminated_tid=%lu (no exit-code-only exclusion)",name,md.terminated,md.terminatedTid);
+    if (!written) { Log("%s: not installed after %d attempts; %s", name, attempts, installUncertain && strictMW ? "UNRESOLVED rollback/cache flush - do not claim stock" : "no writes retained"); return false; }
     // MW readback and any rollback happened before resume, not after publication.
     // Other groups retain their existing behavior.
     if (!strictMW) for (Item* it : items)
@@ -1902,6 +2019,15 @@ DWORD WINAPI Worker(LPVOID) {
     for (size_t p = 0, q; p < g_autoNote.size(); p = q + 1) { q = g_autoNote.find('\n', p); if (q == std::string::npos) q = g_autoNote.size(); Log("%s", g_autoNote.substr(p, q - p).c_str()); }
     for (size_t p = 0, q; p < g_migrateNote.size(); p = q + 1) { q = g_migrateNote.find('\n', p); if (q == std::string::npos) q = g_migrateNote.size(); Log("%s", g_migrateNote.substr(p, q - p).c_str()); }
     if (!cfg.enabled) { Log("disabled in ini ([General] Enabled=0)"); return 0; }
+    if (cfg.fc) {  // #185936: once, before any patch installs (AX/PD/LW/AW are startup-only)
+        DWORD_PTR pm = 0, sm = 0;
+        const int cpus = GetProcessAffinityMask(GetCurrentProcess(), &pm, &sm) ? fewcores::CountBits((unsigned long long)pm) : 64;
+        fewcores::Keys k{cfg.aw, cfg.ax, cfg.pd, cfg.lw};
+        const fewcores::Result r = fewcores::Apply(cfg.fc, cfg.fcMaxCpus, cpus, k);
+        cfg.aw = k.aw; cfg.ax = k.ax; cfg.pd = k.pd; cfg.lw = k.lw;
+        Log("FewCoresOnly = %d: process affinity %d CPUs (cap %d) -> %s | AW %d->%d AX %d->%d PD %d->%d LW %d->%d", cfg.fc, cpus, cfg.fcMaxCpus,
+            r.gated ? "many cores, gated waits stay stock" : "keys apply as set", r.before.aw, k.aw, r.before.ax, k.ax, r.before.pd, k.pd, r.before.lw, k.lw);
+    }
 
     // one instance per process (e.g. both an ASI loader and Nioh3ModLoader present)
     wchar_t mtx[64];
@@ -2152,6 +2278,10 @@ DWORD WINAPI Worker(LPVOID) {
         if (!strcmp(g, "W6") || !strcmp(g, "W6W")) return cfg.w6 != 0;
         if (!strcmp(g, "RD")) return cfg.rd != 0;
         if (!strcmp(g, "MW")) return cfg.mw != 0;
+        if (!strcmp(g, "AW")) return cfg.aw != 0;
+        if (!strcmp(g, "AWK")) return cfg.aw == 2;
+        if (!strcmp(g, "AX")) return cfg.ax != 0 && cfg.aw != 0;
+        if (!strcmp(g, "PD")) return cfg.pd != 0;
         if (!strcmp(g, "FWP")) return cfg.fwp != 0;
         if (!strcmp(g, "HV")) return cfg.hv != 0;
         if (!strcmp(g, "S1")) return cfg.s1 != 0;
@@ -2165,6 +2295,7 @@ DWORD WINAPI Worker(LPVOID) {
         if (!strcmp(g, "GF")) return cfg.gf != 0;
         if (!strcmp(g, "WL")) return cfg.wl != 0;
         if (!strcmp(g, "PM")) return cfg.pmLog != 0;
+        if (!strcmp(g, "RS")) return cfg.rsLog != 0;
         if (!strcmp(g, "DS")) return cfg.ds != 0;
         if (!strcmp(g, "LK")) return cfg.lk != 0;
         if (!strcmp(g, "MA")) return cfg.ma != 0;
@@ -2474,6 +2605,63 @@ DWORD WINAPI Worker(LPVOID) {
         Log("MW: %s (paired meshlet completion wait/wake; startup-only; no job work skipped)",
             installed ? "ON" : g_mwInstallUncertain ? "UNRESOLVED publication; keep paired helpers valid" : "skipped, stock retained");
     }
+    // AW (#751): both KIDS task readers + the worker completion writer are ONE atomic group (a reader without the
+    // writer would sleep out the 1 ms timeout every round). AW=2 adds AWK (kick once per 256-poll round instead of a
+    // SetEvent on every poll), only on top of an installed AW.
+    bool awOn = false;
+    if (cfg.aw) {
+        HMODULE kb = GetModuleHandleW(L"kernelbase.dll");
+        auto wait = kb ? reinterpret_cast<meshletwait::WaitFn>(GetProcAddress(kb, "WaitOnAddress")) : nullptr;
+        auto wake = kb ? reinterpret_cast<meshletwait::WakeFn>(GetProcAddress(kb, "WakeByAddressAll")) : nullptr;
+        const bool installed = expGroup("AW", wait && wake, [&]() {
+            Item* w = findItem("AWW");
+            if (!w || !w->addr) return false;
+            const uintptr_t setbits = calleeOf(w->addr);
+            if (setbits != (uintptr_t)(g_base + Grva(0x42050))) { Log("AW: completion callee differs from 42050 - stock retained"); return false; }
+            aw_setbits = (uint64_t)setbits;
+            g_aw.wait = wait; g_aw.wake = wake; g_aw.enabled = true;
+            return true;
+        });
+        if (!installed && !g_awInstallUncertain) g_aw.enabled = false;
+        awOn = installed;
+        Log("AW: %s (paired KIDS task wait/wake: LLCulling join 3EB38 + ReqMap 4A4F1C; startup-only; no work skipped)",
+            installed ? "ON" : g_awInstallUncertain ? "UNRESOLVED publication; keep paired helpers valid" : "skipped, stock retained");
+        if (cfg.aw == 2) {
+            const bool kick = installed && expGroup("AWK", true, nullptr);
+            Log("AWK: %s (task kick once per 256-poll round instead of every poll)", kick ? "ON" : "skipped, stock kicks retained");
+        }
+    }
+    // AX (#185491 items 3+4): two more readers of AW's KIDS task wait (SubReqLoad join 4A2D0 cold 19285F8, MW cold task
+    // path 1927A17). They rely on AW's writer (AWW wakes every task completion), so they install only on top of an
+    // installed AW; one strict atomic group like AW.
+    if (cfg.ax) {
+        if (!awOn) Log("AX: skipped (needs AW = 1 or 2 installed), stock retained");
+        else {
+            const bool installed = expGroup("AX", true, nullptr);
+            Log("AX: %s (AW extras: SubReqLoad join 4A2D0 + MW task path 3FD10 wait on the KIDS task; startup-only; no work skipped)",
+                installed ? "ON" : g_axInstallUncertain ? "UNRESOLVED publication; keep paired helpers valid" : "skipped, stock retained");
+        }
+    }
+    // PD (#185491 item 2): present-queue drain leaf 252730 spins on push != pop with no pause. Backoff only (PAUSE x64,
+    // then SwitchToThread); the native re-check at 252732 still decides. Strict group: the Game thread may be spinning
+    // inside the 5-byte site at install, so the frozen RIP check rejects 252747..25274A.
+    if (cfg.pd) {
+        HMODULE k32 = GetModuleHandleW(L"kernel32.dll");
+        auto yield = k32 ? reinterpret_cast<meshletwait::PresentDrain::YieldFn>(GetProcAddress(k32, "SwitchToThread")) : nullptr;
+        const bool installed = expGroup("PD", yield != nullptr, [&]() {
+            Item* it = findItem("PDS");
+            if (!it || !it->addr) return false;
+            const uint8_t* head = it->addr - 0x14;  // 252732: mov eax,[rcx+30h]; cmp [rcx+2Ch],eax (deps checked)
+            static const uint8_t kHead[] = {0x8B, 0x41, 0x30, 0x39, 0x41, 0x2C};
+            if (memcmp(head, kHead, sizeof(kHead))) { Log("PD: loop head differs from 252732 - stock retained"); return false; }
+            pd_resume = (uint64_t)(uintptr_t)head;
+            g_pd.yield = yield; g_pd.enabled = true;
+            return true;
+        });
+        if (!installed && !g_pdInstallUncertain) g_pd.enabled = false;
+        Log("PD: %s (present-queue drain spin 252730: PAUSE x64 then SwitchToThread; native re-check decides; startup-only)",
+            installed ? "ON" : g_pdInstallUncertain ? "UNRESOLVED publication; keep helpers valid" : "skipped, stock retained");
+    }
     // HV (#165354, report #193): the PlayStation-pad haptic stream loop of [App]AdvancedVibrationThread (0x2975210) has no
     // wait; HV sleeps 1 ms per pass. Single site on that thread only; the buffers hold far more than 1 ms of audio.
     if (cfg.hv) {
@@ -2725,10 +2913,14 @@ DWORD WINAPI Worker(LPVOID) {
             lw_pSleep = (uint64_t)(uintptr_t)ps;
             lw_pSet = (uint64_t)(uintptr_t)pe;
             lw_resSig = (uint64_t)(uintptr_t)(findItem("LWs")->addr + 8);  // 1343D3D
+            lw_mode = (uint32_t)cfg.lw;  // 2 = signal once per armed wait (#185491 item 1); 1 = every completion while waiting
             return true;
         })) {
         g_lwOn = true;
-        Log("LW: loader managers wait on an event (1 ms timeout) instead of Sleep(1); ResourceStepJob completion signals it");
+        if (cfg.lw == 2)
+            Log("LW: loader managers wait on an event (1 ms timeout) instead of Sleep(1); ResourceStepJob completion signals it once per armed wait (LW = 2, signal-once)");
+        else
+            Log("LW: loader managers wait on an event (1 ms timeout) instead of Sleep(1); ResourceStepJob completion signals it");
     }
     // SPR (notes\stutter.md): count/time runtime graphics-PSO creates and upload-heap fallbacks. Measurement only.
     static bool s_sprDone = false;
@@ -3311,6 +3503,22 @@ DWORD WINAPI Worker(LPVOID) {
     // ---- 1.7.44 PM: who writes the engine's Present SyncInterval (GfxDevice+424Ch). Measurement only: the two caves do the
     // original store and record it; pmode.cpp reports it with the present-mode change lines (notes\vrr-present.md).
     pmode::SetWriterProbes(expGroup("PM", cfg.pmLog != 0, nullptr));
+    // ---- GitHub #215/#216 RS: the display-settings watcher ignores DisplayResetRebuildSwapchain's result, so a failed
+    // swapchain/device recreate leaves the device torn down and the next RenderFrameBegin faults. caveRs calls the original
+    // unchanged and logs the result (RsNote). Measurement only: no frame gate, no retry.
+    if (expGroup("RS", cfg.rsLog != 0, [&]() {
+            Item* it = findItem("RS1");
+            if (!it || !it->addr) return false;
+            const uintptr_t t = calleeOf(it->addr);
+            if (t != (uintptr_t)(g_base + it->s->expectRva)) {
+                Log("RS: reset call target differs from 226D140 - not installed");
+                PSkip_Off("EngineFix", "RS reset log", "RS");
+                return false;
+            }
+            rs_target = t;
+            return true;
+        }))
+        Log("RS: display reset result log installed (DisplaySettingsWatcher -> 226D140; grep RESET)");
 
     static bool s_tgAvail = false;
     s_tgAvail = vrrDone;
@@ -3524,8 +3732,10 @@ DWORD WINAPI Worker(LPVOID) {
                 if (s_wlDone && sec % 30 == 0) {
                     static uint64_t pC = 0;
                     const uint64_t cl = wl_closed;
-                    Log("stats/s WL: waitable handles closed %llu (total %llu, switch %s; 0 = no waitable swapchain, e.g. Proton)",
-                        (unsigned long long)((cl - pC) / 30), (unsigned long long)cl, wl_enable ? "ON" : "off");
+                    Log("stats/s WL: waitable handles closed %llu (total %llu, switch %s; 0 = no waitable swapchain, e.g. Proton); "
+                        "dropped unclosed on a swapchain change %llu",
+                        (unsigned long long)((cl - pC) / 30), (unsigned long long)cl, wl_enable ? "ON" : "off",
+                        (unsigned long long)wl_dropped);
                     pC = cl;
                 }
                 if (s_gfDone && sec % 30 == 0) {
@@ -3583,6 +3793,12 @@ DWORD WINAPI Worker(LPVOID) {
                     g_rd.rounds,g_rd.timeouts,g_rd.wakes,g_rd.errors,g_rd.failed);
                 if (g_mw.enabled) Log("MW totals: wait rounds %ld timeouts %ld wakes %ld errors %ld",
                     g_mw.rounds, g_mw.timeouts, g_mw.wakes, g_mw.errors);
+                if (g_aw.enabled) Log("AW totals: wait rounds %ld timeouts %ld wakes %ld errors %ld",
+                    g_aw.rounds, g_aw.timeouts, g_aw.wakes, g_aw.errors);
+                if (g_srjWaits || g_srjIdle) Log("AX totals: SRJ waits %ld none-busy %ld", g_srjWaits, g_srjIdle);
+                if (g_pd.enabled) Log("PD totals: backoff rounds %ld done-in-spin %ld yields %ld",
+                    g_pd.rounds, g_pd.quick, g_pd.yields);
+                if (g_lwOn && lw_mode == 2) Log("LW totals: signals %u (signal-once)", lw_signals);
                 if (g_fgcOn) {
                     static uint32_t s_pSrc = 0, s_pHits = 0;
                     const uint32_t src = fgc_src, hits = fgp_hits;
@@ -3594,9 +3810,13 @@ DWORD WINAPI Worker(LPVOID) {
                     s_pHits = hits;
                 }
                 Snap n = take();
-                Log("stats/s: W3 waits %ld (%s), L1 timer sleeps %ld, F1 timer sleeps %ld, WK wakes kept %u / skipped %u",
+                static uint32_t s_pRescued = 0;  // #183411: lost wakes the list-head re-check kept (count per 30 s, not /s)
+                const uint32_t rescued = wk_rescued;
+                Log("stats/s: W3 waits %ld (%s), L1 timer sleeps %ld, F1 timer sleeps %ld, WK wakes kept %u / skipped %u "
+                    "(head re-check kept %u in 30 s)",
                     (n.w3 - p.w3) / 30, g_w3UseSleep ? "Sleep" : "MsgWait", (n.l1 - p.l1) / 30, (n.fg - p.fg) / 30,
-                    (n.kk - p.kk) / 30, (n.ks - p.ks) / 30);
+                    (n.kk - p.kk) / 30, (n.ks - p.ks) / 30, rescued - s_pRescued);
+                s_pRescued = rescued;
                 const LONG w6n = n.w6w - p.w6w;
                 const double w6us = w6n > 0 ? (double)(n.w6t - p.w6t) * 1e6 / (double)f.QuadPart / w6n : 0.0;
                 const uint64_t fh = n.fh - p.fh, fm = n.fm - p.fm;
@@ -4093,7 +4313,7 @@ DWORD WINAPI Worker(LPVOID) {
             ati.knownBuild = known;
             aitimer120::Start(ati);
         }
-        {  // FullRate120 (fullrate120.cpp, [General] FullRate120, default 1 since 1.8.75): the 120 fps cap uses the game's full-rate frame
+        {  // FullRate120 (fullrate120.cpp, [General] FullRate120, default 0, human #177828): the 120 fps cap uses the game's full-rate frame
            // mode flags, so no character runs its update every 2nd frame and every half-rate timer counts real time (#166345)
             fullrate120::StartInfo fri;
             fri.log = &Log;
@@ -4138,6 +4358,24 @@ DWORD WINAPI Worker(LPVOID) {
             rii.knownBuild = known;
             resinfoguard::Start(rii);
         }
+        {  // BannerGuard (bannerguard.cpp, [General] BannerGuard = 1): an area-name banner closed by a pause while it starts
+           // (key reset to id 0) skips its text instead of reading a missing area record (GitHub #213; game-side)
+            bannerguard::StartInfo bgi;
+            bgi.log = &Log;
+            bgi.iniPath = iniPath.c_str();
+            bgi.base = reinterpret_cast<uintptr_t>(g_base);
+            bgi.knownBuild = known;
+            bannerguard::Start(bgi);
+        }
+        {  // DeviceResetGuard (devresetguard.cpp, [General] DeviceResetGuard = 1): a display reset that fails after a VSync /
+           // Frame Generation change is retried by the game's own watcher while frames are held (GitHub #215 / #216)
+            devresetguard::StartInfo dri;
+            dri.log = &Log;
+            dri.iniPath = iniPath.c_str();
+            dri.base = reinterpret_cast<uintptr_t>(g_base);
+            dri.knownBuild = known;
+            devresetguard::Start(dri);
+        }
         {  // AssertGuard (assertguard.cpp, [General] AssertGuard = 1): a game assert logs its message and continues past the
            // game's leftover debug break instead of closing (GitHub #153; the call sites' own recovery code runs)
             assertguard::StartInfo agi;
@@ -4156,6 +4394,7 @@ DWORD WINAPI Worker(LPVOID) {
             hki.knownBuild = known;
             hki.setState = &crashreport::SetState;  // GH #154 last held presses in the report
             hki.lastRelease = &inputlog::LastRelease;  // GH #154 player presses vs AI
+            hki.anyDown = &inputlog::AnyDown;  // human 2026-12-08: no stall time while no key / button is down (native PS pad)
             holdkeygap::Start(hki);
         }
         {  // 1.7.48 SkipBootNotice (bootnotice.cpp, [Debug] SkipBootNotice = -1: on only when Tour or VirtualPad is on):

@@ -20,9 +20,12 @@ static int allow_native_death;
 static int PhCanBlock(uint64_t a) { (void)a; return !allow_native_death; }
 static int hazard_notes;
 static void PhNoteHazard(uint64_t a) { (void)a; ++hazard_notes; }
+static int hazard_flag, nodeath_on;
+static int PlayerNativeHazard(uint64_t a) { (void)a; return hazard_flag; }
 #include "../src/player_hp.h"
 static int cover_protection;
 #define PH_EXTRA_PROTECTION() cover_protection
+#define PH_NODEATH_PROTECT() nodeath_on
 #include "../src/player_hp_entry.h"
 static int last_damage, calls; static uint8_t last_keep,last_p4;
 static uint64_t Native(uint64_t hp,int damage,uint8_t keep,uint8_t p4) {
@@ -76,10 +79,21 @@ int main(void) {
     entry(hp,50,0,0); assert(*(uint64_t*)(state+0x58)==1050); // old actor unprotected after load
     entry(stats+0x38,5000,0,0); assert(*(uint64_t*)(enemy+0x58)==2000);
     allow_native_death=1;entry(stats+0x38,5000,0,0);assert(*(uint64_t*)(enemy+0x58)==0 && last_damage==5000);
+    // GH #158: NoDeath ON, Infinite health OFF. World kill (hazard flag) = cut to 0 + noted; other lethal = floor 1; non-lethal untouched.
+    allow_native_death=0; stats=(uint64_t)state; hp=stats+0x38; g_cfg_cantdie=0; cover_protection=0; nodeath_on=1;
+    Reset(state,2658); hazard_flag=1; { int n0=hazard_notes;
+    entry(hp,9999,0,0); assert(*(uint64_t*)(state+0x58)==2658 && *(uint32_t*)(state+0x48)==0 && last_damage==0 && hazard_notes==n0+1); }
+    hazard_flag=0; entry(hp,9999,0,0); assert(*(uint64_t*)(state+0x58)==1 && *(uint32_t*)(state+0x48)==0 && last_damage==2657);
+    entry(hp,50,0,0); assert(*(uint64_t*)(state+0x58)==1 && last_damage==0); // at the floor: stays 1, TrainTick sees 'beaten'
+    Reset(state,2658); entry(hp,100,0,0); assert(*(uint64_t*)(state+0x58)==2558 && last_damage==100); // combat damage unchanged
+    entry((uint64_t)enemy+0x38,70000,0,0); assert(last_damage==70000); // boss not covered
+    nodeath_on=0; Reset(state,2658); hazard_flag=1; entry(hp,9999,0,0); assert(*(uint64_t*)(state+0x58)==0); // NoDeath OFF = native
+    assert(PhNoDeathDamage(0,0,50)==50 && PhNoDeathDamage(1,10,-5)==-5 && PhNoDeathDamage(0,10,9)==9 && PhNoDeathDamage(0,10,10)==9);
+    hazard_flag=0;
     VirtualFree((void*)g_ph_damage_original,0,MEM_RELEASE); g_ph_damage_original=0;
     memset(site,0xCC,17); g_ph_entry_state=0;
     assert(!PhDamageEntryInstall() && g_ph_entry_state==-1 && site[0]==0xCC);
     VirtualFree(site,0,MEM_RELEASE);
-    puts("PASS: actual common-entry hook/trampoline; 4 bypass lethal events prevented before death flag; OFF, real boss kill, heals, flags/results, unreadable/replaced player, mismatch and no resurrection");
+    puts("PASS: GH158 NoDeath world-kill cut + lethal floor; actual common-entry hook/trampoline; 4 bypass lethal events prevented before death flag; OFF, real boss kill, heals, flags/results, unreadable/replaced player, mismatch and no resurrection");
     return 0;
 }

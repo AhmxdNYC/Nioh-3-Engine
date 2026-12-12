@@ -6,7 +6,11 @@ keep the user's 0. Keys an older one-time migration already flips (an `if (I(L"P
 block in src that writes the [Patches] key) are left to that block: its stamp promises a later manual 0 sticks (#155817).
 No hand list (#87625). For each key the comment names the commit where it went 0 -> nonzero (the last such change; no
 release tag, so --check is the same on a tagless clone and after a release). Writes src/cpufix_flip_keys.h; --check fails
-when the committed header is stale (skipped with a note when git history is unavailable, e.g. a source export)."""
+when the committed header is stale (skipped with a note when git history is unavailable, e.g. a source export).
+The committed header is also an input: 'once shipped as 0' never stops being true, so every key it already lists is kept
+(with its recorded commit) even when this clone's history is shorter. A release tree built on the public repo carries
+only the public history of the ini (18 revisions, not the private 230), and regenerating there dropped 31 migrate keys
+(v1.8.98 RC, TASK #187501)."""
 from pathlib import Path
 import configparser, re, subprocess, sys
 
@@ -55,9 +59,30 @@ def older_migrations():
                 depth += {'{': 1, '}': -1}.get(t[i], 0)
                 i += 1
             for w in PATCH_WRITE.finditer(t, m.end(), i):
-                if w.group(1) != stamp:
-                    found.setdefault(w.group(1).lower(), (w.group(1), stamp))
+                if w.group(1) == stamp:
+                    continue
+                # a write guarded by `KEY ... == N` with N != 0 changes another value, not a stale 0: WaitsDefaultV moves
+                # LW 1 -> 2 only, so an old shipped LW = 0 still needs the CpuFix flip (TASK #187501)
+                line = t[t.rfind('\n', 0, w.start()) + 1:w.start()]
+                g = re.search(r'L"' + w.group(1) + r'"[^)]*\)\s*==\s*(-?\d+)', line)
+                if g and int(g.group(1)) != 0:
+                    continue
+                found.setdefault(w.group(1).lower(), (w.group(1), stamp))
     return found
+
+
+MIGRATE_ROW = re.compile(r'^\s*L"(\w+)",\s*//\s*ships\s+\S+;\s*0\s*->\s*\S+\s+in\s+(\S+)\s*$', re.M)
+OLDER_ROW = re.compile(r'^\s*\{L"(\w+)",\s*L"\w+"\},\s*$', re.M)
+
+
+def recorded():
+    """lower key -> recorded flip commit ('' for keys left to an older migration) from the committed header."""
+    if not out.exists():
+        return {}
+    t = out.read_text(encoding='utf-8', errors='replace')
+    rec = {m.group(1).lower(): '' for m in OLDER_ROW.finditer(t)}
+    rec.update({m.group(1).lower(): m.group(2) for m in MIGRATE_ROW.finditer(t)})
+    return rec
 
 
 def build():
@@ -92,6 +117,10 @@ def build():
             elif iv and as_int(prev.get(lk, (None, None))[1]) == 0:
                 flipped[lk] = sha
         prev = cur
+    for lk, sha in recorded().items():   # keys the header already records shipped 0 somewhere in the full history
+        shipped0.add(lk)
+        if sha:
+            flipped[lk] = sha
     older = older_migrations()
     keys, left = [], []
     for lk in sorted(shipped0):

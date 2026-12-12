@@ -26,6 +26,9 @@ int Count();
 // GH #154: the newest real release (kb / mouse / pad up edge, mod menu closed). ageMs = ms since it, heldMs = how long that
 // key was down. Returns false before the first release. Lock-free, any thread.
 bool LastRelease(long long* ageMs, long long* heldMs);
+// human 2026-12-08: true while any pad button / trigger, gameplay key or mouse button the mod sees is down. A PlayStation pad
+// the game reads natively (no Steam Input / XInput) is invisible here: nothing is ever down and no release is ever seen.
+bool AnyDown();
 // Comma-separated JSON objects, oldest of the tail first. No surrounding brackets.
 int WriteTail(char* dst, int cap, int maxN);
 

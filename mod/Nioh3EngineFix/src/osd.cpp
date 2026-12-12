@@ -168,6 +168,29 @@ EclFn g_origEcl = nullptr;
 thread_local ID3D12CommandQueue* t_lastQ = nullptr;        // last queue seen on this thread (any type)
 thread_local ID3D12CommandQueue* t_lastDirectQ = nullptr;  // last DIRECT queue that submitted on this thread
 ID3D12CommandQueue* volatile g_lastDirectQ = nullptr;
+// GH #215/#216: queue captures are raw pointers, so a capture older than a swapchain change can name a queue that belonged
+// to the old chain's setup. Frame generation FSR -> Off: the presenting thread's last DIRECT queue was FSR's frame-gen queue
+// (76CB1A20); with FG off that thread submits nothing, so the capture stayed, the overlay built its context on that retired
+// queue and the device was removed 50 ms later (887A002B ACCESS_DENIED, #181963; no crash with the Present hook off,
+// #182686). Every capture is stamped with this epoch; a presenting-swapchain change bumps it, and only queues the game
+// submitted on (or waited on) AFTER the change are used again. The game submits every frame, so the wait is a frame or two.
+volatile LONG g_qEpoch = 1;
+// GH #215: game submissions so far (any queue type; lost increments under a race are harmless). A wait for a fresh queue
+// counts only presents during which the game submitted: a loading hitch (10.8 s at the FG start, gh215q 02:26:05) has
+// the FSR presenter repeating frames with no game work, which used up the 600-present budget before the game resumed.
+volatile LONG g_gameSubmits = 0;
+thread_local LONG t_lastDirectEpoch = 0;
+volatile LONG g_lastDirectEpoch = 0;
+thread_local LONG t_lastWaitEpoch = 0;
+thread_local LONG t_lastQEpoch = 0;
+LONG QEpoch() { return *(volatile LONG*)&g_qEpoch; }
+// this thread's last DIRECT queue, only when it submitted on it since the last swapchain change
+ID3D12CommandQueue* ThreadDirectQ() { return t_lastDirectEpoch == QEpoch() ? t_lastDirectQ : nullptr; }
+// any game thread's last DIRECT queue, same rule (epoch read first: the queue was stored before its epoch)
+ID3D12CommandQueue* AnyDirectQ() {
+    const LONG e = InterlockedCompareExchange(&g_lastDirectEpoch, 0, 0);
+    return e == QEpoch() ? g_lastDirectQ : nullptr;
+}
 // [Debug] OsdAnyThreadQueue = 1 (test only): any thread's DIRECT queue, never re-checked. That is the FG-on
 // device-removed bug. Default 0 still uses another thread's game queue when THIS thread is not the FSR presenter.
 bool g_anyThreadQueue = false;
@@ -391,6 +414,7 @@ void NoteProxyQueue(ID3D12CommandQueue* q);
 thread_local ID3D12CommandQueue* t_lastWaitQ = nullptr;  // #173519: last queue this thread made Wait (raw, compare only)
 HRESULT STDMETHODCALLTYPE HkQueueWait(ID3D12CommandQueue* q, ID3D12Fence* f, UINT64 v) {
     t_lastWaitQ = q;
+    t_lastWaitEpoch = QEpoch();
     if (t_inProxy && !t_proxyWaitSeen) {
         t_proxyWaitSeen = 1;
         NoteProxyQueue(q);
@@ -1049,6 +1073,7 @@ Ctx g_ctx;
 Ctx g_fgCtx;
 bool g_fgCtxDead = false;          // the presenter's swapchain gave no DIRECT queue of its own: proxy drawing stays
 int g_fgCtxBuilds = 0;
+int g_fgQueueWaits = 0;  // presents waited for a presenter queue since the last good build
 volatile LONG64 g_fgDrawAt = 0;    // last QPC the presenter drew the overlay
 bool FgDrawLive(int64_t now) {
     const LONG64 at = g_fgDrawAt;
@@ -1059,12 +1084,13 @@ int g_badN = 0;
 int g_ctxBuilds = 0;
 bool g_needQueue = false;  // last BuildCtx failed only because no game DIRECT queue was captured yet
 int g_queueWaits = 0;
+bool g_queueWaitLogged = false;  // GH #215: the 'retrying' line once per wait streak, not on every present
 
 // Only submissions made by the game itself (Nioh3.exe) or through Streamline's interposer count: the queues that FSR's
 // frame-interpolation library (and other middleware) creates internally are DIRECT too, die with their swapchain, and
 // crashed the game ~2 s after FG ON -> OFF under Proton (v9 log) when one of them was picked as the overlay queue.
-bool CallerIsGame(const void* ra) {
-    static uintptr_t exeLo = 0, exeHi = 0, slLo = 0, slHi = 0;
+uintptr_t g_eclExeLo = 0, g_eclExeHi = 0, g_eclSlLo = 0, g_eclSlHi = 0;
+bool InGameModule(uintptr_t a) {
     static volatile LONG tries = 0;
     auto range = [](HMODULE m, uintptr_t& lo, uintptr_t& hi) {
         const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(m);
@@ -1072,14 +1098,136 @@ bool CallerIsGame(const void* ra) {
         lo = (uintptr_t)m;
         hi = lo + nt->OptionalHeader.SizeOfImage;
     };
-    if (!exeHi) {
-        if (HMODULE m = GetModuleHandleW(nullptr)) range(m, exeLo, exeHi);
+    if (!g_eclExeHi) {
+        if (HMODULE m = GetModuleHandleW(nullptr)) range(m, g_eclExeLo, g_eclExeHi);
     }
-    if (!slHi && (InterlockedIncrement(&tries) & 63) == 1) {  // sl.interposer may load late - look now and then
-        if (HMODULE m = GetModuleHandleW(L"sl.interposer.dll")) range(m, slLo, slHi);
+    if (!g_eclSlHi && (InterlockedIncrement(&tries) & 63) == 1) {  // sl.interposer may load late - look now and then
+        if (HMODULE m = GetModuleHandleW(L"sl.interposer.dll")) range(m, g_eclSlLo, g_eclSlHi);
     }
+    return (a >= g_eclExeLo && a < g_eclExeHi) || (g_eclSlHi && a >= g_eclSlLo && a < g_eclSlHi);
+}
+// True when the instruction that ends at 'ra' (inside Nioh3.exe) is a call through vtable slot 10 = the game calling
+// ID3D12CommandQueue::ExecuteCommandLists itself: call [reg+50h] (FF 50..57 50, rsp form FF 54 24 50, an optional REX
+// prefix before FF changes nothing here) or the disp32 form FF 90..97 50 00 00 00. Nioh3.exe+4F9114 is FF 50 50.
+bool IsEclCallSite(uintptr_t ra) {
+    if (ra - 6 < g_eclExeLo || ra > g_eclExeHi) return false;
+    const auto* b = reinterpret_cast<const uint8_t*>(ra);
+    if (b[-3] == 0xFF && (b[-2] & 0xF8) == 0x50 && b[-2] != 0x54 && b[-1] == 0x50) return true;
+    if (b[-4] == 0xFF && b[-3] == 0x54 && b[-2] == 0x24 && b[-1] == 0x50) return true;
+    if (b[-6] == 0xFF && (b[-5] & 0xF8) == 0x90 && b[-5] != 0x94 && b[-4] == 0x50 && b[-3] == 0 && b[-2] == 0 && b[-1] == 0)
+        return true;
+    return false;
+}
+// GH #215: a capture tool's hook can sit in front of ours. Medal's recorder (gh215u, Main PC) re-hooks
+// ExecuteCommandLists after every swapchain recreate, so after the first frame-generation switch every game submit
+// arrived from medal-hook64-v2.dll+11D72 (11045 calls, 0 counted as game): no game DIRECT queue was ever captured
+// again and the overlay waited forever. When the return address is outside the game, look up to two frames further
+// up the stack (the hook's thunk; frames in between must be that same module) for the game's own ExecuteCommandLists
+// call site. Only a frame in Nioh3.exe that is that exact call (IsEclCallSite) or a Streamline interposer frame counts,
+// so middleware queues (FSR frame interpolation, called from some other game frame) still never count.
+bool CallerIsGame(const void* ra) {
     const uintptr_t a = (uintptr_t)ra;
-    return (a >= exeLo && a < exeHi) || (slHi && a >= slLo && a < slHi);
+    if (InGameModule(a)) return true;
+    void* fr[8];
+    const USHORT got = RtlCaptureStackBackTrace(0, 8, fr, nullptr);
+    for (USHORT i = 0; i < got; ++i) {
+        if ((uintptr_t)fr[i] != a) continue;
+        for (USHORT j = i + 1; j < got && j <= i + 2; ++j) {
+            const uintptr_t up = (uintptr_t)fr[j];
+            if (g_eclSlHi && up >= g_eclSlLo && up < g_eclSlHi) return true;
+            if (up >= g_eclExeLo && up < g_eclExeHi) return IsEclCallSite(up);
+            // a frame between the hook and the game must be the hook's own module, so a submit from middleware the
+            // game called (FSR's own queues) never counts
+            HMODULE hook = nullptr, m = nullptr;
+            GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                               (LPCWSTR)ra, &hook);
+            GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                               (LPCWSTR)fr[j], &m);
+            if (!hook || m != hook) return false;
+        }
+        return false;
+    }
+    return false;  // the hook frame was not found (no unwind data): not counted, as before
+}
+
+void STDMETHODCALLTYPE HkExecuteCommandLists(ID3D12CommandQueue* q, UINT n, ID3D12CommandList* const* lists);
+// GH #215 ECL caller census (diagnostic, log only). After the swapchain-epoch fix the game never again made a counted
+// DIRECT submit after the first frame-generation start (gh215t 03:49:55 -> 03:59, FG on and off): g_gameSubmits stood
+// still and the overlay waited forever, while the game kept presenting. This names who really calls ExecuteCommandLists
+// for ~3 s after the hook install and after every presenting-swapchain change: return-address module, how many calls,
+// how many CallerIsGame counted, queue type, thread; plus whether vtable slot 10 still holds our hook.
+struct EclDiagRow {
+    HMODULE mod;
+    const void* ra;
+    LONG calls, game, direct;
+    ID3D12CommandQueue* lastQ;
+    int lastType;
+    DWORD tid;
+};
+constexpr int kEclDiagRows = 12;
+EclDiagRow g_eclDiag[kEclDiagRows] = {};
+int g_eclDiagN = 0;
+LONG g_eclDiagOther = 0;  // calls that did not fit the table
+SRWLOCK g_eclDiagLock = SRWLOCK_INIT;
+volatile LONG g_eclDiagOn = 0;
+int64_t g_eclDiagUntil = 0;
+const char* g_eclDiagWhy = "";
+int g_eclDiagDumps = 0;
+void** g_eclSlot = nullptr;  // queue vtable slot 10 we patched
+
+void EclDiagNote(const void* ra, ID3D12CommandQueue* q, bool game) {
+    HMODULE m = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)ra, &m);
+    AcquireSRWLockExclusive(&g_eclDiagLock);
+    EclDiagRow* r = nullptr;
+    for (int i = 0; i < g_eclDiagN; ++i)
+        if (g_eclDiag[i].mod == m && (m || g_eclDiag[i].ra == ra)) r = &g_eclDiag[i];
+    if (!r && g_eclDiagN < kEclDiagRows) {
+        r = &g_eclDiag[g_eclDiagN++];
+        *r = EclDiagRow{m, ra, 0, 0, 0, nullptr, -1, 0};
+    }
+    if (r) {
+        ++r->calls;
+        if (game) ++r->game;
+        if (q != r->lastQ) {  // GetDesc only when this row's queue changes (the queue is alive: it is being called)
+            r->lastQ = q;
+            r->lastType = (int)q->GetDesc().Type;
+        }
+        if (r->lastType == D3D12_COMMAND_LIST_TYPE_DIRECT) ++r->direct;
+        r->ra = ra;
+        r->tid = GetCurrentThreadId();
+    } else {
+        ++g_eclDiagOther;
+    }
+    ReleaseSRWLockExclusive(&g_eclDiagLock);
+}
+void EclDiagStart(const char* why) {
+    if (g_eclDiagDumps >= 12) return;  // a session with many switches logs the first 12 windows only
+    AcquireSRWLockExclusive(&g_eclDiagLock);
+    g_eclDiagN = 0;
+    g_eclDiagOther = 0;
+    g_eclDiagWhy = why;
+    g_eclDiagUntil = Qpc() + 3 * g_freq.QuadPart;
+    ReleaseSRWLockExclusive(&g_eclDiagLock);
+    InterlockedExchange(&g_eclDiagOn, 1);
+}
+void EclDiagMaybeDump(int64_t now) {
+    if (!g_eclDiagOn || now < g_eclDiagUntil) return;
+    InterlockedExchange(&g_eclDiagOn, 0);
+    ++g_eclDiagDumps;
+    AcquireSRWLockExclusive(&g_eclDiagLock);
+    const void* slotNow = g_eclSlot ? *(void* volatile*)g_eclSlot : nullptr;
+    OLOG("ECL census (3 s %s, GH #215): %d caller module(s), %ld more calls untracked; queue vtable slot 10 = %s; game "
+         "submits so far %ld; capture epoch %ld, last counted DIRECT queue %p (epoch %ld)", g_eclDiagWhy, g_eclDiagN,
+         (long)g_eclDiagOther, slotNow == (const void*)&HkExecuteCommandLists ? "our hook" : ModuleOf(slotNow).c_str(),
+         (long)g_gameSubmits, (long)QEpoch(), (void*)g_lastDirectQ, (long)g_lastDirectEpoch);
+    for (int i = 0; i < g_eclDiagN; ++i) {
+        const EclDiagRow& r = g_eclDiag[i];
+        OLOG("  ECL caller %s: %ld calls (%ld counted as game, %ld on DIRECT), last queue %p type %d, thread %lu",
+             ModuleOf(r.ra).c_str(), (long)r.calls, (long)r.game, (long)r.direct, (void*)r.lastQ, r.lastType,
+             (unsigned long)r.tid);
+    }
+    ReleaseSRWLockExclusive(&g_eclDiagLock);
 }
 
 void STDMETHODCALLTYPE HkExecuteCommandLists(ID3D12CommandQueue* q, UINT n, ID3D12CommandList* const* lists) {
@@ -1091,26 +1239,33 @@ void STDMETHODCALLTYPE HkExecuteCommandLists(ID3D12CommandQueue* q, UINT n, ID3D
         bool on;
         ~FgsDone() { if (on) fgstamp::After(c); }
     } fgsDone{fgsCall, fgstamp::g_on != 0 && fgstamp::Before(q, n, lists, _ReturnAddress(), fgsCall)};
-    tilestats::OnEcl(q, n, CallerIsGame(_ReturnAddress()));  // before g_origEcl for EVERY caller (TileBatch correctness)
+    const bool fromGame = CallerIsGame(_ReturnAddress());  // once per call (GH #215: may walk the stack)
+    tilestats::OnEcl(q, n, fromGame);  // before g_origEcl for EVERY caller (TileBatch correctness)
     struct GqDone {   // GQ_Submit (#149048): after the original call on every return path (no-op unless OnEcl armed this thread)
         bool on;
         ~GqDone() { if (on) gp::OnEclDone(); }
     } gqDone{gp::g_gqHeads != 0};
-    if (gp::g_gqHeads || gp::g_fcEcl) gp::OnEcl(q, n, (void* const*)lists, _ReturnAddress(), CallerIsGame(_ReturnAddress()));  // 1.7.40 GQ
-    if (!CallerIsGame(_ReturnAddress())) {
+    if (gp::g_gqHeads || gp::g_fcEcl) gp::OnEcl(q, n, (void* const*)lists, _ReturnAddress(), fromGame);  // 1.7.40 GQ
+    if (g_eclDiagOn) EclDiagNote(_ReturnAddress(), q, fromGame);  // GH #215 census (3 s windows)
+    if (!fromGame) {
         // 1.7.60-cbu2 CBF: the game's own submissions arrive here too when another hook sits in front of this one (RPF's
         // ExecuteCommandLists thunk: the return address is in the ASI); copying staged constants early is always safe
         if (cbvstage::OnEcl(q, n, lists, reinterpret_cast<cbvstage::EclFn>(g_origEcl))) return;
         g_origEcl(q, n, lists);
         return;
     }
-    if (q != t_lastQ) {  // GetDesc only when this thread switches queues (a few times per frame at most)
-        t_lastQ = q;
+    g_gameSubmits = g_gameSubmits + 1;
+    const LONG qe = QEpoch();
+    if (q != t_lastQ || qe != t_lastQEpoch) {  // GetDesc only when this thread switches queues (a few times per frame at most)
+        t_lastQ = q;                           // or after a swapchain change (a freed queue's address can come back)
+        t_lastQEpoch = qe;
         lastIsDirect = q->GetDesc().Type == D3D12_COMMAND_LIST_TYPE_DIRECT;
     }
     if (lastIsDirect) {
         t_lastDirectQ = q;
+        t_lastDirectEpoch = qe;
         g_lastDirectQ = q;
+        if (g_lastDirectEpoch != qe) InterlockedExchange(&g_lastDirectEpoch, qe);  // after the queue (AnyDirectQ order)
     }
     scenemirror::OnEcl(q);  // 1.7.57 SBM: this queue waits for the latest scene-buffer copy (once per copy)
     // 1.7.60-cbu2 CBF: staged constants copied to the VRAM ring first (prologue mode submits the game lists itself)
@@ -1131,8 +1286,16 @@ bool OtherThreadQueueOk() {
 // retries for up to 600 frames). The queue must belong to the device that owns the back buffers.
 ID3D12CommandQueue* CapturedQueue(IDXGISwapChain* sc) {
     if (!g_origEcl) return nullptr;
-    ID3D12CommandQueue* q = t_lastDirectQ ? t_lastDirectQ : OtherThreadQueueOk() ? g_lastDirectQ : nullptr;
-    if (!q) return nullptr;
+    ID3D12CommandQueue* const own = ThreadDirectQ();
+    ID3D12CommandQueue* q = own ? own : OtherThreadQueueOk() ? AnyDirectQ() : nullptr;
+    if (!q) {
+        static volatile LONG loggedEpoch = 0;  // once per swapchain change (the caller retries every frame)
+        if (((t_lastDirectQ && !own) || (g_lastDirectQ && !AnyDirectQ())) &&
+            InterlockedExchange(&loggedEpoch, QEpoch()) != QEpoch())
+            OLOG("queue capture from before the swapchain change not used (this thread %p, any thread %p) - waiting for "
+                 "the game's next DIRECT submit (GH #215)", (void*)t_lastDirectQ, (void*)g_lastDirectQ);
+        return nullptr;
+    }
     q->AddRef();
     ID3D12Device *qDev = nullptr, *bufDev = nullptr;
     ID3D12Resource* buf = nullptr;
@@ -1140,7 +1303,7 @@ ID3D12CommandQueue* CapturedQueue(IDXGISwapChain* sc) {
     if (SUCCEEDED(sc->GetBuffer(0, IID_PPV_ARGS(&buf))) && buf) buf->GetDevice(IID_PPV_ARGS(&bufDev));
     const bool match = qDev && (!bufDev || bufDev == qDev);
     OLOG("captured DIRECT queue %p (%s, %s thread), device %p (%s); back buffer device %p (%s) -> %s", (void*)q,
-         ModuleOf(*(void**)q).c_str(), q == t_lastDirectQ ? "presenting" : (t_isFsr ? "other-FSR" : "other-game"), (void*)qDev,
+         ModuleOf(*(void**)q).c_str(), q == own ? "presenting" : (t_isFsr ? "other-FSR" : "other-game"), (void*)qDev,
          qDev ? ModuleOf(*(void**)qDev).c_str() : "-", (void*)bufDev, bufDev ? ModuleOf(*(void**)bufDev).c_str() : "-",
          match ? (bufDev ? "same device, using it" : "back buffer device unknown, using it") : "DIFFERENT device, not used");
     if (bufDev) bufDev->Release();
@@ -1221,14 +1384,16 @@ bool BuildCtx(Ctx& c, IDXGISwapChain* sc) {
         c.q = CapturedQueue(sc);
         if (!c.q) {
             g_needQueue = (g_origEcl != nullptr);
-            if (!g_needQueue || g_queueWaits == 0)
+            if (!g_needQueue || !g_queueWaitLogged)
                 OLOG("IDXGISwapChain::GetDevice(ID3D12CommandQueue) failed (hr %08lX) and %s", (unsigned long)qhr,
                      g_origEcl ? "no usable game queue captured yet - retrying for up to 600 frames"
                                : "ExecuteCommandLists isn't hooked - overlay off for this swapchain");
+            if (g_needQueue) g_queueWaitLogged = true;
             return false;
         }
         c.qFallback = true;
         g_queueWaits = 0;
+        g_queueWaitLogged = false;
         OLOG("IDXGISwapChain::GetDevice(ID3D12CommandQueue) failed (hr %08lX, swapchain %s) - drawing on the game's "
              "captured DIRECT queue instead", (unsigned long)qhr, ModuleOf(*(void**)sc).c_str());
     }
@@ -1863,14 +2028,35 @@ void ApplyLatency(IDXGISwapChain* sc, int64_t now) {
     s2->Release();
 }
 
+// GH #215: the swapchain the overlay follows, kept while its context is not built yet (waiting for a queue) or was
+// given up (MarkBad): the next chain still counts as a change, so captures from this one are dropped then.
+IDXGISwapChain* g_curSc = nullptr;
+int64_t g_curLast = 0;
+LONG g_waitSubmits = 0;  // g_gameSubmits at the last counted queue wait
+
 void OnPresent(IDXGISwapChain* sc, cover_present::Ticket* cover) {
     const int64_t now = Qpc();
+    EclDiagMaybeDump(now);
+    if (sc == g_curSc) g_curLast = now;
     if (sc != g_ctx.sc) {
         if (IsBad(sc)) return;
-        // another swapchain is presenting: switch only when the current one went quiet (e.g. FG toggled -> new chain).
-        // #172664: the FG proxy's game-thread present takes over at once (the bottom chain it feeds never goes quiet).
-        if (g_ctx.sc && Secs(now - g_ctx.lastPresent) < 1.0 && !t_inProxyCall) return;
-        if (g_ctx.sc) OLOG("presenting swapchain changed %p -> %p", (void*)g_ctx.sc, (void*)sc);
+        if (sc != g_curSc) {
+            // another swapchain is presenting: switch only when the current one went quiet (e.g. FG toggled -> new
+            // chain). #172664: the FG proxy's game-thread present takes over at once (the bottom chain it feeds never
+            // goes quiet).
+            // A given-up (MarkBad) chain that keeps presenting does not hold the overlay: the next chain takes over at once.
+            if (g_curSc && !IsBad(g_curSc) && Secs(now - g_curLast) < 1.0 && !t_inProxyCall) return;
+            if (g_curSc) {
+                OLOG("presenting swapchain changed %p -> %p", (void*)g_curSc, (void*)sc);
+                InterlockedIncrement(&g_qEpoch);  // GH #215: queue captures from the old chain are not used for the new one
+                EclDiagStart("after a presenting-swapchain change");
+            }
+            g_curSc = sc;
+            g_curLast = now;
+            g_queueWaits = 0;  // each chain gets its own wait budget
+            g_queueWaitLogged = false;
+            g_waitSubmits = g_gameSubmits;
+        }
         DestroyCtx(g_ctx);
         g_st = Stats{};
         if (g_ctxBuilds >= 16) {
@@ -1880,14 +2066,21 @@ void OnPresent(IDXGISwapChain* sc, cover_present::Ticket* cover) {
         }
         if (!BuildCtx(g_ctx, sc)) {
             DestroyCtx(g_ctx);
-            if (g_needQueue && ++g_queueWaits < 600) {
-                --g_ctxBuilds;  // presenting thread has not submitted yet - try again next frame (not a failure)
-                return;
+            if (g_needQueue) {
+                // presenting thread has not submitted yet - try again next frame (not a failure). Only presents with
+                // game work since the last one count toward the 600 (GH #215: a loading hitch is not a missing queue).
+                const LONG gs = g_gameSubmits;
+                const bool counted = gs != g_waitSubmits;
+                g_waitSubmits = gs;
+                if (!counted || ++g_queueWaits < 600) {
+                    --g_ctxBuilds;
+                    return;
+                }
             }
             if (g_needQueue)
                 OLOG("no %s DIRECT queue after 600 frames - overlay off for this swapchain%s",
                      t_isFsr ? "FSR-presenter" : t_foreign ? "frame-generation-presenter" : "presenting-thread",
-                     (!t_isFsr && !g_lastDirectQ) ? " (ExecuteCommandLists saw no game DIRECT queue on any thread)" : "");
+                     (!t_isFsr && !AnyDirectQ()) ? " (ExecuteCommandLists saw no game DIRECT queue on any thread)" : "");
             MarkBad(sc);
             return;
         }
@@ -1901,7 +2094,7 @@ void OnPresent(IDXGISwapChain* sc, cover_present::Ticket* cover) {
         q = nullptr;
         if (FAILED(sc->GetDevice(IID_PPV_ARGS(&q))) || !q) return;
         q->Release();
-    } else if (!g_anyThreadQueue && (t_isFsr || t_foreign) && !t_lastDirectQ) {
+    } else if (!g_anyThreadQueue && (t_isFsr || t_foreign) && !ThreadDirectQ()) {
         // Leave the game thread's context in place. Tearing it down here thrashes the only overlay
         // context, and drawing this present would submit on the game queue from the FSR thread.
         static bool logged = false;
@@ -1910,8 +2103,8 @@ void OnPresent(IDXGISwapChain* sc, cover_present::Ticket* cover) {
             OLOG("%s presenter has no own DIRECT queue yet - not drawing on the game queue", t_isFsr ? "FSR" : "frame-generation");
         }
         return;
-    } else if (!g_anyThreadQueue && t_lastDirectQ) {
-        q = t_lastDirectQ;
+    } else if (!g_anyThreadQueue && ThreadDirectQ()) {
+        q = ThreadDirectQ();
     }
     if (q != g_ctx.q) {
         OLOG("swapchain %p now presents on another queue (%p -> %p) - rebuilding", (void*)sc, (void*)g_ctx.q, (void*)q);
@@ -2045,13 +2238,16 @@ IDXGISwapChain* NativeWithQueue(IDXGISwapChain* sc, HRESULT* qiHr, HRESULT* devH
 // on, else the DIRECT queue it last made Wait (FSR's presenter waits on its present queue for the interpolated frame
 // right before Present, even when it submits no command lists itself). Both are ordered with this thread's Present.
 ID3D12CommandQueue* PresenterThreadQueue() {
-    if (t_lastDirectQ) return t_lastDirectQ;
+    if (ID3D12CommandQueue* own = ThreadDirectQ()) return own;
     static thread_local ID3D12CommandQueue* checked = nullptr;
     static thread_local bool checkedDirect = false;
-    ID3D12CommandQueue* w = t_lastWaitQ;
+    static thread_local LONG checkedEpoch = 0;  // a freed queue's address can come back as another type after a change
+    const LONG qe = QEpoch();
+    ID3D12CommandQueue* w = t_lastWaitEpoch == qe ? t_lastWaitQ : nullptr;  // GH #215: none from before a change
     if (!w) return nullptr;
-    if (w != checked) {
+    if (w != checked || checkedEpoch != qe) {
         checked = w;
+        checkedEpoch = qe;
         checkedDirect = w->GetDesc().Type == D3D12_COMMAND_LIST_TYPE_DIRECT;
     }
     return checkedDirect ? w : nullptr;
@@ -2076,8 +2272,12 @@ void FgPresenterDraw(IDXGISwapChain* sc, int64_t now) {
         IDXGISwapChain* nat = NativeWithQueue(sc, &qiHr, &devHr);
         IDXGISwapChain* target = nat ? nat : sc;
         if (!nat && !thrQ) {
-            static int waits = 0;  // the first presents after a frame-generation (re)start come before any queue call
-            if (++waits < 600) {
+            // the first presents after a frame-generation (re)start come before any queue call; counted per start
+            static LONG fgWaitSubmits = 0;  // same rule as OnPresent: presents without game work do not count
+            const LONG gs = g_gameSubmits;
+            const bool counted = gs != fgWaitSubmits;
+            fgWaitSubmits = gs;
+            if (!counted || ++g_fgQueueWaits < 600) {
                 g_fgKey = nullptr;
                 return;
             }
@@ -2093,13 +2293,20 @@ void FgPresenterDraw(IDXGISwapChain* sc, int64_t now) {
         const bool needQ = g_needQueue;
         const int builds = g_ctxBuilds;
         const int qWaits = g_queueWaits;
+        const bool qWaitLogged = g_queueWaitLogged;
         ID3D12CommandQueue* const savedDirect = t_lastDirectQ;
-        if (!nat) t_lastDirectQ = thrQ;  // BuildCtx's queue capture takes this thread's queue (device-checked there)
+        const LONG savedEpoch = t_lastDirectEpoch;
+        if (!nat) {  // BuildCtx's queue capture takes this thread's queue (device-checked there)
+            t_lastDirectQ = thrQ;
+            t_lastDirectEpoch = QEpoch();  // thrQ is current (PresenterThreadQueue checked the epoch)
+        }
         const bool ok = BuildCtx(g_fgCtx, target);
         t_lastDirectQ = savedDirect;
+        t_lastDirectEpoch = savedEpoch;
         g_needQueue = needQ;
         g_ctxBuilds = builds;
         g_queueWaits = qWaits;
+        g_queueWaitLogged = qWaitLogged;
         if (!ok || (g_fgCtx.qFallback && g_fgCtx.q != thrQ)) {
             OLOG("FG presenter overlay: context on swapchain %p failed - drawing on real frames only", (void*)target);
             DestroyCtx(g_fgCtx);
@@ -2107,6 +2314,7 @@ void FgPresenterDraw(IDXGISwapChain* sc, int64_t now) {
             g_fgCtxDead = true;
             return;
         }
+        g_fgQueueWaits = 0;  // built: the next frame-generation start gets its own wait budget
         if (g_fgCtx.qFallback) g_fgThreadQ = thrQ;
         OLOG("FG presenter overlay: drawing on swapchain %p (%s), present queue %p from %s (every displayed frame, #173519)",
              (void*)sc, nat ? (nat == sc ? "own" : "Streamline base") : "proxy", (void*)g_fgCtx.q,
@@ -2419,6 +2627,10 @@ bool InstallHooks() {
         // queue first: by the time Present is hooked the game's queue is being captured (fallback for proxy swapchains)
         if (!PatchSlot(&qvt[kSlotExecuteCommandLists], (void*)&HkExecuteCommandLists, (void**)&g_origEcl, "ExecuteCommandLists"))
             g_origEcl = nullptr;
+        else {
+            g_eclSlot = &qvt[kSlotExecuteCommandLists];
+            EclDiagStart("after the hook install");
+        }
         // #172772: names the FG proxy's game queue (first Wait inside the proxy's Present)
         if (!PatchSlot(&qvt[kSlotQueueWait], (void*)&HkQueueWait, (void**)&g_origQueueWait, "CommandQueue::Wait"))
             g_origQueueWait = nullptr;

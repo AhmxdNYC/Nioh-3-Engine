@@ -27,6 +27,8 @@ struct StartInfo {
     void (*setState)(const char* key, const char* value) = nullptr;
     // GH #154: newest real key / button release (inputlog::LastRelease) - tells the player's presses from AI ones.
     bool (*lastRelease)(long long* ageMs, long long* heldMs) = nullptr;
+    // human 2026-12-08: any real key / button down now (inputlog::AnyDown). Null = unknown (stall rule as before).
+    bool (*anyDown)() = nullptr;
 };
 
 constexpr uint32_t kScanRva = 0x20DFC0;  // v2.02 key scan (rvas.json)
@@ -66,6 +68,11 @@ inline float NextHeldSec(float heldSec, uint32_t c, uint32_t lastCnt, float d, f
     if (released || !(sinceRise < 0.25f)) return heldSec;  // key up (frozen count): the hold is over
     return heldSec + d;                                   // counter stalled on a held key
 }
+// human 2026-12-08: the stall rule above needs proof the key is still down. A PlayStation pad the game reads natively (no
+// Steam Input) never reaches the mod's XInput hook, so no release was ever seen and EVERY tap's frozen count gained up to
+// 0.25 s (live 1.8.90 log: "frames 1 stock 1 real 14", 227 presses all "key-") -> taps came out as held attacks.
+// Key up for the stall = a real release since the rise, or the mod sees no key / button down at all (haveDown = it can tell).
+inline bool StallKeyUp(bool releasedSinceRise, bool haveDown, bool anyDown) { return releasedSinceRise || (haveDown && !anyDown); }
 // Held getter result: max(stock, real hold in 1/60 s). Stock when the press is not tracked yet or the count went back.
 // Truncates: rounding a fraction up changed steady-fps counts and let 10.2/60 s reach 12 (regression review, GH #150).
 inline int HeldReal(int stock, float heldSec, uint32_t c, uint32_t lastCnt) {
