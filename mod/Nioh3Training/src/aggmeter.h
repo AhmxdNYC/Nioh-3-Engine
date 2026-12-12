@@ -66,5 +66,11 @@ static void AqCmd(const char* key, int v) {
     else { Log("CMD am: unknown key '%s' (on range win reset report)", key); return; }
     Log("CMD am %s %d -> on %d, range %d cm, window %d ms", key, v, g_aq_on, g_aq_range, g_aq_win);
 }
+static void AqLoadIni(const char* ini) {   // 2026-12-12: [AggMeter] Enable / RangeCm / WindowMs (was console-only `am`)
+    g_aq_range = GetPrivateProfileIntA("AggMeter", "RangeCm", 1200, ini); if (g_aq_range < 300) g_aq_range = 300; if (g_aq_range > 5000) g_aq_range = 5000;
+    g_aq_win = GetPrivateProfileIntA("AggMeter", "WindowMs", 15000, ini); if (g_aq_win < 3000) g_aq_win = 3000; if (g_aq_win > 120000) g_aq_win = 120000;
+    if (GetPrivateProfileIntA("AggMeter", "Enable", 0, ini)) { AqReset(); g_aq_on = 1; }
+    Log("AGGMETER ini: Enable %d, RangeCm %d, WindowMs %d (log only; one 'AGG window:' line per window with enemies in range)", g_aq_on, g_aq_range, g_aq_win);
+}
 #endif
 #endif

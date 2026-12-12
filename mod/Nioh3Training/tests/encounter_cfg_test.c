@@ -7,7 +7,7 @@ static int fails;
 #define CK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); ++fails; } } while (0)
 int main(void) {
     CK(EcLeanFor(1) == 0 && EcLeanFor(2) == 35 && EcLeanFor(3) == 70 && EcLeanFor(4) == 70 && EcLeanFor(5) == 100 && EcLeanFor(9) == 100);
-    CK(EcShareFor(1) == 0 && EcShareFor(2) == 0 && EcShareFor(5) == 0);   // switch off
+    g_ec_adds = 0; CK(EcShareFor(1) == 0 && EcShareFor(2) == 0 && EcShareFor(5) == 0);   // switch off
     g_ec_adds = 1;
     CK(EcShareFor(1) == 25 && EcShareFor(2) == 33 && EcShareFor(3) == 50 && EcShareFor(7) == 50);
     CK(EcAddMaxFor(1) == 3 && EcAddMaxFor(2) == 3 && EcAddMaxFor(4) == 2);
@@ -18,9 +18,6 @@ int main(void) {
     int cnt[4] = {0}; for (int r = 0; r < 100; ++r) cnt[EcAddCount(1, r)]++;
     CK(cnt[1] == 50 && cnt[2] == 34 && cnt[3] == 16);
     g_ec_addmax[0] = 0; CK(EcAddCount(1, 10) == 0); g_ec_addmax[0] = 3;
-    // camp growth: 40 % of the live set, min 1, max 6; off -> 0
-    CK(EcCampAdds(1) == 1 && EcCampAdds(5) == 2 && EcCampAdds(9) == 4 && EcCampAdds(13) == 6 && EcCampAdds(15) == 6 && EcCampAdds(0) == 0);
-    g_ec_camp = 0; CK(EcCampAdds(9) == 0);
     CK(EcClamp(5, 0, 3) == 3 && EcClamp(-1, 0, 3) == 0);
     // ---- live fight membership (TODO 3.19): engage 1500 cm, link 1100 cm, hold 5000 ms
     {   // A 5 m (engaged), B 20 m but 8 m from A (linked), C 20 m and 14 m from A (out), D 40 m but 5 m from B (B is only linked: no chain), E unreadable

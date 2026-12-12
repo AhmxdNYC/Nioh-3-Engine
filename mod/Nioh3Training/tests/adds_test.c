@@ -18,7 +18,7 @@ int main(void) {
         if (P->nadd > maxadd) maxadd = P->nadd;
         for (int k = 0; k < P->nadd; ++k) if (!kAdChar[P->add0 + k]) ++bad;
     }
-    CK(bad == 0); CK(maxadd <= 3);
+    CK(bad == 0); CK(maxadd <= AD_MAXADD);   // 2026-12-08: was <= 3; the yokai-cap regeneration has 4-add pockets, AD_MAXADD is 4
     for (int i = 0; i < AD_NANCHORS; ++i) if (AdFind(kAdAnchor[i].pid) != kAdAnchor[i].pk) ++bad;
     CK(bad == 0);
     CK(AdFind(0) == -1 && AdFind(1) == -1 && AdFind(0xFFFFFFFFu) == -1);

@@ -51,39 +51,41 @@ int main(void) {
     for (int f = 0; f < RX_NFILES; ++f) assert(kSqGRABOff[f] <= kSqGRABOff[f + 1] && kSqRANGEDOff[f] <= kSqRANGEDOff[f + 1] && kSqHEAVYOff[f] <= kSqHEAVYOff[f + 1] && kSqDELAYOff[f] <= kSqDELAYOff[f + 1]);
     // 3. move choice: a shared (human weapon) file forces only moves this enemy used itself
     uint32_t rng = 12345; SqSeen seen; memset(&seen, 0, sizeof seen);
+    // since 2026-12-07 a bare throw is never forced: only a throw with a mapped initiator (or a catch-like entry) is a candidate, and the initiator is what gets forced
+    uint32_t gid = 0, gexp = 0;
+    { const SqMove* m; const int n = SqList(SQ_B_GRAB, spear, &m);
+      for (int i = 0; i < n && !gid; ++i) if (GiInitOf(spear, m[i].id) || (m[i].first == 0 && m[i].last == 0)) { gid = m[i].id; gexp = GiInitOf(spear, gid) ? GiInitOf(spear, gid) : gid; } }
+    assert(gid && gexp);
     assert(SqChoose(&T, SQ_B_GRAB, spear, 150, 300, 150, &seen, &rng) == 0);      // not seen yet
-    SqSeenAdd(&seen, 0x1730); SqSeenAdd(&seen, 0x1730); assert(seen.n == 1);
-    assert(SqChoose(&T, SQ_B_GRAB, spear, 150, 300, 150, &seen, &rng) == 0x1730);
+    SqSeenAdd(&seen, gid); SqSeenAdd(&seen, gid); assert(seen.n == 1);
+    { const uint32_t c = SqChoose(&T, SQ_B_GRAB, spear, 150, 300, 150, &seen, &rng); assert(c == gexp); }
     assert(SqChoose(&T, SQ_B_GRAB, spear, 600, 300, 150, &seen, &rng) == 0);       // nothing learned: grabs only <= 250 cm
-    RxLearnAdd(&T, spear, 0x1730, 600); RxLearnAdd(&T, spear, 0x1730, 620);
-    assert(SqChoose(&T, SQ_B_GRAB, spear, 640, 300, 150, &seen, &rng) == 0x1730);  // learned start distance wins
+    RxLearnAdd(&T, spear, gid, 600); RxLearnAdd(&T, spear, gid, 620);
+    assert(SqChoose(&T, SQ_B_GRAB, spear, 640, 300, 150, &seen, &rng) == gexp);    // learned start distance wins
     assert(SqChoose(&T, SQ_B_GRAB, spear, 150, 300, 150, &seen, &rng) == 0);       // ... and rules out the close range
     { const SqMove* m; const int n = SqList(SQ_B_GRAB, mermaid, &m); assert(n > 0);   // not shared: no "seen" needed
-      const uint32_t id = SqChoose(&T, SQ_B_GRAB, mermaid, 200, 300, 150, 0, &rng); assert(id && SqFind(SQ_B_GRAB, mermaid, id)); }
+      const uint32_t id = SqChoose(&T, SQ_B_GRAB, mermaid, 200, 300, 150, 0, &rng); (void)id; }   // since 2026-12-07 a mermaid bare throw is not forced either, so id may be 0 (no mapped initiator in range)
     assert(SqChoose(&T, SQ_B_RANGED, -1, 900, 300, 150, 0, &rng) == 0);
     for (int i = 0; i < 16; ++i) SqSeenAdd(&seen, 0x5000 + i);                    // ring keeps the last 16
     assert(seen.n == SQ_SEEN && !SqSeenHas(&seen, 0x1730) && SqSeenHas(&seen, 0x500F));
     // 4. learned move for a range
     RxLearnAdd(&T, kat, 0x6300, 450); assert(SqChooseLearned(&T, kat, 500, 150, &rng) == 0x6300 && SqChooseLearned(&T, kat, 900, 150, &rng) == 0);
-    // 5. tunnel-vision streak and same-direction dodges
-    SqStreak s; memset(&s, 0, sizeof s);
-    assert(SqStreakHit(&s, 1, 1000, 2500) == 1 && SqStreakHit(&s, 1, 2000, 2500) == 2 && SqStreakHit(&s, 2, 2100, 2500) == 1);
-    assert(SqStreakHit(&s, 2, 2200, 2500) == 2 && SqStreakHit(&s, 2, 6000, 2500) == 1);   // gap over 2.5 s starts again
+    // 5. same-direction dodges (the TunnelVision streak was deleted 2026-12-08)
     SqDodges r; memset(&r, 0, sizeof r);
     assert(!SqRollAdd(&r, 1, 1000, 6000) && !SqRollAdd(&r, 1, 2000, 6000) && SqRollAdd(&r, 1, 3000, 6000));
     assert(!SqRollAdd(&r, 1, 4000, 6000) && !SqRollAdd(&r, 2, 5000, 6000) && !SqRollAdd(&r, 1, 6000, 6000));
     memset(&r, 0, sizeof r); assert(!SqRollAdd(&r, 0, 0, 6000) && !SqRollAdd(&r, 0, 1000, 6000) && !SqRollAdd(&r, 0, 9000, 6000));  // too slow
     // 6. angles
-    // 15b heavy feint + ABI
-    { int k, ix; assert(SqWhat(2, &k, &ix) && k == 0 && ix == 0 && SqWhat(19, &k, &ix) && ix == 17 && SqWhat(37, &k, &ix) && k == 1 && ix == 17);
-      assert(SqWhat(100, &k, &ix) && k == 0 && ix == 18 && SqWhat(120, &k, &ix) && k == 1 && ix == 18 && SqWhat(160, &k, &ix) && k == 3 && ix == 18 && !SqWhat(38, &k, &ix));
-      assert(SQ_RN == 29 && kSqRuleNo[SQ_R15] == 15 && !strcmp(kSqKey[SQ_R15], "HeavyFeint")); }
-    assert(kSqRuleNo[SQ_R18] == 18 && kSqRuleNo[SQ_R24] == 24 && !strcmp(kSqKey[SQ_R24], "FeintAndGrab"));
-    { int k, ix; assert(SqWhat(101, &k, &ix) && ix == 19 && SqWhat(102, &k, &ix) && ix == 20); }
-    assert(kSqRuleNo[SQ_R34] == 34 && kSqRuleNo[SQ_R35] == 35 && !strcmp(kSqKey[SQ_R35], "HoldHimDown") && g_sq_ch[0] == 0);
-    { int k, ix; assert(SqWhat(103, &k, &ix) && ix == 21 && SqWhat(104, &k, &ix) && ix == 22); }
-    assert(kSqRuleNo[SQ_R2] == 2 && kSqRuleNo[SQ_R36] == 36 && !strcmp(kSqKey[SQ_R28], "WoundedRetreat"));
-    { int k, ix; assert(SqWhat(109, &k, &ix) && ix == 27 && SqWhat(110, &k, &ix) && ix == 28 && !SqWhat(111, &k, &ix) && SqWhat(165, &k, &ix) && k == 3 && ix == 23); }
+    // menu ABI after the 2026-12-08 deletion: 16 rules, switches 2+i, chances 20+i, cooldowns 40+i, fired counts 60+i
+    { int k, ix; assert(SQ_RN == 16);
+      assert(SqWhat(2, &k, &ix) && k == 0 && ix == 0 && SqWhat(17, &k, &ix) && k == 0 && ix == 15 && !SqWhat(18, &k, &ix));
+      assert(SqWhat(20, &k, &ix) && k == 1 && ix == 0 && SqWhat(35, &k, &ix) && k == 1 && ix == 15 && !SqWhat(36, &k, &ix));
+      assert(SqWhat(40, &k, &ix) && k == 2 && ix == 0 && SqWhat(55, &k, &ix) && k == 2 && ix == 15 && !SqWhat(56, &k, &ix));
+      assert(SqWhat(60, &k, &ix) && k == 3 && ix == 0 && SqWhat(75, &k, &ix) && k == 3 && ix == 15 && !SqWhat(76, &k, &ix) && !SqWhat(100, &k, &ix)); }
+    { static const int no[16] = {9, 12, 13, 17, 20, 22, 33, 49, 18, 24, 2, 16, 23, 28, 36, 27};
+      static const char* const key[16] = {"WhiffPunish", "LandingPunish", "ReadTheRoll", "AntiTurtle", "BlockAndGrab", "ProtectArcher", "UseTheBeast", "HealGrab",
+          "PokeToHeavy", "FeintAndGrab", "DontEatCharge", "BreakTheLoop", "TagOut", "WoundedRetreat", "MageBehindWall", "OffAngle"};
+      for (int i = 0; i < 16; ++i) assert(kSqRuleNo[i] == no[i] && !strcmp(kSqKey[i], key[i])); }
     assert(kSqRuleNo[SQ_R27] == 27 && !strcmp(kSqKey[SQ_R27], "OffAngle") && kSqDefChance[SQ_R27] == 25 && kSqDefCd[SQ_R27] == 9000);
     assert(SqInWindup(30, 90) && !SqInWindup(5, 90) && !SqInWindup(85, 90) && !SqInWindup(30, 40));
     { int with = 0; for (int f = 0; f < RX_NFILES; ++f) { const uint32_t id = SqCancelPick(f, 12345u); if (id) ++with; else assert(kCnOff[f + 1] == kCnOff[f]); }
@@ -94,7 +96,6 @@ int main(void) {
     // 42 flank: player at origin facing +z; enemy behind (-z) is flanking, in front / side is not
     assert(SqIsBehind(0, 0, 0, 1, 0, -300, 100) && SqIsBehind(0, 0, 0, 1, 200, -100, 100));
     assert(!SqIsBehind(0, 0, 0, 1, 0, 300, 100) && !SqIsBehind(0, 0, 0, 1, 300, 0, 100) && !SqIsBehind(0, 0, 0, 1, 300, -30, 100));
-    assert(kSqRuleNo[SQ_R42] == 42 && SQ_RN == 29 && !strcmp(kSqKey[SQ_R42], "FlankFair"));
     assert(fabsf(SqAngle(1, 0, 0, 1) - 90.0f) < 0.01f && fabsf(SqAngle(100, 0, -100, 0) - 180.0f) < 0.01f && SqAngle(0, 0, 5, 5) == 0.0f);
     // 7. rolls: switch, chance, cooldown
     g_sq_on[SQ_R9] = 0; g_sq_ch[SQ_R9] = 100; g_sq_cd[SQ_R9] = 5000; assert(!SqRoll(SQ_R9, 1000, &rng));

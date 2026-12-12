@@ -29,18 +29,33 @@ int main(void) {
     // ---- sector planner (front -> sides -> back) ----
     CK(FkSectorOf(0) == 0 && FkSectorOf(44) == 0 && FkSectorOf(316) == 0 && FkSectorOf(90) == 1 && FkSectorOf(270) == 2 && FkSectorOf(180) == 3 && FkSectorOf(-90) == 2);
     // one fights at 0; two spare, both bunched in front: one takes a side, the other the OTHER side (never behind while a side is free)
-    { float a[3] = {0, 10, 350}; uint8_t sp[3] = {0, 1, 1}; float s[3]; FkPlanSectors(a, sp, 3, 0, s);
+    { float a[3] = {0, 10, 350}; uint8_t sp[3] = {0, 1, 1}; float s[3]; FkPlanSectors(a, sp, 3, 0, s, 0, 0);
       CK(s[0] == 0); CK(FkSectorOf(s[1]) != 0 && FkSectorOf(s[2]) != 0 && FkSectorOf(s[1]) != FkSectorOf(s[2]) && FkSectorOf(s[1]) != 3 && FkSectorOf(s[2]) != 3); }
     // three spare + one fighting: front, both sides taken, the third spare goes BEHIND
-    { float a[4] = {0, 20, 340, 60}; uint8_t sp[4] = {0, 1, 1, 1}; float s[4]; FkPlanSectors(a, sp, 4, 0, s);
+    { float a[4] = {0, 20, 340, 60}; uint8_t sp[4] = {0, 1, 1, 1}; float s[4]; FkPlanSectors(a, sp, 4, 0, s, 0, 0);
       int cnt[4] = {0, 0, 0, 0}; for (int i = 0; i < 4; ++i) ++cnt[FkSectorOf(s[i])]; CK(cnt[0] == 1 && cnt[1] == 1 && cnt[2] == 1 && cnt[3] == 1); }
     // a spare enemy already behind while the front is taken stays behind (no walk): sides free -> it prefers a side, but it is the LAST served (farthest from the front)
-    { float a[2] = {0, 180}; uint8_t sp[2] = {0, 1}; float s[2]; FkPlanSectors(a, sp, 2, 0, s); CK(FkSectorOf(s[1]) == 1 || FkSectorOf(s[1]) == 2); }
+    { float a[2] = {0, 180}; uint8_t sp[2] = {0, 1}; float s[2]; FkPlanSectors(a, sp, 2, 0, s, 0, 0); CK(FkSectorOf(s[1]) == 1 || FkSectorOf(s[1]) == 2); }
     // nobody fights, spare near the front takes the front itself (it IS the reference)
-    { float a[2] = {5, 200}; uint8_t sp[2] = {1, 1}; float s[2]; FkPlanSectors(a, sp, 2, 5, s); CK(s[0] == 5 && FkSectorOf(s[1] - 5) != 0); }
+    { float a[2] = {5, 200}; uint8_t sp[2] = {1, 1}; float s[2]; FkPlanSectors(a, sp, 2, 5, s, 0, 0); CK(s[0] == 5 && FkSectorOf(s[1] - 5) != 0); }
     // 7 enemies: capacity repeats, nobody gets an invalid slot
-    { float a[7]; uint8_t sp[7]; float s[7]; for (int i = 0; i < 7; ++i) { a[i] = (float)(i * 3); sp[i] = i != 0; } FkPlanSectors(a, sp, 7, 0, s);
+    { float a[7]; uint8_t sp[7]; float s[7]; for (int i = 0; i < 7; ++i) { a[i] = (float)(i * 3); sp[i] = i != 0; } FkPlanSectors(a, sp, 7, 0, s, 0, 0);
       int cnt[4] = {0, 0, 0, 0}; for (int i = 0; i < 7; ++i) ++cnt[FkSectorOf(s[i])]; CK(cnt[0] >= 1 && cnt[1] >= 1 && cnt[2] >= 1 && cnt[3] >= 1 && cnt[0] <= 2); }
+    // 2026-12-08 "slots not sticky" fix: two spare enemies bunched together (would flip which takes which side on a tiny jitter without a hint) -
+    // tell the planner enemy 1 held side B (sector 2) and enemy 2 held side A (sector 1) last tick; it must keep those, not re-sort by current angle.
+    { float a[3] = {0, 10, 12}; uint8_t sp[3] = {0, 1, 1}; float s[3]; int prev[3] = {-1, 2, 1}, out[3];
+      FkPlanSectors(a, sp, 3, 0, s, prev, out); CK(out[1] == 2 && out[2] == 1); }
+    // with no hint (prevSector NULL) the same bunched case falls back to the plain closest-first rule, unaffected
+    { float a[3] = {0, 10, 12}; uint8_t sp[3] = {0, 1, 1}; float s[3]; int out[3];
+      FkPlanSectors(a, sp, 3, 0, s, 0, out); CK(out[1] != out[2] && out[1] != 0 && out[2] != 0); }
+    // ARC STEP (user 2026-12-07: never cross past the player): enemy at 40 deg (front-right), slot at 300 (back-left side) -> goes the SHORT way (via the front, decreasing angle), <= 50 deg per step, never straight
+    { float oa[1] = {40}; int od[1] = {450}; float ang, r; FkArcStep(40, 300, 450, 350, 50, oa, od, 1, 0, &ang, &r); CK(fabsf(FkSigned(40, ang)) <= 50.01f); CK(FkSigned(40, 300) < 0 ? FkSigned(40, ang) < 0 : FkSigned(40, ang) > 0); CK(r >= 350.0f);
+      // chord clearance from the player stays >= 0.85 r
+      CK(cosf(fabsf(FkSigned(40, ang)) * 0.5f * 0.01745329f) > 0.85f); }
+    // an enemy on the arc at similar radius: go OUTSIDE it
+    { float oa[2] = {40, 10}; int od[2] = {450, 400}; float ang, r; FkArcStep(40, 300, 450, 350, 50, oa, od, 2, 0, &ang, &r); CK(r >= 570.0f); }
+    // near slot: single step reaches it
+    { float oa[1] = {0}; int od[1] = {400}; float ang, r; FkArcStep(0, 30, 400, 350, 50, oa, od, 1, 0, &ang, &r); CK(fabsf(ang - 30.0f) < 0.01f); }
     printf(fails ? "flank_test: %d FAILED\n" : "flank_test: all ok\n", fails);
     return fails != 0;
 }

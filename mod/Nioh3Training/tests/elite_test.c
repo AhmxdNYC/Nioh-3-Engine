@@ -14,9 +14,9 @@ int main(void) {
         CK(kEl[i].chr > 1000 && kEl[i].chr < 0x10000000 && kEl[i].name[0]);
         for (int j = i + 1; j < EL_N; ++j) CK(kEl[i].chr != kEl[j].chr);
         CK(!strstr(kEl[i].name, "Kunimatsu") && !strstr(kEl[i].name, "Kajiwara") && !strstr(kEl[i].name, "Hiruko"));
-        nf += kEl[i].field;
+        nf += ElFieldOk(i);
     }
-    CK(EL_N >= 30 && nf >= 5 && nf < EL_N);
+    CK(EL_N >= 30 && nf >= 5 && nf <= EL_N);   // 2026-12-08: field-eligible = tier 1 or 2 (kElTier), no longer the old 13-row flag
     for (int i = 0; i < EL_NCAMP; ++i) CK(kElCamp[i].records >= 3 && (kElCamp[i].cx != 0 || kElCamp[i].cz != 0) && kElCamp[i].stem[0]);
     // bases / pockets (2026-12-04): enemy bases always get 2-3 distinct bosses, host pockets roll by size, second boss only with a tier-legal partner
     { int nb = 0; for (int i = 0; i < EL_NCAMP; ++i) nb += kElCamp[i].area >= 2; CK(nb >= 40); }
@@ -24,8 +24,8 @@ int main(void) {
     { int c2 = 0, c3 = 0; for (uint32_t r = 0; r < 3000; ++r) { const int c = ElBaseCount(r, 2, 3); CK(c == 2 || c == 3); c2 += c == 2; c3 += c == 3; } CK(c2 > 1000 && c3 > 1000); }
     CK(ElBaseCount(5, 3, 2) == 3 && ElBaseCount(9, 1, 1) == 1);
     CK(ElSizePct(1, 30, 25, 20) == 0 && ElSizePct(2, 30, 25, 20) == 30 && ElSizePct(3, 30, 25, 20) == 25 && ElSizePct(4, 30, 25, 20) == 20 && ElSizePct(9, 30, 25, 20) == 20);
-    { int f1 = -1, f2 = -1, n1 = -1, n2 = -1; for (int i = 0; i < EL_N; ++i) { if (kEl[i].field) { if (f1 < 0) f1 = i; else if (f2 < 0) f2 = i; } else { if (n1 < 0) n1 = i; else if (n2 < 0) n2 = i; } }
-      CK(ElPairOk(f1, f2, 4) && ElPairOk(f1, n1, 4) && !ElPairOk(n1, n2, 4) && ElPairOk(n1, n2, 6)); }
+    { int a1 = -1, a2 = -1, b1 = -1, b2 = -1; for (int i = 0; i < EL_N; ++i) { if (ElTier(i) == 1) { if (a1 < 0) a1 = i; else if (a2 < 0) a2 = i; } else if (ElTier(i) == 2) { if (b1 < 0) b1 = i; else if (b2 < 0) b2 = i; } }
+      CK(a1 >= 0 && a2 >= 0 && b1 >= 0 && b2 >= 0 && ElPairOk(a1, a2, 4) && ElPairOk(a1, b1, 4) && ElPairOk(b1, b2, 4) && !ElPairOk(b1, b2, 3) && ElPairOk(b1, b2, 6)); }
     { uint32_t rng = 12345; int taken[3]; int n = 0; for (int k = 0; k < 3; ++k) { const int r = ElPickDistinct(&rng, 1, taken, n); for (int j = 0; j < n; ++j) CK(taken[j] != r); taken[n++] = r; } }
     { float ox, oz, ox2, oz2; ElSpotAng(0, 0, -1000, 0, 600, 0, &ox, &oz); CK(fabsf(ox - 600) < 1 && fabsf(oz) < 1); ElSpotAng(0, 0, -1000, 0, 600, 40, &ox2, &oz2); CK(fabsf(sqrtf(ox2 * ox2 + oz2 * oz2) - 600) < 1 && fabsf(oz2) > 100); }
     CK(EL_NPOCKET > 100); for (int i = 0; i < EL_NPOCKET; ++i) CK(kElPocket[i].size >= 2 && kElPocket[i].humans >= 1 && (kElPocket[i].cx != 0 || kElPocket[i].cz != 0));
@@ -34,13 +34,13 @@ int main(void) {
     CK(ElHpMax(0xFFFFFFFFFFull, 100) == 0x7FFFFFFF);
     // picks: field-only never returns a non-field row; all reaches every row; deterministic by r
     int seen_nf = 0; unsigned char hit[EL_N] = {0};
-    for (uint32_t r = 0; r < 5000; ++r) { const int a = ElPick(r, 0), b = ElPick(r, 1); if (!kEl[a].field) seen_nf = 1; CK(a >= 0 && a < EL_N && b >= 0 && b < EL_N); hit[b] = 1; }
+    for (uint32_t r = 0; r < 5000; ++r) { const int a = ElPick(r, 0), b = ElPick(r, 1); if (!ElFieldOk(a)) seen_nf = 1; CK(a >= 0 && a < EL_N && b >= 0 && b < EL_N); hit[b] = 1; }
     CK(!seen_nf); int all = 1; for (int i = 0; i < EL_N; ++i) all &= hit[i]; CK(all);
     CK(ElPick(7, 0) == ElPick(7, 0));
     // command arg: 1..N row, 0 random, > 1000 raw id (with / without a roster row), garbage rejected
     int row;
     CK(ElResolve(1, 0, 0, &row) == kEl[0].chr && row == 0); CK(ElResolve(EL_N, 0, 0, &row) == kEl[EL_N - 1].chr && row == EL_N - 1);
-    CK(ElResolve(0, 3, 0, &row) == kEl[row].chr && row >= 0 && kEl[row].field);
+    CK(ElResolve(0, 3, 0, &row) == kEl[row].chr && row >= 0 && ElFieldOk(row));
     CK(ElResolve(kEl[4].chr, 0, 0, &row) == kEl[4].chr && row == 4); CK(ElResolve(826751, 0, 0, &row) == 826751 && row == -1);
     CK(ElResolve(-1, 0, 0, &row) == 0 && ElResolve(EL_N + 1, 0, 0, &row) == 0 && ElResolve(0x20000000ll, 0, 0, &row) == 0);
     CK(ElFindChr(kEl[7].chr) == 7 && ElFindChr(1) == -1);
@@ -56,6 +56,26 @@ int main(void) {
       CK(ElBaseAddCount(7, 0, 6) == 0 && ElBaseAddCount(7, 50, 0) == 0);
       const uint32_t ty[3] = {11, 22, 0}; CK(ElBaseAddType(ty, 3, 0) == 11 && ElBaseAddType(ty, 3, 1) == 22 && ElBaseAddType(ty, 3, 2) == 11 && ElBaseAddType(ty, 3, 5) == 22);
       const uint32_t none[2] = {0, 0}; CK(ElBaseAddType(none, 2, 0) == 0); }
+    {   /* composition-aware adds: cap 2 per type, role classes balanced (ElRoleOf: unknown keys = melee) */
+        uint32_t k3[3] = {kElRoleKey[0], kElRoleKey[1], kElRoleKey[2]}; int cnt[3] = {0, 0, 0}, cc[3] = {0, 0, 0}; int pick[8], n = 0;
+        for (int i = 0; i < 8; ++i) { pick[i] = ElPickAdd(k3, 3, cnt, cc); if (pick[i] >= 0) ++n; }
+        CK(n == 6);                                  /* 3 types x cap 2 */
+        CK(cnt[0] <= 2 && cnt[1] <= 2 && cnt[2] <= 2);
+        uint32_t one[1] = {kElRoleKey[0]}; int c1[1] = {0}, cc1[3] = {0, 0, 0}; int m = 0; for (int i = 0; i < 6; ++i) if (ElPickAdd(one, 1, c1, cc1) >= 0) ++m;
+        CK(m == 2);                                  /* one type: never 3+ of the same */
+        /* a melee type and a ranged type: ranged is taken before a second melee */
+        uint32_t mk = 0, rk = 0; for (int i = 0; i < EL_NROLE; ++i) { if (!mk && kElRoleCls[i] == 0) mk = kElRoleKey[i]; if (!rk && kElRoleCls[i] == 2) rk = kElRoleKey[i]; }
+        uint32_t two[2] = {mk, rk}; int c2[2] = {0, 0}, cc2[3] = {0, 0, 0}; ElPickAdd(two, 2, c2, cc2); ElPickAdd(two, 2, c2, cc2);
+        CK(c2[0] == 1 && c2[1] == 1);
+    }
+    {   /* 2026-12-12 tier sets: 2 + 2 ok, 1 + 1 + 1 ok, a tier 3 only with a tier 1, no 4th, no tier 2 in a trio */
+        const int a11[2] = {1, 1}, a12[2] = {1, 2}, a22[2] = {2, 2}, a31[2] = {3, 1}, a13[2] = {1, 3}, a32[2] = {3, 2}, a33[2] = {3, 3};
+        CK(ElTierSetOk(a11, 2, 4) && ElTierSetOk(a12, 2, 4) && ElTierSetOk(a22, 2, 4));
+        CK(ElTierSetOk(a31, 2, 4) && ElTierSetOk(a13, 2, 4) && !ElTierSetOk(a32, 2, 4) && !ElTierSetOk(a33, 2, 4));
+        const int t111[3] = {1, 1, 1}, t112[3] = {1, 1, 2}, t113[3] = {1, 1, 3}, t211[3] = {2, 1, 1}, t4[4] = {1, 1, 1, 1};
+        CK(ElTierSetOk(t111, 3, 4) && !ElTierSetOk(t112, 3, 4) && !ElTierSetOk(t113, 3, 4) && !ElTierSetOk(t211, 3, 4) && !ElTierSetOk(t4, 4, 4));
+        CK(ElTierSetOk(a11, 1, 4) && ElTierSetOk(a11, 0, 4));
+    }
     printf(fails ? "elite_test: %d FAILED\n" : "elite_test: all ok (%d roster rows, %d field, %d camps)\n", fails ? fails : EL_N, nf, EL_NCAMP);
     return fails != 0;
 }

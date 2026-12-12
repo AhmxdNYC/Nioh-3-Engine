@@ -7,15 +7,17 @@
 // Regions per character: 0 chr (0xB000 bytes), 1 comp [chr+0x3B0] (0x200), 2 ctrl [comp+8] (0x1000), 3 act state [ctrl+0xE8] (0x800),
 // 4 status [chr+0x3A0] (0x800, Ki at +0xAC), 5 brain [comp+0x50] (0x1000). Files: <mod dir>\Nioh3DeflectSnap_<P|E><n>_<phase>.bin
 // (header "DSNP" v1: who, n, phase, ms since t0, act, motion, then 6 x {u64 base, u32 size}, then the bytes; unreadable pages = 0xCD).
-// Console: ds on (arm: 3 player raises + 3 forced enemy raises) | ds off.
+// Console: ds on (arm: 3 player raises + 3 forced enemy raises) | ds evade (2026-12-08: same capture for the PERFECT EVADE: up to 6 player DODGES - motion 1080-1083 / 1090-1098, mix plain dodges
+// and dodges into a boss attack - plus 3 enemy dodges forced by the evade hook; tools_ce/diff_evade_snaps.py finds the evade window fields) | ds off.
 // POKE (to test a candidate without a rebuild): dp <region 0..5> <offset> <size 1|2|4|8> <value> [holdMs] -> written on the ENEMY right
 // after every forced raise (and re-written each tick for holdMs); dp off.
 #ifndef DEFLECT_SNAP_H
+#include "evade_ai.h"   // EvIsDodgeMotion (ds evade)
 #define DEFLECT_SNAP_H
 #ifndef RX_PURE_ONLY
 enum { DS_NREG = 6, DS_N = 3, DS_TOTAL = 0xB000 + 0x200 + 0x1000 + 0x800 + 0x800 + 0x1000 };
 static const uint32_t kDsSize[DS_NREG] = { 0xB000, 0x200, 0x1000, 0x800, 0x800, 0x1000 };
-static int g_ds_on, g_ds_np, g_ds_ne;
+static int g_ds_on, g_ds_np, g_ds_ne, g_ds_evade; enum { DS_NP_EV = 6 };
 static uint8_t g_ds_prev[DS_TOTAL]; static uint64_t g_ds_prevBase[DS_NREG]; static uint32_t g_ds_prevAct; static uint16_t g_ds_prevMo; static int g_ds_prevOk;
 static struct { uint64_t chr; ULONGLONG t0; int who, n, next; } g_ds_job[2];   // [0] player, [1] enemy: pending phases 2 and 3
 static uint32_t g_ds_pact; static uint16_t g_ds_pmo;
@@ -67,7 +69,7 @@ static __attribute__((noinline)) void DsTick(ULONGLONG now) {
     DsJobs(now);
     const uint64_t me = PlayerChar(); if (!me) return;
     uint32_t act; uint16_t mo; DsActMo(me, &act, &mo);
-    if (act != g_ds_pact && mo >= 2080 && mo <= 2084 && g_ds_np < DS_N && !g_ds_job[0].next && g_ds_prevOk) {   // the player just entered a guard raise
+    if (act != g_ds_pact && (g_ds_evade ? EvIsDodgeMotion(mo) : (mo >= 2080 && mo <= 2084)) && g_ds_np < (g_ds_evade ? DS_NP_EV : DS_N) && !g_ds_job[0].next && g_ds_prevOk) {   // the player just entered a guard raise (ds evade: a dodge)
         const int n = g_ds_np++;
         DsWrite(0, n, 0, 0, g_ds_prevAct, g_ds_prevMo, g_ds_prevBase, g_ds_prev);
         DsSnapNow(me, 0, n, 1, 0);
@@ -88,10 +90,10 @@ static void DsOnForced(uint64_t c, ULONGLONG now) {   // poke after the forced r
     Log("DPOKE: enemy %p region %d +0x%X size %d <- 0x%llX (hold %d ms)", (void*)c, g_dp.reg, g_dp.off, g_dp.size, (unsigned long long)g_dp.val, g_dp.holdMs);
 }
 static void DsCmd(const char* key) {
-    if (!strcmp(key, "on")) { g_ds_on = 1; g_ds_np = g_ds_ne = 0; memset(g_ds_job, 0, sizeof g_ds_job); g_ds_prevOk = 0; g_ds_pact = 0xFFFFFFFFu; }
+    if (!strcmp(key, "on") || !strcmp(key, "evade")) { g_ds_evade = !strcmp(key, "evade"); g_ds_on = 1; g_ds_np = g_ds_ne = 0; memset(g_ds_job, 0, sizeof g_ds_job); g_ds_prevOk = 0; g_ds_pact = 0xFFFFFFFFu; }
     else if (!strcmp(key, "off")) g_ds_on = 0;
-    else { Log("CMD ds: unknown key '%s' (on off)", key); return; }
-    Log("CMD ds %s -> snapshots %s (player raises saved %d/%d, enemy forced raises saved %d/%d), dir %s", key, g_ds_on ? "ARMED" : "off", g_ds_np, DS_N, g_ds_ne, DS_N, g_dir);
+    else { Log("CMD ds: unknown key '%s' (on evade off)", key); return; }
+    Log("CMD ds %s -> snapshots %s (player %s saved %d/%d, enemy forced raises saved %d/%d), dir %s", key, g_ds_on ? "ARMED" : "off", g_ds_evade ? "dodges" : "raises", g_ds_np, g_ds_evade ? DS_NP_EV : DS_N, g_ds_ne, DS_N, g_dir);
 }
 static void DpCmd(const char* line) {
     char k[16] = ""; sscanf(line, "%*s %15s", k);

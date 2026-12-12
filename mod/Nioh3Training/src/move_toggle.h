@@ -2,6 +2,12 @@
 #include "../../boss_moves.h"
 #include "../../shared/pattern_skip.h"  /* #163749: PSkip_Off on a pattern miss (also when a test includes this header alone) */
 
+// log gate (user 2026-12-07): the same (chr, act, kind) line is written at most once per 5 s - LASTMOVE skip / stop lines repeated every tick
+static int MvLogGate(uint32_t chr, uint32_t act, int kind) {
+    static struct { uint32_t c, a; int k; unsigned long long t; } g[32]; static int n; const unsigned long long now = GetTickCount64(); int f = -1;
+    for (int i = 0; i < 32; ++i) { if (g[i].c == chr && g[i].a == act && g[i].k == kind && g[i].t) { if (now - g[i].t < 5000ull) return 0; g[i].t = now; return 1; } if (f < 0 && !g[i].t) f = i; }
+    if (f < 0) f = (n++) & 31; g[f].c = chr; g[f].a = act; g[f].k = kind; g[f].t = now; return 1;
+}
 static uint32_t g_mv_block[64];
 static volatile int g_mv_nblock;
 static volatile LONG g_mv_vetoes, g_mv_rerolls;
@@ -409,7 +415,7 @@ static uint32_t MvRepeatPick(uint64_t st, uint32_t id) {
     // A native death/reaction pick is not another attack to replace. The log
     // showed Last 3 cycling twice in the same millisecond on native 4E3B.
     if (g_rep_lastn[i] && (N3MoveUnsafe(chr, id) || N3MoveUnsafe(chr, ActIdOf(st)))) {
-        Log("LASTMOVE chr %u stopped: native death/reaction pick 0x%X, action 0x%X; no forced move or HP write", chr, id, ActIdOf(st));
+        if (MvLogGate(chr, id, 1)) Log("LASTMOVE chr %u stopped: native death/reaction pick 0x%X, action 0x%X; no forced move or HP write", chr, id, ActIdOf(st));
         MvRepArm(chr, 0, 0, 0);
         return id;
     }
@@ -630,7 +636,7 @@ static void MlNote(uint32_t chr, uint32_t act, DWORD now) {
     const int r = MvRepFind(chr), mi = MlAttack(chr, act) ? N3MoveFind(chr, act) : -1;
     int take = mi >= 0 && !(r >= 0 && g_rep_id[r]) && !N3MoveProtected(act) && !N3MoveUnsafe(chr, act) && !N3MoveTwitch(&kN3Moves[mi]);
     if (take && MvLastUnsafe(chr, act)) {
-        Log("LASTMOVE chr %u skip capture 0x%X: unsafe leap/landing replay (#69187); native move unchanged", chr, act);
+        if (MvLogGate(chr, act, 2)) Log("LASTMOVE chr %u skip capture 0x%X: unsafe leap/landing replay (#69187); native move unchanged", chr, act);
         take = 0;
     }
     if (take && MlAttack(chr, prev) && MvContinues(chr, prev, act)) take = 0;  // the running attack's next piece, not a new move
@@ -648,7 +654,7 @@ static void MlNote(uint32_t chr, uint32_t act, DWORD now) {
     }
     ReleaseSRWLockExclusive(&g_ml_lock);
     if (hid) MvHandPut(chr, hid, hms);
-    if (take) Log("LASTMOVE chr %u captured 0x%X \"%s\" (after 0x%X; last %d: 0x%X 0x%X 0x%X)", chr, act, kN3Moves[mi].label ? kN3Moves[mi].label : "", prev, g_ml[s].n,
+    if (take && MvLogGate(chr, act, 4)) Log("LASTMOVE chr %u captured 0x%X \"%s\" (after 0x%X; last %d: 0x%X 0x%X 0x%X)", chr, act, kN3Moves[mi].label ? kN3Moves[mi].label : "", prev, g_ml[s].n,
                   g_ml[s].ids[0], g_ml[s].ids[1], g_ml[s].ids[2]);
 }
 static void MlActor(uint64_t a, uint32_t chr, uint64_t me, DWORD now) {
@@ -697,7 +703,7 @@ N3T_API int Nioh3Training_SetRepeatLast(uint32_t chr, int n) {
     uint32_t list[ML_KEEP]; int safe = 0;
     for (int k = n - 1; k >= 0; --k) {
         if (MvLastUnsafe(chr, ids[k])) {
-            Log("LASTMOVE chr %u skip 0x%X: unsafe captured replay (#69187)", chr, ids[k]);
+            if (MvLogGate(chr, ids[k], 3)) Log("LASTMOVE chr %u skip 0x%X: unsafe captured replay (#69187)", chr, ids[k]);
             continue;
         }
         list[safe++] = ids[k];  // retain chronological order after skipping unsafe entries

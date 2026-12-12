@@ -65,7 +65,9 @@ static int PrSlot(uint64_t chr, uint64_t now) {
 static int PrSlotFind(uint64_t chr) { for (int i = 0; i < PR_N; ++i) if (g_pr[i].chr == chr) return i; return -1; }
 static int g_pr_capheat = 3, g_pr_capplus = 1, g_pr_guar = 4, g_pr_guarcd = 1200;   // 2026-12-07 heat extras: +CapPlus attackers at heat >= CapHeat; a step-out/reversal is certain at heat >= GuaranteeHeat (cooldown GuaranteeCdMs)
 static int g_pr_grp = 1, g_pr_grpcm = 1200, g_pr_grpheat; static volatile LONG g_pr_n_grp;   // 2026-12-07 group-wide heat: every engaged enemy near you uses the highest heat of the fight (the one you hit is in hit-stun and cannot attack)
+static int g_pr_baseheat = 0;   // 2026-12-08 [Pressure] BaseHeat: a floor under every enemy's heat, with or without a hit yet - "heat level N is the default for everyone", not something you have to earn by stringing hits. Only moves the aggression% (PrAggFor) and the group-wide chance bonus / cap bump (PrTick's maxHeat); it does NOT make an untouched enemy do a step-out/reversal (PrOpportunity only fires for an enemy that was actually hit and just left a hit reaction - there is no such moment for one that was never hit).
 static int PrSkip(uint64_t c, DWORD now32);
+static int ReAggNow(void);   // repeat_esc.h (2026-12-12): extra attack-speed percent while the player repeats himself
 static int PrAggFor(uint64_t chr) {   // GroupAI countdown percent for this enemy (100 = none)
     if (!g_pr_on) return 100;
     const int i = PrSlotFind(chr); int heat = i >= 0 ? g_pr[i].s.heat : 0;
@@ -73,8 +75,12 @@ static int PrAggFor(uint64_t chr) {   // GroupAI countdown percent for this enem
         const uint64_t me = PlayerChar(); const int d = me ? RxDist(chr, me) : -1;
         if (d >= 0 && d <= g_pr_grpcm && RxAliveEnemy(chr, me) && !PrSkip(chr, GetTickCount())) { heat = g_pr_grpheat; InterlockedIncrement(&g_pr_n_grp); }
     }
-    if (heat <= 0) return 100;
-    return PrAggPct(heat, g_pr_agg, g_pr_aggmax);
+    if (heat < g_pr_baseheat) heat = g_pr_baseheat;
+    int pct = heat <= 0 ? 100 : PrAggPct(heat, g_pr_agg, g_pr_aggmax);
+    const int re = ReAggNow();   // repetition escalation: engaged enemies only, same eligibility as the group heat, never above AggMax
+    if (re > 0) { const uint64_t me = PlayerChar(); const int d = me ? RxDist(chr, me) : -1;
+        if (d >= 0 && d <= g_pr_grpcm && RxAliveEnemy(chr, me) && !PrSkip(chr, GetTickCount())) { pct += re; if (pct > g_pr_aggmax) pct = g_pr_aggmax; } }
+    return pct;
 }
 // victim of a hit apply: the live character whose HP struct ([chr+0x3A0] + 0x38) is hp
 static __attribute__((noinline)) uint64_t PrVictim(uint64_t hp) {
@@ -189,6 +195,7 @@ static void PrTick(void) {
         g_pr[i].wasReact = react;
         const int d = RxDist(c, me); if (d >= 0 && d <= 1500 && g_pr[i].s.heat > maxHeat) maxHeat = g_pr[i].s.heat;
     }
+    if (maxHeat < g_pr_baseheat) maxHeat = g_pr_baseheat;
     g_pr_grpheat = maxHeat;
     InterlockedExchange(&g_ga_heat_cap, g_pr_capheat > 0 && maxHeat >= g_pr_capheat ? g_pr_capplus : 0);
     g_pr_bonus = PrBonusPts(maxHeat, g_pr_bpt, g_pr_bcap);
@@ -209,15 +216,17 @@ static void PrLoadIni(const char* ini) {
     g_pr_capheat = (int)GetPrivateProfileIntA("Pressure", "CapHeat", 3, ini); g_pr_capplus = (int)GetPrivateProfileIntA("Pressure", "CapPlus", 1, ini); if (g_pr_capplus < 0) g_pr_capplus = 0; if (g_pr_capplus > 2) g_pr_capplus = 2;
     g_pr_guar = (int)GetPrivateProfileIntA("Pressure", "GuaranteeHeat", 4, ini); g_pr_guarcd = (int)GetPrivateProfileIntA("Pressure", "GuaranteeCdMs", 1200, ini); if (g_pr_guarcd < 0) g_pr_guarcd = 0;
     g_pr_grp = GetPrivateProfileIntA("Pressure", "GroupHeat", 1, ini) != 0; g_pr_grpcm = (int)GetPrivateProfileIntA("Pressure", "GroupHeatCm", 1200, ini); if (g_pr_grpcm < 300) g_pr_grpcm = 300;
+    g_pr_baseheat = (int)GetPrivateProfileIntA("Pressure", "BaseHeat", 0, ini);
     if (g_pr_c.gap < 300) g_pr_c.gap = 300; if (g_pr_c.start < 1) g_pr_c.start = 1; if (g_pr_c.step < 1) g_pr_c.step = 1; if (g_pr_c.maxHeat < 1) g_pr_c.maxHeat = 1; if (g_pr_c.maxHeat > 12) g_pr_c.maxHeat = 12;
+    if (g_pr_baseheat < 0) g_pr_baseheat = 0; if (g_pr_baseheat > g_pr_c.maxHeat) g_pr_baseheat = g_pr_c.maxHeat;
     if (g_pr_c.decayMs < 200) g_pr_c.decayMs = 200; if (g_pr_c.hold < 0) g_pr_c.hold = 0; if (g_pr_c.hold > 60000) g_pr_c.hold = 60000; if (g_pr_agg < 0) g_pr_agg = 0; if (g_pr_aggmax < 100) g_pr_aggmax = 100; if (g_pr_aggmax > 600) g_pr_aggmax = 600;
     if (g_pr_esc0 < 0) g_pr_esc0 = 0; if (g_pr_esc < 0) g_pr_esc = 0; if (g_pr_escshare < 0) g_pr_escshare = 0; if (g_pr_escshare > 100) g_pr_escshare = 100;
     if (g_pr_cd < 0) g_pr_cd = 0; if (g_pr_bpt < 0) g_pr_bpt = 0; if (g_pr_bcap < 0) g_pr_bcap = 0; if (g_pr_bcap > 60) g_pr_bcap = 60; if (g_pr_reach < 300) g_pr_reach = 300;
-    Log("PRESSURE ini: Enable %d, Bosses %d, string gap %d ms, heat from %d hits (+1 per %d, max %d, -1 per %d ms after %d ms without a hit) | aggression +%d%% per heat (max %d%%) | escape %d%% +%d%% per heat (%d%% step-out, rest reversal, %d ms cooldown, reach %d cm) | punish / rule chance +%d points per heat (max %d)%s",
-        g_pr_on, g_pr_boss, g_pr_c.gap, g_pr_c.start, g_pr_c.step, g_pr_c.maxHeat, g_pr_c.decayMs, g_pr_c.hold, g_pr_agg, g_pr_aggmax, g_pr_esc0, g_pr_esc, g_pr_escshare, g_pr_cd, g_pr_reach, g_pr_bpt, g_pr_bcap, g_pr_on ? "" : " - off");
+    Log("PRESSURE ini: Enable %d, Bosses %d, string gap %d ms, heat from %d hits (+1 per %d, max %d, -1 per %d ms after %d ms without a hit) | aggression +%d%% per heat (max %d%%) | escape %d%% +%d%% per heat (%d%% step-out, rest reversal, %d ms cooldown, reach %d cm) | punish / rule chance +%d points per heat (max %d) | BaseHeat %d (floor under aggression %% and chance bonus for every engaged enemy, hit or not)%s",
+        g_pr_on, g_pr_boss, g_pr_c.gap, g_pr_c.start, g_pr_c.step, g_pr_c.maxHeat, g_pr_c.decayMs, g_pr_c.hold, g_pr_agg, g_pr_aggmax, g_pr_esc0, g_pr_esc, g_pr_escshare, g_pr_cd, g_pr_reach, g_pr_bpt, g_pr_bcap, g_pr_baseheat, g_pr_on ? "" : " - off");
     PrApply();
 }
-// command: pr <key> <value>; keys: on boss log hitlog tracecm gap start step max decay agg aggmax esc0 esc share cd bpt bcap reach reset
+// command: pr <key> <value>; keys: on boss log hitlog tracecm gap start step max decay agg aggmax esc0 esc share cd bpt bcap reach base reset
 static void PrCmd(const char* key, int v) {
     if (!strcmp(key, "on")) g_pr_on = v != 0; else if (!strcmp(key, "boss")) g_pr_boss = v != 0; else if (!strcmp(key, "log")) g_pr_log = v != 0; else if (!strcmp(key, "hitlog")) { g_pr_hitlog = v != 0; g_pr_nhit = 0; PrTraceReset(); if (g_pr_hitlog) { HpDmgHookInstall("pressure hitlog"); Log("PRESSURE trace on: every move change of the player and of enemies within %d cm (pr tracecm), hits incl. 0 damage", g_pr_tracecm); } }
     else if (!strcmp(key, "tracecm")) g_pr_tracecm = v < 100 ? 100 : v > 3000 ? 3000 : v;
@@ -226,11 +235,12 @@ static void PrCmd(const char* key, int v) {
     else if (!strcmp(key, "agg")) g_pr_agg = v < 0 ? 0 : v; else if (!strcmp(key, "aggmax")) g_pr_aggmax = v < 100 ? 100 : v > 600 ? 600 : v;
     else if (!strcmp(key, "esc0")) g_pr_esc0 = v < 0 ? 0 : v; else if (!strcmp(key, "esc")) g_pr_esc = v < 0 ? 0 : v; else if (!strcmp(key, "share")) g_pr_escshare = v < 0 ? 0 : v > 100 ? 100 : v;
     else if (!strcmp(key, "cd")) g_pr_cd = v < 0 ? 0 : v; else if (!strcmp(key, "bpt")) g_pr_bpt = v < 0 ? 0 : v; else if (!strcmp(key, "bcap")) g_pr_bcap = v < 0 ? 0 : v > 60 ? 60 : v; else if (!strcmp(key, "reach")) g_pr_reach = v < 300 ? 300 : v; else if (!strcmp(key, "capheat")) g_pr_capheat = v; else if (!strcmp(key, "capplus")) g_pr_capplus = v < 0 ? 0 : v > 2 ? 2 : v; else if (!strcmp(key, "guar")) g_pr_guar = v; else if (!strcmp(key, "guarcd")) g_pr_guarcd = v < 0 ? 0 : v; else if (!strcmp(key, "grp")) g_pr_grp = v != 0; else if (!strcmp(key, "grpcm")) g_pr_grpcm = v < 300 ? 300 : v;
+    else if (!strcmp(key, "base")) g_pr_baseheat = v < 0 ? 0 : v > g_pr_c.maxHeat ? g_pr_c.maxHeat : v;
     else if (!strcmp(key, "reset")) { memset(g_pr, 0, sizeof g_pr); g_pr_bonus = 0; g_pr_grpheat = 0; InterlockedExchange(&g_ga_heat_cap, 0); }
     else { Log("CMD pr: unknown key '%s'", key); return; }
     PrApply();
-    Log("CMD pr %s %d -> on %d, gap %d, start %d, step %d, max %d, decay %d, agg %d/%d, esc %d+%d, share %d, cd %d, bonus %d (max %d); hits %ld, opportunities %ld, step-outs %ld, reversals %ld, no move %ld",
-        key, v, g_pr_on, g_pr_c.gap, g_pr_c.start, g_pr_c.step, g_pr_c.maxHeat, g_pr_c.decayMs, g_pr_agg, g_pr_aggmax, g_pr_esc0, g_pr_esc, g_pr_escshare, g_pr_cd, g_pr_bpt, g_pr_bcap,
+    Log("CMD pr %s %d -> on %d, gap %d, start %d, step %d, max %d, decay %d, agg %d/%d, esc %d+%d, share %d, cd %d, bonus %d (max %d), base %d; hits %ld, opportunities %ld, step-outs %ld, reversals %ld, no move %ld",
+        key, v, g_pr_on, g_pr_c.gap, g_pr_c.start, g_pr_c.step, g_pr_c.maxHeat, g_pr_c.decayMs, g_pr_agg, g_pr_aggmax, g_pr_esc0, g_pr_esc, g_pr_escshare, g_pr_cd, g_pr_bpt, g_pr_bcap, g_pr_baseheat,
         (long)g_pr_n_hits, (long)g_pr_n_opp, (long)g_pr_n_esc, (long)g_pr_n_rev, (long)g_pr_n_none);
 }
 #endif  // RX_PURE_ONLY

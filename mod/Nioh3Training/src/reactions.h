@@ -33,7 +33,21 @@ enum { RX_MV_NONE = 0, RX_MV_LEARNED = 1, RX_MV_CLOSE = 2, RX_MV_FAR = 3, RX_MV_
 enum { RX_LEARN_KEEP = 8, RX_LEARN_MAX = 4096, RX_REACT_MOTION = 30000 };
 
 // trigger bits (INI Triggers mask)
-enum { RX_T_HEAL = 1, RX_T_TALISMAN = 2, RX_T_ITEM = 4, RX_T_NINJUTSU = 8, RX_T_SWITCH = 16, RX_T_BOW = 32, RX_T_SPIRIT = 64, RX_T_ALL = 127 };
+enum { RX_T_HEAL = 1, RX_T_TALISMAN = 2, RX_T_ITEM = 4, RX_T_NINJUTSU = 8, RX_T_SWITCH = 16, RX_T_BOW = 32, RX_T_SPIRIT = 64, RX_T_ALL = 127, RX_T_DODGE = 128, RX_T_LOWKI = 256 };
+// RX_T_DODGE (2026-12-12, OFF unless Triggers has bit 128; RX_T_ALL stays the old 7): the player starts a DODGE move (any weapon / stance, the Evade too) -> the
+// enemy punishes after DodgeDelayMs with DodgeChancePct % of the normal chance. The dodge marker is the game's own action-row flag pair the style meter already
+// uses (style_meter_game.h SmDodgeRow, found live 2026-12-04): row byte +0x02 bit 0x20 and row byte +0xF8 bit 0x10.
+static int RxDodgeBits(unsigned b2, unsigned f8) { return (b2 & 0x20u) && (f8 & 0x10u); }
+// RX_T_LOWKI (2026-12-12; user: "low Ki sounds good"): the player's Ki (stamina, status +0xAC, max +0xB0, Player::RecoverStamina) falls to LowKiPct % of max or below ->
+// one opening, then no more until the Ki has climbed back above LowKiRearm % (hysteresis, so a Ki bar hovering at the line is ONE opening, not a stream).
+// Returns 1 when this sample is a new low-Ki opening. *armed is the caller's state (starts 1).
+static int RxLowKiEdge(float cur, float mx, int pct, int rearm, int* armed) {
+    if (mx < 1.0f || cur != cur) return 0;
+    const float f = cur * 100.0f / mx;
+    if (*armed && f <= (float)pct) { *armed = 0; return 1; }
+    if (!*armed && f > (float)rearm) *armed = 1;
+    return 0;
+}
 static int RxTriggerBit(uint32_t id) {
     switch (id) {
         case 0x1FA7: return RX_T_HEAL;
@@ -48,7 +62,7 @@ static int RxTriggerBit(uint32_t id) {
 }
 static const char* RxTriggerName(int bit) {
     return bit == RX_T_HEAL ? "heal" : bit == RX_T_TALISMAN ? "talisman" : bit == RX_T_ITEM ? "item" : bit == RX_T_NINJUTSU ? "ninjutsu"
-         : bit == RX_T_SWITCH ? "weapon switch" : bit == RX_T_BOW ? "bow aim" : bit == RX_T_SPIRIT ? "guardian spirit skill" : "?";
+         : bit == RX_T_SWITCH ? "weapon switch" : bit == RX_T_BOW ? "bow aim" : bit == RX_T_SPIRIT ? "guardian spirit skill" : bit == RX_T_DODGE ? "dodge" : bit == RX_T_LOWKI ? "low Ki" : "?";
 }
 static int g_pr_bonus;   // combo pressure (pressure.h): percentage points added to every punish / squad-rule chance while an enemy near you is 'hot' (0 = off)
 static int RxChance(int engaged, int solo, int duo, int group) { return engaged <= 1 ? solo : engaged == 2 ? duo : group; }
@@ -250,7 +264,7 @@ static char* RxLearnFormat(const RxLearnTab* t) {
 // Settings ([Reactions], defaults = the live-tuned CE v7 values; the public ini ships Enable = 0)
 static int g_rx_enable = 0, g_rx_solo = 60, g_rx_duo = 40, g_rx_group = 35, g_rx_delay = 300, g_rx_range = 900, g_rx_ecd = 8000,
            g_rx_scd = 2500, g_rx_guard = 1, g_rx_wait = 500, g_rx_reach = 300, g_rx_tol = 150, g_rx_engaged = 1500, g_rx_learn = 1,
-           g_rx_log = 0, g_rx_key = 0, g_rx_trig = RX_T_ALL, g_rx_bosses = 1;
+           g_rx_log = 0, g_rx_key = 0, g_rx_trig = RX_T_ALL, g_rx_bosses = 1, g_rx_ddelay = 350, g_rx_dpct = 60, g_rx_lowki = 15, g_rx_kiarmed = 1;
 static volatile LONG g_rx_ready = 0;  // set by RxLoadIni (after the game code is decrypted)
 // counters (menu / log)
 static volatile LONG g_rx_n_open, g_rx_n_roll, g_rx_n_fire, g_rx_n_learned, g_rx_n_close, g_rx_n_far, g_rx_n_none, g_rx_n_wait,
@@ -433,6 +447,22 @@ static int RxFire(uint64_t c, int d, int st, DWORD now, const char* why) {
     return ok;
 }
 
+// The player's current action row is a dodge move (any weapon / stance; the Evade too): R = [[ctrl+0xE8]+0x20], only while [[ctrl+0xE8]] == id.
+static __attribute__((noinline)) int RxPlayerDodge(uint64_t ctrl, uint32_t id) {
+    uint64_t p = 0, r = 0; unsigned b2 = 0, f8 = 0;
+    if (!ctrl || !Rd64(ctrl + 0xE8, &p) || p < 0x10000) return 0;
+    __try { if (*(volatile uint32_t*)p != id) return 0; r = *(volatile uint64_t*)(p + 0x20); if (r < 0x10000) return 0; b2 = *(volatile uint8_t*)(r + 0x02); f8 = *(volatile uint8_t*)(r + 0xF8); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    return RxDodgeBits(b2, f8);
+}
+
+// The player's Ki now / max (status +0xAC / +0xB0); 0 = unreadable.
+static __attribute__((noinline)) int RxPlayerKi(uint64_t pl, float* cur, float* mx) {
+    uint64_t st = 0; if (!pl || !Rd64(pl + 0x3A0, &st) || st < 0x10000) return 0;
+    __try { *cur = *(volatile float*)(st + 0xAC); *mx = *(volatile float*)(st + 0xB0); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    return 1;
+}
+
 // Game thread, every pump frame (training.c h_pump).
 static void RxTick(void) {
     if (!g_rx_enable || !g_rx_ready) return;
@@ -445,16 +475,20 @@ static void RxTick(void) {
     if (g_rx_learn && (g_rx_tick_n & 3) == 0) RxLearnTick(pl, now);
     if (now - g_rx_last_save > 60000) { g_rx_last_save = now; RxLearnSave(); }
     const uint32_t id = ActIdOf(RxCtrl(pl));
-    if (id != 0xFFFFFFFFu && id != 0xFFFF && id != g_rx_prev) {
-        const int bit = RxTriggerBit(id) & g_rx_trig;
+    int lowKi = 0;
+    if ((g_rx_trig & RX_T_LOWKI) && (g_rx_tick_n & 1) == 0 && id != 0xFFFFFFFFu && id != 0xFFFF) { float kc = 0, km = 0; if (RxPlayerKi(pl, &kc, &km)) lowKi = RxLowKiEdge(kc, km, g_rx_lowki, g_rx_lowki + 25, &g_rx_kiarmed); }
+    if (id != 0xFFFFFFFFu && id != 0xFFFF && (id != g_rx_prev || lowKi)) {
+        int bit = id != g_rx_prev ? (RxTriggerBit(id) & g_rx_trig) : 0;
+        if (!bit && lowKi) bit = RX_T_LOWKI;
+        else if (!bit && id != g_rx_prev && (g_rx_trig & RX_T_DODGE) && RxPlayerDodge(RxCtrl(pl), id)) bit = RX_T_DODGE;
         if (bit) {
             InterlockedIncrement(&g_rx_n_open);
             if (g_rx_last_squad && now - g_rx_last_squad < (DWORD)g_rx_scd) InterlockedIncrement(&g_rx_n_squad);
             else {
-                const int n = RxEngaged(pl), ch = RxBonus(RxChance(n, g_rx_solo, g_rx_duo, g_rx_group));
+                const int n = RxEngaged(pl), ch = RxBonus(bit == RX_T_DODGE ? RxChance(n, g_rx_solo, g_rx_duo, g_rx_group) * g_rx_dpct / 100 : RxChance(n, g_rx_solo, g_rx_duo, g_rx_group));
                 InterlockedExchange(&g_rx_last_eng, n); InterlockedExchange(&g_rx_last_ch, ch);
                 if ((int)(RxRand(&g_rx_rng) % 100u) >= ch) InterlockedIncrement(&g_rx_n_roll);
-                else { g_rx_pending = now + (DWORD)g_rx_delay; if (!g_rx_pending) g_rx_pending = 1; g_rx_pending_bit = bit; g_rx_deadline = 0; }
+                else { g_rx_pending = now + (DWORD)(bit == RX_T_DODGE ? g_rx_ddelay : g_rx_delay); if (!g_rx_pending) g_rx_pending = 1; g_rx_pending_bit = bit; g_rx_deadline = 0; }
             }
         }
         g_rx_prev = id;
@@ -483,30 +517,32 @@ static int RxClampI(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : 
 // what (settings, append-only): 0 Enable, 1 ChanceSolo, 2 ChanceDuo, 3 ChanceGroup, 4 DelayMs, 5 RangeCm, 6 EnemyCooldownMs,
 //   7 SquadCooldownMs, 8 Guard (0 off, 1 strict, 2 relaxed), 9 WaitMs, 10 MeleeReachCm, 11 LearnToleranceCm, 12 EngagedCm,
 //   13 Learn, 14 Log, 15 TestKey, 16 Triggers (bit mask), 17 Bosses (enemies with a boss health bar may punish; yokai field /
-//   story bosses never)
+//   story bosses never), 18 DodgeDelayMs, 19 DodgeChancePct (trigger bit 128)
+// (LowKiPct, trigger bit 256, is ini-only: no menu index.)
 // read-only: 20 ready (1 loaded, 0 not yet), 21 openings, 22 roll said no, 23 forced, 24 forced learned move, 25 forced close poke,
 //   26 skipped too far, 27 no free enemy / no move, 28 had to wait, 29 gave up (still busy), 30 squad cooldown, 31 learned moves
 //   stored, 32 engaged at last opening, 33 chance used at last opening, 34 files not found, 35 faults.   Set(21, 0) resets counters.
 enum { RX_W_ENABLE, RX_W_SOLO, RX_W_DUO, RX_W_GROUP, RX_W_DELAY, RX_W_RANGE, RX_W_ECD, RX_W_SCD, RX_W_GUARD, RX_W_WAIT, RX_W_REACH,
-       RX_W_TOL, RX_W_ENGAGED, RX_W_LEARN, RX_W_LOG, RX_W_KEY, RX_W_TRIG, RX_W_BOSSES, RX_W_N };
+       RX_W_TOL, RX_W_ENGAGED, RX_W_LEARN, RX_W_LOG, RX_W_KEY, RX_W_TRIG, RX_W_BOSSES, RX_W_DDELAY, RX_W_DPCT, RX_W_N };
 static const char* const kRxKey[RX_W_N] = {"Enable", "ChanceSolo", "ChanceDuo", "ChanceGroup", "DelayMs", "RangeCm", "EnemyCooldownMs",
-    "SquadCooldownMs", "Guard", "WaitMs", "MeleeReachCm", "LearnToleranceCm", "EngagedCm", "Learn", "Log", "TestKey", "Triggers", "Bosses"};
-static const int kRxLo[RX_W_N] = {0, 0, 0, 0, 0, 100, 0, 0, 0, 0, 0, 0, 100, 0, 0, 0, 0, 0};
-static const int kRxHi[RX_W_N] = {1, 100, 100, 100, 3000, 5000, 60000, 60000, 2, 5000, 2000, 1000, 5000, 1, 1, 255, RX_T_ALL, 1};
+    "SquadCooldownMs", "Guard", "WaitMs", "MeleeReachCm", "LearnToleranceCm", "EngagedCm", "Learn", "Log", "TestKey", "Triggers", "Bosses", "DodgeDelayMs", "DodgeChancePct"};
+static const int kRxLo[RX_W_N] = {0, 0, 0, 0, 0, 100, 0, 0, 0, 0, 0, 0, 100, 0, 0, 0, 0, 0, 0, 0};
+static const int kRxHi[RX_W_N] = {1, 100, 100, 100, 3000, 5000, 60000, 60000, 2, 5000, 2000, 1000, 5000, 1, 1, 255, 511, 1, 3000, 300};
 static int* const kRxVar[RX_W_N] = {&g_rx_enable, &g_rx_solo, &g_rx_duo, &g_rx_group, &g_rx_delay, &g_rx_range, &g_rx_ecd, &g_rx_scd,
-    &g_rx_guard, &g_rx_wait, &g_rx_reach, &g_rx_tol, &g_rx_engaged, &g_rx_learn, &g_rx_log, &g_rx_key, &g_rx_trig, &g_rx_bosses};
-static const int kRxDef[RX_W_N] = {0, 60, 40, 35, 300, 900, 8000, 2500, 1, 500, 300, 150, 1500, 1, 0, 0, RX_T_ALL, 1};
+    &g_rx_guard, &g_rx_wait, &g_rx_reach, &g_rx_tol, &g_rx_engaged, &g_rx_learn, &g_rx_log, &g_rx_key, &g_rx_trig, &g_rx_bosses, &g_rx_ddelay, &g_rx_dpct};
+static const int kRxDef[RX_W_N] = {0, 60, 40, 35, 300, 900, 8000, 2500, 1, 500, 300, 150, 1500, 1, 0, 0, RX_T_ALL, 1, 350, 60};
 
 static void RxLoadIni(const char* ini) {
     for (int w = 0; w < RX_W_N; ++w) *kRxVar[w] = RxClampI((int)GetPrivateProfileIntA("Reactions", kRxKey[w], kRxDef[w], ini), kRxLo[w], kRxHi[w]);
+    g_rx_lowki = RxClampI((int)GetPrivateProfileIntA("Reactions", "LowKiPct", 15, ini), 1, 60);
     const int nx = RxExclInit();
     RxLearnLoad();
     g_rx_last_save = GetTickCount();
     InterlockedExchange(&g_rx_ready, 1);
     Log("REACT ini: Enable %d, Chance %d/%d/%d%% (1/2/3+ engaged within %d cm), DelayMs %d, RangeCm %d, cooldowns %d/%d ms, Guard %d, WaitMs %d, "
-        "MeleeReachCm %d, LearnToleranceCm %d, Learn %d, Triggers 0x%X, TestKey %d, Log %d, Bosses %d; link data %d files / %d move hashes; %d excluded files",
+        "MeleeReachCm %d, LearnToleranceCm %d, Learn %d, Triggers 0x%X (128 = punish dodges: delay %d ms, %d%% of the chance; 256 = punish low Ki at <= %d%%), TestKey %d, Log %d, Bosses %d; link data %d files / %d move hashes; %d excluded files",
         g_rx_enable, g_rx_solo, g_rx_duo, g_rx_group, g_rx_engaged, g_rx_delay, g_rx_range, g_rx_ecd, g_rx_scd, g_rx_guard, g_rx_wait,
-        g_rx_reach, g_rx_tol, g_rx_learn, g_rx_trig, g_rx_key, g_rx_log, g_rx_bosses, RX_NFILES, RX_NHASH, nx);
+        g_rx_reach, g_rx_tol, g_rx_learn, g_rx_trig, g_rx_ddelay, g_rx_dpct, g_rx_lowki, g_rx_key, g_rx_log, g_rx_bosses, RX_NFILES, RX_NHASH, nx);
 }
 static int RxGetW(int what) {
     if (what >= 0 && what < RX_W_N) return *kRxVar[what];

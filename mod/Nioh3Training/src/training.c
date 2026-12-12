@@ -671,6 +671,7 @@ static int EnemyTeam(const char** src) {
     if (best >= 0) { *src = "live actors"; return best; }
     *src = "default"; return DEFAULT_ENEMY_TEAM;
 }
+#include "hud_probe.h"   // log-only memory search + hardware watch to find the HUD N/N counter (hs/hn/hl/hw/hr; TODO C2)
 #include "camp_probe.h"   // log-only enemy camp probe (campscan / campwatch; TODO 5.5)
 static uint32_t CreateBoss(uint32_t chr, const float* p, float yaw, uint32_t owner, const char* tag) {
     uint64_t me = PlayerChar(); int32_t* tp = (owner == 1 && g_cfg_teamfix) ? TeamPtr(me) : 0; int old = 0, et = -1; const char* src = "";
@@ -5140,7 +5141,8 @@ static void PhaseTick(void) {
 static void EwCmd(int mode, long long arg);  // extra_weapons_game.h (2026-12-04): 'ew' / 'ew 2 <bag>' probe
 // ---- spawn queue (2026-12-03, TEST.md / later goons): 'spawnq charId [dist] [angle]' lines are started one at a time, each after the
 // previous one has loaded and appeared (Training spawns one character at a time: g_sp). Uses the plain 'spawn' path (no boss bar).
-enum { SPQ_MAX = 16 };
+static void ElSee(int rm, int secs);   // elite.h
+enum { SPQ_MAX = 32 };
 static struct { uint32_t id; float dist, ang; int hp, row; } g_spq[SPQ_MAX]; static int g_spq_n; static DWORD g_spq_t;
 static void SpStartPlain(uint32_t id, float dist, float ang, int hp, int row) {
     g_sp_hp = hp; g_sp_row = row;
@@ -5169,7 +5171,7 @@ static void ElSetBase(int pct, int mx, int hold);   // elite.h
 static void DfCmd(const char* key, uint32_t a, uint32_t b, int ms);   // deflect.h
 static void AggrLive(int pct, const char* scope);   // glue below
 static void PrCmd(const char* key, int v);   // pressure.h
-static void GtSet(int ms, int range, int cd);   // squad_rules.h grab test
+static void GtSet(int ms, int range, int cd); static void GtuSet(int on);   // squad_rules.h grab test
 static void FkCmd(const char* key, int v);   // flank.h
 static void DaCmd(const char* key, int v);   // deflect_ai.h
 static void DsCmd(const char* key); static void DpCmd(const char* line);   // deflect_snap.h
@@ -5226,8 +5228,21 @@ static __attribute__((noinline)) void Exec(char* line) {
             g_spq[g_spq_n].id = id; g_spq[g_spq_n].dist = d; g_spq[g_spq_n].ang = ang; g_spq[g_spq_n].hp = hp; g_spq[g_spq_n].row = row; ++g_spq_n;
             Log("CMD elite chr %u (%s) dist %.0f angle %.0f hp %d%% queued (%d)", id, row >= 0 ? "roster" : "not on the roster", d, ang, hp ? hp : 100, g_spq_n);
         } else if (!strcmp(op, "ep")) { ElSetRules((int)a[0], n >= 3 ? (int)a[1] : -1, n >= 4 ? (int)a[2] : 0, n >= 5 ? (int)a[3] : 0, n >= 6 ? (int)a[4] : -1, n >= 7 ? (int)a[5] : -1, n >= 8 ? (int)a[6] : -1, n >= 9 ? (int)a[7] : -1);
+        } else if (!strcmp(op, "gtu")) { GtuSet(n >= 2 ? (int)a[0] : 1);
         } else if (!strcmp(op, "gt")) { GtSet(n >= 2 ? (int)a[0] : 0, n >= 3 ? (int)a[1] : -1, n >= 4 ? (int)a[2] : -1);   // gt <holdMs|0> [rangeCm] [cdMs]: grab test (squad_rules.h)
         } else if (!strcmp(op, "eb")) { ElSetBase((int)a[0], n >= 3 ? (int)a[1] : -1, n >= 4 ? (int)a[2] : -1);   // eb <pct> [max] [hold]: base reinforcements + conquest hold
+        } else if (!strcmp(op, "hs")) { HpScan((uint64_t)a[0], n >= 3 ? (int)a[1] : 4);
+        } else if (!strcmp(op, "hn")) { HpNext((uint64_t)a[0]);
+        } else if (!strcmp(op, "hl")) { HpList(n >= 2 ? (int)a[0] : 40);
+        } else if (!strcmp(op, "hw")) { if (strstr(line, "off")) HpOff(); else { char md = 'w'; int ix = 0, sl = 0; sscanf(line, "%*s %d %c %d", &ix, &md, &sl); HpWatch(ix, md == 'r', sl); }
+        } else if (!strcmp(op, "hr")) { HpReport();
+        } else if (!strcmp(op, "hx")) { HpDropStacks();
+        } else if (!strcmp(op, "hss")) { const char* q = strchr(line, ' '); if (q) { while (*q == ' ') ++q; HpStrScan(q); }
+        } else if (!strcmp(op, "hp")) { HpPreview(n >= 2 ? (int)a[0] : 40);
+        } else if (!strcmp(op, "hsp")) { HpPairScan((int)a[0], n >= 3 ? (int)a[1] : 7);
+        } else if (!strcmp(op, "hsx")) { HpTextScan((int)a[0], n >= 3 ? (int)a[1] : 7);
+        } else if (!strcmp(op, "hnx")) { HpTextNext((int)a[0], n >= 3 ? (int)a[1] : g_hp_den);
+        } else if (!strcmp(op, "esee")) { ElSee(n >= 2 ? (int)a[0] : 40, n >= 3 ? (int)a[1] : 90);   // esee [radius m] [seconds]: log every live enemy near the player (team, move file) once, for mage / ninja file discovery
         } else if (!strcmp(op, "ec")) { ElSetLive((int)a[0], n >= 3 ? (int)a[1] : 1, n >= 4 ? (int)a[2] : -1, n >= 5 ? (int)a[3] : 0);   // ec <on> [dry] [chance] [hp]: camp elites live
         } else if (!strcmp(op, "df")) {   // df run <guardAct> <deflectAct> <delayMs> | df hold <guardAct> | df off: enemy deflect probe (deflect.h)
             char dk[16] = "off"; unsigned da = 0, db = 0; int dm = 300; sscanf(line, "%*s %15s %i %i %i", dk, (int*)&da, (int*)&db, &dm); DfCmd(dk, da, db, dm);
@@ -5695,9 +5710,11 @@ static volatile LONG g_pst_atk_ok;  // defined below with the HP damage hook (te
 #include "flank.h"      // [Flank] enemies spread around the player and close in (default OFF, experimental; MoveId 0 = log only)
 #include "deflect_snap.h" // native deflect flag probe (ds / dp)
 #include "deflect_ai.h" // [Deflect] enemy deflect hook: force the enemy's guard RAISE just before the player's hit lands (default OFF)
+#include "repeat_esc.h" // [Repeat] repetition escalation: the player repeats himself -> enemies attack faster (needs [Pressure]; default OFF)
 #include "deflect.h"    // [Deflect] probe: force one enemy through guard 2061 -> 116x (the player's deflect chain) and log what it does (df run/hold/off)
 #include "elite.h"   // [Spawns] EliteCamps (default 0) / EliteDryRun (1) + commands elite / ec: human bosses as barless elite spawns (DESIGN 9)
 #include "adds.h"   // [Spawns] CompositionAdds (default 0) + AddsDryRun (default 1): adds next to small yokai pockets (TODO 1.17, DESIGN 8.8)
+#include "ai_master.h"   // [AiMaster] Enable: ONE switch for every AI feature incl. spawns (F10 AI tab checkbox, user 2026-12-07)
 static uint32_t ElResolveCmd(long long v, int* row) { return ElResolve(v, ElRnd(), g_el_set, row); }   // command `elite`: roster row / random / raw character id
 // command `aggr <pct> [boss|all]`: the [BossAI] AttackCooldownPct act-set recast scale, live (boss_ai_cd.h AcdInstall installs the 9BACFC hook on the first non-100 value).
 // Shorter recast = the same attack pattern can be picked again sooner. The countdown side of the attack rate is `ga 11..13` (AggressionAll / Human / Yokai).
@@ -7053,6 +7070,7 @@ static __attribute__((noinline)) uint64_t h_pump(uint64_t c, uint64_t d, uint64_
     __try { FkTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_fk_on = 0; Log("FLANK tick exception: off"); }
     __try { DaTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_da_on = 0; Log("DEFLECT ai tick exception: off"); }
     __try { DfTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_df.stage = 0; Log("DEFLECT tick exception: off"); }
+    __try { ReTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_re_on = 0; Log("REPEAT tick exception: off"); }
     __try { PrTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_pr_on = 0; g_pr_bonus = 0; Log("PRESSURE tick exception: off"); }  // [Pressure]
     __try { CampWatchTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_cp_watch = 0; }
     __try { ObsTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_obs_enable = 0; Log("OBSERVE tick exception %08lX - off", GetExceptionCode()); }  // [Observe]
@@ -7124,14 +7142,16 @@ static DWORD WINAPI Worker(LPVOID x) {
         NkmLoadIni(ini);  // user #23400 negative Ki meter
         FzLoadIni(ini);  // user #22589 Practice freeze keys
         GaLoadIni(ini); GaInstall();  // [GroupAI] group attack turns (off unless Enable = 1)
+        AqLoadIni(ini);  // [AggMeter] log-only aggression numbers
         RxLoadIni(ini);  // [Reactions] opening punishes (off unless Enable = 1; no hook, runs in the pump)
         ObsLoadIni(ini);  // [Observe] logging only (off unless Enable = 1)
         EcLoadIni(ini);  // [Encounter] [Roles] (used by squad rules: fight membership, role lean) [Spawns]
         AdLoadIni(ini); ElLoadIni(ini);  // [Spawns] CompositionAdds / AddsDryRun: composition adds (off by default; dry run logs only)
         KrLoadIni(ini);  // [KiRegen] regen-rate buff for all human enemies, bosses included (on by default, user 2026-12-05 22:31 / simplified 2026-12-07)
         FrcLoadIni(ini);  // [ForceLock] shared per-enemy priority lock: deflect > punish > squad > pressure > flank (2026-12-07)
-        FkLoadIni(ini); PrLoadIni(ini); DaLoadIni(ini);  // [Pressure] combo pressure (off unless Enable = 1)
+        FkLoadIni(ini); PrLoadIni(ini); ReLoadIni(ini); DaLoadIni(ini);  // [Pressure] combo pressure (off unless Enable = 1)
         SqLoadIni(ini);  // [SquadRules] tag-team rules (off unless Enable = 1; HOLD needs [GroupAI] Enable = 1)
+        AiMasterLoadIni(ini);  // [AiMaster] Enable 0 = all AI features and spawns forced off (after every feature has loaded)
         { HANDLE t = CreateThread(0, 0, FzKeyThread, 0, 0, 0); if (t) CloseHandle(t); }
         g_cfg_aware = GetPrivateProfileIntA("Summon", "AwareFlag", 1, ini); g_cfg_aware_ms = GetPrivateProfileIntA("Summon", "AwareDelayMs", 400, ini);
         { int sp = (int)GetPrivateProfileIntA("Summon", "SummonPassiveMs", 3000, ini); g_cfg_sum_passive = sp < 0 ? 0 : sp > SUM_PASSIVE_MAX ? SUM_PASSIVE_MAX : sp; }  // user #13164

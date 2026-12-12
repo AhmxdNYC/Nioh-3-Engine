@@ -67,7 +67,7 @@ constexpr int kFrameMeterYRow = kFrameMeterXRow + 1;
 // (Nioh3Training_GroupAi* and Nioh3Training_React*).
 constexpr int pAiBehaviour = -7;  // private subpage, same reason as pSaveFiles
 constexpr int kAiTabRow = kFrameMeterYRow + 1;   // after the frame-meter rows (append-only ids)
-constexpr int kAiRowN = 62;       // menu.cpp kAiRows order: 11 group-turn rows (Enable .. Reset counters), 16 Reactions rows (header .. Reset), 35 squad-rule rows (header .. Reset, incl. Observe)
+constexpr int kAiRowN = 1;        // the one AI master switch (Nioh3Training [AiMaster]); the 62 slider rows are parked in menu.cpp kAiRowsSliders (#if 0): 11 group-turn rows, 16 Reactions rows, 35 squad-rule rows
 constexpr int kAiRowFirst = kAiTabRow + 1;
 constexpr int kMenuRowCap = kAiRowFirst + kAiRowN;
 static_assert(patchnotes::kReleaseN <= kPatchRelMax, "patch notes: more releases than menu rows (gen_patch_notes.py KEEP)");

@@ -1371,7 +1371,16 @@ void ChangePlayerLog(int dir) {  // A flips, Right = ON, Left = OFF
 // saves its own ini. kAiRows index = menu row; mod 0 = GroupAI (Nioh3Training_GroupAiGet / _GroupAiSet), 1 = Reactions
 // (Nioh3Training_ReactGet / _ReactSet); what = that module's index (-1 = Live, -2 = Reset counters, -3 = section header).
 struct AiRow { int what; const char* label; int step, lo, hi; const char* unit; const char* what_txt; const char* effect_txt; int mod; };
+// User 2026-12-07: the AI tab is ONE checkbox for the whole AI overhaul (Nioh3Training [AiMaster] Enable). mod 3 = that master switch.
+// OFF = stock enemies and no extra spawns; ON = every signed-off feature runs. The per-feature slider rows are kept below in kAiRowsSliders (inside #if 0)
+// so they can be re-added later: change kAiRowN back to 62 in menu_pages.h, rename kAiRowsSliders to kAiRows and remove the #if 0 / #endif pair.
 const AiRow kAiRows[kAiRowN] = {
+    {0, "Enemy AI overhaul", 0, 0, 1, "",
+     "On: all enemy AI changes and extra spawns run (group attack turns, punishes, flanking, boss deflect, extra enemies, elite camps, Ki regen). Off: stock game, no extra spawns.",
+     "A switches; Right = ON, Left = OFF. Applies at once; enemies already added stay until you reload or rest. Saved.", 3},
+};
+#if 0  // slider rows, kept for later (see above)
+const AiRow kAiRowsSliders[62] = {
     {0, "Group attack turns", 0, 0, 1, "",
      "On: several enemies may attack you at once (up to the cap), one after another. Off: stock, one enemy at a time.",
      "A switches; Right = ON, Left = OFF. Applies at once. Saved."},
@@ -1493,6 +1502,7 @@ const AiRow kAiRows[kAiRowN] = {
     {-1, "Live", 0, 0, 0, "", "Since the last reset: rule firings (forced moves) and holds.", "Read only.", 2},
     {-2, "Reset live counters", 0, 0, 0, "", "Sets the squad Live numbers back to 0.", "A resets.", 2},
 };
+#endif  // slider rows
 char g_aiNote[200] = "";
 int (*g_aiGet)(int) = nullptr;
 int (*g_aiSet)(int, int, int) = nullptr;
@@ -1527,9 +1537,21 @@ bool ResolveSq() {
     return g_sqGet && g_sqSet;
 }
 int SqGet(int what) { return ResolveSq() ? g_sqGet(what) : -1; }
-int AiRowGet(const AiRow& r, int what) { return r.mod == 2 ? SqGet(what) : r.mod ? RxGet(what) : AiGet(what); }
+int (*g_amGet)() = nullptr;
+int (*g_amSet)(int, int) = nullptr;
+bool ResolveAm() {  // Nioh3Training_AiMasterGet / _AiMasterSet: the one AI switch
+    if (g_amGet && g_amSet) return true;
+    const HMODULE m = GetModuleHandleW(L"Nioh3Training.asi");
+    if (!m) return false;
+    g_amGet = reinterpret_cast<int (*)()>(GetProcAddress(m, "Nioh3Training_AiMasterGet"));
+    g_amSet = reinterpret_cast<int (*)(int, int)>(GetProcAddress(m, "Nioh3Training_AiMasterSet"));
+    return g_amGet && g_amSet;
+}
+int AmGet() { return ResolveAm() ? g_amGet() : -1; }
+int AiRowGet(const AiRow& r, int what) { return r.mod == 3 ? AmGet() : r.mod == 2 ? SqGet(what) : r.mod ? RxGet(what) : AiGet(what); }
 void AiValueText(int index, char* text, size_t cap) {
     const AiRow& r = kAiRows[index];
+    if (r.mod == 3) { const int v = AmGet(); snprintf(text, cap, v < 0 ? "needs a newer Training" : v ? "ON" : "OFF"); return; }
     if (r.what == -3) { text[0] = 0; return; }
     if (r.what == -2) { snprintf(text, cap, "A: reset"); return; }
     if (r.what == -1 && r.mod == 2) {
@@ -1558,6 +1580,13 @@ void AiValueText(int index, char* text, size_t cap) {
 }
 void ChangeAi(int index, int dir) {  // switches: A flips, Right = ON, Left = OFF; numbers: Left / Right step
     const AiRow& r = kAiRows[index];
+    if (r.mod == 3) {  // the one AI switch: A flips, Right = ON, Left = OFF
+        if (!ResolveAm()) { snprintf(g_aiNote, sizeof(g_aiNote), "Needs a Nioh3Training.asi with the AI master switch, loaded into the game."); return; }
+        const int v = g_amSet(dir > 0 ? 1 : dir < 0 ? 0 : -1, 1);
+        snprintf(g_aiNote, sizeof(g_aiNote), v < 0 ? "Could not change the AI switch." : v ? "Enemy AI overhaul ON. Saved." : "Enemy AI overhaul OFF: stock enemies, no extra spawns. Saved.");
+        if (g_log) g_log("MENU: Enemy AI overhaul -> %d", v);
+        return;
+    }
     if (r.what == -3) return;
     if (r.mod == 2 ? !ResolveSq() : r.mod ? !ResolveRx() : !ResolveAi()) {
         snprintf(g_aiNote, sizeof(g_aiNote), r.mod == 2 ? "Needs a Nioh3Training.asi with squad rules, loaded into the game." : r.mod ? "Needs a Nioh3Training.asi with Reactions, loaded into the game."
@@ -4475,10 +4504,10 @@ float DrawImpl(unsigned W, unsigned H) {
         }
         if (id == kAiTabRow) {
             if (id == g_sel) selRow = nb;
-            const int on = AiGet(0), rx = RxGet(0);
+            const int on = AmGet();
             put(body, nb, 128, id == g_sel ? "> AI Behaviour" : "  AI Behaviour", "",
-                on < 0 ? "needs Training" : on && rx > 0 ? "turns + punishes ON" : on ? "group turns ON" : rx > 0 ? "punishes ON" : "stock",
-                cWhite, on > 0 || rx > 0 ? cGreen : cCyan, id == g_sel, false);
+                on < 0 ? "needs Training" : on ? "overhaul ON" : "stock",
+                cWhite, on > 0 ? cGreen : cCyan, id == g_sel, false);
             continue;
         }
         if (id >= kAiRowFirst && id < kAiRowFirst + kAiRowN) {
@@ -4750,8 +4779,8 @@ float DrawImpl(unsigned W, unsigned H) {
         snprintf(what,sizeof what,"%s",savefiles::Pending()?"Cancel stops the pending save operation.":!savefiles::Allowed()?"Return to the title screen to manage saves; no game restart needed.":savefiles::Note());
         snprintf(effect,sizeof effect,"%s",g_saveConfirm&&Now()-g_saveConfirmAt<5000?"Press again to confirm. Then close this menu and Quit the game normally.":"Live import refreshes the title now. Switch after Quit waits for normal exit.");
     } else if (g_sel == kAiTabRow) {
-        snprintf(what, sizeof(what), "Enemy AI: how many enemies may attack you at once, how their attacks are spaced, and punishes for openings.");
-        snprintf(effect, sizeof(effect), "Changes apply at once and are saved in Nioh3Training.ini [GroupAI] / [Reactions]. Offline play.");
+        snprintf(what, sizeof(what), "Enemy AI overhaul: one switch for all enemy AI changes and extra spawns.");
+        snprintf(effect, sizeof(effect), "Saved in Nioh3Training.ini [AiMaster]. Offline play.");
     } else if (g_sel >= kAiRowFirst && g_sel < kAiRowFirst + kAiRowN) {
         const AiRow& r = kAiRows[g_sel - kAiRowFirst];
         snprintf(what, sizeof(what), "%s", g_aiNote[0] ? g_aiNote : r.what_txt);

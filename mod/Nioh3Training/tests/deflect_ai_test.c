@@ -10,7 +10,8 @@ static int fails;
 int main(void) {
     // raise acts (same ids as the player's own raise in the TD8 log)
     EQ(DaRaiseAct(0xC36664C0u, 0), 0x639A); EQ(DaRaiseAct(0xC36664C0u, 4), 0x639E);
-    EQ(DaRaiseAct(0x656A530Bu, 0), 0);            // field katana used in TD: no raise acts -> cannot deflect
+    EQ(DaRaiseAct(0x656A530Bu, 0), 0x4E3B);   // field katana soldier: no raise acts, soft (fake) deflect via its guard start
+    EQ(DaRaiseAct(0x18F31CD3u, 0), 0);            // CP_HUMAN_COMMON file with no guard data: cannot deflect
     EQ(DaRaiseAct(0x7922CF24u, 4), 0x61D3);       // nagigama has no 2084 -> falls back to its first raise
     EQ(DaRaiseAct(0xC36664C0u, 9), 0x639A);       // out-of-range variant -> first
     // first hit frames (player attacks seen in the log)

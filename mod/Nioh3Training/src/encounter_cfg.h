@@ -10,14 +10,13 @@ static int g_ec_link_cm = 1100;     // linked: within this distance of an engage
 static int g_ec_hold_ms = 5000;     // stays in the fight this long after leaving the ranges
 // ---- [Roles] lean: how strongly roles steer the picks, by number of hostiles in the fight (percent) ----
 static int g_ec_lean[4] = {0, 35, 70, 100};   // 1 enemy, 2, 3-4, 5+
-// ---- [Spawns]: composition adds (pockets; OFF by default) and camp growth (ON by default) ----
-static int g_ec_adds = 0;                                   // CompositionAdds
+// ---- [Spawns]: composition adds. The live adds come from the generated pockets (adds_data_gen.h); the AddShare*/AddMax*/AddWeights/AddClusterM/AddSeed values are the generator numbers, read and logged only ----
+static int g_ec_adds = 1;                                   // CompositionAdds
 static int g_ec_share[3] = {25, 33, 50};                    // % of eligible solo / pair / group pockets that get adds
 static int g_ec_addmax[3] = {3, 3, 2};                      // most adds per solo / pair / group pocket
 static int g_ec_wt[3] = {3, 2, 1};                          // weights for 1 / 2 / 3 adds (toward fewer)
 static int g_ec_cluster_m = 30;                             // at most one add pocket within this radius
 static int g_ec_seed = 1;                                   // same seed = same adds
-static int g_ec_camp = 1, g_ec_camp_pct = 40, g_ec_camp_max = 6, g_ec_camp_spread_m = 3;  // CampAdds, CampAddPct, CampAddMax, CampAddSpreadM
 static int EcClamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 // role lean (percent 0-100) for a fight with n hostiles
 static __attribute__((unused)) int EcLeanFor(int n) { return n <= 1 ? g_ec_lean[0] : n == 2 ? g_ec_lean[1] : n <= 4 ? g_ec_lean[2] : g_ec_lean[3]; }
@@ -33,8 +32,6 @@ static __attribute__((unused)) int EcAddCount(int n, int r) {
     for (int i = 0; i < mx; ++i) { acc += g_ec_wt[i < 3 ? i : 2]; if (x < acc) return i + 1; }
     return mx;
 }
-// extra bodies for a camp whose live record set has n members
-static __attribute__((unused)) int EcCampAdds(int n) { if (!g_ec_camp || n <= 0) return 0; int a = (n * g_ec_camp_pct + 99) / 100; if (a < 1) a = 1; return a > g_ec_camp_max ? g_ec_camp_max : a; }
 // ---- live fight membership (DESIGN 8.10, TODO 3.19; used by squad_rules.h since 2026-12-03 20:30) ----
 // n enemies: d[i] = distance to the player (cm), x / z = ground position (cm), aware[i] = the enemy is aware of the player (game's own
 // check +27E788, FINDINGS 27; may be 0 = unknown for all). inT[i] = last time (ms) enemy i was in the fight (0 = never); the caller keeps
@@ -71,7 +68,7 @@ static void EcLoadIni(const char* ini) {
     g_ec_lean[1] = EcClamp((int)GetPrivateProfileIntA("Roles", "LeanPair", 35, ini), 0, 100);
     g_ec_lean[2] = EcClamp((int)GetPrivateProfileIntA("Roles", "LeanGroup", 70, ini), 0, 100);
     g_ec_lean[3] = EcClamp((int)GetPrivateProfileIntA("Roles", "LeanCrowd", 100, ini), 0, 100);
-    g_ec_adds = GetPrivateProfileIntA("Spawns", "CompositionAdds", 0, ini) != 0;
+    g_ec_adds = GetPrivateProfileIntA("Spawns", "CompositionAdds", 1, ini) != 0;
     g_ec_share[0] = EcClamp((int)GetPrivateProfileIntA("Spawns", "AddShareSolo", 25, ini), 0, 100);
     g_ec_share[1] = EcClamp((int)GetPrivateProfileIntA("Spawns", "AddSharePair", 33, ini), 0, 100);
     g_ec_share[2] = EcClamp((int)GetPrivateProfileIntA("Spawns", "AddShareGroup", 50, ini), 0, 100);
@@ -82,13 +79,9 @@ static void EcLoadIni(const char* ini) {
       int a = 3, b = 2, c = 1; if (sscanf(w, "%d , %d , %d", &a, &b, &c) >= 1) { g_ec_wt[0] = EcClamp(a, 0, 100); g_ec_wt[1] = EcClamp(b, 0, 100); g_ec_wt[2] = EcClamp(c, 0, 100); } }
     g_ec_cluster_m = EcClamp((int)GetPrivateProfileIntA("Spawns", "AddClusterM", 30, ini), 0, 200);
     g_ec_seed = (int)GetPrivateProfileIntA("Spawns", "AddSeed", 1, ini);
-    g_ec_camp = GetPrivateProfileIntA("Spawns", "CampAdds", 1, ini) != 0;
-    g_ec_camp_pct = EcClamp((int)GetPrivateProfileIntA("Spawns", "CampAddPct", 40, ini), 0, 300);
-    g_ec_camp_max = EcClamp((int)GetPrivateProfileIntA("Spawns", "CampAddMax", 6, ini), 0, 20);
-    g_ec_camp_spread_m = EcClamp((int)GetPrivateProfileIntA("Spawns", "CampAddSpreadM", 3, ini), 1, 15);
-    Log("ENCOUNTER ini (engage / link / hold / lean used by squad rules roles; adds / camp config only): engage %d cm, link %d cm, hold %d ms | lean %d/%d/%d/%d | adds %d share %d/%d/%d max %d/%d/%d weights %d,%d,%d cluster %d m seed %d | camp %d pct %d max %d spread %d m",
+    Log("ENCOUNTER ini (engage / link / hold / lean used by squad rules roles; adds config): engage %d cm, link %d cm, hold %d ms | lean %d/%d/%d/%d | adds %d share %d/%d/%d max %d/%d/%d weights %d,%d,%d cluster %d m seed %d",
         g_ec_engage_cm, g_ec_link_cm, g_ec_hold_ms, g_ec_lean[0], g_ec_lean[1], g_ec_lean[2], g_ec_lean[3], g_ec_adds, g_ec_share[0], g_ec_share[1], g_ec_share[2],
-        g_ec_addmax[0], g_ec_addmax[1], g_ec_addmax[2], g_ec_wt[0], g_ec_wt[1], g_ec_wt[2], g_ec_cluster_m, g_ec_seed, g_ec_camp, g_ec_camp_pct, g_ec_camp_max, g_ec_camp_spread_m);
+        g_ec_addmax[0], g_ec_addmax[1], g_ec_addmax[2], g_ec_wt[0], g_ec_wt[1], g_ec_wt[2], g_ec_cluster_m, g_ec_seed);
 }
 #endif
 #endif
