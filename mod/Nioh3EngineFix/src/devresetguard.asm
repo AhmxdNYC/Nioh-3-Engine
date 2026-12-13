@@ -19,16 +19,24 @@
 ;           (drg_down), no swapchain is reported as "no device" (rbp = 0, ZF = 1). Leaf code: rbp and flags only.
 ;           These two run AFTER the display watcher in the same frame (3D1F20 -> 3254E38 listener -> 12399D0 ->
 ;           1350210 -> 226D140 comes before 3D2115 -> RenderFrameBegin), so they also catch the frame that failed.
+;   drgPostA site 1A74A0B (7 bytes) `call qword [r8+88h]` (r8 = vtable of r15, rcx = r15, edx = 0), then 1A74A12 jmp.
+;   drgPostB site 1A74A24 (6 bytes) `call qword [rax+88h]` (rax = vtable of r15, rcx = r15, edx = 0), then 1A74A2A
+;           reloads rax. The post-frame submit-queue flush (3D2198 -> 3D2650 -> 3D2CE8 divides by the device's
+;           resource table size GfxDevice+3C18h, 0 after the teardown: GH #227 crash at 3D2D09). r13 = engine (the loop
+;           reads [r13+3B8h] just before). Tail-jumps to the method, or returns at once while the device [[r13+F8h]+70h]
+;           has no command stream / cursor, or (after a failed reset, drg_down) no swapchain. Result unused.
+;           Leaf code: r10 / r11 are volatile across the original call.
 
 EXTERN DrgResetResult:PROC
 
-PUBLIC drgRs, drgPre, drgRfbSwap, drgRfbDev, drg_skipPre, drg_skipRfb, drg_down
+PUBLIC drgRs, drgPre, drgRfbSwap, drgRfbDev, drgPostA, drgPostB, drg_skipPre, drg_skipRfb, drg_skipPost, drg_down
 
 drgdata SEGMENT ALIGN(64) READ WRITE 'DATA'
 drg_skipPre DQ 0        ; renderer pre-frame calls skipped (torn-down device)
 drg_skipRfb DQ 0        ; RenderFrameBegin calls that took the game's own no-device / no-swapchain path (torn device)
 drg_down    DD 0        ; 1 from a failed reset until a successful one (set by devresetguard.cpp)
             DD 0
+drg_skipPost DQ 0       ; post-frame submit-queue flushes skipped (torn-down device, GH #227)
 drgdata ENDS
 
 .code
@@ -99,5 +107,50 @@ dev_torn:
     xor     ebp, ebp                                ; rbp = 0, ZF = 1: 4A5468 takes the game's no-device exit
     ret
 drgRfbDev ENDP
+
+; r10 = 1 when the device of engine r13 is torn down (same rule as drgPre), else 0. Uses r10 / r11 and the flags.
+POST_TORN MACRO
+    LOCAL torn, live, done
+    mov     r10, qword ptr [r13+0F8h]               ; renderer
+    test    r10, r10
+    jz      live
+    mov     r10, qword ptr [r10+70h]                ; GfxDevice
+    test    r10, r10
+    jz      live                                    ; no device at all: stock (the game's own checks)
+    cmp     qword ptr [r10+3C30h], 0
+    je      torn
+    cmp     qword ptr [r10+3C40h], 0
+    je      torn
+    cmp     dword ptr [drg_down], 0
+    je      live
+    cmp     qword ptr [r10+4278h], 0
+    je      torn
+live:
+    xor     r10d, r10d
+    jmp     done
+torn:
+    mov     r10d, 1
+done:
+ENDM
+
+drgPostA PROC
+    POST_TORN
+    test    r10d, r10d
+    jnz     postA_skip
+    jmp     qword ptr [r8+88h]                      ; the original call (returns to our caller's pad)
+postA_skip:
+    lock inc qword ptr [drg_skipPost]
+    ret
+drgPostA ENDP
+
+drgPostB PROC
+    POST_TORN
+    test    r10d, r10d
+    jnz     postB_skip
+    jmp     qword ptr [rax+88h]                     ; the original call
+postB_skip:
+    lock inc qword ptr [drg_skipPost]
+    ret
+drgPostB ENDP
 
 END

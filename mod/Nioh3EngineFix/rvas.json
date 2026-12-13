@@ -2381,6 +2381,24 @@
    ]
   },
   {
+   "rva": "0x1A74A0B",
+   "kind": "code",
+   "pattern": "41 FF 90 88 00 00 00 EB 1F 41 FF 50",
+   "offset": 0,
+   "used_in": [
+    "devresetguard.cpp"
+   ]
+  },
+  {
+   "rva": "0x1A74A24",
+   "kind": "code",
+   "pattern": "FF 90 88 00 00 00 49 8B 07 49 8B CF",
+   "offset": 0,
+   "used_in": [
+    "devresetguard.cpp"
+   ]
+  },
+  {
    "rva": "0x1A74BD0",
    "kind": "code",
    "pattern": "80 7A 12 00 74 10 48 8D 4D A0 FF 15",

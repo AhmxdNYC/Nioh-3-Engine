@@ -15,7 +15,10 @@ void drgRs();
 void drgPre();
 void drgRfbSwap();
 void drgRfbDev();
+void drgPostA();
+void drgPostB();
 extern uint64_t drg_skipPre;
+extern uint64_t drg_skipPost;
 extern uint64_t drg_skipRfb;
 extern uint32_t drg_down;
 }
@@ -43,13 +46,15 @@ struct Site {
     uint8_t orig[7];
     uint8_t* at = nullptr;
 };
-constexpr int kSites = 5;
+constexpr int kSites = 7;
 Site g_sites[kSites] = {
     {7, {0xC6, 0x87, 0x38, 0x01, 0x00, 0x00, 0x00}},  // 1350CB0 mov byte [rdi+138h],0
     {5, {0xE8}},                                      // 1A749CB call 3D1F20 (rel32 read at install)
     {6, {0xFF, 0x90, 0x00, 0x01, 0x00, 0x00}},        // 1A746EE call qword [rax+100h]
     {7, {0x48, 0x8B, 0x89, 0x78, 0x42, 0x00, 0x00}},  // 4A532E mov rcx,[rcx+4278h] (RenderFrameBegin, GH #224)
     {7, {0x48, 0x8B, 0x6B, 0x70, 0x48, 0x85, 0xED}},  // 4A5461 mov rbp,[rbx+70h]; test rbp,rbp (RenderFrameBegin, GH #224)
+    {7, {0x41, 0xFF, 0x90, 0x88, 0x00, 0x00, 0x00}},  // 1A74A0B call qword [r8+88h] (post-frame queue flush, GH #227)
+    {6, {0xFF, 0x90, 0x88, 0x00, 0x00, 0x00}},        // 1A74A24 call qword [rax+88h] (post-frame queue flush, GH #227)
 };
 
 uint32_t NowMs() { return g_now ? g_now() : GetTickCount(); }
@@ -136,6 +141,22 @@ bool RfbDevContext(const uint8_t* site) {
     int32_t rel = 0;
     memcpy(&rel, site + 9, 4);
     return Match(site + 13 + rel, kExit, sizeof kExit);
+}
+
+// GH #227 post-frame flush sites, with the loop code that proves r13 = engine, rcx = r15, edx = 0 and a dead result:
+// 1A749EC `cmp byte [r13+3B8h],0` (the flag that gates the flush), 1A749FF `mov r8,[r15]; mov rcx,r15; test al,al;
+// je +0Bh; xor edx,edx` + site A + 1A74A12 `jmp +1Fh` (to 1A74A33 `mov byte [r13+3B8h],0`);
+// 1A74A1C `mov rax,[r15]; xor edx,edx; mov rcx,r15` + site B + 1A74A2A `mov rax,[r15]; mov rcx,r15`.
+bool PostContext(const uint8_t* a, const uint8_t* b) {
+    static const uint8_t kFlag[] = {0x41, 0x80, 0xBD, 0xB8, 0x03, 0x00, 0x00, 0x00};
+    static const uint8_t kPreA[] = {0x4D, 0x8B, 0x07, 0x49, 0x8B, 0xCF, 0x84, 0xC0, 0x74, 0x0B, 0x33, 0xD2};
+    static const uint8_t kAfterA[] = {0xEB, 0x1F};
+    static const uint8_t kPreB[] = {0x49, 0x8B, 0x07, 0x33, 0xD2, 0x49, 0x8B, 0xCF};
+    static const uint8_t kAfterB[] = {0x49, 0x8B, 0x07, 0x49, 0x8B, 0xCF};
+    static const uint8_t kClear[] = {0x41, 0xC6, 0x85, 0xB8, 0x03, 0x00, 0x00, 0x00};
+    return b - a == 0x19 && Match(a - 0x1F, kFlag, sizeof kFlag) && Match(a - sizeof kPreA, kPreA, sizeof kPreA) &&
+           Match(a + 7, kAfterA, sizeof kAfterA) && Match(b - sizeof kPreB, kPreB, sizeof kPreB) &&
+           Match(b + 6, kAfterB, sizeof kAfterB) && Match(a + 0x28, kClear, sizeof kClear);
 }
 
 // 1350210 DisplaySettingsWatcher prologue (the reset thunk's caller; held frames tick it, GH #224).
@@ -251,16 +272,20 @@ bool FrozenWrite(const Write* w, int n) {
 // Checks every site, then writes the stubs and the calls. Nothing is written unless all three sites match.
 const char* Install(uintptr_t base, FrameFn testFrame, WatcherFn testWatcher) {
     if (!Grva(kRsClear) || !Grva(kFrameCall) || !Grva(kPreCall) || !Grva(kRsArm) || !Grva(kRfbSwap) || !Grva(kRfbDev) ||
-        !Grva(kWatcher))
+        !Grva(kWatcher) || !Grva(kPostA) || !Grva(kPostB))
         return "site not found";
     g_sites[0].at = reinterpret_cast<uint8_t*>(base + Grva(kRsClear));
     g_sites[1].at = reinterpret_cast<uint8_t*>(base + Grva(kFrameCall));
     g_sites[2].at = reinterpret_cast<uint8_t*>(base + Grva(kPreCall));
     g_sites[3].at = reinterpret_cast<uint8_t*>(base + Grva(kRfbSwap));
     g_sites[4].at = reinterpret_cast<uint8_t*>(base + Grva(kRfbDev));
+    g_sites[5].at = reinterpret_cast<uint8_t*>(base + Grva(kPostA));
+    g_sites[6].at = reinterpret_cast<uint8_t*>(base + Grva(kPostB));
     if (!Match(g_sites[0].at, g_sites[0].orig, 7) || !Match(g_sites[2].at, g_sites[2].orig, 6) ||
-        !Match(g_sites[3].at, g_sites[3].orig, 7) || !Match(g_sites[4].at, g_sites[4].orig, 7))
+        !Match(g_sites[3].at, g_sites[3].orig, 7) || !Match(g_sites[4].at, g_sites[4].orig, 7) ||
+        !Match(g_sites[5].at, g_sites[5].orig, 7) || !Match(g_sites[6].at, g_sites[6].orig, 6))
         return "site bytes differ";
+    if (!PostContext(g_sites[5].at, g_sites[6].at)) return "post-frame flush bytes differ";
     if (!RfbSwapContext(g_sites[3].at)) return "frame-begin swapchain bytes differ";
     if (!RfbDevContext(g_sites[4].at)) return "frame-begin device bytes differ";
     const uint8_t* watcherFn = reinterpret_cast<const uint8_t*>(base + Grva(kWatcher));
@@ -277,7 +302,8 @@ const char* Install(uintptr_t base, FrameFn testFrame, WatcherFn testWatcher) {
     if (!page) return "no stub page near the game code";
     void* const thunks[kSites] = {reinterpret_cast<void*>(&drgRs), reinterpret_cast<void*>(&DrgFrame),
                                   reinterpret_cast<void*>(&drgPre), reinterpret_cast<void*>(&drgRfbSwap),
-                                  reinterpret_cast<void*>(&drgRfbDev)};
+                                  reinterpret_cast<void*>(&drgRfbDev), reinterpret_cast<void*>(&drgPostA),
+                                  reinterpret_cast<void*>(&drgPostB)};
     uint8_t calls[kSites][7];
     for (int i = 0; i < kSites; ++i) {
         uint8_t* stub = page + 16 * i;
@@ -331,6 +357,7 @@ uint64_t FramesSkipped() { return static_cast<uint64_t>(g_skipFrame); }
 uint64_t PreSkipped() { return drg_skipPre; }
 uint64_t FrameBeginSkipped() { return drg_skipRfb; }
 uint64_t HeldWatcherTicks() { return static_cast<uint64_t>(g_heldTicks); }
+uint64_t PostSkipped() { return drg_skipPost; }
 void SetClockForTest(uint32_t (*nowMs)()) { g_now = nowMs; }
 
 bool InstallForTest(uintptr_t base, void (*log)(const char*, ...), FrameFn frameFn, WatcherFn watcherFn) {
@@ -358,7 +385,8 @@ void Start(const StartInfo& info) {
     }
     g_on = true;
     g_log("DEVRESETGUARD: installed (%s) - a display reset that fails after a VSync / Frame Generation change is "
-          "retried by the game every %d ticks while frames are held (no crash at +2526D1 / +4A5335, GitHub #215) - "
+          "retried by the game every %d ticks while frames are held (no crash at +2526D1 / +4A5335 / +3D2D09, GitHub "
+          "#215 / #227) - "
           "[General] DeviceResetGuard = %d",
           info.knownBuild ? "v2.02" : "found by pattern", kRetryFrames, want);
 }
@@ -401,10 +429,12 @@ extern "C" void DrgResetResult(uint8_t* watcher, uint32_t ok, uint32_t force) {
             const LONG64 n = InterlockedIncrement64(&g_recovered);
             if (g_log)
                 g_log("DEVRESETGUARD: display reset succeeded on retry %u after %u ms (%llu frames held); recovered "
-                      "%lld time(s) this session (frame-begin holds %llu, watcher ticks from held frames %lld)",
+                      "%lld time(s) this session (frame-begin holds %llu, watcher ticks from held frames %lld, queue flushes "
+                      "held %llu)",
                       g_streak, NowMs() - g_streakStartMs,
                       static_cast<unsigned long long>(g_skipFrame - g_streakSkips), n,
-                      static_cast<unsigned long long>(drg_skipRfb), static_cast<long long>(g_heldTicks));
+                      static_cast<unsigned long long>(drg_skipRfb), static_cast<long long>(g_heldTicks),
+                      static_cast<unsigned long long>(drg_skipPost));
         }
         g_streak = 0;
         drg_down = 0;

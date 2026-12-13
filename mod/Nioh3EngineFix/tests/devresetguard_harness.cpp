@@ -5,6 +5,7 @@
 //  - a failed reset re-arms the watcher's own retry (pending 138h, countdown 13Ch, full-reset byte 139h);
 //  - while the command stream / swapchain are null no frame and no pre-frame call runs, and the loop sees al = 0;
 //  - the retry that succeeds logs the recovery and the next frame is stock again;
+//  - GH #227: the post-frame submit-queue flush (1A74A0B / 1A74A24 call [vtbl+88h]) is not made on a torn device;
 //  - after the give-up time the frame sites get their original bytes back and a failure is no longer re-armed.
 // devresetguard_harness.exe <Nioh3.dump.exe> prints ALL OK, exit 0.
 #define _CRT_SECURE_NO_WARNINGS
@@ -81,6 +82,15 @@ void __fastcall FakeWatcher(void* app, void* engine, uint64_t flag) {
     g_watcherArgs[1] = engine;
     g_watcherFlag = flag;
 }
+int g_postCalls = 0;
+void* g_postObj = nullptr;
+uint64_t g_postEdx = 99;
+uint64_t __fastcall FakePost(void* obj, uint64_t edx) {
+    ++g_postCalls;
+    g_postObj = obj;
+    g_postEdx = edx;
+    return 0x77;
+}
 uint64_t __fastcall FakePre(void*) {
     ++g_preCalls;
     return 0x55;
@@ -138,7 +148,10 @@ int main(int argc, char** argv) {
                     {0x1A746E6, "renderer load"}, {0x1A746F4, "pre result"},
                     {0x4A532E, "fb swap load"},   {0x4A532D, "fb je rel8"},      {0x4A5323, "fb global load"},
                     {0x4A5336, "fb swap use"},    {0x4A5461, "fb dev load"},     {0x4A5466, "fb dev test"},
-                    {0x4A5469, "fb je"},          {0x4A56C6, "fb exit"},         {0x1350215, "watcher head"}};
+                    {0x4A5469, "fb je"},          {0x4A56C6, "fb exit"},         {0x1350215, "watcher head"},
+                    {0x1A74A0C, "post call A"},   {0x1A74A12, "post A jmp"},     {0x1A74A25, "post call B"},
+                    {0x1A74A2A, "post B reload"}, {0x1A749EE, "post flag"},      {0x1A74A09, "post A edx"},
+                    {0x1A74A1F, "post B edx"},    {0x1A74A35, "post flag clear"}};
         for (const Mut& m : muts) {
             uint8_t* img = LoadImage(argv[1]);
             CHECK(img, "dump %s not loaded", argv[1]);
@@ -153,6 +166,7 @@ int main(int argc, char** argv) {
             CHECK(img[0x1A746EE] == 0xFF, "%s: pre-frame site written", m.what);
             CHECK(img[0x4A5461] == 0x48 || m.rva == 0x4A5461, "%s: frame-begin device site written", m.what);
             CHECK(img[0x4A532E] == 0x48 || m.rva == 0x4A532E, "%s: frame-begin swapchain site written", m.what);
+            CHECK(img[0x1A74A0B] == 0x41 && img[0x1A74A24] == 0xFF, "%s: post-frame flush site written", m.what);
             VirtualFree(img, 0, MEM_RELEASE);
         }
     }
@@ -188,7 +202,9 @@ int main(int argc, char** argv) {
     uint8_t* img = LoadImage(argv[1]);
     CHECK(img, "dump not loaded");
     if (!img) return 1;
-    uint8_t frameOrig[5], preOrig[6], fbSwapOrig[7], fbDevOrig[7];
+    uint8_t frameOrig[5], preOrig[6], fbSwapOrig[7], fbDevOrig[7], postAOrig[7], postBOrig[6];
+    memcpy(postAOrig, img + 0x1A74A0B, 7);
+    memcpy(postBOrig, img + 0x1A74A24, 6);
     memcpy(frameOrig, img + 0x1A749CB, 5);
     memcpy(preOrig, img + 0x1A746EE, 6);
     memcpy(fbSwapOrig, img + 0x4A532E, 7);
@@ -205,6 +221,8 @@ int main(int argc, char** argv) {
     CHECK(img[0x1A746EE] == 0xE8 && img[0x1A746F3] == 0x90, "pre-frame site not a call + pad");
     CHECK(img[0x4A532E] == 0xE8 && img[0x4A5333] == 0x90 && img[0x4A5334] == 0x90, "fb swapchain site not a call + pad");
     CHECK(img[0x4A5461] == 0xE8 && img[0x4A5466] == 0x90 && img[0x4A5467] == 0x90, "fb device site not a call + pad");
+    CHECK(img[0x1A74A0B] == 0xE8 && img[0x1A74A10] == 0x90 && img[0x1A74A11] == 0x90, "post A site not a call + pad");
+    CHECK(img[0x1A74A24] == 0xE8 && img[0x1A74A29] == 0x90, "post B site not a call + pad");
 
     // Markers where the game code continues (bytes already checked at install): 1350CB7: ret; 1A749D0 / 1A746F4 jump
     // back into the frame / pre entry stubs below.
@@ -266,13 +284,35 @@ int main(int argc, char** argv) {
         memcpy(fbd, b, sizeof b);
         PutCall(fbd + 5, img + 0x4A5461);
     }
-    FlushInstructionCache(GetCurrentProcess(), fs, 0x100);
+    //  postA(engine, obj): push r13; sub rsp,20h; mov r13,rcx; mov rcx,rdx; mov r8,[rcx]; xor edx,edx; jmp 1A74A0B;
+    //                     (1A74A12 jumps back here) add rsp,20h; pop r13; ret
+    //  postB(engine, obj): same with mov rax,[rcx]; jmp 1A74A24; (1A74A2A jumps back here)
+    uint8_t* pas = fs + 0xC0;
+    uint8_t* pbs = fs + 0xE0;
+    {
+        uint8_t a[] = {0x41, 0x55, 0x48, 0x83, 0xEC, 0x20, 0x4C, 0x8B, 0xE9, 0x48, 0x8B, 0xCA, 0x4C, 0x8B, 0x01,
+                       0x33, 0xD2, 0, 0, 0, 0, 0, 0x48, 0x83, 0xC4, 0x20, 0x41, 0x5D, 0xC3};
+        memcpy(pas, a, sizeof a);
+        PutJmp(pas + 17, img + 0x1A74A0B);
+        PutJmp(img + 0x1A74A12, pas + 22);
+        memcpy(pbs, a, sizeof a);
+        pbs[12] = 0x48;  // mov rax,[rcx]
+        PutJmp(pbs + 17, img + 0x1A74A24);
+        PutJmp(img + 0x1A74A2A, pbs + 22);
+    }
+    FlushInstructionCache(GetCurrentProcess(), img + 0x1A74000, 0x1000);
     using FrameEntry = uint8_t(__fastcall*)(void* engine);
     using PreEntry = uint64_t(__fastcall*)(void* renderer);
     using ResetEntry = void(__fastcall*)(void* watcher, uint64_t ok, uint64_t force);
     auto frame = reinterpret_cast<FrameEntry>(fs);
     auto pre = reinterpret_cast<PreEntry>(ps);
     auto reset = reinterpret_cast<ResetEntry>(rs);
+    using PostEntry = void(__fastcall*)(void* engine, void* obj);
+    auto postA = reinterpret_cast<PostEntry>(pas);
+    auto postB = reinterpret_cast<PostEntry>(pbs);
+    static void* postVtbl[0x20];
+    static void* postObj[2] = {postVtbl, nullptr};
+    postVtbl[0x88 / 8] = reinterpret_cast<void*>(&FakePost);
     using FbEntry = uint32_t(__fastcall*)(void* p);
     auto fbSwap = reinterpret_cast<FbEntry>(fbs);
     auto fbDev = reinterpret_cast<FbEntry>(fbd);
@@ -300,8 +340,13 @@ int main(int argc, char** argv) {
     CHECK(pre(renderer) == 0x55 && g_preCalls == 1, "ready device: pre-frame method not run");
     CHECK(fbSwap(dev) == 1, "ready device: frame-begin swapchain path changed");
     CHECK(fbDev(renderer) == 0, "ready device: frame-begin took the no-device exit");
+    postA(engine, postObj);
+    postB(engine, postObj);
+    CHECK(g_postCalls == 2 && g_postObj == postObj && g_postEdx == 0, "ready device: post-frame flush not run as stock");
     setDev(false, true);  // swapchain null but no failed reset: not ours to judge (stock)
     CHECK(frame(engine) == 1 && g_frameCalls == 2, "swapchain null without a failed reset: frame changed");
+    postA(engine, postObj);
+    CHECK(g_postCalls == 3, "swapchain null without a failed reset: post-frame flush changed");
     *reinterpret_cast<void**>(renderer + 0x70) = nullptr;  // no device at all: stock
     CHECK(frame(engine) == 1 && pre(renderer) == 0x55, "null device: not stock");
     CHECK(fbDev(renderer) == 1, "null device: frame-begin must take the game's own exit");
@@ -310,6 +355,9 @@ int main(int argc, char** argv) {
     CHECK(frame(engine) == 0 && g_frameCalls == 3, "null command stream: frame not held");
     CHECK(devresetguard::FramesSkipped() == 1, "frames held %llu", (unsigned long long)devresetguard::FramesSkipped());
     CHECK(fbDev(renderer) == 1, "null command stream: frame-begin not sent to the no-device exit");
+    postA(engine, postObj);
+    postB(engine, postObj);
+    CHECK(g_postCalls == 3, "null command stream: post-frame flush ran (3D2D09 divide by zero, GH #227)");
     setDev(true, true);
     *reinterpret_cast<uint64_t*>(dev + 0x3C40) = 0;  // GH #224 shape: stream cursor null (2526D1 writes through it)
     CHECK(frame(engine) == 0 && g_frameCalls == 3, "null stream cursor: frame not held");
@@ -349,7 +397,14 @@ int main(int argc, char** argv) {
     CHECK(fbSwap(dev) == 2, "null swapchain: frame-begin read it (4A5335, #216)");
     setDev(false, true);  // stream recreated, swapchain not, after the failed reset
     CHECK(fbDev(renderer) == 1, "failed reset + null swapchain: frame-begin not sent to the no-device exit");
+    postA(engine, postObj);  // GH #227: the loop flushes the submit queues right after that frame
+    postB(engine, postObj);
+    CHECK(g_postCalls == 3, "same frame after the failed reset: post-frame flush ran (3D2D09, GH #227)");
     setDev(false, false);
+    postA(engine, postObj);
+    CHECK(g_postCalls == 3, "torn device: post-frame flush ran");
+    CHECK(devresetguard::PostSkipped() == 5, "post-frame skips %llu (want 5)",
+          (unsigned long long)devresetguard::PostSkipped());
     const uint64_t fbHeld = devresetguard::FrameBeginSkipped();
 
     // 6. Frames while torn down: nothing runs on the device; the loop sees "not rendered".
@@ -383,6 +438,9 @@ int main(int argc, char** argv) {
     CHECK(frame(engine) == 1 && g_frameCalls == 1, "after recovery: frame not stock");
     CHECK(fbDev(renderer) == 0 && fbSwap(dev) == 1, "after recovery: frame-begin not stock");
     CHECK(pre(renderer) == 0x55 && g_preCalls == 1, "after recovery: pre-frame not stock");
+    postA(engine, postObj);
+    postB(engine, postObj);
+    CHECK(g_postCalls == 5 && g_postEdx == 0, "after recovery: post-frame flush not stock");
     const int ticksBefore = g_watcherCalls;
     setDev(false, true);
     CHECK(frame(engine) == 1, "after recovery: a null swapchain alone is stock again");
@@ -407,6 +465,8 @@ int main(int argc, char** argv) {
     CHECK(memcmp(img + 0x1A746EE, preOrig, 6) == 0, "give-up: pre-frame call not restored");
     CHECK(memcmp(img + 0x4A532E, fbSwapOrig, 7) == 0, "give-up: frame-begin swapchain site not restored");
     CHECK(memcmp(img + 0x4A5461, fbDevOrig, 7) == 0, "give-up: frame-begin device site not restored");
+    CHECK(memcmp(img + 0x1A74A0B, postAOrig, 7) == 0, "give-up: post-frame flush A not restored");
+    CHECK(memcmp(img + 0x1A74A24, postBOrig, 6) == 0, "give-up: post-frame flush B not restored");
     CHECK(img[0x1350CB0] == 0xE8, "give-up: reset site must stay (we return into it)");
     watcher[0x138] = 1;
     reset(watcher, 0, 0);

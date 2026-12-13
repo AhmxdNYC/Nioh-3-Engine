@@ -279,6 +279,8 @@ constexpr Def kDefs[] = {
     {0x1A744E4, kCode, "F3 0F 10 35 ?? ?? ?? ?? 48 89 44 24 50 33 C0 33 F6 F0 0F B1", 0, 0x0, 0, 0, 0, ""},  // drawprep.cpp
     {0x1A746EE, kCode, "FF 90 00 01 00 00 33 D2 41 B8 87 A6 B6 E1 49 8B CD 44 8D 4A", 0, 0x0, 0, 0, 0, ""},  // devresetguard.cpp
     {0x1A749CB, kCode, "E8 ?? ?? ?? ?? 84 C0 49 8B CF 49 8B", 0, 0x0, 0, 0, 0, ""},  // devresetguard.cpp
+    {0x1A74A0B, kCode, "41 FF 90 88 00 00 00 EB 1F 41 FF 50", 0, 0x0, 0, 0, 0, ""},  // devresetguard.cpp
+    {0x1A74A24, kCode, "FF 90 88 00 00 00 49 8B 07 49 8B CF", 0, 0x0, 0, 0, 0, ""},  // devresetguard.cpp
     {0x1A74BD0, kCode, "80 7A 12 00 74 10 48 8D 4D A0 FF 15", 0, 0x0, 0, 0, 0, ""},  // drawprep.cpp
     {0x1A74BE0, kCode, "48 8B 4D A0 EB 08 E8 ?? ?? ?? ?? 48", 0, 0x0, 0, 0, 0, ""},  // drawprep.cpp
     {0x1A74C45, kCode, "0F 2F F0 77 86 E9 ?? ?? ?? ?? 4D 85", 0, 0x0, 0, 0, 0, ""},  // drawprep.cpp

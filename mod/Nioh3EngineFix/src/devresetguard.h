@@ -32,6 +32,13 @@
 //     own "no device" exit 4A56C4, al = 0). And because site 2 holds the whole 3D1F20, it also held the watcher, so
 //     the armed retry could never run: DrgFrame now ticks the watcher itself while held after a failed reset
 //     (1350210(App, engine, 0), as the listener call; App = the watcher object the reset thunk saw).
+//  5. GH #227 (v1.9.4 crash, Nioh3+3D2D09 divide by zero 22 ms after the guard logged the failed reset): after the
+//     frame call returns, the loop flushes the renderer's two submit queues when engine+3B8h is set: 1A74A0B
+//     `call [r8+88h]` / 1A74A24 `call [rax+88h]` (edx = 0) -> 3D2198 -> 3D21D4 (queue +1EF2E8 / +1EF2C0) -> 3D2650 ->
+//     3D2B90 -> 3D2C64 -> 3D2CE8, a resource-handle lookup in the device's hash table (GfxDevice+3C18h bucket count,
+//     +3C20h buckets) that divides by the bucket count; the teardown leaves it 0. While the device is torn down the
+//     flush call is not made (result unused: 1A74A12 jmp / 1A74A2A reload). Nothing is marked submitted, so the
+//     queue waits in 3D1B00 (spin while +24h is set) pass at once; the next flush after recovery runs as stock.
 // Device = [[engine+F8h]+70h] (engine = r13 in 1A74130; renderer = [engine+F8h], RenderFrameBegin's rbx).
 // A successful reset leaves everything stock: the guard only acts on al == 0 and on a null swapchain / stream.
 // After kGiveUpSec of failed retries the guard puts the frame sites back (the game then fails as stock, so the crash
@@ -54,6 +61,8 @@ constexpr uint32_t kFrameCall = 0x1A749CB;  // v2.02 frame loop `call 3D1F20` (5
 constexpr uint32_t kPreCall = 0x1A746EE;    // v2.02 frame loop `call qword [rax+100h]` (6 bytes)
 constexpr uint32_t kRfbSwap = 0x4A532E;     // v2.02 RenderFrameBegin `mov rcx,[rcx+4278h]` (7 bytes, GH #224)
 constexpr uint32_t kRfbDev = 0x4A5461;      // v2.02 RenderFrameBegin `mov rbp,[rbx+70h]; test rbp,rbp` (7 bytes, GH #224)
+constexpr uint32_t kPostA = 0x1A74A0B;     // v2.02 frame loop `call qword [r8+88h]` (7 bytes, GH #227)
+constexpr uint32_t kPostB = 0x1A74A24;     // v2.02 frame loop `call qword [rax+88h]` (6 bytes, GH #227)
 constexpr uint32_t kWatcher = 0x1350210;    // v2.02 DisplaySettingsWatcher(App, engine, bool) (GH #224)
 
 constexpr int32_t kRetryFrames = 30;  // watcher ticks between retries (the game's own first wait is 5)
@@ -70,6 +79,7 @@ uint64_t FramesSkipped();   // frames not rendered because the device was torn d
 uint64_t PreSkipped();      // renderer pre-frame calls skipped because the device was torn down
 uint64_t FrameBeginSkipped();  // RenderFrameBegin calls sent to the game's no-device path (torn device, GH #224)
 uint64_t HeldWatcherTicks();   // watcher ticks made by held frames after a failed reset (GH #224)
+uint64_t PostSkipped();        // post-frame submit-queue flushes skipped because the device was torn down (GH #227)
 
 // Tests only: install on a fake image (sites at base + the k* RVAs; the frame call's target replaced by frameFn).
 using FrameFn = uint8_t(__fastcall*)(void* engine, uint64_t a2, uint64_t a3, uint64_t a4);
