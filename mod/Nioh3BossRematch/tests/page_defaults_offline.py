@@ -62,6 +62,7 @@ constexpr int N3_MOVE_COUNT=5,kMcSeq=99;
 bool N3MoveProtected(uint32_t id){return id==0;}int N3MoveCat(const N3Move* m){return m->cat;}
 bool MoveRepeating(const N3Move& m){return m.repeat;}int MoveAllowed(const N3Move& m){return m.allowed;}
 bool SeqHead(uint32_t chr,uint32_t id){for(auto&m:kN3Moves)if(m.chr==chr&&m.id==id)return m.sequence;return false;}
+int ctlSaved=1,ctlSaves=0;int ControllerFeaturesSaved(){return ctlSaved;}int ControllerFeaturesSave(int v){++ctlSaves;ctlSaved=v;return 1;}  // human 2026-12-13
 #include "page_defaults_menu.h"
 int checks=0;void check(bool b){++checks;if(!b){printf("FAIL %d\n",checks);exit(1);}}
 bool has(int a,int b,int c,int d){for(auto&v:calls)if(v==std::make_tuple(a,b,c,d))return true;return false;}
@@ -73,6 +74,7 @@ int main(){
  reset(0);check(!ResetPageDefaults()&&calls.empty());
  // TASK #137249: Player keeps Health only; stats / soul cores / style meter / boss stats reset on their own pages
  reset(uPlayer);check(ResetPageDefaults());check(has(3,1,1,0)&&calls.size()==1&&stats[PS_PLAYER_INF_KI]==777&&bosslog::forms==0&&bosslog::cores==0&&styleSets==0);
+ check(ctlSaves==0);ctlSaved=0;reset(uPlayer);check(ResetPageDefaults()&&ctlSaved==1&&ctlSaves==1);  // human 2026-12-13: controller features back to ON
  reset(uPlayerStats);check(ResetPageDefaults());check(!has(3,1,1,0));
  for(int id:{PS_PLAYER_INF_KI,PS_PLAYER_INF_NIN,PS_PLAYER_INF_SOUL,PS_DMG_DEALT,PS_KI_DEALT,PS_PLAYER_SPEED})check(stats[id]==PstDefault(id));
  check(stats[PS_DMG_TAKEN]==777&&stats[PS_FRAME_METER]==777);check(bosslog::forms==0&&bosslog::cores==0&&bosslog::tune==0);

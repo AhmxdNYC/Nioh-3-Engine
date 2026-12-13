@@ -304,7 +304,7 @@ static const uint32_t kEwSwapAct[2][2] = {{1104, 1102}, {25001, 1570}};  // Ninj
 static int g_ew_swCand[2];
 static int EwPadButtons(void) {
     static SmXgsFn xgs; static int tried;
-    if (!xgs && !tried) { tried = 1; HMODULE x = LoadLibraryA("xinput1_4.dll"); if (!x) x = LoadLibraryA("xinput1_3.dll"); xgs = x ? (SmXgsFn)GetProcAddress(x, "XInputGetState") : 0; }
+    if (!xgs && !tried) { tried = 1; HMODULE x = LoadLibraryA("xinput1_4.dll"); if (!x) x = LoadLibraryA("xinput1_3.dll"); xgs = x ? (SmXgsFn)(ControllerFeaturesOn() ? (void*)GetProcAddress(x, "XInputGetState") : 0) : 0; }
     return xgs ? GatePadSnapButtons(xgs) : 0;
 }
 static uint64_t EwPlayerCtrl(void) {  // [[actor+0x3B0]+8], whose +0xE0 is the actor

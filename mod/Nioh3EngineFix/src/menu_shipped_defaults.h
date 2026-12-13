@@ -22,6 +22,7 @@ inline constexpr Entry kEntries[] = {
     {"General", "DeviceResetGuard", "1"},
     {"General", "AssertGuard", "1"},
     {"General", "HoldKeyGap", "3"},
+    {"General", "ControllerFeatures", "1"},
     {"General", "ReBarNotice", "1"},
     {"Overlay", "FpsCounter", "1"},
     {"Overlay", "FrameTime", "1"},

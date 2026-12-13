@@ -567,10 +567,10 @@ int FmKiPressOn(void) { return g_cfg_kipress; }
 static int FmPadRB(void) {
     typedef unsigned long (__stdcall *Fn)(unsigned long, void*);
     Fn fn = 0; uint64_t slot = 0;
-    if (Rd64(B + Grva(0x38E2C50), &slot) && slot > 0x10000ull) fn = (Fn)slot;
+    if (ControllerFeaturesOn() && Rd64(B + Grva(0x38E2C50), &slot) && slot > 0x10000ull) fn = (Fn)slot;
     if (!fn) {
         static Fn raw; static int tried;
-        if (!tried) { tried = 1; HMODULE x = LoadLibraryA("xinput1_4.dll"); if (!x) x = LoadLibraryA("xinput1_3.dll"); raw = x ? (Fn)GetProcAddress(x, "XInputGetState") : 0; }
+        if (!tried) { tried = 1; HMODULE x = LoadLibraryA("xinput1_4.dll"); if (!x) x = LoadLibraryA("xinput1_3.dll"); raw = x ? (Fn)(ControllerFeaturesOn() ? (void*)GetProcAddress(x, "XInputGetState") : 0) : 0; }
         fn = raw;
     }
     if (!fn) return 0;
@@ -583,9 +583,9 @@ static __attribute__((noinline)) void FmPadLog(double t) {
     typedef unsigned long (__stdcall *Fn)(unsigned long, void*);
     static Fn raw; static int tried, lines; static uint64_t pv = ~0ull;
     if (lines >= 30000) return;
-    if (!tried) { tried = 1; HMODULE x = LoadLibraryA("xinput1_4.dll"); if (!x) x = LoadLibraryA("xinput1_3.dll"); raw = x ? (Fn)GetProcAddress(x, "XInputGetState") : 0; }
+    if (!tried) { tried = 1; HMODULE x = LoadLibraryA("xinput1_4.dll"); if (!x) x = LoadLibraryA("xinput1_3.dll"); raw = x ? (Fn)(ControllerFeaturesOn() ? (void*)GetProcAddress(x, "XInputGetState") : 0) : 0; }
     Fn fn = raw; uint64_t slot = 0;
-    if (Rd64(B + Grva(0x38E2C50), &slot) && slot > 0x10000ull) fn = (Fn)slot;
+    if (ControllerFeaturesOn() && Rd64(B + Grva(0x38E2C50), &slot) && slot > 0x10000ull) fn = (Fn)slot;
     if (!fn) return;
     uint8_t st[32]; memset(st, 0, sizeof st);
     __try { if (fn(0, st) != 0) return; } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
