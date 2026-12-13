@@ -24,7 +24,14 @@ int main() {
     assert(Want(sl, a, 2000) == 2);                       // heartbeat
     assert(Want(sl, S(0x4E2D, -1, 0x7B21, 5.0f), 1100) == 1);  // action change
     assert(Want(sl, S(0x4E2C, 7, 0x7B21, 5.0f), 1100) == 1);   // request change
-    assert(Want(sl, S(0x4E2C, -1, 0x798B, 5.0f), 1100) == 1);  // approach class change
+    assert(Want(sl, S(0x4E2C, -1, 0x732, 5.0f), 1100) == 1);   // approach class change (to closing-fast)
+    // #189073: steady <-> leaving with the same decision is a counted flip, not a line
+    assert(Want(sl, S(0x4E2C, -1, 0x798B, 5.0f), 1100) == 0);
+    assert(IsFlip(a, S(0x4E2C, -1, 0x798B, 5.0f)) && !IsFlip(a, S(0x4E2C, -1, 0x732, 5.0f)));
+    assert(!IsFlip(a, S(0x4E2D, -1, 0x798B, 5.0f)));       // action changed too: a real line
+    assert(Want(sl, S(0x4E2D, -1, 0x798B, 5.0f), 1100) == 1);
+    Cap cp;
+    assert(cp.Take(100, 250) == 1 && cp.Take(100, 250) == 1 && cp.Take(100, 250) == 2 && cp.Take(1, 250) == 0 && cp.capped);
     Budget b;
     for (uint32_t i = 0; i < kLinesPerMin; ++i) assert(b.Take(10));
     assert(!b.Take(20) && !b.Take(30) && b.dropped == 2);
@@ -46,7 +53,9 @@ int main() {
     assert(strstr(line, "fps 65 TG ticks 64/rendered 65 cap 0 st 0 (+3 lines dropped)"));
     assert(Format(line, sizeof line, 2, 1, S(0xFFFFFFFF, 12, 0x732, 1.0f), 0, Step{}, r, 0) > 0);
     assert(strstr(line, "AILOG beat") && strstr(line, "act none req 12") && strstr(line, "closing-fast"));
-    assert(!strstr(line, "dropped"));
+    assert(!strstr(line, "dropped") && !strstr(line, "flips"));
+    assert(Format(line, sizeof line, 2, 1, c, 0.5f, Step{}, r, 0, 7) > 0);
+    assert(strstr(line, "dd +0.50 flips 7 | step"));
     float p[3] = {0, 0, 0}, q[3] = {300, 400, 0};
     assert(Dist(p, q) == 5.0f);
     return 0;
