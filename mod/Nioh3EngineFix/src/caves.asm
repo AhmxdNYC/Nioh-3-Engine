@@ -1542,11 +1542,16 @@ pfdata ENDS
 .code
 ; CP: CollisionObjectUpdate loop-head prefetch. Site D8180 `mov rcx,[r10+150h]` -> jmp; nop2.
 ; r10 = mgr, r13 = i (stride 5). Writes rax/rcx/flags (dead at D8180); rdx/r8 saved. No stores.
+; The look-ahead entries (i+5/10/15) are not reached by the game yet and may be freed or unmapped before it does: every load
+; between cp_guard_beg and cp_guard_end is covered by PfCaveVeh (dllmain.cpp, #188697), which resumes a faulting read at
+; cpDone (rsp still holds the two pushes, cpDone pops them) so the game's loop runs on unchanged.
+PUBLIC cp_guard_beg, cp_guard_end
 caveCP PROC
     cmp     dword ptr [cp_enable], 0
     je      cpStock
     push    rdx
     push    r8
+cp_guard_beg::
     mov     rcx, qword ptr [r10+150h]
     mov     rax, qword ptr [r10+158h]
     sub     rax, rcx
@@ -1609,6 +1614,7 @@ cpNext:
     dec     eax
     jne     cpLoop
 cpDone:
+cp_guard_end::
     pop     r8
     pop     rdx
 cpStock:
@@ -1618,6 +1624,10 @@ caveCP ENDP
 
 ; SPF: placeable-map loop prefetch. Site DB8BF `mov rax,[rel g_CollisionWorld]` -> jmp; nop2.
 ; rbx = entry (16 B), r14 = end. Writes rax (original value), rsi, flags (rsi/flags dead at DB8C6). No stores.
+; Only the map array itself ([rbx, r14), the game's own live range) is read; the look-ahead objects are only prefetched,
+; never loaded: #188697 crash (Main PC 12-12 6:50 pm) was an AV in `mov rsi,[rsi+0B0h]` on the object 2 entries ahead
+; (page unmapped before the game reached it); the SEH walk then mis-unwound through this frame-less cave into D8E00's GS
+; cookie check (0xC0000409).
 caveSPF PROC
     cmp     dword ptr [spf_enable], 0
     je      spfStock
@@ -1639,8 +1649,7 @@ spf2:
     mov     rsi, qword ptr [rsi+8]
     test    rsi, rsi
     je      spfStock
-    mov     rsi, qword ptr [rsi+0B0h]
-    prefetcht0 byte ptr [rsi]
+    prefetcht0 byte ptr [rsi+0B0h]
 spfStock:
     mov     rax, qword ptr [spf_gworld]
     mov     rax, qword ptr [rax]

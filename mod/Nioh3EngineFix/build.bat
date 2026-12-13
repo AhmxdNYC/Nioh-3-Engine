@@ -112,6 +112,11 @@ build\vrs_capture_test.exe || exit /b 1
 
 ml64 /nologo /c /W3 /Fobuild\caves.obj src\caves.asm || exit /b 1
 ml64 /nologo /c /W3 /Fobuild\wkgate.obj src\wkgate.asm || exit /b 1
+rem #188697 SPF/CP look-ahead caves must not fault on a freed look-ahead object (6:50 pm 12-12 crash)
+if not exist build\pfc mkdir build\pfc
+ml64 /nologo /c /W3 /Fobuild\pfc\pfcave_shim.obj tests\pfcave_shim.asm || exit /b 1
+cl /nologo /EHsc /std:c++17 /W4 /Febuild\pfcave_test.exe /Fobuild\pfc\ tests\pfcave_test.cpp build\caves.obj build\pfc\pfcave_shim.obj || exit /b 1
+build\pfcave_test.exe || exit /b 1
 rem GPU barrier batching (gpuopt.cpp): per-slot command-list thunks
 ml64 /nologo /c /W3 /Fobuild\gpuopt_thunks.obj src\gpuopt_thunks.asm || exit /b 1
 rem DQ / P1E7 caves (drawprep.cpp; [Patches] DQ = P1E7 = 0; notes\remaining-work.md 2.5)
