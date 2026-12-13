@@ -3,7 +3,7 @@
 #pragma once
 #include "patchnotes.h"
 namespace patchnotes {
-inline const char* const kB29[] = {"The LW loading-wait CPU saver (LW = 2) is now on for every PC, not only 4-core PCs: the game's loader threads use 25-34% less CPU, and on the Main PC test fps rose from 167 to 177 and 1% lows from 56 to 78. Same picture; your other settings are kept"};
+inline const char* const kB29[] = {"The LW loading-wait CPU saver (LW = 2) is now on for every PC, not only 4-core PCs: the game's loader-wait threads use 25-34% less CPU, with no fps loss on 8- and 12-thread PCs (it had been held back only because a different saver cost fps there). Same picture; your other settings are kept"};
 inline const Report kR29[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB28[] = {"The enemy AI log (report #256, on by default) now stops at 20 MB per game session and is written in the background, so it can no longer slow the game or fill your disk. Logging only; enemies act the same"};
 inline const Report kR28[] = {{nullptr, 0, nullptr, nullptr}};
