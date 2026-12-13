@@ -114,7 +114,49 @@ SRWLOCK g_aiLogLock = SRWLOCK_INIT;
 constexpr unsigned kLogSlots = 64;
 ailog::Slot g_logTab[kLogSlots];
 ailog::Budget g_logBudget;
+ailog::Cap g_logCap;
 volatile long g_logLines = 0;
+volatile long g_logCapped = 0;  // #189073: session cap reached, the observer returns at once
+
+// #189073: the AI thread only appends finished lines here; LogWriter (its own thread) hands them to g_log every
+// kFlushMs, so the log's fputs + fflush never run on the AI thread. Lines that do not fit count as dropped.
+SRWLOCK g_qLock = SRWLOCK_INIT;
+constexpr size_t kQBytes = 64 * 1024;
+char g_q[kQBytes];
+size_t g_qLen = 0;
+uint32_t g_qDropped = 0;
+bool Enqueue(const char* line, size_t n) {  // n excludes the terminating 0; stored with it as the separator
+    AcquireSRWLockExclusive(&g_qLock);
+    const bool ok = g_qLen + n + 1 <= kQBytes;
+    if (ok) {
+        memcpy(g_q + g_qLen, line, n);
+        g_q[g_qLen + n] = 0;
+        g_qLen += n + 1;
+    } else {
+        ++g_qDropped;
+    }
+    ReleaseSRWLockExclusive(&g_qLock);
+    return ok;
+}
+DWORD WINAPI LogWriter(LPVOID) {
+    static char local[kQBytes];
+    for (;;) {
+        Sleep(ailog::kFlushMs);
+        AcquireSRWLockExclusive(&g_qLock);
+        const size_t len = g_qLen;
+        const uint32_t dropped = g_qDropped;
+        memcpy(local, g_q, len);
+        g_qLen = 0;
+        g_qDropped = 0;
+        ReleaseSRWLockExclusive(&g_qLock);
+        for (size_t i = 0; i < len;) {
+            const size_t n = strlen(local + i);
+            g_log("%s", local + i);
+            i += n + 1;
+        }
+        if (dropped) g_log("AILOG: %u lines dropped (writer queue full)", dropped);
+    }
+}
 
 template <class T>
 bool Rd(uintptr_t a, T& v) {
@@ -150,6 +192,7 @@ ailog::Snap ReadSnap(uintptr_t chr, uintptr_t player) {
 }
 // Called on the AI thread for every AI step with the step values; cheap when the character was sampled < 100 ms ago.
 void AiLogObserve(void* chr, float stock, float real, int n) {
+    if (g_logCapped) return;
     const uint32_t ms = GetTickCount();
     if (!TryAcquireSRWLockExclusive(&g_aiLogLock)) return;  // another AI thread is logging: skip this sample
     ailog::Slot* sl = nullptr;
@@ -171,9 +214,14 @@ void AiLogObserve(void* chr, float stock, float real, int n) {
         if ((uintptr_t)chr != player) {
             const ailog::Snap now = ReadSnap((uintptr_t)chr, player);
             static volatile long s_first = 0;  // one proof line that the observer runs and what it reads
-            if (now.ok && InterlockedExchange(&s_first, 1) == 0)
-                g_log("AILOG: first AI step observed - chr %p act 0x%X cls 0x%X player %p dist %.1f m (lines need <= %.0f m)", chr,
-                      now.act, now.cls, (void*)player, (double)now.dist, (double)ailog::kNearDist);
+            if (now.ok && InterlockedExchange(&s_first, 1) == 0) {
+                char first[200];
+                const int m = snprintf(first, sizeof first,
+                                       "AILOG: first AI step observed - chr %p act 0x%X cls 0x%X player %p dist %.1f m (lines need <= %.0f m)",
+                                       chr, now.act, now.cls, (void*)player, (double)now.dist, (double)ailog::kNearDist);
+                if (m > 0) Enqueue(first, (size_t)m < sizeof first ? (size_t)m : sizeof first - 1);
+            }
+            if (sl->seen && now.ok && ailog::IsFlip(sl->prev, now)) ++sl->flips;
             const int why = ailog::Want(*sl, now, ms);
             if (why && g_logBudget.Take(ms)) {
                 ailog::Step st;
@@ -193,12 +241,23 @@ void AiLogObserve(void* chr, float stock, float real, int n) {
                 if (g_info.tgState) r.tgState = *g_info.tgState;
                 const float dd = sl->lastDist >= 0.0f && now.dist >= 0.0f ? now.dist - sl->lastDist : 0.0f;
                 char line[512];
-                ailog::Format(line, sizeof line, why, (uintptr_t)chr, now, dd, st, r, g_logBudget.dropped);
+                int len = ailog::Format(line, sizeof line, why, (uintptr_t)chr, now, dd, st, r, g_logBudget.dropped, sl->flips);
+                if (len < 0) len = 0;
+                if ((size_t)len >= sizeof line) len = (int)sizeof line - 1;
                 g_logBudget.dropped = 0;
+                sl->flips = 0;
                 sl->lastLine = ms;
                 sl->lastDist = now.dist;
-                InterlockedIncrement(&g_logLines);
-                g_log("%s", line);
+                const int cap = g_logCap.Take((size_t)len + 16);  // + the log's time stamp and newline
+                if (cap && Enqueue(line, (size_t)len)) InterlockedIncrement(&g_logLines);
+                if (cap == 2) {
+                    char msg[160];
+                    const int m = snprintf(msg, sizeof msg, "AILOG capped - %llu MB of AI lines this session, no more until the game "
+                                                            "restarts (%ld lines)",
+                                           (unsigned long long)(ailog::kCapBytes >> 20), (long)g_logLines);
+                    Enqueue(msg, (size_t)(m > 0 ? m : 0));
+                    InterlockedExchange(&g_logCapped, 1);
+                }
             }
             if (now.ok) {
                 sl->prev = now;
@@ -527,11 +586,17 @@ void Start(const StartInfo& info) {
             InterlockedExchange64((volatile LONG64*)(g_page + aitimer120_thunk::kPStep), (LONG64)(uintptr_t)(g_page + L.real));
         }
     }
-    if (g_aiLog)
+    if (g_aiLog) {
+        if (HANDLE h = CreateThread(nullptr, 0, LogWriter, nullptr, 0, nullptr)) CloseHandle(h);
+        else InterlockedExchange(&g_logCapped, 1);  // no writer thread: the observer stays a no-op
+    }
+    if (g_aiLog && g_logCapped)
+        g_log("AILOG: not started (writer thread failed)");
+    else if (g_aiLog)
         g_log("AILOG: on - [Report] AiLog = 1 (GH #256): nearby enemies (<= %.0f m) log their AI action, request, plan, approach "
               "class (C+FFC), attack timer, distance to the player, AI step and fps/TG ticks; per change + 1/s, <= %u lines/min, "
-              "read only",
-              (double)ailog::kNearDist, ailog::kLinesPerMin);
+              "<= %llu MB/session, steady<->leaving flips counted, written off the AI thread every %u ms, read only",
+              (double)ailog::kNearDist, ailog::kLinesPerMin, (unsigned long long)(ailog::kCapBytes >> 20), ailog::kFlushMs);
     else if (wantLog)
         g_log("AILOG: not installed (AI step thunk not available)");
     else

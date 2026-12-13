@@ -17,6 +17,9 @@
 //   fps / TG ticks / TG cap: the measured fps and the engine's logic ticks/s at that moment.
 // One line per character when its action, request, plan or class changes, and one per kBeatMs while it stays within
 // kNearDist of the player. Global budget kLinesPerMin; the lines dropped are counted on the next line.
+// #189073: a steady <-> leaving class flip with the same action/request/plan is counted ("flips N" on the next line)
+// instead of logged; a session stops logging after kCapBytes of AILOG text (one "AILOG capped" line). The AI thread only
+// queues lines; aitimer120.cpp's writer thread hands them to the log (its fputs + fflush) every kFlushMs.
 #pragma once
 #include <cmath>
 #include <cstdint>
@@ -28,6 +31,8 @@ constexpr uint32_t kSampleMs = 100;     // reads per character at most every 100
 constexpr uint32_t kBeatMs = 1000;      // heartbeat line per nearby character
 constexpr float kNearDist = 30.0f;      // meters from the player (positions are in cm, Dist() converts)
 constexpr uint32_t kLinesPerMin = 600;  // global line budget (10/s average)
+constexpr uint64_t kCapBytes = 20ull << 20;  // AILOG text per session (#189073); then one "AILOG capped" line, no more
+constexpr uint32_t kFlushMs = 250;       // writer thread period: AILOG lines reach the log file at most this late
 
 struct Snap {
     bool ok = false;
@@ -78,6 +83,7 @@ struct Slot {
     Snap prev;
     bool seen = false;
     float lastDist = -1.0f;
+    uint32_t flips = 0;  // steady <-> leaving flips not logged since this character's previous line
     StepStats steps;
 };
 
@@ -93,15 +99,36 @@ inline const char* ClsName(uint32_t c) {
 
 inline bool Near(const Snap& s) { return s.dist >= 0.0f && s.dist <= kNearDist; }
 
+inline bool SteadyLeaving(uint32_t c) { return c == 0x7B21 || c == 0x798B; }
+// Only the approach class changed, between steady and leaving (#189010: most lines were these flips): counted, not logged.
+inline bool IsFlip(const Snap& p, const Snap& now) {
+    return now.act == p.act && now.req == p.req && now.plan == p.plan && now.cls != p.cls && SteadyLeaving(now.cls) &&
+           SteadyLeaving(p.cls);
+}
+
 // 0 = no line, 1 = decision change, 2 = heartbeat. Only characters near the player log.
 inline int Want(const Slot& sl, const Snap& now, uint32_t ms) {
     if (!now.ok || !Near(now)) return 0;
     if (!sl.seen) return 1;
     const Snap& p = sl.prev;
-    if (now.act != p.act || now.req != p.req || now.plan != p.plan || now.cls != p.cls) return 1;
+    if (now.act != p.act || now.req != p.req || now.plan != p.plan) return 1;
+    if (now.cls != p.cls && !IsFlip(p, now)) return 1;
     if (ms - sl.lastLine >= kBeatMs) return 2;
     return 0;
 }
+
+// Session size cap: 1 = log it, 2 = this line crosses the cap (log it, then "AILOG capped"), 0 = capped, drop.
+struct Cap {
+    uint64_t bytes = 0;
+    bool capped = false;
+    int Take(size_t n, uint64_t cap = kCapBytes) {
+        if (capped) return 0;
+        bytes += n;
+        if (bytes < cap) return 1;
+        capped = true;
+        return 2;
+    }
+};
 
 // Fixed-window budget: true = may log. dropped counts the refused lines since the last allowed one.
 struct Budget {
@@ -121,8 +148,8 @@ struct Budget {
 };
 
 inline int Format(char* out, size_t cap, int why, uintptr_t chr, const Snap& s, float dd, const Step& st, const Rates& r,
-                  uint32_t dropped) {
-    char act[16], req[16], plan[16], step[128], drop[32] = "";
+                  uint32_t dropped, uint32_t flips = 0) {
+    char act[16], req[16], plan[16], step[128], drop[32] = "", flip[24] = "";
     if (s.act != 0xFFFFFFFF) snprintf(act, sizeof act, "0x%X", s.act); else snprintf(act, sizeof act, "none");
     if (s.req >= 0) snprintf(req, sizeof req, "%d", s.req); else snprintf(req, sizeof req, "none");
     if (s.plan >= 0) snprintf(plan, sizeof plan, "%d", s.plan); else snprintf(plan, sizeof plan, "none");
@@ -131,11 +158,12 @@ inline int Format(char* out, size_t cap, int why, uintptr_t chr, const Snap& s, 
     if (st.count && k > 0 && (size_t)k < sizeof step)
         snprintf(step + k, sizeof step - k, " (%u steps min %.3f max %.3f mean %.3f)", st.count, st.min, st.max, st.mean);
     if (dropped) snprintf(drop, sizeof drop, " (+%u lines dropped)", dropped);
+    if (flips) snprintf(flip, sizeof flip, " flips %u", flips);
     return snprintf(out, cap,
-                    "AILOG %s chr %llX act %s req %s plan %s cls 0x%X %s atk %d dist %.1f dd %+.2f | step %s | fps %.0f TG "
+                    "AILOG %s chr %llX act %s req %s plan %s cls 0x%X %s atk %d dist %.1f dd %+.2f%s | step %s | fps %.0f TG "
                     "ticks %.0f/rendered %.0f cap %u st %ld%s",
                     why == 1 ? "chg" : "beat", (unsigned long long)chr, act, req, plan, s.cls,
-                    ClsName(s.cls), s.atk, s.dist, dd, step, r.fps, r.tgTicks, r.tgRendered, r.tgCap, r.tgState, drop);
+                    ClsName(s.cls), s.atk, s.dist, dd, flip, step, r.fps, r.tgTicks, r.tgRendered, r.tgCap, r.tgState, drop);
 }
 
 inline float Dist(const float a[3], const float b[3]) {
