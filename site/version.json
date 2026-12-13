@@ -1,5 +1,5 @@
 {
-  "version": "1.9.2",
+  "version": "1.9.3",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "The LW loading-wait CPU saver is now on for every PC, not only 4-core PCs: less loader-wait CPU at the same fps and picture."
+  "notes": "World shading (VRS) level 2 is now on by default on desktop GPUs; PlayStation pad buttons no longer reach the game while the mod menu is open (report #223); the input display uses less CPU."
 }

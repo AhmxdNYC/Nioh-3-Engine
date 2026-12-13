@@ -3,6 +3,8 @@
 #pragma once
 #include "patchnotes.h"
 namespace patchnotes {
+inline const char* const kB30[] = {"World shading (VRS) level 2 (Selective high) is now on by default on desktop graphics cards; handhelds and integrated GPUs keep level 4. Applied once on the first start; to turn it off: mod menu > GPU > World shading strength > Off", "Fixed (report #223): with a PlayStation controller, buttons and triggers pressed while the mod menu is open no longer reach the game", "The on-screen input history (Input display) now reuses its last picture while nothing on it changes, so it costs about half as much CPU. Same picture"};
+inline const Report kR30[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB29[] = {"The LW loading-wait CPU saver (LW = 2) is now on for every PC, not only 4-core PCs: the game's loader-wait threads use 25-34% less CPU, with no fps loss on 8- and 12-thread PCs (it had been held back only because a different saver cost fps there). Same picture; your other settings are kept"};
 inline const Report kR29[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB28[] = {"The enemy AI log (report #256, on by default) now stops at 20 MB per game session and is written in the background, so it can no longer slow the game or fill your disk. Logging only; enemies act the same"};
@@ -62,6 +64,7 @@ inline const Report kR13[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB14[] = {"Style rank colors now follow Nioh's gear rarities, from Common white (C) to Ethereal red (SSS)", "Classic rank colors: a new Style meter row brings back the old colors"};
 inline const Report kR14[] = {{nullptr, 0, nullptr, nullptr}};
 inline const Release kReleases[] = {
+    {"v1.9.3", "2026-12-13", "World shading level 2 on by default on desktop GPUs; PlayStation pad no longer leaks into the game from the mod menu (report #223); lighter input display", kB30, 3, kR30, 0},
     {"v1.9.2", "2026-12-13", "LW loading-wait CPU saver now on for every PC (less loader-wait CPU, same fps)", kB29, 1, kR29, 0},
     {"v1.9.1", "2026-12-12", "Enemy AI log capped at 20 MB per session and written in the background (report #256)", kB28, 1, kR28, 0},
     {"v1.9.0", "2026-12-12", "Boss Ki fix setting renamed (also fixes enemies that stop attacking at the 120 fps cap, report #219); experimental TG switched off once for everyone (report #256, still under test); SPF crash fixed; enemy AI decision log added", kB27, 4, kR27, 0},
@@ -76,7 +79,6 @@ inline const Release kReleases[] = {
     {"v1.8.91", "2026-12-08", "Fixed: light taps came out as held martial arts on a PlayStation controller without Steam Input", kB17, 1, kR17, 0},
     {"v1.8.90", "2026-12-07", "Full Arts Proficiency pop-up text, and a bigger Points Breakdown page", kB16, 2, kR16, 0},
     {"v1.8.89", "2026-12-07", "Game page: Boss Ki drain and Hold Ki break. Boss Ki fix and Full 120 start off. Yokai body starts at 80%.", kB15, 4, kR15, 0},
-    {"v1.8.88", "2026-12-07", "Arts Proficiency Info panel, and an AP points bonus on the style meter", kB0, 3, kR0, 0},
 };
 constexpr int kReleaseN = 15;
 }  // namespace patchnotes
