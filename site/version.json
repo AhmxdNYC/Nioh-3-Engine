@@ -1,5 +1,5 @@
 {
-  "version": "1.9.8",
+  "version": "1.9.9",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "Fixed: lower lowest fps on bigger CPUs since 1.9.2 (report #225). Loader wait LW 2 is back to 4-thread CPUs only."
+  "notes": "Report box: reports now carry the enemy AI lines from the 3 minutes before the mod menu opened, also with Frame Generation on (report #228)."
 }
