@@ -1510,7 +1510,7 @@ int PadDebugSettingRow() {
 }
 bool IsControllerOnlyKey(const char* key) { return key && (strncmp(key, "ControllerDisplay", 17) == 0 || strcmp(key, "ButtonStyle") == 0); }
 // #109970: the loading fixes (catalog rows, next launch) also live on Settings > CPU in layout 0, where catalog pages are not reachable
-bool IsLoadFixKey(const char* key) { return key && (strcmp(key, "PollFix") == 0 || strcmp(key, "RC") == 0 || strcmp(key, "Inflate") == 0 || strcmp(key, "FileLinger") == 0); }  // #117317 FileLinger toggle
+bool IsLoadFixKey(const char* key) { return key && (strcmp(key, "PollFix") == 0 || strcmp(key, "RC") == 0 || strcmp(key, "Inflate") == 0 || strcmp(key, "FileLinger") == 0 || strcmp(key, "LW") == 0); }  // #117317 FileLinger toggle; #190561 LW (human #190559) on the CPU page
 // #121260: the held attack fix row also lives on Settings > Game in layout 0, where the General catalog page is not reachable
 bool IsGameFixKey(const char* section, const char* key) {
     if (!section || !key) return false;
