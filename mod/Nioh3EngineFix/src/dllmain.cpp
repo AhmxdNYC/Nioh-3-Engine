@@ -829,6 +829,8 @@ Config LoadConfig() {
     }
     // human #177828: FullRate120 and AiStepReal ship 0. Do not flip an explicit 0 back to 1 (the 1.8.75
     // PerfDefaultV step 3 did that for FullRate120). A missing key stays missing and reads as 0. A later manual 1 sticks.
+    // human #188739: TG switched off once for everyone (GH #256); TGDefaultV stamp keeps a later manual 1. Runs before c.tg is read.
+    g_migrateNote += patchdef::MigrateTGOff(f);
     // KidstsCap (#102935, default 1 since v1.8.19): size the job pools for the CPUs the game may actually use. 1 = the process affinity
     // mask at boot, N >= 2 = treat the machine as N CPUs (rigs that set affinity after launch). Only when WorkerCap = 0
     // and the count is below the logical CPU count; becomes WorkerCap = max(6, count) because the engine's own pool base
