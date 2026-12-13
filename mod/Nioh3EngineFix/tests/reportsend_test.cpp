@@ -95,9 +95,12 @@ int main() {
         }
         log += "[20:28:00.000] AILOG beat menu 1\r\n[20:32:27.000] AILOG beat menu 2\n";
         AiPick p = AiLinesOf(log, true, now, menu);
-        CHECK(p.after == 4 && p.before == 1 + (298 - kAiLines) && p.lines.size() == kAiLines);  // 298 fight lines in the window, cap 220
+        CHECK(p.after == 4 && p.before == 1 && p.thinned == 298 - kAiLines && p.lines.size() == kAiLines);  // 298 in the window, cap 220
         CHECK(p.lines.back() == "[20:27:28.700] AILOG beat fight 148");  // menu open + 1 s grace; 20:27:29.x is menu time
-        CHECK(p.lines.front() == "[20:25:39.100] AILOG chg fight 39");  // oldest kept = line 78 of 298
+        CHECK(p.lines.front() == "[20:25:00.100] AILOG chg fight 0");  // pc #192157: the spread reaches the window start
+        // the newest kAiRecent are contiguous (lines 178..297 of 298 = fight 89 .. 148), the older 100 are spread and in order
+        CHECK(p.lines[kAiLines - kAiRecent] == "[20:26:29.100] AILOG chg fight 89");
+        for (size_t i = 1; i < p.lines.size(); ++i) CHECK(StampMs(p.lines[i - 1]) <= StampMs(p.lines[i]));
         for (const std::string& ln : p.lines) CHECK(ln.find("menu") == std::string::npos && ln.find("spam") == std::string::npos);
         // no menu window: newest lines up to now (menu ones included)
         p = AiLinesOf(log, false, now, 0);
@@ -113,7 +116,7 @@ int main() {
         p = AiLinesOf(log, true, now, menu);
         std::string r = AttachAiLines(snap, p, menu);
         CHECK(r.find("-- AI decision lines (AILOG, the 180 s before the mod menu opened 300 s ago") != std::string::npos);
-        CHECK(r.find("(4 AILOG lines after the menu opened and 79 older ones left out)") != std::string::npos);
+        CHECK(r.find("(4 AILOG lines after the menu opened, 78 in the window and 1 older ones left out)") != std::string::npos);
         CHECK(r.find("AILOG beat fight 148") < r.find("-- mod settings (") && r.find("A=1") != std::string::npos);
         CHECK(AttachAiLines(snap, AiPick{}, menu) == snap);  // AiLog off / no AI lines: unchanged
         CHECK(MenuOpenMs("{\"window\":\"before_menu_open\",\"menu_open_s\":301.0,\"x\":1}") == 301000);

@@ -299,9 +299,10 @@ std::string WithKeyLines(const std::string& snapshot) {
 // GH #228: enemy AI decision lines (AILOG, [Report] AiLog, aitimer120.cpp) from the minutes BEFORE the mod menu opened.
 // Players open the menu, then type for minutes; the 80-line log tail above then holds only menu-time lines (report #228:
 // 5 s of AILOG, 300 s after the menu opened, enemies 21-29 m away), never the fight the report is about. This section keeps
-// the newest kAiLines AILOG lines stamped inside [menu open - kAiWindowS, menu open]; lines after the menu opened are
-// counted, not copied. No menu window (crash report, or no frozen perf window) = the newest lines up to now.
-constexpr size_t kAiLines = 220, kAiLineChars = 260;
+// kAiLines AILOG lines stamped inside [menu open - kAiWindowS, menu open]: the newest kAiRecent in full, the rest spread evenly
+// over the older part of the window (pc #192157: 220 newest lines covered only the last 21 s of a 3 min fight; AILOG writes up to
+// 600 lines/min). Lines after the menu opened are counted, not copied. No menu window (crash report, or no frozen perf window) = the newest lines up to now.
+constexpr size_t kAiLines = 220, kAiRecent = 120, kAiLineChars = 260;
 constexpr int kAiWindowS = 180;
 constexpr size_t kAiTailBytes = 8 * 1024 * 1024;  // AILOG writes <= 600 lines/min (ailog_calc.h): 3 min ~ 0.5 MB, spam aside
 // "[hh:mm:ss.mmm] ..." -> ms of the day, -1 = no stamp.
@@ -320,6 +321,7 @@ struct AiPick {
     std::vector<std::string> lines;
     size_t after = 0;   // AILOG lines stamped after the menu opened (left out)
     size_t before = 0;  // AILOG lines older than the window (left out)
+    size_t thinned = 0; // in the window but left out to spread kAiLines over all of it
 };
 // nowMs = local ms of the day at send time, menuMs = how long the mod menu has been open (0 = no menu window).
 AiPick AiLinesOf(const std::string& data, bool dropFirst, long long nowMs, long long menuMs) {
@@ -343,9 +345,14 @@ AiPick AiLinesOf(const std::string& data, bool dropFirst, long long nowMs, long 
         if (rel < lo) { ++r.before; continue; }
         r.lines.push_back(ln.size() > kAiLineChars ? ln.substr(0, kAiLineChars) : ln);
     }
-    if (r.lines.size() > kAiLines) {
-        r.before += r.lines.size() - kAiLines;
-        r.lines.erase(r.lines.begin(), r.lines.begin() + (std::ptrdiff_t)(r.lines.size() - kAiLines));
+    if (r.lines.size() > kAiLines) {  // newest kAiRecent kept whole; kAiLines - kAiRecent picked evenly from the older ones
+        const size_t n = r.lines.size(), old = n - kAiRecent, pick = kAiLines - kAiRecent;
+        std::vector<std::string> kept;
+        kept.reserve(kAiLines);
+        for (size_t k = 0; k < pick; ++k) kept.push_back(std::move(r.lines[k * old / pick]));  // k*old/pick: strictly rising, < old
+        for (size_t i = old; i < n; ++i) kept.push_back(std::move(r.lines[i]));
+        r.thinned = n - kAiLines;
+        r.lines.swap(kept);
     }
     return r;
 }
@@ -353,12 +360,13 @@ std::string AttachAiLines(const std::string& snapshot, const AiPick& p, long lon
     if (p.lines.empty() && !p.after) return snapshot;
     char head[320];
     if (menuMs > 0)
-        snprintf(head, sizeof head, "\r\n-- AI decision lines (AILOG, the %d s before the mod menu opened %.0f s ago, newest %zu of them; "
-                 "GH #228) --\r\n  (%zu AILOG lines after the menu opened and %zu older ones left out)\r\n", kAiWindowS,
-                 (double)menuMs / 1000.0, kAiLines, p.after, p.before);
+        snprintf(head, sizeof head, "\r\n-- AI decision lines (AILOG, the %d s before the mod menu opened %.0f s ago, %zu of them: the newest %zu "
+                 "whole, the rest spread over the window; GH #228) --\r\n  (%zu AILOG lines after the menu opened, %zu in the window and "
+                 "%zu older ones left out)\r\n", kAiWindowS, (double)menuMs / 1000.0, kAiLines, kAiRecent, p.after, p.thinned, p.before);
     else
-        snprintf(head, sizeof head, "\r\n-- AI decision lines (AILOG, the last %d s, newest %zu; GH #228) --\r\n  (%zu older AILOG lines "
-                 "left out)\r\n", kAiWindowS, kAiLines, p.before);
+        snprintf(head, sizeof head, "\r\n-- AI decision lines (AILOG, the last %d s, %zu of them: the newest %zu whole, the rest spread; GH "
+                 "#228) --\r\n  (%zu in the window and %zu older AILOG lines left out)\r\n", kAiWindowS, kAiLines, kAiRecent, p.thinned,
+                 p.before);
     std::string sec = head;
     if (p.lines.empty()) sec += "  (no AILOG line in that window)\r\n";
     for (const std::string& ln : p.lines) sec += "  " + ln + "\r\n";
