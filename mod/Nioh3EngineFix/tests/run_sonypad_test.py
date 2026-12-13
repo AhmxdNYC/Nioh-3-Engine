@@ -9,6 +9,7 @@ r"""run_sonypad_test.py - SonyPad offline tests (src/sonypad.cpp, GitHub #223). 
 Must end ALL PASSED.
 """
 import json
+import os
 import pathlib
 import re
 import struct
@@ -18,8 +19,6 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO = ROOT.parent.parent
 DUMP = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else REPO / "re" / "Nioh3.dump.exe"
-if not DUMP.exists():
-    DUMP = pathlib.Path(r"C:/Users/Ahmad Hamza/nioh3-engine/re/Nioh3.dump.exe")
 OUT = ROOT / "build" / "sonypadtest"
 OUT.mkdir(parents=True, exist_ok=True)
 fails = []
@@ -68,8 +67,8 @@ for off in (4, 5, 6, 7, 8, 9):
 check(d[0xAE49C7:0xAE49C9] == b"\x89\x07", "AE4910 does not write the buttons dword at +0")
 
 # 2 + 3. builds
-setup = next((p for p in (REPO / "tools/msvc/setup_x64.bat", pathlib.Path(r"C:/Users/Ahmad Hamza/nioh3-engine/tools/msvc/setup_x64.bat"))
-              if p.exists()), None)
+setup = next((p for p in (pathlib.Path(os.environ["N3_MSVC_SETUP"]) if os.environ.get("N3_MSVC_SETUP") else None, REPO / "tools/msvc/setup_x64.bat")
+              if p and p.exists()), None)
 batch = OUT / "build.cmd"
 batch.write_text("@echo off\n" + (f'call "{setup}" >nul\nif errorlevel 1 exit /b 1\n' if setup else "") +
                  f'cl /nologo /Od /MT /EHsc /std:c++17 /W4 /WX /permissive- /UNDEBUG "{ROOT / "tests" / "sonypad_test.cpp"}" '
