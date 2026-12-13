@@ -145,6 +145,21 @@ int main() {
         std::map<std::wstring,std::wstring> s5; SaveValues(StrengthValues(5), [&](const wchar_t*, const wchar_t* k, const wchar_t* val) { s5[k] = val; });
         assert(s5[L"VrsCeiling"] == L"1" && s5[L"VrsWideExclude"] == L"0");
     }
+    {   // #190505 default strength 2 = Selective high; flip only discrete, VRS-off, no Handheld preset
+        assert(kDefaultStrength == 2 && StrengthOf(StrengthValues(kDefaultStrength)) == 2);
+        const Values d = StrengthValues(kDefaultStrength);
+        assert(d.mode == 3 && d.layouts == 7 && d.rate == 0 && !d.skip && !d.keep);
+        assert(DefaultStrengthFlip(0, 0, false, 0));
+        assert(!DefaultStrengthFlip(0, 0, false, 1));    // UMA keeps the handheld default
+        assert(!DefaultStrengthFlip(0, 0, false, -1));   // unknown GPU class
+        assert(!DefaultStrengthFlip(1, 6, false, 0));    // World shading already on
+        assert(!DefaultStrengthFlip(3, 0, false, 0));    // Selective already set
+        assert(!DefaultStrengthFlip(0, 6, false, 0));    // custom mask left alone
+        assert(!DefaultStrengthFlip(0, 0, true, 0));     // Handheld preset brings its own
+        std::map<std::wstring, std::wstring> m;
+        SaveValues(d, [&](const wchar_t*, const wchar_t* k, const wchar_t* v) { m[k] = v; });
+        assert(m[L"VrsCeiling"] == L"3" && m[L"VrsSkipSkinned"] == L"0" && m[L"VrsKeepCharacters"] == L"0" && m[L"VrsLayouts"] == L"7" && m[L"VrsRate"] == L"0");
+    }
     assert(std::string(ModeName(0)) == "Off" && std::string(ModeName(3)) == "Selective" && std::string(RateName(2)) == "2x1" && std::string(LayoutsName(7)) == "All" && std::string(LayoutsName(0)) == "None");
     puts("VRS menu: capability failures, Tier1/2, exact two-key ON preset (2x2 + glitter guard), ON->OFF and fresh OFF, value range, stepping, persist, row effect PASS");
 }

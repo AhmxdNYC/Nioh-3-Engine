@@ -797,6 +797,24 @@ Config LoadConfig() {
             Log("VRS handheld default (#150571): GPU class unknown (no D3D12 device) - ini unchanged, retry next boot");
         }
     }
+    // VRS level 2 default (#190505, human #190501): World shading strength 2 (Selective high) on for discrete GPUs, fresh
+    // installs and upgrades alike. Runs after the handheld default above so integrated GPUs keep their tested strength 4;
+    // rule in vrsmenu::DefaultStrengthFlip. Only VRS-off inis (0 / 0, no Handheld preset) are flipped, once; the marker
+    // VrsL2DefaultV = 1 makes a later manual Off stick. Unknown GPU class: retried next boot (same as the handheld default).
+    if (I(L"Perf", L"VrsL2DefaultV", 0) < 1 && I(L"Perf", L"VrsHandheldDefaultV", 0) >= 1) {
+        const int uma = gpuopt::DefaultAdapterUma();
+        if (uma >= 0) {
+            const bool flip = vrsmenu::DefaultStrengthFlip(I(L"Perf", L"VrsCeiling", 0), I(L"Perf", L"VrsWideExclude", 0),
+                                                           extraperf::PresetWantsWorldShading(I(L"ExtraPerf", L"Preset", 0)), uma);
+            if (flip) vrsmenu::SaveValues(vrsmenu::StrengthValues(vrsmenu::kDefaultStrength),
+                                          [&](const wchar_t* sec, const wchar_t* key, const wchar_t* val) { WritePrivateProfileStringW(sec, key, val, f); });
+            WritePrivateProfileStringW(L"Perf", L"VrsL2DefaultV", L"1", f);
+            Log("VRS level 2 default (#190505): default GPU %s -> %s", uma ? "UMA/integrated" : "discrete",
+                flip ? "World shading strength 2 ON (VrsCeiling 3, Selective high)" : "ini unchanged");
+        } else {
+            Log("VRS level 2 default (#190505): GPU class unknown (no D3D12 device) - ini unchanged, retry next boot");
+        }
+    }
     // Held attack fix default (human #143300): inis since v1.8.24 shipped [General] HoldKeyGap = 0 (opt-in). Mode 3 is live-proven
     // (Main PC keyboard late MA 7/16 -> 0/16, pad 9/16 -> 1/32, notes/hold-re-120730.md). Flip an explicit 0 once and stamp
     // HoldKeyGapDefaultV = 1 (same pattern as LoadFixDefaultV); with the marker present a later manual 0 sticks.

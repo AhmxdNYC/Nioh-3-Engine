@@ -52,6 +52,15 @@ inline Values StrengthValues(int s) {
     else if (s == 6) { v.mode = 2; v.wide = 0; }
     return v;
 }
+// #190505 (human #190501 'try vrs level 2 as default on ... we can revert if not'): strength 2 (Selective high) is the
+// default World shading on discrete GPUs. The packaged ini keeps VRS off (0 / 0) and the one-time boot migration in
+// dllmain.cpp (marker [Perf] VrsL2DefaultV = 1) turns it on, so fresh installs and upgrades get it the same way and a
+// later manual Off sticks. Integrated / UMA GPUs keep their tested strength 4 (#150571, VrsHandheldDefaultV); a user on
+// the Handheld preset (its own World shading) or with any VRS already set is left alone; unknown GPU class waits a boot.
+constexpr int kDefaultStrength = 2;
+inline bool DefaultStrengthFlip(int ceiling, int wide, bool presetWantsWorldShading, int uma) {
+    return uma == 0 && ceiling == 0 && wide == 0 && !presetWantsWorldShading;
+}
 // Mode 0 is Off whatever else is held; -1 = Custom (no strength matches exactly).
 inline int StrengthOf(const Values& v) {
     if (v.mode == 0) return 0;
