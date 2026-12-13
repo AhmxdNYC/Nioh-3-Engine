@@ -133,6 +133,8 @@ inline constexpr Entry kEntries[] = {
     {"Patches", "TR", "0"},
     {"Patches", "RTP", "0"},
     {"Patches", "PCM", "1"},
+    {"Patches", "OcclMemo", "0"},
+    {"Patches", "OcclMemoVerify", "1"},
     {"Patches", "CBS", "0"},
     {"Patches", "CBN", "1"},
     {"Patches", "CBT", "1"},

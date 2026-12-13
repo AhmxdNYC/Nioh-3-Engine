@@ -88,6 +88,7 @@
 #include "timerres.h"
 #include "thrsched.h"
 #include "psomemo.h"
+#include "occlmemo.h"
 #include "bkstats.h"
 #include "rnt.h"
 #include "frameoverlap.h"
@@ -4016,6 +4017,11 @@ DWORD WINAPI Worker(LPVOID) {
             pmi.base = reinterpret_cast<uintptr_t>(g_base);
             pmi.knownBuild = known;
             psomemo::Start(pmi);
+            occlmemo::StartInfo omi;  // #189878 occluder raycast memo ([Patches] OcclMemo = 0, Verify = 1)
+            omi.log = &Log;
+            omi.iniPath = iniPath.c_str();
+            omi.base = reinterpret_cast<uintptr_t>(g_base);
+            occlmemo::Start(omi);
             bkstats::StartInfo bki;  // 1.7.58-bk1 BKS back-end census ([Profiler] Backend = 0) + KL ([Tuning] KL_Div = 0, live)
             bki.log = &Log;
             bki.iniPath = iniPath.c_str();

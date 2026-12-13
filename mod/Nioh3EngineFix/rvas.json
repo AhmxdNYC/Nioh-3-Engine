@@ -1930,6 +1930,15 @@
    ]
   },
   {
+   "rva": "0x71C200",
+   "kind": "code",
+   "pattern": "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 30 0F 29 74 24 20 48 8B DA 0F 10 32 48 8B F1 E8 ?? ?? ?? ?? 44 8B 86 C0 01 00 00 48 8B CE E8 ?? ?? ?? ?? 33 FF 84 C0 0F 84 ?? ?? ?? ?? 45",
+   "offset": 0,
+   "used_in": [
+    "occlmemo.cpp"
+   ]
+  },
+  {
    "rva": "0x7251E5",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 84 C0 75 0A 48 83 C3 08 48 83 C6 08 EB E1 4C",
@@ -2189,6 +2198,15 @@
    "offset": 0,
    "used_in": [
     "bootnotice.cpp"
+   ]
+  },
+  {
+   "rva": "0xFFF915",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 44 89 7C 24 50 44 39",
+   "offset": 0,
+   "used_in": [
+    "occlmemo.cpp"
    ]
   },
   {
@@ -3494,6 +3512,7 @@
    "addend": 0,
    "what": "mov rcx, qword ptr [rip + 0x469aa7e]",
    "used_in": [
+    "aitimer120.cpp",
     "holdkeygap.cpp",
     "tour.cpp",
     "vpad.cpp"
