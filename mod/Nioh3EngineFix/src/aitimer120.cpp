@@ -164,11 +164,16 @@ void AiLogObserve(void* chr, float stock, float real, int n) {
         freeSl->key = chr;
         sl = freeSl;
     }
+    if (sl) sl->steps.Add(stock);
     if (sl && (!sl->seen || ms - sl->lastRead >= ailog::kSampleMs)) {
         sl->lastRead = ms;
         const uintptr_t player = PlayerChr();
         if ((uintptr_t)chr != player) {
             const ailog::Snap now = ReadSnap((uintptr_t)chr, player);
+            static volatile long s_first = 0;  // one proof line that the observer runs and what it reads
+            if (now.ok && InterlockedExchange(&s_first, 1) == 0)
+                g_log("AILOG: first AI step observed - chr %p act 0x%X cls 0x%X player %p dist %.1f m (lines need <= %.0f m)", chr,
+                      now.act, now.cls, (void*)player, (double)now.dist, (double)ailog::kNearDist);
             const int why = ailog::Want(*sl, now, ms);
             if (why && g_logBudget.Take(ms)) {
                 ailog::Step st;
@@ -176,6 +181,8 @@ void AiLogObserve(void* chr, float stock, float real, int n) {
                 st.real = real;
                 st.n = n;
                 st.frames = (int)t_ai.interval;
+                sl->steps.Fill(st);
+                sl->steps = ailog::StepStats{};
                 ailog::Rates r;
                 uintptr_t fo = 0;
                 int fps = 0;
@@ -185,7 +192,7 @@ void AiLogObserve(void* chr, float stock, float real, int n) {
                 if (g_info.tgCap) r.tgCap = *g_info.tgCap;
                 if (g_info.tgState) r.tgState = *g_info.tgState;
                 const float dd = sl->lastDist >= 0.0f && now.dist >= 0.0f ? now.dist - sl->lastDist : 0.0f;
-                char line[400];
+                char line[512];
                 ailog::Format(line, sizeof line, why, (uintptr_t)chr, now, dd, st, r, g_logBudget.dropped);
                 g_logBudget.dropped = 0;
                 sl->lastLine = ms;

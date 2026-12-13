@@ -29,18 +29,25 @@ int main() {
     for (uint32_t i = 0; i < kLinesPerMin; ++i) assert(b.Take(10));
     assert(!b.Take(20) && !b.Take(30) && b.dropped == 2);
     assert(b.Take(60010));                                // next window
-    char line[400];
+    char line[512];
     Step st; st.stock = 1.0f; st.real = 1.846f; st.n = 2; st.frames = 2;
     Rates r; r.fps = 65; r.tgTicks = 64; r.tgRendered = 65; r.tgCap = 0; r.tgState = 0;
     Snap c = S(0x4E2C, -1, 0x798B, 6.5f);
     assert(Format(line, sizeof line, 1, 0x1234567890ABull, c, -1.25f, st, r, 3) > 0);
     assert(strstr(line, "AILOG chg chr 1234567890AB act 0x4E2C req none plan 3 cls 0x798B leaving atk 40 dist 6.5 dd -1.25"));
-    assert(strstr(line, "step 1.000 real 1.846 n 2 x2"));
+    assert(strstr(line, "step 1.000 real 1.846 n 2 x2 |"));
+    StepStats ss;
+    ss.Add(1.0f); ss.Add(0.5f); ss.Add(1.0f); ss.Add(0.5f);
+    ss.Fill(st);
+    assert(st.count == 4 && st.min == 0.5f && st.max == 1.0f && st.mean == 0.75f);
+    char line2[512];
+    assert(Format(line2, sizeof line2, 1, 1, c, 0, st, r, 0) > 0);
+    assert(strstr(line2, "step 1.000 real 1.846 n 2 x2 (4 steps min 0.500 max 1.000 mean 0.750) |"));
     assert(strstr(line, "fps 65 TG ticks 64/rendered 65 cap 0 st 0 (+3 lines dropped)"));
     assert(Format(line, sizeof line, 2, 1, S(0xFFFFFFFF, 12, 0x732, 1.0f), 0, Step{}, r, 0) > 0);
     assert(strstr(line, "AILOG beat") && strstr(line, "act none req 12") && strstr(line, "closing-fast"));
     assert(!strstr(line, "dropped"));
-    float p[3] = {0, 0, 0}, q[3] = {3, 4, 0};
+    float p[3] = {0, 0, 0}, q[3] = {300, 400, 0};
     assert(Dist(p, q) == 5.0f);
     return 0;
 }

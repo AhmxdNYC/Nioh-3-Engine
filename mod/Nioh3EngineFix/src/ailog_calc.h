@@ -26,7 +26,7 @@ namespace ailog {
 
 constexpr uint32_t kSampleMs = 100;     // reads per character at most every 100 ms (10 Hz)
 constexpr uint32_t kBeatMs = 1000;      // heartbeat line per nearby character
-constexpr float kNearDist = 30.0f;      // game units (meters) from the player
+constexpr float kNearDist = 30.0f;      // meters from the player (positions are in cm, Dist() converts)
 constexpr uint32_t kLinesPerMin = 600;  // global line budget (10/s average)
 
 struct Snap {
@@ -41,6 +41,28 @@ struct Snap {
 struct Step {
     float stock = 0, real = 0;
     int n = 0, frames = 0;  // frames 0 = not set
+    // the stock step of every AI step this character ran since its previous line (#188858: does it alternate?)
+    float min = 0, max = 0, mean = 0;
+    uint32_t count = 0;
+};
+
+// Running min / max / sum of a character's stock AI step between two lines.
+struct StepStats {
+    float min = 0, max = 0;
+    double sum = 0;
+    uint32_t count = 0;
+    void Add(float v) {
+        if (!count || v < min) min = v;
+        if (!count || v > max) max = v;
+        sum += v;
+        ++count;
+    }
+    void Fill(Step& st) const {
+        st.min = min;
+        st.max = max;
+        st.mean = count ? (float)(sum / count) : 0.0f;
+        st.count = count;
+    }
 };
 
 struct Rates {
@@ -56,6 +78,7 @@ struct Slot {
     Snap prev;
     bool seen = false;
     float lastDist = -1.0f;
+    StepStats steps;
 };
 
 inline const char* ClsName(uint32_t c) {
@@ -99,14 +122,14 @@ struct Budget {
 
 inline int Format(char* out, size_t cap, int why, uintptr_t chr, const Snap& s, float dd, const Step& st, const Rates& r,
                   uint32_t dropped) {
-    char act[16], req[16], plan[16], step[64], drop[32] = "";
+    char act[16], req[16], plan[16], step[128], drop[32] = "";
     if (s.act != 0xFFFFFFFF) snprintf(act, sizeof act, "0x%X", s.act); else snprintf(act, sizeof act, "none");
     if (s.req >= 0) snprintf(req, sizeof req, "%d", s.req); else snprintf(req, sizeof req, "none");
     if (s.plan >= 0) snprintf(plan, sizeof plan, "%d", s.plan); else snprintf(plan, sizeof plan, "none");
-    if (st.frames > 0)
-        snprintf(step, sizeof step, "%.3f real %.3f n %d x%d", st.stock, st.real, st.n, st.frames);
-    else
-        snprintf(step, sizeof step, "%.3f real %.3f n %d", st.stock, st.real, st.n);
+    int k = st.frames > 0 ? snprintf(step, sizeof step, "%.3f real %.3f n %d x%d", st.stock, st.real, st.n, st.frames)
+                          : snprintf(step, sizeof step, "%.3f real %.3f n %d", st.stock, st.real, st.n);
+    if (st.count && k > 0 && (size_t)k < sizeof step)
+        snprintf(step + k, sizeof step - k, " (%u steps min %.3f max %.3f mean %.3f)", st.count, st.min, st.max, st.mean);
     if (dropped) snprintf(drop, sizeof drop, " (+%u lines dropped)", dropped);
     return snprintf(out, cap,
                     "AILOG %s chr %llX act %s req %s plan %s cls 0x%X %s atk %d dist %.1f dd %+.2f | step %s | fps %.0f TG "
@@ -117,7 +140,7 @@ inline int Format(char* out, size_t cap, int why, uintptr_t chr, const Snap& s, 
 
 inline float Dist(const float a[3], const float b[3]) {
     const float dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2];
-    const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
+    const float d = std::sqrt(dx * dx + dy * dy + dz * dz) / 100.0f;  // game positions are cm (Training BOSSMON)
     return std::isfinite(d) && d < 1.0e6f ? d : -1.0f;
 }
 
