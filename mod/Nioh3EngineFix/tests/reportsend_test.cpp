@@ -78,6 +78,48 @@ int main() {
         RemoveDirectoryW(d.c_str());
         printf("player log attach checks passed (#128257)\n");
     }
+    // GH #228: AILOG lines from the window before the mod menu opened, not the menu-time ones
+    {
+        CHECK(StampMs("[20:32:29.956] AILOG beat") == ((20 * 60LL + 32) * 60 + 29) * 1000 + 956);
+        CHECK(StampMs("20:32:29 x") == -1 && StampMs("[2a:32:29.956] x") == -1 && StampMs("[24:00:00.000] x") == -1);
+        CHECK(IsAiLine("[20:32:29.956] AILOG beat chr 1") && IsAiLine("[20:32:29.956] AILOG chg chr 1"));
+        CHECK(!IsAiLine("[20:32:29.956] AILOG: on - x") && !IsAiLine("[20:32:29.956] stats/s TG: x") && !IsAiLine("AILOG beat"));
+        // menu opened 20:27:28 (300 s before the send at 20:32:28); fight lines 20:25:00-20:27:28, menu lines after
+        const long long now = ((20 * 60LL + 32) * 60 + 28) * 1000, menu = 300 * 1000;
+        std::string log = "partial AILOG line\n[20:20:00.000] AILOG beat old\n";
+        for (int k = 0; k < 150; ++k) {  // 20:25:00 .. 20:27:29, two lines a second
+            char b[120];
+            snprintf(b, sizeof b, "[20:%02d:%02d.100] AILOG chg fight %d\n[20:%02d:%02d.600] stats/s spam\n[20:%02d:%02d.700] AILOG beat fight %d\n",
+                     25 + (k / 60), k % 60, k, 25 + (k / 60), k % 60, 25 + (k / 60), k % 60, k);
+            log += b;
+        }
+        log += "[20:28:00.000] AILOG beat menu 1\r\n[20:32:27.000] AILOG beat menu 2\n";
+        AiPick p = AiLinesOf(log, true, now, menu);
+        CHECK(p.after == 4 && p.before == 1 + (298 - kAiLines) && p.lines.size() == kAiLines);  // 298 fight lines in the window, cap 220
+        CHECK(p.lines.back() == "[20:27:28.700] AILOG beat fight 148");  // menu open + 1 s grace; 20:27:29.x is menu time
+        CHECK(p.lines.front() == "[20:25:39.100] AILOG chg fight 39");  // oldest kept = line 78 of 298
+        for (const std::string& ln : p.lines) CHECK(ln.find("menu") == std::string::npos && ln.find("spam") == std::string::npos);
+        // no menu window: newest lines up to now (menu ones included)
+        p = AiLinesOf(log, false, now, 0);
+        CHECK(p.after == 0 && p.lines.back() == "[20:32:27.000] AILOG beat menu 2");
+        // midnight: stamped 23:59:59, sent 00:00:30 with the menu open 10 s
+        p = AiLinesOf("[23:59:59.000] AILOG beat a\n[00:00:25.000] AILOG beat b\n", false, 30 * 1000, 10 * 1000);
+        CHECK(p.lines.size() == 1 && p.lines[0].find("beat a") != std::string::npos && p.after == 1);
+        // long line cut
+        p = AiLinesOf("[20:32:00.000] AILOG beat " + std::string(500, 'z') + "\n", false, now, 0);
+        CHECK(p.lines.size() == 1 && p.lines[0].size() == kAiLineChars);
+        // section placement + header
+        const std::string snap = "head\r\n-- last log lines --\r\n  x\r\n\r\n-- mod settings (Nioh3EngineFix.ini), comments removed --\r\n  A=1\r\n";
+        p = AiLinesOf(log, true, now, menu);
+        std::string r = AttachAiLines(snap, p, menu);
+        CHECK(r.find("-- AI decision lines (AILOG, the 180 s before the mod menu opened 300 s ago") != std::string::npos);
+        CHECK(r.find("(4 AILOG lines after the menu opened and 79 older ones left out)") != std::string::npos);
+        CHECK(r.find("AILOG beat fight 148") < r.find("-- mod settings (") && r.find("A=1") != std::string::npos);
+        CHECK(AttachAiLines(snap, AiPick{}, menu) == snap);  // AiLog off / no AI lines: unchanged
+        CHECK(MenuOpenMs("{\"window\":\"before_menu_open\",\"menu_open_s\":301.0,\"x\":1}") == 301000);
+        CHECK(MenuOpenMs("{\"avg_fps\":71.0}") == 0);
+        printf("AI decision lines checks passed (GH #228)\n");
+    }
     printf("unit checks passed (shared ini install id verified)\n");
 
     // Optional live POST (local server.py-style api/report). Writes Nioh3Reports\ beside this exe.
