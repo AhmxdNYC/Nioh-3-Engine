@@ -4339,6 +4339,7 @@ DWORD WINAPI Worker(LPVOID) {
             rsi.iniPath = iniPath.c_str();
             rsi.selfModule = g_self;
             rsi.modVersion = MOD_VERSION;
+            rsi.menuOpenMs = &menu::OpenForMs;  // GH #228: AI lines dated from the menu's own open time
             reportsend::Start(rsi);
         }
         {  // PadListGuard (padguard.cpp, [General] PadListGuard = 1): a null `next` link in the pad manager's list walks ends

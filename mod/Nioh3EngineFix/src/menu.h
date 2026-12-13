@@ -117,6 +117,7 @@ float PanelScale(unsigned W, unsigned H);  // right-side menu panel only; the FP
 bool CoverTipAllowed(); // bounded covered-Fight-only tip confirmation, no preference change
 extern volatile long g_entryTip; // Training entry cover: answer the post-load tip while that screen is up
 bool IsOpen();
+unsigned long long OpenForMs();  // GH #228: ms since the mod menu opened (Open()), 0 = closed
 cover_present::Identity CoverDrawn(uint64_t swapchain,uint64_t contextGeneration);
 void CoverPresented(const cover_present::Ticket& ticket,uint64_t currentGeneration,int32_t result);
 // why the game is paused right now (any thread; set by the Present thread): 0 none, 1 a game menu is open (the engine's own

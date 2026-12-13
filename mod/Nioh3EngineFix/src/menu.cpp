@@ -162,6 +162,7 @@ const NavKey kNavKeys[] = {{K_UP, VK_UP, 0xC8},       {K_DOWN, VK_DOWN, 0xD0},  
                            {K_PAGEUP, VK_PRIOR, 0xC9}, {K_PAGEDOWN, VK_NEXT, 0xD1}};
 
 volatile LONG g_open = 0;
+volatile ULONGLONG g_openedTick = 0;  // GH #228: GetTickCount64 when Open() ran (the Report box dates its AI lines from it)
 void SyncFreeze();  // holds / releases the 58B stop request so it follows g_open (defined with the engine reads)
 volatile LONG g_pressed = 0;          // N_* edges collected while open, consumed by OnPresent
 volatile LONG g_padPressed = 0;       // the controller part of g_pressed (Report box: pad -> key grid / Steam keyboard)
@@ -2207,6 +2208,7 @@ void Open(const char* how) {
     RefreshButtonStyle();  // UO #10
     InterlockedExchange(&g_pressed, 0);
     for (PadSlot& s : g_pad) s.latch = true;
+    g_openedTick = GetTickCount64();
     InterlockedExchange(&g_open, 1);
     MessageBeep(MB_OK);  // audible confirmation of the hold gesture, even if the overlay can't draw
     g_pages.Reset();
@@ -5319,6 +5321,14 @@ bool CoverTipAllowed() {
         lease.session==g_rematchSession.load();
 }
 bool IsOpen() { return g_open != 0 && !g_disabled; }
+// GH #228: ms since the menu opened, 0 = closed. From Open() itself, not perfsnap's present-thread freeze (that one never fires
+// once frame generation moves presents off the game thread after a swapchain rebuild, pc #192103).
+unsigned long long OpenForMs() {
+    const ULONGLONG at = g_openedTick;
+    if (!g_open || !at) return 0;
+    const ULONGLONG now = GetTickCount64();
+    return now > at ? now - at : 1;
+}
 int GamePauseReason() { return (int)g_pauseReason; }
 bool OverlaysHiddenForGameMenu() { return g_cfg.ovMenuHide && g_ovMenuGate && !IsOpen(); }
 int GameMenuRepeatGate() { return (g_gameMenuOpen ? 1 : 0) | (g_ctlOff ? 2 : 0) | (g_gameMenuStick ? 4 : 0); }  // #137478 vpad state; bit2 #140978

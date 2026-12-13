@@ -45,6 +45,7 @@ char g_urlA[512];
 wchar_t g_bypass[128];
 char g_id[40];
 char g_ver[32];
+unsigned long long (*g_menuOpenMs)() = nullptr;  // GH #228: menu::OpenForMs
 bool g_steamWanted = true;
 bool g_started = false;
 
@@ -372,6 +373,12 @@ long long MenuOpenMs(const std::string& perfJson) {
     const double s = atof(perfJson.c_str() + at + 14);
     return s > 0.0 && s < 86400.0 ? (long long)(s * 1000.0) : 0;
 }
+// GH #228 / pc #192103: the menu's own open clock first; perfsnap's menu_open_s only when that clock is missing (it is never
+// set under frame generation after a swapchain rebuild, so it cannot be the main source).
+long long PickMenuMs(unsigned long long menuClockMs, const std::string& perfJson) {
+    if (menuClockMs > 0 && menuClockMs < 86400000ULL) return (long long)menuClockMs;
+    return MenuOpenMs(perfJson);
+}
 std::string WithAiLines(const std::string& snapshot, const SYSTEMTIME& now, long long menuMs) {
     const std::wstring path = std::wstring(g_dir) + L"Nioh3EngineFix.log";
     WIN32_FILE_ATTRIBUTE_DATA fa{};
@@ -512,7 +519,7 @@ DWORD WINAPI SendThread(LPVOID p) {
         const size_t pn = crashupload::PerfJson(pj, sizeof pj, false);
         if (pn > 1 && pn + 1 < sizeof pj) perf = Scrub(std::string(pj, pn));
     }
-    snapshot = WithAiLines(snapshot, st, MenuOpenMs(perf));  // GH #228: AI lines from before the menu opened
+    snapshot = WithAiLines(snapshot, st, PickMenuMs(g_menuOpenMs ? g_menuOpenMs() : 0, perf));  // GH #228: AI lines from before the menu opened
     std::vector<std::string> events = CollectEvents();
     std::vector<std::string> input;
     AcquireSRWLockShared(&g_lock);
@@ -714,6 +721,7 @@ std::string BuildBody(const std::string& id, const std::string& ver, const std::
 
 void Start(const StartInfo& info) {
     g_log = info.log;
+    g_menuOpenMs = info.menuOpenMs;
     snprintf(g_ver, sizeof g_ver, "%s", info.modVersion ? info.modVersion : "");
     DWORD n = GetModuleFileNameW(static_cast<HMODULE>(info.selfModule), g_dir, (DWORD)(sizeof(g_dir) / sizeof(g_dir[0])));
     while (n && g_dir[n - 1] != L'\\' && g_dir[n - 1] != L'/') --n;
