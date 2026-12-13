@@ -4313,6 +4313,10 @@ DWORD WINAPI Worker(LPVOID) {
             ati.iniPath = iniPath.c_str();
             ati.base = reinterpret_cast<uintptr_t>(g_base);
             ati.knownBuild = known;
+            ati.tgTicks = &g_tgTicks;
+            ati.tgRendered = &g_tgRendered;
+            ati.tgCap = &tg_cap;
+            ati.tgState = &g_tgState;
             aitimer120::Start(ati);
         }
         {  // FullRate120 (fullrate120.cpp, [General] FullRate120, default 0, human #177828): the 120 fps cap uses the game's full-rate frame

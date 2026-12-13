@@ -77,6 +77,9 @@ build\ptstart_harness.exe || exit /b 1
 rem AiTimer120 (half-rate AI step timers count real time at the 120 fps cap): thunks run in the game's value code (no game).
 cl /nologo /EHsc /std:c++17 /W4 /Febuild\aitimer120_test.exe /Fobuild\ptsh\ tests\aitimer120_test.cpp || exit /b 1
 build\aitimer120_test.exe || exit /b 1
+rem AiLog (GH #256): AI decision log line choice, budget and text (no game).
+cl /nologo /EHsc /std:c++17 /W4 /Febuild\ailog_test.exe /Fobuild\ptsh\ tests\ailog_test.cpp || exit /b 1
+build\ailog_test.exe || exit /b 1
 rem GroupTimer120 (Groupthink timer count per real time at the 120 fps cap): stock values at full speed, 60 counts/s at any fps, thunk run in the game's value code (no game).
 cl /nologo /EHsc /std:c++17 /W4 /Febuild\groupthink120_test.exe /Fobuild\ptsh\ tests\groupthink120_test.cpp || exit /b 1
 build\groupthink120_test.exe || exit /b 1
