@@ -97,7 +97,7 @@ void ResetCurrentPage() {
             if(got>=0||(got==-1&&value==-1&&PsGet(kFrameMeterScaleWhat)>0))++changed;else ++missing;
         } else if(id==kRd){extraperf::SetRdPct((int)std::lround(atof(shipped_defaults::Get("ExtraPerf","RenderDistance","1.00"))*100));++changed;}
         else if(id==kPam){extraperf::SetPamPct(atoi(shipped_defaults::Get("ExtraPerf","ParticleAmount","100")));++changed;}
-        else if(id==kVrs){g_vrsVals=vrsmenu::Values{};g_vrsPresetOn=false;VrsValuesChanged();++changed;}
+        else if(id==kVrs){g_vrsVals=vrsmenu::StrengthValues(vrsmenu::kDefaultStrength);/* #190505 default level 2 */g_vrsPresetOn=false;VrsValuesChanged();++changed;}
         else if(id>=kCamRowFirst&&id<kCamRowFirst+kCamRowN)camera=true;
     }
     if(camera){ChangeCamera(kCamReset,0);++changed;}
