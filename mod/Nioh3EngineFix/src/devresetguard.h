@@ -22,6 +22,16 @@
 //     4A56C1 -> 112E22 skips frame end + Present). 3D1F20's own engine+1F0 bit set / clear pair is skipped as a whole.
 //  3. 1A746EE `call [rax+100h]` (renderer pre-frame stream work after a frame that was not rendered): not made while
 //     the device is torn down; its result is not used (1A746F4 `xor edx,edx`).
+//  4. GH #224 (v1.9.1 crash, Nioh3+2526D1 27 ms after the guard logged the failed reset): the watcher is NOT a
+//     sibling of the frame. It is a frame listener ticked from INSIDE the frame call: 3D1F20 -> 3D2073 renderer +E0h ->
+//     3254E38 listener walk (3254E77 `call [rax+30h]`) -> App slot 12399D0 -> 1239A08 `call 1350210`, before
+//     3D2115 -> 112DD8 -> renderer +110h -> RenderFrameBegin 4A529C. So site 2 had already passed when the reset
+//     failed, and the same frame went on to RenderFrameBegin on the torn device. Two more sites in RenderFrameBegin,
+//     after the watcher: 4A532E (swapchain load, null -> 4A5359, the game's path for no global device) and 4A5461
+//     (device load + test: no stream / stream cursor / after a failed reset no swapchain -> 4A5468 takes the game's
+//     own "no device" exit 4A56C4, al = 0). And because site 2 holds the whole 3D1F20, it also held the watcher, so
+//     the armed retry could never run: DrgFrame now ticks the watcher itself while held after a failed reset
+//     (1350210(App, engine, 0), as the listener call; App = the watcher object the reset thunk saw).
 // Device = [[engine+F8h]+70h] (engine = r13 in 1A74130; renderer = [engine+F8h], RenderFrameBegin's rbx).
 // A successful reset leaves everything stock: the guard only acts on al == 0 and on a null swapchain / stream.
 // After kGiveUpSec of failed retries the guard puts the frame sites back (the game then fails as stock, so the crash
@@ -42,6 +52,9 @@ constexpr uint32_t kRsClear = 0x1350CB0;  // v2.02 watcher `mov byte [rdi+138h],
 constexpr uint32_t kRsArm = 0x1350A8B;    // v2.02 watcher arm `mov dword [rdi+13Ch],5; mov byte [rdi+138h],1`
 constexpr uint32_t kFrameCall = 0x1A749CB;  // v2.02 frame loop `call 3D1F20` (5 bytes)
 constexpr uint32_t kPreCall = 0x1A746EE;    // v2.02 frame loop `call qword [rax+100h]` (6 bytes)
+constexpr uint32_t kRfbSwap = 0x4A532E;     // v2.02 RenderFrameBegin `mov rcx,[rcx+4278h]` (7 bytes, GH #224)
+constexpr uint32_t kRfbDev = 0x4A5461;      // v2.02 RenderFrameBegin `mov rbp,[rbx+70h]; test rbp,rbp` (7 bytes, GH #224)
+constexpr uint32_t kWatcher = 0x1350210;    // v2.02 DisplaySettingsWatcher(App, engine, bool) (GH #224)
 
 constexpr int32_t kRetryFrames = 30;  // watcher ticks between retries (the game's own first wait is 5)
 constexpr uint32_t kGiveUpSec = 30;   // stop retrying after this long without a successful reset
@@ -55,10 +68,13 @@ uint64_t ResetFails();      // failed resets seen
 uint64_t ResetRecovered();  // successful resets that followed a failed one
 uint64_t FramesSkipped();   // frames not rendered because the device was torn down
 uint64_t PreSkipped();      // renderer pre-frame calls skipped because the device was torn down
+uint64_t FrameBeginSkipped();  // RenderFrameBegin calls sent to the game's no-device path (torn device, GH #224)
+uint64_t HeldWatcherTicks();   // watcher ticks made by held frames after a failed reset (GH #224)
 
 // Tests only: install on a fake image (sites at base + the k* RVAs; the frame call's target replaced by frameFn).
 using FrameFn = uint8_t(__fastcall*)(void* engine, uint64_t a2, uint64_t a3, uint64_t a4);
-bool InstallForTest(uintptr_t base, void (*log)(const char*, ...), FrameFn frameFn);
+using WatcherFn = void(__fastcall*)(void* app, void* engine, uint64_t flag);
+bool InstallForTest(uintptr_t base, void (*log)(const char*, ...), FrameFn frameFn, WatcherFn watcherFn);
 void SetClockForTest(uint32_t (*nowMs)());
 
 }  // namespace devresetguard
