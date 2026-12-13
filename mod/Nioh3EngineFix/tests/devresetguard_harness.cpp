@@ -113,6 +113,11 @@ void PutCall(uint8_t* at, const uint8_t* to) {
     memcpy(at + 1, &rel, 4);
 }
 
+void PutJmp(uint8_t* at, const uint8_t* to) {
+    PutCall(at, to);
+    at[0] = 0xE9;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -201,10 +206,9 @@ int main(int argc, char** argv) {
     CHECK(img[0x4A532E] == 0xE8 && img[0x4A5333] == 0x90 && img[0x4A5334] == 0x90, "fb swapchain site not a call + pad");
     CHECK(img[0x4A5461] == 0xE8 && img[0x4A5466] == 0x90 && img[0x4A5467] == 0x90, "fb device site not a call + pad");
 
-    // Markers where the game code continues (bytes already checked at install): 1A749D0 / 1A746F4 / 1350CB7: ret.
+    // Markers where the game code continues (bytes already checked at install): 1350CB7: ret; 1A749D0 / 1A746F4 jump
+    // back into the frame / pre entry stubs below.
     static const uint8_t kRet[] = {0xC3};
-    Put(img + 0x1A749D0, kRet, 1);
-    Put(img + 0x1A746F4, kRet, 1);
     Put(img + 0x1350CB7, kRet, 1);
     // RenderFrameBegin markers: 4A5335 (swapchain used) -> eax 1; 4A5359 (the game's no-device path) -> eax 2;
     // 4A5468 (where `je 4A56C4` reads ZF) -> eax = ZF (1 = the game's no-device exit), rdx = rbp.
@@ -216,23 +220,30 @@ int main(int argc, char** argv) {
     Put(img + 0x4A5468, kZf, sizeof kZf);
 
     // Entry stubs (the registers the sites expect):
-    //  frame(engine):  push r13; mov r13,rcx; xor r9d,r9d; mov r8d,7; xor edx,edx; mov rcx,r13; call 1A749CB; pop r13; ret
-    //  pre(renderer):  mov rax,[rcx]; call 1A746EE; ret                      (rax after = the method's result or kept)
+    //  frame(engine):  push r13; sub rsp,20h; mov r13,rcx; xor r9d,r9d; mov r8d,7; xor edx,edx; mov rcx,r13;
+    //                  jmp 1A749CB; (1A749D0 jumps back here) add rsp,20h; pop r13; ret
+    //  pre(renderer):  sub rsp,28h; mov rax,[rcx]; jmp 1A746EE; (1A746F4 jumps back here) add rsp,28h; ret
+    //                  (rax after = the method's result or kept)
+    //  Both enter the site with jmp, not call: the site's own call then sees the caller's 32-byte home space exactly as
+    //  in the game's frame loop. With a call, the extra return address sat in the callee's home space and an -Od build
+    //  of DrgFrame / FakePre spilled its arguments over it (crash at -Od only, #190931).
     //  reset(w,ok,f):  push rdi; sub rsp,48h; mov rdi,rcx; mov [rsp+31h],r8b; mov al,dl; call 1350CB0;
     //                  add rsp,48h; pop rdi; ret   (site rsp = rsp-8 -> its [rsp+39h] = our [rsp+31h]; the site
     //                  sees rsp % 16 == 0 like the watcher body, so the thunk's C++ call is aligned)
     uint8_t* fs = img + kStubs;
     {
-        uint8_t b[] = {0x41, 0x55, 0x4C, 0x8B, 0xE9, 0x45, 0x33, 0xC9, 0x41, 0xB8, 0x07, 0x00, 0x00, 0x00, 0x33, 0xD2,
-                       0x49, 0x8B, 0xCD, 0, 0, 0, 0, 0, 0x41, 0x5D, 0xC3};
+        uint8_t b[] = {0x41, 0x55, 0x48, 0x83, 0xEC, 0x20, 0x4C, 0x8B, 0xE9, 0x45, 0x33, 0xC9, 0x41, 0xB8, 0x07, 0x00,
+                       0x00, 0x00, 0x33, 0xD2, 0x49, 0x8B, 0xCD, 0, 0, 0, 0, 0, 0x48, 0x83, 0xC4, 0x20, 0x41, 0x5D, 0xC3};
         memcpy(fs, b, sizeof b);
-        PutCall(fs + 19, img + 0x1A749CB);
+        PutJmp(fs + 23, img + 0x1A749CB);
+        PutJmp(img + 0x1A749D0, fs + 28);
     }
     uint8_t* ps = fs + 0x30;
     {
-        uint8_t b[] = {0x48, 0x8B, 0x01, 0, 0, 0, 0, 0, 0xC3};
+        uint8_t b[] = {0x48, 0x83, 0xEC, 0x28, 0x48, 0x8B, 0x01, 0, 0, 0, 0, 0, 0x48, 0x83, 0xC4, 0x28, 0xC3};
         memcpy(ps, b, sizeof b);
-        PutCall(ps + 3, img + 0x1A746EE);
+        PutJmp(ps + 7, img + 0x1A746EE);
+        PutJmp(img + 0x1A746F4, ps + 12);
     }
     uint8_t* rs = fs + 0x50;
     {
