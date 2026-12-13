@@ -3,6 +3,8 @@
 #pragma once
 #include "patchnotes.h"
 namespace patchnotes {
+inline const char* const kB34[] = {"FPS overlay no longer turns itself off after many Frame Generation toggles. It now turns off only if the game rebuilds its display more than 16 times within 30 seconds"};
+inline const Report kR34[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB33[] = {"New setting: Player > Controller features. OFF = the mods do not read, hide or change your controller at all, to test if a controller problem comes from the mod. ON by default: nothing changes", "With it off: the mod menu opens with F10 only, the result card closes with Enter, and the held attack fix and other controller features are off. Restart the game for a change to take effect"};
 inline const Report kR33[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB32[] = {"Fixed (report #227): a second crash when switching Frame Generation or VSync on PCs where the display reset fails. The mod now also holds the game's end-of-frame graphics flush while the graphics device is being rebuilt"};
@@ -70,6 +72,7 @@ inline const Report kR13[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB14[] = {"Style rank colors now follow Nioh's gear rarities, from Common white (C) to Ethereal red (SSS)", "Classic rank colors: a new Style meter row brings back the old colors"};
 inline const Report kR14[] = {{nullptr, 0, nullptr, nullptr}};
 inline const Release kReleases[] = {
+    {"v1.9.7", "2026-12-13", "FPS overlay no longer turns itself off after many Frame Generation toggles", kB34, 1, kR34, 0},
     {"v1.9.6", "2026-12-13", "New setting to turn off everything the mods do with your controller (Player page), on by default", kB33, 2, kR33, 0},
     {"v1.9.5", "2026-12-13", "Fixed: a second crash when switching Frame Generation or VSync on PCs where the display reset fails (report #227)", kB32, 1, kR32, 1},
     {"v1.9.4", "2026-12-13", "Fixed: crash after turning Frame Generation or VSync on or off (report #224); clearer menu save help", kB31, 2, kR31, 1},
@@ -84,7 +87,6 @@ inline const Release kReleases[] = {
     {"v1.8.95", "2026-12-10", "Fixed: crash when pausing during an area name banner; crash reports skip non-error windows", kB21, 2, kR21, 2},
     {"v1.8.94", "2026-12-10", "Boss Repeat flows into the next move, live Level Sync, Shift + key boss shortcuts", kB20, 3, kR20, 0},
     {"v1.8.93", "2026-12-10", "Crouch cancel trainer, and a DPS timer for the DPS meter", kB19, 2, kR19, 0},
-    {"v1.8.92", "2026-12-09", "DPS meter: DPS and KDPS from your first hit to your last", kB18, 2, kR18, 0},
 };
 constexpr int kReleaseN = 15;
 }  // namespace patchnotes

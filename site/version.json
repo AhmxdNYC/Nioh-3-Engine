@@ -1,5 +1,5 @@
 {
-  "version": "1.9.6",
+  "version": "1.9.7",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "New setting that stops the mod from touching your controller (Player > Controller features, restart to apply). On by default."
+  "notes": "FPS overlay no longer turns itself off after many Frame Generation toggles."
 }
