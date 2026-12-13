@@ -297,6 +297,7 @@ static const uint8_t orig_VP3[] = { 0xE8, 0xF6, 0xB9, 0xB9, 0xFF };
 static const uint8_t orig_AC1[] = { 0xE8, 0x5E, 0x6E, 0x59, 0xFE };
 static const uint8_t orig_BN1[] = { 0xE8, 0x98, 0x86, 0x23, 0xFF };
 static const uint8_t orig_BN2[] = { 0xE8, 0x91, 0xE9, 0x3A, 0x00 };
+static const uint8_t orig_SNY1[] = { 0xE8, 0xD5, 0x06, 0x6B, 0x00 };
 static const uint8_t orig_PG1[] = { 0x49, 0x3B, 0xDE, 0x74, 0x73 };
 static const uint8_t orig_PG2[] = { 0x48, 0x3B, 0xD8, 0x0F, 0x84, 0x97, 0x05, 0x00, 0x00 };
 static const uint8_t orig_PG3[] = { 0x48, 0x3B, 0xDF, 0x0F, 0x84, 0x7D, 0x01, 0x00, 0x00 };
@@ -616,6 +617,7 @@ static const Site kSites[] = {
     { "AC1", "AC", 0x1CECAED, 5, orig_AC1, "40 53 48 83 EC 20 48 8B D9 E8 ?? ?? ?? ?? 84 C0 74 26 E8 ?? ?? ?? ?? 84 C0 75 1D E8", 9, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x283950 },
     { "BN1", "BN", 0x1C35393, 5, orig_BN1, "B9 F1 AB C4 03 E8 ?? ?? ?? ?? 48 8B D0 48 8D 4D B0 E8 ?? ?? ?? ?? BE 01 00 00 00 48 8B D0 44 8A C6 E8 ?? ?? ?? ?? 44 38 6F 55", 33, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0xE6DA30 },
     { "BN2", "BN", 0x1C353A2, 5, orig_BN2, "44 38 6F 55 0F 85 ?? ?? ?? ?? E8 ?? ?? ?? ?? 84 C0 0F 84", 10, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x1FE3D38 },
+    { "SNY1", "SNY", 0x435016, 5, orig_SNY1, "8B 4F E0 49 8D 57 08 E8 ?? ?? ?? ?? 85 C0 0F 85 ?? ?? ?? ?? 44 8D 68 01", 7, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0xAE56F0 },
     { "PG1", "PG", 0x42FB3E, 5, orig_PG1, "49 3B DE 74 73 8B 7B 10 8B D7 48 8B 0D ?? ?? ?? ?? 89 7D 67 48 8B 89 78 08 00 00", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
     { "PG2", "PG", 0x42FBD6, 9, orig_PG2, "48 3B D8 0F 84 97 05 00 00 44 8B 7B 10 41 8B D7 48 8B 0D ?? ?? ?? ??", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
     { "PG3", "PG", 0x430189, 9, orig_PG3, "48 3B DF 0F 84 7D 01 00 00 44 8B 63 10 48 8D 4E 50", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },

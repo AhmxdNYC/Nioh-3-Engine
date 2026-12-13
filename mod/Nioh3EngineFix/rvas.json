@@ -1534,6 +1534,15 @@
    ]
   },
   {
+   "rva": "0x435016",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 85 C0 0F 85 ?? ?? ?? ?? 44 8D 68 01 E9 ?? ??",
+   "offset": 0,
+   "used_in": [
+    "sonypad.cpp"
+   ]
+  },
+  {
    "rva": "0x435454",
    "kind": "code",
    "pattern": "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 80 B8 08 0B 00 00 00 74 0B",
@@ -2144,6 +2153,15 @@
    "used_in": [
     "loadstats.cpp",
     "zinflate.cpp"
+   ]
+  },
+  {
+   "rva": "0xAE56F0",
+   "kind": "code",
+   "pattern": "20 5F C3 CC CC CC CC CC CC CC CC CC CC CC CC CC 48 89 5C 24 08 57 48 83 EC 20 80 3D",
+   "offset": 16,
+   "used_in": [
+    "sonypad.cpp"
    ]
   },
   {
@@ -3494,6 +3512,7 @@
    "addend": 0,
    "what": "mov rcx, qword ptr [rip + 0x469aa7e]",
    "used_in": [
+    "aitimer120.cpp",
     "holdkeygap.cpp",
     "tour.cpp",
     "vpad.cpp"
