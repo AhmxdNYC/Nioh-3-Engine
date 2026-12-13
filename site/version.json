@@ -1,5 +1,5 @@
 {
-  "version": "1.9.3",
+  "version": "1.9.4",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "World shading (VRS) level 2 is now on by default on desktop GPUs; PlayStation pad buttons no longer reach the game while the mod menu is open (report #223); the input display uses less CPU."
+  "notes": "Fixed a crash a moment after turning Frame Generation or VSync on or off (report #224)."
 }
