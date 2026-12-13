@@ -1083,7 +1083,7 @@ size_t Text(char* out, size_t cap, bool crashPath) {
     Build(s, crashPath);
     t.f("  last %.1f s: %d frames, avg %.1f fps, 1%% low %.1f fps, frame %.2f ms avg / %.2f p99 / %.2f max, newest frame %.1f s ago\r\n",
         s.f.spanMs / 1000.0, s.f.frames, s.f.avgFps, s.f.low1Fps, s.f.avgMs, s.f.p99Ms, s.f.maxMs, s.ageS);
-    if (s.frozen) t.f("  (window = the 10 s before the mod menu opened, %.0f s ago; the game is paused in the menu)\r\n", s.menuS);
+    if (s.frozen) t.f("  (window = the 10 s before the mod menu opened, %.0f s ago: before it stopped the game, or before the Report box opened while the game kept running; GH #238)\r\n", s.menuS);
     t.f("  bound: %s (%s)\r\n", BoundName(s.bound), s.why);
     if (s.haveWindow)
         t.f("  per frame: game thread CPU %.2f ms, GPU fence wait %.2f ms, present wait %.2f ms, limiter %.2f; process %.2f cores\r\n",

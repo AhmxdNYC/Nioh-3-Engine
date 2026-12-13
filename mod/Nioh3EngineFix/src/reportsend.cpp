@@ -45,7 +45,7 @@ char g_urlA[512];
 wchar_t g_bypass[128];
 char g_id[40];
 char g_ver[32];
-unsigned long long (*g_menuOpenMs)() = nullptr;  // GH #228: menu::OpenForMs
+unsigned long long (*g_menuOpenMs)() = nullptr;  // GH #228/#238: menu::ReportAnchorMs
 bool g_steamWanted = true;
 bool g_started = false;
 
@@ -323,7 +323,8 @@ struct AiPick {
     size_t before = 0;  // AILOG lines older than the window (left out)
     size_t thinned = 0; // in the window but left out to spread kAiLines over all of it
 };
-// nowMs = local ms of the day at send time, menuMs = how long the mod menu has been open (0 = no menu window).
+// nowMs = local ms of the day at send time, menuMs = ms since the window's end (game time last ran before the Report box,
+// GH #238; 0 = the window ends now).
 AiPick AiLinesOf(const std::string& data, bool dropFirst, long long nowMs, long long menuMs) {
     AiPick r;
     size_t start = 0;
@@ -360,8 +361,8 @@ std::string AttachAiLines(const std::string& snapshot, const AiPick& p, long lon
     if (p.lines.empty() && !p.after) return snapshot;
     char head[320];
     if (menuMs > 0)
-        snprintf(head, sizeof head, "\r\n-- AI decision lines (AILOG, the %d s before the mod menu opened %.0f s ago, %zu of them: the newest %zu "
-                 "whole, the rest spread over the window; GH #228) --\r\n  (%zu AILOG lines after the menu opened, %zu in the window and "
+        snprintf(head, sizeof head, "\r\n-- AI decision lines (AILOG, the %d s before the menu stopped the game or the Report box opened, %.0f s ago, "
+                 "%zu of them: the newest %zu whole, the rest spread over the window; GH #228/#238) --\r\n  (%zu AILOG lines after that, %zu in the window and "
                  "%zu older ones left out)\r\n", kAiWindowS, (double)menuMs / 1000.0, kAiLines, kAiRecent, p.after, p.thinned, p.before);
     else
         snprintf(head, sizeof head, "\r\n-- AI decision lines (AILOG, the last %d s, %zu of them: the newest %zu whole, the rest spread; GH "
@@ -381,10 +382,10 @@ long long MenuOpenMs(const std::string& perfJson) {
     const double s = atof(perfJson.c_str() + at + 14);
     return s > 0.0 && s < 86400.0 ? (long long)(s * 1000.0) : 0;
 }
-// GH #228 / pc #192103: the menu's own open clock first; perfsnap's menu_open_s only when that clock is missing (it is never
-// set under frame generation after a swapchain rebuild, so it cannot be the main source).
-long long PickMenuMs(unsigned long long menuClockMs, const std::string& perfJson) {
-    if (menuClockMs > 0 && menuClockMs < 86400000ULL) return (long long)menuClockMs;
+// GH #228 / pc #192103 / GH #238: the menu's own clock decides (ms since game time last ran before the Report box; 0 = it ran
+// until the send, so the window ends now). perfsnap's menu_open_s only when there is no menu clock at all (older host).
+long long PickMenuMs(bool haveClock, unsigned long long menuClockMs, const std::string& perfJson) {
+    if (haveClock) return menuClockMs < 86400000ULL ? (long long)menuClockMs : 0;
     return MenuOpenMs(perfJson);
 }
 std::string WithAiLines(const std::string& snapshot, const SYSTEMTIME& now, long long menuMs) {
@@ -478,6 +479,9 @@ std::string JsonField(const std::string& j, const char* key) {
 // ---- the send job ---------------------------------------------------------------------------------------------------------
 struct Job {
     std::string text, via;
+    bool haveClock = false;          // GH #238: the menu clock was read when Send was pressed
+    unsigned long long anchorMs = 0;  // its value then (ms since game time last ran; 0 = until the press)
+    ULONGLONG takenAt = 0;            // GetTickCount64 of that read
 };
 
 std::string Stamp(const SYSTEMTIME& st, bool file) {
@@ -527,7 +531,11 @@ DWORD WINAPI SendThread(LPVOID p) {
         const size_t pn = crashupload::PerfJson(pj, sizeof pj, false);
         if (pn > 1 && pn + 1 < sizeof pj) perf = Scrub(std::string(pj, pn));
     }
-    snapshot = WithAiLines(snapshot, st, PickMenuMs(g_menuOpenMs ? g_menuOpenMs() : 0, perf));  // GH #228: AI lines from before the menu opened
+    // GH #228/#238: AI lines from before game time last ran in the menu, read on the menu thread at the press (the menu may close
+    // while this thread builds the snapshot); a window ending at the press moves back by the time since it
+    unsigned long long anchor = job->anchorMs;
+    if (job->haveClock) { const ULONGLONG nowT = GetTickCount64(); if (nowT > job->takenAt) anchor += nowT - job->takenAt; }
+    snapshot = WithAiLines(snapshot, st, PickMenuMs(job->haveClock, anchor, perf));
     std::vector<std::string> events = CollectEvents();
     std::vector<std::string> input;
     AcquireSRWLockShared(&g_lock);
@@ -779,6 +787,7 @@ bool Send(const char* playerText, const char* via, char* msg, size_t cap) {
     }
     SetStatus(State::Sending, "Sending report...");
     Job* job = new Job{t, via ? via : "keyboard"};
+    if (g_menuOpenMs) { job->haveClock = true; job->anchorMs = g_menuOpenMs(); job->takenAt = GetTickCount64(); }  // GH #238
     HANDLE h = CreateThread(nullptr, 256 * 1024, &SendThread, job, 0, nullptr);
     if (!h) {
         delete job;

@@ -4339,7 +4339,7 @@ DWORD WINAPI Worker(LPVOID) {
             rsi.iniPath = iniPath.c_str();
             rsi.selfModule = g_self;
             rsi.modVersion = MOD_VERSION;
-            rsi.menuOpenMs = &menu::OpenForMs;  // GH #228: AI lines dated from the menu's own open time
+            rsi.menuOpenMs = &menu::ReportAnchorMs;  // GH #228/#238: AI lines end where game time last ran before the Report box
             reportsend::Start(rsi);
         }
         {  // PadListGuard (padguard.cpp, [General] PadListGuard = 1): a null `next` link in the pad manager's list walks ends
@@ -4510,7 +4510,7 @@ DWORD WINAPI Worker(LPVOID) {
             pi.dsTicks = &g_dsTicks;
             pi.backendWaitsMs = &bkstats::CumWaitsMs;
             pi.gpuPasses = &gp::StatusLine;
-            pi.menuOpen = &menu::IsOpen;  // #98365: a report from the menu shows the 10 s before it opened
+            pi.menuOpen = &menu::ReportWindowHeld;  // #98365/GH #238: the 10 s before the menu stopped the game or the Report box opened
             pi.lastFrameDraws = &bkstats::LastFrameDraws;  // #169553: engine draws per frame in every report
             pi.mainTop = &sp::MainTopText;                 // #169553: [App]Game top 5 functions ([Profiler] ReportTop = 1)
             perfsnap::Start(pi);

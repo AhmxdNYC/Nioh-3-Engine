@@ -115,16 +115,34 @@ int main() {
         const std::string snap = "head\r\n-- last log lines --\r\n  x\r\n\r\n-- mod settings (Nioh3EngineFix.ini), comments removed --\r\n  A=1\r\n";
         p = AiLinesOf(log, true, now, menu);
         std::string r = AttachAiLines(snap, p, menu);
-        CHECK(r.find("-- AI decision lines (AILOG, the 180 s before the mod menu opened 300 s ago") != std::string::npos);
-        CHECK(r.find("(4 AILOG lines after the menu opened, 78 in the window and 1 older ones left out)") != std::string::npos);
+        CHECK(r.find("-- AI decision lines (AILOG, the 180 s before the menu stopped the game or the Report box opened, 300 s ago") != std::string::npos);
+        CHECK(r.find("(4 AILOG lines after that, 78 in the window and 1 older ones left out)") != std::string::npos);
         CHECK(r.find("AILOG beat fight 148") < r.find("-- mod settings (") && r.find("A=1") != std::string::npos);
         CHECK(AttachAiLines(snap, AiPick{}, menu) == snap);  // AiLog off / no AI lines: unchanged
         CHECK(MenuOpenMs("{\"window\":\"before_menu_open\",\"menu_open_s\":301.0,\"x\":1}") == 301000);
         CHECK(MenuOpenMs("{\"avg_fps\":71.0}") == 0);
         // pc #192103: under FG perfsnap never froze (no menu_open_s); the menu clock decides, perf is only the fallback
-        CHECK(PickMenuMs(99000, "{\"avg_fps\":71.0}") == 99000);
-        CHECK(PickMenuMs(99000, "{\"menu_open_s\":5.0}") == 99000);
-        CHECK(PickMenuMs(0, "{\"menu_open_s\":5.0}") == 5000 && PickMenuMs(0, "{}") == 0);
+        CHECK(PickMenuMs(true, 99000, "{\"avg_fps\":71.0}") == 99000);
+        CHECK(PickMenuMs(true, 99000, "{\"menu_open_s\":5.0}") == 99000);
+        CHECK(PickMenuMs(false, 0, "{\"menu_open_s\":5.0}") == 5000 && PickMenuMs(false, 0, "{}") == 0);
+        // GH #238: game time ran in the menu until the press (clock 0): the window ends now; a stale perf freeze never wins
+        CHECK(PickMenuMs(true, 0, "{\"menu_open_s\":438.2}") == 0);
+        // GH #238 report shape: menu opened 438 s before the send, game ran, box opened 20 s before the send: the fight
+        // lines stamped in the minutes before the box are kept, none counted as "after"
+        {
+            std::string g;
+            const long long sendMs = (1 * 3600 + 5 * 60 + 11) * 1000LL;  // 01:05:11
+            for (int i = 0; i < 400; ++i) {  // one line per second from 00:58:31 (menu already open) to 01:05:10
+                const long long ms = sendMs - 400000 + i * 1000;
+                char b[96];
+                snprintf(b, sizeof b, "[%02lld:%02lld:%02lld.000] AILOG beat chr %d\n", ms / 3600000, ms / 60000 % 60, ms / 1000 % 60, i);
+                g += b;
+            }
+            AiPick q = AiLinesOf(g, false, sendMs, PickMenuMs(true, 20000, "{\"menu_open_s\":438.2}"));
+            CHECK(q.lines.size() == 182 && q.after == 18 && q.before == 200 && q.lines.back().find("chr 381") != std::string::npos);
+            AiPick old = AiLinesOf(g, false, sendMs, 438200);  // v1.9.9: dated from the menu open -> nothing
+            CHECK(old.lines.empty() && old.after == 400);
+        }
         printf("AI decision lines checks passed (GH #228)\n");
     }
     printf("unit checks passed (shared ini install id verified)\n");

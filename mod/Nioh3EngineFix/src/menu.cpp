@@ -162,7 +162,13 @@ const NavKey kNavKeys[] = {{K_UP, VK_UP, 0xC8},       {K_DOWN, VK_DOWN, 0xD0},  
                            {K_PAGEUP, VK_PRIOR, 0xC9}, {K_PAGEDOWN, VK_NEXT, 0xD1}};
 
 volatile LONG g_open = 0;
-volatile ULONGLONG g_openedTick = 0;  // GH #228: GetTickCount64 when Open() ran (the Report box dates its AI lines from it)
+volatile ULONGLONG g_openedTick = 0;  // GH #228: GetTickCount64 when Open() ran
+// GH #238: the mod menu stops game time only while FreezeGame holds the 58B request (a Training fight, BossPauseAllowed); anywhere
+// else the game keeps running with the menu open (report #238: menu open 438 s, 917 AI lines of a live fight after it). The
+// Report box therefore dates its AI and perf windows from the moment game time last ran: the freeze start while it is held,
+// else the moment the box opened.
+volatile ULONGLONG g_stopTick = 0;          // GetTickCount64 when this menu's freeze took game time; 0 = game time running
+volatile ULONGLONG g_reportAnchorTick = 0;  // GetTickCount64 the Report window ends at (set when the box opens); 0 = none yet
 void SyncFreeze();  // holds / releases the 58B stop request so it follows g_open (defined with the engine reads)
 volatile LONG g_pressed = 0;          // N_* edges collected while open, consumed by OnPresent
 volatile LONG g_padPressed = 0;       // the controller part of g_pressed (Report box: pad -> key grid / Steam keyboard)
@@ -943,10 +949,12 @@ void SyncFreezeLocked() {
             if (*c < 0 || *c > 1000) return;  // not a sane counter: leave the game alone
             InterlockedIncrement(c);
             g_freezeCounter = (uintptr_t)c;
+            g_stopTick = GetTickCount64();  // GH #238
             MLOG("freeze: game time stopped (58B request +1 -> %ld)", (long)*c);
         } else {
             volatile LONG* c = reinterpret_cast<volatile LONG*>(g_freezeCounter);
             g_freezeCounter = 0;
+            g_stopTick = 0;  // GH #238: game time runs again
             LONG cur = *c;
             while (cur > 0) {  // the game floors at 0 too; never go negative
                 const LONG seen = InterlockedCompareExchange(c, cur - 1, cur);
@@ -957,6 +965,7 @@ void SyncFreezeLocked() {
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         g_freezeCounter = 0;  // the block vanished: nothing left to give back
+        g_stopTick = 0;
     }
 }
 
@@ -2209,6 +2218,7 @@ void Open(const char* how) {
     InterlockedExchange(&g_pressed, 0);
     for (PadSlot& s : g_pad) s.latch = true;
     g_openedTick = GetTickCount64();
+    g_reportAnchorTick = 0;  // GH #238: a new menu session; the Report box sets it when it opens
     InterlockedExchange(&g_open, 1);
     MessageBeep(MB_OK);  // audible confirmation of the hold gesture, even if the overlay can't draw
     g_pages.Reset();
@@ -2584,7 +2594,7 @@ void Change(int id, int dir) {
     }
     if (id >= kPatchLineFirst && id < kPatchLineFirst + kPatchLineMax) return;  // reading rows
     if (id == kReverseModsRow) { if (dir == 0) DoReverseMods(Now()); return; }
-    if (id == kReportRow) { if (dir == 0) { rbox::OpenBox(g_okFromPad); g_rbOn = 1; } return; }  // #64882: the text box; its last row is the old DoReport
+    if (id == kReportRow) { if (dir == 0) { MarkReportAnchor(); rbox::OpenBox(g_okFromPad); g_rbOn = 1; } return; }  // #64882: the text box; its last row is the old DoReport
     if (id >= kPsRowFirst && id < kPsRowFirst + kPsToggleN) { ChangePs(id - kPsRowFirst); return; }
     if (id == kPsAllRowsRow || id == kPsAllKeysRow) { ChangePsMaster(id == kPsAllKeysRow, dir); return; }
     if (id == kTimeOfDayRow || id == kWeatherRow) { ChangeSky(id, dir); return; }
@@ -5321,14 +5331,24 @@ bool CoverTipAllowed() {
         lease.session==g_rematchSession.load();
 }
 bool IsOpen() { return g_open != 0 && !g_disabled; }
-// GH #228: ms since the menu opened, 0 = closed. From Open() itself, not perfsnap's present-thread freeze (that one never fires
-// once frame generation moves presents off the game thread after a swapchain rebuild, pc #192103).
-unsigned long long OpenForMs() {
-    const ULONGLONG at = g_openedTick;
-    if (!g_open || !at) return 0;
+// GH #238: where the Report box's windows end. Game time stopped by the menu freeze -> its start (the fight the player stopped to
+// report); game time running -> now (the box is opening). Kept until the menu closes and reopens, so typing time is not counted.
+// No present-thread state here (pc #192103: presents move off the game thread under frame generation).
+void MarkReportAnchor() {
+    const ULONGLONG stop = g_stopTick;
+    g_reportAnchorTick = stop ? stop : GetTickCount64();
+}
+// GH #228 / #238: ms between the Report window's end and now; 0 = game time ran until now (window ends now). Menu closed = 0.
+unsigned long long ReportAnchorMs() {
+    if (!g_open) return 0;
+    ULONGLONG at = g_reportAnchorTick;
+    if (!at) at = g_stopTick;  // a send without the box (none today): the freeze start if game time is stopped
+    if (!at) return 0;
     const ULONGLONG now = GetTickCount64();
     return now > at ? now - at : 1;
 }
+// GH #238: perfsnap freezes its "last 10 s" while this is true: the menu stopped game time, or the Report box is open.
+bool ReportWindowHeld() { return IsOpen() && (g_stopTick != 0 || g_rbOn != 0); }
 int GamePauseReason() { return (int)g_pauseReason; }
 bool OverlaysHiddenForGameMenu() { return g_cfg.ovMenuHide && g_ovMenuGate && !IsOpen(); }
 int GameMenuRepeatGate() { return (g_gameMenuOpen ? 1 : 0) | (g_ctlOff ? 2 : 0) | (g_gameMenuStick ? 4 : 0); }  // #137478 vpad state; bit2 #140978
