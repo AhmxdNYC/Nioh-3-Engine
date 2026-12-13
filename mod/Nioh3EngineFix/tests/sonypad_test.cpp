@@ -78,6 +78,27 @@ int main() {
         p = Make(0, 0x80, 0x80, 0x80, 0x80, 0, 0);
         CHECK(Filter(p.b, false, l) == kPassed);
     }
+    {   // a trigger resting inside the XInput dead zone (1..30) does not hold the latch (regression #190379)
+        Latch l;
+        Pad p = Make(0x4000, 0x80, 0x80, 0x80, 0x80, 12, 30);
+        Filter(p.b, true, l);
+        p = Make(0, 0x80, 0x80, 0x80, 0x80, 12, 30);
+        Pad o = p;
+        CHECK(Filter(p.b, false, l) == kPassed);
+        CHECK(std::memcmp(p.b, o.b, sizeof(p.b)) == 0);  // the resting value still reaches the game untouched
+        CHECK(!l.on);
+    }
+    {   // just above the dead zone (31) is a press: the latch holds until it drops to 30 or below
+        Latch l;
+        Pad p = Make(0, 0x80, 0x80, 0x80, 0x80, 31, 0);
+        Filter(p.b, true, l);
+        p = Make(0, 0x80, 0x80, 0x80, 0x80, 31, 0);
+        CHECK(Filter(p.b, false, l) == kBlankedLatch);
+        CHECK(p.b[kOffL2] == 0);
+        p = Make(0, 0x80, 0x80, 0x80, 0x80, 30, 0);
+        CHECK(Filter(p.b, false, l) == kPassed);
+        CHECK(p.b[kOffL2] == 30);
+    }
     {   // closing with nothing held: passes on the first closed read
         Latch l;
         Pad p = Make(0, 0x80, 0x80, 0x80, 0x80, 0, 0);

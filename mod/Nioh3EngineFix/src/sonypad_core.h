@@ -23,8 +23,14 @@ inline uint32_t Buttons(const uint8_t* d) {
     return (uint32_t)d[0] | ((uint32_t)d[1] << 8) | ((uint32_t)d[2] << 16) | ((uint32_t)d[3] << 24);
 }
 
+// A trigger counts as pressed above the same dead zone the XInput path uses (menu.cpp PadFeed: bLeftTrigger > 30 = B_LT):
+// a worn L2/R2 resting at 1..30 must not hold the latch, or the whole pad stays blank after the menu closes.
+constexpr uint8_t kTriggerPressed = 30;
+
 // Anything pressed that the game would act on (buttons or a trigger). The sticks do not count: a resting stick drifts.
-inline bool AnyPressed(const uint8_t* d) { return Buttons(d) != 0 || d[kOffL2] != 0 || d[kOffR2] != 0; }
+inline bool AnyPressed(const uint8_t* d) {
+    return Buttons(d) != 0 || d[kOffL2] > kTriggerPressed || d[kOffR2] > kTriggerPressed;
+}
 
 // Per pad handle: 1 = still hidden after the menu closed, until everything is released.
 struct Latch {
