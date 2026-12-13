@@ -49,6 +49,7 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#include "../../controller_features.h"  // human 2026-12-13 [General] ControllerFeatures
 
 namespace addon {
 namespace rematch {
@@ -4015,6 +4016,17 @@ void DpsTimerStep(int dir) {
     if (s) snprintf(g_msg, sizeof g_msg, "DPS timer %d s: your next hit starts a %d s DPS test; DPS and KDPS then freeze over exactly %d s. Turn the DPS meter on to see it. Saved.", s, s, s);
     else snprintf(g_msg, sizeof g_msg, "DPS timer OFF: the DPS meter measures from your first hit to your last. Saved.");
 }
+// human 2026-12-13: Player row 'Controller features' ([General] ControllerFeatures in Nioh3EngineFix.ini, default ON, ../../controller_features.h):
+// OFF = none of the mods hook, read, hide or change controller input. Read once at the game start, so a change needs a restart.
+constexpr int kItCtlFeat = 0xF4204;
+void CtlFeatToggle(int dir) {
+    const int now = ControllerFeaturesSaved(), want = dir > 0 ? 1 : dir < 0 ? 0 : !now;
+    if (want != now && !ControllerFeaturesSave(want)) { snprintf(g_msg, sizeof g_msg, "Could not save the setting to Nioh3EngineFix.ini."); return; }
+    Log("Rematch: menu Controller features -> %d (this session %d)", want, ControllerFeaturesOn());
+    if (want == ControllerFeaturesOn()) snprintf(g_msg, sizeof g_msg, "Controller features stay %s. No restart needed.", want ? "ON" : "OFF");
+    else if (want) snprintf(g_msg, sizeof g_msg, "Controller features ON: saved. RESTART THE GAME for this to take effect.");
+    else snprintf(g_msg, sizeof g_msg, "Controller features OFF: saved. RESTART THE GAME for this to take effect. After that, open this menu with F10 on the keyboard.");
+}
 // human 2026-12-10: Player row 'Crouch cancel' (Nioh3Training_CcGet/Set, [CrouchCancel] On, default OFF): a panel that counts the frames from
 // the crouch that cancels a Summoning Seal throw to your next attack.
 constexpr int kItCc = 0xF4202;
@@ -4677,6 +4689,7 @@ int ItemsBase(int* out, int cap) {
         if (TrainingExport("Nioh3Training_DpsSet")) add(kItDps);  // human 2026-12-08
         if (TrainingExport("Nioh3Training_DpsTimerSet")) add(kItDpsTimer);  // human 2026-12-10
         if (TrainingExport("Nioh3Training_CcSet")) add(kItCc);  // human 2026-12-10
+        add(kItCtlFeat);  // human 2026-12-13
         // TASK #137249 (human #137196): each feature with 3+ settings is its own page (sub_pages_menu.h)
         SubAddOpenRow(add, kSubSoulCores);  // human #61869 / #81220 / #129277 / #58117 rows
         SubAddOpenRow(add, kSubStyle);  // human #126804
@@ -5291,6 +5304,7 @@ void UiChange(int dir) {
     if (item == kItCantDie) { CantDieToggle(dir); return; }  // user #14150
     if (item == kItApInfo) { ApInfoToggle(dir); return; }  // human 2026-12-07
     if (item == kItDps) { DpsToggle(dir); return; }  // human 2026-12-08
+    if (item == kItCtlFeat) { CtlFeatToggle(dir); return; }  // human 2026-12-13
     if (item == kItDpsTimer) { DpsTimerStep(dir); return; }  // human 2026-12-10
     if (item == kItCc) { CcToggle(dir); return; }  // human 2026-12-10
     if (BvChange(item, dir)) return;  // user #14320
@@ -5576,6 +5590,7 @@ bool UiAct() {
     if (item == kItCantDie) { CantDieToggle(0); return false; }  // user #14150
     if (item == kItApInfo) { ApInfoToggle(0); return false; }  // human 2026-12-07
     if (item == kItDps) { DpsToggle(0); return false; }  // human 2026-12-08
+    if (item == kItCtlFeat) { CtlFeatToggle(0); return false; }  // human 2026-12-13
     if (item == kItDpsTimer) { DpsTimerStep(1); return false; }  // human 2026-12-10
     if (item == kItCc) { CcToggle(0); return false; }  // human 2026-12-10
     if (BvAct(item)) return false;  // user #14320
@@ -5845,7 +5860,7 @@ const char* ItemGroup(int item) {
     if (p == uRematch) return item == kItLevelSync ? "Boss Match rules" : IsFightRule(item) ? "Death and loot (Training / Boss Matches)" : item == kItReturnHome ? "Leave" : item >= 0 && item < kItFight ? "Bosses you can fight again" : "More";
     if (p == uGate) return item == kItFightAgain ? "This fight" : item == kItPlayerOpen ? "Player" : IsFightRule(item) || item == kItFightOpts ? "Boss Match rules" : item == kItReturnHome || item == kItLeaveArena ? "Leave" : "Active bosses";
     if (p == uBossVitals) return IsSubOpenItem(item) ? "Boss settings (see each setting for mode)" : BvGroup(item);  // user #14320 / #22389, TASK #137249
-    if (p == uPlayer) return item == kItCantDie ? "Health" : item == kItApInfo ? "Info" : item == kItDps || item == kItDpsTimer ? "DPS" : item == kItCc ? "Training" : IsSubOpenItem(item) ? "Settings pages (A: open)" : nullptr;  // TASK #137249
+    if (p == uPlayer) return item == kItCantDie ? "Health" : item == kItApInfo ? "Info" : item == kItDps || item == kItDpsTimer ? "DPS" : item == kItCc ? "Training" : item == kItCtlFeat ? "Controller (restart the game after a change)" : IsSubOpenItem(item) ? "Settings pages (A: open)" : nullptr;  // TASK #137249
     if (IsSubPage(p)) return item == kItScoresOpen ? "Your results" : SubPageGroup(p, item);  // TASK #137249
     if (p == uScores || p == uScoreBoss) return ScoresGroup(p, item);  // human 2026-11-26
     if (p == uTools) return IsBossOpenItem(item) ? "Active bosses (Training / Boss Matches)" : item == kItSumAnother ? "Add a boss" : item == kItStanceTimer || item == kItDespawnAll ? "All bosses" : item == kItReturnHome ? "Leave" : nullptr;
@@ -6163,6 +6178,10 @@ int UiFill(UiRow* rows, int cap, char* footer, size_t nf) {
             char b[16]; snprintf(b, sizeof b, "%d s", v);
             add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s DPS timer: %s   A / Left / Right", mk, v < 0 ? "?" : v ? b : "OFF");
         }
+        else if (it[i] == kItCtlFeat) {  // human 2026-12-13
+            const int v = ControllerFeaturesSaved(), wait = v != ControllerFeaturesOn();
+            add(wait ? cGreen : sel ? cWhite : cGray, sel, "%s Controller features (all mods): %s%s", mk, v ? "ON" : "OFF", wait ? "   * RESTART THE GAME to apply" : "   A / Left / Right");
+        }
         else if (it[i] == kItCc) {  // human 2026-12-10
             const int v = CcGet();
             add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s Crouch cancel: %s   A / Left / Right", mk, v < 0 ? "?" : v ? "ON" : "OFF");
@@ -6314,6 +6333,8 @@ int UiFill(UiRow* rows, int cap, char* footer, size_t nf) {
             snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON: a panel on the right of the screen shows your DPS (damage per second, your first hit to your last hit on an enemy or boss), KDPS (Ki damage per second), total damage and Ki damage, hits, biggest and last hit, and the last 5 s. A fight ends 15 s after your last hit. OFF by default. Saved.");
         } else if (item == kItDpsTimer) {  // human 2026-12-10
             snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "A fixed-length DPS test for the DPS meter: OFF, 10, 30, 60 or 120 s. Your first hit starts the timer; when it runs out, DPS and KDPS freeze over exactly that time. A new test starts on a hit 3 s later. OFF by default. Saved.");
+        } else if (item == kItCtlFeat) {  // human 2026-12-13
+            snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Needs a game RESTART to take effect. OFF: the mods do not read, hide or change your controller at all; use it to test if a controller problem comes from the mods. Your controller still works in the game. This menu then opens with F10 only. ON by default. Saved.");
         } else if (item == kItCc) {  // human 2026-12-10
             snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON: after you cancel a Summoning Seal throw with a crouch, a panel shows how many frames passed from the crouch to your next attack (fewer is better), with your best, average and last 5. OFF by default. Saved.");
         } else if (item == kItResetPos) {

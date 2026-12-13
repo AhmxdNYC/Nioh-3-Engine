@@ -3,6 +3,8 @@
 #pragma once
 #include "patchnotes.h"
 namespace patchnotes {
+inline const char* const kB33[] = {"New setting: Player > Controller features. OFF = the mods do not read, hide or change your controller at all, to test if a controller problem comes from the mod. ON by default: nothing changes", "With it off: the mod menu opens with F10 only, the result card closes with Enter, and the held attack fix and other controller features are off. Restart the game for a change to take effect"};
+inline const Report kR33[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB32[] = {"Fixed (report #227): a second crash when switching Frame Generation or VSync on PCs where the display reset fails. The mod now also holds the game's end-of-frame graphics flush while the graphics device is being rebuilt"};
 inline const Report kR32[] = {{"#227", 0, "Crash: Nioh3.exe+0x3d2d09 0xC0000094 EngineFix 1.9.4", "Fixed (report #227): a second crash when switching Frame Generation or VSync on PCs where the display reset fails. The mod now also holds the game's end-of-frame graphics flush while the graphics device is being rebuilt"}};
 inline const char* const kB31[] = {"Fixed (report #224): a crash a moment after turning Frame Generation or VSync on or off. The mod now skips drawing the one frame where the game's graphics device is being reset, instead of drawing on a broken device", "Menu help no longer says settings are saved at once: they save when you close the menu or press Save to ini, and restart-needed ones apply at the next launch"};
@@ -68,6 +70,7 @@ inline const Report kR13[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB14[] = {"Style rank colors now follow Nioh's gear rarities, from Common white (C) to Ethereal red (SSS)", "Classic rank colors: a new Style meter row brings back the old colors"};
 inline const Report kR14[] = {{nullptr, 0, nullptr, nullptr}};
 inline const Release kReleases[] = {
+    {"v1.9.6", "2026-12-13", "New setting to turn off everything the mods do with your controller (Player page), on by default", kB33, 2, kR33, 0},
     {"v1.9.5", "2026-12-13", "Fixed: a second crash when switching Frame Generation or VSync on PCs where the display reset fails (report #227)", kB32, 1, kR32, 1},
     {"v1.9.4", "2026-12-13", "Fixed: crash after turning Frame Generation or VSync on or off (report #224); clearer menu save help", kB31, 2, kR31, 1},
     {"v1.9.3", "2026-12-13", "World shading level 2 on by default on desktop GPUs; PlayStation pad no longer leaks into the game from the mod menu (report #223); lighter input display; Loader wait (LW) choice in the mod menu", kB30, 4, kR30, 0},
@@ -82,7 +85,6 @@ inline const Release kReleases[] = {
     {"v1.8.94", "2026-12-10", "Boss Repeat flows into the next move, live Level Sync, Shift + key boss shortcuts", kB20, 3, kR20, 0},
     {"v1.8.93", "2026-12-10", "Crouch cancel trainer, and a DPS timer for the DPS meter", kB19, 2, kR19, 0},
     {"v1.8.92", "2026-12-09", "DPS meter: DPS and KDPS from your first hit to your last", kB18, 2, kR18, 0},
-    {"v1.8.91", "2026-12-08", "Fixed: light taps came out as held martial arts on a PlayStation controller without Steam Input", kB17, 1, kR17, 0},
 };
 constexpr int kReleaseN = 15;
 }  // namespace patchnotes

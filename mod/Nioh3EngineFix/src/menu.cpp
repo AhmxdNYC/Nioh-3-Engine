@@ -18,6 +18,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include "../../controller_features.h"
 #include "patch_defaults.h"
 #include "gamerva.h"
 #define DIRECTINPUT_VERSION 0x0800
@@ -805,6 +806,7 @@ void** FindXInputSlotRaw(uint8_t* base, bool known) {
 }
 
 bool InstallPadHook() {
+    if (!ControllerFeaturesOn()) return false;
     if (!g_host.base) return false;
     void** slot = FindXInputSlotRaw(g_host.base, g_host.knownBuild);
     if (!slot) {
@@ -882,6 +884,7 @@ bool InstallKeyHook() {
 }
 
 void LoadOwnXInput() {
+    if (!ControllerFeaturesOn()) return;
     const wchar_t* names[] = {L"xinput1_4.dll", L"xinput1_3.dll", L"xinput9_1_0.dll"};
     for (const wchar_t* nm : names) {
         HMODULE m = GetModuleHandleW(nm);
@@ -2164,6 +2167,7 @@ volatile LONG g_btnStyleChecked = 0;
 int (*g_enumPads)(padcard::PadId* out, int cap) = nullptr;  // tests: fake vendor / product ids
 int EnumPads(padcard::PadId* out, int cap) {  // also feeds the UO #8 status card
     if (g_enumPads) return g_enumPads(out, cap);
+    if (!ControllerFeaturesOn()) return 0;
     RAWINPUTDEVICELIST list[64];
     UINT n = 64;
     n = GetRawInputDeviceList(list, &n, sizeof(RAWINPUTDEVICELIST));
@@ -3612,7 +3616,7 @@ void OnPresentImpl() {
     const bool rematchReady = RefreshRematchHost(t);
     if((g_rematchView.flags & rmb::CoverActive) &&
        !(g_rematchView.coverToken==g_coverTombstone.load() && g_rematchView.session==g_coverTombstoneSession.load())) {
-        const bool captureHooks=g_padHooked && g_keyHooked && !g_disabled;
+        const bool captureHooks=(g_padHooked || !ControllerFeaturesOn()) && g_keyHooked && !g_disabled;
         if(g_coverToken.load()!=g_rematchView.coverToken) {
             g_coverPresented=0;g_coverCancel=false;g_coverToken=g_rematchView.coverToken;g_coverArmedAt=t;g_toggleReq=0;g_pressed=0;for(auto& repeat:g_rep)repeat=0;
         }
@@ -5238,7 +5242,8 @@ void InstallInputHooks() {
     g_keyHooked = InstallKeyHook();
     StartInjectWatch();  // #159254
     LoadOwnXInput();
-    if (!g_padHooked) MLOG("controller: game's XInputGetState NOT hooked - menu buttons are polled by the mod and ALSO reach the game");
+    if (!ControllerFeaturesOn()) MLOG("controller: features OFF ([General] ControllerFeatures = 0) - pad not hooked or read; the menu is keyboard only");
+    else if (!g_padHooked) MLOG("controller: game's XInputGetState NOT hooked - menu buttons are polled by the mod and ALSO reach the game");
     if (!g_keyHooked) MLOG("keyboard: DirectInput NOT hooked - the menu keys are polled with GetAsyncKeyState and ALSO reach the game");
     MLOG("ready - open with %s", GestureText().c_str());
 }

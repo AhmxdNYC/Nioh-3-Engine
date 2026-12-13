@@ -96,7 +96,7 @@ static int PlOpen(void) {
     g_pl_f = fopen(p, "w");
     if (!g_pl_f) { g_pl_off = 1; Log("PLAYERLOG: cannot open %s - off", p); return 0; }
     HMODULE x = LoadLibraryA("xinput1_4.dll"); if (!x) x = LoadLibraryA("xinput1_3.dll");
-    g_pl_xget = x ? (PlXGet)(void*)GetProcAddress(x, "XInputGetState") : 0;
+    g_pl_xget = x ? (PlXGet)(ControllerFeaturesOn() ? (void*)GetProcAddress(x, "XInputGetState") : 0) : 0;
     g_pl_t0 = GetTickCount();
     PlLine(g_pl_t0, "LOG", "Nioh3 player log (human #122228): PAD = controller edges, ACT = player action id changes, | fps + newest frame ms%s%s", g_pl_xget ? "" : " (no XInput: actions only)",
            g_cfg_pclk ? ", CLK = game clock vs wall clock once a second" : "");

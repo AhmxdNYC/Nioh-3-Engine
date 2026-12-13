@@ -11,6 +11,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include "../../controller_features.h"
 #include "patch_defaults.h"
 #include "gamerva.h"
 #include "../../shared/pattern_skip.h"  // #159253: report line per feature skipped for a missing pattern
@@ -175,7 +176,7 @@
 //   list cut inside SynUploadCbvTable (never leaves a slot on a block of the retired list); CBF ([Patches] CBF = 0, test only,
 //   live Tuning.CBF / CBF_QUEUE / CBMODE bits 32 + 64): CB ring staged in system memory, one batched copy per game submission
 //   into a VRAM ring the CBVs point at (cbvstage.cpp)
-#define MOD_VERSION "1.9.5"
+#define MOD_VERSION "1.9.6"
 
 // ---- symbols shared with caves.asm -----------------------------------------------------------------------------
 extern "C" {
@@ -946,7 +947,7 @@ Config LoadConfig() {
     c.w6TimeoutMs = std::clamp(I(L"Tuning", L"W6_TimeoutMs", c.w6TimeoutMs), 1, 16);
     c.ik = I(L"Patches", L"IK", c.ik);
     c.ts = I(L"Patches", L"TS", c.ts);
-    if (!c.ts && padlat::Wanted(f)) c.ts = 1, c.tsForPad = true;  // PadLatency reads the TS ring (C/L/W/P); measurement only
+    if (!c.ts && ControllerFeaturesOn() && padlat::Wanted(f)) c.ts = 1, c.tsForPad = true;  // PadLatency reads the TS ring (C/L/W/P); measurement only
     c.ikCapMs = std::clamp(I(L"Tuning", L"IK_PadWaitCapMs", c.ikCapMs), 0, 8);
     c.wakeStats = I(L"Patches", L"WakeStats", c.wakeStats);
     c.ed = I(L"Patches", L"ED", c.ed);
@@ -1002,6 +1003,7 @@ Config LoadConfig() {
         if (!c.w6) c.w6 = 1;
         c.rwb = 0;
     }
+    if (!ControllerFeaturesOn()) c.x1 = 0, c.ik = 0, c.hv = 0;  // human 2026-12-13: the game reads its pads at the stock time, on stock code
     return c;
 }
 
@@ -4297,7 +4299,7 @@ DWORD WINAPI Worker(LPVOID) {
             vi.hudIdsRemote = &menu::RemoteHudIds;
             vi.pauseReason = &menu::GamePauseReason;
             vi.menuRepeatGate = &menu::GameMenuRepeatGate;
-            vpad::Start(vi);
+            if (ControllerFeaturesOn()) vpad::Start(vi);
             if (vpad::KeysWanted()) { menu::SetKeyFilter(&vpad::KeyFilter); menu::SetInputVirtual(&vpad::InputVirtual); }
         }
         {  // PadLatency (padlat.cpp, [Debug] PadLatency = 0 by default; notes\pad-latency.md): measurement only
@@ -4311,7 +4313,7 @@ DWORD WINAPI Worker(LPVOID) {
                 li.tsRingIdx = &lat_ringidx;
                 li.tsOn = &lat_ts;
             }
-            padlat::Start(li);  // before osd::Start: osd asks padlat::WantsPresentHook()
+            if (ControllerFeaturesOn()) padlat::Start(li);  // before osd::Start: osd asks padlat::WantsPresentHook()
         }
         {  // Tour mode (tour.cpp, [Debug] Tour = 0 by default; notes\tour-mode.md): blocks save writes for the session when on
             tour::StartInfo ti;
@@ -4354,7 +4356,7 @@ DWORD WINAPI Worker(LPVOID) {
             spi.log = &Log;
             spi.base = reinterpret_cast<uintptr_t>(g_base);
             spi.menuOpen = &menu::IsOpen;
-            sonypad::Start(spi);
+            if (ControllerFeaturesOn()) sonypad::Start(spi);
         }
         {  // PadMapLock (padmaplock.cpp, [General] PadMapLock = 1): the key-config rebuild of the pad maps (worker thread) and the
            // per-frame pad walks share one lock, so a walk never at()s a half-rebuilt map (GitHub #51 / #87 / #88 root cause)
@@ -4469,7 +4471,7 @@ DWORD WINAPI Worker(LPVOID) {
             hki.setState = &crashreport::SetState;  // GH #154 last held presses in the report
             hki.lastRelease = &inputlog::LastRelease;  // GH #154 player presses vs AI
             hki.anyDown = &inputlog::AnyDown;  // human 2026-12-08: no stall time while no key / button is down (native PS pad)
-            holdkeygap::Start(hki);
+            if (ControllerFeaturesOn()) holdkeygap::Start(hki);
         }
         {  // 1.7.48 SkipBootNotice (bootnotice.cpp, [Debug] SkipBootNotice = -1: on only when Tour or VirtualPad is on):
            // skips the every-boot autosave notice + the "reset settings?" warning, logs the boot sequencer state

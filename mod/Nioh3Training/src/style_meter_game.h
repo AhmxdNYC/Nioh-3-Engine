@@ -832,7 +832,7 @@ static __attribute__((noinline)) int SmBurstRow(uint64_t ctrl, uint32_t act, uin
 #include "style_padpoll.h"
 static SmXgsFn SmXgs(void) {
     static SmXgsFn xgs; static int tried;
-    if (!xgs && !tried) { tried = 1; HMODULE x = LoadLibraryA("xinput1_4.dll"); if (!x) x = LoadLibraryA("xinput1_3.dll"); xgs = x ? (SmXgsFn)GetProcAddress(x, "XInputGetState") : 0; }
+    if (!xgs && !tried) { tried = 1; HMODULE x = LoadLibraryA("xinput1_4.dll"); if (!x) x = LoadLibraryA("xinput1_3.dll"); xgs = x ? (SmXgsFn)(ControllerFeaturesOn() ? (void*)GetProcAddress(x, "XInputGetState") : 0) : 0; }
     return xgs;
 }
 static uint32_t g_sm_feedSeq;  // ++ per SmFeed tick (game thread only, like every reader)
@@ -1902,7 +1902,7 @@ static LRESULT CALLBACK SmProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
 // Cross works through it), or Enter on the keyboard. Polled from the draw thread only while the game window is in front.
 static int SrConfirmDown(void) {
     typedef DWORD (WINAPI *XgsFn)(DWORD, void*); static XgsFn xgs; static int tried;
-    if (!xgs && !tried) { tried = 1; HMODULE x = LoadLibraryA("xinput1_4.dll"); if (!x) x = LoadLibraryA("xinput1_3.dll"); xgs = x ? (XgsFn)GetProcAddress(x, "XInputGetState") : 0; }
+    if (!xgs && !tried) { tried = 1; HMODULE x = LoadLibraryA("xinput1_4.dll"); if (!x) x = LoadLibraryA("xinput1_3.dll"); xgs = x ? (XgsFn)(ControllerFeaturesOn() ? (void*)GetProcAddress(x, "XInputGetState") : 0) : 0; }
     if (GetAsyncKeyState(VK_RETURN) & 0x8000) return 1;
     if (xgs) for (DWORD i = 0; i < 4; ++i) { uint8_t st[16] = {0}; if (xgs(i, st) == 0 && (*(uint16_t*)(st + 4) & 0x1000)) return 1; }  // XINPUT_GAMEPAD_A
     return 0;
@@ -1910,7 +1910,7 @@ static int SrConfirmDown(void) {
 // human 2026-11-26: card page switch: D-pad left / right on any pad or the arrow keys. Returns 1 on a fresh press (edge), else 0.
 static int SrPageEdge(void) {
     typedef DWORD (WINAPI *XgsFn)(DWORD, void*); static XgsFn xgs; static int tried, was = 1;
-    if (!xgs && !tried) { tried = 1; HMODULE x = LoadLibraryA("xinput1_4.dll"); if (!x) x = LoadLibraryA("xinput1_3.dll"); xgs = x ? (XgsFn)GetProcAddress(x, "XInputGetState") : 0; }
+    if (!xgs && !tried) { tried = 1; HMODULE x = LoadLibraryA("xinput1_4.dll"); if (!x) x = LoadLibraryA("xinput1_3.dll"); xgs = x ? (XgsFn)(ControllerFeaturesOn() ? (void*)GetProcAddress(x, "XInputGetState") : 0) : 0; }
     int down = (GetAsyncKeyState(VK_LEFT) & 0x8000) || (GetAsyncKeyState(VK_RIGHT) & 0x8000);
     if (xgs) for (DWORD i = 0; i < 4 && !down; ++i) { uint8_t st[16] = {0}; if (xgs(i, st) == 0 && (*(uint16_t*)(st + 4) & 0x000C)) down = 1; }  // DPAD_LEFT | DPAD_RIGHT
     const int edge = down && !was; was = down; return edge;

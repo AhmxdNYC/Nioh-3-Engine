@@ -1,5 +1,5 @@
 {
-  "version": "1.9.5",
+  "version": "1.9.6",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "Fixes a second crash when switching frame gen or VSync on PCs where the display reset fails (report #227)."
+  "notes": "New setting that stops the mod from touching your controller (Player > Controller features, restart to apply). On by default."
 }
