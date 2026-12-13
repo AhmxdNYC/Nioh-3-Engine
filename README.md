@@ -119,6 +119,7 @@ untested. Reports from other hardware are welcome; please attach `Nioh3EngineFix
 | [`research/`](research/) | our reverse-engineering notes: renderer (all 11 packages), frame timing, loading, jobs, profiles |
 | [`docs/engineer/`](docs/engineer/) | **start here if you are joining as a developer**: setup, symbol database, every mod feature, tests, play-as-a-boss brief |
 | [`docs/`](docs/) | benchmarks, final bench charts, why-it-runs-badly report, code map, engine subsystem write-ups, progress charts |
+| [`examples/update-check/`](examples/update-check/) | for other tools: check for a new release (GitHub API + mirror), Python and Node examples |
 | [`tools/progress/`](tools/progress/) + [`data/`](data/) | scripts and our own address tables that build every chart and the code map from your own copy of the game |
 
 ## Decompilation progress
