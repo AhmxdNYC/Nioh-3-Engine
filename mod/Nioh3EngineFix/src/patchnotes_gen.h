@@ -62,7 +62,7 @@ inline const Report kR13[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB14[] = {"Style rank colors now follow Nioh's gear rarities, from Common white (C) to Ethereal red (SSS)", "Classic rank colors: a new Style meter row brings back the old colors"};
 inline const Report kR14[] = {{nullptr, 0, nullptr, nullptr}};
 inline const Release kReleases[] = {
-    {"v1.9.2", "2026-12-13", "LW loading-wait CPU saver now on for every PC (less loader CPU, better 1% lows)", kB29, 1, kR29, 0},
+    {"v1.9.2", "2026-12-13", "LW loading-wait CPU saver now on for every PC (less loader-wait CPU, same fps)", kB29, 1, kR29, 0},
     {"v1.9.1", "2026-12-12", "Enemy AI log capped at 20 MB per session and written in the background (report #256)", kB28, 1, kR28, 0},
     {"v1.9.0", "2026-12-12", "Boss Ki fix setting renamed (also fixes enemies that stop attacking at the 120 fps cap, report #219); experimental TG switched off once for everyone (report #256, still under test); SPF crash fixed; enemy AI decision log added", kB27, 4, kR27, 0},
     {"v1.8.99", "2026-12-12", "Fixed: enemies stopped attacking at the 120 fps cap below 120 fps (report #219); FWP setting removed", kB26, 2, kR26, 1},

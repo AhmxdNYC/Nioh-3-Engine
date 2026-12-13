@@ -1,5 +1,5 @@
 {
   "version": "1.9.2",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "The LW loading-wait CPU saver is now on for every PC, not only 4-core PCs: less loader CPU and better 1% lows at the same picture."
+  "notes": "The LW loading-wait CPU saver is now on for every PC, not only 4-core PCs: less loader-wait CPU at the same fps and picture."
 }
