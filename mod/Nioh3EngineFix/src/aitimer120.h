@@ -30,6 +30,11 @@ struct StartInfo {
     const wchar_t* iniPath = nullptr;  // [General] AiTimer120 (default 1)
     uintptr_t base = 0;                // Nioh3.exe image base
     bool knownBuild = false;           // v2.02 only
+    // AiLog ([Report] AiLog, default 1, GH #256, ailog_calc.h): TG rates the log lines show (dllmain TgOnRates); may be null
+    const volatile double* tgTicks = nullptr;
+    const volatile double* tgRendered = nullptr;
+    const volatile uint32_t* tgCap = nullptr;
+    const volatile long* tgState = nullptr;
 };
 
 void Start(const StartInfo& info);

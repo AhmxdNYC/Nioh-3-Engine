@@ -11,6 +11,7 @@
 #include "aitimer120_thunk.h"
 #include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 #include "aistepreal_calc.h"
+#include "ailog_calc.h"
 
 extern "C" unsigned long _tls_index;  // this module's TLS index (CRT tlssup): its block = gs:[58h][_tls_index]
 
@@ -61,7 +62,8 @@ const uint8_t kIntB[] = {0xF3, 0x44, 0x0F, 0x2C, 0xE6, 0xE8};             // cvt
 const uint8_t kIntC[] = {0xF3, 0x0F, 0x2C, 0xF1, 0x85, 0xC0, 0x7F, 0x18};  // cvttss2si esi,xmm1 ; test eax,eax ; jg +18h
 // GH #219 (aistepreal_calc.h RealRate): the approach-rate divide in 2732B8. 273EB9: test r12d,r12d ; jle +8 ; then the
 // 8 bytes at 273EBE (mov eax,ecx ; cdq ; idiv r12d ; mov ecx,eax) become call Rate ; nop3 (jle lands on 273EC6, kept).
-constexpr uint32_t kRateCheck = 0x273EB9;  // the patched 8 bytes start 5 bytes in (+273EBE)
+constexpr uint32_t kRateCheck = 0x273EB9;
+constexpr uint32_t kPlayerTabPtr = 0x4745348;  // AiLog: player 0 = [[4745348] + 0xCD * 0x18] (tour.cpp Player); pos +110h  // the patched 8 bytes start 5 bytes in (+273EBE)
 const uint8_t kRateBytes[] = {0x45, 0x85, 0xE4, 0x7E, 0x08, 0x8B, 0xC1, 0x99, 0x41, 0xF7, 0xFC, 0x8B, 0xC8,
                               0x3B, 0x8F, 0x94, 0x01, 0x00, 0x00};  // .. ; cmp ecx,[rdi+194h]
 
@@ -89,6 +91,8 @@ uint64_t RealBits(float s) {
 RUNTIME_FUNCTION g_realFn{};    // unwind entry of the Real thunk
 bool g_realOn = false;          // AiStepReal installed (the step-int slot is read by the three truncation sites)
 
+bool g_aiLog = false;  // AiLog installed (ailog_calc.h)
+void AiLogObserve(void* chr, float stock, float real, int n);
 // Replaces 27EC38 behind the Gated / Every thunks (they set the interval slot, then jump here with rcx = character).
 float AiStepReal(void* chr) {
     const float stock = g_origStep(chr);
@@ -99,7 +103,110 @@ float AiStepReal(void* chr) {
     t_ai.stepInt = (1ull << 32) | (uint32_t)n;
     t_ai.stepReal = RealBits(s);
     if (n != (int)stock) InterlockedIncrement(&g_realSteps);
+    if (g_aiLog) AiLogObserve(chr, stock, s, n);
     return s;
+}
+
+// ---- AiLog (ailog_calc.h, GH #256): read-only per-character AI decision log -------------------------------------------
+uintptr_t g_base = 0;
+StartInfo g_info;
+SRWLOCK g_aiLogLock = SRWLOCK_INIT;
+constexpr unsigned kLogSlots = 64;
+ailog::Slot g_logTab[kLogSlots];
+ailog::Budget g_logBudget;
+volatile long g_logLines = 0;
+
+template <class T>
+bool Rd(uintptr_t a, T& v) {
+    if (a < 0x10000) return false;
+    __try {
+        v = *(const volatile T*)a;
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+bool ReadPos(uintptr_t obj, float p[3]) { return Rd(obj + 0x110, p[0]) && Rd(obj + 0x114, p[1]) && Rd(obj + 0x118, p[2]); }
+uintptr_t PlayerChr() {
+    uintptr_t t = 0, p = 0;
+    return Rd(g_base + Grva(kPlayerTabPtr), t) && Rd(t + 0xCD * 0x18, p) ? p : 0;
+}
+ailog::Snap ReadSnap(uintptr_t chr, uintptr_t player) {
+    ailog::Snap s;
+    uintptr_t ai = 0, ctrl = 0, C = 0, cur = 0;
+    if (!Rd(chr + 0x3B0, ai) || !Rd(ai + 8, ctrl) || !Rd(ai + 0x50, C)) return s;
+    uint32_t act = 0;
+    if (Rd(ctrl + 0xE8, cur) && Rd(cur, act)) s.act = act;
+    int req = -1;
+    if (Rd(ctrl + 0x2E4, req) && req >= 0 && req <= 0xFFFF) s.req = req;
+    short plan = -1;
+    if (Rd(C + 0x1426, plan)) s.plan = plan;
+    Rd(C + 0xFFC, s.cls);
+    Rd(C + 0xF9C, s.atk);
+    float a[3], b[3];
+    if (player && ReadPos(chr, a) && ReadPos(player, b)) s.dist = ailog::Dist(a, b);
+    s.ok = true;
+    return s;
+}
+// Called on the AI thread for every AI step with the step values; cheap when the character was sampled < 100 ms ago.
+void AiLogObserve(void* chr, float stock, float real, int n) {
+    const uint32_t ms = GetTickCount();
+    if (!TryAcquireSRWLockExclusive(&g_aiLogLock)) return;  // another AI thread is logging: skip this sample
+    ailog::Slot* sl = nullptr;
+    ailog::Slot* freeSl = nullptr;
+    for (unsigned i = 0; i < kLogSlots && !sl; ++i) {
+        ailog::Slot& e = g_logTab[i];
+        if (e.key == chr) sl = &e;
+        else if (!freeSl && (!e.key || ms - e.used > 10000)) freeSl = &e;
+    }
+    if (!sl && freeSl) {
+        *freeSl = ailog::Slot{};
+        freeSl->key = chr;
+        sl = freeSl;
+    }
+    if (sl && (!sl->seen || ms - sl->lastRead >= ailog::kSampleMs)) {
+        sl->lastRead = ms;
+        const uintptr_t player = PlayerChr();
+        if ((uintptr_t)chr != player) {
+            const ailog::Snap now = ReadSnap((uintptr_t)chr, player);
+            const int why = ailog::Want(*sl, now, ms);
+            if (why && g_logBudget.Take(ms)) {
+                ailog::Step st;
+                st.stock = stock;
+                st.real = real;
+                st.n = n;
+                st.frames = (int)t_ai.interval;
+                ailog::Rates r;
+                uintptr_t fo = 0;
+                int fps = 0;
+                if (Rd(g_base + Grva(kFpsGlobal), fo) && Rd(fo + 0x614, fps)) r.fps = fps;
+                if (g_info.tgTicks) r.tgTicks = *g_info.tgTicks;
+                if (g_info.tgRendered) r.tgRendered = *g_info.tgRendered;
+                if (g_info.tgCap) r.tgCap = *g_info.tgCap;
+                if (g_info.tgState) r.tgState = *g_info.tgState;
+                const float dd = sl->lastDist >= 0.0f && now.dist >= 0.0f ? now.dist - sl->lastDist : 0.0f;
+                char line[400];
+                ailog::Format(line, sizeof line, why, (uintptr_t)chr, now, dd, st, r, g_logBudget.dropped);
+                g_logBudget.dropped = 0;
+                sl->lastLine = ms;
+                sl->lastDist = now.dist;
+                InterlockedIncrement(&g_logLines);
+                g_log("%s", line);
+            }
+            if (now.ok) {
+                sl->prev = now;
+                sl->seen = true;
+            }
+        }
+    }
+    if (sl) sl->used = ms;
+    ReleaseSRWLockExclusive(&g_aiLogLock);
+}
+// AiLog without AiStepReal: the game's step unchanged, only observed.
+float AiStepLog(void* chr) {
+    const float stock = g_origStep(chr);
+    AiLogObserve(chr, stock, stock, (int)stock);
+    return stock;
 }
 
 uintptr_t CallTarget(uintptr_t site) {
@@ -245,6 +352,8 @@ long Halved() { return g_page ? *(volatile long*)(g_page + aitimer120_thunk::kCo
 
 void Start(const StartInfo& info) {
     g_log = info.log;
+    g_info = info;
+    g_info.iniPath = nullptr;  // not kept (the caller's string)
     if (!g_log || !info.base || !info.iniPath || g_installed) return;
     const int want = (int)GetPrivateProfileIntW(L"General", L"AiTimer120", 1, info.iniPath);
     if (want == 0) {
@@ -308,7 +417,11 @@ void Start(const StartInfo& info) {
             PSkip_Off("EngineFix", "AISTEPREAL", "AiStepReal");  // #163749
             real = 0;
         }
-    const auto L = aitimer120_thunk::Build(g_page, b + Grva(kModeGlobal), b + Grva(kFpsGlobal), getFps, step, slots, real != 0);
+    // AiLog ([Report] AiLog, default 1, GH #256): read-only AI decision log; without AiStepReal it observes the stock step
+    const bool wantLog = GetPrivateProfileIntW(L"Report", L"AiLog", 1, info.iniPath) != 0;
+    g_base = b;
+    const auto L = aitimer120_thunk::Build(g_page, b + Grva(kModeGlobal), b + Grva(kFpsGlobal), getFps, step, slots,
+                                           real != 0 || wantLog);
     if (!L.ok) {
         g_log("AITIMER120: not installed (thunk build failed)");
         return;
@@ -338,13 +451,16 @@ void Start(const StartInfo& info) {
     // A step already in flight on another thread has an empty slot and keeps the game's truncation for that one step.
     // The Gated / Every thunks reach AiStepReal through the Real thunk, which keeps r9 (live in the game's AI step across
     // the getter call) intact around the C++ call; Real's unwind data must be registered first.
-    if (real && L.intA) {
+    bool realFnOk = false;
+    if ((real || wantLog) && L.intA && L.real) {
         g_realFn = {(DWORD)L.real, (DWORD)L.realEnd, (DWORD)L.realUnwind};
-        if (!RtlAddFunctionTable(&g_realFn, 1, (DWORD64)g_page)) {
+        realFnOk = RtlAddFunctionTable(&g_realFn, 1, (DWORD64)g_page) != FALSE;
+        if (!realFnOk && real) {
             g_log("AISTEPREAL: not installed (step thunk unwind registration failed)");
             real = 0;
         }
     }
+    g_aiLog = wantLog && realFnOk;
     if (real && L.intA) {
         g_origStep = (StepFn)step;
         const uintptr_t fn = (uintptr_t)&AiStepReal;
@@ -394,9 +510,25 @@ void Start(const StartInfo& info) {
               "2 x [char+8E8h] (2 frames); integer AI timers (attack timer C+F9C, C+FA8..1018, C+18D0) run in real time at "
               "any fps and frame pacing; approach rate +273EBE %s",
               sites, g_rateOn ? "divides by the step's real length (GH #219)" : "stock");
-    } else if (realIni == 0) {
-        g_log("AISTEPREAL: off - AI integer timers stock (count fps/2 per second at the 120 fps cap)");
+    } else {
+        if (realIni == 0) g_log("AISTEPREAL: off - AI integer timers stock (count fps/2 per second at the 120 fps cap)");
+        if (g_aiLog) {  // log only: the step getter goes through AiStepLog (stock value, observed)
+            g_origStep = (StepFn)step;
+            const uintptr_t fn = (uintptr_t)&AiStepLog;
+            memcpy(g_page + aitimer120_thunk::kPReal, &fn, 8);
+            FlushInstructionCache(GetCurrentProcess(), g_page, aitimer120_thunk::kEnd);
+            InterlockedExchange64((volatile LONG64*)(g_page + aitimer120_thunk::kPStep), (LONG64)(uintptr_t)(g_page + L.real));
+        }
     }
+    if (g_aiLog)
+        g_log("AILOG: on - [Report] AiLog = 1 (GH #256): nearby enemies (<= %.0f m) log their AI action, request, plan, approach "
+              "class (C+FFC), attack timer, distance to the player, AI step and fps/TG ticks; per change + 1/s, <= %u lines/min, "
+              "read only",
+              (double)ailog::kNearDist, ailog::kLinesPerMin);
+    else if (wantLog)
+        g_log("AILOG: not installed (AI step thunk not available)");
+    else
+        g_log("AILOG: off ([Report] AiLog = 0)");
     g_log("AITIMER120: installed - [General] AiTimer120 = %d, %d/6 AI timer sites (act-set recast +27487D, +27463B, +27D057, "
           "+27D0A7, +27D0EE, +27D5FC) count the real time of each character's AI step (half-rate step at the 120 fps cap = "
           "2 frames), interval cleared at AI step exit +27EC26; 30/60 caps unchanged",

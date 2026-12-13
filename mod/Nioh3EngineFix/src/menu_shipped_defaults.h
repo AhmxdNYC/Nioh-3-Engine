@@ -343,6 +343,7 @@ inline constexpr Entry kEntries[] = {
     {"Report", "ReportUrl", ""},
     {"Report", "ReportBypass", ""},
     {"Report", "SteamKeyboard", "1"},
+    {"Report", "AiLog", "1"},
     {"Debug", "Dred", "0"},
     {"Debug", "CrashReport", "1"},
     {"Debug", "CrashDump", "0"},

@@ -1,0 +1,124 @@
+// ailog_calc.h - AiLog ([Report] AiLog = 1 by default; GH #256 / #257, human #188803). Pure logic, no game access:
+// tests/ailog_test.cpp runs it.
+//
+// Why: players report enemies that jump back / circle and never attack (GH #219, #256, #257) and our runs do not
+// reproduce it. The EngineFix log rides in every player report, so it now says what each nearby enemy's AI decided.
+//
+// What (read only, never writes the game). On the AI thread, inside the per-character AI step getter 27EC38 (the same
+// call AiStepReal replaces; aitimer120.cpp), at most every kSampleMs per character:
+//   act   = current action id, [[ctrl+E8h]] (ctrl = [[char+3B0h]+8], the getter 358528, notes/boss-action-record.md)
+//   req   = AI request [ctrl+2E4h]      plan = AI plan index (short) [C+1426h]   (C = [[char+3B0h]+50h])
+//   cls   = approach class [C+FFCh] that 273EC6 sets from the per-step distance rate (aistepreal_calc.h):
+//           0x732 closing fast, 0x6F8B closing, 0x798B leaving, 0x7B21 steady. A stuck "leaving"/"closing fast" with
+//           no attack is the GH #219 back-off pattern.
+//   atk   = AI attack timer [C+F9Ch] (integer, counts down to the next attack pick)
+//   dist  = distance character -> player (pos +110h), dd = change since this character's previous line
+//   step  = the AI step in 1/60 s units: stock (27EC38), real (AiStepReal), n (whole units) and frames (1 / 2)
+//   fps / TG ticks / TG cap: the measured fps and the engine's logic ticks/s at that moment.
+// One line per character when its action, request, plan or class changes, and one per kBeatMs while it stays within
+// kNearDist of the player. Global budget kLinesPerMin; the lines dropped are counted on the next line.
+#pragma once
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+
+namespace ailog {
+
+constexpr uint32_t kSampleMs = 100;     // reads per character at most every 100 ms (10 Hz)
+constexpr uint32_t kBeatMs = 1000;      // heartbeat line per nearby character
+constexpr float kNearDist = 30.0f;      // game units (meters) from the player
+constexpr uint32_t kLinesPerMin = 600;  // global line budget (10/s average)
+
+struct Snap {
+    bool ok = false;
+    uint32_t act = 0xFFFFFFFF;
+    int req = -1, plan = -1;
+    uint32_t cls = 0;
+    int atk = 0;
+    float dist = -1.0f;  // < 0 = no player position
+};
+
+struct Step {
+    float stock = 0, real = 0;
+    int n = 0, frames = 0;  // frames 0 = not set
+};
+
+struct Rates {
+    double fps = 0, tgTicks = 0, tgRendered = 0;
+    uint32_t tgCap = 0;
+    long tgState = 0;
+};
+
+// Per-character state kept between samples.
+struct Slot {
+    void* key = nullptr;
+    uint32_t lastRead = 0, lastLine = 0, used = 0;
+    Snap prev;
+    bool seen = false;
+    float lastDist = -1.0f;
+};
+
+inline const char* ClsName(uint32_t c) {
+    switch (c) {
+        case 0x732: return "closing-fast";
+        case 0x6F8B: return "closing";
+        case 0x798B: return "leaving";
+        case 0x7B21: return "steady";
+        default: return "?";
+    }
+}
+
+inline bool Near(const Snap& s) { return s.dist >= 0.0f && s.dist <= kNearDist; }
+
+// 0 = no line, 1 = decision change, 2 = heartbeat. Only characters near the player log.
+inline int Want(const Slot& sl, const Snap& now, uint32_t ms) {
+    if (!now.ok || !Near(now)) return 0;
+    if (!sl.seen) return 1;
+    const Snap& p = sl.prev;
+    if (now.act != p.act || now.req != p.req || now.plan != p.plan || now.cls != p.cls) return 1;
+    if (ms - sl.lastLine >= kBeatMs) return 2;
+    return 0;
+}
+
+// Fixed-window budget: true = may log. dropped counts the refused lines since the last allowed one.
+struct Budget {
+    uint32_t winStart = 0, used = 0, dropped = 0;
+    bool Take(uint32_t ms) {
+        if (ms - winStart >= 60000) {
+            winStart = ms;
+            used = 0;
+        }
+        if (used >= kLinesPerMin) {
+            ++dropped;
+            return false;
+        }
+        ++used;
+        return true;
+    }
+};
+
+inline int Format(char* out, size_t cap, int why, uintptr_t chr, const Snap& s, float dd, const Step& st, const Rates& r,
+                  uint32_t dropped) {
+    char act[16], req[16], plan[16], step[64], drop[32] = "";
+    if (s.act != 0xFFFFFFFF) snprintf(act, sizeof act, "0x%X", s.act); else snprintf(act, sizeof act, "none");
+    if (s.req >= 0) snprintf(req, sizeof req, "%d", s.req); else snprintf(req, sizeof req, "none");
+    if (s.plan >= 0) snprintf(plan, sizeof plan, "%d", s.plan); else snprintf(plan, sizeof plan, "none");
+    if (st.frames > 0)
+        snprintf(step, sizeof step, "%.3f real %.3f n %d x%d", st.stock, st.real, st.n, st.frames);
+    else
+        snprintf(step, sizeof step, "%.3f real %.3f n %d", st.stock, st.real, st.n);
+    if (dropped) snprintf(drop, sizeof drop, " (+%u lines dropped)", dropped);
+    return snprintf(out, cap,
+                    "AILOG %s chr %llX act %s req %s plan %s cls 0x%X %s atk %d dist %.1f dd %+.2f | step %s | fps %.0f TG "
+                    "ticks %.0f/rendered %.0f cap %u st %ld%s",
+                    why == 1 ? "chg" : "beat", (unsigned long long)chr, act, req, plan, s.cls,
+                    ClsName(s.cls), s.atk, s.dist, dd, step, r.fps, r.tgTicks, r.tgRendered, r.tgCap, r.tgState, drop);
+}
+
+inline float Dist(const float a[3], const float b[3]) {
+    const float dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2];
+    const float d = std::sqrt(dx * dx + dy * dy + dz * dz);
+    return std::isfinite(d) && d < 1.0e6f ? d : -1.0f;
+}
+
+}  // namespace ailog
