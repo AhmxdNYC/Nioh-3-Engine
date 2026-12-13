@@ -2411,7 +2411,9 @@ void Hooked(IDXGISwapChain* sc, UINT flags, cover_present::Ticket* cover) {
     CountPresent(sc, now);  // every swapchain, every presenting thread (FG presenter included), lock-free
     NotePresentThread(now);
     if (!t_isFsr) hitchlog::OnGamePresent(now);  // [Debug] HitchLog: game-thread frame gap line (lock-free of the overlay)
-    if (!t_isFsr) perfsnap::OnGamePresent(now);  // #97638 report perf snapshot: one ring store per frame, a sample every 250 ms
+    // #97638 report perf snapshot: one ring store per frame, a sample every 250 ms. GH #228 / pc #192103: a present nested in the FG
+    // proxy's Present was already counted there (HkProxyPresent), so it is skipped here (no double frame).
+    if (!t_isFsr && !t_inProxy) perfsnap::OnGamePresent(now);
     if (!TryAcquireSRWLockExclusive(&g_lock)) {
         // #174105: the FG presenter must draw every displayed frame. The lock is held only by the game thread's proxy tick
         // (ProxyHooked: OnPresent with no presenter dependency, well under a millisecond), so the presenter waits for it;
@@ -2460,6 +2462,10 @@ HRESULT STDMETHODCALLTYPE HkProxyPresent(IDXGISwapChain* sc, UINT sync, UINT fla
     if (flags & DXGI_PRESENT_TEST) return g_origProxyPresent(sc, sync, flags);
     InterlockedIncrement64(&g_nProxy);
     if (t_inProxy) return g_origProxyPresent(sc, sync, flags);  // re-entered: the outer call owns this frame
+    // GH #228 / pc #192103: while FG runs the game thread hands its real frames to this proxy and presents 0/s to the bottom
+    // chain (only the FSR presenter thread does), so perfsnap's frame ring and menu-open freeze went stale for whole sessions.
+    // The proxy's outer call on a non-presenter thread is the rendered frame: count it here (Hooked skips the nested one).
+    if (!t_isFsr && t_depth == 0) perfsnap::OnGamePresent(Qpc());
     cover_present::Ticket cover{};
     ProxyHooked(sc, &cover);
     t_inProxy = 1;
