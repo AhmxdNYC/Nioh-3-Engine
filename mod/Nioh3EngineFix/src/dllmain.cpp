@@ -54,7 +54,7 @@
 #include "mlprobe.h"
 #include "dsubcount.h"
 #include "fgpace.h"  // #189943 FgSpinTrim
-#include "fewcores.h"  // #185936 few-cores gate for AX/PD (+AW); LW2 ungated #189733
+#include "fewcores.h"  // #185936 few-cores gate for AX/PD/LW2 (+AW); LW2 re-gated #191526 (1% lows -14% at 12 CPUs, GH #225)
 #include "padlat.h"
 #include "tour.h"
 #include "vpad.h"
@@ -628,7 +628,7 @@ struct Config {
     int aw = 0;  // #751 KIDS worker-task waits (0 stock, 1 wait/wake, 2 = 1 + kick once per round)
     int ax = 0;  // #185491 AW extras SRJ + MWC (needs AW installed)
     int pd = 0;  // #185491 present-queue drain spin backoff
-    int fc = 1, fcMaxCpus = 4;  // #185936 FewCoresOnly gate (0 off, 1 AX/PD, 2 + AW; LW2 ungated #189733) + FewCores_MaxCpus
+    int fc = 1, fcMaxCpus = 4;  // #185936 FewCoresOnly gate (0 off, 1 AX/PD/LW2, 2 + AW) + FewCores_MaxCpus
     int hv = 1;  // #165354 (report #193): HV sleeps 1 ms per pass of the PlayStation-pad haptic stream loop (stock: spins a core)
     int fwp = 0, fwpSpinUs = 200, fwpSleepUs = 100;  // #101247 frame-wait park (0 stock, 1 park, 2 measure-only)
     int m2s = 0;  // narrow completion-CAS seed loads, startup only; full M2 unchanged
@@ -778,7 +778,7 @@ Config LoadConfig() {
     }
     // Few-core waits default (#185491/#185936, v1.8.98 few-cores variant): AX, PD and LW = 2 ship on, gated by FewCoresOnly = 1 so
     // they apply only when the game may use at most FewCores_MaxCpus (4) CPUs (4C/4T +13% fps, stalls 55 s -> 12 s; 6+ cores
-    // keep stock AX/PD; LW = 2 applies at any CPU count since #189733). Inis up to v1.8.98-final held LW = 1 and no AX/PD/FewCoresOnly (test builds: 0); flip those
+    // keep stock AX/PD and LW = 1). Inis up to v1.8.98-final held LW = 1 and no AX/PD/FewCoresOnly (test builds: 0); flip those
     // exact values once and stamp WaitsDefaultV = 1; with the marker present a later manual value sticks.
     if (I(L"Patches", L"WaitsDefaultV", 0) < 1) {
         if (I(L"Patches", L"LW", 2) == 1) WritePrivateProfileStringW(L"Patches", L"LW", L"2", f);

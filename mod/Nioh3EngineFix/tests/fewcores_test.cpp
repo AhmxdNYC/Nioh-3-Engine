@@ -17,16 +17,16 @@ int main() {
         auto r = fewcores::Apply(1, 4, 4, k);
         CHECK(!r.gated && k.ax == 1 && k.pd == 1 && k.lw == 2);
     }
-    {  // FC = 1, many CPUs: AX/PD off, LW 2 kept (#189733), AW kept
+    {  // FC = 1, many CPUs: AX/PD off, LW 2 -> 1, AW kept
         Keys k{1, 1, 1, 2};
         auto r = fewcores::Apply(1, 4, 12, k);
-        CHECK(r.gated && k.aw == 1 && k.ax == 0 && k.pd == 0 && k.lw == 2);
+        CHECK(r.gated && k.aw == 1 && k.ax == 0 && k.pd == 0 && k.lw == 1);
         CHECK(r.before.ax == 1 && r.before.lw == 2);
     }
     {  // FC = 2, many CPUs: AW off too
         Keys k{2, 1, 1, 2};
         auto r = fewcores::Apply(2, 4, 12, k);
-        CHECK(r.gated && k.aw == 0 && k.ax == 0 && k.pd == 0 && k.lw == 2);
+        CHECK(r.gated && k.aw == 0 && k.ax == 0 && k.pd == 0 && k.lw == 1);
     }
     {  // LW 0/1 never changed; nothing on -> not gated
         Keys k{0, 0, 0, 1};
@@ -35,11 +35,6 @@ int main() {
         Keys k0{0, 0, 0, 0};
         fewcores::Apply(2, 4, 12, k0);
         CHECK(k0.lw == 0);
-    }
-    {  // LW 2 alone on many CPUs: kept, not gated (#189733)
-        Keys k{0, 0, 0, 2};
-        auto r = fewcores::Apply(1, 4, 24, k);
-        CHECK(!r.gated && k.lw == 2);
     }
     {  // boundary: cpus == cap is "few"
         Keys k{1, 1, 1, 2};
