@@ -1106,8 +1106,21 @@ Ctx g_ctx;
 // onto real and generated frames alike, after FidelityFX's composite and before the flip.
 Ctx g_fgCtx;
 bool g_fgCtxDead = false;          // the presenter's swapchain gave no DIRECT queue of its own: proxy drawing stays
-int g_fgCtxBuilds = 0;
 int g_fgQueueWaits = 0;  // presents waited for a presenter queue since the last good build
+// #190920: a rebuild cap over a whole session turned the overlay off for good after 16 normal frame-generation toggles
+// or menu visits (the game pauses FG in menus). Only rebuilds that come too fast (two presenters fighting) stop it now.
+constexpr int kChurnBuilds = 16;
+constexpr double kChurnSecs = 30.0;
+struct Churn {
+    int64_t at[kChurnBuilds] = {};
+    int n = 0;
+};
+// true = kChurnBuilds rebuilds already happened inside the last kChurnSecs
+bool Churning(const Churn& c, int64_t now) {
+    return c.n >= kChurnBuilds && Secs(now - c.at[c.n % kChurnBuilds]) < kChurnSecs;
+}
+void NoteBuild(Churn& c, int64_t now) { c.at[c.n++ % kChurnBuilds] = now; }
+Churn g_fgChurn;
 volatile LONG64 g_fgDrawAt = 0;    // last QPC the presenter drew the overlay
 bool FgDrawLive(int64_t now) {
     const LONG64 at = g_fgDrawAt;
@@ -1116,6 +1129,7 @@ bool FgDrawLive(int64_t now) {
 IDXGISwapChain* g_bad[8] = {};
 int g_badN = 0;
 int g_ctxBuilds = 0;
+Churn g_ctxChurn;  // main overlay context rebuilds (see Churning)
 bool g_needQueue = false;  // last BuildCtx failed only because no game DIRECT queue was captured yet
 int g_queueWaits = 0;
 bool g_queueWaitLogged = false;  // GH #215: the 'retrying' line once per wait streak, not on every present
@@ -2093,8 +2107,8 @@ void OnPresent(IDXGISwapChain* sc, cover_present::Ticket* cover) {
         }
         DestroyCtx(g_ctx);
         g_st = Stats{};
-        if (g_ctxBuilds >= 16) {
-            OLOG("too many swapchain switches - overlay disabled");
+        if (Churning(g_ctxChurn, now)) {
+            OLOG("swapchain switched %d times in %.0f s - overlay disabled", kChurnBuilds, kChurnSecs);
             InterlockedExchange(&g_disabled, 1);
             return;
         }
@@ -2111,6 +2125,7 @@ void OnPresent(IDXGISwapChain* sc, cover_present::Ticket* cover) {
                     return;
                 }
             }
+            NoteBuild(g_ctxChurn, now);
             if (g_needQueue)
                 OLOG("no %s DIRECT queue after 600 frames - overlay off for this swapchain%s",
                      t_isFsr ? "FSR-presenter" : t_foreign ? "frame-generation-presenter" : "presenting-thread",
@@ -2118,6 +2133,7 @@ void OnPresent(IDXGISwapChain* sc, cover_present::Ticket* cover) {
             MarkBad(sc);
             return;
         }
+        NoteBuild(g_ctxChurn, now);
     }
     if (!g_ctx.ok) return;
     // the same address can be a NEW swapchain (old one released, e.g. frame generation toggled): its queue tells.
@@ -2144,7 +2160,10 @@ void OnPresent(IDXGISwapChain* sc, cover_present::Ticket* cover) {
         OLOG("swapchain %p now presents on another queue (%p -> %p) - rebuilding", (void*)sc, (void*)g_ctx.q, (void*)q);
         DestroyCtx(g_ctx);
         g_st = Stats{};
-        if (g_ctxBuilds >= 16 || !BuildCtx(g_ctx, sc)) {
+        const bool churn = Churning(g_ctxChurn, now);
+        if (churn) OLOG("swapchain queue changed %d times in %.0f s - overlay off for this swapchain", kChurnBuilds, kChurnSecs);
+        if (!churn) NoteBuild(g_ctxChurn, now);
+        if (churn || !BuildCtx(g_ctx, sc)) {
             DestroyCtx(g_ctx);
             MarkBad(sc);
             return;
@@ -2316,7 +2335,7 @@ void FgPresenterDraw(IDXGISwapChain* sc, int64_t now) {
                 return;
             }
         }
-        if ((!nat && !thrQ) || IsBad(sc) || ++g_fgCtxBuilds > 16) {
+        if ((!nat && !thrQ) || IsBad(sc) || Churning(g_fgChurn, now)) {
             OLOG("FG presenter overlay: swapchain %p (%s) %s (Streamline base QI %08lX, GetDevice %08lX) - drawing on real "
                  "frames only", (void*)sc, ModuleOf(*(void**)sc).c_str(),
                  (nat || thrQ) ? "rebuilt too often" : "has no DIRECT present queue we can see", (unsigned long)qiHr,
@@ -2324,6 +2343,7 @@ void FgPresenterDraw(IDXGISwapChain* sc, int64_t now) {
             g_fgCtxDead = true;
             return;
         }
+        NoteBuild(g_fgChurn, now);
         const bool needQ = g_needQueue;
         const int builds = g_ctxBuilds;
         const int qWaits = g_queueWaits;
