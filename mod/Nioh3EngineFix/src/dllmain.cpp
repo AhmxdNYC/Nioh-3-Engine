@@ -59,6 +59,7 @@
 #include "autocont.h"
 #include "bootnotice.h"
 #include "padguard.h"
+#include "sonypad.h"
 #include "padmaplock.h"
 #include "aichainguard.h"
 #include "aitimer120.h"
@@ -2328,6 +2329,7 @@ DWORD WINAPI Worker(LPVOID) {
         if (!strcmp(g, "SBM")) return false;  // 1.7.57 scene-buffer mirror call site: verified offline (test_patterns), hooked by scenemirror.cpp
         if (!strcmp(g, "CBU")) return false;  // 1.7.60-cbu1 CBV upload call sites: verified offline (test_patterns), hooked by cbvupload.cpp
         if (!strcmp(g, "PCM")) return false;  // 1.7.58 PSO lookup memo call site: verified offline (test_patterns), hooked by psomemo.cpp
+        if (!strcmp(g, "SNY")) return false;  // SonyPad ScePadReadState call site: verified offline (test_patterns), hooked by sonypad.cpp
         if (!strcmp(g, "VP")) return false;  // KeepRunningUnfocused IsAppActive call sites: verified offline (test_patterns), hooked by vpad.cpp
         if (!strcmp(g, "TR")) return false;  // Tour tick + save-writer sites: verified offline (test_patterns), hooked by tour.cpp
         if (!strcmp(g, "RP")) return false;  // ReadProbe / EP sites: verified offline (test_patterns), hooked by readprobe.cpp  // AutoContinueLoad tip-page site: verified offline (test_patterns), hooked by autocont.cpp
@@ -4287,6 +4289,14 @@ DWORD WINAPI Worker(LPVOID) {
             pgi.base = reinterpret_cast<uintptr_t>(g_base);
             pgi.knownBuild = known;
             padguard::Start(pgi);
+        }
+        {  // SonyPad (sonypad.cpp, GitHub #223): while the mod menu is open, a PlayStation pad read through the game's own HID path
+           // (not XInput) is hidden from the game like the XInput pad; no ini key, it follows the menu
+            sonypad::StartInfo spi;
+            spi.log = &Log;
+            spi.base = reinterpret_cast<uintptr_t>(g_base);
+            spi.menuOpen = &menu::IsOpen;
+            sonypad::Start(spi);
         }
         {  // PadMapLock (padmaplock.cpp, [General] PadMapLock = 1): the key-config rebuild of the pad maps (worker thread) and the
            // per-frame pad walks share one lock, so a walk never at()s a half-rebuilt map (GitHub #51 / #87 / #88 root cause)
