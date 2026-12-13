@@ -111,12 +111,20 @@ bool PreContext(const uint8_t* site) {
 
 // 4A5322 `mov rcx,[rip+g]; test rcx,rcx; je +2Bh` (to 4A5359) before the site, 4A5335 `mov rax,[rcx]; call [rax+108h]`
 // after it: the thunk's skip lands where the game goes when the global device is null (site + 2Bh).
+// The 6-byte `call [rax+108h]` at 4A5338 may already be WL's `call caveWL; nop` (WL is on by default and is applied
+// before this guard; GH #224 live check #190421 found the guard refused on every default install). caveWL makes the
+// same call through rax with rcx = the swapchain, so the thunk's contract (4A5335 reads [rcx]) is unchanged.
 bool RfbSwapContext(const uint8_t* site) {
     static const uint8_t kPre[] = {0x48, 0x85, 0xC9, 0x74, 0x2B};
-    static const uint8_t kPost[] = {0x48, 0x8B, 0x01, 0xFF, 0x90, 0x08, 0x01, 0x00, 0x00};
+    static const uint8_t kUse[] = {0x48, 0x8B, 0x01};  // 4A5335 mov rax,[rcx]
+    static const uint8_t kCall[] = {0xFF, 0x90, 0x08, 0x01, 0x00, 0x00};  // 4A5338 call [rax+108h] (stock)
     static const uint8_t kLoad[] = {0x48, 0x8B, 0x0D};
-    return Match(site - sizeof kPre, kPre, sizeof kPre) && Match(site - 12, kLoad, sizeof kLoad) &&
-           Match(site + 7, kPost, sizeof kPost);
+    if (!Match(site - sizeof kPre, kPre, sizeof kPre) || !Match(site - 12, kLoad, sizeof kLoad) ||
+        !Match(site + 7, kUse, sizeof kUse))
+        return false;
+    const uint8_t* call = site + 7 + sizeof kUse;
+    if (Match(call, kCall, sizeof kCall)) return true;
+    return Readable(call, 6) && call[0] == 0xE8 && call[5] == 0x90;  // WL's form (Kind::Call, callAt 0, 1-byte pad)
 }
 
 // 4A5468 `je 4A56C4` right after the site: RenderFrameBegin's own "no device" exit (al = r15b, still 0 here).

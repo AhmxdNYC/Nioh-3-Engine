@@ -152,6 +152,33 @@ int main(int argc, char** argv) {
         }
     }
 
+    // 1b. GH #224 (#190421): WL (default on, applied first) turns 4A5338 `call [rax+108h]` into `call caveWL; nop`.
+    //     The guard must still install on that form, and still refuse any other change there.
+    {
+        uint8_t* img = LoadImage(argv[1]);
+        CHECK(img, "dump %s not loaded", argv[1]);
+        if (!img) return 1;
+        static const uint8_t kWl[] = {0xE8, 0x11, 0x22, 0x33, 0x04, 0x90};
+        Put(img + 0x4A5338, kWl, sizeof kWl);
+        LogClear();
+        CHECK(devresetguard::InstallForTest(reinterpret_cast<uintptr_t>(img), &Log, &FakeFrame, &FakeWatcher),
+              "WL on: install refused (frame-begin swapchain bytes = WL's call)");
+        CHECK(img[0x4A532E] == 0xE8, "WL on: frame-begin swapchain site not written");
+        CHECK(memcmp(img + 0x4A5338, kWl, sizeof kWl) == 0, "WL on: WL's call was changed");
+        VirtualFree(img, 0, MEM_RELEASE);
+        static const uint8_t kBad[][6] = {{0xE8, 0x11, 0x22, 0x33, 0x04, 0xCC}, {0xE9, 0x11, 0x22, 0x33, 0x04, 0x90}};
+        for (const auto& b : kBad) {
+            img = LoadImage(argv[1]);
+            if (!img) return 1;
+            Put(img + 0x4A5338, b, 6);
+            LogClear();
+            CHECK(!devresetguard::InstallForTest(reinterpret_cast<uintptr_t>(img), &Log, &FakeFrame, &FakeWatcher),
+                  "installed with a foreign patch at 4A5338 (%02X..%02X)", b[0], b[5]);
+            CHECK(img[0x4A532E] == 0x48, "foreign 4A5338: frame-begin swapchain site written");
+            VirtualFree(img, 0, MEM_RELEASE);
+        }
+    }
+
     // 2. Install on the real bytes.
     uint8_t* img = LoadImage(argv[1]);
     CHECK(img, "dump not loaded");

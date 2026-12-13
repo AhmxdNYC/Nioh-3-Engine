@@ -30,6 +30,13 @@ if r.returncode:
     print(r.stdout[-4000:], r.stderr[-2000:])
     sys.exit("compile failed")
 fails = []
+# GH #224 (#190421): RfbSwapContext accepts WL's form at 4A5338 = `E8 rel32; 90`. WL must stay a 6-byte Kind::Call with
+# callAt 0 (dllmain.cpp pads 1 byte with 90), or the guard is refused on every default install again.
+import re as _re
+_gen = (ROOT / "src" / "patches_gen.h").read_text(encoding="utf-8")
+_wl = _re.search(r'\{ "WL", "WL", 0x4A5338, (\d+), orig_WL, "[^"]*", \d+, Kind::Call, nullptr, Target::caveWL, (\d+),', _gen)
+if not _wl or _wl.group(1) != "6" or _wl.group(2) != "0":
+    fails.append("WL site is no longer a 6-byte call at 4A5338 with callAt 0: update RfbSwapContext's WL form (GH #224)")
 if [ln for ln in r.stdout.splitlines() if "warning" in ln.lower()]:
     fails.append("compiler warnings:\n" + r.stdout)
 r = subprocess.run([str(OUT / "devresetguard_harness.exe"), DUMP], capture_output=True, text=True, timeout=60)
