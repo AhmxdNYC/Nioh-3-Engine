@@ -1,5 +1,5 @@
 #pragma once
-// fgpace.h - FgSpinTrim (#189943, [Perf] FgSpinTrim, default 1): adaptive spin margin for F1 (fgWait, dllmain.cpp), the FSR
+// fgpace.h - FgSpinTrim (#189943, [Perf] FgSpinTrim, default 0 since #190466): adaptive spin margin for F1 (fgWait, dllmain.cpp), the FSR
 // frame-generation presenter's waitUntil(t). F1 sleeps on a high-resolution waitable timer until (t - margin) and QPC-spins the
 // rest, so the pacing point is exact. The margin was fixed at L1_MarginUs (1000 us): every paced generated frame spun ~1 ms
 // of one core (plus every wait shorter than margin + L1_MinSleepUs was spun whole). This keeps the margin just above the

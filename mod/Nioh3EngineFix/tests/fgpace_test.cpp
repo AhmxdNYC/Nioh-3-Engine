@@ -52,6 +52,48 @@ static void Logic() {
     CHECK(w.margin == 2000);
 }
 
+// #190466: replay of the Main PC FG-on run captures/owstream-189318/20261213-022921-sfFA (EF e4ec59a1). Its three "stats F1:" lines
+// read overshoots 8 -> 124 -> 197 and margin 972 -> 1000 -> 1000 us. Those counters were totals since boot (8, 116, 73 per 30 s over
+// 1604, 2273, 1373 waits). The replay shows it is not a runaway: the margin never goes above the ceiling (= the fixed margin, so the
+// wait is the stock one), and it is pinned there because an overshoot every ~20 wakes restarts the 256-wake window before it can
+// lower. Overshoot = the timer woke more than 1000 us late; the fixed margin has the same late wakes (they are just not counted).
+static void ReplaySfFA() {
+    using fgpace::Trim;
+    Trim t;
+    t.Init(10000, 2000, 1500);  // 10 MHz ticks: ceiling 1000 us, floor 200 us, guard 150 us (the sfFA log line)
+    struct Win { int waits, overs; uint64_t cumOvers; int64_t marginEnd; };
+    const Win wins[3] = {{1604, 8, 8, 9720}, {2273, 116, 124, 10000}, {1373, 73, 197, 10000}};
+    uint64_t prevO = 0, prevL = 0;
+    int64_t maxMargin = 0;
+    for (int w = 0; w < 3; ++w) {
+        const Win& W = wins[w];
+        // window 1: the 8 overshoots come first (one per 100 wakes), then clean wakes at most 822 us late (lowers once to 972 us)
+        // windows 2-3: overshoots spread evenly through the window
+        const int spacing = w == 0 ? 100 : W.waits / W.overs;
+        int overs = 0, cleanRun = 0, maxCleanRun = 0;
+        for (int i = 0; i < W.waits; ++i) {
+            const bool over = overs < W.overs && (i + 1) % spacing == 0;
+            if (over) { ++overs; cleanRun = 0; t.Note(10000 + 500, true); }
+            else { ++cleanRun; if (cleanRun > maxCleanRun) maxCleanRun = cleanRun; t.Note(w == 0 ? 8220 : 4000 + (i * 37) % 4000, false); }
+            if (t.margin > maxMargin) maxMargin = t.margin;
+        }
+        CHECK(overs == W.overs);
+        CHECK(t.overshoots == W.cumOvers);            // the log's totals
+        CHECK(t.overshoots - prevO == (uint64_t)W.overs);  // per 30 s (what the fixed log line prints now)
+        CHECK(t.margin == W.marginEnd);
+        if (w > 0) {
+            CHECK(maxCleanRun < Trim::kWin);  // no full window without an overshoot -> no lowering possible
+            CHECK(t.lowers == prevL);
+        }
+        prevO = t.overshoots;
+        prevL = t.lowers;
+    }
+    CHECK(t.lowers == 1);           // the sfFA log: lowers 1 in all three lines
+    CHECK(maxMargin <= t.base);     // never above the ceiling: no runaway; at the ceiling the wait equals FgSpinTrim = 0
+    std::printf("replay sfFA: overshoots %llu total (8, 116, 73 per 30 s), margin pinned at ceiling, lowers %llu\n",
+                (unsigned long long)t.overshoots, (unsigned long long)t.lowers);
+}
+
 #ifdef _WIN32
 struct Res { double spunMsPerWait, lateMaxUs, lateAvgUs; long lateCount; unsigned long long overshoots; double marginUs; };
 static Res Run(bool trim, int frames, int periodUs) {
@@ -109,6 +151,7 @@ static void Live(int frames) {
 
 int main(int argc, char** argv) {
     Logic();
+    ReplaySfFA();
 #ifdef _WIN32
     if (argc > 1 && !std::strcmp(argv[1], "live")) Live(argc > 2 ? std::atoi(argv[2]) : 2400);
 #else

@@ -623,7 +623,7 @@ static int g_hvState = 0;  // HV log (#165609): 0 = HV=0 in the ini, 1 = install
 
 struct Config {
     int mw = 0, rd = 0;
-    int fgTrim = 1, fgTrimFloorUs = 200, fgTrimGuardUs = 150;  // #189943 [Perf] FgSpinTrim (fgpace.h), next launch, default 1
+    int fgTrim = 0, fgTrimFloorUs = 200, fgTrimGuardUs = 150;  // #189943 [Perf] FgSpinTrim (fgpace.h), next launch, default 0 (#190466)
     int aw = 0;  // #751 KIDS worker-task waits (0 stock, 1 wait/wake, 2 = 1 + kick once per round)
     int ax = 0;  // #185491 AW extras SRJ + MWC (needs AW installed)
     int pd = 0;  // #185491 present-queue drain spin backoff
@@ -3649,14 +3649,18 @@ DWORD WINAPI Worker(LPVOID) {
                     pH = h; pM = m;
                 }
                 if (g_fgTimer && sec % 30 == 0) {  // #189943 F1 pacing spin (FSR frame generation only)
+                    // #190466: raises/lowers/overshoots are per 30 s like the other numbers (they were totals since boot, which read as a
+                    // runaway: 8 -> 124 -> 197 was 8, 116, 73 per 30 s)
                     static int64_t pS = 0, pW = 0;
+                    static uint64_t pR = 0, pL = 0, pO = 0;
                     const int64_t sp = g_fgSpinTicks, pw = g_fgPaceWaits;
+                    const uint64_t r = g_fgTrim.raises, l = g_fgTrim.lowers, o = g_fgTrim.overshoots;
                     if (pw != pW)
                         Log("stats F1: per 30 s pacing waits %lld, spun %.1f ms/s (%.3f core), margin %.0f us (trim %s; raises %llu lowers %llu overshoots %llu)",
                             (long long)(pw - pW), (double)(sp - pS) * 1e3 / (double)g_qpcFreq / 30.0, (double)(sp - pS) / (double)g_qpcFreq / 30.0,
                             (double)(g_fgTrimOn ? g_fgTrim.margin : g_fgMarginTicks) * 1e6 / (double)g_qpcFreq, g_fgTrimOn ? "ON" : "off",
-                            (unsigned long long)g_fgTrim.raises, (unsigned long long)g_fgTrim.lowers, (unsigned long long)g_fgTrim.overshoots);
-                    pS = sp; pW = pw;
+                            (unsigned long long)(r - pR), (unsigned long long)(l - pL), (unsigned long long)(o - pO));
+                    pS = sp; pW = pw; pR = r; pL = l; pO = o;
                 }
                 if (sec % 30 == 0 && (s_mqDone || s_ptDone || s_dlDone)) {
                     static uint64_t pMq = 0, pDl = 0;
