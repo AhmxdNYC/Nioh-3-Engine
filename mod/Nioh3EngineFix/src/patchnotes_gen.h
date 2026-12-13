@@ -3,7 +3,7 @@
 #pragma once
 #include "patchnotes.h"
 namespace patchnotes {
-inline const char* const kB31[] = {"Fixed (report #224): a crash a moment after turning Frame Generation or VSync on or off. The mod now skips drawing the one frame where the game's graphics device is being reset, instead of drawing on a broken device"};
+inline const char* const kB31[] = {"Fixed (report #224): a crash a moment after turning Frame Generation or VSync on or off. The mod now skips drawing the one frame where the game's graphics device is being reset, instead of drawing on a broken device", "Menu help no longer says settings are saved at once: they save when you close the menu or press Save to ini, and restart-needed ones apply at the next launch"};
 inline const Report kR31[] = {{"#224", 0, "Crash: Nioh3.exe+0x2526d1 0xC0000005 EngineFix 1.9.1", "Fixed (report #224): a crash a moment after turning Frame Generation or VSync on or off. The mod now skips drawing the one frame where the game's graphics device is being reset, instead of drawing on a broken device"}};
 inline const char* const kB30[] = {"World shading (VRS) level 2 (Selective high) is now on by default on desktop graphics cards; handhelds and integrated GPUs keep level 4. Applied once on the first start; to turn it off: mod menu > GPU > World shading strength > Off", "Fixed (report #223): with a PlayStation controller, buttons and triggers pressed while the mod menu is open no longer reach the game", "The on-screen input history (Input display) now reuses its last picture while nothing on it changes, so it costs about half as much CPU. Same picture", "Mod menu > Optimize > CPU: new Loader wait (LW) row. If your fps dropped after 1.9.2, set it to 1 (the old wait) and restart the game"};
 inline const Report kR30[] = {{nullptr, 0, nullptr, nullptr}};
@@ -66,7 +66,7 @@ inline const Report kR13[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB14[] = {"Style rank colors now follow Nioh's gear rarities, from Common white (C) to Ethereal red (SSS)", "Classic rank colors: a new Style meter row brings back the old colors"};
 inline const Report kR14[] = {{nullptr, 0, nullptr, nullptr}};
 inline const Release kReleases[] = {
-    {"v1.9.4", "2026-12-13", "Fixed: crash after turning Frame Generation or VSync on or off (report #224)", kB31, 1, kR31, 1},
+    {"v1.9.4", "2026-12-13", "Fixed: crash after turning Frame Generation or VSync on or off (report #224); clearer menu save help", kB31, 2, kR31, 1},
     {"v1.9.3", "2026-12-13", "World shading level 2 on by default on desktop GPUs; PlayStation pad no longer leaks into the game from the mod menu (report #223); lighter input display; Loader wait (LW) choice in the mod menu", kB30, 4, kR30, 0},
     {"v1.9.2", "2026-12-13", "LW loading-wait CPU saver now on for every PC (less loader-wait CPU, same fps)", kB29, 1, kR29, 0},
     {"v1.9.1", "2026-12-12", "Enemy AI log capped at 20 MB per session and written in the background (report #256)", kB28, 1, kR28, 0},
