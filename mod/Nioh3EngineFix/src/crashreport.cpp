@@ -819,7 +819,26 @@ DWORD WINAPI Writer(LPVOID) {  // fresh stack: survives a stack overflow in the 
             const char* ring[kLogLines];
             const LONG head = g_logHead;
             for (int i = 0; i < kLogLines; ++i) ring[i] = g_logRing[(head + i) % kLogLines];
-            crashupload::OnCrash(g_req.reason, g_req.hasEp ? &g_req.erCopy : nullptr, g_req.hasEp ? &g_req.ctxCopy : nullptr, ring, kLogLines, 4000);
+            // GH #234: the engine's "Fatal error" box comes from its own handler, so a popup report has no exception of its own and
+            // the upload had no module+offset, registers or stack (the local report already prints the caught AV, #170698). When the
+            // game caught an access violation in its code just before the box, upload that fault: the record then gets the real
+            // signature (module+offset+code, so it groups with unhandled crashes at the same spot), registers and an unwound stack.
+            const EXCEPTION_RECORD* uer = g_req.hasEp ? &g_req.erCopy : nullptr;
+            const CONTEXT* uctx = g_req.hasEp ? &g_req.ctxCopy : nullptr;
+            static GameAv s_up;  // static: CONTEXT is large and this thread must survive a stack-overflow report
+            char ureason[sizeof g_req.reason];
+            CopyTrunc(ureason, sizeof ureason, g_req.reason);
+            // Not after a record that already had an exception (the unhandled-AV path: Filter uploads it, then the engine/WER box
+            // appears): that popup is its follow-up and crashupload drops it only while it carries no exception (#192567).
+            if (!uer && strncmp(g_req.reason, "error popup shown", 17) == 0 && !crashupload::ExceptionRecordedRecently() &&
+                PopupUsesGameAv(GetTickCount(), g_gav.tick, g_gavSeq)) {
+                s_up = g_gav;
+                uer = &s_up.er;
+                uctx = &s_up.ctx;
+                snprintf(ureason, sizeof ureason, "%.*s (AV the game caught %lu ms before)", (int)(sizeof ureason - 48), g_req.reason,
+                         (unsigned long)(GetTickCount() - s_up.tick));
+            }
+            crashupload::OnCrash(ureason, uer, uctx, ring, kLogLines, 4000);
         }
         InterlockedExchange(&g_written, 1);
         SetEvent(g_evDone);
@@ -878,6 +897,12 @@ void __cdecl OnPurecall() {
 // dialogs in the game process - the shell "Select Folder" / file pickers another mod or overlay opens (Edit, ComboBoxEx32,
 // DirectUIHWND, SysTreeView32, ...) - are not errors; a Turkish "Klasor Sec" folder picker was uploaded as a crash.
 }  // namespace
+
+// GH #234: a popup report uploads the game-caught AV only when it is fresh (the engine shows its box right after the fault; an
+// older AV the game handled and survived is not this crash). seq = captures stored so far (0 = none).
+bool PopupUsesGameAv(unsigned long nowTick, unsigned long avTick, long seq) {
+    return seq > 0 && nowTick - avTick <= kPopupAvMaxAgeMs;
+}
 
 bool PopupLine(void* hwnd, char* out, size_t cap) {
     HWND w = (HWND)hwnd;

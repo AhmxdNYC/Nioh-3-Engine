@@ -57,6 +57,11 @@ bool CxxExceptionText(const void* er, char* out, size_t cap);
 // dialog with at least one Button and no child other than Static/Button. Folder/file pickers and other dialogs return false.
 bool PopupLine(void* hwnd, char* out, size_t cap);
 
+// GH #234: the upload of a popup report carries the access violation the game caught in its own code (module+offset, registers,
+// stack) when it is at most kPopupAvMaxAgeMs old at the time of the report. seq = AV captures stored (0 = none). Exposed for the test.
+constexpr unsigned long kPopupAvMaxAgeMs = 15000;
+bool PopupUsesGameAv(unsigned long nowTick, unsigned long avTick, long seq);
+
 // Feeds the last-log-lines ring (called from the mod's Log()).
 void NoteLog(const char* line);
 

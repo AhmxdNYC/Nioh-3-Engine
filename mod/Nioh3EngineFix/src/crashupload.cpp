@@ -999,7 +999,7 @@ DWORD WINAPI SenderThread(LPVOID) {
 void OnCrashImpl(const char* reason, const EXCEPTION_RECORD* er, const CONTEXT* ctx, const char* const* ring, int ringN, unsigned budget) {
     if (!g_share) { Logf("CRASHUPLOAD: data sharing is off: no crash record kept for upload"); return; }
     // The engine's own "Fatal error" popup (or abort) right after an exception we already recorded is the same crash: one record.
-    if (!er && g_lastExcTick && GetTickCount() - g_lastExcTick < 120000) {
+    if (!er && ExceptionRecordedRecently()) {
         Logf("CRASHUPLOAD: follow-up (%.60s) of the recorded crash, no second record", reason ? reason : "");
         return;
     }
@@ -1156,6 +1156,10 @@ size_t PerfJson(char* out, size_t cap, bool crashPath) {
 }
 
 bool ShareData() { return g_share != 0; }
+bool ExceptionRecordedRecently() {
+    const DWORD t = g_lastExcTick;
+    return t && GetTickCount() - t < kFollowUpMs;
+}
 void SetShareData(bool on) {
     InterlockedExchange(&g_share, on ? 1 : 0);
     if (g_ini[0]) WritePrivateProfileStringW(L"Report", L"ShareData", on ? L"1" : L"0", g_ini);
