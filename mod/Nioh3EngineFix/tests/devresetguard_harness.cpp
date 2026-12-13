@@ -58,7 +58,7 @@ uint32_t g_clock = 1000;
 uint32_t Clock() { return g_clock; }
 
 constexpr uint32_t kSpan = 0x1A80000;
-constexpr uint32_t kPages[] = {0x1350000, 0x1351000, 0x1A74000, 0x3D1000};
+constexpr uint32_t kPages[] = {0x1350000, 0x1351000, 0x1A74000, 0x3D1000, 0x4A5000};
 constexpr uint32_t kStubs = 0x1A74F00;  // harness entry stubs (tail of the frame loop page copy, past 1A74C48)
 
 int g_frameCalls = 0, g_preCalls = 0;
@@ -71,6 +71,15 @@ uint8_t __fastcall FakeFrame(void* engine, uint64_t a2, uint64_t a3, uint64_t a4
     g_frameArgs[1] = a3;
     g_frameArgs[2] = a4;
     return 1;
+}
+int g_watcherCalls = 0;
+void* g_watcherArgs[2] = {};
+uint64_t g_watcherFlag = 99;
+void __fastcall FakeWatcher(void* app, void* engine, uint64_t flag) {
+    ++g_watcherCalls;
+    g_watcherArgs[0] = app;
+    g_watcherArgs[1] = engine;
+    g_watcherFlag = flag;
 }
 uint64_t __fastcall FakePre(void*) {
     ++g_preCalls;
@@ -121,18 +130,51 @@ int main(int argc, char** argv) {
         } muts[] = {{0x1350CB0, "reset site"},    {0x1350A8B + 6, "arm countdown"}, {0x1350C99, "saved 139h"},
                     {0x1350CB7, "test rdx"},      {0x1A749C2, "frame args"},     {0x1A749CB, "frame call"},
                     {0x1A749D9, "sete sil"},      {0x3D1F25, "frame head"},      {0x1A746EF, "pre call"},
-                    {0x1A746E6, "renderer load"}, {0x1A746F4, "pre result"}};
+                    {0x1A746E6, "renderer load"}, {0x1A746F4, "pre result"},
+                    {0x4A532E, "fb swap load"},   {0x4A532D, "fb je rel8"},      {0x4A5323, "fb global load"},
+                    {0x4A5336, "fb swap use"},    {0x4A5461, "fb dev load"},     {0x4A5466, "fb dev test"},
+                    {0x4A5469, "fb je"},          {0x4A56C6, "fb exit"},         {0x1350215, "watcher head"}};
         for (const Mut& m : muts) {
             uint8_t* img = LoadImage(argv[1]);
             CHECK(img, "dump %s not loaded", argv[1]);
             if (!img) return 1;
             img[m.rva] ^= 0x01;
             LogClear();
-            const bool ok = devresetguard::InstallForTest(reinterpret_cast<uintptr_t>(img), &Log, &FakeFrame);
+            const bool ok =
+                devresetguard::InstallForTest(reinterpret_cast<uintptr_t>(img), &Log, &FakeFrame, &FakeWatcher);
             CHECK(!ok, "installed with a changed %s byte", m.what);
             CHECK(img[0x1350CB0] == 0xC6 || m.rva == 0x1350CB0, "%s: reset site written", m.what);
             CHECK(memcmp(img + 0x1A749CB, "\xE8\x50\xD5\x95", 4) == 0 || m.rva == 0x1A749CB, "%s: frame site written", m.what);
             CHECK(img[0x1A746EE] == 0xFF, "%s: pre-frame site written", m.what);
+            CHECK(img[0x4A5461] == 0x48 || m.rva == 0x4A5461, "%s: frame-begin device site written", m.what);
+            CHECK(img[0x4A532E] == 0x48 || m.rva == 0x4A532E, "%s: frame-begin swapchain site written", m.what);
+            VirtualFree(img, 0, MEM_RELEASE);
+        }
+    }
+
+    // 1b. GH #224 (#190421): WL (default on, applied first) turns 4A5338 `call [rax+108h]` into `call caveWL; nop`.
+    //     The guard must still install on that form, and still refuse any other change there.
+    {
+        uint8_t* img = LoadImage(argv[1]);
+        CHECK(img, "dump %s not loaded", argv[1]);
+        if (!img) return 1;
+        static const uint8_t kWl[] = {0xE8, 0x11, 0x22, 0x33, 0x04, 0x90};
+        Put(img + 0x4A5338, kWl, sizeof kWl);
+        LogClear();
+        CHECK(devresetguard::InstallForTest(reinterpret_cast<uintptr_t>(img), &Log, &FakeFrame, &FakeWatcher),
+              "WL on: install refused (frame-begin swapchain bytes = WL's call)");
+        CHECK(img[0x4A532E] == 0xE8, "WL on: frame-begin swapchain site not written");
+        CHECK(memcmp(img + 0x4A5338, kWl, sizeof kWl) == 0, "WL on: WL's call was changed");
+        VirtualFree(img, 0, MEM_RELEASE);
+        static const uint8_t kBad[][6] = {{0xE8, 0x11, 0x22, 0x33, 0x04, 0xCC}, {0xE9, 0x11, 0x22, 0x33, 0x04, 0x90}};
+        for (const auto& b : kBad) {
+            img = LoadImage(argv[1]);
+            if (!img) return 1;
+            Put(img + 0x4A5338, b, 6);
+            LogClear();
+            CHECK(!devresetguard::InstallForTest(reinterpret_cast<uintptr_t>(img), &Log, &FakeFrame, &FakeWatcher),
+                  "installed with a foreign patch at 4A5338 (%02X..%02X)", b[0], b[5]);
+            CHECK(img[0x4A532E] == 0x48, "foreign 4A5338: frame-begin swapchain site written");
             VirtualFree(img, 0, MEM_RELEASE);
         }
     }
@@ -141,11 +183,14 @@ int main(int argc, char** argv) {
     uint8_t* img = LoadImage(argv[1]);
     CHECK(img, "dump not loaded");
     if (!img) return 1;
-    uint8_t frameOrig[5], preOrig[6];
+    uint8_t frameOrig[5], preOrig[6], fbSwapOrig[7], fbDevOrig[7];
     memcpy(frameOrig, img + 0x1A749CB, 5);
     memcpy(preOrig, img + 0x1A746EE, 6);
+    memcpy(fbSwapOrig, img + 0x4A532E, 7);
+    memcpy(fbDevOrig, img + 0x4A5461, 7);
     LogClear();
-    CHECK(devresetguard::InstallForTest(reinterpret_cast<uintptr_t>(img), &Log, &FakeFrame), "install refused on v2.02 bytes");
+    CHECK(devresetguard::InstallForTest(reinterpret_cast<uintptr_t>(img), &Log, &FakeFrame, &FakeWatcher),
+          "install refused on v2.02 bytes");
     if (g_fail) {
         printf("%d failure(s)\n", g_fail);
         return 1;
@@ -153,12 +198,22 @@ int main(int argc, char** argv) {
     CHECK(img[0x1350CB0] == 0xE8 && img[0x1350CB5] == 0x90 && img[0x1350CB6] == 0x90, "reset site not a call + pad");
     CHECK(img[0x1A749CB] == 0xE8 && memcmp(img + 0x1A749CB, frameOrig, 5) != 0, "frame call not retargeted");
     CHECK(img[0x1A746EE] == 0xE8 && img[0x1A746F3] == 0x90, "pre-frame site not a call + pad");
+    CHECK(img[0x4A532E] == 0xE8 && img[0x4A5333] == 0x90 && img[0x4A5334] == 0x90, "fb swapchain site not a call + pad");
+    CHECK(img[0x4A5461] == 0xE8 && img[0x4A5466] == 0x90 && img[0x4A5467] == 0x90, "fb device site not a call + pad");
 
     // Markers where the game code continues (bytes already checked at install): 1A749D0 / 1A746F4 / 1350CB7: ret.
     static const uint8_t kRet[] = {0xC3};
     Put(img + 0x1A749D0, kRet, 1);
     Put(img + 0x1A746F4, kRet, 1);
     Put(img + 0x1350CB7, kRet, 1);
+    // RenderFrameBegin markers: 4A5335 (swapchain used) -> eax 1; 4A5359 (the game's no-device path) -> eax 2;
+    // 4A5468 (where `je 4A56C4` reads ZF) -> eax = ZF (1 = the game's no-device exit), rdx = rbp.
+    static const uint8_t kRet1[] = {0xB8, 0x01, 0x00, 0x00, 0x00, 0xC3};
+    static const uint8_t kRet2[] = {0xB8, 0x02, 0x00, 0x00, 0x00, 0xC3};
+    static const uint8_t kZf[] = {0x0F, 0x94, 0xC0, 0x0F, 0xB6, 0xC0, 0x48, 0x8B, 0xD5, 0xC3};
+    Put(img + 0x4A5335, kRet1, sizeof kRet1);
+    Put(img + 0x4A5359, kRet2, sizeof kRet2);
+    Put(img + 0x4A5468, kZf, sizeof kZf);
 
     // Entry stubs (the registers the sites expect):
     //  frame(engine):  push r13; mov r13,rcx; xor r9d,r9d; mov r8d,7; xor edx,edx; mov rcx,r13; call 1A749CB; pop r13; ret
@@ -186,6 +241,20 @@ int main(int argc, char** argv) {
         memcpy(rs, b, sizeof b);
         PutCall(rs + 15, img + 0x1350CB0);
     }
+    //  fbSwap(gdev):   call 4A532E; ret                                     (eax 1 = swapchain used, 2 = skipped)
+    //  fbDev(renderer): push rbx; push rbp; mov rbx,rcx; call 4A5461; pop rbp; pop rbx; ret   (eax 1 = no-device exit)
+    uint8_t* fbs = fs + 0x80;
+    {
+        uint8_t b[] = {0, 0, 0, 0, 0, 0xC3};
+        memcpy(fbs, b, sizeof b);
+        PutCall(fbs, img + 0x4A532E);
+    }
+    uint8_t* fbd = fs + 0xA0;
+    {
+        uint8_t b[] = {0x53, 0x55, 0x48, 0x8B, 0xD9, 0, 0, 0, 0, 0, 0x5D, 0x5B, 0xC3};
+        memcpy(fbd, b, sizeof b);
+        PutCall(fbd + 5, img + 0x4A5461);
+    }
     FlushInstructionCache(GetCurrentProcess(), fs, 0x100);
     using FrameEntry = uint8_t(__fastcall*)(void* engine);
     using PreEntry = uint64_t(__fastcall*)(void* renderer);
@@ -193,6 +262,9 @@ int main(int argc, char** argv) {
     auto frame = reinterpret_cast<FrameEntry>(fs);
     auto pre = reinterpret_cast<PreEntry>(ps);
     auto reset = reinterpret_cast<ResetEntry>(rs);
+    using FbEntry = uint32_t(__fastcall*)(void* p);
+    auto fbSwap = reinterpret_cast<FbEntry>(fbs);
+    auto fbDev = reinterpret_cast<FbEntry>(fbd);
 
     static uint8_t dev[0x8000];
     static uint8_t renderer[0x100];
@@ -206,6 +278,7 @@ int main(int argc, char** argv) {
     auto setDev = [&](bool swap, bool stream) {
         *reinterpret_cast<uint64_t*>(dev + 0x4278) = swap ? 0x2000 : 0;
         *reinterpret_cast<uint64_t*>(dev + 0x3C30) = stream ? 0x1000 : 0;
+        *reinterpret_cast<uint64_t*>(dev + 0x3C40) = stream ? 0x1010 : 0;
     };
 
     // 3. Device ready: stock path everywhere (same arguments reach the frame function).
@@ -214,14 +287,27 @@ int main(int argc, char** argv) {
     CHECK(g_frameEngine == engine && g_frameArgs[0] == 0 && g_frameArgs[1] == 7 && g_frameArgs[2] == 0,
           "ready device: frame arguments changed");
     CHECK(pre(renderer) == 0x55 && g_preCalls == 1, "ready device: pre-frame method not run");
+    CHECK(fbSwap(dev) == 1, "ready device: frame-begin swapchain path changed");
+    CHECK(fbDev(renderer) == 0, "ready device: frame-begin took the no-device exit");
     setDev(false, true);  // swapchain null but no failed reset: not ours to judge (stock)
     CHECK(frame(engine) == 1 && g_frameCalls == 2, "swapchain null without a failed reset: frame changed");
     *reinterpret_cast<void**>(renderer + 0x70) = nullptr;  // no device at all: stock
     CHECK(frame(engine) == 1 && pre(renderer) == 0x55, "null device: not stock");
+    CHECK(fbDev(renderer) == 1, "null device: frame-begin must take the game's own exit");
     *reinterpret_cast<void**>(renderer + 0x70) = dev;
     setDev(true, false);  // stream null: every frame would crash at 2526D1 -> held
     CHECK(frame(engine) == 0 && g_frameCalls == 3, "null command stream: frame not held");
     CHECK(devresetguard::FramesSkipped() == 1, "frames held %llu", (unsigned long long)devresetguard::FramesSkipped());
+    CHECK(fbDev(renderer) == 1, "null command stream: frame-begin not sent to the no-device exit");
+    setDev(true, true);
+    *reinterpret_cast<uint64_t*>(dev + 0x3C40) = 0;  // GH #224 shape: stream cursor null (2526D1 writes through it)
+    CHECK(frame(engine) == 0 && g_frameCalls == 3, "null stream cursor: frame not held");
+    CHECK(fbDev(renderer) == 1, "null stream cursor: frame-begin not sent to the no-device exit");
+    {
+        const int pc = g_preCalls;
+        CHECK(pre(renderer) != 0x55 && g_preCalls == pc, "null stream cursor: pre-frame stream work ran");
+    }
+    CHECK(g_watcherCalls == 0, "no failed reset: watcher ticked by the guard");
     setDev(true, true);
     g_frameCalls = g_preCalls = 0;
 
@@ -245,6 +331,16 @@ int main(int argc, char** argv) {
     CHECK(LogHas("retry 1"), "failed reset not logged");
     CHECK(devresetguard::ResetFails() == 1, "fail count %llu", (unsigned long long)devresetguard::ResetFails());
 
+    // 5b. GH #224: the reset fails INSIDE the frame call (listener walk before RenderFrameBegin), so the frame-level
+    // check has already passed; RenderFrameBegin of that same frame must take the game's own exits.
+    CHECK(fbDev(renderer) == 1, "same frame after the failed reset: frame-begin ran on the torn device (2526D1)");
+    *reinterpret_cast<uint64_t*>(dev + 0x4278) = 0;
+    CHECK(fbSwap(dev) == 2, "null swapchain: frame-begin read it (4A5335, #216)");
+    setDev(false, true);  // stream recreated, swapchain not, after the failed reset
+    CHECK(fbDev(renderer) == 1, "failed reset + null swapchain: frame-begin not sent to the no-device exit");
+    setDev(false, false);
+    const uint64_t fbHeld = devresetguard::FrameBeginSkipped();
+
     // 6. Frames while torn down: nothing runs on the device; the loop sees "not rendered".
     CHECK(frame(engine) == 0 && g_frameCalls == 0, "torn device: frame ran (would crash at 4A5335 / 2526D1)");
     CHECK(pre(renderer) != 0x55 && g_preCalls == 0, "torn device: pre-frame stream work ran");
@@ -253,8 +349,14 @@ int main(int argc, char** argv) {
     setDev(false, true);  // #216 shape, after the failed reset
     CHECK(frame(engine) == 0 && pre(renderer) != 0x55, "null swapchain after a failed reset: not held");
     CHECK(g_frameCalls == 0 && g_preCalls == 0, "torn device: game code ran");
-    CHECK(devresetguard::FramesSkipped() == 4, "frames held %llu", (unsigned long long)devresetguard::FramesSkipped());
-    CHECK(devresetguard::PreSkipped() == 3, "pre-frame skips %llu", (unsigned long long)devresetguard::PreSkipped());
+    // held frames tick the watcher themselves (it lives inside the held frame call): App + engine + 0, every frame
+    CHECK(g_watcherCalls == 3 && g_watcherArgs[0] == watcher && g_watcherArgs[1] == engine && g_watcherFlag == 0,
+          "held frames: watcher ticks %d (want 3, App/engine/0)", g_watcherCalls);
+    CHECK(devresetguard::HeldWatcherTicks() == 3, "held watcher ticks %llu",
+          (unsigned long long)devresetguard::HeldWatcherTicks());
+    CHECK(fbHeld == 5, "frame-begin holds %llu (want 5)", (unsigned long long)fbHeld);
+    CHECK(devresetguard::FramesSkipped() == 5, "frames held %llu", (unsigned long long)devresetguard::FramesSkipped());
+    CHECK(devresetguard::PreSkipped() == 4, "pre-frame skips %llu", (unsigned long long)devresetguard::PreSkipped());
 
     // 7. Second try fails too (re-armed again), third succeeds: logged, cleared, next frame stock.
     g_clock += 500;
@@ -268,9 +370,13 @@ int main(int argc, char** argv) {
     CHECK(LogHas("succeeded on retry 2") && LogHas("3 frames held"), "recovery not logged");
     CHECK(devresetguard::ResetRecovered() == 1, "recovered count");
     CHECK(frame(engine) == 1 && g_frameCalls == 1, "after recovery: frame not stock");
+    CHECK(fbDev(renderer) == 0 && fbSwap(dev) == 1, "after recovery: frame-begin not stock");
     CHECK(pre(renderer) == 0x55 && g_preCalls == 1, "after recovery: pre-frame not stock");
+    const int ticksBefore = g_watcherCalls;
     setDev(false, true);
     CHECK(frame(engine) == 1, "after recovery: a null swapchain alone is stock again");
+    CHECK(fbDev(renderer) == 0, "after recovery: a null swapchain alone sent frame-begin to the exit");
+    CHECK(g_watcherCalls == ticksBefore, "after recovery: watcher ticked by the guard");
     setDev(true, true);
 
     // 8. Give-up: failures for longer than kGiveUpSec put the frame sites back and stop re-arming.
@@ -288,6 +394,8 @@ int main(int argc, char** argv) {
     CHECK(LogHas("guard removed"), "give-up not logged");
     CHECK(memcmp(img + 0x1A749CB, frameOrig, 5) == 0, "give-up: frame call not restored");
     CHECK(memcmp(img + 0x1A746EE, preOrig, 6) == 0, "give-up: pre-frame call not restored");
+    CHECK(memcmp(img + 0x4A532E, fbSwapOrig, 7) == 0, "give-up: frame-begin swapchain site not restored");
+    CHECK(memcmp(img + 0x4A5461, fbDevOrig, 7) == 0, "give-up: frame-begin device site not restored");
     CHECK(img[0x1350CB0] == 0xE8, "give-up: reset site must stay (we return into it)");
     watcher[0x138] = 1;
     reset(watcher, 0, 0);

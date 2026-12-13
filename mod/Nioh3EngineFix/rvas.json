@@ -1723,12 +1723,30 @@
    ]
   },
   {
+   "rva": "0x4A532E",
+   "kind": "code",
+   "pattern": "48 8B 89 78 42 00 00 48 8B 01 FF 90 08 01 00 00 48 8B E8 48",
+   "offset": 0,
+   "used_in": [
+    "devresetguard.cpp"
+   ]
+  },
+  {
    "rva": "0x4A53D0",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 44 89 BB 68 E5 1E 00",
    "offset": 0,
    "used_in": [
     "frameoverlap.cpp"
+   ]
+  },
+  {
+   "rva": "0x4A5461",
+   "kind": "code",
+   "pattern": "48 8B 6B 70 48 85 ED 0F 84 ?? ?? ??",
+   "offset": 0,
+   "used_in": [
+    "devresetguard.cpp"
    ]
   },
   {
@@ -2243,6 +2261,15 @@
    "offset": 0,
    "used_in": [
     "padmaplock.cpp"
+   ]
+  },
+  {
+   "rva": "0x1350210",
+   "kind": "code",
+   "pattern": "48 89 5C 24 18 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 60 FF FF FF 48 81 EC A0 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 90 00 00 00 8B 05 ?? ??",
+   "offset": 0,
+   "used_in": [
+    "devresetguard.cpp"
    ]
   },
   {

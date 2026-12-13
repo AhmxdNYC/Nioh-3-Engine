@@ -206,7 +206,9 @@ constexpr Def kDefs[] = {
     {0x495F26, kCode, "4C 8D 05 ?? ?? ?? ?? 48 8D 54 24 20 48 8B CF 41 FF 14 C0 48", 0, 0x0, 0, 0, 0, ""},  // replayprof.cpp
     {0x4A2E00, kCode, "E8 ?? ?? ?? ?? 84 C0 75 09 48 8B 5B 38 48 85 DB 75 E7 48 8B", 0, 0x0, 0, 0, 0, ""},  // ossprobe.cpp
     {0x4A4F3B, kCode, "48 8B 97 C8 01 00 00 33 C0 F0 0F B1", 0, 0x0, 0, 0, 0, ""},  // dllmain.cpp
+    {0x4A532E, kCode, "48 8B 89 78 42 00 00 48 8B 01 FF 90 08 01 00 00 48 8B E8 48", 0, 0x0, 0, 0, 0, ""},  // devresetguard.cpp
     {0x4A53D0, kCode, "E8 ?? ?? ?? ?? 44 89 BB 68 E5 1E 00", 0, 0x0, 0, 0, 0, ""},  // frameoverlap.cpp
+    {0x4A5461, kCode, "48 8B 6B 70 48 85 ED 0F 84 ?? ?? ??", 0, 0x0, 0, 0, 0, ""},  // devresetguard.cpp
     {0x4A5768, kCode, "33 C0 39 81 1C 01 00 00 76 0E F7 81 AC 01 00 00", 0, 0x0, 0, 0, 0, ""},  // meshflags.cpp
     {0x4C2FB8, kCode, "FF 83 E0 FE EB E7 48 89 5C 24 08 48 89 6C 24 10 48 89", 6, 0x0, 0, 0, 0, ""},  // ossprobe.cpp
     {0x52B142, kCode, "E8 ?? ?? ?? ?? 45 33 E4 48 8B F0 48 85 C0 0F 85 ?? ?? ?? ??", 0, 0x0, 0, 0, 0, ""},  // asyncslots.cpp
@@ -264,6 +266,7 @@ constexpr Def kDefs[] = {
     {0x1334980, kCode, "83 FA 1E 74 18 83 FA 3C 74 0C 83 FA", 0, 0x0, 0, 0, 0, ""},  // fullrate120.cpp
     {0x134B174, kCode, "48 89 5C 24 10 48 89 74 24 18 55 57 41 56 48 8D AC 24 10 EE", 0, 0x0, 0, 0, 0, ""},  // padmaplock.cpp
     {0x134B304, kCode, "48 89 5C 24 10 48 89 74 24 18 55 57 41 56 48 8D AC 24 20 EE", 0, 0x0, 0, 0, 0, ""},  // padmaplock.cpp
+    {0x1350210, kCode, "48 89 5C 24 18 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 60 FF FF FF 48 81 EC A0 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 90 00 00 00 8B 05 ?? ??", 0, 0x0, 0, 0, 0, ""},  // devresetguard.cpp
     {0x1350A8B, kCode, "C7 87 3C 01 00 00 05 00 00 00 C6 87", 0, 0x0, 0, 0, 0, ""},  // devresetguard.cpp
     {0x1350CB0, kCode, "C6 87 38 01 00 00 00 48 85 D2 74 2B", 0, 0x0, 0, 0, 0, ""},  // devresetguard.cpp
     {0x18CBDAC, kCode, "48 8B C4 48 89 48 08 48 89 50 10 4C 89 40 18 4C 89 48 20 48 83 EC 48 BA 01 00 00 00", 0, 0x0, 0, 0, 0, ""},  // assertguard.cpp

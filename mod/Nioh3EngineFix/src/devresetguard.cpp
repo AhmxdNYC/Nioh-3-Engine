@@ -13,7 +13,10 @@
 extern "C" {
 void drgRs();
 void drgPre();
+void drgRfbSwap();
+void drgRfbDev();
 extern uint64_t drg_skipPre;
+extern uint64_t drg_skipRfb;
 extern uint32_t drg_down;
 }
 
@@ -31,16 +34,22 @@ volatile LONG64 g_skipFrame = 0;
 uint32_t g_streak = 0;         // failed resets in a row (main thread only: the watcher runs there)
 uint32_t g_streakStartMs = 0;
 uint64_t g_streakSkips = 0;    // g_skipFrame when the streak started
+uint8_t* g_watcher = nullptr;  // DisplaySettingsWatcher's object (the App), seen by the reset thunk (GH #224)
+WatcherFn g_watcherFn = nullptr;  // 1350210, ticked by held frames so the retry still runs (GH #224)
+volatile LONG64 g_heldTicks = 0;
 
 struct Site {
     uint8_t len;
     uint8_t orig[7];
     uint8_t* at = nullptr;
 };
-Site g_sites[3] = {
+constexpr int kSites = 5;
+Site g_sites[kSites] = {
     {7, {0xC6, 0x87, 0x38, 0x01, 0x00, 0x00, 0x00}},  // 1350CB0 mov byte [rdi+138h],0
     {5, {0xE8}},                                      // 1A749CB call 3D1F20 (rel32 read at install)
     {6, {0xFF, 0x90, 0x00, 0x01, 0x00, 0x00}},        // 1A746EE call qword [rax+100h]
+    {7, {0x48, 0x8B, 0x89, 0x78, 0x42, 0x00, 0x00}},  // 4A532E mov rcx,[rcx+4278h] (RenderFrameBegin, GH #224)
+    {7, {0x48, 0x8B, 0x6B, 0x70, 0x48, 0x85, 0xED}},  // 4A5461 mov rbp,[rbx+70h]; test rbp,rbp (RenderFrameBegin, GH #224)
 };
 
 uint32_t NowMs() { return g_now ? g_now() : GetTickCount(); }
@@ -100,6 +109,42 @@ bool PreContext(const uint8_t* site) {
     return Match(site - sizeof kPre, kPre, sizeof kPre) && Match(site + 6, kPost, sizeof kPost);
 }
 
+// 4A5322 `mov rcx,[rip+g]; test rcx,rcx; je +2Bh` (to 4A5359) before the site, 4A5335 `mov rax,[rcx]; call [rax+108h]`
+// after it: the thunk's skip lands where the game goes when the global device is null (site + 2Bh).
+// The 6-byte `call [rax+108h]` at 4A5338 may already be WL's `call caveWL; nop` (WL is on by default and is applied
+// before this guard; GH #224 live check #190421 found the guard refused on every default install). caveWL makes the
+// same call through rax with rcx = the swapchain, so the thunk's contract (4A5335 reads [rcx]) is unchanged.
+bool RfbSwapContext(const uint8_t* site) {
+    static const uint8_t kPre[] = {0x48, 0x85, 0xC9, 0x74, 0x2B};
+    static const uint8_t kUse[] = {0x48, 0x8B, 0x01};  // 4A5335 mov rax,[rcx]
+    static const uint8_t kCall[] = {0xFF, 0x90, 0x08, 0x01, 0x00, 0x00};  // 4A5338 call [rax+108h] (stock)
+    static const uint8_t kLoad[] = {0x48, 0x8B, 0x0D};
+    if (!Match(site - sizeof kPre, kPre, sizeof kPre) || !Match(site - 12, kLoad, sizeof kLoad) ||
+        !Match(site + 7, kUse, sizeof kUse))
+        return false;
+    const uint8_t* call = site + 7 + sizeof kUse;
+    if (Match(call, kCall, sizeof kCall)) return true;
+    return Readable(call, 6) && call[0] == 0xE8 && call[5] == 0x90;  // WL's form (Kind::Call, callAt 0, 1-byte pad)
+}
+
+// 4A5468 `je 4A56C4` right after the site: RenderFrameBegin's own "no device" exit (al = r15b, still 0 here).
+// 4A56C4 `mov sil,r15b; mov al,sil` proves the exit returns r15b.
+bool RfbDevContext(const uint8_t* site) {
+    static const uint8_t kJe[] = {0x0F, 0x84};
+    static const uint8_t kExit[] = {0x41, 0x8A, 0xF7, 0x40, 0x8A, 0xC6};
+    if (!Match(site + 7, kJe, sizeof kJe) || !Readable(site + 9, 4)) return false;
+    int32_t rel = 0;
+    memcpy(&rel, site + 9, 4);
+    return Match(site + 13 + rel, kExit, sizeof kExit);
+}
+
+// 1350210 DisplaySettingsWatcher prologue (the reset thunk's caller; held frames tick it, GH #224).
+bool WatcherHead(const uint8_t* fn) {
+    static const uint8_t kHead[] = {0x48, 0x89, 0x5C, 0x24, 0x18, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55,
+                                    0x41, 0x56, 0x41, 0x57, 0x48, 0x8D, 0xAC, 0x24, 0x60, 0xFF, 0xFF, 0xFF};
+    return Match(fn, kHead, sizeof kHead);
+}
+
 // An executable page within rel32 reach of the sites: one `jmp [rip+0]; dq thunk` stub per site.
 uint8_t* StubsNear(uintptr_t s) {
     SYSTEM_INFO si{};
@@ -137,7 +182,7 @@ struct Write {
 // written at once. The frame sites span several instructions, so a plain write could tear one the main thread is
 // running. No heap / CRT / logging while threads are suspended.
 bool FrozenWrite(const Write* w, int n) {
-    constexpr int kMaxWrites = 3;
+    constexpr int kMaxWrites = kSites;
     if (n < 0 || n > kMaxWrites) return false;
     DWORD oldProt[kMaxWrites] = {};
     for (int i = 0; i < n; ++i)
@@ -204,12 +249,22 @@ bool FrozenWrite(const Write* w, int n) {
 }
 
 // Checks every site, then writes the stubs and the calls. Nothing is written unless all three sites match.
-const char* Install(uintptr_t base, FrameFn testFrame) {
-    if (!Grva(kRsClear) || !Grva(kFrameCall) || !Grva(kPreCall) || !Grva(kRsArm)) return "site not found";
+const char* Install(uintptr_t base, FrameFn testFrame, WatcherFn testWatcher) {
+    if (!Grva(kRsClear) || !Grva(kFrameCall) || !Grva(kPreCall) || !Grva(kRsArm) || !Grva(kRfbSwap) || !Grva(kRfbDev) ||
+        !Grva(kWatcher))
+        return "site not found";
     g_sites[0].at = reinterpret_cast<uint8_t*>(base + Grva(kRsClear));
     g_sites[1].at = reinterpret_cast<uint8_t*>(base + Grva(kFrameCall));
     g_sites[2].at = reinterpret_cast<uint8_t*>(base + Grva(kPreCall));
-    if (!Match(g_sites[0].at, g_sites[0].orig, 7) || !Match(g_sites[2].at, g_sites[2].orig, 6)) return "site bytes differ";
+    g_sites[3].at = reinterpret_cast<uint8_t*>(base + Grva(kRfbSwap));
+    g_sites[4].at = reinterpret_cast<uint8_t*>(base + Grva(kRfbDev));
+    if (!Match(g_sites[0].at, g_sites[0].orig, 7) || !Match(g_sites[2].at, g_sites[2].orig, 6) ||
+        !Match(g_sites[3].at, g_sites[3].orig, 7) || !Match(g_sites[4].at, g_sites[4].orig, 7))
+        return "site bytes differ";
+    if (!RfbSwapContext(g_sites[3].at)) return "frame-begin swapchain bytes differ";
+    if (!RfbDevContext(g_sites[4].at)) return "frame-begin device bytes differ";
+    const uint8_t* watcherFn = reinterpret_cast<const uint8_t*>(base + Grva(kWatcher));
+    if (!WatcherHead(watcherFn)) return "watcher bytes differ";
     if (!ArmMatches(reinterpret_cast<const uint8_t*>(base + Grva(kRsArm)))) return "watcher arm bytes differ";
     if (!RsContext(g_sites[0].at)) return "reset call bytes differ";
     const uint8_t* frame = FrameTarget(g_sites[1].at);
@@ -217,12 +272,14 @@ const char* Install(uintptr_t base, FrameFn testFrame) {
     if (!PreContext(g_sites[2].at)) return "pre-frame call bytes differ";
     memcpy(g_sites[1].orig, g_sites[1].at, 5);
     g_frame = testFrame ? testFrame : reinterpret_cast<FrameFn>(const_cast<uint8_t*>(frame));
+    g_watcherFn = testWatcher ? testWatcher : reinterpret_cast<WatcherFn>(const_cast<uint8_t*>(watcherFn));
     uint8_t* page = StubsNear(reinterpret_cast<uintptr_t>(g_sites[1].at));
     if (!page) return "no stub page near the game code";
-    void* const thunks[3] = {reinterpret_cast<void*>(&drgRs), reinterpret_cast<void*>(&DrgFrame),
-                             reinterpret_cast<void*>(&drgPre)};
-    uint8_t calls[3][7];
-    for (int i = 0; i < 3; ++i) {
+    void* const thunks[kSites] = {reinterpret_cast<void*>(&drgRs), reinterpret_cast<void*>(&DrgFrame),
+                                  reinterpret_cast<void*>(&drgPre), reinterpret_cast<void*>(&drgRfbSwap),
+                                  reinterpret_cast<void*>(&drgRfbDev)};
+    uint8_t calls[kSites][7];
+    for (int i = 0; i < kSites; ++i) {
         uint8_t* stub = page + 16 * i;
         static const uint8_t kJmp[] = {0xFF, 0x25, 0x00, 0x00, 0x00, 0x00};
         memcpy(stub, kJmp, sizeof kJmp);
@@ -235,7 +292,7 @@ const char* Install(uintptr_t base, FrameFn testFrame) {
         }
         calls[i][0] = 0xE8;
         memcpy(&calls[i][1], &rel, 4);
-        for (int k = 5; k < g_sites[i].len; ++k) calls[i][k] = 0x90;  // only the pre-frame site's return lands here
+        for (int k = 5; k < g_sites[i].len; ++k) calls[i][k] = 0x90;  // the pre-frame / frame-begin returns land here
     }
     DWORD old = 0;
     if (!VirtualProtect(page, 0x1000, PAGE_EXECUTE_READ, &old)) {
@@ -243,21 +300,25 @@ const char* Install(uintptr_t base, FrameFn testFrame) {
         return "stub page not executable";
     }
     FlushInstructionCache(GetCurrentProcess(), page, 0x1000);
-    // All three in one frozen write: a retry is never armed without the torn-down frame handling.
-    const Write w[3] = {{g_sites[0].at, calls[0], g_sites[0].len},
-                        {g_sites[1].at, calls[1], g_sites[1].len},
-                        {g_sites[2].at, calls[2], g_sites[2].len}};
-    if (!FrozenWrite(w, 3)) return "site not writable (a thread stayed inside it)";
+    // All in one frozen write: a retry is never armed without the torn-down frame handling.
+    Write w[kSites];
+    for (int i = 0; i < kSites; ++i) w[i] = {g_sites[i].at, calls[i], g_sites[i].len};
+    if (!FrozenWrite(w, kSites)) return "site not writable (a thread stayed inside it)";
     return nullptr;
 }
 
-// Puts the two frame sites back (called on the main thread from the watcher, a sibling of the frame loop, so no frame
-// site is on its stack). The reset site stays: we are running from it (its return address is inside the original 7 bytes); after give-up its
-// thunk does exactly the original store and DrgResetResult returns at once.
+// Puts the frame sites back (called on the game thread from the watcher). The watcher runs inside the frame call
+// (3D1F20 -> 3254E38 -> 12399D0 -> 1350210, GH #224) or from a held frame's DrgFrame: the frame call's return address
+// 1A749D0 is the byte after the 5 restored ones, so returning there is the original code. RenderFrameBegin is not on the
+// stack yet (it comes later in 3D1F20). The reset site stays: we are running from it (its return address is inside the
+// original 7 bytes); after give-up its thunk does exactly the original store and DrgResetResult returns at once.
 void Restore() {
-    if (!g_sites[1].at || !g_sites[2].at) return;
-    const Write w[2] = {{g_sites[1].at, g_sites[1].orig, g_sites[1].len}, {g_sites[2].at, g_sites[2].orig, g_sites[2].len}};
-    FrozenWrite(w, 2);
+    Write w[kSites - 1];
+    for (int i = 1; i < kSites; ++i) {
+        if (!g_sites[i].at) return;
+        w[i - 1] = {g_sites[i].at, g_sites[i].orig, g_sites[i].len};
+    }
+    FrozenWrite(w, kSites - 1);
 }
 
 }  // namespace
@@ -268,11 +329,13 @@ uint64_t ResetFails() { return static_cast<uint64_t>(g_fails); }
 uint64_t ResetRecovered() { return static_cast<uint64_t>(g_recovered); }
 uint64_t FramesSkipped() { return static_cast<uint64_t>(g_skipFrame); }
 uint64_t PreSkipped() { return drg_skipPre; }
+uint64_t FrameBeginSkipped() { return drg_skipRfb; }
+uint64_t HeldWatcherTicks() { return static_cast<uint64_t>(g_heldTicks); }
 void SetClockForTest(uint32_t (*nowMs)()) { g_now = nowMs; }
 
-bool InstallForTest(uintptr_t base, void (*log)(const char*, ...), FrameFn frameFn) {
+bool InstallForTest(uintptr_t base, void (*log)(const char*, ...), FrameFn frameFn, WatcherFn watcherFn) {
     g_log = log;
-    const char* why = Install(base, frameFn);
+    const char* why = Install(base, frameFn, watcherFn);
     if (why && g_log) g_log("DEVRESETGUARD: test install refused (%s)", why);
     g_on = !why;
     return g_on;
@@ -287,7 +350,7 @@ void Start(const StartInfo& info) {
               "Generation change can still crash the game (+2526D1 / +4A5335)");
         return;
     }
-    const char* why = Install(info.base, nullptr);
+    const char* why = Install(info.base, nullptr, nullptr);
     if (why) {
         g_log("DEVRESETGUARD: not installed (%s - another patch or build)", why);
         PSkip_Off("EngineFix", "DEVRESETGUARD", "DeviceResetGuard");  // #163749
@@ -311,26 +374,37 @@ static bool Torn(void* engine) {
     const uint8_t* dev = *reinterpret_cast<uint8_t* const*>(renderer + 0x70);
     if (!dev) return false;  // no device at all: the game's own checks (RenderFrameBegin 4A5468)
     if (*reinterpret_cast<const uint64_t*>(dev + 0x3C30) == 0) return true;
+    if (*reinterpret_cast<const uint64_t*>(dev + 0x3C40) == 0) return true;  // stream cursor (2526C8 writes through it)
     return drg_down && *reinterpret_cast<const uint64_t*>(dev + 0x4278) == 0;
 }
 
 extern "C" uint8_t DrgFrame(void* engine, uint64_t a2, uint64_t a3, uint64_t a4) {
     if (Torn(engine)) {
         InterlockedIncrement64(&g_skipFrame);
+        // GH #224: the display watcher is ticked from INSIDE the frame call (3D1F20 -> 3254E38 listener walk ->
+        // 12399D0 -> 1350210), so a held frame would also hold the retry the guard armed and the game would wait
+        // forever. Tick the watcher here instead, as its listener call does (App, engine, 0); its countdown then
+        // runs the game's own teardown + recreate again. Only after a failed reset the guard saw (drg_down).
+        if (drg_down && g_watcher && g_watcherFn && !g_gaveUp) {
+            InterlockedIncrement64(&g_heldTicks);
+            g_watcherFn(g_watcher, engine, 0);
+        }
         return 0;  // what the frame returns when it could not render: the loop skips frame end + Present
     }
     return g_frame(engine, a2, a3, a4);
 }
 
 extern "C" void DrgResetResult(uint8_t* watcher, uint32_t ok, uint32_t force) {
+    g_watcher = watcher;
     if (ok) {
         if (g_streak) {
             const LONG64 n = InterlockedIncrement64(&g_recovered);
             if (g_log)
                 g_log("DEVRESETGUARD: display reset succeeded on retry %u after %u ms (%llu frames held); recovered "
-                      "%lld time(s) this session",
+                      "%lld time(s) this session (frame-begin holds %llu, watcher ticks from held frames %lld)",
                       g_streak, NowMs() - g_streakStartMs,
-                      static_cast<unsigned long long>(g_skipFrame - g_streakSkips), n);
+                      static_cast<unsigned long long>(g_skipFrame - g_streakSkips), n,
+                      static_cast<unsigned long long>(drg_skipRfb), static_cast<long long>(g_heldTicks));
         }
         g_streak = 0;
         drg_down = 0;
