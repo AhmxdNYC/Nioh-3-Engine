@@ -307,8 +307,6 @@ void caveDs();
 void caveCP();
 void caveSPF();
 extern uint32_t cp_enable, spf_enable;
-void cp_guard_beg();  // caves.asm: look-ahead loads of caveCP (PfCaveVeh)
-void cp_guard_end();  // = cpDone, the resume point
 // SPR: runtime PSO create / upload-heap fallback timing (measurement only)
 void caveSprG();
 void caveSprU();
@@ -487,22 +485,6 @@ constexpr uint32_t kRvaGfxGlobal = 0x45BA588;   // GfxDevice/KtglContext* g (FPC
 constexpr uint32_t kRvaPadMgr = 0x45BA1E0;      // pad manager pointer (X1: +69850h + i*14h connected bytes)
 
 // ---- logging ---------------------------------------------------------------------------------------------------
-// #188697: CP's look-ahead entries may be freed/unmapped before the game's loop reaches them. A faulting read inside
-// caveCP's look-ahead block resumes at cpDone (prefetch skipped, the stock loop runs unchanged); anything else passes on.
-static volatile LONG g_pfCaveHits = 0;
-static LONG CALLBACK PfCaveVeh(EXCEPTION_POINTERS* ep) {
-    const EXCEPTION_RECORD* er = ep->ExceptionRecord;
-    if (er->ExceptionCode != EXCEPTION_ACCESS_VIOLATION || er->NumberParameters < 2 || er->ExceptionInformation[0] != 0)
-        return EXCEPTION_CONTINUE_SEARCH;  // reads only
-    CONTEXT* c = ep->ContextRecord;
-    if (c->Rip < (DWORD64)(uintptr_t)&cp_guard_beg || c->Rip >= (DWORD64)(uintptr_t)&cp_guard_end)
-        return EXCEPTION_CONTINUE_SEARCH;
-    c->Rip = (DWORD64)(uintptr_t)&cp_guard_end;
-    InterlockedIncrement(&g_pfCaveHits);
-    return EXCEPTION_CONTINUE_EXECUTION;
-}
-long PfCaveHits() { return g_pfCaveHits; }
-
 void Log(const char* fmt, ...) {
     char buf[1024];
     va_list ap;
@@ -3180,13 +3162,6 @@ DWORD WINAPI Worker(LPVOID) {
         dl_resume = (uint64_t)(uintptr_t)(g_base + Grva(0xD8400));
         dl_enable = cfg.dl == 1 ? 1u : 0u;
         dl_count = cfg.cpuStats ? 1u : 0u;
-        static PVOID s_pfVeh = nullptr;
-        if (!s_pfVeh) s_pfVeh = AddVectoredExceptionHandler(1, &PfCaveVeh);
-        if (!s_pfVeh) {
-            Log("CP: look-ahead fault guard not installed (AddVectoredExceptionHandler failed) - CP stays off");
-            PSkip_Off("EngineFix", "CP/DL", cfg.cp ? "CP" : "DL");
-            return false;
-        }
         return true;
     });
     static bool s_dlDone = false, s_mqDone = false, s_ptDone = false, s_cpuStats = false;

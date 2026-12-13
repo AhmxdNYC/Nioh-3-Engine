@@ -1541,81 +1541,30 @@ pfdata ENDS
 
 .code
 ; CP: CollisionObjectUpdate loop-head prefetch. Site D8180 `mov rcx,[r10+150h]` -> jmp; nop2.
-; r10 = mgr, r13 = i (stride 5). Writes rax/rcx/flags (dead at D8180); rdx/r8 saved. No stores.
-; The look-ahead entries (i+5/10/15) are not reached by the game yet and may be freed or unmapped before it does: every load
-; between cp_guard_beg and cp_guard_end is covered by PfCaveVeh (dllmain.cpp, #188697), which resumes a faulting read at
-; cpDone (rsp still holds the two pushes, cpDone pops them) so the game's loop runs on unchanged.
-PUBLIC cp_guard_beg, cp_guard_end
+; r10 = mgr, r13 = i (stride 5). Writes rax/rcx/flags (dead at D8180); rdx saved. No stores.
+; #188697: prefetch-only. The cave reads only the game's own entry array inside its live range [[r10+150h], [r10+158h])
+; and prefetches the look-ahead object's lines; it never loads through a look-ahead object (those may be freed or unmapped
+; before the game's loop reaches them: the SPF twin of this cave crashed Main PC 12-12 6:50 pm). The old i+5 / i+10
+; blocks chased pointers inside the object (+88h/+90h/+C8h and the +88h array); without those loads they would only
+; re-prefetch lines the i+15 block already fetched three iterations earlier, so they are gone.
 caveCP PROC
     cmp     dword ptr [cp_enable], 0
     je      cpStock
     push    rdx
-    push    r8
-cp_guard_beg::
     mov     rcx, qword ptr [r10+150h]
     mov     rax, qword ptr [r10+158h]
     sub     rax, rcx
     sar     rax, 3
     lea     rdx, [r13+15]
     cmp     rdx, rax
-    jae     cpB
-    mov     rdx, qword ptr [rcx+rdx*8]
-    test    rdx, rdx
-    je      cpB
-    prefetcht0 byte ptr [rdx+8]
-    prefetcht0 byte ptr [rdx+88h]
-    prefetcht0 byte ptr [rdx+0C8h]
-cpB:
-    lea     rdx, [r13+10]
-    cmp     rdx, rax
-    jae     cpC
-    mov     rdx, qword ptr [rcx+rdx*8]
-    test    rdx, rdx
-    je      cpC
-    cmp     byte ptr [rdx+0A5h], 0
-    je      cpC
-    mov     r8, qword ptr [rdx+88h]
-    prefetcht0 byte ptr [r8]
-    mov     r8, qword ptr [rdx+0C8h]
-    prefetcht0 byte ptr [r8]
-    mov     r8, qword ptr [rdx+90h]
-    prefetcht0 byte ptr [r8]
-cpC:
-    lea     rdx, [r13+5]
-    cmp     rdx, rax
     jae     cpDone
     mov     rdx, qword ptr [rcx+rdx*8]
     test    rdx, rdx
     je      cpDone
-    cmp     byte ptr [rdx+0A5h], 0
-    je      cpDone
-    mov     r8, qword ptr [rdx+0C8h]
-    test    r8, r8
-    je      cpDone
-    mov     eax, dword ptr [r8]
-    mov     r8, qword ptr [rdx+88h]
-    test    r8, r8
-    je      cpDone
-    cmp     eax, 4
-    jbe     cpK
-    mov     eax, 4
-cpK:
-    test    eax, eax
-    je      cpDone
-cpLoop:
-    mov     rdx, qword ptr [r8]
-    test    rdx, rdx
-    je      cpNext
-    prefetcht0 byte ptr [rdx+62h]
+    prefetcht0 byte ptr [rdx+8]
     prefetcht0 byte ptr [rdx+88h]
-    prefetcht0 byte ptr [rdx+0B8h]
-cpNext:
-    add     r8, 8
-    dec     eax
-    jne     cpLoop
+    prefetcht0 byte ptr [rdx+0C8h]
 cpDone:
-cp_guard_end::
-    pop     r8
     pop     rdx
 cpStock:
     mov     rcx, qword ptr [r10+150h]
