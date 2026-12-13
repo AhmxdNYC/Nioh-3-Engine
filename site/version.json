@@ -1,5 +1,5 @@
 {
-  "version": "1.9.1",
+  "version": "1.9.2",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "The enemy AI log (report #256) now stops at 20 MB per game session and is written in the background, so it cannot slow the game or fill the disk."
+  "notes": "The LW loading-wait CPU saver is now on for every PC, not only 4-core PCs: less loader CPU and better 1% lows at the same picture."
 }
