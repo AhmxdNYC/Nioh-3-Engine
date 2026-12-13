@@ -823,6 +823,38 @@ float FadeAlphaAt(int64_t now) {  // 0..255
     return f.from + (f.to - f.from) * (float)k;
 }
 
+// #189943 InputHistCache: the input history panel is ~thousands of 1 px AA quads, rebuilt every frame. Its quads depend only on
+// the Layout key (inputhist_draw.h), so while the key is unchanged the last frame's quads are copied instead of re-rasterized.
+// Same quads, same order, same group; the cap (g_cap) is honoured exactly as AddQuad would. [Perf] InputHistCache = 0: always rebuild.
+struct IhCache {
+    uint64_t key = 0;
+    bool valid = false;
+    float ts = 0;
+    int n = 0;
+    Inst q[kMaxInst];
+};
+IhCache g_ihCache;
+std::atomic<uint64_t> g_ihHits{0}, g_ihMisses{0};
+float InputHistEmit(const inputhist_draw::Layout& L, int skin) {
+    IhCache& c = g_ihCache;
+    if (inputhist::g_cache && c.valid && c.key == L.key) {
+        const int room = g_cap - g_n, k = c.n < room ? c.n : (room > 0 ? room : 0);
+        std::memcpy(&g_inst[g_n], c.q, (size_t)k * sizeof(Inst));
+        g_n += k;
+        g_ihHits.fetch_add(1, std::memory_order_relaxed);
+        return c.ts;
+    }
+    const int before = g_n;
+    const float ts = inputhist_draw::Emit(L, skin);
+    c.n = g_n - before;
+    std::memcpy(c.q, &g_inst[before], (size_t)c.n * sizeof(Inst));
+    c.ts = ts;
+    c.key = L.key;
+    c.valid = g_n < g_cap;  // a capped (truncated) build is not cached: the next frame may have more room
+    g_ihMisses.fetch_add(1, std::memory_order_relaxed);
+    return ts;
+}
+
 void BuildOverlay(UINT W, UINT H, int64_t now) {
     g_n = 0;
     g_cap = kMaxInst - kMenuReserve;
@@ -1005,7 +1037,9 @@ void BuildOverlay(UINT W, UINT H, int64_t now) {
                     iy += padviz::SkinFor(skin).canvasH * padviz::Scale(H, skin) + 8.0f * k1080;
             }
             const int before = g_n;
-            const float ts = inputhist_draw::Draw(W, H, ix, iy, rightSide, nowMs, skin);
+            inputhist_draw::Layout L;
+            inputhist_draw::Prepare(L, W, H, ix, iy, rightSide, nowMs, skin);
+            const float ts = InputHistEmit(L, skin);
             if (ts > 0) {
                 g_padScale = ts;
                 g_padSkin = skin;
@@ -2918,6 +2952,11 @@ void Start(const StartupInfo& si) {
     else OLOG("CreateThread failed (%lu)", GetLastError());
 }
 
+// #189943 InputHistCache counters (frames the input history panel was replayed / rebuilt)
+void InputHistCacheStats(uint64_t* hits, uint64_t* misses) {
+    *hits = g_ihHits.load(std::memory_order_relaxed);
+    *misses = g_ihMisses.load(std::memory_order_relaxed);
+}
 }  // namespace osd
 
 // C API for Nioh3Training (GetProcAddress on Nioh3EngineFix.asi). Works only while the overlay hook is installed (FpsCounter / popup / menu on).

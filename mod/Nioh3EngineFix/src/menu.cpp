@@ -5152,6 +5152,7 @@ void Configure(const Host& h) {
     GetPrivateProfileStringW(L"Menu", L"ControllerDisplayPressColor", L"White", b, 96, f);
     { char nb[96]; WideCharToMultiByte(CP_UTF8, 0, b, -1, nb, sizeof(nb), nullptr, nullptr); padviz::g_pressRGB = padviz::PressColor(nb); }
     inputhist::g_on = GetPrivateProfileIntW(L"Menu", L"InputDisplay", 0, f) ? 1 : 0;
+    inputhist::g_cache = GetPrivateProfileIntW(L"Perf", L"InputHistCache", 1, f) ? 1 : 0;  // #189943
     paddebug::g_on = GetPrivateProfileIntW(L"Menu", L"PadDebug", 0, f) ? 1 : 0;  // #97485 read-only pad debug row (Input display page)
     hudhide::g_want = GetPrivateProfileIntW(L"Menu", L"HideGameHud", 0, f) ? 1 : 0;
     for (int i = 0; i < hudhide::kElemN; ++i) {  // #44877 per-element HUD hide

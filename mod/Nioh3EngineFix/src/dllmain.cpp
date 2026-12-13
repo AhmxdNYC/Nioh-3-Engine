@@ -52,6 +52,7 @@
 #include "uimirror.h"
 #include "mlprobe.h"
 #include "dsubcount.h"
+#include "fgpace.h"  // #189943 FgSpinTrim
 #include "fewcores.h"  // #185936 few-cores gate for AX/PD (+AW); LW2 ungated #189733
 #include "padlat.h"
 #include "tour.h"
@@ -385,6 +386,12 @@ int64_t g_fgThreshTicks = 0;  // sleep only when more than margin+min remain
 int64_t g_fgMarginTicks = 0;  // the last margin is the original QPC spin
 int64_t g_qpcFreq = 0;
 volatile LONG g_fgCount = 0;
+// #189943 FgSpinTrim (fgpace.h): adaptive F1 spin margin; presenter thread only (fgWait has one caller thread)
+bool g_fgTrimOn = false;
+fgpace::Trim g_fgTrim;
+int64_t g_fgMinTicks = 0;              // L1_MinSleepUs in ticks (threshold = current margin + this)
+volatile LONG64 g_fgSpinTicks = 0;     // QPC ticks spun after the timer wake (or whole waits too short to sleep)
+volatile LONG64 g_fgPaceWaits = 0;     // fgWait calls with time left
 // W6 (present wait, experimental) runtime state
 using WaitOnAddress_t = BOOL(WINAPI*)(volatile VOID*, PVOID, SIZE_T, DWORD);
 WaitOnAddress_t g_waitOnAddress = nullptr;
@@ -616,6 +623,7 @@ static int g_hvState = 0;  // HV log (#165609): 0 = HV=0 in the ini, 1 = install
 
 struct Config {
     int mw = 0, rd = 0;
+    int fgTrim = 1, fgTrimFloorUs = 200, fgTrimGuardUs = 150;  // #189943 [Perf] FgSpinTrim (fgpace.h), next launch, default 1
     int aw = 0;  // #751 KIDS worker-task waits (0 stock, 1 wait/wake, 2 = 1 + kick once per round)
     int ax = 0;  // #185491 AW extras SRJ + MWC (needs AW installed)
     int pd = 0;  // #185491 present-queue drain spin backoff
@@ -922,6 +930,9 @@ Config LoadConfig() {
     c.fc = std::clamp(I(L"Patches", L"FewCoresOnly", 1), 0, 2);  // #185936; default 1 (gated waits only on few cores)
     c.fcMaxCpus = std::clamp(I(L"Tuning", L"FewCores_MaxCpus", 4), 1, 64);
     c.hv = I(L"Patches", L"HV", c.hv) ? 1 : 0;
+    c.fgTrim = I(L"Perf", L"FgSpinTrim", c.fgTrim) ? 1 : 0;      // #189943 startup-only
+    c.fgTrimFloorUs = std::clamp(I(L"Tuning", L"FgSpinTrim_FloorUs", c.fgTrimFloorUs), 50, 2000);
+    c.fgTrimGuardUs = std::clamp(I(L"Tuning", L"FgSpinTrim_GuardUs", c.fgTrimGuardUs), 50, 2000);
     c.fwp = I(L"Patches", L"FWP", 0);  // explicit opt-in, never Auto
     c.fwpSpinUs = std::clamp(I(L"Patches", L"FWP_SpinUs", 200), 0, 2000);
     c.fwpSleepUs = std::clamp(I(L"Patches", L"FWP_SleepUs", 100), 20, 1000);
@@ -2572,7 +2583,13 @@ DWORD WINAPI Worker(LPVOID) {
             } else {
                 g_fgMarginTicks = (int64_t)cfg.l1MarginUs * g_qpcFreq / 1000000;
                 g_fgThreshTicks = (int64_t)(cfg.l1MarginUs + cfg.l1MinUs) * g_qpcFreq / 1000000;
+                g_fgMinTicks = (int64_t)cfg.l1MinUs * g_qpcFreq / 1000000;
+                g_fgTrim.Init(g_fgMarginTicks, (int64_t)cfg.fgTrimFloorUs * g_qpcFreq / 1000000,
+                              (int64_t)cfg.fgTrimGuardUs * g_qpcFreq / 1000000);
+                g_fgTrimOn = cfg.fgTrim != 0;
                 g_fgEnable = cfg.fg ? 1 : 0;
+                Log("FgSpinTrim: %s (F1 spin margin adapts to the timer's measured lateness, floor %d us, guard %d us, ceiling %d us)",
+                    g_fgTrimOn ? "ON" : "off (fixed margin)", cfg.fgTrimFloorUs, cfg.fgTrimGuardUs, cfg.l1MarginUs);
             }
         }
         f1State = run("F1", v, ok) ? osd::State::On : osd::State::Failed;
@@ -3622,6 +3639,25 @@ DWORD WINAPI Worker(LPVOID) {
                 }
                 if (s_wsDone && ws_enable && sec % 30 == 0) WakeStatsLog();
                 if (s_sprDone && sec % 30 == 0) SprLog();
+                if (sec % 30 == 0) {  // #189943 InputHistCache (only counts while the input display is on)
+                    static uint64_t pH = 0, pM = 0;
+                    uint64_t h = 0, m = 0;
+                    osd::InputHistCacheStats(&h, &m);
+                    if (h + m != pH + pM)
+                        Log("stats IHC: per 30 s input history panel replayed %llu, rebuilt %llu (%.0f%% replayed)", (unsigned long long)(h - pH),
+                            (unsigned long long)(m - pM), 100.0 * (double)(h - pH) / (double)(h - pH + m - pM));
+                    pH = h; pM = m;
+                }
+                if (g_fgTimer && sec % 30 == 0) {  // #189943 F1 pacing spin (FSR frame generation only)
+                    static int64_t pS = 0, pW = 0;
+                    const int64_t sp = g_fgSpinTicks, pw = g_fgPaceWaits;
+                    if (pw != pW)
+                        Log("stats F1: per 30 s pacing waits %lld, spun %.1f ms/s (%.3f core), margin %.0f us (trim %s; raises %llu lowers %llu overshoots %llu)",
+                            (long long)(pw - pW), (double)(sp - pS) * 1e3 / (double)g_qpcFreq / 30.0, (double)(sp - pS) / (double)g_qpcFreq / 30.0,
+                            (double)(g_fgTrimOn ? g_fgTrim.margin : g_fgMarginTicks) * 1e6 / (double)g_qpcFreq, g_fgTrimOn ? "ON" : "off",
+                            (unsigned long long)g_fgTrim.raises, (unsigned long long)g_fgTrim.lowers, (unsigned long long)g_fgTrim.overshoots);
+                    pS = sp; pW = pw;
+                }
                 if (sec % 30 == 0 && (s_mqDone || s_ptDone || s_dlDone)) {
                     static uint64_t pMq = 0, pDl = 0;
                     static uint32_t pCl = 0, pSv = 0;
@@ -4581,8 +4617,13 @@ extern "C" int L1Wait(uint64_t now, uint64_t last, uint64_t ticksPerFrame, uint6
 extern "C" void fgWait(int64_t target) {
     LARGE_INTEGER now;
     QueryPerformanceCounter(&now);
-    if (g_fgEnable && target - now.QuadPart > g_fgThreshTicks && target - now.QuadPart < g_qpcFreq) {
-        const int64_t sleepTicks = target - now.QuadPart - g_fgMarginTicks;
+    if (now.QuadPart >= target) return;  // stock loop: one QPC read, no wait
+    const bool trim = g_fgTrimOn;
+    const int64_t margin = trim ? g_fgTrim.margin : g_fgMarginTicks;
+    const int64_t thresh = trim ? margin + g_fgMinTicks : g_fgThreshTicks;
+    int64_t spinFrom = now.QuadPart;
+    if (g_fgEnable && target - now.QuadPart > thresh && target - now.QuadPart < g_qpcFreq) {
+        const int64_t sleepTicks = target - now.QuadPart - margin;
         LARGE_INTEGER due;
         due.QuadPart = -(sleepTicks * 10000000 / g_qpcFreq);  // relative, 100 ns units (sleepTicks < ~1 s here)
         if (SetWaitableTimer(g_fgTimer, &due, 0, nullptr, nullptr, FALSE)) {
@@ -4590,12 +4631,18 @@ extern "C" void fgWait(int64_t target) {
             WaitForSingleObject(g_fgTimer, 100);
             if (ht0) hitchlog::NoteWait(hitchlog::kF1, ht0, hitchlog::Now());
             InterlockedIncrement(&g_fgCount);
+            LARGE_INTEGER w;
+            QueryPerformanceCounter(&w);
+            spinFrom = w.QuadPart;
+            if (trim) g_fgTrim.Note(w.QuadPart - (now.QuadPart + sleepTicks), w.QuadPart >= target);
         } else {
             g_fgEnable = 0;  // timer unusable: plain spin from now on
         }
     }
     do QueryPerformanceCounter(&now);
     while (now.QuadPart < target);
+    g_fgSpinTicks += now.QuadPart > spinFrom ? now.QuadPart - spinFrom : 0;  // presenter thread only
+    ++g_fgPaceWaits;
 }
 
 // ---- W6: replaces the Sleep(0) of 7D9E90 `while ([ctx+7728h]) Sleep(0)` (the main thread waiting for the Present

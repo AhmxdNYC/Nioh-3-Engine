@@ -93,6 +93,12 @@ build\fgvo_test.exe || exit /b 1
 rem FgUiWait (#170894): Present CompositionFence wait value + vtable slot 15 call
 cl /nologo /EHsc /std:c++17 /W4 /Febuild\fguiwait_test.exe /Fobuild\ptsh\ tests\fguiwait_test.cpp || exit /b 1
 build\fguiwait_test.exe || exit /b 1
+rem FgSpinTrim (#189943): F1 frame-generation pacing margin controller
+cl /nologo /EHsc /std:c++17 /W4 /Febuild\fgpace_test.exe /Fobuild\ptsh\ tests\fgpace_test.cpp || exit /b 1
+build\fgpace_test.exe || exit /b 1
+rem InputHistCache (#189943): input history panel quads replayed only while the Layout key is unchanged
+cl /nologo /EHsc /std:c++17 /W4 /Isrc /Febuild\inputhist_cache_test.exe /Fobuild\ptsh\ tests\inputhist_cache_test.cpp || exit /b 1
+build\inputhist_cache_test.exe || exit /b 1
 rem GridProbe/GridFast hook choice (#160086): GridFast = 1 hooks 0x4A2E00 without GridProbe.
 cl /nologo /EHsc /std:c++17 /W4 /Febuild\gridplan_test.exe /Fobuild\ptsh\ tests\gridplan_test.cpp || exit /b 1
 build\gridplan_test.exe || exit /b 1

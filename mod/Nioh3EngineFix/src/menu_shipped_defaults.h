@@ -418,6 +418,8 @@ inline constexpr Entry kEntries[] = {
     {"Perf", "VrsKeepCharacters", "1"},
     {"Perf", "VrsGBufferMotion1x1", "0"},
     {"Perf", "VrsWideExclude", "0"},
+    {"Perf", "FgSpinTrim", "1"},
+    {"Perf", "InputHistCache", "1"},
     {"Perf", "CharHelpWait", "0"},
     {"Perf", "CharHelpWaitUs", "400"},
     {"Shaders", "FileSwap", "1"},
