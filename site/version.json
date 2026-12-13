@@ -1,5 +1,5 @@
 {
   "version": "1.9.0",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "The Boss Ki fix setting is renamed 'Boss Ki + enemy attack fix (120 fps cap)': turn it on if enemies back off without attacking at the 120 fps cap (report #219). Off by default."
+  "notes": "TG (experimental) is switched off once for everyone (report #256); a crash from the SPF CPU saver is fixed; enemy AI decisions are now logged for bug reports (report #256); 'Boss Ki fix' renamed 'Boss Ki + enemy attack fix (120 fps cap)' (report #219)."
 }
