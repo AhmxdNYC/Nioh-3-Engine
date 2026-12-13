@@ -84,10 +84,8 @@ inline std::string MigrateTGOff(const wchar_t* ini) {
     const int tg = (int)GetPrivateProfileIntW(L"Patches", L"TG", 0, ini);
     if (tg != 0) {
         char b[160];
-        if (WritePrivateProfileStringW(L"Patches", L"TG", L"0", ini)) snprintf(b, sizeof(b), "ini migrate: TG %d->0 (GH #256, human #188739)
-", tg);
-        else snprintf(b, sizeof(b), "ini migrate: TG %d->0 FAILED (ini not writable, error %lu)
-", tg, GetLastError());
+        if (WritePrivateProfileStringW(L"Patches", L"TG", L"0", ini)) snprintf(b, sizeof(b), "ini migrate: TG %d->0 (GH #256, human #188739)\n", tg);
+        else snprintf(b, sizeof(b), "ini migrate: TG %d->0 FAILED (ini not writable, error %lu)\n", tg, GetLastError());
         note = b;
     }
     WritePrivateProfileStringW(L"Patches", L"TGDefaultV", L"1", ini);

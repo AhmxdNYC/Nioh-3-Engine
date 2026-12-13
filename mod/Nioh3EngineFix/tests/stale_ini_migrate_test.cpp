@@ -138,8 +138,7 @@ int main(int argc, char** argv) {
     CHECK(WritePrivateProfileStringW(L"Patches", L"AW", L"1", tgi.c_str()));
     const std::string tgNote = patchdef::MigrateTGOff(tgi.c_str());
     printf("TG migrate: %s", tgNote.c_str());
-    CHECK(tgNote == "ini migrate: TG 1->0 (GH #256, human #188739)
-");
+    CHECK(tgNote == "ini migrate: TG 1->0 (GH #256, human #188739)\n");
     CHECK(Raw(L"TG", tgi) == 0 && Raw(L"TGDefaultV", tgi) == 1);
     CHECK(Raw(L"AW", tgi) == 1);                                   // other keys untouched
     CHECK(WritePrivateProfileStringW(L"Patches", L"TG", L"1", tgi.c_str()));  // user turns it back on
