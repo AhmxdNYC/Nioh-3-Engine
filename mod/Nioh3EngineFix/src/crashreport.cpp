@@ -326,6 +326,7 @@ const char* ExcName(DWORD c) {
 // Specs port the Boss Rematch specs.txt (pc/report-specs 96611268): no user/computer name, paths, serials or network ids.
 wchar_t g_iniPath[MAX_PATH * 2];
 size_t (*g_perfText)(char*, size_t, bool) = nullptr;  // #97638 perfsnap::Text
+size_t (*g_hbText)(char*, size_t, bool) = nullptr;    // #192866 heartbeat::Text
 char g_redact[3][260];             // USERNAME / COMPUTERNAME / USERPROFILE (UTF-8), replaced by <redacted> in copied settings
 char g_specs[4096];
 volatile LONG g_specsReady = 0;
@@ -580,9 +581,12 @@ void WriteReport(const char* reason, const EXCEPTION_RECORD* er, const CONTEXT* 
     o.P("exe base:  0x%llx, known build (v2.02): %s\r\n", (unsigned long long)g_base, g_known ? "yes" : "NO");
     o.P("\r\n-- mod build --\r\n%s", g_shaText[0] ? g_shaText : "  (no sha available)\r\n");
     {
-        char dr[512];  // #96825: why the GPU was removed (the game's own 0xE0000001 box only repeats 0x887A0005)
+        // #96825: why the GPU was removed (the game's own 0xE0000001 box only repeats 0x887A0005); #192866 DRED page fault /
+        // breadcrumb detail can pass 1 KB, so it is written with W (P truncates at 1 KB)
+        static char dr[2048];
         devremoved::Describe(dr, sizeof dr);
-        o.P("\r\n-- gpu device --\r\n  %s", dr);
+        o.P("\r\n-- gpu device --\r\n  ");
+        o.W(dr, strlen(dr));
     }
     if (g_perfText) {  // #97638: fps / 1 % low / CPU-GPU bound / hardware / settings; a crash reads cached data only
         static char perf[32768];  // #98471: up to 64 freeze lines (~330 chars each) in a player report
@@ -719,6 +723,21 @@ void WriteReport(const char* reason, const EXCEPTION_RECORD* er, const CONTEXT* 
             uintptr_t fo = 0;
             ModuleOf((void*)g.frames[i], &fo, fm, sizeof(fm));
             o.P("#%02d 0x%016llx %s+0x%llx\r\n", i, g.frames[i], fm, (unsigned long long)fo);
+        }
+    }
+
+    if (g_hbText) {  // #192866 freeze heartbeat: 1 line/s (CPU, busiest threads, memory, last frame); static data only
+        static char hb[24 * 1024];
+        size_t n = g_hbText(hb, sizeof hb, false);
+        o.P("\r\n-- heartbeat (1 line/s, oldest first; Nioh3EngineFix-heartbeat.txt) --\r\n");
+        if (n) o.W(hb, n);
+        else o.P("  (no lines yet)\r\n");
+        if (snapshot) {  // menu Report after a hang / hard reset: the last lines the previous session wrote (GH #272)
+            n = g_hbText(hb, sizeof hb, true);
+            if (n) {
+                o.P("\r\n-- previous session heartbeat (its last lines; Nioh3EngineFix-heartbeat-prev.txt) --\r\n");
+                o.W(hb, n);
+            }
         }
     }
 
@@ -1108,7 +1127,7 @@ void Start(const StartInfo& info) {
     g_startTick = GetTickCount();
     ComputeShas();
     RegisterModHistory();
-    devremoved::Start(info.iniPath, false);  // [Debug] Dred = 1 only; before the game's device exists
+    devremoved::Start(info.iniPath, false);  // [Debug] Dred (default 1 page fault, 2 + breadcrumbs); before the game's device exists
     if (HANDLE h = CreateThread(nullptr, 128 * 1024, ExeShaThread, nullptr, 0, nullptr)) CloseHandle(h);
     if (info.iniPath) wcsncpy_s(g_iniPath, info.iniPath, _TRUNCATE);
     {
@@ -1137,7 +1156,8 @@ void Start(const StartInfo& info) {
     _set_invalid_parameter_handler(OnInvalidParam);
     _set_purecall_handler(OnPurecall);
     SetState("crashreport", "armed");
-    if (g_log) g_log("CRASHREPORT: armed (dir %ls, dump %d, test %d)", g_dir, g_dump ? 1 : 0, test);
+    if (g_log) g_log("CRASHREPORT: armed (dir %ls, dump %d, test %d, DRED %d %s)", g_dir, g_dump ? 1 : 0, test, devremoved::Mode(),
+                     devremoved::ModeName(devremoved::Mode()));
     if (test > 0 && test <= 6) {
         if (delay < 0) delay = 0;
         if (HANDLE h = CreateThread(nullptr, 0, TestThread, new TestArgs{test, delay}, 0, nullptr)) CloseHandle(h);
@@ -1146,5 +1166,6 @@ void Start(const StartInfo& info) {
 }
 
 void SetPerfText(size_t (*fn)(char* out, size_t cap, bool crashPath)) { g_perfText = fn; }
+void SetHeartbeatText(size_t (*fn)(char* out, size_t cap, bool previous)) { g_hbText = fn; }
 
 }  // namespace crashreport

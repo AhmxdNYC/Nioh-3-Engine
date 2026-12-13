@@ -77,6 +77,7 @@
 #include "inputlog.h"
 #include "crashreport.h"
 #include "devremoved.h"  // GitHub #215/#216 RS: GetDeviceRemovedReason on a failed display reset
+#include "heartbeat.h"
 #include "reportsend.h"
 #include "drawprep.h"
 #include "dswake.h"
@@ -837,6 +838,9 @@ Config LoadConfig() {
     // to the shipped value once and stamp CpuFixDefaultV = 1 (same pattern as DSDefaultV); with the marker present a later manual 0
     // sticks. Runs before any of the six keys is read (here and drawprep DQ). Logged after the version line.
     g_migrateNote = patchdef::MigrateCpuFixDefaults(f) + spinCutNote;
+    // #192866: [Debug] Dred shipped 0 and now ships 1 (DRED page-fault data, GH #237); an upgraded ini's explicit 0 flips once
+    // (DredDefaultV stamp), a later manual 0 sticks. Runs before crashreport::Start -> devremoved::Start reads it.
+    g_migrateNote += patchdef::MigrateDiagDefaults(f);
     // 1.8.72 (#172164): AS, C419 and FgUiWait shipped 0 and now ship 1 (PC2 AS +2.4% #172002, C419 #172019, Ally FG
     // FgUiWait #172075). An ini already stamped CpuFixDefaultV = 1 never re-runs that list, so an upgraded install keeps the
     // stale shipped 0. Flip those explicit 0s once and stamp PerfDefaultV = 1, so a later manual 0 sticks.
@@ -4333,6 +4337,14 @@ DWORD WINAPI Worker(LPVOID) {
             cri.modVersion = MOD_VERSION;
             crashreport::Start(cri);
         }
+        {  // #192866 freeze heartbeat ([Debug] Heartbeat = 1): 1 line/s ring in Nioh3EngineFix-heartbeat.txt (write-through, in place)
+            heartbeat::StartInfo hbi;
+            hbi.log = &Log;
+            hbi.iniPath = iniPath.c_str();
+            hbi.selfModule = g_self;
+            heartbeat::Start(hbi);
+            crashreport::SetHeartbeatText(&heartbeat::Text);
+        }
         {  // #64882 menu Report box sender: reads [Report] ReportUrl / ReportBypass / InstallId; sends only when the player presses Send
             reportsend::StartInfo rsi;
             rsi.log = &Log;
@@ -4897,6 +4909,7 @@ extern "C" BOOL DsQpc(LARGE_INTEGER* now, int64_t start) {
 
 BOOL APIENTRY DllMain(HMODULE mod, DWORD reason, LPVOID) {
     if (reason == DLL_PROCESS_DETACH && g_self) menu::ReleaseFreeze();
+    if (reason == DLL_PROCESS_DETACH && g_self) heartbeat::Stop();  // #192866: mark a clean end in the heartbeat file
     if (reason == DLL_PROCESS_ATTACH) {
         g_self = mod;
         DisableThreadLibraryCalls(mod);

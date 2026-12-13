@@ -949,6 +949,18 @@ void Start(const StartInfo& info) {
     if (g_si.log) g_si.log("PERFSNAP: armed (last 10 s fps / 1%% low / CPU-GPU bound in every report and crash record)");
 }
 
+bool LastFrame(float& ms, int& ageMs) {
+    const int64_t last = g_lastQpc;
+    const LONG head = g_fHead;
+    if (!last || head <= 0 || g_freq <= 1) return false;
+    ms = g_ms[(head - 1) % kFrames];
+    LARGE_INTEGER q;
+    QueryPerformanceCounter(&q);
+    const double age = (double)(q.QuadPart - last) * 1000.0 / (double)g_freq;
+    ageMs = age < 0 ? 0 : age > 2e9 ? 2000000000 : (int)age;
+    return true;
+}
+
 void OnGamePresent(int64_t now) {
     const DWORD tid = GetCurrentThreadId();
     const int64_t prev = g_lastQpc;

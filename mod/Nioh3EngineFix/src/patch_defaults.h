@@ -127,4 +127,16 @@ inline std::string MigrateSpinCutDefaults(const wchar_t* ini) {
     return note;
 }
 
+// #192866 (GH #237 device lost, no breadcrumbs): [Debug] Dred shipped 0 (off) up to v1.8.x and now ships 1 (DRED page-fault data
+// only; 2 = + auto-breadcrumbs). install_mod.py keeps an upgraded user's ini, so its explicit Dred = 0 is the old shipped value:
+// flip it to 1 once and stamp [Debug] DredDefaultV = 1, so a later manual 0 sticks. 1 / 2 and a missing key (read as 1) are left
+// alone. Returns one "ini migrate: Dred 0->1" line per flip.
+inline std::string MigrateDiagDefaults(const wchar_t* ini) {
+    std::string note;
+    if (!ini || (int)GetPrivateProfileIntW(L"Debug", L"DredDefaultV", 0, ini) >= 1) return note;
+    if ((int)GetPrivateProfileIntW(L"Debug", L"Dred", -99999, ini) == 0) note += MigrateWrite(L"Debug", L"Dred", L"1", ini);
+    WritePrivateProfileStringW(L"Debug", L"DredDefaultV", L"1", ini);
+    return note;
+}
+
 }  // namespace patchdef
