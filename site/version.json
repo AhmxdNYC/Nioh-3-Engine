@@ -1,5 +1,5 @@
 {
-  "version": "1.9.7",
+  "version": "1.9.8",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "FPS overlay no longer turns itself off after many Frame Generation toggles."
+  "notes": "Fixed: lower lowest fps on bigger CPUs since 1.9.2 (report #225). Loader wait LW 2 is back to 4-thread CPUs only."
 }

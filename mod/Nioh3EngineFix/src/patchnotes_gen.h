@@ -3,6 +3,8 @@
 #pragma once
 #include "patchnotes.h"
 namespace patchnotes {
+inline const char* const kB35[] = {"Fixed (report #225): Loader wait LW 2 now runs only on PCs with 4 or fewer CPU threads again. On bigger CPUs it made the lowest fps worse; they go back to the 1.9.1 wait"};
+inline const Report kR35[] = {{"#225", 0, "Mod report: my avg fps went down I am now sitting in 80's previous update 1.9.1", "Fixed (report #225): Loader wait LW 2 now runs only on PCs with 4 or fewer CPU threads again. On bigger CPUs it made the lowest fps worse; they go back to the 1.9.1 wait"}};
 inline const char* const kB34[] = {"FPS overlay no longer turns itself off after many Frame Generation toggles. It now turns off only if the game rebuilds its display more than 16 times within 30 seconds"};
 inline const Report kR34[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB33[] = {"New setting: Player > Controller features. OFF = the mods do not read, hide or change your controller at all, to test if a controller problem comes from the mod. ON by default: nothing changes", "With it off: the mod menu opens with F10 only, the result card closes with Enter, and the held attack fix and other controller features are off. Restart the game for a change to take effect"};
@@ -72,6 +74,7 @@ inline const Report kR13[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB14[] = {"Style rank colors now follow Nioh's gear rarities, from Common white (C) to Ethereal red (SSS)", "Classic rank colors: a new Style meter row brings back the old colors"};
 inline const Report kR14[] = {{nullptr, 0, nullptr, nullptr}};
 inline const Release kReleases[] = {
+    {"v1.9.8", "2026-12-13", "Fixed: lower lowest fps on bigger CPUs since 1.9.2 (report #225); Loader wait LW 2 is back to 4-thread CPUs only", kB35, 1, kR35, 1},
     {"v1.9.7", "2026-12-13", "FPS overlay no longer turns itself off after many Frame Generation toggles", kB34, 1, kR34, 0},
     {"v1.9.6", "2026-12-13", "New setting to turn off everything the mods do with your controller (Player page), on by default", kB33, 2, kR33, 0},
     {"v1.9.5", "2026-12-13", "Fixed: a second crash when switching Frame Generation or VSync on PCs where the display reset fails (report #227)", kB32, 1, kR32, 1},
@@ -86,7 +89,6 @@ inline const Release kReleases[] = {
     {"v1.8.96", "2026-12-11", "Fixed: crash after changing VSync or Frame Generation", kB22, 1, kR22, 2},
     {"v1.8.95", "2026-12-10", "Fixed: crash when pausing during an area name banner; crash reports skip non-error windows", kB21, 2, kR21, 2},
     {"v1.8.94", "2026-12-10", "Boss Repeat flows into the next move, live Level Sync, Shift + key boss shortcuts", kB20, 3, kR20, 0},
-    {"v1.8.93", "2026-12-10", "Crouch cancel trainer, and a DPS timer for the DPS meter", kB19, 2, kR19, 0},
 };
 constexpr int kReleaseN = 15;
 }  // namespace patchnotes
