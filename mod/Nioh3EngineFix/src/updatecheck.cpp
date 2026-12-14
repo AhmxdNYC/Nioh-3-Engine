@@ -8,6 +8,7 @@
 #include <cstring>
 #include <new>
 #include <string>
+#include "shellopen.h"
 namespace updatecheck {
 namespace {
 SRWLOCK g_lock = SRWLOCK_INIT;
@@ -157,7 +158,7 @@ void OpenWineFolder(const std::wstring& folder) {
 void LaunchFixedPage(HMODULE module) {
     // Never use manifest or INI values as browser targets.
     const bool wine = IsWine();
-    if (!wine) ShellExecuteW(nullptr, L"open", L"https://nioh3-mod-feedback.vercel.app", nullptr, nullptr, SW_SHOWNORMAL);
+    if (!wine) shellopen::Open(L"https://nioh3-mod-feedback.vercel.app");  // clean environment, see shellopen.h
     // Resolve only this ASI's directory; no configuration, manifest or working-directory input.
     std::wstring path(32768, L'\0');
     const DWORD length = GetModuleFileNameW(module, path.data(), static_cast<DWORD>(path.size()));
@@ -170,15 +171,10 @@ void LaunchFixedPage(HMODULE module) {
     const std::wstring updater = folder + L"Nioh3Updater.exe";
     const DWORD attributes = GetFileAttributesW(updater.c_str());
     const bool exists = attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY);
-    // Fully qualify Explorer too, so a local executable cannot shadow it.
-    wchar_t windows[MAX_PATH]{};
-    const UINT count = GetWindowsDirectoryW(windows, MAX_PATH);
-    if (!count || count >= MAX_PATH) return;
-    const std::wstring explorer = std::wstring(windows, count) + L"\\explorer.exe";
     // Avoid a trailing backslash before the closing quote for the folder fallback.
     const std::wstring target = exists ? updater : folder + L".";
-    const std::wstring args = (exists ? L"/select,\"" : L"\"") + target + L"\"";
-    ShellExecuteW(nullptr, L"open", explorer.c_str(), args.c_str(), nullptr, SW_SHOWNORMAL);
+    // Fully qualified Explorer with the Steam game variables removed (shellopen.h).
+    shellopen::Open(target, exists);
 }
 DWORD WINAPI OpenPageWorker(LPVOID module) {
     try { LaunchFixedPage(static_cast<HMODULE>(module)); } catch (...) { /* Shell UI is best-effort; never unwind into the game. */ }
