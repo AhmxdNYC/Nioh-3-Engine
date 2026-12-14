@@ -927,7 +927,7 @@ void HotTwinLib(ID3D12PipelineLibrary* lib, const DescT* d, void** pp, const GUI
 }
 
 }  // namespace
-void LookApply(int filter, int saturation, int contrast, int brightness, int warmth);
+void LookApply(int filter, int saturation, int contrast, int brightness, int warmth, int sharpen);
 namespace {
 #include "psoswap_look.inc"
 // pipeline-library loads of the composite (the twin is created on the library's device)
@@ -1682,15 +1682,17 @@ const char* StatusLine(char* buf, size_t n) {
 
 // ---- [Look] color filter public API (psoswap_look.inc) ------------------------------------------------------------------
 bool LookArmed() { return g_cfg.look != 0; }
-void LookApply(int filter, int saturation, int contrast, int brightness, int warmth) {
+void LookApply(int filter, int saturation, int contrast, int brightness, int warmth, int sharpen) {
     if (!g_cfg.look) return;
     colorgrade::Settings st;
     st.filter = filter; st.saturation = saturation; st.contrast = contrast; st.brightness = brightness; st.warmth = warmth;
+    st.sharpen = sharpen;
     const bool on = colorgrade::Active(st);
     const colorgrade::Grade cg = colorgrade::Resolve(st);
     dxbcpatch::Grade g;
     g.sat = cg.sat; g.contrast = cg.contrast; g.bright = cg.bright; g.warm = cg.warm; g.black = cg.black;
     for (int i = 0; i < 3; ++i) { g.shadow[i] = cg.shadow[i]; g.highlight[i] = cg.highlight[i]; }
+    g.sharp = colorgrade::Sanitize(st).sharpen / 100.0f;
     AcquireSRWLockExclusive(&g_lookLock);
     g_lookGrade = g;
     g_lookWantOn = on;

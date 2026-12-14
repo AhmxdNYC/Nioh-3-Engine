@@ -154,6 +154,11 @@ inline float OffsetHitK(float hitDist, float dl, float m) {
     k = (hitDist - m) / dl;
     return k < 0.f ? 0.f : (k > 1.f ? 1.f : k);
 }
+/* TASK #194554: CamFloorMargin from the ini. Missing / not a number = 15 (the game's margin, v1.9.13); else 0..100. */
+inline float OffsetMargin(int saw, float v) {
+    if (!saw || !Fin(v)) return 15.f;
+    return v < 0.f ? 0.f : (v > 100.f ? 100.f : v);
+}
 inline float OffsetKStep(float prevK, float wantK) {
     if (wantK <= prevK) return wantK;
     prevK += (wantK - prevK) * 0.2f;

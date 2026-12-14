@@ -336,6 +336,7 @@ void LookStart(const std::wstring& ini) {
     s.contrast = rd(L"Contrast");
     s.brightness = rd(L"Brightness");
     s.warmth = rd(L"Warmth");
+    s.sharpen = rd(L"Sharpen");
     // Live = 1: arm the PSO-creation hook every launch so the menu can turn the filter on without a restart.
     // Default 0 (regression #194439): a player with the filter off keeps today's boot path (no device hooks for it).
     // Live = 0 and the filter off: nothing is hooked for the filter.
@@ -346,8 +347,8 @@ void LookStart(const std::wstring& ini) {
     if (!g_lookEvent) { g_cfg.look = 0; return; }
     if (HANDLE h = CreateThread(nullptr, 0, LookThread, nullptr, 0, nullptr)) CloseHandle(h);
     else { g_cfg.look = 0; return; }
-    LookApply(s.filter, s.saturation, s.contrast, s.brightness, s.warmth);
+    LookApply(s.filter, s.saturation, s.contrast, s.brightness, s.warmth, s.sharpen);
     const colorgrade::Settings c = colorgrade::Sanitize(s);
-    LOG("LOOK: color filter %s (saturation %+d, contrast %+d, brightness %+d, warmth %+d); composite PSOs are captured at creation",
-        colorgrade::kFilterNames[c.filter], c.saturation, c.contrast, c.brightness, c.warmth);
+    LOG("LOOK: color filter %s (saturation %+d, contrast %+d, brightness %+d, warmth %+d, sharpen %d); composite PSOs are captured at creation",
+        colorgrade::kFilterNames[c.filter], c.saturation, c.contrast, c.brightness, c.warmth, c.sharpen);
 }

@@ -20,6 +20,7 @@ namespace dxbcpatch {
 struct Grade {
     float sat = 1, contrast = 1, bright = 0, warm = 0, black = 0;
     float shadow[3] = {0, 0, 0}, highlight[3] = {0, 0, 0};
+    float sharp = 0;  // TASK #194554: 0 = no sharpen (byte-identical to the grade-only patch), 0..1 strength
 };
 
 namespace detail {
@@ -94,8 +95,8 @@ inline void Checksum(const uint8_t* blob, size_t size, uint8_t out[16]) {
 namespace detail {
 
 enum : uint32_t { kAdd = 0, kExp = 25, kLog = 47, kDp3 = 16, kMad = 50, kMax = 52, kMov = 54, kMul = 56, kRet = 62, kCustom = 53,
-                  kDclTemps = 104, kDclOutput = 101 };
-enum : uint32_t { kTemp = 0, kOutput = 2, kImm32 = 4, kImm64 = 5 };
+                  kDclTemps = 104, kDclOutput = 101, kDiv = 14, kMin = 51, kSqrt = 75, kSample = 69, kSampleL = 72 };
+enum : uint32_t { kTemp = 0, kOutput = 2, kImm32 = 4, kImm64 = 5, kResource = 7 };
 constexpr double kGamma = 2.2;  // = dxbcpatch.py GAMMA
 constexpr float kLuma[3] = {0.2126f, 0.7152f, 0.0722f};  // = struct.pack('<f', 0.2126) etc. in dxbcpatch.py
 inline bool IsDecl(uint32_t op) { return (op >= 88 && op <= 106) || op >= 143; }
@@ -207,6 +208,101 @@ inline void GradeCode(Emit& e, uint32_t T, uint32_t S, uint32_t U, const Grade& 
     e.Op(kMov, {DstO0(), Src(T)});
 }
 
+inline bool GradeNeutral(const Grade& g) {
+    return g.sat == 1 && g.contrast == 1 && g.bright == 0 && g.warm == 0 && g.black == 0 && g.shadow[0] == 0 &&
+           g.shadow[1] == 0 && g.shadow[2] == 0 && g.highlight[0] == 0 && g.highlight[1] == 0 && g.highlight[2] == 0;
+}
+
+// TASK #194554 sharpen (CAS-style, contrast adaptive) on the composite's scene-map read, before the tonemap / LUT, so
+// the HUD (drawn later) is never sharpened. Inserted around the first sample / sample_l of the scene map: 4 copies of
+// that instruction with texel offsets (-1,0) (1,0) (0,-1) (0,1) into P..P+3 run BEFORE it (its address register may be
+// its own destination), then after it on D.xyz (the center):
+//   amp = sqrt(saturate(min5 / max5)) per channel (scale-free, so HDR values work), w = -amp * 0.2 * sharp,
+//   D = max(0, (D + w * (n + s + e + w)) / (1 + 4w)).
+// sharp = 1 equals AMD CAS at full sharpness (weight 1/5); 1 + 4w >= 0.2, so the divide is safe.
+inline void SharpenCode(Emit& e, uint32_t D, uint32_t P, float sharp) {
+    const uint32_t A = P, B = P + 1, C = P + 2, E = P + 3, M = P + 4, X = P + 5;
+    e.Op(kMin, {Dst(M, XYZ), Src(A), Src(B)});
+    e.Op(kMin, {Dst(M, XYZ), Src(M), Src(C)});
+    e.Op(kMin, {Dst(M, XYZ), Src(M), Src(E)});
+    e.Op(kMin, {Dst(M, XYZ), Src(M), Src(D)});
+    e.Op(kMax, {Dst(X, XYZ), Src(A), Src(B)});
+    e.Op(kMax, {Dst(X, XYZ), Src(X), Src(C)});
+    e.Op(kMax, {Dst(X, XYZ), Src(X), Src(E)});
+    e.Op(kMax, {Dst(X, XYZ), Src(X), Src(D)});
+    e.Op(kMax, {Dst(X, XYZ), Src(X), Imm(1e-6f)});
+    e.Op(kDiv, {Dst(M, XYZ), Src(M), Src(X)});
+    e.Op(kMov, {Dst(M, XYZ), Src(M)}, true);
+    e.Op(kSqrt, {Dst(M, XYZ), Src(M)});
+    e.Op(kMul, {Dst(M, XYZ), Src(M), Imm(-0.2f * sharp)});
+    e.Op(kAdd, {Dst(A, XYZ), Src(A), Src(B)});
+    e.Op(kAdd, {Dst(A, XYZ), Src(A), Src(C)});
+    e.Op(kAdd, {Dst(A, XYZ), Src(A), Src(E)});
+    e.Op(kMad, {Dst(A, XYZ), Src(A), Src(M), Src(D)});
+    e.Op(kMad, {Dst(B, XYZ), Src(M), Imm(4), Imm(1)});
+    e.Op(kDiv, {Dst(D, XYZ), Src(A), Src(B)});
+    e.Op(kMax, {Dst(D, XYZ), Src(D), Imm(0)});
+}
+
+// Texture register of the RDEF texture binding with this name (-1 = none).
+inline int TextureSlot(const uint8_t* b, size_t size, size_t rdef, const char* name) {
+    const uint32_t len = Rd(b + rdef + 4);
+    if (rdef + 8ull + len > size || len < 16) return -1;
+    const uint8_t* d = b + rdef + 8;
+    const uint32_t n = Rd(d + 8), off = Rd(d + 12);
+    if (off + 32ull * n > len) return -1;
+    for (uint32_t i = 0; i < n; ++i) {
+        const uint8_t* r = d + off + 32 * i;
+        const uint32_t no = Rd(r), type = Rd(r + 4);
+        if (type != 2 || no >= len) continue;  // D3D_SIT_TEXTURE
+        const size_t k = strlen(name);
+        if (no + k + 1 <= len && memcmp(d + no, name, k + 1) == 0) return (int)Rd(r + 20);
+    }
+    return -1;
+}
+
+// Is t[p..p+ln) a sample / sample_l of texture slot `slot` into a temp whose mask covers xyz, with no texel offset yet?
+// *dstAt = index (in the instruction) of the destination operand token, *reg = its temp register.
+inline bool IsSceneSample(const uint32_t* ins, size_t ln, int slot, size_t* dstAt, uint32_t* reg) {
+    const uint32_t op = ins[0] & 0x7FF;
+    if ((op != kSample && op != kSampleL) || slot < 0) return false;
+    size_t i = 1;
+    if (ins[0] >> 31) {
+        while (i < ln && ins[i] >> 31) { if ((ins[i] & 0x3F) == 1) return false; ++i; }
+        if (i >= ln || (ins[i] & 0x3F) == 1) return false;
+        ++i;
+    }
+    const size_t d = i;
+    const size_t nd = OperandLen(ins, d, ln);
+    if (nd != 2) return false;
+    const uint32_t tok = ins[d];
+    if (((tok >> 12) & 0xFF) != kTemp || ((tok >> 20) & 3) != 1 || ((tok >> 22) & 7) != 0 || (tok & 3) != 2 ||
+        ((tok >> 2) & 3) != 0 || ((tok >> 4) & 7) != 7)
+        return false;
+    const size_t na = OperandLen(ins, d + nd, ln);
+    if (!na) return false;
+    const size_t ri = d + nd + na;
+    const size_t nr = OperandLen(ins, ri, ln);
+    if (nr != 2 || ((ins[ri] >> 12) & 0xFF) != kResource || ((ins[ri] >> 20) & 3) != 1 || ((ins[ri] >> 22) & 7) != 0 ||
+        ins[ri + 1] != (uint32_t)slot)
+        return false;
+    *dstAt = d; *reg = ins[d + 1];
+    return true;
+}
+
+// Copy of a scene sample with texel offset (u, v) writing temp `to`.xyz.
+inline std::vector<uint32_t> OffsetSample(const std::vector<uint32_t>& ins, size_t dstAt, uint32_t to, int u, int v) {
+    std::vector<uint32_t> o;
+    o.push_back(ins[0] | (1u << 31));
+    for (size_t i = 1; i < dstAt; ++i) o.push_back(ins[i] | (1u << 31));  // existing extended tokens continue
+    o.push_back(1u | ((uint32_t)(u & 15) << 9) | ((uint32_t)(v & 15) << 13));  // SAMPLE_CONTROLS aoffimmi(u, v, 0)
+    const auto d = Dst(to, XYZ);
+    o.insert(o.end(), d.begin(), d.end());
+    o.insert(o.end(), ins.begin() + dstAt + 2, ins.end());
+    o[0] = (o[0] & ~(0x7Fu << 24)) | ((uint32_t)o.size() << 24);
+    return o;
+}
+
 // Offset of the chunk with this fourcc (0 = none / malformed container); *count = how many chunks have it.
 inline size_t FindChunk(const uint8_t* b, size_t size, const char* cc, int* count = nullptr) {
     if (count) *count = 0;
@@ -269,8 +365,21 @@ inline bool Patch(const uint8_t* blob, size_t size, const Grade& g, std::vector<
         }
         p += ln;
     }
-    if (temps == UINT32_MAX || temps > 4093 || outputs != 1 || o0 != 1) return false;
-    const uint32_t T = temps, S = temps + 1, U = temps + 2;
+    if (temps == UINT32_MAX || temps > 4087 || outputs != 1 || o0 != 1) return false;
+    const uint32_t T = temps, S = temps + 1, U = temps + 2, P = temps + 3;
+    // TASK #194554: the scene-map read to sharpen (first sample of g_tSceneMap). Not found = grade only.
+    size_t sharpAt = SIZE_MAX;
+    if (g.sharp > 0) {
+        const int slot = TextureSlot(blob, size, FindChunk(blob, size, "RDEF"), "g_tSceneMap");
+        for (size_t p = 2; p < nt && slot >= 0;) {
+            const uint32_t op = t[p] & 0x7FF;
+            const size_t ln = op == kCustom ? t[p + 1] : (t[p] >> 24) & 0x7F;
+            size_t da; uint32_t rg;
+            if (IsSceneSample(t.data() + p, ln, slot, &da, &rg)) { sharpAt = p; break; }
+            p += ln;
+        }
+    }
+    const bool sharpen = sharpAt != SIZE_MAX;
     // Pass 2: rewrite.
     std::vector<uint32_t> o(t.begin(), t.begin() + 2);
     Emit e{o};
@@ -280,10 +389,24 @@ inline bool Patch(const uint8_t* blob, size_t size, const Grade& g, std::vector<
         const size_t ln = op == kCustom ? t[p + 1] : (t[p] >> 24) & 0x7F;
         std::vector<uint32_t> ins(t.begin() + p, t.begin() + p + ln);
         if (op == kDclTemps) {
-            ins[1] = temps + 3;
+            ins[1] = temps + (sharpen ? 9 : 3);
         } else if (op == kRet) {
-            GradeCode(e, T, S, U, g);
+            if (sharpen && GradeNeutral(g)) e.Op(kMov, {DstO0(), Src(T)});  // sharpen only
+            else GradeCode(e, T, S, U, g);
             ++rets;
+        } else if (sharpen && p == sharpAt) {
+            size_t da; uint32_t D;
+            const int slot = TextureSlot(blob, size, FindChunk(blob, size, "RDEF"), "g_tSceneMap");
+            if (!IsSceneSample(ins.data(), ln, slot, &da, &D)) return false;
+            static const int off[4][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
+            for (int k = 0; k < 4; ++k) {
+                const auto c = OffsetSample(ins, da, P + (uint32_t)k, off[k][0], off[k][1]);
+                o.insert(o.end(), c.begin(), c.end());
+            }
+            o.insert(o.end(), ins.begin(), ins.end());
+            SharpenCode(e, D, P, g.sharp > 1 ? 1.f : g.sharp);
+            p += ln;
+            continue;
         } else if (!IsDecl(op) && op != kCustom) {
             size_t i = 1;
             if (ins[0] >> 31) {

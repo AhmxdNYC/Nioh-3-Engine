@@ -335,6 +335,7 @@ inline constexpr Entry kEntries[] = {
     {"Look", "Contrast", "0"},
     {"Look", "Brightness", "0"},
     {"Look", "Warmth", "0"},
+    {"Look", "Sharpen", "0"},
     {"Look", "Live", "0"},
     {"Memory", "LM", "0"},
     {"Memory", "LM_Force", "0"},

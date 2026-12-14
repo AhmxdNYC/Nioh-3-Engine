@@ -49,6 +49,7 @@ static volatile float g_offRightSet;
 static volatile float g_offUpSet;
 static volatile float g_yawSet;
 static volatile float g_pitchSet;
+static volatile float g_marginSet = 15.f;  /* TASK #194554 CamFloorMargin */
 static volatile int g_lockPct = 100;  // #178504. 100 = the game's lock-on snap.
 
 // "Key=<number>" at the start of the line (no spaces around '='), section ignored.
@@ -77,7 +78,8 @@ static int IniFloat(const char* s, const char* key, float* out) {
 void LoadCamIni(void) {
     wchar_t path[MAX_PATH];
     char line[160];
-    int sawDist = 0, sawFov = 0, distOn = 0, fovOn = 0, sawLock = 0, sawYaw = 0, sawPitch = 0;
+    int sawDist = 0, sawFov = 0, distOn = 0, fovOn = 0, sawLock = 0, sawYaw = 0, sawPitch = 0, sawMargin = 0;
+    float margin = 15.f;
     float dist = 0.f, fov = 0.f, offR = 0.f, offU = 0.f, lockF = 100.f, yaw = 0.f, pitch = 0.f;
     if (!BesideAsi(L"" CAMKI_INI_FILE, path)) return;
     if (FILE* f = _wfopen(path, L"rb")) {
@@ -90,6 +92,7 @@ void LoadCamIni(void) {
             if (IniFloat(line, CAMKI_KEY_LOCK, &lockF)) sawLock = 1;
             if (IniFloat(line, CAMKI_KEY_YAW, &yaw)) sawYaw = 1;
             if (IniFloat(line, CAMKI_KEY_PITCH, &pitch)) sawPitch = 1;
+            if (IniFloat(line, CAMKI_KEY_MARGIN, &margin)) sawMargin = 1;
         }
         fclose(f);
         distOn = sawDist && dist >= camki_ini::kDistMin && dist <= camki_ini::kDistMax;
@@ -114,6 +117,9 @@ void LoadCamIni(void) {
         Log("CAM ini yaw=%.1f pitch=%.1f (0 = today's camera)", yaw, pitch);
     g_yawSet = yaw;
     g_pitchSet = pitch;
+    margin = OffsetMargin(sawMargin, margin);
+    if (margin != g_marginSet) Log("CAM ini floor margin %.0f (15 = default)", margin);
+    g_marginSet = margin;
     int lockPct = 100;
     if (sawLock) {
         if (!(lockF >= 0.f && lockF <= 100.f)) lockF = lockF < 0.f ? 0.f : 100.f;
@@ -373,7 +379,7 @@ static void OffsetCollide(const float* eye, float* d) {
     void* world = nullptr;
     float want = 1.f, dl = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
     int isHit = 0;
-    const float m = 15.f;  /* 2acdc4 margin: extEye = eye + dir*15, eye = hit - 15 */
+    const float m = g_marginSet;  /* 2acdc4 margin 15 (extEye = eye + dir*15, eye = hit - 15); CamFloorMargin, TASK #194554 */
     if (!(dl > 0.01f)) return;
     if (g_rayFn && g_rayWorldAbs && g_rayFaults < 3 && Rd(g_rayWorldAbs, &world, 8) && (uintptr_t)world > 0x10000) {
         s[0] = eye[0]; s[1] = eye[1]; s[2] = eye[2]; s[3] = 1.f;

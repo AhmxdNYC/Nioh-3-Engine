@@ -69,9 +69,10 @@ constexpr int kLockOnCamRow = kHoldKiBreakRow + 1;  // #178504 Camera settings. 
 constexpr int kCamYawRow = kLockOnCamRow + 1;      // #178512 Camera settings. Degrees. 0 = today's camera.
 constexpr int kCamPitchRow = kCamYawRow + 1;       // #178512 Camera settings. Degrees. 0 = today's camera.
 constexpr int kLookRowFirst = kCamPitchRow + 1;  // #194017 Display Overlays: color filter + 4 sliders ([Look])
-constexpr int kLookRowN = 5;
-constexpr int kLookFilter = 0, kLookSat = 1, kLookCon = 2, kLookBri = 3, kLookWarm = 4;
-constexpr int kMenuRowCap = kLookRowFirst + kLookRowN;
+constexpr int kLookRowN = 6;  // TASK #194554 adds Sharpen
+constexpr int kLookFilter = 0, kLookSat = 1, kLookCon = 2, kLookBri = 3, kLookWarm = 4, kLookSharp = 5;
+constexpr int kCamMarginRow = kLookRowFirst + kLookRowN;  // TASK #194554 Camera settings: CamFloorMargin, 15 = default
+constexpr int kMenuRowCap = kCamMarginRow + 1;
 static_assert(patchnotes::kReleaseN <= kPatchRelMax, "patch notes: more releases than menu rows (gen_patch_notes.py KEEP)");
 inline int g_patchRel = 0;  // release shown on pPatchRelease
 static_assert(kFrameMeterStyleRow < kMenuRowCap, "frame meter style must fit the menu id cap");

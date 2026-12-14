@@ -41,6 +41,15 @@ int main(int argc, char** argv) {
             continue;
         }
         ++composites;
+        {   // TASK #194554 sharpen: sharp = 0 is byte-identical to the grade-only patch; sharp > 0 inserts the 4 offset
+            // scene samples (patched, valid checksum, larger) both alone and on top of a preset.
+            dxbcpatch::Grade a, z; a.sat = 1.25f; z = a; z.sharp = 0; std::vector<uint8_t> pa, pz, ps, pv;
+            CHECK(dxbcpatch::Patch(b.data(), b.size(), a, pa) && dxbcpatch::Patch(b.data(), b.size(), z, pz) && pa == pz);
+            dxbcpatch::Grade s1; s1.sharp = 0.5f; dxbcpatch::Grade v1 = a; v1.sharp = 1.f;
+            CHECK(dxbcpatch::Patch(b.data(), b.size(), s1, ps) && ps.size() > b.size() + 4 * 4 * 10);
+            CHECK(dxbcpatch::Patch(b.data(), b.size(), v1, pv) && pv.size() > pa.size());
+            uint8_t c3[16]; dxbcpatch::Checksum(ps.data(), ps.size(), c3); CHECK(memcmp(c3, ps.data() + 4, 16) == 0);
+        }
         for (int k = 0; k < 4; ++k) {
             const auto g = colorgrade::Resolve(colorgrade::Settings{filters[k]});
             dxbcpatch::Grade dg; dg.sat = g.sat; dg.contrast = g.contrast; dg.bright = g.bright; dg.warm = g.warm;

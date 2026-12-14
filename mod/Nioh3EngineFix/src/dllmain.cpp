@@ -1946,15 +1946,15 @@ static bool LiveTuning(const char* key, const char* val, char* reply, size_t n) 
         Log("LIVE tuning: %s", reply);
         return true;
     }
-    if (!_stricmp(key, "Look")) {  // #194017 color filter test hook: "filter:sat:contrast:bright:warm"
-        int v[5] = {0, 0, 0, 0, 0};
+    if (!_stricmp(key, "Look")) {  // #194017 color filter test hook: "filter:sat:contrast:bright:warm[:sharpen]"
+        int v[6] = {0, 0, 0, 0, 0, 0};
         char tmp[64];
         snprintf(tmp, sizeof tmp, "%s", val);
         for (char* c = tmp; *c; ++c) if (*c == ',' || *c == ':' || *c == ';') *c = ' ';  // "2:0:0:0:0" (fastab splits items on ',')
-        sscanf_s(tmp, "%d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4]);
-        psoswap::LookApply(v[0], v[1], v[2], v[3], v[4]);
+        sscanf_s(tmp, "%d %d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]);
+        psoswap::LookApply(v[0], v[1], v[2], v[3], v[4], v[5]);
         char st[200];
-        snprintf(reply, n, "Look = %d,%d,%d,%d,%d (%s)", v[0], v[1], v[2], v[3], v[4], psoswap::LookStatus(st, sizeof st));
+        snprintf(reply, n, "Look = %d,%d,%d,%d,%d,%d (%s)", v[0], v[1], v[2], v[3], v[4], v[5], psoswap::LookStatus(st, sizeof st));
         Log("LIVE tuning: %s", reply);
         return true;
     }

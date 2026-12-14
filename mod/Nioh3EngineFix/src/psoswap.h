@@ -142,7 +142,7 @@ const char* HotStatus(char* buf, size_t n);
 bool LookArmed();
 bool LookNeedsBindHook();
 // Live: filter 0 Off .. 5 Custom + slider values (colorgrade::Settings ranges). Off applies at once; a new grade within ~1 frame + PSO compile.
-void LookApply(int filter, int saturation, int contrast, int brightness, int warmth);
+void LookApply(int filter, int saturation, int contrast, int brightness, int warmth, int sharpen);
 // "ON: 2 composite PSO(s), 2 twin(s) made, 0 failed, 0 skipped, 12345 binds, patch 40 us"
 const char* LookStatus(char* buf, size_t n);
 

@@ -1678,6 +1678,7 @@ int PageRowsBody(int* out, bool selectable) {
             add(kLockOnCamRow);  // #178504 lock-on strength. Not a Training switch.
             add(kCamYawRow);     // #178512 rotate. 0 = today's camera.
             add(kCamPitchRow);   // #178512 tilt. 0 = today's camera.
+            add(kCamMarginRow);  // TASK #194554 floor/wall margin of the moved camera. 15 = default.
             add(kCamRowFirst + kCamReset);
             if (Visible(kEp9)) add(kEp9);
             add(kBackRow);
@@ -2460,6 +2461,8 @@ float g_camDist = 0.f, g_camFov = 0.f;
 float g_camRight = 0.f, g_camUp = 0.f;
 int g_lockOn = 100;  // #178504. 100 = the game's lock-on snap.
 float g_camYaw = 0.f, g_camPitch = 0.f;  // #178512. Degrees. 0 = today's camera.
+constexpr float kCamMarginDefault = 15.f;  // TASK #194554 CamFloorMargin (the game's own 15-unit margin)
+float g_camMargin = kCamMarginDefault;
 char g_camNote[160] = "";
 // #194017 [Look] color filter (psoswap_look.inc): Display Overlays rows, saved to [Look], applied live
 char g_lookNote[160] = "";
@@ -2467,7 +2470,7 @@ int LookIni(const wchar_t* k) { return (int)GetPrivateProfileIntW(L"Look", k, 0,
 colorgrade::Settings LookRead() {
     colorgrade::Settings st;
     st.filter = LookIni(L"Filter"); st.saturation = LookIni(L"Saturation"); st.contrast = LookIni(L"Contrast");
-    st.brightness = LookIni(L"Brightness"); st.warmth = LookIni(L"Warmth");
+    st.brightness = LookIni(L"Brightness"); st.warmth = LookIni(L"Warmth"); st.sharpen = LookIni(L"Sharpen");
     return colorgrade::Sanitize(st);
 }
 // regression #194439: DrawImpl reads the cache, not the ini (25 ini reads per frame). Reloaded once per menu open
@@ -2479,17 +2482,17 @@ const colorgrade::Settings& LookCached() {
     return g_lookCache;
 }
 int LookValue(const colorgrade::Settings& st, int k) {
-    return k == kLookFilter ? st.filter : k == kLookSat ? st.saturation : k == kLookCon ? st.contrast : k == kLookBri ? st.brightness : st.warmth;
+    return k == kLookFilter ? st.filter : k == kLookSat ? st.saturation : k == kLookCon ? st.contrast : k == kLookBri ? st.brightness : k == kLookWarm ? st.warmth : st.sharpen;
 }
 void ChangeLook(int k, int dir) {
     colorgrade::Settings st = LookRead();
-    int* v = k == kLookFilter ? &st.filter : k == kLookSat ? &st.saturation : k == kLookCon ? &st.contrast : k == kLookBri ? &st.brightness : &st.warmth;
-    const int step = k == kLookSat ? 5 : k == kLookCon ? 3 : 1;
+    int* v = k == kLookFilter ? &st.filter : k == kLookSat ? &st.saturation : k == kLookCon ? &st.contrast : k == kLookBri ? &st.brightness : k == kLookWarm ? &st.warmth : &st.sharpen;
+    const int step = k == kLookSat ? 5 : k == kLookCon ? 3 : k == kLookSharp ? 10 : 1;
     if (dir == 0) *v = 0;
     else if (k == kLookFilter) *v = (*v + (dir > 0 ? 1 : colorgrade::kFilterCount - 1)) % colorgrade::kFilterCount;
     else *v += dir > 0 ? step : -step;
     st = colorgrade::Sanitize(st);
-    static const wchar_t* const kLookKeys[kLookRowN] = {L"Filter", L"Saturation", L"Contrast", L"Brightness", L"Warmth"};
+    static const wchar_t* const kLookKeys[kLookRowN] = {L"Filter", L"Saturation", L"Contrast", L"Brightness", L"Warmth", L"Sharpen"};
     wchar_t buf[16];
     swprintf(buf, 16, L"%d", LookValue(st, k));
     WritePrivateProfileStringW(L"Look", kLookKeys[k], buf, g_ini.c_str());
@@ -2497,7 +2500,7 @@ void ChangeLook(int k, int dir) {
     if (!psoswap::LookArmed()) {
         snprintf(g_lookNote, sizeof(g_lookNote), "Saved. Applies after one game restart (the color pass is only watched when a filter is on at start, or [Look] Live = 1).");
     } else {
-        psoswap::LookApply(st.filter, st.saturation, st.contrast, st.brightness, st.warmth);
+        psoswap::LookApply(st.filter, st.saturation, st.contrast, st.brightness, st.warmth, st.sharpen);
         snprintf(g_lookNote, sizeof(g_lookNote), "%s. Saved. Applies in about a second.",
                  colorgrade::Active(st) ? "Color filter on" : "Color filter off (the game's own picture)");
     }
@@ -2522,10 +2525,15 @@ void CamReadIni() {
     if (g_lockOn > 100) g_lockOn = 100;
     g_camYaw = read(L"CamYawDeg", -180.f, 180.f);
     g_camPitch = read(L"CamPitchDeg", -80.f, 80.f);
+    {
+        wchar_t v[64]; GetPrivateProfileStringW(L"CamKiProbe", L"CamFloorMargin", L"15", v, 64, p.c_str());
+        const float f = (float)_wtof(v);
+        g_camMargin = std::isfinite(f) ? std::min(100.f, std::max(0.f, f)) : kCamMarginDefault;
+    }
     g_camDist = read(L"CamDist", 0.f, 4000.f);
     g_camFov = read(L"CamFovDeg", 0.f, 90.f);
 }
-bool CamAny() { return g_camDist > 0.f || g_camFov > 0.f || g_camRight != 0.f || g_camUp != 0.f || g_lockOn != 100 || g_camYaw != 0.f || g_camPitch != 0.f; }
+bool CamAny() { return g_camDist > 0.f || g_camFov > 0.f || g_camRight != 0.f || g_camUp != 0.f || g_lockOn != 100 || g_camYaw != 0.f || g_camPitch != 0.f || g_camMargin != kCamMarginDefault; }
 void CamWriteIni() {
     if (g_ini.empty()) return;
     const auto p = CamIniPath();
@@ -2540,6 +2548,7 @@ void CamWriteIni() {
     put(L"CamOffsetUp", g_camUp != 0.f, g_camUp, L"%.0f");
     put(L"CamYawDeg", g_camYaw != 0.f, g_camYaw, L"%.0f");
     put(L"CamPitchDeg", g_camPitch != 0.f, g_camPitch, L"%.0f");
+    put(L"CamFloorMargin", g_camMargin != kCamMarginDefault, g_camMargin, L"%.0f");
     swprintf(v, 32, L"%d", g_lockOn);
     WritePrivateProfileStringW(L"CamKiProbe", L"LockOnStrength", v, p.c_str());
 }
@@ -2570,6 +2579,7 @@ void ChangeCamera(int which, int dir) {
         (distance ? g_camDist : g_camFov) = v == 0.f ? 0.f : ref + v;
     } else if (which == kCamReset && dir == 0) {
         g_camDist = g_camFov = g_camRight = g_camUp = g_camYaw = g_camPitch = 0.f;
+        g_camMargin = kCamMarginDefault;
         g_lockOn = 100;
     } else return;
     snprintf(g_camNote, sizeof(g_camNote), "Saved. Applies within 2 s. Zero releases the selected override to the game's own camera.");
@@ -2690,6 +2700,18 @@ void Change(int id, int dir) {
         if (g_lockOn <= 0) snprintf(g_camNote, sizeof(g_camNote), "Lock-on no longer moves the camera. Saved. Applies within 2 s.");
         else if (g_lockOn >= 100) snprintf(g_camNote, sizeof(g_camNote), "Lock-on camera is the game's own snap. Saved. Applies within 2 s.");
         else snprintf(g_camNote, sizeof(g_camNote), "Lock-on moves the camera %d%% of the way. Saved. Applies within 2 s.", g_lockOn);
+        CamWriteIni();
+        return;
+    }
+    if (id == kCamMarginRow) {  // TASK #194554
+        if (!CamProbeLoaded()) {
+            snprintf(g_camNote, sizeof(g_camNote), "Needs the CamKiProbe add-on. Nioh3CamKiProbe.asi is not loaded, so this row does nothing.");
+            return;
+        }
+        CamReadIni();
+        g_camMargin = dir == 0 ? kCamMarginDefault : std::clamp(g_camMargin + (dir < 0 ? -5.f : 5.f), 0.f, 100.f);
+        snprintf(g_camNote, sizeof(g_camNote), "Moved camera keeps %.0f units from floors and walls%s. Saved. Applies within 2 s.", g_camMargin,
+                 g_camMargin == kCamMarginDefault ? " (default)" : "");
         CamWriteIni();
         return;
     }
@@ -3589,8 +3611,9 @@ void RowLabel(int id, char* out, int cap) {
     else if (id == kLockOnCamRow) snprintf(out, (size_t)cap, "Lock-on camera");
     else if (id == kCamYawRow) snprintf(out, (size_t)cap, "Rotate camera");
     else if (id == kCamPitchRow) snprintf(out, (size_t)cap, "Tilt camera");
+    else if (id == kCamMarginRow) snprintf(out, (size_t)cap, "Camera floor gap");
     else if (id >= kLookRowFirst && id < kLookRowFirst + kLookRowN) {
-        static const char* const kLookLabels[kLookRowN] = {"Color filter", "Filter saturation", "Filter contrast", "Filter brightness", "Filter warmth"};
+        static const char* const kLookLabels[kLookRowN] = {"Color filter", "Filter saturation", "Filter contrast", "Filter brightness", "Filter warmth", "Sharpening"};
         snprintf(out, (size_t)cap, "%s", kLookLabels[id - kLookRowFirst]);
     }
     else if (id == kShareDataRow) snprintf(out, (size_t)cap, "Share data");
@@ -4518,14 +4541,15 @@ float DrawImpl(unsigned W, unsigned H) {
         }
         if (id >= kLookRowFirst && id < kLookRowFirst + kLookRowN) {  // #194017
             if (id == g_sel) selRow = nb;
-            static const char* const kLookLabels[kLookRowN] = {"Color filter", "Filter saturation", "Filter contrast", "Filter brightness", "Filter warmth"};
+            static const char* const kLookLabels[kLookRowN] = {"Color filter", "Filter saturation", "Filter contrast", "Filter brightness", "Filter warmth", "Sharpening"};
             const colorgrade::Settings& st = LookCached();
             const int k = id - kLookRowFirst, v = LookValue(st, k);
             char lab[96], text[40];
             snprintf(lab, sizeof(lab), "%s%s", id == g_sel ? "> " : "  ", kLookLabels[k]);
             // regression nit #194439: Off + a nonzero slider runs as Custom, so say Custom
             if (k == kLookFilter) snprintf(text, sizeof(text), "< %s >", colorgrade::kFilterNames[!v && colorgrade::Active(st) ? colorgrade::kCustom : v]);
-            else if (!v) snprintf(text, sizeof(text), "< 0 >");
+            else if (!v) snprintf(text, sizeof(text), k == kLookSharp ? "< 0 (off) >" : "< 0 >");
+            else if (k == kLookSharp) snprintf(text, sizeof(text), "< %d%% >", v);
             else snprintf(text, sizeof(text), "< %+d >", v);
             put(body, nb, 128, lab, "", text, id == g_sel ? cWhite : cGray, v ? cYellow : cGray, id == g_sel, false);
             continue;
@@ -4590,6 +4614,18 @@ float DrawImpl(unsigned W, unsigned H) {
             const bool dim = !CamProbeLoaded() || CamProbeProtonOff();
             put(body, nb, 128, id == g_sel ? "> Lock-on camera" : "  Lock-on camera", "", text,
                 id == g_sel ? cWhite : dim ? cDim : cGray, dim ? cDim : g_lockOn == 100 ? cGray : cYellow, id == g_sel, false);
+            continue;
+        }
+        if (id == kCamMarginRow) {  // TASK #194554
+            CamReadIni();
+            if (id == g_sel) selRow = nb;
+            char text[48];
+            if (!CamProbeLoaded()) snprintf(text, sizeof(text), "CamKiProbe.asi not loaded");
+            else if (g_camMargin == kCamMarginDefault) snprintf(text, sizeof(text), "< 15 (default) >");
+            else snprintf(text, sizeof(text), "< %.0f >", g_camMargin);
+            const bool dim = !CamProbeLoaded();
+            put(body, nb, 128, id == g_sel ? "> Camera floor gap" : "  Camera floor gap", "", text, id == g_sel ? cWhite : dim ? cDim : cGray,
+                dim ? cDim : g_camMargin == kCamMarginDefault ? cGray : cYellow, id == g_sel, false);
             continue;
         }
         if (id == kCamYawRow || id == kCamPitchRow) {  // #178512
@@ -4780,7 +4816,9 @@ float DrawImpl(unsigned W, unsigned H) {
         snprintf(what, sizeof(what), "%s", g_plogNote[0] ? g_plogNote : "Writes Nioh3PlayerLog.txt in the game folder: your button presses, moves, fps on every line, and a once-a-second game clock line that shows slow motion.");
         snprintf(effect, sizeof(effect), "A switches; Right = ON, Left = OFF. Starts and stops at once. Off by default. Send the file with a report.");
     } else if (g_sel >= kLookRowFirst && g_sel < kLookRowFirst + kLookRowN) {  // #194017
-        snprintf(what, sizeof(what), "%s", g_sel == kLookRowFirst
+        snprintf(what, sizeof(what), "%s", g_sel == kLookRowFirst + kLookSharp
+            ? "Sharpens the game picture (contrast adaptive, like AMD CAS). 0% = off, the game's own picture. The HUD is not sharpened."
+            : g_sel == kLookRowFirst
             ? "Color look for the game picture: Vivid, Cinematic, Warm, Cold, or Custom (sliders only). Off is the game's own colors. The HUD is not tinted."
             : "Fine-tunes the chosen filter (or Custom). 0 = the filter as made. Any slider moved with the filter Off turns it on as Custom.");
         snprintf(effect, sizeof(effect), "%s", g_lookNote[0] ? g_lookNote : psoswap::LookArmed() ? "Left / Right changes; A / Enter returns to Off / 0. Saved. Applies in about a second." : "Left / Right changes; A / Enter returns to Off / 0. Saved. The first time it applies after one game restart.");
@@ -4827,6 +4865,9 @@ float DrawImpl(unsigned W, unsigned H) {
             snprintf(what, sizeof(what), "How much lock-on moves the camera. 100%% is the game. 0%% leaves the camera where it is. A returns to 100%%.");
             snprintf(effect, sizeof(effect), "%s", g_camNote[0] ? g_camNote : "Steps of 10. Saved. The running game picks it up within 2 s.");
         }
+    } else if (g_sel == kCamMarginRow) {  // TASK #194554
+        snprintf(what, sizeof(what), "How close the moved camera (Right / Up offset) may get to floors and walls. Lower = closer, 0 = right up to them. 15 is the default.");
+        snprintf(effect, sizeof(effect), "%s", g_camNote[0] ? g_camNote : "Steps of 5. A returns to 15. Saved. The running game picks it up within 2 s.");
     } else if (g_sel == kCamYawRow || g_sel == kCamPitchRow) {
         if (!CamProbeLoaded()) {
             snprintf(what, sizeof(what), "Nioh3CamKiProbe.asi is not loaded, so this camera row cannot move the camera.");

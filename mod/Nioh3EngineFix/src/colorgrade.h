@@ -42,6 +42,7 @@ struct Settings {
     int contrast = 0;    // -30..30 -> contrast * (1 + c/100)
     int brightness = 0;  // -10..10 -> bright + b/100
     int warmth = 0;      // -10..10 -> warm + w/10
+    int sharpen = 0;     // 0..100 (TASK #194554): CAS-style sharpen strength in %, 0 = none
 };
 
 inline int Clamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
@@ -52,13 +53,14 @@ inline Settings Sanitize(Settings s) {
     s.contrast = Clamp(s.contrast, -30, 30);
     s.brightness = Clamp(s.brightness, -10, 10);
     s.warmth = Clamp(s.warmth, -10, 10);
+    s.sharpen = Clamp(s.sharpen, 0, 100);
     return s;
 }
 
 // Off with every slider at 0 = no grade at all (stock shader bound). Sliders alone turn the filter on as Custom.
 inline bool Active(const Settings& in) {
     const Settings s = Sanitize(in);
-    return s.filter != kOff || s.saturation || s.contrast || s.brightness || s.warmth;
+    return s.filter != kOff || s.saturation || s.contrast || s.brightness || s.warmth || s.sharpen;
 }
 
 inline Grade Resolve(const Settings& in) {
