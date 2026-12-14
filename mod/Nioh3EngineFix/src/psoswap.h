@@ -136,7 +136,7 @@ uintptr_t HotMap(uintptr_t pso);
 const char* HotStatus(char* buf, size_t n);
 
 // ---- [Look] color filter (human #194016, TASK #194017; psoswap_look.inc, notes/colorfilter-194017.md) ------------------
-// [Look] Live = 1 (default) or a filter on at boot: the PSO-creation hook captures the game's LUT composite PSO(s); a
+// [Look] Live = 1 (default 0, #194439) or a filter on at boot: the PSO-creation hook captures the game's LUT composite PSO(s); a
 // worker patches their pixel shader with the grade (dxbcpatch.h) and makes twin PSOs. HotMap (gpuopt's SetPipelineState
 // / Reset / ClearState hook) binds the twin while the filter is on. Off = the game's own PSO.
 bool LookArmed();

@@ -336,9 +336,10 @@ void LookStart(const std::wstring& ini) {
     s.contrast = rd(L"Contrast");
     s.brightness = rd(L"Brightness");
     s.warmth = rd(L"Warmth");
-    // Live = 1 (default): arm the PSO-creation hook every launch so the menu can turn the filter on without a restart.
+    // Live = 1: arm the PSO-creation hook every launch so the menu can turn the filter on without a restart.
+    // Default 0 (regression #194439): a player with the filter off keeps today's boot path (no device hooks for it).
     // Live = 0 and the filter off: nothing is hooked for the filter.
-    const int live = (int)GetPrivateProfileIntW(L"Look", L"Live", 1, ini.c_str());
+    const int live = (int)GetPrivateProfileIntW(L"Look", L"Live", 0, ini.c_str());
     g_cfg.look = (live || colorgrade::Active(s)) ? 1 : 0;
     if (!g_cfg.look) return;
     g_lookEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);

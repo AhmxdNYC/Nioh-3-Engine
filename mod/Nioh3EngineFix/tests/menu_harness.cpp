@@ -75,6 +75,11 @@ int VrsBootMode() { return g_vrsBootStub; }
 bool VrsBootTracking() { return g_vrsTrackStub; }
 void VrsSetLive(const vrsmenu::Values& v) { ++g_vrsLiveCalls; g_vrsLiveStub = v; }
 }
+namespace psoswap {  // #194017 [Look] color filter rows (regression #194439: the menu harnesses failed to link)
+bool g_lookArmedStub = false; int g_lookApplies = 0, g_lookLast[5] = {};
+bool LookArmed() { return g_lookArmedStub; }
+void LookApply(int f, int s, int c, int b, int w) { ++g_lookApplies; int v[5] = {f, s, c, b, w}; for (int i = 0; i < 5; ++i) g_lookLast[i] = v[i]; }
+}
 namespace crashreport {  // #38437 / #43461: the Report row opens the folder and the website
 int g_snapshots = 0, g_urlOpens = 0, g_folderOpens = 0;
 char g_folderPath[260] = {};
@@ -353,10 +358,13 @@ int main() {
     Change(kPageRow + pDisplay, 0);
     {
         const int n = PageRows(rows, true);
-        CHECK(g_pages.page == pDisplay && n == 14 && rows[3] == kPageRow + pOvController && rows[4] == kPageRow + pOvFrameMeter &&
-              rows[5] == kPageRow + pOvInput && rows[6] == kPageRow + pOvFps && rows[7] == kTimeOfDayRow && rows[8] == kWeatherRow &&
-              rows[9] == kPageRow + pOvHud && rows[10] >= kSettingRow && !strcmp(kConfigSettings[rows[10] - kSettingRow].key, "HideOverlaysInGameMenus") &&  // human #156704
-              rows[11] == kAutoCont && rows[12] == kResetPageRow && rows[13] == kBackRow);
+        constexpr int L = kLookRowN;  // #194017 color filter rows follow Weather
+        bool look = true;
+        for (int i = 0; i < L; ++i) look = look && rows[9 + i] == kLookRowFirst + i;
+        CHECK(g_pages.page == pDisplay && n == 14 + L && rows[3] == kPageRow + pOvController && rows[4] == kPageRow + pOvFrameMeter &&
+              rows[5] == kPageRow + pOvInput && rows[6] == kPageRow + pOvFps && rows[7] == kTimeOfDayRow && rows[8] == kWeatherRow && look &&
+              rows[9 + L] == kPageRow + pOvHud && rows[10 + L] >= kSettingRow && !strcmp(kConfigSettings[rows[10 + L] - kSettingRow].key, "HideOverlaysInGameMenus") &&  // human #156704
+              rows[11 + L] == kAutoCont && rows[12 + L] == kResetPageRow && rows[13 + L] == kBackRow);
     }
     {   // 'Game HUD >' page: master Hide game HUD on top, then every per-element row once (hudhide::kElems), then Back
         const int saved = g_pages.page;

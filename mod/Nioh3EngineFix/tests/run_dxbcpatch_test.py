@@ -22,6 +22,8 @@ r = subprocess.run([str(exe), str(dump), str(out / 'patched')], capture_output=T
 print(r.stdout.strip())
 if r.returncode:
     sys.exit(1)
+if not (repo / 'gpu-shaders/post/dxbcpatch.py').exists():  # public tree (regression #194439): checksums + refusals above only
+    print('PASS (no private oracle gpu-shaders/post/dxbcpatch.py: byte compare skipped)'); sys.exit(0)
 sys.path.insert(0, str(repo / 'gpu-shaders/post'))
 os.environ.setdefault('NIOH3_POST_DUMP', str(dump))
 import dxbcpatch as P, gradecheck as G, mkgrade as M  # noqa: E402

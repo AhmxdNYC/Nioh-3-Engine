@@ -57,6 +57,12 @@ rem Preset startup persistence and VRS independence (no game/device).
 cl /nologo /EHsc /std:c++17 /W4 /Febuild\extraperf_menu_test.exe /Fobuild\extraperf_menu_test.obj tests\extraperf_menu_test.cpp || exit /b 1
 build\extraperf_menu_test.exe || exit /b 1
 
+rem #194017 [Look] color filter: settings/preset/macro checks + DXBC patch refusals (no game/GPU; regression #194439).
+cl /nologo /Od /EHsc /std:c++17 /W4 /Febuild\colorgrade_test.exe /Fobuild\colorgrade_test.obj tests\colorgrade_test.cpp || exit /b 1
+build\colorgrade_test.exe >build\colorgrade_test.txt || (type build\colorgrade_test.txt & exit /b 1)
+cl /nologo /Od /EHsc /std:c++17 /W4 /Febuild\dxbcpatch_test.exe /Fobuild\dxbcpatch_test.obj tests\dxbcpatch_test.cpp || exit /b 1
+build\dxbcpatch_test.exe || exit /b 1
+
 rem Report/update/save links open via Explorer without SteamAppId (Steam 'Game already running' after quit; no game).
 cl /nologo /EHsc /std:c++17 /W4 /Febuild\shellopen_test.exe /Fobuild\shellopen_test.obj tests\shellopen_test.cpp || exit /b 1
 build\shellopen_test.exe || exit /b 1

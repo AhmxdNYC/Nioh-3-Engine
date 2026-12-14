@@ -2470,6 +2470,14 @@ colorgrade::Settings LookRead() {
     st.brightness = LookIni(L"Brightness"); st.warmth = LookIni(L"Warmth");
     return colorgrade::Sanitize(st);
 }
+// regression #194439: DrawImpl reads the cache, not the ini (25 ini reads per frame). Reloaded once per menu open
+// (g_openedTick) and updated on every change.
+colorgrade::Settings g_lookCache;
+ULONGLONG g_lookCacheTick = ~0ull;
+const colorgrade::Settings& LookCached() {
+    if (g_lookCacheTick != g_openedTick) { g_lookCache = LookRead(); g_lookCacheTick = g_openedTick; }
+    return g_lookCache;
+}
 int LookValue(const colorgrade::Settings& st, int k) {
     return k == kLookFilter ? st.filter : k == kLookSat ? st.saturation : k == kLookCon ? st.contrast : k == kLookBri ? st.brightness : st.warmth;
 }
@@ -2485,8 +2493,9 @@ void ChangeLook(int k, int dir) {
     wchar_t buf[16];
     swprintf(buf, 16, L"%d", LookValue(st, k));
     WritePrivateProfileStringW(L"Look", kLookKeys[k], buf, g_ini.c_str());
+    g_lookCache = st; g_lookCacheTick = g_openedTick;
     if (!psoswap::LookArmed()) {
-        snprintf(g_lookNote, sizeof(g_lookNote), "Saved. Needs one restart (the game started with [Look] Live = 0).");
+        snprintf(g_lookNote, sizeof(g_lookNote), "Saved. Applies after one game restart (the color pass is only watched when a filter is on at start, or [Look] Live = 1).");
     } else {
         psoswap::LookApply(st.filter, st.saturation, st.contrast, st.brightness, st.warmth);
         snprintf(g_lookNote, sizeof(g_lookNote), "%s. Saved. Applies in about a second.",
@@ -4510,11 +4519,12 @@ float DrawImpl(unsigned W, unsigned H) {
         if (id >= kLookRowFirst && id < kLookRowFirst + kLookRowN) {  // #194017
             if (id == g_sel) selRow = nb;
             static const char* const kLookLabels[kLookRowN] = {"Color filter", "Filter saturation", "Filter contrast", "Filter brightness", "Filter warmth"};
-            const colorgrade::Settings st = LookRead();
+            const colorgrade::Settings& st = LookCached();
             const int k = id - kLookRowFirst, v = LookValue(st, k);
             char lab[96], text[40];
             snprintf(lab, sizeof(lab), "%s%s", id == g_sel ? "> " : "  ", kLookLabels[k]);
-            if (k == kLookFilter) snprintf(text, sizeof(text), "< %s >", colorgrade::kFilterNames[v]);
+            // regression nit #194439: Off + a nonzero slider runs as Custom, so say Custom
+            if (k == kLookFilter) snprintf(text, sizeof(text), "< %s >", colorgrade::kFilterNames[!v && colorgrade::Active(st) ? colorgrade::kCustom : v]);
             else if (!v) snprintf(text, sizeof(text), "< 0 >");
             else snprintf(text, sizeof(text), "< %+d >", v);
             put(body, nb, 128, lab, "", text, id == g_sel ? cWhite : cGray, v ? cYellow : cGray, id == g_sel, false);
@@ -4773,7 +4783,7 @@ float DrawImpl(unsigned W, unsigned H) {
         snprintf(what, sizeof(what), "%s", g_sel == kLookRowFirst
             ? "Color look for the game picture: Vivid, Cinematic, Warm, Cold, or Custom (sliders only). Off is the game's own colors. The HUD is not tinted."
             : "Fine-tunes the chosen filter (or Custom). 0 = the filter as made. Any slider moved with the filter Off turns it on as Custom.");
-        snprintf(effect, sizeof(effect), "%s", g_lookNote[0] ? g_lookNote : "Left / Right changes; A / Enter returns to Off / 0. Saved. Applies in about a second.");
+        snprintf(effect, sizeof(effect), "%s", g_lookNote[0] ? g_lookNote : psoswap::LookArmed() ? "Left / Right changes; A / Enter returns to Off / 0. Saved. Applies in about a second." : "Left / Right changes; A / Enter returns to Off / 0. Saved. The first time it applies after one game restart.");
     } else if (g_sel == kTimeOfDayRow || g_sel == kWeatherRow) {
         snprintf(what, sizeof(what), "%s", g_skyNote[0] ? g_skyNote : g_sel == kTimeOfDayRow
             ? "Set the sky time in 30-minute steps. Stock follows the area's own time."

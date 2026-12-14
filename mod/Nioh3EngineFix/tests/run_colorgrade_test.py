@@ -16,9 +16,12 @@ r = subprocess.run([str(exe)], capture_output=True, text=True, timeout=20)
 print(r.stdout.splitlines()[-1] if r.stdout else '(no output)')
 if r.returncode:
     print(r.stdout); sys.exit(1)
+oracle = repo / 'gpu-shaders/post/mkgrade.py'
+if not oracle.exists():  # public tree (regression #194439): the C++ checks above are the test; the oracle is private-only
+    print('PASS colorgrade checks (no private oracle %s: preset cross-check skipped)' % oracle.relative_to(repo)); sys.exit(0)
 cpp = {j.pop('name').lower(): j for j in (json.loads(l) for l in r.stdout.splitlines() if l.startswith('{'))}
 sys.path.insert(0, str(repo / 'gpu-shaders/post'))
-src = (repo / 'gpu-shaders/post/mkgrade.py').read_text()
+src = oracle.read_text()
 presets = eval(re.search(r'^PRESETS = (\{.*?^\})', src, re.S | re.M).group(1))  # literal dict, no import side effects
 NEUTRAL = {'N3G_SAT': 1.0, 'N3G_CONTRAST': 1.0, 'N3G_BRIGHT': 0.0, 'N3G_WARM': 0.0, 'N3G_BLACK': 0.0,
            'N3G_SHADOW': (0.0, 0.0, 0.0), 'N3G_HIGHLIGHT': (0.0, 0.0, 0.0)}

@@ -17,7 +17,14 @@ static std::vector<uint8_t> Load(const std::string& p) {
     fclose(f); return v;
 }
 int main(int argc, char** argv) {
-    if (argc < 3) { std::printf("usage: dxbcpatch_test <blob dir> <out dir>\n"); return 2; }
+    if (argc < 3) {  // no game dump (build.bat, public tree): refusal checks on malformed input only
+        std::vector<uint8_t> junk(64, 0), o;
+        CHECK(!dxbcpatch::Patch(junk.data(), junk.size(), dxbcpatch::Grade{}, o));
+        CHECK(!dxbcpatch::IsComposite(junk.data(), junk.size()));
+        junk.assign(8, 0x44); CHECK(!dxbcpatch::IsComposite(junk.data(), junk.size()));
+        std::printf("%s (no dump: refusal checks only)\n", fails ? "FAILED" : "PASS");
+        return fails ? 1 : 0;
+    }
     const std::string dir = argv[1], out = argv[2];
     WIN32_FIND_DATAA fd; HANDLE h = FindFirstFileA((dir + "\\*.dxbc").c_str(), &fd);
     int sums = 0, composites = 0, written = 0, others = 0;
