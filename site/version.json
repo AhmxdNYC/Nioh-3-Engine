@@ -1,5 +1,5 @@
 {
-  "version": "1.9.10",
+  "version": "1.9.11",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "Better crash and freeze logs: Fatal error crashes say where they happened (report #234), GPU crash details, a 1-per-second freeze log, and report AI/fps windows that skip menu time (report #238)."
+  "notes": "Reports now include the game's own RAM and disk use; less CPU from the load-priority helper; clearer Freeze game help (report #243); enemy AI log records the attack timer (report #244)."
 }
