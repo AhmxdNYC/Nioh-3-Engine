@@ -3,8 +3,8 @@
 #pragma once
 #include "patchnotes.h"
 namespace patchnotes {
-inline const char* const kB40[] = {"Fixed: after opening the mod website, the update page or a save/report folder from the game, Steam no longer says the game is still running when you start it again (the browser or folder window no longer carries the game's Steam id)"};
-inline const Report kR40[] = {{nullptr, 0, nullptr, nullptr}};
+inline const char* const kB40[] = {"Camera offset (report #242): the moved camera no longer goes through floors or walls; it stops short of them like the game's own camera", "Fixed: after opening the mod website, the update page or a save/report folder from the game, Steam no longer says the game is still running when you start it again (the browser or folder window no longer carries the game's Steam id)"};
+inline const Report kR40[] = {{"#242", 1, "Mod report: new camerea is great, but it now phases through the floor. not sure if that is i", "Camera offset (report #242): the moved camera no longer goes through floors or walls; it stops short of them like the game's own camera"}};
 inline const char* const kB39[] = {"Mod menu: a setting's help text now wraps onto extra lines instead of being cut off at the edge", "Enemy AI log (report #244): it now also records when an enemy's attack timer is held back by a condition, to trace the 120 fps backwards-dodging report", "Load-priority helper: if Windows stops listing the game's threads part way, threads it slowed down are no longer forgotten and still get their normal priority back"};
 inline const Report kR39[] = {{"#244", 1, "Mod report: The enemies jumping/dodging backwards and walking in circles while using 120 fps", "Enemy AI log (report #244): it now also records when an enemy's attack timer is held back by a condition, to trace the 120 fps backwards-dodging report"}};
 inline const char* const kB38[] = {"Reports now include the game's own RAM and disk use (memory in use, peak, page file, which drive the game is on, its free space and read speed)", "Less CPU: the load-priority helper no longer scans every thread on the PC each second", "Freeze game help (report #243): the Menu page now says the freeze works only during a living boss fight (Boss Match, Training or an open-world boss with a health bar)", "Enemy AI log (report #244): it now records the enemy attack timer, so the 120 fps backwards-dodging report can be traced"};
@@ -84,7 +84,7 @@ inline const Report kR13[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB14[] = {"Style rank colors now follow Nioh's gear rarities, from Common white (C) to Ethereal red (SSS)", "Classic rank colors: a new Style meter row brings back the old colors"};
 inline const Report kR14[] = {{nullptr, 0, nullptr, nullptr}};
 inline const Release kReleases[] = {
-    {"v1.9.13", "2026-12-13", "Fixed: after opening the mod website or a folder from the game, Steam no longer says the game is still running when you start it again", kB40, 1, kR40, 0},
+    {"v1.9.13", "2026-12-13", "Camera offset no longer goes through floors or walls (report #242); Steam no longer says the game is still running after you open the mod website or a folder from the game", kB40, 2, kR40, 1},
     {"v1.9.12", "2026-12-13", "Menu help text wraps instead of being cut off; enemy AI log records more of the attack timer (report #244); safer load-priority helper", kB39, 3, kR39, 1},
     {"v1.9.11", "2026-12-13", "Reports now include the game's own RAM and disk use; less CPU from the load-priority helper; clearer Freeze game help (report #243); enemy AI log records the attack timer (report #244)", kB38, 4, kR38, 2},
     {"v1.9.10", "2026-12-13", "Better crash and freeze logs: Fatal error crashes say where they happened (report #234), GPU crash details, a freeze log; report AI/fps windows skip menu time (report #238)", kB37, 4, kR37, 2},

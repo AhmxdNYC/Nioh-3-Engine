@@ -1,5 +1,5 @@
 {
   "version": "1.9.13",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "Fixed: after opening the mod website or a folder from the game, Steam no longer says the game is still running when you start it again."
+  "notes": "Camera offset no longer goes through floors or walls (report #242); Steam no longer says the game is still running after you open the mod website or a folder from the game."
 }
