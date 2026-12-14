@@ -44,7 +44,6 @@ static ULONGLONG Clock(){return clockMs;}
 static int threadAttempts=0;
 static HANDLE NoThread(...){++threadAttempts;return nullptr;}
 struct ShellCall { std::wstring target, args; };
-static std::vector<ShellCall> shellCalls;
 static std::wstring modulePath = L"C:\\Steam Games\\Nioh3\\Nioh3EngineFix.asi", checkedPath;
 static DWORD updaterAttributes = FILE_ATTRIBUTE_NORMAL;
 static bool pathTruncated=false, pathFailure=false;
@@ -57,9 +56,6 @@ static DWORD FakeModulePath(HMODULE module, LPWSTR out, DWORD capacity) {
 }
 static DWORD FakeAttributes(LPCWSTR path){checkedPath=path;return updaterAttributes;}
 static UINT FakeWindows(LPWSTR out,UINT capacity){wcscpy_s(out,capacity,L"C:\\Windows");return 10;}
-static HINSTANCE FakeShell(HWND,LPCWSTR,LPCWSTR target,LPCWSTR args,LPCWSTR,int) {
- shellCalls.push_back({target,args?args:L""}); return reinterpret_cast<HINSTANCE>(33);
-}
 static int popupCount=0;
 [[maybe_unused]] static int FakeMessage(HWND,LPCWSTR,LPCWSTR,UINT){++popupCount;return IDOK;}
 #define MessageBoxW FakeMessage
@@ -67,7 +63,13 @@ static int popupCount=0;
 static bool wineMode=false, conversionFails=false, processFails=false, missingUnixExport=false;
 static std::string unixFolder="/home/player/Steam Games/Nioh3/";
 static std::vector<ShellCall> processCalls;
-static int processCloses=0;
+static int processCloses=0, steamEnvLeaks=0, cleanEnvLaunches=0;
+// shellopen::Open (links/folders from the game) must start Explorer with Steam's game id removed from the environment.
+static bool IsSteamVarEntry(const wchar_t* e){
+ for(const wchar_t* n:{L"SteamAppId=",L"SteamGameId=",L"SteamOverlayGameId="})if(_wcsnicmp(e,n,wcslen(n))==0)return true;
+ return false;
+}
+static std::wstring Ex(const wchar_t* args){return std::wstring(L"\"C:\\Windows\\explorer.exe\" ")+args;}
 static char* __cdecl FakeUnixName(LPCWSTR) {
  if(conversionFails)return nullptr;
  char* p=static_cast<char*>(HeapAlloc(GetProcessHeap(),0,unixFolder.size()+1));
@@ -80,8 +82,14 @@ static FARPROC FakeProc(HMODULE module,LPCSTR name) {
 }
 [[maybe_unused]] static UINT FakeSystem(LPWSTR out,UINT capacity){wcscpy_s(out,capacity,L"C:\\Windows\\system32");return 19;}
 [[maybe_unused]] static BOOL FakeProcess(LPCWSTR app,LPWSTR command,LPSECURITY_ATTRIBUTES,LPSECURITY_ATTRIBUTES,
- BOOL inherit,DWORD flags,LPVOID,LPCWSTR,LPSTARTUPINFOW,LPPROCESS_INFORMATION pi) {
- if(inherit || flags!=CREATE_NO_WINDOW)std::abort();
+ BOOL inherit,DWORD flags,LPVOID env,LPCWSTR,LPSTARTUPINFOW,LPPROCESS_INFORMATION pi) {
+ // CREATE_NO_WINDOW = Wine folder helper; CREATE_UNICODE_ENVIRONMENT = shellopen::Open with a filtered block.
+ if(inherit || (flags!=CREATE_NO_WINDOW && flags!=CREATE_UNICODE_ENVIRONMENT))std::abort();
+ if(flags==CREATE_UNICODE_ENVIRONMENT){
+  if(!env)std::abort();
+  ++cleanEnvLaunches;
+  for(const wchar_t* e=static_cast<const wchar_t*>(env);*e;e+=wcslen(e)+1)if(IsSteamVarEntry(e))++steamEnvLeaks;
+ }
  processCalls.push_back({app,command});
  if(processFails)return FALSE;
  pi->hThread=reinterpret_cast<HANDLE>(234);pi->hProcess=reinterpret_cast<HANDLE>(235);return TRUE;
@@ -93,7 +101,6 @@ static BOOL FakeCloseProcess(HANDLE){++processCloses;return TRUE;}
 #define CloseHandle FakeCloseProcess
 #define GetFileAttributesW FakeAttributes
 #define GetWindowsDirectoryW FakeWindows
-#define ShellExecuteW FakeShell
 #define WinHttpOpen Open
 #define WinHttpConnect Connect
 #define WinHttpOpenRequest Request
@@ -171,22 +178,28 @@ int main(){
 
  CHECK(SetEndpoint(L"https://untrusted.example/manifest.json"));
  HMODULE testModule=reinterpret_cast<HMODULE>(123);
- LaunchFixedPage(testModule);
- CHECK(shellCalls.size()==2);CHECK(seenModule==testModule);
- CHECK(shellCalls[0].target==L"https://nioh3-mod-feedback.vercel.app");
- CHECK(shellCalls[1].target==L"C:\\Windows\\explorer.exe");
- CHECK(shellCalls[1].args==L"/select,\"C:\\Steam Games\\Nioh3\\Nioh3Updater.exe\"");
+ // The game's environment carries Steam's game id; the page and the folder must open without it.
+ CHECK(SetEnvironmentVariableW(L"SteamAppId",L"3681010"));CHECK(SetEnvironmentVariableW(L"SteamGameId",L"3681010"));
+ CHECK(SetEnvironmentVariableW(L"SteamOverlayGameId",L"3681010"));
+ processCalls.clear();LaunchFixedPage(testModule);
+ CHECK(processCalls.size()==2);CHECK(seenModule==testModule);
+ CHECK(processCalls[0].target==L"C:\\Windows\\explorer.exe");
+ CHECK(processCalls[0].args==Ex(L"\"https://nioh3-mod-feedback.vercel.app\""));
+ CHECK(processCalls[1].target==L"C:\\Windows\\explorer.exe");
+ CHECK(processCalls[1].args==Ex(L"/select,\"C:\\Steam Games\\Nioh3\\Nioh3Updater.exe\""));
  CHECK(checkedPath==L"C:\\Steam Games\\Nioh3\\Nioh3Updater.exe");
- shellCalls.clear();updaterAttributes=INVALID_FILE_ATTRIBUTES;LaunchFixedPage(testModule);
- CHECK(shellCalls.size()==2);CHECK(shellCalls[1].args==L"\"C:\\Steam Games\\Nioh3\\.\"");
- shellCalls.clear();updaterAttributes=FILE_ATTRIBUTE_DIRECTORY;LaunchFixedPage(testModule);
- CHECK(shellCalls[1].args==L"\"C:\\Steam Games\\Nioh3\\.\"");
- shellCalls.clear();pathTruncated=true;LaunchFixedPage(testModule);CHECK(shellCalls.size()==1);
- pathTruncated=false;pathFailure=true;shellCalls.clear();LaunchFixedPage(testModule);CHECK(shellCalls.size()==1);
- pathFailure=false;modulePath=L"no-directory.asi";shellCalls.clear();LaunchFixedPage(testModule);CHECK(shellCalls.size()==1);
+ CHECK(cleanEnvLaunches==2);CHECK(steamEnvLeaks==0);CHECK(processCloses==4);
+ processCalls.clear();updaterAttributes=INVALID_FILE_ATTRIBUTES;LaunchFixedPage(testModule);
+ CHECK(processCalls.size()==2);CHECK(processCalls[1].args==Ex(L"\"C:\\Steam Games\\Nioh3\\.\""));
+ processCalls.clear();updaterAttributes=FILE_ATTRIBUTE_DIRECTORY;LaunchFixedPage(testModule);
+ CHECK(processCalls[1].args==Ex(L"\"C:\\Steam Games\\Nioh3\\.\""));
+ processCalls.clear();pathTruncated=true;LaunchFixedPage(testModule);CHECK(processCalls.size()==1);
+ pathTruncated=false;pathFailure=true;processCalls.clear();LaunchFixedPage(testModule);CHECK(processCalls.size()==1);
+ pathFailure=false;modulePath=L"no-directory.asi";processCalls.clear();LaunchFixedPage(testModule);CHECK(processCalls.size()==1);
+ CHECK(steamEnvLeaks==0);
  wineMode=true;modulePath=L"C:\\Steam Games\\Nioh3\\Nioh3EngineFix.asi";
- shellCalls.clear();LaunchFixedPage(testModule);
- CHECK(shellCalls.empty());CHECK(processCalls.empty());CHECK(processCloses==0);CHECK(popupCount==0);
+ processCalls.clear();const int wineCloses=processCloses;LaunchFixedPage(testModule);
+ CHECK(processCalls.empty());CHECK(processCloses==wineCloses);CHECK(popupCount==0);
  char folderNotice[2048]{}; CHECK(!CopyFolderNotice(folderNotice,sizeof(folderNotice),false));
  clockMs+=60000; CHECK(CopyFolderNotice(folderNotice,sizeof(folderNotice),true));
  CHECK(std::string(folderNotice)=="Update website: https://nioh3-mod-feedback.vercel.app | Game folder: /home/player/Steam Games/Nioh3/");

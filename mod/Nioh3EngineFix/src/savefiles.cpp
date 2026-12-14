@@ -12,6 +12,7 @@
 #include "savelib.h"
 #include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 #include <atomic>
+#include "shellopen.h"
 namespace savefiles {
 namespace {
 uint8_t* base=nullptr;bool known=false,enabled=false,probe=false,allowed=false,realRoot=false;
@@ -256,7 +257,7 @@ bool QueueNewBackup(){
  snprintf(name,sizeof name,"Backup-%04u%02u%02u-%02u%02u%02u-%03u",t.wYear,t.wMonth,t.wDay,t.wHour,t.wMinute,t.wSecond,t.wMilliseconds);
  return QueueNamed(name,true);
 }
-void OpenFolder(){const std::wstring dir=saveRoot.empty()?sandbox:saveRoot;if(dir.empty()){snprintf(note,sizeof note,"No saves folder configured.");return;}ShellExecuteW(nullptr,L"open",dir.c_str(),nullptr,nullptr,SW_SHOWNORMAL);}
+void OpenFolder(){const std::wstring dir=saveRoot.empty()?sandbox:saveRoot;if(dir.empty()){snprintf(note,sizeof note,"No saves folder configured.");return;}shellopen::Open(dir.back()==L'\\'||dir.back()==L'/'?dir+L".":dir);}  // clean env: shellopen.h
 bool LiveAvailable(){return liveEnabled&&!sandbox.empty()&&!saveRoot.empty()&&(native||(!liveHelper.empty()&&!python.empty()));}
 bool Native(){return native;}
 bool QueueLive(const char* name){

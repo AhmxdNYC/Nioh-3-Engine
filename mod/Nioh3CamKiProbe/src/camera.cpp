@@ -35,6 +35,10 @@ static const uint32_t kFovFn = 0x8dad94;
 static const uint32_t kBlendFn = 0x9565e4;
 static const uint32_t kOutFn = 0x243ed0;
 static const uint32_t kOutRet = 0x2afc59;
+/* GH #242: the game's closest-hit ray cast and its collision world (both read by 2acdc4, the camera's own wall/floor
+   check: call at 2ad1c4 passes rcx = [45b9e50], mask 0x6000, gridCheck 1). */
+static const uint32_t kRayFn = 0x19bb08;
+static const uint32_t kRayWorld = 0x45b9e50;
 
 // ---- settings (Nioh3CamKiProbe.ini, written by the EngineFix Camera page) ----
 static volatile int g_distOn;
@@ -340,6 +344,52 @@ static float Ease(float cur, float want) {
     return cur + d * 0.2f;
 }
 
+/* GH #242: the offset moves the eye after the game's own floor/wall check (2acdc4), so it could push the eye into the
+   ground. Cast the game's camera ray from the game's eye along the offset, 15 units past it (the game's margin), and
+   keep only the part of the offset that stays 15 units clear (see OffsetHitK / OffsetKStep in logic.h). The ray start
+   is the game's eye, which the game already keeps clear, so a hit means our offset is what enters geometry.
+   Runs only in the 2afc59 branch: 243ed0 is called there by 2aeaa8 on the thread that ran 2acdc4's casts this frame. */
+typedef void* (*RayCastFn)(void* world, const float* start, const float* end, float* hitPos, float* hitNormal,
+                           uint64_t mask, char gridCheck, void* ignore);
+static RayCastFn g_rayFn;
+static uint64_t g_rayWorldAbs;
+static float g_offK = 1.f;
+static volatile LONG g_rayFaults;
+static volatile LONG g_rayHits;
+
+static int CallRay(void* world, const float* s, const float* e, float* hit, float* nrm, int* hitOut) {
+    __try {
+        *hitOut = g_rayFn(world, s, e, hit, nrm, 0x6000, 1, nullptr) != nullptr;
+        return 1;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        LONG n = InterlockedIncrement(&g_rayFaults);
+        if (n <= 3) Log("OFFSET ray faulted %08lX (n=%ld)%s", GetExceptionCode(), (long)n, n >= 3 ? ", offset collision off" : "");
+        return 0;
+    }
+}
+
+static void OffsetCollide(const float* eye, float* d) {
+    alignas(16) float s[4], e[4], hit[4], nrm[4];
+    void* world = nullptr;
+    float want = 1.f, dl = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    int isHit = 0;
+    const float m = 15.f;  /* 2acdc4 margin: extEye = eye + dir*15, eye = hit - 15 */
+    if (!(dl > 0.01f)) return;
+    if (g_rayFn && g_rayWorldAbs && g_rayFaults < 3 && Rd(g_rayWorldAbs, &world, 8) && (uintptr_t)world > 0x10000) {
+        s[0] = eye[0]; s[1] = eye[1]; s[2] = eye[2]; s[3] = 1.f;
+        OffsetRayEnd(s, d, dl, m, e);
+        hit[0] = hit[1] = hit[2] = 0.f; hit[3] = 1.f;
+        if (CallRay(world, s, e, hit, nrm, &isHit) && isHit && Fin3(hit)) {
+            want = OffsetHitK(Dist3(s, hit), dl, m);
+            LONG n = InterlockedIncrement(&g_rayHits);
+            if (FirstOrNth(n, 3, 600))
+                Log("OFFSET collide n=%ld offset %.1f hit at %.1f -> keep %.2f", (long)n, dl, Dist3(s, hit), want);
+        }
+    }
+    g_offK = OffsetKStep(g_offK, want);
+    d[0] *= g_offK; d[1] *= g_offK; d[2] *= g_offK;
+}
+
 static void OutTouch(uint8_t* out, uint64_t* retSlot) {
     float eye[4], tgt[4], f[3], r[3], u[3], len, d[3];
     LONG n;
@@ -387,6 +437,7 @@ static void OutTouch(uint8_t* out, uint64_t* retSlot) {
                     d[0] = r[0] * g_offRight + u[0] * g_offUp;
                     d[1] = r[1] * g_offRight + u[1] * g_offUp;
                     d[2] = r[2] * g_offRight + u[2] * g_offUp;
+                    OffsetCollide(eye, d);   /* GH #242: keep the offset eye out of floors/walls */
                     eye[0] += d[0]; eye[1] += d[1]; eye[2] += d[2];
                     tgt[0] += d[0]; tgt[1] += d[1]; tgt[2] += d[2];
                     moved = true;
@@ -424,6 +475,13 @@ static int OutCallSiteKnown(uint64_t base) {
         return 0;
     }
     g_outRetAbs = base + Grva(kOutRet);
+    /* GH #242: no ray on an unknown build (Grva 0) -> the offset stays as before, without the floor check. */
+    if (Grva(kRayFn) && Grva(kRayWorld)) {
+        g_rayFn = reinterpret_cast<RayCastFn>(base + Grva(kRayFn));
+        g_rayWorldAbs = base + Grva(kRayWorld);
+    } else {
+        Log("OFFSET collision ray not found on this build; the offset is not checked against the floor");
+    }
     return 1;
 }
 

@@ -1,5 +1,5 @@
 {
-  "version": "1.9.12",
+  "version": "1.9.13",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "Mod menu help text now wraps onto extra lines instead of being cut off; enemy AI log records more of the attack timer (report #244); safer load-priority helper."
+  "notes": "Camera offset no longer goes through floors or walls (report #242); Steam no longer says the game is still running after you open the mod website or a folder from the game."
 }
