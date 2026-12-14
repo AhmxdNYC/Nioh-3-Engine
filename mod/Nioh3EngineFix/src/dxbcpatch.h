@@ -93,7 +93,7 @@ inline void Checksum(const uint8_t* blob, size_t size, uint8_t out[16]) {
 
 namespace detail {
 
-enum : uint32_t { kAdd = 0, kDp3 = 16, kMad = 50, kMax = 52, kMov = 54, kMul = 56, kRet = 62, kCustom = 53,
+enum : uint32_t { kAdd = 0, kDp3 = 16, kMad = 50, kMax = 52, kMov = 54, kMul = 56, kRet = 62, kSqrt = 75, kCustom = 53,
                   kDclTemps = 104, kDclOutput = 101 };
 enum : uint32_t { kTemp = 0, kOutput = 2, kImm32 = 4, kImm64 = 5 };
 constexpr float kLuma[3] = {0.2126f, 0.7152f, 0.0722f};  // = struct.pack('<f', 0.2126) etc. in dxbcpatch.py
@@ -153,8 +153,11 @@ enum : uint32_t { X = 1, Y = 2, Z = 4, W = 8, XYZ = 7 };
 
 // Same instruction sequence as dxbcpatch.py grade_code (the test compares the bytes). Derived constants are computed
 // in double from the float inputs, then rounded once (dxbcpatch.py does the same), so both produce the same bits.
+// The composite writes LINEAR light (sRGB render target; Main PC live shots #194017 fit the grade-in-linear model 0.049 vs
+// 0.081 for display space). The grade numbers are display-space, so it runs on sqrt(x) (gamma 2 encode) and squares back.
 inline void GradeCode(Emit& e, uint32_t T, uint32_t S, uint32_t U, const Grade& g) {
     e.Op(kMax, {Dst(T, XYZ), Src(T), Imm(0)});
+    e.Op(kSqrt, {Dst(T, XYZ), Src(T)});
     if (g.black != 0) {
         const double k = 1.0 / (1.0 - (double)g.black);
         e.Op(kMad, {Dst(T, XYZ), Src(T), Imm((float)k), Imm((float)(-(double)g.black * k))});
@@ -196,6 +199,7 @@ inline void GradeCode(Emit& e, uint32_t T, uint32_t S, uint32_t U, const Grade& 
         e.Op(kMad, {Dst(T, XYZ), Src(T), Imm(g.sat), Src(S, 0, 0, 0, 0)});
     }
     e.Op(kMax, {Dst(T, XYZ), Src(T), Imm(0)});
+    e.Op(kMul, {Dst(T, XYZ), Src(T), Src(T)});
     e.Op(kMov, {DstO0(), Src(T)});
 }
 
