@@ -1001,6 +1001,8 @@ enum Id { kVrr, kHitStop, kW3, kW3Mode, kR1, kL1, kF1, kWk, kLat,
 #include "menu_shipped_defaults.h"
 #include "../../Nioh3Training/src/practice_stats.h"
 #include "menu_pages.h"
+#include "psoswap.h"
+#include "colorgrade.h"
 menu_nav::Trail<> g_pages;
 ULONGLONG g_rep[4] = {};  // repeats never carry into a different page
 static_assert(kXPCM - kXW6 + 1 == kNumExp, "experimental items must match menu::ExpId");
@@ -1624,6 +1626,7 @@ int PageRowsBody(int* out, bool selectable) {
         if (pg == pDisplay) {
             for (int p : {pOvController, pOvFrameMeter, pOvInput, pOvFps}) add(kPageRow + p);
             add(kTimeOfDayRow); add(kWeatherRow);
+            for (int i = 0; i < kLookRowN; ++i) add(kLookRowFirst + i);  // #194017 color filter
             if (HideHudSettingRow() >= 0) add(kPageRow + pOvHud);  // one 'Game HUD >' row; the master + per-part rows live on that page
             for (int i = 0; i < kConfigN; ++i) if (!strcmp(kConfigSettings[i].key, "HideOverlaysInGameMenus")) add(kSettingRow + i);  // human #156704
             if (Visible(kAutoCont)) add(kAutoCont);
@@ -1715,7 +1718,7 @@ int PageRowsBody(int* out, bool selectable) {
             add(row.id);
             // #79450 the shading values page is no longer listed; its code stays for ini-tuned dev runs
         }
-    if (page == pDisplay) { add(kTimeOfDayRow); add(kWeatherRow); }
+    if (page == pDisplay) { add(kTimeOfDayRow); add(kWeatherRow); for (int i = 0; i < kLookRowN; ++i) add(kLookRowFirst + i); }
     // All settings deliberately has exactly the original traversal order, so
     // keyed test sequences can enter it without acquiring an extra Back row.
     if (page != pRoot && page != pAll) add(kBackRow);
@@ -2456,6 +2459,39 @@ float g_camRight = 0.f, g_camUp = 0.f;
 int g_lockOn = 100;  // #178504. 100 = the game's lock-on snap.
 float g_camYaw = 0.f, g_camPitch = 0.f;  // #178512. Degrees. 0 = today's camera.
 char g_camNote[160] = "";
+// #194017 [Look] color filter (psoswap_look.inc): Display Overlays rows, saved to [Look], applied live
+char g_lookNote[160] = "";
+int LookIni(const wchar_t* k) { return (int)GetPrivateProfileIntW(L"Look", k, 0, g_ini.c_str()); }
+colorgrade::Settings LookRead() {
+    colorgrade::Settings st;
+    st.filter = LookIni(L"Filter"); st.saturation = LookIni(L"Saturation"); st.contrast = LookIni(L"Contrast");
+    st.brightness = LookIni(L"Brightness"); st.warmth = LookIni(L"Warmth");
+    return colorgrade::Sanitize(st);
+}
+int LookValue(const colorgrade::Settings& st, int k) {
+    return k == kLookFilter ? st.filter : k == kLookSat ? st.saturation : k == kLookCon ? st.contrast : k == kLookBri ? st.brightness : st.warmth;
+}
+void ChangeLook(int k, int dir) {
+    colorgrade::Settings st = LookRead();
+    int* v = k == kLookFilter ? &st.filter : k == kLookSat ? &st.saturation : k == kLookCon ? &st.contrast : k == kLookBri ? &st.brightness : &st.warmth;
+    const int step = k == kLookSat ? 5 : k == kLookCon ? 3 : 1;
+    if (dir == 0) *v = 0;
+    else if (k == kLookFilter) *v = (*v + (dir > 0 ? 1 : colorgrade::kFilterCount - 1)) % colorgrade::kFilterCount;
+    else *v += dir > 0 ? step : -step;
+    st = colorgrade::Sanitize(st);
+    static const wchar_t* const kKeys[kLookRowN] = {L"Filter", L"Saturation", L"Contrast", L"Brightness", L"Warmth"};
+    wchar_t buf[16];
+    swprintf(buf, 16, L"%d", LookValue(st, k));
+    WritePrivateProfileStringW(L"Look", kKeys[k], buf, g_ini.c_str());
+    if (!psoswap::LookArmed()) {
+        snprintf(g_lookNote, sizeof(g_lookNote), "Saved. Needs one restart (the game started with [Look] Live = 0).");
+    } else {
+        psoswap::LookApply(st.filter, st.saturation, st.contrast, st.brightness, st.warmth);
+        snprintf(g_lookNote, sizeof(g_lookNote), "%s. Saved. Applies in about a second.",
+                 colorgrade::Active(st) ? "Color filter on" : "Color filter off (the game's own picture)");
+    }
+    MLOG("Look row %d -> %d", k, LookValue(st, k));
+}
 std::wstring CamIniPath() {
     const size_t slash = g_ini.find_last_of(L"\\/");
     return (slash == std::wstring::npos ? L"" : g_ini.substr(0, slash + 1)) + L"Nioh3CamKiProbe.ini";
@@ -2599,6 +2635,7 @@ void Change(int id, int dir) {
     if (id >= kPsRowFirst && id < kPsRowFirst + kPsToggleN) { ChangePs(id - kPsRowFirst); return; }
     if (id == kPsAllRowsRow || id == kPsAllKeysRow) { ChangePsMaster(id == kPsAllKeysRow, dir); return; }
     if (id == kTimeOfDayRow || id == kWeatherRow) { ChangeSky(id, dir); return; }
+    if (id >= kLookRowFirst && id < kLookRowFirst + kLookRowN) { ChangeLook(id - kLookRowFirst, dir); return; }
     if (id == kPlayerLogRow) { ChangePlayerLog(dir); return; }
     if (id == kBossKiDrainRow) { ChangeBossKiDrain(dir); return; }  // #177741
     if (id == kHoldKiBreakRow) { ChangeHoldKiBreak(dir); return; }  // #177741
@@ -3541,6 +3578,10 @@ void RowLabel(int id, char* out, int cap) {
     else if (id == kLockOnCamRow) snprintf(out, (size_t)cap, "Lock-on camera");
     else if (id == kCamYawRow) snprintf(out, (size_t)cap, "Rotate camera");
     else if (id == kCamPitchRow) snprintf(out, (size_t)cap, "Tilt camera");
+    else if (id >= kLookRowFirst && id < kLookRowFirst + kLookRowN) {
+        static const char* const kLookLabels[kLookRowN] = {"Color filter", "Filter saturation", "Filter contrast", "Filter brightness", "Filter warmth"};
+        snprintf(out, (size_t)cap, "%s", kLookLabels[id - kLookRowFirst]);
+    }
     else if (id == kShareDataRow) snprintf(out, (size_t)cap, "Share data");
     else if (id == kPatchNotesRow) snprintf(out, (size_t)cap, "Patch notes");
     else if (id >= kPatchRelFirst && id < kPatchRelFirst + patchnotes::kReleaseN) snprintf(out, (size_t)cap, "%s", patchnotes::kReleases[id - kPatchRelFirst].tag);
@@ -4464,6 +4505,19 @@ float DrawImpl(unsigned W, unsigned H) {
             put(body, nb, 128, lab, "", text, id == g_sel ? cWhite : cGray, value > 0 ? cYellow : cGray, id == g_sel, false);
             continue;
         }
+        if (id >= kLookRowFirst && id < kLookRowFirst + kLookRowN) {  // #194017
+            if (id == g_sel) selRow = nb;
+            static const char* const kLookLabels[kLookRowN] = {"Color filter", "Filter saturation", "Filter contrast", "Filter brightness", "Filter warmth"};
+            const colorgrade::Settings st = LookRead();
+            const int k = id - kLookRowFirst, v = LookValue(st, k);
+            char lab[96], text[40];
+            snprintf(lab, sizeof(lab), "%s%s", id == g_sel ? "> " : "  ", kLookLabels[k]);
+            if (k == kLookFilter) snprintf(text, sizeof(text), "< %s >", colorgrade::kFilterNames[v]);
+            else if (!v) snprintf(text, sizeof(text), "< 0 >");
+            else snprintf(text, sizeof(text), "< %+d >", v);
+            put(body, nb, 128, lab, "", text, id == g_sel ? cWhite : cGray, v ? cYellow : cGray, id == g_sel, false);
+            continue;
+        }
         if (id == kVrsPageRow) {
             if (id == g_sel) selRow = nb;
             const bool ok = gpuopt::VrsSupport() >= 0;
@@ -4713,6 +4767,11 @@ float DrawImpl(unsigned W, unsigned H) {
     } else if (g_sel == kPlayerLogRow) {  // human #128100
         snprintf(what, sizeof(what), "%s", g_plogNote[0] ? g_plogNote : "Writes Nioh3PlayerLog.txt in the game folder: your button presses, moves, fps on every line, and a once-a-second game clock line that shows slow motion.");
         snprintf(effect, sizeof(effect), "A switches; Right = ON, Left = OFF. Starts and stops at once. Off by default. Send the file with a report.");
+    } else if (g_sel >= kLookRowFirst && g_sel < kLookRowFirst + kLookRowN) {  // #194017
+        snprintf(what, sizeof(what), "%s", g_sel == kLookRowFirst
+            ? "Color look for the game picture: Vivid, Cinematic, Warm, Cold, or Custom (sliders only). Off is the game's own colors. The HUD is not tinted."
+            : "Fine-tunes the chosen filter (or Custom). 0 = the filter as made. Any slider moved with the filter Off turns it on as Custom.");
+        snprintf(effect, sizeof(effect), "%s", g_lookNote[0] ? g_lookNote : "Left / Right changes; A / Enter returns to Off / 0. Saved. Applies in about a second.");
     } else if (g_sel == kTimeOfDayRow || g_sel == kWeatherRow) {
         snprintf(what, sizeof(what), "%s", g_skyNote[0] ? g_skyNote : g_sel == kTimeOfDayRow
             ? "Set the sky time in 30-minute steps. Stock follows the area's own time."

@@ -170,6 +170,7 @@ bool g_gpuProf = false;  // the GP profiler needs the hooks even with Barriers =
 bool g_giHooks = false;  // 1.7.29: gimerge (GIProbe / GIMerge) needs them too
 bool g_skipFx = false;   // skipfx ([Debug] SkipFx diagnostic) needs them too
 bool g_fgStamp = false;    // #168566 FGS FgStamp = 3 needs the PSO-bind slots (first PSO of each list)
+volatile LONG g_lookBind = 0;  // [Look] color filter on: PSO-bind slots go through HotMap (psoswap_look.inc)
 bool g_shaderHot = false;  // psoswap ShaderHot (live shader A/B, fast-testing) needs the PSO-bind slots
 SRWLOCK g_installLock = SRWLOCK_INIT;
 
@@ -1032,6 +1033,18 @@ void Start(const StartInfo& info) {
     if (HANDLE h = CreateThread(nullptr, 0, AutoInstallThread, nullptr, 0, nullptr)) CloseHandle(h);
 }
 
+// [Look] color filter: route the PSO-bind slots through HotMap only while the filter is on (no cost when it is off).
+// Before the install it is remembered and applied by InstallNow.
+void SetLookBind(bool on) {
+    AcquireSRWLockExclusive(&g_installLock);
+    g_lookBind = on ? 1 : 0;
+    if (!g_shaderHot && (g_state == (LONG)State::Active || g_state == (LONG)State::Paused)) {
+        const uint8_t v = on ? 1 : 0;
+        gpuopt_hook4[10] = gpuopt_hook4[11] = gpuopt_hook4[25] = v;
+    }
+    ReleaseSRWLockExclusive(&g_installLock);
+}
+
 bool InstallNow() {
     AcquireSRWLockExclusive(&g_installLock);
     bool ok = g_state == (LONG)State::Active || g_state == (LONG)State::Paused;
@@ -1058,6 +1071,10 @@ bool InstallNow() {
             if (g_fgStamp) {     // #168566: Reset 10, ClearState 11, SetPipelineState 25 -> fgstamp::OnListCall (observe only)
                 gpuopt_hook5[10] = gpuopt_hook5[11] = gpuopt_hook5[25] = 1;
                 LOG("FGS: PSO-bind slots (SetPipelineState, Reset, ClearState) observed for FgStamp = 3");
+            }
+            if (!g_shaderHot && g_lookBind) {  // [Look] color filter turned on before the install
+                gpuopt_hook4[10] = gpuopt_hook4[11] = gpuopt_hook4[25] = 1;
+                LOG("LOOK: PSO-bind slots routed to the color filter twin map");
             }
             if (g_shaderHot) {   // Reset 10, ClearState 11, SetPipelineState 25
                 gpuopt_hook4[10] = gpuopt_hook4[11] = gpuopt_hook4[25] = 1;

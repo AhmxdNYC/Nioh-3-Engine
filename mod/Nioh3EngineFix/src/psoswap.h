@@ -135,4 +135,15 @@ uintptr_t HotMap(uintptr_t pso);
 // "ghdm=ON (1 twin, 0 failed, 1 file)" per set
 const char* HotStatus(char* buf, size_t n);
 
+// ---- [Look] color filter (human #194016, TASK #194017; psoswap_look.inc, notes/colorfilter-194017.md) ------------------
+// [Look] Live = 1 (default) or a filter on at boot: the PSO-creation hook captures the game's LUT composite PSO(s); a
+// worker patches their pixel shader with the grade (dxbcpatch.h) and makes twin PSOs. HotMap (gpuopt's SetPipelineState
+// / Reset / ClearState hook) binds the twin while the filter is on. Off = the game's own PSO.
+bool LookArmed();
+bool LookNeedsBindHook();
+// Live: filter 0 Off .. 5 Custom + slider values (colorgrade::Settings ranges). Off applies at once; a new grade within ~1 frame + PSO compile.
+void LookApply(int filter, int saturation, int contrast, int brightness, int warmth);
+// "ON: 2 composite PSO(s), 2 twin(s) made, 0 failed, 0 skipped, 12345 binds, patch 40 us"
+const char* LookStatus(char* buf, size_t n);
+
 }  // namespace psoswap
