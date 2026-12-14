@@ -46,6 +46,12 @@ struct Snap {
     // apply. Read raw so a report shows which one held a frozen atk (player report #244: atk 583 for 60 s at 1-17 m):
     //   mode = [C+1AA4h] picks mul = [C+140h] (mode 1) / [C+144h] (mode 2) / [C+148h] (else); mul 0 = never counts down
     //   f25f = byte [C+25Fh] (non-zero skips the countdown), f3b5 = byte [C+3B5h] (set by the re-roll branches)
+    //   #196781 (static, 2757A8 + 2732B8): f25f is NOT a separate pause flag. 2732B8 starts every AI tick by copying the
+    //   condition cache [C+3AEh..] to [C+258h..], so [C+25Fh] = [C+258h+7] = last tick's condition 7 = want-to-attack
+    //   [C+3B5h] (= f3b5). 27582F `cmp [C+25Fh],0 ; jne 2758A1`: while the enemy already wants to attack the countdown never
+    //   runs; 2758A1 only re-rolls (want = 0, atk = roll + rand) when cond 1A is true, else atk stays as it is. So
+    //   "f25f 1 f3b5 1 c1a 0, atk frozen" = a pending attack want that the behavior tree does not spend (stock path; the
+    //   step n that AiStepReal / AiTimer120 change is used only by the imul on the count path, never reached there).
     //   eq   = [C+130h]: atk == eq re-rolls atk = roll + rand(range) ([C+134h] + rand [C+13Ch]); range 0 = the same value
     //   fire = [C+14Ch]: atk <= 0 sets atk = fire (the attack pick)
     // Conditions 0x1A / 0x1B (25C510(C, id), TASK #193496; RE cx-pc #193542 ded512ed, reports-pc #193471): true skips the
@@ -60,6 +66,17 @@ struct Snap {
     int f25f = 0, f3b5 = 0;
     bool cOk = false;  // the condition-cache bytes below were read
     int c1a = 0, c1b = 0, v1a = 0, v1b = 0, p1a = 0, p1b = 0;
+    // #196781: what the AI's distance checks see while it holds a want (f25f 1). 274C04(C, id) caches its value in
+    // [C+65Ch + id*4] (valid byte [C+868h + id]); plain reads, 274C04 is never called:
+    //   d4 = value 4 = (int) distance to the target (274D72, ad984(C, 1, 2))
+    //   d5 = value 5 = d4 - spacing offset of the approach class (274D29: cls 0x732 -> [C+1A0h], 0x6F8B -> [C+1A4h],
+    //        0x798B -> [C+1A8h], steady -> 0): the distance the spacing / range checks use
+    //   d6 = value 6 (the approach-rate input, 273EA4), pd6 = [C+1000h] (its value one AI step ago, 275ADC)
+    //   off = [C+1A0h]/[C+1A4h]/[C+1A8h]
+    // If d5 sits far above d4 (or above the attack range) for the whole frozen stretch, the class offset keeps the enemy out
+    // of range (GH #219 path, AiStepReal RealRate +273EBE feeds cls); if d5 ~= d4, the class is exonerated.
+    bool spOk = false;
+    int d4 = 0, d5 = 0, d6 = 0, pd6 = 0, off0 = 0, off1 = 0, off2 = 0;
 };
 
 struct Step {
@@ -168,7 +185,7 @@ struct Budget {
 
 inline int Format(char* out, size_t cap, int why, uintptr_t chr, const Snap& s, float dd, const Step& st, const Rates& r,
                   uint32_t dropped, uint32_t flips = 0) {
-    char act[16], req[16], plan[16], step[128], drop[32] = "", flip[24] = "", tmr[192] = "";
+    char act[16], req[16], plan[16], step[128], drop[32] = "", flip[24] = "", tmr[320] = "";
     if (s.act != 0xFFFFFFFF) snprintf(act, sizeof act, "0x%X", s.act); else snprintf(act, sizeof act, "none");
     if (s.req >= 0) snprintf(req, sizeof req, "%d", s.req); else snprintf(req, sizeof req, "none");
     if (s.plan >= 0) snprintf(plan, sizeof plan, "%d", s.plan); else snprintf(plan, sizeof plan, "none");
@@ -184,6 +201,11 @@ inline int Format(char* out, size_t cap, int why, uintptr_t chr, const Snap& s, 
     if (s.tm && s.cOk) {  // GH #244 (#193496): the two condition holds, appended to the tmr tail
         const size_t tk = strlen(tmr);
         snprintf(tmr + tk, sizeof tmr - tk, " c1a %d c1b %d v %d/%d prev %d/%d", s.c1a, s.c1b, s.v1a, s.v1b, s.p1a, s.p1b);
+    }
+    if (s.tm && s.spOk) {  // #196781: the distance values the AI's spacing checks read
+        const size_t tk = strlen(tmr);
+        snprintf(tmr + tk, sizeof tmr - tk, " sp d4 %d d5 %d d6 %d pd6 %d off %d/%d/%d", s.d4, s.d5, s.d6, s.pd6, s.off0,
+                 s.off1, s.off2);
     }
     return snprintf(out, cap,
                     "AILOG %s chr %llX act %s req %s plan %s cls 0x%X %s atk %d dist %.1f dd %+.2f%s | step %s | fps %.0f TG "

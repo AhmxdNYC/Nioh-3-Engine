@@ -200,6 +200,10 @@ ailog::Snap ReadSnap(uintptr_t chr, uintptr_t player) {
                 s.c1a = c1a; s.c1b = c1b; s.v1a = v1a; s.v1b = v1b; s.p1a = p1a; s.p1b = p1b;
                 s.cOk = true;
             }
+            // #196781 (ailog_calc.h Snap): 274C04's cached values 4 / 5 / 6, the approach-rate base and the class offsets
+            if (Rd(C + 0x65C + 4 * 4, s.d4) && Rd(C + 0x65C + 5 * 4, s.d5) && Rd(C + 0x65C + 6 * 4, s.d6) &&
+                Rd(C + 0x1000, s.pd6) && Rd(C + 0x1A0, s.off0) && Rd(C + 0x1A4, s.off1) && Rd(C + 0x1A8, s.off2))
+                s.spOk = true;
         }
     }
     float a[3], b[3];
@@ -257,7 +261,7 @@ void AiLogObserve(void* chr, float stock, float real, int n) {
                 if (g_info.tgCap) r.tgCap = *g_info.tgCap;
                 if (g_info.tgState) r.tgState = *g_info.tgState;
                 const float dd = sl->lastDist >= 0.0f && now.dist >= 0.0f ? now.dist - sl->lastDist : 0.0f;
-                char line[512];
+                char line[640];  // #196781: + the sp tail
                 int len = ailog::Format(line, sizeof line, why, (uintptr_t)chr, now, dd, st, r, g_logBudget.dropped, sl->flips);
                 if (len < 0) len = 0;
                 if ((size_t)len >= sizeof line) len = (int)sizeof line - 1;

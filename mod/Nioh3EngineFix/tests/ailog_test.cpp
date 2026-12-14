@@ -36,7 +36,7 @@ int main() {
     for (uint32_t i = 0; i < kLinesPerMin; ++i) assert(b.Take(10));
     assert(!b.Take(20) && !b.Take(30) && b.dropped == 2);
     assert(b.Take(60010));                                // next window
-    char line[512];
+    char line[640];  // the size aitimer120.cpp uses (#196781)
     Step st; st.stock = 1.0f; st.real = 1.846f; st.n = 2; st.frames = 2;
     Rates r; r.fps = 65; r.tgTicks = 64; r.tgRendered = 65; r.tgCap = 0; r.tgState = 0;
     Snap c = S(0x4E2C, -1, 0x798B, 6.5f);
@@ -64,7 +64,12 @@ int main() {
     t.cOk = true; t.c1a = 1; t.c1b = 0; t.v1a = 1; t.v1b = 0; t.p1a = 1; t.p1b = 0;
     assert(Format(line, sizeof line, 2, 1, t, 0, Step{}, r, 3) > 0);
     assert(strstr(line, "fire 600 c1a 1 c1b 0 v 1/0 prev 1/0"));
+    assert(!strstr(line, " sp "));                    // #196781: distance values not read = no sp fields
+    t.spOk = true; t.d4 = 1250; t.d5 = 950; t.d6 = 1250; t.pd6 = 1262; t.off0 = 300; t.off1 = 150; t.off2 = -200;
+    assert(Format(line, sizeof line, 2, 1, t, 0, Step{}, r, 3) > 0);
+    assert(strstr(line, "prev 1/0 sp d4 1250 d5 950 d6 1250 pd6 1262 off 300/150/-200"));
     t.c1a = t.c1b = t.v1a = t.v1b = t.p1a = t.p1b = 255;  // worst case bytes
+    t.d4 = t.d5 = t.d6 = t.pd6 = t.off0 = t.off1 = t.off2 = -2000000000;
     t.atk = 2000000000; t.eq = -2000000000; t.roll = -2000000000; t.range = -2000000000; t.fire = -2000000000; t.dist = 123456.0f;
     {  // worst case: the return value (full length) proves nothing was cut (regression #193358)
         const int n = Format(line, sizeof line, 1, ~0ull, t, -99999.0f, st, r, 4000000000u, 4000000000u);
