@@ -1,5 +1,5 @@
 {
-  "version": "1.9.14",
+  "version": "1.9.15",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "New color filter (Vivid, Cinematic, Warm, Cold or your own) with a Sharpening slider, and a Camera floor gap setting for the moved camera."
+  "notes": "Enemy AI log now records approach distances for report #248. A new approach-speed setting stays inactive until the 120 fps enemy-attack fix is turned on."
 }
