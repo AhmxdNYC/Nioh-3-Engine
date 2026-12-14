@@ -180,6 +180,19 @@ int main() {
     stepExit(7);                                                     // exit without a setter (gate failed / no AI): stays 0
     assert(slotVal() == 0);
 
+    // ---- #196781: [General] AiApproachReal gates only the +273EBE approach-rate site (aistepreal::RateGate) ----
+    {
+        namespace R = aistepreal;
+        assert(R::RateGate(1, 3, true) == 0);   // default: installed
+        assert(R::RateGate(7, 3, true) == 0);   // any non-zero = on
+        assert(R::RateGate(0, 3, true) == 1);   // A/B off: skipped by the key even with all sites and bytes good
+        assert(R::RateGate(0, 2, false) == 1);  // the key wins the log reason
+        assert(R::RateGate(1, 2, true) == 2);   // not all 3 truncation sites: stock (IntB feeds its jle)
+        assert(R::RateGate(1, 0, true) == 2);
+        assert(R::RateGate(1, 3, false) == 3);  // bytes differ / no thunk
+        printf("PASS AiApproachReal gate: 1 -> installed, 0 -> skipped by key, <3 sites / bad bytes -> stock\n");
+    }
+
     // ---- AiStepReal: RealStep / Whole (aistepreal_calc.h) ----
     {
         namespace R = aistepreal;

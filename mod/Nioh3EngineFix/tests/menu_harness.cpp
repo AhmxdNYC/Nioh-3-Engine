@@ -747,6 +747,11 @@ int main() {
         CHECK(ai >= 0 && fr >= 0 && !strcmp(kConfigSettings[ai].label, "Boss Ki + enemy attack fix (120 fps cap)") && !strcmp(kConfigSettings[fr].label, "Full 120 fps"));
         CHECK(has(pSGame, kSettingRow + ai) && !has(pSCpu, kSettingRow + ai) && !has(pSGpu, kSettingRow + ai) && !has(pFrameGen, kSettingRow + ai));
         CHECK(has(pSGame, kSettingRow + fr) && !has(pSCpu, kSettingRow + fr) && !has(pSGpu, kSettingRow + fr) && !has(pFrameGen, kSettingRow + fr));
+        int ap = -1;  // #196781: AiApproachReal A/B row sits with AiStepReal on Settings > Game, default 1
+        for (int i = 0; i < kConfigN; ++i)
+            if (!strcmp(kConfigSettings[i].section, "General") && !strcmp(kConfigSettings[i].key, "AiApproachReal")) ap = i;
+        CHECK(ap == ai + 1 && !strcmp(kConfigSettings[ap].label, "Enemy approach-speed fix (120 cap)") && !strcmp(kConfigSettings[ap].initial, "1"));
+        CHECK(has(pSGame, kSettingRow + ap) && !has(pSCpu, kSettingRow + ap) && !has(pSGpu, kSettingRow + ap) && !has(pFrameGen, kSettingRow + ap));
         CHECK(has(pSGame, kBossKiDrainRow) && has(pSGame, kHoldKiBreakRow) && has(pSGame, kPlayerLogRow));
         CHECK(!has(pSCpu, kBossKiDrainRow) && !has(pSGpu, kBossKiDrainRow) && !has(pFrameGen, kBossKiDrainRow));
         CHECK(!has(pSCpu, kHoldKiBreakRow) && !has(pSGpu, kHoldKiBreakRow) && !has(pOvFrameMeter, kBossKiDrainRow));

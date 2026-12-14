@@ -1533,7 +1533,7 @@ bool IsLoadFixKey(const char* key) { return key && (strcmp(key, "PollFix") == 0 
 bool IsGameFixKey(const char* section, const char* key) {
     if (!section || !key) return false;
     if (!strcmp(section, "Menu")) return !strcmp(key, "GameMenuRepeat") || !strcmp(key, "GameMenuRepeatSpeed");  // #137071
-    return strcmp(section, "General") == 0 && (!strcmp(key, "HoldKeyGap") || !strcmp(key, "AiStepReal") || !strcmp(key, "FullRate120"));  // #177741 Game toggles
+    return strcmp(section, "General") == 0 && (!strcmp(key, "HoldKeyGap") || !strcmp(key, "AiStepReal") || !strcmp(key, "AiApproachReal") || !strcmp(key, "FullRate120"));  // #177741 Game toggles; #196781 AiApproachReal
 }
 // Settings sub-page of a performance row (layout 0): CPU / GPU / Game / Frame Gen; -1 = not a Settings row
 int SetGroup(int id) {

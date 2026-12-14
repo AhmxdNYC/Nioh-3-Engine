@@ -575,7 +575,11 @@ void Start(const StartInfo& info) {
         }
         // GH #219: the approach-rate divide uses the step's real length (needs IntB: its n is the jle test there)
         const uintptr_t rateAt = Grva(kRateCheck) ? b + Grva(kRateCheck) : 0;
-        bool rateOk = sites == 3 && L.rate && rateAt && memcmp((const void*)rateAt, kRateBytes, sizeof kRateBytes) == 0;
+        // #196781: [General] AiApproachReal (default 1) = A/B switch for this site only (aistepreal::RateGate)
+        const int approachIni = (int)GetPrivateProfileIntW(L"General", L"AiApproachReal", 1, info.iniPath);
+        const int gate = aistepreal::RateGate(approachIni, sites,
+                                              L.rate && rateAt && memcmp((const void*)rateAt, kRateBytes, sizeof kRateBytes) == 0);
+        bool rateOk = gate == 0;
         if (rateOk) {
             const intptr_t d = (intptr_t)(g_page + L.rate) - (intptr_t)(rateAt + 5 + 5);
             uint8_t nb[8] = {0xE8, 0, 0, 0, 0, 0x0F, 0x1F, 0x00};  // call Rate ; nop dword [rax]
@@ -585,7 +589,13 @@ void Start(const StartInfo& info) {
             rateOk = d >= INT32_MIN && d <= INT32_MAX && (PatchAtomic(site, nb, 8) || PatchSpin(site, nb, 8));
         }
         g_rateOn = rateOk;
-        if (!rateOk) {
+        if (rateOk) {
+            g_log("AISTEPREAL: approach rate +%X installed - [General] AiApproachReal = 1: divides by the step's real length (GH #219)",
+                  kRateCheck + 5);
+        } else if (gate == 1) {
+            g_log("AISTEPREAL: approach rate +%X skipped - [General] AiApproachReal = 0: its divide stays stock (A/B, GH #248); "
+                  "the 3 timer sites are unchanged", kRateCheck + 5);
+        } else {
             g_log("AISTEPREAL: approach-rate site +%X not patched (bytes differ or write failed) - its divide stays stock",
                   kRateCheck + 5);
             PSkip_Off("EngineFix", "AISTEPREAL rate", "AiStepReal");

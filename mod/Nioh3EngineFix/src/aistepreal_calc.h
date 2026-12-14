@@ -93,6 +93,15 @@ inline int Whole(Ent* tab, void* key, float step, uint32_t now) {
 }
 
 // 273EB9: the game's per-step rate d / n (n = the step int; the game skips the divide when n <= 0). idiv truncates.
+// #196781 (GH #248 A/B): [General] AiApproachReal (default 1) gates only the +273EBE approach-rate site. It is installed when
+// the key is not 0, all 3 truncation sites are in (IntB's n is the jle test there) and the site bytes matched.
+// 0 = installed, 1 = off by the key, 2 = not all 3 sites, 3 = bytes differ / no thunk.
+inline int RateGate(int iniApproach, int sites, bool bytesOk) {
+    if (iniApproach == 0) return 1;
+    if (sites != 3) return 2;
+    return bytesOk ? 0 : 3;
+}
+
 inline int StockRate(int d, int n) { return n > 0 ? d / n : d; }
 constexpr float kRateTol = 0.02f;  // |real - n| up to this: the step is n units long (stock cadence), keep the game's divide
 // GH #219: the rate per 1/60 s over the step's real length `real` (the RealStep the delta was measured over):
