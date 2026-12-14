@@ -3,6 +3,8 @@
 #pragma once
 #include "patchnotes.h"
 namespace patchnotes {
+inline const char* const kB39[] = {"Mod menu: a setting's help text now wraps onto extra lines instead of being cut off at the edge", "Enemy AI log (report #244): it now also records when an enemy's attack timer is held back by a condition, to trace the 120 fps backwards-dodging report", "Load-priority helper: if Windows stops listing the game's threads part way, threads it slowed down are no longer forgotten and still get their normal priority back"};
+inline const Report kR39[] = {{"#244", 1, "Mod report: The enemies jumping/dodging backwards and walking in circles while using 120 fps", "Enemy AI log (report #244): it now also records when an enemy's attack timer is held back by a condition, to trace the 120 fps backwards-dodging report"}};
 inline const char* const kB38[] = {"Reports now include the game's own RAM and disk use (memory in use, peak, page file, which drive the game is on, its free space and read speed)", "Less CPU: the load-priority helper no longer scans every thread on the PC each second", "Freeze game help (report #243): the Menu page now says the freeze works only during a living boss fight (Boss Match, Training or an open-world boss with a health bar)", "Enemy AI log (report #244): it now records the enemy attack timer, so the 120 fps backwards-dodging report can be traced"};
 inline const Report kR38[] = {{"#243", 0, "Mod report: Mod no longer applies the game freeze when going into mod overlay even with free", "Freeze game help (report #243): the Menu page now says the freeze works only during a living boss fight (Boss Match, Training or an open-world boss with a health bar)"}, {"#244", 1, "Mod report: The enemies jumping/dodging backwards and walking in circles while using 120 fps", "Enemy AI log (report #244): it now records the enemy attack timer, so the 120 fps backwards-dodging report can be traced"}};
 inline const char* const kB37[] = {"Crash reports (report #234): when the game shows its Fatal error box, the report now says where in the game it crashed (address, registers, call stack), and one crash sends one report", "Report box (report #238): the enemy AI and fps parts of a report now end where the game last ran, so time spent in menus no longer pushes the fight out of the report", "GPU crashes: device removed crash reports now carry the GPU page-fault details (Debug > Dred, now 1 by default; 0 turns it off)", "Freeze log: a small file (Nioh3EngineFix-heartbeat.txt) notes CPU, memory and frame time once per second so a freeze can be traced; the previous session's copy goes with your next report (Debug > Heartbeat)"};
@@ -80,6 +82,7 @@ inline const Report kR13[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB14[] = {"Style rank colors now follow Nioh's gear rarities, from Common white (C) to Ethereal red (SSS)", "Classic rank colors: a new Style meter row brings back the old colors"};
 inline const Report kR14[] = {{nullptr, 0, nullptr, nullptr}};
 inline const Release kReleases[] = {
+    {"v1.9.12", "2026-12-13", "Menu help text wraps instead of being cut off; enemy AI log records more of the attack timer (report #244); safer load-priority helper", kB39, 3, kR39, 1},
     {"v1.9.11", "2026-12-13", "Reports now include the game's own RAM and disk use; less CPU from the load-priority helper; clearer Freeze game help (report #243); enemy AI log records the attack timer (report #244)", kB38, 4, kR38, 2},
     {"v1.9.10", "2026-12-13", "Better crash and freeze logs: Fatal error crashes say where they happened (report #234), GPU crash details, a freeze log; report AI/fps windows skip menu time (report #238)", kB37, 4, kR37, 2},
     {"v1.9.9", "2026-12-13", "Report box: reports now carry the enemy AI lines from before the mod menu opened, also with Frame Generation (report #228)", kB36, 3, kR36, 1},
@@ -94,7 +97,6 @@ inline const Release kReleases[] = {
     {"v1.9.0", "2026-12-12", "Boss Ki fix setting renamed (also fixes enemies that stop attacking at the 120 fps cap, report #219); experimental TG switched off once for everyone (report #256, still under test); SPF crash fixed; enemy AI decision log added", kB27, 4, kR27, 0},
     {"v1.8.99", "2026-12-12", "Fixed: enemies stopped attacking at the 120 fps cap below 120 fps (report #219); FWP setting removed", kB26, 2, kR26, 1},
     {"v1.8.98", "2026-12-12", "Two new CPU savers on for everyone (big fps gains on 4-core CPUs and handhelds), six-level World shading, camera rotate/tilt and lock-on strength, Dark Realm practice options, enemies attack again at the 120 fps cap, Yasha soul core crash fix, No Death void fix", kB25, 15, kR25, 4},
-    {"v1.8.97", "2026-12-12", "Fixed: the Displacement x3! bonus grew all session", kB23, 1, kR23, 0},
 };
 constexpr int kReleaseN = 15;
 }  // namespace patchnotes

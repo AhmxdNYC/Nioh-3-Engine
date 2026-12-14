@@ -1,5 +1,5 @@
 {
-  "version": "1.9.11",
+  "version": "1.9.12",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "Reports now include the game's own RAM and disk use; less CPU from the load-priority helper; clearer Freeze game help (report #243); enemy AI log records the attack timer (report #244)."
+  "notes": "Mod menu help text now wraps onto extra lines instead of being cut off; enemy AI log records more of the attack timer (report #244); safer load-priority helper."
 }
