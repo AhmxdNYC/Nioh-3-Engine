@@ -515,6 +515,7 @@ ULONGLONG g_tgLowerSince = 0;
 // ---- DS (1.6.0, opt-in): high-resolution timer sleep inside the main loop's 1 ms retry spin ----------------------
 volatile uint32_t g_dsEnable = 0;
 HANDLE g_dsTimer = nullptr;
+uint64_t g_dsTimerSlot = 0;  // #194914: g_base + Grva(kRvaEngineTimer), set by the DS prep only when found
 volatile LONG g_dsTid = 0;
 int64_t g_dsMarginUs = 150;
 bool g_dsAdaptiveWake = false;  // #169820: [Tuning] DS_AdaptiveWake, 0 = old fixed-length sleep (default)
@@ -1468,6 +1469,21 @@ bool DepsOk(const char* group) {
             return false;
         }
     }
+    return true;
+}
+
+// #194914: an address an experimental prep stores for its cave (jump / call / data slot). On a build other than v2.02 Grva() is 0
+// when the rvas.json pattern is missing or not unique, and g_base + 0 is the PE header: the cave would jump into or read it.
+// Not found -> log + Report line, the group stays off (prep returns false). On v2.02 out = g_base + rva, as before.
+bool GameAddr(uint32_t rva, uint64_t& out, const char* group, const char* iniName = nullptr) {
+    if (!Grva(rva)) {
+        Log("%s: game address %X not found on this game build - group skipped, stock retained", group, rva);
+        char f[96];
+        snprintf(f, sizeof f, "%s (game address %X)", group, rva);
+        PSkip_Off("EngineFix", f, iniName ? iniName : group);
+        return false;
+    }
+    out = (uint64_t)(uintptr_t)(g_base + Grva(rva));
     return true;
 }
 
@@ -2784,7 +2800,7 @@ DWORD WINAPI Worker(LPVOID) {
         auto wait = kb ? reinterpret_cast<meshletwait::WaitFn>(GetProcAddress(kb, "WaitOnAddress")) : nullptr;
         auto wake = kb ? reinterpret_cast<meshletwait::WakeFn>(GetProcAddress(kb, "WakeByAddressAll")) : nullptr;
         const bool installed = expGroup("RD", wait && wake, [&]() {
-            rd_resume = (uint64_t)(uintptr_t)(g_base + Grva(0x1A7C3F5));
+            if (!GameAddr(0x1A7C3F5, rd_resume, "RD")) return false;
             g_rd.wait=wait; g_rd.wake=wake; g_rd.enabled=true;
             return true;
         });
@@ -2853,7 +2869,11 @@ DWORD WINAPI Worker(LPVOID) {
             if (!it || !it->addr) return false;
             const uint8_t* head = it->addr - 0x14;  // 252732: mov eax,[rcx+30h]; cmp [rcx+2Ch],eax (deps checked)
             static const uint8_t kHead[] = {0x8B, 0x41, 0x30, 0x39, 0x41, 0x2C};
-            if (memcmp(head, kHead, sizeof(kHead))) { Log("PD: loop head differs from 252732 - stock retained"); return false; }
+            if (memcmp(head, kHead, sizeof(kHead))) {
+                Log("PD: loop head differs from 252732 - stock retained");
+                PSkip_Off("EngineFix", "PD", "PD");  // #163749 fail-soft report (failsoft_audit)
+                return false;
+            }
             pd_resume = (uint64_t)(uintptr_t)head;
             g_pd.yield = yield; g_pd.enabled = true;
             return true;
@@ -2974,7 +2994,7 @@ DWORD WINAPI Worker(LPVOID) {
                 fpc_rhi = fpc_rlo + sec->Misc.VirtualSize;
             }
         if (!fpc_rlo) { Log("FPC: no .rdata section - skipped"); return false; }
-        fpc_gaddr = (uint64_t)(uintptr_t)(g_base + Grva(kRvaGfxGlobal));
+        if (!GameAddr(kRvaGfxGlobal, fpc_gaddr, "FPC")) return false;
         fpc_orig = (uint64_t)(uintptr_t)(g_base + findItem("FPC")->s->expectRva);
         fpc_tid = 0;  // filled in by the stats thread once [App]Game exists and frames advance
         fpc_enable = 1;
@@ -3013,8 +3033,8 @@ DWORD WINAPI Worker(LPVOID) {
             PSkip_Off("EngineFix", "X1", "X1");  // #163749
             return false;
         }
+        if (!GameAddr(kRvaPadMgr, x1_pmgr, "X1")) return false;
         x1_iat = (uint64_t)(uintptr_t)slot;
-        x1_pmgr = (uint64_t)(uintptr_t)(g_base + Grva(kRvaPadMgr));
         x1_enable = 1;
         return true;
     });
@@ -3284,7 +3304,7 @@ DWORD WINAPI Worker(LPVOID) {
         lat_padWait1 = wait1;
         lat_padEvent = ev;
         lat_padWaitN = waitN;
-        lat_qpcNow = (uint64_t)(uintptr_t)(g_base + Grva(0x205530));  // QpcNow (deps-checked)
+        if (!GameAddr(0x205530, lat_qpcNow, "IK", cfg.ik ? "IK" : "TS")) return false;  // QpcNow (deps-checked)
         lat_cap = (uint64_t)cfg.ikCapMs;
         lat_ik = cfg.ik ? 1u : 0u;
         return true;
@@ -3333,11 +3353,14 @@ DWORD WINAPI Worker(LPVOID) {
                 PSkip_Off("EngineFix", "WS", cfg.wakeStats ? "WakeStats" : "WG");  // #163749
                 return false;
             }
+        {
+            const char* wsKey = cfg.wakeStats ? "WakeStats" : "WG";  // the 40800 calls in 3FE14 / 403A0 / 207200 (deps-checked)
+            uint64_t r0, r1, r2;
+            if (!GameAddr(0x3FF5E, r0, "WS", wsKey) || !GameAddr(0x403D7, r1, "WS", wsKey) || !GameAddr(0x20723D, r2, "WS", wsKey)) return false;
+            ws_ret[0] = r0, ws_ret[1] = r1, ws_ret[2] = r2;
+        }
         ws_iatSetEvent = (uint64_t)(uintptr_t)se;
         ws_iatWait = (uint64_t)(uintptr_t)wt;
-        ws_ret[0] = (uint64_t)(uintptr_t)(g_base + Grva(0x3FF5E));  // the 40800 calls in 3FE14 / 403A0 / 207200 (deps-checked)
-        ws_ret[1] = (uint64_t)(uintptr_t)(g_base + Grva(0x403D7));
-        ws_ret[2] = (uint64_t)(uintptr_t)(g_base + Grva(0x20723D));
         ws_enable = cfg.wakeStats ? 1u : 0u;  // installed only for WG: counting off (live switch in the menu)
         if (cfg.wg) {
             // rdtsc ticks per microsecond for WG_WindowUs (the window only ever makes the gate more stock-like)
@@ -3412,6 +3435,7 @@ DWORD WINAPI Worker(LPVOID) {
     if (cfg.ds && known && l1State != osd::State::On)
         Log("DS: needs L1 installed (high-resolution timer; under Proton set L1OnWine = 1) - skipped");
     s_dsDone = expGroup("DS", cfg.ds != 0 && l1State == osd::State::On, [&]() {
+        if (!GameAddr(kRvaEngineTimer, g_dsTimerSlot, "DS")) return false;  // DsQpc reads [slot]+18h
         g_dsTimer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
         if (!g_dsTimer) { Log("DS: high-resolution waitable timer not available"); return false; }
         g_dsMarginUs = cfg.dsMarginUs;
@@ -3506,8 +3530,8 @@ DWORD WINAPI Worker(LPVOID) {
             PSkip_Off("EngineFix", "CP/DL", cfg.cp ? "CP" : "DL");  // #163749: the whole CP group stays off
             return false;
         }
+        if (!GameAddr(0xD8400, dl_resume, "CP", cfg.cp ? "CP" : "DL")) return false;
         dl_fn = (uint64_t)calleeOf(dl->addr);
-        dl_resume = (uint64_t)(uintptr_t)(g_base + Grva(0xD8400));
         dl_enable = cfg.dl == 1 ? 1u : 0u;
         dl_count = cfg.cpuStats ? 1u : 0u;
         return true;
@@ -3558,10 +3582,9 @@ DWORD WINAPI Worker(LPVOID) {
                 PSkip_Off("EngineFix", "MPCS", "MPCS");  // #163749
                 return false;
             }
+            if (!GameAddr(0x5313C5, mpcs_skipB, "MPCS") || !GameAddr(0x5315C5, mpcs_skipC, "MPCS")) return false;  // deps-checked: the #24 section / #26 bind-failed path
             mpcs_resB = (uint64_t)(uintptr_t)(b + 8);                // 530FEC: #28 PSO bind
-            mpcs_skipB = (uint64_t)(uintptr_t)(g_base + Grva(0x5313C5));  // deps-checked: the #24 section
             mpcs_resC = (uint64_t)(uintptr_t)(c + 8);                // 531528: #26 PSO bind
-            mpcs_skipC = (uint64_t)(uintptr_t)(g_base + Grva(0x5315C5));  // deps-checked: the #26 bind-failed path
             mpcs_enable = cfg.mpcs == 1 ? 1u : 0u;
             return true;
         });
@@ -3583,7 +3606,9 @@ DWORD WINAPI Worker(LPVOID) {
                 PSkip_Off("EngineFix", "VSMA", "VSMA");  // #163749
                 return false;
             }
-            samelook::SetVsmaTargets(ta, tb, tc, (uintptr_t)(g_base + Grva(0x8F041C)));  // 8F041C deps-checked
+            uint64_t vsmaSkip = 0;
+            if (!GameAddr(0x8F041C, vsmaSkip, "VSMA")) return false;
+            samelook::SetVsmaTargets(ta, tb, tc, (uintptr_t)vsmaSkip);  // 8F041C deps-checked
             return true;
         });
         if (!ok) Log("VSMA: NOT installed");
@@ -3800,13 +3825,11 @@ DWORD WINAPI Worker(LPVOID) {
             PSkip_Off("EngineFix", "PT1", "PT1");  // #163749
             return false;
         }
+        if (!GameAddr(0x1297FE, pt1_ret, "PT1") || !GameAddr(0x129658, pt1_resB, "PT1") || !GameAddr(0x129835, pt1_resC, "PT1") ||
+            !GameAddr(0x1298BD, pt1_resD, "PT1") || !GameAddr(0x129943, pt1_jeD, "PT1"))
+            return false;
         pt1_pAcq = (uint64_t)(uintptr_t)*(void**)sa;
         pt1_pRel = (uint64_t)(uintptr_t)*(void**)sr;
-        pt1_ret = (uint64_t)(uintptr_t)(g_base + Grva(0x1297FE));
-        pt1_resB = (uint64_t)(uintptr_t)(g_base + Grva(0x129658));
-        pt1_resC = (uint64_t)(uintptr_t)(g_base + Grva(0x129835));
-        pt1_resD = (uint64_t)(uintptr_t)(g_base + Grva(0x1298BD));
-        pt1_jeD = (uint64_t)(uintptr_t)(g_base + Grva(0x129943));
         pt1_enable = cfg.pt1 == 1 ? 1u : 0u;
         return true;
     });
@@ -5210,7 +5233,8 @@ extern "C" BOOL DsQpc(LARGE_INTEGER* now, int64_t start) {
     if (g_dsTid != tid) {  // one thread only ([App]Game): the timer object is not shared
         if (g_dsTid || InterlockedCompareExchange(&g_dsTid, tid, 0) != 0) return TRUE;
     }
-    uint8_t* tm = *reinterpret_cast<uint8_t* volatile*>(g_base + Grva(kRvaEngineTimer));
+    if (!g_dsTimerSlot) return TRUE;  // #194914: engine timer global not found on this build (DS prep refuses it too)
+    uint8_t* tm = *reinterpret_cast<uint8_t* volatile*>((uintptr_t)g_dsTimerSlot);  // g_base + Grva(kRvaEngineTimer)
     if (!tm) return TRUE;
     const int64_t freq = *reinterpret_cast<volatile int64_t*>(tm + 0x18);  // the spin divides by this
     const int64_t elapsed = now->QuadPart - start;

@@ -107,33 +107,17 @@ static void LogFlushAtDetach(void) {  // other threads may be gone mid-lock at p
     if (n) LogAppendFile(g_logw, n);
 }
 
-// ---- inline hooks: 12-byte movabs rax / jmp rax at entry (rax is scratch at entry), trampoline = copied bytes + jmp back
-// Crash 2026-11-06 (#78416, reports 21:26:50 and 22:05:50): o_x = Hook(...) stored the trampoline only after the live patch, so a game
-// thread entering the detour in that gap jumped to 0 (seen on FindWrapper 135B78). Build and publish the trampoline first: HOOK_SET.
-static uint8_t* HookTr(uintptr_t rva, int ncopy) {
-    uint8_t* site = (uint8_t*)(B + rva);
-    uint8_t* tr = (uint8_t*)VirtualAlloc(0, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
-    memcpy(tr, site, ncopy);
-    uint8_t* j = tr + ncopy;
-    j[0] = 0xFF; j[1] = 0x25; *(uint32_t*)(j + 2) = 0; *(uint64_t*)(j + 6) = (uint64_t)(site + ncopy);  // jmp [rip+0]
-    return tr;
-}
-static __attribute__((noinline)) void HookPatch(uintptr_t rva, int ncopy, void* detour) {
-    uint8_t* site = (uint8_t*)(B + rva);
-    DWORD old; VirtualProtect(site, ncopy, PAGE_EXECUTE_READWRITE, &old);
-    uint8_t p[32]; memset(p, 0x90, sizeof p);
-    p[0] = 0x48; p[1] = 0xB8; *(uint64_t*)(p + 2) = (uint64_t)detour; p[10] = 0xFF; p[11] = 0xE0;
-    memcpy(site, p, ncopy);
-    VirtualProtect(site, ncopy, old, &old);
-    FlushInstructionCache(GetCurrentProcess(), site, ncopy);
-}
-#define HOOK_SET(slot, rva, ncopy, detour) do { (slot) = (__typeof__(slot))HookTr((rva), (ncopy)); __sync_synchronize(); HookPatch((rva), (ncopy), (void*)(detour)); } while (0)
+// ---- inline hooks: HookTr / HookPatch / HOOK_SET (hook_install.h; refuses an rva not found on this build, TASK #194914)
+#include "hook_install.h"
 
 static __attribute__((noinline)) int Rd64(uintptr_t a, uint64_t* out) { __try { *out = *(volatile uint64_t*)a; return 1; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } }
+// TASK #194914: read a game global at rva = Grva(0x...). rva == 0 (rvas.json entry not on this build) gives 0 with *out = 0: B + 0 is the PE
+// header, whose first 8 bytes (0x0000000300905A4D) would otherwise pass every "pointer != 0" check and be dereferenced / written through.
+static int GrRd64(uint32_t rva, uint64_t* out) { *out = 0; return rva && Rd64(B + rva, out); }
 
 static uint64_t PlayerChar(void) {
     uint64_t pt = 0, pl = 0;
-    if (!Rd64(B + Grva(0x4745348), &pt) || !pt) return 0;   // g:PlayerTab
+    if (!GrRd64(Grva(0x4745348), &pt) || !pt) return 0;   // g:PlayerTab
     if (!Rd64(pt + 0xCD * 0x18, &pl)) return 0;
     return pl;
 }
@@ -156,7 +140,7 @@ static void FwdVec(float yawDeg, float* dx, float* dz) {
 static __attribute__((noinline)) int Actors(uint64_t* out, int max) {
     int n = 0; uint64_t mgr = 0, bk = 0;
     __try {
-        if (!Rd64(B + Grva(0x4745348), &mgr) || !mgr || !Rd64(mgr + 0xB98 + 8, &bk) || !bk) return 0;
+        if (!GrRd64(Grva(0x4745348), &mgr) || !mgr || !Rd64(mgr + 0xB98 + 8, &bk) || !bk) return 0;
         for (int i = 0; i < 16; ++i) {
             uint64_t node = *(uint64_t*)(bk + i * 16);
             for (int guard = 0; node && guard < 4096; ++guard, node = *(uint64_t*)node)
@@ -202,7 +186,7 @@ static __attribute__((noinline)) void DumpWords(const char* tag, uint64_t a, uin
 }
 static __attribute__((noinline)) void DumpOwnerState(const char* why) {
     __try {
-        uint64_t cm = 0, c0 = 0, me = PlayerChar(); Rd64(B + Grva(0x45B9E40), &cm); if (cm) Rd64(cm, &c0);
+        uint64_t cm = 0, c0 = 0, me = PlayerChar(); GrRd64(Grva(0x45B9E40), &cm); if (cm) Rd64(cm, &c0);
         Log("DUMP [%s] charMgr=%p c0=%p player=%p", why, (void*)cm, (void*)c0, (void*)me);
         uint64_t cur[1024]; int n = Actors(cur, 1024);
         Log("DUMP actors: %d in table", n);
@@ -545,7 +529,7 @@ static __attribute__((noinline)) uint8_t h_cond(uint64_t comp, uint32_t cond) {
 static int HookDeathBlowCond(void) {
     uint8_t* site = (uint8_t*)(B + Grva(0x787004));
     static const uint8_t pre[8] = {0xBA, 0x27, 0x00, 0x00, 0x00, 0x48, 0x8B, 0xCF}, post[4] = {0x84, 0xC0, 0x74, 0x4B};
-    if (memcmp(site - 8, pre, 8) || site[0] != 0xE8 || memcmp(site + 5, post, 4) || memcmp((void*)(B + Grva(0x787219)), "\x84\xDB\x75\x08", 4)) { Log("DEATHBLOW hook 787004: bytes mismatch, DeathBlowRequired=0 falls back to the native kill only"); PSkip_Off("Training", "DEATHBLOW hook 787004", "DeathBlowRequired");  /* #163749 */ return 0; }
+    if (!Grva(0x787004) || !Grva(0x787219) || memcmp(site - 8, pre, 8) || site[0] != 0xE8 || memcmp(site + 5, post, 4) || memcmp((void*)(B + Grva(0x787219)), "\x84\xDB\x75\x08", 4)) { Log("DEATHBLOW hook 787004: bytes mismatch, DeathBlowRequired=0 falls back to the native kill only"); PSkip_Off("Training", "DEATHBLOW hook 787004", "DeathBlowRequired");  /* #163749 */ return 0; }
     uintptr_t prev = (uintptr_t)(site + 5) + *(int32_t*)(site + 1);
     uint8_t* stub = 0;
     for (uintptr_t a = ((uintptr_t)site - 0x70000000) & ~0xFFFFull; a < (uintptr_t)site + 0x70000000 && !stub; a += 0x10000)
@@ -638,7 +622,7 @@ static void SummonFinish(uint32_t h, uint32_t bgm);
 static struct { uint32_t id, owner, bgm; float dist; DWORD t0, tOwn; int active, boss, slot; } g_sp;
 static uint64_t ResEntry(uint32_t id) {
     uint64_t key = ((uint64_t (*)(uint64_t, uint32_t))(B + Grva(0x134314)))(0, id);
-    uint64_t rm = 0; if (!Rd64(B + Grva(0x45B9E60), &rm) || !rm) return 0;
+    uint64_t rm = 0; if (!GrRd64(Grva(0x45B9E60), &rm) || !rm) return 0;
     return ((uint64_t (*)(uint64_t, uint64_t))(B + Grva(0x133440)))(rm, key);
 }
 static uint32_t g_arena_placement; // never use the arena native duplicate as a dynamic-spawn owner
@@ -650,7 +634,7 @@ static uint32_t g_owner_resv;  // #153920: owner of the inserted boss (boss_inse
 // needFree (#153920, boss insert): also skip any owner that already has a live dynamic actor (one CreateDynamic actor per owner, see BiOwnerBusy)
 static uint32_t PickOwnerEx(int needFree) {  // a registered placement with a live actor (not the player): enemy records first, then any live registered actor; 1 = the player (team fix below keeps the boss hostile)
     if (g_force_owner) return g_force_owner;
-    uint64_t cm = 0, c0 = 0; Rd64(B + Grva(0x45B9E40), &cm); if (!cm) return 1; Rd64(cm, &c0); if (!c0) return 1;
+    uint64_t cm = 0, c0 = 0; GrRd64(Grva(0x45B9E40), &cm); if (!cm) return 1; Rd64(cm, &c0); if (!c0) return 1;
     uint64_t* reg = *(uint64_t**)(c0 + 0x48); uint64_t arr = reg[0], cnt = reg[1], me = PlayerChar(), any = 0;
     for (uint64_t i = 0; i < cnt; ++i) {
         uint32_t id = *(uint32_t*)(arr + i * 16); uint64_t w = *(uint64_t*)(arr + i * 16 + 8), live = 0, rec = 0;
@@ -705,7 +689,7 @@ static volatile uint32_t g_fakeid = FAKE_GAUGE_ID, g_fakeid_shown = FAKE_GAUGE_I
 static uint32_t g_fw_h; static uint64_t g_fw_comp; static volatile LONG g_fw_gone;
 static __attribute__((noinline)) int FakeActorLive(uint64_t a, uint32_t want_h, uint64_t want_comp) {  // #154174: identity passed in (fight bar / insert bar)
     uint64_t mgr = 0, bk = 0, comp = 0; int found = 0;
-    if (!Rd64(B + Grva(0x4745348), &mgr) || !mgr || !Rd64(mgr + 0xB98 + 8, &bk) || !bk) return 1;  // no table readable: keep the old behaviour
+    if (!GrRd64(Grva(0x4745348), &mgr) || !mgr || !Rd64(mgr + 0xB98 + 8, &bk) || !bk) return 1;  // no table readable: keep the old behaviour
     __try {
         for (int i = 0; i < 16 && !found; ++i) {
             uint64_t node = *(uint64_t*)(bk + i * 16);
@@ -755,9 +739,12 @@ static int g_cfg_bar_vis = 600; static int BhScreenVisible(int* why);
 // hide the 3 row elements (type 0xF5) and the 42 detail elements (type 0xF6) with 5D1D8C(elem,0), then hide the HUD (1CEC2E0).
 static int g_hudHidden, g_noForceHide; static int g_cfg_freshid = 1, g_cfg_gaugereset = 1; static uint32_t g_gaugeN; static int g_elemsHidden; static DWORD g_elemShowAt;
 static __attribute__((noinline)) void GaugeForceHide(const char* why) {
-    uint64_t root = 0, hud = 0; Rd64(B + Grva(0x45C84A8), &root); if (!root || !Rd64(root + 0xA8, &hud) || !hud) { Log("GAUGE force hide (%s): no HUD", why); return; }
+    uint64_t root = 0, hud = 0; GrRd64(Grva(0x45C84A8), &root); if (!root || !Rd64(root + 0xA8, &hud) || !hud) { Log("GAUGE force hide (%s): no HUD", why); return; }
     __try {
-        ((void (*)(uint64_t))(B + Grva(0x1CEE8C8)))(hud + 0x3C0);
+        // TASK #194914: 1CEE8C8 has no unique pattern (rvas.json "none": v2.02 only). Elsewhere skip only the row-vector clear, the
+        // element / HUD hide below still runs (was: a call to B + 0, caught here, and nothing hidden).
+        if (Grva(0x1CEE8C8)) ((void (*)(uint64_t))(B + Grva(0x1CEE8C8)))(hud + 0x3C0);
+        else { static volatile LONG once; if (!InterlockedExchange(&once, 1)) { Log("GAUGE force hide: row clear 1CEE8C8 is v2.02 only, skipped on this build (elements / HUD still hidden)"); PSkip_NoteAddr("Training", 0x1CEE8C8, NULL); } }
         typedef uint64_t (*ElemFn)(uint64_t, void*, uint32_t, uint64_t);
         for (int pass = 0; pass < 2; pass++) {
             uint32_t type = pass ? 0xF6 : 0xF5, cnt = pass ? 0x2A : 3;
@@ -773,7 +760,7 @@ static __attribute__((noinline)) void GaugeForceHide(const char* why) {
 }
 // bridge 12666: after a force hide the rows/details stay hidden (a summon after despawn shows no bar): set their visibility back on. rows: type 0xF5 x3, details: type 0xF6 x42
 static __attribute__((noinline)) void GaugeElemVis(int rows, int details, uint8_t on) {
-    uint64_t root = 0, hud = 0; Rd64(B + Grva(0x45C84A8), &root); if (!root || !Rd64(root + 0xA8, &hud) || !hud) { Log("GAUGE elem vis: no HUD"); return; }
+    uint64_t root = 0, hud = 0; GrRd64(Grva(0x45C84A8), &root); if (!root || !Rd64(root + 0xA8, &hud) || !hud) { Log("GAUGE elem vis: no HUD"); return; }
     __try {
         typedef uint64_t (*ElemFn)(uint64_t, void*, uint32_t, uint64_t);
         for (int pass = 0; pass < 2; pass++) {
@@ -840,7 +827,7 @@ static __attribute__((noinline)) void GaugeTick(void) {
         if (nowg - g_gg.tVis < (DWORD)g_cfg_bar_vis && nowg - g_gg.t0 < 60000) return;
         Log("GAUGE bar shown +%lu ms after the boss request (screen visible %lu ms, #9685)", nowg - g_gg.t0, nowg - g_gg.tVis);
     }
-    uint64_t cm = 0, tmpl = 0; Rd64(B + Grva(0x45B9E40), &cm);
+    uint64_t cm = 0, tmpl = 0; GrRd64(Grva(0x45B9E40), &cm);
     if (g_gg.owner > 1 && cm) tmpl = o_fw(cm, g_gg.owner);
     memset(g_fwbuf, 0, sizeof g_fwbuf);
     if (tmpl) { __try { memcpy(g_fwbuf, (void*)tmpl, sizeof g_fwbuf); } __except (EXCEPTION_EXECUTE_HANDLER) { memset(g_fwbuf, 0, sizeof g_fwbuf); } }
@@ -848,7 +835,7 @@ static __attribute__((noinline)) void GaugeTick(void) {
     g_fw_h = g_gg.handle; g_fw_comp = 0; Rd64(a + 0x3B0, &g_fw_comp); InterlockedExchange(&g_fw_gone, 0);  // #23 guard identity  // name text id from the actor's charParam
     g_fakew = (uint64_t)g_fwbuf;
     if (g_hudHidden) {  // bridge 4942: GaugeForceHide hid the gauge HUD (1CEC2E0(hud,0)): show it again before the new bar, else rounds 2+ have no boss bar
-        uint64_t root = 0, hud = 0; Rd64(B + Grva(0x45C84A8), &root);
+        uint64_t root = 0, hud = 0; GrRd64(Grva(0x45C84A8), &root);
         if (root && Rd64(root + 0xA8, &hud) && hud) { __try { ((void (*)(uint64_t, uint8_t))(B + Grva(0x1CEC2E0)))(hud, 1); } __except (EXCEPTION_EXECUTE_HANDLER) { } }
         g_hudHidden = 0;
     }
@@ -857,7 +844,7 @@ static __attribute__((noinline)) void GaugeTick(void) {
     g_fakeid_shown = g_fakeid;
     {   // bridge 5479: BossGaugeSetup 1D05824 starts with hud vf50 (1CFD6D4 -> 563754) = (hud+0x2C == 0 && hud+0x1F == 0). Show runs 70781C(hud) which sets hud+0x2C = 1 (opening);
         // only the native hide/close state machine puts it back to 0, and GaugeForceHide bypasses that, so every bar after the first was refused (rows stayed 0). Reset the idle state first.
-        uint64_t root = 0, hud = 0; Rd64(B + Grva(0x45C84A8), &root); if (root) Rd64(root + 0xA8, &hud);
+        uint64_t root = 0, hud = 0; GrRd64(Grva(0x45C84A8), &root); if (root) Rd64(root + 0xA8, &hud);
         __try { if (hud) {
             uint32_t s2c = *(uint32_t*)(hud + 0x2C); uint8_t s1f = *(uint8_t*)(hud + 0x1F);
             Log("GAUGE pre-show #%u: hud+2C=%u hud+1F=%u%s", g_gaugeN, s2c, s1f, (s2c || s1f) && g_cfg_gaugereset ? " -> reset to 0" : "");
@@ -868,7 +855,7 @@ static __attribute__((noinline)) void GaugeTick(void) {
     g_gg.pending = 0; g_gg.shown = 1;
     if (g_elemsHidden) { g_elemShowAt = GetTickCount() + 250; if (!g_elemShowAt) g_elemShowAt = 1; }  // bridge 12666: force hide left the row elements hidden: show them again after the native row exists
     {   // bridge 5437 diag: ShowBossGauge (1D05824) is synchronous; it needs hud vfunc +0x50 true, a FindWrapper hit and 4892A8(actor) false. rows = bars added.
-        uint64_t root = 0, hud = 0, r0 = 0, r1 = 0; int v50 = -1, blk = -1; Rd64(B + Grva(0x45C84A8), &root); if (root) Rd64(root + 0xA8, &hud);
+        uint64_t root = 0, hud = 0, r0 = 0, r1 = 0; int v50 = -1, blk = -1; GrRd64(Grva(0x45C84A8), &root); if (root) Rd64(root + 0xA8, &hud);
         __try { if (hud) { v50 = ((uint8_t (*)(uint64_t))(*(uint64_t*)(*(uint64_t*)hud + 0x50)))(hud); r0 = *(uint64_t*)(hud + 0x3C0); r1 = *(uint64_t*)(hud + 0x3C8); } blk = ((uint8_t (*)(uint64_t))(B + Grva(0x4892A8)))(a); } __except (EXCEPTION_EXECUTE_HANDLER) { }
         Log("GAUGE diag #%u: hud %p vf50=%d rows=%lld actorBlocked(4892A8)=%d", g_gaugeN, (void*)hud, v50, r0 ? (long long)((r1 - r0) / 0x60) : -1LL, blk);
     }
@@ -888,7 +875,7 @@ static uint64_t Bar2Fw(uint32_t id) {  // in the HUD's FindWrapper call: our id 
 static __attribute__((noinline)) void GaugeShowIds(const char* why) {  // one ShowBossGauge with every live fake id (it rebuilds all rows)
     uint32_t ids[3]; BiGaugeIds(g_gg.shown, g_fakeid_shown, Bar2Up(), g_b2.id, ids);
     if (!ids[0]) return;
-    uint64_t root = 0, hud = 0, r0 = 0, r1 = 0; Rd64(B + Grva(0x45C84A8), &root); if (root) Rd64(root + 0xA8, &hud);
+    uint64_t root = 0, hud = 0, r0 = 0, r1 = 0; GrRd64(Grva(0x45C84A8), &root); if (root) Rd64(root + 0xA8, &hud);
     __try {
         if (hud && g_hudHidden) { ((void (*)(uint64_t, uint8_t))(B + Grva(0x1CEC2E0)))(hud, 1); g_hudHidden = 0; }
         if (hud && g_cfg_gaugereset) { *(uint32_t*)(hud + 0x2C) = 0; *(uint8_t*)(hud + 0x1F) = 0; }  // bridge 5479 idle state, as GaugeTick
@@ -925,7 +912,7 @@ static __attribute__((noinline)) void Bar2Tick(void) {
         if (!g_b2.tVis) g_b2.tVis = nowg;
         if (nowg - g_b2.tVis < (DWORD)g_cfg_bar_vis && nowg - g_b2.t0 < 60000) return;
     }
-    uint64_t cm = 0, tmpl = 0; Rd64(B + Grva(0x45B9E40), &cm);
+    uint64_t cm = 0, tmpl = 0; GrRd64(Grva(0x45B9E40), &cm);
     if (g_b2.owner > 1 && cm) tmpl = o_fw(cm, g_b2.owner);
     memset(g_b2.buf, 0, sizeof g_b2.buf);
     if (tmpl) { __try { memcpy(g_b2.buf, (void*)tmpl, sizeof g_b2.buf); } __except (EXCEPTION_EXECUTE_HANDLER) { memset(g_b2.buf, 0, sizeof g_b2.buf); } }
@@ -1049,7 +1036,7 @@ static void SpawnTick(void) {
 }
 
 // ---- stage streamer (global stage mgr [45B9E58]; sub = +0x500: byte +0 world, u32 +4 main cell, u8 +0x389 init state 0..5, set +0x40 (count +0x60))
-static uint64_t StageMgr(void) { uint64_t s = 0; Rd64(B + Grva(0x45B9E58), &s); return s; }
+static uint64_t StageMgr(void) { uint64_t s = 0; GrRd64(Grva(0x45B9E58), &s); return s; }
 static int StageState(void) { uint64_t s = StageMgr(); return s ? *(uint8_t*)(s + 0x500 + 0x389) : -1; }
 static void StageLog(const char* tag) {
     uint64_t s = StageMgr(); if (!s) { Log("%s stage mgr null", tag); return; }
@@ -1080,11 +1067,12 @@ static int Warp(float x, float y, float z, float yaw, int full) {
     ((void (*)(uint64_t))(*(uint64_t*)(*(uint64_t*)ph + 0xD0)))(ph);
     RpNoteWarp(GetTickCount());  // GH #158 / #128938: no floor proof from the settle window after a warp
     if (!full) return 1;
-    uint64_t cm = *(uint64_t*)(B + Grva(0x45B9E40)), c0 = *(uint64_t*)cm, am = *(uint64_t*)(c0 + 0x48);
+    uint64_t cm = 0, c0 = 0, am = 0;  // TASK #194914: every global read checked before the writes through it
+    if (!GrRd64(Grva(0x45B9E40), &cm) || !cm || !Rd64(cm, &c0) || !c0 || !Rd64(c0 + 0x48, &am) || !am) { Log("WARP: character manager unreadable, stream centre not moved"); return 1; }
     memcpy((void*)(am + 0xD0), (void*)(pl + 0x110), 16);
     ((void (*)(void))(B + Grva(0xA429B4)))();
     ((void (*)(uint64_t))(B + Grva(0x1C2A3CC)))(pl + 0x110);
-    uint64_t s = StageMgr();
+    uint64_t s = StageMgr(); if (!s) { Log("WARP: stage manager unreadable, stream centre not moved"); return 1; }
     memcpy((void*)(s + 0x10B0), (void*)(pl + 0x110), 16); *(uint8_t*)(s + 0x10C0) = 1;
     ((void (*)(uint64_t, uint64_t))(B + Grva(0x3A083C)))(s + 0x500, s + 0x10B0);  // bridge 6047: rdx = centre pointer, as the native SetPos tail (23AB6C1) and 39E58D pass it
     return 1;
@@ -1110,7 +1098,7 @@ static void BgmStop(const char* why) {
     ((void (*)(void))(B + Grva(0x59FFDC)))(); g_bgm_on = 0; g_bgm_stop_at = 0; Log("BGM StopBossBGM (%s): field music is back", why);
 }
 static void BgmTick(void) { if (g_bgm_on && g_bgm_stop_at && (int)(GetTickCount() - g_bgm_stop_at) >= 0) BgmStop("after boss end"); }
-static uint64_t CharMgr(void) { uint64_t cm = 0; Rd64(B + Grva(0x45B9E40), &cm); return cm; }
+static uint64_t CharMgr(void) { uint64_t cm = 0; GrRd64(Grva(0x45B9E40), &cm); return cm; }
 static uint64_t FindWrapper(uint32_t id) { uint64_t cm = CharMgr(); return cm ? ((uint64_t (*)(uint64_t, uint32_t))(B + Grva(0x135B78)))(cm, id) : 0; }
 static struct { int active; uint32_t id; int v0, diff, await; uint32_t seq; uint64_t actor; DWORD t0, last, since; } g_bm;
 static uint64_t ActorByHandle(uint32_t h) { uint64_t cur[1024]; int n = Actors(cur, 1024); for (int i = 0; i < n; ++i) if (*(uint32_t*)(cur[i] + 4) == h) return cur[i]; return 0; }
@@ -1288,7 +1276,7 @@ static __attribute__((noinline)) void BossTick(void) {
     }
 }
 static void SetFlag(uint32_t id, uint8_t val) {
-    uint64_t mm = 0; Rd64(B + Grva(0x47514D0), &mm);
+    uint64_t mm = 0; GrRd64(Grva(0x47514D0), &mm);
     ((void (*)(uint64_t, uint32_t, uint8_t, uint8_t))(B + Grva(0x70275C)))(mm, id, val, 0);
     Log("FLAG SetMissionFlag(%u, %u) called (mgr %p)", id, val, (void*)mm);
 }
@@ -1342,7 +1330,7 @@ static int g_cfg_xaoskip;
 static int g_cfg_xforce;
 static int XArenaClear(int* b, int* p) { const uint8_t* gs = GameState(); *b = *p = 0; AreaObjPending(b, p); return (g_cfg_xaoskip > 0 || !*b) && !(gs && gs[2]); }
 static int OwnerActivateOne(void) {  // next registered placement with an enemy record and no live actor -> ActivatePlacement; 1 = one was tried
-    uint64_t cm = 0, c0 = 0; Rd64(B + Grva(0x45B9E40), &cm); if (!cm) return 0; Rd64(cm, &c0); if (!c0) return 0;
+    uint64_t cm = 0, c0 = 0; GrRd64(Grva(0x45B9E40), &cm); if (!cm) return 0; Rd64(cm, &c0); if (!c0) return 0;
     uint64_t* reg = *(uint64_t**)(c0 + 0x48); uint64_t arr = reg[0], cnt = reg[1];
     for (; (uint64_t)g_ar.actIdx < cnt; ++g_ar.actIdx) {
         uint64_t i = g_ar.actIdx; uint32_t id = *(uint32_t*)(arr + i * 16); uint64_t w = *(uint64_t*)(arr + i * 16 + 8), live = 0, rec = 0;
@@ -1640,7 +1628,7 @@ static const char* SummonTok(uint32_t mission) {
     return 0;
 }
 static int CurWorld(void) { uint64_t s = StageMgr(); return s ? *(uint8_t*)(s + 0x500) : -1; }
-static const uint8_t* GameState(void) { uint64_t gm = 0; Rd64(B + Grva(0x4759910), &gm); return gm ? (const uint8_t*)(gm + 0x588) : 0; }  // [2] loading, [3]/[4] paused
+static const uint8_t* GameState(void) { uint64_t gm = 0; GrRd64(Grva(0x4759910), &gm); return gm ? (const uint8_t*)(gm + 0x588) : 0; }  // [2] loading, [3]/[4] paused
 
 // ---- bridge 4942: no-load training session. 'train <R-id|charId> [dist]' summons the boss next to the player in whatever map is loaded (any world: only the
 // boss's character resources are loaded, no mission/stage load), keeps the player alive (native Character::SetNoDeath replica on the player's wrapper), and resets the round
@@ -2190,8 +2178,31 @@ static void TrainTick(void) {
     }
     if (g_tr.tFade && !g_tr.bodyGone && now - g_tr.tFade >= FadeDeleteMs()) { g_tr.bodyGone = 1; if (g_nsp > 0 && g_sp_actor[g_nsp - 1]) { Log("TRAIN round %d: deleting the faded boss body", g_tr.round); Despawn(g_nsp - 1); } TrainWonBodyGone(); }
 }
+// TASK #194914: Nioh3Training_FightNow / _FightNowChr / _Summon run synchronously on the caller's thread (the Boss Rematch menu, no __try)
+// into StartArena, Warp, XwStart, TrainStart, PlayerSetNoDeath, ... which call / dereference these game addresses without SEH. On a build
+// where any of them is not found the three exports return 0 (not handled) and write one Report line. The list is every Grva() reached from
+// the three exports (tests/fight_resolved_test.py recomputes it from the source and fails when it is out of date), minus 1CEE8C8 (rvas.json
+// "none", skipped inside GaugeForceHide) and 31E0B2 / 31E0BB (byte-checked by CellCapSet before any write).
+#define FIGHT_RVAS(X) X(0xD3B9C) X(0x133440) X(0x134314) X(0x135B78) X(0x20A914) X(0x20CF24) X(0x2BC5DC) X(0x2BF7E8) X(0x300F44) \
+    X(0x3A083C) X(0x3B28FC) X(0x3F9E58) X(0x59FFDC) X(0x5D1D8C) X(0x668D74) X(0x66982C) X(0x66BBF4) X(0x9DECF8) X(0xA429B4) X(0x1BF7D68) \
+    X(0x1C0CEEC) X(0x1C0CFB4) X(0x1C0D068) X(0x1C0E83C) X(0x1C1AE20) X(0x1C208BC) X(0x1C27010) X(0x1C2A3CC) X(0x1CEC2E0) X(0x1D115D4) \
+    X(0x22399B8) X(0x2386460) X(0x45B9E40) X(0x45B9E58) X(0x45B9E60) X(0x45BC428) X(0x45BC42C) X(0x45C84A8) X(0x4745348) X(0x47514D0) \
+    X(0x4759910)
+static int FightResolved(void) {
+    static volatile LONG st;  // 0 = not checked yet, 1 = every address found, 2 = some missing (checked once: Grva results never change)
+    if (st) return st == 1;
+    char miss[512] = ""; int bad = 0;
+#define FR_CHECK(r) if (!Grva(r)) { size_t l = strlen(miss); ++bad; if (l < sizeof miss - 12) snprintf(miss + l, sizeof miss - l, " %X", (unsigned)(r)); }
+    FIGHT_RVAS(FR_CHECK)
+#undef FR_CHECK
+    if (bad) { Log("FIGHTNOW / SUMMON off: %d game address(es) not found on this build:%s (Fight now, Fight now for a boss and Summon return 0)", bad, miss);
+               PSkip_Off("Training", "Fight now / Summon (game addresses not found)", NULL); }
+    InterlockedExchange(&st, bad ? 2 : 1);
+    return !bad;
+}
 // C API (bridge 4942) for Boss Rematch: Nioh3Training_Summon(missionId or charId) starts a no-load session (1 = started), _Retry() resets the round, _StopTraining() ends it.
 __declspec(dllexport) int Nioh3Training_Summon(uint32_t id) {
+    if (!FightResolved()) return 0;  // #194914
     if (TrDlcBlockMission(id) || TrDlcBlockChr(id)) { Log("SUMMON %u (0x%X): refused (Buy DLC support Team Ninja!)", id, id); return 0; }
     const char* t = SummonTok(id); char tok[32];
     if (t) snprintf(tok, sizeof tok, "%s", t); else snprintf(tok, sizeof tok, "%u", id);
@@ -2911,7 +2922,7 @@ static __attribute__((noinline)) int LoadGates(void) {  // bit set = that LoadIs
     __try {
         if (((uint8_t (*)(uint64_t))(B + Grva(0x8B3868)))(s + 0x540)) g |= 1;
         if (((uint8_t (*)(uint64_t))(B + Grva(0x3B3974)))(s + 0x450)) g |= 2;
-        if (Rd64(B + Grva(0x45B9E60), &rm) && rm && ((uint8_t (*)(uint64_t))(B + Grva(0x13335C)))(rm)) g |= 4;
+        if (GrRd64(Grva(0x45B9E60), &rm) && rm && ((uint8_t (*)(uint64_t))(B + Grva(0x13335C)))(rm)) g |= 4;
         uint32_t a = 0, b = 0; if (!((uint8_t (*)(uint32_t*, uint32_t*))(B + Grva(0x2BE284)))(&a, &b)) g |= 8;
         if (!((uint8_t (*)(uint64_t, uint8_t, int32_t))(B + Grva(0x3B3A28)))(s, 0, -1)) g |= 16;
         // pc2 #6801 extra predicates of 3B3424 / 223AF50 (read-only): 32 G1 3B35B4 not ready, 64 G4 UI pair 3B3934, 128 G6 D3958(stage+0x540,[stage+0x504]) null, 256 G9 3B2970, 512 1FC6674 (state 5 own gate)
@@ -3067,7 +3078,7 @@ static float PsDist(uint64_t pl) {  // placeable -> nearer of the player / boss 
 static __attribute__((noinline)) uint8_t PsFilter(uint64_t o, uint64_t pl) {  // called from the stub on the KIDSTS stage-update thread(s): 1 = do not queue this placeable now
     if (!g_ps.on) return 0;
     __try {
-        uint64_t s = *(volatile uint64_t*)(B + Grva(0x45B9E58)); if (!s || !o) return 0;
+        uint64_t s = Grva(0x45B9E58) ? *(volatile uint64_t*)(B + Grva(0x45B9E58)) : 0; if (!s || !o) return 0;  // #194914: 0 = not on this build
         uint8_t w = *(volatile uint8_t*)(s + 0x500);
         uint64_t e = *(volatile uint64_t*)o; if (!e) return 0;
         uint32_t id = *(volatile uint32_t*)e >> 4;
@@ -3224,7 +3235,7 @@ static struct { int valid; uint8_t world, journey; uint32_t mission, mode, start
 static struct { int valid; uint8_t world, journey; uint32_t mission, mode; } g_homeKeep;
 static struct { volatile LONG want; int active, phase, arena; DWORD t0, tPh, tStable; } g_rh;  // RhTick: 1 cancel a running swap, 2 move, 3 cross-world trip, 4 settle + fade in
 static __attribute__((noinline)) int MsRead(uint32_t* mission, uint8_t* journey, uint32_t* mode) {  // mission state: +10 journey, +24 mode (XwStart), +28 running mission id (Boss Rematch Snap.ms28)
-    uint64_t mm = 0, ms = 0; if (!Rd64(B + Grva(0x47514D0), &mm) || !mm || !Rd64(mm + 8, &ms) || !ms) return 0;
+    uint64_t mm = 0, ms = 0; if (!GrRd64(Grva(0x47514D0), &mm) || !mm || !Rd64(mm + 8, &ms) || !ms) return 0;
     __try { *journey = *(uint8_t*)(ms + 0x10); *mode = *(uint32_t*)(ms + 0x24); *mission = *(uint32_t*)(ms + 0x28); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
     return 1;
 }
@@ -3338,7 +3349,7 @@ static void XwNative(const char* why) {
 static int XwStart(ArenaRow* r, int claimed) {
     const uint8_t* st = GameState();
     if (!st || st[2] || !PlayerChar() || StageState() != 5) return 0;
-    uint64_t mm = 0, ms = 0; if (!Rd64(B + Grva(0x47514D0), &mm) || !mm || !Rd64(mm + 8, &ms) || !ms) return 0;
+    uint64_t mm = 0, ms = 0; if (!GrRd64(Grva(0x47514D0), &mm) || !mm || !Rd64(mm + 8, &ms) || !ms) return 0;
     __attribute__((aligned(16))) uint8_t prm[32] = {0};
     ((void (*)(void*))(B + Grva(0x1BF7D68)))(prm);
     prm[7] = 0; prm[0xA] = 0; prm[0xE] = 1;  // WarpOtherWorld, mission 0 = stay in the running mission
@@ -3384,13 +3395,13 @@ static DWORD XrRunMs(DWORD now) {
 // the sequencer has sat in state 9 for 1 s in the target world. New scenes of the home world (other ids) are never touched.
 static __attribute__((noinline)) int EvSnap(uint32_t* ids) {
     uint64_t o = 0; int n = 0; memset(ids, 0, 9 * sizeof *ids);
-    if (!Rd64(B + Grva(0x45CE800), &o) || !o) return 0;
+    if (!GrRd64(Grva(0x45CE800), &o) || !o) return 0;
     __try { for (int i = 0; i < 9; ++i) if ((ids[i] = *(volatile uint32_t*)(o + 0x40 + i * 0x308 + 0x4C))) ++n; } __except (EXCEPTION_EXECUTE_HANDLER) { memset(ids, 0, 9 * sizeof *ids); return 0; }
     return n;
 }
 static __attribute__((noinline)) int EvClearStale(uint32_t* ids, const char* tag) {
     uint64_t o = 0; int n = 0;
-    if (!Rd64(B + Grva(0x45CE800), &o) || !o) return 0;
+    if (!GrRd64(Grva(0x45CE800), &o) || !o) return 0;
     __try {
         for (int i = 0; i < 9; ++i) {
             volatile uint32_t* p = (volatile uint32_t*)(o + 0x40 + i * 0x308 + 0x4C); uint32_t id = *p; if (!id) continue;
@@ -3401,7 +3412,7 @@ static __attribute__((noinline)) int EvClearStale(uint32_t* ids, const char* tag
 }
 // Scenes that start after the request (the arena's scenes began during the fade in ally run #4) are added to the same list (union, max 9) every tick while still in another world.
 static __attribute__((noinline)) uint32_t EvAccum(uint32_t* ids) {
-    uint64_t o = 0; uint32_t added = 0; if (!Rd64(B + Grva(0x45CE800), &o) || !o) return 0;
+    uint64_t o = 0; uint32_t added = 0; if (!GrRd64(Grva(0x45CE800), &o) || !o) return 0;
     __try { for (int i = 0; i < 9; ++i) { uint32_t id = *(volatile uint32_t*)(o + 0x40 + i * 0x308 + 0x4C); if (!id) continue; int k, free_ = -1; for (k = 0; k < 9; ++k) { if (ids[k] == id) break; if (!ids[k] && free_ < 0) free_ = k; } if (k == 9 && free_ >= 0) { ids[free_] = id; added = id; } } } __except (EXCEPTION_EXECUTE_HANDLER) { }
     return added;
 }
@@ -3442,7 +3453,7 @@ static void XwCancelTick(DWORD now) {
     if (CurWorld() != r->world || !PlayerChar() || StageState() != 5 || (st[2] && now - g_xw.tCancel < 20000)) { return; }  // still switching: the return can only be requested once the request is through (bridge 6541: after 20 s try anyway, a stalled load flag must not strand the player)
     { uint64_t cm = CharMgr(), c0 = 0; if (g_cfg_xabbm && cm && Rd64(cm, &c0) && c0 && *(uint8_t*)(c0 + 0x26AA)) BossModeEnd("xworld abort: native boss mode in the wrong world (bridge 6541)"); }
     if (CurWorld() == g_xw.oWorld) { XwAbort("cancel: never left the world"); return; }
-    uint64_t mm = 0, ms = 0; if (!Rd64(B + Grva(0x47514D0), &mm) || !mm || !Rd64(mm + 8, &ms) || !ms) return;
+    uint64_t mm = 0, ms = 0; if (!GrRd64(Grva(0x47514D0), &mm) || !mm || !Rd64(mm + 8, &ms) || !ms) return;
     __attribute__((aligned(16))) uint8_t prm[32] = {0};
     ((void (*)(void*))(B + Grva(0x1BF7D68)))(prm); prm[7] = 0; prm[0xA] = 0; prm[0xE] = 1;
     ((void (*)(uint32_t, uint32_t, uint32_t))(B + Grva(0x3B28FC)))(2, 0, 0);
@@ -3827,14 +3838,14 @@ static __attribute__((noinline)) int BhAiOn(uint64_t a) { uint64_t c = 0, ai = 0
 // Number of boss bar rows on screen (-1 unknown).
 static long long RosterBarRows(void) {
     uint64_t root = 0, hud = 0, r0 = 0, r1 = 0;
-    if (!Rd64(B + Grva(0x45C84A8), &root) || !root || !Rd64(root + 0xA8, &hud) || !hud || !Rd64(hud + 0x3C0, &r0) || !Rd64(hud + 0x3C8, &r1)) return -1;
+    if (!GrRd64(Grva(0x45C84A8), &root) || !root || !Rd64(root + 0xA8, &hud) || !hud || !Rd64(hud + 0x3C0, &r0) || !Rd64(hud + 0x3C8, &r1)) return -1;
     return r0 && r1 > r0 ? (long long)((r1 - r0) / 0x60) : 0;
 }
 // Boss gauge rows, same walk NfTick uses. A shown bar is proof this body is the current fight.
 static int RosterBarOn(uint64_t actor) {
     if (!actor) return 0;
     uint64_t root = 0, hud = 0, r0 = 0, r1 = 0;
-    if (!Rd64(B + Grva(0x45C84A8), &root) || !root || !Rd64(root + 0xA8, &hud) || !hud ||
+    if (!GrRd64(Grva(0x45C84A8), &root) || !root || !Rd64(root + 0xA8, &hud) || !hud ||
         !Rd64(hud + 0x3C0, &r0) || !Rd64(hud + 0x3C8, &r1) || !r0 || r1 <= r0 || (r1 - r0) / 0x60 > 8) return 0;
     for (uint64_t r = r0; r < r1; r += 0x60) {
         uint32_t slot = 0, id = 0;
@@ -3853,7 +3864,7 @@ static void RosterRequestBar(unsigned i) {
     if (!g_fb.row || i >= g_fb.row->count) return;
     uint32_t id = g_fb.row->placement[i];
     uint64_t root = 0, hud = 0, r0 = 0, r1 = 0; uint32_t s2c = 0; uint8_t s1f = 0; long long rows = -1;
-    Rd64(B + Grva(0x45C84A8), &root); if (root) Rd64(root + 0xA8, &hud);
+    GrRd64(Grva(0x45C84A8), &root); if (root) Rd64(root + 0xA8, &hud);
     __try { if (hud) { s2c = *(uint32_t*)(hud + 0x2C); s1f = *(uint8_t*)(hud + 0x1F); r0 = *(uint64_t*)(hud + 0x3C0); r1 = *(uint64_t*)(hud + 0x3C8); rows = r0 ? (long long)((r1 - r0) / 0x60) : 0; } } __except (EXCEPTION_EXECUTE_HANDLER) { }
     int reset = rows == 0 && (s2c || s1f);
     if (reset) { __try { *(uint32_t*)(hud + 0x2C) = 0; *(uint8_t*)(hud + 0x1F) = 0; } __except (EXCEPTION_EXECUTE_HANDLER) { reset = 0; } }
@@ -4070,6 +4081,7 @@ static void FightNowMenuLine(void) {
 N3T_API int Nioh3Training_FightNow(uint32_t mission) {
     if (TrDlcBlockMission(mission)) { g_arena_only_next = 0; g_practice_next = 0; Log("FIGHTNOW mission 0x%X: refused (Buy DLC support Team Ninja!)", mission); return 0; }
     FightNowMenuLine();
+    if (!FightResolved()) return 0;  // #194914
     g_pick = 0;
     // #107514: an arena-only pick never takes the in-place swap (it spawns the boss); Boss Rematch then does the native load and its own warp
     if (g_arena_only_next && !NativeFirst(FindRow(mission))) { g_arena_only_next = 0; Log("FIGHTNOW mission 0x%X: Train in this arena: no native row here, in-place swap refused", mission); return 0; }
@@ -4098,6 +4110,7 @@ N3T_API void Nioh3Training_SetArenaOnlyNext(int on) { g_arena_only_next = on != 
 N3T_API int Nioh3Training_FightNowChr(uint32_t chr) {
     if (TrDlcBlockChr(chr)) { Log("FIGHTNOW chr %u: refused (Buy DLC support Team Ninja!)", chr); return 0; }
     FightNowMenuLine();
+    if (!FightResolved()) return 0;  // #194914
     ArenaRow* r = FindRowChr(chr);
     if (!r) { Log("FIGHTNOW chr %u: no arena row", chr); return 0; }
     g_pick = r; Log("FIGHTNOW chr %u -> %s (%s) kind %s, mission 0x%X world 0x%02X", chr, r->id, r->name, r->kind, r->mission, r->world);
@@ -4326,7 +4339,7 @@ static void RhTick(void) {
             Log("RETURN: same world 0x%02X, player put back at %.0f %.0f %.0f -> %d", g_home.world, g_home.pos[0], g_home.pos[1], g_home.pos[2], w);
             g_rh.phase = 4; g_rh.tPh = now; return;
         }
-        uint64_t mm = 0, ms = 0; if (!Rd64(B + Grva(0x47514D0), &mm) || !mm || !Rd64(mm + 8, &ms) || !ms) { Log("RETURN: mission state unreadable, world 0x%02X not left", CurWorld()); RhDone("mission state unreadable"); return; }
+        uint64_t mm = 0, ms = 0; if (!GrRd64(Grva(0x47514D0), &mm) || !mm || !Rd64(mm + 8, &ms) || !ms) { Log("RETURN: mission state unreadable, world 0x%02X not left", CurWorld()); RhDone("mission state unreadable"); return; }
         __attribute__((aligned(16))) uint8_t prm[32] = {0};
         ((void (*)(void*))(B + Grva(0x1BF7D68)))(prm); prm[7] = 0; prm[0xA] = 0; prm[0xE] = 1;  // as XwCancelTick
         ((void (*)(uint32_t, uint32_t, uint32_t))(B + Grva(0x3B28FC)))(2, 0, 0);
@@ -5013,6 +5026,7 @@ static void Cw2Pop(void* ctx) {
 static __attribute__((noinline)) int Cw2Peek(void* ctx, uint32_t* text, uint32_t* sub, uint64_t* cur, uint16_t* nret) {
     uint64_t* topp = 0; uint64_t t0 = 0;
     __try { topp = Cw2Top(ctx); if (!topp) return 0; t0 = *topp; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    if (!Grva(0x45BA228) || !Grva(0x1399B0) || !Grva(0x139904) || !Grva(0x3624D4)) return 0;  // #194914: not on this build (B + 0 = PE header)
     int ok = 0;
     __try {
         __attribute__((aligned(16))) uint8_t rd[0x140]; memset(rd, 0, sizeof rd);
@@ -5257,14 +5271,14 @@ static void HookGoldQuad(void) {
     LONG64 o8 = *(volatile LONG64*)site, n8 = o8; uint8_t* nb = (uint8_t*)&n8; nb[0] = 0xE9; *(int32_t*)(nb + 1) = (int32_t)((intptr_t)s - (intptr_t)(site + 5));
     InterlockedCompareExchange64((volatile LONG64*)site, n8, o8);
     VirtualProtect(site, 16, old, &old); FlushInstructionCache(GetCurrentProcess(), site, 16);
-    uint64_t us = 0; uint8_t f368 = 0xFF; if (Rd64(B + Grva(0x4BD0AC0), &us) && us) f368 = *(uint8_t*)(us + 0x368);
+    uint64_t us = 0; uint8_t f368 = 0xFF; if (GrRd64(Grva(0x4BD0AC0), &us) && us) f368 = *(uint8_t*)(us + 0x368);
     Log("GOLDKI: vertex tint hook at UiQuadBuild 1CD7CD on (gold %u %u %u, passive learn %d (boss Ki read only), colours %d, dump %d; alpha pass flag %u)", g_gold_r, g_gold_g, g_gold_b, g_cfg_goldki_learn, g_goldki_ncols, g_cfg_goldki_dump, f368);
 }
 static volatile LONG g_ticks;
 static DWORD g_phase_ms = 500, g_lastTickT;
 static struct { DWORD t0, last, lastTick, lastBeat, window; LONG ticks0, lastTicks; int hadPlayer, active; uint32_t id, lastReg; float lastPos[4]; } g_ms;
 static uint32_t RegCount(void) {
-    uint64_t cm = 0, c0 = 0; if (!Rd64(B + Grva(0x45B9E40), &cm) || !cm || !Rd64(cm, &c0) || !c0) return 0;
+    uint64_t cm = 0, c0 = 0; if (!GrRd64(Grva(0x45B9E40), &cm) || !cm || !Rd64(cm, &c0) || !c0) return 0;
     uint64_t* reg = *(uint64_t**)(c0 + 0x48); return reg ? (uint32_t)reg[1] : 0;
 }
 static void PhaseTick(void) {
@@ -5305,7 +5319,7 @@ static __attribute__((noinline)) void Exec(char* line) {
             uint64_t ch = PlayerChar(); int ok = PlayerPos(pos);
             Log("CMD pos ch=%p ok=%d %.1f %.1f %.1f %.1f", (void*)ch, ok, pos[0], pos[1], pos[2], pos[3]);
         } else if (!strcmp(op, "reg")) {
-            uint64_t cm = 0, c0 = 0; Rd64(B + Grva(0x45B9E40), &cm); Rd64(cm, &c0);
+            uint64_t cm = 0, c0 = 0; GrRd64(Grva(0x45B9E40), &cm); Rd64(cm, &c0);
             uint64_t* reg = *(uint64_t**)(c0 + 0x48); uint64_t arr = reg[0], cnt = reg[1];
             uint64_t me = PlayerChar();
             Log("CMD reg charMgr=%p reg=%p count=%llu player=%p", (void*)cm, (void*)reg, cnt, (void*)me);
@@ -5322,7 +5336,7 @@ static __attribute__((noinline)) void Exec(char* line) {
             g_dump_full = 1; DumpOwnerState("cmd dump"); g_dump_full = 0;  // native-boss diff (bridge 4717): wrapper words of live registry rows and +0..0xFF of every non-player actor
         } else if (!strcmp(op, "loaded")) {
             uint64_t key = ((uint64_t (*)(uint64_t, uint32_t))(B + Grva(0x134314)))(0, (uint32_t)a[0]);
-            uint64_t rm = 0; Rd64(B + Grva(0x45B9E60), &rm);
+            uint64_t rm = 0; GrRd64(Grva(0x45B9E60), &rm);
             uint64_t e = ((uint64_t (*)(uint64_t, uint64_t))(B + Grva(0x133440)))(rm, key);
             Log("CMD loaded %llu key=%llX entry=%p flag2c8=%u", a[0], key, (void*)e, e ? *(uint8_t*)(e + 0x2c8) : 255);
         } else if (!strcmp(op, "lreq")) {
@@ -5621,7 +5635,7 @@ static void KbLog(const char* fmt, ...) {
 }
 static __attribute__((noinline)) int KbCollect(uint64_t* out, int max, uint32_t* who) {
     int n = 0; uint64_t root = 0, hud = 0, r0 = 0, r1 = 0;
-    if (Rd64(B + Grva(0x45C84A8), &root) && root && Rd64(root + 0xA8, &hud) && hud && Rd64(hud + 0x3C0, &r0) && Rd64(hud + 0x3C8, &r1) && r0 && r1 > r0 && (r1 - r0) / 0x60 <= 8) {
+    if (GrRd64(Grva(0x45C84A8), &root) && root && Rd64(root + 0xA8, &hud) && hud && Rd64(hud + 0x3C0, &r0) && Rd64(hud + 0x3C8, &r1) && r0 && r1 > r0 && (r1 - r0) / 0x60 <= 8) {
         for (uint64_t r = r0; r < r1 && n < max; r += 0x60) {
             uint32_t slot = 0, id = 0; __try { slot = *(uint32_t*)r; id = *(uint32_t*)(r + 4); } __except (EXCEPTION_EXECUTE_HANDLER) { continue; }
             if (slot >= 3 || !id) continue;
@@ -6310,7 +6324,7 @@ static int HpDmgHookInstall(const char* who) {
     g_pst_atk_ok = !memcmp((void*)(B + Grva(0x325F40)), "\x48\x8B\x89\x98\x01\x00\x00\xE9\x00\x00\x00\x00", 12);
     if (!g_pst_atk_ok) { Log("hook HP damage 329890: attacker getter 325F40 bytes differ, damage multipliers off"); PSkip_Off("Training", "hook HP damage 329890 attacker getter 325F40", "DamageDealtPct"); }  /* #163749 */
     // site - 22: mov r8b,[r13+28Dh] | xor r9d,r9d | cvttss2si edx,xmm15 | mov rcx,r12 (then movaps xmm11,xmm0 | call 787268)
-    if (s && !memcmp(site - 22, "\x45\x8A\x85\x8D\x02\x00\x00\x45\x33\xC9\xF3\x41\x0F\x2C\xD7\x49\x8B\xCC", 18)) {
+    if (s && Grva(0x329890) && !memcmp(site - 22, "\x45\x8A\x85\x8D\x02\x00\x00\x45\x33\xC9\xF3\x41\x0F\x2C\xD7\x49\x8B\xCC", 18)) {
         uint8_t* p = s; *p++ = 0x4D; *p++ = 0x8B; *p++ = 0xCD;  // mov r9, r13 (the hit) = NfHpDamage's 4th argument
         p = E_mov_rax(p, (uint64_t)NfHpDamage); *p++ = 0xFF; *p++ = 0xE0; FlushInstructionCache(GetCurrentProcess(), s, 16);
         if (NfPatchCall(site, B + Grva(0x787268), s, "HP damage 329890")) { g_hpdmg_hooked = 1;
@@ -6335,14 +6349,23 @@ static void NfInstallHooks(void) {
             LONG64 o8 = *(volatile LONG64*)site, n8 = o8; uint8_t* nb = (uint8_t*)&n8; nb[0] = 0xE9; *(int32_t*)(nb + 1) = (int32_t)((intptr_t)s - (intptr_t)(site + 5));
             InterlockedCompareExchange64((volatile LONG64*)site, n8, o8); VirtualProtect(site, 8, old, &old); FlushInstructionCache(GetCurrentProcess(), site, 8); ok |= 1; }
     }
+    // TASK #194914: the grab-box reject target 117C6ED is the je of the null-ctrl test right before the 117A9EE call (117A9D4: test rcx,rcx;
+    // je 117C6ED; mov rcx,[rcx+8]; test rcx,rcx; jz +16h; mov rax,[rcx]; mov edx,23h), read from those byte-verified instructions instead of a
+    // second rvas.json lookup never compared with the site. Not found = both grab-box hooks (117A9EE, 117A9AC) stay off.
+    uintptr_t nfReject = 0;
+    {   const uint32_t r = Grva(0x117A9EE); const uint8_t* g = (const uint8_t*)(B + r);
+        static const uint8_t pre[5] = {0x48, 0x85, 0xC9, 0x0F, 0x84}, mid[17] = {0x48, 0x8B, 0x49, 0x08, 0x48, 0x85, 0xC9, 0x74, 0x16, 0x48, 0x8B, 0x01, 0xBA, 0x23, 0x00, 0x00, 0x00};
+        if (r >= 0x1000 && !memcmp(g - 26, pre, 5) && !memcmp(g - 17, mid, 17)) nfReject = (uintptr_t)(g - 17) + *(const int32_t*)(g - 21);
+        if (!nfReject) { Log("NOFIN grab-box reject jump before 117A9EE: bytes differ, grab box hooks 117A9EE / 117A9AC off"); PSkip_Off("Training", "NOFIN grab-box reject jump 117A9D7", "KiBreakNoFinisher"); }  /* #163749 */
+    }
     {   // 117A9EE: mov rax,[rcx]; mov edx,23h; call [rax+0C0h] (rcx = victim ctrl) -> call stub; nop. Watched boss: drop the return address, jmp 117C6ED (reject)
         uint8_t* site = (uint8_t*)(B + Grva(0x117A9EE)); static const uint8_t org[6] = {0xFF, 0x90, 0xC0, 0x00, 0x00, 0x00};
-        uint8_t* s = (memcmp(site, org, 6) || memcmp(site - 5, "\xBA\x23\x00\x00\x00", 5)) ? 0 : NearPage(site);
-        if (!s) { Log("NOFIN hook grab box 117A9EE: bytes differ / no stub, not hooked"); if (memcmp(site, org, 6) || memcmp(site - 5, "\xBA\x23\x00\x00\x00", 5)) PSkip_Off("Training", "NOFIN hook grab box 117A9EE", "KiBreakNoFinisher"); }  /* #163749 */
+        uint8_t* s = (!nfReject || memcmp(site, org, 6) || memcmp(site - 5, "\xBA\x23\x00\x00\x00", 5)) ? 0 : NearPage(site);
+        if (!s) { Log("NOFIN hook grab box 117A9EE: bytes differ / no stub, not hooked"); if (nfReject && (memcmp(site, org, 6) || memcmp(site - 5, "\xBA\x23\x00\x00\x00", 5))) PSkip_Off("Training", "NOFIN hook grab box 117A9EE", "KiBreakNoFinisher"); }  /* #163749 */
         else { uint8_t* p = s; uint8_t* je[NF_N]; p = E_mov_rax(p, (uint64_t)g_nf_ctrl); p = E_cmp4(p, 1, je);
             *p++ = 0x48; *p++ = 0x8B; *p++ = 0x01; *p++ = 0xFF; *p++ = 0xA0; *p++ = 0xC0; *p++ = 0; *p++ = 0; *p++ = 0;  // mov rax,[rcx]; jmp [rax+0C0h]
             E_bind(je, NF_N, p); p = E_inc(p, &g_nf_cnt_grab); *p++ = 0x48; *p++ = 0x83; *p++ = 0xC4; *p++ = 0x08;  // add rsp,8
-            p = E_mov_rax(p, B + Grva(0x117C6ED)); *p++ = 0xFF; *p++ = 0xE0;
+            p = E_mov_rax(p, nfReject); *p++ = 0xFF; *p++ = 0xE0;  // 117C6ED
             FlushInstructionCache(GetCurrentProcess(), s, p - s);
             DWORD old; VirtualProtect(site, 8, PAGE_EXECUTE_READWRITE, &old);
             LONG64 o8 = *(volatile LONG64*)site, n8 = o8; uint8_t* nb = (uint8_t*)&n8; nb[0] = 0xE8; *(int32_t*)(nb + 1) = (int32_t)((intptr_t)s - (intptr_t)(site + 5)); nb[5] = 0x90;
@@ -6363,7 +6386,7 @@ static void NfInstallHooks(void) {
     {   uint8_t* site = (uint8_t*)(B + Grva(0x329C9F)); uint8_t* s = NearPage(site);
         // stub: sub rsp,28h; call NfLethalCond; add rsp,28h; cmp al,2; jne ret; [rsp] = 329D1A (mov rdx,rsi(=1); mov rcx,r12; call 66C188 'survive at HP 1'
         // = the native no-death path; jmp 329DE0); xor eax,eax; ret
-        if (s && !memcmp(site - 12, "\xBA\x27\x00\x00\x00", 5) && !memcmp((void*)(B + Grva(0x329D1A)), "\x48\x8B\xD6\x49\x8B\xCC\xE8", 7)) { uint8_t* p = s;
+        if (s && Grva(0x329C9F) && !memcmp(site - 12, "\xBA\x27\x00\x00\x00", 5) && !memcmp((void*)(B + Grva(0x329D1A)), "\x48\x8B\xD6\x49\x8B\xCC\xE8", 7)) { uint8_t* p = s;
             *p++ = 0x48; *p++ = 0x83; *p++ = 0xEC; *p++ = 0x28; p = E_mov_rax(p, (uint64_t)NfLethalCond); *p++ = 0xFF; *p++ = 0xD0; *p++ = 0x48; *p++ = 0x83; *p++ = 0xC4; *p++ = 0x28;
             *p++ = 0x3C; *p++ = 0x02; *p++ = 0x75; uint8_t* jn = p++; p = E_mov_rax(p, B + Grva(0x329D1A)); *p++ = 0x48; *p++ = 0x89; *p++ = 0x04; *p++ = 0x24; *p++ = 0x31; *p++ = 0xC0;
             *jn = (uint8_t)(p - (jn + 1)); *p++ = 0xC3; FlushInstructionCache(GetCurrentProcess(), s, p - s);
@@ -6374,13 +6397,13 @@ static void NfInstallHooks(void) {
             if (NfPatchCall(site, B + Grva(0x235F9A4), s, "Ki row 1D220E3")) ok |= 32; }
     }
     {   uint8_t* site = (uint8_t*)(B + Grva(0x326E81)); uint8_t* s = NearPage(site);
-        if (s && !memcmp(site - 7, "\x48\x8B\x88\xB0\x03\x00\x00", 7)) { uint8_t* p = E_mov_rax(s, (uint64_t)NfHitProbe); *p++ = 0xFF; *p++ = 0xE0; FlushInstructionCache(GetCurrentProcess(), s, 16);
+        if (s && Grva(0x326E81) && !memcmp(site - 7, "\x48\x8B\x88\xB0\x03\x00\x00", 7)) { uint8_t* p = E_mov_rax(s, (uint64_t)NfHitProbe); *p++ = 0xFF; *p++ = 0xE0; FlushInstructionCache(GetCurrentProcess(), s, 16);
             if (NfPatchCall(site, B + Grva(0x4893B8), s, "hit probe 326E81")) ok |= 128; }
         else if (s) PSkip_Off("Training", "NOFIN hook hit probe 326E81", "KiBreakNoFinisher");  /* #163749 */
     }
     HpDmgHookInstall("KiBreakNoFinisher");  // HP damage 329890, shared with the #22389 damage multipliers
     {   uint8_t* site = (uint8_t*)(B + Grva(0x1D220B5)); uint8_t* s2 = NearPage(site);  // HP row (rdx = row, r8 = HP snapshot copy)
-        if (s2 && !memcmp(site - 9, "\x4C\x8D\x44\x24\x30\x48\x8D\x4D\x90", 9)) { uint8_t* p = E_mov_rax(s2, (uint64_t)NfHpRow); *p++ = 0xFF; *p++ = 0xE0; FlushInstructionCache(GetCurrentProcess(), s2, 16);
+        if (s2 && Grva(0x1D220B5) && !memcmp(site - 9, "\x4C\x8D\x44\x24\x30\x48\x8D\x4D\x90", 9)) { uint8_t* p = E_mov_rax(s2, (uint64_t)NfHpRow); *p++ = 0xFF; *p++ = 0xE0; FlushInstructionCache(GetCurrentProcess(), s2, 16);
             if (NfPatchCall(site, B + Grva(0x235F92C), s2, "HP row 1D220B5") && (g_nf_hprow_ok = 1)) Log("NOFIN hook HP row 1D220B5: on (shown HP = real - reserve, KiBreakHp0Reserve %d)", g_nf_reserve); }
         else { Log("NOFIN hook HP row 1D220B5: bytes differ, off"); if (s2) PSkip_Off("Training", "NOFIN hook HP row 1D220B5", "KiBreakHp0Reserve"); }  /* #163749 */
     }
@@ -6394,18 +6417,18 @@ static void NfInstallHooks(void) {
     }
     {   // #9135 (a) 117A9AC: test al,al; jns 117AA2A; mov rax,[rsi+3B0h] (11 bytes) -> jmp stub. Victim actor = rbx (its ctrl is tested at 117A9EE).
         uint8_t* site = (uint8_t*)(B + Grva(0x117A9AC)); static const uint8_t org[11] = {0x84, 0xC0, 0x79, 0x7A, 0x48, 0x8B, 0x86, 0xB0, 0x03, 0x00, 0x00};
-        uint8_t* s = memcmp(site, org, 11) ? 0 : NearPage(site);
-        if (!s) { Log("NOFIN hook plain grab box 117A9AC: bytes differ / no stub, not hooked (%02X %02X %02X %02X)", site[0], site[1], site[2], site[3]); if (memcmp(site, org, 11)) PSkip_Off("Training", "NOFIN hook plain grab box 117A9AC", "KiBreakBlockDeathBlow"); }  /* #163749 */
+        uint8_t* s = !nfReject || memcmp(site, org, 11) ? 0 : NearPage(site);
+        if (!s) { Log("NOFIN hook plain grab box 117A9AC: bytes differ / no stub, not hooked (%02X %02X %02X %02X)", site[0], site[1], site[2], site[3]); if (nfReject && memcmp(site, org, 11)) PSkip_Off("Training", "NOFIN hook plain grab box 117A9AC", "KiBreakBlockDeathBlow"); }  /* #163749 */
         else { uint8_t* p = s; uint8_t* je[4]; uint8_t* jz;
             *p++ = 0x48; *p++ = 0x85; *p++ = 0xDB; *p++ = 0x74; jz = p++;  // test rbx,rbx; jz orig
             *p++ = 0x50; p = E_mov_rax(p, (uint64_t)g_nf_goldact); p = E_cmp4(p, 3, je); *p++ = 0x58;  // push rax; cmp rbx,[rax+8i] x4; pop rax
             *jz = (uint8_t)(p - (jz + 1));
             uint8_t* orig = p; *p++ = 0x84; *p++ = 0xC0; *p++ = 0x79; uint8_t* jns = p++;  // test al,al; jns L1
             *p++ = 0x48; *p++ = 0x8B; *p++ = 0x86; *p++ = 0xB0; *p++ = 0x03; *p++ = 0; *p++ = 0;  // mov rax,[rsi+3B0h]
-            *p++ = 0xFF; *p++ = 0x25; *(uint32_t*)p = 0; p += 4; *(uint64_t*)p = B + Grva(0x117A9B7); p += 8;
-            *jns = (uint8_t)(p - (jns + 1)); *p++ = 0xFF; *p++ = 0x25; *(uint32_t*)p = 0; p += 4; *(uint64_t*)p = B + Grva(0x117AA2A); p += 8;
+            *p++ = 0xFF; *p++ = 0x25; *(uint32_t*)p = 0; p += 4; *(uint64_t*)p = (uint64_t)(site + 11); p += 8;  // 117A9B7 = the next instruction (#194914)
+            *jns = (uint8_t)(p - (jns + 1)); *p++ = 0xFF; *p++ = 0x25; *(uint32_t*)p = 0; p += 4; *(uint64_t*)p = (uint64_t)(site + 4 + (int8_t)site[3]); p += 8;  // 117AA2A = the verified jns rel8 target
             E_bind(je, 4, p); *p++ = 0x58; p = E_inc(p, &g_nf_cnt_grab0);  // block: pop rax; count; jmp 117C6ED (reject)
-            *p++ = 0xFF; *p++ = 0x25; *(uint32_t*)p = 0; p += 4; *(uint64_t*)p = B + Grva(0x117C6ED); p += 8;
+            *p++ = 0xFF; *p++ = 0x25; *(uint32_t*)p = 0; p += 4; *(uint64_t*)p = nfReject; p += 8;  // 117C6ED
             (void)orig; FlushInstructionCache(GetCurrentProcess(), s, p - s);
             DWORD old; VirtualProtect(site, 11, PAGE_EXECUTE_READWRITE, &old);
             uint8_t nb[11]; memset(nb, 0x90, sizeof nb); nb[0] = 0xE9; *(int32_t*)(nb + 1) = (int32_t)((intptr_t)s - (intptr_t)(site + 5));
@@ -6523,7 +6546,7 @@ static __attribute__((noinline)) void NfTick(void) {
     DWORD now = GetTickCount();
     uint64_t act[NF_N] = {0}; uint32_t ids[NF_N] = {0}; int n = 0;
     {   uint64_t root = 0, hud = 0, r0 = 0, r1 = 0;  // boss gauge rows (as KbCollect / BossGaugeRowsUpdate) + the boss-mode boss
-        if (Rd64(B + Grva(0x45C84A8), &root) && root && Rd64(root + 0xA8, &hud) && hud && Rd64(hud + 0x3C0, &r0) && Rd64(hud + 0x3C8, &r1) && r0 && r1 > r0 && (r1 - r0) / 0x60 <= 8)
+        if (GrRd64(Grva(0x45C84A8), &root) && root && Rd64(root + 0xA8, &hud) && hud && Rd64(hud + 0x3C0, &r0) && Rd64(hud + 0x3C8, &r1) && r0 && r1 > r0 && (r1 - r0) / 0x60 <= 8)
             for (uint64_t r = r0; r < r1 && n < NF_N; r += 0x60) {
                 uint32_t slot = 0, id = 0; __try { slot = *(uint32_t*)r; id = *(uint32_t*)(r + 4); } __except (EXCEPTION_EXECUTE_HANDLER) { continue; }
                 if (slot >= 3 || !id) continue;
@@ -6791,8 +6814,8 @@ static int DbgShot(const char* tag, char* out, int cap) {
     if (!ok) snprintf(out, cap, "(screenshot failed)");
     return ok;
 }
-static volatile LONG* DbgStopCounter(void) { uint64_t g = 0; if (!Rd64(B + Grva(0x4759910), &g) || !g) return 0; return (volatile LONG*)(g + 0x590 + 4 * 3); }
-static __attribute__((noinline)) float DbgTimeScale(void) { uint64_t g = 0; float v = -1.0f; if (Rd64(B + Grva(0x4759910), &g) && g) { __try { v = *(volatile float*)(g + 0x624); } __except (EXCEPTION_EXECUTE_HANDLER) { } } return v; }
+static volatile LONG* DbgStopCounter(void) { uint64_t g = 0; if (!GrRd64(Grva(0x4759910), &g) || !g) return 0; return (volatile LONG*)(g + 0x590 + 4 * 3); }
+static __attribute__((noinline)) float DbgTimeScale(void) { uint64_t g = 0; float v = -1.0f; if (GrRd64(Grva(0x4759910), &g) && g) { __try { v = *(volatile float*)(g + 0x624); } __except (EXCEPTION_EXECUTE_HANDLER) { } } return v; }
 static __attribute__((noinline)) void DbgFreeze(int on) {
     volatile LONG* c = DbgStopCounter(); if (!c) { Log("DBG FREEZE: no frame manager"); return; }
     __try {
@@ -7387,6 +7410,7 @@ static DWORD WINAPI Worker(LPVOID x) {
                 // gadget-script native UI::OpenCommonWindowTwoButton 23F8CC0: same 15-byte prologue as 12A1F80 (mov rax,rsp; 3 saves), no rip-relative bytes
                 g_cfg_gate_cw2 = GetPrivateProfileIntA("Return", "ReturnGateHookScriptBox", 1, ini);
                 if (!g_cfg_gate_cw2) Log("ReturnGateHookScriptBox 0: OpenCommonWindowTwoButton 23F8CC0 not hooked");
+                else if (!Grva(0x44BAE44)) { Log("hook OpenCommonWindowTwoButton 23F8CC0: button result global 44BAE44 not found on this build, not hooked"); PSkip_Off("Training", "hook OpenCommonWindowTwoButton 23F8CC0 (result global 44BAE44)", "ReturnGateHookScriptBox"); }  /* #194914: h_cw2 writes it without SEH */
                 else if (!memcmp((void*)(B + Grva(0x23F8CC0)), ecp, 15)) { HOOK_SET(o_cw2, Grva(0x23F8CC0), 15, h_cw2); Log("hook OpenCommonWindowTwoButton 23F8CC0 ok (clear gadget script's 'This will end the mission' box -> our gate page)"); }
                 else { Log("hook OpenCommonWindowTwoButton 23F8CC0: prologue mismatch, not hooked"); PSkip_Off("Training", "hook OpenCommonWindowTwoButton 23F8CC0", "ReturnGateHookScriptBox"); }  /* #163749 */ }
             else Log("ReturnGateBlockNativePrompt %d: native end-mission prompt not blocked", g_cfg_gate_block); }

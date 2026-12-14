@@ -735,6 +735,10 @@ void LvSyncBegin(const char* why) {  // game thread, immediately before MissionR
 // (UiLoadingScreenEnd 3B1B6C closes the loading-screen widget; BlackFadeIn 345508(0, 30, 0) lifts the black fader that seq 0x12 would lift later). Game thread.
 int CallLoadingScreenEnd() {
     if (!g_img.base) return 2;
+    if (!Grva(0x3B1B6C) || !Grva(0x345508)) {  // TASK #194914: not on this build (g_img.base + 0 = PE header): neither call
+        PSkip_Off("BossRematch", "Teleport LoadingScreenEnd (3B1B6C/345508)", "TeleportLoadingScreenEndMs");
+        return 3;
+    }
     __try {
         ((void (*)())(g_img.base + Grva(0x3B1B6C)))();
         ((void (*)(uint32_t, float, float))(g_img.base + Grva(0x345508)))(0, 30.0f, 0.0f);
@@ -3385,7 +3389,7 @@ void TfTick(const Snap& s, ULONGLONG t) {
         g_tf.lsDone = true;
         const int rc = CallLoadingScreenEnd();
         Log("Rematch: TELEPORT LSEND load #%d +%.1f s: UiLoadingScreenEnd + BlackFadeIn(0, 30, 0) %s, %llu ms after ready (LoadingScreenEndMs %d)", g_tf.loads,
-            (double)(t - g_tf.t0) / 1000.0, rc == 0 ? "called" : "EXCEPTION", (unsigned long long)(t - g_tf.readyAt), g_tf.lsMs);
+            (double)(t - g_tf.t0) / 1000.0, rc == 0 ? "called" : rc == 3 ? "skipped (game address not found on this build)" : "EXCEPTION", (unsigned long long)(t - g_tf.readyAt), g_tf.lsMs);
     }
     if (g_tf.coverMs >= 0 && t - g_tf.readyAt >= (ULONGLONG)g_tf.coverMs) {
         uint64_t gm = 0;

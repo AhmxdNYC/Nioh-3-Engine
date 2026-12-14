@@ -46,7 +46,7 @@ N3T_API int Nioh3Training_InsertAt(uint32_t mission, float x, float y, float z, 
     return c.chr != 0;
 }
 static __attribute__((noinline)) int BiMs(uint32_t* ms28, uint32_t* ms14) {
-    uint64_t mm = 0, ms = 0; if (!Rd64(B + Grva(0x47514D0), &mm) || !mm || !Rd64(mm + 8, &ms) || !ms) return 0;
+    uint64_t mm = 0, ms = 0; if (!GrRd64(Grva(0x47514D0), &mm) || !mm || !Rd64(mm + 8, &ms) || !ms) return 0;
     __try { *ms28 = *(volatile uint32_t*)(ms + 0x28); *ms14 = *(volatile uint32_t*)(ms + 0x14); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
     return 1;
 }
@@ -521,7 +521,7 @@ static void BossInsertTick(void) {
     if (!g_bi_cfg.chr || !g_bi_cfg.mission) return;
     BiIn in; memset(&in, 0, sizeof in);
     uint32_t cell = 0; int loaded = 0, blocking = 0, pending = 0;
-    uint64_t gm = 0; in.gameMain = Rd64(B + Grva(0x4759910), &gm) && gm;
+    uint64_t gm = 0; in.gameMain = GrRd64(Grva(0x4759910), &gm) && gm;
     const uint8_t* gs = in.gameMain ? GameState() : 0;
     if (gs) { in.gs2 = gs[2]; in.gs3 = gs[3]; in.gs4 = gs[4]; } else in.gameMain = 0;
     in.seq = SeqState(); in.stage = StageState(); in.player = PlayerChar() != 0;

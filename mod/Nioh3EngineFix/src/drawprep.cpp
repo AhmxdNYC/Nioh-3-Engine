@@ -58,6 +58,9 @@ const uint8_t kPfLoop[] = {0x44, 0x3B, 0x7A, 0x18, 0x7D, 0x59, 0x4D, 0x8B, 0x34,
                            0x24, 0x90, 0x00, 0x00, 0x00, 0x41, 0xFF, 0xC7, 0x49, 0xFF, 0xC5, 0x49, 0x83, 0xC4, 0x08, 0x4C, 0x3B, 0xE8,
                            0x7C, 0x92};
 constexpr uint32_t kPfLoopRva = 0x1E72C0;
+// #194914: site and resume are taken from the byte-checked loop head (kPfLoop holds the site bytes at +6 and `test r14,r14`
+// at +11h), never from their own lookups - on another build two lookups can disagree or miss (Grva 0 = the PE header).
+static_assert(kPfSite - kPfLoopRva == 6 && kPfResume - kPfLoopRva == 0x11, "P1E7 site / resume offsets in kPfLoop");
 // W1B (1.7.42): 61BAC..61BC1 glyph padding clear loop of 61B1C (W1's in-place site); the site holds the original or W1's
 // bytes at install. The rest of 61B1C must be v2.02 (FNV-1a of the head and the tail; patches.json deps W1B).
 constexpr uint32_t kW1bSite = 0x61BAC, kW1bResume = 0x61BC2;
@@ -67,11 +70,14 @@ const uint8_t kW1bW1[] = {0x41, 0x0F, 0xB6, 0x06, 0x41, 0x03, 0xC7, 0x48, 0x8D, 
                           0x44, 0x89, 0xF9, 0x31, 0xC0, 0xF3, 0xAB, 0x0F, 0x1F, 0x40, 0x00};  // patches.json W1 "new"
 constexpr uint32_t kW1bHeadRva = 0x61B1C, kW1bHeadLen = 0x90, kW1bHeadFnv = 0x2F4E6747;
 constexpr uint32_t kW1bTailRva = 0x61BC2, kW1bTailLen = 0xD5, kW1bTailFnv = 0xE3E8707F;
+static_assert(kW1bResume == kW1bSite + 22 && kW1bTailRva == kW1bResume, "W1B resume = the 22-byte site's end = the hashed tail");
 // RPA (1.7.42): RenderParamsAssign 247950 entry `mov [rsp+8],rbx`; resume 247955. The copy ranges in the cave were derived
 // from 2477D4..24ECE9 (helpers + the function), so that whole range must be v2.02 (FNV-1a, patches.json deps RPA).
 constexpr uint32_t kRpaSite = 0x247950, kRpaResume = 0x247955;
 const uint8_t kRpaOrig[] = {0x48, 0x89, 0x5C, 0x24, 0x08};
 constexpr uint32_t kRpaCodeRva = 0x2477D4, kRpaCodeLen = 0x7516, kRpaCodeFnv = 0xFAC0A5A1;
+static_assert(kRpaResume == kRpaSite + sizeof(kRpaOrig) && kRpaSite > kRpaCodeRva && kRpaSite + 5 <= kRpaCodeRva + kRpaCodeLen,
+              "RPA resume = the checked 5-byte site's end, inside the hashed range");
 
 void (*g_log)(const char*, ...) = nullptr;
 uint8_t* g_page = nullptr;  // near trampolines: +0 caveDq, +10h caveP1e7, +20h caveW1b, +30h caveRpa (jmp [rip]; dq target)
@@ -172,7 +178,10 @@ bool FrozenWrite(Write* w, int n) {
     return true;
 }
 
-bool Same(uintptr_t base, uint32_t rva, const uint8_t* b, size_t n) { return memcmp((const void*)(base + Grva(rva)), b, n) == 0; }
+// #194914: Grva() 0 (pattern missing / not unique on another build) is a mismatch, never a compare against the PE header
+bool Same(uintptr_t base, uint32_t rva, const uint8_t* b, size_t n) {
+    return Grva(rva) && memcmp((const void*)(base + Grva(rva)), b, n) == 0;
+}
 
 // E9 rel32 from `site` to the trampoline at `tr`, padded to `len` with one multi-byte NOP.
 bool JmpBytes(Write& w, uint8_t* site, const uint8_t* tr, unsigned len) {
@@ -201,6 +210,7 @@ int Key(const wchar_t* sec, const wchar_t* k, int def, const wchar_t* ini) { ret
 
 uint32_t Fnv1a(uintptr_t base, uint32_t rva, uint32_t n) {
     uint32_t h = 0x811C9DC5u;
+    if (!Grva(rva)) return 0;  // #194914: not found = mismatch (every expected hash is nonzero), never a hash of the PE header
     const uint8_t* p = (const uint8_t*)(base + Grva(rva));
     for (uint32_t i = 0; i < n; ++i) h = (h ^ p[i]) * 0x01000193u;
     return h;
@@ -239,20 +249,23 @@ void Start(const StartInfo& info) {
     if (wantW1b) {
         if (Same(b, kW1bSite, kW1bW1, sizeof(kW1bW1))) w1bW1 = 1;
         else if (!Same(b, kW1bSite, kW1bOrig, sizeof(kW1bOrig))) wantW1b = false;
-        if (!wantW1b || Fnv1a(b, kW1bHeadRva, kW1bHeadLen) != kW1bHeadFnv || Fnv1a(b, kW1bTailRva, kW1bTailLen) != kW1bTailFnv) {
+        if (!wantW1b || Fnv1a(b, kW1bHeadRva, kW1bHeadLen) != kW1bHeadFnv || Fnv1a(b, kW1bTailRva, kW1bTailLen) != kW1bTailFnv ||
+            !GrvaRel(kW1bTailRva, kW1bSite) || !GrvaRel(kW1bSite, kW1bHeadRva)) {
             g_log("W1B: glyph padding clear 61B1C differs from v2.02 (another mod?) - skipped");
             PSkip_Off("EngineFix", "W1B", "W1B");  // #163749
             wantW1b = false;
         }
     }
-    if (wantRpa && (!Same(b, kRpaSite, kRpaOrig, sizeof(kRpaOrig)) || Fnv1a(b, kRpaCodeRva, kRpaCodeLen) != kRpaCodeFnv)) {
+    if (wantRpa && (!Same(b, kRpaSite, kRpaOrig, sizeof(kRpaOrig)) || Fnv1a(b, kRpaCodeRva, kRpaCodeLen) != kRpaCodeFnv ||
+                    !GrvaRel(kRpaSite, kRpaCodeRva))) {
         g_log("RPA: RenderParamsAssign 2477D4..24ECE9 differs from v2.02 (another mod or a probe?) - skipped");
         PSkip_Off("EngineFix", "RPA", "RPA");  // #163749
         wantRpa = false;
     }
     if (wantDq && !(Same(b, kDqSite, kDqOrig, sizeof(kDqOrig)) && Same(b, kDqXmm6Rva, kDqXmm6, sizeof(kDqXmm6)) &&
                     Same(b, kDqLoop, kDqHead, sizeof(kDqHead)) && Same(b, kDqBodyRva, kDqBody, sizeof(kDqBody)) &&
-                    Same(b, kDqExit, kDqTail, sizeof(kDqTail)))) {
+                    Same(b, kDqExit, kDqTail, sizeof(kDqTail)) && GrvaRel(kDqLoop, kDqSite) && GrvaRel(kDqExit, kDqSite) &&
+                    GrvaRel(kDqXmm6Rva, kDqSite) && GrvaRel(kDqBodyRva, kDqSite))) {
         g_log("DQ: main-loop retry spin (1A74BD0..1A74C4F) differs from v2.02 (another mod?) - skipped");
         PSkip_Off("EngineFix", "DQ", "DQ");  // #163749
         wantDq = false;
@@ -275,11 +288,14 @@ void Start(const StartInfo& info) {
     Tramp(g_page + 0x20, &caveW1b);
     Tramp(g_page + 0x30, &caveRpa);
     FlushInstructionCache(GetCurrentProcess(), g_page, 0x40);
-    dp_dq_loop = b + Grva(kDqLoop);
-    dp_dq_exit = b + Grva(kDqExit);
-    dp_p1e7_resume = b + Grva(kPfResume);
-    dp_w1b_resume = b + Grva(kW1bResume);
-    dp_rpa_resume = b + Grva(kRpaResume);
+    // #194914: every cave target below is a checked address (or a fixed v2.02 distance from one); only the wanted groups
+    // get theirs (a group that is not installed never enters its cave). On v2.02 the values are the old b + RVA constants.
+    const uintptr_t dqSite = b + Grva(kDqSite), pfSite = b + Grva(kPfLoopRva) + (kPfSite - kPfLoopRva);
+    const uintptr_t w1bSite = b + Grva(kW1bSite), rpaSite = b + Grva(kRpaSite);
+    if (wantDq) dp_dq_loop = b + Grva(kDqLoop), dp_dq_exit = b + Grva(kDqExit);
+    if (wantPf) dp_p1e7_resume = pfSite + (kPfResume - kPfSite);
+    if (wantW1b) dp_w1b_resume = w1bSite + (kW1bResume - kW1bSite);
+    if (wantRpa) dp_rpa_resume = rpaSite + (kRpaResume - kRpaSite);
     dp_w1b_w1 = w1bW1;
     dp_dq_quantum = (float)us * 1e-6f;
     g_dqUs = us;
@@ -290,10 +306,10 @@ void Start(const StartInfo& info) {
     Write w[kMaxWrites];
     int n = 0;
     bool ok = true;
-    if (wantDq && !JmpBytes(w[n++], (uint8_t*)(b + Grva(kDqSite)), g_page, 5)) ok = false;
-    if (wantPf && !JmpBytes(w[n++], (uint8_t*)(b + Grva(kPfSite)), g_page + 0x10, 11)) ok = false;
-    if (wantW1b && !JmpBytes(w[n++], (uint8_t*)(b + Grva(kW1bSite)), g_page + 0x20, 22)) ok = false;
-    if (wantRpa && !JmpBytes(w[n++], (uint8_t*)(b + Grva(kRpaSite)), g_page + 0x30, 5)) ok = false;
+    if (wantDq && !JmpBytes(w[n++], (uint8_t*)dqSite, g_page, 5)) ok = false;
+    if (wantPf && !JmpBytes(w[n++], (uint8_t*)pfSite, g_page + 0x10, 11)) ok = false;
+    if (wantW1b && !JmpBytes(w[n++], (uint8_t*)w1bSite, g_page + 0x20, 22)) ok = false;
+    if (wantRpa && !JmpBytes(w[n++], (uint8_t*)rpaSite, g_page + 0x30, 5)) ok = false;
     if (!ok || !FrozenWrite(w, n)) {
         g_log("DQ/P1E7/W1B/RPA: site write failed (out of rel32 reach, or a thread kept sitting inside a site) - nothing installed");
         dp_dq_enable = dp_p1e7_enable = dp_w1b_enable = dp_rpa_enable = 0;

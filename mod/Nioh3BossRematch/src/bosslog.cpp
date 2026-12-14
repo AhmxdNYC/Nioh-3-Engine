@@ -43,6 +43,14 @@ char g_lastPlac[256] = "";
 uintptr_t g_imgEnd = 0;
 
 uintptr_t g_base = 0;
+// TASK #194914: g_base + rva for rva = Grva(0x...) of a game function / global; 0 when rva is 0 (rvas.json entry not found on this build: g_base + 0
+// is the PE header, a call there faults and a read gives a nonzero "pointer"). Verify() already wrote the "game address +<rva>" Report line
+// for every missing entry; `what` adds one named "skipped" line for the feature (PSkip_Off writes a line once per process).
+static uintptr_t GFn(uint32_t rva, const char* what) {
+    if (rva) return g_base + rva;
+    if (what) PSkip_Off("BossRematch", what, nullptr);
+    return 0;
+}
 double Now() { return fight::Now(); }
 uint64_t Qpc() {
     LARGE_INTEGER q;
@@ -1120,8 +1128,10 @@ int TenshinSetFormCall(uint64_t st, uint32_t id, int which) {
     }
 }
 int TenshinMoveCall(uint64_t st, uint32_t id) {
+    const uintptr_t fn = GFn(Grva(0x66C4A8), "Tenshin move call 66C4A8 (game address not found)");
+    if (!fn) return 1;
     __try {
-        ((void (*)(uint64_t, uint32_t, uint32_t, float))(g_base + Grva(0x66C4A8)))(st, id, 0, 0.0f);
+        ((void (*)(uint64_t, uint32_t, uint32_t, float))fn)(st, id, 0, 0.0f);
         return 0;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return 1;
@@ -2224,10 +2234,11 @@ volatile LONG g_spBusy = 0;
 uint64_t SpLookup(uint32_t id, uint32_t* key0) {
     uint64_t g = 0, db = 0;
     *key0 = 0;
-    if (!Rd(g_base + Grva(0x45B9E30), g) || !g || !Rd(g + 0x58, db) || !db) return 0;
+    const uintptr_t fn = GFn(Grva(0x406668), "spirit lookup 406668 (game address not found)");
+    if (!fn || !Grva(0x45B9E30) || !Rd(g_base + Grva(0x45B9E30), g) || !g || !Rd(g + 0x58, db) || !db) return 0;
     uint64_t r = 0;
     __try {
-        r = ((uint64_t(*)(uint64_t, uint32_t))(g_base + Grva(0x406668)))(db, id);
+        r = ((uint64_t(*)(uint64_t, uint32_t))fn)(db, id);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return 1;
     }
@@ -2428,8 +2439,10 @@ uint64_t HkPart47(uint64_t part, uint32_t id, uint64_t chr, uint64_t r9) {
     return ((uint64_t(*)(uint64_t, uint32_t, uint64_t, uint64_t))g_fkPartOrig)(part, id, chr, r9);
 }
 bool FkRebuildParts(uint64_t chr) {
+    const uintptr_t fn = GFn(Grva(0xF3478), "form part rebuild F3478 (game address not found)");
+    if (!fn) return false;
     __try {
-        ((void (*)(uint64_t, uint64_t))(g_base + Grva(0xF3478)))(chr + 0x9F0, 0);
+        ((void (*)(uint64_t, uint64_t))fn)(chr + 0x9F0, 0);
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
@@ -2456,8 +2469,10 @@ std::atomic<int> g_faMode{0};
 std::atomic<int> g_foxMode{0};  // ally #55149 FormObjFix
 std::atomic<int> g_fzsMode{0};  // pc #55150 FormZeroSlot
 bool FaCall(uint64_t obj) {
+    const uintptr_t fn = GFn(Grva(0x2C4450), "form apply call 2C4450 (game address not found)");
+    if (!fn) return false;
     __try {
-        ((void (*)(uint64_t, uint32_t, uint32_t))(g_base + Grva(0x2C4450)))(obj, 0, 0xFFFFFFFFu);
+        ((void (*)(uint64_t, uint32_t, uint32_t))fn)(obj, 0, 0xFFFFFFFFu);
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
@@ -2555,8 +2570,10 @@ void FcRead(uint64_t s, FcSnap& x) {
     Rd(s + 0x18, x.st); Rd(s + 0x40, x.v40); Rd(s + 0x20, x.v20); Rd(s + 0x2F8, x.f8); Rd(s + 0x2F9, x.f9); Rd(s + 0x10, x.p10); Rd(s + 0x328, x.p328);
 }
 bool FcCall(uint64_t chr) {
+    const uintptr_t fn = GFn(Grva(0x3FD37C), "form create call 3FD37C (game address not found)");
+    if (!fn) return false;
     __try {
-        ((uint64_t(*)(uint64_t, uint64_t, uint64_t))(g_base + Grva(0x3FD37C)))(chr, 1, 0);
+        ((uint64_t(*)(uint64_t, uint64_t, uint64_t))fn)(chr, 1, 0);
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
@@ -4101,8 +4118,10 @@ void FormHide4Install() {
     if (!FormHideCodeMatches(0xEFC41, shellOwner, sizeof(shellOwner))) { Log("FormHide=4 shell guard +EFC41 failed"); PSkip_Off("BossRematch", "FormHide=4 shell guard +EFC41", "FormHide"); return; }  // #163749
     static const uint32_t calls[] = {0x403495,0x403EC6,0x1A219A6,0x1C3687E,0x2052EA7,0x2055969,0x162200,0xF5CB0};
     for (uint32_t rva : calls) {
-        const uint64_t target = rva == 0xF5CB0 ? 0xEFC30 : rva == 0x162200 ? 0x567568 : 0x40169C;
+        // TASK #194914: the expected callee through Grva too (was the fixed v2.02 rva; the originals below are g_base + Grva(callee)), both found
+        const uint32_t target = rva == 0xF5CB0 ? Grva(0xEFC30) : rva == 0x162200 ? Grva(0x567568) : Grva(0x40169C);
         uint8_t b[5] = {}; int32_t rel = 0;
+        if (!Grva(rva) || !target) { Log("FormHide=4 call guard +%X: game address not found on this build", rva); PSkip_Off("BossRematch", "FormHide=4 call guard (game address not found)", "FormHide"); return; }
         if (!Copy(b, g_base + Grva(rva), 5)) { PSkip_Off("BossRematch", "FormHide=4 call guard (unreadable)", "FormHide"); return; }  // #163749
         memcpy(&rel, b + 1, 4);
         if (b[0] != 0xE8 || g_base + Grva(rva) + 5 + rel != g_base + target) {
@@ -4111,7 +4130,8 @@ void FormHide4Install() {
             return;
         }
     }
-    // Set originals before installing any live retarget; partial installation never arms writes.
+    // Set originals before installing any live retarget; partial installation never arms writes. Each is the callee the guard above just
+    // verified at every call site (g_base + Grva(callee), nonzero), so it is the same address InstallCallRetargetAt reports as the original.
     g_fh4PartsOrig = (void*)(g_base + Grva(0x40169C));
     g_fh4MultiplierOrig = (void*)(g_base + Grva(0x567568));
     g_fh4AlphaOrig = (void*)(g_base + Grva(0xEFC30));
@@ -9167,25 +9187,30 @@ void FkSlot0Tick(uint64_t pchr) {  // game thread
 }
 uint64_t FkPack(uint64_t key) {
     uint64_t m = 0;
-    if (!Rd(g_base + Grva(0x45B9E60), m) || !m) return 0;
+    const uintptr_t fn = GFn(Grva(0x133440), "soul core key pack 133440 (game address not found)");
+    if (!fn || !Grva(0x45B9E60) || !Rd(g_base + Grva(0x45B9E60), m) || !m) return 0;
     __try {
-        return ((uint64_t(*)(uint64_t, uint64_t))(g_base + Grva(0x133440)))(m, key);
+        return ((uint64_t(*)(uint64_t, uint64_t))fn)(m, key);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return 0;
     }
 }
 uint64_t FkModel(uint64_t key, int& fault) {
     fault = 0;
+    const uintptr_t fn = GFn(Grva(0x1175400), "soul core model lookup 1175400 (game address not found)");
+    if (!fn) { fault = 1; return 0; }
     __try {
-        return ((uint64_t(*)(uint64_t, uint32_t))(g_base + Grva(0x1175400)))(key, 3);
+        return ((uint64_t(*)(uint64_t, uint32_t))fn)(key, 3);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         fault = 1;
         return 0;
     }
 }
 uint64_t FkGameKey(uint32_t id) {  // 0x134314(-, id) = 0x300000000 + id with the game's optional remap (SetForm 74C675)
+    const uintptr_t fn = GFn(Grva(0x134314), "soul core game key 134314 (game address not found)");
+    if (!fn) return 0;
     __try {
-        return ((uint64_t(*)(uint64_t, uint32_t))(g_base + Grva(0x134314)))(0, id);
+        return ((uint64_t(*)(uint64_t, uint32_t))fn)(0, id);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return 0;
     }
@@ -9280,9 +9305,10 @@ void CorePreloadTick() {  // game thread (PickPoll), 4 Hz
 }
 uint64_t FkRec(uint32_t id) {
     uint64_t ctx = 0, db = 0;
-    if (!Rd(g_base + Grva(0x45B9E30), ctx) || !ctx || !Rd(ctx + 0x3F0, db) || !db) return 0;
+    const uintptr_t fn = GFn(Grva(0x3748E0), "soul core record lookup 3748E0 (game address not found)");
+    if (!fn || !Grva(0x45B9E30) || !Rd(g_base + Grva(0x45B9E30), ctx) || !ctx || !Rd(ctx + 0x3F0, db) || !db) return 0;
     __try {
-        return ((uint64_t(*)(uint64_t, uint32_t))(g_base + Grva(0x3748E0)))(db, id);
+        return ((uint64_t(*)(uint64_t, uint32_t))fn)(db, id);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return 0;
     }
@@ -9449,8 +9475,10 @@ void HkFormKeySpawn(uint64_t a, uint64_t, uint64_t, uint64_t, const uint64_t*) {
         (unsigned long long)rec, charId, charId, Now());
 }
 int FkSetFormCall(uint64_t st, uint32_t x, int& ret) {
+    const uintptr_t fn = GFn(Grva(0x74C2FC), "soul core SetForm call 74C2FC (game address not found)");
+    if (!fn) return 1;
     __try {
-        ret = ((uint8_t(*)(uint64_t, uint32_t))(g_base + Grva(0x74C2FC)))(st, x);
+        ret = ((uint8_t(*)(uint64_t, uint32_t))fn)(st, x);
         return 0;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return 1;

@@ -23,6 +23,9 @@ constexpr uint32_t kFnvStock = 0xFD5C39B9u;  // stock bytes (= the MA deps hash)
 constexpr uint32_t kFnvMa = 0x188D0B5Bu;     // stock + MA's 16 sites 419E8..41B7B ("new" bytes of patches.json MA2a..)
 constexpr uint32_t kHelper = 0x4A5768, kHelperLen = 0x19, kFnvHelper = 0xAB285DDDu;
 const uint8_t kProlog[] = {0x48, 0x89, 0x5C, 0x24, 0x08};  // mov [rsp+8],rbx
+// #194914: the stock trampoline returns to the byte-checked site + 5, never to a second lookup of kResume (Grva 0 on another
+// build = the PE header)
+static_assert(kResume == kSite + sizeof(kProlog), "C419 resume = end of the relocated prologue");
 
 void (*g_log)(const char*, ...) = nullptr;
 uint8_t* g_page = nullptr;  // +0 jmp [rip] -> Hook ; +10h stock prologue + jmp 419AD (switch off)
@@ -136,10 +139,14 @@ bool FrozenWrite(Write* w, int n) {
     return true;
 }
 
-bool Same(uintptr_t base, uint32_t rva, const uint8_t* b, size_t n) { return memcmp((const void*)(base + Grva(rva)), b, n) == 0; }
+// #194914: Grva() 0 (pattern missing on another build) is a mismatch, never a compare / hash of the PE header
+bool Same(uintptr_t base, uint32_t rva, const uint8_t* b, size_t n) {
+    return Grva(rva) && memcmp((const void*)(base + Grva(rva)), b, n) == 0;
+}
 
 uint32_t Fnv1a(uintptr_t base, uint32_t rva, uint32_t n) {
     uint32_t h = 0x811C9DC5u;
+    if (!Grva(rva)) return 0;  // every expected hash is nonzero
     const uint8_t* p = (const uint8_t*)(base + Grva(rva));
     for (uint32_t i = 0; i < n; ++i) h = (h ^ p[i]) * 0x01000193u;
     return h;
@@ -189,7 +196,7 @@ void Start(const StartInfo& info) {
     // +10h: the relocated stock prologue `mov [rsp+8],rbx` (position-independent) ; jmp 419AD
     uint8_t* const st = g_page + 0x10;
     memcpy(st, kProlog, sizeof(kProlog));
-    const intptr_t dRes = (intptr_t)(b + Grva(kResume)) - (intptr_t)(st + 10);
+    const intptr_t dRes = (intptr_t)(site + sizeof(kProlog)) - (intptr_t)(st + 10);  // 419AD (#194914: from the checked site)
     const intptr_t dSite = (intptr_t)g_page - (intptr_t)(site + 5);
     if (dRes < INT32_MIN || dRes > INT32_MAX || dSite < INT32_MIN || dSite > INT32_MAX) {
         g_log("C419: trampoline out of rel32 reach - skipped");

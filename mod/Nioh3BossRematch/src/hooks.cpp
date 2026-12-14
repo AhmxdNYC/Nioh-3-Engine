@@ -579,6 +579,38 @@ static void LerpListClear(uint64_t obj) {
         Log("TimedLerp: dropped a bad list node on the character component, list cleared (%ld)", k);
 }
 
+// TASK #194914: the kPre scan of InstallLerpNodeGuard, over the executable sections only (the whole-image memcmp also walked the header,
+// data and any gap between sections) and fault-protected, so an unmapped / guard page on another game build ends the scan, not the game.
+// Returns the number of matches whose callee starts with kCallee (stops at 2); *found = the first.
+static int LerpScanExec(const uint8_t* kPre, size_t nPre, const uint8_t* kCallee, size_t nCallee, uint8_t** found) {
+    uint8_t* const img = (uint8_t*)g_img.base;
+    const size_t n = (size_t)(g_img.end - g_img.base);
+    int hits = 0;
+    __try {
+        const auto* dos = (const IMAGE_DOS_HEADER*)img;
+        const auto* nt = (const IMAGE_NT_HEADERS64*)(img + dos->e_lfanew);
+        const IMAGE_SECTION_HEADER* sh = IMAGE_FIRST_SECTION(nt);
+        for (unsigned k = 0; k < nt->FileHeader.NumberOfSections && hits < 2; ++k) {
+            if (!(sh[k].Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
+            const size_t lo = sh[k].VirtualAddress, hi = lo + sh[k].Misc.VirtualSize;
+            if (hi > n || hi < lo) continue;
+            for (size_t i = lo; i + nPre + 4 <= hi && hits < 2; ++i) {
+                if (memcmp(img + i, kPre, nPre) != 0) continue;
+                int32_t rel = 0;
+                memcpy(&rel, img + i + nPre, 4);
+                uint8_t* tgt = img + i + nPre + 4 + rel;
+                if (tgt < img || tgt + nCallee > img + n || memcmp(tgt, kCallee, nCallee) != 0) continue;
+                if (!hits) *found = img + i;
+                ++hits;
+            }
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        Log("TimedLerp: scan of the game image faulted, node guard not installed");
+        return -1;
+    }
+    return hits;
+}
+
 bool InstallLerpNodeGuard(const char** why) {
     // 0x27e9d2 .. the E8 at 0x27e9fc. One match, and the callee must be TimedLerpAdvance (addss xmm1,[rcx+0xC]).
     static const uint8_t kPre[] = {
@@ -590,21 +622,10 @@ bool InstallLerpNodeGuard(const char** why) {
         if (why) *why = "no game image";
         return false;
     }
-    uint8_t* base = (uint8_t*)g_img.base;
-    const size_t n = (size_t)(g_img.end - g_img.base);
     uint8_t* found = nullptr;
-    int hits = 0;
-    for (size_t i = 0; i + sizeof(kPre) + 4 <= n; ++i) {
-        if (memcmp(base + i, kPre, sizeof(kPre)) != 0) continue;
-        int32_t rel = 0;
-        memcpy(&rel, base + i + sizeof(kPre), 4);
-        uint8_t* tgt = base + i + sizeof(kPre) + 4 + rel;
-        if (tgt < base || tgt + sizeof(kCallee) > base + n || memcmp(tgt, kCallee, sizeof(kCallee)) != 0) continue;
-        found = base + i;
-        ++hits;
-    }
+    const int hits = LerpScanExec(kPre, sizeof(kPre), kCallee, sizeof(kCallee), &found);
     if (hits != 1 || !found) {
-        if (why) *why = hits ? "timed-lerp walk matched more than once" : "timed-lerp walk not found";
+        if (why) *why = hits < 0 ? "timed-lerp scan faulted" : hits ? "timed-lerp walk matched more than once" : "timed-lerp walk not found";
         PSkip_Off("BossRematch", "TimedLerp node guard (GH #203)", nullptr);
         return false;
     }

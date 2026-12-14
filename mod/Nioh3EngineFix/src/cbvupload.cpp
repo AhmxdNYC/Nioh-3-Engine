@@ -764,19 +764,29 @@ bool FrozenWrite5(uint8_t* at, const uint8_t* bytes) {
     return written && memcmp(at, bytes, 5) == 0;
 }
 
+// #194914: through Grva like every other game address; not found on this build (0) = mismatch (every expected hash is nonzero)
 uint32_t Fnv(uintptr_t base, const Region& r) {
     uint32_t h = 0x811C9DC5u;
-    const uint8_t* p = (const uint8_t*)(base + r.rva);
+    if (!Grva(r.rva)) return 0;
+    const uint8_t* p = (const uint8_t*)(base + Grva(r.rva));
     for (uint32_t i = 0; i < r.len; ++i) h = (h ^ p[i]) * 0x01000193u;
     return h;
 }
 
-// E8 rel32 at `site` that targets `callee`?
-bool CallsTo(uintptr_t base, uint32_t site, uint32_t callee) {
+// target of the E8 rel32 at `site`, 0 when the site is not found on this build or is not an E8 call (#194914)
+uintptr_t CallTarget(uintptr_t base, uint32_t site) {
+    if (!Grva(site)) return 0;
     const uint8_t* p = (const uint8_t*)(base + Grva(site));
+    if (p[0] != 0xE8) return 0;
     int32_t rel;
     memcpy(&rel, p + 1, 4);
-    return p[0] == 0xE8 && base + Grva(site) + 5 + (intptr_t)rel == base + callee;
+    return (uintptr_t)(p + 5 + (intptr_t)rel);
+}
+
+// E8 rel32 at `site` that targets `callee`? Both through Grva (#194914: the callee was a raw v2.02 RVA); either not found = no.
+bool CallsTo(uintptr_t base, uint32_t site, uint32_t callee) {
+    const uintptr_t t = CallTarget(base, site);
+    return t && Grva(callee) && t == base + Grva(callee);
 }
 
 // relay `mov rax, imm64; jmp rax` at `at` (rax: no argument, return value only), then E8 rel32 site -> relay
@@ -866,7 +876,7 @@ void StartSrt(const StartInfo& info, int srt, int stats) {
         g_log("SRT: no executable page within 2 GB of the image - not installed");
         return;
     }
-    g_origSrv = (SrvFn)(b + Grva(kSrvFn));
+    g_origSrv = (SrvFn)CallTarget(b, kSrvSite1);  // #194914: the checked call's own target (CallsTo above) = 118C10
     {
         const HMODULE nt = GetModuleHandleW(L"ntdll.dll");
         g_srtWine = nt && GetProcAddress(nt, "wine_get_version") != nullptr;
@@ -1045,7 +1055,7 @@ void Start(const StartInfo& info) {
         g_log("CBU: no executable page within 2 GB of the image - not installed");
         return;
     }
-    g_orig = (UploadFn)(b + Grva(kUpload));
+    g_orig = (UploadFn)CallTarget(b, kTblSite);  // #194914: the checked call's own target (CallsTo above) = 118E28, never 0
     g_statsSec = Key(L"Profiler", L"CbvStatsSec", 10, ini) < 2 ? 2 : Key(L"Profiler", L"CbvStatsSec", 10, ini);
     g_cbsFence = Key(L"Tuning", L"CBS_Fence", 1, ini) ? 1u : 0u;
     if (rec > 0) {

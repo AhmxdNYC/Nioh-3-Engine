@@ -886,6 +886,20 @@ int main(int argc, char** argv) {
         memcpy(site, lerpPre, sizeof(lerpPre));
         const int32_t toOrig = (int32_t)(orig - (site + sizeof(lerpPre) + 4));
         memcpy(site + sizeof(lerpPre), &toOrig, 4);
+        {   // TASK #194914: InstallLerpNodeGuard scans the executable sections only. Minimal PE header in the unused first 0x80 bytes:
+            // e_lfanew 0x40, one section (no optional header) = executable code + 0x100 .. end.
+            const uint32_t lfanew = 0x40;
+            memcpy(code + 0x3C, &lfanew, 4);
+            IMAGE_NT_HEADERS64* nt = (IMAGE_NT_HEADERS64*)(code + lfanew);
+            nt->Signature = IMAGE_NT_SIGNATURE;
+            nt->FileHeader.NumberOfSections = 1;
+            nt->FileHeader.SizeOfOptionalHeader = 0;
+            IMAGE_SECTION_HEADER* sh = IMAGE_FIRST_SECTION(nt);
+            CHECK((uint8_t*)(sh + 1) <= code + 0x100, "fake PE header fits below the first fake function");
+            sh->VirtualAddress = 0x100;
+            sh->Misc.VirtualSize = 0x10000 - 0x100;
+            sh->Characteristics = IMAGE_SCN_MEM_EXECUTE | IMAGE_SCN_CNT_CODE;
+        }
         CHECK(addon::InstallLerpNodeGuard(&why), why ? why : "lerp guard");
         int32_t hooked = 0;
         memcpy(&hooked, site + sizeof(lerpPre), 4);

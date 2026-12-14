@@ -68,7 +68,7 @@ static void DpsTick(void) {
     { static int warned; if (!warned && g_hpdmg_hooked == 2) { warned = 1; Log("DPS METER: the HP damage hook could not be installed (game code differs): no hits will count"); } }
     static uint32_t lastCnt; static int seeded, wasDead, hadPlayer;
     uint64_t g = 0;
-    if (Rd64(B + Grva(0x4759910), &g) && g) {
+    if (GrRd64(Grva(0x4759910), &g) && g) {
         uint32_t cnt = 0; double eng = -1.0;
         __try {
             cnt = *(volatile uint32_t*)(g + 0x610);

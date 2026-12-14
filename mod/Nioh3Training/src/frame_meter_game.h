@@ -135,7 +135,7 @@ typedef struct { int n, off; uint32_t d4or, d4and, types; uint64_t m18or; char s
 static __attribute__((noinline)) int FmHurtScan(uint64_t actor, FmHurt* h) {
     uint64_t pool = 0; int o = 0;
     memset(h, 0, sizeof *h); h->d4and = 0xFFFFFFFFu;
-    if (!actor || !Rd64(B + Grva(0x45C6F38), &pool) || !pool) return -1;
+    if (!actor || !GrRd64(Grva(0x45C6F38), &pool) || !pool) return -1;
     __try {
         for (int i = 0; i < 0xFA0; ++i) {
             const uint64_t obj = *(volatile uint64_t*)(pool + 0x20 + (uint64_t)i * 8);
@@ -198,7 +198,7 @@ __attribute__((used)) static void FmCtDetour(uint64_t atk, uint64_t dmg) {
     InterlockedIncrement(&g_fmct_calls);
     if (pl && atk && dmg) {
         __try { ao = *(volatile uint64_t*)(atk + 8); mine = *(volatile uint64_t*)(dmg + 8) == pl && ao != pl; } __except (EXCEPTION_EXECUTE_HANDLER) { mine = 0; }
-        if (mine && Rd64(B + Grva(0x47452E0), &mgr) && mgr) { __try { q0 = *(volatile uint32_t*)(mgr + 0x5910); } __except (EXCEPTION_EXECUTE_HANDLER) { mgr = 0; } }
+        if (mine && GrRd64(Grva(0x47452E0), &mgr) && mgr) { __try { q0 = *(volatile uint32_t*)(mgr + 0x5910); } __except (EXCEPTION_EXECUTE_HANDLER) { mgr = 0; } }
     }
     char in[400]; in[0] = 0;
     if (mine && g_fmct_lines < 1500) FmCtInputs(atk, dmg, pl, in, sizeof in);
@@ -261,14 +261,14 @@ static void FmDmInstall(void) {
     static const uint8_t pro[14] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0xD9, 0xE8, 0x1A, 0x04, 0x00, 0x00};
     if (g_fmdm_hooked) return;
     uint8_t* site = (uint8_t*)(B + Grva(0x78A7F0));
-    if (memcmp(site, pro, sizeof pro)) { g_fmdm_hooked = 2; Log("IFRAMEDM hook 78A7F0: bytes differ, probe off"); PSkip_Off("Training", "IFRAMEDM hook 78A7F0", "IFrameProbe");  /* #163749 */ return; }
+    if (!Grva(0x78A7F0) || memcmp(site, pro, sizeof pro)) { g_fmdm_hooked = 2; Log("IFRAMEDM hook 78A7F0: bytes differ, probe off"); PSkip_Off("Training", "IFRAMEDM hook 78A7F0", "IFrameProbe");  /* #163749 */ return; }
     uint8_t* tr = (uint8_t*)VirtualAlloc(0, 64, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
     if (!tr) { g_fmdm_hooked = 2; return; }
     int k = 0;
     memcpy(tr, pro, 9); k = 9;                                                             // push rbx / sub rsp,20h / mov rbx,rcx
-    tr[k++] = 0x48; tr[k++] = 0xB8; *(uint64_t*)(tr + k) = (uint64_t)(B + Grva(0x78AC18)); k += 8; // mov rax, 78AC18
+    tr[k++] = 0x48; tr[k++] = 0xB8; *(uint64_t*)(tr + k) = (uint64_t)(site + 14 + *(int32_t*)(site + 10)); k += 8; // mov rax, 78AC18 (the verified call rel32 at +9, #194914)
     tr[k++] = 0xFF; tr[k++] = 0xD0;                                                        // call rax
-    tr[k++] = 0xFF; tr[k++] = 0x25; *(uint32_t*)(tr + k) = 0; k += 4; *(uint64_t*)(tr + k) = (uint64_t)(B + Grva(0x78A7FE)); k += 8;  // jmp [rip] -> 78A7FE
+    tr[k++] = 0xFF; tr[k++] = 0x25; *(uint32_t*)(tr + k) = 0; k += 4; *(uint64_t*)(tr + k) = (uint64_t)(site + 14); k += 8;  // jmp [rip] -> 78A7FE (site + 14)
     o_fmdm = (FmDmFn)tr;
     DWORD old; VirtualProtect(site, 14, PAGE_EXECUTE_READWRITE, &old);
     uint8_t pt[14]; pt[0] = 0x48; pt[1] = 0xB8; *(uint64_t*)(pt + 2) = (uint64_t)(void*)FmDmDetour; pt[10] = 0xFF; pt[11] = 0xE0; pt[12] = 0x90; pt[13] = 0x90;
@@ -509,7 +509,7 @@ static __attribute__((noinline)) void FmIFrameProbe(uint64_t actor, uint64_t ctr
         enum { NW = 0x100 / 4, NO = 4, PW = 0x40 / 4 };
         static uint32_t po[NO][NW], psh[NO][NW], ppt[NO][PW]; static uint64_t pobj[NO], pptr[NO]; static int obLines, perDodge; static uint32_t obAct;
         uint64_t pool = 0;
-        if (g_cfg_ifp >= 2 && act >= 10000 && act < 10200 && obLines < 2500 && Rd64(B + Grva(0x45C6F38), &pool) && pool) {
+        if (g_cfg_ifp >= 2 && act >= 10000 && act < 10200 && obLines < 2500 && GrRd64(Grva(0x45C6F38), &pool) && pool) {
             uint64_t objs[NO] = {0}, ptr[NO] = {0}; int no = 0;
             uint32_t co[NO][NW] = {{0}}, csh[NO][NW] = {{0}}, cpt[NO][PW] = {{0}}; int ok = 1;
             __try {
@@ -567,7 +567,7 @@ int FmKiPressOn(void) { return g_cfg_kipress; }
 static int FmPadRB(void) {
     typedef unsigned long (__stdcall *Fn)(unsigned long, void*);
     Fn fn = 0; uint64_t slot = 0;
-    if (ControllerFeaturesOn() && Rd64(B + Grva(0x38E2C50), &slot) && slot > 0x10000ull) fn = (Fn)slot;
+    if (ControllerFeaturesOn() && GrRd64(Grva(0x38E2C50), &slot) && slot > 0x10000ull) fn = (Fn)slot;
     if (!fn) {
         static Fn raw; static int tried;
         if (!tried) { tried = 1; HMODULE x = LoadLibraryA("xinput1_4.dll"); if (!x) x = LoadLibraryA("xinput1_3.dll"); raw = x ? (Fn)(ControllerFeaturesOn() ? (void*)GetProcAddress(x, "XInputGetState") : 0) : 0; }
@@ -585,7 +585,7 @@ static __attribute__((noinline)) void FmPadLog(double t) {
     if (lines >= 30000) return;
     if (!tried) { tried = 1; HMODULE x = LoadLibraryA("xinput1_4.dll"); if (!x) x = LoadLibraryA("xinput1_3.dll"); raw = x ? (Fn)(ControllerFeaturesOn() ? (void*)GetProcAddress(x, "XInputGetState") : 0) : 0; }
     Fn fn = raw; uint64_t slot = 0;
-    if (ControllerFeaturesOn() && Rd64(B + Grva(0x38E2C50), &slot) && slot > 0x10000ull) fn = (Fn)slot;
+    if (ControllerFeaturesOn() && GrRd64(Grva(0x38E2C50), &slot) && slot > 0x10000ull) fn = (Fn)slot;
     if (!fn) return;
     uint8_t st[32]; memset(st, 0, sizeof st);
     __try { if (fn(0, st) != 0) return; } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
@@ -676,7 +676,7 @@ static void KiRowScale(float* m0, float* m1, float* m2, int* gate) {
     uint32_t nib;
     *m0 = *m1 = *m2 = 1.f;
     *gate = 0;
-    if (!Rd64(B + Grva(0x45BA228), &ctx) || ctx < 0x10000) return;
+    if (!GrRd64(Grva(0x45BA228), &ctx) || ctx < 0x10000) return;
     __try {
         nib = *(volatile uint32_t*)ctx & 0xFu;
         if (nib == 2 || nib == 6 || nib == 7) {
@@ -805,7 +805,7 @@ static void FmFlagInstall(void) {
     uint8_t* site = (uint8_t*)(B + Grva(0x2362ED7));
     uint8_t* stub; int at; DWORD old; int je_at, rel;
     if (g_kp_flag_hooked) return;
-    if (memcmp(site, pro, sizeof pro)) {
+    if (!Grva(0x2362ED7) || memcmp(site, pro, sizeof pro)) {
         g_kp_flag_hooked = 2;
         Log("KIFLAG hook 2362ED7: bytes differ, flag log off"); PSkip_Off("Training", "KIFLAG hook 2362ED7", NULL);  /* #163749 */
         return;
@@ -830,7 +830,7 @@ static void FmFlagInstall(void) {
     rel = at - (je_at + 6);
     *(uint32_t*)(stub + je_at + 2) = (uint32_t)rel;
     stub[at++] = 0xFF; stub[at++] = 0x25; *(uint32_t*)(stub + at) = 0; at += 4;
-    *(uint64_t*)(stub + at) = (uint64_t)(B + Grva(0x2363136)); at += 8;
+    *(uint64_t*)(stub + at) = (uint64_t)(site + 17 + *(int32_t*)(site + 13)); at += 8;  // je target 2363136 from the verified je rel32 (#194914)
     VirtualProtect(site, 17, PAGE_EXECUTE_READWRITE, &old);
     site[0] = 0xFF; site[1] = 0x25; *(uint32_t*)(site + 2) = 0;
     *(uint64_t*)(site + 6) = (uint64_t)stub;
@@ -965,7 +965,7 @@ static void KiDumpDef(uint32_t id) {
     raw[0] = 0;
     name[0] = 0;
     for (i = 0; i < 4; ++i) tags[i] = 0;
-    if (!Rd64(B + Grva(0x45B9E30), &g) || g < 0x10000ull || !Rd64(g + 0x30, &table) || table < 0x10000ull) return;
+    if (!GrRd64(Grva(0x45B9E30), &g) || g < 0x10000ull || !Rd64(g + 0x30, &table) || table < 0x10000ull) return;
     __try { def = ((Fn)(B + Grva(0x1613D8)))(table, id); } __except (EXCEPTION_EXECUTE_HANDLER) { def = 0; }
     g_nm_row_done[slot] = 1;
     if (def > 0x10000ull) {
@@ -1353,7 +1353,7 @@ static void FmBuffTableDump(void) {
     uint32_t count = 0;
     int nent, n;
     if (done) return;
-    if (!Rd64(B + Grva(0x45B9E30), &G) || G < 0x10000ull) return;
+    if (!GrRd64(Grva(0x45B9E30), &G) || G < 0x10000ull) return;
     if (!Rd64(G + 0x7A8, &T) || T < 0x10000ull) return;
     __try {
         map = *(volatile uint64_t*)(T + 0x20);

@@ -38,7 +38,7 @@ static __attribute__((noinline)) int ScwRd32(uintptr_t a, uint32_t* o) { __try {
 static __attribute__((noinline)) int ScwRd16(uintptr_t a, uint16_t* o) { __try { *o = *(volatile uint16_t*)a; return 1; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } }
 static __attribute__((noinline)) int ScwRow(uintptr_t a, uint8_t* r) { __try { memcpy(r, (const void*)a, SCW_ROW_STRIDE); return 1; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } }
 
-static uint64_t ScwCtx(void) { uint64_t c = 0; return Rd64(B + Grva(0x4751530), &c) && c > 0x10000ull ? c : 0; }
+static uint64_t ScwCtx(void) { uint64_t c = 0; return GrRd64(Grva(0x4751530), &c) && c > 0x10000ull ? c : 0; }
 static uint64_t ScwInv(uint64_t* ctxOut) {
     uint64_t ctx = ScwCtx(), inv = 0;
     if (ctxOut) *ctxOut = ctx;
@@ -47,7 +47,7 @@ static uint64_t ScwInv(uint64_t* ctxOut) {
 static void ScwBuildIds(void) {  // item master: db = [45B9E30], T = [[db+0x68]], u32 rows at T+4, rows from T+8
     if (g_scw_ids_done) return;
     uint64_t db = 0, t0 = 0, T = 0; uint32_t n = 0;
-    if (!Rd64(B + Grva(0x45B9E30), &db) || db < 0x10000ull || !Rd64(db + 0x68, &t0) || t0 < 0x10000ull || !Rd64(t0, &T) || T < 0x10000ull ||
+    if (!GrRd64(Grva(0x45B9E30), &db) || db < 0x10000ull || !Rd64(db + 0x68, &t0) || t0 < 0x10000ull || !Rd64(t0, &T) || T < 0x10000ull ||
         !ScwRd32((uintptr_t)T + 4, &n) || !n || n > 200000) return;
     // TASK #141276 (human #141268: 'F2 still cycles thru items too'): a core-category row is a soul core only when the game links it to a yokai:
     // core +0x180 key -> exactly one soul-core row ([db+0x118], +0x0C key, +0x18 Yang seal item) -> exactly one item row with that id, a Summoning
@@ -459,7 +459,7 @@ static int g_scn_pre;  // TASK #148001: next g_scw_ids index the game-thread pre
 // caller holds g_scn_lock exclusive. 1 = named, 0 = no name (definite: *definite = 1) or not readable yet. Reads game tables + text.
 static int ScnResolveLocked(uint16_t itemId, char* name, uint32_t* spawnOut, int* definite) {
     uint64_t gd = 0; ScnTable it, sc, ch; int got = 0; *definite = 0; *spawnOut = 0; name[0] = 0;
-    if (Rd64(B + Grva(0x45B9E30), &gd) && gd > 0x10000ull && ScnTableAt(ScnGameRead, 0, gd, 0x68, &it) && ScnTableAt(ScnGameRead, 0, gd, 0x118, &sc)) {
+    if (GrRd64(Grva(0x45B9E30), &gd) && gd > 0x10000ull && ScnTableAt(ScnGameRead, 0, gd, 0x68, &it) && ScnTableAt(ScnGameRead, 0, gd, 0x118, &sc)) {
         const uint32_t spawn = ScnSpawnId(ScnGameRead, 0, &it, &sc, itemId);
         *spawnOut = spawn;
         if (!spawn) *definite = 1;  // not a mapped core in this game's tables
