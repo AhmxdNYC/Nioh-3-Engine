@@ -3,6 +3,8 @@
 #pragma once
 #include "patchnotes.h"
 namespace patchnotes {
+inline const char* const kB41[] = {"Color filter: a new option on the Display page with ready-made looks (Vivid, Cinematic, Warm, Cold) and sliders for saturation, contrast, brightness and warmth. It changes only the game picture, not the HUD. Off by default; the first time you turn it on, restart the game once", "Sharpening: a new slider under Color filter makes the picture crisper (0 = off)", "Camera floor gap: a new Camera page setting for how close the moved camera may get to floors and walls (15 = same as before)"};
+inline const Report kR41[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB40[] = {"Camera offset (report #242): the moved camera no longer goes through floors or walls; it stops short of them like the game's own camera", "Fixed: after opening the mod website, the update page or a save/report folder from the game, Steam no longer says the game is still running when you start it again (the browser or folder window no longer carries the game's Steam id)"};
 inline const Report kR40[] = {{"#242", 1, "Mod report: new camerea is great, but it now phases through the floor. not sure if that is i", "Camera offset (report #242): the moved camera no longer goes through floors or walls; it stops short of them like the game's own camera"}};
 inline const char* const kB39[] = {"Mod menu: a setting's help text now wraps onto extra lines instead of being cut off at the edge", "Enemy AI log (report #244): it now also records when an enemy's attack timer is held back by a condition, to trace the 120 fps backwards-dodging report", "Load-priority helper: if Windows stops listing the game's threads part way, threads it slowed down are no longer forgotten and still get their normal priority back"};
@@ -84,6 +86,7 @@ inline const Report kR13[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB14[] = {"Style rank colors now follow Nioh's gear rarities, from Common white (C) to Ethereal red (SSS)", "Classic rank colors: a new Style meter row brings back the old colors"};
 inline const Report kR14[] = {{nullptr, 0, nullptr, nullptr}};
 inline const Release kReleases[] = {
+    {"v1.9.14", "2026-12-14", "New color filter (Vivid, Cinematic, Warm, Cold or your own) with a Sharpening slider, and a Camera floor gap setting for the moved camera", kB41, 3, kR41, 0},
     {"v1.9.13", "2026-12-13", "Camera offset no longer goes through floors or walls (report #242); Steam no longer says the game is still running after you open the mod website or a folder from the game", kB40, 2, kR40, 1},
     {"v1.9.12", "2026-12-13", "Menu help text wraps instead of being cut off; enemy AI log records more of the attack timer (report #244); safer load-priority helper", kB39, 3, kR39, 1},
     {"v1.9.11", "2026-12-13", "Reports now include the game's own RAM and disk use; less CPU from the load-priority helper; clearer Freeze game help (report #243); enemy AI log records the attack timer (report #244)", kB38, 4, kR38, 2},
@@ -98,7 +101,6 @@ inline const Release kReleases[] = {
     {"v1.9.2", "2026-12-13", "LW loading-wait CPU saver now on for every PC (less loader-wait CPU, same fps)", kB29, 1, kR29, 0},
     {"v1.9.1", "2026-12-12", "Enemy AI log capped at 20 MB per session and written in the background (report #256)", kB28, 1, kR28, 0},
     {"v1.9.0", "2026-12-12", "Boss Ki fix setting renamed (also fixes enemies that stop attacking at the 120 fps cap, report #219); experimental TG switched off once for everyone (report #256, still under test); SPF crash fixed; enemy AI decision log added", kB27, 4, kR27, 0},
-    {"v1.8.99", "2026-12-12", "Fixed: enemies stopped attacking at the 120 fps cap below 120 fps (report #219); FWP setting removed", kB26, 2, kR26, 1},
 };
 constexpr int kReleaseN = 15;
 }  // namespace patchnotes
