@@ -302,7 +302,10 @@ std::string WithKeyLines(const std::string& snapshot) {
 // kAiLines AILOG lines stamped inside [menu open - kAiWindowS, menu open]: the newest kAiRecent in full, the rest spread evenly
 // over the older part of the window (pc #192157: 220 newest lines covered only the last 21 s of a 3 min fight; AILOG writes up to
 // 600 lines/min). Lines after the menu opened are counted, not copied. No menu window (crash report, or no frozen perf window) = the newest lines up to now.
-constexpr size_t kAiLines = 220, kAiRecent = 120, kAiLineChars = 260;
+// kAiLineChars: GH #244 (regression #193358) appends a ' | tmr ...' tail (~62 chars) to lines of 226-238, so 260 cut it off in
+// every report; 340 keeps it whole. Lines are cut, not padded: real lines (~300) make the section ~67 KB (was ~52 KB). A
+// worst-case snapshot (full 64 KB player log) can pass kSnapshotCap; the cut trims the END (loaded modules), not these lines.
+constexpr size_t kAiLines = 220, kAiRecent = 120, kAiLineChars = 340;
 constexpr int kAiWindowS = 180;
 constexpr size_t kAiTailBytes = 8 * 1024 * 1024;  // AILOG writes <= 600 lines/min (ailog_calc.h): 3 min ~ 0.5 MB, spam aside
 // "[hh:mm:ss.mmm] ..." -> ms of the day, -1 = no stamp.

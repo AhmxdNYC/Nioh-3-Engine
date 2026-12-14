@@ -649,6 +649,7 @@ int FlpKind(PCWSTR d) {
     return 0;
 }
 volatile LONG g_flpSets = 0, g_flpRestores = 0, g_flpThreads = 0;
+volatile LONG g_flpWalks = 0;  // #180644: own-thread walks (stays 0 while the affinity is above the cap)
 volatile LONG g_flpActive = 0;
 struct Lowered {
     DWORD tid = 0;
@@ -686,6 +687,39 @@ int AffinityCpus() {
     return n;
 }
 
+// #180644: walk only this process's threads. CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD) copies every thread on the
+// SYSTEM and Thread32Next maps + unmaps the snapshot section once per entry: FLP's 1 s discovery cost 0.061 core on
+// Main PC (capture 169578, EF+166F10, 95 % kernel). NtGetNextThread visits only our ~300 threads and hands back a
+// query handle directly. Calls f(tid, h); h is THREAD_QUERY_LIMITED_INFORMATION and is closed after f returns.
+// Toolhelp stays as the fallback when ntdll has no NtGetNextThread (then h is nullptr and f opens what it needs).
+using NtGetNextThreadFn = LONG(NTAPI*)(HANDLE, HANDLE, ACCESS_MASK, ULONG, ULONG, PHANDLE);
+template <class F>
+bool ForEachOwnThread(F&& f) {
+    static const NtGetNextThreadFn next = [] {
+        HMODULE nt = GetModuleHandleW(L"ntdll.dll");
+        return nt ? reinterpret_cast<NtGetNextThreadFn>(GetProcAddress(nt, "NtGetNextThread")) : nullptr;
+    }();
+    if (next) {
+        HANDLE prev = nullptr, cur = nullptr;
+        for (unsigned n = 0; n < 65536 && next(GetCurrentProcess(), prev, THREAD_QUERY_LIMITED_INFORMATION, 0, 0, &cur) >= 0; ++n) {
+            if (prev) CloseHandle(prev);
+            prev = cur;
+            if (const DWORD tid = GetThreadId(cur)) f(tid, cur);
+        }
+        if (prev) CloseHandle(prev);
+        return true;
+    }
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+    if (snap == INVALID_HANDLE_VALUE) return false;
+    const DWORD pid = GetCurrentProcessId();
+    THREADENTRY32 te{};
+    te.dwSize = sizeof(te);
+    for (BOOL ok = Thread32First(snap, &te); ok; ok = Thread32Next(snap, &te))
+        if (te.th32OwnerProcessID == pid) f(te.th32ThreadID, (HANDLE) nullptr);
+    CloseHandle(snap);
+    return true;
+}
+
 DWORD WINAPI FlpThread(LPVOID) {
     std::vector<Lowered> lw;
     std::unordered_map<DWORD, int> tries;  // tid -> name queries (threads get their name shortly after creation)
@@ -715,8 +749,10 @@ DWORD WINAPI FlpThread(LPVOID) {
             Sleep(250);
             continue;
         }
-        // Both loaders found: no more full thread snapshots; only check that they still live (GetExitCodeThread).
-        // FileLoadPrio_Stream: the KIDSTS pools and streaming managers can start later, so keep the 1 s snapshot.
+        // Both loaders found: no more thread walks; only check that they still live (GetExitCodeThread).
+        // FileLoadPrio_Stream: the KIDSTS pools and streaming managers can start later, so keep the 1 s walk.
+        // #180644: no walk at all while the affinity is above FileLoadPrio_MaxCpus. FLP never lowers a thread there
+        // (Main PC 12, PC2 12, Ally 16 CPUs); threads already found stay in lw for the restore path.
         bool haveLoad = false, havePoll = false;
         for (size_t i = 0; i < lw.size();) {
             DWORD ec = 0;
@@ -728,24 +764,19 @@ DWORD WINAPI FlpThread(LPVOID) {
             (lw[i].poll ? havePoll : haveLoad) = true;
             ++i;
         }
-        HANDLE snap = (haveLoad && havePoll && !g_flpStream) ? INVALID_HANDLE_VALUE : CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-        if (snap != INVALID_HANDLE_VALUE) {
-            const DWORD pid = GetCurrentProcessId();
-            std::vector<DWORD> alive;
-            THREADENTRY32 te{};
-            te.dwSize = sizeof(te);
-            for (BOOL ok = Thread32First(snap, &te); ok; ok = Thread32Next(snap, &te)) {
-                if (te.th32OwnerProcessID != pid) continue;
-                const DWORD tid = te.th32ThreadID;
+        std::vector<DWORD> alive;
+        const bool walk = few && !(haveLoad && havePoll && !g_flpStream);
+        if (walk) InterlockedIncrement(&g_flpWalks);
+        if (walk && ForEachOwnThread([&](DWORD tid, HANDLE h) {
                 alive.push_back(tid);
                 bool have = false;
                 for (const Lowered& l : lw) have |= l.tid == tid;
-                if (have) continue;
+                if (have) return;
                 int& t = tries[tid];
-                if (t >= 5) continue;
+                if (t >= 5) return;
                 ++t;
-                HANDLE q = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, tid);
-                if (!q) continue;
+                HANDLE q = h ? h : OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, tid);
+                if (!q) return;
                 PWSTR d = nullptr;
                 bool match = false, poll = false;
                 wchar_t nm[64] = {};
@@ -760,18 +791,17 @@ DWORD WINAPI FlpThread(LPVOID) {
                     }
                     LocalFree(d);
                 }
-                CloseHandle(q);
-                if (!match) continue;
+                if (!h) CloseHandle(q);
+                if (!match) return;
                 Lowered l;
                 l.tid = tid;
                 l.h = OpenThread(THREAD_SET_LIMITED_INFORMATION | THREAD_QUERY_LIMITED_INFORMATION, FALSE, tid);
-                if (!l.h) continue;
+                if (!l.h) return;
                 l.orig = GetThreadPriority(l.h);
                 l.poll = poll;
                 wcsncpy_s(l.name, nm, _TRUNCATE);
                 lw.push_back(l);
-            }
-            CloseHandle(snap);
+            })) {
             for (size_t i = 0; i < lw.size();) {
                 if (std::find(alive.begin(), alive.end(), lw[i].tid) == alive.end()) {
                     CloseHandle(lw[i].h);
@@ -1255,7 +1285,7 @@ void FlpStatusLine(char* buf, unsigned n) {
     if (!n) return;
     buf[0] = 0;
     int o = 0;
-    if (g_flpThreads || g_flpSets) o = snprintf(buf, n, "FLP: %s | loader threads %ld, lowered %ld, restored %ld", g_flpActive ? "active" : "idle", g_flpThreads, g_flpSets, g_flpRestores);
+    if (g_flpThreads || g_flpSets) o = snprintf(buf, n, "FLP: %s | loader threads %ld, lowered %ld, restored %ld, thread walks %ld", g_flpActive ? "active" : "idle", g_flpThreads, g_flpSets, g_flpRestores, g_flpWalks);
     if (g_fpwInstalled && o >= 0 && o < (int)n) {
         // Totals since boot: passes, then the idle passes that paused / yielded / slept (and the measured sleep time).
         snprintf(buf + o, n - o, "%sFPW: Poll passes %lld (pause %lld, yield %lld, sleep %lld = %lld ms) | FileLoad passes %lld (pause %lld, yield %lld, sleep %lld = %lld ms) | gate %s (%ld CPUs, cap %d)",

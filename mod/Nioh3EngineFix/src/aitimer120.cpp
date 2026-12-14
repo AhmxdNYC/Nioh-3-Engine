@@ -185,6 +185,16 @@ ailog::Snap ReadSnap(uintptr_t chr, uintptr_t player) {
     if (Rd(C + 0x1426, plan)) s.plan = plan;
     Rd(C + 0xFFC, s.cls);
     Rd(C + 0xF9C, s.atk);
+    {  // GH #244: the countdown's holds (ailog_calc.h Snap), raw reads of the fields 2757A8 tests
+        uint8_t b25f = 0, b3b5 = 0;
+        if (Rd(C + 0x1AA4, s.mode) && Rd(C + 0x130, s.eq) && Rd(C + 0x134, s.roll) && Rd(C + 0x13C, s.range) &&
+            Rd(C + 0x14C, s.fire) && Rd(C + 0x25F, b25f) && Rd(C + 0x3B5, b3b5) &&
+            Rd(C + (s.mode == 1 ? 0x140 : s.mode == 2 ? 0x144 : 0x148), s.mul)) {
+            s.f25f = b25f;
+            s.f3b5 = b3b5;
+            s.tm = true;
+        }
+    }
     float a[3], b[3];
     if (player && ReadPos(chr, a) && ReadPos(player, b)) s.dist = ailog::Dist(a, b);
     s.ok = true;

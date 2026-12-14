@@ -56,6 +56,15 @@ int main() {
     assert(!strstr(line, "dropped") && !strstr(line, "flips"));
     assert(Format(line, sizeof line, 2, 1, c, 0.5f, Step{}, r, 0, 7) > 0);
     assert(strstr(line, "dd +0.50 flips 7 | step"));
+    assert(!strstr(line, "| tmr"));                   // GH #244: no timer fields read = no tail
+    Snap t = c; t.tm = true; t.mode = 2; t.mul = 0; t.f25f = 1; t.f3b5 = 1; t.eq = 583; t.roll = 583; t.range = 0; t.fire = 600;
+    assert(Format(line, sizeof line, 2, 1, t, 0, Step{}, r, 3) > 0);
+    assert(strstr(line, "(+3 lines dropped) | tmr mode 2 mul 0 f25f 1 f3b5 1 eq 583 roll 583+0 fire 600"));
+    t.atk = 2000000000; t.eq = -2000000000; t.roll = -2000000000; t.range = -2000000000; t.fire = -2000000000; t.dist = 123456.0f;
+    {  // worst case: the return value (full length) proves nothing was cut (regression #193358)
+        const int n = Format(line, sizeof line, 1, ~0ull, t, -99999.0f, st, r, 4000000000u, 4000000000u);
+        assert(n > 0 && (size_t)n < sizeof line);
+    }
     float p[3] = {0, 0, 0}, q[3] = {300, 400, 0};
     assert(Dist(p, q) == 5.0f);
     return 0;

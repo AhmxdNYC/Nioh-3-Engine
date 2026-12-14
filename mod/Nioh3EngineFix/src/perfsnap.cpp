@@ -6,6 +6,8 @@
 #include <dxgi1_4.h>
 #include <intrin.h>
 #include <tlhelp32.h>
+#include <psapi.h>
+#include <winioctl.h>
 
 #include <cstdio>
 #include <cstdlib>
@@ -111,6 +113,141 @@ void ReadRam() {
     if (GlobalMemoryStatusEx(&ms)) {
         g_ramTotal = (LONGLONG)(ms.ullTotalPhys >> 20);
         g_ramUsed = (LONGLONG)((ms.ullTotalPhys - ms.ullAvailPhys) >> 20);
+    }
+}
+
+// ---- game process RAM + disk (human #193349, TASK #193356) -------------------------------------------------------------
+// Worker thread only, every 5 s (never per frame). The crash path reads the cached values below.
+volatile LONGLONG g_gPriv = 0, g_gWs = 0, g_gPeakWs = 0, g_gPage = 0, g_commit = 0, g_commitLimit = 0;  // MB
+volatile LONGLONG g_dFree = 0, g_dTotal = 0;                                                      // MB, game drive
+volatile LONG g_dKind = 0;  // 0 unknown, 1 HDD, 2 SSD, 3 NVMe SSD, 4 network, 5 removable
+char g_dRoot[8] = "";        // "C:\"
+volatile LONG g_readKBs = 0, g_hardPfs = 0, g_pfs = 0;  // game reads KB/s, hard / all page faults per s (last ~10 s)
+volatile LONGLONG g_readTotalMb = 0;                    // game reads since start, MB
+volatile LONG g_ioHave = 0;                             // 1 = rates cover at least one interval
+
+const char* DiskKindName(long k) {
+    switch (k) { case 1: return "HDD"; case 2: return "SSD"; case 3: return "NVMe SSD"; case 4: return "network"; case 5: return "removable"; }
+    return "unknown";
+}
+
+void ReadDiskKind() {
+    wchar_t exe[MAX_PATH];
+    if (!GetModuleFileNameW(nullptr, exe, MAX_PATH) || exe[1] != L':') return;
+    const wchar_t letter = exe[0];
+    snprintf(g_dRoot, sizeof g_dRoot, "%c:\\", (char)letter);
+    wchar_t root[4] = {letter, L':', L'\\', 0};
+    const UINT dt = GetDriveTypeW(root);
+    if (dt == DRIVE_REMOTE) { g_dKind = 4; return; }
+    if (dt == DRIVE_REMOVABLE) { g_dKind = 5; return; }
+    wchar_t dev[8] = {L'\\', L'\\', L'.', L'\\', letter, L':', 0};
+    HANDLE h = CreateFileW(dev, 0, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);  // 0 access: no admin
+    if (h == INVALID_HANDLE_VALUE) return;
+    DWORD got = 0;
+    STORAGE_PROPERTY_QUERY q{};
+    q.QueryType = PropertyStandardQuery;
+    q.PropertyId = StorageDeviceSeekPenaltyProperty;
+    DEVICE_SEEK_PENALTY_DESCRIPTOR sp{};
+    long kind = 0;
+    if (DeviceIoControl(h, IOCTL_STORAGE_QUERY_PROPERTY, &q, sizeof q, &sp, sizeof sp, &got, nullptr) && got >= sizeof sp)
+        kind = sp.IncursSeekPenalty ? 1 : 2;
+    q.PropertyId = StorageAdapterProperty;
+    BYTE ab[512] = {};
+    if (kind != 1 && DeviceIoControl(h, IOCTL_STORAGE_QUERY_PROPERTY, &q, sizeof q, ab, sizeof ab, &got, nullptr) &&
+        got >= offsetof(STORAGE_ADAPTER_DESCRIPTOR, BusType) + sizeof(BYTE) &&
+        ((STORAGE_ADAPTER_DESCRIPTOR*)ab)->BusType == BusTypeNvme)
+        kind = 3;
+    CloseHandle(h);
+    g_dKind = kind;
+}
+
+void ReadDiskFree() {
+    if (!g_dRoot[0]) return;
+    ULARGE_INTEGER avail{}, total{}, freeAll{};
+    if (GetDiskFreeSpaceExA(g_dRoot, &avail, &total, &freeAll)) {
+        g_dFree = (LONGLONG)(avail.QuadPart >> 20);
+        g_dTotal = (LONGLONG)(total.QuadPart >> 20);
+    }
+}
+
+// hard faults of this process: SYSTEM_PROCESS_INFORMATION (x64: HardFaultCount at +0x10, UniqueProcessId at +0x50)
+using NtQsi = LONG(NTAPI*)(ULONG, PVOID, ULONG, PULONG);
+NtQsi g_ntQsi = nullptr;
+BYTE* g_spiBuf = nullptr;
+ULONG g_spiCap = 0;
+bool ReadHardFaults(ULONG& out) {
+    if (!g_ntQsi) {
+        if (HMODULE nt = GetModuleHandleW(L"ntdll.dll")) g_ntQsi = (NtQsi)GetProcAddress(nt, "NtQuerySystemInformation");
+        if (!g_ntQsi) return false;
+    }
+    for (int tries = 0; tries < 3; ++tries) {
+        ULONG need = 0;
+        if (g_spiBuf) {
+            const LONG st = g_ntQsi(5 /*SystemProcessInformation*/, g_spiBuf, g_spiCap, &need);
+            if (st >= 0) break;
+            if (st != (LONG)0xC0000004 /*STATUS_INFO_LENGTH_MISMATCH*/) return false;
+        } else {
+            g_ntQsi(5, nullptr, 0, &need);
+        }
+        if (g_spiBuf) VirtualFree(g_spiBuf, 0, MEM_RELEASE);
+        g_spiCap = (need ? need : 1u << 18) + (64u << 10);
+        g_spiBuf = (BYTE*)VirtualAlloc(nullptr, g_spiCap, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+        if (!g_spiBuf) { g_spiCap = 0; return false; }
+        if (tries == 2) return false;
+    }
+    const ULONG_PTR me = GetCurrentProcessId();
+    for (BYTE* p = g_spiBuf;;) {
+        if (*(ULONG_PTR*)(p + 0x50) == me) { out = *(ULONG*)(p + 0x10); return true; }
+        const ULONG next = *(ULONG*)p;
+        if (!next) return false;
+        p += next;
+        if (p < g_spiBuf || p >= g_spiBuf + g_spiCap) return false;
+    }
+}
+
+// rates over the last 2 worker intervals (~10 s, the report window)
+struct IoPt { ULONGLONG qpc = 0, read = 0; ULONG hard = 0, pf = 0; bool hardOk = false; };
+IoPt g_io[3];
+int g_ioN = 0;
+
+void ReadProcMem() {
+    PROCESS_MEMORY_COUNTERS_EX pm{};
+    pm.cb = sizeof pm;
+    HANDLE me = GetCurrentProcess();
+    if (K32GetProcessMemoryInfo(me, (PROCESS_MEMORY_COUNTERS*)&pm, sizeof pm)) {
+        g_gPriv = (LONGLONG)(pm.PrivateUsage >> 20);
+        g_gWs = (LONGLONG)(pm.WorkingSetSize >> 20);
+        g_gPeakWs = (LONGLONG)(pm.PeakWorkingSetSize >> 20);
+        g_gPage = (LONGLONG)(pm.PagefileUsage >> 20);
+    }
+    PERFORMANCE_INFORMATION pi{};
+    pi.cb = sizeof pi;
+    if (K32GetPerformanceInfo(&pi, sizeof pi)) {
+        g_commit = (LONGLONG)(((unsigned long long)pi.CommitTotal * pi.PageSize) >> 20);
+        g_commitLimit = (LONGLONG)(((unsigned long long)pi.CommitLimit * pi.PageSize) >> 20);
+    }
+    IoPt p;
+    LARGE_INTEGER q;
+    QueryPerformanceCounter(&q);
+    p.qpc = (ULONGLONG)q.QuadPart;
+    IO_COUNTERS io{};
+    if (GetProcessIoCounters(me, &io)) {
+        p.read = io.ReadTransferCount;
+        g_readTotalMb = (LONGLONG)(io.ReadTransferCount >> 20);
+    }
+    p.pf = pm.PageFaultCount;
+    p.hardOk = ReadHardFaults(p.hard);
+    if (g_ioN < 3) g_io[g_ioN++] = p;
+    else { g_io[0] = g_io[1]; g_io[1] = g_io[2]; g_io[2] = p; }
+    if (g_ioN >= 2 && g_freq > 1) {
+        const IoPt& a = g_io[0];
+        const double s = (double)(p.qpc - a.qpc) / (double)g_freq;
+        if (s > 0.5) {
+            g_readKBs = (LONG)((double)(p.read - a.read) / 1024.0 / s);
+            g_pfs = (LONG)((double)(p.pf - a.pf) / s);
+            g_hardPfs = (p.hardOk && a.hardOk) ? (LONG)((double)(p.hard - a.hard) / s) : -1;
+            g_ioHave = 1;
+        }
     }
 }
 
@@ -388,6 +525,9 @@ DWORD WINAPI Worker(LPVOID) {
     OpenAdapter();
     ReadRam();
     ReadVram();
+    ReadDiskKind();
+    ReadDiskFree();
+    ReadProcMem();
     RefreshGame();
     RefreshMod();
     LONG seen = g_fHead;
@@ -398,8 +538,9 @@ DWORD WINAPI Worker(LPVOID) {
         seen = now;
         ReadRam();
         ReadVram();
+        ReadProcMem();
         RefreshGame();
-        if (tick % 6 == 0) RefreshMod();  // the ini changes only from the menu: every 30 s is enough
+        if (tick % 6 == 0) { RefreshMod(); ReadDiskFree(); }  // the ini changes only from the menu: every 30 s is enough
     }
 }
 
@@ -1042,6 +1183,12 @@ size_t Json(char* out, size_t cap, bool crashPath) {
     j.str(g_driver, 39);
     j.f(",\"ram_mb\":{\"total\":%lld,\"used\":%lld},\"vram_mb\":{\"total\":%lld,\"used\":%lld,\"budget\":%lld}", g_ramTotal, g_ramUsed,
         g_vramTotal, g_vramUsed, g_vramBudget);
+    j.f(",\"game_mem_mb\":{\"private\":%lld,\"working_set\":%lld,\"peak_working_set\":%lld,\"pagefile\":%lld},"
+        "\"commit_mb\":{\"used\":%lld,\"limit\":%lld}", g_gPriv, g_gWs, g_gPeakWs, g_gPage, g_commit, g_commitLimit);
+    j.f(",\"disk\":{\"drive\":\"%c:\",\"type\":\"%s\",\"free_mb\":%lld,\"total_mb\":%lld,\"game_read_total_mb\":%lld",
+        g_dRoot[0] ? g_dRoot[0] : '?', DiskKindName(g_dKind), g_dFree, g_dTotal, g_readTotalMb);
+    if (g_ioHave) j.f(",\"game_read_kb_s\":%ld,\"hard_faults_s\":%ld,\"page_faults_s\":%ld", g_readKBs, g_hardPfs, g_pfs);
+    j.raw("}");
     j.f(",\"backbuffer\":\"%ldx%ld\",\"fps_cap\":%d", g_bbW, g_bbH, s.fpsCap);
     WithCache(crashPath, [&](bool ok) {
         j.raw(",\"upscaler\":");
@@ -1102,6 +1249,15 @@ size_t Text(char* out, size_t cap, bool crashPath) {
             s.w.gameThreadMs, s.w.gpuFenceMs, s.w.presentWaitMs, s.w.limiterPerFrame, s.w.procCores);
     t.f("  CPU %s (%d threads); GPU %s [%s] driver %s\r\n", g_cpu[0] ? g_cpu : "?", g_cores, g_gpu[0] ? g_gpu : "?", g_ids, g_driver);
     t.f("  RAM %lld / %lld MB used; VRAM %lld / %lld MB used (budget %lld)\r\n", g_ramUsed, g_ramTotal, g_vramUsed, g_vramTotal, g_vramBudget);
+    t.f("  game RAM %lld MB private, %lld MB working set (peak %lld); commit %lld / %lld MB\r\n", g_gPriv, g_gWs, g_gPeakWs,
+        g_commit, g_commitLimit);
+    t.f("  disk %s %s, %lld / %lld MB free; game read %lld MB total", g_dRoot[0] ? g_dRoot : "?", DiskKindName(g_dKind), g_dFree,
+        g_dTotal, g_readTotalMb);
+    if (g_ioHave) {
+        t.f(", %.1f MB/s now, page faults %ld/s (hard ", g_readKBs / 1024.0, g_pfs);
+        if (g_hardPfs >= 0) t.f("%ld/s)", g_hardPfs); else t.raw("?)");
+    }
+    t.raw("\r\n");
     t.f("  back buffer %ldx%ld, fps cap %d", g_bbW, g_bbH, s.fpsCap);
     WithCache(crashPath, [&](bool ok) {
         if (!ok) { t.raw("\r\n  (settings busy)\r\n"); return; }
@@ -1167,6 +1323,12 @@ void SetHardwareForTest(const char* cpu, int cores, const char* gpu, const char*
     Copy(g_driver, sizeof g_driver, driver);
     g_vramTotal = (LONGLONG)vramTotalMb, g_vramUsed = (LONGLONG)vramUsedMb, g_vramBudget = (LONGLONG)vramBudgetMb;
     g_ramTotal = (LONGLONG)ramTotalMb, g_ramUsed = (LONGLONG)ramUsedMb;
+}
+
+void ProcMemNowForTest() {
+    ReadDiskKind();
+    ReadDiskFree();
+    ReadProcMem();
 }
 
 void RefreshModForTest() { RefreshMod(); }

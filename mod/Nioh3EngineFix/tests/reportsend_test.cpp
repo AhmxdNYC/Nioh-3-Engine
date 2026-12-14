@@ -111,6 +111,14 @@ int main() {
         // long line cut
         p = AiLinesOf("[20:32:00.000] AILOG beat " + std::string(500, 'z') + "\n", false, now, 0);
         CHECK(p.lines.size() == 1 && p.lines[0].size() == kAiLineChars);
+        // GH #244 (#193358): a real-length line with the tmr tail stays whole
+        {
+            const std::string tl = "[20:32:00.000] AILOG beat chr 1F2A3B4C5D0 act 0x1234 req 12 plan 3 cls 0x2A Ranged atk 583 dist 12.3 "
+                "dd +0.25 flips 2 | step 0.017 (60 steps min 0.016 max 0.034 mean 0.017) | fps 118 TG ticks 60/rendered 118 cap 120 "
+                "st 2 (+12 lines dropped) | tmr mode 2 mul 0 f25f 1 f3b5 1 eq 583 roll 583+0 fire 600";
+            p = AiLinesOf(tl + "\n", false, now, 0);
+            CHECK(p.lines.size() == 1 && p.lines[0] == tl && tl.size() > 260 && tl.size() < kAiLineChars);
+        }
         // section placement + header
         const std::string snap = "head\r\n-- last log lines --\r\n  x\r\n\r\n-- mod settings (Nioh3EngineFix.ini), comments removed --\r\n  A=1\r\n";
         p = AiLinesOf(log, true, now, menu);

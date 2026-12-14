@@ -41,6 +41,17 @@ struct Snap {
     uint32_t cls = 0;
     int atk = 0;
     float dist = -1.0f;  // < 0 = no player position
+    // GH #244 (TASK #193329): the attack-timer countdown 2757A8 (rcx = C) only subtracts n * mul when none of its holds
+    // apply. Read raw so a report shows which one held a frozen atk (player report #244: atk 583 for 60 s at 1-17 m):
+    //   mode = [C+1AA4h] picks mul = [C+140h] (mode 1) / [C+144h] (mode 2) / [C+148h] (else); mul 0 = never counts down
+    //   f25f = byte [C+25Fh] (non-zero skips the countdown), f3b5 = byte [C+3B5h] (set by the re-roll branches)
+    //   eq   = [C+130h]: atk == eq re-rolls atk = roll + rand(range) ([C+134h] + rand [C+13Ch]); range 0 = the same value
+    //   fire = [C+14Ch]: atk <= 0 sets atk = fire (the attack pick)
+    // Not logged (regression #193358): 25C510(C, 0x1A) / (C, 0x1B) true also skips the countdown with f25f = 0, so a frozen
+    // atk with mul != 0 and f25f = 0 points at those two state checks (calling game code from the logger was left out).
+    bool tm = false;
+    int mode = 0, mul = 0, eq = 0, roll = 0, range = 0, fire = 0;
+    int f25f = 0, f3b5 = 0;
 };
 
 struct Step {
@@ -149,7 +160,7 @@ struct Budget {
 
 inline int Format(char* out, size_t cap, int why, uintptr_t chr, const Snap& s, float dd, const Step& st, const Rates& r,
                   uint32_t dropped, uint32_t flips = 0) {
-    char act[16], req[16], plan[16], step[128], drop[32] = "", flip[24] = "";
+    char act[16], req[16], plan[16], step[128], drop[32] = "", flip[24] = "", tmr[128] = "";
     if (s.act != 0xFFFFFFFF) snprintf(act, sizeof act, "0x%X", s.act); else snprintf(act, sizeof act, "none");
     if (s.req >= 0) snprintf(req, sizeof req, "%d", s.req); else snprintf(req, sizeof req, "none");
     if (s.plan >= 0) snprintf(plan, sizeof plan, "%d", s.plan); else snprintf(plan, sizeof plan, "none");
@@ -159,11 +170,14 @@ inline int Format(char* out, size_t cap, int why, uintptr_t chr, const Snap& s, 
         snprintf(step + k, sizeof step - k, " (%u steps min %.3f max %.3f mean %.3f)", st.count, st.min, st.max, st.mean);
     if (dropped) snprintf(drop, sizeof drop, " (+%u lines dropped)", dropped);
     if (flips) snprintf(flip, sizeof flip, " flips %u", flips);
+    if (s.tm)  // GH #244: attack-timer holds, appended so the existing fields keep their places
+        snprintf(tmr, sizeof tmr, " | tmr mode %d mul %d f25f %d f3b5 %d eq %d roll %d+%d fire %d", s.mode, s.mul, s.f25f,
+                 s.f3b5, s.eq, s.roll, s.range, s.fire);
     return snprintf(out, cap,
                     "AILOG %s chr %llX act %s req %s plan %s cls 0x%X %s atk %d dist %.1f dd %+.2f%s | step %s | fps %.0f TG "
-                    "ticks %.0f/rendered %.0f cap %u st %ld%s",
+                    "ticks %.0f/rendered %.0f cap %u st %ld%s%s",
                     why == 1 ? "chg" : "beat", (unsigned long long)chr, act, req, plan, s.cls,
-                    ClsName(s.cls), s.atk, s.dist, dd, flip, step, r.fps, r.tgTicks, r.tgRendered, r.tgCap, r.tgState, drop);
+                    ClsName(s.cls), s.atk, s.dist, dd, flip, step, r.fps, r.tgTicks, r.tgRendered, r.tgCap, r.tgState, drop, tmr);
 }
 
 inline float Dist(const float a[3], const float b[3]) {
