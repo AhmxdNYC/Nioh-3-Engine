@@ -1946,6 +1946,18 @@ static bool LiveTuning(const char* key, const char* val, char* reply, size_t n) 
         Log("LIVE tuning: %s", reply);
         return true;
     }
+    if (!_stricmp(key, "Look")) {  // #194017 color filter test hook: "filter:sat:contrast:bright:warm"
+        int v[5] = {0, 0, 0, 0, 0};
+        char tmp[64];
+        snprintf(tmp, sizeof tmp, "%s", val);
+        for (char* c = tmp; *c; ++c) if (*c == ',' || *c == ':' || *c == ';') *c = ' ';  // "2:0:0:0:0" (fastab splits items on ',')
+        sscanf_s(tmp, "%d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4]);
+        psoswap::LookApply(v[0], v[1], v[2], v[3], v[4]);
+        char st[200];
+        snprintf(reply, n, "Look = %d,%d,%d,%d,%d (%s)", v[0], v[1], v[2], v[3], v[4], psoswap::LookStatus(st, sizeof st));
+        Log("LIVE tuning: %s", reply);
+        return true;
+    }
     if (gpuopt::SetVrsTuning(key, val, reply, n)) return true;  // #119730
     if (bkstats::SetTuning(key, val, reply, n)) return true;  // 1.7.58-bk1 KL_Div (bkstats.cpp)
     if (frameoverlap::SetTuning(key, val, reply, n)) return true;  // 1.7.59-fo1 FO / FO_Pct (frameoverlap.cpp)
@@ -3631,6 +3643,10 @@ DWORD WINAPI Worker(LPVOID) {
                     Log("stats/s gpuopt: %s", GpuOptStatus(b, sizeof(b)));
                 }
                 if (sec % 30 == 0 && gimerge::WantsHooks()) gimerge::LogLine();  // 1.7.29 GIProbe / GIMerge
+                if (sec % 30 == 0 && psoswap::LookArmed()) {  // #194017 color filter: captured composites, twins, binds
+                    char lb[200];
+                    Log("stats/s look: %s", psoswap::LookStatus(lb, sizeof lb));
+                }
                 if (sec % 30 == 0 && psoswap::HotEnabled()) {  // fast-testing ShaderHot (diagnostic): per-set state + binds
                     char hb[1024];
                     Log("stats/s shaderhot: %s", psoswap::HotStatus(hb, sizeof hb));

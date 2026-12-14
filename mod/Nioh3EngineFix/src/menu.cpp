@@ -65,6 +65,8 @@ static_assert(padcard::kDeadL == XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE && padcard::
 #include "hudhide.h"
 #include "../../rematch_menu_bridge.h"
 #include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
+#include "psoswap.h"    // #194017 [Look] color filter
+#include "colorgrade.h"
 
 namespace menu {
 // Tests set this to 0 or 1. The game leaves it at -1, which asks whether Nioh3CamKiProbe.asi is loaded.
@@ -2479,10 +2481,10 @@ void ChangeLook(int k, int dir) {
     else if (k == kLookFilter) *v = (*v + (dir > 0 ? 1 : colorgrade::kFilterCount - 1)) % colorgrade::kFilterCount;
     else *v += dir > 0 ? step : -step;
     st = colorgrade::Sanitize(st);
-    static const wchar_t* const kKeys[kLookRowN] = {L"Filter", L"Saturation", L"Contrast", L"Brightness", L"Warmth"};
+    static const wchar_t* const kLookKeys[kLookRowN] = {L"Filter", L"Saturation", L"Contrast", L"Brightness", L"Warmth"};
     wchar_t buf[16];
     swprintf(buf, 16, L"%d", LookValue(st, k));
-    WritePrivateProfileStringW(L"Look", kKeys[k], buf, g_ini.c_str());
+    WritePrivateProfileStringW(L"Look", kLookKeys[k], buf, g_ini.c_str());
     if (!psoswap::LookArmed()) {
         snprintf(g_lookNote, sizeof(g_lookNote), "Saved. Needs one restart (the game started with [Look] Live = 0).");
     } else {
