@@ -701,13 +701,22 @@ bool ForEachOwnThread(F&& f) {
     }();
     if (next) {
         HANDLE prev = nullptr, cur = nullptr;
-        for (unsigned n = 0; n < 65536 && next(GetCurrentProcess(), prev, THREAD_QUERY_LIMITED_INFORMATION, 0, 0, &cur) >= 0; ++n) {
+        constexpr LONG kNoMoreEntries = static_cast<LONG>(0x8000001AL);  // STATUS_NO_MORE_ENTRIES = normal end of walk
+        unsigned n = 0;
+        LONG st = 0;
+        for (; n < 65536 && (st = next(GetCurrentProcess(), prev, THREAD_QUERY_LIMITED_INFORMATION, 0, 0, &cur)) >= 0; ++n) {
             if (prev) CloseHandle(prev);
             prev = cur;
             if (const DWORD tid = GetThreadId(cur)) f(tid, cur);
         }
         if (prev) CloseHandle(prev);
-        return true;
+        // A walk is complete only when it ended on STATUS_NO_MORE_ENTRIES (or hit the cap). Anything else means a
+        // partial 'alive' list, and the caller would prune live lowered threads without restoring them.
+        // gx-ops #193577: the calling thread is always ours, so 0 threads = the first call failed (e.g. access denied):
+        // fall through to Toolhelp. regression #193645: a failure mid-walk (n > 0) returns false so the caller skips
+        // the prune; f already saw those threads, so a Toolhelp re-walk would visit them twice.
+        if (n >= 65536 || st == kNoMoreEntries) return true;
+        if (n) return false;
     }
     HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
     if (snap == INVALID_HANDLE_VALUE) return false;

@@ -193,6 +193,13 @@ ailog::Snap ReadSnap(uintptr_t chr, uintptr_t player) {
             s.f25f = b25f;
             s.f3b5 = b3b5;
             s.tm = true;
+            // GH #244 (#193496): condition 0x1A / 0x1B cache (ailog_calc.h Snap); all-or-nothing like the fields above
+            uint8_t c1a = 0, c1b = 0, v1a = 0, v1b = 0, p1a = 0, p1b = 0;
+            if (Rd(C + 0x3AE + 0x1A, c1a) && Rd(C + 0x3AE + 0x1B, c1b) && Rd(C + 0x504 + 0x1A, v1a) && Rd(C + 0x504 + 0x1B, v1b) &&
+                Rd(C + 0x258 + 0x1A, p1a) && Rd(C + 0x258 + 0x1B, p1b)) {
+                s.c1a = c1a; s.c1b = c1b; s.v1a = v1a; s.v1b = v1b; s.p1a = p1a; s.p1b = p1b;
+                s.cOk = true;
+            }
         }
     }
     float a[3], b[3];

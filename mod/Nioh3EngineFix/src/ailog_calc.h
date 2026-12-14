@@ -24,6 +24,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 
 namespace ailog {
 
@@ -47,11 +48,18 @@ struct Snap {
     //   f25f = byte [C+25Fh] (non-zero skips the countdown), f3b5 = byte [C+3B5h] (set by the re-roll branches)
     //   eq   = [C+130h]: atk == eq re-rolls atk = roll + rand(range) ([C+134h] + rand [C+13Ch]); range 0 = the same value
     //   fire = [C+14Ch]: atk <= 0 sets atk = fire (the attack pick)
-    // Not logged (regression #193358): 25C510(C, 0x1A) / (C, 0x1B) true also skips the countdown with f25f = 0, so a frozen
-    // atk with mul != 0 and f25f = 0 points at those two state checks (calling game code from the logger was left out).
+    // Conditions 0x1A / 0x1B (25C510(C, id), TASK #193496; RE cx-pc #193542 ded512ed, reports-pc #193471): true skips the
+    // countdown with f25f = 0. 1A = (flag(1, 0xF) || flag(1, 0x10)) && !2768A8(C, 1, 0x48); 1B = flag(1, 0xA), evaluated only
+    // when 1A = 0. 25C510 stores each result in the cache byte [C+3AEh+id] and sets valid [C+504h+id] = 1; the AI tick 2732B8
+    // clears every valid byte first and copies the previous values to [C+258h+id]. Plain reads (25C510 is never called: its
+    // force arg clears the cache):
+    //   c1a / c1b = [C+3AEh+1Ah/1Bh]; v = valid [C+504h+1Ah/1Bh] (1 = computed this tick, else c1x is stale: trust c1b only
+    //   with v1b = 1); prev = [C+258h+1Ah/1Bh] (last tick's values).
     bool tm = false;
     int mode = 0, mul = 0, eq = 0, roll = 0, range = 0, fire = 0;
     int f25f = 0, f3b5 = 0;
+    bool cOk = false;  // the condition-cache bytes below were read
+    int c1a = 0, c1b = 0, v1a = 0, v1b = 0, p1a = 0, p1b = 0;
 };
 
 struct Step {
@@ -160,7 +168,7 @@ struct Budget {
 
 inline int Format(char* out, size_t cap, int why, uintptr_t chr, const Snap& s, float dd, const Step& st, const Rates& r,
                   uint32_t dropped, uint32_t flips = 0) {
-    char act[16], req[16], plan[16], step[128], drop[32] = "", flip[24] = "", tmr[128] = "";
+    char act[16], req[16], plan[16], step[128], drop[32] = "", flip[24] = "", tmr[192] = "";
     if (s.act != 0xFFFFFFFF) snprintf(act, sizeof act, "0x%X", s.act); else snprintf(act, sizeof act, "none");
     if (s.req >= 0) snprintf(req, sizeof req, "%d", s.req); else snprintf(req, sizeof req, "none");
     if (s.plan >= 0) snprintf(plan, sizeof plan, "%d", s.plan); else snprintf(plan, sizeof plan, "none");
@@ -173,6 +181,10 @@ inline int Format(char* out, size_t cap, int why, uintptr_t chr, const Snap& s, 
     if (s.tm)  // GH #244: attack-timer holds, appended so the existing fields keep their places
         snprintf(tmr, sizeof tmr, " | tmr mode %d mul %d f25f %d f3b5 %d eq %d roll %d+%d fire %d", s.mode, s.mul, s.f25f,
                  s.f3b5, s.eq, s.roll, s.range, s.fire);
+    if (s.tm && s.cOk) {  // GH #244 (#193496): the two condition holds, appended to the tmr tail
+        const size_t tk = strlen(tmr);
+        snprintf(tmr + tk, sizeof tmr - tk, " c1a %d c1b %d v %d/%d prev %d/%d", s.c1a, s.c1b, s.v1a, s.v1b, s.p1a, s.p1b);
+    }
     return snprintf(out, cap,
                     "AILOG %s chr %llX act %s req %s plan %s cls 0x%X %s atk %d dist %.1f dd %+.2f%s | step %s | fps %.0f TG "
                     "ticks %.0f/rendered %.0f cap %u st %ld%s%s",

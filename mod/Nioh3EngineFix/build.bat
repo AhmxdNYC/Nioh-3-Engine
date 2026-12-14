@@ -86,6 +86,8 @@ build\groupthink120_test.exe || exit /b 1
 rem CharHelpWait (#170620): help loop on a fake job pool (phase-6 jobs once each, shallower jobs never taken) + site bytes vs the dump when present.
 cl /nologo /EHsc /std:c++17 /W4 /Febuild\charhelp_test.exe /Fobuild\ptsh\ tests\charhelp_test.cpp || exit /b 1
 build\charhelp_test.exe || exit /b 1
+cl /nologo /EHsc /std:c++17 /W4 /Febuild\help_wrap_test.exe /Fobuild\ptsh\ tests\help_wrap_test.cpp || exit /b 1
+build\help_wrap_test.exe || exit /b 1
 cl /nologo /EHsc /std:c++17 /W4 /Febuild\fullrate120_test.exe /Fobuild\ptsh\ tests\fullrate120_test.cpp || exit /b 1
 build\fullrate120_test.exe || exit /b 1
 cl /nologo /EHsc /std:c++17 /W4 /Febuild\fgvo_test.exe /Fobuild\ptsh\ tests\fgvo_test.cpp || exit /b 1

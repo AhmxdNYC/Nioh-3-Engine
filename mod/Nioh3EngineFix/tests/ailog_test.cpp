@@ -60,6 +60,11 @@ int main() {
     Snap t = c; t.tm = true; t.mode = 2; t.mul = 0; t.f25f = 1; t.f3b5 = 1; t.eq = 583; t.roll = 583; t.range = 0; t.fire = 600;
     assert(Format(line, sizeof line, 2, 1, t, 0, Step{}, r, 3) > 0);
     assert(strstr(line, "(+3 lines dropped) | tmr mode 2 mul 0 f25f 1 f3b5 1 eq 583 roll 583+0 fire 600"));
+    assert(!strstr(line, "c1a"));                     // cache bytes not read = no condition fields
+    t.cOk = true; t.c1a = 1; t.c1b = 0; t.v1a = 1; t.v1b = 0; t.p1a = 1; t.p1b = 0;
+    assert(Format(line, sizeof line, 2, 1, t, 0, Step{}, r, 3) > 0);
+    assert(strstr(line, "fire 600 c1a 1 c1b 0 v 1/0 prev 1/0"));
+    t.c1a = t.c1b = t.v1a = t.v1b = t.p1a = t.p1b = 255;  // worst case bytes
     t.atk = 2000000000; t.eq = -2000000000; t.roll = -2000000000; t.range = -2000000000; t.fire = -2000000000; t.dist = 123456.0f;
     {  // worst case: the return value (full length) proves nothing was cut (regression #193358)
         const int n = Format(line, sizeof line, 1, ~0ull, t, -99999.0f, st, r, 4000000000u, 4000000000u);

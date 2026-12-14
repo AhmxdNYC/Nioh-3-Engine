@@ -52,6 +52,7 @@
 #include "reportsend.h"
 #include "crashupload.h"
 #include "menu_style.h"
+#include "help_wrap.h"
 #include "menurepeat.h"
 #include "pad_family.h"
 #include "padcard.h"
@@ -1085,8 +1086,8 @@ const ItemDef kItems[] = {
     {"Cheaper barriers B (Proton)", "(R2b)", "EXPERIMENT. Same for UAV buffers. May flicker or show stale data.", "Judge with screenshots. Applies now."},
     {"Drop read->read barriers", "(R1 gpu)", "EXPERIMENT. Drops read->read superset barriers. Needs an image compare.", "Judge with screenshots. Applies now."},
     // 1.7.59 Extra performance (changes the look): extraperf.h; gains = notes\extra-performance-settings.md (pc2 RX 6650 XT 1080p / Ally)
-    {"Preset", "(XPRE)", "Off = every look row at the game value. Optimized with effect visuals = clouds, GI, shadow distance and detail only. Optimized = those plus coarser fog, ambient occlusion off and blur off. Extreme = lower picture quality for more fps (lower render size). Works with VRS; VRS changes need a restart. Extreme HQ = full render size, only GI / fog / clouds / reflections / shadow filtering cheaper. Handheld max fps = Extreme plus half-size reflections and VRS on every surface (restart; some shimmer on shiny spots); the lowest picture, for handhelds. Custom = rows set by hand.",
-     "Changes the look. Restart after changing presets for full effect (render scale and half-rate passes). Left/Right picks the next preset. The CPU / GPU / Game groups stay under this row."},
+    {"Preset", "(XPRE)", "Off = game look. Effect visuals = cheaper clouds, GI and shadows. Optimized = also coarser fog, no AO or blur. Extreme = lower render size. Extreme HQ = full size, cheaper GI, fog, clouds and reflections.",
+     "Handheld max = Extreme + half reflections + VRS everywhere. Custom = rows set by hand. Restart after a change. CPU / GPU / Game groups stay below."},
     {"Cloud quality", "(XCLD)", "Fewer ray-march steps for the volumetric clouds (game: up to 256 per pixel).",
      "Blockier / noisier cloud edges. Applies now. PC RX 9070 (GPU-bound): no gain; Ally: untested."},
     {"Volumetric fog detail", "(XFOG)", "Coarser fog light grid than the game's lowest (LIGHT = 80x32); 'off' = VOLUMETRIC LIGHTEST.",
@@ -1133,7 +1134,7 @@ const ItemDef kItems[] = {
     {"Skip load tip screen", "", "Presses Continue for you on the tip page when a load finishes. Tips still show while the game is loading.", "Off by default. Applies now; saved to the ini at once."},
     {"Job-thread limit (handhelds)", "(WorkerCap)", "Caps the job thread pools at N (try 10, then 8). Off on desktops.", "Picture unchanged. Applies at the next launch. Lowers CPU use on handhelds."},
     {"Keep 3 more pool threads", "(P12)", "Keeps 3 more pool threads on CPUs with <= 12 threads. Experimental.", "Picture unchanged. Applies at the next launch."},
-    {"Freeze game while menu is open", "(FreezeGame)", "Pauses only during a living boss fight: stops game time like the game's pause menu while a mod menu page is open (Boss Match, Training or an open-world boss with a health bar; needs Nioh3Training.asi); closing the menu resumes it. With no boss alive (after the kill, during a load, plain exploring) the game keeps running. Overlays keep drawing.", "Picture unchanged. Applies now. Released on close, hide and unload."},
+    {"Freeze game while menu is open", "(FreezeGame)", "Stops game time while a mod menu page is open, only in a living boss fight (Boss Match, Training or an open-world boss with a health bar). With no boss alive the game keeps running.", "Picture unchanged. Applies now. Needs Nioh3Training.asi. Overlays keep drawing. Released on close, hide and unload."},
     {"Sleeping limiter on Proton", "(L1)", "Install L1 under Wine/Proton too (Wine may not honour the timer).", "Picture unchanged. Applies at the next launch."},
     {"Sleeping FG presenter on Proton", "(F1)", "Install F1 under Wine/Proton too (same timer caveat as L1).", "Picture unchanged. Applies at the next launch."},
     {"Frame wait parks instead of spinning", "(FWP)", "The render thread sleeps on a timer while it waits for the frame, instead of spinning a core. Experimental.", "Picture unchanged. Applies at the next launch. Lowers CPU use where the frame wait spins; fps gain unproven."},
@@ -4638,7 +4639,7 @@ float DrawImpl(unsigned W, unsigned H) {
         put(body, nb, 128, lab, kItems[id].tech, v, id == g_sel ? cWhite : (avail ? cGray : cDim), vc, id == g_sel, false);
     }
     // explanation of the selected item: what it does, then picture / timing, when it applies and the measured effect
-    char what[200], effect[200];
+    char what[320], effect[320];  // #193290: room for 4 / 3 wrapped rows of 58 columns, so the wrap can tell when to add '..'
     snprintf(what, sizeof(what), "%s", g_sel >= kCount ? (g_sel == kModMenuRow ? "Jump to the first page of the mod menu." : g_sel == kCloseTopRow ? "Close the mod menu." : g_sel == kReportRow ? "Report a problem: type what went wrong, then Send. The mod report and recent logs go with it. Needs Share data ON." : g_sel == kBackRow ? "Return to the parent menu." : "A / Enter opens this settings group.") : kItems[g_sel].what);
     snprintf(effect, sizeof(effect), "%s", g_sel >= kCount ? (g_sel >= kPsRowFirst && g_sel < kPsRowFirst + kPsToggleN ? "Training saves it. A / Left / Right flips it." : "Settings keep their current values when you change pages.") : kItems[g_sel].effect);
     if (g_sel == kResetPageRow) {
@@ -4808,8 +4809,16 @@ float DrawImpl(unsigned W, unsigned H) {
     if(g_pages.page==pSaveActions&&!g_saveName.empty())addT(g_saveName.c_str(),cCyan);
     {char st[96];const int pr=savefiles::Progress(st,sizeof st);if(pr>=0){char bar[48];int f=pr*20/100;for(int i=0;i<20;++i)bar[i]=i<f?'#':'-';bar[20]=0;char ln[128];snprintf(ln,sizeof ln,"Switching save: [%s] %d%%",bar,pr);addT(ln,cGreen);addT(st,cCyan);}}
     if(savefiles::Pending()){addT(savefiles::Note(),cCyan);addT(savefiles::LivePending()?"Applies live: the title reloads on its own, no quit needed.":savefiles::Native()?"Runs now at the title; no quit needed.":"Applies after you quit the game.",cWhite);}
-    addT(what, cWhite);
-    addT(effect[0] ? effect : " ", cGray);
+    {  // TASK #193290: the help used to be one row each, cut at 58 columns ('..'); word-wrap it instead (what <= 4 rows,
+       // effect <= 3 rows, '..' only when even that is too short). 25 rows at 800p and 1080p still leave >= 6 body rows.
+        char hl[4][helpwrap::kLineCap];
+        int hn = helpwrap::Wrap(what, 58, 4, hl);
+        for (int i = 0; i < hn; ++i) addT(hl[i], cWhite);
+        if (!hn) addT(" ", cWhite);
+        hn = helpwrap::Wrap(effect, 58, 3, hl);
+        for (int i = 0; i < hn; ++i) addT(hl[i], cGray);
+        if (!hn) addT(" ", cGray);
+    }
     if (g_sel == kFg) {  // the row stays while FG is selected, so the panel does not jump when the reason changes
         const char* why = osd::FgReason(osd::FrameGen());
         addT(why ? why : " ", cOrange);
