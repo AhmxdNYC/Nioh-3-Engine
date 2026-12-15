@@ -797,8 +797,10 @@ struct Depth {  // raised around every call into the runtime: nested hooks pass 
     ~Depth() { --t_depth; }
 };
 
+thread_local bool t_gfxSwapped = false;
 HRESULT DoGfx0(CreateGfxFn orig, ID3D12Device* self, const D3D12_GRAPHICS_PIPELINE_STATE_DESC* d, REFIID riid, void** pp) {
     if (t_depth || !d) return orig(self, d, riid, pp);
+    t_gfxSwapped = false;
     Add(g_c.graphics);
     GfxPlan pl;
     if (!PlanGraphics(d, pl)) {
@@ -808,6 +810,7 @@ HRESULT DoGfx0(CreateGfxFn orig, ID3D12Device* self, const D3D12_GRAPHICS_PIPELI
     Depth g;
     HRESULT hr = orig(self, &pl.desc, riid, pp);
     if (SUCCEEDED(hr)) {
+        t_gfxSwapped = true;
         Accepted(pl.swaps);
         return hr;
     }
@@ -976,15 +979,15 @@ void VrsObserve(HRESULT hr, void** pp, const D3D12_GRAPHICS_PIPELINE_STATE_DESC*
         if(copy.VS.pShaderBytecode && copy.VS.BytecodeLength && copy.VS.BytecodeLength<=(16u<<20) &&
            SafeReadBlob(copy.VS.pShaderBytecode,copy.VS.BytecodeLength,&vs)) {
             memcpy(m.vsHash,&vs.key.a,8); memcpy(m.vsHash+2,&vs.key.b,8);
-            m.worldVs=!vs.key.fnv && vrsselect::KnownWorldVs(m.vsHash);
+            m.worldVs=!vs.key.fnv ? vrsselect::ClassifyWorldVsExpanded(m.vsHash) : 0u;
         }
         // Don't disassemble excluded post/UI/blend pipelines merely for VRS.
         if ((m.reject & vrsselect::Shader) && !(m.reject & ~vrsselect::Shader) && VrsPixelSafe(copy.PS)) {
             m.reject &= ~vrsselect::Shader; m.shaderPolicy=1;
         }
     }
-    // If shader replacement is active the original description is not authoritative.
-    if (g_cfg.enabled || g_cfg.hot) m.reject |= vrsselect::Unknown;
+    // Only mark graphics PSO Unknown when this specific graphics PSO was swapped (compute-only swaps keep VRS active).
+    if (t_gfxSwapped) m.reject |= vrsselect::Unknown;
     static_cast<ID3D12PipelineState*>(*pp)->SetPrivateData(vrsselect::kMeta,sizeof m,&m);
 }
 void VrsObserve(HRESULT hr, void** pp, const D3D12_COMPUTE_PIPELINE_STATE_DESC*) {

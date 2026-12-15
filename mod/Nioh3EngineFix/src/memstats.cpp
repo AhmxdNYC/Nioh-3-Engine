@@ -566,10 +566,10 @@ void InstallHooks(void* fromCreate = nullptr) {
     MLOG("VS: D3D12 device %p vtable %p: residency/allocation counters %s via %s (slots 17-19/27/28/29/30/34/35; VRAM local at "
          "install %.0f MB)%s", dev, (void*)vt, ok ? "installed" : "FAILED", g_installedBy, lu,
          g_forceSys ? "; VSForceSysUpload = 1: UPLOAD heaps -> CUSTOM write-combine L0 (system memory) - A/B ONLY" : "");
-    // Resizable BAR / SAM hint: D3D12_OPTIONS16 (feature 43) GPUUploadHeapSupported = CPU-visible VRAM for the whole heap.
+    // Resizable BAR / SAM hint: D3D12_OPTIONS16 (feature 45; 43 was OPTIONS14) GPUUploadHeapSupported = CPU-visible VRAM for the whole heap.
     // Raw values so an older SDK header still builds; a runtime without the feature returns E_INVALIDARG (logged as n/a).
     struct Opt16 { BOOL dynDepthBias; BOOL gpuUploadHeap; } o16{};
-    const HRESULT hr16 = static_cast<ID3D12Device*>(dev)->CheckFeatureSupport((D3D12_FEATURE)43, &o16, sizeof(o16));
+    const HRESULT hr16 = static_cast<ID3D12Device*>(dev)->CheckFeatureSupport((D3D12_FEATURE)45, &o16, sizeof(o16));
     D3D12_FEATURE_DATA_ARCHITECTURE arch{};
     const HRESULT hra = static_cast<ID3D12Device*>(dev)->CheckFeatureSupport(D3D12_FEATURE_ARCHITECTURE, &arch, sizeof(arch));
     g_uma = SUCCEEDED(hra) && arch.UMA;
