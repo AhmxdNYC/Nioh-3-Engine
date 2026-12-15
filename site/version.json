@@ -1,5 +1,5 @@
 {
-  "version": "1.9.15",
+  "version": "1.9.16",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "Enemy AI log now records approach distances for report #248. A new approach-speed setting stays inactive until the 120 fps enemy-attack fix is turned on."
+  "notes": "Style meter: safeguards so a guardian spirit skill can no longer keep paying Guardian Spirit points on unrelated hits."
 }
