@@ -300,7 +300,7 @@ static void GuardianSpirit(void) {
     { SmGsMove h; SmGsReset(&h); SmState q; SmReset(&q); double u = 0; float pp = 0;
       const float a[1] = {100}, m1[3] = {100, 75, 75}, m2[3] = {75, 50, 50};
       GsTicks(&h, &q, &c, &u, 1, a, 1, 0, &pp);
-      CHECK(GsTicks(&h, &q, &c, &u, 2, m1, 3, 10, &pp) == 1 && GsTicks(&h, &q, &c, &u, 3, m2, 3, 10, &pp) == 1);
+      CHECK(GsTicks(&h, &q, &c, &u, 2, m1, 3, 10, &pp) == 1); u += SM_GS_REPEAT_MS; CHECK(GsTicks(&h, &q, &c, &u, 3, m2, 3, 10, &pp) == 1);
       CHECK(near(pp, 2 * c.gs) && q.gsHits == 2); }
     // unreadable gauge (-1) before the move: no base, nothing
     { SmGsMove h; SmGsReset(&h); SmState q; SmReset(&q); double u = 0; float pp = 0; const float a[1] = {-1}, b[2] = {50, 50};
@@ -438,6 +438,36 @@ static void WeaponSwitch(void) {
     CHECK(SmWeaponHit(&s, &c, 9000, -1) == 0.f && s.hitSlot == 0);            // unknown slot: ignored, memory kept
     CHECK(near(SmWeaponHit(&s, &c, 9500, 1), 0.f) == 1);                      // 9000 was not remembered: last known hit is too old
     CHECK(near(SmWeaponHit(&s, &c, 10000, 0), c.swap) && s.swapHits == 2);
+}
+// human 2026-12-15 safeguards: no bonus for a plain move, at most one bonus per SM_GS_REPEAT_MS, summon hits hard-capped
+static void GsSafeguards(void) {
+    SmCfg c; RealDefaults(&c); double u = 0; float pp = 0;
+    // the drop on a plain move (row read, never a skill row): marked by the gauge but no bonus, counted as guarded
+    { SmGsMove h; SmGsReset(&h); SmState q; SmReset(&q); u = 0;
+      SmGsStep(&h, u += 16, 1, 100, c.gsMs); CHECK(SmGsStep(&h, u += 16, 2, 50, c.gsMs) == 1); SmGsRow(&h, 0);
+      CHECK(SmGsPay(&q, &c, &h, u, 20) == 0.f && q.gsHits == 0 && q.gsGuarded == 1 && SmGsPay(&q, &c, &h, u, 40) == 0.f && q.gsGuarded == 1);
+      SmGsStep(&h, u += 16, 3, 100, c.gsMs); CHECK(SmGsStep(&h, u += 16, 4, 50, c.gsMs) == 1); SmGsRow(&h, -1); SmGsRow(&h, 1); SmGsRow(&h, 0);
+      CHECK(h.row == 1 && near(SmGsPay(&q, &c, &h, u, 20), c.gs) && q.gsHits == 1); }
+    // two bonuses in a row within SM_GS_REPEAT_MS: the second is refused (player move, then summon, either order)
+    { SmGsMove h; SmGsReset(&h); SmState q; SmReset(&q); SmSummon m; SmSummonReset(&m); float b = 0; u = 1000;
+      SmGsStep(&h, u, 1, 100, c.gsMs); SmGsStep(&h, u += 16, 2, 50, c.gsMs); SmGsRow(&h, 1);
+      CHECK(near(SmGsPay(&q, &c, &h, u, 20), c.gs));
+      SmSummonOpen(&m, u, 9, 17174); SmSummonHits(&q, &c, &m, u + 500, 1, &b);
+      CHECK(b == 0.f && q.gsHits == 1 && q.gsGuarded == 1 && m.paid);
+      SmGsStep(&h, u += 100, 3, 100, c.gsMs); SmGsStep(&h, u += 16, 4, 50, c.gsMs); SmGsRow(&h, 1);
+      CHECK(SmGsPay(&q, &c, &h, u, 20) == 0.f && q.gsGuarded == 2);
+      SmGsStep(&h, u += SM_GS_REPEAT_MS, 5, 100, c.gsMs); SmGsStep(&h, u += 16, 6, 50, c.gsMs); SmGsRow(&h, 1);
+      CHECK(near(SmGsPay(&q, &c, &h, u, 20), c.gs) && q.gsHits == 2);
+      // a spam of marked moves (the reported bug): one bonus per SM_GS_REPEAT_MS at most
+      SmState r; SmReset(&r); int paidN = 0; double v = 50000;
+      for (int i = 0; i < 40; ++i) { SmGsMove g; SmGsReset(&g); SmGsStep(&g, v, 1, 100, c.gsMs); SmGsStep(&g, v += 16, 2, 50, c.gsMs); SmGsRow(&g, 1);
+          paidN += SmGsPay(&r, &c, &g, v, 20) > 0.f; v += 200; }
+      CHECK(paidN <= (int)(40 * 216 / SM_GS_REPEAT_MS) + 1 && paidN >= 2 && r.gsGuarded == (uint32_t)(40 - paidN)); }
+    // summon hits: hard cap even with MultiHitCap 0, and a new summon counts again
+    { SmCfg z = c; z.multiHitCap = 0; SmState q; SmReset(&q); SmSummon m; SmSummonReset(&m); float b = 0;
+      SmSummonOpen(&m, 0, 7, 17174); SmSummonHits(&q, &z, &m, 100, 10, &b);
+      CHECK(m.hitsN == SM_GS_SUMMON_MAX_HITS && q.cappedHits == 10 - SM_GS_SUMMON_MAX_HITS);
+      CHECK(SmSummonHits(&q, &z, &m, 200, 5, &b) == 0.f && m.hitsN == SM_GS_SUMMON_MAX_HITS); }
 }
 static void GuardianSummon(void) {  // summoned guardian spirit: its own hits score inside the summon window, bonus once
     SmCfg c; SmCfgDefaults(&c); SmState s; SmReset(&s); SmSummon m; SmSummonReset(&m); float b = 0.f;
@@ -1305,7 +1335,7 @@ int main(void) {
     BurstCounterAvoid();
     Blocked(); BlockQueue();
     Combo();
-    GuardianSummon();
+    GuardianSummon(); GsSafeguards();
     WeaponSwitch();
     Defaults(); Promotion(); Cap(); Variety(); Damage(); Decay(); Dodge(); Visible(); Clamp(); KiGate(); Tuning(); Startup(); Counter(); Skills(); Style(); StyleSoul(); MoveFmt(); Swap(); Pops(); Motion(); StyleIdle(); NinGate(); KiPerfect(); Ramp(); GuardianSpirit(); MartialArt();
     printf("style_meter_test: all %d checks passed\n", g_checks);
