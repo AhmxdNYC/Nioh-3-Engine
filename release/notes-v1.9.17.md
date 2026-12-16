@@ -16,6 +16,12 @@ A major CPU and GPU performance and frame-pacing release with **identical visual
 - **Local VRAM Upload Heap Promotion (`GpuUploadHeap = 1`, `[Tuning] GpuUploadHeap_MaxMB = 1024`):** On discrete desktop GPUs with Resizable BAR / SAM support and sufficient VRAM budget, promotes `D3D12_HEAP_TYPE_UPLOAD` buffers (including the game's 700 MB upload ring) into CPU-visible local VRAM (`D3D12_HEAP_TYPE_GPU_UPLOAD` or `CUSTOM WRITE_COMBINE + L1`), eliminating PCIe upload spill stalls. Automatically skips UMA/handheld GPUs, Wine/Proton, and low-VRAM cards, and fixes the `D3D12_OPTIONS16` feature query index (`43 -> 45`) in ReBAR/memory telemetry.
 - **Expanded Selective World Shading (VRS mode 3):** Expands the selective world vertex-shader allowlist from 3 to 571 verified world, terrain, and foliage shaders while keeping characters and HUD at crisp `1x1` shading. Also ensures compute-only shader swaps no longer invalidate graphics PSO VRS tagging. Desktop `[Perf] VrsCeiling` stays `0` (off) by default; players who enable Selective VRS automatically get the expanded coverage.
 
+### Boss Match, Training & Soul Cores
+- **Hell Rising (Keian) DLC ownership gate:** When Hell Rising (`HasDLC1`, Steam app 4003950) is not owned, Hell Rising bosses and DLC-exclusive soul cores stay visible in Boss Match, Training, Equip Soul Cores, and F2 core cycling with an `X` mark and `"Buy DLC support Team Ninja!"`, and cannot be started or equipped. Determined directly from the game's own mission table era tag (`era == 8`) and ownership bitset (no hardcoded boss lists); DLC owners and Picture Scrolls remain completely unchanged.
+
+### Reporting & Telemetry
+- **Expanded player report diagnostics:** Uploaded player reports now preserve key CPU/GPU optimization summary lines (`POOLOPT`, `DXB`, `GPUUP`, `RB`, `WF`..`OPF`, `MLM`..`UTM`) alongside existing crash/frame-time logs.
+
 ## Updating & Reverting
 - Existing `Nioh3EngineFix.ini` files automatically pick up all new default-on `[Patches]` optimizations when those keys are not yet present in your INI.
 - Any optimization can be toggled individually under `[Patches]` in `Nioh3EngineFix.ini` (set to `0` and restart the game to revert to stock behavior).

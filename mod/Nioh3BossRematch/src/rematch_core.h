@@ -21,6 +21,23 @@ inline const char* RouteName(Route r) {
     return n[r];
 }
 
+// DLC lock for one mission-record era byte (+0x160). 8 is the game's Keian / Hell Rising chapter tag.
+// owns8 is System::HasDLC1 (bitset index 8): 1 owned, 0 not owned, -1 unreadable.
+// A trial account is passed as 0, because that function returns false while IsTrial is set.
+// HasDLC2 is index 9. No record in the 130-row table uses an era for it, so it is not applied here.
+// An unreadable check does not invent a lock. This is not a boss-name list.
+inline const char* DlcLockMessage(int era, int owns8) {
+    if (era == 8 && owns8 == 0) return "Buy DLC support Team Ninja!";
+    return nullptr;
+}
+// A soul core locks only when every linked arena mission is era 8 and HasDLC1 is off.
+// n <= 0, a null list, or any era other than 8: not locked. Not a core-name list.
+inline const char* DlcLockCore(const int* eras, int n, int owns8) {
+    if (!eras || n <= 0) return nullptr;
+    for (int i = 0; i < n; ++i) if (eras[i] != 8) return nullptr;
+    return DlcLockMessage(8, owns8);
+}
+
 struct Row {
     char id[24] = "", name[64] = "", mission[64] = "", region[24] = "", reason[200] = "";
     Route route = kX;

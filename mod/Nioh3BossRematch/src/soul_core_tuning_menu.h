@@ -263,7 +263,19 @@ int ScListSlotOf(uint16_t id) {
     }
     return -1;
 }
+const char* ScListDlcFor(int item) {
+    if (!IsScListItem(item)) return nullptr;
+    uint16_t ids[kScListMax];
+    const int n = ScListOrder(ids, kScListMax);
+    const int ix = item - kItScListBase;
+    return (ix >= 0 && ix < n) ? DlcLockCoreItem((int)ids[ix]) : nullptr;
+}
 bool ScEqSendItem(uint16_t itemId) {
+    if (const char* dlc = DlcLockCoreItem((int)itemId)) {
+        snprintf(g_msg, sizeof g_msg, "%s", dlc);
+        Log("Rematch: Equip core item %X refused: %s", (unsigned)itemId, dlc);
+        return true;
+    }
     char sn[16]; ScwSlotName(g_scEqSlot, sn, sizeof sn);
     char nm[48]; ScCoreMenuName(itemId, 0, nm, sizeof nm);
     if (ScListSlotOf(itemId) == g_scEqSlot) {
@@ -419,8 +431,17 @@ bool ScEqRowText(int item, bool sel, const char* mk, char* buf, size_t n, uint32
         const int ix = item - kItScListBase;
         if (ix < 0 || ix >= cnt) { snprintf(buf, n, "%s", mk); *color = cDim; return true; }
         char nm[48]; ScCoreMenuName(ids[ix], 0, nm, sizeof nm);
+        const char* dlc = DlcLockCoreItem((int)ids[ix]);
         const int where = ScListSlotOf(ids[ix]);
-        if (where >= 0) {
+        if (dlc) {
+            if (where >= 0) {
+                char sn[16]; ScwSlotName(where, sn, sizeof sn);
+                snprintf(buf, n, "%s X %3d. %s   equipped in %s", mk, ix + 1, nm, sn);
+            } else {
+                snprintf(buf, n, "%s X %3d. %s", mk, ix + 1, nm);
+            }
+            *color = sel ? cWhite : cDim;
+        } else if (where >= 0) {
             char sn[16]; ScwSlotName(where, sn, sizeof sn);
             snprintf(buf, n, "%s %3d. %s   equipped in %s", mk, ix + 1, nm, sn);
             *color = where == g_scEqSlot ? cYellow : cGreen;
@@ -505,6 +526,12 @@ bool g_scPairCat = false;
 int g_scPairCatP = -1, g_scPairCatDir = 1, g_scPairSkips = 0;  // last catalog pair tried; a refused one is skipped, the next F2 counts from it  // TASK #136451 (human #136449): this step walks every soul core in the item master (SoulCoreCatalog), not only owned ones
 // Send one slot's request; 1 sent, 0 busy (retry), 2 nothing to do (already there), -1 failed.
 int ScPairSend(int slot) {
+    if (slot >= 0 && slot < 2 && g_scPairItems[slot]) {
+        if (const char* dlc = DlcLockCoreItem(g_scPairItems[slot])) {
+            Log("Rematch: soul core item %X not swapped: %s", g_scPairItems[slot], dlc);
+            return -1;
+        }
+    }
     using E = int (*)(int, int); using R = int (*)(int*);
     const auto eq = (E)TrainingExport("Nioh3Training_SoulCoreEquip"); const auto res = (R)TrainingExport("Nioh3Training_SoulCoreEquipResult");
     if (!eq || !res) return -1;
@@ -569,7 +596,7 @@ int ScPairCatPick(const uint16_t* ids, int n, uint16_t inYang1, int dir, int* a,
 // export, F2 waits for the list (the tick retries, up to 5 s) and only then falls back to the owned cores.
 void ScPairStep(int dir) {
     if (g_scPairStage) { ToastF(cYellow, 2000, "Still changing cores..."); return; }
-    ScCat cat;
+    ScCat cat = {};
     const bool catApi = TrainingExport("Nioh3Training_SoulCoreEquipItem") && TrainingExport("Nioh3Training_SoulCoreCatalog");
     const bool catOk = catApi && ScCatRead(&cat);
     if (catApi && !catOk) {
@@ -598,7 +625,17 @@ void ScPairStep(int dir) {
             }
         }
         int a = 0, b = 0;
-        const int p = ScPairCatPick(cat.ids, cat.n, cat.slotItem[0], dir, &a, &b, g_scPairCatP);
+        int p = ScPairCatPick(cat.ids, cat.n, cat.slotItem[0], dir, &a, &b, g_scPairCatP);
+        const int npairsCat = (cat.n + 1) / 2;
+        int guard = 0;
+        while (guard < npairsCat) {
+            const bool lockA = a >= 0 && a < cat.n && DlcLockCoreItem(cat.ids[a]);
+            const bool lockB = b >= 0 && b < cat.n && DlcLockCoreItem(cat.ids[b]);
+            if (!lockA && !lockB) break;
+            p = ScPairCatPick(cat.ids, cat.n, cat.slotItem[0], dir, &a, &b, p);
+            ++guard;
+        }
+        if (guard >= npairsCat) { ToastF(cYellow, 4000, "Buy DLC support Team Ninja!"); return; }
         g_scPairCat = true; g_scPairCatP = p; g_scPairCatDir = dir;
         g_scPairItems[0] = cat.ids[a]; g_scPairItems[1] = cat.ids[b];
         g_scPairWant[0] = g_scPairWant[1] = SCW_EMPTY;
@@ -619,7 +656,16 @@ void ScPairStep(int dir) {
     const int npairs = (L.n + 1) / 2;
     int cur = L.slots[0] == SCW_EMPTY ? -1 : ScPairItemAt(L, L.slots[0]);
     int p = cur < 0 ? (dir > 0 ? 0 : npairs - 1) : ((cur / 2 + dir) % npairs + npairs) % npairs;
-    const int a = p * 2, b = a + 1 < L.n ? a + 1 : 0;
+    int a = 0, b = 0, guard = 0;
+    while (guard < npairs) {
+        a = p * 2; b = a + 1 < L.n ? a + 1 : 0;
+        const bool lockA = L.item[a] && DlcLockCoreItem(L.item[a]);
+        const bool lockB = b != a && L.item[b] && DlcLockCoreItem(L.item[b]);
+        if (!lockA && !lockB) break;
+        p = (p + (dir > 0 ? 1 : -1) + npairs) % npairs;
+        ++guard;
+    }
+    if (guard >= npairs) { ToastF(cYellow, 4000, "Buy DLC support Team Ninja!"); return; }
     g_scPairWant[0] = L.idx[a]; g_scPairWant[1] = L.idx[b];
     g_scPairItems[0] = L.item[a]; g_scPairItems[1] = L.item[b];
     g_scPairNo = p + 1; g_scPairOf = npairs;
@@ -797,6 +843,7 @@ const char* SctFooter(int item) {
     if (item == kItSctBody) return "How solid the transformed yokai body is. 100% is the game's full body. 80% is the current look. The overlay is a different row. Applies now. Saved.";
     if (item == kItScOverlay) return "Small text at the bottom left while you play: each Yang slot's core and how it plays. S = summon (the game's own or Fast summon), T = Transform, TM = Transform whose yokai has been seen moving (detected, nothing to set). Updates at once. [Menu] SoulCoreOverlay. Saved.";  // TASK #137000
     if (IsScListItem(item)) {
+        if (const char* dlc = ScListDlcFor(item)) return dlc;
         static char b[220];
         char sn[16]; ScwSlotName(g_scEqSlot, sn, sizeof sn);
         snprintf(b, sizeof b, "A equips the highlighted core into %s. One already in %s stays. Up and Down move. PgUp and PgDn jump. Esc goes back without equipping.", sn, sn);

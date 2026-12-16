@@ -965,6 +965,27 @@ int main(int argc, char** argv) {
               "odd bucket vector: list emptied, buckets untouched");
         if (dead) VirtualFree(dead, 0, MEM_RELEASE);
     }
+    // DLC lock: era byte 8 (Keian / Hell Rising) and System::HasDLC1 not owned. Not a boss list.
+    CHECK(rcore::DlcLockMessage(8, 0) && !strcmp(rcore::DlcLockMessage(8, 0), "Buy DLC support Team Ninja!"), "era 8 without DLC1 is locked with the exact message");
+    CHECK(rcore::DlcLockMessage(8, 1) == nullptr, "era 8 with DLC1 stays selectable");
+    CHECK(rcore::DlcLockMessage(8, -1) == nullptr, "unreadable ownership does not invent a lock");
+    CHECK(rcore::DlcLockMessage(2, 0) == nullptr, "Sengoku era 2 is not DLC");
+    CHECK(rcore::DlcLockMessage(1, 0) == nullptr && rcore::DlcLockMessage(3, 0) == nullptr, "Rift and Heian are not DLC");
+    CHECK(rcore::DlcLockMessage(6, 0) == nullptr && rcore::DlcLockMessage(7, 0) == nullptr, "Bakumatsu and Edo post are not DLC");
+    CHECK(rcore::DlcLockMessage(0, 0) == nullptr && rcore::DlcLockMessage(-1, 0) == nullptr, "era 0 and a missing record are not locked");
+    {
+        const int both[] = {8, 8};
+        const char* m = rcore::DlcLockCore(both, 2, 0);
+        CHECK(m && !strcmp(m, "Buy DLC support Team Ninja!"), "a core whose missions are all era 8 locks when DLC1 is off");
+        CHECK(rcore::DlcLockCore(both, 2, 1) == nullptr, "the same core stays selectable when DLC1 is owned");
+        CHECK(rcore::DlcLockCore(both, 2, -1) == nullptr, "unreadable ownership does not lock a core");
+        const int mix[] = {8, 2};
+        CHECK(rcore::DlcLockCore(mix, 2, 0) == nullptr, "a core that also stands in a base-game mission stays selectable");
+        const int unread[] = {8, -1};
+        CHECK(rcore::DlcLockCore(unread, 2, 0) == nullptr, "an unreadable mission era does not lock a core");
+        CHECK(rcore::DlcLockCore(both, 0, 0) == nullptr && rcore::DlcLockCore(nullptr, 3, 0) == nullptr, "no mission link is not locked");
+        CHECK(rcore::DlcLockCore(both, -1, 0) == nullptr, "an incomplete mission list is not locked");
+    }
     printf("%d checks, %d failed\n", g_ok + g_fail, g_fail);
     if (!g_fail) printf("ALL PASSED\n");
     return g_fail ? 1 : 0;

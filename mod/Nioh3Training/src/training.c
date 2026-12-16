@@ -2248,6 +2248,42 @@ N3T_API uint32_t Nioh3Training_RosterEntry(int i, char* name, int cap) {
     if (name && cap > 0) name[0] = 0;
     return 0;
 }
+// Mission ids of arena rows that use this roster character. The count is the full set (capped at 32);
+// -1 means more than 32, so the caller must not treat the list as complete. 0 = no mission link.
+N3T_API int Nioh3Training_RosterMissions(int i, uint32_t* ids, int cap) {
+    uint32_t chr = 0;
+    for (int k = 0; k < g_nsum; ++k) if (!g_sum[k].mission && i-- == 0) { chr = g_sum[k].chr; break; }
+    if (!chr) return 0;
+    uint32_t got[32];
+    int n = 0;
+    for (int r = 0; r < g_nrows; ++r) {
+        if (g_rows[r].chr != chr || !g_rows[r].mission) continue;
+        int seen = 0;
+        for (int j = 0; j < n; ++j) if (got[j] == g_rows[r].mission) seen = 1;
+        if (seen) continue;
+        if (n >= 32) return -1;
+        got[n++] = g_rows[r].mission;
+    }
+    if (ids && cap > 0) for (int j = 0; j < n && j < cap; ++j) ids[j] = got[j];
+    return n;
+}
+// Arena mission ids whose row character is this id (seal spawn chr or a boss chr). Same cap as RosterMissions.
+// -1 = more than 32, so the caller must not treat the list as complete. 0 = no mission link.
+N3T_API int Nioh3Training_ChrMissions(uint32_t chr, uint32_t* ids, int cap) {
+    if (!chr) return 0;
+    uint32_t got[32];
+    int n = 0;
+    for (int r = 0; r < g_nrows; ++r) {
+        if (g_rows[r].chr != chr || !g_rows[r].mission) continue;
+        int seen = 0;
+        for (int j = 0; j < n; ++j) if (got[j] == g_rows[r].mission) seen = 1;
+        if (seen) continue;
+        if (n >= 32) return -1;
+        got[n++] = g_rows[r].mission;
+    }
+    if (ids && cap > 0) for (int j = 0; j < n && j < cap; ++j) ids[j] = got[j];
+    return n;
+}
 N3T_API int Nioh3Training_GetIdleHold(void);
 N3T_API int Nioh3Training_SetMoveAllowed(uint32_t chr, uint32_t id, int allowed, int persist);
 N3T_API int Nioh3Training_SetMoveRepeat(uint32_t chr, uint32_t id, int on);
