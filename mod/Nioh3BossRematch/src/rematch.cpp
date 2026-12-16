@@ -4041,6 +4041,20 @@ void CcToggle(int dir) {
     snprintf(g_msg, sizeof g_msg, "%s", on ? "Crouch cancel ON: throw a Summoning Seal, crouch to cancel it, then attack. The panel shows how many frames from the crouch to the attack (fewer is better). Saved."
                                          : "Crouch cancel OFF: no panel. Saved.");
 }
+// human 2026-12-15: Player Training Tools row 'Beyond Infinity timing' (Nioh3Training_BifGet/Set, [BeyondInfinity] On, default OFF): a panel
+// with one timing bar per press of the fists martial art Beyond Infinity (4 timed presses = the perfect finisher).
+constexpr int kItBif = 0xF4205;
+int BifGet() { using G = int (*)(); const auto g = (G)TrainingExport("Nioh3Training_BifGet"); return g ? g() : -1; }
+void BifToggle(int dir) {
+    using S = int (*)(int);
+    const auto set = (S)TrainingExport("Nioh3Training_BifSet");
+    const int v = BifGet();
+    if (!set || v < 0) { snprintf(g_msg, sizeof g_msg, "Needs a Nioh3Training.asi with the Beyond Infinity timing overlay."); return; }
+    const int on = set(dir > 0 ? 1 : dir < 0 ? 0 : !v);
+    Log("Rematch: menu Beyond Infinity timing -> %d", on);
+    snprintf(g_msg, sizeof g_msg, "%s", on ? "Beyond Infinity timing ON: do Beyond Infinity (fists). Each bar is one of the 4 timed presses: your press (green good, red bad), the window you have found so far (dark green) and where the next part starts (grey). Saved."
+                                         : "Beyond Infinity timing OFF: no panel. Saved.");
+}
 // user #14291: Boss moves = drill rows + one row per move group (move_cats.h); A opens that group's page uMoveCat (its move rows, same
 // per-row controls: A on / off, Right REPEAT, Left stop). B / Back returns to the group list.
 constexpr int uMoveCat = 915, kItMoveCatBase = -70;  // kItMoveCatBase - group (-70 .. -90, #22349 hit groups; -94.. = boss vitals)
@@ -4689,6 +4703,7 @@ int ItemsBase(int* out, int cap) {
         if (TrainingExport("Nioh3Training_DpsSet")) add(kItDps);  // human 2026-12-08
         if (TrainingExport("Nioh3Training_DpsTimerSet")) add(kItDpsTimer);  // human 2026-12-10
         if (TrainingExport("Nioh3Training_CcSet")) add(kItCc);  // human 2026-12-10
+        if (TrainingExport("Nioh3Training_BifSet")) add(kItBif);  // human 2026-12-15
         add(kItCtlFeat);  // human 2026-12-13
         // TASK #137249 (human #137196): each feature with 3+ settings is its own page (sub_pages_menu.h)
         SubAddOpenRow(add, kSubSoulCores);  // human #61869 / #81220 / #129277 / #58117 rows
@@ -5307,6 +5322,7 @@ void UiChange(int dir) {
     if (item == kItCtlFeat) { CtlFeatToggle(dir); return; }  // human 2026-12-13
     if (item == kItDpsTimer) { DpsTimerStep(dir); return; }  // human 2026-12-10
     if (item == kItCc) { CcToggle(dir); return; }  // human 2026-12-10
+    if (item == kItBif) { BifToggle(dir); return; }  // human 2026-12-15
     if (BvChange(item, dir)) return;  // user #14320
     if (SubOpenChange(item, dir)) return;  // TASK #137249
     if (EwChange(item, dir)) return;  // extra-weapons branch
@@ -5593,6 +5609,7 @@ bool UiAct() {
     if (item == kItCtlFeat) { CtlFeatToggle(0); return false; }  // human 2026-12-13
     if (item == kItDpsTimer) { DpsTimerStep(1); return false; }  // human 2026-12-10
     if (item == kItCc) { CcToggle(0); return false; }  // human 2026-12-10
+    if (item == kItBif) { BifToggle(0); return false; }  // human 2026-12-15
     if (BvAct(item)) return false;  // user #14320
     if (SubOpenChange(item, 0)) return false;  // TASK #137249: opens the page
     if (EwChange(item, 0)) return false;  // extra-weapons branch: A = on / off, set the picked weapon
@@ -5860,7 +5877,7 @@ const char* ItemGroup(int item) {
     if (p == uRematch) return item == kItLevelSync ? "Boss Match rules" : IsFightRule(item) ? "Death and loot (Training / Boss Matches)" : item == kItReturnHome ? "Leave" : item >= 0 && item < kItFight ? "Bosses you can fight again" : "More";
     if (p == uGate) return item == kItFightAgain ? "This fight" : item == kItPlayerOpen ? "Player" : IsFightRule(item) || item == kItFightOpts ? "Boss Match rules" : item == kItReturnHome || item == kItLeaveArena ? "Leave" : "Active bosses";
     if (p == uBossVitals) return IsSubOpenItem(item) ? "Boss settings (see each setting for mode)" : BvGroup(item);  // user #14320 / #22389, TASK #137249
-    if (p == uPlayer) return item == kItCantDie ? "Health" : item == kItApInfo ? "Info" : item == kItDps || item == kItDpsTimer ? "DPS" : item == kItCc ? "Training" : item == kItCtlFeat ? "Controller (restart the game after a change)" : IsSubOpenItem(item) ? "Settings pages (A: open)" : nullptr;  // TASK #137249
+    if (p == uPlayer) return item == kItCantDie ? "Health" : item == kItApInfo ? "Info" : item == kItDps || item == kItDpsTimer ? "DPS" : item == kItCc || item == kItBif ? "Player Training Tools" : item == kItCtlFeat ? "Controller (restart the game after a change)" : IsSubOpenItem(item) ? "Settings pages (A: open)" : nullptr;  // TASK #137249
     if (IsSubPage(p)) return item == kItScoresOpen ? "Your results" : SubPageGroup(p, item);  // TASK #137249
     if (p == uScores || p == uScoreBoss) return ScoresGroup(p, item);  // human 2026-11-26
     if (p == uTools) return IsBossOpenItem(item) ? "Active bosses (Training / Boss Matches)" : item == kItSumAnother ? "Add a boss" : item == kItStanceTimer || item == kItDespawnAll ? "All bosses" : item == kItReturnHome ? "Leave" : nullptr;
@@ -6186,6 +6203,10 @@ int UiFill(UiRow* rows, int cap, char* footer, size_t nf) {
             const int v = CcGet();
             add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s Crouch cancel: %s   A / Left / Right", mk, v < 0 ? "?" : v ? "ON" : "OFF");
         }
+        else if (it[i] == kItBif) {  // human 2026-12-15
+            const int v = BifGet();
+            add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s Beyond Infinity timing: %s   A / Left / Right", mk, v < 0 ? "?" : v ? "ON" : "OFF");
+        }
         else if (it[i] == kItResetPos) add(sel ? cWhite : cGray, sel, "%s Reset boss position   press A", mk);  // user #13787
         else if (it[i] == kItShowTw) {  // user #13786
             int tw = 0;
@@ -6337,6 +6358,8 @@ int UiFill(UiRow* rows, int cap, char* footer, size_t nf) {
             snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Needs a game RESTART to take effect. OFF: the mods do not read, hide or change your controller at all; use it to test if a controller problem comes from the mods. Your controller still works in the game. This menu then opens with F10 only. ON by default. Saved.");
         } else if (item == kItCc) {  // human 2026-12-10
             snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON: after you cancel a Summoning Seal throw with a crouch, a panel shows how many frames passed from the crouch to your next attack (fewer is better), with your best, average and last 5. OFF by default. Saved.");
+        } else if (item == kItBif) {  // human 2026-12-15
+            snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON: a panel for Beyond Infinity (fists): one bar per timed press. Your press is marked on it (green = good, red = bad, early / late), the dark green zone is the window you have found so far (it is remembered) and the grey tick is where the next part starts. Pad presses need Controller features ON. OFF by default. Saved.");
         } else if (item == kItResetPos) {
             snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "A: puts the boss back where it first appeared in this Training session (summoned bosses: where they appeared), facing you.");
         } else if (item == kItRepNow) {  // user #13293
