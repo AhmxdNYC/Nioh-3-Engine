@@ -102,6 +102,9 @@
 #define SM_GS_HOLD_MS 1500      // human: a guardian spirit spend in combat holds the drain this long (the summoned spirit's first hit comes ~1.5 s later)
 #define SM_GS_SUMMON_MS 8000  // human: hits by the summoned guardian spirit (R2 + Triangle / RT + Y) count this long after its Spirit Force spend
 #define SM_GS_DROP 1.f      // ... by at least this much below the value just before the move
+// human 2026-12-15 guardian spirit safeguards (a player saw Guardian Spirit points keep coming on unrelated hits; not reproduced):
+#define SM_GS_REPEAT_MS 1500     // a second Guardian Spirit bonus this soon after the last one is refused (and logged)
+#define SM_GS_SUMMON_MAX_HITS 4  // the summoned spirit scores at most this many hits per summon, even with MultiHitCap 0
 #define SM_MA_PTS SM_NIN_PTS // #127295 martial art: same as the ninjutsu bonus (ini MartialArtPts unset = NinjutsuPts)
 #define SM_SKILL_NONE_ID 0xBA71u  // #127295 action-row skill word the game's AttackSkill test (cond 0x2F, 0x2EA15B) treats as none
 #define SM_ACT_NONE 0xFFFFFFFFu
@@ -257,6 +260,7 @@ typedef struct {
     uint32_t swaps, swapHits;
     int hitSlot; double hitSlotT;    // weapon slot of the last landed hit (-1 unknown) / its game ms (weapon switch bonus)
     uint32_t gsUses, gsHits;  // #127213 guardian spirit skill moves seen / scored
+    double gsPayT; uint32_t gsGuarded;  // human 2026-12-15: last Guardian Spirit bonus (game ms); bonuses refused by the safeguards
     uint32_t maUses, maHits;  // #127295 martial art moves seen / scored
     double lastSoul;        // game ms of the last scored soul core use (a switch inside that form counts, #126913)
     uint32_t deflects;      // clean avoids that were deflects
@@ -379,7 +383,7 @@ static inline void SmDrNote(SmState* s, double t, float d) {
 }
 static inline void SmReset(SmState* s) {
     uint8_t* p = (uint8_t*)s; for (unsigned i = 0; i < sizeof *s; ++i) p[i] = 0;
-    s->useAct = SM_ACT_NONE; s->lastScore = s->lastEvent = s->lastHit = s->lastSoul = s->lastSwap = s->lastStyleT = s->hitSlotT = s->comboT = -1e18; s->lastDamaged = -1; s->hitSlot = -1;
+    s->useAct = SM_ACT_NONE; s->lastScore = s->lastEvent = s->lastHit = s->lastSoul = s->lastSwap = s->lastStyleT = s->hitSlotT = s->comboT = s->gsPayT = -1e18; s->lastDamaged = -1; s->hitSlot = -1;
     s->lpA = s->lpB = SM_ACT_NONE;
     SmDrClear(s);
 }
@@ -843,10 +847,11 @@ static inline int SmNinGate(double* lastT, double t, int n, int style) {
 // and the Spirit Force gauge `cur` (< 0 = unreadable). On a new move the value of the tick before it is the base; a drop of >= SM_GS_DROP
 // below the base within winMs of the move start marks the move as a guardian spirit skill, once per move. A refill (cur above the base)
 // raises the base, so it never counts. Returns 1 on the tick the move is marked.
-typedef struct { uint64_t run; double t0; float prev, base; int on, gs, paid; } SmGsMove;
-static inline void SmGsReset(SmGsMove* g) { g->run = 0; g->t0 = -1e18; g->prev = g->base = -1.f; g->on = g->gs = g->paid = 0; }
+// row: the move's action row (SmGsRow): -1 never read, 0 read and never a skill row, 1 a skill row seen (every real spend in the logs).
+typedef struct { uint64_t run; double t0; float prev, base; int on, gs, paid, row; } SmGsMove;
+static inline void SmGsReset(SmGsMove* g) { g->run = 0; g->t0 = -1e18; g->prev = g->base = -1.f; g->on = g->gs = g->paid = 0; g->row = -1; }
 static inline int SmGsStep(SmGsMove* g, double t, uint64_t run, float cur, int winMs) {
-    if (!g->on || run != g->run) { g->on = 1; g->run = run; g->t0 = t; g->base = g->prev; g->gs = g->paid = 0; }
+    if (!g->on || run != g->run) { g->on = 1; g->run = run; g->t0 = t; g->base = g->prev; g->gs = g->paid = 0; g->row = -1; }
     int mark = 0;
     if (cur < 0.f) g->base = -1.f;  // unreadable inside the move: no base, no mark this move
     else if (g->base >= 0.f) {
@@ -856,10 +861,20 @@ static inline int SmGsStep(SmGsMove* g, double t, uint64_t run, float cur, int w
     g->prev = cur;
     return mark;
 }
+// the move's action row this tick (SmSkillWord: 1 skill row, 0 not, -1 unreadable); call after SmGsStep
+static inline void SmGsRow(SmGsMove* g, int skill) { if (skill > 0) g->row = 1; else if (skill == 0 && g->row < 0) g->row = 0; }
+// human 2026-12-15: one Guardian Spirit bonus per SM_GS_REPEAT_MS at most (two in a row this fast = the bug; refused, counted)
+static inline int SmGsBonusOk(SmState* s, double t) {
+    if (t - s->gsPayT >= 0.0 && t - s->gsPayT < (double)SM_GS_REPEAT_MS) { s->gsGuarded++; return 0; }
+    s->gsPayT = t; return 1;
+}
 // ... and the marked move scored points (movePts = its own points so far): the bonus once per move.
 static inline float SmGsPay(SmState* s, const SmCfg* c, SmGsMove* g, double t, float movePts) {
     if (!g->gs || g->paid || !(movePts > 0.f) || c->gs <= 0.f) return 0.f;
-    g->paid = 1; s->gsHits++;
+    g->paid = 1;
+    if (g->row == 0) { s->gsGuarded++; return 0.f; }  // human 2026-12-15: the gauge fell during a plain move (not the skill): no bonus
+    if (!SmGsBonusOk(s, t)) return 0.f;
+    s->gsHits++;
     const float gain_ = SmAdd(s, c, c->gs, SM_PC_GS); s->lastEvent = s->lastScore = t; return gain_;
 }
 // human: summoned guardian spirit (the attack that sends the spirit out, R2 + Triangle on PlayStation). Its hits come from the spirit's
@@ -874,10 +889,11 @@ static inline float SmSummonHits(SmState* s, const SmCfg* c, SmSummon* m, double
     float p = 0.f; *bonus = 0.f;
     if (n <= 0 || !SmSummonLive(m, c, t)) return 0.f;
     for (int i = 0; i < n && i < 64; ++i) {
-        if (c->multiHitCap > 0 && m->hitsN >= c->multiHitCap) { s->hits++; s->cappedHits++; s->lastEvent = s->lastHit = t; continue; }  // over the cap
+        const int cap = c->multiHitCap > 0 && c->multiHitCap < SM_GS_SUMMON_MAX_HITS ? c->multiHitCap : SM_GS_SUMMON_MAX_HITS;  // human 2026-12-15: hard cap
+        if (m->hitsN >= cap) { s->hits++; s->cappedHits++; s->lastEvent = s->lastHit = t; continue; }  // over the cap
         m->hitsN++; p += SmOnHitUse(s, c, t, m->act, m->run, -1.f, 0, 1);
     }
-    if (!m->paid && c->gs > 0.f) { m->paid = 1; s->gsHits++; *bonus = SmAdd(s, c, c->gs, SM_PC_GS); s->lastEvent = s->lastScore = t; }
+    if (!m->paid && c->gs > 0.f && (m->paid = 1, SmGsBonusOk(s, t))) { s->gsHits++; *bonus = SmAdd(s, c, c->gs, SM_PC_GS); s->lastEvent = s->lastScore = t; }
     return p;
 }
 // #127295 martial art, from the game's own action data (no act ids, no input): the current action's 336-byte file row

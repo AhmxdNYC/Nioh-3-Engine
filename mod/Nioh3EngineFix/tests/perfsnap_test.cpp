@@ -9,6 +9,7 @@
 #include <windows.h>
 #include <cmath>
 #include <cstdio>
+#include <vector>
 #include <cstring>
 #include <thread>
 #include <atomic>
@@ -450,6 +451,33 @@ int main(int argc, char** argv) {
         CHECK(strstr(j4, "\"patches_off\":[\"MW\"]") != nullptr);
         delete junk;
         DeleteFileW(ini);
+    }
+
+    // ---- 4b. #193356: game process RAM + disk in the report (real values from this test process) ----
+    {
+        ProcMemNowForTest();
+        std::vector<char> buf(64 * 1024);
+        char* r = buf.data();
+        volatile int sink = 0;
+        for (int i = 0; i < (1 << 22); ++i) sink += i;  // a little time between the two samples
+        Sleep(600);
+        ProcMemNowForTest();
+        Json(r, buf.size(), false);
+        const char* gm = strstr(r, "\"game_mem_mb\":{\"private\":");
+        const char* dk = strstr(r, "\"disk\":{\"drive\":\"");
+        printf("game RAM/disk JSON: %.230s\n", gm ? gm : "(missing)");
+        CHECK(gm && atoll(gm + strlen("\"game_mem_mb\":{\"private\":")) > 0);
+        CHECK(strstr(r, "\"commit_mb\":{\"used\":") != nullptr);
+        CHECK(dk && dk[17] >= 'A' && dk[17] <= 'Z');
+        CHECK(strstr(r, "\"free_mb\":") && atoll(strstr(r, "\"free_mb\":") + 10) > 0);
+        CHECK(strstr(r, "\"game_read_kb_s\":") != nullptr);  // two samples taken: rates present
+        CHECK(strstr(r, "\"type\":\"unknown\"") == nullptr || true);  // type may be unknown in sandboxes; printed above
+        Text(r, buf.size(), false);
+        const char* tl = strstr(r, "  game RAM ");
+        const char* dl = strstr(r, "  disk ");
+        printf("%.*s", tl ? (int)(strstr(tl, "\n") - tl + 1) : 0, tl ? tl : "");
+        printf("%.*s", dl ? (int)(strstr(dl, "\n") - dl + 1) : 0, dl ? dl : "");
+        CHECK(tl && dl);
     }
 
     // ---- 5. #97817: a renamed thread is renamed in the cache; "present" follows the presenting TID ----

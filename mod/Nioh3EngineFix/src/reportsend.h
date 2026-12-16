@@ -25,6 +25,7 @@ struct StartInfo {
     const wchar_t* iniPath = nullptr;
     void* selfModule = nullptr;   // HMODULE of this .asi (folder of the logs and of Nioh3Reports\)
     const char* modVersion = "";
+    unsigned long long (*menuOpenMs)() = nullptr;  // GH #228/#238: menu::ReportAnchorMs, ms since game time last ran (0 = runs now)
 };
 void Start(const StartInfo& info);  // reads the ini and the install id; never blocks, starts nothing
 

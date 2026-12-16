@@ -60,41 +60,71 @@ inline void ShoulderCap(int style, int b, float bx, float cy, float icon) {
     hint_shapes::ShoulderCap(style, b, bx, cy, icon, menu_style::kBumperBg, 0xFFEBECF0u, 0.72f);  // trigger only slightly taller than the 0.62-icon bumper
 }
 
-// draws the panel with its top-left corner at (x, y) (right = false) or its top-right corner at (x, y) (right = true).
-// Returns the text scale used (the caller sets the quad group's shader scale to it), 0 = nothing drawn.
-// the panel may grow down to kBottomFrac of the screen height: below that sit the game's own bottom HUD widgets (items / ninjutsu
-// shortcuts, boss HP bar), so a long history never covers them. Depends only on the screen size and the panel's top, so the panel
-// height stays fixed while inputs change.
 constexpr float kBottomFrac = 0.63f;  // #38945: stop above the 3 triangle markers (~0.665) and the consumables (~0.78)
-inline float Draw(unsigned W, unsigned H, float x, float y, bool right, uint64_t nowMs, int style) {
-    using namespace inputhist;
-    (void)W;
-    const float sc = std::max(0.5f, std::floor((float)H / 1080.0f * 1.5f * 8.0f) / 8.0f);
-    const float cw = (float)osd::kGlyphW * sc, th = (float)osd::kGlyphH * sc;
-    const float rowH = std::floor(22.0f * sc), pad = std::floor(6.0f * sc), icon = std::floor(rowH * 0.8f);
-    const int fit = (int)std::floor(((float)H * kBottomFrac - y - 2.0f * pad) / rowH);
-    const int rows = std::clamp(std::min((int)g_rows, fit), kMinRows, kMaxRows);
-    const float numW = 2.0f * cw, chipW = 2.0f * cw + pad, slotW = std::max(std::max(icon, chipW), std::ceil(1.5f * icon)) + std::floor(pad * 0.5f);
-    const float w = pad + numW + std::floor(pad * 1.5f) + icon + pad + (float)kSlots * slotW + pad;
-    const float h = (float)rows * rowH + 2.0f * pad;
-    if (right) x -= w;
 
+// #189943 InputHistCache: the panel is drawn from Layout only (screen size, position, side, skin, rows and each row's state +
+// frames-held number), so two frames with the same Layout key emit the same quads. osd.cpp keeps the last frame's quads and
+// replays them while the key is unchanged (idle stick / held buttons past the 99-frame cap), instead of re-rasterizing
+// thousands of 1 px AA runs each frame.
+struct Layout {
+    float x = 0, y = 0, sc = 0, cw = 0, th = 0, rowH = 0, pad = 0, icon = 0, numW = 0, slotW = 0, w = 0, h = 0;
+    int n = 0;
+    inputhist::Entry e[inputhist::kMaxRows];
+    int frames[inputhist::kMaxRows] = {};
+    uint64_t key = 0;
+};
+inline uint64_t KeyMix(uint64_t h, uint64_t v) {
+    for (int i = 0; i < 8; ++i) { h ^= (v >> (8 * i)) & 0xFF; h *= 1099511628211ull; }
+    return h;
+}
+inline uint64_t FBits(float f) { uint32_t u; std::memcpy(&u, &f, 4); return u; }
+inline void Prepare(Layout& L, unsigned W, unsigned H, float x, float y, bool right, uint64_t nowMs, int style) {
+    using namespace inputhist;
+    L.sc = std::max(0.5f, std::floor((float)H / 1080.0f * 1.5f * 8.0f) / 8.0f);
+    L.cw = (float)osd::kGlyphW * L.sc;
+    L.th = (float)osd::kGlyphH * L.sc;
+    L.rowH = std::floor(22.0f * L.sc);
+    L.pad = std::floor(6.0f * L.sc);
+    L.icon = std::floor(L.rowH * 0.8f);
+    const int fit = (int)std::floor(((float)H * kBottomFrac - y - 2.0f * L.pad) / L.rowH);
+    const int rows = std::clamp(std::min((int)g_rows, fit), kMinRows, kMaxRows);
+    const float chipW = 2.0f * L.cw + L.pad;
+    L.numW = 2.0f * L.cw;
+    L.slotW = std::max(std::max(L.icon, chipW), std::ceil(1.5f * L.icon)) + std::floor(L.pad * 0.5f);
+    L.w = L.pad + L.numW + std::floor(L.pad * 1.5f) + L.icon + L.pad + (float)kSlots * L.slotW + L.pad;
+    L.h = (float)rows * L.rowH + 2.0f * L.pad;
+    L.x = right ? x - L.w : x;
+    L.y = y;
+    L.n = Snapshot(L.e, rows);
+    for (int i = 0; i < L.n; ++i) L.frames[i] = Frames(L.e[i].t0, i == 0 ? nowMs : L.e[i - 1].t0);
+    uint64_t k = 14695981039346656037ull;
+    k = KeyMix(k, ((uint64_t)W << 32) | H);
+    k = KeyMix(k, (FBits(L.x) << 32) | FBits(L.y));
+    k = KeyMix(k, ((uint64_t)(uint32_t)style << 32) | ((uint64_t)(uint32_t)rows << 8) | (right ? 1u : 0u));
+    k = KeyMix(k, ((uint64_t)padviz::g_pressRGB << 32) | (uint32_t)L.n);
+    for (int i = 0; i < L.n; ++i)
+        k = KeyMix(k, ((uint64_t)L.e[i].dir << 56) | ((uint64_t)L.e[i].dpad << 48) | ((uint64_t)L.e[i].btn << 16) | (uint64_t)(uint32_t)L.frames[i]);
+    L.key = k;
+}
+// draws the prepared panel. Returns the text scale used (the caller sets the quad group's shader scale to it), 0 = nothing drawn.
+inline float Emit(const Layout& L, int style) {
+    using namespace inputhist;
+    const float x = L.x, y = L.y, sc = L.sc, cw = L.cw, th = L.th, rowH = L.rowH, pad = L.pad, icon = L.icon, numW = L.numW,
+                slotW = L.slotW, w = L.w, h = L.h;
+    (void)th;
     menu_style::Panel(x, y, w, h, sc, menu_style::kPanelBgSide, 1.0f, false, false);  // #38452: no gold top line, #38501: no outline
 
-    Entry e[kMaxRows];
-    const int n = Snapshot(e, rows);
+    const inputhist::Entry* e = L.e;
+    const int n = L.n;
     static const int kFace[4] = {padviz::S_A, padviz::S_B, padviz::S_X, padviz::S_Y};
     static const int kShoulder[4] = {padviz::S_LB, padviz::S_RB, padviz::S_LT, padviz::S_RT};  // inputhist::btn bits 4..7 (LB RB LT RT / L1 R1 L2 R2)
+    (void)kShoulder;
     const float top = y + pad;
     for (int i = 0; i < n; ++i) {
         const float ry = top + (float)i * rowH;
         if (i & 1) osd::DrawRect(x + 2.0f, ry, w - 4.0f, rowH, 0x0CFFFFFFu);  // #38452: alternating row only slightly lighter
-        const uint64_t t1 = i == 0 ? nowMs : e[i - 1].t0;
         char buf[8];
-        snprintf(buf, sizeof buf, "%d", Frames(e[i].t0, t1));
-        const float ty = ry + std::floor((rowH - th) * 0.5f);
-        const float nx = x + pad + (float)(2 - (int)strlen(buf)) * cw;
-        (void)nx; (void)ty;
+        snprintf(buf, sizeof buf, "%d", L.frames[i]);
         { const float gh = std::floor(th * 0.62f); GlyphStr(buf, x + pad + (float)(2 - (int)strlen(buf)) * cw * 1.0f + 0.0f, ry + std::floor((rowH - gh) * 0.5f), gh, false, menu_style::kText); }
         const float cy = ry + rowH * 0.5f;
         const float ax = x + pad + numW + std::floor(pad * 1.5f), ay = cy - icon * 0.5f;
@@ -123,6 +153,16 @@ inline float Draw(unsigned W, unsigned H, float x, float y, bool right, uint64_t
             }
     }
     return sc;
+}
+
+// draws the panel with its top-left corner at (x, y) (right = false) or its top-right corner at (x, y) (right = true).
+// the panel may grow down to kBottomFrac of the screen height: below that sit the game's own bottom HUD widgets (items / ninjutsu
+// shortcuts, boss HP bar), so a long history never covers them. Depends only on the screen size and the panel's top, so the panel
+// height stays fixed while inputs change.
+inline float Draw(unsigned W, unsigned H, float x, float y, bool right, uint64_t nowMs, int style) {
+    Layout L;
+    Prepare(L, W, H, x, y, right, nowMs, style);
+    return Emit(L, style);
 }
 
 // panel height in pixels for the current row count (osd.cpp uses it to stack below / above other overlays)

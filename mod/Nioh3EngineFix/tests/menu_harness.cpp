@@ -75,6 +75,18 @@ int VrsBootMode() { return g_vrsBootStub; }
 bool VrsBootTracking() { return g_vrsTrackStub; }
 void VrsSetLive(const vrsmenu::Values& v) { ++g_vrsLiveCalls; g_vrsLiveStub = v; }
 }
+namespace fwarp {
+int g_modeStub = 0; bool g_fgStub = false, g_failStub = false;
+int Mode() { return g_modeStub; }
+void SetMode(int m) { g_modeStub = m < 0 ? 0 : m > 2 ? 2 : m; }
+bool IsFgActive() { return g_fgStub; }
+bool Failed() { return g_failStub; }
+}
+namespace psoswap {  // #194017 [Look] color filter rows (regression #194439: the menu harnesses failed to link)
+bool g_lookArmedStub = false; int g_lookApplies = 0, g_lookLast[6] = {};
+bool LookArmed() { return g_lookArmedStub; }
+void LookApply(int f, int s, int c, int b, int w, int sh) { ++g_lookApplies; int v[6] = {f, s, c, b, w, sh}; for (int i = 0; i < 6; ++i) g_lookLast[i] = v[i]; }
+}
 namespace crashreport {  // #38437 / #43461: the Report row opens the folder and the website
 int g_snapshots = 0, g_urlOpens = 0, g_folderOpens = 0;
 char g_folderPath[260] = {};
@@ -138,6 +150,8 @@ int SharpLevel() { return 0; }
 void SetSharpLevel(int) {}
 const char* SharpName(int) { return "OFF"; }
 bool SharpAvailable() { return false; }
+int SkipRenewFilterLevel() { return 0; }
+void SetSkipRenewFilterLevel(int) {}
 }
 namespace inputlog {  // input ring: not under test here
 void ObservePad(int, unsigned, int, int, int, int, int, int) {}
@@ -353,10 +367,13 @@ int main() {
     Change(kPageRow + pDisplay, 0);
     {
         const int n = PageRows(rows, true);
-        CHECK(g_pages.page == pDisplay && n == 14 && rows[3] == kPageRow + pOvController && rows[4] == kPageRow + pOvFrameMeter &&
-              rows[5] == kPageRow + pOvInput && rows[6] == kPageRow + pOvFps && rows[7] == kTimeOfDayRow && rows[8] == kWeatherRow &&
-              rows[9] == kPageRow + pOvHud && rows[10] >= kSettingRow && !strcmp(kConfigSettings[rows[10] - kSettingRow].key, "HideOverlaysInGameMenus") &&  // human #156704
-              rows[11] == kAutoCont && rows[12] == kResetPageRow && rows[13] == kBackRow);
+        constexpr int L = kLookRowN;  // #194017 color filter rows follow Weather
+        bool look = true;
+        for (int i = 0; i < L; ++i) look = look && rows[9 + i] == kLookRowFirst + i;
+        CHECK(g_pages.page == pDisplay && n == 14 + L && rows[3] == kPageRow + pOvController && rows[4] == kPageRow + pOvFrameMeter &&
+              rows[5] == kPageRow + pOvInput && rows[6] == kPageRow + pOvFps && rows[7] == kTimeOfDayRow && rows[8] == kWeatherRow && look &&
+              rows[9 + L] == kPageRow + pOvHud && rows[10 + L] >= kSettingRow && !strcmp(kConfigSettings[rows[10 + L] - kSettingRow].key, "HideOverlaysInGameMenus") &&  // human #156704
+              rows[11 + L] == kAutoCont && rows[12 + L] == kResetPageRow && rows[13 + L] == kBackRow);
     }
     {   // 'Game HUD >' page: master Hide game HUD on top, then every per-element row once (hudhide::kElems), then Back
         const int saved = g_pages.page;
@@ -511,7 +528,7 @@ int main() {
         Change(kVrsRowFirst + vrsmenu::kRowWide, 1); CHECK(g_vrsVals.wide == 6 && gpuopt::g_vrsLiveStub.wide == 6);
         Change(kVrsRowFirst + vrsmenu::kRowReset, 0);
         CHECK(g_vrsVals.mode == 0 && g_vrsVals.layouts == 7 && g_vrsVals.rate == 0 && g_vrsVals.skip && g_vrsVals.keep && g_vrsVals.wide == 0 && !g_bootVrs && gpuopt::g_vrsLiveStub.mode == 0 && gpuopt::g_vrsLiveStub.wide == 0);
-        Change(kVrs, 0); CHECK(g_bootVrs && g_vrsPresetOn && g_vrsVals.mode == 1 && g_vrsVals.wide == 6 && gpuopt::g_vrsLiveStub.mode == 1 && gpuopt::g_vrsLiveStub.wide == 6);  // #121288 ON = 2x2 + glitter guard
+        Change(kVrs, 0); CHECK(g_bootVrs && g_vrsPresetOn && g_vrsVals.mode == 1 && g_vrsVals.wide == vrsmenu::kWideSharpChars && gpuopt::g_vrsLiveStub.mode == 1 && gpuopt::g_vrsLiveStub.wide == vrsmenu::kWideSharpChars);  // #151155 ON = 2x2 + glitter guard + sharp chars (70)
         Change(kVrsRowFirst + vrsmenu::kRowLayouts, -1); CHECK(g_vrsVals.layouts == 6 && !g_vrsPresetOn);
         Change(kVrs, 0); CHECK(!g_bootVrs && !g_vrsPresetOn && g_vrsVals.mode == 0 && g_vrsVals.layouts == 6);
         // #151081 the strength slider is on the GPU page row itself (the VRS page has no link): Left/Right walk Off..6 and stop at the ends
@@ -521,7 +538,7 @@ int main() {
         Change(kVrs, 1); CHECK(vrsmenu::StrengthOf(g_vrsVals) == vrsmenu::kStrengthTop);
         for (int s = vrsmenu::kStrengthTop - 1; s >= 0; --s) { Change(kVrs, -1); CHECK(vrsmenu::StrengthOf(g_vrsVals) == s); }
         CHECK(!g_bootVrs && gpuopt::g_vrsLiveStub.mode == 0);
-        { char vb[64]; uint32_t vc = 0; Change(kVrs, 1); Change(kVrs, 1); Change(kVrs, 1); Value(kVrs, vb, sizeof vb, vc); CHECK(strstr(vb, "3 2x2 chars sharp") != nullptr); }
+        { char vb[64]; uint32_t vc = 0; Change(kVrs, 1); Change(kVrs, 1); Change(kVrs, 1); Value(kVrs, vb, sizeof vb, vc); CHECK(strstr(vb, "3 2x2, moving sharp") != nullptr); }
         Change(kVrs, 0); CHECK(!g_bootVrs && g_vrsVals.mode == 0);  // A turns any strength Off
         g_vrsVals = vrsmenu::Values{}; g_vrsVals.mode = 3; g_vrsVals.layouts = 5; g_pages.page = savedPage; Change(kVrsPageRow, 0); CHECK(g_vrsAdvanced);  // saved Custom values open with their rows showing
         g_vrsAdvanced = false;
@@ -705,7 +722,17 @@ int main() {
     }
     CHECK(has(pSCpu, kW3) && has(pSCpu, kXIK) && !has(pSCpu, kLat) && !has(pSCpu, kEpPre));
     CHECK(has(pSettings, kEpPre) && !has(pSGpu, kGpu) && /* kGpu is hidden while gpuopt is Off (stub) */ !has(pSGpu, kEpPre) && !has(pSGpu, kEp9) && has(pSGpu, kXVSMA) && has(pSGpu, kEp0));
-    CHECK(has(pSGame, kLat) && has(pSGame, kVrr) && !has(pSGame, kW3));
+    CHECK(has(pSGame, kLat) && has(pSGame, kFrameWarp) && has(pSGame, kVrr) && !has(pSGame, kW3));
+    {  // v1.9.20: FrameWarp live toggle on Settings > Game, OFF by default, auto-supports FSR FG
+        CHECK(fwarp::Mode() == 0 && FindItem("FrameWarp") == kFrameWarp);
+        Change(kFrameWarp, 0);
+        int v = -1;
+        CHECK(fwarp::Mode() == 1 && RemoteValue(kFrameWarp, v) && v == 1);
+        const int fw = cfgIndex("FrameWarp");
+        CHECK(fw >= 0 && kConfigSettings[fw].legacy == kFrameWarp && g_configValues.values[(size_t)fw].text == "1");
+        Change(kFrameWarp, 0);
+        CHECK(fwarp::Mode() == 0 && g_configValues.values[(size_t)fw].text == "0");
+    }
     {  // GH #159: HitStopFix live row right after VRR on Settings > Game; writes vrr_hsOn; remote + catalog paths agree
         volatile uint32_t vrrOn = 1, hsOn = 0;
         auto* savedVrr = g_host.vrrEnable; auto* savedHs = g_host.hitStopOn;
@@ -736,9 +763,14 @@ int main() {
             if (!strcmp(kConfigSettings[i].section, "General") && !strcmp(kConfigSettings[i].key, "AiStepReal")) ai = i;
             if (!strcmp(kConfigSettings[i].section, "General") && !strcmp(kConfigSettings[i].key, "FullRate120")) fr = i;
         }
-        CHECK(ai >= 0 && fr >= 0 && !strcmp(kConfigSettings[ai].label, "Boss Ki fix") && !strcmp(kConfigSettings[fr].label, "Full 120 fps"));
+        CHECK(ai >= 0 && fr >= 0 && !strcmp(kConfigSettings[ai].label, "Boss Ki + enemy attack fix (120 fps cap)") && !strcmp(kConfigSettings[fr].label, "Full 120 fps"));
         CHECK(has(pSGame, kSettingRow + ai) && !has(pSCpu, kSettingRow + ai) && !has(pSGpu, kSettingRow + ai) && !has(pFrameGen, kSettingRow + ai));
         CHECK(has(pSGame, kSettingRow + fr) && !has(pSCpu, kSettingRow + fr) && !has(pSGpu, kSettingRow + fr) && !has(pFrameGen, kSettingRow + fr));
+        int ap = -1;  // #196781: AiApproachReal A/B row sits with AiStepReal on Settings > Game, default 1
+        for (int i = 0; i < kConfigN; ++i)
+            if (!strcmp(kConfigSettings[i].section, "General") && !strcmp(kConfigSettings[i].key, "AiApproachReal")) ap = i;
+        CHECK(ap == ai + 1 && !strcmp(kConfigSettings[ap].label, "Enemy approach-speed fix (120 cap)") && !strcmp(kConfigSettings[ap].initial, "1"));
+        CHECK(has(pSGame, kSettingRow + ap) && !has(pSCpu, kSettingRow + ap) && !has(pSGpu, kSettingRow + ap) && !has(pFrameGen, kSettingRow + ap));
         CHECK(has(pSGame, kBossKiDrainRow) && has(pSGame, kHoldKiBreakRow) && has(pSGame, kPlayerLogRow));
         CHECK(!has(pSCpu, kBossKiDrainRow) && !has(pSGpu, kBossKiDrainRow) && !has(pFrameGen, kBossKiDrainRow));
         CHECK(!has(pSCpu, kHoldKiBreakRow) && !has(pSGpu, kHoldKiBreakRow) && !has(pOvFrameMeter, kBossKiDrainRow));
@@ -774,6 +806,15 @@ int main() {
         CHECK(!strcmp(vb, "Restart needed: Handheld max fps") && vc == cYellow && !strstr(vb, "(restart needed)"));
         CHECK(drawnValue("Restart needed: Handheld max fps", xRestart));  // drawn whole, not clipped with ".."
         CHECK(xRestart > 0 && xPlain > 0 && xRestart < xPlain);           // long value moved left of the normal value column
+        for (const char* pname : {"Handheld Balanced", "Handheld Performance", "Handheld 60 (max fps)"}) {
+            extraperf::g_testPresetName = pname; extraperf::g_testRestart = false;
+            float xp = -1, xr = -1;
+            CHECK(drawnValue(pname, xp));
+            extraperf::g_testRestart = true;
+            std::string wantR = std::string("Restart needed: ") + pname;
+            CHECK(drawnValue(wantR.c_str(), xr));
+            CHECK(xr > 0 && xp > 0 && xr < xp);
+        }
         extraperf::g_testPresetName = "OFF"; extraperf::g_testRestart = false; extraperf::g_testAny = false;
     }
     Move(-1);

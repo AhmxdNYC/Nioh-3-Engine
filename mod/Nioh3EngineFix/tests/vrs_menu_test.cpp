@@ -15,7 +15,7 @@ int main() {
     };
     vrsmenu::Save(true,write);
     assert(ini.size()==2);  // #121288 On = whole-frame 2x2 + glitter guard mask 6
-    assert(ini[L"VrsCeiling"]==L"1" && ini[L"VrsWideExclude"]==L"6");
+    assert(ini[L"VrsCeiling"]==L"1" && ini[L"VrsWideExclude"]==L"70");  // #151155 characters sharp
     vrsmenu::Save(false,write);
     assert(ini[L"VrsCeiling"]==L"0");
     ini.clear(); vrsmenu::Save(false,write);
@@ -131,19 +131,38 @@ int main() {
     // #150941 the strength row: Off + 1-6, each reads back, stepping stops at the ends, A wraps, Custom lands on 4.
     {
         for (int st = 0; st <= kStrengthTop; ++st) assert(StrengthOf(StrengthValues(st)) == st);
-        assert(StrengthValues(4).mode == 1 && StrengthValues(4).wide == 6);   // the shipped World shading
-        assert(StrengthValues(5).mode == 1 && StrengthValues(5).wide == 0);   // the Handheld preset (every draw)
-        assert(StrengthValues(6).mode == 2 && StrengthValues(1).mode == 3 && StrengthValues(2).mode == 3);
+        assert(StrengthValues(4).mode == 1 && StrengthValues(4).wide == kWideSharpChars && kWideSharpChars == 70);   // World shading, characters sharp (#151155)
+        for (int st = 3; st <= kStrengthTop; ++st) assert((StrengthValues(st).wide & kWideSharpChars) == kWideSharpChars);
+        assert(StrengthValues(5).mode == 2 && StrengthValues(5).wide == kWideKeepCharacters);
+        assert(StrengthValues(6).mode == 2 && StrengthValues(6).wide == 70 && StrengthValues(1).mode == 3 && StrengthValues(2).mode == 3);
+        assert(StrengthName(5, false) == std::string("5 (=3, no 4x4 here)") && StrengthName(6, false) == std::string("6 (=4, no 4x4 here)"));
+        { Values old; old.mode = 1; old.wide = 0; assert(StrengthOf(old) == -1); }
         Values v;
         for (int st = 1; st <= kStrengthTop; ++st) assert(Step(v, kRowStrength, 1) && StrengthOf(v) == st);
         assert(!Step(v, kRowStrength, 1) && StrengthOf(v) == 6);
         assert(Step(v, kRowStrength, 0) && StrengthOf(v) == 0);
         assert(!Step(v, kRowStrength, -1) && StrengthOf(v) == 0);
         Values c; c.mode = 1; c.wide = 128; assert(StrengthOf(c) == -1 && Step(c, kRowStrength, 1) && StrengthOf(c) == 4);
+        { Values six; six.mode = 1; six.wide = 6; assert(StrengthOf(six) == -1); }
         assert(RowEffect(kRowStrength, v, 1, true) == kLive && RowEffect(kRowStrength, v, 1, false) == kNextLaunch && RowEffect(kRowStrength, v, 0, false) == kNextLaunch);
         assert(std::string(StrengthName(6, false)) != std::string(StrengthName(6, true)) && std::string(StrengthName(-1, true)) == "Custom");
         std::map<std::wstring,std::wstring> s5; SaveValues(StrengthValues(5), [&](const wchar_t*, const wchar_t* k, const wchar_t* val) { s5[k] = val; });
-        assert(s5[L"VrsCeiling"] == L"1" && s5[L"VrsWideExclude"] == L"0");
+        assert(s5[L"VrsCeiling"] == L"2" && s5[L"VrsWideExclude"] == L"103");
+    }
+    {   // #190505 default strength 2 = Selective high; flip only discrete, VRS-off, no Handheld preset
+        assert(kDefaultStrength == 2 && StrengthOf(StrengthValues(kDefaultStrength)) == 2);
+        const Values d = StrengthValues(kDefaultStrength);
+        assert(d.mode == 3 && d.layouts == 7 && d.rate == 0 && !d.skip && !d.keep);
+        assert(DefaultStrengthFlip(0, 0, false, 0));
+        assert(!DefaultStrengthFlip(0, 0, false, 1));    // UMA keeps the handheld default
+        assert(!DefaultStrengthFlip(0, 0, false, -1));   // unknown GPU class
+        assert(!DefaultStrengthFlip(1, 6, false, 0));    // World shading already on
+        assert(!DefaultStrengthFlip(3, 0, false, 0));    // Selective already set
+        assert(!DefaultStrengthFlip(0, 6, false, 0));    // custom mask left alone
+        assert(!DefaultStrengthFlip(0, 0, true, 0));     // Handheld preset brings its own
+        std::map<std::wstring, std::wstring> m;
+        SaveValues(d, [&](const wchar_t*, const wchar_t* k, const wchar_t* v) { m[k] = v; });
+        assert(m[L"VrsCeiling"] == L"3" && m[L"VrsSkipSkinned"] == L"0" && m[L"VrsKeepCharacters"] == L"0" && m[L"VrsLayouts"] == L"7" && m[L"VrsRate"] == L"0");
     }
     assert(std::string(ModeName(0)) == "Off" && std::string(ModeName(3)) == "Selective" && std::string(RateName(2)) == "2x1" && std::string(LayoutsName(7)) == "All" && std::string(LayoutsName(0)) == "None");
     puts("VRS menu: capability failures, Tier1/2, exact two-key ON preset (2x2 + glitter guard), ON->OFF and fresh OFF, value range, stepping, persist, row effect PASS");

@@ -7,7 +7,8 @@
 #include <cstring>
 #include <cstdint>
 #undef CINTERFACE
-namespace devremoved { void DescribeDevice(void* dev, char* out, size_t cap); const char* ReasonName(long hr); }
+namespace devremoved { void DescribeDevice(void* dev, char* out, size_t cap); const char* ReasonName(long hr); int Mode();
+                       const char* ModeName(int mode); const char* OpName(int op); }
 static HRESULT g_hr = 0;
 static HRESULT STDMETHODCALLTYPE FakeReason(ID3D12Device*) { return g_hr; }
 int main() {
@@ -20,6 +21,13 @@ int main() {
     g_hr = (HRESULT)0x887A0005;
     devremoved::DescribeDevice(&fake, o, sizeof o);
     check("removed", strstr(o, "887A0005") && strstr(o, "DXGI_ERROR_DEVICE_REMOVED"), o);
+    // #192866: without devremoved::Start (= Dred 0 / Wine) a removed device says DRED is off, and never touches DRED
+    check("dred off note", devremoved::Mode() == 0 && strstr(o, "DRED off") != nullptr, o);
+    check("mode names", !strcmp(devremoved::ModeName(0), "off") && !strcmp(devremoved::ModeName(1), "page-fault data") &&
+          strstr(devremoved::ModeName(2), "breadcrumbs") != nullptr, "mode names\n");
+    check("op names", !strcmp(devremoved::OpName(3), "DrawInstanced") && !strcmp(devremoved::OpName(6), "Dispatch") &&
+          !strcmp(devremoved::OpName(15), "ResourceBarrier") && !strcmp(devremoved::OpName(17), "Present") &&
+          !strcmp(devremoved::OpName(-1), "?") && !strcmp(devremoved::OpName(9999), "?"), "op names\n");
     g_hr = (HRESULT)0x887A002B;
     devremoved::DescribeDevice(&fake, o, sizeof o);
     check("access denied", strstr(o, "887A002B") && strstr(o, "ACCESS_DENIED"), o);

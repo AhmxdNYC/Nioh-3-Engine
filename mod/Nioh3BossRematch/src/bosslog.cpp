@@ -28,6 +28,7 @@
 #include <cmath>
 #include <algorithm>
 #include <new>
+#include "../../controller_features.h"  // human 2026-12-13 [General] ControllerFeatures
 
 namespace addon {
 namespace fight {
@@ -1085,7 +1086,7 @@ WORD PadButtons(BYTE* lt, BYTE* rt) {
         tried = true;
         static const wchar_t* const kXi[] = {L"xinput1_4.dll", L"xinput1_3.dll", L"xinput9_1_0.dll"};
         for (const wchar_t* dll : kXi)
-            if (HMODULE m = GetModuleHandleW(dll)) { xget = (XGet)GetProcAddress(m, "XInputGetState"); if (xget) break; }
+            if (HMODULE m = GetModuleHandleW(dll)) { if (ControllerFeaturesOn()) xget = (XGet)GetProcAddress(m, "XInputGetState"); if (xget) break; }
     }
     if (lt) *lt = 0;
     if (rt) *rt = 0;
@@ -1160,7 +1161,7 @@ void HkTenshinInput(uint64_t a, uint64_t, uint64_t, uint64_t, const uint64_t*) {
             tried = true;
             static const wchar_t* const kXi[] = {L"xinput1_4.dll", L"xinput1_3.dll", L"xinput9_1_0.dll"};
             for (const wchar_t* dll : kXi) {
-                if (HMODULE m = GetModuleHandleW(dll)) { xget = (XGet)GetProcAddress(m, "XInputGetState"); if (xget) break; }
+                if (HMODULE m = GetModuleHandleW(dll)) { if (ControllerFeaturesOn()) xget = (XGet)GetProcAddress(m, "XInputGetState"); if (xget) break; }
             }
         }
         if (xget) {
@@ -3620,6 +3621,7 @@ DWORD WINAPI HkFormBlockPad(DWORD user, void* st) {
     return r;
 }
 void** FbXInputSlot() {
+    if (!ControllerFeaturesOn()) return nullptr;
     uint8_t* base = (uint8_t*)g_img.base;
     __try {
         auto nt = (IMAGE_NT_HEADERS64*)(base + ((IMAGE_DOS_HEADER*)base)->e_lfanew);

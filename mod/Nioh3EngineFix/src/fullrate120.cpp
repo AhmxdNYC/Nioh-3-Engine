@@ -73,7 +73,7 @@ void Wrap(void* x, float step, void* chr) {
     if (o.act == cadence::Act::Pass) {
         g_call[I](x, step);
     } else if (o.act == cadence::Act::Run) {
-        aitimer120::CadenceStep(o.frames, (int)o.step);
+        aitimer120::CadenceStep(o.frames, (int)o.step, o.real);
         InterlockedIncrement(&g_runs);
         g_call[I](x, o.step);
     } else {

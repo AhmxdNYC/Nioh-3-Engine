@@ -11,6 +11,7 @@
 #include "aitimer120_thunk.h"
 #include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 #include "aistepreal_calc.h"
+#include "ailog_calc.h"
 
 extern "C" unsigned long _tls_index;  // this module's TLS index (CRT tlssup): its block = gs:[58h][_tls_index]
 
@@ -59,6 +60,12 @@ constexpr uint32_t kIntSite[3] = {0x27CCB7, 0x273317, 0x2757C2};
 const uint8_t kIntA[] = {0xF3, 0x45, 0x0F, 0x2C, 0xE4, 0xE8};             // cvttss2si r12d,xmm12 ; call (20E8F8)
 const uint8_t kIntB[] = {0xF3, 0x44, 0x0F, 0x2C, 0xE6, 0xE8};             // cvttss2si r12d,xmm6 ; call (B93F00)
 const uint8_t kIntC[] = {0xF3, 0x0F, 0x2C, 0xF1, 0x85, 0xC0, 0x7F, 0x18};  // cvttss2si esi,xmm1 ; test eax,eax ; jg +18h
+// GH #219 (aistepreal_calc.h RealRate): the approach-rate divide in 2732B8. 273EB9: test r12d,r12d ; jle +8 ; then the
+// 8 bytes at 273EBE (mov eax,ecx ; cdq ; idiv r12d ; mov ecx,eax) become call Rate ; nop3 (jle lands on 273EC6, kept).
+constexpr uint32_t kRateCheck = 0x273EB9;
+constexpr uint32_t kPlayerTabPtr = 0x4745348;  // AiLog: player 0 = [[4745348] + 0xCD * 0x18] (tour.cpp Player); pos +110h  // the patched 8 bytes start 5 bytes in (+273EBE)
+const uint8_t kRateBytes[] = {0x45, 0x85, 0xE4, 0x7E, 0x08, 0x8B, 0xC1, 0x99, 0x41, 0xF7, 0xFC, 0x8B, 0xC8,
+                              0x3B, 0x8F, 0x94, 0x01, 0x00, 0x00};  // .. ; cmp ecx,[rdi+194h]
 
 void (*g_log)(const char*, ...) = nullptr;
 uint8_t* g_page = nullptr;
@@ -70,13 +77,22 @@ StepFn g_origStep = nullptr;
 struct AiSlots {
     uint64_t interval;  // 0 = not inside an AI step, 1 = full-rate step, 2 = half-rate step
     uint64_t stepInt;   // AiStepReal: bit 32 = set, low dword = whole 1/60 s units of this step
+    uint64_t stepReal;  // AiStepReal (GH #219): bit 32 = set, low dword = float bits of this step's real 1/60 s units
 };
-thread_local AiSlots t_ai = {0, 0};
+thread_local AiSlots t_ai = {0, 0, 0};
 aistepreal::Ent g_tab[aistepreal::kTab];
 volatile long g_realSteps = 0;  // AI steps whose whole units differ from the game's truncation
+bool g_rateOn = false;          // GH #219 Rate site installed (the step-real slot is read by the approach-rate divide)
+uint64_t RealBits(float s) {
+    uint32_t u;
+    memcpy(&u, &s, 4);
+    return (1ull << 32) | u;
+}
 RUNTIME_FUNCTION g_realFn{};    // unwind entry of the Real thunk
 bool g_realOn = false;          // AiStepReal installed (the step-int slot is read by the three truncation sites)
 
+bool g_aiLog = false;  // AiLog installed (ailog_calc.h)
+void AiLogObserve(void* chr, float stock, float real, int n);
 // Replaces 27EC38 behind the Gated / Every thunks (they set the interval slot, then jump here with rcx = character).
 float AiStepReal(void* chr) {
     const float stock = g_origStep(chr);
@@ -85,8 +101,199 @@ float AiStepReal(void* chr) {
     const float s = aistepreal::RealStep(stock, perFrame, interval);
     const int n = aistepreal::Whole(g_tab, chr, s, GetTickCount());
     t_ai.stepInt = (1ull << 32) | (uint32_t)n;
+    t_ai.stepReal = RealBits(s);
     if (n != (int)stock) InterlockedIncrement(&g_realSteps);
+    if (g_aiLog) AiLogObserve(chr, stock, s, n);
     return s;
+}
+
+// ---- AiLog (ailog_calc.h, GH #256): read-only per-character AI decision log -------------------------------------------
+uintptr_t g_base = 0;
+StartInfo g_info;
+SRWLOCK g_aiLogLock = SRWLOCK_INIT;
+constexpr unsigned kLogSlots = 64;
+ailog::Slot g_logTab[kLogSlots];
+ailog::Budget g_logBudget;
+ailog::Cap g_logCap;
+volatile long g_logLines = 0;
+volatile long g_logCapped = 0;  // #189073: session cap reached, the observer returns at once
+
+// #189073: the AI thread only appends finished lines here; LogWriter (its own thread) hands them to g_log every
+// kFlushMs, so the log's fputs + fflush never run on the AI thread. Lines that do not fit count as dropped.
+SRWLOCK g_qLock = SRWLOCK_INIT;
+constexpr size_t kQBytes = 64 * 1024;
+char g_q[kQBytes];
+size_t g_qLen = 0;
+uint32_t g_qDropped = 0;
+bool Enqueue(const char* line, size_t n) {  // n excludes the terminating 0; stored with it as the separator
+    AcquireSRWLockExclusive(&g_qLock);
+    const bool ok = g_qLen + n + 1 <= kQBytes;
+    if (ok) {
+        memcpy(g_q + g_qLen, line, n);
+        g_q[g_qLen + n] = 0;
+        g_qLen += n + 1;
+    } else {
+        ++g_qDropped;
+    }
+    ReleaseSRWLockExclusive(&g_qLock);
+    return ok;
+}
+DWORD WINAPI LogWriter(LPVOID) {
+    static char local[kQBytes];
+    for (;;) {
+        Sleep(ailog::kFlushMs);
+        AcquireSRWLockExclusive(&g_qLock);
+        const size_t len = g_qLen;
+        const uint32_t dropped = g_qDropped;
+        memcpy(local, g_q, len);
+        g_qLen = 0;
+        g_qDropped = 0;
+        ReleaseSRWLockExclusive(&g_qLock);
+        for (size_t i = 0; i < len;) {
+            const size_t n = strlen(local + i);
+            g_log("%s", local + i);
+            i += n + 1;
+        }
+        if (dropped) g_log("AILOG: %u lines dropped (writer queue full)", dropped);
+    }
+}
+
+template <class T>
+bool Rd(uintptr_t a, T& v) {
+    if (a < 0x10000) return false;
+    __try {
+        v = *(const volatile T*)a;
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+bool ReadPos(uintptr_t obj, float p[3]) { return Rd(obj + 0x110, p[0]) && Rd(obj + 0x114, p[1]) && Rd(obj + 0x118, p[2]); }
+uintptr_t PlayerChr() {
+    uintptr_t t = 0, p = 0;
+    return Rd(g_base + Grva(kPlayerTabPtr), t) && Rd(t + 0xCD * 0x18, p) ? p : 0;
+}
+ailog::Snap ReadSnap(uintptr_t chr, uintptr_t player) {
+    ailog::Snap s;
+    uintptr_t ai = 0, ctrl = 0, C = 0, cur = 0;
+    if (!Rd(chr + 0x3B0, ai) || !Rd(ai + 8, ctrl) || !Rd(ai + 0x50, C)) return s;
+    uint32_t act = 0;
+    if (Rd(ctrl + 0xE8, cur) && Rd(cur, act)) s.act = act;
+    int req = -1;
+    if (Rd(ctrl + 0x2E4, req) && req >= 0 && req <= 0xFFFF) s.req = req;
+    short plan = -1;
+    if (Rd(C + 0x1426, plan)) s.plan = plan;
+    Rd(C + 0xFFC, s.cls);
+    Rd(C + 0xF9C, s.atk);
+    {  // GH #244: the countdown's holds (ailog_calc.h Snap), raw reads of the fields 2757A8 tests
+        uint8_t b25f = 0, b3b5 = 0;
+        if (Rd(C + 0x1AA4, s.mode) && Rd(C + 0x130, s.eq) && Rd(C + 0x134, s.roll) && Rd(C + 0x13C, s.range) &&
+            Rd(C + 0x14C, s.fire) && Rd(C + 0x25F, b25f) && Rd(C + 0x3B5, b3b5) &&
+            Rd(C + (s.mode == 1 ? 0x140 : s.mode == 2 ? 0x144 : 0x148), s.mul)) {
+            s.f25f = b25f;
+            s.f3b5 = b3b5;
+            s.tm = true;
+            // GH #244 (#193496): condition 0x1A / 0x1B cache (ailog_calc.h Snap); all-or-nothing like the fields above
+            uint8_t c1a = 0, c1b = 0, v1a = 0, v1b = 0, p1a = 0, p1b = 0;
+            if (Rd(C + 0x3AE + 0x1A, c1a) && Rd(C + 0x3AE + 0x1B, c1b) && Rd(C + 0x504 + 0x1A, v1a) && Rd(C + 0x504 + 0x1B, v1b) &&
+                Rd(C + 0x258 + 0x1A, p1a) && Rd(C + 0x258 + 0x1B, p1b)) {
+                s.c1a = c1a; s.c1b = c1b; s.v1a = v1a; s.v1b = v1b; s.p1a = p1a; s.p1b = p1b;
+                s.cOk = true;
+            }
+            // #196781 (ailog_calc.h Snap): 274C04's cached values 4 / 5 / 6, the approach-rate base and the class offsets
+            if (Rd(C + 0x65C + 4 * 4, s.d4) && Rd(C + 0x65C + 5 * 4, s.d5) && Rd(C + 0x65C + 6 * 4, s.d6) &&
+                Rd(C + 0x1000, s.pd6) && Rd(C + 0x1A0, s.off0) && Rd(C + 0x1A4, s.off1) && Rd(C + 0x1A8, s.off2))
+                s.spOk = true;
+        }
+    }
+    float a[3], b[3];
+    if (player && ReadPos(chr, a) && ReadPos(player, b)) s.dist = ailog::Dist(a, b);
+    s.ok = true;
+    return s;
+}
+// Called on the AI thread for every AI step with the step values; cheap when the character was sampled < 100 ms ago.
+void AiLogObserve(void* chr, float stock, float real, int n) {
+    if (g_logCapped) return;
+    const uint32_t ms = GetTickCount();
+    if (!TryAcquireSRWLockExclusive(&g_aiLogLock)) return;  // another AI thread is logging: skip this sample
+    ailog::Slot* sl = nullptr;
+    ailog::Slot* freeSl = nullptr;
+    for (unsigned i = 0; i < kLogSlots && !sl; ++i) {
+        ailog::Slot& e = g_logTab[i];
+        if (e.key == chr) sl = &e;
+        else if (!freeSl && (!e.key || ms - e.used > 10000)) freeSl = &e;
+    }
+    if (!sl && freeSl) {
+        *freeSl = ailog::Slot{};
+        freeSl->key = chr;
+        sl = freeSl;
+    }
+    if (sl) sl->steps.Add(stock);
+    if (sl && (!sl->seen || ms - sl->lastRead >= ailog::kSampleMs)) {
+        sl->lastRead = ms;
+        const uintptr_t player = PlayerChr();
+        if ((uintptr_t)chr != player) {
+            const ailog::Snap now = ReadSnap((uintptr_t)chr, player);
+            static volatile long s_first = 0;  // one proof line that the observer runs and what it reads
+            if (now.ok && InterlockedExchange(&s_first, 1) == 0) {
+                char first[200];
+                const int m = snprintf(first, sizeof first,
+                                       "AILOG: first AI step observed - chr %p act 0x%X cls 0x%X player %p dist %.1f m (lines need <= %.0f m)",
+                                       chr, now.act, now.cls, (void*)player, (double)now.dist, (double)ailog::kNearDist);
+                if (m > 0) Enqueue(first, (size_t)m < sizeof first ? (size_t)m : sizeof first - 1);
+            }
+            if (sl->seen && now.ok && ailog::IsFlip(sl->prev, now)) ++sl->flips;
+            const int why = ailog::Want(*sl, now, ms);
+            if (why && g_logBudget.Take(ms)) {
+                ailog::Step st;
+                st.stock = stock;
+                st.real = real;
+                st.n = n;
+                st.frames = (int)t_ai.interval;
+                sl->steps.Fill(st);
+                sl->steps = ailog::StepStats{};
+                ailog::Rates r;
+                uintptr_t fo = 0;
+                int fps = 0;
+                if (Rd(g_base + Grva(kFpsGlobal), fo) && Rd(fo + 0x614, fps)) r.fps = fps;
+                if (g_info.tgTicks) r.tgTicks = *g_info.tgTicks;
+                if (g_info.tgRendered) r.tgRendered = *g_info.tgRendered;
+                if (g_info.tgCap) r.tgCap = *g_info.tgCap;
+                if (g_info.tgState) r.tgState = *g_info.tgState;
+                const float dd = sl->lastDist >= 0.0f && now.dist >= 0.0f ? now.dist - sl->lastDist : 0.0f;
+                char line[640];  // #196781: + the sp tail
+                int len = ailog::Format(line, sizeof line, why, (uintptr_t)chr, now, dd, st, r, g_logBudget.dropped, sl->flips);
+                if (len < 0) len = 0;
+                if ((size_t)len >= sizeof line) len = (int)sizeof line - 1;
+                g_logBudget.dropped = 0;
+                sl->flips = 0;
+                sl->lastLine = ms;
+                sl->lastDist = now.dist;
+                const int cap = g_logCap.Take((size_t)len + 16);  // + the log's time stamp and newline
+                if (cap && Enqueue(line, (size_t)len)) InterlockedIncrement(&g_logLines);
+                if (cap == 2) {
+                    char msg[160];
+                    const int m = snprintf(msg, sizeof msg, "AILOG capped - %llu MB of AI lines this session, no more until the game "
+                                                            "restarts (%ld lines)",
+                                           (unsigned long long)(ailog::kCapBytes >> 20), (long)g_logLines);
+                    Enqueue(msg, (size_t)(m > 0 ? m : 0));
+                    InterlockedExchange(&g_logCapped, 1);
+                }
+            }
+            if (now.ok) {
+                sl->prev = now;
+                sl->seen = true;
+            }
+        }
+    }
+    if (sl) sl->used = ms;
+    ReleaseSRWLockExclusive(&g_aiLogLock);
+}
+// AiLog without AiStepReal: the game's step unchanged, only observed.
+float AiStepLog(void* chr) {
+    const float stock = g_origStep(chr);
+    AiLogObserve(chr, stock, stock, (int)stock);
+    return stock;
 }
 
 uintptr_t CallTarget(uintptr_t site) {
@@ -222,15 +429,18 @@ DWORD WINAPI WatchReal(void*) {
 }  // namespace
 
 bool Installed() { return g_installed; }
-void CadenceStep(int frames, int whole) {
+void CadenceStep(int frames, int whole, float real) {
     if (!g_installed) return;
     t_ai.interval = frames >= 2 ? 2 : 1;
     if (g_realOn) t_ai.stepInt = (1ull << 32) | (uint32_t)(whole < 0 ? 0 : whole);
+    if (g_rateOn) t_ai.stepReal = RealBits(real);
 }
 long Halved() { return g_page ? *(volatile long*)(g_page + aitimer120_thunk::kCount) : 0; }
 
 void Start(const StartInfo& info) {
     g_log = info.log;
+    g_info = info;
+    g_info.iniPath = nullptr;  // not kept (the caller's string)
     if (!g_log || !info.base || !info.iniPath || g_installed) return;
     const int want = (int)GetPrivateProfileIntW(L"General", L"AiTimer120", 1, info.iniPath);
     if (want == 0) {
@@ -270,8 +480,8 @@ void Start(const StartInfo& info) {
     }
     AiSlots* const mine = &t_ai;  // this thread's copy: its offset in the block is the same in every thread
     const uintptr_t* const tlsArr = (const uintptr_t*)__readgsqword(0x58);
-    const aitimer120_thunk::Slots slots =
-        aitimer120_thunk::ThreadSlots(_tls_index, tlsArr ? tlsArr[_tls_index] : 0, &mine->interval, &mine->stepInt);
+    const aitimer120_thunk::Slots slots = aitimer120_thunk::ThreadSlots(_tls_index, tlsArr ? tlsArr[_tls_index] : 0,
+                                                                        &mine->interval, &mine->stepInt, &mine->stepReal);
     if (!slots.ok) {
         g_log("AITIMER120: not installed (module thread-local block not found)");
         return;
@@ -294,7 +504,11 @@ void Start(const StartInfo& info) {
             PSkip_Off("EngineFix", "AISTEPREAL", "AiStepReal");  // #163749
             real = 0;
         }
-    const auto L = aitimer120_thunk::Build(g_page, b + Grva(kModeGlobal), b + Grva(kFpsGlobal), getFps, step, slots, real != 0);
+    // AiLog ([Report] AiLog, default 1, GH #256): read-only AI decision log; without AiStepReal it observes the stock step
+    const bool wantLog = GetPrivateProfileIntW(L"Report", L"AiLog", 1, info.iniPath) != 0;
+    g_base = b;
+    const auto L = aitimer120_thunk::Build(g_page, b + Grva(kModeGlobal), b + Grva(kFpsGlobal), getFps, step, slots,
+                                           real != 0 || wantLog);
     if (!L.ok) {
         g_log("AITIMER120: not installed (thunk build failed)");
         return;
@@ -324,13 +538,16 @@ void Start(const StartInfo& info) {
     // A step already in flight on another thread has an empty slot and keeps the game's truncation for that one step.
     // The Gated / Every thunks reach AiStepReal through the Real thunk, which keeps r9 (live in the game's AI step across
     // the getter call) intact around the C++ call; Real's unwind data must be registered first.
-    if (real && L.intA) {
+    bool realFnOk = false;
+    if ((real || wantLog) && L.intA && L.real) {
         g_realFn = {(DWORD)L.real, (DWORD)L.realEnd, (DWORD)L.realUnwind};
-        if (!RtlAddFunctionTable(&g_realFn, 1, (DWORD64)g_page)) {
+        realFnOk = RtlAddFunctionTable(&g_realFn, 1, (DWORD64)g_page) != FALSE;
+        if (!realFnOk && real) {
             g_log("AISTEPREAL: not installed (step thunk unwind registration failed)");
             real = 0;
         }
     }
+    g_aiLog = wantLog && realFnOk;
     if (real && L.intA) {
         g_origStep = (StepFn)step;
         const uintptr_t fn = (uintptr_t)&AiStepReal;
@@ -356,16 +573,65 @@ void Start(const StartInfo& info) {
             else
                 g_log("AISTEPREAL: site +%X write failed - that truncation stays stock", kIntSite[i]);
         }
+        // GH #219: the approach-rate divide uses the step's real length (needs IntB: its n is the jle test there)
+        const uintptr_t rateAt = Grva(kRateCheck) ? b + Grva(kRateCheck) : 0;
+        // #196781: [General] AiApproachReal (default 1) = A/B switch for this site only (aistepreal::RateGate)
+        const int approachIni = (int)GetPrivateProfileIntW(L"General", L"AiApproachReal", 1, info.iniPath);
+        const int gate = aistepreal::RateGate(approachIni, sites,
+                                              L.rate && rateAt && memcmp((const void*)rateAt, kRateBytes, sizeof kRateBytes) == 0);
+        bool rateOk = gate == 0;
+        if (rateOk) {
+            const intptr_t d = (intptr_t)(g_page + L.rate) - (intptr_t)(rateAt + 5 + 5);
+            uint8_t nb[8] = {0xE8, 0, 0, 0, 0, 0x0F, 0x1F, 0x00};  // call Rate ; nop dword [rax]
+            const int32_t rel = (int32_t)d;
+            memcpy(nb + 1, &rel, 4);
+            uint8_t* site = (uint8_t*)(rateAt + 5);
+            rateOk = d >= INT32_MIN && d <= INT32_MAX && (PatchAtomic(site, nb, 8) || PatchSpin(site, nb, 8));
+        }
+        g_rateOn = rateOk;
+        if (rateOk) {
+            g_log("AISTEPREAL: approach rate +%X installed - [General] AiApproachReal = 1: divides by the step's real length (GH #219)",
+                  kRateCheck + 5);
+        } else if (gate == 1) {
+            g_log("AISTEPREAL: approach rate +%X skipped - [General] AiApproachReal = 0: its divide stays stock (A/B, GH #248); "
+                  "the 3 timer sites are unchanged", kRateCheck + 5);
+        } else {
+            g_log("AISTEPREAL: approach-rate site +%X not patched (bytes differ or write failed) - its divide stays stock",
+                  kRateCheck + 5);
+            PSkip_Off("EngineFix", "AISTEPREAL rate", "AiStepReal");
+        }
         if (HANDLE h = CreateThread(nullptr, 0, WatchReal, nullptr, 0, nullptr)) CloseHandle(h);
         g_realOn = sites > 0;
         g_log("AISTEPREAL: installed - [General] AiStepReal = 1, %d/3 AI step truncation sites (+27CCB7, +273317, +2757C2) "
               "use the step's real whole 1/60 s units with the fraction carried per character; 120-mode half-rate step = "
               "2 x [char+8E8h] (2 frames); integer AI timers (attack timer C+F9C, C+FA8..1018, C+18D0) run in real time at "
-              "any fps and frame pacing",
-              sites);
-    } else if (realIni == 0) {
-        g_log("AISTEPREAL: off - AI integer timers stock (count fps/2 per second at the 120 fps cap)");
+              "any fps and frame pacing; approach rate +273EBE %s",
+              sites, g_rateOn ? "divides by the step's real length (GH #219)" : "stock");
+    } else {
+        if (realIni == 0) g_log("AISTEPREAL: off - AI integer timers stock (count fps/2 per second at the 120 fps cap)");
+        if (g_aiLog) {  // log only: the step getter goes through AiStepLog (stock value, observed)
+            g_origStep = (StepFn)step;
+            const uintptr_t fn = (uintptr_t)&AiStepLog;
+            memcpy(g_page + aitimer120_thunk::kPReal, &fn, 8);
+            FlushInstructionCache(GetCurrentProcess(), g_page, aitimer120_thunk::kEnd);
+            InterlockedExchange64((volatile LONG64*)(g_page + aitimer120_thunk::kPStep), (LONG64)(uintptr_t)(g_page + L.real));
+        }
     }
+    if (g_aiLog) {
+        if (HANDLE h = CreateThread(nullptr, 0, LogWriter, nullptr, 0, nullptr)) CloseHandle(h);
+        else InterlockedExchange(&g_logCapped, 1);  // no writer thread: the observer stays a no-op
+    }
+    if (g_aiLog && g_logCapped)
+        g_log("AILOG: not started (writer thread failed)");
+    else if (g_aiLog)
+        g_log("AILOG: on - [Report] AiLog = 1 (GH #256): nearby enemies (<= %.0f m) log their AI action, request, plan, approach "
+              "class (C+FFC), attack timer, distance to the player, AI step and fps/TG ticks; per change + 1/s, <= %u lines/min, "
+              "<= %llu MB/session, steady<->leaving flips counted, written off the AI thread every %u ms, read only",
+              (double)ailog::kNearDist, ailog::kLinesPerMin, (unsigned long long)(ailog::kCapBytes >> 20), ailog::kFlushMs);
+    else if (wantLog)
+        g_log("AILOG: not installed (AI step thunk not available)");
+    else
+        g_log("AILOG: off ([Report] AiLog = 0)");
     g_log("AITIMER120: installed - [General] AiTimer120 = %d, %d/6 AI timer sites (act-set recast +27487D, +27463B, +27D057, "
           "+27D0A7, +27D0EE, +27D5FC) count the real time of each character's AI step (half-rate step at the 120 fps cap = "
           "2 frames), interval cleared at AI step exit +27EC26; 30/60 caps unchanged",

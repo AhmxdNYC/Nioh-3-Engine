@@ -96,6 +96,8 @@ void Start(const StartInfo& info);
 // Installs the hooks now (idempotent; call from a thread that may create a throw-away D3D12 device, e.g. the osd's
 // install thread once the engine renders). Returns true when the hooks are in place.
 bool InstallNow();
+// [Look] color filter (psoswap_look.inc): PSO-bind slots through psoswap::HotMap while on; remembered until the install.
+void SetLookBind(bool on);
 
 // Actual presenting device only; no dummy/default-adapter inference.
 void ObserveVrsDevice(ID3D12Device* device);

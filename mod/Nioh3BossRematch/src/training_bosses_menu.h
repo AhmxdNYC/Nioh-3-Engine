@@ -183,6 +183,7 @@ bool StanceTimerAct() {  // A: arm (closes the menu so you can get ready) / canc
 // ---- summon another boss (#14336 item 7: no slot picker) ----
 bool SummonAnother(int row) {  // true = queued (menu closes)
     if (row < 0 || (size_t)row >= g_rows.size() || !g_rows[(size_t)row].missionId) { snprintf(g_msg, sizeof g_msg, "No boss mission id for this row: cannot summon it."); return false; }
+    if (const char* dlc = DlcLockForRow(row)) { snprintf(g_msg, sizeof g_msg, "%s", dlc); return false; }
     const int s = FreeSlot();
     if (s < 0) { snprintf(g_msg, sizeof g_msg, "Every boss letter is taken (%d bosses): remove one first.", SlotCountUi()); return false; }
     using Fn = int (*)(int, uint32_t);
@@ -201,6 +202,7 @@ uint32_t RosterEntry(int i, char* name, int cap) {
     return f ? f(i, name, cap) : 0;
 }
 bool SummonRoster(int i) {  // true = queued (menu closes)
+    if (const char* dlc = DlcLockRoster(i)) { snprintf(g_msg, sizeof g_msg, "%s", dlc); return false; }
     char nm[64]; const uint32_t chr = RosterEntry(i, nm, sizeof nm);
     if (!chr) { snprintf(g_msg, sizeof g_msg, "No character id for this boss: cannot summon it."); return false; }
     const int s = FreeSlot();

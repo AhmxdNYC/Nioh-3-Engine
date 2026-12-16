@@ -14,6 +14,7 @@ namespace inputhist {
 // ---- settings (menu.cpp: ini + menu rows) ----
 inline volatile int g_on = 0;    // default OFF
 inline volatile int g_side = 0;  // 0 left (below the FPS overlay), 1 right
+inline volatile int g_cache = 1;  // #189943 [Perf] InputHistCache: replay last frame's panel quads while unchanged (osd.cpp)
 inline volatile int g_rows = 20; // visible history rows, kMinRows..kMaxRows (human: longer history, was 12 / max 24)
 constexpr int kMinRows = 4, kMaxRows = 32;
 

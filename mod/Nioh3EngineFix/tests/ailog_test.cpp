@@ -1,0 +1,81 @@
+// ailog_test.cpp - AiLog (GH #256, ailog_calc.h): which samples log, the line budget and the line text. No game.
+#undef NDEBUG
+#include <cassert>
+#include <cstring>
+#include "../src/ailog_calc.h"
+
+static ailog::Snap S(uint32_t act, int req, uint32_t cls, float dist) {
+    ailog::Snap s;
+    s.ok = true; s.act = act; s.req = req; s.plan = 3; s.cls = cls; s.atk = 40; s.dist = dist;
+    return s;
+}
+
+int main() {
+    using namespace ailog;
+    Slot sl;
+    Snap a = S(0x4E2C, -1, 0x7B21, 5.0f);
+    assert(Want(sl, a, 1000) == 1);                       // first sight, near
+    assert(Want(sl, S(0x4E2C, -1, 0x7B21, 31.0f), 1000) == 0);  // far: never
+    assert(Want(sl, S(0x4E2C, -1, 0x7B21, -1.0f), 1000) == 0);  // no player position
+    Snap bad = a; bad.ok = false;
+    assert(Want(sl, bad, 1000) == 0);
+    sl.seen = true; sl.prev = a; sl.lastLine = 1000;
+    assert(Want(sl, a, 1500) == 0);                       // same decision, < 1 s
+    assert(Want(sl, a, 2000) == 2);                       // heartbeat
+    assert(Want(sl, S(0x4E2D, -1, 0x7B21, 5.0f), 1100) == 1);  // action change
+    assert(Want(sl, S(0x4E2C, 7, 0x7B21, 5.0f), 1100) == 1);   // request change
+    assert(Want(sl, S(0x4E2C, -1, 0x732, 5.0f), 1100) == 1);   // approach class change (to closing-fast)
+    // #189073: steady <-> leaving with the same decision is a counted flip, not a line
+    assert(Want(sl, S(0x4E2C, -1, 0x798B, 5.0f), 1100) == 0);
+    assert(IsFlip(a, S(0x4E2C, -1, 0x798B, 5.0f)) && !IsFlip(a, S(0x4E2C, -1, 0x732, 5.0f)));
+    assert(!IsFlip(a, S(0x4E2D, -1, 0x798B, 5.0f)));       // action changed too: a real line
+    assert(Want(sl, S(0x4E2D, -1, 0x798B, 5.0f), 1100) == 1);
+    Cap cp;
+    assert(cp.Take(100, 250) == 1 && cp.Take(100, 250) == 1 && cp.Take(100, 250) == 2 && cp.Take(1, 250) == 0 && cp.capped);
+    Budget b;
+    for (uint32_t i = 0; i < kLinesPerMin; ++i) assert(b.Take(10));
+    assert(!b.Take(20) && !b.Take(30) && b.dropped == 2);
+    assert(b.Take(60010));                                // next window
+    char line[640];  // the size aitimer120.cpp uses (#196781)
+    Step st; st.stock = 1.0f; st.real = 1.846f; st.n = 2; st.frames = 2;
+    Rates r; r.fps = 65; r.tgTicks = 64; r.tgRendered = 65; r.tgCap = 0; r.tgState = 0;
+    Snap c = S(0x4E2C, -1, 0x798B, 6.5f);
+    assert(Format(line, sizeof line, 1, 0x1234567890ABull, c, -1.25f, st, r, 3) > 0);
+    assert(strstr(line, "AILOG chg chr 1234567890AB act 0x4E2C req none plan 3 cls 0x798B leaving atk 40 dist 6.5 dd -1.25"));
+    assert(strstr(line, "step 1.000 real 1.846 n 2 x2 |"));
+    StepStats ss;
+    ss.Add(1.0f); ss.Add(0.5f); ss.Add(1.0f); ss.Add(0.5f);
+    ss.Fill(st);
+    assert(st.count == 4 && st.min == 0.5f && st.max == 1.0f && st.mean == 0.75f);
+    char line2[512];
+    assert(Format(line2, sizeof line2, 1, 1, c, 0, st, r, 0) > 0);
+    assert(strstr(line2, "step 1.000 real 1.846 n 2 x2 (4 steps min 0.500 max 1.000 mean 0.750) |"));
+    assert(strstr(line, "fps 65 TG ticks 64/rendered 65 cap 0 st 0 (+3 lines dropped)"));
+    assert(Format(line, sizeof line, 2, 1, S(0xFFFFFFFF, 12, 0x732, 1.0f), 0, Step{}, r, 0) > 0);
+    assert(strstr(line, "AILOG beat") && strstr(line, "act none req 12") && strstr(line, "closing-fast"));
+    assert(!strstr(line, "dropped") && !strstr(line, "flips"));
+    assert(Format(line, sizeof line, 2, 1, c, 0.5f, Step{}, r, 0, 7) > 0);
+    assert(strstr(line, "dd +0.50 flips 7 | step"));
+    assert(!strstr(line, "| tmr"));                   // GH #244: no timer fields read = no tail
+    Snap t = c; t.tm = true; t.mode = 2; t.mul = 0; t.f25f = 1; t.f3b5 = 1; t.eq = 583; t.roll = 583; t.range = 0; t.fire = 600;
+    assert(Format(line, sizeof line, 2, 1, t, 0, Step{}, r, 3) > 0);
+    assert(strstr(line, "(+3 lines dropped) | tmr mode 2 mul 0 f25f 1 f3b5 1 eq 583 roll 583+0 fire 600"));
+    assert(!strstr(line, "c1a"));                     // cache bytes not read = no condition fields
+    t.cOk = true; t.c1a = 1; t.c1b = 0; t.v1a = 1; t.v1b = 0; t.p1a = 1; t.p1b = 0;
+    assert(Format(line, sizeof line, 2, 1, t, 0, Step{}, r, 3) > 0);
+    assert(strstr(line, "fire 600 c1a 1 c1b 0 v 1/0 prev 1/0"));
+    assert(!strstr(line, " sp "));                    // #196781: distance values not read = no sp fields
+    t.spOk = true; t.d4 = 1250; t.d5 = 950; t.d6 = 1250; t.pd6 = 1262; t.off0 = 300; t.off1 = 150; t.off2 = -200;
+    assert(Format(line, sizeof line, 2, 1, t, 0, Step{}, r, 3) > 0);
+    assert(strstr(line, "prev 1/0 sp d4 1250 d5 950 d6 1250 pd6 1262 off 300/150/-200"));
+    t.c1a = t.c1b = t.v1a = t.v1b = t.p1a = t.p1b = 255;  // worst case bytes
+    t.d4 = t.d5 = t.d6 = t.pd6 = t.off0 = t.off1 = t.off2 = -2000000000;
+    t.atk = 2000000000; t.eq = -2000000000; t.roll = -2000000000; t.range = -2000000000; t.fire = -2000000000; t.dist = 123456.0f;
+    {  // worst case: the return value (full length) proves nothing was cut (regression #193358)
+        const int n = Format(line, sizeof line, 1, ~0ull, t, -99999.0f, st, r, 4000000000u, 4000000000u);
+        assert(n > 0 && (size_t)n < sizeof line);
+    }
+    float p[3] = {0, 0, 0}, q[3] = {300, 400, 0};
+    assert(Dist(p, q) == 5.0f);
+    return 0;
+}

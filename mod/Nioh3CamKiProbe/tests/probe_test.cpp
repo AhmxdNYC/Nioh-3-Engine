@@ -72,6 +72,29 @@ int main(void) {
         if (CamRecLine(&r, 4000, line, 8) != 0) return 46;
         if (CamRecLine(&r, 4000, line, 40) != 39) return 47;
     }
+    {   /* GH #242: the offset ray and the part of the offset kept */
+        const float oeye[3] = {0.f, 100.f, 0.f}, od[3] = {20.f, -20.f, 0.f};
+        const float dl = sqrtf(800.f);
+        float end[4];
+        OffsetRayEnd(oeye, od, dl, 15.f, end);
+        if (fabsf(Dist3(oeye, end) - (dl + 15.f)) > 0.01f || end[3] != 1.f) return 15;
+        if (OffsetHitK(dl + 15.f, dl, 15.f) != 1.f) return 16;   /* hit exactly at the ray end: full offset */
+        if (OffsetHitK(10.f, dl, 15.f) != 0.f) return 17;        /* hit closer than the margin: no offset */
+        if (fabsf(OffsetHitK(15.f + dl * 0.5f, dl, 15.f) - 0.5f) > 1e-4f) return 18;
+        if (OffsetHitK(1e9f, dl, 15.f) != 0.f || OffsetHitK(5.f, 0.f, 15.f) != 0.f) return 19;
+        if (OffsetKStep(1.f, 0.25f) != 0.25f) return 20;          /* shortening is instant */
+        float k = 0.f;
+        k = OffsetKStep(k, 1.f);
+        if (fabsf(k - 0.2f) > 1e-4f) return 21;                   /* growing back is eased */
+        for (int i = 0; i < 40; ++i) k = OffsetKStep(k, 1.f);
+        if (k != 1.f) return 22;
+        /* TASK #194554 CamFloorMargin: missing = 15 (v1.9.13), clamped 0..100, margin 0 keeps the offset up to the hit */
+        if (OffsetMargin(0, 40.f) != 15.f || OffsetMargin(1, NAN) != 15.f) return 23;
+        if (OffsetMargin(1, -5.f) != 0.f || OffsetMargin(1, 500.f) != 100.f || OffsetMargin(1, 30.f) != 30.f) return 24;
+        OffsetRayEnd(oeye, od, dl, 0.f, end);
+        if (fabsf(Dist3(oeye, end) - dl) > 0.01f) return 25;
+        if (OffsetHitK(dl, dl, 0.f) != 1.f || OffsetHitK(dl * 0.5f + 100.f, dl, 100.f) != 0.5f) return 26;
+    }
     printf("probe_test ok\n");
     return 0;
 }

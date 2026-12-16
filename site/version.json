@@ -1,5 +1,5 @@
 {
-  "version": "1.8.98",
+  "version": "1.9.22",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "Two new CPU savers (MW and AW), on for everyone: less CPU use, biggest fps gains on 4-core CPUs and handhelds, plus three more waits only where the game can use 4 CPUs or fewer. Also: six-level World shading, camera rotate/tilt and lock-on strength, Dark Realm practice options, enemies attack again at the 120 fps cap (reports #206-#208), Yasha soul core crash fix (report #203)."
+  "notes": "Fixes a crash at Nioh3.exe+0x2ee8479 when turning FSR or DLSS Frame Generation on while overlays (Medal / Discord) delay swapchain rebuild (report #257 / #300): DeviceResetGuard retry now passes the real renderer pointer instead of engine to DisplaySettingsWatcher so swapchain recovery completes cleanly."
 }

@@ -25,7 +25,7 @@ static Ent g_tab[kTab];
 
 // One character, `passes` AI passes at a steady fps (step = 60/fps * ts). Returns {steps run, whole units summed, skips,
 // max consecutive skips, any run step below 1 after the first run}.
-struct Sim { int runs = 0, skips = 0, maxSkip = 0; double units = 0; bool fracStep = false; int frames2 = 0; };
+struct Sim { int runs = 0, skips = 0, maxSkip = 0; double units = 0; bool fracStep = false; int frames2 = 0; double real = 0; bool realOk = true; };
 static Sim Simulate(void* key, int fps, float ts, int passes, uint32_t now = 1000) {
     Sim r;
     int skipRun = 0;
@@ -37,6 +37,8 @@ static Sim Simulate(void* key, int fps, float ts, int passes, uint32_t now = 100
             r.units += o.step;
             if (o.step != std::floor(o.step)) r.fracStep = true;
             if (o.frames == 2) ++r.frames2;
+            r.real += o.real;  // GH #219: the run's real length = the passes it covers (1 the first time, then 2)
+            if (std::fabs(o.real - (float)o.frames * step) > 1e-4f) r.realOk = false;
             skipRun = 0;
         } else if (o.act == Act::Skip) {
             ++r.skips;
@@ -65,6 +67,7 @@ static void CadenceTests() {
     int k2, k3, k4;
     Sim b = Simulate(&k2, 90, 1.0f, 900);
     CHECK(std::fabs(b.units - 600.0) <= 1.0 && b.maxSkip == 1 && b.runs == 450);
+    CHECK(b.realOk && std::fabs(b.real - 600.0) <= 0.7);  // GH #219: run lengths 2 x 0.667 (first 1 x), sum = real time (last pass may be a skip)
     Sim c = Simulate(&k3, 100, 1.0f, 1000);
     CHECK(std::fabs(c.units - 600.0) <= 1.0 && !c.fracStep);
     Sim d = Simulate(&k4, 144, 1.0f, 1440);

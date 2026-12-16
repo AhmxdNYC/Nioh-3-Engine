@@ -48,6 +48,9 @@ void OpenReportFolder(const char* path);  // Explorer selects the snapshot, or o
 
 // #97638: "-- performance (last ~10 s) --" section (perfsnap::Text). crashPath = true on a crash: static data only.
 void SetPerfText(size_t (*fn)(char* out, size_t cap, bool crashPath));
+// #192866: "-- heartbeat --" section (heartbeat::Text). previous = false: this session's ring (static data, crash-safe);
+// true: the previous session's last lines (menu Report only).
+void SetHeartbeatText(size_t (*fn)(char* out, size_t cap, bool previous));
 
 // #171640: one or two report lines for a C++ throw (0xE06D7363): thrown type + bases, owning module, std::exception what().
 // er = EXCEPTION_RECORD*. False when er is not a C++ throw. Exposed for crashreport_report_test.
@@ -56,6 +59,11 @@ bool CxxExceptionText(const void* er, char* out, size_t cap);
 // GH #214: popup watcher test. hwnd = HWND. True (out = "title | first static text", UTF-8) only for a message box: a #32770
 // dialog with at least one Button and no child other than Static/Button. Folder/file pickers and other dialogs return false.
 bool PopupLine(void* hwnd, char* out, size_t cap);
+
+// GH #234: the upload of a popup report carries the access violation the game caught in its own code (module+offset, registers,
+// stack) when it is at most kPopupAvMaxAgeMs old at the time of the report. seq = AV captures stored (0 = none). Exposed for the test.
+constexpr unsigned long kPopupAvMaxAgeMs = 15000;
+bool PopupUsesGameAv(unsigned long nowTick, unsigned long avTick, long seq);
 
 // Feeds the last-log-lines ring (called from the mod's Log()).
 void NoteLog(const char* line);

@@ -64,6 +64,10 @@ void SetPerfJson(PerfJsonFn fn);
 size_t PerfJson(char* out, size_t cap, bool crashPath);  // 0 and "" when unset
 // Player opt-in ([Report] ShareData). SetShareData writes the ini, and on ON starts the sender; on OFF drops unsent records.
 bool ShareData();
+// A record WITH an exception was stored less than kFollowUpMs ago: a popup/abort report now is the same crash (one record), and
+// crashreport must not hand it the game-caught AV either (GH #234 review #192567: that bypassed this follow-up rule).
+constexpr unsigned long kFollowUpMs = 120000;
+bool ExceptionRecordedRecently();
 void SetShareData(bool on);
 // Shared report/crash identity. Creates [Report] InstallId once; no uploader thread.
 const char* EnsureInstallId(const wchar_t* iniPath);

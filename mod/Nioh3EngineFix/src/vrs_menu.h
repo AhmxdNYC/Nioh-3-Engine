@@ -41,16 +41,27 @@ inline const char* LevelName(int level) {
 // 4 = whole frame 2x2 + glitter guard (the shipped World shading), 5 = 2x2 on every draw (the Handheld preset),
 // 6 = 4x4 on every draw (the GPU's 2x2 when it has no 4x4: log 'fourByFour=0').
 constexpr int kStrengthTop = 6;
-constexpr int kWideKeepCharacters = 1 | 2 | 4 | 32 | 64;  // unknown, alpha blend, depth off, motion, skinned
+constexpr int kWideGuard = 2 | 4;  // the glitter guard: alpha blend + depth off stay 1x1 (lights, fog, effects, post, HUD)
+constexpr int kWideSharpChars = kWideGuard | 64;  // #151155 + skinned (characters): Main PC GPU busy 8.05 -> 8.10 ms, +0.6 %
+constexpr int kWideKeepCharacters = 1 | kWideSharpChars | 32;  // + unknown and motion draws
 inline Values StrengthValues(int s) {
     Values v;
     if (s == 1) v = LevelValues(kLevelMedium);
     else if (s == 2) v = LevelValues(kLevelHigh);
     else if (s == 3) { v.mode = 1; v.wide = kWideKeepCharacters; }
-    else if (s == 4) { v.mode = 1; v.wide = 6; }
-    else if (s == 5) { v.mode = 1; v.wide = 0; }
-    else if (s == 6) { v.mode = 2; v.wide = 0; }
+    else if (s == 4) { v.mode = 1; v.wide = kWideSharpChars; }
+    else if (s == 5) { v.mode = 2; v.wide = kWideKeepCharacters; }
+    else if (s == 6) { v.mode = 2; v.wide = kWideSharpChars; }
     return v;
+}
+// #190505 (human #190501 'try vrs level 2 as default on ... we can revert if not'): strength 2 (Selective high) is the
+// default World shading on discrete GPUs. The packaged ini keeps VRS off (0 / 0) and the one-time boot migration in
+// dllmain.cpp (marker [Perf] VrsL2DefaultV = 1) turns it on, so fresh installs and upgrades get it the same way and a
+// later manual Off sticks. Integrated / UMA GPUs keep their tested strength 4 (#150571, VrsHandheldDefaultV); a user on
+// the Handheld preset (its own World shading) or with any VRS already set is left alone; unknown GPU class waits a boot.
+constexpr int kDefaultStrength = 2;
+inline bool DefaultStrengthFlip(int ceiling, int wide, bool presetWantsWorldShading, int uma) {
+    return uma == 0 && ceiling == 0 && wide == 0 && !presetWantsWorldShading;
 }
 // Mode 0 is Off whatever else is held; -1 = Custom (no strength matches exactly).
 inline int StrengthOf(const Values& v) {
@@ -63,8 +74,9 @@ inline int StrengthOf(const Values& v) {
     return -1;
 }
 inline const char* StrengthName(int s, bool fourByFour) {
-    static const char* const k[kStrengthTop + 1] = {"Off", "1 Selective medium", "2 Selective high", "3 2x2 chars sharp", "4 2x2 world", "5 2x2 everything", "6 4x4 everything"};
-    if (s == 6 && !fourByFour) return "6 (=5, no 4x4 here)";
+    static const char* const k[kStrengthTop + 1] = {"Off", "1 Selective medium", "2 Selective high", "3 2x2, moving sharp", "4 2x2", "5 4x4, moving sharp", "6 4x4"};
+    if (s == 5 && !fourByFour) return "5 (=3, no 4x4 here)";
+    if (s == 6 && !fourByFour) return "6 (=4, no 4x4 here)";
     return s >= 0 && s <= kStrengthTop ? k[s] : "Custom";
 }
 inline int StepInt(int v, int dir, int top) {
@@ -150,7 +162,7 @@ template<class Write> void SaveValues(const Values& raw, Write write) {
 template<class Write> void Save(bool on, Write write) {
     // #121288: the On switch is the tested whole-frame 2x2 with the glitter guard (VrsCeiling 1 + VrsWideExclude 6:
     // see-through and depth-off draws stay 1x1). Mask before the enable key. Off only clears the enable key.
-    if (on) write(L"Perf", L"VrsWideExclude", L"6");
+    if (on) write(L"Perf", L"VrsWideExclude", L"70");  // #151155 = kWideSharpChars (characters sharp too)
     write(L"Perf", L"VrsCeiling", on ? L"1" : L"0");
 }
 }

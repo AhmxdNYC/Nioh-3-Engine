@@ -78,6 +78,81 @@ int main() {
         RemoveDirectoryW(d.c_str());
         printf("player log attach checks passed (#128257)\n");
     }
+    // GH #228: AILOG lines from the window before the mod menu opened, not the menu-time ones
+    {
+        CHECK(StampMs("[20:32:29.956] AILOG beat") == ((20 * 60LL + 32) * 60 + 29) * 1000 + 956);
+        CHECK(StampMs("20:32:29 x") == -1 && StampMs("[2a:32:29.956] x") == -1 && StampMs("[24:00:00.000] x") == -1);
+        CHECK(IsAiLine("[20:32:29.956] AILOG beat chr 1") && IsAiLine("[20:32:29.956] AILOG chg chr 1"));
+        CHECK(!IsAiLine("[20:32:29.956] AILOG: on - x") && !IsAiLine("[20:32:29.956] stats/s TG: x") && !IsAiLine("AILOG beat"));
+        // menu opened 20:27:28 (300 s before the send at 20:32:28); fight lines 20:25:00-20:27:28, menu lines after
+        const long long now = ((20 * 60LL + 32) * 60 + 28) * 1000, menu = 300 * 1000;
+        std::string log = "partial AILOG line\n[20:20:00.000] AILOG beat old\n";
+        for (int k = 0; k < 150; ++k) {  // 20:25:00 .. 20:27:29, two lines a second
+            char b[120];
+            snprintf(b, sizeof b, "[20:%02d:%02d.100] AILOG chg fight %d\n[20:%02d:%02d.600] stats/s spam\n[20:%02d:%02d.700] AILOG beat fight %d\n",
+                     25 + (k / 60), k % 60, k, 25 + (k / 60), k % 60, 25 + (k / 60), k % 60, k);
+            log += b;
+        }
+        log += "[20:28:00.000] AILOG beat menu 1\r\n[20:32:27.000] AILOG beat menu 2\n";
+        AiPick p = AiLinesOf(log, true, now, menu);
+        CHECK(p.after == 4 && p.before == 1 && p.thinned == 298 - kAiLines && p.lines.size() == kAiLines);  // 298 in the window, cap 220
+        CHECK(p.lines.back() == "[20:27:28.700] AILOG beat fight 148");  // menu open + 1 s grace; 20:27:29.x is menu time
+        CHECK(p.lines.front() == "[20:25:00.100] AILOG chg fight 0");  // pc #192157: the spread reaches the window start
+        // the newest kAiRecent are contiguous (lines 178..297 of 298 = fight 89 .. 148), the older 100 are spread and in order
+        CHECK(p.lines[kAiLines - kAiRecent] == "[20:26:29.100] AILOG chg fight 89");
+        for (size_t i = 1; i < p.lines.size(); ++i) CHECK(StampMs(p.lines[i - 1]) <= StampMs(p.lines[i]));
+        for (const std::string& ln : p.lines) CHECK(ln.find("menu") == std::string::npos && ln.find("spam") == std::string::npos);
+        // no menu window: newest lines up to now (menu ones included)
+        p = AiLinesOf(log, false, now, 0);
+        CHECK(p.after == 0 && p.lines.back() == "[20:32:27.000] AILOG beat menu 2");
+        // midnight: stamped 23:59:59, sent 00:00:30 with the menu open 10 s
+        p = AiLinesOf("[23:59:59.000] AILOG beat a\n[00:00:25.000] AILOG beat b\n", false, 30 * 1000, 10 * 1000);
+        CHECK(p.lines.size() == 1 && p.lines[0].find("beat a") != std::string::npos && p.after == 1);
+        // long line cut
+        p = AiLinesOf("[20:32:00.000] AILOG beat " + std::string(500, 'z') + "\n", false, now, 0);
+        CHECK(p.lines.size() == 1 && p.lines[0].size() == kAiLineChars);
+        // GH #244 (#193358): a real-length line with the tmr tail (+ #193496 condition fields) stays whole
+        {
+            const std::string tl = "[20:32:00.000] AILOG beat chr 1F2A3B4C5D0 act 0x1234 req 12 plan 3 cls 0x2A Ranged atk 583 dist 12.3 "
+                "dd +0.25 flips 2 | step 0.017 (60 steps min 0.016 max 0.034 mean 0.017) | fps 118 TG ticks 60/rendered 118 cap 120 "
+                "st 2 (+12 lines dropped) | tmr mode 2 mul 0 f25f 1 f3b5 1 eq 583 roll 583+0 fire 600 c1a 1 c1b 0 v 1/0 prev 1/0";
+            p = AiLinesOf(tl + "\n", false, now, 0);
+            CHECK(p.lines.size() == 1 && p.lines[0] == tl && tl.size() > 300 && tl.size() < kAiLineChars);
+        }
+        // section placement + header
+        const std::string snap = "head\r\n-- last log lines --\r\n  x\r\n\r\n-- mod settings (Nioh3EngineFix.ini), comments removed --\r\n  A=1\r\n";
+        p = AiLinesOf(log, true, now, menu);
+        std::string r = AttachAiLines(snap, p, menu);
+        CHECK(r.find("-- AI decision lines (AILOG, the 180 s before the menu stopped the game or the Report box opened, 300 s ago") != std::string::npos);
+        CHECK(r.find("(4 AILOG lines after that, 78 in the window and 1 older ones left out)") != std::string::npos);
+        CHECK(r.find("AILOG beat fight 148") < r.find("-- mod settings (") && r.find("A=1") != std::string::npos);
+        CHECK(AttachAiLines(snap, AiPick{}, menu) == snap);  // AiLog off / no AI lines: unchanged
+        CHECK(MenuOpenMs("{\"window\":\"before_menu_open\",\"menu_open_s\":301.0,\"x\":1}") == 301000);
+        CHECK(MenuOpenMs("{\"avg_fps\":71.0}") == 0);
+        // pc #192103: under FG perfsnap never froze (no menu_open_s); the menu clock decides, perf is only the fallback
+        CHECK(PickMenuMs(true, 99000, "{\"avg_fps\":71.0}") == 99000);
+        CHECK(PickMenuMs(true, 99000, "{\"menu_open_s\":5.0}") == 99000);
+        CHECK(PickMenuMs(false, 0, "{\"menu_open_s\":5.0}") == 5000 && PickMenuMs(false, 0, "{}") == 0);
+        // GH #238: game time ran in the menu until the press (clock 0): the window ends now; a stale perf freeze never wins
+        CHECK(PickMenuMs(true, 0, "{\"menu_open_s\":438.2}") == 0);
+        // GH #238 report shape: menu opened 438 s before the send, game ran, box opened 20 s before the send: the fight
+        // lines stamped in the minutes before the box are kept, none counted as "after"
+        {
+            std::string g;
+            const long long sendMs = (1 * 3600 + 5 * 60 + 11) * 1000LL;  // 01:05:11
+            for (int i = 0; i < 400; ++i) {  // one line per second from 00:58:31 (menu already open) to 01:05:10
+                const long long ms = sendMs - 400000 + i * 1000;
+                char b[96];
+                snprintf(b, sizeof b, "[%02lld:%02lld:%02lld.000] AILOG beat chr %d\n", ms / 3600000, ms / 60000 % 60, ms / 1000 % 60, i);
+                g += b;
+            }
+            AiPick q = AiLinesOf(g, false, sendMs, PickMenuMs(true, 20000, "{\"menu_open_s\":438.2}"));
+            CHECK(q.lines.size() == 182 && q.after == 18 && q.before == 200 && q.lines.back().find("chr 381") != std::string::npos);
+            AiPick old = AiLinesOf(g, false, sendMs, 438200);  // v1.9.9: dated from the menu open -> nothing
+            CHECK(old.lines.empty() && old.after == 400);
+        }
+        printf("AI decision lines checks passed (GH #228)\n");
+    }
     printf("unit checks passed (shared ini install id verified)\n");
 
     // Optional live POST (local server.py-style api/report). Writes Nioh3Reports\ beside this exe.
@@ -133,6 +208,25 @@ int main() {
                      p3 = kt.find("KIBRK boss Yasha");
         CHECK(p0 != std::string::npos && p0 < p1 && p1 < p2 && p2 < p3 && p3 != std::string::npos);
         CHECK(kt.find("ACTLOG") == std::string::npos && kt.find("HOLDPRESS") == std::string::npos);
+        // v1.9.18 CPU/GPU tags: boot install/probe lines survive periodic DXB/GPUUP stats
+        {
+            std::string glog = "[00:00:01.000] POOLOPT: HybridPin active (P-cores=8, E-cores=12)\n"
+                               "[00:00:01.010] GPUUP: ACTIVE (D3D12_HEAP_TYPE_GPU_UPLOAD (5)) on 'RTX 4060'\n"
+                               "[00:00:01.020] DXB: active mask 0x1F\n"
+                               "[00:00:20.000] RB: RTX 4060, GPUUploadHeapSupported YES\n";
+            for (int i = 0; i < 80; ++i)
+                glog += "[00:01:00.000] DXB stats (mask=0x1F): TotalBarriersSaved=" + std::to_string(i * 1000) + "\n";
+            HANDLE gf = CreateFileW((std::wstring(dir) + L"Nioh3EngineFix.log").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+            WriteFile(gf, glog.data(), (DWORD)glog.size(), &w, nullptr);
+            CloseHandle(gf);
+            std::string ekt;
+            KeyLines(L"Nioh3EngineFix.log", "EngineFix", 45, ekt);
+            CHECK(ekt.find("POOLOPT: HybridPin active") != std::string::npos);
+            CHECK(ekt.find("GPUUP: ACTIVE") != std::string::npos);
+            CHECK(ekt.find("DXB: active mask 0x1F") != std::string::npos);
+            CHECK(ekt.find("RB: RTX 4060") != std::string::npos);
+            CHECK(ekt.find("TotalBarriersSaved=79000") != std::string::npos);
+        }
         std::string kt2;
         KeyLines(L"missing.log", "X", 60, kt2);
         CHECK(kt2.empty());

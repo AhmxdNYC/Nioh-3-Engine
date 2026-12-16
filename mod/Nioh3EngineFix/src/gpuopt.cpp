@@ -170,6 +170,7 @@ bool g_gpuProf = false;  // the GP profiler needs the hooks even with Barriers =
 bool g_giHooks = false;  // 1.7.29: gimerge (GIProbe / GIMerge) needs them too
 bool g_skipFx = false;   // skipfx ([Debug] SkipFx diagnostic) needs them too
 bool g_fgStamp = false;    // #168566 FGS FgStamp = 3 needs the PSO-bind slots (first PSO of each list)
+volatile LONG g_lookBind = 0;  // [Look] color filter on: PSO-bind slots go through HotMap (psoswap_look.inc)
 bool g_shaderHot = false;  // psoswap ShaderHot (live shader A/B, fast-testing) needs the PSO-bind slots
 SRWLOCK g_installLock = SRWLOCK_INIT;
 
@@ -988,14 +989,14 @@ void Start(const StartInfo& info) {
     g_fgStamp = info.fgStamp;
     g_vrsMode = (int)GetPrivateProfileIntW(L"Perf", L"VrsCeiling", 0, g_iniPath.c_str());
     if (g_vrsMode < 0 || g_vrsMode > 3) g_vrsMode = 0;
-    // #150301: [ExtraPerf] Preset = 6 (Handheld max fps) includes World shading (VrsCeiling 1 + VrsWideExclude 0, every draw) when the
-    // ini leaves VRS off; an explicit VrsCeiling 1-3 wins.
-    const bool vrsFromPreset = g_vrsMode == 0 &&
-        extraperf::PresetWantsWorldShading((int)GetPrivateProfileIntW(L"ExtraPerf", L"Preset", 0, g_iniPath.c_str()));
+    // #150301 / #897: Handheld presets (6/7/8) include World shading (VrsCeiling 1 + VrsWideExclude 70: glitter guard +
+    // characters sharp) when the ini leaves VRS off; an explicit VrsCeiling 1-3 wins.
+    const int epPreset = (int)GetPrivateProfileIntW(L"ExtraPerf", L"Preset", 0, g_iniPath.c_str());
+    const bool vrsFromPreset = g_vrsMode == 0 && extraperf::PresetWantsWorldShading(epPreset);
     if (vrsFromPreset) g_vrsMode = 1;
     g_vrsMotionGuard = GetPrivateProfileIntW(L"Perf", L"VrsGBufferMotion1x1", 0, g_iniPath.c_str()) != 0;
     g_vrsWideExclude = (g_vrsMode == 1 || g_vrsMode == 2) ? GetPrivateProfileIntW(L"Perf", L"VrsWideExclude", 0, g_iniPath.c_str()) & 0xFFu : 0;
-    if (vrsFromPreset) { g_vrsWideExclude = (unsigned)extraperf::kHandheldVrsWide; LOG("VRS: World shading on from [ExtraPerf] Preset 6 Handheld max fps (mode 1, every draw, wide exclude 0x%X) (#150301/#150469)", g_vrsWideExclude); }
+    if (vrsFromPreset) { g_vrsWideExclude = (unsigned)extraperf::kHandheldVrsWide; LOG("VRS: World shading on from [ExtraPerf] Preset %d (%s) (mode 1, glitter guard + sharp chars, wide exclude 0x%X) (#150301/#151155)", epPreset, extraperf::PresetName(epPreset), g_vrsWideExclude); }
     LOG("VRS wide exclude=0x%X (#119730; modes 1/2 only; 0=plain whole frame; bits unknown1 blend2 noDepth4 depthOnly8 forward16 motion32 skinned64 gbuffer128)", g_vrsWideExclude);
     g_vrsLayouts=vrsselect::LayoutMask((int)GetPrivateProfileIntW(L"Perf",L"VrsLayouts",7,g_iniPath.c_str()));
     g_vrsRate=vrsselect::RateOption((int)GetPrivateProfileIntW(L"Perf",L"VrsRate",0,g_iniPath.c_str()));
@@ -1032,6 +1033,18 @@ void Start(const StartInfo& info) {
     if (HANDLE h = CreateThread(nullptr, 0, AutoInstallThread, nullptr, 0, nullptr)) CloseHandle(h);
 }
 
+// [Look] color filter: route the PSO-bind slots through HotMap only while the filter is on (no cost when it is off).
+// Before the install it is remembered and applied by InstallNow.
+void SetLookBind(bool on) {
+    AcquireSRWLockExclusive(&g_installLock);
+    g_lookBind = on ? 1 : 0;
+    if (!g_shaderHot && (g_state == (LONG)State::Active || g_state == (LONG)State::Paused)) {
+        const uint8_t v = on ? 1 : 0;
+        gpuopt_hook4[10] = gpuopt_hook4[11] = gpuopt_hook4[25] = v;
+    }
+    ReleaseSRWLockExclusive(&g_installLock);
+}
+
 bool InstallNow() {
     AcquireSRWLockExclusive(&g_installLock);
     bool ok = g_state == (LONG)State::Active || g_state == (LONG)State::Paused;
@@ -1058,6 +1071,10 @@ bool InstallNow() {
             if (g_fgStamp) {     // #168566: Reset 10, ClearState 11, SetPipelineState 25 -> fgstamp::OnListCall (observe only)
                 gpuopt_hook5[10] = gpuopt_hook5[11] = gpuopt_hook5[25] = 1;
                 LOG("FGS: PSO-bind slots (SetPipelineState, Reset, ClearState) observed for FgStamp = 3");
+            }
+            if (!g_shaderHot && g_lookBind) {  // [Look] color filter turned on before the install
+                gpuopt_hook4[10] = gpuopt_hook4[11] = gpuopt_hook4[25] = 1;
+                LOG("LOOK: PSO-bind slots routed to the color filter twin map");
             }
             if (g_shaderHot) {   // Reset 10, ClearState 11, SetPipelineState 25
                 gpuopt_hook4[10] = gpuopt_hook4[11] = gpuopt_hook4[25] = 1;

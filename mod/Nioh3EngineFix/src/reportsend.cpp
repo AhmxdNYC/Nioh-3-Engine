@@ -45,6 +45,7 @@ char g_urlA[512];
 wchar_t g_bypass[128];
 char g_id[40];
 char g_ver[32];
+unsigned long long (*g_menuOpenMs)() = nullptr;  // GH #228/#238: menu::ReportAnchorMs
 bool g_steamWanted = true;
 bool g_started = false;
 
@@ -224,7 +225,9 @@ void TailLines(const wchar_t* name, const char* mod, int maxLines, std::vector<s
 // (install lines, max 16) and its newest 4 MB (newest maxLines). They go in the snapshot text as one "-- key log lines --"
 // section (before the settings sections, like the player log), not as events: events are capped at 200 by the site (#174910).
 const char* const kKeyTags[] = {"TOKOYAMI", "KIBREAK", "KIBRK", "KISTART", "KIFINISHER", "FIGHT", "FULLRATE120:", "AISTEPREAL:",
-                                "AITIMER120:", "GROUPTHINK120:", "GROUPTIMER120:", "TokoyamiLog"};
+                                "AITIMER120:", "GROUPTHINK120:", "GROUPTIMER120:", "TokoyamiLog",
+                                "POOLOPT:", "DXB:", "DXB", "GPUUP:", "RB:", "WF:", "J2:", "NS:", "PFG:",
+                                "MLM:", "TSQ:", "TSM:", "UTM:", "SFA:", "SFB:", "LRL:", "OPF:", "VFX:"};
 bool IsKeyLine(const std::string& ln) {
     size_t a = 0;
     if (!ln.empty() && ln[0] == '[') {
@@ -253,8 +256,16 @@ void KeyLinesOf(const std::string& data, bool dropFirst, size_t maxLines, std::v
         if (IsKeyLine(ln)) got.push_back(ln.size() > 300 ? ln.substr(0, 300) : ln);
         start = e + 1;
     }
-    const size_t from = got.size() > maxLines ? got.size() - maxLines : 0;
-    lines.insert(lines.end(), got.begin() + (std::ptrdiff_t)from, got.end());
+    if (got.size() > maxLines && !dropFirst && maxLines >= 12) {
+        // Keep boot install/probe lines at the head so periodic stats (DXB stats / GPUUP) never evict them.
+        const size_t headKeep = maxLines / 3;
+        const size_t tailKeep = maxLines - headKeep;
+        lines.insert(lines.end(), got.begin(), got.begin() + (std::ptrdiff_t)headKeep);
+        lines.insert(lines.end(), got.end() - (std::ptrdiff_t)tailKeep, got.end());
+    } else {
+        const size_t from = got.size() > maxLines ? got.size() - maxLines : 0;
+        lines.insert(lines.end(), got.begin() + (std::ptrdiff_t)from, got.end());
+    }
 }
 void KeyLines(const wchar_t* name, const char* mod, int maxLines, std::string& out) {
     const std::wstring path = std::wstring(g_dir) + name;
@@ -291,8 +302,114 @@ std::string AttachKeyLines(const std::string& snapshot, const std::string& keyTe
 std::string WithKeyLines(const std::string& snapshot) {
     std::string keyText;
     KeyLines(L"Nioh3Training.log", "Training", 60, keyText);
-    KeyLines(L"Nioh3EngineFix.log", "EngineFix", 30, keyText);
+    KeyLines(L"Nioh3EngineFix.log", "EngineFix", 45, keyText);
     return AttachKeyLines(snapshot, keyText);
+}
+
+// GH #228: enemy AI decision lines (AILOG, [Report] AiLog, aitimer120.cpp) from the minutes BEFORE the mod menu opened.
+// Players open the menu, then type for minutes; the 80-line log tail above then holds only menu-time lines (report #228:
+// 5 s of AILOG, 300 s after the menu opened, enemies 21-29 m away), never the fight the report is about. This section keeps
+// kAiLines AILOG lines stamped inside [menu open - kAiWindowS, menu open]: the newest kAiRecent in full, the rest spread evenly
+// over the older part of the window (pc #192157: 220 newest lines covered only the last 21 s of a 3 min fight; AILOG writes up to
+// 600 lines/min). Lines after the menu opened are counted, not copied. No menu window (crash report, or no frozen perf window) = the newest lines up to now.
+// kAiLineChars: GH #244 (regression #193358) appends a ' | tmr ...' tail (~62 chars) to lines of 226-238, so 260 cut it off in
+// every report; 340 kept it whole. #193496 adds ' c1a .. prev a/b' (~36 chars): 380. Lines are cut, not padded: real lines (~300) make the section ~67 KB (was ~52 KB). A
+// worst-case snapshot (full 64 KB player log) can pass kSnapshotCap; the cut trims the END (loaded modules), not these lines.
+constexpr size_t kAiLines = 220, kAiRecent = 120, kAiLineChars = 380;
+constexpr int kAiWindowS = 180;
+constexpr size_t kAiTailBytes = 8 * 1024 * 1024;  // AILOG writes <= 600 lines/min (ailog_calc.h): 3 min ~ 0.5 MB, spam aside
+// "[hh:mm:ss.mmm] ..." -> ms of the day, -1 = no stamp.
+long long StampMs(const std::string& ln) {
+    if (ln.size() < 14 || ln[0] != '[' || ln[3] != ':' || ln[6] != ':' || ln[9] != '.' || ln[13] != ']') return -1;
+    const char* p = ln.c_str();
+    for (int i : {1, 2, 4, 5, 7, 8, 10, 11, 12})
+        if (p[i] < '0' || p[i] > '9') return -1;
+    const int h = (p[1] - '0') * 10 + (p[2] - '0'), m = (p[4] - '0') * 10 + (p[5] - '0'), s = (p[7] - '0') * 10 + (p[8] - '0');
+    const int ms = (p[10] - '0') * 100 + (p[11] - '0') * 10 + (p[12] - '0');
+    if (h > 23 || m > 59 || s > 59) return -1;
+    return ((h * 60LL + m) * 60 + s) * 1000 + ms;
+}
+bool IsAiLine(const std::string& ln) { return ln.size() > 21 && ln[0] == '[' && ln.compare(15, 6, "AILOG ") == 0; }
+struct AiPick {
+    std::vector<std::string> lines;
+    size_t after = 0;   // AILOG lines stamped after the menu opened (left out)
+    size_t before = 0;  // AILOG lines older than the window (left out)
+    size_t thinned = 0; // in the window but left out to spread kAiLines over all of it
+};
+// nowMs = local ms of the day at send time, menuMs = ms since the window's end (game time last ran before the Report box,
+// GH #238; 0 = the window ends now).
+AiPick AiLinesOf(const std::string& data, bool dropFirst, long long nowMs, long long menuMs) {
+    AiPick r;
+    size_t start = 0;
+    if (dropFirst) {  // a tail read starts mid-line
+        const size_t e = data.find('\n');
+        start = e == std::string::npos ? data.size() : e + 1;
+    }
+    const long long hi = -menuMs + 1000, lo = -menuMs - kAiWindowS * 1000LL;  // relative to now
+    while (start < data.size()) {
+        size_t e = data.find('\n', start);
+        if (e == std::string::npos) e = data.size();
+        std::string ln = data.substr(start, e - start);
+        start = e + 1;
+        while (!ln.empty() && (ln.back() == '\r' || ln.back() == ' ')) ln.pop_back();
+        if (!IsAiLine(ln)) continue;
+        long long rel = StampMs(ln) - nowMs;
+        if (rel > 60000) rel -= 86400000LL;  // stamped before midnight, sent after
+        if (rel > hi) { ++r.after; continue; }
+        if (rel < lo) { ++r.before; continue; }
+        r.lines.push_back(ln.size() > kAiLineChars ? ln.substr(0, kAiLineChars) : ln);
+    }
+    if (r.lines.size() > kAiLines) {  // newest kAiRecent kept whole; kAiLines - kAiRecent picked evenly from the older ones
+        const size_t n = r.lines.size(), old = n - kAiRecent, pick = kAiLines - kAiRecent;
+        std::vector<std::string> kept;
+        kept.reserve(kAiLines);
+        for (size_t k = 0; k < pick; ++k) kept.push_back(std::move(r.lines[k * old / pick]));  // k*old/pick: strictly rising, < old
+        for (size_t i = old; i < n; ++i) kept.push_back(std::move(r.lines[i]));
+        r.thinned = n - kAiLines;
+        r.lines.swap(kept);
+    }
+    return r;
+}
+std::string AttachAiLines(const std::string& snapshot, const AiPick& p, long long menuMs) {
+    if (p.lines.empty() && !p.after) return snapshot;
+    char head[320];
+    if (menuMs > 0)
+        snprintf(head, sizeof head, "\r\n-- AI decision lines (AILOG, the %d s before the menu stopped the game or the Report box opened, %.0f s ago, "
+                 "%zu of them: the newest %zu whole, the rest spread over the window; GH #228/#238) --\r\n  (%zu AILOG lines after that, %zu in the window and "
+                 "%zu older ones left out)\r\n", kAiWindowS, (double)menuMs / 1000.0, kAiLines, kAiRecent, p.after, p.thinned, p.before);
+    else
+        snprintf(head, sizeof head, "\r\n-- AI decision lines (AILOG, the last %d s, %zu of them: the newest %zu whole, the rest spread; GH "
+                 "#228) --\r\n  (%zu in the window and %zu older AILOG lines left out)\r\n", kAiWindowS, kAiLines, kAiRecent, p.thinned,
+                 p.before);
+    std::string sec = head;
+    if (p.lines.empty()) sec += "  (no AILOG line in that window)\r\n";
+    for (const std::string& ln : p.lines) sec += "  " + ln + "\r\n";
+    const size_t at = snapshot.find("\r\n-- mod settings (");
+    if (at == std::string::npos) return snapshot + sec;
+    return snapshot.substr(0, at) + sec + snapshot.substr(at);
+}
+// menu_open_s from the perf JSON (perfsnap.cpp, only when the window froze at the menu open); 0 = none.
+long long MenuOpenMs(const std::string& perfJson) {
+    const size_t at = perfJson.find("\"menu_open_s\":");
+    if (at == std::string::npos) return 0;
+    const double s = atof(perfJson.c_str() + at + 14);
+    return s > 0.0 && s < 86400.0 ? (long long)(s * 1000.0) : 0;
+}
+// GH #228 / pc #192103 / GH #238: the menu's own clock decides (ms since game time last ran before the Report box; 0 = it ran
+// until the send, so the window ends now). perfsnap's menu_open_s only when there is no menu clock at all (older host).
+long long PickMenuMs(bool haveClock, unsigned long long menuClockMs, const std::string& perfJson) {
+    if (haveClock) return menuClockMs < 86400000ULL ? (long long)menuClockMs : 0;
+    return MenuOpenMs(perfJson);
+}
+std::string WithAiLines(const std::string& snapshot, const SYSTEMTIME& now, long long menuMs) {
+    const std::wstring path = std::wstring(g_dir) + L"Nioh3EngineFix.log";
+    WIN32_FILE_ATTRIBUTE_DATA fa{};
+    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &fa)) return snapshot;
+    const unsigned long long size = ((unsigned long long)fa.nFileSizeHigh << 32) | fa.nFileSizeLow;
+    std::string tail;
+    if (!ReadAll(path.c_str(), tail, kAiTailBytes)) return snapshot;
+    const long long nowMs = ((now.wHour * 60LL + now.wMinute) * 60 + now.wSecond) * 1000 + now.wMilliseconds;
+    return AttachAiLines(snapshot, AiLinesOf(tail, size > kAiTailBytes, nowMs, menuMs), menuMs);
 }
 // Mod log tails as events, newest last. The tails sum to kMaxEvents (40+40+30+10+80 = 200; the old 60/40/40/20/80 was 240
 // when every log existed); the final cap keeps the site limit whatever the sizes become (oldest = front go first).
@@ -375,6 +492,9 @@ std::string JsonField(const std::string& j, const char* key) {
 // ---- the send job ---------------------------------------------------------------------------------------------------------
 struct Job {
     std::string text, via;
+    bool haveClock = false;          // GH #238: the menu clock was read when Send was pressed
+    unsigned long long anchorMs = 0;  // its value then (ms since game time last ran; 0 = until the press)
+    ULONGLONG takenAt = 0;            // GetTickCount64 of that read
 };
 
 std::string Stamp(const SYSTEMTIME& st, bool file) {
@@ -417,6 +537,18 @@ DWORD WINAPI SendThread(LPVOID p) {
     snapshot = AttachPatternSkips(snapshot, ReadPatternSkips(g_dir, GetCurrentProcessId()));  // #159253
     // 2. recent event log: mod log tails, newest last; then the menu input ring
     snapshot = WithKeyLines(snapshot);  // human #174843; a text section, not events (#174910)
+    // #97638: performance snapshot (last ~10 s fps / 1 % low / CPU-GPU bound / hardware / settings), fresh on this thread
+    std::string perf;
+    {
+        static char pj[8192];
+        const size_t pn = crashupload::PerfJson(pj, sizeof pj, false);
+        if (pn > 1 && pn + 1 < sizeof pj) perf = Scrub(std::string(pj, pn));
+    }
+    // GH #228/#238: AI lines from before game time last ran in the menu, read on the menu thread at the press (the menu may close
+    // while this thread builds the snapshot); a window ending at the press moves back by the time since it
+    unsigned long long anchor = job->anchorMs;
+    if (job->haveClock) { const ULONGLONG nowT = GetTickCount64(); if (nowT > job->takenAt) anchor += nowT - job->takenAt; }
+    snapshot = WithAiLines(snapshot, st, PickMenuMs(job->haveClock, anchor, perf));
     std::vector<std::string> events = CollectEvents();
     std::vector<std::string> input;
     AcquireSRWLockShared(&g_lock);
@@ -437,13 +569,6 @@ DWORD WINAPI SendThread(LPVOID p) {
         const int bytes = inputlog::WriteTail(ring, (int)sizeof ring, 400);
         const int n = inputlog::Count() < 400 ? inputlog::Count() : 400;
         if (bytes > 0 && n > 0) { inAll = ring; inN = n; }
-    }
-    // #97638: performance snapshot (last ~10 s fps / 1 % low / CPU-GPU bound / hardware / settings), fresh on this thread
-    std::string perf;
-    {
-        static char pj[8192];
-        const size_t pn = crashupload::PerfJson(pj, sizeof pj, false);
-        if (pn > 1 && pn + 1 < sizeof pj) perf = Scrub(std::string(pj, pn));
     }
     std::string full = BuildBody(g_id, g_ver, job->via, Scrub(job->text), Scrub(snapshot), evAll, (int)events.size(), inAll, inN, kBodyCap, perf);
     int drop = 0;
@@ -625,6 +750,7 @@ std::string BuildBody(const std::string& id, const std::string& ver, const std::
 
 void Start(const StartInfo& info) {
     g_log = info.log;
+    g_menuOpenMs = info.menuOpenMs;
     snprintf(g_ver, sizeof g_ver, "%s", info.modVersion ? info.modVersion : "");
     DWORD n = GetModuleFileNameW(static_cast<HMODULE>(info.selfModule), g_dir, (DWORD)(sizeof(g_dir) / sizeof(g_dir[0])));
     while (n && g_dir[n - 1] != L'\\' && g_dir[n - 1] != L'/') --n;
@@ -674,6 +800,7 @@ bool Send(const char* playerText, const char* via, char* msg, size_t cap) {
     }
     SetStatus(State::Sending, "Sending report...");
     Job* job = new Job{t, via ? via : "keyboard"};
+    if (g_menuOpenMs) { job->haveClock = true; job->anchorMs = g_menuOpenMs(); job->takenAt = GetTickCount64(); }  // GH #238
     HANDLE h = CreateThread(nullptr, 256 * 1024, &SendThread, job, 0, nullptr);
     if (!h) {
         delete job;

@@ -61,6 +61,7 @@
 #include "osd_font.h"
 #include "../../shared/osd_stroke_data.h"
 #include "padviz.h"
+#include "fwarp.h"
 #include "inputhist_draw.h"
 #include "osd_shaders.h"
 #include "padviz_atlas_data.h"
@@ -672,7 +673,7 @@ float g_padScale = 0;
 // ---- external image layers (C API at the end of this file): finished premultiplied BGRA bitmaps from Nioh3Training (style
 // meter, boss fight result card), drawn into the game's own frame so OBS Game Capture / screenshots record them (a separate
 // topmost window is not part of the game's swapchain). One textured quad each, under the FPS counter and the mod menu.
-constexpr int kLayers = 2;
+constexpr int kLayers = 4;  // 0 style meter, 1 result card, 2 Beyond Infinity trainer (2026-12-15), 3 spare
 constexpr int kLayerMax = 4096;   // largest side accepted
 constexpr int kLayerStaleMs = 1000;  // a layer the caller stopped refreshing (thread stuck, module gone) is hidden
 struct ExtLayer {
@@ -821,6 +822,38 @@ float FadeAlphaAt(int64_t now) {  // 0..255
     ReleaseSRWLockShared(&g_fadeLock);
     const double k = f.ms <= 0 ? 1.0 : std::clamp(Secs(now - f.t0) * 1000.0 / (double)f.ms, 0.0, 1.0);
     return f.from + (f.to - f.from) * (float)k;
+}
+
+// #189943 InputHistCache: the input history panel is ~thousands of 1 px AA quads, rebuilt every frame. Its quads depend only on
+// the Layout key (inputhist_draw.h), so while the key is unchanged the last frame's quads are copied instead of re-rasterized.
+// Same quads, same order, same group; the cap (g_cap) is honoured exactly as AddQuad would. [Perf] InputHistCache = 0: always rebuild.
+struct IhCache {
+    uint64_t key = 0;
+    bool valid = false;
+    float ts = 0;
+    int n = 0;
+    Inst q[kMaxInst];
+};
+IhCache g_ihCache;
+std::atomic<uint64_t> g_ihHits{0}, g_ihMisses{0};
+float InputHistEmit(const inputhist_draw::Layout& L, int skin) {
+    IhCache& c = g_ihCache;
+    if (inputhist::g_cache && c.valid && c.key == L.key) {
+        const int room = g_cap - g_n, k = c.n < room ? c.n : (room > 0 ? room : 0);
+        std::memcpy(&g_inst[g_n], c.q, (size_t)k * sizeof(Inst));
+        g_n += k;
+        g_ihHits.fetch_add(1, std::memory_order_relaxed);
+        return c.ts;
+    }
+    const int before = g_n;
+    const float ts = inputhist_draw::Emit(L, skin);
+    c.n = g_n - before;
+    std::memcpy(c.q, &g_inst[before], (size_t)c.n * sizeof(Inst));
+    c.ts = ts;
+    c.key = L.key;
+    c.valid = g_n < g_cap;  // a capped (truncated) build is not cached: the next frame may have more room
+    g_ihMisses.fetch_add(1, std::memory_order_relaxed);
+    return ts;
 }
 
 void BuildOverlay(UINT W, UINT H, int64_t now) {
@@ -1005,7 +1038,9 @@ void BuildOverlay(UINT W, UINT H, int64_t now) {
                     iy += padviz::SkinFor(skin).canvasH * padviz::Scale(H, skin) + 8.0f * k1080;
             }
             const int before = g_n;
-            const float ts = inputhist_draw::Draw(W, H, ix, iy, rightSide, nowMs, skin);
+            inputhist_draw::Layout L;
+            inputhist_draw::Prepare(L, W, H, ix, iy, rightSide, nowMs, skin);
+            const float ts = InputHistEmit(L, skin);
             if (ts > 0) {
                 g_padScale = ts;
                 g_padSkin = skin;
@@ -1072,8 +1107,21 @@ Ctx g_ctx;
 // onto real and generated frames alike, after FidelityFX's composite and before the flip.
 Ctx g_fgCtx;
 bool g_fgCtxDead = false;          // the presenter's swapchain gave no DIRECT queue of its own: proxy drawing stays
-int g_fgCtxBuilds = 0;
 int g_fgQueueWaits = 0;  // presents waited for a presenter queue since the last good build
+// #190920: a rebuild cap over a whole session turned the overlay off for good after 16 normal frame-generation toggles
+// or menu visits (the game pauses FG in menus). Only rebuilds that come too fast (two presenters fighting) stop it now.
+constexpr int kChurnBuilds = 16;
+constexpr double kChurnSecs = 30.0;
+struct Churn {
+    int64_t at[kChurnBuilds] = {};
+    int n = 0;
+};
+// true = kChurnBuilds rebuilds already happened inside the last kChurnSecs
+bool Churning(const Churn& c, int64_t now) {
+    return c.n >= kChurnBuilds && Secs(now - c.at[c.n % kChurnBuilds]) < kChurnSecs;
+}
+void NoteBuild(Churn& c, int64_t now) { c.at[c.n++ % kChurnBuilds] = now; }
+Churn g_fgChurn;
 volatile LONG64 g_fgDrawAt = 0;    // last QPC the presenter drew the overlay
 bool FgDrawLive(int64_t now) {
     const LONG64 at = g_fgDrawAt;
@@ -1082,6 +1130,7 @@ bool FgDrawLive(int64_t now) {
 IDXGISwapChain* g_bad[8] = {};
 int g_badN = 0;
 int g_ctxBuilds = 0;
+Churn g_ctxChurn;  // main overlay context rebuilds (see Churning)
 bool g_needQueue = false;  // last BuildCtx failed only because no game DIRECT queue was captured yet
 int g_queueWaits = 0;
 bool g_queueWaitLogged = false;  // GH #215: the 'retrying' line once per wait streak, not on every present
@@ -1335,6 +1384,7 @@ void WaitIdle(Ctx& c, DWORD ms) {
 
 std::atomic<uint64_t> g_coverContextGeneration{1};
 void DestroyCtx(Ctx& c) {
+    if (&c == &g_ctx) fwarp::Reset();  // FrameWarp: resources belong to this context's device/queue
     g_coverContextGeneration.fetch_add(1);
     WaitIdle(c, 1500);  // the old context's last submission must be done before anything it uses is released
     if (c.upload && c.mapped) c.upload->Unmap(0, nullptr);
@@ -2059,8 +2109,8 @@ void OnPresent(IDXGISwapChain* sc, cover_present::Ticket* cover) {
         }
         DestroyCtx(g_ctx);
         g_st = Stats{};
-        if (g_ctxBuilds >= 16) {
-            OLOG("too many swapchain switches - overlay disabled");
+        if (Churning(g_ctxChurn, now)) {
+            OLOG("swapchain switched %d times in %.0f s - overlay disabled", kChurnBuilds, kChurnSecs);
             InterlockedExchange(&g_disabled, 1);
             return;
         }
@@ -2077,6 +2127,7 @@ void OnPresent(IDXGISwapChain* sc, cover_present::Ticket* cover) {
                     return;
                 }
             }
+            NoteBuild(g_ctxChurn, now);
             if (g_needQueue)
                 OLOG("no %s DIRECT queue after 600 frames - overlay off for this swapchain%s",
                      t_isFsr ? "FSR-presenter" : t_foreign ? "frame-generation-presenter" : "presenting-thread",
@@ -2084,6 +2135,7 @@ void OnPresent(IDXGISwapChain* sc, cover_present::Ticket* cover) {
             MarkBad(sc);
             return;
         }
+        NoteBuild(g_ctxChurn, now);
     }
     if (!g_ctx.ok) return;
     // the same address can be a NEW swapchain (old one released, e.g. frame generation toggled): its queue tells.
@@ -2110,7 +2162,10 @@ void OnPresent(IDXGISwapChain* sc, cover_present::Ticket* cover) {
         OLOG("swapchain %p now presents on another queue (%p -> %p) - rebuilding", (void*)sc, (void*)g_ctx.q, (void*)q);
         DestroyCtx(g_ctx);
         g_st = Stats{};
-        if (g_ctxBuilds >= 16 || !BuildCtx(g_ctx, sc)) {
+        const bool churn = Churning(g_ctxChurn, now);
+        if (churn) OLOG("swapchain queue changed %d times in %.0f s - overlay off for this swapchain", kChurnBuilds, kChurnSecs);
+        if (!churn) NoteBuild(g_ctxChurn, now);
+        if (churn || !BuildCtx(g_ctx, sc)) {
             DestroyCtx(g_ctx);
             MarkBad(sc);
             return;
@@ -2134,6 +2189,17 @@ void OnPresent(IDXGISwapChain* sc, cover_present::Ticket* cover) {
         g_proxyTickAt = now;
     }
     static bool loggedFirst = false;
+    // [Latency] FrameWarp: Mode B (FG-on presentCallback install + safe game-queue HUD-less/UI-mask copy ring)
+    // on proxy Present BEFORE original proxy Present; Mode A (FG-off late camera warp) before DrawFrame.
+    if (fwarp::NeedsProxyTick()) {
+        if (t_inProxyCall && g_ctx.dev) {
+            ID3D12CommandQueue* pq = ProxyQueueFor(g_ctx.dev);
+            fwarp::OnProxyPresent(g_ctx.dev, pq, now);
+            if (pq) pq->Release();
+        } else if (fwarp::On() && !t_inProxyCall && !t_isFsr && !t_foreign && g_ctx.sc3) {
+            fwarp::Apply(g_ctx.dev, g_ctx.q, g_ctx.sc3, now);
+        }
+    }
     // #173519: while the FG presenter draws the overlay on every displayed frame (real + generated), the proxy present
     // only ticks; drawing here too would put the overlay into the real frames twice (and only there).
     if (!(t_inProxyCall && FgDrawLive(now)) && DrawFrame(g_ctx, now)) {
@@ -2282,7 +2348,7 @@ void FgPresenterDraw(IDXGISwapChain* sc, int64_t now) {
                 return;
             }
         }
-        if ((!nat && !thrQ) || IsBad(sc) || ++g_fgCtxBuilds > 16) {
+        if ((!nat && !thrQ) || IsBad(sc) || Churning(g_fgChurn, now)) {
             OLOG("FG presenter overlay: swapchain %p (%s) %s (Streamline base QI %08lX, GetDevice %08lX) - drawing on real "
                  "frames only", (void*)sc, ModuleOf(*(void**)sc).c_str(),
                  (nat || thrQ) ? "rebuilt too often" : "has no DIRECT present queue we can see", (unsigned long)qiHr,
@@ -2290,6 +2356,7 @@ void FgPresenterDraw(IDXGISwapChain* sc, int64_t now) {
             g_fgCtxDead = true;
             return;
         }
+        NoteBuild(g_fgChurn, now);
         const bool needQ = g_needQueue;
         const int builds = g_ctxBuilds;
         const int qWaits = g_queueWaits;
@@ -2357,7 +2424,9 @@ void Hooked(IDXGISwapChain* sc, UINT flags, cover_present::Ticket* cover) {
     CountPresent(sc, now);  // every swapchain, every presenting thread (FG presenter included), lock-free
     NotePresentThread(now);
     if (!t_isFsr) hitchlog::OnGamePresent(now);  // [Debug] HitchLog: game-thread frame gap line (lock-free of the overlay)
-    if (!t_isFsr) perfsnap::OnGamePresent(now);  // #97638 report perf snapshot: one ring store per frame, a sample every 250 ms
+    // #97638 report perf snapshot: one ring store per frame, a sample every 250 ms. GH #228 / pc #192103: a present nested in the FG
+    // proxy's Present was already counted there (HkProxyPresent), so it is skipped here (no double frame).
+    if (!t_isFsr && !t_inProxy) perfsnap::OnGamePresent(now);
     if (!TryAcquireSRWLockExclusive(&g_lock)) {
         // #174105: the FG presenter must draw every displayed frame. The lock is held only by the game thread's proxy tick
         // (ProxyHooked: OnPresent with no presenter dependency, well under a millisecond), so the presenter waits for it;
@@ -2406,6 +2475,10 @@ HRESULT STDMETHODCALLTYPE HkProxyPresent(IDXGISwapChain* sc, UINT sync, UINT fla
     if (flags & DXGI_PRESENT_TEST) return g_origProxyPresent(sc, sync, flags);
     InterlockedIncrement64(&g_nProxy);
     if (t_inProxy) return g_origProxyPresent(sc, sync, flags);  // re-entered: the outer call owns this frame
+    // GH #228 / pc #192103: while FG runs the game thread hands its real frames to this proxy and presents 0/s to the bottom
+    // chain (only the FSR presenter thread does), so perfsnap's frame ring and menu-open freeze went stale for whole sessions.
+    // The proxy's outer call on a non-presenter thread is the rendered frame: count it here (Hooked skips the nested one).
+    if (!t_isFsr && t_depth == 0) perfsnap::OnGamePresent(Qpc());
     cover_present::Ticket cover{};
     ProxyHooked(sc, &cover);
     t_inProxy = 1;
@@ -2897,6 +2970,20 @@ void Start(const StartupInfo& si) {
             }
             g_cfg.maxLatency = std::clamp(ml, 0, 16);
         }
+        {  // [Latency] FrameWarp (fwarp.h): default 0 = off (zero hooks / zero writes / stock behavior)
+            fwarp::Cfg fc;
+            fc.mode = I(L"Latency", L"FrameWarp", 0);
+            fc.fgOn = I(L"Latency", L"FrameWarpFgOn", 1);
+            fc.fgOff = I(L"Latency", L"FrameWarpFgOff", 0);
+            fc.lag = I(L"Latency", L"FrameWarpLag", 1);
+            fc.maxDeg = IniFloat(f, L"Latency", L"FrameWarpMaxDeg", 12.f);
+            fc.flip = I(L"Latency", L"FrameWarpFlip", 0);
+            fc.logFrames = I(L"Latency", L"FrameWarpLog", 300);
+            fc.uiSplit = I(L"Latency", L"FrameWarpUiSplit", 1);
+            fc.predict = I(L"Latency", L"FrameWarpPredict", 1);
+            fc.capturePrepare = I(L"Latency", L"FrameWarpCapturePrepare", 1);
+            fwarp::Init(g_log, fc, si.base ? (uintptr_t)si.base : (uintptr_t)GetModuleHandleW(nullptr));
+        }
         const int ox = I(L"Overlay", L"OffsetX", -99999), oy = I(L"Overlay", L"OffsetY", -99999);
         if (ox != -99999 || oy != -99999) {  // pixels at 1080p; a missing key keeps the corner default
             g_cfg.offUser = true;
@@ -2909,7 +2996,7 @@ void Start(const StartupInfo& si) {
          g_cfg.frameTime, g_cfg.speed, g_cfg.popup, g_cfg.pos, g_cfg.scale, OffsetX(), OffsetY());
     if (!g_cfg.fpsCounter && !g_cfg.popup && !menu::Enabled() && !padlat::WantsPresentHook() && !pmode::WantsPresentHook() &&
         !upmirror::WantsPresentHook() && !scenemirror::Wanted() && !cbvstage::WantsEclHook() && !dxgidiag::Enabled() &&
-        !hitchlog::Enabled()) {
+        !hitchlog::Enabled() && !fwarp::On()) {
         OLOG("overlay off in ini ([Overlay] FpsCounter=0, [General] StartupPopup=0, [Menu] Enabled=0, [Debug] PresentModeLog=0, "
              "[Latency] VrrPresent=0) - no Present hook");
         return;
@@ -2918,6 +3005,11 @@ void Start(const StartupInfo& si) {
     else OLOG("CreateThread failed (%lu)", GetLastError());
 }
 
+// #189943 InputHistCache counters (frames the input history panel was replayed / rebuilt)
+void InputHistCacheStats(uint64_t* hits, uint64_t* misses) {
+    *hits = g_ihHits.load(std::memory_order_relaxed);
+    *misses = g_ihMisses.load(std::memory_order_relaxed);
+}
 }  // namespace osd
 
 // C API for Nioh3Training (GetProcAddress on Nioh3EngineFix.asi). Works only while the overlay hook is installed (FpsCounter / popup / menu on).
@@ -2942,7 +3034,7 @@ extern "C" __declspec(dllexport) int Nioh3EngineFix_FadeAlpha(void) {
     return (int)(FadeAlphaAt(Qpc()) + 0.5f);
 }
 
-// External image layers (Nioh3Training's style meter = 0, boss fight result card = 1), drawn into the game's frames.
+// External image layers (Nioh3Training's style meter = 0, boss fight result card = 1, Beyond Infinity trainer = 2, 3 free), drawn into the game's frames.
 //   Nioh3EngineFix_LayerSet(id, x, y, w, h, refW, refH, px, stride, alpha)
 //     x, y: top-left in the game window's client pixels, refW x refH that client size (scaled to the back buffer); w x h image size.
 //     px: premultiplied BGRA rows `stride` bytes apart (copied before returning), or null to keep the last image and only move it,

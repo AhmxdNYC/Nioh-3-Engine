@@ -121,6 +121,8 @@ static SrFight g_sr;
 static volatile LONG g_sm_versPct;  // human 2026-11-26: the versatility multiplier (%) shown on the variety banner
 static volatile LONG g_sm_mileKind;  // human: the banner under the combo counter: 0 = combo milestone, 1 = move variety milestone (g_sm_comboMile = distinct moves)
 static volatile LONG g_sm_combo, g_sm_comboMile, g_sm_comboMilePts, g_sm_comboMileGen;  // + the last combo milestone (hits, bonus) and its generation  // human: current combo (landed hits), published for the draw thread
+// human 2026-12-15: summon window lock: while open, only the first same-team attacker scores as the spirit (others: g_sm_allyOther)
+static volatile LONG g_sm_allyOpen, g_sm_allyOther; static volatile LONG64 g_sm_allyLock;
 static volatile LONG g_sm_allyHits, g_sr_allyMask;  // SmHpEvent: hits on an enemy by a same-team actor (summoned guardian spirit), boss slots hit so
 static volatile LONG g_sr_hitMask;  // SmHpEvent: bit s = the player's hit took HP off boss slot s since the last tick
 static SrResult g_sr_card; static double g_sr_cardT = -1e18; static LONG g_sr_cardGen;
@@ -682,6 +684,10 @@ static void SmHpEvent(uint64_t hp, int raw, uint64_t hit) {
         if (raw <= 0) return;
         int ally = 0;
         if (atk && atk != me) { const int tm = ActorTeam(me); ally = tm >= 0 && ActorTeam(atk) == tm; }  // human: summoned guardian spirit (filtered by SmFeed's summon window)
+        if (ally && g_sm_allyOpen) {  // human 2026-12-15: one summon = one attacker (the first ally to hit in the window)
+            const LONG64 was = InterlockedCompareExchange64(&g_sm_allyLock, (LONG64)atk, 0);
+            if (was && was != (LONG64)atk) { InterlockedIncrement(&g_sm_allyOther); ally = 0; }
+        }
         if (atk == me || ally) {
             InterlockedIncrement(atk == me ? &g_sm_hits : &g_sm_allyHits);
             int boss = 0;
@@ -832,10 +838,11 @@ static __attribute__((noinline)) int SmBurstRow(uint64_t ctrl, uint32_t act, uin
 #include "style_padpoll.h"
 static SmXgsFn SmXgs(void) {
     static SmXgsFn xgs; static int tried;
-    if (!xgs && !tried) { tried = 1; HMODULE x = LoadLibraryA("xinput1_4.dll"); if (!x) x = LoadLibraryA("xinput1_3.dll"); xgs = x ? (SmXgsFn)GetProcAddress(x, "XInputGetState") : 0; }
+    if (!xgs && !tried) { tried = 1; HMODULE x = LoadLibraryA("xinput1_4.dll"); if (!x) x = LoadLibraryA("xinput1_3.dll"); xgs = x ? (SmXgsFn)(ControllerFeaturesOn() ? (void*)GetProcAddress(x, "XInputGetState") : 0) : 0; }
     return xgs;
 }
 static uint32_t g_sm_feedSeq;  // ++ per SmFeed tick (game thread only, like every reader)
+static uint32_t g_sm_pressN, g_sm_pressSeq;  // human 2026-12-15: new button / key presses on the SmFeed tick g_sm_pressSeq (beyond_inf_game.h)
 static SmPadPoll g_sm_pad; static int g_sm_padInit;
 static const SmPadPoll* SmPadSnap(void) {  // 0 = no XInput
     const SmXgsFn xgs = SmXgs(); if (!xgs) return 0;
@@ -1088,19 +1095,25 @@ static void SmFeed(double gdt) {
     static SmGsMove gsm; static int gsInit; static uint64_t gsPtsRun; static float gsPts;
     if (!gsInit) { gsInit = 1; SmGsReset(&gsm); }
     float sfMax = 0.f; const float sfPrev = gsm.prev, sfCur = pl ? SmSpiritForce(g_fp[FP_PL].a, &sfMax) : -1.f;
-    const int gsMark = pl ? SmGsStep(&gsm, g_sm_clock, run, sfCur, g_smc.gsMs) : 0;
+    int gsMark = pl ? SmGsStep(&gsm, g_sm_clock, run, sfCur, g_smc.gsMs) : 0;
     if (!pl) SmGsReset(&gsm);
     if (run != gsPtsRun) { gsPtsRun = run; gsPts = 0.f; }
     static SmSummon gsum; static int gsumInit;
     if (!gsumInit) { gsumInit = 1; SmSummonReset(&gsum); }
-    if (gsMark) SmSummonOpen(&gsum, g_sm_clock, run, act);  // any guardian spirit spend: its spirit's own hits may follow
-    const LONG allyHits = InterlockedExchange(&g_sm_allyHits, 0), allyMask = InterlockedExchange(&g_sr_allyMask, 0);
-    const int summonLive = SmSummonLive(&gsum, &g_smc, g_sm_clock);
     // #127295 martial art: the move's action row carries the game's skill word (SmSkillWord) and it is not a guardian spirit / ninjutsu move
     static SmMaMove mam; static uint64_t ninRun; static int ninMove;
     if (run != ninRun) { ninRun = run; ninMove = 0; }
     if (nin) ninMove = 1;
     uint32_t skw = 0xFFFFFFFFu; const int skill = pl ? SmSkillWord(g_fp[FP_PL].ctrl, act, &skw) : -1;
+    if (pl) SmGsRow(&gsm, skill);
+    // any guardian spirit spend on a skill row (or an unreadable one): its spirit's own hits may follow. human 2026-12-15: a spend during a
+    // plain move (gauge fell for another reason) opens no window; a new window forgets the last one's attacker
+    static uint32_t gsNoRow; int gsNoRowNow = 0;
+    if (gsMark && gsm.row == 0) { gsNoRow++; gsNoRowNow = 1; gsm.gs = 0; gsm.paid = 1; gsMark = 0; }  // not a guardian spirit move at all
+    else if (gsMark) { SmSummonOpen(&gsum, g_sm_clock, run, act); InterlockedExchange64(&g_sm_allyLock, 0); }
+    const LONG allyHits = InterlockedExchange(&g_sm_allyHits, 0), allyMask = InterlockedExchange(&g_sr_allyMask, 0);
+    const int summonLive = SmSummonLive(&gsum, &g_smc, g_sm_clock);
+    InterlockedExchange(&g_sm_allyOpen, summonLive);
     // human 2026-11-26: Flux 1 / Flux 2 (Ki pulse + switch to another stance): the game's flux row (skill word FluxSkill)
     static SmFluxDet fluxd; static int fluxInit; if (!fluxInit) { fluxInit = 1; SmFluxReset(&fluxd); }
     const int fluxDone = SmFluxStep(&fluxd, pl ? run : 0, skill < 0 ? -1 : skill > 0 && skw == g_cfg_flux_skill);
@@ -1676,7 +1689,8 @@ static void SmFeed(double gdt) {
     {   // human 2026-11-25: button presses for the card's APM (sampled every tick so a fight start mid-hold is not a press)
         static SrInput srIn; uint16_t ib; uint8_t il, ir; uint32_t ik[8];
         SmInputNow(&ib, &il, &ir, ik);
-        SrInputs(&g_sr, SrInputStep(&srIn, ib, il, ir, ik), dt);
+        const uint32_t np = SrInputStep(&srIn, ib, il, ir, ik); SrInputs(&g_sr, np, dt);
+        g_sm_pressN = np; g_sm_pressSeq = g_sm_feedSeq;  // human 2026-12-15: also the Beyond Infinity overlay's presses this tick
     }
     if (g_sr.on) {  // fight result: moves that landed, martial arts that scored, then this tick's time at the meter's value
         if (hits > 0 || blocked > 0) SrMove(&g_sr, act);
@@ -1798,7 +1812,9 @@ static void SmFeed(double gdt) {
                 (void*)blkEv[i].hit, (void*)blkEv[i].vic, !!(blkEv[i].fl & SM_BLK_KI), blkEv[i].ki, !!(blkEv[i].fl & SM_BLK_HP0), pb / (float)blocked, g_smc.blockPct, blN, (int)g_pst_ki_hooked);
         }
     }
-    if (hits > 0 || blocked > 0 || allyHits > 0 || pcombo > 0.f || varN || ki || avoid || taken > 0 || nin || sty || soul > 0 || swapEv || gsMark || pgs > 0.f || maMark || pma > 0.f || bbN || bcKind) {
+    static uint32_t gsGuardSeen; const int gsGuardNow = g_sm.gsGuarded > gsGuardSeen; gsGuardSeen = g_sm.gsGuarded;  // human 2026-12-15
+    const LONG allyOtherNow = InterlockedExchange(&g_sm_allyOther, 0);
+    if (gsNoRowNow || gsGuardNow || allyOtherNow || hits > 0 || blocked > 0 || allyHits > 0 || pcombo > 0.f || varN || ki || avoid || taken > 0 || nin || sty || soul > 0 || swapEv || gsMark || pgs > 0.f || maMark || pma > 0.f || bbN || bcKind) {
         static int evl;
         if (evl++ < 4000) {
             char e[640]; int n = 0; e[0] = 0;
@@ -1816,6 +1832,9 @@ static void SmFeed(double gdt) {
             if (swapEv) n += snprintf(e + n, sizeof e - n, " weapon slot -> %d", wslot);
             if (psw > 0.f) n += snprintf(e + n, sizeof e - n, " weapon switch +%.0f", psw);
             if (gsMark) n += snprintf(e + n, sizeof e - n, " spirit force %.1f->%.1f/%.1f", gsm.base, sfCur, sfMax);
+            if (gsNoRowNow) n += snprintf(e + n, sizeof e - n, " spirit force %.1f->%.1f/%.1f on a plain move (GS GUARD: not a guardian spirit skill, ignored, %u so far)", gsm.base, sfCur, sfMax, gsNoRow);
+            if (gsGuardNow) n += snprintf(e + n, sizeof e - n, " GS GUARD: Guardian Spirit bonus refused (another one within %d ms, or the move was not a skill; %u so far)", SM_GS_REPEAT_MS, g_sm.gsGuarded);
+            if (allyOtherNow) n += snprintf(e + n, sizeof e - n, " GS GUARD: %ld hit(s) by another ally in the summon window not scored", (long)allyOtherNow);
             if (pgs > 0.f) n += snprintf(e + n, sizeof e - n, " guardian spirit +%.0f", pgs);
             if (maMark) n += snprintf(e + n, sizeof e - n, " skill row 0x%X%s", skw, mam.other ? " (guardian spirit / ninjutsu move)" : "");
             if (pma > 0.f) n += snprintf(e + n, sizeof e - n, " martial art +%.0f", pma);
@@ -1902,7 +1921,7 @@ static LRESULT CALLBACK SmProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
 // Cross works through it), or Enter on the keyboard. Polled from the draw thread only while the game window is in front.
 static int SrConfirmDown(void) {
     typedef DWORD (WINAPI *XgsFn)(DWORD, void*); static XgsFn xgs; static int tried;
-    if (!xgs && !tried) { tried = 1; HMODULE x = LoadLibraryA("xinput1_4.dll"); if (!x) x = LoadLibraryA("xinput1_3.dll"); xgs = x ? (XgsFn)GetProcAddress(x, "XInputGetState") : 0; }
+    if (!xgs && !tried) { tried = 1; HMODULE x = LoadLibraryA("xinput1_4.dll"); if (!x) x = LoadLibraryA("xinput1_3.dll"); xgs = x ? (XgsFn)(ControllerFeaturesOn() ? (void*)GetProcAddress(x, "XInputGetState") : 0) : 0; }
     if (GetAsyncKeyState(VK_RETURN) & 0x8000) return 1;
     if (xgs) for (DWORD i = 0; i < 4; ++i) { uint8_t st[16] = {0}; if (xgs(i, st) == 0 && (*(uint16_t*)(st + 4) & 0x1000)) return 1; }  // XINPUT_GAMEPAD_A
     return 0;
@@ -1910,7 +1929,7 @@ static int SrConfirmDown(void) {
 // human 2026-11-26: card page switch: D-pad left / right on any pad or the arrow keys. Returns 1 on a fresh press (edge), else 0.
 static int SrPageEdge(void) {
     typedef DWORD (WINAPI *XgsFn)(DWORD, void*); static XgsFn xgs; static int tried, was = 1;
-    if (!xgs && !tried) { tried = 1; HMODULE x = LoadLibraryA("xinput1_4.dll"); if (!x) x = LoadLibraryA("xinput1_3.dll"); xgs = x ? (XgsFn)GetProcAddress(x, "XInputGetState") : 0; }
+    if (!xgs && !tried) { tried = 1; HMODULE x = LoadLibraryA("xinput1_4.dll"); if (!x) x = LoadLibraryA("xinput1_3.dll"); xgs = x ? (XgsFn)(ControllerFeaturesOn() ? (void*)GetProcAddress(x, "XInputGetState") : 0) : 0; }
     int down = (GetAsyncKeyState(VK_LEFT) & 0x8000) || (GetAsyncKeyState(VK_RIGHT) & 0x8000);
     if (xgs) for (DWORD i = 0; i < 4 && !down; ++i) { uint8_t st[16] = {0}; if (xgs(i, st) == 0 && (*(uint16_t*)(st + 4) & 0x000C)) down = 1; }  // DPAD_LEFT | DPAD_RIGHT
     const int edge = down && !was; was = down; return edge;

@@ -74,6 +74,24 @@ inline std::string MigrateCpuFixDefaults(const wchar_t* ini) {
     return note;
 }
 
+// human #188739 (v1.9.0): TG (experimental logic tick governor) is switched off once for everyone who has it on; it is linked
+// to enemies dodging back at the 120 cap (GH #256, still under test). Shipped default stays 0. An explicit nonzero TG is set
+// to 0 once and TGDefaultV = 1 is stamped, so a later manual TG = 1 sticks (same rule as FullRate120, human #177828).
+// A missing key reads as the shipped 0 and needs no write. Returns one "ini migrate: TG N->0" line when it flips.
+inline std::string MigrateTGOff(const wchar_t* ini) {
+    std::string note;
+    if (!ini || (int)GetPrivateProfileIntW(L"Patches", L"TGDefaultV", 0, ini) >= 1) return note;
+    const int tg = (int)GetPrivateProfileIntW(L"Patches", L"TG", 0, ini);
+    if (tg != 0) {
+        char b[160];
+        if (WritePrivateProfileStringW(L"Patches", L"TG", L"0", ini)) snprintf(b, sizeof(b), "ini migrate: TG %d->0 (GH #256, human #188739)\n", tg);
+        else snprintf(b, sizeof(b), "ini migrate: TG %d->0 FAILED (ini not writable, error %lu)\n", tg, GetLastError());
+        note = b;
+    }
+    WritePrivateProfileStringW(L"Patches", L"TGDefaultV", L"1", ini);
+    return note;
+}
+
 // #169145 / #169134: R1, L1OnWine and FGOnWine shipped 0 and now ship -1 = auto by OS: on under Wine/Proton (they cut the
 // CPU spins that take power from the GPU on the Ally with frame generation on), the old value 0 on Windows, so native
 // Windows behaviour is unchanged. One table for LoadConfig and the offline test.
@@ -106,6 +124,18 @@ inline std::string MigrateSpinCutDefaults(const wchar_t* ini) {
         if (I(L"Patches", L"FGOnWine", -99999) == 0) note += MigrateWrite(L"Patches", L"FGOnWine", L"-1", ini);
         WritePrivateProfileStringW(L"Patches", L"SpinCutDefaultV", L"1", ini);
     }
+    return note;
+}
+
+// #192866 (GH #237 device lost, no breadcrumbs): [Debug] Dred shipped 0 (off) up to v1.8.x and now ships 1 (DRED page-fault data
+// only; 2 = + auto-breadcrumbs). install_mod.py keeps an upgraded user's ini, so its explicit Dred = 0 is the old shipped value:
+// flip it to 1 once and stamp [Debug] DredDefaultV = 1, so a later manual 0 sticks. 1 / 2 and a missing key (read as 1) are left
+// alone. Returns one "ini migrate: Dred 0->1" line per flip.
+inline std::string MigrateDiagDefaults(const wchar_t* ini) {
+    std::string note;
+    if (!ini || (int)GetPrivateProfileIntW(L"Debug", L"DredDefaultV", 0, ini) >= 1) return note;
+    if ((int)GetPrivateProfileIntW(L"Debug", L"Dred", -99999, ini) == 0) note += MigrateWrite(L"Debug", L"Dred", L"1", ini);
+    WritePrivateProfileStringW(L"Debug", L"DredDefaultV", L"1", ini);
     return note;
 }
 

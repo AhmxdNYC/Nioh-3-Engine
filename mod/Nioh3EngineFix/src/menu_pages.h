@@ -75,7 +75,11 @@ constexpr int kHoldKiBreakRow = kBossKiDrainRow + 1;  // #177741 Settings > Game
 constexpr int kLockOnCamRow = kHoldKiBreakRow + 1;  // #178504 Camera settings. Not a Training switch. 0..100, 100 = the game.
 constexpr int kCamYawRow = kLockOnCamRow + 1;      // #178512 Camera settings. Degrees. 0 = today's camera.
 constexpr int kCamPitchRow = kCamYawRow + 1;       // #178512 Camera settings. Degrees. 0 = today's camera.
-constexpr int kMenuRowCap = kCamPitchRow + 1;
+constexpr int kLookRowFirst = kCamPitchRow + 1;  // #194017 Display Overlays: color filter + 4 sliders ([Look])
+constexpr int kLookRowN = 6;  // TASK #194554 adds Sharpen
+constexpr int kLookFilter = 0, kLookSat = 1, kLookCon = 2, kLookBri = 3, kLookWarm = 4, kLookSharp = 5;
+constexpr int kCamMarginRow = kLookRowFirst + kLookRowN;  // TASK #194554 Camera settings: CamFloorMargin, 15 = default
+constexpr int kMenuRowCap = kCamMarginRow + 1;
 static_assert(patchnotes::kReleaseN <= kPatchRelMax, "patch notes: more releases than menu rows (gen_patch_notes.py KEEP)");
 inline int g_patchRel = 0;  // release shown on pPatchRelease
 static_assert(kFrameMeterStyleRow < kMenuRowCap, "frame meter style must fit the menu id cap");
@@ -106,7 +110,7 @@ inline int SettingsPage(int id) {
     if (id == kXAS || id == kXPJH || (id >= kXVSMA && id <= kXCLDR)) return pGpu;
     if (id >= kXW6 && id <= kXPCM) return pCpu;
     if (id >= kGR2a && id <= kGR1) return pProton;
-    if ((id >= kVrr && id <= kLat) || id == kGpu) return pSafe;
+    if ((id >= kVrr && id <= kLat) || id == kFrameWarp || id == kGpu) return pSafe;
     if (id >= kWorkerCap && id <= kFgWine) return pBoot;
     if (id == kFg) return pFrameGen;
     if (id == kFgState || id == kUpscaler) return pDisplay;  // #37433: status readouts, not a setting

@@ -130,6 +130,31 @@ int main(int argc, char** argv) {
     CHECK((int)GetPrivateProfileIntW(L"General", L"FullRate120", -7, ro.c_str()) == 1);
     DeleteFileW(ro.c_str());
 
+    // human #188739 (v1.9.0): an old ini with TG = 1 gets TG = 0 once (GH #256); then a manual TG = 1 sticks.
+    const std::wstring tgi = Temp(L"nioh3_tg_188739.ini");
+    CHECK(CopyFileW(old.c_str(), tgi.c_str(), FALSE));
+    WritePrivateProfileStringW(L"Patches", L"TGDefaultV", nullptr, tgi.c_str());
+    CHECK(WritePrivateProfileStringW(L"Patches", L"TG", L"1", tgi.c_str()));
+    CHECK(WritePrivateProfileStringW(L"Patches", L"AW", L"1", tgi.c_str()));
+    const std::string tgNote = patchdef::MigrateTGOff(tgi.c_str());
+    printf("TG migrate: %s", tgNote.c_str());
+    CHECK(tgNote == "ini migrate: TG 1->0 (GH #256, human #188739)\n");
+    CHECK(Raw(L"TG", tgi) == 0 && Raw(L"TGDefaultV", tgi) == 1);
+    CHECK(Raw(L"AW", tgi) == 1);                                   // other keys untouched
+    CHECK(WritePrivateProfileStringW(L"Patches", L"TG", L"1", tgi.c_str()));  // user turns it back on
+    CHECK(patchdef::MigrateTGOff(tgi.c_str()).empty());
+    CHECK(Raw(L"TG", tgi) == 1);                                   // manual 1 sticks
+    WritePrivateProfileStringW(L"Patches", L"TGDefaultV", nullptr, tgi.c_str());
+    CHECK(WritePrivateProfileStringW(L"Patches", L"TG", L"0", tgi.c_str()));
+    CHECK(patchdef::MigrateTGOff(tgi.c_str()).empty());           // TG already 0: no flip, only the stamp
+    CHECK(Raw(L"TG", tgi) == 0 && Raw(L"TGDefaultV", tgi) == 1);
+    WritePrivateProfileStringW(L"Patches", L"TGDefaultV", nullptr, tgi.c_str());
+    WritePrivateProfileStringW(L"Patches", L"TG", nullptr, tgi.c_str());
+    CHECK(patchdef::MigrateTGOff(tgi.c_str()).empty());           // missing TG stays missing (reads as shipped 0)
+    CHECK(Raw(L"TG", tgi) == -99999 && Raw(L"TGDefaultV", tgi) == 1);
+    CHECK(patchdef::Shipped(L"TG", 7) == 0);                       // shipped default stays 0
+    DeleteFileW(tgi.c_str());
+
     DeleteFileW(a.c_str()); DeleteFileW(b.c_str()); DeleteFileW(c.c_str()); DeleteFileW(d.c_str());
     printf(g_fail ? "stale_ini_migrate_test: %d FAIL\n" : "PASS stale_ini_migrate_test%.0d\n", g_fail);
     return g_fail ? 1 : 0;

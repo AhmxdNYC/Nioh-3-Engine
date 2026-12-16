@@ -13,10 +13,12 @@
 #define CAMKI_KEY_LOCK "LockOnStrength"     // #178504: 0 lock-on does not move the camera, 100 is the game snap. Missing = 100.
 #define CAMKI_KEY_YAW "CamYawDeg"           // #178512: degrees added around the look target. 0 or missing = today's camera.
 #define CAMKI_KEY_PITCH "CamPitchDeg"       // #178512: degrees of tilt around the look target. 0 or missing = today's camera.
+#define CAMKI_KEY_MARGIN "CamFloorMargin"  // TASK #194554: world units the offset camera keeps from floors/walls. Missing = 15 (v1.9.13).
 #define CAMKI_KEY_ON_PROTON "OnProton"      // Linux/Proton only: 0 hooks after a player exists, 1 at startup, 2 never
 
 namespace camki_ini {
 constexpr float kDistMin = 50.f, kDistMax = 4000.f;
 constexpr float kFovMin = 20.f, kFovMax = 90.f;
 constexpr float kOffsetMax = 400.f;  // offsets: -kOffsetMax..kOffsetMax
+constexpr float kMarginDefault = 15.f, kMarginMin = 0.f, kMarginMax = 100.f;  // CamFloorMargin (15 = the game's own margin)
 }  // namespace camki_ini

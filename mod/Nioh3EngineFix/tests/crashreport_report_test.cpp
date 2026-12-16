@@ -7,6 +7,7 @@
 #include <string>
 #include <stdexcept>
 #include "../src/crashreport.h"
+#include "../src/crashupload.h"
 
 static int fails = 0;
 
@@ -71,6 +72,13 @@ int wmain(int argc, wchar_t** argv) {
         DestroyWindow(mb); DestroyWindow(fp); DestroyWindow(tr); DestroyWindow(nb);
         printf("popup filter (#214): checked\n");
     }
+    // GH #234: a popup upload carries the game-caught AV only when one was stored and it is fresh (also across tick wrap).
+    CHECK(!crashreport::PopupUsesGameAv(100000, 99000, 0));
+    CHECK(crashreport::PopupUsesGameAv(100000, 99000, 1));
+    CHECK(crashreport::PopupUsesGameAv(100000, 100000 - crashreport::kPopupAvMaxAgeMs, 3));
+    CHECK(!crashreport::PopupUsesGameAv(100000, 100000 - crashreport::kPopupAvMaxAgeMs - 1, 3));
+    CHECK(crashreport::PopupUsesGameAv(500, 0xFFFFFF00ul, 1));  // GetTickCount wrapped between the AV and the popup
+    printf("popup game AV age (#234): checked\n");
     crashreport::SetState("menu", "test");
     char path[600] = {};
     CHECK(crashreport::Snapshot(path, sizeof path));
@@ -107,6 +115,62 @@ int wmain(int argc, wchar_t** argv) {
     CHECK(t.find("\n  ;") == std::string::npos);  // comment lines removed
     const size_t a = t.find("-- system --");
     if (a != std::string::npos) printf("%s\n", t.substr(a, t.find("-- mod settings") - a).c_str());
+    // GH #234 end to end (only with [Report] ShareData = 1 in the test ini): the engine's "Fatal error" box after the AV it caught
+    // (CaughtAv above) must upload a record WITH that fault: access, registers and the unwound stack (was registers null).
+    if (GetPrivateProfileIntW(L"Report", L"ShareData", 0, argv[1]) != 0) {
+        wchar_t dir[MAX_PATH] = {};
+        DWORD n = GetModuleFileNameW(nullptr, dir, MAX_PATH);
+        while (n && dir[n - 1] != L'\\') --n;
+        dir[n] = 0;
+        std::wstring pend = std::wstring(dir) + L"Nioh3CrashReports\\pending\\";
+        auto countPending = [&](std::wstring* newest) {
+            int c = 0;
+            FILETIME best = {};
+            WIN32_FIND_DATAW fd;
+            HANDLE h = FindFirstFileW((pend + L"*.json").c_str(), &fd);
+            if (h == INVALID_HANDLE_VALUE) return 0;
+            do {
+                ++c;
+                if (newest && CompareFileTime(&fd.ftLastWriteTime, &best) > 0) { best = fd.ftLastWriteTime; *newest = pend + fd.cFileName; }
+            } while (FindNextFileW(h, &fd));
+            FindClose(h);
+            return c;
+        };
+        const int before = countPending(nullptr);
+        HANDLE box = CreateThread(nullptr, 0, [](LPVOID) -> DWORD {
+            MessageBoxW(nullptr, L"Fatal error!  [Code] 0xC0000005 (test 234)", L"Nioh 3 v.2.02", MB_OK | MB_ICONERROR);
+            return 0;
+        }, nullptr, 0, nullptr);
+        std::wstring rec;
+        for (int i = 0; i < 80 && countPending(&rec) <= before; ++i) Sleep(100);
+        CHECK(countPending(&rec) > before);
+        std::string j;
+        if (FILE* jf = _wfopen(rec.c_str(), L"rb")) { char b[4096]; size_t m; while ((m = fread(b, 1, sizeof b, jf)) > 0) j.append(b, m); fclose(jf); }
+        CHECK(j.find("error popup shown: Nioh 3 v.2.02") != std::string::npos);
+        CHECK(j.find("(AV the game caught ") != std::string::npos);
+        CHECK(j.find("\"access\":\"read 0x38\"") != std::string::npos);
+        CHECK(j.find("\"code\":\"0xC0000005\"") != std::string::npos);
+        CHECK(j.find("\"registers\":null") == std::string::npos && j.find("\"Rip\"") != std::string::npos);
+        CHECK(j.find("\"stack\":[]") == std::string::npos);
+        if (HWND w = FindWindowW(L"#32770", L"Nioh 3 v.2.02")) PostMessageW(w, WM_CLOSE, 0, 0);
+        WaitForSingleObject(box, 3000);
+        printf("popup upload carries the caught AV (#234): %s\n", j.find("\"access\":\"read 0x38\"") != std::string::npos ? "yes" : "NO");
+        // #192567: the unhandled-crash path. Filter already stored a record WITH the exception (the record above stands in for it),
+        // then the engine/WER box shows while a fresh game-caught AV is stored: the box is a follow-up, so still ONE record.
+        CHECK(crashupload::ExceptionRecordedRecently());
+        CHECK(CaughtAv((volatile int*)(uintptr_t)0x40) == -1);
+        const int afterFirst = countPending(nullptr);
+        HANDLE box2 = CreateThread(nullptr, 0, [](LPVOID) -> DWORD {
+            MessageBoxW(nullptr, L"Fatal error!  [Code] 0xC0000005 (test 234 follow-up)", L"Nioh 3 v.2.02", MB_OK | MB_ICONERROR);
+            return 0;
+        }, nullptr, 0, nullptr);
+        Sleep(6000);  // the first popup above was recorded in well under this
+        const int afterSecond = countPending(nullptr);
+        CHECK(afterSecond == afterFirst);
+        if (HWND w = FindWindowW(L"#32770", L"Nioh 3 v.2.02")) PostMessageW(w, WM_CLOSE, 0, 0);
+        WaitForSingleObject(box2, 3000);
+        printf("popup after an exception record stays one record (#192567): %s\n", afterSecond == afterFirst ? "yes" : "NO");
+    }
     printf("%s (%zu bytes)\n", fails ? "FAILED" : "ALL PASSED", t.size());
     return fails ? 1 : 0;
 }

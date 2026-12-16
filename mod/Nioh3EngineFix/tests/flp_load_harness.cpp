@@ -17,6 +17,7 @@
 #include <atomic>
 #include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <mutex>
 #include <string>
@@ -141,6 +142,31 @@ int main() {
         Check(WaitPrio(ld, po, 0, 1500), "E: affinity above cap -> restored");
         Check(Logged("FLP: restore", "(affinity above cap)"), "E: restore logged (affinity above cap)");
     } else printf("     E affinity step skipped (%d CPUs)\n", (int)__popcnt64(pm));
+
+    // F (#180644): above the cap FLP does no thread walk at all (it was a system-wide Toolhelp snapshot every second,
+    // 0.061 core on Main PC); a streaming worker started meanwhile is still found once the affinity drops under the cap.
+    if (__popcnt64(pm) > 6) {
+        auto walks = [] {
+            char b[512];
+            thrsched::FlpStatusLine(b, sizeof b);
+            const char* w = strstr(b, "thread walks ");
+            return w ? atol(w + 13) : -1L;
+        };
+        const long w1 = walks();
+        HANDLE st2 = CreateThread(nullptr, 0, Idle, (LPVOID)L"KIDSTS[1:RequestLoad]", 0, nullptr);
+        Sleep(2600);
+        const long w2 = walks();
+        Check(w1 > 0 && w2 == w1, "F: affinity above cap -> no thread walk in 2.6 s");
+        Check(!Logged("FLP: streaming thread KIDSTS[1:RequestLoad]"), "F: new worker not looked up above the cap");
+        SetProcessAffinityMask(GetCurrentProcess(), two);
+        bool low = false;
+        for (int i = 0; i < 250 && !low; ++i) {
+            low = GetThreadPriority(st2) == THREAD_PRIORITY_BELOW_NORMAL;
+            Sleep(10);
+        }
+        Check(low && Logged("FLP: streaming thread KIDSTS[1:RequestLoad]"), "F: back under the cap -> new worker found and lowered within 2.5 s");
+        Check(walks() > w2, "F: walks resume under the cap");
+    } else printf("     F step skipped (%d CPUs)\n", (int)__popcnt64(pm));
 
     char line[512];
     thrsched::FlpStatusLine(line, sizeof line);

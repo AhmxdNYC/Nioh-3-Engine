@@ -22,8 +22,8 @@ static void* g_modeGlobal = g_modeObj;
 static void* g_fpsGlobal = g_fpsObj;
 alignas(16) static uint8_t g_char[0x400], g_comp[0x60], g_ctrl[0x1600];
 // the two per-thread slots, as in aitimer120.cpp (static TLS of this exe, reached by the thunks via gs:[58h][_tls_index])
-struct TSlots { uint64_t interval, stepInt; };
-static thread_local TSlots t_s = {0, 0};
+struct TSlots { uint64_t interval, stepInt, stepReal; };
+static thread_local TSlots t_s = {0, 0, 0};
 extern "C" unsigned long _tls_index;
 
 struct Regs { uint64_t rax, rcx, rdx, r8, r9, r10, r11; };
@@ -180,6 +180,19 @@ int main() {
     stepExit(7);                                                     // exit without a setter (gate failed / no AI): stays 0
     assert(slotVal() == 0);
 
+    // ---- #196781: [General] AiApproachReal gates only the +273EBE approach-rate site (aistepreal::RateGate) ----
+    {
+        namespace R = aistepreal;
+        assert(R::RateGate(1, 3, true) == 0);   // default: installed
+        assert(R::RateGate(7, 3, true) == 0);   // any non-zero = on
+        assert(R::RateGate(0, 3, true) == 1);   // A/B off: skipped by the key even with all sites and bytes good
+        assert(R::RateGate(0, 2, false) == 1);  // the key wins the log reason
+        assert(R::RateGate(1, 2, true) == 2);   // not all 3 truncation sites: stock (IntB feeds its jle)
+        assert(R::RateGate(1, 0, true) == 2);
+        assert(R::RateGate(1, 3, false) == 3);  // bytes differ / no thunk
+        printf("PASS AiApproachReal gate: 1 -> installed, 0 -> skipped by key, <3 sites / bad bytes -> stock\n");
+    }
+
     // ---- AiStepReal: RealStep / Whole (aistepreal_calc.h) ----
     {
         namespace R = aistepreal;
@@ -311,6 +324,104 @@ int main() {
         VirtualFree(pg, 0, MEM_RELEASE);
         printf("PASS aistepreal thunks: IntA/IntB/IntC give the carried units inside a step, the truncation outside, "
                "IntC keeps test eax,eax flags, Exit clears both slots\n");
+    }
+
+    // ---- GH #219: the approach-rate divide (2732B8 +273EB9: d / n) over the step's real length ----
+    {
+        namespace R = aistepreal;
+        // 1. pure: closing speed v (distance units per 1/60 s) seen through the game's divide at each cap / fps.
+        //    stock = VRR on, no AiStepReal (n = 1 per step); real = AiStepReal whole units (v1.8.72..1.8.98); fix = RealRate.
+        struct Cmp { double lo[3], hi[3]; };
+        auto run = [&](float fps, int framesPerStep, int stockN, int v) {
+            static R::Ent tab[R::kTab];
+            memset(tab, 0, sizeof tab);
+            int key = 0;
+            const float s = (float)framesPerStep * 60.0f / fps;  // RealStep: the step's real length in 1/60 s units
+            Cmp cm{{1e9, 1e9, 1e9}, {-1e9, -1e9, -1e9}};
+            for (int i = 0; i < 600; ++i) {
+                const int d = (int)std::lround(v * (double)s);  // distance change over the step
+                const int n = R::Whole(tab, &key, s, 1000);
+                const int e[3] = {R::StockRate(d, stockN), R::StockRate(d, n), R::RealRate(d, n, s)};
+                for (int k = 0; k < 3; ++k) {
+                    const double r = (double)e[k] / v;
+                    if (r < cm.lo[k]) cm.lo[k] = r;
+                    if (r > cm.hi[k]) cm.hi[k] = r;
+                }
+            }
+            return cm;
+        };
+        const int v = 30;
+        const Cmp c65 = run(65.0f, 2, 1, v), c95 = run(95.0f, 2, 1, v), c120 = run(120.0f, 2, 1, v), c60 = run(60.0f, 1, 1, v),
+                  c50 = run(50.0f, 1, 1, v), c30 = run(30.0f, 1, 2, v);
+        // the defect: 120 cap below 120 fps, stock VRR reads x1.85 / x1.26 every step, AiStepReal x0.92..x1.85 / x0.63..x1.26
+        assert(c65.lo[0] > 1.8 && c95.lo[0] > 1.2);
+        assert(c65.hi[1] > 1.8 && c65.lo[1] < 0.95 && c95.hi[1] > 1.2 && c95.lo[1] < 0.65);
+        // the fix: the true speed within 1 unit at every cap and fps (truncation of d / length)
+        for (const Cmp* cp : {&c65, &c95, &c120, &c60, &c50, &c30}) assert(cp->lo[2] >= (v - 1.0) / v && cp->hi[2] <= 1.0 + 1e-9);
+        // full-speed caps: exactly the game's own value
+        assert(c120.lo[2] == 1.0 && c60.lo[2] == 1.0 && c30.lo[2] == 1.0 && c120.lo[1] == 1.0 && c60.lo[1] == 1.0);
+        assert(R::RealRate(30, 1, 1.008f) == 30 && R::RealRate(61, 2, 2.004f) == 30);  // VRR +-1 fps around a cadence: stock
+        assert(R::RealRate(50, 1, 0.5f) == 50 && R::RealRate(-50, 1, NAN) == -50);   // <= 1 unit / NaN: stock
+        assert(R::RealRate(-55, 2, 1.846f) == -29);                                   // receding: truncates toward 0 like idiv
+
+        // 2. the Rate thunk == RealRate bit for bit, slot empty = the game's idiv, Exit clears the slot
+        const T::Slots slot3 = T::ThreadSlots(_tls_index, tlsArr[_tls_index], &t_s.interval, &t_s.stepInt, &t_s.stepReal);
+        assert(slot3.ok && slot3.stepReal == slot3.stepInt + 8);
+        assert(!T::ThreadSlots(_tls_index, tlsArr[_tls_index], &t_s.interval, &t_s.stepInt, &t_s.stepInt).ok);
+        uint8_t* pg = (uint8_t*)VirtualAlloc(nullptr, 4096, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
+        const T::Layout M = T::Build(pg, (uintptr_t)&g_modeGlobal, (uintptr_t)&g_fpsGlobal, (uintptr_t)getFps, (uintptr_t)step, slot3, true);
+        assert(M.ok && M.rate == T::kRate && M.size <= T::kEnd && M.intB == T::kIntB);
+        const T::Layout M2 = T::Build(pg + 0x400, (uintptr_t)&g_modeGlobal, (uintptr_t)&g_fpsGlobal, (uintptr_t)getFps, (uintptr_t)step, slot, true);
+        assert(M2.ok && M2.rate == 0);  // no third slot: no Rate thunk
+        T::Build(pg, (uintptr_t)&g_modeGlobal, (uintptr_t)&g_fpsGlobal, (uintptr_t)getFps, (uintptr_t)step, slot3, true);
+        // stub int run(int d /*ecx*/, int n /*edx*/): push r12 ; sub rsp,20h ; mov r12d,edx ; call Rate ; mov eax,ecx ; ...
+        std::vector<uint8_t> rs;
+        Put(rs, {0x41, 0x54, 0x48, 0x83, 0xEC, 0x20, 0x41, 0x89, 0xD4});
+        Imm(rs, 0x48, 0xB8, (uintptr_t)(pg + M.rate));
+        Put(rs, {0xFF, 0xD0, 0x89, 0xC8, 0x48, 0x83, 0xC4, 0x20, 0x41, 0x5C, 0xC3});
+        memcpy(pg + 0x800, rs.data(), rs.size());
+        FlushInstructionCache(GetCurrentProcess(), pg, 4096);
+        auto rate = reinterpret_cast<int (*)(int, int)>(pg + 0x800);
+        auto setReal = [](float x) {
+            uint32_t u;
+            memcpy(&u, &x, 4);
+            t_s.stepReal = (1ull << 32) | u;
+        };
+        t_s.stepReal = 0;  // not inside an AI step: the game's idiv
+        assert(rate(37, 1) == 37 && rate(37, 2) == 18 && rate(-37, 2) == -18 && rate(37, 3) == 12);
+        std::mt19937 rng2(219);
+        std::uniform_int_distribution<int> dd(-4000, 4000), nn(1, 3);
+        std::uniform_real_distribution<float> ss(0.25f, 3.5f);
+        int checked = 0, divided = 0;
+        for (int i = 0; i < 200000; ++i) {
+            const int d = dd(rng2), n = nn(rng2);
+            float rx = ss(rng2);
+            if (i % 7 == 0) rx = (float)n + (i % 2 ? 0.01f : -0.019f);  // around the stock cadences
+            if (i % 997 == 0) rx = NAN;
+            setReal(rx);
+            const int got = rate(d, n), exp = R::RealRate(d, n, rx);
+            assert(got == exp);
+            divided += exp != R::StockRate(d, n);
+            ++checked;
+        }
+        setReal(1.846f);
+        assert(rate(55, 2) == 29 && rate(55, 1) == 29);  // 65 fps half-rate step: same speed whatever n the carry gave
+        // Exit clears the step-real slot
+        std::vector<uint8_t> x2;
+        Put(x2, {0x53, 0x48, 0x83, 0xEC, 0x48, 0x48, 0x89, 0x4C, 0x24, 0x40, 0x31, 0xDB});
+        Imm(x2, 0x48, 0xB8, (uintptr_t)(pg + M.exit));
+        Put(x2, {0xFF, 0xD0, 0x48, 0x89, 0xD8, 0x48, 0x83, 0xC4, 0x48, 0x5B, 0xC3});
+        memcpy(pg + 0xA00, x2.data(), x2.size());
+        FlushInstructionCache(GetCurrentProcess(), pg, 4096);
+        assert(reinterpret_cast<uint64_t (*)(uint64_t)>(pg + 0xA00)(9) == 9);
+        assert(t_s.stepReal == 0 && t_s.stepInt == 0 && t_s.interval == 0);
+        assert(rate(55, 2) == 27);  // after the step: the game's idiv again
+        VirtualFree(pg, 0, MEM_RELEASE);
+        printf("PASS GH #219 approach rate (speed read / true speed): 120cap@65 stock x%.2f, AiStepReal x%.2f..x%.2f, fix x%.2f..x%.2f; "
+               "120cap@95 stock x%.2f, AiStepReal x%.2f..x%.2f, fix x%.2f..x%.2f; 120@120 / 60@60 / 30cap@30 fix x%.2f / x%.2f / x%.2f "
+               "(= game); Rate thunk == RealRate on %d cases (%d divided by the real length), Exit clears the slot\n",
+               c65.lo[0], c65.lo[1], c65.hi[1], c65.lo[2], c65.hi[2], c95.lo[0], c95.lo[1], c95.hi[1], c95.lo[2], c95.hi[2],
+               c120.lo[2], c60.lo[2], c30.lo[2], checked, divided);
     }
 
     const size_t nTaken = taken.size();

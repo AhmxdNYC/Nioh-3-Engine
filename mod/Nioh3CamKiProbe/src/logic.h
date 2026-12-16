@@ -137,3 +137,30 @@ inline int CamRecLine(const CamRec* r, uint32_t now, char* out, int cap) {
         r->pos[0], r->pos[1], r->pos[2]);
     return n < 0 ? 0 : (n >= cap ? cap - 1 : n);
 }
+
+/* GH #242 camera offset through the floor. The game keeps its own eye clear of geometry (2acdc4: one ray cast
+   pivot -> eye + dir*15, eye pulled back to hit - 15). CamOffsetRight/Up move the eye AFTER that check, so the offset
+   gets the same check: one ray (19bb08, camera mask 0x6000) from the game's eye along the offset d, 15 units past it.
+   OffsetRayEnd: end point of that ray (margin m past eye+d). OffsetHitK: the part of d (0..1) that keeps m units from
+   the hit (hitDist = |hit - eye|). OffsetKStep: shorten at once (never show the inside of the floor for a frame),
+   grow back gently (20 % a frame, like the game's 0.2 floor blend) so the camera does not pop on stairs. */
+inline void OffsetRayEnd(const float* eye, const float* d, float dl, float m, float* end) {
+    float s = 1.f + m / dl;
+    end[0] = eye[0] + d[0] * s; end[1] = eye[1] + d[1] * s; end[2] = eye[2] + d[2] * s; end[3] = 1.f;
+}
+inline float OffsetHitK(float hitDist, float dl, float m) {
+    float k;
+    if (!(dl > 0.f) || !Fin(hitDist)) return 0.f;
+    k = (hitDist - m) / dl;
+    return k < 0.f ? 0.f : (k > 1.f ? 1.f : k);
+}
+/* TASK #194554: CamFloorMargin from the ini. Missing / not a number = 15 (the game's margin, v1.9.13); else 0..100. */
+inline float OffsetMargin(int saw, float v) {
+    if (!saw || !Fin(v)) return 15.f;
+    return v < 0.f ? 0.f : (v > 100.f ? 100.f : v);
+}
+inline float OffsetKStep(float prevK, float wantK) {
+    if (wantK <= prevK) return wantK;
+    prevK += (wantK - prevK) * 0.2f;
+    return wantK - prevK < 0.01f ? wantK : prevK;
+}

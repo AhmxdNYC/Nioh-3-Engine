@@ -6,6 +6,8 @@
 #include <dxgi1_4.h>
 #include <intrin.h>
 #include <tlhelp32.h>
+#include <psapi.h>
+#include <winioctl.h>
 
 #include <cstdio>
 #include <cstdlib>
@@ -14,6 +16,7 @@
 
 #include "perfsnap.h"
 #include "perfsnap_core.h"
+#include "vfxstats.h"
 
 namespace perfsnap {
 namespace {
@@ -49,6 +52,9 @@ struct Sample {
     bool bk = false;
     double bkMs[4] = {};
     uint32_t draws = 0;  // #169553: engine draws in the last frame at this sample (0 = unknown)
+    bool vfxOk = false;
+    uint32_t vfxLive = 0, vfxDisp = 0, vfxNodisp = 0, vfxGpuGrp = 0, vfxGpuPart = 0;
+    uint64_t vfxEmitCalls = 0, vfxEmitPart = 0;
 };
 Sample g_s[kSamples];
 volatile LONG g_sHead = 0;
@@ -111,6 +117,141 @@ void ReadRam() {
     if (GlobalMemoryStatusEx(&ms)) {
         g_ramTotal = (LONGLONG)(ms.ullTotalPhys >> 20);
         g_ramUsed = (LONGLONG)((ms.ullTotalPhys - ms.ullAvailPhys) >> 20);
+    }
+}
+
+// ---- game process RAM + disk (human #193349, TASK #193356) -------------------------------------------------------------
+// Worker thread only, every 5 s (never per frame). The crash path reads the cached values below.
+volatile LONGLONG g_gPriv = 0, g_gWs = 0, g_gPeakWs = 0, g_gPage = 0, g_commit = 0, g_commitLimit = 0;  // MB
+volatile LONGLONG g_dFree = 0, g_dTotal = 0;                                                      // MB, game drive
+volatile LONG g_dKind = 0;  // 0 unknown, 1 HDD, 2 SSD, 3 NVMe SSD, 4 network, 5 removable
+char g_dRoot[8] = "";        // "C:\"
+volatile LONG g_readKBs = 0, g_hardPfs = 0, g_pfs = 0;  // game reads KB/s, hard / all page faults per s (last ~10 s)
+volatile LONGLONG g_readTotalMb = 0;                    // game reads since start, MB
+volatile LONG g_ioHave = 0;                             // 1 = rates cover at least one interval
+
+const char* DiskKindName(long k) {
+    switch (k) { case 1: return "HDD"; case 2: return "SSD"; case 3: return "NVMe SSD"; case 4: return "network"; case 5: return "removable"; }
+    return "unknown";
+}
+
+void ReadDiskKind() {
+    wchar_t exe[MAX_PATH];
+    if (!GetModuleFileNameW(nullptr, exe, MAX_PATH) || exe[1] != L':') return;
+    const wchar_t letter = exe[0];
+    snprintf(g_dRoot, sizeof g_dRoot, "%c:\\", (char)letter);
+    wchar_t root[4] = {letter, L':', L'\\', 0};
+    const UINT dt = GetDriveTypeW(root);
+    if (dt == DRIVE_REMOTE) { g_dKind = 4; return; }
+    if (dt == DRIVE_REMOVABLE) { g_dKind = 5; return; }
+    wchar_t dev[8] = {L'\\', L'\\', L'.', L'\\', letter, L':', 0};
+    HANDLE h = CreateFileW(dev, 0, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);  // 0 access: no admin
+    if (h == INVALID_HANDLE_VALUE) return;
+    DWORD got = 0;
+    STORAGE_PROPERTY_QUERY q{};
+    q.QueryType = PropertyStandardQuery;
+    q.PropertyId = StorageDeviceSeekPenaltyProperty;
+    DEVICE_SEEK_PENALTY_DESCRIPTOR sp{};
+    long kind = 0;
+    if (DeviceIoControl(h, IOCTL_STORAGE_QUERY_PROPERTY, &q, sizeof q, &sp, sizeof sp, &got, nullptr) && got >= sizeof sp)
+        kind = sp.IncursSeekPenalty ? 1 : 2;
+    q.PropertyId = StorageAdapterProperty;
+    BYTE ab[512] = {};
+    if (kind != 1 && DeviceIoControl(h, IOCTL_STORAGE_QUERY_PROPERTY, &q, sizeof q, ab, sizeof ab, &got, nullptr) &&
+        got >= offsetof(STORAGE_ADAPTER_DESCRIPTOR, BusType) + sizeof(BYTE) &&
+        ((STORAGE_ADAPTER_DESCRIPTOR*)ab)->BusType == BusTypeNvme)
+        kind = 3;
+    CloseHandle(h);
+    g_dKind = kind;
+}
+
+void ReadDiskFree() {
+    if (!g_dRoot[0]) return;
+    ULARGE_INTEGER avail{}, total{}, freeAll{};
+    if (GetDiskFreeSpaceExA(g_dRoot, &avail, &total, &freeAll)) {
+        g_dFree = (LONGLONG)(avail.QuadPart >> 20);
+        g_dTotal = (LONGLONG)(total.QuadPart >> 20);
+    }
+}
+
+// hard faults of this process: SYSTEM_PROCESS_INFORMATION (x64: HardFaultCount at +0x10, UniqueProcessId at +0x50)
+using NtQsi = LONG(NTAPI*)(ULONG, PVOID, ULONG, PULONG);
+NtQsi g_ntQsi = nullptr;
+BYTE* g_spiBuf = nullptr;
+ULONG g_spiCap = 0;
+bool ReadHardFaults(ULONG& out) {
+    if (!g_ntQsi) {
+        if (HMODULE nt = GetModuleHandleW(L"ntdll.dll")) g_ntQsi = (NtQsi)GetProcAddress(nt, "NtQuerySystemInformation");
+        if (!g_ntQsi) return false;
+    }
+    for (int tries = 0; tries < 3; ++tries) {
+        ULONG need = 0;
+        if (g_spiBuf) {
+            const LONG st = g_ntQsi(5 /*SystemProcessInformation*/, g_spiBuf, g_spiCap, &need);
+            if (st >= 0) break;
+            if (st != (LONG)0xC0000004 /*STATUS_INFO_LENGTH_MISMATCH*/) return false;
+        } else {
+            g_ntQsi(5, nullptr, 0, &need);
+        }
+        if (g_spiBuf) VirtualFree(g_spiBuf, 0, MEM_RELEASE);
+        g_spiCap = (need ? need : 1u << 18) + (64u << 10);
+        g_spiBuf = (BYTE*)VirtualAlloc(nullptr, g_spiCap, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+        if (!g_spiBuf) { g_spiCap = 0; return false; }
+        if (tries == 2) return false;
+    }
+    const ULONG_PTR me = GetCurrentProcessId();
+    for (BYTE* p = g_spiBuf;;) {
+        if (*(ULONG_PTR*)(p + 0x50) == me) { out = *(ULONG*)(p + 0x10); return true; }
+        const ULONG next = *(ULONG*)p;
+        if (!next) return false;
+        p += next;
+        if (p < g_spiBuf || p >= g_spiBuf + g_spiCap) return false;
+    }
+}
+
+// rates over the last 2 worker intervals (~10 s, the report window)
+struct IoPt { ULONGLONG qpc = 0, read = 0; ULONG hard = 0, pf = 0; bool hardOk = false; };
+IoPt g_io[3];
+int g_ioN = 0;
+
+void ReadProcMem() {
+    PROCESS_MEMORY_COUNTERS_EX pm{};
+    pm.cb = sizeof pm;
+    HANDLE me = GetCurrentProcess();
+    if (K32GetProcessMemoryInfo(me, (PROCESS_MEMORY_COUNTERS*)&pm, sizeof pm)) {
+        g_gPriv = (LONGLONG)(pm.PrivateUsage >> 20);
+        g_gWs = (LONGLONG)(pm.WorkingSetSize >> 20);
+        g_gPeakWs = (LONGLONG)(pm.PeakWorkingSetSize >> 20);
+        g_gPage = (LONGLONG)(pm.PagefileUsage >> 20);
+    }
+    PERFORMANCE_INFORMATION pi{};
+    pi.cb = sizeof pi;
+    if (K32GetPerformanceInfo(&pi, sizeof pi)) {
+        g_commit = (LONGLONG)(((unsigned long long)pi.CommitTotal * pi.PageSize) >> 20);
+        g_commitLimit = (LONGLONG)(((unsigned long long)pi.CommitLimit * pi.PageSize) >> 20);
+    }
+    IoPt p;
+    LARGE_INTEGER q;
+    QueryPerformanceCounter(&q);
+    p.qpc = (ULONGLONG)q.QuadPart;
+    IO_COUNTERS io{};
+    if (GetProcessIoCounters(me, &io)) {
+        p.read = io.ReadTransferCount;
+        g_readTotalMb = (LONGLONG)(io.ReadTransferCount >> 20);
+    }
+    p.pf = pm.PageFaultCount;
+    p.hardOk = ReadHardFaults(p.hard);
+    if (g_ioN < 3) g_io[g_ioN++] = p;
+    else { g_io[0] = g_io[1]; g_io[1] = g_io[2]; g_io[2] = p; }
+    if (g_ioN >= 2 && g_freq > 1) {
+        const IoPt& a = g_io[0];
+        const double s = (double)(p.qpc - a.qpc) / (double)g_freq;
+        if (s > 0.5) {
+            g_readKBs = (LONG)((double)(p.read - a.read) / 1024.0 / s);
+            g_pfs = (LONG)((double)(p.pf - a.pf) / s);
+            g_hardPfs = (p.hardOk && a.hardOk) ? (LONG)((double)(p.hard - a.hard) / s) : -1;
+            g_ioHave = 1;
+        }
     }
 }
 
@@ -388,6 +529,9 @@ DWORD WINAPI Worker(LPVOID) {
     OpenAdapter();
     ReadRam();
     ReadVram();
+    ReadDiskKind();
+    ReadDiskFree();
+    ReadProcMem();
     RefreshGame();
     RefreshMod();
     LONG seen = g_fHead;
@@ -398,8 +542,9 @@ DWORD WINAPI Worker(LPVOID) {
         seen = now;
         ReadRam();
         ReadVram();
+        ReadProcMem();
         RefreshGame();
-        if (tick % 6 == 0) RefreshMod();  // the ini changes only from the menu: every 30 s is enough
+        if (tick % 6 == 0) { RefreshMod(); ReadDiskFree(); }  // the ini changes only from the menu: every 30 s is enough
     }
 }
 
@@ -407,7 +552,7 @@ DWORD WINAPI Worker(LPVOID) {
 // Own low-priority thread, one tick per second: GetThreadTimes on every thread of the game process (handles kept open; the
 // thread list and names are refreshed every 5 s from a Toolhelp snapshot). Nothing runs per frame. The ranked top 5 is
 // published into static storage under g_thrLock; the crash path only TryAcquires it.
-constexpr int kThr = 256;          // thread slots (the game runs ~100-150)
+constexpr int kThr = 512;          // thread slots (high-core CPUs can run 350-400+ threads)
 constexpr int kHist = 32;          // ticks of history per slot (> the 30 s window)
 constexpr int kThrWindow = 30;     // seconds
 constexpr int kTop = 5;
@@ -436,6 +581,8 @@ SRWLOCK g_thrLock = SRWLOCK_INIT;
 ThreadUse g_thrTop[kTop + 1];  // top 5 + the presenting thread when it is not among them (#97775)
 int g_thrTopN = 0, g_thrCount = 0;
 double g_thrWinS = 0;
+double g_fxThrPct = 0;         // sum of CorePct across all [App]EffectUpdate* worker threads
+int g_fxThrCnt = 0;
 
 // #97817: called on every enumerate (5 s). The description is re-read each time (a thread named after it started, or renamed,
 // is picked up); the start-module fallback is computed only while there is no description. The "present" tag follows the
@@ -623,6 +770,14 @@ void ThreadTick(int64_t qpc) {
     }
     ThreadUse top[kTop + 1];
     int tn = RankThreads(use, n, top, kTop);
+    double fxPct = 0;
+    int fxCnt = 0;
+    for (int i = 0; i < n; ++i) {
+        if (strncmp(use[i].name, "[App]EffectUpdate", 17) == 0) {
+            fxPct += use[i].pct;
+            ++fxCnt;
+        }
+    }
     if (g_presTid) {  // #97775: the presenting thread is always listed (tag "present"), as a 6th entry when it is outside the top 5
         bool in = false;
         for (int i = 0; i < tn; ++i) in = in || top[i].tid == g_presTid;
@@ -633,6 +788,7 @@ void ThreadTick(int64_t qpc) {
     AcquireSRWLockExclusive(&g_thrLock);
     for (int i = 0; i < tn; ++i) g_thrTop[i] = top[i];
     g_thrTopN = tn, g_thrCount = live, g_thrWinS = winS;
+    g_fxThrPct = fxPct, g_fxThrCnt = fxCnt;
     ReleaseSRWLockExclusive(&g_thrLock);
     HitchFillThreads(tick, qpc);  // #98471
     g_thrTick = tick + 1;
@@ -666,6 +822,8 @@ struct ThreadView {
     ThreadUse top[kTop + 1];
     int n = 0, count = 0;
     double winS = 0;
+    double fxPct = 0;
+    int fxCnt = 0;
 };
 ThreadView g_frzThr;  // the busiest threads when the menu opened (written with the ring copies, under g_busy)
 bool ReadThreads(ThreadView& v, bool crashPath) {
@@ -676,6 +834,7 @@ bool ReadThreads(ThreadView& v, bool crashPath) {
     }
     for (int i = 0; i < g_thrTopN; ++i) v.top[i] = g_thrTop[i];
     v.n = g_thrTopN, v.count = g_thrCount, v.winS = g_thrWinS;
+    v.fxPct = g_fxThrPct, v.fxCnt = g_fxThrCnt;
     ReleaseSRWLockShared(&g_thrLock);
     return v.n > 0;
 }
@@ -697,6 +856,7 @@ struct Snap {
     int drawsN = 0;              // #169553: samples with a draw count in the window
     double drawsAvg = 0;
     uint32_t drawsMax = 0;
+    vfxstats::WindowSummary vfx;
     char mainTop[320] = "";      // #169553: [App]Game top 5 (sp::MainTopText)
 };
 
@@ -763,6 +923,28 @@ void Build(Snap& s, bool crashPath) {
             if (c.draws > s.drawsMax) s.drawsMax = c.draws;
         }
         if (s.drawsN) s.drawsAvg /= s.drawsN;
+        // VFX window summary + slow-vs-normal frame correlation (chronological 250 ms intervals)
+        vfxstats::IntervalPoint vpts[kSamples];
+        int vn = 0;
+        const int count = sh < kSamples ? (int)sh : kSamples;
+        for (int idx = 1; idx < count && vn < kSamples; ++idx) {
+            const Sample& p0 = smp[(sh - count + idx - 1) % kSamples];
+            const Sample& p1 = smp[(sh - count + idx) % kSamples];
+            if (p1.qpc <= a.qpc || !p1.vfxOk) continue;
+            const double dMs = (double)(p1.qpc - p0.qpc) * 1000.0 / (double)g_freq;
+            const LONG dFr = p1.frames - p0.frames;
+            if (dMs <= 0.0 || dFr <= 0) continue;
+            vfxstats::IntervalPoint& vp = vpts[vn++];
+            vp.avgMs = dMs / (double)dFr;
+            vp.live = p1.vfxLive;
+            vp.disp = p1.vfxDisp;
+            vp.nodisp = p1.vfxNodisp;
+            vp.gpuGrp = p1.vfxGpuGrp;
+            vp.gpuPart = p1.vfxGpuPart;
+            if (p0.vfxOk && p1.vfxEmitCalls >= p0.vfxEmitCalls)
+                vp.emitPerFrame = (double)(p1.vfxEmitCalls - p0.vfxEmitCalls) / (double)dFr;
+        }
+        if (vn > 0) s.vfx = vfxstats::SummarizeWindow(vpts, vn, s.f.avgMs);
     }
     if (g_si.mainTop) g_si.mainTop(s.mainTop, sizeof s.mainTop);
     if (got) InterlockedExchange(&g_busy, 0);  // the static frame / sample copies are free again
@@ -775,7 +957,7 @@ struct Part { const char* name; double ms; };
 int Parts(const Snap& s, Part* p) {
     int n = 0;
     if (!s.haveWindow) return 0;
-    if (s.w.gameThreadMs >= 0) p[n++] = {"game thread CPU", s.w.gameThreadMs};
+    if (s.w.gameThreadMs >= 0) p[n++] = {"present thread CPU", s.w.gameThreadMs};
     p[n++] = {"GPU fence wait (GF)", s.w.gpuFenceMs};
     p[n++] = {"present wait (W6)", s.w.presentWaitMs};
     p[n++] = {"DS retry sleep", s.w.dsRetryMs};
@@ -906,7 +1088,7 @@ void HitchText(Buf& t, bool crashPath) {
         const HitchIn& h = r.in;
         char ld[24];
         LdText(h, ld, sizeof ld);
-        t.f("    #%ld t %.1f s %.0f ms %s: game thread CPU %.0f%%, process %.2f cores, read %.1f MB %llu ops, page faults %llu, "
+        t.f("    #%ld t %.1f s %.0f ms %s: present thread CPU %.0f%%, process %.2f cores, read %.1f MB %llu ops, page faults %llu, "
             "GPU wait %.1f ms, present wait %.1f ms, pso %d, loader %s inflating %d, RAM %d%%; threads %s\r\n",
             r.seq, h.tS, h.gapMs, HitchCauseName(r.cause), h.gapMs > 0 ? h.gtCpuMs * 100.0 / h.gapMs : 0.0, h.procCores, h.rdMb,
             (unsigned long long)h.rdOps, (unsigned long long)h.pf, h.gfMs, h.w6Ms, h.pso, ld, h.infl, h.ramLoad,
@@ -949,6 +1131,18 @@ void Start(const StartInfo& info) {
     if (g_si.log) g_si.log("PERFSNAP: armed (last 10 s fps / 1%% low / CPU-GPU bound in every report and crash record)");
 }
 
+bool LastFrame(float& ms, int& ageMs) {
+    const int64_t last = g_lastQpc;
+    const LONG head = g_fHead;
+    if (!last || head <= 0 || g_freq <= 1) return false;
+    ms = g_ms[(head - 1) % kFrames];
+    LARGE_INTEGER q;
+    QueryPerformanceCounter(&q);
+    const double age = (double)(q.QuadPart - last) * 1000.0 / (double)g_freq;
+    ageMs = age < 0 ? 0 : age > 2e9 ? 2000000000 : (int)age;
+    return true;
+}
+
 void OnGamePresent(int64_t now) {
     const DWORD tid = GetCurrentThreadId();
     const int64_t prev = g_lastQpc;
@@ -974,6 +1168,7 @@ void OnGamePresent(int64_t now) {
             if (TryAcquireSRWLockShared(&g_thrLock)) {
                 for (int i = 0; i < g_thrTopN; ++i) g_frzThr.top[i] = g_thrTop[i];
                 g_frzThr.n = g_thrTopN, g_frzThr.count = g_thrCount, g_frzThr.winS = g_thrWinS;
+                g_frzThr.fxPct = g_fxThrPct, g_frzThr.fxCnt = g_fxThrCnt;
                 ReleaseSRWLockShared(&g_thrLock);
             }
             InterlockedExchange(&g_frz, 1);
@@ -998,6 +1193,9 @@ void OnGamePresent(int64_t now) {
     s.bk = g_si.backendWaitsMs && g_si.backendWaitsMs(s.bkMs);
     uint32_t d = 0;
     s.draws = g_si.lastFrameDraws && g_si.lastFrameDraws(d) ? d : 0;
+    s.vfxOk = g_si.vfxSample ? g_si.vfxSample(s.vfxLive, s.vfxDisp, s.vfxNodisp, s.vfxGpuGrp, s.vfxGpuPart,
+                                              s.vfxEmitCalls, s.vfxEmitPart)
+                             : false;
     InterlockedExchange(&g_sHead, sh + 1);
 }
 
@@ -1030,6 +1228,12 @@ size_t Json(char* out, size_t cap, bool crashPath) {
     j.str(g_driver, 39);
     j.f(",\"ram_mb\":{\"total\":%lld,\"used\":%lld},\"vram_mb\":{\"total\":%lld,\"used\":%lld,\"budget\":%lld}", g_ramTotal, g_ramUsed,
         g_vramTotal, g_vramUsed, g_vramBudget);
+    j.f(",\"game_mem_mb\":{\"private\":%lld,\"working_set\":%lld,\"peak_working_set\":%lld,\"pagefile\":%lld},"
+        "\"commit_mb\":{\"used\":%lld,\"limit\":%lld}", g_gPriv, g_gWs, g_gPeakWs, g_gPage, g_commit, g_commitLimit);
+    j.f(",\"disk\":{\"drive\":\"%c:\",\"type\":\"%s\",\"free_mb\":%lld,\"total_mb\":%lld,\"game_read_total_mb\":%lld",
+        g_dRoot[0] ? g_dRoot[0] : '?', DiskKindName(g_dKind), g_dFree, g_dTotal, g_readTotalMb);
+    if (g_ioHave) j.f(",\"game_read_kb_s\":%ld,\"hard_faults_s\":%ld,\"page_faults_s\":%ld", g_readKBs, g_hardPfs, g_pfs);
+    j.raw("}");
     j.f(",\"backbuffer\":\"%ldx%ld\",\"fps_cap\":%d", g_bbW, g_bbH, s.fpsCap);
     WithCache(crashPath, [&](bool ok) {
         j.raw(",\"upscaler\":");
@@ -1068,6 +1272,14 @@ size_t Json(char* out, size_t cap, bool crashPath) {
     }
     if (s.gpuPasses[0]) { j.raw(",\"gpu_passes\":"); j.str(s.gpuPasses, 250); }
     if (s.drawsN) j.f(",\"draws_per_frame\":{\"avg\":%.0f,\"max\":%u,\"samples\":%d}", s.drawsAvg, s.drawsMax, s.drawsN);  // #169553
+    if (s.vfx.valid) {
+        j.f(",\"vfx\":{\"live\":%u,\"disp_avg\":%u,\"disp_max\":%u,\"nodisp\":%u,\"emit_f\":%.1f,\"emit_max\":%.1f,"
+            "\"gpu_grp\":%u,\"gpu_grp_max\":%u,\"gpu_part\":%u,\"gpu_part_max\":%u,"
+            "\"slow_gpu_part\":%u,\"norm_gpu_part\":%u,\"slow_disp\":%u,\"norm_disp\":%u,\"fx_thr_pct\":%.1f}",
+            s.vfx.liveAvg, s.vfx.dispAvg, s.vfx.dispMax, s.vfx.nodispAvg, s.vfx.emitPerFrame, s.vfx.emitMaxPerFrame,
+            s.vfx.gpuGrpAvg, s.vfx.gpuGrpMax, s.vfx.gpuPartAvg, s.vfx.gpuPartMax,
+            s.vfx.slowGpuPart, s.vfx.normGpuPart, s.vfx.slowDisp, s.vfx.normDisp, s.haveThr ? s.tv.fxPct : 0.0);
+    }
     if (s.mainTop[0]) { j.raw(",\"main_top5\":"); j.str(s.mainTop, 290); }
     if (!j.over) HitchJson(j, crashPath);  // #98471: every freeze of the session (totals) + the newest in detail
     j.raw("}");
@@ -1083,13 +1295,22 @@ size_t Text(char* out, size_t cap, bool crashPath) {
     Build(s, crashPath);
     t.f("  last %.1f s: %d frames, avg %.1f fps, 1%% low %.1f fps, frame %.2f ms avg / %.2f p99 / %.2f max, newest frame %.1f s ago\r\n",
         s.f.spanMs / 1000.0, s.f.frames, s.f.avgFps, s.f.low1Fps, s.f.avgMs, s.f.p99Ms, s.f.maxMs, s.ageS);
-    if (s.frozen) t.f("  (window = the 10 s before the mod menu opened, %.0f s ago; the game is paused in the menu)\r\n", s.menuS);
+    if (s.frozen) t.f("  (window = the 10 s before the mod menu opened, %.0f s ago: before it stopped the game, or before the Report box opened while the game kept running; GH #238)\r\n", s.menuS);
     t.f("  bound: %s (%s)\r\n", BoundName(s.bound), s.why);
     if (s.haveWindow)
-        t.f("  per frame: game thread CPU %.2f ms, GPU fence wait %.2f ms, present wait %.2f ms, limiter %.2f; process %.2f cores\r\n",
+        t.f("  per frame: present thread CPU %.2f ms, GPU fence wait %.2f ms, present wait %.2f ms, limiter %.2f; process %.2f cores\r\n",
             s.w.gameThreadMs, s.w.gpuFenceMs, s.w.presentWaitMs, s.w.limiterPerFrame, s.w.procCores);
     t.f("  CPU %s (%d threads); GPU %s [%s] driver %s\r\n", g_cpu[0] ? g_cpu : "?", g_cores, g_gpu[0] ? g_gpu : "?", g_ids, g_driver);
     t.f("  RAM %lld / %lld MB used; VRAM %lld / %lld MB used (budget %lld)\r\n", g_ramUsed, g_ramTotal, g_vramUsed, g_vramTotal, g_vramBudget);
+    t.f("  game RAM %lld MB private, %lld MB working set (peak %lld); commit %lld / %lld MB\r\n", g_gPriv, g_gWs, g_gPeakWs,
+        g_commit, g_commitLimit);
+    t.f("  disk %s %s, %lld / %lld MB free; game read %lld MB total", g_dRoot[0] ? g_dRoot : "?", DiskKindName(g_dKind), g_dFree,
+        g_dTotal, g_readTotalMb);
+    if (g_ioHave) {
+        t.f(", %.1f MB/s now, page faults %ld/s (hard ", g_readKBs / 1024.0, g_pfs);
+        if (g_hardPfs >= 0) t.f("%ld/s)", g_hardPfs); else t.raw("?)");
+    }
+    t.raw("\r\n");
     t.f("  back buffer %ldx%ld, fps cap %d", g_bbW, g_bbH, s.fpsCap);
     WithCache(crashPath, [&](bool ok) {
         if (!ok) { t.raw("\r\n  (settings busy)\r\n"); return; }
@@ -1107,6 +1328,18 @@ size_t Text(char* out, size_t cap, bool crashPath) {
     if (s.gpuPasses[0]) t.f("  GPU passes: %s\r\n", s.gpuPasses);
     if (s.drawsN) t.f("  draws per frame (engine count): avg %.0f, max %u over %d samples\r\n", s.drawsAvg, s.drawsMax, s.drawsN);  // #169553
     else t.raw("  draws per frame: (not read: unknown game build or no frames)\r\n");
+    if (s.vfx.valid) {
+        t.f("  VFX (last 10 s): live %u, disp avg %u / max %u, nodisp %u, cpu emits %.1f/f (max %.1f/f), "
+            "gpu grp %u (max %u), gpu part %u (max %u), EffectUpdate threads %.0f%% (%d thr)",
+            s.vfx.liveAvg, s.vfx.dispAvg, s.vfx.dispMax, s.vfx.nodispAvg, s.vfx.emitPerFrame, s.vfx.emitMaxPerFrame,
+            s.vfx.gpuGrpAvg, s.vfx.gpuGrpMax, s.vfx.gpuPartAvg, s.vfx.gpuPartMax,
+            s.haveThr ? s.tv.fxPct : 0.0, s.haveThr ? s.tv.fxCnt : 0);
+        if (s.vfx.slowSamples > 0)
+            t.f("; slow vs norm: gpu part %u vs %u, disp %u vs %u, emit %.1f vs %.1f/f",
+                s.vfx.slowGpuPart, s.vfx.normGpuPart, s.vfx.slowDisp, s.vfx.normDisp,
+                s.vfx.slowEmitPerFrame, s.vfx.normEmitPerFrame);
+        t.raw("\r\n");
+    }
     t.f("  top 5 functions on [App]Game: %s\r\n", s.mainTop[0] ? s.mainTop : "(not sampled yet, or [Profiler] ReportTop = 0)");
     const ThreadView& tv = s.tv;
     if (s.haveThr) {  // #97673
@@ -1155,6 +1388,12 @@ void SetHardwareForTest(const char* cpu, int cores, const char* gpu, const char*
     Copy(g_driver, sizeof g_driver, driver);
     g_vramTotal = (LONGLONG)vramTotalMb, g_vramUsed = (LONGLONG)vramUsedMb, g_vramBudget = (LONGLONG)vramBudgetMb;
     g_ramTotal = (LONGLONG)ramTotalMb, g_ramUsed = (LONGLONG)ramUsedMb;
+}
+
+void ProcMemNowForTest() {
+    ReadDiskKind();
+    ReadDiskFree();
+    ReadProcMem();
 }
 
 void RefreshModForTest() { RefreshMod(); }

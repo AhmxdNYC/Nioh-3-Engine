@@ -34,11 +34,15 @@ struct StartInfo {
     bool (*menuOpen)() = nullptr;
     bool (*lastFrameDraws)(uint32_t& draws) = nullptr;  // #169553 bkstats::LastFrameDraws (engine's per-frame draw count)
     size_t (*mainTop)(char* out, size_t cap) = nullptr;  // #169553 sp::MainTopText ([App]Game top 5 functions, last 60 s)    // menu::IsOpen: the frame window freezes when the menu opens (#98365, TASK #98471)
+    bool (*vfxSample)(uint32_t& live, uint32_t& disp, uint32_t& nodisp, uint32_t& gpuGrp, uint32_t& gpuPart,
+                      uint64_t& emitCalls, uint64_t& emitPart) = nullptr;  // vfxstats::SampleForPerfsnap
 };
 void Start(const StartInfo& info);  // never blocks
 
 // osd Hooked(): outermost non-test Present on the game's presenting thread (not the FSR presenter). now = QPC.
 void OnGamePresent(int64_t now);
+// #192866 heartbeat: newest game frame time (ms) and ms since that Present. False before the first two frames. Any thread.
+bool LastFrame(float& ms, int& ageMs);
 // osd draw path: back buffer size of the drawing swapchain (one store when it changes).
 void NoteBackBuffer(unsigned w, unsigned h);
 
@@ -59,6 +63,7 @@ void ResetForTest(const StartInfo& info);  // like Start without the worker thre
 void SetHardwareForTest(const char* cpu, int cores, const char* gpu, const char* ids, const char* driver, uint64_t vramTotalMb,
                         uint64_t vramUsedMb, uint64_t vramBudgetMb, uint64_t ramTotalMb, uint64_t ramUsedMb);
 void ThreadTickForTest();
+void ProcMemNowForTest();  // #193356: game RAM + disk sampled now (the worker does it every 5 s)
 void RefreshModForTest();                  // the worker's 30 s mod_settings re-read, now (#97850)
 const char* ThreadNameForTest(unsigned long tid);  // cached per-thread name ("" = not tracked) (#97817)
 bool SettingsTableFoundForTest(uintptr_t base, uintptr_t end);  // #98375 hash-free table gate

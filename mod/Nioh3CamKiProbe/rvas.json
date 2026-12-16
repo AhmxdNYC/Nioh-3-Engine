@@ -15,6 +15,15 @@
    ]
   },
   {
+   "rva": "0x19BB08",
+   "kind": "code",
+   "pattern": "48 8B C4 48 89 58 08 48 89 70 10 48 89 78 18 4C 89 60 20 55 41 56 41 57 48 8D 68 C1 48 81 EC C0 00 00 00 4C",
+   "offset": 0,
+   "used_in": [
+    "camera.cpp"
+   ]
+  },
+  {
    "rva": "0x243ED0",
    "kind": "code",
    "pattern": "48 89 5C 24 08 57 48 83 EC 20 32 C0",
@@ -177,6 +186,20 @@
    "what": "lea rax, [rip + 0x4177f38]",
    "used_in": [
     "diag.cpp"
+   ]
+  },
+  {
+   "rva": "0x45B9E50",
+   "kind": "global",
+   "pattern": "4C 8B 3D ?? ?? ?? ?? 48 8B CF F3 44",
+   "offset": 0,
+   "anchor": "0x84A09",
+   "disp_off": 3,
+   "insn_len": 7,
+   "addend": 0,
+   "what": "mov r15, qword ptr [rip + 0x4535440]",
+   "used_in": [
+    "camera.cpp"
    ]
   },
   {

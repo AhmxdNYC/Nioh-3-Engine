@@ -18,6 +18,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include "../../controller_features.h"
 #include "patch_defaults.h"
 #include "gamerva.h"
 #define DIRECTINPUT_VERSION 0x0800
@@ -51,6 +52,7 @@
 #include "reportsend.h"
 #include "crashupload.h"
 #include "menu_style.h"
+#include "help_wrap.h"
 #include "menurepeat.h"
 #include "pad_family.h"
 #include "padcard.h"
@@ -63,6 +65,9 @@ static_assert(padcard::kDeadL == XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE && padcard::
 #include "hudhide.h"
 #include "../../rematch_menu_bridge.h"
 #include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
+#include "psoswap.h"    // #194017 [Look] color filter
+#include "colorgrade.h"
+#include "fwarp.h"
 
 namespace menu {
 // Tests set this to 0 or 1. The game leaves it at -1, which asks whether Nioh3CamKiProbe.asi is loaded.
@@ -161,6 +166,13 @@ const NavKey kNavKeys[] = {{K_UP, VK_UP, 0xC8},       {K_DOWN, VK_DOWN, 0xD0},  
                            {K_PAGEUP, VK_PRIOR, 0xC9}, {K_PAGEDOWN, VK_NEXT, 0xD1}};
 
 volatile LONG g_open = 0;
+volatile ULONGLONG g_openedTick = 0;  // GH #228: GetTickCount64 when Open() ran
+// GH #238: the mod menu stops game time only while FreezeGame holds the 58B request (a Training fight, BossPauseAllowed); anywhere
+// else the game keeps running with the menu open (report #238: menu open 438 s, 917 AI lines of a live fight after it). The
+// Report box therefore dates its AI and perf windows from the moment game time last ran: the freeze start while it is held,
+// else the moment the box opened.
+volatile ULONGLONG g_stopTick = 0;          // GetTickCount64 when this menu's freeze took game time; 0 = game time running
+volatile ULONGLONG g_reportAnchorTick = 0;  // GetTickCount64 the Report window ends at (set when the box opens); 0 = none yet
 void SyncFreeze();  // holds / releases the 58B stop request so it follows g_open (defined with the engine reads)
 volatile LONG g_pressed = 0;          // N_* edges collected while open, consumed by OnPresent
 volatile LONG g_padPressed = 0;       // the controller part of g_pressed (Report box: pad -> key grid / Steam keyboard)
@@ -351,10 +363,15 @@ void ForceCloseIfDead(ULONGLONG t) {
 
 // ---- pad feed (game input thread via the IAT hook; Present thread for own polling) ------------------------------------
 // No C++ objects with destructors here: called inside __try.
+volatile LONG g_lastStickRx = 0, g_lastStickRy = 0;
+volatile LONG64 g_lastStickMs = 0;
 void PadFeed(DWORD idx, XINPUT_STATE* st, bool own) {
     const ULONGLONG t = Now();
     PadSlot& s = g_pad[idx];
     XINPUT_GAMEPAD& g = st->Gamepad;
+    InterlockedExchange(&g_lastStickRx, (LONG)g.sThumbRX);
+    InterlockedExchange(&g_lastStickRy, (LONG)g.sThumbRY);
+    InterlockedExchange64(&g_lastStickMs, (LONG64)t);
     padviz::Feed((int)idx, g.wButtons, g.sThumbLX, g.sThumbLY, g.sThumbRX, g.sThumbRY, g.bLeftTrigger, g.bRightTrigger, t);  // raw, before any masking
     padcard::Feed(idx, g.wButtons, g.sThumbLX, g.sThumbLY, g.sThumbRX, g.sThumbRY, t);  // UO #8 status card, raw, read-only
     paddebug::Record(idx, st->dwPacketNumber, g.wButtons, g.sThumbLX, g.sThumbLY, g.sThumbRX, g.sThumbRY, g.bLeftTrigger, g.bRightTrigger, own, t);  // #97485 raw, read-only
@@ -805,6 +822,7 @@ void** FindXInputSlotRaw(uint8_t* base, bool known) {
 }
 
 bool InstallPadHook() {
+    if (!ControllerFeaturesOn()) return false;
     if (!g_host.base) return false;
     void** slot = FindXInputSlotRaw(g_host.base, g_host.knownBuild);
     if (!slot) {
@@ -882,6 +900,7 @@ bool InstallKeyHook() {
 }
 
 void LoadOwnXInput() {
+    if (!ControllerFeaturesOn()) return;
     const wchar_t* names[] = {L"xinput1_4.dll", L"xinput1_3.dll", L"xinput9_1_0.dll"};
     for (const wchar_t* nm : names) {
         HMODULE m = GetModuleHandleW(nm);
@@ -939,10 +958,12 @@ void SyncFreezeLocked() {
             if (*c < 0 || *c > 1000) return;  // not a sane counter: leave the game alone
             InterlockedIncrement(c);
             g_freezeCounter = (uintptr_t)c;
+            g_stopTick = GetTickCount64();  // GH #238
             MLOG("freeze: game time stopped (58B request +1 -> %ld)", (long)*c);
         } else {
             volatile LONG* c = reinterpret_cast<volatile LONG*>(g_freezeCounter);
             g_freezeCounter = 0;
+            g_stopTick = 0;  // GH #238: game time runs again
             LONG cur = *c;
             while (cur > 0) {  // the game floors at 0 too; never go negative
                 const LONG seen = InterlockedCompareExchange(c, cur - 1, cur);
@@ -953,6 +974,7 @@ void SyncFreezeLocked() {
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         g_freezeCounter = 0;  // the block vanished: nothing left to give back
+        g_stopTick = 0;
     }
 }
 
@@ -982,11 +1004,13 @@ enum Id { kVrr, kHitStop, kW3, kW3Mode, kR1, kL1, kF1, kWk, kLat,
           kPam,  // #151195 Particle amount. Not an extraperf::Opt either (separate from XPRT and the presets).
           kSharp,  // #67772 FSR sharpness (XSHARP). Not an extraperf::Opt either (Extreme + sharpen).
           kFps, kFrameTime, kSpeed, kPos, kScale, kFg, kFgState, kUpscaler, kOffX, kOffY, kPerfNote, kHint, kPage, kAutoCont,
-          kWorkerCap, kP12, kFreeze, kL1Wine, kFgWine, kFwp, kFgQueue, kSave, kClose, kVrs, kCount };
+          kWorkerCap, kP12, kFreeze, kL1Wine, kFgWine, kFwp, kFgQueue, kSave, kClose, kVrs, kFrameWarp, kCount };
 #include "settings_catalog.h"
 #include "menu_shipped_defaults.h"
 #include "../../Nioh3Training/src/practice_stats.h"
 #include "menu_pages.h"
+#include "psoswap.h"
+#include "colorgrade.h"
 menu_nav::Trail<> g_pages;
 ULONGLONG g_rep[4] = {};  // repeats never carry into a different page
 static_assert(kXPCM - kXW6 + 1 == kNumExp, "experimental items must match menu::ExpId");
@@ -1072,8 +1096,8 @@ const ItemDef kItems[] = {
     {"Cheaper barriers B (Proton)", "(R2b)", "EXPERIMENT. Same for UAV buffers. May flicker or show stale data.", "Judge with screenshots. Applies now."},
     {"Drop read->read barriers", "(R1 gpu)", "EXPERIMENT. Drops read->read superset barriers. Needs an image compare.", "Judge with screenshots. Applies now."},
     // 1.7.59 Extra performance (changes the look): extraperf.h; gains = notes\extra-performance-settings.md (pc2 RX 6650 XT 1080p / Ally)
-    {"Preset", "(XPRE)", "Off = every look row at the game value. Optimized with effect visuals = clouds, GI, shadow distance and detail only. Optimized = those plus coarser fog, ambient occlusion off and blur off. Extreme = lower picture quality for more fps (lower render size). Works with VRS; VRS changes need a restart. Extreme HQ = full render size, only GI / fog / clouds / reflections / shadow filtering cheaper. Handheld max fps = Extreme plus half-size reflections and VRS on every surface (restart; some shimmer on shiny spots); the lowest picture, for handhelds. Custom = rows set by hand.",
-     "Changes the look. Restart after changing presets for full effect (render scale and half-rate passes). Left/Right picks the next preset. The CPU / GPU / Game groups stay under this row."},
+    {"Preset", "(XPRE)", "Off = game look. Effect visuals = cheaper clouds, GI and shadows. Optimized = also coarser fog, no AO or blur. Extreme = lower render size. Extreme HQ = full size, cheaper GI, fog, clouds and reflections.",
+     "Handheld Balanced = sharp native res + VRS 70. Handheld Performance = 0.7x res + VRS 70. Handheld 60 = 0.6x res + RenderDistance 0.70 + VRS 70. Restart after a change."},
     {"Cloud quality", "(XCLD)", "Fewer ray-march steps for the volumetric clouds (game: up to 256 per pixel).",
      "Blockier / noisier cloud edges. Applies now. PC RX 9070 (GPU-bound): no gain; Ally: untested."},
     {"Volumetric fog detail", "(XFOG)", "Coarser fog light grid than the game's lowest (LIGHT = 80x32); 'off' = VOLUMETRIC LIGHTEST.",
@@ -1120,14 +1144,15 @@ const ItemDef kItems[] = {
     {"Skip load tip screen", "", "Presses Continue for you on the tip page when a load finishes. Tips still show while the game is loading.", "Off by default. Applies now; saved to the ini at once."},
     {"Job-thread limit (handhelds)", "(WorkerCap)", "Caps the job thread pools at N (try 10, then 8). Off on desktops.", "Picture unchanged. Applies at the next launch. Lowers CPU use on handhelds."},
     {"Keep 3 more pool threads", "(P12)", "Keeps 3 more pool threads on CPUs with <= 12 threads. Experimental.", "Picture unchanged. Applies at the next launch."},
-    {"Freeze game while menu is open", "(FreezeGame)", "Stops game time like the game's pause menu while any mod menu page is open; closing the menu resumes it. Overlays keep drawing.", "Picture unchanged. Applies now. Released on close, hide and unload."},
+    {"Freeze game while menu is open", "(FreezeGame)", "Stops game time while a mod menu page is open, only in a living boss fight (Boss Match, Training or an open-world boss with a health bar). With no boss alive the game keeps running.", "Picture unchanged. Applies now. Needs Nioh3Training.asi. Overlays keep drawing. Released on close, hide and unload."},
     {"Sleeping limiter on Proton", "(L1)", "Install L1 under Wine/Proton too (Wine may not honour the timer).", "Picture unchanged. Applies at the next launch."},
     {"Sleeping FG presenter on Proton", "(F1)", "Install F1 under Wine/Proton too (same timer caveat as L1).", "Picture unchanged. Applies at the next launch."},
     {"Frame wait parks instead of spinning", "(FWP)", "The render thread sleeps on a timer while it waits for the frame, instead of spinning a core. Experimental.", "Picture unchanged. Applies at the next launch. Lowers CPU use where the frame wait spins; fps gain unproven."},
     {"Queue 1 more real frame", "(FgQueue)", "With the game's FSR frame generation on, the next real frame starts one frame earlier.", "Same picture. On by default. Applies at the next launch. Ally boss test: input lag 109 ms to 68 ms."},
     {"Save to ini", "", "Saves mod choices to Nioh3EngineFix.ini.", "Applies at the next launch."},
     {"Close menu", "", "Also: B / Esc / the menu key / the open gesture.", ""},
-    {"World shading strength", "(VRS)", "Left/Right: Off, then 1 (weakest) to 6 (most fps, softest). 1-2 world surfaces only, 3 whole frame 2x2 with characters sharp, 4 the tested World shading, 5 2x2 on everything, 6 4x4 on everything. A: Off / 4.", "Off by default. Saved when the menu closes; applies at the next launch. Requires hardware variable-rate shading."},
+    {"World shading strength", "(VRS)", "Left/Right: Off, then 1 (weakest) to 6 (most fps, softest). 1-2 world surfaces only, 3 whole frame 2x2 with characters sharp, 4 the tested World shading, 5 2x2 on everything, 6 4x4 on everything. A: Off / 4.", "Default 2 (integrated GPUs and handhelds: 4). Saved when the menu closes; applies at the next launch. Requires hardware variable-rate shading."},
+    {"Frame warp", "(FrameWarp)", "Re-aims FSR Frame Generation frames to your latest camera move to cut FG input latency (HUD stays sharp).", "Off by default. Applies now. Active automatically while FSR Frame Gen is ON; idle when FG is off."},
 };
 static_assert(sizeof(kItems) / sizeof(kItems[0]) == kCount, "every menu id needs a kItems row, in enum order");
 
@@ -1145,7 +1170,7 @@ const OrderEnt kOrder[] = {
     {kEp4, nullptr}, {kEp5, nullptr}, {kEp6, nullptr}, {kEp7, nullptr}, {kEp8, nullptr}, {kEp9, nullptr}, {kEp10, nullptr},
     {kEp11, nullptr}, {kRd, nullptr}, {kPam, nullptr}, {kSharp, nullptr},
     {kVrr, "Performance fixes (safe)"}, {kHitStop, nullptr}, {kW3, nullptr}, {kW3Mode, nullptr}, {kR1, nullptr}, {kL1, nullptr}, {kF1, nullptr}, {kWk, nullptr},
-    {kLat, nullptr}, {kFreeze, nullptr}, {kGpu, nullptr},
+    {kLat, nullptr}, {kFrameWarp, nullptr}, {kFreeze, nullptr}, {kGpu, nullptr},
     {kXW6, "Experimental (CPU, A/B live)"}, {kXGF, nullptr}, {kXIK, nullptr}, {kXED, nullptr}, {kXWL, nullptr}, {kXB, nullptr}, {kXPP, nullptr}, {kXFPC, nullptr}, {kXAABB, nullptr}, {kXM1, nullptr},
     {kXX1, nullptr}, {kXE1, nullptr}, {kXM2, nullptr}, {kXJ1, nullptr}, {kXS1, nullptr}, {kXWG, nullptr}, {kXTG, nullptr},
     {kXDS, nullptr}, {kXLK, nullptr}, {kXCP, nullptr}, {kXSPF, nullptr}, {kXMQ, nullptr}, {kXPT1, nullptr}, {kXDL, nullptr},
@@ -1189,6 +1214,7 @@ bool Visible(int id) {
         case kW3Mode: return g_host.wine && g_host.w3Enable && g_host.w3UseSleep;
         case kL1Wine:
         case kFgWine: return g_host.wine;
+        case kFwp: return false;  // #188110: no-gain switch (Nov 14 PC2 + Main PC), hidden; [Patches] FWP stays a dev-only ini key
         case kFg: case kFgState: case kUpscaler: return g_host.knownBuild && g_host.base;  // engine slots: v2.02 only
         case kGpu: return gpuopt::GetState() != gpuopt::State::Off;
         case kGR2a: case kGR2b: case kGR1: return g_host.wine && gpuopt::GetState() != gpuopt::State::Off;
@@ -1753,19 +1779,25 @@ int PadDebugSettingRow() {
 }
 bool IsControllerOnlyKey(const char* key) { return key && (strncmp(key, "ControllerDisplay", 17) == 0 || strcmp(key, "ButtonStyle") == 0); }
 // #109970: the loading fixes (catalog rows, next launch) also live on Settings > CPU in layout 0, where catalog pages are not reachable
-bool IsLoadFixKey(const char* key) { return key && (strcmp(key, "PollFix") == 0 || strcmp(key, "RC") == 0 || strcmp(key, "Inflate") == 0 || strcmp(key, "FileLinger") == 0); }  // #117317 FileLinger toggle
+bool IsLoadFixKey(const char* key) {
+    return key && (strcmp(key, "PollFix") == 0 || strcmp(key, "RC") == 0 || strcmp(key, "Inflate") == 0 || strcmp(key, "FileLinger") == 0 || strcmp(key, "LW") == 0 ||
+                   strcmp(key, "MLM") == 0 || strcmp(key, "TSQ") == 0 || strcmp(key, "TSM") == 0 || strcmp(key, "UTM") == 0 ||
+                   strcmp(key, "WF") == 0 || strcmp(key, "J2") == 0 || strcmp(key, "SFA") == 0 || strcmp(key, "SFB") == 0 ||
+                   strcmp(key, "LRL") == 0 || strcmp(key, "OPF") == 0 || strcmp(key, "MeshletCap") == 0 || strcmp(key, "HybridPin") == 0);
+}
+bool IsGpuOptKey(const char* key) { return key && (strcmp(key, "DXB") == 0 || strcmp(key, "GpuUploadHeap") == 0); }
 // #121260: the held attack fix row also lives on Settings > Game in layout 0, where the General catalog page is not reachable
 bool IsGameFixKey(const char* section, const char* key) {
     if (!section || !key) return false;
     if (!strcmp(section, "Menu")) return !strcmp(key, "GameMenuRepeat") || !strcmp(key, "GameMenuRepeatSpeed");  // #137071
-    return strcmp(section, "General") == 0 && (!strcmp(key, "HoldKeyGap") || !strcmp(key, "AiStepReal") || !strcmp(key, "FullRate120"));  // #177741 Game toggles
+    return strcmp(section, "General") == 0 && (!strcmp(key, "HoldKeyGap") || !strcmp(key, "AiStepReal") || !strcmp(key, "AiApproachReal") || !strcmp(key, "FullRate120"));  // #177741 Game toggles; #196781 AiApproachReal
 }
 // Settings sub-page of a performance row (layout 0): CPU / GPU / Game / Frame Gen; -1 = not a Settings row
 int SetGroup(int id) {
     if (id == kF1 || id == kFgWine || id == kFgQueue || id == kFg || id == kFgState || id == kUpscaler) return pFrameGen;  // #38461: frame-gen rows live only in Settings > Frame Gen
     if (id == kEpPre) return -1;  // #43269: preset is the first row of Optimizations, not a row inside GPU
     if (id == kRd || id == kPam || id == kSharp) return pSGpu;  // #67225 / #67772: with the other look rows, not on the camera page
-    if (id == kVrr || id == kHitStop || id == kLat || id == kWorkerCap || id == kP12 || id == kFreeze) return pSGame;
+    if (id == kVrr || id == kHitStop || id == kLat || id == kFrameWarp || id == kWorkerCap || id == kP12 || id == kFreeze) return pSGame;
     if (id == kEp9 || OverlayRow(id) || id == kPage || id == kSave || id == kClose || id == kL1Wine || id == kFwp) return (id == kL1Wine || id == kFwp) ? pSCpu : -1;
     const int sp = SettingsPage(id);
     if (id == kGpu || sp == pGpu || sp == pProton || sp == pExtra) return pSGpu;
@@ -1844,6 +1876,9 @@ int PageRowsBody(int* out, bool selectable) {
             if (pg == pSCpu)
                 for (int i = 0; i < kConfigN; ++i)
                     if (!strcmp(kConfigSettings[i].section, "Patches") && IsLoadFixKey(kConfigSettings[i].key)) add(kSettingRow + i);
+            if (pg == pSGpu)
+                for (int i = 0; i < kConfigN; ++i)
+                    if (!strcmp(kConfigSettings[i].section, "Patches") && IsGpuOptKey(kConfigSettings[i].key)) add(kSettingRow + i);
             if (pg == pSGame)
                 for (int i = 0; i < kConfigN; ++i)
                     if (IsGameFixKey(kConfigSettings[i].section, kConfigSettings[i].key)) add(kSettingRow + i);
@@ -1858,6 +1893,7 @@ int PageRowsBody(int* out, bool selectable) {
         if (pg == pDisplay) {
             for (int p : {pOvController, pOvFrameMeter, pOvInput, pOvFps}) add(kPageRow + p);
             add(kTimeOfDayRow); add(kWeatherRow);
+            for (int i = 0; i < kLookRowN; ++i) add(kLookRowFirst + i);  // #194017 color filter
             if (HideHudSettingRow() >= 0) add(kPageRow + pOvHud);  // one 'Game HUD >' row; the master + per-part rows live on that page
             for (int i = 0; i < kConfigN; ++i) if (!strcmp(kConfigSettings[i].key, "HideOverlaysInGameMenus")) add(kSettingRow + i);  // human #156704
             if (Visible(kAutoCont)) add(kAutoCont);
@@ -1907,6 +1943,7 @@ int PageRowsBody(int* out, bool selectable) {
             add(kLockOnCamRow);  // #178504 lock-on strength. Not a Training switch.
             add(kCamYawRow);     // #178512 rotate. 0 = today's camera.
             add(kCamPitchRow);   // #178512 tilt. 0 = today's camera.
+            add(kCamMarginRow);  // TASK #194554 floor/wall margin of the moved camera. 15 = default.
             add(kCamRowFirst + kCamReset);
             if (Visible(kEp9)) add(kEp9);
             add(kBackRow);
@@ -1951,7 +1988,7 @@ int PageRowsBody(int* out, bool selectable) {
             add(row.id);
             // #79450 the shading values page is no longer listed; its code stays for ini-tuned dev runs
         }
-    if (page == pDisplay) { add(kTimeOfDayRow); add(kWeatherRow); }
+    if (page == pDisplay) { add(kTimeOfDayRow); add(kWeatherRow); for (int i = 0; i < kLookRowN; ++i) add(kLookRowFirst + i); }
     // All settings deliberately has exactly the original traversal order, so
     // keyed test sequences can enter it without acquiring an extra Back row.
     if (page != pRoot && page != pAll) add(kBackRow);
@@ -2160,6 +2197,15 @@ void Value(int id, char* buf, size_t n, uint32_t& color) {
         color = ls.state == 2 ? cDim : ls.want ? cGreen : cGray;
         return;
     }
+    if (id == kFrameWarp) {
+        const int m = fwarp::Mode();
+        if (m == 0) { snprintf(buf, n, "OFF"); color = cGray; }
+        else if (fwarp::Failed()) { snprintf(buf, n, "failed - see the log"); color = cDim; }
+        else if (m == 2) { snprintf(buf, n, "ON (diagnostic)"); color = cYellow; }
+        else if (fwarp::IsFgActive()) { snprintf(buf, n, "ON (FSR Frame Gen)"); color = cGreen; }
+        else { snprintf(buf, n, "ON (waiting for FSR FG)"); color = cYellow; }
+        return;
+    }
     if (!Available(id)) {
         snprintf(buf, n, "%s", NaText(id));
         color = cDim;
@@ -2351,7 +2397,10 @@ void StartSave() {
         swprintf(rd, 16, L"%.2f", (double)extraperf::RdMul());
         add(L"ExtraPerf", L"RenderDistance", rd);
         add(L"ExtraPerf", L"ParticleAmount", std::to_wstring(extraperf::PamPct()));  // #151195
-        if (extraperf::AnyAvailable()) add(L"ExtraPerf", L"XSHARP", std::to_wstring(extraperf::SharpLevel()));  // #67772
+        if (extraperf::AnyAvailable()) {
+            add(L"ExtraPerf", L"XSHARP", std::to_wstring(extraperf::SharpLevel()));  // #67772
+            add(L"ExtraPerf", L"SkipRenewFilter", std::to_wstring(extraperf::SkipRenewFilterLevel()));
+        }
     }
     if (Available(kGpu))  // hooks installed only for the GP profiler (Barriers 0 at launch) stay 0 unless switched on here
         add(L"GpuOpt", L"Barriers", gpuopt::Batching() ? L"1" : gpuopt::BarriersIni() ? L"2" : L"0");
@@ -2361,10 +2410,11 @@ void StartSave() {
         add(L"GpuOpt", L"R1", gpuopt::Rewrite(2) ? L"1" : L"0");
     }
     add(L"Latency", L"MaxFrameLatency", osd::Overlay().maxLatencyAuto && osd::Overlay().maxLatency == g_latBoot ? std::wstring(L"-1") : std::to_wstring(osd::Overlay().maxLatency));
+    add(L"Latency", L"FrameWarp", std::to_wstring(fwarp::Mode()));
     if (g_vrsEdited) { if (g_vrsPresetOn) vrsmenu::Save(true, add); else vrsmenu::SaveValues(g_vrsVals, add); }
     add(L"Patches", L"WorkerCap", std::to_wstring(g_bootWorkerCap));
     add(L"Patches", L"P12", b(g_bootP12 != 0));
-    add(L"Patches", L"FWP", std::to_wstring(g_bootFwp));  // keeps 2 (measure-only) unless toggled
+    if (g_bootFwp) add(L"Patches", L"FWP", std::to_wstring(g_bootFwp));  // #188110: dev-only key, never written as 0
     add(L"Patches", L"FgQueue", std::to_wstring(g_bootFgQueue));  // default 1 since 1.8.72 (#172592); keeps 2 unless toggled
     if (g_host.wine) {
         add(L"Patches", L"L1OnWine", g_l1WineAuto && g_bootL1Wine == g_l1WineAutoVal ? std::wstring(L"-1") : b(g_bootL1Wine != 0));
@@ -2414,6 +2464,7 @@ volatile LONG g_btnStyleChecked = 0;
 int (*g_enumPads)(padcard::PadId* out, int cap) = nullptr;  // tests: fake vendor / product ids
 int EnumPads(padcard::PadId* out, int cap) {  // also feeds the UO #8 status card
     if (g_enumPads) return g_enumPads(out, cap);
+    if (!ControllerFeaturesOn()) return 0;
     RAWINPUTDEVICELIST list[64];
     UINT n = 64;
     n = GetRawInputDeviceList(list, &n, sizeof(RAWINPUTDEVICELIST));
@@ -2453,6 +2504,8 @@ void Open(const char* how) {
     RefreshButtonStyle();  // UO #10
     InterlockedExchange(&g_pressed, 0);
     for (PadSlot& s : g_pad) s.latch = true;
+    g_openedTick = GetTickCount64();
+    g_reportAnchorTick = 0;  // GH #238: a new menu session; the Report box sets it when it opens
     InterlockedExchange(&g_open, 1);
     MessageBeep(MB_OK);  // audible confirmation of the hold gesture, even if the overlay can't draw
     g_pages.Reset();
@@ -2600,6 +2653,10 @@ void ApplyConfigValue(int index) {
                 snprintf(g_configReply, sizeof(g_configReply), LiveBool(kHitStop) ? "Hit slow-mo fix on now. Save to keep it." : "Hit slow-mo fix off now. Save to keep it.");
             } else
                 snprintf(g_configReply, sizeof(g_configReply), "Hit-stop patch (P11) is not installed this session; save for the next launch.");
+        } else if (!strcmp(d.key, "FrameWarp")) {
+            fwarp::SetMode(atoi(v.c_str()));
+            LogItem(kFrameWarp);
+            snprintf(g_configReply, sizeof(g_configReply), fwarp::Mode() ? "Frame warp on now (auto-supports FSR Frame Gen). Save to keep it." : "Frame warp off now. Save to keep it.");
         } else if (!strcmp(d.key, "ButtonStyle")) {
             g_btnStyleIni = pad_family::ParseStyle(v.c_str());  // UO #10: Auto or an override
             RefreshButtonStyle();
@@ -2688,7 +2745,51 @@ float g_camDist = 0.f, g_camFov = 0.f;
 float g_camRight = 0.f, g_camUp = 0.f;
 int g_lockOn = 100;  // #178504. 100 = the game's lock-on snap.
 float g_camYaw = 0.f, g_camPitch = 0.f;  // #178512. Degrees. 0 = today's camera.
+constexpr float kCamMarginDefault = 15.f;  // TASK #194554 CamFloorMargin (the game's own 15-unit margin)
+float g_camMargin = kCamMarginDefault;
 char g_camNote[160] = "";
+// #194017 [Look] color filter (psoswap_look.inc): Display Overlays rows, saved to [Look], applied live
+char g_lookNote[160] = "";
+int LookIni(const wchar_t* k) { return (int)GetPrivateProfileIntW(L"Look", k, 0, g_ini.c_str()); }
+colorgrade::Settings LookRead() {
+    colorgrade::Settings st;
+    st.filter = LookIni(L"Filter"); st.saturation = LookIni(L"Saturation"); st.contrast = LookIni(L"Contrast");
+    st.brightness = LookIni(L"Brightness"); st.warmth = LookIni(L"Warmth"); st.sharpen = LookIni(L"Sharpen");
+    return colorgrade::Sanitize(st);
+}
+// regression #194439: DrawImpl reads the cache, not the ini (25 ini reads per frame). Reloaded once per menu open
+// (g_openedTick) and updated on every change.
+colorgrade::Settings g_lookCache;
+ULONGLONG g_lookCacheTick = ~0ull;
+const colorgrade::Settings& LookCached() {
+    if (g_lookCacheTick != g_openedTick) { g_lookCache = LookRead(); g_lookCacheTick = g_openedTick; }
+    return g_lookCache;
+}
+int LookValue(const colorgrade::Settings& st, int k) {
+    return k == kLookFilter ? st.filter : k == kLookSat ? st.saturation : k == kLookCon ? st.contrast : k == kLookBri ? st.brightness : k == kLookWarm ? st.warmth : st.sharpen;
+}
+void ChangeLook(int k, int dir) {
+    colorgrade::Settings st = LookRead();
+    int* v = k == kLookFilter ? &st.filter : k == kLookSat ? &st.saturation : k == kLookCon ? &st.contrast : k == kLookBri ? &st.brightness : k == kLookWarm ? &st.warmth : &st.sharpen;
+    const int step = k == kLookSat ? 5 : k == kLookCon ? 3 : k == kLookSharp ? 10 : 1;
+    if (dir == 0) *v = 0;
+    else if (k == kLookFilter) *v = (*v + (dir > 0 ? 1 : colorgrade::kFilterCount - 1)) % colorgrade::kFilterCount;
+    else *v += dir > 0 ? step : -step;
+    st = colorgrade::Sanitize(st);
+    static const wchar_t* const kLookKeys[kLookRowN] = {L"Filter", L"Saturation", L"Contrast", L"Brightness", L"Warmth", L"Sharpen"};
+    wchar_t buf[16];
+    swprintf(buf, 16, L"%d", LookValue(st, k));
+    WritePrivateProfileStringW(L"Look", kLookKeys[k], buf, g_ini.c_str());
+    g_lookCache = st; g_lookCacheTick = g_openedTick;
+    if (!psoswap::LookArmed()) {
+        snprintf(g_lookNote, sizeof(g_lookNote), "Saved. Applies after one game restart (the color pass is only watched when a filter is on at start, or [Look] Live = 1).");
+    } else {
+        psoswap::LookApply(st.filter, st.saturation, st.contrast, st.brightness, st.warmth, st.sharpen);
+        snprintf(g_lookNote, sizeof(g_lookNote), "%s. Saved. Applies in about a second.",
+                 colorgrade::Active(st) ? "Color filter on" : "Color filter off (the game's own picture)");
+    }
+    MLOG("Look row %d -> %d", k, LookValue(st, k));
+}
 std::wstring CamIniPath() {
     const size_t slash = g_ini.find_last_of(L"\\/");
     return (slash == std::wstring::npos ? L"" : g_ini.substr(0, slash + 1)) + L"Nioh3CamKiProbe.ini";
@@ -2708,10 +2809,15 @@ void CamReadIni() {
     if (g_lockOn > 100) g_lockOn = 100;
     g_camYaw = read(L"CamYawDeg", -180.f, 180.f);
     g_camPitch = read(L"CamPitchDeg", -80.f, 80.f);
+    {
+        wchar_t v[64]; GetPrivateProfileStringW(L"CamKiProbe", L"CamFloorMargin", L"15", v, 64, p.c_str());
+        const float f = (float)_wtof(v);
+        g_camMargin = std::isfinite(f) ? std::min(100.f, std::max(0.f, f)) : kCamMarginDefault;
+    }
     g_camDist = read(L"CamDist", 0.f, 4000.f);
     g_camFov = read(L"CamFovDeg", 0.f, 90.f);
 }
-bool CamAny() { return g_camDist > 0.f || g_camFov > 0.f || g_camRight != 0.f || g_camUp != 0.f || g_lockOn != 100 || g_camYaw != 0.f || g_camPitch != 0.f; }
+bool CamAny() { return g_camDist > 0.f || g_camFov > 0.f || g_camRight != 0.f || g_camUp != 0.f || g_lockOn != 100 || g_camYaw != 0.f || g_camPitch != 0.f || g_camMargin != kCamMarginDefault; }
 void CamWriteIni() {
     if (g_ini.empty()) return;
     const auto p = CamIniPath();
@@ -2726,6 +2832,7 @@ void CamWriteIni() {
     put(L"CamOffsetUp", g_camUp != 0.f, g_camUp, L"%.0f");
     put(L"CamYawDeg", g_camYaw != 0.f, g_camYaw, L"%.0f");
     put(L"CamPitchDeg", g_camPitch != 0.f, g_camPitch, L"%.0f");
+    put(L"CamFloorMargin", g_camMargin != kCamMarginDefault, g_camMargin, L"%.0f");
     swprintf(v, 32, L"%d", g_lockOn);
     WritePrivateProfileStringW(L"CamKiProbe", L"LockOnStrength", v, p.c_str());
 }
@@ -2756,6 +2863,7 @@ void ChangeCamera(int which, int dir) {
         (distance ? g_camDist : g_camFov) = v == 0.f ? 0.f : ref + v;
     } else if (which == kCamReset && dir == 0) {
         g_camDist = g_camFov = g_camRight = g_camUp = g_camYaw = g_camPitch = 0.f;
+        g_camMargin = kCamMarginDefault;
         g_lockOn = 100;
     } else return;
     snprintf(g_camNote, sizeof(g_camNote), "Saved. Applies within 2 s. Zero releases the selected override to the game's own camera.");
@@ -2830,10 +2938,11 @@ void Change(int id, int dir) {
     }
     if (id >= kPatchLineFirst && id < kPatchLineFirst + kPatchLineMax) return;  // reading rows
     if (id == kReverseModsRow) { if (dir == 0) DoReverseMods(Now()); return; }
-    if (id == kReportRow) { if (dir == 0) { rbox::OpenBox(g_okFromPad); g_rbOn = 1; } return; }  // #64882: the text box; its last row is the old DoReport
+    if (id == kReportRow) { if (dir == 0) { MarkReportAnchor(); rbox::OpenBox(g_okFromPad); g_rbOn = 1; } return; }  // #64882: the text box; its last row is the old DoReport
     if (id >= kPsRowFirst && id < kPsRowFirst + kPsToggleN) { ChangePs(id - kPsRowFirst); return; }
     if (id == kPsAllRowsRow || id == kPsAllKeysRow) { ChangePsMaster(id == kPsAllKeysRow, dir); return; }
     if (id == kTimeOfDayRow || id == kWeatherRow) { ChangeSky(id, dir); return; }
+    if (id >= kLookRowFirst && id < kLookRowFirst + kLookRowN) { ChangeLook(id - kLookRowFirst, dir); return; }
     if (id == kPlayerLogRow) { ChangePlayerLog(dir); return; }
     if (id == kBossKiDrainRow) { ChangeBossKiDrain(dir); return; }  // #177741
     if (id == kHoldKiBreakRow) { ChangeHoldKiBreak(dir); return; }  // #177741
@@ -2877,6 +2986,18 @@ void Change(int id, int dir) {
         if (g_lockOn <= 0) snprintf(g_camNote, sizeof(g_camNote), "Lock-on no longer moves the camera. Saved. Applies within 2 s.");
         else if (g_lockOn >= 100) snprintf(g_camNote, sizeof(g_camNote), "Lock-on camera is the game's own snap. Saved. Applies within 2 s.");
         else snprintf(g_camNote, sizeof(g_camNote), "Lock-on moves the camera %d%% of the way. Saved. Applies within 2 s.", g_lockOn);
+        CamWriteIni();
+        return;
+    }
+    if (id == kCamMarginRow) {  // TASK #194554
+        if (!CamProbeLoaded()) {
+            snprintf(g_camNote, sizeof(g_camNote), "Needs the CamKiProbe add-on. Nioh3CamKiProbe.asi is not loaded, so this row does nothing.");
+            return;
+        }
+        CamReadIni();
+        g_camMargin = dir == 0 ? kCamMarginDefault : std::clamp(g_camMargin + (dir < 0 ? -5.f : 5.f), 0.f, 100.f);
+        snprintf(g_camNote, sizeof(g_camNote), "Moved camera keeps %.0f units from floors and walls%s. Saved. Applies within 2 s.", g_camMargin,
+                 g_camMargin == kCamMarginDefault ? " (default)" : "");
         CamWriteIni();
         return;
     }
@@ -2937,13 +3058,18 @@ void Change(int id, int dir) {
     } else if (IsEp(id)) {  // 1.7.59: Left/Right step the level, A cycles (wraps to the game's value)
         const int e = id - kEp0, nl = extraperf::Levels(e), l = extraperf::Level(e);
         extraperf::SetLevel(e, dir == 0 ? (l + 1) % nl : std::clamp(l + dir, 0, nl - 1));
-    } else if (id == kEpPre) {  // next / previous preset, applied at once
-        int m = extraperf::MatchPreset();
-        if (m < 0) m = 0;
-        g_selectedEpPreset = (m + (dir < 0 ? extraperf::kNumPresets - 1 : 1)) % extraperf::kNumPresets;
+    } else if (id == kEpPre) {  // next / previous preset, applied at once (Handheld order: Balanced -> Performance -> 60)
+        static const int kPreOrder[extraperf::kNumPresets] = {
+            extraperf::kPresetGame, extraperf::kPresetPerformance, extraperf::kPresetPotato,
+            extraperf::kPresetRisky, extraperf::kPresetExtreme, extraperf::kPresetExtremeHQ,
+            extraperf::kPresetHandheldBalanced, extraperf::kPresetHandheld, extraperf::kPresetHandheld60};
+        const int m = extraperf::MatchPreset();
+        int idx = 0;
+        for (int i = 0; i < extraperf::kNumPresets; ++i) if (kPreOrder[i] == m) { idx = i; break; }
+        g_selectedEpPreset = kPreOrder[(idx + (dir < 0 ? extraperf::kNumPresets - 1 : 1)) % extraperf::kNumPresets];
         extraperf::ApplyPreset(g_selectedEpPreset);
-        if (extraperf::PresetWantsWorldShading(g_selectedEpPreset) && !g_bootVrs) {  // #150301: Handheld includes World shading
-            g_vrsPresetOn = false; g_vrsVals = vrsmenu::Values{}; g_vrsVals.mode = 1; g_vrsVals.wide = extraperf::kHandheldVrsWide;  // #150469 every draw; SaveValues writes the mask
+        if (extraperf::PresetWantsWorldShading(g_selectedEpPreset) && !g_bootVrs) {  // #150301/#151155: Handheld presets include VRS 70 (glitter guard + chars sharp)
+            g_vrsPresetOn = false; g_vrsVals = vrsmenu::Values{}; g_vrsVals.mode = 1; g_vrsVals.wide = extraperf::kHandheldVrsWide;
             VrsValuesChanged();
             g_vrsFromHandheld = true;
         } else if (!extraperf::PresetWantsWorldShading(g_selectedEpPreset) && g_vrsFromHandheld) {  // #150788 leaving Handheld undoes its VRS
@@ -2957,7 +3083,7 @@ void Change(int id, int dir) {
     } else if (id == kVrs) {
         g_vrsFromHandheld = false;  // manual World shading choice wins
         g_vrsPresetOn = !g_bootVrs;
-        if (g_vrsPresetOn) { g_vrsVals = vrsmenu::Values{}; g_vrsVals.mode = 1; g_vrsVals.wide = 6; }  // #121288 tested 2x2 + glitter guard
+        if (g_vrsPresetOn) { g_vrsVals = vrsmenu::Values{}; g_vrsVals.mode = 1; g_vrsVals.wide = vrsmenu::kWideSharpChars; }  // #151155 2x2 + glitter guard + sharp chars (70)
         else g_vrsVals.mode = 0;
         VrsValuesChanged();
     } else if (id == kRd) {  // left/right steps 0.05; A returns to 1.00. Falls through so the ini is marked dirty.
@@ -2980,6 +3106,9 @@ void Change(int id, int dir) {
             o.maxLatency = v;
             break;
         }
+        case kFrameWarp:
+            fwarp::SetMode(fwarp::Mode() ? 0 : 1);
+            break;
         case kVrr: case kHitStop: case kW3: case kW3Mode: case kL1: case kF1: case kWk: SetLiveBool(id, !LiveBool(id)); break;
         case kR1: {
             int v = (int)*g_host.r1Timeout;
@@ -3232,6 +3361,7 @@ bool RemoteValue(int id, int& v) {
         case kHitStop: v = LiveBool(kHitStop) ? 1 : 0; return true;  // GH #159 live vrr_hsOn
         case kR1: v = (int)*g_host.r1Timeout; return true;
         case kLat: v = o.maxLatency; return true;
+        case kFrameWarp: v = fwarp::Mode(); return true;
         case kGpu: v = gpuopt::Batching() ? 1 : 0; return true;
         case kGR2a: case kGR2b: case kGR1: v = gpuopt::Rewrite(id - kGR2a) ? 1 : 0; return true;
         case kFps: v = o.fpsCounter ? 1 : 0; return true;
@@ -3311,6 +3441,11 @@ void RunRemote(RemoteReq& q) {
                 break;
             case kLat:
                 o.maxLatency = std::clamp(q.value, 0, 3);
+                g_dirty = true;
+                LogItem(id);
+                break;
+            case kFrameWarp:
+                fwarp::SetMode(std::clamp(q.value, 0, 2));
                 g_dirty = true;
                 LogItem(id);
                 break;
@@ -3778,6 +3913,11 @@ void RowLabel(int id, char* out, int cap) {
     else if (id == kLockOnCamRow) snprintf(out, (size_t)cap, "Lock-on camera");
     else if (id == kCamYawRow) snprintf(out, (size_t)cap, "Rotate camera");
     else if (id == kCamPitchRow) snprintf(out, (size_t)cap, "Tilt camera");
+    else if (id == kCamMarginRow) snprintf(out, (size_t)cap, "Camera floor gap");
+    else if (id >= kLookRowFirst && id < kLookRowFirst + kLookRowN) {
+        static const char* const kLookLabels[kLookRowN] = {"Color filter", "Filter saturation", "Filter contrast", "Filter brightness", "Filter warmth", "Sharpening"};
+        snprintf(out, (size_t)cap, "%s", kLookLabels[id - kLookRowFirst]);
+    }
     else if (id == kShareDataRow) snprintf(out, (size_t)cap, "Share data");
     else if (id == kPatchNotesRow) snprintf(out, (size_t)cap, "Patch notes");
     else if (id == kAiTabRow) snprintf(out, (size_t)cap, "AI Behaviour");
@@ -3868,7 +4008,7 @@ void OnPresentImpl() {
     const bool rematchReady = RefreshRematchHost(t);
     if((g_rematchView.flags & rmb::CoverActive) &&
        !(g_rematchView.coverToken==g_coverTombstone.load() && g_rematchView.session==g_coverTombstoneSession.load())) {
-        const bool captureHooks=g_padHooked && g_keyHooked && !g_disabled;
+        const bool captureHooks=(g_padHooked || !ControllerFeaturesOn()) && g_keyHooked && !g_disabled;
         if(g_coverToken.load()!=g_rematchView.coverToken) {
             g_coverPresented=0;g_coverCancel=false;g_coverToken=g_rematchView.coverToken;g_coverArmedAt=t;g_toggleReq=0;g_pressed=0;for(auto& repeat:g_rep)repeat=0;
         }
@@ -4722,6 +4862,21 @@ float DrawImpl(unsigned W, unsigned H) {
             put(body, nb, 128, lab, "", text, id == g_sel ? cWhite : cGray, value > 0 ? cYellow : cGray, id == g_sel, false);
             continue;
         }
+        if (id >= kLookRowFirst && id < kLookRowFirst + kLookRowN) {  // #194017
+            if (id == g_sel) selRow = nb;
+            static const char* const kLookLabels[kLookRowN] = {"Color filter", "Filter saturation", "Filter contrast", "Filter brightness", "Filter warmth", "Sharpening"};
+            const colorgrade::Settings& st = LookCached();
+            const int k = id - kLookRowFirst, v = LookValue(st, k);
+            char lab[96], text[40];
+            snprintf(lab, sizeof(lab), "%s%s", id == g_sel ? "> " : "  ", kLookLabels[k]);
+            // regression nit #194439: Off + a nonzero slider runs as Custom, so say Custom
+            if (k == kLookFilter) snprintf(text, sizeof(text), "< %s >", colorgrade::kFilterNames[!v && colorgrade::Active(st) ? colorgrade::kCustom : v]);
+            else if (!v) snprintf(text, sizeof(text), k == kLookSharp ? "< 0 (off) >" : "< 0 >");
+            else if (k == kLookSharp) snprintf(text, sizeof(text), "< %d%% >", v);
+            else snprintf(text, sizeof(text), "< %+d >", v);
+            put(body, nb, 128, lab, "", text, id == g_sel ? cWhite : cGray, v ? cYellow : cGray, id == g_sel, false);
+            continue;
+        }
         if (id == kVrsPageRow) {
             if (id == g_sel) selRow = nb;
             const bool ok = gpuopt::VrsSupport() >= 0;
@@ -4782,6 +4937,18 @@ float DrawImpl(unsigned W, unsigned H) {
             const bool dim = !CamProbeLoaded() || CamProbeProtonOff();
             put(body, nb, 128, id == g_sel ? "> Lock-on camera" : "  Lock-on camera", "", text,
                 id == g_sel ? cWhite : dim ? cDim : cGray, dim ? cDim : g_lockOn == 100 ? cGray : cYellow, id == g_sel, false);
+            continue;
+        }
+        if (id == kCamMarginRow) {  // TASK #194554
+            CamReadIni();
+            if (id == g_sel) selRow = nb;
+            char text[48];
+            if (!CamProbeLoaded()) snprintf(text, sizeof(text), "CamKiProbe.asi not loaded");
+            else if (g_camMargin == kCamMarginDefault) snprintf(text, sizeof(text), "< 15 (default) >");
+            else snprintf(text, sizeof(text), "< %.0f >", g_camMargin);
+            const bool dim = !CamProbeLoaded();
+            put(body, nb, 128, id == g_sel ? "> Camera floor gap" : "  Camera floor gap", "", text, id == g_sel ? cWhite : dim ? cDim : cGray,
+                dim ? cDim : g_camMargin == kCamMarginDefault ? cGray : cYellow, id == g_sel, false);
             continue;
         }
         if (id == kCamYawRow || id == kCamPitchRow) {  // #178512
@@ -4897,7 +5064,7 @@ float DrawImpl(unsigned W, unsigned H) {
         put(body, nb, 128, lab, kItems[id].tech, v, id == g_sel ? cWhite : (avail ? cGray : cDim), vc, id == g_sel, false);
     }
     // explanation of the selected item: what it does, then picture / timing, when it applies and the measured effect
-    char what[200], effect[200];
+    char what[320], effect[320];  // #193290: room for 4 / 3 wrapped rows of 58 columns, so the wrap can tell when to add '..'
     snprintf(what, sizeof(what), "%s", g_sel >= kCount ? (g_sel == kModMenuRow ? "Jump to the first page of the mod menu." : g_sel == kCloseTopRow ? "Close the mod menu." : g_sel == kReportRow ? "Report a problem: type what went wrong, then Send. The mod report and recent logs go with it. Needs Share data ON." : g_sel == kBackRow ? "Return to the parent menu." : "A / Enter opens this settings group.") : kItems[g_sel].what);
     snprintf(effect, sizeof(effect), "%s", g_sel >= kCount ? (g_sel >= kPsRowFirst && g_sel < kPsRowFirst + kPsToggleN ? "Training saves it. A / Left / Right flips it." : "Settings keep their current values when you change pages.") : kItems[g_sel].effect);
     if (g_sel == kResetPageRow) {
@@ -4978,6 +5145,13 @@ float DrawImpl(unsigned W, unsigned H) {
     } else if (g_sel == kPlayerLogRow) {  // human #128100
         snprintf(what, sizeof(what), "%s", g_plogNote[0] ? g_plogNote : "Writes Nioh3PlayerLog.txt in the game folder: your button presses, moves, fps on every line, and a once-a-second game clock line that shows slow motion.");
         snprintf(effect, sizeof(effect), "A switches; Right = ON, Left = OFF. Starts and stops at once. Off by default. Send the file with a report.");
+    } else if (g_sel >= kLookRowFirst && g_sel < kLookRowFirst + kLookRowN) {  // #194017
+        snprintf(what, sizeof(what), "%s", g_sel == kLookRowFirst + kLookSharp
+            ? "Sharpens the game picture (contrast adaptive, like AMD CAS). 0% = off, the game's own picture. The HUD is not sharpened."
+            : g_sel == kLookRowFirst
+            ? "Color look for the game picture: Vivid, Cinematic, Warm, Cold, or Custom (sliders only). Off is the game's own colors. The HUD is not tinted."
+            : "Fine-tunes the chosen filter (or Custom). 0 = the filter as made. Any slider moved with the filter Off turns it on as Custom.");
+        snprintf(effect, sizeof(effect), "%s", g_lookNote[0] ? g_lookNote : psoswap::LookArmed() ? "Left / Right changes; A / Enter returns to Off / 0. Saved. Applies in about a second." : "Left / Right changes; A / Enter returns to Off / 0. Saved. The first time it applies after one game restart.");
     } else if (g_sel == kTimeOfDayRow || g_sel == kWeatherRow) {
         snprintf(what, sizeof(what), "%s", g_skyNote[0] ? g_skyNote : g_sel == kTimeOfDayRow
             ? "Set the sky time in 30-minute steps. Stock follows the area's own time."
@@ -5021,6 +5195,9 @@ float DrawImpl(unsigned W, unsigned H) {
             snprintf(what, sizeof(what), "How much lock-on moves the camera. 100%% is the game. 0%% leaves the camera where it is. A returns to 100%%.");
             snprintf(effect, sizeof(effect), "%s", g_camNote[0] ? g_camNote : "Steps of 10. Saved. The running game picks it up within 2 s.");
         }
+    } else if (g_sel == kCamMarginRow) {  // TASK #194554
+        snprintf(what, sizeof(what), "How close the moved camera (Right / Up offset) may get to floors and walls. Lower = closer, 0 = right up to them. 15 is the default.");
+        snprintf(effect, sizeof(effect), "%s", g_camNote[0] ? g_camNote : "Steps of 5. A returns to 15. Saved. The running game picks it up within 2 s.");
     } else if (g_sel == kCamYawRow || g_sel == kCamPitchRow) {
         if (!CamProbeLoaded()) {
             snprintf(what, sizeof(what), "Nioh3CamKiProbe.asi is not loaded, so this camera row cannot move the camera.");
@@ -5074,8 +5251,16 @@ float DrawImpl(unsigned W, unsigned H) {
     if(g_pages.page==pSaveActions&&!g_saveName.empty())addT(g_saveName.c_str(),cCyan);
     {char st[96];const int pr=savefiles::Progress(st,sizeof st);if(pr>=0){char bar[48];int f=pr*20/100;for(int i=0;i<20;++i)bar[i]=i<f?'#':'-';bar[20]=0;char ln[128];snprintf(ln,sizeof ln,"Switching save: [%s] %d%%",bar,pr);addT(ln,cGreen);addT(st,cCyan);}}
     if(savefiles::Pending()){addT(savefiles::Note(),cCyan);addT(savefiles::LivePending()?"Applies live: the title reloads on its own, no quit needed.":savefiles::Native()?"Runs now at the title; no quit needed.":"Applies after you quit the game.",cWhite);}
-    addT(what, cWhite);
-    addT(effect[0] ? effect : " ", cGray);
+    {  // TASK #193290: the help used to be one row each, cut at 58 columns ('..'); word-wrap it instead (what <= 4 rows,
+       // effect <= 3 rows, '..' only when even that is too short). 25 rows at 800p and 1080p still leave >= 6 body rows.
+        char hl[4][helpwrap::kLineCap];
+        int hn = helpwrap::Wrap(what, 58, 4, hl);
+        for (int i = 0; i < hn; ++i) addT(hl[i], cWhite);
+        if (!hn) addT(" ", cWhite);
+        hn = helpwrap::Wrap(effect, 58, 3, hl);
+        for (int i = 0; i < hn; ++i) addT(hl[i], cGray);
+        if (!hn) addT(" ", cGray);
+    }
     if (g_sel == kFg) {  // the row stays while FG is selected, so the panel does not jump when the reason changes
         const char* why = osd::FgReason(osd::FrameGen());
         addT(why ? why : " ", cOrange);
@@ -5345,10 +5530,10 @@ void Configure(const Host& h) {
         v.skip = GetPrivateProfileIntW(L"Perf", L"VrsSkipSkinned", 1, g_ini.c_str()) != 0;
         v.keep = GetPrivateProfileIntW(L"Perf", L"VrsKeepCharacters", 1, g_ini.c_str()) != 0;
         v.wide = (int)GetPrivateProfileIntW(L"Perf", L"VrsWideExclude", 0, g_ini.c_str());
-        // #150301: Preset 6 (Handheld max fps) turns World shading on at boot (gpuopt.cpp); show and save the same state
+        // #150301/#897: Handheld presets (6/7/8) turn World shading (VRS 70) on at boot (gpuopt.cpp); show and save the same state
         const bool fromPreset = v.mode == 0 &&
             extraperf::PresetWantsWorldShading((int)GetPrivateProfileIntW(L"ExtraPerf", L"Preset", 0, g_ini.c_str()));
-        if (fromPreset) { v = vrsmenu::Values{}; v.mode = 1; v.wide = extraperf::kHandheldVrsWide; }  // #150469 every draw
+        if (fromPreset) { v = vrsmenu::Values{}; v.mode = 1; v.wide = extraperf::kHandheldVrsWide; }
         g_vrsVals = vrsmenu::Clamped(v);
         g_vrsEdited = fromPreset;  // a menu save writes Preset = 0 + explicit keys, so World shading must be written too
         g_vrsPresetOn = false;  // #150469: SaveValues (not the glitter-guard On switch) so the every-draw mask is saved
@@ -5434,6 +5619,7 @@ void Configure(const Host& h) {
     GetPrivateProfileStringW(L"Menu", L"ControllerDisplayPressColor", L"White", b, 96, f);
     { char nb[96]; WideCharToMultiByte(CP_UTF8, 0, b, -1, nb, sizeof(nb), nullptr, nullptr); padviz::g_pressRGB = padviz::PressColor(nb); }
     inputhist::g_on = GetPrivateProfileIntW(L"Menu", L"InputDisplay", 0, f) ? 1 : 0;
+    inputhist::g_cache = GetPrivateProfileIntW(L"Perf", L"InputHistCache", 1, f) ? 1 : 0;  // #189943
     paddebug::g_on = GetPrivateProfileIntW(L"Menu", L"PadDebug", 0, f) ? 1 : 0;  // #97485 read-only pad debug row (Input display page)
     hudhide::g_want = GetPrivateProfileIntW(L"Menu", L"HideGameHud", 0, f) ? 1 : 0;
     for (int i = 0; i < hudhide::kElemN; ++i) {  // #44877 per-element HUD hide
@@ -5519,7 +5705,8 @@ void InstallInputHooks() {
     g_keyHooked = InstallKeyHook();
     StartInjectWatch();  // #159254
     LoadOwnXInput();
-    if (!g_padHooked) MLOG("controller: game's XInputGetState NOT hooked - menu buttons are polled by the mod and ALSO reach the game");
+    if (!ControllerFeaturesOn()) MLOG("controller: features OFF ([General] ControllerFeatures = 0) - pad not hooked or read; the menu is keyboard only");
+    else if (!g_padHooked) MLOG("controller: game's XInputGetState NOT hooked - menu buttons are polled by the mod and ALSO reach the game");
     if (!g_keyHooked) MLOG("keyboard: DirectInput NOT hooked - the menu keys are polled with GetAsyncKeyState and ALSO reach the game");
     MLOG("ready - open with %s", GestureText().c_str());
 }
@@ -5595,9 +5782,32 @@ bool CoverTipAllowed() {
         lease.session==g_rematchSession.load();
 }
 bool IsOpen() { return g_open != 0 && !g_disabled; }
+// GH #238: where the Report box's windows end. Game time stopped by the menu freeze -> its start (the fight the player stopped to
+// report); game time running -> now (the box is opening). Kept until the menu closes and reopens, so typing time is not counted.
+// No present-thread state here (pc #192103: presents move off the game thread under frame generation).
+void MarkReportAnchor() {
+    const ULONGLONG stop = g_stopTick;
+    g_reportAnchorTick = stop ? stop : GetTickCount64();
+}
+// GH #228 / #238: ms between the Report window's end and now; 0 = game time ran until now (window ends now). Menu closed = 0.
+unsigned long long ReportAnchorMs() {
+    if (!g_open) return 0;
+    ULONGLONG at = g_reportAnchorTick;
+    if (!at) at = g_stopTick;  // a send without the box (none today): the freeze start if game time is stopped
+    if (!at) return 0;
+    const ULONGLONG now = GetTickCount64();
+    return now > at ? now - at : 1;
+}
+// GH #238: perfsnap freezes its "last 10 s" while this is true: the menu stopped game time, or the Report box is open.
+bool ReportWindowHeld() { return IsOpen() && (g_stopTick != 0 || g_rbOn != 0); }
 int GamePauseReason() { return (int)g_pauseReason; }
 bool OverlaysHiddenForGameMenu() { return g_cfg.ovMenuHide && g_ovMenuGate && !IsOpen(); }
 int GameMenuRepeatGate() { return (g_gameMenuOpen ? 1 : 0) | (g_ctlOff ? 2 : 0) | (g_gameMenuStick ? 4 : 0); }  // #137478 vpad state; bit2 #140978
+void LastRightStick(int* rx, int* ry, uint64_t* atMs) {
+    if (rx) *rx = (int)InterlockedCompareExchange(&g_lastStickRx, 0, 0);
+    if (ry) *ry = (int)InterlockedCompareExchange(&g_lastStickRy, 0, 0);
+    if (atMs) *atMs = (uint64_t)InterlockedCompareExchange64(&g_lastStickMs, 0, 0);
+}
 void ReleaseFreeze() {  // DLL unload: give the stop request back whatever state the menu is in
     InterlockedExchange(&g_open, 0);
     for (int i = 0; i < 100 && InterlockedCompareExchange(&g_freezeBusy, 1, 0) != 0; ++i) Sleep(1);

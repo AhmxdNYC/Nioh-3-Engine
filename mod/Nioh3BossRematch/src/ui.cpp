@@ -17,6 +17,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include "../../controller_features.h"  // human 2026-12-13 [General] ControllerFeatures
 
 namespace addon {
 namespace ui {
@@ -75,6 +76,7 @@ DWORD WINAPI HkGetState(DWORD user, XINPUT_STATE* st) {
 }
 
 void** FindXInputSlot() {
+    if (!ControllerFeaturesOn()) return nullptr;
     uint8_t* base = (uint8_t*)g_img.base;
     __try {
         auto dos = (IMAGE_DOS_HEADER*)base;

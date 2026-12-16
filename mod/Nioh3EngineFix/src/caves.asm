@@ -1541,75 +1541,30 @@ pfdata ENDS
 
 .code
 ; CP: CollisionObjectUpdate loop-head prefetch. Site D8180 `mov rcx,[r10+150h]` -> jmp; nop2.
-; r10 = mgr, r13 = i (stride 5). Writes rax/rcx/flags (dead at D8180); rdx/r8 saved. No stores.
+; r10 = mgr, r13 = i (stride 5). Writes rax/rcx/flags (dead at D8180); rdx saved. No stores.
+; #188697: prefetch-only. The cave reads only the game's own entry array inside its live range [[r10+150h], [r10+158h])
+; and prefetches the look-ahead object's lines; it never loads through a look-ahead object (those may be freed or unmapped
+; before the game's loop reaches them: the SPF twin of this cave crashed Main PC 12-12 6:50 pm). The old i+5 / i+10
+; blocks chased pointers inside the object (+88h/+90h/+C8h and the +88h array); without those loads they would only
+; re-prefetch lines the i+15 block already fetched three iterations earlier, so they are gone.
 caveCP PROC
     cmp     dword ptr [cp_enable], 0
     je      cpStock
     push    rdx
-    push    r8
     mov     rcx, qword ptr [r10+150h]
     mov     rax, qword ptr [r10+158h]
     sub     rax, rcx
     sar     rax, 3
     lea     rdx, [r13+15]
     cmp     rdx, rax
-    jae     cpB
-    mov     rdx, qword ptr [rcx+rdx*8]
-    test    rdx, rdx
-    je      cpB
-    prefetcht0 byte ptr [rdx+8]
-    prefetcht0 byte ptr [rdx+88h]
-    prefetcht0 byte ptr [rdx+0C8h]
-cpB:
-    lea     rdx, [r13+10]
-    cmp     rdx, rax
-    jae     cpC
-    mov     rdx, qword ptr [rcx+rdx*8]
-    test    rdx, rdx
-    je      cpC
-    cmp     byte ptr [rdx+0A5h], 0
-    je      cpC
-    mov     r8, qword ptr [rdx+88h]
-    prefetcht0 byte ptr [r8]
-    mov     r8, qword ptr [rdx+0C8h]
-    prefetcht0 byte ptr [r8]
-    mov     r8, qword ptr [rdx+90h]
-    prefetcht0 byte ptr [r8]
-cpC:
-    lea     rdx, [r13+5]
-    cmp     rdx, rax
     jae     cpDone
     mov     rdx, qword ptr [rcx+rdx*8]
     test    rdx, rdx
     je      cpDone
-    cmp     byte ptr [rdx+0A5h], 0
-    je      cpDone
-    mov     r8, qword ptr [rdx+0C8h]
-    test    r8, r8
-    je      cpDone
-    mov     eax, dword ptr [r8]
-    mov     r8, qword ptr [rdx+88h]
-    test    r8, r8
-    je      cpDone
-    cmp     eax, 4
-    jbe     cpK
-    mov     eax, 4
-cpK:
-    test    eax, eax
-    je      cpDone
-cpLoop:
-    mov     rdx, qword ptr [r8]
-    test    rdx, rdx
-    je      cpNext
-    prefetcht0 byte ptr [rdx+62h]
+    prefetcht0 byte ptr [rdx+8]
     prefetcht0 byte ptr [rdx+88h]
-    prefetcht0 byte ptr [rdx+0B8h]
-cpNext:
-    add     r8, 8
-    dec     eax
-    jne     cpLoop
+    prefetcht0 byte ptr [rdx+0C8h]
 cpDone:
-    pop     r8
     pop     rdx
 cpStock:
     mov     rcx, qword ptr [r10+150h]
@@ -1618,6 +1573,10 @@ caveCP ENDP
 
 ; SPF: placeable-map loop prefetch. Site DB8BF `mov rax,[rel g_CollisionWorld]` -> jmp; nop2.
 ; rbx = entry (16 B), r14 = end. Writes rax (original value), rsi, flags (rsi/flags dead at DB8C6). No stores.
+; Only the map array itself ([rbx, r14), the game's own live range) is read; the look-ahead objects are only prefetched,
+; never loaded: #188697 crash (Main PC 12-12 6:50 pm) was an AV in `mov rsi,[rsi+0B0h]` on the object 2 entries ahead
+; (page unmapped before the game reached it); the SEH walk then mis-unwound through this frame-less cave into D8E00's GS
+; cookie check (0xC0000409).
 caveSPF PROC
     cmp     dword ptr [spf_enable], 0
     je      spfStock
@@ -1639,8 +1598,7 @@ spf2:
     mov     rsi, qword ptr [rsi+8]
     test    rsi, rsi
     je      spfStock
-    mov     rsi, qword ptr [rsi+0B0h]
-    prefetcht0 byte ptr [rsi]
+    prefetcht0 byte ptr [rsi+0B0h]
 spfStock:
     mov     rax, qword ptr [spf_gworld]
     mov     rax, qword ptr [rax]
@@ -2402,4 +2360,132 @@ hvLoop:
 hvOut:
     jmp     qword ptr [hv_exit]
 caveHapSleep ENDP
+
+; =================================================================================================================
+; KIDS Job Scheduler Batch 1 caves: J2 (savedPriority plain-load guard) and NS (NoSleepFlag PAUSE/yield backoff)
+; =================================================================================================================
+PUBLIC caveJ2Prio1, caveJ2Prio2, caveJ2Prio3, caveJ2Prio4, caveJ2Prio5
+PUBLIC j2_res_40E64, j2_skip_40E83, j2_res_3FFFE, j2_skip_40012, j2_res_3F075, j2_skip_3F089
+PUBLIC j2_res_41659, j2_res_41699
+PUBLIC caveNoSleepPause, ns_pauses, ns_yieldEvery, ns_iatSleep, ns_pSwitchToThread
+
+scheddata SEGMENT ALIGN(64) READ WRITE 'DATA'
+j2_res_40E64        DQ 0        ; JobWorkerPoll 40E64: xchg [rdi+1Ch], edx
+j2_skip_40E83       DQ 0        ; JobWorkerPoll 40E83: post-restore mov edx,[rbx+24h]
+j2_res_3FFFE        DQ 0        ; JobWorkerRunUntilIdle 3FFFE: xchg [rbx+1Ch], edx
+j2_skip_40012       DQ 0        ; JobWorkerRunUntilIdle 40012: post-restore mov r15,[rsi+10h]
+j2_res_3F075        DQ 0        ; LockReleaseRestoreThreadPriority 3F075: xchg [rbx+1Ch], edx
+j2_skip_3F089       DQ 0        ; LockReleaseRestoreThreadPriority 3F089: post-restore epilogue
+j2_res_41659        DQ 0        ; RestoreWorkerSlotPriority 41659: push rdi ...
+j2_res_41699        DQ 0        ; RestoreWorkerThreadPriority 41699: push rdi ...
+ALIGN 64
+ns_pauses           DD 8        ; [Tuning] NS_Pauses: PAUSE count per empty NoSleepFlag steal sweep
+ns_yieldEvery       DD 32       ; [Tuning] NS_YieldEvery: SwitchToThread every K empty sweeps (0 = never)
+ns_iatSleep         DQ 0        ; &IAT slot KERNEL32!Sleep (resolved from 404B9)
+ns_pSwitchToThread  DQ 0        ; KERNEL32!SwitchToThread (optional; fallback to Sleep(0))
+scheddata ENDS
+
+schedbss SEGMENT ALIGN(64) READ WRITE 'BSS'
+ns_cnt              DB 4096 DUP(?)  ; 64 cache-line-aligned per-thread empty-sweep counters
+schedbss ENDS
+
+.code
+
+; ---- J2 Part A: plain-load fast path for savedPriority restore ([thread+1Ch] == -16 => 0 xchg/LOCK) ------------
+; J2p1 @ 40E5C (8 B: mov edx,-17; mov rdi,[r15]): sets rdi=[r15]; edx/flags dead at 40E83.
+caveJ2Prio1 PROC
+    mov     rdi, qword ptr [r15]
+    cmp     dword ptr [rdi+1Ch], -16
+    je      j2p1Skip
+    mov     edx, 0FFFFFFEFh
+    jmp     qword ptr [j2_res_40E64]
+j2p1Skip:
+    jmp     qword ptr [j2_skip_40E83]
+caveJ2Prio1 ENDP
+
+; J2p2 @ 3FFF6 (8 B: mov rbx,[r14]; mov edx,-17): sets rbx=[r14]; edx/flags dead at 40012.
+caveJ2Prio2 PROC
+    mov     rbx, qword ptr [r14]
+    cmp     dword ptr [rbx+1Ch], -16
+    je      j2p2Skip
+    mov     edx, 0FFFFFFEFh
+    jmp     qword ptr [j2_res_3FFFE]
+j2p2Skip:
+    jmp     qword ptr [j2_skip_40012]
+caveJ2Prio2 ENDP
+
+; J2p3 @ 3F06D (8 B: mov rbx,[rax]; mov edx,-17): sets rbx=[rax]; edx/flags dead at 3F089 epilogue.
+caveJ2Prio3 PROC
+    mov     rbx, qword ptr [rax]
+    cmp     dword ptr [rbx+1Ch], -16
+    je      j2p3Skip
+    mov     edx, 0FFFFFFEFh
+    jmp     qword ptr [j2_res_3F075]
+j2p3Skip:
+    jmp     qword ptr [j2_skip_3F089]
+caveJ2Prio3 ENDP
+
+; J2p4 @ 41654 (5 B: mov [rsp+8],rbx): standalone void RestoreWorkerSlotPriority(WorkerSlot* rcx).
+caveJ2Prio4 PROC
+    mov     rax, qword ptr [rcx]
+    cmp     dword ptr [rax+1Ch], -16
+    je      j2p4Ret
+    mov     qword ptr [rsp+8], rbx
+    jmp     qword ptr [j2_res_41659]
+j2p4Ret:
+    ret
+caveJ2Prio4 ENDP
+
+; J2p5 @ 41694 (5 B: mov [rsp+8],rbx): standalone void RestoreWorkerThreadPriority(WorkerThread* rcx).
+caveJ2Prio5 PROC
+    cmp     dword ptr [rcx+1Ch], -16
+    je      j2p5Ret
+    mov     qword ptr [rsp+8], rbx
+    jmp     qword ptr [j2_res_41699]
+j2p5Ret:
+    ret
+caveJ2Prio5 ENDP
+
+; ---- NS: JobHelpStep 403A0 NoSleepFlag PAUSE / periodic yield backoff ------------------------------------------
+; Site NSa @ 4048C (`je 404B7` -> `jmp 404B7`) routes both bit0==0 and bit0==1 to NSb @ 404B7 (`call caveNoSleepPause`).
+; Entered via `call` with Win64 ABI alignment (rsp = 16n+8, 20h home space from JobHelpStep's prologue) and al = NoSleepFlag.
+; Preserves all callee-saved registers; volatile regs and flags are dead after 404BF (`jmp 4048E` epilogue).
+caveNoSleepPause PROC
+    test    al, 1
+    jz      nsStockSleep
+    mov     ecx, dword ptr [ns_pauses]
+    test    ecx, ecx
+    jle     nsChkYield
+nsPauseLoop:
+    pause
+    dec     ecx
+    jnz     nsPauseLoop
+nsChkYield:
+    mov     edx, dword ptr [ns_yieldEvery]
+    test    edx, edx
+    jle     nsDone
+    db      65h, 8Bh, 04h, 25h, 48h, 00h, 00h, 00h  ; mov eax, gs:[48h] (TEB UniqueThread TID)
+    shr     eax, 2
+    and     eax, 63
+    shl     eax, 6
+    lea     rcx, ns_cnt
+    mov     r8d, dword ptr [rcx+rax]
+    inc     r8d
+    cmp     r8d, edx
+    jb      nsStore
+    xor     r8d, r8d
+    mov     dword ptr [rcx+rax], r8d
+    mov     rax, qword ptr [ns_pSwitchToThread]
+    test    rax, rax
+    jz      nsStockSleep
+    jmp     rax
+nsStore:
+    mov     dword ptr [rcx+rax], r8d
+nsDone:
+    ret
+nsStockSleep:
+    xor     ecx, ecx
+    mov     rax, qword ptr [ns_iatSleep]
+    jmp     qword ptr [rax]
+caveNoSleepPause ENDP
 END

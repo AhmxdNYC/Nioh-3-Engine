@@ -26,10 +26,14 @@
 #include <unordered_set>
 
 #include "psoswap.h"
+#include "extraperf.h"
 #include "vrs_selective.h"
 #include "vrs_dxc.h"
 #include <d3dcompiler.h>
 #include "skipfx.h"
+#include "dxbcpatch.h"
+#include "colorgrade.h"
+#include "gpuopt.h"
 
 namespace psoswap {
 namespace {
@@ -73,6 +77,7 @@ struct Cfg {
     int logAll = 0;
     int track = 0;  // [Profiler] GPUProf >= 2: remember which shaders each PSO was built from (GP2, gpuprof.cpp)
     int hot = 0;    // [ShaderHot] Enabled: twin PSOs for the live shader A/B (diagnostic, notes\fast-testing.md)
+    int look = 0;   // [Look] color filter armed (psoswap_look.inc, TASK #194017)
     std::wstring folder, hotFolder;
 };
 Cfg g_cfg;
@@ -793,8 +798,10 @@ struct Depth {  // raised around every call into the runtime: nested hooks pass 
     ~Depth() { --t_depth; }
 };
 
+thread_local bool t_gfxSwapped = false;
 HRESULT DoGfx0(CreateGfxFn orig, ID3D12Device* self, const D3D12_GRAPHICS_PIPELINE_STATE_DESC* d, REFIID riid, void** pp) {
     if (t_depth || !d) return orig(self, d, riid, pp);
+    t_gfxSwapped = false;
     Add(g_c.graphics);
     GfxPlan pl;
     if (!PlanGraphics(d, pl)) {
@@ -804,6 +811,7 @@ HRESULT DoGfx0(CreateGfxFn orig, ID3D12Device* self, const D3D12_GRAPHICS_PIPELI
     Depth g;
     HRESULT hr = orig(self, &pl.desc, riid, pp);
     if (SUCCEEDED(hr)) {
+        t_gfxSwapped = true;
         Accepted(pl.swaps);
         return hr;
     }
@@ -881,10 +889,13 @@ void HotTwinStream(CreateStreamFn create, ID3D12Device* dev, const D3D12_PIPELIN
     HotFinish(pp, [&](void** alt) { return create(dev, &pl.desc, kIID_Pso, alt); }, pl.uses, kMaxStages);
 }
 
+void LookCaptureGfx(CreateGfxFn create, ID3D12Device* dev, const D3D12_GRAPHICS_PIPELINE_STATE_DESC* d, void** pp);
+void LookCaptureStream(CreateStreamFn create, ID3D12Device* dev, const D3D12_PIPELINE_STATE_STREAM_DESC* d, void** pp);
 HRESULT DoGfx(CreateGfxFn orig, ID3D12Device* self, const D3D12_GRAPHICS_PIPELINE_STATE_DESC* d, REFIID riid, void** pp) {
     const bool top = !t_depth;
     const HRESULT hr = DoGfx0(orig, self, d, riid, pp);
     if (top && g_hotN && d && SUCCEEDED(hr)) HotTwinGfx(orig, self, d, pp);
+    if (top && g_cfg.look && d && SUCCEEDED(hr)) LookCaptureGfx(orig, self, d, pp);
     return hr;
 }
 HRESULT DoCs(CreateCsFn orig, ID3D12Device* self, const D3D12_COMPUTE_PIPELINE_STATE_DESC* d, REFIID riid, void** pp) {
@@ -897,6 +908,7 @@ HRESULT DoStream(CreateStreamFn orig, ID3D12Device* self, const D3D12_PIPELINE_S
     const bool top = !t_depth;
     const HRESULT hr = DoStream0(orig, self, d, riid, pp);
     if (top && g_hotN && d && SUCCEEDED(hr)) HotTwinStream(orig, self, d, pp);
+    if (top && g_cfg.look && d && SUCCEEDED(hr)) LookCaptureStream(orig, self, d, pp);
     return hr;
 }
 
@@ -917,6 +929,19 @@ void HotTwinLib(ID3D12PipelineLibrary* lib, const DescT* d, void** pp, const GUI
     twin(dev, d, pp);
     static_cast<IUnknown*>(dev)->Release();
 }
+
+}  // namespace
+void LookApply(int filter, int saturation, int contrast, int brightness, int warmth, int sharpen);
+namespace {
+#include "psoswap_look.inc"
+// pipeline-library loads of the composite (the twin is created on the library's device)
+void LookLibGfx(void* dev, const D3D12_GRAPHICS_PIPELINE_STATE_DESC* d, void** pp) {
+    LookCaptureGfx(DevOrig(dev, &DevSet::gfx), static_cast<ID3D12Device*>(dev), d, pp);
+}
+void LookLibStream(void* dev, const D3D12_PIPELINE_STATE_STREAM_DESC* d, void** pp) {
+    LookCaptureStream(DevOrig(dev, &DevSet::stream), static_cast<ID3D12Device*>(dev), d, pp);
+}
+void LookLibNone(void*, const D3D12_COMPUTE_PIPELINE_STATE_DESC*, void**) {}
 
 bool g_vrsCapture = false;
 // Only creation-time work, cached by digest. Unsupported streams remain fine.
@@ -955,15 +980,15 @@ void VrsObserve(HRESULT hr, void** pp, const D3D12_GRAPHICS_PIPELINE_STATE_DESC*
         if(copy.VS.pShaderBytecode && copy.VS.BytecodeLength && copy.VS.BytecodeLength<=(16u<<20) &&
            SafeReadBlob(copy.VS.pShaderBytecode,copy.VS.BytecodeLength,&vs)) {
             memcpy(m.vsHash,&vs.key.a,8); memcpy(m.vsHash+2,&vs.key.b,8);
-            m.worldVs=!vs.key.fnv && vrsselect::KnownWorldVs(m.vsHash);
+            m.worldVs=!vs.key.fnv ? vrsselect::ClassifyWorldVsExpanded(m.vsHash) : 0u;
         }
         // Don't disassemble excluded post/UI/blend pipelines merely for VRS.
         if ((m.reject & vrsselect::Shader) && !(m.reject & ~vrsselect::Shader) && VrsPixelSafe(copy.PS)) {
             m.reject &= ~vrsselect::Shader; m.shaderPolicy=1;
         }
     }
-    // If shader replacement is active the original description is not authoritative.
-    if (g_cfg.enabled || g_cfg.hot) m.reject |= vrsselect::Unknown;
+    // Only mark graphics PSO Unknown when this specific graphics PSO was swapped (compute-only swaps keep VRS active).
+    if (t_gfxSwapped) m.reject |= vrsselect::Unknown;
     static_cast<ID3D12PipelineState*>(*pp)->SetPrivateData(vrsselect::kMeta,sizeof m,&m);
 }
 void VrsObserve(HRESULT hr, void** pp, const D3D12_COMPUTE_PIPELINE_STATE_DESC*) {
@@ -1114,7 +1139,7 @@ void HotLibCs(void* dev, const D3D12_COMPUTE_PIPELINE_STATE_DESC* d, void** pp) 
 void HotLibStream(void* dev, const D3D12_PIPELINE_STATE_STREAM_DESC* d, void** pp) {
     HotTwinStream(DevOrig(dev, &DevSet::stream), static_cast<ID3D12Device*>(dev), d, pp);
 }
-#define PSOSWAP_LIB_WRAP(NAME, DESC, HOT, DEVIID)                                                                      \
+#define PSOSWAP_LIB_WRAP(NAME, DESC, HOT, DEVIID, LOOK)                                                                    \
     template <int S>                                                                                                   \
     HRESULT STDMETHODCALLTYPE NAME(ID3D12PipelineLibrary* self, LPCWSTR name, const DESC* d, REFIID riid, void** pp) { \
         const bool top = !t_depth;                                                                                     \
@@ -1122,11 +1147,12 @@ void HotLibStream(void* dev, const D3D12_PIPELINE_STATE_STREAM_DESC* d, void** p
         const HRESULT hr = NAME##I<S>(self, name, d, riid, pp);                                                        \
         TrkCommit(hr, pp); VrsObserve(hr, pp, d);                                                                       \
         if (top && g_hotN && d && SUCCEEDED(hr)) HotTwinLib(self, d, pp, DEVIID, HOT);                                 \
+        if (top && g_cfg.look && d && SUCCEEDED(hr)) HotTwinLib(self, d, pp, DEVIID, LOOK);                            \
         return hr;                                                                                                     \
     }
-PSOSWAP_LIB_WRAP(HkLoadGfx, D3D12_GRAPHICS_PIPELINE_STATE_DESC, HotLibGfx, kIID_Device)
-PSOSWAP_LIB_WRAP(HkLoadCs, D3D12_COMPUTE_PIPELINE_STATE_DESC, HotLibCs, kIID_Device)
-PSOSWAP_LIB_WRAP(HkLoadStream, D3D12_PIPELINE_STATE_STREAM_DESC, HotLibStream, kIID_Device2)
+PSOSWAP_LIB_WRAP(HkLoadGfx, D3D12_GRAPHICS_PIPELINE_STATE_DESC, HotLibGfx, kIID_Device, LookLibGfx)
+PSOSWAP_LIB_WRAP(HkLoadCs, D3D12_COMPUTE_PIPELINE_STATE_DESC, HotLibCs, kIID_Device, LookLibNone)
+PSOSWAP_LIB_WRAP(HkLoadStream, D3D12_PIPELINE_STATE_STREAM_DESC, HotLibStream, kIID_Device2, LookLibStream)
 
 // ---- vtable patching -------------------------------------------------------------------------------------------------------
 std::string ModuleOfVt(void* p) { return ModuleOfAddr(p); }
@@ -1452,8 +1478,11 @@ void Start(const StartInfo& info) {
 
                    GetPrivateProfileIntW(L"Profiler", L"FrameCap", 0, ini.c_str()) != 0) ? 1 : 0;   // GP2 / SkipFx / FC need the PSO -> shader map
     const int vm = (int)GetPrivateProfileIntW(L"Perf", L"VrsCeiling", 0, ini.c_str());
-    g_vrsCapture = vm == 3 || ((vm == 1 || vm == 2) && (GetPrivateProfileIntW(L"Perf", L"VrsGBufferMotion1x1", 0, ini.c_str()) ||
-                                                       (GetPrivateProfileIntW(L"Perf", L"VrsWideExclude", 0, ini.c_str()) & 0xFF)));
+    const bool vrsFromPreset = vm == 0 && GetPrivateProfileIntW(L"ExtraPerf", L"Enabled", 1, ini.c_str()) == 1 &&
+                               extraperf::PresetWantsWorldShading((int)GetPrivateProfileIntW(L"ExtraPerf", L"Preset", 0, ini.c_str()));
+    g_vrsCapture = vm == 3 || (vrsFromPreset && (extraperf::kHandheldVrsWide & 0xFF)) ||
+                   ((vm == 1 || vm == 2) && (GetPrivateProfileIntW(L"Perf", L"VrsGBufferMotion1x1", 0, ini.c_str()) ||
+                                             (GetPrivateProfileIntW(L"Perf", L"VrsWideExclude", 0, ini.c_str()) & 0xFF)));
     if (g_vrsCapture) { g_cfg.track = 1; LOG("VRS selective PSO metadata enabled; unsupported shaders/streams stay 1x1"); }
     g_onDevice = info.onDevice;
     g_cfg.hot = GetPrivateProfileIntW(L"ShaderHot", L"Enabled", 0, ini.c_str()) == 1 ? 1 : 0;
@@ -1470,7 +1499,8 @@ void Start(const StartInfo& info) {
                 "which one SetPipelineState binds. A/B testing only: never ship or play with ShaderHot on.", g_hotN, g_cfg.hotFolder.c_str());
         }
     }
-    if (!g_cfg.enabled && !g_cfg.track && !g_cfg.hot) {
+    LookStart(ini);
+    if (!g_cfg.enabled && !g_cfg.track && !g_cfg.hot && !g_cfg.look) {
         g_state = (LONG)State::Off;
         if (info.observeOnly && info.onDevice) {  // PJ only: arm the device hook, hook nothing here, stay Off
             g_observeOnly = true;
@@ -1491,7 +1521,7 @@ void Start(const StartInfo& info) {
     g_state = (LONG)State::Waiting;
     if (!g_cfg.enabled)
         LOG("Enabled=0 but %s: PSO creation is hooked only for that (no swap, no dump)",
-            g_cfg.track && g_cfg.hot ? "GP2/SkipFx tracking and ShaderHot" : g_cfg.track ? "[Profiler] GPUProf >= 2 / SkipFx (PSO -> shader map)" : "ShaderHot (twin PSOs)");
+            g_cfg.track && g_cfg.hot ? "GP2/SkipFx tracking and ShaderHot" : g_cfg.track ? "[Profiler] GPUProf >= 2 / SkipFx (PSO -> shader map)" : g_cfg.hot ? "ShaderHot (twin PSOs)" : "the [Look] color filter (composite twin PSOs)");
     LOG("Enabled=%d track=%d DumpMode=%d LogAll=%d Folder=\"%ls\": %d replacement file(s) indexed%s%s", g_cfg.enabled, g_cfg.track, g_cfg.dumpMode, g_cfg.logAll,
         g_cfg.folder.c_str(), files, g_wine.empty() ? "" : ", wine ", g_wine.c_str());
     if (!ArmImportHooksSafe())
@@ -1576,6 +1606,17 @@ int HotGet(const char* name) {
     return i < 0 ? -1 : (int)g_hotSets[i].on;
 }
 uintptr_t HotMap(uintptr_t p) {
+    if (g_lookOn && p) {  // [Look] color filter: the composite's twin
+        const LONG n = g_lookN;
+        for (LONG i = 0; i < n; ++i) {
+            const LookRec* r = g_lookRec[i];
+            if ((uintptr_t)r->base == p) {
+                const uintptr_t a = r->alt;
+                if (a) { InterlockedIncrement64(&g_lookBinds); return a; }
+                return p;
+            }
+        }
+    }
     const HotEnt* t = g_hotTab;
     if (!t || !p) return p;
     uint32_t pos = HotPos(p);
@@ -1645,5 +1686,36 @@ const char* StatusLine(char* buf, size_t n) {
              s.late ? ", late install" : "", s.dumped ? ", dumped" : "");
     return buf;
 }
+
+// ---- [Look] color filter public API (psoswap_look.inc) ------------------------------------------------------------------
+bool LookArmed() { return g_cfg.look != 0; }
+void LookApply(int filter, int saturation, int contrast, int brightness, int warmth, int sharpen) {
+    if (!g_cfg.look) return;
+    colorgrade::Settings st;
+    st.filter = filter; st.saturation = saturation; st.contrast = contrast; st.brightness = brightness; st.warmth = warmth;
+    st.sharpen = sharpen;
+    const bool on = colorgrade::Active(st);
+    const colorgrade::Grade cg = colorgrade::Resolve(st);
+    dxbcpatch::Grade g;
+    g.sat = cg.sat; g.contrast = cg.contrast; g.bright = cg.bright; g.warm = cg.warm; g.black = cg.black;
+    for (int i = 0; i < 3; ++i) { g.shadow[i] = cg.shadow[i]; g.highlight[i] = cg.highlight[i]; }
+    g.sharp = colorgrade::Sanitize(st).sharpen / 100.0f;
+    AcquireSRWLockExclusive(&g_lookLock);
+    g_lookGrade = g;
+    g_lookWantOn = on;
+    ++g_lookGen;
+    ReleaseSRWLockExclusive(&g_lookLock);
+    if (!on) InterlockedExchange(&g_lookOn, 0);  // Off is immediate: the game's own PSO is bound from the next draw
+    if (g_lookEvent) SetEvent(g_lookEvent);
+}
+const char* LookStatus(char* buf, size_t n) {
+    if (!buf || !n) return "";
+    if (!g_cfg.look) { snprintf(buf, n, "not armed ([Look] Live = 0)"); return buf; }
+    snprintf(buf, n, "%s: %ld composite PSO(s), %ld twin(s) made, %ld failed, %ld skipped, %lld binds, patch %lld us",
+             g_lookOn ? "ON" : "off", (long)g_lookN, (long)g_lookTwinsMade, (long)g_lookFails, (long)g_lookSkipped,
+             (long long)g_lookBinds, (long long)g_lookPatchUs);
+    return buf;
+}
+bool LookNeedsBindHook() { return g_cfg.look != 0; }
 
 }  // namespace psoswap

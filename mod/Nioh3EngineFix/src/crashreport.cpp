@@ -22,6 +22,7 @@
 #include <cstring>
 #include <exception>
 #include <string>
+#include "shellopen.h"
 
 namespace crashreport {
 namespace {
@@ -326,6 +327,7 @@ const char* ExcName(DWORD c) {
 // Specs port the Boss Rematch specs.txt (pc/report-specs 96611268): no user/computer name, paths, serials or network ids.
 wchar_t g_iniPath[MAX_PATH * 2];
 size_t (*g_perfText)(char*, size_t, bool) = nullptr;  // #97638 perfsnap::Text
+size_t (*g_hbText)(char*, size_t, bool) = nullptr;    // #192866 heartbeat::Text
 char g_redact[3][260];             // USERNAME / COMPUTERNAME / USERPROFILE (UTF-8), replaced by <redacted> in copied settings
 char g_specs[4096];
 volatile LONG g_specsReady = 0;
@@ -580,9 +582,12 @@ void WriteReport(const char* reason, const EXCEPTION_RECORD* er, const CONTEXT* 
     o.P("exe base:  0x%llx, known build (v2.02): %s\r\n", (unsigned long long)g_base, g_known ? "yes" : "NO");
     o.P("\r\n-- mod build --\r\n%s", g_shaText[0] ? g_shaText : "  (no sha available)\r\n");
     {
-        char dr[512];  // #96825: why the GPU was removed (the game's own 0xE0000001 box only repeats 0x887A0005)
+        // #96825: why the GPU was removed (the game's own 0xE0000001 box only repeats 0x887A0005); #192866 DRED page fault /
+        // breadcrumb detail can pass 1 KB, so it is written with W (P truncates at 1 KB)
+        static char dr[2048];
         devremoved::Describe(dr, sizeof dr);
-        o.P("\r\n-- gpu device --\r\n  %s", dr);
+        o.P("\r\n-- gpu device --\r\n  ");
+        o.W(dr, strlen(dr));
     }
     if (g_perfText) {  // #97638: fps / 1 % low / CPU-GPU bound / hardware / settings; a crash reads cached data only
         static char perf[32768];  // #98471: up to 64 freeze lines (~330 chars each) in a player report
@@ -722,6 +727,21 @@ void WriteReport(const char* reason, const EXCEPTION_RECORD* er, const CONTEXT* 
         }
     }
 
+    if (g_hbText) {  // #192866 freeze heartbeat: 1 line/s (CPU, busiest threads, memory, last frame); static data only
+        static char hb[24 * 1024];
+        size_t n = g_hbText(hb, sizeof hb, false);
+        o.P("\r\n-- heartbeat (1 line/s, oldest first; Nioh3EngineFix-heartbeat.txt) --\r\n");
+        if (n) o.W(hb, n);
+        else o.P("  (no lines yet)\r\n");
+        if (snapshot) {  // menu Report after a hang / hard reset: the last lines the previous session wrote (GH #272)
+            n = g_hbText(hb, sizeof hb, true);
+            if (n) {
+                o.P("\r\n-- previous session heartbeat (its last lines; Nioh3EngineFix-heartbeat-prev.txt) --\r\n");
+                o.W(hb, n);
+            }
+        }
+    }
+
     o.P("\r\n-- last mod state --\r\n");
     LONG used = g_stateUsed;
     if (used > kStateSlots) used = kStateSlots;
@@ -819,7 +839,26 @@ DWORD WINAPI Writer(LPVOID) {  // fresh stack: survives a stack overflow in the 
             const char* ring[kLogLines];
             const LONG head = g_logHead;
             for (int i = 0; i < kLogLines; ++i) ring[i] = g_logRing[(head + i) % kLogLines];
-            crashupload::OnCrash(g_req.reason, g_req.hasEp ? &g_req.erCopy : nullptr, g_req.hasEp ? &g_req.ctxCopy : nullptr, ring, kLogLines, 4000);
+            // GH #234: the engine's "Fatal error" box comes from its own handler, so a popup report has no exception of its own and
+            // the upload had no module+offset, registers or stack (the local report already prints the caught AV, #170698). When the
+            // game caught an access violation in its code just before the box, upload that fault: the record then gets the real
+            // signature (module+offset+code, so it groups with unhandled crashes at the same spot), registers and an unwound stack.
+            const EXCEPTION_RECORD* uer = g_req.hasEp ? &g_req.erCopy : nullptr;
+            const CONTEXT* uctx = g_req.hasEp ? &g_req.ctxCopy : nullptr;
+            static GameAv s_up;  // static: CONTEXT is large and this thread must survive a stack-overflow report
+            char ureason[sizeof g_req.reason];
+            CopyTrunc(ureason, sizeof ureason, g_req.reason);
+            // Not after a record that already had an exception (the unhandled-AV path: Filter uploads it, then the engine/WER box
+            // appears): that popup is its follow-up and crashupload drops it only while it carries no exception (#192567).
+            if (!uer && strncmp(g_req.reason, "error popup shown", 17) == 0 && !crashupload::ExceptionRecordedRecently() &&
+                PopupUsesGameAv(GetTickCount(), g_gav.tick, g_gavSeq)) {
+                s_up = g_gav;
+                uer = &s_up.er;
+                uctx = &s_up.ctx;
+                snprintf(ureason, sizeof ureason, "%.*s (AV the game caught %lu ms before)", (int)(sizeof ureason - 48), g_req.reason,
+                         (unsigned long)(GetTickCount() - s_up.tick));
+            }
+            crashupload::OnCrash(ureason, uer, uctx, ring, kLogLines, 4000);
         }
         InterlockedExchange(&g_written, 1);
         SetEvent(g_evDone);
@@ -878,6 +917,12 @@ void __cdecl OnPurecall() {
 // dialogs in the game process - the shell "Select Folder" / file pickers another mod or overlay opens (Edit, ComboBoxEx32,
 // DirectUIHWND, SysTreeView32, ...) - are not errors; a Turkish "Klasor Sec" folder picker was uploaded as a crash.
 }  // namespace
+
+// GH #234: a popup report uploads the game-caught AV only when it is fresh (the engine shows its box right after the fault; an
+// older AV the game handled and survived is not this crash). seq = captures stored so far (0 = none).
+bool PopupUsesGameAv(unsigned long nowTick, unsigned long avTick, long seq) {
+    return seq > 0 && nowTick - avTick <= kPopupAvMaxAgeMs;
+}
 
 bool PopupLine(void* hwnd, char* out, size_t cap) {
     HWND w = (HWND)hwnd;
@@ -995,14 +1040,9 @@ bool CopyReportUrl() {
 void OpenReportUrl() {
     wchar_t w[320];
     MultiByteToWideChar(CP_UTF8, 0, g_url, -1, w, 320);
-    ShellExecuteW(nullptr, L"open", w, nullptr, nullptr, SW_SHOWNORMAL);
+    shellopen::Open(w);  // not ShellExecute: a browser started from the game keeps Steam's game id (Steam: "already running")
 }
 void OpenReportFolder(const char* path) {
-    wchar_t windows[MAX_PATH]{};
-    const UINT count = GetWindowsDirectoryW(windows, MAX_PATH);
-    if (!count || count >= MAX_PATH) return;
-    wchar_t explorer[MAX_PATH + 16];
-    swprintf(explorer, MAX_PATH + 16, L"%s\\explorer.exe", windows);
     wchar_t target[MAX_PATH * 2]{};
     // Snapshot stores the wide path through narrow %ls, which is the ANSI code page, not UTF-8.
     if (path && path[0]) MultiByteToWideChar(CP_ACP, 0, path, -1, target, MAX_PATH * 2);
@@ -1010,9 +1050,7 @@ void OpenReportFolder(const char* path) {
     if (!target[0]) return;
     const DWORD attr = GetFileAttributesW(target);
     const bool folder = attr != INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_DIRECTORY);
-    wchar_t args[MAX_PATH * 2 + 32];
-    swprintf(args, MAX_PATH * 2 + 32, folder ? L"\"%s\"" : L"/select,\"%s\"", target);
-    ShellExecuteW(nullptr, L"open", explorer, args, nullptr, SW_SHOWNORMAL);
+    shellopen::Open(target, !folder);  // clean environment, see shellopen.h
 }
 
 void SetState(const char* key, const char* value) {
@@ -1083,7 +1121,7 @@ void Start(const StartInfo& info) {
     g_startTick = GetTickCount();
     ComputeShas();
     RegisterModHistory();
-    devremoved::Start(info.iniPath, false);  // [Debug] Dred = 1 only; before the game's device exists
+    devremoved::Start(info.iniPath, false);  // [Debug] Dred (default 1 page fault, 2 + breadcrumbs); before the game's device exists
     if (HANDLE h = CreateThread(nullptr, 128 * 1024, ExeShaThread, nullptr, 0, nullptr)) CloseHandle(h);
     if (info.iniPath) wcsncpy_s(g_iniPath, info.iniPath, _TRUNCATE);
     {
@@ -1112,7 +1150,8 @@ void Start(const StartInfo& info) {
     _set_invalid_parameter_handler(OnInvalidParam);
     _set_purecall_handler(OnPurecall);
     SetState("crashreport", "armed");
-    if (g_log) g_log("CRASHREPORT: armed (dir %ls, dump %d, test %d)", g_dir, g_dump ? 1 : 0, test);
+    if (g_log) g_log("CRASHREPORT: armed (dir %ls, dump %d, test %d, DRED %d %s)", g_dir, g_dump ? 1 : 0, test, devremoved::Mode(),
+                     devremoved::ModeName(devremoved::Mode()));
     if (test > 0 && test <= 6) {
         if (delay < 0) delay = 0;
         if (HANDLE h = CreateThread(nullptr, 0, TestThread, new TestArgs{test, delay}, 0, nullptr)) CloseHandle(h);
@@ -1121,5 +1160,6 @@ void Start(const StartInfo& info) {
 }
 
 void SetPerfText(size_t (*fn)(char* out, size_t cap, bool crashPath)) { g_perfText = fn; }
+void SetHeartbeatText(size_t (*fn)(char* out, size_t cap, bool previous)) { g_hbText = fn; }
 
 }  // namespace crashreport

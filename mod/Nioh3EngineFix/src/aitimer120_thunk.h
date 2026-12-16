@@ -23,6 +23,12 @@
 //          character's step, written by AiStepReal; bit 32 = set) the register gets it, else the original truncation.
 //          Touch only the destination register and flags (IntC ends with the original `test eax,eax`, so its flags are
 //          the site's). Exit also clears the step-int slot, so a site reached outside an AI step is stock.
+//   Rate   (AiStepReal, GH #219, aistepreal_calc.h RealRate; only with a third slot): 273EBE `mov eax,ecx ; cdq ;
+//          idiv r12d ; mov ecx,eax` (the per-step approach rate d / n, reached only when n > 0) becomes `call Rate ; nop3`:
+//          if the step-real slot is set (low dword = float bits of the step's real length in 1/60 s units, written by
+//          AiStepReal; bit 32 = set), that length is above 1.0 and more than 0.02 from n (r12d): ecx = cvttss2si(ecx /
+//          length); else the original idiv. Touches rax, rdx, xmm0..xmm2 and flags (all dead there: the idiv already
+//          clobbers rax/rdx, the next xmm use is after the call at 273F2A). Exit clears the step-real slot too.
 // The interval and step-int slots are two qwords of this module's static TLS (C++ thread_local, see ThreadSlots), reached
 // as [[gs:[58h] + 8*_tls_index] + offset] (TEB ThreadLocalStoragePointer -> this module's block), so a step on another
 // thread never sees this thread's value. The loader allocates the block zeroed in every thread (threads running at
@@ -48,6 +54,8 @@ constexpr size_t kToggle = 0x20;   // dword: odd-fps floor/ceil alternation
 constexpr size_t kCount = 0x24;    // dword: halved timer reads (not atomic; a counter for the log)
 constexpr size_t kSwitch = 0x28;   // byte: 1 = fix on, 0 = stock (the thunks stay, Fps returns GetFps unchanged)
 constexpr size_t kPReal = 0x30;    // qword: AiStepReal (C++), called by Real
+constexpr size_t kOne = 0x38;      // float 1.0 (Rate: lengths up to 1 unit keep the game's divide)
+constexpr size_t kTol = 0x3C;      // float 0.02 (Rate: a length within this of n keeps the game's divide)
 constexpr size_t kGated = 0x40;
 constexpr size_t kEvery = 0x100;
 constexpr size_t kFps = 0x140;
@@ -57,12 +65,14 @@ constexpr size_t kIntB = 0x280;
 constexpr size_t kIntC = 0x2C0;
 constexpr size_t kReal = 0x300;
 constexpr size_t kRealUnwind = 0x320;  // UNWIND_INFO of Real (4-byte aligned)
-constexpr size_t kEnd = 0x330;
+constexpr size_t kRate = 0x340;
+constexpr size_t kEnd = 0x3C0;
 
 // Where the two per-thread slots live: arrDisp = 8 * _tls_index (this module's entry in the TEB TLS pointer array),
 // interval / stepInt = byte offsets of the two qwords inside this module's TLS block. ok = false: not usable.
 struct Slots {
     uint32_t arrDisp = 0, interval = 0, stepInt = 0;
+    uint32_t stepReal = 0;  // GH #219: offset of the step-real qword (0 = none: no Rate thunk)
     bool ok = false;
 };
 
@@ -71,6 +81,7 @@ constexpr uint8_t kRax = 0, kRbx = 3, kRsi = 6, kR12 = 12;
 
 struct Layout {
     size_t gated = 0, every = 0, fps = 0, exit = 0, intA = 0, intB = 0, intC = 0, real = 0, realEnd = 0, realUnwind = 0, size = 0;
+    size_t rate = 0;  // GH #219 Rate thunk (0 = not built)
     bool ok = false;
 };
 
@@ -134,16 +145,19 @@ struct Em {
 };
 }  // namespace detail
 
-// Slots for two qword thread_local variables of the calling module (interval, stepInt), from the running thread's TLS
-// block: tlsIndex = the module's _tls_index, block = gs:[58h][tlsIndex]. Every thread's block has the same layout.
-inline Slots ThreadSlots(unsigned long tlsIndex, uintptr_t block, const void* interval, const void* stepInt) {
+// Slots for the qword thread_local variables of the calling module (interval, stepInt, optional stepReal), from the running
+// thread's TLS block: tlsIndex = the module's _tls_index, block = gs:[58h][tlsIndex]. Every thread's block has the same layout.
+inline Slots ThreadSlots(unsigned long tlsIndex, uintptr_t block, const void* interval, const void* stepInt,
+                         const void* stepReal = nullptr) {
     Slots s;
     if (!block || tlsIndex >= 0x10000000u) return s;
-    const uintptr_t a = (uintptr_t)interval, b = (uintptr_t)stepInt;
+    const uintptr_t a = (uintptr_t)interval, b = (uintptr_t)stepInt, c = (uintptr_t)stepReal;
     if (a < block || b < block || a - block > 0x7FFFFFF0u || b - block > 0x7FFFFFF0u || a == b) return s;
+    if (c && (c <= block || c - block > 0x7FFFFFF0u || c == a || c == b)) return s;
     s.arrDisp = (uint32_t)tlsIndex * 8u;
     s.interval = (uint32_t)(a - block);
     s.stepInt = (uint32_t)(b - block);
+    s.stepReal = c ? (uint32_t)(c - block) : 0u;
     s.ok = true;
     return s;
 }
@@ -161,6 +175,9 @@ inline Layout Build(uint8_t* page, uintptr_t modeGlobal, uintptr_t fpsGlobal, ui
     memcpy(page + kPStep, &step, 8);
     memset(page + kToggle, 0, 8);
     page[kSwitch] = 1;
+    const float one = 1.0f, tol = 0.02f;
+    memcpy(page + kOne, &one, 4);
+    memcpy(page + kTol, &tol, 4);
     detail::Em e{page, kGated};
     // ---- Gated ----
     e.B({0x48, 0x8B, 0x81, 0xB0, 0x03, 0x00, 0x00});  // mov rax,[rcx+3B0h]
@@ -240,6 +257,7 @@ inline Layout Build(uint8_t* page, uintptr_t modeGlobal, uintptr_t fpsGlobal, ui
     e.TlsBase(kRbx, slots);                     // rbx is reloaded below: free here
     e.StoreQ(kRbx, slots.interval, 0);
     if (withInt) e.StoreQ(kRbx, slots.stepInt, 0);
+    if (withInt && slots.stepReal) e.StoreQ(kRbx, slots.stepReal, 0);
     e.B({0x48, 0x8B, 0x5C, 0x24, 0x48});        // mov rbx,[rsp+48h] (the replaced mov rbx,[rsp+40h], one return address down)
     e.B({0xC3});                                // ret
     if (e.at > kIntA) return L;
@@ -293,6 +311,39 @@ inline Layout Build(uint8_t* page, uintptr_t modeGlobal, uintptr_t fpsGlobal, ui
         L.intA = kIntA;
         L.intB = kIntB;
         L.intC = kIntC;
+        if (slots.stepReal) {
+            // Rate (GH #219): rax = TLS block ; cmp qword [rax+real],0 ; je stock ; movss xmm0,[rax+real] ;
+            // comiss xmm0,[rip+one] ; jbe stock (<= 1 unit or NaN) ; xmm1 = |(float)r12d - xmm0| (cvtsi2ss, subss,
+            // xorps/subss, maxss) ; comiss xmm1,[rip+tol] ; jbe stock ; cvtsi2ss xmm1,ecx ; divss xmm1,xmm0 ;
+            // cvttss2si ecx,xmm1 ; ret ; stock: mov eax,ecx ; cdq ; idiv r12d ; mov ecx,eax ; ret
+            e.at = kRate;
+            e.TlsBase(kRax, slots);
+            e.CmpQ(kRax, slots.stepReal, 0);
+            e.B({0x74});
+            const size_t r1 = e.J8();
+            e.B({0xF3, 0x0F, 0x10});
+            e.Mem(0, kRax, slots.stepReal);
+            e.B({0x0F, 0x2F, 0x05});
+            e.Rip(kOne);
+            e.B({0x76});
+            const size_t r2 = e.J8();
+            e.B({0xF3, 0x41, 0x0F, 0x2A, 0xCC});  // cvtsi2ss xmm1,r12d
+            e.B({0xF3, 0x0F, 0x5C, 0xC8});        // subss xmm1,xmm0
+            e.B({0x0F, 0x57, 0xD2});              // xorps xmm2,xmm2
+            e.B({0xF3, 0x0F, 0x5C, 0xD1});        // subss xmm2,xmm1
+            e.B({0xF3, 0x0F, 0x5F, 0xCA});        // maxss xmm1,xmm2
+            e.B({0x0F, 0x2F, 0x0D});              // comiss xmm1,[rip+tol]
+            e.Rip(kTol);
+            e.B({0x76});                          // jbe stock
+            const size_t r3 = e.J8();
+            e.B({0xF3, 0x0F, 0x2A, 0xC9, 0xF3, 0x0F, 0x5E, 0xC8, 0xF3, 0x0F, 0x2C, 0xC9, 0xC3});
+            e.Fix(r1, e.at);
+            e.Fix(r2, e.at);
+            e.Fix(r3, e.at);
+            e.B({0x8B, 0xC1, 0x99, 0x41, 0xF7, 0xFC, 0x8B, 0xC8, 0xC3});
+            if (e.at > kEnd) return L;
+            L.rate = kRate;
+        }
     }
     L.gated = kGated;
     L.every = kEvery;
