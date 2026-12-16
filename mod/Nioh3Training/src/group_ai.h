@@ -186,14 +186,15 @@ static __attribute__((noinline)) void GaCancelWant(uint64_t brain) {
     __try {
         const uint64_t ts = *(volatile uint64_t*)(brain + 0x10);
         if (ts && *(volatile int32_t*)(ts + 0x2D0) == 7) return;
-        *(volatile uint8_t*)(brain + 0x3B5) = 0; *(volatile uint8_t*)(brain + 0x50B) = 1;
-        *(volatile float*)(brain + 0xF9C) = *(volatile float*)(brain + 0x14C);
+        *(volatile uint8_t*)(brain + OFF_WANT) = 0; *(volatile uint8_t*)(brain + OFF_WANT2) = 1;
+        *(volatile float*)(brain + OFF_TIMER) = *(volatile float*)(brain + 0x14C);
     } __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedIncrement(&g_ga_n_fault); }
 }
 // LeaveAlone on and this enemy is a never-touch yokai or a yokai boss in its boss fight -> the native code decides
 static int g_ga_pr_on;                       // combo pressure (pressure.h) wants the countdown hook
 static int (*g_ga_pr_stag)(void);             // combo pressure heat extra: percent of StaggerMs left this moment (100 = none), set by pressure.h
-static int (*g_ga_pr_pct)(uint64_t chr);      // per-enemy countdown percent from combo pressure (100 = none); set by pressure.h
+static int (*g_ga_pr_pct)(uint64_t chr);
+static int (*g_ga_rage_pct)(uint64_t chr);   // second wind: aggression percent for an enemy in its rage state (secondwind.h)      // per-enemy countdown percent from combo pressure (100 = none); set by pressure.h
 static int GaLeftAlone(int info) { const int c = GaInfoClass(info); return g_ga_leave && (c == GA_C_NEVER || c == GA_C_BOSSFIGHT); }
 static volatile LONG64 g_ga_last_t, g_ga_last_chr, g_ga_last_log;
 
@@ -229,7 +230,7 @@ static __attribute__((noinline)) int GaCountOthers(uint64_t brain, uint64_t* sel
     int n = 0, guard = 0;
     for (uint64_t node = *(uint64_t*)list; node != list && guard < 4096; node = *(uint64_t*)node, ++guard) {
         uint64_t c = *(uint64_t*)(node + 0x10);
-        if (!c || c == self || *(int32_t*)(c + 0xAB84) != -1) continue;
+        if (!c || c == self || *(int32_t*)(c + OFF_ENEMYFLAG) != -1) continue;
         if (tgtOf(c) != tgt) continue;
         if (pl && GaDist2(c, pl) > ring2) continue;
         if (g_ga_leave && GaInfoClass(GaLookup(g_ga_tc, c)) == GA_C_NEVER) continue;   // friendly / scripted yokai: not a fighter
@@ -294,7 +295,7 @@ static uint64_t h_ga_tick(uint64_t brain, float dt) {
         }
         if (g_ga_lift) {
             __try {
-                int32_t* role = (int32_t*)(brain + 0x1AA4);
+                int32_t* role = (int32_t*)(brain + OFF_ROLE);
                 if (*role >= 2) { *role = 1; InterlockedIncrement(&g_ga_n_lift); }
             } __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedIncrement(&g_ga_n_fault); }
         }
@@ -304,11 +305,11 @@ static uint64_t h_ga_tick(uint64_t brain, float dt) {
             const int hum = fi >= 0 && fi < RX_NFILES ? (kSqFlags[fi] & SQF_HUMAN) != 0 : -1;   // -1 = file unknown: AggressionAll only
             pct = GaEffPct(g_ga_all, hum < 0 ? 100 : hum ? g_ga_hum : g_ga_yok, pct);
         }
-        if (g_ga_pr_on && g_ga_pr_pct) {   // combo pressure: this enemy only (the character that owns this brain)
+        if ((g_ga_pr_on && g_ga_pr_pct) || g_ga_rage_pct) {   // combo pressure / second-wind rage: this enemy only (the character that owns this brain)
             uint64_t chr = 0;
             for (int i = 0; i < GA_TT_N; ++i) { const uint64_t e = (uint64_t)g_ga_tb[i]; if (!e) break; if ((e & 0xFFFFFFFFFFFFull) == brain) { chr = (uint64_t)g_ga_tc[i] & 0xFFFFFFFFFFFFull; break; } }
-            const int pp = chr ? g_ga_pr_pct(chr) : 100;
-            if (pp != 100) pct = (int)((int64_t)pct * pp / 100);
+            if (g_ga_pr_on && g_ga_pr_pct) { const int pp = chr ? g_ga_pr_pct(chr) : 100; if (pp != 100) pct = (int)((int64_t)pct * pp / 100); }
+            if (g_ga_rage_pct && chr) { const int rp = g_ga_rage_pct(chr); if (rp != 100) pct = (int)((int64_t)pct * rp / 100); }
         }
         if (pct != 100) { dt = GaScaleDt(dt, pct > GA_PCT_HI * 2 ? GA_PCT_HI * 2 : pct); InterlockedIncrement(&g_ga_n_fast); }
     }

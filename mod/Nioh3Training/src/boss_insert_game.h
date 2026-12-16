@@ -438,7 +438,7 @@ static uint64_t BiRpCtx(uint64_t ctx, uint64_t actor) {
         Log("BOSSINSERT REWARDPROBE drop ctx (%s) actor %p type 0x%X rec %p: table %u (0x%X) tier %d [rec tiers %u %u %u %u %u %u %u], AB58 override %u, 2nd table %u, extra table %u lvl %u, boss bonus %u (0x%X), ctx DC %u E0 %u, placement %p id %u, side %d, rec+0xA8 0x%X",
             BiRpWho(k), (void*)actor, BiRpU32(actor + 4), (void*)rec, table, table, BiRpTier(table, tiers), tiers[0], tiers[1], tiers[2], tiers[3], tiers[4], tiers[5], tiers[6],
             BiRpU32(actor + 0xAB58), BiRpU32(ctx + 0x44), BiRpU32(ctx + 0xC8), BiRpU32(ctx + 0xCC), bonus, bonus, BiRpU32(ctx + 0xDC), BiRpU32(ctx + 0xE0),
-            (void*)pl, BiRpU32(ctx + 0x18), (int)BiRpU32(actor + 0xAB84), rec ? BiRpU32(rec + 0xA8) : 0);
+            (void*)pl, BiRpU32(ctx + 0x18), (int)BiRpU32(actor + OFF_ENEMYFLAG), rec ? BiRpU32(rec + 0xA8) : 0);
     }
     return r;
 }

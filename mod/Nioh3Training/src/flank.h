@@ -82,6 +82,7 @@ static int FkWants(float angle, float slot, int distCm, int errDeg, int minCm, i
 // the point an enemy should walk to: player + r cm at angle (deg)
 static void FkPoint(float px, float pz, float angDeg, float rCm, float* ox, float* oz) { const float a = angDeg * 0.0174532925f; *ox = px + sinf(a) * rCm; *oz = pz + cosf(a) * rCm; }
 #ifndef RX_PURE_ONLY
+static int ElFindChr(uint32_t chr);   // elite.h (later in the unit)
 static int g_fk_on, g_fk_log = 1, g_fk_move, g_fk_step = 2000, g_fk_busymin = 2, g_fk_err = 40, g_fk_min = 450, g_fk_max = 1500, g_fk_ring = 350, g_fk_magnets = 1, g_fk_nlog;
 static struct { uint64_t chr, lastT, winT, pauseT; int steps; float err0; int sector; } g_fk[FK_MAX * 3];
 static volatile LONG g_fk_n_plan, g_fk_n_move, g_fk_n_fault;
@@ -171,6 +172,14 @@ static void FkTick(void) {
     for (int i = 0; i < cnt && n < FK_MAX; ++i) {
         const uint64_t c = list[i]; if (!RxAliveEnemy(c, me)) continue;
         if (PrSkip(c, now32)) continue;   // never-touch yokai, yokai boss fights (PrSkip honours [Pressure] Bosses for human bosses; same rule here)
+        // d72 (17:3x, PROVEN in the log): the forced step 0x4E54 is NOT a side step in every move file. Both Demon Slayer vanishes were exactly 3.6 s after
+        // "FLANK move: enemy ... forced 0x4E54" (16:41:18.884 -> 16:41:22.52, 17:03:59.605 -> 17:04:03.27), the only flank move either actor ever got; 918 other
+        // flank moves on regular humans never vanished anyone. In the Revenant / Master move file (key 98F9DCE2, shared by 31 of the 35 elite rows, chr 23239) it is
+        // something else and the actor is removed when it ends. So: never force a flank step on that file, nor on any actor we spawned from the elite roster.
+        { const uint64_t ct = RxCtrl(c), rw = ct ? RxRow(ct) : 0; const int f = rw ? RxFileOf(c, rw, now32) : -1;
+          if (f >= 0 && f < RX_NFILES && kRxFileKey[f] == 0x98F9DCE2u) continue;
+          int el = 0; for (int q = 0; q < g_nsp; ++q) if (g_sp_actor[q] == c && ElFindChr(g_sp_chr[q]) >= 0) { el = 1; break; }
+          if (el) continue; }
         float xyz[4]; __try { memcpy(xyz, (void*)(c + 0x110), 16); } __except (EXCEPTION_EXECUTE_HANDLER) { continue; }
         const float dx = xyz[0] - pp[0], dz = xyz[2] - pp[2]; const int d = (int)sqrtf(dx * dx + dz * dz); if (d > g_fk_max) continue;
         const int st = RxStateOf(c, now32);

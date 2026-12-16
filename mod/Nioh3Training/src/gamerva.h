@@ -19,6 +19,29 @@
 #include "../../shared/pattern_skip.h"  /* #159253 */
 
 static int g_gr_known = 1;
+// v3.00.01 (PE stamp 6B1FC343, 2026-12-16): the code was rebuilt, so v2.02 RVAs are translated by an offline-verified table (research/port_v3,
+// PORT_V3.md). Only entries that were checked against the new disassembly are listed; every other RVA reads 0 on this build (feature off).
+#define GR_PORT_STAMP 0x6B1FC343u
+#define GR_PORT_SIZE 0x567A000u
+static int g_gr_port;
+#include "port_table_gen.h"
+// struct field offsets that moved in v3.00.01 (found by aligning ~80 old/new function pairs, PORT_V3.md). Used by the observe-only logs; the
+// AI features keep their v2.02 literals and stay off on this build until each one is ported.
+#define OFF_PLAYER_SLOT (g_gr_port ? 0x1360 : 0xCD * 0x18)  // [mgr + x] = player chr
+#define OFF_ROLE        (g_gr_port ? 0x1AE4 : 0x1AA4)       // brain: role (1 = attacker slot taker)
+#define OFF_WANT        (g_gr_port ? 0x3BA : 0x3B5)         // brain: want-to-attack flag
+#define OFF_WANT2       (g_gr_port ? 0x515 : 0x50B)         // brain: set to 1 when the want is cancelled
+#define OFF_TIMER       (g_gr_port ? 0xFB4 : 0xF9C)         // brain: attack countdown
+#define OFF_BRAINFLAG   (g_gr_port ? 0x1515 : 0x14E5)       // brain: exclusion flag (native excl getter)
+#define OFF_MOVECOMP    (g_gr_port ? 0xB110 : 0xB100)       // [chr+E0]+x: component read by the select hook
+#define OFF_ENEMYFLAG   (g_gr_port ? 0xAB94 : 0xAB84)       // chr: -1 = regular enemy
+#define OFF_PARAM       (g_gr_port ? 0xABC0 : 0xABB0)       // chr: enemy param id
+#define OFF_BEH         (g_gr_port ? 0x1AE8 : 0x1AA8)       // brain: behaviour code
+#define OFF_WEIGHTS     (g_gr_port ? 0x900 : 0x8EC)         // brain: move weight table
+#define OFF_MODE        (g_gr_port ? 0x1430 : 0x1420)       // brain: selector mode
+#define OFF_FORM        (g_gr_port ? 0x194C : 0x191C)       // brain: form (best-effort)
+#define OFF_PHASE       (g_gr_port ? 0x1078 : 0x1060)       // brain: phase (best-effort)
+static uint32_t GrPortLookup(uint32_t rva) { for (size_t i = 0; i < sizeof k_grport / sizeof k_grport[0]; ++i) if (k_grport[i].o == rva) return k_grport[i].n; return 0; }
 static uintptr_t g_gr_base;
 static uint32_t g_gr_hi;
 static void (*g_gr_log)(const char*, ...);
@@ -124,7 +147,16 @@ static uint32_t Gr_Resolve(uint32_t rva) {
     if (!c) { c = (LONG)GrResolveOne(i) + 1; g_gr_cache[i] = c; }
     return (uint32_t)c - 1;
 }
-static inline uint32_t Grva(uint32_t rva) { return g_gr_known ? rva : Gr_Resolve(rva); }
+// ported build: an address that is not translated yet must never become B+0. Code RVAs read as 'xor eax,eax; ret' (0x3B6D0), data RVAs as a zero qword in
+// the PE header (0x28); every first use is recorded in g_gr_miss (PORTCHECK prints it). GrPortLookup() alone says whether it is really translated.
+static uint32_t g_gr_miss[128]; static volatile LONG g_gr_nmiss;
+static uint32_t GrPortMiss(uint32_t rva) {
+    for (LONG i = 0, n = g_gr_nmiss; i < n && i < 128; ++i) if (g_gr_miss[i] == rva) goto done;
+    { LONG k = InterlockedIncrement(&g_gr_nmiss) - 1; if (k < 128) g_gr_miss[k] = rva; }
+done:
+    return rva < 0x38E0000u ? 0x3B6D0u : 0x28u;
+}
+static inline uint32_t Grva(uint32_t rva) { if (g_gr_known) return rva; if (g_gr_port) { const uint32_t v = GrPortLookup(rva); return v ? v : GrPortMiss(rva); } return Gr_Resolve(rva); }
 
 // DllMain: right after the image base is known (PE header only; .text may still be encrypted).
 static void GrInit(uintptr_t base, void (*log)(const char*, ...)) {
@@ -138,6 +170,8 @@ static void GrInit(uintptr_t base, void (*log)(const char*, ...)) {
     {
         const int kind = n3kb_classify(base);
         g_gr_known = kind != N3KB_UNKNOWN && GR_BUILD_TIMESTAMP == N3KB_STAMP && GR_BUILD_SIZE_OF_IMAGE == N3KB_SIZE_STEAM;
+        g_gr_port = nt->FileHeader.TimeDateStamp == GR_PORT_STAMP && nt->OptionalHeader.SizeOfImage == GR_PORT_SIZE;
+        if (g_gr_port && log) log("PORTED BUILD v3.00.01: %d translated addresses, every other game address off", (int)(sizeof k_grport / sizeof k_grport[0]));
         if (kind == N3KB_STRIPPED && log) log("known-stripped: v2.02 code without the Steam DRM wrapper (SizeOfImage 0x%X)", (unsigned)nt->OptionalHeader.SizeOfImage);
     }
 }
@@ -145,6 +179,7 @@ static void GrInit(uintptr_t base, void (*log)(const char*, ...)) {
 // place (known build) / not resolved (other build, which also fills the cache so later lookups are a table read).
 static int GrVerify(void) {
     if (!g_gr_base) return -1;
+    if (g_gr_port) return 0;
     const DWORD t0 = GetTickCount();
     int ok = 0, iat = 0, none = 0, bad = 0, hooked = 0;
     char miss[512] = "";

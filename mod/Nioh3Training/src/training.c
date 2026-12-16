@@ -50,6 +50,7 @@
 #include <math.h>
 #include "ini_defaults_gen.h"  // TASK #142228: shipped default changes reach an updated ini
 
+static void SwPlaySe(uint32_t id);
 static uintptr_t B;
 static char g_dir[MAX_PATH];
 static CRITICAL_SECTION g_logcs;
@@ -136,7 +137,7 @@ static __attribute__((noinline)) int Rd64(uintptr_t a, uint64_t* out) { __try { 
 static uint64_t PlayerChar(void) {
     uint64_t pt = 0, pl = 0;
     if (!Rd64(B + Grva(0x4745348), &pt) || !pt) return 0;   // g:PlayerTab
-    if (!Rd64(pt + 0xCD * 0x18, &pl)) return 0;
+    if (!Rd64(pt + OFF_PLAYER_SLOT, &pl)) return 0;
     return pl;
 }
 static __attribute__((noinline)) int PlayerPos(float o[4]) {
@@ -209,7 +210,7 @@ static __attribute__((noinline)) void DumpOwnerState(const char* why) {
         uint64_t cur[1024]; int n = Actors(cur, 1024);
         Log("DUMP actors: %d in table", n);
         for (int i = 0; i < n; ++i) { float xyz[4] = {0}; memcpy(xyz, (void*)(cur[i] + 0x110), 16);
-            Log("  actor %p%s handle %08X %08X pos %.0f %.0f %.0f +ab84=%08X", (void*)cur[i], cur[i] == me ? " PLAYER" : "", *(uint32_t*)cur[i], *(uint32_t*)(cur[i] + 4), xyz[0], xyz[1], xyz[2], *(uint32_t*)(cur[i] + 0xAB84)); }
+            Log("  actor %p%s handle %08X %08X pos %.0f %.0f %.0f +ab84=%08X", (void*)cur[i], cur[i] == me ? " PLAYER" : "", *(uint32_t*)cur[i], *(uint32_t*)(cur[i] + 4), xyz[0], xyz[1], xyz[2], *(uint32_t*)(cur[i] + OFF_ENEMYFLAG)); }
         if (c0) {
             uint64_t* reg = *(uint64_t**)(c0 + 0x48); uint64_t arr = reg[0], cnt = reg[1];
             Log("DUMP registry c0+0x48=%p count=%llu", (void*)reg, cnt);
@@ -254,7 +255,7 @@ static __attribute__((noinline)) int PercDiag(uint64_t actor, const char* tag) {
         }
         uint64_t mt = ((uint64_t (*)(uint64_t))(B + Grva(0xA8520)))(actor);
         Log("PERC %s %p id %08X team %d: ai+1574=%u ai+1AA8=%u perc+2D0=%d +2DC=%d +558=%d +378=%d actor+8A4=%d player+8A4=%d actor+ACCA=%u player-entry %d used %d main-target %s%p | %s",
-            tag, (void*)actor, *(uint32_t*)(actor + 4), ActorTeam(actor), *(uint8_t*)(ai + 0x1574), *(uint32_t*)(ai + 0x1AA8), *(int32_t*)(perc + 0x2D0), *(int32_t*)(perc + 0x2DC),
+            tag, (void*)actor, *(uint32_t*)(actor + 4), ActorTeam(actor), *(uint8_t*)(ai + 0x1574), *(uint32_t*)(ai + OFF_BEH), *(int32_t*)(perc + 0x2D0), *(int32_t*)(perc + 0x2DC),
             *(int32_t*)(perc + 0x558), *(int32_t*)(perc + 0x378), *(int32_t*)(actor + 0x8A4), me ? *(int32_t*)(me + 0x8A4) : -999, *(uint8_t*)(actor + 0xACCA), hit, used, mt && mt == me ? "PLAYER " : "", (void*)mt, row);
     } __except (EXCEPTION_EXECUTE_HANDLER) { Log("PERC %s %p: exception %08lX", tag, (void*)actor, GetExceptionCode()); }
     return hit;
@@ -370,7 +371,7 @@ static __attribute__((noinline)) void WatchTick(void) {  // after CreateDynamic:
         MvRepFresh(g_watch_chr);  // user #14462: a repeat armed for this character starts over for the new boss (idle first, one gap)
         g_sp_handle[g_nsp] = *(uint32_t*)(cur[i] + 4);
         g_sp_actor[g_nsp++] = cur[i]; g_newActor = cur[i]; g_newH = g_watch_id; g_newSeq++;
-        Log("SPAWN actor #%d appeared in table: %p handle %08X %08X pos %.0f %.0f %.0f +ab84=%08X (+%lu ms)", g_nsp - 1, (void*)cur[i], *(uint32_t*)cur[i], *(uint32_t*)(cur[i] + 4), xyz[0], xyz[1], xyz[2], *(uint32_t*)(cur[i] + 0xAB84), GetTickCount() - g_watch_t0);
+        Log("SPAWN actor #%d appeared in table: %p handle %08X %08X pos %.0f %.0f %.0f +ab84=%08X (+%lu ms)", g_nsp - 1, (void*)cur[i], *(uint32_t*)cur[i], *(uint32_t*)(cur[i] + 4), xyz[0], xyz[1], xyz[2], *(uint32_t*)(cur[i] + OFF_ENEMYFLAG), GetTickCount() - g_watch_t0);
         { uint64_t c = 0, me = PlayerChar(), pc = 0; Rd64(cur[i] + 0xB0, &c); if (me) Rd64(me + 0xB0, &pc);
           Log("SPAWN actor #%d team %d (player team %d)", g_nsp - 1, c ? *(int32_t*)(c + 0x10) : -999, pc ? *(int32_t*)(pc + 0x10) : -999); }
         if (g_cfg_sidefix) {  // bridge 5030 FIX 1 (pc RE): runtime side change + AI retarget; fallback SetSideEnemy 669510
@@ -580,7 +581,7 @@ static int HookDeathBlowCond(void) {
 static __attribute__((noinline)) int ForceKillActorEx(uint64_t live, int drop, const char* why, int unblock) {
     if (!live) return 0;
     uint32_t flag = 0; uint64_t comp = 0, h = 0, c8 = 0; int dead = 0; uint8_t eb2 = 0xFF, f894 = 0xFF;
-    __try { flag = *(uint32_t*)(live + 0xAB84); comp = *(uint64_t*)(live + 0x3B0); if (Rd64(live + 0x3A0, &h) && h) dead = *(int*)(h + 0x48) == 1;
+    __try { flag = *(uint32_t*)(live + OFF_ENEMYFLAG); comp = *(uint64_t*)(live + 0x3B0); if (Rd64(live + 0x3A0, &h) && h) dead = *(int*)(h + 0x48) == 1;
             if (comp && Rd64(comp + 8, &c8) && c8) eb2 = *(uint8_t*)(c8 + 0xEB2); f894 = *(uint8_t*)(live + 0x894); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
     if (dead) { Log("KILL %s %p: already dead (hp+48 == 1), nothing to do", why, (void*)live); return 0; }
     if (flag != 0xFFFFFFFFu || !comp) { Log("KILL %s %p: guard refused (+ab84=%08X comp=%p; the script natives need +ab84 == -1)", why, (void*)live, flag, (void*)comp); return 0; }
@@ -1116,7 +1117,7 @@ static __attribute__((noinline)) int LoadScreen(int on) {
 static int Warp(float x, float y, float z, float yaw, int full) {
     uint64_t pl = ((uint64_t (*)(int))(B + Grva(0x20A914)))(0);
     if (!pl) return 0;
-    if (*(int32_t*)(pl + 0xAB84) != -1 && ((uint8_t (*)(void))(B + Grva(0x20CF24)))()) return -1;  // SetPos takes its attached/riding branch then
+    if (*(int32_t*)(pl + OFF_ENEMYFLAG) != -1 && ((uint8_t (*)(void))(B + Grva(0x20CF24)))()) return -1;  // SetPos takes its attached/riding branch then
     __attribute__((aligned(16))) float p[4] = {x, y, z, 1.0f};
     ((void (*)(uint64_t, const float*, float))(B + Grva(0x1C27010)))(pl, p, yaw);
     uint64_t comp = *(uint64_t*)(pl + 0x3B0), ph = *(uint64_t*)(comp + 0x28); if (!ph) ph = *(uint64_t*)(comp + 0x18);
@@ -1698,7 +1699,7 @@ static int g_cfg_session_nodeath = 1; static uint64_t g_nd_char; static DWORD g_
 // the floor is healed in place (fight goes on); 0 = HP at the floor counts as a death: instant in-arena respawn (the existing round reset: full HP,
 // round-1 spot, boss respawned, stance / repeat / aggro kept). Either way native NoDeath stays on (SessionNoDeath), so the game's own death
 // flow (game over -> shrine load) never runs inside Training / Boss Match.
-static int g_cfg_cantdie = 1; static DWORD g_cd_t; static int g_cfg_beat_ms = 0, g_ph_wfail; static volatile LONG g_ph_logs;  // #14267: [Summon] BeatenRespawnMs (0..5000, was a fixed 2000)
+static int g_cfg_cantdie = 0; static DWORD g_cd_t; static int g_cfg_beat_ms = 0, g_ph_wfail; static volatile LONG g_ph_logs;  // #14267: [Summon] BeatenRespawnMs (0..5000, was a fixed 2000)
 static int g_cfg_tr_dist = 300, g_cfg_tr_win = 0, g_cfg_tr_nodeath = 1, g_cfg_fn_summon = 1, g_cfg_fn_arena = 1, g_cfg_body_fade = 1, g_cfg_body_delay = 25000;
 // #6774: native kill = the boss death animation plays out in full. The kill-time fade (DeathBlowRequired=0) was f30 (0.5 s) and hid the death animation:
 // KillFadeFrames (default 120 = 2 s at 60 fps) still starts at the kill but lets the collapse be seen while the body fades. Delete waits for the fade end.
@@ -5423,6 +5424,8 @@ static __attribute__((noinline)) void Exec(char* line) {
             g_spq[g_spq_n].id = id; g_spq[g_spq_n].dist = d; g_spq[g_spq_n].ang = ang; g_spq[g_spq_n].hp = hp; g_spq[g_spq_n].row = row; ++g_spq_n;
             Log("CMD elite chr %u (%s) dist %.0f angle %.0f hp %d%% queued (%d)", id, row >= 0 ? "roster" : "not on the roster", d, ang, hp ? hp : 100, g_spq_n);
         } else if (!strcmp(op, "ep")) { ElSetRules((int)a[0], n >= 3 ? (int)a[1] : -1, n >= 4 ? (int)a[2] : 0, n >= 5 ? (int)a[3] : 0, n >= 6 ? (int)a[4] : -1, n >= 7 ? (int)a[5] : -1, n >= 8 ? (int)a[6] : -1, n >= 9 ? (int)a[7] : -1);
+        } else if (!strcmp(op, "playse")) {   // playse <id>: play one game 2D sound effect (id decimal or 0x hex) - for the second wind cue test (tools_ce/Nioh3_SoundTest.lua)
+            SwPlaySe((uint32_t)a[0]); Log("CMD playse %llu (0x%llX)", a[0], a[0]);
         } else if (!strcmp(op, "gtu")) { GtuSet(n >= 2 ? (int)a[0] : 1);
         } else if (!strcmp(op, "gt")) { GtSet(n >= 2 ? (int)a[0] : 0, n >= 3 ? (int)a[1] : -1, n >= 4 ? (int)a[2] : -1);   // gt <holdMs|0> [rangeCm] [cdMs]: grab test (squad_rules.h)
         } else if (!strcmp(op, "eb")) { ElSetBase((int)a[0], n >= 3 ? (int)a[1] : -1, n >= 4 ? (int)a[2] : -1);   // eb <pct> [max] [hold]: base reinforcements + conquest hold
@@ -5555,7 +5558,7 @@ static __attribute__((noinline)) void Exec(char* line) {
             else {
             if (!strcmp(w, "last")) { for (int i = g_nsp - 1; i >= 0; --i) if (g_sp_actor[i]) { idx = i; break; } } else idx = atoi(w);
             if (idx < 0 || idx >= g_nsp || !g_sp_actor[idx]) { Log("CMD kill: no spawned actor %s", w); return; }
-            live = g_sp_actor[idx]; } uint32_t flag = *(uint32_t*)(live + 0xAB84); uint64_t comp = *(uint64_t*)(live + 0x3B0);
+            live = g_sp_actor[idx]; } uint32_t flag = *(uint32_t*)(live + OFF_ENEMYFLAG); uint64_t comp = *(uint64_t*)(live + 0x3B0);
             Log("CMD kill #%d %p: +ab84=%08X comp=%p drop=%d", idx, (void*)live, flag, (void*)comp, drop);
             if (flag != 0xFFFFFFFFu || !comp) { Log("CMD kill: guard refused (needs +ab84==-1 and comp)"); return; }
             g_kill_act = live; ((void (*)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t))(B + Grva(0x786C84)))(comp, 0, 0, 0xFFFFFFFFull, drop ? 1 : 0, 1, 0, 0, 1); g_kill_act = 0;
@@ -5648,7 +5651,7 @@ static __attribute__((noinline)) void Exec(char* line) {
             int w = Warp(r->p[0], r->p[1], r->p[2], r->p[3], 1); Log("CMD enter %s -> warp %d", r->id, w);
         } else if (!strcmp(op, "killid")) {  // killid <handle id or placement id> [drop]: native EnemyForceKill on the live actor whose id (+4) matches (a native-script boss)
             uint64_t act = ActorByHandle((uint32_t)a[0]); if (!act) { Log("CMD killid: no actor with id %llu (0x%llX)", a[0], a[0]); return; }
-            uint32_t flag = *(uint32_t*)(act + 0xAB84); uint64_t comp = *(uint64_t*)(act + 0x3B0); int drop = n >= 3 ? (int)a[1] : 1;
+            uint32_t flag = *(uint32_t*)(act + OFF_ENEMYFLAG); uint64_t comp = *(uint64_t*)(act + 0x3B0); int drop = n >= 3 ? (int)a[1] : 1;
             Log("CMD killid %p: +ab84=%08X comp=%p drop=%d", (void*)act, flag, (void*)comp, drop);
             if (flag != 0xFFFFFFFFu || !comp) { Log("CMD killid: guard refused (needs +ab84==-1 and comp)"); return; }
             g_kill_act = act; ((void (*)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t))(B + Grva(0x786C84)))(comp, 0, 0, 0xFFFFFFFFull, drop ? 1 : 0, 1, 0, 0, 1); g_kill_act = 0;
@@ -5847,8 +5850,8 @@ static int AiDecRead(uint64_t actor, uint64_t algo, uint64_t ctrl, AiDecSnap* s)
     if (!algo || (algo & 7) || algo < 0x10000) return 0;
     __try {
         s->plan = *(volatile short*)(algo + 0x1426);
-        s->beh = *(volatile int*)(algo + 0x1AA8);
-        s->atk = *(volatile int*)(algo + 0xF9C);
+        s->beh = *(volatile int*)(algo + OFF_BEH);
+        s->atk = *(volatile int*)(algo + OFF_TIMER);
         s->t1554 = *(volatile float*)(algo + 0x1554);
         s->t1930 = *(volatile float*)(algo + 0x1930);
         s->t1938 = *(volatile float*)(algo + 0x1938);
@@ -5967,6 +5970,9 @@ static volatile LONG g_pst_atk_ok;  // defined below with the HP damage hook (te
 #include "repeat_esc.h" // [Repeat] repetition escalation: the player repeats himself -> enemies attack faster (needs [Pressure]; default OFF)
 #include "tempo.h"     // [Tempo] lull breaker + passivity punisher (2026-12-13; rides on the combo-pressure attack-speed hook, needs [Pressure] + [GroupAI])
 #include "readpunish.h" // [ReadPunish] regular enemies answer a pattern read: yokai + guard-less soldiers dodge, other regulars counter (bosses keep deflect/evade)
+#include "realm_probe.h"  // [observe] Tokoyo area (yokai pool) flips + the actions around them
+#include "pulse.h"   // purple screen-edge pulse overlay
+#include "secondwind.h"  // [SecondWind]: HP < 35 % countdown -> curse + full heal + gesture tell, once per encounter
 #include "deflect.h"    // [Deflect] probe: force one enemy through guard 2061 -> 116x (the player's deflect chain) and log what it does (df run/hold/off)
 #include "elite.h"   // [Spawns] EliteCamps (default 0) / EliteDryRun (1) + commands elite / ec: human bosses as barless elite spawns (DESIGN 9)
 #include "adds.h"   // [Spawns] CompositionAdds (default 0) + AddsDryRun (default 1): adds next to small yokai pockets (TODO 1.17, DESIGN 8.8)
@@ -6379,6 +6385,7 @@ static __attribute__((noinline)) int PstDmgScale(uint64_t hp, int dmg, uint64_t 
 static void FmIfHpLog(uint64_t hp, int raw, int scaled, int applied, uint64_t hit);  // #35391 frame_meter_game.h (IFrameProbe)
 static void DpsHpEvent(uint64_t hp, int raw, uint64_t hit);  // human 2026-12-08 dps_meter_game.h: player hits for the DPS meter (read only)
 static void SmHpEvent(uint64_t hp, int raw, uint64_t hit);  // #126502 style_meter_game.h: count player hits landed / taken (read only)
+static int SwDmgPct(uint64_t chr);  // secondwind.h
 static int BvHpDmgFloor(uint64_t hp, int dmg);  // #127382 boss_vitals_game.h: delayed infinite boss health never lets the boss die
 static __attribute__((noinline)) uint64_t NfHpDamage(uint64_t hp, int dmg, uint8_t keep, uint64_t hit) {
     const uint8_t p4 = 0;  // 329890 does xor r9d, r9d before the call; the stub puts the hit in r9 instead
@@ -6395,8 +6402,15 @@ static __attribute__((noinline)) uint64_t NfHpDamage(uint64_t hp, int dmg, uint8
             __except (EXCEPTION_EXECUTE_HANDLER) { }
         }
     }
+    if (dmg > 0 && hp && hit) {   // second wind: a cursed enemy hits harder (CurseDamagePct)
+        uint64_t me = PlayerChar(), pst = 0;
+        if (me && Rd64(me + 0x3A0, &pst) && pst && pst + 0x38 == hp) {
+            __try { uint64_t atk = ((uint64_t (*)(uint64_t))(B + Grva(0x325F40)))(hit); if (atk && atk != me) { const int pc = SwDmgPct(atk); if (pc != 100) { const int d1 = dmg; dmg = (int)(((int64_t)dmg * pc + 99) / 100); static volatile LONG nlog; if (InterlockedIncrement(&nlog) <= 30) Log("SECONDWIND curse hit: %p hit the player for %d, scaled to %d (%d %%)", (void*)atk, d1, dmg, pc); } } }
+            __except (EXCEPTION_EXECUTE_HANDLER) { }
+        }
+    }
     const int scaledDmg = dmg;  // user #22389 (first: the NOFIN floor below sees the scaled hit)
-    if (g_cfg_cantdie && dmg > 0 && hp) {  // user #22918: cut player HP damage whenever the toggle is ON, including after Return clears the session
+    if (g_cfg_cantdie && dmg > 0 && hp && (g_tr.active || g_bm.active || g_ar.active)) {  // user #22918; 2026-12-16: only inside a session (the engine menu that turned it off is gone, so outside one it left the player invulnerable): cut player HP damage whenever the toggle is ON, including after Return clears the session
         uint64_t me = PlayerChar(), pst = 0;
         if (me && Rd64(me + 0x3A0, &pst) && pst && pst + 0x38 == hp) {
             static volatile LONG ncut; static DWORD lastHitLog; const int d0 = dmg;
@@ -6476,7 +6490,7 @@ static int HpDmgHookInstall(const char* who) {
     g_pst_atk_ok = !memcmp((void*)(B + Grva(0x325F40)), "\x48\x8B\x89\x98\x01\x00\x00\xE9\x00\x00\x00\x00", 12);
     if (!g_pst_atk_ok) { Log("hook HP damage 329890: attacker getter 325F40 bytes differ, damage multipliers off"); PSkip_Off("Training", "hook HP damage 329890 attacker getter 325F40", "DamageDealtPct"); }  /* #163749 */
     // site - 22: mov r8b,[r13+28Dh] | xor r9d,r9d | cvttss2si edx,xmm15 | mov rcx,r12 (then movaps xmm11,xmm0 | call 787268)
-    if (s && !memcmp(site - 22, "\x45\x8A\x85\x8D\x02\x00\x00\x45\x33\xC9\xF3\x41\x0F\x2C\xD7\x49\x8B\xCC", 18)) {
+    if (s && !memcmp(site - 22, "\x45\x8A\x85\x8D\x02\x00\x00\x45\x33\xC9\xF3\x41\x0F\x2C\xD7", 15) && (!memcmp(site - 7, "\x49\x8B\xCC", 3) || (g_gr_port && !memcmp(site - 7, "\x48\x8B\xCE", 3)))) {
         uint8_t* p = s; *p++ = 0x4D; *p++ = 0x8B; *p++ = 0xCD;  // mov r9, r13 (the hit) = NfHpDamage's 4th argument
         p = E_mov_rax(p, (uint64_t)NfHpDamage); *p++ = 0xFF; *p++ = 0xE0; FlushInstructionCache(GetCurrentProcess(), s, 16);
         if (NfPatchCall(site, B + Grva(0x787268), s, "HP damage 329890")) { g_hpdmg_hooked = 1;
@@ -7290,7 +7304,7 @@ static __attribute__((noinline)) uint64_t h_pump(uint64_t c, uint64_t d, uint64_
     __try { KiBreakTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }
     __try { TokoyamiTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // #154562 Dark Realm enter/exit log (read only)
     __try { MvTick(); ActLogTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }
-    __try { PickLogTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_cfg_picklog = 0; } __try { ProbeLogTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_cfg_gestlog = 0; g_cfg_curselog = 0; }  // observe-only gesture / curse log  // observe-only move-pick log  // #9508 boss action-id logger (read only)  // #7290 passive Ki-break finisher log (read only), before BossTick
+    __try { PickLogTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_cfg_picklog = 0; } __try { CurseDiagTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("CURSEDIAG faulted"); } __try { RealmTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_gr_port = g_gr_port; Log("REALM probe faulted"); } __try { SwTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_sw_on = 0; Log("SECONDWIND: faulted, off"); } __try { ProbeLogTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_cfg_gestlog = 0; g_cfg_curselog = 0; }  // observe-only gesture / curse log  // observe-only move-pick log  // #9508 boss action-id logger (read only)  // #7290 passive Ki-break finisher log (read only), before BossTick
     __try { AbTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_cfg_ab = 0; }  // pc2 #23565
     __try { AmTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_cfg_am = 0; Log("AUTOMOVES tick exception %08lX, off", GetExceptionCode()); }  // pc2 #23907
     __try { FpTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { FpUnlock(); }  // user #22356 frame probe (log only, off unless [Debug] FrameProbe 1)
@@ -7369,12 +7383,56 @@ static int HookPump(void) {
 static void IniDefLog(const wchar_t* sec, const wchar_t* key, const wchar_t* from, const wchar_t* to, const char* why) {
     Log("IniDefaults: [%ls] %ls %ls -> %ls (%s)", sec, key, from, to, why);
 }
+
+// 2026-12-16: one-off decrypted-image dump so the v3.00.01 addresses can be re-mapped offline ([Debug] DumpExe, default 1; runs once, skipped
+// when the file exists). The Steam .text is encrypted on disk; once the game runs it is plain in memory. Writes headers..end of .data
+// (everything before .bind) to Nioh3_v<stamp>_image.bin plus a sidecar with the load base. Unreadable pages are written as zeros.
+static void TrDumpImage(void) {
+    const IMAGE_NT_HEADERS64* nt = (const IMAGE_NT_HEADERS64*)(B + ((const IMAGE_DOS_HEADER*)B)->e_lfanew);
+    const IMAGE_SECTION_HEADER* sh = IMAGE_FIRST_SECTION(nt);
+    uint32_t end = nt->OptionalHeader.SizeOfImage;
+    for (int k = 0; k < nt->FileHeader.NumberOfSections; ++k)
+        if (!memcmp(sh[k].Name, ".bind", 5)) end = sh[k].VirtualAddress;
+    char path[MAX_PATH], side[MAX_PATH];
+    snprintf(path, sizeof path, "%s\\Nioh3_v%08X_image.bin", g_dir, (unsigned)nt->FileHeader.TimeDateStamp);
+    snprintf(side, sizeof side, "%s\\Nioh3_v%08X_image.txt", g_dir, (unsigned)nt->FileHeader.TimeDateStamp);
+    if (GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES) { Log("DUMPEXE: %s exists, skipped", path); return; }
+    HANDLE h = CreateFileA(path, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, 0);
+    if (h == INVALID_HANDLE_VALUE) { Log("DUMPEXE: cannot create %s", path); return; }
+    static uint8_t zeros[0x10000];
+    uint64_t bad = 0;
+    for (uint32_t off = 0; off < end; off += 0x10000) {
+        const uint32_t n = (end - off) < 0x10000u ? (end - off) : 0x10000u;
+        MEMORY_BASIC_INFORMATION mbi; DWORD w = 0; int ok = 0;
+        if (VirtualQuery((const void*)(B + off), &mbi, sizeof mbi) && mbi.State == MEM_COMMIT && !(mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) &&
+            (uintptr_t)mbi.BaseAddress + mbi.RegionSize >= B + off + n) {
+            __try { WriteFile(h, (const void*)(B + off), n, &w, 0); ok = (w == n); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; }
+        }
+        if (!ok) { SetFilePointer(h, (LONG)(off + n), 0, FILE_BEGIN); bad += n; }  // sparse zero hole, keeps offsets
+    }
+    SetFilePointer(h, (LONG)end, 0, FILE_BEGIN); SetEndOfFile(h); CloseHandle(h);
+    FILE* f = fopen(side, "w");
+    if (f) { fprintf(f, "base 0x%llX\nstamp 0x%08X\nsizeofimage 0x%X\ndumped_bytes 0x%X\nunreadable_bytes 0x%llX\n", (unsigned long long)B, (unsigned)nt->FileHeader.TimeDateStamp, (unsigned)nt->OptionalHeader.SizeOfImage, (unsigned)end, (unsigned long long)bad); fclose(f); }
+    Log("DUMPEXE: wrote %s (0x%X bytes, %llu unreadable)", path, (unsigned)end, (unsigned long long)bad);
+}
 static DWORD WINAPI Worker(LPVOID x) {
     {   // TASK #142228 (human #142225): the updater never rewrites an ini, so carry changed/added shipped defaults in before any setting is read
         wchar_t wini[MAX_PATH]; char ini[MAX_PATH]; snprintf(ini, sizeof ini, "%s\\Nioh3Training.ini", g_dir);
         if (MultiByteToWideChar(CP_ACP, 0, ini, -1, wini, MAX_PATH) > 0) {
             int n = IniDefaultsApply(wini, kIniDefaults, INI_DEFAULTS_N, INI_DEFAULTS_REV, IniDefLog);
             if (n > 0) Log("IniDefaults: %d key(s) moved to the shipped defaults (rev %d)", n, INI_DEFAULTS_REV);
+        }
+    }
+    {   // one-off image dump (see TrDumpImage); needs the Steam stub to have decrypted .text, so wait first
+        char ini[MAX_PATH]; snprintf(ini, sizeof ini, "%s\\Nioh3Training.ini", g_dir);
+        if (GetPrivateProfileIntA("Debug", "DumpExe", 1, ini)) { Sleep(30000); __try { TrDumpImage(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("DUMPEXE: exception"); } }
+    }
+    {   // game patch v3.00.01 (2026-12-16): every hook/struct offset in this mod is a v2.02 address. On any other build stay idle
+        //  (observe nothing, hook nothing) unless [Debug] AllowUnknownBuild=1; the addresses must be re-resolved first.
+        char ini[MAX_PATH]; snprintf(ini, sizeof ini, "%s\\Nioh3Training.ini", g_dir);
+        if (n3kb_classify(B) == N3KB_UNKNOWN && !g_gr_port && !GetPrivateProfileIntA("Debug", "AllowUnknownBuild", 0, ini)) {
+            Log("UNKNOWN GAME BUILD: Nioh3.exe is not v2.02 (addresses differ). Nioh3Training stays idle: no hooks, no patches. Set [Debug] AllowUnknownBuild=1 only to test.");
+            return 0;
         }
     }
     Sleep(45000);  // let the loader + BossRematch finish patching, then chain
@@ -7426,7 +7484,7 @@ static DWORD WINAPI Worker(LPVOID x) {
         g_cfg_aware = GetPrivateProfileIntA("Summon", "AwareFlag", 1, ini); g_cfg_aware_ms = GetPrivateProfileIntA("Summon", "AwareDelayMs", 400, ini);
         { int sp = (int)GetPrivateProfileIntA("Summon", "SummonPassiveMs", 3000, ini); g_cfg_sum_passive = sp < 0 ? 0 : sp > SUM_PASSIVE_MAX ? SUM_PASSIVE_MAX : sp; }  // user #13164
         g_cfg_spawnverify = GetPrivateProfileIntA("Summon", "SpawnVerify", 1, ini); g_cfg_fn_summon = GetPrivateProfileIntA("Summon", "FightNowSummon", 1, ini); g_cfg_fn_arena = GetPrivateProfileIntA("Summon", "FightNowArena", 1, ini); g_cfg_tr_dist = GetPrivateProfileIntA("Summon", "Distance", 300, ini);
-        g_cfg_tr_nodeath = GetPrivateProfileIntA("Summon", "PlayerNoDeath", 1, ini); g_cfg_session_nodeath = GetPrivateProfileIntA("Summon", "SessionNoDeath", 1, ini) != 0; g_cfg_cantdie = GetPrivateProfileIntA("Summon", "PlayerCantDie", 1, ini); if (g_cfg_cantdie < 0 || g_cfg_cantdie > 2) g_cfg_cantdie = 1; g_cfg_beat_ms = GetPrivateProfileIntA("Summon", "BeatenRespawnMs", 0, ini); if (g_cfg_beat_ms < 0) g_cfg_beat_ms = 0; if (g_cfg_beat_ms > 5000) g_cfg_beat_ms = 5000; g_cfg_tr_win = GetPrivateProfileIntA("Summon", "RespawnOnWinMs", 0, ini); g_cfg_tr_respawn = GetPrivateProfileIntA("Summon", "RetryRespawnMs", 2000, ini); g_cfg_body_fade = GetPrivateProfileIntA("Summon", "BodyFade", 1, ini); g_cfg_body_delay = GetPrivateProfileIntA("Summon", "BodyFadeDelayMs", 25000, ini); g_cfg_kill_fade_frames = GetPrivateProfileIntA("Summon", "KillFadeFrames", 120, ini); g_cfg_kill_fade_delay = GetPrivateProfileIntA("Summon", "KillFadeDelayMs", 5000, ini);
+        g_cfg_tr_nodeath = GetPrivateProfileIntA("Summon", "PlayerNoDeath", 1, ini); g_cfg_session_nodeath = GetPrivateProfileIntA("Summon", "SessionNoDeath", 1, ini) != 0; g_cfg_cantdie = GetPrivateProfileIntA("Summon", "PlayerCantDie", 0, ini); if (g_cfg_cantdie < 0 || g_cfg_cantdie > 2) g_cfg_cantdie = 1; g_cfg_beat_ms = GetPrivateProfileIntA("Summon", "BeatenRespawnMs", 0, ini); if (g_cfg_beat_ms < 0) g_cfg_beat_ms = 0; if (g_cfg_beat_ms > 5000) g_cfg_beat_ms = 5000; g_cfg_tr_win = GetPrivateProfileIntA("Summon", "RespawnOnWinMs", 0, ini); g_cfg_tr_respawn = GetPrivateProfileIntA("Summon", "RetryRespawnMs", 2000, ini); g_cfg_body_fade = GetPrivateProfileIntA("Summon", "BodyFade", 1, ini); g_cfg_body_delay = GetPrivateProfileIntA("Summon", "BodyFadeDelayMs", 25000, ini); g_cfg_kill_fade_frames = GetPrivateProfileIntA("Summon", "KillFadeFrames", 120, ini); g_cfg_kill_fade_delay = GetPrivateProfileIntA("Summon", "KillFadeDelayMs", 5000, ini);
         g_cfg_loot = GetPrivateProfileIntA("Summon", "BossLoot", 0, ini); g_cfg_deathblow = GetPrivateProfileIntA("Summon", "DeathBlowRequired", 1, ini); g_cfg_cutscene = GetPrivateProfileIntA("Summon", "CutsceneOnKill", 0, ini); g_cfg_fin_timeout = GetPrivateProfileIntA("Summon", "FinisherKillTimeoutMs", 6000, ini);
         Log("summon death (#6185): BossLoot %d, DeathBlowRequired %d, CutsceneOnKill %d, FinisherKillTimeoutMs %d, BodyFade %d, BodyFadeDelayMs %d, KillFadeFrames %d", g_cfg_loot, g_cfg_deathblow, g_cfg_cutscene, g_cfg_fin_timeout, g_cfg_body_fade, g_cfg_body_delay, g_cfg_kill_fade_frames);
         g_cfg_tr_nodeath_summon = GetPrivateProfileIntA("Summon", "SummonNoDeath", 0, ini);  // user #13197: default 0
@@ -7543,7 +7601,7 @@ static DWORD WINAPI Worker(LPVOID x) {
         EaInstall(GetPrivateProfileIntA("BossAI", "AttackRecoveryPct", 100, ini));  // TASK #153400 lever 4: boss 'may decide' frame row+0xEA x pct/100 (48008D / 4800D4 / 4801CC)
         TmrInstall(GetPrivateProfileIntA("BossAI", "AttackCooldownPct", 100, ini));  // TASK #153194: same knob scales the AI timers algo+0x1098[12] (SetTimer 8DCA20 / SetTimerRandom 35F158), bosses only
         g_cfg_picklog = GetPrivateProfileIntA("Debug", "PickLog", 1, ini); Log("PickLog %d (observe-only regular-enemy behaviour-code / action log, PICK lines)", g_cfg_picklog);
-        g_cfg_gestlog = GetPrivateProfileIntA("Debug", "GestLog", 1, ini); g_cfg_curselog = GetPrivateProfileIntA("Debug", "CurseLog", 1, ini); g_cfg_bufflog = GetPrivateProfileIntA("Debug", "BuffLog", 1, ini);
+        TnLoadIni(ini); SwLoadIni(ini); g_ga_rage_pct = SwRagePct; g_cfg_gestlog = GetPrivateProfileIntA("Debug", "GestLog", 1, ini); g_cfg_curselog = GetPrivateProfileIntA("Debug", "CurseLog", 1, ini); g_cfg_bufflog = GetPrivateProfileIntA("Debug", "BuffLog", 1, ini);
         Log("GestLog %d CurseLog %d BuffLog %d (observe-only: GEST gesture slot changes, CURSE effect-kind mask per enemy, BUFF ApplyBuff rows)", g_cfg_gestlog, g_cfg_curselog, g_cfg_bufflog); ProbeInstall();
         g_cfg_actlog = GetPrivateProfileIntA("Summon", "ActionLog", 1, ini); Log("ActionLog %d (#9508 boss current-action id log + Nioh3Training_actions.tsv)", g_cfg_actlog);
         if (g_cfg_actlog) Log("AIDEC on with ActionLog (#177453 timers + AI decision, #177454 attack the AI picks): plan, req, attack, timers atk/recast/1554/1930/1938/1558/1568/1DB8/192C. Not the ACTLOG move-start line.");

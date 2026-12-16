@@ -15,6 +15,8 @@
 #define ELITE_H
 #include <stdint.h>
 #include "elites_gen.h"
+#include "dlc_gen.h"           // 2026-12-16 DLC / new-patch regular enemy types: kind, role, placements (name-classified offline)
+#include "elite_kind_gen.h"   // kElKindKey/Val: human / yokai / EXCLUDED per type (user 2026-12-16: no ally NPC, no story NPC, no humans among yokai)
 #include "elite_types_gen.h"   // kElHumKeys: base own-types that are human (key64), see FINDINGS 2026-12-07
 #include "elite_role_gen.h"    // ElRoleOf: coarse role class per base add type (composition-aware adds)
 #include "adds.h"
@@ -123,11 +125,35 @@ static void ElSpotAng(float cx, float cz, float px, float pz, float r, float ang
 }
 #ifndef RX_PURE_ONLY
 // ---- game side ----
+static int g_el_tfChr, g_el_tfCamp = -1;   // d70 TEST OVERRIDE (user 16:55): [Spawns] TestForceChr / TestForceCamp - that camp always spawns exactly that boss (roll, human gate, one-boss-per-group, wait-for-humans all skipped); 0 = off
 static int g_el_camps, g_el_dry = 1, g_el_chance = 30, g_el_hp = 100, g_el_set, g_el_minrec = 3, g_el_min = 2500, g_el_max = 7000, g_el_reset = 120000;
 static struct { uint8_t st; ULONGLONG lastLive; uint8_t bxReg, hasPrev, defLog; int prev; ULONGLONG lastAdd; } g_elc[EL_NCAMP];   // bxReg: BaseHold group-id already sampled for this engagement (2026-12-07)
 static struct { uint32_t h; int pct; DWORD t0; int row; } g_ehp[8];
 static struct { uint32_t chr; float p[3], yaw; int camp, hp, add; } g_elqa[16];   // add = 1: a base reinforcement of the base's own enemy type (not a boss)
 static int g_elq_n;
+// ---- ground trail (user 2026-12-16 14:53: adds spawned in awkward spots, clipped Gaki doing a climb animation): the spawn spot used the group's mean height at a computed X/Z, i.e. any point,
+// off the navmesh or inside rock. Spots now snap to a position the player or a live enemy actually stood on (known walkable, correct height).
+#define EL_TRAIL_N 3000
+static float g_trl[EL_TRAIL_N][3]; static int g_trl_n, g_trl_w; static DWORD g_trl_t, g_trl_tp; static float g_trl_lastp[3];
+static void ElTrailAdd(float x, float y, float z) { g_trl[g_trl_w][0] = x; g_trl[g_trl_w][1] = y; g_trl[g_trl_w][2] = z; g_trl_w = (g_trl_w + 1) % EL_TRAIL_N; if (g_trl_n < EL_TRAIL_N) ++g_trl_n; }
+static void ElTrailTick(void) {
+    const DWORD now = GetTickCount(); if (now - g_trl_t < 250) return; g_trl_t = now;
+    const uint64_t pl = PlayerChar(); if (!pl) { g_trl_n = 0; g_trl_w = 0; return; }
+    float p[3]; int ok = 1; for (int q = 0; q < 3; ++q) ok &= RxRdF(pl + 0x110 + 4 * q, &p[q]); if (!ok) return;
+    { const float dx = p[0] - g_trl_lastp[0], dz = p[2] - g_trl_lastp[2]; if (g_trl_n == 0 || dx * dx + dz * dz > 120.0f * 120.0f) { ElTrailAdd(p[0], p[1], p[2]); memcpy(g_trl_lastp, p, sizeof p); } }
+    if (now - g_trl_tp < 1000) return; g_trl_tp = now;
+    uint64_t list[RX_LIST_GUARD]; const int n = RxList(list, RX_LIST_GUARD);
+    for (int i = 0; i < n; ++i) { const uint64_t c = list[i]; if (!RxAliveEnemy(c, pl)) continue; float q3[3]; int o2 = 1; for (int q = 0; q < 3; ++q) o2 &= RxRdF(c + 0x110 + 4 * q, &q3[q]); if (!o2) continue;
+        const float dx = q3[0] - p[0], dz = q3[2] - p[2]; if (dx * dx + dz * dz > 6000.0f * 6000.0f) continue; ElTrailAdd(q3[0], q3[1], q3[2]); }
+}
+// snap a planned spawn spot to the nearest known-walkable sample: (ox,oz) become the sample's X/Z, the return value is its height; unchanged (returns my) when nothing is near
+static float ElSnap(float* ox, float* oz, float my) {
+    int bi = -1; float bd = 1e30f;
+    for (int i = 0; i < g_trl_n; ++i) { const float dx = g_trl[i][0] - *ox, dz = g_trl[i][2] - *oz, dd = dx * dx + dz * dz; if (dd < bd && fabsf(g_trl[i][1] - my) < 1500.0f) { bd = dd; bi = i; } }
+    if (bi < 0 || bd > 1500.0f * 1500.0f) { static int nl; if (nl++ < 40) Log("ELITE spawn spot %.0f %.0f: no walkable sample within 15 m (%d samples), spot unchanged", *ox, *oz, g_trl_n); return my; }
+    static int nl2; if (nl2++ < 80) Log("ELITE spawn spot %.0f %.0f snapped to walkable %.0f %.0f (%.1f m), height %.0f -> %.0f", *ox, *oz, g_trl[bi][0], g_trl[bi][2], sqrtf(bd) / 100.0f, my, g_trl[bi][1]);
+    *ox = g_trl[bi][0]; *oz = g_trl[bi][2]; return g_trl[bi][1];
+}
 static int g_el_bases = 1, g_el_basemin = 2, g_el_basemax = 2, g_el_basepct = 100, g_el_basearea = 2, g_el_pockets, g_el_p2 = 30, g_el_p3 = 25, g_el_p4 = 20, g_el_second = 10, g_el_pairsum = 4, g_el_third = 30, g_el_cd = 90000;
 static ULONGLONG g_el_cd_until;
 static int g_el_ya = 1, g_el_ha = 1, g_el_ha2 = 50, g_el_ha3 = 40, g_el_ha4 = 30, g_el_hamax = 3, g_el_ha_ring_n; static float g_el_ha_p[16][2]; static ULONGLONG g_el_ha_t[16];
@@ -171,6 +197,7 @@ static int ElNBases(void) { int n = 0; for (int i = 0; i < EL_NCAMP; ++i) n += k
 static int ElNField(void) { int n = 0; for (int i = 0; i < EL_N; ++i) n += ElFieldOk(i); return n; }
 static void ElLoadIni(const char* ini) {
     g_el_camps = GetPrivateProfileIntA("Spawns", "EliteCamps", 0, ini) != 0;
+    g_el_tfChr = (int)GetPrivateProfileIntA("Spawns", "TestForceChr", 0, ini); g_el_tfCamp = (int)GetPrivateProfileIntA("Spawns", "TestForceCamp", -1, ini); if (g_el_tfChr) Log("ELITE TEST OVERRIDE ON: camp %d always spawns chr %d (TestForceChr / TestForceCamp)", g_el_tfCamp, g_el_tfChr);
     g_el_dry = GetPrivateProfileIntA("Spawns", "EliteDryRun", 1, ini) != 0;
     g_el_chance = EcClamp((int)GetPrivateProfileIntA("Spawns", "EliteChancePct", 30, ini), 0, 100);
     g_el_hp = EcClamp((int)GetPrivateProfileIntA("Spawns", "EliteHpPct", 100, ini), 1, 1000);
@@ -317,9 +344,11 @@ static void h_area_done(uint32_t id) {
 }
 static void BxInstallAd(void) {
     static const uint8_t pro[15] = {0x48,0x89,0x5C,0x24,0x08,0x48,0x89,0x74,0x24,0x18,0x57,0x48,0x83,0xEC,0x50};
+    static const uint8_t pro3[14] = {0x48,0x89,0x5C,0x24,0x08,0x48,0x89,0x6C,0x24,0x18,0x56,0x57,0x41,0x57};   // v3.00.01 (0x1E3D478): 14 bytes end on an instruction boundary
     const uint8_t* f = (const uint8_t*)(B + Grva(0x1C24E54));
-    if (f == (const uint8_t*)B || memcmp(f, pro, 15)) { Log("ELITE BaseHold: 1C24E54 not found / prologue mismatch, area conquest stays stock"); return; }
-    HOOK_SET(o_area_done, (uintptr_t)f - B, 15, h_area_done); Log("ELITE BaseHold: area-conquest hook installed (1C24E54)");
+    const int p3 = g_gr_port && f != (const uint8_t*)B && !memcmp(f, pro3, 14);
+    if (f == (const uint8_t*)B || (!p3 && memcmp(f, pro, 15))) { Log("ELITE BaseHold: 1C24E54 not found / prologue mismatch, area conquest stays stock"); return; }
+    HOOK_SET(o_area_done, (uintptr_t)f - B, p3 ? 14 : 15, h_area_done); Log("ELITE BaseHold: area-conquest hook installed (1C24E54)");
 }
 static void BxReleaseAd(void) {   // called from BxTick: extras all dead -> let the pending conquests happen
     if (!g_adp_n) { g_adp_t0 = 0; return; }
@@ -475,21 +504,24 @@ static void ElSetBase(int pct, int mx, int hold) {
 // human adds by group size 2 / 3 / 4+ (HumanAddChance2/3/4 = 50/40/30). Types = the human types native to the area (human add types of the add pockets within 150 m +
 // human own-types of the bases within 600 m), picked with the base-reinforcement role balancer (ElPickAdd: <= 2 of a type, least-represented role class first; ninjas =
 // skirmisher, mages = ranged). Count 1 / 2 / 3 by group size (live >= 3 / >= 5), cap HumanAddMax. One decision per group (own ring, like the one-boss rule).
+static int ElKindOf(uint32_t k) { for (int q = 0; q < EL_NKIND; ++q) if (kElKindKey[q] == k) return kElKindVal[q]; return DlcKind(k); }   // 0 yokai, 1 human, 2 excluded (unknown = excluded)
+static int ElTypeOk(uint32_t t, int human) { const int kd = ElKindOf(t); return human ? kd == 1 : kd == 0; }
 static int ElIsHumKey(uint32_t k) { for (int q = 0; q < EL_NHUMKEY; ++q) if (kElHumKeys[q] == k) return 1; return 0; }
 static int ElHumPool(float x, float z, uint32_t* out, int cap, int human) {   // human = 1: human types within 150 m of add pockets / 600 m of bases; 0: yokai types (everything not human) within 600 m
     int n = 0; const float pr = human ? 15000.0f : 60000.0f;
     for (int i = 0; i < AD_NPOCKETS; ++i) { const float dx = (float)kAdPocket[i].cx - x, dz = (float)kAdPocket[i].cz - z; if (dx * dx + dz * dz > pr * pr) continue;
-        for (int k = 0; k < kAdPocket[i].nadd; ++k) { const uint32_t t = kAdChar[kAdPocket[i].add0 + k]; if (ElIsHumKey(t) != human) continue; int dup = 0; for (int j = 0; j < n; ++j) dup |= out[j] == t; if (!dup && n < cap) out[n++] = t; } }
+        for (int k = 0; k < kAdPocket[i].nadd; ++k) { const uint32_t t = kAdChar[kAdPocket[i].add0 + k]; if (!ElTypeOk(t, human)) continue; int dup = 0; for (int j = 0; j < n; ++j) dup |= out[j] == t; if (!dup && n < cap) out[n++] = t; } }
     for (int c = 0; c < EL_NCAMP; ++c) { if (kElCamp[c].area < 2) continue; const float dx = (float)kElCamp[c].cx - x, dz = (float)kElCamp[c].cz - z; if (dx * dx + dz * dz > 60000.0f * 60000.0f) continue;
-        for (int k = 0; k < EL_BASETY && kElBaseTy[c][k]; ++k) { const uint32_t t = kElBaseTy[c][k]; if (ElIsHumKey(t) != human) continue; int dup = 0; for (int j = 0; j < n; ++j) dup |= out[j] == t; if (!dup && n < cap) out[n++] = t; } }
+        for (int k = 0; k < EL_BASETY && kElBaseTy[c][k]; ++k) { const uint32_t t = kElBaseTy[c][k]; if (!ElTypeOk(t, human)) continue; int dup = 0; for (int j = 0; j < n; ++j) dup |= out[j] == t; if (!dup && n < cap) out[n++] = t; } }
+    for (int i = 0; i < DLC_NPOS; ++i) { const float dx = (float)kDlcPos[i].cx - x, dz = (float)kDlcPos[i].cz - z; if (dx * dx + dz * dz > pr * pr) continue; const uint32_t t = kDlcPos[i].key; if (!ElTypeOk(t, human)) continue; int dup = 0; for (int j = 0; j < n; ++j) dup |= out[j] == t; if (!dup && n < cap) out[n++] = t; }   // DLC / new-patch types placed near here
     if (!n) {   // 2026-12-13: no data within range (tutorial / Edo / battle-scroll areas): fall back to the nearest add pockets and bases at ANY distance, so the roll is never wasted
         int used[6] = {-1, -1, -1, -1, -1, -1};
         for (int pass = 0; pass < 6; ++pass) { int bi = -1; float bd = 1e30f;
             for (int i = 0; i < AD_NPOCKETS; ++i) { int u = 0; for (int k = 0; k < pass; ++k) u |= used[k] == i; if (u) continue; const float dx = (float)kAdPocket[i].cx - x, dz = (float)kAdPocket[i].cz - z, dd = dx * dx + dz * dz; if (dd < bd) { bd = dd; bi = i; } }
             if (bi < 0) break; used[pass] = bi;
-            for (int k = 0; k < kAdPocket[bi].nadd; ++k) { const uint32_t t = kAdChar[kAdPocket[bi].add0 + k]; if (ElIsHumKey(t) != human) continue; int dup = 0; for (int j = 0; j < n; ++j) dup |= out[j] == t; if (!dup && n < cap) out[n++] = t; } }
+            for (int k = 0; k < kAdPocket[bi].nadd; ++k) { const uint32_t t = kAdChar[kAdPocket[bi].add0 + k]; if (!ElTypeOk(t, human)) continue; int dup = 0; for (int j = 0; j < n; ++j) dup |= out[j] == t; if (!dup && n < cap) out[n++] = t; } }
         if (!n) { int bc = -1; float bd = 1e30f; for (int c = 0; c < EL_NCAMP; ++c) { if (kElCamp[c].area < 2) continue; const float dx = (float)kElCamp[c].cx - x, dz = (float)kElCamp[c].cz - z, dd = dx * dx + dz * dz; if (dd < bd) { bd = dd; bc = c; } }
-            if (bc >= 0) for (int k = 0; k < EL_BASETY && kElBaseTy[bc][k]; ++k) { const uint32_t t = kElBaseTy[bc][k]; if (ElIsHumKey(t) != human) continue; if (n < cap) out[n++] = t; } }
+            if (bc >= 0) for (int k = 0; k < EL_BASETY && kElBaseTy[bc][k]; ++k) { const uint32_t t = kElBaseTy[bc][k]; if (!ElTypeOk(t, human)) continue; if (n < cap) out[n++] = t; } }
     }
     return n;
 }
@@ -514,7 +546,7 @@ static void ElHumanAdds(int owner, int live, int hum, float mx, float my, float 
         if (pi < 0) break;
         float ox, oz; ElSpotAng(mx, mz, pp[0], pp[2], 850.0f, n == 1 ? 0.0f : -70.0f + 140.0f * (float)k / (float)(n - 1), &ox, &oz);
         ElLog("%s adds %d: add %d/%d = type %u, role class %d (0 melee, 1 skirmisher, 2 ranged)", human ? "human" : "yokai", owner, k + 1, n, pool[pi], ElRoleOf(pool[pi]));
-        g_elqa[g_elq_n].chr = pool[pi]; g_elqa[g_elq_n].p[0] = ox; g_elqa[g_elq_n].p[1] = my; g_elqa[g_elq_n].p[2] = oz; g_elqa[g_elq_n].camp = owner; g_elqa[g_elq_n].hp = 0; g_elqa[g_elq_n].add = 1;
+        g_elqa[g_elq_n].chr = pool[pi]; g_elqa[g_elq_n].p[1] = ElSnap(&ox, &oz, my); g_elqa[g_elq_n].p[0] = ox; g_elqa[g_elq_n].p[2] = oz; g_elqa[g_elq_n].camp = owner; g_elqa[g_elq_n].hp = 0; g_elqa[g_elq_n].add = 1;
         g_elqa[g_elq_n].yaw = atan2f(pp[0] - ox, pp[2] - oz) * 57.2957795f; ++g_elq_n;
     }
 }
@@ -602,22 +634,24 @@ static void ElTick(void) {
         // chance roll - bases roll 100 %), several at 60-69 m with only 2 live, and the visit was spent. A base is now held back (not spent) while a
         // cooldown runs, and at the decision point the cooldown is WAIVED for a base that meets its human minimum (user 2026-12-08: a base with 2+ humans
         // gets its bosses every single time). A base below its human minimum still obeys the cooldown for its reinforcements.
+        const int forced = g_el_tfChr && g_el_tfCamp == c && ElFindChr((uint32_t)g_el_tfChr) >= 0;
         { const int need = isBase ? g_el_minhum : g_el_pminhum; const int cdNow = isBase && now < g_el_basecd_until;
-          if ((hum < need || cdNow) && d > g_el_min + 1500) {
+          if (!forced && (hum < need || cdNow) && d > g_el_min + 1500) {
               g_elc[c].st = AD_ST_IDLE;
               if (!g_elc[c].defLog) { g_elc[c].defLog = 1; ElLog("camp %d (%s%s): %d live, %d human(s) (need %d)%s at %.1f m -> waiting (humans still loading in / base cooldown), decision by %d m", c, kElCamp[c].stem, isBase ? ", BASE" : "", live, hum, need, cdNow ? ", base cooldown running" : "", d / 100.0f, (g_el_min + 1500) / 100); }
               continue; } }
         g_elc[c].defLog = 0;   // user 2026-12-12 20:08: every non-base spawn (camp or pocket) rolls by group size 2 / 3 / 4+ = EliteChance2/3/4
-        if (!isBase) ElHumanAdds(c, live, hum, mx, my, mz, pp, now);
-        if (!isBase && ElBossNear(mx, mz, now, (ULONGLONG)g_el_reset)) { ElLog("camp %d (%s): a boss was already added to this group (camp or pocket roll) -> one boss per group", c, kElCamp[c].stem); continue; }
+        if (!isBase && !forced) ElHumanAdds(c, live, hum, mx, my, mz, pp, now);
+        if (!isBase && !forced && ElBossNear(mx, mz, now, (ULONGLONG)g_el_reset)) { ElLog("camp %d (%s): a boss was already added to this group (camp or pocket roll) -> one boss per group", c, kElCamp[c].stem); continue; }
         const int pct = isBase ? g_el_basepct : ElSizePct(live < 2 ? 2 : live, g_el_p2, g_el_p3, g_el_p4); const int roll = (int)(ElRnd() % 100u);
-        if (roll >= pct) { ElLog("camp %d (%s%s): %d live, %.1f m away -> no elite this visit (roll %d >= %d%%)", c, kElCamp[c].stem, isBase ? ", BASE" : "", live, d / 100.0f, roll, pct); continue; }
+        if (!forced && roll >= pct) { ElLog("camp %d (%s%s): %d live, %.1f m away -> no elite this visit (roll %d >= %d%%)", c, kElCamp[c].stem, isBase ? ", BASE" : "", live, d / 100.0f, roll, pct); continue; }
         // user 2026-12-07 (TE4): a pocket of 4 gaki got Hattori Takeo as an elite. Human bosses only join a camp that already has
         // >= 2 live humans; a yokai-only pocket gets nothing, a yokai-only BASE gets no boss but still its own-type reinforcements.
-        if (!isBase && hum < g_el_pminhum) { ElLog("camp %d (%s): %d live but only %d human(s) (< %d) -> no human boss for a yokai pocket", c, kElCamp[c].stem, live, hum, g_el_pminhum); continue; }
+        if (!isBase && !forced && hum < g_el_pminhum) { ElLog("camp %d (%s): %d live but only %d human(s) (< %d) -> no human boss for a yokai pocket", c, kElCamp[c].stem, live, hum, g_el_pminhum); continue; }
         const int cdSkip = isBase && now < g_el_basecd_until && hum < g_el_minhum;   // waived for a base that has its humans (2026-12-08)
         int rows[4]; int nr = 0;
-        if (cdSkip) {
+        if (forced) { rows[0] = ElFindChr((uint32_t)g_el_tfChr); nr = 1; ElLog("camp %d: TEST OVERRIDE forces chr %d", c, g_el_tfChr); }
+        else if (cdSkip) {
             ElLog("camp %d (%s, BASE): %d live, %.1f m away -> no boss this visit (base cooldown %d s, another base added bosses recently)", c, kElCamp[c].stem, live, d / 100.0f, g_el_basecd / 1000);
         } else if (isBase && hum < g_el_minhum) {
             ElLog("camp %d (%s, BASE): %d live, only %d human(s) (< %d) -> no human boss (yokai base: own-type reinforcements only)", c, kElCamp[c].stem, live, hum, g_el_minhum);
@@ -648,7 +682,7 @@ static void ElTick(void) {
         if (isBase && (nr || nadd)) g_el_basecd_until = now + (ULONGLONG)g_el_basecd;   // this base just added bosses: nearby bases hold off for EliteBaseCooldownS
         for (int k = 0; k < nr; ++k) {
             float ox, oz; ElSpotAng(mx, mz, pp[0], pp[2], 600.0f, nr == 1 ? 0.0f : -40.0f + 80.0f * (float)k / (float)(nr - 1), &ox, &oz);
-            g_elqa[g_elq_n].chr = kEl[rows[k]].chr; g_elqa[g_elq_n].p[0] = ox; g_elqa[g_elq_n].p[1] = my; g_elqa[g_elq_n].p[2] = oz; g_elqa[g_elq_n].camp = c; g_elqa[g_elq_n].hp = g_el_hp; g_elqa[g_elq_n].add = 0;
+            g_elqa[g_elq_n].chr = kEl[rows[k]].chr; g_elqa[g_elq_n].p[1] = ElSnap(&ox, &oz, my); g_elqa[g_elq_n].p[0] = ox; g_elqa[g_elq_n].p[2] = oz; g_elqa[g_elq_n].camp = c; g_elqa[g_elq_n].hp = g_el_hp; g_elqa[g_elq_n].add = 0;
             g_elqa[g_elq_n].yaw = atan2f(pp[0] - ox, pp[2] - oz) * 57.2957795f; ++g_elq_n;
         }
         int addCnt[EL_BASETY] = {0}, addCls[3] = {0, 0, 0};
@@ -656,13 +690,13 @@ static void ElTick(void) {
             // user 2026-12-07: a base with < EliteBaseMinHumans live humans (yokai-only or exactly one human) draws NO human reinforcement types.
            
             uint32_t ty = 0; { uint32_t keep[EL_BASETY]; int nk = 0, nh = 0, ny = 0;
-                for (int t = 0; t < EL_BASETY && kElBaseTy[c][t]; ++t) { int isH = 0; for (int q = 0; q < EL_NHUMKEY; ++q) if (kElHumKeys[q] == kElBaseTy[c][t]) { isH = 1; break; } if (hum < g_el_minhum && isH) { ++nh; continue; } if (hum >= g_el_minhum && !isH) { ++ny; continue; }   /* 2026-12-15 (user): a base with >= 2 live humans reinforces with HUMAN types only, never yokai */ keep[nk++] = kElBaseTy[c][t]; }
+                for (int t = 0; t < EL_BASETY && kElBaseTy[c][t]; ++t) { const int kd_ = ElKindOf(kElBaseTy[c][t]); if (kd_ == 2) continue; const int isH = kd_ == 1; if (hum < g_el_minhum && isH) { ++nh; continue; } if (hum >= g_el_minhum && !isH) { ++ny; continue; }   /* 2026-12-15 (user): a base with >= 2 live humans reinforces with HUMAN types only, never yokai */ keep[nk++] = kElBaseTy[c][t]; }
                 if (k == 0) ElLog("camp %d (BASE): reinforcement types %d kept, %d human type(s) dropped, %d yokai type(s) dropped (%d humans live, need %d)", c, nk, nh, ny, hum, g_el_minhum);
                 { const int pi = nk ? ElPickAdd(keep, nk, addCnt, addCls) : -1; ty = pi >= 0 ? keep[pi] : 0; } }
             if (!ty) { ElLog("camp %d (BASE): add %d/%d skipped (every type already at the cap of %d)", c, k + 1, nadd, ElAddCapType); break; }
             ElLog("camp %d (BASE): add %d/%d = type %u, role class %d (0 melee, 1 skirmisher, 2 ranged)", c, k + 1, nadd, ty, ElRoleOf(ty));
             float ox, oz; ElSpotAng(mx, mz, pp[0], pp[2], 850.0f, nadd == 1 ? 0.0f : -70.0f + 140.0f * (float)k / (float)(nadd - 1), &ox, &oz);
-            g_elqa[g_elq_n].chr = ty; g_elqa[g_elq_n].p[0] = ox; g_elqa[g_elq_n].p[1] = my; g_elqa[g_elq_n].p[2] = oz; g_elqa[g_elq_n].camp = c; g_elqa[g_elq_n].hp = 0; g_elqa[g_elq_n].add = 1;
+            g_elqa[g_elq_n].chr = ty; g_elqa[g_elq_n].p[1] = ElSnap(&ox, &oz, my); g_elqa[g_elq_n].p[0] = ox; g_elqa[g_elq_n].p[2] = oz; g_elqa[g_elq_n].camp = c; g_elqa[g_elq_n].hp = 0; g_elqa[g_elq_n].add = 1;
             g_elqa[g_elq_n].yaw = atan2f(pp[0] - ox, pp[2] - oz) * 57.2957795f; ++g_elq_n;
         }
     }
@@ -695,7 +729,7 @@ static void ElTick(void) {
         g_el_cd_until = now + (ULONGLONG)g_el_cd; ElBossNote(mx, mz, now);
         for (int k = 0; k < nr; ++k) {
             float ox, oz; ElSpotAng(mx, mz, pp[0], pp[2], 600.0f, nr == 1 ? 0.0f : -50.0f + 100.0f * (float)k / (float)(nr - 1), &ox, &oz);
-            g_elqa[g_elq_n].chr = kEl[rows[k]].chr; g_elqa[g_elq_n].p[0] = ox; g_elqa[g_elq_n].p[1] = my; g_elqa[g_elq_n].p[2] = oz; g_elqa[g_elq_n].camp = EL_NCAMP + q; g_elqa[g_elq_n].hp = g_el_hp; g_elqa[g_elq_n].add = 0;
+            g_elqa[g_elq_n].chr = kEl[rows[k]].chr; g_elqa[g_elq_n].p[1] = ElSnap(&ox, &oz, my); g_elqa[g_elq_n].p[0] = ox; g_elqa[g_elq_n].p[2] = oz; g_elqa[g_elq_n].camp = EL_NCAMP + q; g_elqa[g_elq_n].hp = g_el_hp; g_elqa[g_elq_n].add = 0;
             g_elqa[g_elq_n].yaw = atan2f(pp[0] - ox, pp[2] - oz) * 57.2957795f; ++g_elq_n;
         }
     }

@@ -1,0 +1,2428 @@
+{
+"0x46518": {
+"fn_old": "0x46440",
+"fn_new": "0x326880",
+"score": 0.47,
+"margin": 0.11,
+"new": "0x3268e0",
+"mn": true,
+"ng": 85
+},
+"0x85930": {
+"fn_old": "0x85930",
+"fn_new": "0x201cf0",
+"score": 0.23,
+"margin": 0.01,
+"new": null,
+"mn": null,
+"ng": 18
+},
+"0x85948": {
+"fn_old": "0x85930",
+"fn_new": "0x201cf0",
+"score": 0.23,
+"margin": 0.01,
+"new": "0x201cf0",
+"mn": true,
+"ng": 18
+},
+"0xa6bb0": {
+"fn_old": "0xa6bb0",
+"fn_new": "0x20a0c0",
+"score": 0.9,
+"margin": 0.77,
+"new": null,
+"mn": null,
+"ng": 860
+},
+"0xa83d4": {
+"fn_old": "0xa8230",
+"fn_new": "0x4e7720",
+"score": 0.37,
+"margin": 0.01,
+"new": "0x4e79e6",
+"mn": false,
+"ng": 224
+},
+"0xa8520": null,
+"0xaf910": {
+"fn_old": "0xaf910",
+"fn_new": "0x33e5450",
+"score": 0.48,
+"margin": 0.34,
+"new": "0x33e5450",
+"mn": true,
+"ng": 31
+},
+"0xd3958": {
+"fn_old": "0xd2b90",
+"fn_new": "0x6e7a0",
+"score": 0.59,
+"margin": 0.2,
+"new": "0x6f098",
+"mn": true,
+"ng": 876
+},
+"0xd3b9c": {
+"fn_old": "0xd3b90",
+"fn_new": "0x698c0",
+"score": 0.57,
+"margin": 0.17,
+"new": "0x69928",
+"mn": true,
+"ng": 97
+},
+"0xd8d90": {
+"fn_old": "0xd8d90",
+"fn_new": "0x4f010",
+"score": 0.59,
+"margin": 0.0,
+"new": "0x4f024",
+"mn": false,
+"ng": 42
+},
+"0xd90b6": {
+"fn_old": "0xd8e00",
+"fn_new": "0x4f510",
+"score": 0.88,
+"margin": 0.77,
+"new": "0x4f7d0",
+"mn": true,
+"ng": 1417
+},
+"0xd91fa": {
+"fn_old": "0xd8e00",
+"fn_new": "0x4f510",
+"score": 0.88,
+"margin": 0.77,
+"new": "0x4f914",
+"mn": true,
+"ng": 1417
+},
+"0xd97e0": {
+"fn_old": "0xd8e00",
+"fn_new": "0x4f510",
+"score": 0.88,
+"margin": 0.77,
+"new": "0x4fca4",
+"mn": false,
+"ng": 1417
+},
+"0xd9ebf": {
+"fn_old": "0xd8e00",
+"fn_new": "0x4f510",
+"score": 0.88,
+"margin": 0.77,
+"new": "0x504e9",
+"mn": true,
+"ng": 1417
+},
+"0xd9ef2": {
+"fn_old": "0xd8e00",
+"fn_new": "0x4f510",
+"score": 0.88,
+"margin": 0.77,
+"new": "0x5051c",
+"mn": true,
+"ng": 1417
+},
+"0xda7c0": {
+"fn_old": "0xda7c0",
+"fn_new": "0x52560",
+"score": 0.93,
+"margin": 0.7,
+"new": null,
+"mn": null,
+"ng": 1277
+},
+"0xdd570": {
+"fn_old": "0xdd570",
+"fn_new": "0x589ff0",
+"score": 0.39,
+"margin": 0.07,
+"new": null,
+"mn": null,
+"ng": 78
+},
+"0x13335c": {
+"fn_old": "0x133320",
+"fn_new": "0x21cc90",
+"score": 0.48,
+"margin": 0.12,
+"new": "0x21cd84",
+"mn": true,
+"ng": 87
+},
+"0x133440": {
+"fn_old": "0x133440",
+"fn_new": "0x21cdd0",
+"score": 0.77,
+"margin": 0.43,
+"new": "0x21cdd0",
+"mn": true,
+"ng": 103
+},
+"0x1341f8": {
+"fn_old": "0x134150",
+"fn_new": "0x32b440",
+"score": 0.27,
+"margin": 0.03,
+"new": "0x32b6bd",
+"mn": false,
+"ng": 97
+},
+"0x134314": {
+"fn_old": "0x1342e0",
+"fn_new": "0x5fd20",
+"score": 0.51,
+"margin": 0.02,
+"new": null,
+"mn": null,
+"ng": 94
+},
+"0x134e68": {
+"fn_old": "0x134e00",
+"fn_new": "0x32b790",
+"score": 0.36,
+"margin": 0.06,
+"new": "0x32b790",
+"mn": true,
+"ng": 720
+},
+"0x135b78": {
+"fn_old": "0x135920",
+"fn_new": "0x63900",
+"score": 0.74,
+"margin": 0.46,
+"new": null,
+"mn": null,
+"ng": 530
+},
+"0x1363d4": {
+"fn_old": "0x136040",
+"fn_new": "0x63e90",
+"score": 0.73,
+"margin": 0.38,
+"new": "0x640f0",
+"mn": true,
+"ng": 563
+},
+"0x137c1c": {
+"fn_old": "0x137840",
+"fn_new": "0x64630",
+"score": 0.48,
+"margin": 0.17,
+"new": "0x64703",
+"mn": true,
+"ng": 481
+},
+"0x139904": {
+"fn_old": "0x1398e0",
+"fn_new": "0x63290",
+"score": 0.47,
+"margin": 0.09,
+"new": "0x63290",
+"mn": true,
+"ng": 56
+},
+"0x1399b0": {
+"fn_old": "0x1399b0",
+"fn_new": "0x604f0",
+"score": 0.54,
+"margin": 0.05,
+"new": null,
+"mn": null,
+"ng": 266
+},
+"0x1613d8": {
+"fn_old": "0x1610c0",
+"fn_new": "0x2e3220",
+"score": 0.5,
+"margin": 0.12,
+"new": null,
+"mn": null,
+"ng": 466
+},
+"0x1cd7cd": {
+"fn_old": "0x1cd690",
+"fn_new": "0x46fbe0",
+"score": 0.54,
+"margin": 0.2,
+"new": null,
+"mn": null,
+"ng": 549
+},
+"0x1cea08": {
+"fn_old": "0x1cea00",
+"fn_new": "0x4713a0",
+"score": 0.91,
+"margin": 0.68,
+"new": "0x4713a8",
+"mn": true,
+"ng": 42
+},
+"0x2081d8": {
+"fn_old": "0x2081d0",
+"fn_new": "0x2624b0",
+"score": 0.64,
+"margin": 0.34,
+"new": "0x2625bc",
+"mn": true,
+"ng": 510
+},
+"0x2086d4": {
+"fn_old": "0x2081d0",
+"fn_new": "0x2624b0",
+"score": 0.64,
+"margin": 0.34,
+"new": "0x262ab8",
+"mn": true,
+"ng": 510
+},
+"0x20a6f0": {
+"fn_old": "0x20a6f0",
+"fn_new": "0x1a2010",
+"score": 1.0,
+"margin": 0.73,
+"new": "0x1a2010",
+"mn": true,
+"ng": 30
+},
+"0x20a914": {
+"fn_old": "0x20a900",
+"fn_new": "0x24b0320",
+"score": 0.42,
+"margin": 0.08,
+"new": null,
+"mn": null,
+"ng": 53
+},
+"0x20cf24": {
+"fn_old": "0x20cdc0",
+"fn_new": "0x32ca50",
+"score": 0.59,
+"margin": 0.26,
+"new": null,
+"mn": null,
+"ng": 357
+},
+"0x20f030": {
+"fn_old": "0x20f030",
+"fn_new": "0x166390",
+"score": 0.89,
+"margin": 0.75,
+"new": "0x16640b",
+"mn": false,
+"ng": 699
+},
+"0x257f68": {
+"fn_old": "0x257c10",
+"fn_new": "0x5cf6e0",
+"score": 0.61,
+"margin": 0.2,
+"new": "0x5cf6e0",
+"mn": true,
+"ng": 723
+},
+"0x2757a8": {
+"fn_old": "0x275670",
+"fn_new": "0x5f5980",
+"score": 0.88,
+"margin": 0.68,
+"new": "0x5f5ab8",
+"mn": true,
+"ng": 597
+},
+"0x27e788": {
+"fn_old": "0x27e0c0",
+"fn_new": "0x25e300",
+"score": 0.36,
+"margin": 0.07,
+"new": null,
+"mn": null,
+"ng": 682
+},
+"0x285448": {
+"fn_old": "0x2852f0",
+"fn_new": "0x2624b0",
+"score": 0.51,
+"margin": 0.19,
+"new": "0x262b18",
+"mn": true,
+"ng": 207
+},
+"0x2a3264": {
+"fn_old": "0x2a2eb0",
+"fn_new": "0xa67410",
+"score": 0.4,
+"margin": 0.13,
+"new": null,
+"mn": null,
+"ng": 407
+},
+"0x2a3764": {
+"fn_old": "0x2a34a0",
+"fn_new": "0x6839d0",
+"score": 0.83,
+"margin": 0.63,
+"new": "0x683c24",
+"mn": false,
+"ng": 180
+},
+"0x2b30e2": {
+"fn_old": "0x2b30a0",
+"fn_new": "0x4ee9e0",
+"score": 0.33,
+"margin": 0.17,
+"new": null,
+"mn": null,
+"ng": 276
+},
+"0x2b44c4": {
+"fn_old": "0x2b4430",
+"fn_new": "0x4e94e0",
+"score": 0.26,
+"margin": 0.07,
+"new": "0x4e95d5",
+"mn": false,
+"ng": 112
+},
+"0x2b4a3c": {
+"fn_old": "0x2b47e0",
+"fn_new": "0x82f9d0",
+"score": 0.63,
+"margin": 0.16,
+"new": "0x82fa3e",
+"mn": false,
+"ng": 2657
+},
+"0x2b4a45": {
+"fn_old": "0x2b47e0",
+"fn_new": "0x82f9d0",
+"score": 0.63,
+"margin": 0.16,
+"new": "0x82fa44",
+"mn": true,
+"ng": 2657
+},
+"0x2bc5dc": {
+"fn_old": "0x2bc350",
+"fn_new": "0x4ad790",
+"score": 0.6,
+"margin": 0.45,
+"new": null,
+"mn": null,
+"ng": 244
+},
+"0x2be284": {
+"fn_old": "0x2bded0",
+"fn_new": "0x1f9cb0",
+"score": 0.46,
+"margin": 0.15,
+"new": "0x1f9f33",
+"mn": false,
+"ng": 743
+},
+"0x2be2e8": {
+"fn_old": "0x2bded0",
+"fn_new": "0x1f9cb0",
+"score": 0.46,
+"margin": 0.15,
+"new": "0x1f9f93",
+"mn": true,
+"ng": 743
+},
+"0x2be394": {
+"fn_old": "0x2bded0",
+"fn_new": "0x1f9cb0",
+"score": 0.46,
+"margin": 0.15,
+"new": "0x1fa044",
+"mn": true,
+"ng": 743
+},
+"0x2bf7e8": {
+"fn_old": "0x2bf630",
+"fn_new": "0x3c2a20",
+"score": 0.43,
+"margin": 0.11,
+"new": null,
+"mn": null,
+"ng": 520
+},
+"0x2e9948": {
+"fn_old": "0x2e98f0",
+"fn_new": "0x4b7440",
+"score": 0.12,
+"margin": 0.04,
+"new": null,
+"mn": null,
+"ng": 2180
+},
+"0x2f7015": {
+"fn_old": "0x2f6ec0",
+"fn_new": "0x1f9cb0",
+"score": 0.28,
+"margin": 0.01,
+"new": "0x1f9e84",
+"mn": false,
+"ng": 461
+},
+"0x2f7045": {
+"fn_old": "0x2f6ec0",
+"fn_new": "0x1f9cb0",
+"score": 0.28,
+"margin": 0.01,
+"new": "0x1f9eb7",
+"mn": false,
+"ng": 461
+},
+"0x2f88d0": {
+"fn_old": "0x2f88d0",
+"fn_new": "0x185bf0",
+"score": 0.36,
+"margin": 0.1,
+"new": null,
+"mn": null,
+"ng": 1012
+},
+"0x2f88f6": {
+"fn_old": "0x2f88d0",
+"fn_new": "0x185bf0",
+"score": 0.36,
+"margin": 0.1,
+"new": null,
+"mn": null,
+"ng": 1012
+},
+"0x2f8914": {
+"fn_old": "0x2f88d0",
+"fn_new": "0x185bf0",
+"score": 0.36,
+"margin": 0.1,
+"new": null,
+"mn": null,
+"ng": 1012
+},
+"0x2f89c8": {
+"fn_old": "0x2f88d0",
+"fn_new": "0x185bf0",
+"score": 0.36,
+"margin": 0.1,
+"new": "0x185c2b",
+"mn": false,
+"ng": 1012
+},
+"0x2f89d3": {
+"fn_old": "0x2f88d0",
+"fn_new": "0x185bf0",
+"score": 0.36,
+"margin": 0.1,
+"new": "0x185c38",
+"mn": true,
+"ng": 1012
+},
+"0x300f44": {
+"fn_old": "0x300b90",
+"fn_new": "0x3581d0",
+"score": 0.59,
+"margin": 0.4,
+"new": "0x358a18",
+"mn": true,
+"ng": 306
+},
+"0x30a760": {
+"fn_old": "0x30a760",
+"fn_new": "0x1f2d30",
+"score": 0.59,
+"margin": 0.29,
+"new": "0x1f2d30",
+"mn": true,
+"ng": 92
+},
+"0x310c18": {
+"fn_old": "0x310ae0",
+"fn_new": "0x5c220",
+"score": 0.58,
+"margin": 0.23,
+"new": "0x5c220",
+"mn": true,
+"ng": 203
+},
+"0x31e0b2": {
+"fn_old": "0x31df30",
+"fn_new": "0xcbaf0",
+"score": 0.45,
+"margin": 0.2,
+"new": "0xcc312",
+"mn": true,
+"ng": 219
+},
+"0x31e0b4": {
+"fn_old": "0x31df30",
+"fn_new": "0xcbaf0",
+"score": 0.45,
+"margin": 0.2,
+"new": "0xcc312",
+"mn": true,
+"ng": 219
+},
+"0x31e0bb": {
+"fn_old": "0x31df30",
+"fn_new": "0xcbaf0",
+"score": 0.45,
+"margin": 0.2,
+"new": "0xcc31b",
+"mn": true,
+"ng": 219
+},
+"0x31e0c2": {
+"fn_old": "0x31df30",
+"fn_new": "0xcbaf0",
+"score": 0.45,
+"margin": 0.2,
+"new": "0xcc31b",
+"mn": true,
+"ng": 219
+},
+"0x325f40": {
+"fn_old": "0x325f40",
+"fn_new": "0x92d7a0",
+"score": 0.55,
+"margin": 0.5,
+"new": "0x92d7e8",
+"mn": true,
+"ng": 1928
+},
+"0x326e81": {
+"fn_old": "0x325f40",
+"fn_new": "0x92d7a0",
+"score": 0.55,
+"margin": 0.5,
+"new": null,
+"mn": null,
+"ng": 1928
+},
+"0x329890": {
+"fn_old": "0x3296d0",
+"fn_new": "0x213cd0",
+"score": 0.22,
+"margin": 0.05,
+"new": "0x213e4b",
+"mn": false,
+"ng": 327
+},
+"0x329c9f": {
+"fn_old": "0x329c20",
+"fn_new": "0x581a30",
+"score": 0.12,
+"margin": 0.05,
+"new": "0x581e00",
+"mn": false,
+"ng": 56
+},
+"0x329d1a": {
+"fn_old": "0x329c20",
+"fn_new": "0x581a30",
+"score": 0.12,
+"margin": 0.05,
+"new": "0x581e6e",
+"mn": false,
+"ng": 56
+},
+"0x329e9d": {
+"fn_old": "0x329d20",
+"fn_new": "0x934430",
+"score": 0.07,
+"margin": 0.06,
+"new": null,
+"mn": null,
+"ng": 2381
+},
+"0x345508": null,
+"0x348274": {
+"fn_old": "0x3481e0",
+"fn_new": "0xa810e0",
+"score": 0.32,
+"margin": 0.11,
+"new": "0xa8112b",
+"mn": false,
+"ng": 166
+},
+"0x34e3b8": {
+"fn_old": "0x34e380",
+"fn_new": "0x3016c0",
+"score": 0.19,
+"margin": 0.09,
+"new": "0x3016c4",
+"mn": false,
+"ng": 40
+},
+"0x34edf8": {
+"fn_old": "0x34eb80",
+"fn_new": "0x3b4120",
+"score": 0.48,
+"margin": 0.23,
+"new": "0x3b4124",
+"mn": true,
+"ng": 253
+},
+"0x356018": {
+"fn_old": "0x355fb0",
+"fn_new": "0x4b63c0",
+"score": 0.49,
+"margin": 0.05,
+"new": null,
+"mn": null,
+"ng": 590
+},
+"0x357818": {
+"fn_old": "0x357770",
+"fn_new": "0x682b60",
+"score": 0.15,
+"margin": 0.01,
+"new": "0x682f6a",
+"mn": true,
+"ng": 77
+},
+"0x358528": {
+"fn_old": "0x358520",
+"fn_new": "0x2281d90",
+"score": 0.93,
+"margin": 0.48,
+"new": "0x2281d98",
+"mn": true,
+"ng": 11
+},
+"0x35bc68": {
+"fn_old": "0x35afb0",
+"fn_new": "0xa3d070",
+"score": 0.15,
+"margin": 0.04,
+"new": null,
+"mn": null,
+"ng": 3003
+},
+"0x35ef04": {
+"fn_old": "0x35eae0",
+"fn_new": "0x8df1e0",
+"score": 0.18,
+"margin": 0.03,
+"new": "0x8df408",
+"mn": true,
+"ng": 312
+},
+"0x35f158": {
+"fn_old": "0x35efc0",
+"fn_new": "0x995520",
+"score": 0.2,
+"margin": 0.05,
+"new": null,
+"mn": null,
+"ng": 199
+},
+"0x3624d4": {
+"fn_old": "0x362400",
+"fn_new": "0x4ce130",
+"score": 0.56,
+"margin": 0.0,
+"new": "0x4ce130",
+"mn": true,
+"ng": 125
+},
+"0x374184": {
+"fn_old": "0x3740f0",
+"fn_new": "0x587310",
+"score": 0.86,
+"margin": 0.63,
+"new": "0x5873b4",
+"mn": true,
+"ng": 82
+},
+"0x377b38": {
+"fn_old": "0x3775f0",
+"fn_new": "0x2577f0",
+"score": 0.57,
+"margin": 0.05,
+"new": "0x257873",
+"mn": false,
+"ng": 411
+},
+"0x39b67d": {
+"fn_old": "0x39b570",
+"fn_new": "0x640470",
+"score": 0.33,
+"margin": 0.09,
+"new": "0x6405b1",
+"mn": true,
+"ng": 281
+},
+"0x39bea4": {
+"fn_old": "0x39bac0",
+"fn_new": "0x9240d0",
+"score": 0.55,
+"margin": 0.29,
+"new": "0x924462",
+"mn": false,
+"ng": 192
+},
+"0x3a0534": {
+"fn_old": "0x3a0250",
+"fn_new": "0x588180",
+"score": 0.42,
+"margin": 0.05,
+"new": "0x588240",
+"mn": true,
+"ng": 296
+},
+"0x3a083c": {
+"fn_old": "0x3a0650",
+"fn_new": "0x588e40",
+"score": 0.46,
+"margin": 0.16,
+"new": "0x588fec",
+"mn": true,
+"ng": 936
+},
+"0x3b1b6c": {
+"fn_old": "0x3b1aa0",
+"fn_new": "0x89a800",
+"score": 0.58,
+"margin": 0.16,
+"new": "0x89a824",
+"mn": false,
+"ng": 126
+},
+"0x3b28fc": {
+"fn_old": "0x3b2880",
+"fn_new": "0xadc6c0",
+"score": 0.31,
+"margin": 0.0,
+"new": "0xadc6fc",
+"mn": false,
+"ng": 71
+},
+"0x3b2970": {
+"fn_old": "0x3b2970",
+"fn_new": "0x539540",
+"score": 0.95,
+"margin": 0.73,
+"new": null,
+"mn": null,
+"ng": 627
+},
+"0x3b3523": {
+"fn_old": "0x3b33b0",
+"fn_new": "0x3c1390",
+"score": 0.66,
+"margin": 0.34,
+"new": "0x3c158b",
+"mn": true,
+"ng": 183
+},
+"0x3b3934": {
+"fn_old": "0x3b3930",
+"fn_new": "0x3c05f0",
+"score": 0.4,
+"margin": 0.13,
+"new": "0x3c0711",
+"mn": false,
+"ng": 167
+},
+"0x3b3974": {
+"fn_old": "0x3b3930",
+"fn_new": "0x3c05f0",
+"score": 0.4,
+"margin": 0.13,
+"new": "0x3c075f",
+"mn": false,
+"ng": 167
+},
+"0x3b3a28": {
+"fn_old": "0x3b3930",
+"fn_new": "0x3c05f0",
+"score": 0.4,
+"margin": 0.13,
+"new": null,
+"mn": null,
+"ng": 167
+},
+"0x3b3b1c": {
+"fn_old": "0x3b3930",
+"fn_new": "0x3c05f0",
+"score": 0.4,
+"margin": 0.13,
+"new": "0x3c0819",
+"mn": false,
+"ng": 167
+},
+"0x3ea2c8": {
+"fn_old": "0x3e9190",
+"fn_new": "0x836060",
+"score": 0.52,
+"margin": 0.27,
+"new": "0x836c44",
+"mn": true,
+"ng": 1510
+},
+"0x3eab1c": {
+"fn_old": "0x3eaaa0",
+"fn_new": "0x67b670",
+"score": 0.58,
+"margin": 0.34,
+"new": "0x67b7fc",
+"mn": true,
+"ng": 55
+},
+"0x3eab44": {
+"fn_old": "0x3eaaa0",
+"fn_new": "0x67b670",
+"score": 0.58,
+"margin": 0.34,
+"new": "0x67b824",
+"mn": true,
+"ng": 55
+},
+"0x3ec0f4": {
+"fn_old": "0x3ec0b0",
+"fn_new": "0x24f530",
+"score": 0.43,
+"margin": 0.08,
+"new": "0x24f704",
+"mn": true,
+"ng": 140
+},
+"0x3efb90": {
+"fn_old": "0x3ef690",
+"fn_new": "0x250d70",
+"score": 0.55,
+"margin": 0.39,
+"new": "0x2510d8",
+"mn": true,
+"ng": 674
+},
+"0x3f21a4": {
+"fn_old": "0x3f2150",
+"fn_new": "0x8268e0",
+"score": 0.58,
+"margin": 0.06,
+"new": null,
+"mn": null,
+"ng": 385
+},
+"0x3f9e58": {
+"fn_old": "0x3f9da0",
+"fn_new": "0x3c1990",
+"score": 0.54,
+"margin": 0.06,
+"new": "0x3c19ec",
+"mn": true,
+"ng": 283
+},
+"0x3fbcd4": {
+"fn_old": "0x3fbc00",
+"fn_new": "0x6b33a0",
+"score": 0.49,
+"margin": 0.12,
+"new": null,
+"mn": null,
+"ng": 159
+},
+"0x400b14": {
+"fn_old": "0x400ad0",
+"fn_new": "0x3024f0",
+"score": 0.24,
+"margin": 0.04,
+"new": "0x302668",
+"mn": false,
+"ng": 114
+},
+"0x48008d": {
+"fn_old": "0x47f300",
+"fn_new": "0x3d9bd0",
+"score": 0.66,
+"margin": 0.35,
+"new": "0x3da5cd",
+"mn": true,
+"ng": 1398
+},
+"0x4800d4": {
+"fn_old": "0x47f300",
+"fn_new": "0x3d9bd0",
+"score": 0.66,
+"margin": 0.35,
+"new": "0x3da614",
+"mn": true,
+"ng": 1398
+},
+"0x480105": {
+"fn_old": "0x47f300",
+"fn_new": "0x3d9bd0",
+"score": 0.66,
+"margin": 0.35,
+"new": "0x3da645",
+"mn": true,
+"ng": 1398
+},
+"0x4801c2": {
+"fn_old": "0x47f300",
+"fn_new": "0x3d9bd0",
+"score": 0.66,
+"margin": 0.35,
+"new": "0x3da702",
+"mn": true,
+"ng": 1398
+},
+"0x4801cc": {
+"fn_old": "0x47f300",
+"fn_new": "0x3d9bd0",
+"score": 0.66,
+"margin": 0.35,
+"new": "0x3da70c",
+"mn": true,
+"ng": 1398
+},
+"0x481290": {
+"fn_old": "0x481290",
+"fn_new": "0x3dbe40",
+"score": 0.83,
+"margin": 0.6,
+"new": null,
+"mn": null,
+"ng": 666
+},
+"0x4892a8": {
+"fn_old": "0x489260",
+"fn_new": "0x25faa0",
+"score": 0.52,
+"margin": 0.13,
+"new": "0x25faa0",
+"mn": true,
+"ng": 81
+},
+"0x4893b8": {
+"fn_old": "0x489380",
+"fn_new": "0x4b5830",
+"score": 0.61,
+"margin": 0.08,
+"new": null,
+"mn": null,
+"ng": 706
+},
+"0x4893eb": {
+"fn_old": "0x489380",
+"fn_new": "0x4b5830",
+"score": 0.61,
+"margin": 0.08,
+"new": null,
+"mn": null,
+"ng": 706
+},
+"0x4ce90c": {
+"fn_old": "0x4ce830",
+"fn_new": "0x660e00",
+"score": 0.61,
+"margin": 0.33,
+"new": "0x660e04",
+"mn": false,
+"ng": 1520
+},
+"0x4f3b20": {
+"fn_old": "0x4f3b20",
+"fn_new": "0x6b43e0",
+"score": 0.91,
+"margin": 0.68,
+"new": "0x6b4438",
+"mn": true,
+"ng": 460
+},
+"0x54afbc": {
+"fn_old": "0x54af20",
+"fn_new": "0x71ae00",
+"score": 0.82,
+"margin": 0.37,
+"new": "0x71ae30",
+"mn": true,
+"ng": 230
+},
+"0x54c9e4": {
+"fn_old": "0x54c380",
+"fn_new": "0x720de0",
+"score": 0.45,
+"margin": 0.03,
+"new": null,
+"mn": null,
+"ng": 635
+},
+"0x54ccd0": {
+"fn_old": "0x54ccd0",
+"fn_new": "0x3468e0",
+"score": 0.36,
+"margin": 0.02,
+"new": "0x34694c",
+"mn": true,
+"ng": 171
+},
+"0x54d324": {
+"fn_old": "0x54d300",
+"fn_new": "0x582190",
+"score": 0.79,
+"margin": 0.58,
+"new": "0x582208",
+"mn": false,
+"ng": 1294
+},
+"0x54e728": {
+"fn_old": "0x54e670",
+"fn_new": "0x57c7c0",
+"score": 0.69,
+"margin": 0.31,
+"new": "0x57c9d5",
+"mn": false,
+"ng": 581
+},
+"0x551364": {
+"fn_old": "0x551340",
+"fn_new": "0x347470",
+"score": 0.49,
+"margin": 0.1,
+"new": null,
+"mn": null,
+"ng": 363
+},
+"0x55300c": {
+"fn_old": "0x552f90",
+"fn_new": "0x348800",
+"score": 0.53,
+"margin": 0.04,
+"new": null,
+"mn": null,
+"ng": 150
+},
+"0x56529c": {
+"fn_old": "0x5651d0",
+"fn_new": "0x539ef0",
+"score": 0.99,
+"margin": 0.84,
+"new": "0x539fbc",
+"mn": true,
+"ng": 107
+},
+"0x59ffdc": {
+"fn_old": "0x59fd80",
+"fn_new": "0x5fcc60",
+"score": 0.61,
+"margin": 0.35,
+"new": null,
+"mn": null,
+"ng": 264
+},
+"0x5a16f8": {
+"fn_old": "0x5a16b0",
+"fn_new": "0x223b7b0",
+"score": 0.4,
+"margin": 0.01,
+"new": "0x223b7e5",
+"mn": false,
+"ng": 51
+},
+"0x5a4b04": {
+"fn_old": "0x5a48c0",
+"fn_new": "0x354290",
+"score": 0.62,
+"margin": 0.08,
+"new": null,
+"mn": null,
+"ng": 314
+},
+"0x5ad64a": {
+"fn_old": "0x5ad560",
+"fn_new": "0x63deb0",
+"score": 0.9,
+"margin": 0.68,
+"new": null,
+"mn": null,
+"ng": 1436
+},
+"0x5b635c": {
+"fn_old": "0x5b58a0",
+"fn_new": "0x576c60",
+"score": 0.6,
+"margin": 0.14,
+"new": null,
+"mn": null,
+"ng": 666
+},
+"0x5d1d8c": {
+"fn_old": "0x5d1d50",
+"fn_new": "0x586960",
+"score": 0.52,
+"margin": 0.1,
+"new": null,
+"mn": null,
+"ng": 356
+},
+"0x5d4434": {
+"fn_old": "0x5d3e80",
+"fn_new": "0x6e8850",
+"score": 0.67,
+"margin": 0.39,
+"new": "0x6e8bec",
+"mn": true,
+"ng": 386
+},
+"0x5ece50": {
+"fn_old": "0x5ece50",
+"fn_new": "0xb5d40",
+"score": 0.61,
+"margin": 0.41,
+"new": "0xb5d40",
+"mn": true,
+"ng": 29
+},
+"0x60a59c": {
+"fn_old": "0x608600",
+"fn_new": "0x8a6ee0",
+"score": 0.28,
+"margin": 0.05,
+"new": null,
+"mn": null,
+"ng": 2133
+},
+"0x60a5fc": {
+"fn_old": "0x608600",
+"fn_new": "0x8a6ee0",
+"score": 0.28,
+"margin": 0.05,
+"new": null,
+"mn": null,
+"ng": 2133
+},
+"0x60bc30": {
+"fn_old": "0x60bc30",
+"fn_new": "0x495660",
+"score": 1.0,
+"margin": 0.39,
+"new": "0x495660",
+"mn": true,
+"ng": 49
+},
+"0x60be48": {
+"fn_old": "0x60be30",
+"fn_new": "0x495860",
+"score": 0.39,
+"margin": 0.04,
+"new": "0x495878",
+"mn": false,
+"ng": 119
+},
+"0x60c6bc": {
+"fn_old": "0x60c510",
+"fn_new": "0x1e20cb0",
+"score": 0.41,
+"margin": 0.14,
+"new": "0x1e20ed4",
+"mn": true,
+"ng": 168
+},
+"0x60c924": {
+"fn_old": "0x60c770",
+"fn_new": "0xab0c00",
+"score": 0.88,
+"margin": 0.23,
+"new": "0xab0d98",
+"mn": true,
+"ng": 264
+},
+"0x622f3c": {
+"fn_old": "0x622f20",
+"fn_new": "0x582160",
+"score": 0.38,
+"margin": 0.02,
+"new": null,
+"mn": null,
+"ng": 74
+},
+"0x6251a0": {
+"fn_old": "0x6251a0",
+"fn_new": "0x599890",
+"score": 0.85,
+"margin": 0.62,
+"new": "0x599918",
+"mn": true,
+"ng": 1294
+},
+"0x625954": {
+"fn_old": "0x6251a0",
+"fn_new": "0x599890",
+"score": 0.85,
+"margin": 0.62,
+"new": "0x59a120",
+"mn": true,
+"ng": 1294
+},
+"0x6372a0": {
+"fn_old": "0x6372a0",
+"fn_new": "0x89e510",
+"score": 0.61,
+"margin": 0.05,
+"new": "0x89e518",
+"mn": true,
+"ng": 231
+},
+"0x660b98": {
+"fn_old": "0x6607b0",
+"fn_new": "0x3c6130",
+"score": 0.52,
+"margin": 0.12,
+"new": "0x3c6417",
+"mn": true,
+"ng": 450
+},
+"0x66101c": {
+"fn_old": "0x660fd0",
+"fn_new": "0x3c66e0",
+"score": 0.39,
+"margin": 0.01,
+"new": "0x3c681c",
+"mn": true,
+"ng": 50
+},
+"0x668d74": {
+"fn_old": "0x668bd0",
+"fn_new": "0xaa6500",
+"score": 0.37,
+"margin": 0.15,
+"new": "0xaa6558",
+"mn": false,
+"ng": 137
+},
+"0x669510": {
+"fn_old": "0x669510",
+"fn_new": "0x6f4990",
+"score": 0.67,
+"margin": 0.26,
+"new": "0x6f49a8",
+"mn": true,
+"ng": 286
+},
+"0x66982c": {
+"fn_old": "0x669510",
+"fn_new": "0x6f4990",
+"score": 0.67,
+"margin": 0.26,
+"new": null,
+"mn": null,
+"ng": 286
+},
+"0x669ab8": {
+"fn_old": "0x669a10",
+"fn_new": "0x6f6fb0",
+"score": 0.77,
+"margin": 0.58,
+"new": "0x6f6fb0",
+"mn": true,
+"ng": 138
+},
+"0x66bbf4": {
+"fn_old": "0x66ba70",
+"fn_new": "0xb51c0",
+"score": 0.5,
+"margin": 0.12,
+"new": "0xb528d",
+"mn": true,
+"ng": 197
+},
+"0x66c188": {
+"fn_old": "0x66c010",
+"fn_new": "0x6f85e0",
+"score": 0.33,
+"margin": 0.17,
+"new": "0x6f8728",
+"mn": true,
+"ng": 167
+},
+"0x66c330": {
+"fn_old": "0x66c330",
+"fn_new": "0x817000",
+"score": 0.45,
+"margin": 0.0,
+"new": "0x81700c",
+"mn": true,
+"ng": 843
+},
+"0x66c4a8": {
+"fn_old": "0x66c330",
+"fn_new": "0x817000",
+"score": 0.45,
+"margin": 0.0,
+"new": "0x817264",
+"mn": false,
+"ng": 843
+},
+"0x68210c": {
+"fn_old": "0x681fa0",
+"fn_new": "0x9ab7d0",
+"score": 0.19,
+"margin": 0.03,
+"new": "0x9ab8d5",
+"mn": false,
+"ng": 139
+},
+"0x70275c": {
+"fn_old": "0x702360",
+"fn_new": "0x6f07e0",
+"score": 0.43,
+"margin": 0.01,
+"new": "0x6f0874",
+"mn": true,
+"ng": 380
+},
+"0x705218": {
+"fn_old": "0x704ed0",
+"fn_new": "0x3ada80",
+"score": 0.42,
+"margin": 0.04,
+"new": "0x3adcb3",
+"mn": false,
+"ng": 269
+},
+"0x7073fc": {
+"fn_old": "0x707220",
+"fn_new": "0x1e49a80",
+"score": 0.36,
+"margin": 0.01,
+"new": "0x1e49cb6",
+"mn": false,
+"ng": 211
+},
+"0x71f1b0": {
+"fn_old": "0x71f1b0",
+"fn_new": "0x1574b0",
+"score": 0.92,
+"margin": 0.77,
+"new": "0x1575dc",
+"mn": true,
+"ng": 569
+},
+"0x74c1dc": {
+"fn_old": "0x74bf30",
+"fn_new": "0x4f1830",
+"score": 0.78,
+"margin": 0.43,
+"new": "0x4f1c2c",
+"mn": true,
+"ng": 662
+},
+"0x786c84": {
+"fn_old": "0x778950",
+"fn_new": "0x3145ba0",
+"score": 0,
+"margin": 0,
+"new": null,
+"mn": null,
+"ng": 5426
+},
+"0x787004": {
+"fn_old": "0x778950",
+"fn_new": "0x3145ba0",
+"score": 0,
+"margin": 0,
+"new": null,
+"mn": null,
+"ng": 5426
+},
+"0x78700d": {
+"fn_old": "0x778950",
+"fn_new": "0x3145ba0",
+"score": 0,
+"margin": 0,
+"new": null,
+"mn": null,
+"ng": 5426
+},
+"0x7870e4": {
+"fn_old": "0x778950",
+"fn_new": "0x3145ba0",
+"score": 0,
+"margin": 0,
+"new": null,
+"mn": null,
+"ng": 5426
+},
+"0x78714b": {
+"fn_old": "0x778950",
+"fn_new": "0x3145ba0",
+"score": 0,
+"margin": 0,
+"new": null,
+"mn": null,
+"ng": 5426
+},
+"0x787219": {
+"fn_old": "0x778950",
+"fn_new": "0x3145ba0",
+"score": 0,
+"margin": 0,
+"new": null,
+"mn": null,
+"ng": 5426
+},
+"0x787268": {
+"fn_old": "0x778950",
+"fn_new": "0x3145ba0",
+"score": 0,
+"margin": 0,
+"new": null,
+"mn": null,
+"ng": 5426
+},
+"0x78a7f0": {
+"fn_old": "0x78a7f0",
+"fn_new": "0x25ee3c0",
+"score": 0.38,
+"margin": 0.22,
+"new": null,
+"mn": null,
+"ng": 29
+},
+"0x78a7fe": {
+"fn_old": "0x78a7f0",
+"fn_new": "0x25ee3c0",
+"score": 0.38,
+"margin": 0.22,
+"new": "0x25ee3ca",
+"mn": false,
+"ng": 29
+},
+"0x78ac18": {
+"fn_old": "0x78a840",
+"fn_new": "0x92b510",
+"score": 0.77,
+"margin": 0.52,
+"new": "0x92b79c",
+"mn": true,
+"ng": 1677
+},
+"0x78ce2c": {
+"fn_old": "0x78ce20",
+"fn_new": "0x92d7a0",
+"score": 0.15,
+"margin": 0.04,
+"new": null,
+"mn": null,
+"ng": 2133
+},
+"0x7d39e8": {
+"fn_old": "0x7d3810",
+"fn_new": "0x4a8430",
+"score": 0.55,
+"margin": 0.12,
+"new": null,
+"mn": null,
+"ng": 598
+},
+"0x7d41e0": {
+"fn_old": "0x7d41e0",
+"fn_new": "0x72d990",
+"score": 0.87,
+"margin": 0.08,
+"new": "0x72d990",
+"mn": true,
+"ng": 123
+},
+"0x7d4480": null,
+"0x7e11f0": {
+"fn_old": "0x7e11f0",
+"fn_new": "0x86e9b0",
+"score": 0.51,
+"margin": 0.27,
+"new": "0x86e9c4",
+"mn": false,
+"ng": 67
+},
+"0x844604": {
+"fn_old": "0x844440",
+"fn_new": "0x3f1e80",
+"score": 0.69,
+"margin": 0.25,
+"new": "0x3f1ecc",
+"mn": true,
+"ng": 764
+},
+"0x84460f": {
+"fn_old": "0x844440",
+"fn_new": "0x3f1e80",
+"score": 0.69,
+"margin": 0.25,
+"new": "0x3f1ed7",
+"mn": true,
+"ng": 764
+},
+"0x84464e": {
+"fn_old": "0x844440",
+"fn_new": "0x3f1e80",
+"score": 0.69,
+"margin": 0.25,
+"new": "0x3f1f16",
+"mn": false,
+"ng": 764
+},
+"0x8448d0": {
+"fn_old": "0x844440",
+"fn_new": "0x3f1e80",
+"score": 0.69,
+"margin": 0.25,
+"new": "0x3f21ad",
+"mn": true,
+"ng": 764
+},
+"0x844fe4": {
+"fn_old": "0x844440",
+"fn_new": "0x3f1e80",
+"score": 0.69,
+"margin": 0.25,
+"new": null,
+"mn": null,
+"ng": 764
+},
+"0x845148": {
+"fn_old": "0x845130",
+"fn_new": "0x3f2a70",
+"score": 0.58,
+"margin": 0.39,
+"new": "0x3f2abc",
+"mn": false,
+"ng": 52
+},
+"0x8455b4": {
+"fn_old": "0x845560",
+"fn_new": "0x3f2c90",
+"score": 0.16,
+"margin": 0.08,
+"new": "0x3f2ce4",
+"mn": false,
+"ng": 28
+},
+"0x8458ec": {
+"fn_old": "0x8457d0",
+"fn_new": "0x70a920",
+"score": 0.76,
+"margin": 0.44,
+"new": null,
+"mn": null,
+"ng": 105
+},
+"0x845970": {
+"fn_old": "0x845960",
+"fn_new": "0x70abf0",
+"score": 0.43,
+"margin": 0.19,
+"new": "0x70abf0",
+"mn": true,
+"ng": 370
+},
+"0x846fbc": {
+"fn_old": "0x846d00",
+"fn_new": "0x793e90",
+"score": 0.5,
+"margin": 0.08,
+"new": "0x793fb8",
+"mn": true,
+"ng": 238
+},
+"0x866490": {
+"fn_old": "0x866490",
+"fn_new": "0x8d12e0",
+"score": 0.39,
+"margin": 0.05,
+"new": "0x8d12f2",
+"mn": false,
+"ng": 361
+},
+"0x8671d4": {
+"fn_old": "0x866e90",
+"fn_new": "0x8dd240",
+"score": 0.62,
+"margin": 0.36,
+"new": "0x8dd488",
+"mn": true,
+"ng": 303
+},
+"0x867258": {
+"fn_old": "0x866e90",
+"fn_new": "0x8dd240",
+"score": 0.62,
+"margin": 0.36,
+"new": "0x8dd2ec",
+"mn": true,
+"ng": 303
+},
+"0x876130": {
+"fn_old": "0x876130",
+"fn_new": "0xad7240",
+"score": 0.76,
+"margin": 0.34,
+"new": null,
+"mn": null,
+"ng": 24
+},
+"0x89b6ec": {
+"fn_old": "0x89b6c0",
+"fn_new": "0x27fce0",
+"score": 0.44,
+"margin": 0.11,
+"new": null,
+"mn": null,
+"ng": 66
+},
+"0x8b3868": {
+"fn_old": "0x8b37a0",
+"fn_new": "0x9412d0",
+"score": 0.51,
+"margin": 0.12,
+"new": "0x94147e",
+"mn": false,
+"ng": 176
+},
+"0x8c8c00": {
+"fn_old": "0x8c8c00",
+"fn_new": "0x63b400",
+"score": 0.36,
+"margin": 0.08,
+"new": "0x63b558",
+"mn": true,
+"ng": 197
+},
+"0x8dca20": null,
+"0x9bacfc": {
+"fn_old": "0x9bab30",
+"fn_new": "0x6f24d0",
+"score": 0.57,
+"margin": 0.16,
+"new": null,
+"mn": null,
+"ng": 433
+},
+"0x9bb014": {
+"fn_old": "0x9bab30",
+"fn_new": "0x6f24d0",
+"score": 0.57,
+"margin": 0.16,
+"new": "0x6f26a4",
+"mn": true,
+"ng": 433
+},
+"0x9bb02c": {
+"fn_old": "0x9bab30",
+"fn_new": "0x6f24d0",
+"score": 0.57,
+"margin": 0.16,
+"new": "0x6f26bc",
+"mn": true,
+"ng": 433
+},
+"0x9d92b0": {
+"fn_old": "0x9d92b0",
+"fn_new": "0x597bc0",
+"score": 0.56,
+"margin": 0.42,
+"new": "0x597ee4",
+"mn": true,
+"ng": 1011
+},
+"0x9decf8": {
+"fn_old": "0x9dec90",
+"fn_new": "0xa8ff90",
+"score": 0.45,
+"margin": 0.16,
+"new": "0xa9036c",
+"mn": true,
+"ng": 140
+},
+"0xa13878": {
+"fn_old": "0xa13750",
+"fn_new": "0xa821b0",
+"score": 0.53,
+"margin": 0.04,
+"new": "0xa82330",
+"mn": true,
+"ng": 115
+},
+"0xa429b4": {
+"fn_old": "0xa429b0",
+"fn_new": "0x736e20",
+"score": 0.22,
+"margin": 0.01,
+"new": "0x7371ac",
+"mn": true,
+"ng": 64
+},
+"0xa42a7c": {
+"fn_old": "0xa429b0",
+"fn_new": "0x736e20",
+"score": 0.22,
+"margin": 0.01,
+"new": "0x737084",
+"mn": false,
+"ng": 64
+},
+"0xa4f098": {
+"fn_old": "0xa4ef10",
+"fn_new": "0xae19c0",
+"score": 0.36,
+"margin": 0.08,
+"new": null,
+"mn": null,
+"ng": 479
+},
+"0xa5f7f8": {
+"fn_old": "0xa5f7d0",
+"fn_new": "0x225d850",
+"score": 0.41,
+"margin": 0.2,
+"new": "0x225d85a",
+"mn": false,
+"ng": 66
+},
+"0xe33410": {
+"fn_old": "0xe33410",
+"fn_new": "0x11b22b0",
+"score": 0.76,
+"margin": 0.0,
+"new": "0x11b22b5",
+"mn": true,
+"ng": 50
+},
+"0xe43bf7": {
+"fn_old": "0xe430e0",
+"fn_new": "0x1e202b0",
+"score": 0.43,
+"margin": 0.0,
+"new": null,
+"mn": null,
+"ng": 806
+},
+"0xfc1a20": {
+"fn_old": "0xfc1a20",
+"fn_new": "0x1162a20",
+"score": 0.71,
+"margin": 0.01,
+"new": "0x1162a28",
+"mn": false,
+"ng": 35
+},
+"0x117a6d0": {
+"fn_old": "0x117a6d0",
+"fn_new": "0x121ae40",
+"score": 0.96,
+"margin": 0.78,
+"new": "0x121ae40",
+"mn": true,
+"ng": 1890
+},
+"0x117a9ac": {
+"fn_old": "0x117a6d0",
+"fn_new": "0x121ae40",
+"score": 0.96,
+"margin": 0.78,
+"new": "0x121b168",
+"mn": true,
+"ng": 1890
+},
+"0x117a9b7": {
+"fn_old": "0x117a6d0",
+"fn_new": "0x121ae40",
+"score": 0.96,
+"margin": 0.78,
+"new": "0x121b173",
+"mn": true,
+"ng": 1890
+},
+"0x117a9ee": {
+"fn_old": "0x117a6d0",
+"fn_new": "0x121ae40",
+"score": 0.96,
+"margin": 0.78,
+"new": "0x121b1a6",
+"mn": true,
+"ng": 1890
+},
+"0x117aa2a": {
+"fn_old": "0x117a6d0",
+"fn_new": "0x121ae40",
+"score": 0.96,
+"margin": 0.78,
+"new": "0x121b1e0",
+"mn": true,
+"ng": 1890
+},
+"0x117abf7": {
+"fn_old": "0x117a6d0",
+"fn_new": "0x121ae40",
+"score": 0.96,
+"margin": 0.78,
+"new": "0x121b3a7",
+"mn": true,
+"ng": 1890
+},
+"0x117ac17": {
+"fn_old": "0x117a6d0",
+"fn_new": "0x121ae40",
+"score": 0.96,
+"margin": 0.78,
+"new": "0x121b3c7",
+"mn": true,
+"ng": 1890
+},
+"0x117c6ed": {
+"fn_old": "0x117a6d0",
+"fn_new": "0x121ae40",
+"score": 0.96,
+"margin": 0.78,
+"new": "0x121cece",
+"mn": true,
+"ng": 1890
+},
+"0x1180740": {
+"fn_old": "0x1180740",
+"fn_new": "0x1220c10",
+"score": 0.97,
+"margin": 0.71,
+"new": "0x1220c10",
+"mn": false,
+"ng": 75
+},
+"0x12a1f80": {
+"fn_old": "0x12a1f80",
+"fn_new": "0x1348d70",
+"score": 0.58,
+"margin": 0.19,
+"new": "0x1348d7b",
+"mn": false,
+"ng": 248
+},
+"0x1325620": {
+"fn_old": "0x1325620",
+"fn_new": "0x13c75b0",
+"score": 1.0,
+"margin": 0.88,
+"new": "0x13c75b0",
+"mn": true,
+"ng": 41
+},
+"0x1bf7d68": {
+"fn_old": "0x1bf7d30",
+"fn_new": "0x1e0b1b0",
+"score": 0.8,
+"margin": 0.41,
+"new": "0x1e0b298",
+"mn": true,
+"ng": 180
+},
+"0x1c0b120": {
+"fn_old": "0x1c0b120",
+"fn_new": "0x1e20c20",
+"score": 1.0,
+"margin": 0.46,
+"new": "0x1e20c20",
+"mn": true,
+"ng": 26
+},
+"0x1c0c5e0": {
+"fn_old": "0x1c0c320",
+"fn_new": "0x1e21ff0",
+"score": 0.66,
+"margin": 0.37,
+"new": "0x1e222a7",
+"mn": false,
+"ng": 313
+},
+"0x1c0ceec": {
+"fn_old": "0x1c0ce40",
+"fn_new": "0x1e22ce0",
+"score": 0.66,
+"margin": 0.07,
+"new": null,
+"mn": null,
+"ng": 225
+},
+"0x1c0cfb4": {
+"fn_old": "0x1c0ce40",
+"fn_new": "0x1e22ce0",
+"score": 0.66,
+"margin": 0.07,
+"new": "0x1e22ce0",
+"mn": true,
+"ng": 225
+},
+"0x1c0d068": {
+"fn_old": "0x1c0ce40",
+"fn_new": "0x1e22ce0",
+"score": 0.66,
+"margin": 0.07,
+"new": "0x1e22d94",
+"mn": true,
+"ng": 225
+},
+"0x1c0e83c": {
+"fn_old": "0x1c0e6e0",
+"fn_new": "0x1e24830",
+"score": 0.66,
+"margin": 0.36,
+"new": null,
+"mn": null,
+"ng": 439
+},
+"0x1c19e14": {
+"fn_old": "0x1c19c50",
+"fn_new": "0x1e30640",
+"score": 0.8,
+"margin": 0.71,
+"new": "0x1e30864",
+"mn": true,
+"ng": 218
+},
+"0x1c1ae20": {
+"fn_old": "0x1c1ae10",
+"fn_new": "0x1e31ba0",
+"score": 0.81,
+"margin": 0.43,
+"new": "0x1e31bc4",
+"mn": true,
+"ng": 20
+},
+"0x1c1df80": {
+"fn_old": "0x1c1df80",
+"fn_new": "0x1c7f350",
+"score": 1.0,
+"margin": 0.71,
+"new": "0x1c7f350",
+"mn": true,
+"ng": 4
+},
+"0x1c20600": {
+"fn_old": "0x1c20600",
+"fn_new": "0x983c20",
+"score": 1.0,
+"margin": 0.0,
+"new": "0x983c20",
+"mn": true,
+"ng": 9
+},
+"0x1c20634": {
+"fn_old": "0x1c20620",
+"fn_new": "0x1e386c0",
+"score": 0.27,
+"margin": 0.03,
+"new": null,
+"mn": null,
+"ng": 353
+},
+"0x1c208bc": {
+"fn_old": "0x1c20620",
+"fn_new": "0x1e386c0",
+"score": 0.27,
+"margin": 0.03,
+"new": null,
+"mn": null,
+"ng": 353
+},
+"0x1c24e54": {
+"fn_old": "0x1c24e30",
+"fn_new": "0x1e3d470",
+"score": 0.79,
+"margin": 0.59,
+"new": "0x1e3d478",
+"mn": true,
+"ng": 157
+},
+"0x1c27010": {
+"fn_old": "0x1c26fb0",
+"fn_new": "0x736e20",
+"score": 0.32,
+"margin": 0.02,
+"new": "0x7371ec",
+"mn": true,
+"ng": 138
+},
+"0x1c272f0": {
+"fn_old": "0x1c272f0",
+"fn_new": "0x1e3fdc0",
+"score": 0.68,
+"margin": 0.29,
+"new": "0x1e3fdc8",
+"mn": true,
+"ng": 83
+},
+"0x1c2a3cc": {
+"fn_old": "0x1c2a100",
+"fn_new": "0x1e42700",
+"score": 0.5,
+"margin": 0.05,
+"new": "0x1e42e78",
+"mn": true,
+"ng": 721
+},
+"0x1ca885c": {
+"fn_old": "0x1ca8480",
+"fn_new": "0x1ed47c0",
+"score": 0.63,
+"margin": 0.05,
+"new": "0x1ed4814",
+"mn": true,
+"ng": 323
+},
+"0x1cec2e0": {
+"fn_old": "0x1cec2e0",
+"fn_new": "0x1f23f80",
+"score": 0.39,
+"margin": 0.3,
+"new": "0x1f23fe8",
+"mn": true,
+"ng": 27
+},
+"0x1cee8c8": null,
+"0x1d115d4": {
+"fn_old": "0x1d113e0",
+"fn_new": "0x951920",
+"score": 0.58,
+"margin": 0.22,
+"new": null,
+"mn": null,
+"ng": 191
+},
+"0x1d220b5": {
+"fn_old": "0x1d21d10",
+"fn_new": "0x1f61bc0",
+"score": 0.73,
+"margin": 0.4,
+"new": "0x1f61eb1",
+"mn": true,
+"ng": 1014
+},
+"0x1d220c1": {
+"fn_old": "0x1d21d10",
+"fn_new": "0x1f61bc0",
+"score": 0.73,
+"margin": 0.4,
+"new": "0x1f61ebd",
+"mn": true,
+"ng": 1014
+},
+"0x1d220e3": {
+"fn_old": "0x1d21d10",
+"fn_new": "0x1f61bc0",
+"score": 0.73,
+"margin": 0.4,
+"new": "0x1f61edf",
+"mn": true,
+"ng": 1014
+},
+"0x1dae4e0": {
+"fn_old": "0x1dae4e0",
+"fn_new": "0x1ff7f70",
+"score": 0.55,
+"margin": 0.18,
+"new": null,
+"mn": null,
+"ng": 1233
+},
+"0x1db58b0": {
+"fn_old": "0x1db58b0",
+"fn_new": "0x1ffef80",
+"score": 0.93,
+"margin": 0.57,
+"new": null,
+"mn": null,
+"ng": 357
+},
+"0x1fc6674": {
+"fn_old": "0x1fc6620",
+"fn_new": "0x2224700",
+"score": 0.58,
+"margin": 0.15,
+"new": null,
+"mn": null,
+"ng": 203
+},
+"0x1ff1fa0": {
+"fn_old": "0x1ff1f00",
+"fn_new": "0x227a870",
+"score": 0.61,
+"margin": 0.26,
+"new": null,
+"mn": null,
+"ng": 89
+},
+"0x1ff23c8": {
+"fn_old": "0x1ff23b0",
+"fn_new": "0x227ac30",
+"score": 0.67,
+"margin": 0.38,
+"new": "0x227ad3c",
+"mn": true,
+"ng": 251
+},
+"0x204e038": {
+"fn_old": "0x204df20",
+"fn_new": "0x22d4db0",
+"score": 0.78,
+"margin": 0.45,
+"new": "0x22d4de4",
+"mn": true,
+"ng": 144
+},
+"0x215be10": {
+"fn_old": "0x215bb80",
+"fn_new": "0x23eac40",
+"score": 0.61,
+"margin": 0.22,
+"new": "0x23eaf3c",
+"mn": true,
+"ng": 223
+},
+"0x215f85c": {
+"fn_old": "0x215f730",
+"fn_new": "0x23eea20",
+"score": 0.76,
+"margin": 0.48,
+"new": "0x23eea34",
+"mn": true,
+"ng": 309
+},
+"0x21607a4": {
+"fn_old": "0x2160610",
+"fn_new": "0x23efc80",
+"score": 0.33,
+"margin": 0.01,
+"new": "0x23f0546",
+"mn": false,
+"ng": 442
+},
+"0x2169d30": {
+"fn_old": "0x2169d30",
+"fn_new": "0x23f9ec0",
+"score": 0.95,
+"margin": 0.48,
+"new": "0x23f9ec0",
+"mn": true,
+"ng": 17
+},
+"0x216b9d0": {
+"fn_old": "0x216b910",
+"fn_new": "0x23fbd70",
+"score": 0.81,
+"margin": 0.55,
+"new": "0x23fbdd8",
+"mn": true,
+"ng": 293
+},
+"0x2182968": {
+"fn_old": "0x2182930",
+"fn_new": "0x2412a40",
+"score": 0.69,
+"margin": 0.26,
+"new": null,
+"mn": null,
+"ng": 266
+},
+"0x2183744": {
+"fn_old": "0x2183730",
+"fn_new": "0x2413230",
+"score": 0.45,
+"margin": 0.15,
+"new": "0x24134ec",
+"mn": true,
+"ng": 97
+},
+"0x21faeff": {
+"fn_old": "0x21faa30",
+"fn_new": "0x2478c50",
+"score": 0.53,
+"margin": 0.06,
+"new": "0x24793db",
+"mn": true,
+"ng": 1740
+},
+"0x2239600": {
+"fn_old": "0x2239600",
+"fn_new": "0x24b92c0",
+"score": 0.28,
+"margin": 0.06,
+"new": "0x24b97ac",
+"mn": true,
+"ng": 112
+},
+"0x22396d8": {
+"fn_old": "0x2239600",
+"fn_new": "0x24b92c0",
+"score": 0.28,
+"margin": 0.06,
+"new": "0x24b9893",
+"mn": false,
+"ng": 112
+},
+"0x22399b8": {
+"fn_old": "0x22397a0",
+"fn_new": "0x24b9ae0",
+"score": 0.44,
+"margin": 0.21,
+"new": "0x24b9be3",
+"mn": false,
+"ng": 229
+},
+"0x2285c48": {
+"fn_old": "0x2285c20",
+"fn_new": "0x484d50",
+"score": 0.38,
+"margin": 0.06,
+"new": "0x484d6e",
+"mn": false,
+"ng": 40
+},
+"0x235f92c": {
+"fn_old": "0x235f110",
+"fn_new": "0x25def20",
+"score": 0.5,
+"margin": 0.0,
+"new": null,
+"mn": null,
+"ng": 616
+},
+"0x235f9a4": {
+"fn_old": "0x235f110",
+"fn_new": "0x25def20",
+"score": 0.5,
+"margin": 0.0,
+"new": null,
+"mn": null,
+"ng": 616
+},
+"0x2362ed7": {
+"fn_old": "0x2362810",
+"fn_new": "0xaa8800",
+"score": 0.47,
+"margin": 0.25,
+"new": "0xaa9157",
+"mn": true,
+"ng": 641
+},
+"0x2363136": {
+"fn_old": "0x2362810",
+"fn_new": "0xaa8800",
+"score": 0.47,
+"margin": 0.25,
+"new": "0xaa93e5",
+"mn": true,
+"ng": 641
+},
+"0x23644f0": {
+"fn_old": "0x23644f0",
+"fn_new": "0x25e4d90",
+"score": 0.38,
+"margin": 0.05,
+"new": "0x25e4ddc",
+"mn": true,
+"ng": 89
+},
+"0x23645ea": {
+"fn_old": "0x23644f0",
+"fn_new": "0x25e4d90",
+"score": 0.38,
+"margin": 0.05,
+"new": "0x25e4ed6",
+"mn": true,
+"ng": 89
+},
+"0x2364652": {
+"fn_old": "0x23644f0",
+"fn_new": "0x25e4d90",
+"score": 0.38,
+"margin": 0.05,
+"new": "0x25e4f3e",
+"mn": true,
+"ng": 89
+},
+"0x236df4c": {
+"fn_old": "0x236dec0",
+"fn_new": "0x25eefc0",
+"score": 0.79,
+"margin": 0.49,
+"new": "0x25ef058",
+"mn": true,
+"ng": 474
+},
+"0x2385730": {
+"fn_old": "0x23854e0",
+"fn_new": "0x24578c0",
+"score": 0.42,
+"margin": 0.24,
+"new": "0x2457b15",
+"mn": false,
+"ng": 346
+},
+"0x2385e64": {
+"fn_old": "0x2385dd0",
+"fn_new": "0x2607770",
+"score": 0.75,
+"margin": 0.47,
+"new": "0x26077b4",
+"mn": true,
+"ng": 47
+},
+"0x2386460": {
+"fn_old": "0x2386420",
+"fn_new": "0x26080f0",
+"score": 0.78,
+"margin": 0.51,
+"new": "0x2608384",
+"mn": true,
+"ng": 368
+},
+"0x23afb00": {
+"fn_old": "0x23afb00",
+"fn_new": "0x2630650",
+"score": 0.52,
+"margin": 0.15,
+"new": "0x2630794",
+"mn": true,
+"ng": 81
+},
+"0x23bb06c": {
+"fn_old": "0x23ba370",
+"fn_new": "0x3a82ac0",
+"score": 0.06,
+"margin": 0.02,
+"new": null,
+"mn": null,
+"ng": 2217
+},
+"0x23f8cc0": {
+"fn_old": "0x23f8cc0",
+"fn_new": "0x2678500",
+"score": 0.46,
+"margin": 0.15,
+"new": "0x2678a2b",
+"mn": false,
+"ng": 123
+},
+"0x29057ec": {
+"fn_old": "0x29057c0",
+"fn_new": "0x2b9b6c0",
+"score": 0.37,
+"margin": 0.09,
+"new": "0x2b9b6d6",
+"mn": false,
+"ng": 26
+},
+"0x2906098": {
+"fn_old": "0x2906050",
+"fn_new": "0x2b4cec0",
+"score": 1.0,
+"margin": 0.68,
+"new": "0x2b4cf08",
+"mn": true,
+"ng": 36
+}
+}

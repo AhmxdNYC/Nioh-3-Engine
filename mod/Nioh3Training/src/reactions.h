@@ -161,6 +161,8 @@ static const uint32_t kRxNeverKeys[] = {
     0x52D75C87u, 0xD4445309u,   /* CE_SUDAMA_00 (merchant) */
     0x67E2408Au, 0xC9ACFEC0u,   /* CE_SUNEKOSURI_00 (Scampuss, side missions) */
     0x027B34C9u, 0xCE81267Du,   /* CE_SUNEKOSURI_2ND */
+    0xD44F5CA1u, 0x9FAF3DB1u,   /* more Scampuss move files (v3 DLC patch; user 2026-12-16: Scampuss is an NPC yokai, off limits for ALL ai and spawn logic) */
+    0xB8C3472Au, 0x9B844D07u, 0x7880FF77u,   /* Chijiko, Saoirse (NPC yokai, user 2026-12-16: off limits for ALL ai and spawn logic) */
 };
 static const uint32_t kRxBossKeys[] = {
     0x6A77475Bu, 0x9C7ED23Du,   /* CE_ARACHNE_00 */            0x3981F821u, 0xF5A7EE8Eu,   /* CE_ENENRA_00 */
@@ -291,7 +293,7 @@ static int RxDist(uint64_t a, uint64_t b) {
 }
 static int RxAliveEnemy(uint64_t c, uint64_t pl) {  // live AI character (same test as the native veto walk: [chr+0xAB84] == -1, has a brain)
     uint32_t alive = 0;
-    return c && c != pl && RxRd32(c + 0xAB84, &alive) && alive == 0xFFFFFFFFu && RxBrain(c);
+    return c && c != pl && RxRd32(c + OFF_ENEMYFLAG, &alive) && alive == 0xFFFFFFFFu && RxBrain(c);
 }
 // character list, hookless: [[Nioh3.exe+4745348]+0x1240] = sentinel, node = [sentinel], next = [node], chr = [node+0x10]
 static int RxList(uint64_t* out, int cap) {

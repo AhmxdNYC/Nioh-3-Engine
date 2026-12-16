@@ -9,6 +9,10 @@ static int g_am_on = 1;        // [AiMaster] Enable
 static int g_am_state = 1;     // what is applied right now: 1 features as configured, 0 forced off
 static struct { int ga, rx, sq, pr, da, fk, adds, elc, elp, bx, kr; } g_am_s;   // snapshot while OFF
 
+// v3.00.01 port: adds / elite camps / base hold spawn through CreateDynamic 1C0C5E0, which is not translated yet -> they stay off on a ported build until it is
+static int PortSpawnOk(void) { return !g_gr_port || (GrPortLookup(0x1C0C5E0) && GrPortLookup(0x3F9E58)); }
+// base hold also needs the three area-conquest hooks (2BE394 / 30A760 / 1C24E54); only ported ones count
+static int PortBaseOk(void) { return PortSpawnOk() && (!g_gr_port || (GrPortLookup(0x2BE394) && GrPortLookup(0x30A760) && GrPortLookup(0x1C24E54))); }
 static void AiMasterSnap(void) {
     g_am_s.ga = g_ga_enable; g_am_s.rx = g_rx_enable; g_am_s.sq = g_sq_enable; g_am_s.pr = g_pr_on; g_am_s.da = g_da_on; g_am_s.fk = g_fk_on;
     g_am_s.adds = g_ec_adds; g_am_s.elc = g_el_camps; g_am_s.elp = g_el_pockets; g_am_s.bx = g_bx_on; g_am_s.kr = g_kr_enable;
@@ -22,7 +26,7 @@ static void AiMasterApply(int on) {
         g_ec_adds = 0; g_el_camps = 0; g_el_pockets = 0; g_bx_on = 0; g_kr_enable = 0;
     } else {
         g_ga_enable = g_am_s.ga; g_rx_enable = g_am_s.rx; g_sq_enable = g_am_s.sq; g_pr_on = g_am_s.pr; g_da_on = g_am_s.da; g_fk_on = g_am_s.fk;
-        g_ec_adds = g_am_s.adds; g_el_camps = g_am_s.elc; g_el_pockets = g_am_s.elp; g_bx_on = g_am_s.bx; g_kr_enable = g_am_s.kr;
+        { const int sp = PortSpawnOk(); g_ec_adds = g_am_s.adds && sp; g_el_camps = g_am_s.elc && sp; g_el_pockets = g_am_s.elp && sp; g_bx_on = g_am_s.bx && PortBaseOk(); } g_kr_enable = g_am_s.kr;
         if (g_ga_enable) GaInstall();
     }
     g_am_state = on; g_am_on = on;
@@ -35,6 +39,8 @@ static void AiMasterLoadIni(const char* ini) {   // call after every feature's o
     g_am_state = 1; g_am_on = 1;
     Log("AIMASTER ini: Enable %d (one switch for all AI features, F10 AI tab)", want);
     if (!want) AiMasterApply(0);
+    else if (!PortSpawnOk()) { g_ec_adds = 0; g_el_camps = 0; g_el_pockets = 0; g_bx_on = 0; Log("AIMASTER: ported build - CreateDynamic is not translated, adds / elite camps / base hold forced off (everything else as configured)"); }
+    else if (!PortBaseOk()) { g_bx_on = 0; Log("AIMASTER: ported build - spawns ON (CreateDynamic translated); base hold forced off: its area-conquest hooks are not translated yet"); }
 }
 // ABI for the F10 menu (EngineFix): Get = 1 / 0; Set value -1 flips; persist 1 writes [AiMaster] Enable. Returns the new state.
 N3T_API int Nioh3Training_AiMasterGet(void) { return g_am_state; }
