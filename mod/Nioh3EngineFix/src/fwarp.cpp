@@ -33,6 +33,7 @@ constexpr uint32_t kOffCamLockOn   = 0x4D0;      // active camera lock-on byte (
 constexpr uint32_t kRvaGfxDevice   = 0x45BA588;  // CGraphicsDevice*: +0x7748 UI mask, +0x7740 UI velocity
 constexpr uint32_t kOffGfxUiMask   = 0x7748;
 
+constexpr uint32_t kRvaFrameGen    = 0x45BB008;  // osd.cpp: FRAME_GENERATION 0 OFF, 1 DLSS, 2 FSR, 3 XeSS
 constexpr uint32_t kRvaFfxFgDesc   = 0x44BB550;  // FFX FG config desc global:
 constexpr uint32_t kOffFgCb        = 0x18;       //   0x44BB568 presentCallback
 constexpr uint32_t kOffFgCtx       = 0x20;       //   0x44BB570 presentCallbackUserContext
@@ -1599,7 +1600,13 @@ void OnProxyPresent(ID3D12Device* dev, ID3D12CommandQueue* gameQ, int64_t now) {
     if (!g_base) return;
     const uintptr_t fgDesc = g_base + Grva(kRvaFfxFgDesc);
     const int curMode = g_mode.load(std::memory_order_acquire);
-    const bool wantFg = (curMode > 0 && g_cfg.fgOn != 0 && !g_fgFaulted.load(std::memory_order_acquire));
+    // g_cfg.fgOn is the Frame Warp feature flag. It stays set after the player
+    // turns FRAME_GENERATION off, and the game clears presentCallback during that
+    // teardown. Do not write WarpFgPresent back while the game setting is off.
+    int gameFg = 0;
+    const bool gameFgOn = Rd(g_base + Grva(kRvaFrameGen), &gameFg, sizeof(gameFg)) && gameFg > 0;
+    const bool wantFg = (curMode > 0 && g_cfg.fgOn != 0 && gameFgOn &&
+                         !g_fgFaulted.load(std::memory_order_acquire));
 
     // Clean uninstall if disabled or faulted after a prior install
     if (!wantFg) {
