@@ -40,6 +40,7 @@ uint32_t g_streak = 0;         // failed resets in a row (main thread only: the 
 uint32_t g_streakStartMs = 0;
 uint64_t g_streakSkips = 0;    // g_skipFrame when the streak started
 uint8_t* g_watcher = nullptr;  // DisplaySettingsWatcher's object (the App), seen by the reset thunk (GH #224)
+void* g_watcherRenderer = nullptr;  // DisplaySettingsWatcher's arg2 (r15 = renderer, [renderer+70h] = dev; GH #257)
 WatcherFn g_watcherFn = nullptr;  // 1350210, ticked by held frames so the retry still runs (GH #224)
 volatile LONG64 g_heldTicks = 0;
 
@@ -401,7 +402,7 @@ void Start(const StartInfo& info) {
     g_on = true;
     g_log("DEVRESETGUARD: installed (%s) - a display reset that fails after a VSync / Frame Generation change is "
           "retried by the game every %d ticks while frames are held (no crash at +2526D1 / +4A5335 / +3D2D09 / "
-          "+2F13EA5, GitHub #215 / #227 / #256) - "
+          "+2F13EA5 / +2EE8479, GitHub #215 / #227 / #256 / #257) - "
           "[General] DeviceResetGuard = %d",
           info.knownBuild ? "v2.02" : "found by pattern", kRetryFrames, want);
 }
@@ -424,21 +425,24 @@ static bool Torn(void* engine) {
 extern "C" uint8_t DrgFrame(void* engine, uint64_t a2, uint64_t a3, uint64_t a4) {
     if (Torn(engine)) {
         InterlockedIncrement64(&g_skipFrame);
-        // GH #224: the display watcher is ticked from INSIDE the frame call (3D1F20 -> 3254E38 listener walk ->
-        // 12399D0 -> 1350210), so a held frame would also hold the retry the guard armed and the game would wait
-        // forever. Tick the watcher here instead, as its listener call does (App, engine, 0); its countdown then
-        // runs the game's own teardown + recreate again. Only after a failed reset the guard saw (drg_down).
-        if (drg_down && g_watcher && g_watcherFn && !g_gaveUp) {
+        // GH #224 / #257: the display watcher is ticked from INSIDE the frame call (12399D0 -> 1350210), so a held
+        // frame would also hold the retry the guard armed. Tick the watcher here with (App, renderer, 0): 1350210
+        // reads [arg2+70h] = GfxDevice* (1350389 / 1350C96 -> 226D140). Prefer the exact r15 captured on the failed
+        // reset call, falling back to [engine+F8h] (never `engine` itself, whose +70h is a static .data object!).
+        void* renderer = *reinterpret_cast<void* const*>(static_cast<uint8_t*>(engine) + 0xF8);
+        void* target = g_watcherRenderer ? g_watcherRenderer : renderer;
+        if (drg_down && g_watcher && g_watcherFn && target && !g_gaveUp) {
             InterlockedIncrement64(&g_heldTicks);
-            g_watcherFn(g_watcher, engine, 0);
+            g_watcherFn(g_watcher, target, 0);
         }
         return 0;  // what the frame returns when it could not render: the loop skips frame end + Present
     }
     return g_frame(engine, a2, a3, a4);
 }
 
-extern "C" void DrgResetResult(uint8_t* watcher, uint32_t ok, uint32_t force) {
+extern "C" void DrgResetResult(uint8_t* watcher, uint32_t ok, uint32_t force, void* renderer) {
     g_watcher = watcher;
+    if (renderer) g_watcherRenderer = renderer;
     if (ok) {
         if (g_streak) {
             const LONG64 n = InterlockedIncrement64(&g_recovered);

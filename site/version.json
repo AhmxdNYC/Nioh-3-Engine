@@ -1,5 +1,5 @@
 {
-  "version": "1.9.21",
+  "version": "1.9.22",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "Fixes a crash at Nioh3.exe+0x2f13ea5 when turning Frame Generation or VSync on (report #256) by guarding DeviceResetGuard's double-teardown ring flush on retry, and fixes Frame warp screen shake when walking around (report #255) by stripping walking translation zoom/shear and running Frame warp automatically only when FSR Frame Generation is active."
+  "notes": "Fixes a crash at Nioh3.exe+0x2ee8479 when turning FSR or DLSS Frame Generation on while overlays (Medal / Discord) delay swapchain rebuild (report #257 / #300): DeviceResetGuard retry now passes the real renderer pointer instead of engine to DisplaySettingsWatcher so swapchain recovery completes cleanly."
 }

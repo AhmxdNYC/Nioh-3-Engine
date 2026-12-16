@@ -76,10 +76,10 @@ uint8_t __fastcall FakeFrame(void* engine, uint64_t a2, uint64_t a3, uint64_t a4
 int g_watcherCalls = 0;
 void* g_watcherArgs[2] = {};
 uint64_t g_watcherFlag = 99;
-void __fastcall FakeWatcher(void* app, void* engine, uint64_t flag) {
+void __fastcall FakeWatcher(void* app, void* renderer, uint64_t flag) {
     ++g_watcherCalls;
     g_watcherArgs[0] = app;
-    g_watcherArgs[1] = engine;
+    g_watcherArgs[1] = renderer;
     g_watcherFlag = flag;
 }
 int g_postCalls = 0;
@@ -271,12 +271,16 @@ int main(int argc, char** argv) {
         PutJmp(ps + 7, img + 0x1A746EE);
         PutJmp(img + 0x1A746F4, ps + 12);
     }
+    //  reset(w,ok,f,r): push rdi; push r15; sub rsp,40h; mov rdi,rcx; mov r15,r9; mov [rsp+31h],r8b; mov al,dl;
+    //                   call 1350CB0; add rsp,40h; pop r15; pop rdi; ret (total frame 0x50 -> site rsp % 16 == 0,
+    //                   site [rsp+39h] = our [rsp+31h], and r15 = renderer just like DisplaySettingsWatcher 1350210)
     uint8_t* rs = fs + 0x50;
     {
-        uint8_t b[] = {0x57, 0x48, 0x83, 0xEC, 0x48, 0x48, 0x8B, 0xF9, 0x44, 0x88, 0x44, 0x24, 0x31,
-                       0x8A, 0xC2, 0, 0, 0, 0, 0, 0x48, 0x83, 0xC4, 0x48, 0x5F, 0xC3};
+        uint8_t b[] = {0x57, 0x41, 0x57, 0x48, 0x83, 0xEC, 0x40, 0x48, 0x8B, 0xF9, 0x4D, 0x8B, 0xF9,
+                       0x44, 0x88, 0x44, 0x24, 0x31, 0x8A, 0xC2, 0, 0, 0, 0, 0,
+                       0x48, 0x83, 0xC4, 0x40, 0x41, 0x5F, 0x5F, 0xC3};
         memcpy(rs, b, sizeof b);
-        PutCall(rs + 15, img + 0x1350CB0);
+        PutCall(rs + 20, img + 0x1350CB0);
     }
     //  fbSwap(gdev):   call 4A532E; ret                                     (eax 1 = swapchain used, 2 = skipped)
     //  fbDev(renderer): push rbx; push rbp; mov rbx,rcx; call 4A5461; pop rbp; pop rbx; ret   (eax 1 = no-device exit)
@@ -311,7 +315,7 @@ int main(int argc, char** argv) {
     FlushInstructionCache(GetCurrentProcess(), img + 0x1A74000, 0x1000);
     using FrameEntry = uint8_t(__fastcall*)(void* engine);
     using PreEntry = uint64_t(__fastcall*)(void* renderer);
-    using ResetEntry = void(__fastcall*)(void* watcher, uint64_t ok, uint64_t force);
+    using ResetEntry = void(__fastcall*)(void* watcher, uint64_t ok, uint64_t force, void* renderer);
     auto frame = reinterpret_cast<FrameEntry>(fs);
     auto pre = reinterpret_cast<PreEntry>(ps);
     auto reset = reinterpret_cast<ResetEntry>(rs);
@@ -381,7 +385,7 @@ int main(int argc, char** argv) {
     // 4. A successful reset with no failure before it: only the original clear, no log.
     watcher[0x138] = 1;
     LogClear();
-    reset(watcher, 1, 0);
+    reset(watcher, 1, 0, renderer);
     CHECK(watcher[0x138] == 0, "ok reset: pending flag not cleared");
     CHECK(!LogHas("DEVRESETGUARD"), "ok reset logged");
 
@@ -390,7 +394,7 @@ int main(int argc, char** argv) {
     watcher[0x138] = 1;
     watcher[0x139] = 0;  // the watcher cleared it before the call; its saved copy is the stack byte
     *reinterpret_cast<int32_t*>(watcher + 0x13C) = 0;
-    reset(watcher, 0, 1);
+    reset(watcher, 0, 1, renderer);
     CHECK(watcher[0x138] == 1, "failed reset: retry not armed");
     CHECK(*reinterpret_cast<int32_t*>(watcher + 0x13C) == devresetguard::kRetryFrames, "failed reset: countdown %d",
           *reinterpret_cast<int32_t*>(watcher + 0x13C));
@@ -448,9 +452,12 @@ int main(int argc, char** argv) {
     setDev(false, true);  // #216 shape, after the failed reset
     CHECK(frame(engine) == 0 && pre(renderer) != 0x55, "null swapchain after a failed reset: not held");
     CHECK(g_frameCalls == 0 && g_preCalls == 0, "torn device: game code ran");
-    // held frames tick the watcher themselves (it lives inside the held frame call): App + engine + 0, every frame
-    CHECK(g_watcherCalls == 3 && g_watcherArgs[0] == watcher && g_watcherArgs[1] == engine && g_watcherFlag == 0,
-          "held frames: watcher ticks %d (want 3, App/engine/0)", g_watcherCalls);
+    // held frames tick the watcher themselves: App + renderer + 0 (GH #257: MUST be renderer, whose +70h == dev, NEVER engine!)
+    CHECK(g_watcherCalls == 3 && g_watcherArgs[0] == watcher && g_watcherArgs[1] == renderer && g_watcherFlag == 0,
+          "held frames: watcher ticks %d (want 3, App/renderer/0)", g_watcherCalls);
+    CHECK(g_watcherArgs[1] != engine &&
+              *reinterpret_cast<void**>(static_cast<uint8_t*>(g_watcherArgs[1]) + 0x70) == dev,
+          "GH #257 regression: watcher arg2 must be renderer with [arg2+70h]==dev");
     CHECK(devresetguard::HeldWatcherTicks() == 3, "held watcher ticks %llu",
           (unsigned long long)devresetguard::HeldWatcherTicks());
     CHECK(fbHeld == 5, "frame-begin holds %llu (want 5)", (unsigned long long)fbHeld);
@@ -459,12 +466,12 @@ int main(int argc, char** argv) {
 
     // 7. Second try fails too (re-armed again), third succeeds: logged, cleared, next frame stock.
     g_clock += 500;
-    reset(watcher, 0, 0);
+    reset(watcher, 0, 0, renderer);
     CHECK(watcher[0x138] == 1 && watcher[0x139] == 0, "second failure: retry not armed (or 139h wrong)");
     g_clock += 500;
     setDev(true, true);
     LogClear();
-    reset(watcher, 1, 0);
+    reset(watcher, 1, 0, renderer);
     CHECK(watcher[0x138] == 0, "recovered: pending flag not cleared");
     CHECK(LogHas("succeeded on retry 2") && LogHas("3 frames held"), "recovery not logged");
     CHECK(devresetguard::ResetRecovered() == 1, "recovered count");
@@ -484,13 +491,13 @@ int main(int argc, char** argv) {
     // 8. Give-up: failures for longer than kGiveUpSec put the frame sites back and stop re-arming.
     setDev(false, false);
     for (int i = 0; i < 5; ++i) {
-        reset(watcher, 0, 0);
+        reset(watcher, 0, 0, renderer);
         CHECK(watcher[0x138] == 1, "give-up run: try %d not re-armed", i + 1);
         g_clock += 1000;
     }
     g_clock += devresetguard::kGiveUpSec * 1000;
     LogClear();
-    reset(watcher, 0, 0);
+    reset(watcher, 0, 0, renderer);
     CHECK(devresetguard::GaveUp(), "no give-up after %u s", devresetguard::kGiveUpSec);
     CHECK(watcher[0x138] == 0, "give-up: still re-armed");
     CHECK(LogHas("guard removed"), "give-up not logged");
@@ -503,7 +510,7 @@ int main(int argc, char** argv) {
     CHECK(memcmp(img + 0x2F00A82, flushOrig, 7) == 0, "give-up: teardown flush site not restored");
     CHECK(img[0x1350CB0] == 0xE8, "give-up: reset site must stay (we return into it)");
     watcher[0x138] = 1;
-    reset(watcher, 0, 0);
+    reset(watcher, 0, 0, renderer);
     CHECK(watcher[0x138] == 0, "after give-up: reset site no longer does the original clear");
 
     if (g_fail) {
