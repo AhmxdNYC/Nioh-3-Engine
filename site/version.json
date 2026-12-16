@@ -1,5 +1,5 @@
 {
-  "version": "1.9.17",
+  "version": "1.9.18",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "New Beyond Infinity timing trainer (Player page, off by default) and a Player Training Tools section in the mod menu."
+  "notes": "Major CPU and GPU smoothness update (same picture) plus Hell Rising DLC ownership check: fixes four background loading spin-locks, trims worker wake and object-update CPU overhead, enables hybrid P/E-core pinning and meshlet thread capping, batches DX12 resource barriers natively, promotes upload buffers into fast local VRAM on ReBAR GPUs, expands Selective World Shading (VRS mode 3) to 571 world shaders, and gates Hell Rising bosses and soul cores behind DLC ownership."
 }

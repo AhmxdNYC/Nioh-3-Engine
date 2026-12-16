@@ -154,8 +154,8 @@ DWORD WINAPI Thread(void*) {
     if (dev) {
         D3D12_FEATURE_DATA_ARCHITECTURE arch{};
         if (SUCCEEDED(dev->CheckFeatureSupport(D3D12_FEATURE_ARCHITECTURE, &arch, sizeof arch))) uma = arch.UMA ? 1 : 0;
-        struct Opt16 { BOOL dynDepthBias; BOOL gpuUploadHeap; } o16{};   // D3D12_OPTIONS16 (feature 43), raw for older SDKs
-        if (SUCCEEDED(dev->CheckFeatureSupport((D3D12_FEATURE)43, &o16, sizeof o16))) gpuUp = o16.gpuUploadHeap ? 1 : 0;
+        struct Opt16 { BOOL dynDepthBias; BOOL gpuUploadHeap; } o16{};   // D3D12_OPTIONS16 (feature 45; 43 was OPTIONS14), raw for older SDKs
+        if (SUCCEEDED(dev->CheckFeatureSupport((D3D12_FEATURE)45, &o16, sizeof o16))) gpuUp = o16.gpuUploadHeap ? 1 : 0;
         dev->Release();
     }
     double s[10];

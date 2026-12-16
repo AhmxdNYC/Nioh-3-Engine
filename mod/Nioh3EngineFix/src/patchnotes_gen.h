@@ -3,6 +3,8 @@
 #pragma once
 #include "patchnotes.h"
 namespace patchnotes {
+inline const char* const kB45[] = {"CPU smoothness (same picture, on by default): fixes four background loading and tile-cache spin-locks (MLM, TSQ, TSM, UTM), wakes job workers in forward order without extra locked priority swaps (WF, J2), speeds up hot object and bone updates with SSE and prefetching (SFA, SFB, LRL, OPF), caps excess meshlet worker threads (MeshletCap = 4), and activates the engine's built-in P-core / E-core pinning on hybrid CPUs (HybridPin)", "GPU smoothness (same picture, on by default): batches DX12 clear, copy, render-target and UAV barriers directly inside the engine and skips redundant ClearState calls before Close (DXB), and promotes upload heaps into CPU-visible local VRAM on desktop ReBAR GPUs (GpuUploadHeap; fixes the D3D12_OPTIONS16 feature query too)", "World shading (VRS mode 3): expands the selective world vertex-shader whitelist to 571 world, terrain and foliage shaders while keeping characters and HUD at full 1x1 sharpness (desktop VRS stays off by default; turn on in GPU > World shading strength)", "Boss Match, Training & Soul Cores: Hell Rising (Keian) bosses and DLC-exclusive soul cores now require owning the Hell Rising DLC (marked with X and 'Buy DLC support Team Ninja!' when not owned; DLC owners and Picture Scrolls are unchanged)"};
+inline const Report kR45[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB44[] = {"Beyond Infinity timing trainer (Player page > Player Training Tools, off by default): one bar per timed press; a line sweeps across it and you press as it crosses the green perfect window. Your press is marked green or red with early / late. Works for fists and Talon (regular and fire), reads presses from the game itself with any controller, and shows on OBS Game Capture", "New Player Training Tools section on the Player page; the Crouch cancel trainer moved there"};
 inline const Report kR44[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB43[] = {"Style meter: a guardian spirit skill (counter or summon) can no longer keep paying Guardian Spirit points on unrelated hits. At most one Guardian Spirit bonus every 1.5 seconds, none for a plain attack, the summoned spirit scores at most 4 hits per summon, and only the spirit itself (not other allies) scores during its window"};
@@ -92,6 +94,7 @@ inline const Report kR13[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB14[] = {"Style rank colors now follow Nioh's gear rarities, from Common white (C) to Ethereal red (SSS)", "Classic rank colors: a new Style meter row brings back the old colors"};
 inline const Report kR14[] = {{nullptr, 0, nullptr, nullptr}};
 inline const Release kReleases[] = {
+    {"v1.9.18", "2026-12-15", "Major CPU and GPU smoothness update (same picture) plus Hell Rising DLC ownership check: fixes 4 loading spin-locks, faster scheduler & object updates, hybrid P/E-core pinning, engine-native DX12 barrier batching, ReBAR local-VRAM upload promotion, 571-shader Selective VRS, and Hell Rising DLC gate", kB45, 4, kR45, 0},
     {"v1.9.17", "2026-12-15", "Beyond Infinity timing trainer and a new Player Training Tools section", kB44, 2, kR44, 0},
     {"v1.9.16", "2026-12-15", "Style meter: guardian spirit safeguards, so a guardian spirit skill can no longer keep paying points on unrelated hits", kB43, 1, kR43, 0},
     {"v1.9.15", "2026-12-14", "Enemy AI log now records approach distances for report #248. A new approach-speed setting stays inactive until the 120 fps enemy-attack fix is turned on", kB42, 2, kR42, 0},
@@ -106,7 +109,6 @@ inline const Release kReleases[] = {
     {"v1.9.6", "2026-12-13", "New setting to turn off everything the mods do with your controller (Player page), on by default", kB33, 2, kR33, 0},
     {"v1.9.5", "2026-12-13", "Fixed: a second crash when switching Frame Generation or VSync on PCs where the display reset fails (report #227)", kB32, 1, kR32, 1},
     {"v1.9.4", "2026-12-13", "Fixed: crash after turning Frame Generation or VSync on or off (report #224); clearer menu save help", kB31, 2, kR31, 1},
-    {"v1.9.3", "2026-12-13", "World shading level 2 on by default on desktop GPUs; PlayStation pad no longer leaks into the game from the mod menu (report #223); lighter input display; Loader wait (LW) choice in the mod menu", kB30, 4, kR30, 0},
 };
 constexpr int kReleaseN = 15;
 }  // namespace patchnotes

@@ -241,15 +241,28 @@ std::atomic<ULONGLONG> g_lastTick{0}, g_qChangedAt{0};
 uint64_t g_qHash = 0;
 
 const char* RowName(int row) { return row >= 0 && (size_t)row < g_rows.size() ? g_rows[(size_t)row].name : ""; }
+const char* DlcLockForRow(int row);
 
-void Post(uint32_t kind, int row, const char* via) {
-    g_requestEpoch.fetch_add(1);
-    g_req.store(kind | ((uint32_t)(row + 1) << 8));
+bool DlcStartKind(uint32_t kind) {
+    return kind == kReqDirect || kind == kReqEmaki || kind == kReqFight || kind == kReqShrine || kind == kReqTeleport ||
+           kind == kReqNativeAgain || kind == kReqEmakiTrain || kind == kReqField;
+}
+bool Post(uint32_t kind, int row, const char* via) {
     static const char* const kn[] = {"", "R-a open the replay menu", "R-b direct start", "abort", "Picture Scroll (E1 redirect)", "Picture Scroll (game's pick)",
                                      "Fight now (in the arena)", "Shrine before the boss", "leave the mission (return)", "Practice Yamagata (native shrine)", "return from practice", "Teleport to arena (fast load)", "return and fight the same native boss again",
                                      "Training at a Picture Scroll (no waves)", "Open world (teleport and summon)"};
     static_assert(sizeof(kn) / sizeof(kn[0]) == kReqCount, "every ReqKind needs a name: #79507 crashed reading past this table");
+    if (row >= 0 && DlcStartKind(kind)) {
+        const char* why = DlcLockForRow(row);
+        if (why) {
+            Log("Rematch: DLC lock refused %s for %s (%s)", kind < kReqCount ? kn[kind] : "unknown", RowName(row), why);
+            return false;
+        }
+    }
+    g_requestEpoch.fetch_add(1);
+    g_req.store(kind | ((uint32_t)(row + 1) << 8));
     Log("Rematch: request %s%s%s queued from %s", kind < kReqCount ? kn[kind] : "unknown", row >= 0 ? " for " : "", RowName(row), via);
+    return true;
 }
 
 // ---- snapshot (memory reads only; any thread) ----
@@ -961,18 +974,213 @@ bool SpawnRestore(const char* why) {
 }
 
 // ---- mission records + hidden duel un-hide (game thread) ----
+// The live mission table (130 rows on this build) is behind a double pointer at G_DATA (root -> dm -> tab,
+// map at dm+0x20; record stride 0x198, era byte +0x160). Walk dm+0x20 directly using the game's open-addressing
+// hash (377C10 / MissionIdToIndex 377B8C): read-only, O(1), no game-code call, unaffected by RLOG's hook on 377B38.
 uint64_t FindMissionRecord(uint16_t id) {
-    uint64_t dm = 0, tab = 0;
-    uint32_t count = 0;
-    if (!Rd(G_DATA, dm) || !dm || !Rd(dm, tab) || !tab || !Rd(tab + 4, count) || count == 0 || count > 1000) return 0;
-    for (uint32_t i = 0; i < count; ++i) {
-        uint16_t v = 0;
-        const uint64_t rec = tab + 8 + (uint64_t)i * 0x198;
-        if (!Rd(rec + 0x158, v)) return 0;
-        if (v == id) return rec;
+    uint64_t root = 0, dm = 0, tab = 0, map = 0, begin = 0, end = 0;
+    uint32_t count = 0, empty = 0;
+    if (!Rd(G_DATA, root) || !root || !Rd(root, dm) || !dm || !Rd(dm, tab) || !tab || !Rd(tab + 4, count) || count == 0 || count > 4096) return 0;
+    if (!Rd(dm + 0x20, map) || !map || !Rd(map + 4, empty) || !Rd(map + 8, begin) || !Rd(map + 0x10, end) || end <= begin) return 0;
+    const uint64_t bytes = end - begin;
+    if (bytes < 8 || (bytes & 7)) return 0;
+    const uint64_t cap = bytes >> 3;
+    if (cap == 0 || cap > 200000) return 0;
+    const uint32_t key = (uint32_t)id;
+    const uint32_t h = (key * 9u) & 0x7FFFFFFFu;
+    const uint32_t c = h ^ (h >> 11);
+    const uint32_t hash = ((c << 15) + c + (key >> 16)) & 0x7FFFFFFFu;
+    uint64_t slot = hash % cap;
+    for (uint64_t step = 0; step < cap; ++step) {
+        uint32_t pair[2] = {};
+        if (!Copy(pair, begin + slot * 8, 8)) return 0;
+        if (pair[0] == key) {
+            if (pair[0] == empty || pair[1] >= count) return 0;
+            return tab + 8 + (uint64_t)pair[1] * 0x198;
+        }
+        if (pair[0] == empty) return 0;
+        if (++slot >= cap) slot = 0;
     }
     return 0;
 }
+// System::HasDLC1 / HasDLC2 call one bitset read (index in CL). Index 8 is DLC1 (Hell Rising).
+// Index 9 is DLC2. A null bitset, or IsTrial's flag byte, is not owned. The function is found by its
+// instruction bytes; the bitset and the trial flag are the RIP targets inside those instructions.
+bool DlcGateLocal(const uint8_t* b, int32_t* bitDisp, int32_t* trialRel) {
+    const uint8_t head[] = {0x48, 0x83, 0xEC, 0x28, 0x4C, 0x8B, 0x05};
+    for (int i = 0; i < 7; ++i) if (b[i] != head[i]) return false;
+    if (b[11] != 0x4D || b[12] != 0x85 || b[13] != 0xC0 || b[14] != 0x74 || b[16] != 0xE8) return false;
+    if (b[21] != 0x84 || b[22] != 0xC0) return false;
+    memcpy(bitDisp, b + 7, 4);
+    memcpy(trialRel, b + 17, 4);
+    return true;
+}
+bool ResolveDlcGate(uint64_t& bitset, uint64_t& trialFlag) {
+    const uintptr_t base = (uintptr_t)GetModuleHandleW(nullptr);
+    if (!base) return false;
+    uint32_t pe = 0, sz = 0;
+    if (!Rd(base + 0x3C, pe) || pe < 0x40 || pe > 0x1000 || !Rd(base + pe + 0x50, sz) || sz < 0x100000 || sz > 0x8000000) return false;
+    int hits = 0;
+    int32_t bitDisp = 0;
+    uint64_t at = 0, trialFn = 0, flag = 0;
+    uint8_t* chunk = (uint8_t*)malloc(0x10000 + 32);
+    if (!chunk) return false;
+    for (uint32_t off = 0x1000; off + 24 < sz; off += 0x10000) {
+        const uint32_t n = (uint32_t)(std::min)((uint64_t)0x10000 + 32, (uint64_t)sz - off);
+        if (n < 24 || !Copy(chunk, base + off, n)) continue;
+        const uint32_t lim = n - 24 < 0x10000 ? n - 24 : 0x10000;
+        for (uint32_t i = 0; i < lim; ++i) {
+            int32_t bd = 0, tr = 0;
+            if (!DlcGateLocal(chunk + i, &bd, &tr)) continue;
+            // Three other prologues call a different function. HasDLC is the one whose call target is IsTrial
+            // (mov rax, [rip+disp]). Count that one only, or a second copy would leave every row selectable.
+            const uint64_t fn = base + off + i + 21 + (int64_t)tr;
+            uint8_t th[8] = {};
+            if (!Copy(th, fn, 7) || th[0] != 0x48 || th[1] != 0x8B || th[2] != 0x05) continue;
+            int32_t tdisp = 0;
+            memcpy(&tdisp, th + 3, 4);
+            const uint64_t tf = fn + 7 + (int64_t)tdisp;
+            if (tf <= 0x10000) continue;
+            at = base + off + i;
+            bitDisp = bd;
+            trialFn = fn;
+            flag = tf;
+            if (++hits > 1) break;
+        }
+        if (hits > 1) break;
+    }
+    free(chunk);
+    if (hits != 1) {
+        static int logged = 0;
+        if (!logged) { logged = 1; Log("Rematch: HasDLC bitset pattern matched %d times; DLC rows stay selectable", hits); }
+        return false;
+    }
+    bitset = at + 11 + (int64_t)bitDisp;
+    trialFlag = flag;
+    (void)trialFn;
+    return bitset > 0x10000;
+}
+int OwnsDlcBit(int index) {
+    if (index < 0 || index > 127) return -1;
+    static uint64_t bitset = 0, trialFlag = 0;
+    static int ready = 0;
+    static ULONGLONG retryAt = 0;
+    if (ready != 1) {
+        // A miss is not cached: the image can still be packed on the first call. Do not rescan every menu frame.
+        const ULONGLONG now = GetTickCount64();
+        if (retryAt && now < retryAt) return -1;
+        uint64_t b = 0, t = 0;
+        if (!ResolveDlcGate(b, t)) {
+            retryAt = now + 2000;
+            return -1;
+        }
+        bitset = b;
+        trialFlag = t;
+        ready = 1;
+        Log("Rematch: HasDLC bitset %llX trial flag %llX", (unsigned long long)bitset, (unsigned long long)trialFlag);
+    }
+    uint64_t tobj = 0;
+    uint8_t tflag = 0;
+    if (Rd(trialFlag, tobj) && tobj && Rd(tobj + 0x3C, tflag) && tflag) return 0;
+    uint64_t obj = 0;
+    if (!Rd(bitset, obj) || !obj) return 0;
+    uint64_t q = 0;
+    if (!Rd(obj + (uint64_t)(index >> 6) * 8 + 8, q)) return -1;
+    return (int)((q >> (index & 63)) & 1);
+}
+int MissionEra(uint32_t id) {
+    if (!id || id > 0xFFFF) return -1;
+    const uint64_t rec = FindMissionRecord((uint16_t)id);
+    uint8_t era = 0;
+    if (!rec || !Rd(rec + 0x160, era)) return -1;
+    return (int)era;
+}
+uint32_t MissionIdOfRow(int row) {
+    if (row < 0 || (size_t)row >= g_rows.size()) return 0;
+    const Row& r = g_rows[(size_t)row];
+    if (r.route == rcore::kE) return 0;  // Picture Scrolls share mission 0xCC96 (era 0), not a Keian record
+    if (r.missionId) return r.missionId;
+    if (r.storyMission && r.storyMission <= 0xFFFF) return r.storyMission;
+    return 0;
+}
+const char* DlcLockMission(uint32_t id) {
+    const int era = MissionEra(id);
+    if (era < 0) return nullptr;
+    return rcore::DlcLockMessage(era, OwnsDlcBit(8));
+}
+const char* DlcLockForRow(int row) { return DlcLockMission(MissionIdOfRow(row)); }
+// A roster character is DLC only when every arena mission that uses that character is era 8.
+// A character who also stands in a base-game mission stays selectable. No mission link: not locked.
+const char* DlcLockRoster(int i) {
+    using Fn = int (*)(int, uint32_t*, int);
+    const auto f = (Fn)TrainingExport("Nioh3Training_RosterMissions");
+    if (!f) return nullptr;
+    uint32_t ids[32];
+    const int n = f(i, ids, 32);
+    if (n <= 0 || n > 32) return nullptr;
+    for (int k = 0; k < n; ++k) {
+        const int era = MissionEra(ids[k]);
+        if (era < 0 || era != 8) return nullptr;
+    }
+    return rcore::DlcLockMessage(8, OwnsDlcBit(8));
+}
+#if BR_SOULCORE
+// Direct game-data DLC1 flag from the live Item Master ([[[G_DATA]+0x68]], stride 0x1A0, item id u16 at +0x152,
+// IsDLC1 byte at +0x186 checked by Nioh3.exe 0x551190 / 0x55123C against System::HasDLC1 bit 8).
+// Cached once into a 65536-bit table so menu rendering does O(1) bit tests with zero per-frame game memory reads.
+bool ItemIsDlc1(uint16_t itemId) {
+    static uint64_t bits[1024] = {};
+    static int ready = 0;
+    static ULONGLONG retryAt = 0;
+    if (!ready) {
+        const ULONGLONG now = GetTickCount64();
+        if (retryAt && now < retryAt) return false;
+        uint64_t db = 0, t0 = 0, T = 0;
+        uint32_t n = 0;
+        if (!Rd(G_DATA, db) || !db || !Rd(db + 0x68, t0) || !t0 || !Rd(t0, T) || !T || !Rd(T + 4, n) || n == 0 || n > 200000) {
+            retryAt = now + 2000;
+            return false;
+        }
+        uint64_t tmp[1024] = {};
+        int flagged = 0;
+        for (uint32_t i = 0; i < n; ++i) {
+            const uint64_t row = T + 8 + (uint64_t)i * 0x1A0;
+            uint8_t dlc1 = 0;
+            uint16_t id = 0;
+            if (!Rd(row + 0x186, dlc1) || !Rd(row + 0x152, id)) {
+                retryAt = now + 2000;
+                return false;
+            }
+            if (dlc1 && id && id != 0xFFFF) {
+                tmp[id >> 6] |= (1ull << (id & 63));
+                ++flagged;
+            }
+        }
+        memcpy(bits, tmp, sizeof(bits));
+        ready = 1;
+        Log("Rematch: ItemMaster DLC1 (+0x186) indexed %u rows (%d DLC1 items)", n, flagged);
+    }
+    return (bits[itemId >> 6] >> (itemId & 63)) & 1u;
+}
+// Soul-core item id -> (1) direct ItemMaster +0x186 IsDLC1 flag (all 6 Hell Rising cores in game data),
+// (2) fallback via cached seal spawn character -> arena missions all era 8.
+const char* DlcLockCoreItem(int itemId) {
+    if (itemId <= 0 || itemId > 0xFFFF) return nullptr;
+    const uint16_t id = (uint16_t)itemId;
+    if (ItemIsDlc1(id)) return rcore::DlcLockItem(true, OwnsDlcBit(8));
+    uint32_t chr = 0;
+    if (bosslog::FormCoreChrOf(&id, 1, &chr) < 1 || !chr) return nullptr;
+    using Fn = int (*)(uint32_t, uint32_t*, int);
+    const auto f = (Fn)TrainingExport("Nioh3Training_ChrMissions");
+    if (!f) return nullptr;
+    uint32_t mids[32];
+    const int n = f(chr, mids, 32);
+    if (n <= 0 || n > 32) return nullptr;
+    int eras[32];
+    for (int i = 0; i < n; ++i) eras[i] = MissionEra(mids[i]);
+    return rcore::DlcLockCore(eras, n, OwnsDlcBit(8));
+}
+#endif
 struct Unhide {
     uint64_t addr;
     uint32_t orig, written;
@@ -4526,6 +4734,7 @@ void NoFinToggle(int dir) {
 #include "boss_vitals_menu.h"  // user #14320: per-boss HP / Ki page (uBossVitals)
 #include "practice_stats_menu.h"  // user #22389: player infinite Ki, damage multipliers, boss Ki drain
 #if BR_SOULCORE
+const char* DlcLockCoreItem(int itemId);  // defined with the other DLC locks; the soul-core menu calls it
 #include "soul_core_tuning_menu.h"  // human #58117: live LEFT soul core reveal / smoke / speed values
 #endif  // BR_SOULCORE
 #include "extra_weapons_menu.h"  // extra-weapons branch 2026-12-04: Player > Extra weapon slots (Nioh3Training_Ew*)
@@ -4555,6 +4764,23 @@ static_assert(kItBossTrainHere + kMaxRows <= kItTeleport, "Train here rows reach
 static_assert(kItBossTrainHere > kItShrine + kMaxRows, "Train here overlaps Shrine");
 static_assert(kItArenaTrain >= kItTeleport + kMaxRows && kItArenaTrain + kMaxRows <= kItSummonA, "Train in this arena overlaps Teleport / Summon");
 static_assert(kItFight == 0x10000, "Fight now id base matches FightNowItemId");
+const char* DlcLockForItem(int item) {
+#if BR_SOULCORE
+    if (IsScListItem(item)) return ScListDlcFor(item);
+#endif
+    if (item >= kItSummonRoster && item < kItSummonRosterEnd) return DlcLockRoster(item - kItSummonRoster);
+    int row = -1;
+    if (item >= kItTrainHere && item < kItTrainHere + kMaxRows) row = item - kItTrainHere;
+    else if (item >= kItSummonA && item < kItSummonB) row = item - kItSummonA;
+    else if (item >= kItSummonB && item < kItSummonEnd) row = item - kItSummonB;
+    else if (item >= kItArenaTrain && item < kItArenaTrain + kMaxRows) row = item - kItArenaTrain;
+    else if (item >= kItTeleport && item < kItTeleport + kMaxRows) row = item - kItTeleport;
+    else if (item >= kItBossTrainHere && item < kItBossTrainHere + kMaxRows) row = item - kItBossTrainHere;
+    else if (item >= kItShrine && item < kItShrine + kMaxRows) row = item - kItShrine;
+    else if (item >= kItFight && item < kItFight + kMaxRows) row = item - kItFight;
+    else if (item >= 0 && item < kItFight && (size_t)item < g_rows.size()) row = item;
+    return row < 0 ? nullptr : DlcLockForRow(row);
+}
 
 // ---- #79069 favorites: Left / Right on a row (no new button, works on every menu input). The file is ours, beside the mod; the game save is never touched. ----
 constexpr char kFavBoss = 'B', kFavTrain = 'T';
@@ -5440,6 +5666,7 @@ bool ActBossRoute(int item) {
     const bool arena = item < kItShrine || tele;
     const int row = item - (tele ? kItTeleport : train ? kItBossTrainHere : arena ? kItFight : kItShrine);
     if (row < 0 || (size_t)row >= g_rows.size()) return false;
+    if (const char* dlc = DlcLockForRow(row)) { snprintf(g_msg, sizeof(g_msg), "%s", dlc); g_confirm = -9; return false; }
     if (g_rows[(size_t)row].route == rcore::kE) {
         if ((tele || train) && rcore::WavesRow(g_rows[(size_t)row])) return StartScrollRecord(row, item, true);
         snprintf(g_msg, sizeof(g_msg), "A Picture Scroll has no boss arena.");
@@ -5508,6 +5735,7 @@ const char* ArenaTrainWhy(int row) {  // nullptr = offered now
 bool ActArenaTrain(int item) {
     const int row = item - kItArenaTrain;
     if (row < 0 || (size_t)row >= g_rows.size()) return false;
+    if (const char* dlc = DlcLockForRow(row)) { snprintf(g_msg, sizeof(g_msg), "%s", dlc); g_confirm = -9; return false; }
     if (ArenaTrainRoute(row) == rcore::kAtScroll) return StartScrollRecord(row, item, true);  // proven no-waves trip (#79507)
     if (const char* why = Gates(ReadSnap(), true)) { snprintf(g_msg, sizeof(g_msg), "Not now: %s.", why); return false; }
     if (const char* why = ArenaTrainWhy(row)) { snprintf(g_msg, sizeof(g_msg), "Train in this arena unavailable: %s.", why); return false; }
@@ -5541,6 +5769,7 @@ bool ActScrollFight(int item) {
     return StartScrollRecord(row, item, false);
 }
 bool ActOpenWorld(int row) {
+    if (const char* dlc = DlcLockForRow(row)) { snprintf(g_msg, sizeof g_msg, "%s", dlc); g_confirm = -9; return false; }
     if (row < 0 || (size_t)row >= g_rows.size() || !g_rows[(size_t)row].OpenWorld()) {
         snprintf(g_msg, sizeof g_msg, "This boss has no field spawn.");
         return false;
@@ -5635,6 +5864,7 @@ bool UiAct() {
     if (item >= kItTrainHere && item < kItTrainHereEnd) {  // user #13223: Practice > Training here
         const int row = item - kItTrainHere;
         if (row < 0 || (size_t)row >= g_rows.size()) return false;
+        if (const char* dlc = DlcLockForRow(row)) { snprintf(g_msg, sizeof g_msg, "%s", dlc); return false; }
         if (rcore::WavesRow(g_rows[(size_t)row])) return StartScrollRecord(row, item, true);
         if (!g_rows[(size_t)row].missionId || g_rows[(size_t)row].route == rcore::kE) {
             snprintf(g_msg, sizeof g_msg, "A Picture Scroll has no Training arena.");
@@ -5665,6 +5895,7 @@ bool UiAct() {
             snprintf(g_msg, sizeof g_msg, "No boss mission id for this row: cannot summon it.");
             return false;
         }
+        if (const char* dlc = DlcLockForRow(row)) { snprintf(g_msg, sizeof g_msg, "%s", dlc); return false; }
         using Fn = int (*)(int, uint32_t);
         const auto f = (Fn)TrainingExport("Nioh3Training_SummonSlot");
         const int rc = f ? f(slot, g_rows[(size_t)row].missionId) : 0;
@@ -5723,6 +5954,9 @@ bool UiAct() {
     if (item == kItFightAgain && (NativeGateMission() || WavesGateNow())) {
         const int row = NativeGateRow();
         const Snap s = ReadSnap();
+        if (const char* dlc = DlcLockMission(s.ms28) ? DlcLockMission(s.ms28) : DlcLockForRow(row)) {
+            snprintf(g_msg, sizeof(g_msg), "%s", dlc); return false;
+        }
         const char* why = row < 0 ? "native boss row is no longer owned" : !g_exitOk ? g_exitWhy : ExitGate(s);
         if (!why) why = AttemptReturnGate();
         if (why) { snprintf(g_msg, sizeof(g_msg), "Not now: %s.", why); return false; }
@@ -5731,6 +5965,7 @@ bool UiAct() {
         return true;
     }
     if (item == kItFightAgain) {
+        if (const char* dlc = DlcLockMission(ReadSnap().ms28)) { snprintf(g_msg, sizeof(g_msg), "%s", dlc); return false; }
         using Fn = int (*)();
         const auto fa = (Fn)TrainingExport("Nioh3Training_GateFightAgain");
         const int rc = fa ? fa() : 0;
@@ -5752,6 +5987,10 @@ bool UiAct() {
         return false;
     }
     if (item == kItListFilter) { CycleListFilter(0); return false; }
+    if ((g_uiPages.page == uBosses || g_uiPages.page == uRematch) && item >= 0 && item < kItFight &&
+        (size_t)item < g_rows.size()) {
+        if (const char* dlc = DlcLockForRow(item)) { snprintf(g_msg, sizeof(g_msg), "%s", dlc); g_confirm = -9; return false; }
+    }
     if ((g_uiPages.page == uBosses || g_uiPages.page == uRematch) && item >= 0 && item < kItFight &&
         (size_t)item < g_rows.size() && g_rows[(size_t)item].OpenWorld())
         return ActOpenWorld(item);
@@ -5835,6 +6074,7 @@ bool UiAct() {
         return false;
     }
     g_confirm = -9;
+    if (const char* dlc = DlcLockForRow(item)) { snprintf(g_msg, sizeof(g_msg), "%s", dlc); return false; }
     Post(kind, item, "the menu");
     ToastF(cWhite, 6000, "Boss match queued: %s...", g_rows[(size_t)item].name);
     return true;
@@ -6124,11 +6364,20 @@ int UiFill(UiRow* rows, int cap, char* footer, size_t nf) {
             for (int sl = 0; sl < SlotCountUi() && o < sizeof list; ++sl) if (SlotChr(sl)) o += (size_t)snprintf(list + o, sizeof list - o, "%s%c: %.24s", o ? ", " : "", 'A' + sl, SlotBossName(SlotChr(sl)));
             add(sel ? cWhite : cGray, sel, "%s Remove all summoned bosses (%s)", mk, list);
         }
-        else if (it[i] >= kItSummonRoster && it[i] < kItSummonRosterEnd) { char nm[64]; RosterEntry(it[i] - kItSummonRoster, nm, sizeof nm); add(sel ? cWhite : cGreen, sel, "%s %s", mk, nm); }
+        else if (it[i] >= kItSummonRoster && it[i] < kItSummonRosterEnd) {
+            char nm[64]; RosterEntry(it[i] - kItSummonRoster, nm, sizeof nm);
+            const char* dlc = DlcLockRoster(it[i] - kItSummonRoster);
+            if (dlc) add(sel ? cWhite : cDim, sel, "%s X %s", mk, rcore::DlcLockRowName());
+            else add(sel ? cWhite : cGreen, sel, "%s %s", mk, nm);
+        }
         else if (it[i] >= kItSummonA && it[i] < kItSummonEnd) {
             const int slot = it[i] >= kItSummonB ? 1 : 0;
             const int row = it[i] - (slot ? kItSummonB : kItSummonA);
-            if (g_uiPages.page == uSummon && row >= 0 && (size_t)row < g_rows.size()) add(sel ? cWhite : cGreen, sel, "%s %s", mk, g_rows[(size_t)row].name);
+            const char* dlc = (g_uiPages.page == uSummon) ? DlcLockForRow(row) : nullptr;
+            if (g_uiPages.page == uSummon && row >= 0 && (size_t)row < g_rows.size()) {
+                if (dlc) add(sel ? cWhite : cDim, sel, "%s X %s", mk, rcore::DlcLockRowName());
+                else add(sel ? cWhite : cGreen, sel, "%s %s", mk, g_rows[(size_t)row].name);
+            }
             else add(sel ? cWhite : cGreen, sel, "%s   Summon as Boss %c (now: %s)", mk, 'A' + slot, SlotBossName(SlotChr(slot)));
         }
         else if (it[i] == kItRootRematch) add(sel ? cWhite : cGray, sel, "%s Boss Matches   A: open", mk);
@@ -6143,7 +6392,9 @@ int UiFill(UiRow* rows, int cap, char* footer, size_t nf) {
         }
         else if (it[i] >= kItTrainHere && it[i] < kItTrainHereEnd) {
             const int row = it[i] - kItTrainHere;
-            add(sel ? cWhite : g_rows[(size_t)row].warning[0] ? cOrange : (g_status[(size_t)row].load() == 2 || TrainHereOk(row) || rcore::WavesRow(g_rows[(size_t)row])) ? cGreen : cGray, sel, "%s %s%s%s", mk, FavMark(row), g_rows[(size_t)row].name, g_rows[(size_t)row].warning[0] ? "  (known bug)" : "");  // human #94915: fightable = lit, not save progress
+            const char* dlc = DlcLockForRow(row);
+            if (dlc) add(sel ? cWhite : cDim, sel, "%s X %s", mk, rcore::DlcLockRowName());
+            else add(sel ? cWhite : g_rows[(size_t)row].warning[0] ? cOrange : (g_status[(size_t)row].load() == 2 || TrainHereOk(row) || rcore::WavesRow(g_rows[(size_t)row])) ? cGreen : cGray, sel, "%s %s%s%s", mk, FavMark(row), g_rows[(size_t)row].name, g_rows[(size_t)row].warning[0] ? "  (known bug)" : "");  // human #94915: fightable = lit, not save progress
         }
         else if (it[i] == kItRootSummon) add(sel ? cWhite : cGray, sel, "%s Summon a boss here   A: open", mk);
         else if (it[i] == kItRootTools) { const int nb = SpawnedCount(); add(sel ? cWhite : nb ? cGreen : cGray, sel, "%s Active bosses (%d boss%s)   A: open", mk, nb, nb == 1 ? "" : "es"); }
@@ -6236,7 +6487,9 @@ int UiFill(UiRow* rows, int cap, char* footer, size_t nf) {
             add(sel ? cWhite : why ? cDim : cGreen, sel, "%s    Train in this arena (no boss, no waves)", mk);
         } else if (it[i] >= kItTeleport) {
             const int row = it[i] - kItTeleport;
-            if ((size_t)row < g_rows.size() && rcore::WavesRow(g_rows[(size_t)row])) {
+            if (DlcLockForRow(row)) {
+                add(sel ? cWhite : cDim, sel, "%s X %s", mk, rcore::DlcLockRowName());
+            } else if ((size_t)row < g_rows.size() && rcore::WavesRow(g_rows[(size_t)row])) {
                 add(sel ? cWhite : cGreen, sel, "%s %s%s", mk, FavMark(row), g_rows[(size_t)row].name);
             } else {
             const char* why = CanMatchArena(row);
@@ -6280,6 +6533,11 @@ int UiFill(UiRow* rows, int cap, char* footer, size_t nf) {
             }
         } else {
             const Row& r = g_rows[(size_t)it[i]];
+            const char* dlc = DlcLockForRow(it[i]);
+            if (dlc) {
+                add(sel ? cWhite : cDim, sel, "%s X %s", mk, rcore::DlcLockRowName());
+                continue;
+            }
             if (r.OpenWorld()) {
                 add(sel ? cWhite : cGreen, sel, "%s %s%-40.40s %-10.10s %-11.11s %-14.14s", mk, FavMark(it[i]), r.name, r.region, "Summon", "Open world");
                 continue;
@@ -6299,7 +6557,9 @@ int UiFill(UiRow* rows, int cap, char* footer, size_t nf) {
     if (footer && nf) {
         footer[0] = 0;
         const int item = g_sel < 0 ? kItClose : n ? it[g_sel] : kItOpen;
-        if (item == kItPageDefaults) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Restore this page to shipped defaults. Other pages stay unchanged; startup settings apply after restart.");
+        const char* dlcFoot = DlcLockForItem(item);
+        if (dlcFoot) snprintf(footer, nf, "%s", dlcFoot);
+        else if (item == kItPageDefaults) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Restore this page to shipped defaults. Other pages stay unchanged; startup settings apply after restart.");
         else if (item == kItStagedStart) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Full climb plays every staged wave in order. Final wave requests only the last one and sets that boss's health to the script's pre-final fraction for this session. Nothing is written to the save.");
         else if (const char* bvf = BvFooter(item)) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : bvf);  // user #14320
         else if (const char* sbf = SubOpenFooter(item)) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : sbf);  // TASK #137249
@@ -7257,6 +7517,7 @@ void Command(const char* line, char* reply, size_t n) {
         const char* why = row < 0 ? "native boss row is no longer owned" : !g_exitOk ? g_exitWhy : ExitGate(s);
         if (!why) why = AttemptReturnGate();
         if (why) { snprintf(reply, n, "refused: %s", why); return; }
+        if (const char* dlc = DlcLockMission(s.ms28) ? DlcLockMission(s.ms28) : DlcLockForRow(row)) { snprintf(reply, n, "%s", dlc); return; }
         Post(kReqNativeAgain, row, "pipe again");
         snprintf(reply, n, "queued %s", g_rows[(size_t)row].id);
         return;
@@ -7285,6 +7546,7 @@ void Command(const char* line, char* reply, size_t n) {
                 }
                 if (const char* w = Gates(ReadSnap(), true)) { snprintf(reply, n, "refused %s", w); return; }
                 if (const char* w = ArenaTrainWhy(row)) { snprintf(reply, n, "refused %s", w); return; }
+                if (const char* dlc = DlcLockForRow(row)) { snprintf(reply, n, "%s", dlc); return; }
                 SetPracticeNext(0);
                 g_arenaOnlyRow.store(row);
                 Post(kReqFight, row, "pipe (train in this arena)");
@@ -7304,6 +7566,7 @@ void Command(const char* line, char* reply, size_t n) {
                     snprintf(reply, n, "refused %s", w);
                     return;
                 }
+                if (const char* dlc = DlcLockForRow((int)i)) { snprintf(reply, n, "%s", dlc); return; }
                 Post(scroll ? kReqEmaki : arena ? kReqFight : kReqShrine, (int)i, "pipe");
                 snprintf(reply, n, "queued %s %s start=%u", g_rows[i].id, cmd, g_rows[i].fightStart);
                 return;
@@ -7332,6 +7595,7 @@ void Command(const char* line, char* reply, size_t n) {
                     snprintf(reply, n, "refused %s", w);
                     return;
                 }
+                if (const char* dlc = DlcLockForRow((int)i)) { snprintf(reply, n, "%s", dlc); return; }
                 Post(kind, (int)i, "pipe");
                 snprintf(reply, n, "queued %s kind=%u", g_rows[i].id, kind);
                 return;
