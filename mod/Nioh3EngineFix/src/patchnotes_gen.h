@@ -3,6 +3,8 @@
 #pragma once
 #include "patchnotes.h"
 namespace patchnotes {
+inline const char* const kB50[] = {"Fixed: crash (Nioh3.exe+0xBBCA7D) when turning FSR Frame Generation OFF while Frame warp is enabled; Frame warp now checks FRAME_GENERATION and frameGenerationEnabled, cleanly uninstalls both presentCallback and userContext when paused or disabled, and safely drains and releases its DX12 copy ring and warp pipeline during teardown"};
+inline const Report kR50[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB49[] = {"Fixed (report #257 / #300): crash at Nioh3.exe+0x2ee8479 when turning FSR or DLSS Frame Generation on while overlays (Medal / Discord) delay swapchain rebuild; DeviceResetGuard now passes the real renderer pointer (instead of engine) when retrying DisplaySettingsWatcher so the real DX12 device recovers cleanly"};
 inline const Report kR49[] = {{"#257", 1, "Crash: Nioh3.exe+0x2ee8479 0xC0000005 EngineFix 1.9.21", "Fixed (report #257): DeviceResetGuard retry now passes the real renderer pointer so Frame Generation toggles recover without crashing"}};
 inline const char* const kB48[] = {"Fixed (report #256): a crash at Nioh3.exe+0x2f13ea5 when turning Frame Generation or VSync on while overlays (Medal / Discord) delay swapchain rebuild; DeviceResetGuard now safely skips the already-destroyed teardown ring flush on retry so recovery completes cleanly", "Fixed (report #255): Frame warp no longer shakes or zooms the screen when walking around (pure walking translation is ignored and target movement is subtracted from orbit warps)", "Frame warp (Settings > Game) now activates automatically whenever FSR Frame Generation is ON (where the HUD stays 100% unwarped) and stays cleanly idle ('ON (waiting for FSR FG)') when Frame Gen is off"};
@@ -102,6 +104,7 @@ inline const Report kR13[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB14[] = {"Style rank colors now follow Nioh's gear rarities, from Common white (C) to Ethereal red (SSS)", "Classic rank colors: a new Style meter row brings back the old colors"};
 inline const Report kR14[] = {{nullptr, 0, nullptr, nullptr}};
 inline const Release kReleases[] = {
+    {"v1.9.23", "2026-12-16", "Fixed crash (Nioh3.exe+0xBBCA7D) when turning FSR Frame Generation OFF while Frame warp is enabled: clean presentCallback/userContext uninstall and safe DX12 copy-ring / warp-pipeline teardown", kB50, 1, kR50, 0},
     {"v1.9.22", "2026-12-16", "Fixed crash at Nioh3.exe+0x2ee8479 when turning FSR or DLSS Frame Generation on (report #257 / #300): DeviceResetGuard retry now passes the real renderer pointer so swapchain recovery completes cleanly", kB49, 1, kR49, 1},
     {"v1.9.21", "2026-12-16", "Fixed crash at Nioh3.exe+0x2f13ea5 when turning Frame Generation on (report #256) and eliminated Frame warp screen shake / walking zoom (report #255)", kB48, 3, kR48, 2},
     {"v1.9.20", "2026-12-16", "Native DX12 Frame Warp (OFF by default, live toggle in Settings > Game, automatic FSR Frame Generation support with unwarped HUD/OSD) and VFX / special-effects performance telemetry in logs, HITCH lines, and reports", kB47, 3, kR47, 0},

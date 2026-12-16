@@ -34,12 +34,15 @@ constexpr uint32_t kRvaGfxDevice   = 0x45BA588;  // CGraphicsDevice*: +0x7748 UI
 constexpr uint32_t kOffGfxUiMask   = 0x7748;
 
 constexpr uint32_t kRvaFfxFgDesc   = 0x44BB550;  // FFX FG config desc global:
+constexpr uint32_t kOffFgSwapChain = 0x10;       //   0x44BB560 swapChain
 constexpr uint32_t kOffFgCb        = 0x18;       //   0x44BB568 presentCallback
 constexpr uint32_t kOffFgCtx       = 0x20;       //   0x44BB570 presentCallbackUserContext
+constexpr uint32_t kOffFgEnabled   = 0x38;       //   0x44BB588 frameGenerationEnabled (byte)
 constexpr uint32_t kOffFgHudless   = 0x40;       //   0x44BB590 HUD-less color FfxApiResource
 constexpr uint32_t kOffFgUiMask    = 0xA0;       //   0x44BB5F0 R8 UI mask FfxApiResource
 constexpr uint32_t kOffFgFrameId   = 0xF8;       //   0x44BB648 frameID (uint64)
 
+constexpr uint32_t kRvaFrameGen    = 0x45BB008;  // game FRAME_GENERATION setting: 0=Off, 1=DLSS-G, 2=FSR, 3=XeSS
 constexpr uint32_t kRvaFfxFgCtx    = 0x47092B0;  // g_FfxFgCtx (non-null while FSR FG context exists)
 constexpr uint32_t kRvaFfxCfgWrite = 0x18D94E2;  // per-frame configure writes +0x10 and +0x08 only
 constexpr uint32_t kRvaFfxDispatch = 0x18DFDF4;  // ffxDispatch thunk (0x23 B)
@@ -61,6 +64,10 @@ std::atomic<bool> g_fgFaulted{false};   // one-way off for Mode B warp after cal
 std::atomic<bool> g_fgVerified{false};
 std::atomic<bool> g_fgVerifyOk{false};
 std::atomic<bool> g_fgInstalled{false}; // true while we have written WarpFgPresent into 0x44BB568
+std::atomic<bool> g_fgArmed{false};     // true only while FSR FG is active & safe for WarpFgPresent to warp
+std::atomic<bool> g_fgHasGpu{false};    // true while g_copy or g_fg holds D3D12 resources
+std::atomic<int64_t> g_lastFgGpuUseQpc{0}; // QPC timestamp of last presenter warp draw referencing g_fg / g_copy
+SRWLOCK g_fgLock = SRWLOCK_INIT;        // shared non-blocking in WarpFgPresentBody; exclusive during teardown
 
 int64_t g_freq = 1;
 int64_t Qpc() {
@@ -387,6 +394,20 @@ void TryInstallPrepareHook() {
         FLOG("ffxDispatch (0x18DFDF4) Prepare capture hooked");
     } else {
         g_origFfxDispatch = nullptr;
+    }
+}
+
+void UninstallPrepareHook(const char* reason) {
+    if (!g_dispatchHooked.exchange(false, std::memory_order_acq_rel) || !g_base) return;
+    const uintptr_t target = g_base + Grva(kRvaFfxDispatch);
+    static const uint8_t kOrig[6] = {
+        0x4C, 0x8B, 0xC2,  // mov r8, rdx
+        0x48, 0x8B, 0xD1   // mov rdx, rcx
+    };
+    if (AtomicPatchCode(target, kOrig, sizeof(kOrig))) {
+        FLOG("ffxDispatch (0x18DFDF4) Prepare capture uninstalled (%s)", reason ? reason : "disarm");
+    } else {
+        FLOG("ffxDispatch (0x18DFDF4) Prepare capture uninstall failed (%s)", reason ? reason : "disarm");
     }
 }
 
@@ -816,6 +837,7 @@ bool EnsureCopyRing(GameCopyRing& r, ID3D12Device* dev, ID3D12CommandQueue* q) {
         r.ev = CreateEventW(nullptr, FALSE, FALSE, nullptr);
         if (!r.ev) break;
         r.ok = true;
+        g_fgHasGpu.store(true, std::memory_order_release);
         built = true;
     } while (false);
     ReleaseSRWLockExclusive(&r.lock);
@@ -1145,6 +1167,7 @@ bool EnsureFgGpu(FgGpuCtx& c, ID3D12Device* dev, DXGI_FORMAT rawRtvFmt) {
             return false;
         }
         c.ok = true;
+        g_fgHasGpu.store(true, std::memory_order_release);
     }
 
     if (!c.pso || c.psoFmt != rtvFmt) {
@@ -1245,7 +1268,8 @@ void WarpFgPresentBody(FfxCallbackDescFrameGenerationPresent* d) {
         static_cast<D3D12_RESOURCE_STATES>(FfxStateToD3D12Bits(d->outputSwapChainBuffer.state));
 
     const int curMode = g_mode.load(std::memory_order_acquire);
-    if (g_fgFaulted.load(std::memory_order_acquire) || curMode == 0 || !g_cfg.fgOn) {
+    if (g_fgFaulted.load(std::memory_order_acquire) || curMode == 0 || !g_cfg.fgOn ||
+        !g_fgArmed.load(std::memory_order_acquire)) {
         RecordFallbackCopy(cl, src, srcEntry, dst, dstEntry);
         return;
     }
@@ -1354,7 +1378,14 @@ void WarpFgPresentBody(FfxCallbackDescFrameGenerationPresent* d) {
     const WarpEval ev = EvaluateWarp(snap.haveSrc ? snap.src : Pose{}, dstPose, (uint32_t)dstRd.Width, dstRd.Height,
                                      g_cfg.maxDeg, g_cfg.flip, gated, hasUiMask, useHudless);
 
-    if (ev.decision != WarpDecision::kWarp || !EnsureFgGpu(g_fg, dev, dstRd.Format)) {
+    bool fgLocked = false;
+    if (ev.decision == WarpDecision::kWarp && TryAcquireSRWLockShared(&g_fgLock)) {
+        fgLocked = true;
+    }
+
+    if (ev.decision != WarpDecision::kWarp || !fgLocked || !g_fgArmed.load(std::memory_order_acquire) ||
+        !EnsureFgGpu(g_fg, dev, dstRd.Format)) {
+        if (fgLocked) ReleaseSRWLockShared(&g_fgLock);
         RecordFallbackCopy(cl, src, srcEntry, dst, dstEntry);
         switch (ev.decision) {
             case WarpDecision::kGated: ++g_fgSt.copyGated; break;
@@ -1434,6 +1465,8 @@ void WarpFgPresentBody(FfxCallbackDescFrameGenerationPresent* d) {
     cl->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     cl->DrawInstanced(3, 1, 0, 0);
     if (nPost) cl->ResourceBarrier(nPost, post);
+    g_lastFgGpuUseQpc.store(Qpc(), std::memory_order_release);
+    ReleaseSRWLockShared(&g_fgLock);
 
     if (d->isGeneratedFrame) ++g_fgSt.warpedGen;
     else ++g_fgSt.warpedReal;
@@ -1473,6 +1506,75 @@ extern "C" int32_t WarpFgPresent(FfxCallbackDescFrameGenerationPresent* d, void*
 }
 
 uint32_t g_warpCtxMagic = 0x46575250u;  // 'FWRP'
+
+int ReadFrameGenSetting() {
+    if (!g_base) return 0;
+    int fg = 0;
+    return Rd(g_base + Grva(kRvaFrameGen), &fg, 4) ? fg : 0;
+}
+
+bool HasLiveFfxFgCtx() {
+    if (!g_base) return false;
+    uintptr_t fgCtx = 0;
+    return Rd(g_base + Grva(kRvaFfxFgCtx), &fgCtx, 8) && fgCtx >= 0x10000;
+}
+
+FgHookAction QueryFgHookAction(uintptr_t fgDesc) {
+    const int curMode = g_mode.load(std::memory_order_acquire);
+    const bool faulted = g_fgFaulted.load(std::memory_order_acquire);
+    const int fgSetting = ReadFrameGenSetting();
+    const bool hasCtx = HasLiveFfxFgCtx();
+    uint8_t fgEnabled = 0;
+    uintptr_t scPtr = 0;
+    const bool enabledOk = Rd(fgDesc + kOffFgEnabled, &fgEnabled, 1) && fgEnabled != 0;
+    const bool scOk = Rd(fgDesc + kOffFgSwapChain, &scPtr, 8) && scPtr >= 0x10000;
+    return DecideFgHookAction(curMode, g_cfg.fgOn, faulted, fgSetting, hasCtx, enabledOk, scOk);
+}
+
+void UninstallFgCallback(uintptr_t fgDesc, const char* reason) {
+    g_fgArmed.store(false, std::memory_order_release);
+    bool clearedAny = false;
+    if (fgDesc >= 0x10000) {
+        void* curCb = nullptr;
+        if (Rd(fgDesc + kOffFgCb, &curCb, 8) && curCb == reinterpret_cast<void*>(&WarpFgPresent)) {
+            WrPtr(fgDesc + kOffFgCb, nullptr);
+            MemoryBarrier();
+            clearedAny = true;
+        }
+        void* curCtx = nullptr;
+        if (Rd(fgDesc + kOffFgCtx, &curCtx, 8) && curCtx == &g_warpCtxMagic) {
+            WrPtr(fgDesc + kOffFgCtx, nullptr);
+        }
+    }
+    const bool wasInstalled = g_fgInstalled.exchange(false, std::memory_order_acq_rel);
+    if (wasInstalled || clearedAny) {
+        FLOG("FG-on presentCallback uninstalled (%s)", reason ? reason : "disarm");
+    }
+}
+
+void TeardownFgGpuResources(const char* reason) {
+    if (!g_fgHasGpu.load(std::memory_order_acquire) && !g_copy.ok && !g_fg.ok) return;
+    g_fgArmed.store(false, std::memory_order_release);
+    AcquireSRWLockExclusive(&g_fgLock);
+    // If a presenter-thread warp draw was recorded within the last 100 ms, wait out any in-flight GPU work
+    // referencing g_fg / g_copy textures before releasing COM objects. In menus/teardown this is 0 ms.
+    const int64_t lastUse = g_lastFgGpuUseQpc.load(std::memory_order_acquire);
+    if (lastUse > 0) {
+        const double elapsedMs = Secs(Qpc() - lastUse) * 1000.0;
+        if (elapsedMs >= 0.0 && elapsedMs < 100.0) {
+            const DWORD waitMs = static_cast<DWORD>(std::ceil(100.0 - elapsedMs));
+            if (waitMs > 0 && waitMs <= 100) Sleep(waitMs);
+        }
+    }
+    const bool hadAny = g_copy.ok || g_fg.ok;
+    DestroyCopyRing(g_copy);
+    DestroyFgGpu(g_fg);
+    g_fgHasGpu.store(false, std::memory_order_release);
+    ReleaseSRWLockExclusive(&g_fgLock);
+    if (hadAny) {
+        FLOG("FG-on GPU resources released (%s)", reason ? reason : "teardown");
+    }
+}
 
 // Verify the 4 FFX code sites from notes/framewarp-fgon-192430.md §4 before writing 0x44BB568.
 bool VerifyFfxSitesOnce() {
@@ -1568,6 +1670,10 @@ void SetMode(int mode) {
     const int clamped = std::clamp(mode, 0, 2);
     g_cfg.mode = clamped;
     const int prev = g_mode.exchange(clamped, std::memory_order_acq_rel);
+    if (clamped == 0) {
+        g_fgArmed.store(false, std::memory_order_release);
+        UninstallPrepareHook("FrameWarp off");
+    }
     if (clamped > 0 && !g_cost) g_cost = new (std::nothrow) Cost();
     if (clamped != prev) {
         if (clamped > 0) {
@@ -1582,16 +1688,42 @@ void SetMode(int mode) {
 
 bool On() { return g_mode.load(std::memory_order_acquire) > 0 && !g_dead.load(std::memory_order_acquire); }
 
-bool NeedsProxyTick() { return On() || g_fgInstalled.load(std::memory_order_acquire); }
+bool NeedsProxyTick() {
+    return On() || g_fgInstalled.load(std::memory_order_acquire) || g_fgHasGpu.load(std::memory_order_acquire) ||
+           g_dispatchHooked.load(std::memory_order_acquire);
+}
 
-bool IsFgActive() { return g_fgInstalled.load(std::memory_order_acquire); }
+bool IsFgActive() {
+    if (g_fgInstalled.load(std::memory_order_acquire)) return true;
+    return On() && g_cfg.fgOn != 0 && !g_fgFaulted.load(std::memory_order_acquire) &&
+           ReadFrameGenSetting() == 2 && HasLiveFfxFgCtx();
+}
 
 bool Failed() { return g_dead.load(std::memory_order_acquire); }
 
 void Reset() {
     Destroy(g_c);
-    DestroyCopyRing(g_copy);
-    g_fgInstalled.store(false, std::memory_order_release);
+    if (g_base) UninstallFgCallback(g_base + Grva(kRvaFfxFgDesc), "context reset");
+    UninstallPrepareHook("context reset");
+    TeardownFgGpuResources("context reset");
+}
+
+void OnBottomPresent() {
+    if (!g_base) return;
+    if (!g_fgInstalled.load(std::memory_order_acquire) && !g_fgHasGpu.load(std::memory_order_acquire) &&
+        !g_dispatchHooked.load(std::memory_order_acquire))
+        return;
+    const uintptr_t fgDesc = g_base + Grva(kRvaFfxFgDesc);
+    const FgHookAction act = QueryFgHookAction(fgDesc);
+    if (act == FgHookAction::kTeardownAll) {
+        UninstallFgCallback(fgDesc, "FG off / bottom present");
+        UninstallPrepareHook("FG off / bottom present");
+        TeardownFgGpuResources("FG off / bottom present");
+    } else if (act == FgHookAction::kUninstallPaused) {
+        UninstallFgCallback(fgDesc, "FG paused");
+        UninstallPrepareHook("FG paused");
+        TeardownFgGpuResources("FG paused");
+    }
 }
 
 // ---- Mode B Game-Thread Hook (called from osd.cpp HkProxyPresent BEFORE g_origProxyPresent) --------------------------
@@ -1599,33 +1731,29 @@ void OnProxyPresent(ID3D12Device* dev, ID3D12CommandQueue* gameQ, int64_t now) {
     if (!g_base) return;
     const uintptr_t fgDesc = g_base + Grva(kRvaFfxFgDesc);
     const int curMode = g_mode.load(std::memory_order_acquire);
-    const bool wantFg = (curMode > 0 && g_cfg.fgOn != 0 && !g_fgFaulted.load(std::memory_order_acquire));
+    const FgHookAction act = QueryFgHookAction(fgDesc);
 
-    // Clean uninstall if disabled or faulted after a prior install
-    if (!wantFg) {
-        if (g_fgInstalled.load(std::memory_order_acquire)) {
-            void* curCb = nullptr;
-            if (Rd(fgDesc + kOffFgCb, &curCb, 8) && curCb == reinterpret_cast<void*>(&WarpFgPresent)) {
-                WrPtr(fgDesc + kOffFgCb, nullptr);
-            }
-            g_fgInstalled.store(false, std::memory_order_release);
-            FLOG("FG-on presentCallback uninstalled");
-        }
+    if (act == FgHookAction::kTeardownAll) {
+        const char* why = curMode == 0 ? "FrameWarp off" : "FSR FG off/teardown";
+        UninstallFgCallback(fgDesc, why);
+        UninstallPrepareHook(why);
+        TeardownFgGpuResources(why);
+        return;
+    }
+    if (act == FgHookAction::kUninstallPaused) {
+        UninstallFgCallback(fgDesc, "FSR FG paused");
+        UninstallPrepareHook("FSR FG paused");
+        TeardownFgGpuResources("FSR FG paused");
         return;
     }
 
-    // Only arm when the game's FSR FG context actually exists
-    uintptr_t fgCtx = 0;
-    if (!Rd(g_base + Grva(kRvaFfxFgCtx), &fgCtx, 8) || fgCtx < 0x10000) {
-        g_fgInstalled.store(false, std::memory_order_release);
-        return;
-    }
     if (!VerifyFfxSitesOnce()) return;
     if (g_cfg.capturePrepare && !g_dispatchHooked.load(std::memory_order_acquire)) {
         TryInstallPrepareHook();
     }
 
-    // Install (or re-assert after context create/destroy): store userCtx first, barrier, then presentCallback
+    // Install (or re-assert after unpause/context create): store userCtx first, barrier, arm, then presentCallback
+    g_fgArmed.store(true, std::memory_order_release);
     void* curCb = nullptr;
     if (Rd(fgDesc + kOffFgCb, &curCb, 8) && curCb != reinterpret_cast<void*>(&WarpFgPresent)) {
         if (WrPtr(fgDesc + kOffFgCtx, &g_warpCtxMagic)) {
@@ -1636,6 +1764,8 @@ void OnProxyPresent(ID3D12Device* dev, ID3D12CommandQueue* gameQ, int64_t now) {
                      (unsigned long long)(fgDesc + kOffFgCb), curMode);
             }
         }
+    } else {
+        g_fgInstalled.store(true, std::memory_order_release);
     }
 
     // Record camera pose + FFX frameID into seqlock-protected ring and update right-stick predictor

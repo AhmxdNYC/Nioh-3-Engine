@@ -33,7 +33,7 @@ struct Cfg {
     int logFrames = 300;     // [Latency] FrameWarpLog: proof lines per 30 s window
     int uiSplit = 1;         // [Latency] FrameWarpUiSplit: 1 = game-queue HUD-less + R8 UI mask copy ring
     int predict = 1;         // [Latency] FrameWarpPredict: 1 = online right-stick turn-rate prediction
-    int capturePrepare = 1;  // [Latency] FrameWarpCapturePrepare: 1 = ffxDispatch (0x20004) metadata capture
+    int capturePrepare = 0;  // [Latency] FrameWarpCapturePrepare: 0 (default) = no ffxDispatch code hook; 1 = opt-in diagnostic capture
 };
 
 void Init(LogFn log, const Cfg& cfg, uintptr_t exeBase);
@@ -51,7 +51,10 @@ bool Apply(ID3D12Device* dev, ID3D12CommandQueue* q, IDXGISwapChain3* sc3, int64
 // Manages FFX presentCallback registration, records pose/frameID, and copies HUD-less + UI mask on gameQ.
 void OnProxyPresent(ID3D12Device* dev, ID3D12CommandQueue* gameQ, int64_t now);
 
-// Drawing context torn down (swapchain change / resize): release Mode A and game-queue copy ring resources.
+// Called on non-proxy Present to disarm/teardown Mode B if FSR FG was turned off without another proxy Present.
+void OnBottomPresent();
+
+// Drawing context torn down (swapchain change / resize): release Mode A, copy ring, and Mode B GPU resources.
 void Reset();
 
 }  // namespace fwarp

@@ -2196,8 +2196,9 @@ void OnPresent(IDXGISwapChain* sc, cover_present::Ticket* cover) {
             ID3D12CommandQueue* pq = ProxyQueueFor(g_ctx.dev);
             fwarp::OnProxyPresent(g_ctx.dev, pq, now);
             if (pq) pq->Release();
-        } else if (fwarp::On() && !t_inProxyCall && !t_isFsr && !t_foreign && g_ctx.sc3) {
-            fwarp::Apply(g_ctx.dev, g_ctx.q, g_ctx.sc3, now);
+        } else if (!t_inProxyCall && !t_isFsr && !t_foreign) {
+            fwarp::OnBottomPresent();
+            if (fwarp::On() && g_ctx.sc3) fwarp::Apply(g_ctx.dev, g_ctx.q, g_ctx.sc3, now);
         }
     }
     // #173519: while the FG presenter draws the overlay on every displayed frame (real + generated), the proxy present
@@ -2981,7 +2982,7 @@ void Start(const StartupInfo& si) {
             fc.logFrames = I(L"Latency", L"FrameWarpLog", 300);
             fc.uiSplit = I(L"Latency", L"FrameWarpUiSplit", 1);
             fc.predict = I(L"Latency", L"FrameWarpPredict", 1);
-            fc.capturePrepare = I(L"Latency", L"FrameWarpCapturePrepare", 1);
+            fc.capturePrepare = I(L"Latency", L"FrameWarpCapturePrepare", 0);
             fwarp::Init(g_log, fc, si.base ? (uintptr_t)si.base : (uintptr_t)GetModuleHandleW(nullptr));
         }
         const int ox = I(L"Overlay", L"OffsetX", -99999), oy = I(L"Overlay", L"OffsetY", -99999);

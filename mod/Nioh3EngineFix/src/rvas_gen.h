@@ -398,7 +398,7 @@ constexpr Def kDefs[] = {
     {0x45BAF54, kGlobal, "8B 0D ?? ?? ?? ?? 89 15 ?? ?? ?? ??", 0, 0x5A9E28, 2, 6, 0, ""},  // osd.cpp
     {0x45BAF58, kGlobal, "44 39 1D ?? ?? ?? ?? 75 09 45 89 50", 0, 0x5AF50A, 3, 7, 0, ""},  // osd.cpp
     {0x45BAFF8, kGlobal, "8B 35 ?? ?? ?? ?? 88 83 55 20 00 00", 0, 0x39A93F, 2, 6, 0, ""},  // osd.cpp
-    {0x45BB008, kGlobal, "8B 0D ?? ?? ?? ?? 2B CF 0F 84 ?? ??", 0, 0x39A7AD, 2, 6, 0, ""},  // osd.cpp, pmode.cpp
+    {0x45BB008, kGlobal, "8B 0D ?? ?? ?? ?? 2B CF 0F 84 ?? ??", 0, 0x39A7AD, 2, 6, 0, ""},  // fwarp.cpp, osd.cpp, pmode.cpp
     {0x45BBD58, kGlobal, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 06 8A 40 34 24 01 C3 C3 CC", 0, 0x27A8B8, 3, 7, 0, ""},  // menu.cpp
     {0x45BBF80, kGlobal, "48 8B 0D ?? ?? ?? ?? 48 85 C9 74 05 E8 ?? ?? ?? ?? 48 83 C4 28 C3 CC CC CC 48 89 5C 24 08 57 48 83 EC 20 48", 0, 0x5647E3, 3, 7, 0, ""},  // savefiles.cpp
     {0x45BC420, kGlobal, "48 8D 0D ?? ?? ?? ?? 41 B8 60 01 00", 0, 0xAE1182, 3, 7, 0, ""},  // tour.cpp

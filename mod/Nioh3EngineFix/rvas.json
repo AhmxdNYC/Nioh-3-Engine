@@ -3594,6 +3594,7 @@
    "addend": 0,
    "what": "mov ecx, dword ptr [rip + 0x4220855]",
    "used_in": [
+    "fwarp.cpp",
     "osd.cpp",
     "pmode.cpp"
    ]
