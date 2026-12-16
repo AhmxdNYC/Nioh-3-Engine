@@ -180,7 +180,7 @@
 //   list cut inside SynUploadCbvTable (never leaves a slot on a block of the retired list); CBF ([Patches] CBF = 0, test only,
 //   live Tuning.CBF / CBF_QUEUE / CBMODE bits 32 + 64): CB ring staged in system memory, one batched copy per game submission
 //   into a VRAM ring the CBVs point at (cbvstage.cpp)
-#define MOD_VERSION "1.9.18"
+#define MOD_VERSION "1.9.19"
 
 // ---- symbols shared with caves.asm -----------------------------------------------------------------------------
 extern "C" {
@@ -841,15 +841,23 @@ Config LoadConfig() {
         if (uma >= 0) {
             const bool flip = uma == 1 && I(L"Perf", L"VrsCeiling", 0) == 0 && I(L"Perf", L"VrsWideExclude", 0) == 0;
             if (flip) {
-                WritePrivateProfileStringW(L"Perf", L"VrsWideExclude", L"6", f);
+                WritePrivateProfileStringW(L"Perf", L"VrsWideExclude", L"70", f);  // #151155 guard + characters sharp
                 WritePrivateProfileStringW(L"Perf", L"VrsCeiling", L"1", f);
             }
             WritePrivateProfileStringW(L"Perf", L"VrsHandheldDefaultV", L"1", f);
             Log("VRS handheld default (#150571): default GPU %s -> %s", uma ? "UMA/integrated" : "discrete",
-                flip ? "World shading ON (VrsCeiling 1, VrsWideExclude 6)" : "ini unchanged");
+                flip ? "World shading ON (VrsCeiling 1, VrsWideExclude 70)" : "ini unchanged");
         } else {
             Log("VRS handheld default (#150571): GPU class unknown (no D3D12 device) - ini unchanged, retry next boot");
         }
+    }
+    if (I(L"Perf", L"VrsGuardFixV", 0) < 1) {
+        const int ceil = I(L"Perf", L"VrsCeiling", 0);
+        const int wide = I(L"Perf", L"VrsWideExclude", 0);
+        const bool flip = (ceil == 1 || ceil == 2) && (wide == 0 || wide == 6);
+        if (flip) WritePrivateProfileStringW(L"Perf", L"VrsWideExclude", L"70", f);
+        WritePrivateProfileStringW(L"Perf", L"VrsGuardFixV", L"1", f);
+        Log("VRS guard fix (#151155): %s (was %d)", flip ? "VrsWideExclude -> 70 (lights, effects, HUD and characters full rate)" : "ini unchanged", wide);
     }
     // VRS level 2 default (#190505, human #190501): World shading strength 2 (Selective high) on for discrete GPUs, fresh
     // installs and upgrades alike. Runs after the handheld default above so integrated GPUs keep their tested strength 4;
@@ -2346,8 +2354,15 @@ DWORD WINAPI Worker(LPVOID) {
     bool vsPending = known;  // 1.7.48 VS: D3D12CreateDevice IAT hook before the device exists ([Profiler] MemStats = 2)
     const std::wstring vsIni = SelfPathWithExt(L".ini");
     bool poPending = poolopt::BootInit(reinterpret_cast<uintptr_t>(g_base), vsIni.c_str(), known, &Log);
+    if (GetPrivateProfileIntW(L"Tuning", L"GpuUpAutoCapV", 0, vsIni.c_str()) < 1) {
+        const int curCap = (int)GetPrivateProfileIntW(L"Tuning", L"GpuUploadHeap_MaxMB", 0, vsIni.c_str());
+        const bool flip = curCap == 1024;
+        if (flip) WritePrivateProfileStringW(L"Tuning", L"GpuUploadHeap_MaxMB", L"0", vsIni.c_str());
+        WritePrivateProfileStringW(L"Tuning", L"GpuUpAutoCapV", L"1", vsIni.c_str());
+        Log("GPUUP auto-cap migration (v1.9.19): %s (was %d)", flip ? "GpuUploadHeap_MaxMB 1024 -> 0 (auto by VRAM budget)" : "ini unchanged", curCap);
+    }
     const bool gpuUpEnable = patchdef::SecIniInt(L"Patches", L"GpuUploadHeap", 1, vsIni.c_str()) != 0;
-    const int gpuUpMaxMb = (int)GetPrivateProfileIntW(L"Tuning", L"GpuUploadHeap_MaxMB", 1024, vsIni.c_str());
+    const int gpuUpMaxMb = (int)GetPrivateProfileIntW(L"Tuning", L"GpuUploadHeap_MaxMB", 0, vsIni.c_str());
     gpu_uploadheap::Init(gpuUpEnable, gpuUpMaxMb, &Log);
     if (gpuUpEnable) gpu_uploadheap::BootInit(reinterpret_cast<uint8_t*>(g_base), 0);
     dxb::Init(dxb::Config::FromIni(vsIni.c_str()), &Log);

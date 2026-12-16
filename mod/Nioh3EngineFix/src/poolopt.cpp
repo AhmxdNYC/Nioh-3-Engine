@@ -437,15 +437,18 @@ void ApplyHandlePin(HANDLE hThread, bool pCore, const char* label) {
         if (pCore) {
             setB(hThread);
             setQ(hThread, 1);  // HighQoS
-            PLOG("POOLOPT: HybridPin '%s' -> P-cores (Set B) + HighQoS", label);
+            if (LogOnce(g_loggedHybrid, g_loggedHybridN, label))
+                PLOG("POOLOPT: HybridPin '%s' -> P-cores (Set B) + HighQoS", label);
         } else {
             setA(hThread);
             setQ(hThread, 2);  // EcoQoS
-            PLOG("POOLOPT: HybridPin '%s' -> E-cores (Set A) + EcoQoS", label);
+            if (LogOnce(g_loggedHybrid, g_loggedHybridN, label))
+                PLOG("POOLOPT: HybridPin '%s' -> E-cores (Set A) + EcoQoS", label);
         }
     } else if (g_singleCcdActive && pCore && g_setThreadCpuSets && g_ccd0Count > 0) {
         g_setThreadCpuSets(hThread, g_ccd0Ids, (ULONG)g_ccd0Count);
-        PLOG("POOLOPT: HybridPin_SingleCCD '%s' -> CCD0 (%d logical CPUs)", label, g_ccd0Count);
+        if (LogOnce(g_loggedHybrid, g_loggedHybridN, label))
+            PLOG("POOLOPT: HybridPin_SingleCCD '%s' -> CCD0 (%d logical CPUs)", label, g_ccd0Count);
     }
 }
 

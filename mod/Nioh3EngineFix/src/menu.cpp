@@ -1091,7 +1091,7 @@ const ItemDef kItems[] = {
     {"Drop read->read barriers", "(R1 gpu)", "EXPERIMENT. Drops read->read superset barriers. Needs an image compare.", "Judge with screenshots. Applies now."},
     // 1.7.59 Extra performance (changes the look): extraperf.h; gains = notes\extra-performance-settings.md (pc2 RX 6650 XT 1080p / Ally)
     {"Preset", "(XPRE)", "Off = game look. Effect visuals = cheaper clouds, GI and shadows. Optimized = also coarser fog, no AO or blur. Extreme = lower render size. Extreme HQ = full size, cheaper GI, fog, clouds and reflections.",
-     "Handheld max = Extreme + half reflections + VRS everywhere. Custom = rows set by hand. Restart after a change. CPU / GPU / Game groups stay below."},
+     "Handheld Balanced = sharp native res + VRS 70. Handheld Performance = 0.7x res + VRS 70. Handheld 60 = 0.6x res + RenderDistance 0.70 + VRS 70. Restart after a change."},
     {"Cloud quality", "(XCLD)", "Fewer ray-march steps for the volumetric clouds (game: up to 256 per pixel).",
      "Blockier / noisier cloud edges. Applies now. PC RX 9070 (GPU-bound): no gain; Ally: untested."},
     {"Volumetric fog detail", "(XFOG)", "Coarser fog light grid than the game's lowest (LIGHT = 80x32); 'off' = VOLUMETRIC LIGHTEST.",
@@ -2130,7 +2130,10 @@ void StartSave() {
         swprintf(rd, 16, L"%.2f", (double)extraperf::RdMul());
         add(L"ExtraPerf", L"RenderDistance", rd);
         add(L"ExtraPerf", L"ParticleAmount", std::to_wstring(extraperf::PamPct()));  // #151195
-        if (extraperf::AnyAvailable()) add(L"ExtraPerf", L"XSHARP", std::to_wstring(extraperf::SharpLevel()));  // #67772
+        if (extraperf::AnyAvailable()) {
+            add(L"ExtraPerf", L"XSHARP", std::to_wstring(extraperf::SharpLevel()));  // #67772
+            add(L"ExtraPerf", L"SkipRenewFilter", std::to_wstring(extraperf::SkipRenewFilterLevel()));
+        }
     }
     if (Available(kGpu))  // hooks installed only for the GP profiler (Barriers 0 at launch) stay 0 unless switched on here
         add(L"GpuOpt", L"Barriers", gpuopt::Batching() ? L"1" : gpuopt::BarriersIni() ? L"2" : L"0");
@@ -2781,13 +2784,18 @@ void Change(int id, int dir) {
     } else if (IsEp(id)) {  // 1.7.59: Left/Right step the level, A cycles (wraps to the game's value)
         const int e = id - kEp0, nl = extraperf::Levels(e), l = extraperf::Level(e);
         extraperf::SetLevel(e, dir == 0 ? (l + 1) % nl : std::clamp(l + dir, 0, nl - 1));
-    } else if (id == kEpPre) {  // next / previous preset, applied at once
-        int m = extraperf::MatchPreset();
-        if (m < 0) m = 0;
-        g_selectedEpPreset = (m + (dir < 0 ? extraperf::kNumPresets - 1 : 1)) % extraperf::kNumPresets;
+    } else if (id == kEpPre) {  // next / previous preset, applied at once (Handheld order: Balanced -> Performance -> 60)
+        static const int kPreOrder[extraperf::kNumPresets] = {
+            extraperf::kPresetGame, extraperf::kPresetPerformance, extraperf::kPresetPotato,
+            extraperf::kPresetRisky, extraperf::kPresetExtreme, extraperf::kPresetExtremeHQ,
+            extraperf::kPresetHandheldBalanced, extraperf::kPresetHandheld, extraperf::kPresetHandheld60};
+        const int m = extraperf::MatchPreset();
+        int idx = 0;
+        for (int i = 0; i < extraperf::kNumPresets; ++i) if (kPreOrder[i] == m) { idx = i; break; }
+        g_selectedEpPreset = kPreOrder[(idx + (dir < 0 ? extraperf::kNumPresets - 1 : 1)) % extraperf::kNumPresets];
         extraperf::ApplyPreset(g_selectedEpPreset);
-        if (extraperf::PresetWantsWorldShading(g_selectedEpPreset) && !g_bootVrs) {  // #150301: Handheld includes World shading
-            g_vrsPresetOn = false; g_vrsVals = vrsmenu::Values{}; g_vrsVals.mode = 1; g_vrsVals.wide = extraperf::kHandheldVrsWide;  // #150469 every draw; SaveValues writes the mask
+        if (extraperf::PresetWantsWorldShading(g_selectedEpPreset) && !g_bootVrs) {  // #150301/#151155: Handheld presets include VRS 70 (glitter guard + chars sharp)
+            g_vrsPresetOn = false; g_vrsVals = vrsmenu::Values{}; g_vrsVals.mode = 1; g_vrsVals.wide = extraperf::kHandheldVrsWide;
             VrsValuesChanged();
             g_vrsFromHandheld = true;
         } else if (!extraperf::PresetWantsWorldShading(g_selectedEpPreset) && g_vrsFromHandheld) {  // #150788 leaving Handheld undoes its VRS
@@ -2801,7 +2809,7 @@ void Change(int id, int dir) {
     } else if (id == kVrs) {
         g_vrsFromHandheld = false;  // manual World shading choice wins
         g_vrsPresetOn = !g_bootVrs;
-        if (g_vrsPresetOn) { g_vrsVals = vrsmenu::Values{}; g_vrsVals.mode = 1; g_vrsVals.wide = 6; }  // #121288 tested 2x2 + glitter guard
+        if (g_vrsPresetOn) { g_vrsVals = vrsmenu::Values{}; g_vrsVals.mode = 1; g_vrsVals.wide = vrsmenu::kWideSharpChars; }  // #151155 2x2 + glitter guard + sharp chars (70)
         else g_vrsVals.mode = 0;
         VrsValuesChanged();
     } else if (id == kRd) {  // left/right steps 0.05; A returns to 1.00. Falls through so the ini is marked dirty.
@@ -5209,10 +5217,10 @@ void Configure(const Host& h) {
         v.skip = GetPrivateProfileIntW(L"Perf", L"VrsSkipSkinned", 1, g_ini.c_str()) != 0;
         v.keep = GetPrivateProfileIntW(L"Perf", L"VrsKeepCharacters", 1, g_ini.c_str()) != 0;
         v.wide = (int)GetPrivateProfileIntW(L"Perf", L"VrsWideExclude", 0, g_ini.c_str());
-        // #150301: Preset 6 (Handheld max fps) turns World shading on at boot (gpuopt.cpp); show and save the same state
+        // #150301/#897: Handheld presets (6/7/8) turn World shading (VRS 70) on at boot (gpuopt.cpp); show and save the same state
         const bool fromPreset = v.mode == 0 &&
             extraperf::PresetWantsWorldShading((int)GetPrivateProfileIntW(L"ExtraPerf", L"Preset", 0, g_ini.c_str()));
-        if (fromPreset) { v = vrsmenu::Values{}; v.mode = 1; v.wide = extraperf::kHandheldVrsWide; }  // #150469 every draw
+        if (fromPreset) { v = vrsmenu::Values{}; v.mode = 1; v.wide = extraperf::kHandheldVrsWide; }
         g_vrsVals = vrsmenu::Clamped(v);
         g_vrsEdited = fromPreset;  // a menu save writes Preset = 0 + explicit keys, so World shading must be written too
         g_vrsPresetOn = false;  // #150469: SaveValues (not the glitter-guard On switch) so the every-draw mask is saved

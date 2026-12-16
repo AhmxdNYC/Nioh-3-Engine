@@ -143,6 +143,8 @@ int SharpLevel() { return 0; }
 void SetSharpLevel(int) {}
 const char* SharpName(int) { return "OFF"; }
 bool SharpAvailable() { return false; }
+int SkipRenewFilterLevel() { return 0; }
+void SetSkipRenewFilterLevel(int) {}
 }
 namespace inputlog {  // input ring: not under test here
 void ObservePad(int, unsigned, int, int, int, int, int, int) {}
@@ -519,7 +521,7 @@ int main() {
         Change(kVrsRowFirst + vrsmenu::kRowWide, 1); CHECK(g_vrsVals.wide == 6 && gpuopt::g_vrsLiveStub.wide == 6);
         Change(kVrsRowFirst + vrsmenu::kRowReset, 0);
         CHECK(g_vrsVals.mode == 0 && g_vrsVals.layouts == 7 && g_vrsVals.rate == 0 && g_vrsVals.skip && g_vrsVals.keep && g_vrsVals.wide == 0 && !g_bootVrs && gpuopt::g_vrsLiveStub.mode == 0 && gpuopt::g_vrsLiveStub.wide == 0);
-        Change(kVrs, 0); CHECK(g_bootVrs && g_vrsPresetOn && g_vrsVals.mode == 1 && g_vrsVals.wide == 6 && gpuopt::g_vrsLiveStub.mode == 1 && gpuopt::g_vrsLiveStub.wide == 6);  // #121288 ON = 2x2 + glitter guard
+        Change(kVrs, 0); CHECK(g_bootVrs && g_vrsPresetOn && g_vrsVals.mode == 1 && g_vrsVals.wide == vrsmenu::kWideSharpChars && gpuopt::g_vrsLiveStub.mode == 1 && gpuopt::g_vrsLiveStub.wide == vrsmenu::kWideSharpChars);  // #151155 ON = 2x2 + glitter guard + sharp chars (70)
         Change(kVrsRowFirst + vrsmenu::kRowLayouts, -1); CHECK(g_vrsVals.layouts == 6 && !g_vrsPresetOn);
         Change(kVrs, 0); CHECK(!g_bootVrs && !g_vrsPresetOn && g_vrsVals.mode == 0 && g_vrsVals.layouts == 6);
         // #151081 the strength slider is on the GPU page row itself (the VRS page has no link): Left/Right walk Off..6 and stop at the ends
@@ -529,7 +531,7 @@ int main() {
         Change(kVrs, 1); CHECK(vrsmenu::StrengthOf(g_vrsVals) == vrsmenu::kStrengthTop);
         for (int s = vrsmenu::kStrengthTop - 1; s >= 0; --s) { Change(kVrs, -1); CHECK(vrsmenu::StrengthOf(g_vrsVals) == s); }
         CHECK(!g_bootVrs && gpuopt::g_vrsLiveStub.mode == 0);
-        { char vb[64]; uint32_t vc = 0; Change(kVrs, 1); Change(kVrs, 1); Change(kVrs, 1); Value(kVrs, vb, sizeof vb, vc); CHECK(strstr(vb, "3 2x2 chars sharp") != nullptr); }
+        { char vb[64]; uint32_t vc = 0; Change(kVrs, 1); Change(kVrs, 1); Change(kVrs, 1); Value(kVrs, vb, sizeof vb, vc); CHECK(strstr(vb, "3 2x2, moving sharp") != nullptr); }
         Change(kVrs, 0); CHECK(!g_bootVrs && g_vrsVals.mode == 0);  // A turns any strength Off
         g_vrsVals = vrsmenu::Values{}; g_vrsVals.mode = 3; g_vrsVals.layouts = 5; g_pages.page = savedPage; Change(kVrsPageRow, 0); CHECK(g_vrsAdvanced);  // saved Custom values open with their rows showing
         g_vrsAdvanced = false;
@@ -787,6 +789,15 @@ int main() {
         CHECK(!strcmp(vb, "Restart needed: Handheld max fps") && vc == cYellow && !strstr(vb, "(restart needed)"));
         CHECK(drawnValue("Restart needed: Handheld max fps", xRestart));  // drawn whole, not clipped with ".."
         CHECK(xRestart > 0 && xPlain > 0 && xRestart < xPlain);           // long value moved left of the normal value column
+        for (const char* pname : {"Handheld Balanced", "Handheld Performance", "Handheld 60 (max fps)"}) {
+            extraperf::g_testPresetName = pname; extraperf::g_testRestart = false;
+            float xp = -1, xr = -1;
+            CHECK(drawnValue(pname, xp));
+            extraperf::g_testRestart = true;
+            std::string wantR = std::string("Restart needed: ") + pname;
+            CHECK(drawnValue(wantR.c_str(), xr));
+            CHECK(xr > 0 && xp > 0 && xr < xp);
+        }
         extraperf::g_testPresetName = "OFF"; extraperf::g_testRestart = false; extraperf::g_testAny = false;
     }
     Move(-1);

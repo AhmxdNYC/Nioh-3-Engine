@@ -209,10 +209,15 @@ std::vector<Outcome> Apply(const std::wstring& gameDir, const Item* items, size_
 // mpc27 (#163558, regression #165155, merged 5000f10e): MeshletPreculling record 27 meshlet index via WaveReadLaneFirst.
 // Main PC GPU busy 8.53 -> 8.31 ms/frame, Ally MPC#27 0.71 -> 0.33 ms, same picture. Built by
 // gpu-shaders\meshcull\mpc27\build_mpc27.py; table gpu-shaders\meshcull\mpc27\mpc27_manifest.tsv.
+// GHDM (#124558): fast Hi-Z shadow depth reduction, universal DXIL, 100% same picture (+2.6% move RX 9070 MAX,
+// +6.4..8.7% Ally MAX, +0.5% Ally USER). Built by gpu-shaders\build_ghdm.py.
 #define SHADERFILE_RES_MPC27 1650
+#define SHADERFILE_RES_GHDM  1651
 static const struct { const char* name; const char* base; const char* ours; int res; } kShipped[] = {
     {"0x29ee0902.file", "42f045c370e99b80626c64e9d8084a4a855bb3baad3b04b8f634114d34b97b16",
      "d68bc39fde19dffda32a1301645eb0165486c3d02905de6d16d29a2f9b6b4267", SHADERFILE_RES_MPC27},
+    {"0x0104840c.file", "b6ae465a5876c3132f705a3a05e820c59905f6f03a64be945e75c3de646f1be7",
+     "129f03a0971e0a073b346224588e2ec0dbc41a4240e1a42efd285693e5742ce9", SHADERFILE_RES_GHDM},
 };
 
 size_t ShippedItems(void* module, Item* out, size_t cap) {

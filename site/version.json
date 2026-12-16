@@ -1,5 +1,5 @@
 {
-  "version": "1.9.18",
+  "version": "1.9.19",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "Major CPU and GPU smoothness update (same picture) plus Hell Rising DLC ownership check: fixes four background loading spin-locks, trims worker wake and object-update CPU overhead, enables hybrid P/E-core pinning and meshlet thread capping, batches DX12 resource barriers natively, promotes upload buffers into fast local VRAM on ReBAR GPUs, expands Selective World Shading (VRS mode 3) to 571 world shaders, and gates Hell Rising bosses and soul cores behind DLC ownership."
+  "notes": "Universal GPU wins (same picture): embeds the fast GHDM shadow depth-reduction shader (0x0104840c.file) with automatic SHA-256 backup/restore and auto-sizes GpuUploadHeap's local VRAM cap for 12-24 GB ReBAR GPUs. Adds a 3-tier Handheld Preset Ladder (Balanced / Performance / 60) that reaches ~60 fps standing and ~55 walking at native 1080p on ROG Ally with Frame Gen OFF, fixes Handheld VRS PSO tracking so shrine glow, lights and characters stay sharp (VrsWideExclude 70), adds opt-in SkipRenewFilter, and fixes high-core-count report telemetry."
 }

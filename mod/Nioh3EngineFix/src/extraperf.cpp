@@ -79,13 +79,18 @@ const int kPresetLv[kNumPresets][kNumOpts] = {
     // (trilinear froxel lookup), SSR half size (the engine's SSR STANDARD trace). Kept: fog / AO / blur / bloom / particles / LOD /
     // terrain / shadow distance. No XHALF (strobe risk, #216) and no XRES. notes\extreme-hq.md.
     {2, 0, 3, 0, 1, 0, 0, 0, 0, 0, 1, 1},
-    // #150301 Handheld max fps (human #150293: lower look OK in a preset; Ally ~40 fps, goal ~60): Extreme levels + SSR at
-    // half size (XSSR 1) + XRES 3, plus World shading (VRS, extraperf.h PresetWantsWorldShading). XSSR also keeps
-    // MatchPreset from reading it back as Extreme.
+    // #150301 / #897 Preset 6: Handheld Performance (Ally 1080p no-FG: 55.1 stand / 49.9 walk, +28-35%): Extreme levels +
+    // half-size SSR (XSSR 1) + XRES 3 (0.7x) + VRS 70 (lights/glow/characters sharp) + SkipRenewFilter.
+    {3, 2, 4, 3, 2, 3, 3, 3, 1, 2, 0, 1},
+    // #897 Preset 7: Handheld Balanced (Ally 1080p no-FG: 47.2 stand / 40.8 walk, +10%, sharp native-res): Optimized levels +
+    // half-size SSR (XSSR 1) + VRS 70 + SkipRenewFilter, NO XRES. XSSR 1 separates it from Preset 2 in MatchPreset.
+    {3, 2, 3, 3, 2, 2, 0, 0, 1, 1, 0, 1},
+    // #897 Preset 8: Handheld 60 (Ally 1080p no-FG: 59.6 stand / 54.7 walk, +39-47%): Handheld Performance + XRES 4 (0.6x) +
+    // RenderDistance 0.70 + VRS 70 + SkipRenewFilter. XRES 4 separates it from Preset 6 in MatchPreset.
     {3, 2, 4, 3, 2, 3, 3, 3, 1, 2, 0, 1},
 };
 // #67206 XRES level per preset (not a menu row; [ExtraPerf] XRES in the ini, a preset wins)
-const int kPresetRes[kNumPresets] = {0, 0, 0, 0, 3, 0, 3};
+const int kPresetRes[kNumPresets] = {0, 0, 0, 0, 3, 0, 3, 0, 4};
 const float kResMul[kResLevels] = {1.0f, 0.9f, 0.8f, 0.7f, 0.6f};
 volatile LONG g_res = 0;          // scale this process is running
 volatile LONG g_resPending = 0;   // scale a save writes; preset picks do not copy it into g_res (#80507)
@@ -93,12 +98,14 @@ bool g_resInst = false;
 bool g_rdChars = false;  // GH #142: [ExtraPerf] RenderDistanceCharacters (default 0)
 volatile LONG g_pamPct = 100;  // #151195: 100 / 75 / 50. Not part of any preset.
 bool g_pamInst = false;
-volatile LONG g_rdPct = 100;  // #67225: 50..100, step 5. 100 = the game's distance. Not part of any preset.
+volatile LONG g_rdPct = 100;  // #67225: 50..100, step 5. 100 = the game's distance. Handheld 60 sets 70; other presets leave it alone.
+bool g_rdFromPreset = false;
+int g_rdBeforePreset = 100;
 bool g_rdDraw = false, g_rdPlace = false, g_rdChar = false, g_rdProp = false;
 // #43269: the Optimizations preset row. Custom is not a level row; PresetName returns it when the XCLD-style levels match none of these.
 const char* const kPresetName[kNumPresets] = {"game (all off)", "Optimized with effect visuals", "Optimized", "Risky (max speed)",
                                               "Extreme (lower picture quality, more fps)", "Extreme HQ (native res)",
-                                              "Handheld max fps (lowest picture)"};
+                                              "Handheld Performance", "Handheld Balanced", "Handheld 60 (max fps)"};
 
 bool g_wanted = false;
 volatile LONG g_level[kNumOpts] = {};
@@ -118,6 +125,7 @@ const float kFogScaleMul[3] = {1.0f, 0.75f, 0.5f};  // #67772 XFOGS
 const float kSharpVal[kSharpLevels] = {0.0f, 0.0f, 0.25f, 0.5f, 0.75f, 1.0f};
 const char* const kSharpName[kSharpLevels] = {"game", "0.00", "0.25", "0.50", "0.75", "1.00 (game max)"};
 volatile LONG g_sharp = 0;
+volatile LONG g_skipRenewFilter = 0;
 // #67772 XSSR half-size flag: RLR parameter object via the engine's own lookup (RCO thread only)
 using SsrLookupFn = void* (*)(void* table, uint32_t key);
 void* const* g_ssrGlobal = nullptr;
@@ -139,7 +147,7 @@ struct Field {
     uint64_t writes = 0, refills = 0;
 };
 enum FieldId { fCloudMax, fCloudMin, fFogX, fFogZ, fFogScatter, fEraseEnd, fEraseStart, fShadowTaps, fTessDist, fTessRate,
-               fAoRays, fAoSteps, fAoContrast, fMb, fDof, fBloom, fSsrSteps, fSharp, kNumFields };
+               fAoRays, fAoSteps, fAoContrast, fMb, fDof, fBloom, fSsrSteps, fSharp, fRnNoise, fRnHighPass, kNumFields };
 Field g_f[kNumFields] = {{0x410, "VolumetricCloudMaxRaySampleNum", false}, {0x40C, "VolumetricCloudMinRaySampleNum", false},
                          {0x13DC, "VolumetricFogResolutionX", false}, {0x13E0, "VolumetricFogResolutionZ", false},
                          {0x1398, "VolumetricFogScatterScale", true}, {0xAF4, "ShadowEraseFarEnd", true},
@@ -147,7 +155,8 @@ Field g_f[kNumFields] = {{0x410, "VolumetricCloudMaxRaySampleNum", false}, {0x40
                          {0x1970, "TerrainTessellationMaxDistance", true}, {0x1978, "TerrainTessellationDistanceAdaptRate", true},
                          {0x12F4, "SSAORayNum", false}, {0x12F8, "SSAOStepNum", false}, {0x12D8, "SSAOContrast", true},
                          {0x188C, "LensSimulationMotionBlur2Enable", false}, {0x1700, "LensSimulationDOFFlag", false},
-                         {0x30, "BloomWeight", true}, {0x107C, "RLRRaySteps", false}, {0x1F58, "FsrSharpness", true}};
+                         {0x30, "BloomWeight", true}, {0x107C, "RLRRaySteps", false}, {0x1F58, "FsrSharpness", true},
+                         {0x1838, "RenewFilterNoiseStrength", true}, {0x1844, "RenewFilterHighPassStrength", true}};
 
 // "S+410 VolumetricCloudMaxRaySampleNum 256" (value as the field's type)
 void FieldText(const Field& f, uint32_t bits, char* buf, size_t n) {
@@ -268,14 +277,16 @@ void Configure(const StartInfo& si) {
     }
     int res = (int)GetPrivateProfileIntW(L"ExtraPerf", L"XRES", 0, ini);
     g_res = res < 0 || res >= kResLevels ? 0 : res;
+    g_skipRenewFilter = GetPrivateProfileIntW(L"ExtraPerf", L"SkipRenewFilter", 0, ini) != 0 ? 1 : 0;
     if (preset > 0 && preset < kNumPresets) {  // a preset in the ini wins over the per-option keys
         for (int o = 0; o < kNumOpts; ++o) g_level[o] = kPresetLv[preset][o];
         g_res = kPresetRes[preset];
+        if (PresetWantsRenewFilter(preset)) g_skipRenewFilter = 1;
     }
     // #67772 XSHARP is not a preset field either (so Preset = 4 + XSHARP = n is the 'Extreme + sharpen' arm)
     const int sh = (int)GetPrivateProfileIntW(L"ExtraPerf", L"XSHARP", 0, ini);
     g_sharp = sh < 0 || sh >= kSharpLevels ? 0 : sh;
-    // RenderDistance is not a preset field. Read it after the preset so Extreme cannot overwrite the slider.
+    // RenderDistance: presets 0..7 leave it alone; Preset 8 (Handheld 60) caps it to 0.70 when left higher.
     wchar_t rdBuf[32];
     GetPrivateProfileStringW(L"ExtraPerf", L"RenderDistance", L"1.00", rdBuf, 32, ini);
     wchar_t* rdEnd = nullptr;
@@ -283,6 +294,15 @@ void Configure(const StartInfo& si) {
     int pct = 100;
     if (rdEnd != rdBuf && rd == rd) pct = (int)(rd * 100.0 + (rd >= 0 ? 0.5 : -0.5));
     g_rdPct = SnapRd(pct);
+    g_rdFromPreset = false;
+    g_rdBeforePreset = (int)g_rdPct;
+    if (preset > 0 && preset < kNumPresets) {
+        const int prd = PresetRdPct(preset);
+        if (prd > 0 && g_rdPct > prd) {
+            g_rdPct = prd;
+            g_rdFromPreset = true;
+        }
+    }
     // #151195 ParticleAmount: not a preset field either.
     g_pamPct = SnapPam((int)GetPrivateProfileIntW(L"ExtraPerf", L"ParticleAmount", 100, ini));
     // GH #142: the character limit at UpdateCharacterLodDistance is the actor ACTIVATION distance (+0xAE14), not only a
@@ -299,9 +319,10 @@ bool RdChars() { return g_rdChars; }
 void SetRcoInstalled() {
     g_rco = true;
     XLOG("EXTRA: render-config options installed (XCLD %d, XFOG %d, XSHD %d, XSHF %d, XTER %d, XAO %d, XPOST %d, XFOGS %d, XSSR %d, "
-         "XSHARP %d = %s)",
+         "XSHARP %d = %s, SkipRenewFilter %d)",
          (int)g_level[kClouds], (int)g_level[kFog], (int)g_level[kShadowDist], (int)g_level[kShadowFilter], (int)g_level[kTerrain],
-         (int)g_level[kAO], (int)g_level[kPost], (int)g_level[kFogScale], (int)g_level[kSsr], (int)g_sharp, kSharpName[g_sharp]);
+         (int)g_level[kAO], (int)g_level[kPost], (int)g_level[kFogScale], (int)g_level[kSsr], (int)g_sharp, kSharpName[g_sharp],
+         (int)g_skipRenewFilter);
 }
 void SetGiInstalled(uintptr_t orig) {
     ep_giOrig = orig;
@@ -351,6 +372,8 @@ int RdPct() { return (int)g_rdPct; }
 float RdMul() { return ep_rdMul; }
 void SetRdPct(int pct) {
     pct = SnapRd(pct);
+    g_rdFromPreset = false;
+    g_rdBeforePreset = pct;
     const LONG old = InterlockedExchange(&g_rdPct, pct);
     UpdateCaveData();
     if (old != pct) XLOG("EXTRA: RenderDistance -> %.2f%s", (double)ep_rdMul, RdAvailable() ? "" : " - not installed");
@@ -436,6 +459,18 @@ const char* PresetName(int p) { return p >= 0 && p < kNumPresets ? kPresetName[p
 void ApplyPreset(int p) {
     if (p < 0 || p >= kNumPresets) return;
     for (int o = 0; o < kNumOpts; ++o) InterlockedExchange(&g_level[o], kPresetLv[p][o]);
+    InterlockedExchange(&g_skipRenewFilter, PresetWantsRenewFilter(p) ? 1 : 0);
+    const int prd = PresetRdPct(p);
+    if (prd > 0) {
+        if (!g_rdFromPreset) g_rdBeforePreset = (int)g_rdPct;
+        if (g_rdPct > prd) {
+            InterlockedExchange(&g_rdPct, prd);
+            g_rdFromPreset = true;
+        }
+    } else if (g_rdFromPreset) {
+        InterlockedExchange(&g_rdPct, SnapRd(g_rdBeforePreset));
+        g_rdFromPreset = false;
+    }
     // #80507: do not change the running render scale. Nioh3.exe+131CA9 is
     // `mov rdx, [rcx+8]` in the engine block coalescer at 0x131c50. rcx is the
     // neighbor header of the block being freed. A live XRES change makes
@@ -560,6 +595,22 @@ void ApplyS(uint8_t* S) {
     // the game's value as the base and Off() gives it back)
     if (const int sh = g_sharp) PutConst(S, g_f[fSharp], Bits(kSharpVal[sh]));
     else Off(S, g_f[fSharp]);
+    // SkipRenewFilter: cleanly zero NoiseStrength (S+0x1838) and HighPassStrength (S+0x1844) so PostEffectApply sets
+    // EnableRenewFilter = false and skips both full-res fight passes (~0.50 ms on handhelds) with intact RT routing.
+    if (g_skipRenewFilter) {
+        PutConst(S, g_f[fRnNoise], 0);
+        PutConst(S, g_f[fRnHighPass], 0);
+    } else {
+        Off(S, g_f[fRnNoise]);
+        Off(S, g_f[fRnHighPass]);
+    }
+}
+
+int SkipRenewFilterLevel() { return (int)g_skipRenewFilter; }
+void SetSkipRenewFilterLevel(int l) {
+    l = l ? 1 : 0;
+    const LONG old = InterlockedExchange(&g_skipRenewFilter, l);
+    if (old != l) XLOG("EXTRA: SkipRenewFilter -> %d", l);
 }
 
 void StatusLine(char* buf, unsigned n) {
