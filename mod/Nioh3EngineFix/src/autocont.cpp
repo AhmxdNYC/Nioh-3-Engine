@@ -15,16 +15,19 @@
 namespace autocont {
 namespace {
 
-// ---- v2.02 (RVAs; patches.json site AC1 + deps, verified by tests\test_patterns.py) ----
-constexpr uint32_t kSite = 0x1CECAED;        // E8 rel32 in TipPageConfirmCheck 1CECAE4 -> ConfirmPressed 283950
-constexpr uint32_t kCallee = 0x283950;       // ConfirmPressed: GameMain+3Eh || GameMain+3Fh (al), leaf, clobbers rax only
-constexpr uint32_t kCheck = 0x1CECAE4;       // TipPageConfirmCheck (only caller: TipPageLoadDoneTick 1CECB24)
-// TipPageConfirmCheck, whole: push rbx; sub rsp,20h; mov rbx,rcx; call 283950; test al,al; je; call 28393C; test al,al;
-// jne; call 27FBC44; test al,al; jne; call 22C5248; mov rax,[rbx]; xor edx,edx; mov rcx,rbx; call [rax+38h]; mov al,1
+// ---- v2.02 / DLC2 (RVAs resolved via Grva; patches.json site AC1 + deps, verified by tests\test_patterns.py) ----
+constexpr uint32_t kSite = 0x1CECAED;        // E8 rel32 in TipPageConfirmCheck -> ConfirmPressed (v2.02 1CECAED, DLC2 1F24845)
+constexpr uint32_t kCallee = 0x283950;       // ConfirmPressed: GameMain+3Eh || GameMain+3Fh (al), leaf, clobbers rax only (DLC2 5FCD8)
+constexpr uint32_t kCheck = 0x1CECAE4;       // TipPageConfirmCheck (only caller: TipPageLoadDoneTick; DLC2 1F2483C)
+// TipPageConfirmCheck, whole: push rbx; sub rsp,20h; mov rbx,rcx; call ConfirmPressed; test al,al; je; call; test al,al;
+// jne; call; test al,al; jne; call; mov rax,[rbx]; xor edx,edx; mov rcx,rbx; call [rax+38h]; mov al,1
 const uint8_t kCheckBytes[] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0xD9, 0xE8, 0x5E, 0x6E, 0x59, 0xFE, 0x84, 0xC0, 0x74, 0x26,
                                0xE8, 0x41, 0x6E, 0x59, 0xFE, 0x84, 0xC0, 0x75, 0x1D, 0xE8, 0x40, 0xF1, 0xB0, 0x00, 0x84, 0xC0, 0x75, 0x14,
                                0xE8, 0x3B, 0x87, 0x5D, 0x00, 0x48, 0x8B, 0x03, 0x33, 0xD2, 0x48, 0x8B, 0xCB, 0xFF, 0x50, 0x38, 0xB0, 0x01};
-constexpr uint32_t kTick = 0x1CECB24;        // TipPageLoadDoneTick head: push rbx; sub rsp,0B0h; cmp byte [rcx+71Bh],0 (load done)
+const uint8_t kCheckBytesDlc2[] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0xD9, 0xE8, 0x8E, 0xB4, 0x13, 0xFE, 0x84, 0xC0, 0x74, 0x26,
+                                   0xE8, 0x71, 0xB4, 0x13, 0xFE, 0x84, 0xC0, 0x75, 0x1D, 0xE8, 0xF0, 0xD7, 0xB2, 0x00, 0x84, 0xC0, 0x75, 0x14,
+                                   0xE8, 0xEB, 0x11, 0x62, 0x00, 0x48, 0x8B, 0x03, 0x33, 0xD2, 0x48, 0x8B, 0xCB, 0xFF, 0x50, 0x38, 0xB0, 0x01};
+constexpr uint32_t kTick = 0x1CECB24;        // TipPageLoadDoneTick head: push rbx; sub rsp,0B0h; cmp byte [rcx+71Bh],0 (DLC2 1F2487C)
 const uint8_t kTickBytes[] = {0x40, 0x53, 0x48, 0x81, 0xEC, 0xB0, 0x00, 0x00, 0x00, 0x80, 0xB9, 0x1B, 0x07, 0x00, 0x00, 0x00};
 
 void (*g_log)(const char*, ...) = nullptr;
@@ -130,12 +133,20 @@ volatile uint8_t* Start(const StartInfo& info) {
     g_log = info.log;
     if (!g_log || !info.base || !info.iniPath) return nullptr;
     const int want = (int)GetPrivateProfileIntW(L"General", L"AutoContinueLoad", 0, info.iniPath);
-    uint8_t* site = (uint8_t*)(info.base + Grva(kSite));
+    const uint32_t rSite = Grva(kSite), rCallee = Grva(kCallee), rCheck = Grva(kCheck), rTick = Grva(kTick);
+    if (!rSite || !rCallee || !rCheck || !rTick || rSite != rCheck + 9) {
+        g_log("AutoContinue: not installed (tip page code bytes differ - another patch or build)");
+        PSkip_Off("EngineFix", "AutoContinue", "AutoContinueLoad");  // #163749
+        return nullptr;
+    }
+    uint8_t* site = (uint8_t*)(info.base + rSite);
     int32_t rel = 0;
     memcpy(&rel, site + 1, 4);
-    if (site[0] != 0xE8 || (uintptr_t)(site + 5 + rel) != info.base + Grva(kCallee) ||
-        memcmp((const void*)(info.base + Grva(kCheck)), kCheckBytes, sizeof(kCheckBytes)) != 0 ||
-        memcmp((const void*)(info.base + Grva(kTick)), kTickBytes, sizeof(kTickBytes)) != 0) {
+    const void* check = (const void*)(info.base + rCheck);
+    const bool checkOk = memcmp(check, kCheckBytes, sizeof(kCheckBytes)) == 0 ||
+                         memcmp(check, kCheckBytesDlc2, sizeof(kCheckBytesDlc2)) == 0;
+    if (site[0] != 0xE8 || (uintptr_t)(site + 5 + rel) != info.base + rCallee || !checkOk ||
+        memcmp((const void*)(info.base + rTick), kTickBytes, sizeof(kTickBytes)) != 0) {
         g_log("AutoContinue: not installed (tip page code bytes differ - another patch or build)");
         PSkip_Off("EngineFix", "AutoContinue", "AutoContinueLoad");  // #163749
         return nullptr;
@@ -180,7 +191,8 @@ volatile uint8_t* Start(const StartInfo& info) {
         return nullptr;
     }
     if (HANDLE h = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr)) CloseHandle(h);
-    g_log("AutoContinue: installed (tip page confirm check 1CECAED), %s - [General] AutoContinueLoad = %d; switch in the mod menu",
+    g_log("AutoContinue: installed (tip page confirm check %X), %s - [General] AutoContinueLoad = %d; switch in the mod menu",
+          (unsigned)rSite,
           want ? "ON: the 'press to continue' page after a load closes as soon as the load is done" : "OFF (stock)", want);
     return g_switch;
 }

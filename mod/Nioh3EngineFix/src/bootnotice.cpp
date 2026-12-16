@@ -3,6 +3,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include "gamerva.h"
+#include <intrin.h>
 
 #include <cstdint>
 #include <cstring>
@@ -14,19 +15,24 @@
 namespace bootnotice {
 namespace {
 
-// ---- v2.02 (RVAs; patches.json BN1 / BN2, verified by tests\test_patterns.py) ----
-constexpr uint32_t kSite1 = 0x1C35393;    // E8 -> SystemMessageAdd E6DA30 (the autosave notice, text 0x3C4ABF1)
+// ---- v2.02 / DLC2 (RVAs resolved via Grva; patches.json BN1 / BN2, verified by tests\test_patterns.py) ----
+constexpr uint32_t kSite1 = 0x1C35393;    // E8 -> SystemMessageAdd (v2.02 1C35393 -> E6DA30, DLC2 1E59B55 -> F41480)
 constexpr uint32_t kShow = 0xE6DA30;      // SystemMessageAdd(xmm0 unused, wstring* text, u8 confirm); frees *text at its end
-constexpr uint32_t kFree = 0x310C18;      // StringReset(wstring*): free the heap buffer when cap >= 8, set it empty
-constexpr uint32_t kSite2 = 0x1C353A2;    // E8 -> GfxSettingsTooHeavy 1FE3D38 (the Yes/No "reset all settings" warning)
+constexpr uint32_t kFree = 0x310C18;      // StringReset(wstring*): free the heap buffer when cap >= 8, set it empty (DLC2 5C220)
+constexpr uint32_t kSite2 = 0x1C353A2;    // E8 -> GfxSettingsTooHeavy (v2.02 1C353A2 -> 1FE3D38, DLC2 1E59B64 -> 226BBAC)
 constexpr uint32_t kCheck = 0x1FE3D38;
 constexpr uint32_t kSaveMgr = 0x45C8480;  // SaveMgr* g_SaveMgr; [+10h] = state the boot sequencer waits on in states 7-9
-// mov ecx,3C4ABF1h; call 5A4B04; mov rdx,rax; lea rcx,[rbp-50h]; call 310374; mov esi,1; mov rdx,rax; mov r8b,sil; call E6DA30;
+// v2.02: mov ecx,3C4ABF1h; call 5A4B04; mov rdx,rax; lea rcx,[rbp-50h]; call 310374; mov esi,1; mov rdx,rax; mov r8b,sil; call E6DA30;
 // cmp [rdi+55h],r13b; jne; call 1FE3D38; test al,al; je   (rdi = the sequencer object for the whole function)
 const uint8_t kSeqBytes[] = {0xB9, 0xF1, 0xAB, 0xC4, 0x03, 0xE8, 0x88, 0xF7, 0x96, 0xFE, 0x48, 0x8B, 0xD0, 0x48, 0x8D, 0x4D, 0xB0,
                              0xE8, 0xEC, 0xAF, 0x6D, 0xFE, 0xBE, 0x01, 0x00, 0x00, 0x00, 0x48, 0x8B, 0xD0, 0x44, 0x8A, 0xC6,
                              0xE8, 0x98, 0x86, 0x23, 0xFF, 0x44, 0x38, 0x6F, 0x55, 0x0F, 0x85, 0xAD, 0x01, 0x00, 0x00,
                              0xE8, 0x91, 0xE9, 0x3A, 0x00, 0x84, 0xC0, 0x0F, 0x84, 0xA0, 0x01, 0x00, 0x00};
+// DLC2 (1E59B39..1E59B70): mov esi,1 hoisted earlier; [rdi+7Dh] instead of [rdi+55h]; BN1 at +1Ch, BN2 at +2Bh.
+const uint8_t kSeqBytesDlc2[] = {0xB9, 0xF1, 0xAB, 0xC4, 0x03, 0xE8, 0xDD, 0xBC, 0x4F, 0xFE, 0x48, 0x8B, 0xD0, 0x48, 0x8D, 0x4D, 0xB0,
+                                 0xE8, 0x69, 0x35, 0x20, 0xFE, 0x48, 0x8B, 0xD0, 0x44, 0x8A, 0xC6,
+                                 0xE8, 0x26, 0x79, 0x0E, 0xFF, 0x44, 0x38, 0x6F, 0x7D, 0x0F, 0x85, 0xAD, 0x01, 0x00, 0x00,
+                                 0xE8, 0x43, 0x20, 0x41, 0x00, 0x84, 0xC0, 0x0F, 0x84, 0xA0, 0x01, 0x00, 0x00};
 constexpr uint32_t kSeqAt = 0x1C35372;
 // StringReset head: push rbx; sub rsp,20h; cmp qword [rcx+18h],8; mov rbx,rcx; jb
 const uint8_t kFreeBytes[] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x83, 0x79, 0x18, 0x08, 0x48, 0x8B, 0xD9, 0x72};
@@ -64,21 +70,48 @@ uint8_t* AllocNear(uintptr_t lo, uintptr_t hi, size_t size) {
     return AllocIn(lo > reach + 0x10000 ? lo - reach : 0x10000, lo, size);
 }
 
-// One interlocked 8-byte compare-exchange (both sites fit one aligned qword: 1C35393..97 in 1C35390, 1C353A2..A6 in 1C353A0).
-bool Patch8(uint8_t* p, const uint8_t* bytes, size_t len) {
-    const uintptr_t a = (uintptr_t)p, w8 = a & ~uintptr_t(7);
-    if (a + len > w8 + 8) return false;
+// One interlocked 8- or 16-byte compare-exchange (v2.02 sites fit 8B; DLC2 1E59B55..59 and 1E59B64..68 straddle 8B and fit 16B).
+bool PatchAtomic(uint8_t* p, const uint8_t* bytes, size_t len) {
+    const uintptr_t a = (uintptr_t)p, w8 = a & ~uintptr_t(7), w16 = a & ~uintptr_t(15);
+    const bool fit8 = a + len <= w8 + 8, fit16 = a + len <= w16 + 16;
+    if (!fit8 && !fit16) return false;
+    void* win = fit8 ? (void*)w8 : (void*)w16;
+    const size_t wlen = fit8 ? 8 : 16;
     DWORD old = 0;
-    if (!VirtualProtect((void*)w8, 8, PAGE_EXECUTE_READWRITE, &old)) return false;
-    volatile LONG64* q = (volatile LONG64*)w8;
-    const LONG64 cur = *q;
-    LONG64 nw = cur;
-    memcpy((uint8_t*)&nw + (a - w8), bytes, len);
-    const bool ok = InterlockedCompareExchange64(q, nw, cur) == cur;
-    VirtualProtect((void*)w8, 8, old, &old);
-    FlushInstructionCache(GetCurrentProcess(), (void*)w8, 8);
+    if (!VirtualProtect(win, wlen, PAGE_EXECUTE_READWRITE, &old)) return false;
+    bool ok = false;
+    if (fit8) {
+        volatile LONG64* q = (volatile LONG64*)w8;
+        const LONG64 cur = *q;
+        LONG64 nw = cur;
+        memcpy((uint8_t*)&nw + (a - w8), bytes, len);
+        ok = InterlockedCompareExchange64(q, nw, cur) == cur;
+    } else {
+        volatile LONG64* q = (volatile LONG64*)w16;
+        alignas(16) LONG64 cur[2] = {q[0], q[1]};
+        LONG64 nw[2] = {cur[0], cur[1]};
+        memcpy((uint8_t*)nw + (a - w16), bytes, len);
+        ok = _InterlockedCompareExchange128(q, nw[1], nw[0], cur) != 0;
+    }
+    VirtualProtect(win, wlen, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), win, wlen);
     return ok;
 }
+bool PatchSpin(uint8_t* p, const uint8_t* bytes, size_t len) {
+    static const uint8_t spin[2] = {0xEB, 0xFE};
+    uint8_t orig[2] = {p[0], p[1]};
+    if (len < 3 || !PatchAtomic(p, spin, 2)) return false;
+    DWORD old = 0;
+    if (!VirtualProtect(p + 2, len - 2, PAGE_EXECUTE_READWRITE, &old)) {
+        PatchAtomic(p, orig, 2);
+        return false;
+    }
+    memcpy(p + 2, bytes + 2, len - 2);
+    VirtualProtect(p + 2, len - 2, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), p, len);
+    return PatchAtomic(p, bytes, 2);
+}
+bool Patch(uint8_t* p, const uint8_t* bytes, size_t len) { return PatchAtomic(p, bytes, len) || PatchSpin(p, bytes, len); }
 
 // tiny emitter: rip-relative operands are given as page offsets
 struct Emit {
@@ -140,9 +173,10 @@ DWORD WINAPI Watch(void* param) {
             last = st;
         }
         if (st >= 7 && st <= 9) {
+            const uint32_t rSm = Grva(kSaveMgr);
             uintptr_t sm = 0;
             int32_t v = 0;
-            if (ReadPtr(g_base + Grva(kSaveMgr), &sm) && sm && ReadI32(sm + 0x10, &v) && v != lastSm) {
+            if (rSm && ReadPtr(g_base + rSm, &sm) && sm && ReadI32(sm + 0x10, &v) && v != lastSm) {
                 g_log("BootNotice: save manager state [+10h] = %d (sequencer state %d waits for it)", v, st);
                 lastSm = v;
             }
@@ -177,18 +211,27 @@ void Start(const StartInfo& info) {
         if (strncmp(why, "default", 7) != 0) g_log("BootNotice: off (%s = 0) - the boot notices are stock", why);
         return;
     }
-    const uint8_t* seq = (const uint8_t*)(info.base + Grva(kSeqAt));
-    if (memcmp(seq, kSeqBytes, sizeof(kSeqBytes)) != 0 || memcmp((const void*)(info.base + Grva(kFree)), kFreeBytes, sizeof(kFreeBytes)) != 0) {
+    const uint32_t rSeqAt = Grva(kSeqAt), rFree = Grva(kFree), rSite1 = Grva(kSite1), rSite2 = Grva(kSite2),
+                   rShow = Grva(kShow), rCheck = Grva(kCheck);
+    if (!rSeqAt || !rFree || !rSite1 || !rSite2 || !rShow || !rCheck) {
         g_log("BootNotice: not installed (boot sequencer code bytes differ - another patch or build)");
         PSkip_Off("EngineFix", "BootNotice", "SkipBootNotice");  // #163749
         return;
     }
-    uint8_t* s1 = (uint8_t*)(info.base + Grva(kSite1));
-    uint8_t* s2 = (uint8_t*)(info.base + Grva(kSite2));
+    const uint8_t* seq = (const uint8_t*)(info.base + rSeqAt);
+    const bool seqV202 = memcmp(seq, kSeqBytes, sizeof(kSeqBytes)) == 0 && rSite1 == rSeqAt + 0x21 && rSite2 == rSeqAt + 0x30;
+    const bool seqDlc2 = memcmp(seq, kSeqBytesDlc2, sizeof(kSeqBytesDlc2)) == 0 && rSite1 == rSeqAt + 0x1C && rSite2 == rSeqAt + 0x2B;
+    if ((!seqV202 && !seqDlc2) || memcmp((const void*)(info.base + rFree), kFreeBytes, sizeof(kFreeBytes)) != 0) {
+        g_log("BootNotice: not installed (boot sequencer code bytes differ - another patch or build)");
+        PSkip_Off("EngineFix", "BootNotice", "SkipBootNotice");  // #163749
+        return;
+    }
+    uint8_t* s1 = (uint8_t*)(info.base + rSite1);
+    uint8_t* s2 = (uint8_t*)(info.base + rSite2);
     int32_t r1 = 0, r2 = 0;
     memcpy(&r1, s1 + 1, 4);
     memcpy(&r2, s2 + 1, 4);
-    if ((uintptr_t)(s1 + 5 + r1) != info.base + Grva(kShow) || (uintptr_t)(s2 + 5 + r2) != info.base + Grva(kCheck)) {
+    if (s1[0] != 0xE8 || s2[0] != 0xE8 || (uintptr_t)(s1 + 5 + r1) != info.base + rShow || (uintptr_t)(s2 + 5 + r2) != info.base + rCheck) {
         g_log("BootNotice: not installed (call targets differ)");
         PSkip_Off("EngineFix", "BootNotice", "SkipBootNotice");  // #163749
         return;
@@ -201,7 +244,7 @@ void Start(const StartInfo& info) {
         return;
     }
     uint8_t* p = g_page;
-    const uint64_t pFree = info.base + Grva(kFree), pShow = info.base + Grva(kShow), pCheck = info.base + Grva(kCheck);
+    const uint64_t pFree = info.base + rFree, pShow = info.base + rShow, pCheck = info.base + rCheck;
     memcpy(p + kPFree, &pFree, 8);
     memcpy(p + kPShow, &pShow, 8);
     memcpy(p + kPCheck, &pCheck, 8);
@@ -248,19 +291,20 @@ void Start(const StartInfo& info) {
     const int32_t n1 = (int32_t)d1, n2 = (int32_t)d2;
     memcpy(c1 + 1, &n1, 4);
     memcpy(c2 + 1, &n2, 4);
-    const bool ok1 = Patch8(s1, c1, 5), ok2 = Patch8(s2, c2, 5);
+    const bool ok1 = Patch(s1, c1, 5), ok2 = Patch(s2, c2, 5);
     if (!ok1 || !ok2) {
         // undo the one that went in: both thunks are self-contained, but keep the pair consistent
         uint8_t o1[5] = {0xE8}, o2[5] = {0xE8};
         memcpy(o1 + 1, &r1, 4);
         memcpy(o2 + 1, &r2, 4);
-        if (ok1) Patch8(s1, o1, 5);
-        if (ok2) Patch8(s2, o2, 5);
+        if (ok1) Patch(s1, o1, 5);
+        if (ok2) Patch(s2, o2, 5);
         g_log("BootNotice: not installed (site write failed: BN1 %d BN2 %d)", ok1 ? 1 : 0, ok2 ? 1 : 0);
         return;
     }
     if (HANDLE h = CreateThread(nullptr, 0, Watch, g_page, 0, nullptr)) CloseHandle(h);
-    g_log("BootNotice: installed (boot sequencer 1C35188 sites BN1 1C35393 notice, BN2 1C353A2 graphics warning), %s - %s",
+    g_log("BootNotice: installed (sites BN1 %X notice, BN2 %X graphics warning), %s - %s",
+          (unsigned)rSite1, (unsigned)rSite2,
           want == 1 ? "ON: the autosave notice and the 'reset settings?' warning are skipped (hands-free boot)"
                     : "state log only (stock notices)",
           why);
