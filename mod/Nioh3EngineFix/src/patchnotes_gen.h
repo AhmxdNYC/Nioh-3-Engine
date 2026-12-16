@@ -3,6 +3,8 @@
 #pragma once
 #include "patchnotes.h"
 namespace patchnotes {
+inline const char* const kB49[] = {"Fixed (report #257 / #300): crash at Nioh3.exe+0x2ee8479 when turning FSR or DLSS Frame Generation on while overlays (Medal / Discord) delay swapchain rebuild; DeviceResetGuard now passes the real renderer pointer (instead of engine) when retrying DisplaySettingsWatcher so the real DX12 device recovers cleanly"};
+inline const Report kR49[] = {{"#257", 1, "Crash: Nioh3.exe+0x2ee8479 0xC0000005 EngineFix 1.9.21", "Fixed (report #257): DeviceResetGuard retry now passes the real renderer pointer so Frame Generation toggles recover without crashing"}};
 inline const char* const kB48[] = {"Fixed (report #256): a crash at Nioh3.exe+0x2f13ea5 when turning Frame Generation or VSync on while overlays (Medal / Discord) delay swapchain rebuild; DeviceResetGuard now safely skips the already-destroyed teardown ring flush on retry so recovery completes cleanly", "Fixed (report #255): Frame warp no longer shakes or zooms the screen when walking around (pure walking translation is ignored and target movement is subtracted from orbit warps)", "Frame warp (Settings > Game) now activates automatically whenever FSR Frame Generation is ON (where the HUD stays 100% unwarped) and stays cleanly idle ('ON (waiting for FSR FG)') when Frame Gen is off"};
 inline const Report kR48[] = {{"#256", 1, "Crash: Nioh3.exe+0x2f13ea5 0xC0000005 EngineFix 1.9.20", "Fixed (report #256): crash on display reset retry after turning Frame Generation on"}, {"#255", 1, "Mod report: Frame warp makes the screen shake when moving around", "Fixed (report #255): Frame warp no longer shakes or zooms while walking around"}};
 inline const char* const kB47[] = {"Native DX12 Frame Warp (OFF by default, Settings > Game > Frame warp): re-aims the latest camera angle right before display to cut camera input latency, toggleable live with no restart", "Auto-supports FSR Frame Generation (Mode B): automatically detects FSR Frame Gen across AMD, NVIDIA and Intel GPUs to late-warp both generated and real frames while keeping the game HUD and mod OSD 100% unwarped", "Special Effects / VFX performance telemetry (vfxstats): measures live CPU emitters, all 9 EffectUpdate worker threads, and GPU particle counts with slow-frame correlation in 30 s logs, HITCH lines, and player reports"};
@@ -100,6 +102,7 @@ inline const Report kR13[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB14[] = {"Style rank colors now follow Nioh's gear rarities, from Common white (C) to Ethereal red (SSS)", "Classic rank colors: a new Style meter row brings back the old colors"};
 inline const Report kR14[] = {{nullptr, 0, nullptr, nullptr}};
 inline const Release kReleases[] = {
+    {"v1.9.22", "2026-12-16", "Fixed crash at Nioh3.exe+0x2ee8479 when turning FSR or DLSS Frame Generation on (report #257 / #300): DeviceResetGuard retry now passes the real renderer pointer so swapchain recovery completes cleanly", kB49, 1, kR49, 1},
     {"v1.9.21", "2026-12-16", "Fixed crash at Nioh3.exe+0x2f13ea5 when turning Frame Generation on (report #256) and eliminated Frame warp screen shake / walking zoom (report #255)", kB48, 3, kR48, 2},
     {"v1.9.20", "2026-12-16", "Native DX12 Frame Warp (OFF by default, live toggle in Settings > Game, automatic FSR Frame Generation support with unwarped HUD/OSD) and VFX / special-effects performance telemetry in logs, HITCH lines, and reports", kB47, 3, kR47, 0},
     {"v1.9.19", "2026-12-16", "Universal GPU wins (embedded GHDM depth-reduction shader + VRAM-scaled GpuUploadHeap auto-cap), 3-tier Handheld Preset Ladder (Balanced / Performance / 60), VRS shrine-glow & sharp-character fix (VrsWideExclude 70), SkipRenewFilter, and report telemetry fixes", kB46, 4, kR46, 0},
@@ -114,7 +117,6 @@ inline const Release kReleases[] = {
     {"v1.9.10", "2026-12-13", "Better crash and freeze logs: Fatal error crashes say where they happened (report #234), GPU crash details, a freeze log; report AI/fps windows skip menu time (report #238)", kB37, 4, kR37, 2},
     {"v1.9.9", "2026-12-13", "Report box: reports now carry the enemy AI lines from before the mod menu opened, also with Frame Generation (report #228)", kB36, 3, kR36, 1},
     {"v1.9.8", "2026-12-13", "Fixed: lower lowest fps on bigger CPUs since 1.9.2 (report #225); Loader wait LW 2 is back to 4-thread CPUs only", kB35, 1, kR35, 1},
-    {"v1.9.7", "2026-12-13", "FPS overlay no longer turns itself off after many Frame Generation toggles", kB34, 1, kR34, 0},
 };
 constexpr int kReleaseN = 15;
 }  // namespace patchnotes

@@ -57,6 +57,7 @@ drgRs PROC FRAME
     mov     rcx, rdi                                ; watcher
     movzx   edx, al                                 ; reset result
     movzx   r8d, byte ptr [rsp+69h]                 ; watcher's [rsp+39h] (its rsp = our entry rsp + 8 = rsp + 30h)
+    mov     r9, r15                                 ; watcher's arg2 (renderer, preserved across 226D140; GH #257)
     call    DrgResetResult
     add     rsp, 20h
     pop     rdx
