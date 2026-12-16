@@ -28,21 +28,25 @@ typedef uint64_t (*HgUpdateFn)(uint64_t,uint64_t);
 typedef uint64_t (*HgKillFn)(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t);
 static HgUpdateFn g_hg_update;
 static HgKillFn g_hg_kill;
+#ifndef TR_HAVE_IS_DLC2
+static inline int TrIsDlc2(void) { return 0; }
+#endif
 static __attribute__((noinline)) uint64_t HgUpdate(uint64_t a,uint64_t context) {
+    const uint32_t d = TrIsDlc2() ? 0x10u : 0u;
     int s=HgSlot(a); uint8_t prior=0;
     if(s>=0) {
         // AF910's hazard branch and kill-volume branch both test the prior latch.
         // It recalculates this latch from native world data before returning.
-        if(*(uint8_t*)(a+0x89B)) HgMark(s,a);
-        prior=*(uint8_t*)(a+0x89A);
-        *(uint8_t*)(a+0x89A)=HG_LATCH_UNSET;
+        if(*(uint8_t*)(a+0x89B+d)) HgMark(s,a);
+        prior=*(uint8_t*)(a+0x89A+d);
+        *(uint8_t*)(a+0x89A+d)=HG_LATCH_UNSET;
     }
     uint64_t result=g_hg_update(a,context);
     if(s>=0) {
         // AF910 returns early on a just-spawned actor (+852 set, 4032C4) without touching the latch.
         // An unchanged sentinel means "not recalculated", not a hazard (#300 Ally: boss removed every 2 s).
-        if(*(uint8_t*)(a+0x89A)==HG_LATCH_UNSET) *(uint8_t*)(a+0x89A)=prior;
-        else if(HgSlot(a)==s && *(uint8_t*)(a+0x89A)) HgMark(s,a);
+        if(*(uint8_t*)(a+0x89A+d)==HG_LATCH_UNSET) *(uint8_t*)(a+0x89A+d)=prior;
+        else if(HgSlot(a)==s && *(uint8_t*)(a+0x89A+d)) HgMark(s,a);
     }
     return result;
 }

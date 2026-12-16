@@ -97,15 +97,16 @@ static int MenuIdShown(uint64_t mgr, uint32_t id) {
 static int ShrineOpen(void) {
     uint64_t mgr = 0;
     int i, changed = 0, o = 0;
-    char line[0xED * 4 + 8];
+    const int kMenuMax = gamerva::g_known ? 0xED : 0xF4;  // v2.02: 0xED slots; DLC2: 0xF4 slots (160 menus)
+    char line[0xF4 * 4 + 8];
     if (g_shrineSt != 1 || !Rd64(g_menuMgrG, &mgr) || mgr < 0x10000) return 0;
-    for (i = 1; i < 0xED; ++i) {
+    for (i = 1; i < kMenuMax; ++i) {
         const uint8_t on = (uint8_t)MenuIdShown(mgr, (uint32_t)i);
         if (on != g_openSet[i]) { g_openSet[i] = on; changed = 1; }
     }
     if (changed && g_openLogs < 400) {
         ++g_openLogs;
-        for (i = 1; i < 0xED && o < (int)sizeof line - 6; ++i) if (g_openSet[i]) o += snprintf(line + o, sizeof line - o, " %X", i);
+        for (i = 1; i < kMenuMax && o < (int)sizeof line - 6; ++i) if (g_openSet[i]) o += snprintf(line + o, sizeof line - o, " %X", i);
         line[o] = 0;
         Log("menus shown:%s", o ? line : " none");
     }

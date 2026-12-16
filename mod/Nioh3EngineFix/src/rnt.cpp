@@ -126,10 +126,12 @@ bool StoreStats(void* entry, Rec* rec) {
 }
 
 void* LiveGraph() {
+    const uint32_t gmRva = Grva(kRvaGameMain);
+    if (!gmRva) return nullptr;
     uint8_t* O = nullptr;
-    if (!Load(g_base + Grva(kRvaGameMain), &O) || !O) return nullptr;
+    if (!Load(g_base + gmRva, &O) || !O) return nullptr;
     uint8_t* host = nullptr;
-    if (!Load(O + 0x538, &host) || !host) return nullptr;
+    if (!Load(O + (gamerva::IsDlc2() ? 0x538u : 0x530u), &host) || !host) return nullptr;
     void* graph = nullptr;
     if (!Load(host + 0x128, &graph)) return nullptr;
     return graph;
@@ -148,28 +150,32 @@ void* FirstOf(void* graph) {
 
 bool BytesMatch(const uint8_t* image, size_t imageBytes) {
     auto has = [&](uint32_t rva, const uint8_t* sig, size_t n) -> bool {
-        if ((size_t)rva + n > imageBytes) return false;
+        if (!rva || (size_t)rva + n > imageBytes) return false;
         return memcmp(image + rva, sig, n) == 0;
     };
+    const uint32_t rGm = Grva(kRvaGameMain), rGet = Grva(kRvaGetter), rStats = Grva(kRvaStatsLoad);
+    const uint32_t rNext = Grva(kRvaNext), rFirst = Grva(kRvaFirst), rGraph = Grva(kRvaGraph), rBox = Grva(kRvaBox);
+    if (!rGm || !rGet || !rStats || !rNext || !rFirst || !rGraph || !rBox) return false;
     const uint8_t kGetterHead[] = {0x48, 0x8B, 0x05};
-    const uint8_t kGetterTail[] = {0x48, 0x85, 0xC0, 0x74, 0x07, 0x8B, 0x80, 0xC0, 0x06, 0x00, 0x00, 0xC3};
+    const uint8_t kGetterTail[]     = {0x48, 0x85, 0xC0, 0x74, 0x07, 0x8B, 0x80, 0xC0, 0x06, 0x00, 0x00, 0xC3};
+    const uint8_t kGetterTailDlc2[] = {0x48, 0x85, 0xC0, 0x74, 0x07, 0x8B, 0x80, 0xC8, 0x06, 0x00, 0x00, 0xC3};
     const uint8_t kStats[] = {0x48, 0x8B, 0x7F, 0x40};
     const uint8_t kNext[] = {0x48, 0x8B, 0x76, 0x38};
     const uint8_t kFirst[] = {0x48, 0x8B, 0x36};
     const uint8_t kGraph[] = {0x48, 0x8B, 0x83, 0x28, 0x01, 0x00, 0x00};
     const uint8_t kBox[] = {0x48, 0x8B, 0x40, 0x28};
-    if (!has(kRvaGetter, kGetterHead, sizeof kGetterHead)) return false;
-    if ((size_t)kRvaGetter + 7 + sizeof kGetterTail > imageBytes) return false;
+    if (!has(rGet, kGetterHead, sizeof kGetterHead)) return false;
+    if ((size_t)rGet + 7 + sizeof kGetterTail > imageBytes) return false;
     int32_t rel = 0;
-    memcpy(&rel, image + kRvaGetter + 3, 4);
-    const int64_t target = (int64_t)kRvaGetter + 7 + rel;
-    if (target != (int64_t)kRvaGameMain) return false;
-    if (!has(kRvaGetter + 7, kGetterTail, sizeof kGetterTail)) return false;
-    return has(kRvaStatsLoad, kStats, sizeof kStats)
-        && has(kRvaNext, kNext, sizeof kNext)
-        && has(kRvaFirst, kFirst, sizeof kFirst)
-        && has(kRvaGraph, kGraph, sizeof kGraph)
-        && has(kRvaBox, kBox, sizeof kBox);
+    memcpy(&rel, image + rGet + 3, 4);
+    const int64_t target = (int64_t)rGet + 7 + rel;
+    if (target != (int64_t)rGm) return false;
+    if (!has(rGet + 7, kGetterTail, sizeof kGetterTail) && !has(rGet + 7, kGetterTailDlc2, sizeof kGetterTailDlc2)) return false;
+    return has(rStats, kStats, sizeof kStats)
+        && has(rNext, kNext, sizeof kNext)
+        && has(rFirst, kFirst, sizeof kFirst)
+        && has(rGraph, kGraph, sizeof kGraph)
+        && has(rBox, kBox, sizeof kBox);
 }
 
 double MsFromTicks(double ticks, double ticksPerMs) {

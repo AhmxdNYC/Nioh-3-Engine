@@ -90,21 +90,23 @@ static __attribute__((noinline)) int BiRdMem(uint64_t a, void* out, unsigned n) 
 // Byte checks (v2.02 bytes, read in re/Nioh3.dump.exe). Any miss = probe off for the session. The registry global is taken from
 // DoorControlCmd_Apply's own load (60C6C8 mov rcx,[rip+disp]) and its call must land on GadgetFindByHash 1325620 (map at +0x28).
 static __attribute__((noinline)) int BiGpCheck(void) {
-    static const struct { uint32_t rva, off; const char* pat; } k[] = {
-        {0x60C6BC, 0, "40 53 48 83 EC 20 8B 51 08 4C 8B C9 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 85 C0 74 57 48 8B 98 30 02 00 00 48 85 DB 74 4B 83 BB 94 01 00 00 05"},
-        {0x1325620, 0, "4C 8B 41 28 49 8B C8 49 8B 40 08 80 78 19 00 75 17 39 50 20"},
-        {0x1325620, 0x46, "49 8B 48 28 80 B9 6D 02 00 00 00"},
-        {0x7D4480, 0, "48 83 EC 28 8B D1 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B C8 48 83 C4 28 E9 02 00 00 00"},
-        {0x7D41E0, 0, "48 89 5C 24 08 57 48 83 EC 20 8B FA 48 8B D9 E8 ?? ?? ?? ?? 48 85 C0 74 3D 48 8B 4B 18"},
-        {0x7D41E0, 0x44, "49 6B D0 6C"},
-        {0x4AD949, 0xD, "0F 28 90 20 01 00 00"},                             // #154815: GadgetFindByHash result, pos at +0x120
-        {0x4ADE29, 0, "0F 28 83 90 00 00 00 F3 0F 7F 87 20 01 00 00"},       // +0x120 = part+0x90
-        {0x4AD7FC, 0, "41 8B 5E 5C 89 9F C0 02 00 00"},                     // +0x2C0 = desc+0x5C (the map / door key)
+    static const struct { uint32_t rva, off, off2; const char* pat; } k[] = {
+        {0x60C6BC, 0, 0, "40 53 48 83 EC 20 8B 51 08 4C 8B C9 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 85 C0 74 57 48 8B 98 30 02 00 00 48 85 DB 74 4B 83 BB 94 01 00 00 05"},
+        {0x1325620, 0, 0, "4C 8B 41 28 49 8B C8 49 8B 40 08 80 78 19 00 75 17 39 50 20"},
+        {0x1325620, 0x46, 0x46, "49 8B 48 28 80 B9 6D 02 00 00 00"},
+        {0x7D4480, 0, 0, "48 83 EC 28 8B D1 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B C8 48 83 C4 28 E9 02 00 00 00"},
+        {0x7D41E0, 0, 0, "48 89 5C 24 08 57 48 83 EC 20 8B FA 48 8B D9 E8 ?? ?? ?? ?? 48 85 C0 74 ?? 48 8B 4B 18"},
+        {0x7D41E0, 0x44, 0x46, "49 6B D0 6C"},
+        {0x4AD949, 0xD, 0xD, "0F 28 90 20 01 00 00"},                             // #154815: GadgetFindByHash result, pos at +0x120
+        {0x4ADE29, 0, 0, "0F 28 83 90 00 00 00 F3 0F 7F 87 20 01 00 00"},       // +0x120 = part+0x90
+        {0x4AD7FC, 0, 0, "41 8B 5E 5C 89 9F C0 02 00 00"},                     // +0x2C0 = desc+0x5C (the map / door key)
     };
     uint8_t buf[64];
     for (unsigned i = 0; i < sizeof k / sizeof k[0]; ++i) {
         uint32_t r = Grva(k[i].rva);
-        if (!r || !BiRdMem(B + r + k[i].off, buf, sizeof buf) || !BiPatMatch(buf, k[i].pat)) { Log("BOSSINSERT GATEPROBE off: bytes at %X+%X differ (fail closed)", k[i].rva, k[i].off); PSkip_Off("Training", "BOSSINSERT GATEPROBE", "GateProbe");  /* #163749 */ return 0; }
+        const int ok1 = r && BiRdMem(B + r + k[i].off, buf, sizeof buf) && BiPatMatch(buf, k[i].pat);
+        const int ok2 = !ok1 && r && k[i].off2 != k[i].off && BiRdMem(B + r + k[i].off2, buf, sizeof buf) && BiPatMatch(buf, k[i].pat);
+        if (!ok1 && !ok2) { Log("BOSSINSERT GATEPROBE off: bytes at %X+%X differ (fail closed)", k[i].rva, k[i].off); PSkip_Off("Training", "BOSSINSERT GATEPROBE", "GateProbe");  /* #163749 */ return 0; }
     }
     uint64_t site = B + Grva(0x60C6BC); int32_t disp = 0, rel = 0;
     if (!BiRdMem(site + 0xF, &disp, 4) || !BiRdMem(site + 0x14, &rel, 4) || site + 0x18 + (int64_t)rel != B + Grva(0x1325620)) { Log("BOSSINSERT GATEPROBE off: 60C6CF does not call GadgetFindByHash (fail closed)"); PSkip_Off("Training", "BOSSINSERT GATEPROBE", "GateProbe");  /* #163749 */ return 0; }
@@ -289,38 +291,46 @@ static uint64_t BiCpBox(uint64_t mgr, uint64_t box, uint64_t en) {
 }
 // Byte checks (v2.02 bytes, re/Nioh3.dump.exe), fail closed: any miss = no hook at all. Copied prologues have no rip-relative bytes.
 static __attribute__((noinline)) int BiCpInstall(void) {
-    static const struct { uint32_t rva, off; const char* pat; } k[] = {
-        {0x2385730, 0, "40 53 48 83 EC 30 48 8B D9 4C 8B C2 48 8D 4C 24 20 E8"},                     // enable maker, copy 17
-        {0x60BC30, 0, "48 89 5C 24 08 57 48 83 EC 20 48 8B FA 48 8B D9 E8"},                          // disable maker, copy 16
-        {0x60BC30, 0x33, "8B 17 48 8D 0D ?? ?? ?? ?? 49 89 08 41 89 50 08"},                         // hash = [rdx] (u32)
-        {0xA13878, 0, "85 D2 0F 84 8E 00 00 00 48 89 5C 24 08 48 89 7C 24 18 89 54 24 10 55 48 8B EC 48 83 EC 30 48 8B D9 41 8A F8 8B CA E8"},  // hook at +8, copy 18
-        {0xA13878, 0x2B, "8B 55 18 48 8B C8 E8"},                                                     // 137C1C(set, box)
-        {0xA13878, 0x6E, "40 88 79 20"},                                                              // enable byte stored
-        {0x23AFB00, 0x4C, "33 D2 48 8B C8 44 8D 42 01 E8"},                                           // 60C348(name, 0, 1)
-        {0x60A59C, 0xF, "48 8B 1D ?? ?? ?? ?? 48 8B F1 48 85 DB 74 30 48 8B BB E0 19 00 00 48 8B 9B D8 19 00 00"},
-        {0x60A59C, 0x34, "48 8B 48 30 48 85 C9 74 0B 8B 56 08 41 B0 01 E8"},                         // disable: holder [e+0x30], flag 1
-        {0x1C0B120, 0x31, "48 8B 48 30 48 85 C9 74 0B 8B 56 08 45 33 C0 E8"},                        // enable: flag 0
-        {0x60A5FC, 0, "48 83 EC 28 4C 8B 09 45 8A D8 4D 85 C9 74 1A 41 8B 01 24 0F 3C 01 75 11 49 83 79 60 00 74 0A E8"},
-        {0x60A62A, 0, "83 88 F8 00 00 00 FF 44 88 98 0F 01 00 00"},                                   // piece+0x10F = flag
-        {0xD8D90, 0, "4C 8B 89 88 01 00 00 4C 8B 81 80 01 00 00"},                                    // table +0x180 / count +0x188
-        {0xD8D90, 0x3F, "41 3B 10 72 1C 49 8B 40 08 C3"},                                            // row = {u32 hash, .., u64 piece}
-        {0x138214, 0x54, "F3 0F 10 43 1C"},                                                           // box rotation at +0x1C
+    static const struct { uint32_t rva, off; const char* pat; uint32_t off2; const char* pat2; } k[] = {
+        {0x2385730, 0, "40 53 48 83 EC 30 48 8B D9 4C 8B C2 48 8D 4C 24 20 E8", 0, "48 89 5C 24 08 57 48 83 EC 20 48 8B FA 48 8B D9 E8"},  // enable maker: copy 17 (v2.02) or 16 (DLC2)
+        {0x60BC30, 0, "48 89 5C 24 08 57 48 83 EC 20 48 8B FA 48 8B D9 E8", 0, 0},                     // disable maker, copy 16
+        {0x60BC30, 0x33, "8B 17 48 8D 0D ?? ?? ?? ?? 49 89 08 41 89 50 08", 0, 0},                     // hash = [rdx] (u32)
+        {0xA13878, 0, "85 D2 0F 84 8E 00 00 00 48 89 5C 24 08 48 89 7C 24 18 89 54 24 10 55 48 8B EC 48 83 EC 30 48 8B D9 41 8A F8 8B CA E8", 0, 0},  // hook at +8, copy 18
+        {0xA13878, 0x2B, "8B 55 18 48 8B C8 E8", 0, 0},                                                 // 137C1C(set, box)
+        {0xA13878, 0x6E, "40 88 79 20", 0, 0},                                                          // enable byte stored
+        {0x23AFB00, 0x4C, "33 D2 48 8B C8 44 8D 42 01 E8", 0x51, "33 D2 44 8D 42 01 E8"},               // 60C348(name, 0, 1)
+        {0x60A59C, 0xF, "48 8B 1D ?? ?? ?? ?? 48 8B F1 48 85 DB 74 30 48 8B BB E0 19 00 00 48 8B 9B D8 19 00 00", 0, 0},
+        {0x60A59C, 0x34, "48 8B 48 30 48 85 C9 74 0B 8B 56 08 41 B0 01 E8", 0, 0},                      // disable: holder [e+0x30], flag 1
+        {0x1C0B120, 0x31, "48 8B 48 30 48 85 C9 74 0B 8B 56 08 45 33 C0 E8", 0, 0},                     // enable: flag 0
+        {0x60A5FC, 0, "48 83 EC 28 4C 8B 09 45 8A D8 4D 85 C9 74 1A 41 8B 01 24 0F 3C 01 75 11 49 83 79 60 00 74 0A E8",
+                      0, "40 53 48 83 EC 20 4C 8B 09 41 8A D8 4D 85 C9 74 1A 41 8B 01 24 0F 3C 01 75 11 49 83 79 60 00 74 0A E8"},
+        {0x60A62A, 0, "83 88 F8 00 00 00 FF 44 88 98 0F 01 00 00", 0, "83 88 F8 00 00 00 FF 88 98 0F 01 00 00"},  // piece+0x10F = flag
+        {0xD8D90, 0, "4C 8B 89 88 01 00 00 4C 8B 81 80 01 00 00", 0, "4C 8B 81 88 01 00 00 44 8B DA 48 8B 81 80 01 00 00"},  // table +0x180 / count +0x188
+        {0xD8D90, 0x3F, "41 3B 10 72 1C 49 8B 40 08 C3", 0x53, "44 3B 18 72 04 4C 8B 48 08 49 8B C1 C3"},  // row = {u32 hash, .., u64 piece}
+        {0x138214, 0x54, "F3 0F 10 43 1C", 0, 0},                                                       // box rotation at +0x1C
     };
-    uint8_t buf[48];
+    uint8_t buf[48]; int enLen = 17;
     for (unsigned i = 0; i < sizeof k / sizeof k[0]; ++i) {
         uint32_t r = Grva(k[i].rva);
-        if (!r || !BiRdMem(B + r + k[i].off, buf, sizeof buf) || !BiPatMatch(buf, k[i].pat)) { Log("BOSSINSERT COLLPROBE/WALLRELEASE off: bytes at %X+%X differ (fail closed)", k[i].rva, k[i].off); PSkip_Off("Training", "BOSSINSERT COLLPROBE/WALLRELEASE", g_cfg_bi_cp ? "CollProbe" : "WallRelease");  /* #163749 */ return 0; }
+        const int ok1 = r && BiRdMem(B + r + k[i].off, buf, sizeof buf) && BiPatMatch(buf, k[i].pat);
+        const int ok2 = !ok1 && r && k[i].pat2 && BiRdMem(B + r + k[i].off2, buf, sizeof buf) && BiPatMatch(buf, k[i].pat2);
+        if (!ok1 && !ok2) { Log("BOSSINSERT COLLPROBE/WALLRELEASE off: bytes at %X+%X differ (fail closed)", k[i].rva, k[i].off); PSkip_Off("Training", "BOSSINSERT COLLPROBE/WALLRELEASE", g_cfg_bi_cp ? "CollProbe" : "WallRelease");  /* #163749 */ return 0; }
+        if (i == 0 && ok2) enLen = 16;
     }
-    static const struct { uint32_t from, off, to; } kc[] = {{0x23AFB00, 0x76, 0x2385730}, {0xA13878, 0x26, 0x1363D4}, {0xA13878, 0x31, 0x137C1C},
-                                                           {0x60A59C, 0x43, 0x60A5FC}, {0x1C0B120, 0x40, 0x60A5FC}, {0x60A5FC, 0x1F, 0xD8D90}};
+    static const struct { uint32_t from, off, off2, to; } kc[] = {
+        {0x23AFB00, 0x76, 0x7F, 0x2385730}, {0xA13878, 0x26, 0x26, 0x1363D4}, {0xA13878, 0x31, 0x31, 0x137C1C},
+        {0x60A59C, 0x43, 0x43, 0x60A5FC}, {0x1C0B120, 0x40, 0x40, 0x60A5FC}, {0x60A5FC, 0x1F, 0x21, 0xD8D90}};
     for (unsigned i = 0; i < sizeof kc / sizeof kc[0]; ++i) {
-        uint64_t site = B + Grva(kc[i].from) + kc[i].off; int32_t rel = 0;
-        if (!BiRdMem(site + 1, &rel, 4) || site + 5 + (int64_t)rel != B + Grva(kc[i].to)) { Log("BOSSINSERT COLLPROBE off: %X+%X does not call %X (fail closed)", kc[i].from, kc[i].off, kc[i].to); PSkip_Off("Training", "BOSSINSERT COLLPROBE/WALLRELEASE", g_cfg_bi_cp ? "CollProbe" : "WallRelease");  /* #163749 */ return 0; }
+        uint32_t rf = Grva(kc[i].from), rt = Grva(kc[i].to); int32_t rel = 0;
+        uint64_t s1 = B + rf + kc[i].off, s2 = B + rf + kc[i].off2;
+        const int ok1 = rf && rt && BiRdMem(s1 + 1, &rel, 4) && s1 + 5 + (int64_t)rel == B + rt;
+        const int ok2 = !ok1 && rf && rt && kc[i].off2 != kc[i].off && BiRdMem(s2 + 1, &rel, 4) && s2 + 5 + (int64_t)rel == B + rt;
+        if (!ok1 && !ok2) { Log("BOSSINSERT COLLPROBE off: %X+%X does not call %X (fail closed)", kc[i].from, kc[i].off, kc[i].to); PSkip_Off("Training", "BOSSINSERT COLLPROBE/WALLRELEASE", g_cfg_bi_cp ? "CollProbe" : "WallRelease");  /* #163749 */ return 0; }
     }
     uint64_t site = B + Grva(0x60A59C) + 0xF; int32_t disp = 0;
     if (!BiRdMem(site + 3, &disp, 4)) { Log("BOSSINSERT COLLPROBE off: stage list global unreadable"); return 0; }
     g_bi_cp_stages = site + 7 + (int64_t)disp;
-    HOOK_SET(o_bi_cp_en, Grva(0x2385730), 17, BiCpEn);
+    HOOK_SET(o_bi_cp_en, Grva(0x2385730), enLen, BiCpEn);
     HOOK_SET(o_bi_cp_dis, Grva(0x60BC30), 16, BiCpDis);
     if (g_cfg_bi_cp) {
         HOOK_SET(o_bi_cp_box, Grva(0xA13878) + 8, 18, BiCpBox);
@@ -420,7 +430,7 @@ static __declspec(thread) uint64_t t_bi_rp_amr;  // actor whose amrita grant run
 static __declspec(thread) int t_bi_rp_nstat; static __declspec(thread) int64_t t_bi_rp_amt; static __declspec(thread) uint32_t t_bi_rp_key;
 static int BiRpKind(uint64_t actor, int spend) {
     if (!actor) return 0;
-    uint8_t boss = 0; BiRdMem(actor + 0x893, &boss, 1);
+    uint8_t boss = 0; BiRdMem(actor + (TrIsDlc2() ? 0x8A3u : 0x893u), &boss, 1);
     AcquireSRWLockExclusive(&g_bi_rp_lk);
     int k = BiRpWatch(actor, g_bi_rp_actor, boss, &g_bi_rp_lastnat, &g_bi_rp_natleft, spend);
     ReleaseSRWLockExclusive(&g_bi_rp_lk);
@@ -435,10 +445,11 @@ static uint64_t BiRpCtx(uint64_t ctx, uint64_t actor) {
         uint64_t rec = 0, pl = 0; BiRdMem(ctx + 0x08, &rec, 8); BiRdMem(ctx + 0x10, &pl, 8);
         uint32_t tiers[7] = {0}; if (rec) BiRdMem(rec + 0x19C, tiers, sizeof tiers);
         uint32_t table = BiRpU32(ctx + 0x40), bonus = BiRpU32(ctx + 0xD0);
+        const uint32_t ad = TrIsDlc2() ? 0x10u : 0u;
         Log("BOSSINSERT REWARDPROBE drop ctx (%s) actor %p type 0x%X rec %p: table %u (0x%X) tier %d [rec tiers %u %u %u %u %u %u %u], AB58 override %u, 2nd table %u, extra table %u lvl %u, boss bonus %u (0x%X), ctx DC %u E0 %u, placement %p id %u, side %d, rec+0xA8 0x%X",
             BiRpWho(k), (void*)actor, BiRpU32(actor + 4), (void*)rec, table, table, BiRpTier(table, tiers), tiers[0], tiers[1], tiers[2], tiers[3], tiers[4], tiers[5], tiers[6],
-            BiRpU32(actor + 0xAB58), BiRpU32(ctx + 0x44), BiRpU32(ctx + 0xC8), BiRpU32(ctx + 0xCC), bonus, bonus, BiRpU32(ctx + 0xDC), BiRpU32(ctx + 0xE0),
-            (void*)pl, BiRpU32(ctx + 0x18), (int)BiRpU32(actor + 0xAB84), rec ? BiRpU32(rec + 0xA8) : 0);
+            BiRpU32(actor + 0xAB58u + ad), BiRpU32(ctx + 0x44), BiRpU32(ctx + 0xC8), BiRpU32(ctx + 0xCC), bonus, bonus, BiRpU32(ctx + 0xDC), BiRpU32(ctx + 0xE0),
+            (void*)pl, BiRpU32(ctx + 0x18), (int)BiRpU32(actor + 0xAB84u + ad), rec ? BiRpU32(rec + 0xA8) : 0);
     }
     return r;
 }
@@ -465,7 +476,7 @@ static uint64_t BiRpAmr(uint64_t actor, uint64_t pos, uint64_t r8, float x3, flo
     uint64_t r = o_bi_rp_amr(actor, pos, r8, x3, s5, force);
     t_bi_rp_amr = 0;
     uint64_t rec = 0; BiRdMem(actor + 0xE8, &rec, 8);
-    float coef = 0; BiRdMem(actor + 0xAB5C, &coef, 4);
+    float coef = 0; BiRdMem(actor + (TrIsDlc2() ? 0xAB6Cu : 0xAB5Cu), &coef, 4);
     Log("BOSSINSERT REWARDPROBE amrita (%s) actor %p rec %p: rec base %u per-level %u second %u, coefficient AB5C %.3f, force %d -> %s%lld (stat key rec+0xA4 0x%X, %d stat calls)",
         BiRpWho(k), (void*)actor, (void*)rec, rec ? BiRpU32(rec + 0x174) : 0, rec ? BiRpU32(rec + 0x178) : 0, rec ? BiRpU32(rec + 0x17C) : 0, coef, (int)(uint8_t)force,
         t_bi_rp_nstat ? "amount " : "no grant (friendly or zero) ", (long long)t_bi_rp_amt, t_bi_rp_key, t_bi_rp_nstat);
@@ -476,27 +487,33 @@ static uint64_t BiRpAmr(uint64_t actor, uint64_t pos, uint64_t r8, float x3, flo
 // rolled list stride 0xE8, stat key rec+0xA4); the call sites prove EnemyDropItems 54C9E4 builds the ctx with 54E728 and the roll /
 // stat calls the hooks pair with.
 static __attribute__((noinline)) int BiRpInstall(void) {
-    static const struct { uint32_t rva, off; const char* pat; } rp[] = {
-        {0x54E728, 0, "48 89 5C 24 18 48 89 74 24 20 55 57 41 54 41 56 41 57 48 8D 6C 24 B0"},
-        {0x54E728, 0x89, "8B 88 9C 01 00 00 89 4F 40"},
-        {0x54E728, 0x717, "C7 87 D0 00 00 00 60 0B 00 00"},
-        {0x9D92B0, 0, "48 8B C4 55 53 56 57 41 54 41 55 41 56 41 57 48 8D A8 98 FD FF FF"},
-        {0x625954, 0x2DE, "E8 ?? ?? ?? ?? 48 8B 5D 90"},
-        {0x625954, 0x78D, "48 81 C3 E8 00 00 00"},
-        {0x6251A0, 0, "48 8B C4 48 89 58 08 48 89 70 10 48 89 78 20 44 88 40 18"},
-        {0x6251A0, 0x3E4, "41 8B 84 24 A4 00 00 00"},
-        {0x6251A0, 0x40E, "E8 ?? ?? ?? ?? 48 8B CF"},
-        {0x622F3C, 0, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 49 8B F8 8B DA"},
+    static const struct { uint32_t rva, off; const char* pat; uint32_t off2; const char* pat2; } rp[] = {
+        {0x54E728, 0, "48 89 5C 24 18 48 89 74 24 20 55 57 41 54 41 56 41 57 48 8D 6C 24 B0",
+                   0, "48 89 5C 24 18 55 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 B0"},
+        {0x54E728, 0x89, "8B 88 9C 01 00 00 89 4F 40", 0x92, "8B 90 9C 01 00 00 89 57 40"},
+        {0x54E728, 0x717, "C7 87 D0 00 00 00 60 0B 00 00", 0x78E, "C7 87 D0 00 00 00 60 0B 00 00"},
+        {0x9D92B0, 0, "48 8B C4 55 53 56 57 41 54 41 55 41 56 41 57 48 8D A8 ?? ?? FF FF", 0, 0},
+        {0x625954, 0x2DE, "E8 ?? ?? ?? ?? 48 8B 5D 90", 0x370, "E8 ?? ?? ?? ?? 48 8B 5D A0"},
+        {0x625954, 0x78D, "48 81 C3 E8 00 00 00", 0x844, "48 81 C3 E8 00 00 00"},
+        {0x6251A0, 0, "48 8B C4 48 89 58 08 48 89 70 10 48 89 78 20 44 88 40 18", 0, 0},
+        {0x6251A0, 0x3E4, "41 8B 84 24 A4 00 00 00", 0, 0},
+        {0x6251A0, 0x40E, "E8 ?? ?? ?? ?? 48 8B CF", 0, 0},
+        {0x622F3C, 0, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 49 8B F8 8B DA", 0, 0},
     };
     uint8_t buf[32];
     for (unsigned i = 0; i < sizeof rp / sizeof rp[0]; ++i) {
         uint32_t r = Grva(rp[i].rva);
-        if (!r || !BiRdMem(B + r + rp[i].off, buf, sizeof buf) || !BiPatMatch(buf, rp[i].pat)) { Log("BOSSINSERT REWARDPROBE off: bytes at %X+%X differ (fail closed)", rp[i].rva, rp[i].off); PSkip_Off("Training", "BOSSINSERT REWARDPROBE", "RewardProbe");  /* #163749 */ return 0; }
+        const int ok1 = r && BiRdMem(B + r + rp[i].off, buf, sizeof buf) && BiPatMatch(buf, rp[i].pat);
+        const int ok2 = !ok1 && r && rp[i].pat2 && BiRdMem(B + r + rp[i].off2, buf, sizeof buf) && BiPatMatch(buf, rp[i].pat2);
+        if (!ok1 && !ok2) { Log("BOSSINSERT REWARDPROBE off: bytes at %X+%X differ (fail closed)", rp[i].rva, rp[i].off); PSkip_Off("Training", "BOSSINSERT REWARDPROBE", "RewardProbe");  /* #163749 */ return 0; }
     }
-    static const struct { uint32_t from, off, to; } rpc[] = {{0x54C9E4, 0x2D, 0x54E728}, {0x625954, 0x2DE, 0x9D92B0}, {0x6251A0, 0x40E, 0x622F3C}};
+    static const struct { uint32_t from, off, off2, to; } rpc[] = {{0x54C9E4, 0x2D, 0x2D, 0x54E728}, {0x625954, 0x2DE, 0x370, 0x9D92B0}, {0x6251A0, 0x40E, 0x40E, 0x622F3C}};
     for (unsigned i = 0; i < sizeof rpc / sizeof rpc[0]; ++i) {
-        uint64_t site = B + Grva(rpc[i].from) + rpc[i].off; int32_t rel = 0;
-        if (!BiRdMem(site + 1, &rel, 4) || site + 5 + (int64_t)rel != B + Grva(rpc[i].to)) { Log("BOSSINSERT REWARDPROBE off: %X+%X does not call %X (fail closed)", rpc[i].from, rpc[i].off, rpc[i].to); PSkip_Off("Training", "BOSSINSERT REWARDPROBE", "RewardProbe");  /* #163749 */ return 0; }
+        uint32_t rf = Grva(rpc[i].from), rt = Grva(rpc[i].to); int32_t rel = 0;
+        uint64_t s1 = B + rf + rpc[i].off, s2 = B + rf + rpc[i].off2;
+        const int ok1 = rf && rt && BiRdMem(s1 + 1, &rel, 4) && s1 + 5 + (int64_t)rel == B + rt;
+        const int ok2 = !ok1 && rf && rt && rpc[i].off2 != rpc[i].off && BiRdMem(s2 + 1, &rel, 4) && s2 + 5 + (int64_t)rel == B + rt;
+        if (!ok1 && !ok2) { Log("BOSSINSERT REWARDPROBE off: %X+%X does not call %X (fail closed)", rpc[i].from, rpc[i].off, rpc[i].to); PSkip_Off("Training", "BOSSINSERT REWARDPROBE", "RewardProbe");  /* #163749 */ return 0; }
     }
     HOOK_SET(o_bi_rp_stat, Grva(0x622F3C), 15, BiRpStat);  // inner hooks first: an outer detour never runs before its pair is in
     HOOK_SET(o_bi_rp_roll, Grva(0x9D92B0), 13, BiRpRoll);

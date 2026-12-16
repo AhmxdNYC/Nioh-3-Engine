@@ -415,25 +415,28 @@ void Start(const StartInfo& info) {
         if (k == 2) {
             // DLC2 inlined AsyncSlotGetCtx(rbx, 4) into `test byte ptr [rbx+1CCh], 10h` (7B) at 0x38B0AB.
             static const uint8_t kAs4Test[7] = {0xF6, 0x83, 0xCC, 0x01, 0x00, 0x00, 0x10};
-            if (!Same(b, kSites[k].rva, kAs4Test, sizeof(kAs4Test))) {
-                g_log("AS: producer site %X (%s, slot %d) bytes differ - live switch not installed", kSites[k].rva, kSites[k].name,
-                      kSites[k].slot);
-                PSkip_Off("EngineFix", "AS live switch", "AS");
-                return;
+            if (Same(b, kSites[k].rva, kAs4Test, sizeof(kAs4Test))) {
+                uint8_t* site = (uint8_t*)(b + Grva(kSites[k].rva));
+                const intptr_t d = (intptr_t)(g_page + 0x10 * k) - (intptr_t)(site + 5);
+                if (d < INT32_MIN || d > INT32_MAX) { ok = false; break; }
+                Write& wr = w[n++];
+                wr.at = site;
+                wr.len = 7;
+                wr.bytes[0] = 0xE9;
+                const int32_t r = (int32_t)d;
+                memcpy(wr.bytes + 1, &r, 4);
+                wr.bytes[5] = 0x66;
+                wr.bytes[6] = 0x90;
+                as2_resume = (uint64_t)(uintptr_t)(site + 7);
+                sites |= 1u << k;
+                continue;
             }
-            uint8_t* site = (uint8_t*)(b + Grva(kSites[k].rva));
-            const intptr_t d = (intptr_t)(g_page + 0x10 * k) - (intptr_t)(site + 5);
-            if (d < INT32_MIN || d > INT32_MAX) { ok = false; break; }
-            Write& wr = w[n++];
-            wr.at = site;
-            wr.len = 7;
-            wr.bytes[0] = 0xE9;
-            const int32_t r = (int32_t)d;
-            memcpy(wr.bytes + 1, &r, 4);
-            wr.bytes[5] = 0x66;
-            wr.bytes[6] = 0x90;
-            as2_resume = (uint64_t)(uintptr_t)(site + 7);
-            sites |= 1u << k;
+            if (CallTargets(b, kSites[k].rva, b + Grva(kGetCtx))) {
+                g_log("AS: producer site %X (%s, slot %d) is non-inlined call on this build - skipped (caveAs2 is DLC2 inlined-test form)",
+                      kSites[k].rva, kSites[k].name, kSites[k].slot);
+                continue;
+            }
+            g_log("AS: producer site %X (%s, slot %d) bytes differ - skipped", kSites[k].rva, kSites[k].name, kSites[k].slot);
             continue;
         }
         if (!CallTargets(b, kSites[k].rva, b + Grva(kGetCtx))) {

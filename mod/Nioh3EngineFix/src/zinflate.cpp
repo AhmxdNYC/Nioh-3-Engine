@@ -20,12 +20,12 @@ namespace {
 constexpr uint32_t kChunk = 0x4000;  // the wrappers' stack output buffer (rbp-60h .. rbp+3FA0h)
 constexpr int kVerifyChunks = 2000;
 
-// v2.02 wrapper / helper bodies, FNV-1a 64 over the whole function (no absolute addresses inside: rip-relative and rel32
-// only), from re\Nioh3.dump.exe. A different body (other build, another patch inside) -> that wrapper stays the game's.
-struct Body { uint32_t rva, len; uint64_t fnv; };
-constexpr Body kWrapA = {0x420654, 0x11C, 0xb6b87fffdc9cf8f0ull};  // ZlibInflateChunk16K
-constexpr Body kWrapC = {0xA09A40, 0x137, 0x6509dcbbe8ba8732ull};  // ZlibInflateChunk16K_C
-constexpr Body kSumC = {0xA347D8, 0x81, 0xd4139a90f6ddeec9ull};    // payload checksum used by _C (leaf)
+// v2.02 / DLC2 wrapper / helper bodies, FNV-1a 64 over the whole function (no absolute addresses inside: rip-relative and rel32
+// only), from decrypted dumps. A different body (other build, another patch inside) -> that wrapper stays the game's.
+struct Body { uint32_t rva, len; uint64_t fnv, fnvDlc2; };
+constexpr Body kWrapA = {0x420654, 0x11C, 0xb6b87fffdc9cf8f0ull, 0x4689a83774162d7dull};  // ZlibInflateChunk16K
+constexpr Body kWrapC = {0xA09A40, 0x137, 0x6509dcbbe8ba8732ull, 0x902a21361a4a9d0eull};  // ZlibInflateChunk16K_C
+constexpr Body kSumC  = {0xA347D8, 0x81,  0xd4139a90f6ddeec9ull, 0x8f694b2c773ac093ull};  // payload checksum used by _C (leaf)
 constexpr uint32_t kWrapRva[3] = {0x420654, 0x324D064, 0xA09A40};
 
 void (*g_log)(const char*, ...) = nullptr;
@@ -91,7 +91,12 @@ uint64_t Fnv(const uint8_t* p, uint32_t n) {
     for (uint32_t i = 0; i < n; ++i) h = (h ^ p[i]) * 0x100000001b3ull;
     return h;
 }
-bool BodyOk(const Body& b) { return Fnv((const uint8_t*)(g_base + Grva(b.rva)), b.len) == b.fnv; }
+bool BodyOk(const Body& b) {
+    const uint32_t r = Grva(b.rva);
+    if (!r) return false;
+    const uint64_t h = Fnv((const uint8_t*)(g_base + r), b.len);
+    return h == b.fnv || (b.fnvDlc2 && h == b.fnvDlc2);
+}
 
 InflFn Game(int w) { return reinterpret_cast<InflFn>(g_base + Grva(kWrapRva[w])); }
 using SumFn = uint64_t (*)(const void*, uint32_t);

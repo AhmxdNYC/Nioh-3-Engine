@@ -55,14 +55,33 @@ extern Image g_img;
 //   CharMgr emaki block:     +0x2BD0..+0x2C18 (v2.02) -> +0x20 (DLC2: +0x2BF0..+0x2C38; isEmaki = +0x2C38)
 //   NetMgr host byte:        +0x2C8 (v2.02) -> +0x2D0 (DLC2, +0x8)
 //   MenuMgr replay slot:     +0x4E0 (v2.02) -> +0x500 (DLC2, +0x20)
+//   Actor upper offsets:     +0x9F0/+0xA95C/+0x91C/+0xA10/+0x886/+0xA02/+0xA03/+0xAB84/+0xB313/+0xB440 -> +0x10 (DLC2)
+//                            +0x8E4 -> +0x8F8 (+0x14), +0x9D4 -> +0x9E5 (+0x11)
+//   Orb effect param:        +0x644 (v2.02) -> +0x654 (DLC2, +0x10)
+//   ActionCtrl i-frame:      +0xEA0 (v2.02) -> +0xEA4 (DLC2, +0x4)
+//   EmakiTable:              DataDb+0xA88 stride 0x34 (v2.02) -> DataDb+0xAD8 stride 0x2C (DLC2, fields -4)
+//   CharMgr+0x48 EnemyEntry: +0xDA..0xF8 (v2.02) -> +0x112..0x130 (DLC2, +0x38)
+//   MissionQueue slot fields: onlineMode +0x38 -> +0x44, params +0x40 (24B) -> +0x4C (28B)
 inline bool IsDlc2() { return g_img.dlc2; }
 inline uint32_t GameStateOff() { return g_img.dlc2 ? 0x590u : 0x588u; }
 constexpr size_t kMaxQueueSlotSize = 0x68;
 inline size_t QueueSlotSize() { return g_img.dlc2 ? 0x68u : 0x58u; }
+inline uint32_t QueueOnlineModeOff() { return g_img.dlc2 ? 0x44u : 0x38u; }
+inline uint32_t QueueParamsOff() { return g_img.dlc2 ? 0x4Cu : 0x40u; }
+inline size_t QueueParamsSize() { return g_img.dlc2 ? 0x1Cu : 0x18u; }
 inline uint32_t ChPreEmakiOff(uint32_t v202Off) { return v202Off + (g_img.dlc2 ? 0x18u : 0u); }
 inline uint32_t ChEmakiOff(uint32_t v202Off) { return v202Off + (g_img.dlc2 ? 0x20u : 0u); }
 inline uint32_t NetHostOff() { return g_img.dlc2 ? 0x2D0u : 0x2C8u; }
 inline uint32_t ReplayMenuSlotOff() { return g_img.dlc2 ? 0x500u : 0x4E0u; }
+inline uint32_t ActorHiOff(uint32_t v202Off) { return v202Off + (g_img.dlc2 ? 0x10u : 0u); }
+inline uint32_t Actor8E4Off() { return g_img.dlc2 ? 0x8F8u : 0x8E4u; }
+inline uint32_t Actor9D4Off() { return g_img.dlc2 ? 0x9E5u : 0x9D4u; }
+inline uint32_t OrbFxOff() { return g_img.dlc2 ? 0x654u : 0x644u; }
+inline uint32_t ActCtrlIframeOff() { return g_img.dlc2 ? 0xEA4u : 0xEA0u; }
+inline uint32_t EmakiTableOff() { return g_img.dlc2 ? 0xAD8u : 0xA88u; }
+inline size_t EmakiRecStride() { return g_img.dlc2 ? 0x2Cu : 0x34u; }
+inline uint32_t EmakiRecFieldOff(uint32_t v202Off) { return v202Off - (g_img.dlc2 ? 4u : 0u); }
+inline uint32_t EnemyEntryHiOff(uint32_t v202Off) { return v202Off + (g_img.dlc2 ? 0x38u : 0u); }
 // resolved address of a site by name (0 = not resolved); globals return the variable's address
 uintptr_t Site(const char* name);
 // a feature group resolved completely? why = the first failure ("pattern not found: X", "2 matches: X", "head differs: X")

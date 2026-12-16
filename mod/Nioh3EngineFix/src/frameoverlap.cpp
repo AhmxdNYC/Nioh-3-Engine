@@ -1421,7 +1421,16 @@ void Start(const StartInfo& info) {
     }
     const uintptr_t b = info.base;
     g_base = b;
-    auto fn = [&](uint32_t rva) { return b + rva; };
+    bool ok = true;
+    auto fn = [&](uint32_t rva) -> uintptr_t {
+        const uint32_t r = Grva(rva);
+        if (!r) {
+            FLOG("FO: RVA %X not resolved on this build", rva);
+            ok = false;
+            return 0;
+        }
+        return b + r;
+    };
     E.present = (decltype(E.present))fn(0x3D62E4);
     E.ringPush = (decltype(E.ringPush))fn(0x25426C);
     E.subReset = (decltype(E.subReset))fn(0x253F2C);
@@ -1469,9 +1478,14 @@ void Start(const StartInfo& info) {
         {0x2EEC4F9, 0xE8, 0x7D9E90, (void*)&FoTeardownSpin, "GfxDeviceTeardownForReset spin"},
     };
     // ---- verify everything before touching anything ----
-    bool ok = true;
     for (const Site& s : sites) {
-        const uint8_t* at = (const uint8_t*)(b + Grva(s.rva));
+        const uint32_t sr = Grva(s.rva);
+        if (!sr) {
+            FLOG("FO: site %X (%s) not resolved", s.rva, s.name);
+            ok = false;
+            continue;
+        }
+        const uint8_t* at = (const uint8_t*)(b + sr);
         if (s.op == 0xFF) {
             static const uint8_t k[] = {0x48, 0x8B, 0x8B, 0x78, 0x42, 0x00, 0x00, 0x48, 0x8B, 0x01, 0xFF, 0x90, 0x20, 0x01, 0x00, 0x00, 0x8B, 0xC0};
             if (memcmp(at - 10, k, sizeof k) != 0) {
@@ -1480,32 +1494,38 @@ void Start(const StartInfo& info) {
             }
             continue;
         }
+        const uint32_t tr = Grva(s.target);
         int32_t rel = 0;
         memcpy(&rel, at + 1, 4);
-        if (at[0] != s.op || (uintptr_t)(at + 5 + rel) != b + Grva(s.target)) {
+        if (!tr || at[0] != s.op || (uintptr_t)(at + 5 + rel) != b + tr) {
             FLOG("FO: site %X (%s) bytes differ", s.rva, s.name);
             ok = false;
         }
     }
     // HandleSlotIsNotFreed 58C434 / HandlePoolSlotIsLive 58B76C: test rdx,rdx; je; mov eax,[rcx+8]; mov r8,rdx; shr r8,3Ch
     static const uint8_t kNotFreed[] = {0x48, 0x85, 0xD2, 0x74, 0x32, 0x8B, 0x41, 0x08, 0x4C, 0x8B, 0xC2, 0x49, 0xC1, 0xE8, 0x3C};
-    if (memcmp((void*)(b + Grva(0x58C434)), kNotFreed, sizeof kNotFreed)) {
+    const uint32_t rNotFreed = Grva(0x58C434);
+    if (!rNotFreed || memcmp((void*)(b + rNotFreed), kNotFreed, sizeof kNotFreed)) {
         FLOG("FO: HandleSlotIsNotFreed 58C434 bytes differ");
         ok = false;
     }
-    const uintptr_t vt[2] = {b + Grva(0x40D4A78) + 0x130, b + Grva(0x3AAF600) + 0x130};
+    const uint32_t rVt0 = Grva(0x40D4A78), rVt1 = Grva(0x3AAF600), rNode130 = Grva(0x113150);
+    const uintptr_t vt[2] = {rVt0 ? b + rVt0 + 0x130 : 0, rVt1 ? b + rVt1 + 0x130 : 0};
     for (uintptr_t v : vt)
-        if (F<uintptr_t>(v) != b + Grva(0x113150)) {
-            FLOG("FO: Renderer vtable slot +130h at %llX is not 113150", (unsigned long long)(v - b));
+        if (!v || !rNode130 || F<uintptr_t>(v) != b + rNode130) {
+            FLOG("FO: Renderer vtable slot +130h at %llX is not 113150", (unsigned long long)(v ? v - b : 0));
             ok = false;
         }
-    const uintptr_t tab = b + Grva(0x3C02220);
+    const uint32_t rTab = Grva(0x3C02220);
+    const uintptr_t tab = rTab ? b + rTab : 0;
     static const uint32_t kPPRva[kNPP] = {0x9AFDF0, 0x9A62FC, 0x7F64B4, 0x2F0D750, 0x2F0D774, 0x891F24, 0x2F0D684};
-    for (int i = 0; i < kNPP; ++i)
-        if (F<uintptr_t>(tab + kPPToks[i] * 8ull) != b + Grva(kPPRva[i])) {
+    for (int i = 0; i < kNPP; ++i) {
+        const uint32_t hr = Grva(kPPRva[i]);
+        if (!tab || !hr || F<uintptr_t>(tab + kPPToks[i] * 8ull) != b + hr) {
             FLOG("FO: token table entry %02X is not %X", kPPToks[i], kPPRva[i]);
             ok = false;
         }
+    }
     if (!ok) {
         FLOG("FO: not installed (byte / table check failed)");
         PSkip_Off("EngineFix", "FO", "FrameOverlap");  // #163749
@@ -1524,7 +1544,7 @@ void Start(const StartInfo& info) {
                       reinterpret_cast<volatile uint64_t*>(&g_tailDone));
     for (const Site& s : sites) {
         Patch& pt = g_patch[g_nPatch++];
-        pt.at = (uint8_t*)(b + s.rva);
+        pt.at = (uint8_t*)(b + Grva(s.rva));
         pt.n = s.op == 0xFF ? 6 : 5;
         memcpy(pt.orig, pt.at, pt.n);
         uint8_t* r = Relay(s.fn);
@@ -1562,8 +1582,9 @@ void Start(const StartInfo& info) {
         pt.name = "HandleSlotIsNotFreed 58C434";
     }
     for (int i = 0; i < kNPP; ++i) {
-        g_ppOrig[i] = (Handler)(b + kPPRva[i]);
-        g_ptr[g_nPtr++] = {tab + kPPToks[i] * 8ull, b + kPPRva[i], (uintptr_t)kPPWraps[i]};
+        const uintptr_t orig = b + Grva(kPPRva[i]);
+        g_ppOrig[i] = (Handler)orig;
+        g_ptr[g_nPtr++] = {tab + kPPToks[i] * 8ull, orig, (uintptr_t)kPPWraps[i]};
     }
     for (uintptr_t v : vt) g_ptr[g_nPtr++] = {v, b + Grva(0x113150), (uintptr_t)&FoNode};
     FlushInstructionCache(GetCurrentProcess(), g_relays, 4096);

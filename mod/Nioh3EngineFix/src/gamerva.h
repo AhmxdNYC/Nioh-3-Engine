@@ -8,8 +8,10 @@
 
 namespace gamerva {
 inline bool g_known = true;                             // set by gamerva::Init (dllmain) from the PE header
+inline bool g_isDlc2 = false;                           // set by gamerva::Init from PE TimeDateStamp >= 0x6B1FC343
 inline uint32_t (*g_resolve)(uint32_t rva) = nullptr;   // unknown-build lookup (gamerva.cpp)
 inline uint32_t g_playerSlot0Off = 0xCDu * 0x18u;       // 0x1338 on v2.02, 0x1360 on DLC2 (set in Init from PE TimeDateStamp)
+inline bool IsDlc2() { return g_isDlc2; }
 inline uint32_t Grva(uint32_t rva) { return g_known || !g_resolve ? rva : g_resolve(rva); }
 // #194914: Grva() 0 = not found on this build (base + 0 is the PE header, never a game address). GrvaRel: a and b both found
 // and the v2.02 distance apart - an address that depends on a byte-checked one is never trusted from a second, independent

@@ -22,19 +22,21 @@ namespace vpad {
 namespace {
 
 // ---- v2.02 (patches.json group VP, check-only; verified by tests\test_patterns.py) ----
-constexpr uint32_t kIsActive = 0x436CF8;  // IsAppActive: G ? G->appActive(+1ABh) : 0 - leaf, writes rax + flags only
+constexpr uint32_t kIsActive = 0x436CF8;  // IsAppActive: G ? G->appActive(+1ABh v2.02 / +1B3h DLC2) : 0 - leaf, writes rax + flags only
 const uint8_t kIsActiveBytes[] = {0x48, 0x8B, 0x05, 0x11, 0x2C, 0x32, 0x04, 0x48, 0x85, 0xC0, 0x74, 0x07,
                                   0x8A, 0x80, 0xAB, 0x01, 0x00, 0x00, 0xC3, 0xC3};
 struct Site {
     uint32_t rva;
     const char* what;
-    uint8_t after[8];  // the bytes right after the call (context check)
+    uint8_t after[8];     // the bytes right after the call (context check, v2.02)
     int nAfter;
+    uint8_t afterAlt[8];  // optional DLC2 alternate bytes after the call
+    int nAfterAlt;
 };
 const Site kSites[] = {
-    {0x436758, "PadMgrUpdate (pads ignored while inactive)", {0x45, 0x33, 0xED, 0x84, 0xC0, 0x75, 0x1F}, 7},
-    {0x436A20, "pad slot read 436A1C", {0x84, 0xC0, 0x75, 0x16, 0x48, 0x8B, 0x05}, 7},
-    {0x89B2FD, "focus-loss pause 89B230", {0x84, 0xC0, 0x75, 0x0C, 0x41, 0x88, 0xA9}, 7},
+    {0x436758, "PadMgrUpdate (pads ignored while inactive)", {0x45, 0x33, 0xED, 0x84, 0xC0, 0x75, 0x1F}, 7, {}, 0},
+    {0x436A20, "pad slot read 436A1C", {0x84, 0xC0, 0x75, 0x16, 0x48, 0x8B, 0x05}, 7, {}, 0},
+    {0x89B2FD, "focus-loss pause 89B230", {0x84, 0xC0, 0x75, 0x0C, 0x41, 0x88, 0xA9}, 7, {0x84, 0xC0, 0x75, 0x0C, 0x45, 0x88, 0xB1}, 7},
 };
 constexpr uint32_t kRvaGameMain = 0x4759910;  // G (GameMain / frame manager): +1ABh appActive, +588h stop flags, +610h frames
 constexpr uint32_t kRvaPlayerTab = 0x4745348; // player 0 = [P + 0xCD * 0x18], position floats at +110h (tour.cpp)
@@ -296,13 +298,23 @@ bool PatchSpin(uint8_t* p, const uint8_t* bytes, size_t len) {
 bool Patch(uint8_t* p, const uint8_t* bytes, size_t len) { return PatchAtomic(p, bytes, len) || PatchSpin(p, bytes, len); }
 
 bool CodeOk(uint8_t* base) {
+    const uint32_t iaRva = Grva(kIsActive);
+    if (!iaRva) return false;
     __try {
-        if (memcmp(base + Grva(kIsActive), kIsActiveBytes, sizeof(kIsActiveBytes)) != 0) return false;
+        const uint8_t* ia = base + iaRva;
+        // Mask RIP disp32 at [3..6] and accept appActive offset 0x1AB (v2.02) or 0x1B3 (DLC2) at [14].
+        if (memcmp(ia, kIsActiveBytes, 3) != 0 || memcmp(ia + 7, kIsActiveBytes + 7, 7) != 0 ||
+            (ia[14] != 0xAB && ia[14] != 0xB3) || memcmp(ia + 15, kIsActiveBytes + 15, 5) != 0)
+            return false;
         for (const Site& s : kSites) {
-            const uint8_t* p = base + Grva(s.rva);
+            const uint32_t sr = Grva(s.rva);
+            if (!sr) return false;
+            const uint8_t* p = base + sr;
             int32_t rel = 0;
             memcpy(&rel, p + 1, 4);
-            if (p[0] != 0xE8 || p + 5 + rel != base + Grva(kIsActive) || memcmp(p + 5, s.after, (size_t)s.nAfter) != 0) return false;
+            const bool afterOk = memcmp(p + 5, s.after, (size_t)s.nAfter) == 0 ||
+                                 (s.nAfterAlt > 0 && memcmp(p + 5, s.afterAlt, (size_t)s.nAfterAlt) == 0);
+            if (p[0] != 0xE8 || p + 5 + rel != ia || !afterOk) return false;
         }
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -372,7 +384,9 @@ void InstallUnfocused(uint8_t* base) {
     }
     BuildThunk(t, (uint64_t)(base + Grva(kIsActive)));
     for (const Site& s : kSites) {
-        uint8_t* site = base + s.rva;
+        const uint32_t sr = Grva(s.rva);
+        if (!sr) continue;
+        uint8_t* site = base + sr;
         const intptr_t d = (intptr_t)t - (intptr_t)(site + 5);
         if (d < INT32_MIN || d > INT32_MAX) continue;
         uint8_t nb[5] = {0xE8, 0, 0, 0, 0};
@@ -429,9 +443,12 @@ GameState ReadGame() {
         const uint64_t g = *(const volatile uint64_t*)(g_info.base + Grva(kRvaGameMain));
         if (g < 0x10000) return s;
         const uint8_t* G = (const uint8_t*)(uintptr_t)g;
-        s.frame = *(const volatile uint32_t*)(G + 0x618);
-        for (int i = 0; i < 6; ++i) s.stop[i] = G[0x590 + i];
-        s.active = G[0x1B3];
+        const uint32_t offFrame = gamerva::IsDlc2() ? 0x618u : 0x610u;
+        const uint32_t offStop  = gamerva::IsDlc2() ? 0x590u : 0x588u;
+        const uint32_t offAct   = gamerva::IsDlc2() ? 0x1B3u : 0x1ABu;
+        s.frame = *(const volatile uint32_t*)(G + offFrame);
+        for (int i = 0; i < 6; ++i) s.stop[i] = G[offStop + i];
+        s.active = G[offAct];
         s.ok = true;
         const uint64_t pt = *(const volatile uint64_t*)(g_info.base + Grva(kRvaPlayerTab));
         if (pt >= 0x10000) {
@@ -454,7 +471,8 @@ uint32_t GameFrame() {
     if (!g_info.base || !g_info.knownBuild) return 0;
     __try {
         const uint64_t g = *(const volatile uint64_t*)(g_info.base + Grva(kRvaGameMain));
-        return g < 0x10000 ? 0 : *(const volatile uint32_t*)(uintptr_t)(g + 0x618);
+        const uint32_t offFrame = gamerva::IsDlc2() ? 0x618u : 0x610u;
+        return g < 0x10000 ? 0 : *(const volatile uint32_t*)(uintptr_t)(g + offFrame);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return 0;
     }

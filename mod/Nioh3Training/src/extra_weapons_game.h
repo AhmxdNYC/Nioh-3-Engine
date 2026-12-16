@@ -101,7 +101,8 @@ static __attribute__((noinline)) const char* EwVerifyWhy(void) {
     } __except (EXCEPTION_EXECUTE_HANDLER) { return "fault while decoding"; }
     if (!Grva(0x55300C) || !EwBytes(B + Grva(0x55300C), "48 8B 09 49 63 C0 4C 6B C0 44 49 03 C8 85 D2 78 11 48 63 C2 48 83 F8 11 73 08 8B 84 81 30 B6 23 00 C3"))
         return "slot table getter 55300C differs (inv+0x23B630, 17 slots per set)";
-    if (!Grva(0x400B14) || !EwBytes(B + Grva(0x400B14), "48 8B 01 44 0F B7 D2 33 D2 4C 8B 88 A0 03 00 00 4D 85 C9 74 37 49 63 81 70 24 00 00 4C 69 C0 70 0F 00 00 43 8A 84 08 F8 14 00 00 84 C0 0F 94 C2 41 F6 81 88 01 00 00 02"))
+    if (!Grva(0x400B14) || (!EwBytes(B + Grva(0x400B14), "48 8B 01 44 0F B7 D2 33 D2 4C 8B 88 A0 03 00 00 4D 85 C9 74 37 49 63 81 70 24 00 00 4C 69 C0 70 0F 00 00 43 8A 84 08 F8 14 00 00 84 C0 0F 94 C2 41 F6 81 88 01 00 00 02") &&
+                            !EwBytes(B + Grva(0x400B14), "48 89 5C 24 08 57 48 83 EC 20 4C 8B 11 0F B7 FA 48 8B D9 4D 8B 8A A0 03 00 00 4D 85 C9 74 64 49 63 81 70 24 00 00 49 8B CA 4C 69 C0 70 0F 00 00 47 8A 9C 08 F8 14 00 00 45 33 C9 45 84 DB 41 0F 94 C1 E8")))
         return "weapon-in-hand reader 400B14 differs (pc+0x2470 / 0xF70 / 0x14F8 / 0x188)";
     if (!Grva(0x551364) || !EwBytes(B + Grva(0x551364), "48 83 EC 28 44 8B C2 83 FA 03 76 39") || !EwBytes(B + Grva(0x551364) + 0x45, "83 79 58 00 0F 95 C0"))
         return "slot fit check 551364 differs (row+0x58)";

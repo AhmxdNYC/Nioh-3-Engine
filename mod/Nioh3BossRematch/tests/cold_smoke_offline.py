@@ -23,6 +23,7 @@ void Log(const char*,...) {}
 static void PSkip_Off(const char*, const char*, const char*) {}  // fail-soft report stub (#163749)
 double Now(){return 10.;}
 bool FormHideCodeMatches(uint64_t rva,const uint8_t*,size_t){return rva==0x2C7E90?guardGet:guardPlay;}
+bool FormHideCodeMatchesMasked(uint64_t rva,const uint8_t*,const uint8_t*,size_t){return rva==0x2C7E90?guardGet:guardPlay;}
 uint64_t FakeGet(uint64_t player){assert(player==123);assert(t_fxReplaying&&t_coldCover);++gets;
  if(throwGet)RaiseException(0xE0000001,0,0,nullptr);return component?456:0;}
 void FakePlay(uint64_t comp,int* h,uint32_t key,int bone,uint8_t flag){

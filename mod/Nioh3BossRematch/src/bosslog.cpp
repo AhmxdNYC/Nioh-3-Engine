@@ -513,7 +513,7 @@ void WatchItem() {
 bool g_tableDone = false;
 void DumpTable() {
     uint64_t d = 0, T = 0, B = 0, M = 0;
-    if (!Rd(G_DATA, d) || !d || !Rd(d + 0xA88, T) || !T || !Rd(T, B) || !B || !Rd(T + 0x20, M) || !M) return;
+    if (!Rd(G_DATA, d) || !d || !Rd(d + EmakiTableOff(), T) || !T || !Rd(T, B) || !B || !Rd(T + 0x20, M) || !M) return;
     uint32_t count = 0;
     if (!Rd(B + 4, count) || count == 0 || count > 2000) return;
     uint8_t emptyKey = 0;
@@ -524,9 +524,10 @@ void DumpTable() {
     const uint64_t ents = (vb && ve > vb) ? (ve - vb) / 8 : 0;
     Log("RematchLog L1: Emaki table T=%p B=%p count=%u M=%p emptyKey=%02X mapEntries=%llu", (void*)T, (void*)B, count, (void*)M, emptyKey,
           (unsigned long long)ents);
+    const size_t stride = EmakiRecStride();
     for (uint32_t i = 0; i < count; ++i) {
         char hb[0x34 * 3 + 4];
-        HexSafe(hb, sizeof(hb), B + 8 + (uint64_t)i * 0x34, 0x34);
+        HexSafe(hb, sizeof(hb), B + 8 + (uint64_t)i * stride, stride);
         Log("RematchLog L1: EMAKI[%u] %s", i, hb);
     }
     for (uint64_t j = 0; j < ents && j < 4000; ++j) {
@@ -611,7 +612,7 @@ void Tick() {
         uint32_t mis, sm, om;
         memcpy(&mis, b + 4, 4);
         memcpy(&sm, b + 0xC, 4);
-        memcpy(&om, b + 0x38, 4);
+        memcpy(&om, b + QueueOnlineModeOff(), 4);
         if (g_slotHave || mis || b[8]) {
             char hb[kMaxQueueSlotSize * 3 + 4];
             HexSafe(hb, sizeof(hb), (uint64_t)b, qSz);
@@ -678,15 +679,16 @@ void HkTick(uint64_t, uint64_t, uint64_t, uint64_t, const uint64_t*) { Tick(); }
 // L2: EmakiMissionRequest(rcx ref u64, rdx EmakiKey* (12 B), r8d missionId (0 = record+0x0C), r9 StartParams* (0x18 B)). Decompiled layout:
 // the slot gets key[7] at +0, 0xCC96 at +4, record byte +0x31 at +8, mission at +0xC, key at +0x20, ref at +0x30, params at +0x40.
 void HkEmaki(uint64_t ref, uint64_t key, uint64_t mission, uint64_t params, const uint64_t* sp) {
-    char kb[64], pb[96], on[96], cb[120];
+    char kb[64], pb[112], on[96], cb[120];
+    const size_t pSz = QueueParamsSize();
     HexSafe(kb, sizeof(kb), key, 12);
-    HexSafe(pb, sizeof(pb), params, 0x18);
+    HexSafe(pb, sizeof(pb), params, pSz);
     OnlineStr(on, sizeof(on));
     ChStr(cb, sizeof(cb));
     uint32_t keyId = 0;
     Rd(key, keyId);
-    Log("RematchLog L2: EmakiMissionRequest caller=+%llX ref=%016llX key[12]=%s missionArg=%u params[24]=%s %s %s t=%.3f", (unsigned long long)CallerRva(sp),
-          (unsigned long long)ref, kb, (uint32_t)mission, pb, on, cb, Now());
+    Log("RematchLog L2: EmakiMissionRequest caller=+%llX ref=%016llX key[12]=%s missionArg=%u params[%zu]=%s %s %s t=%.3f", (unsigned long long)CallerRva(sp),
+          (unsigned long long)ref, kb, (uint32_t)mission, pSz, pb, on, cb, Now());
     FindScrollItem(keyId);
     NoteRequest(rematch::RematchScrollMission(), true, "EmakiMissionRequest");
     g_pendReq.store(true);
@@ -703,11 +705,12 @@ void HkSetupEmaki(uint64_t cm, uint64_t list, uint64_t mission, uint64_t, const 
 }
 // L7: MissionRequestById(ecx mission, dl slotByte, r8d sub (0 = default), r9 StartParams*)
 void HkById(uint64_t mission, uint64_t slot, uint64_t sub, uint64_t params, const uint64_t* sp) {
-    char pb[96], on[96];
-    HexSafe(pb, sizeof(pb), params, 0x18);
+    char pb[112], on[96];
+    const size_t pSz = QueueParamsSize();
+    HexSafe(pb, sizeof(pb), params, pSz);
     OnlineStr(on, sizeof(on));
-    Log("RematchLog L7: MissionRequestById caller=+%llX mission=%u(0x%X) slotByte=%02X sub=%u params[24]=%s %s t=%.3f", (unsigned long long)CallerRva(sp),
-          (uint32_t)mission, (uint32_t)mission, (uint32_t)(uint8_t)slot, (uint32_t)sub, pb, on, Now());
+    Log("RematchLog L7: MissionRequestById caller=+%llX mission=%u(0x%X) slotByte=%02X sub=%u params[%zu]=%s %s t=%.3f", (unsigned long long)CallerRva(sp),
+          (uint32_t)mission, (uint32_t)mission, (uint32_t)(uint8_t)slot, (uint32_t)sub, pSz, pb, on, Now());
     NoteRequest((uint32_t)mission & 0xFFFF, false, "MissionRequestById");
 }
 // L7: MissionRequestEnqueue(rcx = first 8 StartParams bytes BY VALUE (not a pointer: correction to the design), rdx = 0x58-byte request*)
@@ -1733,7 +1736,7 @@ void PickEquipmentTick() {
     const double now = Now();
     if (now - last < 0.25) return;
     last = now;
-    if (!gamerva::g_known) { PublishEquippedCores(false); return; }  // structure offsets verified for the supported build only
+    if (!gamerva::g_known && !IsDlc2()) { PublishEquippedCores(false); return; }  // structure offsets verified for v2.02 + DLC2
     CoreTableSource source;
     const uint64_t inv = InvBase();
     uint16_t items[2] = {};
@@ -2395,6 +2398,7 @@ uint64_t HkPp2C4450(uint64_t chr, uint32_t kind, uint32_t st, uint64_t r9) {
 void PartProbeInstall() {
     static std::atomic<int> done{0};
     if (done.exchange(1)) return;
+    if (!gamerva::g_known) { Log("PartProbe: v2.02-only diagnostic skipped on this build"); return; }
     if (!g_base) g_base = g_img.base;
     static const uint32_t kF3[] = {0xF35AD, 0xF38E9, 0xF396C, 0xF39A9, 0xF39D7, 0xF3BA0, 0xF3C8B, 0xF3CBE, 0xF3D62};  // +F38AE = HkPart47 (FormKey)
     static const uint32_t kC4[] = {0xED7CC, 0xEDB56, 0xEDB71, 0x902DD0, 0x902E40, 0x206F805, 0x206F830, 0x206F85B};
@@ -2448,7 +2452,7 @@ bool FkRebuildParts(uint64_t chr) {
     const uintptr_t fn = GFn(Grva(0xF3478), "form part rebuild F3478 (game address not found)");
     if (!fn) return false;
     __try {
-        ((void (*)(uint64_t, uint64_t))fn)(chr + 0x9F0, 0);
+        ((void (*)(uint64_t, uint64_t))fn)(chr + ActorHiOff(0x9F0), 0);
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
@@ -2517,8 +2521,8 @@ void FcGate(const char* tag, uint64_t c) {
     uint8_t b106 = 0, b886 = 0, bA02 = 0, bB313 = 0, b9D4 = 0, b109 = 0, bA03 = 0;
     uint32_t ab84 = 0, key = 0;
     float f8e4 = 0;
-    Rd(c, key); Rd(c + 0x106, b106); Rd(c + 0xAB84, ab84); Rd(c + 0x886, b886); Rd(c + 0xA02, bA02); Rd(c + 0xB313, bB313);
-    Rd(c + 0x9D4, b9D4); Rd(c + 0x109, b109); Rd(c + 0xA03, bA03); Rd(c + 0x8E4, f8e4);
+    Rd(c, key); Rd(c + 0x106, b106); Rd(c + ActorHiOff(0xAB84), ab84); Rd(c + ActorHiOff(0x886), b886); Rd(c + ActorHiOff(0xA02), bA02); Rd(c + ActorHiOff(0xB313), bB313);
+    Rd(c + Actor9D4Off(), b9D4); Rd(c + 0x109, b109); Rd(c + ActorHiOff(0xA03), bA03); Rd(c + Actor8E4Off(), f8e4);
     Log("FormCommit gate %s chr=%llX id=%X F2D02 gate: +106=%u +AB84=%X +886=%u +A02=%u +B313=%u (all 0/-1 -> F2D02 skipped) +9D4(dl)=%u 3FD37C: +109=%u +8E4=%.3f +A03=%u",
         tag, (unsigned long long)c, key >> 4, b106, ab84, b886, bA02, bB313, b9D4, b109, f8e4, bA03);
 }
@@ -2687,17 +2691,23 @@ void FormAttachInstall() {
     if (done.exchange(1)) return;
     if (!g_base) g_base = g_img.base;
     auto one = [&](uint32_t rva, uint32_t tgt, void* fn, void** orig, const char* name) {
-        uint8_t* p = (uint8_t*)(g_base + rva);
+        const uint32_t r = Grva(rva), t = Grva(tgt);
+        if (!r || !t) {
+            Log("FormAttach: +%X/%X unresolved - skipped", rva, tgt);
+            char f[64]; snprintf(f, sizeof f, "FormAttach (unresolved +%X)", rva); PSkip_Off("BossRematch", f, "FormAttach");  // #163749
+            return false;
+        }
+        uint8_t* p = (uint8_t*)(g_base + r);
         uint8_t b[5] = {};
         int32_t rel = 0;
         if (Copy(b, (uint64_t)p, 5)) memcpy(&rel, b + 1, 4);
-        if (b[0] != 0xE8 || (uint64_t)(p + 5 + rel) != g_base + tgt) {
-            Log("FormAttach: +%X is not 'call %X' - skipped", rva, tgt);
+        if (b[0] != 0xE8 || (uint64_t)(p + 5 + rel) != g_base + t) {
+            Log("FormAttach: +%X is not 'call %X' - skipped", r, t);
             char f[64]; snprintf(f, sizeof f, "FormAttach (call guard +%X)", rva); PSkip_Off("BossRematch", f, "FormAttach");  // #163749
             return false;
         }
         const char* w = nullptr;
-        if (!InstallCallRetargetAt(p, name, fn, orig, &w)) { Log("FormAttach: +%X failed: %s", rva, w ? w : "?"); return false; }
+        if (!InstallCallRetargetAt(p, name, fn, orig, &w)) { Log("FormAttach: +%X failed: %s", r, w ? w : "?"); return false; }
         return true;
     };
     const bool a = one(0x3FE010, 0x903088, (void*)&HkFat903088, &g_fat903Orig, "call:FormAttach903088");
@@ -2765,7 +2775,15 @@ FormHideEndWatch g_fhEnd;
 
 bool FormHideCodeMatches(uint64_t rva, const uint8_t* want, size_t n) {
     uint8_t bytes[128] = {}; // shellWriter guard is 75 bytes (#56115: 64 made mode 4 never install)
-    return n <= sizeof(bytes) && Copy(bytes, g_base + Grva(rva), n) && memcmp(bytes, want, n) == 0;
+    return n <= sizeof(bytes) && Copy(bytes, g_base + Grva((uint32_t)rva), n) && memcmp(bytes, want, n) == 0;
+}
+bool FormHideCodeMatchesMasked(uint64_t rva, const uint8_t* want, const uint8_t* mask, size_t n) {
+    const uint32_t resolved = Grva((uint32_t)rva);
+    uint8_t bytes[128] = {};
+    if (!resolved || n > sizeof(bytes) || !Copy(bytes, g_base + resolved, n)) return false;
+    for (size_t i = 0; i < n; ++i)
+        if ((!mask || mask[i]) && bytes[i] != want[i]) return false;
+    return true;
 }
 // Unknown is -1, never 'absent'. Only a complete, bounded walk can establish absence.
 int FormHideSealPresent(uint64_t global, uint64_t seal) {
@@ -2789,14 +2807,23 @@ int FormHideSealPresent(uint64_t global, uint64_t seal) {
 // 2/3 began on a C17E3 actor at the same address as use 1's. One rule for every core (#61094/#61123): at each press the whole actor
 // table (same 16-bucket walk as FormHideSealPresent) is snapshot; any seal found in it is rejected. Resolved on its own (g_fhEnd.actorGlobal
 // is only set once a form began with FormHideUntilEnd on).
+static uint64_t ResolveActorTableGlobal() {
+    const uint32_t r = Grva(0x2BF7E8);
+    if (!r) return 0;
+    // sub rsp,28; mov rdx,rcx; mov rcx,[rip+disp32]; test rcx,rcx; je +C; add rcx,0xB98; call +0x11
+    static const uint8_t h0[] = {0x48,0x83,0xEC,0x28,0x48,0x8B,0xD1,0x48,0x8B,0x0D};
+    static const uint8_t h1[] = {0x48,0x85,0xC9,0x74,0x0C,0x48,0x81,0xC1,0x98,0x0B,0,0,0xE8,0x11,0,0,0};
+    uint8_t b[31] = {};
+    if (!Copy(b, g_base + r, sizeof(b)) || memcmp(b, h0, sizeof(h0)) != 0 || memcmp(b + 14, h1, sizeof(h1)) != 0) return 0;
+    int32_t rel = 0;
+    memcpy(&rel, b + 10, 4);
+    return g_base + r + 14 + (int64_t)rel;
+}
 uint64_t ActorTableGlobal() {
     static uint64_t g = 0; static bool tried = false;
     if (tried) return g;
     tried = true;
-    static const uint8_t removeHead[] = {0x48,0x83,0xEC,0x28,0x48,0x8B,0xD1,0x48,0x8B,0x0D,0x52,0x5B,0x48,0x04,
-        0x48,0x85,0xC9,0x74,0x0C,0x48,0x81,0xC1,0x98,0x0B,0,0,0xE8,0x11,0,0,0};
-    int32_t rel = 0;
-    if (FormHideCodeMatches(0x2BF7E8, removeHead, sizeof(removeHead)) && Rd(g_base + Grva(0x2BF7F2), rel)) g = g_base + Grva(0x2BF7F6) + rel;
+    g = ResolveActorTableGlobal();
     if (!g) PSkip_Off("BossRematch", "actor table lookup (2BF7E8 guard)", nullptr);  // #163749: seal presence checks read 'unknown'
     return g;
 }
@@ -2869,13 +2896,8 @@ void FormHideEndBegin(uint64_t player, uint64_t seal) {
     static const uint8_t endHead[] = {0x48,0x8B,0xC4,0x48,0x89,0x58,0x08,0x48,0x89,0x70,0x10,0x57,0x48,0x81,0xEC,0xC0,0,0,0,0x80,0x61,0x10,0xFD};
     static const uint8_t beginBit[] = {0x24,0xEF,0x33,0xD2,0x0C,0x02,0x88,0x41,0x10};
     g_fhEnd.laGuard = FormHideCodeMatches(0x1AB4C5C, endHead, sizeof(endHead)) && FormHideCodeMatches(0x843040, beginBit, sizeof(beginBit));
-    // Verify the removal wrapper including its RIP-relative manager load, bucket offset and unlink-call target.
-    static const uint8_t removeHead[] = {0x48,0x83,0xEC,0x28,0x48,0x8B,0xD1,0x48,0x8B,0x0D,0x52,0x5B,0x48,0x04,
-        0x48,0x85,0xC9,0x74,0x0C,0x48,0x81,0xC1,0x98,0x0B,0,0,0xE8,0x11,0,0,0};
-    if (FormHideCodeMatches(0x2BF7E8, removeHead, sizeof(removeHead))) {
-        int32_t rel = 0;
-        if (Rd(g_base + Grva(0x2BF7F2), rel)) g_fhEnd.actorGlobal = g_base + Grva(0x2BF7F6) + rel;
-    }
+    // Verify the removal wrapper including its RIP-relative manager load (disp32 masked), bucket offset and unlink-call target.
+    g_fhEnd.actorGlobal = ResolveActorTableGlobal();
     static bool laNoted = false, atNoted = false;  // #163749: once per process (runs at every form start)
     if (!g_fhEnd.laGuard && !laNoted) { laNoted = true; PSkip_Off("BossRematch", "FormHideUntilEnd LA guard (1AB4C5C/843040)", "FormHideUntilEnd"); }
     if (!g_fhEnd.actorGlobal && !atNoted) { atNoted = true; PSkip_Off("BossRematch", "FormHideUntilEnd actor table guard (2BF7E8)", "FormHideUntilEnd"); }
@@ -3563,7 +3585,7 @@ std::atomic<ULONGLONG> g_fbInjT0{0};
 std::atomic<int> g_fbStyle0{-1}, g_fbTries{0};  // human #58307: style (chr+A95C, 0 samurai / 1 ninja) at the form end, replay attempts
 uint64_t FkPlayer();
 std::atomic<int> g_styleFree{-1}, g_fbPressStyle{-1}, g_fbPressArm{-1};  // human #58330: style read outside forms (A95C is not the real style mid-form)
-int FbStyleNow() { const uint64_t pl = FkPlayer(); uint32_t v = 0; return pl && RdB(pl + 0xA95C, v) && v <= 1 ? (int)v : -1; }
+int FbStyleNow() { const uint64_t pl = FkPlayer(); uint32_t v = 0; return pl && RdB(pl + ActorHiOff(0xA95C), v) && v <= 1 ? (int)v : -1; }
 using FbXGet = DWORD(WINAPI*)(DWORD, void*);
 FbXGet g_fbPrev = nullptr;
 struct FbPad { WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; };
@@ -4051,7 +4073,7 @@ bool Fh4ClampShell(uint64_t parts, uint64_t context) {
     uint64_t chr = 0, root = 0, active = 0, part = 0, render = 0, sealRoot = 0;
     uint32_t enabled = 0, handle = 0; uint8_t hide = 0; float blend = 0, alpha = 0;
     const uint32_t ho = g_fh4HideOff.load(), bo = g_fh4BlendOff.load();
-    if (!Rd(parts, chr) || !chr || chr != g_fh4.owner || chr != FkPlayer() || parts != chr + 0x9F0 ||
+    if (!Rd(parts, chr) || !chr || chr != g_fh4.owner || chr != FkPlayer() || parts != chr + ActorHiOff(0x9F0) ||
         !Rd(chr + 0x20, root) || root != g_fh4.root || !root || context != root ||
         !Rd(chr + ho, hide) || hide != 1 || !Rd(chr + bo, blend) || blend != 1.f) return false;
     sealRoot = g_fh4.sealRoot;
@@ -4082,7 +4104,7 @@ void HkFh4Alpha(uint64_t parts, uint8_t flag, uint64_t context) {
     // Preserve native updates and all arguments, including calls on unrelated actors.
     ((void(*)(uint64_t, uint8_t, uint64_t))g_fh4AlphaOrig)(parts, flag, context);
     g_fh4Perf.alpha.fetch_add(1);
-    if (!g_fh4.owner || parts != g_fh4.owner + 0x9F0) return;
+    if (!g_fh4.owner || parts != g_fh4.owner + ActorHiOff(0x9F0)) return;
     Fh4Timer tm;
     AcquireSRWLockExclusive(&g_fh4Lock);
     uint64_t chr = 0;
@@ -5164,7 +5186,7 @@ void* g_orbFxOrig = nullptr;
 std::atomic<uint32_t> g_orbHits{0};
 uint64_t HkOrbGround(uint64_t o, uint64_t edx, uint64_t r8, uint64_t r9) {
     uint32_t fx = 0;
-    if ((ScOn() || FastPress()) && o > 0x10000 && Rd(o + 0x644, fx) && fx == 0x6254D) {  // human #61869; TASK #136502 Fast summon
+    if ((ScOn() || FastPress()) && o > 0x10000 && Rd(o + OrbFxOff(), fx) && fx == 0x6254D) {  // human #61869; TASK #136502 Fast summon
         g_orbT.store(Now());
         if (g_orbHits.fetch_add(1) < 4) Log("OrbSkip: seal orb %llX lands on its first tick t=%.3f", (unsigned long long)o, Now());
         return 1;
@@ -5420,10 +5442,19 @@ static int FormSteerWallRay(uint64_t chr, const float* from3, const float* to3, 
     if (guard < 0) {
         static const uint8_t ray[16] = {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x08, 0x48, 0x89, 0x70, 0x10, 0x48, 0x89, 0x78, 0x18, 0x4C};
         static const uint8_t msk[16] = {0x41, 0xB9, 0xD7, 0x40, 0x00, 0x00, 0x83, 0xF9, 0x02, 0x74, 0x61, 0x83, 0xF9, 0x01, 0xB8, 0xD7};
-        static const uint8_t kind[16] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x83, 0xB9, 0x84, 0xAB, 0x00, 0x00, 0xFF, 0x48, 0x8B, 0xD9};
+        static const uint8_t kind0[8] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x83, 0xB9};
+        static const uint8_t kind1[4] = {0xFF, 0x48, 0x8B, 0xD9};
         static const uint8_t extra[16] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0x81, 0xE8, 0x00, 0x00, 0x00, 0x48, 0x8B, 0xD9};
+        auto kindOk = [&]() {
+            const uint32_t r = Grva(0xB9E50);
+            uint8_t kb[16] = {};
+            uint32_t off = 0;
+            if (!r || !Copy(kb, g_base + r, sizeof(kb)) || memcmp(kb, kind0, sizeof(kind0)) != 0 || memcmp(kb + 12, kind1, sizeof(kind1)) != 0) return false;
+            memcpy(&off, kb + 8, 4);
+            return off == 0xAB84u || off == 0xAB94u;
+        };
         const bool ok = FormHideCodeMatches(0x19BB08, ray, 16) && FormHideCodeMatches(0x70EEA8, msk, 16) &&
-                        FormHideCodeMatches(0xB9E50, kind, 16) && FormHideCodeMatches(0xB9C74, extra, 16);
+                        kindOk() && FormHideCodeMatches(0xB9C74, extra, 16);
         guard = ok ? 1 : 0;
         Log("FormSteerWall: world ray 19BB08 + mask 70EEA8 %s", ok ? "ok - the stick step is wall-checked" : "code differs - no extra stick step");
         if (!ok) PSkip_Off("BossRematch", "FormSteerWall", "FormSteer");  // #163749
@@ -5436,7 +5467,7 @@ static int FormSteerWallRay(uint64_t chr, const float* from3, const float* to3, 
         return -1;
     }
     int team = 0;
-    if (!Rd(chr + 0x91C, team)) return -1;
+    if (!Rd(chr + ActorHiOff(0x91C), team)) return -1;
     alignas(16) float from[4] = {from3[0], from3[1], from3[2], 1.f};
     alignas(16) float to[4] = {to3[0], to3[1], to3[2], 1.f};
     alignas(16) float hit[4] = {}, nrm[4] = {};
@@ -5726,7 +5757,7 @@ bool FccReadInvRec(uint64_t inv, int i, uint16_t& id, uint32_t& n) {
 }
 bool FccSnapInv() {
     FccInv& v = g_fccInv; v.ok = false; v.have = 0;
-    if (!gamerva::g_known) return false;  // structure offsets verified for the supported build only
+    if (!gamerva::g_known && !IsDlc2()) return false;  // structure offsets verified for v2.02 + DLC2
     const uint64_t inv = InvBase();
     if (!inv) return false;
     for (int i = 0; i < kFccInvN; ++i) {
@@ -5743,7 +5774,7 @@ bool FccSnapInv() {
 static int SurveyCoreRecordImpl(unsigned item, uint32_t* count, int* total) {
     if (count) *count = 0;
     if (total) *total = 0;
-    if (!gamerva::g_known) return -1;
+    if (!gamerva::g_known && !IsDlc2()) return -1;
     const uint64_t inv = InvBase();
     if (!inv) return -1;
     int match = 0, have = 0;
@@ -7330,18 +7361,25 @@ bool FxMute(uint32_t id) {
     if (ok < 0) {
         ok = 0;
         const uint64_t f = Site("EffectCreate");
-        // +5D: cmp [rip+X], r13d ... +94: mov rcx,[rip+Y]; mov edx,ebx; mov rcx,[rcx+30]; call L; test rax,rax; je; test dword [rax+0C],800000
+        // v2.02: +5D (44 39 2D disp32, 7B) / +94 (je +0x11). DLC2: +5C (39 3D disp32, 6B) / +91 (je +0x12).
         static const uint8_t w1[] = {0x8B, 0xD3, 0x48, 0x8B, 0x49, 0x30, 0xE8};
         static const uint8_t w2[] = {0x48, 0x85, 0xC0, 0x74};
         static const uint8_t w3[] = {0xF7, 0x40, 0x0C, 0x00, 0x00, 0x80, 0x00};
-        uint8_t b[0x40] = {};
-        if (f && Copy(b, f + 0x94, sizeof(b)) && b[0] == 0x48 && b[1] == 0x8B && b[2] == 0x0D && !memcmp(b + 7, w1, sizeof(w1)) &&
-            !memcmp(b + 18, w2, sizeof(w2)) && !memcmp(b + 23, w3, sizeof(w3))) {
-            int32_t r1 = 0, r2 = 0, r0 = 0;
-            memcpy(&r1, b + 3, 4); memcpy(&r2, b + 14, 4);
-            tblCell = f + 0x94 + 7 + r1; lookup = f + 0x94 + 18 + r2;
-            uint8_t c[7] = {};
-            if (Copy(c, f + 0x5D, 7) && c[0] == 0x44 && c[1] == 0x39 && c[2] == 0x2D) { memcpy(&r0, c + 3, 4); allCell = f + 0x5D + 7 + r0; ok = 1; }
+        for (uint32_t off2 : {0x94u, 0x91u}) {
+            uint8_t b[0x40] = {};
+            if (f && Copy(b, f + off2, sizeof(b)) && b[0] == 0x48 && b[1] == 0x8B && b[2] == 0x0D && !memcmp(b + 7, w1, sizeof(w1)) &&
+                !memcmp(b + 18, w2, sizeof(w2)) && (b[22] == 0x11 || b[22] == 0x12) && !memcmp(b + 23, w3, sizeof(w3))) {
+                int32_t r1 = 0, r2 = 0, r0 = 0;
+                memcpy(&r1, b + 3, 4); memcpy(&r2, b + 14, 4);
+                tblCell = f + off2 + 7 + r1; lookup = f + off2 + 18 + r2;
+                uint8_t c[7] = {};
+                if (Copy(c, f + 0x5D, 7) && c[0] == 0x44 && c[1] == 0x39 && c[2] == 0x2D) {
+                    memcpy(&r0, c + 3, 4); allCell = f + 0x5D + 7 + r0; ok = 1;
+                } else if (Copy(c, f + 0x5C, 6) && c[0] == 0x39 && c[1] == 0x3D) {
+                    memcpy(&r0, c + 2, 4); allCell = f + 0x5C + 6 + r0; ok = 1;
+                }
+                break;
+            }
         }
         Log("FormStyleFx: effect mute %s (table %llX lookup %llX)", ok ? "ready" : "bytes not found in this update - falls back to detach", tblCell - g_base, lookup - g_base);
         if (!ok) PSkip_Off("BossRematch", "FormStyleFx effect mute", "FormStyleFxHide");  // #163749
@@ -7616,8 +7654,10 @@ void SmokeFreezeTick() {
 bool CoverNativeSmoke(uint64_t player) {
     if (!player) return false;
     static const uint8_t getHead[] = {0x48,0x83,0xEC,0x28,0x48,0x85,0xC9,0x74,0x2D,0xE8,0xCE,0x0E,0x00,0x00,0x48,0x85,0xC0,0x74,0x05,0x48,0x83,0xC4,0x28,0xC3,0xE8,0xC3,0x8B,0x74,0x00,0x48,0x85,0xC0};
+    // Mask the two E8 rel32 call displacements ([10..13] and [25..28]).
+    static const uint8_t getMask[] = {1,1,1,1,1,1,1,1,1,1, 0,0,0,0, 1,1,1,1,1,1,1,1,1,1,1, 0,0,0,0, 1,1,1};
     static const uint8_t playHead[] = {0x48,0x89,0x5C,0x24,0x08,0x48,0x89,0x74,0x24,0x10,0x48,0x89,0x7C,0x24,0x18,0x41,0x56,0x48,0x81,0xEC,0xF0,0x00,0x00,0x00,0x48,0x83,0x79,0x10,0x00,0x41,0x8B,0xF9};
-    if (!FormHideCodeMatches(0x2C7E90, getHead, sizeof(getHead)) ||
+    if (!FormHideCodeMatchesMasked(0x2C7E90, getHead, getMask, sizeof(getHead)) ||
         !FormHideCodeMatches(0x2A10B4, playHead, sizeof(playHead))) {
         Log("FormCore first-press native-smoke guard failed; keeping game smoke");
         static bool noted = false;  // #163749: per press - one note per process
@@ -9406,7 +9446,9 @@ bool CoreResReady(uint32_t id) {
 // centre ids, SealExitFxId) and logs which are ready before the first use. [Spirit] FormPreloadSmoke=0: off.
 std::atomic<int> g_formPreloadSmoke{1};
 static bool FxIdRegistered(uint32_t id) {
-    __try { return ((uint32_t(*)(uint64_t, uint32_t))(g_base + Grva(0x4CFA64)))(0, id) != 0; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    const uint32_t r = Grva(0x4CFA64);
+    if (!r) return false;
+    __try { return ((uint32_t(*)(uint64_t, uint32_t))(g_base + r))(0, id) != 0; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 static void FormPreloadSmokeCheck(int y, uint32_t core) {
     if (!g_formPreloadSmoke.load()) return;
@@ -9435,12 +9477,14 @@ void CorePreloadTick() {  // game thread (PickPoll), 4 Hz
     const bool busy = PickFormActive() || PickGhostAlive();
     if (g_preReleaseN && !busy) {
         for (int i = 0; i < g_preReleaseN; ++i) {
-            __try { ((void (*)(uint32_t, uint32_t))(g_base + Grva(0x1C1DF80)))(g_preRelease[i], 0); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+            if (const uint32_t rel = Grva(0x1C1DF80)) {
+                __try { ((void (*)(uint32_t, uint32_t))(g_base + rel))(g_preRelease[i], 0); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+            }
             Log("FormPreload core %X: deferred ref released (1C1DF80), form over", g_preRelease[i]);
         }
         g_preReleaseN = 0;
     }
-    const bool on = g_formPreload.load() != 0 && g_equippedReady.load() && gamerva::g_known;
+    const bool on = g_formPreload.load() != 0 && g_equippedReady.load() && (gamerva::g_known || IsDlc2());
     for (int y = 0; y < 2; ++y) {
         CorePre& p = g_corePre[y];
         const uint32_t id = on ? g_equippedCore[y].load() : p.id;  // off / not ready: keep what we hold (a load screen must not drop it)
@@ -9458,7 +9502,9 @@ void CorePreloadTick() {  // game thread (PickPoll), 4 Hz
                 g_preRelease[g_preReleaseN++] = old;
                 Log("FormPreload Y%d core %X unequipped during a form: ref release deferred until the form ends", y + 1, old);
             } else {
-                __try { ((void (*)(uint32_t, uint32_t))(g_base + Grva(0x1C1DF80)))(old, 0); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+                if (const uint32_t rel = Grva(0x1C1DF80)) {
+                    __try { ((void (*)(uint32_t, uint32_t))(g_base + rel))(old, 0); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+                }
                 Log("FormPreload Y%d core %X unequipped: ref released (1C1DF80)", y + 1, old);
             }
         }
@@ -9467,7 +9513,9 @@ void CorePreloadTick() {  // game thread (PickPoll), 4 Hz
         if (!id) continue;
         if (CoreResReady(id)) { p.done = true; Log("FormPreload Y%d core %X: already loaded, no request", y + 1, id); FormPreloadSmokeCheck(y, id); continue; }
         bool fault = false;
-        __try { ((void (*)(uint32_t, uint32_t, uint32_t))(g_base + Grva(0x3F9E58)))(id, 2, 0); } __except (EXCEPTION_EXECUTE_HANDLER) { fault = true; }
+        const uint32_t reqFn = Grva(0x3F9E58);
+        if (!reqFn) fault = true;
+        else { __try { ((void (*)(uint32_t, uint32_t, uint32_t))(g_base + reqFn))(id, 2, 0); } __except (EXCEPTION_EXECUTE_HANDLER) { fault = true; } }
         p.held = !fault; p.reqT = now; p.done = fault;
         Log("FormPreload Y%d core %X: %s t=%.3f", y + 1, id, fault ? "request faulted (left to the first use)" : "character resources requested (3F9E58)", now);
     }
@@ -9527,9 +9575,10 @@ static void EdTake(EdSnap& s, uint64_t chr) {
     Rd(chr + 0x560, s.blk);
     if (!Copy(s.c, chr, sizeof(s.c))) memset(s.c, 0, sizeof(s.c));
     if (!s.blk || !Copy(s.b, s.blk, sizeof(s.b))) memset(s.b, 0, sizeof(s.b));
+    const uint32_t slotBase = ActorHiOff(0xA10);
     for (int i = 0; i < 64; ++i) {
         s.obj[i] = 0;
-        Rd(chr + 0xA10 + (uint64_t)i * 0x340 + 0x10, s.obj[i]);
+        Rd(chr + slotBase + (uint64_t)i * 0x340 + 0x10, s.obj[i]);
         if (!s.obj[i] || !Copy(s.o[i], s.obj[i], 0x400)) memset(s.o[i], 0, 0x400);
     }
 }
@@ -9606,7 +9655,7 @@ DWORD WINAPI EdThread(LPVOID) {
         budget -= EdDiff("BLK", before.b, after->b, old.b, before.b, sizeof(before.b), before.blk, budget > 0 ? budget : 0);
         for (int i = 0; i < 64 && budget > 0; ++i) {
             if (before.obj[i] != after->obj[i]) {
-                Log("EquipDiff SLOT %d (+%X) obj %llX -> %llX", i, 0xA10 + i * 0x340, (unsigned long long)before.obj[i], (unsigned long long)after->obj[i]);
+                Log("EquipDiff SLOT %d (+%X) obj %llX -> %llX", i, ActorHiOff(0xA10) + i * 0x340, (unsigned long long)before.obj[i], (unsigned long long)after->obj[i]);
                 --budget;
             } else if (before.obj[i]) {
                 char tg[32];
@@ -9738,8 +9787,9 @@ void FormInvulnTick(uint64_t ctrl, uint64_t pchr) {
     static double endT = -1, stuck = -1, nextLog = 0;
     static int snaps = 0;
     const double now = Now();
+    const uint32_t iframeOff = ActCtrlIframeOff();
     uint8_t e = 0;
-    Rd(ctrl + 0xEA0, e);
+    Rd(ctrl + iframeOff, e);
     if (g_fh4.owner && g_fh4.owner == pchr) {
         if (!was) {
             was = true;
@@ -9772,7 +9822,7 @@ void FormInvulnTick(uint64_t ctrl, uint64_t pchr) {
     if (stuck < 0) { stuck = now; return; }
     if (now - stuck > 0.6 && g_fiFix.load()) {
         const uint8_t z = 0;
-        const bool ok = WrBytes(ctrl + 0xEA0, &z, 1);
+        const bool ok = WrBytes(ctrl + iframeOff, &z, 1);
         Log("FormInvuln: ctrl+EA0 stuck at %u for %.2f s after the form - cleared ok=%d act=0x%X", e, now - stuck, ok, PlayerActId(pchr));
         stuck = -1;
     }
@@ -10175,7 +10225,7 @@ int SurveyCoreRecord(unsigned item, uint32_t* count, int* total) { return Survey
 int SurveyCoreRecordList(char* out, int cap) {
     if (!out || cap <= 0) return -1;
     out[0] = 0;
-    if (!gamerva::g_known) return -1;
+    if (!gamerva::g_known && !IsDlc2()) return -1;
     const uint64_t inv = InvBase();
     if (!inv) return -1;
     int k = 0, have = 0;
@@ -10321,20 +10371,22 @@ bool FormKeyInstall() {
     if (g_fxrOn.load() > 0) OnEntry("EffectCreate", &HkFxRec);  // pc2 #57781: records the form-start effects (cheap outside a form start)
     if (g_slMode.load()) OnEntry("SealLife_2BFC90", &HkSealUnlink);
     if (g_sdMode.load() || g_dbgHoldSeal.load() > 0) {
+        const uint32_t tgt = Grva(0x681044);
         for (uint32_t rva : {0x681EB6u, 0xE462E1u}) {
+            const uint32_t r = Grva(rva);
             void* o = nullptr;
             const char* w = nullptr;
             uint8_t b[5] = {};
             int32_t rel = 0;
-            if (!Copy(b, g_base + rva, 5) || b[0] != 0xE8 || (memcpy(&rel, b + 1, 4), g_base + rva + 5 + rel) != g_base + Grva(0x681044)) {
-                Log("SealDefer: call %X does not target 681044 - skipped", rva);
+            if (!r || !tgt || !Copy(b, g_base + r, 5) || b[0] != 0xE8 || (memcpy(&rel, b + 1, 4), g_base + r + 5 + rel) != g_base + tgt) {
+                Log("SealDefer: call %X (resolved +%X) does not target 681044 (+%X) - skipped", rva, r, tgt);
                 char f[64]; snprintf(f, sizeof f, "SealDefer (call guard +%X)", rva); PSkip_Off("BossRematch", f, "SealDefer");  // #163749
                 continue;
             }
-            if (InstallCallRetargetAt((uint8_t*)(g_base + rva), "call:DespawnEnqueue", (void*)&HkDespawnEnq, &o, &w)) {
+            if (InstallCallRetargetAt((uint8_t*)(g_base + r), "call:DespawnEnqueue", (void*)&HkDespawnEnq, &o, &w)) {
                 g_sdOrig = (void (*)(uint64_t, uint64_t))o;
-                Log("SealDefer: call %X -> hook", rva);
-            } else Log("SealDefer: call %X retarget failed: %s", rva, w ? w : "?");
+                Log("SealDefer: call %X (+%X) -> hook", rva, r);
+            } else Log("SealDefer: call %X (+%X) retarget failed: %s", rva, r, w ? w : "?");
         }
     }
     const char* why = nullptr;

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "upmirror.h"
+#include "gamerva.h"
 
 #pragma intrinsic(_ReturnAddress)
 
@@ -294,8 +295,11 @@ bool RedirectCbv(ID3D12Device* dev, const D3D12_CONSTANT_BUFFER_VIEW_DESC* in, D
     if (!g_allSites) {
         const uintptr_t r = reinterpret_cast<uintptr_t>(ra);
         const uintptr_t rva = g_base ? r - g_base : 0;
-        const bool ok = g_base && (((g_sites & 1) && rva == kRvaRecorderCbv) ||
-                                   ((g_sites & 2) && (rva == kRvaComputeCbvTable || rva == kRvaComputeCbvSyn)));
+        const uint32_t rRec = Grva(kRvaRecorderCbv);
+        const uint32_t rCompTab = Grva(kRvaComputeCbvTable);
+        const uint32_t rCompSyn = Grva(kRvaComputeCbvSyn);
+        const bool ok = g_base && (((g_sites & 1) && rRec && rva == rRec) ||
+                                   ((g_sites & 2) && ((rCompTab && rva == rCompTab) || (rCompSyn && rva == rCompSyn))));
         if (!ok) { InterlockedIncrement64(&c_site); return false; }
     }
     const uint64_t key = va ^ (size << 44);

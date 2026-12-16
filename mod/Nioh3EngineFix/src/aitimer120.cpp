@@ -180,27 +180,35 @@ ailog::Snap ReadSnap(uintptr_t chr, uintptr_t player) {
     if (Rd(ctrl + 0xE8, cur) && Rd(cur, act)) s.act = act;
     int req = -1;
     if (Rd(ctrl + 0x2E4, req) && req >= 0 && req <= 0xFFFF) s.req = req;
+    const bool dlc2 = gamerva::IsDlc2();
+    const uint32_t offPlan = dlc2 ? 0x1436u : 0x1426u;
+    const uint32_t offAtk  = dlc2 ? 0xFB4u  : 0xF9Cu;
+    const uint32_t offMode = dlc2 ? 0x1AE4u : 0x1AA4u;
+    const uint32_t off3b5  = dlc2 ? 0x3BAu  : 0x3B5u;
+    const uint32_t offC1   = dlc2 ? 0x3B3u  : 0x3AEu;
+    const uint32_t offV1   = dlc2 ? 0x50Eu  : 0x504u;
+    const uint32_t offD    = dlc2 ? 0x66Cu  : 0x65Cu;
     short plan = -1;
-    if (Rd(C + 0x1426, plan)) s.plan = plan;
+    if (Rd(C + offPlan, plan)) s.plan = plan;
     Rd(C + 0x1014, s.cls);
-    Rd(C + 0xF9C, s.atk);
+    Rd(C + offAtk, s.atk);
     {  // GH #244: the countdown's holds (ailog_calc.h Snap), raw reads of the fields 2757A8 tests
         uint8_t b25f = 0, b3b5 = 0;
-        if (Rd(C + 0x1AA4, s.mode) && Rd(C + 0x130, s.eq) && Rd(C + 0x134, s.roll) && Rd(C + 0x13C, s.range) &&
-            Rd(C + 0x14C, s.fire) && Rd(C + 0x25F, b25f) && Rd(C + 0x3B5, b3b5) &&
+        if (Rd(C + offMode, s.mode) && Rd(C + 0x130, s.eq) && Rd(C + 0x134, s.roll) && Rd(C + 0x13C, s.range) &&
+            Rd(C + 0x14C, s.fire) && Rd(C + 0x25F, b25f) && Rd(C + off3b5, b3b5) &&
             Rd(C + (s.mode == 1 ? 0x140 : s.mode == 2 ? 0x144 : 0x148), s.mul)) {
             s.f25f = b25f;
             s.f3b5 = b3b5;
             s.tm = true;
             // GH #244 (#193496): condition 0x1A / 0x1B cache (ailog_calc.h Snap); all-or-nothing like the fields above
             uint8_t c1a = 0, c1b = 0, v1a = 0, v1b = 0, p1a = 0, p1b = 0;
-            if (Rd(C + 0x3AE + 0x1A, c1a) && Rd(C + 0x3AE + 0x1B, c1b) && Rd(C + 0x504 + 0x1A, v1a) && Rd(C + 0x504 + 0x1B, v1b) &&
+            if (Rd(C + offC1 + 0x1A, c1a) && Rd(C + offC1 + 0x1B, c1b) && Rd(C + offV1 + 0x1A, v1a) && Rd(C + offV1 + 0x1B, v1b) &&
                 Rd(C + 0x258 + 0x1A, p1a) && Rd(C + 0x258 + 0x1B, p1b)) {
                 s.c1a = c1a; s.c1b = c1b; s.v1a = v1a; s.v1b = v1b; s.p1a = p1a; s.p1b = p1b;
                 s.cOk = true;
             }
             // #196781 (ailog_calc.h Snap): 274C04's cached values 4 / 5 / 6, the approach-rate base and the class offsets
-            if (Rd(C + 0x65C + 4 * 4, s.d4) && Rd(C + 0x65C + 5 * 4, s.d5) && Rd(C + 0x65C + 6 * 4, s.d6) &&
+            if (Rd(C + offD + 4 * 4, s.d4) && Rd(C + offD + 5 * 4, s.d5) && Rd(C + offD + 6 * 4, s.d6) &&
                 Rd(C + 0x1018, s.pd6) && Rd(C + 0x1A0, s.off0) && Rd(C + 0x1A4, s.off1) && Rd(C + 0x1A8, s.off2))
                 s.spOk = true;
         }

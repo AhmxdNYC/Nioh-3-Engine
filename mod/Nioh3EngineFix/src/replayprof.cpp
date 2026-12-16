@@ -105,7 +105,7 @@ constexpr uintptr_t kRvaWaitCall = 0x1A7C3FC;   // call [__imp_WaitForSingleObje
 constexpr uintptr_t kRvaWaitRet = 0x1A7C402;
 constexpr uintptr_t kRvaSubLea = 0x11575D;      // lea rdi,[table] (sub-range replay 115750)
 constexpr uintptr_t kRvaRepLea = 0x495F26;      // lea r8,[table] (495EFC)
-constexpr uintptr_t kRvaTextLo = 0x1000, kRvaTextHi = 0x1000 + 0x38E028B;
+uintptr_t g_textLo = 0x1000, g_textHi = 0x1000 + 0x38E028B;  // updated from PE .text header at Start()
 constexpr uintptr_t kRvaGfx = 0x45BA588;        // GfxDevice* (SynCtx = g + 10h)
 constexpr uintptr_t kSynList = 0x10 + 0x580, kSynDev0 = 0x10 + 0x8E0, kSynDev1 = 0x10 + 0x8E8, kSynFence = 0x10 + 0x6C8,
                     kGfxQueue = 0x4270;
@@ -236,7 +236,28 @@ bool WritePtr(void** at, void* v) {
 }
 
 bool InSelf(uintptr_t a) { return a >= g_selfLo && a < g_selfHi; }
-bool InText(uintptr_t a) { return a >= g_base + kRvaTextLo && a < g_base + kRvaTextHi; }
+bool InText(uintptr_t a) { return a >= g_base + g_textLo && a < g_base + g_textHi; }
+
+void InitTextBounds(uintptr_t base) {
+    if (!base) return;
+    __try {
+        const auto* dos = (const IMAGE_DOS_HEADER*)base;
+        if (dos->e_magic != IMAGE_DOS_SIGNATURE) return;
+        const auto* nt = (const IMAGE_NT_HEADERS64*)(base + dos->e_lfanew);
+        if (nt->Signature != IMAGE_NT_SIGNATURE) return;
+        g_textLo = 0x1000;
+        g_textHi = nt->OptionalHeader.SizeOfImage;
+        const auto* sec = IMAGE_FIRST_SECTION(nt);
+        for (WORD i = 0; i < nt->FileHeader.NumberOfSections; ++i) {
+            if (memcmp(sec[i].Name, ".text", 5) == 0 && (sec[i].Name[5] == 0)) {
+                g_textLo = sec[i].VirtualAddress;
+                g_textHi = g_textLo + sec[i].Misc.VirtualSize;
+                return;
+            }
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+}
 
 void ModRange(const void* addr, uintptr_t& lo, uintptr_t& hi) {
     HMODULE m = nullptr;
@@ -931,6 +952,7 @@ void Start(const StartInfo& info) {
     g_log = info.log;
     g_base = info.base;
     g_known = info.knownBuild;
+    InitTextBounds(g_base);
     auto I = [&](const wchar_t* key, int def) { return (int)GetPrivateProfileIntW(L"Profiler", key, def, info.iniPath); };
     g_cfg.mode = I(L"ReplayProf", 0);
     if (g_cfg.mode != 1 && g_cfg.mode != 2) return;

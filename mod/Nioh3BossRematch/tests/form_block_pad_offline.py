@@ -45,6 +45,7 @@ int g_logs = 0;
 void Log(const char* f, ...) { va_list a; va_start(a, f); vsnprintf(g_lastLog, sizeof g_lastLog, f, a); va_end(a); ++g_logs; }
 int g_fakeStyle = 0; bool g_styleOk = true;
 template <class T> bool RdB(uint64_t, T& v) { if (!g_styleOk) return false; v = (T)g_fakeStyle; return true; }
+inline uint32_t ActorHiOff(uint32_t v202Off) { return v202Off; }
 pressq::State g_pressQ;
 '''
 

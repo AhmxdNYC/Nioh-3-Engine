@@ -7,12 +7,12 @@ static int PhCanBlock(uint64_t a) {return a!=g_ph_native_death_actor;}
 static void PlayerAllowNativeHazardDeath(uint64_t a) {
     g_ph_native_death_actor=a;
     if(g_tr_nodeath_now) PlayerSetNoDeath(0);
-    __try { *(uint8_t*)(a+0x89A)=0; } __except(EXCEPTION_EXECUTE_HANDLER) {}
+    __try { *(uint8_t*)(a+(TrIsDlc2()?0x8AAu:0x89Au))=0; } __except(EXCEPTION_EXECUTE_HANDLER) {}
     Log("INFHP RECOVERY exhausted: native hazard death/respawn allowed for actor %p",(void*)a);
 }
 static int PlayerNativeHazard(uint64_t a) {
     if (!a) return 0;
-    __try { return *(uint8_t*)(a + 0x89B) != 0; }
+    __try { return *(uint8_t*)(a + (TrIsDlc2() ? 0x8ABu : 0x89Bu)) != 0; }
     __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
 static void PhNoteHazard(uint64_t a) {

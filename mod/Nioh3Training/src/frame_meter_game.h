@@ -111,8 +111,9 @@ static __attribute__((noinline)) int FmPlayerKiLanded(uint64_t actor, float* ktO
 static __attribute__((noinline)) int FmPlayerNoDmg(uint64_t actor, uint64_t ctrl) {
     int r = 0;
     if (!actor || !ctrl) return 0;
+    const uint32_t ad = TrIsDlc2() ? 0x10u : 0u, cd = TrIsDlc2() ? 4u : 0u;
     __try {
-        r = *(volatile uint8_t*)(actor + 0xABC0) || *(volatile uint8_t*)(actor + 0xADB1) || *(volatile uint8_t*)(ctrl + 0xEB0) || *(volatile uint8_t*)(ctrl + 0xEB1);
+        r = *(volatile uint8_t*)(actor + 0xABC0u + ad) || *(volatile uint8_t*)(actor + 0xADB1u + ad) || *(volatile uint8_t*)(ctrl + 0xEB0u + cd) || *(volatile uint8_t*)(ctrl + 0xEB1u + cd);
     } __except (EXCEPTION_EXECUTE_HANDLER) { r = 0; }
     return r;
 }
@@ -120,10 +121,11 @@ static __attribute__((noinline)) int FmPlayerNoDmg(uint64_t actor, uint64_t ctrl
 static __attribute__((noinline)) int FmPlayerFlagBits(uint64_t ctrl) {
     int r = 0;
     if (!ctrl) return 0;
+    const uint32_t cd = TrIsDlc2() ? 4u : 0u;
     __try {
-        if (*(volatile uint8_t*)(ctrl + 0xEAA)) r |= FMF_EAA;
-        if (*(volatile uint8_t*)(ctrl + 0xEA5)) r |= FMF_GUARD;
-        if (*(volatile uint8_t*)(ctrl + 0xEA7)) r |= FMF_EA7;
+        if (*(volatile uint8_t*)(ctrl + 0xEAAu + cd)) r |= FMF_EAA;
+        if (*(volatile uint8_t*)(ctrl + 0xEA5u + cd)) r |= FMF_GUARD;
+        if (*(volatile uint8_t*)(ctrl + 0xEA7u + cd)) r |= FMF_EA7;
     } __except (EXCEPTION_EXECUTE_HANDLER) { r = 0; }
     return r;
 }
@@ -175,10 +177,11 @@ static __attribute__((noinline)) void FmCtInputs(uint64_t atk, uint64_t dmg, uin
     uint64_t ai = 0, ctrl = 0, H = 0, row = 0, dd = 0, ao = 0, hist = 0; int dtype = -1, hcnt = -1, side_d = -1, side_a = -1;
     uint32_t r44 = 0, r48 = 0, r4c = 0, d4 = 0; int8_t r21 = 0; uint8_t abc0 = 0, adb1 = 0, eb1 = 0, eb0 = 0; uint8_t r92 = 0;
     __try {
+        const uint32_t ad = TrIsDlc2() ? 0x10u : 0u, cd = TrIsDlc2() ? 4u : 0u;
         ao = *(volatile uint64_t*)(atk + 8);
-        abc0 = *(volatile uint8_t*)(def + 0xABC0); adb1 = *(volatile uint8_t*)(def + 0xADB1);
+        abc0 = *(volatile uint8_t*)(def + 0xABC0u + ad); adb1 = *(volatile uint8_t*)(def + 0xADB1u + ad);
         ai = *(volatile uint64_t*)(def + 0x3B0); if (ai) ctrl = *(volatile uint64_t*)(ai + 8);
-        if (ctrl) { eb1 = *(volatile uint8_t*)(ctrl + 0xEB1); eb0 = *(volatile uint8_t*)(ctrl + 0xEB0); }
+        if (ctrl) { eb1 = *(volatile uint8_t*)(ctrl + 0xEB1u + cd); eb0 = *(volatile uint8_t*)(ctrl + 0xEB0u + cd); }
         { const uint64_t sd = *(volatile uint64_t*)(def + 0xB0); if (sd) side_d = *(volatile int32_t*)(sd + 0x10); }
         if (ao && !(*(volatile uint8_t*)ao & 0xF)) { const uint64_t sa = *(volatile uint64_t*)(ao + 0xB0); if (sa) side_a = *(volatile int32_t*)(sa + 0x10); }
         dd = *(volatile uint64_t*)(dmg + 0xB0); if (dd) dtype = *(volatile int32_t*)(dd + 0x14);
@@ -213,9 +216,11 @@ __attribute__((used)) static void FmCtDetour(uint64_t atk, uint64_t dmg) {
 }
 static void FmCtInstall(void) {
     static const uint8_t pro[16] = {0x4C, 0x8B, 0xDC, 0x55, 0x57, 0x41, 0x56, 0x41, 0x57, 0x49, 0x8D, 0xAB, 0x18, 0xFE, 0xFF, 0xFF};
+    static const uint8_t pro_dlc2[16] = {0x4C, 0x8B, 0xDC, 0x55, 0x56, 0x41, 0x56, 0x41, 0x57, 0x49, 0x8D, 0xAB, 0x08, 0xFE, 0xFF, 0xFF};
     if (g_fmct_hooked) return;
-    if (memcmp((void*)(B + Grva(0x117A6D0)), pro, sizeof pro)) { g_fmct_hooked = 2; Log("IFRAMECT hook 117A6D0: bytes differ, probe off"); PSkip_Off("Training", "IFRAMECT hook 117A6D0", "IFrameProbe");  /* #163749 */ return; }
-    HOOK_SET(o_fmct, Grva(0x117A6D0), 16, (void*)FmCtDetour); g_fmct_hooked = 1;
+    const uint32_t rva = Grva(0x117A6D0);
+    if (!rva || (memcmp((void*)(B + rva), pro, sizeof pro) && memcmp((void*)(B + rva), pro_dlc2, sizeof pro_dlc2))) { g_fmct_hooked = 2; Log("IFRAMECT hook 117A6D0: bytes differ, probe off"); PSkip_Off("Training", "IFRAMECT hook 117A6D0", "IFrameProbe");  /* #163749 */ return; }
+    HOOK_SET(o_fmct, rva, 16, (void*)FmCtDetour); g_fmct_hooked = 1;
     Log("IFRAMECT hook 117A6D0: on (log only, [Debug] IFrameProbe 1)");
 }
 // #35176 damage-pipeline probe (log only, IFrameProbe 1). 78A7F0(dmg) = evaluate a queued hit: 78AC18 (can be damaged) + dmg+0x14C, then 326C94
@@ -238,7 +243,8 @@ __attribute__((used)) static void FmDmDetour(uint64_t dmg) {
             if (ctrl) {
                 st = *(volatile uint64_t*)(ctrl + 0xE8); if (st) { id = *(volatile uint32_t*)st; rec = *(volatile uint64_t*)(st + 0x20); }
                 if (rec) { rq = *(volatile uint64_t*)rec; rec18 = *(volatile uint32_t*)(rec + 0x18); }
-                ea0 = *(volatile uint8_t*)(ctrl + 0xEA0); ea1 = *(volatile uint8_t*)(ctrl + 0xEA1); eae = *(volatile uint8_t*)(ctrl + 0xEAE);
+                const uint32_t cd = TrIsDlc2() ? 4u : 0u;
+                ea0 = *(volatile uint8_t*)(ctrl + 0xEA0u + cd); ea1 = *(volatile uint8_t*)(ctrl + 0xEA1u + cd); eae = *(volatile uint8_t*)(ctrl + 0xEAEu + cd);
                 ae0 = *(volatile uint64_t*)(ctrl + 0xAE0); a8 = *(volatile uint64_t*)(ctrl + 0xA8);
             }
         }
@@ -247,8 +253,9 @@ __attribute__((used)) static void FmDmDetour(uint64_t dmg) {
     if (!mine || InterlockedIncrement(&g_fmdm_lines) > 1500) return;
     uint8_t nod = 0, f14c = 0, f282 = 0, f286 = 0, f28e = 0, f29e = 0, f2ae = 0; int32_t r1e0 = -9, r1e4 = -9, r1ec = -9, r1fc = -9; uint64_t row0 = 0, atk = 0;
     __try {
-        nod = *(volatile uint8_t*)(dmg + 0x2A0); f14c = *(volatile uint8_t*)(dmg + 0x14C); f282 = *(volatile uint8_t*)(dmg + 0x282); f286 = *(volatile uint8_t*)(dmg + 0x286);
-        f28e = *(volatile uint8_t*)(dmg + 0x28E); f29e = *(volatile uint8_t*)(dmg + 0x29E); f2ae = *(volatile uint8_t*)(dmg + 0x2AE);
+        const int dlc2 = TrIsDlc2();
+        nod = *(volatile uint8_t*)(dmg + (dlc2 ? 0x2A1u : 0x2A0u)); f14c = *(volatile uint8_t*)(dmg + (dlc2 ? 0x150u : 0x14Cu)); f282 = *(volatile uint8_t*)(dmg + 0x282); f286 = *(volatile uint8_t*)(dmg + 0x286);
+        f28e = *(volatile uint8_t*)(dmg + 0x28E); f29e = *(volatile uint8_t*)(dmg + (dlc2 ? 0x29Fu : 0x29Eu)); f2ae = *(volatile uint8_t*)(dmg + (dlc2 ? 0x2AFu : 0x2AEu));
         r1e0 = *(volatile int32_t*)(dmg + 0x1E0); r1e4 = *(volatile int32_t*)(dmg + 0x1E4); r1ec = *(volatile int32_t*)(dmg + 0x1EC); r1fc = *(volatile int32_t*)(dmg + 0x1FC);
         atk = *(volatile uint64_t*)(dmg + 0x198);
         { const uint64_t r = *(volatile uint64_t*)(dmg + 0x190); if (r) row0 = *(volatile uint64_t*)r; }
@@ -258,7 +265,7 @@ __attribute__((used)) static void FmDmDetour(uint64_t dmg) {
         (unsigned long long)rq, (unsigned)(rq >> 35 & 1), rec18, stat48, s2dc8, ea0, ea1, eae, (unsigned long long)ae0, (unsigned long long)a8);
 }
 static void FmDmInstall(void) {
-    static const uint8_t pro[14] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0xD9, 0xE8, 0x1A, 0x04, 0x00, 0x00};
+    static const uint8_t pro[10] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0xD9, 0xE8};  // +10..+13 = call rel32 (decoded dynamically below)
     if (g_fmdm_hooked) return;
     uint8_t* site = (uint8_t*)(B + Grva(0x78A7F0));
     if (!Grva(0x78A7F0) || memcmp(site, pro, sizeof pro)) { g_fmdm_hooked = 2; Log("IFRAMEDM hook 78A7F0: bytes differ, probe off"); PSkip_Off("Training", "IFRAMEDM hook 78A7F0", "IFrameProbe");  /* #163749 */ return; }
@@ -350,10 +357,11 @@ static __attribute__((noinline)) void FmiEval(uint64_t actor, uint64_t ctrl, int
         if (st) s->rec = *(volatile uint64_t*)(st + 0x20);
         if (s->rec) { s->q0 = *(volatile uint64_t*)s->rec; s->r18 = *(volatile uint32_t*)(s->rec + 0x18); s->recAct = *(volatile uint16_t*)(s->rec + 0x0C); s->next = *(volatile uint16_t*)(s->rec + 0xE0); }
         if (stat) { s->s48 = *(volatile uint32_t*)(stat + 0x48); s->s2dc8 = *(volatile uint64_t*)(stat + 0x2DC8); }
+        const uint32_t ad = TrIsDlc2() ? 0x10u : 0u, cd = TrIsDlc2() ? 4u : 0u;
         s->a8 = *(volatile uint64_t*)(ctrl + 0xA8); s->ae0 = *(volatile uint64_t*)(ctrl + 0xAE0);
-        s->ea0 = *(volatile uint64_t*)(ctrl + 0xEA0); s->eb0 = *(volatile uint64_t*)(ctrl + 0xEB0);
+        s->ea0 = *(volatile uint64_t*)(ctrl + 0xEA0u + cd); s->eb0 = *(volatile uint64_t*)(ctrl + 0xEB0u + cd);
         x15 = *(volatile uint64_t*)(ctrl + 0x15D8); if (x15) x15b = *(volatile uint8_t*)(x15 + 2);
-        s->abc0 = *(volatile uint8_t*)(actor + 0xABC0); s->adb1 = *(volatile uint8_t*)(actor + 0xADB1);
+        s->abc0 = *(volatile uint8_t*)(actor + 0xABC0u + ad); s->adb1 = *(volatile uint8_t*)(actor + 0xADB1u + ad);
     } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
     s->ok = 1;
     const uint8_t* ea = (const uint8_t*)&s->ea0; const uint8_t* eb = (const uint8_t*)&s->eb0;  // ea[k] = ctrl+0xEA0+k, eb[k] = ctrl+0xEB0+k
@@ -444,10 +452,11 @@ static void FmiLogTick(uint64_t ctrl, uint32_t act, double t, const FmiState* s)
 static __attribute__((noinline)) void FmIFrameBytes(uint64_t actor, uint64_t ctrl, uint32_t act, double t) {
     static uint32_t pact = 0xFFFFFFFF; static double t0; static int lines, told; static uint64_t pv = ~0ull;
     static const int off[6] = {0xEAA, 0xEA0, 0xEA5, 0xEA7, 0xEA8, 0xEB0};
+    const uint32_t cd = TrIsDlc2() ? 4u : 0u;
     if (!actor || !ctrl || lines >= 30000) return;
     uint8_t v[7] = {0}; uint64_t stat = 0, s2 = 0, p3b0 = 0, c2 = 0;
     __try {
-        for (int i = 0; i < 6; ++i) v[i] = *(volatile uint8_t*)(ctrl + off[i]);
+        for (int i = 0; i < 6; ++i) v[i] = *(volatile uint8_t*)(ctrl + off[i] + cd);
         stat = *(volatile uint64_t*)(actor + 0x3A0); if (stat) s2 = *(volatile uint64_t*)(stat + 0x2DC8);
         p3b0 = *(volatile uint64_t*)(actor + 0x3B0); if (p3b0) c2 = *(volatile uint64_t*)(p3b0 + 8);
     } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
@@ -550,9 +559,10 @@ static __attribute__((noinline)) void FmIFrameProbe(uint64_t actor, uint64_t ctr
         }
     }
     __try {
+        const uint32_t ad = TrIsDlc2() ? 0x10u : 0u, cd = TrIsDlc2() ? 4u : 0u;
         a8 = *(volatile uint64_t*)(ctrl + 0xA8); x1060 = *(volatile uint64_t*)(ctrl + 0x1060);
-        b0 = *(volatile uint64_t*)(ctrl + 0xEA0); b1 = *(volatile uint64_t*)(ctrl + 0xEA8); b2 = *(volatile uint64_t*)(ctrl + 0xEB0);
-        b1 = (b1 & 0x0000FFFFFFFFFFFFull) | ((uint64_t)*(volatile uint8_t*)(actor + 0xABC0) << 48) | ((uint64_t)*(volatile uint8_t*)(actor + 0xADB1) << 56);
+        b0 = *(volatile uint64_t*)(ctrl + 0xEA0u + cd); b1 = *(volatile uint64_t*)(ctrl + 0xEA8u + cd); b2 = *(volatile uint64_t*)(ctrl + 0xEB0u + cd);
+        b1 = (b1 & 0x0000FFFFFFFFFFFFull) | ((uint64_t)*(volatile uint8_t*)(actor + 0xABC0u + ad) << 48) | ((uint64_t)*(volatile uint8_t*)(actor + 0xADB1u + ad) << 56);
     } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
     if (act == pact && a8 == pa8 && x1060 == p1060 && b0 == pb0 && b1 == pb1 && b2 == pb2) return;
     pact = act; pa8 = a8; p1060 = x1060; pb0 = b0; pb1 = b1; pb2 = b2;
@@ -799,9 +809,9 @@ static void FmBuffInstall(void) {
 static struct { volatile uint32_t seq, pad; struct { volatile uint64_t comp; volatile uint32_t f13c, pad2; } slot[8]; } g_kp_flag;
 static int g_kp_flag_hooked;
 static void FmFlagInstall(void) {
-    static const uint8_t pro[17] = {
+    static const uint8_t pro[13] = {
         0x41,0xF7,0x86,0x3C,0x01,0x00,0x00,0x00,0x20,0x00,0x00,
-        0x0F,0x84,0x4E,0x02,0x00,0x00};
+        0x0F,0x84};  // +13..+16 = je rel32 (0x24E v2.02, 0x27D DLC2; decoded dynamically below)
     uint8_t* site = (uint8_t*)(B + Grva(0x2362ED7));
     uint8_t* stub; int at; DWORD old; int je_at, rel;
     if (g_kp_flag_hooked) return;
@@ -1194,8 +1204,11 @@ static void FmNameInstall(void) {
         }
     }
     if (!g_nm_obj_hooked) {
-        site = (uint8_t*)(B + Grva(0x660B98));
-        if (memcmp(site, proO, 24)) { g_nm_obj_hooked = 2; Log("KIOBJ hook 660B98: bytes differ"); PSkip_Off("Training", "KIOBJ hook 660B98", NULL);  /* #163749 */ }
+        static const uint8_t proO_dlc2[24] = {0x48,0x8B,0xC4,0x48,0x89,0x58,0x08,0x48,0x89,0x68,0x18,0x48,0x89,0x70,0x20,0x57,0x41,0x56,0x41,0x57,0x48,0x83,0xEC,0x30};
+        const uint32_t rvaO = Grva(0x660B98);
+        site = (uint8_t*)(B + rvaO);
+        const uint8_t* matchedO = !rvaO ? 0 : !memcmp(site, proO, 24) ? proO : !memcmp(site, proO_dlc2, 24) ? proO_dlc2 : 0;
+        if (!matchedO) { g_nm_obj_hooked = 2; Log("KIOBJ hook 660B98: bytes differ"); PSkip_Off("Training", "KIOBJ hook 660B98", NULL);  /* #163749 */ }
         else if (!(stub = (uint8_t*)VirtualAlloc(0, 512, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE))) { g_nm_obj_hooked = 2; Log("KIOBJ hook: no stub page"); }
         else {
             int je1, je2, jmp;
@@ -1209,7 +1222,7 @@ static void FmNameInstall(void) {
             *(uint32_t*)(stub + je2 + 2) = (uint32_t)(at - (je2 + 6));
             KiCallStub(stub, &at, g_nm_obj, (void*)KiObjLog);
             *(uint32_t*)(stub + jmp + 1) = (uint32_t)(at - (jmp + 5));
-            KiFinish(stub, &at, site, 24, proO);
+            KiFinish(stub, &at, site, 24, matchedO);
             KiPatchSite(site, 24, stub); g_nm_obj_hooked = 1;
             Log("KIOBJ hook 660B98 on. Logs A605B and 73E5A with the 66101C row.");
         }
@@ -1278,7 +1291,7 @@ static void FmKiPressTick(void) {
             if (watch) {
                 __try {
                     if (rcx > 0x10000ull) c13c = *(volatile uint32_t*)(rcx + 0x13C);
-                    if (r8 > 0x10000ull) { a89c = *(volatile uint32_t*)(r8 + 0x89C); a13c = *(volatile uint32_t*)(r8 + 0x13C);
+                    if (r8 > 0x10000ull) { a89c = *(volatile uint32_t*)(r8 + (TrIsDlc2() ? 0x8ACu : 0x89Cu)); a13c = *(volatile uint32_t*)(r8 + 0x13C);
                         uint64_t bst = 0; if (Rd64(r8 + 0x3A0, &bst) && bst) bt = *(volatile float*)(bst + 0x98 + 0x74); }
                     got = 1;
                 } __except (EXCEPTION_EXECUTE_HANDLER) { got = 0; }
