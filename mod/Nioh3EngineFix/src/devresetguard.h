@@ -39,6 +39,12 @@
 //     +3C20h buckets) that divides by the bucket count; the teardown leaves it 0. While the device is torn down the
 //     flush call is not made (result unused: 1A74A12 jmp / 1A74A2A reload). Nothing is marked submitted, so the
 //     queue waits in 3D1B00 (spin while +24h is set) pass at once; the next flush after recovery runs as stock.
+//  6. GH #256 (v1.9.20 crash, Nioh3+2F13EA5 read 0x8 on retry 1 after turning Frame Generation on): when retry 1 calls
+//     teardown 2EEC4C8 a second time on the already torn-down device, 2EEDDEC tail-jumps to 2F00A74. The previous
+//     teardown (2F00BC4 -> 2F00F3A / 2F14364) zeroed [dev+590h], [dev+5B0h+10h] (ring entries) and [dev+598h] (waiter),
+//     leaving ring head/tail = 0 (not -1). 2F00A74 sees [rcx+580h] == 0 and falls through to 2F00A82 -> 2F14328 ->
+//     2F13E74, which dereferences null [rcx+10h]+8 at 2F13EA5 (and [waiter] at 2F1434C). Guarding 2F00A82 skips
+//     2F14328 cleanly when [rcx+5B0h] or [rcx+588h] is null so the retry finishes teardown and recreates the swapchain.
 // Device = [[engine+F8h]+70h] (engine = r13 in 1A74130; renderer = [engine+F8h], RenderFrameBegin's rbx).
 // A successful reset leaves everything stock: the guard only acts on al == 0 and on a null swapchain / stream.
 // After kGiveUpSec of failed retries the guard puts the frame sites back (the game then fails as stock, so the crash
@@ -63,6 +69,7 @@ constexpr uint32_t kRfbSwap = 0x4A532E;     // v2.02 RenderFrameBegin `mov rcx,[
 constexpr uint32_t kRfbDev = 0x4A5461;      // v2.02 RenderFrameBegin `mov rbp,[rbx+70h]; test rbp,rbp` (7 bytes, GH #224)
 constexpr uint32_t kPostA = 0x1A74A0B;     // v2.02 frame loop `call qword [r8+88h]` (7 bytes, GH #227)
 constexpr uint32_t kPostB = 0x1A74A24;     // v2.02 frame loop `call qword [rax+88h]` (6 bytes, GH #227)
+constexpr uint32_t kFlush = 0x2F00A82;     // v2.02 teardown flush `lea rdx,[rcx+588h]` after `[rcx+580h]==0` (7 bytes, GH #256)
 constexpr uint32_t kWatcher = 0x1350210;    // v2.02 DisplaySettingsWatcher(App, engine, bool) (GH #224)
 
 constexpr int32_t kRetryFrames = 30;  // watcher ticks between retries (the game's own first wait is 5)
@@ -80,6 +87,7 @@ uint64_t PreSkipped();      // renderer pre-frame calls skipped because the devi
 uint64_t FrameBeginSkipped();  // RenderFrameBegin calls sent to the game's no-device path (torn device, GH #224)
 uint64_t HeldWatcherTicks();   // watcher ticks made by held frames after a failed reset (GH #224)
 uint64_t PostSkipped();        // post-frame submit-queue flushes skipped because the device was torn down (GH #227)
+uint64_t FlushSkipped();       // double-teardown ring flushes skipped on a retry (GH #256, Nioh3+2F13EA5)
 
 // Tests only: install on a fake image (sites at base + the k* RVAs; the frame call's target replaced by frameFn).
 using FrameFn = uint8_t(__fastcall*)(void* engine, uint64_t a2, uint64_t a3, uint64_t a4);

@@ -17,8 +17,10 @@ void drgRfbSwap();
 void drgRfbDev();
 void drgPostA();
 void drgPostB();
+void drgFlush();
 extern uint64_t drg_skipPre;
 extern uint64_t drg_skipPost;
+extern uint64_t drg_skipFlush;
 extern uint64_t drg_skipRfb;
 extern uint32_t drg_down;
 }
@@ -46,7 +48,7 @@ struct Site {
     uint8_t orig[7];
     uint8_t* at = nullptr;
 };
-constexpr int kSites = 7;
+constexpr int kSites = 8;
 Site g_sites[kSites] = {
     {7, {0xC6, 0x87, 0x38, 0x01, 0x00, 0x00, 0x00}},  // 1350CB0 mov byte [rdi+138h],0
     {5, {0xE8}},                                      // 1A749CB call 3D1F20 (rel32 read at install)
@@ -55,6 +57,7 @@ Site g_sites[kSites] = {
     {7, {0x48, 0x8B, 0x6B, 0x70, 0x48, 0x85, 0xED}},  // 4A5461 mov rbp,[rbx+70h]; test rbp,rbp (RenderFrameBegin, GH #224)
     {7, {0x41, 0xFF, 0x90, 0x88, 0x00, 0x00, 0x00}},  // 1A74A0B call qword [r8+88h] (post-frame queue flush, GH #227)
     {6, {0xFF, 0x90, 0x88, 0x00, 0x00, 0x00}},        // 1A74A24 call qword [rax+88h] (post-frame queue flush, GH #227)
+    {7, {0x48, 0x8D, 0x91, 0x88, 0x05, 0x00, 0x00}},  // 2F00A82 lea rdx,[rcx+588h] (teardown ring flush, GH #256)
 };
 
 uint32_t NowMs() { return g_now ? g_now() : GetTickCount(); }
@@ -157,6 +160,14 @@ bool PostContext(const uint8_t* a, const uint8_t* b) {
     return b - a == 0x19 && Match(a - 0x1F, kFlag, sizeof kFlag) && Match(a - sizeof kPreA, kPreA, sizeof kPreA) &&
            Match(a + 7, kAfterA, sizeof kAfterA) && Match(b - sizeof kPreB, kPreB, sizeof kPreB) &&
            Match(b + 6, kAfterB, sizeof kAfterB) && Match(a + 0x28, kClear, sizeof kClear);
+}
+
+// GH #256 teardown ring-flush site 2F00A82: 2F00A74 `cmp qword [rcx+580h],0; jne rel32` before the site,
+// 2F00A89 `add rcx,5A0h; jmp 2F14328` right after it. Confirms 2F00A74 has no stack frame (tail-jumped from 2EEDDEC).
+bool FlushContext(const uint8_t* site) {
+    static const uint8_t kPre[] = {0x48, 0x83, 0xB9, 0x80, 0x05, 0x00, 0x00, 0x00, 0x0F, 0x85};
+    static const uint8_t kPost[] = {0x48, 0x81, 0xC1, 0xA0, 0x05, 0x00, 0x00, 0xE9};
+    return Match(site - 0x0E, kPre, sizeof kPre) && Match(site + 7, kPost, sizeof kPost);
 }
 
 // 1350210 DisplaySettingsWatcher prologue (the reset thunk's caller; held frames tick it, GH #224).
@@ -272,7 +283,7 @@ bool FrozenWrite(const Write* w, int n) {
 // Checks every site, then writes the stubs and the calls. Nothing is written unless all three sites match.
 const char* Install(uintptr_t base, FrameFn testFrame, WatcherFn testWatcher) {
     if (!Grva(kRsClear) || !Grva(kFrameCall) || !Grva(kPreCall) || !Grva(kRsArm) || !Grva(kRfbSwap) || !Grva(kRfbDev) ||
-        !Grva(kWatcher) || !Grva(kPostA) || !Grva(kPostB))
+        !Grva(kWatcher) || !Grva(kPostA) || !Grva(kPostB) || !Grva(kFlush))
         return "site not found";
     g_sites[0].at = reinterpret_cast<uint8_t*>(base + Grva(kRsClear));
     g_sites[1].at = reinterpret_cast<uint8_t*>(base + Grva(kFrameCall));
@@ -281,10 +292,13 @@ const char* Install(uintptr_t base, FrameFn testFrame, WatcherFn testWatcher) {
     g_sites[4].at = reinterpret_cast<uint8_t*>(base + Grva(kRfbDev));
     g_sites[5].at = reinterpret_cast<uint8_t*>(base + Grva(kPostA));
     g_sites[6].at = reinterpret_cast<uint8_t*>(base + Grva(kPostB));
+    g_sites[7].at = reinterpret_cast<uint8_t*>(base + Grva(kFlush));
     if (!Match(g_sites[0].at, g_sites[0].orig, 7) || !Match(g_sites[2].at, g_sites[2].orig, 6) ||
         !Match(g_sites[3].at, g_sites[3].orig, 7) || !Match(g_sites[4].at, g_sites[4].orig, 7) ||
-        !Match(g_sites[5].at, g_sites[5].orig, 7) || !Match(g_sites[6].at, g_sites[6].orig, 6))
+        !Match(g_sites[5].at, g_sites[5].orig, 7) || !Match(g_sites[6].at, g_sites[6].orig, 6) ||
+        !Match(g_sites[7].at, g_sites[7].orig, 7))
         return "site bytes differ";
+    if (!FlushContext(g_sites[7].at)) return "teardown flush bytes differ";
     if (!PostContext(g_sites[5].at, g_sites[6].at)) return "post-frame flush bytes differ";
     if (!RfbSwapContext(g_sites[3].at)) return "frame-begin swapchain bytes differ";
     if (!RfbDevContext(g_sites[4].at)) return "frame-begin device bytes differ";
@@ -303,7 +317,7 @@ const char* Install(uintptr_t base, FrameFn testFrame, WatcherFn testWatcher) {
     void* const thunks[kSites] = {reinterpret_cast<void*>(&drgRs), reinterpret_cast<void*>(&DrgFrame),
                                   reinterpret_cast<void*>(&drgPre), reinterpret_cast<void*>(&drgRfbSwap),
                                   reinterpret_cast<void*>(&drgRfbDev), reinterpret_cast<void*>(&drgPostA),
-                                  reinterpret_cast<void*>(&drgPostB)};
+                                  reinterpret_cast<void*>(&drgPostB), reinterpret_cast<void*>(&drgFlush)};
     uint8_t calls[kSites][7];
     for (int i = 0; i < kSites; ++i) {
         uint8_t* stub = page + 16 * i;
@@ -358,6 +372,7 @@ uint64_t PreSkipped() { return drg_skipPre; }
 uint64_t FrameBeginSkipped() { return drg_skipRfb; }
 uint64_t HeldWatcherTicks() { return static_cast<uint64_t>(g_heldTicks); }
 uint64_t PostSkipped() { return drg_skipPost; }
+uint64_t FlushSkipped() { return drg_skipFlush; }
 void SetClockForTest(uint32_t (*nowMs)()) { g_now = nowMs; }
 
 bool InstallForTest(uintptr_t base, void (*log)(const char*, ...), FrameFn frameFn, WatcherFn watcherFn) {
@@ -385,8 +400,8 @@ void Start(const StartInfo& info) {
     }
     g_on = true;
     g_log("DEVRESETGUARD: installed (%s) - a display reset that fails after a VSync / Frame Generation change is "
-          "retried by the game every %d ticks while frames are held (no crash at +2526D1 / +4A5335 / +3D2D09, GitHub "
-          "#215 / #227) - "
+          "retried by the game every %d ticks while frames are held (no crash at +2526D1 / +4A5335 / +3D2D09 / "
+          "+2F13EA5, GitHub #215 / #227 / #256) - "
           "[General] DeviceResetGuard = %d",
           info.knownBuild ? "v2.02" : "found by pattern", kRetryFrames, want);
 }
@@ -430,11 +445,11 @@ extern "C" void DrgResetResult(uint8_t* watcher, uint32_t ok, uint32_t force) {
             if (g_log)
                 g_log("DEVRESETGUARD: display reset succeeded on retry %u after %u ms (%llu frames held); recovered "
                       "%lld time(s) this session (frame-begin holds %llu, watcher ticks from held frames %lld, queue flushes "
-                      "held %llu)",
+                      "held %llu, teardown flushes skipped %llu)",
                       g_streak, NowMs() - g_streakStartMs,
                       static_cast<unsigned long long>(g_skipFrame - g_streakSkips), n,
                       static_cast<unsigned long long>(drg_skipRfb), static_cast<long long>(g_heldTicks),
-                      static_cast<unsigned long long>(drg_skipPost));
+                      static_cast<unsigned long long>(drg_skipPost), static_cast<unsigned long long>(drg_skipFlush));
         }
         g_streak = 0;
         drg_down = 0;

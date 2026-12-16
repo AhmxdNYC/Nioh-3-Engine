@@ -4276,7 +4276,7 @@
         "mode": "MenuLive",
         "live": "",
         "legacy": "kFrameWarp",
-        "help": "Late camera re-aim right before display to cut camera input latency (auto-supports FSR Frame Gen; HUD stays sharp). OFF by default. Applies now.",
+        "help": "Re-aims FSR Frame Generation frames right before display to cut FG input latency (HUD stays sharp; idle when FG is off). OFF by default. Applies now.",
         "group": 7,
         "experimental": false,
         "optional": false

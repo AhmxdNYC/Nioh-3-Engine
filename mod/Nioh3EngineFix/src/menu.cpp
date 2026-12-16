@@ -1152,7 +1152,7 @@ const ItemDef kItems[] = {
     {"Save to ini", "", "Saves mod choices to Nioh3EngineFix.ini.", "Applies at the next launch."},
     {"Close menu", "", "Also: B / Esc / the menu key / the open gesture.", ""},
     {"World shading strength", "(VRS)", "Left/Right: Off, then 1 (weakest) to 6 (most fps, softest). 1-2 world surfaces only, 3 whole frame 2x2 with characters sharp, 4 the tested World shading, 5 2x2 on everything, 6 4x4 on everything. A: Off / 4.", "Default 2 (integrated GPUs and handhelds: 4). Saved when the menu closes; applies at the next launch. Requires hardware variable-rate shading."},
-    {"Frame warp", "(FrameWarp)", "Re-aims the latest camera angle right before display to cut camera input latency. Auto-supports FSR Frame Gen.", "HUD stays sharp. Off by default. Applies now. Auto-skips menus, cutscenes, and lock-on."},
+    {"Frame warp", "(FrameWarp)", "Re-aims FSR Frame Generation frames to your latest camera move to cut FG input latency (HUD stays sharp).", "Off by default. Applies now. Active automatically while FSR Frame Gen is ON; idle when FG is off."},
 };
 static_assert(sizeof(kItems) / sizeof(kItems[0]) == kCount, "every menu id needs a kItems row, in enum order");
 
@@ -1952,7 +1952,7 @@ void Value(int id, char* buf, size_t n, uint32_t& color) {
         else if (fwarp::Failed()) { snprintf(buf, n, "failed - see the log"); color = cDim; }
         else if (m == 2) { snprintf(buf, n, "ON (diagnostic)"); color = cYellow; }
         else if (fwarp::IsFgActive()) { snprintf(buf, n, "ON (FSR Frame Gen)"); color = cGreen; }
-        else { snprintf(buf, n, "ON"); color = cGreen; }
+        else { snprintf(buf, n, "ON (waiting for FSR FG)"); color = cYellow; }
         return;
     }
     if (!Available(id)) {

@@ -1,5 +1,5 @@
 {
-  "version": "1.9.20",
+  "version": "1.9.21",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "Adds Native DX12 Frame Warp (OFF by default; live toggle in Settings > Game > Frame warp) that late-reprojects camera motion right before display across AMD, NVIDIA and Intel GPUs with automatic FSR Frame Generation support and 100% unwarped HUD/OSD. Also adds zero-hook VFX / special-effects performance telemetry (CPU emitters, all 9 EffectUpdate worker threads, and GPU particle peaks) to 30 s logs, HITCH lines, and player reports."
+  "notes": "Fixes a crash at Nioh3.exe+0x2f13ea5 when turning Frame Generation or VSync on (report #256) by guarding DeviceResetGuard's double-teardown ring flush on retry, and fixes Frame warp screen shake when walking around (report #255) by stripping walking translation zoom/shear and running Frame warp automatically only when FSR Frame Generation is active."
 }

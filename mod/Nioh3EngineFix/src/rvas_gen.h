@@ -340,6 +340,7 @@ constexpr Def kDefs[] = {
     {0x2EFBDA4, kCode, "F6 C2 3F 0F 84 ?? ?? ?? ?? 48 89 5C 24 10 55 56 57 41 54 41 55 41 56 41 57 48 8B EC 48 81 EC 80 00 00 00 0F 29 74 24 70 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 E0 4C 8B F1 0F 28 F3", 0, 0x0, 0, 0, 0, ""},  // dxb_pack.cpp
     {0x2EFE1F2, kCode, "E8 ?? ?? ?? ?? 48 8B D8 48 85 C0 0F 84 ?? ?? ?? ?? 41 B8 08", 0, 0x0, 0, 0, 0, ""},  // loadstats.cpp
     {0x2EFE47C, kCode, "E8 ?? ?? ?? ?? 48 8B F8 48 85 C0 0F 84 ?? ?? ?? ?? 41 B8 80", 0, 0x0, 0, 0, 0, ""},  // loadstats.cpp
+    {0x2F00A82, kCode, "48 8D 91 88 05 00 00 48 81 C1 A0 05 00 00 E9 ?? ?? ?? ?? CC CC CC 48 83 EC 28 4C 8B", 0, 0x0, 0, 0, 0, ""},  // devresetguard.cpp
     {0x2F0D684, kCode, "48 89 5C 24 18 55 56 57 48 83 EC 70 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 44 24 60 48 83 02 04 48 8B DA 48 8B", 0, 0x0, 0, 0, 0, ""},  // frameoverlap.cpp
     {0x2F0D750, kCode, "48 83 02 04 4C 8B CA 48 8B 02 8B 10", 0, 0x0, 0, 0, 0, ""},  // frameoverlap.cpp
     {0x2F0D774, kCode, "48 89 5C 24 08 57 48 83 EC 30 48 83 02 04 4C 8B C2 48 8B 02", 0, 0x0, 0, 0, 0, ""},  // frameoverlap.cpp

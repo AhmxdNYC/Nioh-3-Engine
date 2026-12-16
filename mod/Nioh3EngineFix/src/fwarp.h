@@ -24,9 +24,10 @@ namespace fwarp {
 using LogFn = void (*)(const char*, ...);
 
 struct Cfg {
-    int mode = 0;            // [Latency] FrameWarp: 0 = off (default), 1 = on auto, 2 = identity diagnostic
+    int mode = 0;            // [Latency] FrameWarp: 0 = off (default), 1 = on (Mode B auto FSR FG), 2 = identity diagnostic
     int fgOn = 1;            // [Latency] FrameWarpFgOn: 1 = allow Mode B when FSR FG is active
-    int lag = 1;             // [Latency] FrameWarpLag: FG-off logic-to-render tick lag
+    int fgOff = 0;           // [Latency] FrameWarpFgOff: 0 (default) = skip FG-off Mode A (no UI mask; prevents #255 shake)
+    int lag = 1;             // [Latency] FrameWarpLag: FG-off logic-to-render tick lag (only when FrameWarpFgOff = 1)
     float maxDeg = 12.f;     // [Latency] FrameWarpMaxDeg: camera-cut threshold (degrees)
     int flip = 0;            // [Latency] FrameWarpFlip: 0 = CamKi right = forward x worldUp, 1 = mirrored
     int logFrames = 300;     // [Latency] FrameWarpLog: proof lines per 30 s window

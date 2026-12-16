@@ -287,14 +287,43 @@ static void TestFfxStateTable() {
     CHECK(FfxStateToD3D12Bits(0x999) == 0x000, "unknown defaults to COMMON");
 }
 
+static void TestWalkingNoZoomOrShake() {
+    // Report #255 regression test: pure walking translation (eye + tgt shift by +25/+3/-18, 0 deg rotation)
+    // must hit deadzone (no zoom/shear warp).
+    const Pose src = MakeOrbitPose(200, 30.f, -5.f, 350.f, 100.f, 50.f, -200.f);
+    const Pose walkOnly = MakeOrbitPose(201, 30.f, -5.f, 350.f, 125.f, 53.f, -218.f);
+    const WarpEval evWalk = EvaluateWarp(src, walkOnly, 1920, 1080, 12.f, 0, false);
+    CHECK(evWalk.decision == WarpDecision::kDeadzone,
+          "pure walking translation must not trigger warp (Report #255), got %d", (int)evWalk.decision);
+
+    // Running + turning (+3 deg yaw): UVs must match standing still + turning (+3 deg yaw) with zero walking zoom!
+    const Pose standTurn = MakeOrbitPose(201, 33.f, -5.f, 350.f, 100.f, 50.f, -200.f);
+    const Pose runTurn = MakeOrbitPose(201, 33.f, -5.f, 350.f, 125.f, 53.f, -218.f);
+    const WarpEval evStand = EvaluateWarp(src, standTurn, 1920, 1080, 12.f, 0, false);
+    const WarpEval evRun = EvaluateWarp(src, runTurn, 1920, 1080, 12.f, 0, false);
+    CHECK(evStand.decision == WarpDecision::kWarp && evRun.decision == WarpDecision::kWarp, "run+turn should warp");
+    for (int iy = 0; iy <= 4; ++iy) {
+        for (int ix = 0; ix <= 4; ++ix) {
+            const float u = ix * 0.25f, v = iy * 0.25f;
+            float su = 0.f, sv = 0.f, ru = 0.f, rv = 0.f;
+            EvalPivotPlaneUv(evStand.cb, u, v, su, sv);
+            EvalPivotPlaneUv(evRun.cb, u, v, ru, rv);
+            CHECK(std::abs(su - ru) < 1e-4f && std::abs(sv - rv) < 1e-4f,
+                  "running+turning must match standing+turning with zero walking zoom at (%.2f,%.2f): (%.5f,%.5f) vs (%.5f,%.5f)",
+                  u, v, su, sv, ru, rv);
+        }
+    }
+}
+
 int main() {
     TestHomographyIdentityAndPivot();
     TestThresholdsAndGating();
     TestPoseRingAndFgMidpoint();
     TestStickTurnPredictorAndGating();
     TestFfxStateTable();
+    TestWalkingNoZoomOrShake();
     if (g_fails == 0) {
-        std::printf("ALL PASSED: fwarp_test (homography, pivot invariance, pose ring, FG midpoint slerp, stick predictor, FFX states)\n");
+        std::printf("ALL PASSED: fwarp_test (homography, pivot invariance, pose ring, FG midpoint slerp, stick predictor, FFX states, walking no-zoom)\n");
         return 0;
     }
     std::fprintf(stderr, "FAILED: %d check(s)\n", g_fails);

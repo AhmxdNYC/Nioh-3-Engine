@@ -2931,6 +2931,15 @@
    ]
   },
   {
+   "rva": "0x2F00A82",
+   "kind": "code",
+   "pattern": "48 8D 91 88 05 00 00 48 81 C1 A0 05 00 00 E9 ?? ?? ?? ?? CC CC CC 48 83 EC 28 4C 8B",
+   "offset": 0,
+   "used_in": [
+    "devresetguard.cpp"
+   ]
+  },
+  {
    "rva": "0x2F0D684",
    "kind": "code",
    "pattern": "48 89 5C 24 18 55 56 57 48 83 EC 70 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 44 24 60 48 83 02 04 48 8B DA 48 8B",

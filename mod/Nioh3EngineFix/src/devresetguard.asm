@@ -27,9 +27,15 @@
 ;           has no command stream / cursor, or (after a failed reset, drg_down) no swapchain. Result unused.
 ;           Leaf code: r10 / r11 are volatile across the original call.
 
+;   drgFlush site 2F00A82 (7 bytes) `lea rdx,[rcx+588h]` in 2F00A74 (tail-jumped from 2EEDDEC inside teardown 2EEC4C8)
+;           when [rcx+580h] == 0. After a failed reset's first teardown (2F00BC4 -> 2F00F3A / 2F14364), [rcx+580h],
+;           ring entries [rcx+5B0h] ([rcx+5A0h+10h]) and waiter [rcx+588h] are already 0 while ring head/tail are 0
+;           (not -1), so retry 1 crashes at 2F13EA5 read 0x8 (GH #256). Skip 2F14328 when ring entries or waiter are
+;           null by dropping the site call return and returning directly to 2EEC506 (2F00A74 has no stack frame).
+
 EXTERN DrgResetResult:PROC
 
-PUBLIC drgRs, drgPre, drgRfbSwap, drgRfbDev, drgPostA, drgPostB, drg_skipPre, drg_skipRfb, drg_skipPost, drg_down
+PUBLIC drgRs, drgPre, drgRfbSwap, drgRfbDev, drgPostA, drgPostB, drgFlush, drg_skipPre, drg_skipRfb, drg_skipPost, drg_skipFlush, drg_down
 
 drgdata SEGMENT ALIGN(64) READ WRITE 'DATA'
 drg_skipPre DQ 0        ; renderer pre-frame calls skipped (torn-down device)
@@ -37,6 +43,7 @@ drg_skipRfb DQ 0        ; RenderFrameBegin calls that took the game's own no-dev
 drg_down    DD 0        ; 1 from a failed reset until a successful one (set by devresetguard.cpp)
             DD 0
 drg_skipPost DQ 0       ; post-frame submit-queue flushes skipped (torn-down device, GH #227)
+drg_skipFlush DQ 0      ; double-teardown ring flushes skipped on retry (GH #256)
 drgdata ENDS
 
 .code
@@ -152,5 +159,18 @@ postB_skip:
     lock inc qword ptr [drg_skipPost]
     ret
 drgPostB ENDP
+
+drgFlush PROC
+    cmp     qword ptr [rcx+5B0h], 0                 ; ring entries ([rcx+5A0h+10h]): null after teardown 2F143CF
+    je      flush_skip
+    cmp     qword ptr [rcx+588h], 0                 ; waiter vtable ([rcx+588h]): null after teardown
+    je      flush_skip
+    lea     rdx, [rcx+588h]                         ; the original instruction
+    ret                                             ; to the pad, then 2F00A89 `add rcx,5A0h; jmp 2F14328`
+flush_skip:
+    lock inc qword ptr [drg_skipFlush]
+    add     rsp, 8                                  ; 2F00A74 has no stack frame (tail-jumped from 2EEDDEC)
+    ret                                             ; return cleanly to 2EEC506
+drgFlush ENDP
 
 END
