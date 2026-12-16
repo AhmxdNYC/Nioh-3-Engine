@@ -143,7 +143,7 @@ static void PlWpn(DWORD now) {
     const uint64_t me = PlayerChar();
     const int ws = me ? SmWeaponSlot() : -1;
     int sty = -1;
-    if (me) { uint8_t v = 0xFF; __try { v = *(volatile uint8_t*)(me + 0xA95C); } __except (EXCEPTION_EXECUTE_HANDLER) { v = 0xFF; } sty = v <= 1 ? v : -1; }
+    if (me) { uint8_t v = 0xFF; __try { v = *(volatile uint8_t*)(me + (TrIsDlc2() ? 0xA96Cu : 0xA95Cu)); } __except (EXCEPTION_EXECUTE_HANDLER) { v = 0xFF; } sty = v <= 1 ? v : -1; }
     if (ws == g_pl_wslot && sty == g_pl_style && me == g_pl_wme) return;
     if (me == g_pl_wme && ws < 0 && g_pl_wslot >= 0 && sty == g_pl_style) return;  // a missed read is not a change
     g_pl_wslot = ws; g_pl_style = sty; g_pl_wme = me;
@@ -232,12 +232,12 @@ static __attribute__((noinline)) int PlwRead(uint64_t ctrl, PlSpdMods* m) {
         const uint64_t chr = *(volatile uint64_t*)(ctrl + 0xE0);
         if (chr) {
             const uint64_t ai = *(volatile uint64_t*)(chr + 0x3B0), mdl = *(volatile uint64_t*)(chr + 0x3A0);
-            if (mdl) m->mdl = *(volatile float*)(mdl + 0x3018);
+            if (mdl) m->mdl = *(volatile float*)(mdl + (TrIsDlc2() ? 0x3030u : 0x3018u));
             if (ai) {
                 m->f684 = *(volatile float*)(ai + 0x684);
                 const uint64_t a = *(volatile uint64_t*)(ctrl + 0xE8);
                 const uint64_t fl = a ? *(volatile uint64_t*)(a + 0x20) : 0;
-                m->on684 = *(volatile uint8_t*)(chr + 0xACC8) && fl && (*(volatile uint64_t*)fl & 0x400000000000000ull);
+                m->on684 = *(volatile uint8_t*)(chr + (TrIsDlc2() ? 0xACD8u : 0xACC8u)) && fl && (*(volatile uint64_t*)fl & 0x400000000000000ull);
             }
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }

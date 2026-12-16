@@ -932,7 +932,7 @@ bool Rd(const void* p, T& out) {
 // G+0x588+i, and FrameDtSetup zeroes the game time scale for 58B (i=3, counter G+0x59C, the same dword 0x10FD6E0 inc/decs) and 58C.
 // The mod adds one request to the 58B counter while g_open && FreezeGame and takes exactly that one back, so the count it held is
 // returned even when the menu is closed from another thread, a hook faults, the overlay dies, or the DLL is unloaded.
-constexpr uint32_t kOffFreezeCounter = 0x590 + 4 * 3;  // request counter of stop flag 58B
+inline uint32_t OffFreezeCounter() { return gamerva::IsDlc2() ? (0x598u + 4u * 3u) : (0x590u + 4u * 3u); }  // 0x59C v2.02, 0x5A4 DLC2
 volatile LONG g_freezeBusy = 0;
 uintptr_t g_freezeCounter = 0;  // address of the counter we incremented; 0 = nothing held (guarded by g_freezeBusy)
 
@@ -954,7 +954,7 @@ void SyncFreezeLocked() {
         if (want) {
             uint64_t gp = 0;
             if (!Rd(g_host.base + Grva(kRvaFrameMgrPtr), gp) || gp < 0x10000) return;
-            volatile LONG* c = reinterpret_cast<volatile LONG*>((uintptr_t)gp + kOffFreezeCounter);
+            volatile LONG* c = reinterpret_cast<volatile LONG*>((uintptr_t)gp + OffFreezeCounter());
             if (*c < 0 || *c > 1000) return;  // not a sane counter: leave the game alone
             InterlockedIncrement(c);
             g_freezeCounter = (uintptr_t)c;
@@ -984,13 +984,16 @@ void SyncFreeze() {
     InterlockedExchange(&g_freezeBusy, 0);
 }
 
-bool BytesAt(uint32_t rva, const uint8_t* b, size_t n) {
+bool BytesAtOff(uint32_t rva, ptrdiff_t off, const uint8_t* b, size_t n) {
+    const uint32_t r = Grva(rva);
+    if (!r) return false;
     __try {
-        return memcmp(g_host.base + Grva(rva), b, n) == 0;
+        return memcmp(g_host.base + r + off, b, n) == 0;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
     }
 }
+bool BytesAt(uint32_t rva, const uint8_t* b, size_t n) { return BytesAtOff(rva, 0, b, n); }
 
 // ---- items ----------------------------------------------------------------------------------------------------------
 enum Id { kVrr, kHitStop, kW3, kW3Mode, kR1, kL1, kF1, kWk, kLat,
@@ -3420,6 +3423,7 @@ const uint8_t kSetInputBlockHead[] = {0x8B, 0xC1, 0x44, 0x8B, 0xC2, 0x48, 0x8B, 
 const uint8_t kSetInputBlockTail[] = {0x8B, 0xD0, 0x48, 0x81, 0xC1, 0xE0, 0x04, 0x00, 0x00, 0xE9};
 const uint8_t kInputBlockAddBytes[] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x4C, 0x8D, 0x91, 0xF0, 0x00, 0x00, 0x00, 0x8B, 0xDA, 0x4C, 0x8B, 0xC9};
 const uint8_t kKeyGateBytes[] = {0x48, 0x8B, 0x81, 0xF8, 0x00, 0x00, 0x00, 0x48, 0x8B, 0xF9, 0x48, 0x39, 0x81, 0xF0, 0x00, 0x00, 0x00};
+const uint8_t kKeyGateBytesDlc2[] = {0x48, 0x8B, 0x81, 0xF8, 0x00, 0x00, 0x00, 0x4C, 0x8B, 0xC1, 0x48, 0x39, 0x81, 0xF0, 0x00, 0x00, 0x00};
 bool g_blkProbeOk = false;
 menurepeat::MenuBlockSeen g_blkSeen;  // #168467: the open menu has put an entry in the list (an empty list means closing only then)
 bool g_blkStickType = false;  // #196 an entry of type 6 (map) is in the list: the left stick goes to the game
@@ -3430,12 +3434,16 @@ uint64_t g_blkLastSig = ~0ull;
 int g_blkLogs = 0;
 
 bool InitInputBlockProbe() {
+    const bool keyGateOk = BytesAt(kRvaKeyGate, kKeyGateBytes, sizeof(kKeyGateBytes)) ||
+                           BytesAt(kRvaKeyGate, kKeyGateBytesDlc2, sizeof(kKeyGateBytesDlc2));
     if (!BytesAt(kRvaSetInputBlock, kSetInputBlockHead, sizeof(kSetInputBlockHead)) ||
-        !BytesAt(kRvaSetInputBlock + 12, kSetInputBlockTail, sizeof(kSetInputBlockTail)) ||
-        !BytesAt(kRvaInputBlockAdd, kInputBlockAddBytes, sizeof(kInputBlockAddBytes)) || !BytesAt(kRvaKeyGate, kKeyGateBytes, sizeof(kKeyGateBytes)))
+        !BytesAtOff(kRvaSetInputBlock, 12, kSetInputBlockTail, sizeof(kSetInputBlockTail)) ||
+        !BytesAt(kRvaInputBlockAdd, kInputBlockAddBytes, sizeof(kInputBlockAddBytes)) || !keyGateOk)
         return false;
+    const uint32_t r = Grva(kRvaSetInputBlock);
+    if (!r) return false;
     __try {
-        uint8_t* at = g_host.base + Grva(kRvaSetInputBlock);
+        uint8_t* at = g_host.base + r;
         const int32_t rel = *reinterpret_cast<int32_t*>(at + 8);
         g_inputMgrGlobal = reinterpret_cast<uint8_t**>(at + 12 + rel);
     } __except (EXCEPTION_EXECUTE_HANDLER) {

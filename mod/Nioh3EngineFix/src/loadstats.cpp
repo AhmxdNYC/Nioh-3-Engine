@@ -38,8 +38,8 @@ constexpr uint32_t kFtSeq = 0x4757470;     // g_FastTravelSeq: +0 state, +4 time
 constexpr uint32_t kWarpSeqB = 0x47098A0;  // g_WarpSeqB: +0 state, +4 timer
 constexpr uint32_t kBlkPtr = 0x45B9E40;    // [[45B9E40]+58h] == 0 required by FT state 6
 constexpr uint32_t kBlkOff = 0x58;
-constexpr uint32_t kWidgetPtr = 0x45C84A8; // [[45C84A8]+430h] != 0 -> UiBlockingWidgetActive 5A377C (FT state 6)
-constexpr uint32_t kWidgetOff = 0x430;
+constexpr uint32_t kWidgetPtr = 0x45C84A8; // [[45C84A8]+430h/450h] != 0 -> UiBlockingWidgetActive 5A377C (FT state 6)
+inline uint32_t WidgetOff() { return gamerva::IsDlc2() ? 0x450u : 0x430u; }
 
 enum Kind : uint8_t { kMgrSleep, kInflate, kPso, kRead, kGate };
 struct Site {
@@ -697,7 +697,7 @@ void PollSeq(uint64_t now) {
         if (Rd(p + kBlkOff, v)) blk = (int)v;
     }
     uintptr_t q = 0;
-    if (Rd(g_base + Grva(kWidgetPtr), p) && p && Rd(p + kWidgetOff, q)) widget = q != 0;
+    if (Grva(kWidgetPtr) && Rd(g_base + Grva(kWidgetPtr), p) && p && Rd(p + WidgetOff(), q)) widget = q != 0;
     if (blk != g_sp.blk) {
         if (g_sp.blk != -9) g_log("LoadSeq [[45B9E40]+58h] %d->%d %s", g_sp.blk, blk, when);
         g_sp.blk = blk;

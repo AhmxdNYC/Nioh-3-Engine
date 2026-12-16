@@ -1362,18 +1362,18 @@ struct EmakiTab {
 };
 bool ReadEmakiTab(EmakiTab& t) {
     uint64_t d = 0, T = 0, vb = 0, ve = 0;
-    if (!Rd(G_DATA, d) || !d || !Rd(d + 0xA88, T) || !T || !Rd(T, t.B) || !t.B || !Rd(T + 0x20, t.M) || !t.M) return false;
+    if (!Rd(G_DATA, d) || !d || !Rd(d + EmakiTableOff(), T) || !T || !Rd(T, t.B) || !t.B || !Rd(T + 0x20, t.M) || !t.M) return false;
     if (!Rd(t.B + 4, t.count) || t.count == 0 || t.count > 255) return false;
     if (!Rd(t.M + 4, t.emptyKey) || !Rd(t.M + 8, vb) || !Rd(t.M + 0x10, ve) || ve <= vb || (ve - vb) / 8 > rcore::MapPatch::kMax) return false;
     t.vb = vb;
     t.n = (int)((ve - vb) / 8);
     return true;
 }
-// Live record +0x0C. No row list: this is the start the game copies into the queue when the lookup hits.
+// Live record startPoint (+0x0C v2.02, +0x08 DLC2). No row list: this is the start the game copies into the queue when the lookup hits.
 bool ReadEmakiStart(const EmakiTab& t, uint32_t index, uint32_t& start) {
     start = 0;
     if (index >= t.count || !t.B) return false;
-    return Rd(t.B + 8 + (uint64_t)index * 0x34 + 0x0C, start) && start != 0;
+    return Rd(t.B + 8 + (uint64_t)index * EmakiRecStride() + EmakiRecFieldOff(0x0C), start) && start != 0;
 }
 rcore::MapPatch g_map;
 rcore::ETrack g_et;
@@ -2911,7 +2911,7 @@ void LogEmakiWave() {
             int32_t eSt = 0, eMis = 0, e80 = 0, e88 = 0;
             uint8_t da = 0, db = 0, e0 = 0, ee = 0, f0 = 0, f4 = 0, f8 = 0;
             uint64_t actor = 0, d18 = 0, d70 = 0;
-            if (e) { Rd(e, actor); Rd(e + 0x18, d18); Rd(e + 0x24, eMis); Rd(e + 0x50, eSt); Rd(e + 0x70, d70); Rd(e + 0x80, e80); Rd(e + 0x88, e88); Rd(e + 0xDA, da); Rd(e + 0xDB, db); Rd(e + 0xE0, e0); Rd(e + 0xEE, ee); Rd(e + 0xF0, f0); Rd(e + 0xF4, f4); Rd(e + 0xF8, f8); }
+            if (e) { Rd(e, actor); Rd(e + 0x18, d18); Rd(e + 0x24, eMis); Rd(e + 0x50, eSt); Rd(e + 0x70, d70); Rd(e + 0x80, e80); Rd(e + 0x88, e88); Rd(e + EnemyEntryHiOff(0xDA), da); Rd(e + EnemyEntryHiOff(0xDB), db); Rd(e + EnemyEntryHiOff(0xE0), e0); Rd(e + EnemyEntryHiOff(0xEE), ee); Rd(e + EnemyEntryHiOff(0xF0), f0); Rd(e + EnemyEntryHiOff(0xF4), f4); Rd(e + EnemyEntryHiOff(0xF8), f8); }
             sig ^= ((uint64_t)eSt << (i * 3)) ^ ((uint64_t)woke << (i + 16)) ^ ((uint64_t)(actor != 0) << (i + 24)) ^ ((uint64_t)da << (i + 32)) ^ ((uint64_t)dead << (i + 40));
             snprintf(ents[i], sizeof(ents[i]), "id %u delay %u wave %u woke %u dead %u entry %d actor %d st %d mis %X e80 %d e88 %d da %u db %u e0 %u ee %u f0 %u f4 %u f8 %u d18 %d d70 %d", id, delay, wn, woke, dead, e ? 1 : 0, actor ? 1 : 0, eSt, eMis, e80, e88, da, db, e0, ee, f0, f4, f8, d18 ? 1 : 0, d70 ? 1 : 0);
         }
@@ -2936,9 +2936,9 @@ void LogEmakiWave() {
                         if (Rd(et.vb + (uint64_t)k * 8, kb) && kb == byte && Rd(et.vb + (uint64_t)k * 8 + 4, ki)) { rec = (int)ki; break; }
                     }
                     if (rec >= 0 && (uint32_t)rec < et.count) {
-                        const uint64_t R = et.B + 8 + (uint64_t)rec * 0x34;
+                        const uint64_t R = et.B + 8 + (uint64_t)rec * EmakiRecStride();
                         uint32_t st0 = 0, gad = 0, box = 0; float wp[4] = {};
-                        Rd(R + 0xC, st0); Rd(R + 0x10, gad); Rd(R + 0x14, box); Copy(wp, R + 0x1C, sizeof(wp));
+                        Rd(R + EmakiRecFieldOff(0x0C), st0); Rd(R + EmakiRecFieldOff(0x10), gad); Rd(R + EmakiRecFieldOff(0x14), box); Copy(wp, R + EmakiRecFieldOff(0x1C), sizeof(wp));
                         Log("Rematch: wave record %d (byte %02X): start %u gadget %u box %u warp %.0f %.0f %.0f", rec, byte, st0, gad, box, wp[0], wp[1], wp[2]);
                     }
                 }
@@ -2983,7 +2983,7 @@ bool LiveRecordWarp(float wp[4]) {
         if (Rd(et.vb + (uint64_t)k * 8, kb) && kb == byte && Rd(et.vb + (uint64_t)k * 8 + 4, ki)) { rec = (int)ki; break; }
     }
     if (rec < 0 || (uint32_t)rec >= et.count) return false;
-    return Copy(wp, et.B + 8 + (uint64_t)rec * 0x34 + 0x1C, 16);
+    return Copy(wp, et.B + 8 + (uint64_t)rec * EmakiRecStride() + EmakiRecFieldOff(0x1C), 16);
 }
 // After the scroll mission is in: warp to the live record point, then the shared offsets, until wave state is 3.
 // A later return to state 1 is the clear. This does not arm BossBattleMode or a boss bar.
@@ -3864,18 +3864,20 @@ void AutoMovesTick();  // pc2 #23907, end of file
 // The game's stat refresh byte: [[G 4745348]+0x140E], proven from the watcher's own bytes at 5507AB (mov rcx,[rip+G]; test rcx,rcx; jz;
 // mov byte [rcx+140E],1). 0 = not proven (another game build): the watcher alone then has to see the change.
 uint64_t LvSyncDirtyAddr() {
-    static int ok = -1; static uint64_t glob = 0;
+    static int ok = -1; static uint64_t glob = 0; static uint32_t off = 0;
     if (ok < 0) {
         ok = 0; uint8_t b[19] = {};
         const uint32_t at = Grva(0x5507AB);
+        uint32_t disp = 0;
         if (at && Copy(b, g_img.base + at, sizeof b) && b[0] == 0x48 && b[1] == 0x8B && b[2] == 0x0D && b[7] == 0x48 && b[8] == 0x85 && b[9] == 0xC9 &&
-            b[12] == 0xC6 && b[13] == 0x81 && b[14] == 0x0E && b[15] == 0x14 && b[16] == 0 && b[17] == 0 && b[18] == 1) {
-            int32_t d = 0; memcpy(&d, b + 3, 4); glob = g_img.base + at + 7 + d; ok = 1;
-            Log("Rematch: level sync live: stat refresh byte proven (global +%X)", (unsigned)(glob - g_img.base));
+            b[10] == 0x74 && b[11] == 0x07 && b[12] == 0xC6 && b[13] == 0x81 && b[18] == 1 &&
+            (memcpy(&disp, b + 14, 4), disp >= 0x1000u && disp < 0x4000u)) {
+            int32_t d = 0; memcpy(&d, b + 3, 4); glob = g_img.base + at + 7 + d; off = disp; ok = 1;
+            Log("Rematch: level sync live: stat refresh byte proven (global +%X, off +0x%X)", (unsigned)(glob - g_img.base), off);
         } else Log("Rematch: level sync live: stat refresh site not proven at +%X; only the game's own watcher will refresh", at);
     }
     uint64_t o = 0;
-    return ok == 1 && Rd(glob, o) && o ? o + 0x140E : 0;
+    return ok == 1 && Rd(glob, o) && o ? o + off : 0;
 }
 void LvSyncWriteLive(int v, const char* why) {  // game thread
     if (!LvSyncWrite((uint8_t)v, why)) return;
@@ -5553,13 +5555,13 @@ bool Prepare() {
         if (const uintptr_t fnSave = Site("fn:SaveFileWriteAtomic")) {
             int nCalls = 0;
             uint8_t* callAt = findUniqueCallTo(fnSave, nCalls);
-            const char* why = nullptr;
-            if (callAt && InstallCallRetargetAt(callAt, "SaveFileWriteAtomic", (void*)&ResumeSaveWrite, &saveOrig, &why)) {
+            const char* saveWhy = nullptr;
+            if (callAt && InstallCallRetargetAt(callAt, "SaveFileWriteAtomic", (void*)&ResumeSaveWrite, &saveOrig, &saveWhy)) {
                 Log("Rematch: resume hold installed SaveFileWriteAtomic (call +%llX -> +%llX)",
                     (unsigned long long)((uintptr_t)callAt - g_img.base), (unsigned long long)(fnSave - g_img.base));
             } else {
                 Log("Rematch: resume hold did not install SaveFileWriteAtomic (callee +%llX, %d call site(s)%s%s)",
-                    (unsigned long long)(fnSave - g_img.base), nCalls, why ? ": " : "", why ? why : "");
+                    (unsigned long long)(fnSave - g_img.base), nCalls, saveWhy ? ": " : "", saveWhy ? saveWhy : "");
                 PSkip_Off("BossRematch", "Rematch resume hold SaveFileWriteAtomic (call guard)", nullptr);  // #163749
             }
         } else {
@@ -7652,7 +7654,7 @@ void Command(const char* line, char* reply, size_t n) {
         uint8_t fl = 0;
         float g0 = 0, g1 = 0;
         uint32_t ft = 0, f188 = 0, hide = 0;
-        Rd(T + 0x10, fl); Rd(T + 0x14, ft); Rd(T + 0x20, g0); Rd(T + 0x24, g1); Rd(ext + 0x188, f188); Rd(ch + 0xB440, hide);
+        Rd(T + 0x10, fl); Rd(T + 0x14, ft); Rd(T + 0x20, g0); Rd(T + 0x24, g1); Rd(ext + 0x188, f188); Rd(ch + ActorHiOff(0xB440), hide);
         int rc = 0;
         if (!strcmp(arg, "ready")) {
             fl |= 1;
@@ -7709,7 +7711,7 @@ void Command(const char* line, char* reply, size_t n) {
         }
         uint8_t fl2 = 0;
         uint32_t f2 = 0, h2 = 0;
-        Rd(T + 0x10, fl2); Rd(ext + 0x188, f2); Rd(ch + 0xB440, h2);
+        Rd(T + 0x10, fl2); Rd(ext + 0x188, f2); Rd(ch + ActorHiOff(0xB440), h2);
         Log("Tenshin %s rc=%d T=%llX flags %02X->%02X ext188 %X->%X hide %X->%X type=%u gauge=%.1f/%.1f", arg, rc, (unsigned long long)T, fl, fl2, f188, f2, hide, h2, ft, g0, g1);
         snprintf(reply, n, "ok %s rc=%d flags %02X->%02X transformed %d->%d hide %X->%X type=%u gauge=%.1f/%.1f", arg, rc, fl, fl2, (f188 >> 1) & 1, (f2 >> 1) & 1, hide, h2, ft, g0, g1);
         return;

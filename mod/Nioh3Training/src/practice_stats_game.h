@@ -183,9 +183,13 @@ static void KfHookInstall(void) {
     uint8_t* s1 = (uint8_t*)(B + Grva(0x2F8914)); uint8_t* s2 = (uint8_t*)(B + Grva(0x84464E));
     int ok = 0;
     __try {
+        const uint8_t* kd = (const uint8_t*)(B + Grva(0x844604));
+        // v2.02: 84464E sits right after `jbe` (76 ED); DLC2 PGO cold-split: KiDamage+0x48 has `jbe; jmp rel32 -> s2` (0x3F1F14 -> 0x1B75958).
+        const int s2_pre_ok = !memcmp(s2 - 2, "\x76\xED", 2) ||
+            (Grva(0x844604) && !memcmp(kd + 0x48, "\x76\xED\xE9", 3) && (uintptr_t)(kd + 0x4F) + *(const int32_t*)(kd + 0x4B) == (uintptr_t)s2);
         ok = KfFnOk()
             && !memcmp((void*)(B + Grva(0x2F88F6)), "\x48\x8B\xD9", 3) && !memcmp(s1 - 3, "\x0F\x28\xD4", 3) && !memcmp(s1 + 5, "\xF3\x0F\x5C\xC8", 4)       // KiSetCur: mov rbx,rcx .. call KiFloor; subss xmm1,xmm0
-            && !memcmp((void*)(B + Grva(0x84460F)), "\x48\x8B\xD9", 3) && !memcmp(s2 - 2, "\x76\xED", 2) && !memcmp(s2 + 5, "\xF3\x0F\x10\x53\x60", 5)   // KiDamage: mov rbx,rcx .. call KiFloor; movss xmm2,[rbx+60h]
+            && !memcmp((void*)(B + Grva(0x84460F)), "\x48\x8B\xD9", 3) && s2_pre_ok && !memcmp(s2 + 5, "\xF3\x0F\x10\x53\x60", 5)                             // KiDamage: mov rbx,rcx .. call KiFloor; movss xmm2,[rbx+60h]
             && s1[0] == 0xE8 && (uintptr_t)(s1 + 5) + *(int32_t*)(s1 + 1) == B + Grva(0x2F89C8) && s2[0] == 0xE8 && (uintptr_t)(s2 + 5) + *(int32_t*)(s2 + 1) == B + Grva(0x2F89C8);
     } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; }
     if (!ok) { Log("hook Ki floor 2F8914 / 84464E: bytes differ, Ki floor depth off"); PSkip_Off("Training", "hook Ki floor 2F8914 / 84464E", "KiFloorDepth");  /* #163749 */ return; }
@@ -313,9 +317,12 @@ static void PstKiHookInstall(void) {
 static __attribute__((noinline)) void PstPlayerNin(void) {
     uint64_t me = PlayerChar(), st = 0;
     if (!me || !Rd64(me + 0x3A0, &st) || !st) return;
-    for (int k = 0; k < 3; ++k) {
+    const int dlc2 = TrIsDlc2();
+    const int nslots = dlc2 ? 6 : 3;
+    const uint32_t base = dlc2 ? 0x37ECu : 0x36ACu;
+    for (int k = 0; k < nslots; ++k) {
         __try {
-            volatile float* cur = (volatile float*)(st + 0x36AC + k * 0x30); const float c = *cur, m = *(volatile float*)(st + 0x36B0 + k * 0x30);
+            volatile float* cur = (volatile float*)(st + base + (uint32_t)k * 0x30u); const float c = *cur, m = *(volatile float*)(st + base + 4u + (uint32_t)k * 0x30u);
             if (PstNinjutsuFill(1, c, m)) { *cur = m; if (InterlockedIncrement(&g_pst_logs) <= 6) PstLog("PRACTICE infinite ninjutsu: gauge %d %.1f -> %.1f", k, c, m); }
         } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
     }
@@ -540,7 +547,9 @@ static __attribute__((noinline)) uint64_t PstEnvObj(void) { uint64_t g = 0, o = 
 static __attribute__((noinline)) int PstEnvEvent(void) {
     __try {
         if (g_pst_env_evOk < 0) {
-            g_pst_env_evOk = !memcmp((void*)(B + Grva(0xDA7C0)), "\x48\x8B\x0D\x39\x40\x4F\x04\x48\x85\xC9\x0F\x85", 12);  // mov rcx,[rip+..] | test rcx,rcx | jne
+            const uint32_t er = Grva(0xDA7C0);
+            const uint8_t* ep = er ? (const uint8_t*)(B + er) : 0;
+            g_pst_env_evOk = ep && !memcmp(ep, "\x48\x8B\x0D", 3) && !memcmp(ep + 7, "\x48\x85\xC9\x0F\x85", 5);  // mov rcx,[rip+..] | test rcx,rcx | jne
             if (!g_pst_env_evOk) { Log("DISPLAY env: event-scene signature differs; sky overrides disabled"); PSkip_Off("Training", "DISPLAY env event-scene signature DA7C0", g_pst.v[PS_TIME_OF_DAY] ? "TimeOfDayMin" : "Weather"); }  /* #163749 */
         }
         if (!g_pst_env_evOk) return 1;  // unknown event state is never permission to override a cutscene

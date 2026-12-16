@@ -300,11 +300,17 @@ void Start(const StartInfo& info) {
                 ok = memcmp((const void*)msg, kMsg, sizeof kMsg) == 0;
             }
             int nRets = 0;
+            int nSkipped = 0;
             for (int i = 0; ok && i < ms.nCalls; ++i) {
                 const uintptr_t c = ms.calls[i];
                 if (c != info.base && *(const uint8_t*)c == 0xE8 && CallTarget(c) == atFn)
                     rets[nRets++] = c + 5;
+                else
+                    ++nSkipped;
             }
+            if (ok && nRets > 0 && nSkipped > 0)
+                g_log("PADGUARD: pad map guard %s: %d of %d call sites guarded (%d inlined/non-call on this build, skipped)",
+                      kMapTag[m], nRets, ms.nCalls, nSkipped);
             const size_t len = (ok && nRets > 0) ? BuildMapMiss(p, rets, nRets, msg, thrower, L) : 0;
             const intptr_t jd = (intptr_t)(p + L.cave) - (intptr_t)(miss + 5);
             if (!len || jd < INT32_MIN || jd > INT32_MAX) {

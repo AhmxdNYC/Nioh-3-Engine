@@ -13,7 +13,8 @@
 namespace loadonly {
 namespace {
 
-constexpr uint32_t kGameMainPtr = 0x4759910, kGm58A = 0x592;
+constexpr uint32_t kGameMainPtr = 0x4759910;
+inline uint32_t OffGm58A() { return gamerva::IsDlc2() ? 0x592u : 0x58Au; }
 constexpr uint32_t kRwbSite = 0x1A3146A;  // ResStateWaitSwap cold spin: mov edx,[rbp+3A8h] (the RWb site, patches.json RWb)
 constexpr uint32_t kRwbBack = 0x1A31470;  // mov rcx,rbp; call JobWakeOneInPool 48B9C; inc ebx; test bl,bl; jne 1A31486; ...
 constexpr uint32_t kRwbSkip = 0x1A31486;  // after `xor ecx,ecx; call [Sleep]`
@@ -111,11 +112,14 @@ bool PatchAtomic(uint8_t* p, const uint8_t* bytes, size_t len) {
 
 // 0 ok, else a reason string index: 1 bytes differ, 2 no page, 3 not atomic.
 int InstallRwb(uint32_t rwbUser) {
-    uint8_t* p = (uint8_t*)(g_base + Grva(kRwbSite));
-    if (memcmp(p, kRwbOrig, sizeof(kRwbOrig)) != 0) return 1;
+    const uint32_t siteRva = Grva(kRwbSite), backRva = Grva(kRwbBack), skipRva = Grva(kRwbSkip), wakeRva = Grva(kWakeFn);
+    if (!siteRva || !backRva || !skipRva || !wakeRva) return 1;
+    uint8_t* p = (uint8_t*)(g_base + siteRva);
+    // Mask E8 rel32 at [+10..+13] (verified via Grva(kWakeFn) below).
+    if (memcmp(p, kRwbOrig, 10) != 0 || memcmp(p + 14, kRwbOrig + 14, sizeof(kRwbOrig) - 14) != 0) return 1;
     int32_t rel;
     memcpy(&rel, p + 10, 4);
-    if ((uintptr_t)(p + 14 + rel) != g_base + Grva(kWakeFn)) return 1;
+    if ((uintptr_t)(p + 14 + rel) != g_base + wakeRva) return 1;
     const uint8_t* s = p + 22;  // FF 15 [Sleep] at 1A31480 (the import itself is checked offline)
     if (s[0] != 0xFF || s[1] != 0x15) return 1;
     const auto* dos = (const IMAGE_DOS_HEADER*)g_base;
@@ -123,7 +127,7 @@ int InstallRwb(uint32_t rwbUser) {
     uint8_t* c = AllocNear(g_base, g_base + nt->OptionalHeader.SizeOfImage);
     if (!c) return 2;
     memcpy(c, kRwbCave, sizeof(kRwbCave));
-    const uint64_t back = g_base + Grva(kRwbBack), skip = g_base + Grva(kRwbSkip);
+    const uint64_t back = g_base + backRva, skip = g_base + skipRva;
     memcpy(c + kBack1, &back, 8);
     memcpy(c + kBack2, &back, 8);
     memcpy(c + kSkipQ, &skip, 8);
@@ -152,7 +156,7 @@ DWORD WINAPI Gate(void*) {
         Sleep(10);
         uintptr_t gm = 0;
         uint8_t f = 0;
-        if (!SafeRead(g_base + Grva(kGameMainPtr), &gm, sizeof(gm)) || !gm || !SafeRead(gm + kGm58A, &f, 1)) continue;
+        if (!SafeRead(g_base + Grva(kGameMainPtr), &gm, sizeof(gm)) || !gm || !SafeRead(gm + OffGm58A(), &f, 1)) continue;
         if (f && !on) {
             on = true;
             ++n;

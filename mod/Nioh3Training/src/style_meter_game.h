@@ -590,12 +590,13 @@ static volatile LONG g_sm_bd_lines, g_sm_bd_base;
 static volatile LONG64 g_sm_bd_mark[32]; static volatile LONG g_sm_bd_markN;  // status blocks the player's hits touched since the last tick
 typedef struct { uint64_t s2dc8; float ki; uint8_t ea5, b[6]; int ok; } SmBdGrd;
 static __attribute__((noinline)) void SmBdRead(uint64_t v, uint64_t hit, SmBdGrd* g) {
-    static const int off[6] = {0x282, 0x286, 0x28E, 0x29E, 0x2A0, 0x2AE};
+    const int dlc2 = TrIsDlc2();
+    const int off[6] = {0x282, 0x286, 0x28E, dlc2 ? 0x29F : 0x29E, dlc2 ? 0x2A1 : 0x2A0, dlc2 ? 0x2AF : 0x2AE};
     memset(g, 0, sizeof *g);
     __try {
         const uint64_t st = *(volatile uint64_t*)(v + 0x3A0), ai = *(volatile uint64_t*)(v + 0x3B0), ctrl = ai ? *(volatile uint64_t*)(ai + 8) : 0;
         if (st) { g->s2dc8 = *(volatile uint64_t*)(st + 0x2DC8); g->ki = *(volatile float*)(st + 0x98 + 0x14); }
-        if (ctrl) g->ea5 = *(volatile uint8_t*)(ctrl + 0xEA5);
+        if (ctrl) g->ea5 = *(volatile uint8_t*)(ctrl + (dlc2 ? 0xEA9u : 0xEA5u));
         if (hit) for (int i = 0; i < 6; ++i) g->b[i] = *(volatile uint8_t*)(hit + off[i]);
         g->ok = 1;
     } __except (EXCEPTION_EXECUTE_HANDLER) { g->ok = 0; }
@@ -767,14 +768,17 @@ static __attribute__((noinline)) int SmHpRead(uint64_t a, uint64_t* cur) {
 // #126854 ninjutsu used: one of the player's 3 ninjutsu gauges (status +0x36AC + k*0x30 cur, +0x36B0 max; the Practice infinite-ninjutsu
 // fields) dropped by >= 1 on the same status block. Returns the number of gauges that dropped this tick. Read only.
 static __attribute__((noinline)) int SmNinjutsuUsed(uint64_t actor) {
-    static uint64_t pst; static float prev[3]; static int have;
+    static uint64_t pst; static float prev[6]; static int have;
     uint64_t st = 0; int n = 0;
     if (!actor || !Rd64(actor + 0x3A0, &st) || !st) { have = 0; return 0; }
-    float cur[3];
-    __try { for (int k = 0; k < 3; ++k) { const float c = *(volatile float*)(st + 0x36AC + k * 0x30), m = *(volatile float*)(st + 0x36B0 + k * 0x30); cur[k] = (m > 0.f && m < 1e6f && c >= 0.f && c <= m * 1.01f) ? c : -1.f; } }
+    const int dlc2 = TrIsDlc2();
+    const int nslots = dlc2 ? 6 : 3;
+    const uint32_t base = dlc2 ? 0x37ECu : 0x36ACu;
+    float cur[6];
+    __try { for (int k = 0; k < nslots; ++k) { const float c = *(volatile float*)(st + base + (uint32_t)k * 0x30u), m = *(volatile float*)(st + base + 4u + (uint32_t)k * 0x30u); cur[k] = (m > 0.f && m < 1e6f && c >= 0.f && c <= m * 1.01f) ? c : -1.f; } }
     __except (EXCEPTION_EXECUTE_HANDLER) { have = 0; return 0; }
-    if (have && st == pst) for (int k = 0; k < 3; ++k) if (cur[k] >= 0.f && prev[k] >= 0.f && prev[k] - cur[k] >= 1.f) n++;
-    for (int k = 0; k < 3; ++k) prev[k] = cur[k];
+    if (have && st == pst) for (int k = 0; k < nslots; ++k) if (cur[k] >= 0.f && prev[k] >= 0.f && prev[k] - cur[k] >= 1.f) n++;
+    for (int k = 0; k < nslots; ++k) prev[k] = cur[k];
     pst = st; have = 1;
     return n;
 }
@@ -1008,7 +1012,7 @@ static __attribute__((noinline)) int SmWeaponSlot(void) {  // -1 = unknown
 static __attribute__((noinline)) int SmStyleSwitched(uint64_t actor, double t) {
     static int cur = -1, cand = -1; static double candT; static uint64_t pa;
     uint8_t v = 0xFF;
-    if (actor) __try { v = *(volatile uint8_t*)(actor + 0xA95C); } __except (EXCEPTION_EXECUTE_HANDLER) { v = 0xFF; }
+    if (actor) __try { v = *(volatile uint8_t*)(actor + (TrIsDlc2() ? 0xA96Cu : 0xA95Cu)); } __except (EXCEPTION_EXECUTE_HANDLER) { v = 0xFF; }
     if (!actor || v > 1 || actor != pa) { pa = actor; cur = v <= 1 ? v : -1; cand = -1; return 0; }
     if (cur < 0) { cur = v; return 0; }
     if (v == cur) { cand = -1; return 0; }
@@ -1079,7 +1083,7 @@ static void SmFeed(double gdt) {
     // #127065 one per throw (the gauge can drop twice ~10 ms apart) / #127075 only in Ninja mode (chr +0xA95C, same byte as the switch)
     static double ninT = -1e18;
     int sstyle = -1;
-    if (pl) { uint8_t v = 0xFF; __try { v = *(volatile uint8_t*)(g_fp[FP_PL].a + 0xA95C); } __except (EXCEPTION_EXECUTE_HANDLER) { v = 0xFF; } sstyle = v <= 1 ? v : -1; }
+    if (pl) { uint8_t v = 0xFF; __try { v = *(volatile uint8_t*)(g_fp[FP_PL].a + (TrIsDlc2() ? 0xA96Cu : 0xA95Cu)); } __except (EXCEPTION_EXECUTE_HANDLER) { v = 0xFF; } sstyle = v <= 1 ? v : -1; }
     const int nin = pl ? SmNinGate(&ninT, g_sm_clock, SmNinjutsuUsed(g_fp[FP_PL].a), sstyle) : 0;
     const int wslot = pl ? SmWeaponSlot() : -1;  // #127057
     int swapEv = 0;
@@ -1168,7 +1172,7 @@ static void SmFeed(double gdt) {
             if (mon && mlines < 20000) { ++mlines; if (g_sm_swapRun == mrun) mr.swapped = 1; if (g_sm_maRun == mrun) mr.ma = 1; mr.ms = g_sm_clock - mt0; char b[512]; SmMoveFmt(b, sizeof b, &mr); Log("STYLE MOVE: t %.0f %s", mt0, b); }
             mrun = run; mt0 = g_sm_clock; mon = act != SM_ACT_NONE && act != 0;
             memset(&mr, 0, sizeof mr); mr.act = act; mr.startupF = -1.f; mr.enemy = g_sm_enemy;
-            uint8_t v = 0xFF; __try { v = *(volatile uint8_t*)(g_fp[FP_PL].a + 0xA95C); } __except (EXCEPTION_EXECUTE_HANDLER) { v = 0xFF; }
+            uint8_t v = 0xFF; __try { v = *(volatile uint8_t*)(g_fp[FP_PL].a + (TrIsDlc2() ? 0xA96Cu : 0xA95Cu)); } __except (EXCEPTION_EXECUTE_HANDLER) { v = 0xFF; }
             mr.style = v <= 1 ? v : -1; mr.slot = wslot;
             mr.posOk = dpPlOk && dpBossOk; if (mr.posOk) { mr.p0[0] = dpPl[0]; mr.p0[1] = dpPl[1]; mr.b0[0] = dpBoss[0]; mr.b0[1] = dpBoss[1]; mr.dist0 = SmDispDist(dpPl, dpBoss); }
             mr.sf0 = sfPrev; mr.sfMin = sfCur; mr.sfMax = sfMax;  // #127213 gauge just before the move / at its start
@@ -1190,8 +1194,8 @@ static void SmFeed(double gdt) {
     // move (counter): any other skill word, or this move spent Spirit Force (guardian spirit) / a ninjutsu gauge. Every clean avoid also logs the guard bytes seen in its window and how far the player moved
     // (actor+0x110 position), so a short live session can confirm the signal or replace it.
     uint8_t avNow = 0;  // bit 0 ea5 auto-guard, 1 ea7, 2 ea8 (deflect guard), 3 eaa
-    if (pl && g_fp[FP_PL].ctrl) { const uint64_t c = g_fp[FP_PL].ctrl;
-        __try { avNow = (uint8_t)((*(volatile uint8_t*)(c + 0xEA5) ? 1 : 0) | (*(volatile uint8_t*)(c + 0xEA7) ? 2 : 0) | (*(volatile uint8_t*)(c + 0xEA8) ? 4 : 0) | (*(volatile uint8_t*)(c + 0xEAA) ? 8 : 0)); }
+    if (pl && g_fp[FP_PL].ctrl) { const uint64_t c = g_fp[FP_PL].ctrl; const uint32_t cd = TrIsDlc2() ? 4u : 0u;
+        __try { avNow = (uint8_t)((*(volatile uint8_t*)(c + 0xEA5u + cd) ? 1 : 0) | (*(volatile uint8_t*)(c + 0xEA7u + cd) ? 2 : 0) | (*(volatile uint8_t*)(c + 0xEA8u + cd) ? 4 : 0) | (*(volatile uint8_t*)(c + 0xEAAu + cd) ? 8 : 0)); }
         __except (EXCEPTION_EXECUTE_HANDLER) { avNow = 0; } }
     int deflectNow = 0;
     if (pl && skill > 0) for (int i = 0; i < g_sm_ndefl; ++i) if ((skw & 0xFFFFu) == g_sm_defl[i]) deflectNow = 1;
@@ -1338,7 +1342,7 @@ static void SmFeed(double gdt) {
             wOpen = 0;
             const double lead = winOpenT - (double)g_dnc.leadMs;
             const int evade = lastEvadeT >= lead, dodged = lastDodgeT >= lead;
-            uint8_t sb = 0xFF; if (pl) __try { sb = *(volatile uint8_t*)(g_fp[FP_PL].a + 0xA95C); } __except (EXCEPTION_EXECUTE_HANDLER) { sb = 0xFF; }
+            uint8_t sb = 0xFF; if (pl) __try { sb = *(volatile uint8_t*)(g_fp[FP_PL].a + (TrIsDlc2() ? 0xA96Cu : 0xA95Cu)); } __except (EXCEPTION_EXECUTE_HANDLER) { sb = 0xFF; }
             const int samurai = sb == 0;
             static int dnl;
             if (avoid == SM_AV_DODGE && evade) {
