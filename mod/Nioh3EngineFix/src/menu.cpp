@@ -1528,7 +1528,13 @@ int PadDebugSettingRow() {
 }
 bool IsControllerOnlyKey(const char* key) { return key && (strncmp(key, "ControllerDisplay", 17) == 0 || strcmp(key, "ButtonStyle") == 0); }
 // #109970: the loading fixes (catalog rows, next launch) also live on Settings > CPU in layout 0, where catalog pages are not reachable
-bool IsLoadFixKey(const char* key) { return key && (strcmp(key, "PollFix") == 0 || strcmp(key, "RC") == 0 || strcmp(key, "Inflate") == 0 || strcmp(key, "FileLinger") == 0 || strcmp(key, "LW") == 0); }  // #117317 FileLinger toggle; #190561 LW (human #190559) on the CPU page
+bool IsLoadFixKey(const char* key) {
+    return key && (strcmp(key, "PollFix") == 0 || strcmp(key, "RC") == 0 || strcmp(key, "Inflate") == 0 || strcmp(key, "FileLinger") == 0 || strcmp(key, "LW") == 0 ||
+                   strcmp(key, "MLM") == 0 || strcmp(key, "TSQ") == 0 || strcmp(key, "TSM") == 0 || strcmp(key, "UTM") == 0 ||
+                   strcmp(key, "WF") == 0 || strcmp(key, "J2") == 0 || strcmp(key, "SFA") == 0 || strcmp(key, "SFB") == 0 ||
+                   strcmp(key, "LRL") == 0 || strcmp(key, "OPF") == 0 || strcmp(key, "MeshletCap") == 0 || strcmp(key, "HybridPin") == 0);
+}
+bool IsGpuOptKey(const char* key) { return key && (strcmp(key, "DXB") == 0 || strcmp(key, "GpuUploadHeap") == 0); }
 // #121260: the held attack fix row also lives on Settings > Game in layout 0, where the General catalog page is not reachable
 bool IsGameFixKey(const char* section, const char* key) {
     if (!section || !key) return false;
@@ -1614,6 +1620,9 @@ int PageRowsBody(int* out, bool selectable) {
             if (pg == pSCpu)
                 for (int i = 0; i < kConfigN; ++i)
                     if (!strcmp(kConfigSettings[i].section, "Patches") && IsLoadFixKey(kConfigSettings[i].key)) add(kSettingRow + i);
+            if (pg == pSGpu)
+                for (int i = 0; i < kConfigN; ++i)
+                    if (!strcmp(kConfigSettings[i].section, "Patches") && IsGpuOptKey(kConfigSettings[i].key)) add(kSettingRow + i);
             if (pg == pSGame)
                 for (int i = 0; i < kConfigN; ++i)
                     if (IsGameFixKey(kConfigSettings[i].section, kConfigSettings[i].key)) add(kSettingRow + i);

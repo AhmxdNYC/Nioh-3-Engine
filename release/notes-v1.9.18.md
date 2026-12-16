@@ -24,4 +24,4 @@ A major CPU and GPU performance and frame-pacing release with **identical visual
 
 ## Updating & Reverting
 - Existing `Nioh3EngineFix.ini` files automatically pick up all new default-on `[Patches]` optimizations when those keys are not yet present in your INI.
-- Any optimization can be toggled individually under `[Patches]` in `Nioh3EngineFix.ini` (set to `0` and restart the game to revert to stock behavior).
+- Every new CPU and GPU optimization can be toggled individually **in the in-game mod menu (`F10` -> Optimizations -> CPU / GPU)** or under `[Patches]` in `Nioh3EngineFix.ini` (save and restart the game to apply).
