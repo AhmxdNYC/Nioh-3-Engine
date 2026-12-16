@@ -3396,6 +3396,20 @@
    ]
   },
   {
+   "rva": "0x45B9E38",
+   "kind": "global",
+   "pattern": "48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 89 73 10 8B 53 14 85 D2",
+   "offset": 0,
+   "anchor": "0x91313",
+   "disp_off": 3,
+   "insn_len": 7,
+   "addend": 0,
+   "what": "mov rcx, qword ptr [rip + 0x4528b1e]",
+   "used_in": [
+    "vfxstats.cpp"
+   ]
+  },
+  {
    "rva": "0x45B9E40",
    "kind": "global",
    "pattern": "48 8B 05 ?? ?? ?? ?? 8B DA 8B F1 49 8B F8 48 8B 0D ?? ?? ?? ?? 48 8B 10 48 8B 09 8B 52 64 E8 ?? ?? ?? ?? 45 33 F6 48 85 C0 74 0D F7 40 40 00 10 00 00 0F 85 ?? ?? ?? ?? 44 8A 47 4A",
@@ -3437,6 +3451,20 @@
    "what": "mov rbp, qword ptr [rip + 0x4187fe6]",
    "used_in": [
     "dllmain.cpp"
+   ]
+  },
+  {
+   "rva": "0x45BA554",
+   "kind": "global",
+   "pattern": "44 01 35 ?? ?? ?? ?? 41 8B C6 EB 02 33 C0 4C 8D 5C 24 50 49 8B 5B 30 49 8B 6B 38 49 8B 73 40 49 8B E3 41 5F 41 5E 41 5D 41 5C 5F C3 CC 48 8B C4 48 89 58 08",
+   "offset": 0,
+   "anchor": "0x3DB82B",
+   "disp_off": 3,
+   "insn_len": 7,
+   "addend": 0,
+   "what": "add dword ptr [rip + 0x41ded22], r14d",
+   "used_in": [
+    "vfxstats.cpp"
    ]
   },
   {
@@ -3806,6 +3834,20 @@
     "holdkeygap.cpp",
     "tour.cpp",
     "vpad.cpp"
+   ]
+  },
+  {
+   "rva": "0x474F8A8",
+   "kind": "global",
+   "pattern": "48 8B 0D ?? ?? ?? ?? 4D 8B C5 41 8B",
+   "offset": 0,
+   "anchor": "0x160B76",
+   "disp_off": 3,
+   "insn_len": 7,
+   "addend": 0,
+   "what": "mov rcx, qword ptr [rip + 0x45eed2b]",
+   "used_in": [
+    "vfxstats.cpp"
    ]
   },
   {
