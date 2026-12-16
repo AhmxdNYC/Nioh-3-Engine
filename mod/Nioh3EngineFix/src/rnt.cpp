@@ -129,7 +129,7 @@ void* LiveGraph() {
     uint8_t* O = nullptr;
     if (!Load(g_base + Grva(kRvaGameMain), &O) || !O) return nullptr;
     uint8_t* host = nullptr;
-    if (!Load(O + 0x530, &host) || !host) return nullptr;
+    if (!Load(O + 0x538, &host) || !host) return nullptr;
     void* graph = nullptr;
     if (!Load(host + 0x128, &graph)) return nullptr;
     return graph;

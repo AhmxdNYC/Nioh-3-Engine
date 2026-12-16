@@ -67,6 +67,7 @@ static void TrainStop(const char* why) { ++stops; snprintf(stopWhy, sizeof stopW
 static void TrainClear(const char* w) { (void)w; }
 static uint32_t TokChr(const char* t, uint32_t* b) { (void)t; (void)b; return 1; }
 static int TrNoDeath(void) { return 0; }
+static int TrDlcBlockChr(uint32_t chr) { (void)chr; return 0; }
 static int PlayerSetNoDeath(int on) { (void)on; return 1; }
 static void IhDefaultSession(void) {} static void BossMatchDefaults(void) {} static void FightBeginSession(void) {}
 '''

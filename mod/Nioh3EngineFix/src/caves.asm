@@ -238,7 +238,7 @@ sm0:
     mov     ecx, 1
 a3:
     mov     dword ptr [vrr_fpsOut], ecx
-    mov     dword ptr [rdi+614h], ecx           ; measured fps -> G[614]
+    mov     dword ptr [rdi+61Ch], ecx           ; measured fps -> G[61C]
     cvtsi2sd xmm0, ecx
     mulsd   xmm0, xmm1
     cvtsd2ss xmm0, xmm0
@@ -280,7 +280,7 @@ lStock:
     mov     dword ptr [vrr_hsK], 3F800000h
     mov     dword ptr [vrr_fpsOut], 0
     mov     dword ptr [vrr_capCur], r8d
-    mov     dword ptr [rdi+614h], r8d           ; the replaced instruction
+    mov     dword ptr [rdi+61Ch], r8d           ; the replaced instruction
     mov     ecx, r8d
     test    ecx, ecx
     je      lDone
@@ -308,7 +308,7 @@ caveFps ENDP
 ; ---- caveScale (P2) -------------------------------------------------------------------------------------------
 caveScale PROC
     mulss   xmm2, dword ptr [vrr_scale]
-    movss   dword ptr [rdi+624h], xmm2
+    movss   dword ptr [rdi+62Ch], xmm2
     ret
 caveScale ENDP
 
@@ -317,7 +317,7 @@ caveScale ENDP
 ; cap), the limiter target becomes tg_cap. eax and the flags only, as before (P4 is followed by `mov [rsp+20h],eax;
 ; call`, so the flags are dead).
 caveLim PROC
-    mov     eax, dword ptr [rdi+614h]
+    mov     eax, dword ptr [rdi+61Ch]
     cmp     dword ptr [vrr_fpsOut], 0
     je      lR
     mov     eax, dword ptr [vrr_capCur]
@@ -1361,13 +1361,10 @@ caveWs3 PROC
     je      @F
     lock inc qword ptr [ws_set + 3*64]
 @@:
-    cmp     dword ptr [wg_installed], 0
-    jne     ws3Wg
+    ; DLC2 JobWakeOne (0xA0A90) uses volatile rcx for the slot and overwrites rcx with [r9+8] right before WS3,
+    ; so slot is not in a register at 0xA0AFB. Count the wake and tail-call SetEvent directly (stall-free).
     mov     rax, qword ptr [ws_iatSetEvent]
     jmp     qword ptr [rax]
-ws3Wg:
-    mov     rdx, rbx
-    jmp     WgWake
 caveWs3 ENDP
 
 ; WSs: replaces `call [WaitForSingleObject]` in the worker sleep (1A6BC35); rbx = pool, rdi = the worker's slot. Uses
@@ -1555,7 +1552,7 @@ caveCP PROC
     mov     rax, qword ptr [r10+158h]
     sub     rax, rcx
     sar     rax, 3
-    lea     rdx, [r13+15]
+    lea     rdx, [r12+15]
     cmp     rdx, rax
     jae     cpDone
     mov     rdx, qword ptr [rcx+rdx*8]
@@ -1580,8 +1577,8 @@ caveCP ENDP
 caveSPF PROC
     cmp     dword ptr [spf_enable], 0
     je      spfStock
-    lea     rsi, [rbx+40h]
-    cmp     rsi, r14
+    lea     rsi, [rdi+40h]
+    cmp     rsi, rcx
     jae     spf2
     mov     rsi, qword ptr [rsi+8]
     test    rsi, rsi
@@ -1592,8 +1589,8 @@ caveSPF PROC
     prefetcht0 byte ptr [rsi+0C8h]
     prefetcht0 byte ptr [rsi+109h]
 spf2:
-    lea     rsi, [rbx+20h]
-    cmp     rsi, r14
+    lea     rsi, [rdi+20h]
+    cmp     rsi, rcx
     jae     spfStock
     mov     rsi, qword ptr [rsi+8]
     test    rsi, rsi
@@ -1778,23 +1775,24 @@ mq_fallback:
     jmp     qword ptr [mq_resume]
 caveMQ ENDP
 
-; ---- DL: site D83F4 `call D8740` -> `call caveDL` (rcx = part map, rdx = part, [rsp] = D83F9). On the global-owner
-; path (sil != 0, r11 != 0) stock re-searches and overwrites everything this first call sets, so skip it: drop the
-; return address and continue at the stock code D8400 (rax = 0, r13 = 0, then the sil / r11 tests).
+; ---- DL: site 4E625 `mov rdx,[r15+18h]; mov r10,[r15+10h]` (8B) -> `jmp caveDL; nop3` before the first inlined
+; part-map binary search in CollisionObjectUpdate. On the global-owner path (dil != 0, rbx != 0) stock re-searches
+; [rbx+60h] and overwrites r15 (or jumps to 4E8DC which reloads r15), so skip the first search directly to 4E68D.
 caveDL PROC
     cmp     dword ptr [dl_enable], 0
     je      dl_stock
-    test    sil, sil
+    test    dil, dil
     jz      dl_stock
-    test    r11, r11
+    test    rbx, rbx
     jz      dl_stock
     cmp     dword ptr [dl_count], 0
     je      dl_skip
     inc     qword ptr [dl_skips]
 dl_skip:
-    lea     rsp, [rsp+8]
     jmp     qword ptr [dl_resume]
 dl_stock:
+    mov     rdx, qword ptr [r15+18h]
+    mov     r10, qword ptr [r15+10h]
     jmp     qword ptr [dl_fn]
 caveDL ENDP
 
@@ -1942,10 +1940,10 @@ gldata ENDS
 ; {?, task*}), rbp = &last. Prefetch the task of entry i+3 (3 lines: +40h/+80h/+C0h hold +50h, +97h, +D9h, +F0h..FAh)
 ; when it lies inside [first,last). r10 is never used by this function. No architectural effect.
 caveGl1A PROC
-    cmp     rbx, qword ptr [rbp]
+    cmp     rbx, qword ptr [rdi]
     je      ga_end
     lea     r10, [rbx+30h]
-    cmp     r10, qword ptr [rbp]
+    cmp     r10, qword ptr [rdi]
     jae     ga_go
     mov     r10, qword ptr [r10+8]
     prefetcht0 byte ptr [r10+40h]
@@ -1957,13 +1955,12 @@ ga_end:
     jmp     qword ptr [gl1_endA]
 caveGl1A ENDP
 
-; ---- GL1 B: E26690 `cmp rbx,[rdi]` / `je end` (5 bytes) of the E26680 loop that calls 2866F0 per entry (rbx = entry,
-; rdi = &last). Same prefetch.
+; ---- GL1 B: EE3042 `cmp rbx,[rsi]` / `je end` (9 bytes). Same prefetch.
 caveGl1B PROC
-    cmp     rbx, qword ptr [rdi]
+    cmp     rbx, qword ptr [rsi]
     je      gb_end
     lea     r10, [rbx+30h]
-    cmp     r10, qword ptr [rdi]
+    cmp     r10, qword ptr [rsi]
     jae     gb_go
     mov     r10, qword ptr [r10+8]
     prefetcht0 byte ptr [r10+40h]
@@ -2088,9 +2085,9 @@ caveBpoQA PROC
     test    byte ptr [bpo_mask], 1
     jz      bpoqa_stock
     mov     rax, qword ptr [rbx+4]
-    stmxcsr dword ptr [rsp+30h]             ; FTZ / RC / DAZ change the stock result (half denormals unpack to float
-    mov     r8d, dword ptr [rsp+30h]        ; denormals): an entry only serves the MXCSR it was made under.
-    and     r8d, 0E040h                     ; [rsp+30h] is rewritten by the stock code (71FA2) before any read
+    stmxcsr dword ptr [rsp+40h]             ; FTZ / RC / DAZ change the stock result (half denormals unpack to float
+    mov     r8d, dword ptr [rsp+40h]        ; denormals): an entry only serves the MXCSR it was made under.
+    and     r8d, 0E040h                     ; [rsp+40h] is rewritten by the stock code (4A614) before any read
     BPO_HASH rax
     mov     edx, dword ptr [rcx]            ; seq 1
     test    dl, 1
@@ -2108,7 +2105,7 @@ caveBpoQA PROC
     movss   xmm9, dword ptr [rcx+1Ch]
     cmp     edx, dword ptr [rcx]            ; seq 2 (x86 keeps loads in order)
     jne     bpoqa_stock
-    movups  xmmword ptr [rsp+40h], xmm0
+    movups  xmmword ptr [rsp+50h], xmm0
     movss   xmm1, dword ptr [bpo_one]
     mov     rax, qword ptr [r14+3F8h]
     jmp     qword ptr [bpo_resQH]
@@ -2122,16 +2119,16 @@ caveBpoQA ENDP
 ; re-packed from the 4 unpacked floats the stock code used ([rbp-20h] x, [rbp-1Ch] y, [rbp-18h] z, [rsp+30h] angle).
 ; Seqlock writer: odd seq while writing; a busy or already-filled entry is left alone. rax (= [r14+3F8h]) preserved.
 caveBpoQB PROC
-    movss   dword ptr [rsp+40h], xmm11
-    movss   dword ptr [rsp+44h], xmm12
-    movss   dword ptr [rsp+4Ch], xmm9
-    movss   dword ptr [rsp+48h], xmm10
+    movss   dword ptr [rsp+50h], xmm11
+    movss   dword ptr [rsp+54h], xmm12
+    movss   dword ptr [rsp+5Ch], xmm9
+    movss   dword ptr [rsp+58h], xmm10
     cmp     dword ptr [bpo_enable], 0
     je      bpoqb_done
     test    byte ptr [bpo_mask], 1
     jz      bpoqb_done
     xor     r9d, r9d
-    BPO_REPACK dword ptr [rsp+30h]
+    BPO_REPACK dword ptr [rsp+40h]
     shl     r9, 16
     BPO_REPACK dword ptr [rbp-18h]
     shl     r9, 16
@@ -2394,7 +2391,7 @@ schedbss ENDS
 ; ---- J2 Part A: plain-load fast path for savedPriority restore ([thread+1Ch] == -16 => 0 xchg/LOCK) ------------
 ; J2p1 @ 40E5C (8 B: mov edx,-17; mov rdi,[r15]): sets rdi=[r15]; edx/flags dead at 40E83.
 caveJ2Prio1 PROC
-    mov     rdi, qword ptr [r15]
+    mov     rdi, qword ptr [r14]
     cmp     dword ptr [rdi+1Ch], -16
     je      j2p1Skip
     mov     edx, 0FFFFFFEFh

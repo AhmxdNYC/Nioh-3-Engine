@@ -112,7 +112,7 @@ int main() {
     CHECK(P1e7Switch() != nullptr);
     CHECK(img[kPfSite + kShift] == 0xE9);
     CHECK(dp_p1e7_resume == (uint64_t)(uintptr_t)(img + kPfResume + kShift));
-    CHECK(img[kPfLoopRva + kShift] == kPfLoop[0] && img[kPfResume + kShift] == kPfLoop[0x11]);  // head + resume bytes kept
+    CHECK(img[kPfLoopRva + kShift] == kPfLoop[0] && img[kPfResume + kShift] == kPfLoop[kPfResume - kPfLoopRva]);  // head + resume bytes kept
 
     // 3. v2.02 (identity): the same addresses as before the fix, b + 1E72C6 / b + 1E72D1
     gamerva::g_known = true;

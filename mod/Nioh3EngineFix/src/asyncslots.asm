@@ -11,14 +11,15 @@
 OPTION CASEMAP:NONE
 
 PUBLIC caveAs0, caveAs1, caveAs2, caveAs3, caveAs4, caveAs5
-PUBLIC as_enable, as_and_on, as_and_off, as_resume, as_calls
+PUBLIC as_enable, as_and_on, as_and_off, as_resume, as2_resume, as_calls
 
 asdata SEGMENT ALIGN(64) READ WRITE 'DATA'
 as_enable   DD 0
 as_and_on   DD 0FFFFFFFFh
 as_and_off  DD 0FFFFFFFFh
             DD 0
-as_resume   DQ 0            ; Nioh3+52BE22 (`bt eax,edx` in AsyncSlotGetCtx)
+as_resume   DQ 0            ; AsyncSlotGetCtx+6 (`bt eax,edx`)
+as2_resume  DQ 0            ; DLC2 inlined slot-4 `je` (ASp4+7 = 38B0B2)
 as_calls    DD 8 DUP(0)     ; producer calls per patched site (stats)
 asdata ENDS
 
@@ -31,9 +32,20 @@ caveAs1 PROC
     lock inc dword ptr [as_calls+04h]
     jmp     asCommon
 caveAs1 ENDP
+; DLC2 inlined slot-4 producer (38B0AB `test byte [rbx+1CCh], 10h` 7B -> jmp caveAs2; nop2, resume 38B0B2 `je`).
+; rax is dead on both taken (1B6D8C8 -> 38B12C lea rax) and fallthrough (38B0B8 movsxd rax,[rbx+18Ch]) paths.
 caveAs2 PROC
     lock inc dword ptr [as_calls+08h]
-    jmp     asCommon
+    mov     eax, dword ptr [rbx+1CCh]
+    cmp     dword ptr [as_enable], 0
+    je      as2Off
+    and     eax, dword ptr [as_and_on]
+    jmp     as2Test
+as2Off:
+    and     eax, dword ptr [as_and_off]
+as2Test:
+    test    al, 10h
+    jmp     qword ptr [as2_resume]
 caveAs2 ENDP
 caveAs3 PROC
     lock inc dword ptr [as_calls+0Ch]

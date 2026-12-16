@@ -632,7 +632,7 @@ DWORD WINAPI RtpThread(LPVOID) {
 // start while the game was still streaming its boot data (crash #85 hit 14 s in, 4 CPUs). Nothing to fix there (no walk
 // hitch before a level is loaded): the loaders are lowered only after the first level load has been seen (G+58Ah = 1).
 // ======================================================================================================================
-constexpr uint32_t kFlpGameMainPtr = 0x4759910, kFlpGm58A = 0x58A;
+constexpr uint32_t kFlpGameMainPtr = 0x4759910, kFlpGm58A = 0x592;
 int g_flpMaxCpus = 8;
 // #148792 FileLoadPrio_Stream ([Tuning], default 1 since #150427): also lower the streaming workers that fill a 4c/8t CPU in the field
 // (i7-6700 GH reports: KIDSTS[sN:TrySync], KIDSTS[sN:RequestLoad], [App]MuscleLoadManager, [App]TrySyncManager,

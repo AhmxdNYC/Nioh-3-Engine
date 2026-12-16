@@ -30,9 +30,9 @@ struct Region {
     uint32_t rva, len, fnv;
 };
 // whole functions whose behaviour the wrapper depends on (call sites included, checked before any write)
-constexpr Region kFlushFn = {0x118DA8, 0x80, 0x73769803};    // SynFlushCbvTables
-constexpr Region kUploadFn = {0x118E28, 0x297, 0xBAE85B33};  // SynUploadCbvTable
-constexpr Region kCsFn = {0x4959EC, 0x26D, 0x7AF941FF};      // CmdListUploadComputeCbvTable
+constexpr Region kFlushFn = {0x118DA8, 0x80, 0x5ADEFD2B};    // SynFlushCbvTables (DLC2 FNV)
+constexpr Region kUploadFn = {0x118E28, 0x297, 0xBAE85B33};  // SynUploadCbvTable (grew to 0x685 in DLC2; safely gated)
+constexpr Region kCsFn = {0x4959EC, 0x26D, 0x57B36C1C};      // CmdListUploadComputeCbvTable (DLC2 FNV)
 constexpr Region kDescFn = {0x1192B0, 0xB4, 0x2542B674};     // ShaderVisibleDescRingAlloc (CBT derives the table index)
 
 // ---- SynCtx layout (S, notes\renderer\01b-replay-handlers.md 0.1, 06-resources.md 1.3) ----

@@ -2225,7 +2225,7 @@ DWORD WINAPI Worker(LPVOID) {
     static_assert(N3KB_STAMP == gen::kBuildTimestamp && N3KB_SIZE_STEAM == gen::kBuildSizeOfImage, "known_build.h vs patches.json");
     if (buildKind == N3KB_STRIPPED) Log("known-stripped: v2.02 code without the Steam DRM wrapper (SizeOfImage %zX, 7 sections at the Steam RVAs, .text sha matches)", (size_t)nt->OptionalHeader.SizeOfImage);
     Log("Nioh3.exe at %p: TimeDateStamp %08lX SizeOfImage %zX -> %s", g_base, nt->FileHeader.TimeDateStamp, g_imageSize,
-        known ? "known build (v2.02)" : "UNKNOWN BUILD");
+        known ? "known build (DLC2)" : "UNKNOWN BUILD");
     // every fixed game address goes through Grva() (gamerva.h): identity here on v2.02, pattern lookup on another build
     gamerva::Init((uintptr_t)g_base, known, &Log);
     if (!known) {
@@ -3094,13 +3094,18 @@ DWORD WINAPI Worker(LPVOID) {
     // GL1 (1.7.14, notes\gamelogic.md): software prefetch of the task 3 entries ahead in the two mission task-list walks
     // (E266D1 proximity pass, E26690 task-state pass). No architectural effect. Next launch only; no menu item.
     if (expGroup("GL1", cfg.gl1 != 0, [&]() {
-            uint8_t* a = findItem("GL1a")->addr;  // cmp rbx,[rbp] (4) / je rel32 (6)
-            uint8_t* b = findItem("GL1b")->addr;  // cmp rbx,[rdi] (3) / je rel8 (2)
-            gl1_resA = (uint64_t)(uintptr_t)(a + 10);
-            gl1_endA = (uint64_t)(uintptr_t)(a + 10 + *(int32_t*)(a + 6));
-            gl1_resB = (uint64_t)(uintptr_t)(b + 5);
-            gl1_endB = (uint64_t)(uintptr_t)(b + 5 + *(int8_t*)(b + 4));
-            if (gl1_endA != (uint64_t)(uintptr_t)(g_base + Grva(0xE2686F)) || gl1_endB != (uint64_t)(uintptr_t)(g_base + Grva(0xE266A4))) {
+            uint8_t* a = findItem("GL1a")->addr;  // DLC2: cmp rbx,[rdi] (3) / je rel8 (2)
+            uint8_t* b = findItem("GL1b")->addr;  // DLC2: cmp rbx,[rsi] (3) / je rel32 (6)
+            if (a[3] != 0x74 || b[3] != 0x0F || b[4] != 0x84) {
+                Log("GL1: loop exits are not where the cave expects them");
+                PSkip_Off("EngineFix", "GL1", "GL1");  // #163749
+                return false;
+            }
+            gl1_resA = (uint64_t)(uintptr_t)(a + 5);
+            gl1_endA = (uint64_t)(uintptr_t)(a + 5 + *(int8_t*)(a + 4));
+            gl1_resB = (uint64_t)(uintptr_t)(b + 9);
+            gl1_endB = (uint64_t)(uintptr_t)(b + 9 + *(int32_t*)(b + 5));
+            if (!InModule((uintptr_t)gl1_endA) || !InModule((uintptr_t)gl1_endB)) {
                 Log("GL1: loop exits are not where the cave expects them");
                 PSkip_Off("EngineFix", "GL1", "GL1");  // #163749
                 return false;
@@ -3347,7 +3352,7 @@ DWORD WINAPI Worker(LPVOID) {
             PSkip_Off("EngineFix", "WS", cfg.wakeStats ? "WakeStats" : "WG");  // #163749
             return false;
         }
-        for (const char* id : {"WS1", "WS2", "WS3", "WS4", "WS5"})
+        for (const char* id : {"WS2", "WS3", "WS4", "WS5"})
             if (slotOf(id) != se) {
                 Log("WS: %s does not call the same SetEvent slot", id);
                 PSkip_Off("EngineFix", "WS", cfg.wakeStats ? "WakeStats" : "WG");  // #163749
@@ -3506,9 +3511,9 @@ DWORD WINAPI Worker(LPVOID) {
         if (!tbl) { Log("BPO: table allocation failed"); return false; }
         bpo_tbl = (uint64_t)(uintptr_t)tbl;
         bpo_imask = entries - 1;
-        bpo_resQS = (uint64_t)(uintptr_t)(findItem("BPOQA")->addr + 6);                // 71F04
-        bpo_resQH = (uint64_t)(uintptr_t)(findItem("BPOQA")->addr + (0x7206F - 0x71EFE));  // 7206F
-        bpo_resQB = (uint64_t)(uintptr_t)(findItem("BPOQB")->addr + (0x7206F - 0x72053));  // 7206F
+        bpo_resQS = (uint64_t)(uintptr_t)(findItem("BPOQA")->addr + 6);
+        bpo_resQB = (uint64_t)(uintptr_t)(findItem("BPOQB")->addr + 0x1C);
+        bpo_resQH = bpo_resQB;
         bpo_resL1 = (uint64_t)(uintptr_t)(findItem("BPOL1")->addr + 5);                // 71DB7
         bpo_resL2 = (uint64_t)(uintptr_t)(findItem("BPOL2")->addr + 6);                // 1A7AE6
         bpo_mask = (uint32_t)cfg.bpoMask;
@@ -3519,19 +3524,12 @@ DWORD WINAPI Worker(LPVOID) {
         Log("BPO: BoundsFromPartObbs caves installed (quaternion memo %s with %llu entries, plain ready loads %s, Vec4CopyW0 copy %s), "
             "switch %s", (bpo_mask & 1) ? "yes" : "no", (unsigned long long)(bpo_imask + 1), (bpo_mask & 2) ? "yes" : "no",
             (bpo_mask & 4) ? "yes" : "no", bpo_enable ? "ON" : "off");
-    // CP / SPF: worker loop prefetch caves (live switches; 2 = installed, switched off)
+    // CP / DL / SPF: worker loop prefetch + dead-lookup skip caves (live switches; 2 = installed, switched off).
     exDone[menu::kExpCP] = expGroup("CP", cfg.cp != 0 || cfg.dl != 0, [&]() {
-        cp_resume = (uint64_t)(uintptr_t)(findItem("CP")->addr + 7);  // D8187
+        cp_resume = (uint64_t)(uintptr_t)(findItem("CP")->addr + 7);
+        dl_fn = (uint64_t)(uintptr_t)(findItem("DL")->addr + 8);           // 4E62D (stock first-search continue)
+        dl_resume = (uint64_t)(uintptr_t)(g_base + Grva(0xD8400));         // 4E68D (skip first inlined search)
         cp_enable = cfg.cp == 1 ? 1u : 0u;
-        // DL (same group, second site D83F4 `call D8740`): the callee must be the one the cave tail-calls
-        Item* dl = findItem("DL");
-        if (calleeOf(dl->addr) != (uintptr_t)(g_base + dl->s->expectRva)) {
-            Log("DL: D83F4 does not call D8740");
-            PSkip_Off("EngineFix", "CP/DL", cfg.cp ? "CP" : "DL");  // #163749: the whole CP group stays off
-            return false;
-        }
-        if (!GameAddr(0xD8400, dl_resume, "CP", cfg.cp ? "CP" : "DL")) return false;
-        dl_fn = (uint64_t)calleeOf(dl->addr);
         dl_enable = cfg.dl == 1 ? 1u : 0u;
         dl_count = cfg.cpuStats ? 1u : 0u;
         return true;
@@ -3624,7 +3622,7 @@ DWORD WINAPI Worker(LPVOID) {
                 // and writes its +B8 half-size flag every tick; XSSR repeats that lookup in the RCO cave. Byte-checked here
                 // (mov rcx,[rip+g] / mov edx,EF3D849D / mov rcx,[rcx+530h] / call 2386FC + the callee prologue); a mismatch
                 // only drops the half-size flag (XSSR 2 still scales the ray steps).
-                static const uint8_t kSsrSig[] = {0xBA, 0x9D, 0x84, 0x3D, 0xEF, 0x48, 0x8B, 0x89, 0x30, 0x05, 0x00, 0x00, 0xE8};
+                static const uint8_t kSsrSig[] = {0xBA, 0x9D, 0x84, 0x3D, 0xEF, 0x48, 0x8B, 0x89, 0x38, 0x05, 0x00, 0x00, 0xE8};
                 static const uint8_t kLookSig[] = {0x48, 0x89, 0x5C, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x20, 0x57};
                 const uintptr_t site = (uintptr_t)(g_base + Grva(0x39B0F7));
                 bool ssrOk = false;

@@ -130,8 +130,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID) {
         uint64_t base = (uint64_t)GetModuleHandleW(L"Nioh3.exe");
         if (base) {  // Grva: identity on v2.02, byte-pattern lookup (rvas.json) on another build
             const IMAGE_NT_HEADERS64* nt = (const IMAGE_NT_HEADERS64*)(base + ((const IMAGE_DOS_HEADER*)base)->e_lfanew);
-            // #77: shared check (mod/shared/known_build.h): the Steam exe, or v2.02 without the Steam DRM wrapper
-            static_assert(N3KB_STAMP == gamerva::rvas::kBuildTimestamp && N3KB_SIZE_STEAM == gamerva::rvas::kBuildSizeOfImage, "known_build.h vs rvas.json");
+            // #77: shared check (mod/shared/known_build.h); gamerva::Init pattern-scans whenever rvas.json's key build differs
             const int kind = n3kb_classify((uintptr_t)base);
             gamerva::Init((uintptr_t)base, kind != N3KB_UNKNOWN, Log);
             g_unknownBuild = kind == N3KB_UNKNOWN;

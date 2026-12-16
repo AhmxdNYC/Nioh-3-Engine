@@ -1055,7 +1055,11 @@ bool InstallRtBatch(uint8_t* base, size_t imageSize) {
 
 bool InstallUavBatch(uint8_t* base, size_t imageSize) {
     const bool ok8A = CheckBoundsAndSig(base, imageSize, kRvaUavTok8A, kSigUavTok8A, sizeof(kSigUavTok8A));
-    const bool ok7D = CheckBoundsAndSig(base, imageSize, kRvaComputeEnd7D, kSigComputeEnd7D, sizeof(kSigComputeEnd7D));
+    // kSigComputeEnd7D bytes 16..19 are an E8 rel32 call target that shifts across builds; verify prefix [0..15] + tail [20..27].
+    const uint32_t rva7D = Grva(kRvaComputeEnd7D);
+    const bool ok7D = rva7D != 0 && static_cast<size_t>(rva7D) + sizeof(kSigComputeEnd7D) <= imageSize &&
+                      memcmp(base + rva7D, kSigComputeEnd7D, 16) == 0 &&
+                      memcmp(base + rva7D + 20, kSigComputeEnd7D + 20, sizeof(kSigComputeEnd7D) - 20) == 0;
     if (!ok8A && !ok7D) {
         DLOG("DXB: UavBatch signature mismatch at +0x%X and +0x%X - skipped", kRvaUavTok8A, kRvaComputeEnd7D);
         return false;

@@ -40,7 +40,7 @@ namespace {
 constexpr uint32_t kRvaJobNode = 0x111184;   // JobNodeExecute: inner = vfunc +8 of [[job+48h]+28h] (JobInvokeTimed's callback)
 constexpr uint32_t kRvaPfor = 0x204584;      // JobParallelForSplit: fn +50h, range [+70h, +74h), grain +78h
 constexpr uint32_t kRvaRange = 0x1753B0;     // ObjRangeJobSplitInvoke: range [+48h, +4Ch), grain +50h
-constexpr uint32_t kRvaFrameMgrPtr = 0x4759910, kOffTick = 0x610;   // G+610h: +1 per game-update tick (osd.cpp)
+constexpr uint32_t kRvaFrameMgrPtr = 0x4759910, kOffTick = 0x618;   // G+618h: +1 per game-update tick (DLC2 +8)
 constexpr uint32_t kCrtLo = 0xB5E000, kCrtHi = 0xBF0000;   // statically linked CRT / STL (cv wait, _Cnd_*, mutex): skipped in stacks
 
 void (*g_log)(const char*, ...) = nullptr;

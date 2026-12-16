@@ -48,6 +48,8 @@ KNOWN = {"idtab": "/AE/50B70535D0EDD19523951019C533295915AE7D4F65FE37E351E09D385
          "missions": "/52/BD29D45533CFACBFA2D6EC80A3B9F40E07CBF9183727358B0B3C3ABE3E4FC2",
          "chara": "/C4/E1CBAE0841F7ECE87BD581BA0998F242FE69C4449DB57A473D072E0EB85FAC"}
 MREC, EREC, BREC, SREC, CREC = 0x198, 0x138, 0xA0, 0xA4, 0x398
+SREC_CANDS = (0xA8, 0xA4)
+CREC_CANDS = (0x39C, 0x398)
 HEADER = ("# Nioh3Training arena table (tools/auto_arena.py, generated from the game data; do not edit). mission, start point, world, "
           "boss char id, boss placement id, player x y z yaw, boss x y z, kind (arena = inside the trigger; start = the Fight-now start "
           "point; summon = roster only), id, name[, cells (arena cells admitted by CrossWorldForceCells, and the CellSkip whitelist unless wl_cells), wl_cells (CellSkip / PlaceableSkip whitelist)]; the two cell columns are carried over by id")
@@ -150,28 +152,48 @@ def find_tables(L, log):
     return t
 
 
+def _start_stride(d):
+    """Start-point table stride: 0xA4 in v2.02, grew to 0xA8 in DLC2."""
+    if not d or len(d) < 8 or d[:4] != MAGIC:
+        return SREC
+    n = struct.unpack_from("<I", d, 4)[0]
+    if n:
+        for st in SREC_CANDS:
+            if len(d) == 8 + n * st:
+                return st
+    return SREC
+
+
 def chara_names(L, chrs, log):
     """character id -> English name, via the chara param table (+0x64 id, +0xA0 name text id) and the English text file."""
-    def chara_ok(d):
-        n = _tab(d, CREC)
-        if not n or 8 + n * CREC > len(d):
-            return 0
-        ks = {struct.unpack_from("<I", d, 8 + i * CREC + 0x64)[0] for i in range(n)}
-        return len(ks & chrs)
+    def chara_best(d):
+        best = (0, CREC)
+        if not d or len(d) < 8 or d[:4] != MAGIC:
+            return best
+        for st in CREC_CANDS:
+            n = _tab(d, st)
+            if not n:
+                continue
+            ks = {struct.unpack_from("<I", d, 8 + i * st + 0x64)[0] for i in range(n)}
+            k = len(ks & chrs)
+            if k > best[0]:
+                best = (k, st)
+        return best
     d = L.get(KNOWN["chara"])
-    if chara_ok(d) < len(chrs) // 2:
-        best = (0, None)
+    cnt, crec = chara_best(d)
+    if cnt < len(chrs) // 2:
+        best = (cnt, d, crec)
         for p in heads(L, lambda h, us: h[:4] == MAGIC and us > 100000):
             c = L.get(p)
-            k = chara_ok(c)
+            k, st = chara_best(c)
             if k > best[0]:
-                best = (k, c)
-        d = best[1]
-        log("chara param table found by structure (%d boss characters matched)" % best[0])
+                best = (k, c, st)
+        d, crec = best[1], best[2]
+        log("chara param table found by structure (%d boss characters matched, stride 0x%X)" % (best[0], crec))
     tid = {}
     if d:
-        for i in range(_tab(d, CREC)):
-            r = d[8 + i * CREC:8 + (i + 1) * CREC]
+        for i in range(_tab(d, crec)):
+            r = d[8 + i * crec:8 + (i + 1) * crec]
             k, nid = struct.unpack_from("<I", r, 0x64)[0], struct.unpack_from("<I", r, 0xA0)[0]
             if k in chrs and nid:
                 tid.setdefault(k, nid)
@@ -278,8 +300,9 @@ def mission_data(L, t, log):
         for et in (tab(ids[1]), tab(ids[2])):   # +0x54 enemy table, +0x58 second enemy set (36 boss-like records in 1.0)
             m["enemies"] += enemy_records(et)
         st = tab(ids[7])
-        for j in range(_tab(st, SREC)):
-            s = st[8 + j * SREC:8 + (j + 1) * SREC]
+        srec = _start_stride(st)
+        for j in range(_tab(st, srec)):
+            s = st[8 + j * srec:8 + (j + 1) * srec]
             x, y, z, yaw = struct.unpack_from("<4f", s, 0x40)
             m["start"].append({"id": struct.unpack_from("<I", s, 0)[0], "flags": "0x%X" % struct.unpack_from("<I", s, 8)[0],
                                "sub": str(struct.unpack_from("<I", s, 0xC)[0]), "pos": (f0(x), f0(y), f0(z)), "yawf": f1(yaw), "name": "#%d" % j})
@@ -316,7 +339,8 @@ def valid(e):
 
 
 def is_boss(e):
-    return valid(e) and (bool(e["fl"] & 0x04) or "BOSS" in e["name"].upper())
+    u = e["name"].upper()
+    return valid(e) and "_EVENT_" not in u and (bool(e["fl"] & 0x04) or "BOSS" in u)
 
 
 def opponent(m):
@@ -367,6 +391,12 @@ def build_rows(ms, old, log):
             oldp[int(c[0], 16)] = (rid, int(c[4] or 0), int(c[3] or 0))
     rows, have, src = [], set(), {}
 
+    old_arena_pos = {}
+    if not rc.FIGHT_SEEN:
+        for (rid, summ), c in old.items():
+            if not summ and c[12] == "arena":
+                old_arena_pos[(rid, int(c[0], 16), int(c[3]), int(c[4]))] = (float(c[5]), float(c[6]), float(c[7]), float(c[8]))
+
     def emit(m, e, rid, how):
         mid = m["mid"]
         f = rc.pick_fight_start(fi, mid, e["pid"])
@@ -376,6 +406,10 @@ def build_rows(ms, old, log):
             kind, start, conf = "field", nearest_start(m, e["pos"]), "field placement"
         elif ar:
             x, y, z, yaw, kind, start, conf = ar["x"], ar["y"], ar["z"], ar["yaw"], "arena", f["start"], "%s (%s)" % (ar["conf"], ar["src"])
+            prev = old_arena_pos.get((rid, mid, e["chr"], e["pid"]))
+            if prev:
+                x, y, z, yaw = prev
+                conf = "seen (preserved from committed TSV)"
         else:
             (x, y, z), yaw, kind, start, conf = f["pos"], f["yaw"], "start", f["start"], "%s %s %.0fm" % (f["conf"], f["kind"], f["dist"])
         rows.append({"mission": mid, "start": start, "world": m["world"], "chr": e["chr"], "pid": e["pid"], "p": (x, y, z, yaw),

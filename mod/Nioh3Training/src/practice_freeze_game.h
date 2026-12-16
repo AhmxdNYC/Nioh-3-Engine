@@ -72,7 +72,8 @@ static __attribute__((noinline)) double FzGameDt(float* tsOut, int* fpsOut) {
     uint64_t g = 0; double d = 0; *tsOut = -1; *fpsOut = 0;
     if (!GrRd64(Grva(0x4759910), &g) || !g) return 0;
     __try {
-        const uint32_t n = *(volatile uint32_t*)(g + 0x610); const int fps = *(volatile int32_t*)(g + 0x614); const float ts = *(volatile float*)(g + 0x624);
+        const uint32_t gd = TrIsDlc2() ? 8u : 0u;
+        const uint32_t n = *(volatile uint32_t*)(g + 0x610 + gd); const int fps = *(volatile int32_t*)(g + 0x614 + gd); const float ts = *(volatile float*)(g + 0x624 + gd);
         uint32_t k = g_fz_610ok ? n - g_fz_610 : 1; g_fz_610 = n; g_fz_610ok = 1; if (k > 8) k = 8;
         *tsOut = ts; *fpsOut = fps;
         if (fps > 0 && fps <= 1000 && ts >= 0.0f && ts < 16.0f) d = (double)k * 1000.0 * (double)ts / (double)fps;

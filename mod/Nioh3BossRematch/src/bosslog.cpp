@@ -412,7 +412,7 @@ void OnlineStr(char* o, size_t cap) {
         else {
             uint8_t c = 0, h = 0;
             if (Rd(net + 0x1DC, c)) conn = c;
-            if (Rd(net + 0x2C8, h)) host = h;
+            if (Rd(net + NetHostOff(), h)) host = h;
         }
     }
     if (Rd(G_PM, pm)) {
@@ -439,12 +439,12 @@ void ChStr(char* o, size_t cap) {
         snprintf(o, cap, "ch{null}");
         return;
     }
-    Rd(ch + 0x2BEF, e);
-    Rd(ch + 0x2BF4, k);
-    Rd(ch + 0x2C18, i);
-    Rd(ch + 0x2BF8, a);
-    Rd(ch + 0x2BFC, b);
-    Rd(ch + 0x2C00, l);
+    Rd(ch + ChEmakiOff(0x2BEF), e);
+    Rd(ch + ChEmakiOff(0x2BF4), k);
+    Rd(ch + ChEmakiOff(0x2C18), i);
+    Rd(ch + ChEmakiOff(0x2BF8), a);
+    Rd(ch + ChEmakiOff(0x2BFC), b);
+    Rd(ch + ChEmakiOff(0x2C00), l);
     snprintf(o, cap, "ch{emakiByte=%02X key8=%02X isEmaki=%u list=%08X/%08X/%02X}", e, k, i, a, b, l);
 }
 
@@ -550,7 +550,7 @@ struct St {
 St g_prev;
 bool g_havePrev = false;
 double g_lastL4 = -1e9;
-uint8_t g_slotPrev[3][0x58];
+uint8_t g_slotPrev[3][kMaxQueueSlotSize];
 bool g_slotHave = false;
 
 void ReadState(St& s) {
@@ -560,15 +560,15 @@ void ReadState(St& s) {
     }
     const uint64_t ch = ChMgr();
     if (ch)
-        s.chOk = Rd(ch + 0x2BEF, s.b2bef) & Rd(ch + 0x2BF4, s.b2bf4) & Rd(ch + 0x2C18, s.b2c18) & Rd(ch + 0x2C00, s.b2c00) & Rd(ch + 0x2BF8, s.d2bf8) &
-                 Rd(ch + 0x2BFC, s.d2bfc);
+        s.chOk = Rd(ch + ChEmakiOff(0x2BEF), s.b2bef) & Rd(ch + ChEmakiOff(0x2BF4), s.b2bf4) & Rd(ch + ChEmakiOff(0x2C18), s.b2c18) &
+                 Rd(ch + ChEmakiOff(0x2C00), s.b2c00) & Rd(ch + ChEmakiOff(0x2BF8), s.d2bf8) & Rd(ch + ChEmakiOff(0x2BFC), s.d2bfc);
     uint64_t net = 0, pm = 0;
     if (Rd(G_NET, net)) {
         if (!net) s.conn = 0;
         else {
             uint8_t c = 0, h = 0;
             if (Rd(net + 0x1DC, c)) s.conn = c;
-            if (Rd(net + 0x2C8, h)) s.host = h;
+            if (Rd(net + NetHostOff(), h)) s.host = h;
         }
     }
     if (Rd(G_PM, pm)) {
@@ -603,21 +603,22 @@ void Tick() {
         g_lastL4 = n;
     }
     // request queue slots
+    const size_t qSz = QueueSlotSize();
     for (int i = 0; i < 3; ++i) {
-        uint8_t b[0x58];
-        if (!CopySafe(b, G_QUEUE + (uint64_t)i * 0x58, 0x58)) continue;
-        if (g_slotHave && !memcmp(b, g_slotPrev[i], 0x58)) continue;
+        uint8_t b[kMaxQueueSlotSize] = {};
+        if (!CopySafe(b, G_QUEUE + (uint64_t)i * qSz, qSz)) continue;
+        if (g_slotHave && !memcmp(b, g_slotPrev[i], qSz)) continue;
         uint32_t mis, sm, om;
         memcpy(&mis, b + 4, 4);
         memcpy(&sm, b + 0xC, 4);
         memcpy(&om, b + 0x38, 4);
         if (g_slotHave || mis || b[8]) {
-            char hb[0x58 * 3 + 4];
-            HexSafe(hb, sizeof(hb), (uint64_t)b, 0x58);
-            Log("RematchLog L4 slot%d tick=%u t=%.3f mission=%u(0x%X) region=%02X stageMission=%u onlineMode=%u bytes[58]=%s", i, tn, n, mis, mis, b[8],
-                  sm, om, hb);
+            char hb[kMaxQueueSlotSize * 3 + 4];
+            HexSafe(hb, sizeof(hb), (uint64_t)b, qSz);
+            Log("RematchLog L4 slot%d tick=%u t=%.3f mission=%u(0x%X) region=%02X stageMission=%u onlineMode=%u bytes[%zX]=%s", i, tn, n, mis, mis, b[8],
+                  sm, om, qSz, hb);
         }
-        memcpy(g_slotPrev[i], b, 0x58);
+        memcpy(g_slotPrev[i], b, qSz);
     }
     g_slotHave = true;
     if (g_pendReq.exchange(false)) LogState("after-EmakiMissionRequest", cur);
@@ -711,9 +712,10 @@ void HkById(uint64_t mission, uint64_t slot, uint64_t sub, uint64_t params, cons
 }
 // L7: MissionRequestEnqueue(rcx = first 8 StartParams bytes BY VALUE (not a pointer: correction to the design), rdx = 0x58-byte request*)
 void HkEnqueue(uint64_t p8, uint64_t req, uint64_t, uint64_t, const uint64_t* sp) {
-    char rb[0x58 * 3 + 8];
-    HexSafe(rb, sizeof(rb), req, 0x58);
-    Log("RematchLog L7: MissionRequestEnqueue caller=+%llX params.lo8=%016llX req[58]=%s t=%.3f", (unsigned long long)CallerRva(sp), (unsigned long long)p8, rb,
+    const size_t qSz = QueueSlotSize();
+    char rb[kMaxQueueSlotSize * 3 + 8];
+    HexSafe(rb, sizeof(rb), req, qSz);
+    Log("RematchLog L7: MissionRequestEnqueue caller=+%llX params.lo8=%016llX req[%zX]=%s t=%.3f", (unsigned long long)CallerRva(sp), (unsigned long long)p8, qSz, rb,
           Now());
 }
 void HkStartSave(uint64_t a, uint64_t b, uint64_t c, uint64_t d, const uint64_t* sp) {
@@ -1044,6 +1046,7 @@ void HkSeal(uint64_t a, uint64_t b, uint64_t c, uint64_t d, const uint64_t* sp) 
 // first point after the chr exists. 65B2C0(desc[0]) is not a model lookup: it hands out a free chr handle id in 0x1388..0x2326 (unique key id<<4
 // in mgr+B98), kept in 65A8A8's local [rsp+0x64] (= entry sp+8+0x64 here). Logs desc[0], that id, the chr's model slot [chr+0x50]+8+idx*8
 // (idx [M+0xA0]) and the player's, so pc can see whether the new chr already shares the player's model at creation.
+uint32_t FkPlayerSlot0Off();
 void HkChrCreated(uint64_t a, uint64_t b, uint64_t, uint64_t, const uint64_t* sp) {
     if (StackArg(sp, 0) - g_base != 0x65A997) return;
     static std::atomic<int> n{0};
@@ -1060,8 +1063,8 @@ void HkChrCreated(uint64_t a, uint64_t b, uint64_t, uint64_t, const uint64_t* sp
     uint64_t cM, c0, c1, ca, pM, p0, p1, pa;
     uint32_t ci, pi;
     slot(a, cM, ci, c0, c1, ca);
-    uint64_t pt = 0, pch = 0;  // PlayerCharacterGet(0) = [[g:PlayerTab] + 0xCD*0x18]
-    if (const uint64_t g = (uint64_t)Site("g:PlayerTab")) { if (Rd(g, pt) && pt) Rd(pt + 0xCD * 0x18, pch); }
+    uint64_t pt = 0, pch = 0;  // PlayerCharacterGet(0) = [[g:PlayerTab] + slot0Off]
+    if (const uint64_t g = (uint64_t)Site("g:PlayerTab")) { if (Rd(g, pt) && pt) Rd(pt + FkPlayerSlot0Off(), pch); }
     slot(pch, pM, pi, p0, p1, pa);
     Log("ChrCreated 65A8A8 desc[0]=%X desc[4]=%X id65B2C0=%X motion=%X chr=%llX M=%llX idx=%u slot=%llX m0=%llX m1=%llX | player chr=%llX M=%llX idx=%u "
         "slot=%llX m0=%llX m1=%llX same=%d t=%.3f",
@@ -1116,6 +1119,7 @@ int TenshinReqCall(uint64_t bits) {
         return 1;
     }
 }
+std::atomic<uint32_t> g_fh4HideOff{0xB440}, g_fh4BlendOff{0xB444};
 std::atomic<int> g_tenBody{0};  // `rm tenshin body <1|2|3>`: after go, log B440/[[st+50]+A0]/[[st+50]+10]; 2 also zeroes B440, 3 also sets slot A0=1 (ally #52022)
 int g_tenBodyTick = 0;
 int g_tenSfRet = 0;  // al returned by the last TenshinSetFormCall
@@ -1225,10 +1229,11 @@ void HkTenshinInput(uint64_t a, uint64_t, uint64_t, uint64_t, const uint64_t*) {
         if (g_tenBodyTick++ < 240) {
             uint8_t b = 0xFF, a0 = 0xFF;
             uint64_t p50 = 0, q10 = 0;
-            Rd(a + 0xB440, b);
+            const uint32_t ho = g_fh4HideOff.load();
+            Rd(a + ho, b);
             Rd(a + 0x50, p50);
             if (p50) { Rd(p50 + 0x10, q10); Rd(p50 + 0xA0, a0); }
-            if (bm >= 2 && b) { uint8_t z = 0; WrBytes(a + 0xB440, &z, 1); }
+            if (bm >= 2 && b) { uint8_t z = 0; WrBytes(a + ho, &z, 1); }
             if (bm >= 3 && p50 && a0 != 1) { uint8_t one = 1; WrBytes(p50 + 0xA0, &one, 1); }
             if ((g_tenBodyTick % 6) == 1) Log("TenshinBody[%d] t=%d B440=%u slotA0=%u [[st+50]+10]=%llX", bm, g_tenBodyTick, (unsigned)b, (unsigned)a0, (unsigned long long)q10);
         }
@@ -1236,11 +1241,12 @@ void HkTenshinInput(uint64_t a, uint64_t, uint64_t, uint64_t, const uint64_t*) {
     if (const uint32_t mv = g_tenMove.exchange(0)) {
         uint8_t b0 = 0xFF, b1 = 0xFF;
         uint64_t p50 = 0, q10 = 0;
-        Rd(a + 0xB440, b0);
+        const uint32_t ho = g_fh4HideOff.load();
+        Rd(a + ho, b0);
         Rd(a + 0x50, p50);
         if (p50) Rd(p50 + 0x10, q10);
         const int rc = TenshinMoveCall(a, mv);
-        Rd(a + 0xB440, b1);
+        Rd(a + ho, b1);
         uint64_t q10b = 0;
         if (p50) Rd(p50 + 0x10, q10b);
         Log("TenshinMove: 66C4A8(state=%llX, %X) rc=%d state+B440 %u->%u [[state+50]+10] %llX->%llX", (unsigned long long)a, mv, rc, (unsigned)b0, (unsigned)b1,
@@ -3753,10 +3759,11 @@ void Fh4Restore(uint64_t player) {
             if (!Rd(root + 0x248, current)) ok = false;
             else if (current == 0 && !Fh4Set(root + 0x248, g_fh4.fade)) ok = false;
         }
-        if (!Rd(player + 0xB440, h)) ok = false;
-        else if (h == 1 && !Fh4Set(player + 0xB440, g_fh4.hide)) ok = false;
-        if (!Rd(player + 0xB444, current)) ok = false;
-        else if (current == 1.f && !Fh4Set(player + 0xB444, g_fh4.blend)) ok = false;
+        const uint32_t ho = g_fh4HideOff.load(), bo = g_fh4BlendOff.load();
+        if (!Rd(player + ho, h)) ok = false;
+        else if (h == 1 && !Fh4Set(player + ho, g_fh4.hide)) ok = false;
+        if (!Rd(player + bo, current)) ok = false;
+        else if (current == 1.f && !Fh4Set(player + bo, g_fh4.blend)) ok = false;
     }
     Log("FormHide=4 restore owner=%llX current=%llX root=%llX ok=%d",
         (unsigned long long)g_fh4.owner, (unsigned long long)player, (unsigned long long)g_fh4.root, ok);
@@ -3983,7 +3990,8 @@ bool Fh4Apply(uint64_t chr) {
     uint64_t root = 0;
     if (!Rd(chr + 0x20, root) || !Fh4ClampRoot(chr, root, false)) return false;
     const int m = g_fh4Mask.load();
-    return (!(m & 1) || Fh4Set(chr + 0xB440, (uint8_t)1)) && (!(m & 2) || Fh4Set(chr + 0xB444, 1.f));
+    const uint32_t ho = g_fh4HideOff.load(), bo = g_fh4BlendOff.load();
+    return (!(m & 1) || Fh4Set(chr + ho, (uint8_t)1)) && (!(m & 2) || Fh4Set(chr + bo, 1.f));
 }
 void FormSizeApply(uint64_t seal, uint64_t player);  // TASK #143133, defined with its settings below
 void FormSizeRestoreIfShrunk(uint64_t chr);
@@ -4042,9 +4050,10 @@ void HkFh4Multiplier(uint64_t chr, uint64_t root) {
 bool Fh4ClampShell(uint64_t parts, uint64_t context) {
     uint64_t chr = 0, root = 0, active = 0, part = 0, render = 0, sealRoot = 0;
     uint32_t enabled = 0, handle = 0; uint8_t hide = 0; float blend = 0, alpha = 0;
+    const uint32_t ho = g_fh4HideOff.load(), bo = g_fh4BlendOff.load();
     if (!Rd(parts, chr) || !chr || chr != g_fh4.owner || chr != FkPlayer() || parts != chr + 0x9F0 ||
         !Rd(chr + 0x20, root) || root != g_fh4.root || !root || context != root ||
-        !Rd(chr + 0xB440, hide) || hide != 1 || !Rd(chr + 0xB444, blend) || blend != 1.f) return false;
+        !Rd(chr + ho, hide) || hide != 1 || !Rd(chr + bo, blend) || blend != 1.f) return false;
     sealRoot = g_fh4.sealRoot;
     if (sealRoot && sealRoot == root) return false; // #56154: unloaded seal root is not a fault
     if (!Rd(parts + 0x9F60, active) || !Rd(parts + 0x9F6C, enabled)) return false;
@@ -4084,38 +4093,148 @@ void HkFh4Alpha(uint64_t parts, uint8_t flag, uint64_t context) {
     // No retained alpha override: after release the next native EFC30 call
     // computes the ordinary value. The clamped field is an output, not fade state.
 }
+static bool Fh4CheckSetHide(uint32_t* hideOffOut) {
+    const uint32_t r = Grva(0xA550E8);
+    if (!r) return false;
+    uint8_t b[29] = {};
+    if (!Copy(b, g_base + r, sizeof(b))) return false;
+    static const uint8_t p0[] = {0x48,0x89,0x5C,0x24,0x10,0x57,0x48,0x83,0xEC,0x20,0x80,0xB9};
+    static const uint8_t p1[] = {0x00,0x40,0x8A,0xFA,0x48,0x8B,0xD9,0x88,0x91};
+    uint32_t flagOff = 0, hideOff = 0;
+    memcpy(&flagOff, b + 12, 4);
+    memcpy(&hideOff, b + 25, 4);
+    if (memcmp(b, p0, sizeof(p0)) != 0 || memcmp(b + 16, p1, sizeof(p1)) != 0) return false;
+    if ((flagOff != 0x9D4u && flagOff != 0x9E5u) || (hideOff != 0xB440u && hideOff != 0xB450u)) return false;
+    if (hideOffOut) *hideOffOut = hideOff;
+    return true;
+}
+static bool Fh4CheckBlendGetter(uint64_t callSite, uint32_t blendOff) {
+    uint8_t c[5] = {};
+    if (!Copy(c, callSite, sizeof(c)) || c[0] != 0xE8) return false;
+    int32_t rel = 0;
+    memcpy(&rel, c + 1, 4);
+    const uint64_t fn = callSite + 5 + rel;
+    uint8_t f[38] = {};
+    if (!Copy(f, fn, sizeof(f))) return false;
+    static const uint8_t h0[] = {0x48,0x83,0xEC,0x28,0x4C,0x8B,0xC1,0x41,0x8B,0x00,0x83,0xE0,0xF0,0x3D,0x50,0x4D,0x2F,0x00,0x0F,0x84};
+    static const uint8_t h1[] = {0xF3,0x41,0x0F,0x10,0x80};
+    static const uint8_t h2[] = {0x48,0x83,0xC4,0x28,0xC3};
+    uint32_t off = 0;
+    memcpy(&off, f + 29, 4);
+    return memcmp(f, h0, sizeof(h0)) == 0 && memcmp(f + 24, h1, sizeof(h1)) == 0 && off == blendOff && memcmp(f + 33, h2, sizeof(h2)) == 0;
+}
 void FormHide4Install() {
     if (g_fhMode.load() != 4 || g_fh4Ready.load()) return;
     static bool attempted = false;
     if (attempted) return;
     attempted = true;
-    // Check the actual offset-bearing instructions, never fake a known executable.
+    // Check the actual offset-bearing instructions on both v2.02 (+B440/+B444) and DLC2 (+B450/+B454), never fake a known executable.
     static const uint8_t g0[] = {0x48,0x8B,0x81,0x60,0x9F,0x00,0x00,0x48,0x85,0xC0,0x75,0x05,0x48,0x8D,0x41,0x20,0xC3,0x83,0xB9,0x6C,0x9F,0x00,0x00,0x00,0x75,0xF6,0xEB,0xF0};
     if (!FormHideCodeMatches(0xF5358, g0, sizeof(g0))) { Log("FormHide=4 layout guard +F5358 failed"); PSkip_Off("BossRematch", "FormHide=4 layout guard +F5358", "FormHide"); return; }  // #163749
-    static const uint8_t g1[] = {0x48,0x8B,0x53,0x20,0x48,0x85,0xD2,0x74,0x2A,0xF3,0x0F,0x10,0x83,0x44,0xB4,0x00,0x00,0x0F,0x2F,0xC6,0x73,0x04,0xF3,0x0F,0x5C,0xF0,0xF3,0x0F,0x11,0x72,0x0C};
-    if (!FormHideCodeMatches(0x401985, g1, sizeof(g1))) { Log("FormHide=4 layout guard +401985 failed"); PSkip_Off("BossRematch", "FormHide=4 layout guard +401985", "FormHide"); return; }  // #163749
+    uint32_t hideOff = 0, blendOff = 0;
+    if (!Fh4CheckSetHide(&hideOff)) { Log("FormHide=4 layout guard +A550E8 failed"); PSkip_Off("BossRematch", "FormHide=4 layout guard +A550E8", "FormHide"); return; }  // #163749
+    {
+        uint8_t b[8] = {};
+        static const uint8_t g6p[] = {0xF3,0x0F,0x11,0x8E};
+        const uint32_t r = Grva(0x403E99);
+        if (!r || !Copy(b, g_base + r, sizeof(b)) || memcmp(b, g6p, sizeof(g6p)) != 0) {
+            Log("FormHide=4 layout guard +403E99 failed"); PSkip_Off("BossRematch", "FormHide=4 layout guard +403E99", "FormHide"); return;
+        }
+        memcpy(&blendOff, b + 4, 4);
+        if (blendOff != hideOff + 4u) {
+            Log("FormHide=4 layout guard +403E99 offset mismatch (%X vs %X+4)", blendOff, hideOff);
+            PSkip_Off("BossRematch", "FormHide=4 layout guard +403E99", "FormHide"); return;
+        }
+    }
+    {
+        static const uint8_t g1v[] = {0x48,0x8B,0x53,0x20,0x48,0x85,0xD2,0x74,0x2A,0xF3,0x0F,0x10,0x83,0x44,0xB4,0x00,0x00,0x0F,0x2F,0xC6,0x73,0x04,0xF3,0x0F,0x5C,0xF0,0xF3,0x0F,0x11,0x72,0x0C};
+        bool ok1 = blendOff == 0xB444u && FormHideCodeMatches(0x401985, g1v, sizeof(g1v));
+        if (!ok1) {
+            const uint32_t r = Grva(0x401985);
+            uint8_t b[43] = {};
+            static const uint8_t d0[] = {0x4C,0x8B,0x5B,0x20,0x4D,0x85,0xDB,0x74,0x36,0x48,0x8B,0xCB};
+            static const uint8_t d1[] = {0x0F,0x2F,0xC6,0x73,0x0C,0x48,0x8B,0xCB};
+            static const uint8_t d2[] = {0xF3,0x0F,0x5C,0xF0,0x48,0x8B,0xCB,0xF3,0x41,0x0F,0x11,0x73,0x0C};
+            ok1 = r && Copy(b, g_base + r, sizeof(b)) &&
+                  memcmp(b, d0, sizeof(d0)) == 0 && Fh4CheckBlendGetter(g_base + r + 12, blendOff) &&
+                  memcmp(b + 17, d1, sizeof(d1)) == 0 && Fh4CheckBlendGetter(g_base + r + 25, blendOff) &&
+                  memcmp(b + 30, d2, sizeof(d2)) == 0;
+        }
+        if (!ok1) { Log("FormHide=4 layout guard +401985 failed"); PSkip_Off("BossRematch", "FormHide=4 layout guard +401985", "FormHide"); return; }  // #163749
+    }
     static const uint8_t g2[] = {0xF3,0x0F,0x10,0xB7,0x48,0x02,0x00,0x00,0xF3,0x44,0x0F,0x10,0x87,0xA8,0x03,0x00,0x00};
     if (!FormHideCodeMatches(0xEFD5A, g2, sizeof(g2))) { Log("FormHide=4 layout guard +EFD5A failed"); PSkip_Off("BossRematch", "FormHide=4 layout guard +EFD5A", "FormHide"); return; }  // #163749
     static const uint8_t g3[] = {0x49,0x8B,0x50,0x10,0x48,0x85,0xD2,0x74,0x3D,0x4C,0x8B,0x4A,0x20,0x4D,0x85,0xC9,0x74,0x34,0x49,0x8B,0x43,0x08,0x8B,0x08,0x41,0x89,0x49,0x0C};
     if (!FormHideCodeMatches(0xFDE6A2, g3, sizeof(g3))) { Log("FormHide=4 layout guard +FDE6A2 failed"); PSkip_Off("BossRematch", "FormHide=4 layout guard +FDE6A2", "FormHide"); return; }  // #163749
-    static const uint8_t g4[] = {0x48,0x89,0x5C,0x24,0x10,0x57,0x48,0x83,0xEC,0x20,0x80,0xB9,0xD4,0x09,0x00,0x00,0x00,0x40,0x8A,0xFA,0x48,0x8B,0xD9,0x88,0x91,0x40,0xB4,0x00,0x00};
-    if (!FormHideCodeMatches(0xA550E8, g4, sizeof(g4))) { Log("FormHide=4 layout guard +A550E8 failed"); PSkip_Off("BossRematch", "FormHide=4 layout guard +A550E8", "FormHide"); return; }  // #163749
-    static const uint8_t g5[] = {0xF3,0x41,0x0F,0x10,0x8B,0x44,0xB4,0x00,0x00,0x48,0x8D,0x45,0x20,0xF3,0x0F,0x10};
-    if (!FormHideCodeMatches(0xEFC99, g5, sizeof(g5))) { Log("FormHide=4 layout guard +EFC99 failed"); PSkip_Off("BossRematch", "FormHide=4 layout guard +EFC99", "FormHide"); return; }  // #163749
-    static const uint8_t g6[] = {0xF3,0x0F,0x11,0x8E,0x44,0xB4,0x00,0x00};
-    if (!FormHideCodeMatches(0x403E99, g6, sizeof(g6))) { Log("FormHide=4 layout guard +403E99 failed"); PSkip_Off("BossRematch", "FormHide=4 layout guard +403E99", "FormHide"); return; }  // #163749
+    {
+        static const uint8_t g5v[] = {0xF3,0x41,0x0F,0x10,0x8B,0x44,0xB4,0x00,0x00,0x48,0x8D,0x45,0x20,0xF3,0x0F,0x10};
+        bool ok5 = blendOff == 0xB444u && FormHideCodeMatches(0xEFC99, g5v, sizeof(g5v));
+        if (!ok5) {
+            const uint32_t r = Grva(0xEFC99);
+            uint8_t b[25] = {};
+            static const uint8_t d0[] = {0xF3,0x0F,0x10,0x0D};
+            static const uint8_t d1[] = {0x48,0x8D,0x45,0x20,0x48,0x89,0x45,0xB0,0xF3,0x0F,0x5C,0xC8};
+            ok5 = r && Copy(b, g_base + r, sizeof(b)) && Fh4CheckBlendGetter(g_base + r, blendOff) &&
+                  memcmp(b + 5, d0, sizeof(d0)) == 0 && memcmp(b + 13, d1, sizeof(d1)) == 0;
+        }
+        if (!ok5) { Log("FormHide=4 layout guard +EFC99 failed"); PSkip_Off("BossRematch", "FormHide=4 layout guard +EFC99", "FormHide"); return; }  // #163749
+    }
     static const uint8_t g7[] = {0x48,0x8B,0xC4,0x48,0x89,0x58,0x08,0x48,0x89,0x70,0x10,0x57,0x48,0x83,0xEC,0x50,0x80,0xB9,0x08,0x01,0x00,0x00,0x00,0x48,0x8B,0xF2,0x0F,0x29,0x70,0xE8};
     if (!FormHideCodeMatches(0x567568, g7, sizeof(g7))) { Log("FormHide=4 layout guard +567568 failed"); PSkip_Off("BossRematch", "FormHide=4 layout guard +567568", "FormHide"); return; }  // #163749
     static const uint8_t g8[] = {0xF3,0x0F,0x11,0xB6,0xA8,0x03,0x00,0x00};
     if (!FormHideCodeMatches(0x56778C, g8, sizeof(g8))) { Log("FormHide=4 layout guard +56778C failed"); PSkip_Off("BossRematch", "FormHide=4 layout guard +56778C", "FormHide"); return; }  // #163749
-    static const uint8_t g9[] = {0x48,0x8B,0xD6,0x48,0x8B,0xCF,0xE8,0x63,0x53,0x40,0x00,0x48,0x8B,0xD6,0x48,0x8B};
-    if (!FormHideCodeMatches(0x1621FA, g9, sizeof(g9))) { Log("FormHide=4 layout guard +1621FA failed"); PSkip_Off("BossRematch", "FormHide=4 layout guard +1621FA", "FormHide"); return; }  // #163749
-    static const uint8_t shellWriter[] = {0x48,0x8B,0x83,0x60,0x9F,0x00,0x00,0x48,0x85,0xC0,0x74,0x09,0x83,0xBB,0x6C,0x9F,0x00,0x00,0x00,0x75,0x04,0x48,0x8D,0x43,0x20,0x48,0x8B,0x88,0x90,0x95,0x00,0x00,0x48,0x85,0xC9,0x74,0x76,0x4C,0x8B,0x41,0x20,0x4D,0x85,0xC0,0x74,0x6D,0x0F,0x28,0xC6,0xF3,0x0F,0x59,0x45,0x20,0xF3,0x41,0x0F,0x59,0xC0,0xF3,0x41,0x0F,0x11,0x40,0x0C,0x8B,0x01,0xC1,0xE8,0x04,0x3D,0xA4,0xC2,0x58,0x00};
-    if (!FormHideCodeMatches(0xEFD74, shellWriter, sizeof(shellWriter))) { Log("FormHide=4 shell guard +EFD74 failed"); PSkip_Off("BossRematch", "FormHide=4 shell guard +EFD74", "FormHide"); return; }  // #163749
-    static const uint8_t shellCall[] = {0x48,0x8B,0x7C,0x24,0x38,0x41,0x8A,0xD4,0x4C,0x8B,0xC7,0x48,0x8B,0xCB,0xE8,0x7B,0x9F,0xFF,0xFF,0x48,0x8B,0x0B};
-    if (!FormHideCodeMatches(0xF5CA2, shellCall, sizeof(shellCall))) { Log("FormHide=4 shell guard +F5CA2 failed"); PSkip_Off("BossRematch", "FormHide=4 shell guard +F5CA2", "FormHide"); return; }  // #163749
-    static const uint8_t shellOwner[] = {0x4C,0x8B,0x19,0x49,0x8B,0xF8,0x0F,0x29,0x70,0xD8,0x40,0x8A,0xF2,0x0F,0x29,0x78,0xC8,0x48,0x8B,0xD9,0x44,0x0F,0x29,0x40,0xB8};
-    if (!FormHideCodeMatches(0xEFC41, shellOwner, sizeof(shellOwner))) { Log("FormHide=4 shell guard +EFC41 failed"); PSkip_Off("BossRematch", "FormHide=4 shell guard +EFC41", "FormHide"); return; }  // #163749
+    {
+        const uint32_t r = Grva(0x1621FA), tgt = Grva(0x567568);
+        uint8_t b[16] = {};
+        static const uint8_t p0[] = {0x48,0x8B,0xD6,0x48,0x8B};
+        int32_t rel = 0;
+        bool ok9 = r && tgt && Copy(b, g_base + r, sizeof(b)) &&
+                   memcmp(b, p0, sizeof(p0)) == 0 && (b[5] == 0xCF || b[5] == 0xCB) && b[6] == 0xE8 &&
+                   memcmp(b + 11, p0, sizeof(p0)) == 0;
+        if (ok9) { memcpy(&rel, b + 7, 4); ok9 = g_base + r + 11 + rel == g_base + tgt; }
+        if (!ok9) { Log("FormHide=4 layout guard +1621FA failed"); PSkip_Off("BossRematch", "FormHide=4 layout guard +1621FA", "FormHide"); return; }  // #163749
+    }
+    {
+        static const uint8_t shellWriter[] = {0x48,0x8B,0x83,0x60,0x9F,0x00,0x00,0x48,0x85,0xC0,0x74,0x09,0x83,0xBB,0x6C,0x9F,0x00,0x00,0x00,0x75,0x04,0x48,0x8D,0x43,0x20,0x48,0x8B,0x88,0x90,0x95,0x00,0x00,0x48,0x85,0xC9,0x74,0x76,0x4C,0x8B,0x41,0x20,0x4D,0x85,0xC0,0x74,0x6D,0x0F,0x28,0xC6,0xF3,0x0F,0x59,0x45,0x20,0xF3,0x41,0x0F,0x59,0xC0,0xF3,0x41,0x0F,0x11,0x40,0x0C,0x8B,0x01,0xC1,0xE8,0x04,0x3D,0xA4,0xC2,0x58,0x00};
+        bool okW = FormHideCodeMatches(0xEFD74, shellWriter, sizeof(shellWriter));
+        if (!okW) {
+            const uint32_t r = Grva(0xEFD74);
+            uint8_t b[70] = {}, cold[9] = {};
+            static const uint8_t w0[] = {0x48,0x8B,0x83,0x60,0x9F,0x00,0x00,0x48,0x85,0xC0,0x0F,0x85};
+            static const uint8_t wc[] = {0x83,0xBB,0x6C,0x9F,0x00,0x00,0x00,0x0F,0x85};
+            static const uint8_t w1[] = {0x48,0x8D,0x43,0x20,0x48,0x8B,0x88,0x90,0x95,0x00,0x00,0x48,0x85,0xC9,0x74};
+            static const uint8_t w2[] = {0x4C,0x8B,0x41,0x20,0x4D,0x85,0xC0,0x74};
+            static const uint8_t w3[] = {0x0F,0x28,0xC6,0xF3,0x0F,0x59,0x45,0x20,0xF3,0x41,0x0F,0x59,0xC0,0xF3,0x41,0x0F,0x11,0x40,0x0C,0x8B,0x01,0xC1,0xE8,0x04,0x3D,0xA4,0xC2,0x58,0x00};
+            if (r && Copy(b, g_base + r, sizeof(b)) && memcmp(b, w0, sizeof(w0)) == 0 &&
+                memcmp(b + 16, w1, sizeof(w1)) == 0 && memcmp(b + 32, w2, sizeof(w2)) == 0 && memcmp(b + 41, w3, sizeof(w3)) == 0) {
+                int32_t jrel = 0;
+                memcpy(&jrel, b + 12, 4);
+                okW = Copy(cold, g_base + r + 16 + jrel, sizeof(cold)) && memcmp(cold, wc, sizeof(wc)) == 0;
+            }
+        }
+        if (!okW) { Log("FormHide=4 shell guard +EFD74 failed"); PSkip_Off("BossRematch", "FormHide=4 shell guard +EFD74", "FormHide"); return; }  // #163749
+    }
+    {
+        const uint32_t r = Grva(0xF5CA2), tgt = Grva(0xEFC30);
+        uint8_t b[22] = {};
+        static const uint8_t c0v[] = {0x48,0x8B,0x7C,0x24,0x38,0x41,0x8A,0xD4,0x4C,0x8B,0xC7,0x48,0x8B,0xCB,0xE8};
+        static const uint8_t c0d[] = {0x48,0x8B,0x5C,0x24,0x38,0x41,0x8A,0xD4,0x4C,0x8B,0xC3,0x48,0x8B,0xCF,0xE8};
+        static const uint8_t c1v[] = {0x48,0x8B,0x0B};
+        static const uint8_t c1d[] = {0x48,0x8B,0x0F};
+        int32_t rel = 0;
+        bool okC = r && tgt && Copy(b, g_base + r, sizeof(b)) &&
+                   ((memcmp(b, c0v, sizeof(c0v)) == 0 && memcmp(b + 19, c1v, sizeof(c1v)) == 0) ||
+                    (memcmp(b, c0d, sizeof(c0d)) == 0 && memcmp(b + 19, c1d, sizeof(c1d)) == 0));
+        if (okC) { memcpy(&rel, b + 15, 4); okC = g_base + r + 19 + rel == g_base + tgt; }
+        if (!okC) { Log("FormHide=4 shell guard +F5CA2 failed"); PSkip_Off("BossRematch", "FormHide=4 shell guard +F5CA2", "FormHide"); return; }  // #163749
+    }
+    {
+        const uint32_t r = Grva(0xEFC41);
+        uint8_t b[25] = {};
+        static const uint8_t s1[] = {0x49,0x8B,0xF8,0x0F,0x29,0x70,0xD8,0x40,0x8A,0xF2,0x0F,0x29,0x78,0xC8,0x48,0x8B,0xD9,0x44,0x0F,0x29,0x40,0xB8};
+        const bool okO = r && Copy(b, g_base + r, sizeof(b)) && b[0] == 0x4C && b[1] == 0x8B && (b[2] == 0x19 || b[2] == 0x11) && memcmp(b + 3, s1, sizeof(s1)) == 0;
+        if (!okO) { Log("FormHide=4 shell guard +EFC41 failed"); PSkip_Off("BossRematch", "FormHide=4 shell guard +EFC41", "FormHide"); return; }  // #163749
+    }
     static const uint32_t calls[] = {0x403495,0x403EC6,0x1A219A6,0x1C3687E,0x2052EA7,0x2055969,0x162200,0xF5CB0};
     for (uint32_t rva : calls) {
         // TASK #194914: the expected callee through Grva too (was the fixed v2.02 rva; the originals below are g_base + Grva(callee)), both found
@@ -4130,6 +4249,8 @@ void FormHide4Install() {
             return;
         }
     }
+    g_fh4HideOff.store(hideOff);
+    g_fh4BlendOff.store(blendOff);
     // Set originals before installing any live retarget; partial installation never arms writes. Each is the callee the guard above just
     // verified at every call site (g_base + Grva(callee), nonzero), so it is the same address InstallCallRetargetAt reports as the original.
     g_fh4PartsOrig = (void*)(g_base + Grva(0x40169C));
@@ -4147,7 +4268,7 @@ void FormHide4Install() {
         ++n;
     }
     g_fh4Ready.store(n == 8);
-    Log("FormHide=4 hooks=%u/8 ready=%d (B440=1 B444=1 root+3A8=0 shell46+C=0)", n, g_fh4Ready.load());
+    Log("FormHide=4 hooks=%u/8 ready=%d (+%X=1 +%X=1 root+3A8=0 shell46+C=0)", n, g_fh4Ready.load(), hideOff, blendOff);
 }
 // pc #56436 [Spirit] FastThrow=<x> (0 = off): the seal throw is the player's actions 0x28FD (~1.0 s, native play rate 2.2) then 0x28FB;
 // the yokai spawns from that motion's timeline ~1.2 s after the press. Poking the play-rate fields [chr+40]+324.. directly is undone every
@@ -4986,16 +5107,38 @@ void FastThrowInstall() {
     }
     g_ftN.store(n);
     static const uint8_t pro[] = {0x48,0x8B,0xC4,0x48,0x89,0x58,0x08,0x48,0x89,0x68,0x10,0x48,0x89,0x70,0x18,0x48,0x89,0x78,0x20};
-    if (!FormHideCodeMatches(0x134E68, pro, sizeof(pro))) { Log("FastThrow: 134E68 prologue differs - off"); PSkip_Off("BossRematch", "FastThrow", "FastThrow"); return; }  // #163749
-    static const uint32_t calls[] = {0x133C3F,0x20DCCB,0x20DF26,0x20DF3F,0x4F3827,0x66CB7C,0x66CD36,0x66D883,0x66D8F4,0x66DEC0,0x66EC3C,0x673B2C,
-                                     0x67B1DE,0x6860F5,0x6861B8,0x9B8133,0x9B819F,0x201821A};
-    for (uint32_t rva : calls) {  // verify every site first; never install a partial set
-        uint8_t b[5] = {}; int32_t rel = 0;
-        if (!Copy(b, g_base + rva, 5)) { Log("FastThrow: +%X unreadable - off", rva); PSkip_Off("BossRematch", "FastThrow", "FastThrow"); return; }  // #163749
-        memcpy(&rel, b + 1, 4);
-        if (b[0] != 0xE8 || g_base + rva + 5 + rel != g_base + Grva(0x134E68)) { Log("FastThrow: call guard +%X failed - off", rva); PSkip_Off("BossRematch", "FastThrow", "FastThrow"); return; }  // #163749
+    const uint32_t fnRva = Grva(0x134E68);
+    if (!fnRva || !FormHideCodeMatches(0x134E68, pro, sizeof(pro))) { Log("FastThrow: 134E68 prologue differs - off"); PSkip_Off("BossRematch", "FastThrow", "FastThrow"); return; }  // #163749
+    const uint64_t target = g_base + fnRva;
+    std::vector<uint32_t> calls;
+    {   // Scan executable sections for direct E8 callers of ComputeMotionSpeed (18 on v2.02, 19 on DLC2) inside .pdata functions.
+        const auto* dos = (const IMAGE_DOS_HEADER*)g_base;
+        const auto* nt = (const IMAGE_NT_HEADERS64*)(g_base + dos->e_lfanew);
+        const IMAGE_SECTION_HEADER* sec = IMAGE_FIRST_SECTION(nt);
+        for (unsigned i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++sec) {
+            if ((sec->Characteristics & (IMAGE_SCN_MEM_EXECUTE | IMAGE_SCN_MEM_READ)) != (IMAGE_SCN_MEM_EXECUTE | IMAGE_SCN_MEM_READ)) continue;
+            if (sec->Misc.VirtualSize < 5) continue;
+            const uint8_t* lo = (const uint8_t*)(g_base + sec->VirtualAddress);
+            const uint8_t* hi = lo + sec->Misc.VirtualSize;
+            for (const uint8_t* p = lo; p + 5 <= hi;) {
+                const uint8_t* f = (const uint8_t*)memchr(p, 0xE8, (size_t)(hi - p) - 4);
+                if (!f) break;
+                int32_t rel = 0;
+                memcpy(&rel, f + 1, 4);
+                if ((uint64_t)(f + 5) + (int64_t)rel == target) {
+                    DWORD64 ib = 0;
+                    if (RtlLookupFunctionEntry((DWORD64)f, &ib, nullptr))
+                        calls.push_back((uint32_t)((uint64_t)f - g_base));
+                }
+                p = f + 1;
+            }
+        }
     }
-    g_ftOrig = (void*)(g_base + Grva(0x134E68));
+    if (calls.size() < 12 || calls.size() > 64) {
+        Log("FastThrow: found %zu callers of +%X (expected 12..64) - off", calls.size(), fnRva);
+        PSkip_Off("BossRematch", "FastThrow", "FastThrow"); return;  // #163749
+    }
+    g_ftOrig = (void*)target;
     unsigned k = 0;
     for (uint32_t rva : calls) {
         const char* why = nullptr; void* original = nullptr;
@@ -5005,10 +5148,10 @@ void FastThrowInstall() {
         ++k;
     }
     g_ftMul.store(pct > 1 ? (float)pct : 0.f);
-    Log("FastThrow: x%d on actions %d ids, hooks %u/18; SealSpeed x%.2f%s; SealTailSpeed x%.2f%s ramp %.0f ms", pct, n, k, g_sealMul.load(),
+    Log("FastThrow: x%d on actions %d ids, hooks %u/%zu; SealSpeed x%.2f%s; SealTailSpeed x%.2f%s ramp %.0f ms", pct, n, k, calls.size(), g_sealMul.load(),
         sspeed ? "" : " (off)", g_tailMul.load(), tail ? "" : " (off)", g_tailRampMs.load());
     if (!sspeed) g_sealMul.store(0.f);
-    if (k != 18) { g_tailMul.store(0.f); g_sealMul.store(0.f); }  // partial hook set: no tail speedup, SealEndOnHit falls back to the despawn
+    if (k != calls.size()) { g_tailMul.store(0.f); g_sealMul.store(0.f); }  // partial hook set: no tail speedup, SealEndOnHit falls back to the despawn
     else g_ftHooked.store(true);
 }
 // pc #56515 [Spirit] OrbSkip=1: the seal item throws an orb object (322468 per-frame update, notes/soulcore-orb-56515.md) that shows
@@ -5039,18 +5182,39 @@ uint64_t HkOrbFx(uint64_t ctrl, uint64_t out, uint64_t fx, uint64_t r9, uint64_t
 }
 void OrbSkipInstall() {
     if (IniInt(L"Spirit", L"OrbSkip", 0) <= 0) return;
-    static const uint8_t land[] = {0x81,0xC2,0x32,0x05,0x00,0x00,0xE8,0xD2,0x0D,0x38,0x00,0x84,0xC0,0x74,0x21};
-    static const uint8_t fx[] = {0x48,0x8B,0xCF,0xE8,0xDB,0xC5,0xF7,0xFF,0x8B,0x08,0x89,0x4F,0x78};
-    if (!FormHideCodeMatches(0x322DD3, land, sizeof(land)) || !FormHideCodeMatches(0x322955, fx, sizeof(fx))) {
+    const uint32_t landRva = Grva(0x322DD3), landCallRva = Grva(0x322DD9);
+    const uint32_t fxRva = Grva(0x322955), fxCallRva = Grva(0x322958);
+    // Verify surrounding opcodes (ignoring build-specific rel32) and both callee prologues (ground test + orb-effect spawn).
+    static const uint8_t landPre[] = {0x81,0xC2,0x32,0x05,0x00,0x00,0xE8};
+    static const uint8_t landPost[] = {0x84,0xC0,0x74,0x21};
+    static const uint8_t landPro[] = {0x48,0x8B,0xC4,0x55,0x53,0x56,0x57,0x41,0x54,0x41,0x56,0x41,0x57,0x48,0x8D,0xA8,0x08,0xFE,0xFF,0xFF,0x48,0x81,0xEC,0xC0};
+    static const uint8_t fxPre[] = {0x48,0x8B,0xCF,0xE8};
+    static const uint8_t fxPost[] = {0x8B,0x08,0x89,0x4F,0x78};
+    static const uint8_t fxPro[] = {0x40,0x55,0x53,0x56,0x57,0x41,0x54,0x41,0x55,0x41,0x56,0x41,0x57,0x48,0x8D,0x6C,0x24,0xA8,0x48,0x81,0xEC,0x58,0x01,0x00};
+    uint8_t lb[15] = {}, fb[13] = {}, lp[sizeof(landPro)] = {}, fp[sizeof(fxPro)] = {};
+    int32_t landRel = 0, fxRel = 0;
+    bool ok = landRva && landCallRva == landRva + 6 && fxRva && fxCallRva == fxRva + 3 &&
+              Copy(lb, g_base + landRva, sizeof(lb)) && Copy(fb, g_base + fxRva, sizeof(fb)) &&
+              memcmp(lb, landPre, sizeof(landPre)) == 0 && memcmp(lb + 11, landPost, sizeof(landPost)) == 0 &&
+              memcmp(fb, fxPre, sizeof(fxPre)) == 0 && memcmp(fb + 8, fxPost, sizeof(fxPost)) == 0;
+    if (ok) {
+        memcpy(&landRel, lb + 7, 4);
+        memcpy(&fxRel, fb + 4, 4);
+        const uint64_t landCallee = g_base + landCallRva + 5 + (int64_t)landRel;
+        const uint64_t fxCallee = g_base + fxCallRva + 5 + (int64_t)fxRel;
+        ok = Copy(lp, landCallee, sizeof(lp)) && memcmp(lp, landPro, sizeof(landPro)) == 0 &&
+             Copy(fp, fxCallee, sizeof(fp)) && memcmp(fp, fxPro, sizeof(fxPro)) == 0;
+    }
+    if (!ok) {
         Log("OrbSkip: 322468 call bytes differ (not this game build) - off");
         PSkip_Off("BossRematch", "OrbSkip", "OrbSkip");  // #163749
         return;
     }
     const char* why = nullptr;
-    if (!InstallCallRetargetAt((uint8_t*)(g_base + Grva(0x322DD9)), "call:OrbSkipGround", (void*)&HkOrbGround, &g_orbLandOrig, &why)) {
+    if (!InstallCallRetargetAt((uint8_t*)(g_base + landCallRva), "call:OrbSkipGround", (void*)&HkOrbGround, &g_orbLandOrig, &why)) {
         Log("OrbSkip: ground hook failed (%s) - off", why ? why : "?"); return;
     }
-    if (!InstallCallRetargetAt((uint8_t*)(g_base + Grva(0x322958)), "call:OrbSkipFx", (void*)&HkOrbFx, &g_orbFxOrig, &why))
+    if (!InstallCallRetargetAt((uint8_t*)(g_base + fxCallRva), "call:OrbSkipFx", (void*)&HkOrbFx, &g_orbFxOrig, &why))
         Log("OrbSkip: orb effect hook failed (%s) - orb lands at once but its effect may flash", why ? why : "?");
     g_orbHooked.store(true);  // report #22: the ground hook alone sees every seal orb (first flying tick)
     Log("OrbSkip: on (seal orb lands on its first tick, orb effect 0x6254D off)");
@@ -5148,7 +5312,10 @@ void AttackCancelSkillInstall() {
                                    0x48,0x83,0xEC,0x20,0x48,0x8B,0x99,0xE0,0x00,0x00,0x00,0x45,0x33,0xED,0x0F,0xB7,0xF2,0x4C,0x8B,0xF9,0x48,0x85,0xDB};
     const uint64_t fn = (uint64_t)Site("fn:HasSkill");
     uint8_t b[sizeof(want)] = {};
-    if (!fn || !Copy(b, fn, sizeof(b)) || memcmp(b, want, sizeof(want))) { Log("AttackCancel: HasSkill pattern not found - skill hook off"); PSkip_Off("BossRematch", "AttackCancel skill hook", "AttackCancel"); return; }  // #163749
+    // v2.02 allocates movzx esi,dx / mov r15,rcx (F2 / F9); DLC2 allocates edi / r14 (FA / F1).
+    const bool ok = fn && Copy(b, fn, sizeof(b)) && memcmp(b, want, 40) == 0 && b[41] == 0x4C && b[42] == 0x8B &&
+                    ((b[40] == 0xF2 && b[43] == 0xF9) || (b[40] == 0xFA && b[43] == 0xF1)) && memcmp(b + 44, want + 44, 3) == 0;
+    if (!ok) { Log("AttackCancel: HasSkill pattern not found - skill hook off"); PSkip_Off("BossRematch", "AttackCancel skill hook", "AttackCancel"); return; }  // #163749
     const auto* dos = (const IMAGE_DOS_HEADER*)g_base;
     const auto* nt = (const IMAGE_NT_HEADERS64*)(g_base + dos->e_lfanew);
     const IMAGE_SECTION_HEADER* sec = IMAGE_FIRST_SECTION(nt);
@@ -6066,7 +6233,7 @@ void FormHide4Tick(uint64_t player) {
                    pendAt = 0;
                    return edge || freshOk;
                }()) {
-        if (Rd(player + 0xB440, g_fh4.hide) && Rd(player + 0xB444, g_fh4.blend) && std::isfinite(g_fh4.blend)) {
+        if (Rd(player + g_fh4HideOff.load(), g_fh4.hide) && Rd(player + g_fh4BlendOff.load(), g_fh4.blend) && std::isfinite(g_fh4.blend)) {
             // human #58208: started = the trigger, not the delayed begin: the DOWN seal's spawn hit lands inside the delay and was missed
             FormFollowGroundBegin(player);
             g_fh4.owner = player; g_fh4.started = pendTrig > 0 && pendTrig <= now ? pendTrig : now; g_fh4Fault.store(false);
@@ -6088,7 +6255,7 @@ void FormHide4Tick(uint64_t player) {
     }
     if (g_fh4.owner && player == g_fh4.owner && now >= g_fh4.nextLog) {
         uint8_t h = 255; float b = -1, k6 = -1, k8 = -1;
-        Rd(player + 0xB440, h); Rd(player + 0xB444, b);
+        Rd(player + g_fh4HideOff.load(), h); Rd(player + g_fh4BlendOff.load(), b);
         uint64_t root = 0;
         if (Rd(player + 0x20, root) && root && root == g_fh4.root) {
             Rd(root + 0x248, k6); Rd(root + 0x3A8, k8);
@@ -6114,13 +6281,14 @@ void FormHideDirectTick(uint64_t pchr) {
     const double capT = g_fs0CapT;
     const double now = Now();
     if (!owner && mode != 3) return;
-    static const uint8_t want[29] = {
-        0x48, 0x89, 0x5C, 0x24, 0x10, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x80, 0xB9, 0xD4, 0x09, 0x00, 0x00, 0x00,
-        0x40, 0x8A, 0xFA, 0x48, 0x8B, 0xD9, 0x88, 0x91, 0x40, 0xB4, 0x00, 0x00
-    };
+    uint32_t hideOff = g_fh4HideOff.load();
     auto guarded = [&]() {
-        uint8_t b[sizeof(want)] = {};
-        return Copy(b, g_base + Grva(0xA550E8), sizeof(b)) && memcmp(b, want, sizeof(b)) == 0;
+        uint32_t ho = 0;
+        if (!Fh4CheckSetHide(&ho)) return false;
+        hideOff = ho;
+        g_fh4HideOff.store(ho);
+        g_fh4BlendOff.store(ho + 4u);
+        return true;
     };
     bool leftEdge = false, actEdge = false;
     if (g_fhPress.load() && mode == 3) {
@@ -6163,18 +6331,18 @@ void FormHideDirectTick(uint64_t pchr) {
                 extraDone = sc;
                 uint8_t eb = 0xFF, ea = 0xFF;
                 const uint8_t hide = 1;
-                const bool ok = Rd(sc + 0xB440, eb) && WrBytes(sc + 0xB440, &hide, 1) && Rd(sc + 0xB440, ea) && ea == 1;
+                const bool ok = Rd(sc + hideOff, eb) && WrBytes(sc + hideOff, &hide, 1) && Rd(sc + hideOff, ea) && ea == 1;
                 if (ok) { extra = sc; extraSaved = eb; }
                 Log("FormHide=3 EXTRA seal chr=%llX hide byte %u->%u ok=%d t=%.3f", (unsigned long long)sc, (unsigned)eb, (unsigned)ea, ok, now);
             }
             return;
         }
         uint8_t current = 0xFF, after = 0xFF;
-        if (!guarded() || !Rd(owner + 0xB440, current)) return;  // keep ownership so a later tick can retry
+        if (!guarded() || !Rd(owner + hideOff, current)) return;  // keep ownership so a later tick can retry
         if (extra) {  // only touch the extra chr while it is provably still a live actor
             const int present = FormHideSealPresent(g_fhEnd.actorGlobal, extra);
             uint8_t ec = 0xFF;
-            const bool eok = present == 1 && Rd(extra + 0xB440, ec) && ec == 1 && WrBytes(extra + 0xB440, &extraSaved, 1);
+            const bool eok = present == 1 && Rd(extra + hideOff, ec) && ec == 1 && WrBytes(extra + hideOff, &extraSaved, 1);
             Log("FormHide=3 EXTRA restore chr=%llX present=%d byte=%u ok=%d", (unsigned long long)extra, present, (unsigned)ec, eok);
             extra = 0;
         }
@@ -6184,7 +6352,7 @@ void FormHideDirectTick(uint64_t pchr) {
             g_fhEnd.active = false;
             return;
         }
-        const bool ok = WrBytes(owner + 0xB440, &saved, 1) && Rd(owner + 0xB440, after) && after == saved;
+        const bool ok = WrBytes(owner + hideOff, &saved, 1) && Rd(owner + hideOff, after) && after == saved;
         Log("FormHide=3 RESTORE (%s) player=%llX saved=%u byte=%u->%u ok=%d pins=%d t=%.3f", reason, (unsigned long long)owner,
             (unsigned)saved, (unsigned)current, (unsigned)after, ok, pins, now);
         if (ok) { owner = 0; g_fhEnd.active = false; }
@@ -6196,9 +6364,9 @@ void FormHideDirectTick(uint64_t pchr) {
     if (!ScOn()) return;  // human #61869: forms OFF = no new mode-3 hide
     if (!guarded()) { Log("FormHide=3: full 29-byte A550E8 guard differs - skipped"); static bool s_off = false; if (!s_off) { s_off = true; PSkip_Off("BossRematch", "FormHide=3", "FormHide"); } return; }  // #163749
     uint8_t before = 0xFF, after = 0xFF;
-    if (!Rd(pchr + 0xB440, before)) { Log("FormHide=3: hide-byte read failed - skipped"); return; }
+    if (!Rd(pchr + hideOff, before)) { Log("FormHide=3: hide-byte read failed - skipped"); return; }
     const uint8_t hide = 1;
-    const bool wrote = WrBytes(pchr + 0xB440, &hide, 1);
+    const bool wrote = WrBytes(pchr + hideOff, &hide, 1);
     if (wrote) {  // retain the backup even if the readback fails
         owner = pchr;
         saved = before;
@@ -6215,7 +6383,7 @@ void FormHideDirectTick(uint64_t pchr) {
             FormHideEndReason(pchr, cap, hideT);  // observe the initial live state immediately
         }
     }
-    const bool ok = wrote && Rd(pchr + 0xB440, after) && after == hide;
+    const bool ok = wrote && Rd(pchr + hideOff, after) && after == hide;
     Log("FormHide=3 APPLY (%s) player=%llX saved=%u byte=%u->%u ok=%d seal=%llX untilEnd=%d t=%.3f", press ? (actEdge ? "seal action" : "seal press") : "capture",
         (unsigned long long)pchr, (unsigned)before, (unsigned)before, (unsigned)after, ok, (unsigned long long)(press ? 0 : cap), g_fhUntilEnd.load(), now);
 }
@@ -6233,19 +6401,20 @@ void FormHideTick(uint64_t pchr) {
         return;
     }
     auto call = [&](uint8_t h) {
-        static const uint8_t want[16] = {0x48, 0x89, 0x5C, 0x24, 0x10, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x80, 0xB9, 0xD4, 0x09, 0x00, 0x00};
-        uint8_t b[16] = {};
-        if (!Copy(b, g_base + Grva(0xA550E8), 16) || memcmp(b, want, 16) != 0) { Log("FormHide: A550E8 bytes differ - skipped"); static bool s_off = false; if (!s_off) { s_off = true; PSkip_Off("BossRematch", "FormHide", "FormHide"); } return false; }  // #163749
+        uint32_t ho = 0;
+        if (!Fh4CheckSetHide(&ho)) { Log("FormHide: A550E8 bytes differ - skipped"); static bool s_off = false; if (!s_off) { s_off = true; PSkip_Off("BossRematch", "FormHide", "FormHide"); } return false; }  // #163749
+        g_fh4HideOff.store(ho);
+        g_fh4BlendOff.store(ho + 4u);
         uint8_t before = 0xFF, after = 0xFF;
-        Rd(pchr + 0xB440, before);
+        Rd(pchr + ho, before);
         bool ok = true;
         __try {
             ((void (*)(uint64_t, uint8_t))(g_base + Grva(0xA550E8)))(pchr, h);
         } __except (EXCEPTION_EXECUTE_HANDLER) {
             ok = false;
         }
-        Rd(pchr + 0xB440, after);
-        Log("FormHide A550E8(player %llX, %u) ok=%d [chr+B440] %u->%u seal chr %llX t=%.3f", (unsigned long long)pchr, h, ok, before, after,
+        Rd(pchr + ho, after);
+        Log("FormHide A550E8(player %llX, %u) ok=%d [chr+%X] %u->%u seal chr %llX t=%.3f", (unsigned long long)pchr, h, ok, ho, before, after,
             (unsigned long long)cap, Now());
         return ok;
     };
@@ -9313,9 +9482,35 @@ uint64_t FkRec(uint32_t id) {
         return 0;
     }
 }
+uint32_t FkPlayerSlot0Off() {
+    static std::atomic<uint32_t> cached{0};
+    uint32_t v = cached.load(std::memory_order_relaxed);
+    if (v) return v;
+    v = 0xCDu * 0x18u;
+    const uint32_t callRva = Grva(0x23A910B);
+    uint8_t c[5] = {}, f[36] = {};
+    if (g_base && callRva && Copy(c, g_base + callRva, sizeof(c)) && c[0] == 0xE8) {
+        int32_t rel = 0;
+        memcpy(&rel, c + 1, 4);
+        if (Copy(f, g_base + callRva + 5 + rel, sizeof(f)) && f[19] == 0x48 && f[20] == 0x63 && f[21] == 0xC1) {
+            if (f[22] == 0x48 && f[23] == 0x8D && f[24] == 0x0C && f[25] == 0x40 &&
+                f[26] == 0x48 && f[27] == 0x8B && f[28] == 0x84 && f[29] == 0xCA) {
+                uint32_t off = 0;
+                memcpy(&off, f + 30, 4);
+                if (off >= 0x100u && off <= 0x4000u) v = off;
+            } else if (f[22] == 0x48 && f[23] == 0x05 && f[28] == 0x48 && f[29] == 0x8D && f[30] == 0x04 && f[31] == 0x40) {
+                uint32_t idx = 0;
+                memcpy(&idx, f + 24, 4);
+                if (idx >= 0x10u && idx <= 0x400u) v = idx * 0x18u;
+            }
+        }
+    }
+    cached.store(v, std::memory_order_relaxed);
+    return v;
+}
 uint64_t FkPlayer() {
     uint64_t pt = 0, pl = 0;
-    return G_PTAB && Rd(G_PTAB, pt) && pt && Rd(pt + 0xCD * 0x18, pl) ? pl : 0;
+    return G_PTAB && Rd(G_PTAB, pt) && pt && Rd(pt + FkPlayerSlot0Off(), pl) ? pl : 0;
 }
 // pc #55219 [Spirit] EquipDiff=1, log only: which player structure changes when one armor piece is equipped. A side thread snapshots every
 // 250 ms: player chr 0..0x10000 (incl. the chr+9F0 part slots and the part-46 slot at ~chr+9F90), appearance blk [chr+560] 0..0x840, and the

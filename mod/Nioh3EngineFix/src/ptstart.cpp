@@ -97,20 +97,27 @@ size_t BuildStub(uint8_t* p, void* sleepFn, volatile LONG* counter) {
     return n;
 }
 
-// one interlocked 8-byte compare-exchange (the 7-byte site sits inside one aligned qword on the known build)
+// One interlocked 8-byte compare-exchange when aligned, else VirtualProtect + memcpy (runs at boot before Present thread starts).
 bool PatchAtomic8(uint8_t* p, const uint8_t* bytes, size_t len) {
     const uintptr_t a = (uintptr_t)p, w8 = a & ~uintptr_t(7);
-    if (a + len > w8 + 8) return false;
+    if (a + len <= w8 + 8) {
+        DWORD old = 0, t = 0;
+        if (!VirtualProtect((void*)w8, 8, PAGE_EXECUTE_READWRITE, &old)) return false;
+        volatile LONG64* qw = (volatile LONG64*)w8;
+        const LONG64 cur = *qw;
+        LONG64 nw = cur;
+        memcpy((uint8_t*)&nw + (a - w8), bytes, len);
+        const bool ok = InterlockedCompareExchange64(qw, nw, cur) == cur;
+        VirtualProtect((void*)w8, 8, old, &t);
+        FlushInstructionCache(GetCurrentProcess(), (void*)w8, 8);
+        return ok;
+    }
     DWORD old = 0, t = 0;
-    if (!VirtualProtect((void*)w8, 8, PAGE_EXECUTE_READWRITE, &old)) return false;
-    volatile LONG64* qw = (volatile LONG64*)w8;
-    const LONG64 cur = *qw;
-    LONG64 nw = cur;
-    memcpy((uint8_t*)&nw + (a - w8), bytes, len);
-    const bool ok = InterlockedCompareExchange64(qw, nw, cur) == cur;
-    VirtualProtect((void*)w8, 8, old, &t);
-    FlushInstructionCache(GetCurrentProcess(), (void*)w8, 8);
-    return ok;
+    if (!VirtualProtect(p, len, PAGE_EXECUTE_READWRITE, &old)) return false;
+    memcpy(p, bytes, len);
+    VirtualProtect(p, len, old, &t);
+    FlushInstructionCache(GetCurrentProcess(), p, len);
+    return true;
 }
 
 bool CtxMatches(const uint8_t* c) {

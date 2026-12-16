@@ -17,10 +17,12 @@
 namespace meshflags {
 namespace {
 
-// ---- v2.02: MeshletUpdateEntryFlags 419A8..41B95 (494 bytes, patches.json deps MA) and its helper 4A5768..4A5780 ----
+// ---- DLC2 (and v2.02): MeshletUpdateEntryFlags 419A8 (-> DLC2 9CA58..9CC45, 494 bytes, patches.json deps MA) and helper 4A5768 (-> DLC2 385C24..385C3C) ----
 constexpr uint32_t kSite = 0x419A8, kResume = 0x419AD, kLen = 494;
-constexpr uint32_t kFnvStock = 0xFD5C39B9u;  // stock bytes (= the MA deps hash)
-constexpr uint32_t kFnvMa = 0x188D0B5Bu;     // stock + MA's 16 sites 419E8..41B7B ("new" bytes of patches.json MA2a..)
+constexpr uint32_t kFnvStock = 0x25DF1831u;     // DLC2 stock bytes (= the MA deps hash)
+constexpr uint32_t kFnvMa = 0x897D1D13u;        // DLC2 stock + MA's 16 sites 9CA98..9CC2B ("new" bytes of patches.json MA2a..)
+constexpr uint32_t kFnvStockV202 = 0xFD5C39B9u; // v2.02 stock bytes
+constexpr uint32_t kFnvMaV202 = 0x188D0B5Bu;    // v2.02 stock + MA's 16 sites 419E8..41B7B
 constexpr uint32_t kHelper = 0x4A5768, kHelperLen = 0x19, kFnvHelper = 0xAB285DDDu;
 const uint8_t kProlog[] = {0x48, 0x89, 0x5C, 0x24, 0x08};  // mov [rsp+8],rbx
 // #194914: the stock trampoline returns to the byte-checked site + 5, never to a second lookup of kResume (Grva 0 on another
@@ -174,8 +176,10 @@ void Start(const StartInfo& info) {
     if (key != 1 && key != 2) return;
     const uintptr_t b = info.base;
     const uint32_t h = Fnv1a(b, kSite, kLen);
-    if ((h != kFnvStock && h != kFnvMa) || Fnv1a(b, kHelper, kHelperLen) != kFnvHelper || !Same(b, kSite, kProlog, sizeof(kProlog))) {
-        g_log("C419: MeshletUpdateEntryFlags 419A8..41B95 / 4A5768 differ from v2.02 (another mod or a probe?) - skipped");
+    const bool isStock = (h == kFnvStock || h == kFnvStockV202);
+    const bool isMa = (h == kFnvMa || h == kFnvMaV202);
+    if ((!isStock && !isMa) || Fnv1a(b, kHelper, kHelperLen) != kFnvHelper || !Same(b, kSite, kProlog, sizeof(kProlog))) {
+        g_log("C419: MeshletUpdateEntryFlags 419A8..41B95 / 4A5768 differ from DLC2/v2.02 (another mod or a probe?) - skipped");
         PSkip_Off("EngineFix", "C419", "C419");  // #163749
         return;
     }
@@ -223,7 +227,7 @@ void Start(const StartInfo& info) {
     }
     g_on = true;
     g_log("C419: MeshletUpdateEntryFlags 419A8 -> one CAS per changed entry, none when unchanged (%s body, switch %s)",
-          h == kFnvMa ? "MA" : "stock", g_enable ? "ON" : "off");
+          isMa ? "MA" : "stock", g_enable ? "ON" : "off");
 }
 
 }  // namespace meshflags

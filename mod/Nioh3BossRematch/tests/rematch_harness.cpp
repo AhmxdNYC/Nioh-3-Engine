@@ -217,7 +217,8 @@ int main(int argc, char** argv) {
         CHECK(scrolls == 20, "20 story missions read");
         CHECK(rcore::ScrollMission(rows, -1) == 0xCC96, "game pick uses the shared scroll mission");
     }
-    CHECK(c[rcore::kH] == 3, "3 hidden duels");
+    CHECK(c[rcore::kH] == 5, "5 hidden duels (3 base/DLC1 + 2 DLC2 Shimabara)");
+    CHECK(c[rcore::kR] >= 66 && c[rcore::kD] >= 13, "DLC2 Shimabara R and D rows present");
     CHECK(c[rcore::kX] > 0, "X rows kept with a reason");
     bool reasons = true, eidx = true, mid = true;
     for (auto& r : rows) {
@@ -431,8 +432,9 @@ int main(int argc, char** argv) {
                 if (r.confirmed && r.route == rcore::kX) ++leak;
             }
             printf("confirmed: %d rows, not recently confirmed %d (%d listed without Show all), %d leak\n", conf, unc, uncListed, leak);
-            // RD759 (Hanzo Novice) moved to the waves mission-start path (#89329) and was re-confirmed there 2026-11-15 (PC2 #106739, 406b3855): 63 / 58
-            CHECK(conf == 63 && unc == 58 && uncListed == 28 && leak == 0 && favMove == 0, "audit #84941: 63 confirmed / 58 not (28 non-X), favorites do not change membership");
+            // RD759 (Hanzo Novice) moved to the waves mission-start path (#89329) and was re-confirmed there 2026-11-15 (PC2 #106739, 406b3855): 63 confirmed;
+            // DLC2 Shimabara adds +13 playable unconfirmed rows (R 8, H 2, D 3) and +7 net X rows (+8 field bosses, -1 Shishido Kagetoshi promoted to H): 63 / 78 (41 non-X).
+            CHECK(conf == 63 && unc == 78 && uncListed == 41 && leak == 0 && favMove == 0, "audit #84941 + DLC2: 63 confirmed / 78 not (41 non-X), favorites do not change membership");
             CHECK(bossAll.hasUnconfirmed && bossAll.Stops() >= boss.Stops(), "Show all keeps the stop");
         }
         int sengoku = -1, wavesEra = -1;
@@ -1001,6 +1003,20 @@ int main(int argc, char** argv) {
         CHECK(rcore::DlcLockCore(both, -1, 0) == nullptr, "an incomplete mission list is not locked");
         CHECK(rcore::DlcLockItem(true, 0) && !strcmp(rcore::DlcLockItem(true, 0), "Buy DLC support Team Ninja!"), "ItemMaster +0x186 DLC1 core locks when HasDLC1 is off");
         CHECK(rcore::DlcLockItem(true, 1) == nullptr && rcore::DlcLockItem(true, -1) == nullptr && rcore::DlcLockItem(false, 0) == nullptr, "ItemMaster +0x186 respects ownership and base items");
+        // DLC2 lock: era byte 9 (Shimabara) and System::HasDLC2 (bit 9) + ItemMaster +0x187 IsDLC2.
+        CHECK(rcore::DlcLockMessage(9, 1, 0) && !strcmp(rcore::DlcLockMessage(9, 1, 0), "Buy DLC support Team Ninja!"), "era 9 without DLC2 is locked even when DLC1 is owned");
+        CHECK(rcore::DlcLockMessage(9, 0, 1) == nullptr, "era 9 with DLC2 stays selectable even without DLC1");
+        CHECK(rcore::DlcLockMessage(9, 0, -1) == nullptr, "era 9 with unreadable DLC2 ownership does not invent a lock");
+        CHECK(rcore::DlcLockItem(false, 1, true, 0) && !strcmp(rcore::DlcLockItem(false, 1, true, 0), "Buy DLC support Team Ninja!"), "ItemMaster +0x187 DLC2 core locks when HasDLC2 is off");
+        CHECK(rcore::DlcLockItem(false, 0, true, 1) == nullptr && rcore::DlcLockItem(false, 0, true, -1) == nullptr, "ItemMaster +0x187 respects DLC2 ownership and unreadable bit");
+        const int both9[] = {9, 9};
+        CHECK(rcore::DlcLockCore(both9, 2, 1, 0) && !strcmp(rcore::DlcLockCore(both9, 2, 1, 0), "Buy DLC support Team Ninja!"), "a core whose missions are all era 9 locks when DLC2 is off");
+        CHECK(rcore::DlcLockCore(both9, 2, 0, 1) == nullptr, "an era-9-only core stays selectable when DLC2 is owned");
+        const int mix9[] = {9, 2};
+        CHECK(rcore::DlcLockCore(mix9, 2, 0, 0) == nullptr, "an era-9 core that also stands in a base-game mission stays selectable");
+        const int bothDlc[] = {8, 9};
+        CHECK(rcore::DlcLockCore(bothDlc, 2, 0, 0) && !strcmp(rcore::DlcLockCore(bothDlc, 2, 0, 0), "Buy DLC support Team Ninja!"), "a boss/core in both DLC1 and DLC2 locks when neither DLC is owned");
+        CHECK(rcore::DlcLockCore(bothDlc, 2, 1, 0) == nullptr && rcore::DlcLockCore(bothDlc, 2, 0, 1) == nullptr, "a boss/core in both DLC1 and DLC2 stays selectable when either DLC is owned");
         CHECK(!strcmp(rcore::DlcLockRowName(), "BUY DLC SUPPORT TEAM NINJA"), "locked row name switches to BUY DLC SUPPORT TEAM NINJA");
     }
     printf("%d checks, %d failed\n", g_ok + g_fail, g_fail);

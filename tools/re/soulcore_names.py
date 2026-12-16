@@ -36,6 +36,27 @@ def table(lfm, path, stride):
     return [b[8 + i * stride:8 + (i + 1) * stride] for i in range(n)]
 
 
+def char_table(lfm, path, strides=(0x39C, 0x398)):
+    """Character param table: stride 0x398 in v2.02, grew to 0x39C in DLC2 (followed by string tail)."""
+    b = lfm.get(path)
+    if b is None:
+        raise SystemExit('%s not in the game data' % path)
+    magic, n = struct.unpack_from('<II', b, 0)
+    if magic != MAGIC or not n:
+        raise SystemExit('%s: magic %08X count %d size %d: game data changed?' % (path, magic, n, len(b)))
+    best = (-1, None)
+    for st in strides:
+        if len(b) < 8 + n * st:
+            continue
+        rows = [b[8 + i * st:8 + (i + 1) * st] for i in range(n)]
+        g1 = sum(1 for r in rows if (u32(r, 0xA0) >> 22) == 1)
+        if g1 > best[0]:
+            best = (g1, rows)
+    if best[1] is None or best[0] <= 0:
+        raise SystemExit('%s: none of strides %s matched group-1 names (count %d size %d)' % (path, [hex(s) for s in strides], n, len(b)))
+    return best[1]
+
+
 def u16(r, o):
     return struct.unpack_from('<H', r, o)[0]
 
@@ -52,7 +73,7 @@ def main(a):
     items = {u16(r, 0x152): r for r in table(lfm, ITEMS, 0x1A0)}
     cores = {u32(r, 0x0C): r for r in table(lfm, CORES, 0x54)}
     names = {}
-    for r in table(lfm, CHARS, 0x398):
+    for r in char_table(lfm, CHARS):
         nid = u32(r, 0xA0)
         if nid and nid >> 22 == 1:
             names.setdefault(u32(r, 0x64), nid)  # first row with a group-1 name, as ScnNameInChr

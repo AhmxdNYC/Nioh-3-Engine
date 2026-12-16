@@ -168,7 +168,9 @@ void Init(uintptr_t base, bool known, void (*log)(const char*, ...)) {
     auto sh = IMAGE_FIRST_SECTION(Nt());
     for (int k = 0; k < Nt()->FileHeader.NumberOfSections; ++k)
         if (sh[k].Characteristics & IMAGE_SCN_MEM_EXECUTE) g_exec.push_back({(const uint8_t*)(base + sh[k].VirtualAddress), sh[k].Misc.VirtualSize});
-    g_known = known;
+    const uint32_t stamp = Nt()->FileHeader.TimeDateStamp;
+    g_known = known && stamp == rvas::kBuildTimestamp;
+    g_playerSlot0Off = (stamp >= 0x6B1FC343u) ? 0x1360u : (0xCDu * 0x18u);
     g_resolve = &Resolve;
     (void)g_lo;
 }

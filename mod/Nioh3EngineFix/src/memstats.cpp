@@ -226,7 +226,7 @@ uintptr_t Ptr(uintptr_t a) { return *reinterpret_cast<volatile uintptr_t*>(a); }
 bool ReadPool(uintptr_t base, PoolRead* r) {
     __try {
         uintptr_t a = Ptr(base + Grva(kRvaPoolRoot));
-        if (!a || !(a = Ptr(a + 0x530)) || !(a = Ptr(a + 0xF8))) return false;
+        if (!a || !(a = Ptr(a + 0x538)) || !(a = Ptr(a + 0xF8))) return false;
         const uintptr_t p = Ptr(a + 0x70);
         if (!p) return false;
         r->p = p;

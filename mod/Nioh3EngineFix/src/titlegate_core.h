@@ -46,7 +46,7 @@ template<class Reader> Sample Read(uintptr_t base,Reader& rd) {
     uint8_t loading=1;
     if(!rd(base+Grva(0x4709B50),m)||!m||!rd(m,b)||!rd(m+8,e)||!b||e<=b||e-b>512||((e-b)&7)||
        !rd(e-8,t)||!t||!rd(t+8,id)||!rd(t+0x10,s.state)||
-       !rd(m+0x18,q0)||!rd(m+0x20,q1)||!rd(base+Grva(0x4759910),gm)||!gm||!rd(gm+0x58A,loading))return s;
+       !rd(m+0x18,q0)||!rd(m+0x20,q1)||!rd(base+Grva(0x4759910),gm)||!gm||!rd(gm+0x592,loading))return s;
     s.title=id==base+Grva(0x44C91D0);
     if(s.title && (!rd(t+0x30,s.p30)||!rd(t+0x38,s.p38)||!rd(t+0x40,s.p40)||!rd(t+0x58,s.p58)))return s;
     uintptr_t a=0;uint32_t st=0;uint8_t lb=1;
@@ -54,7 +54,7 @@ template<class Reader> Sample Read(uintptr_t base,Reader& rd) {
     if(!rd(base+Grva(0x4709B50),a)||a!=m||!rd(m,a)||a!=b||!rd(m+8,a)||a!=e||
        !rd(e-8,a)||a!=t||!rd(t+8,a)||a!=id||!rd(t+0x10,st)||st!=s.state||
        !rd(m+0x18,a)||a!=q0||!rd(m+0x20,a)||a!=q1||
-       !rd(base+Grva(0x4759910),a)||a!=gm||!rd(gm+0x58A,lb)||lb!=loading)return s;
+       !rd(base+Grva(0x4759910),a)||a!=gm||!rd(gm+0x592,lb)||lb!=loading)return s;
     if(s.title && (!rd(t+0x30,a)||a!=s.p30||!rd(t+0x38,a)||a!=s.p38||
                   !rd(t+0x40,a)||a!=s.p40||!rd(t+0x58,a)||a!=s.p58))return s;
     s.readable=true;s.manager=m;s.top=t;s.queueEmpty=q0==q1;s.loading=loading!=0;

@@ -62,7 +62,7 @@ constexpr uint32_t cWhite = 0xFFFFFF, cGray = 0xB4B4B4, cDim = 0x7A7A7A, cGreen 
 ULONGLONG Ms() { return GetTickCount64(); }
 
 // ---- resolved sites ----
-uintptr_t G_DATA, G_CLEAR, G_MS, G_QUEUE, G_PM, G_NET, G_CH, G_GM, G_PT, F_CLEARED, F_REQBYID, F_OPENREPLAY, G_MENUMGR, F_EMAKIREQ, G_INV;
+uintptr_t G_DATA, G_CLEAR, G_MS, G_QUEUE, G_PM, G_NET, G_CH, G_GM, G_PT, F_CLEARED, F_REQBYID, F_OPENREPLAY, G_MENUMGR, F_EMAKIREQ, G_INV, G_WAVEMGR;
 std::atomic<bool> g_live{false};
 bool g_prepared = false, g_raOk = false, g_emakiOk = false, g_fnowOk = false, g_warpOk = false;
 const char *g_raWhy = "", *g_emakiWhy = "", *g_fnowWhy = "", *g_warpWhy = "";
@@ -107,8 +107,18 @@ ScrollReadyFn g_scrollReadyOrig = nullptr;
 uint8_t ScrollReturnReadyHook(uint64_t menu) {
     const uint8_t ready = g_scrollReadyOrig ? g_scrollReadyOrig(menu) : 0;
     if (!ready || menu < 0x10000) return ready;
+    // chk:ScrollReopenFlag is `cmp byte ptr [rdi + disp32], sil` (40 38 B7 <disp32>: 0x430 on v2.02, 0x434 on DLC2).
+    uint32_t flagOff = 0x430;
+    if (const uintptr_t chk = Site("chk:ScrollReopenFlag")) {
+        uint8_t b[7] = {};
+        int32_t d = 0;
+        if (Copy(b, chk, sizeof b) && b[0] == 0x40 && b[1] == 0x38 && b[2] == 0xB7) {
+            memcpy(&d, b + 3, 4);
+            if (d > 0 && d < 0x2000) flagOff = (uint32_t)d;
+        }
+    }
     uint8_t flag = 0;
-    if (!Rd(menu + 0x430, flag) || flag == 0) return ready;
+    if (!Rd(menu + flagOff, flag) || flag == 0) return ready;
     const int bag = CountBagItem(0x1E82);
     const uint32_t count = bag < 0 ? 0xFFFFFFFFu : (uint32_t)bag;
     if (count == 0xFFFFFFFFu) {
@@ -118,7 +128,7 @@ uint8_t ScrollReturnReadyHook(uint64_t menu) {
     Log("Scroll return: picture-scroll count %u, %s", count, count == 0 ? "shrine menu" : "list stays");
     if (rcore::CloseScrollListWhenEmpty(count, flag)) {
         const uint8_t zero = 0;
-        WrBytes(menu + 0x430, &zero, 1);
+        WrBytes(menu + flagOff, &zero, 1);
     }
     return ready;
 }
@@ -275,25 +285,52 @@ struct Snap {
     uint32_t ms14 = 0;  // mission state +14h: the retry point = the start point the mission was (re)loaded at
     uint32_t ms28 = 0;  // mission state +28h: the running mission id (MissionStartFromSave 22372C3 passes it to MissionRequestById)
 };
+uint32_t PlayerTabSlot0Off() {
+    static std::atomic<uint32_t> cached{0};
+    uint32_t v = cached.load(std::memory_order_relaxed);
+    if (v) return v;
+    v = 0xCDu * 0x18u;
+    const uint32_t callRva = Grva(0x23A910B);
+    uint8_t c[5] = {}, f[36] = {};
+    if (g_img.base && callRva && Copy(c, g_img.base + callRva, sizeof(c)) && c[0] == 0xE8) {
+        int32_t rel = 0;
+        memcpy(&rel, c + 1, 4);
+        if (Copy(f, g_img.base + callRva + 5 + rel, sizeof(f)) && f[19] == 0x48 && f[20] == 0x63 && f[21] == 0xC1) {
+            if (f[22] == 0x48 && f[23] == 0x8D && f[24] == 0x0C && f[25] == 0x40 &&
+                f[26] == 0x48 && f[27] == 0x8B && f[28] == 0x84 && f[29] == 0xCA) {
+                uint32_t off = 0;
+                memcpy(&off, f + 30, 4);
+                if (off >= 0x100u && off <= 0x4000u) v = off;
+            } else if (f[22] == 0x48 && f[23] == 0x05 && f[28] == 0x48 && f[29] == 0x8D && f[30] == 0x04 && f[31] == 0x40) {
+                uint32_t idx = 0;
+                memcpy(&idx, f + 24, 4);
+                if (idx >= 0x10u && idx <= 0x400u) v = idx * 0x18u;
+            }
+        }
+    }
+    cached.store(v, std::memory_order_relaxed);
+    return v;
+}
 Snap ReadSnap() {
     Snap s;
     uint64_t gm = 0;
-    if (Rd(G_GM, gm) && gm) s.gm = Copy(s.st, gm + 0x588, 6);
+    if (Rd(G_GM, gm) && gm) s.gm = Copy(s.st, gm + GameStateOff(), 6);
     uint64_t pt = 0, pl = 0;
-    if (Rd(G_PT, pt) && pt && Rd(pt + 0xCD * 0x18, pl) && pl) s.player = true;
+    if (Rd(G_PT, pt) && pt && Rd(pt + PlayerTabSlot0Off(), pl) && pl) s.player = true;
     uint64_t g = 0, ms = 0;
     if (Rd(G_MS, g) && g && Rd(g + 8, ms) && ms) s.msOk = Rd(ms + 0x14, s.ms14) && Rd(ms + 0x28, s.ms28);
-    uint8_t q[3 * 0x58];
-    if (Copy(q, G_QUEUE, sizeof(q))) {
+    uint8_t q[3 * kMaxQueueSlotSize] = {};
+    const size_t qBytes = 3 * QueueSlotSize();
+    if (Copy(q, G_QUEUE, qBytes)) {
         uint64_t h = 0xCBF29CE484222325ull;
-        for (uint8_t c : q) h = (h ^ c) * 0x100000001B3ull;
+        for (size_t i = 0; i < qBytes; ++i) h = (h ^ q[i]) * 0x100000001B3ull;
         s.qHash = h;
         s.queueOk = true;
     }
     s.queueBusy = Ms() - g_qChangedAt.load() < 10000;
     uint64_t a = 0, ch = 0;
     uint8_t e = 0;
-    s.emakiOk = Rd(G_CH, a) && a && Rd(a, ch) && ch && Rd(ch + 0x2C18, e);
+    s.emakiOk = Rd(G_CH, a) && a && Rd(a, ch) && ch && Rd(ch + ChEmakiOff(0x2C18), e);
     if (s.emakiOk) s.emaki = e != 0;
     uint64_t pm = 0, net = 0;
     uint8_t conn = 0;
@@ -320,7 +357,7 @@ struct NativeAttempt {
     bool returnLoadSeen = false, returnDeparted = false;
     uint32_t exitMission = 0, exitRetry = 0;
     ULONGLONG requestedAt = 0, settledAt = 0;
-    uint8_t before[3 * 0x58] = {}, after[3 * 0x58] = {};
+    uint8_t before[3 * kMaxQueueSlotSize] = {}, after[3 * kMaxQueueSlotSize] = {};
     const char* reason = nullptr;
 } g_attempt;
 uint64_t g_attemptSequence = 0;
@@ -417,7 +454,7 @@ void AttemptBegin(uint32_t mission, uint32_t start, uint8_t journey, int row, in
     g_attempt.queueSlot = slot;
     g_attempt.scroll = scroll;
     g_attempt.requestedAt = t;
-    memcpy(g_attempt.before, before, sizeof(g_attempt.before));
+    memcpy(g_attempt.before, before, 3 * QueueSlotSize());
     g_attemptWonSeq.store(0);
     g_attemptWonDone.store(false);
     g_attempt.evidence = aPossible;
@@ -427,12 +464,12 @@ void AttemptBegin(uint32_t mission, uint32_t start, uint8_t journey, int row, in
 bool AttemptMatch(const uint8_t* after, bool valid, bool completed, uint64_t carrier = 0, const uint8_t* key = nullptr) {
     g_attempt.callCompleted = completed;
     g_attempt.afterValid = valid;
-    if (valid) memcpy(g_attempt.after, after, sizeof(g_attempt.after));
+    if (valid) memcpy(g_attempt.after, after, 3 * QueueSlotSize());
     if (!completed || !valid) {
         AttemptQuarantine(completed ? "post-call queue unreadable" : "request call exception");
         return false;
     }
-    const uint8_t* q = after + g_attempt.queueSlot * 0x58;
+    const uint8_t* q = after + g_attempt.queueSlot * QueueSlotSize();
     uint32_t mission = 0, start = 0;
     uint64_t mode = 0;
     memcpy(&mission, q + 4, 4); memcpy(&start, q + 0xC, 4); memcpy(&mode, q + 0x14, 8);
@@ -580,11 +617,21 @@ const char* Gates(const Snap& s, bool uiSide) {
 }
 
 // ---- game calls (game thread only) ----
+uint32_t ReplayMenuOff() {
+    uint8_t b[7] = {};
+    uint32_t disp = 0;
+    // MenuOpenMissionReplay +0xE: mov rcx, [rax + disp32] (48 8B 88 <disp32>: 0x4E0 on v2.02, 0x500 on DLC2)
+    if (F_OPENREPLAY && Copy(b, F_OPENREPLAY + 0xE, sizeof(b)) && b[0] == 0x48 && b[1] == 0x8B && b[2] == 0x88) {
+        memcpy(&disp, b + 3, 4);
+        if (disp >= 0x100u && disp <= 0x2000u) return disp;
+    }
+    return ReplayMenuSlotOff();
+}
 int ReplayMenuBusy() {
     __try {
         const uint64_t mm = *(const volatile uint64_t*)G_MENUMGR;
         if (!mm) return -1;
-        const uint64_t menu = *(const volatile uint64_t*)(mm + 0x4E0);
+        const uint64_t menu = *(const volatile uint64_t*)(mm + ReplayMenuOff());
         if (!menu) return -2;
         const uint64_t vt = *(const volatile uint64_t*)menu;
         if (vt < g_img.base || vt >= g_img.end) return -3;
@@ -655,7 +702,7 @@ bool LvSyncSiteOk() {
     uint8_t b[18] = {};
     if (!store || store != Grva(kLvSyncStore) || !clear || clear != Grva(0x4751848) ||
         !Copy(b, g_img.base + Grva(kLvSyncStore), sizeof b) || b[0] != 0x48 || b[1] != 0x8B || b[2] != 0x05 ||
-        b[7] != 0x48 || b[8] != 0x8B || b[9] != 0x48 || b[11] != 0x44 || b[12] != 0x88 || b[13] != 0xA9) {
+        b[7] != 0x48 || b[8] != 0x8B || b[9] != 0x48 || b[11] != 0x44 || b[12] != 0x88 || (b[13] & 0xC7) != 0x81) {
         LvSyncMiss();
         return false;
     }
@@ -769,9 +816,9 @@ int CallEmakiRequest(uint64_t ref, const uint8_t* key12, uint32_t start) {
 }
 
 // ---- player position + the game's own warp (game thread) ----
-uint64_t PlayerChar() {  // PlayerCharacterGet(0) 20A914 = [[PlayerTab] + 0xCD*0x18]
+uint64_t PlayerChar() {  // PlayerCharacterGet(0) 20A914 = [[PlayerTab] + slot0Off]
     uint64_t pt = 0, pl = 0;
-    return Rd(G_PT, pt) && pt && Rd(pt + 0xCD * 0x18, pl) ? pl : 0;
+    return Rd(G_PT, pt) && pt && Rd(pt + PlayerTabSlot0Off(), pl) ? pl : 0;
 }
 bool PlayerPos(float out[4]) {  // character +0x110 = position (Player::SetPos reads it right after the write: chk:SetPos_tail_a)
     const uint64_t ch = PlayerChar();
@@ -858,8 +905,15 @@ bool ResolveSpawn(const char** why) {
         *why = "a SPAWN site is missing";
         return false;
     }
-    // 3B271C (pos) starts 0xA bytes before its +48h read, 3B2678 (yaw) 0xD bytes before its +4Ch read (sites_gen.h windows)
-    if (Rel32(pf, 1, 5) != F_WPFIND || Rel32(pf + 0x18, 1, 5) != pos - 0xA || Rel32(pf + 0x2B, 1, 5) != yaw - 0xD) {
+    // v2.02 starts +0xA/+0xD before the +40h/+4Ch reads; DLC2 adds a flag-branch preamble before them.
+    // Verify via .pdata (RtlLookupFunctionEntry) that each chk site lies inside the exact getter PlayerPlace_Find calls.
+    auto sameFn = [](uintptr_t fnStart, uintptr_t inside) -> bool {
+        if (!fnStart || inside < fnStart) return false;
+        DWORD64 ib = 0;
+        PRUNTIME_FUNCTION rf = RtlLookupFunctionEntry(inside, &ib, nullptr);
+        return rf && (uintptr_t)(ib + rf->BeginAddress) == fnStart && inside < (uintptr_t)(ib + rf->EndAddress);
+    };
+    if (Rel32(pf, 1, 5) != F_WPFIND || !sameFn(Rel32(pf + 0x18, 1, 5), pos) || !sameFn(Rel32(pf + 0x2B, 1, 5), yaw)) {
         *why = "the player placement does not call WarpPointFind / the record pos / yaw getters";
         PSkip_Off("BossRematch", "Rematch SPAWN (player placement guard)", "FightNowSpawn");  // #163749
         return false;
@@ -1110,10 +1164,11 @@ uint32_t MissionIdOfRow(int row) {
 const char* DlcLockMission(uint32_t id) {
     const int era = MissionEra(id);
     if (era < 0) return nullptr;
-    return rcore::DlcLockMessage(era, OwnsDlcBit(8));
+    return rcore::DlcLockMessage(era, OwnsDlcBit(8), OwnsDlcBit(9));
 }
 const char* DlcLockForRow(int row) { return DlcLockMission(MissionIdOfRow(row)); }
-// A roster character is DLC only when every arena mission that uses that character is era 8.
+// A roster character is DLC only when every arena mission that uses that character is DLC-only (era 8 or 9)
+// and the player does not own any of the DLCs whose missions host that character.
 // A character who also stands in a base-game mission stays selectable. No mission link: not locked.
 const char* DlcLockRoster(int i) {
     using Fn = int (*)(int, uint32_t*, int);
@@ -1122,56 +1177,62 @@ const char* DlcLockRoster(int i) {
     uint32_t ids[32];
     const int n = f(i, ids, 32);
     if (n <= 0 || n > 32) return nullptr;
-    for (int k = 0; k < n; ++k) {
-        const int era = MissionEra(ids[k]);
-        if (era < 0 || era != 8) return nullptr;
-    }
-    return rcore::DlcLockMessage(8, OwnsDlcBit(8));
+    int eras[32];
+    for (int k = 0; k < n; ++k) eras[k] = MissionEra(ids[k]);
+    return rcore::DlcLockCore(eras, n, OwnsDlcBit(8), OwnsDlcBit(9));
 }
 #if BR_SOULCORE
-// Direct game-data DLC1 flag from the live Item Master ([[[G_DATA]+0x68]], stride 0x1A0, item id u16 at +0x152,
-// IsDLC1 byte at +0x186 checked by Nioh3.exe 0x551190 / 0x55123C against System::HasDLC1 bit 8).
-// Cached once into a 65536-bit table so menu rendering does O(1) bit tests with zero per-frame game memory reads.
-bool ItemIsDlc1(uint16_t itemId) {
-    static uint64_t bits[1024] = {};
+// Direct game-data DLC1/DLC2 flags from the live Item Master ([[[G_DATA]+0x68]], stride 0x1A0, item id u16 at +0x152,
+// IsDLC1 byte at +0x186 -> HasDLC1 bit 8, IsDLC2 byte at +0x187 -> HasDLC2 bit 9; verified in Nioh3.exe 0x551190 / 0x313204).
+// Cached once into two 65536-bit tables so menu rendering does O(1) bit tests with zero per-frame game memory reads.
+// Returns bitmask: bit 0 = IsDLC1, bit 1 = IsDLC2.
+uint8_t ItemDlcFlags(uint16_t itemId) {
+    static uint64_t bits1[1024] = {};
+    static uint64_t bits2[1024] = {};
     static int ready = 0;
     static ULONGLONG retryAt = 0;
     if (!ready) {
         const ULONGLONG now = GetTickCount64();
-        if (retryAt && now < retryAt) return false;
+        if (retryAt && now < retryAt) return 0;
         uint64_t db = 0, t0 = 0, T = 0;
         uint32_t n = 0;
         if (!Rd(G_DATA, db) || !db || !Rd(db + 0x68, t0) || !t0 || !Rd(t0, T) || !T || !Rd(T + 4, n) || n == 0 || n > 200000) {
             retryAt = now + 2000;
-            return false;
+            return 0;
         }
-        uint64_t tmp[1024] = {};
-        int flagged = 0;
+        uint64_t tmp1[1024] = {};
+        uint64_t tmp2[1024] = {};
+        int flagged1 = 0, flagged2 = 0;
         for (uint32_t i = 0; i < n; ++i) {
             const uint64_t row = T + 8 + (uint64_t)i * 0x1A0;
-            uint8_t dlc1 = 0;
+            uint8_t dlc1 = 0, dlc2 = 0;
             uint16_t id = 0;
-            if (!Rd(row + 0x186, dlc1) || !Rd(row + 0x152, id)) {
+            if (!Rd(row + 0x186, dlc1) || !Rd(row + 0x187, dlc2) || !Rd(row + 0x152, id)) {
                 retryAt = now + 2000;
-                return false;
+                return 0;
             }
-            if (dlc1 && id && id != 0xFFFF) {
-                tmp[id >> 6] |= (1ull << (id & 63));
-                ++flagged;
+            if (id && id != 0xFFFF) {
+                if (dlc1) { tmp1[id >> 6] |= (1ull << (id & 63)); ++flagged1; }
+                if (dlc2) { tmp2[id >> 6] |= (1ull << (id & 63)); ++flagged2; }
             }
         }
-        memcpy(bits, tmp, sizeof(bits));
+        memcpy(bits1, tmp1, sizeof(bits1));
+        memcpy(bits2, tmp2, sizeof(bits2));
         ready = 1;
-        Log("Rematch: ItemMaster DLC1 (+0x186) indexed %u rows (%d DLC1 items)", n, flagged);
+        Log("Rematch: ItemMaster DLC (+0x186/+0x187) indexed %u rows (%d DLC1, %d DLC2 items)", n, flagged1, flagged2);
     }
-    return (bits[itemId >> 6] >> (itemId & 63)) & 1u;
+    const uint8_t d1 = (uint8_t)((bits1[itemId >> 6] >> (itemId & 63)) & 1u);
+    const uint8_t d2 = (uint8_t)((bits2[itemId >> 6] >> (itemId & 63)) & 1u);
+    return (uint8_t)(d1 | (d2 << 1));
 }
-// Soul-core item id -> (1) direct ItemMaster +0x186 IsDLC1 flag (all 6 Hell Rising cores in game data),
-// (2) fallback via cached seal spawn character -> arena missions all era 8.
+// Soul-core item id -> (1) direct ItemMaster +0x186 IsDLC1 / +0x187 IsDLC2 flags (all 6 DLC1 + 12 DLC2 cores in game data),
+// (2) fallback via cached seal spawn character -> arena missions all DLC-only (era 8/9).
 const char* DlcLockCoreItem(int itemId) {
     if (itemId <= 0 || itemId > 0xFFFF) return nullptr;
     const uint16_t id = (uint16_t)itemId;
-    if (ItemIsDlc1(id)) return rcore::DlcLockItem(true, OwnsDlcBit(8));
+    if (const uint8_t df = ItemDlcFlags(id)) {
+        return rcore::DlcLockItem((df & 1u) != 0, OwnsDlcBit(8), (df & 2u) != 0, OwnsDlcBit(9));
+    }
     uint32_t chr = 0;
     if (bosslog::FormCoreChrOf(&id, 1, &chr) < 1 || !chr) return nullptr;
     using Fn = int (*)(uint32_t, uint32_t*, int);
@@ -1182,7 +1243,7 @@ const char* DlcLockCoreItem(int itemId) {
     if (n <= 0 || n > 32) return nullptr;
     int eras[32];
     for (int i = 0; i < n; ++i) eras[i] = MissionEra(mids[i]);
-    return rcore::DlcLockCore(eras, n, OwnsDlcBit(8));
+    return rcore::DlcLockCore(eras, n, OwnsDlcBit(8), OwnsDlcBit(9));
 }
 #endif
 struct Unhide {
@@ -1980,13 +2041,14 @@ void ExecDirect(int row, const Snap& s, ULONGLONG t, bool fight, bool warp) {
     uint64_t g = 0, ms = 0;
     uint8_t slot = 0;
     if (!Rd(G_MS, g) || !g || !Rd(g + 8, ms) || !ms || !Rd(ms + 0x10, slot)) return Refuse("mission state not readable");
-    uint8_t before[3 * 0x58], after[3 * 0x58];
-    if (!Copy(before, G_QUEUE, sizeof(before))) return Refuse("mission queue not readable");
+    const size_t qSz = QueueSlotSize(), qBytes = 3 * qSz;
+    uint8_t before[3 * kMaxQueueSlotSize] = {}, after[3 * kMaxQueueSlotSize] = {};
+    if (!Copy(before, G_QUEUE, qBytes)) return Refuse("mission queue not readable");
     int freeSlot = -1;
     for (int i = 0; i < 3 && freeSlot < 0; ++i) {
         uint32_t m = 0;
-        memcpy(&m, before + i * 0x58 + 4, 4);
-        if (m == 0 && before[i * 0x58 + 8] == 0) freeSlot = i;
+        memcpy(&m, before + (size_t)i * qSz + 4, 4);
+        if (m == 0 && before[(size_t)i * qSz + 8] == 0) freeSlot = i;
     }
     if (freeSlot < 0) return Refuse("mission queue full");
     if (fight)
@@ -2002,10 +2064,10 @@ void ExecDirect(int row, const Snap& s, ULONGLONG t, bool fight, bool warp) {
         AttemptMatch(nullptr, false, false);
         return Refuse("native request outcome uncertain after exception; restart game");
     }
-    const uint8_t* q = after + freeSlot * 0x58;
+    const uint8_t* q = after + (size_t)freeSlot * qSz;
     uint32_t qid = 0;
     uint64_t mode = 0;
-    const bool rd = Copy(after, G_QUEUE, sizeof(after));
+    const bool rd = Copy(after, G_QUEUE, qBytes);
     if (rd) {
         memcpy(&qid, q + 4, 4);
         memcpy(&mode, q + 0x14, 8);
@@ -2015,8 +2077,8 @@ void ExecDirect(int row, const Snap& s, ULONGLONG t, bool fight, bool warp) {
             qid, (unsigned long long)mode, g_attempt.reason);
         return Refuse("native request outcome uncertain; no fight effects armed; restart game");
     }
-    char hb[0x58 * 3 + 4];
-    Hex(hb, sizeof(hb), (uint64_t)q, 0x58);
+    char hb[kMaxQueueSlotSize * 3 + 4];
+    Hex(hb, sizeof(hb), (uint64_t)q, qSz);
     if (fight) {
         uint32_t sp = 0;
         memcpy(&sp, q + 0xC, 4);
@@ -2244,13 +2306,14 @@ void ExecEmaki(int row, ULONGLONG t, bool noWaves = false) {
     }
     EmakiTab tab;
     if (!ReadEmakiTab(tab)) return Refuse("Picture Scroll table not readable");
-    uint8_t before[3 * 0x58];
-    if (!Copy(before, G_QUEUE, sizeof(before))) return Refuse("mission queue not readable");
+    const size_t qSz = QueueSlotSize(), qBytes = 3 * qSz;
+    uint8_t before[3 * kMaxQueueSlotSize] = {};
+    if (!Copy(before, G_QUEUE, qBytes)) return Refuse("mission queue not readable");
     int freeSlot = -1;
     for (int i = 0; i < 3 && freeSlot < 0; ++i) {
         uint32_t mission = 0;
-        memcpy(&mission, before + i * 0x58 + 4, 4);
-        if (!mission && !before[i * 0x58 + 8]) freeSlot = i;
+        memcpy(&mission, before + (size_t)i * qSz + 4, 4);
+        if (!mission && !before[(size_t)i * qSz + 8]) freeSlot = i;
     }
     if (freeSlot < 0) return Refuse("mission queue full");
     const Snap current = ReadSnap();
@@ -2292,16 +2355,16 @@ void ExecEmaki(int row, ULONGLONG t, bool noWaves = false) {
     g_emakiNoteRow = row;
     const int rc = CallEmakiRequest(sc.ref, sc.key, start);
     g_emakiNoteRow = -1;
-    uint8_t after[3 * 0x58] = {};
-    const bool readable = rc == 0 && Copy(after, G_QUEUE, sizeof(after));
+    uint8_t after[3 * kMaxQueueSlotSize] = {};
+    const bool readable = rc == 0 && Copy(after, G_QUEUE, qBytes);
     const bool matched = AttemptMatch(after, readable, rc == 0, sc.ref, sc.key);
     if (!matched) {
         MapRestoreNow("uncertain scroll request");
         return Refuse("native scroll request outcome uncertain; restart game");
     }
-    const uint8_t queuedRegion = after[freeSlot * 0x58 + 8];
+    const uint8_t queuedRegion = after[(size_t)freeSlot * qSz + 8];
     uint32_t queuedStart = 0;
-    memcpy(&queuedStart, after + freeSlot * 0x58 + 0xC, 4);
+    memcpy(&queuedStart, after + (size_t)freeSlot * qSz + 0xC, 4);
     Log("Rematch: E queue slot %d: region %02X start %u%s", freeSlot, queuedRegion, queuedStart,
         queuedRegion ? "" : " - WARNING: region 00 means the record lookup missed");
     if (row >= 0) UnbeatenArm((uint16_t)scrollMission, g_rows[(size_t)row].id);
@@ -2795,19 +2858,24 @@ static void LogEmakiRecords(uint64_t vb, uint32_t waves, uint64_t mb, uint64_t m
 
 // Diagnostic for the Picture Scroll wave (#75727). Logs only when a value changes. The wave manager global 45BAC40 has no site of its own,
 // so it is taken relative to the mission queue, same image. Word 0 is the active wave id (90EABC), 0xFFFF = the scroll's wave.
+uintptr_t WaveMgrSlot() {
+    if (G_WAVEMGR) return G_WAVEMGR;
+    return !IsDlc2() && G_QUEUE ? G_QUEUE - 0x17E0 : 0;
+}
 void LogEmakiWave() {
     uint64_t a = 0, ch = 0, vb = 0, ve = 0, mgr = 0, ref = 0;
-    if (!G_QUEUE || !Rd(G_CH, a) || !a || !Rd(a, ch) || !ch) return;
-    Rd(ch + 0x2BD0, vb);
-    Rd(ch + 0x2BD8, ve);
-    Rd(ch + 0x2AA8, ref);
+    if (!Rd(G_CH, a) || !a || !Rd(a, ch) || !ch) return;
+    Rd(ch + ChEmakiOff(0x2BD0), vb);
+    Rd(ch + ChEmakiOff(0x2BD8), ve);
+    Rd(ch + ChPreEmakiOff(0x2AA8), ref);
     uint8_t tier = 0, byte = 0, mode = 0, noItem = 0;
-    Rd(ch + 0x2BEE, tier);
-    Rd(ch + 0x2BEF, byte);
-    Rd(ch + 0x2BF4, mode);
-    Rd(ch + 0x2BA4, noItem);
+    Rd(ch + ChEmakiOff(0x2BEE), tier);
+    Rd(ch + ChEmakiOff(0x2BEF), byte);
+    Rd(ch + ChEmakiOff(0x2BF4), mode);
+    Rd(ch + ChPreEmakiOff(0x2BA4), noItem);
     uint16_t active = 0;
-    const bool mgrOk = Rd(G_QUEUE - 0x17E0, mgr) && mgr && Rd(mgr, active);
+    const uintptr_t wm = WaveMgrSlot();
+    const bool mgrOk = wm && Rd(wm, mgr) && mgr && Rd(mgr, active);
     const uint32_t waves = ve >= vb ? (uint32_t)((ve - vb) / 0x28) : 0;
     uint32_t enemies = 0;
     for (uint32_t i = 0; i < waves && i < 8; ++i) {
@@ -2824,7 +2892,7 @@ void LogEmakiWave() {
         float timer = 0;
         uint64_t mb = 0, me = 0, etab = 0, arr = 0, cnt = 0;
         if (mgrOk) { Rd(mgr + 2, waveNo); Rd(mgr + 0x10, st); Rd(mgr + 0x14, timer); Rd(mgr + 0x28, pause); Rd(mgr + 0x38, mb); Rd(mgr + 0x40, me); }
-        Rd(ch + 0x2679, ready);
+        Rd(ch + ChPreEmakiOff(0x2679), ready);
         Rd(ch + 0x48, etab);
         if (etab) { Rd(etab, arr); Rd(etab + 8, cnt); }
         const uint32_t members = me >= mb && mb ? (uint32_t)((me - mb) / 0xC) : 0;
@@ -2853,7 +2921,7 @@ void LogEmakiWave() {
             uint32_t lvA = 0, lvB = 0;
             uint64_t ms = 0;
             int32_t curm[3] = {};
-            Rd(ch + 0x2BF8, lvA); Rd(ch + 0x2BFC, lvB);
+            Rd(ch + ChEmakiOff(0x2BF8), lvA); Rd(ch + ChEmakiOff(0x2BFC), lvB);
             if (Rd(g_img.base + Grva(0x4751848) + 8, ms) && ms) { Rd(ms, curm[0]); Rd(ms + 4, curm[1]); Rd(ms + 8, curm[2]); }
             Log("Rematch: wave probe: state %d wave %u timer %.1f pause %u ready %u members %u, level %u/%u, current %X %X %X", st, waveNo, timer, pause, ready, members, lvA, lvB, curm[0], curm[1], curm[2]);
             for (uint32_t i = 0; i < members && i < 8; ++i) Log("Rematch: wave member %u: %s", i, ents[i]);
@@ -2888,13 +2956,15 @@ void LogEmakiWave() {
 
 bool WaveManagerState(int32_t* st) {
     uint64_t mgr = 0;
-    if (!G_QUEUE || !st || !Rd(G_QUEUE - 0x17E0, mgr) || !mgr) return false;
+    const uintptr_t wm = WaveMgrSlot();
+    if (!wm || !st || !Rd(wm, mgr) || !mgr) return false;
     return Rd(mgr + 0x10, *st);
 }
 bool WaveRunIsOver(int32_t st) {
     uint64_t mgr = 0, mb = 0, me = 0;
     uint8_t waveNo = 0;
-    if (!G_QUEUE || !Rd(G_QUEUE - 0x17E0, mgr) || !mgr) return false;
+    const uintptr_t wm = WaveMgrSlot();
+    if (!wm || !Rd(wm, mgr) || !mgr) return false;
     if (!Rd(mgr + 2, waveNo) || !Rd(mgr + 0x38, mb) || !Rd(mgr + 0x40, me)) return false;
     const uint32_t members = me >= mb && mb ? (uint32_t)((me - mb) / 0xC) : 0;
     return rcore::WaveRunOver(st, waveNo, members);
@@ -2903,7 +2973,7 @@ bool LiveRecordWarp(float wp[4]) {
     uint64_t a = 0, ch = 0;
     if (!Rd(G_CH, a) || !a || !Rd(a, ch) || !ch) return false;
     uint8_t byte = 0;
-    if (!Rd(ch + 0x2BEF, byte)) return false;
+    if (!Rd(ch + ChEmakiOff(0x2BEF), byte)) return false;
     EmakiTab et;
     if (!ReadEmakiTab(et)) return false;
     int rec = -1;
@@ -3008,7 +3078,7 @@ void TrackEmaki(const Snap& s, ULONGLONG t) {
     const int ev = rcore::ETick(g_et, t, s.emaki, s.st[2] != 0);
     if (ev == 1) {
         uint64_t a = 0, ch = 0;
-        if (Rd(G_CH, a) && a && Rd(a, ch) && ch) Rd(ch + 0x2BEF, g_eByteSeen);
+        if (Rd(G_CH, a) && a && Rd(a, ch) && ch) Rd(ch + ChEmakiOff(0x2BEF), g_eByteSeen);
         Log("Rematch: IN Picture Scroll mission (emaki byte %02X)%s", g_eByteSeen, g_map.active ? " - redirect live until the mission ends" : "");
         Result("in mission %s (emaki byte %02X)", g_eRow >= 0 ? g_rows[(size_t)g_eRow].id : "game's pick", g_eByteSeen);
     } else if (ev == 2) {
@@ -3223,6 +3293,133 @@ bool g_hostedUiAction=false, g_coverReadOk=false;
 bool g_coverControl=false,g_coverAlgo=false,g_coverLife=false,g_coverPlayer=false;
 uint64_t g_coverSampleAt=0;
 bool CoverRead(void*,uint64_t address,void* out,size_t n){return Copy(out,address,n);}
+static bool CoverRdAt(uint32_t v202Rva, void* out, size_t n, uint64_t* atOut = nullptr) {
+    const uint32_t r = Grva(v202Rva);
+    if (!r) return false;
+    const uint64_t at = g_img.base + r;
+    if (at < g_img.base || at + n > g_img.end || !Copy(out, at, n)) return false;
+    if (atOut) *atOut = at;
+    return true;
+}
+static uint64_t CoverRel32(uint64_t nextIp, const uint8_t* dispPtr) {
+    int32_t d = 0;
+    memcpy(&d, dispPtr, 4);
+    return nextIp + (int64_t)d;
+}
+static bool CoverAnchorsDlc2() {
+    // DLC2 / shifted-rel32 transition-cover anchor verification: checks every control/actor/life/player invariant
+    // and extracts runtime globals/field offsets into transition_native_read::g_layout.
+    transition_native_read::Layout lay{};
+    const uintptr_t cm = Site("g:CharMgr"), pt = Site("g:PlayerTab");
+    if (!cm || !pt || cm < g_img.base || pt < g_img.base) return false;
+    lay.charMgrGlobal = (uint64_t)(cm - g_img.base);
+    lay.playerTabGlobal = (uint64_t)(pt - g_img.base);
+    uint8_t b[256] = {};
+    uint64_t at = 0;
+    // a0: mov rcx, [rip + disp32] -> control manager global
+    if (!CoverRdAt(0x23AB184, b, 7, &at) || b[0] != 0x48 || b[1] != 0x8B || b[2] != 0x0D) return false;
+    const uint64_t ctrlPtr = CoverRel32(at + 7, b + 3);
+    if (ctrlPtr < g_img.base || ctrlPtr + 8 > g_img.end) return false;
+    lay.controlGlobal = ctrlPtr - g_img.base;
+    // a1..a6 (exact instruction bytes unchanged on DLC2)
+    static const uint8_t a1[] = {0xB2,0x48}, a2[] = {0xC6,0x40,0x01,0x01}, a3[] = {0xC6,0x40,0x01,0x00};
+    static const uint8_t a4[] = {0x38,0x50,0x08}, a5[] = {0x89,0x41,0x34};
+    static const uint8_t a6[] = {0x48,0x8B,0x81,0xB0,0x03,0x00,0x00,0x48,0x85,0xC0,0x74,0x14,0x48,0x8B,0x40,0x50};
+    if (!CoverRdAt(0x23AB18B, b, sizeof(a1)) || memcmp(b, a1, sizeof(a1)) ||
+        !CoverRdAt(0x9DC710, b, sizeof(a2)) || memcmp(b, a2, sizeof(a2)) ||
+        !CoverRdAt(0x563F1C, b, sizeof(a3)) || memcmp(b, a3, sizeof(a3)) ||
+        !CoverRdAt(0x19D37F0, b, sizeof(a4)) || memcmp(b, a4, sizeof(a4)) ||
+        !CoverRdAt(0x705B5D, b, sizeof(a5)) || memcmp(b, a5, sizeof(a5)) ||
+        !CoverRdAt(0x486BE0, b, sizeof(a6)) || memcmp(b, a6, sizeof(a6))) return false;
+    // a7: test rax,rax; jz +0xB; cmp dword ptr [rax + algoActiveOff], 1; sete al; ret
+    static const uint8_t a7p[] = {0x48,0x85,0xC0,0x74,0x0B,0x83,0xB8};
+    static const uint8_t a7s[] = {0x01,0x0F,0x94,0xC0,0xC3};
+    if (!CoverRdAt(0x486BF0, b, 16) || memcmp(b, a7p, sizeof(a7p)) || memcmp(b + 11, a7s, sizeof(a7s))) return false;
+    memcpy(&lay.algoActiveOff, b + 7, 4);
+    if (lay.algoActiveOff != 0x1574u && lay.algoActiveOff != 0x15A4u) return false;
+    // l0: exact player-dead check
+    static const uint8_t l0[] = {0x48,0x85,0xC0,0x74,0x15,0x48,0x8B,0x80,0xA0,0x03,0x00,0x00,0x48,0x85,0xC0,0x74,0x09,0x83,0x78,0x48,0x01,0x0F,0x94,0x44,0x24,0x20};
+    if (!CoverRdAt(0x23A9110, b, sizeof(l0)) || memcmp(b, l0, sizeof(l0))) return false;
+    // l1: call PlayerCharacterGet -> verify g:PlayerTab load and extract slot0 offset
+    if (!CoverRdAt(0x23A910B, b, 5, &at) || b[0] != 0xE8) return false;
+    const uint64_t getPlayerFn = CoverRel32(at + 5, b + 1);
+    uint8_t fp[36] = {};
+    if (getPlayerFn < g_img.base || getPlayerFn + sizeof(fp) > g_img.end || !Copy(fp, getPlayerFn, sizeof(fp))) return false;
+    if (fp[0] != 0x48 || fp[1] != 0x8B || fp[2] != 0x15 || CoverRel32(getPlayerFn + 7, fp + 3) != (uint64_t)pt ||
+        fp[7] != 0x33 || fp[8] != 0xC0 || fp[9] != 0x48 || fp[10] != 0x85 || fp[11] != 0xD2 ||
+        fp[12] != 0x74 || fp[14] != 0x83 || fp[15] != 0xF9 || fp[16] != 0x03 || fp[17] != 0x77 ||
+        fp[19] != 0x48 || fp[20] != 0x63 || fp[21] != 0xC1) return false;
+    if (fp[22] == 0x48 && fp[23] == 0x8D && fp[24] == 0x0C && fp[25] == 0x40 &&
+        fp[26] == 0x48 && fp[27] == 0x8B && fp[28] == 0x84 && fp[29] == 0xCA) {
+        memcpy(&lay.playerSlot0Off, fp + 30, 4);
+    } else if (fp[22] == 0x48 && fp[23] == 0x05 && fp[28] == 0x48 && fp[29] == 0x8D && fp[30] == 0x04 && fp[31] == 0x40) {
+        uint32_t idx = 0; memcpy(&idx, fp + 24, 4); lay.playerSlot0Off = idx * 0x18u;
+    } else return false;
+    if (lay.playerSlot0Off != 0xCDu * 0x18u && lay.playerSlot0Off != 0x1360u) return false;
+    // l2: native DEAD predicate (DLC2 outlines the vtable+0xC0 condition calls to a shared helper and the 0x930FE0 tail)
+    static const uint8_t l2_0[] = {0x40,0x53,0x48,0x83,0xEC,0x20,0x48,0x8B,0x81,0xA0,0x03,0x00,0x00,0x48,0x8B,0xD9,0x48,0x85,0xC0,0x74,0x5E,0x83,0x78,0x48,0x01,0x74,0x60,
+                                   0x48,0x8B,0x89,0xB0,0x03,0x00,0x00,0xBA,0x35,0x00,0x00,0x00,0xE8};
+    static const uint8_t l2_1[] = {0x84,0xC0,0x75,0x43,0x48,0x8B,0x8B,0xB0,0x03,0x00,0x00,0xBA,0xB0,0x00,0x00,0x00,0xE8};
+    static const uint8_t l2_2[] = {0x84,0xC0,0x75,0x1E,0x48,0x8B,0x8B,0xB0,0x03,0x00,0x00,0xBA,0x2C,0x00,0x00,0x00,0xE8};
+    static const uint8_t l2_3[] = {0x84,0xC0,0x75,0x21,0x83,0xBB};
+    static const uint8_t l2_4[] = {0x01,0x7D,0x18,0x8B,0x03,0x83,0xE0,0xF0,0x3D,0xE0,0x0F,0x93,0x00,0x0F,0x84};
+    static const uint8_t l2_5[] = {0x32,0xC0,0x48,0x83,0xC4,0x20,0x5B,0xC3,0xB0,0x01,0xEB,0xF6};
+    if (!CoverRdAt(0x4892A8, b, 127, &at) ||
+        memcmp(b, l2_0, sizeof(l2_0)) || memcmp(b + 44, l2_1, sizeof(l2_1)) ||
+        memcmp(b + 65, l2_2, sizeof(l2_2)) || memcmp(b + 86, l2_3, sizeof(l2_3)) ||
+        memcmp(b + 96, l2_4, sizeof(l2_4)) || memcmp(b + 115, l2_5, sizeof(l2_5))) return false;
+    memcpy(&lay.deadCountOff, b + 92, 4);
+    if (lay.deadCountOff != 0x8D4u && lay.deadCountOff != 0x8E8u) return false;
+    const uint64_t h0 = CoverRel32(at + 44, b + 40), h1 = CoverRel32(at + 65, b + 61), h2 = CoverRel32(at + 86, b + 82);
+    if (h0 != h1 || h0 != h2 || h0 < g_img.base || h0 + 27 > g_img.end) return false;
+    static const uint8_t hWant[] = {0x40,0x53,0x48,0x83,0xEC,0x20,0x48,0x8B,0x49,0x08,0x33,0xDB,0x48,0x85,0xC9,0x74,0x26,0x48,0x8B,0x01,0x4C,0x8B,0x80,0xC0,0x00,0x00,0x00};
+    uint8_t hb[27] = {}, tb[26] = {};
+    if (!Copy(hb, h0, sizeof(hb)) || memcmp(hb, hWant, sizeof(hWant))) return false;
+    const uint64_t tail = CoverRel32(at + 115, b + 111);
+    static const uint8_t t0[] = {0x48,0x8B,0x8B,0xB0,0x03,0x00,0x00,0x48,0x85,0xC9,0x0F,0x84};
+    static const uint8_t t1[] = {0x3D,0x52,0x4E,0x00,0x00};
+    if (tail < g_img.base || tail + sizeof(tb) > g_img.end || !Copy(tb, tail, sizeof(tb)) ||
+        memcmp(tb, t0, sizeof(t0)) || tb[16] != 0xE8 || memcmp(tb + 21, t1, sizeof(t1))) return false;
+    // l3, l8 (exact)
+    static const uint8_t l3[] = {0x4C,0x8B,0x81,0xE8,0x00,0x00,0x00};
+    static const uint8_t l8[] = {0x48,0x8B,0x41,0x08,0x48,0x85,0xC0,0x74,0x1C,0x48,0x8B,0x80,0xE8,0x00,0x00,0x00,0x48,0x85,0xC0,0x74,0x10,0x48,0x83,0x78,0x20,0x00,0x74,0x09,0x48,0x8B,0x40,0x20,0x0F,0xB7,0x40,0x0C,0xC3,0x33,0xC0,0xC3};
+    if (!CoverRdAt(0x2E9934, b, sizeof(l3)) || memcmp(b, l3, sizeof(l3)) ||
+        !CoverRdAt(0x47FBC8, b, sizeof(l8)) || memcmp(b, l8, sizeof(l8))) return false;
+    // l4..l7: condition handlers (verify exact shifts/fields and linked jump targets)
+    uint64_t l4At = 0, l5At = 0, l6At = 0, l7At = 0;
+    static const uint8_t l4s[] = {0xA8,0x00,0x00,0x00,0x48,0xC1,0xE8,0x2E,0xE9};
+    if (!CoverRdAt(0x2EA1A3, b, 16, &l4At) || b[0] != 0x48 || b[1] != 0x8B || (b[2] != 0x86 && b[2] != 0x87) || memcmp(b + 3, l4s, sizeof(l4s))) return false;
+    const uint64_t epilogue = CoverRel32(l4At + 16, b + 12);
+    static const uint8_t l7p[] = {0x48,0xC1,0xE8,0x08,0xE9};
+    if (!CoverRdAt(0x2E9C95, b, 9, &l7At) || memcmp(b, l7p, sizeof(l7p)) || CoverRel32(l7At + 9, b + 5) != epilogue) return false;
+    static const uint8_t l5p[] = {0x8B,0x43,0x18,0xE9};
+    if (!CoverRdAt(0x2EA447, b, 8, &l5At) || memcmp(b, l5p, sizeof(l5p)) || CoverRel32(l5At + 8, b + 4) != l7At) return false;
+    static const uint8_t l6a[] = {0x18,0x01,0x00,0x00,0x48,0x85,0xC0,0x0F,0x84};
+    static const uint8_t l6b[] = {0x48,0x8B,0x40,0x20,0x8B,0x40,0x18,0xE9};
+    if (!CoverRdAt(0x2EB1CB, b, 28, &l6At) || b[0] != 0x48 || b[1] != 0x8B || (b[2] != 0x86 && b[2] != 0x87) ||
+        memcmp(b + 3, l6a, sizeof(l6a)) || memcmp(b + 16, l6b, sizeof(l6b)) || CoverRel32(l6At + 28, b + 24) != l7At) return false;
+    // l9: case 0x2C (0x29 + 3 steps) jumps to l4At
+    if (!CoverRdAt(0x2EA0FA, b, 37, &at) ||
+        b[0] != 0x41 || b[1] != 0x83 || b[2] != 0xE9 || b[3] != 0x29 || b[4] != 0x0F || b[5] != 0x84 ||
+        b[10] != 0x44 || b[11] != 0x2B || b[12] != 0xCE || b[13] != 0x0F || b[14] != 0x84 ||
+        b[19] != 0x44 || b[20] != 0x2B || b[21] != 0xCE || b[22] != 0x0F || b[23] != 0x84 ||
+        b[28] != 0x44 || b[29] != 0x2B || b[30] != 0xCE || b[31] != 0x0F || b[32] != 0x84 ||
+        CoverRel32(at + 37, b + 33) != l4At) return false;
+    // l10: case 0x35 (0x33 + 2 steps) jumps to l5At
+    if (!CoverRdAt(0x2EA351, b, 28, &at) ||
+        b[0] != 0x41 || b[1] != 0x83 || b[2] != 0xE9 || b[3] != 0x33 || b[4] != 0x0F || b[5] != 0x84 ||
+        b[10] != 0x44 || b[11] != 0x2B || b[12] != 0xCE || b[13] != 0x0F || b[14] != 0x84 ||
+        b[19] != 0x44 || b[20] != 0x2B || b[21] != 0xCE || b[22] != 0x0F || b[23] != 0x84 ||
+        CoverRel32(at + 28, b + 24) != l5At) return false;
+    // l11: case 0xB0 jumps to l6At
+    static const uint8_t l11p[] = {0xB8,0xB0,0x00,0x00,0x00,0x44,0x3B,0xC8,0x0F,0x8F};
+    if (!CoverRdAt(0x2EB152, b, 20, &at) || memcmp(b, l11p, sizeof(l11p)) ||
+        b[14] != 0x0F || b[15] != 0x84 || CoverRel32(at + 20, b + 16) != l6At) return false;
+    transition_native_read::g_layout = lay;
+    Log("Rematch: CoverAnchors matched DLC2 layout (ctrl=+0x%llX algo=+0x%X dead=+0x%X pslot=+0x%X)",
+        (unsigned long long)lay.controlGlobal, lay.algoActiveOff, lay.deadCountOff, lay.playerSlot0Off);
+    return true;
+}
 bool CoverAnchors() {
     struct Anchor{uint32_t rva;const char* bytes;size_t n;};
     const Anchor anchors[]={
@@ -3247,11 +3444,13 @@ bool CoverAnchors() {
         {0x2EA351,"\x41\x83\xE9\x32\x0F\x84\x10\x01\x00\x00\x45\x2B\xCE\x0F\x84\xFB\x00\x00\x00\x45\x2B\xCE\x0F\x84\xE2\x00\x00\x00\x45\x2B\xCE\x0F\x84\xD1\x00\x00\x00",37},
         {0x2EB152,"\x41\x81\xE9\xAC\x00\x00\x00\x0F\x84\xEB\x00\x00\x00\x45\x2B\xCE\x0F\x84\xCF\x00\x00\x00\x45\x2B\xCE\x0F\x84\x99\x00\x00\x00\x45\x2B\xCE\x74\x71\x45\x2B\xCE\x74\x50",41}};
     if(!g_img.base)return false;
-    for(const auto& a:lifeAnchors){char bytes[256];const uint64_t at=g_img.base+Grva(a.rva);
-        if(at<g_img.base||at+a.n>g_img.end||!Copy(bytes,at,a.n)||memcmp(bytes,a.bytes,a.n))return false;}
-    for(const auto& a:anchors){char bytes[16];const uint64_t at=g_img.base+Grva(a.rva);
-        if(at<g_img.base||at+a.n>g_img.end||!Copy(bytes,at,a.n)||memcmp(bytes,a.bytes,a.n))return false;}
-    return true;
+    bool exact=true;
+    for(const auto& a:lifeAnchors){char bytes[256];const uint32_t r=Grva(a.rva);const uint64_t at=g_img.base+r;
+        if(!r||at<g_img.base||at+a.n>g_img.end||!Copy(bytes,at,a.n)||memcmp(bytes,a.bytes,a.n)){exact=false;break;}}
+    if(exact)for(const auto& a:anchors){char bytes[16];const uint32_t r=Grva(a.rva);const uint64_t at=g_img.base+r;
+        if(!r||at<g_img.base||at+a.n>g_img.end||!Copy(bytes,at,a.n)||memcmp(bytes,a.bytes,a.n)){exact=false;break;}}
+    if(exact){transition_native_read::g_layout={};return true;}
+    return CoverAnchorsDlc2();
 }
 struct CoverLock {
     bool held=TryAcquireSRWLockExclusive(&g_coverLock)!=FALSE;
@@ -3395,7 +3594,7 @@ void TfTick(const Snap& s, ULONGLONG t) {
         uint64_t gm = 0;
         if (Rd(G_GM, gm) && gm) {
             __try {
-                *(volatile uint8_t*)(gm + 0x588 + 2) = 0;
+                *(volatile uint8_t*)(gm + GameStateOff() + 2) = 0;
             } __except (EXCEPTION_EXECUTE_HANDLER) {
             }
             if (g_tf.covers++ < 3)
@@ -5311,33 +5510,64 @@ bool Prepare() {
     }
     if (g_exitOk) F_REQRETURN = Site("fn:MissionRequestReturn");
     {
-        auto installWrite = [&](uint32_t rva, uint32_t callee, void* fn, void** orig, const char* name) {
-            uint8_t* p = (uint8_t*)(g_img.base + rva);
-            uint8_t b[5] = {};
-            if (!Copy(b, (uint64_t)p, 5) || b[0] != 0xE8) {
-                Log("Rematch: resume hold did not install %s (call site +%X is not a call)", name, rva);
-                char f[96]; snprintf(f, sizeof f, "Rematch resume hold %s (call guard)", name); PSkip_Off("BossRematch", f, nullptr);  // #163749
-                return;
+        auto findUniqueCallTo = [&](uintptr_t target, int& count) -> uint8_t* {
+            count = 0;
+            if (!g_img.base || !target) return nullptr;
+            const auto* dos = (const IMAGE_DOS_HEADER*)g_img.base;
+            const auto* nt = (const IMAGE_NT_HEADERS64*)(g_img.base + dos->e_lfanew);
+            const auto* sh = IMAGE_FIRST_SECTION(nt);
+            uint8_t* found = nullptr;
+            __try {
+                for (int i = 0; i < nt->FileHeader.NumberOfSections; ++i) {
+                    if (!(sh[i].Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
+                    const uint8_t* lo = (const uint8_t*)(g_img.base + sh[i].VirtualAddress);
+                    const uint8_t* hi = lo + sh[i].Misc.VirtualSize;
+                    for (const uint8_t* cur = lo; cur + 5 <= hi;) {
+                        const auto* f = (const uint8_t*)memchr(cur, 0xE8, (size_t)(hi - cur) - 4);
+                        if (!f) break;
+                        int32_t rel = 0;
+                        memcpy(&rel, f + 1, 4);
+                        if ((uintptr_t)(f + 5 + rel) == target) {
+                            if (++count == 1) found = const_cast<uint8_t*>(f);
+                            if (count >= 2) return nullptr;
+                        }
+                        cur = f + 1;
+                    }
+                }
+            } __except (EXCEPTION_EXECUTE_HANDLER) {
+                count = -1;
+                return nullptr;
             }
-            int32_t rel = 0;
-            memcpy(&rel, b + 1, 4);
-            const uintptr_t dest = (uintptr_t)(p + 5 + rel);
-            if (dest != g_img.base + callee) {
-                Log("Rematch: resume hold did not install %s (call +%X target is +%llX)", name, rva,
-                    (unsigned long long)(dest - g_img.base));
-                char f[96]; snprintf(f, sizeof f, "Rematch resume hold %s (call guard)", name); PSkip_Off("BossRematch", f, nullptr);  // #163749
-                return;
-            }
+            return count == 1 ? found : nullptr;
+        };
+        auto installSiteCall = [&](const char* siteName, void* fn, void** orig, const char* name) {
             const char* why = nullptr;
-            if (!InstallCallRetargetAt(p, name, fn, orig, &why))
+            if (!InstallCallRetarget(siteName, fn, orig, &why)) {
                 Log("Rematch: resume hold did not install %s (%s)", name, why ? why : "?");
+                char f[96]; snprintf(f, sizeof f, "Rematch resume hold %s (call guard)", name); PSkip_Off("BossRematch", f, nullptr);  // #163749
+            }
         };
         void* saveOrig = nullptr;
         void* backupOrig = nullptr;
-        installWrite(0x5B6F37, 0x5B7BB4, (void*)&ResumeSaveWrite, &saveOrig, "SaveFileWriteAtomic");
-        installWrite(0x1FDF2D0, 0x1FD9A48, (void*)&ResumeBackupWrite, &backupOrig, "BackupBinWrite");
         void* backupOrig2 = nullptr;
-        installWrite(0x1FDF62A, 0x1FD9A48, (void*)&ResumeBackupWrite, &backupOrig2, "BackupBinWrite2");
+        if (const uintptr_t fnSave = Site("fn:SaveFileWriteAtomic")) {
+            int nCalls = 0;
+            uint8_t* callAt = findUniqueCallTo(fnSave, nCalls);
+            const char* why = nullptr;
+            if (callAt && InstallCallRetargetAt(callAt, "SaveFileWriteAtomic", (void*)&ResumeSaveWrite, &saveOrig, &why)) {
+                Log("Rematch: resume hold installed SaveFileWriteAtomic (call +%llX -> +%llX)",
+                    (unsigned long long)((uintptr_t)callAt - g_img.base), (unsigned long long)(fnSave - g_img.base));
+            } else {
+                Log("Rematch: resume hold did not install SaveFileWriteAtomic (callee +%llX, %d call site(s)%s%s)",
+                    (unsigned long long)(fnSave - g_img.base), nCalls, why ? ": " : "", why ? why : "");
+                PSkip_Off("BossRematch", "Rematch resume hold SaveFileWriteAtomic (call guard)", nullptr);  // #163749
+            }
+        } else {
+            Log("Rematch: resume hold did not install SaveFileWriteAtomic (fn:SaveFileWriteAtomic pattern not found)");
+            PSkip_Off("BossRematch", "Rematch resume hold SaveFileWriteAtomic (call guard)", nullptr);  // #163749
+        }
+        installSiteCall("call:BackupBinWrite", (void*)&ResumeBackupWrite, &backupOrig, "BackupBinWrite");
+        installSiteCall("call:BackupBinWrite2", (void*)&ResumeBackupWrite, &backupOrig2, "BackupBinWrite2");
         g_saveWrite = (SaveWriteFn)saveOrig;
         g_backupWrite = (BackupWriteFn)(backupOrig ? backupOrig : backupOrig2);
         uint8_t head[4] = {};
@@ -5349,6 +5579,7 @@ bool Prepare() {
         if (!g_saveWrite || !g_backupWrite) Log("Rematch: resume hold is incomplete (a save writer was not hooked)");
         else Log("Rematch: resume hold on. A trip save waits until the resume mission is home");
     }
+    G_WAVEMGR = Site("g:WaveMgr");
     if (g_emakiOk) {
         F_EMAKIREQ = Site("fn:EmakiMissionRequest");
         G_INV = Site("g:Inventory");
@@ -6998,7 +7229,7 @@ void Command(const char* line, char* reply, size_t n) {
         else if (na >= 2 && !strcmp(a, "keybyte")) {  // #77334 DEV: write the record's real key to charMgr +0x2BEF, redirect stays on
             uint64_t kbA = 0, kbC = 0;
             uint8_t kbOld = 0, kbNew = (uint8_t)v1;
-            const bool kbOk = Rd(G_CH, kbA) && kbA && Rd(kbA, kbC) && kbC && Rd(kbC + 0x2BEF, kbOld) && WrBytes(kbC + 0x2BEF, &kbNew, 1);
+            const bool kbOk = Rd(G_CH, kbA) && kbA && Rd(kbA, kbC) && kbC && Rd(kbC + ChEmakiOff(0x2BEF), kbOld) && WrBytes(kbC + ChEmakiOff(0x2BEF), &kbNew, 1);
             Log("Rematch: scrollctl keybyte %02X -> %02X: %s", kbOld, kbNew, kbOk ? "written" : "FAILED");
         }
         else if (na >= 1 && (!strcmp(a, "level") || !strcmp(a, "b0f") || !strcmp(a, "redirect"))) {

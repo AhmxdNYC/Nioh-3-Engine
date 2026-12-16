@@ -91,8 +91,8 @@ constexpr uint32_t kRvaFrameMgrPtr = 0x4759910;  // G = [base+4759910]
 // skipped while G+646h is 0). It is not tied to Present: when the render side presents fewer frames than the game
 // updates (seen on the Ally: 54.6 ticks/s vs 35.8 presents/s with FG off), ticks > frames. So the counter shows the
 // presented (rendered) rate as FPS and the tick rate only as a secondary "game Hz" when they differ.
-constexpr uint32_t kOffFrameCounter = 0x610;
-constexpr uint32_t kOffFpsForDt = 0x614;         // G+614: fps used for dt this frame
+constexpr uint32_t kOffFrameCounter = 0x618;
+constexpr uint32_t kOffFpsForDt = 0x61C;         // G+61C: fps used for dt this frame (DLC2 +8)
 constexpr uint32_t kRvaRenFps = 0x45BAF54;       // REN_FPS index -> {30,60,120}
 constexpr uint32_t kRvaDynamicFps = 0x45BAF58;   // DYNAMIC_FPS 0 = OFF, 1 = ON
 constexpr uint32_t kRvaFrameGen = 0x45BB008;     // FRAME_GENERATION 0 OFF, 1 DLSS, 2 FSR, 3 XeSS

@@ -13,7 +13,7 @@
 namespace loadonly {
 namespace {
 
-constexpr uint32_t kGameMainPtr = 0x4759910, kGm58A = 0x58A;
+constexpr uint32_t kGameMainPtr = 0x4759910, kGm58A = 0x592;
 constexpr uint32_t kRwbSite = 0x1A3146A;  // ResStateWaitSwap cold spin: mov edx,[rbp+3A8h] (the RWb site, patches.json RWb)
 constexpr uint32_t kRwbBack = 0x1A31470;  // mov rcx,rbp; call JobWakeOneInPool 48B9C; inc ebx; test bl,bl; jne 1A31486; ...
 constexpr uint32_t kRwbSkip = 0x1A31486;  // after `xor ecx,ecx; call [Sleep]`

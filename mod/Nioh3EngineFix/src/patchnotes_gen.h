@@ -3,7 +3,7 @@
 #pragma once
 #include "patchnotes.h"
 namespace patchnotes {
-inline const char* const kB50[] = {"Fixed: crash (Nioh3.exe+0xBBCA7D) when turning FSR Frame Generation OFF while Frame warp is enabled; Frame warp now checks FRAME_GENERATION and frameGenerationEnabled, cleanly uninstalls both presentCallback and userContext when paused or disabled, and safely drains and releases its DX12 copy ring and warp pipeline during teardown"};
+inline const char* const kB50[] = {"IMPORTANT: Updated for Nioh 3 DLC2 (Shimabara, v3.00.01) — run the Updater or re-download the mod! Full DLC2 support across EngineFix (428/428 RVAs, 64/64 patch groups, MPC27 + GHDM shaders), BossRematch (141 rows, Shimabara DLC bosses, 12 DLC2 Soul Cores, HasDLC2 bit-9 gate), Training (279/279 RVAs, 300 arenas, 27 BGM), and CamKiProbe (7/7 hooks)", "4-core CPU optimizations (GH #258): FewCoresOnly now counts physical cores so 4C/8T CPUs get AX/PD/LW=2; RD, PoolConsolidate and PrioFix auto-enable on <= 4 physical cores (-1 = auto); 4-core TG_RatioPct clamped to 105; FileLoadPrio skips redundant thread walks under Wine/Proton", "Frame Warp stays OFF by default (note: toggling FSR Frame Gen OFF mid-session with Frame Warp ON is still under investigation)"};
 inline const Report kR50[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB49[] = {"Fixed (report #257 / #300): crash at Nioh3.exe+0x2ee8479 when turning FSR or DLSS Frame Generation on while overlays (Medal / Discord) delay swapchain rebuild; DeviceResetGuard now passes the real renderer pointer (instead of engine) when retrying DisplaySettingsWatcher so the real DX12 device recovers cleanly"};
 inline const Report kR49[] = {{"#257", 1, "Crash: Nioh3.exe+0x2ee8479 0xC0000005 EngineFix 1.9.21", "Fixed (report #257): DeviceResetGuard retry now passes the real renderer pointer so Frame Generation toggles recover without crashing"}};
@@ -104,7 +104,7 @@ inline const Report kR13[] = {{nullptr, 0, nullptr, nullptr}};
 inline const char* const kB14[] = {"Style rank colors now follow Nioh's gear rarities, from Common white (C) to Ethereal red (SSS)", "Classic rank colors: a new Style meter row brings back the old colors"};
 inline const Report kR14[] = {{nullptr, 0, nullptr, nullptr}};
 inline const Release kReleases[] = {
-    {"v1.9.23", "2026-12-16", "Fixed crash (Nioh3.exe+0xBBCA7D) when turning FSR Frame Generation OFF while Frame warp is enabled: clean presentCallback/userContext uninstall and safe DX12 copy-ring / warp-pipeline teardown", kB50, 1, kR50, 0},
+    {"v1.9.23", "2026-12-16", "DLC2 (Shimabara / v3.00.01) full update across all 4 mods (EngineFix, BossRematch, Training, CamKiProbe + Shimabara bosses, DLC2 Soul Cores & HasDLC2 gate) plus GH #258 4-core physical-core optimizations", kB50, 3, kR50, 0},
     {"v1.9.22", "2026-12-16", "Fixed crash at Nioh3.exe+0x2ee8479 when turning FSR or DLSS Frame Generation on (report #257 / #300): DeviceResetGuard retry now passes the real renderer pointer so swapchain recovery completes cleanly", kB49, 1, kR49, 1},
     {"v1.9.21", "2026-12-16", "Fixed crash at Nioh3.exe+0x2f13ea5 when turning Frame Generation on (report #256) and eliminated Frame warp screen shake / walking zoom (report #255)", kB48, 3, kR48, 2},
     {"v1.9.20", "2026-12-16", "Native DX12 Frame Warp (OFF by default, live toggle in Settings > Game, automatic FSR Frame Generation support with unwarped HUD/OSD) and VFX / special-effects performance telemetry in logs, HITCH lines, and reports", kB47, 3, kR47, 0},
@@ -119,7 +119,6 @@ inline const Release kReleases[] = {
     {"v1.9.11", "2026-12-13", "Reports now include the game's own RAM and disk use; less CPU from the load-priority helper; clearer Freeze game help (report #243); enemy AI log records the attack timer (report #244)", kB38, 4, kR38, 2},
     {"v1.9.10", "2026-12-13", "Better crash and freeze logs: Fatal error crashes say where they happened (report #234), GPU crash details, a freeze log; report AI/fps windows skip menu time (report #238)", kB37, 4, kR37, 2},
     {"v1.9.9", "2026-12-13", "Report box: reports now carry the enemy AI lines from before the mod menu opened, also with Frame Generation (report #228)", kB36, 3, kR36, 1},
-    {"v1.9.8", "2026-12-13", "Fixed: lower lowest fps on bigger CPUs since 1.9.2 (report #225); Loader wait LW 2 is back to 4-thread CPUs only", kB35, 1, kR35, 1},
 };
 constexpr int kReleaseN = 15;
 }  // namespace patchnotes

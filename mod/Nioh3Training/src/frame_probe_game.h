@@ -35,7 +35,8 @@ static __attribute__((noinline)) double FpGameStep(double wallDt) {
     uint64_t g = 0; double d = -1.0;
     if (GrRd64(Grva(0x4759910), &g) && g) {
         __try {
-            const uint32_t n = *(volatile uint32_t*)(g + 0x610); const int fps = *(volatile int32_t*)(g + 0x614); const float ts = *(volatile float*)(g + 0x624);
+            const uint32_t gd = TrIsDlc2() ? 8u : 0u;
+        const uint32_t n = *(volatile uint32_t*)(g + 0x610 + gd); const int fps = *(volatile int32_t*)(g + 0x614 + gd); const float ts = *(volatile float*)(g + 0x624 + gd);
             uint32_t k = g_fp_g610ok ? n - g_fp_g610 : 1; g_fp_g610 = n; g_fp_g610ok = 1;
             if (k > 8) k = 8;  // load / long stall: at most 8 steps
             if (fps > 0 && fps <= 1000 && ts >= 0.0f && ts < 16.0f) { d = (double)k * 1000.0 * (double)ts / (double)fps; g_fp_gticks += (LONG)k; g_fp_gfps = fps; g_fp_gts = ts; }

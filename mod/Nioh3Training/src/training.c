@@ -115,10 +115,13 @@ static __attribute__((noinline)) int Rd64(uintptr_t a, uint64_t* out) { __try { 
 // header, whose first 8 bytes (0x0000000300905A4D) would otherwise pass every "pointer != 0" check and be dereferenced / written through.
 static int GrRd64(uint32_t rva, uint64_t* out) { *out = 0; return rva && Rd64(B + rva, out); }
 
+static inline int TrIsDlc2(void) { return B && n3kb_classify((uintptr_t)B) != N3KB_UNKNOWN; }
+
 static uint64_t PlayerChar(void) {
     uint64_t pt = 0, pl = 0;
     if (!GrRd64(Grva(0x4745348), &pt) || !pt) return 0;   // g:PlayerTab
-    if (!Rd64(pt + 0xCD * 0x18, &pl)) return 0;
+    const uint32_t off = TrIsDlc2() ? 0x1360u : (0xCDu * 0x18u);
+    if (!Rd64(pt + off, &pl)) return 0;
     return pl;
 }
 static __attribute__((noinline)) int PlayerPos(float o[4]) {
@@ -528,25 +531,42 @@ static __attribute__((noinline)) uint8_t h_cond(uint64_t comp, uint32_t cond) {
 }
 static int HookDeathBlowCond(void) {
     uint8_t* site = (uint8_t*)(B + Grva(0x787004));
-    static const uint8_t pre[8] = {0xBA, 0x27, 0x00, 0x00, 0x00, 0x48, 0x8B, 0xCF}, post[4] = {0x84, 0xC0, 0x74, 0x4B};
-    if (!Grva(0x787004) || !Grva(0x787219) || memcmp(site - 8, pre, 8) || site[0] != 0xE8 || memcmp(site + 5, post, 4) || memcmp((void*)(B + Grva(0x787219)), "\x84\xDB\x75\x08", 4)) { Log("DEATHBLOW hook 787004: bytes mismatch, DeathBlowRequired=0 falls back to the native kill only"); PSkip_Off("Training", "DEATHBLOW hook 787004", "DeathBlowRequired");  /* #163749 */ return 0; }
+    static const uint8_t pre[8] = {0xBA, 0x27, 0x00, 0x00, 0x00, 0x48, 0x8B, 0xCF};
+    if (!Grva(0x787004) || !Grva(0x787219) || memcmp(site - 8, pre, 8) || site[0] != 0xE8 ||
+        site[5] != 0x84 || site[6] != 0xC0 || site[7] != 0x74 || (site[8] != 0x4B && site[8] != 0x52) ||
+        memcmp(site + 9 + site[8], "\x44\x8A\xC3", 3) || memcmp((void*)(B + Grva(0x787219)), "\x84\xDB\x75\x08", 4)) { Log("DEATHBLOW hook 787004: bytes mismatch, DeathBlowRequired=0 falls back to the native kill only"); PSkip_Off("Training", "DEATHBLOW hook 787004", "DeathBlowRequired");  /* #163749 */ return 0; }
     uintptr_t prev = (uintptr_t)(site + 5) + *(int32_t*)(site + 1);
     uint8_t* stub = 0;
     for (uintptr_t a = ((uintptr_t)site - 0x70000000) & ~0xFFFFull; a < (uintptr_t)site + 0x70000000 && !stub; a += 0x10000)
         stub = (uint8_t*)VirtualAlloc((void*)a, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
     if (!stub) { Log("DEATHBLOW hook: no near stub"); return 0; }
     // sub rsp,28h; mov rax,h_cond; call rax; add rsp,28h;
-    // #9133: cmp al,3; jne L; add rsp,8 (drop the return to 787009); mov r12b,1; mov r14d,308h (register state of the native revive path at 78714B); mov rax,78714B; jmp rax
+    // #9133: cmp al,3; jne L; add rsp,8 (drop the return to 787009);
+    //   v2.02: mov r12b,1; mov r14d,308h (register state of the native revive path at 78714B); mov rax,78714B; jmp rax
+    //   DLC2:  mov r15b,1; mov r9d,1     (register state of the native revive path at 78714B; r14d is zero-reg, r12b is input flag); mov rax,78714B; jmp rax
     // L: cmp al,2; jne ret; xor bl,bl; xor eax,eax; ret
     static const uint8_t code[] = {0x48, 0x83, 0xEC, 0x28, 0x48, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xD0, 0x48, 0x83, 0xC4, 0x28,
                                    0x3C, 0x03, 0x75, 0x19, 0x48, 0x83, 0xC4, 0x08, 0x41, 0xB4, 0x01, 0x41, 0xBE, 0x08, 0x03, 0x00, 0x00, 0x48, 0xB8, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xE0,
                                    0x3C, 0x02, 0x75, 0x04, 0x30, 0xDB, 0x31, 0xC0, 0xC3};
     memcpy(stub, code, sizeof code); *(uint64_t*)(stub + 6) = (uint64_t)h_cond; *(uint64_t*)(stub + 39) = B + Grva(0x78714B);
-    // 78700D..78714B as expected (revive: mov rax,[rdi]; mov edx,1 ... / 7870E4 mov r14d,308h / 78714B call 2086D4): else al == 3 is never returned
-    {   const uint8_t* t = (const uint8_t*)(B + Grva(0x78714B));
-        g_db_stub3 = !memcmp((void*)(B + Grva(0x78700D)), "\x48\x8B\x07\xBA\x01\x00\x00\x00", 8) && !memcmp((void*)(B + Grva(0x7870E4)), "\x41\xBE\x08\x03\x00\x00", 6) &&
-                     t[0] == 0xE8 && (uintptr_t)(t + 5) + *(int32_t*)(t + 1) == B + Grva(0x2086D4);
-        Log("DEATHBLOW hook 787004: HP-floor stagger path (KiBreakHp0Stagger) %s", g_db_stub3 ? "available" : "OFF (bytes differ)"); if (!g_db_stub3) PSkip_Off("Training", "DEATHBLOW HP-floor stagger path 787004", "KiBreakHp0Stagger");  /* #163749 */ }
+    // 78700D..78714B as expected (v2.02: mov rax,[rdi]; mov edx,1 ... / 7870E4 mov r14d,308h / 78714B call 2086D4;
+    // DLC2: mov rax,[rdi]; mov r13d,1 ... mov r15b,r13b / 7870E4 movabs rcx,8000000000000h; mov edx,308h / 78714B-6 mov r9d,1; call 2086D4): else al == 3 is never returned
+    {   int s3_v202 = 0, s3_dlc2 = 0;
+        if (Grva(0x78700D) && Grva(0x7870E4) && Grva(0x78714B) && Grva(0x2086D4) && Grva(0x66C188)) {
+            const uint8_t* r0d = (const uint8_t*)(B + Grva(0x78700D));
+            const uint8_t* t = (const uint8_t*)(B + Grva(0x78714B));
+            int call_ok = t[0] == 0xE8 && (uintptr_t)(t + 5) + *(int32_t*)(t + 1) == B + Grva(0x2086D4);
+            s3_v202 = call_ok && !memcmp(r0d, "\x48\x8B\x07\xBA\x01\x00\x00\x00", 8) && !memcmp((void*)(B + Grva(0x7870E4)), "\x41\xBE\x08\x03\x00\x00", 6);
+            s3_dlc2 = call_ok && !memcmp(r0d, "\x48\x8B\x07\x41\xBD\x01\x00\x00\x00", 9) && !memcmp(r0d + 0x1F, "\x45\x8A\xFD", 3) &&
+                      !memcmp((void*)(B + Grva(0x7870E4)), "\x48\xB9\x00\x00\x00\x00\x00\x00\x08\x00\xBA\x08\x03\x00\x00", 15) &&
+                      !memcmp(t - 6, "\x41\xB9\x01\x00\x00\x00", 6);
+            if (s3_dlc2) {
+                static const uint8_t dlc2_regs[9] = {0x41, 0xB7, 0x01, 0x41, 0xB9, 0x01, 0x00, 0x00, 0x00};  // mov r15b,1; mov r9d,1
+                memcpy(stub + 28, dlc2_regs, 9);
+            }
+        }
+        g_db_stub3 = s3_v202 || s3_dlc2;
+        Log("DEATHBLOW hook 787004: HP-floor stagger path (KiBreakHp0Stagger) %s", g_db_stub3 ? (s3_dlc2 ? "available (DLC2)" : "available") : "OFF (bytes differ)"); if (!g_db_stub3) PSkip_Off("Training", "DEATHBLOW HP-floor stagger path 787004", "KiBreakHp0Stagger");  /* #163749 */ }
     FlushInstructionCache(GetCurrentProcess(), stub, sizeof code);
     o_cond = (CondFn)prev;
     int32_t rel = (int32_t)((intptr_t)stub - (intptr_t)(site + 5));
@@ -1628,7 +1648,7 @@ static const char* SummonTok(uint32_t mission) {
     return 0;
 }
 static int CurWorld(void) { uint64_t s = StageMgr(); return s ? *(uint8_t*)(s + 0x500) : -1; }
-static const uint8_t* GameState(void) { uint64_t gm = 0; GrRd64(Grva(0x4759910), &gm); return gm ? (const uint8_t*)(gm + 0x588) : 0; }  // [2] loading, [3]/[4] paused
+static const uint8_t* GameState(void) { uint64_t gm = 0; GrRd64(Grva(0x4759910), &gm); return gm ? (const uint8_t*)(gm + (TrIsDlc2() ? 0x590u : 0x588u)) : 0; }  // [2] loading, [3]/[4] paused
 
 // ---- bridge 4942: no-load training session. 'train <R-id|charId> [dist]' summons the boss next to the player in whatever map is loaded (any world: only the
 // boss's character resources are loaded, no mission/stage load), keeps the player alive (native Character::SetNoDeath replica on the player's wrapper), and resets the round
@@ -1950,7 +1970,9 @@ static int TrMissionEra(uint32_t id) {
     }
     return -1;
 }
-static int TrOwnsDlc1(void) {
+// System::HasDLC1 (bit 8, Keian / era 8) and System::HasDLC2 (bit 9, Shimabara / era 9) share one bitset reader (0x605300 on v2.02, 0x58129C on DLC2).
+static int TrOwnsDlcBit(int bit) {
+    if (bit < 0 || bit >= 64) return -1;
     static uint64_t bitset = 0, trialFlag = 0;
     static int ready = 0;
     static ULONGLONG retryAt = 0;
@@ -1994,19 +2016,24 @@ static int TrOwnsDlc1(void) {
     uint64_t obj = 0, q = 0;
     if (!Rd64((uintptr_t)bitset, &obj) || !obj) return 0;
     if (!Rd64((uintptr_t)(obj + 8), &q)) return -1;
-    return (int)((q >> 8) & 1);
+    return (int)((q >> (unsigned)bit) & 1);
 }
 __declspec(dllexport) int Nioh3Training_ChrMissions(uint32_t chr, uint32_t* ids, int cap);
+static int TrDlcBlockEra(int era) {
+    if (era == 8) return TrOwnsDlcBit(8) == 0;
+    if (era == 9) return TrOwnsDlcBit(9) == 0;
+    return 0;
+}
 static int TrDlcBlockMission(uint32_t mission) {
-    return TrMissionEra(mission) == 8 && TrOwnsDlc1() == 0;
+    return TrDlcBlockEra(TrMissionEra(mission));
 }
 static int TrDlcBlockChr(uint32_t chr) {
     if (!chr) return 0;
     uint32_t mids[32];
     const int n = Nioh3Training_ChrMissions(chr, mids, 32);
     if (n <= 0 || n > 32) return 0;
-    for (int i = 0; i < n; ++i) if (TrMissionEra(mids[i]) != 8) return 0;
-    return TrOwnsDlc1() == 0;
+    for (int i = 0; i < n; ++i) if (!TrDlcBlockMission(mids[i])) return 0;
+    return 1;
 }
 static int TrainStart(const char* tok, float d) {
     if (TrDlcBlockChr(TokChr(tok, 0))) { g_practice_next = 0; Log("TRAIN %s: refused (Buy DLC support Team Ninja!)", tok); return 0; }
@@ -2186,7 +2213,7 @@ static void TrainTick(void) {
 #define FIGHT_RVAS(X) X(0xD3B9C) X(0x133440) X(0x134314) X(0x135B78) X(0x20A914) X(0x20CF24) X(0x2BC5DC) X(0x2BF7E8) X(0x300F44) \
     X(0x3A083C) X(0x3B28FC) X(0x3F9E58) X(0x59FFDC) X(0x5D1D8C) X(0x668D74) X(0x66982C) X(0x66BBF4) X(0x9DECF8) X(0xA429B4) X(0x1BF7D68) \
     X(0x1C0CEEC) X(0x1C0CFB4) X(0x1C0D068) X(0x1C0E83C) X(0x1C1AE20) X(0x1C208BC) X(0x1C27010) X(0x1C2A3CC) X(0x1CEC2E0) X(0x1D115D4) \
-    X(0x22399B8) X(0x2386460) X(0x45B9E40) X(0x45B9E58) X(0x45B9E60) X(0x45BC428) X(0x45BC42C) X(0x45C84A8) X(0x4745348) X(0x47514D0) \
+    X(0x22399B8) X(0x2386460) X(0x45B9E30) X(0x45B9E40) X(0x45B9E58) X(0x45B9E60) X(0x45BC428) X(0x45BC42C) X(0x45C84A8) X(0x4745348) X(0x47514D0) \
     X(0x4759910)
 static int FightResolved(void) {
     static volatile LONG st;  // 0 = not checked yet, 1 = every address found, 2 = some missing (checked once: Grva results never change)
@@ -4079,9 +4106,9 @@ static void FightNowMenuLine(void) {
 }
 
 N3T_API int Nioh3Training_FightNow(uint32_t mission) {
-    if (TrDlcBlockMission(mission)) { g_arena_only_next = 0; g_practice_next = 0; Log("FIGHTNOW mission 0x%X: refused (Buy DLC support Team Ninja!)", mission); return 0; }
     FightNowMenuLine();
     if (!FightResolved()) return 0;  // #194914
+    if (TrDlcBlockMission(mission)) { g_arena_only_next = 0; g_practice_next = 0; Log("FIGHTNOW mission 0x%X: refused (Buy DLC support Team Ninja!)", mission); return 0; }
     g_pick = 0;
     // #107514: an arena-only pick never takes the in-place swap (it spawns the boss); Boss Rematch then does the native load and its own warp
     if (g_arena_only_next && !NativeFirst(FindRow(mission))) { g_arena_only_next = 0; Log("FIGHTNOW mission 0x%X: Train in this arena: no native row here, in-place swap refused", mission); return 0; }
@@ -4108,11 +4135,12 @@ N3T_API void Nioh3Training_SetArenaOnlyNext(int on) { g_arena_only_next = on != 
 // cross-world switch or summon); 0 = no row / not handled: the caller must NOT issue a native mission request for it (a field row's mission id is
 // an open-field region), summon it here instead (Nioh3Training_SummonSlotChr).
 N3T_API int Nioh3Training_FightNowChr(uint32_t chr) {
-    if (TrDlcBlockChr(chr)) { Log("FIGHTNOW chr %u: refused (Buy DLC support Team Ninja!)", chr); return 0; }
     FightNowMenuLine();
     if (!FightResolved()) return 0;  // #194914
+    if (TrDlcBlockChr(chr)) { Log("FIGHTNOW chr %u: refused (Buy DLC support Team Ninja!)", chr); return 0; }
     ArenaRow* r = FindRowChr(chr);
     if (!r) { Log("FIGHTNOW chr %u: no arena row", chr); return 0; }
+    if (TrDlcBlockMission(r->mission)) { Log("FIGHTNOW chr %u mission 0x%X: refused (Buy DLC support Team Ninja!)", chr, r->mission); return 0; }
     g_pick = r; Log("FIGHTNOW chr %u -> %s (%s) kind %s, mission 0x%X world 0x%02X", chr, r->id, r->name, r->kind, r->mission, r->world);
     int inside = g_fd.inside; g_fd.inside = 1; // explicit roster API has no native caller; keep its legacy swap synchronous
     g_native_roster = 1; int ok = FightNowEntry(r->mission); g_native_roster = 0; g_fd.inside = inside; return ok;
@@ -4194,6 +4222,7 @@ static int FightNowEntry(uint32_t mission) {
 static int XwPrewarm(uint32_t mission, const char* tag) {
     if (!g_cfg_enable || !g_cfg_xworld || !g_cfg_xprewarm || g_xw_busy || g_xw.active) return 0;
     if (!mission) mission = g_cfg_xprewarm_mission ? g_cfg_xprewarm_mission : (uint32_t)g_xw_last_mission;
+    if (mission && TrDlcBlockMission(mission)) return 0;
     ArenaRow* xr = mission ? FindRow(mission) : 0;
     if (!xr || CurWorld() < 0 || CurWorld() == xr->world) { Log("XWORLD prewarm (%s): nothing to do (mission 0x%X row %p world 0x%02X)", tag, mission, (void*)xr, CurWorld()); return 0; }
     if (NativeMissionRow(xr) || g_cfg_xprewarm < 2) { XwPreload(xr, "(menu opened, resources only: CrossWorldPrewarm 1 never switches the world, bridge 6550)"); return 0; }
@@ -4586,7 +4615,12 @@ N3T_API int Nioh3Training_SummonSlotChr(int slot, uint32_t chr) {
     if (!SlotAlive(slot) && g_nsp >= MAXSP) { Log("MENU summon slot %c refused: %d spawned actors tracked (remove all summoned bosses first)", 'A' + slot, g_nsp); return 0; }
     g_rq_slot = slot; g_rq_mission = 0; g_rq_chr = chr; InterlockedExchange(&g_rq_op, 1); return 1;
 }
-N3T_API int Nioh3Training_TrainHere(uint32_t mission) { if (!mission || TrDlcBlockMission(mission) || g_rq_op || g_sp.active) return 0; g_rq_mission = mission; InterlockedExchange(&g_rq_op, 4); return 1; }  // user #13223
+N3T_API int Nioh3Training_TrainHere(uint32_t mission) {
+    if (!mission) return 0;
+    if (TrDlcBlockMission(mission)) { Log("TRAINHERE mission 0x%X: refused (Buy DLC support Team Ninja!)", mission); return 0; }
+    if (g_rq_op || g_sp.active) return 0;
+    g_rq_mission = mission; InterlockedExchange(&g_rq_op, 4); return 1;
+}  // user #13223
 N3T_API void Nioh3Training_SetPracticeNext(int on) { g_practice_next = on != 0; }  // user #13223: 1 = the next session (arena Fight now) is a Practice session
 N3T_API int Nioh3Training_DespawnAll(void) { if (g_rq_op) return 0; InterlockedExchange(&g_rq_op, 2); return 1; }
 N3T_API int Nioh3Training_SlotCount(void) { return N3T_SLOTS; }  // user #14309: how many boss letters the menu may offer
@@ -7226,8 +7260,9 @@ static DWORD WINAPI Worker(LPVOID x) {
       if (!memcmp((void*)(B + Grva(0x135B78)), fwp, 12)) { HOOK_SET(o_fw, Grva(0x135B78), 12, h_fw); Log("hook FindWrapper ok (boss gauge for dynamic bosses)"); } else { Log("hook FindWrapper: prologue mismatch, boss gauge falls back to the legacy call"); PSkip_Off("Training", "hook FindWrapper 135B78", NULL); }  /* #163749 */ }
     if (!memcmp((void*)(B + Grva(0x1C0C5E0)), dynp, 13)) { HOOK_SET(o_dyn, Grva(0x1C0C5E0), 13, h_dyn); Log("hook CreateDynamic ok"); }
     else { Log("hook CreateDynamic: prologue mismatch"); PSkip_Off("Training", "hook CreateDynamic 1C0C5E0", NULL); }  /* #163749 */
-    if (!memcmp((void*)(B + Grva(0xA42A7C)), lchp, 14)) { HOOK_SET(o_lchr, Grva(0xA42A7C), 14, h_lchr); Log("hook Load::Character ok"); }
-    else { Log("hook Load::Character: prologue mismatch"); PSkip_Off("Training", "hook Load::Character A42A7C", NULL); }  /* #163749 */
+    { const uint8_t* lp = (const uint8_t*)(B + Grva(0xA42A7C));
+      if (!memcmp(lp, lchp, 8) && (lp[8] == 0x20 || lp[8] == 0x30) && !memcmp(lp + 9, lchp + 9, 5)) { HOOK_SET(o_lchr, Grva(0xA42A7C), 14, h_lchr); Log("hook Load::Character ok"); }
+      else { Log("hook Load::Character: prologue mismatch"); PSkip_Off("Training", "hook Load::Character A42A7C", NULL); } }  /* #163749 */
     { const uint8_t postp[] = {0x48, 0x89, 0x5C, 0x24, 0x10, 0x48, 0x89, 0x6C, 0x24, 0x18, 0x48, 0x89, 0x74, 0x24, 0x20};
       if (!memcmp((void*)(B + Grva(0x60BE48)), postp, 15)) { HOOK_SET(o_post, Grva(0x60BE48), 15, h_post); Log("hook registry Post ok"); } else { Log("hook registry Post: prologue mismatch"); PSkip_Off("Training", "hook registry Post 60BE48", NULL); }  /* #163749 */ }
     {   // arena swap: config, table, MissionRequestById hook
@@ -7392,8 +7427,9 @@ static DWORD WINAPI Worker(LPVOID x) {
         static const uint8_t rrp[15] = {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x08, 0x48, 0x89, 0x68, 0x10, 0x48, 0x89, 0x70, 0x18};
         if (g_cfg_gate) { if (!memcmp((void*)(B + Grva(0x22396D8)), rrp, 15)) { HOOK_SET(o_reqret, Grva(0x22396D8), 15, h_reqret); Log("hook MissionRequestReturn 22396D8 ok (return gate)"); } else { Log("hook MissionRequestReturn: prologue mismatch, gate works by touch only"); PSkip_Off("Training", "hook MissionRequestReturn 22396D8", "ReturnGate"); }  /* #163749 */ }
         g_cfg_gate_block = GetPrivateProfileIntA("Return", "ReturnGateBlockNativePrompt", 1, ini);
-        {   static const uint8_t ecp[15] = {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x10, 0x48, 0x89, 0x70, 0x18, 0x48, 0x89, 0x78, 0x20};  // 12A1F80 v2.02
-            if (g_cfg_gate && g_cfg_gate_block) { if (!memcmp((void*)(B + Grva(0x12A1F80)), ecp, 15)) { HOOK_SET(o_endconf, Grva(0x12A1F80), 15, h_endconf); Log("hook EndMissionConfirmOpen 12A1F80 ok (#9909: the native 'This will end the mission' box never opens while our Return gate is up)"); }
+        {   static const uint8_t ecp[15] = {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x10, 0x48, 0x89, 0x70, 0x18, 0x48, 0x89, 0x78, 0x20};  // 12A1F80 v2.02 & 23F8CC0
+            static const uint8_t ecp_dlc2[15] = {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x10, 0x48, 0x89, 0x70, 0x18, 0x4C, 0x89, 0x70, 0x20};  // 12A1F80 DLC2 (saves r14 instead of rdi)
+            if (g_cfg_gate && g_cfg_gate_block) { if (Grva(0x12A1F80) && (!memcmp((void*)(B + Grva(0x12A1F80)), ecp, 15) || !memcmp((void*)(B + Grva(0x12A1F80)), ecp_dlc2, 15))) { HOOK_SET(o_endconf, Grva(0x12A1F80), 15, h_endconf); Log("hook EndMissionConfirmOpen 12A1F80 ok (#9909: the native 'This will end the mission' box never opens while our Return gate is up)"); }
                 else { Log("hook EndMissionConfirmOpen 12A1F80: prologue mismatch, native end-mission prompt NOT blocked (input mask only)"); PSkip_Off("Training", "hook EndMissionConfirmOpen 12A1F80", "ReturnGateBlockNativePrompt"); }  /* #163749 */
                 // #10020: pause menu decide handlers, same 14-byte prologue (mov [rsp+10],rbx; push rbp; lea rbp,[rsp-120]), no rip-relative bytes
                 static const uint8_t pmp[14] = {0x48, 0x89, 0x5C, 0x24, 0x10, 0x55, 0x48, 0x8D, 0xAC, 0x24, 0xE0, 0xFE, 0xFF, 0xFF};

@@ -92,8 +92,8 @@ int main(int argc, char** argv) {
         assert(count == 1);
         printf("pattern %d: one match at %llX\n", p, (unsigned long long)(hits[p] - image.data()));
     }
-    assert(hits[2][19] == 10 && hits[3][19] == 13 && hits[4][19] == 22);
-    assert((hits[0] - image.data()) % 8 == 0);
+    assert(hits[2][19] == 10 && hits[3][19] == 13 && hits[4][19] == 23);
+    assert((hits[0] - image.data()) % 4 == 0);
     const uint8_t* call = hits[1] + kCallOffset;
     assert(call[0] == 0xE8 && (call + 1 - image.data()) % 4 == 0);
     int32_t disp;

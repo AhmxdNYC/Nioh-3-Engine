@@ -46,21 +46,20 @@ const uint8_t kDqBody[] = {0x48, 0x8B, 0x4D, 0xA0, 0xEB, 0x08, 0xE8, 0xB1, 0xEB,
                            0x0F, 0x2A, 0xC8, 0xF3, 0x0F, 0x58, 0xC9, 0xF3, 0x0F, 0x5E, 0xC1};
 constexpr uint32_t kDqBodyRva = 0x1A74BE0;
 const uint8_t kDqTail[] = {0xE9, 0xA2, 0xF8, 0xFF, 0xFF};  // 1A74C4A jmp 1A744F1
-// P1E7: 1E72C6 `mov r14,[r12]; mov r8,[r11+1C8h]` in the texture loop of 1E7050; resume 1E72D1 `test r14,r14`
-constexpr uint32_t kPfSite = 0x1E72C6, kPfResume = 0x1E72D1;
-const uint8_t kPfOrig[] = {0x4D, 0x8B, 0x34, 0x24, 0x4D, 0x8B, 0x83, 0xC8, 0x01, 0x00, 0x00};
-// loop head 1E72C0 `cmp r15d,[rdx+18h]; jge 1E731F` + site + body 1E72D1..1E732E (r12 stride 8, r15d = k, r11 = this)
-const uint8_t kPfLoop[] = {0x44, 0x3B, 0x7A, 0x18, 0x7D, 0x59, 0x4D, 0x8B, 0x34, 0x24, 0x4D, 0x8B, 0x83, 0xC8, 0x01, 0x00, 0x00, 0x4D,
-                           0x85, 0xF6, 0x74, 0x49, 0x49, 0x8B, 0x4E, 0x68, 0x48, 0x85, 0xC9, 0x74, 0x40, 0x49, 0x8D, 0x90, 0xE0, 0x74,
-                           0x00, 0x00, 0x48, 0x81, 0xC1, 0x08, 0x01, 0x00, 0x00, 0x4D, 0x8B, 0x80, 0xB0, 0x6E, 0x00, 0x00, 0xE8, 0xF7,
-                           0x1B, 0xF4, 0xFF, 0x49, 0x8B, 0x4E, 0x68, 0xBA, 0xFF, 0x00, 0x00, 0x00, 0x41, 0xB8, 0x10, 0x00, 0x00, 0x00,
-                           0xE8, 0xAB, 0x1D, 0xF4, 0xFF, 0x48, 0x8B, 0x54, 0x24, 0x30, 0x48, 0x8B, 0x44, 0x24, 0x40, 0x4C, 0x8B, 0x9C,
-                           0x24, 0x90, 0x00, 0x00, 0x00, 0x41, 0xFF, 0xC7, 0x49, 0xFF, 0xC5, 0x49, 0x83, 0xC4, 0x08, 0x4C, 0x3B, 0xE8,
-                           0x7C, 0x92};
+// P1E7 (DLC2): 1C330A `mov rax,[r14+rsi]; test rax,rax` (7B) in texture loop 1C3304..1C335F; resume 1C3311 `je 1C3355`
+constexpr uint32_t kPfSite = 0x1E72C6, kPfResume = 0x1E72CD;
+const uint8_t kPfOrig[] = {0x49, 0x8B, 0x04, 0x36, 0x48, 0x85, 0xC0};
+// DLC2 loop head 1C3304 `cmp edi,[r14+18h]; jge 1C3355` + site + body 1C3311..1C335F (r14 = group, rsi stride 8, edi = k)
+const uint8_t kPfLoop[] = {0x41, 0x3B, 0x7E, 0x18, 0x7D, 0x4B, 0x49, 0x8B, 0x04, 0x36, 0x48, 0x85, 0xC0, 0x74, 0x42, 0x48, 0x8B, 0x48,
+                           0x68, 0x48, 0x85, 0xC9, 0x74, 0x39, 0x4C, 0x8B, 0x05, 0x7D, 0x8A, 0x72, 0x04, 0x48, 0x81, 0xC1, 0x08, 0x01,
+                           0x00, 0x00, 0x49, 0x8D, 0x90, 0xE0, 0x74, 0x00, 0x00, 0x4D, 0x8B, 0x80, 0xB0, 0x6E, 0x00, 0x00, 0xE8, 0x77,
+                           0x78, 0xEC, 0xFF, 0x49, 0x8B, 0x0C, 0x36, 0xBA, 0xFF, 0x00, 0x00, 0x00, 0x41, 0xB8, 0x10, 0x00, 0x00, 0x00,
+                           0x48, 0x8B, 0x49, 0x68, 0xE8, 0x27, 0x7A, 0xEC, 0xFF, 0xFF, 0xC7, 0x48, 0x83, 0xC6, 0x08, 0x4D, 0x2B, 0xFD,
+                           0x75, 0xA0};
 constexpr uint32_t kPfLoopRva = 0x1E72C0;
-// #194914: site and resume are taken from the byte-checked loop head (kPfLoop holds the site bytes at +6 and `test r14,r14`
-// at +11h), never from their own lookups - on another build two lookups can disagree or miss (Grva 0 = the PE header).
-static_assert(kPfSite - kPfLoopRva == 6 && kPfResume - kPfLoopRva == 0x11, "P1E7 site / resume offsets in kPfLoop");
+// #194914: site and resume are taken from the byte-checked loop head (kPfLoop holds the site bytes at +6 and `je`
+// at +0Dh), never from their own lookups - on another build two lookups can disagree or miss (Grva 0 = the PE header).
+static_assert(kPfSite - kPfLoopRva == 6 && kPfResume - kPfLoopRva == 0x0D, "P1E7 site / resume offsets in kPfLoop");
 // W1B (1.7.42): 61BAC..61BC1 glyph padding clear loop of 61B1C (W1's in-place site); the site holds the original or W1's
 // bytes at install. The rest of 61B1C must be v2.02 (FNV-1a of the head and the tail; patches.json deps W1B).
 constexpr uint32_t kW1bSite = 0x61BAC, kW1bResume = 0x61BC2;
@@ -68,15 +67,16 @@ const uint8_t kW1bOrig[] = {0x33, 0xC9, 0x41, 0x0F, 0xB6, 0x06, 0x41, 0x03, 0xC7
                             0xFF, 0xC1, 0x83, 0x24, 0x83, 0x00, 0x41, 0x3B, 0xCF, 0x72, 0xEC};
 const uint8_t kW1bW1[] = {0x41, 0x0F, 0xB6, 0x06, 0x41, 0x03, 0xC7, 0x48, 0x8D, 0x3C, 0x83,
                           0x44, 0x89, 0xF9, 0x31, 0xC0, 0xF3, 0xAB, 0x0F, 0x1F, 0x40, 0x00};  // patches.json W1 "new"
-constexpr uint32_t kW1bHeadRva = 0x61B1C, kW1bHeadLen = 0x90, kW1bHeadFnv = 0x2F4E6747;
-constexpr uint32_t kW1bTailRva = 0x61BC2, kW1bTailLen = 0xD5, kW1bTailFnv = 0xE3E8707F;
+constexpr uint32_t kW1bHeadRva = 0x61B1C, kW1bHeadLen = 0x90, kW1bHeadFnv = 0xCC1B26E1;
+constexpr uint32_t kW1bTailRva = 0x61BC2, kW1bTailLen = 0xD5, kW1bTailFnv = 0xE0B951F3;
 static_assert(kW1bResume == kW1bSite + 22 && kW1bTailRva == kW1bResume, "W1B resume = the 22-byte site's end = the hashed tail");
-// RPA (1.7.42): RenderParamsAssign 247950 entry `mov [rsp+8],rbx`; resume 247955. The copy ranges in the cave were derived
-// from 2477D4..24ECE9 (helpers + the function), so that whole range must be v2.02 (FNV-1a, patches.json deps RPA).
+// RPA (1.7.42, DLC2): RenderParamsAssign 283AB0 entry `mov [rsp+8],rbx`; resume 283AB5. The copy ranges in the cave were
+// derived from 283930..28AE4A (helpers + the function), so that whole range must match DLC2 (FNV-1a, patches.json deps RPA).
 constexpr uint32_t kRpaSite = 0x247950, kRpaResume = 0x247955;
 const uint8_t kRpaOrig[] = {0x48, 0x89, 0x5C, 0x24, 0x08};
-constexpr uint32_t kRpaCodeRva = 0x2477D4, kRpaCodeLen = 0x7516, kRpaCodeFnv = 0xFAC0A5A1;
-static_assert(kRpaResume == kRpaSite + sizeof(kRpaOrig) && kRpaSite > kRpaCodeRva && kRpaSite + 5 <= kRpaCodeRva + kRpaCodeLen,
+constexpr uint32_t kRpaCodeRva = 0x2477D4, kRpaCodeLen = 0x751A, kRpaCodeFnv = 0x2BA3FD0D;
+constexpr uint32_t kRpaSiteOff = 0x180;  // 0x283AB0 - 0x283930 on DLC2
+static_assert(kRpaResume == kRpaSite + sizeof(kRpaOrig) && kRpaSiteOff + 5 <= kRpaCodeLen,
               "RPA resume = the checked 5-byte site's end, inside the hashed range");
 
 void (*g_log)(const char*, ...) = nullptr;
@@ -192,8 +192,10 @@ bool JmpBytes(Write& w, uint8_t* site, const uint8_t* tr, unsigned len) {
     w.bytes[0] = 0xE9;
     const int32_t r = (int32_t)d;
     memcpy(w.bytes + 1, &r, 4);
+    static const uint8_t nop2[] = {0x66, 0x90};
     static const uint8_t nop6[] = {0x66, 0x0F, 0x1F, 0x44, 0x00, 0x00};
     if (len == 5) return true;
+    if (len == 7) { memcpy(w.bytes + 5, nop2, 2); return true; }
     if (len == 11) { memcpy(w.bytes + 5, nop6, 6); return true; }
     if (len == 22) { memset(w.bytes + 5, 0xCC, 17); return true; }  // W1B: never executed (the cave resumes after the site)
     return false;
@@ -257,13 +259,25 @@ void Start(const StartInfo& info) {
         }
     }
     if (wantRpa && (!Same(b, kRpaSite, kRpaOrig, sizeof(kRpaOrig)) || Fnv1a(b, kRpaCodeRva, kRpaCodeLen) != kRpaCodeFnv ||
-                    !GrvaRel(kRpaSite, kRpaCodeRva))) {
-        g_log("RPA: RenderParamsAssign 2477D4..24ECE9 differs from v2.02 (another mod or a probe?) - skipped");
+                    !Grva(kRpaCodeRva) || Grva(kRpaSite) != Grva(kRpaCodeRva) + kRpaSiteOff)) {
+        g_log("RPA: RenderParamsAssign 283930..28AE49 differs from DLC2 (another mod or a probe?) - skipped");
         PSkip_Off("EngineFix", "RPA", "RPA");  // #163749
         wantRpa = false;
     }
-    if (wantDq && !(Same(b, kDqSite, kDqOrig, sizeof(kDqOrig)) && Same(b, kDqXmm6Rva, kDqXmm6, sizeof(kDqXmm6)) &&
-                    Same(b, kDqLoop, kDqHead, sizeof(kDqHead)) && Same(b, kDqBodyRva, kDqBody, sizeof(kDqBody)) &&
+    auto dqXmm6Ok = [&]() -> bool {
+        const uint32_t r = Grva(kDqXmm6Rva);
+        return r != 0 && memcmp((const void*)(b + r), kDqXmm6, 4) == 0;  // bytes 4..7 are RIP disp32 to 0.001f
+    };
+    auto dqBodyOk = [&]() -> bool {
+        const uint32_t r = Grva(kDqBodyRva);
+        if (!r) return false;
+        const uint8_t* p = (const uint8_t*)(b + r);
+        // mask call rel32 (bytes 7..10) and mov rdx,[rip+timer] disp32 (bytes 53..56)
+        return memcmp(p, kDqBody, 7) == 0 && memcmp(p + 11, kDqBody + 11, 42) == 0 &&
+               memcmp(p + 57, kDqBody + 57, sizeof(kDqBody) - 57) == 0;
+    };
+    if (wantDq && !(Same(b, kDqSite, kDqOrig, sizeof(kDqOrig)) && dqXmm6Ok() &&
+                    Same(b, kDqLoop, kDqHead, sizeof(kDqHead)) && dqBodyOk() &&
                     Same(b, kDqExit, kDqTail, sizeof(kDqTail)) && GrvaRel(kDqLoop, kDqSite) && GrvaRel(kDqExit, kDqSite) &&
                     GrvaRel(kDqXmm6Rva, kDqSite) && GrvaRel(kDqBodyRva, kDqSite))) {
         g_log("DQ: main-loop retry spin (1A74BD0..1A74C4F) differs from v2.02 (another mod?) - skipped");
@@ -307,7 +321,7 @@ void Start(const StartInfo& info) {
     int n = 0;
     bool ok = true;
     if (wantDq && !JmpBytes(w[n++], (uint8_t*)dqSite, g_page, 5)) ok = false;
-    if (wantPf && !JmpBytes(w[n++], (uint8_t*)pfSite, g_page + 0x10, 11)) ok = false;
+    if (wantPf && !JmpBytes(w[n++], (uint8_t*)pfSite, g_page + 0x10, 7)) ok = false;
     if (wantW1b && !JmpBytes(w[n++], (uint8_t*)w1bSite, g_page + 0x20, 22)) ok = false;
     if (wantRpa && !JmpBytes(w[n++], (uint8_t*)rpaSite, g_page + 0x30, 5)) ok = false;
     if (!ok || !FrozenWrite(w, n)) {

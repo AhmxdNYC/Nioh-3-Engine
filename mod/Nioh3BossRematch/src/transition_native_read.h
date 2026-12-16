@@ -26,6 +26,15 @@ struct Actor {
 };
 struct Life { bool known = false, notDead = false; };
 struct Player { bool known=false,notDead=false; uint64_t live=0; };
+struct Layout {
+    uint64_t controlGlobal = 0x45BBD58;
+    uint64_t charMgrGlobal = 0x45B9E40;
+    uint64_t playerTabGlobal = 0x4745348;
+    uint32_t algoActiveOff = 0x1574;
+    uint32_t deadCountOff = 0x8D4;
+    uint32_t playerSlot0Off = 0xCD * 0x18;
+};
+inline Layout g_layout{};
 namespace detail {
 struct ControlSample {
     uint64_t manager = 0, primary = 0, count = 0, begin = 0, end = 0;
@@ -33,7 +42,7 @@ struct ControlSample {
     uint8_t reason = 0, pairs[512]{}, secondary[4096]{};
 };
 inline bool ControlOnce(uint64_t base, Read read, void* ctx, ControlSample& s) {
-    if (!At(read,ctx,base,0x45BBD58,s.manager) || !s.manager ||
+    if (!At(read,ctx,base,g_layout.controlGlobal,s.manager) || !s.manager ||
         !At(read,ctx,s.manager,0x18,s.primary) || !At(read,ctx,s.manager,0x20,s.count) ||
         !At(read,ctx,s.manager,0,s.begin) || !At(read,ctx,s.manager,8,s.end) ||
         !At(read,ctx,s.manager,0x30,s.reason) || !At(read,ctx,s.manager,0x34,s.aggregate)) return false;
@@ -56,7 +65,7 @@ struct ActorSample {
     Node nodes[24]{};
 };
 inline bool ActorOnce(uint64_t base, uint32_t placement, Read read, void* ctx, ActorSample& s) {
-    if (!placement || !At(read,ctx,base,0x45B9E40,s.outer) || !s.outer ||
+    if (!placement || !At(read,ctx,base,g_layout.charMgrGlobal,s.outer) || !s.outer ||
         !At(read,ctx,s.outer,0,s.context) || !s.context ||
         !At(read,ctx,s.context,0x48,s.map) || !s.map ||
         !At(read,ctx,s.map,0,s.table) || !At(read,ctx,s.map,8,s.count)) return false;
@@ -84,7 +93,7 @@ inline bool ActorOnce(uint64_t base, uint32_t placement, Read read, void* ctx, A
     if (!s.component) return true;
     if (!At(read,ctx,s.component,0x50,s.algo)) return false;
     if (!s.algo) return true;
-    return At(read,ctx,s.algo,0x1574,s.active);
+    return At(read,ctx,s.algo,g_layout.algoActiveOff,s.active);
 }
 struct LifeSample {
     ActorSample actor{};
@@ -117,7 +126,7 @@ inline bool LifeOnce(uint64_t base,uint32_t placement,const Actor& expected,Read
     if (s.secondary && (!At(read,ctx,s.secondary,0x20,s.secondaryData) || !s.secondaryData ||
         !At(read,ctx,s.secondaryData,0x18,s.secondaryFlags))) return false;
     if (s.secondaryFlags&0x100) return true;
-    return At(read,ctx,s.state,0xA8,s.bits) && At(read,ctx,s.actor.live,0x8D4,s.deadCount);
+    return At(read,ctx,s.state,0xA8,s.bits) && At(read,ctx,s.actor.live,g_layout.deadCountOff,s.deadCount);
 }
 }
 inline Control ReadControl(uint64_t base, Read read, void* ctx) {
@@ -154,8 +163,8 @@ inline Player ReadPlayer(uint64_t base,Read read,void* ctx) {
     struct Sample { uint64_t table=0,live=0,statusObject=0;int32_t status=0; } a{},b{};
     std::memset(&a,0,sizeof(a));std::memset(&b,0,sizeof(b));
     auto sample=[&](Sample& s) {
-        return At(read,ctx,base,0x4745348,s.table) && s.table &&
-            At(read,ctx,s.table,0xCD*0x18,s.live) && s.live &&
+        return At(read,ctx,base,g_layout.playerTabGlobal,s.table) && s.table &&
+            At(read,ctx,s.table,g_layout.playerSlot0Off,s.live) && s.live &&
             At(read,ctx,s.live,0x3A0,s.statusObject) && s.statusObject &&
             At(read,ctx,s.statusObject,0x48,s.status);
     };

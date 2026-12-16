@@ -21,8 +21,8 @@ namespace fwarp {
 namespace {
 
 // ---- Game RVAs (every use goes through Grva() -> rvas.json / rvas_gen.h) ---------------------------------------------
-constexpr uint32_t kRvaGameMain    = 0x4759910;  // G: +0x610 game-update tick counter
-constexpr uint32_t kOffTick        = 0x610;
+constexpr uint32_t kRvaGameMain    = 0x4759910;  // G: +0x618 game-update tick counter (DLC2 +0x8 shift)
+constexpr uint32_t kOffTick        = 0x618;
 constexpr uint32_t kRvaCamMgr      = 0x4751490;  // camera manager: +0x40 eye, +0x50 target, +0x08/+0x10 camera list
 constexpr uint32_t kOffEye         = 0x40;
 constexpr uint32_t kOffTgt         = 0x50;

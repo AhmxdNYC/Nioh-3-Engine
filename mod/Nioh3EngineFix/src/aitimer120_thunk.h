@@ -77,7 +77,7 @@ struct Slots {
 };
 
 // Register numbers used by the emitter
-constexpr uint8_t kRax = 0, kRbx = 3, kRsi = 6, kR12 = 12;
+constexpr uint8_t kRax = 0, kRbx = 3, kRsi = 6, kR12 = 12, kR15 = 15;
 
 struct Layout {
     size_t gated = 0, every = 0, fps = 0, exit = 0, intA = 0, intB = 0, intC = 0, real = 0, realEnd = 0, realUnwind = 0, size = 0;
@@ -186,7 +186,7 @@ inline Layout Build(uint8_t* page, uintptr_t modeGlobal, uintptr_t fpsGlobal, ui
     e.B({0x48, 0x8B, 0x40, 0x50});                    // mov rax,[rax+50h]
     e.B({0x48, 0x85, 0xC0, 0x74});                    // test ; jz full
     const size_t f2 = e.J8();
-    e.B({0x83, 0xB8, 0x74, 0x15, 0x00, 0x00, 0x01});  // cmp dword [rax+1574h],1
+    e.B({0x83, 0xB8, 0xA4, 0x15, 0x00, 0x00, 0x01});  // cmp dword [rax+15A4h],1 (DLC2 +0x30)
     e.B({0x75});                                      // jne full
     const size_t f3 = e.J8();
     e.B({0x48, 0x8B, 0x05});                          // mov rax,[rip+pMode]
@@ -225,7 +225,7 @@ inline Layout Build(uint8_t* page, uintptr_t modeGlobal, uintptr_t fpsGlobal, ui
     e.B({0x48, 0x8B, 0x00});                    // mov rax,[rax]
     e.B({0x48, 0x85, 0xC0, 0x74});              // test ; jz stock
     const size_t s1 = e.J8();
-    e.B({0x8B, 0x80, 0x14, 0x06, 0x00, 0x00});  // mov eax,[rax+614h]
+    e.B({0x8B, 0x80, 0x1C, 0x06, 0x00, 0x00});  // mov eax,[rax+61Ch] (DLC2 +8)
     e.B({0x83, 0xF8, 0x02, 0x72});              // cmp eax,2 ; jb done
     const size_t d3 = e.J8();
     e.B({0x83, 0x35});                          // xor dword [rip+toggle],1
@@ -246,7 +246,7 @@ inline Layout Build(uint8_t* page, uintptr_t modeGlobal, uintptr_t fpsGlobal, ui
     e.B({0x48, 0x8B, 0x00});                    // mov rax,[rax]
     e.B({0x48, 0x85, 0xC0, 0x74});              // test ; jz stock
     const size_t s2 = e.J8();
-    e.B({0x8B, 0x80, 0x14, 0x06, 0x00, 0x00});  // mov eax,[rax+614h]
+    e.B({0x8B, 0x80, 0x1C, 0x06, 0x00, 0x00});  // mov eax,[rax+61Ch] (DLC2 +8)
     e.B({0xC3});                                // ret
     e.Fix(s1, e.at);
     e.Fix(s2, e.at);
@@ -262,18 +262,19 @@ inline Layout Build(uint8_t* page, uintptr_t modeGlobal, uintptr_t fpsGlobal, ui
     e.B({0xC3});                                // ret
     if (e.at > kIntA) return L;
     if (withInt) {
-        // IntA / IntB: r12 = TLS block ; cmp qword [r12+int],0 ; je stock ; mov r12d,[r12+int] ; ret ;
-        //              stock: cvttss2si r12d,xmmN ; ret   (r12 is the destination: free before it is written)
-        const uint8_t src[2] = {0xE4, 0xE6};    // modrm r12d <- xmm12 (REX 45) / xmm6 (REX 44)
+        // IntA (r12d <- xmm12) / IntB (r15d <- xmm6, DLC2): dst = TLS block ; cmp qword [dst+int],0 ; je stock ;
+        // mov dst32,[dst+int] ; ret ; stock: cvttss2si dst32,xmmN ; ret
+        const uint8_t dstReg[2] = {kR12, kR15};
+        const uint8_t src[2] = {0xE4, 0xFE};    // modrm r12d <- xmm12 (REX 45) / r15d <- xmm6 (REX 44)
         const uint8_t rex[2] = {0x45, 0x44};
         const size_t at[2] = {kIntA, kIntB};
         for (int i = 0; i < 2; ++i) {
             e.at = at[i];
-            e.TlsBase(kR12, slots);
-            e.CmpQ(kR12, slots.stepInt, 0);
+            e.TlsBase(dstReg[i], slots);
+            e.CmpQ(dstReg[i], slots.stepInt, 0);
             e.B({0x74});
             const size_t st = e.J8();
-            e.LoadD(kR12, kR12, slots.stepInt);
+            e.LoadD(dstReg[i], dstReg[i], slots.stepInt);
             e.B({0xC3});
             e.Fix(st, e.at);
             e.B({0xF3, rex[i], 0x0F, 0x2C, src[i]});
@@ -327,7 +328,7 @@ inline Layout Build(uint8_t* page, uintptr_t modeGlobal, uintptr_t fpsGlobal, ui
             e.Rip(kOne);
             e.B({0x76});
             const size_t r2 = e.J8();
-            e.B({0xF3, 0x41, 0x0F, 0x2A, 0xCC});  // cvtsi2ss xmm1,r12d
+            e.B({0xF3, 0x41, 0x0F, 0x2A, 0xCF});  // cvtsi2ss xmm1,r15d (DLC2: r12d->r15d)
             e.B({0xF3, 0x0F, 0x5C, 0xC8});        // subss xmm1,xmm0
             e.B({0x0F, 0x57, 0xD2});              // xorps xmm2,xmm2
             e.B({0xF3, 0x0F, 0x5C, 0xD1});        // subss xmm2,xmm1
@@ -340,7 +341,7 @@ inline Layout Build(uint8_t* page, uintptr_t modeGlobal, uintptr_t fpsGlobal, ui
             e.Fix(r1, e.at);
             e.Fix(r2, e.at);
             e.Fix(r3, e.at);
-            e.B({0x8B, 0xC1, 0x99, 0x41, 0xF7, 0xFC, 0x8B, 0xC8, 0xC3});
+            e.B({0x8B, 0xC1, 0x99, 0x41, 0xF7, 0xFF, 0x8B, 0xC8, 0xC3});  // idiv r15d (DLC2: r12d->r15d)
             if (e.at > kEnd) return L;
             L.rate = kRate;
         }

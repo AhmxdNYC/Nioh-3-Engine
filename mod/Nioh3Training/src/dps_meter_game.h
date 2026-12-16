@@ -71,8 +71,9 @@ static void DpsTick(void) {
     if (GrRd64(Grva(0x4759910), &g) && g) {
         uint32_t cnt = 0; double eng = -1.0;
         __try {
-            cnt = *(volatile uint32_t*)(g + 0x610);
-            const int fps = *(volatile int32_t*)(g + 0x614); const float ts = *(volatile float*)(g + 0x624);
+            const uint32_t d = TrIsDlc2() ? 8u : 0u;
+            cnt = *(volatile uint32_t*)(g + 0x610 + d);
+            const int fps = *(volatile int32_t*)(g + 0x614 + d); const float ts = *(volatile float*)(g + 0x624 + d);
             if (fps > 0 && fps <= 1000 && ts >= 0.0f && ts < 16.0f) eng = 1000.0 * (double)ts / (double)fps;
         } __except (EXCEPTION_EXECUTE_HANDLER) { eng = -1.0; }
         const uint32_t k = cnt - lastCnt;
