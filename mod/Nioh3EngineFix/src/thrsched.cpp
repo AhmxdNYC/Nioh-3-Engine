@@ -820,22 +820,45 @@ DWORD WINAPI FlpThread(LPVOID) {
             for (auto it = tries.begin(); it != tries.end();)
                 it = std::find(alive.begin(), alive.end(), it->first) == alive.end() ? tries.erase(it) : std::next(it);
         }
+        int attemptedLower = 0;
+        int succeededLower = 0;
         for (Lowered& l : lw) {
             const int cur = GetThreadPriority(l.h);
             if (cur == THREAD_PRIORITY_ERROR_RETURN) continue;
             if (on) {
                 if (!l.lowered) l.orig = cur;
                 const int want = std::min(l.orig, (int)THREAD_PRIORITY_BELOW_NORMAL);  // never raise a thread
-                if (cur != want && SetThreadPriority(l.h, want)) {
-                    InterlockedIncrement(&g_flpSets);
-                    TLOG("FLP: lower %ls tid %lu %d -> %d (%s)", l.name, (unsigned long)l.tid, cur, want, why);
+                if (cur != want) {
+                    ++attemptedLower;
+                    if (SetThreadPriority(l.h, want) && GetThreadPriority(l.h) == want) {
+                        ++succeededLower;
+                        InterlockedIncrement(&g_flpSets);
+                        TLOG("FLP: lower %ls tid %lu %d -> %d (%s)", l.name, (unsigned long)l.tid, cur, want, why);
+                        l.lowered = true;
+                    }
+                } else {
+                    l.lowered = true;
                 }
-                l.lowered = true;
             } else if (l.lowered) {
                 if (SetThreadPriority(l.h, l.orig)) InterlockedIncrement(&g_flpRestores);
                 TLOG("FLP: restore %ls tid %lu to %d (%s)", l.name, (unsigned long)l.tid, l.orig, why);
                 l.lowered = false;
             }
+        }
+        // GH #258: if SetThreadPriority is a kernel/Wine no-op (attempts fail twice in a row with 0 total sets),
+        // stop the 1 Hz thread-walk loop cleanly instead of burning CPU enumerating ~300 threads forever.
+        static int s_noopPasses = 0;
+        if (on && attemptedLower > 0 && succeededLower == 0 && g_flpSets == 0) {
+            if (++s_noopPasses >= 2) {
+                TLOG("FLP: SetThreadPriority had no effect (lowered=0) - disabling to stop thread walks");
+                for (Lowered& l : lw) CloseHandle(l.h);
+                lw.clear();
+                g_flpThreads = 0;
+                g_flpActive = 0;
+                return 0;
+            }
+        } else if (succeededLower > 0) {
+            s_noopPasses = 0;
         }
         g_flpThreads = (LONG)lw.size();
         g_flpActive = on ? 1 : 0;
@@ -1226,7 +1249,13 @@ void Start(const StartInfo& info) {
     if (I(L"Patches", L"FileLoadPrio", 1) == 1) {  // default 1 since v1.8.19 (WalkFixDefaultV, dllmain)
         g_flpMaxCpus = std::clamp(I(L"Tuning", L"FileLoadPrio_MaxCpus", 8), 1, 64);
         g_flpStream = I(L"Tuning", L"FileLoadPrio_Stream", 1) == 1 ? 1 : 0;
-        if (!g_getDesc) TLOG("FLP: GetThreadDescription not available - off");
+        bool isWine = (nt && GetProcAddress(nt, "wine_get_version") != nullptr);
+#ifdef THRSCHED_TEST_HOOKS
+        if (g_simWine) isWine = true;
+#endif
+        if (isWine) {
+            TLOG("FLP: skipped under Wine/Proton (SetThreadPriority is a no-op; avoids 1 Hz thread walks)");
+        } else if (!g_getDesc) TLOG("FLP: GetThreadDescription not available - off");
         else if (HANDLE h = CreateThread(nullptr, 0, FlpThread, nullptr, 0, nullptr)) {
             CloseHandle(h);
             TLOG("FLP: installed (KTGLGraph.Cache.FileLoad + .Poll%s BELOW_NORMAL in the field only, not during a level load, while the process affinity has <= %d CPUs)", g_flpStream ? " + streaming workers (FileLoadPrio_Stream)" : "", g_flpMaxCpus);

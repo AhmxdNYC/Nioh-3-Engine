@@ -915,6 +915,17 @@ Config LoadConfig() {
     // PerfDefaultV step 3 did that for FullRate120). A missing key stays missing and reads as 0. A later manual 1 sticks.
     // human #188739: TG switched off once for everyone (GH #256); TGDefaultV stamp keeps a later manual 1. Runs before c.tg is read.
     g_migrateNote += patchdef::MigrateTGOff(f);
+    // GH #258: RD, PoolConsolidate, and PrioFix shipped 0 and now ship -1 (auto: on on <= 4 physical cores, off above).
+    // Flip explicit 0s once and stamp FewCoreOptDefaultV = 1 so existing 4C/8T rigs pick up auto; a later manual 0 sticks.
+    if (I(L"Patches", L"FewCoreOptDefaultV", 0) < 1) {
+        if (GetPrivateProfileIntW(L"Patches", L"RD", -99999, f) == 0)
+            g_migrateNote += patchdef::MigrateWrite(L"Patches", L"RD", L"-1", f);
+        if (GetPrivateProfileIntW(L"Patches", L"PoolConsolidate", -99999, f) == 0)
+            g_migrateNote += patchdef::MigrateWrite(L"Patches", L"PoolConsolidate", L"-1", f);
+        if (GetPrivateProfileIntW(L"Patches", L"PrioFix", -99999, f) == 0)
+            g_migrateNote += patchdef::MigrateWrite(L"Patches", L"PrioFix", L"-1", f);
+        WritePrivateProfileStringW(L"Patches", L"FewCoreOptDefaultV", L"1", f);
+    }
     // KidstsCap (#102935, default 1 since v1.8.19): size the job pools for the CPUs the game may actually use. 1 = the process affinity
     // mask at boot, N >= 2 = treat the machine as N CPUs (rigs that set affinity after launch). Only when WorkerCap = 0
     // and the count is below the logical CPU count; becomes WorkerCap = max(6, count) because the engine's own pool base
@@ -979,7 +990,7 @@ Config LoadConfig() {
     c.j1 = I(L"Patches", L"J1", c.j1);
     c.x1 = I(L"Patches", L"X1", c.x1);
     c.e1 = I(L"Patches", L"E1", c.e1);
-    c.rd = I(L"Patches", L"RD", 0); // startup-only paired renderer drain
+    c.rd = std::clamp(I(L"Patches", L"RD", -1), -1, 1);  // startup-only paired renderer drain (-1 = auto on <= FewCores_MaxCpus physical cores)
     c.mw = I(L"Patches", L"MW", 1);  // default on (#185146); 0 = stock, never Auto
     c.aw = std::clamp(I(L"Patches", L"AW", 1), 0, 2);  // #751 default on (#185444); 0 = stock, never Auto
     c.ax = std::clamp(I(L"Patches", L"AX", 1), 0, 1);  // #185491; default 1, gated by FewCoresOnly (#185936)
@@ -1627,8 +1638,7 @@ void TgOnRates(double rendered, double ticks) {
     const int idx = vrr_tier == 30 ? 0 : vrr_tier == 120 ? 2 : 1;
     const int minF = vrr_maxNs[idx] ? (int)((1000000000ull + vrr_maxNs[idx] - 1) / vrr_maxNs[idx]) : 24;
     const int floorT = std::max(g_tgFloor, minF + 1);  // stay inside the VRR clamp (tier 60: 24 -> floor 30)
-    int target = (int)std::ceil(rendered * (double)g_tgRatioPct / 100.0) + 2;
-    target = std::max(target, floorT);
+    int target = fewcores::TgTarget(rendered, g_tgRatioPct, g_tgRatioPct <= 105 ? 1 : 2, floorT);
     if (rendered < 1.0 || target >= cap) { g_tgLowerSince = 0; set(4, 0); return; }
     const int cur = tg_cap ? (int)tg_cap : cap;
     int next = cur;
@@ -2169,14 +2179,19 @@ DWORD WINAPI Worker(LPVOID) {
     for (size_t p = 0, q; p < g_autoNote.size(); p = q + 1) { q = g_autoNote.find('\n', p); if (q == std::string::npos) q = g_autoNote.size(); Log("%s", g_autoNote.substr(p, q - p).c_str()); }
     for (size_t p = 0, q; p < g_migrateNote.size(); p = q + 1) { q = g_migrateNote.find('\n', p); if (q == std::string::npos) q = g_migrateNote.size(); Log("%s", g_migrateNote.substr(p, q - p).c_str()); }
     if (!cfg.enabled) { Log("disabled in ini ([General] Enabled=0)"); return 0; }
-    if (cfg.fc) {  // #185936: once, before any patch installs (AX/PD/LW/AW are startup-only)
-        DWORD_PTR pm = 0, sm = 0;
-        const int cpus = GetProcessAffinityMask(GetCurrentProcess(), &pm, &sm) ? fewcores::CountBits((unsigned long long)pm) : 64;
+    int logicalCpus = 0;
+    const int physCores = fewcores::PhysicalCoresForProcess(&logicalCpus);
+    if (cfg.rd < 0) {
+        cfg.rd = fewcores::ResolveAuto(cfg.rd, physCores, cfg.fcMaxCpus);
+        Log("RD = -1 (auto): %d physical cores (%d logical, cap %d) -> RD %d", physCores, logicalCpus, cfg.fcMaxCpus, cfg.rd);
+    }
+    if (cfg.fc) {  // #185936 + GH #258: count physical cores (4C/8T = 4 phys, not 8 logical) before any patch installs
         fewcores::Keys k{cfg.aw, cfg.ax, cfg.pd, cfg.lw};
-        const fewcores::Result r = fewcores::Apply(cfg.fc, cfg.fcMaxCpus, cpus, k);
+        const fewcores::Result r = fewcores::Apply(cfg.fc, cfg.fcMaxCpus, physCores, k);
         cfg.aw = k.aw; cfg.ax = k.ax; cfg.pd = k.pd; cfg.lw = k.lw;
-        Log("FewCoresOnly = %d: process affinity %d CPUs (cap %d) -> %s | AW %d->%d AX %d->%d PD %d->%d LW %d->%d", cfg.fc, cpus, cfg.fcMaxCpus,
-            r.gated ? "many cores, gated waits stay stock" : "keys apply as set", r.before.aw, k.aw, r.before.ax, k.ax, r.before.pd, k.pd, r.before.lw, k.lw);
+        Log("FewCoresOnly = %d: %d physical cores (%d logical, cap %d) -> %s | AW %d->%d AX %d->%d PD %d->%d LW %d->%d", cfg.fc, physCores,
+            logicalCpus, cfg.fcMaxCpus, r.gated ? "many cores, gated waits stay stock" : "keys apply as set", r.before.aw, k.aw,
+            r.before.ax, k.ax, r.before.pd, k.pd, r.before.lw, k.lw);
     }
 
     // one instance per process (e.g. both an ASI loader and Nioh3ModLoader present)
@@ -3800,13 +3815,19 @@ DWORD WINAPI Worker(LPVOID) {
     // state. It never engages without L1 (refused + logged by the governor).
     g_tgL1 = l1State == osd::State::On;
     g_tgFloor = cfg.tgFloor;
-    g_tgRatioPct = cfg.tgRatioPct;
+    g_tgRatioPct = fewcores::EffectiveTgRatioPct(cfg.tgRatioPct, physCores, cfg.fcMaxCpus);
     g_tgEnable = (vrrDone && cfg.tg == 1) ? 1u : 0u;
     exDone[menu::kExpTG] = vrrDone;
     if (cfg.tg && !vrrDone) Log("TG: needs VRR installed - not available");
-    else if (vrrDone)
-        Log("TG: tick governor available (switch %s, floor %d ticks/s, ratio %d %%)%s", g_tgEnable ? "ON" : "off", cfg.tgFloor,
-            cfg.tgRatioPct, g_tgL1 ? "" : " - L1 is not installed, so TG will refuse to engage (Proton: L1OnWine = 1)");
+    else if (vrrDone) {
+        if (g_tgRatioPct != cfg.tgRatioPct)
+            Log("TG: tick governor available (switch %s, floor %d ticks/s, ratio %d %% [clamped from %d %% on %d physical cores])%s",
+                g_tgEnable ? "ON" : "off", cfg.tgFloor, g_tgRatioPct, cfg.tgRatioPct, physCores,
+                g_tgL1 ? "" : " - L1 is not installed, so TG will refuse to engage (Proton: L1OnWine = 1)");
+        else
+            Log("TG: tick governor available (switch %s, floor %d ticks/s, ratio %d %%)%s", g_tgEnable ? "ON" : "off", cfg.tgFloor,
+                g_tgRatioPct, g_tgL1 ? "" : " - L1 is not installed, so TG will refuse to engage (Proton: L1OnWine = 1)");
+    }
     // ---- 1.7.0 GP: verify the engine's marker code (check sites, deps, token table) before gpuprof writes the two flags
     static bool s_gpCodeOk = false;
     if ((cfg.gpuProf || cfg.gpuMarkers) && known) {

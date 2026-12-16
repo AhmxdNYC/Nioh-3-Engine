@@ -16,6 +16,7 @@
 #include "gamerva.h"
 #include "patch_defaults.h"
 #include "poolopt.h"
+#include "fewcores.h"
 #include "../../shared/pattern_skip.h"
 
 namespace poolopt {
@@ -850,9 +851,19 @@ bool BootInit(uintptr_t base, const wchar_t* iniPath, bool knownBuild, LogFn log
 
     const int mc = (int)patchdef::SecIniInt(L"Patches", L"MeshletCap", 4, iniPath);
     g_cfg.meshletCap = mc <= 0 ? 0 : (mc > 64 ? 64 : mc);
-    g_cfg.poolConsolidate = patchdef::SecIniInt(L"Patches", L"PoolConsolidate", 0, iniPath) != 0 ? 1 : 0;
+    const int maxFew = std::clamp((int)patchdef::SecIniInt(L"Tuning", L"FewCores_MaxCpus", 4, iniPath), 1, 64);
+    int logCpus = 0;
+    const int physCores = fewcores::PhysicalCoresForProcess(&logCpus);
+    const int rawPc = (int)patchdef::SecIniInt(L"Patches", L"PoolConsolidate", -1, iniPath);
+    const int rawPf = (int)patchdef::SecIniInt(L"Patches", L"PrioFix", -1, iniPath);
+    g_cfg.poolConsolidate = fewcores::ResolveAuto(rawPc, physCores, maxFew);
     g_cfg.hybridPin = patchdef::SecIniInt(L"Patches", L"HybridPin", 1, iniPath) != 0 ? 1 : 0;
-    g_cfg.prioFix = patchdef::SecIniInt(L"Patches", L"PrioFix", 0, iniPath) != 0 ? 1 : 0;
+    g_cfg.prioFix = fewcores::ResolveAuto(rawPf, physCores, maxFew);
+    if (rawPc < 0 || rawPf < 0) {
+        PLOG("POOLOPT: auto on %d physical cores (%d logical, cap %d) -> PoolConsolidate=%d%s PrioFix=%d%s",
+             physCores, logCpus, maxFew, g_cfg.poolConsolidate, rawPc < 0 ? " (auto)" : "",
+             g_cfg.prioFix, rawPf < 0 ? " (auto)" : "");
+    }
 
     const int cw = (int)GetPrivateProfileIntW(L"Tuning", L"PoolConsolidate_Workers", 4, iniPath);
     g_cfg.consolidateWorkers = cw <= 0 ? 0 : (cw > 32 ? 32 : cw);
