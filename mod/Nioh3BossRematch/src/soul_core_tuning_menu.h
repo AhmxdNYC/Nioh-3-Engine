@@ -436,9 +436,9 @@ bool ScEqRowText(int item, bool sel, const char* mk, char* buf, size_t n, uint32
         if (dlc) {
             if (where >= 0) {
                 char sn[16]; ScwSlotName(where, sn, sizeof sn);
-                snprintf(buf, n, "%s X %3d. %s   equipped in %s", mk, ix + 1, nm, sn);
+                snprintf(buf, n, "%s X %3d. %s   equipped in %s", mk, ix + 1, rcore::DlcLockRowName(), sn);
             } else {
-                snprintf(buf, n, "%s X %3d. %s", mk, ix + 1, nm);
+                snprintf(buf, n, "%s X %3d. %s", mk, ix + 1, rcore::DlcLockRowName());
             }
             *color = sel ? cWhite : cDim;
         } else if (where >= 0) {

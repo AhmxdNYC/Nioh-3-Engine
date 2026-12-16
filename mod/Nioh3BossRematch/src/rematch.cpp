@@ -1125,11 +1125,49 @@ const char* DlcLockRoster(int i) {
     return rcore::DlcLockMessage(8, OwnsDlcBit(8));
 }
 #if BR_SOULCORE
-// Soul-core item id -> cached seal spawn character -> arena missions for that character.
-// No map yet, no mission link, or a list longer than 32: not locked. The menu thread does not scan game memory.
+// Direct game-data DLC1 flag from the live Item Master ([[[G_DATA]+0x68]], stride 0x1A0, item id u16 at +0x152,
+// IsDLC1 byte at +0x186 checked by Nioh3.exe 0x551190 / 0x55123C against System::HasDLC1 bit 8).
+// Cached once into a 65536-bit table so menu rendering does O(1) bit tests with zero per-frame game memory reads.
+bool ItemIsDlc1(uint16_t itemId) {
+    static uint64_t bits[1024] = {};
+    static int ready = 0;
+    static ULONGLONG retryAt = 0;
+    if (!ready) {
+        const ULONGLONG now = GetTickCount64();
+        if (retryAt && now < retryAt) return false;
+        uint64_t db = 0, t0 = 0, T = 0;
+        uint32_t n = 0;
+        if (!Rd(G_DATA, db) || !db || !Rd(db + 0x68, t0) || !t0 || !Rd(t0, T) || !T || !Rd(T + 4, n) || n == 0 || n > 200000) {
+            retryAt = now + 2000;
+            return false;
+        }
+        uint64_t tmp[1024] = {};
+        int flagged = 0;
+        for (uint32_t i = 0; i < n; ++i) {
+            const uint64_t row = T + 8 + (uint64_t)i * 0x1A0;
+            uint8_t dlc1 = 0;
+            uint16_t id = 0;
+            if (!Rd(row + 0x186, dlc1) || !Rd(row + 0x152, id)) {
+                retryAt = now + 2000;
+                return false;
+            }
+            if (dlc1 && id && id != 0xFFFF) {
+                tmp[id >> 6] |= (1ull << (id & 63));
+                ++flagged;
+            }
+        }
+        memcpy(bits, tmp, sizeof(bits));
+        ready = 1;
+        Log("Rematch: ItemMaster DLC1 (+0x186) indexed %u rows (%d DLC1 items)", n, flagged);
+    }
+    return (bits[itemId >> 6] >> (itemId & 63)) & 1u;
+}
+// Soul-core item id -> (1) direct ItemMaster +0x186 IsDLC1 flag (all 6 Hell Rising cores in game data),
+// (2) fallback via cached seal spawn character -> arena missions all era 8.
 const char* DlcLockCoreItem(int itemId) {
     if (itemId <= 0 || itemId > 0xFFFF) return nullptr;
     const uint16_t id = (uint16_t)itemId;
+    if (ItemIsDlc1(id)) return rcore::DlcLockItem(true, OwnsDlcBit(8));
     uint32_t chr = 0;
     if (bosslog::FormCoreChrOf(&id, 1, &chr) < 1 || !chr) return nullptr;
     using Fn = int (*)(uint32_t, uint32_t*, int);
@@ -6312,13 +6350,17 @@ int UiFill(UiRow* rows, int cap, char* footer, size_t nf) {
         else if (it[i] >= kItSummonRoster && it[i] < kItSummonRosterEnd) {
             char nm[64]; RosterEntry(it[i] - kItSummonRoster, nm, sizeof nm);
             const char* dlc = DlcLockRoster(it[i] - kItSummonRoster);
-            add(sel ? cWhite : dlc ? cDim : cGreen, sel, "%s %s%s", mk, dlc ? "X " : "", nm);
+            if (dlc) add(sel ? cWhite : cDim, sel, "%s X %s", mk, rcore::DlcLockRowName());
+            else add(sel ? cWhite : cGreen, sel, "%s %s", mk, nm);
         }
         else if (it[i] >= kItSummonA && it[i] < kItSummonEnd) {
             const int slot = it[i] >= kItSummonB ? 1 : 0;
             const int row = it[i] - (slot ? kItSummonB : kItSummonA);
             const char* dlc = (g_uiPages.page == uSummon) ? DlcLockForRow(row) : nullptr;
-            if (g_uiPages.page == uSummon && row >= 0 && (size_t)row < g_rows.size()) add(sel ? cWhite : dlc ? cDim : cGreen, sel, "%s %s%s", mk, dlc ? "X " : "", g_rows[(size_t)row].name);
+            if (g_uiPages.page == uSummon && row >= 0 && (size_t)row < g_rows.size()) {
+                if (dlc) add(sel ? cWhite : cDim, sel, "%s X %s", mk, rcore::DlcLockRowName());
+                else add(sel ? cWhite : cGreen, sel, "%s %s", mk, g_rows[(size_t)row].name);
+            }
             else add(sel ? cWhite : cGreen, sel, "%s   Summon as Boss %c (now: %s)", mk, 'A' + slot, SlotBossName(SlotChr(slot)));
         }
         else if (it[i] == kItRootRematch) add(sel ? cWhite : cGray, sel, "%s Boss Matches   A: open", mk);
@@ -6334,7 +6376,8 @@ int UiFill(UiRow* rows, int cap, char* footer, size_t nf) {
         else if (it[i] >= kItTrainHere && it[i] < kItTrainHereEnd) {
             const int row = it[i] - kItTrainHere;
             const char* dlc = DlcLockForRow(row);
-            add(sel ? cWhite : dlc ? cDim : g_rows[(size_t)row].warning[0] ? cOrange : (g_status[(size_t)row].load() == 2 || TrainHereOk(row) || rcore::WavesRow(g_rows[(size_t)row])) ? cGreen : cGray, sel, "%s %s%s%s%s", mk, dlc ? "X " : "", FavMark(row), g_rows[(size_t)row].name, g_rows[(size_t)row].warning[0] ? "  (known bug)" : "");  // human #94915: fightable = lit, not save progress
+            if (dlc) add(sel ? cWhite : cDim, sel, "%s X %s", mk, rcore::DlcLockRowName());
+            else add(sel ? cWhite : g_rows[(size_t)row].warning[0] ? cOrange : (g_status[(size_t)row].load() == 2 || TrainHereOk(row) || rcore::WavesRow(g_rows[(size_t)row])) ? cGreen : cGray, sel, "%s %s%s%s", mk, FavMark(row), g_rows[(size_t)row].name, g_rows[(size_t)row].warning[0] ? "  (known bug)" : "");  // human #94915: fightable = lit, not save progress
         }
         else if (it[i] == kItRootSummon) add(sel ? cWhite : cGray, sel, "%s Summon a boss here   A: open", mk);
         else if (it[i] == kItRootTools) { const int nb = SpawnedCount(); add(sel ? cWhite : nb ? cGreen : cGray, sel, "%s Active bosses (%d boss%s)   A: open", mk, nb, nb == 1 ? "" : "es"); }
@@ -6423,7 +6466,9 @@ int UiFill(UiRow* rows, int cap, char* footer, size_t nf) {
             add(sel ? cWhite : why ? cDim : cGreen, sel, "%s    Train in this arena (no boss, no waves)", mk);
         } else if (it[i] >= kItTeleport) {
             const int row = it[i] - kItTeleport;
-            if ((size_t)row < g_rows.size() && rcore::WavesRow(g_rows[(size_t)row])) {
+            if (DlcLockForRow(row)) {
+                add(sel ? cWhite : cDim, sel, "%s X %s", mk, rcore::DlcLockRowName());
+            } else if ((size_t)row < g_rows.size() && rcore::WavesRow(g_rows[(size_t)row])) {
                 add(sel ? cWhite : cGreen, sel, "%s %s%s", mk, FavMark(row), g_rows[(size_t)row].name);
             } else {
             const char* why = CanMatchArena(row);
@@ -6468,19 +6513,22 @@ int UiFill(UiRow* rows, int cap, char* footer, size_t nf) {
         } else {
             const Row& r = g_rows[(size_t)it[i]];
             const char* dlc = DlcLockForRow(it[i]);
-            const char* xm = dlc ? "X " : "";
+            if (dlc) {
+                add(sel ? cWhite : cDim, sel, "%s X %s", mk, rcore::DlcLockRowName());
+                continue;
+            }
             if (r.OpenWorld()) {
-                add(sel ? cWhite : dlc ? cDim : cGreen, sel, "%s %s%s%-40.40s %-10.10s %-11.11s %-14.14s", mk, xm, FavMark(it[i]), r.name, r.region, "Summon", "Open world");
+                add(sel ? cWhite : cGreen, sel, "%s %s%-40.40s %-10.10s %-11.11s %-14.14s", mk, FavMark(it[i]), r.name, r.region, "Summon", "Open world");
                 continue;
             }
             const char* routeWhy = CanMatchArena(it[i]);
-            const char* status = dlc ? "DLC" : r.warning[0] ? "Known bug" : r.lesson ? "Lesson" : r.route == rcore::kE ? "" : !routeWhy ? "Fight now" : TrainHereOk(it[i]) ? "Train here" : "Unavailable";
-            const uint32_t c = dlc ? cDim : r.warning[0] ? cOrange : !routeWhy || TrainHereOk(it[i]) ? cGreen : cDim;
+            const char* status = r.warning[0] ? "Known bug" : r.lesson ? "Lesson" : r.route == rcore::kE ? "" : !routeWhy ? "Fight now" : TrainHereOk(it[i]) ? "Train here" : "Unavailable";
+            const uint32_t c = r.warning[0] ? cOrange : !routeWhy || TrainHereOk(it[i]) ? cGreen : cDim;
             // human #78402: a scroll row is its own full label; the boss columns cut the enemy name and add 'Waves unverified'.
-            if (g_uiPages.page != uActions && rcore::WavesRow(r)) { add(sel ? cWhite : dlc ? cDim : cGreen, sel, "%s %s%s%s", mk, xm, FavMark(it[i]), r.name); continue; }
-            if (g_uiPages.page == uActions) add(sel ? cWhite : c, sel, "%s %sReplay mission: %s   %s %s", mk, xm, r.name, rcore::RouteName(r.route), r.Verified() ? "" : "unverified");
+            if (g_uiPages.page != uActions && rcore::WavesRow(r)) { add(sel ? cWhite : cGreen, sel, "%s %s%s", mk, FavMark(it[i]), r.name); continue; }
+            if (g_uiPages.page == uActions) add(sel ? cWhite : c, sel, "%s Replay mission: %s   %s %s", mk, r.name, rcore::RouteName(r.route), r.Verified() ? "" : "unverified");
             else
-                add(sel ? cWhite : c, sel, "%s %s%s%-40.40s %-10.10s %-11.11s %-14.14s %s", mk, xm, FavMark(it[i]), r.name, r.region, status, rcore::RouteName(r.route),
+                add(sel ? cWhite : c, sel, "%s %s%-40.40s %-10.10s %-11.11s %-14.14s %s", mk, FavMark(it[i]), r.name, r.region, status, rcore::RouteName(r.route),
                     r.route == rcore::kX ? "" : r.Verified() ? "" : "unverified");
         }
     }

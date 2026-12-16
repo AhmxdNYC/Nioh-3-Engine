@@ -30,6 +30,11 @@ inline const char* DlcLockMessage(int era, int owns8) {
     if (era == 8 && owns8 == 0) return "Buy DLC support Team Ninja!";
     return nullptr;
 }
+inline const char* DlcLockRowName() { return "BUY DLC SUPPORT TEAM NINJA"; }
+// Direct item-master DLC1 flag (ItemMasterRow +0x186, checked by Nioh3.exe 0x551190 against HasDLC1 bit 8).
+inline const char* DlcLockItem(bool isDlc1, int owns8) {
+    return isDlc1 ? DlcLockMessage(8, owns8) : nullptr;
+}
 // A soul core locks only when every linked arena mission is era 8 and HasDLC1 is off.
 // n <= 0, a null list, or any era other than 8: not locked. Not a core-name list.
 inline const char* DlcLockCore(const int* eras, int n, int owns8) {

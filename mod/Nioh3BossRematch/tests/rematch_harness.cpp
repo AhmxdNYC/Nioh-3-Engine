@@ -985,6 +985,9 @@ int main(int argc, char** argv) {
         CHECK(rcore::DlcLockCore(unread, 2, 0) == nullptr, "an unreadable mission era does not lock a core");
         CHECK(rcore::DlcLockCore(both, 0, 0) == nullptr && rcore::DlcLockCore(nullptr, 3, 0) == nullptr, "no mission link is not locked");
         CHECK(rcore::DlcLockCore(both, -1, 0) == nullptr, "an incomplete mission list is not locked");
+        CHECK(rcore::DlcLockItem(true, 0) && !strcmp(rcore::DlcLockItem(true, 0), "Buy DLC support Team Ninja!"), "ItemMaster +0x186 DLC1 core locks when HasDLC1 is off");
+        CHECK(rcore::DlcLockItem(true, 1) == nullptr && rcore::DlcLockItem(true, -1) == nullptr && rcore::DlcLockItem(false, 0) == nullptr, "ItemMaster +0x186 respects ownership and base items");
+        CHECK(!strcmp(rcore::DlcLockRowName(), "BUY DLC SUPPORT TEAM NINJA"), "locked row name switches to BUY DLC SUPPORT TEAM NINJA");
     }
     printf("%d checks, %d failed\n", g_ok + g_fail, g_fail);
     if (!g_fail) printf("ALL PASSED\n");

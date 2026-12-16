@@ -1930,7 +1930,98 @@ static void FightBeginSession(void) {
     else FightLabel(name, (int)sizeof name, g_tr.tok, g_tr.chr);
     FightBegin(g_tr.practice ? FL_PRACTICE : FL_BOSSMATCH, name, g_tr.tok, g_tr.chr);
 }
+static __attribute__((noinline)) int TrRdBytes(void* dst, uintptr_t src, size_t n) {
+    if (src < 0x10000ull) return 0;
+    __try { memcpy(dst, (const void*)src, n); return 1; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
+static int TrMissionEra(uint32_t id) {
+    if (!id || id > 0xFFFFu) return -1;
+    uint64_t root = 0, dm = 0, tab = 0, map = 0, begin = 0, end = 0;
+    uint32_t count = 0, empty = 0;
+    if (!Rd64(B + Grva(0x45B9E30), &root) || !root || !Rd64(root, &dm) || !dm || !Rd64(dm, &tab) || !tab) return -1;
+    if (!TrRdBytes(&count, tab + 4, 4) || count == 0 || count > 4096) return -1;
+    if (!Rd64(dm + 0x20, &map) || !map || !TrRdBytes(&empty, map + 4, 4) || !Rd64(map + 8, &begin) || !Rd64(map + 0x10, &end) || end <= begin) return -1;
+    const uint64_t bytes = end - begin;
+    if (bytes < 8 || (bytes & 7)) return -1;
+    const uint64_t cap = bytes >> 3;
+    if (!cap || cap > 200000) return -1;
+    const uint32_t h = (id * 9u) & 0x7FFFFFFFu;
+    const uint32_t c = h ^ (h >> 11);
+    const uint32_t hash = ((c << 15) + c + (id >> 16)) & 0x7FFFFFFFu;
+    uint64_t slot = hash % cap;
+    for (uint64_t step = 0; step < cap; ++step) {
+        uint32_t pair[2] = {0, 0};
+        if (!TrRdBytes(pair, (uintptr_t)(begin + slot * 8), 8)) return -1;
+        if (pair[0] == id) {
+            if (pair[0] == empty || pair[1] >= count) return -1;
+            uint8_t era = 0;
+            return TrRdBytes(&era, (uintptr_t)(tab + 8 + (uint64_t)pair[1] * 0x198 + 0x160), 1) ? (int)era : -1;
+        }
+        if (pair[0] == empty) return -1;
+        if (++slot >= cap) slot = 0;
+    }
+    return -1;
+}
+static int TrOwnsDlc1(void) {
+    static uint64_t bitset = 0, trialFlag = 0;
+    static int ready = 0;
+    static ULONGLONG retryAt = 0;
+    if (!ready) {
+        const ULONGLONG now = GetTickCount64();
+        if (retryAt && now < retryAt) return -1;
+        uint32_t pe = 0, sz = 0;
+        if (!B || !TrRdBytes(&pe, B + 0x3C, 4) || pe < 0x40 || pe > 0x1000 || !TrRdBytes(&sz, B + pe + 0x50, 4) || sz < 0x100000 || sz > 0x8000000) {
+            retryAt = now + 2000; return -1;
+        }
+        uint8_t* chunk = (uint8_t*)malloc(0x10000 + 32);
+        if (!chunk) return -1;
+        int hits = 0; int32_t bitDisp = 0; uint64_t at = 0, flag = 0;
+        static const uint8_t head[7] = {0x48, 0x83, 0xEC, 0x28, 0x4C, 0x8B, 0x05};
+        for (uint32_t off = 0x1000; off + 24 < sz && hits <= 1; off += 0x10000) {
+            const uint32_t n = (sz - off) < (0x10000u + 32u) ? (sz - off) : (0x10000u + 32u);
+            if (n < 24 || !TrRdBytes(chunk, B + off, n)) continue;
+            const uint32_t lim = (n - 24) < 0x10000u ? (n - 24) : 0x10000u;
+            for (uint32_t i = 0; i < lim; ++i) {
+                const uint8_t* b = chunk + i;
+                if (memcmp(b, head, 7) != 0 || b[11] != 0x4D || b[12] != 0x85 || b[13] != 0xC0 || b[14] != 0x74 || b[16] != 0xE8 || b[21] != 0x84 || b[22] != 0xC0) continue;
+                int32_t bd = 0, tr = 0; memcpy(&bd, b + 7, 4); memcpy(&tr, b + 17, 4);
+                const uint64_t fn = B + off + i + 21 + (int64_t)tr;
+                uint8_t th[8] = {0};
+                if (!TrRdBytes(th, (uintptr_t)fn, 7) || th[0] != 0x48 || th[1] != 0x8B || th[2] != 0x05) continue;
+                int32_t td = 0; memcpy(&td, th + 3, 4);
+                const uint64_t tf = fn + 7 + (int64_t)td;
+                if (tf <= 0x10000) continue;
+                at = B + off + i; bitDisp = bd; flag = tf;
+                if (++hits > 1) break;
+            }
+        }
+        free(chunk);
+        if (hits != 1) { retryAt = now + 2000; return -1; }
+        bitset = at + 11 + (int64_t)bitDisp;
+        trialFlag = flag;
+        ready = 1;
+    }
+    uint64_t tobj = 0; uint8_t tflag = 0;
+    if (Rd64((uintptr_t)trialFlag, &tobj) && tobj && TrRdBytes(&tflag, (uintptr_t)(tobj + 0x3C), 1) && tflag) return 0;
+    uint64_t obj = 0, q = 0;
+    if (!Rd64((uintptr_t)bitset, &obj) || !obj) return 0;
+    if (!Rd64((uintptr_t)(obj + 8), &q)) return -1;
+    return (int)((q >> 8) & 1);
+}
+__declspec(dllexport) int Nioh3Training_ChrMissions(uint32_t chr, uint32_t* ids, int cap);
+static int TrDlcBlockMission(uint32_t mission) {
+    return TrMissionEra(mission) == 8 && TrOwnsDlc1() == 0;
+}
+static int TrDlcBlockChr(uint32_t chr) {
+    if (!chr) return 0;
+    uint32_t mids[32];
+    const int n = Nioh3Training_ChrMissions(chr, mids, 32);
+    if (n <= 0 || n > 32) return 0;
+    for (int i = 0; i < n; ++i) if (TrMissionEra(mids[i]) != 8) return 0;
+    return TrOwnsDlc1() == 0;
+}
 static int TrainStart(const char* tok, float d) {
+    if (TrDlcBlockChr(TokChr(tok, 0))) { g_practice_next = 0; Log("TRAIN %s: refused (Buy DLC support Team Ninja!)", tok); return 0; }
     if (GameState() && GameState()[2]) { g_practice_next = 0; Log("TRAIN %s: a load is running, refused", tok); return 0; }  // #121923: a refused session never leaves Practice set
     memset(&g_np, 0, sizeof g_np);
     memset(&g_fb, 0, sizeof g_fb);
@@ -2101,6 +2192,7 @@ static void TrainTick(void) {
 }
 // C API (bridge 4942) for Boss Rematch: Nioh3Training_Summon(missionId or charId) starts a no-load session (1 = started), _Retry() resets the round, _StopTraining() ends it.
 __declspec(dllexport) int Nioh3Training_Summon(uint32_t id) {
+    if (TrDlcBlockMission(id) || TrDlcBlockChr(id)) { Log("SUMMON %u (0x%X): refused (Buy DLC support Team Ninja!)", id, id); return 0; }
     const char* t = SummonTok(id); char tok[32];
     if (t) snprintf(tok, sizeof tok, "%s", t); else snprintf(tok, sizeof tok, "%u", id);
     return TrainStart(tok, (float)g_cfg_tr_dist);
@@ -3976,6 +4068,7 @@ static void FightNowMenuLine(void) {
 }
 
 N3T_API int Nioh3Training_FightNow(uint32_t mission) {
+    if (TrDlcBlockMission(mission)) { g_arena_only_next = 0; g_practice_next = 0; Log("FIGHTNOW mission 0x%X: refused (Buy DLC support Team Ninja!)", mission); return 0; }
     FightNowMenuLine();
     g_pick = 0;
     // #107514: an arena-only pick never takes the in-place swap (it spawns the boss); Boss Rematch then does the native load and its own warp
@@ -4003,6 +4096,7 @@ N3T_API void Nioh3Training_SetArenaOnlyNext(int on) { g_arena_only_next = on != 
 // cross-world switch or summon); 0 = no row / not handled: the caller must NOT issue a native mission request for it (a field row's mission id is
 // an open-field region), summon it here instead (Nioh3Training_SummonSlotChr).
 N3T_API int Nioh3Training_FightNowChr(uint32_t chr) {
+    if (TrDlcBlockChr(chr)) { Log("FIGHTNOW chr %u: refused (Buy DLC support Team Ninja!)", chr); return 0; }
     FightNowMenuLine();
     ArenaRow* r = FindRowChr(chr);
     if (!r) { Log("FIGHTNOW chr %u: no arena row", chr); return 0; }
@@ -4463,6 +4557,7 @@ static volatile LONG g_rq_op, g_rq_slot; static volatile uint32_t g_rq_mission, 
 static int SlotAlive(int s) { if (s < 0 || s >= N3T_SLOTS || !g_slot_act[s]) return 0; if (g_slot_native[s]) return NativeSlotAlive(s); for (int i = 0; i < g_nsp; ++i) if (g_sp_actor[i] == g_slot_act[s]) return 1; return 0; }
 // user #14309: slot 0..N3T_SLOTS-1 (Boss A, B, C ...); -1 = the first free letter ('Summon another boss'). A taken slot is replaced.
 N3T_API int Nioh3Training_SummonSlot(int slot, uint32_t mission) {
+    if (TrDlcBlockMission(mission)) { Log("MENU summon slot mission 0x%X refused (Buy DLC support Team Ninja!)", mission); return 0; }
     if (slot == -1) slot = SlotFree();
     if (slot < 0 || slot >= N3T_SLOTS || !mission || g_rq_op || g_sp.active) return 0;
     if (g_slot_native[slot] && SlotAlive(slot)) return 0;
@@ -4471,13 +4566,14 @@ N3T_API int Nioh3Training_SummonSlot(int slot, uint32_t mission) {
 }
 // user #22984: summon a roster boss (character id from Nioh3Training_RosterEntry) as the given letter, -1 = the first free one
 N3T_API int Nioh3Training_SummonSlotChr(int slot, uint32_t chr) {
+    if (TrDlcBlockChr(chr)) { Log("MENU summon slot chr %u refused (Buy DLC support Team Ninja!)", chr); return 0; }
     if (slot == -1) slot = SlotFree();
     if (slot < 0 || slot >= N3T_SLOTS || !chr || g_rq_op || g_sp.active) return 0;
     if (g_slot_native[slot] && SlotAlive(slot)) return 0;
     if (!SlotAlive(slot) && g_nsp >= MAXSP) { Log("MENU summon slot %c refused: %d spawned actors tracked (remove all summoned bosses first)", 'A' + slot, g_nsp); return 0; }
     g_rq_slot = slot; g_rq_mission = 0; g_rq_chr = chr; InterlockedExchange(&g_rq_op, 1); return 1;
 }
-N3T_API int Nioh3Training_TrainHere(uint32_t mission) { if (!mission || g_rq_op || g_sp.active) return 0; g_rq_mission = mission; InterlockedExchange(&g_rq_op, 4); return 1; }  // user #13223
+N3T_API int Nioh3Training_TrainHere(uint32_t mission) { if (!mission || TrDlcBlockMission(mission) || g_rq_op || g_sp.active) return 0; g_rq_mission = mission; InterlockedExchange(&g_rq_op, 4); return 1; }  // user #13223
 N3T_API void Nioh3Training_SetPracticeNext(int on) { g_practice_next = on != 0; }  // user #13223: 1 = the next session (arena Fight now) is a Practice session
 N3T_API int Nioh3Training_DespawnAll(void) { if (g_rq_op) return 0; InterlockedExchange(&g_rq_op, 2); return 1; }
 N3T_API int Nioh3Training_SlotCount(void) { return N3T_SLOTS; }  // user #14309: how many boss letters the menu may offer
