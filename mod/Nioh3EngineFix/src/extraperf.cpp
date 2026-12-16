@@ -26,6 +26,12 @@ volatile uint64_t ep_propCalls = 0;
 // #151195 ParticleAmount (caveParticleSpawn in extraperf.asm). 1.0 = stock. Presets never write this.
 float ep_pamMul = 1.0f;
 volatile uint64_t ep_pamCalls = 0;
+// Always-on VFX telemetry (PAM1 unconditional emit counters + EPF2 per-view GPU particle peak latch)
+volatile uint64_t ep_pamAllCalls = 0;
+volatile uint64_t ep_pamSpawned = 0;
+uintptr_t ep_vfxGpuBase = 0;
+volatile uint32_t ep_vfxPeakGrp = 0;
+volatile uint32_t ep_vfxPeakPart = 0;
 }
 
 namespace extraperf {

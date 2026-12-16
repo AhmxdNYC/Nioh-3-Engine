@@ -102,7 +102,7 @@ inline int SettingsPage(int id) {
     if (id == kXAS || id == kXPJH || (id >= kXVSMA && id <= kXCLDR)) return pGpu;
     if (id >= kXW6 && id <= kXPCM) return pCpu;
     if (id >= kGR2a && id <= kGR1) return pProton;
-    if ((id >= kVrr && id <= kLat) || id == kGpu) return pSafe;
+    if ((id >= kVrr && id <= kLat) || id == kFrameWarp || id == kGpu) return pSafe;
     if (id >= kWorkerCap && id <= kFgWine) return pBoot;
     if (id == kFg) return pFrameGen;
     if (id == kFgState || id == kUpscaler) return pDisplay;  // #37433: status readouts, not a setting

@@ -25,6 +25,7 @@
 #include "menu.h"
 #include "perfsnap.h"
 #include "perfsnap_core.h"
+#include "vfxstats.h"
 
 namespace hitchlog {
 
@@ -58,6 +59,7 @@ struct Prev {
     long w[kNumStages] = {};          // existing counters W3 L1 F1 W6 GF DS (index = Stage)
     long long wt[kNumStages] = {};    // their QPC tick totals where the mod keeps one (W6 GF DS)
     bool bk = false;                  // engine back-end cumulative waits read
+    uint64_t vfxEmitCalls = 0;        // PAM1 cumulative CPU emitter calls at previous present
     double bkMs[4] = {};              // bkstats::CumWaitsMs
     uint64_t pjSeen = 0, pjMiss = 0;  // PJ: engine PSO creates seen / handover misses
     int pjMode = 0;
@@ -350,9 +352,18 @@ void LogHitch(int64_t now, int64_t gap, const Prev& cur, long long maxPack, DWOR
         h.ramLoad = haveRam ? (int)ms2.dwMemoryLoad : -1;
         perfsnap::NoteHitch(h);
     }
+    char vfxBuf[96] = "-";
+    {
+        vfxstats::Sample vs;
+        if (vfxstats::ReadSample(vs, false)) {
+            const uint64_t dEmit = cur.vfxEmitCalls >= g_prev.vfxEmitCalls ? cur.vfxEmitCalls - g_prev.vfxEmitCalls : 0;
+            std::snprintf(vfxBuf, sizeof vfxBuf, "disp %u nodisp %u emit %llu ggrp %u gpart %u",
+                          vs.disp, vs.nodisp, (unsigned long long)dEmit, vs.gpuGrp, vs.gpuPart);
+        }
+    }
     g_log("HITCH #%ld gap %.1f ms | gt cpu %.1f ms %.0f%% | proc cpu %.1f ms %.2f cores | pf %lu | rd %.1f MB %llu ops | wr %.1f MB | "
           "last %s | max %s | waits %s | bks %s | frame %s | pj %s | menu %d pause %d mode %d act %d | ld %s | ram %.0f/%.0f MB load %lu%% | "
-          "commit %.0f/%.0f MB | ws %.0f MB | vram %s | t %.1f s",
+          "commit %.0f/%.0f MB | ws %.0f MB | vram %s | t %.1f s | vfx %s",
           g_hitches, gapMs, gtCpu, gapMs > 0 ? gtCpu * 100.0 / gapMs : 0.0, prCpu, gapMs > 0 ? prCpu / gapMs : 0.0,
           (unsigned long)(cur.faults - g_prev.faults), (double)(cur.rdBytes - g_prev.rdBytes) / kMB,
           (unsigned long long)(cur.rdOps - g_prev.rdOps), (double)(cur.wrBytes - g_prev.wrBytes) / kMB, last, mx, waits, bk, fr, pjb,
@@ -361,7 +372,7 @@ void LogHitch(int64_t now, int64_t gap, const Prev& cur, long long maxPack, DWOR
           haveRam ? (unsigned long)ms2.dwMemoryLoad : 0ul,
           haveRam ? (double)(ms2.ullTotalPageFile - ms2.ullAvailPageFile) / kMB : -1.0,
           haveRam ? (double)ms2.ullTotalPageFile / kMB : -1.0, havePm ? (double)pmc.WorkingSetSize / kMB : -1.0, vram,
-          Ms(now - g_t0) / 1000.0);
+          Ms(now - g_t0) / 1000.0, vfxBuf);
 }
 
 }  // namespace
@@ -407,6 +418,7 @@ void OnGamePresent(int64_t now) {
     cur.w[kW6] = Rd(g_c.w6), cur.w[kGF] = Rd(g_c.gf), cur.w[kDS] = Rd(g_c.ds);
     cur.wt[kW6] = Rd(g_c.w6Ticks), cur.wt[kGF] = Rd(g_c.gfTicks), cur.wt[kDS] = Rd(g_c.dsTicks);
     cur.bk = bkstats::CumWaitsMs(cur.bkMs);
+    cur.vfxEmitCalls = ep_pamAllCalls;
     pj::Stats pjs;
     pj::GetStats(pjs);
     cur.pjMode = pjs.mode;

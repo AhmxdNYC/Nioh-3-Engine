@@ -1,5 +1,5 @@
 {
-  "version": "1.9.19",
+  "version": "1.9.20",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "Universal GPU wins (same picture): embeds the fast GHDM shadow depth-reduction shader (0x0104840c.file) with automatic SHA-256 backup/restore and auto-sizes GpuUploadHeap's local VRAM cap for 12-24 GB ReBAR GPUs. Adds a 3-tier Handheld Preset Ladder (Balanced / Performance / 60) that reaches ~60 fps standing and ~55 walking at native 1080p on ROG Ally with Frame Gen OFF, fixes Handheld VRS PSO tracking so shrine glow, lights and characters stay sharp (VrsWideExclude 70), adds opt-in SkipRenewFilter, and fixes high-core-count report telemetry."
+  "notes": "Adds Native DX12 Frame Warp (OFF by default; live toggle in Settings > Game > Frame warp) that late-reprojects camera motion right before display across AMD, NVIDIA and Intel GPUs with automatic FSR Frame Generation support and 100% unwarped HUD/OSD. Also adds zero-hook VFX / special-effects performance telemetry (CPU emitters, all 9 EffectUpdate worker threads, and GPU particle peaks) to 30 s logs, HITCH lines, and player reports."
 }
