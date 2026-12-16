@@ -58,8 +58,8 @@ void LogClear() {
 uint32_t g_clock = 1000;
 uint32_t Clock() { return g_clock; }
 
-constexpr uint32_t kSpan = 0x1A80000;
-constexpr uint32_t kPages[] = {0x1350000, 0x1351000, 0x1A74000, 0x3D1000, 0x4A5000};
+constexpr uint32_t kSpan = 0x2F20000;
+constexpr uint32_t kPages[] = {0x1350000, 0x1351000, 0x1A74000, 0x3D1000, 0x4A5000, 0x2F00000, 0x2F01000, 0x2F14000};
 constexpr uint32_t kStubs = 0x1A74F00;  // harness entry stubs (tail of the frame loop page copy, past 1A74C48)
 
 int g_frameCalls = 0, g_preCalls = 0;
@@ -151,7 +151,9 @@ int main(int argc, char** argv) {
                     {0x4A5469, "fb je"},          {0x4A56C6, "fb exit"},         {0x1350215, "watcher head"},
                     {0x1A74A0C, "post call A"},   {0x1A74A12, "post A jmp"},     {0x1A74A25, "post call B"},
                     {0x1A74A2A, "post B reload"}, {0x1A749EE, "post flag"},      {0x1A74A09, "post A edx"},
-                    {0x1A74A1F, "post B edx"},    {0x1A74A35, "post flag clear"}};
+                    {0x1A74A1F, "post B edx"},    {0x1A74A35, "post flag clear"},
+                    {0x2F00A74, "flush cmp"},     {0x2F00A7C, "flush jne"},      {0x2F00A82, "flush lea"},
+                    {0x2F00A89, "flush add"},     {0x2F00A90, "flush jmp"}};
         for (const Mut& m : muts) {
             uint8_t* img = LoadImage(argv[1]);
             CHECK(img, "dump %s not loaded", argv[1]);
@@ -167,6 +169,7 @@ int main(int argc, char** argv) {
             CHECK(img[0x4A5461] == 0x48 || m.rva == 0x4A5461, "%s: frame-begin device site written", m.what);
             CHECK(img[0x4A532E] == 0x48 || m.rva == 0x4A532E, "%s: frame-begin swapchain site written", m.what);
             CHECK(img[0x1A74A0B] == 0x41 && img[0x1A74A24] == 0xFF, "%s: post-frame flush site written", m.what);
+            CHECK(img[0x2F00A82] == 0x48 || m.rva == 0x2F00A82, "%s: teardown flush site written", m.what);
             VirtualFree(img, 0, MEM_RELEASE);
         }
     }
@@ -202,9 +205,10 @@ int main(int argc, char** argv) {
     uint8_t* img = LoadImage(argv[1]);
     CHECK(img, "dump not loaded");
     if (!img) return 1;
-    uint8_t frameOrig[5], preOrig[6], fbSwapOrig[7], fbDevOrig[7], postAOrig[7], postBOrig[6];
+    uint8_t frameOrig[5], preOrig[6], fbSwapOrig[7], fbDevOrig[7], postAOrig[7], postBOrig[6], flushOrig[7];
     memcpy(postAOrig, img + 0x1A74A0B, 7);
     memcpy(postBOrig, img + 0x1A74A24, 6);
+    memcpy(flushOrig, img + 0x2F00A82, 7);
     memcpy(frameOrig, img + 0x1A749CB, 5);
     memcpy(preOrig, img + 0x1A746EE, 6);
     memcpy(fbSwapOrig, img + 0x4A532E, 7);
@@ -223,6 +227,7 @@ int main(int argc, char** argv) {
     CHECK(img[0x4A5461] == 0xE8 && img[0x4A5466] == 0x90 && img[0x4A5467] == 0x90, "fb device site not a call + pad");
     CHECK(img[0x1A74A0B] == 0xE8 && img[0x1A74A10] == 0x90 && img[0x1A74A11] == 0x90, "post A site not a call + pad");
     CHECK(img[0x1A74A24] == 0xE8 && img[0x1A74A29] == 0x90, "post B site not a call + pad");
+    CHECK(img[0x2F00A82] == 0xE8 && img[0x2F00A87] == 0x90 && img[0x2F00A88] == 0x90, "flush site not a call + pad");
 
     // Markers where the game code continues (bytes already checked at install): 1350CB7: ret; 1A749D0 / 1A746F4 jump
     // back into the frame / pre entry stubs below.
@@ -236,6 +241,9 @@ int main(int argc, char** argv) {
     Put(img + 0x4A5335, kRet1, sizeof kRet1);
     Put(img + 0x4A5359, kRet2, sizeof kRet2);
     Put(img + 0x4A5468, kZf, sizeof kZf);
+    // Teardown flush markers (GH #256): 2F01108 (live queue path) -> eax 1; 2F14328 (live ring fallback) -> eax 2.
+    Put(img + 0x2F01108, kRet1, sizeof kRet1);
+    Put(img + 0x2F14328, kRet2, sizeof kRet2);
 
     // Entry stubs (the registers the sites expect):
     //  frame(engine):  push r13; sub rsp,20h; mov r13,rcx; xor r9d,r9d; mov r8d,7; xor edx,edx; mov rcx,r13;
@@ -405,6 +413,31 @@ int main(int argc, char** argv) {
     CHECK(g_postCalls == 3, "torn device: post-frame flush ran");
     CHECK(devresetguard::PostSkipped() == 5, "post-frame skips %llu (want 5)",
           (unsigned long long)devresetguard::PostSkipped());
+    // 5c. GH #256: teardown ring flush 2F00A74 called on retry 1 after teardown #1 zeroed [rcx+580h], [rcx+5B0h], [rcx+588h].
+    {
+        using FlushEntry = uint32_t(__fastcall*)(void* devPlus10);
+        auto flushFn = reinterpret_cast<FlushEntry>(img + 0x2F00A74);
+        alignas(16) static uint8_t fdev[0x700];
+        memset(fdev, 0, sizeof fdev);
+        // Live queue ([+580h] != 0) -> jumps to 2F01108 (returns 1), 0 skips
+        *reinterpret_cast<uint64_t*>(fdev + 0x580) = 1;
+        CHECK(flushFn(fdev) == 1 && devresetguard::FlushSkipped() == 0, "live queue flush must take 2F01108");
+        // Live ring + waiter ([+580h] == 0, [+5B0h] != 0, [+588h] != 0) -> jumps to 2F14328 (returns 2), 0 skips
+        *reinterpret_cast<uint64_t*>(fdev + 0x580) = 0;
+        *reinterpret_cast<uint64_t*>(fdev + 0x5B0) = 0x1234;
+        *reinterpret_cast<uint64_t*>(fdev + 0x588) = 0x5678;
+        CHECK(flushFn(fdev) == 2 && devresetguard::FlushSkipped() == 0, "live ring flush must reach 2F14328");
+        // Exact GH #256 crash state: all zero after teardown #1 -> must skip 2F14328 cleanly, increment FlushSkipped
+        memset(fdev, 0, sizeof fdev);
+        flushFn(fdev);
+        CHECK(devresetguard::FlushSkipped() == 1, "torn-down ring flush must skip (got %llu)",
+              (unsigned long long)devresetguard::FlushSkipped());
+        // Null waiter only -> must also skip cleanly (prevents 2F1434C crash)
+        *reinterpret_cast<uint64_t*>(fdev + 0x5B0) = 0x1234;
+        flushFn(fdev);
+        CHECK(devresetguard::FlushSkipped() == 2, "null waiter flush must skip (got %llu)",
+              (unsigned long long)devresetguard::FlushSkipped());
+    }
     const uint64_t fbHeld = devresetguard::FrameBeginSkipped();
 
     // 6. Frames while torn down: nothing runs on the device; the loop sees "not rendered".
@@ -467,6 +500,7 @@ int main(int argc, char** argv) {
     CHECK(memcmp(img + 0x4A5461, fbDevOrig, 7) == 0, "give-up: frame-begin device site not restored");
     CHECK(memcmp(img + 0x1A74A0B, postAOrig, 7) == 0, "give-up: post-frame flush A not restored");
     CHECK(memcmp(img + 0x1A74A24, postBOrig, 6) == 0, "give-up: post-frame flush B not restored");
+    CHECK(memcmp(img + 0x2F00A82, flushOrig, 7) == 0, "give-up: teardown flush site not restored");
     CHECK(img[0x1350CB0] == 0xE8, "give-up: reset site must stay (we return into it)");
     watcher[0x138] = 1;
     reset(watcher, 0, 0);

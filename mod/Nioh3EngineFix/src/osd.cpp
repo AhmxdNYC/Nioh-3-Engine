@@ -2974,6 +2974,7 @@ void Start(const StartupInfo& si) {
             fwarp::Cfg fc;
             fc.mode = I(L"Latency", L"FrameWarp", 0);
             fc.fgOn = I(L"Latency", L"FrameWarpFgOn", 1);
+            fc.fgOff = I(L"Latency", L"FrameWarpFgOff", 0);
             fc.lag = I(L"Latency", L"FrameWarpLag", 1);
             fc.maxDeg = IniFloat(f, L"Latency", L"FrameWarpMaxDeg", 12.f);
             fc.flip = I(L"Latency", L"FrameWarpFlip", 0);

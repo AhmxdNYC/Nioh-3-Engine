@@ -1535,6 +1535,7 @@ void Init(LogFn log, const Cfg& cfg, uintptr_t exeBase) {
     g_cfg = cfg;
     g_cfg.mode = std::clamp(g_cfg.mode, 0, 2);
     g_cfg.fgOn = g_cfg.fgOn ? 1 : 0;
+    g_cfg.fgOff = g_cfg.fgOff ? 1 : 0;
     g_cfg.lag = std::clamp(g_cfg.lag, 0, 8);
     g_cfg.maxDeg = std::clamp(g_cfg.maxDeg, 0.5f, 45.f);
     g_cfg.flip = g_cfg.flip ? 1 : 0;
@@ -1669,9 +1670,9 @@ void OnProxyPresent(ID3D12Device* dev, ID3D12CommandQueue* gameQ, int64_t now) {
     }
 }
 
-// ---- Mode A (FG off): Late Camera Warp at Bottom Present (#192458 + #192773) -----------------------------------------
+// ---- Mode A (FG off, opt-in via FrameWarpFgOff = 1): Late Camera Warp at Bottom Present (#192458 + #192773) ----------
 bool Apply(ID3D12Device* dev, ID3D12CommandQueue* q, IDXGISwapChain3* sc3, int64_t now) {
-    if (!On() || !dev || !q || !sc3) return false;
+    if (!On() || !g_cfg.fgOff || !dev || !q || !sc3) return false;
     if (g_mode.load(std::memory_order_acquire) == 2) return false;  // Mode 2 = Mode B identity diagnostic only
     const int64_t t0 = Qpc();
     bool warped = false;

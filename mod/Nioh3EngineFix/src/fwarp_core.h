@@ -310,13 +310,24 @@ inline WarpEval EvaluateWarp(const Pose& src, const Pose& dst, uint32_t width, u
     }
     ev.angleDeg = AngleDeg(ev.bs, ev.bd);
     ev.eyeMove = Dist3(src.eye, dst.eye);
-    if (ev.angleDeg < kIdleAngleDeadzoneDeg && ev.eyeMove < kIdleEyeMoveDeadzone) {
+    // Gate strictly on camera rotation (Report #255): pure walking translation must never trigger a planar warp
+    // (warping forward/lateral character translation through a single pivot plane zooms/shears the entire frame).
+    if (ev.angleDeg < kIdleAngleDeadzoneDeg) {
         ev.decision = WarpDecision::kDeadzone;
         return ev;
     }
     if (ev.angleDeg > maxDeg) {
         ev.decision = WarpDecision::kCut;
         return ev;
+    }
+
+    // Subtract player target translation from dst.eye when the camera eye actually moved (Report #255):
+    // keeps the player character locked at pivot = src.tgt during orbit turns while eliminating walking zoom/shear.
+    float eyeD[3] = {ev.bd.eye[0], ev.bd.eye[1], ev.bd.eye[2]};
+    if (ev.eyeMove > 1e-3f) {
+        eyeD[0] -= (dst.tgt[0] - src.tgt[0]);
+        eyeD[1] -= (dst.tgt[1] - src.tgt[1]);
+        eyeD[2] -= (dst.tgt[2] - src.tgt[2]);
     }
 
     const float tanY = std::tan(src.lens * 0.5f);
@@ -327,7 +338,7 @@ inline WarpEval EvaluateWarp(const Pose& src, const Pose& dst, uint32_t width, u
         ev.cb.k[at + 2] = v[2];
         ev.cb.k[at + 3] = 0.f;
     };
-    put(0, ev.bd.eye);
+    put(0, eyeD);
     put(4, ev.bd.f);
     put(8, ev.bd.r);
     put(12, ev.bd.u);
