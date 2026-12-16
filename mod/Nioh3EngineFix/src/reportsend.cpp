@@ -225,7 +225,9 @@ void TailLines(const wchar_t* name, const char* mod, int maxLines, std::vector<s
 // (install lines, max 16) and its newest 4 MB (newest maxLines). They go in the snapshot text as one "-- key log lines --"
 // section (before the settings sections, like the player log), not as events: events are capped at 200 by the site (#174910).
 const char* const kKeyTags[] = {"TOKOYAMI", "KIBREAK", "KIBRK", "KISTART", "KIFINISHER", "FIGHT", "FULLRATE120:", "AISTEPREAL:",
-                                "AITIMER120:", "GROUPTHINK120:", "GROUPTIMER120:", "TokoyamiLog"};
+                                "AITIMER120:", "GROUPTHINK120:", "GROUPTIMER120:", "TokoyamiLog",
+                                "POOLOPT:", "DXB:", "DXB", "GPUUP:", "RB:", "WF:", "J2:", "NS:", "PFG:",
+                                "MLM:", "TSQ:", "TSM:", "UTM:", "SFA:", "SFB:", "LRL:", "OPF:"};
 bool IsKeyLine(const std::string& ln) {
     size_t a = 0;
     if (!ln.empty() && ln[0] == '[') {
@@ -254,8 +256,16 @@ void KeyLinesOf(const std::string& data, bool dropFirst, size_t maxLines, std::v
         if (IsKeyLine(ln)) got.push_back(ln.size() > 300 ? ln.substr(0, 300) : ln);
         start = e + 1;
     }
-    const size_t from = got.size() > maxLines ? got.size() - maxLines : 0;
-    lines.insert(lines.end(), got.begin() + (std::ptrdiff_t)from, got.end());
+    if (got.size() > maxLines && !dropFirst && maxLines >= 12) {
+        // Keep boot install/probe lines at the head so periodic stats (DXB stats / GPUUP) never evict them.
+        const size_t headKeep = maxLines / 3;
+        const size_t tailKeep = maxLines - headKeep;
+        lines.insert(lines.end(), got.begin(), got.begin() + (std::ptrdiff_t)headKeep);
+        lines.insert(lines.end(), got.end() - (std::ptrdiff_t)tailKeep, got.end());
+    } else {
+        const size_t from = got.size() > maxLines ? got.size() - maxLines : 0;
+        lines.insert(lines.end(), got.begin() + (std::ptrdiff_t)from, got.end());
+    }
 }
 void KeyLines(const wchar_t* name, const char* mod, int maxLines, std::string& out) {
     const std::wstring path = std::wstring(g_dir) + name;
@@ -292,7 +302,7 @@ std::string AttachKeyLines(const std::string& snapshot, const std::string& keyTe
 std::string WithKeyLines(const std::string& snapshot) {
     std::string keyText;
     KeyLines(L"Nioh3Training.log", "Training", 60, keyText);
-    KeyLines(L"Nioh3EngineFix.log", "EngineFix", 30, keyText);
+    KeyLines(L"Nioh3EngineFix.log", "EngineFix", 45, keyText);
     return AttachKeyLines(snapshot, keyText);
 }
 
