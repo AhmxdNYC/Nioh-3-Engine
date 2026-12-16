@@ -5818,6 +5818,8 @@ static void AgDrillFace(uint64_t a);  // aggro.h, user #14147: Stand still + agg
 #include "player_log.h"  // human #122228: inputs + player actions timeline ([Record] PlayerLog)
 #include "aggro.h"  // user #13787: Boss aggro on me / Reset boss position
 #include "group_ai.h"  // [GroupAI]: capped + staggered group attack turns (MaxMeleeAttackers, StaggerMs, outer ring); includes reactions.h (types)
+#include "probe_log.h"  // observe-only GEST / CURSE / BUFF research logs ([Debug] GestLog, CurseLog, BuffLog)
+#include "pick_log.h"  // observe-only PICK log of regular-enemy behaviour code / action changes ([Debug] PickLog)
 #include "reactions.h"  // [Reactions]: enemies punish openings (heal, items, ninjutsu, weapon switch, bow aim); port of CE Nioh3_Reactions_v7
 #include "observe.h"     // [Observe]: logging-only enemy move / travel / make-up statistics (TODO 1.12)
 #include "encounter_cfg.h"   // [Encounter] / [Roles] Lean* / [Spawns]: config + pure helpers only (DESIGN 8.8-8.11, TODO 3.18 / 3.19 / 1.17 / 5.6)
@@ -5830,6 +5832,8 @@ static volatile LONG g_pst_atk_ok;  // defined below with the HP damage hook (te
 #include "deflect_snap.h" // native deflect flag probe (ds / dp)
 #include "deflect_ai.h" // [Deflect] enemy deflect hook: force the enemy's guard RAISE just before the player's hit lands (default OFF)
 #include "repeat_esc.h" // [Repeat] repetition escalation: the player repeats himself -> enemies attack faster (needs [Pressure]; default OFF)
+#include "tempo.h"     // [Tempo] lull breaker + passivity punisher (2026-12-13; rides on the combo-pressure attack-speed hook, needs [Pressure] + [GroupAI])
+#include "readpunish.h" // [ReadPunish] regular enemies answer a pattern read: yokai + guard-less soldiers dodge, other regulars counter (bosses keep deflect/evade)
 #include "deflect.h"    // [Deflect] probe: force one enemy through guard 2061 -> 116x (the player's deflect chain) and log what it does (df run/hold/off)
 #include "elite.h"   // [Spawns] EliteCamps (default 0) / EliteDryRun (1) + commands elite / ec: human bosses as barless elite spawns (DESIGN 9)
 #include "adds.h"   // [Spawns] CompositionAdds (default 0) + AddsDryRun (default 1): adds next to small yokai pockets (TODO 1.17, DESIGN 8.8)
@@ -7151,7 +7155,8 @@ static __attribute__((noinline)) uint64_t h_pump(uint64_t c, uint64_t d, uint64_
     __try { NativeSlotsTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }
     __try { KiBreakTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }
     __try { TokoyamiTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // #154562 Dark Realm enter/exit log (read only)
-    __try { MvTick(); ActLogTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // #9508 boss action-id logger (read only)  // #7290 passive Ki-break finisher log (read only), before BossTick
+    __try { MvTick(); ActLogTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }
+    __try { PickLogTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_cfg_picklog = 0; } __try { ProbeLogTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_cfg_gestlog = 0; g_cfg_curselog = 0; }  // observe-only gesture / curse log  // observe-only move-pick log  // #9508 boss action-id logger (read only)  // #7290 passive Ki-break finisher log (read only), before BossTick
     __try { AbTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_cfg_ab = 0; }  // pc2 #23565
     __try { AmTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_cfg_am = 0; Log("AUTOMOVES tick exception %08lX, off", GetExceptionCode()); }  // pc2 #23907
     __try { FpTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { FpUnlock(); }  // user #22356 frame probe (log only, off unless [Debug] FrameProbe 1)
@@ -7195,6 +7200,8 @@ static __attribute__((noinline)) uint64_t h_pump(uint64_t c, uint64_t d, uint64_
     __try { FkTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_fk_on = 0; Log("FLANK tick exception: off"); }
     __try { DaTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_da_on = 0; Log("DEFLECT ai tick exception: off"); }
     __try { DfTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_df.stage = 0; Log("DEFLECT tick exception: off"); }
+    __try { TpTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_tp_on = 0; g_tp_ext = 0; Log("TEMPO tick exception: off"); }
+    __try { RpnTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_rpn_on = 0; Log("READPUNISH tick exception: off"); }
     __try { ReTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_re_on = 0; Log("REPEAT tick exception: off"); }
     __try { PrTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_pr_on = 0; g_pr_bonus = 0; Log("PRESSURE tick exception: off"); }  // [Pressure]
     __try { CampWatchTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_cp_watch = 0; }
@@ -7277,7 +7284,7 @@ static DWORD WINAPI Worker(LPVOID x) {
         AdLoadIni(ini); ElLoadIni(ini);  // [Spawns] CompositionAdds / AddsDryRun: composition adds (off by default; dry run logs only)
         KrLoadIni(ini);  // [KiRegen] regen-rate buff for all human enemies, bosses included (on by default, user 2026-12-05 22:31 / simplified 2026-12-07)
         FrcLoadIni(ini);  // [ForceLock] shared per-enemy priority lock: deflect > punish > squad > pressure > flank (2026-12-07)
-        FkLoadIni(ini); PrLoadIni(ini); ReLoadIni(ini); DaLoadIni(ini);  // [Pressure] combo pressure (off unless Enable = 1)
+        FkLoadIni(ini); PrLoadIni(ini); ReLoadIni(ini); TpLoadIni(ini); RpnLoadIni(ini); DaLoadIni(ini);  // [Pressure] combo pressure (off unless Enable = 1)
         SqLoadIni(ini);  // [SquadRules] tag-team rules (off unless Enable = 1; HOLD needs [GroupAI] Enable = 1)
         AiMasterLoadIni(ini);  // [AiMaster] Enable 0 = all AI features and spawns forced off (after every feature has loaded)
         { HANDLE t = CreateThread(0, 0, FzKeyThread, 0, 0, 0); if (t) CloseHandle(t); }
@@ -7400,6 +7407,9 @@ static DWORD WINAPI Worker(LPVOID x) {
         BtInstall(ini);  // TASK #154225: [BossTree] edited boss behaviour trees + chr -> tree log probe, default off (not hooked)
         EaInstall(GetPrivateProfileIntA("BossAI", "AttackRecoveryPct", 100, ini));  // TASK #153400 lever 4: boss 'may decide' frame row+0xEA x pct/100 (48008D / 4800D4 / 4801CC)
         TmrInstall(GetPrivateProfileIntA("BossAI", "AttackCooldownPct", 100, ini));  // TASK #153194: same knob scales the AI timers algo+0x1098[12] (SetTimer 8DCA20 / SetTimerRandom 35F158), bosses only
+        g_cfg_picklog = GetPrivateProfileIntA("Debug", "PickLog", 1, ini); Log("PickLog %d (observe-only regular-enemy behaviour-code / action log, PICK lines)", g_cfg_picklog);
+        g_cfg_gestlog = GetPrivateProfileIntA("Debug", "GestLog", 1, ini); g_cfg_curselog = GetPrivateProfileIntA("Debug", "CurseLog", 1, ini); g_cfg_bufflog = GetPrivateProfileIntA("Debug", "BuffLog", 1, ini);
+        Log("GestLog %d CurseLog %d BuffLog %d (observe-only: GEST gesture slot changes, CURSE effect-kind mask per enemy, BUFF ApplyBuff rows)", g_cfg_gestlog, g_cfg_curselog, g_cfg_bufflog); ProbeInstall();
         g_cfg_actlog = GetPrivateProfileIntA("Summon", "ActionLog", 1, ini); Log("ActionLog %d (#9508 boss current-action id log + Nioh3Training_actions.tsv)", g_cfg_actlog);
         if (g_cfg_actlog) Log("AIDEC on with ActionLog (#177453 timers + AI decision, #177454 attack the AI picks): plan, req, attack, timers atk/recast/1554/1930/1938/1558/1568/1DB8/192C. Not the ACTLOG move-start line.");
         g_cfg_kibreak_log = GetPrivateProfileIntA("Summon", "KiBreakLog", 1, ini); Log("KiBreakLog %d (#7290 passive Ki-break / grapple finisher log, read only)", g_cfg_kibreak_log);

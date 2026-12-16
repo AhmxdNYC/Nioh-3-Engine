@@ -54,7 +54,9 @@ static int g_frc_claim_ms = 600;   // [ForceLock] ClaimMs: how long a successful
 static volatile LONG g_frc_blocked[FRC_PRI_N];   // per-priority count of attempts refused because a higher-or-equal priority system already owns the enemy
 static FrcTable g_frc_t;
 
+static int (*g_frc_commit)(uint64_t c);   // 2026-12-13 [ForceLock] GrabCommit: set by readpunish.h; true while the enemy is inside a grab act (initiator / throw): NO system may force another move on it
 static int FrcOwned(uint64_t c, int pri, DWORD now) {
+    if (g_frc_commit && g_frc_commit(c)) { InterlockedIncrement(&g_frc_blocked[pri]); return 1; }
     if (FrcOwnedPure(&g_frc_t, c, pri, (uint64_t)now)) { InterlockedIncrement(&g_frc_blocked[pri]); return 1; }
     return 0;
 }

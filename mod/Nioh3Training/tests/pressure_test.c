@@ -5,6 +5,8 @@
 static int fails;
 #define CK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); ++fails; } } while (0)
 int main(void) {
+    CK(PrStagPct(0, 8, 40) == 100 && PrStagPct(2, 8, 40) == 84 && PrStagPct(6, 8, 40) == 52 && PrStagPct(12, 8, 40) == 40 && PrStagPct(3, 0, 40) == 100 && PrStagPct(3, 8, 0) == 76 && PrStagPct(20, 20, 5) == 10);   // heat extra: stagger shrinks per heat, floored
+    CK(PrBonusPts(0, 5, 40) == 0 && PrBonusPts(4, 5, 40) == 20 && PrBonusPts(12, 5, 40) == 40);   // Ki regen extra reuses the capped bonus
     PrCfg c = {2500, 3, 2, 6, 1800, 5000}; PrState s; memset(&s, 0, sizeof s);
     uint64_t t = 1000;
     for (int i = 1; i <= 2; ++i, t += 300) { PrHitPure(&s, &c, t); CK(s.heat == 0 && s.hits == i); }   // below StartHits: cold

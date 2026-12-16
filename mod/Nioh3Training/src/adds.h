@@ -113,10 +113,16 @@ static void AdSetLive(int on, int dry, int chance, int count) {
     Log("CMD ad: CompositionAdds %d, DryRun %d, chance %d%%, count %d%% (pocket state cleared)", g_ec_adds, g_ad_dry, g_ad_chance, g_ad_count);
 }
 static uint32_t g_ad_rng = 0x1234567u; static uint32_t ElRndAd(void) { g_ad_rng ^= g_ad_rng << 13; g_ad_rng ^= g_ad_rng >> 17; g_ad_rng ^= g_ad_rng << 5; return g_ad_rng; }
+// 2026-12-13 MISSION RELOAD HOLD (user: an elite spawned and then went away; the Gaki add was "despawned/replaced" 7 s after it spawned): tutorial / battle-scroll missions redeal their natives
+// (a game-state flag 0 pulse, then the live count jumps) and that sweeps dynamic spawns made just before it. No elite / add decision or spawn is made for MissionReloadHoldMs after such a pulse.
+static ULONGLONG g_mr_until; static int g_mr_on = 1, g_mr_ms = 6000; static volatile LONG g_mr_n;
+static void MrNote(ULONGLONG now, const char* why) { if (!g_mr_on) return; const int fresh = now >= g_mr_until; g_mr_until = now + (ULONGLONG)g_mr_ms; if (fresh && InterlockedIncrement(&g_mr_n) <= 40) Log("MISSIONRELOAD: %s -> no elite / add decisions or spawns for %d ms", why, g_mr_ms); }
+static int MrHold(ULONGLONG now) { return g_mr_on && now < g_mr_until; }
+static void MrPoll(ULONGLONG now) { static int prev; const uint8_t* gs = GameState(); const int f = gs && gs[0] ? 1 : 0; if (f && !prev) MrNote(now, "game-state flag 0 pulse (mission redeals its natives)"); prev = f; }
 static void AdTick(void) {
     if (!g_ec_adds) return;
     // spawn pump: one add at a time, after Training's own test queue (spawnq) and spawn / watch are idle
-    if (g_adq_n && g_ad_cur_pk < 0 && !g_sp.active && !g_watch && !g_spq_n) {
+    if (g_adq_n && g_ad_cur_pk < 0 && !g_sp.active && !g_watch && !g_spq_n && !MrHold(GetTickCount64())) {
         g_ad_cur_pk = g_adq[0].pk; g_ad_cur_k = g_adq[0].k;
         memcpy(g_sp_at, g_adq[0].p, 12); g_sp_at[3] = 1.0f; g_sp_abs_yaw = g_adq[0].yaw; g_sp_abs = 1;
         const uint32_t chr = g_adq[0].chr;
@@ -124,6 +130,7 @@ static void AdTick(void) {
         SpStartPlain(chr, 0.0f, 0.0f, 0, -1);   // free owner, no boss bar; SpawnTick reads g_sp_abs and calls AdDone
     }
     const ULONGLONG now = GetTickCount64(); if (now - g_ad_t < 500) return; g_ad_t = now;
+    MrPoll(now);
     // shrine rest / death / warp / mission reload = the load cover (GameState[2]) rises: the engine redeals the native enemies, so every pocket rolls again
     // (user 2026-12-07 21:00). Queued adds are dropped; handles are forgotten (the engine's reset deletes its characters; a survivor is just a normal enemy).
     {   static int gsPrev = 0; const uint8_t* gs = GameState(); const int cover = gs && gs[2] ? 1 : 0;
@@ -131,6 +138,7 @@ static void AdTick(void) {
             memset(g_ad, 0, sizeof g_ad); g_adq_n = 0; g_ad_cur_pk = -1; g_sp_abs = 0; ++g_ad_n_reset;
             AdLog("LOAD COVER up (rest / death / warp / reload): %d pocket state(s) cleared, queue dropped - pockets roll again after the load (reset #%ld)", live, (long)g_ad_n_reset); }
         gsPrev = cover; if (cover) return; }
+    if (MrHold(now)) return;
     if (g_tr.active) return;   // never inside a Training / Boss Match session
     static int pk[256], dist[256]; static uint32_t pid[256]; static float pos[768]; static uint8_t seen[AD_NPOCKETS];
     const int n = AdCollect(pk, pid, pos, dist, 256);

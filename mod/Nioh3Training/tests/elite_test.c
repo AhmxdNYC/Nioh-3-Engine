@@ -23,7 +23,7 @@ int main(void) {
     { int has238 = 0; for (int i = 0; i < EL_NCAMP; ++i) if (kElCamp[i].area >= 7) has238 = 1; CK(has238); }   // the Ikeda Ferry base (7 ENEMYAREA records) is a base
     { int c2 = 0, c3 = 0; for (uint32_t r = 0; r < 3000; ++r) { const int c = ElBaseCount(r, 2, 3); CK(c == 2 || c == 3); c2 += c == 2; c3 += c == 3; } CK(c2 > 1000 && c3 > 1000); }
     CK(ElBaseCount(5, 3, 2) == 3 && ElBaseCount(9, 1, 1) == 1);
-    CK(ElSizePct(1, 30, 25, 20) == 0 && ElSizePct(2, 30, 25, 20) == 30 && ElSizePct(3, 30, 25, 20) == 25 && ElSizePct(4, 30, 25, 20) == 20 && ElSizePct(9, 30, 25, 20) == 20);
+    CK(ElSizePct(0, 30, 25, 20) == 0 && ElSizePct(1, 30, 25, 20) == 30 && ElSizePct(2, 30, 25, 20) == 30 && ElSizePct(3, 30, 25, 20) == 25 && ElSizePct(4, 30, 25, 20) == 20 && ElSizePct(9, 30, 25, 20) == 20);
     { int a1 = -1, a2 = -1, b1 = -1, b2 = -1; for (int i = 0; i < EL_N; ++i) { if (ElTier(i) == 1) { if (a1 < 0) a1 = i; else if (a2 < 0) a2 = i; } else if (ElTier(i) == 2) { if (b1 < 0) b1 = i; else if (b2 < 0) b2 = i; } }
       CK(a1 >= 0 && a2 >= 0 && b1 >= 0 && b2 >= 0 && ElPairOk(a1, a2, 4) && ElPairOk(a1, b1, 4) && ElPairOk(b1, b2, 4) && !ElPairOk(b1, b2, 3) && ElPairOk(b1, b2, 6)); }
     { uint32_t rng = 12345; int taken[3]; int n = 0; for (int k = 0; k < 3; ++k) { const int r = ElPickDistinct(&rng, 1, taken, n); for (int j = 0; j < n; ++j) CK(taken[j] != r); taken[n++] = r; } }

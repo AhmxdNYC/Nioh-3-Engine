@@ -136,6 +136,8 @@ static float g_ga_ring = 700.0f, g_ga_outer = 800.0f;
 static volatile LONG g_ga_hooked = 0;  // 0 not tried, 1 installed, -1 refused
 static volatile LONG g_ga_ready = 0;   // set by GaLoadIni (runs after the game code is decrypted): no hook before that
 static volatile LONG g_ga_n_check, g_ga_n_stock, g_ga_n_cap, g_ga_n_stag, g_ga_n_allow, g_ga_n_outer, g_ga_n_lift, g_ga_n_fault;
+#include "veto_wait.h"
+static VwState g_vw; static int g_ga_maxwait = 0;   // [GroupAI] MaxVetoWaitMs (user 2026-12-15): stagger-vetoed this long = let through (0 = off); g_vw also records every enemy's wait for the GAWAIT log
 static volatile LONG g_ga_n_pass, g_ga_n_fast;   // veto calls left to the game (LeaveAlone), countdown ticks sped up (per-type)
 // ---- cap exceptions (user 2026-12-06/07): grabs and ranged support should never be held back by the melee cap -------------------
 // RangedExemptFromCap: an asking enemy whose AI file is SQF_RANGEDROLE (flying bolt, kappa, umbrella-type skirmishers, same flag
@@ -190,6 +192,7 @@ static __attribute__((noinline)) void GaCancelWant(uint64_t brain) {
 }
 // LeaveAlone on and this enemy is a never-touch yokai or a yokai boss in its boss fight -> the native code decides
 static int g_ga_pr_on;                       // combo pressure (pressure.h) wants the countdown hook
+static int (*g_ga_pr_stag)(void);             // combo pressure heat extra: percent of StaggerMs left this moment (100 = none), set by pressure.h
 static int (*g_ga_pr_pct)(uint64_t chr);      // per-enemy countdown percent from combo pressure (100 = none); set by pressure.h
 static int GaLeftAlone(int info) { const int c = GaInfoClass(info); return g_ga_leave && (c == GA_C_NEVER || c == GA_C_BOSSFIGHT); }
 static volatile LONG64 g_ga_last_t, g_ga_last_chr, g_ga_last_log;
@@ -244,6 +247,8 @@ static void GaMaybeLog(uint64_t now) {
     InterlockedExchange64(&g_ga_last_log, (LONG64)now);
     Log("GROUPAI checks %ld | stock would veto %ld | veto cap %ld, stagger %ld | allowed (stock would veto) %ld | outer ring free %ld | role lifts %ld | left alone %ld | sped-up ticks %ld | typed enemies %ld | faults %ld | ranged-exempt free %ld | grab-exempt free %ld",
         g_ga_n_check, g_ga_n_stock, g_ga_n_cap, g_ga_n_stag, g_ga_n_allow, g_ga_n_outer, g_ga_n_lift, g_ga_n_pass, g_ga_n_fast, g_ga_tt_n, g_ga_n_fault, g_ga_n_rangedfree, g_ga_n_grabfree);
+    if (g_vw.cnt > 0) { Log("GAWAIT last 10 s: %ld waits (veto start -> allowed), mean %ld ms, max %ld ms | <300 ms %ld, <600 %ld, <1000 %ld, <2000 %ld, >=2000 %ld | let through by the max-wait rule (%d ms, 0 = off) %ld",
+        g_vw.cnt, g_vw.sum / g_vw.cnt, g_vw.max, g_vw.b[0], g_vw.b[1], g_vw.b[2], g_vw.b[3], g_vw.b[4], g_ga_maxwait, g_vw.bypass); g_vw.cnt = g_vw.sum = g_vw.max = g_vw.bypass = 0; memset(g_vw.b, 0, sizeof g_vw.b); }
 }
 
 static uint8_t h_ga_veto(uint64_t brain, uint8_t attacking) {
@@ -267,9 +272,11 @@ static uint8_t h_ga_veto(uint64_t brain, uint8_t attacking) {
     if (g_ga_rangedexempt && sf >= 0 && sf < RX_NFILES && (kSqFlags[sf] & SQF_RANGEDROLE)) { InterlockedIncrement(&g_ga_n_rangedfree); return 0; }
     if (g_ga_grabexempt && n >= cap && sf >= 0 && sf < RX_NFILES && (kSqFlags[sf] & SQF_HUMAN) && GaHasGrab(sf) && !(g_ga_grabcap > 0 && g_ga_grab_active && g_ga_grab_active() >= g_ga_grabcap) && d2 >= 0.0f && d2 <= (float)g_ga_grab_cm * (float)g_ga_grab_cm) { InterlockedIncrement(&g_ga_n_grabfree); return 0; }
     if (g_ga_swarm && n > 0) { const int e = GaSwarmOthers(n, sw, selfSw); if (e < 0) { InterlockedIncrement(&g_ga_n_cap); return 1; } n = e; }   // lane: swarmer pairs
-    int v = GaVerdict(n, cap, now, (uint64_t)g_ga_last_t, self, (uint64_t)g_ga_last_chr, g_ga_stag_ms);
-    if (v == GA_VETO_CAP) { InterlockedIncrement(&g_ga_n_cap); return 1; }
-    if (v == GA_VETO_STAGGER) { InterlockedIncrement(&g_ga_n_stag); return 1; }
+    int stag = g_ga_stag_ms; if (g_ga_pr_stag && stag > 0) { const int sp = g_ga_pr_stag(); if (sp < 100) stag = stag * (sp < 10 ? 10 : sp) / 100; }   // shorter stagger while the fight is hot
+    int v = GaVerdict(n, cap, now, (uint64_t)g_ga_last_t, self, (uint64_t)g_ga_last_chr, stag);
+    if (v == GA_VETO_CAP) { VwVeto(&g_vw, self, now, 600, 0, 0); InterlockedIncrement(&g_ga_n_cap); return 1; }
+    if (v == GA_VETO_STAGGER) { if (VwVeto(&g_vw, self, now, 600, g_ga_maxwait, 1)) v = GA_ALLOW; else { InterlockedIncrement(&g_ga_n_stag); return 1; } }
+    else VwAllow(&g_vw, self, now, 600);
     InterlockedExchange64(&g_ga_last_t, (LONG64)now);
     InterlockedExchange64(&g_ga_last_chr, (LONG64)self);
     if (n > 0) InterlockedIncrement(&g_ga_n_allow);
@@ -315,6 +322,7 @@ static void GaLoadIni(const char* ini) {
     g_ga_ring = (float)GaClampI((int)GetPrivateProfileIntA("GroupAI", "MeleeRingCm", 700, ini), 100, 100000);
     g_ga_outer = (float)GaClampI((int)GetPrivateProfileIntA("GroupAI", "OuterRingCm", 800, ini), 100, 100000);
     g_ga_stag_ms = GaClampI((int)GetPrivateProfileIntA("GroupAI", "StaggerMs", 400, ini), 0, 5000);
+    g_ga_maxwait = GaClampI((int)GetPrivateProfileIntA("GroupAI", "MaxVetoWaitMs", 0, ini), 0, 10000);
     g_ga_lift = GetPrivateProfileIntA("GroupAI", "LiftRoles", 0, ini) != 0;
     g_ga_log = GetPrivateProfileIntA("GroupAI", "Log", 0, ini) != 0;
     g_ga_leave = GetPrivateProfileIntA("GroupAI", "LeaveAlone", 1, ini) != 0;

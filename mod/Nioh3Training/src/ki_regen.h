@@ -15,6 +15,7 @@
 
 enum { KR_TICK_MS = 150, KR_LIST_N = 48 };
 static int g_kr_enable = 0, g_kr_pct = 25;
+static int (*g_kr_hot_pct)(void);   // pressure.h heat extra: extra regen percent points while the fight is hot (0 = none)
 static struct { uint64_t c; float lastKi; DWORD lastT; } g_kr_s[KR_LIST_N];
 static int g_kr_n;
 static volatile LONG g_kr_logs, g_kr_n_fault;
@@ -64,7 +65,8 @@ static void KrTick(void) {
                                                                  // only just entered range or the slot was reused, so its "rise" since last read is not trustworthy
             const float rise = cur - *last;
             if (rise > 0.05f && rise < km * 0.5f) {   // a regen step, not a hit (drop) and not a sudden big refill/Ki-break clear (a huge jump)
-                const float bonus = rise * ((float)g_kr_pct / 100.0f);
+                const int hot = g_kr_hot_pct ? g_kr_hot_pct() : 0;
+                const float bonus = rise * ((float)(g_kr_pct + hot) / 100.0f);
                 const float target = cur + bonus > km ? km : cur + bonus;
                 __try { ((void (*)(uint64_t, float))(B + Grva(0x2F88D0)))(st + 0x98, target); cur = *(volatile float*)(st + 0xAC); }
                 __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedIncrement(&g_kr_n_fault); }
