@@ -989,14 +989,14 @@ void Start(const StartInfo& info) {
     g_fgStamp = info.fgStamp;
     g_vrsMode = (int)GetPrivateProfileIntW(L"Perf", L"VrsCeiling", 0, g_iniPath.c_str());
     if (g_vrsMode < 0 || g_vrsMode > 3) g_vrsMode = 0;
-    // #150301: [ExtraPerf] Preset = 6 (Handheld max fps) includes World shading (VrsCeiling 1 + VrsWideExclude 0, every draw) when the
-    // ini leaves VRS off; an explicit VrsCeiling 1-3 wins.
-    const bool vrsFromPreset = g_vrsMode == 0 &&
-        extraperf::PresetWantsWorldShading((int)GetPrivateProfileIntW(L"ExtraPerf", L"Preset", 0, g_iniPath.c_str()));
+    // #150301 / #897: Handheld presets (6/7/8) include World shading (VrsCeiling 1 + VrsWideExclude 70: glitter guard +
+    // characters sharp) when the ini leaves VRS off; an explicit VrsCeiling 1-3 wins.
+    const int epPreset = (int)GetPrivateProfileIntW(L"ExtraPerf", L"Preset", 0, g_iniPath.c_str());
+    const bool vrsFromPreset = g_vrsMode == 0 && extraperf::PresetWantsWorldShading(epPreset);
     if (vrsFromPreset) g_vrsMode = 1;
     g_vrsMotionGuard = GetPrivateProfileIntW(L"Perf", L"VrsGBufferMotion1x1", 0, g_iniPath.c_str()) != 0;
     g_vrsWideExclude = (g_vrsMode == 1 || g_vrsMode == 2) ? GetPrivateProfileIntW(L"Perf", L"VrsWideExclude", 0, g_iniPath.c_str()) & 0xFFu : 0;
-    if (vrsFromPreset) { g_vrsWideExclude = (unsigned)extraperf::kHandheldVrsWide; LOG("VRS: World shading on from [ExtraPerf] Preset 6 Handheld max fps (mode 1, every draw, wide exclude 0x%X) (#150301/#150469)", g_vrsWideExclude); }
+    if (vrsFromPreset) { g_vrsWideExclude = (unsigned)extraperf::kHandheldVrsWide; LOG("VRS: World shading on from [ExtraPerf] Preset %d (%s) (mode 1, glitter guard + sharp chars, wide exclude 0x%X) (#150301/#151155)", epPreset, extraperf::PresetName(epPreset), g_vrsWideExclude); }
     LOG("VRS wide exclude=0x%X (#119730; modes 1/2 only; 0=plain whole frame; bits unknown1 blend2 noDepth4 depthOnly8 forward16 motion32 skinned64 gbuffer128)", g_vrsWideExclude);
     g_vrsLayouts=vrsselect::LayoutMask((int)GetPrivateProfileIntW(L"Perf",L"VrsLayouts",7,g_iniPath.c_str()));
     g_vrsRate=vrsselect::RateOption((int)GetPrivateProfileIntW(L"Perf",L"VrsRate",0,g_iniPath.c_str()));

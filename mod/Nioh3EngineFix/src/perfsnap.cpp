@@ -548,7 +548,7 @@ DWORD WINAPI Worker(LPVOID) {
 // Own low-priority thread, one tick per second: GetThreadTimes on every thread of the game process (handles kept open; the
 // thread list and names are refreshed every 5 s from a Toolhelp snapshot). Nothing runs per frame. The ranked top 5 is
 // published into static storage under g_thrLock; the crash path only TryAcquires it.
-constexpr int kThr = 256;          // thread slots (the game runs ~100-150)
+constexpr int kThr = 512;          // thread slots (high-core CPUs can run 350-400+ threads)
 constexpr int kHist = 32;          // ticks of history per slot (> the 30 s window)
 constexpr int kThrWindow = 30;     // seconds
 constexpr int kTop = 5;
@@ -916,7 +916,7 @@ struct Part { const char* name; double ms; };
 int Parts(const Snap& s, Part* p) {
     int n = 0;
     if (!s.haveWindow) return 0;
-    if (s.w.gameThreadMs >= 0) p[n++] = {"game thread CPU", s.w.gameThreadMs};
+    if (s.w.gameThreadMs >= 0) p[n++] = {"present thread CPU", s.w.gameThreadMs};
     p[n++] = {"GPU fence wait (GF)", s.w.gpuFenceMs};
     p[n++] = {"present wait (W6)", s.w.presentWaitMs};
     p[n++] = {"DS retry sleep", s.w.dsRetryMs};
@@ -1047,7 +1047,7 @@ void HitchText(Buf& t, bool crashPath) {
         const HitchIn& h = r.in;
         char ld[24];
         LdText(h, ld, sizeof ld);
-        t.f("    #%ld t %.1f s %.0f ms %s: game thread CPU %.0f%%, process %.2f cores, read %.1f MB %llu ops, page faults %llu, "
+        t.f("    #%ld t %.1f s %.0f ms %s: present thread CPU %.0f%%, process %.2f cores, read %.1f MB %llu ops, page faults %llu, "
             "GPU wait %.1f ms, present wait %.1f ms, pso %d, loader %s inflating %d, RAM %d%%; threads %s\r\n",
             r.seq, h.tS, h.gapMs, HitchCauseName(r.cause), h.gapMs > 0 ? h.gtCpuMs * 100.0 / h.gapMs : 0.0, h.procCores, h.rdMb,
             (unsigned long long)h.rdOps, (unsigned long long)h.pf, h.gfMs, h.w6Ms, h.pso, ld, h.infl, h.ramLoad,
@@ -1245,7 +1245,7 @@ size_t Text(char* out, size_t cap, bool crashPath) {
     if (s.frozen) t.f("  (window = the 10 s before the mod menu opened, %.0f s ago: before it stopped the game, or before the Report box opened while the game kept running; GH #238)\r\n", s.menuS);
     t.f("  bound: %s (%s)\r\n", BoundName(s.bound), s.why);
     if (s.haveWindow)
-        t.f("  per frame: game thread CPU %.2f ms, GPU fence wait %.2f ms, present wait %.2f ms, limiter %.2f; process %.2f cores\r\n",
+        t.f("  per frame: present thread CPU %.2f ms, GPU fence wait %.2f ms, present wait %.2f ms, limiter %.2f; process %.2f cores\r\n",
             s.w.gameThreadMs, s.w.gpuFenceMs, s.w.presentWaitMs, s.w.limiterPerFrame, s.w.procCores);
     t.f("  CPU %s (%d threads); GPU %s [%s] driver %s\r\n", g_cpu[0] ? g_cpu : "?", g_cores, g_gpu[0] ? g_gpu : "?", g_ids, g_driver);
     t.f("  RAM %lld / %lld MB used; VRAM %lld / %lld MB used (budget %lld)\r\n", g_ramUsed, g_ramTotal, g_vramUsed, g_vramTotal, g_vramBudget);

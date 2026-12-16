@@ -71,6 +71,7 @@ struct HookedVtable {
 SRWLOCK g_lock = SRWLOCK_INIT;
 LogFn g_log = nullptr;
 bool g_enabled = false;
+bool g_autoCap = true;
 uint64_t g_maxBytes = static_cast<uint64_t>(kDefaultMaxMB) * kMB;
 
 uint8_t* g_base = nullptr;
@@ -99,6 +100,7 @@ volatile LONG64 g_promotedCom          = 0;
 volatile LONG64 g_promotedComBytes     = 0;
 volatile LONG64 g_promotedTotalBytes   = 0;
 volatile LONG64 g_skippedCap           = 0;
+volatile LONG64 g_skippedCapBytes      = 0;
 volatile LONG64 g_skippedBudget        = 0;
 volatile LONG64 g_fallbacks            = 0;
 volatile LONG   g_fallbackLogCount     = 0;
@@ -429,6 +431,18 @@ Mode ProbeDeviceLocked(ID3D12Device* dev) {
         return Mode::Disabled;
     }
 
+    // Auto-size session cap from local VRAM budget so 12-24 GB ReBAR GPUs don't lock out after the 700 MB ring +
+    // transient boot staging (live < 85% DXGI budget guard still runs on every promotion).
+    if (g_autoCap) {
+        uint64_t capMb = static_cast<uint64_t>(kDefaultMaxMB);
+        if (vmi.Budget >= 14336ull * kMB) {        // >= 14 GB local budget (16-24 GB GPUs)
+            capMb = std::min<uint64_t>((vmi.Budget / kMB) / 4ull, 4096ull);
+        } else if (vmi.Budget >= 10240ull * kMB) { // >= 10 GB local budget (12 GB GPUs)
+            capMb = 2048ull;
+        }
+        g_maxBytes = capMb * kMB;
+    }
+
     // 4) Query D3D12_FEATURE_D3D12_OPTIONS16 (enum 45) for official GPUUploadHeapSupported
     Options16Compat o16{};
     const HRESULT hr16 = dev->CheckFeatureSupport(kFeatureOptions16, &o16, sizeof(o16));
@@ -526,6 +540,7 @@ bool CheckBudgetAndCap(uint64_t allocBytes) {
     const uint64_t alreadyPromoted = static_cast<uint64_t>(InterlockedCompareExchange64(&g_promotedTotalBytes, 0, 0));
     if (allocBytes > g_maxBytes || alreadyPromoted + allocBytes > g_maxBytes) {
         InterlockedIncrement64(&g_skippedCap);
+        InterlockedAdd64(&g_skippedCapBytes, static_cast<LONG64>(allocBytes));
         if (InterlockedCompareExchange(&g_capLogOnce, 1, 0) == 0) {
             ULOG("GPUUP: reached MaxMB cap (%llu MB; promoted %.1f MB, next alloc %.2f MB) - remaining UPLOAD allocations stay stock",
                  static_cast<unsigned long long>(g_maxBytes / kMB),
@@ -805,12 +820,14 @@ void Init(bool enable, int maxMb, LogFn log) {
     AcquireSRWLockExclusive(&g_lock);
     g_log = log;
     g_enabled = enable;
-    const int clampedMb = maxMb <= 0 ? kDefaultMaxMB : std::clamp(maxMb, kMinMaxMB, kMaxMaxMB);
+    g_autoCap = maxMb <= 0;
+    const int clampedMb = g_autoCap ? kDefaultMaxMB : std::clamp(maxMb, kMinMaxMB, kMaxMaxMB);
     g_maxBytes = static_cast<uint64_t>(clampedMb) * kMB;
     ReleaseSRWLockExclusive(&g_lock);
 
     if (g_enabled) {
-        ULOG("GPUUP: enabled ([Patches] GpuUploadHeap = 1, MaxMB = %d)", clampedMb);
+        if (g_autoCap) ULOG("GPUUP: enabled ([Patches] GpuUploadHeap = 1, MaxMB = auto)");
+        else ULOG("GPUUP: enabled ([Patches] GpuUploadHeap = 1, MaxMB = %d)", clampedMb);
     }
 }
 
@@ -918,6 +935,7 @@ void LogStats() {
     const LONG64 cSeen = InterlockedCompareExchange64(&g_uploadComSeen, 0, 0);
     const LONG64 cBytes = InterlockedCompareExchange64(&g_promotedComBytes, 0, 0);
     const LONG64 skipCap = InterlockedCompareExchange64(&g_skippedCap, 0, 0);
+    const LONG64 skipCapBytes = InterlockedCompareExchange64(&g_skippedCapBytes, 0, 0);
     const LONG64 skipBud = InterlockedCompareExchange64(&g_skippedBudget, 0, 0);
     const LONG64 fb = InterlockedCompareExchange64(&g_fallbacks, 0, 0);
 
@@ -934,14 +952,16 @@ void LogStats() {
     }
 
     ULOG("stats gpuup: mode=%s | heaps %lld/%lld (%.1f MB) committed %lld/%lld (%.1f MB) total %.1f/%llu MB | "
-         "skip cap=%lld budget=%lld fallback=%lld | VRAM local %.0f/%.0f MB non-local %.0f MB",
+         "skip cap=%lld (%.1f MB) budget=%lld fallback=%lld | VRAM local %.0f/%.0f MB non-local %.0f MB",
          ModeName(mode), static_cast<long long>(hProm), static_cast<long long>(hSeen),
          static_cast<double>(hBytes) / static_cast<double>(kMB),
          static_cast<long long>(cProm), static_cast<long long>(cSeen),
          static_cast<double>(cBytes) / static_cast<double>(kMB),
          static_cast<double>(hBytes + cBytes) / static_cast<double>(kMB),
          static_cast<unsigned long long>(g_maxBytes / kMB),
-         static_cast<long long>(skipCap), static_cast<long long>(skipBud), static_cast<long long>(fb),
+         static_cast<long long>(skipCap),
+         static_cast<double>(skipCapBytes) / static_cast<double>(kMB),
+         static_cast<long long>(skipBud), static_cast<long long>(fb),
          localUsedMb, localBudgetMb, nonLocalUsedMb);
 }
 

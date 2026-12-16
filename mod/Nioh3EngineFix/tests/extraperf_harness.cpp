@@ -127,17 +127,37 @@ int main() {
     Configure(si);
     CHECK(MatchPreset() == kPresetExtreme && ResLevel() == 3 && SharpLevel() == 4, "Preset = 4 + XSHARP = 4: match %d XRES %d sharp %d",
           MatchPreset(), ResLevel(), SharpLevel());
-    // #150301: Preset = 6 Handheld max fps = Extreme levels + XSSR 1 + XRES 3, reads back as itself (not Extreme), wants World shading
+    // #150301 / #151155 / #897: Preset = 6 Handheld Performance = Extreme levels + XSSR 1 + XRES 3 + VRS 70 + SkipRenewFilter
     WritePrivateProfileStringW(L"ExtraPerf", L"Preset", L"6", ini);
     WritePrivateProfileStringW(nullptr, nullptr, nullptr, ini);
     Configure(si);
     CHECK(MatchPreset() == kPresetHandheld && ResLevel() == 3, "ini Preset = 6: match %d XRES %d", MatchPreset(), ResLevel());
-    CHECK(Level(kSsr) == 1 && Level(kGi) == 4 && Level(kFog) == 2 && Level(kAO) == 1 && Level(kPost) == 2, "Handheld levels");
+    CHECK(Level(kSsr) == 1 && Level(kGi) == 4 && Level(kFog) == 2 && Level(kAO) == 1 && Level(kPost) == 2, "Handheld Performance levels");
+    CHECK(SkipRenewFilterLevel() == 1, "Preset 6 SkipRenewFilter should be 1, got %d", SkipRenewFilterLevel());
     CHECK(PresetWantsWorldShading(kPresetHandheld) && !PresetWantsWorldShading(kPresetExtreme), "Handheld World shading flag");
-    CHECK(kHandheldVrsWide == 0, "#150469 Handheld VRS must be every draw (VrsWideExclude 0), got %d", kHandheldVrsWide);
-    CHECK(strcmp(PresetName(kPresetHandheld), "Handheld max fps (lowest picture)") == 0, "preset 6 name");
+    CHECK(kHandheldVrsWide == 70, "#151155 Handheld VRS must keep glitter guard + chars sharp (70), got %d", kHandheldVrsWide);
+    CHECK(strcmp(PresetName(kPresetHandheld), "Handheld Performance") == 0, "preset 6 name");
+    // #897: Preset = 7 Handheld Balanced = Optimized + XSSR 1 + VRS 70 + SkipRenewFilter, NO XRES (sharp native res)
+    WritePrivateProfileStringW(L"ExtraPerf", L"Preset", L"7", ini);
+    WritePrivateProfileStringW(nullptr, nullptr, nullptr, ini);
+    Configure(si);
+    CHECK(MatchPreset() == kPresetHandheldBalanced && ResLevel() == 0, "ini Preset = 7: match %d XRES %d", MatchPreset(), ResLevel());
+    CHECK(Level(kSsr) == 1 && Level(kGi) == 3 && Level(kPost) == 1 && SkipRenewFilterLevel() == 1, "Handheld Balanced levels");
+    CHECK(PresetWantsWorldShading(kPresetHandheldBalanced), "Handheld Balanced World shading flag");
+    CHECK(strcmp(PresetName(kPresetHandheldBalanced), "Handheld Balanced") == 0, "preset 7 name");
+    // #897: Preset = 8 Handheld 60 = Handheld Performance + XRES 4 (0.6x) + RenderDistance 0.70 + VRS 70 + SkipRenewFilter
+    WritePrivateProfileStringW(L"ExtraPerf", L"RenderDistance", L"1.00", ini);
+    WritePrivateProfileStringW(L"ExtraPerf", L"Preset", L"8", ini);
+    WritePrivateProfileStringW(nullptr, nullptr, nullptr, ini);
+    Configure(si);
+    CHECK(MatchPreset() == kPresetHandheld60 && ResLevel() == 4, "ini Preset = 8: match %d XRES %d", MatchPreset(), ResLevel());
+    CHECK(RdPct() == 70 && SkipRenewFilterLevel() == 1, "Preset 8 RD %d SkipRenewFilter %d", RdPct(), SkipRenewFilterLevel());
+    CHECK(PresetWantsWorldShading(kPresetHandheld60), "Handheld 60 World shading flag");
+    CHECK(strcmp(PresetName(kPresetHandheld60), "Handheld 60 (max fps)") == 0, "preset 8 name");
     ApplyPreset(kPresetExtreme);
-    CHECK(MatchPreset() == kPresetExtreme, "Extreme after Handheld reads %d", MatchPreset());
+    CHECK(MatchPreset() == kPresetExtreme && RdPct() == 100 && SkipRenewFilterLevel() == 0, "Extreme after Handheld 60: match %d RD %d renew %d",
+          MatchPreset(), RdPct(), SkipRenewFilterLevel());
+    WritePrivateProfileStringW(L"ExtraPerf", L"RenderDistance", L"0.70", ini);
     WritePrivateProfileStringW(L"ExtraPerf", L"Preset", L"0", ini);
     WritePrivateProfileStringW(L"ExtraPerf", L"XSHARP", L"9", ini);  // out of range -> 0
     WritePrivateProfileStringW(L"ExtraPerf", L"XFOGS", L"2", ini);

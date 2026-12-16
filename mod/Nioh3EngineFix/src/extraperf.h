@@ -66,14 +66,15 @@ namespace extraperf {
 
 // #67772: kFogScale (XFOGS) and kSsr (XSSR) appended so the ini keys / menu rows of the first ten keep their order
 enum Opt { kClouds, kFog, kGi, kShadowDist, kShadowFilter, kGeometry, kTerrain, kParticles, kAO, kPost, kFogScale, kSsr, kNumOpts };
-enum Preset { kPresetGame, kPresetPerformance, kPresetPotato, kPresetRisky, kPresetExtreme, kPresetExtremeHQ, kPresetHandheld, kNumPresets };
-// #150301 (human #150293/#150294: lower look is fine inside a preset): Handheld max fps = Extreme + half-size SSR + World
-// shading (VRS 2x2 whole frame with the glitter guard: [Perf] VrsCeiling 1 + VrsWideExclude 0, every draw). VRS installs at start, so
-// Preset = 6 in the ini turns it on at boot when VrsCeiling is 0, and picking it in the menu saves World shading on.
-inline bool PresetWantsWorldShading(int p) { return p == kPresetHandheld; }
-// #150469 (human #150463 'the biggest one'): the Handheld preset uses VRS 2x2 on EVERY draw (VrsWideExclude 0, the
-// #69382 arm: PC 109->123, pc2 50->59, some shimmer on shiny spots) instead of the glitter-guarded mask 6. Preset only.
-constexpr int kHandheldVrsWide = 0;
+enum Preset { kPresetGame, kPresetPerformance, kPresetPotato, kPresetRisky, kPresetExtreme, kPresetExtremeHQ, kPresetHandheld, kPresetHandheldBalanced, kPresetHandheld60, kNumPresets };
+// #150301 / #897: Handheld presets (Balanced / Performance / 60) include World shading (VrsCeiling 1 + VrsWideExclude 70:
+// glitter guard + characters sharp) and SkipRenewFilter. VRS installs at start, so Preset = 6/7/8 in the ini turns it on at
+// boot when VrsCeiling is 0, and picking any Handheld preset in the menu saves World shading on.
+inline bool PresetWantsWorldShading(int p) { return p == kPresetHandheld || p == kPresetHandheldBalanced || p == kPresetHandheld60; }
+inline bool PresetWantsRenewFilter(int p) { return p == kPresetHandheld || p == kPresetHandheldBalanced || p == kPresetHandheld60; }
+inline int PresetRdPct(int p) { return p == kPresetHandheld60 ? 70 : 0; }
+// #151155: keep the glitter guard (blend 2 + noDepth 4) and characters sharp (skinned 64) = 70.
+constexpr int kHandheldVrsWide = 2 | 4 | 64;  // = vrsmenu::kWideSharpChars (glitter guard + characters sharp)
 constexpr int kResLevels = 5;   // #67206 XRES: 0 game, 1 = x0.9, 2 = x0.8, 3 = x0.7, 4 = x0.6 of the render size
 
 struct StartInfo {
@@ -126,6 +127,11 @@ int SharpLevel();
 void SetSharpLevel(int lvl);         // clamps; logs
 const char* SharpName(int lvl);
 bool SharpAvailable();               // = the RCO cave is installed
+
+// SkipRenewFilter (live via RCO1 ApplyS; default 0 = game, 1 = on in Handheld presets or opt-in):
+//   0 = game, 1 = skip full-res RenewFilter NoiseFilterPS + HighPassFilterPS (~0.50 ms on handhelds, scales with res on desktop)
+int SkipRenewFilterLevel();
+void SetSkipRenewFilterLevel(int lvl);
 
 // ---- menu / remote (any thread; values are plain ints) ----
 int Count();                         // kNumOpts
