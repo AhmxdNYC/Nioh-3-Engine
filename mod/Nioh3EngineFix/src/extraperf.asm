@@ -32,6 +32,11 @@ EXTERN ep_charTake:QWORD
 EXTERN ExtraPerfPropC:PROC
 EXTERN ep_pamMul:DWORD
 EXTERN ep_pamCalls:QWORD
+EXTERN ep_pamAllCalls:QWORD
+EXTERN ep_pamSpawned:QWORD
+EXTERN ep_vfxGpuBase:QWORD
+EXTERN ep_vfxPeakGrp:DWORD
+EXTERN ep_vfxPeakPart:DWORD
 PUBLIC caveParticleSpawn
 PUBLIC caveGiScale, caveMeshLod, caveFxSim, caveFxDraw, caveRenderDims
 PUBLIC caveDrawLimit, cavePlaceDist, caveCharLod, cavePropDist
@@ -78,15 +83,37 @@ caveFxSim PROC
 caveFxSim ENDP
 
 caveFxDraw PROC
-    lea     rsp, [rsp-28h]              ; lea: flags untouched (the replaced movss sets none)
+    lea     rsp, [rsp-38h]              ; lea: flags untouched (the replaced movss sets none)
     movups  xmmword ptr [rsp], xmm2
     mov     qword ptr [rsp+10h], rax
+    mov     qword ptr [rsp+18h], rcx
+    mov     qword ptr [rsp+20h], rdx
+    pushfq
     mulss   xmm2, dword ptr [ep_fxMul]
     mov     rax, qword ptr [ep_pDrawFrac]
     movss   dword ptr [rax], xmm2
+    ; Latch per-view GPU particle counts before ViewRenderSetupEffectParams zeroes them (zero extra hooks)
+    mov     rax, qword ptr [ep_vfxGpuBase]
+    test    rax, rax
+    jz      fxDrawDone
+    mov     ecx, dword ptr [rax]        ; 0x45BA554 type-10 groups
+    add     ecx, dword ptr [rax+0Ch]    ; 0x45BA560 particle groups
+    add     ecx, dword ptr [rax+10h]    ; 0x45BA564 type-11 groups
+    cmp     ecx, dword ptr [ep_vfxPeakGrp]
+    jbe     fxPartChk
+    mov     dword ptr [ep_vfxPeakGrp], ecx
+fxPartChk:
+    mov     edx, dword ptr [rax+14h]    ; 0x45BA568 GPU particles drawn
+    cmp     edx, dword ptr [ep_vfxPeakPart]
+    jbe     fxDrawDone
+    mov     dword ptr [ep_vfxPeakPart], edx
+fxDrawDone:
+    popfq
+    mov     rdx, qword ptr [rsp+20h]
+    mov     rcx, qword ptr [rsp+18h]
     mov     rax, qword ptr [rsp+10h]
     movups  xmm2, xmmword ptr [rsp]
-    lea     rsp, [rsp+28h]
+    lea     rsp, [rsp+38h]
     ret
 caveFxDraw ENDP
 
@@ -98,6 +125,16 @@ caveFxDraw ENDP
 ; Scratch: xmm0 (C7030 overwrites it) and the flags (C7041 test r14d sets them before any read). xmm7 = the scaled count on
 ; return (the sub-frame spacing dt / count and the continuous path at C7317 read it, both want the scaled count).
 caveParticleSpawn PROC
+    ; Always-on VFX telemetry: count every CPU emission even at stock 100% (preserve rax; flags & xmm0 are scratch)
+    push    rax
+    inc     qword ptr [ep_pamAllCalls]
+    cvttss2si eax, xmm7
+    test    eax, eax
+    jle     pamCountDone
+    cdqe
+    add     qword ptr [ep_pamSpawned], rax
+pamCountDone:
+    pop     rax
     movss   xmm0, dword ptr [ep_pamMul]
     comiss  xmm0, dword ptr [pamOne]
     jae     pamDone                     ; 100 %: the original instructions only

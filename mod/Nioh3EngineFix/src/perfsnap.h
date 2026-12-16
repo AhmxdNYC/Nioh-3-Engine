@@ -34,6 +34,8 @@ struct StartInfo {
     bool (*menuOpen)() = nullptr;
     bool (*lastFrameDraws)(uint32_t& draws) = nullptr;  // #169553 bkstats::LastFrameDraws (engine's per-frame draw count)
     size_t (*mainTop)(char* out, size_t cap) = nullptr;  // #169553 sp::MainTopText ([App]Game top 5 functions, last 60 s)    // menu::IsOpen: the frame window freezes when the menu opens (#98365, TASK #98471)
+    bool (*vfxSample)(uint32_t& live, uint32_t& disp, uint32_t& nodisp, uint32_t& gpuGrp, uint32_t& gpuPart,
+                      uint64_t& emitCalls, uint64_t& emitPart) = nullptr;  // vfxstats::SampleForPerfsnap
 };
 void Start(const StartInfo& info);  // never blocks
 

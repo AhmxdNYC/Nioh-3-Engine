@@ -16,6 +16,7 @@
 
 #include "perfsnap.h"
 #include "perfsnap_core.h"
+#include "vfxstats.h"
 
 namespace perfsnap {
 namespace {
@@ -51,6 +52,9 @@ struct Sample {
     bool bk = false;
     double bkMs[4] = {};
     uint32_t draws = 0;  // #169553: engine draws in the last frame at this sample (0 = unknown)
+    bool vfxOk = false;
+    uint32_t vfxLive = 0, vfxDisp = 0, vfxNodisp = 0, vfxGpuGrp = 0, vfxGpuPart = 0;
+    uint64_t vfxEmitCalls = 0, vfxEmitPart = 0;
 };
 Sample g_s[kSamples];
 volatile LONG g_sHead = 0;
@@ -577,6 +581,8 @@ SRWLOCK g_thrLock = SRWLOCK_INIT;
 ThreadUse g_thrTop[kTop + 1];  // top 5 + the presenting thread when it is not among them (#97775)
 int g_thrTopN = 0, g_thrCount = 0;
 double g_thrWinS = 0;
+double g_fxThrPct = 0;         // sum of CorePct across all [App]EffectUpdate* worker threads
+int g_fxThrCnt = 0;
 
 // #97817: called on every enumerate (5 s). The description is re-read each time (a thread named after it started, or renamed,
 // is picked up); the start-module fallback is computed only while there is no description. The "present" tag follows the
@@ -764,6 +770,14 @@ void ThreadTick(int64_t qpc) {
     }
     ThreadUse top[kTop + 1];
     int tn = RankThreads(use, n, top, kTop);
+    double fxPct = 0;
+    int fxCnt = 0;
+    for (int i = 0; i < n; ++i) {
+        if (strncmp(use[i].name, "[App]EffectUpdate", 17) == 0) {
+            fxPct += use[i].pct;
+            ++fxCnt;
+        }
+    }
     if (g_presTid) {  // #97775: the presenting thread is always listed (tag "present"), as a 6th entry when it is outside the top 5
         bool in = false;
         for (int i = 0; i < tn; ++i) in = in || top[i].tid == g_presTid;
@@ -774,6 +788,7 @@ void ThreadTick(int64_t qpc) {
     AcquireSRWLockExclusive(&g_thrLock);
     for (int i = 0; i < tn; ++i) g_thrTop[i] = top[i];
     g_thrTopN = tn, g_thrCount = live, g_thrWinS = winS;
+    g_fxThrPct = fxPct, g_fxThrCnt = fxCnt;
     ReleaseSRWLockExclusive(&g_thrLock);
     HitchFillThreads(tick, qpc);  // #98471
     g_thrTick = tick + 1;
@@ -807,6 +822,8 @@ struct ThreadView {
     ThreadUse top[kTop + 1];
     int n = 0, count = 0;
     double winS = 0;
+    double fxPct = 0;
+    int fxCnt = 0;
 };
 ThreadView g_frzThr;  // the busiest threads when the menu opened (written with the ring copies, under g_busy)
 bool ReadThreads(ThreadView& v, bool crashPath) {
@@ -817,6 +834,7 @@ bool ReadThreads(ThreadView& v, bool crashPath) {
     }
     for (int i = 0; i < g_thrTopN; ++i) v.top[i] = g_thrTop[i];
     v.n = g_thrTopN, v.count = g_thrCount, v.winS = g_thrWinS;
+    v.fxPct = g_fxThrPct, v.fxCnt = g_fxThrCnt;
     ReleaseSRWLockShared(&g_thrLock);
     return v.n > 0;
 }
@@ -838,6 +856,7 @@ struct Snap {
     int drawsN = 0;              // #169553: samples with a draw count in the window
     double drawsAvg = 0;
     uint32_t drawsMax = 0;
+    vfxstats::WindowSummary vfx;
     char mainTop[320] = "";      // #169553: [App]Game top 5 (sp::MainTopText)
 };
 
@@ -904,6 +923,28 @@ void Build(Snap& s, bool crashPath) {
             if (c.draws > s.drawsMax) s.drawsMax = c.draws;
         }
         if (s.drawsN) s.drawsAvg /= s.drawsN;
+        // VFX window summary + slow-vs-normal frame correlation (chronological 250 ms intervals)
+        vfxstats::IntervalPoint vpts[kSamples];
+        int vn = 0;
+        const int count = sh < kSamples ? (int)sh : kSamples;
+        for (int idx = 1; idx < count && vn < kSamples; ++idx) {
+            const Sample& p0 = smp[(sh - count + idx - 1) % kSamples];
+            const Sample& p1 = smp[(sh - count + idx) % kSamples];
+            if (p1.qpc <= a.qpc || !p1.vfxOk) continue;
+            const double dMs = (double)(p1.qpc - p0.qpc) * 1000.0 / (double)g_freq;
+            const LONG dFr = p1.frames - p0.frames;
+            if (dMs <= 0.0 || dFr <= 0) continue;
+            vfxstats::IntervalPoint& vp = vpts[vn++];
+            vp.avgMs = dMs / (double)dFr;
+            vp.live = p1.vfxLive;
+            vp.disp = p1.vfxDisp;
+            vp.nodisp = p1.vfxNodisp;
+            vp.gpuGrp = p1.vfxGpuGrp;
+            vp.gpuPart = p1.vfxGpuPart;
+            if (p0.vfxOk && p1.vfxEmitCalls >= p0.vfxEmitCalls)
+                vp.emitPerFrame = (double)(p1.vfxEmitCalls - p0.vfxEmitCalls) / (double)dFr;
+        }
+        if (vn > 0) s.vfx = vfxstats::SummarizeWindow(vpts, vn, s.f.avgMs);
     }
     if (g_si.mainTop) g_si.mainTop(s.mainTop, sizeof s.mainTop);
     if (got) InterlockedExchange(&g_busy, 0);  // the static frame / sample copies are free again
@@ -1127,6 +1168,7 @@ void OnGamePresent(int64_t now) {
             if (TryAcquireSRWLockShared(&g_thrLock)) {
                 for (int i = 0; i < g_thrTopN; ++i) g_frzThr.top[i] = g_thrTop[i];
                 g_frzThr.n = g_thrTopN, g_frzThr.count = g_thrCount, g_frzThr.winS = g_thrWinS;
+                g_frzThr.fxPct = g_fxThrPct, g_frzThr.fxCnt = g_fxThrCnt;
                 ReleaseSRWLockShared(&g_thrLock);
             }
             InterlockedExchange(&g_frz, 1);
@@ -1151,6 +1193,9 @@ void OnGamePresent(int64_t now) {
     s.bk = g_si.backendWaitsMs && g_si.backendWaitsMs(s.bkMs);
     uint32_t d = 0;
     s.draws = g_si.lastFrameDraws && g_si.lastFrameDraws(d) ? d : 0;
+    s.vfxOk = g_si.vfxSample ? g_si.vfxSample(s.vfxLive, s.vfxDisp, s.vfxNodisp, s.vfxGpuGrp, s.vfxGpuPart,
+                                              s.vfxEmitCalls, s.vfxEmitPart)
+                             : false;
     InterlockedExchange(&g_sHead, sh + 1);
 }
 
@@ -1227,6 +1272,14 @@ size_t Json(char* out, size_t cap, bool crashPath) {
     }
     if (s.gpuPasses[0]) { j.raw(",\"gpu_passes\":"); j.str(s.gpuPasses, 250); }
     if (s.drawsN) j.f(",\"draws_per_frame\":{\"avg\":%.0f,\"max\":%u,\"samples\":%d}", s.drawsAvg, s.drawsMax, s.drawsN);  // #169553
+    if (s.vfx.valid) {
+        j.f(",\"vfx\":{\"live\":%u,\"disp_avg\":%u,\"disp_max\":%u,\"nodisp\":%u,\"emit_f\":%.1f,\"emit_max\":%.1f,"
+            "\"gpu_grp\":%u,\"gpu_grp_max\":%u,\"gpu_part\":%u,\"gpu_part_max\":%u,"
+            "\"slow_gpu_part\":%u,\"norm_gpu_part\":%u,\"slow_disp\":%u,\"norm_disp\":%u,\"fx_thr_pct\":%.1f}",
+            s.vfx.liveAvg, s.vfx.dispAvg, s.vfx.dispMax, s.vfx.nodispAvg, s.vfx.emitPerFrame, s.vfx.emitMaxPerFrame,
+            s.vfx.gpuGrpAvg, s.vfx.gpuGrpMax, s.vfx.gpuPartAvg, s.vfx.gpuPartMax,
+            s.vfx.slowGpuPart, s.vfx.normGpuPart, s.vfx.slowDisp, s.vfx.normDisp, s.haveThr ? s.tv.fxPct : 0.0);
+    }
     if (s.mainTop[0]) { j.raw(",\"main_top5\":"); j.str(s.mainTop, 290); }
     if (!j.over) HitchJson(j, crashPath);  // #98471: every freeze of the session (totals) + the newest in detail
     j.raw("}");
@@ -1275,6 +1328,18 @@ size_t Text(char* out, size_t cap, bool crashPath) {
     if (s.gpuPasses[0]) t.f("  GPU passes: %s\r\n", s.gpuPasses);
     if (s.drawsN) t.f("  draws per frame (engine count): avg %.0f, max %u over %d samples\r\n", s.drawsAvg, s.drawsMax, s.drawsN);  // #169553
     else t.raw("  draws per frame: (not read: unknown game build or no frames)\r\n");
+    if (s.vfx.valid) {
+        t.f("  VFX (last 10 s): live %u, disp avg %u / max %u, nodisp %u, cpu emits %.1f/f (max %.1f/f), "
+            "gpu grp %u (max %u), gpu part %u (max %u), EffectUpdate threads %.0f%% (%d thr)",
+            s.vfx.liveAvg, s.vfx.dispAvg, s.vfx.dispMax, s.vfx.nodispAvg, s.vfx.emitPerFrame, s.vfx.emitMaxPerFrame,
+            s.vfx.gpuGrpAvg, s.vfx.gpuGrpMax, s.vfx.gpuPartAvg, s.vfx.gpuPartMax,
+            s.haveThr ? s.tv.fxPct : 0.0, s.haveThr ? s.tv.fxCnt : 0);
+        if (s.vfx.slowSamples > 0)
+            t.f("; slow vs norm: gpu part %u vs %u, disp %u vs %u, emit %.1f vs %.1f/f",
+                s.vfx.slowGpuPart, s.vfx.normGpuPart, s.vfx.slowDisp, s.vfx.normDisp,
+                s.vfx.slowEmitPerFrame, s.vfx.normEmitPerFrame);
+        t.raw("\r\n");
+    }
     t.f("  top 5 functions on [App]Game: %s\r\n", s.mainTop[0] ? s.mainTop : "(not sampled yet, or [Profiler] ReportTop = 0)");
     const ThreadView& tv = s.tv;
     if (s.haveThr) {  // #97673

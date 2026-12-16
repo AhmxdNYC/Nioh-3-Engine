@@ -111,6 +111,7 @@
 #include "poolopt.h"
 #include "dxb_pack.h"
 #include "gpu_uploadheap.h"
+#include "vfxstats.h"
 #include "../../shared/known_build.h"
 
 #define MOD_NAME "Nioh3EngineFix"
@@ -4098,6 +4099,7 @@ DWORD WINAPI Worker(LPVOID) {
                     char tb[512];
                     timerres::StatusLine(tb, sizeof tb, 30);
                     if (tb[0]) Log("stats/s %s", tb);
+                    vfxstats::LogLine();
                 }
                 if (sec % 30 == 0) {                     // 1.7.58 no-op unless [Patches] PCM != 0
                     char pb[512];
@@ -4412,6 +4414,7 @@ DWORD WINAPI Worker(LPVOID) {
             bki.base = reinterpret_cast<uintptr_t>(g_base);
             bki.knownBuild = known;
             bkstats::Start(bki);
+            vfxstats::Start(reinterpret_cast<uintptr_t>(g_base), known, &Log);
             rnt::StartInfo rni;  // render-node timer ([Profiler] NodeTimer = 0, F11). No code patch.
             rni.log = &Log;
             rni.iniPath = iniPath.c_str();
@@ -4849,6 +4852,7 @@ DWORD WINAPI Worker(LPVOID) {
             pi.menuOpen = &menu::ReportWindowHeld;  // #98365/GH #238: the 10 s before the menu stopped the game or the Report box opened
             pi.lastFrameDraws = &bkstats::LastFrameDraws;  // #169553: engine draws per frame in every report
             pi.mainTop = &sp::MainTopText;                 // #169553: [App]Game top 5 functions ([Profiler] ReportTop = 1)
+            pi.vfxSample = &vfxstats::SampleForPerfsnap;
             perfsnap::Start(pi);
             crashupload::SetPerfJson(&perfsnap::Json);
             crashreport::SetPerfText(&perfsnap::Text);
