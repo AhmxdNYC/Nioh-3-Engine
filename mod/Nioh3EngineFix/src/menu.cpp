@@ -67,6 +67,7 @@ static_assert(padcard::kDeadL == XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE && padcard::
 #include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 #include "psoswap.h"    // #194017 [Look] color filter
 #include "colorgrade.h"
+#include "fwarp.h"
 
 namespace menu {
 // Tests set this to 0 or 1. The game leaves it at -1, which asks whether Nioh3CamKiProbe.asi is loaded.
@@ -1003,7 +1004,7 @@ enum Id { kVrr, kHitStop, kW3, kW3Mode, kR1, kL1, kF1, kWk, kLat,
           kPam,  // #151195 Particle amount. Not an extraperf::Opt either (separate from XPRT and the presets).
           kSharp,  // #67772 FSR sharpness (XSHARP). Not an extraperf::Opt either (Extreme + sharpen).
           kFps, kFrameTime, kSpeed, kPos, kScale, kFg, kFgState, kUpscaler, kOffX, kOffY, kPerfNote, kHint, kPage, kAutoCont,
-          kWorkerCap, kP12, kFreeze, kL1Wine, kFgWine, kFwp, kFgQueue, kSave, kClose, kVrs, kCount };
+          kWorkerCap, kP12, kFreeze, kL1Wine, kFgWine, kFwp, kFgQueue, kSave, kClose, kVrs, kFrameWarp, kCount };
 #include "settings_catalog.h"
 #include "menu_shipped_defaults.h"
 #include "../../Nioh3Training/src/practice_stats.h"
@@ -1151,6 +1152,7 @@ const ItemDef kItems[] = {
     {"Save to ini", "", "Saves mod choices to Nioh3EngineFix.ini.", "Applies at the next launch."},
     {"Close menu", "", "Also: B / Esc / the menu key / the open gesture.", ""},
     {"World shading strength", "(VRS)", "Left/Right: Off, then 1 (weakest) to 6 (most fps, softest). 1-2 world surfaces only, 3 whole frame 2x2 with characters sharp, 4 the tested World shading, 5 2x2 on everything, 6 4x4 on everything. A: Off / 4.", "Default 2 (integrated GPUs and handhelds: 4). Saved when the menu closes; applies at the next launch. Requires hardware variable-rate shading."},
+    {"Frame warp", "(FrameWarp)", "Re-aims the latest camera angle right before display to cut camera input latency. Auto-supports FSR Frame Gen.", "HUD stays sharp. Off by default. Applies now. Auto-skips menus, cutscenes, and lock-on."},
 };
 static_assert(sizeof(kItems) / sizeof(kItems[0]) == kCount, "every menu id needs a kItems row, in enum order");
 
@@ -1168,7 +1170,7 @@ const OrderEnt kOrder[] = {
     {kEp4, nullptr}, {kEp5, nullptr}, {kEp6, nullptr}, {kEp7, nullptr}, {kEp8, nullptr}, {kEp9, nullptr}, {kEp10, nullptr},
     {kEp11, nullptr}, {kRd, nullptr}, {kPam, nullptr}, {kSharp, nullptr},
     {kVrr, "Performance fixes (safe)"}, {kHitStop, nullptr}, {kW3, nullptr}, {kW3Mode, nullptr}, {kR1, nullptr}, {kL1, nullptr}, {kF1, nullptr}, {kWk, nullptr},
-    {kLat, nullptr}, {kFreeze, nullptr}, {kGpu, nullptr},
+    {kLat, nullptr}, {kFrameWarp, nullptr}, {kFreeze, nullptr}, {kGpu, nullptr},
     {kXW6, "Experimental (CPU, A/B live)"}, {kXGF, nullptr}, {kXIK, nullptr}, {kXED, nullptr}, {kXWL, nullptr}, {kXB, nullptr}, {kXPP, nullptr}, {kXFPC, nullptr}, {kXAABB, nullptr}, {kXM1, nullptr},
     {kXX1, nullptr}, {kXE1, nullptr}, {kXM2, nullptr}, {kXJ1, nullptr}, {kXS1, nullptr}, {kXWG, nullptr}, {kXTG, nullptr},
     {kXDS, nullptr}, {kXLK, nullptr}, {kXCP, nullptr}, {kXSPF, nullptr}, {kXMQ, nullptr}, {kXPT1, nullptr}, {kXDL, nullptr},
@@ -1551,7 +1553,7 @@ int SetGroup(int id) {
     if (id == kF1 || id == kFgWine || id == kFgQueue || id == kFg || id == kFgState || id == kUpscaler) return pFrameGen;  // #38461: frame-gen rows live only in Settings > Frame Gen
     if (id == kEpPre) return -1;  // #43269: preset is the first row of Optimizations, not a row inside GPU
     if (id == kRd || id == kPam || id == kSharp) return pSGpu;  // #67225 / #67772: with the other look rows, not on the camera page
-    if (id == kVrr || id == kHitStop || id == kLat || id == kWorkerCap || id == kP12 || id == kFreeze) return pSGame;
+    if (id == kVrr || id == kHitStop || id == kLat || id == kFrameWarp || id == kWorkerCap || id == kP12 || id == kFreeze) return pSGame;
     if (id == kEp9 || OverlayRow(id) || id == kPage || id == kSave || id == kClose || id == kL1Wine || id == kFwp) return (id == kL1Wine || id == kFwp) ? pSCpu : -1;
     const int sp = SettingsPage(id);
     if (id == kGpu || sp == pGpu || sp == pProton || sp == pExtra) return pSGpu;
@@ -1944,6 +1946,15 @@ void Value(int id, char* buf, size_t n, uint32_t& color) {
         color = ls.state == 2 ? cDim : ls.want ? cGreen : cGray;
         return;
     }
+    if (id == kFrameWarp) {
+        const int m = fwarp::Mode();
+        if (m == 0) { snprintf(buf, n, "OFF"); color = cGray; }
+        else if (fwarp::Failed()) { snprintf(buf, n, "failed - see the log"); color = cDim; }
+        else if (m == 2) { snprintf(buf, n, "ON (diagnostic)"); color = cYellow; }
+        else if (fwarp::IsFgActive()) { snprintf(buf, n, "ON (FSR Frame Gen)"); color = cGreen; }
+        else { snprintf(buf, n, "ON"); color = cGreen; }
+        return;
+    }
     if (!Available(id)) {
         snprintf(buf, n, "%s", NaText(id));
         color = cDim;
@@ -2148,6 +2159,7 @@ void StartSave() {
         add(L"GpuOpt", L"R1", gpuopt::Rewrite(2) ? L"1" : L"0");
     }
     add(L"Latency", L"MaxFrameLatency", osd::Overlay().maxLatencyAuto && osd::Overlay().maxLatency == g_latBoot ? std::wstring(L"-1") : std::to_wstring(osd::Overlay().maxLatency));
+    add(L"Latency", L"FrameWarp", std::to_wstring(fwarp::Mode()));
     if (g_vrsEdited) { if (g_vrsPresetOn) vrsmenu::Save(true, add); else vrsmenu::SaveValues(g_vrsVals, add); }
     add(L"Patches", L"WorkerCap", std::to_wstring(g_bootWorkerCap));
     add(L"Patches", L"P12", b(g_bootP12 != 0));
@@ -2390,6 +2402,10 @@ void ApplyConfigValue(int index) {
                 snprintf(g_configReply, sizeof(g_configReply), LiveBool(kHitStop) ? "Hit slow-mo fix on now. Save to keep it." : "Hit slow-mo fix off now. Save to keep it.");
             } else
                 snprintf(g_configReply, sizeof(g_configReply), "Hit-stop patch (P11) is not installed this session; save for the next launch.");
+        } else if (!strcmp(d.key, "FrameWarp")) {
+            fwarp::SetMode(atoi(v.c_str()));
+            LogItem(kFrameWarp);
+            snprintf(g_configReply, sizeof(g_configReply), fwarp::Mode() ? "Frame warp on now (auto-supports FSR Frame Gen). Save to keep it." : "Frame warp off now. Save to keep it.");
         } else if (!strcmp(d.key, "ButtonStyle")) {
             g_btnStyleIni = pad_family::ParseStyle(v.c_str());  // UO #10: Auto or an override
             RefreshButtonStyle();
@@ -2837,6 +2853,9 @@ void Change(int id, int dir) {
             o.maxLatency = v;
             break;
         }
+        case kFrameWarp:
+            fwarp::SetMode(fwarp::Mode() ? 0 : 1);
+            break;
         case kVrr: case kHitStop: case kW3: case kW3Mode: case kL1: case kF1: case kWk: SetLiveBool(id, !LiveBool(id)); break;
         case kR1: {
             int v = (int)*g_host.r1Timeout;
@@ -3087,6 +3106,7 @@ bool RemoteValue(int id, int& v) {
         case kHitStop: v = LiveBool(kHitStop) ? 1 : 0; return true;  // GH #159 live vrr_hsOn
         case kR1: v = (int)*g_host.r1Timeout; return true;
         case kLat: v = o.maxLatency; return true;
+        case kFrameWarp: v = fwarp::Mode(); return true;
         case kGpu: v = gpuopt::Batching() ? 1 : 0; return true;
         case kGR2a: case kGR2b: case kGR1: v = gpuopt::Rewrite(id - kGR2a) ? 1 : 0; return true;
         case kFps: v = o.fpsCounter ? 1 : 0; return true;
@@ -3166,6 +3186,11 @@ void RunRemote(RemoteReq& q) {
                 break;
             case kLat:
                 o.maxLatency = std::clamp(q.value, 0, 3);
+                g_dirty = true;
+                LogItem(id);
+                break;
+            case kFrameWarp:
+                fwarp::SetMode(std::clamp(q.value, 0, 2));
                 g_dirty = true;
                 LogItem(id);
                 break;

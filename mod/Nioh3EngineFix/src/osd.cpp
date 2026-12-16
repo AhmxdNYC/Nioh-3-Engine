@@ -2191,12 +2191,12 @@ void OnPresent(IDXGISwapChain* sc, cover_present::Ticket* cover) {
     static bool loggedFirst = false;
     // [Latency] FrameWarp: Mode B (FG-on presentCallback install + safe game-queue HUD-less/UI-mask copy ring)
     // on proxy Present BEFORE original proxy Present; Mode A (FG-off late camera warp) before DrawFrame.
-    if (fwarp::On()) {
+    if (fwarp::NeedsProxyTick()) {
         if (t_inProxyCall && g_ctx.dev) {
             ID3D12CommandQueue* pq = ProxyQueueFor(g_ctx.dev);
             fwarp::OnProxyPresent(g_ctx.dev, pq, now);
             if (pq) pq->Release();
-        } else if (!t_inProxyCall && !t_isFsr && !t_foreign && g_ctx.sc3) {
+        } else if (fwarp::On() && !t_inProxyCall && !t_isFsr && !t_foreign && g_ctx.sc3) {
             fwarp::Apply(g_ctx.dev, g_ctx.q, g_ctx.sc3, now);
         }
     }

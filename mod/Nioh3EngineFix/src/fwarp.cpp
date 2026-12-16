@@ -55,6 +55,7 @@ constexpr int kPrepRing = 16;    // Prepare metadata ring slots
 LogFn g_log = nullptr;
 Cfg g_cfg;
 uintptr_t g_base = 0;
+std::atomic<int> g_mode{0};             // live mode: 0 = off, 1 = auto FG-off/FG-on, 2 = identity diagnostic
 std::atomic<bool> g_dead{false};        // one-way off for Mode A after fatal failure
 std::atomic<bool> g_fgFaulted{false};   // one-way off for Mode B warp after callback fault (falls back to copy)
 std::atomic<bool> g_fgVerified{false};
@@ -1243,7 +1244,8 @@ void WarpFgPresentBody(FfxCallbackDescFrameGenerationPresent* d) {
     const D3D12_RESOURCE_STATES dstEntry =
         static_cast<D3D12_RESOURCE_STATES>(FfxStateToD3D12Bits(d->outputSwapChainBuffer.state));
 
-    if (g_fgFaulted.load(std::memory_order_acquire) || g_cfg.mode == 0 || !g_cfg.fgOn) {
+    const int curMode = g_mode.load(std::memory_order_acquire);
+    if (g_fgFaulted.load(std::memory_order_acquire) || curMode == 0 || !g_cfg.fgOn) {
         RecordFallbackCopy(cl, src, srcEntry, dst, dstEntry);
         return;
     }
@@ -1306,7 +1308,7 @@ void WarpFgPresentBody(FfxCallbackDescFrameGenerationPresent* d) {
     };
 
     // Mode 2: identity diagnostic pass (clean bit-exact copy matching 0x3780B48)
-    if (g_cfg.mode == 2) {
+    if (curMode == 2) {
         RecordFallbackCopy(cl, src, srcEntry, dst, dstEntry);
         ++g_fgSt.copyMode2;
         if (copyLocked) ReleaseSRWLockShared(&g_copy.lock);
@@ -1541,6 +1543,7 @@ void Init(LogFn log, const Cfg& cfg, uintptr_t exeBase) {
     g_cfg.predict = g_cfg.predict ? 1 : 0;
     g_cfg.capturePrepare = g_cfg.capturePrepare ? 1 : 0;
     g_base = exeBase;
+    g_mode.store(g_cfg.mode, std::memory_order_release);
 
     LARGE_INTEGER f{};
     QueryPerformanceFrequency(&f);
@@ -1558,18 +1561,44 @@ void Init(LogFn log, const Cfg& cfg, uintptr_t exeBase) {
     }
 }
 
-bool On() { return g_cfg.mode > 0 && !g_dead.load(std::memory_order_acquire); }
+int Mode() { return g_mode.load(std::memory_order_acquire); }
+
+void SetMode(int mode) {
+    const int clamped = std::clamp(mode, 0, 2);
+    g_cfg.mode = clamped;
+    const int prev = g_mode.exchange(clamped, std::memory_order_acq_rel);
+    if (clamped > 0 && !g_cost) g_cost = new (std::nothrow) Cost();
+    if (clamped != prev) {
+        if (clamped > 0) {
+            FLOG("live toggle -> ON (mode %d%s, fgOn %d, uiSplit %d, predict %d)", clamped,
+                 clamped == 2 ? " [identity diagnostic]" : " [auto FG-off/FG-on]", g_cfg.fgOn, g_cfg.uiSplit,
+                 g_cfg.predict);
+        } else {
+            FLOG("live toggle -> OFF");
+        }
+    }
+}
+
+bool On() { return g_mode.load(std::memory_order_acquire) > 0 && !g_dead.load(std::memory_order_acquire); }
+
+bool NeedsProxyTick() { return On() || g_fgInstalled.load(std::memory_order_acquire); }
+
+bool IsFgActive() { return g_fgInstalled.load(std::memory_order_acquire); }
+
+bool Failed() { return g_dead.load(std::memory_order_acquire); }
 
 void Reset() {
     Destroy(g_c);
     DestroyCopyRing(g_copy);
+    g_fgInstalled.store(false, std::memory_order_release);
 }
 
 // ---- Mode B Game-Thread Hook (called from osd.cpp HkProxyPresent BEFORE g_origProxyPresent) --------------------------
 void OnProxyPresent(ID3D12Device* dev, ID3D12CommandQueue* gameQ, int64_t now) {
     if (!g_base) return;
     const uintptr_t fgDesc = g_base + Grva(kRvaFfxFgDesc);
-    const bool wantFg = (g_cfg.mode > 0 && g_cfg.fgOn != 0 && !g_fgFaulted.load(std::memory_order_acquire));
+    const int curMode = g_mode.load(std::memory_order_acquire);
+    const bool wantFg = (curMode > 0 && g_cfg.fgOn != 0 && !g_fgFaulted.load(std::memory_order_acquire));
 
     // Clean uninstall if disabled or faulted after a prior install
     if (!wantFg) {
@@ -1586,8 +1615,14 @@ void OnProxyPresent(ID3D12Device* dev, ID3D12CommandQueue* gameQ, int64_t now) {
 
     // Only arm when the game's FSR FG context actually exists
     uintptr_t fgCtx = 0;
-    if (!Rd(g_base + Grva(kRvaFfxFgCtx), &fgCtx, 8) || fgCtx < 0x10000) return;
+    if (!Rd(g_base + Grva(kRvaFfxFgCtx), &fgCtx, 8) || fgCtx < 0x10000) {
+        g_fgInstalled.store(false, std::memory_order_release);
+        return;
+    }
     if (!VerifyFfxSitesOnce()) return;
+    if (g_cfg.capturePrepare && !g_dispatchHooked.load(std::memory_order_acquire)) {
+        TryInstallPrepareHook();
+    }
 
     // Install (or re-assert after context create/destroy): store userCtx first, barrier, then presentCallback
     void* curCb = nullptr;
@@ -1597,7 +1632,7 @@ void OnProxyPresent(ID3D12Device* dev, ID3D12CommandQueue* gameQ, int64_t now) {
             if (WrPtr(fgDesc + kOffFgCb, reinterpret_cast<void*>(&WarpFgPresent))) {
                 g_fgInstalled.store(true, std::memory_order_release);
                 FLOG("FG-on presentCallback installed at 0x%llX (mode=%d)",
-                     (unsigned long long)(fgDesc + kOffFgCb), g_cfg.mode);
+                     (unsigned long long)(fgDesc + kOffFgCb), curMode);
             }
         }
     }
@@ -1629,7 +1664,7 @@ void OnProxyPresent(ID3D12Device* dev, ID3D12CommandQueue* gameQ, int64_t now) {
     }
 
     // Copy HUD-less color + R8 UI mask on the game queue BEFORE g_origProxyPresent (ordered before InterpolationFence)
-    if (haveFid && g_cfg.mode == 1) {
+    if (haveFid && curMode == 1) {
         CopyGameResourcesOnGameQueue(dev, gameQ, frameID, fgDesc);
     }
 }
@@ -1637,7 +1672,7 @@ void OnProxyPresent(ID3D12Device* dev, ID3D12CommandQueue* gameQ, int64_t now) {
 // ---- Mode A (FG off): Late Camera Warp at Bottom Present (#192458 + #192773) -----------------------------------------
 bool Apply(ID3D12Device* dev, ID3D12CommandQueue* q, IDXGISwapChain3* sc3, int64_t now) {
     if (!On() || !dev || !q || !sc3) return false;
-    if (g_cfg.mode == 2) return false;  // Mode 2 = Mode B identity diagnostic only
+    if (g_mode.load(std::memory_order_acquire) == 2) return false;  // Mode 2 = Mode B identity diagnostic only
     const int64_t t0 = Qpc();
     bool warped = false;
     struct Done {

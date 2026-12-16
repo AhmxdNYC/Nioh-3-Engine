@@ -75,6 +75,13 @@ int VrsBootMode() { return g_vrsBootStub; }
 bool VrsBootTracking() { return g_vrsTrackStub; }
 void VrsSetLive(const vrsmenu::Values& v) { ++g_vrsLiveCalls; g_vrsLiveStub = v; }
 }
+namespace fwarp {
+int g_modeStub = 0; bool g_fgStub = false, g_failStub = false;
+int Mode() { return g_modeStub; }
+void SetMode(int m) { g_modeStub = m < 0 ? 0 : m > 2 ? 2 : m; }
+bool IsFgActive() { return g_fgStub; }
+bool Failed() { return g_failStub; }
+}
 namespace psoswap {  // #194017 [Look] color filter rows (regression #194439: the menu harnesses failed to link)
 bool g_lookArmedStub = false; int g_lookApplies = 0, g_lookLast[6] = {};
 bool LookArmed() { return g_lookArmedStub; }
@@ -715,7 +722,17 @@ int main() {
     }
     CHECK(has(pSCpu, kW3) && has(pSCpu, kXIK) && !has(pSCpu, kLat) && !has(pSCpu, kEpPre));
     CHECK(has(pSettings, kEpPre) && !has(pSGpu, kGpu) && /* kGpu is hidden while gpuopt is Off (stub) */ !has(pSGpu, kEpPre) && !has(pSGpu, kEp9) && has(pSGpu, kXVSMA) && has(pSGpu, kEp0));
-    CHECK(has(pSGame, kLat) && has(pSGame, kVrr) && !has(pSGame, kW3));
+    CHECK(has(pSGame, kLat) && has(pSGame, kFrameWarp) && has(pSGame, kVrr) && !has(pSGame, kW3));
+    {  // v1.9.20: FrameWarp live toggle on Settings > Game, OFF by default, auto-supports FSR FG
+        CHECK(fwarp::Mode() == 0 && FindItem("FrameWarp") == kFrameWarp);
+        Change(kFrameWarp, 0);
+        int v = -1;
+        CHECK(fwarp::Mode() == 1 && RemoteValue(kFrameWarp, v) && v == 1);
+        const int fw = cfgIndex("FrameWarp");
+        CHECK(fw >= 0 && kConfigSettings[fw].legacy == kFrameWarp && g_configValues.values[(size_t)fw].text == "1");
+        Change(kFrameWarp, 0);
+        CHECK(fwarp::Mode() == 0 && g_configValues.values[(size_t)fw].text == "0");
+    }
     {  // GH #159: HitStopFix live row right after VRR on Settings > Game; writes vrr_hsOn; remote + catalog paths agree
         volatile uint32_t vrrOn = 1, hsOn = 0;
         auto* savedVrr = g_host.vrrEnable; auto* savedHs = g_host.hitStopOn;

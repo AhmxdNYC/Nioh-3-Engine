@@ -66,6 +66,7 @@ void ResetLegacyDefault(int id,const char* text) {
     case kL1Wine:g_l1WineAuto=raw<0;g_bootL1Wine=g_l1WineAutoVal=raw<0?(g_host.wine?1:0):raw;break;
     case kFgWine:g_fgWineAuto=raw<0;g_bootFgWine=g_fgWineAutoVal=raw<0?(g_host.wine?1:0):raw;break;case kFgQueue:g_bootFgQueue=raw;break;
     case kLat:o.maxLatencyAuto=raw<0;o.maxLatency=raw<0?(g_host.wine?1:0):raw;g_latBoot=o.maxLatency;break;
+    case kFrameWarp:fwarp::SetMode(raw);break;
     case kGpu:if(Available(id))gpuopt::SetBatching(raw==1);break;
     case kGR2a:case kGR2b:case kGR1:if(Available(id))gpuopt::SetRewrite(id-kGR2a,raw==1);break;
     case kEpPre:g_selectedEpPreset=raw;extraperf::ApplyPreset(raw);break;

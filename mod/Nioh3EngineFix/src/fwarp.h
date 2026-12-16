@@ -37,6 +37,11 @@ struct Cfg {
 
 void Init(LogFn log, const Cfg& cfg, uintptr_t exeBase);
 bool On();
+bool NeedsProxyTick();
+int Mode();
+void SetMode(int mode);
+bool IsFgActive();
+bool Failed();
 
 // Mode A (FG off): presenting thread before the overlay draw. Records + submits the warp on q.
 bool Apply(ID3D12Device* dev, ID3D12CommandQueue* q, IDXGISwapChain3* sc3, int64_t now);

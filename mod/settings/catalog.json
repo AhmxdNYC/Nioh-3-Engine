@@ -4272,13 +4272,13 @@
         "lo": 0,
         "hi": 0,
         "step": 0,
-        "choices": "0|1|2",
-        "mode": "NextLaunch",
+        "choices": "0|1",
+        "mode": "MenuLive",
         "live": "",
-        "legacy": "",
-        "help": "Native DX12 late camera warp (0 off, 1 auto FG-off/FG-on, 2 Mode B identity diagnostic). Save and restart.",
+        "legacy": "kFrameWarp",
+        "help": "Late camera re-aim right before display to cut camera input latency (auto-supports FSR Frame Gen; HUD stays sharp). OFF by default. Applies now.",
         "group": 7,
-        "experimental": true,
+        "experimental": false,
         "optional": false
       },
       {
