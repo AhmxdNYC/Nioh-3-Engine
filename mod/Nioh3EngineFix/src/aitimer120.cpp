@@ -32,18 +32,18 @@ constexpr uint32_t kStepExit = 0x27EC26;     // AI step 27EB18 epilogue (its onl
 constexpr uint32_t kTimerCall[6] = {0x274878, 0x274636, 0x27D052, 0x27D0A2, 0x27D0E9, 0x27D5F7};  // call 46594
 const char* const kTimerName[6] = {"act-set recast", "C+1554/1930/1938", "C+1558", "C+1568", "C+1DB8", "C+192C"};
 
-// whole bodies (no rel32 inside except the noted ones, which are checked as targets)
-const uint8_t kGetFpsBytes[] = {0x48, 0x8B, 0x05, 0x75, 0x33, 0x71, 0x04, 0x48, 0x85, 0xC0, 0x74, 0x07,
-                                0x8B, 0x80, 0x14, 0x06, 0x00, 0x00, 0xC3};
-const uint8_t kGateBytes[] = {0x48, 0x83, 0xEC, 0x28, 0x48, 0x8B, 0x05, 0xC9, 0xB4, 0x4D, 0x04, 0x48, 0x85, 0xC0, 0x74, 0x33, 0x80, 0x78,
-                              0x1D, 0x00, 0x74, 0x2D, 0xE8, 0x51, 0x7F, 0x20, 0x00, 0x84, 0xC0, 0x74, 0x24, 0x48, 0x8B, 0x81, 0xB0, 0x03,
-                              0x00, 0x00, 0x48, 0x85, 0xC0, 0x74, 0x18, 0x48, 0x83, 0x78, 0x50, 0x00, 0x74, 0x11, 0x8B, 0x05, 0xDC, 0xAA,
-                              0x23, 0x04, 0x39, 0x81, 0x1C, 0xB5, 0x00, 0x00, 0x0F, 0x94, 0xC0, 0xEB, 0x02, 0xB0, 0x01, 0x48, 0x83, 0xC4,
+// whole bodies (RIP-relative disp32 / call rel32 bytes are masked in Start() and verified via target checks)
+const uint8_t kGetFpsBytes[] = {0x48, 0x8B, 0x05, 0x00, 0x00, 0x00, 0x00, 0x48, 0x85, 0xC0, 0x74, 0x07,
+                                0x8B, 0x80, 0x1C, 0x06, 0x00, 0x00, 0xC3};
+const uint8_t kGateBytes[] = {0x48, 0x83, 0xEC, 0x28, 0x48, 0x8B, 0x05, 0x00, 0x00, 0x00, 0x00, 0x48, 0x85, 0xC0, 0x74, 0x33, 0x80, 0x78,
+                              0x1D, 0x00, 0x74, 0x2D, 0xE8, 0x00, 0x00, 0x00, 0x00, 0x84, 0xC0, 0x74, 0x24, 0x48, 0x8B, 0x81, 0xB0, 0x03,
+                              0x00, 0x00, 0x48, 0x85, 0xC0, 0x74, 0x18, 0x48, 0x83, 0x78, 0x50, 0x00, 0x74, 0x11, 0x8B, 0x05, 0x00, 0x00,
+                              0x00, 0x00, 0x39, 0x81, 0x2C, 0xB5, 0x00, 0x00, 0x0F, 0x94, 0xC0, 0xEB, 0x02, 0xB0, 0x01, 0x48, 0x83, 0xC4,
                               0x28, 0xC3};
 const uint8_t kHalfRateBytes[] = {0x48, 0x8B, 0x81, 0xB0, 0x03, 0x00, 0x00, 0x48, 0x85, 0xC0, 0x74, 0x14, 0x48, 0x8B, 0x40, 0x50, 0x48, 0x85,
-                                  0xC0, 0x74, 0x0B, 0x83, 0xB8, 0x74, 0x15, 0x00, 0x00, 0x01, 0x0F, 0x94, 0xC0, 0xC3, 0x32, 0xC0, 0xC3};
-// 27EC38 up to its two calls (20E954 Is120Mode, 46594 GetFps): sub rsp,28h ; movss xmm0,[rcx+8E8h] ; call ...
-const uint8_t kStepHead[] = {0x48, 0x83, 0xEC, 0x28, 0xF3, 0x0F, 0x10, 0x81, 0xE8, 0x08, 0x00, 0x00, 0xE8};
+                                  0xC0, 0x74, 0x0B, 0x83, 0xB8, 0xA4, 0x15, 0x00, 0x00, 0x01, 0x0F, 0x94, 0xC0, 0xC3, 0x32, 0xC0, 0xC3};
+// 25CC84 (v2.02 27EC38) up to its two calls: sub rsp,28h ; movss xmm0,[rcx+8FCh] ; call ...
+const uint8_t kStepHead[] = {0x48, 0x83, 0xEC, 0x28, 0xF3, 0x0F, 0x10, 0x81, 0xFC, 0x08, 0x00, 0x00, 0xE8};
 // bytes right after each timer call: mov r8d,eax (5 sites) / movss xmm7,[rip+..] (27463B)
 const uint8_t kAfterMovR8[] = {0x44, 0x8B, 0xC0};
 const uint8_t kAfterMovss[] = {0xF3, 0x0F, 0x10, 0x3D};
@@ -57,14 +57,13 @@ const uint8_t kStepEpilogue[] = {0x48, 0x8B, 0x5C, 0x24, 0x40, 0x0F, 0x28, 0x74,
 
 // AiStepReal (aistepreal_calc.h): the three sites that truncate the AI step to whole 1/60 s units
 constexpr uint32_t kIntSite[3] = {0x27CCB7, 0x273317, 0x2757C2};
-const uint8_t kIntA[] = {0xF3, 0x45, 0x0F, 0x2C, 0xE4, 0xE8};             // cvttss2si r12d,xmm12 ; call (20E8F8)
-const uint8_t kIntB[] = {0xF3, 0x44, 0x0F, 0x2C, 0xE6, 0xE8};             // cvttss2si r12d,xmm6 ; call (B93F00)
+const uint8_t kIntA[] = {0xF3, 0x45, 0x0F, 0x2C, 0xE4, 0xC7, 0x87, 0x84, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00};  // cvttss2si r12d,xmm12 ; mov dword [rdi+84h],1
+const uint8_t kIntB[] = {0xF3, 0x44, 0x0F, 0x2C, 0xFE, 0x44, 0x0F, 0x29, 0xA8};  // cvttss2si r15d,xmm6 ; movaps [rax-98h],xmm13
 const uint8_t kIntC[] = {0xF3, 0x0F, 0x2C, 0xF1, 0x85, 0xC0, 0x7F, 0x18};  // cvttss2si esi,xmm1 ; test eax,eax ; jg +18h
-// GH #219 (aistepreal_calc.h RealRate): the approach-rate divide in 2732B8. 273EB9: test r12d,r12d ; jle +8 ; then the
-// 8 bytes at 273EBE (mov eax,ecx ; cdq ; idiv r12d ; mov ecx,eax) become call Rate ; nop3 (jle lands on 273EC6, kept).
+// GH #219 (aistepreal_calc.h RealRate): test r15d,r15d ; jle +8 ; mov eax,ecx ; cdq ; idiv r15d ; mov ecx,eax (DLC2: r12d->r15d)
 constexpr uint32_t kRateCheck = 0x273EB9;
-constexpr uint32_t kPlayerTabPtr = 0x4745348;  // AiLog: player 0 = [[4745348] + 0xCD * 0x18] (tour.cpp Player); pos +110h  // the patched 8 bytes start 5 bytes in (+273EBE)
-const uint8_t kRateBytes[] = {0x45, 0x85, 0xE4, 0x7E, 0x08, 0x8B, 0xC1, 0x99, 0x41, 0xF7, 0xFC, 0x8B, 0xC8,
+constexpr uint32_t kPlayerTabPtr = 0x4745348;  // AiLog: player 0 = [[4745348] + 0xCD * 0x18] (tour.cpp Player); pos +110h  // the patched 8 bytes start 5 bytes in
+const uint8_t kRateBytes[] = {0x45, 0x85, 0xFF, 0x7E, 0x08, 0x8B, 0xC1, 0x99, 0x41, 0xF7, 0xFF, 0x8B, 0xC8,
                               0x3B, 0x8F, 0x94, 0x01, 0x00, 0x00};  // .. ; cmp ecx,[rdi+194h]
 
 void (*g_log)(const char*, ...) = nullptr;
@@ -97,7 +96,7 @@ void AiLogObserve(void* chr, float stock, float real, int n);
 float AiStepReal(void* chr) {
     const float stock = g_origStep(chr);
     const uintptr_t interval = (uintptr_t)t_ai.interval;
-    const float perFrame = *(const float*)((const uint8_t*)chr + 0x8E8);
+    const float perFrame = *(const float*)((const uint8_t*)chr + 0x8FC);
     const float s = aistepreal::RealStep(stock, perFrame, interval);
     const int n = aistepreal::Whole(g_tab, chr, s, GetTickCount());
     t_ai.stepInt = (1ull << 32) | (uint32_t)n;
@@ -171,7 +170,7 @@ bool Rd(uintptr_t a, T& v) {
 bool ReadPos(uintptr_t obj, float p[3]) { return Rd(obj + 0x110, p[0]) && Rd(obj + 0x114, p[1]) && Rd(obj + 0x118, p[2]); }
 uintptr_t PlayerChr() {
     uintptr_t t = 0, p = 0;
-    return Rd(g_base + Grva(kPlayerTabPtr), t) && Rd(t + 0xCD * 0x18, p) ? p : 0;
+    return Rd(g_base + Grva(kPlayerTabPtr), t) && Rd(t + gamerva::g_playerSlot0Off, p) ? p : 0;
 }
 ailog::Snap ReadSnap(uintptr_t chr, uintptr_t player) {
     ailog::Snap s;
@@ -181,28 +180,36 @@ ailog::Snap ReadSnap(uintptr_t chr, uintptr_t player) {
     if (Rd(ctrl + 0xE8, cur) && Rd(cur, act)) s.act = act;
     int req = -1;
     if (Rd(ctrl + 0x2E4, req) && req >= 0 && req <= 0xFFFF) s.req = req;
+    const bool dlc2 = gamerva::IsDlc2();
+    const uint32_t offPlan = dlc2 ? 0x1436u : 0x1426u;
+    const uint32_t offAtk  = dlc2 ? 0xFB4u  : 0xF9Cu;
+    const uint32_t offMode = dlc2 ? 0x1AE4u : 0x1AA4u;
+    const uint32_t off3b5  = dlc2 ? 0x3BAu  : 0x3B5u;
+    const uint32_t offC1   = dlc2 ? 0x3B3u  : 0x3AEu;
+    const uint32_t offV1   = dlc2 ? 0x50Eu  : 0x504u;
+    const uint32_t offD    = dlc2 ? 0x66Cu  : 0x65Cu;
     short plan = -1;
-    if (Rd(C + 0x1426, plan)) s.plan = plan;
-    Rd(C + 0xFFC, s.cls);
-    Rd(C + 0xF9C, s.atk);
+    if (Rd(C + offPlan, plan)) s.plan = plan;
+    Rd(C + 0x1014, s.cls);
+    Rd(C + offAtk, s.atk);
     {  // GH #244: the countdown's holds (ailog_calc.h Snap), raw reads of the fields 2757A8 tests
         uint8_t b25f = 0, b3b5 = 0;
-        if (Rd(C + 0x1AA4, s.mode) && Rd(C + 0x130, s.eq) && Rd(C + 0x134, s.roll) && Rd(C + 0x13C, s.range) &&
-            Rd(C + 0x14C, s.fire) && Rd(C + 0x25F, b25f) && Rd(C + 0x3B5, b3b5) &&
+        if (Rd(C + offMode, s.mode) && Rd(C + 0x130, s.eq) && Rd(C + 0x134, s.roll) && Rd(C + 0x13C, s.range) &&
+            Rd(C + 0x14C, s.fire) && Rd(C + 0x25F, b25f) && Rd(C + off3b5, b3b5) &&
             Rd(C + (s.mode == 1 ? 0x140 : s.mode == 2 ? 0x144 : 0x148), s.mul)) {
             s.f25f = b25f;
             s.f3b5 = b3b5;
             s.tm = true;
             // GH #244 (#193496): condition 0x1A / 0x1B cache (ailog_calc.h Snap); all-or-nothing like the fields above
             uint8_t c1a = 0, c1b = 0, v1a = 0, v1b = 0, p1a = 0, p1b = 0;
-            if (Rd(C + 0x3AE + 0x1A, c1a) && Rd(C + 0x3AE + 0x1B, c1b) && Rd(C + 0x504 + 0x1A, v1a) && Rd(C + 0x504 + 0x1B, v1b) &&
+            if (Rd(C + offC1 + 0x1A, c1a) && Rd(C + offC1 + 0x1B, c1b) && Rd(C + offV1 + 0x1A, v1a) && Rd(C + offV1 + 0x1B, v1b) &&
                 Rd(C + 0x258 + 0x1A, p1a) && Rd(C + 0x258 + 0x1B, p1b)) {
                 s.c1a = c1a; s.c1b = c1b; s.v1a = v1a; s.v1b = v1b; s.p1a = p1a; s.p1b = p1b;
                 s.cOk = true;
             }
             // #196781 (ailog_calc.h Snap): 274C04's cached values 4 / 5 / 6, the approach-rate base and the class offsets
-            if (Rd(C + 0x65C + 4 * 4, s.d4) && Rd(C + 0x65C + 5 * 4, s.d5) && Rd(C + 0x65C + 6 * 4, s.d6) &&
-                Rd(C + 0x1000, s.pd6) && Rd(C + 0x1A0, s.off0) && Rd(C + 0x1A4, s.off1) && Rd(C + 0x1A8, s.off2))
+            if (Rd(C + offD + 4 * 4, s.d4) && Rd(C + offD + 5 * 4, s.d5) && Rd(C + offD + 6 * 4, s.d6) &&
+                Rd(C + 0x1018, s.pd6) && Rd(C + 0x1A0, s.off0) && Rd(C + 0x1A4, s.off1) && Rd(C + 0x1A8, s.off2))
                 s.spOk = true;
         }
     }
@@ -255,7 +262,7 @@ void AiLogObserve(void* chr, float stock, float real, int n) {
                 ailog::Rates r;
                 uintptr_t fo = 0;
                 int fps = 0;
-                if (Rd(g_base + Grva(kFpsGlobal), fo) && Rd(fo + 0x614, fps)) r.fps = fps;
+                if (Rd(g_base + Grva(kFpsGlobal), fo) && Rd(fo + 0x61C, fps)) r.fps = fps;
                 if (g_info.tgTicks) r.tgTicks = *g_info.tgTicks;
                 if (g_info.tgRendered) r.tgRendered = *g_info.tgRendered;
                 if (g_info.tgCap) r.tgCap = *g_info.tgCap;
@@ -454,8 +461,18 @@ void Start(const StartInfo& info) {
     }
     const uintptr_t b = info.base;
     const uintptr_t getFps = b + Grva(kGetFps), step = b + Grva(kStepFactor), gate = b + Grva(kGate);
-    bool ok = memcmp((const void*)getFps, kGetFpsBytes, sizeof kGetFpsBytes) == 0 && ((const uint8_t*)getFps)[0x13] == 0xE9 &&
-              memcmp((const void*)gate, kGateBytes, sizeof kGateBytes) == 0 &&
+    auto getFpsOk = [&]() -> bool {
+        const uint8_t* p = (const uint8_t*)getFps;
+        return memcmp(p, kGetFpsBytes, 3) == 0 && memcmp(p + 7, kGetFpsBytes + 7, sizeof(kGetFpsBytes) - 7) == 0 && p[0x13] == 0xE9;
+    };
+    auto gateOk = [&]() -> bool {
+        const uint8_t* p = (const uint8_t*)gate;
+        // mask disp32 at [7..10], call rel32 at [23..26] (verified below), disp32 at [52..55]
+        return memcmp(p, kGateBytes, 7) == 0 && memcmp(p + 11, kGateBytes + 11, 12) == 0 &&
+               memcmp(p + 27, kGateBytes + 27, 25) == 0 && memcmp(p + 56, kGateBytes + 56, sizeof(kGateBytes) - 56) == 0 &&
+               CallTarget(gate + 22) == b + Grva(kHalfRateTest);
+    };
+    bool ok = getFpsOk() && gateOk() &&
               memcmp((const void*)(b + Grva(kHalfRateTest)), kHalfRateBytes, sizeof kHalfRateBytes) == 0 &&
               memcmp((const void*)step, kStepHead, sizeof kStepHead) == 0 &&
               CallTarget(b + Grva(kGateCall)) == gate &&

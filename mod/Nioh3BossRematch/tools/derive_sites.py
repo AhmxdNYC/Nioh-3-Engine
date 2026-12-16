@@ -241,10 +241,15 @@ def count(img, secs, pat, limit=3):
     rx = regex(pat)
     hits = []
     for va, vs in secs:
-        for m in rx.finditer(img, va, va + vs):
+        pos = va
+        while True:  # overlapping matches, like the runtime Scan (memchr from hit + 1): twin thunks overlap (#194914)
+            m = rx.search(img, pos, va + vs)
+            if not m:
+                break
             hits.append(m.start())
             if len(hits) >= limit:
                 return hits
+            pos = m.start() + 1
     return hits
 
 

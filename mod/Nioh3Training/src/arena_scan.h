@@ -530,11 +530,14 @@ static void AsMission(AsLfm* L, const AsIdTab* E, const uint8_t* r, AsMis* m) {
     size_t n; uint8_t* d;
     for (int k = 1; k <= 2; ++k) { d = AsGet(L, AsIdPath(E, ids[k]), &n); AsEnemies(m, d, n); free(d); }
     d = AsGet(L, AsIdPath(E, ids[7]), &n);
-    for (uint32_t j = 0, c = AsTab(d, n, AS_SREC); j < c; ++j) {
-        const uint8_t* s = d + 8 + (size_t)j * AS_SREC; m->st = (AsPt*)AsPush(m->st, &m->nst, sizeof(AsPt)); AsPt* p = &m->st[m->nst - 1];
-        p->id = AsU32(s); p->flags = AsU32(s + 8); p->sub = AsU32(s + 0xC);
-        for (int k = 0; k < 3; ++k) p->pos[k] = AsR0(AsF32(s + 0x40 + 4 * k));
-        p->yaw = AsR1(AsF32(s + 0x4C));
+    {
+        const uint32_t srec = AsTab(d, n, 0xA8) ? 0xA8u : (uint32_t)AS_SREC;
+        for (uint32_t j = 0, c = AsTab(d, n, srec); j < c; ++j) {
+            const uint8_t* s = d + 8 + (size_t)j * srec; m->st = (AsPt*)AsPush(m->st, &m->nst, sizeof(AsPt)); AsPt* p = &m->st[m->nst - 1];
+            p->id = AsU32(s); p->flags = AsU32(s + 8); p->sub = AsU32(s + 0xC);
+            for (int k = 0; k < 3; ++k) p->pos[k] = AsR0(AsF32(s + 0x40 + 4 * k));
+            p->yaw = AsR1(AsF32(s + 0x4C));
+        }
     }
     free(d);
     int64_t* trig = 0; int ntrig = 0;

@@ -216,7 +216,7 @@ std::vector<Outcome> Apply(const std::wstring& gameDir, const Item* items, size_
 static const struct { const char* name; const char* base; const char* ours; int res; } kShipped[] = {
     {"0x29ee0902.file", "42f045c370e99b80626c64e9d8084a4a855bb3baad3b04b8f634114d34b97b16",
      "d68bc39fde19dffda32a1301645eb0165486c3d02905de6d16d29a2f9b6b4267", SHADERFILE_RES_MPC27},
-    {"0x0104840c.file", "b6ae465a5876c3132f705a3a05e820c59905f6f03a64be945e75c3de646f1be7",
+    {"0x0104840c.file", "32151bd9d09f21dd995fa1ccfd23b8fd0bd7d5e02463740641b013db2675bb87",
      "129f03a0971e0a073b346224588e2ec0dbc41a4240e1a42efd285693e5742ce9", SHADERFILE_RES_GHDM},
 };
 

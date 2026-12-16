@@ -183,9 +183,13 @@ static void KfHookInstall(void) {
     uint8_t* s1 = (uint8_t*)(B + Grva(0x2F8914)); uint8_t* s2 = (uint8_t*)(B + Grva(0x84464E));
     int ok = 0;
     __try {
+        const uint8_t* kd = (const uint8_t*)(B + Grva(0x844604));
+        // v2.02: 84464E sits right after `jbe` (76 ED); DLC2 PGO cold-split: KiDamage+0x48 has `jbe; jmp rel32 -> s2` (0x3F1F14 -> 0x1B75958).
+        const int s2_pre_ok = !memcmp(s2 - 2, "\x76\xED", 2) ||
+            (Grva(0x844604) && !memcmp(kd + 0x48, "\x76\xED\xE9", 3) && (uintptr_t)(kd + 0x4F) + *(const int32_t*)(kd + 0x4B) == (uintptr_t)s2);
         ok = KfFnOk()
             && !memcmp((void*)(B + Grva(0x2F88F6)), "\x48\x8B\xD9", 3) && !memcmp(s1 - 3, "\x0F\x28\xD4", 3) && !memcmp(s1 + 5, "\xF3\x0F\x5C\xC8", 4)       // KiSetCur: mov rbx,rcx .. call KiFloor; subss xmm1,xmm0
-            && !memcmp((void*)(B + Grva(0x84460F)), "\x48\x8B\xD9", 3) && !memcmp(s2 - 2, "\x76\xED", 2) && !memcmp(s2 + 5, "\xF3\x0F\x10\x53\x60", 5)   // KiDamage: mov rbx,rcx .. call KiFloor; movss xmm2,[rbx+60h]
+            && !memcmp((void*)(B + Grva(0x84460F)), "\x48\x8B\xD9", 3) && s2_pre_ok && !memcmp(s2 + 5, "\xF3\x0F\x10\x53\x60", 5)                             // KiDamage: mov rbx,rcx .. call KiFloor; movss xmm2,[rbx+60h]
             && s1[0] == 0xE8 && (uintptr_t)(s1 + 5) + *(int32_t*)(s1 + 1) == B + Grva(0x2F89C8) && s2[0] == 0xE8 && (uintptr_t)(s2 + 5) + *(int32_t*)(s2 + 1) == B + Grva(0x2F89C8);
     } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; }
     if (!ok) { Log("hook Ki floor 2F8914 / 84464E: bytes differ, Ki floor depth off"); PSkip_Off("Training", "hook Ki floor 2F8914 / 84464E", "KiFloorDepth");  /* #163749 */ return; }
@@ -296,9 +300,13 @@ static void PstKiHookInstall(void) {
     g_pst_ki_hooked = 2;
     // 325F40 (attacker of a hit, same check as HpDmgHookInstall): mov rcx,[rcx+198h] | jmp 325F4C
     if (!g_pst_atk_ok) g_pst_atk_ok = !memcmp((void*)(B + Grva(0x325F40)), "\x48\x8B\x89\x98\x01\x00\x00\xE9\x00\x00\x00\x00", 12);
-    uint8_t* site = (uint8_t*)(B + Grva(0x329E9D));
-    // site - 20: mov r14d,98h | movaps xmm1,xmm13 | mov rcx,[rax+3A0h] | add rcx,r14 (then call 844604)
-    if (!g_pst_atk_ok || memcmp(site - 20, "\x41\xBE\x98\x00\x00\x00\x41\x0F\x28\xCD\x48\x8B\x88\xA0\x03\x00\x00\x49\x03\xCE", 20)) {
+    const uint32_t ki_rva = Grva(0x329E9D);
+    uint8_t* site = (uint8_t*)(B + ki_rva);
+    // site - 20 (v2.02): mov r14d,98h | movaps xmm1,xmm13 | mov rcx,[rax+3A0h] | add rcx,r14 (then call 844604)
+    // site - 19 (DLC2):  mov edi,98h  | movaps xmm1,xmm13 | mov rcx,[rax+3A0h] | add rcx,rdi (then call 844604)
+    const int ki_ok = ki_rva && (!memcmp(site - 20, "\x41\xBE\x98\x00\x00\x00\x41\x0F\x28\xCD\x48\x8B\x88\xA0\x03\x00\x00\x49\x03\xCE", 20) ||
+                                 !memcmp(site - 19, "\xBF\x98\x00\x00\x00\x41\x0F\x28\xCD\x48\x8B\x88\xA0\x03\x00\x00\x48\x03\xCF", 19));
+    if (!g_pst_atk_ok || !ki_ok) {
         Log("hook Ki damage 329E9D: bytes differ (attacker getter ok %d), Ki damage I deal / one-hit Ki break off", (int)g_pst_atk_ok); PSkip_Off("Training", "hook Ki damage 329E9D", "KiDamageDealtPct");  /* #163749 */ return; }
     uint8_t* s = NearPage(site); if (!s) { Log("hook Ki damage 329E9D: no stub page, off"); return; }
     uint8_t* p = s; *p++ = 0x4D; *p++ = 0x8B; *p++ = 0xC5;  // mov r8, r13 (the hit) = PstKiDamage's 3rd argument
@@ -309,9 +317,12 @@ static void PstKiHookInstall(void) {
 static __attribute__((noinline)) void PstPlayerNin(void) {
     uint64_t me = PlayerChar(), st = 0;
     if (!me || !Rd64(me + 0x3A0, &st) || !st) return;
-    for (int k = 0; k < 3; ++k) {
+    const int dlc2 = TrIsDlc2();
+    const int nslots = dlc2 ? 6 : 3;
+    const uint32_t base = dlc2 ? 0x37ECu : 0x36ACu;
+    for (int k = 0; k < nslots; ++k) {
         __try {
-            volatile float* cur = (volatile float*)(st + 0x36AC + k * 0x30); const float c = *cur, m = *(volatile float*)(st + 0x36B0 + k * 0x30);
+            volatile float* cur = (volatile float*)(st + base + (uint32_t)k * 0x30u); const float c = *cur, m = *(volatile float*)(st + base + 4u + (uint32_t)k * 0x30u);
             if (PstNinjutsuFill(1, c, m)) { *cur = m; if (InterlockedIncrement(&g_pst_logs) <= 6) PstLog("PRACTICE infinite ninjutsu: gauge %d %.1f -> %.1f", k, c, m); }
         } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
     }
@@ -327,15 +338,22 @@ static DWORD g_soul_drop[1200]; static uint32_t g_soul_dropc[1200];  // human #6
 // human #58339: [Practice] SoulCoreMin = "FC9F:3,9C04:1" (hex item id : count) - a soul core below its floor is topped up (gives back a lost one)
 static char g_soul_min_str[128]; static uint16_t g_soul_min_id[8]; static uint32_t g_soul_min_n[8]; static int g_soul_nmin = -1;  // human #58313: item ids seen used in a seal throw
 static __attribute__((noinline)) uint64_t PstSoulFindGlob(void) {
+    const uint32_t gr = Grva(0x4751530);
+    if (gr) { Log("SOULCORE g:Inventory found at +%X (Grva 4751530)", gr); return B + gr; }
     __try {
         const IMAGE_DOS_HEADER* dos = (const IMAGE_DOS_HEADER*)B; const IMAGE_NT_HEADERS64* nt = (const IMAGE_NT_HEADERS64*)(B + dos->e_lfanew);
         const IMAGE_SECTION_HEADER* sh = IMAGE_FIRST_SECTION(nt);
         for (int k = 0; k < nt->FileHeader.NumberOfSections; ++k, ++sh) {
             if (!(sh->Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
-            const uint8_t* p = (const uint8_t*)(B + sh->VirtualAddress); const uint8_t* e = p + sh->Misc.VirtualSize - 11; uint64_t hit = 0; int n = 0;
+            const uint8_t* p = (const uint8_t*)(B + sh->VirtualAddress); const uint8_t* e = p + sh->Misc.VirtualSize - 20; uint64_t hit = 0; int n = 0;
             for (; p < e; ++p)
-                if (p[0] == 0x48 && p[1] == 0x8B && p[2] == 0x2D && p[7] == 0x45 && p[8] == 0x33 && p[9] == 0xD2 && p[10] == 0x45 && p[11] == 0x8A) {
-                    hit = (uint64_t)(p + 7 + *(const int32_t*)(p + 3)); ++n; }
+                if (p[0] == 0x48 && p[1] == 0x8B && p[2] == 0x2D && p[7] == 0x45 && p[8] == 0x33 && (p[9] == 0xD2 || p[9] == 0xDB) && p[10] == 0x45 && p[11] == 0x8A) {
+                    const uint8_t r = (uint8_t)(p[9] == 0xDB);
+                    if (p[12] == (uint8_t)(0xFA + r) && p[13] == 0x45 && p[14] == 0x8B && p[15] == (uint8_t)(0xE2 + r) &&
+                        p[16] == 0x4C && p[17] == 0x8B && p[18] == 0x6D && p[19] == 0x00) {
+                        hit = (uint64_t)(p + 7 + *(const int32_t*)(p + 3)); ++n;
+                    }
+                }
             if (n == 1) { Log("SOULCORE g:Inventory found at +%llX (load at a unique site)", (unsigned long long)(hit - B)); return hit; }
             if (n) { Log("SOULCORE g:Inventory signature hit %d times, infinite soul cores off", n); PSkip_Off("Training", "SOULCORE g:Inventory signature", "PlayerInfiniteSoulCore");  /* #163749 */ return 0; }
         }
@@ -525,11 +543,13 @@ static __attribute__((noinline)) void PstHoldBreak(int s, int on) {
 // the game did not re-fill it itself (PstEnvRelease). Game thread, aligned 4-byte float stores.
 typedef void (*PstEnvFn)(uint64_t); static volatile LONG g_pst_env_hooked, g_pst_env_logs;  // 0 not tried, 1 on, 2 failed
 static int g_pst_env_evOk = -1; static uint64_t g_pst_env_S; static PstEnvField g_pst_env_tod, g_pst_env_wx[PS_EF_N];
-static __attribute__((noinline)) uint64_t PstEnvObj(void) { uint64_t g = 0, o = 0, S = 0; if (Rd64(B + Grva(0x4751490), &g) && g && Rd64(g, &o) && o) Rd64(o + 0x28, &S); return S; }
+static __attribute__((noinline)) uint64_t PstEnvObj(void) { uint64_t g = 0, o = 0, S = 0; if (GrRd64(Grva(0x4751490), &g) && g && Rd64(g, &o) && o) Rd64(o + 0x28, &S); return S; }
 static __attribute__((noinline)) int PstEnvEvent(void) {
     __try {
         if (g_pst_env_evOk < 0) {
-            g_pst_env_evOk = !memcmp((void*)(B + Grva(0xDA7C0)), "\x48\x8B\x0D\x39\x40\x4F\x04\x48\x85\xC9\x0F\x85", 12);  // mov rcx,[rip+..] | test rcx,rcx | jne
+            const uint32_t er = Grva(0xDA7C0);
+            const uint8_t* ep = er ? (const uint8_t*)(B + er) : 0;
+            g_pst_env_evOk = ep && !memcmp(ep, "\x48\x8B\x0D", 3) && !memcmp(ep + 7, "\x48\x85\xC9\x0F\x85", 5);  // mov rcx,[rip+..] | test rcx,rcx | jne
             if (!g_pst_env_evOk) { Log("DISPLAY env: event-scene signature differs; sky overrides disabled"); PSkip_Off("Training", "DISPLAY env event-scene signature DA7C0", g_pst.v[PS_TIME_OF_DAY] ? "TimeOfDayMin" : "Weather"); }  /* #163749 */
         }
         if (!g_pst_env_evOk) return 1;  // unknown event state is never permission to override a cutscene
@@ -543,7 +563,7 @@ static __attribute__((noinline)) void PstEnvLogState(const char* why) {
     static const uint32_t off[16] = {0xB0, 0xAC, 0x7C, 0x80, 0x84, 0x88, 0x8C, 0x90, 0x98, 0xB4, 0xB8, 0xC0, 0xC4, 0xCC, 0x15C8, 0x174};
     int ok = S != 0;
     for (int i = 0; i < 16 && ok; ++i) ok = PstEnvRdF(S + off[i], &f[i]);
-    if (Rd64(B + Grva(0x4757710), &w) && w) PstEnvRdF(w + 0x2C, &storm);
+    if (GrRd64(Grva(0x4757710), &w) && w) PstEnvRdF(w + 0x2C, &storm);
     if (!ok) { Log("PRACTICE env (#22942, %s): active RenderConfig S %p not readable (read-only, nothing written)", why, (void*)S); return; }
     const int m = f[0] >= 0.0f && f[0] < 1.0f ? (int)(f[0] * 1440.0f + 0.5f) : -1;
     int32_t step = 0; memcpy(&step, &f[15], 4);
@@ -597,7 +617,7 @@ static void PstEnvHookInstall(void) {
     g_pst_env_hooked = 2;
     uint8_t* site = (uint8_t*)(B + Grva(0x39B67D));
     // site - 3: mov rcx,rsi (then call 39BEA4); 39BEA4: sub rsp,28h | mov rdx,rcx | mov rcx,[rip+..] (the storm lerp wrapper)
-    if (memcmp(site - 3, "\x48\x8B\xCE", 3) || memcmp((void*)(B + Grva(0x39BEA4)), "\x48\x83\xEC\x28\x48\x8B\xD1\x48\x8B\x0D", 10)) { Log("hook env 39B67D: bytes differ, time of day / weather off"); PSkip_Off("Training", "hook env 39B67D", g_pst.v[PS_TIME_OF_DAY] ? "TimeOfDayMin" : "Weather");  /* #163749 */ return; }
+    if (!Grva(0x39B67D) || memcmp(site - 3, "\x48\x8B\xCE", 3) || memcmp((void*)(B + Grva(0x39BEA4)), "\x48\x83\xEC\x28\x48\x8B\xD1\x48\x8B\x0D", 10)) { Log("hook env 39B67D: bytes differ, time of day / weather off"); PSkip_Off("Training", "hook env 39B67D", g_pst.v[PS_TIME_OF_DAY] ? "TimeOfDayMin" : "Weather");  /* #163749 */ return; }
     uint8_t* s = NearPage(site); if (!s) { Log("hook env 39B67D: no stub page, off"); return; }
     uint8_t* p = E_mov_rax(s, (uint64_t)PstEnvDetour); *p++ = 0xFF; *p++ = 0xE0; FlushInstructionCache(GetCurrentProcess(), s, 16);
     if (NfPatchCall(site, B + Grva(0x39BEA4), s, "env 39B67D")) { g_pst_env_hooked = 1;

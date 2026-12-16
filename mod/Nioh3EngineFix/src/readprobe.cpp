@@ -24,7 +24,7 @@ namespace readprobe {
 namespace {
 
 // ---- v2.02 addresses (RVAs). Sources: notes\loading-ally-fixed.md 8.1, re\symbols\incoming\read-renames.tsv ----
-constexpr uint32_t kGameMainPtr = 0x4759910, kGm58A = 0x58A, kGmFrames = 0x610;
+constexpr uint32_t kGameMainPtr = 0x4759910, kGm58A = 0x592, kGmFrames = 0x618;
 constexpr uint32_t kIatReadFile = 0x38E23B8, kIatReadFileEx = 0x38E26C8, kIatCreateEventA = 0x38E25C8;
 constexpr uint32_t kIatCloseHandle = 0x38E2390, kIatWfmo = 0x38E25D0;
 constexpr uint32_t kEvCreate = 0x311EE1;  // FileReqAlloc 311E50: CreateEventA(NULL, TRUE, FALSE, NULL) per OVERLAPPED
@@ -603,11 +603,13 @@ bool Patch(uint8_t* p, const uint8_t* bytes, size_t len) { return PatchAtomic(p,
 
 // FF 15 [iat] -> E8 save-thunk + NOP. 0 ok, 1 bytes differ (other build / another hook owns it), 2 no room / not atomic.
 int HookIatCall(uint32_t rva, uint32_t iat, const void* hook, int stackArgs = 1) {
-    uint8_t* p = (uint8_t*)(g_base + Grva(rva));
+    const uint32_t srva = Grva(rva), irva = Grva(iat);
+    if (!srva || !irva) return 1;
+    uint8_t* p = (uint8_t*)(g_base + srva);
     if (p[0] != 0xFF || p[1] != 0x15) return 1;
     int32_t rel;
     memcpy(&rel, p + 2, 4);
-    if ((uintptr_t)(p + 6 + rel) != g_base + iat) return 1;
+    if ((uintptr_t)(p + 6 + rel) != g_base + irva) return 1;
     uint8_t* t = stackArgs > 1 ? NewSaveThunk7(hook) : NewSaveThunk(hook);
     if (!t) return 2;
     const intptr_t d = (intptr_t)t - (intptr_t)(p + 5);
@@ -619,12 +621,14 @@ int HookIatCall(uint32_t rva, uint32_t iat, const void* hook, int stackArgs = 1)
 }
 
 int HookCacheCall() {
-    uint8_t* p = (uint8_t*)(g_base + Grva(kCacheCall));
+    const uint32_t crva = Grva(kCacheCall), frva = Grva(kCacheFn);
+    if (!crva || !frva) return 1;
+    uint8_t* p = (uint8_t*)(g_base + crva);
     if (p[0] != 0xE8) return 1;
     int32_t rel;
     memcpy(&rel, p + 1, 4);
-    if ((uintptr_t)(p + 5 + rel) != g_base + Grva(kCacheFn)) return 1;
-    uint8_t* t = NewCacheThunk((const void*)(g_base + Grva(kCacheFn)));
+    if ((uintptr_t)(p + 5 + rel) != g_base + frva) return 1;
+    uint8_t* t = NewCacheThunk((const void*)(g_base + frva));
     if (!t) return 2;
     const intptr_t d = (intptr_t)t - (intptr_t)(p + 5);
     if (d < INT32_MIN || d > INT32_MAX) return 2;

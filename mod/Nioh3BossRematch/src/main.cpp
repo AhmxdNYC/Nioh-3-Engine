@@ -272,17 +272,20 @@ void Boot() {
     g_img.end = g_img.base + nt->OptionalHeader.SizeOfImage;
     g_img.timestamp = nt->FileHeader.TimeDateStamp;
     g_img.sizeOfImage = nt->OptionalHeader.SizeOfImage;
-    // #77: shared check (mod/shared/known_build.h): the Steam exe, or the same v2.02 code without the Steam DRM wrapper
+    // sites.json / rvas.json store v2.02 RVAs as fast-path keys and resolve DLC2 / newer builds via pattern scan.
+    // known_build.h targets the latest supported Steam/Steamless exe (DLC2), so only take the v2.02 fast path when
+    // the running exe matches sites.json + rvas.json; on DLC2, force pattern scan so Grva/Site resolve shifted RVAs.
     const int buildKind = n3kb_classify(g_img.base);
-    static_assert(N3KB_STAMP == sites::kKnownTimestamp && N3KB_SIZE_STEAM == sites::kKnownSizeOfImage, "known_build.h vs sites.json");
-    static_assert(N3KB_STAMP == gamerva::rvas::kBuildTimestamp && N3KB_SIZE_STEAM == gamerva::rvas::kBuildSizeOfImage, "known_build.h vs rvas.json");
-    g_img.knownBuild = buildKind != N3KB_UNKNOWN;
-    // Grva: identity on v2.02, byte-pattern lookup (rvas.json) on another build
+    static_assert(sites::kKnownTimestamp == gamerva::rvas::kBuildTimestamp &&
+                  sites::kKnownSizeOfImage == gamerva::rvas::kBuildSizeOfImage, "sites.json vs rvas.json");
+    g_img.knownBuild = (g_img.timestamp == sites::kKnownTimestamp && g_img.sizeOfImage == sites::kKnownSizeOfImage);
+    g_img.dlc2 = (!g_img.knownBuild && (buildKind != N3KB_UNKNOWN || g_img.timestamp >= N3KB_STAMP));
+    // Grva: identity on v2.02, byte-pattern lookup (rvas.json) on DLC2 / any other build
     gamerva::Init(g_img.base, g_img.knownBuild, Log);
-    if (buildKind == N3KB_STRIPPED) Log("known-stripped: v2.02 code without the Steam DRM wrapper (SizeOfImage 0x%X)", g_img.sizeOfImage);
+    if (buildKind != N3KB_UNKNOWN && !g_img.knownBuild) Log("known-build (DLC2, kind=%d): resolving sites/RVAs by pattern scan", buildKind);
     const HMODULE perf = GetModuleHandleW(L"Nioh3EngineFix.asi");
     Log("Nioh3BossRematch %s (separate add-on; boss logger + rematch). Game %ls, TimeDateStamp 0x%08X, SizeOfImage 0x%X: %s. Nioh3EngineFix.asi %s.",
-        ADDON_VERSION, en, g_img.timestamp, g_img.sizeOfImage, g_img.knownBuild ? "known build v2.02 (fast path)" : "UNKNOWN build - every site by pattern scan",
+        ADDON_VERSION, en, g_img.timestamp, g_img.sizeOfImage, g_img.knownBuild ? "known build v2.02 (fast path)" : (buildKind != N3KB_UNKNOWN ? "known build DLC2 (pattern scan)" : "UNKNOWN build - every site by pattern scan"),
         perf ? "loaded (no shared boss sites)" : "not loaded (fine)");
     if (HANDLE t = CreateThread(nullptr, 0, Init, nullptr, 0, nullptr)) CloseHandle(t);
 }

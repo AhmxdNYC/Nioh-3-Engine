@@ -143,7 +143,7 @@ static void PlWpn(DWORD now) {
     const uint64_t me = PlayerChar();
     const int ws = me ? SmWeaponSlot() : -1;
     int sty = -1;
-    if (me) { uint8_t v = 0xFF; __try { v = *(volatile uint8_t*)(me + 0xA95C); } __except (EXCEPTION_EXECUTE_HANDLER) { v = 0xFF; } sty = v <= 1 ? v : -1; }
+    if (me) { uint8_t v = 0xFF; __try { v = *(volatile uint8_t*)(me + (TrIsDlc2() ? 0xA96Cu : 0xA95Cu)); } __except (EXCEPTION_EXECUTE_HANDLER) { v = 0xFF; } sty = v <= 1 ? v : -1; }
     if (ws == g_pl_wslot && sty == g_pl_style && me == g_pl_wme) return;
     if (me == g_pl_wme && ws < 0 && g_pl_wslot >= 0 && sty == g_pl_style) return;  // a missed read is not a change
     g_pl_wslot = ws; g_pl_style = sty; g_pl_wme = me;
@@ -232,12 +232,12 @@ static __attribute__((noinline)) int PlwRead(uint64_t ctrl, PlSpdMods* m) {
         const uint64_t chr = *(volatile uint64_t*)(ctrl + 0xE0);
         if (chr) {
             const uint64_t ai = *(volatile uint64_t*)(chr + 0x3B0), mdl = *(volatile uint64_t*)(chr + 0x3A0);
-            if (mdl) m->mdl = *(volatile float*)(mdl + 0x3018);
+            if (mdl) m->mdl = *(volatile float*)(mdl + (TrIsDlc2() ? 0x3030u : 0x3018u));
             if (ai) {
                 m->f684 = *(volatile float*)(ai + 0x684);
                 const uint64_t a = *(volatile uint64_t*)(ctrl + 0xE8);
                 const uint64_t fl = a ? *(volatile uint64_t*)(a + 0x20) : 0;
-                m->on684 = *(volatile uint8_t*)(chr + 0xACC8) && fl && (*(volatile uint64_t*)fl & 0x400000000000000ull);
+                m->on684 = *(volatile uint8_t*)(chr + (TrIsDlc2() ? 0xACD8u : 0xACC8u)) && fl && (*(volatile uint64_t*)fl & 0x400000000000000ull);
             }
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
@@ -249,11 +249,12 @@ static void PlClock(DWORD now) {
     if (!s_qpf) { LARGE_INTEGER f; QueryPerformanceFrequency(&f); s_qpf = 1000.0 / (double)f.QuadPart; }
     LARGE_INTEGER q; QueryPerformanceCounter(&q);
     uint64_t g = 0;
-    if (!Rd64(B + Grva(0x4759910), &g) || !g) return;
+    if (!GrRd64(Grva(0x4759910), &g) || !g) return;
     uint32_t cnt = 0; double eng = -1.0; float step = -1.0f;
     __try {
-        cnt = *(volatile uint32_t*)(g + 0x610);
-        const int fps = *(volatile int32_t*)(g + 0x614); const float ts = *(volatile float*)(g + 0x624);
+        const uint32_t d = TrIsDlc2() ? 8u : 0u;
+        cnt = *(volatile uint32_t*)(g + 0x610 + d);
+        const int fps = *(volatile int32_t*)(g + 0x614 + d); const float ts = *(volatile float*)(g + 0x624 + d);
         if (fps > 0 && fps <= 1000 && ts >= 0.0f && ts < 16.0f) eng = 1000.0 * (double)ts / (double)fps;
         g_pl_dtfps = (fps > 0 && fps <= 1000) ? fps : -1;  // #128517
     } __except (EXCEPTION_EXECUTE_HANDLER) { return; }

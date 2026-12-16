@@ -252,17 +252,31 @@ static int TmrScaleVal(int v, int pct) {
 static const uint8_t kTmrSet[0x30] = {0x48, 0x83, 0xEC, 0x28, 0x8B, 0x51, 0x18, 0x49, 0x8B, 0xC0, 0x44, 0x8B, 0x41, 0x1C, 0x48, 0x8B,
                                       0xC8, 0xE8, 0x0A, 0x00, 0x00, 0x00, 0xB0, 0x01, 0x48, 0x83, 0xC4, 0x28, 0xC3, 0xCC, 0xCC, 0xCC,
                                       0x83, 0xFA, 0x0B, 0x77, 0x14, 0x48, 0x63, 0xD2, 0x44, 0x89, 0x84, 0x91, 0x98, 0x10, 0x00, 0x00};
-// leaf 35F158 + the head of setter 35F17C (through 'sub r9d,r8d; cmp r9d,2')
+static const uint8_t kTmrSetDlc2[0x30] = {0x48, 0x83, 0xEC, 0x28, 0x8B, 0x51, 0x18, 0x49, 0x8B, 0xC0, 0x44, 0x8B, 0x41, 0x1C, 0x48, 0x8B,
+                                          0xC8, 0xE8, 0x0A, 0x00, 0x00, 0x00, 0xB0, 0x01, 0x48, 0x83, 0xC4, 0x28, 0xC3, 0xCC, 0xCC, 0xCC,
+                                          0x83, 0xFA, 0x0B, 0x77, 0x14, 0x48, 0x63, 0xD2, 0x44, 0x89, 0x84, 0x91, 0xB0, 0x10, 0x00, 0x00};
+// leaf 35F158 + the head of setter 35F17C (through 'sub r9d,r8d; cmp r9d,2' on v2.02, or 'sub r9d,r8d; mov edx,r9d; call' on DLC2)
 static const uint8_t kTmrRnd[0x48] = {0x48, 0x83, 0xEC, 0x28, 0x44, 0x8B, 0x49, 0x20, 0x49, 0x8B, 0xC0, 0x44, 0x8B, 0x41, 0x1C, 0x8B,
                                       0x51, 0x18, 0x48, 0x8B, 0xC8, 0xE8, 0x0A, 0x00, 0x00, 0x00, 0xB0, 0x01, 0x48, 0x83, 0xC4, 0x28,
                                       0xC3, 0xCC, 0xCC, 0xCC, 0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48,
                                       0x83, 0xEC, 0x20, 0x48, 0x63, 0xF2, 0x41, 0x8B, 0xF8, 0x48, 0x8B, 0xD9, 0x83, 0xFE, 0x0B, 0x77,
                                       0x44, 0x45, 0x2B, 0xC8, 0x41, 0x83, 0xF9, 0x02};
+static const uint8_t kTmrRndDlc2[0x48] = {0x48, 0x83, 0xEC, 0x28, 0x44, 0x8B, 0x49, 0x20, 0x49, 0x8B, 0xC0, 0x44, 0x8B, 0x41, 0x1C, 0x8B,
+                                          0x51, 0x18, 0x48, 0x8B, 0xC8, 0xE8, 0x0A, 0x00, 0x00, 0x00, 0xB0, 0x01, 0x48, 0x83, 0xC4, 0x28,
+                                          0xC3, 0xCC, 0xCC, 0xCC, 0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48,
+                                          0x83, 0xEC, 0x20, 0x48, 0x63, 0xFA, 0x41, 0x8B, 0xF0, 0x48, 0x8B, 0xD9, 0x83, 0xFF, 0x0B, 0x77,
+                                          0x31, 0x45, 0x2B, 0xC8, 0x41, 0x8B, 0xD1, 0xE8};
 #define TMR_RND_INNER 0x24
 // mov rax, fn; jmp rax (12 bytes)
 static void TmrJmp(uint8_t out[12], uint64_t fn) { out[0] = 0x48; out[1] = 0xB8; memcpy(out + 2, &fn, 8); out[10] = 0xFF; out[11] = 0xE0; }
 
 #ifndef ACD_NO_GAME
+#ifndef TR_HAVE_IS_DLC2
+static inline int TrIsDlc2(void) { return 0; }
+#endif
+static inline uint32_t AcdOffTimer(void) { return TrIsDlc2() ? 0xFB4u : ATK_OFF_TIMER; }
+static inline uint32_t AcdOffRole(void) { return TrIsDlc2() ? 0x1AE4u : 0x1AA4u; }
+static inline uint32_t AcdOffWant(void) { return TrIsDlc2() ? 0x3BAu : 0x3B5u; }
 typedef void (*AcdStartFn)(uint64_t, int);
 static AcdStartFn g_acd_orig;
 static volatile LONG g_acd_pct = 100, g_acd_scope = ACD_SCOPE_BOSS, g_acd_state, g_acd_logs, g_acd_faults;
@@ -279,9 +293,10 @@ static int AcdFindBoss(uint64_t ai, AcdBoss* out) {
 }
 static __attribute__((noinline)) void AcdScaleSafe(uint64_t c, int idx, int pct, const AcdBoss* boss) {
     __try {
-        const int count = *(volatile uint8_t*)(c + 0x1FF8);
-        float* recast = *(float* volatile*)(c + 0x14F0);
-        const uint8_t* ent = *(const uint8_t* volatile*)(c + 0x1FE0);
+        const int dlc2 = TrIsDlc2();
+        const int count = *(volatile uint8_t*)(c + (dlc2 ? 0x2080u : 0x1FF8u));
+        float* recast = *(float* volatile*)(c + (dlc2 ? 0x1520u : 0x14F0u));
+        const uint8_t* ent = *(const uint8_t* volatile*)(c + (dlc2 ? 0x2068u : 0x1FE0u));
         int g; float x, y;
         const int n = AcdScaleSet(recast, ent, count, idx, pct, &g, &x, &y);
         if (n) {
@@ -387,7 +402,7 @@ static GtSlot g_gt[GT_SLOTS];
 static void GtSetLog(int on) { InterlockedExchange(&g_gt_log, on ? 1 : 0); }
 static __attribute__((noinline)) int GtReadAi(uint64_t c, GtRead* r) {
     __try {
-        r->role = *(volatile int*)(c + GT_OFF_ROLE); r->timer = *(volatile int*)(c + ATK_OFF_TIMER); r->want = *(volatile uint8_t*)(c + GT_OFF_WANT);
+        r->role = *(volatile int*)(c + AcdOffRole()); r->timer = *(volatile int*)(c + AcdOffTimer()); r->want = *(volatile uint8_t*)(c + AcdOffWant());
         r->rate1 = *(volatile int*)(c + 0x140); r->rate2 = *(volatile int*)(c + 0x144); r->rate3 = *(volatile int*)(c + 0x148); r->cancel = *(volatile int*)(c + GT_OFF_CANCEL);
         return 1;
     } __except (EXCEPTION_EXECUTE_HANDLER) { if (InterlockedIncrement(&g_gt_faults) <= 5) Log("GT: read faulted ai=%p", (void*)c); return 0; }
@@ -428,7 +443,7 @@ static void GtSetAll(int on) { InterlockedExchange(&g_gt_all, on ? 1 : 0); }
 static int GtAllRole(int role) { return role == 2 || role == 3 ? 1 : role; }
 static __attribute__((noinline)) void GtPromote(uint64_t c) {
     __try {
-        volatile int* r = (volatile int*)(c + GT_OFF_ROLE);
+        volatile int* r = (volatile int*)(c + AcdOffRole());
         const int was = *r, now = GtAllRole(was);
         if (now != was) { *r = now; if (InterlockedIncrement(&g_gt_promoted) <= 5) Log("GTALL: ai=%p role %d -> 1 (role by distance off)", (void*)c, was); }
     } __except (EXCEPTION_EXECUTE_HANDLER) { if (InterlockedIncrement(&g_gt_all_faults) <= 5) Log("GTALL: role write faulted ai=%p", (void*)c); }
@@ -478,7 +493,7 @@ static volatile LONG g_atk_state, g_atk_logs, g_atk_faults;
 static DWORD g_atk_log_t;
 static AtkClock g_atk_clk[ATK_CLOCKS];
 static __attribute__((noinline)) int AtkRead(uint64_t c, int* v) {
-    __try { *v = *(volatile int*)(c + ATK_OFF_TIMER); return 1; }
+    __try { *v = *(volatile int*)(c + AcdOffTimer()); return 1; }
     __except (EXCEPTION_EXECUTE_HANDLER) { if (InterlockedIncrement(&g_atk_faults) <= 5) Log("ATKT: read faulted ai=%p (timer left native)", (void*)c); return 0; }
 }
 static void AtkTickPct(uint64_t c, float dt);
@@ -700,8 +715,8 @@ static uint8_t TmrRndLeaf(uint64_t node, uint64_t ctx, uint64_t algo) {
     if (wl != lo || wh != hi) TmrLog(&b, "SetTimerRandom", idx, lo, hi, wl, wh, algo, pct);
     return 1;
 }
-static int TmrPatchLeaf(uint8_t* site, const uint8_t* want, int len, uint64_t fn, const char* tag) {
-    if (site == (uint8_t*)B || memcmp(site, want, (size_t)len)) { Log("AITMR: %s leaf mismatch, %s timers stock", tag, tag); { char f[48]; snprintf(f, sizeof f, "AITMR %s", tag); PSkip_Off("Training", f, "AttackCooldownPct"); }  /* #163749 */ return 0; }
+static int TmrPatchLeaf(uint8_t* site, const uint8_t* want, const uint8_t* want2, int len, uint64_t fn, const char* tag) {
+    if (site == (uint8_t*)B || (memcmp(site, want, (size_t)len) && (!want2 || memcmp(site, want2, (size_t)len)))) { Log("AITMR: %s leaf mismatch, %s timers stock", tag, tag); { char f[48]; snprintf(f, sizeof f, "AITMR %s", tag); PSkip_Off("Training", f, "AttackCooldownPct"); }  /* #163749 */ return 0; }
     uint8_t patch[12]; TmrJmp(patch, fn);
     DWORD old;
     if (!VirtualProtect(site, sizeof patch, PAGE_EXECUTE_READWRITE, &old)) { Log("AITMR: %s site protection failed", tag); return 0; }
@@ -709,15 +724,15 @@ static int TmrPatchLeaf(uint8_t* site, const uint8_t* want, int len, uint64_t fn
     FlushInstructionCache(GetCurrentProcess(), site, sizeof patch);
     return 1;
 }
-// Fail closed per leaf: only when pct != 100 and the leaf + setter bytes match v2.02 exactly. pct stays live (g_acd_pct).
+// Fail closed per leaf: only when pct != 100 and the leaf + setter bytes match v2.02 or DLC2. pct stays live (g_acd_pct).
 static int TmrInstall(int pct_ini) {
     const int pct = AcdClampPct(pct_ini);
     if (g_tmr_state) return g_tmr_state > 0;
     if (pct == 100) return 0;
     uint8_t* s = (uint8_t*)(B + Grva(0x8DCA20)); uint8_t* r = (uint8_t*)(B + Grva(0x35F158));
     g_tmr_set = (TmrSetFn)(s + TMR_INNER); g_tmr_rnd = (TmrRndFn)(r + TMR_RND_INNER); MemoryBarrier();  // setters before the leaves go live
-    const int a = TmrPatchLeaf(s, kTmrSet, (int)sizeof kTmrSet, (uint64_t)TmrSetLeaf, "SetTimer");
-    const int c = TmrPatchLeaf(r, kTmrRnd, (int)sizeof kTmrRnd, (uint64_t)TmrRndLeaf, "SetTimerRandom");
+    const int a = TmrPatchLeaf(s, kTmrSet, kTmrSetDlc2, (int)sizeof kTmrSet, (uint64_t)TmrSetLeaf, "SetTimer");
+    const int c = TmrPatchLeaf(r, kTmrRnd, kTmrRndDlc2, (int)sizeof kTmrRnd, (uint64_t)TmrRndLeaf, "SetTimerRandom");
     g_tmr_state = a || c ? 1 : -1;
     Log("AITMR: AI timers algo+0x1098[12] last x%.2f for bosses only (SetTimer %s, SetTimerRandom %s)", pct / 100.0, a ? "hooked" : "stock", c ? "hooked" : "stock");
     return g_tmr_state > 0;

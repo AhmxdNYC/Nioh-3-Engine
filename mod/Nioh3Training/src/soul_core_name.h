@@ -14,7 +14,8 @@
 
 #define SCN_ITEM_STRIDE 0x1A0u
 #define SCN_SC_STRIDE 0x54u
-#define SCN_CHR_STRIDE 0x398u
+#define SCN_CHR_STRIDE 0x39Cu
+#define SCN_CHR_STRIDE_V202 0x398u
 #define SCN_MAGIC 0x20042200u
 #define SCN_GD_SLOTS 0x200  // GameData qword slots tried for the character table (0x1000 bytes)
 
@@ -52,14 +53,18 @@ static inline uint32_t ScnSpawnId(ScnRead rd, void* c, const ScnTable* it, const
     return spawn;
 }
 // step 4 in one table: the name text id of the first row with +0x64 == spawn and a group-1 name (0 = none)
-static inline uint32_t ScnNameInChr(ScnRead rd, void* c, const ScnTable* ch, uint32_t spawn) {
+static inline uint32_t ScnNameInChrStride(ScnRead rd, void* c, const ScnTable* ch, uint32_t spawn, uint32_t stride) {
     if (!spawn || ch->n > 20000u) return 0;
     for (uint32_t i = 0; i < ch->n; ++i) {
-        const uint64_t r = ch->rows + (uint64_t)i * SCN_CHR_STRIDE; uint32_t s = 0, nid = 0;
+        const uint64_t r = ch->rows + (uint64_t)i * stride; uint32_t s = 0, nid = 0;
         if (!ScnRd32(rd, c, r + 0x64, &s)) return 0;
         if (s == spawn && ScnRd32(rd, c, r + 0xA0, &nid) && nid && (nid >> 22) == 1u) return nid;
     }
     return 0;
+}
+static inline uint32_t ScnNameInChr(ScnRead rd, void* c, const ScnTable* ch, uint32_t spawn) {
+    const uint32_t n = ScnNameInChrStride(rd, c, ch, spawn, SCN_CHR_STRIDE);
+    return n ? n : ScnNameInChrStride(rd, c, ch, spawn, SCN_CHR_STRIDE_V202);
 }
 // find the character table's GameData slot with a known spawn id (-1 = not found). Skips the item and soul-core slots.
 static inline int ScnFindChr(ScnRead rd, void* c, uint64_t gd, uint32_t spawn) {

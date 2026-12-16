@@ -577,7 +577,7 @@ void ApplyS(uint8_t* S) {
     if (const int l = g_level[kSsr]) {
         if (g_ssrGlobal && g_ssrLookup) {
             void* mgr = *g_ssrGlobal;
-            void* table = mgr ? *reinterpret_cast<void* const*>(static_cast<uint8_t*>(mgr) + 0x530) : nullptr;
+            void* table = mgr ? *reinterpret_cast<void* const*>(static_cast<uint8_t*>(mgr) + 0x538) : nullptr;
             uint8_t* obj = table ? static_cast<uint8_t*>(g_ssrLookup(table, 0xEF3D849Du)) : nullptr;
             if (obj) {
                 uint32_t* flag = reinterpret_cast<uint32_t*>(obj + 0xB8);

@@ -29,11 +29,14 @@ constexpr uint32_t kMemcpy = 0xB94250;
 struct Region {
     uint32_t rva, len, fnv;
 };
-// whole functions whose behaviour the wrapper depends on (call sites included, checked before any write)
-constexpr Region kFlushFn = {0x118DA8, 0x80, 0x73769803};    // SynFlushCbvTables
-constexpr Region kUploadFn = {0x118E28, 0x297, 0xBAE85B33};  // SynUploadCbvTable
-constexpr Region kCsFn = {0x4959EC, 0x26D, 0x7AF941FF};      // CmdListUploadComputeCbvTable
-constexpr Region kDescFn = {0x1192B0, 0xB4, 0x2542B674};     // ShaderVisibleDescRingAlloc (CBT derives the table index)
+// whole functions whose behaviour the wrapper depends on (call sites included, checked before any write; both v2.02 and DLC2)
+constexpr Region kFlushFnV202 = {0x118DA8, 0x80, 0x73769803};    // SynFlushCbvTables (v2.02 118DA8)
+constexpr Region kFlushFnDlc2 = {0x118DA8, 0x80, 0x5ADEFD2B};    // SynFlushCbvTables (DLC2 118528)
+constexpr Region kUploadFnV202 = {0x118E28, 0x297, 0xBAE85B33};  // SynUploadCbvTable (v2.02 118E28)
+constexpr Region kUploadFnDlc2 = {0x118E28, 0x685, 0xF5755969};  // SynUploadCbvTable (DLC2 1185B0; inlines desc-ring alloc + submit/wait)
+constexpr Region kCsFnV202 = {0x4959EC, 0x26D, 0x7AF941FF};      // CmdListUploadComputeCbvTable (v2.02 4959EC)
+constexpr Region kCsFnDlc2 = {0x4959EC, 0x26D, 0x57B36C1C};      // CmdListUploadComputeCbvTable (DLC2 65445C)
+constexpr Region kDescFn = {0x1192B0, 0xB4, 0x2542B674};         // ShaderVisibleDescRingAlloc (v2.02 1192B0 / DLC2 118E20; identical bytes)
 
 // ---- SynCtx layout (S, notes\renderer\01b-replay-handlers.md 0.1, 06-resources.md 1.3) ----
 constexpr size_t kList = 0x580;       // open ID3D12GraphicsCommandList*
@@ -764,19 +767,32 @@ bool FrozenWrite5(uint8_t* at, const uint8_t* bytes) {
     return written && memcmp(at, bytes, 5) == 0;
 }
 
+// #194914: through Grva like every other game address; not found on this build (0) = mismatch (every expected hash is nonzero)
 uint32_t Fnv(uintptr_t base, const Region& r) {
     uint32_t h = 0x811C9DC5u;
-    const uint8_t* p = (const uint8_t*)(base + r.rva);
+    if (!Grva(r.rva)) return 0;
+    const uint8_t* p = (const uint8_t*)(base + Grva(r.rva));
     for (uint32_t i = 0; i < r.len; ++i) h = (h ^ p[i]) * 0x01000193u;
     return h;
 }
+bool FnvOk(uintptr_t base, const Region& a, const Region& b) {
+    return Fnv(base, a) == a.fnv || Fnv(base, b) == b.fnv;
+}
 
-// E8 rel32 at `site` that targets `callee`?
-bool CallsTo(uintptr_t base, uint32_t site, uint32_t callee) {
+// target of the E8 rel32 at `site`, 0 when the site is not found on this build or is not an E8 call (#194914)
+uintptr_t CallTarget(uintptr_t base, uint32_t site) {
+    if (!Grva(site)) return 0;
     const uint8_t* p = (const uint8_t*)(base + Grva(site));
+    if (p[0] != 0xE8) return 0;
     int32_t rel;
     memcpy(&rel, p + 1, 4);
-    return p[0] == 0xE8 && base + Grva(site) + 5 + (intptr_t)rel == base + callee;
+    return (uintptr_t)(p + 5 + (intptr_t)rel);
+}
+
+// E8 rel32 at `site` that targets `callee`? Both through Grva (#194914: the callee was a raw v2.02 RVA); either not found = no.
+bool CallsTo(uintptr_t base, uint32_t site, uint32_t callee) {
+    const uintptr_t t = CallTarget(base, site);
+    return t && Grva(callee) && t == base + Grva(callee);
 }
 
 // relay `mov rax, imm64; jmp rax` at `at` (rax: no argument, return value only), then E8 rel32 site -> relay
@@ -852,10 +868,11 @@ int Key(const wchar_t* sec, const wchar_t* k, int def, const wchar_t* ini) { ret
 // [Patches] SRT = 0 / 1 / 2 and [Profiler] SrtStats = 0 / 1: both SynFlushSrvTables call sites -> SrtCall. Independent of CBS / CBN / CBT.
 void StartSrt(const StartInfo& info, int srt, int stats) {
     const uintptr_t b = info.base;
-    constexpr Region kSrvRegion = {0x118C10, 0x198, 0x43630B68};  // SynFlushSrvTables
-    if (!info.knownBuild || Fnv(b, kSrvRegion) != kSrvRegion.fnv || Fnv(b, kDescFn) != kDescFn.fnv || !CallsTo(b, kSrvSite1, kSrvFn) ||
+    constexpr Region kSrvRegionV202 = {0x118C10, 0x198, 0x43630B68};  // SynFlushSrvTables (v2.02 118C10)
+    constexpr Region kSrvRegionDlc2 = {0x118C10, 0x198, 0x1406B9DE};  // SynFlushSrvTables (DLC2 118390)
+    if (!FnvOk(b, kSrvRegionV202, kSrvRegionDlc2) || Fnv(b, kDescFn) != kDescFn.fnv || !CallsTo(b, kSrvSite1, kSrvFn) ||
         !CallsTo(b, kSrvSite2, kSrvFn)) {
-        g_log("SRT: SynFlushSrvTables 118C10 / its call sites 118648 + 118798 / 1192B0 differ from v2.02 (another mod or build?) - not installed");
+        g_log("SRT: SynFlushSrvTables 118C10 / its call sites 118648 + 118798 / 1192B0 differ from v2.02/DLC2 (another mod or build?) - not installed");
         PSkip_Off("EngineFix", "SRT", srt ? "SRT" : "SrtStats");  // #163749
         return;
     }
@@ -866,7 +883,7 @@ void StartSrt(const StartInfo& info, int srt, int stats) {
         g_log("SRT: no executable page within 2 GB of the image - not installed");
         return;
     }
-    g_origSrv = (SrvFn)(b + Grva(kSrvFn));
+    g_origSrv = (SrvFn)CallTarget(b, kSrvSite1);  // #194914: the checked call's own target (CallsTo above) = 118C10
     {
         const HMODULE nt = GetModuleHandleW(L"ntdll.dll");
         g_srtWine = nt && GetProcAddress(nt, "wine_get_version") != nullptr;
@@ -1012,11 +1029,11 @@ void Start(const StartInfo& info) {
     if (!cbs && !cbn && !cbt && !stats && rec <= 0 && !Key(L"Patches", L"CBF", 0, ini)) return;
     const uintptr_t b = info.base;
     bool wantCbs = cbs == 1 || cbs == 2, wantCbn = cbn == 1 || cbn == 2, wantCbt = cbt == 1 || cbt == 2;
-    const bool fnOk = Fnv(b, kFlushFn) == kFlushFn.fnv && Fnv(b, kUploadFn) == kUploadFn.fnv && Fnv(b, kDescFn) == kDescFn.fnv &&
+    const bool fnOk = FnvOk(b, kFlushFnV202, kFlushFnDlc2) && FnvOk(b, kUploadFnV202, kUploadFnDlc2) && Fnv(b, kDescFn) == kDescFn.fnv &&
                       CallsTo(b, kTblSite, kUpload) && CallsTo(b, kGfxCopy, kMemcpy);
-    const bool csOk = Fnv(b, kCsFn) == kCsFn.fnv && CallsTo(b, kCsCopy, kMemcpy);
+    const bool csOk = FnvOk(b, kCsFnV202, kCsFnDlc2) && CallsTo(b, kCsCopy, kMemcpy);
     if (!fnOk) {
-        g_log("CBU: SynFlushCbvTables / SynUploadCbvTable / ShaderVisibleDescRingAlloc differ from v2.02 (another mod?) - not installed");
+        g_log("CBU: SynFlushCbvTables / SynUploadCbvTable / ShaderVisibleDescRingAlloc differ from v2.02/DLC2 (another mod?) - not installed");
         PSkip_Off("EngineFix", "CBU", cbn ? "CBN" : cbt ? "CBT" : cbs ? "CBS" : Key(L"Patches", L"CBF", 0, ini) ? "CBF" : stats ? "CbvStats" : "CbvRecord");  // #163749
         return;
     }
@@ -1045,7 +1062,7 @@ void Start(const StartInfo& info) {
         g_log("CBU: no executable page within 2 GB of the image - not installed");
         return;
     }
-    g_orig = (UploadFn)(b + Grva(kUpload));
+    g_orig = (UploadFn)CallTarget(b, kTblSite);  // #194914: the checked call's own target (CallsTo above) = 118E28, never 0
     g_statsSec = Key(L"Profiler", L"CbvStatsSec", 10, ini) < 2 ? 2 : Key(L"Profiler", L"CbvStatsSec", 10, ini);
     g_cbsFence = Key(L"Tuning", L"CBS_Fence", 1, ini) ? 1u : 0u;
     if (rec > 0) {

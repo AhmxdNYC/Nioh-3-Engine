@@ -386,9 +386,11 @@ void Start(void (*log)(const char*, ...), const wchar_t* ini, const unsigned cha
     g_mode = (int)GetPrivateProfileIntW(L"Profiler", L"FgStamp", 0, ini);
     if (g_mode <= 0) return;
     wchar_t b[32];
-    GetPrivateProfileStringW(L"Profiler", L"FgStamp_Lo", L"3770000", b, 32, ini);
+    const wchar_t* defLo = gamerva::IsDlc2() ? L"3A80000" : L"3770000";
+    const wchar_t* defHi = gamerva::IsDlc2() ? L"3AA8000" : L"3790000";
+    GetPrivateProfileStringW(L"Profiler", L"FgStamp_Lo", defLo, b, 32, ini);
     g_lo = (uint32_t)wcstoul(b, nullptr, 16);
-    GetPrivateProfileStringW(L"Profiler", L"FgStamp_Hi", L"3790000", b, 32, ini);
+    GetPrivateProfileStringW(L"Profiler", L"FgStamp_Hi", defHi, b, 32, ini);
     g_hi = (uint32_t)wcstoul(b, nullptr, 16);
     GetPrivateProfileStringW(L"Profiler", L"FgStamp_Site", L"4F9114", b, 32, ini);
     g_site = (uint32_t)wcstoul(b, nullptr, 16);

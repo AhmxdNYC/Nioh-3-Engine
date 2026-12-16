@@ -97,13 +97,13 @@ static void Hex(const uint8_t* p, size_t n, char* out) {
     if (n) out[3 * n - 1] = 0;
 }
 
-// ---- sites (v2.02; patches.json W1B / RPA) ----
-constexpr uint32_t kW1bSite = 0x61BAC, kW1bLen = 22;
+// ---- sites (DLC2; patches.json W1B / RPA) ----
+constexpr uint32_t kW1bSite = 0x35E114, kW1bLen = 22;
 static const uint8_t kW1bOrig[] = {0x33, 0xC9, 0x41, 0x0F, 0xB6, 0x06, 0x41, 0x03, 0xC7, 0x03, 0xC1,
                                    0xFF, 0xC1, 0x83, 0x24, 0x83, 0x00, 0x41, 0x3B, 0xCF, 0x72, 0xEC};
 static const uint8_t kW1New[] = {0x41, 0x0F, 0xB6, 0x06, 0x41, 0x03, 0xC7, 0x48, 0x8D, 0x3C, 0x83,
                                  0x44, 0x89, 0xF9, 0x31, 0xC0, 0xF3, 0xAB, 0x0F, 0x1F, 0x40, 0x00};  // patches.json W1 "new"
-constexpr uint32_t kRpaLo = 0x2477D4, kRpaFn = 0x247950, kRpaHi = 0x24ECEA;  // 2477D4 / 2478A0 / 247950..24ECE9 (ret)
+constexpr uint32_t kRpaLo = 0x283930, kRpaFn = 0x283AB0, kRpaHi = 0x28AE4A;  // 283930 / 2839FC / 283AB0..28AE49 (ret)
 constexpr size_t kRpaSize = 0x3D38;  // last write: qword [dst+3D30h]
 constexpr size_t kMargin = 0x400;
 

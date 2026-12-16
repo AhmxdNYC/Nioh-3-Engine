@@ -19,7 +19,7 @@ namespace readfix {
 namespace {
 
 // ---- v2.02 addresses (RVAs) ----
-constexpr uint32_t kGameMainPtr = 0x4759910, kGm58A = 0x58A;
+constexpr uint32_t kGameMainPtr = 0x4759910, kGm58A = 0x592;
 constexpr uint32_t kIatReadFile = 0x38E23B8, kIatCreateFileW = 0x38E2378, kIatCloseHandle = 0x38E2390;
 constexpr uint32_t kOpenSite = 0x314199;   // FileOpenWin32 314144: CreateFileW (7 args)
 constexpr uint32_t kCloseSite = 0x313AE6;  // file close: CloseHandle(old [f+18h]) after `or [f+18h],-1`

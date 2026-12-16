@@ -40,8 +40,10 @@ namespace {
 constexpr uint32_t kRvaJobNode = 0x111184;   // JobNodeExecute: inner = vfunc +8 of [[job+48h]+28h] (JobInvokeTimed's callback)
 constexpr uint32_t kRvaPfor = 0x204584;      // JobParallelForSplit: fn +50h, range [+70h, +74h), grain +78h
 constexpr uint32_t kRvaRange = 0x1753B0;     // ObjRangeJobSplitInvoke: range [+48h, +4Ch), grain +50h
-constexpr uint32_t kRvaFrameMgrPtr = 0x4759910, kOffTick = 0x610;   // G+610h: +1 per game-update tick (osd.cpp)
-constexpr uint32_t kCrtLo = 0xB5E000, kCrtHi = 0xBF0000;   // statically linked CRT / STL (cv wait, _Cnd_*, mutex): skipped in stacks
+constexpr uint32_t kRvaFrameMgrPtr = 0x4759910;   // G+610h (v2.02) / G+618h (DLC2): +1 per game-update tick
+inline uint32_t OffTick() { return gamerva::IsDlc2() ? 0x618u : 0x610u; }
+inline uint32_t CrtLo() { return gamerva::IsDlc2() ? 0xC0B000u : 0xB5E000u; }   // statically linked CRT / STL skipped in stacks
+inline uint32_t CrtHi() { return gamerva::IsDlc2() ? 0xC9E000u : 0xBF0000u; }
 
 void (*g_log)(const char*, ...) = nullptr;
 #define JLOG(fmt, ...) do { if (g_log) g_log("JT: " fmt, __VA_ARGS__); } while (0)
@@ -99,9 +101,11 @@ thread_local WRec t_wait;
 
 uint32_t Tick() {
     if (!g_base) return 0;
+    const uint32_t gmRva = Grva(kRvaFrameMgrPtr);
+    if (!gmRva) return 0;
     __try {
-        const uint8_t* G = *reinterpret_cast<uint8_t* const volatile*>(g_base + Grva(kRvaFrameMgrPtr));
-        return G ? *reinterpret_cast<const volatile uint32_t*>(G + kOffTick) : 0;
+        const uint8_t* G = *reinterpret_cast<uint8_t* const volatile*>(g_base + gmRva);
+        return G ? *reinterpret_cast<const volatile uint32_t*>(G + OffTick()) : 0;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return 0;
     }
@@ -111,11 +115,12 @@ void GameFrames(uint32_t* out, int n) {   // return RVAs of the first game frame
     void* fr[40];
     const USHORT c = RtlCaptureStackBackTrace(1, 40, fr, nullptr);
     int k = 0;
+    const uint32_t crtLo = CrtLo(), crtHi = CrtHi();
     for (USHORT i = 0; i < c && k < n; ++i) {
         const uintptr_t a = (uintptr_t)fr[i];
         if (a < g_exeLo || a >= g_exeHi) continue;
         const uint32_t r = (uint32_t)(a - g_exeLo);
-        if (g_crtFilter && r >= kCrtLo && r < kCrtHi) continue;
+        if (g_crtFilter && r >= crtLo && r < crtHi) continue;
         out[k++] = r;
     }
     for (; k < n; ++k) out[k] = 0;
@@ -743,6 +748,10 @@ bool Prepare(const StartInfo& info, uint8_t* siteW, uint8_t* siteX, uint8_t* sit
     const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(g_base + dos->e_lfanew);
     g_exeLo = (uintptr_t)g_base;
     g_exeHi = g_exeLo + nt->OptionalHeader.SizeOfImage;
+    const uint32_t rNode = Grva(kRvaJobNode), rPfor = Grva(kRvaPfor), rRange = Grva(kRvaRange);
+    g_kindNode = rNode ? rNode : 0xFFFFFFFFu;
+    g_kindPfor = rPfor ? rPfor : 0xFFFFFFFFu;
+    g_kindRange = rRange ? rRange : 0xFFFFFFFFu;
     auto inExe = [](const uint8_t* p) { return (uintptr_t)p >= g_exeLo && (uintptr_t)p + 8 <= g_exeHi; };
     // FF 15 disp32 (call [rip+d]) at siteW / siteX; 48 FF 25 disp32 (jmp [rip+d]) at siteN1 / siteN2
     uint8_t* sw = siteW + 6 + *reinterpret_cast<const int32_t*>(siteW + 2);

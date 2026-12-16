@@ -21,7 +21,7 @@ void caveAs3();
 void caveAs4();
 void caveAs5();
 extern volatile uint32_t as_enable, as_and_on, as_and_off;
-extern uint64_t as_resume;
+extern uint64_t as_resume, as2_resume;
 extern volatile uint32_t as_calls[8];
 }
 
@@ -67,11 +67,11 @@ struct Gate {
     uint8_t b[25];
 };
 const Gate kSlot0Gates[] = {
-    {0x5443B7, 22, {0x41, 0x3B, 0x9D, 0x98, 0x13, 0x00, 0x00, 0x75, 0x0D, 0x41, 0x38, 0xB5, 0xAC, 0x13, 0x00, 0x00, 0x0F, 0x85, 0x5D, 0x02, 0x00, 0x00}},
+    {0x5443B7, 22, {0x41, 0x3B, 0x85, 0x98, 0x13, 0x00, 0x00, 0x75, 0x0D, 0x41, 0x38, 0x9D, 0xAC, 0x13, 0x00, 0x00, 0x0F, 0x85, 0x00, 0x03, 0x00, 0x00}},
     {0x3D37DA, 25, {0x3B, 0x87, 0x98, 0x13, 0x00, 0x00, 0x0F, 0x85, 0xC5, 0x00, 0x00, 0x00, 0x41, 0x38, 0xBF, 0xAC, 0x13, 0x00, 0x00, 0x0F, 0x84,
                     0xB8, 0x00, 0x00, 0x00}},
-    {0x1489B7, 22, {0x44, 0x3B, 0xBF, 0x98, 0x13, 0x00, 0x00, 0x75, 0x0D, 0x80, 0xBF, 0xAC, 0x13, 0x00, 0x00, 0x00, 0x0F, 0x85, 0x33, 0x5D, 0x80, 0x01}},
-    {0x547721, 22, {0x45, 0x3B, 0x8E, 0x98, 0x13, 0x00, 0x00, 0x75, 0x0D, 0x41, 0x38, 0x9E, 0xAC, 0x13, 0x00, 0x00, 0x0F, 0x85, 0xBB, 0x83, 0x48, 0x01}},
+    {0x1489B7, 22, {0x44, 0x3B, 0xA7, 0x98, 0x13, 0x00, 0x00, 0x75, 0x0D, 0x80, 0xBF, 0xAC, 0x13, 0x00, 0x00, 0x00, 0x0F, 0x85, 0x9E, 0x2C, 0x7E, 0x01}},
+    {0x547721, 22, {0x45, 0x3B, 0x8E, 0x98, 0x13, 0x00, 0x00, 0x75, 0x0D, 0x41, 0x38, 0x9E, 0xAC, 0x13, 0x00, 0x00, 0x0F, 0x85, 0x9B, 0x69, 0x71, 0x01}},
     {0x3D0D3A, 7, {0xC6, 0x86, 0xAC, 0x13, 0x00, 0x00, 0x01}},
 };
 constexpr uint32_t kSwitchable = (1u << 0) | (1u << 3) | (1u << 4) | (1u << 6) | (1u << 11) | (1u << 12);
@@ -173,11 +173,16 @@ bool FrozenWrite(Write* w, int n) {
     return true;
 }
 
-bool Same(uintptr_t base, uint32_t rva, const uint8_t* b, size_t n) { return memcmp((const void*)(base + Grva(rva)), b, n) == 0; }
+bool Same(uintptr_t base, uint32_t rva, const uint8_t* b, size_t n) {
+    const uint32_t r = Grva(rva);
+    return r && memcmp((const void*)(base + r), b, n) == 0;
+}
 
 // `call rel32` at site must reach `to`
 bool CallTargets(uintptr_t base, uint32_t site, uintptr_t to) {
-    const uint8_t* p = (const uint8_t*)(base + site);
+    const uint32_t s = Grva(site);
+    if (!s) return false;
+    const uint8_t* p = (const uint8_t*)(base + s);
     if (p[0] != 0xE8) return false;
     int32_t r;
     memcpy(&r, p + 1, 4);
@@ -407,11 +412,38 @@ void Start(const StartInfo& info) {
             PSkip_Off("EngineFix", "AS slot 0 live switch", "AS");  // #163749
             continue;
         }
+        if (k == 2) {
+            // DLC2 inlined AsyncSlotGetCtx(rbx, 4) into `test byte ptr [rbx+1CCh], 10h` (7B) at 0x38B0AB.
+            static const uint8_t kAs4Test[7] = {0xF6, 0x83, 0xCC, 0x01, 0x00, 0x00, 0x10};
+            if (Same(b, kSites[k].rva, kAs4Test, sizeof(kAs4Test))) {
+                uint8_t* site = (uint8_t*)(b + Grva(kSites[k].rva));
+                const intptr_t d = (intptr_t)(g_page + 0x10 * k) - (intptr_t)(site + 5);
+                if (d < INT32_MIN || d > INT32_MAX) { ok = false; break; }
+                Write& wr = w[n++];
+                wr.at = site;
+                wr.len = 7;
+                wr.bytes[0] = 0xE9;
+                const int32_t r = (int32_t)d;
+                memcpy(wr.bytes + 1, &r, 4);
+                wr.bytes[5] = 0x66;
+                wr.bytes[6] = 0x90;
+                as2_resume = (uint64_t)(uintptr_t)(site + 7);
+                sites |= 1u << k;
+                continue;
+            }
+            if (CallTargets(b, kSites[k].rva, b + Grva(kGetCtx))) {
+                g_log("AS: producer site %X (%s, slot %d) is non-inlined call on this build - skipped (caveAs2 is DLC2 inlined-test form)",
+                      kSites[k].rva, kSites[k].name, kSites[k].slot);
+                continue;
+            }
+            g_log("AS: producer site %X (%s, slot %d) bytes differ - skipped", kSites[k].rva, kSites[k].name, kSites[k].slot);
+            continue;
+        }
         if (!CallTargets(b, kSites[k].rva, b + Grva(kGetCtx))) {
-            g_log("AS: producer site %X (%s, slot %d) is not `call 52BE1C` - not installed", kSites[k].rva, kSites[k].name, kSites[k].slot);
+            g_log("AS: producer site %X (%s, slot %d) is not `call 52BE1C` (another mod?) - live switch not installed",
+                  kSites[k].rva, kSites[k].name, kSites[k].slot);
             PSkip_Off("EngineFix", "AS live switch", "AS");  // #163749
-            ok = false;
-            break;
+            return;
         }
         if (!CallBytes(w[n++], (uint8_t*)(b + Grva(kSites[k].rva)), g_page + 0x10 * k)) { ok = false; break; }
         sites |= 1u << k;

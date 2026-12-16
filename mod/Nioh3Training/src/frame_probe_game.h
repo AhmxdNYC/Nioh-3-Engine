@@ -33,9 +33,10 @@ static double FpNow(void) { LARGE_INTEGER c; QueryPerformanceCounter(&c); return
 static double g_fp_gms, g_fp_gwall0, g_fp_gms0; static uint32_t g_fp_g610; static int g_fp_g610ok, g_fp_gfps, g_fp_gfb; static float g_fp_gts; static LONG g_fp_gticks;
 static __attribute__((noinline)) double FpGameStep(double wallDt) {
     uint64_t g = 0; double d = -1.0;
-    if (Rd64(B + Grva(0x4759910), &g) && g) {
+    if (GrRd64(Grva(0x4759910), &g) && g) {
         __try {
-            const uint32_t n = *(volatile uint32_t*)(g + 0x610); const int fps = *(volatile int32_t*)(g + 0x614); const float ts = *(volatile float*)(g + 0x624);
+            const uint32_t gd = TrIsDlc2() ? 8u : 0u;
+        const uint32_t n = *(volatile uint32_t*)(g + 0x610 + gd); const int fps = *(volatile int32_t*)(g + 0x614 + gd); const float ts = *(volatile float*)(g + 0x624 + gd);
             uint32_t k = g_fp_g610ok ? n - g_fp_g610 : 1; g_fp_g610 = n; g_fp_g610ok = 1;
             if (k > 8) k = 8;  // load / long stall: at most 8 steps
             if (fps > 0 && fps <= 1000 && ts >= 0.0f && ts < 16.0f) { d = (double)k * 1000.0 * (double)ts / (double)fps; g_fp_gticks += (LONG)k; g_fp_gfps = fps; g_fp_gts = ts; }
@@ -76,7 +77,7 @@ static void FpObserve(int s, uint32_t id, double now, const char* by) {
     FpLog("FRAMEPROBE start chr %u boss %c act 0x%X pump %u (seen by %s)", g_fp[s].chr, FPB(s), id, g_fp_frame, by);
 }
 static __attribute__((noinline)) int FpPoolId(uint64_t obj) {
-    uint64_t pool = 0; if (!obj || !Rd64(B + Grva(0x45C6F38), &pool) || !pool) return -1;
+    uint64_t pool = 0; if (!obj || !GrRd64(Grva(0x45C6F38), &pool) || !pool) return -1;
     __try { for (int i = 0; i < 0xFA0; ++i) if (*(volatile uint64_t*)(pool + 0x20 + i * 8) == obj) return i; } __except (EXCEPTION_EXECUTE_HANDLER) { }
     return -1;
 }
@@ -133,9 +134,13 @@ __attribute__((naked, used)) static void FpEntry(void) { __asm__ volatile("movq 
 static void FpInstall(void) {
     if (g_fp_hooked) return;
     LARGE_INTEGER f; QueryPerformanceFrequency(&f); g_fp_qpf = 1000.0 / (double)f.QuadPart;
-    static const uint8_t pro[21] = {0x48, 0x85, 0xC9, 0x0F, 0x84, 0x80, 0x0F, 0x00, 0x00, 0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x10, 0x4C, 0x89, 0x48, 0x20, 0x55};
-    if (memcmp((void*)(B + Grva(0x2B4A3C)), pro, sizeof pro)) { g_fp_hooked = 2; Log("FRAMEPROBE hook 2B4A3C: bytes differ, probe off"); PSkip_Off("Training", "FRAMEPROBE hook 2B4A3C", g_cfg_fp ? "FrameProbe" : g_pst.v[PS_FRAME_METER] ? "FrameMeter" : g_pst.v[PS_PLAYER_METER] ? "PlayerFrameMeter" : "KiWindow");  /* #163749 */ return; }
-    HOOK_SET(o_fp, Grva(0x2B4A45), 12, (void*)FpEntry); g_fp_hooked = 1;
+    static const uint8_t head[5] = {0x48, 0x85, 0xC9, 0x0F, 0x84};  // test rcx,rcx; je rel32 (disp32 = 0xF80 on v2.02, 0xFE5 on DLC2)
+    static const uint8_t body[12] = {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x10, 0x4C, 0x89, 0x48, 0x20, 0x55};
+    const uint32_t site = Grva(0x2B4A3C);  // TASK #194914: hook the byte-verified +9 of this same lookup, never a second unverified one (2B4A45)
+    const uint8_t* p = site ? (const uint8_t*)(B + site) : 0;
+    if (!p || memcmp(p, head, sizeof head) || memcmp(p + 9, body, sizeof body)) { g_fp_hooked = 2; Log("FRAMEPROBE hook 2B4A3C: bytes differ, probe off"); PSkip_Off("Training", "FRAMEPROBE hook 2B4A3C", g_cfg_fp ? "FrameProbe" : g_pst.v[PS_FRAME_METER] ? "FrameMeter" : g_pst.v[PS_PLAYER_METER] ? "PlayerFrameMeter" : "KiWindow");  /* #163749 */ return; }
+    HOOK_SET(o_fp, site + 9, 12, (void*)FpEntry); g_fp_hooked = o_fp ? 1 : 2;
+    if (!o_fp) return;
     Log("FRAMEPROBE hook 2B4A3C (+9 = 2B4A45): on, read only (%s)", g_cfg_fp ? "log on, [Debug] FrameProbe 1" : "frame meter only, no log lines");
 }
 // user #22796: the player's action run, same bookkeeping as a boss slot (actor = PlayerChar(), ctrl = [[actor+0x3B0]+8], id = 358528(ctrl)).
@@ -182,7 +187,7 @@ static void FpTick(void) {
           if (sp == 0.0f) g_fp[s].stopMs += gdt; }
     }
     FpPlayerTick(now, gdt);
-    uint64_t pool = 0; Rd64(B + Grva(0x45C6F38), &pool);
+    uint64_t pool = 0; GrRd64(Grva(0x45C6F38), &pool);
     for (int w = 0; w < FP_WIN; ++w) {
         if (!g_fpw[w].used) continue;
         uint64_t e = 0, hb = 0;

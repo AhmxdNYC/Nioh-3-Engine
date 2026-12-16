@@ -21,26 +21,39 @@ inline const char* RouteName(Route r) {
     return n[r];
 }
 
-// DLC lock for one mission-record era byte (+0x160). 8 is the game's Keian / Hell Rising chapter tag.
-// owns8 is System::HasDLC1 (bitset index 8): 1 owned, 0 not owned, -1 unreadable.
+// DLC lock for one mission-record era byte (+0x160).
+// 8 is the game's Keian / Hell Rising chapter tag (DLC1); 9 is Shimabara (DLC2).
+// owns8 is System::HasDLC1 (bitset index 8), owns9 is System::HasDLC2 (bitset index 9): 1 owned, 0 not owned, -1 unreadable.
 // A trial account is passed as 0, because that function returns false while IsTrial is set.
-// HasDLC2 is index 9. No record in the 130-row table uses an era for it, so it is not applied here.
 // An unreadable check does not invent a lock. This is not a boss-name list.
-inline const char* DlcLockMessage(int era, int owns8) {
+inline const char* DlcLockMessage(int era, int owns8, int owns9 = -1) {
     if (era == 8 && owns8 == 0) return "Buy DLC support Team Ninja!";
+    if (era == 9 && owns9 == 0) return "Buy DLC support Team Ninja!";
     return nullptr;
 }
 inline const char* DlcLockRowName() { return "BUY DLC SUPPORT TEAM NINJA"; }
-// Direct item-master DLC1 flag (ItemMasterRow +0x186, checked by Nioh3.exe 0x551190 against HasDLC1 bit 8).
-inline const char* DlcLockItem(bool isDlc1, int owns8) {
-    return isDlc1 ? DlcLockMessage(8, owns8) : nullptr;
+// Direct item-master DLC flags (ItemMasterRow +0x186 IsDLC1 -> HasDLC1 bit 8, +0x187 IsDLC2 -> HasDLC2 bit 9;
+// checked by Nioh3.exe 0x551190 on v2.02 / 0x313204 on DLC2).
+inline const char* DlcLockItem(bool isDlc1, int owns8, bool isDlc2 = false, int owns9 = -1) {
+    if (isDlc1 && owns8 == 0) return "Buy DLC support Team Ninja!";
+    if (isDlc2 && owns9 == 0) return "Buy DLC support Team Ninja!";
+    return nullptr;
 }
-// A soul core locks only when every linked arena mission is era 8 and HasDLC1 is off.
-// n <= 0, a null list, or any era other than 8: not locked. Not a core-name list.
-inline const char* DlcLockCore(const int* eras, int n, int owns8) {
+// A soul core or roster boss locks only when every linked arena mission is DLC-only (era 8 or 9) and the player
+// does not own any of the DLCs whose missions host it.
+// n <= 0, a null list, any base-game/unreadable era, or owning (or unreadable ownership of) any hosting DLC: not locked.
+inline const char* DlcLockCore(const int* eras, int n, int owns8, int owns9 = -1) {
     if (!eras || n <= 0) return nullptr;
-    for (int i = 0; i < n; ++i) if (eras[i] != 8) return nullptr;
-    return DlcLockMessage(8, owns8);
+    bool has8 = false, has9 = false;
+    for (int i = 0; i < n; ++i) {
+        if (eras[i] == 8) has8 = true;
+        else if (eras[i] == 9) has9 = true;
+        else return nullptr;
+    }
+    if (!has8 && !has9) return nullptr;
+    if (has8 && owns8 != 0) return nullptr;
+    if (has9 && owns9 != 0) return nullptr;
+    return "Buy DLC support Team Ninja!";
 }
 
 struct Row {

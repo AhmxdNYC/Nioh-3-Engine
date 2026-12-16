@@ -26,7 +26,7 @@
   {
    "rva": "0xB9E50",
    "kind": "code",
-   "pattern": "40 53 48 83 EC 20 83 B9 84 AB 00 00 FF 48 8B D9 75 45 48 8B",
+   "pattern": "40 53 48 83 EC 20 83 B9 94 AB 00 00 FF 48 8B D9 75 45 48 8B 81 80 05 00",
    "offset": 0,
    "used_in": [
     "bosslog.cpp"
@@ -44,7 +44,7 @@
   {
    "rva": "0xEFC30",
    "kind": "code",
-   "pattern": "48 8B C4 48 89 58 10 55 56 57 48 8B",
+   "pattern": "48 8B C4 48 89 58 10 48 89 70 18 55 57 41 56 48 8B EC 48 83 EC 70 4C 8B",
    "offset": 0,
    "used_in": [
     "bosslog.cpp"
@@ -53,7 +53,7 @@
   {
    "rva": "0xEFC41",
    "kind": "code",
-   "pattern": "4C 8B 19 49 8B F8 0F 29 70 D8 40 8A",
+   "pattern": "4C 8B 11 49 8B F8 0F 29 70 D8 40 8A F2 0F 29 78",
    "offset": 0,
    "used_in": [
     "bosslog.cpp"
@@ -62,7 +62,7 @@
   {
    "rva": "0xEFC99",
    "kind": "code",
-   "pattern": "F3 41 0F 10 8B 44 B4 00 00 48 8D 45",
+   "pattern": "E8 ?? ?? ?? ?? F3 0F 10 0D ?? ?? ?? ?? 48 8D 45 20 48 89 45 B0 F3 0F 5C",
    "offset": 0,
    "used_in": [
     "bosslog.cpp"
@@ -80,7 +80,7 @@
   {
    "rva": "0xEFD74",
    "kind": "code",
-   "pattern": "48 8B 83 60 9F 00 00 48 85 C0 74 09 83 BB 6C 9F 00 00 00 75 04 48 8D 43 20 48 8B 88 90 95 00 00 48 85 C9 74 76 4C 8B 41 20 4D 85 C0",
+   "pattern": "48 8B 83 60 9F 00 00 48 85 C0 0F 85 ?? ?? ?? ?? 48 8D 43 20 48 8B 88 90 95 00 00 48 85 C9 74 37",
    "offset": 0,
    "used_in": [
     "bosslog.cpp"
@@ -89,7 +89,7 @@
   {
    "rva": "0xF2D02",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 83 BB 84 AB 00 00 00",
+   "pattern": "E8 ?? ?? ?? ?? 83 BB 94 AB 00 00 00 C6 83 23 B3",
    "offset": 0,
    "used_in": [
     "bosslog.cpp"
@@ -107,7 +107,7 @@
   {
    "rva": "0xF38AE",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 48 8B 83 60 9F 00 00 48 85 C0 74 0E 44 39 A3 6C 9F 00 00 48 0F 44 C7 48 8B F8 48 8D 8F 00 9C",
+   "pattern": "E8 ?? ?? ?? ?? 48 8B 87 60 9F 00 00 48 85 C0 74 0E 44 39 A7 6C 9F 00 00 48 0F 44 C3 48 8B D8 48",
    "offset": 0,
    "used_in": [
     "bosslog.cpp"
@@ -143,7 +143,7 @@
   {
    "rva": "0xF5CA2",
    "kind": "code",
-   "pattern": "48 8B 7C 24 38 41 8A D4 4C 8B C7 48",
+   "pattern": "48 8B 5C 24 38 41 8A D4 4C 8B C3 48 8B CF E8 ??",
    "offset": 0,
    "used_in": [
     "bosslog.cpp"
@@ -152,7 +152,7 @@
   {
    "rva": "0xF5CB0",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 48 8B 0B 48 8B 89 E8",
+   "pattern": "E8 ?? ?? ?? ?? 48 8B 0F 48 8B 89 E8 00 00 00 E8 ?? ?? ?? ?? 45 33 DB 84",
    "offset": 0,
    "used_in": [
     "bosslog.cpp"
@@ -197,7 +197,7 @@
   {
    "rva": "0x1621FA",
    "kind": "code",
-   "pattern": "48 8B D6 48 8B CF E8 ?? ?? ?? ?? 48 8B D6 48 8B CF E8 ?? ?? ?? ?? 48 8B CF E8 ?? ?? ?? ?? 49 8B 16 4C 8B C6",
+   "pattern": "48 8B D6 48 8B CB E8 ?? ?? ?? ?? 48 8B D6 48 8B CB E8 ?? ?? ?? ?? 48 8B CB E8 ?? ?? ?? ?? 4C 8B",
    "offset": 0,
    "used_in": [
     "bosslog.cpp"
@@ -206,7 +206,7 @@
   {
    "rva": "0x162200",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 48 8B D6 48 8B CF E8 ?? ?? ?? ?? 48 8B CF E8 ?? ?? ?? ?? 49 8B 16 4C",
+   "pattern": "E8 ?? ?? ?? ?? 48 8B D6 48 8B CB E8 ?? ?? ?? ?? 48 8B CB E8 ?? ?? ?? ?? 4C 8B C6 48 8B D5 48 8B",
    "offset": 0,
    "used_in": [
     "bosslog.cpp"
@@ -215,7 +215,7 @@
   {
    "rva": "0x17139C",
    "kind": "code",
-   "pattern": "48 8B 81 D0 01 00 00 48 85 C0 75 24",
+   "pattern": "48 8B 81 D0 01 00 00 48 85 C0 0F 85 ?? ?? ?? ?? 8B 02 89 41 40 8B 42 04",
    "offset": 0,
    "used_in": [
     "bosslog.cpp"
@@ -251,7 +251,7 @@
   {
    "rva": "0x2BD04B",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? EB 09 45 33 ED 41 BF",
+   "pattern": "E8 ?? ?? ?? ?? EB 09 45 33 ED 41 BC 01 00 00 00",
    "offset": 0,
    "used_in": [
     "bosslog.cpp"
@@ -278,8 +278,8 @@
   {
    "rva": "0x2BF7F2",
    "kind": "code",
-   "pattern": "52 5B 48 04 48 85 C9 74 0C 48 81 C1",
-   "offset": 0,
+   "pattern": "48 83 EC 28 48 8B D1 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 0C 48 81 C1 98 0B 00 00 E8 ?? ?? ??",
+   "offset": 10,
    "used_in": [
     "bosslog.cpp"
    ]
@@ -297,6 +297,15 @@
    "rva": "0x2C4450",
    "kind": "code",
    "pattern": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 50 8B 01 41 8B E8 C1 E8 04",
+   "offset": 0,
+   "used_in": [
+    "bosslog.cpp"
+   ]
+  },
+  {
+   "rva": "0x2C5FBC",
+   "kind": "code",
+   "pattern": "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 54 41 56 41 57 48 83 EC 30 4C 8B F1",
    "offset": 0,
    "used_in": [
     "bosslog.cpp"
@@ -326,14 +335,13 @@
    "pattern": "4C 8B 81 E8 00 00 00 E9 ?? ?? ?? ??",
    "offset": 0,
    "used_in": [
-    "rematch.cpp",
     "transition_native_read.h"
    ]
   },
   {
    "rva": "0x2E9C95",
    "kind": "code",
-   "pattern": "48 C1 E8 08 E9 ?? ?? ?? ?? 48 8B CE",
+   "pattern": "48 C1 E8 08 E9 ?? ?? ?? ?? 48 8B CF E8 ?? ?? ??",
    "offset": 0,
    "used_in": [
     "rematch.cpp"
@@ -342,7 +350,7 @@
   {
    "rva": "0x2EA0FA",
    "kind": "code",
-   "pattern": "41 83 E9 28 0F 84 ?? ?? ?? ?? 45 2B",
+   "pattern": "41 83 E9 29 0F 84 ?? ?? ?? ?? 44 2B CE 0F 84 ??",
    "offset": 0,
    "used_in": [
     "rematch.cpp"
@@ -351,7 +359,7 @@
   {
    "rva": "0x2EA1A3",
    "kind": "code",
-   "pattern": "48 8B 86 A8 00 00 00 48 C1 E8 2E E9",
+   "pattern": "48 8B 87 A8 00 00 00 48 C1 E8 2E E9 ?? ?? ?? ??",
    "offset": 0,
    "used_in": [
     "rematch.cpp"
@@ -360,7 +368,7 @@
   {
    "rva": "0x2EA351",
    "kind": "code",
-   "pattern": "41 83 E9 32 0F 84 ?? ?? ?? ?? 45 2B",
+   "pattern": "41 83 E9 33 0F 84 ?? ?? ?? ?? 44 2B CE 0F 84 ??",
    "offset": 0,
    "used_in": [
     "rematch.cpp"
@@ -369,7 +377,7 @@
   {
    "rva": "0x2EA447",
    "kind": "code",
-   "pattern": "8B 43 18 E9 ?? ?? ?? ?? 48 8B 86 A8",
+   "pattern": "8B 43 18 E9 ?? ?? ?? ?? 48 8B 87 A8 00 00 00 48",
    "offset": 0,
    "used_in": [
     "rematch.cpp"
@@ -378,7 +386,7 @@
   {
    "rva": "0x2EB152",
    "kind": "code",
-   "pattern": "41 81 E9 AC 00 00 00 0F 84 ?? ?? ??",
+   "pattern": "B8 B0 00 00 00 44 3B C8 0F 8F ?? ?? ?? ?? 0F 84",
    "offset": 0,
    "used_in": [
     "rematch.cpp"
@@ -387,7 +395,7 @@
   {
    "rva": "0x2EB1CB",
    "kind": "code",
-   "pattern": "48 8B 86 18 01 00 00 48 85 C0 0F 84 ?? ?? ?? ?? 48 8B 40 20 8B 40 18 E9 ?? ?? ?? ??",
+   "pattern": "48 8B 87 18 01 00 00 48 85 C0 0F 84 ?? ?? ?? ?? 48 8B 40 20 8B 40 18 E9",
    "offset": 0,
    "used_in": [
     "rematch.cpp"
@@ -423,7 +431,7 @@
   {
    "rva": "0x322DD9",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 84 C0 74 21 48 8B 47 08 F7 80 50 07 00 00 00",
+   "pattern": "E8 ?? ?? ?? ?? 84 C0 74 21 48 8B 47 08 F7 80 60",
    "offset": 0,
    "used_in": [
     "bosslog.cpp"
@@ -460,7 +468,7 @@
   {
    "rva": "0x3B1B6C",
    "kind": "code",
-   "pattern": "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 48 8B 88 48 07 00 00 48 85 C9 74 08 48 8B 01 33 D2",
+   "pattern": "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 48 8B 88 88 07 00 00 48 85 C9 74 08 48",
    "offset": 0,
    "used_in": [
     "rematch.cpp"
@@ -478,7 +486,7 @@
   {
    "rva": "0x3F9E58",
    "kind": "code",
-   "pattern": "48 89 5C 24 10 55 56 57 41 56 41 57 48 8B EC 48 83 EC 70 48",
+   "pattern": "48 89 5C 24 10 55 56 57 41 56 41 57 48 8B EC 48 83 EC 70 48 8B 05 ?? ??",
    "offset": 0,
    "used_in": [
     "bosslog.cpp"
@@ -496,7 +504,25 @@
   {
    "rva": "0x3FD37C",
    "kind": "code",
-   "pattern": "48 83 EC 38 48 8B 05 ?? ?? ?? ?? 4C 8B C9 4C 8B 90 30 05 00",
+   "pattern": "48 83 EC 38 48 8B 05 ?? ?? ?? ?? 4C 8B C9 4C 8B",
+   "offset": 0,
+   "used_in": [
+    "bosslog.cpp"
+   ]
+  },
+  {
+   "rva": "0x3FDE7C",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 84 C0 41 0F B6 CC 48 8B 86 28 03",
+   "offset": 0,
+   "used_in": [
+    "bosslog.cpp"
+   ]
+  },
+  {
+   "rva": "0x3FE010",
+   "kind": "code",
+   "pattern": "E8 ?? ?? ?? ?? 44 89 7E 18 E9 ?? ?? ?? ?? 44 38",
    "offset": 0,
    "used_in": [
     "bosslog.cpp"
@@ -514,7 +540,7 @@
   {
    "rva": "0x401985",
    "kind": "code",
-   "pattern": "48 8B 53 20 48 85 D2 74 2A F3 0F 10",
+   "pattern": "4C 8B 5B 20 4D 85 DB 74 36 48 8B CB E8 ?? ?? ??",
    "offset": 0,
    "used_in": [
     "bosslog.cpp"
@@ -532,7 +558,7 @@
   {
    "rva": "0x403E99",
    "kind": "code",
-   "pattern": "F3 0F 11 8E 44 B4 00 00 48 8D 8E 48 B4 00 00 F3 41 0F 10 0E",
+   "pattern": "F3 0F 11 8E 54 B4 00 00 48 8D 8E 58 B4 00 00 F3 41 0F 10 0E E8 ?? ?? ??",
    "offset": 0,
    "used_in": [
     "bosslog.cpp"
@@ -568,7 +594,7 @@
   {
    "rva": "0x485A70",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 48 8B 8E A0 03 00 00 48 83 C1 38 E8 ?? ?? ??",
+   "pattern": "E8 ?? ?? ?? ?? 48 8B 8E A0 03 00 00 48 83 C1 38 E8 ?? ?? ?? ?? 48 8B 8E",
    "offset": 0,
    "used_in": [
     "bosslog.cpp"
@@ -577,7 +603,7 @@
   {
    "rva": "0x486BE0",
    "kind": "code",
-   "pattern": "48 8B 81 B0 03 00 00 48 85 C0 74 14 48 8B 40 50 48 85 C0 74 0B 83 B8 74 15 00 00 01",
+   "pattern": "48 8B 81 B0 03 00 00 48 85 C0 74 14 48 8B 40 50 48 85 C0 74 0B 83 B8 A4",
    "offset": 0,
    "used_in": [
     "rematch.cpp"
@@ -586,7 +612,7 @@
   {
    "rva": "0x486BF0",
    "kind": "code",
-   "pattern": "48 85 C0 74 0B 83 B8 74 15 00 00 01 0F 94 C0 C3 32 C0 C3 CC",
+   "pattern": "48 85 C0 74 0B 83 B8 A4 15 00 00 01 0F 94 C0 C3 32 C0 C3 CC 48 8B 49 40",
    "offset": 0,
    "used_in": [
     "rematch.cpp"
@@ -595,7 +621,7 @@
   {
    "rva": "0x4892A8",
    "kind": "code",
-   "pattern": "40 53 48 83 EC 20 48 8B 81 A0 03 00 00 48 8B D9 48 85 C0 0F",
+   "pattern": "40 53 48 83 EC 20 48 8B 81 A0 03 00 00 48 8B D9 48 85 C0 74 5E 83 78 48",
    "offset": 0,
    "used_in": [
     "rematch.cpp"
@@ -613,8 +639,8 @@
   {
    "rva": "0x4CE90C",
    "kind": "code",
-   "pattern": "48 8B C4 55 53 56 57 41 54 41 55 41 56 41 57 48 8D A8 88 FC FF FF 48 81 EC 38 04 00 00 0F 29 70 A8 0F 29 78 98 44 0F 29 40 88 44 0F",
-   "offset": 0,
+   "pattern": "48 81 EC 38 04 00 00 0F 29 70 A8 0F 29 78 98 44 0F 29 40 88 44 0F 29 88 78 FF FF FF 44 0F 29 90 68 FF FF FF 44 0F 29 98 58 FF FF FF 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 C0 02 00 00",
+   "offset": -22,
    "used_in": [
     "bosslog.cpp"
    ]
@@ -640,7 +666,16 @@
   {
    "rva": "0x54D324",
    "kind": "code",
-   "pattern": "40 55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 F8 FE FF FF 48 81 EC 08 02 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 F0 00 00 00 4C 8B E9 4C 89 4C 24",
+   "pattern": "48 81 EC ?? 02 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 ?? ?? 00 00 4C 8B E9 ?? 89 4C 24 ?? 33 C9 ?? 89 ?? 24 ?? 49 8B F8",
+   "offset": -21,
+   "used_in": [
+    "rematch.cpp"
+   ]
+  },
+  {
+   "rva": "0x5507AB",
+   "kind": "code",
+   "pattern": "48 8B 0D ?? ?? ?? ?? 48 85 C9 74 07 C6 81 35 14 00 00 01",
    "offset": 0,
    "used_in": [
     "rematch.cpp"
@@ -694,7 +729,7 @@
   {
    "rva": "0x603782",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 44 39 A6 84 AB 00 00 75 07 44 88 AE 58 A9 00",
+   "pattern": "E8 ?? ?? ?? ?? 44 39 A6 94 AB 00 00 75 07 44 88",
    "offset": 0,
    "used_in": [
     "bosslog.cpp"
@@ -721,8 +756,8 @@
   {
    "rva": "0x66C4A8",
    "kind": "code",
-   "pattern": "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 40 48 8B 01 41 8B D8 0F 29 74 24 30 8B FA",
-   "offset": 0,
+   "pattern": "41 8B D8 0F 29 74 24 30 8B FA 0F 28 F3 48 8B F1 FF 90 00 01 00 00 48 8B 06 33 C9 48 89 8E 18 01 00 00",
+   "offset": -18,
    "used_in": [
     "bosslog.cpp"
    ]
@@ -741,6 +776,15 @@
    "kind": "code",
    "pattern": "48 83 EC 28 48 8B D1 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 0C 48 81 C1 D0 0B 00 00 E8 ??",
    "offset": 0,
+   "used_in": [
+    "bosslog.cpp"
+   ]
+  },
+  {
+   "rva": "0x681EB6",
+   "kind": "code",
+   "pattern": "48 85 C9 74 0C 48 81 C1 D0 0B 00 00 E8 ?? ?? ?? ?? 48 83 C4 28 C3",
+   "offset": 12,
    "used_in": [
     "bosslog.cpp"
    ]
@@ -845,9 +889,18 @@
    ]
   },
   {
+   "rva": "0x903088",
+   "kind": "code",
+   "pattern": "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 55 41 56 41 57 48 83 EC 50 4C 8B F1",
+   "offset": 0,
+   "used_in": [
+    "bosslog.cpp"
+   ]
+  },
+  {
    "rva": "0x916FAC",
    "kind": "code",
-   "pattern": "40 53 48 83 EC 20 48 8B D9 E8 ?? ?? ?? ?? 83 B8 84 AB 00 00 00 75 17 48 8B 0D ?? ??",
+   "pattern": "40 53 48 83 EC 20 48 8B D9 E8 ?? ?? ?? ?? 83 B8 94 AB 00 00 00 75 17 48",
    "offset": 0,
    "used_in": [
     "rematch.cpp"
@@ -865,7 +918,7 @@
   {
    "rva": "0xA550E8",
    "kind": "code",
-   "pattern": "48 89 5C 24 10 57 48 83 EC 20 80 B9 D4 09 00 00 00 40 8A FA",
+   "pattern": "48 89 5C 24 10 57 48 83 EC 20 80 B9 E5 09 00 00",
    "offset": 0,
    "used_in": [
     "bosslog.cpp",
@@ -873,9 +926,18 @@
    ]
   },
   {
+   "rva": "0xE462E1",
+   "kind": "code",
+   "pattern": "48 81 C1 D0 0B 00 00 49 8B D7 E8 ?? ?? ?? ?? EB ?? 41 83 BD 40 03 00 00 04",
+   "offset": 10,
+   "used_in": [
+    "bosslog.cpp"
+   ]
+  },
+  {
    "rva": "0xF203FF",
    "kind": "code",
-   "pattern": "48 8B 05 ?? ?? ?? ?? 48 8B 48 08 44 88 A9 F8 0C 00 00 49 8B",
+   "pattern": "48 8B 05 ?? ?? ?? ?? 48 8B 48 08 44 88 B9 38 0D",
    "offset": 0,
    "used_in": [
     "rematch.cpp"
@@ -884,7 +946,7 @@
   {
    "rva": "0xFC1A20",
    "kind": "code",
-   "pattern": "48 83 EC 28 45 0F B6 D0 4C 8B C9 48 83 FA 77 73 40 48 8B C2",
+   "pattern": "48 83 EC 28 45 8A D0 4C 8B C9 48 81 FA 81 00 00",
    "offset": 0,
    "used_in": [
     "bosslog.cpp"
@@ -902,7 +964,7 @@
   {
    "rva": "0x102B840",
    "kind": "code",
-   "pattern": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 56 48 83 EC 40 8B C2",
+   "pattern": "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 20 55 41 56 41 57 48 8B EC 48 83 EC 60 40 8A F2 B8 FF",
    "offset": 0,
    "used_in": [
     "rematch.cpp"
@@ -911,7 +973,7 @@
   {
    "rva": "0x102BB60",
    "kind": "code",
-   "pattern": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 40 8B C2 48 8D 4C 24 20 81",
+   "pattern": "4C 8B DC 49 89 5B 10 49 89 6B 18 49 89 73 20 57 48 83 EC 40 8B C2 40 8A",
    "offset": 0,
    "used_in": [
     "rematch.cpp"
@@ -920,7 +982,7 @@
   {
    "rva": "0x10C46A5",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 4C 8B 64 24 70 0F B7",
+   "pattern": "E8 ?? ?? ?? ?? 4C 8B 65 80 0F B7 47 64 48 8D 4D",
    "offset": 0,
    "used_in": [
     "bosslog.cpp"
@@ -929,7 +991,7 @@
   {
    "rva": "0x10C4712",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 4D 85 F6 74 2C 48 8B",
+   "pattern": "E8 ?? ?? ?? ?? 33 C0 4D 85 F6 74 2C 48 8B D3 49",
    "offset": 0,
    "used_in": [
     "bosslog.cpp"
@@ -974,8 +1036,8 @@
   {
    "rva": "0x1182199",
    "kind": "code",
-   "pattern": "23 7E 5D 03 41 03 D1 81 E2 FF 0F 00 00 48 03 D2 48 8B 40 10",
-   "offset": 0,
+   "pattern": "C1 E2 04 44 8B C9 41 83 E1 0F 44 89 44 24 24 44 0B CA 44 89 4C 24 20 41 83 E1 F0 48 8B 4C 24 20 41 C1 E1 0C 45 0B C8 43 8D 04 C9 41 C1 E9 10 8B D0 C1 EA 0B 33 D0 48 8B 05 ?? ?? ?? ?? 41 03 D1 81 E2 FF 0F 00",
+   "offset": 57,
    "used_in": [
     "bosslog.cpp"
    ]
@@ -992,7 +1054,7 @@
   {
    "rva": "0x19D37F0",
    "kind": "code",
-   "pattern": "38 50 08 74 09 48 83 C0 10 E9 ?? ??",
+   "pattern": "38 50 08 74 06 48 83 C0 10 EB EA B0 01 C3 32 C0",
    "offset": 0,
    "used_in": [
     "rematch.cpp"
@@ -1010,7 +1072,7 @@
   {
    "rva": "0x1A8B990",
    "kind": "code",
-   "pattern": "44 8B C2 BA 02 00 00 00 E9 ?? ?? ?? ?? CC CC CC 48 8B CA E9",
+   "pattern": "44 8B C2 BA 02 00 00 00 E9 ?? ?? ?? ?? CC CC CC 40 53 48 83 EC 30 44 8B",
    "offset": 0,
    "used_in": [
     "bosslog.cpp"
@@ -1200,7 +1262,7 @@
   {
    "rva": "0x23AB184",
    "kind": "code",
-   "pattern": "48 8B 0D ?? ?? ?? ?? B2 48 84 C0 74",
+   "pattern": "48 8B 0D ?? ?? ?? ?? 74 07 E8 ?? ?? ?? ?? EB 05 E8 ?? ?? ?? ?? 0F B7 9C",
    "offset": 0,
    "used_in": [
     "rematch.cpp"
@@ -1209,7 +1271,7 @@
   {
    "rva": "0x23AB18B",
    "kind": "code",
-   "pattern": "B2 48 84 C0 74 07 E8 ?? ?? ?? ?? EB",
+   "pattern": "B2 48 48 8B 0D ?? ?? ?? ?? 74 07 E8 ?? ?? ?? ??",
    "offset": 0,
    "used_in": [
     "rematch.cpp"
@@ -1236,8 +1298,8 @@
   {
    "rva": "0x2916C5C",
    "kind": "code",
-   "pattern": "48 8B C4 48 89 58 10 48 89 70 18 44 89 48 20 57 48 81 EC 90",
-   "offset": 0,
+   "pattern": "48 81 EC 90 00 00 00 48 83 39 00 48 8B F2 0F 29 70 E8 48 8B F9 0F 28 F2 0F 84 ?? ?? ?? ?? 48 8D 99 28 01 00 00 48 8B 03",
+   "offset": -16,
    "used_in": [
     "rematch.cpp"
    ]
@@ -1245,7 +1307,7 @@
   {
    "rva": "0x29667D8",
    "kind": "code",
-   "pattern": "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 08 48 8B 80 10 5D 3F 00 C3",
+   "pattern": "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 08 48 8B 80 38 96 3F 00 C3 C3 CC CC CC 40 53 48 83 EC 20 48 8B",
    "offset": 0,
    "used_in": [
     "bosslog.cpp"
@@ -1367,7 +1429,7 @@
   {
    "rva": "0x4751530",
    "kind": "global",
-   "pattern": "48 8B 2D ?? ?? ?? ?? 45 33 D2 45 8A",
+   "pattern": "48 8B 2D ?? ?? ?? ?? 45 33 DB 45 8A",
    "offset": 0,
    "anchor": "0xF4520",
    "disp_off": 3,
@@ -1395,7 +1457,7 @@
   {
    "rva": "0x4751860",
    "kind": "global",
-   "pattern": "48 8B 05 ?? ?? ?? ?? 48 8B 08 80 B9 10 73 00 00 00 75 1B 8A",
+   "pattern": "48 8B 05 ?? ?? ?? ?? 48 8B 08 80 B9 88 73 00 00 00 75 1B 8A",
    "offset": 0,
    "anchor": "0x85AAE",
    "disp_off": 3,

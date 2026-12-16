@@ -1,0 +1,101 @@
+"""TASK #194914: FightResolved() (training.c FIGHT_RVAS) must list every game address the Fight now / Summon exports reach.
+
+Nioh3Training_FightNow / _FightNowChr / _Summon run synchronously on Boss Rematch's menu thread without SEH, so on a game build where one
+rvas.json entry is not found they must refuse (FightResolved() == 0) instead of calling base + 0. This test rebuilds the static call graph
+of src/training.c + src/*.h (function bodies, comments and strings stripped), takes every Grva(0x...) reached from the three exports and
+compares it with FIGHT_RVAS. A new Grva() on those paths fails here until it is added to the list (or to EXCLUDED with the reason).
+Offline; never opens or touches the game.  py -I mod/Nioh3Training/tests/fight_resolved_test.py
+"""
+from pathlib import Path
+import re
+import sys
+
+src = Path(__file__).resolve().parents[1] / 'src'
+ROOTS = ['Nioh3Training_FightNow', 'Nioh3Training_FightNowChr', 'Nioh3Training_Summon']
+EXCLUDED = {
+    0x1CEE8C8: 'rvas.json "none" (v2.02 only): GaugeForceHide skips just that call when Grva is 0',
+    0x31E0B2: 'CellCapSet byte-checks it (memcmp) before any write',
+    0x31E0BB: 'CellCapSet byte-checks it (memcmp) before any write',
+}
+
+
+def strip(t):
+    t = re.sub(r'/\*.*?\*/', ' ', t, flags=re.S)
+    t = re.sub(r'//[^\n]*', ' ', t)
+    t = re.sub(r'"(\\.|[^"\\\n])*"', '""', t)
+    t = re.sub(r"'(\\.|[^'\\])'", "''", t)
+    return re.sub(r'^\s*#[^\n]*(\\\n[^\n]*)*', ' ', t, flags=re.M)
+
+
+def functions(text):
+    out, n, i, last = {}, len(text), 0, 0
+    while i < n:
+        c = text[i]
+        if c == '{':
+            h = re.sub(r'__attribute__\s*\(\(.*?\)\)\s*$', '', text[last:i].strip(), flags=re.S).rstrip()
+            name = None
+            if h.endswith(')'):
+                d, k = 0, len(h) - 1
+                while k >= 0:
+                    if h[k] == ')':
+                        d += 1
+                    elif h[k] == '(':
+                        d -= 1
+                        if d == 0:
+                            break
+                    k -= 1
+                m = re.search(r'([A-Za-z_]\w*)\s*$', h[:k])
+                if m and '=' not in h[:k]:
+                    name = m.group(1)
+            j, d = i + 1, 1
+            while j < n and d:
+                d += {'{': 1, '}': -1}.get(text[j], 0)
+                j += 1
+            if name:
+                out.setdefault(name, []).append(text[i:j])
+            i = last = j
+            continue
+        if c == ';':
+            last = i + 1
+        i += 1
+    return out
+
+
+raw = (src / 'training.c').read_text(encoding='utf-8')
+text = '\n'.join(strip(p.read_text(encoding='utf-8', errors='replace')) for p in [src / 'training.c'] + sorted(src.glob('*.h')))
+funcs = functions(text)
+calls = {k: set(re.findall(r'\b([A-Za-z_]\w*)\b', ''.join(v))) for k, v in funcs.items()}
+rvas = {k: {int(x, 16) for x in re.findall(r'Grva\(\s*(0x[0-9A-Fa-f]+)\s*\)', ''.join(v))} for k, v in funcs.items()}
+fails = 0
+for r in ROOTS:
+    if r not in funcs:
+        print('FAIL: export %s not found in the source' % r); fails += 1
+seen, stack = set(), list(ROOTS)
+while stack:
+    f = stack.pop()
+    if f in seen or f not in funcs:
+        continue
+    seen.add(f)
+    stack += [c for c in calls[f] if c in funcs and c not in seen]
+reached = set().union(*(rvas[f] for f in seen))
+m = re.search(r'#define FIGHT_RVAS\(X\)((?:[^\n]*\\\n)*[^\n]*)', raw)
+listed = {int(x, 16) for x in re.findall(r'X\((0x[0-9A-Fa-f]+)\)', m.group(1))} if m else set()
+if not m:
+    print('FAIL: FIGHT_RVAS not found in training.c'); fails += 1
+need = reached - set(EXCLUDED)
+for r in sorted(need - listed):
+    who = sorted(f for f in seen if r in rvas[f])
+    print('FAIL: Grva(0x%X) is reached from the Fight now / Summon exports (%s) but missing from FIGHT_RVAS' % (r, ', '.join(who))); fails += 1
+for r in sorted(listed - reached):
+    print('FAIL: FIGHT_RVAS lists 0x%X but no Fight now / Summon path uses it any more (drop it)' % r); fails += 1
+for r in sorted(listed & set(EXCLUDED)):
+    print('FAIL: 0x%X is both listed and excluded' % r); fails += 1
+# the gate must be the first thing each export does after its menu log line
+for r in ROOTS:
+    body = ''.join(funcs.get(r, ['']))
+    head = body[:body.find(';', body.find('FightResolved')) + 1] if 'FightResolved' in body else ''
+    if not head or head.count(';') > 2:
+        print('FAIL: %s does not start with the FightResolved() gate' % r); fails += 1
+print('%d functions reached, %d game addresses, %d listed, %d excluded' % (len(seen), len(reached), len(listed), len(EXCLUDED)))
+print('FAIL (%d)' % fails if fails else 'PASS')
+sys.exit(1 if fails else 0)

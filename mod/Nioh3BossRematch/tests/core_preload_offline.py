@@ -24,6 +24,7 @@ code = r'''
 #include <map>
 #include <algorithm>
 namespace gamerva { bool g_known = true; }
+inline bool IsDlc2() { return false; }
 double clockNow = 0; double Now() { return clockNow; }
 int logs = 0; void Log(const char* f, ...) { ++logs; va_list a; va_start(a, f); vprintf(f, a); va_end(a); printf("\n"); }
 template <class T> bool Rd(uint64_t a, T& v) { memcpy(&v, (void*)a, sizeof v); return true; }

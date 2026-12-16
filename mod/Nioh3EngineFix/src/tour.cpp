@@ -52,21 +52,26 @@ constexpr uint32_t kPlayerTabPtr = 0x4745348;       // player i = [P + (i + 0xCD
 constexpr uint32_t kNetMgrPtr = 0x45C84F8;          // +1DCh connected
 constexpr uint32_t kPlayModePtr = 0x4709B50;        // +34h mode (1 online, 2 Tokoyo co-op)
 
-// head bytes checked before anything is installed (rip-relative displacements included where they name the globals above)
+// head bytes checked before anything is installed (ripOff >= 0 masks a 4-byte RIP disp32 at [ripOff..ripOff+3] and verifies its target == ripGlobal)
 struct HeadCheck {
     uint32_t rva;
     uint8_t n;
     uint8_t b[16];
+    int8_t ripOff;       // -1 = exact match; >= 0 = mask 4B RIP disp32 at [ripOff..ripOff+3]
+    uint32_t ripGlobal;  // expected global RVA when ripOff >= 0
+    uint8_t nAlt;        // optional alternate prologue length (DLC2)
+    uint8_t bAlt[16];
 };
 const HeadCheck kHeads[] = {
-    {kFillWarpPoint, 16, {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x6C, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x20, 0x57}},
-    {kFtPost, 14, {0x48, 0x83, 0xEC, 0x28, 0x48, 0x8B, 0xD1, 0x48, 0x8B, 0x0D, 0xB6, 0xDE, 0x51, 0x02}},   // mov rcx,[4757470]
-    {kMissionReqById, 16, {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x08, 0x48, 0x89, 0x70, 0x10, 0x48, 0x89, 0x78, 0x18, 0x4C}},
-    {kMissionUnlocked, 16, {0x4C, 0x8B, 0x49, 0x08, 0x49, 0xB8, 0x25, 0x23, 0x22, 0x84, 0xE4, 0x9C, 0xF2, 0xCB, 0x33, 0xC9}},
-    {kMissionCleared, 16, {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x18, 0x89, 0x50, 0x10, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x48}},
-    {kTickCallee, 14, {0x48, 0x83, 0xEC, 0x28, 0x48, 0x8B, 0xD1, 0x48, 0x8B, 0x0D, 0x7E, 0x4A, 0x3A, 0x04}},  // mov rcx,[4757470]
-    {kSb1Callee, 16, {0x40, 0x55, 0x53, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x8D, 0xAC}},
-    {kSbBackupCallee, 16, {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x08, 0x48, 0x89, 0x68, 0x18, 0x48, 0x89, 0x70, 0x20, 0x48}},
+    {kFillWarpPoint, 16, {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x6C, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x20, 0x57}, -1, 0, 0, {}},
+    {kFtPost, 14, {0x48, 0x83, 0xEC, 0x28, 0x48, 0x8B, 0xD1, 0x48, 0x8B, 0x0D, 0xB6, 0xDE, 0x51, 0x02}, 10, kFtSeqPtr, 0, {}},
+    {kMissionReqById, 16, {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x08, 0x48, 0x89, 0x70, 0x10, 0x48, 0x89, 0x78, 0x18, 0x4C}, -1, 0, 0, {}},
+    {kMissionUnlocked, 16, {0x4C, 0x8B, 0x49, 0x08, 0x49, 0xB8, 0x25, 0x23, 0x22, 0x84, 0xE4, 0x9C, 0xF2, 0xCB, 0x33, 0xC9}, -1, 0, 0, {}},
+    {kMissionCleared, 16, {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x18, 0x89, 0x50, 0x10, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x48}, -1, 0, 0, {}},
+    {kTickCallee, 14, {0x48, 0x83, 0xEC, 0x28, 0x48, 0x8B, 0xD1, 0x48, 0x8B, 0x0D, 0x7E, 0x4A, 0x3A, 0x04}, 10, kFtSeqPtr, 0, {}},
+    {kSb1Callee, 16, {0x40, 0x55, 0x53, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x8D, 0xAC}, -1, 0, 0, {}},
+    {kSbBackupCallee, 16, {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x08, 0x48, 0x89, 0x68, 0x18, 0x48, 0x89, 0x70, 0x20, 0x48}, -1, 0,
+     16, {0x48, 0x89, 0x5C, 0x24, 0x10, 0x48, 0x89, 0x6C, 0x24, 0x18, 0x48, 0x89, 0x74, 0x24, 0x20, 0x57}},
 };
 
 using FillWarpPoint_t = uint64_t (*)(void* req, uint32_t id);
@@ -184,10 +189,12 @@ bool PatchSpin(uint8_t* p, const uint8_t* bytes, size_t len) {
 bool Patch(uint8_t* p, const uint8_t* bytes, size_t len) { return PatchAtomic(p, bytes, len) || PatchSpin(p, bytes, len); }
 
 bool CallSiteOk(uint32_t site, uint32_t callee) {
-    const uint8_t* s = (const uint8_t*)(g_base + Grva(site));
+    const uint32_t sr = Grva(site), cr = Grva(callee);
+    if (!sr || !cr) return false;
+    const uint8_t* s = (const uint8_t*)(g_base + sr);
     int32_t rel = 0;
     memcpy(&rel, s + 1, 4);
-    return s[0] == 0xE8 && (uintptr_t)(s + 5 + rel) == g_base + callee;
+    return s[0] == 0xE8 && (uintptr_t)(s + 5 + rel) == g_base + cr;
 }
 // Coexisting with another ASI (Nioh3BossRematch.asi loads BEFORE this one, alphabetically): it may already have
 // rewritten the E8 rel32 at the tick site to its own thunk (which chains to the stock callee), and put an
@@ -206,21 +213,36 @@ bool ExecutableAt(uintptr_t a) {
 // E8 rel32 whose target is the stock callee, or (chained) another module's thunk in executable memory outside the image.
 // *target = where the call goes now; *chained = it is not the stock callee.
 bool CallSiteTarget(uint32_t site, uint32_t callee, uint64_t* target, bool* chained) {
-    const uint8_t* s = (const uint8_t*)(g_base + Grva(site));
+    const uint32_t sr = Grva(site), cr = Grva(callee);
+    if (!sr || !cr) return false;
+    const uint8_t* s = (const uint8_t*)(g_base + sr);
     if (s[0] != 0xE8) return false;
     int32_t rel = 0;
     memcpy(&rel, s + 1, 4);
     const uintptr_t t = (uintptr_t)(s + 5 + rel);
-    *chained = t != g_base + callee;
+    *chained = t != g_base + cr;
     if (*chained && (InImage(t) || !ExecutableAt(t))) return false;
     *target = t;
     return true;
 }
 // function head: the stock bytes, or another module's E9 rel32 (+ NOPs) entry hook over the first 5..8 bytes with the stock tail intact
-bool HeadOk(uint32_t rva, const uint8_t* want, size_t n, bool* hooked) {
-    const uint8_t* p = (const uint8_t*)(g_base + rva);
+bool HeadMatchOne(const uint8_t* p, const uint8_t* want, size_t n, int8_t ripOff, uint32_t ripGlobal, bool* hooked) {
+    auto eq = [&](size_t from) -> bool {
+        if (ripOff < 0) return memcmp(p + from, want + from, n - from) == 0;
+        const size_t ro = (size_t)ripOff;
+        if (from < ro && memcmp(p + from, want + from, ro - from) != 0) return false;
+        if (ro + 4 < n && memcmp(p + ro + 4, want + ro + 4, n - (ro + 4)) != 0) return false;
+        if (ripGlobal) {
+            const uint32_t gr = Grva(ripGlobal);
+            if (!gr) return false;
+            int32_t disp = 0;
+            memcpy(&disp, p + ro, 4);
+            if ((uintptr_t)(p + ro + 4 + disp) != g_base + gr) return false;
+        }
+        return true;
+    };
     *hooked = false;
-    if (memcmp(p, want, n) == 0) return true;
+    if (eq(0)) return true;
     // another module's entry hook: E9 rel32 or FF 25 00000000 abs64 (14 bytes), padded with NOPs up to the next instruction
     // boundary (909218: 4 + 10 bytes before the first boundary after 5, so a hook there is E9 + 9 NOPs or the 14-byte form)
     if (n < 9) return false;
@@ -239,9 +261,17 @@ bool HeadOk(uint32_t rva, const uint8_t* want, size_t n, bool* hooked) {
     }
     if (InImage(t) || !ExecutableAt(t)) return false;
     while (i < n && p[i] == 0x90) ++i;
-    if (memcmp(p + i, want + i, n - i) != 0) return false;
+    if (!eq(i)) return false;
     *hooked = true;
     return true;
+}
+bool HeadOk(const HeadCheck& h, bool* hooked) {
+    const uint32_t rr = Grva(h.rva);
+    if (!rr) return false;
+    const uint8_t* p = (const uint8_t*)(g_base + rr);
+    if (HeadMatchOne(p, h.b, h.n, h.ripOff, h.ripGlobal, hooked)) return true;
+    if (h.nAlt > 0 && HeadMatchOne(p, h.bAlt, h.nAlt, -1, 0, hooked)) return true;
+    return false;
 }bool Retarget(uint32_t site, const uint8_t* thunk) {
     uint8_t* s = (uint8_t*)(g_base + Grva(site));
     const intptr_t d = (intptr_t)thunk - (intptr_t)(s + 5);
@@ -284,7 +314,7 @@ bool OnlineNow() {
 }
 uintptr_t Player() {
     uintptr_t t = Ptr(kPlayerTabPtr), p = 0;
-    return t && Rd(t + 0xCD * 0x18, p) ? p : 0;
+    return t && Rd(t + gamerva::g_playerSlot0Off, p) ? p : 0;
 }
 bool PlayerPos(Pos& out) {
     const uintptr_t p = Player();
@@ -293,7 +323,7 @@ bool PlayerPos(Pos& out) {
 int LoadByte() {
     uintptr_t g = Ptr(kGameMainPtr);
     uint8_t f = 0;
-    return g && Rd(g + 0x58A, f) ? f : -1;
+    return g && Rd(g + (gamerva::IsDlc2() ? 0x592u : 0x58Au), f) ? f : -1;
 }
 // The sequencer states are small enums (FT 0..8, B 0..2). On the Ally (Proton) after a title "Load Game" the global pointers
 // resolve to reused memory and read floats (FT 1148547920 = 0x4475E550, B 1148229280; bridge #745/#748), so the tour never
@@ -332,7 +362,7 @@ bool QueueEmpty() {
 bool NoWarpMode() {
     uintptr_t cm = PtrPtr(kCharMgrPtrPtr);
     uint8_t f = 1;
-    return !cm || !Rd(cm + 0x27A0, f) || f != 0;
+    return !cm || !Rd(cm + (gamerva::IsDlc2() ? 0x27B8u : 0x27A0u), f) || f != 0;
 }
 uintptr_t MissionData() {
     uintptr_t m = Ptr(kMissionMgrPtr), d = 0;
@@ -818,7 +848,7 @@ void StartStageLoad() {
         uintptr_t d = 0;
         if (db && Rd(db + 8, d) && d) {
             __try {
-                *(volatile uint8_t*)(d + 0xCF8) = 1;
+                *(volatile uint8_t*)(d + (gamerva::IsDlc2() ? 0xD38u : 0xCF8u)) = 1;
             } __except (EXCEPTION_EXECUTE_HANDLER) {
             }
         }
@@ -1234,7 +1264,7 @@ void Start(const StartInfo& info) {
     for (const HeadCheck& h : kHeads)
     {
         bool hooked = false;
-        if (!HeadOk(h.rva, h.b, h.n, &hooked)) {
+        if (!HeadOk(h, &hooked)) {
             TLOG("Tour: not installed (code at %X differs - another build or patch); saves are NOT blocked, the tour does not run",
                  h.rva);
             PSkip_Off("EngineFix", "Tour", "Tour");  // #163749

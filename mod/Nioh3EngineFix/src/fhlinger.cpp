@@ -22,10 +22,10 @@ constexpr uint32_t kRelease = 0x493050;    // vt+28h
 constexpr uint32_t kClose = 0x751784;      // close-on-last (handle, in-flight wait, open--)
 constexpr uint32_t kSite = 0x4930B5;       // in Release: mov rcx,rdi ; [E8 -> kClose] ; jmp 493083
 constexpr uint32_t kBlock = 0x4930B0;      // 16-byte aligned block holding the site (one cmpxchg16b)
-const uint8_t kBlockBytes[16] = {0xEB, 0xC5, 0x48, 0x8B, 0xCF, 0xE8, 0xCA, 0xE6, 0x2B, 0x00, 0xEB, 0xC7, 0x33, 0xC9, 0xFF, 0x15};
+const uint8_t kBlockBytes[16] = {0x48, 0x8B, 0xCF, 0xE8, 0x88, 0x53, 0x7D, 0x00, 0xEB, 0xDA, 0xCC, 0xCC, 0x48, 0x89, 0x5C, 0x24};
 const uint8_t kCloseBytes[16] = {0x48, 0x89, 0x5C, 0x24, 0x18, 0x48, 0x89, 0x74, 0x24, 0x20, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x48};
-const uint8_t kAcqBytes[16] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x6C, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18, 0x57};
-const uint8_t kRelBytes[16] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x6C, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18, 0x57};
+const uint8_t kAcqBytes[16] = {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x08, 0x48, 0x89, 0x68, 0x10, 0x48, 0x89, 0x70, 0x18, 0x48};
+const uint8_t kRelBytes[16] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x48};
 constexpr uint32_t kOffOwner = 0x08, kOffHandle = 0x10, kOffUsers = 0x2C, kOffSpin = 0x34;
 constexpr uint32_t kOffCap = 0x84, kOffOpen = 0x88;
 
@@ -210,13 +210,16 @@ void Start(const StartInfo& info) {
     if (g_free < 4) g_free = 4;
 
     const uintptr_t b = info.base;
-    uint8_t* blk = (uint8_t*)(b + Grva(kBlock));
+    const uint32_t rBlk = Grva(kBlock), rSite = Grva(kSite);
+    const size_t siteOff = (rSite >= rBlk) ? (size_t)(rSite - rBlk) : 99;
+    uint8_t* blk = (uint8_t*)(b + rBlk);
     uintptr_t* slotAcq = (uintptr_t*)(b + Grva(kVtable) + 0x10);
     const uintptr_t* slotRel = (const uintptr_t*)(b + Grva(kVtable) + 0x28);
-    if (memcmp(blk, kBlockBytes, 16) != 0 || memcmp((void*)(b + Grva(kClose)), kCloseBytes, 16) != 0 ||
+    if (!rBlk || !rSite || siteOff > 11 || memcmp(blk, kBlockBytes, 16) != 0 ||
+        memcmp((void*)(b + Grva(kClose)), kCloseBytes, 16) != 0 ||
         memcmp((void*)(b + Grva(kAcquire)), kAcqBytes, 16) != 0 || memcmp((void*)(b + Grva(kRelease)), kRelBytes, 16) != 0 ||
         *slotAcq != b + Grva(kAcquire) || *slotRel != b + Grva(kRelease) || ((uintptr_t)blk & 15) != 0 ||
-        (uintptr_t)(blk + (kSite - kBlock)) != b + Grva(kSite)) {
+        blk[siteOff] != 0xE8) {
         g_log("FileLinger: not installed (game bytes differ)");
         PSkip_Off("EngineFix", "FileLinger", "FileLinger");  // #163749
         return;
@@ -257,7 +260,7 @@ void Start(const StartInfo& info) {
     memcpy(cmp, kBlockBytes, 16);
     memcpy(nw, kBlockBytes, 16);
     const int32_t r32 = (int32_t)rel;
-    memcpy((uint8_t*)nw + (kSite - kBlock) + 1, &r32, 4);
+    memcpy((uint8_t*)nw + siteOff + 1, &r32, 4);
     bool ok = false;
     if (VirtualProtect(blk, 16, PAGE_EXECUTE_READWRITE, &old)) {
         ok = InterlockedCompareExchange128((volatile LONG64*)blk, nw[1], nw[0], cmp) != 0;

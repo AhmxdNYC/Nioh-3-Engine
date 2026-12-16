@@ -2,6 +2,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include "gamerva.h"
+#include <intrin.h>
 
 #include <cstdint>
 #include <cstring>
@@ -167,8 +168,9 @@ uint64_t SafeRd64(uint64_t p) {
 // [[player+0x3B0]+0x50]+0x28/+0x18 used since v1.8.66 gives 0 and a static exe address for the player, so every player
 // input was taken for AI and the held fix never ran for the player (0 "held fix" lines in 1.8.71 logs vs 30 in 1.8.63).
 void RefreshPlayerInput() {
-    const uint64_t pt = SafeRd64(g_base + Grva(kPlayerTabRva));
-    const uint64_t a = pt ? SafeRd64(pt + 0xCD * 0x18) : 0;
+    const uint32_t rPt = Grva(kPlayerTabRva);
+    const uint64_t pt = rPt ? SafeRd64(g_base + rPt) : 0;
+    const uint64_t a = pt ? SafeRd64(pt + gamerva::g_playerSlot0Off) : 0;
     const uint64_t ai = a ? SafeRd64(a + 0x3B0) : 0;
     const uint64_t ctrl = ai ? SafeRd64(ai + 8) : 0;
     const uint64_t o3 = ctrl ? SafeRd64(ctrl + 0x18) : 0, o2 = ctrl ? SafeRd64(ctrl + 0x10) : 0;
@@ -380,7 +382,8 @@ bool PatchHeldVt(uint64_t inp) {
     void** vt = nullptr;
     const uintptr_t cur = ReadVtSlot(inp, &vt);
     if (cur == (uintptr_t)&HeldHook) return true;
-    if (cur != g_base + Grva(kHeldRva)) return false;  // another class or unreadable
+    const uint32_t rHeld = Grva(kHeldRva);
+    if (!rHeld || cur != g_base + rHeld) return false;  // another class or unreadable
     AcquireSRWLockExclusive(&g_heldLock);
     if ((uintptr_t)vt[0x140 / 8] == cur && g_nHeldVt < 8) {
         g_heldOrig = reinterpret_cast<HeldFn>(cur);
@@ -492,6 +495,50 @@ void PutAbsJmp(uint8_t* p, uintptr_t to) {
     memcpy(p + 6, &to, 8);
 }
 
+// One interlocked 8- or 16-byte compare-exchange (DLC2 KeyScan 0x32C034 is 4-byte aligned, so its 5-byte jmp straddles 8B
+// and fits cleanly inside one 16-byte aligned window 0x32C030..0x32C03F).
+bool PatchAtomic(uint8_t* p, const uint8_t* bytes, size_t len) {
+    const uintptr_t a = (uintptr_t)p, w8 = a & ~uintptr_t(7), w16 = a & ~uintptr_t(15);
+    const bool fit8 = a + len <= w8 + 8, fit16 = a + len <= w16 + 16;
+    if (!fit8 && !fit16) return false;
+    void* win = fit8 ? (void*)w8 : (void*)w16;
+    const size_t wlen = fit8 ? 8 : 16;
+    DWORD old = 0;
+    if (!VirtualProtect(win, wlen, PAGE_EXECUTE_READWRITE, &old)) return false;
+    bool ok = false;
+    if (fit8) {
+        volatile LONG64* q = (volatile LONG64*)w8;
+        const LONG64 cur = *q;
+        LONG64 nw = cur;
+        memcpy((uint8_t*)&nw + (a - w8), bytes, len);
+        ok = InterlockedCompareExchange64(q, nw, cur) == cur;
+    } else {
+        volatile LONG64* q = (volatile LONG64*)w16;
+        alignas(16) LONG64 cur[2] = {q[0], q[1]};
+        LONG64 nw[2] = {cur[0], cur[1]};
+        memcpy((uint8_t*)nw + (a - w16), bytes, len);
+        ok = _InterlockedCompareExchange128(q, nw[1], nw[0], cur) != 0;
+    }
+    VirtualProtect(win, wlen, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), win, wlen);
+    return ok;
+}
+bool PatchSpin(uint8_t* p, const uint8_t* bytes, size_t len) {
+    static const uint8_t spin[2] = {0xEB, 0xFE};
+    uint8_t orig[2] = {p[0], p[1]};
+    if (len < 3 || !PatchAtomic(p, spin, 2)) return false;
+    DWORD old = 0;
+    if (!VirtualProtect(p + 2, len - 2, PAGE_EXECUTE_READWRITE, &old)) {
+        PatchAtomic(p, orig, 2);
+        return false;
+    }
+    memcpy(p + 2, bytes + 2, len - 2);
+    VirtualProtect(p + 2, len - 2, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), p, len);
+    return PatchAtomic(p, bytes, 2);
+}
+bool Patch(uint8_t* p, const uint8_t* bytes, size_t len) { return PatchAtomic(p, bytes, len) || PatchSpin(p, bytes, len); }
+
 }  // namespace
 
 long Fills() { return g_fills; }
@@ -509,7 +556,7 @@ void Start(const StartInfo& info) {
         return;
     }
     const uintptr_t fn = info.base + Grva(kScanRva);
-    if (fn == info.base || memcmp((const void*)fn, kHead, sizeof kHead) != 0 || (fn & 7) != 0) {
+    if (fn == info.base || memcmp((const void*)fn, kHead, sizeof kHead) != 0) {
         g_log("HOLDKEYGAP: not installed (key scan bytes differ - another patch or build)");
         PSkip_Off("EngineFix", "HOLDKEYGAP", "HoldKeyGap");  // #163749
         return;
@@ -527,28 +574,20 @@ void Start(const StartInfo& info) {
     FlushInstructionCache(GetCurrentProcess(), page, 0x100);
     g_orig = reinterpret_cast<ScanFn>(tramp);
 
-    DWORD old;
-    if (!VirtualProtect((void*)fn, 8, PAGE_EXECUTE_READWRITE, &old)) {
-        g_log("HOLDKEYGAP: not installed (VirtualProtect failed)");
-        return;
-    }
-    uint8_t nb[8];
-    memcpy(nb, (const void*)fn, 8);
-    nb[0] = 0xE9;
+    uint8_t nb[5] = {0xE9, 0, 0, 0, 0};
     const int32_t rel = (int32_t)((intptr_t)stub - (intptr_t)(fn + 5));
     memcpy(nb + 1, &rel, 4);
-    int64_t v;
-    memcpy(&v, nb, 8);
     g_mode = want;  // set before the jmp is live: the first hooked calls must already run the chosen mode (#121117)
     g_base = info.base;
     MemoryBarrier();
-    InterlockedExchange64((volatile LONG64*)fn, v);  // one aligned 8-byte store: no thread sees half a jmp
-    VirtualProtect((void*)fn, 8, old, &old);
-    FlushInstructionCache(GetCurrentProcess(), (void*)fn, 8);
+    if (!Patch((uint8_t*)fn, nb, 5)) {
+        g_log("HOLDKEYGAP: not installed (site write failed)");
+        return;
+    }
     g_on = true;
     g_log("HOLDKEYGAP: installed at +%X (%s) - [General] HoldKeyGap = %d (a move key between two uneven frames is tested "
           "instead of skipped; max gap %.1f frames)",
-          (unsigned)(fn - info.base), info.knownBuild ? "v2.02" : "found by pattern", want, kMaxGap);
+          (unsigned)(fn - info.base), info.knownBuild ? "known build" : "found by pattern", want, kMaxGap);
 }
 
 }  // namespace holdkeygap

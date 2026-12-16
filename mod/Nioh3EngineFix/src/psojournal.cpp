@@ -64,7 +64,7 @@ constexpr size_t kMaxQueueBytes = 32u << 20;
 constexpr uint32_t kMaxRecords = 16384;
 constexpr size_t kMaxRsPtrs = 65536;
 constexpr size_t kMaxRecKeys = 200000;
-constexpr uint32_t kGameMainPtr = 0x4759910, kGm58A = 0x58A;  // v2.02: GameMain*, level-load window byte
+constexpr uint32_t kGameMainPtr = 0x4759910, kGm58A = 0x592;  // DLC2: GameMain*, level-load window byte (+8)
 
 const GUID kIID_Device = {0x189819f1, 0x1db6, 0x4b57, {0xbe, 0x54, 0x18, 0x21, 0x33, 0x9b, 0x85, 0xf7}};
 const GUID kIID_Device2 = {0x30baa41e, 0xb15b, 0x475c, {0xa0, 0xbb, 0x1a, 0xf5, 0xc5, 0xb6, 0x43, 0x28}};

@@ -84,8 +84,8 @@ LogFn g_log = nullptr;
 
 // ---- engine (v2.02 only): stop flags G+0x588..0x58D (FrameDtSetup zeroes game time when 0x58B or 0x58C is set) ----
 constexpr uint32_t kRvaFrameMgrPtr = 0x4759910;  // G
-constexpr uint32_t kOffStopFlags = 0x588;        // 6 latched bytes, from request counters G+0x590+4*i
-constexpr uint32_t kOffFrameCounter = 0x610;
+constexpr uint32_t kOffStopFlags = 0x590;        // 6 latched bytes (DLC2 +8: 590..595)
+constexpr uint32_t kOffFrameCounter = 0x618;
 // "a game menu is open" (1.7.13): the two getters ApplyGraphicsSettings (0x39A39C) ORs into the FG pause flag S+0x2055.
 // 0x5A37D4: [g_45C84A8+0x170] screen object, vfunc 0x100 && vfunc 0x48; 0xD63C0: tail-jumps to vfunc 8 of [0x4758BA0].
 constexpr uint32_t kRvaMenuA = 0x5A37D4, kRvaMenuB = 0xD63C0;
@@ -94,12 +94,12 @@ constexpr uint32_t kRvaMenuA = 0x5A37D4, kRvaMenuB = 0xD63C0;
 // (menus that take the pad from the player: shrine, blacksmith, ... set one even where game time keeps running).
 constexpr uint32_t kRvaCtlMgrPtr = 0x45BBD58, kRvaCtlOffWrap = 0x23AB184;
 constexpr uint32_t kOffCtlAggregate = 0x34, kOffCtlReason = 0x30, kOffCtlPrimary = 0x18, kOffCtlCount = 0x20;
-const uint8_t kCtlOffWrap[] = {0x48, 0x8B, 0x0D, 0xCD, 0x0B, 0x21, 0x02, 0xB2, 0x48, 0x84, 0xC0};  // known build only (rel32 = 45BBD58)
-const uint8_t kMenuABytes[] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0x05, 0xC7, 0x4C, 0x02, 0x04, 0x48, 0x8B, 0x98, 0x70, 0x01,
+const uint8_t kCtlOffWrap[] = {0x48, 0x8B, 0x0D, 0x0D, 0x1C, 0x2C, 0x02, 0xB2, 0x0C, 0x84, 0xC0};  // DLC2 known build (rel32 = 48ED858)
+const uint8_t kMenuABytes[] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0x05, 0x5F, 0x32, 0x1E, 0x04, 0x48, 0x8B, 0x98, 0x90, 0x01,
                                0x00, 0x00, 0x48, 0x85, 0xDB, 0x74, 0x1D, 0x48, 0x8B, 0x03, 0x48, 0x8B, 0xCB, 0xFF, 0x90, 0x00, 0x01, 0x00,
                                0x00, 0x84, 0xC0, 0x74, 0x0D, 0x48, 0x8B, 0x03, 0x48, 0x8B, 0xCB, 0xFF, 0x50, 0x48, 0x84, 0xC0, 0x75, 0x08,
                                0x32, 0xC0, 0x48, 0x83, 0xC4, 0x20, 0x5B, 0xC3, 0xB0, 0x01, 0xEB, 0xF6};
-const uint8_t kMenuBBytes[] = {0x48, 0x8B, 0x0D, 0xD9, 0x27, 0x68, 0x04, 0x48, 0x85, 0xC9, 0x74, 0x07,
+const uint8_t kMenuBBytes[] = {0x48, 0x8B, 0x0D, 0xA9, 0x33, 0xE5, 0x04, 0x48, 0x85, 0xC9, 0x74, 0x07,
                                0x48, 0x8B, 0x01, 0x48, 0xFF, 0x60, 0x08, 0x32, 0xC0, 0xC3};
 constexpr uint32_t kRvaXInputIat = 0x38E2C50;    // XINPUT1_4 ordinal 2 (XInputGetState) on v2.02
 
@@ -932,7 +932,7 @@ bool Rd(const void* p, T& out) {
 // G+0x588+i, and FrameDtSetup zeroes the game time scale for 58B (i=3, counter G+0x59C, the same dword 0x10FD6E0 inc/decs) and 58C.
 // The mod adds one request to the 58B counter while g_open && FreezeGame and takes exactly that one back, so the count it held is
 // returned even when the menu is closed from another thread, a hook faults, the overlay dies, or the DLL is unloaded.
-constexpr uint32_t kOffFreezeCounter = 0x590 + 4 * 3;  // request counter of stop flag 58B
+inline uint32_t OffFreezeCounter() { return gamerva::IsDlc2() ? (0x598u + 4u * 3u) : (0x590u + 4u * 3u); }  // 0x59C v2.02, 0x5A4 DLC2
 volatile LONG g_freezeBusy = 0;
 uintptr_t g_freezeCounter = 0;  // address of the counter we incremented; 0 = nothing held (guarded by g_freezeBusy)
 
@@ -954,7 +954,7 @@ void SyncFreezeLocked() {
         if (want) {
             uint64_t gp = 0;
             if (!Rd(g_host.base + Grva(kRvaFrameMgrPtr), gp) || gp < 0x10000) return;
-            volatile LONG* c = reinterpret_cast<volatile LONG*>((uintptr_t)gp + kOffFreezeCounter);
+            volatile LONG* c = reinterpret_cast<volatile LONG*>((uintptr_t)gp + OffFreezeCounter());
             if (*c < 0 || *c > 1000) return;  // not a sane counter: leave the game alone
             InterlockedIncrement(c);
             g_freezeCounter = (uintptr_t)c;
@@ -984,13 +984,16 @@ void SyncFreeze() {
     InterlockedExchange(&g_freezeBusy, 0);
 }
 
-bool BytesAt(uint32_t rva, const uint8_t* b, size_t n) {
+bool BytesAtOff(uint32_t rva, ptrdiff_t off, const uint8_t* b, size_t n) {
+    const uint32_t r = Grva(rva);
+    if (!r) return false;
     __try {
-        return memcmp(g_host.base + Grva(rva), b, n) == 0;
+        return memcmp(g_host.base + r + off, b, n) == 0;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
     }
 }
+bool BytesAt(uint32_t rva, const uint8_t* b, size_t n) { return BytesAtOff(rva, 0, b, n); }
 
 // ---- items ----------------------------------------------------------------------------------------------------------
 enum Id { kVrr, kHitStop, kW3, kW3Mode, kR1, kL1, kF1, kWk, kLat,
@@ -3675,6 +3678,7 @@ const uint8_t kSetInputBlockHead[] = {0x8B, 0xC1, 0x44, 0x8B, 0xC2, 0x48, 0x8B, 
 const uint8_t kSetInputBlockTail[] = {0x8B, 0xD0, 0x48, 0x81, 0xC1, 0xE0, 0x04, 0x00, 0x00, 0xE9};
 const uint8_t kInputBlockAddBytes[] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x4C, 0x8D, 0x91, 0xF0, 0x00, 0x00, 0x00, 0x8B, 0xDA, 0x4C, 0x8B, 0xC9};
 const uint8_t kKeyGateBytes[] = {0x48, 0x8B, 0x81, 0xF8, 0x00, 0x00, 0x00, 0x48, 0x8B, 0xF9, 0x48, 0x39, 0x81, 0xF0, 0x00, 0x00, 0x00};
+const uint8_t kKeyGateBytesDlc2[] = {0x48, 0x8B, 0x81, 0xF8, 0x00, 0x00, 0x00, 0x4C, 0x8B, 0xC1, 0x48, 0x39, 0x81, 0xF0, 0x00, 0x00, 0x00};
 bool g_blkProbeOk = false;
 menurepeat::MenuBlockSeen g_blkSeen;  // #168467: the open menu has put an entry in the list (an empty list means closing only then)
 bool g_blkStickType = false;  // #196 an entry of type 6 (map) is in the list: the left stick goes to the game
@@ -3685,12 +3689,16 @@ uint64_t g_blkLastSig = ~0ull;
 int g_blkLogs = 0;
 
 bool InitInputBlockProbe() {
+    const bool keyGateOk = BytesAt(kRvaKeyGate, kKeyGateBytes, sizeof(kKeyGateBytes)) ||
+                           BytesAt(kRvaKeyGate, kKeyGateBytesDlc2, sizeof(kKeyGateBytesDlc2));
     if (!BytesAt(kRvaSetInputBlock, kSetInputBlockHead, sizeof(kSetInputBlockHead)) ||
-        !BytesAt(kRvaSetInputBlock + 12, kSetInputBlockTail, sizeof(kSetInputBlockTail)) ||
-        !BytesAt(kRvaInputBlockAdd, kInputBlockAddBytes, sizeof(kInputBlockAddBytes)) || !BytesAt(kRvaKeyGate, kKeyGateBytes, sizeof(kKeyGateBytes)))
+        !BytesAtOff(kRvaSetInputBlock, 12, kSetInputBlockTail, sizeof(kSetInputBlockTail)) ||
+        !BytesAt(kRvaInputBlockAdd, kInputBlockAddBytes, sizeof(kInputBlockAddBytes)) || !keyGateOk)
         return false;
+    const uint32_t r = Grva(kRvaSetInputBlock);
+    if (!r) return false;
     __try {
-        uint8_t* at = g_host.base + Grva(kRvaSetInputBlock);
+        uint8_t* at = g_host.base + r;
         const int32_t rel = *reinterpret_cast<int32_t*>(at + 8);
         g_inputMgrGlobal = reinterpret_cast<uint8_t**>(at + 12 + rel);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -5669,6 +5677,7 @@ void Configure(const Host& h) {
             const unsigned long v = wcstoul(p, &e, 16);
             if (e == p) { ++p; continue; }
             if (v >= 0x588 && v <= 0x58D) m |= (uint8_t)(1u << (v - 0x588));
+            else if (v >= 0x590 && v <= 0x595) m |= (uint8_t)(1u << (v - 0x590));
             p = e;
         }
         g_cfg.pauseMask = m ? m : 0x18;

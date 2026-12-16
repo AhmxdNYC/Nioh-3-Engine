@@ -51,8 +51,8 @@ int GetAdd() {
     // stands in for the frame parity +1Ch (which only flips in 120 mode)
     const bool mode120 = mode[0x1D] != 0;
     const bool is120 = mode120 || fullrate120::AiCadenceOn();
-    const int fps = *(const volatile int32_t*)(g + 0x614);
-    const uint32_t tick = *(const volatile uint32_t*)(g + 0x610);
+    const int fps = *(const volatile int32_t*)(g + 0x61C);
+    const uint32_t tick = *(const volatile uint32_t*)(g + 0x618);
     AcquireSRWLockExclusive(&g_lock);
     const int n = Add(g_acc, fps, is30, is120, mode120 ? mode[0x1C] : (uint8_t)(tick & 1), tick);
     ReleaseSRWLockExclusive(&g_lock);
@@ -130,7 +130,7 @@ bool Retarget(uintptr_t site, uintptr_t to) {
 
 uint32_t Tick() {
     const uint8_t* g = *(uint8_t* const volatile*)(g_base + Grva(kFpsGlobal));
-    return g ? *(const volatile uint32_t*)(g + 0x610) : 0;
+    return g ? *(const volatile uint32_t*)(g + 0x618) : 0;
 }
 
 // once a minute while the native runs: calls, game ticks and counts added, per second (the 60 vs 120 cap A/B)
@@ -179,7 +179,8 @@ void Start(const StartInfo& info) {
     g_base = b;
     const uintptr_t is30 = b + Grva(kIs30), at = b + Grva(kValueAt), callAt = b + Grva(kCallAt);
     bool ok = memcmp((const void*)(b + Grva(kNative)), kNativeHead, sizeof kNativeHead) == 0 &&
-              memcmp((const void*)is30, kIs30Bytes, sizeof kIs30Bytes) == 0 &&
+              memcmp((const void*)is30, kIs30Bytes, 3) == 0 &&
+              memcmp((const void*)(is30 + 7), kIs30Bytes + 7, sizeof kIs30Bytes - 7) == 0 &&
               is30 + 7 + *(const int32_t*)(is30 + 3) == b + Grva(kModeGlobal) && callAt == at + 5;
     // the value code; its call is checked as a target (a moved call would mean another patch)
     ok = ok && memcmp((const void*)at, kValueBytes, 5) == 0 && CallTarget(callAt) == is30 &&

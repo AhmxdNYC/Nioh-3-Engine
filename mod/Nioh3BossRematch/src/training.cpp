@@ -109,7 +109,7 @@ void Pump() {
     next.publicationLosses = g_snapshotLosses.load(std::memory_order_relaxed);
     const bool skipped = next.publicationLosses != g_snapshot.publicationLosses;
     // Independent guarded reads: unknown never silently becomes offline/not loading.
-    next.loadingValid = ReadScalar(g_gameMainSite, 0x58A, next.loading);
+    next.loadingValid = ReadScalar(g_gameMainSite, GameStateOff() + 2, next.loading);
     next.playModeValid = ReadScalar(g_playModeSite, 0x34, next.playMode);
     next.connectionValid = ReadScalar(g_netSite, 0x1DC, next.connection);
     next.loadingGap = Gap(next.loadingValid, skipped, g_loadingGap);

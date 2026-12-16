@@ -334,6 +334,9 @@ static void BtSlotText(char* out, size_t cap, uint64_t ai, int off) {
     else snprintf(out, cap, "+0x%X %p ?", off, (void*)v);
 }
 static uint64_t g_bt_boss_seen[64]; static int g_bt_nboss_seen;
+#ifndef TR_HAVE_IS_DLC2
+static inline int TrIsDlc2(void) { return 0; }
+#endif
 static __attribute__((noinline)) void BtLogBoss(uint64_t ai, uint32_t chr, const char* name) {
     if (!g_bt_log || g_bt_state != 1 || !ai) return;
     for (int i = 0; i < g_bt_nboss_seen; ++i) if (g_bt_boss_seen[i] == ai) return;
@@ -347,11 +350,12 @@ static __attribute__((noinline)) void BtLogBoss(uint64_t ai, uint32_t chr, const
         // Plan table (#156958): the character's plan entries [algo+0x1FE0], count u8 +0x1FF8, 0x44 bytes each (loader 0x49D660 copies them
         // from the +0x1A0 resource). CRC32 of count x 0x44 bytes = zlib.crc32 of the plan file's entry 2 after its 8-byte header, so
         // tools/bossai/brain_census.py binds the boss to its archive_02 plan file (move weights + cooldowns) from this line alone.
-        const int pn = *(volatile uint8_t*)(ai + 0x1FF8); const uint8_t* pe = *(const uint8_t* volatile*)(ai + 0x1FE0);
+        const int dlc2 = TrIsDlc2();
+        const int pn = *(volatile uint8_t*)(ai + (dlc2 ? 0x2080u : 0x1FF8u)); const uint8_t* pe = *(const uint8_t* volatile*)(ai + (dlc2 ? 0x2068u : 0x1FE0u));
         char pl[48] = "plans none";
         if (pn > 0 && pe && !((uintptr_t)pe & 3)) snprintf(pl, sizeof pl, "plans %d crc %08X", pn, BtCrc32(0, pe, (size_t)pn * 0x44));
         Log("BTREE boss %s (chr %u) ai=%p: tree A def %s ctx %s | B def %s ctx %s | C def %s ctx %s | +0x1424 = %d (0 = B ticks, 1 = C) | %s",
-            name && name[0] ? name : "?", chr, (void*)ai, a, x, b, y, c, z, *(volatile int*)(ai + 0x1424), pl);
+            name && name[0] ? name : "?", chr, (void*)ai, a, x, b, y, c, z, *(volatile int*)(ai + (dlc2 ? 0x1434u : 0x1424u)), pl);
     } __except (EXCEPTION_EXECUTE_HANDLER) { Log("BTREE boss %s (chr %u) ai=%p: read faulted", name ? name : "?", chr, (void*)ai); }
     if (g_bt_nboss_seen < 64) g_bt_boss_seen[g_bt_nboss_seen++] = ai;
 }

@@ -10,6 +10,7 @@
 #include <intrin.h>
 
 #include "uimirror.h"
+#include "gamerva.h"
 #include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 namespace uimirror {
@@ -48,7 +49,9 @@ std::atomic<uint64_t> g_builds{0}, g_mirrored{0}, g_copied{0}, g_copyQpc{0}, g_s
 LARGE_INTEGER g_freq{};
 
 bool OpacityPassOn() {
-    const uint8_t* const* pp = (const uint8_t* const*)(g_base + kOpacityFlagPtr);
+    const uint32_t r = Grva(kOpacityFlagPtr);
+    if (!r) return false;
+    const uint8_t* const* pp = (const uint8_t* const*)(g_base + r);
     const uint8_t* p = *pp;
     return p && p[kOpacityFlagOff] != 0;
 }
@@ -174,8 +177,10 @@ bool PatchAtomic(uint8_t* p, const uint8_t* bytes, size_t len) {
 }
 
 bool CallsTo(uint32_t site, uint32_t callee) {
-    const uint8_t* p = (const uint8_t*)(g_base + site);
-    return p[0] == 0xE8 && (uintptr_t)p + 5 + *(const int32_t*)(p + 1) == g_base + callee;
+    const uint32_t sr = Grva(site), cr = Grva(callee);
+    if (!sr || !cr) return false;
+    const uint8_t* p = (const uint8_t*)(g_base + sr);
+    return p[0] == 0xE8 && (uintptr_t)p + 5 + *(const int32_t*)(p + 1) == g_base + cr;
 }
 
 }  // namespace
@@ -205,8 +210,8 @@ bool Start(const StartInfo& info) {
         return false;
     }
     QueryPerformanceFrequency(&g_freq);
-    g_map = (MapFn)(g_base + kMap);
-    g_unmap = (UnmapFn)(g_base + kUnmap);
+    g_map = (MapFn)(g_base + Grva(kMap));
+    g_unmap = (UnmapFn)(g_base + Grva(kUnmap));
     // stubs: +0 map, +16 unmap (jmp [rip]; dq target)
     auto stub = [&](uint8_t* s, uint64_t target) {
         static const uint8_t jmp[6] = {0xFF, 0x25, 0, 0, 0, 0};
@@ -217,7 +222,9 @@ bool Start(const StartInfo& info) {
     stub(page + 16, (uint64_t)&UnmapHook);
     FlushInstructionCache(GetCurrentProcess(), page, 32);
     auto retarget = [&](uint32_t site, uint8_t* to) {
-        uint8_t* p = (uint8_t*)(g_base + site);
+        const uint32_t sr = Grva(site);
+        if (!sr) return false;
+        uint8_t* p = (uint8_t*)(g_base + sr);
         uint8_t nb[5] = {0xE8};
         const int32_t rel = (int32_t)((intptr_t)to - ((intptr_t)p + 5));
         memcpy(nb + 1, &rel, 4);

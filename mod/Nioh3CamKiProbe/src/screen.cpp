@@ -51,20 +51,37 @@ static int CallGameBool(uint64_t fn) {
 static int g_shrineSt = -1;  /* -1 not tried, 0 off, 1 ready */
 static uint64_t g_menuMgrG = 0;
 static uint32_t g_shrineId = 0;
-static uint8_t g_openSet[0xED];
+static uint8_t g_openSet[0x100];
 static int g_openLogs = 0;
+static int MenuAMatches(const uint8_t* a) {
+    for (size_t i = 0; i < sizeof kMenuABytes; ++i) {
+        if ((i >= 9 && i < 13) || (i >= 16 && i < 20)) continue;  // rip disp32 + manager slot offset (+0x170 v2.02, +0x190 DLC2)
+        if (a[i] != kMenuABytes[i]) return 0;
+    }
+    uint32_t slotOff = 0;
+    memcpy(&slotOff, a + 16, 4);
+    return slotOff < 0x1000 && (slotOff & 7u) == 0;
+}
+static int MenuBMatches(const uint8_t* b) {
+    for (size_t i = 0; i < sizeof kMenuBBytes; ++i) {
+        if (i >= 3 && i < 7) continue;  // rip disp32
+        if (b[i] != kMenuBBytes[i]) return 0;
+    }
+    return 1;
+}
 static void ShrineInit(uint64_t base, uint64_t fa) {
     uint8_t b[0x66];
     int32_t disp = 0;
     uint64_t g = 0, ga = 0;
     uint32_t id = 0;
+    const uint32_t fRva = Grva(kMenuShrineMake);
     const uint64_t f = base + Grva(kMenuShrineMake);
     g_shrineSt = 0;
-    if (!Rd((uintptr_t)f, b, sizeof b) || !ShrineIdFromCode(b, f, &g, &id)) { Log("shrine menu signal: factory code not recognised, shrine keeps the camera offsets"); PSkip_Off("CamKiProbe", "shrine menu signal", nullptr); return; }  // #163749
+    if (!fRva || !Rd((uintptr_t)f, b, sizeof b) || !ShrineIdFromCode(b, f, &g, &id)) { Log("shrine menu signal: factory code not recognised, shrine keeps the camera offsets"); PSkip_Off("CamKiProbe", "shrine menu signal", nullptr); return; }  // #163749
     if (!Rd((uintptr_t)(fa + 9), &disp, sizeof disp)) return;
     ga = fa + 13 + (int64_t)disp;
-    if (g != ga) { Log("shrine menu signal: menu manager differs (+%llX vs +%llX), off", (unsigned long long)(g - base), (unsigned long long)(ga - base)); PSkip_Off("CamKiProbe", "shrine menu signal", nullptr); return; }  // #163749
-    g_menuMgrG = g;
+    if (g && g != ga) { Log("shrine menu signal: menu manager differs (+%llX vs +%llX), off", (unsigned long long)(g - base), (unsigned long long)(ga - base)); PSkip_Off("CamKiProbe", "shrine menu signal", nullptr); return; }  // #163749
+    g_menuMgrG = ga;
     g_shrineId = id;
     g_shrineSt = 1;
     Log("shrine menu signal ready: menu id 0x%X at manager +0x%X", id, id * 8);
@@ -80,15 +97,16 @@ static int MenuIdShown(uint64_t mgr, uint32_t id) {
 static int ShrineOpen(void) {
     uint64_t mgr = 0;
     int i, changed = 0, o = 0;
-    char line[0xED * 4 + 8];
+    const int kMenuMax = gamerva::g_known ? 0xED : 0xF4;  // v2.02: 0xED slots; DLC2: 0xF4 slots (160 menus)
+    char line[0xF4 * 4 + 8];
     if (g_shrineSt != 1 || !Rd64(g_menuMgrG, &mgr) || mgr < 0x10000) return 0;
-    for (i = 1; i < 0xED; ++i) {
+    for (i = 1; i < kMenuMax; ++i) {
         const uint8_t on = (uint8_t)MenuIdShown(mgr, (uint32_t)i);
         if (on != g_openSet[i]) { g_openSet[i] = on; changed = 1; }
     }
     if (changed && g_openLogs < 400) {
         ++g_openLogs;
-        for (i = 1; i < 0xED && o < (int)sizeof line - 6; ++i) if (g_openSet[i]) o += snprintf(line + o, sizeof line - o, " %X", i);
+        for (i = 1; i < kMenuMax && o < (int)sizeof line - 6; ++i) if (g_openSet[i]) o += snprintf(line + o, sizeof line - o, " %X", i);
         line[o] = 0;
         Log("menus shown:%s", o ? line : " none");
     }
@@ -97,10 +115,12 @@ static int ShrineOpen(void) {
 
 static int ScreenOpenA(uint64_t fa) {
     int32_t disp = 0;
+    uint32_t slotOff = 0;
     uint64_t g = 0, scr = 0;
     if (!Rd((uintptr_t)(fa + 9), &disp, sizeof disp)) return 0;
+    if (!Rd((uintptr_t)(fa + 16), &slotOff, sizeof slotOff) || slotOff >= 0x1000) return 0;
     if (!Rd64(fa + 13 + (int64_t)disp, &g) || g < 0x10000) return 0;
-    if (!Rd64(g + 0x170, &scr) || scr < 0x10000) return 0;
+    if (!Rd64(g + slotOff, &scr) || scr < 0x10000) return 0;
     return CallGameBool(fa);
 }
 
@@ -113,10 +133,11 @@ void PollScreen(uint64_t base) {
         uint8_t a[sizeof kMenuABytes], b[sizeof kMenuBBytes];
         uint64_t actor = 0;
         float pos[4] = {0, 0, 0, 0};
+        const uint32_t raRva = Grva(kMenuOpenA), rbRva = Grva(kMenuOpenB);
         fa = base + Grva(kMenuOpenA);
         fb = base + Grva(kMenuOpenB);
-        if (Rd((uintptr_t)fa, a, sizeof a) && Rd((uintptr_t)fb, b, sizeof b)
-            && memcmp(a, kMenuABytes, sizeof a) == 0 && memcmp(b, kMenuBBytes, sizeof b) == 0) {
+        if (raRva && rbRva && Rd((uintptr_t)fa, a, sizeof a) && Rd((uintptr_t)fb, b, sizeof b)
+            && MenuAMatches(a) && MenuBMatches(b)) {
             g_menuBytesOk = 1;
             Log("game screen signal ready (menus release the camera)");
         } else if (Player(base, &actor, pos)) {

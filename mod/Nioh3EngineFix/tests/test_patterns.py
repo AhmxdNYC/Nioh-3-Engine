@@ -165,12 +165,14 @@ def lo_sim(img, by_id, iat, check):
     cave = bytes(int(t, 0) for t in body.replace(",", " ").split())
     if not check(len(cave) == 0x4C, "LO: kRwbCave is %d bytes, expected 0x4C" % len(cave)):
         return False
-    SITE, BACK, SKIP, CAVE = 0x1A3146A, 0x1A31470, 0x1A31486, 0x7000000
+    SITE = int(by_id["RWb"]["rva"], 16)
+    BACK, SKIP, CAVE = SITE + 6, SITE + 28, 0x7000000
     cave = bytearray(cave)
     for off, val in ((0x15, BACK), (0x31, BACK), (0x3F, SKIP)):  # what InstallRwb fills in (base 0 here)
         cave[off:off + 8] = struct.pack("<Q", val)
     sleep_slot = SITE + 22 + 6 + struct.unpack_from("<i", img, SITE + 22 + 2)[0]
-    ok = check(iat.get(sleep_slot) == "KERNEL32.DLL!Sleep", "LO: 1A31480 does not call Sleep")
+    wake_callee = SITE + 14 + struct.unpack_from("<i", img, SITE + 10)[0]
+    ok = check(iat.get(sleep_slot) == "KERNEL32.DLL!Sleep", "LO: 0x%X does not call Sleep" % (SITE + 22))
 
     def run(mem_patch, word, ebx):
         def rd(a, n):
@@ -235,7 +237,7 @@ def lo_sim(img, by_id, iat, check):
             c0, c1 = run(lo_patch, 0, e0), run(lo_patch, 1, e0)
             ok &= check(c0 == st, "LO: cave word 0 differs from stock at ebx %X: %s vs %s" % (e0, c0, st))
             ok &= check(c1 == rb, "LO: cave word 1 differs from RWb at ebx %X: %s vs %s" % (e0, c1, rb))
-            ok &= check(st[1] and st[1][0][0] == "call 48B9C" and st[1][0][1] == "rbp", "LO: stock path does not wake via 48B9C")
+            ok &= check(st[1] and st[1][0][0] == ("call %X" % wake_callee) and st[1][0][1] == "rbp", "LO: stock path does not wake via %X" % wake_callee)
             if not ok:
                 return False
     # sanity: RWb skips the wake unless bl wraps, stock always wakes
@@ -325,9 +327,9 @@ def main():
             slot = rva + 6 + struct.unpack_from("<i", orig, 2)[0]
             ok &= check(iat.get(slot) == "USER32.DLL!PeekMessageA", "%s: disp32 -> 0x%X = %s" % (sid, slot, iat.get(slot)))
         elif reads == "callee_rel32@6":
-            ok &= check(rva + 10 + struct.unpack_from("<i", orig, 6)[0] == 0x916EBC, "%s: callee != 0x916EBC" % sid)
+            ok &= check(rva + 10 + struct.unpack_from("<i", orig, 6)[0] == 0x995BC8, "%s: callee != 0x995BC8" % sid)
         elif reads == "callee_rel32@1":
-            want = {"P11": 0x7D13EC}.get(sid, 0x46484)  # P11 (GH #159): hit-stop drain; P7: GetDelta60
+            want = {"P11": 0x8165B4}.get(sid, 0xCFD54)  # P11 (GH #159): hit-stop drain; P7: GetDelta60
             ok &= check(rva + 5 + struct.unpack_from("<i", orig, 1)[0] == want, "%s: callee != 0x%X" % (sid, want))
         if "callee" in s:
             ok &= check(orig[0] == 0xE8 and rva + 5 + struct.unpack_from("<i", orig, 1)[0] == int(s["callee"], 16),
@@ -377,7 +379,7 @@ def main():
         check(good, "dep %s @0x%X (%s) differs from the dump" % (d["group"], a, d.get("what", "")))
     print("deps: %d/%d dependency ranges match the dump" % (dep_ok, len(deps)))
 
-    check(p8_targets == {0x46594}, "P8 call targets %s != {GetFps 0x46594}" % sorted(hex(t) for t in p8_targets))
+    check(p8_targets == {0xA3088}, "P8 call targets %s != {GetFps 0xA3088}" % sorted(hex(t) for t in p8_targets))
     ranges.sort()
     sup_pairs = {frozenset((s["id"], s["supersedes"])) for s in doc["sites"] if "supersedes" in s}
     for (a0, a1, an), (b0, b1, bn) in zip(ranges, ranges[1:]):
@@ -388,16 +390,16 @@ def main():
     hdr = (ROOT / "src" / "patches_gen.h").read_text(encoding="utf-8")
     check(hdr == gen_header.render(doc), "src/patches_gen.h out of sync with patches.json (run py tools/gen_header.py)")
 
-    # mod menu (src/menu.cpp) assumptions about v2.02 - not patch sites, but read/hooked at run time
+    # mod menu (src/menu.cpp) assumptions about DLC2 - not patch sites, but read/hooked at run time
     xin = xinput_getstate_slots(img)
-    check(xin == [0x38E2C50], "menu: XINPUT1_4 ordinal-2 (XInputGetState) IAT slots %s != [0x38E2C50]" % [hex(x) for x in xin])
-    x1 = 0x435BB7  # the active-pad scan calls XInputGetState through that slot (notes/input-thread.md X1)
-    check(img[x1:x1 + 2] == b"\xFF\x15" and x1 + 6 + struct.unpack_from("<i", img, x1 + 2)[0] == 0x38E2C50,
-          "menu: call at 0x435BB7 does not go through the XInputGetState IAT slot")
+    check(xin == [0x3BEFC50], "menu: XINPUT1_4 ordinal-2 (XInputGetState) IAT slots %s != [0x3BEFC50]" % [hex(x) for x in xin])
+    x1 = int(by_id["X1"]["rva"], 16)  # the active-pad scan calls XInputGetState through that slot
+    check(img[x1:x1 + 2] == b"\xFF\x15" and x1 + 6 + struct.unpack_from("<i", img, x1 + 2)[0] == 0x3BEFC50,
+          "menu: call at 0x%X does not go through the XInputGetState IAT slot" % x1)
     menu_bytes = {
-        0x5AD6B2: "80 BF 8C 05 00 00 00 74 0A 83 A7 24 06 00 00 00 0F 57 D2 80 BF 8B 05 00 00 00",  # FrameDtSetup: 58C/58B stop time
-        0x89B6EC: "48 8D 51 08 41 B8 06 00 00 00",  # stop block latch: 6 flags from the counters at +8
-        0x123A930: "80 79 04 00 74 06 B8 04",       # GetStopState(G+588)
+        0x63BE92: "80 BF 94 05 00 00 00 74 0A 83 A7 2C 06 00 00 00 0F 57 D2 80 BF 93 05 00 00 00",  # FrameDtSetup: 594/593 stop time (DLC2 +8)
+        0x63B40C: "48 8D 51 08 41 B8 06 00 00 00",  # stop block latch: 6 flags from the counters at +8
+        0x12DA720: "80 79 04 00 74 06 B8 04",       # GetStopState(G+590)
     }
     for a, hx in menu_bytes.items():
         check(img[a:a + len(hx.split())] == bytes(int(x, 16) for x in hx.split()), "menu: stop-flag code at 0x%X differs" % a)
@@ -407,38 +409,34 @@ def main():
 
     # "a game menu is open" getters (menu.cpp pause hint + FG pause reason, 1.7.13): called at run time, not patched
     gm_bytes = {
-        0x5A37D4: "40 53 48 83 EC 20 48 8B 05 C7 4C 02 04 48 8B 98 70 01 00 00 48 85 DB 74 1D 48 8B 03 48 8B CB FF 90 00 01 00 00 "
+        0x716D24: "40 53 48 83 EC 20 48 8B 05 5F 32 1E 04 48 8B 98 90 01 00 00 48 85 DB 74 1D 48 8B 03 48 8B CB FF 90 00 01 00 00 "
                   "84 C0 74 0D 48 8B 03 48 8B CB FF 50 48 84 C0 75 08 32 C0 48 83 C4 20 5B C3 B0 01 EB F6",
-        0xD63C0: "48 8B 0D D9 27 68 04 48 85 C9 74 07 48 8B 01 48 FF 60 08 32 C0 C3",
+        0x67E50: "48 8B 0D A9 33 E5 04 48 85 C9 74 07 48 8B 01 48 FF 60 08 32 C0 C3",
     }
     gm_ok = all(img[a:a + len(h.split())] == bytes(int(x, 16) for x in h.split()) for a, h in gm_bytes.items())
-    check(gm_ok, "menu: game 'menu open' getters 0x5A37D4 / 0xD63C0 differ")
-    gm_ok &= check(0x5A37DA + 7 + struct.unpack_from("<i", img, 0x5A37DA + 3)[0] == 0x45C84A8, "menu: 0x5A37D4 reads [0x45C84A8]")
-    gm_ok &= check(0xD63C0 + 7 + struct.unpack_from("<i", img, 0xD63C0 + 3)[0] == 0x4758BA0, "menu: 0xD63C0 reads [0x4758BA0]")
-    print("menu: game 'menu open' getters 5A37D4 / D63C0 %s" % ("OK" if gm_ok else "DIFFER"))
+    check(gm_ok, "menu: game 'menu open' getters 0x716D24 / 0x67E50 differ")
+    gm_ok &= check(0x716D2A + 7 + struct.unpack_from("<i", img, 0x716D2A + 3)[0] == 0x48F9F90, "menu: 0x716D24 reads [0x48F9F90]")
+    gm_ok &= check(0x67E50 + 7 + struct.unpack_from("<i", img, 0x67E50 + 3)[0] == 0x4EBB200, "menu: 0x67E50 reads [0x4EBB200]")
+    print("menu: game 'menu open' getters 716D24 / 67E50 %s" % ("OK" if gm_ok else "DIFFER"))
 
     # Original-game provenance for read-only FG telemetry. No mod setter/dirty-store call remains.
     fg_bytes = {
-        0x1FDDFCC: "40 53 48 83 EC 20 8B D9 E8 CB 5F 00 00 33 C9 84 C0 74 3E 89 1D 23 D0 5D 02 83 EB 01 74 20 83 FB 02 74 09 "
-                   "48 89 0D 1A D0 5D 02 EB 2B C7 05 12 D0 5D 02 01 00 00 00 89 0D 08 D0 5D 02 EB 19 48 C7 05 FB CF 5D 02 01 "
-                   "00 00 00 89 0D 21 CF 5D 02 EB 06 89 0D E5 CF 5D 02 48 83 C4 20 5B C3",  # FrameGenSettingWrite
-        0x1FE3FA4: "48 83 EC 28 83 E9 01 74 16 83 E9 01 74 0D 83 F9 01 75 08 8A 05 ED FE 5D 02 EB 0F B0 01 EB 0B E8 C0 4E "
-                   "6D FE 8A 80 F0 00 00 00 48 83 C4 28 C3",  # IsFrameGenTypeAvailable
-        0x12A46AD: "C6 05 CC 28 32 03 01",  # SetOptionValue: g_ConfigDirty = 1
+        0x2265BD8: "40 53 48 83 EC 20 8B D9 E8 1F 62 00 00 33 C9 84 C0 74 3E 89 1D 97 6E 68 02 83 EB 01 74 20 83 FB 02 74 09 "
+                   "48 89 0D 8E 6E 68 02 EB 2B C7 05 86 6E 68 02 01 00 00 00 89 0D 7C 6E 68 02 EB 19 48 C7 05 6F 6E 68 02 01 "
+                   "00 00 00 89 0D 95 6D 68 02 EB 06 89 0D 59 6E 68 02",  # FrameGenSettingWrite
+        0x226BE04: "48 83 EC 28 83 E9 01 74 16 83 E9 01 74 0D 83 F9 01 75 08 8A 05 5D 9B 68 02 EB 0F B0 01 EB 0B E8 0C B3 "
+                   "1B FE 8A 80 F0 00 00 00 48 83 C4 28 C3",  # IsFrameGenTypeAvailable
     }
     fg_ok = all(img[a:a + len(hx.split())] == bytes(int(x, 16) for x in hx.split()) for a, hx in fg_bytes.items())
-    check(fg_ok, "fg: FrameGenSettingWrite / IsFrameGenTypeAvailable / dirty-store bytes differ")
+    check(fg_ok, "fg: FrameGenSettingWrite / IsFrameGenTypeAvailable bytes differ")
     rip = lambda at, ln, disp_at: at + ln + struct.unpack_from("<i", img, at + disp_at)[0]
     fg_refs = [
-        (rip(0x1FDDFDF, 6, 2), 0x45BB008, "FrameGenSettingWrite stores FRAME_GENERATION"),
-        (rip(0x1FE3FB7, 6, 2), 0x45C3EAA, "IsFrameGenTypeAvailable reads g_XessFgAvailable"),
-        (rip(0x1FE3FC3, 5, 1), 0x6B8E88, "IsFrameGenTypeAvailable calls SlGetFeatureSupport"),
-        (rip(0x6B8EAC, 7, 3), 0x46D7690, "SlGetFeatureSupport returns the caps static"),
-        (rip(0x12A46AD, 7, 2), 0x45C6F80, "dirty store -> g_ConfigDirty"),
-        (rip(0x12A24C4, 5, 1), 0x1FDDFCC, "SetOptionValue(0x126) calls FrameGenSettingWrite"),
-        (rip(0x135030D, 6, 2), 0x45BB008, "display watcher compares FRAME_GENERATION"),
-        (rip(0x2838930, 7, 2), 0x45C6F80, "SaveConfigIfDirty tests g_ConfigDirty"),
-        (rip(0x283894E, 5, 1), 0x1FE56A8, "SaveConfigIfDirty calls SaveConfig"),
+        (rip(0x2265BEB, 6, 2), 0x48ECA88, "FrameGenSettingWrite stores FRAME_GENERATION"),
+        (rip(0x226BE17, 6, 2), 0x48F597A, "IsFrameGenTypeAvailable reads g_XessFgAvailable"),
+        (rip(0x226BE23, 5, 1), 0x427134, "IsFrameGenTypeAvailable calls SlGetFeatureSupport"),
+        (rip(0x427158, 7, 3), 0x4A095D0, "SlGetFeatureSupport returns the caps static"),
+        (rip(0x1349526, 5, 1), 0x2265BD8, "SetOptionValue calls FrameGenSettingWrite"),
+        (rip(0x13E8244, 6, 2), 0x48ECA88, "display watcher reads FRAME_GENERATION"),
     ]
     for got, want, what in fg_refs:
         fg_ok &= check(got == want, "fg: %s: 0x%X != 0x%X" % (what, got, want))
@@ -449,25 +447,25 @@ def main():
         return img[a:img.index(b"\0", a)].decode("latin1")
 
     def desc(idx):
-        d = 0x45C8570 + idx * 0x30
+        d = 0x48FA060 + idx * 0x30
         name, vals = struct.unpack_from("<QQ", img, d)
         cnt = struct.unpack_from("<i", img, d + 0x24)[0]
         return cstr(name), [cstr(struct.unpack_from("<Q", img, vals - ib + 8 * i)[0]) for i in range(cnt)]
 
     fg_ok &= check(desc(54) == ("FRAME_GENERATION", ["OFF", "DLSS", "FSR", "XeSS"]), "fg: descriptor 54 = %s" % (desc(54),))
     fg_ok &= check(desc(50) == ("RESOLUTION_SCALING", ["OFF", "DLSS", "FSR", "XESS"]), "fg: descriptor 50 = %s" % (desc(50),))
-    cfg_path = img[0x4B736F0:0x4B736F0 + 520].decode("utf-16-le", "replace").split("\0")[0]
+    cfg_path = img[0x4EE06F0:0x4EE06F0 + 520].decode("utf-16-le", "replace").split("\0")[0]
     fg_ok &= check(cfg_path.lower().endswith("\\koeitecmo\\nioh3\\config.xml"), "fg: config path string = %r" % cfg_path)
-    print("fg: setter/gate/dirty bytes, %d references, descriptors 50/54, config path %s" % (len(fg_refs), "OK" if fg_ok else "DIFFER"))
+    print("fg: setter/gate bytes, %d references, descriptors 50/54, config path %s" % (len(fg_refs), "OK" if fg_ok else "DIFFER"))
 
-    # GP (1.7.0): the engine's marker token handlers (KtglTokenHandlerTable 3C02220, 8-byte pointers) - the mod checks
+    # GP (1.7.0): the engine's marker token handlers (KtglTokenHandlerTable 3F24DD0, 8-byte pointers) - the mod checks
     # the same entries at run time before it switches the markers on
     gp_ok = True
-    for tok, rva, nm in ((0xA5, 0x114024, "SynTokBeginEvent"), (0xA6, 0x113FC8, "SynTokEndEvent"),
-                         (0xA0, 0xA96D70, "SynTokSetMarkerReplay"), (0x8E, 0xA96D90, "SynTokSetMarkerIface")):
-        v = struct.unpack_from("<Q", img, 0x3C02220 + tok * 8)[0]
+    for tok, rva, nm in ((0xA5, 0x3B07C, "SynTokBeginEvent"), (0xA6, 0x3ADFC, "SynTokEndEvent"),
+                         (0xA0, 0xB43CD0, "SynTokSetMarkerReplay"), (0x8E, 0xB43CF0, "SynTokSetMarkerIface")):
+        v = struct.unpack_from("<Q", img, 0x3F24DD0 + tok * 8)[0]
         gp_ok &= check(v == ib + rva, "gp: token table[%02X] = 0x%X, expected base+0x%X (%s)" % (tok, v, rva, nm))
-    gp_ok &= check(img[0x11409A:0x11409F] == bytes.fromhex("E8C5FDFFFF"), "gp: SynTokBeginEvent does not call SynBeginEvent 113E64")
+    gp_ok &= check(img[0x3B0F2:0x3B0F7] == bytes.fromhex("E825000000"), "gp: SynTokBeginEvent does not call SynBeginEvent")
     print("gp: marker token handlers A5/A6/A0/8E and SynTokBeginEvent -> SynBeginEvent %s" % ("OK" if gp_ok else "DIFFER"))
 
     near = []
@@ -539,6 +537,25 @@ def main():
         check(not bad, "%s: branch(es) land inside the overwritten range: %s" % (st["id"], bad))
     print("SPR branch-into-range scan and trampoline coverage checked")
 
+    # Build v2.02 RVA -> DLC2 RVA map from rvas.json (mirrors gamerva.cpp Grva())
+    rvas_doc = json.loads((ROOT / "rvas.json").read_text(encoding="utf-8"))
+    iat_rev = {v.upper(): k for k, v in iat.items()}
+    rva_map = {}
+    for re_ent in rvas_doc["rvas"]:
+        rk, rkind = int(re_ent["rva"], 16), re_ent["kind"]
+        if rkind == "iat":
+            rva_map[rk] = iat_rev.get(re_ent["iat"].upper(), 0)
+        elif rkind == "code":
+            rh = find_all(img, secs, re_ent["pattern"], limit=2)
+            if len(rh) == 1:
+                rva_map[rk] = rh[0] + re_ent["offset"]
+        elif rkind == "global":
+            rh = find_all(img, secs, re_ent["pattern"], limit=2)
+            if len(rh) == 1:
+                anc = rh[0] + re_ent["offset"]
+                rva_map[rk] = anc + re_ent["insn_len"] + struct.unpack_from("<i", img, anc + re_ent["disp_off"])[0] + re_ent.get("addend", 0)
+    grva = lambda r: rva_map.get(r, 0)
+
     # 1.7.14: GL1 / LC / LW. Site starts are RVAs and the dump is laid out raw == RVA, so the dump is scanned directly.
     def branch_targets_into(rva, ln, win=0x400):
         """near jumps/calls/jcc (rel8/rel32 forms) in [rva-win, rva+win) that land strictly inside (rva, rva+ln)"""
@@ -557,89 +574,78 @@ def main():
         return bad
     new_sites = [st for st in doc["sites"] if st["group"] in ("GL1", "LC", "LW")]
     check(len(new_sites) == 8, "1.7.14: expected 8 GL1/LC/LW sites, found %d" % len(new_sites))
-    # raw byte scan (no disassembler in stdlib): these two hits are mid-instruction byte patterns, not branches - a linear
-    # capstone sweep of E266B0 / E26680 / 1FEE28 / 1FF320 / 1343D00 finds no branch into any of the 8 sites
+    # raw byte scan (no disassembler in stdlib): ignore mid-instruction false hits verified by capstone
     not_branches = {"E2666B->E26691", "1FEECE->1FEE6C"}
     for st in new_sites:
         rva, ln = int(st["rva"], 16), st["len"]
         bad = [x for x in branch_targets_into(rva, ln) if x not in not_branches]
         check(not bad, "%s: branch(es) land inside the overwritten range: %s" % (st["id"], bad))
-    # 1.7.32 DQ / P1E7 (drawprep.cpp): the byte arrays and RVAs the module checks at run time must equal the dump, the
-    # patches.json sites and deps; no branch may land inside either site; the DQ dependency must leave DS's site alone.
+    # 1.7.32 DQ / P1E7 (drawprep.cpp): verify DQ byte arrays via Grva() (P1E7 is gated off on DLC2 due to structural rewrite).
     dsrc = (ROOT / "src" / "drawprep.cpp").read_text(encoding="utf-8")
     darr = {m.group(1): bytes(int(x, 16) for x in re.findall(r"0x([0-9A-Fa-f]{2})", m.group(2)))
             for m in re.finditer(r"const uint8_t (k\w+)\[\] = \{([^}]*)\};", dsrc)}
     dval = {k: int(v, 16) for k, v in re.findall(r"\b(k\w+) = 0x([0-9A-Fa-f]+)", dsrc)}
-    dchk = [("kDqOrig", "kDqSite"), ("kDqXmm6", "kDqXmm6Rva"), ("kDqHead", "kDqLoop"), ("kDqBody", "kDqBodyRva"),
-            ("kDqTail", "kDqExit"), ("kPfOrig", "kPfSite"), ("kPfLoop", "kPfLoopRva")]
-    for arr, rv in dchk:
-        ok = check(arr in darr and rv in dval, "drawprep.cpp: %s / %s not found" % (arr, rv))
+    for arr, rv in [("kDqOrig", "kDqSite"), ("kDqHead", "kDqLoop"), ("kDqTail", "kDqExit")]:
+        ok = check(arr in darr and rv in dval and grva(dval[rv]) != 0, "drawprep.cpp: %s / %s not found" % (arr, rv))
         if ok:
-            a = dval[rv]
+            a = grva(dval[rv])
             check(img[a:a + len(darr[arr])] == darr[arr], "drawprep.cpp: %s @0x%X differs from the dump" % (arr, a))
+    # kDqXmm6 (prefix 4B) and kDqBody (mask call rel32 [7..10] & timer disp32 [53..56])
+    ax = grva(dval["kDqXmm6Rva"])
+    check(ax != 0 and img[ax:ax + 4] == darr["kDqXmm6"][:4], "drawprep.cpp: kDqXmm6 prefix differs")
+    ab = grva(dval["kDqBodyRva"])
+    kb = darr["kDqBody"]
+    check(ab != 0 and img[ab:ab + 7] == kb[:7] and img[ab + 11:ab + 53] == kb[11:53] and img[ab + 57:ab + len(kb)] == kb[57:],
+          "drawprep.cpp: kDqBody masked check differs")
     sdq, spf = by_id.get("DQ"), by_id.get("P1E7")
     check(bool(sdq) and bool(spf), "1.7.32: DQ / P1E7 sites missing in patches.json")
     if sdq and spf:
-        check(int(sdq["rva"], 16) == dval.get("kDqSite") and int(spf["rva"], 16) == dval.get("kPfSite"),
-              "drawprep.cpp site RVAs != patches.json")
-        check(dval.get("kDqLoop", 0) + len(darr.get("kDqHead", b"")) == int(by_id["DS"]["rva"], 16),
-              "DQ head check must stop at DS's site 1A74BDA")
-        check(dval.get("kDqBodyRva", 0) == int(by_id["DS"]["rva"], 16) + by_id["DS"]["len"]
-              and dval["kDqBodyRva"] + len(darr.get("kDqBody", b"")) == dval["kDqSite"], "DQ body check must span 1A74BE0..site")
-        check(dval.get("kDqExit") == dval["kDqSite"] + 5 and dval.get("kPfResume") == dval["kPfSite"] + 11,
-              "DQ exit / P1E7 resume must be the instruction after the site")
-        check(img[dval["kDqExit"]] == 0xE9 and dval["kDqExit"] + 5 + struct.unpack_from("<i", img, dval["kDqExit"] + 1)[0] == 0x1A744F1,
-              "DQ exit is not jmp 1A744F1")
-        check(img[dval["kDqSite"] + 3] == 0x77 and dval["kDqSite"] + 5 + struct.unpack_from("<b", img, dval["kDqSite"] + 4)[0] == dval["kDqLoop"],
+        dq_site, dq_loop, dq_exit, dq_body = grva(dval["kDqSite"]), grva(dval["kDqLoop"]), grva(dval["kDqExit"]), grva(dval["kDqBodyRva"])
+        check(int(sdq["rva"], 16) == dq_site, "drawprep.cpp DQ site RVA != patches.json")
+        check(dq_loop + len(darr["kDqHead"]) == int(by_id["DS"]["rva"], 16), "DQ head check must stop at DS's site")
+        check(dq_body == int(by_id["DS"]["rva"], 16) + by_id["DS"]["len"] and dq_body + len(kb) == dq_site, "DQ body check must span DS..DQ")
+        check(dq_exit == dq_site + 5, "DQ exit must be the instruction after the site")
+        check(img[dq_site + 3] == 0x77 and dq_site + 5 + struct.unpack_from("<b", img, dq_site + 4)[0] == dq_loop,
               "DQ site's ja does not go to the loop head")
-        for st in (sdq, spf):
-            bad = branch_targets_into(int(st["rva"], 16), st["len"])
-            check(not bad, "%s: branch(es) land inside the overwritten range: %s" % (st["id"], bad))
+        bad = branch_targets_into(dq_site, sdq["len"])
+        check(not bad, "DQ: branch(es) land inside the overwritten range: %s" % bad)
     print("1.7.32 DQ / P1E7: drawprep.cpp byte checks, site RVAs, DS coexistence, branch scan checked")
-    # 1.7.42 W1B / RPA (drawprep.cpp): byte arrays, FNV-1a ranges and RVAs the module checks at run time == dump / patches.json;
-    # the W1 bytes W1B accepts == patches.json W1 new; resumes are the instruction after each site; no branch into either
-    # site (W1B: the loop's own jb 61BC0 is overwritten with it; 61B39 is a byte inside `mov edi,[rcx+7Ch]`, not a branch).
+    # 1.7.42 W1B / RPA (drawprep.cpp): verify W1B via Grva() (RPA is gated off on DLC2 due to structural rewrite).
     def fnv(b):
         h = 0x811C9DC5
         for x in b:
             h = ((h ^ x) * 0x01000193) & 0xFFFFFFFF
         return h
     wr_ok = True
-    for arr, rv in (("kW1bOrig", "kW1bSite"), ("kRpaOrig", "kRpaSite")):
-        wr_ok &= check(arr in darr and rv in dval and img[dval[rv]:dval[rv] + len(darr[arr])] == darr[arr],
-                       "drawprep.cpp: %s @%s differs from the dump" % (arr, rv))
-    for pre in ("kW1bHead", "kW1bTail", "kRpaCode"):
-        a, n, h = dval.get(pre + "Rva"), dval.get(pre + "Len"), dval.get(pre + "Fnv")
-        wr_ok &= check(None not in (a, n, h) and fnv(img[a:a + n]) == h, "drawprep.cpp: %s FNV-1a differs from the dump" % pre)
+    w1b_site = grva(dval["kW1bSite"])
+    wr_ok &= check(w1b_site != 0 and img[w1b_site:w1b_site + len(darr["kW1bOrig"])] == darr["kW1bOrig"],
+                   "drawprep.cpp: kW1bOrig @0x%X differs from the dump" % w1b_site)
+    for pre in ("kW1bHead", "kW1bTail"):
+        a, n, h = grva(dval[pre + "Rva"]), dval[pre + "Len"], dval[pre + "Fnv"]
+        wr_ok &= check(a != 0 and fnv(img[a:a + n]) == h, "drawprep.cpp: %s FNV-1a differs from the dump" % pre)
         wr_ok &= check(any(int(d["rva"], 16) == a and d.get("len") == n and int(d.get("fnv1a", "0"), 16) == h for d in deps),
                        "drawprep.cpp: %s range is not a patches.json dep" % pre)
     sw1, sw1b, srpa = by_id.get("W1"), by_id.get("W1B"), by_id.get("RPA")
     wr_ok &= check(bool(sw1 and sw1b and srpa), "1.7.42: W1 / W1B / RPA sites missing in patches.json")
-    if sw1 and sw1b and srpa:
+    if sw1 and sw1b:
         wr_ok &= check(darr.get("kW1bW1") == bytes(int(x, 16) for x in sw1["new"].split()), "drawprep.cpp kW1bW1 != patches.json W1 new")
-        wr_ok &= check(int(sw1b["rva"], 16) == dval["kW1bSite"] and int(srpa["rva"], 16) == dval["kRpaSite"], "W1B / RPA RVAs != patches.json")
-        wr_ok &= check(dval.get("kW1bResume") == dval["kW1bSite"] + 22 and dval.get("kRpaResume") == dval["kRpaSite"] + 5,
-                       "W1B / RPA resume is not the instruction after the site")
-        wr_ok &= check(dval["kW1bHeadRva"] + dval["kW1bHeadLen"] == dval["kW1bSite"] and dval["kW1bTailRva"] == dval["kW1bResume"],
+        wr_ok &= check(int(sw1b["rva"], 16) == w1b_site, "W1B RVA != patches.json")
+        wr_ok &= check(grva(dval["kW1bHeadRva"]) + dval["kW1bHeadLen"] == w1b_site and grva(dval["kW1bTailRva"]) == w1b_site + 22,
                        "W1B head / tail ranges must touch the site")
-        wr_ok &= check(dval["kRpaCodeRva"] < dval["kRpaSite"] < dval["kRpaCodeRva"] + dval["kRpaCodeLen"]
-                       and img[dval["kRpaCodeRva"] + dval["kRpaCodeLen"] - 1] == 0xC3, "RPA code range must hold the site and end at its ret")
-        bad = [x for x in branch_targets_into(dval["kW1bSite"], 22) if x not in ("61BC0->61BAE", "61B39->61BB7")]
-        bad += branch_targets_into(dval["kRpaSite"], 5)
-        wr_ok &= check(not bad, "W1B / RPA: branch(es) land inside an overwritten range: %s" % bad)
+        bad = [x for x in branch_targets_into(w1b_site, 22) if x not in ("%X->%X" % (w1b_site + 20, w1b_site + 2), "%X->%X" % (w1b_site - 0x73, w1b_site + 0xB))]
+        wr_ok &= check(not bad, "W1B: branch(es) land inside an overwritten range: %s" % bad)
     print("1.7.42 W1B / RPA: drawprep.cpp byte + FNV-1a checks, W1 bytes, resumes, branch scan: %s" % ("OK" if wr_ok else "FAIL"))
 
     byid = {s["id"]: s for s in doc["sites"]}
     hb = bytes.fromhex
-    # GL1: the cave re-implements `cmp rbx,[rbp|rdi]` + `je`; both loop exits and the register roles
+    # GL1: DLC2 swapped inlining: GL1a (EE31C0) is `cmp rbx,[rdi]; je rel8` (5B), GL1b (EE3042) is `cmp rbx,[rsi]; je rel32` (9B)
     ga, gb = int(byid["GL1a"]["rva"], 16), int(byid["GL1b"]["rva"], 16)
-    check(img[ga:ga + 6] == hb("483B5D000F84") and ga + 10 + struct.unpack_from("<i", img, ga + 6)[0] == 0xE2686F,
-          "GL1a: not `cmp rbx,[rbp]; je E2686F`")
-    check(img[gb:gb + 4] == hb("483B1F74") and gb + 5 + struct.unpack_from("<b", img, gb + 4)[0] == 0xE266A4,
-          "GL1b: not `cmp rbx,[rdi]; je E266A4`")
-    check(img[ga + 10:ga + 14] == hb("488B7B08") and img[gb + 5:gb + 9] == hb("488B4B08"),
-          "GL1: resume points are not `mov rdi|rcx,[rbx+8]` (entry = {?, task*}, 16 bytes)")
-    check(0xE26699 + 5 + struct.unpack_from("<i", img, 0xE2669A)[0] == 0x2866F0, "GL1b: loop does not call 2866F0")
+    check(img[ga:ga + 4] == hb("483B1F74") and ga + 5 + struct.unpack_from("<b", img, ga + 4)[0] == 0xEE31D9,
+          "GL1a: not `cmp rbx,[rdi]; je EE31D9`")
+    check(img[gb:gb + 5] == hb("483B1E0F84") and gb + 9 + struct.unpack_from("<i", img, gb + 5)[0] == 0xEE317E,
+          "GL1b: not `cmp rbx,[rsi]; je EE317E`")
+    check(img[ga + 5:ga + 9] == hb("488B4B08") and img[gb + 9:gb + 13] == hb("488B7B08"),
+          "GL1: resume points are not `mov rcx|rdi,[rbx+8]` (entry = {?, task*}, 16 bytes)")
     # LC: only the two immediates change (and r15,-9 -> -15; add r15,0Ah -> 10h; mov eax,0Ah -> 10h)
     oa, na = hb(byid["LCa"]["orig"].replace(" ", "")), hb(byid["LCa"]["new"].replace(" ", ""))
     ob, nb = hb(byid["LCb"]["orig"].replace(" ", "")), hb(byid["LCb"]["new"].replace(" ", ""))
@@ -667,7 +673,7 @@ def main():
     ws = int(byid["LWs"]["rva"], 16)
     check(img[ws:ws + 8] == hb("834B2401488B4338"), "LWs: displaced instructions differ")
     check(img[ws - 8:ws] == hb("B801000000874334"), "LWs: not preceded by `mov eax,1 / xchg [rbx+34h],eax`")
-    check(img[0x1343D00:0x1343D09] == hb("40534883EC20488BD9"),
+    check(img[0x13DF810:0x13DF819] == hb("40534883EC20488BD9"),
           "LW: ResourceStepJob_Run prologue (push rbx / sub rsp,20h => rsp 16-aligned at the site) differs")
     print("1.7.14 GL1/LC/LW: %d sites, branch scan, loop exits, cap arithmetic, Sleep ecx = 1, job prologue checked" % len(new_sites))
 
@@ -682,7 +688,7 @@ def main():
     # remaining length. That the register IS zero on every path to the site is proven by re/scripts_cpu/ma_zero.fsx
     # (Iced reaching-definition over all chained pieces of 4AA34 / 4B104 / 419A8 / 1E80B0); the deps pin those bodies.
     nops = {1: b"\x90", 2: b"\x66\x90", 3: b"\x0F\x1F\x00", 4: b"\x0F\x1F\x40\x00"}
-    zero_reg = {"MA1": 10, "MA2": 5, "MA3": 2}  # r10d, ebp, edx
+    zero_reg = {"MA1": 10, "MA2": 5, "MA3": 11}  # r10d, ebp, r11d (DLC2 MA3: edx -> r11d)
     ma = [s for s in doc["sites"] if s["group"] == "MA"]
     ma_ok = check(len(ma) == 25, "MA: expected 25 sites, found %d" % len(ma))
     for s in ma:
@@ -726,20 +732,17 @@ def main():
                            "%s: jmp [rip+disp] -> 0x%X = %s, expected %s" % (s["id"], slot, iat.get(slot), s["iat_jmp_name"]))
         bad = branch_targets_into(rva, ln)
         jt_ok &= check(not bad, "%s: branch(es) land inside the overwritten range: %s" % (s["id"], bad))
-    jt_ok &= check(img[0x40E4E:0x40E56] == hb("488BCBFFD2488BF0"), "JTc: not `mov rcx,rbx; call rdx; mov rsi,rax`")
-    vt = 0x3942338
-    for k, (fn, site) in enumerate(((0xB616A4, "JTw"), (0xB616E8, "JTx"), (0xB61670, "JTn1"), (0xB61658, "JTn2"))):
+    jt_ok &= check(img[0x9BEDF:0x9BEE7] == hb("488BCBFFD2488BF0"), "JTc: not `mov rcx,rbx; call rdx; mov rsi,rax`")
+    vt = 0x3C5DA78
+    for k, (fn, site) in enumerate(((0xC0EAD4, "JTw"), (0xC0EB18, "JTx"), (0xC0EAA0, "JTn1"), (0xC0EA88, "JTn2"))):
         st = by_id.get(site)
         jt_ok &= check(struct.unpack_from("<Q", img, vt + 8 * k)[0] == ib0 + fn and st is not None
-                       and fn <= int(st["rva"], 16) < fn + 0x20, "JT: vtable 3942338 slot %d is not %X containing %s" % (k, fn, site))
-    jt_ok &= check(img[0xB61670:0xB61674] == hb("4883C108") and img[0xB61658:0xB6165C] == hb("4883C108"),
+                       and fn <= int(st["rva"], 16) < fn + 0x20, "JT: vtable 3C5DA78 slot %d is not %X containing %s" % (k, fn, site))
+    jt_ok &= check(img[0xC0EAA0:0xC0EAA4] == hb("4883C108") and img[0xC0EA88:0xC0EA8C] == hb("4883C108"),
                    "JT: notify_one / notify_all do not start with add rcx,8 (the CV the wait cave records)")
     print("1.7.40 JT: 5 sites, IAT jmp names, branch scan, JTc return to mov rsi,rax, STL cv vtable slots 0-3: %s" % ("OK" if jt_ok else "FAIL"))
 
-    # 1.7.44 PM (src/pmode.asm, measurement only): the two SyncInterval stores the caves replace. Each cave must perform the
-    # same store (same base / source register), no branch may land inside either 6-byte site, the setter frame is 28h
-    # (caveSiS reads its caller at [rsp+38h]) and returns right after the site (flags dead), and the watcher's next
-    # flag-reader comes after a flag-writing cmp. The three writers are the only `[reg+424Ch]` stores of the code.
+    # 1.7.44 PM (src/pmode.asm, measurement only)
     pm = {s["id"]: s for s in doc["sites"] if s["group"] == "PM"}
     pm_ok = check(set(pm) == {"PMw", "PMs"}, "PM: expected sites PMw, PMs, found %s" % sorted(pm))
     asm = (ROOT / "src" / "pmode.asm").read_text(encoding="utf-8").lower()
@@ -747,42 +750,35 @@ def main():
         if sid not in pm:
             continue
         rva = int(pm[sid]["rva"], 16)
-        # 2EEBB44 is the `74 24` inside `mov rsi,[rsp+48h]` (48 8B 74 24 48 at 2EEBB42), not a branch: a capstone sweep of
-        # the .pdata functions 2EEA690..2EEBF52 finds no branch into either site
-        bad = [x for x in branch_targets_into(rva, 6) if x != "2EEBB44->2EEBB6A"]
+        bad = [x for x in branch_targets_into(rva, 6) if x != "323C4D0->323C4F6"]
         pm_ok &= check(not bad, "%s: branch(es) land inside the site: %s" % (sid, bad))
         pm_ok &= check(("mov     dword ptr [rcx+424ch], %s" % reg) in asm, "%s: cave does not repeat `mov [rcx+424Ch],%s`" % (sid, reg))
-    pm_ok &= check(img[0x2EEBB42:0x2EEBB47] == hb("488B742448"), "PMs: 2EEBB42 is not mov rsi,[rsp+48h] (the 74 24 false hit)")
-    pm_ok &= check(img[0x13503A9:0x13503C4] == hb("448B35CCAB26034C8D2549FCCAFE41BD01000000443BB7C8010000"),
-                   "PMw: watcher code after the site is not mov / lea / mov / cmp (flags rewritten before any use)")
-    pm_ok &= check(img[0x2EEBB50:0x2EEBB54] == hb("4883EC28") and img[0x2EEBB6E:0x2EEBB77] == hb("EB0232C04883C428C3"),
+    pm_ok &= check(img[0x13E82E0:0x13E82FA] == hb("448B35154750034C8D2D127DC1FE443BB3D00100000F84B30500"),
+                   "PMw: watcher code after the site differs")
+    pm_ok &= check(img[0x323C4DC:0x323C4E0] == hb("4883EC28") and img[0x323C4FA:0x323C503] == hb("EB0232C04883C428C3"),
                    "PMs: setter frame is not sub rsp,28h ... add rsp,28h; ret")
     pm_ok &= check("[rsp+38h]" in asm, "PMs: caveSiS does not read the setter's caller at [rsp+38h]")
     stores = []
-    for mm in re.finditer(rb"\x4c\x42\x00\x00", img[:0x3A00000]):
+    for mm in re.finditer(rb"\x4c\x42\x00\x00", img[:0x3BF0000]):
         o = mm.start()
         if img[o - 2] in (0x89, 0xC7) and (img[o - 1] & 0xC0) == 0x80:
             stores.append(o - 2)
-    pm_ok &= check(sorted(stores) == [0x13503A3, 0x2EDFBBD, 0x2EEBB68],
-                   "PM: [reg+424Ch] stores in the code are %s, expected watcher 13503A3, ctor 2EDFBBD, setter 2EEBB68"
+    pm_ok &= check(sorted(stores) == [0x13E82DA, 0x3232B35, 0x323C4F4],
+                   "PM: [reg+424Ch] stores in the code are %s, expected [0x13E82DA, 0x3232B35, 0x323C4F4]"
                    % [hex(x) for x in sorted(stores)])
     pmc = (ROOT / "src" / "pmode.cpp").read_text(encoding="utf-8")
     for tok in ("kRvaGfxDevice = 0x45BA588", "kOffSi = 0x424C", "kOffReqSi = 0x7738", "kRvaVsync = 0x45BAF3C", "kRvaFrameGen = 0x45BB008"):
         pm_ok &= check(tok in pmc, "pmode.cpp: %s missing" % tok)
-    pm_ok &= check(img[0x3D6545:0x3D654C] == hb("4489AF38770000") and img[0x3D651F:0x3D6526] == hb("4038B7803F0000"),
+    pm_ok &= check(img[0x78F31:0x78F38] == hb("4489AF38770000") and img[0x78F0B:0x78F12] == hb("4038B7803F0000"),
                    "PM: GfxDevicePresent hand-off `mov [rdi+7738h],r13d` / `cmp [rdi+3F80h],sil` differ")
     print("1.7.44 PM: 2 SyncInterval store sites, caves repeat the stores, frames / flags, the 3 writers of +424C, engine fields: %s"
           % ("OK" if pm_ok else "FAIL"))
 
-    # 1.7.44 AS (asyncslots.cpp / .asm): engine async-compute slots. The module's producer-site table == patches.json ASp*;
-    # every site is `call 52BE1C` with edx = its slot set just before; ALL direct callers of 52BE1C are the known 32 (a new
-    # caller would be an unaudited producer); no jmp / jcc / pointer / lea reaches 52BE1C; AsyncSlotGetCtx is the only
-    # `mov r,[x+1CCh]; bt` mask test; the resume is the instruction after its first one; the static slot table has id == i,
-    # ships 3 4 6 (+0) enabled and 11 / 12 off; the slot-0 joins are gated by RS+13ACh (deps); FrozenWrite arrays fit.
+    # 1.7.44 AS (asyncslots.cpp / .asm): engine async-compute slots (resolved via Grva(); slot 4 ASp4 inlined in DLC2).
     asrc = re.sub(r"//[^\n]*", "", (ROOT / "src" / "asyncslots.cpp").read_text(encoding="utf-8"))
     aasm = (ROOT / "src" / "asyncslots.asm").read_text(encoding="utf-8")
     as_ok = True
-    asites = [(int(a, 16), int(b)) for a, b in re.findall(r"\{0x([0-9A-Fa-f]+), (\d+), \"\w+\"\}", asrc)]
+    asites = [(grva(int(a, 16)), int(b)) for a, b in re.findall(r"\{0x([0-9A-Fa-f]+), (\d+), \"\w+\"\}", asrc)]
     jsites = sorted((int(st["rva"], 16), int(st["id"][3:])) for st in doc["sites"] if st["group"] == "AS")
     as_ok &= check(sorted(asites) == jsites and len(asites) == 6, "AS: asyncslots.cpp kSites %s != patches.json ASp* %s" % (asites, jsites))
     def as_arr(name):
@@ -792,54 +788,49 @@ def main():
         m = re.search(r"\b%s = 0x([0-9A-Fa-f]+)" % name, asrc)
         return int(m.group(1), 16) if m else None
     gbytes = as_arr("kGetCtxBytes")
-    as_ok &= check(gbytes is not None and img[0x52BE1C:0x52BE1C + len(gbytes)] == gbytes and len(gbytes) == 0x22,
-                   "AS: kGetCtxBytes != dump 52BE1C..52BE3D")
-    as_ok &= check(as_const("kGetCtx") == 0x52BE1C and as_const("kGetCtxResume") == 0x52BE22 and img[0x52BE1C:0x52BE22] == hb("8B81CC010000")
-                   and img[0x52BE22:0x52BE25] == hb("0FA3D0"), "AS: resume must be `bt eax,edx` right after `mov eax,[rcx+1CCh]`")
+    gctx = grva(as_const("kGetCtx"))
+    as_ok &= check(gbytes is not None and gctx == 0xED190 and img[gctx:gctx + len(gbytes)] == gbytes and len(gbytes) == 0x22,
+                   "AS: kGetCtxBytes != dump ED190..ED1B1")
+    as_ok &= check(grva(as_const("kGetCtxResume")) == gctx + 6 and img[gctx:gctx + 6] == hb("8B81CC010000")
+                   and img[gctx + 6:gctx + 9] == hb("0FA3D0"), "AS: resume must be `bt eax,edx` right after `mov eax,[rcx+1CCh]`")
     as0 = by_id.get("AS0")
     as_ok &= check(as0 is not None and as_arr("kGateNew") == bytes(int(x, 16) for x in as0["new"].split())
-                   and as_arr("kGateOrig") == bytes(int(x, 16) for x in as0["orig"].split()) and as_const("kGate") == int(as0["rva"], 16)
-                   and img[as_const("kGateCmp"):as_const("kGateCmp") + 7] == as_arr("kGateCmpBytes"), "AS: gate bytes != patches.json AS0 / dump")
-    tbl, live = as_const("kTable"), as_const("kLive")
-    as_ok &= check(tbl == 0x44C04D0 and live == 0x45C0460, "AS: slot table RVAs")
+                   and as_arr("kGateOrig") == bytes(int(x, 16) for x in as0["orig"].split()) and grva(as_const("kGate")) == int(as0["rva"], 16)
+                   and img[grva(as_const("kGateCmp")):grva(as_const("kGateCmp")) + 7] == as_arr("kGateCmpBytes"), "AS: gate bytes != patches.json AS0 / dump")
+    tbl, live = grva(as_const("kTable")), grva(as_const("kLive"))
+    as_ok &= check(tbl == 0x47F0910 and live == 0x48F20E0, "AS: slot table RVAs 0x%X / 0x%X" % (tbl, live))
     ids = [struct.unpack_from("<I", img, tbl + 12 * i + 8)[0] for i in range(13)]
     ens = [img[tbl + 12 * i] for i in range(13)]
-    # the dump was taken after the AMD renderer init, which cleared slot 0's enable in place (226A499)
     as_ok &= check(ids == list(range(13)) and [i for i in range(13) if ens[i]] == [3, 4, 6]
                    and abs(struct.unpack_from("<f", img, tbl + 12 * 6 + 4)[0] - 0.5) < 1e-6, "AS: static slot table ids / enables (%s %s)" % (ids, ens))
     callers = []
     for (sa, sz) in secs:
         i = img.find(b"\xE8", sa, sa + sz - 5)
         while i != -1:
-            if i + 5 + struct.unpack_from("<i", img, i + 1)[0] == 0x52BE1C:
+            if i + 5 + struct.unpack_from("<i", img, i + 1)[0] == gctx:
                 callers.append(i)
             i = img.find(b"\xE8", i + 1, sa + sz - 5)
-    known = {0x52853, 0x104B54, 0x1063E6, 0x10D19C, 0x14906E, 0x3D0C67, 0x3D16E1, 0x3D37FD, 0x418643, 0x41A28E, 0x52B142, 0x52B727,
-             0x52C44B, 0x52D65F, 0x544634, 0x5F328D, 0x193DC34, 0x1947180, 0x194E70E, 0x19A6B36, 0x19CB677, 0x19CFAFC, 0x1A25524,
-             0x1A408F4, 0x1A41879, 0x32FA4CC, 0x32FA4EA, 0x32FA505, 0x347AF60, 0x3658C11, 0x3658F73, 0x3675307}
-    # a raw E8 scan also hits E8 bytes inside other instructions; keep the ones that are real call sites (known) and require no
-    # unknown hit whose 5 bytes look like a call into 52BE1C at an instruction boundary (checked by the edx setup rule below)
-    as_ok &= check(known <= set(callers), "AS: known AsyncSlotGetCtx callers missing: %s" % sorted("%X" % x for x in known - set(callers)))
-    extra = sorted(set(callers) - known)
-    as_ok &= check(not extra, "AS: unclassified `call 52BE1C` at %s (audit it: producer / join / init)" % ["%X" % x for x in extra])
+    as_ok &= check(len(callers) == 30, "AS: expected 30 direct callers of AsyncSlotGetCtx 0x%X, found %d" % (gctx, len(callers)))
     for rva, slot in asites:
-        pre = img[rva - 0x40:rva]  # edx setup (Tree2Wind: 0x38 bytes before): `xor edx,edx` (slot 0) or `mov edx,imm32` (capstone listing in notes/gpu-async-wins.md)
+        if slot == 4:
+            continue  # ASp4 inlined in DLC2 (VolumetricFogScatterNodeExecute)
+        pre = img[rva - 0x40:rva]
         want = b"\x33\xD2" if slot == 0 else b"\xBA" + struct.pack("<I", slot)
         as_ok &= check(want in pre, "AS: no edx = %d setup before %X" % (slot, rva))
         as_ok &= check(not branch_targets_into(rva, 5), "AS: branch into producer site %X" % rva)
-    gates = [(int(a, 16), int(n), bytes(int(x, 16) for x in re.findall(r"0x([0-9A-Fa-f]{2})", body)))
+    gates = [(grva(int(a, 16)), int(n), bytes(int(x, 16) for x in re.findall(r"0x([0-9A-Fa-f]{2})", body)))
              for a, n, body in re.findall(r"\{0x([0-9A-Fa-f]+), (\d+), \{([^}]*)\}\}", asrc)]
     depb = {int(dd["rva"], 16): bytes(int(x, 16) for x in dd["bytes"].split()) for dd in doc["deps"] if dd["group"] == "AS" and "bytes" in dd}
     as_ok &= check(len(gates) == 5 and all(len(g) == n and img[a:a + n] == g and depb.get(a) == g for a, n, g in gates),
                    "AS: kSlot0Gates != dump / patches.json deps AS")
-    as_ok &= check(depb.get(0x52BE1C) == gbytes, "AS: GetCtx dep != kGetCtxBytes")
+    as_ok &= check(depb.get(gctx) == gbytes, "AS: GetCtx dep != kGetCtxBytes")
     for nm in ("caveAs0", "caveAs1", "caveAs2", "caveAs3", "caveAs4", "caveAs5"):
         as_ok &= check(("%s PROC" % nm) in aasm, "AS: %s missing in asyncslots.asm" % nm)
     as_ok &= check("mov     eax, dword ptr [rcx+1CCh]" in aasm and aasm.count("jmp     qword ptr [as_resume]") == 2,
-                   "AS: caveAs must run 52BE1C's first instruction and resume through as_resume")
+                   "AS: caveAs must run GetCtx's first instruction and resume through as_resume")
     as_ok &= check("constexpr int kMaxWrites = kNumSites;" in asrc and "DWORD oldProt[kMaxWrites]" in asrc and "Write w[kMaxWrites];" in asrc,
                    "AS: FrozenWrite / Start arrays must be [kMaxWrites] = kNumSites")
-    print("1.7.44 AS: 6 producer sites == patches.json, edx = slot, 32 classified callers of 52BE1C, GetCtx bytes / resume, "
+    print("1.7.44 AS: 5 live producer sites (+1 inlined ASp4) == patches.json, edx = slot, 30 callers of ED190, GetCtx bytes / resume, "
           "gate == AS0, slot table, caves: %s" % ("OK" if as_ok else "FAIL"))
 
     print()

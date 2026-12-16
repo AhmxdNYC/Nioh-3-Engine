@@ -19,8 +19,8 @@ namespace {
 
 // ---- v2.02 addresses (RVAs). Sources: notes\loading.md §2, re\symbols\incoming\loading.tsv ----
 constexpr uint32_t kGameMainPtr = 0x4759910;   // g_GameMainPtr
-constexpr uint32_t kGmStopFlag58A = 0x58A;     // level-load window byte (Pause::SetFlag index 2)
-constexpr uint32_t kGmFrameCounter = 0x610;    // +1 per rendered frame
+constexpr uint32_t kGmStopFlag58A = 0x592;     // level-load window byte (Pause::SetFlag index 2, DLC2 +8)
+constexpr uint32_t kGmFrameCounter = 0x618;    // +1 per rendered frame (DLC2 +8)
 constexpr uint32_t kGmLoaderCap1 = 0x4D;       // boot flag: loader in-flight cap 1 when set, else 10 (1FEE80 / 1FF3A8)
 constexpr uint32_t kStagePtr = 0x45B9E58;      // stage/scene system; +760h == 3 -> Load::IsStageLoadEnd (A40A30)
 constexpr uint32_t kStageState = 0x760;
@@ -38,8 +38,8 @@ constexpr uint32_t kFtSeq = 0x4757470;     // g_FastTravelSeq: +0 state, +4 time
 constexpr uint32_t kWarpSeqB = 0x47098A0;  // g_WarpSeqB: +0 state, +4 timer
 constexpr uint32_t kBlkPtr = 0x45B9E40;    // [[45B9E40]+58h] == 0 required by FT state 6
 constexpr uint32_t kBlkOff = 0x58;
-constexpr uint32_t kWidgetPtr = 0x45C84A8; // [[45C84A8]+430h] != 0 -> UiBlockingWidgetActive 5A377C (FT state 6)
-constexpr uint32_t kWidgetOff = 0x430;
+constexpr uint32_t kWidgetPtr = 0x45C84A8; // [[45C84A8]+430h/450h] != 0 -> UiBlockingWidgetActive 5A377C (FT state 6)
+inline uint32_t WidgetOff() { return gamerva::IsDlc2() ? 0x450u : 0x430u; }
 
 enum Kind : uint8_t { kMgrSleep, kInflate, kPso, kRead, kGate };
 struct Site {
@@ -51,7 +51,7 @@ struct Site {
 };
 constexpr Site kSites[] = {
     {0x1FEE68, kMgrSleep, kIatSleep, 0},   {0x1FF18C, kMgrSleep, kIatSleep, 1},   {0x1FF371, kMgrSleep, kIatSleep, 2},
-    {0x258A5A, kInflate, 0x420654, 0},     {0x4201F5, kInflate, 0x420654, 0},     {0x420605, kInflate, 0x420654, 0},
+    {0x258A5A, kInflate, 0x420654, 0},     {0x4201F5, kInflate, 0x420654, 0},
     {0x324BD61, kInflate, 0x324D064, 1},   {0x324C409, kInflate, 0x324D064, 1},   {0xA099DD, kInflate, 0xA09A40, 2},
     {0x324C372, kInflate, 0xA09A40, 2},    {0x324C4A1, kInflate, 0xA09A40, 2},
     {0x11970A, kPso, 0x9290D8, 0},         {0x2EFE47C, kPso, 0x9290D8, 1},        {0x119AE1, kPso, 0x58C2B0, 2},
@@ -415,13 +415,15 @@ static bool HookedOutsideImage(const uint8_t* p, uintptr_t imgEnd) {
 
 // Verifies one site and installs it. Returns 0 ok, 1 bytes differ (other patch / other build), 2 no room / not atomic.
 int InstallSite(const Site& s) {
-    uint8_t* p = (uint8_t*)(g_base + s.rva);
+    const uint32_t rva = Grva(s.rva), expect = Grva(s.expect);
+    if (!rva || !expect) return 1;
+    uint8_t* p = (uint8_t*)(g_base + rva);
     const bool isCall = s.kind == kInflate || s.kind == kPso || s.kind == kGate;
     if (isCall) {
         if (p[0] != 0xE8) return 1;
         int32_t rel;
         memcpy(&rel, p + 1, 4);
-        if ((uintptr_t)(p + 5 + rel) != g_base + s.expect) return 1;
+        if ((uintptr_t)(p + 5 + rel) != g_base + expect) return 1;
         uint8_t* t = s.kind == kGate ? NewSaveThunk(HookFor(s)) : NewThunk(nullptr, 0, HookFor(s));
         if (!t || !RelFits(p + 5, t)) return 2;
         const int32_t nrel = (int32_t)((intptr_t)t - (intptr_t)(p + 5));
@@ -432,7 +434,7 @@ int InstallSite(const Site& s) {
     if (p[0] != 0xFF || p[1] != 0x15) return 1;
     int32_t rel;
     memcpy(&rel, p + 2, 4);
-    if ((uintptr_t)(p + 6 + rel) != g_base + s.expect) return 1;
+    if ((uintptr_t)(p + 6 + rel) != g_base + expect) return 1;
     uint8_t pre[9];
     size_t preLen = 0;
     if (s.kind == kMgrSleep) {
@@ -695,7 +697,7 @@ void PollSeq(uint64_t now) {
         if (Rd(p + kBlkOff, v)) blk = (int)v;
     }
     uintptr_t q = 0;
-    if (Rd(g_base + Grva(kWidgetPtr), p) && p && Rd(p + kWidgetOff, q)) widget = q != 0;
+    if (Grva(kWidgetPtr) && Rd(g_base + Grva(kWidgetPtr), p) && p && Rd(p + WidgetOff(), q)) widget = q != 0;
     if (blk != g_sp.blk) {
         if (g_sp.blk != -9) g_log("LoadSeq [[45B9E40]+58h] %d->%d %s", g_sp.blk, blk, when);
         g_sp.blk = blk;
@@ -851,7 +853,7 @@ bool Start(const StartInfo& info) {
         }
         (r == 1 ? differ : skipped)++;
         if (bl < sizeof(bad) - 16) bl += (size_t)snprintf(bad + bl, sizeof(bad) - bl, " %X%s", s.rva, r == 1 ? "(bytes)" : "(atomic)");
-        if (r == 1 && HookedOutsideImage((const uint8_t*)(g_base + s.rva), g_imgEnd)) {  // #164326: our own patch (e.g. LW), not a miss
+        if (r == 1 && Grva(s.rva) && HookedOutsideImage((const uint8_t*)(g_base + Grva(s.rva)), g_imgEnd)) {  // #164326: our own patch (e.g. LW), not a miss
             g_log("LoadStats: site %X already hooked by another patch (e.g. [Patches] LW) - not counted, no skipped line", s.rva);
         } else if (r == 1) {  // #163749: this site stays stock
             char f[48];

@@ -11,7 +11,17 @@
    "pattern": "48 8B 0D ?? ?? ?? ?? 48 85 C9 74 07 48 8B 01 48 FF 60 08 32 C0 C3 CC CC 48 8B 0D ??",
    "offset": 0,
    "used_in": [
+    "probe.cpp",
     "screen.cpp"
+   ]
+  },
+  {
+   "rva": "0xDBD68",
+   "kind": "code",
+   "pattern": "48 8B 05 ?? ?? ?? ?? 48 85 C0 0F 84 ?? ?? ?? ?? 48 8B 80 ?? ?? 00 00 48 85 C0 0F 84 ?? ?? ?? ?? F3 0F 10 97 84 00 00 00 F3 0F 10 87 94 00 00 00 0F 28 DA F3 0F 10 88 14 01 00 00",
+   "offset": 0,
+   "used_in": [
+    "game.cpp"
    ]
   },
   {
@@ -29,6 +39,16 @@
    "pattern": "48 89 5C 24 08 57 48 83 EC 20 32 C0",
    "offset": 0,
    "used_in": [
+    "camera.cpp",
+    "probe.cpp"
+   ]
+  },
+  {
+   "rva": "0x2AC086",
+   "kind": "code",
+   "pattern": "80 BE 31 02 00 00 00 0F 10 86 50 02 00 00 F3 0F 7F 45 A7 74 19 0F 28 4D 87",
+   "offset": 0,
+   "used_in": [
     "camera.cpp"
    ]
   },
@@ -38,7 +58,8 @@
    "pattern": "83 65 D0 00 4C 8D 45 D0 48 8D 54 24",
    "offset": 0,
    "used_in": [
-    "camera.cpp"
+    "camera.cpp",
+    "probe.cpp"
    ]
   },
   {
@@ -47,7 +68,8 @@
    "pattern": "48 8B C4 48 89 58 08 48 89 70 10 48 89 78 18 4C 89 60 20 55 41 56 41 57 48 8D 68 C9 48 81 EC E0 00 00 00 F3",
    "offset": 0,
    "used_in": [
-    "camera.cpp"
+    "camera.cpp",
+    "probe.cpp"
    ]
   },
   {
@@ -56,15 +78,17 @@
    "pattern": "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 56 48 81 EC A0 00 00 00 33 ED 0F 29 70 E8 48 8D",
    "offset": 0,
    "used_in": [
-    "diag.cpp"
+    "diag.cpp",
+    "probe.cpp"
    ]
   },
   {
    "rva": "0x5A37D4",
    "kind": "code",
-   "pattern": "40 53 48 83 EC 20 48 8B 05 ?? ?? ?? ?? 48 8B 98 70 01 00 00 48 85 DB 74 1D 48 8B 03 48 8B CB FF 90 00 01 00 00 84 C0 74 0D 48 8B 03",
+   "pattern": "40 53 48 83 EC 20 48 8B 05 ?? ?? ?? ?? 48 8B 98 ?? ?? ?? ?? 48 85 DB 74 1D 48 8B 03 48 8B CB FF 90 00 01 00 00 84 C0 74 0D 48 8B 03 48 8B CB FF 50 48 84 C0 75 08 32 C0 48 83 C4 20 5B C3 B0 01 EB F6",
    "offset": 0,
    "used_in": [
+    "probe.cpp",
     "screen.cpp"
    ]
   },
@@ -74,7 +98,8 @@
    "pattern": "48 89 5C 24 10 55 48 8D AC 24 20 FF FF FF 48 81 EC E0 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 D0 00 00 00 0F 28 41 40 48 8D",
    "offset": 0,
    "used_in": [
-    "camera.cpp"
+    "camera.cpp",
+    "probe.cpp"
    ]
   },
   {
@@ -83,7 +108,8 @@
    "pattern": "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 56 48 83 EC 60 F3 0F 10 81 F0 01 00 00 0F 57 C9",
    "offset": 0,
    "used_in": [
-    "camera.cpp"
+    "camera.cpp",
+    "probe.cpp"
    ]
   },
   {
@@ -92,15 +118,17 @@
    "pattern": "F3 0F 10 41 10 F3 0F 10 49 18 F3 0F",
    "offset": 0,
    "used_in": [
-    "diag.cpp"
+    "diag.cpp",
+    "probe.cpp"
    ]
   },
   {
    "rva": "0x1125DB0",
    "kind": "code",
-   "pattern": "48 89 6C 24 10 48 89 74 24 18 57 41 56 41 57 48 83 EC 40 48 8B 35 ?? ?? ?? ?? 33 ED 4C 8B 35 ?? ?? ?? ?? 48 85 F6 74 09 48 8B B6 40 5D 3F 00 EB 03 48 8B F5 48 8B 06 4C 8D 44 24 20 BA 80 04 00 00 C7 44 24 20 35 00 00 00 48 8B CE 48 89 6C 24 28 FF 50 28 48 8B F8 48 85 C0 0F 84 ?? ?? ?? ?? BA",
+   "pattern": "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 BA ?? ?? ?? ?? 41 B8 01 00 00 00 48 8B F9 E8 ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? 33 D2 48 8D 9F 40 01 00 00 48 89 07 48 8B CB 41 B8 80 02 00 00 E8 ?? ?? ?? ?? 48 8B CB E8 ?? ?? ?? ?? 33 F6 48 8D 8F 40 04 00 00 48 89 B7 C0 03 00 00",
    "offset": 0,
    "used_in": [
+    "probe.cpp",
     "screen.cpp"
    ]
   },
@@ -115,7 +143,8 @@
    "addend": 0,
    "what": "lea rax, [rip + 0x353aff1]",
    "used_in": [
-    "diag.cpp"
+    "diag.cpp",
+    "probe.cpp"
    ]
   },
   {
@@ -129,7 +158,8 @@
    "addend": 0,
    "what": "lea rax, [rip + 0x353af25]",
    "used_in": [
-    "diag.cpp"
+    "diag.cpp",
+    "probe.cpp"
    ]
   },
   {
@@ -143,7 +173,8 @@
    "addend": 0,
    "what": "lea rax, [rip + 0x353867f]",
    "used_in": [
-    "diag.cpp"
+    "diag.cpp",
+    "probe.cpp"
    ]
   },
   {
@@ -157,7 +188,8 @@
    "addend": 0,
    "what": "lea rax, [rip + 0x3536cd3]",
    "used_in": [
-    "diag.cpp"
+    "diag.cpp",
+    "probe.cpp"
    ]
   },
   {
@@ -171,7 +203,8 @@
    "addend": 0,
    "what": "lea rax, [rip + 0x4113be3]",
    "used_in": [
-    "diag.cpp"
+    "diag.cpp",
+    "probe.cpp"
    ]
   },
   {
@@ -185,7 +218,8 @@
    "addend": 0,
    "what": "lea rax, [rip + 0x4177f38]",
    "used_in": [
-    "diag.cpp"
+    "diag.cpp",
+    "probe.cpp"
    ]
   },
   {
@@ -213,7 +247,8 @@
    "addend": 0,
    "what": "mov rcx, qword ptr [rip + 0x469aa7e]",
    "used_in": [
-    "game.cpp"
+    "game.cpp",
+    "probe.cpp"
    ]
   },
   {
@@ -228,7 +263,8 @@
    "what": "mov rax, qword ptr [rip + 0x46747c7]",
    "used_in": [
     "camera.cpp",
-    "diag.cpp"
+    "diag.cpp",
+    "probe.cpp"
    ]
   }
  ]

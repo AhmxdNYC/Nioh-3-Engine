@@ -75,7 +75,7 @@ int main() {
         assert(r.rcx == 11 && r.rdx == 12 && r.r8 == 13 && r.r9 == 14 && r.r10 == 15 && r.r11 == 16);
         return (uint32_t)r.rax;
     };
-    auto setFps = [](int v) { memcpy(g_fpsObj + 0x614, &v, 4); };
+    auto setFps = [](int v) { memcpy(g_fpsObj + 0x61C, &v, 4); };
     auto count = [&]() { return *(volatile uint32_t*)(page + T::kCount); };
 
     // ---- Fps thunk ----
@@ -118,7 +118,7 @@ int main() {
     void* p = g_comp; memcpy(g_char + 0x3B0, &p, 8);
     p = g_ctrl; memcpy(g_comp + 0x50, &p, 8);
     const int one = 1, two = 2;
-    memcpy(g_ctrl + 0x1574, &one, 4);
+    memcpy(g_ctrl + 0x15A4, &one, 4);
     g_modeObj[0x1D] = 1;
     auto slotVal = []() { return (uintptr_t)t_s.interval; };
     t_s.interval = 0;
@@ -127,9 +127,9 @@ int main() {
     g_modeObj[0x1D] = 0;                                            // 60/30 mode: gate passes every frame
     assert(gated(g_char) == (uintptr_t)g_char && slotVal() == 1);
     g_modeObj[0x1D] = 1;
-    memcpy(g_ctrl + 0x1574, &two, 4);                               // controller not on the half-rate list
+    memcpy(g_ctrl + 0x15A4, &two, 4);                               // controller not on the half-rate list
     gated(g_char); assert(slotVal() == 1);
-    memcpy(g_ctrl + 0x1574, &one, 4);
+    memcpy(g_ctrl + 0x15A4, &one, 4);
     gated(g_char); assert(slotVal() == 2);
     p = nullptr; memcpy(g_comp + 0x50, &p, 8);
     gated(g_char); assert(slotVal() == 1);
@@ -253,9 +253,10 @@ int main() {
         Put(va, {0x41, 0x54, 0x48, 0x83, 0xEC, 0x20, 0xF3, 0x44, 0x0F, 0x7F, 0x24, 0x24, 0xF3, 0x44, 0x0F, 0x10, 0x21});
         Imm(va, 0x48, 0xB8, (uintptr_t)(pg + M.intA));
         Put(va, {0xFF, 0xD0, 0x44, 0x89, 0x22, 0xF3, 0x44, 0x0F, 0x6F, 0x24, 0x24, 0x48, 0x83, 0xC4, 0x20, 0x41, 0x5C, 0xC3});
-        Put(b2, {0x41, 0x54, 0x48, 0x83, 0xEC, 0x20, 0xF3, 0x0F, 0x7F, 0x34, 0x24, 0xF3, 0x0F, 0x10, 0x31});
+        // IntB targets r15d in DLC2 (save/restore r15, store r15d to [rdx])
+        Put(b2, {0x41, 0x57, 0x48, 0x83, 0xEC, 0x20, 0xF3, 0x0F, 0x7F, 0x34, 0x24, 0xF3, 0x0F, 0x10, 0x31});
         Imm(b2, 0x48, 0xB8, (uintptr_t)(pg + M.intB));
-        Put(b2, {0xFF, 0xD0, 0x44, 0x89, 0x22, 0xF3, 0x0F, 0x6F, 0x34, 0x24, 0x48, 0x83, 0xC4, 0x20, 0x41, 0x5C, 0xC3});
+        Put(b2, {0xFF, 0xD0, 0x44, 0x89, 0x3A, 0xF3, 0x0F, 0x6F, 0x34, 0x24, 0x48, 0x83, 0xC4, 0x20, 0x41, 0x5F, 0xC3});
         Put(c2, {0x56, 0x48, 0x83, 0xEC, 0x20, 0xF3, 0x0F, 0x10, 0x09, 0x41, 0x8B, 0x00});
         Imm(c2, 0x49, 0xBB, (uintptr_t)(pg + M.intC));
         Put(c2, {0x41, 0xFF, 0xD3, 0x89, 0x32, 0x0F, 0x9F, 0xC0, 0x88, 0x42, 0x04, 0x48, 0x83, 0xC4, 0x20, 0x5E, 0xC3});
@@ -374,11 +375,11 @@ int main() {
         const T::Layout M2 = T::Build(pg + 0x400, (uintptr_t)&g_modeGlobal, (uintptr_t)&g_fpsGlobal, (uintptr_t)getFps, (uintptr_t)step, slot, true);
         assert(M2.ok && M2.rate == 0);  // no third slot: no Rate thunk
         T::Build(pg, (uintptr_t)&g_modeGlobal, (uintptr_t)&g_fpsGlobal, (uintptr_t)getFps, (uintptr_t)step, slot3, true);
-        // stub int run(int d /*ecx*/, int n /*edx*/): push r12 ; sub rsp,20h ; mov r12d,edx ; call Rate ; mov eax,ecx ; ...
+        // stub int run(int d /*ecx*/, int n /*edx*/): push r15 ; sub rsp,20h ; mov r15d,edx ; call Rate ; mov eax,ecx ; ...
         std::vector<uint8_t> rs;
-        Put(rs, {0x41, 0x54, 0x48, 0x83, 0xEC, 0x20, 0x41, 0x89, 0xD4});
+        Put(rs, {0x41, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x41, 0x89, 0xD7});
         Imm(rs, 0x48, 0xB8, (uintptr_t)(pg + M.rate));
-        Put(rs, {0xFF, 0xD0, 0x89, 0xC8, 0x48, 0x83, 0xC4, 0x20, 0x41, 0x5C, 0xC3});
+        Put(rs, {0xFF, 0xD0, 0x89, 0xC8, 0x48, 0x83, 0xC4, 0x20, 0x41, 0x5F, 0xC3});
         memcpy(pg + 0x800, rs.data(), rs.size());
         FlushInstructionCache(GetCurrentProcess(), pg, 4096);
         auto rate = reinterpret_cast<int (*)(int, int)>(pg + 0x800);

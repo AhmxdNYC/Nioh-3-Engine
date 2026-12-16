@@ -299,12 +299,19 @@ void Start(const StartInfo& info) {
                 static const char kMsg[] = "invalid unordered_map<K, T> key";
                 ok = memcmp((const void*)msg, kMsg, sizeof kMsg) == 0;
             }
+            int nRets = 0;
+            int nSkipped = 0;
             for (int i = 0; ok && i < ms.nCalls; ++i) {
                 const uintptr_t c = ms.calls[i];
-                ok = c != info.base && *(const uint8_t*)c == 0xE8 && CallTarget(c) == atFn;
-                rets[i] = c + 5;
+                if (c != info.base && *(const uint8_t*)c == 0xE8 && CallTarget(c) == atFn)
+                    rets[nRets++] = c + 5;
+                else
+                    ++nSkipped;
             }
-            const size_t len = ok ? BuildMapMiss(p, rets, ms.nCalls, msg, thrower, L) : 0;
+            if (ok && nRets > 0 && nSkipped > 0)
+                g_log("PADGUARD: pad map guard %s: %d of %d call sites guarded (%d inlined/non-call on this build, skipped)",
+                      kMapTag[m], nRets, ms.nCalls, nSkipped);
+            const size_t len = (ok && nRets > 0) ? BuildMapMiss(p, rets, nRets, msg, thrower, L) : 0;
             const intptr_t jd = (intptr_t)(p + L.cave) - (intptr_t)(miss + 5);
             if (!len || jd < INT32_MIN || jd > INT32_MAX) {
                 g_log("PADGUARD: pad map guard %s not installed (at() bytes or its pad calls differ - another patch or build)",

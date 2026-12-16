@@ -35,7 +35,20 @@ void (*g_log)(const char*, ...) = nullptr;
 bool g_on = false;
 int g_level = 0;  // [Profiler] MemStats: 1 = 30 s line, 2 = + 1 s 'stats vs:' line (VS probe, 1.7.48)
 uintptr_t g_base = 0;
+uintptr_t g_imgSize = 0x5000000;
 bool g_known = false;
+
+void InitImageSize(uintptr_t base) {
+    if (!base) return;
+    __try {
+        const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+        if (dos->e_magic != IMAGE_DOS_SIGNATURE) return;
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
+        if (nt->Signature == IMAGE_NT_SIGNATURE && nt->OptionalHeader.SizeOfImage >= 0x10000)
+            g_imgSize = nt->OptionalHeader.SizeOfImage;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+}
 void* (*g_getDev)() = nullptr;
 
 // v2.02 engine layout (notes\memory-leaks.md §5): g_RenderGlobals (GfxDevice*) at RVA 45BA588, ID3D12Device* at
@@ -226,7 +239,7 @@ uintptr_t Ptr(uintptr_t a) { return *reinterpret_cast<volatile uintptr_t*>(a); }
 bool ReadPool(uintptr_t base, PoolRead* r) {
     __try {
         uintptr_t a = Ptr(base + Grva(kRvaPoolRoot));
-        if (!a || !(a = Ptr(a + 0x530)) || !(a = Ptr(a + 0xF8))) return false;
+        if (!a || !(a = Ptr(a + 0x538)) || !(a = Ptr(a + 0xF8))) return false;
         const uintptr_t p = Ptr(a + 0x70);
         if (!p) return false;
         r->p = p;
@@ -263,7 +276,7 @@ volatile LONG g_nRows = 0;
 SRWLOCK g_rowLock = SRWLOCK_INIT;
 uint32_t ToRva(void* a) {
     const uintptr_t x = reinterpret_cast<uintptr_t>(a);
-    return (g_base && x >= g_base && x < g_base + 0x5000000) ? (uint32_t)(x - g_base) : 0xFFFFFFFFu;
+    return (g_base && x >= g_base && x < g_base + g_imgSize) ? (uint32_t)(x - g_base) : 0xFFFFFFFFu;
 }
 __declspec(noinline) void NoteSys(char kind, UINT64 bytes, int weight = 1) {
     void* fr[10] = {};
@@ -729,6 +742,7 @@ void LogBinds() {
 bool Start(const StartInfo& info) {
     g_log = info.log;
     g_base = info.base;
+    InitImageSize(g_base);
     g_known = info.knownBuild;
     g_getDev = info.getD3D12Device;
     g_level = info.iniPath ? (int)GetPrivateProfileIntW(L"Profiler", L"MemStats", 0, info.iniPath) : 0;
@@ -875,6 +889,7 @@ bool BootIat(uintptr_t base, const wchar_t* iniPath, void (*log)(const char*, ..
     vs::g_forceSys = lvl < 2 ? 0 : (int)GetPrivateProfileIntW(L"Profiler", L"VSForceSysUpload", 0, iniPath);
     g_log = log;
     g_base = base;
+    InitImageSize(g_base);
     g_known = true;
     if (HANDLE t = CreateThread(nullptr, 0, vs::IatThread, nullptr, 0, nullptr)) {
         SetThreadPriority(t, THREAD_PRIORITY_ABOVE_NORMAL);
