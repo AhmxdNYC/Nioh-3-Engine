@@ -296,9 +296,13 @@ static void PstKiHookInstall(void) {
     g_pst_ki_hooked = 2;
     // 325F40 (attacker of a hit, same check as HpDmgHookInstall): mov rcx,[rcx+198h] | jmp 325F4C
     if (!g_pst_atk_ok) g_pst_atk_ok = !memcmp((void*)(B + Grva(0x325F40)), "\x48\x8B\x89\x98\x01\x00\x00\xE9\x00\x00\x00\x00", 12);
-    uint8_t* site = (uint8_t*)(B + Grva(0x329E9D));
-    // site - 20: mov r14d,98h | movaps xmm1,xmm13 | mov rcx,[rax+3A0h] | add rcx,r14 (then call 844604)
-    if (!g_pst_atk_ok || !Grva(0x329E9D) || memcmp(site - 20, "\x41\xBE\x98\x00\x00\x00\x41\x0F\x28\xCD\x48\x8B\x88\xA0\x03\x00\x00\x49\x03\xCE", 20)) {
+    const uint32_t ki_rva = Grva(0x329E9D);
+    uint8_t* site = (uint8_t*)(B + ki_rva);
+    // site - 20 (v2.02): mov r14d,98h | movaps xmm1,xmm13 | mov rcx,[rax+3A0h] | add rcx,r14 (then call 844604)
+    // site - 19 (DLC2):  mov edi,98h  | movaps xmm1,xmm13 | mov rcx,[rax+3A0h] | add rcx,rdi (then call 844604)
+    const int ki_ok = ki_rva && (!memcmp(site - 20, "\x41\xBE\x98\x00\x00\x00\x41\x0F\x28\xCD\x48\x8B\x88\xA0\x03\x00\x00\x49\x03\xCE", 20) ||
+                                 !memcmp(site - 19, "\xBF\x98\x00\x00\x00\x41\x0F\x28\xCD\x48\x8B\x88\xA0\x03\x00\x00\x48\x03\xCF", 19));
+    if (!g_pst_atk_ok || !ki_ok) {
         Log("hook Ki damage 329E9D: bytes differ (attacker getter ok %d), Ki damage I deal / one-hit Ki break off", (int)g_pst_atk_ok); PSkip_Off("Training", "hook Ki damage 329E9D", "KiDamageDealtPct");  /* #163749 */ return; }
     uint8_t* s = NearPage(site); if (!s) { Log("hook Ki damage 329E9D: no stub page, off"); return; }
     uint8_t* p = s; *p++ = 0x4D; *p++ = 0x8B; *p++ = 0xC5;  // mov r8, r13 (the hit) = PstKiDamage's 3rd argument
@@ -327,15 +331,22 @@ static DWORD g_soul_drop[1200]; static uint32_t g_soul_dropc[1200];  // human #6
 // human #58339: [Practice] SoulCoreMin = "FC9F:3,9C04:1" (hex item id : count) - a soul core below its floor is topped up (gives back a lost one)
 static char g_soul_min_str[128]; static uint16_t g_soul_min_id[8]; static uint32_t g_soul_min_n[8]; static int g_soul_nmin = -1;  // human #58313: item ids seen used in a seal throw
 static __attribute__((noinline)) uint64_t PstSoulFindGlob(void) {
+    const uint32_t gr = Grva(0x4751530);
+    if (gr) { Log("SOULCORE g:Inventory found at +%X (Grva 4751530)", gr); return B + gr; }
     __try {
         const IMAGE_DOS_HEADER* dos = (const IMAGE_DOS_HEADER*)B; const IMAGE_NT_HEADERS64* nt = (const IMAGE_NT_HEADERS64*)(B + dos->e_lfanew);
         const IMAGE_SECTION_HEADER* sh = IMAGE_FIRST_SECTION(nt);
         for (int k = 0; k < nt->FileHeader.NumberOfSections; ++k, ++sh) {
             if (!(sh->Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
-            const uint8_t* p = (const uint8_t*)(B + sh->VirtualAddress); const uint8_t* e = p + sh->Misc.VirtualSize - 11; uint64_t hit = 0; int n = 0;
+            const uint8_t* p = (const uint8_t*)(B + sh->VirtualAddress); const uint8_t* e = p + sh->Misc.VirtualSize - 20; uint64_t hit = 0; int n = 0;
             for (; p < e; ++p)
-                if (p[0] == 0x48 && p[1] == 0x8B && p[2] == 0x2D && p[7] == 0x45 && p[8] == 0x33 && p[9] == 0xD2 && p[10] == 0x45 && p[11] == 0x8A) {
-                    hit = (uint64_t)(p + 7 + *(const int32_t*)(p + 3)); ++n; }
+                if (p[0] == 0x48 && p[1] == 0x8B && p[2] == 0x2D && p[7] == 0x45 && p[8] == 0x33 && (p[9] == 0xD2 || p[9] == 0xDB) && p[10] == 0x45 && p[11] == 0x8A) {
+                    const uint8_t r = (uint8_t)(p[9] == 0xDB);
+                    if (p[12] == (uint8_t)(0xFA + r) && p[13] == 0x45 && p[14] == 0x8B && p[15] == (uint8_t)(0xE2 + r) &&
+                        p[16] == 0x4C && p[17] == 0x8B && p[18] == 0x6D && p[19] == 0x00) {
+                        hit = (uint64_t)(p + 7 + *(const int32_t*)(p + 3)); ++n;
+                    }
+                }
             if (n == 1) { Log("SOULCORE g:Inventory found at +%llX (load at a unique site)", (unsigned long long)(hit - B)); return hit; }
             if (n) { Log("SOULCORE g:Inventory signature hit %d times, infinite soul cores off", n); PSkip_Off("Training", "SOULCORE g:Inventory signature", "PlayerInfiniteSoulCore");  /* #163749 */ return 0; }
         }

@@ -134,9 +134,11 @@ __attribute__((naked, used)) static void FpEntry(void) { __asm__ volatile("movq 
 static void FpInstall(void) {
     if (g_fp_hooked) return;
     LARGE_INTEGER f; QueryPerformanceFrequency(&f); g_fp_qpf = 1000.0 / (double)f.QuadPart;
-    static const uint8_t pro[21] = {0x48, 0x85, 0xC9, 0x0F, 0x84, 0x80, 0x0F, 0x00, 0x00, 0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x10, 0x4C, 0x89, 0x48, 0x20, 0x55};
+    static const uint8_t head[5] = {0x48, 0x85, 0xC9, 0x0F, 0x84};  // test rcx,rcx; je rel32 (disp32 = 0xF80 on v2.02, 0xFE5 on DLC2)
+    static const uint8_t body[12] = {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x10, 0x4C, 0x89, 0x48, 0x20, 0x55};
     const uint32_t site = Grva(0x2B4A3C);  // TASK #194914: hook the byte-verified +9 of this same lookup, never a second unverified one (2B4A45)
-    if (!site || memcmp((void*)(B + Grva(0x2B4A3C)), pro, sizeof pro)) { g_fp_hooked = 2; Log("FRAMEPROBE hook 2B4A3C: bytes differ, probe off"); PSkip_Off("Training", "FRAMEPROBE hook 2B4A3C", g_cfg_fp ? "FrameProbe" : g_pst.v[PS_FRAME_METER] ? "FrameMeter" : g_pst.v[PS_PLAYER_METER] ? "PlayerFrameMeter" : "KiWindow");  /* #163749 */ return; }
+    const uint8_t* p = site ? (const uint8_t*)(B + site) : 0;
+    if (!p || memcmp(p, head, sizeof head) || memcmp(p + 9, body, sizeof body)) { g_fp_hooked = 2; Log("FRAMEPROBE hook 2B4A3C: bytes differ, probe off"); PSkip_Off("Training", "FRAMEPROBE hook 2B4A3C", g_cfg_fp ? "FrameProbe" : g_pst.v[PS_FRAME_METER] ? "FrameMeter" : g_pst.v[PS_PLAYER_METER] ? "PlayerFrameMeter" : "KiWindow");  /* #163749 */ return; }
     HOOK_SET(o_fp, site + 9, 12, (void*)FpEntry); g_fp_hooked = o_fp ? 1 : 2;
     if (!o_fp) return;
     Log("FRAMEPROBE hook 2B4A3C (+9 = 2B4A45): on, read only (%s)", g_cfg_fp ? "log on, [Debug] FrameProbe 1" : "frame meter only, no log lines");

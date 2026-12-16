@@ -366,6 +366,15 @@
    ]
   },
   {
+   "rva": "0x118DA8",
+   "kind": "code",
+   "pattern": "48 89 5C 24 10 48 89 6C 24 18 56 57 41 56 48 83 EC 30 33 DB 49 8B E8 4C 8B F2 48 8B F9 39 99 F0 0A 00 00 76 1F 83 BC 9F",
+   "offset": 0,
+   "used_in": [
+    "cbvupload.cpp"
+   ]
+  },
+  {
    "rva": "0x118E19",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 83 A4 9F 70 0B 00 00",
@@ -387,6 +396,15 @@
    "rva": "0x118F4D",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 44 8B 44 24 30 48 8D 94 24 80 00",
+   "offset": 0,
+   "used_in": [
+    "cbvupload.cpp"
+   ]
+  },
+  {
+   "rva": "0x1192B0",
+   "kind": "code",
+   "pattern": "48 89 5C 24 08 48 8B 41 30 4D 8B D8 44 8B 41 44 8B DA 41 8D 14 18 44 8D 52 FF 4E 8B 14 D0 4D 3B",
    "offset": 0,
    "used_in": [
     "cbvupload.cpp"
@@ -1798,6 +1816,15 @@
    ]
   },
   {
+   "rva": "0x4959EC",
+   "kind": "code",
+   "pattern": "48 89 5C 24 10 55 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 E1 48 81 EC 90 00 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 0F 41 83 79 40 00 4D",
+   "offset": 0,
+   "used_in": [
+    "cbvupload.cpp"
+   ]
+  },
+  {
    "rva": "0x495AF2",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 44 8B 45 BF 48 8D 55 FF 48 8B 8F E0 08 00 00",
@@ -2375,6 +2402,15 @@
    ]
   },
   {
+   "rva": "0xB94250",
+   "kind": "code",
+   "pattern": "48 8B C1 4C 8D 15 ?? ?? ?? ?? 49 83 F8 0F 0F 87 0C 01 00 00 66 66 66 66 0F 1F 84 00 00 00 00 00 47 8B 8C 82 ?? ?? ?? ?? 4D 03 CA 41 FF E1 C3 90",
+   "offset": 0,
+   "used_in": [
+    "cbvupload.cpp"
+   ]
+  },
+  {
    "rva": "0xBDCC46",
    "kind": "code",
    "pattern": "FF 15 ?? ?? ?? ?? 85 C0 74 74 45 33 C0 48 8B D6 41 8B CE E8 ?? ?? ?? ?? 48 85 C0 78 61 8B 44 24 30 48 3B E8",
@@ -2765,7 +2801,7 @@
   {
    "rva": "0x1C35393",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 44 38 6F 7D 0F 85 ?? ?? ?? ?? E8",
+   "pattern": "E8 ?? ?? ?? ?? 44 38 6F ?? 0F 85 AD 01 00 00 E8",
    "offset": 0,
    "used_in": [
     "bootnotice.cpp"
@@ -2774,8 +2810,8 @@
   {
    "rva": "0x1C353A2",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 84 C0 0F 84 ?? ?? ?? ?? 66 0F 6F 05 ?? ?? 09 02 0F 57 C9",
-   "offset": 0,
+   "pattern": "44 38 6F ?? 0F 85 AD 01 00 00 E8 ?? ?? ?? ?? 84 C0 0F 84 A0 01 00 00",
+   "offset": 10,
    "used_in": [
     "bootnotice.cpp"
    ]
@@ -3810,7 +3846,6 @@
    "addend": 0,
    "what": "mov rcx, qword ptr [rip + 0x4799aa3]",
    "used_in": [
-    "bootnotice.cpp",
     "savefiles.cpp"
    ]
   },
@@ -3970,7 +4005,6 @@
    "what": "mov rcx, qword ptr [rip + 0x469aa7e]",
    "used_in": [
     "aitimer120.cpp",
-    "holdkeygap.cpp",
     "tour.cpp",
     "vpad.cpp"
    ]
