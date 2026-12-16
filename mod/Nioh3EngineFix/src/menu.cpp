@@ -362,10 +362,15 @@ void ForceCloseIfDead(ULONGLONG t) {
 
 // ---- pad feed (game input thread via the IAT hook; Present thread for own polling) ------------------------------------
 // No C++ objects with destructors here: called inside __try.
+volatile LONG g_lastStickRx = 0, g_lastStickRy = 0;
+volatile LONG64 g_lastStickMs = 0;
 void PadFeed(DWORD idx, XINPUT_STATE* st, bool own) {
     const ULONGLONG t = Now();
     PadSlot& s = g_pad[idx];
     XINPUT_GAMEPAD& g = st->Gamepad;
+    InterlockedExchange(&g_lastStickRx, (LONG)g.sThumbRX);
+    InterlockedExchange(&g_lastStickRy, (LONG)g.sThumbRY);
+    InterlockedExchange64(&g_lastStickMs, (LONG64)t);
     padviz::Feed((int)idx, g.wButtons, g.sThumbLX, g.sThumbLY, g.sThumbRX, g.sThumbRY, g.bLeftTrigger, g.bRightTrigger, t);  // raw, before any masking
     padcard::Feed(idx, g.wButtons, g.sThumbLX, g.sThumbLY, g.sThumbRX, g.sThumbRY, t);  // UO #8 status card, raw, read-only
     paddebug::Record(idx, st->dwPacketNumber, g.wButtons, g.sThumbLX, g.sThumbLY, g.sThumbRX, g.sThumbRY, g.bLeftTrigger, g.bRightTrigger, own, t);  // #97485 raw, read-only
@@ -5490,6 +5495,11 @@ bool ReportWindowHeld() { return IsOpen() && (g_stopTick != 0 || g_rbOn != 0); }
 int GamePauseReason() { return (int)g_pauseReason; }
 bool OverlaysHiddenForGameMenu() { return g_cfg.ovMenuHide && g_ovMenuGate && !IsOpen(); }
 int GameMenuRepeatGate() { return (g_gameMenuOpen ? 1 : 0) | (g_ctlOff ? 2 : 0) | (g_gameMenuStick ? 4 : 0); }  // #137478 vpad state; bit2 #140978
+void LastRightStick(int* rx, int* ry, uint64_t* atMs) {
+    if (rx) *rx = (int)InterlockedCompareExchange(&g_lastStickRx, 0, 0);
+    if (ry) *ry = (int)InterlockedCompareExchange(&g_lastStickRy, 0, 0);
+    if (atMs) *atMs = (uint64_t)InterlockedCompareExchange64(&g_lastStickMs, 0, 0);
+}
 void ReleaseFreeze() {  // DLL unload: give the stop request back whatever state the menu is in
     InterlockedExchange(&g_open, 0);
     for (int i = 0; i < 100 && InterlockedCompareExchange(&g_freezeBusy, 1, 0) != 0; ++i) Sleep(1);

@@ -2390,6 +2390,24 @@
    ]
   },
   {
+   "rva": "0x18D94E2",
+   "kind": "code",
+   "pattern": "48 89 05 ?? ?? ?? ?? 48 89 1D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48",
+   "offset": 0,
+   "used_in": [
+    "fwarp.cpp"
+   ]
+  },
+  {
+   "rva": "0x18DFDF4",
+   "kind": "code",
+   "pattern": "4C 8B C2 48 8B D1 4D 85 C0 74 12 48 85 C9 74 0D 48 8B 01 48 8B 08 48 8B 01 48 FF 60 40 B8 06 00 00 00 C3 CC",
+   "offset": 0,
+   "used_in": [
+    "fwarp.cpp"
+   ]
+  },
+  {
    "rva": "0x198357C",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 85 C0 0F 8E ?? ?? ?? ?? 48 8B 57 60 4C 8B 4F",
@@ -3076,6 +3094,33 @@
    ]
   },
   {
+   "rva": "0x3777CFF",
+   "kind": "code",
+   "pattern": "48 8D 2D ?? ?? ?? ?? 45 33 F6 80 7F",
+   "offset": 0,
+   "used_in": [
+    "fwarp.cpp"
+   ]
+  },
+  {
+   "rva": "0x377E14C",
+   "kind": "code",
+   "pattern": "43 FF 94 01 88 06 10 00 85 C0 74 05",
+   "offset": 0,
+   "used_in": [
+    "fwarp.cpp"
+   ]
+  },
+  {
+   "rva": "0x377E302",
+   "kind": "code",
+   "pattern": "4C 39 73 18 74 0F 48 8D 05 ?? ?? ??",
+   "offset": 0,
+   "used_in": [
+    "fwarp.cpp"
+   ]
+  },
+  {
    "rva": "0x38E2338",
    "kind": "iat",
    "iat": "KERNEL32.dll!Sleep",
@@ -3281,6 +3326,20 @@
    ]
   },
   {
+   "rva": "0x44BB550",
+   "kind": "global",
+   "pattern": "48 8D 15 ?? ?? ?? ?? 49 8B CF 0F 95",
+   "offset": 0,
+   "anchor": "0x18D94BD",
+   "disp_off": 3,
+   "insn_len": 7,
+   "addend": 0,
+   "what": "lea rdx, [rip + 0x2be208c]",
+   "used_in": [
+    "fwarp.cpp"
+   ]
+  },
+  {
    "rva": "0x44C04D0",
    "kind": "global",
    "pattern": "48 8D 05 ?? ?? ?? ?? 0F 28 C1 F3 0F 11 4F 28 0F C6 C1 55 0F",
@@ -3393,6 +3452,7 @@
    "used_in": [
     "bkstats.cpp",
     "dllmain.cpp",
+    "fwarp.cpp",
     "gpuprof.cpp",
     "memstats.cpp",
     "osd.cpp",
@@ -3673,6 +3733,20 @@
    ]
   },
   {
+   "rva": "0x47092B0",
+   "kind": "global",
+   "pattern": "48 39 05 ?? ?? ?? ?? 48 89 85 88 00",
+   "offset": 0,
+   "anchor": "0x18D9018",
+   "disp_off": 3,
+   "insn_len": 7,
+   "addend": 0,
+   "what": "cmp qword ptr [rip + 0x2e30291], rax",
+   "used_in": [
+    "fwarp.cpp"
+   ]
+  },
+  {
    "rva": "0x47098A0",
    "kind": "global",
    "pattern": "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 0C 8B 00 83 E8 02 83 F8 02",
@@ -3735,6 +3809,20 @@
    ]
   },
   {
+   "rva": "0x4751490",
+   "kind": "global",
+   "pattern": "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 1B 83 B8 74 0B 00 00 00 74 09 48 8D 90 A0 01 00 00",
+   "offset": 0,
+   "anchor": "0xDCCC2",
+   "disp_off": 3,
+   "insn_len": 7,
+   "addend": 0,
+   "what": "mov rax, qword ptr [rip + 0x46747c7]",
+   "used_in": [
+    "fwarp.cpp"
+   ]
+  },
+  {
    "rva": "0x47514D0",
    "kind": "global",
    "pattern": "48 8B 05 ?? ?? ?? ?? 48 8B 70 08 8B",
@@ -3791,6 +3879,7 @@
    "used_in": [
     "aitimer120.cpp",
     "fullrate120.cpp",
+    "fwarp.cpp",
     "groupthink120.cpp",
     "jt.cpp",
     "loadonly.cpp",

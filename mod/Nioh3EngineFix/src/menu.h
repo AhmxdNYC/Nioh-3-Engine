@@ -130,6 +130,8 @@ int GamePauseReason();
 // Training frame / style / negative-Ki meters, Boss Rematch soul core HUD) hide then. Export Nioh3EngineFix_OverlayHide.
 bool OverlaysHiddenForGameMenu();
 int GameMenuRepeatGate();  // bit0 hold-repeat gate on, bit1 game control-off reason active (#137478), bit2 left stick centred for the game (#140978)
+// Raw right-stick axes (-32768..32767) and timestamp (GetTickCount64 ms) from the last pad poll (lock-free, read-only).
+void LastRightStick(int* rx, int* ry, uint64_t* atMs);
 void ReleaseFreeze();  // gives back the menu's game-time stop request (DLL unload)
 // "F10 / Esc x3 / Start x3": all ways to open the menu (startup popup, pause hint)
 const char* OpenHint();

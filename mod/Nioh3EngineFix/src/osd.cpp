@@ -61,6 +61,7 @@
 #include "osd_font.h"
 #include "../../shared/osd_stroke_data.h"
 #include "padviz.h"
+#include "fwarp.h"
 #include "inputhist_draw.h"
 #include "osd_shaders.h"
 #include "padviz_atlas_data.h"
@@ -1383,6 +1384,7 @@ void WaitIdle(Ctx& c, DWORD ms) {
 
 std::atomic<uint64_t> g_coverContextGeneration{1};
 void DestroyCtx(Ctx& c) {
+    if (&c == &g_ctx) fwarp::Reset();  // FrameWarp: resources belong to this context's device/queue
     g_coverContextGeneration.fetch_add(1);
     WaitIdle(c, 1500);  // the old context's last submission must be done before anything it uses is released
     if (c.upload && c.mapped) c.upload->Unmap(0, nullptr);
@@ -2187,6 +2189,17 @@ void OnPresent(IDXGISwapChain* sc, cover_present::Ticket* cover) {
         g_proxyTickAt = now;
     }
     static bool loggedFirst = false;
+    // [Latency] FrameWarp: Mode B (FG-on presentCallback install + safe game-queue HUD-less/UI-mask copy ring)
+    // on proxy Present BEFORE original proxy Present; Mode A (FG-off late camera warp) before DrawFrame.
+    if (fwarp::On()) {
+        if (t_inProxyCall && g_ctx.dev) {
+            ID3D12CommandQueue* pq = ProxyQueueFor(g_ctx.dev);
+            fwarp::OnProxyPresent(g_ctx.dev, pq, now);
+            if (pq) pq->Release();
+        } else if (!t_inProxyCall && !t_isFsr && !t_foreign && g_ctx.sc3) {
+            fwarp::Apply(g_ctx.dev, g_ctx.q, g_ctx.sc3, now);
+        }
+    }
     // #173519: while the FG presenter draws the overlay on every displayed frame (real + generated), the proxy present
     // only ticks; drawing here too would put the overlay into the real frames twice (and only there).
     if (!(t_inProxyCall && FgDrawLive(now)) && DrawFrame(g_ctx, now)) {
@@ -2957,6 +2970,19 @@ void Start(const StartupInfo& si) {
             }
             g_cfg.maxLatency = std::clamp(ml, 0, 16);
         }
+        {  // [Latency] FrameWarp (fwarp.h): default 0 = off (zero hooks / zero writes / stock behavior)
+            fwarp::Cfg fc;
+            fc.mode = I(L"Latency", L"FrameWarp", 0);
+            fc.fgOn = I(L"Latency", L"FrameWarpFgOn", 1);
+            fc.lag = I(L"Latency", L"FrameWarpLag", 1);
+            fc.maxDeg = IniFloat(f, L"Latency", L"FrameWarpMaxDeg", 12.f);
+            fc.flip = I(L"Latency", L"FrameWarpFlip", 0);
+            fc.logFrames = I(L"Latency", L"FrameWarpLog", 300);
+            fc.uiSplit = I(L"Latency", L"FrameWarpUiSplit", 1);
+            fc.predict = I(L"Latency", L"FrameWarpPredict", 1);
+            fc.capturePrepare = I(L"Latency", L"FrameWarpCapturePrepare", 1);
+            fwarp::Init(g_log, fc, si.base ? (uintptr_t)si.base : (uintptr_t)GetModuleHandleW(nullptr));
+        }
         const int ox = I(L"Overlay", L"OffsetX", -99999), oy = I(L"Overlay", L"OffsetY", -99999);
         if (ox != -99999 || oy != -99999) {  // pixels at 1080p; a missing key keeps the corner default
             g_cfg.offUser = true;
@@ -2969,7 +2995,7 @@ void Start(const StartupInfo& si) {
          g_cfg.frameTime, g_cfg.speed, g_cfg.popup, g_cfg.pos, g_cfg.scale, OffsetX(), OffsetY());
     if (!g_cfg.fpsCounter && !g_cfg.popup && !menu::Enabled() && !padlat::WantsPresentHook() && !pmode::WantsPresentHook() &&
         !upmirror::WantsPresentHook() && !scenemirror::Wanted() && !cbvstage::WantsEclHook() && !dxgidiag::Enabled() &&
-        !hitchlog::Enabled()) {
+        !hitchlog::Enabled() && !fwarp::On()) {
         OLOG("overlay off in ini ([Overlay] FpsCounter=0, [General] StartupPopup=0, [Menu] Enabled=0, [Debug] PresentModeLog=0, "
              "[Latency] VrrPresent=0) - no Present hook");
         return;
