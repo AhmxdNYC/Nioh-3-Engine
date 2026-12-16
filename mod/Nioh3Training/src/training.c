@@ -3464,7 +3464,7 @@ static int g_cfg_fade_areawait = 500;  // pc 05:29: 1500 left the boss live 2.2 
 static volatile LONG g_fd_want, g_fd_alpha;   // want: overlay target (1 = black); alpha 0..255 as drawn
 static struct { int pend, phase, inside, areaSkip, cross; uint32_t mission; DWORD tPend, tSwap, tStable, tWant, tBase; } g_fd;  // phase 2 = waiting for the world/swap then the settle check
 static HWND g_fd_wnd, g_fd_game;
-static HWND g_sm_wnd; static int g_cfg_sm; static volatile LONG g_cc_on;  /* human 2026-12-10 crouch cancel trainer (crouch_cancel_game.h): runs the probe pump + player entry */  // #126502 style meter overlay window / [StyleMeter] StyleMeter (style_meter_game.h)
+static HWND g_sm_wnd; static int g_cfg_sm; static volatile LONG g_cc_on, g_bif_on;  /* human 2026-12-15 g_bif_on: Beyond Infinity timing overlay (beyond_inf_game.h); human 2026-12-10 crouch cancel trainer (crouch_cancel_game.h): runs the probe pump + player entry */  // #126502 style meter overlay window / [StyleMeter] StyleMeter (style_meter_game.h)
 static DWORD g_fd_tPl;
 static int g_fd_ok;  // overlay available: Nioh3EngineFix.asi export (D3D, drawn in the game's own frame) or the fallback GDI window
 static int (*p_osdFade)(int, int), (*p_osdAlpha)(void);
@@ -6754,6 +6754,7 @@ static DWORD WINAPI MenuPauseThread(LPVOID p) {
 #include "frame_meter_game.h"  // Practice frame meter ([Practice] FrameMeter, default 0): drawn from the FRAMEPROBE signals
 #include "style_meter_game.h"  // #126502 style meter ([StyleMeter] StyleMeter, default 0): rank D..SSS from the same pump, any fight
 #include "crouch_cancel_game.h"  // human 2026-12-10 crouch cancel trainer ([CrouchCancel] On, default 0); after style_meter_game.h (g_tmc ids)
+#include "beyond_inf_game.h"  // human 2026-12-15 Beyond Infinity timing overlay ([BeyondInfinity] On, default 0); after style_meter_game.h (input reads)
 #include "soul_core_swap_game.h"  // human #129277: mod menu Equip core (shrine order on the game thread; nothing runs unless the row asks)
 #include "metadata_actors_game.h"
 #include "autobind_game.h"  // pc2 #23565: automatic boss action-file binding ([Debug] AutoBind, default 1, log only)
@@ -7090,6 +7091,7 @@ static DWORD WINAPI Worker(LPVOID x) {
         EwLoadIni(ini);  // 2026-12-04 Extra weapon slots
         DpsLoadIni(ini);  // human 2026-12-08 DPS meter
         CcLoadIni(ini);  // human 2026-12-10 crouch cancel trainer
+        BifLoadIni(ini);  // human 2026-12-15 Beyond Infinity timing overlay
         ApLoadIni(ini);  // human 2026-12-07 Arts Proficiency Info panel + AP points multiplier
         NkmLoadIni(ini);  // user #23400 negative Ki meter
         FzLoadIni(ini);  // user #22589 Practice freeze keys

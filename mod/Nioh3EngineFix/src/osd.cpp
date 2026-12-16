@@ -672,7 +672,7 @@ float g_padScale = 0;
 // ---- external image layers (C API at the end of this file): finished premultiplied BGRA bitmaps from Nioh3Training (style
 // meter, boss fight result card), drawn into the game's own frame so OBS Game Capture / screenshots record them (a separate
 // topmost window is not part of the game's swapchain). One textured quad each, under the FPS counter and the mod menu.
-constexpr int kLayers = 2;
+constexpr int kLayers = 4;  // 0 style meter, 1 result card, 2 Beyond Infinity trainer (2026-12-15), 3 spare
 constexpr int kLayerMax = 4096;   // largest side accepted
 constexpr int kLayerStaleMs = 1000;  // a layer the caller stopped refreshing (thread stuck, module gone) is hidden
 struct ExtLayer {
@@ -3007,7 +3007,7 @@ extern "C" __declspec(dllexport) int Nioh3EngineFix_FadeAlpha(void) {
     return (int)(FadeAlphaAt(Qpc()) + 0.5f);
 }
 
-// External image layers (Nioh3Training's style meter = 0, boss fight result card = 1), drawn into the game's frames.
+// External image layers (Nioh3Training's style meter = 0, boss fight result card = 1, Beyond Infinity trainer = 2, 3 free), drawn into the game's frames.
 //   Nioh3EngineFix_LayerSet(id, x, y, w, h, refW, refH, px, stride, alpha)
 //     x, y: top-left in the game window's client pixels, refW x refH that client size (scaled to the back buffer); w x h image size.
 //     px: premultiplied BGRA rows `stride` bytes apart (copied before returning), or null to keep the last image and only move it,

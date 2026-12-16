@@ -842,6 +842,7 @@ static SmXgsFn SmXgs(void) {
     return xgs;
 }
 static uint32_t g_sm_feedSeq;  // ++ per SmFeed tick (game thread only, like every reader)
+static uint32_t g_sm_pressN, g_sm_pressSeq;  // human 2026-12-15: new button / key presses on the SmFeed tick g_sm_pressSeq (beyond_inf_game.h)
 static SmPadPoll g_sm_pad; static int g_sm_padInit;
 static const SmPadPoll* SmPadSnap(void) {  // 0 = no XInput
     const SmXgsFn xgs = SmXgs(); if (!xgs) return 0;
@@ -1688,7 +1689,8 @@ static void SmFeed(double gdt) {
     {   // human 2026-11-25: button presses for the card's APM (sampled every tick so a fight start mid-hold is not a press)
         static SrInput srIn; uint16_t ib; uint8_t il, ir; uint32_t ik[8];
         SmInputNow(&ib, &il, &ir, ik);
-        SrInputs(&g_sr, SrInputStep(&srIn, ib, il, ir, ik), dt);
+        const uint32_t np = SrInputStep(&srIn, ib, il, ir, ik); SrInputs(&g_sr, np, dt);
+        g_sm_pressN = np; g_sm_pressSeq = g_sm_feedSeq;  // human 2026-12-15: also the Beyond Infinity overlay's presses this tick
     }
     if (g_sr.on) {  // fight result: moves that landed, martial arts that scored, then this tick's time at the meter's value
         if (hits > 0 || blocked > 0) SrMove(&g_sr, act);
