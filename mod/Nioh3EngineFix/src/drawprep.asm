@@ -7,12 +7,10 @@
 ;             live patch of that load would never take effect). Switch on: the exit test uses dp_dq_quantum instead of
 ;             xmm6 (default 0.0002f). Same ordering semantics as the original (`ja`: loop only if quantum > elapsed and
 ;             both ordered). Writes the flags only (the original comiss writes them too); every register is preserved.
-;   caveP1e7  site 1E72C6 `mov r14,[r12]; mov r8,[r11+1C8h]` (11 B -> E9 rel32 + nop6) in the texture loop of 1E7050:
-;             prefetch the streaming object of the next texture (5 lines 128EF0 / 1290B8 stall on) and the object of the
-;             texture after that. r12 = &tex[k], r15d = k, rdx = group (count at +18h), r11 = this. Scratch rcx, r10 and
-;             the flags (dead at 1E72D1: patcher\meshlet_caves.fsx proveDead, re-checked with hook_liveness.py). Only
-;             loads + prefetches; the one real load ([tex[k+1]+68h]) is what 1E72D6 loads one iteration later under the
-;             same bound and null check. Port of re\scripts_meshlet\meshlet_caves.fsx cP1E7, byte for byte in behaviour.
+;   caveP1e7  site 1C330A `mov rax,[r14+rsi]; test rax,rax` (7 B -> E9 rel32 + nop2) in the texture loop:
+;             prefetch the streaming object of the next texture (5 lines 8ABB4 / 8AD7C stall on) and the object of the
+;             texture after that. r14 = group (count at +18h), rsi = offset (stride 8), edi = k. Scratch rcx, rax and
+;             the flags (all dead at 1C330A). Resume at 1C3311 (`je 1C3355`).
 ;   caveW1b   site 61BAC (22 B -> E9 rel32 + int3 x17; resume 61BC2) in the glyph padding clear 61B1C (notes\w1b-rpa.md):
 ;             switch on = the game's original loop with its write-combined read-modify-write `and dword [rbx+rax*4],0`
 ;             turned into the plain store `mov dword [rbx+rax*4],0`, i.e. no WC read (W1's aim) and no `rep stosd`
@@ -68,30 +66,30 @@ caveDq ENDP
 caveP1e7 PROC
     cmp     dword ptr [dp_p1e7_enable], 0
     je      pfEnd
-    lea     ecx, [r15+2]
-    cmp     ecx, dword ptr [rdx+18h]
+    lea     ecx, [rdi+2]
+    cmp     ecx, dword ptr [r14+18h]
     jge     pf1
-    mov     rcx, qword ptr [r12+10h]          ; tex[k+2]
+    mov     rcx, qword ptr [r14+rsi+10h]      ; tex[k+2]
     prefetcht0 byte ptr [rcx+68h]
 pf1:
-    lea     ecx, [r15+1]
-    cmp     ecx, dword ptr [rdx+18h]
+    lea     ecx, [rdi+1]
+    cmp     ecx, dword ptr [r14+18h]
     jge     pfEnd
-    mov     rcx, qword ptr [r12+8]            ; tex[k+1]
+    mov     rcx, qword ptr [r14+rsi+8]        ; tex[k+1]
     test    rcx, rcx
     je      pfEnd
-    mov     r10, qword ptr [rcx+68h]          ; what 1E72D6 loads next iteration
-    test    r10, r10
+    mov     rax, qword ptr [rcx+68h]          ; what 1C3313 loads next iteration
+    test    rax, rax
     je      pfEnd
-    prefetcht0 byte ptr [r10+12Eh]            ; 128EF0 first load (+108h+26h)
-    prefetcht0 byte ptr [r10+150h]            ; 128EF0 list node +140h..+158h
-    prefetcht0 byte ptr [r10+90h]             ; 1290B8 first load
-    prefetcht0 byte ptr [r10+178h]            ; 1290B8 second load
-    prefetcht0 byte ptr [r10+1B0h]            ; 1290B8 +188h stamp / +1B0h
+    prefetcht0 byte ptr [rax+12Eh]            ; 8ABB4 first load (+108h+26h)
+    prefetcht0 byte ptr [rax+150h]            ; 8ABB4 list node +140h..+158h
+    prefetcht0 byte ptr [rax+90h]             ; 8AD7C first load
+    prefetcht0 byte ptr [rax+178h]            ; 8AD7C second load
+    prefetcht0 byte ptr [rax+1B0h]            ; 8AD7C +188h stamp / +1B0h
 pfEnd:
-    mov     r14, qword ptr [r12]              ; displaced
-    mov     r8, qword ptr [r11+1C8h]          ; displaced
-    jmp     qword ptr [dp_p1e7_resume]
+    mov     rax, qword ptr [r14+rsi]          ; displaced 1C330A
+    test    rax, rax                          ; displaced 1C330E
+    jmp     qword ptr [dp_p1e7_resume]        ; 1C3311 (je 1C3355)
 caveP1e7 ENDP
 
 caveW1b PROC

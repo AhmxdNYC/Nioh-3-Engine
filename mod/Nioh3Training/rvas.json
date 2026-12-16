@@ -8,7 +8,7 @@
   {
    "rva": "0x46518",
    "kind": "code",
-   "pattern": "48 8B 0D ?? ?? ?? ?? 48 85 C9 74 0C 48 81 C1 88 05 00 00 E9 ?? ?? ?? ?? 33 C0 C3 CC 48 83 EC 28 4C 8B D2 48",
+   "pattern": "48 8B 0D ?? ?? ?? ?? 48 85 C9 74 0C 48 81 C1 90 05 00 00 E9 ?? ?? ?? ?? 33 C0 C3 CC 48 89 5C 24 08 48 89 6C 24 10 48 89",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -53,7 +53,7 @@
   {
    "rva": "0xAF910",
    "kind": "code",
-   "pattern": "48 8B C4 48 89 58 08 48 89 70 10 48 89 78 18 55 41 54 41 55 41 56 41 57 48 8D A8 28 FF FF FF 48 81 EC B0 01 00 00 0F 29 70 C8 45 33",
+   "pattern": "48 8B C4 48 89 58 18 55 56 57 41 54 41 55 41 56 41 57 48 8D A8 08 FE FF FF 48 81 EC C0 02 00 00 0F 29 70 B8 0F 29 78 A8 44 0F 29 40 98 44 0F 29",
    "offset": 0,
    "used_in": [
     "hazard_guard_game.h"
@@ -81,7 +81,7 @@
   {
    "rva": "0xD8D90",
    "kind": "code",
-   "pattern": "4C 8B 89 88 01 00 00 4C 8B 81 80 01",
+   "pattern": "4C 8B 81 88 01 00 00 44 8B DA 48 8B 81 80 01 00",
    "offset": 0,
    "used_in": [
     "boss_insert_game.h"
@@ -90,7 +90,7 @@
   {
    "rva": "0xD90B6",
    "kind": "code",
-   "pattern": "41 0F B6 85 0D 01 00 00 84 C0 0F 84",
+   "pattern": "41 0F B6 87 0D 01 00 00 84 C0 0F 84 ?? ?? ?? ??",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -99,7 +99,7 @@
   {
    "rva": "0xD91FA",
    "kind": "code",
-   "pattern": "49 8B 85 B8 00 00 00 48 8B D0 83 E2",
+   "pattern": "49 8B 87 B8 00 00 00 48 8B D0 83 E2 01 74 2B A8",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -108,7 +108,7 @@
   {
    "rva": "0xD97E0",
    "kind": "code",
-   "pattern": "41 C6 87 0D 01 00 00 03 41 FF 84 24",
+   "pattern": "41 C6 84 24 0D 01 00 00 03 41 FF 85 EC 01 00 00",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -117,7 +117,7 @@
   {
    "rva": "0xD9EBF",
    "kind": "code",
-   "pattern": "41 C6 85 0D 01 00 00 03 41 FF 87 EC",
+   "pattern": "41 C6 87 0D 01 00 00 03 41 FF 85 EC 01 00 00 41",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -126,7 +126,7 @@
   {
    "rva": "0xD9EF2",
    "kind": "code",
-   "pattern": "49 8B 85 B8 00 00 00 48 0F BA E0 0F",
+   "pattern": "49 8B 87 B8 00 00 00 48 0F BA E0 0F 73 0C 48 0F",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -135,7 +135,7 @@
   {
    "rva": "0xDA7C0",
    "kind": "code",
-   "pattern": "48 8B 0D ?? ?? ?? ?? 48 85 C9 0F 85 ?? ?? ?? ?? 32 C0 C3 CC 8B 01 83 F8 08 74 10 83",
+   "pattern": "48 8B 0D ?? ?? ?? ?? 48 85 C9 0F 85 ?? ?? ?? ?? 32 C0 C3 CC 8B 11 8D 42",
    "offset": 0,
    "used_in": [
     "practice_stats_game.h"
@@ -144,8 +144,8 @@
   {
    "rva": "0xDD570",
    "kind": "code",
-   "pattern": "E9 ?? ?? ?? ?? CC CC 48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 48 8B 59 20 8B F2 48 8B F9 4C 8B 5B 08 4C 8B 53 10 4D 2B D3 49 C1 FA 03 E8 ?? ?? ?? ?? 33 D2 8B C0 49 F7 F2 45 33 C0 48 8B CA 41 8B E8 4D 85 D2 74 69 4C 63 CA 43 8B 04",
-   "offset": 7,
+   "pattern": "B8 73 23 01 33 C0 C3 CC 48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57",
+   "offset": 8,
    "used_in": [
     "training.c"
    ]
@@ -171,7 +171,7 @@
   {
    "rva": "0x1341F8",
    "kind": "code",
-   "pattern": "48 89 5C 24 08 57 48 83 EC 20 48 8B 01 48 8B 98 90 16 00 00",
+   "pattern": "48 89 5C 24 08 57 48 83 EC 20 48 8B 01 48 8B 98",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -243,7 +243,7 @@
   {
    "rva": "0x1613D8",
    "kind": "code",
-   "pattern": "BA E9 60 FF FF FF CC CC 48 89 5C 24 08 48 89 6C 24 10 48 89",
+   "pattern": "02 0F 92 C0 C3 CC CC CC 48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 48 8B 59 20 8B F2 48 8B F9 4C 8B 5B",
    "offset": 8,
    "used_in": [
     "frame_meter_game.h"
@@ -288,7 +288,7 @@
   {
    "rva": "0x20A914",
    "kind": "code",
-   "pattern": "48 8B 15 ?? ?? ?? ?? 33 C0 48 85 D2 74 16 83 F9 03 77 11 48 63 C1 48 05 CD 00 00 00 48 8D 04 40 48 8B 04 C2 C3 CC CC CC 48 8B D1 48",
+   "pattern": "48 8B 15 ?? ?? ?? ?? 33 C0 48 85 D2 74 14 83 F9 03 77 0F 48 63 C1 48 8D 0C 40 48 8B 84 CA 60 13 00 00 C3 CC 48 8B D1 48",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -324,7 +324,7 @@
   {
    "rva": "0x2757A8",
    "kind": "code",
-   "pattern": "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 8B 81 9C 0F 00",
+   "pattern": "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 8B 81 B4 0F 00 00 33 DB 48",
    "offset": 0,
    "used_in": [
     "boss_ai_cd.h"
@@ -342,7 +342,7 @@
   {
    "rva": "0x2A3764",
    "kind": "code",
-   "pattern": "48 8B 81 E0 00 00 00 48 8B 90 A0 03 00 00 48 B8 00 00 00 00",
+   "pattern": "48 8B 81 E0 00 00 00 48 8B 90 A0 03 00 00 48 B8 00 00 00 00 00 00 02 00",
    "offset": 0,
    "used_in": [
     "frame_meter_game.h"
@@ -360,7 +360,7 @@
   {
    "rva": "0x2B44C4",
    "kind": "code",
-   "pattern": "48 89 5C 24 10 48 89 74 24 18 57 48 83 EC 20 48 8B BA B0 00",
+   "pattern": "48 89 5C 24 08 57 48 83 EC 20 4C 8B 92 B0 00 00",
    "offset": 0,
    "used_in": [
     "frame_meter_game.h"
@@ -396,7 +396,7 @@
   {
    "rva": "0x2BE284",
    "kind": "code",
-   "pattern": "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 4C 8B C9 48 8B 00 80 B8 79",
+   "pattern": "48 8B 05 ?? ?? ?? ?? 4C 8B C9 4C 8B 00 41 80 B8",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -424,7 +424,7 @@
   {
    "rva": "0x2E9948",
    "kind": "code",
-   "pattern": "48 8B C4 48 89 58 08 48 89 70 10 48 89 78 20 55 41 56 41 57 48 8B EC 48 81 EC 80 00",
+   "pattern": "48 8B C4 48 89 58 08 48 89 70 10 48 89 78 20 55 41 56 41 57 48 8D 68 A1 48 81 EC 90 00 00 00 45",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -507,7 +507,7 @@
   {
    "rva": "0x310C18",
    "kind": "code",
-   "pattern": "40 53 48 83 EC 20 48 83 79 18 08 48 8B D9 72 12 E8 ?? ?? ?? ?? 48 8B 13 48 8B C8 4C 8B 00 41 FF 50 58 33 C0 48 C7 43 18 07 00 00 00 48 89 43 10 66 89 03 48 83 C4 20 5B C3 CC CC CC 40 53 48 83 EC 20 48 8B",
+   "pattern": "40 53 48 83 EC 20 48 83 79 18 08 48 8B D9 72 12 E8 ?? ?? ?? ?? 48 8B 13 48 8B C8 4C 8B 00 41 FF 50 58 33 C0 48 C7 43 18 07 00 00 00 48 89 43 10 66 89 03 48 83 C4 20 5B C3 CC CC CC 48 8B C4 48",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -555,6 +555,7 @@
    "pattern": "48 8B 89 98 01 00 00 E9 ?? ?? ?? ?? 48 83 EC 28 4C 8B C1 48",
    "offset": 0,
    "used_in": [
+    "dps_meter_game.h",
     "practice_stats_game.h",
     "style_meter_game.h",
     "training.c"
@@ -581,7 +582,7 @@
   {
    "rva": "0x329C9F",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 84 C0 74 60 48 8B D6",
+   "pattern": "E8 ?? ?? ?? ?? 84 C0 74 3C 48 8B 0D ?? ?? ?? ?? BA A5 00 00 00 4D 8B C6",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -590,7 +591,7 @@
   {
    "rva": "0x329D1A",
    "kind": "code",
-   "pattern": "48 8B D6 49 8B CC E8 ?? ?? ?? ?? E9",
+   "pattern": "48 8B CF 41 8B D4 E8 ?? ?? ?? ?? E9 ?? ?? ?? ??",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -617,7 +618,7 @@
   {
    "rva": "0x348274",
    "kind": "code",
-   "pattern": "40 55 53 56 57 41 54 41 56 41 57 48 8D 6C 24 90 48 81 EC 70 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 60 66 0F 6F 05 ?? ?? 88",
+   "pattern": "40 55 53 56 57 41 54 41 56 41 57 48 8D 6C 24 90 48 81 EC 70 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 60 66 0F 6F",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -644,7 +645,7 @@
   {
    "rva": "0x356018",
    "kind": "code",
-   "pattern": "40 53 48 83 EC 30 48 8B D9 E8 ?? ?? ?? ?? 48 8D 93 20 01 00",
+   "pattern": "40 53 48 83 EC 30 65 48 8B 04 25 58 00 00 00 48 8D 99 20 01 00 00 BA 18",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -653,7 +654,7 @@
   {
    "rva": "0x357818",
    "kind": "code",
-   "pattern": "48 8B 89 A0 03 00 00 48 85 C9 74 0C 48 81 C1 00 33 00 00 E9 18 93 F2 FF 33 C0 C3",
+   "pattern": "48 8B 89 A0 03 00 00 48 85 C9 74 0C 48 81 C1 40 34 00 00 E9 ?? ?? ?? ?? 33 C0 C3 CC 48 83 EC 28",
    "offset": 0,
    "used_in": [
     "ap_info_game.h"
@@ -666,6 +667,7 @@
    "offset": 0,
    "used_in": [
     "frame_probe_game.h",
+    "repeat_probe_game.h",
     "training.c"
    ]
   },
@@ -717,8 +719,8 @@
   {
    "rva": "0x377B38",
    "kind": "code",
-   "pattern": "40 53 48 83 EC 20 48 8B D9 48 8B 49 20 E8 ?? ?? ?? ?? 48 8B 13 3B 42 04 72 08 33 C0 48 83 C4 20 5B C3 8B C0 48 69 C8 98 01 00 00 48",
-   "offset": 0,
+   "pattern": "48 8B 13 3B 42 04 73 16 8B C0 48 69 C8 98 01 00 00 48 8D 42 08 48 03 C1 48 83 C4 20 5B C3 33 C0 EB F6",
+   "offset": -18,
    "used_in": [
     "training.c"
    ]
@@ -762,7 +764,7 @@
   {
    "rva": "0x3B1B6C",
    "kind": "code",
-   "pattern": "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 48 8B 88 48 07 00 00 48 85 C9 74 08 48 8B 01 33 D2",
+   "pattern": "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 48 8B 88 88 07 00 00 48 85 C9 74 08 48",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -870,7 +872,7 @@
   {
    "rva": "0x3F9E58",
    "kind": "code",
-   "pattern": "48 89 5C 24 10 55 56 57 41 56 41 57 48 8B EC 48 83 EC 70 48",
+   "pattern": "48 89 5C 24 10 55 56 57 41 56 41 57 48 8B EC 48 83 EC 70 48 8B 05 ?? ??",
    "offset": 0,
    "used_in": [
     "boss_insert_game.h",
@@ -889,7 +891,7 @@
   {
    "rva": "0x400B14",
    "kind": "code",
-   "pattern": "48 8B 01 44 0F B7 D2 33 D2 4C 8B 88",
+   "pattern": "48 89 5C 24 08 57 48 83 EC 20 4C 8B 11 0F B7 FA",
    "offset": 0,
    "used_in": [
     "extra_weapons_game.h"
@@ -952,7 +954,7 @@
   {
    "rva": "0x4892A8",
    "kind": "code",
-   "pattern": "40 53 48 83 EC 20 48 8B 81 A0 03 00 00 48 8B D9 48 85 C0 0F",
+   "pattern": "40 53 48 83 EC 20 48 8B 81 A0 03 00 00 48 8B D9 48 85 C0 74 5E 83 78 48",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -979,8 +981,8 @@
   {
    "rva": "0x4CE90C",
    "kind": "code",
-   "pattern": "48 8B C4 55 53 56 57 41 54 41 55 41 56 41 57 48 8D A8 88 FC FF FF 48 81 EC 38 04 00 00 0F 29 70 A8 0F 29 78 98 44 0F 29 40 88 44 0F",
-   "offset": 0,
+   "pattern": "48 81 EC 38 04 00 00 0F 29 70 A8 0F 29 78 98 44 0F 29 40 88 44 0F 29 88 78 FF FF FF 44 0F 29 90 68 FF FF FF 44 0F 29 98 58 FF FF FF 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 C0 02 00 00",
+   "offset": -22,
    "used_in": [
     "frame_meter_game.h"
    ]
@@ -1006,7 +1008,7 @@
   {
    "rva": "0x54C9E4",
    "kind": "code",
-   "pattern": "48 8B C4 48 89 58 08 57 48 81 EC 30 01 00 00 0F 29 70 E8 0F",
+   "pattern": "48 8B C4 48 89 58 08 57 48 81 EC 40 01 00 00 0F",
    "offset": 0,
    "used_in": [
     "boss_insert_game.h"
@@ -1024,8 +1026,8 @@
   {
    "rva": "0x54D324",
    "kind": "code",
-   "pattern": "40 55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 F8 FE FF FF 48 81 EC 08 02 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 F0 00 00 00 4C 8B E9",
-   "offset": 0,
+   "pattern": "48 81 EC 18 02 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 00 01 00 00 4C 8B E9 48 89 4C 24 40 33 C9 4C 89 4C 24 60 49 8B F8",
+   "offset": -21,
    "used_in": [
     "soul_core_swap_game.h"
    ]
@@ -1033,7 +1035,7 @@
   {
    "rva": "0x54E728",
    "kind": "code",
-   "pattern": "48 89 5C 24 18 48 89 74 24 20 55 57 41 54 41 56 41 57 48 8D 6C 24 B0 48 81 EC 50 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 40 48 8B DA 48 8B F9 E8 ??",
+   "pattern": "48 89 5C 24 18 55 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 B0 48 81 EC 50 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 40 4C 8B F2 48 8B F9",
    "offset": 0,
    "used_in": [
     "boss_insert_game.h"
@@ -1097,7 +1099,7 @@
   {
    "rva": "0x5AD64A",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? 48 8B D3 E8 ?? ?? ?? ?? 8B 87 20 06",
+   "pattern": "E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? 48 8B D3 E8 ?? ?? ?? ?? 8B 87 28 06 00 00 44 8B",
    "offset": 0,
    "used_in": [
     "practice_freeze_game.h"
@@ -1151,7 +1153,7 @@
   {
    "rva": "0x60A5FC",
    "kind": "code",
-   "pattern": "48 83 EC 28 4C 8B 09 45 8A D8 4D 85",
+   "pattern": "40 53 48 83 EC 20 4C 8B 09 41 8A D8 4D 85 C9 74",
    "offset": 0,
    "used_in": [
     "boss_insert_game.h"
@@ -1160,7 +1162,7 @@
   {
    "rva": "0x60BC30",
    "kind": "code",
-   "pattern": "58 00 4C 8D 9C 24 90 01 00 00 49 8B 5B 18 49 8B 7B 20 49 8B E3 5D C3 CC 48 89 5C 24 08 57 48 83 EC 20 48 8B",
+   "pattern": "7A 00 4C 8D 9C 24 90 01 00 00 49 8B 5B 18 49 8B 7B 20 49 8B E3 5D C3 CC 48 89 5C 24 08 57 48 83 EC 20 48 8B FA 48 8B D9",
    "offset": 24,
    "used_in": [
     "boss_insert_game.h"
@@ -1214,7 +1216,7 @@
   {
    "rva": "0x625954",
    "kind": "code",
-   "pattern": "48 8B C4 48 89 58 18 55 56 57 41 54 41 55 41 56 41 57 48 8D A8 98 FA FF FF 48 81 EC",
+   "pattern": "48 8B C4 48 89 58 18 55 56 57 41 54 41 55 41 56 41 57 48 8D A8 78 FA FF",
    "offset": 0,
    "used_in": [
     "boss_insert_game.h"
@@ -1223,7 +1225,7 @@
   {
    "rva": "0x6372A0",
    "kind": "code",
-   "pattern": "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 48 8B 88 48 07 00 00 48 85 C9 74 05 E8 ?? ?? ?? ??",
+   "pattern": "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 48 8B 88 88 07 00 00 48 85 C9 74 05 E8",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -1232,7 +1234,7 @@
   {
    "rva": "0x660B98",
    "kind": "code",
-   "pattern": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 56 41 57 48 83 EC 30 45 33 FF 41 8A D9 4D 8B F0 8B EA 48",
+   "pattern": "48 8B C4 48 89 58 08 48 89 68 18 48 89 70 20 57 41 56 41 57 48 83 EC 30 45 33 FF 41 8A D9 4D 8B",
    "offset": 0,
    "used_in": [
     "frame_meter_game.h"
@@ -1288,7 +1290,7 @@
   {
    "rva": "0x66BBF4",
    "kind": "code",
-   "pattern": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 56 41 57 48 83 EC 20 4C 8B F2 48 8B F1 48 8B 11 48 85 D2",
+   "pattern": "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 56 48 83 EC 20 4C 8B F2 48 8B F1 48",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -1316,8 +1318,8 @@
   {
    "rva": "0x66C4A8",
    "kind": "code",
-   "pattern": "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 40 48 8B 01 41 8B D8 0F 29 74 24 30 8B FA",
-   "offset": 0,
+   "pattern": "41 8B D8 0F 29 74 24 30 8B FA 0F 28 F3 48 8B F1 FF 90 00 01 00 00 48 8B 06 33 C9 48 89 8E 18 01 00 00",
+   "offset": -18,
    "used_in": [
     "extra_weapons_game.h",
     "move_toggle.h",
@@ -1336,8 +1338,8 @@
   {
    "rva": "0x70275C",
    "kind": "code",
-   "pattern": "48 89 5C 24 08 48 89 6C 24 18 44 88",
-   "offset": 0,
+   "pattern": "48 83 EC 40 41 8A D8 8B F2 48 8B F9 E8 ?? ?? ?? ?? 48 8B 2D ?? ?? ?? ?? 8B D6 4C 63 F8 48 8B 4D 18 E8 ?? ?? ?? ?? 45 33 E4",
+   "offset": -23,
    "used_in": [
     "training.c"
    ]
@@ -1345,8 +1347,8 @@
   {
    "rva": "0x705218",
    "kind": "code",
-   "pattern": "40 53 48 83 EC 20 48 8B D9 48 8B 09 48 85 C9 75 06 48 83 C4 20 5B C3 48 8B 53 08 E8 ?? ?? ?? ?? 48 8B 13 E8 ?? ?? ?? ?? 48 83 23 00 48 83 63 08 00 48 83 63 10 00 EB D9 48 89 5C 24 08 57 48 83 EC 20 48 8B",
-   "offset": 0,
+   "pattern": "89 42 08 48 89 42 10 C3 40 53 48 83 EC 20 48 8B D9 48 8B 09 48 85 C9 74 1F 48 8B 53 08 E8 ?? ??",
+   "offset": 8,
    "used_in": [
     "training.c"
    ]
@@ -1354,7 +1356,7 @@
   {
    "rva": "0x7073FC",
    "kind": "code",
-   "pattern": "40 53 48 83 EC 20 48 8B D9 48 8B 49 38 48 85 C9 75 06 48 83 C4 20 5B C3 48 8B 01 48 3B CB 0F 95 C2 FF 50 20 48 83 63 38 00 EB E7 CC 48 83 79 38 00 0F 94 C0 C3 CC CC CC 48 89 5C 24 08 48 89 74 24 10 57 48",
+   "pattern": "40 53 48 83 EC 20 48 8B D9 48 8B 49 38 48 85 C9 74 11 48 8B 01 48 3B CB 0F 95 C2 FF 50 20 48 83 63 38 00 48 83 C4 20 5B C3 CC CC CC 48 83 79 38 00 0F 94 C0 C3 CC CC CC 48 39 49 38 0F 94 C0 C3 84 D2 0F 85 ?? ?? ?? ??",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -1381,7 +1383,7 @@
   {
    "rva": "0x786C84",
    "kind": "code",
-   "pattern": "48 8B C4 48 89 58 08 44 89 48 20 44 89 40 18 55 56 57 41 54 41 55 41 56 41 57 48 8D 68 A8 48 81 EC 20 01 00",
+   "pattern": "48 8B C4 48 89 58 08 48 89 70 10 48 89 78 18 44 89 48 20 55 41 54 41 55 41 56 41 57 48 8D 68 C8",
    "offset": 0,
    "used_in": [
     "hazard_guard_game.h",
@@ -1391,7 +1393,7 @@
   {
    "rva": "0x787004",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 84 C0 74 4B 48 8B 07",
+   "pattern": "E8 ?? ?? ?? ?? 84 C0 74 52 48 8B 07 41 BD 01 00",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -1400,7 +1402,7 @@
   {
    "rva": "0x78700D",
    "kind": "code",
-   "pattern": "48 8B 07 BA 01 00 00 00 48 8B 88 A0 03 00 00 48 83 C1 38 E8 ?? ?? ?? ?? 48 8B 0F 41",
+   "pattern": "48 8B 07 41 BD 01 00 00 00 41 8B D5 48 8B 88 A0 03 00 00 48 83 C1 38 E8 ?? ?? ?? ?? 48 8B 0F 45",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -1409,7 +1411,7 @@
   {
    "rva": "0x7870E4",
    "kind": "code",
-   "pattern": "41 BE 08 03 00 00 41 8B D6 48 09 88",
+   "pattern": "48 B9 00 00 00 00 00 00 08 00 BA 08 03 00 00 48",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -1445,7 +1447,7 @@
   {
    "rva": "0x78A7F0",
    "kind": "code",
-   "pattern": "40 53 48 83 EC 20 48 8B D9 E8 ?? ?? ?? ?? 84 C0 74 26 80 BB 4C 01 00 00 00 74 1D 48",
+   "pattern": "40 53 48 83 EC 20 48 8B D9 E8 ?? ?? ?? ?? 84 C0 74 26 80 BB 50 01 00 00",
    "offset": 0,
    "used_in": [
     "frame_meter_game.h"
@@ -1454,7 +1456,7 @@
   {
    "rva": "0x78A7FE",
    "kind": "code",
-   "pattern": "84 C0 74 26 80 BB 4C 01 00 00 00 74",
+   "pattern": "84 C0 74 26 80 BB 50 01 00 00 00 74 1D 48 8B CB",
    "offset": 0,
    "used_in": [
     "frame_meter_game.h"
@@ -1472,7 +1474,7 @@
   {
    "rva": "0x7D39E8",
    "kind": "code",
-   "pattern": "48 8B C4 48 89 58 08 48 89 70 10 48 89 78 18 55 41 56 41 57 48 8D 68 98 48 81 EC 50 01 00 00 45 33 FF 49 8B",
+   "pattern": "48 8B C4 48 89 58 08 48 89 70 10 48 89 78 18 4C 89 60 20 55 41 56 41 57 48 8D 68 98 48 81 EC 50 01 00 00 45 33 E4 4D 8B",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -1481,7 +1483,7 @@
   {
    "rva": "0x7D41E0",
    "kind": "code",
-   "pattern": "48 89 5C 24 08 57 48 83 EC 20 8B FA 48 8B D9 E8 ?? ?? ?? ?? 48 85 C0 74 3D 48 8B 4B",
+   "pattern": "48 89 5C 24 08 57 48 83 EC 20 8B FA 48 8B D9 E8 ?? ?? ?? ?? 48 85 C0 74 3F 48 8B 4B 18 48 85 C9",
    "offset": 0,
    "used_in": [
     "boss_insert_game.h",
@@ -1491,7 +1493,7 @@
   {
    "rva": "0x7D4480",
    "kind": "code",
-   "pattern": "48 83 EC 28 8B D1 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B C8 48 83 C4 28 E9 ?? ?? ?? ?? CC CC 48 89 5C 24 08 57 48 83 EC 20 48 85 C9 74 6E 48 8B 91 B0 03",
+   "pattern": "48 83 EC 28 8B D1 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B C8 48 83 C4 28 E9 ?? ?? ?? ?? CC CC 48 89 5C 24 08 57 48 83 EC 20 48 85 C9 74 6E 48 8B 91 C0 03 00 00 48 85 D2 74 62 48 8B B9 B8 03 00 00 F0 FF 42 0C 8B 42 08 85 C0 74 57 8D 48 01",
    "offset": 0,
    "used_in": [
     "boss_insert_game.h",
@@ -1501,7 +1503,7 @@
   {
    "rva": "0x7E11F0",
    "kind": "code",
-   "pattern": "48 8B 01 48 85 C0 75 07 8A 81 E3 00",
+   "pattern": "48 8B 01 48 85 C0 75 07 8A 81 1B 01 00 00 C3 48",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -1683,7 +1685,7 @@
   {
    "rva": "0x9D92B0",
    "kind": "code",
-   "pattern": "48 8B C4 55 53 56 57 41 54 41 55 41 56 41 57 48 8D A8 98 FD FF FF 48 81 EC 28 03 00 00 0F 29 70 A8 48 8B 05",
+   "pattern": "48 8B C4 55 53 56 57 41 54 41 55 41 56 41 57 48 8D A8 08 FE FF FF 48 81 EC B8 02 00 00 0F 29 70 A8 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 90 01 00 00 4D 8B 68 08 4C 8B",
    "offset": 0,
    "used_in": [
     "boss_insert_game.h"
@@ -1692,7 +1694,7 @@
   {
    "rva": "0x9DECF8",
    "kind": "code",
-   "pattern": "48 89 5C 24 08 57 48 83 EC 20 48 8B 19 48 8B F9 48 8B 9B 90",
+   "pattern": "48 89 5C 24 08 57 48 83 EC 20 48 8B 19 48 8B F9 48 8B 9B A8 16 00 00 48",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -1719,7 +1721,7 @@
   {
    "rva": "0xA42A7C",
    "kind": "code",
-   "pattern": "89 54 24 10 53 48 83 EC 20 8B C2 45",
+   "pattern": "89 54 24 10 53 48 83 EC 30 8B C2 45 33 C0 48 8B",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -1737,7 +1739,7 @@
   {
    "rva": "0xA5F7F8",
    "kind": "code",
-   "pattern": "48 89 5C 24 08 57 48 83 EC 20 48 8B DA 48 8B F9 48 85 D2 74 2B 48 8B 8A B0 03 00 00",
+   "pattern": "48 89 5C 24 08 57 48 83 EC 20 48 8B DA 48 8B F9 48 85 D2 74 40 48 8B 8A B0 03 00 00 48 85 C9 74 34 BA 23 00 00 00 E8 ??",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -1746,8 +1748,8 @@
   {
    "rva": "0xE33410",
    "kind": "code",
-   "pattern": "48 89 5C 24 08 57 48 83 EC 30 48 8B 05 ?? ?? ?? ?? 45 33 C0 48 8B FA 48 8B D9 48 85",
-   "offset": 0,
+   "pattern": "53 08 E8 7D 4D 01 00 48 8B C3 48 83 C4 30 5B C3 40 53 48 83 EC 30 48 8B D9 4C 8B C2 48 8D 4C 24",
+   "offset": 16,
    "used_in": [
     "training.c"
    ]
@@ -1755,7 +1757,7 @@
   {
    "rva": "0xFC1A20",
    "kind": "code",
-   "pattern": "48 83 EC 28 45 0F B6 D0 4C 8B C9 48 83 FA 77 73 40 48 8B C2",
+   "pattern": "48 83 EC 28 45 8A D0 4C 8B C9 48 81 FA 81 00 00",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -1764,7 +1766,7 @@
   {
    "rva": "0x117A6D0",
    "kind": "code",
-   "pattern": "4C 8B DC 55 57 41 56 41 57 49 8D AB 18 FE FF FF 48 81 EC C8",
+   "pattern": "4C 8B DC 55 56 41 56 41 57 49 8D AB 08 FE FF FF",
    "offset": 0,
    "used_in": [
     "frame_meter_game.h"
@@ -1773,7 +1775,7 @@
   {
    "rva": "0x117A9AC",
    "kind": "code",
-   "pattern": "84 C0 79 7A 48 8B 86 B0 03 00 00 48",
+   "pattern": "84 C0 79 74 48 8B 87 B0 03 00 00 48 85 C0 74 68",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -1782,7 +1784,7 @@
   {
    "rva": "0x117A9B7",
    "kind": "code",
-   "pattern": "48 85 C0 74 6E 48 8B 50 08 48 89 55",
+   "pattern": "48 85 C0 74 68 4C 8B 60 08 48 85 DB 0F 84 ?? ??",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -1791,7 +1793,7 @@
   {
    "rva": "0x117A9EE",
    "kind": "code",
-   "pattern": "FF 90 C0 00 00 00 84 C0 75 32 48 8B",
+   "pattern": "FF 90 C0 00 00 00 84 C0 75 30 49 8B 84 24 E0 00",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -1800,7 +1802,7 @@
   {
    "rva": "0x117AA2A",
    "kind": "code",
-   "pattern": "48 8B 86 B0 03 00 00 48 85 C0 74 1E",
+   "pattern": "48 8B 87 B0 03 00 00 48 85 C0 74 1E 48 8B 88 68",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -1818,7 +1820,7 @@
   {
    "rva": "0x117AC17",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 84 C0 0F 84 ?? ?? ?? ?? 41 F7 45 48 00 00 00 40 74 33 48 85 F6 0F 84",
+   "pattern": "E8 ?? ?? ?? ?? 84 C0 0F 84 ?? ?? ?? ?? 41 8B 55 48 0F BA E2 1E 73 27 48",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -1827,7 +1829,7 @@
   {
    "rva": "0x117C6ED",
    "kind": "code",
-   "pattern": "4C 8B A4 24 B8 02 00 00 48 8B B4 24",
+   "pattern": "4C 8B A4 24 C8 02 00 00 48 8B BC 24 D0 02 00 00",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -1836,8 +1838,8 @@
   {
    "rva": "0x1180740",
    "kind": "code",
-   "pattern": "48 89 5C 24 08 48 89 6C 24 18 48 89 74 24 20 89 54 24 10 57 48 83 EC 30 8B F9 8B D1",
-   "offset": 0,
+   "pattern": "48 83 EC 30 8B F9 8B D1 48 8D 4C 24 20 41 8B E9 41 0F B6 F0 E8 ?? ?? ?? ?? 48 8B 5C 24 20 48 85 DB 74 09 48 81 C3 B0 00 00 00",
+   "offset": -20,
    "used_in": [
     "training.c"
    ]
@@ -1845,7 +1847,7 @@
   {
    "rva": "0x12A1F80",
    "kind": "code",
-   "pattern": "48 8B C4 48 89 58 10 48 89 70 18 48 89 78 20 55 48 8D A8 28 FF FF FF 48 81 EC D0 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 C0 00 00 00 48 8B F9 81 FA",
+   "pattern": "48 8B C4 48 89 58 10 48 89 70 18 4C 89 70 20 55 48 8D A8 A8 FE FF FF 48",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -1881,7 +1883,7 @@
   {
    "rva": "0x1C0C5E0",
    "kind": "code",
-   "pattern": "48 8B C4 55 53 56 57 41 54 41 56 41 57 48 8D A8 08 FF FF FF 48 81 EC C0 01 00 00 0F 29 70 B8 48 8B 05 ?? ??",
+   "pattern": "48 8B C4 55 53 56 57 41 54 41 56 41 57 48 8D A8 F8 FE FF FF 48 81 EC D0 01 00 00 0F 29 70 B8 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 B0 00 00 00 8B B5 30 01 00 00 4C 8B",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -1890,7 +1892,7 @@
   {
    "rva": "0x1C0CEEC",
    "kind": "code",
-   "pattern": "48 89 5C 24 08 57 48 83 EC 20 48 8B 19 48 8B F9 80 BB 34 30",
+   "pattern": "48 89 5C 24 08 57 48 83 EC 20 48 8B 19 48 8B F9 80 BB 94 30 00 00 00 0F",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -1899,7 +1901,7 @@
   {
    "rva": "0x1C0CFB4",
    "kind": "code",
-   "pattern": "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 8B 19 48 8B F9 48 8B 9B 90 16 00 00",
+   "pattern": "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 8B 19 48 8B F9 48 8B 9B",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -1908,7 +1910,7 @@
   {
    "rva": "0x1C0D068",
    "kind": "code",
-   "pattern": "48 89 5C 24 08 57 48 83 EC 20 48 8B 19 48 8B F9 80 BB 35 30",
+   "pattern": "48 89 5C 24 08 57 48 83 EC 20 48 8B 19 48 8B F9 80 BB 95 30 00 00 00 74",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -1917,7 +1919,7 @@
   {
    "rva": "0x1C0E83C",
    "kind": "code",
-   "pattern": "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 8B 19 48 8B F1 48 8B 9B 90 16 00 00",
+   "pattern": "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 8B 19 48 8B F1 48 8B 9B",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -1926,7 +1928,7 @@
   {
    "rva": "0x1C19E14",
    "kind": "code",
-   "pattern": "40 53 48 83 EC 20 48 8B 01 33 D2 48 8B D9 88 90 28 30 00 00",
+   "pattern": "40 53 48 83 EC 20 48 8B 01 33 D2 48 8B D9 88 90",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -1935,7 +1937,7 @@
   {
    "rva": "0x1C1AE20",
    "kind": "code",
-   "pattern": "48 83 EC 28 48 8B 01 80 B8 28 30 00",
+   "pattern": "48 83 EC 28 48 8B 01 80 B8 88 30 00 00 00 75 12",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -1953,7 +1955,7 @@
   {
    "rva": "0x1C20600",
    "kind": "code",
-   "pattern": "48 83 EC 28 0F B7 D1 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 05 E8 ?? ?? ?? ?? 48 83 C4 28 C3 CC CC CC 48 8B 0D ??",
+   "pattern": "48 83 EC 28 0F B7 D1 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 05 E8 ?? ?? ?? ?? 48 83 C4 28 C3 CC CC CC 48 8B C4 48 89 58 08 4C",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -1998,7 +2000,7 @@
   {
    "rva": "0x1C2A3CC",
    "kind": "code",
-   "pattern": "40 53 48 83 EC 30 48 8B D9 48 8B D1 48 8B 0D ?? ?? ?? ?? E8",
+   "pattern": "48 89 5C 24 08 57 48 83 EC 30 48 8B F9 0F 29 74 24 20 48 8B D1 48 8B 0D",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -2007,7 +2009,7 @@
   {
    "rva": "0x1CA885C",
    "kind": "code",
-   "pattern": "48 83 EC 28 8A D1 48 8B 0D ?? ?? ?? ?? 48 85 C9 75 04 32 C0 EB 0E 48 81 C1 90 14 00",
+   "pattern": "48 83 EC 28 8A D1 48 8B 0D ?? ?? ?? ?? 48 85 C9 75 04 32 C0 EB 0E 48 81 C1 E0 14 00 00 E8 ?? ??",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -2024,8 +2026,9 @@
   },
   {
    "rva": "0x1CEE8C8",
-   "kind": "none",
-   "why": "no unique pattern for 0x1CEE8C8",
+   "kind": "code",
+   "pattern": "40 53 48 83 EC 20 48 8B 51 08 48 8B D9 48 8B 09 E8 ?? ?? ?? ?? 48 8B 03 48 89 43 08 48 83 C4 20 5B C3 CC CC 48 8B 01 48 89 41 08 C3 48 8B 01 48 89 41 08 C3 40 53 48 83 EC 20 48 8B 51 08 48 8B D9 48 8B 09 E8 ?? ?? ?? ?? 48 8B 03 48 89 43 08 48 83 C4 20 5B C3 CC CC 40 53 48 83 EC 20 48 8B",
+   "offset": 0,
    "used_in": [
     "training.c"
    ]
@@ -2033,7 +2036,7 @@
   {
    "rva": "0x1D115D4",
    "kind": "code",
-   "pattern": "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 44 8B D1 48 8B 88 A8 00 00",
+   "pattern": "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 44 8B D1 48 8B 88 B0 00 00 00 48 85 C9",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -2078,7 +2081,7 @@
   {
    "rva": "0x1DB58B0",
    "kind": "code",
-   "pattern": "5D 41 5C 5D C3 CC CC CC 48 89 5C 24 10 55 48 8D AC 24 E0 FE",
+   "pattern": "5E 41 5D 41 5C 5D C3 CC 48 89 5C 24 10 55 48 8D AC 24 E0 FE FF FF 48 81",
    "offset": 8,
    "used_in": [
     "training.c"
@@ -2096,7 +2099,7 @@
   {
    "rva": "0x1FF1FA0",
    "kind": "code",
-   "pattern": "48 83 EC 28 48 85 C9 74 12 48 8B 49 50 48 85 C9 74 09 48 8B 49 10 E8 ?? ?? ?? ?? 48 83 C4 28 C3 48 83 EC 28 48 85 C9 74 12 48 8B 49",
+   "pattern": "48 83 EC 28 48 85 C9 74 12 48 8B 49 50 48 85 C9 74 09 48 8B 49 10 E8 ?? ?? ?? ?? 48 83 C4 28 C3 48 85 C9 74 0F 48 8B 41",
    "offset": 0,
    "used_in": [
     "aggro.h",
@@ -2106,7 +2109,7 @@
   {
    "rva": "0x1FF23C8",
    "kind": "code",
-   "pattern": "48 83 EC 28 48 85 C9 74 1F 48 8B 49 50 48 85 C9 74 16 48 85",
+   "pattern": "48 83 EC 28 48 85 C9 74 1F 48 8B 49 50 48 85 C9 74 16 48 85 D2 74 11 48 8B 12 48 85 D2 74 09 48 8B 49 10 E8 ?? ?? ?? ?? 48 83 C4 28 C3 CC CC CC 48 83 EC 28 48 85 C9 74",
    "offset": 0,
    "used_in": [
     "aggro.h"
@@ -2178,8 +2181,8 @@
   {
    "rva": "0x2239600",
    "kind": "code",
-   "pattern": "48 8B C4 48 89 58 08 48 89 70 10 48 89 78 18 4C 89 60 20 55 41 56 41 57 48 8B EC 48 81 EC 80 00 00 00 45 33 E4 4D 8B F1 41 8B D8 44",
-   "offset": 0,
+   "pattern": "4C 89 60 20 55 41 56 41 57 48 8D 68 A1 48 81 EC 90 00 00 00 45 33 E4 4D 8B F1 41 8B D8 44 8A FA 8B",
+   "offset": -16,
    "used_in": [
     "training.c"
    ]
@@ -2187,7 +2190,7 @@
   {
    "rva": "0x22396D8",
    "kind": "code",
-   "pattern": "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 56 48 83 EC 50 48 8B 05",
+   "pattern": "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 56 48 83 EC 50 48 8B 05 ?? ?? ?? ?? 44 8A F2 48 8B F1 4C 8B",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -2196,7 +2199,7 @@
   {
    "rva": "0x22399B8",
    "kind": "code",
-   "pattern": "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 55 41 56 41 57 48 8B EC 48 81 EC 80 00 00 00 41 BF 01 00 00 00",
+   "pattern": "48 89 5C 24 10 48 89 74 24 18 55 57 41 54 41 56 41 57 48 8D 6C 24 D1 48",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -2241,7 +2244,7 @@
   {
    "rva": "0x2363136",
    "kind": "code",
-   "pattern": "45 8A F7 48 8B 87 E0 00 00 00 41 8A",
+   "pattern": "45 8A F4 48 8B 87 E0 00 00 00 41 8A D6 48 8B 88",
    "offset": 0,
    "used_in": [
     "frame_meter_game.h"
@@ -2268,8 +2271,8 @@
   {
    "rva": "0x2385730",
    "kind": "code",
-   "pattern": "53 08 E8 BD 56 03 00 48 8B C3 48 83 C4 30 5B C3 40 53 48 83 EC 30 48 8B D9 4C 8B C2",
-   "offset": 16,
+   "pattern": "B5 16 00 4C 8D 9C 24 90 01 00 00 49 8B 5B 18 49 8B 7B 20 49 8B E3 5D C3 CC 48 89 5C 24 08 57 48 83 EC 20 48 8B FA 48 8B D9",
+   "offset": 25,
    "used_in": [
     "boss_insert_game.h"
    ]
@@ -2277,7 +2280,7 @@
   {
    "rva": "0x2386460",
    "kind": "code",
-   "pattern": "53 08 E8 F5 4D 03 00 48 8B C3 48 83 C4 30 5B C3 40 53 48 83 EC 30 48 8B D9 4C 8B C2",
+   "pattern": "53 08 E8 09 31 03 00 48 8B C3 48 83 C4 30 5B C3 40 53 48 83 EC 30 48 8B D9 4C 8B C2 48 8D 4C 24",
    "offset": 16,
    "used_in": [
     "training.c"
@@ -2285,8 +2288,9 @@
   },
   {
    "rva": "0x23AFB00",
-   "kind": "none",
-   "why": "no unique pattern for 0x23AFB00",
+   "kind": "code",
+   "pattern": "48 8B C2 4C 89 4A 08 C3 48 89 5C 24 10 48 89 7C 24 18 55 48 8D AC 24 70",
+   "offset": 8,
    "used_in": [
     "boss_insert_game.h"
    ]
@@ -2303,7 +2307,7 @@
   {
    "rva": "0x29057EC",
    "kind": "code",
-   "pattern": "48 83 EC 28 E8 ?? ?? ?? ?? 33 C9 48 85 C0 74 0C 89 90 B4 00",
+   "pattern": "48 83 EC 28 E8 ?? ?? ?? ?? 33 C9 48 85 C0 74 13",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -2401,13 +2405,12 @@
   {
    "rva": "0x45BA21C",
    "kind": "global",
-   "pattern": "8B 15 ?? ?? ?? ?? 83 FA 08 75 19 48",
+   "pattern": "8B 15 ?? ?? ?? ?? 83 FA 0A 75 1A 48 8B 03 83 88",
    "offset": 0,
-   "anchor": "0x565E91",
+   "anchor": "0x227B79",
    "disp_off": 2,
    "insn_len": 6,
-   "addend": 0,
-   "what": "mov edx, dword ptr [rip + 0x4054385]",
+   "what": "mov edx, dword ptr [rip + 0x46c3e8d]",
    "used_in": [
     "training.c"
    ]
@@ -2445,13 +2448,12 @@
   {
    "rva": "0x45BC428",
    "kind": "global",
-   "pattern": "48 8D 0D ?? ?? ?? ?? 4C 8D 05 ?? ?? ?? ?? 83 79 FC 00 75 05",
+   "pattern": "38 05 ?? ?? ?? ?? 74 02 B0 01 C3 CC CC CC 48 83",
    "offset": 0,
-   "anchor": "0xF1FE63",
-   "disp_off": 3,
-   "insn_len": 7,
-   "addend": 0,
-   "what": "lea rcx, [rip + 0x369c5be]",
+   "anchor": "0x24B7746",
+   "disp_off": 2,
+   "insn_len": 6,
+   "what": "cmp byte ptr [rip + 0x2a025dc], al",
    "used_in": [
     "training.c"
    ]
@@ -2459,13 +2461,12 @@
   {
    "rva": "0x45BC42C",
    "kind": "global",
-   "pattern": "69 7C 4E 03 41 8B 40 0C 89 05 ?? ?? ?? ?? 41 0F B7 40 10 66",
-   "offset": 8,
-   "anchor": "0x10D47C3",
+   "pattern": "8B 05 ?? ?? ?? ?? 89 41 14 8B 0D ?? ?? ?? ?? E8",
+   "offset": 0,
+   "anchor": "0x24BBED8",
    "disp_off": 2,
    "insn_len": 6,
-   "addend": 0,
-   "what": "mov dword ptr [rip + 0x34e7c63], eax",
+   "what": "mov eax, dword ptr [rip + 0x29fde4e]",
    "used_in": [
     "training.c"
    ]
@@ -2516,13 +2517,12 @@
   {
    "rva": "0x45C84A8",
    "kind": "global",
-   "pattern": "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 07 8A 80 23 08 00 00 C3 C3",
+   "pattern": "48 8B 05 ?? ?? ?? ?? 48 8B 80 90 07 00 00 C3 CC 48 89 5C 24 08 57 48 83",
    "offset": 0,
-   "anchor": "0xEFBC8",
+   "anchor": "0x15C6F4",
    "disp_off": 3,
    "insn_len": 7,
-   "addend": 0,
-   "what": "mov rax, qword ptr [rip + 0x44d88d9]",
+   "what": "mov rax, qword ptr [rip + 0x479d895]",
    "used_in": [
     "training.c"
    ]
@@ -2586,13 +2586,12 @@
   {
    "rva": "0x47514D0",
    "kind": "global",
-   "pattern": "48 8B 05 ?? ?? ?? ?? 48 8B 70 08 8B",
+   "pattern": "48 8B 05 ?? ?? ?? ?? 48 8B 48 08 8A 41 11 41 38 40 20 0F 85 ?? ?? ?? ??",
    "offset": 0,
-   "anchor": "0x46AF3",
+   "anchor": "0x5F103",
    "disp_off": 3,
    "insn_len": 7,
-   "addend": 0,
-   "what": "mov rax, qword ptr [rip + 0x470a9d6]",
+   "what": "mov rax, qword ptr [rip + 0x4e54c36]",
    "used_in": [
     "boss_insert_game.h",
     "training.c"
@@ -2601,13 +2600,12 @@
   {
    "rva": "0x4751530",
    "kind": "global",
-   "pattern": "48 8B 2D ?? ?? ?? ?? 45 33 D2 45 8A",
+   "pattern": "48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 63 87 70",
    "offset": 0,
-   "anchor": "0xF4520",
+   "anchor": "0x15E514",
    "disp_off": 3,
    "insn_len": 7,
-   "addend": 0,
-   "what": "mov rbp, qword ptr [rip + 0x465d009]",
+   "what": "mov rcx, qword ptr [rip + 0x4d55885]",
    "used_in": [
     "extra_weapons_game.h",
     "soul_core_swap_game.h"
@@ -2639,6 +2637,7 @@
    "what": "mov rdx, qword ptr [rip + 0x4714761]",
    "used_in": [
     "boss_insert_game.h",
+    "dps_meter_game.h",
     "frame_probe_game.h",
     "player_log.h",
     "practice_freeze_game.h",

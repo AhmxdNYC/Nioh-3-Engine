@@ -8,6 +8,7 @@ static uintptr_t B = 0;
 static int g_log_n;
 static void Log(const char* f, ...) { va_list a; va_start(a, f); vprintf(f, a); va_end(a); printf("\n"); ++g_log_n; }
 static __attribute__((noinline)) int Rd64(uintptr_t a, uint64_t* out) { __try { *out = *(volatile uint64_t*)a; return 1; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } }
+static int GrRd64(uintptr_t rva, uint64_t* out) { *out = 0; return rva && Rd64(B + rva, out); }  // training.c #194914 (this fake Grva gives full pointers)
 #define N3T_API static
 
 // fake game memory

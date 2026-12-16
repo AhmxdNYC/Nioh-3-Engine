@@ -181,7 +181,7 @@
 //   list cut inside SynUploadCbvTable (never leaves a slot on a block of the retired list); CBF ([Patches] CBF = 0, test only,
 //   live Tuning.CBF / CBF_QUEUE / CBMODE bits 32 + 64): CB ring staged in system memory, one batched copy per game submission
 //   into a VRAM ring the CBVs point at (cbvstage.cpp)
-#define MOD_VERSION "1.9.22"
+#define MOD_VERSION "1.9.23"
 
 // ---- symbols shared with caves.asm -----------------------------------------------------------------------------
 extern "C" {
@@ -515,6 +515,7 @@ ULONGLONG g_tgLowerSince = 0;
 // ---- DS (1.6.0, opt-in): high-resolution timer sleep inside the main loop's 1 ms retry spin ----------------------
 volatile uint32_t g_dsEnable = 0;
 HANDLE g_dsTimer = nullptr;
+uint64_t g_dsTimerSlot = 0;  // #194914: g_base + Grva(kRvaEngineTimer), set by the DS prep only when found
 volatile LONG g_dsTid = 0;
 int64_t g_dsMarginUs = 150;
 bool g_dsAdaptiveWake = false;  // #169820: [Tuning] DS_AdaptiveWake, 0 = old fixed-length sleep (default)
@@ -915,6 +916,17 @@ Config LoadConfig() {
     // PerfDefaultV step 3 did that for FullRate120). A missing key stays missing and reads as 0. A later manual 1 sticks.
     // human #188739: TG switched off once for everyone (GH #256); TGDefaultV stamp keeps a later manual 1. Runs before c.tg is read.
     g_migrateNote += patchdef::MigrateTGOff(f);
+    // GH #258: RD, PoolConsolidate, and PrioFix shipped 0 and now ship -1 (auto: on on <= 4 physical cores, off above).
+    // Flip explicit 0s once and stamp FewCoreOptDefaultV = 1 so existing 4C/8T rigs pick up auto; a later manual 0 sticks.
+    if (I(L"Patches", L"FewCoreOptDefaultV", 0) < 1) {
+        if (GetPrivateProfileIntW(L"Patches", L"RD", -99999, f) == 0)
+            g_migrateNote += patchdef::MigrateWrite(L"Patches", L"RD", L"-1", f);
+        if (GetPrivateProfileIntW(L"Patches", L"PoolConsolidate", -99999, f) == 0)
+            g_migrateNote += patchdef::MigrateWrite(L"Patches", L"PoolConsolidate", L"-1", f);
+        if (GetPrivateProfileIntW(L"Patches", L"PrioFix", -99999, f) == 0)
+            g_migrateNote += patchdef::MigrateWrite(L"Patches", L"PrioFix", L"-1", f);
+        WritePrivateProfileStringW(L"Patches", L"FewCoreOptDefaultV", L"1", f);
+    }
     // KidstsCap (#102935, default 1 since v1.8.19): size the job pools for the CPUs the game may actually use. 1 = the process affinity
     // mask at boot, N >= 2 = treat the machine as N CPUs (rigs that set affinity after launch). Only when WorkerCap = 0
     // and the count is below the logical CPU count; becomes WorkerCap = max(6, count) because the engine's own pool base
@@ -979,7 +991,7 @@ Config LoadConfig() {
     c.j1 = I(L"Patches", L"J1", c.j1);
     c.x1 = I(L"Patches", L"X1", c.x1);
     c.e1 = I(L"Patches", L"E1", c.e1);
-    c.rd = I(L"Patches", L"RD", 0); // startup-only paired renderer drain
+    c.rd = std::clamp(I(L"Patches", L"RD", -1), -1, 1);  // startup-only paired renderer drain (-1 = auto on <= FewCores_MaxCpus physical cores)
     c.mw = I(L"Patches", L"MW", 1);  // default on (#185146); 0 = stock, never Auto
     c.aw = std::clamp(I(L"Patches", L"AW", 1), 0, 2);  // #751 default on (#185444); 0 = stock, never Auto
     c.ax = std::clamp(I(L"Patches", L"AX", 1), 0, 1);  // #185491; default 1, gated by FewCoresOnly (#185936)
@@ -1460,6 +1472,21 @@ bool DepsOk(const char* group) {
     return true;
 }
 
+// #194914: an address an experimental prep stores for its cave (jump / call / data slot). On a build other than v2.02 Grva() is 0
+// when the rvas.json pattern is missing or not unique, and g_base + 0 is the PE header: the cave would jump into or read it.
+// Not found -> log + Report line, the group stays off (prep returns false). On v2.02 out = g_base + rva, as before.
+bool GameAddr(uint32_t rva, uint64_t& out, const char* group, const char* iniName = nullptr) {
+    if (!Grva(rva)) {
+        Log("%s: game address %X not found on this game build - group skipped, stock retained", group, rva);
+        char f[96];
+        snprintf(f, sizeof f, "%s (game address %X)", group, rva);
+        PSkip_Off("EngineFix", f, iniName ? iniName : group);
+        return false;
+    }
+    out = (uint64_t)(uintptr_t)(g_base + Grva(rva));
+    return true;
+}
+
 // ---- TS: per-stage medians from the probe ring (patcher\latency_live.fsx `stats`). Ids: 1 K pad kick, 2 C pad
 // consumed, 3 W render begin, 4 B after the waitable wait, 5 P present hand-off, 6 L limiter exit.
 // Input -> display on vkd3d = B(n+1) - K(n): with the latency-1 waitable, B of the next render frame is released when
@@ -1627,8 +1654,7 @@ void TgOnRates(double rendered, double ticks) {
     const int idx = vrr_tier == 30 ? 0 : vrr_tier == 120 ? 2 : 1;
     const int minF = vrr_maxNs[idx] ? (int)((1000000000ull + vrr_maxNs[idx] - 1) / vrr_maxNs[idx]) : 24;
     const int floorT = std::max(g_tgFloor, minF + 1);  // stay inside the VRR clamp (tier 60: 24 -> floor 30)
-    int target = (int)std::ceil(rendered * (double)g_tgRatioPct / 100.0) + 2;
-    target = std::max(target, floorT);
+    int target = fewcores::TgTarget(rendered, g_tgRatioPct, g_tgRatioPct <= 105 ? 1 : 2, floorT);
     if (rendered < 1.0 || target >= cap) { g_tgLowerSince = 0; set(4, 0); return; }
     const int cur = tg_cap ? (int)tg_cap : cap;
     int next = cur;
@@ -2169,14 +2195,19 @@ DWORD WINAPI Worker(LPVOID) {
     for (size_t p = 0, q; p < g_autoNote.size(); p = q + 1) { q = g_autoNote.find('\n', p); if (q == std::string::npos) q = g_autoNote.size(); Log("%s", g_autoNote.substr(p, q - p).c_str()); }
     for (size_t p = 0, q; p < g_migrateNote.size(); p = q + 1) { q = g_migrateNote.find('\n', p); if (q == std::string::npos) q = g_migrateNote.size(); Log("%s", g_migrateNote.substr(p, q - p).c_str()); }
     if (!cfg.enabled) { Log("disabled in ini ([General] Enabled=0)"); return 0; }
-    if (cfg.fc) {  // #185936: once, before any patch installs (AX/PD/LW/AW are startup-only)
-        DWORD_PTR pm = 0, sm = 0;
-        const int cpus = GetProcessAffinityMask(GetCurrentProcess(), &pm, &sm) ? fewcores::CountBits((unsigned long long)pm) : 64;
+    int logicalCpus = 0;
+    const int physCores = fewcores::PhysicalCoresForProcess(&logicalCpus);
+    if (cfg.rd < 0) {
+        cfg.rd = fewcores::ResolveAuto(cfg.rd, physCores, cfg.fcMaxCpus);
+        Log("RD = -1 (auto): %d physical cores (%d logical, cap %d) -> RD %d", physCores, logicalCpus, cfg.fcMaxCpus, cfg.rd);
+    }
+    if (cfg.fc) {  // #185936 + GH #258: count physical cores (4C/8T = 4 phys, not 8 logical) before any patch installs
         fewcores::Keys k{cfg.aw, cfg.ax, cfg.pd, cfg.lw};
-        const fewcores::Result r = fewcores::Apply(cfg.fc, cfg.fcMaxCpus, cpus, k);
+        const fewcores::Result r = fewcores::Apply(cfg.fc, cfg.fcMaxCpus, physCores, k);
         cfg.aw = k.aw; cfg.ax = k.ax; cfg.pd = k.pd; cfg.lw = k.lw;
-        Log("FewCoresOnly = %d: process affinity %d CPUs (cap %d) -> %s | AW %d->%d AX %d->%d PD %d->%d LW %d->%d", cfg.fc, cpus, cfg.fcMaxCpus,
-            r.gated ? "many cores, gated waits stay stock" : "keys apply as set", r.before.aw, k.aw, r.before.ax, k.ax, r.before.pd, k.pd, r.before.lw, k.lw);
+        Log("FewCoresOnly = %d: %d physical cores (%d logical, cap %d) -> %s | AW %d->%d AX %d->%d PD %d->%d LW %d->%d", cfg.fc, physCores,
+            logicalCpus, cfg.fcMaxCpus, r.gated ? "many cores, gated waits stay stock" : "keys apply as set", r.before.aw, k.aw,
+            r.before.ax, k.ax, r.before.pd, k.pd, r.before.lw, k.lw);
     }
 
     // one instance per process (e.g. both an ASI loader and Nioh3ModLoader present)
@@ -2194,7 +2225,7 @@ DWORD WINAPI Worker(LPVOID) {
     static_assert(N3KB_STAMP == gen::kBuildTimestamp && N3KB_SIZE_STEAM == gen::kBuildSizeOfImage, "known_build.h vs patches.json");
     if (buildKind == N3KB_STRIPPED) Log("known-stripped: v2.02 code without the Steam DRM wrapper (SizeOfImage %zX, 7 sections at the Steam RVAs, .text sha matches)", (size_t)nt->OptionalHeader.SizeOfImage);
     Log("Nioh3.exe at %p: TimeDateStamp %08lX SizeOfImage %zX -> %s", g_base, nt->FileHeader.TimeDateStamp, g_imageSize,
-        known ? "known build (v2.02)" : "UNKNOWN BUILD");
+        known ? "known build (DLC2)" : "UNKNOWN BUILD");
     // every fixed game address goes through Grva() (gamerva.h): identity here on v2.02, pattern lookup on another build
     gamerva::Init((uintptr_t)g_base, known, &Log);
     if (!known) {
@@ -2769,7 +2800,7 @@ DWORD WINAPI Worker(LPVOID) {
         auto wait = kb ? reinterpret_cast<meshletwait::WaitFn>(GetProcAddress(kb, "WaitOnAddress")) : nullptr;
         auto wake = kb ? reinterpret_cast<meshletwait::WakeFn>(GetProcAddress(kb, "WakeByAddressAll")) : nullptr;
         const bool installed = expGroup("RD", wait && wake, [&]() {
-            rd_resume = (uint64_t)(uintptr_t)(g_base + Grva(0x1A7C3F5));
+            if (!GameAddr(0x1A7C3F5, rd_resume, "RD")) return false;
             g_rd.wait=wait; g_rd.wake=wake; g_rd.enabled=true;
             return true;
         });
@@ -2838,7 +2869,11 @@ DWORD WINAPI Worker(LPVOID) {
             if (!it || !it->addr) return false;
             const uint8_t* head = it->addr - 0x14;  // 252732: mov eax,[rcx+30h]; cmp [rcx+2Ch],eax (deps checked)
             static const uint8_t kHead[] = {0x8B, 0x41, 0x30, 0x39, 0x41, 0x2C};
-            if (memcmp(head, kHead, sizeof(kHead))) { Log("PD: loop head differs from 252732 - stock retained"); return false; }
+            if (memcmp(head, kHead, sizeof(kHead))) {
+                Log("PD: loop head differs from 252732 - stock retained");
+                PSkip_Off("EngineFix", "PD", "PD");  // #163749 fail-soft report (failsoft_audit)
+                return false;
+            }
             pd_resume = (uint64_t)(uintptr_t)head;
             g_pd.yield = yield; g_pd.enabled = true;
             return true;
@@ -2959,7 +2994,7 @@ DWORD WINAPI Worker(LPVOID) {
                 fpc_rhi = fpc_rlo + sec->Misc.VirtualSize;
             }
         if (!fpc_rlo) { Log("FPC: no .rdata section - skipped"); return false; }
-        fpc_gaddr = (uint64_t)(uintptr_t)(g_base + Grva(kRvaGfxGlobal));
+        if (!GameAddr(kRvaGfxGlobal, fpc_gaddr, "FPC")) return false;
         fpc_orig = (uint64_t)(uintptr_t)(g_base + findItem("FPC")->s->expectRva);
         fpc_tid = 0;  // filled in by the stats thread once [App]Game exists and frames advance
         fpc_enable = 1;
@@ -2998,8 +3033,8 @@ DWORD WINAPI Worker(LPVOID) {
             PSkip_Off("EngineFix", "X1", "X1");  // #163749
             return false;
         }
+        if (!GameAddr(kRvaPadMgr, x1_pmgr, "X1")) return false;
         x1_iat = (uint64_t)(uintptr_t)slot;
-        x1_pmgr = (uint64_t)(uintptr_t)(g_base + Grva(kRvaPadMgr));
         x1_enable = 1;
         return true;
     });
@@ -3059,13 +3094,18 @@ DWORD WINAPI Worker(LPVOID) {
     // GL1 (1.7.14, notes\gamelogic.md): software prefetch of the task 3 entries ahead in the two mission task-list walks
     // (E266D1 proximity pass, E26690 task-state pass). No architectural effect. Next launch only; no menu item.
     if (expGroup("GL1", cfg.gl1 != 0, [&]() {
-            uint8_t* a = findItem("GL1a")->addr;  // cmp rbx,[rbp] (4) / je rel32 (6)
-            uint8_t* b = findItem("GL1b")->addr;  // cmp rbx,[rdi] (3) / je rel8 (2)
-            gl1_resA = (uint64_t)(uintptr_t)(a + 10);
-            gl1_endA = (uint64_t)(uintptr_t)(a + 10 + *(int32_t*)(a + 6));
-            gl1_resB = (uint64_t)(uintptr_t)(b + 5);
-            gl1_endB = (uint64_t)(uintptr_t)(b + 5 + *(int8_t*)(b + 4));
-            if (gl1_endA != (uint64_t)(uintptr_t)(g_base + Grva(0xE2686F)) || gl1_endB != (uint64_t)(uintptr_t)(g_base + Grva(0xE266A4))) {
+            uint8_t* a = findItem("GL1a")->addr;  // DLC2: cmp rbx,[rdi] (3) / je rel8 (2)
+            uint8_t* b = findItem("GL1b")->addr;  // DLC2: cmp rbx,[rsi] (3) / je rel32 (6)
+            if (a[3] != 0x74 || b[3] != 0x0F || b[4] != 0x84) {
+                Log("GL1: loop exits are not where the cave expects them");
+                PSkip_Off("EngineFix", "GL1", "GL1");  // #163749
+                return false;
+            }
+            gl1_resA = (uint64_t)(uintptr_t)(a + 5);
+            gl1_endA = (uint64_t)(uintptr_t)(a + 5 + *(int8_t*)(a + 4));
+            gl1_resB = (uint64_t)(uintptr_t)(b + 9);
+            gl1_endB = (uint64_t)(uintptr_t)(b + 9 + *(int32_t*)(b + 5));
+            if (!InModule((uintptr_t)gl1_endA) || !InModule((uintptr_t)gl1_endB)) {
                 Log("GL1: loop exits are not where the cave expects them");
                 PSkip_Off("EngineFix", "GL1", "GL1");  // #163749
                 return false;
@@ -3269,7 +3309,7 @@ DWORD WINAPI Worker(LPVOID) {
         lat_padWait1 = wait1;
         lat_padEvent = ev;
         lat_padWaitN = waitN;
-        lat_qpcNow = (uint64_t)(uintptr_t)(g_base + Grva(0x205530));  // QpcNow (deps-checked)
+        if (!GameAddr(0x205530, lat_qpcNow, "IK", cfg.ik ? "IK" : "TS")) return false;  // QpcNow (deps-checked)
         lat_cap = (uint64_t)cfg.ikCapMs;
         lat_ik = cfg.ik ? 1u : 0u;
         return true;
@@ -3312,17 +3352,20 @@ DWORD WINAPI Worker(LPVOID) {
             PSkip_Off("EngineFix", "WS", cfg.wakeStats ? "WakeStats" : "WG");  // #163749
             return false;
         }
-        for (const char* id : {"WS1", "WS2", "WS3", "WS4", "WS5"})
+        for (const char* id : {"WS2", "WS3", "WS4", "WS5"})
             if (slotOf(id) != se) {
                 Log("WS: %s does not call the same SetEvent slot", id);
                 PSkip_Off("EngineFix", "WS", cfg.wakeStats ? "WakeStats" : "WG");  // #163749
                 return false;
             }
+        {
+            const char* wsKey = cfg.wakeStats ? "WakeStats" : "WG";  // the 40800 calls in 3FE14 / 403A0 / 207200 (deps-checked)
+            uint64_t r0, r1, r2;
+            if (!GameAddr(0x3FF5E, r0, "WS", wsKey) || !GameAddr(0x403D7, r1, "WS", wsKey) || !GameAddr(0x20723D, r2, "WS", wsKey)) return false;
+            ws_ret[0] = r0, ws_ret[1] = r1, ws_ret[2] = r2;
+        }
         ws_iatSetEvent = (uint64_t)(uintptr_t)se;
         ws_iatWait = (uint64_t)(uintptr_t)wt;
-        ws_ret[0] = (uint64_t)(uintptr_t)(g_base + Grva(0x3FF5E));  // the 40800 calls in 3FE14 / 403A0 / 207200 (deps-checked)
-        ws_ret[1] = (uint64_t)(uintptr_t)(g_base + Grva(0x403D7));
-        ws_ret[2] = (uint64_t)(uintptr_t)(g_base + Grva(0x20723D));
         ws_enable = cfg.wakeStats ? 1u : 0u;  // installed only for WG: counting off (live switch in the menu)
         if (cfg.wg) {
             // rdtsc ticks per microsecond for WG_WindowUs (the window only ever makes the gate more stock-like)
@@ -3397,6 +3440,7 @@ DWORD WINAPI Worker(LPVOID) {
     if (cfg.ds && known && l1State != osd::State::On)
         Log("DS: needs L1 installed (high-resolution timer; under Proton set L1OnWine = 1) - skipped");
     s_dsDone = expGroup("DS", cfg.ds != 0 && l1State == osd::State::On, [&]() {
+        if (!GameAddr(kRvaEngineTimer, g_dsTimerSlot, "DS")) return false;  // DsQpc reads [slot]+18h
         g_dsTimer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
         if (!g_dsTimer) { Log("DS: high-resolution waitable timer not available"); return false; }
         g_dsMarginUs = cfg.dsMarginUs;
@@ -3467,9 +3511,9 @@ DWORD WINAPI Worker(LPVOID) {
         if (!tbl) { Log("BPO: table allocation failed"); return false; }
         bpo_tbl = (uint64_t)(uintptr_t)tbl;
         bpo_imask = entries - 1;
-        bpo_resQS = (uint64_t)(uintptr_t)(findItem("BPOQA")->addr + 6);                // 71F04
-        bpo_resQH = (uint64_t)(uintptr_t)(findItem("BPOQA")->addr + (0x7206F - 0x71EFE));  // 7206F
-        bpo_resQB = (uint64_t)(uintptr_t)(findItem("BPOQB")->addr + (0x7206F - 0x72053));  // 7206F
+        bpo_resQS = (uint64_t)(uintptr_t)(findItem("BPOQA")->addr + 6);
+        bpo_resQB = (uint64_t)(uintptr_t)(findItem("BPOQB")->addr + 0x1C);
+        bpo_resQH = bpo_resQB;
         bpo_resL1 = (uint64_t)(uintptr_t)(findItem("BPOL1")->addr + 5);                // 71DB7
         bpo_resL2 = (uint64_t)(uintptr_t)(findItem("BPOL2")->addr + 6);                // 1A7AE6
         bpo_mask = (uint32_t)cfg.bpoMask;
@@ -3480,19 +3524,12 @@ DWORD WINAPI Worker(LPVOID) {
         Log("BPO: BoundsFromPartObbs caves installed (quaternion memo %s with %llu entries, plain ready loads %s, Vec4CopyW0 copy %s), "
             "switch %s", (bpo_mask & 1) ? "yes" : "no", (unsigned long long)(bpo_imask + 1), (bpo_mask & 2) ? "yes" : "no",
             (bpo_mask & 4) ? "yes" : "no", bpo_enable ? "ON" : "off");
-    // CP / SPF: worker loop prefetch caves (live switches; 2 = installed, switched off)
+    // CP / DL / SPF: worker loop prefetch + dead-lookup skip caves (live switches; 2 = installed, switched off).
     exDone[menu::kExpCP] = expGroup("CP", cfg.cp != 0 || cfg.dl != 0, [&]() {
-        cp_resume = (uint64_t)(uintptr_t)(findItem("CP")->addr + 7);  // D8187
+        cp_resume = (uint64_t)(uintptr_t)(findItem("CP")->addr + 7);
+        dl_fn = (uint64_t)(uintptr_t)(findItem("DL")->addr + 8);           // 4E62D (stock first-search continue)
+        dl_resume = (uint64_t)(uintptr_t)(g_base + Grva(0xD8400));         // 4E68D (skip first inlined search)
         cp_enable = cfg.cp == 1 ? 1u : 0u;
-        // DL (same group, second site D83F4 `call D8740`): the callee must be the one the cave tail-calls
-        Item* dl = findItem("DL");
-        if (calleeOf(dl->addr) != (uintptr_t)(g_base + dl->s->expectRva)) {
-            Log("DL: D83F4 does not call D8740");
-            PSkip_Off("EngineFix", "CP/DL", cfg.cp ? "CP" : "DL");  // #163749: the whole CP group stays off
-            return false;
-        }
-        dl_fn = (uint64_t)calleeOf(dl->addr);
-        dl_resume = (uint64_t)(uintptr_t)(g_base + Grva(0xD8400));
         dl_enable = cfg.dl == 1 ? 1u : 0u;
         dl_count = cfg.cpuStats ? 1u : 0u;
         return true;
@@ -3543,10 +3580,9 @@ DWORD WINAPI Worker(LPVOID) {
                 PSkip_Off("EngineFix", "MPCS", "MPCS");  // #163749
                 return false;
             }
+            if (!GameAddr(0x5313C5, mpcs_skipB, "MPCS") || !GameAddr(0x5315C5, mpcs_skipC, "MPCS")) return false;  // deps-checked: the #24 section / #26 bind-failed path
             mpcs_resB = (uint64_t)(uintptr_t)(b + 8);                // 530FEC: #28 PSO bind
-            mpcs_skipB = (uint64_t)(uintptr_t)(g_base + Grva(0x5313C5));  // deps-checked: the #24 section
             mpcs_resC = (uint64_t)(uintptr_t)(c + 8);                // 531528: #26 PSO bind
-            mpcs_skipC = (uint64_t)(uintptr_t)(g_base + Grva(0x5315C5));  // deps-checked: the #26 bind-failed path
             mpcs_enable = cfg.mpcs == 1 ? 1u : 0u;
             return true;
         });
@@ -3568,7 +3604,9 @@ DWORD WINAPI Worker(LPVOID) {
                 PSkip_Off("EngineFix", "VSMA", "VSMA");  // #163749
                 return false;
             }
-            samelook::SetVsmaTargets(ta, tb, tc, (uintptr_t)(g_base + Grva(0x8F041C)));  // 8F041C deps-checked
+            uint64_t vsmaSkip = 0;
+            if (!GameAddr(0x8F041C, vsmaSkip, "VSMA")) return false;
+            samelook::SetVsmaTargets(ta, tb, tc, (uintptr_t)vsmaSkip);  // 8F041C deps-checked
             return true;
         });
         if (!ok) Log("VSMA: NOT installed");
@@ -3584,7 +3622,7 @@ DWORD WINAPI Worker(LPVOID) {
                 // and writes its +B8 half-size flag every tick; XSSR repeats that lookup in the RCO cave. Byte-checked here
                 // (mov rcx,[rip+g] / mov edx,EF3D849D / mov rcx,[rcx+530h] / call 2386FC + the callee prologue); a mismatch
                 // only drops the half-size flag (XSSR 2 still scales the ray steps).
-                static const uint8_t kSsrSig[] = {0xBA, 0x9D, 0x84, 0x3D, 0xEF, 0x48, 0x8B, 0x89, 0x30, 0x05, 0x00, 0x00, 0xE8};
+                static const uint8_t kSsrSig[] = {0xBA, 0x9D, 0x84, 0x3D, 0xEF, 0x48, 0x8B, 0x89, 0x38, 0x05, 0x00, 0x00, 0xE8};
                 static const uint8_t kLookSig[] = {0x48, 0x89, 0x5C, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x20, 0x57};
                 const uintptr_t site = (uintptr_t)(g_base + Grva(0x39B0F7));
                 bool ssrOk = false;
@@ -3785,13 +3823,11 @@ DWORD WINAPI Worker(LPVOID) {
             PSkip_Off("EngineFix", "PT1", "PT1");  // #163749
             return false;
         }
+        if (!GameAddr(0x1297FE, pt1_ret, "PT1") || !GameAddr(0x129658, pt1_resB, "PT1") || !GameAddr(0x129835, pt1_resC, "PT1") ||
+            !GameAddr(0x1298BD, pt1_resD, "PT1") || !GameAddr(0x129943, pt1_jeD, "PT1"))
+            return false;
         pt1_pAcq = (uint64_t)(uintptr_t)*(void**)sa;
         pt1_pRel = (uint64_t)(uintptr_t)*(void**)sr;
-        pt1_ret = (uint64_t)(uintptr_t)(g_base + Grva(0x1297FE));
-        pt1_resB = (uint64_t)(uintptr_t)(g_base + Grva(0x129658));
-        pt1_resC = (uint64_t)(uintptr_t)(g_base + Grva(0x129835));
-        pt1_resD = (uint64_t)(uintptr_t)(g_base + Grva(0x1298BD));
-        pt1_jeD = (uint64_t)(uintptr_t)(g_base + Grva(0x129943));
         pt1_enable = cfg.pt1 == 1 ? 1u : 0u;
         return true;
     });
@@ -3800,13 +3836,19 @@ DWORD WINAPI Worker(LPVOID) {
     // state. It never engages without L1 (refused + logged by the governor).
     g_tgL1 = l1State == osd::State::On;
     g_tgFloor = cfg.tgFloor;
-    g_tgRatioPct = cfg.tgRatioPct;
+    g_tgRatioPct = fewcores::EffectiveTgRatioPct(cfg.tgRatioPct, physCores, cfg.fcMaxCpus);
     g_tgEnable = (vrrDone && cfg.tg == 1) ? 1u : 0u;
     exDone[menu::kExpTG] = vrrDone;
     if (cfg.tg && !vrrDone) Log("TG: needs VRR installed - not available");
-    else if (vrrDone)
-        Log("TG: tick governor available (switch %s, floor %d ticks/s, ratio %d %%)%s", g_tgEnable ? "ON" : "off", cfg.tgFloor,
-            cfg.tgRatioPct, g_tgL1 ? "" : " - L1 is not installed, so TG will refuse to engage (Proton: L1OnWine = 1)");
+    else if (vrrDone) {
+        if (g_tgRatioPct != cfg.tgRatioPct)
+            Log("TG: tick governor available (switch %s, floor %d ticks/s, ratio %d %% [clamped from %d %% on %d physical cores])%s",
+                g_tgEnable ? "ON" : "off", cfg.tgFloor, g_tgRatioPct, cfg.tgRatioPct, physCores,
+                g_tgL1 ? "" : " - L1 is not installed, so TG will refuse to engage (Proton: L1OnWine = 1)");
+        else
+            Log("TG: tick governor available (switch %s, floor %d ticks/s, ratio %d %%)%s", g_tgEnable ? "ON" : "off", cfg.tgFloor,
+                g_tgRatioPct, g_tgL1 ? "" : " - L1 is not installed, so TG will refuse to engage (Proton: L1OnWine = 1)");
+    }
     // ---- 1.7.0 GP: verify the engine's marker code (check sites, deps, token table) before gpuprof writes the two flags
     static bool s_gpCodeOk = false;
     if ((cfg.gpuProf || cfg.gpuMarkers) && known) {
@@ -5189,7 +5231,8 @@ extern "C" BOOL DsQpc(LARGE_INTEGER* now, int64_t start) {
     if (g_dsTid != tid) {  // one thread only ([App]Game): the timer object is not shared
         if (g_dsTid || InterlockedCompareExchange(&g_dsTid, tid, 0) != 0) return TRUE;
     }
-    uint8_t* tm = *reinterpret_cast<uint8_t* volatile*>(g_base + Grva(kRvaEngineTimer));
+    if (!g_dsTimerSlot) return TRUE;  // #194914: engine timer global not found on this build (DS prep refuses it too)
+    uint8_t* tm = *reinterpret_cast<uint8_t* volatile*>((uintptr_t)g_dsTimerSlot);  // g_base + Grva(kRvaEngineTimer)
     if (!tm) return TRUE;
     const int64_t freq = *reinterpret_cast<volatile int64_t*>(tm + 0x18);  // the spin divides by this
     const int64_t elapsed = now->QuadPart - start;

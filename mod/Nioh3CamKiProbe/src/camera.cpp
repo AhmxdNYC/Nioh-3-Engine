@@ -472,10 +472,18 @@ static void OutTouch(uint8_t* out, uint64_t* retSlot) {
 // 243ed0 is shared by many cameras: hook it only when the third-person camera update's call (2afc54, returns to 2afc59)
 // is the one we know, and act only for that return address.
 static int OutCallSiteKnown(uint64_t base) {
-    static const uint8_t kCall[5] = {0xE8, 0x77, 0x42, 0xF9, 0xFF};
     uint8_t call[5];
+    int32_t rel = 0;
+    const uint32_t retRva = Grva(kOutRet);
+    const uint32_t outRva = Grva(kOutFn);
     memset(call, 0, sizeof call);
-    if (!Rd((uintptr_t)(base + Grva(kOutRet) - 5), call, 5) || memcmp(call, kCall, 5) != 0) {
+    if (!retRva || !outRva || !Rd((uintptr_t)(base + Grva(kOutRet) - 5), call, 5)) {
+        Log("OFFSET call site 2afc54 differs. %02X%02X%02X%02X%02X hook skipped", call[0], call[1], call[2], call[3], call[4]);
+        PSkip_Off("CamKiProbe", "OFFSET call site", "CamOffsetRight");  // #163749
+        return 0;
+    }
+    memcpy(&rel, call + 1, 4);
+    if (call[0] != 0xE8 || (int64_t)retRva + (int64_t)rel != (int64_t)outRva) {
         Log("OFFSET call site 2afc54 differs. %02X%02X%02X%02X%02X hook skipped", call[0], call[1], call[2], call[3], call[4]);
         PSkip_Off("CamKiProbe", "OFFSET call site", "CamOffsetRight");  // #163749
         return 0;
@@ -541,6 +549,11 @@ static int InstallLockHook(uint64_t base) {
     static int tried = 0;
     if (!base || tried) return 0;
     tried = 1;
+    if (!Grva(kLockGate)) {
+        Log("LOCK gate 2AC086 not found on this build, hook skipped");
+        PSkip_Off("CamKiProbe", "LOCK", nullptr);
+        return 0;
+    }
     uint8_t* site = (uint8_t*)(base + Grva(kLockGate));
     if (!HeadMatches("LOCK", " at 2AC086", site, kLockHead, sizeof kLockHead)) return 0;
     uint8_t* stub = AllocStub("LOCK", 128);

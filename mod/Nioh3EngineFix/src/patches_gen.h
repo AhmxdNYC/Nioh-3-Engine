@@ -36,8 +36,8 @@ struct Dep {
     uint32_t fnv1a;
 };
 
-constexpr uint32_t kBuildTimestamp = 0x6AA7C106;   // Nioh 3 v2.02 (Steam)
-constexpr uint32_t kBuildSizeOfImage = 0x52FB000;
+constexpr uint32_t kBuildTimestamp = 0x6B1FC343;   // Nioh 3 DLC2 Day-1 (Steam)
+constexpr uint32_t kBuildSizeOfImage = 0x567A000;
 
 static const uint8_t orig_W1[] = { 0x33, 0xC9, 0x41, 0x0F, 0xB6, 0x06, 0x41, 0x03, 0xC7, 0x03, 0xC1, 0xFF, 0xC1, 0x83, 0x24, 0x83, 0x00, 0x41, 0x3B, 0xCF, 0x72, 0xEC };
 static const uint8_t repl_W1[] = { 0x41, 0x0F, 0xB6, 0x06, 0x41, 0x03, 0xC7, 0x48, 0x8D, 0x3C, 0x83, 0x44, 0x89, 0xF9, 0x31, 0xC0, 0xF3, 0xAB, 0x0F, 0x1F, 0x40, 0x00 };
@@ -57,44 +57,44 @@ static const uint8_t orig_P3e[] = { 0x8D, 0x42, 0x78, 0x41, 0xF7, 0xF0 };
 static const uint8_t orig_P3f[] = { 0x8D, 0x42, 0x78, 0x41, 0xF7, 0xF0 };
 static const uint8_t orig_P3g[] = { 0x8D, 0x42, 0x78, 0x41, 0xF7, 0xF0 };
 static const uint8_t orig_P6[] = { 0x8D, 0x42, 0x3C, 0x41, 0xF7, 0xF0 };
-static const uint8_t orig_P8a[] = { 0xE8, 0x14, 0x7E, 0xE3, 0xFF };
-static const uint8_t orig_P8b[] = { 0xE8, 0x69, 0x70, 0xA9, 0xFF };
-static const uint8_t orig_P8c[] = { 0xE8, 0x0D, 0x6F, 0xA9, 0xFF };
-static const uint8_t orig_P8d[] = { 0xE8, 0xF0, 0x6E, 0xA9, 0xFF };
-static const uint8_t orig_P9[] = { 0x8B, 0x87, 0x14, 0x06, 0x00, 0x00 };
-static const uint8_t orig_P2[] = { 0xF3, 0x0F, 0x11, 0x97, 0x24, 0x06, 0x00, 0x00 };
-static const uint8_t orig_P4[] = { 0x8B, 0x87, 0x14, 0x06, 0x00, 0x00 };
-static const uint8_t orig_P1[] = { 0x44, 0x89, 0x87, 0x14, 0x06, 0x00, 0x00 };
-static const uint8_t orig_P7[] = { 0xE8, 0x54, 0x33, 0xC1, 0xFF };
+static const uint8_t orig_P8a[] = { 0xE8, 0xD8, 0xB6, 0xF3, 0xFF };
+static const uint8_t orig_P8b[] = { 0xE8, 0x49, 0x76, 0xA6, 0xFF };
+static const uint8_t orig_P8c[] = { 0xE8, 0x69, 0x75, 0xA6, 0xFF };
+static const uint8_t orig_P8d[] = { 0xE8, 0x4C, 0x75, 0xA6, 0xFF };
+static const uint8_t orig_P9[] = { 0x8B, 0x87, 0x1C, 0x06, 0x00, 0x00 };
+static const uint8_t orig_P2[] = { 0xF3, 0x0F, 0x11, 0x97, 0x2C, 0x06, 0x00, 0x00 };
+static const uint8_t orig_P4[] = { 0x8B, 0x87, 0x1C, 0x06, 0x00, 0x00 };
+static const uint8_t orig_P1[] = { 0x44, 0x89, 0x87, 0x1C, 0x06, 0x00, 0x00 };
+static const uint8_t orig_P7[] = { 0xE8, 0xB8, 0x84, 0xEB, 0xFF };
 static const uint8_t orig_P10[] = { 0x8B, 0x4B, 0x20, 0xFF, 0xC1 };
-static const uint8_t orig_P11[] = { 0xE8, 0x8F, 0x36, 0x5C, 0x00 };
+static const uint8_t orig_P11[] = { 0xE8, 0x63, 0x02, 0x00, 0x00 };
 static const uint8_t orig_HV[] = { 0x84, 0xC0, 0x0F, 0x85, 0x7E, 0xF9, 0xFF, 0xFF };
-static const uint8_t orig_W3[] = { 0xFF, 0x15, 0x95, 0x6A, 0xE7, 0x01 };
+static const uint8_t orig_W3[] = { 0xFF, 0x15, 0x81, 0xB2, 0xF8, 0x01 };
 static const uint8_t orig_R1[] = { 0xEB, 0x02, 0xF3, 0x90, 0x33, 0xD2 };
 static const uint8_t orig_R1j[] = { 0x75, 0xEF };
 static const uint8_t repl_R1j[] = { 0x75, 0xED };
-static const uint8_t orig_L1[] = { 0x33, 0xD2, 0x48, 0x8B, 0xCE, 0xE8, 0x34, 0x79, 0xF3, 0xFE };
-static const uint8_t orig_F1[] = { 0xE8, 0x33, 0x7B, 0xF9, 0xFF };
+static const uint8_t orig_L1[] = { 0x33, 0xD2, 0x48, 0x8B, 0xCE, 0xE8, 0x40, 0x6C, 0xDD, 0xFE };
+static const uint8_t orig_F1[] = { 0xE8, 0x83, 0x81, 0xF9, 0xFF };
 static const uint8_t orig_FGQ1[] = { 0x4C, 0x8B, 0x87, 0x80, 0x0E, 0x00, 0x00 };
 static const uint8_t orig_FGU1[] = { 0x48, 0x8B, 0x01, 0xFF, 0x50, 0x78 };
 static const uint8_t orig_FGA1[] = { 0x74, 0x10 };
 static const uint8_t repl_FGA1[] = { 0x66, 0x90 };
 static const uint8_t orig_FGA2[] = { 0x75, 0x07 };
 static const uint8_t repl_FGA2[] = { 0xEB, 0x07 };
-static const uint8_t orig_FGC1[] = { 0xE8, 0xE6, 0xBA, 0xD3, 0xFC };
-static const uint8_t orig_FGC2[] = { 0xE8, 0xC8, 0xBA, 0xD3, 0xFC };
-static const uint8_t orig_FGP[] = { 0xE8, 0x6A, 0x8F, 0x20, 0x00 };
-static const uint8_t orig_P12[] = { 0x41, 0x83, 0xFB, 0x0C };
-static const uint8_t repl_P12[] = { 0x41, 0x83, 0xFB, 0x00 };
-static const uint8_t orig_WK[] = { 0x49, 0x8B, 0x8F, 0x40, 0x04, 0x00, 0x00 };
-static const uint8_t orig_WCa[] = { 0x41, 0x83, 0xFB, 0x20 };
-static const uint8_t repl_WCa[] = { 0x41, 0x83, 0xFB, 0x0A };
+static const uint8_t orig_FGC1[] = { 0xE8, 0xA6, 0xCC, 0x78, 0xFC };
+static const uint8_t orig_FGC2[] = { 0xE8, 0x88, 0xCC, 0x78, 0xFC };
+static const uint8_t orig_FGP[] = { 0xE8, 0x67, 0xCF, 0x44, 0x00 };
+static const uint8_t orig_P12[] = { 0x41, 0x83, 0xFE, 0x0C };
+static const uint8_t repl_P12[] = { 0x41, 0x83, 0xFE, 0x00 };
+static const uint8_t orig_WK[] = { 0x49, 0x8B, 0x8E, 0x40, 0x04, 0x00, 0x00 };
+static const uint8_t orig_WCa[] = { 0x41, 0x83, 0xFE, 0x20 };
+static const uint8_t repl_WCa[] = { 0x41, 0x83, 0xFE, 0x0A };
 static const uint8_t orig_WCb[] = { 0xB0, 0x20 };
 static const uint8_t repl_WCb[] = { 0xB0, 0x0A };
 static const uint8_t orig_AS0[] = { 0x74, 0x14 };
 static const uint8_t repl_AS0[] = { 0xEB, 0x14 };
 static const uint8_t orig_B[] = { 0x44, 0x8B, 0x54, 0x24, 0x28 };
-static const uint8_t orig_PP[] = { 0xE8, 0x48, 0xFC, 0xFF, 0xFF };
+static const uint8_t orig_PP[] = { 0xE8, 0xF4, 0x17, 0x00, 0x00 };
 static const uint8_t orig_AABB[] = { 0x48, 0x89, 0x5C, 0x24, 0x08 };
 static const uint8_t orig_M1[] = { 0x48, 0x8B, 0x96, 0xC8, 0x01, 0x00, 0x00 };
 static const uint8_t orig_M2a[] = { 0xF0, 0x44, 0x0F, 0xB1, 0xAD, 0xB8, 0x00, 0x00, 0x00 };
@@ -105,8 +105,8 @@ static const uint8_t orig_M2c[] = { 0xF0, 0x45, 0x0F, 0xB1, 0x29 };
 static const uint8_t repl_M2c[] = { 0x41, 0x8B, 0x01, 0x66, 0x90 };
 static const uint8_t orig_M2d[] = { 0xF0, 0x46, 0x0F, 0xB1, 0x2C, 0x21 };
 static const uint8_t repl_M2d[] = { 0x42, 0x8B, 0x04, 0x21, 0x66, 0x90 };
-static const uint8_t orig_M2e[] = { 0xF0, 0x45, 0x0F, 0xB1, 0x28 };
-static const uint8_t repl_M2e[] = { 0x41, 0x8B, 0x00, 0x66, 0x90 };
+static const uint8_t orig_M2e[] = { 0xF0, 0x0F, 0xB1, 0x11 };
+static const uint8_t repl_M2e[] = { 0x8B, 0x01, 0x66, 0x90 };
 static const uint8_t orig_J1a[] = { 0xF0, 0x42, 0x0F, 0xB1, 0x1C, 0x19 };
 static const uint8_t repl_J1a[] = { 0x42, 0x8B, 0x04, 0x19, 0x66, 0x90 };
 static const uint8_t orig_J1b[] = { 0xF0, 0x42, 0x0F, 0xB1, 0x1C, 0x19 };
@@ -123,69 +123,68 @@ static const uint8_t orig_J1g[] = { 0xF0, 0x44, 0x0F, 0xB1, 0x71, 0x34 };
 static const uint8_t repl_J1g[] = { 0x8B, 0x41, 0x34, 0x0F, 0x1F, 0x00 };
 static const uint8_t orig_J1h[] = { 0xF0, 0x44, 0x0F, 0xB1, 0x73, 0x34 };
 static const uint8_t repl_J1h[] = { 0x8B, 0x43, 0x34, 0x0F, 0x1F, 0x00 };
-static const uint8_t orig_X1[] = { 0xFF, 0x15, 0x93, 0xD0, 0x4A, 0x03 };
+static const uint8_t orig_X1[] = { 0xFF, 0x15, 0xE7, 0xD1, 0x2D, 0x03 };
 static const uint8_t orig_E1A[] = { 0x33, 0xD2, 0x44, 0x8B, 0xCA };
-static const uint8_t orig_E1B[] = { 0xE8, 0x70, 0x9B, 0x5D, 0x00 };
-static const uint8_t orig_MWR[] = { 0xFF, 0x15, 0xD6, 0x25, 0x8A, 0x03 };
+static const uint8_t orig_E1B[] = { 0xE8, 0xDC, 0x7E, 0x4B, 0x00 };
+static const uint8_t orig_MWR[] = { 0xFF, 0x15, 0xD8, 0x45, 0xB5, 0x03 };
 static const uint8_t orig_MWW[] = { 0xC6, 0x80, 0xF8, 0x05, 0x00, 0x00, 0x00 };
-static const uint8_t orig_AJR[] = { 0xFF, 0x15, 0x9F, 0x37, 0x8A, 0x03 };
-static const uint8_t orig_ARR[] = { 0xFF, 0x15, 0xF4, 0xFB, 0xF2, 0x01 };
-static const uint8_t orig_AWW[] = { 0xE8, 0x8F, 0x7C, 0x5C, 0xFE };
-static const uint8_t orig_AJK[] = { 0x48, 0x8B, 0x87, 0xD0, 0x01, 0x00, 0x00, 0x48, 0x8B, 0x48, 0x08, 0x48, 0x85, 0xC9, 0x74, 0x0A, 0x48, 0x8B, 0x49, 0x20, 0xFF, 0x15, 0xBD, 0x37, 0x8A, 0x03 };
-static const uint8_t repl_AJK[] = { 0x84, 0xDB, 0x75, 0x16, 0x48, 0x8B, 0x49, 0x08, 0x48, 0x85, 0xC9, 0x74, 0x0D, 0x48, 0x8B, 0x49, 0x20, 0xFF, 0x15, 0xC0, 0x37, 0x8A, 0x03, 0x0F, 0x1F, 0x00 };
+static const uint8_t orig_AJR[] = { 0xFF, 0x15, 0xF7, 0x80, 0x86, 0x03 };
+static const uint8_t orig_ARR[] = { 0xFF, 0x15, 0x8A, 0x19, 0x08, 0x02 };
+static const uint8_t orig_AWW[] = { 0xE8, 0x8B, 0xBD, 0x42, 0xFE };
+static const uint8_t orig_AJK[] = { 0x48, 0x8B, 0x87, 0xD0, 0x01, 0x00, 0x00, 0x48, 0x8B, 0x48, 0x08, 0x48, 0x85, 0xC9, 0x74, 0x0A, 0x48, 0x8B, 0x49, 0x20, 0xFF, 0x15, 0x1D, 0x81, 0x86, 0x03 };
+static const uint8_t repl_AJK[] = { 0x84, 0xDB, 0x75, 0x16, 0x48, 0x8B, 0x49, 0x08, 0x48, 0x85, 0xC9, 0x74, 0x0D, 0x48, 0x8B, 0x49, 0x20, 0xFF, 0x15, 0x20, 0x81, 0x86, 0x03, 0x0F, 0x1F, 0x00 };
 static const uint8_t orig_ARK[] = { 0x48, 0x8B, 0x8F, 0xC8, 0x01, 0x00, 0x00 };
 static const uint8_t repl_ARK[] = { 0x84, 0xDB, 0x75, 0x08, 0x48, 0x8B, 0xCA };
-static const uint8_t orig_SRJ[] = { 0xFF, 0x15, 0x3A, 0x9D, 0xFB, 0x01 };
-static const uint8_t orig_MWC[] = { 0xFF, 0x15, 0x1B, 0xA9, 0xFB, 0x01 };
+static const uint8_t orig_SRJ[] = { 0xFF, 0x15, 0x05, 0x89, 0x0E, 0x02 };
+static const uint8_t orig_MWC[] = { 0xFF, 0x15, 0x3A, 0x90, 0x0E, 0x02 };
 static const uint8_t orig_PDS[] = { 0x84, 0xC0, 0x75, 0xE8, 0xC3 };
-static const uint8_t orig_W6[] = { 0x33, 0xC9, 0xFF, 0x15, 0x8E, 0x84, 0x10, 0x03 };
+static const uint8_t orig_W6[] = { 0x33, 0xC9, 0xFF, 0x15, 0x0A, 0x75, 0xB6, 0x03 };
 static const uint8_t orig_W6W[] = { 0xC6, 0x83, 0x28, 0x77, 0x00, 0x00, 0x00 };
-static const uint8_t orig_S1[] = { 0x88, 0x05, 0x32, 0x59, 0x1B, 0x04, 0x0F, 0xB6, 0x05, 0x2B, 0x59, 0x1B, 0x04, 0x84, 0xC0, 0x75, 0xE7 };
-static const uint8_t repl_S1[] = { 0x88, 0x05, 0x32, 0x59, 0x1B, 0x04, 0x84, 0xC0, 0x74, 0x07, 0xF3, 0x90, 0xEB, 0xEA, 0x0F, 0x1F, 0x00 };
-static const uint8_t orig_RWb[] = { 0x8B, 0x95, 0xA8, 0x03, 0x00, 0x00, 0x48, 0x8B, 0xCD, 0xE8, 0x24, 0x77, 0x61, 0xFE, 0xFF, 0xC3, 0x84, 0xDB, 0x75, 0x08, 0x33, 0xC9 };
-static const uint8_t repl_RWb[] = { 0xFF, 0xC3, 0x84, 0xDB, 0x75, 0x16, 0x8B, 0x95, 0xA8, 0x03, 0x00, 0x00, 0x48, 0x8B, 0xCD, 0xE8, 0x1E, 0x77, 0x61, 0xFE, 0x33, 0xC9 };
+static const uint8_t orig_S1[] = { 0x88, 0x05, 0x12, 0x5F, 0x81, 0x04, 0x0F, 0xB6, 0x05, 0x0B, 0x5F, 0x81, 0x04, 0x84, 0xC0, 0x75, 0xE7 };
+static const uint8_t repl_S1[] = { 0x88, 0x05, 0x12, 0x5F, 0x81, 0x04, 0x84, 0xC0, 0x74, 0x07, 0xF3, 0x90, 0xEB, 0xEA, 0x0F, 0x1F, 0x00 };
+static const uint8_t orig_RWb[] = { 0x8B, 0x95, 0xA8, 0x03, 0x00, 0x00, 0x48, 0x8B, 0xCD, 0xE8, 0x8C, 0x30, 0x47, 0xFE, 0xFF, 0xC3, 0x84, 0xDB, 0x75, 0x08, 0x33, 0xC9 };
+static const uint8_t repl_RWb[] = { 0xFF, 0xC3, 0x84, 0xDB, 0x75, 0x16, 0x8B, 0x95, 0xA8, 0x03, 0x00, 0x00, 0x48, 0x8B, 0xCD, 0xE8, 0x86, 0x30, 0x47, 0xFE, 0x33, 0xC9 };
 static const uint8_t orig_ESM1[] = { 0x0F, 0x9D, 0xC0 };
 static const uint8_t repl_ESM1[] = { 0x31, 0xC0, 0x90 };
-static const uint8_t orig_SPg[] = { 0xE8, 0xC9, 0xF9, 0x80, 0x00 };
-static const uint8_t orig_SPu[] = { 0xE8, 0xF4, 0x56, 0x39, 0x00 };
-static const uint8_t orig_IK[] = { 0xE8, 0xDC, 0x00, 0x00, 0x00 };
-static const uint8_t orig_IKc[] = { 0xE8, 0x69, 0xF5, 0x2B, 0x00 };
+static const uint8_t orig_SPg[] = { 0xE8, 0x71, 0x48, 0x8A, 0x00 };
+static const uint8_t orig_SPu[] = { 0xE8, 0x5C, 0x0F, 0xFB, 0xFF };
+static const uint8_t orig_IK[] = { 0xE8, 0xF4, 0xD9, 0xF6, 0xFF };
+static const uint8_t orig_IKc[] = { 0xE8, 0xA5, 0x46, 0x36, 0x00 };
 static const uint8_t orig_TSl[] = { 0x49, 0x89, 0x17, 0x0F, 0x57, 0xC9 };
-static const uint8_t orig_TSw[] = { 0xE8, 0x57, 0x02, 0xD6, 0xFF };
-static const uint8_t orig_TSb[] = { 0xE8, 0xD1, 0x39, 0x21, 0x00 };
-static const uint8_t orig_TSp[] = { 0xFF, 0x15, 0xF0, 0xBD, 0x50, 0x03 };
-static const uint8_t orig_WS0[] = { 0xFF, 0x15, 0x38, 0x18, 0x8A, 0x03 };
-static const uint8_t orig_WS1[] = { 0xFF, 0x15, 0x13, 0x16, 0x8A, 0x03 };
-static const uint8_t orig_WS2[] = { 0xFF, 0x15, 0xD7, 0x96, 0x89, 0x03 };
-static const uint8_t orig_WS3[] = { 0xFF, 0x15, 0x3C, 0x96, 0x89, 0x03 };
-static const uint8_t orig_WS4[] = { 0xFF, 0x15, 0x56, 0x95, 0x89, 0x03 };
-static const uint8_t orig_WS5[] = { 0xFF, 0x15, 0x06, 0x95, 0x89, 0x03 };
-static const uint8_t orig_WSs[] = { 0xFF, 0x15, 0x05, 0x67, 0xE7, 0x01 };
-static const uint8_t orig_EDk[] = { 0xE8, 0x35, 0xF7, 0xF1, 0xFF };
-static const uint8_t orig_EDj[] = { 0xE8, 0x38, 0x0D, 0x00, 0x00 };
-static const uint8_t orig_GF1[] = { 0x33, 0xC9, 0xFF, 0x15, 0xCA, 0x84, 0x10, 0x03 };
-static const uint8_t orig_GF2[] = { 0x33, 0xC9, 0xFF, 0x15, 0x91, 0xA5, 0x7C, 0x03 };
+static const uint8_t orig_TSw[] = { 0xE8, 0xCB, 0xB3, 0xE1, 0xFF };
+static const uint8_t orig_TSb[] = { 0xE8, 0xC1, 0x1B, 0x0A, 0x00 };
+static const uint8_t orig_TSp[] = { 0xFF, 0x15, 0x0C, 0x64, 0xB7, 0x03 };
+static const uint8_t orig_WS0[] = { 0xFF, 0x15, 0xB6, 0x36, 0xB5, 0x03 };
+static const uint8_t orig_WS2[] = { 0xFF, 0x15, 0xD3, 0xE8, 0xB4, 0x03 };
+static const uint8_t orig_WS3[] = { 0xFF, 0x15, 0x4F, 0xE8, 0xB4, 0x03 };
+static const uint8_t orig_WS4[] = { 0xFF, 0x15, 0xDA, 0xEF, 0xB4, 0x03 };
+static const uint8_t orig_WS5[] = { 0xFF, 0x15, 0xFE, 0xE7, 0xB4, 0x03 };
+static const uint8_t orig_WSs[] = { 0xFF, 0x15, 0xE9, 0xAE, 0xF8, 0x01 };
+static const uint8_t orig_EDk[] = { 0xE8, 0xAD, 0xA0, 0xFF, 0xFF };
+static const uint8_t orig_EDj[] = { 0xE8, 0x7C, 0x00, 0x00, 0x00 };
+static const uint8_t orig_GF1[] = { 0x33, 0xC9, 0xFF, 0x15, 0x9A, 0x75, 0xB6, 0x03 };
+static const uint8_t orig_GF2[] = { 0x33, 0xC9, 0xFF, 0x15, 0xAD, 0x4C, 0xAD, 0x03 };
 static const uint8_t orig_WL[] = { 0xFF, 0x90, 0x08, 0x01, 0x00, 0x00 };
-static const uint8_t orig_DS[] = { 0xFF, 0x15, 0x40, 0xD8, 0xE6, 0x01 };
+static const uint8_t orig_DS[] = { 0xFF, 0x15, 0x7C, 0x70, 0xF8, 0x01 };
 static const uint8_t orig_CP[] = { 0x49, 0x8B, 0x8A, 0x50, 0x01, 0x00, 0x00 };
-static const uint8_t orig_DL[] = { 0xE8, 0x47, 0x03, 0x00, 0x00 };
+static const uint8_t orig_DL[] = { 0x49, 0x8B, 0x57, 0x18, 0x4D, 0x8B, 0x57, 0x10 };
 static const uint8_t orig_MQ[] = { 0x4C, 0x8B, 0xDC, 0x48, 0x81, 0xEC, 0x88, 0x00, 0x00, 0x00 };
-static const uint8_t orig_PT1a[] = { 0xFF, 0x15, 0x7A, 0xD9, 0x7C, 0x03 };
-static const uint8_t orig_PT1r[] = { 0xFF, 0x15, 0x3C, 0xD9, 0x7C, 0x03 };
+static const uint8_t orig_PT1a[] = { 0xFF, 0x15, 0xB6, 0x4A, 0xAD, 0x03 };
+static const uint8_t orig_PT1r[] = { 0xFF, 0x15, 0x78, 0x4A, 0xAD, 0x03 };
 static const uint8_t orig_PT1b[] = { 0x45, 0x01, 0x96, 0x90, 0x75, 0x00, 0x00 };
 static const uint8_t orig_PT1c[] = { 0x48, 0x8B, 0x06, 0x4C, 0x8D, 0x45, 0x60 };
 static const uint8_t orig_PT1d[] = { 0x80, 0x7D, 0x0C, 0x00, 0x0F, 0x84, 0x86, 0x00, 0x00, 0x00 };
-static const uint8_t orig_GL1a[] = { 0x48, 0x3B, 0x5D, 0x00, 0x0F, 0x84, 0x94, 0x01, 0x00, 0x00 };
-static const uint8_t orig_GL1b[] = { 0x48, 0x3B, 0x1F, 0x74, 0x0F };
+static const uint8_t orig_GL1a[] = { 0x48, 0x3B, 0x1F, 0x74, 0x14 };
+static const uint8_t orig_GL1b[] = { 0x48, 0x3B, 0x1E, 0x0F, 0x84, 0x33, 0x01, 0x00, 0x00 };
 static const uint8_t orig_LCa[] = { 0x49, 0x83, 0xE7, 0xF7, 0x48, 0xC1, 0xF8, 0x04, 0x49, 0x83, 0xC7, 0x0A };
 static const uint8_t repl_LCa[] = { 0x49, 0x83, 0xE7, 0xF1, 0x48, 0xC1, 0xF8, 0x04, 0x49, 0x83, 0xC7, 0x10 };
 static const uint8_t orig_LCb[] = { 0xB8, 0x0A, 0x00, 0x00, 0x00 };
 static const uint8_t repl_LCb[] = { 0xB8, 0x10, 0x00, 0x00, 0x00 };
-static const uint8_t orig_LWa[] = { 0xFF, 0x15, 0xCA, 0x34, 0x6E, 0x03 };
-static const uint8_t orig_LWb[] = { 0xFF, 0x15, 0xA6, 0x31, 0x6E, 0x03 };
-static const uint8_t orig_LWc[] = { 0xFF, 0x15, 0xC1, 0x2F, 0x6E, 0x03 };
+static const uint8_t orig_LWa[] = { 0xFF, 0x15, 0x0A, 0x1E, 0xB5, 0x03 };
+static const uint8_t orig_LWb[] = { 0xFF, 0x15, 0xE4, 0x1A, 0xB5, 0x03 };
+static const uint8_t orig_LWc[] = { 0xFF, 0x15, 0x51, 0x19, 0xB5, 0x03 };
 static const uint8_t orig_LWs[] = { 0x83, 0x4B, 0x24, 0x01, 0x48, 0x8B, 0x43, 0x38 };
-static const uint8_t orig_SPF[] = { 0x48, 0x8B, 0x05, 0x92, 0xE5, 0x4D, 0x04 };
+static const uint8_t orig_SPF[] = { 0x48, 0x8B, 0x05, 0x08, 0x80, 0x89, 0x04 };
 static const uint8_t orig_LKO1[] = { 0xF0, 0x0F, 0xB1, 0x1F };
 static const uint8_t repl_LKO1[] = { 0x8B, 0x07, 0x66, 0x90 };
 static const uint8_t orig_LKO2[] = { 0xF0, 0x0F, 0xB1, 0x1C, 0x91 };
@@ -214,14 +213,12 @@ static const uint8_t orig_LKJ1[] = { 0xF0, 0x4D, 0x0F, 0xB1, 0x02 };
 static const uint8_t repl_LKJ1[] = { 0x49, 0x8B, 0x02, 0x66, 0x90 };
 static const uint8_t orig_LKJ2[] = { 0xF0, 0x0F, 0xB1, 0x72, 0x30 };
 static const uint8_t repl_LKJ2[] = { 0x8B, 0x42, 0x30, 0x66, 0x90 };
-static const uint8_t orig_LKJ3[] = { 0xF0, 0x41, 0x0F, 0xB1, 0x48, 0x10 };
-static const uint8_t repl_LKJ3[] = { 0x41, 0x8B, 0x40, 0x10, 0x66, 0x90 };
-static const uint8_t orig_LKJ4[] = { 0xF0, 0x48, 0x0F, 0xB1, 0x77, 0x30 };
-static const uint8_t repl_LKJ4[] = { 0x48, 0x8B, 0x47, 0x30, 0x66, 0x90 };
+static const uint8_t orig_LKJ4[] = { 0xF0, 0x49, 0x0F, 0xB1, 0x78, 0x30 };
+static const uint8_t repl_LKJ4[] = { 0x49, 0x8B, 0x40, 0x30, 0x66, 0x90 };
 static const uint8_t orig_LKJ5[] = { 0xF0, 0x49, 0x0F, 0xB1, 0x1E };
 static const uint8_t repl_LKJ5[] = { 0x49, 0x8B, 0x06, 0x66, 0x90 };
-static const uint8_t orig_LKJ6[] = { 0xF0, 0x49, 0x0F, 0xB1, 0x1E };
-static const uint8_t repl_LKJ6[] = { 0x49, 0x8B, 0x06, 0x66, 0x90 };
+static const uint8_t orig_LKJ6[] = { 0xF0, 0x49, 0x0F, 0xB1, 0x1F };
+static const uint8_t repl_LKJ6[] = { 0x49, 0x8B, 0x07, 0x66, 0x90 };
 static const uint8_t orig_MA1a[] = { 0xF0, 0x44, 0x0F, 0xB1, 0x14, 0x0A };
 static const uint8_t repl_MA1a[] = { 0x8B, 0x04, 0x0A, 0x0F, 0x1F, 0x00 };
 static const uint8_t orig_MA1b[] = { 0xF0, 0x44, 0x0F, 0xB1, 0x14, 0x0A };
@@ -270,8 +267,8 @@ static const uint8_t orig_MA2o[] = { 0xF0, 0x41, 0x0F, 0xB1, 0x28 };
 static const uint8_t repl_MA2o[] = { 0x41, 0x8B, 0x00, 0x66, 0x90 };
 static const uint8_t orig_MA2p[] = { 0xF0, 0x41, 0x0F, 0xB1, 0x28 };
 static const uint8_t repl_MA2p[] = { 0x41, 0x8B, 0x00, 0x66, 0x90 };
-static const uint8_t orig_MA3[] = { 0xF0, 0x0F, 0xB1, 0x11 };
-static const uint8_t repl_MA3[] = { 0x8B, 0x01, 0x66, 0x90 };
+static const uint8_t orig_MA3[] = { 0xF0, 0x44, 0x0F, 0xB1, 0x19 };
+static const uint8_t repl_MA3[] = { 0x8B, 0x01, 0x0F, 0x1F, 0x00 };
 static const uint8_t orig_GPr1[] = { 0x38, 0x99, 0x62, 0x2A, 0x00, 0x00 };
 static const uint8_t orig_GPr2[] = { 0x80, 0xB9, 0x62, 0x2A, 0x00, 0x00, 0x00 };
 static const uint8_t orig_GPp1[] = { 0x44, 0x38, 0xB1, 0x42, 0x05, 0x00, 0x00 };
@@ -281,23 +278,23 @@ static const uint8_t orig_GPe2[] = { 0xFF, 0x90, 0xD0, 0x01, 0x00, 0x00 };
 static const uint8_t orig_GPe3[] = { 0x80, 0xB9, 0x42, 0x05, 0x00, 0x00, 0x00 };
 static const uint8_t orig_GPe4[] = { 0xFF, 0x90, 0xD0, 0x01, 0x00, 0x00 };
 static const uint8_t orig_GPa0[] = { 0x44, 0x88, 0x81, 0x42, 0x05, 0x00, 0x00 };
-static const uint8_t orig_LG1[] = { 0xE8, 0x6C, 0x01, 0x00, 0x00 };
-static const uint8_t orig_LG2[] = { 0xE8, 0x03, 0x04, 0x50, 0x00 };
-static const uint8_t orig_LG3[] = { 0xE8, 0xF4, 0x04, 0x00, 0x00 };
-static const uint8_t orig_LG4[] = { 0xE8, 0x9F, 0x04, 0x00, 0x00 };
-static const uint8_t orig_LG5[] = { 0xE8, 0xB3, 0xFE, 0xD7, 0xFF };
-static const uint8_t orig_LG6[] = { 0xE8, 0x83, 0x04, 0xD2, 0xFF };
-static const uint8_t orig_LG7[] = { 0xE8, 0x8F, 0xAD, 0xF0, 0xFF };
-static const uint8_t orig_LG8[] = { 0xE8, 0x1D, 0x05, 0x00, 0x00 };
-static const uint8_t orig_LG9[] = { 0xE8, 0x4E, 0x04, 0x00, 0x00 };
-static const uint8_t orig_VP0[] = { 0x48, 0x8B, 0x05, 0x11, 0x2C, 0x32, 0x04, 0x48, 0x85, 0xC0, 0x74, 0x07, 0x8A, 0x80, 0xAB, 0x01, 0x00, 0x00, 0xC3, 0xC3 };
-static const uint8_t orig_VP1[] = { 0xE8, 0x9B, 0x05, 0x00, 0x00 };
-static const uint8_t orig_VP2[] = { 0xE8, 0xD3, 0x02, 0x00, 0x00 };
-static const uint8_t orig_VP3[] = { 0xE8, 0xF6, 0xB9, 0xB9, 0xFF };
-static const uint8_t orig_AC1[] = { 0xE8, 0x5E, 0x6E, 0x59, 0xFE };
-static const uint8_t orig_BN1[] = { 0xE8, 0x98, 0x86, 0x23, 0xFF };
-static const uint8_t orig_BN2[] = { 0xE8, 0x91, 0xE9, 0x3A, 0x00 };
-static const uint8_t orig_SNY1[] = { 0xE8, 0xD5, 0x06, 0x6B, 0x00 };
+static const uint8_t orig_LG1[] = { 0xE8, 0x64, 0x01, 0x00, 0x00 };
+static const uint8_t orig_LG2[] = { 0xE8, 0x2B, 0xC1, 0x63, 0x00 };
+static const uint8_t orig_LG3[] = { 0xE8, 0xAC, 0x0B, 0x00, 0x00 };
+static const uint8_t orig_LG4[] = { 0xE8, 0x57, 0x0B, 0x00, 0x00 };
+static const uint8_t orig_LG5[] = { 0xE8, 0x0B, 0x04, 0x00, 0x00 };
+static const uint8_t orig_LG6[] = { 0xE8, 0xAF, 0x85, 0xCA, 0xFF };
+static const uint8_t orig_LG7[] = { 0xE8, 0xD7, 0x89, 0xE3, 0xFF };
+static const uint8_t orig_LG8[] = { 0xE8, 0x7D, 0xF0, 0xFF, 0xFF };
+static const uint8_t orig_LG9[] = { 0xE8, 0xCA, 0x0E, 0x00, 0x00 };
+static const uint8_t orig_VP0[] = { 0x48, 0x8B, 0x05, 0xA1, 0xAF, 0xB9, 0x04, 0x48, 0x85, 0xC0, 0x74, 0x07, 0x8A, 0x80, 0xB3, 0x01, 0x00, 0x00, 0xC3, 0xC3 };
+static const uint8_t orig_VP1[] = { 0xE8, 0x7B, 0x05, 0x00, 0x00 };
+static const uint8_t orig_VP2[] = { 0xE8, 0xAF, 0x02, 0x00, 0x00 };
+static const uint8_t orig_VP3[] = { 0xE8, 0xAF, 0x5F, 0xCE, 0xFF };
+static const uint8_t orig_AC1[] = { 0xE8, 0x8E, 0xB4, 0x13, 0xFE };
+static const uint8_t orig_BN1[] = { 0xE8, 0x26, 0x79, 0x0E, 0xFF };
+static const uint8_t orig_BN2[] = { 0xE8, 0x43, 0x20, 0x41, 0x00 };
+static const uint8_t orig_SNY1[] = { 0xE8, 0x1A, 0x9E, 0x03, 0xFF };
 static const uint8_t orig_PG1[] = { 0x49, 0x3B, 0xDE, 0x74, 0x73 };
 static const uint8_t orig_PG2[] = { 0x48, 0x3B, 0xD8, 0x0F, 0x84, 0x97, 0x05, 0x00, 0x00 };
 static const uint8_t orig_PG3[] = { 0x48, 0x3B, 0xDF, 0x0F, 0x84, 0x7D, 0x01, 0x00, 0x00 };
@@ -306,41 +303,41 @@ static const uint8_t orig_PG5[] = { 0x48, 0x3B, 0x7E, 0x18, 0x0F, 0x84, 0x50, 0x
 static const uint8_t orig_PG6[] = { 0x48, 0x3B, 0x5E, 0x18, 0x0F, 0x84, 0xC4, 0x00, 0x00, 0x00 };
 static const uint8_t orig_PG7[] = { 0x48, 0x3B, 0x5E, 0x18, 0x0F, 0x84, 0xC4, 0x00, 0x00, 0x00 };
 static const uint8_t orig_PG8[] = { 0x48, 0x3B, 0x5E, 0x58, 0x74, 0x6F };
-static const uint8_t orig_PG9[] = { 0x49, 0x3B, 0xDE, 0x74, 0xCC };
-static const uint8_t orig_PG10[] = { 0x49, 0x3B, 0xDC, 0x0F, 0x84, 0xDE, 0x00, 0x00, 0x00 };
-static const uint8_t orig_PG11[] = { 0x48, 0x3B, 0xD8, 0x0F, 0x84, 0xB2, 0x04, 0x00, 0x00 };
-static const uint8_t orig_PG12[] = { 0x48, 0x3B, 0xFB, 0x0F, 0x84, 0x5F, 0x01, 0x00, 0x00 };
-static const uint8_t orig_PG13[] = { 0x49, 0x3B, 0x5E, 0x18, 0x0F, 0x84, 0x80, 0x01, 0x00, 0x00 };
+static const uint8_t orig_PG9[] = { 0x48, 0x3B, 0xC6, 0x74, 0xCF };
+static const uint8_t orig_PG10[] = { 0x49, 0x3B, 0xDC, 0x0F, 0x84, 0x17, 0x01, 0x00, 0x00 };
+static const uint8_t orig_PG11[] = { 0x48, 0x3B, 0xD8, 0x0F, 0x84, 0x5F, 0x06, 0x00, 0x00 };
+static const uint8_t orig_PG12[] = { 0x49, 0x3B, 0x5E, 0x18, 0x0F, 0x84, 0x79, 0x01, 0x00, 0x00 };
+static const uint8_t orig_PG13[] = { 0x49, 0x3B, 0x7E, 0x18, 0x0F, 0x84, 0xDC, 0x00, 0x00, 0x00 };
 static const uint8_t orig_PG14[] = { 0x48, 0x3B, 0xD8, 0x0F, 0x84, 0x71, 0x03, 0x00, 0x00 };
 static const uint8_t orig_PG15[] = { 0x49, 0x3B, 0xDC, 0x0F, 0x84, 0xB0, 0x00, 0x00, 0x00 };
 static const uint8_t orig_PG16[] = { 0x49, 0x3B, 0xFF, 0x74, 0x26 };
-static const uint8_t orig_TT1[] = { 0xE8, 0x43, 0xD7, 0xE4, 0xFF };
-static const uint8_t orig_SB1[] = { 0xE8, 0x78, 0x0C, 0x00, 0x00 };
-static const uint8_t orig_SB2[] = { 0xE8, 0x73, 0xA7, 0xFF, 0xFF };
-static const uint8_t orig_SB3[] = { 0xE8, 0x19, 0xA4, 0xFF, 0xFF };
-static const uint8_t orig_RP1[] = { 0xFF, 0x15, 0x9B, 0x06, 0x5D, 0x03 };
-static const uint8_t orig_RP2[] = { 0xFF, 0x15, 0xE0, 0xF5, 0x5C, 0x03 };
-static const uint8_t orig_RP3[] = { 0xFF, 0x15, 0x58, 0xF3, 0x5C, 0x03 };
-static const uint8_t orig_RP4[] = { 0xFF, 0x15, 0xDC, 0xF2, 0x5C, 0x03 };
-static const uint8_t orig_RP5[] = { 0xFF, 0x15, 0x20, 0x20, 0x1A, 0x03 };
-static const uint8_t orig_RP6[] = { 0xFF, 0x15, 0x0F, 0x87, 0x90, 0x01 };
-static const uint8_t orig_RP7[] = { 0xFF, 0x15, 0xF4, 0xC0, 0x68, 0x00 };
-static const uint8_t orig_RP8[] = { 0xFF, 0x15, 0x5C, 0xCD, 0xDE, 0x02 };
-static const uint8_t orig_RP9[] = { 0xFF, 0x15, 0x6C, 0x57, 0xD0, 0x02 };
-static const uint8_t orig_RP10[] = { 0xFF, 0x15, 0x2D, 0x8F, 0xCE, 0x02 };
-static const uint8_t orig_RP11[] = { 0xFF, 0x15, 0x6B, 0x8D, 0xCE, 0x02 };
-static const uint8_t orig_RP12[] = { 0xFF, 0x15, 0xCD, 0x8A, 0xCE, 0x02 };
-static const uint8_t orig_RP13[] = { 0xFF, 0x15, 0xEB, 0x83, 0xCE, 0x02 };
-static const uint8_t orig_RP14[] = { 0xFF, 0x15, 0xED, 0x06, 0x2B, 0x03 };
-static const uint8_t orig_RP15[] = { 0xFF, 0x15, 0xE1, 0x06, 0x5D, 0x03 };
-static const uint8_t orig_RP16[] = { 0xFF, 0x15, 0x01, 0x04, 0x5D, 0x03 };
-static const uint8_t orig_RP17[] = { 0xFF, 0x15, 0x29, 0xFE, 0x5C, 0x03 };
-static const uint8_t orig_RP18[] = { 0xE8, 0xEB, 0x44, 0x5F, 0x01 };
-static const uint8_t orig_RP19[] = { 0xFF, 0x15, 0xD9, 0xE1, 0x5C, 0x03 };
-static const uint8_t orig_RP20[] = { 0xFF, 0x15, 0xA4, 0xE8, 0x5C, 0x03 };
+static const uint8_t orig_TT1[] = { 0xE8, 0x5F, 0xF5, 0xFF, 0xFF };
+static const uint8_t orig_SB1[] = { 0xE8, 0x3B, 0x0E, 0x00, 0x00 };
+static const uint8_t orig_SB2[] = { 0xE8, 0x49, 0xA8, 0xFF, 0xFF };
+static const uint8_t orig_SB3[] = { 0xE8, 0xEE, 0xA4, 0xFF, 0xFF };
+static const uint8_t orig_RP1[] = { 0xFF, 0x15, 0xDF, 0xE2, 0xB5, 0x03 };
+static const uint8_t orig_RP2[] = { 0xFF, 0x15, 0xC4, 0xDE, 0xB5, 0x03 };
+static const uint8_t orig_RP3[] = { 0xFF, 0x15, 0xE8, 0xFA, 0xB5, 0x03 };
+static const uint8_t orig_RP4[] = { 0xFF, 0x15, 0x6C, 0xFA, 0xB5, 0x03 };
+static const uint8_t orig_RP5[] = { 0xFF, 0x15, 0x3C, 0xF5, 0xB5, 0x03 };
+static const uint8_t orig_RP6[] = { 0xFF, 0x15, 0xB3, 0xD8, 0x98, 0x01 };
+static const uint8_t orig_RP7[] = { 0xFF, 0x15, 0xD0, 0x26, 0x66, 0x00 };
+static const uint8_t orig_RP8[] = { 0xFF, 0x15, 0xA4, 0xC9, 0x04, 0x03 };
+static const uint8_t orig_RP9[] = { 0xFF, 0x15, 0x44, 0x53, 0xF6, 0x02 };
+static const uint8_t orig_RP10[] = { 0xFF, 0x15, 0x05, 0x8B, 0xF4, 0x02 };
+static const uint8_t orig_RP11[] = { 0xFF, 0x15, 0x43, 0x89, 0xF4, 0x02 };
+static const uint8_t orig_RP12[] = { 0xFF, 0x15, 0xA5, 0x86, 0xF4, 0x02 };
+static const uint8_t orig_RP13[] = { 0xFF, 0x15, 0xC3, 0x7F, 0xF4, 0x02 };
+static const uint8_t orig_RP14[] = { 0xFF, 0x15, 0x41, 0xDA, 0xBB, 0x03 };
+static const uint8_t orig_RP15[] = { 0xFF, 0x15, 0xB1, 0xEB, 0xB5, 0x03 };
+static const uint8_t orig_RP16[] = { 0xFF, 0x15, 0x4D, 0xE1, 0xB5, 0x03 };
+static const uint8_t orig_RP17[] = { 0xFF, 0x15, 0xAD, 0xE1, 0xB5, 0x03 };
+static const uint8_t orig_RP18[] = { 0xE8, 0xFF, 0xF9, 0x7B, 0x01 };
+static const uint8_t orig_RP19[] = { 0xFF, 0x15, 0x31, 0x00, 0xB6, 0x03 };
+static const uint8_t orig_RP20[] = { 0xFF, 0x15, 0x14, 0xEC, 0xB5, 0x03 };
 static const uint8_t orig_RP21[] = { 0x25, 0x00, 0x02, 0x00, 0x00 };
 static const uint8_t orig_DQ[] = { 0x0F, 0x2F, 0xF0, 0x77, 0x86 };
-static const uint8_t orig_P1E7[] = { 0x4D, 0x8B, 0x34, 0x24, 0x4D, 0x8B, 0x83, 0xC8, 0x01, 0x00, 0x00 };
+static const uint8_t orig_P1E7[] = { 0x49, 0x8B, 0x04, 0x36, 0x48, 0x85, 0xC0 };
 static const uint8_t orig_FP1[] = { 0x48, 0x89, 0x5C, 0x24, 0x18 };
 static const uint8_t orig_FP2[] = { 0x48, 0x89, 0x5C, 0x24, 0x20 };
 static const uint8_t orig_FP3[] = { 0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x08 };
@@ -351,95 +348,95 @@ static const uint8_t orig_FP7[] = { 0x48, 0x89, 0x5C, 0x24, 0x08 };
 static const uint8_t orig_FP8[] = { 0x48, 0x89, 0x5C, 0x24, 0x18 };
 static const uint8_t orig_FP9[] = { 0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x18 };
 static const uint8_t orig_FP10[] = { 0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x18 };
-static const uint8_t orig_FP11[] = { 0x40, 0x55, 0x53, 0x56, 0x57 };
+static const uint8_t orig_FP11[] = { 0x48, 0x8B, 0xC4, 0x55, 0x53 };
 static const uint8_t orig_FP12[] = { 0x48, 0x89, 0x5C, 0x24, 0x20 };
 static const uint8_t orig_FP13[] = { 0x48, 0x8B, 0xC4, 0x55, 0x53 };
 static const uint8_t orig_FP14[] = { 0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x20 };
 static const uint8_t orig_BPOQA[] = { 0x0F, 0xB7, 0x43, 0x06, 0x8B, 0xC8 };
-static const uint8_t orig_BPOQB[] = { 0xF3, 0x44, 0x0F, 0x11, 0x5C, 0x24, 0x40 };
+static const uint8_t orig_BPOQB[] = { 0xF3, 0x44, 0x0F, 0x11, 0x5C, 0x24, 0x50 };
 static const uint8_t orig_BPOL1[] = { 0xF0, 0x44, 0x0F, 0xB1, 0x11 };
 static const uint8_t orig_BPOL2[] = { 0x33, 0xC0, 0xF0, 0x0F, 0xB1, 0x1A };
-static const uint8_t orig_BPOV1[] = { 0xE8, 0xFB, 0x22, 0x10, 0x00 };
-static const uint8_t orig_BPOV2[] = { 0xE8, 0xEF, 0x22, 0x10, 0x00 };
-static const uint8_t orig_BPOV3[] = { 0xE8, 0xC5, 0x22, 0x10, 0x00 };
-static const uint8_t orig_BPOV4[] = { 0xE8, 0x00, 0x21, 0x10, 0x00 };
-static const uint8_t orig_BPOV5[] = { 0xE8, 0xF2, 0x20, 0x10, 0x00 };
-static const uint8_t orig_BPOV6[] = { 0xE8, 0xC5, 0x20, 0x10, 0x00 };
+static const uint8_t orig_BPOV1[] = { 0xE8, 0x52, 0x13, 0x00, 0x00 };
+static const uint8_t orig_BPOV2[] = { 0xE8, 0x46, 0x13, 0x00, 0x00 };
+static const uint8_t orig_BPOV3[] = { 0xE8, 0x1C, 0x13, 0x00, 0x00 };
+static const uint8_t orig_BPOV4[] = { 0xE8, 0x56, 0x11, 0x00, 0x00 };
+static const uint8_t orig_BPOV5[] = { 0xE8, 0x48, 0x11, 0x00, 0x00 };
+static const uint8_t orig_BPOV6[] = { 0xE8, 0x1B, 0x11, 0x00, 0x00 };
 static const uint8_t orig_JTc[] = { 0x48, 0x8B, 0xCB, 0xFF, 0xD2 };
-static const uint8_t orig_JTw[] = { 0xFF, 0x15, 0x8B, 0x0F, 0xD8, 0x02 };
-static const uint8_t orig_JTx[] = { 0xFF, 0x15, 0x4B, 0x0F, 0xD8, 0x02 };
-static const uint8_t orig_JTn1[] = { 0x48, 0xFF, 0x25, 0x7D, 0x10, 0xD8, 0x02 };
-static const uint8_t orig_JTn2[] = { 0x48, 0xFF, 0x25, 0xDD, 0x0F, 0xD8, 0x02 };
+static const uint8_t orig_JTw[] = { 0xFF, 0x15, 0x5B, 0x0B, 0xFE, 0x02 };
+static const uint8_t orig_JTx[] = { 0xFF, 0x15, 0x1B, 0x0B, 0xFE, 0x02 };
+static const uint8_t orig_JTn1[] = { 0x48, 0xFF, 0x25, 0x4D, 0x0C, 0xFE, 0x02 };
+static const uint8_t orig_JTn2[] = { 0x48, 0xFF, 0x25, 0xAD, 0x0B, 0xFE, 0x02 };
 static const uint8_t orig_W1B[] = { 0x33, 0xC9, 0x41, 0x0F, 0xB6, 0x06, 0x41, 0x03, 0xC7, 0x03, 0xC1, 0xFF, 0xC1, 0x83, 0x24, 0x83, 0x00, 0x41, 0x3B, 0xCF, 0x72, 0xEC };
 static const uint8_t orig_RPA[] = { 0x48, 0x89, 0x5C, 0x24, 0x08 };
 static const uint8_t orig_PMw[] = { 0x89, 0x81, 0x4C, 0x42, 0x00, 0x00 };
 static const uint8_t orig_PMs[] = { 0x89, 0x91, 0x4C, 0x42, 0x00, 0x00 };
-static const uint8_t orig_RS1[] = { 0xE8, 0x97, 0xC4, 0xF1, 0x00 };
-static const uint8_t orig_ASp0[] = { 0xE8, 0xB0, 0xB1, 0x15, 0x00 };
-static const uint8_t orig_ASp3[] = { 0xE8, 0x8A, 0x8B, 0xF3, 0xFF };
-static const uint8_t orig_ASp4[] = { 0xE8, 0xA9, 0x2D, 0x3E, 0x00 };
-static const uint8_t orig_ASp6[] = { 0xE8, 0xF3, 0x68, 0xB0, 0xFE };
-static const uint8_t orig_ASp11[] = { 0xE8, 0xD5, 0x0C, 0x00, 0x00 };
-static const uint8_t orig_ASp12[] = { 0xE8, 0xD4, 0x37, 0x11, 0x00 };
+static const uint8_t orig_RS1[] = { 0xE8, 0x93, 0x30, 0x10, 0x01 };
+static const uint8_t orig_ASp0[] = { 0xE8, 0x14, 0x68, 0xD6, 0xFF };
+static const uint8_t orig_ASp3[] = { 0xE8, 0x33, 0x11, 0x96, 0xFF };
+static const uint8_t orig_ASp4[] = { 0xF6, 0x83, 0xCC, 0x01, 0x00, 0x00, 0x10 };
+static const uint8_t orig_ASp6[] = { 0xE8, 0xA2, 0xCB, 0x8C, 0xFF };
+static const uint8_t orig_ASp11[] = { 0xE8, 0xB1, 0x01, 0x91, 0xFF };
+static const uint8_t orig_ASp12[] = { 0xE8, 0xF8, 0x34, 0x00, 0x00 };
 static const uint8_t orig_MPCSa[] = { 0x48, 0x83, 0x87, 0x40, 0x3C, 0x00, 0x00, 0x08, 0xEB, 0x07 };
 static const uint8_t orig_MPCSb[] = { 0x48, 0x8B, 0x06, 0xBA, 0x0E, 0x00, 0x00, 0x00 };
 static const uint8_t orig_MPCSc[] = { 0x48, 0x8B, 0x06, 0xBA, 0x0B, 0x00, 0x00, 0x00 };
 static const uint8_t orig_MLP1[] = { 0x48, 0x89, 0x5C, 0x24, 0x10 };
 static const uint8_t orig_MLP2[] = { 0x48, 0x89, 0x5C, 0x24, 0x10 };
 static const uint8_t orig_MLP3[] = { 0x48, 0x89, 0x5C, 0x24, 0x10 };
-static const uint8_t orig_DSC1[] = { 0xE8, 0xFF, 0x84, 0xFE, 0xFF };
-static const uint8_t orig_SBM1[] = { 0xE8, 0xD0, 0xE7, 0xFE, 0xFF };
+static const uint8_t orig_DSC1[] = { 0xE8, 0xD5, 0xF5, 0xF3, 0xFF };
+static const uint8_t orig_SBM1[] = { 0xE8, 0x20, 0x79, 0xC8, 0xFF };
 static const uint8_t orig_PCM1[] = { 0xE8, 0xAA, 0x00, 0x00, 0x00 };
-static const uint8_t orig_CBU1[] = { 0xE8, 0x0A, 0x00, 0x00, 0x00 };
-static const uint8_t orig_CBU2[] = { 0xE8, 0xFE, 0xB2, 0xA7, 0x00 };
-static const uint8_t orig_CBU3[] = { 0xE8, 0x59, 0xE7, 0x6F, 0x00 };
-static const uint8_t orig_VSMA1[] = { 0xE8, 0xD9, 0xF3, 0xCB, 0xFF };
-static const uint8_t orig_VSMA2[] = { 0xE8, 0xA9, 0xEE, 0xFF, 0xFF };
+static const uint8_t orig_CBU1[] = { 0xE8, 0x12, 0x00, 0x00, 0x00 };
+static const uint8_t orig_CBU2[] = { 0xE8, 0x3D, 0x8E, 0xB2, 0x00 };
+static const uint8_t orig_CBU3[] = { 0xE8, 0x19, 0xD1, 0x5E, 0x00 };
+static const uint8_t orig_VSMA1[] = { 0xE8, 0x59, 0x6C, 0xFE, 0xFF };
+static const uint8_t orig_VSMA2[] = { 0xE8, 0xDD, 0x16, 0x00, 0x00 };
 static const uint8_t orig_VSMA3[] = { 0xE8, 0xE9, 0x0B, 0x00, 0x00 };
 static const uint8_t orig_RCO1[] = { 0xFF, 0x90, 0xB8, 0x04, 0x00, 0x00 };
-static const uint8_t orig_GIS1[] = { 0xE8, 0xF1, 0x05, 0x00, 0x00 };
-static const uint8_t orig_GIS2[] = { 0xE8, 0xE7, 0x05, 0x00, 0x00 };
-static const uint8_t orig_GIS3[] = { 0xE8, 0xDA, 0x05, 0x00, 0x00 };
-static const uint8_t orig_GIS4[] = { 0xE8, 0xCC, 0x05, 0x00, 0x00 };
-static const uint8_t orig_XRS1[] = { 0xE8, 0x19, 0x0A, 0x00, 0x00 };
-static const uint8_t orig_XRS2[] = { 0xE8, 0xDB, 0x36, 0xC1, 0xFD };
-static const uint8_t orig_XRS3[] = { 0xE8, 0xB8, 0x11, 0x21, 0x00 };
-static const uint8_t orig_XRS4[] = { 0xE8, 0xBD, 0x48, 0xD0, 0xFD };
-static const uint8_t orig_EPL1[] = { 0xE8, 0x72, 0x19, 0x00, 0x00 };
-static const uint8_t orig_EPF1[] = { 0xF3, 0x0F, 0x11, 0x0D, 0x8A, 0x04, 0x0C, 0x04 };
-static const uint8_t orig_EPF2[] = { 0xF3, 0x0F, 0x11, 0x15, 0x7A, 0x04, 0x0C, 0x04 };
+static const uint8_t orig_GIS1[] = { 0xE8, 0x3D, 0xE2, 0xFF, 0xFF };
+static const uint8_t orig_GIS2[] = { 0xE8, 0x33, 0xE2, 0xFF, 0xFF };
+static const uint8_t orig_GIS3[] = { 0xE8, 0x26, 0xE2, 0xFF, 0xFF };
+static const uint8_t orig_GIS4[] = { 0xE8, 0x18, 0xE2, 0xFF, 0xFF };
+static const uint8_t orig_XRS1[] = { 0xE8, 0x95, 0x01, 0x00, 0x00 };
+static const uint8_t orig_XRS2[] = { 0xE8, 0xBF, 0x34, 0xA8, 0xFD };
+static const uint8_t orig_XRS3[] = { 0xE8, 0x90, 0x65, 0x37, 0x00 };
+static const uint8_t orig_XRS4[] = { 0xE8, 0xB9, 0x31, 0xB4, 0xFD };
+static const uint8_t orig_EPL1[] = { 0xE8, 0x8E, 0xBC, 0xD0, 0xFF };
+static const uint8_t orig_EPF1[] = { 0xF3, 0x0F, 0x11, 0x0D, 0xC6, 0x96, 0x41, 0x04 };
+static const uint8_t orig_EPF2[] = { 0xF3, 0x0F, 0x11, 0x15, 0xB6, 0x96, 0x41, 0x04 };
 static const uint8_t orig_PAM1[] = { 0x0F, 0x28, 0xF7, 0xF3, 0x0F, 0x58, 0x77, 0x74 };
 static const uint8_t orig_RDR[] = { 0xE8, 0x28, 0x00, 0x00, 0x00 };
 static const uint8_t orig_RDW[] = { 0xF0, 0xFF, 0x4B, 0x30, 0xE9, 0x3D, 0xFF, 0xFF, 0xFF };
 static const uint8_t orig_M2S0[] = { 0xF0, 0x45, 0x0F, 0xB1, 0x29 };
 static const uint8_t repl_M2S0[] = { 0x41, 0x8B, 0x01, 0x66, 0x90 };
-static const uint8_t orig_RDD1[] = { 0xE8, 0xB9, 0x8D, 0x09, 0x00 };
-static const uint8_t orig_RDD2[] = { 0xE8, 0x40, 0x02, 0x00, 0x00 };
-static const uint8_t orig_RDD3[] = { 0xE8, 0x20, 0xFE, 0xFF, 0xFF };
-static const uint8_t orig_RDD4[] = { 0xE8, 0xB3, 0x5A, 0xFF, 0xFF };
-static const uint8_t orig_RDD5[] = { 0xE8, 0x9E, 0x5A, 0xFF, 0xFF };
-static const uint8_t orig_RDP1[] = { 0xE8, 0x9F, 0x12, 0x00, 0x00 };
-static const uint8_t orig_RDP2[] = { 0xE8, 0x73, 0x12, 0x00, 0x00 };
-static const uint8_t orig_RDP3[] = { 0xE8, 0x44, 0xFF, 0xFF, 0xFF };
-static const uint8_t orig_RDP4[] = { 0xE8, 0xF1, 0x90, 0xFF, 0xFF };
-static const uint8_t orig_RDP5[] = { 0xE8, 0xEE, 0x83, 0xFF, 0xFF };
-static const uint8_t orig_RDP6[] = { 0xE8, 0x09, 0x76, 0xFF, 0xFF };
-static const uint8_t orig_RDP7[] = { 0xE8, 0x59, 0x68, 0xEA, 0xFF };
-static const uint8_t orig_RDP8[] = { 0xE8, 0x0A, 0x0C, 0xBA, 0xFF };
-static const uint8_t orig_RDP9[] = { 0xE8, 0x37, 0xB5, 0x23, 0xFE };
-static const uint8_t orig_RDP10[] = { 0xE8, 0x95, 0xB4, 0x23, 0xFE };
+static const uint8_t orig_RDD1[] = { 0xE8, 0x0C, 0x40, 0xFC, 0xFF };
+static const uint8_t orig_RDD2[] = { 0xE8, 0x3C, 0xFD, 0xFF, 0xFF };
+static const uint8_t orig_RDD3[] = { 0xE8, 0xDC, 0x15, 0x00, 0x00 };
+static const uint8_t orig_RDD4[] = { 0xE8, 0xC3, 0xFA, 0xF9, 0xFF };
+static const uint8_t orig_RDD5[] = { 0xE8, 0xAE, 0xFA, 0xF9, 0xFF };
+static const uint8_t orig_RDP1[] = { 0xE8, 0x3C, 0xEE, 0xFF, 0xFF };
+static const uint8_t orig_RDP2[] = { 0xE8, 0x10, 0xEE, 0xFF, 0xFF };
+static const uint8_t orig_RDP3[] = { 0xE8, 0x7C, 0x00, 0x00, 0x00 };
+static const uint8_t orig_RDP4[] = { 0xE8, 0xE5, 0x2E, 0xD7, 0xFF };
+static const uint8_t orig_RDP5[] = { 0xE8, 0xAA, 0xDA, 0xEB, 0xFF };
+static const uint8_t orig_RDP6[] = { 0xE8, 0x0C, 0xAD, 0xEB, 0xFF };
+static const uint8_t orig_RDP7[] = { 0xE8, 0xBD, 0x5F, 0xCD, 0xFF };
+static const uint8_t orig_RDP8[] = { 0xE8, 0x91, 0xC2, 0xFA, 0xFF };
+static const uint8_t orig_RDP9[] = { 0xE8, 0x71, 0x59, 0xF7, 0xFD };
+static const uint8_t orig_RDP10[] = { 0xE8, 0xCF, 0x58, 0xF7, 0xFD };
 static const uint8_t orig_RDC1[] = { 0x41, 0x0F, 0x2F, 0xF0, 0x77, 0x1C };
-static const uint8_t orig_RDF1[] = { 0xE8, 0x04, 0x04, 0x8A, 0x00 };
+static const uint8_t orig_RDF1[] = { 0xE8, 0x6C, 0x35, 0x8B, 0x00 };
 static const uint8_t orig_FWP[] = { 0x48, 0x8B, 0x8F, 0xC8, 0x01, 0x00, 0x00 };
 static const uint8_t orig_WF1a[] = { 0x48, 0x69, 0xF5, 0x58, 0x04, 0x00, 0x00 };
 static const uint8_t repl_WF1a[] = { 0x33, 0xF6, 0x0F, 0x1F, 0x44, 0x00, 0x00 };
 static const uint8_t orig_WF1b[] = { 0x48, 0x81, 0xEE, 0x58, 0x04, 0x00, 0x00 };
 static const uint8_t repl_WF1b[] = { 0x48, 0x81, 0xC6, 0x58, 0x04, 0x00, 0x00 };
-static const uint8_t orig_WF2a[] = { 0x48, 0x69, 0xDF, 0x58, 0x04, 0x00, 0x00 };
-static const uint8_t repl_WF2a[] = { 0x33, 0xDB, 0x0F, 0x1F, 0x44, 0x00, 0x00 };
-static const uint8_t orig_WF2b[] = { 0x48, 0x81, 0xEB, 0x58, 0x04, 0x00, 0x00 };
-static const uint8_t repl_WF2b[] = { 0x48, 0x81, 0xC3, 0x58, 0x04, 0x00, 0x00 };
-static const uint8_t orig_J2p1[] = { 0xBA, 0xEF, 0xFF, 0xFF, 0xFF, 0x49, 0x8B, 0x3F };
+static const uint8_t orig_WF2a[] = { 0x49, 0x69, 0xC8, 0x58, 0x04, 0x00, 0x00 };
+static const uint8_t repl_WF2a[] = { 0x33, 0xC9, 0x0F, 0x1F, 0x44, 0x00, 0x00 };
+static const uint8_t orig_WF2b[] = { 0x48, 0x81, 0xE9, 0x58, 0x04, 0x00, 0x00 };
+static const uint8_t repl_WF2b[] = { 0x48, 0x81, 0xC1, 0x58, 0x04, 0x00, 0x00 };
+static const uint8_t orig_J2p1[] = { 0xBA, 0xEF, 0xFF, 0xFF, 0xFF, 0x49, 0x8B, 0x3E };
 static const uint8_t orig_J2p2[] = { 0x49, 0x8B, 0x1E, 0xBA, 0xEF, 0xFF, 0xFF, 0xFF };
 static const uint8_t orig_J2p3[] = { 0x48, 0x8B, 0x18, 0xBA, 0xEF, 0xFF, 0xFF, 0xFF };
 static const uint8_t orig_J2p4[] = { 0x48, 0x89, 0x5C, 0x24, 0x08 };
@@ -452,10 +449,10 @@ static const uint8_t orig_J2l3[] = { 0xF0, 0x0F, 0xB1, 0x59, 0x2C };
 static const uint8_t repl_J2l3[] = { 0x8B, 0x41, 0x2C, 0x66, 0x90 };
 static const uint8_t orig_J2l4[] = { 0xF0, 0x0F, 0xB1, 0x59, 0x10 };
 static const uint8_t repl_J2l4[] = { 0x8B, 0x41, 0x10, 0x66, 0x90 };
-static const uint8_t orig_J2l5[] = { 0xF0, 0x0F, 0xB1, 0x71, 0x2C };
-static const uint8_t repl_J2l5[] = { 0x8B, 0x41, 0x2C, 0x66, 0x90 };
-static const uint8_t orig_J2l6[] = { 0xF0, 0x0F, 0xB1, 0x71, 0x10 };
-static const uint8_t repl_J2l6[] = { 0x8B, 0x41, 0x10, 0x66, 0x90 };
+static const uint8_t orig_J2l5[] = { 0xF0, 0x44, 0x0F, 0xB1, 0x59, 0x2C };
+static const uint8_t repl_J2l5[] = { 0x8B, 0x41, 0x2C, 0x0F, 0x1F, 0x00 };
+static const uint8_t orig_J2l6[] = { 0xF0, 0x45, 0x0F, 0xB1, 0x59, 0x10 };
+static const uint8_t repl_J2l6[] = { 0x41, 0x8B, 0x41, 0x10, 0x66, 0x90 };
 static const uint8_t orig_J2l7[] = { 0xF0, 0x44, 0x0F, 0xB1, 0x79, 0x2C };
 static const uint8_t repl_J2l7[] = { 0x8B, 0x41, 0x2C, 0x0F, 0x1F, 0x00 };
 static const uint8_t orig_J2l8[] = { 0xF0, 0x44, 0x0F, 0xB1, 0x79, 0x10 };
@@ -464,9 +461,9 @@ static const uint8_t orig_J2l9[] = { 0xF0, 0x44, 0x0F, 0xB1, 0x49, 0x10 };
 static const uint8_t repl_J2l9[] = { 0x8B, 0x41, 0x10, 0x0F, 0x1F, 0x00 };
 static const uint8_t orig_J2l10[] = { 0xF0, 0x44, 0x0F, 0xB1, 0xAE, 0x54, 0x04, 0x00, 0x00 };
 static const uint8_t repl_J2l10[] = { 0x8B, 0x86, 0x54, 0x04, 0x00, 0x00, 0x0F, 0x1F, 0x00 };
-static const uint8_t orig_NSa[] = { 0x74, 0x29 };
-static const uint8_t repl_NSa[] = { 0xEB, 0x29 };
-static const uint8_t orig_NSb[] = { 0x33, 0xC9, 0xFF, 0x15, 0x79, 0x1E, 0x8A, 0x03 };
+static const uint8_t orig_NSa[] = { 0x74, 0x1A };
+static const uint8_t repl_NSa[] = { 0xEB, 0x1A };
+static const uint8_t orig_NSb[] = { 0x33, 0xC9, 0xFF, 0x15, 0xE8, 0x3C, 0xB5, 0x03 };
 static const uint8_t orig_PFG[] = { 0xB8, 0x01, 0x00, 0x00, 0x00 };
 static const uint8_t repl_PFG[] = { 0xB8, 0x10, 0x00, 0x00, 0x00 };
 static const uint8_t orig_MLM1[] = { 0x0F, 0x85, 0x4F, 0xFE, 0xFF, 0xFF };
@@ -474,7 +471,7 @@ static const uint8_t orig_TSQr[] = { 0x48, 0x8B, 0x01, 0xFF, 0x50, 0x08 };
 static const uint8_t orig_TSQt[] = { 0x48, 0x8B, 0x01, 0xFF, 0x50, 0x10 };
 static const uint8_t orig_TSMa[] = { 0x48, 0x8B, 0x01, 0xFF, 0x50, 0x10 };
 static const uint8_t orig_TSMb[] = { 0x40, 0x84, 0xF6, 0x75, 0x5F };
-static const uint8_t orig_UTM1[] = { 0xE8, 0x72, 0xA2, 0x16, 0x00 };
+static const uint8_t orig_UTM1[] = { 0xE8, 0xC2, 0xF8, 0xFF, 0xFF };
 static const uint8_t orig_SFA1[] = { 0x41, 0x8B, 0x51, 0x08, 0x48, 0x8B, 0x4F, 0x10 };
 static const uint8_t orig_SFB1[] = { 0x0F, 0x28, 0x44, 0x01, 0x10 };
 static const uint8_t orig_LRL2[] = { 0x33, 0xC0, 0xF0, 0x0F, 0xB1, 0x5C, 0x91, 0x04 };
@@ -489,368 +486,366 @@ static const uint8_t orig_OPF4a[] = { 0x4C, 0x8B, 0x43, 0x08, 0x4C, 0x89, 0x44, 
 static const uint8_t orig_OPF4b[] = { 0x4C, 0x8B, 0x03, 0x4D, 0x85, 0xC0 };
 
 static const Site kSites[] = {
-    { "W1", "W1", 0x61BAC, 22, orig_W1, "33 C9 41 0F B6 06 41 03 C7 03 C1 FF C1 83 24 83 00 41 3B CF 72 EC", 0, Kind::Bytes, repl_W1, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "W2a", "W2", 0x13721F, 14, orig_W2a, "0F 85 ?? ?? ?? ?? F3 0F 10 06 F3 0F 5C 45 00 F3 0F 11 03 F3 0F 10 46 04 F3 0F 58 45 04 83 63 08 00 80 7C 24 58 00 F3 0F 11 43 04 48 8B 07 48 89 43 0C 48 8B 47 20 48 89 43 14 48 8B 47 40 48 89 43 1C", 29, Kind::Bytes, repl_W2a, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "W2b", "W2", 0x137269, 14, orig_W2b, "83 63 34 00 80 7C 24 58 00 F3 0F 11 4B 30", 0, Kind::Bytes, repl_W2b, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "W2c", "W2", 0x1372B4, 14, orig_W2c, "83 63 60 00 80 7C 24 58 00 F3 0F 11 4B 5C", 0, Kind::Bytes, repl_W2c, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "W2d", "W2", 0x1372FE, 25, orig_W2d, "83 A3 8C 00 00 00 00 48 8B 6C 24 38 48 8B 74 24 40 F3 0F 11 8B 88 00 00 00", 0, Kind::Bytes, repl_W2d, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "P3a", "VRR", 0x43593A, 6, orig_P3a, "44 8B C0 8D 42 78 41 F7 F0 41 03 C2 41 89 81 FC 03 00 00", 3, Kind::RipLoad, nullptr, Target::none, 0, { 0x8B, 0x05 }, Data::ticks120, Reads::None, 0x0 },
-    { "P3b", "VRR", 0x437EE5, 6, orig_P3b, "8D 42 78 41 F7 F0 01 83 00 98 06 00", 0, Kind::RipLoad, nullptr, Target::none, 0, { 0x8B, 0x05 }, Data::ticks120, Reads::None, 0x0 },
-    { "P3c", "VRR", 0x438473, 6, orig_P3c, "44 8B C0 8D 42 78 41 F7 F0 29 06 EB 06", 3, Kind::RipLoad, nullptr, Target::none, 0, { 0x8B, 0x05 }, Data::ticks120, Reads::None, 0x0 },
-    { "P3d", "VRR", 0x55DC56, 6, orig_P3d, "44 8B C0 8D 42 78 41 F7 F0 41 03 C2 41 89 81 F8 03 00 00", 3, Kind::RipLoad, nullptr, Target::none, 0, { 0x8B, 0x05 }, Data::ticks120, Reads::None, 0x0 },
-    { "P3e", "VRR", 0x5AF6C9, 6, orig_P3e, "44 8B C0 8D 42 78 41 F7 F0 44 2B C8", 3, Kind::RipLoad, nullptr, Target::none, 0, { 0x8B, 0x05 }, Data::ticks120, Reads::None, 0x0 },
-    { "P3f", "VRR", 0x29770C6, 6, orig_P3f, "44 8B C0 8D 42 78 41 F7 F0 29 43 F4", 3, Kind::RipLoad, nullptr, Target::none, 0, { 0x8B, 0x05 }, Data::ticks120, Reads::None, 0x0 },
-    { "P3g", "VRR", 0x29771B4, 6, orig_P3g, "33 D2 8D 42 78 41 F7 F0 01 43 20 41 8B 42 04", 2, Kind::RipLoad, nullptr, Target::none, 0, { 0x8B, 0x05 }, Data::ticks120, Reads::None, 0x0 },
-    { "P6", "VRR", 0x1975BAA, 6, orig_P6, "0F 57 C0 8D 42 3C 41 F7 F0 8B C8 F3 48 0F 2A C1", 3, Kind::RipLoad, nullptr, Target::none, 0, { 0x8B, 0x05 }, Data::ticks60, Reads::None, 0x0 },
-    { "P8a", "VRR", 0x20E77B, 5, orig_P8a, "40 84 ED 75 37 E8 ?? ?? ?? ?? 44 8B C0 F3 41 0F 59 C9", 5, Kind::Call, nullptr, Target::caveTier, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "P8b", "VRR", 0x5AF526, 5, orig_P8b, "0F 85 ?? ?? ?? ?? E8 ?? ?? ?? ?? 69 C8 E8 03 00 00 B8 89 88 88 88", 6, Kind::Call, nullptr, Target::caveTier, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "P8c", "VRR", 0x5AF682, 5, orig_P8c, "0F 29 74 24 30 48 8B D9 E8 ?? ?? ?? ?? 0F 57 F6 44 8B C0", 8, Kind::Call, nullptr, Target::caveTier, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "P8d", "VRR", 0x5AF69F, 5, orig_P8d, "F3 0F 5E 35 ?? ?? ?? ?? E8 ?? ?? ?? ?? 44 8B 4B 64 69 D0 E8 03 00 00", 8, Kind::Call, nullptr, Target::caveGov, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "P9", "VRR", 0x5AD89B, 6, orig_P9, "FF 50 08 8B 87 14 06 00 00 33 D2 F7 B7 1C 06 00 00", 3, Kind::Call, nullptr, Target::caveTier, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "P2", "VRR", 0x5AD6AA, 8, orig_P2, "F3 0F 11 97 24 06 00 00 80 BF 8C 05 00 00 00", 0, Kind::Call, nullptr, Target::caveScale, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "P4", "VRR", 0x5AD860, 6, orig_P4, "E8 ?? ?? ?? ?? 8B 87 14 06 00 00 89 44 24 20 E8 ?? ?? ?? ??", 5, Kind::Call, nullptr, Target::caveLim, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "P1", "VRR", 0x5AD677, 7, orig_P1, "44 89 87 14 06 00 00 89 87 1C 06 00 00", 0, Kind::Call, nullptr, Target::caveFps, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "P7", "VRRMENU", 0x43312B, 5, orig_P7, "0F 29 74 24 20 48 8B F9 E8 ?? ?? ?? ?? 48 8B 71 50 0F 28 F0", 8, Kind::Call, nullptr, Target::caveMenu, 0, { 0x00, 0x00 }, Data::none, Reads::CalleeRel32At1, 0x0 },
-    { "P10", "VRRHOLD", 0x198EC09, 5, orig_P10, "8B 4B 20 FF C1 89 4B 20 84 C0 75 09 83 F9 1E 0F 8E", 0, Kind::Call, nullptr, Target::caveHold, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "P11", "VRRHS", 0x20DD58, 5, orig_P11, "41 0F 28 C8 48 8B CF E8 ?? ?? ?? ?? 45 84 ED 74 16", 7, Kind::Call, nullptr, Target::caveHitStop, 0, { 0x00, 0x00 }, Data::none, Reads::CalleeRel32At1, 0x0 },
-    { "HV", "HV", 0x29759E8, 8, orig_HV, "BE 01 00 00 00 BF 04 00 00 00 84 C0 0F 85 ?? ?? ?? ?? 41 8B DC", 10, Kind::Jmp, nullptr, Target::caveHapSleep, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "W3", "W3", 0x1A6BF2D, 6, orig_W3, "48 8D 4C 24 48 33 D2 FF 15 ?? ?? ?? ?? 85 C0 74 1D", 7, Kind::Call, nullptr, Target::hookPeek, 1, { 0x00, 0x00 }, Data::none, Reads::IatDisp32At2, 0x0 },
-    { "R1", "R1", 0x4A5346, 6, orig_R1, "74 13 EB 02 F3 90 33 D2 48 8B CD FF 15 ?? ?? ?? ??", 2, Kind::RipLoad, nullptr, Target::none, 0, { 0x8B, 0x15 }, Data::r1Timeout, Reads::None, 0x0 },
-    { "R1j", "R1", 0x4A5357, 2, orig_R1j, "FF 15 ?? ?? ?? ?? 85 C0 75 EF 48 8D 54 24 40 E8 ?? ?? ?? ??", 8, Kind::Bytes, repl_R1j, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "L1", "L1", 0x19DF57E, 10, orig_L1, "41 89 4F 30 E9 ?? ?? ?? ?? 33 D2 48 8B CE E8 ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B D0", 9, Kind::Call, nullptr, Target::caveL1, 0, { 0x00, 0x00 }, Data::none, Reads::CalleeRel32At6, 0x0 },
-    { "F1", "FG", 0x3777A40, 5, orig_F1, "48 8B 0F 48 03 4C 24 20 E8 ?? ?? ?? ?? 48 8D 4C 24 20 FF 15 ?? ?? ?? ?? 44 8B C6", 8, Kind::Call, nullptr, Target::fgWait, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "FGQ1", "FGQ", 0x377704A, 7, orig_FGQ1, "48 8B 8F 70 0B 00 00 48 8D 43 FF 4C 8B 87 80 0E 00 00 4D 85 F6", 11, Kind::Call, nullptr, Target::caveFgQueue, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "FGU1", "FGU", 0x3774CC7, 6, orig_FGU1, "48 8B 8B 50 0B 00 00 4D 8B C6 48 8B 93 80 0B 00 00 48 8B 01 FF 50 78 48 8B CB E8", 17, Kind::Call, nullptr, Target::caveFgUiWait, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "FGA1", "FGA", 0x18D934A, 2, orig_FGA1, "44 38 9D CD 28 00 00 74 10 C6 05 ?? ?? ?? ?? 01 44 38 9D CC 28 00 00 75 07", 7, Kind::Bytes, repl_FGA1, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "FGA2", "FGA", 0x18D935A, 2, orig_FGA2, "C6 05 ?? ?? ?? ?? 01 44 38 9D CC 28 00 00 75 07 44 88 1D", 14, Kind::Bytes, repl_FGA2, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "FGC1", "FGC", 0x3718DD9, 5, orig_FGC1, "48 63 82 88 00 00 00 4C 8B D2 4C 8B 59 38 33 D2 48 6B C8 38 49 8B D8 4A 8B 0C 19 E8 ?? ?? ?? ?? 49 63 92 90 00 00 00", 27, Kind::Call, nullptr, Target::caveFgcSrc, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x4548C4 },
-    { "FGC2", "FGC", 0x3718DF7, 5, orig_FGC2, "49 63 92 90 00 00 00 4C 8B C8 48 6B CA 38 33 D2 48 89 44 24 40 4A 8B 0C 19 E8 ?? ?? ?? ?? 48 8B F8 4D 85 C9", 25, Kind::Call, nullptr, Target::caveFgcDst, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x4548C4 },
-    { "FGP", "FGP", 0x39A865, 5, orig_FGP, "66 89 BB E0 20 00 00 E8 ?? ?? ?? ?? 84 C0 75 0C E8 ?? ?? ?? ?? 41 8A F7 84 C0 74 03 40 8A F7", 7, Kind::Call, nullptr, Target::caveFgp, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x5A37D4 },
-    { "P12", "P12", 0x1FE30D5, 4, orig_P12, "41 83 FB 0C 7F 2B 41 0F B7 C1 B9 FD FF 00 00", 0, Kind::Bytes, repl_P12, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "WK", "WK", 0x40A4C, 7, orig_WK, "45 84 C0 0F 84 ?? ?? ?? ?? 49 8B 8F 40 04 00 00 33 C0 F0 0F B1 71 2C", 9, Kind::Call, nullptr, Target::caveWakeGate, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "WCa", "WC", 0x1FE300B, 4, orig_WCa, "41 83 FB 20 7E 04 B0 20 EB 0A 44 3B DD 41 0F B6 C3 0F 4C C5 88 87 40 07 00 00", 0, Kind::Bytes, repl_WCa, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "WCb", "WC", 0x1FE3011, 2, orig_WCb, "41 83 FB 20 7E 04 B0 20 EB 0A 44 3B DD 41 0F B6 C3 0F 4C C5 88 87 40 07 00 00", 6, Kind::Bytes, repl_WCb, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "AS0", "AS0", 0x226A497, 2, orig_AS0, "81 7D 70 DE 10 00 00 74 14 48 8B C6 39 78 08 75 03 40 88 38", 7, Kind::Bytes, repl_AS0, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "B", "B", 0x3BC17, 5, orig_B, "75 58 44 8B 54 24 28 45 3B CA 73 3A", 2, Kind::Jmp, nullptr, Target::caveGallop, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "PP", "PP", 0x252677, 5, orig_PP, "48 89 43 10 E8 ?? ?? ?? ?? 48 FF 87 10 0D 00 00", 4, Kind::Call, nullptr, Target::cavePP, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x2522C4 },
-    { "FPC", "FPC", 0x38FB9D8, 8, nullptr, "", 0, Kind::VPtr, nullptr, Target::caveFPC, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x3C768C },
-    { "AABB", "AABB", 0x6EA50, 5, orig_AABB, "48 89 5C 24 08 55 48 8D 6C 24 A9 48 81 EC 90 00 00 00 F3 0F 10 2D ?? ?? ?? ??", 0, Kind::Jmp, nullptr, Target::caveAabb, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "M1", "M1", 0x49131, 7, orig_M1, "0F 84 ?? ?? ?? ?? 48 8B 96 C8 01 00 00 41 8B CD", 6, Kind::Jmp, nullptr, Target::caveM1, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "M2a", "M2", 0x48FB9, 9, orig_M2a, "F0 44 0F B1 AD B8 00 00 00 C1 F8 10", 0, Kind::Bytes, repl_M2a, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "M2b", "M2", 0x49046, 6, orig_M2b, "33 C0 F0 46 0F B1 2C 21 A8 01 74 65", 2, Kind::Bytes, repl_M2b, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "M2c", "M2", 0x49261, 5, orig_M2c, "4C 8D 0C 88 33 C0 F0 45 0F B1 29 44 8B D2 41 F7 D2 0F 1F 40 00", 6, Kind::Bytes, repl_M2c, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "M2d", "M2", 0x4933D, 6, orig_M2d, "33 C0 F0 46 0F B1 2C 21 A8 01 74 0A", 2, Kind::Bytes, repl_M2d, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "M2e", "M2", 0x493DC, 5, orig_M2e, "4D 03 C4 33 C0 F0 45 0F B1 28 8B C8 8B D0", 5, Kind::Bytes, repl_M2e, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "J1a", "J1", 0x4122D, 6, orig_J1a, "33 C0 F0 42 0F B1 1C 19 44 8B D0 41 8B C9", 2, Kind::Bytes, repl_J1a, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "J1b", "J1", 0x41265, 6, orig_J1b, "33 C0 F0 42 0F B1 1C 19 8B F0 0F 85 ?? ?? ?? ??", 2, Kind::Bytes, repl_J1b, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "J1c", "J1", 0x41397, 6, orig_J1c, "33 C0 F0 42 0F B1 1C 19 BA 10 00 00 00 44 8B D0", 2, Kind::Bytes, repl_J1c, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "J1d", "J1", 0x414B6, 6, orig_J1d, "33 C0 F0 42 0F B1 1C 19 BA 10 00 00 00 8B F0", 2, Kind::Bytes, repl_J1d, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "J1e", "J1", 0x40899, 6, orig_J1e, "33 C0 F0 42 0F B1 34 01 8B D0 0F 84 ?? ?? ?? ??", 2, Kind::Bytes, repl_J1e, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "J1f", "J1", 0x40481, 9, orig_J1f, "33 C0 F0 45 0F B1 AF 54 04 00 00 A8 01", 2, Kind::Bytes, repl_J1f, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "J1g", "J1", 0x3E7F5, 6, orig_J1g, "48 8B D9 F0 44 0F B1 71 34 EB 2A 41 B9 02 00 00 00", 3, Kind::Bytes, repl_J1g, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "J1h", "J1", 0x3E821, 6, orig_J1h, "33 C0 F0 44 0F B1 73 34 83 F8 01 7F D1", 2, Kind::Bytes, repl_J1h, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "X1", "X1", 0x435BB7, 6, orig_X1, "48 8B D7 8B CB FF 15 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ?? FF C3", 5, Kind::Call, nullptr, Target::caveX1, 1, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "E1A", "E1", 0x7E82B4, 5, orig_E1A, "33 D2 44 8B CA 39 91 00 70 00 00 7E 1E", 0, Kind::Jmp, nullptr, Target::caveE1A, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "E1B", "E1", 0x160B83, 5, orig_E1B, "4D 8B C5 41 8B D6 E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? 41 8D 46 01", 6, Kind::Call, nullptr, Target::caveE1B, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x73A6F8 },
-    { "MWR", "MW", 0x3FD5C, 6, orig_MWR, "33 C9 FF 15 ?? ?? ?? ?? EB E2 CC CC", 2, Kind::Call, nullptr, Target::caveMW, 1, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "MWW", "MW", 0x981211, 7, orig_MWW, "48 8B 43 38 C6 80 F8 05 00 00 00 33 C0 48 83 C4 20 5B C3", 4, Kind::Call, nullptr, Target::caveMWWake, 2, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "AJR", "AW", 0x3EB93, 6, orig_AJR, "84 DB 75 CF 33 C9 FF 15 ?? ?? ?? ?? EB C5 48 8B 5C 24 30", 6, Kind::Call, nullptr, Target::caveAJ, 1, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "ARR", "AW", 0x19B273E, 6, orig_ARR, "48 8B 8F C8 01 00 00 E8 ?? ?? ?? ?? FF C3 84 DB 0F 85 ?? ?? ?? ?? 33 C9 FF 15 ?? ?? ?? ??", 24, Kind::Call, nullptr, Target::caveAR, 1, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "AWW", "AW", 0x1A7A3BC, 5, orig_AWW, "FF 53 10 45 33 C0 48 8B CB 41 8D 50 01 E8 ?? ?? ?? ?? 33 C0 F0 0F B1 2B", 13, Kind::Call, nullptr, Target::caveAWWake, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x42050 },
-    { "AJK", "AWK", 0x3EB71, 26, orig_AJK, "48 8B 87 D0 01 00 00 48 8B 48 08 48 85 C9 74 0A 48 8B 49 20 FF 15 ?? ?? ?? ?? FF C3 84 DB 75 CF", 0, Kind::Bytes, repl_AJK, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "ARK", "AWK", 0x19B2726, 7, orig_ARK, "48 8B 8F C8 01 00 00 E8 ?? ?? ?? ?? FF C3 84 DB 0F 85 ?? ?? ?? ?? 33 C9 FF 15", 0, Kind::Bytes, repl_ARK, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "SRJ", "AX", 0x19285F8, 6, orig_SRJ, "45 84 ED 0F 85 ?? ?? ?? ?? FF C3 89 5D A7 84 DB 0F 85 ?? ?? ?? ?? 33 C9 FF 15 ?? ?? ?? ?? 45 33 C0 E9", 24, Kind::Call, nullptr, Target::caveSRJ, 1, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "MWC", "AX", 0x1927A17, 6, orig_MWC, "48 8B 8E C8 05 00 00 33 C0 F0 0F B1 19 A8 01 74 2B 48 8B 86 C8 05 00 00 48 8B 48 08 48 85 C9 74 0A 48 8B 49 20 FF 15 ?? ?? ?? ?? FF C7 40 84 FF 75 CE 33 C9 FF 15 ?? ?? ?? ?? EB C4", 52, Kind::Call, nullptr, Target::caveMWC, 1, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "PDS", "PD", 0x252746, 5, orig_PDS, "66 90 8B 41 30 39 41 2C 0F 95 05 ?? ?? ?? ?? 0F B6 05 ?? ?? ?? ?? 84 C0 75 E8 C3", 22, Kind::Jmp, nullptr, Target::cavePDS, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "W6", "W6", 0x7D9EA2, 8, orig_W6, "74 11 33 C9 FF 15 ?? ?? ?? ?? 80 BB 28 77 00 00 00", 2, Kind::Call, nullptr, Target::caveW6, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "W6W", "W6W", 0x1A822D9, 7, orig_W6W, "48 8B 05 ?? ?? ?? ?? C6 83 28 77 00 00 00 48 85 C0", 7, Kind::Call, nullptr, Target::caveW6Wake, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "S1", "S1", 0x418F68, 17, orig_S1, "88 05 ?? ?? ?? ?? 0F B6 05 ?? ?? ?? ?? 84 C0 75 E7 48 8D 4C 24 20", 0, Kind::Bytes, repl_S1, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "RWb", "RWb", 0x1A3146A, 22, orig_RWb, "8B 95 A8 03 00 00 48 8B CD E8 ?? ?? ?? ?? FF C3 84 DB 75 08 33 C9", 0, Kind::Bytes, repl_RWb, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "ESM1", "ESM1", 0x14733E, 3, orig_ESM1, "8B 91 D8 16 00 00 33 C0 81 FA 00 04 00 00 0F 8C ?? ?? ?? ?? 81 FA 00 08 00 00 0F 9D C0 83 C0 02 C3", 26, Kind::Bytes, repl_ESM1, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "SPg", "SPR", 0x11970A, 5, orig_SPg, "48 8B 0D ?? ?? ?? ?? 48 8D 56 08 E8 ?? ?? ?? ?? 48 89 86 88 00 00 00 48 85 C0 74", 11, Kind::Call, nullptr, Target::caveSprG, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x9290D8 },
-    { "SPu", "SPR", 0x62D7E7, 5, orig_SPu, "4D 8B CC 44 8A C7 49 8B D7 48 8B CE E8 ?? ?? ?? ?? EB BF CC CC", 12, Kind::Call, nullptr, Target::caveSprU, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x9C2EE0 },
-    { "IK", "IK", 0x5AB6CF, 5, orig_IK, "48 8B CF E8 ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? 48 8B D7 E8 ?? ?? ?? ??", 8, Kind::Call, nullptr, Target::caveIkKick, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x5AB7B0 },
-    { "IKc", "IK", 0x5ACAAA, 5, orig_IKc, "48 8B 13 48 8B CF E8 ?? ?? ?? ?? E8 ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ??", 11, Kind::Call, nullptr, Target::caveIkPadWait, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x86C018 },
-    { "TSl", "TS", 0x5AD2BB, 6, orig_TSl, "48 8B 7C 24 38 49 89 17 0F 57 C9 48 85 DB", 5, Kind::Call, nullptr, Target::caveTsL, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "TSw", "TS", 0x4A52D4, 5, orig_TSw, "48 8B D9 E8 ?? ?? ?? ?? 45 33 FF 48 89 44 24 30", 3, Kind::Call, nullptr, Target::caveTsW, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x205530 },
-    { "TSb", "TS", 0x4A535E, 5, orig_TSb, "85 C0 75 ?? 48 8D 54 24 40 E8 ?? ?? ?? ?? E8 ?? ?? ?? ?? E8 ?? ?? ?? ?? E8 ?? ?? ?? ??", 9, Kind::Call, nullptr, Target::caveTsB, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x6B8D34 },
-    { "TSp", "TS", 0x3D6552, 6, orig_TSp, "89 AF 3C 77 00 00 FF 15 ?? ?? ?? ?? EB 5B 48 8B 05 ?? ?? ?? ??", 6, Kind::Call, nullptr, Target::caveTsP, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "WS0", "WS", 0x40B0A, 6, orig_WS0, "48 8B 4A 08 FF 15 ?? ?? ?? ?? 48 8B 84 24 C0 00 00 00", 4, Kind::Call, nullptr, Target::caveWs0, 1, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "WS1", "WS", 0x40D2F, 6, orig_WS1, "EB A5 49 8B 48 08 FF 15 ?? ?? ?? ?? 48 8B CB E8 ?? ?? ?? ??", 6, Kind::Call, nullptr, Target::caveWs1, 1, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "WS2", "WS", 0x48C6B, 6, orig_WS2, "74 BF 48 8B 49 08 FF 15 ?? ?? ?? ?? 40 8A C7 EB B2", 6, Kind::Call, nullptr, Target::caveWs2, 1, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "WS3", "WS", 0x48D06, 6, orig_WS3, "74 C3 48 8B 49 08 FF 15 ?? ?? ?? ?? B0 01 EB B8", 6, Kind::Call, nullptr, Target::caveWs3, 1, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "WS4", "WS", 0x48DEC, 6, orig_WS4, "74 B1 48 8B 49 08 FF 15 ?? ?? ?? ?? B0 01 EB A6", 6, Kind::Call, nullptr, Target::caveWs4, 1, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "WS5", "WS", 0x48E3C, 6, orig_WS5, "74 E2 48 8B 49 08 FF 15 ?? ?? ?? ?? EB D9 32 C0", 6, Kind::Call, nullptr, Target::caveWs5, 1, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "WSs", "WS", 0x1A6BC35, 6, orig_WSs, "83 CA FF FF 15 ?? ?? ?? ?? EB 0B B9 01 00 00 00", 3, Kind::Call, nullptr, Target::caveWsSleep, 1, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "EDk", "ED", 0x3D6F46, 5, orig_EDk, "48 69 D0 A8 01 00 00 48 03 CA E8 ?? ?? ?? ?? FF C3 3B 9F 00 70 00 00 7C E0", 10, Kind::Call, nullptr, Target::caveEdKick, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x2F6680 },
-    { "EDj", "ED", 0x3D6F8B, 5, orig_EDj, "48 69 D0 A8 01 00 00 48 03 CA E8 ?? ?? ?? ?? FF C3 3B 9F 00 70 00 00 7C DD", 10, Kind::Call, nullptr, Target::caveEdJoin, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x3D7CC8 },
-    { "GF1", "GF", 0x7D9E66, 8, orig_GF1, "EB 17 33 C9 FF 15 ?? ?? ?? ?? 48 8B D7 48 8B CE", 2, Kind::Call, nullptr, Target::caveGf1, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "GF2", "GF", 0x117D9F, 8, orig_GF2, "76 0A 33 C9 FF 15 ?? ?? ?? ?? EB E7 8B 83 C4 00 00 00", 2, Kind::Call, nullptr, Target::caveGf2, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "WL", "WL", 0x4A5338, 6, orig_WL, "48 8B 01 FF 90 08 01 00 00 48 8B E8", 3, Kind::Call, nullptr, Target::caveWL, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "DS", "DS", 0x1A74BDA, 6, orig_DS, "80 7A 12 00 74 10 48 8D 4D A0 FF 15 ?? ?? ?? ?? 48 8B 4D A0", 10, Kind::Call, nullptr, Target::caveDs, 1, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "CP", "CP", 0xD8180, 7, orig_CP, "49 8B 8A 50 01 00 00 49 8B 82 58 01 00 00", 0, Kind::Jmp, nullptr, Target::caveCP, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "DL", "CP", 0xD83F4, 5, orig_DL, "48 8B 4D EF 48 8B D3 E8 ?? ?? ?? ?? 48 8B F8 48 89 45 AF 33 C0", 7, Kind::Call, nullptr, Target::caveDL, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0xD8740 },
-    { "MQ", "MQ", 0x88780, 10, orig_MQ, "4C 8B DC 48 81 EC 88 00 00 00 F3 41 0F 10 50 04 33 C0 F3 41 0F 10 48 08", 0, Kind::Jmp, nullptr, Target::caveMQ, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "PT1a", "PT1", 0x114CA8, 6, orig_PT1a, "41 01 46 10 FF 15 ?? ?? ?? ?? 0F B7 8C 24 98 00", 4, Kind::Call, nullptr, Target::capPt1Acq, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "PT1r", "PT1", 0x114CEE, 6, orig_PT1r, "49 8D 8F 08 06 00 00 E8 ?? ?? ?? ?? 48 8B CB 40 8A F8 FF 15 ?? ?? ?? ?? 40 8A C7 4C 8D 5C", 18, Kind::Call, nullptr, Target::capPt1Rel, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "PT1b", "PT1", 0x129651, 7, orig_PT1b, "45 01 96 90 75 00 00 45 33 C0 8B 45 24 41 B3 FF", 0, Kind::Jmp, nullptr, Target::cavePt1B, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "PT1c", "PT1", 0x12982E, 7, orig_PT1c, "48 8B 06 4C 8D 45 60 41 B9 01 00 00 00 49 8B D6", 0, Kind::Jmp, nullptr, Target::cavePt1C, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "PT1d", "PT1", 0x1298B3, 10, orig_PT1d, "80 7D 0C 00 0F 84 86 00 00 00 0F B6 C2 66 3B 45 1C", 0, Kind::Jmp, nullptr, Target::cavePt1D, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "GL1a", "GL1", 0xE266D1, 10, orig_GL1a, "48 3B 5D 00 0F 84 ?? ?? ?? ?? 48 8B 7B 08 80 BF D9 00 00 00 00 0F 85 ?? ?? ?? ?? 0F B6 97 97 00 00 00", 0, Kind::Jmp, nullptr, Target::caveGl1A, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "GL1b", "GL1", 0xE26690, 5, orig_GL1b, "48 3B 1F 74 0F 48 8B 4B 08 E8 ?? ?? ?? ?? 48 83 C3 10 EB EC 48 8B 5C 24 30", 0, Kind::Jmp, nullptr, Target::caveGl1B, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "LCa", "LC", 0x1FEE98, 12, orig_LCa, "49 83 E7 F7 48 C1 F8 04 49 83 C7 0A 4C 89 7D 77 49 8B CF", 0, Kind::Bytes, repl_LCa, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "LCb", "LC", 0x1FF3BA, 5, orig_LCb, "B8 0A 00 00 00 48 89 B4 24 60 11 00 00 4D 8D BE 18 02 00 00", 0, Kind::Bytes, repl_LCb, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "LWa", "LW", 0x1FEE68, 6, orig_LWa, "88 91 49 02 00 00 8D 4A 01 FF 15 ?? ?? ?? ?? E9 5B 03 00 00 41 BD 01 00", 9, Kind::Call, nullptr, Target::caveLdWait, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "LWb", "LW", 0x1FF18C, 6, orig_LWb, "41 8B CD FF 15 ?? ?? ?? ?? 41 80 BE 4C 02 00 00 00 0F 85", 3, Kind::Call, nullptr, Target::caveLdWait, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "LWc", "LW", 0x1FF371, 6, orig_LWc, "41 88 8E 48 02 00 00 B9 01 00 00 00 FF 15 ?? ?? ?? ?? E9", 12, Kind::Call, nullptr, Target::caveLdWait, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "LWs", "LW", 0x1343D35, 8, orig_LWs, "87 43 34 83 4B 24 01 48 8B 43 38 66 83 78 54 00 75 31 48 8B 43 48", 3, Kind::Jmp, nullptr, Target::caveLdSig, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "SPF", "SPF", 0xDB8BF, 7, orig_SPF, "48 8B 05 ?? ?? ?? ?? 48 8B 73 08", 0, Kind::Jmp, nullptr, Target::caveSPF, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "LKO1", "LK", 0x1A18C9, 4, orig_LKO1, "F0 0F B1 1F A9 FF FF 7F 00", 0, Kind::Bytes, repl_LKO1, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "LKO2", "LK", 0x1A1935, 5, orig_LKO2, "F0 0F B1 1C 91 41 85 C0 75 ?? 45 85 C8 74 ?? BA 00 00 00 08 48 8D 8E D8 02 00 00", 0, Kind::Bytes, repl_LKO2, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "LKO3", "LK", 0x42877, 9, orig_LKO3, "F0 41 0F B1 9E CC 09 00 00", 0, Kind::Bytes, repl_LKO3, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "LKM1", "LK", 0x4A545, 6, orig_LKM1, "F0 44 0F B1 04 0A A8 80", 0, Kind::Bytes, repl_LKM1, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "LKM2", "LK", 0x4A55A, 9, orig_LKM2, "F0 44 0F B1 81 B4 00 00 00 85 C0 0F 8F ?? ?? ?? ??", 0, Kind::Bytes, repl_LKM2, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "LKM3", "LK", 0x4A708, 6, orig_LKM3, "F0 44 0F B1 04 0B A8 80", 0, Kind::Bytes, repl_LKM3, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "LKM4", "LK", 0x4A719, 9, orig_LKM4, "F0 44 0F B1 81 B4 00 00 00 85 C0 0F 8E ?? ?? ?? ??", 0, Kind::Bytes, repl_LKM4, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "LKM5", "LK", 0x130096, 6, orig_LKM5, "F0 44 0F B1 1C AE 8B D0 75 ??", 0, Kind::Bytes, repl_LKM5, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "LKM6", "LK", 0x1301B4, 6, orig_LKM6, "F0 45 0F B1 59 08 44 3B E0 0F 85 31 01 00 00 33 C0 F0 45 0F B1 59 08 8B C8 89 44 24 3C 0F 84 86 01 00 00", 0, Kind::Bytes, repl_LKM6, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "LKM7", "LK", 0x1301C5, 6, orig_LKM7, "F0 45 0F B1 59 08 8B C8 89 44 24 3C 0F 84 86 01 00 00", 0, Kind::Bytes, repl_LKM7, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "LKM8", "LK", 0x1301E4, 6, orig_LKM8, "F0 45 0F B1 59 0C 3B C7 0F 8C 66 01 00 00", 0, Kind::Bytes, repl_LKM8, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "LKM9", "LK", 0x130225, 7, orig_LKM9, "F0 43 0F B1 54 99 10 44 8B D0 83 F8 FF 75 10 44 03 C7 45 3B C4 72 E4 45 33 DB E9 14 01 00 00", 0, Kind::Bytes, repl_LKM9, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "LKJ1", "LK", 0x40921, 5, orig_LKJ1, "F0 4D 0F B1 02 48 8B C8", 0, Kind::Bytes, repl_LKJ1, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "LKJ2", "LK", 0x40A14, 5, orig_LKJ2, "F0 0F B1 72 30 8B C8 8B 42 28", 0, Kind::Bytes, repl_LKJ2, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "LKJ3", "LK", 0x40CE4, 6, orig_LKJ3, "F0 41 0F B1 48 10 8B D0 0F 1F 40 00", 0, Kind::Bytes, repl_LKJ3, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "LKJ4", "LK", 0x40D75, 6, orig_LKJ4, "F0 48 0F B1 77 30 48 8D 0C 10", 0, Kind::Bytes, repl_LKJ4, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "LKJ5", "LK", 0x41325, 5, orig_LKJ5, "F0 49 0F B1 1E 48 85 C0 74 ?? 48 63 C8 48 8B D0 4D 8D 14 8E", 0, Kind::Bytes, repl_LKJ5, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "LKJ6", "LK", 0x41447, 5, orig_LKJ6, "F0 49 0F B1 1E 48 85 C0 74 ?? 48 63 C8 48 8B D0 4D 8D 0C 8E", 0, Kind::Bytes, repl_LKJ6, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "MA1a", "MA", 0x4AC14, 6, orig_MA1a, "F0 44 0F B1 14 0A A8 02 0F 84", 0, Kind::Bytes, repl_MA1a, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "MA1b", "MA", 0x4AC2B, 6, orig_MA1b, "F0 44 0F B1 14 0A A8 10 0F 85", 0, Kind::Bytes, repl_MA1b, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "MA1c", "MA", 0x4AC42, 6, orig_MA1c, "F0 44 0F B1 14 0A 44 39 7D AB", 0, Kind::Bytes, repl_MA1c, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "MA1d", "MA", 0x4AECF, 6, orig_MA1d, "F0 44 0F B1 14 0A 41 84 C7 0F", 0, Kind::Bytes, repl_MA1d, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "MA1e", "MA", 0x4AFAC, 6, orig_MA1e, "F0 44 0F B1 14 0A 41 8A FF 41", 0, Kind::Bytes, repl_MA1e, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "MA1f", "MA", 0x4B319, 6, orig_MA1f, "F0 44 0F B1 14 0A A8 02 74 2A", 0, Kind::Bytes, repl_MA1f, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "MA1g", "MA", 0x4B32C, 6, orig_MA1g, "F0 44 0F B1 14 0A A8 10 75 17", 0, Kind::Bytes, repl_MA1g, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "MA1h", "MA", 0x4B33F, 6, orig_MA1h, "F0 44 0F B1 14 0A A8 20 0F 85", 0, Kind::Bytes, repl_MA1h, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "MA2a", "MA", 0x419E8, 8, orig_MA2a, "F0 0F B1 A9 C0 04 00 00 8B F0 44 8B", 0, Kind::Bytes, repl_MA2a, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "MA2b", "MA", 0x41A10, 5, orig_MA2b, "F0 41 0F B1 28 A8 02 0F 84", 0, Kind::Bytes, repl_MA2b, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "MA2c", "MA", 0x41A28, 6, orig_MA2c, "F0 41 0F B1 2C 09 A8 02 0F 84", 0, Kind::Bytes, repl_MA2c, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "MA2d", "MA", 0x41A38, 6, orig_MA2d, "F0 41 0F B1 2C 09 0F BA E0 08", 0, Kind::Bytes, repl_MA2d, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "MA2e", "MA", 0x41A4A, 6, orig_MA2e, "F0 41 0F B1 2C 09 A8 04 0F 85", 0, Kind::Bytes, repl_MA2e, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "MA2f", "MA", 0x41A5A, 6, orig_MA2f, "F0 41 0F B1 2C 09 A8 08 0F 85", 0, Kind::Bytes, repl_MA2f, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "MA2g", "MA", 0x41A6A, 6, orig_MA2g, "F0 41 0F B1 2C 09 A8 10 0F 85", 0, Kind::Bytes, repl_MA2g, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "MA2h", "MA", 0x41A7A, 6, orig_MA2h, "F0 41 0F B1 2C 09 0F BA E0 0A", 0, Kind::Bytes, repl_MA2h, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "MA2i", "MA", 0x41A9A, 8, orig_MA2i, "F0 0F B1 A9 D0 00 00 00 A8 08 0F 84", 0, Kind::Bytes, repl_MA2i, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "MA2j", "MA", 0x41AAC, 5, orig_MA2j, "F0 41 0F B1 28 8B C8 8B D0 83 C9", 0, Kind::Bytes, repl_MA2j, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "MA2k", "MA", 0x41AC3, 5, orig_MA2k, "F0 41 0F B1 28 8B C8 33 C0 F0 41 0F B1 28 83 E1 40", 0, Kind::Bytes, repl_MA2k, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "MA2l", "MA", 0x41ACC, 5, orig_MA2l, "F0 41 0F B1 28 83 E1 40 0F", 0, Kind::Bytes, repl_MA2l, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "MA2m", "MA", 0x41AED, 5, orig_MA2m, "F0 41 0F B1 28 8B C8 33 C0 F0 41 0F B1 28 83 E1 20", 0, Kind::Bytes, repl_MA2m, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "MA2n", "MA", 0x41AF6, 5, orig_MA2n, "F0 41 0F B1 28 83 E1 20 75", 0, Kind::Bytes, repl_MA2n, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "MA2o", "MA", 0x41B12, 5, orig_MA2o, "F0 41 0F B1 28 8B C8 8B D0 83 E1 DF", 0, Kind::Bytes, repl_MA2o, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "MA2p", "MA", 0x41B7B, 5, orig_MA2p, "F0 41 0F B1 28 8B C8 8B D0 83 E1 FE", 0, Kind::Bytes, repl_MA2p, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "MA3", "MA", 0x1E835B, 4, orig_MA3, "F0 0F B1 11 A8 01 0F 84", 0, Kind::Bytes, repl_MA3, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "GPr1", "GP", 0x1D3B0E, 6, orig_GPr1, "38 99 62 2A 00 00", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "GPr2", "GP", 0x113CA4, 7, orig_GPr2, "80 B9 62 2A 00 00 00", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "GPp1", "GP", 0x113E8F, 7, orig_GPp1, "44 38 B1 42 05 00 00", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "GPb", "GP", 0x113F4B, 6, orig_GPb, "FF 90 C8 01 00 00 48 8B 8C", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "GPe1", "GP", 0x113FD5, 7, orig_GPe1, "80 B9 42 05 00 00 00 74 3D", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "GPe2", "GP", 0x114015, 6, orig_GPe2, "FF 90 D0 01 00 00 48 83 C4 20 5B C3 CC CC CC 48", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "GPe3", "GP", 0x113F76, 7, orig_GPe3, "80 B9 42 05 00 00 00 48", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "GPe4", "GP", 0x113FB9, 6, orig_GPe4, "FF 90 D0 01 00 00 48 83 C4 20 5B C3 CC CC CC 40", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "GPa0", "GP", 0xA96D81, 7, orig_GPa0, "44 88 81 42 05 00 00", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "LG1", "LG", 0x3B3443, 5, orig_LG1, "E8 ?? ?? ?? ?? 33 DB 84 C0 0F 84 41", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x3B35B4 },
-    { "LG2", "LG", 0x3B3460, 5, orig_LG2, "E8 ?? ?? ?? ?? 84 C0 0F 85 26 01 00 00 48 8B 0D", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x8B3868 },
-    { "LG3", "LG", 0x3B347B, 5, orig_LG3, "E8 ?? ?? ?? ?? 84 C0 0F 85 0B 01 00 00 38", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x3B3974 },
-    { "LG4", "LG", 0x3B3490, 5, orig_LG4, "E8 ?? ?? ?? ?? 84 C0 0F 84 F6 00 00 00 48 8B 0D", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x3B3934 },
-    { "LG5", "LG", 0x3B34A4, 5, orig_LG5, "E8 ?? ?? ?? ?? 84 C0 0F 85 E2 00 00 00 4C", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x13335C },
-    { "LG6", "LG", 0x3B34D0, 5, orig_LG6, "E8 ?? ?? ?? ?? 48 85 C0 0F 84 B5 00 00 00 48 8D", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0xD3958 },
-    { "LG7", "LG", 0x3B34F0, 5, orig_LG7, "E8 ?? ?? ?? ?? 84 C0 0F 84 96 00 00 00 41 83", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x2BE284 },
-    { "LG8", "LG", 0x3B3506, 5, orig_LG8, "E8 ?? ?? ?? ?? 84 C0 0F 84 80 00 00 00 E8 00", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x3B3A28 },
-    { "LG9", "LG", 0x3B3559, 5, orig_LG9, "E8 ?? ?? ?? ?? 84 C0 75 0C 48 8D 4C 24 20 E8 1C", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x3B39AC },
-    { "VP0", "VP", 0x436CF8, 20, orig_VP0, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 07 8A 80 AB 01 00 00 C3 C3", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "VP1", "VP", 0x436758, 5, orig_VP1, "E8 ?? ?? ?? ?? 45 33 ED 84 C0 75 1F 48 8B 05 ?? ?? ?? ?? 48 85 C0 74 13", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x436CF8 },
-    { "VP2", "VP", 0x436A20, 5, orig_VP2, "48 83 EC 28 E8 ?? ?? ?? ?? 84 C0 75 16 48 8B 05 ?? ?? ?? ?? 48 85 C0 74 0A 80 78 3E 00", 4, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x436CF8 },
-    { "VP3", "VP", 0x89B2FD, 5, orig_VP3, "80 78 3B 00 74 21 84 DB 75 1D E8 ?? ?? ?? ?? 84 C0 75 0C 41 88 A9 08 9B 06 00", 10, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x436CF8 },
-    { "AC1", "AC", 0x1CECAED, 5, orig_AC1, "40 53 48 83 EC 20 48 8B D9 E8 ?? ?? ?? ?? 84 C0 74 26 E8 ?? ?? ?? ?? 84 C0 75 1D E8", 9, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x283950 },
-    { "BN1", "BN", 0x1C35393, 5, orig_BN1, "B9 F1 AB C4 03 E8 ?? ?? ?? ?? 48 8B D0 48 8D 4D B0 E8 ?? ?? ?? ?? BE 01 00 00 00 48 8B D0 44 8A C6 E8 ?? ?? ?? ?? 44 38 6F 55", 33, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0xE6DA30 },
-    { "BN2", "BN", 0x1C353A2, 5, orig_BN2, "44 38 6F 55 0F 85 ?? ?? ?? ?? E8 ?? ?? ?? ?? 84 C0 0F 84", 10, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x1FE3D38 },
-    { "SNY1", "SNY", 0x435016, 5, orig_SNY1, "8B 4F E0 49 8D 57 08 E8 ?? ?? ?? ?? 85 C0 0F 85 ?? ?? ?? ?? 44 8D 68 01", 7, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0xAE56F0 },
-    { "PG1", "PG", 0x42FB3E, 5, orig_PG1, "49 3B DE 74 73 8B 7B 10 8B D7 48 8B 0D ?? ?? ?? ?? 89 7D 67 48 8B 89 78 08 00 00", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "PG2", "PG", 0x42FBD6, 9, orig_PG2, "48 3B D8 0F 84 97 05 00 00 44 8B 7B 10 41 8B D7 48 8B 0D ?? ?? ?? ??", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "PG3", "PG", 0x430189, 9, orig_PG3, "48 3B DF 0F 84 7D 01 00 00 44 8B 63 10 48 8D 4E 50", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "PG4", "PG", 0x430220, 10, orig_PG4, "48 3B 7E 18 0F 84 DC 00 00 00 44 8B 7F 10 44 89 7D 77", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "PG5", "PG", 0x430316, 10, orig_PG5, "48 3B 7E 18 0F 84 50 02 00 00 44 8B 6F 10 48 8D 4E 50", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "PG6", "PG", 0x430399, 10, orig_PG6, "0F 84 D9 00 00 00 48 8B 5E 18 48 8B 1B 48 3B 5E 18 0F 84 C4 00 00 00 8B 53 10 89 55 67 41 3B D5", 13, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "PG7", "PG", 0x430499, 10, orig_PG7, "0F 84 7D FE FF FF 48 8B 5E 18 48 8B 1B 48 3B 5E 18 0F 84 C4 00 00 00 8B 53 10 89 55 67 41 3B D5", 13, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "PG8", "PG", 0x430A38, 6, orig_PG8, "48 3B 5E 58 74 6F 8B 53 10 48 8B 8D 78 08 00 00", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "PG9", "PG", 0x438659, 5, orig_PG9, "49 3B DE 74 CC 8B 73 10 48 8D 4F 50 48 8D 54 24 40", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "PG10", "PG", 0x430BC1, 9, orig_PG10, "49 3B DC 0F 84 DE 00 00 00 48 8B 05 ?? ?? ?? ?? 44 8B 4B 10", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "PG11", "PG", 0x430CB7, 9, orig_PG11, "48 3B D8 0F 84 B2 04 00 00 44 8B 6B 10 41 8B D5 48 8B 05 ?? ?? ?? ??", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "PG12", "PG", 0x43118D, 9, orig_PG12, "48 3B FB 0F 84 5F 01 00 00 4C 63 7F 10 48 B9 25 23 22 84 E4 9C F2 CB", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "PG13", "PG", 0x43126F, 10, orig_PG13, "49 3B 5E 18 0F 84 80 01 00 00 44 8B 63 10 44 89 65 58", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "PG14", "PG", 0x433AD6, 9, orig_PG14, "48 3B D8 0F 84 71 03 00 00 44 8B 7B 10 41 8B D7", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "PG15", "PG", 0x433E58, 9, orig_PG15, "49 3B DC 0F 84 B0 00 00 00 44 8B 73 10 48 8D 94 24 B0 00 00 00", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "PG16", "PG", 0x433EDE, 5, orig_PG16, "49 3B FF 74 26 48 8D 57 10 44 39 32", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "TT1", "TR", 0x56529C, 5, orig_TT1, "E8 ?? ?? ?? ?? 48 8B D3 E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ??", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x3B29E4 },
-    { "SB1", "TR", 0x5B6F37, 5, orig_SB1, "E8 ?? ?? ?? ?? 44 38 25 ?? ?? ?? ?? 8A D8", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x5B7BB4 },
-    { "SB2", "TR", 0x1FDF2D0, 5, orig_SB2, "E8 ?? ?? ?? ?? 4D 8B C7 49 8B D6 48 8B CE E8 ?? ?? ?? ?? 48 8B 07", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x1FD9A48 },
-    { "SB3", "TR", 0x1FDF62A, 5, orig_SB3, "E8 ?? ?? ?? ?? 48 8B 8C 24 50 04 00 00 48 33 CC E8 ?? ?? ?? ?? 48 8B 9C 24 98 04 00 00", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x1FD9A48 },
-    { "RP1", "RP", 0x311D17, 6, orig_RP1, "FF 15 ?? ?? ?? ?? 85 C0 0F 84 B3 00", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "RP2", "RP", 0x312DD2, 6, orig_RP2, "FF 15 ?? ?? ?? ?? 85 C0 74 16", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "RP3", "RP", 0x31305A, 6, orig_RP3, "FF 15 ?? ?? ?? ?? 85 C0 75 11 FF 15 2E F3", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "RP4", "RP", 0x3130D6, 6, orig_RP4, "FF 15 ?? ?? ?? ?? 85 C0 75 0D FF 15", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "RP5", "RP", 0x740392, 6, orig_RP5, "FF 15 ?? ?? ?? ?? 85 C0 75 11 FF 15 F6 1F", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "RP6", "RP", 0x1FD9CA3, 6, orig_RP6, "FF 15 ?? ?? ?? ?? 48 8B CE 8B D8 FF 15 DC", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "RP7", "RP", 0x32562BE, 6, orig_RP7, "FF 15 ?? ?? ?? ?? 85 C0 75 3C FF 15", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "RP8", "RP", 0xAF5656, 6, orig_RP8, "FF 15 ?? ?? ?? ?? 85 C0 75 4A", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "RP9", "RP", 0xBDCC46, 6, orig_RP9, "FF 15 ?? ?? ?? ?? 85 C0 74 74", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "RP10", "RP", 0xBF9485, 6, orig_RP10, "FF 15 ?? ?? ?? ?? 85 C0 74 75", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "RP11", "RP", 0xBF9647, 6, orig_RP11, "FF 15 ?? ?? ?? ?? 85 C0 0F 84 0A 01 00 00 83 BC", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "RP12", "RP", 0xBF98E5, 6, orig_RP12, "FF 15 ?? ?? ?? ?? 85 C0 0F 84 9F 00 00 00 83 BC", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "RP13", "RP", 0xBF9FC7, 6, orig_RP13, "FF 15 ?? ?? ?? ?? 85 C0 0F 84 ED 00", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "RP14", "RP", 0x631FD5, 6, orig_RP14, "FF 15 ?? ?? ?? ?? 85 C0 0F 84 5B 99", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "RP15", "RP", 0x311EE1, 6, orig_RP15, "FF 15 ?? ?? ?? ?? 49 89 07 48", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "RP16", "RP", 0x311F89, 6, orig_RP16, "FF 15 ?? ?? ?? ?? 48 8D 7F 08", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "RP17", "RP", 0x3127A1, 6, orig_RP17, "FF 15 ?? ?? ?? ?? 85 C0 40 0F B6 F6", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "RP18", "RP", 0x198357C, 5, orig_RP18, "48 8B 49 70 4C 8B 4F 58 89 44 24 20 E8 ?? ?? ?? ?? 85 C0 0F 8E", 12, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x2F77A6C },
-    { "RP19", "RP", 0x314199, 6, orig_RP19, "FF 15 ?? ?? ?? ?? 48 89 07 48 8B C8 48 83 F8 FF", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "RP20", "RP", 0x313AE6, 6, orig_RP20, "49 8B CC FF 15 ?? ?? ?? ?? 49 8B CF FF 15", 3, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "RP21", "RP", 0x314181, 5, orig_RP21, "25 00 02 00 00 45 33 C9 C1 E0 15", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "DQ", "DQ", 0x1A74C45, 5, orig_DQ, "F3 0F 5E C1 0F 2F F0 77 86 E9 A2 F8 FF FF", 4, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "P1E7", "P1E7", 0x1E72C6, 11, orig_P1E7, "44 3B 7A 18 7D 59 4D 8B 34 24 4D 8B 83 C8 01 00 00 4D 85 F6", 6, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "FP1", "FP", 0x4F9750, 5, orig_FP1, "48 89 5C 24 18 55 56 57 41 54 41 55 41 56 41 57 B8 C0 3D 00", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "FP2", "FP", 0x556118, 5, orig_FP2, "48 89 5C 24 20 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 30 FF FF FF", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "FP3", "FP", 0x59F498, 7, orig_FP3, "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 56 48 83 EC 60 33 DB 0F", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "FP4", "FP", 0x383800, 5, orig_FP4, "48 89 5C 24 10 55 56 57 41 54 41 55 41 56 41 57 48 8B EC 48 83 EC 40 4D 8B F8 48 8B D9 E8 6E 6B", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "FP5", "FP", 0x471E68, 5, orig_FP5, "40 55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 C8 C2 FF FF B8 38 3E 00 00 E8 89", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "FP6", "FP", 0x7D48D4, 6, orig_FP6, "40 53 48 83 EC 40 45 33 D2 0F 29 74", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "FP7", "FP", 0x167C50, 5, orig_FP7, "48 89 5C 24 08 57 48 83 EC 20 89 11 4C 8D 0D AD", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "FP8", "FP", 0x57DA04, 5, orig_FP8, "48 89 5C 24 18 55 56 57 41 54 41 55 41 56 41 57 48 81 EC 50 01 00 00 48 8B 05 0E A5", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "FP9", "FP", 0x398A54, 7, orig_FP9, "48 8B C4 48 89 58 18 4C 89 48 20 48 89 50 10 48 89 48 08 55 56 57 41 54 41 55 41 56 41 57 48 8D 68 C1 48 81 EC F0 00 00", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "FP10", "FP", 0x93AEC4, 7, orig_FP10, "48 8B C4 48 89 58 18 55 56 57 41 54 41 55 41 56 41 57 48 8D 68 88 48 81 EC 40 01 00 00 0F 29 70 B8 48 8B 05 44 D0 B7 03", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "FP11", "FP", 0x23BF1C, 5, orig_FP11, "40 55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 68 FF FF FF 48 81 EC 98 01 00 00 48 8B 05 F1", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "FP12", "FP", 0x2002D4, 5, orig_FP12, "48 89 5C 24 20 48 89 54 24 10 55 56 57 41 54 41 55 41 56 41 57 48 8B EC 48 83 EC 40", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "FP13", "FP", 0xF68D8, 5, orig_FP13, "48 8B C4 55 53 56 57 41 54 41 55 41 56 41 57 48 8D A8 B8 F5", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "FP14", "FP", 0x2C5AA6C, 7, orig_FP14, "48 8B C4 48 89 58 20 55 56 57 41 54 41 55 41 56 41 57 48 8D A8 08 F3 FF FF 48 81 EC C0 0D 00 00 0F 29 70 B8 0F 29 78 A8 44 0F 29 40 98 44 0F 29 48 88 44 0F 29 90 78 FF FF FF 44 0F 29 98 68 FF FF FF 44 0F 29 A0 58 FF FF FF 44 0F 29 A8 48 FF FF FF 44 0F 29 B0 38 FF FF FF 44 0F 29 B8 28 FF FF FF 48 8B 05 5B D4 85", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "BPOQA", "BPO", 0x71EFE, 6, orig_BPOQA, "89 45 E0 0F B7 43 06 8B C8 8B D0 C1 E1 10 81 E1 00 00 00 80 81 E2 00 7C 00 00 0F 84", 3, Kind::Jmp, nullptr, Target::caveBpoQA, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "BPOQB", "BPO", 0x72053, 7, orig_BPOQB, "F3 44 0F 11 5C 24 40 F3 44 0F 11 64 24 44 F3 44 0F 11 4C 24 4C", 0, Kind::Jmp, nullptr, Target::caveBpoQB, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "BPOL1", "BPO", 0x71DB2, 5, orig_BPOL1, "33 C0 F0 44 0F B1 11 A8 02 0F 84", 2, Kind::Jmp, nullptr, Target::caveBpoL1, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "BPOL2", "BPO", 0x1A7AE0, 6, orig_BPOL2, "33 C0 F0 0F B1 1A 8D 7B 01 40 84 C7", 0, Kind::Jmp, nullptr, Target::caveBpoL2, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "BPOV1", "BPO", 0x72310, 5, orig_BPOV1, "0F 11 55 3C E8 ?? ?? ?? ?? 48 8D 55 C0", 4, Kind::Call, nullptr, Target::caveBpoV, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x174610 },
-    { "BPOV2", "BPO", 0x7231C, 5, orig_BPOV2, "C0 49 8B C8 E8 ?? ?? ?? ?? 48 8D 54 24", 4, Kind::Call, nullptr, Target::caveBpoV, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x174610 },
-    { "BPOV3", "BPO", 0x72346, 5, orig_BPOV3, "10 48 03 CE E8 ?? ?? ?? ?? 48 83 C2 10", 4, Kind::Call, nullptr, Target::caveBpoV, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x174610 },
-    { "BPOV4", "BPO", 0x7250B, 5, orig_BPOV4, "00 49 8B CD E8 ?? ?? ?? ?? 49 8D 4D 40", 4, Kind::Call, nullptr, Target::caveBpoV, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x174610 },
-    { "BPOV5", "BPO", 0x72519, 5, orig_BPOV5, "8D 54 24 70 E8 ?? ?? ?? ?? 48 8D 55 40", 4, Kind::Call, nullptr, Target::caveBpoV, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x174610 },
-    { "BPOV6", "BPO", 0x72546, 5, orig_BPOV6, "00 49 8D 4D 10 48 03 CA E8 ?? ?? ?? ?? 48 83 C2 10 48 83 EB 01", 8, Kind::Call, nullptr, Target::caveBpoV, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x174610 },
-    { "JTc", "JT", 0x40E4E, 5, orig_JTc, "48 8B CB FF D2 48 8B F0 33 C9 48 89 4B 08", 0, Kind::Call, nullptr, Target::caveJtJob, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "JTw", "JT", 0xB616B7, 6, orig_JTw, "48 83 C2 08 48 83 C1 08 45 33 C9 41 83 C8 FF FF 15 ?? ?? ?? ?? 85 C0 74 05", 15, Kind::Call, nullptr, Target::caveJtWait, 1, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "JTx", "JT", 0xB616F7, 6, orig_JTx, "48 83 C2 08 48 83 C1 08 45 33 C9 FF 15 ?? ?? ?? ?? 85 C0 0F 95 C0", 11, Kind::Call, nullptr, Target::caveJtWait, 1, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "JTn1", "JT", 0xB61674, 7, orig_JTn1, "CC 48 83 C1 08 48 FF 25 ?? ?? ?? ?? CC 48 83 EC 28 48 83 C2 08 48 83 C1 08 41 83 C8 FF FF 15", 5, Kind::Jmp, nullptr, Target::caveJtWake1, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "JTn2", "JT", 0xB6165C, 7, orig_JTn2, "CC 48 83 C1 08 48 FF 25 ?? ?? ?? ?? CC 48 83 C1 08 48 FF 25 ?? ?? ?? ?? CC 48 83 C1 08 48 FF 25 ?? ?? ?? ?? CC 48 83 EC 28", 5, Kind::Jmp, nullptr, Target::caveJtWakeAll, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "W1B", "W1B", 0x61BAC, 22, orig_W1B, "33 C9 41 0F B6 06 41 03 C7 03 C1 FF C1 83 24 83 00 41 3B CF 72 EC", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "RPA", "RPA", 0x247950, 5, orig_RPA, "48 89 5C 24 08 57 48 83 EC 20 48 8B FA 48 8B D9 E8 6F FE FF FF 8B 87 70 01 00 00", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "PMw", "PM", 0x13503A3, 6, orig_PMw, "39 99 44 25 00 00 7D 0B 85 C0 0F 48 C3 89 81 4C 42 00 00 44 8B 35", 13, Kind::Call, nullptr, Target::caveSiW, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "PMs", "PM", 0x2EEBB68, 6, orig_PMs, "85 D2 B0 01 41 0F 48 D0 89 91 4C 42 00 00 EB 02 32 C0", 8, Kind::Call, nullptr, Target::caveSiS, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "RS1", "RS", 0x1350CA4, 5, orig_RS1, "88 44 24 39 C6 87 39 01 00 00 00 E8 ?? ?? ?? ?? 48 8B 15 ?? ?? ?? ?? C6 87 38 01 00 00 00", 11, Kind::Call, nullptr, Target::caveRs, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x226D140 },
-    { "ASp0", "AS", 0x3D0C67, 5, orig_ASp0, "8E 30 11 00 00 89 45 7F E8 B0 B1 15 00 4C 8B E0 48 85 C0", 8, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x52BE1C },
-    { "ASp3", "AS", 0x5F328D, 5, orig_ASp3, "00 48 8B C8 48 89 45 48 E8 8A 8B F3 FF 48 8B C8 48 89 45", 8, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x52BE1C },
-    { "ASp4", "AS", 0x14906E, 5, orig_ASp4, "BA 04 00 00 00 48 8B CB E8 A9 2D 3E 00 4C 8B E8 48 85 C0", 8, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x52BE1C },
-    { "ASp6", "AS", 0x1A25524, 5, orig_ASp6, "C8 48 89 85 90 01 00 00 E8 F3 68 B0 FE 48 89 45 B8 48 8B", 8, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x52BE1C },
-    { "ASp11", "AS", 0x52B142, 5, orig_ASp11, "BA 0B 00 00 00 49 8B CF E8 D5 0C 00 00 45 33 E4 48 8B F0", 8, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x52BE1C },
-    { "ASp12", "AS", 0x418643, 5, orig_ASp12, "50 44 89 BD 88 00 00 00 E8 D4 37 11 00 48 8B D8 48 85 C0", 8, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x52BE1C },
-    { "MPCSa", "MPCS", 0x530FD3, 10, orig_MPCSa, "48 83 87 40 3C 00 00 08 EB 07 8B 9C 24 A8 00 00 00 48 8B 06 BA 0E 00 00 00", 0, Kind::Jmp, nullptr, Target::caveMpcsA, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "MPCSb", "MPCS", 0x530FE4, 8, orig_MPCSb, "8B 9C 24 A8 00 00 00 48 8B 06 BA 0E 00 00 00 48 8B CE FF 90 A8 00 00 00 84 C0 0F 84 E4 00 00 00 45", 7, Kind::Jmp, nullptr, Target::caveMpcsB, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "MPCSc", "MPCS", 0x531520, 8, orig_MPCSc, "45 84 E4 0F 84 BA 02 00 00 48 8B 06 BA 0B 00 00 00 48 8B CE FF 90 A8 00 00 00 84 C0 0F 84 8C 00 00 00", 9, Kind::Jmp, nullptr, Target::caveMpcsC, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "MLP1", "MLP", 0x531948, 5, orig_MLP1, "48 89 5C 24 10 4C 89 4C 24 20 55 56 57 41 54 41 55 41 56 41 57 48 83 EC 50 8B", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "MLP2", "MLP", 0x5301FC, 5, orig_MLP2, "48 89 5C 24 10 55 56 57 41 54 41 55 41 56 41 57 48 83 EC 30 4C 8B BC", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "MLP3", "MLP", 0x53FD3C, 5, orig_MLP3, "48 89 5C 24 10 44 88 4C 24 20 55 56 57 41 54", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "DSC1", "DSC", 0x1EAA5C, 5, orig_DSC1, "0F B6 85 C8 03 00 00 88 44 24 20 E8 ?? ?? ?? ?? 48 8B 75", 11, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x1D2F60 },
-    { "SBM1", "SBM", 0x5D417, 5, orig_SBM1, "44 88 44 24 20 45 8B C6 E8 ?? ?? ?? ?? 48 8B 06 48 8B CE 4C 8B B3 C0 01 00 00", 8, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x4BBEC },
-    { "PCM1", "PCM", 0x1196BD, 5, orig_PCM1, "48 8D AB 08 07 00 00 48 8B D6 48 8B CD E8 ?? ?? ?? ?? 33 FF 84 C0", 13, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x11976C },
-    { "CBU1", "CBU", 0x118E19, 5, orig_CBU1, "48 8B CF 48 89 6C 24 20 E8 ?? ?? ?? ?? 83 A4 9F 70 0B 00 00 00", 8, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x118E28 },
-    { "CBU2", "CBU", 0x118F4D, 5, orig_CBU2, "46 8B 04 3E 48 8B 94 DF B0 0B 00 00 E8 ?? ?? ?? ?? 44 8B 45 9F", 12, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0xB94250 },
-    { "CBU3", "CBU", 0x495AF2, 5, orig_CBU3, "46 8B 04 2E 48 8B 94 DF C0 0E 00 00 E8 ?? ?? ?? ?? 44 8B 45 BF", 12, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0xB94250 },
-    { "VSMA1", "VSMA", 0x538F62, 5, orig_VSMA1, "48 8D 95 80 50 00 00 E8 ?? ?? ?? ?? 8B 83 40 00 04 00", 7, Kind::Call, nullptr, Target::caveVsmaEntry, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x1F8340 },
-    { "VSMA2", "VSMA", 0x1F8AB2, 5, orig_VSMA2, "49 8B 8A 30 3D 00 00 E8 ?? ?? ?? ?? 4C 8B C3 49 8B D5 49 8B CE 8B F8", 7, Kind::Call, nullptr, Target::caveVsmaBudget, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x1F7960 },
-    { "VSMA3", "VSMA", 0x1F8AF2, 5, orig_VSMA3, "85 FF 0F 84 ?? ?? ?? ?? 49 8B D7 48 8B CE E8 ?? ?? ?? ?? 45 33 DB 84 C0 74 5F", 14, Kind::Call, nullptr, Target::caveVsmaBind, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x1F96E0 },
-    { "RCO1", "RCO", 0x39B7CA, 6, orig_RCO1, "48 8B 06 48 8B CE 49 8B 17 FF 90 B8 04 00 00 48 8B 06 0F 28 D6", 9, Kind::Call, nullptr, Target::caveRco, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "GIS1", "GIS", 0x18745A, 5, orig_GIS1, "33 C9 E8 ?? ?? ?? ?? 8B CB 0F 28 F0 E8", 2, Kind::Call, nullptr, Target::caveGiScale, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x187A50 },
-    { "GIS2", "GIS", 0x187464, 5, orig_GIS2, "8B CB 0F 28 F0 E8 ?? ?? ?? ?? B9 02 00 00 00 0F 28 F8", 5, Kind::Call, nullptr, Target::caveGiScale, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x187A50 },
-    { "GIS3", "GIS", 0x187471, 5, orig_GIS3, "B9 02 00 00 00 0F 28 F8 E8 ?? ?? ?? ?? B9 03 00 00 00", 8, Kind::Call, nullptr, Target::caveGiScale, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x187A50 },
-    { "GIS4", "GIS", 0x18747F, 5, orig_GIS4, "B9 03 00 00 00 44 0F 28 C0 E8 ?? ?? ?? ?? 48 8B CE 8B D7 44 0F 28 D0", 9, Kind::Call, nullptr, Target::caveGiScale, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x187A50 },
-    { "XRS1", "XRS", 0x5ABA0A, 5, orig_XRS1, "0F 28 F7 49 8B F1 49 8B D8 48 8B EA E8 ?? ?? ?? ?? 48 8B 05", 12, Kind::Call, nullptr, Target::caveRenderDims, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x5AC428 },
-    { "XRS2", "XRS", 0x2998D48, 5, orig_XRS2, "41 C6 82 D8 20 00 00 01 E8 ?? ?? ?? ?? 0F 57 C9 0F 57 C0 8B 08", 8, Kind::Call, nullptr, Target::caveRenderDims, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x5AC428 },
-    { "XRS3", "XRS", 0x39B26B, 5, orig_XRS3, "41 C7 82 D8 12 00 00 00 00 E0 3F E8 ?? ?? ?? ?? 81 7C 24 44 D0 02 00 00", 11, Kind::Call, nullptr, Target::caveRenderDims, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x5AC428 },
-    { "XRS4", "XRS", 0x28A7B66, 5, orig_XRS4, "75 04 32 C0 EB 49 48 8D 4C 24 30 E8 ?? ?? ?? ?? 4C 8B 15", 11, Kind::Call, nullptr, Target::caveRenderDims, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x5AC428 },
-    { "EPL1", "EPL", 0x233A49, 5, orig_EPL1, "48 8B 4F 18 48 8B D6 E8 ?? ?? ?? ?? 48 8B D6 48 8B CF E8", 7, Kind::Call, nullptr, Target::caveMeshLod, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x2353C0 },
-    { "EPF1", "EPF", 0x4A5B76, 8, orig_EPF1, "F3 0F 11 05 ?? ?? ?? ?? F3 0F 11 0D ?? ?? ?? ?? F3 0F 11 15 ?? ?? ?? ?? 44 89 1D", 8, Kind::Call, nullptr, Target::caveFxSim, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "EPF2", "EPF", 0x4A5B7E, 8, orig_EPF2, "F3 0F 11 0D ?? ?? ?? ?? F3 0F 11 15 ?? ?? ?? ?? 44 89 1D ?? ?? ?? ?? 44 89 1D", 8, Kind::Call, nullptr, Target::caveFxDraw, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "PAM1", "PAM", 0xC7023, 8, orig_PAM1, "0F 28 F7 F3 0F 58 77 74 F3 44 0F 2C F6 66 41 0F 6E C6", 0, Kind::Call, nullptr, Target::caveParticleSpawn, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "RDR", "RD", 0x418f63, 5, orig_RDR, "48 8B CB E8 28 00 00 00 88 05 32", 3, Kind::Call, nullptr, Target::caveRDWait, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "RDW", "RD", 0x1a7c4af, 9, orig_RDW, "6C A1 FE F0 FF 4B 30 E9 3D FF FF FF 48 8B 5C", 3, Kind::Jmp, nullptr, Target::caveRDWake, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "M2S0", "M2S", 0x49412, 5, orig_M2S0, "45 33 ED 44 89 28 33 C0 F0 45 0F B1 29 66 0F 1F 84 00 00 00 00 00", 8, Kind::Bytes, repl_M2S0, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "RDD1", "RDD", 0xDE4B6, 5, orig_RDD1, "10 B5 C0 00 00 00 E8 ?? ?? ?? ?? 0F 2F F0 48", 6, Kind::Call, nullptr, Target::caveDrawLimit, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x177274 },
-    { "RDD2", "RDD", 0x17702F, 5, orig_RDD2, "87 D8 00 00 00 00 E8 ?? ?? ?? ?? 0F 2F F0 76", 6, Kind::Call, nullptr, Target::caveDrawLimit, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x177274 },
-    { "RDD3", "RDD", 0x17744F, 5, orig_RDD3, "88 A7 D8 00 00 00 E8 ?? ?? ?? ?? 0F 2F F0 76", 6, Kind::Call, nullptr, Target::caveDrawLimit, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x177274 },
-    { "RDD4", "RDD", 0x1817BC, 5, orig_RDD4, "D3 48 8B CF 76 15 E8 ?? ?? ?? ?? 0F 2F F0 72", 6, Kind::Call, nullptr, Target::caveDrawLimit, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x177274 },
-    { "RDD5", "RDD", 0x1817D1, 5, orig_RDD5, "00 01 32 C0 EB 0C E8 ?? ?? ?? ?? 0F 2F F0 77", 6, Kind::Call, nullptr, Target::caveDrawLimit, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x177274 },
-    { "RDP1", "RDP", 0x208C0C, 5, orig_RDP1, "88 87 B1 02 00 00 E8 ?? ?? ?? ?? 41 0F 2F C5", 6, Kind::Call, nullptr, Target::cavePlaceDist, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x209EB0 },
-    { "RDP2", "RDP", 0x208C38, 5, orig_RDP2, "FF 02 00 00 48 8B CF E8 ?? ?? ?? ?? F3 0F 10 1D", 7, Kind::Call, nullptr, Target::cavePlaceDist, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x209EB0 },
-    { "RDP3", "RDP", 0x209F67, 5, orig_RDP3, "01 00 00 49 8B C8 E8 ?? ?? ?? ?? F3 44 0F 10", 6, Kind::Call, nullptr, Target::cavePlaceDist, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x209EB0 },
-    { "RDP4", "RDP", 0x210DBA, 5, orig_RDP4, "88 A8 38 09 00 00 E8 ?? ?? ?? ?? 0F 28 D0 E8", 6, Kind::Call, nullptr, Target::cavePlaceDist, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x209EB0 },
-    { "RDP5", "RDP", 0x211ABD, 5, orig_RDP5, "8B 99 C4 02 00 00 E8 ?? ?? ?? ?? 48 8D 8E 20", 6, Kind::Call, nullptr, Target::cavePlaceDist, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x209EB0 },
-    { "RDP6", "RDP", 0x2128A2, 5, orig_RDP6, "65 80 44 88 60 7E E8 ?? ?? ?? ?? 41 0F 2F C4", 6, Kind::Call, nullptr, Target::cavePlaceDist, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x209EB0 },
-    { "RDP7", "RDP", 0x363652, 5, orig_RDP7, "C0 75 38 49 8B CF E8 ?? ?? ?? ?? 44 0F 2F E8", 6, Kind::Call, nullptr, Target::cavePlaceDist, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x209EB0 },
-    { "RDP8", "RDP", 0x6692A1, 5, orig_RDP8, "D4 00 00 00 48 8B CD E8 ?? ?? ?? ?? 8A 87 BD AD", 7, Kind::Call, nullptr, Target::cavePlaceDist, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x209EB0 },
-    { "RDP9", "RDP", 0x1FCE974, 5, orig_RDP9, "5C 63 34 F3 0F 5C 53 38 E8 ?? ?? ?? ?? F3 0F 59 E4 0F 28 F0 F3 0F 59 DB F3 0F 59 D2 F3 0F 58 E3 F3 0F 58 E2 0F 28 C4 E8 E0", 8, Kind::Call, nullptr, Target::cavePlaceDist, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x209EB0 },
-    { "RDP10", "RDP", 0x1FCEA16, 5, orig_RDP10, "5C 63 34 F3 0F 5C 53 38 E8 ?? ?? ?? ?? F3 0F 59 E4 0F 28 F0 F3 0F 59 DB F3 0F 59 D2 F3 0F 58 E3 F3 0F 58 E2 0F 28 C4 E8 3E", 8, Kind::Call, nullptr, Target::cavePlaceDist, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x209EB0 },
-    { "RDC1", "RDC", 0x133FAF, 6, orig_RDC1, "0F 85 0E 01 00 00 41 0F 2F F0 77 ?? F3 0F 10 8B", 6, Kind::Jmp, nullptr, Target::caveCharLod, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "RDF1", "RDF", 0x2F3E47, 5, orig_RDF1, "8B 42 04 39 06 75 EF 48 85 D2 74 11 48 8B 52 18 4D 8B C1 49 8B CA E8 ?? ?? ?? ?? FF C3 41 FF C6 48", 22, Kind::Call, nullptr, Target::cavePropDist, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0xB94250 },
-    { "FWP", "FWP", 0x19B2726, 7, orig_FWP, "48 8B 8F C8 01 00 00 E8 ?? ?? ?? ?? FF C3 84 DB 0F 85 ?? ?? ?? ?? 33 C9 FF 15", 0, Kind::Jmp, nullptr, Target::caveFwp, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "WF1a", "WF", 0x48BFF, 7, orig_WF1a, "48 69 F5 58 04 00 00 BF 01 00 00 00 48 03 71 10 48 8B 0E", 0, Kind::Bytes, repl_WF1a, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "WF1b", "WF", 0x48C2C, 7, orig_WF1b, "48 81 EE 58 04 00 00 48 2B EF 79 D7 40 8A FB 48 8B", 0, Kind::Bytes, repl_WF1b, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "WF2a", "WF", 0x48CA4, 7, orig_WF2a, "48 69 DF 58 04 00 00 48 03 59 10 48 8B 0B 48 85 C9", 0, Kind::Bytes, repl_WF2a, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "WF2b", "WF", 0x48CCC, 7, orig_WF2b, "48 81 EB 58 04 00 00 48 83 EF 01 79 D6 32 C0 48 8B", 0, Kind::Bytes, repl_WF2b, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "J2p1", "J2", 0x40E5C, 8, orig_J2p1, "BA EF FF FF FF 49 8B 3F 87 57 1C 83 FA EF 74 17 83 FA F0 74 0A 48", 0, Kind::Jmp, nullptr, Target::caveJ2Prio1, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "J2p2", "J2", 0x3FFF6, 8, orig_J2p2, "49 8B 1E BA EF FF FF FF 87 53 1C 83 FA F0 0F 85 ?? ?? ?? ??", 0, Kind::Jmp, nullptr, Target::caveJ2Prio2, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "J2p3", "J2", 0x3F06D, 8, orig_J2p3, "48 85 C0 74 39 48 8B 18 BA EF FF FF FF 87 53 1C 83 FA EF 74 0C BF F0 FF", 5, Kind::Jmp, nullptr, Target::caveJ2Prio3, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "J2p4", "J2", 0x41654, 5, orig_J2p4, "48 89 5C 24 08 57 48 83 EC 20 48 8B 19 BA EF FF FF FF 87 53 1C 83 FA", 0, Kind::Jmp, nullptr, Target::caveJ2Prio4, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "J2p5", "J2", 0x41694, 5, orig_J2p5, "48 89 5C 24 08 57 48 83 EC 20 BA EF FF FF FF 48 8B D9 87 51 1C 83 FA", 0, Kind::Jmp, nullptr, Target::caveJ2Prio5, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "J2l1", "J2", 0x40A55, 5, orig_J2l1, "33 C0 F0 0F B1 71 2C 4C 8B 59 10 49 8B CF 4C 63 C0 49 2B", 2, Kind::Bytes, repl_J2l1, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "J2l2", "J2", 0x40AC2, 5, orig_J2l2, "33 C0 F0 0F B1 72 10 66 0F 1F 84 00 00 00 00 00 8B C8 44 8B C0", 2, Kind::Bytes, repl_J2l2, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "J2l3", "J2", 0x48BF2, 5, orig_J2l3, "33 C0 F0 0F B1 59 2C 83 E8 01 48 63 E8 78 39", 2, Kind::Bytes, repl_J2l3, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "J2l4", "J2", 0x48C19, 5, orig_J2l4, "33 C0 F0 0F B1 59 10 44 8B C0 40 84 C7 75 2D 8A C3", 2, Kind::Bytes, repl_J2l4, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "J2l5", "J2", 0x48C97, 5, orig_J2l5, "33 F6 33 C0 F0 0F B1 71 2C 83 E8 01 48 63 F8 78 35", 4, Kind::Bytes, repl_J2l5, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "J2l6", "J2", 0x48CB9, 5, orig_J2l6, "33 C0 F0 0F B1 71 10 44 8B C0 A8 01 75 2A 40 8A C6", 2, Kind::Bytes, repl_J2l6, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "J2l7", "J2", 0x48D2D, 6, orig_J2l7, "45 33 FF 33 C0 F0 44 0F B1 79 2C 48 8B 69 10 4C 63 C0 48 2B D5", 5, Kind::Bytes, repl_J2l7, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "J2l8", "J2", 0x48D8C, 6, orig_J2l8, "33 C0 F0 44 0F B1 79 10 44 8B C0 A8 01 75 3C 41 8A C7", 2, Kind::Bytes, repl_J2l8, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "J2l9", "J2", 0x48E0B, 6, orig_J2l9, "C9 74 3B 33 C0 F0 44 0F B1 49 10 B3 01 44 8B C0 84 C3 75 0B 41", 5, Kind::Bytes, repl_J2l9, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "J2l10", "J2", 0x2072D4, 9, orig_J2l10, "33 C0 F0 44 0F B1 AE 54 04 00 00 A8 01 74 18 48 8B 9C 24", 2, Kind::Bytes, repl_J2l10, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "NSa", "NS", 0x4048C, 2, orig_NSa, "A8 01 74 29 4C 8B 74 24 30 48 8B 7C 24 68 48 8B 6C 24", 2, Kind::Bytes, repl_NSa, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "NSb", "NS", 0x404B7, 8, orig_NSb, "33 C9 FF 15 ?? ?? ?? ?? EB CD 48 8B 4C 83 28 4C 8D 04 83 48", 0, Kind::Call, nullptr, Target::caveNoSleepPause, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "PFG", "PFG", 0x18296B, 5, orig_PFG, "44 8B 4D 00 B8 01 00 00 00 48 8B 55 48 88 44 24 50 89 44 24 48 8B 45", 4, Kind::Bytes, repl_PFG, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "MLM1", "MLM", 0x1FFD0D, 6, orig_MLM1, "41 80 BE 4C 02 00 00 00 0F 85 ?? ?? ?? ?? 48 8B 74 24 48 48 8B 7C 24 40 48 85 FF", 8, Kind::Jmp, nullptr, Target::caveMlm, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "TSQr", "TSQ", 0x1343CDD, 6, orig_TSQr, "48 8B 4B 38 48 8B 53 48 48 8B 01 FF 50 08 8B 43 24 24 0F 3C 01 74 0C B8 01 00 00 00 87 43 34 83 4B 24 01", 8, Kind::Jmp, nullptr, Target::caveTsqReq, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "TSQt", "TSQ", 0x1343D1E, 6, orig_TSQt, "48 8B 4B 38 48 8B 53 48 48 8B 01 FF 50 10 8B 43 24 24 0F 3C 01 74 48 B8 01 00 00 00 87 43 34", 8, Kind::Jmp, nullptr, Target::caveTsqSync, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "TSMa", "TSM", 0x1FF0D2, 6, orig_TSMa, "48 8B 0B 48 8D 55 C7 48 8B 01 FF 50 10 48 8B 03 40 0F B6 F6 44 88 6D 67 80 78 57 00 41 0F 45 F5", 7, Kind::Jmp, nullptr, Target::caveTsmStep, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "TSMb", "TSM", 0x1FF12E, 5, orig_TSMb, "48 8B CF E8 ?? ?? ?? ?? 40 84 F6 75 5F 49 8B 4C 24 08 49 39 0C 24 74 62", 8, Kind::Jmp, nullptr, Target::caveTsmCheck, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "UTM1", "UTM", 0x126689, 5, orig_UTM1, "48 8D 97 08 06 00 00 48 8D 8F A8 06 00 00 E8 ?? ?? ?? ?? 0F B6 87 C8 0C 00 00 48 8D 8F C0 0C 00 00", 14, Kind::Jmp, nullptr, Target::caveUtm, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x290900 },
-    { "SFA1", "SFA", 0x428E0, 8, orig_SFA1, "41 8B 51 08 48 8B 4F 10 44 8B 04 91 41 81 E0 FF", 0, Kind::Jmp, nullptr, Target::caveSfa, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "SFB1", "SFB", 0xCE29E, 5, orig_SFB1, "0F 28 44 01 10 0F 28 4C 01 20 0F 28 54 01 30 0F 28 5C 01 40 E8 ?? ?? ?? ?? F3 45 0F 10 68 04", 0, Kind::Jmp, nullptr, Target::caveSfbFull, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "LRL2", "LRL", 0x1A1928, 8, orig_LRL2, "8E 68 02 00 00 8D 14 85 02 00 00 00 33 C0 F0 0F B1 5C 91 04", 12, Kind::Bytes, repl_LRL2, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "LRL3", "LRL", 0x1A83D1, 7, orig_LRL3, "33 C0 F0 44 0F B1 39 A8 04 74 05 41 B4 01 EB 03", 0, Kind::Bytes, repl_LRL3, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "OPF1", "OPF", 0x2046BF, 9, orig_OPF1, "49 8B 4F 28 40 88 7C 24 40 40 88 7C 24 41 48 85", 0, Kind::Jmp, nullptr, Target::caveOpf1, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "OPF2a", "OPF", 0x2040FB, 7, orig_OPF2a, "48 8B 83 40 02 00 00 48 8B 0C F8 48 85 C9 74 10", 0, Kind::Jmp, nullptr, Target::caveOpf2a, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "OPF2b", "OPF", 0x1A7B96, 6, orig_OPF2b, "48 8B 0B 48 85 C9 74 14 48 8B 49 28 48 85 C9 74", 0, Kind::Jmp, nullptr, Target::caveOpf2b, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "OPF3", "OPF", 0x1ABBA0, 7, orig_OPF3, "55 05 EB 7B 0F B6 45 45 4C 8D 8D 90 2D 00 00 48", 8, Kind::Jmp, nullptr, Target::caveOpf3, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "OPF4a", "OPF", 0x13233DD, 9, orig_OPF4a, "48 8B 41 40 48 8B F1 48 8B 78 08 48 8B 18 48 C1 E7 04 48 03 FB 48 3B DF 0F 84 96 00 00 00 4C 8B 43 08 4C 89 44 24 38", 30, Kind::Jmp, nullptr, Target::caveOpf4a, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
-    { "OPF4b", "OPF", 0x1A75CE, 6, orig_OPF4b, "4C 8B 03 4D 85 C0 74 46 4D 8B 50 28 4D 85 D2 74", 0, Kind::Jmp, nullptr, Target::caveOpf4b, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "W1", "W1", 0x35E114, 22, orig_W1, "33 C9 41 0F B6 06 41 03 C7 03 C1 FF C1 83 24 83 00 41 3B CF 72 EC", 0, Kind::Bytes, repl_W1, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "W2a", "W2", 0x46F15B, 14, orig_W2a, "0F 85 ?? ?? ?? ?? F3 0F 10 06 F3 0F 5C 45 00 F3 0F 11 03 F3 0F 10 46 04 F3 0F 58 45 04 83 63 08 00 80 7C 24 58 00 F3 0F 11 43 04 48 8B 07 48 89 43 0C 48 8B 47 20 48 89 43 14 48 8B 47 40 48 89 43 1C", 29, Kind::Bytes, repl_W2a, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "W2b", "W2", 0x46F1A5, 14, orig_W2b, "83 63 34 00 80 7C 24 58 00 F3 0F 11 4B 30", 0, Kind::Bytes, repl_W2b, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "W2c", "W2", 0x46F1F0, 14, orig_W2c, "83 63 60 00 80 7C 24 58 00 F3 0F 11 4B 5C", 0, Kind::Bytes, repl_W2c, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "W2d", "W2", 0x46F23A, 25, orig_W2d, "83 A3 8C 00 00 00 00 48 8B 6C 24 38 48 8B 74 24 40 F3 0F 11 8B 88 00 00 00", 0, Kind::Bytes, repl_W2d, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "P3a", "VRR", 0x31EE3A, 6, orig_P3a, "44 8B C0 8D 42 78 41 F7 F0 41 03 C2 41 89 81 FC 03 00 00", 3, Kind::RipLoad, nullptr, Target::none, 0, { 0x8B, 0x05 }, Data::ticks120, Reads::None, 0x0 },
+    { "P3b", "VRR", 0x1E893D, 6, orig_P3b, "8D 42 78 41 F7 F0 01 83 00 98 06 00", 0, Kind::RipLoad, nullptr, Target::none, 0, { 0x8B, 0x05 }, Data::ticks120, Reads::None, 0x0 },
+    { "P3c", "VRR", 0x6F900B, 6, orig_P3c, "8D 42 78 41 F7 F0 29 07", 0, Kind::RipLoad, nullptr, Target::none, 0, { 0x8B, 0x05 }, Data::ticks120, Reads::None, 0x0 },
+    { "P3d", "VRR", 0x1E7F8A, 6, orig_P3d, "44 8B C0 8D 42 78 41 F7 F0 41 03 C2 41 89 81 F8 03 00 00", 3, Kind::RipLoad, nullptr, Target::none, 0, { 0x8B, 0x05 }, Data::ticks120, Reads::None, 0x0 },
+    { "P3e", "VRR", 0x63BB61, 6, orig_P3e, "44 8B C0 8D 42 78 41 F7 F0 44 2B C8", 3, Kind::RipLoad, nullptr, Target::none, 0, { 0x8B, 0x05 }, Data::ticks120, Reads::None, 0x0 },
+    { "P3f", "VRR", 0x2B992EE, 6, orig_P3f, "44 8B C0 8D 42 78 41 F7 F0 29 43 F4", 3, Kind::RipLoad, nullptr, Target::none, 0, { 0x8B, 0x05 }, Data::ticks120, Reads::None, 0x0 },
+    { "P3g", "VRR", 0x6F9210, 6, orig_P3g, "33 D2 8D 42 78 41 F7 F0 01 43 20 41 8B 42 04", 2, Kind::RipLoad, nullptr, Target::none, 0, { 0x8B, 0x05 }, Data::ticks120, Reads::None, 0x0 },
+    { "P6", "VRR", 0x3263C8, 6, orig_P6, "0F 57 C0 8D 42 3C 41 F7 F0 8B C8 F3 48 0F 2A C1", 3, Kind::RipLoad, nullptr, Target::none, 0, { 0x8B, 0x05 }, Data::ticks60, Reads::None, 0x0 },
+    { "P8a", "VRR", 0x1679AB, 5, orig_P8a, "40 84 ED 75 37 E8 ?? ?? ?? ?? 44 8B C0 F3 41 0F 59 C9", 5, Kind::Call, nullptr, Target::caveTier, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "P8b", "VRR", 0x63BA3A, 5, orig_P8b, "0F 85 ?? ?? ?? ?? E8 ?? ?? ?? ?? 69 C8 E8 03 00 00 B8 89 88 88 88", 6, Kind::Call, nullptr, Target::caveTier, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "P8c", "VRR", 0x63BB1A, 5, orig_P8c, "0F 29 74 24 30 48 8B D9 E8 ?? ?? ?? ?? 0F 57 F6 44 8B C0", 8, Kind::Call, nullptr, Target::caveTier, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "P8d", "VRR", 0x63BB37, 5, orig_P8d, "F3 0F 5E 35 ?? ?? ?? ?? E8 ?? ?? ?? ?? 44 8B 4B 64 69 D0 E8 03 00 00", 8, Kind::Call, nullptr, Target::caveGov, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "P9", "VRR", 0x63C07B, 6, orig_P9, "8B 87 1C 06 00 00 33 D2", 0, Kind::Call, nullptr, Target::caveTier, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "P2", "VRR", 0x63BE8A, 8, orig_P2, "F3 0F 11 97 2C 06 00 00", 0, Kind::Call, nullptr, Target::caveScale, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "P4", "VRR", 0x63C040, 6, orig_P4, "8B 87 1C 06 00 00 89 44 24 20", 0, Kind::Call, nullptr, Target::caveLim, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "P1", "VRR", 0x63BE57, 7, orig_P1, "44 89 87 1C 06 00 00", 0, Kind::Call, nullptr, Target::caveFps, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "P7", "VRRMENU", 0x217897, 5, orig_P7, "0F 29 74 24 20 48 8B F9 E8 ?? ?? ?? ?? 48 8B 71 50 0F 28 F0", 8, Kind::Call, nullptr, Target::caveMenu, 0, { 0x00, 0x00 }, Data::none, Reads::CalleeRel32At1, 0x0 },
+    { "P10", "VRRHOLD", 0x1BA5FB1, 5, orig_P10, "8B 4B 20 FF C1 89 4B 20 84 C0 75 09 83 F9 1E 0F 8E", 0, Kind::Call, nullptr, Target::caveHold, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "P11", "VRRHS", 0x81634C, 5, orig_P11, "41 0F 28 C8 48 8B CF E8 ?? ?? ?? ?? 45 84 ED 74 16", 7, Kind::Call, nullptr, Target::caveHitStop, 0, { 0x00, 0x00 }, Data::none, Reads::CalleeRel32At1, 0x0 },
+    { "HV", "HV", 0x2B97848, 8, orig_HV, "BE 01 00 00 00 BF 04 00 00 00 84 C0 0F 85 ?? ?? ?? ?? 41 8B DC", 10, Kind::Jmp, nullptr, Target::caveHapSleep, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "W3", "W3", 0x1C64741, 6, orig_W3, "48 8D 4C 24 48 33 D2 FF 15 ?? ?? ?? ?? 85 C0 74 1D", 7, Kind::Call, nullptr, Target::hookPeek, 1, { 0x00, 0x00 }, Data::none, Reads::IatDisp32At2, 0x0 },
+    { "R1", "R1", 0x385802, 6, orig_R1, "74 13 EB 02 F3 90 33 D2 48 8B CD FF 15 ?? ?? ?? ??", 2, Kind::RipLoad, nullptr, Target::none, 0, { 0x8B, 0x15 }, Data::r1Timeout, Reads::None, 0x0 },
+    { "R1j", "R1", 0x385813, 2, orig_R1j, "FF 15 ?? ?? ?? ?? 85 C0 75 EF 48 8D 54 24 40 E8 ?? ?? ?? ??", 8, Kind::Bytes, repl_R1j, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "L1", "L1", 0x1BBEF7E, 10, orig_L1, "41 89 4F 30 E9 ?? ?? ?? ?? 33 D2 48 8B CE E8 ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B D0", 9, Kind::Call, nullptr, Target::caveL1, 0, { 0x00, 0x00 }, Data::none, Reads::CalleeRel32At6, 0x0 },
+    { "F1", "FG", 0x3A89308, 5, orig_F1, "48 8B 0F 48 03 4C 24 20 E8 ?? ?? ?? ?? 48 8D 4C 24 20 FF 15 ?? ?? ?? ?? 44 8B C6", 8, Kind::Call, nullptr, Target::fgWait, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "FGQ1", "FGQ", 0x3A88912, 7, orig_FGQ1, "48 8B 8F 70 0B 00 00 48 8D 43 FF 4C 8B 87 80 0E 00 00 4D 85 F6", 11, Kind::Call, nullptr, Target::caveFgQueue, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "FGU1", "FGU", 0x3A8658F, 6, orig_FGU1, "48 8B 8B 50 0B 00 00 4D 8B C6 48 8B 93 80 0B 00 00 48 8B 01 FF 50 78 48 8B CB E8", 17, Kind::Call, nullptr, Target::caveFgUiWait, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "FGA1", "FGA", 0x1AA978A, 2, orig_FGA1, "44 38 9D CD 28 00 00 74 10 C6 05 ?? ?? ?? ?? 01 44 38 9D CC 28 00 00 75 07", 7, Kind::Bytes, repl_FGA1, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "FGA2", "FGA", 0x1AA979A, 2, orig_FGA2, "C6 05 ?? ?? ?? ?? 01 44 38 9D CC 28 00 00 75 07 44 88 1D", 14, Kind::Bytes, repl_FGA2, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "FGC1", "FGC", 0x3A2A6A1, 5, orig_FGC1, "48 63 82 88 00 00 00 4C 8B D2 4C 8B 59 38 33 D2 48 6B C8 38 49 8B D8 4A 8B 0C 19 E8 ?? ?? ?? ?? 49 63 92 90 00 00 00", 27, Kind::Call, nullptr, Target::caveFgcSrc, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x1B734C },
+    { "FGC2", "FGC", 0x3A2A6BF, 5, orig_FGC2, "49 63 92 90 00 00 00 4C 8B C8 48 6B CA 38 33 D2 48 89 44 24 40 4A 8B 0C 19 E8 ?? ?? ?? ?? 48 8B F8 4D 85 C9", 25, Kind::Call, nullptr, Target::caveFgcDst, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x1B734C },
+    { "FGP", "FGP", 0x2C9DB8, 5, orig_FGP, "66 89 BB E0 20 00 00 E8 ?? ?? ?? ?? 84 C0 75 0C E8 ?? ?? ?? ?? 41 8A F7 84 C0 74 03 40 8A F7", 7, Kind::Call, nullptr, Target::caveFgp, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x716D24 },
+    { "P12", "P12", 0x226AE46, 4, orig_P12, "41 83 FE 0C 7F 2C", 0, Kind::Bytes, repl_P12, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "WK", "WK", 0x9BBDA, 7, orig_WK, "49 8B 8E 40 04 00 00 33 C0", 0, Kind::Call, nullptr, Target::caveWakeGate, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "WCa", "WC", 0x226AD78, 4, orig_WCa, "41 83 FE 20 7E 04", 0, Kind::Bytes, repl_WCa, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "WCb", "WC", 0x226AD7E, 2, orig_WCb, "B0 20 EB 0F", 0, Kind::Bytes, repl_WCb, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "AS0", "AS0", 0x24E8EEF, 2, orig_AS0, "81 7D 70 DE 10 00 00 74 14 48 8B C6 39 78 08 75 03 40 88 38", 7, Kind::Bytes, repl_AS0, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "B", "B", 0x101E9B, 5, orig_B, "75 58 44 8B 54 24 28 45 3B CA 73 3A", 2, Kind::Jmp, nullptr, Target::caveGallop, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "PP", "PP", 0xE7A47, 5, orig_PP, "48 89 43 10 E8 ?? ?? ?? ?? 48 FF 87 10 0D 00 00", 4, Kind::Call, nullptr, Target::cavePP, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0xE9240 },
+    { "FPC", "FPC", 0x3C0AEB0, 8, nullptr, "", 0, Kind::VPtr, nullptr, Target::caveFPC, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x416C1C },
+    { "AABB", "AABB", 0x487E0, 5, orig_AABB, "48 89 5C 24 08 55 48 8D 6C 24 A9 48 81 EC 90 00 00 00 F3 0F 10 2D ?? ?? ?? ??", 0, Kind::Jmp, nullptr, Target::caveAabb, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "M1", "M1", 0xA0E51, 7, orig_M1, "0F 84 ?? ?? ?? ?? 48 8B 96 C8 01 00 00 41 8B CD", 6, Kind::Jmp, nullptr, Target::caveM1, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "M2a", "M2", 0xA0CD9, 9, orig_M2a, "F0 44 0F B1 AD B8 00 00 00 C1 F8 10", 0, Kind::Bytes, repl_M2a, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "M2b", "M2", 0xA0D66, 6, orig_M2b, "33 C0 F0 46 0F B1 2C 21 A8 01 74 65", 2, Kind::Bytes, repl_M2b, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "M2c", "M2", 0xA0F81, 5, orig_M2c, "4C 8D 0C 88 33 C0 F0 45 0F B1 29 44 8B D2 41 F7 D2 0F 1F 40 00", 6, Kind::Bytes, repl_M2c, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "M2d", "M2", 0xA105D, 6, orig_M2d, "33 C0 F0 46 0F B1 2C 21 A8 01 74 0A", 2, Kind::Bytes, repl_M2d, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "M2e", "M2", 0x9D0AA, 4, orig_M2e, "F0 0F B1 11 45 8B D1", 0, Kind::Bytes, repl_M2e, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "J1a", "J1", 0x9C2BE, 6, orig_J1a, "F0 42 0F B1 1C 19 44 8B D0 41 8B C9 41 D3 FA", 0, Kind::Bytes, repl_J1a, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "J1b", "J1", 0x9C2FF, 6, orig_J1b, "F0 42 0F B1 1C 19 8B F0", 0, Kind::Bytes, repl_J1b, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "J1c", "J1", 0x9C53F, 6, orig_J1c, "F0 42 0F B1 1C 19 44 8B D0 41 8B C9 41 BE 04 00 00 00", 0, Kind::Bytes, repl_J1c, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "J1d", "J1", 0x9C43D, 6, orig_J1d, "F0 42 0F B1 1C 19 BD 08 00 00 00", 0, Kind::Bytes, repl_J1d, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "J1e", "J1", 0x9BA39, 6, orig_J1e, "33 C0 F0 42 0F B1 34 01 8B D0 0F 84 ?? ?? ?? ??", 2, Kind::Bytes, repl_J1e, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "J1f", "J1", 0x9B621, 9, orig_J1f, "33 C0 F0 45 0F B1 AF 54 04 00 00 A8 01", 2, Kind::Bytes, repl_J1f, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "J1g", "J1", 0x9A325, 6, orig_J1g, "48 8B D9 F0 44 0F B1 71 34 EB 2A 41 B9 02 00 00 00", 3, Kind::Bytes, repl_J1g, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "J1h", "J1", 0x9A351, 6, orig_J1h, "F0 44 0F B1 73 34 83 F8 01 7F D1 F0 FF 4B 34 48 8B 5C 24 40 48 8B 6C 24 50", 0, Kind::Bytes, repl_J1h, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "X1", "X1", 0x912A63, 6, orig_X1, "FF 15 ?? ?? ?? ?? 85 C0 0F 85 ?? ?? ?? ?? 66 0F 6F 05 17 42 5E 03", 0, Kind::Call, nullptr, Target::caveX1, 1, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "E1A", "E1", 0x5ABBF0, 5, orig_E1A, "33 D2 44 8B CA 39 91 00 70 00 00 7E 1E", 0, Kind::Jmp, nullptr, Target::caveE1A, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "E1B", "E1", 0x2E354F, 5, orig_E1B, "4D 8B C5 41 8B D6 E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? 41 8D 46 01", 6, Kind::Call, nullptr, Target::caveE1B, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x79B430 },
+    { "MWR", "MW", 0x9AD5A, 6, orig_MWR, "EB DF 33 C9 FF 15 ?? ?? ?? ??", 4, Kind::Call, nullptr, Target::caveMW, 1, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "MWW", "MW", 0x9FED31, 7, orig_MWW, "48 8B 43 38 C6 80 F8 05 00 00 00 33 C0 48 83 C4 20 5B C3", 4, Kind::Call, nullptr, Target::caveMWWake, 2, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "AJR", "AW", 0x38723B, 6, orig_AJR, "84 DB 75 CF 33 C9 FF 15 ?? ?? ?? ?? EB C5 48 8B 5C 24 30", 6, Kind::Call, nullptr, Target::caveAJ, 1, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "ARR", "AW", 0x1B6D9A8, 6, orig_ARR, "48 8B 8F C8 01 00 00 E8 ?? ?? ?? ?? FF C3 84 DB 0F 85 ?? ?? ?? ?? 33 C9 FF 15 ?? ?? ?? ??", 24, Kind::Call, nullptr, Target::caveAR, 1, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "AWW", "AW", 0x1C71310, 5, orig_AWW, "FF 53 10 45 33 C0 48 8B CB 41 8D 50 01 E8 ?? ?? ?? ?? 33 C0 F0 0F B1 2B", 13, Kind::Call, nullptr, Target::caveAWWake, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x9D0A0 },
+    { "AJK", "AWK", 0x387219, 26, orig_AJK, "48 8B 87 D0 01 00 00 48 8B 48 08 48 85 C9 74 0A 48 8B 49 20 FF 15 ?? ?? ?? ?? FF C3 84 DB 75 CF", 0, Kind::Bytes, repl_AJK, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "ARK", "AWK", 0x1B6D990, 7, orig_ARK, "48 8B 8F C8 01 00 00 E8 ?? ?? ?? ?? FF C3 84 DB 0F 85 ?? ?? ?? ?? 33 C9 FF 15", 0, Kind::Bytes, repl_ARK, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "SRJ", "AX", 0x1B06A2D, 6, orig_SRJ, "45 84 ED 0F 85 ?? ?? ?? ?? FF C3 89 5D A7 84 DB 0F 85 ?? ?? ?? ?? 33 C9 FF 15 ?? ?? ?? ?? 45 33 C0 E9", 24, Kind::Call, nullptr, Target::caveSRJ, 1, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "MWC", "AX", 0x1B062F8, 6, orig_MWC, "33 C9 FF 15 ?? ?? ?? ?? EB CF", 2, Kind::Call, nullptr, Target::caveMWC, 1, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "PDS", "PD", 0x426486, 5, orig_PDS, "66 90 8B 41 30 39 41 2C 0F 95 05 ?? ?? ?? ?? 0F B6 05 ?? ?? ?? ?? 84 C0 75 E8 C3", 22, Kind::Jmp, nullptr, Target::cavePDS, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "W6", "W6", 0x87E26, 8, orig_W6, "74 11 33 C9 FF 15 ?? ?? ?? ?? 80 BB 28 77 00 00 00", 2, Kind::Call, nullptr, Target::caveW6, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "W6W", "W6W", 0x1C72AE5, 7, orig_W6W, "48 8B 05 ?? ?? ?? ?? C6 83 28 77 00 00 00 48 85 C0", 7, Kind::Call, nullptr, Target::caveW6Wake, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "S1", "S1", 0xEA568, 17, orig_S1, "88 05 ?? ?? ?? ?? 0F B6 05 ?? ?? ?? ?? 84 C0 75 E7 48 8D 4C 24 20", 0, Kind::Bytes, repl_S1, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "RWb", "RWb", 0x1C2D90E, 22, orig_RWb, "8B 95 A8 03 00 00 48 8B CD E8 ?? ?? ?? ?? FF C3 84 DB 75 08 33 C9", 0, Kind::Bytes, repl_RWb, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "ESM1", "ESM1", 0x963222, 3, orig_ESM1, "8B 91 D8 16 00 00 33 C0 81 FA 00 04 00 00 0F 8C ?? ?? ?? ?? 81 FA 00 08 00 00 0F 9D C0 83 C0 02 C3", 26, Kind::Bytes, repl_ESM1, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "SPg", "SPR", 0x11B09E, 5, orig_SPg, "48 8B 0D ?? ?? ?? ?? 48 8D 56 08 E8 ?? ?? ?? ?? 48 89 86 88 00 00 00 48 85 C0 74", 11, Kind::Call, nullptr, Target::caveSprG, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x9BF914 },
+    { "SPu", "SPR", 0x7563CB, 5, orig_SPu, "4D 8B CC 44 8A C7 49 8B D7 48 8B CE E8 ?? ?? ?? ?? EB BF CC CC", 12, Kind::Call, nullptr, Target::caveSprU, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x70732C },
+    { "IK", "IK", 0x63B6E7, 5, orig_IK, "48 8B CF E8 ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? 48 8B D7 E8 ?? ?? ?? ??", 8, Kind::Call, nullptr, Target::caveIkKick, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x5A90E0 },
+    { "IKc", "IK", 0x1602AA, 5, orig_IKc, "48 8B 13 48 8B CF E8 ?? ?? ?? ?? E8 ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ??", 11, Kind::Call, nullptr, Target::caveIkPadWait, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x4C4954 },
+    { "TSl", "TS", 0x63D48E, 6, orig_TSl, "48 8B 7C 24 38 49 89 17 0F 57 C9 48 85 DB", 5, Kind::Call, nullptr, Target::caveTsL, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "TSw", "TS", 0x385790, 5, orig_TSw, "48 8B D9 E8 ?? ?? ?? ?? 45 33 FF 48 89 44 24 30", 3, Kind::Call, nullptr, Target::caveTsW, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x1A0B60 },
+    { "TSb", "TS", 0x38581A, 5, orig_TSb, "85 C0 75 ?? 48 8D 54 24 40 E8 ?? ?? ?? ?? E8 ?? ?? ?? ?? E8 ?? ?? ?? ?? E8 ?? ?? ?? ??", 9, Kind::Call, nullptr, Target::caveTsB, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x4273E0 },
+    { "TSp", "TS", 0x78F3E, 6, orig_TSp, "89 AF 3C 77 00 00 FF 15 ?? ?? ?? ?? EB 5B 48 8B 05 ?? ?? ?? ??", 6, Kind::Call, nullptr, Target::caveTsP, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "WS0", "WS", 0x9BC94, 6, orig_WS0, "48 8B 4A 08 FF 15 ?? ?? ?? ??", 4, Kind::Call, nullptr, Target::caveWs0, 1, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "WS2", "WS", 0xA0A77, 6, orig_WS2, "74 BF 48 8B 49 08 FF 15 ?? ?? ?? ?? 40 8A C7 EB B2", 6, Kind::Call, nullptr, Target::caveWs2, 1, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "WS3", "WS", 0xA0AFB, 6, orig_WS3, "49 8B 49 08 FF 15 ?? ?? ?? ??", 4, Kind::Call, nullptr, Target::caveWs3, 1, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "WS4", "WS", 0xA0370, 6, orig_WS4, "74 B1 48 8B 49 08 FF 15 ?? ?? ?? ?? B0 01 EB A6", 6, Kind::Call, nullptr, Target::caveWs4, 1, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "WS5", "WS", 0xA0B4C, 6, orig_WS5, "74 E2 48 8B 49 08 FF 15 ?? ?? ?? ?? EB D9 32 C0", 6, Kind::Call, nullptr, Target::caveWs5, 1, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "WSs", "WS", 0x1C64459, 6, orig_WSs, "83 CA FF FF 15 ?? ?? ?? ?? EB 0B B9 01 00 00 00", 3, Kind::Call, nullptr, Target::caveWsSleep, 1, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "EDk", "ED", 0x2183DA, 5, orig_EDk, "48 69 D0 A8 01 00 00 48 03 CA E8 ?? ?? ?? ?? FF C3 3B 9F 00 70 00 00 7C E0", 10, Kind::Call, nullptr, Target::caveEdKick, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x21248C },
+    { "EDj", "ED", 0x21838B, 5, orig_EDj, "48 69 D0 A8 01 00 00 48 03 CA E8 ?? ?? ?? ?? FF C3 3B 9F 00 70 00 00 7C DD", 10, Kind::Call, nullptr, Target::caveEdJoin, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x21840C },
+    { "GF1", "GF", 0x87D96, 8, orig_GF1, "EB 17 33 C9 FF 15 ?? ?? ?? ?? 48 8B D7 48 8B CE", 2, Kind::Call, nullptr, Target::caveGf1, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "GF2", "GF", 0x11A683, 8, orig_GF2, "76 0A 33 C9 FF 15 ?? ?? ?? ?? EB E7 8B 83 C4 00 00 00", 2, Kind::Call, nullptr, Target::caveGf2, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "WL", "WL", 0x3857F4, 6, orig_WL, "48 8B 01 FF 90 08 01 00 00 48 8B E8", 3, Kind::Call, nullptr, Target::caveWL, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "DS", "DS", 0x1C683A6, 6, orig_DS, "80 7A 12 00 74 10 48 8D 4D A0 FF 15 ?? ?? ?? ?? 48 8B 4D A0", 10, Kind::Call, nullptr, Target::caveDs, 1, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "CP", "CP", 0x4E3D0, 7, orig_CP, "49 8B 8A 50 01 00 00 49 8B 82 58 01 00 00", 0, Kind::Jmp, nullptr, Target::caveCP, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "DL", "CP", 0x4E625, 8, orig_DL, "41 8B C3 4C 8B 24 C1 4D 85 E4 0F 84 BF 02 00 00 49 8B 57 18 4D 8B 57 10 4C 8B CA 4D 03 C9 49 8B C2 48 85 D2", 16, Kind::Jmp, nullptr, Target::caveDL, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "MQ", "MQ", 0x175600, 10, orig_MQ, "4C 8B DC 48 81 EC 88 00 00 00 F3 41 0F 10 50 04 33 C0 F3 41 0F 10 48 08", 0, Kind::Jmp, nullptr, Target::caveMQ, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "PT1a", "PT1", 0x11AB6C, 6, orig_PT1a, "41 01 46 10 FF 15 ?? ?? ?? ?? 0F B7 8C 24 98 00", 4, Kind::Call, nullptr, Target::capPt1Acq, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "PT1r", "PT1", 0x11ABB2, 6, orig_PT1r, "49 8D 8F 08 06 00 00 E8 ?? ?? ?? ?? 48 8B CB 40 8A F8 FF 15 ?? ?? ?? ?? 40 8A C7 4C 8D 5C", 18, Kind::Call, nullptr, Target::capPt1Rel, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "PT1b", "PT1", 0x8B315, 7, orig_PT1b, "45 01 96 90 75 00 00 45 33 C0 8B 45 24 41 B3 FF", 0, Kind::Jmp, nullptr, Target::cavePt1B, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "PT1c", "PT1", 0x8B4F2, 7, orig_PT1c, "48 8B 06 4C 8D 45 60 41 B9 01 00 00 00 49 8B D6", 0, Kind::Jmp, nullptr, Target::cavePt1C, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "PT1d", "PT1", 0x8B577, 10, orig_PT1d, "80 7D 0C 00 0F 84 86 00 00 00 0F B6 C2 66 3B 45 1C", 0, Kind::Jmp, nullptr, Target::cavePt1D, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "GL1a", "GL1", 0xEE31C0, 5, orig_GL1a, "48 3B 1F 74 14", 0, Kind::Jmp, nullptr, Target::caveGl1A, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "GL1b", "GL1", 0xEE3042, 9, orig_GL1b, "48 89 7C 24 40 48 3B 1E 0F 84 ?? ?? ?? ??", 5, Kind::Jmp, nullptr, Target::caveGl1B, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "LCa", "LC", 0x9D558, 12, orig_LCa, "49 83 E7 F7 48 C1 F8 04 49 83 C7 0A", 0, Kind::Bytes, repl_LCa, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "LCb", "LC", 0x9DA2A, 5, orig_LCb, "B8 0A 00 00 00 48 89 B4 24 60 11 00 00 4D 8D BE 18 02 00 00", 0, Kind::Bytes, repl_LCb, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "LWa", "LW", 0x9D528, 6, orig_LWa, "FF 15 ?? ?? ?? ?? E9 ?? ?? ?? ?? 41 BD 01 00 00 00", 0, Kind::Call, nullptr, Target::caveLdWait, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "LWb", "LW", 0x9D84E, 6, orig_LWb, "41 8B CD FF 15 ?? ?? ?? ?? 41 80 BE 4C 02 00 00 00 0F 85", 3, Kind::Call, nullptr, Target::caveLdWait, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "LWc", "LW", 0x9D9E1, 6, orig_LWc, "41 88 8E 48 02 00 00 B9 01 00 00 00 FF 15 ?? ?? ?? ?? E9", 12, Kind::Call, nullptr, Target::caveLdWait, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "LWs", "LW", 0x13DF845, 8, orig_LWs, "87 43 34 83 4B 24 01 48 8B 43 38 66 83 78 54 00 75 31 48 8B 43 48", 3, Kind::Jmp, nullptr, Target::caveLdSig, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "SPF", "SPF", 0x53639, 7, orig_SPF, "48 8B 05 ?? ?? ?? ?? 48 8B 77 08", 0, Kind::Jmp, nullptr, Target::caveSPF, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "LKO1", "LK", 0xC2C59, 4, orig_LKO1, "F0 0F B1 1F A9 FF FF 7F 00", 0, Kind::Bytes, repl_LKO1, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "LKO2", "LK", 0xC2CC5, 5, orig_LKO2, "F0 0F B1 1C 91 41 85 C0 75 ?? 45 85 C8 74 ?? BA 00 00 00 08 48 8D 8E D8 02 00 00", 0, Kind::Bytes, repl_LKO2, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "LKO3", "LK", 0x975AF, 9, orig_LKO3, "F0 41 0F B1 9E CC 09 00 00", 0, Kind::Bytes, repl_LKO3, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "LKM1", "LK", 0x9F9D1, 6, orig_LKM1, "F0 44 0F B1 04 0A A8 80", 0, Kind::Bytes, repl_LKM1, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "LKM2", "LK", 0x9F9E6, 9, orig_LKM2, "F0 44 0F B1 81 B4 00 00 00 85 C0 0F 8F ?? ?? ?? ??", 0, Kind::Bytes, repl_LKM2, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "LKM3", "LK", 0x9FB94, 6, orig_LKM3, "F0 44 0F B1 04 0B A8 80", 0, Kind::Bytes, repl_LKM3, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "LKM4", "LK", 0x9FBA5, 9, orig_LKM4, "F0 44 0F B1 81 B4 00 00 00 85 C0 0F 8E ?? ?? ?? ??", 0, Kind::Bytes, repl_LKM4, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "LKM5", "LK", 0x55C12, 6, orig_LKM5, "F0 44 0F B1 1C AE 8B D0 75 ??", 0, Kind::Bytes, repl_LKM5, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "LKM6", "LK", 0x55D30, 6, orig_LKM6, "F0 45 0F B1 59 08 44 3B E0 0F 85 31 01 00 00 33 C0 F0 45 0F B1 59 08 8B C8 89 44 24 3C 0F 84 66 01 00 00", 0, Kind::Bytes, repl_LKM6, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "LKM7", "LK", 0x55D41, 6, orig_LKM7, "F0 45 0F B1 59 08 8B C8 89 44 24 3C 0F 84 66 01 00 00", 0, Kind::Bytes, repl_LKM7, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "LKM8", "LK", 0x55D60, 6, orig_LKM8, "F0 45 0F B1 59 0C 3B C7 0F 8C 46 01 00 00", 0, Kind::Bytes, repl_LKM8, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "LKM9", "LK", 0x55DA1, 7, orig_LKM9, "0F 84 1A 01 00 00 33 D2 45 8B D8 33 C0 F0 43 0F B1 54 99 10", 13, Kind::Bytes, repl_LKM9, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "LKJ1", "LK", 0x9BAC1, 5, orig_LKJ1, "F0 4D 0F B1 02 48 8B C8", 0, Kind::Bytes, repl_LKJ1, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "LKJ2", "LK", 0x9BBA2, 5, orig_LKJ2, "F0 0F B1 72 30 8B C8 8B 42 28", 0, Kind::Bytes, repl_LKJ2, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "LKJ4", "LK", 0x37883, 6, orig_LKJ4, "F0 49 0F B1 78 30", 0, Kind::Bytes, repl_LKJ4, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "LKJ5", "LK", 0x9C4CF, 5, orig_LKJ5, "F0 49 0F B1 1E 48 85 C0 74 ?? 48 63 C8 48 8B D0 4D 8D 14 8E", 0, Kind::Bytes, repl_LKJ5, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "LKJ6", "LK", 0x9C3BD, 5, orig_LKJ6, "F0 49 0F B1 1F 44 8B 44 24 38", 0, Kind::Bytes, repl_LKJ6, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "MA1a", "MA", 0x9F14C, 6, orig_MA1a, "F0 44 0F B1 14 0A A8 02 0F 84", 0, Kind::Bytes, repl_MA1a, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "MA1b", "MA", 0x9F163, 6, orig_MA1b, "F0 44 0F B1 14 0A A8 10 0F 85", 0, Kind::Bytes, repl_MA1b, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "MA1c", "MA", 0x9F17A, 6, orig_MA1c, "F0 44 0F B1 14 0A 44 39 7D AB", 0, Kind::Bytes, repl_MA1c, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "MA1d", "MA", 0x9F407, 6, orig_MA1d, "F0 44 0F B1 14 0A 41 84 C7 0F", 0, Kind::Bytes, repl_MA1d, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "MA1e", "MA", 0x9F4E4, 6, orig_MA1e, "F0 44 0F B1 14 0A 41 8A FF 41", 0, Kind::Bytes, repl_MA1e, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "MA1f", "MA", 0x817F1, 6, orig_MA1f, "F0 44 0F B1 14 0A A8 02 74 2A", 0, Kind::Bytes, repl_MA1f, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "MA1g", "MA", 0x81804, 6, orig_MA1g, "F0 44 0F B1 14 0A A8 10 75 17", 0, Kind::Bytes, repl_MA1g, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "MA1h", "MA", 0x81817, 6, orig_MA1h, "F0 44 0F B1 14 0A A8 20 0F 85", 0, Kind::Bytes, repl_MA1h, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "MA2a", "MA", 0x9CA98, 8, orig_MA2a, "F0 0F B1 A9 C0 04 00 00 8B F0 44 8B", 0, Kind::Bytes, repl_MA2a, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "MA2b", "MA", 0x9CAC0, 5, orig_MA2b, "F0 41 0F B1 28 A8 02 0F 84", 0, Kind::Bytes, repl_MA2b, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "MA2c", "MA", 0x9CAD8, 6, orig_MA2c, "F0 41 0F B1 2C 09 A8 02 0F 84", 0, Kind::Bytes, repl_MA2c, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "MA2d", "MA", 0x9CAE8, 6, orig_MA2d, "F0 41 0F B1 2C 09 0F BA E0 08", 0, Kind::Bytes, repl_MA2d, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "MA2e", "MA", 0x9CAFA, 6, orig_MA2e, "F0 41 0F B1 2C 09 A8 04 0F 85", 0, Kind::Bytes, repl_MA2e, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "MA2f", "MA", 0x9CB0A, 6, orig_MA2f, "F0 41 0F B1 2C 09 A8 08 0F 85", 0, Kind::Bytes, repl_MA2f, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "MA2g", "MA", 0x9CB1A, 6, orig_MA2g, "F0 41 0F B1 2C 09 A8 10 0F 85", 0, Kind::Bytes, repl_MA2g, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "MA2h", "MA", 0x9CB2A, 6, orig_MA2h, "F0 41 0F B1 2C 09 0F BA E0 0A", 0, Kind::Bytes, repl_MA2h, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "MA2i", "MA", 0x9CB4A, 8, orig_MA2i, "F0 0F B1 A9 D0 00 00 00 A8 08 0F 84", 0, Kind::Bytes, repl_MA2i, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "MA2j", "MA", 0x9CB5C, 5, orig_MA2j, "F0 41 0F B1 28 8B C8 8B D0 83 C9", 0, Kind::Bytes, repl_MA2j, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "MA2k", "MA", 0x9CB73, 5, orig_MA2k, "F0 41 0F B1 28 8B C8 33 C0 F0 41 0F B1 28 83 E1 40", 0, Kind::Bytes, repl_MA2k, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "MA2l", "MA", 0x9CB7C, 5, orig_MA2l, "F0 41 0F B1 28 83 E1 40 0F", 0, Kind::Bytes, repl_MA2l, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "MA2m", "MA", 0x9CB9D, 5, orig_MA2m, "F0 41 0F B1 28 8B C8 33 C0 F0 41 0F B1 28 83 E1 20", 0, Kind::Bytes, repl_MA2m, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "MA2n", "MA", 0x9CBA6, 5, orig_MA2n, "F0 41 0F B1 28 83 E1 20 75", 0, Kind::Bytes, repl_MA2n, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "MA2o", "MA", 0x9CBC2, 5, orig_MA2o, "F0 41 0F B1 28 8B C8 8B D0 83 E1 DF", 0, Kind::Bytes, repl_MA2o, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "MA2p", "MA", 0x9CC2B, 5, orig_MA2p, "F0 41 0F B1 28 8B C8 8B D0 83 E1 FE", 0, Kind::Bytes, repl_MA2p, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "MA3", "MA", 0x1C39B0, 5, orig_MA3, "F0 44 0F B1 19 A8 01", 0, Kind::Bytes, repl_MA3, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "GPr1", "GP", 0x3B25E, 6, orig_GPr1, "38 99 62 2A 00 00", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "GPr2", "GP", 0x3ADDC, 7, orig_GPr2, "80 B9 62 2A 00 00 00", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "GPp1", "GP", 0x3B147, 7, orig_GPp1, "44 38 B1 42 05 00 00", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "GPb", "GP", 0x3B203, 6, orig_GPb, "FF 90 C8 01 00 00 48 8B 8C", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "GPe1", "GP", 0x3AE09, 7, orig_GPe1, "80 B9 42 05 00 00 00 74 3D", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "GPe2", "GP", 0x3AE49, 6, orig_GPe2, "80 B9 42 05 00 00 00 74 3D 83 B9 58 24 00 00 00 74 05 E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 13 48 8B 01 48 8B 93 80 05 00 00 48 83 C4 20 5B 48 FF 60 08 48 8B 8B 80 05 00 00 48 8B 01 FF 90 D0 01 00 00", 64, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "GPe3", "GP", 0x3AE5E, 7, orig_GPe3, "80 B9 42 05 00 00 00 48", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "GPe4", "GP", 0x3AEA1, 6, orig_GPe4, "48 8B D9 74 3D 83 B9 58 24 00 00 00 74 05 E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 13 48 8B 01 48 8B 93 80 05 00 00 48 83 C4 20 5B 48 FF 60 08 48 8B 8B 80 05 00 00 48 8B 01 FF 90 D0 01 00 00", 60, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "GPa0", "GP", 0xB43CE1, 7, orig_GPa0, "44 88 81 42 05 00 00", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "LG1", "LG", 0x3C14B3, 5, orig_LG1, "48 81 C1 00 05 00 00 E8 ?? ?? ?? ?? 33 DB", 7, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x3C161C },
+    { "LG2", "LG", 0x3C14D0, 5, orig_LG2, "E8 ?? ?? ?? ?? 84 C0 0F 85 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? 48 81 C1 50 04 00 00", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x9FD600 },
+    { "LG3", "LG", 0x3C14EB, 5, orig_LG3, "E8 ?? ?? ?? ?? 84 C0 0F 85 ?? ?? ?? ?? 38 1D ?? ?? ?? ??", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x3C209C },
+    { "LG4", "LG", 0x3C1500, 5, orig_LG4, "38 1D ?? ?? ?? ?? 74 0D E8 ?? ?? ?? ??", 8, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x3C205C },
+    { "LG5", "LG", 0x3C1514, 5, orig_LG5, "E8 ?? ?? ?? ?? 84 C0 0F 85 ?? ?? ?? ?? 4C 8B 1D ?? ?? ?? ?? 41 83 BB 04 05 00 00 FF", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x3C1924 },
+    { "LG6", "LG", 0x3C1540, 5, orig_LG6, "41 8B 93 04 05 00 00 49 8D 8B 40 05 00 00 E8 ?? ?? ?? ??", 14, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x69AF4 },
+    { "LG7", "LG", 0x3C1558, 5, orig_LG7, "E8 ?? ?? ?? ?? 84 C0 0F 84 96 00 00 00 41 83", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x1F9F34 },
+    { "LG8", "LG", 0x3C156E, 5, orig_LG8, "41 83 C8 FF 33 D2 49 8B CB E8 ?? ?? ?? ??", 9, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x3C05F0 },
+    { "LG9", "LG", 0x3C15C1, 5, orig_LG9, "48 8D 88 20 FF FF FF 48 85 C9 74 09 E8 ?? ?? ?? ??", 12, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x3C2490 },
+    { "VP0", "VP", 0x321178, 20, orig_VP0, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 07 8A 80 B3 01 00 00 C3 C3", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "VP1", "VP", 0x320BF8, 5, orig_VP1, "E8 ?? ?? ?? ?? 45 33 ED 84 C0 75 1F 48 8B 05 ?? ?? ?? ?? 48 85 C0 74 13", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x321178 },
+    { "VP2", "VP", 0x320EC4, 5, orig_VP2, "48 83 EC 28 E8 ?? ?? ?? ?? 84 C0 75 16 48 8B 05 ?? ?? ?? ?? 48 85 C0 74 0A 80 78 3E 00", 4, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x321178 },
+    { "VP3", "VP", 0x63B1C4, 5, orig_VP3, "84 DB 75 1D E8 ?? ?? ?? ??", 4, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x321178 },
+    { "AC1", "AC", 0x1F24845, 5, orig_AC1, "40 53 48 83 EC 20 48 8B D9 E8 ?? ?? ?? ?? 84 C0 74 26 E8 ?? ?? ?? ?? 84 C0 75 1D E8", 9, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x5FCD8 },
+    { "BN1", "BN", 0x1E59B55, 5, orig_BN1, "E8 ?? ?? ?? ?? 44 38 6F 7D", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0xF41480 },
+    { "BN2", "BN", 0x1E59B64, 5, orig_BN2, "44 38 6F 7D 0F 85 ?? ?? ?? ?? E8 ?? ?? ?? ??", 10, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x226BBAC },
+    { "SNY1", "SNY", 0x1B58C91, 5, orig_SNY1, "49 8D 57 08 E8 ?? ?? ?? ?? 85 C0", 4, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0xB92AB0 },
+    { "PG1", "PG", 0x4E4B52, 5, orig_PG1, "49 3B DE 74 73 8B 7B 10 8B D7 48 8B 0D ?? ?? ?? ?? 89 7D 67 48 8B 89 78 08 00 00", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "PG2", "PG", 0x4E4BEA, 9, orig_PG2, "48 3B D8 0F 84 97 05 00 00 44 8B 7B 10 41 8B D7 48 8B 0D ?? ?? ?? ??", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "PG3", "PG", 0x4E519D, 9, orig_PG3, "48 3B DF 0F 84 7D 01 00 00 44 8B 63 10 48 8D 4E 50", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "PG4", "PG", 0x4E5234, 10, orig_PG4, "48 3B 7E 18 0F 84 DC 00 00 00 44 8B 7F 10 44 89 7D 77", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "PG5", "PG", 0x4E532A, 10, orig_PG5, "48 3B 7E 18 0F 84 50 02 00 00 44 8B 6F 10 48 8D 4E 50", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "PG6", "PG", 0x4E53AD, 10, orig_PG6, "0F 84 D9 00 00 00 48 8B 5E 18 48 8B 1B 48 3B 5E 18 0F 84 C4 00 00 00 8B 53 10 89 55 67 41 3B D5", 13, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "PG7", "PG", 0x4E54AD, 10, orig_PG7, "0F 84 7D FE FF FF 48 8B 5E 18 48 8B 1B 48 3B 5E 18 0F 84 C4 00 00 00 8B 53 10 89 55 67 41 3B D5", 13, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "PG8", "PG", 0x214F0C, 6, orig_PG8, "48 3B 5E 58 74 6F 8B 53 10 48 8B 8D 78 08 00 00", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "PG9", "PG", 0x4E3F4B, 5, orig_PG9, "48 3B C6 74 CF", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "PG10", "PG", 0x2150B1, 9, orig_PG10, "49 3B DC 0F 84 ?? ?? ?? ?? 48 8B 05 ?? ?? ?? ??", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "PG11", "PG", 0x2151E0, 9, orig_PG11, "48 89 45 DF 48 8B 18 48 3B D8 0F 84 ?? ?? ?? ??", 7, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "PG12", "PG", 0x215857, 10, orig_PG12, "48 89 5D C7 49 3B 5E 18 0F 84 ?? ?? ?? ??", 4, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "PG13", "PG", 0x2158EB, 10, orig_PG13, "49 3B 7E 18 0F 84 ?? ?? ?? ?? 44 8B 7F 10 44 89 7D BB", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "PG14", "PG", 0x4E466E, 9, orig_PG14, "48 3B D8 0F 84 71 03 00 00 44 8B 7B 10 41 8B D7", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "PG15", "PG", 0x4E49F0, 9, orig_PG15, "49 3B DC 0F 84 B0 00 00 00 44 8B 73 10 48 8D 94 24 B0 00 00 00", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "PG16", "PG", 0x4E4A76, 5, orig_PG16, "49 3B FF 74 26 48 8D 57 10 44 39 32", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "TT1", "TR", 0x539FBC, 5, orig_TT1, "E8 ?? ?? ?? ?? 48 8B D3 E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ??", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x539520 },
+    { "SB1", "TR", 0x5688A0, 5, orig_SB1, "48 8D 4D 80 E8 ?? ?? ?? ?? 8A D8", 4, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x5696E0 },
+    { "SB2", "TR", 0x2267062, 5, orig_SB2, "E8 ?? ?? ?? ?? 4D 8B C7 49 8B D6 48 8B CE E8 ?? ?? ?? ?? 48 8B 07", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x22618B0 },
+    { "SB3", "TR", 0x22673BD, 5, orig_SB3, "E8 ?? ?? ?? ?? 48 8B 8C 24 50 04 00 00 48 33 CC E8 ?? ?? ?? ?? 48 8B 9C 24 98 04 00 00", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x22618B0 },
+    { "RP1", "RP", 0x910DB, 6, orig_RP1, "FF 15 ?? ?? ?? ?? 85 C0 0F 84 B3 00", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "RP2", "RP", 0x914F6, 6, orig_RP2, "FF 15 ?? ?? ?? ?? 85 C0 74 16", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "RP3", "RP", 0x8F8D2, 6, orig_RP3, "41 89 41 14 45 33 C9 FF 15 ?? ?? ?? ??", 7, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "RP4", "RP", 0x8F94E, 6, orig_RP4, "FF 15 ?? ?? ?? ?? 85 C0 75 0D FF 15", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "RP5", "RP", 0x8FE7E, 6, orig_RP5, "49 8B 14 3F FF 15 ?? ?? ?? ??", 4, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "RP6", "RP", 0x2261B07, 6, orig_RP6, "48 8B C8 FF 15 ?? ?? ?? ?? 48 8B CE", 3, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "RP7", "RP", 0x358CCEA, 6, orig_RP7, "FF 15 ?? ?? ?? ?? 85 C0 75 3C FF 15", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "RP8", "RP", 0xBA2A16, 6, orig_RP8, "FF 15 ?? ?? ?? ?? 85 C0 75 4A", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "RP9", "RP", 0xC8A076, 6, orig_RP9, "FF 15 ?? ?? ?? ?? 85 C0 74 74", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "RP10", "RP", 0xCA68B5, 6, orig_RP10, "FF 15 ?? ?? ?? ?? 85 C0 74 75", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "RP11", "RP", 0xCA6A77, 6, orig_RP11, "FF 15 ?? ?? ?? ?? 85 C0 0F 84 0A 01 00 00 83 BC", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "RP12", "RP", 0xCA6D15, 6, orig_RP12, "FF 15 ?? ?? ?? ?? 85 C0 0F 84 9F 00 00 00 83 BC", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "RP13", "RP", 0xCA73F7, 6, orig_RP13, "FF 15 ?? ?? ?? ?? 85 C0 0F 84 ED 00", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "RP14", "RP", 0x31C81, 6, orig_RP14, "48 89 5B 28 48 8B CD FF 15 ?? ?? ?? ??", 7, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "RP15", "RP", 0x90A11, 6, orig_RP15, "FF 15 ?? ?? ?? ?? 49 89 07 48", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "RP16", "RP", 0x91245, 6, orig_RP16, "FF 15 ?? ?? ?? ?? 48 8D 7F 08", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "RP17", "RP", 0x9141D, 6, orig_RP17, "FF 15 ?? ?? ?? ?? 85 C0 40 0F B6 F6", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "RP18", "RP", 0x1B0530C, 5, orig_RP18, "48 8B 49 70 4C 8B 4F 58 89 44 24 20 E8 ?? ?? ?? ?? 85 C0 0F 8E", 12, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x32C4D10 },
+    { "RP19", "RP", 0x8F349, 6, orig_RP19, "FF 15 ?? ?? ?? ?? 48 89 07 48 8B C8 48 83 F8 FF", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "RP20", "RP", 0x9077E, 6, orig_RP20, "49 8B CC FF 15 ?? ?? ?? ?? 49 8B CF FF 15", 3, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "RP21", "RP", 0x8F331, 5, orig_RP21, "25 00 02 00 00 45 33 C9 C1 E0 15", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "DQ", "DQ", 0x1C68411, 5, orig_DQ, "F3 0F 5E C1 0F 2F F0 77 86 E9 A2 F8 FF FF", 4, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "P1E7", "P1E7", 0x1C330A, 7, orig_P1E7, "41 3B 7E 18 7D 4B 49 8B 04 36 48 85 C0 74 42 48 8B 48 68 48 85 C9 74 39", 6, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "FP1", "FP", 0x7CEC08, 5, orig_FP1, "48 89 5C 24 18 55 56 57 41 54 41 55 41 56 41 57 B8 C0 3D 00", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "FP2", "FP", 0x318EA8, 5, orig_FP2, "48 89 5C 24 20 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 20 FF FF FF 48 81 EC E0 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 D0 00 00 00 33 FF", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "FP3", "FP", 0x5FC2F0, 7, orig_FP3, "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 56 48 83 EC 60 33 DB 0F", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "FP4", "FP", 0x39BC10, 5, orig_FP4, "48 89 5C 24 10 55 56 57 41 54 41 55 41 56 41 57 48 8B EC 48 83 EC 40 4D 8B F8 48 8B D9 E8 D2 F7 F8 FF", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "FP5", "FP", 0x4D817C, 5, orig_FP5, "40 55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 C8 C2 FF FF B8 38 3E 00 00 E8 ?? ?? ?? ?? 48 2B E0 0F 29 B4 24 20 3E 00 00 0F 29 BC 24 10 3E 00 00 44 0F 29 84 24 00 3E 00 00 44 0F 29 8C 24 F0 3D 00 00 44 0F 29 94 24 E0 3D 00 00", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "FP6", "FP", 0x50F7B8, 6, orig_FP6, "40 53 48 83 EC 40 45 33 D2 0F 29 74", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "FP7", "FP", 0xBFD58, 5, orig_FP7, "48 89 5C 24 08 57 48 83 EC 20 89 11 4C 8D 0D ?? ?? ?? ??", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "FP8", "FP", 0x4226F4, 5, orig_FP8, "48 89 5C 24 18 55 56 57 41 54 41 55 41 56 41 57 48 81 EC 50 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 40 01 00 00 4C 63 D2", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "FP9", "FP", 0x7B3C10, 7, orig_FP9, "48 8B C4 48 89 58 18 4C 89 48 20 48 89 50 10 48 89 48 08 55 56 57 41 54 41 55 41 56 41 57 48 8D 68 C1 48 81 EC 00 01 00 00", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "FP10", "FP", 0x9D1374, 7, orig_FP10, "48 8B C4 48 89 58 18 55 56 57 41 54 41 55 41 56 41 57 48 8D 68 88 48 81 EC 40 01 00 00 0F 29 70 B8 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 20 48 8B 42 08", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "FP11", "FP", 0x42BF70, 5, orig_FP11, "48 8B C4 55 53 56 57 41 54 41 55 41 56 41 57 48 8D A8 08 FF FF FF 48 81 EC B8 01 00 00 0F 29 70 A8 0F 29 78 98 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 80 00 00 00 48 8B F9", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "FP12", "FP", 0x9E654, 5, orig_FP12, "48 89 5C 24 20 48 89 54 24 10 55 56 57 41 54 41 55 41 56 41 57 48 8B EC 48 83 EC 40", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "FP13", "FP", 0x263180, 5, orig_FP13, "48 8B C4 55 53 56 57 41 54 41 55 41 56 41 57 48 8D A8 A8 F5 FF FF", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "FP14", "FP", 0x2F83998, 7, orig_FP14, "48 8B C4 48 89 58 20 55 56 57 41 54 41 55 41 56 41 57 48 8D A8 08 F3 FF FF 48 81 EC C0 0D 00 00 0F 29 70 B8 0F 29 78 A8 44 0F 29 40 98 44 0F 29 48 88 44 0F 29 90 78 FF FF FF 44 0F 29 98 68 FF FF FF 44 0F 29 A0 58 FF FF FF 44 0F 29 A8 48 FF FF FF 44 0F 29 B0 38 FF FF FF 44 0F 29 B8 28 FF FF FF 48 8B 05 2F 35 86 01", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "BPOQA", "BPO", 0x4A570, 6, orig_BPOQA, "89 45 E0 0F B7 43 06 8B C8 8B D0 C1 E1 10 81 E1 00 00 00 80 81 E2 00 7C 00 00 0F 84", 3, Kind::Jmp, nullptr, Target::caveBpoQA, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "BPOQB", "BPO", 0x4A6C8, 7, orig_BPOQB, "F3 44 0F 11 5C 24 50 F3 44 0F 11 64 24 54", 0, Kind::Jmp, nullptr, Target::caveBpoQB, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "BPOL1", "BPO", 0x4A422, 5, orig_BPOL1, "33 C0 F0 44 0F B1 11 A8 02 0F 84", 2, Kind::Jmp, nullptr, Target::caveBpoL1, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "BPOL2", "BPO", 0x129BD0, 6, orig_BPOL2, "33 C0 F0 0F B1 1A 8D 7B 01 40 84 C7", 0, Kind::Jmp, nullptr, Target::caveBpoL2, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "BPOV1", "BPO", 0x4A979, 5, orig_BPOV1, "F3 44 0F 11 7D 3C E8 ?? ?? ?? ??", 6, Kind::Call, nullptr, Target::caveBpoV, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x4BCD0 },
+    { "BPOV2", "BPO", 0x4A985, 5, orig_BPOV2, "C0 49 8B C8 E8 ?? ?? ?? ?? 48 8D 54 24", 4, Kind::Call, nullptr, Target::caveBpoV, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x4BCD0 },
+    { "BPOV3", "BPO", 0x4A9AF, 5, orig_BPOV3, "10 48 03 CE E8 ?? ?? ?? ?? 48 83 C2 10", 4, Kind::Call, nullptr, Target::caveBpoV, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x4BCD0 },
+    { "BPOV4", "BPO", 0x4AB75, 5, orig_BPOV4, "00 49 8B CD E8 ?? ?? ?? ?? 49 8D 4D 40", 4, Kind::Call, nullptr, Target::caveBpoV, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x4BCD0 },
+    { "BPOV5", "BPO", 0x4AB83, 5, orig_BPOV5, "8D 54 24 70 E8 ?? ?? ?? ?? 48 8D 55 40", 4, Kind::Call, nullptr, Target::caveBpoV, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x4BCD0 },
+    { "BPOV6", "BPO", 0x4ABB0, 5, orig_BPOV6, "00 49 8D 4D 10 48 03 CA E8 ?? ?? ?? ?? 48 83 C2 10 48 83 EB 01", 8, Kind::Call, nullptr, Target::caveBpoV, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x4BCD0 },
+    { "JTc", "JT", 0x9BEDF, 5, orig_JTc, "48 8B CB FF D2 48 8B F0 33 C9 48 89 4B 08", 0, Kind::Call, nullptr, Target::caveJtJob, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "JTw", "JT", 0xC0EAE7, 6, orig_JTw, "48 83 C2 08 48 83 C1 08 45 33 C9 41 83 C8 FF FF 15 ?? ?? ?? ?? 85 C0 74 05", 15, Kind::Call, nullptr, Target::caveJtWait, 1, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "JTx", "JT", 0xC0EB27, 6, orig_JTx, "48 83 C2 08 48 83 C1 08 45 33 C9 FF 15 ?? ?? ?? ?? 85 C0 0F 95 C0", 11, Kind::Call, nullptr, Target::caveJtWait, 1, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "JTn1", "JT", 0xC0EAA4, 7, orig_JTn1, "CC 48 83 C1 08 48 FF 25 ?? ?? ?? ?? CC 48 83 EC 28 48 83 C2 08 48 83 C1 08 41 83 C8 FF FF 15", 5, Kind::Jmp, nullptr, Target::caveJtWake1, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "JTn2", "JT", 0xC0EA8C, 7, orig_JTn2, "CC 48 83 C1 08 48 FF 25 ?? ?? ?? ?? CC 48 83 C1 08 48 FF 25 ?? ?? ?? ?? CC 48 83 C1 08 48 FF 25 ?? ?? ?? ?? CC 48 83 EC 28", 5, Kind::Jmp, nullptr, Target::caveJtWakeAll, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "W1B", "W1B", 0x35E114, 22, orig_W1B, "33 C9 41 0F B6 06 41 03 C7 03 C1 FF C1 83 24 83 00 41 3B CF 72 EC", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "RPA", "RPA", 0x283AB0, 5, orig_RPA, "48 89 5C 24 08 57 48 83 EC 20 48 8B FA 48 8B D9 E8 ?? ?? ?? ?? 8B 87 70 01 00 00", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "PMw", "PM", 0x13E82DA, 6, orig_PMw, "89 81 4C 42 00 00", 0, Kind::Call, nullptr, Target::caveSiW, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "PMs", "PM", 0x323C4F4, 6, orig_PMs, "85 D2 B0 01 41 0F 48 D0 89 91 4C 42 00 00 EB 02 32 C0", 8, Kind::Call, nullptr, Target::caveSiS, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "RS1", "RS", 0x13E8BD4, 5, orig_RS1, "C6 83 3A 01 00 00 00 E8 ?? ?? ?? ??", 7, Kind::Call, nullptr, Target::caveRs, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x24EBC6C },
+    { "ASp0", "AS", 0x386977, 5, orig_ASp0, "89 45 7F E8 ?? ?? ?? ?? 4C 8B E8", 3, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0xED190 },
+    { "ASp3", "AS", 0x78C058, 5, orig_ASp3, "48 89 45 48 E8 ?? ?? ?? ?? 48 8B C8", 4, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0xED190 },
+    { "ASp4", "AS", 0x38B0AB, 7, orig_ASp4, "48 8B 55 10 48 85 D2 0F 85 04 28 7E 01 F6 83 CC 01 00 00 10 0F 84 10 28 7E 01 48 63 83 8C 01 00 00 85 C0 0F 88 01 28 7E 01", 13, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "ASp6", "AS", 0x8205E9, 5, orig_ASp6, "E8 ?? ?? ?? ?? 48 89 45 30 48 8B F0", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0xED190 },
+    { "ASp11", "AS", 0x7DCFDA, 5, orig_ASp11, "BA 0B 00 00 00 49 8B CF E8 ?? ?? ?? ??", 8, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0xED190 },
+    { "ASp12", "AS", 0xE9C93, 5, orig_ASp12, "44 89 BD 88 00 00 00 E8 ?? ?? ?? ??", 7, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0xED190 },
+    { "MPCSa", "MPCS", 0x1BA4DF, 10, orig_MPCSa, "48 83 87 40 3C 00 00 08 EB 07 8B 9C 24 A8 00 00 00 48 8B 06 BA 0E 00 00 00", 0, Kind::Jmp, nullptr, Target::caveMpcsA, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "MPCSb", "MPCS", 0x1BA4F0, 8, orig_MPCSb, "8B 9C 24 A8 00 00 00 48 8B 06 BA 0E 00 00 00 48 8B CE FF 90 A8 00 00 00 84 C0 0F 84 E4 00 00 00 45", 7, Kind::Jmp, nullptr, Target::caveMpcsB, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "MPCSc", "MPCS", 0x1BAA2C, 8, orig_MPCSc, "45 84 E4 0F 84 BA 02 00 00 48 8B 06 BA 0B 00 00 00 48 8B CE FF 90 A8 00 00 00 84 C0 0F 84 8C 00 00 00", 9, Kind::Jmp, nullptr, Target::caveMpcsC, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "MLP1", "MLP", 0x1BAE54, 5, orig_MLP1, "48 89 5C 24 10 4C 89 4C 24 20 55 56 57 41 54 41 55 41 56 41 57 48 83 EC 50 8B", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "MLP2", "MLP", 0x1B9708, 5, orig_MLP2, "48 89 5C 24 10 55 56 57 41 54 41 55 41 56 41 57 48 83 EC 30 4C 8B BC", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "MLP3", "MLP", 0x6042F0, 5, orig_MLP3, "48 89 5C 24 10 44 88 4C 24 20 55 56 57 41 54", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "DSC1", "DSC", 0x1C5E92, 5, orig_DSC1, "E8 ?? ?? ?? ?? 4C 8B 65 98 45 33 C9", 0, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x10546C },
+    { "SBM1", "SBM", 0x40C98B, 5, orig_SBM1, "44 88 44 24 20 45 8B C6 E8 ?? ?? ?? ?? 48 8B 06 48 8B CE 4C 8B B3 C0 01 00 00", 8, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x942B0 },
+    { "PCM1", "PCM", 0x11B051, 5, orig_PCM1, "48 8D AB 08 07 00 00 48 8B D6 48 8B CD E8 ?? ?? ?? ?? 33 FF 84 C0", 13, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x11B100 },
+    { "CBU1", "CBU", 0x118599, 5, orig_CBU1, "48 8B CF 48 89 6C 24 20 E8 ?? ?? ?? ?? 83 A4 9F 70 0B 00 00 00", 8, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x1185B0 },
+    { "CBU2", "CBU", 0x11883E, 5, orig_CBU2, "48 8B 94 FB B0 0B 00 00 E8 ?? ?? ?? ??", 8, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0xC41680 },
+    { "CBU3", "CBU", 0x654562, 5, orig_CBU3, "46 8B 04 2E 48 8B 94 DF C0 0E 00 00 E8 ?? ?? ?? ?? 44 8B 45 BF", 12, Kind::Check, nullptr, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0xC41680 },
+    { "VSMA1", "VSMA", 0x436C46, 5, orig_VSMA1, "48 8D 95 80 50 00 00 E8 ?? ?? ?? ?? 8B 83 40 00 04 00", 7, Kind::Call, nullptr, Target::caveVsmaEntry, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x41D8A4 },
+    { "VSMA2", "VSMA", 0x41E016, 5, orig_VSMA2, "49 8B 8A 30 3D 00 00 E8 ?? ?? ?? ?? 4C 8B C3 49 8B D5 49 8B CE 8B F8", 7, Kind::Call, nullptr, Target::caveVsmaBudget, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x41F6F8 },
+    { "VSMA3", "VSMA", 0x41E056, 5, orig_VSMA3, "85 FF 0F 84 ?? ?? ?? ?? 49 8B D7 48 8B CE E8 ?? ?? ?? ?? 45 33 DB 84 C0 74 5F", 14, Kind::Call, nullptr, Target::caveVsmaBind, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x41EC44 },
+    { "RCO1", "RCO", 0x6406FE, 6, orig_RCO1, "48 8B 06 48 8B CE 49 8B 17 FF 90 B8 04 00 00 48 8B 06 0F 28 D6", 9, Kind::Call, nullptr, Target::caveRco, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "GIS1", "GIS", 0x282BDA, 5, orig_GIS1, "33 C9 E8 ?? ?? ?? ?? 8B CB 0F 28 F0 E8", 2, Kind::Call, nullptr, Target::caveGiScale, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x280E1C },
+    { "GIS2", "GIS", 0x282BE4, 5, orig_GIS2, "8B CB 0F 28 F0 E8 ?? ?? ?? ?? B9 02 00 00 00 0F 28 F8", 5, Kind::Call, nullptr, Target::caveGiScale, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x280E1C },
+    { "GIS3", "GIS", 0x282BF1, 5, orig_GIS3, "B9 02 00 00 00 0F 28 F8 E8 ?? ?? ?? ?? B9 03 00 00 00", 8, Kind::Call, nullptr, Target::caveGiScale, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x280E1C },
+    { "GIS4", "GIS", 0x282BFF, 5, orig_GIS4, "B9 03 00 00 00 44 0F 28 C0 E8 ?? ?? ?? ?? 48 8B CE 8B D7 44 0F 28 D0", 9, Kind::Call, nullptr, Target::caveGiScale, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x280E1C },
+    { "XRS1", "XRS", 0x63FC26, 5, orig_XRS1, "0F 28 F7 49 8B F1 49 8B D8 48 8B EA E8 ?? ?? ?? ?? 48 8B 05", 12, Kind::Call, nullptr, Target::caveRenderDims, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x63FDC0 },
+    { "XRS2", "XRS", 0x2BBC8FC, 5, orig_XRS2, "41 C6 82 D8 20 00 00 01 E8 ?? ?? ?? ?? 0F 57 C9 0F 57 C0 8B 08", 8, Kind::Call, nullptr, Target::caveRenderDims, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x63FDC0 },
+    { "XRS3", "XRS", 0x2C982B, 5, orig_XRS3, "41 C7 82 D8 12 00 00 00 00 E0 3F E8 ?? ?? ?? ?? 81 7C 24 44 D0 02 00 00", 11, Kind::Call, nullptr, Target::caveRenderDims, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x63FDC0 },
+    { "XRS4", "XRS", 0x2AFCC02, 5, orig_XRS4, "75 04 32 C0 EB 49 48 8D 4C 24 30 E8 ?? ?? ?? ?? 4C 8B 15", 11, Kind::Call, nullptr, Target::caveRenderDims, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x63FDC0 },
+    { "EPL1", "EPL", 0x5F0DA5, 5, orig_EPL1, "48 8B 4F 18 48 8B D6 E8 ?? ?? ?? ?? 48 8B D6 48 8B CF E8", 7, Kind::Call, nullptr, Target::caveMeshLod, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x2FCA38 },
+    { "EPF1", "EPF", 0x47E03A, 8, orig_EPF1, "F3 0F 11 05 ?? ?? ?? ?? F3 0F 11 0D ?? ?? ?? ?? F3 0F 11 15 ?? ?? ?? ?? 44 89 1D", 8, Kind::Call, nullptr, Target::caveFxSim, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "EPF2", "EPF", 0x47E042, 8, orig_EPF2, "F3 0F 11 0D ?? ?? ?? ?? F3 0F 11 15 ?? ?? ?? ?? 44 89 1D ?? ?? ?? ?? 44 89 1D", 8, Kind::Call, nullptr, Target::caveFxDraw, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "PAM1", "PAM", 0x70F63, 8, orig_PAM1, "0F 28 F7 F3 0F 58 77 74 F3 44 0F 2C F6 66 41 0F 6E C6", 0, Kind::Call, nullptr, Target::caveParticleSpawn, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "RDR", "RD", 0xEA563, 5, orig_RDR, "E8 ?? ?? ?? ?? 88 05 ?? ?? ?? ?? 0F B6 05 ?? ?? ?? ??", 0, Kind::Call, nullptr, Target::caveRDWait, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "RDW", "RD", 0x1C7781B, 9, orig_RDW, "F0 FF 4B 30 E9 ?? ?? ?? ??", 0, Kind::Jmp, nullptr, Target::caveRDWake, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "M2S0", "M2S", 0xA1126, 5, orig_M2S0, "F0 45 0F B1 29 0F 1F 44 00 00", 0, Kind::Bytes, repl_M2S0, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "RDD1", "RDD", 0xA43CB, 5, orig_RDD1, "10 B5 C0 00 00 00 E8 ?? ?? ?? ?? 0F 2F F0 48", 6, Kind::Call, nullptr, Target::caveDrawLimit, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x683DC },
+    { "RDD2", "RDD", 0x6869B, 5, orig_RDD2, "87 D8 00 00 00 00 E8 ?? ?? ?? ?? 0F 2F F0 76", 6, Kind::Call, nullptr, Target::caveDrawLimit, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x683DC },
+    { "RDD3", "RDD", 0x66DFB, 5, orig_RDD3, "88 A7 D8 00 00 00 E8 ?? ?? ?? ?? 0F 2F F0 76", 6, Kind::Call, nullptr, Target::caveDrawLimit, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x683DC },
+    { "RDD4", "RDD", 0xC8914, 5, orig_RDD4, "D3 48 8B CF 76 15 E8 ?? ?? ?? ?? 0F 2F F0 72", 6, Kind::Call, nullptr, Target::caveDrawLimit, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x683DC },
+    { "RDD5", "RDD", 0xC8929, 5, orig_RDD5, "00 01 32 C0 EB 0C E8 ?? ?? ?? ?? 0F 2F F0 77", 6, Kind::Call, nullptr, Target::caveDrawLimit, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x683DC },
+    { "RDP1", "RDP", 0x1A3593, 5, orig_RDP1, "88 87 B1 02 00 00 E8 ?? ?? ?? ??", 6, Kind::Call, nullptr, Target::cavePlaceDist, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x1A23D4 },
+    { "RDP2", "RDP", 0x1A35BF, 5, orig_RDP2, "E8 ?? ?? ?? ?? 0F 28 E0 F3 0F 10 05 ?? ?? ?? ??", 0, Kind::Call, nullptr, Target::cavePlaceDist, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x1A23D4 },
+    { "RDP3", "RDP", 0x1A2353, 5, orig_RDP3, "01 00 00 49 8B C8 E8 ?? ?? ?? ?? F3 44 0F 10", 6, Kind::Call, nullptr, Target::cavePlaceDist, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x1A23D4 },
+    { "RDP4", "RDP", 0x42F4EA, 5, orig_RDP4, "88 A8 38 09 00 00 E8 ?? ?? ?? ?? 0F 28 D0 E8", 6, Kind::Call, nullptr, Target::cavePlaceDist, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x1A23D4 },
+    { "RDP5", "RDP", 0x2E4925, 5, orig_RDP5, "8B 99 C4 02 00 00 E8 ?? ?? ?? ?? 48 8D 8E 20", 6, Kind::Call, nullptr, Target::cavePlaceDist, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x1A23D4 },
+    { "RDP6", "RDP", 0x2E76C3, 5, orig_RDP6, "E8 ?? ?? ?? ?? 41 0F 2F C5 76 18", 0, Kind::Call, nullptr, Target::cavePlaceDist, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x1A23D4 },
+    { "RDP7", "RDP", 0x4CC412, 5, orig_RDP7, "C0 75 38 49 8B CF E8 ?? ?? ?? ?? 44 0F 2F E8", 6, Kind::Call, nullptr, Target::cavePlaceDist, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x1A23D4 },
+    { "RDP8", "RDP", 0x1F613E, 5, orig_RDP8, "E8 ?? ?? ?? ?? 8A 87 CD AD 00 00", 0, Kind::Call, nullptr, Target::cavePlaceDist, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x1A23D4 },
+    { "RDP9", "RDP", 0x222CA5E, 5, orig_RDP9, "8B 53 1C E8 ?? ?? ?? ?? 48 85 C0 74 52 F3 0F 10 98 20 01 00 00 48 8B C8 F3 0F 10 A0 24 01 00 00 F3 0F 10 90 28 01 00 00 F3 0F 5C 5F 30 F3 0F 5C 67 34 F3 0F 5C 57 38 E8 ?? ?? ?? ??", 55, Kind::Call, nullptr, Target::cavePlaceDist, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x1A23D4 },
+    { "RDP10", "RDP", 0x222CB00, 5, orig_RDP10, "0F 57 F6 E8 ?? ?? ?? ?? 48 85 C0 74 52 F3 0F 10 98 20 01 00 00 48 8B C8 F3 0F 10 A0 24 01 00 00 F3 0F 10 90 28 01 00 00 F3 0F 5C 5F 30 F3 0F 5C 67 34 F3 0F 5C 57 38 E8 ?? ?? ?? ??", 55, Kind::Call, nullptr, Target::cavePlaceDist, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x1A23D4 },
+    { "RDC1", "RDC", 0x326CD7, 6, orig_RDC1, "0F 85 0E 01 00 00 41 0F 2F F0 77 ?? F3 0F 10 8B", 6, Kind::Jmp, nullptr, Target::caveCharLod, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "RDF1", "RDF", 0x38E10F, 5, orig_RDF1, "8B 42 04 39 06 75 EF 48 85 D2 74 11 48 8B 52 18 4D 8B C1 49 8B CA E8 ?? ?? ?? ?? FF C3 41 FF C6 48", 22, Kind::Call, nullptr, Target::cavePropDist, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0xC41680 },
+    { "FWP", "FWP", 0x1B6D990, 7, orig_FWP, "48 8B 8F C8 01 00 00 E8 ?? ?? ?? ?? FF C3 84 DB 0F 85 ?? ?? ?? ?? 33 C9 FF 15", 0, Kind::Jmp, nullptr, Target::caveFwp, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "WF1a", "WF", 0xA0A0B, 7, orig_WF1a, "48 69 F5 58 04 00 00 BF 01 00 00 00 48 03 71 10 48 8B 0E", 0, Kind::Bytes, repl_WF1a, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "WF1b", "WF", 0xA0A38, 7, orig_WF1b, "48 81 EE 58 04 00 00 48 2B EF 79 D7 40 8A FB 48 8B", 0, Kind::Bytes, repl_WF1b, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "WF2a", "WF", 0xA0AAB, 7, orig_WF2a, "49 69 C8 58 04 00 00", 0, Kind::Bytes, repl_WF2a, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "WF2b", "WF", 0xA0ACF, 7, orig_WF2b, "48 81 E9 58 04 00 00", 0, Kind::Bytes, repl_WF2b, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "J2p1", "J2", 0x9BEED, 8, orig_J2p1, "BA EF FF FF FF 49 8B 3E", 0, Kind::Jmp, nullptr, Target::caveJ2Prio1, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "J2p2", "J2", 0x9B1C2, 8, orig_J2p2, "49 8B 1E BA EF FF FF FF 87 53 1C 83 FA F0 0F 85 ?? ?? ?? ??", 0, Kind::Jmp, nullptr, Target::caveJ2Prio2, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "J2p3", "J2", 0x9934D, 8, orig_J2p3, "48 85 C0 74 39 48 8B 18 BA EF FF FF FF 87 53 1C 83 FA EF 74 0C BF F0 FF", 5, Kind::Jmp, nullptr, Target::caveJ2Prio3, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "J2p4", "J2", 0x9C714, 5, orig_J2p4, "48 89 5C 24 08 57 48 83 EC 20 48 8B 19 BA EF FF FF FF 87 53 1C 83 FA", 0, Kind::Jmp, nullptr, Target::caveJ2Prio4, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "J2p5", "J2", 0x9C754, 5, orig_J2p5, "48 89 5C 24 08 57 48 83 EC 20 BA EF FF FF FF 48 8B D9 87 51 1C 83 FA", 0, Kind::Jmp, nullptr, Target::caveJ2Prio5, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "J2l1", "J2", 0x9BBE3, 5, orig_J2l1, "F0 0F B1 71 2C", 0, Kind::Bytes, repl_J2l1, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "J2l2", "J2", 0x9BC42, 5, orig_J2l2, "33 C0 F0 0F B1 72 10 66 0F 1F 84 00 00 00 00 00 8B C8 44 8B C0", 2, Kind::Bytes, repl_J2l2, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "J2l3", "J2", 0xA09FE, 5, orig_J2l3, "33 C0 F0 0F B1 59 2C 83 E8 01 48 63 E8 78 39", 2, Kind::Bytes, repl_J2l3, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "J2l4", "J2", 0xA0A25, 5, orig_J2l4, "33 C0 F0 0F B1 59 10 44 8B C0 40 84 C7 75 2D 8A C3", 2, Kind::Bytes, repl_J2l4, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "J2l5", "J2", 0xA0A99, 6, orig_J2l5, "F0 44 0F B1 59 2C", 0, Kind::Bytes, repl_J2l5, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "J2l6", "J2", 0xA0ABF, 6, orig_J2l6, "F0 45 0F B1 59 10", 0, Kind::Bytes, repl_J2l6, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "J2l7", "J2", 0xA02B1, 6, orig_J2l7, "45 33 FF 33 C0 F0 44 0F B1 79 2C 48 8B 69 10 4C 63 C0 48 2B D5", 5, Kind::Bytes, repl_J2l7, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "J2l8", "J2", 0xA0310, 6, orig_J2l8, "33 C0 F0 44 0F B1 79 10 44 8B C0 A8 01 75 3C 41 8A C7", 2, Kind::Bytes, repl_J2l8, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "J2l9", "J2", 0xA0B1B, 6, orig_J2l9, "C9 74 3B 33 C0 F0 44 0F B1 49 10 B3 01 44 8B C0 84 C3 75 0B 41", 5, Kind::Bytes, repl_J2l9, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "J2l10", "J2", 0x37974, 9, orig_J2l10, "33 C0 F0 44 0F B1 AE 54 04 00 00 A8 01 74 18 48 8B 9C 24", 2, Kind::Bytes, repl_J2l10, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "NSa", "NS", 0x9B62C, 2, orig_NSa, "74 1A 4C 8B 74 24 30", 0, Kind::Bytes, repl_NSa, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "NSb", "NS", 0x9B648, 8, orig_NSb, "C3 33 C9 FF 15 ?? ?? ?? ?? EB DC", 1, Kind::Call, nullptr, Target::caveNoSleepPause, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "PFG", "PFG", 0x42E2FB, 5, orig_PFG, "44 8B 4D 00 B8 01 00 00 00 48 8B 55 48 88 44 24 50 89 44 24 48 8B 45", 4, Kind::Bytes, repl_PFG, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "MLM1", "MLM", 0x9E37D, 6, orig_MLM1, "41 80 BE 4C 02 00 00 00 0F 85 ?? ?? ?? ?? 48 8B 74 24 48 48 8B 7C 24 40 48 85 FF", 8, Kind::Jmp, nullptr, Target::caveMlm, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "TSQr", "TSQ", 0x13DF7ED, 6, orig_TSQr, "48 8B 4B 38 48 8B 53 48 48 8B 01 FF 50 08 8B 43 24 24 0F 3C 01 74 0C B8 01 00 00 00 87 43 34 83 4B 24 01", 8, Kind::Jmp, nullptr, Target::caveTsqReq, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "TSQt", "TSQ", 0x13DF82E, 6, orig_TSQt, "48 8B 4B 38 48 8B 53 48 48 8B 01 FF 50 10 8B 43 24 24 0F 3C 01 74 48 B8 01 00 00 00 87 43 34", 8, Kind::Jmp, nullptr, Target::caveTsqSync, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "TSMa", "TSM", 0x9D794, 6, orig_TSMa, "48 8B 0B 48 8D 55 C7 48 8B 01 FF 50 10 48 8B 03 40 0F B6 F6 44 88 6D 67 80 78 57 00 41 0F 45 F5", 7, Kind::Jmp, nullptr, Target::caveTsmStep, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "TSMb", "TSM", 0x9D7F0, 5, orig_TSMb, "48 8B CF E8 ?? ?? ?? ?? 40 84 F6 75 5F 49 8B 4C 24 08 49 39 0C 24 74 62", 8, Kind::Jmp, nullptr, Target::caveTsmCheck, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "UTM1", "UTM", 0x4A66B9, 5, orig_UTM1, "48 8D 97 08 06 00 00 48 8D 8F A8 06 00 00 E8 ?? ?? ?? ?? 0F B6 87 C8 0C 00 00 48 8D 8F C0 0C 00 00", 14, Kind::Jmp, nullptr, Target::caveUtm, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x4A5F80 },
+    { "SFA1", "SFA", 0x97620, 8, orig_SFA1, "41 8B 51 08 48 8B 4F 10 44 8B 04 91 41 81 E0 FF", 0, Kind::Jmp, nullptr, Target::caveSfa, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "SFB1", "SFB", 0x421FE, 5, orig_SFB1, "0F 28 44 01 10 0F 28 4C 01 20 0F 28 54 01 30 0F 28 5C 01 40 E8 ?? ?? ?? ?? F3 45 0F 10 68 04", 0, Kind::Jmp, nullptr, Target::caveSfbFull, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "LRL2", "LRL", 0xC2CB8, 8, orig_LRL2, "8E 68 02 00 00 8D 14 85 02 00 00 00 33 C0 F0 0F B1 5C 91 04", 12, Kind::Bytes, repl_LRL2, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "LRL3", "LRL", 0x12A491, 7, orig_LRL3, "33 C0 F0 44 0F B1 39 A8 04 74 05 41 B4 01 EB 03", 0, Kind::Bytes, repl_LRL3, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "OPF1", "OPF", 0x19FCBF, 9, orig_OPF1, "49 8B 4F 28 40 88 7C 24 40 40 88 7C 24 41 48 85", 0, Kind::Jmp, nullptr, Target::caveOpf1, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "OPF2a", "OPF", 0x19E3AB, 7, orig_OPF2a, "48 8B 83 40 02 00 00 48 8B 0C F8 48 85 C9 74 10", 0, Kind::Jmp, nullptr, Target::caveOpf2a, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "OPF2b", "OPF", 0x129C62, 6, orig_OPF2b, "48 8B 0B 48 85 C9 74 14 48 8B 49 28 48 85 C9 74", 0, Kind::Jmp, nullptr, Target::caveOpf2b, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "OPF3", "OPF", 0x12DC60, 7, orig_OPF3, "55 05 EB 7B 0F B6 45 45 4C 8D 8D 90 2D 00 00 48", 8, Kind::Jmp, nullptr, Target::caveOpf3, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "OPF4a", "OPF", 0x13C536D, 9, orig_OPF4a, "48 8B 41 40 48 8B F1 48 8B 78 08 48 8B 18 48 C1 E7 04 48 03 FB 48 3B DF 0F 84 96 00 00 00 4C 8B 43 08 4C 89 44 24 38", 30, Kind::Jmp, nullptr, Target::caveOpf4a, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "OPF4b", "OPF", 0x129685, 6, orig_OPF4b, "4C 8B 03 4D 85 C0 74 47", 0, Kind::Jmp, nullptr, Target::caveOpf4b, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
 };
 constexpr int kNumSites = sizeof(kSites) / sizeof(kSites[0]);
 
 static const uint8_t dep_0[] = { 0x45, 0x33, 0xC9, 0x45, 0x33, 0xC0, 0x33, 0xC9, 0x41, 0x8D, 0x51, 0x01 };
-static const uint8_t dep_1[] = { 0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x6C, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0xD9, 0xE8, 0xE0, 0x07, 0x00, 0x00, 0x48, 0x8B, 0x33, 0x33, 0xFF, 0x39, 0x7B, 0x18, 0x76, 0x1B, 0x8B, 0x6B, 0x18, 0x48, 0x8B, 0x4B, 0x08, 0x48, 0x8B, 0x0C, 0x39, 0xFF, 0x15 };
-static const uint8_t dep_2[] = { 0x8B, 0x95, 0xA8, 0x03, 0x00, 0x00, 0x48, 0x8B, 0xCD, 0xE8, 0x24, 0x77, 0x61, 0xFE, 0xFF, 0xC3, 0x84, 0xDB, 0x75, 0x08, 0x33, 0xC9, 0xFF, 0x15, 0xB2, 0x0E, 0xEB, 0x01 };
-static const uint8_t dep_3[] = { 0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0xD9, 0xE8, 0x5E, 0x6E, 0x59, 0xFE, 0x84, 0xC0, 0x74, 0x26, 0xE8, 0x41, 0x6E, 0x59, 0xFE, 0x84, 0xC0, 0x75, 0x1D, 0xE8, 0x40, 0xF1, 0xB0, 0x00, 0x84, 0xC0, 0x75, 0x14, 0xE8, 0x3B, 0x87, 0x5D, 0x00, 0x48, 0x8B, 0x03, 0x33, 0xD2, 0x48, 0x8B, 0xCB, 0xFF, 0x50, 0x38, 0xB0, 0x01 };
+static const uint8_t dep_1[] = { 0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x6C, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0xD9, 0xE8, 0xA0, 0x01, 0x00, 0x00, 0x48, 0x8B, 0x33, 0x33, 0xFF, 0x39, 0x7B, 0x18, 0x76, 0x1B, 0x8B, 0x6B, 0x18, 0x48, 0x8B, 0x4B, 0x08, 0x48, 0x8B, 0x0C, 0x39, 0xFF, 0x15 };
+static const uint8_t dep_2[] = { 0x8B, 0x95, 0xA8, 0x03, 0x00, 0x00, 0x48, 0x8B, 0xCD, 0xE8, 0x8C, 0x30, 0x47, 0xFE, 0xFF, 0xC3, 0x84, 0xDB, 0x75, 0x08, 0x33, 0xC9, 0xFF, 0x15, 0x0E, 0x1A, 0xFC, 0x01 };
+static const uint8_t dep_3[] = { 0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0xD9, 0xE8, 0x8E, 0xB4, 0x13, 0xFE, 0x84, 0xC0, 0x74, 0x26, 0xE8, 0x71, 0xB4, 0x13, 0xFE, 0x84, 0xC0, 0x75, 0x1D, 0xE8, 0xF0, 0xD7, 0xB2, 0x00, 0x84, 0xC0, 0x75, 0x14, 0xE8, 0xEB, 0x11, 0x62, 0x00, 0x48, 0x8B, 0x03, 0x33, 0xD2, 0x48, 0x8B, 0xCB, 0xFF, 0x50, 0x38, 0xB0, 0x01 };
 static const uint8_t dep_4[] = { 0x40, 0x53, 0x48, 0x81, 0xEC, 0xB0, 0x00, 0x00, 0x00, 0x80, 0xB9, 0x1B, 0x07, 0x00, 0x00, 0x00 };
 static const uint8_t dep_5[] = { 0x48, 0x89, 0x5C, 0x24, 0x10, 0x57 };
 static const uint8_t dep_6[] = { 0x80, 0xBB, 0x38, 0x02, 0x00, 0x00, 0x00 };
@@ -864,47 +859,47 @@ static const uint8_t dep_13[] = { 0x89, 0x83, 0x44, 0x02, 0x00, 0x00 };
 static const uint8_t dep_14[] = { 0x48, 0xFF, 0x87, 0x10, 0x0D, 0x00, 0x00 };
 static const uint8_t dep_17[] = { 0xFF, 0x83, 0x60, 0x3C, 0x00, 0x00 };
 static const uint8_t dep_18[] = { 0xFF, 0x87, 0x60, 0x3C, 0x00, 0x00 };
-static const uint8_t dep_21[] = { 0x48, 0x8B, 0x0D, 0x91, 0x46, 0x18, 0x04 };
-static const uint8_t dep_23[] = { 0x48, 0x89, 0x5C, 0x24, 0x10, 0x56, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0x81, 0xC0, 0x01, 0x00, 0x00, 0x48, 0x8B, 0xF1, 0xF6, 0x80, 0xAC, 0x03, 0x00, 0x00, 0x04, 0x0F, 0x84, 0x9B, 0x7C, 0x8E, 0x01 };
-static const uint8_t dep_24[] = { 0xFF, 0xC3, 0x84, 0xDB, 0x74, 0x14, 0x80, 0xBE, 0xF8, 0x05, 0x00, 0x00, 0x00, 0x75, 0xF1 };
-static const uint8_t dep_25[] = { 0xEB, 0xE2 };
-static const uint8_t dep_26[] = { 0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0xD9, 0x48, 0x8B, 0xD1, 0x48, 0x8B, 0x49, 0x38, 0xE8, 0xC3, 0x90, 0x6C, 0xFF, 0x48, 0x8B, 0x43, 0x38 };
+static const uint8_t dep_21[] = { 0x48, 0x8B, 0x0D, 0x78, 0x51, 0x6D, 0x04 };
+static const uint8_t dep_23[] = { 0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0x81, 0xC0, 0x01, 0x00, 0x00, 0x33, 0xFF, 0x48, 0x8B, 0xF1, 0xF6, 0x80, 0xAC, 0x03, 0x00, 0x00, 0x04, 0x0F, 0x84, 0x94, 0xB5, 0xA6, 0x01 };
+static const uint8_t dep_24[] = { 0xFF, 0xC3, 0x84, 0xDB, 0x74, 0x0B, 0x40, 0x38, 0xBE, 0xF8, 0x05, 0x00, 0x00, 0x75, 0xF1 };
+static const uint8_t dep_25[] = { 0xEB, 0xEB };
+static const uint8_t dep_26[] = { 0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0xD9, 0x48, 0x8B, 0xD1, 0x48, 0x8B, 0x49, 0x38, 0xE8, 0x2F, 0x0A, 0x6A, 0xFF, 0x48, 0x8B, 0x43, 0x38 };
 static const uint8_t dep_27[] = { 0x33, 0xC0, 0x48, 0x83, 0xC4, 0x20, 0x5B, 0xC3 };
 static const uint8_t dep_28[] = { 0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48, 0x83, 0xEC, 0x20 };
-static const uint8_t dep_29[] = { 0x8B, 0xDE, 0x48, 0x8B, 0x8F, 0xD0, 0x01, 0x00, 0x00, 0x33, 0xC0, 0xF0, 0x0F, 0xB1, 0x31, 0xA8, 0x01, 0x74, 0x2A, 0x48, 0x8B, 0x87, 0xD0, 0x01, 0x00, 0x00, 0x48, 0x8B, 0x48, 0x08, 0x48, 0x85, 0xC9, 0x74, 0x0A, 0x48, 0x8B, 0x49, 0x20, 0xFF, 0x15, 0xBD, 0x37, 0x8A, 0x03, 0xFF, 0xC3, 0x84, 0xDB, 0x75, 0xCF, 0x33, 0xC9, 0xFF, 0x15, 0x9F, 0x37, 0x8A, 0x03, 0xEB, 0xC5 };
+static const uint8_t dep_29[] = { 0x8B, 0xDE, 0x48, 0x8B, 0x8F, 0xD0, 0x01, 0x00, 0x00, 0x33, 0xC0, 0xF0, 0x0F, 0xB1, 0x31, 0xA8, 0x01, 0x74, 0x2A, 0x48, 0x8B, 0x87, 0xD0, 0x01, 0x00, 0x00, 0x48, 0x8B, 0x48, 0x08, 0x48, 0x85, 0xC9, 0x74, 0x0A, 0x48, 0x8B, 0x49, 0x20, 0xFF, 0x15, 0x1D, 0x81, 0x86, 0x03, 0xFF, 0xC3, 0x84, 0xDB, 0x75, 0xCF, 0x33, 0xC9, 0xFF, 0x15, 0xF7, 0x80, 0x86, 0x03, 0xEB, 0xC5 };
 static const uint8_t dep_30[] = { 0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48, 0x83, 0xEC, 0x20 };
-static const uint8_t dep_31[] = { 0x48, 0x8B, 0x97, 0xC8, 0x01, 0x00, 0x00, 0x33, 0xC0, 0xF0, 0x0F, 0xB1, 0x32, 0xA8, 0x01, 0x0F, 0x85, 0xD6, 0xD7, 0x50, 0x01 };
-static const uint8_t dep_32[] = { 0x48, 0x8B, 0x8F, 0xC8, 0x01, 0x00, 0x00, 0xE8, 0xD2, 0xC3, 0x68, 0xFE, 0xFF, 0xC3, 0x84, 0xDB, 0x0F, 0x85, 0xFF, 0x27, 0xAF, 0xFE, 0x33, 0xC9, 0xFF, 0x15, 0xF4, 0xFB, 0xF2, 0x01, 0x90, 0xE9, 0xF1, 0x27, 0xAF, 0xFE };
-static const uint8_t dep_33[] = { 0x45, 0x33, 0xC0, 0x48, 0x8B, 0xCB, 0x41, 0x8D, 0x50, 0x01, 0xE8, 0x8F, 0x7C, 0x5C, 0xFE, 0x33, 0xC0, 0xF0, 0x0F, 0xB1, 0x2B };
+static const uint8_t dep_31[] = { 0x48, 0x8B, 0x97, 0xC8, 0x01, 0x00, 0x00, 0x33, 0xC0, 0xF0, 0x0F, 0xB1, 0x32, 0xA8, 0x01, 0x0F, 0x85, 0x40, 0x1E, 0x7E, 0x01 };
+static const uint8_t dep_32[] = { 0x48, 0x8B, 0x8F, 0xC8, 0x01, 0x00, 0x00, 0xE8, 0xC8, 0x98, 0x81, 0xFE, 0xFF, 0xC3, 0x84, 0xDB, 0x0F, 0x85, 0x95, 0xE1, 0x81, 0xFE, 0x33, 0xC9, 0xFF, 0x15, 0x8A, 0x19, 0x08, 0x02, 0x90, 0xE9, 0x87, 0xE1, 0x81, 0xFE };
+static const uint8_t dep_33[] = { 0x45, 0x33, 0xC0, 0x48, 0x8B, 0xCB, 0x41, 0x8D, 0x50, 0x01, 0xE8, 0x8B, 0xBD, 0x42, 0xFE, 0x33, 0xC0, 0xF0, 0x0F, 0xB1, 0x2B };
 static const uint8_t dep_34[] = { 0x8B, 0xDE, 0x48, 0x8B, 0x8F, 0xD0, 0x01, 0x00, 0x00, 0x33, 0xC0, 0xF0, 0x0F, 0xB1, 0x31, 0xA8, 0x01, 0x74, 0x2A };
-static const uint8_t dep_35[] = { 0x48, 0x8B, 0x97, 0xC8, 0x01, 0x00, 0x00, 0x33, 0xC0, 0xF0, 0x0F, 0xB1, 0x32, 0xA8, 0x01, 0x0F, 0x85, 0xD6, 0xD7, 0x50, 0x01 };
+static const uint8_t dep_35[] = { 0x48, 0x8B, 0x97, 0xC8, 0x01, 0x00, 0x00, 0x33, 0xC0, 0xF0, 0x0F, 0xB1, 0x32, 0xA8, 0x01, 0x0F, 0x85, 0x40, 0x1E, 0x7E, 0x01 };
 static const uint8_t dep_36[] = { 0x48, 0x89, 0x54, 0x24, 0x10, 0x55, 0x53, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x8D, 0x6C, 0x24, 0xE1, 0x48, 0x81, 0xEC, 0xA8, 0x00, 0x00, 0x00, 0x4C, 0x8D, 0xA1, 0xAC, 0x01, 0x00, 0x00, 0x48, 0x8B, 0xF9 };
-static const uint8_t dep_37[] = { 0x41, 0xB5, 0x01, 0x45, 0x85, 0xF6, 0x0F, 0x84, 0x55, 0x20, 0x72, 0xFE, 0x33, 0xDB, 0x45, 0x8B, 0xE6, 0x44, 0x8B, 0x75, 0x77, 0x8B, 0xF3, 0x44, 0x8B, 0xFB, 0x48, 0x8B, 0x87, 0xD0, 0x05, 0x00, 0x00, 0x49, 0x8B, 0x0C, 0x07, 0x33, 0xC0, 0xF0, 0x0F, 0xB1, 0x19, 0xA8, 0x01, 0x74, 0x15, 0x48, 0x8B, 0x8F, 0xD0, 0x05, 0x00, 0x00, 0x44, 0x8A, 0xEB, 0x49, 0x8B, 0x0C, 0x0F, 0xE8, 0x58, 0x65, 0x71, 0xFE, 0xEB, 0x16, 0x48, 0x8B, 0x87, 0xE8, 0x05, 0x00, 0x00, 0x39, 0x5C, 0x06, 0x10, 0x76, 0x05, 0x44, 0x03, 0x74, 0x06, 0x18, 0x89, 0x5C, 0x06, 0x10, 0x49, 0x83, 0xC7, 0x08, 0x48, 0x83, 0xC6, 0x20, 0x49, 0x83, 0xEC, 0x01, 0x75, 0xB2, 0x8B, 0x5D, 0xA7, 0x45, 0x33, 0xC0, 0x44, 0x89, 0x75, 0x77, 0x44, 0x8B, 0x75, 0xAF, 0x45, 0x84, 0xED, 0x0F, 0x85, 0xE2, 0x1F, 0x72, 0xFE, 0xFF, 0xC3, 0x89, 0x5D, 0xA7, 0x84, 0xDB, 0x0F, 0x85, 0x74, 0xFF, 0xFF, 0xFF, 0x33, 0xC9, 0xFF, 0x15, 0x3A, 0x9D, 0xFB, 0x01, 0x45, 0x33, 0xC0, 0xE9, 0x64, 0xFF, 0xFF, 0xFF };
-static const uint8_t dep_38[] = { 0x48, 0x89, 0x5C, 0x24, 0x10, 0x56, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0x81, 0xC0, 0x01, 0x00, 0x00, 0x48, 0x8B, 0xF1, 0xF6, 0x80, 0xAC, 0x03, 0x00, 0x00, 0x04 };
-static const uint8_t dep_39[] = { 0x48, 0x83, 0xB9, 0xC8, 0x05, 0x00, 0x00, 0x00, 0x0F, 0x84, 0x75, 0x83, 0x71, 0xFE, 0x33, 0xDB, 0x48, 0x89, 0x7C, 0x24, 0x30, 0x8B, 0xFB, 0x48, 0x8B, 0x8E, 0xC8, 0x05, 0x00, 0x00, 0x33, 0xC0, 0xF0, 0x0F, 0xB1, 0x19, 0xA8, 0x01, 0x74, 0x2B, 0x48, 0x8B, 0x86, 0xC8, 0x05, 0x00, 0x00, 0x48, 0x8B, 0x48, 0x08, 0x48, 0x85, 0xC9, 0x74, 0x0A, 0x48, 0x8B, 0x49, 0x20, 0xFF, 0x15, 0x3A, 0xA9, 0xFB, 0x01, 0xFF, 0xC7, 0x40, 0x84, 0xFF, 0x75, 0xCE, 0x33, 0xC9, 0xFF, 0x15, 0x1B, 0xA9, 0xFB, 0x01, 0xEB, 0xC4, 0x48, 0x8B, 0x7C, 0x24, 0x30, 0xE9, 0x26, 0x83, 0x71, 0xFE };
-static const uint8_t dep_40[] = { 0x66, 0x90, 0x8B, 0x41, 0x30, 0x39, 0x41, 0x2C, 0x0F, 0x95, 0x05, 0x61, 0x4E, 0x48, 0x04, 0x0F, 0xB6, 0x05, 0x5A, 0x4E, 0x48, 0x04, 0x84, 0xC0, 0x75, 0xE8, 0xC3 };
+static const uint8_t dep_37[] = { 0x41, 0xB5, 0x01, 0x45, 0x85, 0xF6, 0x0F, 0x84, 0xAC, 0x90, 0x59, 0xFE, 0x33, 0xDB, 0x45, 0x8B, 0xE6, 0x44, 0x8B, 0x75, 0x77, 0x8B, 0xF3, 0x44, 0x8B, 0xFB, 0x48, 0x8B, 0x87, 0xD0, 0x05, 0x00, 0x00, 0x49, 0x8B, 0x0C, 0x07, 0x33, 0xC0, 0xF0, 0x0F, 0xB1, 0x19, 0xA8, 0x01, 0x74, 0x15, 0x48, 0x8B, 0x8F, 0xD0, 0x05, 0x00, 0x00, 0x44, 0x8A, 0xEB, 0x49, 0x8B, 0x0C, 0x0F, 0xE8, 0x83, 0x08, 0x88, 0xFE, 0xEB, 0x16, 0x48, 0x8B, 0x87, 0xE8, 0x05, 0x00, 0x00, 0x39, 0x5C, 0x06, 0x10, 0x76, 0x05, 0x44, 0x03, 0x74, 0x06, 0x18, 0x89, 0x5C, 0x06, 0x10, 0x49, 0x83, 0xC7, 0x08, 0x48, 0x83, 0xC6, 0x20, 0x49, 0x83, 0xEC, 0x01, 0x75, 0xB2, 0x8B, 0x5D, 0xA7, 0x45, 0x33, 0xC0, 0x44, 0x89, 0x75, 0x77, 0x44, 0x8B, 0x75, 0xAF, 0x45, 0x84, 0xED, 0x0F, 0x85, 0x39, 0x90, 0x59, 0xFE, 0xFF, 0xC3, 0x89, 0x5D, 0xA7, 0x84, 0xDB, 0x0F, 0x85, 0x74, 0xFF, 0xFF, 0xFF, 0x33, 0xC9, 0xFF, 0x15, 0x05, 0x89, 0x0E, 0x02, 0x45, 0x33, 0xC0, 0xE9, 0x64, 0xFF, 0xFF, 0xFF };
+static const uint8_t dep_38[] = { 0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0x81, 0xC0, 0x01, 0x00, 0x00, 0x33, 0xFF, 0x48, 0x8B, 0xF1, 0xF6, 0x80, 0xAC, 0x03, 0x00, 0x00, 0x04 };
+static const uint8_t dep_39[] = { 0x48, 0x39, 0xB9, 0xC8, 0x05, 0x00, 0x00, 0x0F, 0x84, 0x6A, 0x4A, 0x59, 0xFE, 0x8B, 0xDF, 0x48, 0x8B, 0x8E, 0xC8, 0x05, 0x00, 0x00, 0x33, 0xC0, 0xF0, 0x0F, 0xB1, 0x39, 0xA8, 0x01, 0x0F, 0x84, 0x53, 0x4A, 0x59, 0xFE, 0x48, 0x8B, 0x8E, 0xC8, 0x05, 0x00, 0x00, 0xE8, 0x74, 0x0F, 0x88, 0xFE, 0xFF, 0xC3, 0x84, 0xDB, 0x75, 0xD9, 0x33, 0xC9, 0xFF, 0x15, 0x3A, 0x90, 0x0E, 0x02, 0xEB, 0xCF };
+static const uint8_t dep_40[] = { 0x66, 0x90, 0x8B, 0x41, 0x30, 0x39, 0x41, 0x2C, 0x0F, 0x95, 0x05, 0x61, 0x2F, 0x5E, 0x04, 0x0F, 0xB6, 0x05, 0x5A, 0x2F, 0x5E, 0x04, 0x84, 0xC0, 0x75, 0xE8, 0xC3 };
 static const uint8_t dep_41[] = { 0x80, 0xB9, 0x28, 0x77, 0x00, 0x00, 0x00 };
 static const uint8_t dep_42[] = { 0x80, 0xBB, 0x28, 0x77, 0x00, 0x00, 0x00, 0x75, 0xEF };
 static const uint8_t dep_43[] = { 0xFF, 0x50, 0x40 };
-static const uint8_t dep_44[] = { 0x48, 0x89, 0x4C, 0x24, 0x08, 0x48, 0x83, 0xEC, 0x28, 0x48, 0x8D, 0x54, 0x24, 0x30, 0x48, 0xC7, 0x44, 0x24, 0x30, 0x01, 0x00, 0x00, 0x00, 0x48, 0x8D, 0x0D, 0x7A, 0x79, 0xD5, 0x03, 0xE8, 0x05, 0x00, 0x00, 0x00, 0x48, 0x83, 0xC4, 0x28, 0xC3 };
+static const uint8_t dep_44[] = { 0x48, 0x89, 0x4C, 0x24, 0x08, 0x48, 0x83, 0xEC, 0x28, 0x48, 0x8D, 0x54, 0x24, 0x30, 0x48, 0xC7, 0x44, 0x24, 0x30, 0x01, 0x00, 0x00, 0x00, 0x48, 0x8D, 0x0D, 0x0E, 0x0B, 0x43, 0x04, 0xE8, 0x05, 0x00, 0x00, 0x00, 0x48, 0x83, 0xC4, 0x28, 0xC3 };
 static const uint8_t dep_45[] = { 0x48, 0x83, 0xEC, 0x28, 0x48, 0x8B, 0x05 };
-static const uint8_t dep_46[] = { 0xE8, 0xE4, 0x1A, 0x02, 0x00 };
+static const uint8_t dep_46[] = { 0xE8, 0x90, 0xF5, 0x06, 0x00 };
 static const uint8_t dep_47[] = { 0x48, 0x85, 0xDB };
 static const uint8_t dep_48[] = { 0xEB, 0x5B };
-static const uint8_t dep_49[] = { 0x4C, 0x89, 0x4C, 0x24, 0x20, 0x4C, 0x89, 0x44, 0x24, 0x18, 0x89, 0x54, 0x24, 0x10, 0x48, 0x89, 0x4C, 0x24, 0x08, 0x53, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x83, 0xEC, 0x68 };
-static const uint8_t dep_50[] = { 0x48, 0x8B, 0x84, 0x24, 0xC0, 0x00, 0x00, 0x00 };
-static const uint8_t dep_51[] = { 0xE8, 0xA2, 0x08, 0x00, 0x00 };
-static const uint8_t dep_52[] = { 0xE8, 0x29, 0x04, 0x00, 0x00 };
-static const uint8_t dep_53[] = { 0xE8, 0xC3, 0x95, 0xE3, 0xFF };
+static const uint8_t dep_49[] = { 0x4C, 0x89, 0x4C, 0x24, 0x20, 0x4C, 0x89, 0x44, 0x24, 0x18, 0x89, 0x54, 0x24, 0x10, 0x48, 0x89, 0x4C, 0x24, 0x08, 0x53, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x83, 0xEC, 0x78 };
+static const uint8_t dep_50[] = { 0x48, 0x8B, 0x84, 0x24, 0xD0, 0x00, 0x00, 0x00 };
+static const uint8_t dep_51[] = { 0xE8, 0x66, 0x08, 0x00, 0x00 };
+static const uint8_t dep_52[] = { 0xE8, 0x19, 0x04, 0x00, 0x00 };
+static const uint8_t dep_53[] = { 0xE8, 0xB3, 0x40, 0x06, 0x00 };
 static const uint8_t dep_54[] = { 0x48, 0x8B, 0x9F, 0x40, 0x04, 0x00, 0x00, 0xF0, 0xFF, 0x43, 0x30 };
 static const uint8_t dep_55[] = { 0x49, 0x8B, 0x95, 0xA0, 0x01, 0x00, 0x00, 0x49, 0xBF, 0xAB, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0xAA, 0x2A, 0x49, 0x8B, 0xC7, 0x33, 0xED, 0x48, 0x8B, 0x1A, 0x48, 0x8B, 0x4A, 0x08, 0x48, 0x2B, 0xCB };
 static const uint8_t dep_56[] = { 0x0F, 0x84, 0x14, 0x01, 0x00, 0x00 };
-static const uint8_t dep_57[] = { 0x39, 0x99, 0x00, 0x70, 0x00, 0x00, 0x7E, 0x20, 0x48, 0x63, 0xC3, 0x48, 0x8D, 0x4F, 0x08, 0x48, 0x69, 0xD0, 0xA8, 0x01, 0x00, 0x00, 0x48, 0x03, 0xCA, 0xE8, 0x35, 0xF7, 0xF1, 0xFF, 0xFF, 0xC3, 0x3B, 0x9F, 0x00, 0x70, 0x00, 0x00 };
-static const uint8_t dep_58[] = { 0x39, 0x99, 0x00, 0x70, 0x00, 0x00, 0x7E, 0x23, 0x48, 0x63, 0xC3, 0x48, 0x8D, 0x8F, 0xA8, 0x00, 0x00, 0x00, 0x48, 0x69, 0xD0, 0xA8, 0x01, 0x00, 0x00, 0x48, 0x03, 0xCA, 0xE8, 0x38, 0x0D, 0x00, 0x00, 0xFF, 0xC3, 0x3B, 0x9F, 0x00, 0x70, 0x00, 0x00 };
-static const uint8_t dep_59[] = { 0x48, 0x8D, 0xB1, 0xD8, 0x06, 0x00, 0x00, 0x49, 0x8B, 0xD8, 0x48, 0x8B, 0xCE, 0x48, 0x8B, 0xFA, 0xE8, 0x64, 0xE2, 0x93, 0xFF, 0x84, 0xC0, 0x75, 0x39 };
-static const uint8_t dep_60[] = { 0x48, 0x8B, 0xD7, 0x48, 0x8B, 0xCE, 0xE8, 0x2B, 0xE2, 0x93, 0xFF, 0x84, 0xC0, 0x74, 0xE9 };
+static const uint8_t dep_57[] = { 0x39, 0x99, 0x00, 0x70, 0x00, 0x00, 0x7E, 0x20, 0x48, 0x63, 0xC3, 0x48, 0x8D, 0x4F, 0x08, 0x48, 0x69, 0xD0, 0xA8, 0x01, 0x00, 0x00, 0x48, 0x03, 0xCA, 0xE8, 0xAD, 0xA0, 0xFF, 0xFF, 0xFF, 0xC3, 0x3B, 0x9F, 0x00, 0x70, 0x00, 0x00 };
+static const uint8_t dep_58[] = { 0x39, 0x99, 0x00, 0x70, 0x00, 0x00, 0x7E, 0x23, 0x48, 0x63, 0xC3, 0x48, 0x8D, 0x8F, 0xA8, 0x00, 0x00, 0x00, 0x48, 0x69, 0xD0, 0xA8, 0x01, 0x00, 0x00, 0x48, 0x03, 0xCA, 0xE8, 0x7C, 0x00, 0x00, 0x00, 0xFF, 0xC3, 0x3B, 0x9F, 0x00, 0x70, 0x00, 0x00 };
+static const uint8_t dep_59[] = { 0x48, 0x8D, 0xB1, 0xD8, 0x06, 0x00, 0x00, 0x49, 0x8B, 0xD8, 0x48, 0x8B, 0xCE, 0x48, 0x8B, 0xFA, 0xE8, 0x18, 0x2C, 0x09, 0x00, 0x84, 0xC0, 0x75, 0x39 };
+static const uint8_t dep_60[] = { 0x48, 0x8B, 0xD7, 0x48, 0x8B, 0xCE, 0xE8, 0xDF, 0x2B, 0x09, 0x00, 0x84, 0xC0, 0x74, 0xE9 };
 static const uint8_t dep_61[] = { 0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0x09, 0x48, 0x8B, 0xDA, 0x48, 0x8B, 0x01, 0xFF, 0x50, 0x40, 0x48, 0x3B, 0xD8, 0x0F, 0x96, 0xC0, 0x48, 0x83, 0xC4, 0x20, 0x5B, 0xC3 };
-static const uint8_t dep_62[] = { 0x48, 0x8B, 0xC2, 0x48, 0x8B, 0x79, 0x20, 0x48, 0x8B, 0xD9, 0x48, 0x3B, 0x79, 0x30, 0x74, 0x54, 0x48, 0x85, 0xC0, 0x0F, 0x85, 0x54, 0x23, 0x7F, 0x01, 0x48, 0x8B, 0x4B, 0x18, 0x48, 0x8B, 0x01, 0xFF, 0x50, 0x40, 0x48, 0x3B, 0xF8, 0x76, 0x0A };
+static const uint8_t dep_62[] = { 0x48, 0x8B, 0xC2, 0x48, 0x8B, 0x79, 0x20, 0x48, 0x8B, 0xD9, 0x48, 0x3B, 0x79, 0x30, 0x74, 0x54, 0x48, 0x85, 0xC0, 0x0F, 0x85, 0x24, 0x06, 0x9C, 0x01, 0x48, 0x8B, 0x4B, 0x18, 0x48, 0x8B, 0x01, 0xFF, 0x50, 0x40, 0x48, 0x3B, 0xF8, 0x76, 0x0A };
 static const uint8_t dep_63[] = { 0xEB, 0xE7 };
 static const uint8_t dep_64[] = { 0x48, 0x8B, 0x01 };
 static const uint8_t dep_65[] = { 0x48, 0x8B, 0xE8 };
@@ -913,46 +908,46 @@ static const uint8_t dep_67[] = { 0x48, 0x8B, 0x6B, 0x70 };
 static const uint8_t dep_68[] = { 0x48, 0x69, 0xF5, 0x58, 0x04, 0x00, 0x00, 0xBF, 0x01, 0x00, 0x00, 0x00, 0x48, 0x03, 0x71, 0x10, 0x48, 0x8B, 0x0E };
 static const uint8_t dep_69[] = { 0x8B, 0xD0, 0x83, 0xE2, 0xFE, 0xF0, 0x0F, 0xB1, 0x51, 0x10, 0x41, 0x3B, 0xC0, 0x75, 0xBC, 0x40, 0x84, 0xC7, 0x74, 0xBF, 0x48, 0x8B, 0x49, 0x08 };
 static const uint8_t dep_70[] = { 0x40, 0x8A, 0xC7 };
-static const uint8_t dep_71[] = { 0x48, 0x69, 0xDF, 0x58, 0x04, 0x00, 0x00, 0x48, 0x03, 0x59, 0x10, 0x48, 0x8B, 0x0B };
-static const uint8_t dep_72[] = { 0x8B, 0xD0, 0x83, 0xE2, 0xFE, 0xF0, 0x0F, 0xB1, 0x51, 0x10, 0x41, 0x3B, 0xC0, 0x75, 0xC0, 0xA8, 0x01, 0x74, 0xC3, 0x48, 0x8B, 0x49, 0x08 };
+static const uint8_t dep_71[] = { 0x49, 0x69, 0xC8, 0x58, 0x04, 0x00, 0x00, 0x48, 0x03, 0xCA, 0x4C, 0x8B, 0x09 };
+static const uint8_t dep_72[] = { 0x8B, 0xD0, 0x83, 0xE2, 0xFE, 0xF0, 0x41, 0x0F, 0xB1, 0x51, 0x10, 0x41, 0x3B, 0xC2, 0x75, 0xD2, 0xA8, 0x01, 0x74, 0xD8, 0x49, 0x8B, 0x49, 0x08 };
 static const uint8_t dep_73[] = { 0x48, 0x8B, 0xF9 };
 static const uint8_t dep_74[] = { 0x33, 0xC0, 0xF0, 0x0F, 0xB1, 0x73, 0x48, 0x23, 0xC5, 0x3B, 0xC5, 0x74, 0x30, 0x48, 0x8B, 0x0F, 0x48, 0x85, 0xC9, 0x74, 0x33, 0x33, 0xC0, 0xF0, 0x0F, 0xB1, 0x71, 0x10, 0x8B, 0xD0, 0x44, 0x8B, 0xC0, 0x83, 0xCA, 0x01, 0xF0, 0x0F, 0xB1, 0x51, 0x10, 0x41, 0x3B, 0xC0, 0x75, 0xEE, 0x48, 0x8B, 0x49, 0x08, 0x83, 0xCA, 0xFF };
-static const uint8_t dep_75[] = { 0xEB, 0x0B, 0xB9, 0x01, 0x00, 0x00, 0x00, 0xFF, 0x15, 0xF0, 0x66, 0xE7, 0x01, 0x33, 0xC0, 0xF0, 0x0F, 0xB1, 0x73, 0x48, 0x23, 0xC5, 0x3B, 0xC5, 0x74, 0xE8, 0xF0, 0xFF, 0x4B, 0x30, 0x48, 0x8B, 0xCF, 0xE8, 0xB3, 0x41, 0x5D, 0xFE, 0x84, 0xC0, 0x75, 0x90 };
+static const uint8_t dep_75[] = { 0xEB, 0x0B, 0xB9, 0x01, 0x00, 0x00, 0x00, 0xFF, 0x15, 0xCC, 0xAE, 0xF8, 0x01, 0x33, 0xC0, 0xF0, 0x0F, 0xB1, 0x73, 0x48, 0x23, 0xC5, 0x3B, 0xC5, 0x74, 0xE8, 0xF0, 0xFF, 0x4B, 0x30, 0x48, 0x8B, 0xCF, 0xE8, 0x5B, 0x6B, 0x43, 0xFE, 0x84, 0xC0, 0x75, 0x90 };
 static const uint8_t dep_76[] = { 0x48, 0x8B, 0x5D, 0x98 };
-static const uint8_t dep_77[] = { 0x48, 0x8B, 0x15, 0xB3, 0x5B, 0xB4, 0x02, 0x0F, 0x1F, 0x00, 0x80, 0x7A, 0x12, 0x00, 0x74, 0x10, 0x48, 0x8D, 0x4D, 0xA0 };
-static const uint8_t dep_78[] = { 0x48, 0x8B, 0x4D, 0xA0, 0xEB, 0x08, 0xE8, 0xB1, 0xEB, 0x16, 0xFF, 0x48, 0x63, 0xC8, 0x48, 0x2B, 0xCB, 0x0F, 0x57, 0xC0, 0x78, 0x07, 0xF3, 0x48, 0x0F, 0x2A, 0xC1, 0xEB, 0x15, 0x48, 0x8B, 0xC1, 0x83, 0xE1, 0x01, 0x48, 0xD1, 0xE8, 0x48, 0x0B, 0xC1, 0xF3, 0x48, 0x0F, 0x2A, 0xC0, 0xF3, 0x0F, 0x58, 0xC0, 0x48, 0x8B, 0x15, 0x67, 0x5B, 0xB4, 0x02, 0x0F, 0x57, 0xC9, 0x48, 0x8B, 0x4A, 0x18, 0x48, 0x85, 0xC9, 0x78, 0x07, 0xF3, 0x48, 0x0F, 0x2A, 0xC9, 0xEB, 0x15, 0x48, 0x8B, 0xC1, 0x83, 0xE1, 0x01, 0x48, 0xD1, 0xE8, 0x48, 0x0B, 0xC1, 0xF3, 0x48, 0x0F, 0x2A, 0xC8, 0xF3, 0x0F, 0x58, 0xC9, 0xF3, 0x0F, 0x5E, 0xC1, 0x0F, 0x2F, 0xF0, 0x77, 0x86 };
-static const uint8_t dep_79[] = { 0xF3, 0x0F, 0x10, 0x35, 0x9C, 0x01, 0x16, 0x02 };
+static const uint8_t dep_77[] = { 0x48, 0x8B, 0x15, 0xD7, 0x61, 0x2D, 0x03, 0x0F, 0x1F, 0x00, 0x80, 0x7A, 0x12, 0x00, 0x74, 0x10, 0x48, 0x8D, 0x4D, 0xA0 };
+static const uint8_t dep_78[] = { 0x48, 0x8B, 0x4D, 0xA0, 0xEB, 0x08, 0xE8, 0x15, 0x88, 0x02, 0xFF, 0x48, 0x63, 0xC8, 0x48, 0x2B, 0xCB, 0x0F, 0x57, 0xC0, 0x78, 0x07, 0xF3, 0x48, 0x0F, 0x2A, 0xC1, 0xEB, 0x15, 0x48, 0x8B, 0xC1, 0x83, 0xE1, 0x01, 0x48, 0xD1, 0xE8, 0x48, 0x0B, 0xC1, 0xF3, 0x48, 0x0F, 0x2A, 0xC0, 0xF3, 0x0F, 0x58, 0xC0, 0x48, 0x8B, 0x15, 0x8B, 0x61, 0x2D, 0x03, 0x0F, 0x57, 0xC9, 0x48, 0x8B, 0x4A, 0x18, 0x48, 0x85, 0xC9, 0x78, 0x07, 0xF3, 0x48, 0x0F, 0x2A, 0xC9, 0xEB, 0x15, 0x48, 0x8B, 0xC1, 0x83, 0xE1, 0x01, 0x48, 0xD1, 0xE8, 0x48, 0x0B, 0xC1, 0xF3, 0x48, 0x0F, 0x2A, 0xC8, 0xF3, 0x0F, 0x58, 0xC9, 0xF3, 0x0F, 0x5E, 0xC1, 0x0F, 0x2F, 0xF0, 0x77, 0x86 };
+static const uint8_t dep_79[] = { 0xF3, 0x0F, 0x10, 0x35, 0x68, 0xD5, 0x28, 0x02 };
 static const uint8_t dep_80[] = { 0x6F, 0x12, 0x83, 0x3A };
-static const uint8_t dep_91[] = { 0x48, 0x83, 0xCB, 0xFF, 0x44, 0x8B, 0xCB, 0xFF, 0x15, 0x01, 0xE4, 0x7C, 0x03, 0x48, 0x8B, 0x8F, 0x80, 0x05, 0x00, 0x00, 0x48, 0x8D, 0x54, 0x24, 0x30, 0x48, 0x8B, 0x01, 0x48, 0xFF, 0xC3, 0x66, 0x44, 0x39, 0x34, 0x5A, 0x75, 0xF6, 0x44, 0x8D, 0x0C, 0x1B, 0x8B, 0xD6, 0x4C, 0x8D, 0x44, 0x24, 0x30 };
+static const uint8_t dep_91[] = { 0x48, 0x83, 0xCB, 0xFF, 0x44, 0x8B, 0xCB, 0xFF, 0x15, 0x49, 0x41, 0xBB, 0x03, 0x48, 0x8B, 0x8F, 0x80, 0x05, 0x00, 0x00, 0x48, 0x8D, 0x54, 0x24, 0x30, 0x48, 0x8B, 0x01, 0x48, 0xFF, 0xC3, 0x66, 0x44, 0x39, 0x34, 0x5A, 0x75, 0xF6, 0x44, 0x8D, 0x0C, 0x1B, 0x8B, 0xD6, 0x4C, 0x8D, 0x44, 0x24, 0x30 };
 static const uint8_t dep_92[] = { 0x48, 0x8B, 0x8B, 0x80, 0x05, 0x00, 0x00, 0x48, 0x8B, 0x01 };
 static const uint8_t dep_93[] = { 0x48, 0x8B, 0x8B, 0x80, 0x05, 0x00, 0x00, 0x48, 0x8B, 0x01 };
 static const uint8_t dep_94[] = { 0x03, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00 };
-static const uint8_t dep_95[] = { 0xF3, 0x0F, 0x10, 0x35, 0x9C, 0x01, 0x16, 0x02 };
+static const uint8_t dep_95[] = { 0xF3, 0x0F, 0x10, 0x35, 0x68, 0xD5, 0x28, 0x02 };
 static const uint8_t dep_96[] = { 0x80, 0x7A, 0x12, 0x00, 0x74, 0x10, 0x48, 0x8D, 0x4D, 0xA0 };
-static const uint8_t dep_97[] = { 0x48, 0x8B, 0x4D, 0xA0, 0xEB, 0x08, 0xE8, 0xB1, 0xEB, 0x16, 0xFF, 0x48, 0x63, 0xC8, 0x48, 0x2B, 0xCB, 0x0F, 0x57, 0xC0, 0x78, 0x07, 0xF3, 0x48, 0x0F, 0x2A, 0xC1, 0xEB, 0x15, 0x48, 0x8B, 0xC1, 0x83, 0xE1, 0x01, 0x48, 0xD1, 0xE8, 0x48, 0x0B, 0xC1, 0xF3, 0x48, 0x0F, 0x2A, 0xC0, 0xF3, 0x0F, 0x58, 0xC0, 0x48, 0x8B, 0x15, 0x67, 0x5B, 0xB4, 0x02, 0x0F, 0x57, 0xC9, 0x48, 0x8B, 0x4A, 0x18, 0x48, 0x85, 0xC9, 0x78, 0x07, 0xF3, 0x48, 0x0F, 0x2A, 0xC9, 0xEB, 0x15, 0x48, 0x8B, 0xC1, 0x83, 0xE1, 0x01, 0x48, 0xD1, 0xE8, 0x48, 0x0B, 0xC1, 0xF3, 0x48, 0x0F, 0x2A, 0xC8, 0xF3, 0x0F, 0x58, 0xC9, 0xF3, 0x0F, 0x5E, 0xC1 };
+static const uint8_t dep_97[] = { 0x48, 0x8B, 0x4D, 0xA0, 0xEB, 0x08, 0xE8, 0x15, 0x88, 0x02, 0xFF, 0x48, 0x63, 0xC8, 0x48, 0x2B, 0xCB, 0x0F, 0x57, 0xC0, 0x78, 0x07, 0xF3, 0x48, 0x0F, 0x2A, 0xC1, 0xEB, 0x15, 0x48, 0x8B, 0xC1, 0x83, 0xE1, 0x01, 0x48, 0xD1, 0xE8, 0x48, 0x0B, 0xC1, 0xF3, 0x48, 0x0F, 0x2A, 0xC0, 0xF3, 0x0F, 0x58, 0xC0, 0x48, 0x8B, 0x15, 0x8B, 0x61, 0x2D, 0x03, 0x0F, 0x57, 0xC9, 0x48, 0x8B, 0x4A, 0x18, 0x48, 0x85, 0xC9, 0x78, 0x07, 0xF3, 0x48, 0x0F, 0x2A, 0xC9, 0xEB, 0x15, 0x48, 0x8B, 0xC1, 0x83, 0xE1, 0x01, 0x48, 0xD1, 0xE8, 0x48, 0x0B, 0xC1, 0xF3, 0x48, 0x0F, 0x2A, 0xC8, 0xF3, 0x0F, 0x58, 0xC9, 0xF3, 0x0F, 0x5E, 0xC1 };
 static const uint8_t dep_98[] = { 0xE9, 0xA2, 0xF8, 0xFF, 0xFF };
-static const uint8_t dep_99[] = { 0x44, 0x3B, 0x7A, 0x18, 0x7D, 0x59, 0x4D, 0x8B, 0x34, 0x24, 0x4D, 0x8B, 0x83, 0xC8, 0x01, 0x00, 0x00, 0x4D, 0x85, 0xF6, 0x74, 0x49, 0x49, 0x8B, 0x4E, 0x68, 0x48, 0x85, 0xC9, 0x74, 0x40, 0x49, 0x8D, 0x90, 0xE0, 0x74, 0x00, 0x00, 0x48, 0x81, 0xC1, 0x08, 0x01, 0x00, 0x00, 0x4D, 0x8B, 0x80, 0xB0, 0x6E, 0x00, 0x00, 0xE8, 0xF7, 0x1B, 0xF4, 0xFF, 0x49, 0x8B, 0x4E, 0x68, 0xBA, 0xFF, 0x00, 0x00, 0x00, 0x41, 0xB8, 0x10, 0x00, 0x00, 0x00, 0xE8, 0xAB, 0x1D, 0xF4, 0xFF, 0x48, 0x8B, 0x54, 0x24, 0x30, 0x48, 0x8B, 0x44, 0x24, 0x40, 0x4C, 0x8B, 0x9C, 0x24, 0x90, 0x00, 0x00, 0x00, 0x41, 0xFF, 0xC7, 0x49, 0xFF, 0xC5, 0x49, 0x83, 0xC4, 0x08, 0x4C, 0x3B, 0xE8, 0x7C, 0x92 };
-static const uint8_t dep_103[] = { 0x33, 0xD2, 0xF0, 0x0F, 0xB1, 0x11, 0xA8, 0x01 };
+static const uint8_t dep_99[] = { 0x85, 0xFF, 0x78, 0x51, 0x41, 0x3B, 0x7E, 0x18, 0x7D, 0x4B, 0x49, 0x8B, 0x04, 0x36, 0x48, 0x85, 0xC0, 0x74, 0x42, 0x48, 0x8B, 0x48, 0x68, 0x48, 0x85, 0xC9, 0x74, 0x39, 0x4C, 0x8B, 0x05, 0x7D, 0x8A, 0x72, 0x04, 0x48, 0x81, 0xC1, 0x08, 0x01, 0x00, 0x00, 0x49, 0x8D, 0x90, 0xE0, 0x74, 0x00, 0x00, 0x4D, 0x8B, 0x80, 0xB0, 0x6E, 0x00, 0x00, 0xE8, 0x77, 0x78, 0xEC, 0xFF, 0x49, 0x8B, 0x0C, 0x36, 0xBA, 0xFF, 0x00, 0x00, 0x00, 0x41, 0xB8, 0x10, 0x00, 0x00, 0x00, 0x48, 0x8B, 0x49, 0x68, 0xE8, 0x27, 0x7A, 0xEC, 0xFF, 0xFF, 0xC7, 0x48, 0x83, 0xC6, 0x08 };
+static const uint8_t dep_103[] = { 0x33, 0xC0, 0xF0, 0x44, 0x0F, 0xB1, 0x19, 0xA8, 0x01 };
 static const uint8_t dep_107[] = { 0x0F, 0x28, 0x02, 0x48, 0x8B, 0xC1, 0x66, 0x0F, 0x7F, 0x01, 0xC7, 0x41, 0x0C, 0x00, 0x00, 0x00, 0x00, 0xC3 };
 static const uint8_t dep_115[] = { 0x4C, 0x8B, 0x81, 0x90, 0x00, 0x00, 0x00, 0x33, 0xC0, 0x4D, 0x85, 0xC0, 0x74, 0x0D, 0x48, 0x63, 0xC2, 0x48, 0x69, 0xC0, 0x68, 0x02, 0x00, 0x00, 0x49, 0x03, 0xC0, 0xC3 };
 static const uint8_t dep_116[] = { 0x48, 0x8B, 0xF8, 0x4D, 0x85, 0xC9, 0x74, 0x48, 0x48, 0x85, 0xC0, 0x74, 0x43 };
-static const uint8_t dep_117[] = { 0x84, 0xC0, 0x75, 0x0C, 0xE8, 0x4D, 0xBB, 0xD3, 0xFF, 0x41, 0x8A, 0xF7, 0x84, 0xC0, 0x74, 0x03 };
-static const uint8_t dep_118[] = { 0x44, 0x8A, 0xFF, 0x40, 0x8A, 0xC7, 0x8B, 0x35, 0xB3, 0x06, 0x22, 0x04, 0x88, 0x83, 0x55, 0x20, 0x00, 0x00 };
+static const uint8_t dep_117[] = { 0x84, 0xC0, 0x75, 0x0C, 0xE8, 0x8A, 0xE0, 0xD9, 0xFF, 0x41, 0x8A, 0xF7, 0x84, 0xC0, 0x74, 0x03 };
+static const uint8_t dep_118[] = { 0x44, 0x8A, 0xFF, 0x40, 0x8A, 0xC7, 0x8B, 0x35, 0xE0, 0x2B, 0x62, 0x04, 0x88, 0x83, 0x55, 0x20, 0x00, 0x00 };
 static const uint8_t dep_119[] = { 0xC7, 0x87, 0x4C, 0x42, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00 };
 static const uint8_t dep_120[] = { 0x45, 0x84, 0x2E, 0x74, 0x08, 0x45, 0x8A, 0xE5, 0x44, 0x8B, 0xEE, 0xEB, 0x0A, 0x44, 0x8B, 0xAF, 0x4C, 0x42, 0x00, 0x00 };
-static const uint8_t dep_121[] = { 0x8B, 0x05, 0xC1, 0xAB, 0x26, 0x03, 0x3B, 0x87, 0xC0, 0x01, 0x00, 0x00, 0x74, 0x26, 0x89, 0x87, 0xC0, 0x01, 0x00, 0x00, 0x49, 0x8B, 0x4F, 0x70, 0x48, 0x39, 0x99, 0x38, 0x25, 0x00, 0x00, 0x74, 0x08, 0x39, 0x99, 0x44, 0x25, 0x00, 0x00, 0x7D, 0x0B, 0x85, 0xC0, 0x0F, 0x48, 0xC3 };
-static const uint8_t dep_122[] = { 0x48, 0x83, 0xEC, 0x28, 0xE8, 0x93, 0x0B, 0xB9, 0xFE, 0x45, 0x33, 0xC0, 0x84, 0xC0, 0x75, 0x10, 0x85, 0xD2, 0xB0, 0x01, 0x41, 0x0F, 0x48, 0xD0 };
+static const uint8_t dep_121[] = { 0x8B, 0x05, 0x0A, 0x47, 0x50, 0x03, 0x3B, 0x83, 0xC8, 0x01, 0x00, 0x00, 0x74, 0x26, 0x89, 0x83, 0xC8, 0x01, 0x00, 0x00, 0x49, 0x8B, 0x4F, 0x70, 0x48, 0x39, 0xB9, 0x38, 0x25, 0x00, 0x00, 0x74, 0x08, 0x39, 0xB9, 0x44, 0x25, 0x00, 0x00, 0x7D, 0x0B, 0x85, 0xC0, 0x0F, 0x48, 0xC7 };
+static const uint8_t dep_122[] = { 0x48, 0x83, 0xEC, 0x28, 0xE8, 0x0F, 0xAA, 0xA3, 0xFE, 0x45, 0x33, 0xC0, 0x84, 0xC0, 0x75, 0x10, 0x85, 0xD2, 0xB0, 0x01, 0x41, 0x0F, 0x48, 0xD0 };
 static const uint8_t dep_123[] = { 0xEB, 0x02, 0x32, 0xC0, 0x48, 0x83, 0xC4, 0x28, 0xC3 };
 static const uint8_t dep_124[] = { 0x33, 0xC0, 0x48, 0x39, 0x81, 0x38, 0x25, 0x00, 0x00, 0x74, 0x0A, 0x39, 0x81, 0x44, 0x25, 0x00, 0x00, 0x7C, 0x02, 0xB0, 0x01, 0xC3 };
-static const uint8_t dep_125[] = { 0x48, 0x8B, 0x15, 0x00, 0x78, 0x27, 0x03 };
+static const uint8_t dep_125[] = { 0x48, 0x8B, 0x15, 0xB8, 0x13, 0x51, 0x03 };
 static const uint8_t dep_126[] = { 0x48, 0x89, 0x5C, 0x24, 0x08, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x8D, 0xAC, 0x24, 0x20, 0xFE, 0xFF, 0xFF };
 static const uint8_t dep_127[] = { 0x84, 0xC0, 0x74, 0x21 };
 static const uint8_t dep_128[] = { 0x8B, 0x81, 0xCC, 0x01, 0x00, 0x00, 0x0F, 0xA3, 0xD0, 0x72, 0x03, 0x33, 0xC0, 0xC3, 0x8B, 0xC2, 0x48, 0x63, 0x94, 0x81, 0x7C, 0x01, 0x00, 0x00, 0x85, 0xD2, 0x78, 0xEF, 0x48, 0x8B, 0x44, 0xD1, 0x10, 0xC3 };
 static const uint8_t dep_129[] = { 0x81, 0x7D, 0x70, 0xDE, 0x10, 0x00, 0x00 };
-static const uint8_t dep_130[] = { 0x41, 0x3B, 0x9D, 0x98, 0x13, 0x00, 0x00, 0x75, 0x0D, 0x41, 0x38, 0xB5, 0xAC, 0x13, 0x00, 0x00, 0x0F, 0x85, 0x5D, 0x02, 0x00, 0x00 };
+static const uint8_t dep_130[] = { 0x41, 0x3B, 0x85, 0x98, 0x13, 0x00, 0x00, 0x75, 0x0D, 0x41, 0x38, 0x9D, 0xAC, 0x13, 0x00, 0x00, 0x0F, 0x85, 0x00, 0x03, 0x00, 0x00 };
 static const uint8_t dep_131[] = { 0x3B, 0x87, 0x98, 0x13, 0x00, 0x00, 0x0F, 0x85, 0xC5, 0x00, 0x00, 0x00, 0x41, 0x38, 0xBF, 0xAC, 0x13, 0x00, 0x00, 0x0F, 0x84, 0xB8, 0x00, 0x00, 0x00 };
-static const uint8_t dep_132[] = { 0x44, 0x3B, 0xBF, 0x98, 0x13, 0x00, 0x00, 0x75, 0x0D, 0x80, 0xBF, 0xAC, 0x13, 0x00, 0x00, 0x00, 0x0F, 0x85, 0x33, 0x5D, 0x80, 0x01 };
-static const uint8_t dep_133[] = { 0x45, 0x3B, 0x8E, 0x98, 0x13, 0x00, 0x00, 0x75, 0x0D, 0x41, 0x38, 0x9E, 0xAC, 0x13, 0x00, 0x00, 0x0F, 0x85, 0xBB, 0x83, 0x48, 0x01 };
+static const uint8_t dep_132[] = { 0x44, 0x3B, 0xA7, 0x98, 0x13, 0x00, 0x00, 0x75, 0x0D, 0x80, 0xBF, 0xAC, 0x13, 0x00, 0x00, 0x00, 0x0F, 0x85, 0x9E, 0x2C, 0x7E, 0x01 };
+static const uint8_t dep_133[] = { 0x45, 0x3B, 0x8E, 0x98, 0x13, 0x00, 0x00, 0x75, 0x0D, 0x41, 0x38, 0x9E, 0xAC, 0x13, 0x00, 0x00, 0x0F, 0x85, 0x9B, 0x69, 0x71, 0x01 };
 static const uint8_t dep_134[] = { 0xC6, 0x86, 0xAC, 0x13, 0x00, 0x00, 0x01 };
 static const uint8_t dep_135[] = { 0x42, 0x8B, 0x1C, 0x38, 0x41, 0x89, 0x9E, 0x80, 0x02, 0x00, 0x00, 0x4C, 0x89, 0xB6, 0xF0, 0x12, 0x00, 0x00, 0x89, 0x9C, 0x24, 0xA8, 0x00, 0x00, 0x00 };
 static const uint8_t dep_136[] = { 0x8B, 0x9C, 0x24, 0xA8, 0x00, 0x00, 0x00 };
@@ -963,37 +958,37 @@ static const uint8_t dep_140[] = { 0x0F, 0x84, 0xDE, 0x00, 0x00, 0x00 };
 static const uint8_t dep_141[] = { 0x45, 0x84, 0xE4, 0x0F, 0x84, 0xBA, 0x02, 0x00, 0x00 };
 static const uint8_t dep_142[] = { 0x48, 0x8B, 0xCE, 0xFF, 0x90, 0xA8, 0x00, 0x00, 0x00, 0x84, 0xC0, 0x0F, 0x84, 0x8C, 0x00, 0x00, 0x00 };
 static const uint8_t dep_143[] = { 0x41, 0xBC, 0x8A, 0x00, 0x00, 0x00, 0x48, 0x8B, 0x06, 0xBA, 0x0C, 0x00, 0x00, 0x00 };
-static const uint8_t dep_144[] = { 0xB9, 0xF1, 0xAB, 0xC4, 0x03, 0xE8, 0x88, 0xF7, 0x96, 0xFE, 0x48, 0x8B, 0xD0, 0x48, 0x8D, 0x4D, 0xB0, 0xE8, 0xEC, 0xAF, 0x6D, 0xFE, 0xBE, 0x01, 0x00, 0x00, 0x00, 0x48, 0x8B, 0xD0, 0x44, 0x8A, 0xC6, 0xE8, 0x98, 0x86, 0x23, 0xFF, 0x44, 0x38, 0x6F, 0x55, 0x0F, 0x85, 0xAD, 0x01, 0x00, 0x00, 0xE8, 0x91, 0xE9, 0x3A, 0x00, 0x84, 0xC0, 0x0F, 0x84, 0xA0, 0x01, 0x00, 0x00 };
+static const uint8_t dep_144[] = { 0xE8, 0x47, 0x79, 0x0E, 0xFF, 0xB9, 0xF1, 0xAB, 0xC4, 0x03, 0xE8, 0xDD, 0xBC, 0x4F, 0xFE, 0x48, 0x8B, 0xD0, 0x48, 0x8D, 0x4D, 0xB0, 0xE8, 0x69, 0x35, 0x20, 0xFE, 0x48, 0x8B, 0xD0, 0x44, 0x8A, 0xC6, 0xE8, 0x26, 0x79, 0x0E, 0xFF, 0x44, 0x38, 0x6F, 0x7D, 0x0F, 0x85, 0xAD, 0x01, 0x00, 0x00, 0xE8, 0x43, 0x20, 0x41, 0x00, 0x84, 0xC0, 0x0F, 0x84, 0xA0, 0x01, 0x00, 0x00 };
 static const uint8_t dep_145[] = { 0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x83, 0x79, 0x18, 0x08, 0x48, 0x8B, 0xD9, 0x72 };
-static const uint8_t dep_146[] = { 0x48, 0x8B, 0xD3, 0x49, 0x8B, 0xCE, 0xE8, 0xD2, 0xF6, 0xFF, 0xFF, 0x84, 0xC0, 0x0F, 0x84, 0xF4, 0x03, 0x00, 0x00 };
+static const uint8_t dep_146[] = { 0x48, 0x8B, 0xD3, 0x49, 0x8B, 0xCE, 0xE8, 0xDA, 0x15, 0x00, 0x00, 0x84, 0xC0, 0x0F, 0x84, 0xF4, 0x03, 0x00, 0x00 };
 static const uint8_t dep_147[] = { 0x4C, 0x8B, 0xC3, 0x49, 0x8B, 0xD5, 0x49, 0x8B, 0xCE, 0x8B, 0xF8 };
 static const uint8_t dep_148[] = { 0x8B, 0x53, 0x08, 0x8B, 0x4B, 0x04, 0x89, 0x8E, 0x98, 0x03, 0x00, 0x00, 0x89, 0x96, 0x9C, 0x03, 0x00, 0x00, 0x85, 0xFF, 0x0F, 0x84 };
 static const uint8_t dep_149[] = { 0x4C, 0x8B, 0x81, 0x18, 0x01, 0x04, 0x00, 0x4D, 0x85, 0xC0, 0x74, 0x23, 0x8B, 0x02, 0x83, 0xE0, 0x0F, 0x0F, 0xAF, 0x81, 0xE8, 0x00, 0x04, 0x00, 0x03, 0x42, 0x08, 0x0F, 0xAF, 0x81, 0xE4, 0x00, 0x04, 0x00, 0x03, 0x42, 0x04, 0x41, 0xF6, 0x04, 0x80, 0x04, 0x74, 0x03, 0xB0, 0x01, 0xC3, 0x32, 0xC0, 0xC3 };
-static const uint8_t dep_150[] = { 0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x41, 0x8B, 0xD8, 0x48, 0x85, 0xC9, 0x74, 0x21, 0xBA, 0xE9, 0xFA, 0xB3, 0x37, 0x41, 0xB8, 0x04, 0x00, 0x00, 0x00, 0xE8, 0x46, 0x1B, 0x83, 0xFF, 0x48, 0x85, 0xC0, 0x74, 0x0C, 0x48, 0x8B, 0x40, 0x18, 0x8B, 0x00, 0x48, 0x83, 0xC4, 0x20, 0x5B, 0xC3, 0x8B, 0xC3, 0xEB, 0xF6 };
-static const uint8_t dep_151[] = { 0x4D, 0x8B, 0xC4, 0x48, 0x8B, 0xCD, 0xE8, 0xDB, 0xEB, 0xFF, 0xFF, 0x48, 0x8B, 0x06, 0x48, 0x8B, 0xCE, 0x49, 0x8B, 0x17 };
+static const uint8_t dep_150[] = { 0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x41, 0x8B, 0xD8, 0x48, 0x85, 0xC9, 0x74, 0x21, 0xBA, 0xE9, 0xFA, 0xB3, 0x37, 0x41, 0xB8, 0x04, 0x00, 0x00, 0x00, 0xE8, 0xD2, 0xFA, 0x7C, 0xFF, 0x48, 0x85, 0xC0, 0x74, 0x0C, 0x48, 0x8B, 0x40, 0x18, 0x8B, 0x00, 0x48, 0x83, 0xC4, 0x20, 0x5B, 0xC3, 0x8B, 0xC3, 0xEB, 0xF6 };
+static const uint8_t dep_151[] = { 0x4D, 0x8B, 0xC4, 0x48, 0x8B, 0xCD, 0xE8, 0xF7, 0x91, 0xC8, 0xFF, 0x48, 0x8B, 0x06, 0x48, 0x8B, 0xCE, 0x49, 0x8B, 0x17 };
 static const uint8_t dep_152[] = { 0x48, 0x83, 0xEC, 0x78, 0x48, 0x8B, 0x05 };
 static const uint8_t dep_153[] = { 0x48, 0x8B, 0xCE, 0x8B, 0xD7, 0x44, 0x0F, 0x28, 0xD0, 0xE8 };
 static const uint8_t dep_154[] = { 0x48, 0x83, 0xEC, 0x28, 0x4C, 0x8B, 0xC9, 0xE8 };
-static const uint8_t dep_155[] = { 0x48, 0x8B, 0x05, 0x12, 0xF6, 0x00, 0x04, 0x39, 0x44, 0x24, 0x20 };
+static const uint8_t dep_155[] = { 0x48, 0x8B, 0x05, 0x76, 0xCE, 0x2A, 0x04, 0x39, 0x44, 0x24, 0x20 };
 static const uint8_t dep_156[] = { 0x48, 0x8B, 0xD6, 0x48, 0x8B, 0xCF, 0xE8 };
 static const uint8_t dep_157[] = { 0xF3, 0x0F, 0x10, 0x91, 0x54, 0x26, 0x00, 0x00, 0xF3, 0x0F, 0x10, 0x89, 0x50, 0x26, 0x00, 0x00, 0xF3, 0x0F, 0x10, 0x81, 0x4C, 0x26, 0x00, 0x00 };
-static const uint8_t dep_158[] = { 0x40, 0x53, 0x48, 0x83, 0xEC, 0x30, 0x48, 0x8D, 0x42, 0x28, 0x48, 0x8B, 0xD9, 0x48, 0x89, 0x44, 0x24, 0x20, 0xE8, 0xD9, 0xC5, 0xDE, 0xFF, 0x48, 0x89, 0x44, 0x24, 0x28, 0x0F, 0x1F, 0x40, 0x00, 0x48, 0x8B, 0xCB };
+static const uint8_t dep_158[] = { 0x40, 0x53, 0x48, 0x83, 0xEC, 0x30, 0x48, 0x8D, 0x42, 0x28, 0x48, 0x8B, 0xD9, 0x48, 0x89, 0x44, 0x24, 0x20, 0xE8, 0x09, 0x66, 0x0B, 0x00, 0x48, 0x89, 0x44, 0x24, 0x28, 0x0F, 0x1F, 0x40, 0x00, 0x48, 0x8B, 0xCB };
 static const uint8_t dep_159[] = { 0x8B, 0x41, 0x28, 0x39, 0x41, 0x24, 0x74, 0x03, 0xB0, 0x01, 0xC3, 0x83, 0x79, 0x30, 0x00, 0x77, 0xF7, 0x32, 0xC0, 0xC3 };
-static const uint8_t dep_160[] = { 0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x7C, 0x24, 0x10, 0x55, 0x48, 0x8B, 0xEC, 0x48, 0x83, 0xEC, 0x50, 0x48, 0x8B, 0xD9, 0x48, 0x8B, 0x4B, 0x10, 0x83, 0xCA, 0xFF, 0xFF, 0x15, 0x3E, 0x5F, 0xE6, 0x01, 0x8B, 0x43, 0x28, 0x39, 0x43, 0x24, 0x0F, 0x84, 0xAA, 0x00, 0x00, 0x00, 0x33, 0xD2, 0xF7, 0x73, 0x20, 0x48, 0x8B, 0x43, 0x18, 0x8B, 0xCA, 0x48, 0xC1, 0xE1, 0x05, 0x0F, 0x10, 0x04, 0x01, 0x0F, 0x11, 0x45, 0xE0, 0x0F, 0x10, 0x4C, 0x01, 0x10, 0xB8, 0x01, 0x00, 0x00, 0x00, 0x0F, 0x11, 0x4D, 0xF0, 0xF0, 0x0F };
-static const uint8_t dep_161[] = { 0xE8, 0x03, 0xAE, 0xD2, 0xFE, 0x48, 0x8B, 0x4D, 0xE0, 0xE8, 0xE6, 0x9B, 0xA1, 0xFE, 0x48, 0x8B, 0x4D, 0xE0, 0x41, 0xB1, 0x01, 0x4C, 0x8B, 0xC0, 0x48, 0x8D, 0x91, 0x88, 0x05, 0x00, 0x00, 0x48, 0x81, 0xC1, 0xA0, 0x05, 0x00, 0x00, 0xE8, 0x19, 0x6C, 0xA1, 0xFE };
-static const uint8_t dep_162[] = { 0xB8, 0x01, 0x00, 0x00, 0x00, 0xF0, 0x0F, 0xC1, 0x43, 0x24, 0x0F, 0x10, 0x44, 0x24, 0x30, 0x33, 0xD2, 0xF7, 0x73, 0x20, 0x48, 0x8B, 0x43, 0x18, 0x0F, 0x10, 0x4C, 0x24, 0x40, 0x8B, 0xCA, 0x48, 0xC1, 0xE1, 0x05, 0x0F, 0x11, 0x04, 0x01, 0x0F, 0x11, 0x4C, 0x01, 0x10, 0xF0, 0xFF, 0x43, 0x30, 0x48, 0x8B, 0x4B, 0x10, 0x45, 0x33, 0xC0, 0x41, 0x8D, 0x50, 0x01, 0xFF, 0x15, 0xA3, 0xE2, 0x68, 0x03 };
-static const uint8_t dep_163[] = { 0xE8, 0x8B, 0x87, 0x08, 0x3C, 0x00, 0x00, 0x03, 0x87, 0x00, 0x3C, 0x00, 0x00, 0x66, 0x44, 0x89, 0x65, 0xFD, 0x44, 0x88, 0x65, 0xFF, 0x48, 0x89, 0x4D, 0xF0, 0x40, 0x88, 0x75, 0xF8, 0x39, 0x87, 0x04, 0x3C, 0x00, 0x00, 0x0F, 0x84, 0x48, 0xCA, 0x6B, 0x01, 0xB8, 0x01, 0x00, 0x00, 0x00, 0xF0, 0x0F, 0xC1, 0x87, 0x04, 0x3C, 0x00, 0x00, 0x0F, 0x10, 0x45, 0xE0, 0x33, 0xD2, 0xF7, 0xB7, 0x00, 0x3C, 0x00, 0x00, 0x48, 0x8B, 0x87, 0xF8, 0x3B, 0x00, 0x00, 0x0F, 0x10, 0x4D, 0xF0, 0x8B, 0xCA, 0x48, 0xC1, 0xE1, 0x05, 0x0F, 0x11, 0x04, 0x01, 0x0F, 0x11, 0x4C, 0x01, 0x10, 0xF0, 0xFF, 0x87, 0x10, 0x3C, 0x00, 0x00, 0x48, 0x8B, 0x8F, 0xF0, 0x3B, 0x00, 0x00, 0x45, 0x33, 0xC0, 0x41, 0x8D };
-static const uint8_t dep_164[] = { 0x48, 0x89, 0x5C, 0x24, 0x08, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0xD9, 0x48, 0x8D, 0xB9, 0xE0, 0x3B, 0x00, 0x00, 0xEB, 0x08, 0x33, 0xC9, 0xFF, 0x15, 0x2E, 0x45, 0x9F, 0x00, 0x48, 0x8B, 0xCF, 0xE8, 0x7E, 0xB1, 0x52, 0xFD, 0x84, 0xC0, 0x75, 0xEC, 0x48, 0x8D, 0x4B, 0x10, 0x48, 0x8B, 0x5C, 0x24, 0x30, 0x48, 0x83, 0xC4, 0x20, 0x5F, 0xE9, 0x4B, 0x2C, 0x01, 0x00 };
-static const uint8_t dep_165[] = { 0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0xD9, 0x48, 0x8B, 0x49, 0x08, 0x48, 0x85, 0xC9, 0x74, 0x34, 0x48, 0x83, 0x7B, 0x10, 0x00, 0x74, 0x15, 0x48, 0x8B, 0x4B, 0x10, 0x45, 0x33, 0xC0, 0x41, 0x8D, 0x50, 0x01, 0xFF, 0x15, 0x22, 0x47, 0x9F, 0x00, 0x48, 0x8B, 0x4B, 0x08, 0x83, 0xCA, 0xFF, 0xFF, 0x15, 0xBD, 0x44, 0x9F, 0x00, 0x48, 0x8B, 0x4B, 0x08, 0xFF, 0x15, 0x03, 0x45, 0x9F, 0x00, 0x48, 0x83, 0x63, 0x08, 0x00, 0x48, 0x8B, 0x4B, 0x10, 0x48, 0x85, 0xC9, 0x74, 0x0B, 0xFF, 0x15, 0xEF, 0x44, 0x9F, 0x00, 0x48, 0x83, 0x63, 0x10, 0x00, 0x48, 0x83, 0x63, 0x18, 0x00, 0x83, 0x63, 0x20, 0x00, 0x83, 0x63, 0x24, 0x00, 0x83, 0x63, 0x28, 0x00, 0x48, 0x83, 0xC4, 0x20, 0x5B, 0xC3 };
-static const uint8_t dep_166[] = { 0x33, 0xC0, 0xF0, 0x45, 0x0F, 0xB1, 0x28, 0x8B, 0xC8, 0x8B, 0xD0, 0x0F, 0xBA, 0xE9, 0x09, 0xF0, 0x41, 0x0F, 0xB1, 0x08, 0x3B, 0xC2, 0x75, 0xEF };
-static const uint8_t dep_167[] = { 0x45, 0x33, 0xED, 0x44, 0x89, 0x28, 0x33, 0xC0, 0xF0, 0x45, 0x0F, 0xB1, 0x29, 0x66, 0x0F, 0x1F, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00, 0x8B, 0xC8, 0x8B, 0xD0, 0x0F, 0xBA, 0xE9, 0x09, 0xF0, 0x41, 0x0F, 0xB1, 0x09, 0x3B, 0xC2, 0x75, 0xEF };
-static const uint8_t dep_168[] = { 0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x33, 0xF6, 0x48, 0x8B, 0xF9, 0x48, 0x39, 0xB1, 0x78, 0x01, 0x00, 0x00, 0x74, 0x17, 0x8B, 0xDE, 0x48, 0x8B, 0x97, 0xC8, 0x01, 0x00, 0x00, 0x33, 0xC0, 0xF0, 0x0F, 0xB1, 0x32, 0xA8, 0x01, 0x0F, 0x85, 0xD6, 0xD7, 0x50, 0x01 };
-static const uint8_t dep_169[] = { 0xE8, 0xD2, 0xC3, 0x68, 0xFE, 0xFF, 0xC3, 0x84, 0xDB, 0x0F, 0x85, 0xFF, 0x27, 0xAF, 0xFE, 0x33, 0xC9, 0xFF, 0x15, 0xF4, 0xFB, 0xF2, 0x01, 0x90, 0xE9, 0xF1, 0x27, 0xAF, 0xFE };
-static const uint8_t dep_170[] = { 0x48, 0x83, 0xEC, 0x28, 0x48, 0x8B, 0x49, 0x08, 0x48, 0x85, 0xC9, 0x74, 0x0A, 0x48, 0x8B, 0x49, 0x20, 0xFF, 0x15, 0x2D, 0x38, 0x8A, 0x03, 0x48, 0x83, 0xC4, 0x28, 0xC3 };
+static const uint8_t dep_160[] = { 0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x7C, 0x24, 0x10, 0x55, 0x48, 0x8B, 0xEC, 0x48, 0x83, 0xEC, 0x50, 0x48, 0x8B, 0xD9, 0x48, 0x8B, 0x4B, 0x10, 0x83, 0xCA, 0xFF, 0xFF, 0x15, 0xDA, 0x7B, 0xF7, 0x01, 0x8B, 0x43, 0x28, 0x39, 0x43, 0x24, 0x0F, 0x84, 0xAA, 0x00, 0x00, 0x00, 0x33, 0xD2, 0xF7, 0x73, 0x20, 0x48, 0x8B, 0x43, 0x18, 0x8B, 0xCA, 0x48, 0xC1, 0xE1, 0x05, 0x0F, 0x10, 0x04, 0x01, 0x0F, 0x11, 0x45, 0xE0, 0x0F, 0x10, 0x4C, 0x01, 0x10, 0xB8, 0x01, 0x00, 0x00, 0x00, 0x0F, 0x11, 0x4D, 0xF0, 0xF0, 0x0F };
+static const uint8_t dep_161[] = { 0xE8, 0x73, 0xE2, 0xBA, 0xFE, 0x48, 0x8B, 0x4D, 0xE0, 0xE8, 0x56, 0xD5, 0x9D, 0xFE, 0x48, 0x8B, 0x4D, 0xE0, 0x41, 0xB1, 0x01, 0x4C, 0x8B, 0xC0, 0x48, 0x8D, 0x91, 0x88, 0x05, 0x00, 0x00, 0x48, 0x81, 0xC1, 0xA0, 0x05, 0x00, 0x00, 0xE8, 0x25, 0x06, 0x41, 0xFE };
+static const uint8_t dep_162[] = { 0xB8, 0x01, 0x00, 0x00, 0x00, 0xF0, 0x0F, 0xC1, 0x43, 0x24, 0x0F, 0x10, 0x44, 0x24, 0x30, 0x33, 0xD2, 0xF7, 0x73, 0x20, 0x48, 0x8B, 0x43, 0x18, 0x0F, 0x10, 0x4C, 0x24, 0x40, 0x8B, 0xCA, 0x48, 0xC1, 0xE1, 0x05, 0x0F, 0x11, 0x04, 0x01, 0x0F, 0x11, 0x4C, 0x01, 0x10, 0xF0, 0xFF, 0x43, 0x30, 0x48, 0x8B, 0x4B, 0x10, 0x45, 0x33, 0xC0, 0x41, 0x8D, 0x50, 0x01, 0xFF, 0x15, 0x5B, 0x71, 0xB0, 0x03 };
+static const uint8_t dep_163[] = { 0xE8, 0x8B, 0x87, 0x08, 0x3C, 0x00, 0x00, 0x03, 0x87, 0x00, 0x3C, 0x00, 0x00, 0x66, 0x44, 0x89, 0x65, 0xFD, 0x44, 0x88, 0x65, 0xFF, 0x48, 0x89, 0x4D, 0xF0, 0x40, 0x88, 0x75, 0xF8, 0x39, 0x87, 0x04, 0x3C, 0x00, 0x00, 0x0F, 0x84, 0x64, 0x18, 0x9F, 0x01, 0xB8, 0x01, 0x00, 0x00, 0x00, 0xF0, 0x0F, 0xC1, 0x87, 0x04, 0x3C, 0x00, 0x00, 0x0F, 0x10, 0x45, 0xE0, 0x33, 0xD2, 0xF7, 0xB7, 0x00, 0x3C, 0x00, 0x00, 0x48, 0x8B, 0x87, 0xF8, 0x3B, 0x00, 0x00, 0x0F, 0x10, 0x4D, 0xF0, 0x8B, 0xCA, 0x48, 0xC1, 0xE1, 0x05, 0x0F, 0x11, 0x04, 0x01, 0x0F, 0x11, 0x4C, 0x01, 0x10, 0xF0, 0xFF, 0x87, 0x10, 0x3C, 0x00, 0x00, 0x48, 0x8B, 0x8F, 0xF0, 0x3B, 0x00, 0x00, 0x45, 0x33, 0xC0, 0x41, 0x8D };
+static const uint8_t dep_164[] = { 0x48, 0x89, 0x5C, 0x24, 0x08, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0xD9, 0x48, 0x8D, 0xB9, 0xE0, 0x3B, 0x00, 0x00, 0xEB, 0x08, 0x33, 0xC9, 0xFF, 0x15, 0xC2, 0x0B, 0x9B, 0x00, 0x48, 0x8B, 0xCF, 0xE8, 0x12, 0xBE, 0xEA, 0xFC, 0x84, 0xC0, 0x75, 0xEC, 0x48, 0x8D, 0x4B, 0x10, 0x48, 0x8B, 0x5C, 0x24, 0x30, 0x48, 0x83, 0xC4, 0x20, 0x5F, 0xE9, 0x2F, 0x20, 0x01, 0x00 };
+static const uint8_t dep_165[] = { 0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0xD9, 0x48, 0x8B, 0x49, 0x08, 0x48, 0x85, 0xC9, 0x74, 0x34, 0x48, 0x83, 0x7B, 0x10, 0x00, 0x74, 0x15, 0x48, 0x8B, 0x4B, 0x10, 0x45, 0x33, 0xC0, 0x41, 0x8D, 0x50, 0x01, 0xFF, 0x15, 0xB6, 0x0D, 0x9B, 0x00, 0x48, 0x8B, 0x4B, 0x08, 0x83, 0xCA, 0xFF, 0xFF, 0x15, 0x59, 0x0B, 0x9B, 0x00, 0x48, 0x8B, 0x4B, 0x08, 0xFF, 0x15, 0x9F, 0x0B, 0x9B, 0x00, 0x48, 0x83, 0x63, 0x08, 0x00, 0x48, 0x8B, 0x4B, 0x10, 0x48, 0x85, 0xC9, 0x74, 0x0B, 0xFF, 0x15, 0x8B, 0x0B, 0x9B, 0x00, 0x48, 0x83, 0x63, 0x10, 0x00, 0x48, 0x83, 0x63, 0x18, 0x00, 0x83, 0x63, 0x20, 0x00, 0x83, 0x63, 0x24, 0x00, 0x83, 0x63, 0x28, 0x00, 0x48, 0x83, 0xC4, 0x20, 0x5B, 0xC3 };
+static const uint8_t dep_166[] = { 0x33, 0xD2, 0x33, 0xC0, 0xF0, 0x0F, 0xB1, 0x11, 0x45, 0x8B, 0xD1, 0x41, 0xF7, 0xD2, 0x41, 0x8B, 0xD2, 0x44, 0x8B, 0xC0, 0x23, 0xD0, 0x41, 0x0B, 0xD3, 0xF0, 0x0F, 0xB1, 0x11, 0x41, 0x3B, 0xC0, 0x75, 0xEC };
+static const uint8_t dep_167[] = { 0x45, 0x33, 0xED, 0x44, 0x89, 0x28, 0x33, 0xC0, 0xF0, 0x45, 0x0F, 0xB1, 0x29, 0x0F, 0x1F, 0x44, 0x00, 0x00, 0x8B, 0xC8, 0x8B, 0xD0, 0x0F, 0xBA, 0xE9, 0x09, 0xF0, 0x41, 0x0F, 0xB1, 0x09, 0x3B, 0xC2, 0x75, 0xEF };
+static const uint8_t dep_168[] = { 0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x33, 0xF6, 0x48, 0x8B, 0xF9, 0x48, 0x39, 0xB1, 0x78, 0x01, 0x00, 0x00, 0x74, 0x17, 0x8B, 0xDE, 0x48, 0x8B, 0x97, 0xC8, 0x01, 0x00, 0x00, 0x33, 0xC0, 0xF0, 0x0F, 0xB1, 0x32, 0xA8, 0x01, 0x0F, 0x85, 0x40, 0x1E, 0x7E, 0x01 };
+static const uint8_t dep_169[] = { 0xE8, 0xC8, 0x98, 0x81, 0xFE, 0xFF, 0xC3, 0x84, 0xDB, 0x0F, 0x85, 0x95, 0xE1, 0x81, 0xFE, 0x33, 0xC9, 0xFF, 0x15, 0x8A, 0x19, 0x08, 0x02, 0x90, 0xE9, 0x87, 0xE1, 0x81, 0xFE };
+static const uint8_t dep_170[] = { 0x48, 0x83, 0xEC, 0x28, 0x48, 0x8B, 0x49, 0x08, 0x48, 0x85, 0xC9, 0x74, 0x0A, 0x48, 0x8B, 0x49, 0x20, 0xFF, 0x15, 0xD5, 0x80, 0x86, 0x03, 0x48, 0x83, 0xC4, 0x28, 0xC3 };
 static const uint8_t dep_171[] = { 0xBF, 0x01, 0x00, 0x00, 0x00, 0x48, 0x03, 0x71, 0x10, 0x48, 0x8B, 0x0E };
 static const uint8_t dep_172[] = { 0x48, 0x2B, 0xEF, 0x79, 0xD7 };
-static const uint8_t dep_173[] = { 0x48, 0x03, 0x59, 0x10, 0x48, 0x8B, 0x0B };
-static const uint8_t dep_174[] = { 0x48, 0x83, 0xEF, 0x01, 0x79, 0xD6 };
+static const uint8_t dep_173[] = { 0x48, 0x03, 0xCA, 0x4C, 0x8B, 0x09 };
+static const uint8_t dep_174[] = { 0x49, 0x83, 0xE8, 0x01, 0x79, 0xD9 };
 static const uint8_t dep_175[] = { 0x87, 0x57, 0x1C, 0x83, 0xFA, 0xEF, 0x74, 0x17, 0x83, 0xFA, 0xF0, 0x74, 0x0A, 0x48, 0x8B, 0x4F, 0x28 };
 static const uint8_t dep_176[] = { 0xB8, 0xF0, 0xFF, 0xFF, 0xFF, 0x87, 0x47, 0x1C, 0x8B, 0x53, 0x24 };
 static const uint8_t dep_177[] = { 0x87, 0x53, 0x1C, 0x83, 0xFA, 0xF0, 0x0F, 0x85, 0xD1, 0x02, 0x00, 0x00, 0xB8, 0xF0, 0xFF, 0xFF, 0xFF, 0x87, 0x43, 0x1C, 0x4C, 0x8B, 0x7E, 0x10 };
@@ -1001,198 +996,198 @@ static const uint8_t dep_178[] = { 0x87, 0x53, 0x1C, 0x83, 0xFA, 0xEF, 0x74, 0x0
 static const uint8_t dep_179[] = { 0x57, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0x19, 0xBA, 0xEF, 0xFF, 0xFF, 0xFF, 0x87, 0x53, 0x1C, 0x83, 0xFA, 0xEF, 0x74, 0x0C, 0xBF, 0xF0, 0xFF, 0xFF, 0xFF, 0x3B, 0xD7, 0x75, 0x0E, 0x87, 0x7B, 0x1C };
 static const uint8_t dep_180[] = { 0x57, 0x48, 0x83, 0xEC, 0x20, 0xBA, 0xEF, 0xFF, 0xFF, 0xFF, 0x48, 0x8B, 0xD9, 0x87, 0x51, 0x1C, 0x83, 0xFA, 0xEF, 0x74, 0x0C, 0xBF, 0xF0, 0xFF, 0xFF, 0xFF, 0x3B, 0xD7, 0x75, 0x0E, 0x87, 0x7B, 0x1C };
 static const uint8_t dep_181[] = { 0xA8, 0x01 };
-static const uint8_t dep_182[] = { 0xEB, 0xCD };
+static const uint8_t dep_182[] = { 0xEB, 0xDC };
 static const uint8_t dep_183[] = { 0x48, 0x8B, 0x55, 0x48, 0x88, 0x44, 0x24, 0x50, 0x89, 0x44, 0x24, 0x48 };
 static const Dep kDeps[] = {
-    { "RP", 0x311ED5, 12, dep_0, 0 },  // EP: FileReqAlloc CreateEventA args r9d=0 (no name), r8d=0 (not signalled), ecx=0 (no SA), edx=1 (manual reset): pooled events match (readprobe.cpp re-checks)
-    { "RP", 0x311F58, 51, dep_1, 0 },  // EP: FileReqFree calls FileReqWaitAll 312754 (WFMO all, INFINITE) before its CloseHandle loop over [req+18h] events at [req+8]
-    { "RP", 0x1A3146A, 28, dep_2, 0 },  // LO: RWb site + the Sleep(0) call (loadonly.cpp switchable cave; only the first 6 bytes are rewritten, jmp cave; test_patterns LO simulates both orders)
-    { "AC", 0x1CECAE4, 54, dep_3, 0 },  // TipPageConfirmCheck: ConfirmPressed && !GameMain+3Fh (28393C) && !SystemMessageQueued (27FBC44) -> 22C5248 + vfunc +38h(0) close, al=1 (autocont.cpp verifies these bytes)
-    { "AC", 0x1CECB24, 16, dep_4, 0 },  // TipPageLoadDoneTick: returns until the load-done byte [page+71Bh] is set (TipPageSetLoadDone 1D010E4, mission sequencer state 0Bh)
-    { "PP", 0x2522C4, 6, dep_5, 0 },  // PagePoolScanAll prologue
-    { "PP", 0x252303, 7, dep_6, 0 },  // cmp byte [rbx+238h],0 (pool+B28h branch)
-    { "PP", 0x252310, 7, dep_7, 0 },  // mov rdx,[rdi+D10h] frame stamp
-    { "PP", 0x25232D, 6, dep_8, 0 },  // old B2Ch
-    { "PP", 0x252338, 6, dep_9, 0 },  // B2Ch = new count
-    { "PP", 0x252341, 6, dep_10, 0 },  // old B34h
-    { "PP", 0x25234C, 6, dep_11, 0 },  // B38h = old B34h
-    { "PP", 0x252356, 6, dep_12, 0 },  // B30h = old B2Ch
-    { "PP", 0x252363, 6, dep_13, 0 },  // B34h = new full buckets
-    { "PP", 0x25267C, 7, dep_14, 0 },  // inc qword [rdi+D10h] after the call
-    { "FPC", 0x3C768C, 94, nullptr, 0x29BEEF42 },  // MaterialFindParam body
-    { "FPC", 0x3C774C, 55, nullptr, 0x455AD13F },  // node compare (node vtbl+60h)
-    { "FPC", 0x418D3D, 6, dep_17, 0 },  // epoch writer inc [g+3C60h] (frame end)
-    { "FPC", 0x1910CAF, 6, dep_18, 0 },  // epoch writer inc [g+3C60h] (stream wrap)
-    { "AABB", 0x6EA55, 1398, nullptr, 0xA3C06912 },  // ObbToAabb body + cold stubs 6EA55..6EFCB
-    { "M1", 0x49138, 116, nullptr, 0x21F5D5C0 },  // original segment-list walk 49138..491AB
-    { "X1", 0x435B48, 7, dep_21, 0 },  // mov rcx,[45BA1E0] (padMgr global)
-    { "X1", 0x43502C, 64, nullptr, 0xB30BA8F6 },  // 434E18 2-s probe writes the connected bytes +69850h
-    { "MW", 0x3FD10, 33, dep_23, 0 },  // reader ABI RSI=M, aligned stack and job-mode branch
-    { "MW", 0x3FD40, 15, dep_24, 0 },  // 256 polls then sleep; completion recheck remains native
-    { "MW", 0x3FD62, 2, dep_25, 0 },  // reader returns directly to native completion recheck
-    { "MW", 0x9811F8, 25, dep_26, 0 },  // writer ABI RBX=job; original4A2D0 completes before RAX=M clear
-    { "MW", 0x981218, 8, dep_27, 0 },  // writer volatile registers dead; RBX restored by native epilogue
-    { "AW", 0x3EB38, 15, dep_28, 0 },  // AsyncSlotJoin prologue: rdi=X callee-saved, aligned 20h home at the Sleep call
-    { "AW", 0x3EB5E, 61, dep_29, 0 },  // LLCulling join loop: bit0 of [X+1D0] polled, native re-check at 3EB60 after the Sleep site
-    { "AW", 0x4A4F1C, 15, dep_30, 0 },  // WaitReqMap prologue: rdi=Y, aligned 20h home (cold chunk shares the frame)
-    { "AW", 0x4A4F3B, 21, dep_31, 0 },  // ReqMap loop head: bit0 of [Y+1C8] polled, native re-check
-    { "AW", 0x19B2726, 36, dep_32, 0 },  // ReqMap cold chunk: kick 3EB04, 256 polls, Sleep, jmp back to 4A4F3B
-    { "AW", 0x1A7A3B2, 21, dep_33, 0 },  // KIDS worker completion 42050(P,1,0); rbx=P callee-saved; return value unused
-    { "AWK", 0x3EB5E, 19, dep_34, 0 },  // rcx=P live from 3EB60 into the kick rewrite
-    { "AWK", 0x4A4F3B, 21, dep_35, 0 },  // rdx=P live from 4A4F3B into the kick rewrite
-    { "AX", 0x4A2D0, 39, dep_36, 0 },  // MeshletRequestJob prologue: 8 pushes + sub A8h = 16-aligned body (cold chunk shares the frame), rdi=M callee-saved
-    { "AX", 0x192856A, 156, dep_37, 0 },  // SubReqLoad join: N=r14d (reloaded at 19285DC), P=[[M+5D0h]+8i] bit0, kick 3EB04, Sleep(0)/256, native re-check at 192856A
-    { "AX", 0x3FD10, 27, dep_38, 0 },  // MW wait prologue: rsi=M callee-saved, aligned 20h home (cold chunk shares the frame)
-    { "AX", 0x19279CC, 93, dep_39, 0 },  // MW cold task path: P=[M+5C8h] bit0, SetEvent every poll, Sleep(0)/256, native re-check at 19279E3
-    { "PD", 0x252730, 27, dep_40, 0 },  // present-queue drain leaf: rcx=q, push [q+2Ch] vs pop [q+30h]; native re-check at 252732 = PDS site - 14h
-    { "W6", 0x7D9E96, 7, dep_41, 0 },  // cmp byte [rcx+7728h],0 (present-pending flag)
-    { "W6", 0x7D9EAA, 9, dep_42, 0 },  // loop re-check after the patched call
-    { "W6W", 0x1A822CF, 3, dep_43, 0 },  // swapchain->Present just before the clear
-    { "IK", 0x86C018, 40, dep_44, 0 },  // InputWorkerWaitPadStage: wait_for(&padStageEvent 45C39B0, 1) via KtglEventWaitFor 86C040
-    { "IK", 0x205530, 7, dep_45, 0 },  // QpcNow (stamps / input age)
-    { "IK", 0x5ACAAF, 5, dep_46, 0 },  // the pad-stage wait's result is not used after 5ACAAA
-    { "TS", 0x5AD2C1, 3, dep_47, 0 },  // flags dead after the limiter-exit site (test rbx,rbx)
-    { "TS", 0x3D6558, 2, dep_48, 0 },  // SetEvent result unused after the present hand-off
-    { "WS", 0x40800, 35, dep_49, 0 },  // JobWorkerPoll prologue: 8 pushes + 68h -> its return address is at [rsp+0A8h] at 40A4C
-    { "WS", 0x40B10, 8, dep_50, 0 },  // same frame at the end of the wake block (param 3 at [rsp+0C0h])
-    { "WS", 0x3FF59, 5, dep_51, 0 },  // JobWorkerRunUntilIdle 3FE14 calls 40800 (return 3FF5E)
-    { "WS", 0x403D2, 5, dep_52, 0 },  // JobHelpStep 403A0 calls 40800 (return 403D7)
-    { "WS", 0x207238, 5, dep_53, 0 },  // JobWaitSleepBackoff 207200 calls 40800 (return 20723D)
-    { "WS", 0x1A6BBF5, 11, dep_54, 0 },  // worker sleep: rbx = pool, lock inc pool+30h (rbx unchanged until the wait)
-    { "ED", 0x3D83F0, 32, dep_55, 0 },  // EffectWorkerRunList: list = [obj+1A0h] (vector of 48-byte entries), count = (end-begin)/48
-    { "ED", 0x3D8421, 6, dep_56, 0 },  // empty list -> straight to the epilogue (nothing else is done)
-    { "ED", 0x3D6F2D, 38, dep_57, 0 },  // EffectDispKick loop: ebx = index, obj = mgr + ebx*1A8h, kicks obj+8
-    { "ED", 0x3D6F6F, 41, dep_58, 0 },  // EffectDispJoin loop: same index, waits obj+0A8h
-    { "GF", 0x7D9E2B, 25, dep_59, 0 },  // FenceWait 7D9E1C: rsi = &fence (p1+6D8h), rdi = value, rbx = event
-    { "GF", 0x7D9E6E, 15, dep_60, 0 },  // the Sleep(0) loop re-checks IsFenceComplete(rsi, rdi) after the patched call
-    { "GF", 0x1180A4, 30, dep_61, 0 },  // IsFenceComplete: (*f)->GetCompletedValue() (vtbl+40h) >= value
-    { "GF", 0x117D77, 40, dep_62, 0 },  // worker fence poll 117D6C: p2 == NULL path, fence = [rbx+18h], value = rdi
-    { "GF", 0x117DA7, 2, dep_63, 0 },  // loop back to the GetCompletedValue check after the patched call
-    { "WL", 0x4A5335, 3, dep_64, 0 },  // rax = swapchain vtable (rcx = IDXGISwapChain3*) before the call
-    { "WL", 0x4A533E, 3, dep_65, 0 },  // rbp = the waitable handle
-    { "WL", 0x4A534C, 3, dep_66, 0 },  // the only use of rbp: WaitForSingleObject(rbp) in the frame-latency wait loop
-    { "WL", 0x4A5461, 4, dep_67, 0 },  // rbp overwritten before any other use: the handle is dead after the loop
-    { "WS", 0x48BFF, 19, dep_68, 0 },  // WG: JobWakeOneInPool slot rsi = pool->workers + i*458h, WorkerThread = [rsi]
-    { "WS", 0x48C53, 24, dep_69, 0 },  // WG: CAS clears WorkerThread+10h bit0 (full fence) right before the WS2 SetEvent
-    { "WS", 0x48C71, 3, dep_70, 0 },  // WG: after WS2 al = dil (SetEvent result unused)
-    { "WS", 0x48CA4, 14, dep_71, 0 },  // WG: JobWakeOne slot rbx = pool->workers + i*458h, WorkerThread = [rbx]
-    { "WS", 0x48CEF, 23, dep_72, 0 },  // WG: CAS clears bit0 right before the WS3 SetEvent
-    { "WS", 0x1A6BBB7, 3, dep_73, 0 },  // WG: worker main rdi = its slot for the whole loop
-    { "WS", 0x1A6BC00, 53, dep_74, 0 },  // WG: worker sets bit0 of [slot]+10h, then waits on [slot]+8 (WSs)
-    { "WS", 0x1A6BC3B, 42, dep_75, 0 },  // WG: after the wait: paused check, dec idle, JobWorkerRunUntilIdle 3FE14(slot), loop
-    { "DS", 0x1A74BB8, 4, dep_76, 0 },  // rbx = the 1 ms spin's start QPC
-    { "DS", 0x1A74BC6, 20, dep_77, 0 },  // rdx = engine timer [45BA780]; QPC mode byte +12h; rcx = &now
-    { "DS", 0x1A74BE0, 106, dep_78, 0 },  // the spin's own exit test (now - start) / [timer+18h] < xmm6, unchanged
-    { "DS", 0x1A744E4, 8, dep_79, 0 },  // xmm6 = [3BD4688]
-    { "DS", 0x3BD4688, 4, dep_80, 0 },  // .rdata 0.001f: the spin quantum is 1 ms
-    { "CP", 0xD8187, 1338, nullptr, 0x90CE4274 },  // CollisionObjectUpdate loop D8187..D86C1 (r10 = mgr, r13 = i, stride 5 at D86AF)
-    { "CP", 0xD8740, 100, nullptr, 0x46F941AB },  // DL: CollisionPartMapFind D8740..D87A4 is pure (leaf, no stores), so the skipped first call changes nothing
-    { "MQ", 0x88780, 440, nullptr, 0xE7C27E2D },  // MatrixFromScaleQuatTrans body 88780..88938 (the cave replaces it bit-exactly; fallback re-enters at 8878A)
-    { "PT1", 0x129651, 610, nullptr, 0xE60B9FAA },  // TextureStreamRequestTiles phase 2 [129651,1298B3): closed region, the only calls are 114C38 and vfunc +28h
-    { "PT1", 0x114C38, 221, nullptr, 0xE71B1F39 },  // 114C38 touch: both SRW calls at frame depth 68h (the capAcq/capRel return-address gate reads [rsp+70h])
-    { "GL1", 0xE266B0, 473, nullptr, 0xAF557464 },  // GL1: MissionTaskListProximityPass walk E266B0..E26888 (rbx = entry, rbp = &last, stride 10h; r9-r11 unused; no branch into the cave site)
-    { "GL1", 0xE26680, 47, nullptr, 0xB451FF9E },  // GL1: E26680 task-state walk (rbx = entry, rdi = &last; calls 2866F0 per entry)
-    { "LW", 0x1343D00, 125, nullptr, 0x68F0AE0B },  // LW: ResourceStepJob_Run (rbx = job; +24h state bits; the cave signals after the done bit, rsp 16-aligned at the site)
-    { "LW", 0x1FEE28, 954, nullptr, 0x96074876 },  // LW/LC: ResourceLoadIdlePoll manager A (Sleep(1) sites with ecx = 1; in-flight cap = and r15,-9 / add r15,0Ah)
-    { "SPF", 0xDB8C6, 251, nullptr, 0x7F023EF8 },  // placeable map loop DB8C6..DB9C1 (rbx = entry, r14 = end, stride 10h)
-    { "GP", 0x113F1A, 49, dep_91, 0 },  // SynBeginEvent: name -> UTF-16, list = [SynCtx+580h], Size = 2 x length, Metadata = colour
-    { "GP", 0x113FAF, 10, dep_92, 0 },  // 113F70: EndEvent on [SynCtx+580h]
-    { "GP", 0x11400B, 10, dep_93, 0 },  // SynTokEndEvent: EndEvent on [SynCtx+580h]
-    { "RP", 0x4B723B4, 8, dep_94, 0 },  // 1.7.24 TSY: PoolTable 4B722D0 pool 9 (TrySync) count u8 = 3, weight i32 = 4 (SizeWorkerPools 1FE2FD4: count = (int)(min(base,12) / 13.0f * weight)); readfix.cpp writes the weight at boot
-    { "DQ", 0x1A744E4, 8, dep_95, 0 },  // xmm6 = [3BD4688] = 0.001f, loaded once before the loop (why DQ patches the exit test, not this load)
-    { "DQ", 0x1A74BD0, 10, dep_96, 0 },  // spin loop head up to the QPC call (1A74BDA is DS's site, not checked)
-    { "DQ", 0x1A74BE0, 101, dep_97, 0 },  // xmm0 = (now - start) / [timer+18h], xmm1 = freq; nothing else live at the site but xmm6/xmm0
-    { "DQ", 0x1A74C4A, 5, dep_98, 0 },  // DQ exit target: jmp 1A744F1 (retry the frame function)
-    { "P1E7", 0x1E72C0, 110, dep_99, 0 },  // 1E7050 texture loop 1E72C0..1E732E: r12 = &tex[k] (stride 8), r15d = k < [rdx+18h], r11 = this; 1E72D6 loads [tex+68h] (the cave's one real load, one iteration early)
-    { "MA", 0x4AA34, 1569, nullptr, 0xD1BCE30E },  // MA: MeshletCheckRequestLoad 4AA34 primary piece (r10d zero at every MA1a-e site: re/scripts_cpu/ma_zero.fsx)
-    { "MA", 0x4B104, 1438, nullptr, 0x6F1BA4D0 },  // MA: MeshletRequestLoad 4B104 primary piece (r10d zero at MA1f-h)
-    { "MA", 0x419A8, 494, nullptr, 0xFD5C39B9 },  // MA: MeshletUpdateEntryFlags 419A8 (ebp zeroed once at 419C4, never written again)
-    { "MA", 0x1E8359, 8, dep_103, 0 },  // MA3: xor edx,edx immediately before the per-draw lock cmpxchg [rcx],edx (DrawEmit 1E80B0)
-    { "BPO", 0x71C60, 2507, nullptr, 0xFA833958 },  // BoundsFromPartObbs 71C60..7262B incl. the QA/QB/L1/V sites (caves resume at 71F04 / 7206F / 71DB7 and rely on its register / stack-slot use; liveness proven by re/scripts_logic/bounds_offline.fsx)
-    { "BPO", 0x1907C32, 611, nullptr, 0xE7F3BF96 },  // BoundsFromPartObbs cold stubs 1907C32..1907E95 (they re-enter 71C60 at 71DDA / 720AD / 72177..)
-    { "BPO", 0x1A7AAC, 101, nullptr, 0x674E1982 },  // ObjResTreeAllReady 1A7AAC: ebx = 0 at the L2 site, flags dead after it (lea / test dil,al)
-    { "BPO", 0x174610, 18, dep_107, 0 },  // Vec4CopyW0 (V stock fallback; the V cave writes the same 16 bytes and leaves rax / xmm0 the same)
-    { "JT", 0x111184, 232, nullptr, 0x9F252D1F },  // JT: JobNodeExecute (inner callback = vfunc +8 of [[job+48h]+28h], read by jt.cpp)
-    { "JT", 0x1113B4, 249, nullptr, 0xC4E6B59C },  // JT: JobInvokeTimed (the callback call cb vfunc +8)
-    { "JT", 0x204584, 288, nullptr, 0xD207E133 },  // JT: JobParallelForSplit head (fn +50h, range [+70h,+74h), grain +78h, split while grain < range)
-    { "JT", 0x1753B0, 128, nullptr, 0x96325ADE },  // JT: ObjRangeJobSplitInvoke head (range [+48h,+4Ch), grain +50h)
-    { "W1B", 0x61B1C, 144, nullptr, 0x2F4E6747 },  // W1B: 61B1C head up to the site (r14 = glyph header, r15d = pad != 0 at the site via the je at 61B99, rbx = row)
-    { "W1B", 0x61BC2, 213, nullptr, 0xE3E8707F },  // W1B: 61BC2..61C96 after the site (eax / ecx / edi / flags dead at 61BC2: edi reloaded at 61BD9 before use)
-    { "RPA", 0x2477D4, 29974, nullptr, 0xFAC0A5A1 },  // RPA: 2477D4 / 2478A0 / 2478F4 helpers + RenderParamsAssign 247950..24ECE9, the code the 21 copy ranges were derived from (tests/w1b_rpa_harness.cpp --derive)
-    { "FGC", 0x4548C4, 28, dep_115, 0 },  // FGC: KtglTextureNative(tex, sub) 4548C4 reads [tex+90h] unchecked (the 0xC0000005 read of 0x90 in vkd3d-proton #2845); returns 0 when [tex+90h] is 0, so the cave's 0 for tex = 0 is the same answer
-    { "FGC", 0x3718DFC, 13, dep_116, 0 },  // FGC: FfxKtglExecuteCopyJob 3718DB4 already skips the copy when either result is 0 (r9 = src, rax = dst)
-    { "FGP", 0x39A86A, 16, dep_117, 0 },  // FGP: al != 0 from the menu-open getter 5A37D4 -> sil = 1 -> FG pause path (the other getter D63C0 is skipped)
-    { "FGP", 0x39A939, 18, dep_118, 0 },  // FGP: pause path stores 1 into RenderConfig S+2055h (FSR FG paused: real frames only, no swapchain rebuild)
-    { "PM", 0x2EDFBBD, 10, dep_119, 0 },  // PM: GfxDevice ctor default `mov dword [rdi+424Ch],1` (the third writer, attributed by the C++ side, not hooked)
-    { "PM", 0x3D64ED, 20, dep_120, 0 },  // PM: GfxDevicePresent SyncInterval = (params bit0) ? 0 : GfxDevice+424Ch (r13d -> Present edx / present-thread +7738h)
-    { "PM", 0x1350375, 46, dep_121, 0 },  // PM: watcher head before PMw: VSync slot 45BAF3C vs cache w+1C0 (cache updated BEFORE the guard), guard d+2538 != 0 && d+2544 >= 0 skips the store (rcx = d = g+70h, eax = slot, rbx = 0)
-    { "PM", 0x2EEBB50, 24, dep_122, 0 },  // PM: setter head before PMs: sub rsp,28h (caller return at [rsp+38h] inside caveSiS), guard 1A7C6EC, max(edx,0)
-    { "PM", 0x2EEBB6E, 9, dep_123, 0 },  // PM: setter tail after PMs (flags dead: ret)
-    { "PM", 0x1A7C6EC, 22, dep_124, 0 },  // PM: setter guard (true = d+2538 != 0 && d+2544 >= 0 -> the setter refuses to write)
-    { "RS", 0x1350CA9, 7, dep_125, 0 },  // RS: watcher code after the reset call (mov rdx,[rip]) does not read al; caveRs returns it unchanged. 1350CB0 is left to the DeviceResetGuard (it reads al there)
-    { "RS", 0x226D140, 24, dep_126, 0 },  // RS: DisplayResetRebuildSwapchain prologue (3 register args, no stack args: caveRs gives it 20h home space)
-    { "RS", 0x226D313, 4, dep_127, 0 },  // RS: 226D140 returns al = RecreateSwapchainDevice 2EEA690 result (false skips resume 18CBCB8)
-    { "AS", 0x52BE1C, 34, dep_128, 0 },  // AS: AsyncSlotGetCtx; caveAs runs its first instruction (mov eax,[rcx+1CCh]) with the AND-mask and resumes at 52BE22 (bt eax,edx); the only reader of the slot mask (scan)
-    { "AS", 0x226A490, 7, dep_129, 0 },  // AS: vendor gate cmp [rbp+70h],10DEh before the AS0 byte 226A497 (slot 0 at boot)
-    { "AS", 0x5443B7, 22, dep_130, 0 },  // AS: slot-0 join in ReflectionProbePassRecord only when RS+13ACh != 0 (deferred effect batch set by the producer)
-    { "AS", 0x3D37DA, 25, dep_131, 0 },  // AS: slot-0 join in EffectViewPrepare only when RS+13ACh != 0
-    { "AS", 0x1489B7, 22, dep_132, 0 },  // AS: slot-0 join (fog node cold chunk 194E700) only when RS+13ACh != 0
-    { "AS", 0x547721, 22, dep_133, 0 },  // AS: slot-0 join (cold chunk 19CFAF2) only when RS+13ACh != 0
-    { "AS", 0x3D0D3A, 7, dep_134, 0 },  // AS: the producer's async branch sets RS+13ACh = 1 (only byte writer of 1)
-    { "MPCS", 0x5302F2, 25, dep_135, 0 },  // 1.7.47 MPCS: cnt = [param_5+20h|1Ch] -> ebx, ctx+280h and [rsp+0A8h] (the value the caves test)
-    { "MPCS", 0x530EEE, 7, dep_136, 0 },  // 1.7.47 MPCS: ebx = cnt reloaded from [rsp+0A8h] on the #23-dispatched path (cave A sees cnt in ebx)
-    { "MPCS", 0x530FDD, 7, dep_137, 0 },  // 1.7.47 MPCS: ebx = cnt reloaded from [rsp+0A8h] on the #23 bind-failed path (falls into site MPCSb)
-    { "MPCS", 0x530FEC, 17, dep_138, 0 },  // 1.7.47 MPCS: resume after the displaced mov rax,[rsi]; mov edx,0Eh: the #28 PSO bind call
-    { "MPCS", 0x5313C5, 11, dep_139, 0 },  // 1.7.47 MPCS: skip target of the #28-#31 tail: xor ebx,ebx then the #24 section (the engine's own path when the #31 bind fails, je at 5312E1)
-    { "MPCS", 0x5312E1, 6, dep_140, 0 },  // 1.7.47 MPCS: #31 bind failed -> 5313C5: the skip target is an engine path
-    { "MPCS", 0x531517, 9, dep_141, 0 },  // 1.7.47 MPCS: r12b gate (#23 chain recorded) in front of the #26 block
-    { "MPCS", 0x531528, 17, dep_142, 0 },  // 1.7.47 MPCS: resume after the displaced mov rax,[rsi]; mov edx,0Bh: the #26 PSO bind call
-    { "MPCS", 0x5315C5, 14, dep_143, 0 },  // 1.7.47 MPCS: skip target of #26: mov r12d,8Ah then the #27 block (the engine's #26 bind-failed path, je at 531533)
-    { "BN", 0x1C35372, 61, dep_144, 0 },  // Boot sequencer state 4: autosave notice text 0x3C4ABF1 -> SystemMessageAdd E6DA30 (rdx = string), then [rdi+55h] / GfxSettingsTooHeavy 1FE3D38 (bootnotice.cpp kSeqBytes)
-    { "BN", 0x310C18, 15, dep_145, 0 },  // StringReset 310C18 (wstring tidy: free when cap >= 8): what the BN1 thunk calls on the notice text instead of SystemMessageAdd, which ends with the same call
-    { "VSMA", 0x1F8A8B, 19, dep_146, 0 },  // VSMA: batch loop calls 1F8168(pm = r14, tile = rbx): rbx = tile entry, r14 = page manager (what caveVsmaBind passes)
-    { "VSMA", 0x1F8AB7, 11, dep_147, 0 },  // VSMA: VsmTileIsEmpty(r14 pm, r13 list, rbx tile) after the budget call; edi = budget (live at the bind call 1F8AF2)
-    { "VSMA", 0x1F8AD2, 22, dep_148, 0 },  // VSMA: clip+398/39C = tile x / y written before the bind (kept for skipped tiles), test edi,edi (budget) before the bind
-    { "VSMA", 0x1F8094, 50, dep_149, 0 },  // VSMA: tile index ((t0 & 0xF) * [pm+400E8] + t[2]) * [pm+400E4] + t[1] into the u32 flags [pm+40118] (bit 2 requested, bit 0 valid) - VsmaBindC uses the same index and bit 0
-    { "VSMA", 0x8F041C, 51, dep_150, 0 },  // VSMA: 8F041C(table, -, default) = node param 37B3FAE9 or default (read-only lookup); VsmClipmapRender compares it at 1F95BF (sub-light shadow throttle)
-    { "RCO", 0x39B7B6, 20, dep_151, 0 },  // RCO: ApplyGraphicsSettings 39A39C(app, -, r12) then rax = [rsi] (vtable), rcx = rsi = S, rdx = [r15] before the vfunc +4B8h call
-    { "GIS", 0x187A50, 7, dep_152, 0 },  // XGI: GiScaleLookup 187A50 is the leaf the 4 GIS sites call (sub rsp,78h; /GS cookie), result in xmm0
-    { "GIS", 0x187484, 10, dep_153, 0 },  // XGI: after the 4th lookup the caller reloads rcx / edx itself (nothing volatile is kept across the GIS calls)
-    { "XRS", 0x5AC428, 8, dep_154, 0 },  // XRES: RenderDimsGet 5AC428(out*) - the 4 XRS sites call it; returns rax = out, {u32 w, u32 h} (fixed size 45BB028, or the dynamic-resolution table entry)
-    { "XRS", 0x5ABA0F, 11, dep_155, 0 },  // XRES: after XRS1 RenderResScaleApply compares the returned width with the fixed render width 45BB028 (scale = w / fixed w, the engine's dynamic-resolution viewport path)
-    { "EPL", 0x233A4E, 7, dep_156, 0 },  // XLOD: after ApplyMeshletLodScales the caller reloads rdx / rcx and does not read rax
-    { "EPF", 0x4A5B18, 24, dep_157, 0 },  // XPRT: xmm2 = view+2654h (draw fraction), xmm1 = view+2650h (sim fraction), xmm0 = view+264Ch: the registers EPF1 / EPF2 store
-    { "RD", 0x418f40, 35, dep_158, 0 },  // drain call ABI and native timing start
-    { "RD", 0x418f90, 20, dep_159, 0 },  // full native write/read/in-flight predicate
-    { "RD", 0x1a7c3e0, 85, dep_160, 0 },  // consumer ABI, semaphore, empty shutdown, read publication
-    { "RD", 0x1a7c484, 43, dep_161, 0 },  // submission returns before completion
-    { "RD", 0x2542b4, 65, dep_162, 0 },  // producer reservation, payload, count then semaphore
-    { "RD", 0x254184, 112, dep_163, 0 },  // inline producer publication
-    { "RD", 0x2eeddec, 61, dep_164, 0 },  // teardown drains before context cleanup
-    { "RD", 0x2eede4c, 113, dep_165, 0 },  // shutdown sentinel and join before ring clear
-    { "M2S", 0x493da, 24, dep_166, 0 },  // Seed A: only register operations then unconditional locked CAS493E9 and retry
-    { "M2S", 0x4940a, 39, dep_167, 0 },  // Seed B: output store and zero-source definition then seed; unconditional locked CAS49428 and retry
-    { "FWP", 0x4a4f1c, 52, dep_168, 0 },  // FWP: spin 4A4F1C ABI: rdi = wait object, ebx = poll counter, rsp 16-aligned in the body; the hot recheck 4A4F3B reloads the job and re-tests bit 0 (the cave returns there)
-    { "FWP", 0x19b272d, 29, dep_169, 0 },  // FWP: rest of the stock cold block (kick 3EB04, 256-poll counter, Sleep(0), jmp 4A4F3B); volatile registers dead at the site
-    { "FWP", 0x3eb04, 28, dep_170, 0 },  // FWP: kick 3EB04 = SetEvent([[job+8]+20h]) if the holder exists; the cave calls it once per park round
-    { "WF", 0x48C06, 12, dep_171, 0 },  // WF: JobWakeOneInPool edi=1, rsi += pool->workers, rcx = [rsi]
-    { "WF", 0x48C33, 5, dep_172, 0 },  // WF: JobWakeOneInPool countdown sub rbp,rdi; jns 48C0F
-    { "WF", 0x48CAB, 7, dep_173, 0 },  // WF: JobWakeOne rbx += pool->workers, rcx = [rbx]
-    { "WF", 0x48CD3, 6, dep_174, 0 },  // WF: JobWakeOne countdown sub rdi,1; jns 48CAF
-    { "J2", 0x40E64, 17, dep_175, 0 },  // J2p1: JobWorkerPoll savedPriority xchg + skip targets 40E7B/40E83
-    { "J2", 0x40E7B, 11, dep_176, 0 },  // J2p1: restore -16 and post-restore mov edx,[rbx+24h] (skip target 40E83)
-    { "J2", 0x3FFFE, 24, dep_177, 0 },  // J2p2: JobWorkerRunUntilIdle savedPriority xchg + skip target 40012
-    { "J2", 0x3F075, 25, dep_178, 0 },  // J2p3: LockReleaseRestoreThreadPriority savedPriority xchg + skip target 3F089
-    { "J2", 0x41659, 33, dep_179, 0 },  // J2p4: RestoreWorkerSlotPriority body (void return, fast path returns directly)
-    { "J2", 0x41699, 33, dep_180, 0 },  // J2p5: RestoreWorkerThreadPriority body (void return, fast path returns directly)
-    { "NS", 0x4048A, 2, dep_181, 0 },  // NS: test al,1 between J1f (40481..40489) and NSa (4048C)
-    { "NS", 0x404BF, 2, dep_182, 0 },  // NS: jmp 4048E epilogue right after NSb (404B7..404BE)
-    { "PFG", 0x182970, 12, dep_183, 0 },  // PFG: [rsp+50h]=al (bool flag) and [rsp+48h]=eax (grainSize) before call 7B6804
-    { "MLM", 0x1FFB50, 456, nullptr, 0x8C2B66B5 },  // MLM: [App]MuscleLoadManager tail loop 1FFB50..1FFD18 (after LWc/LCb; both mutexes unlocked before 1FFD0D)
-    { "TSQ", 0x1343CB0, 133, nullptr, 0x6A7DC43A },  // TSQ: RequestLoadJob 1343CB0 + TrySyncJob 1343D00..1343D35 (stops before LWs at 1343D35)
-    { "TSQ", 0x1343D3D, 64, nullptr, 0x476FBB9A },  // TSQ: TrySyncJob tail 1343D3D..1343D7D (after LWs at 1343D35..1343D3D)
-    { "TSM", 0x1FF08B, 257, nullptr, 0x0B7CD0CE },  // TSM: [App]TrySyncManager inner loop 1FF08B..1FF18C (after LWa/LCa; stops before LWb at 1FF18C)
-    { "UTM", 0x126630, 164, nullptr, 0x865AEC78 },  // UTM: KTGLGraph.Cache.UpdateTileMapping 126630..1266D4 (SRWLock loop + 0x290900 call)
+    { "RP", 0x90A05, 12, dep_0, 0 },  // EP: FileReqAlloc CreateEventA args r9d=0 (no name), r8d=0 (not signalled), ecx=0 (no SA), edx=1 (manual reset): pooled events match (readprobe.cpp re-checks)
+    { "RP", 0x91214, 51, dep_1, 0 },  // EP: FileReqFree calls FileReqWaitAll 312754 (WFMO all, INFINITE) before its CloseHandle loop over [req+18h] events at [req+8]
+    { "RP", 0x1C2D90E, 28, dep_2, 0 },  // LO: RWb site + the Sleep(0) call (loadonly.cpp switchable cave; only the first 6 bytes are rewritten, jmp cave; test_patterns LO simulates both orders)
+    { "AC", 0x1F2483C, 54, dep_3, 0 },  // TipPageConfirmCheck: ConfirmPressed && !GameMain+3Fh (28393C) && !SystemMessageQueued (27FBC44) -> 22C5248 + vfunc +38h(0) close, al=1 (autocont.cpp verifies these bytes)
+    { "AC", 0x1F2487C, 16, dep_4, 0 },  // TipPageLoadDoneTick: returns until the load-done byte [page+71Bh] is set (TipPageSetLoadDone 1D010E4, mission sequencer state 0Bh)
+    { "PP", 0xE9240, 6, dep_5, 0 },  // PagePoolScanAll prologue
+    { "PP", 0xE927F, 7, dep_6, 0 },  // cmp byte [rbx+238h],0 (pool+B28h branch)
+    { "PP", 0xE928C, 7, dep_7, 0 },  // mov rdx,[rdi+D10h] frame stamp
+    { "PP", 0xE92A9, 6, dep_8, 0 },  // old B2Ch
+    { "PP", 0xE92B4, 6, dep_9, 0 },  // B2Ch = new count
+    { "PP", 0xE92BD, 6, dep_10, 0 },  // old B34h
+    { "PP", 0xE92C8, 6, dep_11, 0 },  // B38h = old B34h
+    { "PP", 0xE92D2, 6, dep_12, 0 },  // B30h = old B2Ch
+    { "PP", 0xE92DF, 6, dep_13, 0 },  // B34h = new full buckets
+    { "PP", 0xE7A4C, 7, dep_14, 0 },  // inc qword [rdi+D10h] after the call
+    { "FPC", 0x416C1C, 94, nullptr, 0x29BEEF42 },  // MaterialFindParam body
+    { "FPC", 0x416CDC, 55, nullptr, 0x455AD13F },  // node compare (node vtbl+60h)
+    { "FPC", 0xE65F9, 6, dep_17, 0 },  // epoch writer inc [g+3C60h] (frame end)
+    { "FPC", 0x1AD9C13, 6, dep_18, 0 },  // epoch writer inc [g+3C60h] (stream wrap)
+    { "AABB", 0x487E5, 1398, nullptr, 0x4042C01C },  // ObbToAabb body + cold stubs 6EA55..6EFCB
+    { "M1", 0xA0E58, 116, nullptr, 0x21F5D5C0 },  // original segment-list walk 49138..491AB
+    { "X1", 0x216851, 7, dep_21, 0 },  // mov rcx,[45BA1E0] (padMgr global)
+    { "X1", 0x31EAA7, 64, nullptr, 0x1F94BCAE },  // 434E18 2-s probe writes the connected bytes +69850h
+    { "MW", 0x9AD04, 40, dep_23, 0 },  // reader ABI RSI=M, aligned stack and job-mode branch
+    { "MW", 0x9AD47, 15, dep_24, 0 },  // 256 polls then sleep; completion recheck remains native
+    { "MW", 0x9AD60, 2, dep_25, 0 },  // reader returns directly to native completion recheck
+    { "MW", 0x9FED18, 25, dep_26, 0 },  // writer ABI RBX=job; original4A2D0 completes before RAX=M clear
+    { "MW", 0x9FED38, 8, dep_27, 0 },  // writer volatile registers dead; RBX restored by native epilogue
+    { "AW", 0x3871E0, 15, dep_28, 0 },  // AsyncSlotJoin prologue: rdi=X callee-saved, aligned 20h home at the Sleep call
+    { "AW", 0x387206, 61, dep_29, 0 },  // LLCulling join loop: bit0 of [X+1D0] polled, native re-check at 3EB60 after the Sleep site
+    { "AW", 0x38BB1C, 15, dep_30, 0 },  // WaitReqMap prologue: rdi=Y, aligned 20h home (cold chunk shares the frame)
+    { "AW", 0x38BB3B, 21, dep_31, 0 },  // ReqMap loop head: bit0 of [Y+1C8] polled, native re-check
+    { "AW", 0x1B6D990, 36, dep_32, 0 },  // ReqMap cold chunk: kick 3EB04, 256 polls, Sleep, jmp back to 4A4F3B
+    { "AW", 0x1C71306, 21, dep_33, 0 },  // KIDS worker completion 42050(P,1,0); rbx=P callee-saved; return value unused
+    { "AWK", 0x387206, 19, dep_34, 0 },  // rcx=P live from 3EB60 into the kick rewrite
+    { "AWK", 0x38BB3B, 21, dep_35, 0 },  // rdx=P live from 4A4F3B into the kick rewrite
+    { "AX", 0x9F75C, 39, dep_36, 0 },  // MeshletRequestJob prologue: 8 pushes + sub A8h = 16-aligned body (cold chunk shares the frame), rdi=M callee-saved
+    { "AX", 0x1B0699F, 156, dep_37, 0 },  // SubReqLoad join: N=r14d (reloaded at 19285DC), P=[[M+5D0h]+8i] bit0, kick 3EB04, Sleep(0)/256, native re-check at 192856A
+    { "AX", 0x9AD04, 34, dep_38, 0 },  // MW wait prologue: rsi=M callee-saved, aligned 20h home (cold chunk shares the frame)
+    { "AX", 0x1B062C0, 64, dep_39, 0 },  // MW cold task path: P=[M+5C8h] bit0, SetEvent every poll, Sleep(0)/256, native re-check at 19279E3
+    { "PD", 0x426470, 27, dep_40, 0 },  // present-queue drain leaf: rcx=q, push [q+2Ch] vs pop [q+30h]; native re-check at 252732 = PDS site - 14h
+    { "W6", 0x87E1A, 7, dep_41, 0 },  // cmp byte [rcx+7728h],0 (present-pending flag)
+    { "W6", 0x87E2E, 9, dep_42, 0 },  // loop re-check after the patched call
+    { "W6W", 0x1C72ADB, 3, dep_43, 0 },  // swapchain->Present just before the clear
+    { "IK", 0x4C4954, 40, dep_44, 0 },  // InputWorkerWaitPadStage: wait_for(&padStageEvent 45C39B0, 1) via KtglEventWaitFor 86C040
+    { "IK", 0x1A0B60, 7, dep_45, 0 },  // QpcNow (stamps / input age)
+    { "IK", 0x1602AF, 5, dep_46, 0 },  // the pad-stage wait's result is not used after 5ACAAA
+    { "TS", 0x63D494, 3, dep_47, 0 },  // flags dead after the limiter-exit site (test rbx,rbx)
+    { "TS", 0x78F44, 2, dep_48, 0 },  // SetEvent result unused after the present hand-off
+    { "WS", 0x9B990, 35, dep_49, 0 },  // JobWorkerPoll prologue: 8 pushes + 68h -> its return address is at [rsp+0A8h] at 40A4C
+    { "WS", 0x9BC9A, 8, dep_50, 0 },  // same frame at the end of the wake block (param 3 at [rsp+0C0h])
+    { "WS", 0x9B125, 5, dep_51, 0 },  // JobWorkerRunUntilIdle 3FE14 calls 40800 (return 3FF5E)
+    { "WS", 0x9B572, 5, dep_52, 0 },  // JobHelpStep 403A0 calls 40800 (return 403D7)
+    { "WS", 0x378D8, 5, dep_53, 0 },  // JobWaitSleepBackoff 207200 calls 40800 (return 20723D)
+    { "WS", 0x1C64419, 11, dep_54, 0 },  // worker sleep: rbx = pool, lock inc pool+30h (rbx unchanged until the wait)
+    { "ED", 0x72110, 32, dep_55, 0 },  // EffectWorkerRunList: list = [obj+1A0h] (vector of 48-byte entries), count = (end-begin)/48
+    { "ED", 0x72141, 6, dep_56, 0 },  // empty list -> straight to the epilogue (nothing else is done)
+    { "ED", 0x2183C1, 38, dep_57, 0 },  // EffectDispKick loop: ebx = index, obj = mgr + ebx*1A8h, kicks obj+8
+    { "ED", 0x21836F, 41, dep_58, 0 },  // EffectDispJoin loop: same index, waits obj+0A8h
+    { "GF", 0x87D5B, 25, dep_59, 0 },  // FenceWait 7D9E1C: rsi = &fence (p1+6D8h), rdi = value, rbx = event
+    { "GF", 0x87D9E, 15, dep_60, 0 },  // the Sleep(0) loop re-checks IsFenceComplete(rsi, rdi) after the patched call
+    { "GF", 0x11A988, 30, dep_61, 0 },  // IsFenceComplete: (*f)->GetCompletedValue() (vtbl+40h) >= value
+    { "GF", 0x11A65B, 40, dep_62, 0 },  // worker fence poll 117D6C: p2 == NULL path, fence = [rbx+18h], value = rdi
+    { "GF", 0x11A68B, 2, dep_63, 0 },  // loop back to the GetCompletedValue check after the patched call
+    { "WL", 0x3857F1, 3, dep_64, 0 },  // rax = swapchain vtable (rcx = IDXGISwapChain3*) before the call
+    { "WL", 0x3857FA, 3, dep_65, 0 },  // rbp = the waitable handle
+    { "WL", 0x385808, 3, dep_66, 0 },  // the only use of rbp: WaitForSingleObject(rbp) in the frame-latency wait loop
+    { "WL", 0x38591D, 4, dep_67, 0 },  // rbp overwritten before any other use: the handle is dead after the loop
+    { "WS", 0xA0A0B, 19, dep_68, 0 },  // WG: JobWakeOneInPool slot rsi = pool->workers + i*458h, WorkerThread = [rsi]
+    { "WS", 0xA0A5F, 24, dep_69, 0 },  // WG: CAS clears WorkerThread+10h bit0 (full fence) right before the WS2 SetEvent
+    { "WS", 0xA0A7D, 3, dep_70, 0 },  // WG: after WS2 al = dil (SetEvent result unused)
+    { "WS", 0xA0AAB, 13, dep_71, 0 },  // WG: JobWakeOne slot rbx = pool->workers + i*458h, WorkerThread = [rbx]
+    { "WS", 0xA0AE3, 24, dep_72, 0 },  // WG: CAS clears bit0 right before the WS3 SetEvent
+    { "WS", 0x1C643DB, 3, dep_73, 0 },  // WG: worker main rdi = its slot for the whole loop
+    { "WS", 0x1C64424, 53, dep_74, 0 },  // WG: worker sets bit0 of [slot]+10h, then waits on [slot]+8 (WSs)
+    { "WS", 0x1C6445F, 42, dep_75, 0 },  // WG: after the wait: paused check, dec idle, JobWorkerRunUntilIdle 3FE14(slot), loop
+    { "DS", 0x1C68384, 4, dep_76, 0 },  // rbx = the 1 ms spin's start QPC
+    { "DS", 0x1C68392, 20, dep_77, 0 },  // rdx = engine timer [45BA780]; QPC mode byte +12h; rcx = &now
+    { "DS", 0x1C683AC, 106, dep_78, 0 },  // the spin's own exit test (now - start) / [timer+18h] < xmm6, unchanged
+    { "DS", 0x1C67CB0, 8, dep_79, 0 },  // xmm6 = [3BD4688]
+    { "DS", 0x3EF5220, 4, dep_80, 0 },  // .rdata 0.001f: the spin quantum is 1 ms
+    { "CP", 0x4E3D7, 1528, nullptr, 0x97CE2B75 },  // CollisionObjectUpdate loop D8187..D86C1 (r10 = mgr, r13 = i, stride 5 at D86AF)
+    { "CP", 0x4EE00, 96, nullptr, 0x562DCC21 },  // DL: CollisionPartMapFind D8740..D87A4 is pure (leaf, no stores), so the skipped first call changes nothing
+    { "MQ", 0x175600, 440, nullptr, 0x612F5F23 },  // MatrixFromScaleQuatTrans body 88780..88938 (the cave replaces it bit-exactly; fallback re-enters at 8878A)
+    { "PT1", 0x8B315, 610, nullptr, 0x85C9A9B9 },  // TextureStreamRequestTiles phase 2 [129651,1298B3): closed region, the only calls are 114C38 and vfunc +28h
+    { "PT1", 0x11AAFC, 221, nullptr, 0x40BC8D6F },  // 114C38 touch: both SRW calls at frame depth 68h (the capAcq/capRel return-address gate reads [rsp+70h])
+    { "GL1", 0xEE31A0, 68, nullptr, 0x8A81DF10 },  // GL1: MissionTaskListProximityPass walk E266B0..E26888 (rbx = entry, rbp = &last, stride 10h; r9-r11 unused; no branch into the cave site)
+    { "GL1", 0xEE3020, 371, nullptr, 0x47BFE81B },  // GL1: E26680 task-state walk (rbx = entry, rdi = &last; calls 2866F0 per entry)
+    { "LW", 0x13DF810, 125, nullptr, 0x287BA45E },  // LW: ResourceStepJob_Run (rbx = job; +24h state bits; the cave signals after the done bit, rsp 16-aligned at the site)
+    { "LW", 0x9D4E8, 1009, nullptr, 0x5847B02F },  // LW/LC: ResourceLoadIdlePoll manager A (Sleep(1) sites with ecx = 1; in-flight cap = and r15,-9 / add r15,0Ah)
+    { "SPF", 0x53640, 252, nullptr, 0x15CD6AF4 },  // placeable map loop DB8C6..DB9C1 (rbx = entry, r14 = end, stride 10h)
+    { "GP", 0x3B1D2, 49, dep_91, 0 },  // SynBeginEvent: name -> UTF-16, list = [SynCtx+580h], Size = 2 x length, Metadata = colour
+    { "GP", 0x3AE97, 10, dep_92, 0 },  // 113F70: EndEvent on [SynCtx+580h]
+    { "GP", 0x3AE3F, 10, dep_93, 0 },  // SynTokEndEvent: EndEvent on [SynCtx+580h]
+    { "RP", 0x4EDF364, 8, dep_94, 0 },  // 1.7.24 TSY: PoolTable 4B722D0 pool 9 (TrySync) count u8 = 3, weight i32 = 4 (SizeWorkerPools 1FE2FD4: count = (int)(min(base,12) / 13.0f * weight)); readfix.cpp writes the weight at boot
+    { "DQ", 0x1C67CB0, 8, dep_95, 0 },  // xmm6 = [3BD4688] = 0.001f, loaded once before the loop (why DQ patches the exit test, not this load)
+    { "DQ", 0x1C6839C, 10, dep_96, 0 },  // spin loop head up to the QPC call (1A74BDA is DS's site, not checked)
+    { "DQ", 0x1C683AC, 101, dep_97, 0 },  // xmm0 = (now - start) / [timer+18h], xmm1 = freq; nothing else live at the site but xmm6/xmm0
+    { "DQ", 0x1C68416, 5, dep_98, 0 },  // DQ exit target: jmp 1A744F1 (retry the frame function)
+    { "P1E7", 0x1C3300, 91, dep_99, 0 },  // 1E7050 texture loop 1E72C0..1E732E: r12 = &tex[k] (stride 8), r15d = k < [rdx+18h], r11 = this; 1E72D6 loads [tex+68h] (the cave's one real load, one iteration early)
+    { "MA", 0x9EF6C, 1558, nullptr, 0x4B327099 },  // MA: MeshletCheckRequestLoad 4AA34 primary piece (r10d zero at every MA1a-e site: re/scripts_cpu/ma_zero.fsx)
+    { "MA", 0x815DC, 1438, nullptr, 0x26F9AD34 },  // MA: MeshletRequestLoad 4B104 primary piece (r10d zero at MA1f-h)
+    { "MA", 0x9CA58, 494, nullptr, 0x25DF1831 },  // MA: MeshletUpdateEntryFlags 419A8 (ebp zeroed once at 419C4, never written again)
+    { "MA", 0x1C39AE, 9, dep_103, 0 },  // MA3: xor edx,edx immediately before the per-draw lock cmpxchg [rcx],edx (DrawEmit 1E80B0)
+    { "BPO", 0x4A2D0, 2318, nullptr, 0x82B5188E },  // BoundsFromPartObbs 71C60..7262B incl. the QA/QB/L1/V sites (caves resume at 71F04 / 7206F / 71DB7 and rely on its register / stack-slot use; liveness proven by re/scripts_logic/bounds_offline.fsx)
+    { "BPO", 0x1AD77B0, 406, nullptr, 0x6D15CA5D },  // BoundsFromPartObbs cold stubs 1907C32..1907E95 (they re-enter 71C60 at 71DDA / 720AD / 72177..)
+    { "BPO", 0x129B9C, 101, nullptr, 0xDADB5C6C },  // ObjResTreeAllReady 1A7AAC: ebx = 0 at the L2 site, flags dead after it (lea / test dil,al)
+    { "BPO", 0x4BCD0, 18, dep_107, 0 },  // Vec4CopyW0 (V stock fallback; the V cave writes the same 16 bytes and leaves rax / xmm0 the same)
+    { "JT", 0x36C10, 232, nullptr, 0x20004582 },  // JT: JobNodeExecute (inner callback = vfunc +8 of [[job+48h]+28h], read by jt.cpp)
+    { "JT", 0x36A5C, 231, nullptr, 0xE72B41B4 },  // JT: JobInvokeTimed (the callback call cb vfunc +8)
+    { "JT", 0x19FB84, 288, nullptr, 0x46CA1C34 },  // JT: JobParallelForSplit head (fn +50h, range [+70h,+74h), grain +78h, split while grain < range)
+    { "JT", 0x1225E8, 128, nullptr, 0x20318118 },  // JT: ObjRangeJobSplitInvoke head (range [+48h,+4Ch), grain +50h)
+    { "W1B", 0x35E084, 144, nullptr, 0xCC1B26E1 },  // W1B: 61B1C head up to the site (r14 = glyph header, r15d = pad != 0 at the site via the je at 61B99, rbx = row)
+    { "W1B", 0x35E12A, 213, nullptr, 0xE0B951F3 },  // W1B: 61BC2..61C96 after the site (eax / ecx / edi / flags dead at 61BC2: edi reloaded at 61BD9 before use)
+    { "RPA", 0x283930, 29978, nullptr, 0x2BA3FD0D },  // RPA: 2477D4 / 2478A0 / 2478F4 helpers + RenderParamsAssign 247950..24ECE9, the code the 21 copy ranges were derived from (tests/w1b_rpa_harness.cpp --derive)
+    { "FGC", 0x1B734C, 28, dep_115, 0 },  // FGC: KtglTextureNative(tex, sub) 4548C4 reads [tex+90h] unchecked (the 0xC0000005 read of 0x90 in vkd3d-proton #2845); returns 0 when [tex+90h] is 0, so the cave's 0 for tex = 0 is the same answer
+    { "FGC", 0x3A2A6C4, 13, dep_116, 0 },  // FGC: FfxKtglExecuteCopyJob 3718DB4 already skips the copy when either result is 0 (r9 = src, rax = dst)
+    { "FGP", 0x2C9DBD, 16, dep_117, 0 },  // FGP: al != 0 from the menu-open getter 5A37D4 -> sil = 1 -> FG pause path (the other getter D63C0 is skipped)
+    { "FGP", 0x2C9E8C, 18, dep_118, 0 },  // FGP: pause path stores 1 into RenderConfig S+2055h (FSR FG paused: real frames only, no swapchain rebuild)
+    { "PM", 0x3232B35, 10, dep_119, 0 },  // PM: GfxDevice ctor default `mov dword [rdi+424Ch],1` (the third writer, attributed by the C++ side, not hooked)
+    { "PM", 0x78ED9, 20, dep_120, 0 },  // PM: GfxDevicePresent SyncInterval = (params bit0) ? 0 : GfxDevice+424Ch (r13d -> Present edx / present-thread +7738h)
+    { "PM", 0x13E82AC, 46, dep_121, 0 },  // PM: watcher head before PMw: VSync slot 45BAF3C vs cache w+1C0 (cache updated BEFORE the guard), guard d+2538 != 0 && d+2544 >= 0 skips the store (rcx = d = g+70h, eax = slot, rbx = 0)
+    { "PM", 0x323C4DC, 24, dep_122, 0 },  // PM: setter head before PMs: sub rsp,28h (caller return at [rsp+38h] inside caveSiS), guard 1A7C6EC, max(edx,0)
+    { "PM", 0x323C4FA, 9, dep_123, 0 },  // PM: setter tail after PMs (flags dead: ret)
+    { "PM", 0x1C76EF4, 22, dep_124, 0 },  // PM: setter guard (true = d+2538 != 0 && d+2544 >= 0 -> the setter refuses to write)
+    { "RS", 0x13E8BD9, 7, dep_125, 0 },  // RS: watcher code after the reset call (mov rdx,[rip]) does not read al; caveRs returns it unchanged. 1350CB0 is left to the DeviceResetGuard (it reads al there)
+    { "RS", 0x24EBC6C, 24, dep_126, 0 },  // RS: DisplayResetRebuildSwapchain prologue (3 register args, no stack args: caveRs gives it 20h home space)
+    { "RS", 0x24EBE3F, 4, dep_127, 0 },  // RS: 226D140 returns al = RecreateSwapchainDevice 2EEA690 result (false skips resume 18CBCB8)
+    { "AS", 0xED190, 34, dep_128, 0 },  // AS: AsyncSlotGetCtx; caveAs runs its first instruction (mov eax,[rcx+1CCh]) with the AND-mask and resumes at 52BE22 (bt eax,edx); the only reader of the slot mask (scan)
+    { "AS", 0x24E8EE8, 7, dep_129, 0 },  // AS: vendor gate cmp [rbp+70h],10DEh before the AS0 byte 226A497 (slot 0 at boot)
+    { "AS", 0x50A555, 22, dep_130, 0 },  // AS: slot-0 join in ReflectionProbePassRecord only when RS+13ACh != 0 (deferred effect batch set by the producer)
+    { "AS", 0xF72E6, 25, dep_131, 0 },  // AS: slot-0 join in EffectViewPrepare only when RS+13ACh != 0
+    { "AS", 0x38A9E3, 22, dep_132, 0 },  // AS: slot-0 join (fog node cold chunk 194E700) only when RS+13ACh != 0
+    { "AS", 0x473B71, 22, dep_133, 0 },  // AS: slot-0 join (cold chunk 19CFAF2) only when RS+13ACh != 0
+    { "AS", 0x386A7F, 7, dep_134, 0 },  // AS: the producer's async branch sets RS+13ACh = 1 (only byte writer of 1)
+    { "MPCS", 0x1B97FE, 25, dep_135, 0 },  // 1.7.47 MPCS: cnt = [param_5+20h|1Ch] -> ebx, ctx+280h and [rsp+0A8h] (the value the caves test)
+    { "MPCS", 0x1BA3FA, 7, dep_136, 0 },  // 1.7.47 MPCS: ebx = cnt reloaded from [rsp+0A8h] on the #23-dispatched path (cave A sees cnt in ebx)
+    { "MPCS", 0x1BA4E9, 7, dep_137, 0 },  // 1.7.47 MPCS: ebx = cnt reloaded from [rsp+0A8h] on the #23 bind-failed path (falls into site MPCSb)
+    { "MPCS", 0x1BA4F8, 17, dep_138, 0 },  // 1.7.47 MPCS: resume after the displaced mov rax,[rsi]; mov edx,0Eh: the #28 PSO bind call
+    { "MPCS", 0x1BA8D1, 11, dep_139, 0 },  // 1.7.47 MPCS: skip target of the #28-#31 tail: xor ebx,ebx then the #24 section (the engine's own path when the #31 bind fails, je at 5312E1)
+    { "MPCS", 0x1BA7ED, 6, dep_140, 0 },  // 1.7.47 MPCS: #31 bind failed -> 5313C5: the skip target is an engine path
+    { "MPCS", 0x1BAA23, 9, dep_141, 0 },  // 1.7.47 MPCS: r12b gate (#23 chain recorded) in front of the #26 block
+    { "MPCS", 0x1BAA34, 17, dep_142, 0 },  // 1.7.47 MPCS: resume after the displaced mov rax,[rsi]; mov edx,0Bh: the #26 PSO bind call
+    { "MPCS", 0x1BAAD1, 14, dep_143, 0 },  // 1.7.47 MPCS: skip target of #26: mov r12d,8Ah then the #27 block (the engine's #26 bind-failed path, je at 531533)
+    { "BN", 0x1E59B34, 61, dep_144, 0 },  // Boot sequencer state 4: autosave notice text 0x3C4ABF1 -> SystemMessageAdd E6DA30 (rdx = string), then [rdi+55h] / GfxSettingsTooHeavy 1FE3D38 (bootnotice.cpp kSeqBytes)
+    { "BN", 0x5C220, 15, dep_145, 0 },  // StringReset 310C18 (wstring tidy: free when cap >= 8): what the BN1 thunk calls on the notice text instead of SystemMessageAdd, which ends with the same call
+    { "VSMA", 0x41DFEF, 19, dep_146, 0 },  // VSMA: batch loop calls 1F8168(pm = r14, tile = rbx): rbx = tile entry, r14 = page manager (what caveVsmaBind passes)
+    { "VSMA", 0x41E01B, 11, dep_147, 0 },  // VSMA: VsmTileIsEmpty(r14 pm, r13 list, rbx tile) after the budget call; edi = budget (live at the bind call 1F8AF2)
+    { "VSMA", 0x41E036, 22, dep_148, 0 },  // VSMA: clip+398/39C = tile x / y written before the bind (kept for skipped tiles), test edi,edi (budget) before the bind
+    { "VSMA", 0x41F6B4, 50, dep_149, 0 },  // VSMA: tile index ((t0 & 0xF) * [pm+400E8] + t[2]) * [pm+400E4] + t[1] into the u32 flags [pm+40118] (bit 2 requested, bit 0 valid) - VsmaBindC uses the same index and bit 0
+    { "VSMA", 0x97FCC0, 51, dep_150, 0 },  // VSMA: 8F041C(table, -, default) = node param 37B3FAE9 or default (read-only lookup); VsmClipmapRender compares it at 1F95BF (sub-light shadow throttle)
+    { "RCO", 0x6406EA, 20, dep_151, 0 },  // RCO: ApplyGraphicsSettings 39A39C(app, -, r12) then rax = [rsi] (vtable), rcx = rsi = S, rdx = [r15] before the vfunc +4B8h call
+    { "GIS", 0x280E1C, 7, dep_152, 0 },  // XGI: GiScaleLookup 187A50 is the leaf the 4 GIS sites call (sub rsp,78h; /GS cookie), result in xmm0
+    { "GIS", 0x282C04, 10, dep_153, 0 },  // XGI: after the 4th lookup the caller reloads rcx / edx itself (nothing volatile is kept across the GIS calls)
+    { "XRS", 0x63FDC0, 8, dep_154, 0 },  // XRES: RenderDimsGet 5AC428(out*) - the 4 XRS sites call it; returns rax = out, {u32 w, u32 h} (fixed size 45BB028, or the dynamic-resolution table entry)
+    { "XRS", 0x63FC2B, 11, dep_155, 0 },  // XRES: after XRS1 RenderResScaleApply compares the returned width with the fixed render width 45BB028 (scale = w / fixed w, the engine's dynamic-resolution viewport path)
+    { "EPL", 0x5F0DAA, 7, dep_156, 0 },  // XLOD: after ApplyMeshletLodScales the caller reloads rdx / rcx and does not read rax
+    { "EPF", 0x47DFDC, 24, dep_157, 0 },  // XPRT: xmm2 = view+2654h (draw fraction), xmm1 = view+2650h (sim fraction), xmm0 = view+264Ch: the registers EPF1 / EPF2 store
+    { "RD", 0xEA540, 35, dep_158, 0 },  // drain call ABI and native timing start
+    { "RD", 0xEA590, 20, dep_159, 0 },  // full native write/read/in-flight predicate
+    { "RD", 0x1C7774C, 85, dep_160, 0 },  // consumer ABI, semaphore, empty shutdown, read publication
+    { "RD", 0x1C777F0, 43, dep_161, 0 },  // submission returns before completion
+    { "RD", 0xE83FC, 65, dep_162, 0 },  // producer reservation, payload, count then semaphore
+    { "RD", 0xE82CC, 112, dep_163, 0 },  // inline producer publication
+    { "RD", 0x323E758, 61, dep_164, 0 },  // teardown drains before context cleanup
+    { "RD", 0x323E7B8, 113, dep_165, 0 },  // shutdown sentinel and join before ring clear
+    { "M2S", 0x9D0A6, 34, dep_166, 0 },  // Seed A: only register operations then unconditional locked CAS493E9 and retry
+    { "M2S", 0xA111E, 35, dep_167, 0 },  // Seed B: output store and zero-source definition then seed; unconditional locked CAS49428 and retry
+    { "FWP", 0x38BB1C, 52, dep_168, 0 },  // FWP: spin 4A4F1C ABI: rdi = wait object, ebx = poll counter, rsp 16-aligned in the body; the hot recheck 4A4F3B reloads the job and re-tests bit 0 (the cave returns there)
+    { "FWP", 0x1B6D997, 29, dep_169, 0 },  // FWP: rest of the stock cold block (kick 3EB04, 256-poll counter, Sleep(0), jmp 4A4F3B); volatile registers dead at the site
+    { "FWP", 0x387264, 28, dep_170, 0 },  // FWP: kick 3EB04 = SetEvent([[job+8]+20h]) if the holder exists; the cave calls it once per park round
+    { "WF", 0xA0A12, 12, dep_171, 0 },  // WF: JobWakeOneInPool edi=1, rsi += pool->workers, rcx = [rsi]
+    { "WF", 0xA0A3F, 5, dep_172, 0 },  // WF: JobWakeOneInPool countdown sub rbp,rdi; jns 48C0F
+    { "WF", 0xA0AB2, 6, dep_173, 0 },  // WF: JobWakeOne rbx += pool->workers, rcx = [rbx]
+    { "WF", 0xA0AD6, 6, dep_174, 0 },  // WF: JobWakeOne countdown sub rdi,1; jns 48CAF
+    { "J2", 0x9BEF5, 17, dep_175, 0 },  // J2p1: JobWorkerPoll savedPriority xchg + skip targets 40E7B/40E83
+    { "J2", 0x9BF0C, 11, dep_176, 0 },  // J2p1: restore -16 and post-restore mov edx,[rbx+24h] (skip target 40E83)
+    { "J2", 0x9B1CA, 24, dep_177, 0 },  // J2p2: JobWorkerRunUntilIdle savedPriority xchg + skip target 40012
+    { "J2", 0x99355, 25, dep_178, 0 },  // J2p3: LockReleaseRestoreThreadPriority savedPriority xchg + skip target 3F089
+    { "J2", 0x9C719, 33, dep_179, 0 },  // J2p4: RestoreWorkerSlotPriority body (void return, fast path returns directly)
+    { "J2", 0x9C759, 33, dep_180, 0 },  // J2p5: RestoreWorkerThreadPriority body (void return, fast path returns directly)
+    { "NS", 0x9B62A, 2, dep_181, 0 },  // NS: test al,1 between J1f (40481..40489) and NSa (4048C)
+    { "NS", 0x9B650, 2, dep_182, 0 },  // NS: jmp 4048E epilogue right after NSb (404B7..404BE)
+    { "PFG", 0x42E300, 12, dep_183, 0 },  // PFG: [rsp+50h]=al (bool flag) and [rsp+48h]=eax (grainSize) before call 7B6804
+    { "MLM", 0x9E1C0, 456, nullptr, 0x16AF8DB0 },  // MLM: [App]MuscleLoadManager tail loop 1FFB50..1FFD18 (after LWc/LCb; both mutexes unlocked before 1FFD0D)
+    { "TSQ", 0x13DF7C0, 133, nullptr, 0x58BC42B6 },  // TSQ: RequestLoadJob 1343CB0 + TrySyncJob 1343D00..1343D35 (stops before LWs at 1343D35)
+    { "TSQ", 0x13DF84D, 64, nullptr, 0xDF237F6B },  // TSQ: TrySyncJob tail 1343D3D..1343D7D (after LWs at 1343D35..1343D3D)
+    { "TSM", 0x9D74D, 257, nullptr, 0x7AFDB37C },  // TSM: [App]TrySyncManager inner loop 1FF08B..1FF18C (after LWa/LCa; stops before LWb at 1FF18C)
+    { "UTM", 0x4A6660, 156, nullptr, 0x611F2B8E },  // UTM: KTGLGraph.Cache.UpdateTileMapping 126630..1266D4 (SRWLock loop + 0x290900 call)
 };
 constexpr int kNumDeps = sizeof(kDeps) / sizeof(kDeps[0]);
 

@@ -45,8 +45,24 @@ struct Image {
     uintptr_t base = 0, end = 0;
     uint32_t timestamp = 0, sizeOfImage = 0;
     bool knownBuild = false;
+    bool dlc2 = false;
 };
 extern Image g_img;
+// Build-aware struct layout helpers (v2.02 vs DLC2 0x6B1FC343; verified via disassembly of both dumps):
+//   GameMain stop flags:     +0x588 (v2.02) -> +0x590 (DLC2, +0x8)
+//   MissionQueue slot size:  0x58 (v2.02)   -> 0x68 (DLC2, +0x10)
+//   CharMgr pre-emaki block: +0x2679/+0x2AA8/+0x2BA4 (v2.02) -> +0x18 (DLC2: +0x2691/+0x2AC0/+0x2BBC)
+//   CharMgr emaki block:     +0x2BD0..+0x2C18 (v2.02) -> +0x20 (DLC2: +0x2BF0..+0x2C38; isEmaki = +0x2C38)
+//   NetMgr host byte:        +0x2C8 (v2.02) -> +0x2D0 (DLC2, +0x8)
+//   MenuMgr replay slot:     +0x4E0 (v2.02) -> +0x500 (DLC2, +0x20)
+inline bool IsDlc2() { return g_img.dlc2; }
+inline uint32_t GameStateOff() { return g_img.dlc2 ? 0x590u : 0x588u; }
+constexpr size_t kMaxQueueSlotSize = 0x68;
+inline size_t QueueSlotSize() { return g_img.dlc2 ? 0x68u : 0x58u; }
+inline uint32_t ChPreEmakiOff(uint32_t v202Off) { return v202Off + (g_img.dlc2 ? 0x18u : 0u); }
+inline uint32_t ChEmakiOff(uint32_t v202Off) { return v202Off + (g_img.dlc2 ? 0x20u : 0u); }
+inline uint32_t NetHostOff() { return g_img.dlc2 ? 0x2D0u : 0x2C8u; }
+inline uint32_t ReplayMenuSlotOff() { return g_img.dlc2 ? 0x500u : 0x4E0u; }
 // resolved address of a site by name (0 = not resolved); globals return the variable's address
 uintptr_t Site(const char* name);
 // a feature group resolved completely? why = the first failure ("pattern not found: X", "2 matches: X", "head differs: X")

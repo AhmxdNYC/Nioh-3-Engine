@@ -8,6 +8,7 @@
 #include <intrin.h>
 
 #include "ossprobe.h"
+#include "gamerva.h"
 #include "gridplan.h"
 #include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
@@ -372,7 +373,22 @@ bool PatchAtomic(uint8_t* p, const uint8_t* bytes, size_t len) {
 }
 
 
-// exact copy of 0x12AA5C + counters. GridFast: cells are one contiguous rows*cols array (row r at +0x10 + r*cols*64); walk it
+bool PatchSpin(uint8_t* p, const uint8_t* bytes, size_t len) {
+    static const uint8_t spin[2] = {0xEB, 0xFE};
+    uint8_t orig[2] = {p[0], p[1]};
+    if (len < 3 || !PatchAtomic(p, spin, 2)) return false;
+    DWORD old = 0;
+    if (!VirtualProtect(p + 2, len - 2, PAGE_EXECUTE_READWRITE, &old)) {
+        PatchAtomic(p, orig, 2);
+        return false;
+    }
+    memcpy(p + 2, bytes + 2, len - 2);
+    VirtualProtect(p + 2, len - 2, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), p, len);
+    return PatchAtomic(p, bytes, 2);
+}
+
+bool Patch(uint8_t* p, const uint8_t* bytes, size_t len) { return PatchAtomic(p, bytes, len) || PatchSpin(p, bytes, len); }
 // row by row like the game with a prefetch of the cell 16 ahead and of the objects 8 ahead; for objects whose vfunc +0xA8 is 0x12AB0C run that
 // function's side-effect-free early-out (obj+0x90, the frame-age test against obj+0x188, obj+0x1B8/0x1C0, obj+0x1C2, obj+0x10)
 // inline and call it only when all pass. The early-out path writes nothing, so skipping the call is the same behaviour.
@@ -510,8 +526,8 @@ bool Start(const StartInfo& info) {
     g_fastMode = gp.fastMode;
     if (gp.fastModeDropped) g_log("OSS probe GridFast = 2 needs GridProbe = 1 (A/B per report window) - GridFast off");
     g_fastNow.store(g_fastMode == 1);
-    g_vf12AB0C = info.base + 0x12AB0C;
-    g_origGrid = (bool (*)(uint8_t*, void*))(info.base + 0x12AA5C);
+    g_vf12AB0C = info.base + Grva(0x12AB0C);
+    g_origGrid = (bool (*)(uint8_t*, void*))(info.base + Grva(0x12AA5C));
     const bool gridHook = gp.hook != gridplan::Hook::None;  // GridFast = 1 hooks 0x4A2E00 on its own (#160086)
     any |= gridHook;
     if (!any) return false;
@@ -533,8 +549,9 @@ bool Start(const StartInfo& info) {
     for (int i = 0; i < kN; ++i) {
         if (!g_on[i]) continue;
         if (kSites[i].vslot) {
-            uint64_t* slot = (uint64_t*)(g_base + kSites[i].site);
-            if (*slot != g_base + kSites[i].callee) {
+            const uint32_t sRva = Grva(kSites[i].site), cRva = Grva(kSites[i].callee);
+            uint64_t* slot = (uint64_t*)(g_base + sRva);
+            if (!sRva || !cRva || *slot != g_base + cRva) {
                 g_log("OSS probe %s: vtable slot %X != %X - skipped", kSites[i].key, kSites[i].site, kSites[i].callee);
                 char f[64];  // #163749
                 snprintf(f, sizeof f, "OSS probe %s", kSites[i].key);
@@ -551,13 +568,14 @@ bool Start(const StartInfo& info) {
                 VirtualProtect(slot, 8, old, &old);
             }
             if (!ok) g_on[i] = false;
-            g_log("OSS probe %s: vtable slot %X -> %X %s", kSites[i].key, kSites[i].site, kSites[i].callee, ok ? "wrapped" : "PATCH FAILED");
+            g_log("OSS probe %s: vtable slot %X -> %X %s", kSites[i].key, sRva, cRva, ok ? "wrapped" : "PATCH FAILED");
             continue;
         }
-        uint8_t* p = (uint8_t*)(g_base + kSites[i].site);
-        const int32_t rel = *(const int32_t*)(p + 1);
+        const uint32_t sRva = Grva(kSites[i].site), cRva = Grva(kSites[i].callee);
+        uint8_t* p = (uint8_t*)(g_base + sRva);
+        const int32_t rel = sRva ? *(const int32_t*)(p + 1) : 0;
         const uintptr_t tgt = (uintptr_t)p + 5 + rel;
-        if (p[0] != 0xE8 || tgt != g_base + kSites[i].callee) {
+        if (!sRva || !cRva || p[0] != 0xE8 || tgt != g_base + cRva) {
             g_log("OSS probe %s: site %X not 'call %X' - skipped", kSites[i].key, kSites[i].site, kSites[i].callee);
             char f[64];  // #163749
             snprintf(f, sizeof f, "OSS probe %s", kSites[i].key);
@@ -576,14 +594,15 @@ bool Start(const StartInfo& info) {
         uint8_t nb[5] = {0xE8};
         const int32_t nr = (int32_t)((intptr_t)stub - ((intptr_t)p + 5));
         memcpy(nb + 1, &nr, 4);
-        const bool ok = PatchAtomic(p, nb, 5);
+        const bool ok = Patch(p, nb, 5);
         if (!ok) g_on[i] = false;
-        g_log("OSS probe %s: site %X -> %X %s", kSites[i].key, kSites[i].site, kSites[i].callee, ok ? "hooked" : "PATCH FAILED");
+        g_log("OSS probe %s: site %X -> %X %s", kSites[i].key, sRva, cRva, ok ? "hooked" : "PATCH FAILED");
     }
     if (gridHook) {
-        uint8_t* p = (uint8_t*)(g_base + 0x4A2E00);
-        const uintptr_t tgt = (uintptr_t)p + 5 + *(const int32_t*)(p + 1);
-        bool ok = p[0] == 0xE8 && tgt == g_base + 0x12AA5C;
+        const uint32_t gSiteRva = Grva(0x4A2E00), gCalleeRva = Grva(0x12AA5C);
+        uint8_t* p = (uint8_t*)(g_base + gSiteRva);
+        const uintptr_t tgt = (uintptr_t)p + 5 + (gSiteRva ? *(const int32_t*)(p + 1) : 0);
+        bool ok = gSiteRva && gCalleeRva && p[0] == 0xE8 && tgt == g_base + gCalleeRva;
         if (!ok) PSkip_Off("EngineFix", "OSS probe GridProbe", g_gridOn ? "GridProbe" : "GridFast");  // #163749: bytes differ
         if (ok) {
             uint8_t* stub = page + kN * 16;
@@ -595,7 +614,7 @@ bool Start(const StartInfo& info) {
             uint8_t nb[5] = {0xE8};
             const int32_t nr = (int32_t)((intptr_t)stub - ((intptr_t)p + 5));
             memcpy(nb + 1, &nr, 4);
-            ok = PatchAtomic(p, nb, 5);
+            ok = Patch(p, nb, 5);
         }
         if (!ok) {
             g_gridOn = false;

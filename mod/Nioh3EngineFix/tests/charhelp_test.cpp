@@ -167,32 +167,35 @@ static void TestDump(const char* path) {
     std::vector<uint8_t> img(0x4000000);
     const size_t n = fread(img.data(), 1, img.size(), f);
     fclose(f);
-    CHECK(n > kJoin + 0x100, "dump too short");
-    if (n <= kJoin + 0x100) return;
+    // DLC2 Day-1 RVAs for the dump check (charhelp_sites.h keeps v2.02 Grva lookup keys).
+    constexpr uint32_t dCallerFn = 0x5A98C0, dCallAt = dCallerFn + 0x17, dJoin = 0x5A98F0,
+                       dEventWait = 0x21840C, dPhase5Join = 0x16005C, dGroupWait = 0x9A2FC, dHelpStep = 0x9B540;
+    CHECK(n > dJoin + 0x100, "dump too short");
+    if (n <= dJoin + 0x100) return;
     const uint8_t* b = img.data();
     static_assert(kCallAt == kCallerFn + 0x17, "call offset");
-    CHECK(MatchBytes(b + kCallerFn, kCallerBytes, sizeof kCallerBytes / 2), "39EE34 bytes");
-    CHECK(Target(b, kCallAt) == kJoin, "39EE4B -> %X", Target(b, kCallAt));
-    CHECK(MatchBytes(b + kJoin, kJoinBytes, sizeof kJoinBytes / 2), "90CA90 bytes");
-    CHECK(Target(b, kJoin + kJoinCallOff) == kEventWait, "90CA90 wait -> %X", Target(b, kJoin + kJoinCallOff));
-    CHECK(MatchBytes(b + kPhase5Join, kPhase5Bytes, sizeof kPhase5Bytes / 2), "3963A8 bytes");
-    CHECK(Target(b, kPhase5Join + kPhase5CallOff) == kGroupWait, "3963A8 -> %X", Target(b, kPhase5Join + kPhase5CallOff));
-    CHECK(MatchGroupWait(b + kGroupWait), "3E7CC bytes");
+    CHECK(MatchBytes(b + dCallerFn, kCallerBytes, sizeof kCallerBytes / 2), "5A98C0 bytes");
+    CHECK(Target(b, dCallAt) == dJoin, "5A98D7 -> %X", Target(b, dCallAt));
+    CHECK(MatchBytes(b + dJoin, kJoinBytes, sizeof kJoinBytes / 2), "5A98F0 bytes");
+    CHECK(Target(b, dJoin + kJoinCallOff) == dEventWait, "5A98F0 wait -> %X", Target(b, dJoin + kJoinCallOff));
+    CHECK(MatchBytes(b + dPhase5Join, kPhase5Bytes, sizeof kPhase5Bytes / 2), "16005C bytes");
+    CHECK(Target(b, dPhase5Join + kPhase5CallOff) == dGroupWait, "16005C -> %X", Target(b, dPhase5Join + kPhase5CallOff));
+    CHECK(MatchGroupWait(b + dGroupWait), "9A2FC bytes");
     {  // #170851: the same site with EF J1 applied (both count reads plain) must still match; a third form must not
         uint8_t gw[sizeof kGroupWaitBytes / 2];
-        memcpy(gw, b + kGroupWait, sizeof gw);
+        memcpy(gw, b + dGroupWait, sizeof gw);
         memcpy(gw + kGwJ1Off[0], kGwJ1Plain[0], 6);
-        CHECK(MatchGroupWait(gw), "3E7CC bytes, J1 read 1 only");
+        CHECK(MatchGroupWait(gw), "9A2FC bytes, J1 read 1 only");
         memcpy(gw + kGwJ1Off[1], kGwJ1Plain[1], 6);
-        CHECK(MatchGroupWait(gw), "3E7CC bytes with J1");
+        CHECK(MatchGroupWait(gw), "9A2FC bytes with J1");
         gw[kGwJ1Off[1] + 2] = 0x90;
-        CHECK(!MatchGroupWait(gw), "3E7CC foreign bytes at J1 site accepted");
+        CHECK(!MatchGroupWait(gw), "9A2FC foreign bytes at J1 site accepted");
     }
-    CHECK(Target(b, kGroupWait + kGroupWaitCallOff) == kHelpStep, "3E7CC -> %X", Target(b, kGroupWait + kGroupWaitCallOff));
-    CHECK(MatchBytes(b + kHelpStep, kHelpStepBytes, sizeof kHelpStepBytes / 2), "403A0 bytes");
-    // KtglEventWait reads the signalled byte at +99h (cmp byte [rbx+99h],0 at 3D7CDE)
+    CHECK(Target(b, dGroupWait + kGroupWaitCallOff) == dHelpStep, "9A2FC -> %X", Target(b, dGroupWait + kGroupWaitCallOff));
+    CHECK(MatchBytes(b + dHelpStep, kHelpStepBytes, sizeof kHelpStepBytes / 2), "9B540 bytes");
+    // KtglEventWait reads the signalled byte at +99h
     const uint8_t sig[] = {0x80, 0xBB, 0x99, 0x00, 0x00, 0x00, 0x00};
-    CHECK(memcmp(b + kEventWait + 0x16, sig, sizeof sig) == 0, "3D7CDE signalled byte");
+    CHECK(memcmp(b + dEventWait + 0x16, sig, sizeof sig) == 0, "218422 signalled byte");
     printf("dump %s: sites checked\n", path);
 }
 
@@ -219,17 +222,18 @@ static void TestGroupWaitJ1Forms() {
 // touch the checked call to JobHelpStep (+76..+80), and CHARHELP never calls JobGroupWait itself (it steps 403A0 with
 // its own flag byte and polls the phase-6 event), so the count read J1 changes is not on CHARHELP's hold path.
 static void TestJ1MatchesPatchTable() {
+    constexpr uint32_t kDlc2GroupWait = 0x9A2FC;  // DLC2 Day-1 JobGroupWait (patches_gen.h J1g=0x9A325, J1h=0x9A351)
     int seen = 0;
     for (const gen::Site& site : gen::kSites) {
         if (strcmp(site.group, "J1") != 0) continue;
-        const uint32_t gwEnd = 0x3E7CC + (uint32_t)(sizeof kGroupWaitBytes / sizeof kGroupWaitBytes[0]);
-        const int k = site.rva == 0x3E7F5 ? 0 : site.rva == 0x3E821 ? 1 : -1;
-        // other J1 sites (queue polls at 40xxx/41xxx) must lie outside the checked JobGroupWait bytes
-        CHECK(k >= 0 || site.rva + site.len <= 0x3E7CC || site.rva >= gwEnd, "J1 site %s inside JobGroupWait", site.id);
+        const uint32_t gwEnd = kDlc2GroupWait + (uint32_t)(sizeof kGroupWaitBytes / sizeof kGroupWaitBytes[0]);
+        const int k = site.rva == kDlc2GroupWait + kGwJ1Off[0] ? 0 : site.rva == kDlc2GroupWait + kGwJ1Off[1] ? 1 : -1;
+        // other J1 sites (queue polls) must lie outside the checked JobGroupWait bytes
+        CHECK(k >= 0 || site.rva + site.len <= kDlc2GroupWait || site.rva >= gwEnd, "J1 site %s inside JobGroupWait", site.id);
         if (k < 0) continue;
         ++seen;
         CHECK(site.kind == gen::Kind::Bytes && site.len == 6, "J1 %s not a 6-byte write", site.id);
-        CHECK(site.rva == 0x3E7CC + kGwJ1Off[k], "J1 %s offset", site.id);
+        CHECK(site.rva == kDlc2GroupWait + kGwJ1Off[k], "J1 %s offset", site.id);
         CHECK(!memcmp(site.orig, kGwJ1Stock[k], 6), "J1 %s orig differs from kGwJ1Stock", site.id);
         CHECK(!memcmp(site.repl, kGwJ1Plain[k], 6), "J1 %s repl differs from kGwJ1Plain", site.id);
         CHECK(kGwJ1Off[k] + 6 <= kGroupWaitCallOff || kGwJ1Off[k] >= kGroupWaitCallOff + 5, "J1 %s overlaps the 403A0 call",

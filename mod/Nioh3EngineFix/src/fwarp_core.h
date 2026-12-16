@@ -639,4 +639,25 @@ struct PrepareMeta {
     bool valid = false;
 };
 
+// ---- Mode B FFX presentCallback Lifecycle Decision (pure, offline-testable) ------------------------------------------
+// Prevents re-injecting WarpFgPresent into 0x44BB568 while FSR FG is paused in menus or tearing down after the user
+// switches FRAME_GENERATION away from FSR (2).
+enum class FgHookAction : uint8_t {
+    kTeardownAll = 0,     // Mode off, faulted, FRAME_GENERATION != 2 (FSR), or g_FfxFgCtx == 0 -> uninstall & free GPU ctx
+    kUninstallPaused,     // FSR FG configured (setting == 2, ctx != 0) but paused/no swapchain -> uninstall cb, keep ring
+    kArmAndTick,          // FSR FG active & enabled -> install/keep presentCallback + copy HUD-less/UI mask
+};
+
+inline FgHookAction DecideFgHookAction(int mode, int fgOnCfg, bool faulted,
+                                       int frameGenSetting, bool hasFgCtx,
+                                       bool fgEnabledFlag, bool hasSwapChain) {
+    if (mode <= 0 || fgOnCfg == 0 || faulted || frameGenSetting != 2 || !hasFgCtx) {
+        return FgHookAction::kTeardownAll;
+    }
+    if (!fgEnabledFlag || !hasSwapChain) {
+        return FgHookAction::kUninstallPaused;
+    }
+    return FgHookAction::kArmAndTick;
+}
+
 }  // namespace fwarp

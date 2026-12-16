@@ -51,7 +51,7 @@ struct Site {
 };
 constexpr int kSites = 8;
 Site g_sites[kSites] = {
-    {7, {0xC6, 0x87, 0x38, 0x01, 0x00, 0x00, 0x00}},  // 1350CB0 mov byte [rdi+138h],0
+    {7, {0xC6, 0x83, 0x38, 0x01, 0x00, 0x00, 0x00}},  // 13E8BE0 mov byte [rbx+138h],0 (DLC2: rdi->rbx)
     {5, {0xE8}},                                      // 1A749CB call 3D1F20 (rel32 read at install)
     {6, {0xFF, 0x90, 0x00, 0x01, 0x00, 0x00}},        // 1A746EE call qword [rax+100h]
     {7, {0x48, 0x8B, 0x89, 0x78, 0x42, 0x00, 0x00}},  // 4A532E mov rcx,[rcx+4278h] (RenderFrameBegin, GH #224)
@@ -81,18 +81,18 @@ bool Match(const uint8_t* p, const uint8_t* want, size_t n) { return Readable(p,
 // 1350C99 `mov [rsp+39h],al; mov byte [rdi+139h],0; call 226D140; mov rdx,[rip+..]` then the 7-byte site.
 // The call's rel32 is not checked (the [Debug] ResetLog cave may have retargeted it); its opcode is.
 bool RsContext(const uint8_t* site) {
-    static const uint8_t kPre[] = {0x88, 0x44, 0x24, 0x39, 0xC6, 0x87, 0x39, 0x01, 0x00, 0x00, 0x00};
+    static const uint8_t kPre[] = {0x88, 0x44, 0x24, 0x39, 0xC6, 0x83, 0x3A, 0x01, 0x00, 0x00, 0x00};
     static const uint8_t kMid[] = {0x48, 0x8B, 0x15};
-    static const uint8_t kPost[] = {0x48, 0x85, 0xD2};  // 1350CB7 test rdx,rdx
+    static const uint8_t kPost[] = {0x48, 0x85, 0xD2};  // 13E8BE7 test rdx,rdx
     const uint8_t* pre = site - 0x17;
     return Match(pre, kPre, sizeof kPre) && pre[0x0B] == 0xE8 && Match(pre + 0x10, kMid, sizeof kMid) &&
            Match(site + 7, kPost, sizeof kPost);
 }
 
-// 1350A8B `mov dword [rdi+13Ch],5; mov byte [rdi+138h],1`: the watcher's own arm (field offsets the retry writes).
+// 13E89BB `mov dword [rbx+140h],5; mov byte [rbx+138h],1`: the watcher's own arm (field offsets the retry writes).
 bool ArmMatches(const uint8_t* arm) {
-    static const uint8_t kArm[] = {0xC7, 0x87, 0x3C, 0x01, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00,
-                                   0xC6, 0x87, 0x38, 0x01, 0x00, 0x00, 0x01};
+    static const uint8_t kArm[] = {0xC7, 0x83, 0x40, 0x01, 0x00, 0x00, 0x05, 0x00, 0x00, 0x00,
+                                   0xC6, 0x83, 0x38, 0x01, 0x00, 0x00, 0x01};
     return Match(arm, kArm, sizeof kArm);
 }
 
@@ -479,8 +479,8 @@ extern "C" void DrgResetResult(uint8_t* watcher, uint32_t ok, uint32_t force, vo
     }
     drg_down = 1;
     // The watcher's own retry: pending flag, countdown, and the full-reset byte it consumed for this attempt.
-    *reinterpret_cast<volatile int32_t*>(watcher + 0x13C) = kRetryFrames;
-    watcher[0x139] = static_cast<uint8_t>(force);
+    *reinterpret_cast<volatile int32_t*>(watcher + 0x140) = kRetryFrames;
+    watcher[0x13A] = static_cast<uint8_t>(force);
     *reinterpret_cast<volatile uint8_t*>(watcher + 0x138) = 1;
     if (g_log && (g_streak <= 8 || (g_streak & (g_streak - 1)) == 0))
         g_log("DEVRESETGUARD: display reset failed (swapchain / device recreate returned false; the game would crash "

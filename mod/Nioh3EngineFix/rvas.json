@@ -44,7 +44,7 @@
   {
    "rva": "0x403D7",
    "kind": "code",
-   "pattern": "44 0F B6 C8 4D 8B C5 48 8B 03 48 85",
+   "pattern": "44 0F B6 C8 4D 8B C5 48 85 C9 0F 85 ?? ?? ?? ??",
    "offset": 0,
    "used_in": [
     "dllmain.cpp"
@@ -80,7 +80,7 @@
   {
    "rva": "0x46594",
    "kind": "code",
-   "pattern": "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 07 8B 80 14 06 00 00 C3 E9",
+   "pattern": "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 07 8B 80 1C 06",
    "offset": 0,
    "used_in": [
     "aitimer120.cpp"
@@ -134,7 +134,7 @@
   {
    "rva": "0x5DAF3",
    "kind": "code",
-   "pattern": "E9 ?? ?? ?? ?? 83 79 08 00 76 0D 44",
+   "pattern": "E9 ?? ?? ?? ?? 48 8B 51 28 48 85 D2 74 1A 8B 42",
    "offset": 0,
    "used_in": [
     "frameoverlap.cpp"
@@ -206,7 +206,7 @@
   {
    "rva": "0xD8400",
    "kind": "code",
-   "pattern": "33 C0 44 8B E8 40 84 F6 74 21 4D 85",
+   "pattern": "4C 89 75 E7 40 84 FF 0F 84 ?? ?? ?? ?? 48 85 DB",
    "offset": 0,
    "used_in": [
     "dllmain.cpp"
@@ -377,7 +377,7 @@
   {
    "rva": "0x118E28",
    "kind": "code",
-   "pattern": "40 55 53 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 E9 48 81 EC A8 00 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 FF 4C 8B 7D 7F 4D",
+   "pattern": "40 53 55 56 57 41 54 41 55 41 56 41 57 48 81 EC A8 00 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 90 00 00 00 41 8B",
    "offset": 0,
    "used_in": [
     "cbvupload.cpp"
@@ -386,7 +386,7 @@
   {
    "rva": "0x118F4D",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 44 8B 45 9F 48 8D 55",
+   "pattern": "E8 ?? ?? ?? ?? 44 8B 44 24 30 48 8D 94 24 80 00",
    "offset": 0,
    "used_in": [
     "cbvupload.cpp"
@@ -494,7 +494,7 @@
   {
    "rva": "0x12AB0C",
    "kind": "code",
-   "pattern": "40 55 41 54 41 55 41 56 41 57 48 81 EC 90 00 00 00 48 8D 6C 24 30 48 89 9D 90 00 00 00 48 89 B5 98 00 00 00 48 89 BD A0 00 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C5 48 89 45 58 48 8B 99",
+   "pattern": "40 55 41 54 41 55 41 56 41 57 48 81 EC A0 00 00 00 48 8D 6C 24 30 48 89 9D A0 00 00 00 48 89 B5 A8 00 00 00 48 89 BD B0 00 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C5 48 89 45 60 48 8B 99 90 00 00 00",
    "offset": 0,
    "used_in": [
     "ossprobe.cpp"
@@ -510,10 +510,19 @@
    ]
   },
   {
+   "rva": "0x1489B7",
+   "kind": "code",
+   "pattern": "44 3B A7 98 13 00 00 75 0D 80 BF AC 13 00 00 00",
+   "offset": 0,
+   "used_in": [
+    "asyncslots.cpp"
+   ]
+  },
+  {
    "rva": "0x14906E",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 4C 8B E8 48 85 C0 74 25 48 8B 48 60 48 8B 11",
-   "offset": 0,
+   "pattern": "48 8B 55 10 48 85 D2 0F 85 ?? ?? ?? ?? F6 83 CC 01 00 00 10 0F 84 ?? ?? ?? ?? 48 63 83 8C 01 00 00 85 C0",
+   "offset": 13,
    "used_in": [
     "asyncslots.cpp"
    ]
@@ -521,7 +530,7 @@
   {
    "rva": "0x1CD74A",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 48 8B 2E 48 85 ED 0F",
+   "pattern": "E8 ?? ?? ?? ?? 49 8B 2E 48 85 ED 0F 84 ?? ?? ??",
    "offset": 0,
    "used_in": [
     "uimirror.cpp"
@@ -539,7 +548,7 @@
   {
    "rva": "0x1E72C0",
    "kind": "code",
-   "pattern": "44 3B 7A 18 7D 59 4D 8B 34 24 4D 8B",
+   "pattern": "41 3B 7E 18 7D 4B 49 8B 04 36 48 85 C0 74 42 48",
    "offset": 0,
    "used_in": [
     "drawprep.cpp"
@@ -548,7 +557,7 @@
   {
    "rva": "0x1E72C6",
    "kind": "code",
-   "pattern": "4D 8B 34 24 4D 8B 83 C8 01 00 00 4D",
+   "pattern": "49 8B 04 36 48 85 C0 74 42 48 8B 48 68 48 85 C9",
    "offset": 0,
    "used_in": [
     "drawprep.cpp"
@@ -557,7 +566,7 @@
   {
    "rva": "0x1E72D1",
    "kind": "code",
-   "pattern": "4D 85 F6 74 49 49 8B 4E 68 48 85 C9",
+   "pattern": "48 85 C0 74 42 48 8B 48 68 48 85 C9 74 39 4C 8B",
    "offset": 0,
    "used_in": [
     "drawprep.cpp"
@@ -566,7 +575,7 @@
   {
    "rva": "0x1EAA5C",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 48 8B 75 98 45 33 C9",
+   "pattern": "E8 ?? ?? ?? ?? 4C 8B 65 98 45 33 C9 4D 85 E4 74",
    "offset": 0,
    "used_in": [
     "dsubcount.cpp"
@@ -638,8 +647,8 @@
   {
    "rva": "0x2477D4",
    "kind": "code",
-   "pattern": "68 AB 69 03 EB E7 CC CC 41 BA 02 00 00 00 48 8D 41 10 4C 8B",
-   "offset": 8,
+   "pattern": "28 C3 32 C0 EB F7 CC 41 BA 02 00 00 00 48 8D 41 10 4C 8B C9 4C 8D 42",
+   "offset": 7,
    "used_in": [
     "drawprep.cpp"
    ]
@@ -683,7 +692,7 @@
   {
    "rva": "0x273317",
    "kind": "code",
-   "pattern": "F3 44 0F 2C E6 E8 ?? ?? ?? ?? BE 02",
+   "pattern": "F3 44 0F 2C FE 44 0F 29 A8 68 FF FF FF 44 89 7D",
    "offset": 0,
    "used_in": [
     "aitimer120.cpp"
@@ -692,7 +701,7 @@
   {
    "rva": "0x273EB9",
    "kind": "code",
-   "pattern": "45 85 E4 7E 08 8B C1 99 41 F7 FC 8B",
+   "pattern": "45 85 FF 7E 08 8B C1 99 41 F7 FF 8B C8 3B 8F 94",
    "offset": 0,
    "used_in": [
     "aitimer120.cpp"
@@ -719,7 +728,7 @@
   {
    "rva": "0x2757C2",
    "kind": "code",
-   "pattern": "F3 0F 2C F1 85 C0 7F 18 C6 81 BD 1F",
+   "pattern": "F3 0F 2C F1 85 C0 7F 18 C6 81 3D 20 00 00 01 8B",
    "offset": 0,
    "used_in": [
     "aitimer120.cpp"
@@ -728,7 +737,7 @@
   {
    "rva": "0x27CCB7",
    "kind": "code",
-   "pattern": "F3 45 0F 2C E4 E8 ?? ?? ?? ?? 8D 4E",
+   "pattern": "F3 45 0F 2C E4 C7 87 84 00 00 00 01 00 00 00 E8",
    "offset": 0,
    "used_in": [
     "aitimer120.cpp"
@@ -737,7 +746,7 @@
   {
    "rva": "0x27D052",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 44 8B C0 0F 57 C9 F3 49 0F 2A C8 0F 2E CE 7A 06 75 04 41 0F 28 C8 F3",
+   "pattern": "E8 ?? ?? ?? ?? 44 8B C0 0F 57 C9 F3 49 0F 2A C8 41 0F 2E C8 7A 06 75 04 41 0F 28 CA F3 0F 10 97",
    "offset": 0,
    "used_in": [
     "aitimer120.cpp"
@@ -746,7 +755,7 @@
   {
    "rva": "0x27D0A2",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 44 8B C0 0F 57 D2 F3 49 0F 2A D0 0F 2E D6 7A 06 75 04 41 0F 28 D0 0F 28 C7 F3 0F 5E C2 F3 0F 5C C8 EB 0A 44 88 B7 6C",
+   "pattern": "E8 ?? ?? ?? ?? 44 8B C0 0F 57 D2 F3 49 0F 2A D0 41 0F 2E D0 7A 06 75 04 41 0F 28 D2 41 0F 28 C1 F3 0F 5E C2 F3 0F 5C C8 EB 0A 40 88 B7 9C 15 00",
    "offset": 0,
    "used_in": [
     "aitimer120.cpp"
@@ -755,7 +764,7 @@
   {
    "rva": "0x27D0E9",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 44 8B C0 0F 57 D2 F3 49 0F 2A D0 0F 2E D6 7A 06 75 04 41 0F 28 D0 0F 28 C7 F3 0F 5E C2 F3 0F 5C C8 EB 03 0F 57 C9 F3",
+   "pattern": "E8 ?? ?? ?? ?? 44 8B C0 0F 57 D2 F3 49 0F 2A D0 41 0F 2E D0 7A 06 75 04 41 0F 28 D2 41 0F 28 C1 F3 0F 5E C2 F3 0F 5C C8 EB 03 0F 57 C9 F3 0F 11",
    "offset": 0,
    "used_in": [
     "aitimer120.cpp"
@@ -764,7 +773,7 @@
   {
    "rva": "0x27D5F7",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 44 8B C0 0F 57 C9 F3 49 0F 2A C8 0F 2E CE 7A 06 75 04 41 0F 28 C8 0F",
+   "pattern": "E8 ?? ?? ?? ?? 44 8B C0 0F 57 C9 F3 49 0F 2A C8 41 0F 2E C8 7A 06 75 04 41 0F 28 CA 41 0F 28 C1",
    "offset": 0,
    "used_in": [
     "aitimer120.cpp"
@@ -782,7 +791,7 @@
   {
    "rva": "0x27EB8D",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 84 C0 74 52 E8 ?? ?? ?? ?? 0F 28 F0 8B 83 A4",
+   "pattern": "E8 ?? ?? ?? ?? 84 C0 74 52 E8 ?? ?? ?? ?? 0F 28",
    "offset": 0,
    "used_in": [
     "aitimer120.cpp"
@@ -791,7 +800,7 @@
   {
    "rva": "0x27EB96",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 0F 28 F0 8B 83 A4 08",
+   "pattern": "E8 ?? ?? ?? ?? 0F 28 F0 8B 83 B8 08 00 00 39 BB",
    "offset": 0,
    "used_in": [
     "aitimer120.cpp"
@@ -827,7 +836,7 @@
   {
    "rva": "0x27EC0F",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 0F 28 C8 49 8B C9 E8 ?? ?? ?? ?? 48 89 BB DC",
+   "pattern": "E8 ?? ?? ?? ?? 0F 28 C8 49 8B C9 E8 ?? ?? ?? ?? 48 89 BB F0 08 00 00 48",
    "offset": 0,
    "used_in": [
     "aitimer120.cpp"
@@ -836,7 +845,7 @@
   {
    "rva": "0x27EC14",
    "kind": "code",
-   "pattern": "0F 28 C8 49 8B C9 E8 ?? ?? ?? ?? 48 89 BB DC 08 00 00 48 8B",
+   "pattern": "0F 28 C8 49 8B C9 E8 ?? ?? ?? ?? 48 89 BB F0 08",
    "offset": 0,
    "used_in": [
     "fullrate120.cpp"
@@ -845,7 +854,7 @@
   {
    "rva": "0x27EC26",
    "kind": "code",
-   "pattern": "48 8B 5C 24 40 0F 28 74 24 20 48 83 C4 30 5F C3 CC CC 48 83 EC 28 F3 0F 10 81 E8 08",
+   "pattern": "48 8B 5C 24 40 0F 28 74 24 20 48 83 C4 30 5F C3 CC CC 48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 54 41 56 41 57 48 83 EC 70 45",
    "offset": 0,
    "used_in": [
     "aitimer120.cpp"
@@ -854,7 +863,7 @@
   {
    "rva": "0x27EC38",
    "kind": "code",
-   "pattern": "48 83 EC 28 F3 0F 10 81 E8 08 00 00",
+   "pattern": "48 83 EC 28 F3 0F 10 81 FC 08 00 00 E8 ?? ?? ??",
    "offset": 0,
    "used_in": [
     "aitimer120.cpp"
@@ -881,7 +890,7 @@
   {
    "rva": "0x2BE284",
    "kind": "code",
-   "pattern": "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 4C 8B C9 48 8B 00 80 B8 79",
+   "pattern": "48 8B 05 ?? ?? ?? ?? 4C 8B C9 4C 8B 00 41 80 B8",
    "offset": 0,
    "used_in": [
     "loadstats.cpp"
@@ -908,7 +917,7 @@
   {
    "rva": "0x310C18",
    "kind": "code",
-   "pattern": "40 53 48 83 EC 20 48 83 79 18 08 48 8B D9 72 12 E8 ?? ?? ?? ?? 48 8B 13 48 8B C8 4C 8B 00 41 FF 50 58 33 C0 48 C7 43 18 07 00 00 00 48 89 43 10 66 89 03 48 83 C4 20 5B C3 CC CC CC 40 53 48 83 EC 20 48 8B",
+   "pattern": "40 53 48 83 EC 20 48 83 79 18 08 48 8B D9 72 12 E8 ?? ?? ?? ?? 48 8B 13 48 8B C8 4C 8B 00 41 FF 50 58 33 C0 48 C7 43 18 07 00 00 00 48 89 43 10 66 89 03 48 83 C4 20 5B C3 CC CC CC 48 8B C4 48",
    "offset": 0,
    "used_in": [
     "bootnotice.cpp"
@@ -1005,9 +1014,27 @@
    ]
   },
   {
+   "rva": "0x313AE6",
+   "kind": "code",
+   "pattern": "FF 15 ?? ?? ?? ?? 49 8B CF FF 15 ?? ?? ?? ?? 48 89 7E 38 48 89 7E 40 48 89 7E 48 45 84 F6",
+   "offset": 0,
+   "used_in": [
+    "readfix.cpp"
+   ]
+  },
+  {
    "rva": "0x314181",
    "kind": "code",
    "pattern": "25 00 02 00 00 45 33 C9 C1 E0 15 0F",
+   "offset": 0,
+   "used_in": [
+    "readfix.cpp"
+   ]
+  },
+  {
+   "rva": "0x314199",
+   "kind": "code",
+   "pattern": "FF 15 ?? ?? ?? ?? 48 89 07 48 8B C8 48 83 F8 FF 0F 84 ?? ?? ?? ?? 80 E3 0C 80 FB 04",
    "offset": 0,
    "used_in": [
     "readfix.cpp"
@@ -1034,7 +1061,7 @@
   {
    "rva": "0x3963A8",
    "kind": "code",
-   "pattern": "40 53 48 83 EC 20 80 B9 08 14 00 00 00 48 8B C2 48 8B D9 74 16 48 85 C0 74 0A 33 D2 48 8B C8 E8 ?? ?? ?? ?? C6 83 08 14 00 00 00 83 25 ?? ?? ?? ?? 00 48 83 C4 20 5B C3 48 89 5C 24 08 57 48 83 EC 20 48 8B",
+   "pattern": "40 53 48 83 EC 20 80 B9 30 14 00 00 00 48 8B C2 48 8B D9 74 16 48 85 C0 74 0A 33 D2 48 8B C8 E8 ?? ?? ?? ?? C6 83 30 14 00 00 00 83 25 ?? ?? ?? ?? 00 48 83 C4 20 5B C3 40 53 48 83 EC 20 41 0F",
    "offset": 0,
    "used_in": [
     "charhelp.cpp"
@@ -1052,7 +1079,7 @@
   {
    "rva": "0x39EE34",
    "kind": "code",
-   "pattern": "48 83 EC 28 48 8B D1 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 09 48 8B 52 08 E8 ?? ?? ?? ?? 48 83 C4 28 C3 CC CC CC 48 83 EC 78 0F 29 74 24",
+   "pattern": "48 83 EC 28 48 8B D1 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 09 48 8B 52 08 E8 ?? ?? ?? ?? 48 83 C4 28 C3 CC CC CC 48 8B 52 08 E9 ?? ?? ?? ?? CC CC CC 40 53 48 83 EC 20 80 B9",
    "offset": 0,
    "used_in": [
     "charhelp.cpp"
@@ -1061,7 +1088,7 @@
   {
    "rva": "0x3A291E",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? C7 83 C0 03 00 00 01 00 00 00 4C 8D 9C 24 B0 00 00 00 49 8B 5B 30 49",
+   "pattern": "E8 ?? ?? ?? ?? C7 87 C0 03 00 00 01 00 00 00 E9 ?? ?? ?? ?? 49 FF C0 E9",
    "offset": 0,
    "used_in": [
     "bannerguard.cpp"
@@ -1088,7 +1115,7 @@
   {
    "rva": "0x3B3443",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 33 DB 84 C0 0F 84 ?? ?? ?? ?? 48 8B 0D ?? ??",
+   "pattern": "E8 ?? ?? ?? ?? 33 DB 84 C0 0F 84 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? 48 81",
    "offset": 0,
    "used_in": [
     "loadstats.cpp"
@@ -1133,7 +1160,7 @@
   {
    "rva": "0x3B34D0",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 48 85 C0 0F 84 ?? ?? ?? ?? 48 8D 54 24 50 89",
+   "pattern": "E8 ?? ?? ?? ?? 48 85 C0 0F 84 ?? ?? ?? ?? 48 8D 54 24 50 48 8D 4C 24 58",
    "offset": 0,
    "used_in": [
     "loadstats.cpp"
@@ -1169,7 +1196,7 @@
   {
    "rva": "0x3B35B4",
    "kind": "code",
-   "pattern": "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 41 56 41 57 48 83 EC 50 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 44 24 40 41 83 C8 FF 8A",
+   "pattern": "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 48 83 EC 50 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 44 24 40 41 83 C8 FF 40",
    "offset": 0,
    "used_in": [
     "loadstats.cpp"
@@ -1196,7 +1223,7 @@
   {
    "rva": "0x3B39AC",
    "kind": "code",
-   "pattern": "48 83 EC 28 33 D2 39 91 A4 08 00 00",
+   "pattern": "48 83 EC 28 33 D2 39 91 B8 08 00 00 74 07 32 C0",
    "offset": 0,
    "used_in": [
     "loadstats.cpp"
@@ -1214,7 +1241,25 @@
   {
    "rva": "0x3D0C67",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 4C 8B E0 48 85 C0 0F 84 ?? ?? ?? ?? 48 8B 48",
+   "pattern": "E8 ?? ?? ?? ?? 4C 8B E8 48 85 C0 0F 84 ?? ?? ?? ?? 48 8B 48 60 48 8B 11",
+   "offset": 0,
+   "used_in": [
+    "asyncslots.cpp"
+   ]
+  },
+  {
+   "rva": "0x3D0D3A",
+   "kind": "code",
+   "pattern": "C6 86 AC 13 00 00 01 8B 45 7F 8B D7 4C 8B 45 1F",
+   "offset": 0,
+   "used_in": [
+    "asyncslots.cpp"
+   ]
+  },
+  {
+   "rva": "0x3D37DA",
+   "kind": "code",
+   "pattern": "3B 87 98 13 00 00 0F 85 C5 00 00 00 41 38 BF AC",
    "offset": 0,
    "used_in": [
     "asyncslots.cpp"
@@ -1403,8 +1448,9 @@
   },
   {
    "rva": "0x4303C2",
-   "kind": "none",
-   "why": "no unique pattern for 0x4303C2",
+   "kind": "code",
+   "pattern": "1D 4C 00 84 C0 75 DC 48 8D 55 67 48 8D 4E 50 E8 ?? ?? ?? ?? 45 33 C0 44 38 40 02 75 07 45 38",
+   "offset": 15,
    "used_in": [
     "padguard.cpp"
    ]
@@ -1421,8 +1467,8 @@
   {
    "rva": "0x4304C2",
    "kind": "code",
-   "pattern": "66 36 4D 00 84 C0 75 DC 48 8D 55 67 48 8D 4E 50 E8 ?? ?? ?? ?? 45 33 C0 44 38 40 02",
-   "offset": 16,
+   "pattern": "1C 4C 00 84 C0 75 DC 48 8D 55 67 48 8D 4E 50 E8 ?? ?? ?? ?? 45 33 C0 44 38 40 02 75 07 45 38",
+   "offset": 15,
    "used_in": [
     "padguard.cpp"
    ]
@@ -1457,7 +1503,7 @@
   {
    "rva": "0x43118D",
    "kind": "code",
-   "pattern": "48 3B FB 0F 84 ?? ?? ?? ?? 4C 63 7F",
+   "pattern": "49 3B 5E 18 0F 84 ?? ?? ?? ?? 44 8B 63 10 49 8D 4E 50 48 8D 55 BF 44 89",
    "offset": 0,
    "used_in": [
     "padguard.cpp"
@@ -1466,7 +1512,7 @@
   {
    "rva": "0x43126F",
    "kind": "code",
-   "pattern": "49 3B 5E 18 0F 84 ?? ?? ?? ?? 44 8B 63 10 44 89 65 58 45 3B",
+   "pattern": "49 3B 7E 18 0F 84 ?? ?? ?? ?? 44 8B 7F 10 44 89 7D BB 45 3B FC 74 E6 41",
    "offset": 0,
    "used_in": [
     "padguard.cpp"
@@ -1475,7 +1521,7 @@
   {
    "rva": "0x43138F",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 33 C9 38 48 02 75 09 38 48 03 0F 84 ?? ?? ?? ?? 83 7D 60 FF 0F 85 ??",
+   "pattern": "E8 ?? ?? ?? ?? 45 33 C0 44 38 40 02 75 0A 44 38 40 03 0F 84 ?? ?? ?? ?? 83 7D C3 FF 74 39 45 38",
    "offset": 0,
    "used_in": [
     "padguard.cpp"
@@ -1483,8 +1529,9 @@
   },
   {
    "rva": "0x431690",
-   "kind": "none",
-   "why": "no unique pattern for 0x431690",
+   "kind": "code",
+   "pattern": "00 00 C3 CC 48 8B C1 C3 48 83 EC 28 4C 8B D1 49 B8 25 23 22 84 E4 9C F2",
+   "offset": 8,
    "used_in": [
     "padguard.cpp"
    ]
@@ -1500,8 +1547,9 @@
   },
   {
    "rva": "0x431E6C",
-   "kind": "none",
-   "why": "no unique pattern for 0x431E6C",
+   "kind": "code",
+   "pattern": "39 01 0F 94 C0 C3 CC CC 48 83 EC 28 4C 8B D1 49 B8 25 23 22 84 E4 9C F2 CB 45 33 C9 41 0F B6 04 11 48 B9 B3 01 00 00 00 01 00 00 4C 33 C0 49 FF C1 4C 0F AF C1 49 83 F9 04 72 E1 49 8B 4A 30 49 23 C8 4D 8B 42 18 48 03 C9 49 8B 44 C8 08 49 3B 42 08 74 1D 4D 8B 04 C8",
+   "offset": 8,
    "used_in": [
     "padguard.cpp"
    ]
@@ -1554,7 +1602,7 @@
   {
    "rva": "0x433EDE",
    "kind": "code",
-   "pattern": "49 3B FF 74 ?? 48 8D 57 10 44 39 32",
+   "pattern": "49 3B FF 74 26 48 8D 57 10 44 39 32 74 18 39 6A",
    "offset": 0,
    "used_in": [
     "padguard.cpp"
@@ -1572,7 +1620,7 @@
   {
    "rva": "0x435016",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 85 C0 0F 85 ?? ?? ?? ?? 44 8D 68 01 E9 ?? ??",
+   "pattern": "E8 ?? ?? ?? ?? 85 C0 74 1C 33 D2 41 B8 80 00 00",
    "offset": 0,
    "used_in": [
     "sonypad.cpp"
@@ -1581,7 +1629,7 @@
   {
    "rva": "0x435454",
    "kind": "code",
-   "pattern": "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 80 B8 08 0B 00 00 00 74 0B",
+   "pattern": "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 80 B8 D0 0B 00 00 00 74 0B 48 83 39 00",
    "offset": 0,
    "used_in": [
     "padmaplock.cpp"
@@ -1626,7 +1674,7 @@
   {
    "rva": "0x436CF8",
    "kind": "code",
-   "pattern": "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 07 8A 80 AB 01 00 00 C3 C3",
+   "pattern": "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 07 8A 80 B3 01",
    "offset": 0,
    "used_in": [
     "vpad.cpp"
@@ -1635,7 +1683,7 @@
   {
    "rva": "0x4385B8",
    "kind": "code",
-   "pattern": "40 53 48 83 EC 20 48 8B 05 ?? ?? ?? ?? 48 8B D9 33 C9 38 88 08 0B 00 00 74 2B 48 39",
+   "pattern": "40 53 48 83 EC 20 48 8B 05 ?? ?? ?? ?? 48 8B D9 33 C9 38 88 D0 0B 00 00 74 2B 48 39 0B 74 26 88",
    "offset": 0,
    "used_in": [
     "padmaplock.cpp"
@@ -1644,7 +1692,7 @@
   {
    "rva": "0x438617",
    "kind": "code",
-   "pattern": "48 8B 81 F8 00 00 00 48 8B F9 48 39",
+   "pattern": "48 8B 81 F8 00 00 00 4C 8B C1 48 39 81 F0 00 00",
    "offset": 0,
    "used_in": [
     "menu.cpp"
@@ -1653,7 +1701,7 @@
   {
    "rva": "0x438659",
    "kind": "code",
-   "pattern": "49 3B DE 74 CC 8B 73 10 48 8D 4F 50",
+   "pattern": "48 3B C6 74 CF 44 8B 58 10 48 BA 25 23 22 84 E4",
    "offset": 0,
    "used_in": [
     "padguard.cpp"
@@ -1662,7 +1710,7 @@
   {
    "rva": "0x43866E",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 4C 8B 97 F0 00 00 00",
+   "pattern": "45 3B 59 10 0F 85 ?? ?? ?? ?? 4D 85 C9 0F 84 ??",
    "offset": 0,
    "used_in": [
     "padguard.cpp"
@@ -1680,7 +1728,7 @@
   {
    "rva": "0x486BE0",
    "kind": "code",
-   "pattern": "48 8B 81 B0 03 00 00 48 85 C0 74 14 48 8B 40 50 48 85 C0 74 0B 83 B8 74 15 00 00 01",
+   "pattern": "48 8B 81 B0 03 00 00 48 85 C0 74 14 48 8B 40 50 48 85 C0 74 0B 83 B8 A4",
    "offset": 0,
    "used_in": [
     "aitimer120.cpp"
@@ -1716,7 +1764,7 @@
   {
    "rva": "0x491B30",
    "kind": "code",
-   "pattern": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 54 41 55 41 56 41 57 48 83 EC 40 48 8B 05 ?? ?? ?? ?? 41",
+   "pattern": "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 54 41 56 41 57 48 83 EC 40 48 8B 05",
    "offset": 0,
    "used_in": [
     "fhlinger.cpp"
@@ -1725,7 +1773,7 @@
   {
    "rva": "0x493050",
    "kind": "code",
-   "pattern": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 33 ED 48 8B F9 8B DD 33 C0 8D 75 01 F0 0F B1 71 34 75 2A 83 CB FF F0 0F",
+   "pattern": "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 8B F9 48 83 C1 34 E8 ??",
    "offset": 0,
    "used_in": [
     "fhlinger.cpp"
@@ -1734,7 +1782,7 @@
   {
    "rva": "0x4930B0",
    "kind": "code",
-   "pattern": "EB C5 48 8B CF E8 ?? ?? ?? ?? EB C7",
+   "pattern": "48 8B CF E8 ?? ?? ?? ?? EB DA CC CC 48 89 5C 24",
    "offset": 0,
    "used_in": [
     "fhlinger.cpp"
@@ -1743,7 +1791,7 @@
   {
    "rva": "0x4930B5",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? EB C7 33 C9 FF 15 ??",
+   "pattern": "E8 ?? ?? ?? ?? EB DA CC CC 48 89 5C 24 08 48 89",
    "offset": 0,
    "used_in": [
     "fhlinger.cpp"
@@ -1824,8 +1872,8 @@
   {
    "rva": "0x4C2FB8",
    "kind": "code",
-   "pattern": "FF 83 E0 FE EB E7 48 89 5C 24 08 48 89 6C 24 10 48 89",
-   "offset": 6,
+   "pattern": "E9 ?? ?? ?? ?? CC CC CC 48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 56 41 57 48 83 EC 20 48 8B D9 40 32 FF 0F B7",
+   "offset": 8,
    "used_in": [
     "ossprobe.cpp"
    ]
@@ -1903,6 +1951,24 @@
    ]
   },
   {
+   "rva": "0x5443B7",
+   "kind": "code",
+   "pattern": "41 3B 85 98 13 00 00 75 0D 41 38 9D AC 13 00 00",
+   "offset": 0,
+   "used_in": [
+    "asyncslots.cpp"
+   ]
+  },
+  {
+   "rva": "0x547721",
+   "kind": "code",
+   "pattern": "45 3B 8E 98 13 00 00 75 0D 41 38 9E AC 13 00 00",
+   "offset": 0,
+   "used_in": [
+    "asyncslots.cpp"
+   ]
+  },
+  {
    "rva": "0x56529C",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 48 8B D3 E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ??",
@@ -1950,7 +2016,7 @@
   {
    "rva": "0x5A37D4",
    "kind": "code",
-   "pattern": "40 53 48 83 EC 20 48 8B 05 ?? ?? ?? ?? 48 8B 98 70 01 00 00 48 85 DB 74 1D 48 8B 03 48 8B CB FF 90 00 01 00 00 84 C0 74 0D 48 8B 03",
+   "pattern": "40 53 48 83 EC 20 48 8B 05 ?? ?? ?? ?? 48 8B 98 90 01 00 00 48 85 DB 74 1D 48 8B 03 48 8B CB FF 90 00 01 00 00 84 C0 74 0D 48 8B 03 48 8B CB FF",
    "offset": 0,
    "used_in": [
     "menu.cpp"
@@ -1959,7 +2025,7 @@
   {
    "rva": "0x5B6F37",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 44 38 25 ?? ?? ?? ?? 8A D8 75 2C 44 38 A7 27",
+   "pattern": "E8 ?? ?? ?? ?? 8A D8 33 C0 38 05 ?? ?? ?? ?? 75",
    "offset": 0,
    "used_in": [
     "tour.cpp"
@@ -1977,7 +2043,7 @@
   {
    "rva": "0x5B7857",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 4C 8D 5C 24 60 49 8B 5B 30 49 8B 73 38 49 8B 7B 40 49 8B E3 41 5F 41 5E 41 5D 41 5C 5D C3 CC CC 48 83 EC 28 48 8B 89",
+   "pattern": "E8 ?? ?? ?? ?? 4C 8D 5C 24 60 49 8B 5B 30 49 8B 73 38 49 8B 7B 40 49 8B E3 41 5F 41 5E 41 5D 41 5C 5D C3 CC 48 83 EC 28",
    "offset": 0,
    "used_in": [
     "ossprobe.cpp"
@@ -2004,10 +2070,19 @@
   {
    "rva": "0x5F328D",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 48 8B C8 48 89 45 D8 48 F7 D9 48 8B F8 48 8B",
+   "pattern": "E8 ?? ?? ?? ?? 48 8B C8 48 89 45 D0 48 F7 D9 48",
    "offset": 0,
    "used_in": [
     "asyncslots.cpp"
+   ]
+  },
+  {
+   "rva": "0x631FD5",
+   "kind": "code",
+   "pattern": "FF 15 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ?? FF 15 ?? ?? ?? ?? 85 C0 0F 85 ?? ?? ?? ?? B0 01 48 8B 5C 24 40",
+   "offset": 0,
+   "used_in": [
+    "readprobe.cpp"
    ]
   },
   {
@@ -2022,8 +2097,8 @@
   {
    "rva": "0x702B64",
    "kind": "code",
-   "pattern": "48 8B C4 48 89 58 18 89 50 10 57 48 83 EC 20 48 8B 59 08 4C 8D 40 10 48 8B F9 48 8D 50 08 48 8D 8B C8 02 00 00 E8 ?? ?? ?? ?? 48 8B 54 24 30 48 3B 93 D0 02 00 00 74 1C 48 8B CF E8",
-   "offset": 0,
+   "pattern": "4C 8D 40 10 48 8B F9 48 8D 50 08 48 8D 8B C8 02 00 00 E8 ?? ?? ?? ?? 48 8B 54 24 30 48 3B 93 D0 02 00 00 74 11",
+   "offset": -19,
    "used_in": [
     "tour.cpp"
    ]
@@ -2157,7 +2232,7 @@
   {
    "rva": "0x89B2FD",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 84 C0 75 0C 41 88 A9",
+   "pattern": "E8 ?? ?? ?? ?? 84 C0 75 0C 45 88 B1 08 9B 06 00",
    "offset": 0,
    "used_in": [
     "vpad.cpp"
@@ -2193,8 +2268,8 @@
   {
    "rva": "0x909218",
    "kind": "code",
-   "pattern": "41 5E 41 5D 41 5C 5D C3 4C 8B 49 08 49 B8 25 23 22 84 E4 9C",
-   "offset": 8,
+   "pattern": "0F B6 44 0C 10 49 BA B3 01 00 00 00 01 00 00 4C 33 C0 48 FF C1 4D 0F AF C2 48 83 F9 04 72 E1 49 8B 89 F8 02 00 00 4D 8B 91 D0 02 00 00 49 23 C8 4D 8B 81 E0 02 00 00 48 03 C9 49 8B 44 C8 08 49 3B C2 74 1B 4D 8B 04 C8 3B 50 10 0F 85 ?? ?? ?? ?? 48 85 C0 74 09 49 3B C2 74 04 8A 40 18 C3",
+   "offset": -20,
    "used_in": [
     "tour.cpp"
    ]
@@ -2202,7 +2277,7 @@
   {
    "rva": "0x90CA90",
    "kind": "code",
-   "pattern": "40 53 48 83 EC 20 80 B9 08 14 00 00 00 48 8B D9 74 18 48 85 D2 74 0C 48 81 C1 48 14 00 00 E8 ?? ?? ?? ?? C6 83 08 14 00 00 00 83 25 ?? ?? ?? ?? 00 48 83 C4 20 5B C3 CC 48 8B D1 41",
+   "pattern": "40 53 48 83 EC 20 80 B9 30 14 00 00 00 48 8B D9 74 18 48 85 D2 74 0C 48 81 C1 70 14 00 00 E8 ?? ?? ?? ?? C6 83 30 14 00 00 00 83 25 ?? ?? ?? ?? 00 48 83 C4 20 5B C3 CC CC CC CC CC CC CC CC CC",
    "offset": 0,
    "used_in": [
     "charhelp.cpp"
@@ -2273,6 +2348,15 @@
    ]
   },
   {
+   "rva": "0xAF5656",
+   "kind": "code",
+   "pattern": "FF 15 ?? ?? ?? ?? 85 C0 75 4A FF 15 ?? ?? ?? ?? 3D E5 03 00 00 75 40 0F B6 B4 24 A0 00 00 00 4C 8D 44 24 30",
+   "offset": 0,
+   "used_in": [
+    "readprobe.cpp"
+   ]
+  },
+  {
    "rva": "0xB614A8",
    "kind": "code",
    "pattern": "33 D2 E9 ?? ?? ?? ?? CC 40 53 48 83 EC 20 48 8B D9 FF 15 ??",
@@ -2291,9 +2375,54 @@
    ]
   },
   {
+   "rva": "0xBDCC46",
+   "kind": "code",
+   "pattern": "FF 15 ?? ?? ?? ?? 85 C0 74 74 45 33 C0 48 8B D6 41 8B CE E8 ?? ?? ?? ?? 48 85 C0 78 61 8B 44 24 30 48 3B E8",
+   "offset": 0,
+   "used_in": [
+    "readprobe.cpp"
+   ]
+  },
+  {
+   "rva": "0xBF9485",
+   "kind": "code",
+   "pattern": "FF 15 ?? ?? ?? ?? 85 C0 74 75 83 7C 24 78 00 74 6E 49 8B C5 4C 8D 1D ?? ?? ?? ?? 83 E0 3F",
+   "offset": 0,
+   "used_in": [
+    "readprobe.cpp"
+   ]
+  },
+  {
+   "rva": "0xBF9647",
+   "kind": "code",
+   "pattern": "FF 15 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ?? 83 BC 24 90 00 00 00 00 0F 84 ?? ?? ?? ?? 49 8B C5 4D 8B C5",
+   "offset": 0,
+   "used_in": [
+    "readprobe.cpp"
+   ]
+  },
+  {
+   "rva": "0xBF98E5",
+   "kind": "code",
+   "pattern": "FF 15 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ?? 83 BC 24 88 00 00 00 00 0F 84 ?? ?? ?? ?? 49 8B C5",
+   "offset": 0,
+   "used_in": [
+    "readprobe.cpp"
+   ]
+  },
+  {
+   "rva": "0xBF9FC7",
+   "kind": "code",
+   "pattern": "FF 15 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ?? 44 39 AC 24 B8 00 00 00 0F 87 ?? ?? ?? ?? 03 BC 24 B8 00 00 00",
+   "offset": 0,
+   "used_in": [
+    "readprobe.cpp"
+   ]
+  },
+  {
    "rva": "0xE266A4",
    "kind": "code",
-   "pattern": "48 8B 5C 24 30 48 83 C4 20 5F C3 CC 48 89 5C 24 10 48 89 6C 24 18 56 48 83 EC 40 48",
+   "pattern": "48 8B 5C 24 38 48 83 C4 20 5F C3 CC CC CC CC CC CC CC CC CC CC CC CC 48 89 5C 24 18 48 89 6C 24",
    "offset": 0,
    "used_in": [
     "dllmain.cpp"
@@ -2302,7 +2431,7 @@
   {
    "rva": "0xE2686F",
    "kind": "code",
-   "pattern": "0F 28 74 24 30 48 8B 7C 24 50 48 8B",
+   "pattern": "48 8B 7C 24 48 48 8B 5C 24 50 48 8B 6C 24 58 0F",
    "offset": 0,
    "used_in": [
     "dllmain.cpp"
@@ -2311,7 +2440,7 @@
   {
    "rva": "0xE6DA30",
    "kind": "code",
-   "pattern": "48 89 5C 24 20 55 41 54 41 55 41 56 41 57 48 8D AC 24 F0 FB",
+   "pattern": "48 89 5C 24 20 55 41 54 41 55 41 56 41 57 48 8D",
    "offset": 0,
    "used_in": [
     "bootnotice.cpp"
@@ -2356,7 +2485,7 @@
   {
    "rva": "0x1350210",
    "kind": "code",
-   "pattern": "48 89 5C 24 18 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 60 FF FF FF 48 81 EC A0 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 90 00 00 00 8B 05 ?? ??",
+   "pattern": "48 89 5C 24 18 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 60 FF FF FF 48 81 EC A0 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 90 00 00 00 80 B9 39 01 00 00 00 4C",
    "offset": 0,
    "used_in": [
     "devresetguard.cpp"
@@ -2365,7 +2494,7 @@
   {
    "rva": "0x1350A8B",
    "kind": "code",
-   "pattern": "C7 87 3C 01 00 00 05 00 00 00 C6 87",
+   "pattern": "C7 83 40 01 00 00 05 00 00 00 C6 83 38 01 00 00",
    "offset": 0,
    "used_in": [
     "devresetguard.cpp"
@@ -2374,7 +2503,7 @@
   {
    "rva": "0x1350CB0",
    "kind": "code",
-   "pattern": "C6 87 38 01 00 00 00 48 85 D2 74 2B",
+   "pattern": "C6 83 38 01 00 00 00 48 85 D2 74 2B 48 8B 05 ??",
    "offset": 0,
    "used_in": [
     "devresetguard.cpp"
@@ -2392,7 +2521,7 @@
   {
    "rva": "0x18D94E2",
    "kind": "code",
-   "pattern": "48 89 05 ?? ?? ?? ?? 48 89 1D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48",
+   "pattern": "48 89 05 ?? ?? ?? ?? 48 89 1D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8D 95 80 00",
    "offset": 0,
    "used_in": [
     "fwarp.cpp"
@@ -2401,7 +2530,7 @@
   {
    "rva": "0x18DFDF4",
    "kind": "code",
-   "pattern": "4C 8B C2 48 8B D1 4D 85 C0 74 12 48 85 C9 74 0D 48 8B 01 48 8B 08 48 8B 01 48 FF 60 40 B8 06 00 00 00 C3 CC",
+   "pattern": "4C 8B C2 48 8B D1 4D 85 C0 74 12 48 85 C9 74 0D 48 8B 01 48 8B 08 48 8B 01 48 FF 60 40 B8 06 00",
    "offset": 0,
    "used_in": [
     "fwarp.cpp"
@@ -2419,7 +2548,7 @@
   {
    "rva": "0x19A9246",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 33 C9 48 89 08 48 8B 3F EB C3 48 8D 0D ?? ??",
+   "pattern": "E8 ?? ?? ?? ?? 33 C9 48 89 08 E9 ?? ?? ?? ?? 49",
    "offset": 0,
    "used_in": [
     "padguard.cpp"
@@ -2428,7 +2557,7 @@
   {
    "rva": "0x1A25524",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 48 89 45 B8 48 8B D8",
+   "pattern": "E8 ?? ?? ?? ?? 48 89 45 30 48 8B F0 48 85 C0 74",
    "offset": 0,
    "used_in": [
     "asyncslots.cpp"
@@ -2455,7 +2584,7 @@
   {
    "rva": "0x1A31486",
    "kind": "code",
-   "pattern": "49 8B 4E 10 E9 ?? ?? ?? ?? CC F3 0F",
+   "pattern": "49 8B 4E 10 E9 ?? ?? ?? ?? CC BA 41 91 B7 2E 49",
    "offset": 0,
    "used_in": [
     "loadonly.cpp"
@@ -2618,7 +2747,7 @@
   {
    "rva": "0x1C205A4",
    "kind": "code",
-   "pattern": "40 53 48 83 EC 20 48 8B 01 48 8B D9 80 B8 9A 27 00 00 00 75 40 F3 0F 10 0D ?? ?? ??",
+   "pattern": "40 53 48 83 EC 20 48 8B 01 48 8B D9 80 B8 B2 27 00 00 00 75 40 F3 0F 10",
    "offset": 0,
    "used_in": [
     "savefiles.cpp"
@@ -2636,7 +2765,7 @@
   {
    "rva": "0x1C35393",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 44 38 6F 55 0F 85 ??",
+   "pattern": "E8 ?? ?? ?? ?? 44 38 6F 7D 0F 85 ?? ?? ?? ?? E8",
    "offset": 0,
    "used_in": [
     "bootnotice.cpp"
@@ -2645,7 +2774,7 @@
   {
    "rva": "0x1C353A2",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 84 C0 0F 84 ?? ?? ?? ?? 66 0F 6F 05 ?? ?? FA 01 0F 57 C9 44 21 AD 84",
+   "pattern": "E8 ?? ?? ?? ?? 84 C0 0F 84 ?? ?? ?? ?? 66 0F 6F 05 ?? ?? 09 02 0F 57 C9",
    "offset": 0,
    "used_in": [
     "bootnotice.cpp"
@@ -2690,7 +2819,7 @@
   {
    "rva": "0x1FD9A48",
    "kind": "code",
-   "pattern": "48 8B C4 48 89 58 08 48 89 68 18 48 89 70 20 48 89 50 10 57 48 83 EC 30 33 DB 49 8B",
+   "pattern": "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 48 83 EC 30 33 DB 49 8B",
    "offset": 0,
    "used_in": [
     "tour.cpp"
@@ -2744,8 +2873,8 @@
   {
    "rva": "0x2239600",
    "kind": "code",
-   "pattern": "48 8B C4 48 89 58 08 48 89 70 10 48 89 78 18 4C 89 60 20 55 41 56 41 57 48 8B EC 48 81 EC 80 00 00 00 45 33 E4 4D 8B F1 41 8B D8 44",
-   "offset": 0,
+   "pattern": "48 8D 68 A1 48 81 EC 90 00 00 00 45 33 E4 4D 8B F1 41 8B D8 44 8A FA 8B F9 45 85 C0 75 07 E8 ?? ?? ?? ?? 8B D8 48 8B 0D ?? ?? ?? ?? 8B D7 41 8A F4 48 8B 09",
+   "offset": -24,
    "used_in": [
     "tour.cpp"
    ]
@@ -2771,7 +2900,7 @@
   {
    "rva": "0x23AB184",
    "kind": "code",
-   "pattern": "48 8B 0D ?? ?? ?? ?? B2 48 84 C0 74",
+   "pattern": "48 8B 0D ?? ?? ?? ?? B2 0C 84 C0 74 07 E8 ?? ??",
    "offset": 0,
    "used_in": [
     "menu.cpp"
@@ -3014,7 +3143,7 @@
   {
    "rva": "0x324C372",
    "kind": "code",
-   "pattern": "E8 ?? ?? ?? ?? 4C 39 74 24 50 75 1A 0F B7 44 73 50 FF C7 4C",
+   "pattern": "E8 ?? ?? ?? ?? 4C 39 74 24 50 75 2D 0F B7 44 73",
    "offset": 0,
    "used_in": [
     "loadstats.cpp"
@@ -3105,7 +3234,7 @@
   {
    "rva": "0x3777CFF",
    "kind": "code",
-   "pattern": "48 8D 2D ?? ?? ?? ?? 45 33 F6 80 7F",
+   "pattern": "48 8D 2D ?? ?? ?? ?? 45 33 F6 80 7F 29 00 74 09",
    "offset": 0,
    "used_in": [
     "fwarp.cpp"
@@ -3114,7 +3243,7 @@
   {
    "rva": "0x377E14C",
    "kind": "code",
-   "pattern": "43 FF 94 01 88 06 10 00 85 C0 74 05",
+   "pattern": "43 FF 94 01 88 06 10 00 85 C0 74 05 B8 0D 00 00",
    "offset": 0,
    "used_in": [
     "fwarp.cpp"
@@ -3123,7 +3252,7 @@
   {
    "rva": "0x377E302",
    "kind": "code",
-   "pattern": "4C 39 73 18 74 0F 48 8D 05 ?? ?? ??",
+   "pattern": "4C 39 73 18 74 0F 48 8D 05 ?? ?? ?? ?? 48 89 7D",
    "offset": 0,
    "used_in": [
     "fwarp.cpp"
@@ -3223,13 +3352,13 @@
   {
    "rva": "0x38F4E38",
    "kind": "global",
-   "pattern": "48 8D 05 ?? ?? ?? ?? 48 8B D9 48 89 01 F6 C2 01 0F 85 ?? ?? ?? ?? 48 8B C3 48 83 C4 20 5B C3 CC CC CC 48 89 5C 24 10 48 89 6C 24 18",
+   "pattern": "48 8D 05 ?? ?? ?? ?? 48 8B D9 48 89 01 F6 C2 01 0F 85 ?? ?? ?? ?? 48 8B C3 48 83 C4 20 5B C3 CC CC CC 48 8D 05 ?? ?? ?? ?? 48 89 01 C3 CC 48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 8D 99",
    "offset": 0,
-   "anchor": "0x5DEB3E",
+   "anchor": "0x38C53A",
    "disp_off": 3,
    "insn_len": 7,
    "addend": 0,
-   "what": "lea rax, [rip + 0x33162f3]",
+   "what": "lea rax, [rip + 0x386e377]",
    "used_in": [
     "fhlinger.cpp"
    ]
@@ -3281,13 +3410,13 @@
   {
    "rva": "0x408F940",
    "kind": "global",
-   "pattern": "48 8D 05 ?? ?? ?? ?? 48 C7 47 20 00 00 00 00 48 8D 4F 60 48 89 07 BA 02 01 00 00 E8 ?? ?? ?? ?? 48 8B 4E 08 48 8B 7C 24 30 48 8D 04 29 48 3B 46 10 76 04 33 D2 EB 0A 48 8B 16 48 03 D1 48 89 46 08 48 8B 8B 38 63 00 00 48 8D 82 8F",
+   "pattern": "48 8D 05 ?? ?? ?? ?? 48 89 01 48 8B D9 48 83 C1 60 E8 ?? ?? ?? ?? 48 8B C3 48 83 C4 20 5B C3 CC CC 40 53 48 83 EC 20 48 83 61 20 00 48 8D 05 ?? ?? ?? ?? 48 89 01 48 8B D9 48 83 C1 78 E8 ?? ??",
    "offset": 0,
-   "anchor": "0x13474E8",
+   "anchor": "0x2240F63",
    "disp_off": 3,
    "insn_len": 7,
    "addend": 0,
-   "what": "lea rax, [rip + 0x2d48451]",
+   "what": "lea rax, [rip + 0x2110806]",
    "used_in": [
     "loadmem.cpp"
    ]
@@ -3337,13 +3466,13 @@
   {
    "rva": "0x44BB550",
    "kind": "global",
-   "pattern": "48 8D 15 ?? ?? ?? ?? 49 8B CF 0F 95",
+   "pattern": "48 8D 15 ?? ?? ?? ?? 49 8B CF 0F 95 05 ?? ?? ??",
    "offset": 0,
-   "anchor": "0x18D94BD",
+   "anchor": "0x1AA98FD",
    "disp_off": 3,
    "insn_len": 7,
    "addend": 0,
-   "what": "lea rdx, [rip + 0x2be208c]",
+   "what": "lea rdx, [rip + 0x2d40e3c]",
    "used_in": [
     "fwarp.cpp"
    ]
@@ -3351,13 +3480,13 @@
   {
    "rva": "0x44C04D0",
    "kind": "global",
-   "pattern": "48 8D 05 ?? ?? ?? ?? 0F 28 C1 F3 0F 11 4F 28 0F C6 C1 55 0F",
+   "pattern": "48 8D 35 ?? ?? ?? ?? 0F 10 48 10 0F 11 01 0F 10 40 20 48 8B 40 30",
    "offset": 0,
-   "anchor": "0x9BEF9C",
+   "anchor": "0x24E8EBF",
    "disp_off": 3,
    "insn_len": 7,
    "addend": 0,
-   "what": "lea rax, [rip + 0x3b0152d]",
+   "what": "lea rsi, [rip + 0x2307a4a]",
    "used_in": [
     "asyncslots.cpp"
    ]
@@ -3365,13 +3494,13 @@
   {
    "rva": "0x44C91D0",
    "kind": "global",
-   "pattern": "05 CD 03 E6 01 48 89 01 48 8D 05 ?? ?? ?? ?? 48 89 41 08 48",
+   "pattern": "05 99 A0 F5 01 48 89 01 48 8D 05 ?? ?? ?? ?? 48 89 41 08 48 8B C1 C3 CC",
    "offset": 8,
-   "anchor": "0x1C2B126",
+   "anchor": "0x1E4FD0A",
    "disp_off": 3,
    "insn_len": 7,
    "addend": 0,
-   "what": "lea rax, [rip + 0x289e0a3]",
+   "what": "lea rax, [rip + 0x29a9c4f]",
    "used_in": [
     "titlegate_core.h"
    ]
@@ -3465,13 +3594,13 @@
   {
    "rva": "0x45BA554",
    "kind": "global",
-   "pattern": "44 01 35 ?? ?? ?? ?? 41 8B C6 EB 02 33 C0 4C 8D 5C 24 50 49 8B 5B 30 49 8B 6B 38 49 8B 73 40 49 8B E3 41 5F 41 5E 41 5D 41 5C 5F C3 CC 48 8B C4 48 89 58 08",
+   "pattern": "44 01 35 ?? ?? ?? ?? 41 8B C6 EB 02 33 C0 4C 8D 5C 24 50 49 8B 5B 30 49 8B 6B 38 49 8B 73 40 49 8B E3 41 5F 41 5E 41 5D 41 5C 5F C3 CC 48 89 5C",
    "offset": 0,
-   "anchor": "0x3DB82B",
+   "anchor": "0x74F0F",
    "disp_off": 3,
    "insn_len": 7,
    "addend": 0,
-   "what": "add dword ptr [rip + 0x41ded22], r14d",
+   "what": "add dword ptr [rip + 0x4876e56], r14d",
    "used_in": [
     "vfxstats.cpp"
    ]
@@ -3479,13 +3608,13 @@
   {
    "rva": "0x45BA588",
    "kind": "global",
-   "pattern": "48 8B 15 ?? ?? ?? ?? 89 4D 7F 0F 94",
+   "pattern": "48 8B 0D ?? ?? ?? ?? 45 8B C5 48 8B D3 E8 ?? ??",
    "offset": 0,
-   "anchor": "0x3710D",
+   "anchor": "0x30415",
    "disp_off": 3,
    "insn_len": 7,
    "addend": 0,
-   "what": "mov rdx, qword ptr [rip + 0x4583474]",
+   "what": "mov rcx, qword ptr [rip + 0x48bb984]",
    "used_in": [
     "bkstats.cpp",
     "dllmain.cpp",
@@ -3516,13 +3645,13 @@
   {
    "rva": "0x45BAF30",
    "kind": "global",
-   "pattern": "8B 05 ?? ?? ?? ?? E9 ?? ?? ?? ?? 48 8B 05 ?? ?? ?? ?? 0F BE 40 2F E9 ?? ?? ?? ?? 8B",
+   "pattern": "44 39 35 ?? ?? ?? ?? 0F 85 ?? ?? ?? ?? 0F B7 D6",
    "offset": 0,
-   "anchor": "0x6075E7",
-   "disp_off": 2,
-   "insn_len": 6,
+   "anchor": "0x8CFDAA",
+   "disp_off": 3,
+   "insn_len": 7,
    "addend": 0,
-   "what": "mov eax, dword ptr [rip + 0x3fb3943]",
+   "what": "cmp dword ptr [rip + 0x401cbff], r14d",
    "used_in": [
     "perfsnap.cpp"
    ]
@@ -3530,13 +3659,13 @@
   {
    "rva": "0x45BAF3C",
    "kind": "global",
-   "pattern": "8B 05 ?? ?? ?? ?? E9 ?? ?? ?? ?? E8 ?? ?? ?? ?? 98 E9 ?? ??",
+   "pattern": "89 3D ?? ?? ?? ?? E9 ?? ?? ?? ?? 48 8B 05 ?? ?? ?? ?? 40 88 78 77 E9 ??",
    "offset": 0,
-   "anchor": "0x607CE1",
+   "anchor": "0x134B12A",
    "disp_off": 2,
    "insn_len": 6,
    "addend": 0,
-   "what": "mov eax, dword ptr [rip + 0x3fb3255]",
+   "what": "mov dword ptr [rip + 0x35a188c], edi",
    "used_in": [
     "pmode.cpp"
    ]
@@ -3586,14 +3715,15 @@
   {
    "rva": "0x45BB008",
    "kind": "global",
-   "pattern": "8B 0D ?? ?? ?? ?? 2B CF 0F 84 ?? ??",
+   "pattern": "8B 0D ?? ?? ?? ?? 2B CF 0F 84 ?? ?? ?? ?? 2B CF",
    "offset": 0,
-   "anchor": "0x39A7AD",
+   "anchor": "0x2C9D00",
    "disp_off": 2,
    "insn_len": 6,
    "addend": 0,
-   "what": "mov ecx, dword ptr [rip + 0x4220855]",
+   "what": "mov ecx, dword ptr [rip + 0x4622d82]",
    "used_in": [
+    "fwarp.cpp",
     "osd.cpp",
     "pmode.cpp"
    ]
@@ -3629,13 +3759,13 @@
   {
    "rva": "0x45BC420",
    "kind": "global",
-   "pattern": "48 8D 0D ?? ?? ?? ?? 41 B8 60 01 00",
+   "pattern": "48 8D 0D ?? ?? ?? ?? 41 B8 A0 01 00 00 E8 ?? ??",
    "offset": 0,
-   "anchor": "0xAE1182",
+   "anchor": "0xB8E392",
    "disp_off": 3,
    "insn_len": 7,
    "addend": 0,
-   "what": "lea rcx, [rip + 0x3adb297]",
+   "what": "lea rcx, [rip + 0x432b987]",
    "used_in": [
     "tour.cpp"
    ]
@@ -3658,13 +3788,13 @@
   {
    "rva": "0x45C6EC0",
    "kind": "global",
-   "pattern": "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 07 8B 80 20 0E 00 00 C3 83",
+   "pattern": "48 8B 0D ?? ?? ?? ?? 48 85 C9 74 06 48 8B 01 FF 50 30 33 C0 48 83 C4 28",
    "offset": 0,
-   "anchor": "0x1B2A4C",
+   "anchor": "0x567CCC",
    "disp_off": 3,
    "insn_len": 7,
    "addend": 0,
-   "what": "mov rax, qword ptr [rip + 0x441446d]",
+   "what": "mov rcx, qword ptr [rip + 0x4390cbd]",
    "used_in": [
     "savefiles.cpp"
    ]
@@ -3672,13 +3802,13 @@
   {
    "rva": "0x45C8480",
    "kind": "global",
-   "pattern": "48 8B 0D ?? ?? ?? ?? BA 02 00 00 00 E8 ?? ?? ?? ?? 48 8B 07",
+   "pattern": "48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 8B 43 10 0F",
    "offset": 0,
-   "anchor": "0x3AEC55",
+   "anchor": "0x160496",
    "disp_off": 3,
    "insn_len": 7,
    "addend": 0,
-   "what": "mov rcx, qword ptr [rip + 0x4219824]",
+   "what": "mov rcx, qword ptr [rip + 0x4799aa3]",
    "used_in": [
     "bootnotice.cpp",
     "savefiles.cpp"
@@ -3701,13 +3831,13 @@
   {
    "rva": "0x45C84A8",
    "kind": "global",
-   "pattern": "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 07 8A 80 23 08 00 00 C3 C3",
+   "pattern": "48 8B 05 ?? ?? ?? ?? 48 8B 80 90 07 00 00 C3 CC 48 89 5C 24 08 57 48 83",
    "offset": 0,
-   "anchor": "0xEFBC8",
+   "anchor": "0x15C6F4",
    "disp_off": 3,
    "insn_len": 7,
    "addend": 0,
-   "what": "mov rax, qword ptr [rip + 0x44d88d9]",
+   "what": "mov rax, qword ptr [rip + 0x479d895]",
    "used_in": [
     "loadstats.cpp"
    ]
@@ -3715,13 +3845,13 @@
   {
    "rva": "0x45C84F8",
    "kind": "global",
-   "pattern": "48 8B 05 ?? ?? ?? ?? B3 FF 48 85 C0",
+   "pattern": "48 8B 0D ?? ?? ?? ?? 45 33 E4 44 8B F8 48 85 C9",
    "offset": 0,
-   "anchor": "0x85A93",
+   "anchor": "0x164268",
    "disp_off": 3,
    "insn_len": 7,
    "addend": 0,
-   "what": "mov rax, qword ptr [rip + 0x4542a5e]",
+   "what": "mov rcx, qword ptr [rip + 0x4795d71]",
    "used_in": [
     "dllmain.cpp",
     "tour.cpp"
@@ -3772,13 +3902,13 @@
   {
    "rva": "0x47092B0",
    "kind": "global",
-   "pattern": "48 39 05 ?? ?? ?? ?? 48 89 85 88 00",
+   "pattern": "48 39 05 ?? ?? ?? ?? 48 89 85 88 00 00 00 0F 84",
    "offset": 0,
-   "anchor": "0x18D9018",
+   "anchor": "0x1AA9458",
    "disp_off": 3,
    "insn_len": 7,
    "addend": 0,
-   "what": "cmp qword ptr [rip + 0x2e30291], rax",
+   "what": "cmp qword ptr [rip + 0x2f91ce1], rax",
    "used_in": [
     "fwarp.cpp"
    ]
@@ -3876,13 +4006,13 @@
   {
    "rva": "0x47514D0",
    "kind": "global",
-   "pattern": "48 8B 05 ?? ?? ?? ?? 48 8B 70 08 8B",
+   "pattern": "48 8B 05 ?? ?? ?? ?? 48 8B 48 08 8A 41 11 41 38 40 20 0F 85 ?? ?? ?? ??",
    "offset": 0,
-   "anchor": "0x46AF3",
+   "anchor": "0x5F103",
    "disp_off": 3,
    "insn_len": 7,
    "addend": 0,
-   "what": "mov rax, qword ptr [rip + 0x470a9d6]",
+   "what": "mov rax, qword ptr [rip + 0x4e54c36]",
    "used_in": [
     "tour.cpp",
     "vpad.cpp"
@@ -3968,21 +4098,27 @@
   {
    "rva": "0x4B50348",
    "kind": "global",
-   "pattern": "48 8B 05 ?? ?? ?? ?? 49 8B F8 48 8B D9 48 85 C0 74 09 48 8B 88 B0 5D 3F 00 EB 03 48",
+   "pattern": "48 8B 0D ?? ?? ?? ?? C1 EB 04 48 85 C9 74 09 48 8B 89 A0 96 3F 00 EB 03 49 8B CE 48 8B 01 4C 8D",
    "offset": 0,
-   "anchor": "0x43984",
+   "anchor": "0x4F9E9",
    "disp_off": 3,
    "insn_len": 7,
    "addend": 0,
-   "what": "mov rax, qword ptr [rip + 0x4b0c9bd]",
+   "what": "mov rcx, qword ptr [rip + 0x4de6c30]",
    "used_in": [
     "loadmem.cpp"
    ]
   },
   {
    "rva": "0x4B723B4",
-   "kind": "none",
-   "why": "no rip-relative reference within 0x400 below",
+   "kind": "global",
+   "pattern": "48 8D 05 ?? ?? ?? ?? 48 83 C4 28 C3 48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 41 8A F0 8A DA",
+   "offset": 0,
+   "anchor": "0x56AB4C",
+   "disp_off": 3,
+   "insn_len": 7,
+   "addend": 228,
+   "what": "lea rax, [rip + 0x497472d] (+0xe4)",
    "used_in": [
     "readfix.cpp"
    ]
@@ -4004,13 +4140,13 @@
   {
    "rva": "0x4B72A10",
    "kind": "global",
-   "pattern": "48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? 66 C7 05 ?? ?? BC 03 01 0D 48 8D 15 ?? ?? ?? ?? 41 B8 F0 06 00 00 E8 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? E9 ?? ?? ?? ?? CC CC CC CC CC CC CC CC CC CC CC CC CC CC 40 53 56",
+   "pattern": "48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? 66 C7 05 ?? ?? E6 03 01 0D 48 8D 15 ?? ?? ?? ?? 41 B8 F0 06 00 00 E8 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? E9 ?? ?? ?? ?? CC CC CC CC CC CC CC CC CC CC CC CC CC CC 40 53 56 57 41 54 41",
    "offset": 0,
-   "anchor": "0xFA9617",
+   "anchor": "0x107C007",
    "disp_off": 3,
    "insn_len": 7,
    "addend": 80,
-   "what": "lea rcx, [rip + 0x3bc93a2] (+0x50)",
+   "what": "lea rcx, [rip + 0x3e63962] (+0x50)",
    "used_in": [
     "poolopt.cpp",
     "readfix.cpp"

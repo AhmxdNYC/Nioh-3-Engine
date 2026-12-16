@@ -284,7 +284,7 @@ bool OnlineNow() {
 }
 uintptr_t Player() {
     uintptr_t t = Ptr(kPlayerTabPtr), p = 0;
-    return t && Rd(t + 0xCD * 0x18, p) ? p : 0;
+    return t && Rd(t + gamerva::g_playerSlot0Off, p) ? p : 0;
 }
 bool PlayerPos(Pos& out) {
     const uintptr_t p = Player();
@@ -293,7 +293,7 @@ bool PlayerPos(Pos& out) {
 int LoadByte() {
     uintptr_t g = Ptr(kGameMainPtr);
     uint8_t f = 0;
-    return g && Rd(g + 0x58A, f) ? f : -1;
+    return g && Rd(g + 0x592, f) ? f : -1;
 }
 // The sequencer states are small enums (FT 0..8, B 0..2). On the Ally (Proton) after a title "Load Game" the global pointers
 // resolve to reused memory and read floats (FT 1148547920 = 0x4475E550, B 1148229280; bridge #745/#748), so the tour never

@@ -298,7 +298,7 @@ static void PstKiHookInstall(void) {
     if (!g_pst_atk_ok) g_pst_atk_ok = !memcmp((void*)(B + Grva(0x325F40)), "\x48\x8B\x89\x98\x01\x00\x00\xE9\x00\x00\x00\x00", 12);
     uint8_t* site = (uint8_t*)(B + Grva(0x329E9D));
     // site - 20: mov r14d,98h | movaps xmm1,xmm13 | mov rcx,[rax+3A0h] | add rcx,r14 (then call 844604)
-    if (!g_pst_atk_ok || memcmp(site - 20, "\x41\xBE\x98\x00\x00\x00\x41\x0F\x28\xCD\x48\x8B\x88\xA0\x03\x00\x00\x49\x03\xCE", 20)) {
+    if (!g_pst_atk_ok || !Grva(0x329E9D) || memcmp(site - 20, "\x41\xBE\x98\x00\x00\x00\x41\x0F\x28\xCD\x48\x8B\x88\xA0\x03\x00\x00\x49\x03\xCE", 20)) {
         Log("hook Ki damage 329E9D: bytes differ (attacker getter ok %d), Ki damage I deal / one-hit Ki break off", (int)g_pst_atk_ok); PSkip_Off("Training", "hook Ki damage 329E9D", "KiDamageDealtPct");  /* #163749 */ return; }
     uint8_t* s = NearPage(site); if (!s) { Log("hook Ki damage 329E9D: no stub page, off"); return; }
     uint8_t* p = s; *p++ = 0x4D; *p++ = 0x8B; *p++ = 0xC5;  // mov r8, r13 (the hit) = PstKiDamage's 3rd argument
@@ -525,7 +525,7 @@ static __attribute__((noinline)) void PstHoldBreak(int s, int on) {
 // the game did not re-fill it itself (PstEnvRelease). Game thread, aligned 4-byte float stores.
 typedef void (*PstEnvFn)(uint64_t); static volatile LONG g_pst_env_hooked, g_pst_env_logs;  // 0 not tried, 1 on, 2 failed
 static int g_pst_env_evOk = -1; static uint64_t g_pst_env_S; static PstEnvField g_pst_env_tod, g_pst_env_wx[PS_EF_N];
-static __attribute__((noinline)) uint64_t PstEnvObj(void) { uint64_t g = 0, o = 0, S = 0; if (Rd64(B + Grva(0x4751490), &g) && g && Rd64(g, &o) && o) Rd64(o + 0x28, &S); return S; }
+static __attribute__((noinline)) uint64_t PstEnvObj(void) { uint64_t g = 0, o = 0, S = 0; if (GrRd64(Grva(0x4751490), &g) && g && Rd64(g, &o) && o) Rd64(o + 0x28, &S); return S; }
 static __attribute__((noinline)) int PstEnvEvent(void) {
     __try {
         if (g_pst_env_evOk < 0) {
@@ -543,7 +543,7 @@ static __attribute__((noinline)) void PstEnvLogState(const char* why) {
     static const uint32_t off[16] = {0xB0, 0xAC, 0x7C, 0x80, 0x84, 0x88, 0x8C, 0x90, 0x98, 0xB4, 0xB8, 0xC0, 0xC4, 0xCC, 0x15C8, 0x174};
     int ok = S != 0;
     for (int i = 0; i < 16 && ok; ++i) ok = PstEnvRdF(S + off[i], &f[i]);
-    if (Rd64(B + Grva(0x4757710), &w) && w) PstEnvRdF(w + 0x2C, &storm);
+    if (GrRd64(Grva(0x4757710), &w) && w) PstEnvRdF(w + 0x2C, &storm);
     if (!ok) { Log("PRACTICE env (#22942, %s): active RenderConfig S %p not readable (read-only, nothing written)", why, (void*)S); return; }
     const int m = f[0] >= 0.0f && f[0] < 1.0f ? (int)(f[0] * 1440.0f + 0.5f) : -1;
     int32_t step = 0; memcpy(&step, &f[15], 4);
@@ -597,7 +597,7 @@ static void PstEnvHookInstall(void) {
     g_pst_env_hooked = 2;
     uint8_t* site = (uint8_t*)(B + Grva(0x39B67D));
     // site - 3: mov rcx,rsi (then call 39BEA4); 39BEA4: sub rsp,28h | mov rdx,rcx | mov rcx,[rip+..] (the storm lerp wrapper)
-    if (memcmp(site - 3, "\x48\x8B\xCE", 3) || memcmp((void*)(B + Grva(0x39BEA4)), "\x48\x83\xEC\x28\x48\x8B\xD1\x48\x8B\x0D", 10)) { Log("hook env 39B67D: bytes differ, time of day / weather off"); PSkip_Off("Training", "hook env 39B67D", g_pst.v[PS_TIME_OF_DAY] ? "TimeOfDayMin" : "Weather");  /* #163749 */ return; }
+    if (!Grva(0x39B67D) || memcmp(site - 3, "\x48\x8B\xCE", 3) || memcmp((void*)(B + Grva(0x39BEA4)), "\x48\x83\xEC\x28\x48\x8B\xD1\x48\x8B\x0D", 10)) { Log("hook env 39B67D: bytes differ, time of day / weather off"); PSkip_Off("Training", "hook env 39B67D", g_pst.v[PS_TIME_OF_DAY] ? "TimeOfDayMin" : "Weather");  /* #163749 */ return; }
     uint8_t* s = NearPage(site); if (!s) { Log("hook env 39B67D: no stub page, off"); return; }
     uint8_t* p = E_mov_rax(s, (uint64_t)PstEnvDetour); *p++ = 0xFF; *p++ = 0xE0; FlushInstructionCache(GetCurrentProcess(), s, 16);
     if (NfPatchCall(site, B + Grva(0x39BEA4), s, "env 39B67D")) { g_pst_env_hooked = 1;

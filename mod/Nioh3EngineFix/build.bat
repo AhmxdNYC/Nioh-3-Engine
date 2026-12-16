@@ -144,6 +144,10 @@ rem GPU barrier batching (gpuopt.cpp): per-slot command-list thunks
 ml64 /nologo /c /W3 /Fobuild\gpuopt_thunks.obj src\gpuopt_thunks.asm || exit /b 1
 rem DQ / P1E7 caves (drawprep.cpp; [Patches] DQ = P1E7 = 0; notes\remaining-work.md 2.5)
 ml64 /nologo /c /W3 /Fobuild\drawprep_caves.obj src\drawprep.asm || exit /b 1
+rem #194914: drawprep::Start on another game build (Grva 0 / a moved loop) never writes over the PE header or resumes into it
+cl /nologo /EHsc /std:c++17 /W4 /DUNICODE /D_UNICODE /Febuild\drawprep_unknown_build_test.exe /Fobuild\ptsh\ ^
+   tests\drawprep_unknown_build_test.cpp build\drawprep_caves.obj /link kernel32.lib || exit /b 1
+build\drawprep_unknown_build_test.exe || exit /b 1
 rem AS async-slot producer caves (asyncslots.cpp; [Patches] AS = 0; notes\gpu-async-wins.md)
 ml64 /nologo /c /W3 /Fobuild\asyncslots_caves.obj src\asyncslots.asm || exit /b 1
 cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ^

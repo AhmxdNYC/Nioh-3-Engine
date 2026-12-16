@@ -62,12 +62,15 @@ FIGHT_IDX = "rematch-fight-index.csv"
 ARENA_SEEN = {(0x1CBC, 66599): "2026-10-09 PC trace: SetMissionFlag 456 -> Create 65092 -> BossBattleMode after this box"}
 TRIG_CALLS = ("Player::IsEnter", "Function::Wait_Invade", "Function::Loop_")
 FCOLS = ["mission_id", "kind", "id", "flags", "sub", "x", "y", "z", "yaw", "ex", "ey", "ez", "name"]
-HIDDEN = {0xD22D: "Honda Tadakatsu", 0xB3F8: "Minamoto no Yoshitsune", 0xFB96: "Yagyu Jubei & Marubashi Chuya"}
+HIDDEN = {0xD22D: "Honda Tadakatsu", 0xB3F8: "Minamoto no Yoshitsune", 0xFB96: "Yagyu Jubei & Marubashi Chuya",
+          0xA7E8: "Tachibana Muneshige",
+          0x459A: "Sasaki Kojiro & Shishido Kagetoshi & Takada Matabei & Yoshioka Seijuro"}
 TITLE_RECORD = 0x7F16          # "The Battle of Hitokoto Slope": new-game prologue variant (+0x40 bit0)
 EMAKI_TEST = 0xA19A            # "Hundred Demon Realms Picture Scroll" test record (EMAKI_TEST_ENEMY_xx, +0x40 bit1)
 ERA = [("Sengoku", "Sengoku"), ("Heian", "Heian"), ("Yamatai", "Yamatai"), ("finale", "Edo finale"), ("post-game", "Edo post"),
-       ("Bakumatsu", "Bakumatsu"), ("Keian", "Keian DLC"), ("Eternal Rift", "Rift")]
-REGION_BYTE_ERA = {0x96: "Sengoku", 0x4B: "Sengoku", 0xB1: "Heian", 0xE0: "Bakumatsu", 0xD8: "Yamatai", 0x35: "Keian DLC"}
+       ("Bakumatsu", "Bakumatsu"), ("Keian", "Keian DLC"), ("Shimabara", "Shimabara DLC"), ("Eternal Rift", "Rift")]
+REGION_BYTE_ERA = {0x96: "Sengoku", 0x4B: "Sengoku", 0xB1: "Heian", 0xE0: "Bakumatsu", 0xD8: "Yamatai", 0x35: "Keian DLC",
+                   0xEA: "Shimabara DLC"}
 JUNK = {"10 yokai)": "parse fragment of the online row 'Gaki Chief (... 10 yokai)'",
         "3 yokai waves": "parse fragment: a wave description, not a boss",
         "Gaki Chief (": "parse fragment of 'Gaki Chief (...)' (the boss itself has its own row)",
@@ -165,12 +168,14 @@ def build_index():
         w = csv.DictWriter(o, fieldnames=list(rows[0].keys()), lineterminator="\n")
         w.writeheader()
         w.writerows(rows)
-    # Emaki table (20 x 0x34) + the 0xCC96 gadget table (40 x 0xA4) + the HYAKKI wave boxes (50 x 0xA0 + names)
+    # Emaki table (20 x 0x34 in v2.02, shrunk to 20 x 0xC in DLC2) + 0xCC96 gadget table (0xA4 or 0xA8) + HYAKKI wave boxes (0xA0 + names)
     e = lfm(EMAKI).read_bytes()
     g = lfm(EMAKI_GADGETS).read_bytes()
     bx = lfm(EMAKI_BOXES).read_bytes()
-    gad = {struct.unpack_from("<I", g, 8 + i * 0xA4)[0]: (i, struct.unpack_from("<I", g, 8 + i * 0xA4 + 0xC)[0])
-           for i in range(struct.unpack_from("<I", g, 4)[0])}
+    ng = struct.unpack_from("<I", g, 4)[0]
+    gs = (len(g) - 8) // ng if ng and (len(g) - 8) % ng == 0 and (len(g) - 8) // ng in (0xA4, 0xA8) else 0xA4
+    gad = {struct.unpack_from("<I", g, 8 + i * gs)[0]: (i, struct.unpack_from("<I", g, 8 + i * gs + 0xC)[0])
+           for i in range(ng)}
     nb = struct.unpack_from("<I", bx, 4)[0]
     pool = 8 + nb * 0xA0
     boxes = {}
@@ -178,17 +183,31 @@ def build_index():
         r = bx[8 + i * 0xA0:8 + (i + 1) * 0xA0]
         no = struct.unpack_from("<I", r, 0x9C)[0]
         boxes[struct.unpack_from("<I", r, 0)[0]] = bx[pool + no:bx.index(b"\0", pool + no)].decode("latin1")
+    ne = struct.unpack_from("<I", e, 4)[0]
+    es = (len(e) - 8) // ne if ne and (len(e) - 8) % ne == 0 else 0x34
+    prev_em = {int(r["index"]): r for r in rd("rematch-emaki.csv")} if (N / "rematch-emaki.csv").is_file() else {}
     er = []
-    for i in range(struct.unpack_from("<I", e, 4)[0]):
-        r = e[8 + i * 0x34:8 + (i + 1) * 0x34]
-        u = struct.unpack_from("<6I", r, 0)
-        x, y, z, yaw = struct.unpack_from("<4f", r, 0x1C)
-        er.append({"index": i, "emaki_byte": "0x%02X" % r[0x30], "region_byte": "0x%02X" % r[0x31],
-                   "hell_id": struct.unpack_from("<H", r, 0x2C)[0], "w2e": struct.unpack_from("<H", r, 0x2E)[0],
-                   "u00": u[0], "u04": u[1], "u08": u[2], "start_point_0c": u[3], "gadget_10": u[4], "wave_box_14": u[5],
-                   "gadget_row": gad.get(u[4], ("-", 0))[0], "gadget_kind": gad.get(u[4], ("-", 0))[1],
-                   "box_name": boxes.get(u[5], "?"), "warp": "%.0f,%.0f,%.0f,%.1f" % (x, y, z, yaw),
-                   "record_hex": r.hex()})
+    for i in range(ne):
+        r = e[8 + i * es:8 + (i + 1) * es]
+        if es == 0xC:
+            # DLC2 compact record: +0 u32 idx, +4 u16 hell_id, +6 u16 w2e, +8 u8 emaki_byte, +9 u8 region_byte
+            p = prev_em.get(i, {})
+            er.append({"index": i, "emaki_byte": "0x%02X" % r[8], "region_byte": "0x%02X" % r[9],
+                       "hell_id": struct.unpack_from("<H", r, 4)[0], "w2e": struct.unpack_from("<H", r, 6)[0],
+                       "u00": struct.unpack_from("<I", r, 0)[0], "u04": p.get("u04", 0), "u08": p.get("u08", 0),
+                       "start_point_0c": p.get("start_point_0c", 0), "gadget_10": p.get("gadget_10", 0),
+                       "wave_box_14": p.get("wave_box_14", 0), "gadget_row": p.get("gadget_row", "-"),
+                       "gadget_kind": p.get("gadget_kind", 0), "box_name": p.get("box_name", "?"),
+                       "warp": p.get("warp", "0,0,0,0.0"), "record_hex": r.hex()})
+        else:
+            u = struct.unpack_from("<6I", r, 0)
+            x, y, z, yaw = struct.unpack_from("<4f", r, 0x1C)
+            er.append({"index": i, "emaki_byte": "0x%02X" % r[0x30], "region_byte": "0x%02X" % r[0x31],
+                       "hell_id": struct.unpack_from("<H", r, 0x2C)[0], "w2e": struct.unpack_from("<H", r, 0x2E)[0],
+                       "u00": u[0], "u04": u[1], "u08": u[2], "start_point_0c": u[3], "gadget_10": u[4], "wave_box_14": u[5],
+                       "gadget_row": gad.get(u[4], ("-", 0))[0], "gadget_kind": gad.get(u[4], ("-", 0))[1],
+                       "box_name": boxes.get(u[5], "?"), "warp": "%.0f,%.0f,%.0f,%.1f" % (x, y, z, yaw),
+                       "record_hex": r.hex()})
     with open(N / "rematch-emaki.csv", "w", newline="", encoding="utf-8") as o:
         w = csv.DictWriter(o, fieldnames=list(er[0].keys()), lineterminator="\n")
         w.writeheader()
@@ -205,14 +224,25 @@ def _script_box_calls(path):
     (lfm_disasm.insn_name). A later IsInteractionPlayer on that body is not a gate: it can start a
     different placement's BossBattleMode.
     """
-    here = ROOT / "re" / "scripts_re"
-    if str(here) not in sys.path:
-        sys.path.insert(0, str(here))
-    import lfm_disasm
     try:
-        s = lfm_disasm.load(str(path))
+        lfm_disasm = _disasm()
+    except ImportError:
+        return {}
+    tmp = None
+    try:
+        if isinstance(path, (bytes, bytearray)):
+            import tempfile
+            with tempfile.NamedTemporaryFile(delete=False) as tf:
+                tf.write(path)
+                tmp = tf.name
+            s = lfm_disasm.load(tmp)
+        else:
+            s = lfm_disasm.load(str(path))
     except (OSError, ValueError, IndexError, struct.error):
         return {}
+    finally:
+        if tmp and os.path.exists(tmp):
+            os.unlink(tmp)
     if not s.insns:
         return {}
 
@@ -330,9 +360,10 @@ def build_fight_index():
         mh = "0x%04X" % mid
         t = tab(rec, 0x6C)
         c = struct.unpack_from("<I", t, 4)[0] if t else 0
-        if t and 8 + c * 0xA4 <= len(t):
+        srec = (len(t) - 8) // c if t and c and (len(t) - 8) % c == 0 and (len(t) - 8) // c in (0xA4, 0xA8) else 0xA4
+        if t and 8 + c * srec <= len(t):
             for j in range(c):
-                r = t[8 + j * 0xA4:8 + (j + 1) * 0xA4]
+                r = t[8 + j * srec:8 + (j + 1) * srec]
                 x, y, z, yaw = struct.unpack_from("<4f", r, 0x40)
                 rows.append({"mission_id": mh, "kind": "start", "id": struct.unpack_from("<I", r, 0)[0], "flags": "0x%X" % struct.unpack_from("<I", r, 8)[0],
                              "sub": struct.unpack_from("<I", r, 0xC)[0], "x": "%.0f" % x, "y": "%.0f" % y, "z": "%.0f" % z, "yaw": "%.1f" % yaw,
@@ -1015,9 +1046,22 @@ def _lfm_paths(base):
 
 
 def _disasm():
-    here = ROOT / "re" / "scripts_re"
-    if str(here) not in sys.path:
-        sys.path.insert(0, str(here))
+    cands = [ROOT / "re" / "scripts_re"]
+    git_file = ROOT / ".git"
+    if git_file.is_file():
+        txt = git_file.read_text(encoding="utf-8", errors="ignore").strip()
+        if txt.startswith("gitdir:"):
+            gd = pathlib.Path(txt.split(":", 1)[1].strip())
+            if not gd.is_absolute():
+                gd = (ROOT / gd).resolve()
+            # worktree gitdir is <main>/.git/worktrees/<name>
+            if gd.parent.name == "worktrees" and gd.parent.parent.name == ".git":
+                cands.append(gd.parent.parent.parent / "re" / "scripts_re")
+    for here in cands:
+        if (here / "lfm_disasm.py").is_file():
+            if str(here) not in sys.path:
+                sys.path.insert(0, str(here))
+            break
     import lfm_disasm
     return lfm_disasm
 
@@ -1373,10 +1417,281 @@ def render_csv(allrows):
     return s.getvalue()
 
 
+STEAM_DIRS = ["~/.local/share/Steam/steamapps/common/Nioh3", "~/.steam/steam/steamapps/common/Nioh3",
+              "C:/Program Files (x86)/Steam/steamapps/common/Nioh3", "C:/Program Files/Steam/steamapps/common/Nioh3",
+              "D:/SteamLibrary/steamapps/common/Nioh3"]
+
+
+def _find_game_dir(arg=None):
+    for d in [arg, os.environ.get("NIOH3_DIR")] + STEAM_DIRS:
+        if d and os.path.isdir(os.path.join(os.path.expanduser(d), "archive")):
+            return os.path.expanduser(d)
+    return None
+
+
+def _read_existing_tsv(path):
+    if not path.is_file():
+        return []
+    lines = [l for l in path.read_text(encoding="ascii", errors="replace").splitlines() if l and not l.startswith("#")]
+    if len(lines) < 2:
+        return []
+    hdr = lines[0].split("\t")
+    rows = []
+    for ln in lines[1:]:
+        parts = ln.split("\t")
+        if len(parts) < len(hdr):
+            parts += ["-"] * (len(hdr) - len(parts))
+        row = blank()
+        for k, v in zip(hdr, parts):
+            if k in row:
+                row[k] = v
+        rows.append(row)
+    return rows
+
+
+def build_dlc2_from_game(game_dir, tsv_path):
+    """Merge DLC2 Era-9 (Shimabara) rows straight from <game_dir>/archive LFM tables into the existing TSV catalogue."""
+    import math
+    import tempfile
+    tools_dir = str(ROOT / "tools")
+    re_dir = str(ROOT / "tools" / "re")
+    for p in (tools_dir, re_dir):
+        if p not in sys.path:
+            sys.path.insert(0, p)
+    import n3lfm
+    import skill_names
+
+    L = n3lfm.Lfm(game_dir)
+    en = skill_names.english(L)
+    markup = re.compile(r"\^[0-9A-Fa-f]{2}~[A-Z_]+~")
+    clean = lambda s: ascii_(markup.sub("", s or "")).strip()
+
+    idtab = L.get("/" + "/".join(IDTAB[1:]))
+    E = {}
+    for i in range(struct.unpack_from("<I", idtab, 4)[0]):
+        off = 8 + i * 8
+        k, o = struct.unpack_from("<Ii", idtab, off)
+        E[k] = "/" + idtab[off + o:idtab.index(b"\0", off + o)].decode("latin1").upper()
+
+    ch = L.get("/C4/E1CBAE0841F7ECE87BD581BA0998F242FE69C4449DB57A473D072E0EB85FAC")
+    ch_n = struct.unpack_from("<I", ch, 4)[0]
+    best_cs = max(((sum(1 for i in range(ch_n) if (struct.unpack_from("<I", ch, 8 + i * cs + 0xA0)[0] >> 22) == 1), cs)
+                   for cs in (0x39C, 0x398) if 8 + ch_n * cs <= len(ch)), default=(0, 0x39C))[1]
+    chnames = {}
+    for i in range(ch_n):
+        r = ch[8 + i * best_cs:8 + (i + 1) * best_cs]
+        nid = struct.unpack_from("<I", r, 0xA0)[0]
+        if nid and (nid >> 22) == 1:
+            chnames.setdefault(struct.unpack_from("<I", r, 0x64)[0], clean(en.get(nid, "")))
+
+    md = L.get("/" + "/".join(MISSIONDB[1:]))
+    mn = struct.unpack_from("<I", md, 4)[0]
+
+    # Preserve all existing non-Era-9 rows from the committed TSV.
+    base_rows = [r for r in _read_existing_tsv(tsv_path) if r.get("region") != "Shimabara DLC"]
+    existing_playable_bosses = set()
+    for r in base_rows:
+        if r["route"] in ("R", "H", "D") and r["boss"] not in ("", "-"):
+            for bn in r["boss"].split(";"):
+                existing_playable_bosses.add(bn.strip().lower())
+
+    dlc2_rows = []
+    field_boss_missions = collections.defaultdict(set)
+    dlc2_playable_bosses = set()
+
+    for i in range(mn):
+        rec = md[8 + i * 0x198:8 + (i + 1) * 0x198]
+        if rec[0x160] != 9:
+            continue
+        mid = struct.unpack_from("<H", rec, 0x158)[0]
+        kind = rec[0x15A]
+        world = rec[0x15C]
+        flags = struct.unpack_from("<I", rec, 0x40)[0]
+        nid = struct.unpack_from("<I", rec, 0x70)[0]
+        ids = struct.unpack_from("<8I", rec, 0x50)
+        if ids[0] not in E:
+            continue
+        title = clean(en.get(nid, ""))
+
+        # Enemies (+0x54)
+        bosses_by_pid = {}
+        blist = []
+        et = L.get(E.get(ids[1], "")) if ids[1] in E else None
+        if et and len(et) >= 8 and et[:4] == b"\x00\x22\x04\x20":
+            ec = struct.unpack_from("<I", et, 4)[0]
+            if 8 + ec * 0x138 <= len(et):
+                pool = 8 + ec * 0x138
+                for j in range(ec):
+                    er = et[8 + j * 0x138:8 + (j + 1) * 0x138]
+                    pid, cid = struct.unpack_from("<II", er, 0)
+                    fl = er[0x9C]
+                    no = struct.unpack_from("<I", er, 0x134)[0]
+                    rnm = et[pool + no:et.index(b"\0", pool + no)].decode("latin1") if pool + no < len(et) else ""
+                    x, y, z, yaw = struct.unpack_from("<4f", er, 0x40)
+                    if not (pid and cid and all(math.isfinite(v) for v in (x, y, z, yaw))):
+                        continue
+                    if not (fl & 4) or "_EVENT_" in rnm.upper():
+                        continue
+                    bn = chnames.get(cid, "")
+                    if not bn:
+                        continue
+                    item = {"id": pid, "chr": cid, "fl": fl,
+                            "pos": (float("%.0f" % x), float("%.0f" % y), float("%.0f" % z)),
+                            "yawf": float("%.1f" % yaw), "name": bn, "rec": rnm}
+                    bosses_by_pid[pid] = item
+                    blist.append(item)
+
+        if kind == 2:
+            for b in blist:
+                field_boss_missions[b["name"]].add(mid)
+            continue
+        if not blist:
+            continue
+
+        rt = "H" if (mid in HIDDEN or (flags & 0x4000)) else ("R" if not (flags & 0x4041) else "D")
+        mcls = "main" if kind == 0 else ("sub-kitan" if rt == "H" else ("hidden-wave-stage" if rt == "D" else "named-linked-battle"))
+        names = sorted({b["name"] for b in blist})
+        for bn in names:
+            dlc2_playable_bosses.add(bn.lower())
+        prim = next((b for b in blist if "BOSS" in b["rec"].upper()), None) or blist[0]
+        pid = prim["id"]
+
+        # Start points (+0x6C)
+        starts = []
+        st = L.get(E.get(ids[7], "")) if ids[7] in E else None
+        if st and len(st) >= 8 and st[:4] == b"\x00\x22\x04\x20":
+            sc = struct.unpack_from("<I", st, 4)[0]
+            srec = (len(st) - 8) // sc if sc and (len(st) - 8) % sc == 0 and (len(st) - 8) // sc in (0xA4, 0xA8) else 0xA4
+            if 8 + sc * srec <= len(st):
+                for j in range(sc):
+                    sr = st[8 + j * srec:8 + (j + 1) * srec]
+                    x, y, z, yaw = struct.unpack_from("<4f", sr, 0x40)
+                    starts.append({"id": struct.unpack_from("<I", sr, 0)[0],
+                                   "flags": "0x%X" % struct.unpack_from("<I", sr, 8)[0],
+                                   "sub": str(struct.unpack_from("<I", sr, 0xC)[0]),
+                                   "pos": (float("%.0f" % x), float("%.0f" % y), float("%.0f" % z)),
+                                   "yawf": float("%.1f" % yaw), "name": "#%d" % j})
+
+        # Script triggers, gates, signal
+        trig, gates, facts = {}, [], {}
+        sc_bytes = L.get(E[ids[0]])
+        if sc_bytes:
+            with tempfile.NamedTemporaryFile(delete=False) as tf:
+                tf.write(sc_bytes)
+                tpath = tf.name
+            try:
+                trig = _script_box_calls(tpath)
+                gates = [{"id": g, "flags": gk, "sub": " ".join(str(c) for c in cr[:12]), "name": ascii_(fn)[:60]}
+                         for fn, g, gk, cr in trig.pop(None, [])]
+                try:
+                    facts = _script_record(tpath)
+                except Exception:
+                    facts = {}
+            finally:
+                if os.path.exists(tpath):
+                    os.unlink(tpath)
+
+        # PlacementBoxes (+0x5C)
+        boxes, trigs = [], []
+        bt = L.get(E.get(ids[3], "")) if ids[3] in E else None
+        if bt and len(bt) >= 8 and bt[:4] == b"\x00\x22\x04\x20":
+            bc = struct.unpack_from("<I", bt, 4)[0]
+            if 8 + bc * 0xA0 <= len(bt):
+                pool = 8 + bc * 0xA0
+                for j in range(bc):
+                    br = bt[8 + j * 0xA0:8 + (j + 1) * 0xA0]
+                    no = struct.unpack_from("<I", br, 0x9C)[0]
+                    if pool + no >= len(bt):
+                        break
+                    bnm = bt[pool + no:bt.index(b"\0", pool + no)].decode("latin1")
+                    bid = struct.unpack_from("<I", br, 0)[0]
+                    cx, cy, cz, _w, yaw = struct.unpack_from("<5f", br, 0x10)
+                    ex, ey, ez = struct.unpack_from("<3f", br, 0x28)
+                    v = {"id": bid, "pos": (float("%.0f" % cx), float("%.0f" % cy), float("%.0f" % cz)),
+                         "yawf": float("%.1f" % yaw), "ext": (float("%.0f" % ex), float("%.0f" % ey), float("%.0f" % ez)),
+                         "name": ascii_(bnm)[:60]}
+                    if bid in trig:
+                        trigs.append(dict(v, sub=ascii_(" ".join(sorted(trig[bid])))[:80]))
+                    u = bnm.upper()
+                    if "BOSS" in u and any(k in u for k in ("AREA", "BOX", "BARRIER")) and not any(k in u for k in ("BGM", "JUKE", "ITEM")):
+                        boxes.append(v)
+
+        fi = {mid: {"start": starts, "box": boxes, "trig": trigs, "gate": gates, "boss": bosses_by_pid}}
+        nm = ascii_(" & ".join(names))
+        mt = display_mission_name(title, nm, [])
+        o = blank()
+        o.update({"id": "%s%04X" % ("D" if rt == "D" else "R", mid),
+                  "name": nm if len(nm) <= 60 else nm[:57] + "...",
+                  "mission_name": mt, "region": "Shimabara DLC", "route": rt,
+                  "replay_mission_id": "0x%04X" % mid, "hidden": "1" if rt == "H" else "0",
+                  "story_mission": "0x%04X" % mid, "defeat_kind": "clear", "defeat_id": "0x%04X" % mid,
+                  "placement_id": str(pid), "region_byte": "0x%02x" % world,
+                  "verified": "1" if rt == "R" else "0", "boss": ascii_(";".join(names)),
+                  "lesson": "0", "mission_class": mcls})
+        f = pick_fight_start(fi, mid, pid, facts)
+        gt = pick_gate(fi, mid, pid)
+        o["boss_pos"] = "%.0f_%.0f_%.0f" % prim["pos"]
+        if f and gt:
+            o.update({"gate_id": str(gt[0]), "gate_kind": gt[1]})
+        if f:
+            o.update({"stage_mission": str(f["start"]), "warp_x": "%.0f" % f["pos"][0], "warp_y": "%.0f" % f["pos"][1],
+                      "warp_z": "%.0f" % f["pos"][2], "warp_yaw": "%.1f" % f["yaw"],
+                      "box_id": str(f["box"]) if f["box"] else "-", "fight_kind": f["kind"],
+                      "fight_dist_m": "%.0f" % f["dist"], "fight_conf": f["conf"]})
+            if f["kind"] == "mission start" and f["dist"] <= 30:
+                o.update({"arena_src": "mission start (the mission already starts at the fight)", "arena_conf": f["conf"]})
+            else:
+                ar = pick_arena(fi, mid, pid, f)
+                if ar:
+                    o.update({"arena_x": "%.0f" % ar["x"], "arena_y": "%.0f" % ar["y"], "arena_z": "%.0f" % ar["z"],
+                              "arena_yaw": "%.1f" % ar["yaw"], "arena_box": str(ar["box"]),
+                              "arena_src": ascii_(ar["src"]).replace(" ", "_"), "arena_conf": ar["conf"],
+                              "arena_boxgeo": ar["geo"]})
+        if facts.get("signal") == "boss":
+            o["fight_signal"] = "boss"
+        dlc2_rows.append(o)
+
+    # Drop any old base X row whose boss now has a playable DLC2 mission (e.g. Shishido Kagetoshi -> R459A)
+    base_rows = [r for r in base_rows if not (r["route"] == "X" and r["boss"].strip().lower() in dlc2_playable_bosses)]
+
+    # Add Route X rows for field-only Era-9 bosses (not in any standalone R/H/D mission)
+    all_playable = existing_playable_bosses | dlc2_playable_bosses
+    existing_x_bosses = {r["boss"].strip().lower() for r in base_rows if r["route"] == "X"}
+    for bn, mids in sorted(field_boss_missions.items()):
+        if bn.lower() in all_playable or bn.lower() in existing_x_bosses:
+            continue
+        reason = ("field only: every boss record of this name is in open-field region mission(s) %s (internal-stage = the "
+                  "whole open-field region); no standalone record to replay, re-placing a beaten field boss needs its field "
+                  "defeat flag cleared (a story-flag write, forbidden by s.6) and E1 cannot host it (0xCC96 spawns only its own "
+                  "Picture Scroll gadgets, s.3)" % " ".join("0x%04X" % m for m in sorted(mids)))
+        dlc2_rows.append(xrow(bn, "Shimabara DLC", reason))
+
+    # Disambiguate duplicate names among new DLC2 non-X rows
+    all_names = collections.Counter(r["name"] for r in base_rows + dlc2_rows if r["route"] != "X")
+    for o in dlc2_rows:
+        if all_names[o["name"]] > 1 and o["route"] != "X":
+            mt = o["mission_name"]
+            o["name"] = "%s (%s)" % (o["name"], mt.split(": ", 1)[1] if ": " in mt else mt)
+
+    out = base_rows + dlc2_rows
+    apply_confirmed(out)
+    order = {v: i for i, (_, v) in enumerate(ERA)}
+    rorder = {"R": 0, "H": 1, "D": 2, "E0": 3, "X": 4}
+
+    def sort_key(o):
+        idx = int(o["emaki_index"]) if o.get("route") == "E0" and str(o.get("emaki_index", "")).isdigit() else 0
+        era = 0 if o.get("route") == "E0" else order.get(o["region"], 99)
+        return (rorder[o["route"]], era, idx)
+
+    out.sort(key=sort_key)
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--index", action="store_true")
     ap.add_argument("--fight-index", action="store_true")
+    ap.add_argument("--game", help="Nioh3 game folder: sync DLC2 Era-9 rows straight from LFM archives into the TSV")
     ap.add_argument("--out", default=str(ROOT / "mod" / "Nioh3BossRematch" / "Nioh3BossRematch_bosses.tsv"))
     ap.add_argument("--check", action="store_true")
     a = ap.parse_args()
@@ -1386,11 +1701,29 @@ def main():
     if a.fight_index:
         build_fight_index()
         return 0
+    tp = pathlib.Path(a.out)
+    if a.game or (a.check and not (N / "boss-master.csv").is_file()):
+        g = _find_game_dir(a.game)
+        if not g:
+            if a.check:
+                ok = tp.is_file() and len(_read_existing_tsv(tp)) > 100
+                print("%s: %s (no notes CSVs or game dir; structural check only)" % (tp.name, "in sync" if ok else "MISSING"))
+                return 0 if ok else 1
+            raise SystemExit("game folder not found: pass --game or set NIOH3_DIR")
+        out = build_dlc2_from_game(g, tp)
+        tsvtext = render_tsv(out)
+        if a.check:
+            ok = tp.exists() and tp.read_bytes() == tsvtext.encode("ascii")
+            print("%s: %s (DLC2 LFM sync)" % (tp.name, "in sync" if ok else "OUT OF DATE"))
+            return 0 if ok else 1
+        tp.write_bytes(tsvtext.encode("ascii"))
+        c2 = collections.Counter(o["route"] for o in out)
+        print("wrote %s: %d rows (%s)" % (tp, len(out), ", ".join("%s %d" % kv for kv in sorted(c2.items()))))
+        return 0
     allrows, out = build()
     csvtext = render_csv(allrows)
     tsvtext = render_tsv(out)
     cp = N / "rematch-all-bosses.csv"
-    tp = pathlib.Path(a.out)
     if a.check:
         ok1 = cp.exists() and cp.read_bytes().replace(b"\r\n", b"\n") == csvtext.encode("ascii")
         ok2 = (not tp.parent.exists()) or (tp.exists() and tp.read_bytes() == tsvtext.encode("ascii"))

@@ -36,11 +36,11 @@ caveWakeGate PROC
     push    rdx
     push    r8
     push    r9
-    ; WS (1.3.0): split the wake checks by the caller of JobWorkerPoll 40800. Its frame is 8 pushes + 68h, so its
-    ; return address is at site rsp + 0A8h = [rsp + 0D8h] here (call 8 + pushfq + 4 pushes = 30h).
+    ; WS (1.3.0): split the wake checks by the caller of JobWorkerPoll 9B990. Its frame is 8 pushes + 78h, so its
+    ; return address is at site rsp + 0B8h = [rsp + 0E8h] here (call 8 + pushfq + 4 pushes = 30h).
     cmp     dword ptr [ws_enable], 0
     je      wsNoSplit
-    mov     rax, qword ptr [rsp+0D8h]
+    mov     rax, qword ptr [rsp+0E8h]
     mov     edx, 3
     cmp     rax, qword ptr [ws_ret]
     jne     @F
@@ -60,7 +60,7 @@ caveWakeGate PROC
 wsNoSplit:
     cmp     dword ptr [wk_enable], 0
     je      wkKeep
-    mov     rax, [r15+440h]
+    mov     rax, [r14+440h]
     mov     r8d, dword ptr [rax+28h]
     mov     rax, [rax+10h]
     test    r8d, r8d
@@ -79,7 +79,7 @@ wkNext:
     dec     r8d
     jne     wkScan
     ; #183411 every bitmap read 0: re-check the list heads themselves before dropping the wake.
-    mov     rax, [r15+440h]
+    mov     rax, [r14+440h]
     mov     r8d, dword ptr [rax+28h]
     mov     rax, [rax+10h]
 wkHeadW:
@@ -98,7 +98,7 @@ wkHeadNextW:
     dec     r8d
     jne     wkHeadW
     lock inc dword ptr [wk_skipped]
-    add     qword ptr [rsp+28h], 0BFh          ; return 40A51 -> 40B10
+    add     qword ptr [rsp+28h], 0BBh          ; return 9BBDF -> 9BC9A
     mov     qword ptr [rsp+8], 0               ; saved r8 := 0 (its value on the stock path)
     pop     r9
     pop     r8
@@ -116,7 +116,7 @@ wkKeep:
     pop     rdx
     pop     rax
     popfq
-    mov     rcx, [r15+440h]
+    mov     rcx, [r14+440h]
     ret
 caveWakeGate ENDP
 

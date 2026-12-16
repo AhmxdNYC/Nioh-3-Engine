@@ -429,13 +429,13 @@ GameState ReadGame() {
         const uint64_t g = *(const volatile uint64_t*)(g_info.base + Grva(kRvaGameMain));
         if (g < 0x10000) return s;
         const uint8_t* G = (const uint8_t*)(uintptr_t)g;
-        s.frame = *(const volatile uint32_t*)(G + 0x610);
-        for (int i = 0; i < 6; ++i) s.stop[i] = G[0x588 + i];
-        s.active = G[0x1AB];
+        s.frame = *(const volatile uint32_t*)(G + 0x618);
+        for (int i = 0; i < 6; ++i) s.stop[i] = G[0x590 + i];
+        s.active = G[0x1B3];
         s.ok = true;
         const uint64_t pt = *(const volatile uint64_t*)(g_info.base + Grva(kRvaPlayerTab));
         if (pt >= 0x10000) {
-            const uint64_t pl = *(const volatile uint64_t*)(uintptr_t)(pt + 0xCD * 0x18);
+            const uint64_t pl = *(const volatile uint64_t*)(uintptr_t)(pt + gamerva::g_playerSlot0Off);
             if (pl >= 0x10000) {
                 s.player = true;
                 for (int i = 0; i < 3; ++i) s.pos[i] = *(const volatile float*)(uintptr_t)(pl + 0x110 + 4 * i);
@@ -454,7 +454,7 @@ uint32_t GameFrame() {
     if (!g_info.base || !g_info.knownBuild) return 0;
     __try {
         const uint64_t g = *(const volatile uint64_t*)(g_info.base + Grva(kRvaGameMain));
-        return g < 0x10000 ? 0 : *(const volatile uint32_t*)(uintptr_t)(g + 0x610);
+        return g < 0x10000 ? 0 : *(const volatile uint32_t*)(uintptr_t)(g + 0x618);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return 0;
     }

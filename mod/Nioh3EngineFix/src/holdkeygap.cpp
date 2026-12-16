@@ -168,7 +168,7 @@ uint64_t SafeRd64(uint64_t p) {
 // input was taken for AI and the held fix never ran for the player (0 "held fix" lines in 1.8.71 logs vs 30 in 1.8.63).
 void RefreshPlayerInput() {
     const uint64_t pt = SafeRd64(g_base + Grva(kPlayerTabRva));
-    const uint64_t a = pt ? SafeRd64(pt + 0xCD * 0x18) : 0;
+    const uint64_t a = pt ? SafeRd64(pt + gamerva::g_playerSlot0Off) : 0;
     const uint64_t ai = a ? SafeRd64(a + 0x3B0) : 0;
     const uint64_t ctrl = ai ? SafeRd64(ai + 8) : 0;
     const uint64_t o3 = ctrl ? SafeRd64(ctrl + 0x18) : 0, o2 = ctrl ? SafeRd64(ctrl + 0x10) : 0;

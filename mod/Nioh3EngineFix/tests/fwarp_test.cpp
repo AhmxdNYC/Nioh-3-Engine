@@ -315,6 +315,38 @@ static void TestWalkingNoZoomOrShake() {
     }
 }
 
+static void TestFgHookLifecycle() {
+    // Active FSR FG gameplay: mode=1, fgOn=1, !faulted, setting=2 (FSR), hasFgCtx=true, fgEnabled=true, hasSwapChain=true
+    CHECK(DecideFgHookAction(1, 1, false, 2, true, true, true) == FgHookAction::kArmAndTick,
+          "active FSR FG gameplay must arm and tick");
+    CHECK(DecideFgHookAction(2, 1, false, 2, true, true, true) == FgHookAction::kArmAndTick,
+          "mode=2 identity diagnostic with active FSR FG must arm and tick");
+
+    // Step-5 regression: user turns FSR FG OFF (setting=0) while g_FfxFgCtx is STILL non-null -> MUST teardown, never re-inject!
+    CHECK(DecideFgHookAction(1, 1, false, 0, true, false, true) == FgHookAction::kTeardownAll,
+          "FRAME_GENERATION=0 with live g_FfxFgCtx must immediately teardown (never re-inject presentCallback)");
+    CHECK(DecideFgHookAction(1, 1, false, 0, true, true, true) == FgHookAction::kTeardownAll,
+          "FRAME_GENERATION=0 even if fgEnabled byte still 1 must immediately teardown");
+
+    // Switching to DLSS-G (1) or XeSS-FG (3) must also teardown FSR Mode B hook
+    CHECK(DecideFgHookAction(1, 1, false, 1, true, true, true) == FgHookAction::kTeardownAll,
+          "DLSS-G (setting=1) must teardown FSR Mode B");
+    CHECK(DecideFgHookAction(1, 1, false, 3, true, true, true) == FgHookAction::kTeardownAll,
+          "XeSS-FG (setting=3) must teardown FSR Mode B");
+
+    // Pause / Options menu while FSR FG is still configured (setting=2, ctx!=0, fgEnabled=0) -> uninstall cb, keep ring
+    CHECK(DecideFgHookAction(1, 1, false, 2, true, false, true) == FgHookAction::kUninstallPaused,
+          "FSR FG paused in Options menu must uninstall presentCallback before user can toggle FG off");
+    CHECK(DecideFgHookAction(1, 1, false, 2, true, true, false) == FgHookAction::kUninstallPaused,
+          "missing swapchain during reset must uninstall presentCallback");
+
+    // Mode off, fgOn off, faulted, or null ctx -> teardown
+    CHECK(DecideFgHookAction(0, 1, false, 2, true, true, true) == FgHookAction::kTeardownAll, "mode=0 -> teardown");
+    CHECK(DecideFgHookAction(1, 0, false, 2, true, true, true) == FgHookAction::kTeardownAll, "fgOn=0 -> teardown");
+    CHECK(DecideFgHookAction(1, 1, true,  2, true, true, true) == FgHookAction::kTeardownAll, "faulted -> teardown");
+    CHECK(DecideFgHookAction(1, 1, false, 2, false, true, true) == FgHookAction::kTeardownAll, "null ctx -> teardown");
+}
+
 int main() {
     TestHomographyIdentityAndPivot();
     TestThresholdsAndGating();
@@ -322,8 +354,9 @@ int main() {
     TestStickTurnPredictorAndGating();
     TestFfxStateTable();
     TestWalkingNoZoomOrShake();
+    TestFgHookLifecycle();
     if (g_fails == 0) {
-        std::printf("ALL PASSED: fwarp_test (homography, pivot invariance, pose ring, FG midpoint slerp, stick predictor, FFX states, walking no-zoom)\n");
+        std::printf("ALL PASSED: fwarp_test (homography, pivot invariance, pose ring, FG midpoint slerp, stick predictor, FFX states, walking no-zoom, FG lifecycle)\n");
         return 0;
     }
     std::fprintf(stderr, "FAILED: %d check(s)\n", g_fails);

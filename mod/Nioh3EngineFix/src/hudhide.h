@@ -56,8 +56,8 @@ inline void Resolve() {
     g_scanned = true;
     __try {
         g_master = Unique(patterns::kMaster);
-        // The existing patch uses one aligned atomic 64-bit exchange.
-        if (g_master && ((uintptr_t)g_master & 7)) g_master = nullptr;
+        // The 3-byte patch (31 C0 C3) uses one aligned atomic 32-bit exchange (4-aligned on DLC2: 0x322B64).
+        if (g_master && ((uintptr_t)g_master & 3)) g_master = nullptr;
         if (g_master) memcpy(g_masterOrig, g_master, sizeof(g_masterOrig));
         auto* weapons = Unique(patterns::kWeapons);
         auto* icon = Unique(patterns::kWeaponIcon);
@@ -104,19 +104,19 @@ inline bool Sync() {
             PSkip_Off("EngineFix", "Hide game HUD", "HideGameHud");  // #163749
             return false;
         }
-        uint64_t v;
-        memcpy(&v, p, 8);
-        uint8_t nb[8];
-        memcpy(nb, &v, 8);
+        uint32_t v;
+        memcpy(&v, p, 4);
+        uint8_t nb[4];
+        memcpy(nb, &v, 4);
         if (g_want) { nb[0] = 0x31; nb[1] = 0xC0; nb[2] = 0xC3; }
         else memcpy(nb, g_masterOrig, 3);
-        uint64_t nv;
-        memcpy(&nv, nb, 8);
+        uint32_t nv;
+        memcpy(&nv, nb, 4);
         DWORD old = 0, t = 0;
-        if (!VirtualProtect(p, 8, PAGE_EXECUTE_READWRITE, &old)) { g_bad = 1; return false; }
-        InterlockedExchange64((volatile LONG64*)p, (LONG64)nv);
-        VirtualProtect(p, 8, old, &t);
-        FlushInstructionCache(GetCurrentProcess(), p, 8);
+        if (!VirtualProtect(p, 4, PAGE_EXECUTE_READWRITE, &old)) { g_bad = 1; return false; }
+        InterlockedExchange((volatile LONG*)p, (LONG)nv);
+        VirtualProtect(p, 4, old, &t);
+        FlushInstructionCache(GetCurrentProcess(), p, 4);
         g_applied = g_want;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         g_bad = 1;
@@ -136,8 +136,8 @@ inline bool Sync() {
 struct Elem { const char* key; uint8_t ids[4]; };
 inline Elem kElems[] = {
     {"HideHudPlayerBars", {5}},  {"HideHudStyle", {4}},  {"HideHudStance", {10}},   {"HideHudItems", {11}},
-    {"HideHudGuardian", {13}},   {"HideHudAmrita", {17}}, {"HideHudMoney", {18}},   {"HideHudBossBar", {21}},
-    {"HideHudMinimap", {25}},    {"HideHudEnemyBars", {6}}, {"HideHudLockOn", {12}},
+    {"HideHudGuardian", {13}},   {"HideHudAmrita", {17}}, {"HideHudMoney", {18}},   {"HideHudBossBar", {22}},
+    {"HideHudMinimap", {26}},    {"HideHudEnemyBars", {6}}, {"HideHudLockOn", {12}},
     {"HideHudWeapons", {0}},    {"HideHudSoulCores", {0}}, // filled from validated constructors
 };
 constexpr int kElemN = (int)(sizeof(kElems) / sizeof(kElems[0]));

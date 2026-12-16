@@ -85,16 +85,29 @@ inline int MatTrans(const float* m, float* out, const float* player, float* dist
 /* Menu objects (base ctor 22beb6c): +0x10 id, +0x18 state (vfunc 0x100: state == 2), +0x2C (vfunc 0x48: != 0). Both true = on screen,
    the same two tests the pause-screen getter 5A37D4 makes on [mgr+0x170]. */
 inline int MenuShown(uint32_t state, uint32_t v2c) { return state == 2 && v2c != 0; }
-/* the shrine factory bytes: 48 8B 35 (rsi) at +0x13, 4C 8B 35 (r14 = manager) at +0x1C, BA <id> at +0x60. 0 = not recognised. */
+/* the shrine factory/ctor bytes:
+   - v2.02 inlined factory (1125DB0): 48 8B 35 (rsi) at +0x13, 4C 8B 35 (r14 = manager) at +0x1C, 0F 84 at +0x5A, BA <id> at +0x60.
+   - DLC2 standalone ctor (1F9E3B4): prologue + BA <id> at +0x0F, 41 B8 01 00 00 00 at +0x14, 48 8B F9 E8 at +0x1A (*mgrGlobal = 0).
+   0 = not recognised. */
 inline int ShrineIdFromCode(const uint8_t* b, uint64_t at, uint64_t* mgrGlobal, uint32_t* id) {
     int32_t disp = 0;
-    if (b[0x13] != 0x48 || b[0x14] != 0x8B || b[0x15] != 0x35) return 0;
-    if (b[0x1C] != 0x4C || b[0x1D] != 0x8B || b[0x1E] != 0x35) return 0;
-    if (b[0x5A] != 0x0F || b[0x5B] != 0x84 || b[0x60] != 0xBA) return 0;
-    memcpy(&disp, b + 0x1F, 4);
-    *mgrGlobal = at + 0x23 + (int64_t)disp;
-    memcpy(id, b + 0x61, 4);
-    return *id > 0 && *id < 0xED;
+    if (b[0x13] == 0x48 && b[0x14] == 0x8B && b[0x15] == 0x35 &&
+        b[0x1C] == 0x4C && b[0x1D] == 0x8B && b[0x1E] == 0x35 &&
+        b[0x5A] == 0x0F && b[0x5B] == 0x84 && b[0x60] == 0xBA) {
+        memcpy(&disp, b + 0x1F, 4);
+        *mgrGlobal = at + 0x23 + (int64_t)disp;
+        memcpy(id, b + 0x61, 4);
+        return *id > 0 && *id < 0x100;
+    }
+    static const uint8_t kCtorProlog[15] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48, 0x83, 0xEC, 0x20};
+    static const uint8_t kCtorMid[10] = {0x41, 0xB8, 0x01, 0x00, 0x00, 0x00, 0x48, 0x8B, 0xF9, 0xE8};
+    if (memcmp(b, kCtorProlog, sizeof kCtorProlog) == 0 && b[0x0F] == 0xBA &&
+        memcmp(b + 0x14, kCtorMid, sizeof kCtorMid) == 0) {
+        *mgrGlobal = 0;
+        memcpy(id, b + 0x10, 4);
+        return *id > 0 && *id < 0x100;
+    }
+    return 0;
 }
 
 /* 1 = write the player's distance/lens. screenOpen means a game menu, the equipment appearance screen, or photo mode:

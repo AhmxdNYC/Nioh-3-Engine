@@ -23,7 +23,7 @@ namespace prefetch {
 namespace {
 
 // ---- v2.02 addresses (RVAs) ----
-constexpr uint32_t kGameMainPtr = 0x4759910, kGm58A = 0x58A;
+constexpr uint32_t kGameMainPtr = 0x4759910, kGm58A = 0x592;
 
 constexpr int kFirst = 24;                  // package reads that pick a trace
 constexpr uint32_t kMagic = 0x4650334E;     // 'N3PF'

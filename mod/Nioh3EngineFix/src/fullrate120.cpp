@@ -4,6 +4,7 @@
 #include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 #include <cstring>
+#include <intrin.h>
 
 #include "aitimer120.h"
 #include "fullrate120.h"
@@ -49,16 +50,16 @@ bool ActiveNow() {
     const uint8_t* mode = *(uint8_t* const volatile*)(g_base + Grva(kModeGlobal));
     const uint8_t* g = *(uint8_t* const volatile*)(g_base + Grva(kFpsGlobal));
     if (!mode || !g) return false;
-    return cadence::Active(g_installed, mode[0x1D] != 0, *(const volatile int32_t*)(g + 0x614));
+    return cadence::Active(g_installed, mode[0x1D] != 0, *(const volatile int32_t*)(g + 0x61C));
 }
 
-// The character the stock half-rate gate would hold back (486BE0): its AI object [[char+3B0h]+50h] has +1574h == 1.
+// The character the stock half-rate gate would hold back: its AI object [[char+3B0h]+50h] has +15A4h == 1 (DLC2 +0x30).
 bool HalfRateChar(const uint8_t* chr) {
     if (!chr) return false;
     const uint8_t* comp = *(const uint8_t* const*)(chr + 0x3B0);
     if (!comp) return false;
     const uint8_t* algo = *(const uint8_t* const*)(comp + 0x50);
-    return algo && *(const int32_t*)(algo + 0x1574) == 1;
+    return algo && *(const int32_t*)(algo + 0x15A4) == 1;
 }
 
 // I = 0: gated call 86CC50 (x = [char+3B0h]), 1: 27ECC0 (x = AI object), 2: ungated call 86CC38 (x = [char+3B0h]).
@@ -115,22 +116,34 @@ uint8_t* AllocNear(uintptr_t lo, uintptr_t hi, size_t size) {
     return AllocIn(lo > reach + 0x10000 ? lo - reach : 0x10000, lo, size);
 }
 
-// Swap the rel32 of an existing `call rel32` in one interlocked 8-byte write (the 4 bytes must sit in one aligned qword).
+// Swap the rel32 of an existing `call rel32` in one interlocked 8- or 16-byte compare-exchange.
 bool SwapRel32(uintptr_t site, uintptr_t to) {
     const intptr_t d = (intptr_t)to - (intptr_t)(site + 5);
     if (d < INT32_MIN || d > INT32_MAX || *(const uint8_t*)site != 0xE8) return false;
-    const uintptr_t a = site + 1, w = a & ~uintptr_t(7);
-    if (a + 4 > w + 8) return false;
+    const uintptr_t a = site + 1, w8 = a & ~uintptr_t(7), w16 = a & ~uintptr_t(15);
+    const bool fit8 = a + 4 <= w8 + 8;
+    if (!fit8 && a + 4 > w16 + 16) return false;
+    void* win = fit8 ? (void*)w8 : (void*)w16;
+    const size_t wlen = fit8 ? 8 : 16;
     DWORD old = 0;
-    if (!VirtualProtect((void*)w, 8, PAGE_EXECUTE_READWRITE, &old)) return false;
-    volatile LONG64* q = (volatile LONG64*)w;
-    const LONG64 cur = *q;
-    LONG64 nw = cur;
+    if (!VirtualProtect(win, wlen, PAGE_EXECUTE_READWRITE, &old)) return false;
     const int32_t rel = (int32_t)d;
-    memcpy((uint8_t*)&nw + (a - w), &rel, 4);
-    const bool ok = InterlockedCompareExchange64(q, nw, cur) == cur;
-    VirtualProtect((void*)w, 8, old, &old);
-    FlushInstructionCache(GetCurrentProcess(), (void*)w, 8);
+    bool ok = false;
+    if (fit8) {
+        volatile LONG64* q = (volatile LONG64*)w8;
+        const LONG64 cur = *q;
+        LONG64 nw = cur;
+        memcpy((uint8_t*)&nw + (a - w8), &rel, 4);
+        ok = InterlockedCompareExchange64(q, nw, cur) == cur;
+    } else {
+        volatile LONG64* q = (volatile LONG64*)w16;
+        alignas(16) LONG64 cur[2] = {q[0], q[1]};
+        LONG64 nw[2] = {cur[0], cur[1]};
+        memcpy((uint8_t*)nw + (a - w16), &rel, 4);
+        ok = _InterlockedCompareExchange128(q, nw[1], nw[0], cur) != 0;
+    }
+    VirtualProtect(win, wlen, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), win, wlen);
     return ok;
 }
 

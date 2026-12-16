@@ -9,7 +9,12 @@
 namespace gamerva {
 inline bool g_known = true;                             // set by gamerva::Init (dllmain) from the PE header
 inline uint32_t (*g_resolve)(uint32_t rva) = nullptr;   // unknown-build lookup (gamerva.cpp)
+inline uint32_t g_playerSlot0Off = 0xCDu * 0x18u;       // 0x1338 on v2.02, 0x1360 on DLC2 (set in Init from PE TimeDateStamp)
 inline uint32_t Grva(uint32_t rva) { return g_known || !g_resolve ? rva : g_resolve(rva); }
+// #194914: Grva() 0 = not found on this build (base + 0 is the PE header, never a game address). GrvaRel: a and b both found
+// and the v2.02 distance apart - an address that depends on a byte-checked one is never trusted from a second, independent
+// lookup that was not compared with it. Always true on v2.02.
+inline bool GrvaRel(uint32_t a, uint32_t b) { return Grva(a) && Grva(b) && Grva(a) - Grva(b) == a - b; }
 #ifdef _WIN32
 // dllmain: Init right after reading the PE header; Verify once .text is decrypted (logs "game RVAs: ..." and, on an
 // unknown build, resolves every entry so later lookups are a table read).
@@ -18,3 +23,4 @@ int Verify();  // number of entries NOT found at their expected place (known) / 
 #endif
 }  // namespace gamerva
 using gamerva::Grva;
+using gamerva::GrvaRel;

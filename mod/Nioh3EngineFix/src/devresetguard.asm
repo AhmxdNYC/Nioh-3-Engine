@@ -53,8 +53,8 @@ drgRs PROC FRAME
     sub     rsp, 20h
     .allocstack 20h
     .endprolog
-    mov     byte ptr [rdi+138h], 0                  ; the original instruction
-    mov     rcx, rdi                                ; watcher
+    mov     byte ptr [rbx+138h], 0                  ; the original instruction (DLC2: rdi->rbx)
+    mov     rcx, rbx                                ; watcher
     movzx   edx, al                                 ; reset result
     movzx   r8d, byte ptr [rsp+69h]                 ; watcher's [rsp+39h] (its rsp = our entry rsp + 8 = rsp + 30h)
     mov     r9, r15                                 ; watcher's arg2 (renderer, preserved across 226D140; GH #257)

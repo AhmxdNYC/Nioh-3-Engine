@@ -133,7 +133,7 @@ static __attribute__((noinline)) int EwRd(uint64_t a, void* o, unsigned n) {
 }
 static uint64_t EwInv(uint64_t* ctxOut) {
     uint64_t ctx = 0, inv = 0;
-    if (!Rd64(B + Grva(0x4751530), &ctx) || ctx < 0x10000ull || !Rd64(ctx, &inv) || inv < 0x10000ull) return 0;
+    if (!GrRd64(Grva(0x4751530), &ctx) || ctx < 0x10000ull || !Rd64(ctx, &inv) || inv < 0x10000ull) return 0;
     if (ctxOut) *ctxOut = ctx;
     return inv;
 }

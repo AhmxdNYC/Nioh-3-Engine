@@ -1,5 +1,5 @@
 {
-  "version": "1.9.22",
+  "version": "1.9.23",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "Fixes a crash at Nioh3.exe+0x2ee8479 when turning FSR or DLSS Frame Generation on while overlays (Medal / Discord) delay swapchain rebuild (report #257 / #300): DeviceResetGuard retry now passes the real renderer pointer instead of engine to DisplaySettingsWatcher so swapchain recovery completes cleanly."
+  "notes": "IMPORTANT: Updated for the Nioh 3 DLC2 (Shimabara, v3.00.01) patch — run the Updater or re-download the mod! Full DLC2 support across EngineFix (428/428 RVAs, 64/64 patches, MPC27+GHDM shaders), BossRematch (141 rows, Shimabara DLC bosses, 12 new DLC2 Soul Cores, live HasDLC2 bit-9 check), Training (279/279 RVAs, 300 arenas, 27 BGM), and CamKiProbe (7/7 hooks), plus GH #258 4-core physical-core optimizations and Wine/Proton FLP fix."
 }

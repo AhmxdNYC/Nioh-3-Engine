@@ -16,9 +16,9 @@ namespace {
 // ---- v2.02 (RVAs; patches.json site SNY1, verified by tests\test_patterns.py) ----
 constexpr uint32_t kSite = 0x435016;    // PadPollDevices 434E18: E8 rel32 -> ScePadReadState (the only caller)
 constexpr uint32_t kCallee = 0xAE56F0;  // ScePadReadState(int handle, ScePadData* out): 0 = ok, 0x8092xxxx = SCE_PAD_ERROR_*
-// around the site: mov ecx,[rdi-20h] ; lea rdx,[r15+8] ; call AE56F0 ; test eax,eax ; jne (zero the slot)
-const uint8_t kBefore[] = {0x8B, 0x4F, 0xE0, 0x49, 0x8D, 0x57, 0x08};
-const uint8_t kAfter[] = {0x85, 0xC0, 0x0F, 0x85};
+// around the site: mov ecx,[rbx-20h] ; lea rdx,[r15+8] ; call ScePadReadState ; test eax,eax ; je rel8 (DLC2: rdi->rbx, jne->je)
+const uint8_t kBefore[] = {0x8B, 0x4B, 0xE0, 0x49, 0x8D, 0x57, 0x08};
+const uint8_t kAfter[] = {0x85, 0xC0, 0x74};
 // ScePadReadState head: mov [rsp+8],rbx ; push rdi ; sub rsp,20h ; cmp byte [rip+x],0 (library initialised)
 const uint8_t kCalleeHead[] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x80, 0x3D};
 
