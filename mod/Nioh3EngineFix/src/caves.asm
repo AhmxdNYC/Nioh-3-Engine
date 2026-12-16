@@ -2360,4 +2360,132 @@ hvLoop:
 hvOut:
     jmp     qword ptr [hv_exit]
 caveHapSleep ENDP
+
+; =================================================================================================================
+; KIDS Job Scheduler Batch 1 caves: J2 (savedPriority plain-load guard) and NS (NoSleepFlag PAUSE/yield backoff)
+; =================================================================================================================
+PUBLIC caveJ2Prio1, caveJ2Prio2, caveJ2Prio3, caveJ2Prio4, caveJ2Prio5
+PUBLIC j2_res_40E64, j2_skip_40E83, j2_res_3FFFE, j2_skip_40012, j2_res_3F075, j2_skip_3F089
+PUBLIC j2_res_41659, j2_res_41699
+PUBLIC caveNoSleepPause, ns_pauses, ns_yieldEvery, ns_iatSleep, ns_pSwitchToThread
+
+scheddata SEGMENT ALIGN(64) READ WRITE 'DATA'
+j2_res_40E64        DQ 0        ; JobWorkerPoll 40E64: xchg [rdi+1Ch], edx
+j2_skip_40E83       DQ 0        ; JobWorkerPoll 40E83: post-restore mov edx,[rbx+24h]
+j2_res_3FFFE        DQ 0        ; JobWorkerRunUntilIdle 3FFFE: xchg [rbx+1Ch], edx
+j2_skip_40012       DQ 0        ; JobWorkerRunUntilIdle 40012: post-restore mov r15,[rsi+10h]
+j2_res_3F075        DQ 0        ; LockReleaseRestoreThreadPriority 3F075: xchg [rbx+1Ch], edx
+j2_skip_3F089       DQ 0        ; LockReleaseRestoreThreadPriority 3F089: post-restore epilogue
+j2_res_41659        DQ 0        ; RestoreWorkerSlotPriority 41659: push rdi ...
+j2_res_41699        DQ 0        ; RestoreWorkerThreadPriority 41699: push rdi ...
+ALIGN 64
+ns_pauses           DD 8        ; [Tuning] NS_Pauses: PAUSE count per empty NoSleepFlag steal sweep
+ns_yieldEvery       DD 32       ; [Tuning] NS_YieldEvery: SwitchToThread every K empty sweeps (0 = never)
+ns_iatSleep         DQ 0        ; &IAT slot KERNEL32!Sleep (resolved from 404B9)
+ns_pSwitchToThread  DQ 0        ; KERNEL32!SwitchToThread (optional; fallback to Sleep(0))
+scheddata ENDS
+
+schedbss SEGMENT ALIGN(64) READ WRITE 'BSS'
+ns_cnt              DB 4096 DUP(?)  ; 64 cache-line-aligned per-thread empty-sweep counters
+schedbss ENDS
+
+.code
+
+; ---- J2 Part A: plain-load fast path for savedPriority restore ([thread+1Ch] == -16 => 0 xchg/LOCK) ------------
+; J2p1 @ 40E5C (8 B: mov edx,-17; mov rdi,[r15]): sets rdi=[r15]; edx/flags dead at 40E83.
+caveJ2Prio1 PROC
+    mov     rdi, qword ptr [r15]
+    cmp     dword ptr [rdi+1Ch], -16
+    je      j2p1Skip
+    mov     edx, 0FFFFFFEFh
+    jmp     qword ptr [j2_res_40E64]
+j2p1Skip:
+    jmp     qword ptr [j2_skip_40E83]
+caveJ2Prio1 ENDP
+
+; J2p2 @ 3FFF6 (8 B: mov rbx,[r14]; mov edx,-17): sets rbx=[r14]; edx/flags dead at 40012.
+caveJ2Prio2 PROC
+    mov     rbx, qword ptr [r14]
+    cmp     dword ptr [rbx+1Ch], -16
+    je      j2p2Skip
+    mov     edx, 0FFFFFFEFh
+    jmp     qword ptr [j2_res_3FFFE]
+j2p2Skip:
+    jmp     qword ptr [j2_skip_40012]
+caveJ2Prio2 ENDP
+
+; J2p3 @ 3F06D (8 B: mov rbx,[rax]; mov edx,-17): sets rbx=[rax]; edx/flags dead at 3F089 epilogue.
+caveJ2Prio3 PROC
+    mov     rbx, qword ptr [rax]
+    cmp     dword ptr [rbx+1Ch], -16
+    je      j2p3Skip
+    mov     edx, 0FFFFFFEFh
+    jmp     qword ptr [j2_res_3F075]
+j2p3Skip:
+    jmp     qword ptr [j2_skip_3F089]
+caveJ2Prio3 ENDP
+
+; J2p4 @ 41654 (5 B: mov [rsp+8],rbx): standalone void RestoreWorkerSlotPriority(WorkerSlot* rcx).
+caveJ2Prio4 PROC
+    mov     rax, qword ptr [rcx]
+    cmp     dword ptr [rax+1Ch], -16
+    je      j2p4Ret
+    mov     qword ptr [rsp+8], rbx
+    jmp     qword ptr [j2_res_41659]
+j2p4Ret:
+    ret
+caveJ2Prio4 ENDP
+
+; J2p5 @ 41694 (5 B: mov [rsp+8],rbx): standalone void RestoreWorkerThreadPriority(WorkerThread* rcx).
+caveJ2Prio5 PROC
+    cmp     dword ptr [rcx+1Ch], -16
+    je      j2p5Ret
+    mov     qword ptr [rsp+8], rbx
+    jmp     qword ptr [j2_res_41699]
+j2p5Ret:
+    ret
+caveJ2Prio5 ENDP
+
+; ---- NS: JobHelpStep 403A0 NoSleepFlag PAUSE / periodic yield backoff ------------------------------------------
+; Site NSa @ 4048C (`je 404B7` -> `jmp 404B7`) routes both bit0==0 and bit0==1 to NSb @ 404B7 (`call caveNoSleepPause`).
+; Entered via `call` with Win64 ABI alignment (rsp = 16n+8, 20h home space from JobHelpStep's prologue) and al = NoSleepFlag.
+; Preserves all callee-saved registers; volatile regs and flags are dead after 404BF (`jmp 4048E` epilogue).
+caveNoSleepPause PROC
+    test    al, 1
+    jz      nsStockSleep
+    mov     ecx, dword ptr [ns_pauses]
+    test    ecx, ecx
+    jle     nsChkYield
+nsPauseLoop:
+    pause
+    dec     ecx
+    jnz     nsPauseLoop
+nsChkYield:
+    mov     edx, dword ptr [ns_yieldEvery]
+    test    edx, edx
+    jle     nsDone
+    db      65h, 8Bh, 04h, 25h, 48h, 00h, 00h, 00h  ; mov eax, gs:[48h] (TEB UniqueThread TID)
+    shr     eax, 2
+    and     eax, 63
+    shl     eax, 6
+    lea     rcx, ns_cnt
+    mov     r8d, dword ptr [rcx+rax]
+    inc     r8d
+    cmp     r8d, edx
+    jb      nsStore
+    xor     r8d, r8d
+    mov     dword ptr [rcx+rax], r8d
+    mov     rax, qword ptr [ns_pSwitchToThread]
+    test    rax, rax
+    jz      nsStockSleep
+    jmp     rax
+nsStore:
+    mov     dword ptr [rcx+rax], r8d
+nsDone:
+    ret
+nsStockSleep:
+    xor     ecx, ecx
+    mov     rax, qword ptr [ns_iatSleep]
+    jmp     qword ptr [rax]
+caveNoSleepPause ENDP
 END

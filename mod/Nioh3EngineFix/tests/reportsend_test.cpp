@@ -208,6 +208,25 @@ int main() {
                      p3 = kt.find("KIBRK boss Yasha");
         CHECK(p0 != std::string::npos && p0 < p1 && p1 < p2 && p2 < p3 && p3 != std::string::npos);
         CHECK(kt.find("ACTLOG") == std::string::npos && kt.find("HOLDPRESS") == std::string::npos);
+        // v1.9.18 CPU/GPU tags: boot install/probe lines survive periodic DXB/GPUUP stats
+        {
+            std::string glog = "[00:00:01.000] POOLOPT: HybridPin active (P-cores=8, E-cores=12)\n"
+                               "[00:00:01.010] GPUUP: ACTIVE (D3D12_HEAP_TYPE_GPU_UPLOAD (5)) on 'RTX 4060'\n"
+                               "[00:00:01.020] DXB: active mask 0x1F\n"
+                               "[00:00:20.000] RB: RTX 4060, GPUUploadHeapSupported YES\n";
+            for (int i = 0; i < 80; ++i)
+                glog += "[00:01:00.000] DXB stats (mask=0x1F): TotalBarriersSaved=" + std::to_string(i * 1000) + "\n";
+            HANDLE gf = CreateFileW((std::wstring(dir) + L"Nioh3EngineFix.log").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+            WriteFile(gf, glog.data(), (DWORD)glog.size(), &w, nullptr);
+            CloseHandle(gf);
+            std::string ekt;
+            KeyLines(L"Nioh3EngineFix.log", "EngineFix", 45, ekt);
+            CHECK(ekt.find("POOLOPT: HybridPin active") != std::string::npos);
+            CHECK(ekt.find("GPUUP: ACTIVE") != std::string::npos);
+            CHECK(ekt.find("DXB: active mask 0x1F") != std::string::npos);
+            CHECK(ekt.find("RB: RTX 4060") != std::string::npos);
+            CHECK(ekt.find("TotalBarriersSaved=79000") != std::string::npos);
+        }
         std::string kt2;
         KeyLines(L"missing.log", "X", 60, kt2);
         CHECK(kt2.empty());

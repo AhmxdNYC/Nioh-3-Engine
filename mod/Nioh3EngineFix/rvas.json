@@ -240,6 +240,15 @@
    ]
   },
   {
+   "rva": "0x113A0C",
+   "kind": "code",
+   "pattern": "48 83 EC 48 48 83 02 04 48 8B 02 83",
+   "offset": 0,
+   "used_in": [
+    "dxb_pack.cpp"
+   ]
+  },
+  {
    "rva": "0x113FC8",
    "kind": "code",
    "pattern": "40 53 48 83 EC 20 48 83 02 04 48 8B D9 80 B9 42 05 00 00 00",
@@ -300,6 +309,33 @@
    "offset": 0,
    "used_in": [
     "thrsched.cpp"
+   ]
+  },
+  {
+   "rva": "0x11822C",
+   "kind": "code",
+   "pattern": "F6 C2 01 0F 84 ?? ?? ?? ?? 44 8B 27",
+   "offset": 0,
+   "used_in": [
+    "dxb_pack.cpp"
+   ]
+  },
+  {
+   "rva": "0x118235",
+   "kind": "code",
+   "pattern": "44 8B 27 4D 8B EF 4C 89 7C 24 58 44",
+   "offset": 0,
+   "used_in": [
+    "dxb_pack.cpp"
+   ]
+  },
+  {
+   "rva": "0x1182C1",
+   "kind": "code",
+   "pattern": "8B 93 24 0B 00 00 8B C2 F7 C2 02 00",
+   "offset": 0,
+   "used_in": [
+    "dxb_pack.cpp"
    ]
   },
   {
@@ -1633,6 +1669,15 @@
    ]
   },
   {
+   "rva": "0x4591DC",
+   "kind": "code",
+   "pattern": "F6 C2 3F 0F 84 ?? ?? ?? ?? 48 89 5C 24 10 55 56 57 41 54 41 55 41 56 41 57 48 8B EC 48 81 EC 80 00 00 00 0F 29 74 24 70 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 E0 4C 8B F1 45 8B F8",
+   "offset": 0,
+   "used_in": [
+    "dxb_pack.cpp"
+   ]
+  },
+  {
    "rva": "0x486BE0",
    "kind": "code",
    "pattern": "48 8B 81 B0 03 00 00 48 85 C0 74 14 48 8B 40 50 48 85 C0 74 0B 83 B8 74 15 00 00 01",
@@ -1648,6 +1693,24 @@
    "offset": 0,
    "used_in": [
     "motionguard.cpp"
+   ]
+  },
+  {
+   "rva": "0x490D97",
+   "kind": "code",
+   "pattern": "4C 8B 34 EF 33 D2 49 8B CE 49 8B 06",
+   "offset": 0,
+   "used_in": [
+    "dxb_pack.cpp"
+   ]
+  },
+  {
+   "rva": "0x490D9B",
+   "kind": "code",
+   "pattern": "33 D2 49 8B CE 49 8B 06 FF 50 58 49",
+   "offset": 0,
+   "used_in": [
+    "dxb_pack.cpp"
    ]
   },
   {
@@ -1903,6 +1966,15 @@
    ]
   },
   {
+   "rva": "0x5B7434",
+   "kind": "code",
+   "pattern": "48 8B C4 48 89 58 10 48 89 68 18 48 89 70 20 57 41 56 41 57 48 83 EC 40 48 8B E9 C7",
+   "offset": 0,
+   "used_in": [
+    "poolopt.cpp"
+   ]
+  },
+  {
    "rva": "0x5B7857",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 4C 8D 5C 24 60 49 8B 5B 30 49 8B 73 38 49 8B 7B 40 49 8B E3 41 5F 41 5E 41 5D 41 5C 5D C3 CC CC 48 83 EC 28 48 8B 89",
@@ -2047,6 +2119,15 @@
    ]
   },
   {
+   "rva": "0x7F6574",
+   "kind": "code",
+   "pattern": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 54 41 55 41 56 41 57 48 83 EC 60 83 79 24 01 4C 8B FA 4C",
+   "offset": 0,
+   "used_in": [
+    "dxb_pack.cpp"
+   ]
+  },
+  {
    "rva": "0x86F775",
    "kind": "code",
    "pattern": "4C 8D 81 B0 00 00 00 66 89 44 24 3D",
@@ -2062,6 +2143,15 @@
    "offset": 0,
    "used_in": [
     "frameoverlap.cpp"
+   ]
+  },
+  {
+   "rva": "0x8988A8",
+   "kind": "code",
+   "pattern": "40 53 48 83 EC 20 48 83 02 04 48 8B D9 33 D2 E8 ?? ?? ?? ??",
+   "offset": 0,
+   "used_in": [
+    "dxb_pack.cpp"
    ]
   },
   {
@@ -2751,6 +2841,60 @@
    ]
   },
   {
+   "rva": "0x2EECF9C",
+   "kind": "code",
+   "pattern": "48 89 5C 24 08 57 48 83 EC 20 45 8B 11 48 8B F9 4C 89 01 49",
+   "offset": 0,
+   "used_in": [
+    "poolopt.cpp"
+   ]
+  },
+  {
+   "rva": "0x2EEDC5C",
+   "kind": "code",
+   "pattern": "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 22 48 8B 90 18 01 00 00 48",
+   "offset": 0,
+   "used_in": [
+    "poolopt.cpp"
+   ]
+  },
+  {
+   "rva": "0x2EEDD0C",
+   "kind": "code",
+   "pattern": "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 22 48 8B 90 28 01 00 00 48",
+   "offset": 0,
+   "used_in": [
+    "poolopt.cpp"
+   ]
+  },
+  {
+   "rva": "0x2EEDD40",
+   "kind": "code",
+   "pattern": "48 83 EC 48 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 44 24 30 48 83 64 24 24 00 41 B8 01",
+   "offset": 0,
+   "used_in": [
+    "poolopt.cpp"
+   ]
+  },
+  {
+   "rva": "0x2EF00F8",
+   "kind": "code",
+   "pattern": "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 49 8B F0 48 8B FA 48 8B D9 45 33 C0 48",
+   "offset": 0,
+   "used_in": [
+    "poolopt.cpp"
+   ]
+  },
+  {
+   "rva": "0x2EFBDA4",
+   "kind": "code",
+   "pattern": "F6 C2 3F 0F 84 ?? ?? ?? ?? 48 89 5C 24 10 55 56 57 41 54 41 55 41 56 41 57 48 8B EC 48 81 EC 80 00 00 00 0F 29 74 24 70 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 E0 4C 8B F1 0F 28 F3",
+   "offset": 0,
+   "used_in": [
+    "dxb_pack.cpp"
+   ]
+  },
+  {
    "rva": "0x2EFE1F2",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 48 8B D8 48 85 C0 0F 84 ?? ?? ?? ?? 41 B8 08",
@@ -2814,6 +2958,24 @@
    ]
   },
   {
+   "rva": "0x32474BC",
+   "kind": "code",
+   "pattern": "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 54 41 56 41 57 48 83 EC 30 48 8B F9 BD 01 00 00",
+   "offset": 0,
+   "used_in": [
+    "poolopt.cpp"
+   ]
+  },
+  {
+   "rva": "0x32475C4",
+   "kind": "code",
+   "pattern": "48 8B C4 48 89 58 10 48 89 68 18 48 89 70 20 57 41 56 41 57 48 83 EC 30 4C 8B 81 A0",
+   "offset": 0,
+   "used_in": [
+    "poolopt.cpp"
+   ]
+  },
+  {
    "rva": "0x324BD61",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 84 C0 74 24 8B 44 24",
@@ -2857,6 +3019,15 @@
    "used_in": [
     "loadstats.cpp",
     "zinflate.cpp"
+   ]
+  },
+  {
+   "rva": "0x3250F88",
+   "kind": "code",
+   "pattern": "48 89 5C 24 20 55 56 57 41 56 41 57 48 8B EC 48 83 EC 60 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 F8 48 83 21",
+   "offset": 0,
+   "used_in": [
+    "poolopt.cpp"
    ]
   },
   {
@@ -3627,6 +3798,7 @@
     "memstats.cpp",
     "menu.cpp",
     "osd.cpp",
+    "poolopt.cpp",
     "prefetch.cpp",
     "psojournal.cpp",
     "readfix.cpp",
@@ -3700,6 +3872,7 @@
    "addend": 80,
    "what": "lea rcx, [rip + 0x3bc93a2] (+0x50)",
    "used_in": [
+    "poolopt.cpp",
     "readfix.cpp"
    ]
   },

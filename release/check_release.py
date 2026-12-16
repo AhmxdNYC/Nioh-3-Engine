@@ -154,8 +154,12 @@ def check_version():
             ok(f"bin asi contains MOD_VERSION {ver}")
         else:
             err(f"bin asi does not contain MOD_VERSION {ver}: stale build (run build.bat after rebasing)")
-    modlog = (ROOT / "MODLOG.md").read_text(encoding="utf-8", errors="replace")
-    (ok if ver in modlog else warn)(f"MODLOG.md {'mentions' if ver in modlog else 'has no entry for'} {ver}")
+    modlog_path = ROOT / "MODLOG.md"
+    if modlog_path.exists():
+        modlog = modlog_path.read_text(encoding="utf-8", errors="replace")
+        (ok if ver in modlog else warn)(f"MODLOG.md {'mentions' if ver in modlog else 'has no entry for'} {ver}")
+    else:
+        ok(f"MODLOG.md not in public tree (skipped for {ver})")
     bini = MOD / "bin" / "Nioh3EngineFix.ini"
     if bini.exists() and sha(bini) != sha(BASE):
         warn("bin\\Nioh3EngineFix.ini differs from the source ini (build.bat copies it; rebuild or copy)")

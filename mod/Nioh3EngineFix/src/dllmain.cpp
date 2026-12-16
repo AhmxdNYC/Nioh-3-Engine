@@ -108,6 +108,9 @@
 #include "perfsnap.h"
 #include "crashupload.h"
 #include "shaderfile.h"
+#include "poolopt.h"
+#include "dxb_pack.h"
+#include "gpu_uploadheap.h"
 #include "../../shared/known_build.h"
 
 #define MOD_NAME "Nioh3EngineFix"
@@ -177,7 +180,7 @@
 //   list cut inside SynUploadCbvTable (never leaves a slot on a block of the retired list); CBF ([Patches] CBF = 0, test only,
 //   live Tuning.CBF / CBF_QUEUE / CBMODE bits 32 + 64): CB ring staged in system memory, one batched copy per game submission
 //   into a VRAM ring the CBVs point at (cbvstage.cpp)
-#define MOD_VERSION "1.9.17"
+#define MOD_VERSION "1.9.18"
 
 // ---- symbols shared with caves.asm -----------------------------------------------------------------------------
 extern "C" {
@@ -331,6 +334,29 @@ void caveLdWait();
 void caveLdSig();
 extern uint64_t gl1_resA, gl1_endA, gl1_resB, gl1_endB, lw_event, lw_pWait, lw_pSleep, lw_pSet, lw_resSig;
 extern uint32_t lw_waiting, lw_signals, lw_mode, lw_armed;
+// Streaming & cache spin-lock fixes (streamspin_caves.asm): MLM, TSQ, TSM, UTM
+void caveMlm();
+void caveTsqReq();
+void caveTsqSync();
+void caveTsmStep();
+void caveTsmCheck();
+void caveUtm();
+extern uint32_t mlm_enable, tsq_enable, tsm_enable, utm_enable;
+extern uint64_t mlm_pSleep, mlm_loop, mlm_exit, mlm_sleeps, mlm_prog;
+extern uint64_t tsq_pSleep, tsq_needsSync, tsq_reqRec, tsq_reqExit, tsq_syncRec, tsq_syncExit;
+extern uint64_t tsq_reqSleeps, tsq_reqProg, tsq_syncSleeps, tsq_syncProg;
+extern uint64_t tsm_stepRes, tsm_chkFall, tsm_chkSkip, tsm_prog, tsm_noProg, tsm_erased, tsm_urgYield;
+extern uint64_t utm_fn, utm_pRelSrw, utm_pSleep, utm_loop, utm_exit, utm_sleeps, utm_prog;
+// KIDS object-update micro-optimizations (kids_micro.asm): SFA, SFB (Full-SSE CE1E0), OPF
+void caveSfa();
+void caveSfbFull();
+void caveOpf1();
+void caveOpf2a();
+void caveOpf2b();
+void caveOpf3();
+void caveOpf4a();
+void caveOpf4b();
+extern uint64_t sfa_exit, sfb_exit, opf1_ret, opf2a_ret, opf2b_ret, opf3_ret, opf4a_ret, opf4b_ret;
 extern uint32_t mq_enable, mq_count, dl_count, dl_enable, pt1_enable, pt1_owner, pt1_claims, pt1_saved;
 extern uint64_t mq_resume, mq_calls, dl_fn, dl_resume, dl_skips;
 extern uint64_t pt1_pAcq, pt1_pRel, pt1_ret, pt1_resB, pt1_resC, pt1_resD, pt1_jeD;
@@ -345,6 +371,17 @@ extern uint64_t bpo_imask, bpo_tbl, bpo_resQS, bpo_resQH, bpo_resQB, bpo_resL1, 
 BOOL WgWake(HANDLE ev, uint8_t* slot);
 DWORD WgSleep(HANDLE ev, DWORD ms, uint8_t* pool, uint8_t* slot);
 BOOL DsQpc(LARGE_INTEGER* now, int64_t start);
+// KIDS Job Scheduler Batch 1: J2 (savedPriority plain-load guard) and NS (NoSleepFlag PAUSE/yield backoff)
+void caveJ2Prio1();
+void caveJ2Prio2();
+void caveJ2Prio3();
+void caveJ2Prio4();
+void caveJ2Prio5();
+extern uint64_t j2_res_40E64, j2_skip_40E83, j2_res_3FFFE, j2_skip_40012, j2_res_3F075, j2_skip_3F089;
+extern uint64_t j2_res_41659, j2_res_41699;
+void caveNoSleepPause();
+extern uint32_t ns_pauses, ns_yieldEvery;
+extern uint64_t ns_iatSleep, ns_pSwitchToThread;
 }
 
 namespace {
@@ -682,11 +719,17 @@ struct Config {
     // 1.7.23 LO (loadonly.cpp): GF/W6/RWb installed but on only inside 58A; *User = the keys as written in the ini
     int loadOnly = 0, gfUser = 0, w6User = 0, rwbUser = 0;
     int gl1 = 0, lc = 0, lw = 0;  // 1.7.14 (loading / game-logic; ini only, next launch)
+    int mlm = 1, tsq = 1, tsm = 1, utm = 1;  // v1.9.18 streaming & cache spin-lock fixes (default ON)
     // 1.7.0: GP GPU pass profiler ([Profiler]; gpuprof.cpp reads its own keys, these only decide the code checks)
     int gpuProf = 0, gpuMarkers = 0;
     int jt = 0;  // 1.7.40 JT job-timing probe ([Profiler] JT; measurement only, sites written only when 1)
     // Legacy FrameGenToggle=3 retains only the independent Proton FGC crash guard.
     int fgc = 0, fgToggle = 0;
+    // v1.9.18 KIDS Job Scheduler Batch 1 (WF/J2 default ON; NS/PFG opt-in)
+    int wf = 1, j2 = 1, ns = 0, pfg = 0;
+    int nsPauses = 8, nsYieldEvery = 32;
+    // v1.9.18 KIDS-MicroOpt (Angle B, default ON, 100% bit-exact)
+    int sfa = 1, sfb = 1, lrl = 1, opf = 1;
 };
 
 // OS-auto keys (ini value -1): resolved here, logged right after the version line (the log is not open yet).
@@ -988,6 +1031,10 @@ Config LoadConfig() {
     c.gl1 = I(L"Patches", L"GL1", c.gl1);
     c.lc = I(L"Patches", L"LC", c.lc);
     c.lw = std::clamp(I(L"Patches", L"LW", c.lw), 0, 2);  // 2 = signal once per armed wait (#185491)
+    c.mlm = I(L"Patches", L"MLM", c.mlm);
+    c.tsq = I(L"Patches", L"TSQ", c.tsq);
+    c.tsm = I(L"Patches", L"TSM", c.tsm);
+    c.utm = I(L"Patches", L"UTM", c.utm);
     c.wgMaxPending = std::clamp(I(L"Tuning", L"WG_MaxPending", c.wgMaxPending), 1, 8);
     c.wgWindowUs = std::clamp(I(L"Tuning", L"WG_WindowUs", c.wgWindowUs), 100, 100000);
     c.tgFloor = std::clamp(I(L"Tuning", L"TG_Floor", c.tgFloor), 24, 60);
@@ -995,6 +1042,16 @@ Config LoadConfig() {
     c.dsMarginUs = std::clamp(I(L"Tuning", L"DS_MarginUs", c.dsMarginUs), 50, 900);
     c.dsDqMarginUs = std::clamp(I(L"Tuning", L"DS_DqMarginUs", c.dsDqMarginUs), 20, 150);
     c.dsAdaptiveWake = I(L"Tuning", L"DS_AdaptiveWake", c.dsAdaptiveWake) ? 1 : 0;
+    c.wf = I(L"Patches", L"WF", c.wf);
+    c.j2 = I(L"Patches", L"J2", c.j2);
+    c.ns = I(L"Patches", L"NS", c.ns);
+    c.pfg = I(L"Patches", L"PFG", c.pfg);
+    c.sfa = I(L"Patches", L"SFA", c.sfa);
+    c.sfb = I(L"Patches", L"SFB", c.sfb);
+    c.lrl = I(L"Patches", L"LRL", c.lrl);
+    c.opf = I(L"Patches", L"OPF", c.opf);
+    c.nsPauses = std::clamp(I(L"Tuning", L"NS_Pauses", c.nsPauses), 0, 256);
+    c.nsYieldEvery = std::clamp(I(L"Tuning", L"NS_YieldEvery", c.nsYieldEvery), 0, 4096);
     c.gpuProf = I(L"Profiler", L"GPUProf", c.gpuProf);
     c.gpuMarkers = I(L"Profiler", L"GPUProf_Markers", c.gpuMarkers);
     c.jt = I(L"Profiler", L"JT", I(L"Patches", L"JT", c.jt));  // [Patches] JT too: the abba2 harness writes unknown arm keys there
@@ -1256,11 +1313,31 @@ void* TargetFn(gen::Target t) {
         case gen::Target::cavePlaceDist: return (void*)&cavePlaceDist;
         case gen::Target::caveCharLod: return (void*)&caveCharLod;
         case gen::Target::cavePropDist: return (void*)&cavePropDist;
+        case gen::Target::caveJ2Prio1: return (void*)&caveJ2Prio1;
+        case gen::Target::caveJ2Prio2: return (void*)&caveJ2Prio2;
+        case gen::Target::caveJ2Prio3: return (void*)&caveJ2Prio3;
+        case gen::Target::caveJ2Prio4: return (void*)&caveJ2Prio4;
+        case gen::Target::caveJ2Prio5: return (void*)&caveJ2Prio5;
+        case gen::Target::caveNoSleepPause: return (void*)&caveNoSleepPause;
+        case gen::Target::caveMlm: return (void*)&caveMlm;
+        case gen::Target::caveTsqReq: return (void*)&caveTsqReq;
+        case gen::Target::caveTsqSync: return (void*)&caveTsqSync;
+        case gen::Target::caveTsmStep: return (void*)&caveTsmStep;
+        case gen::Target::caveTsmCheck: return (void*)&caveTsmCheck;
+        case gen::Target::caveUtm: return (void*)&caveUtm;
+        case gen::Target::caveSfa: return (void*)&caveSfa;
+        case gen::Target::caveSfbFull: return (void*)&caveSfbFull;
+        case gen::Target::caveOpf1: return (void*)&caveOpf1;
+        case gen::Target::caveOpf2a: return (void*)&caveOpf2a;
+        case gen::Target::caveOpf2b: return (void*)&caveOpf2b;
+        case gen::Target::caveOpf3: return (void*)&caveOpf3;
+        case gen::Target::caveOpf4a: return (void*)&caveOpf4a;
+        case gen::Target::caveOpf4b: return (void*)&caveOpf4b;
         default: return nullptr;
     }
 }
 
-constexpr int kLastTarget = (int)gen::Target::caveRs;  // MUST be the last enum entry (1.7.2 left caveSPF: SPR trampolines were never written -> jump into zeroed memory); tests/test_patterns.py checks this
+constexpr int kLastTarget = (int)gen::Target::caveOpf4b;  // MUST be the last enum entry (1.7.2 left caveSPF: SPR trampolines were never written -> jump into zeroed memory); tests/test_patterns.py checks this
 static_assert(0x40 + kTrampSize * (kLastTarget + 1) <= kNearSize, "trampolines must fit the near page");
 
 uint8_t* Trampoline(gen::Target t) { return g_near + kTrampOff + kTrampSize * (size_t)t; }
@@ -1958,6 +2035,20 @@ static bool LiveTuning(const char* key, const char* val, char* reply, size_t n) 
         Log("LIVE tuning: %s", reply);
         return true;
     }
+    if (!_stricmp(key, "NS_Pauses")) {
+        const int v = std::clamp(atoi(val), 0, 256);
+        InterlockedExchange(reinterpret_cast<volatile LONG*>(&ns_pauses), (LONG)v);
+        snprintf(reply, n, "NS_Pauses = %d", v);
+        Log("LIVE tuning: %s", reply);
+        return true;
+    }
+    if (!_stricmp(key, "NS_YieldEvery")) {
+        const int v = std::clamp(atoi(val), 0, 4096);
+        InterlockedExchange(reinterpret_cast<volatile LONG*>(&ns_yieldEvery), (LONG)v);
+        snprintf(reply, n, "NS_YieldEvery = %d", v);
+        Log("LIVE tuning: %s", reply);
+        return true;
+    }
     if (gpuopt::SetVrsTuning(key, val, reply, n)) return true;  // #119730
     if (bkstats::SetTuning(key, val, reply, n)) return true;  // 1.7.58-bk1 KL_Div (bkstats.cpp)
     if (frameoverlap::SetTuning(key, val, reply, n)) return true;  // 1.7.59-fo1 FO / FO_Pct (frameoverlap.cpp)
@@ -2254,6 +2345,12 @@ DWORD WINAPI Worker(LPVOID) {
     auto tryPTS = [&]() { ptsPending = ptstart::BootTry(reinterpret_cast<uintptr_t>(g_base), &Log); };
     bool vsPending = known;  // 1.7.48 VS: D3D12CreateDevice IAT hook before the device exists ([Profiler] MemStats = 2)
     const std::wstring vsIni = SelfPathWithExt(L".ini");
+    bool poPending = poolopt::BootInit(reinterpret_cast<uintptr_t>(g_base), vsIni.c_str(), known, &Log);
+    const bool gpuUpEnable = patchdef::SecIniInt(L"Patches", L"GpuUploadHeap", 1, vsIni.c_str()) != 0;
+    const int gpuUpMaxMb = (int)GetPrivateProfileIntW(L"Tuning", L"GpuUploadHeap_MaxMB", 1024, vsIni.c_str());
+    gpu_uploadheap::Init(gpuUpEnable, gpuUpMaxMb, &Log);
+    if (gpuUpEnable) gpu_uploadheap::BootInit(reinterpret_cast<uint8_t*>(g_base), 0);
+    dxb::Init(dxb::Config::FromIni(vsIni.c_str()), &Log);
     const DWORD t0 = GetTickCount();
     bool ready = false;
     while (!ready) {
@@ -2264,6 +2361,7 @@ DWORD WINAPI Worker(LPVOID) {
         if (asPending) asPending = asyncslots::BootTry(reinterpret_cast<uintptr_t>(g_base), asBoot, &Log);
         if (rfPending) tryRF();
         if (ptsPending) tryPTS();
+        if (poPending) poPending = poolopt::BootTry();
         if (known) {
             ready = true;
             for (const gen::Site* s : sentinels)
@@ -2273,9 +2371,11 @@ DWORD WINAPI Worker(LPVOID) {
             ready = FindPattern(sentinelPat, ExecRanges(), &f) == 1;
         }
         if (ready || GetTickCount() - t0 > (DWORD)cfg.decryptWaitSec * 1000) break;
-        Sleep((p12Pending || wcPending || as0Pending || asPending || rfPending || ptsPending) ? 0 : known ? 20 : 250);
+        Sleep((p12Pending || wcPending || as0Pending || asPending || rfPending || ptsPending || poPending) ? 0 : known ? 20 : 250);
     }
     if (vsPending) vsPending = !memstats::BootIat(reinterpret_cast<uintptr_t>(g_base), vsIni.c_str(), &Log);
+    if (poPending) poPending = poolopt::BootTry();
+    if (poPending) poolopt::BootGiveUp();
     if (rfPending) tryRF();
     if (rfPending) readfix::BootGiveUp(rfBoot, &Log);
     if (p12Pending) tryP12();
@@ -2367,6 +2467,14 @@ DWORD WINAPI Worker(LPVOID) {
         if (!strcmp(g, "GL1")) return cfg.gl1 != 0;
         if (!strcmp(g, "LC")) return cfg.lc != 0;
         if (!strcmp(g, "LW")) return cfg.lw != 0;
+        if (!strcmp(g, "MLM")) return cfg.mlm != 0;
+        if (!strcmp(g, "TSQ")) return cfg.tsq != 0;
+        if (!strcmp(g, "TSM")) return cfg.tsm != 0;
+        if (!strcmp(g, "UTM")) return cfg.utm != 0;
+        if (!strcmp(g, "SFA")) return cfg.sfa != 0;
+        if (!strcmp(g, "SFB")) return cfg.sfb != 0;
+        if (!strcmp(g, "LRL")) return cfg.lrl != 0;
+        if (!strcmp(g, "OPF")) return cfg.opf != 0;
         if (!strcmp(g, "SPR")) return cfg.spr != 0;
         if (!strcmp(g, "LG")) return false;  // LoadGates probe sites: verified offline (test_patterns), hooked by loadstats.cpp
         if (!strcmp(g, "FP")) return false;  // FnProbe entry sites: verified offline (test_patterns), hooked by fnprobe.cpp
@@ -2383,6 +2491,10 @@ DWORD WINAPI Worker(LPVOID) {
         if (!strcmp(g, "GP")) return cfg.gpuProf != 0 || cfg.gpuMarkers != 0;  // check sites: verified, never written
         if (!strcmp(g, "JT")) return cfg.jt != 0;  // 1.7.40 job-timing probe (measurement only)
         if (!strcmp(g, "FGC")) return cfg.fgc != 0 || (g_wineEarly && cfg.fgToggle == 3);  // 1.7.44
+        if (!strcmp(g, "WF")) return cfg.wf != 0;
+        if (!strcmp(g, "J2")) return cfg.j2 != 0;
+        if (!strcmp(g, "NS")) return cfg.ns != 0;
+        if (!strcmp(g, "PFG")) return cfg.pfg != 0;
         if (!strcmp(g, "FGP")) return false;  // retired menu pause switch
         return false;  // P12 is handled in the decrypt-wait loop above
     };
@@ -2979,6 +3091,119 @@ DWORD WINAPI Worker(LPVOID) {
         else
             Log("LW: loader managers wait on an event (1 ms timeout) instead of Sleep(1); ResourceStepJob completion signals it");
     }
+    // Streaming & cache spin-lock fixes (MLM, TSQ, TSM, UTM) - installed AFTER LW so LW's DepsOk runs on clean bytes.
+    static bool s_mlmDone = false, s_tsqDone = false, s_tsmDone = false, s_utmDone = false;
+    if (cfg.mlm) {
+        s_mlmDone = expGroup("MLM", true, [&]() {
+            HMODULE k = GetModuleHandleW(L"kernel32.dll");
+            auto ps = k ? GetProcAddress(k, "Sleep") : nullptr;
+            uint8_t* a = findItem("MLM1")->addr;  // 0F 85 rel32 (jne 0x1ffb62)
+            if (!ps || a[0] != 0x0F || a[1] != 0x85) return false;
+            const uintptr_t loop = (uintptr_t)(a + 6) + *reinterpret_cast<const int32_t*>(a + 2);
+            if (!InModule(loop)) { PSkip_Off("EngineFix", "MLM", "MLM"); return false; }
+            mlm_pSleep = (uint64_t)(uintptr_t)ps;
+            mlm_loop = (uint64_t)loop;
+            mlm_exit = (uint64_t)(uintptr_t)(a + 6);
+            mlm_enable = 1;
+            return true;
+        });
+        Log("MLM: %s ([App]MuscleLoadManager 1FFD0D zero-erase spin -> Sleep(1) after mutex unlock)", s_mlmDone ? "ON" : "NOT installed (stock)");
+    }
+    if (cfg.tsq) {
+        s_tsqDone = expGroup("TSQ", true, [&]() {
+            HMODULE k = GetModuleHandleW(L"kernel32.dll");
+            auto ps = k ? GetProcAddress(k, "Sleep") : nullptr;
+            uint8_t* ar = findItem("TSQr")->addr;  // 1343CDD in RequestLoadJob::Execute
+            uint8_t* at = findItem("TSQt")->addr;  // 1343D1E in TrySyncJob::Execute
+            if (!ps || at[-0x11] != 0xE8) { PSkip_Off("EngineFix", "TSQ", "TSQ"); return false; }
+            const uintptr_t needsSync = calleeOf(at - 0x11);  // 0x1FF1E4
+            if (!InModule(needsSync)) { PSkip_Off("EngineFix", "TSQ", "TSQ"); return false; }
+            tsq_pSleep = (uint64_t)(uintptr_t)ps;
+            tsq_needsSync = (uint64_t)needsSync;
+            tsq_reqRec = (uint64_t)(uintptr_t)(ar + 0x0F);    // 1343CEC
+            tsq_reqExit = (uint64_t)(uintptr_t)(ar + 0x1B);   // 1343CF8
+            tsq_syncRec = (uint64_t)(uintptr_t)(at + 0x0F);   // 1343D2D (flows into LWs at 1343D35 if LW=1)
+            tsq_syncExit = (uint64_t)(uintptr_t)(at + 0x57);  // 1343D75
+            tsq_enable = 1;
+            return true;
+        });
+        Log("TSQ: %s (RequestLoadJob 1343CDD & TrySyncJob 1343D1E no-progress Sleep(1) + wake skip; LW=%s)",
+            s_tsqDone ? "ON" : "NOT installed (stock)", g_lwOn ? "ON" : "off");
+    }
+    if (cfg.tsm) {
+        s_tsmDone = expGroup("TSM", true, [&]() {
+            uint8_t* aa = findItem("TSMa")->addr;  // 1FF0D2
+            uint8_t* ab = findItem("TSMb")->addr;  // 1FF12E: 40 84 F6 75 5F
+            if (ab[0] != 0x40 || ab[1] != 0x84 || ab[2] != 0xF6 || ab[3] != 0x75) { PSkip_Off("EngineFix", "TSM", "TSM"); return false; }
+            const uintptr_t skip = (uintptr_t)(ab + 5) + *reinterpret_cast<const int8_t*>(ab + 4);  // 1FF192
+            if (!InModule(skip)) { PSkip_Off("EngineFix", "TSM", "TSM"); return false; }
+            tsm_stepRes = (uint64_t)(uintptr_t)(aa + 0x19);   // 1FF0EB
+            tsm_chkFall = (uint64_t)(uintptr_t)(ab + 5);      // 1FF133
+            tsm_chkSkip = (uint64_t)skip;                     // 1FF192
+            tsm_enable = 1;
+            return true;
+        });
+        Log("TSM: %s ([App]TrySyncManager 1FF0D2/1FF12E progress-gated Sleep(1) fallthrough; LW=%s)",
+            s_tsmDone ? "ON" : "NOT installed (stock)", g_lwOn ? "ON" : "off");
+    }
+    if (cfg.utm) {
+        s_utmDone = expGroup("UTM", true, [&]() {
+            HMODULE k = GetModuleHandleW(L"kernel32.dll");
+            auto ps = k ? GetProcAddress(k, "Sleep") : nullptr;
+            Item* it = findItem("UTM1");
+            uint8_t* au = it->addr;  // 126689: E8 rel32 -> 0x290900
+            const uintptr_t fn = calleeOf(au);
+            if (!ps || fn != (uintptr_t)(g_base + it->s->expectRva)) { PSkip_Off("EngineFix", "UTM", "UTM"); return false; }
+            if (au[0x17] != 0xFF || au[0x18] != 0x15 || au[0x29] != 0x75) { PSkip_Off("EngineFix", "UTM", "UTM"); return false; }
+            uint8_t* relSlot = au + 0x1D + *reinterpret_cast<const int32_t*>(au + 0x19);  // 1266A0 ReleaseSRWLockExclusive IAT slot
+            if (!InModule((uintptr_t)relSlot) || !*reinterpret_cast<void**>(relSlot)) { PSkip_Off("EngineFix", "UTM", "UTM"); return false; }
+            const uintptr_t loop = (uintptr_t)(au + 0x2B) + *reinterpret_cast<const int8_t*>(au + 0x2A);  // 126660
+            if (loop != (uintptr_t)(au - 0x29)) { PSkip_Off("EngineFix", "UTM", "UTM"); return false; }
+            utm_fn = (uint64_t)fn;
+            utm_pRelSrw = (uint64_t)(uintptr_t)*reinterpret_cast<void**>(relSlot);
+            utm_pSleep = (uint64_t)(uintptr_t)ps;
+            utm_loop = (uint64_t)loop;
+            utm_exit = (uint64_t)(uintptr_t)(au + 0x2B);  // 1266B4
+            utm_enable = 1;
+            return true;
+        });
+        Log("UTM: %s (KTGLGraph.Cache.UpdateTileMapping 126689 ring-full spin -> Sleep(1) after SRWLock release)",
+            s_utmDone ? "ON" : "NOT installed (stock)");
+    }
+    // KIDS-MicroOpt (Angle B): SFA, SFB (Full-SSE CE1E0), LRL (1A1928 + 1A83D1), OPF (6 prefetch caves)
+    if (cfg.sfa) {
+        const bool ok = expGroup("SFA", true, [&]() {
+            uint8_t* a = findItem("SFA1")->addr;
+            sfa_exit = (uint64_t)(uintptr_t)(a + 0x76);  // 42956
+            return true;
+        });
+        Log("SFA: %s (ObjCountValidSlots 428E0 register-built 8B slot record)", ok ? "ON" : "NOT installed");
+    }
+    if (cfg.sfb) {
+        const bool ok = expGroup("SFB", true, [&]() {
+            uint8_t* a = findItem("SFB1")->addr;
+            sfb_exit = (uint64_t)(uintptr_t)(a + 0x25A);  // CE4F8
+            return true;
+        });
+        Log("SFB: %s (ObjUpdateEntryList CE29E Full-SSE inlined CE5F0 + transpose + origin-delta + prefetch)", ok ? "ON" : "NOT installed");
+    }
+    if (cfg.lrl) {
+        const bool ok = expGroup("LRL", true, [&]() { return true; });
+        Log("LRL: %s (ObjHandleResolve 1A1928 + ObjUpdatePerObject 1A83D1 read-only lock cmpxchg -> plain mov)", ok ? "ON" : "NOT installed");
+    }
+    if (cfg.opf) {
+        const bool ok = expGroup("OPF", true, [&]() {
+            opf1_ret  = (uint64_t)(uintptr_t)(findItem("OPF1")->addr  + 9);   // 2046C8
+            opf2a_ret = (uint64_t)(uintptr_t)(findItem("OPF2a")->addr + 7);   // 204102
+            opf2b_ret = (uint64_t)(uintptr_t)(findItem("OPF2b")->addr + 6);   // 1A7B9C
+            opf3_ret  = (uint64_t)(uintptr_t)(findItem("OPF3")->addr  + 7);   // 1ABBA7
+            opf4a_ret = (uint64_t)(uintptr_t)(findItem("OPF4a")->addr + 9);   // 13233E6
+            opf4b_ret = (uint64_t)(uintptr_t)(findItem("OPF4b")->addr + 6);   // 1A75D4
+            return true;
+        });
+        Log("OPF: %s (6 KIDS object-loop software prefetch caves: 204584/2040A0/1A7B38/1A7BF0->3AF00/13233B0/1A7408)", ok ? "ON" : "NOT installed");
+    }
+    if (known) dxb::Apply(reinterpret_cast<uint8_t*>(g_base), 0);
     // SPR (notes\stutter.md): count/time runtime graphics-PSO creates and upload-heap fallbacks. Measurement only.
     static bool s_sprDone = false;
     s_sprDone = expGroup("SPR", cfg.spr != 0, [&]() {
@@ -3174,6 +3399,41 @@ DWORD WINAPI Worker(LPVOID) {
     // residency read in DrawEmit 1E835B. 25 in-place byte sites, all-or-nothing, code bytes (next launch), no menu row.
     if ((exDone[menu::kExpMA] = expGroup("MA", cfg.ma != 0, nullptr)))
         Log("MA: 25 main-thread locked atomic loads -> plain loads (4AA34 x5, 4B104 x3, 419A8 x16, 1E835B x1)");
+    // KIDS Job Scheduler Batch 1 (installed after WS/WG, J1, LK, WK so deps stay clean)
+    if (expGroup("WF", cfg.wf != 0, nullptr))
+        Log("WF: Wake-Forward installed (JobWakeOneInPool 48B9C + JobWakeOne 48C84 scan 0..N-1; Worker 0 first)");
+    if (expGroup("J2", cfg.j2 != 0, [&]() {
+        uint8_t* p1 = findItem("J2p1")->addr;
+        uint8_t* p2 = findItem("J2p2")->addr;
+        uint8_t* p3 = findItem("J2p3")->addr;
+        uint8_t* p4 = findItem("J2p4")->addr;
+        uint8_t* p5 = findItem("J2p5")->addr;
+        j2_res_40E64  = (uint64_t)(uintptr_t)(p1 + 8);
+        j2_skip_40E83 = (uint64_t)(uintptr_t)(p1 + (0x40E83 - 0x40E5C));
+        j2_res_3FFFE  = (uint64_t)(uintptr_t)(p2 + 8);
+        j2_skip_40012 = (uint64_t)(uintptr_t)(p2 + (0x40012 - 0x3FFF6));
+        j2_res_3F075  = (uint64_t)(uintptr_t)(p3 + 8);
+        j2_skip_3F089 = (uint64_t)(uintptr_t)(p3 + (0x3F089 - 0x3F06D));
+        j2_res_41659  = (uint64_t)(uintptr_t)(p4 + 5);
+        j2_res_41699  = (uint64_t)(uintptr_t)(p5 + 5);
+        return true;
+    }))
+        Log("J2: savedPriority double-xchg plain-load guard (5 sites) + 10 extended plain-load atomics installed");
+    if (expGroup("NS", cfg.ns != 0, [&]() {
+        uint8_t* b = findItem("NSb")->addr;  // 33 C9 FF 15 disp32
+        if (b[2] != 0xFF || b[3] != 0x15) { PSkip_Off("EngineFix", "NS", "NS"); return false; }
+        const uintptr_t iat = (uintptr_t)(b + 8 + *(const int32_t*)(b + 4));
+        if (!InModule(iat)) { PSkip_Off("EngineFix", "NS", "NS"); return false; }
+        ns_iatSleep = (uint64_t)iat;
+        HMODULE k32 = GetModuleHandleW(L"kernel32.dll");
+        ns_pSwitchToThread = (uint64_t)(uintptr_t)(k32 ? GetProcAddress(k32, "SwitchToThread") : nullptr);
+        ns_pauses = (uint32_t)cfg.nsPauses;
+        ns_yieldEvery = (uint32_t)cfg.nsYieldEvery;
+        return true;
+    }))
+        Log("NS: JobHelpStep NoSleepFlag PAUSE/yield backoff installed (NS_Pauses=%u, NS_YieldEvery=%u)", ns_pauses, ns_yieldEvery);
+    if (expGroup("PFG", cfg.pfg != 0, nullptr))
+        Log("PFG: ObjUpdateJobRoot JobParallelForSplit grainSize 1 -> 16 installed (18296B)");
     // BPO (1.7.40): BoundsFromPartObbs 71C60 on the logic thread (notes\bounds-partobbs.md). Live switch; 2 = installed off.
     exDone[menu::kExpBPO] = expGroup("BPO", cfg.bpo != 0, [&]() {
         if (!IsProcessorFeaturePresent(37 /*PF_SSE4_1_INSTRUCTIONS_AVAILABLE*/)) { Log("BPO: needs SSE4.1"); return false; }
@@ -3733,6 +3993,38 @@ DWORD WINAPI Worker(LPVOID) {
                         (double)mx * 1e6 / (double)f.QuadPart, pk - pP, kc - pK, b - pB, g_fwpMode);
                     pC = c; pP = pk; pK = kc; pB = b; pT = t;
                 }
+                if (s_mlmDone && sec % 30 == 0) {
+                    static uint64_t pS = 0, pP = 0;
+                    const uint64_t s = mlm_sleeps, pr = mlm_prog;
+                    Log("stats/s MLM: sleeps %llu (+%llu/30s), progress %llu (+%llu/30s)",
+                        (unsigned long long)s, (unsigned long long)(s - pS),
+                        (unsigned long long)pr, (unsigned long long)(pr - pP));
+                    pS = s; pP = pr;
+                }
+                if (s_tsqDone && sec % 30 == 0) {
+                    static uint64_t pRS = 0, pRP = 0, pSS = 0, pSP = 0;
+                    const uint64_t rs = tsq_reqSleeps, rp = tsq_reqProg, ss = tsq_syncSleeps, sp = tsq_syncProg;
+                    Log("stats/s TSQ: ReqLoad sleeps %llu (+%llu/30s) prog %llu (+%llu/30s) | TrySync sleeps+wakeskip %llu (+%llu/30s) prog %llu (+%llu/30s)",
+                        (unsigned long long)rs, (unsigned long long)(rs - pRS), (unsigned long long)rp, (unsigned long long)(rp - pRP),
+                        (unsigned long long)ss, (unsigned long long)(ss - pSS), (unsigned long long)sp, (unsigned long long)(sp - pSP));
+                    pRS = rs; pRP = rp; pSS = ss; pSP = sp;
+                }
+                if (s_tsmDone && sec % 30 == 0) {
+                    static uint64_t pP = 0, pN = 0, pE = 0, pU = 0;
+                    const uint64_t pr = tsm_prog, np = tsm_noProg, er = tsm_erased, uy = tsm_urgYield;
+                    Log("stats/s TSM: step prog %llu (+%llu/30s), no-prog %llu (+%llu/30s), erased %llu (+%llu/30s), urgent-yield %llu (+%llu/30s)",
+                        (unsigned long long)pr, (unsigned long long)(pr - pP), (unsigned long long)np, (unsigned long long)(np - pN),
+                        (unsigned long long)er, (unsigned long long)(er - pE), (unsigned long long)uy, (unsigned long long)(uy - pU));
+                    pP = pr; pN = np; pE = er; pU = uy;
+                }
+                if (s_utmDone && sec % 30 == 0) {
+                    static uint64_t pS = 0, pP = 0;
+                    const uint64_t s = utm_sleeps, pr = utm_prog;
+                    Log("stats/s UTM: ring-full sleeps %llu (+%llu/30s), progress %llu (+%llu/30s)",
+                        (unsigned long long)s, (unsigned long long)(s - pS),
+                        (unsigned long long)pr, (unsigned long long)(pr - pP));
+                    pS = s; pP = pr;
+                }
                 if (s_dsDone && sec % 30 == 0) {
                     static long pW = 0;
                     static long long pT = 0;
@@ -3764,6 +4056,7 @@ DWORD WINAPI Worker(LPVOID) {
                 }
                 if (sec % 30 == 0) tilestats::LogLine();  // no-op unless TileStats / TileBatch != 0
                 if (sec % 30 == 0) memstats::LogLine();  // no-op unless [Profiler] MemStats = 1
+                if (sec % 30 == 0) { dxb::LogStats(); gpu_uploadheap::LogStats(); }
                 memstats::Tick1s();                      // 1.7.48 VS: no-op unless [Profiler] MemStats = 2
                 if (sec % 30 == 0) loadmem::LogLine();  // no-op unless [Memory] LM = 1
                 if (sec % 30 == 0) fgstamp::LogLine();   // no-op unless [Profiler] FgStamp != 0
