@@ -3,8 +3,8 @@
 // and send one setting / one ring edit at a time. Older Nioh3Training.asi (no exports): the page is not listed.
 #include "../../Nioh3Training/src/extra_weapons.h"
 constexpr int uWeapons = 970;
-constexpr int kItEwOn = 0xF4000, kItEwStyle = 0xF4001, kItEwCtrl = 0xF4002, kItEwPosBase = 0xF4010;  // + ring position 0..2 (0 / 1 = the game slots, shown only; 2 = the extra weapon)
-bool IsEwItem(int item) { return item == kItEwOn || item == kItEwStyle || item == kItEwCtrl || (item >= kItEwPosBase && item < kItEwPosBase + EW_MAXPOS); }
+constexpr int kItEwOn = 0xF4000, kItEwStyle = 0xF4001, kItEwCtrl = 0xF4002, kItEwDup = 0xF4003, kItEwPosBase = 0xF4010;  // + ring position 0..2 (0 / 1 = the game slots, shown only; 2 = the extra weapon)
+bool IsEwItem(int item) { return item == kItEwOn || item == kItEwStyle || item == kItEwCtrl || item == kItEwDup || (item >= kItEwPosBase && item < kItEwPosBase + EW_MAXPOS); }
 bool EwAvailable() { return TrainingExport("Nioh3Training_EwSnapshot") && TrainingExport("Nioh3Training_EwSet") && TrainingExport("Nioh3Training_EwSetRing"); }
 int g_ewStyle = -1;                 // style whose list the page shows (-1 = follow the current style once)
 uint32_t g_ewPick[2][EW_MAXPOS];    // picker position per row (EW_NONE = '(empty)'); valid while g_ewPicking bit is set
@@ -40,15 +40,66 @@ uint16_t EwOwnId(int s, uint32_t idx) {
     for (int i = 0; i < g_ewSnap.nown[s] && i < EW_MAXOWN; ++i) if (g_ewSnap.own[s][i] == idx) return g_ewSnap.ownId[s][i];
     return 0;
 }
+// other ring position (shown) that holds bag record idx, except position p (-1 = none): the same weapon picked twice
+int EwSamePos(int s, int p, uint32_t idx) {
+    if (idx == EW_NONE) return -1;
+    for (int q = 0; q < EW_MAXPOS; ++q) if (q != p && g_ewSnap.ringIdx[s][q] == idx) return q;
+    return -1;
+}
 int EwShownStyle() {
     if (g_ewStyle < 0 && g_ewSnap.ok && (g_ewSnap.style == 0 || g_ewSnap.style == 1)) g_ewStyle = g_ewSnap.style;
     return g_ewStyle < 0 ? 0 : g_ewStyle;
+}
+// ---- Duplicate weapon (2026-12-16): a real second copy in the bag, made by Nioh3Training on the game thread (Nioh3Training_EwDuplicate)
+bool EwDupAvailable() { return TrainingExport("Nioh3Training_EwDuplicate") && TrainingExport("Nioh3Training_EwDupState"); }
+uint32_t g_ewDupPick[2] = {EW_NONE, EW_NONE};  // weapon (bag index) the Duplicate row acts on, per shown style
+unsigned g_ewDupPicked;                         // bit s = g_ewDupPick[s] was chosen on the row (else it follows weapon 3)
+uint32_t g_ewDupArm = EW_NONE; DWORD g_ewDupArmT;  // first A: armed for this bag index (second A within 8 s duplicates it)
+int g_ewDupSeen = -1;                           // Nioh3Training_EwDupState sequence already shown
+int EwDupState(int* ok, int* pending, int* avail, char* text, int cap) {
+    using F = int (*)(int*, int*, int*, char*, int);
+    const auto f = (F)TrainingExport("Nioh3Training_EwDupState");
+    *ok = *pending = 0; *avail = -1; if (cap > 0) text[0] = 0;
+    return f ? f(ok, pending, avail, text, cap) : -1;
+}
+uint32_t EwDupTarget(int s) {  // the weapon the Duplicate row acts on: picked on the row, else weapon 3 (its pick while picking)
+    if (g_ewDupPicked >> s & 1) return g_ewDupPick[s];
+    if (g_ewPicking[s] >> 2 & 1) return g_ewPick[s][2];
+    return g_ewSnap.ringState[s][2] == EW_ST_OK ? g_ewSnap.ringIdx[s][2] : EW_NONE;
+}
+bool EwDupChange(int s, int dir) {
+    if (!g_ewSnap.ok) { snprintf(g_msg, sizeof g_msg, "Load a save first: the weapon list is read from your inventory."); return true; }
+    const uint32_t cur = EwDupTarget(s);
+    if (dir) {
+        g_ewDupPick[s] = EwPickStep(cur, dir, g_ewSnap.own[s], g_ewSnap.nown[s] < EW_MAXOWN ? g_ewSnap.nown[s] : EW_MAXOWN);
+        g_ewDupPicked |= 1u << s; g_ewDupArm = EW_NONE; g_msg[0] = 0;
+        return true;
+    }
+    int ok, pend, avail; char t[8]; EwDupState(&ok, &pend, &avail, t, sizeof t);
+    if (avail < 0) { snprintf(g_msg, sizeof g_msg, "Duplicate is off for this session (game code differs): see Nioh3Training.log."); return true; }
+    if (pend) { snprintf(g_msg, sizeof g_msg, "Busy: the last Duplicate is still running."); return true; }
+    if (cur == EW_NONE) { snprintf(g_msg, sizeof g_msg, "Pick the weapon to duplicate with Left / Right first, then A."); return true; }
+    char nm[EW_NAME + 8]; EwPickName(s, cur, EwOwnId(s, cur), nm, sizeof nm);
+    const DWORD now = GetTickCount();
+    if (g_ewDupArm != cur || now - g_ewDupArmT > 8000) {  // the confirm prompt
+        g_ewDupArm = cur; g_ewDupArmT = now;
+        snprintf(g_msg, sizeof g_msg, "Duplicate %s (bag %u)? A second copy is added to your inventory and kept in your save. A again to confirm.", nm, (unsigned)cur);
+        return true;
+    }
+    g_ewDupArm = EW_NONE;
+    using D = int (*)(int);
+    const auto dup = (D)TrainingExport("Nioh3Training_EwDuplicate");
+    const int q = dup ? dup((int)cur) : -1;
+    Log("Rematch: menu Extra weapon slots Duplicate %s (bag %u) -> %d", nm, (unsigned)cur, q);
+    snprintf(g_msg, sizeof g_msg, q == 1 ? "Duplicating %s..." : "Busy, try again in a moment.", nm);
+    return true;
 }
 template <class Add> void EwAddRows(Add&& add) {
     add(kItEwOn);
     add(kItEwCtrl);
     add(kItEwStyle);
     for (int p = 0; p < EW_MAXPOS; ++p) add(kItEwPosBase + p);
+    if (EwDupAvailable()) add(kItEwDup);  // 2026-12-16 Duplicate weapon (needs a Nioh3Training.asi with Nioh3Training_EwDuplicate)
 }
 bool EwChange(int item, int dir) {  // dir 0 = A
     if (!IsEwItem(item)) return false;
@@ -73,12 +124,13 @@ bool EwChange(int item, int dir) {  // dir 0 = A
         g_ewStyle = s ^ 1; g_msg[0] = 0;
         return true;
     }
+    if (item == kItEwDup) return EwDupChange(s, dir);
     const int p = item - kItEwPosBase;
     if (!g_ewSnap.ok) { snprintf(g_msg, sizeof g_msg, "Load a save first: the weapon list is read from your inventory."); return true; }
     if (p < 2) { snprintf(g_msg, sizeof g_msg, "Weapons 1 and 2 are your two game slots: change them in the game's equipment menu."); return true; }
     if (dir) {
         const uint32_t cur = (g_ewPicking[s] >> p & 1) ? g_ewPick[s][p] : g_ewSnap.ringIdx[s][p];
-        g_ewPick[s][p] = EwPickStep(cur, dir, g_ewSnap.own[s], g_ewSnap.nown[s], g_ewSnap.ringIdx[s], p);
+        g_ewPick[s][p] = EwPickStep(cur, dir, g_ewSnap.own[s], g_ewSnap.nown[s] < EW_MAXOWN ? g_ewSnap.nown[s] : EW_MAXOWN);  // weapons already in the list too
         g_ewPicking[s] |= 1u << p; g_msg[0] = 0;
         return true;
     }
@@ -90,7 +142,9 @@ bool EwChange(int item, int dir) {  // dir 0 = A
     if (q == 1) g_ewPicking[s] &= ~(1u << p);
     char nm[EW_NAME + 8]; EwPickName(s, pick, pick == EW_NONE ? 0 : EwOwnId(s, pick), nm, sizeof nm);
     Log("Rematch: menu Extra weapon slots %s weapon %d = %s (bag %d) -> %d", EwStyleName(s), p + 1, nm, pick == EW_NONE ? -1 : (int)pick, q);
-    if (q == 1) snprintf(g_msg, sizeof g_msg, "%s extra weapon: %s. Saved.", EwStyleName(s), nm);
+    const int dup = EwSamePos(s, p, pick);
+    if (q == 1 && dup >= 0) snprintf(g_msg, sizeof g_msg, "%s extra weapon: %s (the same weapon as weapon %d: the swap skips it while it is already in a game slot). Saved.", EwStyleName(s), nm, dup + 1);
+    else if (q == 1) snprintf(g_msg, sizeof g_msg, "%s extra weapon: %s. Saved.", EwStyleName(s), nm);
     else snprintf(g_msg, sizeof g_msg, "Busy, try again in a moment.");
     return true;
 }
@@ -115,15 +169,30 @@ bool EwRowText(int item, bool sel, const char* mk, char* buf, size_t n, uint32_t
         *color = sel ? cWhite : cGray;
         return true;
     }
+    if (item == kItEwDup) {
+        int dok, pend, avail; char res[160]; const int seq = EwDupState(&dok, &pend, &avail, res, sizeof res); (void)dok;
+        if (g_ewDupSeen < 0) g_ewDupSeen = seq < 0 ? 0 : seq;  // a result from before the page was opened is not shown again
+        else if (seq > g_ewDupSeen) { snprintf(g_msg, sizeof g_msg, "%s", res); g_ewDupSeen = seq; }
+        if (!ok) { snprintf(buf, n, "%s Duplicate a weapon: (load a save)", mk); *color = cDim; return true; }
+        const uint32_t t = EwDupTarget(s);
+        char nm[EW_NAME + 8]; EwPickName(s, t, t == EW_NONE ? 0 : EwOwnId(s, t), nm, sizeof nm);
+        const bool armed = g_ewDupArm != EW_NONE && g_ewDupArm == t && GetTickCount() - g_ewDupArmT <= 8000;
+        snprintf(buf, n, "%s Duplicate a weapon: %s%s   %s", mk, t == EW_NONE ? "(pick one)" : nm, pend ? "  (working...)" : avail < 0 ? "  (off: see the log)" : "",
+                 armed ? "A again: confirm" : "Left / Right: pick, A: duplicate");
+        *color = sel ? cWhite : avail < 0 ? cDim : armed ? cYellow : cGray;
+        return true;
+    }
     const int p = item - kItEwPosBase;
     if (!ok) { snprintf(buf, n, "%s Weapon %d: (load a save)", mk, p + 1); *color = cDim; return true; }
-    char nm[EW_NAME + 8], tag[48] = "";
+    char nm[EW_NAME + 8], tag[80] = "";
     const uint32_t idx = g_ewSnap.ringIdx[s][p];
     const uint8_t st = g_ewSnap.ringState[s][p];
     if (g_ewPicking[s] >> p & 1) {
         const uint32_t pk = g_ewPick[s][p];
         EwPickName(s, pk, pk == EW_NONE ? 0 : EwOwnId(s, pk), nm, sizeof nm);
-        snprintf(buf, n, "%s Weapon %d (extra): -> %s   A: set, Left / Right: pick", mk, p + 1, nm);
+        const int dup = EwSamePos(s, p, pk);
+        if (dup >= 0) snprintf(tag, sizeof tag, " (dup: = weapon %d)", dup + 1);
+        snprintf(buf, n, "%s Weapon %d (extra): -> %s%s   A: set, Left / Right: pick", mk, p + 1, nm, tag);
         *color = sel ? cWhite : cYellow;
         return true;
     }
@@ -131,6 +200,7 @@ bool EwRowText(int item, bool sel, const char* mk, char* buf, size_t n, uint32_t
     if (st == EW_ST_MISSING) snprintf(tag, sizeof tag, "  (not in your inventory)");
     else if (st == EW_ST_BAD) snprintf(tag, sizeof tag, "  (not a %s weapon)", EwStyleName(s));
     else if (st == EW_ST_SKIP) snprintf(tag, sizeof tag, "  (could not be equipped: pick again)");
+    else if (st == EW_ST_OK && EwSamePos(s, p, idx) >= 0) snprintf(tag, sizeof tag, "  (dup: = weapon %d)", EwSamePos(s, p, idx) + 1);
     else if (st == EW_ST_OK && g_ewSnap.style == s && g_ewSnap.active >= 0 && g_ewSnap.nat[s][g_ewSnap.active] == idx) snprintf(tag, sizeof tag, "  (in your hands)");
     else if (st == EW_ST_OK && (g_ewSnap.nat[s][0] == idx || g_ewSnap.nat[s][1] == idx)) snprintf(tag, sizeof tag, "  (in a game slot)");
     snprintf(buf, n, "%s Weapon %d%s: %s%s%s", mk, p + 1, p < 2 ? " (game slot)" : " (extra)", st == EW_ST_EMPTY ? (p < 2 ? "(seen when ON)" : "(empty)") : nm, tag, p < 2 ? "" : "   Left / Right: pick");
@@ -145,9 +215,15 @@ const char* EwFooter(int item) {
         return "Cycle (default): the game's weapon swap goes 1 -> 2 -> 3 -> 1. Direct: the game's weapon swap goes between weapons 1 and 2, and "
                "R1 / RB + d-pad up goes straight to weapon 3 with the game's swap; press it again to go back. Saved.";
     if (item == kItEwStyle) return "Which list the rows below show: Samurai or Ninja. Each style has its own weapons; a weapon must be usable in that style.";
+    if (item == kItEwDup)
+        return "Adds a real second copy of the picked weapon to your inventory (the game's own add routine, new serial), e.g. to have the same weapon "
+               "as weapon 3 and in a game slot. The copy stays in your save like any item. Solo only; refused when the inventory holds 2000 items. "
+               "Left / Right picks (default: weapon 3), A asks, A again adds.";
     if (item >= kItEwPosBase && item < kItEwPosBase + EW_MAXPOS)
         return "Weapons 1 / 2: your two game slots (change them in the game's equipment menu). Weapon 3: Left / Right picks one of your weapons "
-               "(or empty), A sets it. Changing a weapon in the game's equipment menu while it is in your hands also updates its place here.";
+               "(or empty), A sets it; a weapon already in the list may be picked too (dup: the same weapon, not a copy - the swap passes over "
+               "it while it is in a game slot). Two copies you own are told apart by their bag number (#). Changing a weapon in the game's "
+               "equipment menu while it is in your hands also updates its place here.";
     return nullptr;
 }
-void EwPageReset() { EwSet(0, 0); EwSet(3, 0); for (auto& b : g_ewPicking) b = 0; }  // Reset to defaults: feature OFF; your weapon list stays
+void EwPageReset() { EwSet(0, 0); EwSet(3, 0); for (auto& b : g_ewPicking) b = 0; g_ewDupPicked = 0; g_ewDupArm = EW_NONE; }  // Reset to defaults: feature OFF; your weapon list stays

@@ -1108,12 +1108,21 @@
    ]
   },
   {
+   "rva": "0x54CD6A",
+   "kind": "code",
+   "pattern": "48 8B 0D ?? ?? ?? ?? 48 8B 5C 24 30 48 8B 6C 24 38 48 8B 74",
+   "offset": 0,
+   "used_in": [
+    "extra_weapons_game.h"
+   ]
+  },
+  {
    "rva": "0x54D324",
    "kind": "code",
    "pattern": "48 81 EC 18 02 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 00 01 00 00 4C 8B E9 48 89 4C 24 40 33 C9 4C 89 4C 24 60 49 8B F8",
    "offset": -21,
    "used_in": [
-    "soul_core_swap_game.h"
+    "extra_weapons_game.h"
    ]
   },
   {

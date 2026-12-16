@@ -21,6 +21,8 @@
 //   Online: [[pm]+0x34] 1 or 2 (pm decoded from 85930) = co-op / online: nothing is changed then.
 // Save safety: weapons only change slot, through the game's own equip routine, and only the slot that is NOT in your hands. No item is
 // created, removed or duplicated; no native array grows. A save written while an extra weapon is loaded simply has that weapon equipped.
+// The same weapon picked at two ring positions (2026-12-16) is only a second ring entry: the equip routine is never called with a bag
+// record that is in your hands or in the other game slot (EwGuard / EwEquip refuse it), so no slot table ever lists one record twice.
 #include "extra_weapons.h"
 
 static volatile LONG g_ew_on, g_ew_restore[2];
@@ -218,16 +220,19 @@ static int EwReadBag(uint64_t inv) {
     g_ew_n = n;
     return 1;
 }
-// ring of style s as bag indexes (EW_NONE = empty / not owned / not a weapon of s). Weak matches refresh the stored key.
+// ring of style s as bag indexes (EW_NONE = empty / not owned / not a weapon of s). Matches that are not exact refresh the stored key.
+// Two copies of one weapon (same item id) are two keys and never resolve to one record (EwResolveRing); the same weapon picked at two
+// positions has identical keys, kept identical: any match that is not exact refreshes the key (index / serial), at every position alike.
 static void EwRing(int s, uint32_t ring[EW_MAXPOS], uint8_t* state) {
+    uint32_t res[EW_MAXPOS]; int wk[EW_MAXPOS];
+    EwResolveRing(g_ew_key[s], g_ew_ids, g_ew_ser, g_ew_n, res, wk);
     for (int p = 0; p < EW_MAXPOS; ++p) {
-        int weak = 0;
-        uint32_t i = EwResolve(&g_ew_key[s][p], g_ew_ids, g_ew_ser, g_ew_n, &weak);
+        uint32_t i = res[p];
         uint8_t st = EwKeyEmpty(&g_ew_key[s][p]) ? EW_ST_EMPTY : i == EW_NONE ? EW_ST_MISSING : EW_ST_OK;
         if (i != EW_NONE && !EwIsWeapon(g_ew_ids[i], s)) { i = EW_NONE; st = EW_ST_BAD; }
-        if (i != EW_NONE && weak && (g_ew_key[s][p].idx != i || g_ew_key[s][p].serial != g_ew_ser[i])) {
-            Log("EXTRA WEAPONS: %s weapon %d (%s) found at bag %u (was %u, serial %llX -> %llX): key refreshed", kEwStyleKey[s], p + 1, EwLogName(g_ew_ids[i]),
-                i, g_ew_key[s][p].idx, (unsigned long long)g_ew_key[s][p].serial, (unsigned long long)g_ew_ser[i]);
+        if (i != EW_NONE && (g_ew_key[s][p].idx != i || g_ew_key[s][p].serial != g_ew_ser[i])) {
+            Log("EXTRA WEAPONS: %s weapon %d (%s) found at bag %u (was %u, serial %llX -> %llX%s): key refreshed", kEwStyleKey[s], p + 1, EwLogName(g_ew_ids[i]),
+                i, g_ew_key[s][p].idx, (unsigned long long)g_ew_key[s][p].serial, (unsigned long long)g_ew_ser[i], wk[p] ? ", weak match" : "");
             g_ew_key[s][p].idx = i; g_ew_key[s][p].serial = g_ew_ser[i]; EwSaveKey(s, p);
         }
         if (i != EW_NONE && g_ew_skip[s][p]) { i = EW_NONE; st = EW_ST_SKIP; }
@@ -295,6 +300,101 @@ static __attribute__((noinline)) int EwEquip(uint64_t ctx, uint64_t inv, int set
         before == EW_NONE ? "empty" : before < g_ew_n ? EwLogName(g_ew_ids[before]) : "?", pos + 1, EwLogName(id), idx, id, why, ok ? "" : " - FAILED (slot did not change as expected)");
     return ok;
 }
+// ---- Duplicate weapon (2026-12-16): a real second copy of a bag weapon through the game's own add routine ----------------------------
+// See extra_weapons.h (EwDupWhy / EwDupDesc / EwDupResultWhy). Game thread only. Checked once, at the first request (independent of the
+// rest of this feature: a mismatch only turns Duplicate off, with one log line):
+//   54D324 InventoryAddItem(ctx = [4751530], out, desc, int* bagIdx, u8 noCap): prologue (from +5: [Debug] InvLog may hook the first 5
+//          bytes), its weapon path (F464C record base, [pm]+0x30 / F5454 >= 2000 cap, the 2500-record scan for id 0), the *bagIdx store at
+//          the end ([rsp+X] = where the prologue saved r9). F464C and F5454 are decoded from that weapon path and byte-checked too.
+//   54CD6A (inside the ItemDesc builder 54CCD0) the serial: rcx = [G]; desc+0x28 = ([[G]]+8)++ with G = 4751530 (decoded and compared).
+static volatile LONG g_ew_dupStatus = 1;      // 1 not checked, 0 ready, -1 off for this session
+static uintptr_t g_ew_fnAdd, g_ew_fnCount;
+static volatile LONG g_ew_reqDup, g_ew_reqDupIdx; // one Duplicate request for the game thread (bag index)
+static volatile LONG g_ew_dupSeq, g_ew_dupOk;     // finished requests, result of the last one (1 added, 0 not)
+static char g_ew_dupMsg[160];                     // text of the last result (written before g_ew_dupSeq is bumped)
+static uintptr_t EwScan(uintptr_t lo, uintptr_t len, const char* pat, int* count) {  // first match in [lo, lo + len), *count = matches (max 2)
+    uintptr_t hit = 0; int n = 0;
+    for (uintptr_t a = lo; a < lo + len && n < 2; ++a) if (EwBytes(a, pat)) { if (!n) hit = a; ++n; }
+    if (count) *count = n;
+    return hit;
+}
+static __attribute__((noinline)) const char* EwDupVerifyWhy(void) {
+    if (!EwReady()) return "the Extra weapon slots code check failed";
+    const uintptr_t add = Grva(0x54D324) ? B + Grva(0x54D324) : 0, ser = Grva(0x54CD6A) ? B + Grva(0x54CD6A) : 0;
+    if (!add || !EwBytes(add + 5, "41 54 41 55 41 56 41 57 48 8D AC 24 ?? FE FF FF 48 81 EC ?? 02 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 ?? ?? 00 00 4C 8B E9"))
+        return "add routine 54D324 prologue differs";
+    __try {
+        int c = 0;
+        const uintptr_t w = EwScan(add + 0x40, 0x1000, "48 83 C1 10 E8 ?? ?? ?? ?? 41 83 CF FF 4C 8B E0 38 9D ?? ?? 00 00 75 ?? E8 ?? ?? ?? ?? 3B C6 75 ?? 49 8B CD E8 ?? ?? ?? ?? 3D D0 07 00 00 0F 8D", &c);
+        if (!w || c != 1) return "add routine 54D324 weapon path not found (record base / 2000 cap)";
+        if (!EwScan(w + 0x30, 0x40, "48 81 C1 F0 00 00 00 48 3D C4 09 00 00 7C", &c) || c != 1) return "add routine 54D324 bag scan (2500 records of 0xF0) differs";
+        const uintptr_t rec = EwRel(w + 4, 1, 5), cnt = EwRel(w + 36, 1, 5);
+        if (!EwInImage(rec) || !EwBytes(rec, "8B C2 48 3B 81 C0 27 09 00 73 0B 48 69 C0 F0 00 00 00 48 03 C1 C3")) return "bag record getter F464C differs";
+        if (!EwInImage(cnt) || !EwBytes(cnt, "48 83 EC 28 48 8B 09 45 33 C9 48 83 C1 10 33 D2 45 8B C1 E8 ?? ?? ?? ?? BA C4 09 00 00")) return "item count F5454 differs";
+        if (EwRel(cnt + 19, 1, 5) != rec) return "item count F5454 does not use F464C";
+        const uintptr_t sv = EwScan(add + 0x2C, 0x20, "4C 89 4C 24 ??", &c);
+        if (!sv || c != 1) return "add routine 54D324: bagIdx (r9) save not found";
+        const uintptr_t st = EwScan(w, 0x800, "48 8B 44 24 ?? 48 85 C0 74 03 44 89 38", &c);
+        if (!st || c != 1 || *(const uint8_t*)(st + 4) != *(const uint8_t*)(sv + 4)) return "add routine 54D324: bagIdx store differs";
+        if (!ser || !EwBytes(ser, "48 8B 0D ?? ?? ?? ?? 48 8B 5C 24 30 48 8B 6C 24 38 48 8B 74 24 40 48 8B 11 48 8B 4A 08 48 8D 41 01 48 89 42 08 48 8B C7 48 89 4F 28"))
+            return "serial counter 54CD6A differs";
+        if (!Grva(0x4751530) || EwRel(ser, 3, 7) != B + Grva(0x4751530)) return "serial counter 54CD6A uses another global";
+        g_ew_fnCount = cnt;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return "fault while decoding"; }
+    g_ew_fnAdd = add;
+    return 0;
+}
+static int EwDupReady(void) {
+    if (g_ew_dupStatus == 1) {
+        const char* why = EwDupVerifyWhy();
+        if (why) Log("EXTRA WEAPONS: Duplicate off for this session: %s (game patch?) - nothing was changed", why);
+        else Log("EXTRA WEAPONS: Duplicate code checked: add +%llX, item count +%llX, serial counter [[+%llX]]+8",
+                 (unsigned long long)(g_ew_fnAdd - B), (unsigned long long)(g_ew_fnCount - B), (unsigned long long)Grva(0x4751530));
+        InterlockedExchange(&g_ew_dupStatus, why ? -1 : 0);
+    }
+    return g_ew_dupStatus == 0;
+}
+static void EwDupDone(int ok, const char* fmt, ...) {
+    va_list ap; va_start(ap, fmt); vsnprintf(g_ew_dupMsg, sizeof g_ew_dupMsg, fmt, ap); va_end(ap);
+    Log("EXTRA WEAPONS: Duplicate: %s", g_ew_dupMsg);
+    InterlockedExchange(&g_ew_dupOk, ok); InterlockedIncrement(&g_ew_dupSeq);
+}
+// one Duplicate request (game thread, a save loaded): 1 = a second copy is in the bag
+static __attribute__((noinline)) int EwDupRun(uint64_t ctx, uint64_t inv, uint32_t src) {
+    if (!EwDupReady()) { EwDupDone(0, "not available (game code differs, see the log)"); return 0; }
+    if (!EwReadBag(inv)) { EwDupDone(0, "inventory not readable"); return 0; }
+    const uint16_t id = src < g_ew_n ? g_ew_ids[src] : 0;
+    uint32_t used = EwBagUsed(g_ew_ids, g_ew_n); int32_t gameUsed = -1;
+    __try { gameUsed = ((int32_t (*)(uint64_t))g_ew_fnCount)(ctx); } __except (EXCEPTION_EXECUTE_HANDLER) { gameUsed = -1; }
+    if (gameUsed < 0) { EwDupDone(0, "item count failed"); return 0; }
+    if ((uint32_t)gameUsed > used) used = (uint32_t)gameUsed;
+    const uint32_t freeIdx = EwBagFree(g_ew_ids, g_ew_n);
+    int bud = 4; if (id) EwNameEnsure(id, &bud);
+    const char* why = EwDupWhy(EwOnline(), used, freeIdx, src, g_ew_n, id, id ? (EwKind(id) & 3) != 0 : 0);
+    if (why) { EwDupDone(0, "bag %u (%s) not duplicated: %s", src, id ? EwLogName(id) : "-", why); return 0; }
+    uint8_t srcRec[EW_REC], rec[EW_REC]; uint64_t ctr = 0;
+    if (!EwRd(EwRec(inv, src), srcRec, EW_REC) || !EwRd(inv + 8, &ctr, 8)) { EwDupDone(0, "bag %u not readable", src); return 0; }
+    uint8_t desc[EW_DUP_DESC] __attribute__((aligned(16))), out[EW_DUP_DESC] __attribute__((aligned(16)));
+    uint64_t oldSer; memcpy(&oldSer, srcRec + 0x28, 8);
+    int idx = -1, fault = 0;
+    __try {
+        const uint64_t serial = (*(volatile uint64_t*)(uintptr_t)(inv + 8))++;  // the game's serial counter, exactly as 54CCD0 (54CD6A) takes one
+        EwDupDesc(desc, srcRec, serial); memset(out, 0, sizeof out);
+        ((void* (*)(uint64_t, void*, void*, int*, uint8_t))g_ew_fnAdd)(ctx, out, desc, &idx, 0);
+        ctr = serial;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { fault = (int)GetExceptionCode(); }
+    if (fault) { InterlockedExchange(&g_ew_dupStatus, -1); EwDupDone(0, "bag %u: the add routine faulted %08X - Duplicate off for this session", src, (unsigned)fault); return 0; }
+    const int rd = idx >= 0 && idx < (int)EW_MAXBAG && EwRd(EwRec(inv, (uint32_t)idx), rec, EW_REC);
+    uint8_t srcNow[EW_REC]; const int rs = EwRd(EwRec(inv, src), srcNow, EW_REC);
+    const char* bad = EwDupResultWhy(idx, src, rd ? rec : 0, rs ? srcNow : 0, id, ctr);
+    EwReadBag(inv);
+    if (bad) { EwDupDone(0, "%s (bag %u item %X serial %llX): %s (new bag index %d, serial %llX, free record was %u)", EwLogName(id), src, id,
+                         (unsigned long long)oldSer, bad, idx, (unsigned long long)ctr, freeIdx); return 0; }
+    EwDupDone(1, "%s duplicated: bag %u (serial %llX) -> new bag %d (serial %llX); %u items before", EwLogName(id), src, (unsigned long long)oldSer, idx,
+              (unsigned long long)ctr, used);
+    return 1;
+}
+
 // ---- Control Direct: R1 / RB + d-pad up goes straight to weapon 3 (human 2026-12-06) ------------------------------------------------
 // The pad is only READ (xinput snapshot, nothing masked, changed or sent). Weapon 3 is loaded into the put-away slot with the game's equip
 // routine, then the game's own weapon-swap move is started on the player (SetActionID forced transition 66C4A8, the routine the mod uses for
@@ -367,7 +467,7 @@ static const char* EwStartSwap(int style, int slot, uint64_t* ctrlOut, uint32_t*
 #define EW_FOLLOW_MS 120  // the weapon in hand unchanged this long after the game's switch: refill the put-away slot
 #define EW_FOLLOW_GAP 150 // and at least this long after our previous equip
 static void EwTick(void) {
-    static DWORD last, tChange, tEquip; static uint64_t sig; static int wasOn = -1;
+    static DWORD last, tChange, tEquip, tSnap; static uint64_t sig; static int wasOn = -1;
     static DWORD tPress, tSw; static int swPend, swActive, swStyle, swSlot, swReq; static uint16_t padPrev; static uint32_t swFrom, swId; static uint64_t swCtrl;
     const DWORD now = GetTickCount();
     const int on = g_ew_on != 0, direct = on && g_ew_ctrl == 1;
@@ -392,12 +492,16 @@ static void EwTick(void) {
     if (!wasOn && on) { Log("EXTRA WEAPONS: turned ON"); memset(g_ew_skip, 0, sizeof g_ew_skip); for (int s = 0; s < 2; ++s) if (g_ew_restore[s]) { g_ew_restore[s] = 0; EwSaveRestore(s); } }
     wasOn = on;
     const int menu = g_ew_want && now - (DWORD)g_ew_want < 3000;
-    if (!on && !g_ew_restore[0] && !g_ew_restore[1] && !menu && !g_ew_reqOn) return;  // OFF: nothing is read or called
-    if (!EwReady()) { if (menu) EwSnapNotReady(-1); return; }
+    if (!on && !g_ew_restore[0] && !g_ew_restore[1] && !menu && !g_ew_reqOn && !g_ew_reqDup) return;  // OFF: nothing is read or called
+    if (!EwReady()) { if (menu) EwSnapNotReady(-1); if (g_ew_reqDup) { InterlockedExchange(&g_ew_reqDup, 0); EwDupDone(0, "not available (game code differs, see the log)"); } return; }
     const uint8_t* gs = GameState();
     const int loading = !gs || gs[2], paused = gs && (gs[3] || gs[4]);
     uint64_t ctx = 0; const uint64_t inv = loading ? 0 : EwInv(&ctx);
-    if (!inv) { if (menu) EwSnapNotReady(0); tChange = now; return; }
+    if (!inv) { if (menu) EwSnapNotReady(0); tChange = now; if (g_ew_reqDup) { InterlockedExchange(&g_ew_reqDup, 0); EwDupDone(0, "load a save first (or wait for the loading to end)"); } return; }
+    if (g_ew_reqDup) {  // Duplicate weapon (menu / 'ew dup'): run here, on the game thread, once
+        const uint32_t src = (uint32_t)g_ew_reqDupIdx; InterlockedExchange(&g_ew_reqDup, 0);
+        EwDupRun(ctx, inv, src); tSnap = 0;  // the menu snapshot shows the new copy at once
+    }
     const uint64_t pc = EwPc();
     int32_t style = -1, invStyle = -1; uint8_t alt = 0, b = 0;
     const int pcOk = pc && EwRd(pc + 0x2470, &style, 4) && (style == 0 || style == 1) && EwRd(inv + 0x23B62C, &invStyle, 4) && invStyle == style &&
@@ -438,7 +542,6 @@ static void EwTick(void) {
     if (swPend == 1 && now - tSw >= 1000) { Log("EXTRA WEAPONS: R1 + up: weapon 3 loaded, but no swap started (gave up)"); swPend = 0; tChange = now; }
     const int pressNow = direct && tPress && !why && pcOk && !swPend && now - tEquip >= EW_FOLLOW_GAP;
     const int actNow = !swPend && acting && !why && now - tChange >= (DWORD)(on ? EW_FOLLOW_MS : g_ew_settle) && now - tEquip >= (DWORD)(on ? EW_FOLLOW_GAP : 400);
-    static DWORD tSnap;
     const int snapDue = menu && now - tSnap >= 300;
     if (!actNow && !snapDue && !g_ew_reqOn && !pressNow && swPend != 1) return;  // the bag (2500 records) is read only when it is needed
     if (!EwReadBag(inv)) { if (menu) EwSnapNotReady(0); tChange = now; return; }
@@ -447,10 +550,12 @@ static void EwTick(void) {
     if (g_ew_reqOn) {  // a menu edit: validated and stored on this thread (the bag view is current)
         const int s = g_ew_reqStyle & 1, p = g_ew_reqPos; const uint32_t i = (uint32_t)g_ew_reqIdx;
         InterlockedExchange(&g_ew_reqOn, 0); edited = 1;
-        uint32_t ring[EW_MAXPOS]; EwRing(s, ring, 0);
-        const int at = EwFind(ring, i);
-        if (p >= 0 && p < EW_MAXPOS && (i == EW_NONE || (i < g_ew_n && EwIsWeapon(g_ew_ids[i], s) && (at < 0 || at == p)))) EwSetKey(s, p, i, "picked in the mod menu");
-        else Log("EXTRA WEAPONS: menu pick refused (%s weapon %d, bag %u: %s)", kEwStyleKey[s], p + 1, i, at >= 0 ? "already in the list" : "not a weapon of this style");
+        uint32_t ring[EW_MAXPOS]; EwRing(s, ring, 0);  // refreshes stale keys first, so a weapon picked twice gets the same key twice
+        int at = -1;  // a weapon already in the list may be picked again: one more ring entry for the same weapon (not a copy)
+        for (int q = 0; q < EW_MAXPOS; ++q) if (q != p && i != EW_NONE && ring[q] == i) { at = q; break; }
+        if (p >= 0 && p < EW_MAXPOS && (i == EW_NONE || (i < g_ew_n && EwIsWeapon(g_ew_ids[i], s))))
+            EwSetKey(s, p, i, at >= 0 ? (at == 0 ? "picked in the mod menu (the same weapon as weapon 1)" : at == 1 ? "picked in the mod menu (the same weapon as weapon 2)" : "picked in the mod menu (the same weapon as another position)") : "picked in the mod menu");
+        else Log("EXTRA WEAPONS: menu pick refused (%s weapon %d, bag %u: not a weapon of this style)", kEwStyleKey[s], p + 1, i);
     }
     if (menu && (snapDue || edited)) { tSnap = now; EwBuildSnap(inv, pcOk ? style : -1, active); }
     if (!actNow && !pressNow && swPend != 1) return;
@@ -464,6 +569,7 @@ static void EwTick(void) {
         if (pressNow) tPress = 0;
         if (swPend == 1 && dp.op != EW_OP_SWAP) { if (why || !pcOk || now - tSw < 1000) return; }  // weapon 3 not in the put-away slot yet
         if (dp.op == EW_OP_NONE) { Log("EXTRA WEAPONS: R1 + up: no %s weapon 3 picked (Player > Extra weapon slots)", kEwStyleKey[style]); swPend = 0; return; }
+        if (dp.op == EW_OP_HELD) { Log("EXTRA WEAPONS: R1 + up: %s weapon 3 (%s) is the weapon already in your hands - nothing to do", kEwStyleKey[style], dp.idx < g_ew_n ? EwLogName(g_ew_ids[dp.idx]) : "?"); swPend = 0; return; }
         if (dp.op == EW_OP_EQUIP) {
             tEquip = now; tChange = now;
             if (EwEquip(ctx, inv, style, dp.slot, 0, dp.idx, dp.pos, "R1 + up: weapon 3 first, the game's swap follows") > 0) {
@@ -477,6 +583,7 @@ static void EwTick(void) {
         uint64_t ad = 0, fl = 0; if (c && Rd64(c + 0x260, &ad) && ad) Rd64(ad + 0x48, &fl);
         Log("EXTRA WEAPONS: R1 + up: %s swap move %u started from move %u (started move flags %llX, swap flag %d)", kEwStyleKey[style], id, cur,
             (unsigned long long)fl, (int)((fl >> 9) & 1));
+        if (dp.pos == 2) g_ew_loaded[style][dp.slot] = 2;  // going TO weapon 3 (its record may also be weapon 1 / 2): in hand it counts as weapon 3, so R1 + up again goes back
         swPend = 2; tSw = now; swCtrl = c; swFrom = cur; swId = id; swStyle = style; swActive = active; swSlot = dp.slot; swReq = 0;
         return;
     }
@@ -485,6 +592,10 @@ static void EwTick(void) {
         int bud = 4; EwNameEnsure(g_ew_ids[pl.idx], &bud);
         EwSetKey(style, pl.pos, pl.idx, pl.pos < 2 && g_ew_loaded[style][pl.slot] < 0 ? "the weapon in that game slot" : "changed in the game's equipment menu");
         g_ew_loaded[style][pl.slot] = pl.pos;
+    } else if (pl.op == EW_OP_LOADED) {  // the same weapon at two positions: the slot already holds it, the cycle goes on without an equip
+        g_ew_loaded[style][pl.slot] = pl.pos;
+        Log("EXTRA WEAPONS: %s slot %d already holds weapon %d (%s, bag %u) - no equip", kEwStyleKey[style], pl.slot + 1, pl.pos + 1,
+            pl.idx < g_ew_n ? EwLogName(g_ew_ids[pl.idx]) : "?", pl.idx);
     } else if (pl.op == EW_OP_RESTORED) {
         g_ew_restore[style] = 0; EwSaveRestore(style);
         Log("EXTRA WEAPONS: %s weapons 1 and 2 are back in the game's two slots", kEwStyleKey[style]);
@@ -541,6 +652,24 @@ N3T_API int Nioh3Training_EwSetRing(int style, int pos, int bagIdx) {  // bagIdx
     InterlockedExchange(&g_ew_reqOn, 1);
     return 1;
 }
+N3T_API int Nioh3Training_EwDuplicate(int bagIdx) {  // Duplicate weapon: 1 = queued for the game thread, 0 = busy / bad index
+    if (bagIdx < 0 || bagIdx >= (int)EW_MAXBAG || g_ew_reqDup || g_ew_dupStatus < 0) return 0;
+    g_ew_reqDupIdx = bagIdx;
+    InterlockedExchange(&g_ew_want, (LONG)(GetTickCount() | 1));
+    InterlockedExchange(&g_ew_reqDup, 1);
+    Log("EXTRA WEAPONS: Duplicate bag %d requested (mod menu)", bagIdx);
+    return 1;
+}
+// Duplicate state for the menu: returns the number of finished requests (the menu compares it), *ok = 1 if the last one added a copy,
+// *pending = 1 while a request waits for the game thread, *avail = -1 when Duplicate is off for the session; text = the last result.
+N3T_API int Nioh3Training_EwDupState(int* ok, int* pending, int* avail, char* text, int cap) {
+    const LONG seq = g_ew_dupSeq;
+    if (ok) *ok = (int)g_ew_dupOk;
+    if (pending) *pending = g_ew_reqDup ? 1 : 0;
+    if (avail) *avail = (int)g_ew_dupStatus;
+    if (text && cap > 1) snprintf(text, (size_t)cap, "%s", seq ? g_ew_dupMsg : "");
+    return (int)seq;
+}
 N3T_API int Nioh3Training_EwName(int itemId, char* out, int cap) {  // 1 = name copied (cached by the game thread)
     const char* s = itemId > 0 && itemId < 0xFFFF ? EwNameCached((uint16_t)itemId) : 0;
     if (!s || !out || cap < 2) return 0;
@@ -549,6 +678,7 @@ N3T_API int Nioh3Training_EwName(int itemId, char* out, int cap) {  // 1 = name 
 
 // ---- Nioh3Training.cmd probe (game thread): 'ew' = log everything this feature reads (read only, works with Enabled 0);
 // 'ew 2 <bag>' = put that bag weapon into the slot you are NOT holding (current style), with every check of the automatic path.
+// 'ew 3 <bag>' = Duplicate that bag weapon: a second copy in the bag through the game's add routine (2026-12-16).
 static void EwCmd(int mode, long long arg) {
     if (!EwReady()) { Log("CMD ew: feature code check failed (see the EXTRA WEAPONS line above)"); return; }
     uint64_t ctx = 0; const uint64_t inv = EwInv(&ctx), pc = EwPc();
@@ -572,6 +702,11 @@ static void EwCmd(int mode, long long arg) {
             Log("CMD ew: %s weapon %d: item %X %s -> bag %d (state %d)", kEwStyleKey[set], p + 1, g_ew_key[set][p].id, EwLogName(g_ew_key[set][p].id), ring[p] == EW_NONE ? -1 : (int)ring[p], st[p]);
         int w = 0; for (uint32_t i = 0; i < g_ew_n; ++i) w += EwIsWeapon(g_ew_ids[i], set);
         Log("CMD ew: %s: %d weapons in the bag", kEwStyleKey[set], w);
+    }
+    if (mode == 3) {  // 'ew 3 <bag>' = Duplicate that bag weapon (a second copy, the same path as the menu)
+        if (g_ew_reqDup) { Log("CMD ew 3: a Duplicate request is pending"); return; }
+        EwDupRun(ctx, inv, (uint32_t)arg);
+        return;
     }
     if (mode != 2) return;
     if (!pc || (style != 0 && style != 1) || invStyle != style || (alt & 2) || EwOnline()) { Log("CMD ew 2: not now (no player, style changing, slots 3/4 in use or online)"); return; }
