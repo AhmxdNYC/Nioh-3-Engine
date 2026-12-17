@@ -70,13 +70,21 @@ static inline uint32_t MsPlanApply(MsEntry* e, uint32_t cur) {
     if (e->applied && cur == e->target) return 0;          // already ours
     if (e->applied) e->applied = 0;                        // the row no longer holds our value (reloaded): cur is its own type again
     if (!MsTypeAllowed(cur)) return 0;                    // the row is not a weapon of a known type: never touched
-    if (cur == e->target) { e->applied = 0; e->orig = cur; return 0; }  // the weapon already has that type: nothing to do or to restore
+    if (cur == e->target) {
+        // Not applied, but the row still shows the wanted type. A different known own type means a
+        // failed put-back cleared the flag while our write is still in the row. Keep that own type.
+        if (MsTypeAllowed(e->orig) && e->orig != cur) { e->applied = 1; return 0; }
+        e->applied = 0; e->orig = cur; return 0;          // the weapon already has that type: nothing to restore
+    }
     return e->target;
 }
 static inline void MsNoteApplied(MsEntry* e, uint32_t cur) { if (!e->applied) e->orig = cur; e->applied = 1; }  // cur = value before our write
 // value to write back on reset / OFF / unload (0 = nothing): only while the row still holds what we wrote
 static inline uint32_t MsPlanRestore(const MsEntry* e, uint32_t cur) { return e->item && e->applied && cur == e->target && MsTypeAllowed(e->orig) ? e->orig : 0; }
 static inline void MsNoteRestored(MsEntry* e) { e->applied = 0; }
+// wrote = 1 when the put-back landed, or when there was nothing to write. A failed write leaves
+// applied and orig alone, so the next plan cannot store the foreign type as the weapon's own.
+static inline int MsFinishRestore(MsEntry* e, int wrote) { if (!wrote) return 0; MsNoteRestored(e); return 1; }
 static inline void MsClear(MsEntry* e) { memset(e, 0, sizeof *e); }
 
 // ---- ini: [MovesetSwap] Swap1..8 = "item_hex,type_hex" (e.g. "1A2B,72B1"); "" = empty ------------------------------------------------

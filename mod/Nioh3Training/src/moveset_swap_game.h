@@ -175,7 +175,12 @@ static int MsApply(int i, uint16_t inHand, const char** whyOut) {
     MsNoteApplied(e, cur); g_ms_row[i] = row;
     if (e->item == inHand) {
         uint32_t a68 = 0; uint64_t p = 0;
-        if (!MsRefresh(ctrl, &a68, &p)) { MsRowWrite(row, cur); MsNoteRestored(e); *whyOut = "refresh failed (row put back)"; return -1; }
+        if (!MsRefresh(ctrl, &a68, &p)) {
+            const int wrote = MsRowWrite(row, cur);
+            MsFinishRestore(e, wrote);
+            *whyOut = wrote ? "refresh failed (row put back)" : "refresh failed (put-back failed, own type kept)";
+            return -1;
+        }
         Log("MOVESET SWAP: item %X (%s) in your hands: row +0x58 %X -> %X, refresh: [ctrl+0xA68] %X, [ctrl+0x1D8] %llX%s", e->item, EwLogName(e->item), cur, w, a68,
             (unsigned long long)p, a68 == w ? "" : " - not installed yet (retried)");
         if (a68 != w) { g_ms_pendItem = e->item; g_ms_pendType = w; g_ms_pendTries = 0; g_ms_pendT = GetTickCount(); }
@@ -191,8 +196,13 @@ static int MsRestore(int only, uint16_t item, int mayCall, const char* reason) {
         uint64_t row = 0; uint32_t cur = 0;
         if (!MsRowType(e->item, &row, &cur)) continue;
         const uint32_t w = MsPlanRestore(e, cur);
-        if (w && MsRowWrite(row, w)) { ++n; hand |= e->item == inHand; Log("MOVESET SWAP: item %X (%s): row +0x58 %X -> %X (its own type) - %s", e->item, EwLogName(e->item), cur, w, reason); }
-        MsNoteRestored(e);
+        int wrote = 1;
+        if (w) {
+            wrote = MsRowWrite(row, w);
+            if (wrote) { ++n; hand |= e->item == inHand; Log("MOVESET SWAP: item %X (%s): row +0x58 %X -> %X (its own type) - %s", e->item, EwLogName(e->item), cur, w, reason); }
+            else Log("MOVESET SWAP: item %X (%s): put-back failed, row still %X, own type %X kept - %s", e->item, EwLogName(e->item), cur, e->orig, reason);
+        }
+        MsFinishRestore(e, wrote);
     }
     if (hand) {
         uint64_t ctrl = 0; const char* busy = MsBusy(&ctrl); uint32_t a68 = 0; uint64_t p = 0;
@@ -205,7 +215,7 @@ static int MsRestore(int only, uint16_t item, int mayCall, const char* reason) {
 static void MsUnloadRestore(void) {  // DLL unload: rows only, from the addresses kept at apply time (no game call at all here)
     for (int i = 0; i < MS_MAX; ++i) {
         MsEntry* e = &g_ms_tbl.e[i]; const uint64_t row = e->applied ? g_ms_row[i] : 0; uint32_t cur = 0;
-        if (row && EwRd(row + 0x58, &cur, 4)) { const uint32_t w = MsPlanRestore(e, cur); if (w) MsRowWrite(row, w); MsNoteRestored(e); }
+        if (row && EwRd(row + 0x58, &cur, 4)) { const uint32_t w = MsPlanRestore(e, cur); MsFinishRestore(e, !w || MsRowWrite(row, w)); }
     }
 }
 
@@ -224,7 +234,9 @@ static __attribute__((noinline)) int MsRequestRun(int bag, uint32_t type, const 
     if (!type) {  // own moveset again
         const int k = MsFind(&g_ms_tbl, item);
         if (k < 0) { MsDone(1, "%s already has its own moveset", EwLogName(item)); return 1; }
-        MsRestore(1, item, 1, src); MsClear(&g_ms_tbl.e[k]); MsSaveIni();
+        MsRestore(1, item, 1, src);
+        if (g_ms_tbl.e[k].applied) { MsDone(0, "%s: put-back failed, its own type is kept", EwLogName(item)); return 0; }
+        MsClear(&g_ms_tbl.e[k]); MsSaveIni();
         MsDone(1, "%s: its own moveset again", EwLogName(item));
         return 1;
     }
@@ -250,10 +262,15 @@ static __attribute__((noinline)) int MsRequestRun(int bag, uint32_t type, const 
     const int k = MsSet(&g_ms_tbl, item, type);
     if (k < 0) { MsDone(0, MsTypeAllowed(type) ? "already %d weapons swapped (reset one first)" : "type %X is not a weapon type", MsTypeAllowed(type) ? MS_MAX : (int)type); return 0; }
     // a different target for an applied entry: put the own type back first, then apply the new one
-    if (existed && keep.applied && keep.target != type) { g_ms_tbl.e[k].target = keep.target; MsRestore(1, item, 0, "new target"); g_ms_tbl.e[k].target = type; }
+    if (existed && keep.applied && keep.target != type) {
+        g_ms_tbl.e[k].target = keep.target; MsRestore(1, item, 0, "new target");
+        if (g_ms_tbl.e[k].applied) { g_ms_tbl.e[k] = keep; MsDone(0, "%s: could not put its own type back, so %s moves were not applied", EwLogName(item), MsTypeName(type)); return 0; }
+        g_ms_tbl.e[k].target = type;
+    }
     const char* why = 0; const int r = MsApply(k, inHand, &why);
     if (r < 0) {
-        if (!existed) MsClear(&g_ms_tbl.e[k]); else if (keep.applied && keep.target != type) { g_ms_tbl.e[k] = keep; g_ms_tbl.e[k].applied = 0; const char* w2; MsApply(k, inHand, &w2); }
+        if (!existed) { if (!g_ms_tbl.e[k].applied) MsClear(&g_ms_tbl.e[k]); }
+        else if (keep.applied && keep.target != type && !g_ms_tbl.e[k].applied) { g_ms_tbl.e[k] = keep; g_ms_tbl.e[k].applied = 0; const char* w2; MsApply(k, inHand, &w2); }
         MsDone(0, "%s -> %s moves refused: %s", EwLogName(item), MsTypeName(type), why ? why : "?");
         return 0;
     }
@@ -303,6 +320,7 @@ static void MsTick(void) {
         return;
     }
     if (turnedOff) { const int n = MsRestore(0, 0, 1, "Moveset swap turned OFF"); Log("MOVESET SWAP: turned OFF - %d weapon(s) have their own moveset again", n); }
+    else if (!on && anyApplied && now - tApply >= 1000) { tApply = now; MsRestore(0, 0, 1, "OFF put-back retry"); }
     if (turnedOn) { Log("MOVESET SWAP: turned ON"); memset(whyHash, 0, sizeof whyHash); }
     const uint8_t* gs = GameState();
     const int loading = !gs || gs[2];
@@ -381,8 +399,11 @@ static void MsCmd(const char* rest) {  // rest = text after 'ew moves'
     if (!*rest) { MsDiag(); return; }
     if (!strncmp(rest, "reset", 5)) {
         const int n = MsRestore(0, 0, 1, "'ew moves reset'");
-        for (int i = 0; i < MS_MAX; ++i) MsClear(&g_ms_tbl.e[i]);
-        MsSaveIni(); MsDone(1, "reset: %d weapon(s) have their own moveset again, list cleared", n);
+        int left = 0;
+        for (int i = 0; i < MS_MAX; ++i) { if (g_ms_tbl.e[i].applied) { ++left; continue; } MsClear(&g_ms_tbl.e[i]); }
+        MsSaveIni();
+        if (left) MsDone(0, "reset: %d put back, %d still swapped (put-back failed, own type kept)", n, left);
+        else MsDone(1, "reset: %d weapon(s) have their own moveset again, list cleared", n);
         return;
     }
     if (!strncmp(rest, "on", 2) || !strncmp(rest, "off", 3)) {

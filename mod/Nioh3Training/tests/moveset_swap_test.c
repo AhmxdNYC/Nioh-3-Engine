@@ -65,7 +65,13 @@ int main(void) {
       expect(MsPlanApply(&f, 0x72B1) == 0 && !f.applied && MsPlanRestore(&f, 0x72B1) == 0, "already that type: never restored");
       expect(MsPlanApply(&f, 0) == 0 && MsPlanApply(&f, 0x3C2E) == 0, "non-weapon row never touched");
       MsEntry g = {0x300, 0x72B1, 0x3C2E, 1}; expect(MsPlanRestore(&g, 0x72B1) == 0, "bad orig never written");
-      MsClear(&g); expect(!g.item && !g.applied, "clear"); }
+      MsClear(&g); expect(!g.item && !g.applied, "clear");
+      // a failed put-back cleared applied while the row still shows the target
+      MsEntry h = {0x100, 0x72B1, 0x1909, 0};
+      expect(MsPlanApply(&h, 0x72B1) == 0 && h.orig == 0x1909 && h.applied, "failed put-back does not store the foreign type");
+      expect(MsPlanRestore(&h, 0x72B1) == 0x1909, "reset still writes the own type");
+      expect(!MsFinishRestore(&h, 0) && h.applied && h.orig == 0x1909, "failed write keeps the entry");
+      expect(MsFinishRestore(&h, 1) && !h.applied && h.orig == 0x1909, "write that stuck clears applied only"); }
     // refusals
     expect(MsWhy(1, 0, 0x1909, 0x72B1, 1) != 0, "online refused");
     expect(MsWhy(0, "busy", 0x1909, 0x72B1, 1) != 0, "busy refused");
