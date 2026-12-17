@@ -7,6 +7,9 @@
 - **Fewer thread walks:** the performance snapshot and the heartbeat now look only at Engine Fix's own threads instead of taking a snapshot of every thread on the PC.
 - **ASI loader import fix:** the ASI loader (`dinput8.dll`) routes a few of the game's Windows calls (Sleep, lock and timer calls) through its own wrappers. After every mod has loaded, Engine Fix points those calls back at Windows directly (about 1.5% less CPU on PC2). Only the loader's own wrappers are undone; other mods' hooks are never touched. New setting `[Perf] IATS = 1` (on by default; `0` = keep the loader's wrappers).
 
-Only `Nioh3EngineFix.asi` changed. `Nioh3Training.asi`, `Nioh3BossRematch.asi`, `Nioh3CamKiProbe.asi`, `Nioh3Updater.exe` and Nioh 3 Mod Forge are the same as `v1.9.29`.
+### Nioh 3 Mod Forge
+- Settings list now includes the two new Engine Fix settings (null object skip, ASI loader import fix).
+
+`Nioh3Training.asi`, `Nioh3BossRematch.asi`, `Nioh3CamKiProbe.asi` and `Nioh3Updater.exe` are the same as `v1.9.29`.
 
 For a fresh installation use `Nioh3-Setup.exe`, `Nioh3-Setup-Linux.pyz`, or the full-install ZIP (includes the loader). The combined ZIP is an update payload; existing installs update through Nioh3Updater or the in-game Update page.
