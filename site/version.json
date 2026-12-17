@@ -1,5 +1,5 @@
 {
-  "version": "1.9.30",
+  "version": "1.9.31",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "Adds 1-click Freeze Capture (30s) in Nioh 3 Mod Forge (Tools) plus standalone Nioh3-Emergency-Capture.cmd to capture boot freezes, slow loads, and startup crashes with automatic privacy-scrubbed upload to the issue tracker. Also fixes Mod Forge's release scanner so future standalone forge-v* updates are always detected regardless of GitHub release ordering."
+  "notes": "Fixes massive DLC2 launch-time CPU stall & freeze (especially on 4-core CPUs): upgrades gamerva pattern scanning across EngineFix, Boss Rematch, Training, and CamKiProbe from ~900 separate 60 MB executable scans (~55 GB) to a single-pass 2-byte-indexed batch scan, adds an O(1) known-build site verifier in EngineFix, and caps boot-wait Sleep(0) to 2 seconds. Cuts DLC2 mod initialization from ~23s (12-thread desktop) / 60-78s @ 100% CPU (4-core) down to under 1 second!"
 }

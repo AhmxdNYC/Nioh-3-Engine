@@ -52,8 +52,8 @@ namespace Shrine {
     public static class UpdateChecker {
         public const string LatestReleaseApi = "https://api.github.com/repos/AhmxdNYC/Nioh-3-Engine/releases/latest";
         public const string ReleasesListApi = "https://api.github.com/repos/AhmxdNYC/Nioh-3-Engine/releases?per_page=10";
-        public const string FallbackInstalledVersion = "1.9.30";
-        public const string ForgeAppVersion = "1.9.30";
+        public const string FallbackInstalledVersion = "1.9.31";
+        public const string ForgeAppVersion = "1.9.31";
         public static Func<string> FetchJsonOverride;
         public static Func<string> FetchReleasesListOverride;
 
