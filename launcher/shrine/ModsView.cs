@@ -669,9 +669,27 @@ namespace Shrine {
             };
             headerRow.Children.Add(emblem);
 
-            // Right-side master pack toggle button
+            // Right-side Edit (for custom packs) + master pack toggle button
             var rightWrap = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 12, 0) };
             DockPanel.SetDock(rightWrap, Dock.Right);
+            if (library != null && library.IsCustomPack(packName)) {
+                var editPackBtn = new Button {
+                    Content = "Edit",
+                    Padding = new Thickness(9, 6, 9, 6),
+                    FontSize = 11.5,
+                    Margin = new Thickness(0, 0, 6, 0),
+                    Background = Brush("#1A1511"),
+                    BorderBrush = Brush("#3E3226"),
+                    Foreground = Brush("#C4B79C"),
+                    ToolTip = "Edit, rename, or ungroup this custom Mod Pack"
+                };
+                string capEditName = packName;
+                editPackBtn.Click += delegate(object sender, RoutedEventArgs e) {
+                    e.Handled = true;
+                    OpenModPackDialog(capEditName);
+                };
+                rightWrap.Children.Add(editPackBtn);
+            }
             var masterBtn = new Button {
                 Content = allOn ? "On" : anyOn ? ("On (" + active + "/" + total + ")") : "Off",
                 MinWidth = 76,
@@ -762,6 +780,180 @@ namespace Shrine {
                 outerStack.Children.Add(childHost);
             }
             return outerStack;
+        }
+
+        void OpenModPackDialog(string editPackName) {
+            if (library == null) { Say("Choose the game folder first."); return; }
+            var allMods = library.Read();
+            if (allMods.Count < 2) {
+                ForgeAudio.Play(ForgeSound.Warn);
+                Say("Install at least 2 mods before creating a Mod Pack.");
+                return;
+            }
+            bool isEdit = !string.IsNullOrWhiteSpace(editPackName);
+            ForgeAudio.Play(ForgeSound.Tab);
+
+            var dlg = new Window {
+                Title = isEdit ? ("Edit Mod Pack — " + editPackName) : "Create Mod Pack",
+                Owner = Window,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Width = 480,
+                Height = 520,
+                ResizeMode = ResizeMode.NoResize,
+                Background = Brush("#120F0D"),
+                Foreground = Brush("#F4EFE6")
+            };
+            var root = new DockPanel { Margin = new Thickness(18) };
+
+            var header = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
+            DockPanel.SetDock(header, Dock.Top);
+            header.Children.Add(new TextBlock {
+                Text = isEdit ? "Edit Custom Mod Pack" : "Create Custom Mod Pack",
+                FontSize = 16,
+                FontWeight = FontWeights.Bold,
+                Foreground = Brush("#F6D86B")
+            });
+            header.Children.Add(new TextBlock {
+                Text = "Group 2 or more installed mods into one collapsible pack card with a shared On/Off switch.",
+                FontSize = 12,
+                Foreground = Brush("#A79E8F"),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 4, 0, 10)
+            });
+            header.Children.Add(new TextBlock {
+                Text = "Pack name",
+                FontSize = 12,
+                Foreground = Brush("#D4C9B6"),
+                Margin = new Thickness(0, 0, 0, 4)
+            });
+            var nameBox = new TextBox {
+                Text = isEdit ? editPackName : "",
+                MaxLength = 60,
+                Padding = new Thickness(9, 6, 9, 6),
+                FontSize = 13,
+                Background = Brush("#1B1612"),
+                Foreground = Brush("#F7F1E5"),
+                BorderBrush = Brush("#4A3B28"),
+                CaretBrush = Brush("#F6D86B")
+            };
+            header.Children.Add(nameBox);
+            var errText = new TextBlock {
+                Text = "",
+                Foreground = Brush("#F2A93B"),
+                FontSize = 12,
+                Margin = new Thickness(0, 6, 0, 0),
+                Visibility = Visibility.Collapsed
+            };
+            header.Children.Add(errText);
+            root.Children.Add(header);
+
+            var footer = new DockPanel { Margin = new Thickness(0, 12, 0, 0) };
+            DockPanel.SetDock(footer, Dock.Bottom);
+            if (isEdit) {
+                var ungroupBtn = new Button {
+                    Content = "Ungroup Pack",
+                    Padding = new Thickness(12, 6, 12, 6),
+                    FontSize = 12,
+                    Background = Brush("#2A1410"),
+                    BorderBrush = Brush("#7A3326"),
+                    Foreground = Brush("#F29B88"),
+                    ToolTip = "Remove the pack grouping (no mod files are deleted)"
+                };
+                DockPanel.SetDock(ungroupBtn, Dock.Left);
+                ungroupBtn.Click += delegate {
+                    Run(delegate {
+                        library.UngroupCustomPack(editPackName);
+                        ForgeAudio.Play(ForgeSound.ToggleOff);
+                        ActivityLog.Record(library.Root, "PACK_UNGROUP", editPackName);
+                        dlg.Close();
+                        Refresh();
+                        Say("Ungrouped Mod Pack \"" + editPackName + "\" (all mods kept).");
+                    });
+                };
+                footer.Children.Add(ungroupBtn);
+            }
+            var btnRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            var cancelBtn = new Button { Content = "Cancel", Padding = new Thickness(14, 6, 14, 6), FontSize = 12.5, Margin = new Thickness(0, 0, 8, 0) };
+            cancelBtn.Click += delegate { dlg.Close(); };
+            var saveBtn = new Button {
+                Content = isEdit ? "Save Pack" : "Create Pack",
+                Padding = new Thickness(16, 6, 16, 6),
+                FontSize = 12.5,
+                FontWeight = FontWeights.SemiBold,
+                Background = Brush("#2B2214"),
+                BorderBrush = Brush("#D4B254"),
+                Foreground = Brush("#F6D86B")
+            };
+            btnRow.Children.Add(cancelBtn);
+            btnRow.Children.Add(saveBtn);
+            footer.Children.Add(btnRow);
+            root.Children.Add(footer);
+
+            var checkMap = new List<Tuple<CheckBox, Mod>>();
+            var listStack = new StackPanel { Margin = new Thickness(4) };
+            foreach (var m in allMods) {
+                bool preChecked = isEdit && string.Equals(m.PackName, editPackName, StringComparison.OrdinalIgnoreCase);
+                string label = names.Shown(m.Name, m.DisplayName);
+                string meta = label.Equals(m.Name, StringComparison.OrdinalIgnoreCase) ? "" : ("  (" + m.Name + ")");
+                if (!string.IsNullOrEmpty(m.PackName) && !preChecked) meta += "  [in: " + m.PackName + "]";
+                var cb = new CheckBox {
+                    Content = label + meta,
+                    IsChecked = preChecked,
+                    Foreground = Brush("#ECE6DA"),
+                    FontSize = 12.5,
+                    Margin = new Thickness(4, 4, 4, 4)
+                };
+                checkMap.Add(Tuple.Create(cb, m));
+                listStack.Children.Add(cb);
+            }
+            var scroll = new ScrollViewer {
+                Content = listStack,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Background = Brush("#171310")
+            };
+            var listBorder = new Border {
+                Child = scroll,
+                BorderBrush = Brush("#362B20"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(4)
+            };
+            root.Children.Add(listBorder);
+
+            saveBtn.Click += delegate {
+                string newName = (nameBox.Text ?? "").Trim();
+                var selected = checkMap.Where(t => t.Item1.IsChecked == true).Select(t => t.Item2.Name).ToList();
+                if (string.IsNullOrWhiteSpace(newName)) {
+                    errText.Text = "Enter a pack name.";
+                    errText.Visibility = Visibility.Visible;
+                    return;
+                }
+                if (selected.Count < 2) {
+                    errText.Text = "Select at least 2 mods for the Mod Pack.";
+                    errText.Visibility = Visibility.Visible;
+                    return;
+                }
+                Run(delegate {
+                    library.SaveCustomPackExact(isEdit ? editPackName : null, newName, selected);
+                    // Keep all pack members in the same category so they collapse together cleanly
+                    try {
+                        var cats = Arrangement.Read(library.Root, allMods.Select(x => x.Name));
+                        var anchorObj = cats.FirstOrDefault(c => c.Mods.Contains(selected[0], StringComparer.OrdinalIgnoreCase));
+                        string anchorCat = anchorObj != null ? anchorObj.Name : Arrangement.Ungrouped;
+                        foreach (string modName in selected.Skip(1)) {
+                            Arrangement.Move(library, modName, anchorCat, null, false);
+                        }
+                    } catch { }
+                    ForgeAudio.Play(ForgeSound.ForgeImport);
+                    ActivityLog.Record(library.Root, isEdit ? "PACK_EDIT" : "PACK_CREATE", newName + " (" + selected.Count + " mods)");
+                    dlg.Close();
+                    Refresh();
+                    Say((isEdit ? "Updated" : "Created") + " Mod Pack \"" + newName + "\" with " + selected.Count + " mods.");
+                });
+            };
+
+            dlg.Content = root;
+            nameBox.Focus();
+            dlg.ShowDialog();
         }
 
         SettingCategory FindSettingCategoryObjForMod(Mod item) {

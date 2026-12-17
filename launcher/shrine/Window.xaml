@@ -595,6 +595,7 @@
           <StackPanel Name="Warnings" Margin="0,8,0,0"/>
         </StackPanel>
         <DockPanel Grid.Row="2" Margin="0,12,0,8">
+          <Button Name="NewModPack" DockPanel.Dock="Right" Content="+ Mod Pack" Padding="12,5" FontSize="12.5" Margin="6,0,0,0" ToolTip="Group installed mods into a custom collapsible Mod Pack"/>
           <Button Name="NewCategory" DockPanel.Dock="Right" Content="+ Category" Padding="12,5" FontSize="12.5" ToolTip="Create a custom mod category"/>
           <StackPanel Name="CategoryEditor" DockPanel.Dock="Right" Orientation="Horizontal" Visibility="Collapsed">
             <TextBox Name="CategoryName" Width="172" MaxLength="60" Padding="7,4" VerticalContentAlignment="Center" AutomationProperties.Name="Category name"/>

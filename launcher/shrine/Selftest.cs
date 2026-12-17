@@ -1979,6 +1979,20 @@ namespace Shrine {
             var commMods = plib.Read().Where(m => m.PackName == "Combat Overhaul Pack").ToList();
             Check(packImp.Contains("Combat Overhaul Pack") && commMods.Count == 2 && commMods.All(m => !m.Enabled),
                 "ImportModPack imports community multi-.asi pack parked Off and groups both under Combat Overhaul Pack");
+            // In-app custom Mod Pack creation, editing/renaming, and ungrouping without deleting files
+            plib.SaveCustomPackExact(null, "My Boss Pack", new[] { "Mods/BossRematch", "Mods/StyleMeter" });
+            Check(plib.IsCustomPack("My Boss Pack")
+                && plib.Read().Count(m => m.PackName == "My Boss Pack") == 2,
+                "SaveCustomPackExact creates a custom Mod Pack from already-installed mods (overriding default pack)");
+            plib.SaveCustomPackExact("My Boss Pack", "Renamed Boss Pack", new[] { "Mods/BossRematch", "Mods/StyleMeter", "QuickStep.asi" });
+            Check(!plib.IsCustomPack("My Boss Pack") && plib.IsCustomPack("Renamed Boss Pack")
+                && plib.Read().Count(m => m.PackName == "Renamed Boss Pack") == 3,
+                "SaveCustomPackExact renames and updates members of an existing custom Mod Pack");
+            plib.UngroupCustomPack("Renamed Boss Pack");
+            Check(!plib.IsCustomPack("Renamed Boss Pack")
+                && plib.Read().Any(m => m.Name == "QuickStep.asi")
+                && plib.Read().First(m => m.Name == "Mods/BossRematch").PackName == "Engine Fix Side Mods",
+                "UngroupCustomPack removes custom pack grouping while preserving all mod files");
         }
 
         static List<TextBlock> WalkTextBlocks(object node) {

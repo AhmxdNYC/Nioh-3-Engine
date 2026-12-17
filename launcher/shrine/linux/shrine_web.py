@@ -117,6 +117,7 @@ class ForgeState:
                         "is_module": m.is_module,
                         "pack_id": m.pack_id,
                         "pack_name": m.pack_name,
+                        "is_custom_pack": bool(m.pack_name and self.library.is_custom_pack(m.pack_name)),
                         "disarmed": (
                             lib.read_disarmed_at_start_from_ini(self.library.companion_config_path(m))
                             if (m.enabled and not m.conflict and hasattr(self.library, "companion_config_path"))
@@ -213,7 +214,17 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#14110e;border-top:1px 
   <div id="tabMods">
     <div id="dropZone" class="drop">
       <div><strong>Drop mods here (.asi, .zip, or standalone dinput8.dll)</strong><div class="muted">Cancel Mod &amp; proxy DLLs auto-convert to .asi without touching Ultimate ASI Loader.</div></div>
-      <div><input id="filePick" type="file" multiple style="display:none" onchange="uploadFiles(this.files)"><button onclick="document.getElementById('filePick').click()">Browse Files</button></div>
+      <div style="display:flex;gap:8px;align-items:center"><input id="filePick" type="file" multiple style="display:none" onchange="uploadFiles(this.files)"><button onclick="openPackModal(null)">+ Mod Pack</button><button onclick="document.getElementById('filePick').click()">Browse Files</button></div>
+    </div>
+    <div id="packModal" class="hidden" style="background:#18130f;border:1px solid #c8a858;border-radius:6px;padding:14px;margin-bottom:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><strong id="packModalTitle" style="color:#f6d86b">Create Mod Pack</strong><button onclick="closePackModal()">Close</button></div>
+      <input id="packNameIn" type="text" placeholder="Pack name (e.g. Combat Overhaul)" style="width:100%;margin-bottom:8px">
+      <div id="packModChecks" style="max-height:180px;overflow:auto;border:1px solid #302820;padding:8px;border-radius:4px;margin-bottom:10px"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end">
+        <button id="packUngroupBtn" class="hidden" style="margin-right:auto;color:#f29b88;border-color:#7a3326" onclick="ungroupPack()">Ungroup Pack</button>
+        <button onclick="closePackModal()">Cancel</button>
+        <button class="primary" onclick="savePackModal()">Save Pack</button>
+      </div>
     </div>
     <div id="modsList"></div>
   </div>
@@ -298,7 +309,14 @@ function render(){
       const pb=document.createElement('button'); pb.textContent=active?`ON (${active}/${members.length})`:'OFF';
       if (active) pb.className='primary';
       pb.onclick=(ev)=>{ ev.stopPropagation(); api('/api/toggle_pack', {pack_id:m.pack_id, enabled: !active}); };
-      hdr.appendChild(titleDiv); hdr.appendChild(pb); ml.appendChild(hdr);
+      const pact=document.createElement('div'); pact.style.display='flex'; pact.style.gap='6px'; pact.style.alignItems='center';
+      if (m.is_custom_pack) {
+        const eb=document.createElement('button'); eb.textContent='Edit';
+        eb.onclick=(ev)=>{ ev.stopPropagation(); openPackModal(m.pack_name); };
+        pact.appendChild(eb);
+      }
+      pact.appendChild(pb);
+      hdr.appendChild(titleDiv); hdr.appendChild(pact); ml.appendChild(hdr);
       if (open) {
         const sub=document.createElement('div'); sub.style.marginLeft='20px'; sub.style.borderLeft='2px solid #3e2e1d'; sub.style.paddingLeft='10px';
         members.forEach(x=>sub.appendChild(makeCard(x)));
@@ -351,6 +369,33 @@ function renderSettings(){
 function setFolder(){api('/api/root',{root:document.getElementById('rootInput').value});}
 function toggleAutoFix(){api('/api/autofix',{});}
 function toggleAll(){api('/api/toggle_all',{});}
+let EDIT_PACK_NAME = null;
+function openPackModal(editName){
+  if (!STATE || STATE.mods.length < 2) { document.getElementById('status').textContent='Install at least 2 mods to create a Mod Pack.'; return; }
+  EDIT_PACK_NAME = editName;
+  document.getElementById('packModalTitle').textContent = editName ? ('Edit Mod Pack — ' + editName) : 'Create Custom Mod Pack';
+  document.getElementById('packNameIn').value = editName || '';
+  document.getElementById('packUngroupBtn').classList.toggle('hidden', !editName);
+  const box = document.getElementById('packModChecks'); box.innerHTML = '';
+  STATE.mods.forEach(m=>{
+    const lbl=document.createElement('label'); lbl.style.display='block'; lbl.style.margin='4px 0';
+    const cb=document.createElement('input'); cb.type='checkbox'; cb.value=m.name;
+    cb.checked = !!(editName && m.pack_name && m.pack_name.toLowerCase() === editName.toLowerCase());
+    lbl.appendChild(cb); lbl.appendChild(document.createTextNode(' ' + m.shown_name + (m.shown_name!==m.name?` (${m.name})`:'') + (m.pack_name && !cb.checked ? ` [in: ${m.pack_name}]`:'')));
+    box.appendChild(lbl);
+  });
+  document.getElementById('packModal').classList.remove('hidden');
+}
+function closePackModal(){ document.getElementById('packModal').classList.add('hidden'); }
+function savePackModal(){
+  const name = document.getElementById('packNameIn').value.trim();
+  const mods = [...document.querySelectorAll('#packModChecks input:checked')].map(x=>x.value);
+  api('/api/pack/save', {old_name: EDIT_PACK_NAME, name, mods}).then(()=>closePackModal());
+}
+function ungroupPack(){
+  if (!EDIT_PACK_NAME) return;
+  api('/api/pack/ungroup', {name: EDIT_PACK_NAME}).then(()=>closePackModal());
+}
 function launchGame(){api('/api/launch',{});}
 async function uploadFiles(files){
   const items=[];
@@ -474,6 +519,18 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
                             changed += 1
                     pname = members[0].pack_name if members else pid
                     msg = f"{pname} turned {'On' if target else 'Off'} ({changed} module(s))."
+                elif path == "/api/pack/save":
+                    assert state.library is not None
+                    old_name = body.get("old_name")
+                    new_name = str(body.get("name", ""))
+                    mod_list = [str(x) for x in (body.get("mods") or [])]
+                    state.library.save_custom_pack_exact(old_name, new_name, mod_list)
+                    msg = f"Saved Mod Pack \"{new_name}\" ({len(mod_list)} mods)."
+                elif path == "/api/pack/ungroup":
+                    assert state.library is not None
+                    pname = str(body.get("name", ""))
+                    state.library.ungroup_custom_pack(pname)
+                    msg = f"Ungrouped Mod Pack \"{pname}\" (all mods kept)."
                 elif path == "/api/setting":
                     assert state.settings_store is not None
                     sid = str(body.get("id", ""))

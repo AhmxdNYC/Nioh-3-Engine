@@ -830,23 +830,86 @@ class Library:
                 m_internal = v.lower() in ("1", "true", "yes")
         return m_name, m_display, m_dll, m_pack, m_internal
 
-    def _read_custom_packs(self) -> Dict[str, str]:
-        out: Dict[str, str] = {}
+    def _read_custom_packs_grouped(self) -> Dict[str, List[str]]:
+        grouped: Dict[str, List[str]] = {}
         path = _named(self.root, CUSTOM_PACKS_FILE)
         if not path or _is_link(path) or not os.path.isfile(path):
-            return out
+            return grouped
         try:
             with open(path, "r", encoding="utf-8") as fh:
                 raw = json.load(fh)
             if isinstance(raw, dict):
                 for pname, items in raw.items():
-                    if isinstance(pname, str) and isinstance(items, list):
-                        for item in items:
-                            if isinstance(item, str) and item.strip():
-                                out[item.strip().lower()] = pname.strip()
+                    if isinstance(pname, str) and pname.strip() and isinstance(items, list):
+                        clean = [x.strip() for x in items if isinstance(x, str) and x.strip()]
+                        if clean:
+                            grouped[pname.strip()] = clean
         except (OSError, ValueError):
             pass
+        return grouped
+
+    def _read_custom_packs(self) -> Dict[str, str]:
+        out: Dict[str, str] = {}
+        for pname, items in self._read_custom_packs_grouped().items():
+            for item in items:
+                out[item.lower()] = pname
         return out
+
+    def _write_custom_packs(self, grouped: Dict[str, List[str]]) -> None:
+        cleaned = {k: v for k, v in sorted(grouped.items(), key=lambda kv: kv[0].lower()) if v}
+        path = os.path.join(self.root, CUSTOM_PACKS_FILE)
+        if _is_link(path):
+            raise ShrineError(CUSTOM_PACKS_FILE + " is a link.")
+        tmp = path + ".shrine-tmp-" + uuid.uuid4().hex
+        with open(tmp, "wb") as fh:
+            fh.write((json.dumps(cleaned, indent=2) + "\n").encode("utf-8"))
+        os.replace(tmp, path)
+
+    def is_custom_pack(self, pack_name: str) -> bool:
+        if not pack_name or not pack_name.strip():
+            return False
+        want = pack_name.strip().lower()
+        return any(k.lower() == want for k in self._read_custom_packs_grouped())
+
+    def save_custom_pack_exact(self, old_name: Optional[str], new_name: str, mod_names: List[str]) -> None:
+        clean = _clean_display_name(new_name)
+        if not clean:
+            raise ShrineError("Enter a name for the Mod Pack.")
+        chosen = []
+        seen = set()
+        for m in mod_names:
+            ms = (m or "").strip()
+            if ms and ms.lower() not in seen:
+                seen.add(ms.lower())
+                chosen.append(ms)
+        if len(chosen) < 2:
+            raise ShrineError("Choose at least 2 mods to form a Mod Pack.")
+        grouped = self._read_custom_packs_grouped()
+        if old_name:
+            for k in list(grouped.keys()):
+                if k.lower() == old_name.strip().lower():
+                    del grouped[k]
+        for k in list(grouped.keys()):
+            if k.lower() == clean.lower():
+                del grouped[k]
+        chosen_low = {x.lower() for x in chosen}
+        for k in list(grouped.keys()):
+            grouped[k] = [x for x in grouped[k] if x.lower() not in chosen_low]
+        grouped[clean] = chosen
+        self._write_custom_packs(grouped)
+
+    def ungroup_custom_pack(self, pack_name: str) -> None:
+        if not pack_name or not pack_name.strip():
+            return
+        grouped = self._read_custom_packs_grouped()
+        want = pack_name.strip().lower()
+        removed = False
+        for k in list(grouped.keys()):
+            if k.lower() == want:
+                del grouped[k]
+                removed = True
+        if removed:
+            self._write_custom_packs(grouped)
 
     @staticmethod
     def _find_module_dll(mod_dir: str, folder: str, manifest_dll: str) -> Optional[str]:
@@ -1023,15 +1086,15 @@ class Library:
                         size = os.lstat(dll_path).st_size
                     except OSError:
                         size = 0
-                    if m_pack:
+                    if mkey in custom_packs:
+                        pack_name = custom_packs[mkey]
+                        pack_id = _pack_slug(pack_name)
+                    elif m_pack:
                         pack_name, pack_id = m_pack, _pack_slug(m_pack)
                     elif group.lower() == "performance":
                         pack_name, pack_id = "Nioh 3 Engine Fix", "pack:engine-fix"
                     elif group.lower() == "mods" and klow in FIRST_PARTY_SIDE_MODS:
                         pack_name, pack_id = "Engine Fix Side Mods", "pack:side-mods"
-                    elif mkey in custom_packs:
-                        pack_name = custom_packs[mkey]
-                        pack_id = _pack_slug(pack_name)
                     else:
                         pack_name, pack_id = "", ""
                     mod = Mod(

@@ -272,6 +272,7 @@ namespace Shrine {
                 pressedRow = null;
                 DragMod((string)source.Tag, data => DragDrop.DoDragDrop(source, data, DragDropEffects.Move));
             };
+            Find<Button>("NewModPack").Click += delegate { OpenModPackDialog(null); };
             Find<Button>("NewCategory").Click += delegate { EditCategory(true); };
             Find<Button>("CancelCategory").Click += delegate { EditCategory(false); };
             Find<Button>("SaveCategory").Click += delegate { Run(AddCategory); };

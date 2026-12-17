@@ -213,23 +213,7 @@ namespace Shrine {
             return map;
         }
 
-        public void RegisterCustomPack(string packName, IEnumerable<string> modNames) {
-            if (string.IsNullOrWhiteSpace(packName)) return;
-            string cleanPack = CleanDisplayName(packName);
-            if (string.IsNullOrEmpty(cleanPack)) return;
-            var current = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-            foreach (var kv in ReadCustomPackMap()) {
-                List<string> list;
-                if (!current.TryGetValue(kv.Value, out list)) { list = new List<string>(); current[kv.Value] = list; }
-                if (!list.Any(x => x.Equals(kv.Key, StringComparison.OrdinalIgnoreCase))) list.Add(kv.Key);
-            }
-            List<string> target;
-            if (!current.TryGetValue(cleanPack, out target)) { target = new List<string>(); current[cleanPack] = target; }
-            foreach (string mod in modNames) {
-                if (string.IsNullOrWhiteSpace(mod)) continue;
-                foreach (var list in current.Values) list.RemoveAll(x => x.Equals(mod, StringComparison.OrdinalIgnoreCase));
-                target.Add(mod);
-            }
+        void WriteCustomPacks(Dictionary<string, List<string>> current) {
             var sb = new StringBuilder();
             sb.AppendLine("{");
             var keys = current.Keys.Where(k => current[k].Count > 0).OrderBy(k => k, StringComparer.OrdinalIgnoreCase).ToList();
@@ -242,6 +226,60 @@ namespace Shrine {
             sb.AppendLine("}");
             string path = Path.Combine(Root, CustomPacksFile);
             AtomicIo.WriteBytesAtomic(Root, path, new UTF8Encoding(false).GetBytes(sb.ToString()), CustomPacksFile + " is a link.");
+        }
+
+        Dictionary<string, List<string>> ReadCustomPacksGrouped() {
+            var current = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var kv in ReadCustomPackMap()) {
+                List<string> list;
+                if (!current.TryGetValue(kv.Value, out list)) { list = new List<string>(); current[kv.Value] = list; }
+                if (!list.Any(x => x.Equals(kv.Key, StringComparison.OrdinalIgnoreCase))) list.Add(kv.Key);
+            }
+            return current;
+        }
+
+        public bool IsCustomPack(string packName) {
+            if (string.IsNullOrWhiteSpace(packName)) return false;
+            return ReadCustomPacksGrouped().ContainsKey(packName.Trim());
+        }
+
+        public void RegisterCustomPack(string packName, IEnumerable<string> modNames) {
+            if (string.IsNullOrWhiteSpace(packName)) return;
+            string cleanPack = CleanDisplayName(packName);
+            if (string.IsNullOrEmpty(cleanPack)) return;
+            var current = ReadCustomPacksGrouped();
+            List<string> target;
+            if (!current.TryGetValue(cleanPack, out target)) { target = new List<string>(); current[cleanPack] = target; }
+            foreach (string mod in modNames) {
+                if (string.IsNullOrWhiteSpace(mod)) continue;
+                foreach (var list in current.Values) list.RemoveAll(x => x.Equals(mod, StringComparison.OrdinalIgnoreCase));
+                target.Add(mod);
+            }
+            WriteCustomPacks(current);
+        }
+
+        public void SaveCustomPackExact(string oldPackName, string newPackName, IEnumerable<string> modNames) {
+            string cleanPack = CleanDisplayName(newPackName);
+            if (string.IsNullOrEmpty(cleanPack)) throw new IOException("Enter a name for the Mod Pack.");
+            var chosen = (modNames ?? Enumerable.Empty<string>())
+                .Where(m => !string.IsNullOrWhiteSpace(m))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (chosen.Count < 2) throw new IOException("Choose at least 2 mods to form a Mod Pack.");
+            var current = ReadCustomPacksGrouped();
+            if (!string.IsNullOrWhiteSpace(oldPackName)) current.Remove(oldPackName.Trim());
+            current.Remove(cleanPack);
+            foreach (string mod in chosen) {
+                foreach (var list in current.Values) list.RemoveAll(x => x.Equals(mod, StringComparison.OrdinalIgnoreCase));
+            }
+            current[cleanPack] = chosen;
+            WriteCustomPacks(current);
+        }
+
+        public void UngroupCustomPack(string packName) {
+            if (string.IsNullOrWhiteSpace(packName)) return;
+            var current = ReadCustomPacksGrouped();
+            if (current.Remove(packName.Trim())) WriteCustomPacks(current);
         }
 
         static string FindModuleDll(string dir, string folder, string manifestDll) {
@@ -533,10 +571,14 @@ namespace Shrine {
                     other.ClashWith = raw;
                     continue;
                 }
+                string ovPack;
+                customPacks.TryGetValue(baseName, out ovPack);
                 mods.Add(baseName, new Mod {
                     Name = baseName,
                     SourceFile = raw,
                     DisplayName = OverlayDisplayName(baseName, sample),
+                    PackName = ovPack,
+                    PackId = !string.IsNullOrEmpty(ovPack) ? PackSlug(ovPack) : null,
                     Enabled = !off,
                     IsOverlay = true,
                     Bytes = new FileInfo(path).Length,
@@ -594,22 +636,21 @@ namespace Shrine {
                         string modName = group + "/" + key;
                         bool enabled;
                         if (!iniMods.TryGetValue(key, out enabled)) enabled = true;
-                        string packName = mPack;
+                        string packName = null;
                         string packId = null;
-                        if (!string.IsNullOrEmpty(packName)) {
-                            packId = PackSlug(packName);
+                        string customP;
+                        if (customPacks.TryGetValue(modName, out customP)) {
+                            packName = customP;
+                            packId = PackSlug(customP);
+                        } else if (!string.IsNullOrEmpty(mPack)) {
+                            packName = mPack;
+                            packId = PackSlug(mPack);
                         } else if (group.Equals("Performance", StringComparison.OrdinalIgnoreCase)) {
                             packName = "Nioh 3 Engine Fix";
                             packId = "pack:engine-fix";
                         } else if (group.Equals("Mods", StringComparison.OrdinalIgnoreCase) && FirstPartySideMods.Contains(key)) {
                             packName = "Engine Fix Side Mods";
                             packId = "pack:side-mods";
-                        } else {
-                            string customP;
-                            if (customPacks.TryGetValue(modName, out customP)) {
-                                packName = customP;
-                                packId = PackSlug(customP);
-                            }
                         }
                         var mod = new Mod {
                             Name = modName,
