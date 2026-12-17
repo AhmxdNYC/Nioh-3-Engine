@@ -1961,6 +1961,13 @@ static bool LiveTuning(const char* key, const char* val, char* reply, size_t n) 
         Log("LIVE tuning: %s", reply);
         return true;
     }
+    if (!_stricmp(key, "IATS")) {  // #914 IATS live A/B (LiveCtl only): 1 = real kernel32 pointers, 0 = the loader's shims
+        const bool on = atoi(val) != 0;
+        const int k = iatshim::Live(on, &iatshim::RealStore);
+        snprintf(reply, n, "IATS = %d (%d of %d slots)", on ? 1 : 0, k, iatshim::g_nrecs);
+        Log("LIVE tuning: %s", reply);
+        return iatshim::g_nrecs > 0;
+    }
     if (gpuopt::SetVrsTuning(key, val, reply, n)) return true;  // #119730
     if (bkstats::SetTuning(key, val, reply, n)) return true;  // 1.7.58-bk1 KL_Div (bkstats.cpp)
     if (frameoverlap::SetTuning(key, val, reply, n)) return true;  // 1.7.59-fo1 FO / FO_Pct (frameoverlap.cpp)
@@ -4260,14 +4267,15 @@ DWORD WINAPI Worker(LPVOID) {
                 if (GetPrivateProfileIntW(k[0], k[1], 0, iniPath.c_str()))
                     Log("[%ls] %ls: moved to Nioh3BossRematch (set it in Nioh3BossRematch.ini; this ASI has no boss hooks since 1.7.41)", k[0], k[1]);
         }
-        if (cfg.iats) {  // #180786/#914 IATS (iatshim.h, [Perf] IATS = 0): undo the ASI loader's call shims on a few kernel32 import slots.
+        if (cfg.iats || livectl::Enabled()) {  // #180786/#914 IATS (iatshim.h, [Perf] IATS = 0): undo the ASI loader's call shims on a few kernel32 import slots.
             // Runs here, after code decryption and the whole install phase, i.e. long after the loader has loaded every ASI.
+            // With LiveCtl on and IATS = 0 the slots are only recorded, so a one-launch A/B can flip them (Tuning.IATS).
             iatshim::Hooks ih;
             ih.isLoaderCode = &iatshim::RealIsLoaderCode;
             ih.resolve = &iatshim::RealResolve;
             ih.store = &iatshim::RealStore;
             ih.log = &Log;
-            const iatshim::Result ir = iatshim::Undo(reinterpret_cast<uint8_t*>(g_base), ih);
+            const iatshim::Result ir = iatshim::Undo(reinterpret_cast<uint8_t*>(g_base), ih, cfg.iats != 0);
             Log("IATS: %d wanted kernel32 imports found, %d pointed into the ASI loader, %d restored, %d not restored", ir.found, ir.shimmed, ir.patched, ir.failed);
         }
         {  // #169579 DSC DrawSubmit counter (dsubcount.cpp, [Profiler] DrawSubmitCount = 0 by default): measurement only
