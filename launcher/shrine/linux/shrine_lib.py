@@ -11,10 +11,12 @@ which treats Foo.asi and foo.asi as the same file.
 """
 from __future__ import annotations
 
+import datetime
 import json
 import os
 import re
 import stat
+import struct
 import uuid
 import zipfile
 from dataclasses import dataclass, field
@@ -1869,6 +1871,227 @@ def settings_path() -> str:
         base = os.environ.get("LOCALAPPDATA", base)
         return os.path.join(base, "Nioh3Shrine", "game-folder.txt")
     return os.path.join(base, "nioh3-shrine", "game-folder.txt")
+
+
+DLC2_TIMESTAMP = 0x6B1FC343
+_MIN_VALID_PE_TIMESTAMP = 0x58000000
+_MAX_SCRIPT_BYTES = 1024 * 1024
+_LOADER_CANDIDATES = ("dinput8.dll", "winmm.dll", "version.dll")
+_FIRST_PARTY_STEMS = {
+    "nioh3engine", "nioh3enginefix", "nioh3bossrematch", "nioh3training", "nioh3camkiprobe",
+    "nioh3stylemeter", "nioh3framemeter", "nioh3dpsmeter", "nioh3colorfilters", "nioh3soulcores",
+    "nioh3extraweapons", "nioh3artsproficiency", "nioh3playerlog",
+}
+_VERIFIED_PATCH_PROOF_STEMS = {"cancel", "cancelmod", "cancel_mod", "nioh3-cancel-mod"}
+_OVERLAY_STEMS = {
+    "dxgi", "d3d12", "d3d11", "d3d9", "reshade", "reshade64", "optiscaler", "specialk", "specialk64",
+}
+_SKILL_318_OLD = re.compile(r"\b0xB440\b", re.IGNORECASE)
+_SKILL_318_NEW = re.compile(r"\b0xB450\b", re.IGNORECASE)
+_SKILL_1_OLD = re.compile(r"\b(?:0xA0B28|0x11720|0x10F08|0x45BA228)\b", re.IGNORECASE)
+
+
+@dataclass
+class CompatIssue:
+    mod_name: str
+    kind: str  # "outdated_broken" or "pre_patch"
+    badge: str
+    short_reason: str
+    detail: str
+    mod_timestamp: int = 0
+
+
+@dataclass
+class CompatReport:
+    game_timestamp: int = 0
+    is_dlc2_or_newer: bool = False
+    per_mod: Dict[str, CompatIssue] = field(default_factory=dict)
+    enabled_outdated: List[CompatIssue] = field(default_factory=list)
+    enabled_pre_patch: List[CompatIssue] = field(default_factory=list)
+    primary_loader: str = ""
+    all_ual_loaders: List[str] = field(default_factory=list)
+    duplicate_loaders: List[str] = field(default_factory=list)
+
+    def for_mod(self, mod_name: str) -> Optional[CompatIssue]:
+        if not mod_name:
+            return None
+        return self.per_mod.get(mod_name.lower())
+
+
+def read_pe_timestamp(path: Optional[str]) -> Optional[int]:
+    if not path or not os.path.isfile(path) or _is_link(path):
+        return None
+    try:
+        with open(path, "rb") as fh:
+            head = fh.read(64)
+            if len(head) < 64 or head[:2] != b"MZ":
+                return None
+            pe_off = struct.unpack_from("<I", head, 0x3C)[0]
+            fh.seek(pe_off)
+            pe_hdr = fh.read(12)
+            if len(pe_hdr) < 12 or pe_hdr[:4] != b"PE\x00\x00":
+                return None
+            return struct.unpack_from("<I", pe_hdr, 8)[0]
+    except OSError:
+        return None
+
+
+def format_utc_date(ts: int) -> str:
+    try:
+        dt = datetime.datetime.fromtimestamp(ts, tz=datetime.timezone.utc)
+        return dt.strftime("%Y-%m-%d")
+    except (OSError, OverflowError, ValueError):
+        return f"0x{ts:08X}"
+
+
+def scan_ual_loaders(root: str) -> List[str]:
+    uals: List[str] = []
+    if not root or not os.path.isdir(root):
+        return uals
+    for cand in _LOADER_CANDIDATES:
+        full = _named(root, cand)
+        if not full or not os.path.isfile(full) or _is_link(full):
+            continue
+        try:
+            sz = os.path.getsize(full)
+            if sz <= 0 or sz > MAX_BYTES:
+                continue
+            if _is_ual(_read_limited(full)):
+                uals.append(os.path.basename(full))
+        except OSError:
+            pass
+    return uals
+
+
+def _resolve_mod_binary(root: str, mod: Mod) -> Optional[str]:
+    if not root or not mod or not mod.name:
+        return None
+    rel = mod.name.replace("/", os.sep)
+    active = os.path.join(root, rel)
+    if os.path.isfile(active) and not _is_link(active):
+        return active
+    parked = active + PARKED
+    if os.path.isfile(parked) and not _is_link(parked):
+        return parked
+    return None
+
+
+def _read_small_text(path: str) -> str:
+    if not path or not os.path.isfile(path) or _is_link(path):
+        return ""
+    try:
+        sz = os.path.getsize(path)
+        if sz <= 0 or sz > _MAX_SCRIPT_BYTES:
+            return ""
+        with open(path, "r", encoding="utf-8", errors="replace") as fh:
+            return fh.read()
+    except OSError:
+        return ""
+
+
+def _inspect_skill_mod(root: str, mod: Mod) -> Optional[CompatIssue]:
+    reasons: List[str] = []
+    t318 = _read_small_text(os.path.join(root, "Nioh3SkillMod", "scripts", "items", "318.enable.lua"))
+    if t318 and _SKILL_318_OLD.search(t318) and not _SKILL_318_NEW.search(t318):
+        reasons.append("scripts/items/318.enable.lua writes pre-DLC2 offset +0xB440 (corrupts live Character memory on DLC2)")
+    t1 = _read_small_text(os.path.join(root, "Nioh3SkillMod", "scripts", "items", "1.enable.lua"))
+    if t1 and _SKILL_1_OLD.search(t1):
+        reasons.append("scripts/items/1.enable.lua uses pre-DLC2 memory offsets")
+    ts = read_pe_timestamp(_resolve_mod_binary(root, mod))
+    if ts is not None and _MIN_VALID_PE_TIMESTAMP <= ts < DLC2_TIMESTAMP:
+        reasons.append(f"binary built {format_utc_date(ts)} (before DLC2)")
+    if not reasons:
+        return None
+    return CompatIssue(
+        mod_name=mod.name,
+        kind="outdated_broken",
+        badge="⚠ OUTDATED FOR DLC2",
+        short_reason="Pre-DLC2 Skill Mod — crashes / corrupts memory on DLC2",
+        detail="Nioh3SkillMod is built for an older Nioh 3 patch (" + "; ".join(reasons)
+        + "). Disable it until a DLC2 update is released.",
+        mod_timestamp=ts or 0,
+    )
+
+
+def inspect_mod_compat(root: str, mods: List[Mod]) -> CompatReport:
+    report = CompatReport()
+    if not root or not os.path.isdir(root):
+        return report
+
+    exe = _named(root, GAME_EXE) or os.path.join(root, GAME_EXE)
+    game_ts = read_pe_timestamp(exe)
+    if game_ts is not None:
+        report.game_timestamp = game_ts
+        report.is_dlc2_or_newer = game_ts >= DLC2_TIMESTAMP
+
+    uals = scan_ual_loaders(root)
+    report.all_ual_loaders = list(uals)
+    if len(uals) >= 2:
+        primary = next((u for u in uals if u.lower() == "dinput8.dll"), uals[0])
+        report.primary_loader = primary
+        report.duplicate_loaders = [u for u in uals if u.lower() != primary.lower()]
+
+    if not report.is_dlc2_or_newer or not mods:
+        return report
+
+    for mod in mods:
+        if not mod or not mod.name or mod.is_module:
+            continue
+        fname = os.path.basename(mod.name.replace("/", os.sep))
+        stem = os.path.splitext(fname)[0].lower()
+        if not stem:
+            continue
+        if stem == "nioh3skillmod":
+            issue = _inspect_skill_mod(root, mod)
+            if issue is not None:
+                report.per_mod[mod.name.lower()] = issue
+                if mod.enabled and not mod.conflict:
+                    report.enabled_outdated.append(issue)
+            continue
+        if stem in _FIRST_PARTY_STEMS or stem in _VERIFIED_PATCH_PROOF_STEMS or stem in _OVERLAY_STEMS:
+            continue
+        ts = read_pe_timestamp(_resolve_mod_binary(root, mod))
+        if ts is not None and _MIN_VALID_PE_TIMESTAMP <= ts < report.game_timestamp:
+            built = format_utc_date(ts)
+            warn = CompatIssue(
+                mod_name=mod.name,
+                kind="pre_patch",
+                badge="⚠ PRE-DLC2 BUILD",
+                short_reason=f"Built {built} (before Nioh 3's current DLC2 patch)",
+                detail=f"{mod.name} was compiled on {built}, before Nioh 3's current DLC2 patch. "
+                "If you hit freezes or crashes, toggle it Off to test.",
+                mod_timestamp=ts,
+            )
+            report.per_mod[mod.name.lower()] = warn
+            if mod.enabled and not mod.conflict:
+                report.enabled_pre_patch.append(warn)
+    return report
+
+
+def fix_duplicate_loaders(root: str) -> tuple:
+    """Safely park redundant secondary Ultimate ASI Loader DLLs as *.shrine-off; returns (parked_list, primary_kept)."""
+    if not root or not os.path.isdir(root):
+        return [], ""
+    uals = scan_ual_loaders(root)
+    if len(uals) < 2:
+        return [], (uals[0] if uals else "")
+    primary = next((u for u in uals if u.lower() == "dinput8.dll"), uals[0])
+    parked: List[str] = []
+    for extra in uals:
+        if extra.lower() == primary.lower():
+            continue
+        src = os.path.join(root, extra)
+        if not os.path.isfile(src) or _is_link(src):
+            continue
+        dst = src + PARKED
+        if os.path.lexists(dst):
+            n = 2
+            while os.path.lexists(f"{dst}.{n}"):
+                n += 1
+            dst = f"{dst}.{n}"
+        os.replace(src, dst)
+        parked.append(extra)
+    return parked, primary
 
 
 def ensure_linux_desktop_entry(launcher_script: str) -> None:

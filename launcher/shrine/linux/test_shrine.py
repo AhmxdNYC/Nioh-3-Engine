@@ -1325,5 +1325,59 @@ class WebUiFallbackTests(Base):
             srv.server_close()
 
 
+class Dlc2CompatTests(Base):
+    """Automatic DLC2+ mod compatibility & duplicate Ultimate ASI Loader detection (Linux parity)."""
+
+    @staticmethod
+    def _fake_pe(ts: int) -> bytes:
+        import struct
+        buf = bytearray(0x120)
+        buf[0:2] = b"MZ"
+        struct.pack_into("<I", buf, 0x3C, 0x80)
+        buf[0x80:0x84] = b"PE\x00\x00"
+        struct.pack_into("<I", buf, 0x88, ts)
+        return bytes(buf)
+
+    def test_dlc2_compat_tiers_and_duplicate_loader_cleanup(self):
+        os.makedirs(os.path.join(self.game, "Nioh3SkillMod", "scripts", "items"), exist_ok=True)
+        os.makedirs(os.path.join(self.game, "plugins"), exist_ok=True)
+        write(self.g("Nioh3.exe"), self._fake_pe(lib.DLC2_TIMESTAMP))
+        write(self.g("Nioh3SkillMod.asi"), self._fake_pe(0x6AA7C106))
+        write(os.path.join(self.game, "Nioh3SkillMod", "scripts", "items", "318.enable.lua"), b"writeBytes(p + 0xB440, 0)\n")
+        write(os.path.join(self.game, "plugins", "LooseFileLoader.dll"), self._fake_pe(0x6AA7C106))
+        write(self.g("cancel.asi"), self._fake_pe(0x6AA7C106))
+        write(self.g("Nioh3EngineFix.asi"), self._fake_pe(0x6AA7C106))
+        write(self.g("dinput8.dll"), b"Ultimate-ASI-Loader-Primary")
+        write(self.g("winmm.dll"), b"Ultimate-ASI-Loader-Dup")
+
+        library = lib.Library(self.game)
+        rep = lib.inspect_mod_compat(self.game, library.read())
+        self.assertTrue(rep.is_dlc2_or_newer)
+        self.assertEqual(len(rep.enabled_outdated), 1)
+        self.assertEqual(rep.enabled_outdated[0].mod_name.lower(), "nioh3skillmod.asi")
+        self.assertEqual(len(rep.enabled_pre_patch), 1)
+        self.assertEqual(rep.enabled_pre_patch[0].mod_name.lower(), "plugins/loosefileloader.dll")
+        self.assertIsNone(rep.for_mod("cancel.asi"))
+        self.assertIsNone(rep.for_mod("Nioh3EngineFix.asi"))
+        self.assertEqual(rep.primary_loader.lower(), "dinput8.dll")
+        self.assertEqual([x.lower() for x in rep.duplicate_loaders], ["winmm.dll"])
+
+        # Fix duplicate loader parks winmm.dll safely and keeps dinput8.dll
+        parked, kept = lib.fix_duplicate_loaders(self.game)
+        self.assertEqual([x.lower() for x in parked], ["winmm.dll"])
+        self.assertEqual(kept.lower(), "dinput8.dll")
+        self.assertTrue(os.path.isfile(self.g("dinput8.dll")))
+        self.assertFalse(os.path.exists(self.g("winmm.dll")))
+        self.assertTrue(os.path.isfile(self.g("winmm.dll.shrine-off")))
+
+        # Updated DLC2 SkillMod clears automatically
+        write(self.g("Nioh3SkillMod.asi"), self._fake_pe(lib.DLC2_TIMESTAMP + 86400))
+        write(os.path.join(self.game, "Nioh3SkillMod", "scripts", "items", "318.enable.lua"), b"writeBytes(p + 0xB450, 0)\n")
+        rep2 = lib.inspect_mod_compat(self.game, library.read())
+        self.assertIsNone(rep2.for_mod("Nioh3SkillMod.asi"))
+        self.assertEqual(len(rep2.enabled_outdated), 0)
+        self.assertEqual(len(rep2.duplicate_loaders), 0)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

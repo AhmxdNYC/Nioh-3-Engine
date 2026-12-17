@@ -18,6 +18,42 @@ namespace Shrine {
     public sealed partial class Desktop {
         string modsFilterMode = "all";
         readonly HashSet<string> expandedPacks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        CompatReport currentCompat = new CompatReport();
+
+        public int DisableOutdatedMods() {
+            if (library == null) return 0;
+            var mods = library.Read();
+            var compat = ModCompat.InspectAll(library.Root, mods);
+            int disabled = 0;
+            foreach (var bad in compat.EnabledOutdated) {
+                var target = mods.FirstOrDefault(m => m.Name.Equals(bad.ModName, StringComparison.OrdinalIgnoreCase) && m.Enabled && !m.Conflict);
+                if (target != null) {
+                    library.Toggle(target);
+                    disabled++;
+                }
+            }
+            if (disabled > 0) {
+                ForgeAudio.Play(ForgeSound.ToggleOff);
+                ActivityLog.Record(library.Root, "COMPAT_DISABLE_OUTDATED", "disabled=" + disabled);
+                Refresh();
+                RefreshTools();
+                Say("Disabled " + disabled + " outdated mod" + (disabled == 1 ? "" : "s") + " for DLC2 safety.");
+            }
+            return disabled;
+        }
+
+        public int RemoveDuplicateLoaders() {
+            if (library == null) return 0;
+            string kept;
+            var parked = ModCompat.FixDuplicateLoaders(library.Root, out kept);
+            if (parked.Count > 0) {
+                ForgeAudio.Play(ForgeSound.ToggleOff);
+                Refresh();
+                RefreshTools();
+                Say("Safely parked extra ASI loader (" + string.Join(", ", parked.ToArray()) + " -> *.shrine-off); kept " + kept + " active.");
+            }
+            return parked.Count;
+        }
 
         public void SetModsFilter(string mode) {
             modsFilterMode = string.IsNullOrEmpty(mode) ? "all" : mode.ToLowerInvariant();
@@ -469,6 +505,7 @@ namespace Shrine {
             warningCount = 0;
             fixNote = null;
             var mods = ready ? library.Read() : new List<Mod>();
+            currentCompat = ready ? ModCompat.InspectAll(library.Root, mods) : new CompatReport();
             if (ready) {
                 if (prefs.AutoFixLoader) {
                     FixReport fix = ClashReport.Apply(library.Root);
@@ -480,7 +517,35 @@ namespace Shrine {
                         }
                     }
                 }
+                if (currentCompat.EnabledOutdated.Count > 0) {
+                    warningCount++;
+                    string badNames = string.Join(", ", currentCompat.EnabledOutdated.Select(x => names.Shown(x.ModName)).ToArray());
+                    string msg = badNames + " uses pre-DLC2 memory offsets and will crash or hang on Nioh 3 DLC2. Disable until updated.";
+                    warnings.Children.Add(ActionSeal(
+                        "Outdated mod" + (currentCompat.EnabledOutdated.Count == 1 ? "" : "s") + " incompatible with DLC2",
+                        msg,
+                        "Disable Outdated",
+                        "#E85A3F", "#2B120E", "#FFD6CC", "#4A1710",
+                        delegate { Run(delegate { DisableOutdatedMods(); }); }));
+                }
+                if (currentCompat.DuplicateLoaders.Count > 0) {
+                    warningCount++;
+                    string dupList = string.Join(", ", currentCompat.AllUalLoaders.ToArray());
+                    string extraList = string.Join(", ", currentCompat.DuplicateLoaders.ToArray());
+                    warnings.Children.Add(ActionSeal(
+                        "Duplicate ASI loader detected (" + dupList + ")",
+                        "Multiple Ultimate ASI Loaders can load every .asi twice and cause freezes or crashes. Click to safely park " + extraList + " and keep " + currentCompat.PrimaryLoader + ".",
+                        "Remove Extra Loader",
+                        "#F2A93B", "#24190E", "#F6D86B", "#3D2610",
+                        delegate { Run(delegate { RemoveDuplicateLoaders(); }); }));
+                }
                 foreach (Clash clash in ClashReport.Read(library.Root)) {
+                    // Suppress duplicate passive two-loader banner when the 1-click Duplicate ASI Loader banner above is already shown
+                    if (currentCompat.DuplicateLoaders.Count > 0
+                        && clash.Why != null
+                        && clash.Why.IndexOf("Two ASI loaders", StringComparison.OrdinalIgnoreCase) >= 0) {
+                        continue;
+                    }
                     warningCount++;
                     string detail = !string.IsNullOrWhiteSpace(clash.Why)
                         ? clash.Why
@@ -617,6 +682,14 @@ namespace Shrine {
             bool anyConflict = members.Any(m => m.Conflict);
             bool anyKbConflict = members.Any(m => m.Enabled && KeybindsForMod(m).Any(k => k.ConflictGroup > 0));
             bool anyDisarmed = library != null && members.Any(m => m.Enabled && !m.Conflict && library.ReadDisarmedAtStart(m) != null);
+            bool anyOutdated = currentCompat != null && members.Any(m => {
+                var c = currentCompat.ForMod(m.Name);
+                return m.Enabled && !m.Conflict && c != null && c.Kind == ModCompatKind.OutdatedKnownBroken;
+            });
+            bool anyPrePatch = currentCompat != null && members.Any(m => {
+                var c = currentCompat.ForMod(m.Name);
+                return m.Enabled && !m.Conflict && c != null && c.Kind == ModCompatKind.BuiltBeforeGamePatch;
+            });
             bool isExpanded = forceExpand || expandedPacks.Contains(packId);
 
             var outerStack = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
@@ -736,6 +809,17 @@ namespace Shrine {
             if (anyDisarmed) {
                 titleBar.Children.Add(Pill("⚠ STARTS OFF IN-GAME", "#F6D86B", "#3D240E",
                     "A module inside this pack starts disarmed in-game — expand pack to enable at start"));
+            }
+            if (anyOutdated) {
+                var op = Pill("⚠ OUTDATED FOR DLC2", "#FFD6CC", "#4A1710",
+                    "A mod inside this pack is known-incompatible with Nioh 3 DLC2 — expand pack to disable it");
+                op.BorderBrush = Brush("#E85A3F");
+                titleBar.Children.Add(op);
+            } else if (anyPrePatch) {
+                var pp = Pill("⚠ PRE-DLC2 BUILD", "#F6D86B", "#33200D",
+                    "A mod inside this pack was compiled before Nioh 3's DLC2 patch");
+                pp.BorderBrush = Brush("#D48C2C");
+                titleBar.Children.Add(pp);
             }
             body.Children.Add(titleBar);
 
@@ -1032,13 +1116,16 @@ namespace Shrine {
                     BorderThickness = new Thickness(1),
                     Margin = new Thickness(0, 0, 0, 6)
                 };
+                ModCompatIssue compatIssue = currentCompat != null ? currentCompat.ForMod(item.Name) : null;
+                bool isOutdatedBroken = compatIssue != null && compatIssue.Kind == ModCompatKind.OutdatedKnownBroken;
+                bool isOutdatedOn = isOutdatedBroken && item.Enabled && !item.Conflict;
                 AttachRowHover(card,
-                    item.Conflict ? "#22160F" : item.Enabled ? "#1A1410" : "#120F0D",
-                    item.Conflict ? "#D48428" : item.Enabled ? "#443624" : "#251F19",
-                    item.Conflict ? "#2C1C12" : "#241C16",
-                    item.Conflict ? "#F2A93B" : "#C4A252");
+                    isOutdatedOn ? "#26120F" : item.Conflict ? "#22160F" : item.Enabled ? "#1A1410" : "#120F0D",
+                    isOutdatedOn ? "#E85A3F" : item.Conflict ? "#D48428" : item.Enabled ? "#443624" : "#251F19",
+                    isOutdatedOn ? "#331814" : item.Conflict ? "#2C1C12" : "#241C16",
+                    isOutdatedOn ? "#FF7B63" : item.Conflict ? "#F2A93B" : "#C4A252");
 
-                string bar = item.Conflict ? "#F2A93B" : item.Enabled ? "#F6D86B" : "#362E26";
+                string bar = isOutdatedOn ? "#E85A3F" : item.Conflict ? "#F2A93B" : item.Enabled ? "#F6D86B" : "#362E26";
                 row.Children.Add(new Border { Width = 4, Background = Brush(bar), CornerRadius = new CornerRadius(3, 0, 0, 3) });
                 if (category != null) {
                     row.Children.Add(new TextBlock {
@@ -1235,6 +1322,34 @@ namespace Shrine {
                     };
                     titleBar.Children.Add(disarmPill);
                 }
+                // DLC2+ mod compatibility badges (Tier 1 known-broken & Tier 2 pre-patch build)
+                if (compatIssue != null) {
+                    if (compatIssue.Kind == ModCompatKind.OutdatedKnownBroken) {
+                        var outPill = Pill(compatIssue.Badge, "#FFD6CC", "#4A1710",
+                            compatIssue.Detail + (item.Enabled ? " Click to disable now." : ""));
+                        outPill.BorderBrush = Brush("#E85A3F");
+                        if (item.Enabled && !item.Conflict) {
+                            outPill.Cursor = Cursors.Hand;
+                            var capMod = item;
+                            outPill.MouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs e) {
+                                e.Handled = true;
+                                Run(delegate {
+                                    library.Toggle(capMod);
+                                    ForgeAudio.Play(ForgeSound.ToggleOff);
+                                    ActivityLog.Record(library.Root, "COMPAT_DISABLE_OUTDATED", capMod.Name);
+                                    Refresh();
+                                    RefreshTools();
+                                    Say("Disabled outdated mod " + names.Shown(capMod.Name, capMod.DisplayName) + " for DLC2 safety.");
+                                });
+                            };
+                        }
+                        titleBar.Children.Add(outPill);
+                    } else if (compatIssue.Kind == ModCompatKind.BuiltBeforeGamePatch) {
+                        var prePill = Pill(compatIssue.Badge, "#F6D86B", "#33200D", compatIssue.Detail);
+                        prePill.BorderBrush = Brush("#D48C2C");
+                        titleBar.Children.Add(prePill);
+                    }
+                }
                 text.Children.Add(titleBar);
 
                 // Clean metadata subtitle (real filename as its own TextBlock + file size + status)
@@ -1278,6 +1393,15 @@ namespace Shrine {
                         text.Children.Add(new TextBlock {
                             Text = "Starts disarmed in-game (" + disarmed.IniName + ": enabled_at_start=0) — press " + disarmed.HotkeyLabel + " in-game or click the warning pill to enable at start.",
                             Foreground = Brush("#F2A93B"),
+                            FontSize = 11.5,
+                            TextWrapping = TextWrapping.Wrap,
+                            Margin = new Thickness(0, 3, 0, 0)
+                        });
+                    }
+                    if (isOutdatedOn) {
+                        text.Children.Add(new TextBlock {
+                            Text = compatIssue.ShortReason + " — click the red badge or Off to disable until updated for DLC2.",
+                            Foreground = Brush("#FF8C73"),
                             FontSize = 11.5,
                             TextWrapping = TextWrapping.Wrap,
                             Margin = new Thickness(0, 3, 0, 0)
@@ -1464,6 +1588,36 @@ namespace Shrine {
             text.Children.Add(new TextBlock { Text = why, Foreground = Brush("#F2D25A"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
             row.Children.Add(text);
             return row;
+        }
+
+        FrameworkElement ActionSeal(string title, string why, string actionLabel, string accentHex, string bgHex, string btnFgHex, string btnBgHex, Action onClick) {
+            var row = new DockPanel { Background = Brush(bgHex), LastChildFill = true };
+            row.Children.Add(new Border { Width = 4, Background = Brush(accentHex) });
+            var actionBtn = new Button {
+                Content = actionLabel,
+                Padding = new Thickness(12, 5, 12, 5),
+                FontSize = 12,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = Brush(btnFgHex),
+                Background = Brush(btnBgHex),
+                BorderBrush = Brush(accentHex),
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(10, 8, 12, 8)
+            };
+            DockPanel.SetDock(actionBtn, Dock.Right);
+            actionBtn.Click += delegate { if (onClick != null) onClick(); };
+            row.Children.Add(actionBtn);
+            var text = new StackPanel { Margin = new Thickness(12, 8, 4, 8), VerticalAlignment = VerticalAlignment.Center };
+            text.Children.Add(new TextBlock { Text = title, Foreground = Brush(btnFgHex), FontWeight = FontWeights.Bold, FontSize = 12.5 });
+            text.Children.Add(new TextBlock { Text = why, Foreground = Brush("#EFE6D5"), FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
+            row.Children.Add(text);
+            return new Border {
+                Child = row,
+                BorderBrush = Brush(accentHex),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(3),
+                Margin = new Thickness(0, 0, 0, 6)
+            };
         }
 
         void BeginRename(Mod item, Panel container, TextBlock title) {

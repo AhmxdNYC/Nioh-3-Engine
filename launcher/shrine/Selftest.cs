@@ -2025,6 +2025,79 @@ namespace Shrine {
                 && emPayload.JsonBody.Contains("\"via\":\"keyboard\"")
                 && emPayload.JsonBody.Contains("Nioh3EngineFix-heartbeat.txt"),
                 "BuildEmergencyFreezePayload scrubs usernames, writes local backup, and produces valid /api/report JSON");
+
+            // 10. Automatic DLC2+ mod compatibility & duplicate Ultimate ASI Loader detector + 1-click fixes
+            string compatGame = Path.Combine(temp, "CompatGame");
+            Directory.CreateDirectory(compatGame);
+            Directory.CreateDirectory(Path.Combine(compatGame, "plugins"));
+            Directory.CreateDirectory(Path.Combine(compatGame, "Nioh3SkillMod", "scripts", "items"));
+            WriteFakePe(Path.Combine(compatGame, "Nioh3.exe"), ModCompat.Dlc2Timestamp);
+            WriteFakePe(Path.Combine(compatGame, "Nioh3SkillMod.asi"), 0x6AA7C106u); // v2.02 pre-DLC2
+            File.WriteAllText(Path.Combine(compatGame, "Nioh3SkillMod", "scripts", "items", "318.enable.lua"),
+                "writeBytes(p + 0xB440, 0)\r\n");
+            WriteFakePe(Path.Combine(compatGame, "plugins", "LooseFileLoader.dll"), 0x6AA7C106u); // pre-DLC2 plugin
+            WriteFakePe(Path.Combine(compatGame, "cancel.asi"), 0x6AA7C106u); // verified patch-proof AOB mod
+            WriteFakePe(Path.Combine(compatGame, "Nioh3EngineFix.asi"), 0x6AA7C106u); // first-party suite
+            File.WriteAllBytes(Path.Combine(compatGame, "dinput8.dll"), Encoding.ASCII.GetBytes("Ultimate-ASI-Loader-Primary"));
+            File.WriteAllBytes(Path.Combine(compatGame, "winmm.dll"), Encoding.ASCII.GetBytes("Ultimate-ASI-Loader-Duplicate"));
+
+            var compatLib = new Library(compatGame);
+            var cmods = compatLib.Read();
+            var crep = ModCompat.InspectAll(compatGame, cmods);
+            Check(crep.IsDlc2OrNewer && crep.GameTimestamp == ModCompat.Dlc2Timestamp,
+                "ModCompat reads DLC2 Nioh3.exe PE TimeDateStamp");
+            Check(crep.EnabledOutdated.Count == 1
+                && crep.EnabledOutdated[0].ModName.Equals("Nioh3SkillMod.asi", StringComparison.OrdinalIgnoreCase)
+                && crep.ForMod("Nioh3SkillMod.asi").Kind == ModCompatKind.OutdatedKnownBroken,
+                "ModCompat Tier 1 flags pre-DLC2 Nioh3SkillMod (318.enable.lua 0xB440 + pre-DLC2 PE timestamp)");
+            Check(crep.EnabledPrePatch.Count == 1
+                && crep.EnabledPrePatch[0].ModName.Equals("plugins/LooseFileLoader.dll", StringComparison.OrdinalIgnoreCase)
+                && crep.ForMod("plugins/LooseFileLoader.dll").Kind == ModCompatKind.BuiltBeforeGamePatch,
+                "ModCompat Tier 2 flags pre-DLC2 plugins/LooseFileLoader.dll as PRE-DLC2 BUILD");
+            Check(crep.ForMod("cancel.asi") == null && crep.ForMod("Nioh3EngineFix.asi") == null,
+                "ModCompat excludes verified patch-proof cancel.asi and first-party Nioh3EngineFix.asi (zero false positives)");
+            Check(crep.DuplicateLoaders.Count == 1
+                && crep.PrimaryLoader.Equals("dinput8.dll", StringComparison.OrdinalIgnoreCase)
+                && crep.DuplicateLoaders[0].Equals("winmm.dll", StringComparison.OrdinalIgnoreCase),
+                "ModCompat Tier 3 detects duplicate Ultimate ASI Loader (dinput8.dll + winmm.dll)");
+
+            // Health Check integration surfaces all 3 findings
+            var chealth = DiagnosticsBundle.RunHealthCheck(compatGame, compatLib, null);
+            Check(chealth.Items.Any(i => i.Severity == HealthSeverity.Error && i.Title.IndexOf("outdated for DLC2", StringComparison.OrdinalIgnoreCase) >= 0)
+                && chealth.Items.Any(i => i.Severity == HealthSeverity.Warn && i.Title.IndexOf("built before DLC2", StringComparison.OrdinalIgnoreCase) >= 0)
+                && chealth.Items.Any(i => i.Severity == HealthSeverity.Warn && i.Title.IndexOf("Duplicate ASI loader", StringComparison.OrdinalIgnoreCase) >= 0),
+                "RunHealthCheck reports Tier 1 Error, Tier 2 Warn, and Tier 3 Duplicate ASI Loader Warn");
+
+            // Desktop UI 1-click DisableOutdatedMods & RemoveDuplicateLoaders
+            var compatSettings = Path.Combine(temp, "compat-settings.txt");
+            var compatDesk = new Desktop(compatSettings, compatGame, false);
+            Check(compatDesk.DisableOutdatedMods() == 1
+                && !compatLib.Read().First(m => m.Name.Equals("Nioh3SkillMod.asi", StringComparison.OrdinalIgnoreCase)).Enabled,
+                "DisableOutdatedMods disables pre-DLC2 Nioh3SkillMod.asi in one click");
+            Check(compatDesk.RemoveDuplicateLoaders() == 1
+                && File.Exists(Path.Combine(compatGame, "dinput8.dll"))
+                && !File.Exists(Path.Combine(compatGame, "winmm.dll"))
+                && File.Exists(Path.Combine(compatGame, "winmm.dll.shrine-off")),
+                "RemoveDuplicateLoaders safely parks redundant winmm.dll as winmm.dll.shrine-off while keeping dinput8.dll");
+
+            // Once Skill Mod author ships DLC2 update (new PE timestamp + updated 0xB450 script), Tier 1 clears automatically
+            compatLib.Toggle(compatLib.Read().First(m => m.Name.Equals("Nioh3SkillMod.asi", StringComparison.OrdinalIgnoreCase)));
+            WriteFakePe(Path.Combine(compatGame, "Nioh3SkillMod.asi"), ModCompat.Dlc2Timestamp + 86400u);
+            File.WriteAllText(Path.Combine(compatGame, "Nioh3SkillMod", "scripts", "items", "318.enable.lua"),
+                "writeBytes(p + 0xB450, 0)\r\n");
+            var crepAfter = ModCompat.InspectAll(compatGame, compatLib.Read());
+            Check(crepAfter.ForMod("Nioh3SkillMod.asi") == null && crepAfter.EnabledOutdated.Count == 0 && crepAfter.DuplicateLoaders.Count == 0,
+                "ModCompat clears SkillMod warning automatically once DLC2-updated binary and script are installed");
+        }
+
+        static void WriteFakePe(string path, uint timeDateStamp) {
+            var buf = new byte[0x120];
+            buf[0] = (byte)'M'; buf[1] = (byte)'Z';
+            BitConverter.GetBytes(0x80).CopyTo(buf, 0x3C);
+            buf[0x80] = (byte)'P'; buf[0x81] = (byte)'E'; buf[0x82] = 0; buf[0x83] = 0;
+            BitConverter.GetBytes(timeDateStamp).CopyTo(buf, 0x88);
+            BitConverter.GetBytes(0x00100000u).CopyTo(buf, 0x80 + 24 + 56);
+            File.WriteAllBytes(path, buf);
         }
 
         static List<TextBlock> WalkTextBlocks(object node) {

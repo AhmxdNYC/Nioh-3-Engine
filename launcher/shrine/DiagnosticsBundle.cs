@@ -210,6 +210,33 @@ namespace Shrine {
                 }
             }
 
+            // 5c. DLC2+ mod compatibility & duplicate Ultimate ASI Loader checks
+            var compat = ModCompat.InspectAll(root, mods);
+            foreach (var bad in compat.EnabledOutdated) {
+                report.Items.Add(new HealthCheckItem {
+                    Severity = HealthSeverity.Error,
+                    Title = bad.ModName + " is outdated for DLC2",
+                    Detail = bad.Detail
+                });
+            }
+            if (compat.EnabledPrePatch.Count > 0) {
+                var namesList = compat.EnabledPrePatch.Select(w => w.ModName + " (" + ModCompat.FormatUtcDate(w.ModTimestamp) + ")").ToArray();
+                report.Items.Add(new HealthCheckItem {
+                    Severity = HealthSeverity.Warn,
+                    Title = compat.EnabledPrePatch.Count + " enabled mod" + (compat.EnabledPrePatch.Count == 1 ? "" : "s") + " built before DLC2",
+                    Detail = string.Join(", ", namesList) + " — compiled before Nioh 3's current patch. If you hit freezes or crashes, toggle off to test."
+                });
+            }
+            if (compat.DuplicateLoaders.Count > 0) {
+                report.Items.Add(new HealthCheckItem {
+                    Severity = HealthSeverity.Warn,
+                    Title = "Duplicate ASI loader detected (" + string.Join(", ", compat.DuplicateLoaders.ToArray()) + ")",
+                    Detail = "Multiple Ultimate ASI Loaders are active (" + string.Join(", ", compat.AllUalLoaders.ToArray())
+                        + "), which can load .asi mods twice. Use 'Remove Extra Loader' on the Mods tab to safely park "
+                        + string.Join(", ", compat.DuplicateLoaders.ToArray()) + " while keeping " + compat.PrimaryLoader + "."
+                });
+            }
+
             // 6. Skipped hook files & crash reports
             var skipped = FindMatchingFiles(root, "*skipped*.txt");
             report.SkippedHookFiles = skipped.Count;

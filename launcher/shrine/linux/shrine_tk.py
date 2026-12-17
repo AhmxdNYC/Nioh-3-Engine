@@ -154,6 +154,7 @@ class ShrineApp:
         self.keybind_store: Optional[keybinds_mod.KeybindStore] = None
         self.show_details = False
         self.auto_fix_loader = True
+        self.compat_report: lib.CompatReport = lib.CompatReport()
         self.dnd = False
         self.rows: List[dict] = []
         self.categories_shown: List[str] = []
@@ -246,6 +247,9 @@ class ShrineApp:
         tk.Label(zi, text="Drop mods here (.asi, .zip, or mod folder)", bg=PANEL, fg=GOLD_HOT, font=self.f_head).pack(anchor="w")
         self.zone_hint = tk.Label(zi, text="", bg=PANEL, fg=ASH, font=self.f_small, anchor="w", justify="left")
         self.zone_hint.pack(anchor="w")
+
+        self.compat_banners = tk.Frame(self.mods_view, bg=INK)
+        self.compat_banners.pack(fill="x", pady=(6, 0))
 
         lhead = tk.Frame(self.mods_view, bg=INK)
         lhead.pack(fill="x", pady=(14, 4))
@@ -1163,6 +1167,32 @@ class ShrineApp:
         )
         self._say("Auto-fix ASI / dinput8 is " + ("On." if self.auto_fix_loader else "Off."))
 
+    def disable_outdated_mods(self) -> int:
+        if not self.library:
+            return 0
+        mods = self.library.read()
+        compat = lib.inspect_mod_compat(self.library.root, mods)
+        disabled = 0
+        for bad in compat.enabled_outdated:
+            target = next((m for m in mods if m.name.lower() == bad.mod_name.lower() and m.enabled and not m.conflict), None)
+            if target is not None:
+                self.library.toggle(target)
+                disabled += 1
+        if disabled > 0:
+            self.refresh()
+            self._reload_keybinds_safe()
+            self._say(f"Disabled {disabled} outdated mod(s) for DLC2 safety.")
+        return disabled
+
+    def remove_duplicate_loaders(self) -> int:
+        if not self.library:
+            return 0
+        parked, kept = lib.fix_duplicate_loaders(self.library.root)
+        if parked:
+            self.refresh()
+            self._say(f"Safely parked extra ASI loader ({', '.join(parked)} -> *.shrine-off); kept {kept} active.")
+        return len(parked)
+
     def toggle_all_mods(self):
         if not self.library:
             return
@@ -1207,10 +1237,31 @@ class ShrineApp:
                                           ("Nioh 3 found" if ready else "Select your Nioh 3 installation")))
         for w in self.list.winfo_children():
             w.destroy()
+        for w in self.compat_banners.winfo_children():
+            w.destroy()
         self.rows = []
         self.categories_shown = []
         self.no_match_label = None
         mods = self.library.read() if ready else []
+        self.compat_report = lib.inspect_mod_compat(self.library.root, mods) if ready else lib.CompatReport()
+        if ready and self.compat_report.enabled_outdated:
+            bad_names = ", ".join(b.mod_name for b in self.compat_report.enabled_outdated)
+            bf = tk.Frame(self.compat_banners, bg="#2B120E", highlightthickness=1, highlightbackground="#E85A3F")
+            bf.pack(fill="x", pady=(0, 6))
+            InkButton(bf, "Disable Outdated", lambda: self._run(self.disable_outdated_mods),
+                      danger=True, font=self.f_small, padx=10, pady=4).pack(side="right", padx=10, pady=6)
+            tk.Label(bf, text=f"⚠ Outdated for DLC2: {bad_names} — uses pre-DLC2 memory offsets and will crash/hang on DLC2.",
+                     bg="#2B120E", fg="#FFD6CC", font=self.f_small, anchor="w", justify="left", wraplength=640).pack(
+                side="left", fill="x", expand=True, padx=10, pady=6)
+        if ready and self.compat_report.duplicate_loaders:
+            dup_txt = ", ".join(self.compat_report.all_ual_loaders)
+            bf2 = tk.Frame(self.compat_banners, bg="#24190E", highlightthickness=1, highlightbackground=GOLD)
+            bf2.pack(fill="x", pady=(0, 6))
+            InkButton(bf2, "Remove Extra Loader", lambda: self._run(self.remove_duplicate_loaders),
+                      font=self.f_small, padx=10, pady=4).pack(side="right", padx=10, pady=6)
+            tk.Label(bf2, text=f"⚠ Duplicate ASI loader ({dup_txt}) — can load .asi mods twice. Park extra loader(s) and keep {self.compat_report.primary_loader}.",
+                     bg="#24190E", fg=GOLD_HOT, font=self.f_small, anchor="w", justify="left", wraplength=640).pack(
+                side="left", fill="x", expand=True, padx=10, pady=6)
         query = self.search_var.get()
         searching = bool(query.strip())
         matched = lib.filter_mods(mods, query)
@@ -1247,9 +1298,11 @@ class ShrineApp:
                     self._row(m)
         clashes = [m for m in mods if m.conflict]
         loader_clashes = lib.scan_loader_clashes(self.library.root) if ready else []
-        if clashes or loader_clashes:
+        if clashes or loader_clashes or self.compat_report.enabled_outdated:
             parts = [m.clash_text for m in clashes] + [f"{l} / {r}: {why}" for l, r, why in loader_clashes]
-            self.clash_seal.configure(text="CLASH: " + "; ".join(parts))
+            if self.compat_report.enabled_outdated:
+                parts.append("Outdated for DLC2: " + ", ".join(b.mod_name for b in self.compat_report.enabled_outdated))
+            self.clash_seal.configure(text="ALERT: " + "; ".join(parts))
             self.clash_seal.pack(side="left", padx=(14, 0), pady=10, before=self.status)
             self.launch_btn.set_style("Launch anyway", danger=True)
         else:
@@ -1311,9 +1364,19 @@ class ShrineApp:
         cap = tk.Frame(row, bg=bg)
         cap.pack(side="left", fill="x", expand=True, pady=6)
         shown = m.shown_name
-        title = tk.Label(cap, text=shown, bg=bg, fg=PAPER if (m.enabled or m.conflict) else ASH,
+        title_bar = tk.Frame(cap, bg=bg)
+        title_bar.pack(anchor="w", fill="x")
+        title = tk.Label(title_bar, text=shown, bg=bg, fg=PAPER if (m.enabled or m.conflict) else ASH,
                          font=self.f_row, anchor="w")
-        title.pack(anchor="w")
+        title.pack(side="left")
+        compat = self.compat_report.for_mod(m.name)
+        if compat is not None:
+            if compat.kind == "outdated_broken":
+                tk.Label(title_bar, text=compat.badge, bg="#4A1710", fg="#FFD6CC",
+                         font=self.f_tag, padx=6, pady=1, highlightthickness=1, highlightbackground="#E85A3F").pack(side="left", padx=(8, 0))
+            else:
+                tk.Label(title_bar, text=compat.badge, bg="#33200D", fg=GOLD_HOT,
+                         font=self.f_tag, padx=6, pady=1, highlightthickness=1, highlightbackground=GOLD).pack(side="left", padx=(8, 0))
         sub = None
         if m.title or (m.display_name and m.display_name.lower() != m.name.lower()):
             sub = tk.Label(cap, text=m.name, bg=bg, fg=ASH, font=self.f_small, anchor="w")
@@ -1323,6 +1386,8 @@ class ShrineApp:
             clash = tk.Label(cap, text="Clash: " + m.clash_text + ". Resolve it in the game folder.",
                              bg=bg, fg=GOLD_HOT, font=self.f_small, anchor="w")
             clash.pack(anchor="w")
+        elif compat is not None and compat.kind == "outdated_broken" and m.enabled:
+            tk.Label(cap, text=compat.short_reason, bg=bg, fg="#FF8C73", font=self.f_small, anchor="w").pack(anchor="w")
         if self.show_details:
             kb = max(1, -(-m.size // 1024))
             tk.Label(cap, text=f"{kb:,} KB   " + ", ".join(m.files), bg=bg, fg=GOLD_DIM,
