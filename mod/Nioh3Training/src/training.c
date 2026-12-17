@@ -4,6 +4,7 @@
 //   pos                         log player position
 //   ew [2 bag]                  Extra weapon slots probe (extra_weapons_game.h): log slots / style / in-hand bytes / ring; '2 bag' = equip that bag weapon into the put-away slot; '3 bag' = duplicate that bag weapon
 //   ew moves [bag type|reset|on|off]  Weapon moveset swap (moveset_swap_game.h): no args = log packs / A68 / 1D8; 'bag type' = that bag weapon (-1 = in hand) plays that type's moves (hex or name, 'own' = back); 'reset' = all back
+//   cw [on|off|give [again]|moves vanilla|custom|reset]  Custom weapon (custom_weapon_game.h): no args = log row / text / pack / routing
 //   spawn charId [dist] [owner]  load the character's resources (Load::Character native) then CreateDynamic next to the player
 //   dyn a0 a4 a5 a6 [fwd]       native CharacterCreateDynamic 1C0C5E0(a0, &{player+fwd}, yaw, a4, a5, a6)
 //   act id                      ActivatePlacement 1180740(id, 0, 0, 0)
@@ -5364,6 +5365,7 @@ static void PhaseTick(void) {
 }
 static void EwCmd(int mode, long long arg);  // extra_weapons_game.h (2026-12-04): 'ew' / 'ew 2 <bag>' probe / 'ew 3 <bag>' duplicate
 static void MsCmd(const char* rest);         // moveset_swap_game.h (2026-12-16): 'ew moves ...'
+static void CwCmd(const char* rest);         // custom_weapon_game.h (2026-12-17): 'cw ...'
 static __attribute__((noinline)) void Exec(char* line) {
     char op[32] = {0}; long long a[6] = {0};
     int n = sscanf(line, "%31s %lli %lli %lli %lli %lli %lli", op, &a[0], &a[1], &a[2], &a[3], &a[4], &a[5]);
@@ -5376,6 +5378,8 @@ static __attribute__((noinline)) void Exec(char* line) {
             if (mv && (mv[6] == 0 || mv[6] == ' ' || mv[6] == '\r' || mv[6] == '\n')) { char r[96]; snprintf(r, sizeof r, "%s", mv + 6); r[strcspn(r, "\r\n")] = 0; MsCmd(r); }  // 2026-12-16 moveset swap
             else if (sscanf(line, "%*s dup %lli", &dupBag) == 1) EwCmd(3, dupBag);  // 2026-12-16: 'ew dup <bag>' = 'ew 3 <bag>' (Duplicate weapon)
             else EwCmd(n >= 2 ? (int)a[0] : 1, a[1]);
+        } else if (!strcmp(op, "cw")) {  // 2026-12-17 Custom weapon
+            char r[96]; const char* q = strstr(line, "cw"); snprintf(r, sizeof r, "%s", q ? q + 2 : ""); r[strcspn(r, "\r\n")] = 0; CwCmd(r);
         } else if (!strcmp(op, "gate")) {  // spawn the return gate now (test)
             Log("CMD gate -> %d", GateSpawn("command"));
         } else if (!strcmp(op, "pos")) {
@@ -7023,6 +7027,7 @@ N3T_API int Nioh3Training_AutoMoves(uint32_t chr, void* out, int cap, int abi) {
 #include "boss_hotkeys_game.h"  // human 2026-12-03: boss action keyboard shortcuts (Num 1..5, [Practice] BossKey*)
 #include "extra_weapons_game.h"  // 2026-12-04 Extra weapon slots ([ExtraWeapons] Enabled, default 0 = nothing read or changed)
 #include "moveset_swap_game.h"  // 2026-12-16 Weapon moveset swap ([MovesetSwap] Enabled, default 0 = nothing read or changed)
+#include "custom_weapon_game.h"  // 2026-12-17 Custom weapon M1 + M2a ([CustomWeapon] Enabled, default 0 = nothing read, hooked or changed)
 #include "hazard_guard_game.h"
 #include "field_hold.h"
 // #89181: same-world field teleport. The stage can already be state 5 while the destination cell
@@ -7254,6 +7259,7 @@ static __attribute__((noinline)) uint64_t h_pump(uint64_t c, uint64_t d, uint64_
     __try { if (g_dps_on) DpsTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("DPS METER tick exception %08lX - off for this session", GetExceptionCode()); InterlockedExchange(&g_dps_on, 0); }  // human 2026-12-08 (read-only; only while on)
     __try { EwTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("EXTRA WEAPONS tick exception %08lX - off for this session", GetExceptionCode()); InterlockedExchange(&g_ew_status, -1); }  // 2026-12-04 Extra weapon slots
     __try { MsTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("MOVESET SWAP tick exception %08lX - off for this session", GetExceptionCode()); InterlockedExchange(&g_ms_status, -1); }  // 2026-12-16 Weapon moveset swap
+    __try { CwTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("CUSTOM WEAPON tick exception %08lX - off for this session", GetExceptionCode()); InterlockedExchange(&g_cw_status, -1); InterlockedExchange(&g_cw_route, 0); }  // 2026-12-17 Custom weapon
     __try { SumNoDeathTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SUMNODEATH tick exception %08lX", GetExceptionCode()); }  // user #13197
     __try { StanceTimerTick(); SphTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SUMPASSIVE tick exception %08lX", GetExceptionCode()); for (int k = 0; k < N3T_SLOTS; ++k) g_sph[k].phase = 0; }  // user #13164
     __try { SpawnTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SPAWN tick exception %08lX", GetExceptionCode()); g_sp.active = 0; }
@@ -7326,6 +7332,7 @@ static DWORD WINAPI Worker(LPVOID x) {
         BhkLoadIni(ini);  // human 2026-12-03 boss action keyboard shortcuts
         EwLoadIni(ini);  // 2026-12-04 Extra weapon slots
         MsLoadIni(ini);  // 2026-12-16 Weapon moveset swap
+        CwLoadIni(ini);  // 2026-12-17 Custom weapon
         DpsLoadIni(ini);  // human 2026-12-08 DPS meter
         CcLoadIni(ini);  // human 2026-12-10 crouch cancel trainer
         BifLoadIni(ini);  // human 2026-12-15 Beyond Infinity timing overlay
@@ -7532,6 +7539,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID x) {
         CreateThread(0, 0, Worker, 0, 0, 0);
     } else if (reason == DLL_PROCESS_DETACH) {
         __try { MsUnloadRestore(); } __except (EXCEPTION_EXECUTE_HANDLER) {}  // 2026-12-16 moveset swap: item rows back to their own type
+        __try { CwUnloadRestore(); } __except (EXCEPTION_EXECUTE_HANDLER) {}  // 2026-12-17 custom weapon: DUMMY row and hook bytes back
         LogFlushAtDetach();
     }
     return TRUE;

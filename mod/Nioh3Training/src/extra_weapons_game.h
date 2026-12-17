@@ -80,6 +80,25 @@ static __attribute__((noinline)) int EwBytes(uintptr_t a, const char* pat) {  //
         return 1;
     } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
+// Custom weapon (custom_weapon_game.h, 2026-12-17) may hold entry hooks on 74C1DC / 11793F0 / 95ED60 / 5A4B04: their original first bytes
+// are kept here, so the byte checks that run after them (MovesetSwap, the Direct swap) still see the game's code. EwBytesH = EwBytes on
+// that view (the saved bytes, then the live ones).
+#define CW_NHOOK 4
+static struct { uintptr_t site; int n; uint8_t orig[24]; } g_cw_hk[CW_NHOOK];
+static __attribute__((noinline)) int EwBytesH(uintptr_t a, const char* pat) {
+    int k = 0; while (k < CW_NHOOK && !(a && g_cw_hk[k].site == a)) ++k;
+    if (k == CW_NHOOK) return EwBytes(a, pat);
+    __try {
+        int i = 0;
+        for (const char* q = pat; *q;) {
+            if (*q == ' ') { ++q; continue; }
+            const uint8_t b = i < g_cw_hk[k].n ? g_cw_hk[k].orig[i] : *(const uint8_t*)(a + i);
+            if (q[0] != '?' && b != (uint8_t)(EwNib(q[0]) << 4 | EwNib(q[1]))) return 0;
+            ++i; q += 2;
+        }
+        return 1;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
 static uintptr_t EwRel(uintptr_t insn, int dispAt, int len) { int32_t d; memcpy(&d, (const void*)(insn + dispAt), 4); return insn + len + (intptr_t)d; }
 static int EwInImage(uintptr_t a) {
     const IMAGE_NT_HEADERS64* nt = (const IMAGE_NT_HEADERS64*)(B + ((const IMAGE_DOS_HEADER*)B)->e_lfanew);
@@ -428,7 +447,7 @@ static int EwSwapRequest(uint64_t ctrl, int slot) {
 // Run once, on the first frame our swap move is the current move. 1 = weapon in hand changed, 0 = not, -1 = game code differs / fault.
 static int EwSwapNow(uint64_t ctrl, int slot) {
     if (!EwBytes(B + Grva(0x845970), "48 8B C4 48 89 58 08 48 89 70 10 48 89 78 18 55 41 54 41 55 41 56 41 57 48 8D 68 98 48 81 EC 40 01 00 00 45 33 ED") ||
-        !EwBytes(B + Grva(0x74C1DC), "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 4C 8B 81 E0") ||
+        !EwBytesH(B + Grva(0x74C1DC), "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 4C 8B 81 E0") ||
         !EwBytes(B + Grva(0x4F3B20), "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 54 41 56 41 57 48 83 EC 20 48 8B 81 E0 00 00 00"))
         return -1;
     if (EwSwapRequest(ctrl, slot) <= 0) return 0;

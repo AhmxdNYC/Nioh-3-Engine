@@ -1105,7 +1105,7 @@
    "pattern": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 33 ED C7 41 0E 00 40 00 00",
    "offset": 0,
    "used_in": [
-    "soul_core_swap_game.h"
+    "custom_weapon_game.h"
    ]
   },
   {
@@ -1114,6 +1114,7 @@
    "pattern": "48 8B 0D ?? ?? ?? ?? 48 8B 5C 24 30 48 8B 6C 24 38 48 8B 74",
    "offset": 0,
    "used_in": [
+    "custom_weapon_game.h",
     "extra_weapons_game.h"
    ]
   },
@@ -1183,9 +1184,10 @@
   {
    "rva": "0x5A4B04",
    "kind": "code",
-   "pattern": "44 8B C1 48 8B 0D ?? ?? ?? ?? 8B 91",
+   "pattern": "44 8B C1 48 8B 0D ?? ?? ?? ?? 8B 91 ?? ?? 00 00 E9 ?? ?? ?? ??",
    "offset": 0,
    "used_in": [
+    "custom_weapon_game.h",
     "extra_weapons_game.h",
     "training.c"
    ]
@@ -1489,6 +1491,7 @@
    "pattern": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 4C 8B 81 E0",
    "offset": 0,
    "used_in": [
+    "custom_weapon_game.h",
     "extra_weapons_game.h",
     "moveset_swap_game.h"
    ]
@@ -1901,6 +1904,7 @@
    "pattern": "48 83 EC 28 E8 ?? ?? ?? ?? 8B C0 48 B9 00 00 00 00 06 00 00 00 48 03 C1 48 83 C4 28 C3",
    "offset": 0,
    "used_in": [
+    "custom_weapon_game.h",
     "moveset_swap_game.h"
    ]
   },
@@ -2145,6 +2149,15 @@
    "offset": 0,
    "used_in": [
     "training.c"
+   ]
+  },
+  {
+   "rva": "0x1C32773",
+   "kind": "code",
+   "pattern": "66 39 30 7D 2C E8 ?? ?? ?? ?? 41 0F B7 10 48 B9 00 00 00 00 06 00 00 00 48 03 D1 4C 8B C0 48 8B 0D ?? ?? ?? ?? E8",
+   "offset": 0,
+   "used_in": [
+    "custom_weapon_game.h"
    ]
   },
   {
@@ -2506,6 +2519,15 @@
    "offset": 0,
    "used_in": [
     "training.c"
+   ]
+  },
+  {
+   "rva": "0x2944862",
+   "kind": "code",
+   "pattern": "8B 91 B8 02 00 00 48 8B 0D ?? ?? ?? ?? 48 8B 89 90 01 00 00 E8 ?? ?? ?? ?? 45 33 F6 48 8B D8 48 85 C0 0F 84",
+   "offset": 0,
+   "used_in": [
+    "custom_weapon_game.h"
    ]
   },
   {

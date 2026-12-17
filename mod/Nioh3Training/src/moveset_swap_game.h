@@ -17,6 +17,7 @@
 //   74C1DC +0xA3 at its hook). A call that lands outside the game image is such a hook and is accepted; one that lands elsewhere
 //   in the image is not the expected code (= off).
 #include "moveset_swap.h"
+static int CwOwnsItem(uint16_t id);                // custom_weapon_game.h (2026-12-17): the Custom weapon is never swapped here
 
 static volatile LONG g_ms_on, g_ms_status = 1;     // status 1 not checked, 0 ready, -1 off for this session
 static char g_ms_ini[MAX_PATH];
@@ -74,7 +75,7 @@ static __attribute__((noinline)) const char* MsVerifyWhy(void) {
     if (!EwBytes(rf, "48 8B 81 B0 03 00 00 48 8B 48 08 48 85 C9 74 07 B2 01 E9 ?? ?? ?? ?? 32 C0 C3")) return "refresh 205DD7C bytes differ";
     __try {
         if (EwRel(rf + 0x12, 1, 5) != fm) return "refresh 205DD7C does not jump to 74C1DC";
-        if (!EwBytes(fm, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 4C 8B 81 E0 00 00 00 33 ED 48 8B D9")) return "weapon form 74C1DC prologue differs";
+        if (!EwBytesH(fm, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 4C 8B 81 E0 00 00 00 33 ED 48 8B D9")) return "weapon form 74C1DC prologue differs";
         if (!EwBytes(fm + 0x3D, "48 89 A9 D8 01 00 00 89 A9 68 0A 00 00")) return "weapon form 74C1DC force clear differs (ctrl+0x1D8 / +0xA68)";
         if (!EwBytes(fm + 0x55, "4C 8D 88 90 05 00 00 49 63 81 E0 1E 00 00 48 69 D0 70 0F 00 00 46 8A 94 0A 68 0F 00 00")) return "weapon form 74C1DC in-hand read differs";
         if (!EwBytes(fm + 0x98, "48 8B 0D ?? ?? ?? ?? 48 8B 49 68 E8 ?? ?? ?? ?? 48 85 C0 74 2A 8B 78 58")) return "weapon form 74C1DC row type read differs (row+0x58)";
@@ -92,7 +93,7 @@ static __attribute__((noinline)) const char* MsVerifyWhy(void) {
         if (!EwBytes(pl + 0x1CF, "89 AF 68 0A 00 00 B0 01")) return "SetForm player 74C608 A68 store differs";
         const uintptr_t key = Grva(0x11793D0) ? B + Grva(0x11793D0) : 0, lk = Grva(0x133440) ? B + Grva(0x133440) : 0;
         if (!EwBytes(key, "48 83 EC 28 E8 ?? ?? ?? ?? 8B C0 48 B9 00 00 00 00 06 00 00 00 48 03 C1 48 83 C4 28 C3") ||
-            !EwInImage(EwRel(key + 4, 1, 5)) || !EwBytes(EwRel(key + 4, 1, 5), "40 55 41 54 41 56 48 8D 6C 24 D0 48 81 EC 30 01 00 00"))
+            !EwInImage(EwRel(key + 4, 1, 5)) || !EwBytesH(EwRel(key + 4, 1, 5), "40 55 41 54 41 56 48 8D 6C 24 D0 48 81 EC 30 01 00 00"))
             return "pack key 11793D0 (pattern) differs";
         if (!MsCallOk(pl + 0x90, key)) return "SetForm player 74C608 does not call the pack key 11793D0";
         if (!EwBytes(lk, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 48 8D 59 20 48 8B EA 48 8B F1")) return "pack lookup 133440 differs";
@@ -184,6 +185,7 @@ static __attribute__((noinline)) int MsRefresh(uint64_t ctrl, uint32_t* a68, uin
 static int MsApply(int i, uint16_t inHand, const char** whyOut) {
     MsEntry* e = &g_ms_tbl.e[i]; uint64_t row = 0; uint32_t cur = 0;
     *whyOut = 0;
+    if (CwOwnsItem(e->item)) { *whyOut = "that is the Custom weapon (its moves are set by 'Custom moves')"; return -1; }
     if (!MsRowType(e->item, &row, &cur)) { *whyOut = "item row not readable"; return -1; }
     const uint32_t w = MsPlanApply(e, cur);
     if (!w) { if (!MsTypeAllowed(cur)) { *whyOut = "that item is not a weapon of a known type"; return -1; } return 0; }
@@ -250,6 +252,7 @@ static __attribute__((noinline)) int MsRequestRun(int bag, uint32_t type, const 
     if (!item) { MsDone(0, bag < 0 ? "no weapon in your hands" : "bag %d is empty", bag); return 0; }
     int bud = 4; EwNameEnsure(item, &bud);
     if (!(EwKind(item) & 3)) { MsDone(0, "%s (item %X) is not a weapon", EwLogName(item), item); return 0; }
+    if (type && CwOwnsItem(item)) { MsDone(0, "%s is the Custom weapon: its moves are set by 'Custom moves' (cw moves)", EwLogName(item)); return 0; }
     if (!type) {  // own moveset again
         const int k = MsFind(&g_ms_tbl, item);
         if (k < 0) { MsDone(1, "%s already has its own moveset", EwLogName(item)); return 1; }
