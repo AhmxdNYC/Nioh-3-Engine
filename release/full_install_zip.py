@@ -70,6 +70,7 @@ def build_linux_mod_forge_tarball() -> bytes:
         ("clash.py", "Nioh3-Mod-Forge-Linux/clash.py"),
         ("modcoexist.py", "Nioh3-Mod-Forge-Linux/modcoexist.py"),
         ("linux/shrine_lib.py", "Nioh3-Mod-Forge-Linux/linux/shrine_lib.py"),
+        ("linux/rdb_skins.py", "Nioh3-Mod-Forge-Linux/linux/rdb_skins.py"),
         ("linux/shrine_settings.py", "Nioh3-Mod-Forge-Linux/linux/shrine_settings.py"),
         ("linux/shrine_keybinds.py", "Nioh3-Mod-Forge-Linux/linux/shrine_keybinds.py"),
         ("linux/shrine_tk.py", "Nioh3-Mod-Forge-Linux/linux/shrine_tk.py"),

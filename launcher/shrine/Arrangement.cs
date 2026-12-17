@@ -43,13 +43,16 @@ namespace Shrine {
                 int ungroupedIdx = groups.FindIndex(group => ByName.Equals(group.Name, Ungrouped));
                 groups.Insert(ungroupedIdx >= 0 ? ungroupedIdx : 0, overlays);
             }
-            if (!groups.Any(group => ByName.Equals(group.Name, DefaultSkins))) {
+            var skins = groups.Find(group => ByName.Equals(group.Name, DefaultSkins));
+            if (skins == null) {
+                skins = new Category { Name = DefaultSkins, Mods = new List<string>() };
                 int ungroupedIdx = groups.FindIndex(group => ByName.Equals(group.Name, Ungrouped));
-                groups.Insert(ungroupedIdx >= 0 ? ungroupedIdx : 0, new Category { Name = DefaultSkins, Mods = new List<string>() });
+                groups.Insert(ungroupedIdx >= 0 ? ungroupedIdx : 0, skins);
             }
             foreach (string file in files) {
                 if (!assigned.Add(file)) continue;
                 if (Library.IsOverlayFileName(file)) overlays.Mods.Add(file);
+                else if (RdbSkins.IsSkinModName(file)) skins.Mods.Add(file);
                 else other.Mods.Add(file);
             }
             return groups;

@@ -237,6 +237,24 @@ namespace Shrine {
                 });
             }
 
+            // 5d. Outfit / skin slot overlaps
+            var skinList = RdbSkins.ReadAll(root);
+            var skinOverlaps = RdbSkins.DetectOverlaps(skinList);
+            if (skinOverlaps.Count > 0) {
+                var pairs = new List<string>();
+                foreach (var kv in skinOverlaps) {
+                    var sk = skinList.FirstOrDefault(s => (RdbSkins.SkinPrefix + s.Slug).Equals(kv.Key, StringComparison.OrdinalIgnoreCase));
+                    string leftName = sk != null ? sk.DisplayName : kv.Key;
+                    foreach (var ov in kv.Value)
+                        pairs.Add(leftName + " ↔ " + ov.OtherName + " (" + ov.SharedAssets + " shared asset" + (ov.SharedAssets == 1 ? "" : "s") + ")");
+                }
+                report.Items.Add(new HealthCheckItem {
+                    Severity = HealthSeverity.Warn,
+                    Title = "Outfit / skin slot overlap detected",
+                    Detail = string.Join("; ", pairs.Take(4).ToArray()) + " — both replace the same armor/model asset(s); toggle one off if pieces clip or disappear."
+                });
+            }
+
             // 6. Skipped hook files & crash reports
             var skipped = FindMatchingFiles(root, "*skipped*.txt");
             report.SkippedHookFiles = skipped.Count;

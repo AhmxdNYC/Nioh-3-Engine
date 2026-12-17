@@ -62,13 +62,18 @@ namespace Shrine {
                 throw;
             }
 
-            if (moved.Count == 0) {
-                return new VanillaResult { IsVanilla = false, FilesMoved = 0, Message = "No active mod loader found — game is already vanilla." };
+            bool hadSkins = RdbSkins.ReadAll(root).Any(s => s.Enabled);
+            if (moved.Count == 0 && !hadSkins) {
+                return new VanillaResult { IsVanilla = false, FilesMoved = 0, Message = "No active mod loader or outfit mod found — game is already vanilla." };
+            }
+            if (hadSkins) {
+                RdbSkins.SyncPackageRdb(root, true);
             }
 
             var journal = new Dictionary<string, object> {
                 { "schema", 1 },
                 { "createdUtc", DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture) },
+                { "hadSkins", hadSkins },
                 { "files", moved }
             };
             string json = new JavaScriptSerializer().Serialize(journal);
@@ -77,7 +82,8 @@ namespace Shrine {
             return new VanillaResult {
                 IsVanilla = true,
                 FilesMoved = moved.Count,
-                Message = "Vanilla mode ready (" + moved.Count + " loader file" + (moved.Count == 1 ? "" : "s") + " sidelined). Click Restore Mods anytime."
+                Message = "Vanilla mode ready (" + moved.Count + " loader file" + (moved.Count == 1 ? "" : "s") + " sidelined"
+                    + (hadSkins ? " & outfit RDB restored to vanilla" : "") + "). Click Restore Mods anytime."
             };
         }
 
@@ -119,10 +125,15 @@ namespace Shrine {
             }
 
             File.Delete(journalPath);
+            bool restoredSkins = obj.ContainsKey("hadSkins") && Convert.ToBoolean(obj["hadSkins"], CultureInfo.InvariantCulture);
+            if (restoredSkins || RdbSkins.ReadAll(root).Any(s => s.Enabled)) {
+                RdbSkins.SyncPackageRdb(root, false);
+            }
             return new VanillaResult {
                 IsVanilla = false,
                 FilesMoved = restored,
-                Message = "Mods restored (" + restored + " file" + (restored == 1 ? "" : "s") + " verified & returned)."
+                Message = "Mods restored (" + restored + " file" + (restored == 1 ? "" : "s") + " verified & returned"
+                    + (restoredSkins ? ", outfits re-applied" : "") + ")."
             };
         }
 

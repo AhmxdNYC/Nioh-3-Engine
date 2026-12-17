@@ -1011,7 +1011,7 @@ class ShrineApp:
         if not self.library:
             return
         files = filedialog.askopenfilenames(title="Offer mods",
-                                            filetypes=[("Mod files", "*.asi *.ASI *.zip *.ZIP"), ("All files", "*")])
+                                            filetypes=[("Mods & Outfits", "*.asi *.ASI *.zip *.ZIP *.rar *.RAR *.7z *.7Z"), ("All files", "*")])
         if files:
             self.import_paths(list(files))
 
@@ -1369,6 +1369,9 @@ class ShrineApp:
         title = tk.Label(title_bar, text=shown, bg=bg, fg=PAPER if (m.enabled or m.conflict) else ASH,
                          font=self.f_row, anchor="w")
         title.pack(side="left")
+        if m.is_skin:
+            tk.Label(title_bar, text="SKIN", bg="#261724", fg="#E8A4D8",
+                     font=self.f_tag, padx=6, pady=1, highlightthickness=1, highlightbackground="#8F5584").pack(side="left", padx=(8, 0))
         compat = self.compat_report.for_mod(m.name)
         if compat is not None:
             if compat.kind == "outdated_broken":

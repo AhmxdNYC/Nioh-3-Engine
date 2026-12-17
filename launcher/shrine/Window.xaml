@@ -569,7 +569,7 @@
                 </Border>
                 <StackPanel VerticalAlignment="Center">
                   <TextBlock Name="DropZoneTitle" Text="Drag &amp; drop mods here" FontWeight="Bold" FontSize="15" Foreground="#F7F1E5"/>
-                  <TextBlock Name="DropZoneSub" Text="Drop .asi files, .zip packs, plugin folders, or dinput8.dll proxy mods — new mods start safely Off." Foreground="#ADA496" FontSize="12.5" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                  <TextBlock Name="DropZoneSub" Text="Drop .asi mods, outfit/skin .zip/.rar/.7z packs, plugin folders, or dinput8.dll proxy mods — new mods start safely Off." Foreground="#ADA496" FontSize="12.5" Margin="0,2,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
               </StackPanel>
             </DockPanel>

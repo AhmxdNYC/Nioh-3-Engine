@@ -22,6 +22,7 @@ import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional
+import rdb_skins
 
 RULES_PATH = Path(__file__).resolve().parent.parent / "rules.json"
 
@@ -81,6 +82,8 @@ class Mod:
     module_key: str = ""     # [Mods] key in Nioh3Engine.ini for Layout-2 modules ("" = Layout-1/plugin)
     pack_id: str = ""        # collapsible Mod Pack id ("" = standalone card)
     pack_name: str = ""      # collapsible Mod Pack display name
+    is_skin: bool = False    # managed RDB / loose outfit mod (skins/<slug>)
+    skin_meta: str = ""      # asset count & summary for outfit cards
 
     @property
     def is_module(self) -> bool:
@@ -1113,6 +1116,27 @@ class Library:
                     )
                     seen_keys[klow] = mod
                     mods[mkey] = mod
+        for sk in rdb_skins.read_all(self.root):
+            sname = rdb_skins.SKIN_PREFIX + sk.slug
+            skey = sname.lower()
+            if skey in mods:
+                continue
+            p_name = custom_packs.get(skey, "")
+            meta = f"{sk.asset_count} asset" + ("" if sk.asset_count == 1 else "s") + (
+                " · RDB" if sk.kind == "yumia" else " · Loose→RDB"
+            ) + (f" · {sk.description}" if sk.description else "")
+            mods[skey] = Mod(
+                name=sname,
+                enabled=sk.enabled,
+                size=sk.size,
+                files=[f"{rdb_skins.SKINS_FOLDER}/{sk.slug}"],
+                title=titles.get(skey, ""),
+                display_name=sk.display_name,
+                pack_id=_pack_slug(p_name) if p_name else "",
+                pack_name=p_name,
+                is_skin=True,
+                skin_meta=meta,
+            )
         return sorted(mods.values(), key=lambda m: m.name.lower())
 
     def read_categories(self, mods: Optional[List[Mod]] = None) -> tuple:
@@ -1164,10 +1188,19 @@ class Library:
         if other is None:
             other = Category(name=UNGROUPED, mods=[])
             groups.append(other)
+        skins_cat = next((g for g in groups if g.name.lower() == "skins"), None)
+        has_any_skins = any(rdb_skins.is_skin_mod_name(n) for n in mod_names)
+        if skins_cat is None and has_any_skins:
+            skins_cat = Category(name="Skins", mods=[])
+            idx = groups.index(other)
+            groups.insert(idx, skins_cat)
         for name in mod_names:
             if name.lower() not in assigned:
                 assigned.add(name.lower())
-                other.mods.append(name)
+                if rdb_skins.is_skin_mod_name(name) and skins_cat is not None:
+                    skins_cat.mods.append(name)
+                else:
+                    other.mods.append(name)
         return groups, has_layout
 
     def clashes(self) -> List[Mod]:
@@ -1187,6 +1220,14 @@ class Library:
 
     # ---- toggle ------------------------------------------------------------
     def toggle(self, mod: Mod) -> bool:
+        if mod.is_skin or rdb_skins.is_skin_mod_name(mod.name):
+            slug = rdb_skins.parse_skin_slug(mod.name)
+            if not slug:
+                raise ShrineError("Choose a skin with a valid name.")
+            try:
+                return rdb_skins.toggle_skin(self.root, slug)
+            except IOError as exc:
+                raise ShrineError(str(exc)) from exc
         if mod.is_module or has_module_prefix(mod.name):
             key = mod.module_key or parse_module_name(mod.name) or ""
             if not is_valid_module_key(key):
@@ -1234,6 +1275,14 @@ class Library:
         """Safely remove a mod's binary file(s) from the game folder (never touches links or Nioh3.exe)."""
         if not mod or not mod.name:
             raise ShrineError("Choose a mod to delete.")
+        if mod.is_skin or rdb_skins.is_skin_mod_name(mod.name):
+            slug = rdb_skins.parse_skin_slug(mod.name)
+            if not slug:
+                raise ShrineError("Choose a skin with a valid name.")
+            try:
+                return rdb_skins.delete_skin(self.root, slug)
+            except IOError as exc:
+                raise ShrineError(str(exc)) from exc
         removed: List[str] = []
         root_abs = os.path.abspath(self.root).rstrip("\\/") + os.sep
 
@@ -1713,6 +1762,16 @@ class Library:
             try:
                 if os.path.isfile(p) and _ends(p, ".ini") and os.path.dirname(os.path.abspath(p)) in handled_dirs:
                     continue
+                if rdb_skins.is_yumia_injector_tool(p):
+                    self.pack_notes.append("You don't need yumia_mod_insert_into_rdb.exe — Mod Forge patches Nioh 3's RDB natively! Drop the outfit .zip/.rar/.7z or folder instead.")
+                    continue
+                if rdb_skins.looks_like_skin_pack(p):
+                    rec, note = rdb_skins.import_skin(self.root, p)
+                    ok.append(rdb_skins.SKIN_PREFIX + rec.slug)
+                    self.pack_notes.append(note)
+                    if os.path.isfile(p):
+                        handled_dirs.add(os.path.dirname(os.path.abspath(p)))
+                    continue
                 if proxy_mod_pack_dir(p) is not None or (os.path.isfile(p) and _ends(p, ".zip") and self._zip_is_proxy_mod_pack(p, MAX_BYTES)):
                     if not auto_fix_loader:
                         errors.append(os.path.basename(p) + " - Auto-fix ASI / dinput8 is Off (turn it On to convert standalone dinput8.dll to .asi).")
@@ -2035,7 +2094,7 @@ def inspect_mod_compat(root: str, mods: List[Mod]) -> CompatReport:
         return report
 
     for mod in mods:
-        if not mod or not mod.name or mod.is_module:
+        if not mod or not mod.name or mod.is_module or mod.is_skin:
             continue
         fname = os.path.basename(mod.name.replace("/", os.sep))
         stem = os.path.splitext(fname)[0].lower()

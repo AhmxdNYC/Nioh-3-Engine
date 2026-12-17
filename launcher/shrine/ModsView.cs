@@ -19,6 +19,7 @@ namespace Shrine {
         string modsFilterMode = "all";
         readonly HashSet<string> expandedPacks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         CompatReport currentCompat = new CompatReport();
+        Dictionary<string, List<SkinOverlapInfo>> currentSkinOverlaps = new Dictionary<string, List<SkinOverlapInfo>>(StringComparer.OrdinalIgnoreCase);
 
         public int DisableOutdatedMods() {
             if (library == null) return 0;
@@ -368,6 +369,21 @@ namespace Shrine {
                     if (File.Exists(path) && path.EndsWith(".ini", StringComparison.OrdinalIgnoreCase)
                         && handledDirs.Contains(Path.GetDirectoryName(Path.GetFullPath(path)) ?? ""))
                         continue;
+                    if (RdbSkins.IsYumiaInjectorTool(path)) {
+                        noticeLines.Add(dropName + " — You don't need yumia_mod_insert_into_rdb.exe! Mod Forge patches Nioh 3's RDB natively & reversibly. Just drop the outfit .zip/.rar/.7z or folder here.");
+                        anyAutoFix = true;
+                        continue;
+                    }
+                    if (library.LooksLikeSkinPack(path)) {
+                        var skinRes = library.ImportSkinPack(path);
+                        skillNote = skinRes.Message;
+                        anyAutoFix = true;
+                        if (File.Exists(path)) handledDirs.Add(Path.GetDirectoryName(Path.GetFullPath(path)) ?? "");
+                        noticeLines.Add(skinRes.DisplayName + " (Outfit / Skin — added to Skins, starts Off): " + skinRes.Message);
+                        ActivityLog.Record(library.Root, "SKIN_IMPORT", skinRes.Slug + " kind=" + skinRes.Kind + " assets=" + skinRes.AssetCount);
+                        ok++;
+                        continue;
+                    }
                     if (library.LooksLikeSkillPack(path)) {
                         if (!prefs.AutoFixLoader) {
                             errors.Add(dropName + " — Auto-fix ASI / dinput8 is Off (turn it On to auto-configure Skill Mod loader DLLs).");
@@ -506,6 +522,7 @@ namespace Shrine {
             fixNote = null;
             var mods = ready ? library.Read() : new List<Mod>();
             currentCompat = ready ? ModCompat.InspectAll(library.Root, mods) : new CompatReport();
+            currentSkinOverlaps = ready ? RdbSkins.DetectOverlaps(RdbSkins.ReadAll(library.Root)) : new Dictionary<string, List<SkinOverlapInfo>>(StringComparer.OrdinalIgnoreCase);
             if (ready) {
                 if (prefs.AutoFixLoader) {
                     FixReport fix = ClashReport.Apply(library.Root);
@@ -1076,6 +1093,10 @@ namespace Shrine {
 
         string ModFileSizeText(Mod item) {
             if (library == null || item == null) return "";
+            if (item.IsSkin && item.Bytes > 0) {
+                if (item.Bytes >= 1048576) return (item.Bytes / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture) + " MB";
+                return Math.Max(1, item.Bytes / 1024) + " KB";
+            }
             try {
                 string rel = item.Name.Replace('/', '\\');
                 string onPath = Path.Combine(library.Root, rel);
@@ -1253,8 +1274,18 @@ namespace Shrine {
                 titleBar.Children.Add(title);
 
                 // Type badge
-                string typeLabel = item.IsOverlay ? "OVERLAY" : item.IsModule ? "MODULE" : item.Name.StartsWith("plugins/", StringComparison.OrdinalIgnoreCase) ? "PLUGIN" : "ASI";
-                titleBar.Children.Add(Pill(typeLabel, item.Enabled ? "#B89B5E" : "#776F63", "#15110E", "Mod format: " + typeLabel));
+                string typeLabel = item.IsSkin ? "SKIN" : item.IsOverlay ? "OVERLAY" : item.IsModule ? "MODULE" : item.Name.StartsWith("plugins/", StringComparison.OrdinalIgnoreCase) ? "PLUGIN" : "ASI";
+                titleBar.Children.Add(Pill(typeLabel, item.IsSkin ? (item.Enabled ? "#E8A4D8" : "#8F6F88") : (item.Enabled ? "#B89B5E" : "#776F63"), "#15110E", "Mod format: " + typeLabel));
+                // Skin slot overlap badge if two enabled outfits modify the same game model/texture hash
+                List<SkinOverlapInfo> skinOvs;
+                if (item.IsSkin && item.Enabled && currentSkinOverlaps != null && currentSkinOverlaps.TryGetValue(item.Name, out skinOvs) && skinOvs.Count > 0) {
+                    string firstOther = skinOvs[0].OtherName;
+                    string tip = string.Join("; ", skinOvs.Select(o => "Shares " + o.SharedAssets + " asset(s) with " + o.OtherName).ToArray())
+                        + " — both modify the same outfit slot; toggle one Off if pieces clip.";
+                    var ovPill = Pill("⚠ OVERLAPS " + firstOther.ToUpperInvariant(), "#F6D86B", "#33200D", tip);
+                    ovPill.BorderBrush = Brush("#D48C2C");
+                    titleBar.Children.Add(ovPill);
+                }
 
                 // Config / Settings pill (clickable -> opens Settings for this mod)
                 if (settingCat != null) {
@@ -1382,6 +1413,7 @@ namespace Shrine {
                     }
                     var tailParts = new List<string>();
                     if (!string.IsNullOrEmpty(sizeStr)) tailParts.Add(sizeStr);
+                    if (item.IsSkin && !string.IsNullOrWhiteSpace(item.SkinMeta)) tailParts.Add(item.SkinMeta);
                     tailParts.Add(item.Enabled ? "Active · Ready for launch" : "Off · Click On to enable");
                     subRow.Children.Add(new TextBlock {
                         Text = (showRealName ? "  ·  " : "") + string.Join("  ·  ", tailParts.ToArray()),

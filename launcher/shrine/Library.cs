@@ -18,6 +18,8 @@ namespace Shrine {
         public bool Enabled;
         public bool Conflict;
         public bool IsOverlay;
+        public bool IsSkin;
+        public string SkinMeta;
         public long Bytes;
         public bool IsModule { get { return !string.IsNullOrEmpty(ModuleKey); } }
     }
@@ -668,6 +670,27 @@ namespace Shrine {
                     }
                 }
             }
+            // Managed outfit / skin mods (shrine-skins/<slug>/, Yumia RDB + loose .g1m/.g1t)
+            foreach (var sk in RdbSkins.ReadAll(Root)) {
+                string sName = RdbSkins.SkinPrefix + sk.Slug;
+                if (mods.ContainsKey(sName)) continue;
+                string cPack;
+                customPacks.TryGetValue(sName, out cPack);
+                string meta = sk.AssetCount + (sk.AssetCount == 1 ? " asset" : " assets")
+                    + (sk.Kind == "yumia" ? " · RDB" : " · Loose→RDB")
+                    + (string.IsNullOrWhiteSpace(sk.Description) ? "" : (" · " + sk.Description));
+                mods[sName] = new Mod {
+                    Name = sName,
+                    SourceFile = RdbSkins.SkinsFolder + "/" + sk.Slug,
+                    DisplayName = sk.DisplayName,
+                    PackName = cPack,
+                    PackId = !string.IsNullOrEmpty(cPack) ? PackSlug(cPack) : null,
+                    Enabled = sk.Enabled,
+                    IsSkin = true,
+                    SkinMeta = meta,
+                    Bytes = sk.Bytes
+                };
+            }
             return mods.Values.ToList();
         }
 
@@ -684,6 +707,11 @@ namespace Shrine {
 
         public bool Toggle(Mod mod) {
             if (mod == null) throw new IOException("Choose a mod.");
+            if (mod.IsSkin || RdbSkins.IsSkinModName(mod.Name)) {
+                string slug = RdbSkins.TryParseSlug(mod.Name);
+                if (string.IsNullOrEmpty(slug)) throw new IOException("Choose a skin with a valid name.");
+                return RdbSkins.ToggleSkin(Root, slug);
+            }
             if (mod.IsModule || HasModulePrefix(mod.Name)) {
                 string key = mod.IsModule ? mod.ModuleKey : null;
                 if (string.IsNullOrEmpty(key) && !TryParseModuleName(mod.Name, out key))
@@ -972,11 +1000,24 @@ namespace Shrine {
             AtomicIo.WriteBytesAtomic(root, iniPath, new UTF8Encoding(false).GetBytes(string.Join(Environment.NewLine, outLines.ToArray()) + Environment.NewLine), Path.GetFileName(iniPath) + " is a link.");
         }
 
+        public bool LooksLikeSkinPack(string path) {
+            return RdbSkins.LooksLikeSkinPack(path);
+        }
+
+        public SkinImportResult ImportSkinPack(string path) {
+            return RdbSkins.ImportSkin(Root, path);
+        }
+
         // Safely removes a mod's binary file(s) from the game folder (never touches links, Nioh3.exe, or dinput8.dll).
         // Companion .ini configs are preserved unless deleteConfig=true.
         public List<string> Delete(Mod mod, bool deleteConfig) {
             if (mod == null || string.IsNullOrWhiteSpace(mod.Name))
                 throw new IOException("Choose a mod to delete.");
+            if (mod.IsSkin || RdbSkins.IsSkinModName(mod.Name)) {
+                string slug = RdbSkins.TryParseSlug(mod.Name);
+                if (string.IsNullOrEmpty(slug)) throw new IOException("Choose a skin with a valid name.");
+                return RdbSkins.DeleteSkin(Root, slug);
+            }
             var removed = new List<string>();
             string fullRoot = Root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
 
@@ -1273,10 +1314,10 @@ namespace Shrine {
             if (string.IsNullOrWhiteSpace(path)) return null;
             path = Path.GetFullPath(path);
             string dir = path;
-            if (File.Exists(path) && path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && !IsLink(path)) {
+            if (File.Exists(path) && RdbSkins.IsSupportedArchive(path) && !IsLink(path)) {
                 owned = Path.Combine(Path.GetTempPath(), "shrine-plug-" + Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(owned);
-                ExtractZip(path, owned);
+                RdbSkins.ExtractArchiveSafe(path, owned);
                 dir = owned;
             } else if (!Directory.Exists(path) || IsLink(path)) {
                 return null;

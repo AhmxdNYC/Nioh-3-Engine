@@ -302,7 +302,7 @@ namespace Shrine {
             Find<Button>("Browse").Click += delegate {
                 var dlg = new OpenFileDialog {
                     Multiselect = true,
-                    Filter = "Mod files (*.asi, *.zip)|*.asi;*.zip|All files|*.*"
+                    Filter = "Mods & Outfits (*.asi, *.zip, *.rar, *.7z)|*.asi;*.zip;*.rar;*.7z;*.json;*.fdata|All files|*.*"
                 };
                 if (dlg.ShowDialog(Window) == true) Import(dlg.FileNames);
             };

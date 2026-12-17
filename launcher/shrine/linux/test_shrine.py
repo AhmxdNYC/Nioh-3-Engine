@@ -1379,5 +1379,95 @@ class Dlc2CompatTests(Base):
         self.assertEqual(len(rep2.duplicate_loaders), 0)
 
 
+class OutfitSkinTests(Base):
+    """Native RDB & loose-file outfit/skin mod engine (Linux parity)."""
+
+    @staticmethod
+    def _fake_rdx(entries):
+        import struct
+        out = bytearray()
+        for idx, fh in entries:
+            out += struct.pack("<H2BI", idx, 0xFF, 0xFF, fh)
+        return bytes(out)
+
+    @staticmethod
+    def _fake_rdb(entries):
+        import struct
+        out = bytearray(b"_DRK0000" + struct.pack("<4I", 32, 14, len(entries), 0xADD53B4B) + b"data/\x00\x00\x00")
+        for nh, th, et, idx in entries:
+            r_ex = b"\x00" * 16
+            loc = struct.pack("<2BIIHB", 1, 4, 16, 96, idx, 0)
+            esize = 48 + len(r_ex) + len(loc)
+            out += b"IDRK0000" + struct.pack("<3Q4I", esize, len(loc), 128, et, nh, th, 0x20000) + r_ex + loc
+            pad = (4 - (esize % 4)) % 4
+            out += b"\x00" * pad
+        return bytes(out)
+
+    @staticmethod
+    def _fake_fdata(nh, th, et, payload):
+        import struct
+        buf = bytearray(b"PDRK0000" + struct.pack("<II", 16, 0))
+        f_ex = b"\x00" * 16
+        esize = 48 + len(f_ex) + len(payload)
+        buf += b"IDRK0000" + struct.pack("<3Q4I", esize, len(payload), len(payload), et, nh, th, 0) + f_ex + payload
+        pad = (4 - (len(buf) % 4)) % 4
+        buf += b"\x00" * pad
+        struct.pack_into("<I", buf, 12, len(buf))
+        return bytes(buf)
+
+    def test_yumia_and_loose_outfit_import_toggle_overlap_and_restore(self):
+        import base64
+        import rdb_skins
+
+        pkg = os.path.join(self.game, "package")
+        os.makedirs(pkg, exist_ok=True)
+        orig_rdx = self._fake_rdx([(0, 0x11223344)])
+        orig_rdb = self._fake_rdb([(0x8F33D76D, 0x563BDEF1, 20, 0), (0x5072E8D0, 0x563BDEF1, 20, 0)])
+        write(os.path.join(pkg, "root.rdx"), orig_rdx)
+        write(os.path.join(pkg, "root.rdb"), orig_rdb)
+
+        yumia_zip = os.path.join(self.tmp, "denim hot pants-106-1-01-1772904388.zip")
+        y_json = json.dumps({
+            "fdata_hash": 0x98989898,
+            "files": [{"filename": "0x8F33D76D.g1m", "name_hash": 0x8F33D76D, "tkid_hash": 0x563BDEF1,
+                       "entry_type": 20, "string_size": 13, "r_extradata": base64.b64encode(b"\x00" * 16).decode("ascii")}],
+        }).encode("utf-8")
+        y_fdata = self._fake_fdata(0x8F33D76D, 0x563BDEF1, 20, b"MODDED_DENIM_G1M")
+        with zipfile.ZipFile(yumia_zip, "w") as z:
+            z.writestr("0x98989898.yumiamod.json", y_json)
+            z.writestr("0x98989898.fdata", y_fdata)
+
+        alice_zip = os.path.join(self.tmp, "Alice SB X Nikke 198 1 2026-12-09T16-07Z Ug9If5tD6.zip")
+        with zipfile.ZipFile(alice_zip, "w") as z:
+            z.writestr("nioh3modmanifest.json", json.dumps({"mod_name": "Alice SB X Nikke", "description": "Shinobi outfit"}))
+            z.writestr("common/0x5072E8D0.g1m", b"MODDED_ALICE_G1M")
+
+        library = lib.Library(self.game)
+        ok, errs = library.import_paths([yumia_zip, alice_zip])
+        self.assertEqual(len(ok), 2)
+        self.assertEqual(errs, [])
+        mods = [m for m in library.read() if m.is_skin]
+        self.assertEqual(len(mods), 2)
+        self.assertTrue(all(not m.enabled for m in mods))
+        cats, _ = library.read_categories(mods)
+        skins_cat = next(c for c in cats if c.name == "Skins")
+        self.assertEqual(len(skins_cat.mods), 2)
+
+        for m in mods:
+            library.toggle(m)
+        self.assertNotEqual(open(os.path.join(pkg, "root.rdb"), "rb").read(), orig_rdb)
+        self.assertEqual(len(open(os.path.join(pkg, "root.rdx"), "rb").read()), len(orig_rdx) + 16)
+
+        for m in library.read():
+            if m.is_skin:
+                library.toggle(m)
+        self.assertEqual(open(os.path.join(pkg, "root.rdb"), "rb").read(), orig_rdb)
+        self.assertEqual(open(os.path.join(pkg, "root.rdx"), "rb").read(), orig_rdx)
+        self.assertEqual([f for f in os.listdir(pkg) if f.endswith(".fdata")], [])
+
+        library.delete([m for m in library.read() if m.is_skin][0])
+        self.assertEqual(len([m for m in library.read() if m.is_skin]), 1)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

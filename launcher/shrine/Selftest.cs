@@ -2088,6 +2088,171 @@ namespace Shrine {
             var crepAfter = ModCompat.InspectAll(compatGame, compatLib.Read());
             Check(crepAfter.ForMod("Nioh3SkillMod.asi") == null && crepAfter.EnabledOutdated.Count == 0 && crepAfter.DuplicateLoaders.Count == 0,
                 "ModCompat clears SkillMod warning automatically once DLC2-updated binary and script are installed");
+
+            // 11. Native RDB & Loose-File Outfit / Skin Mod Engine (Yumia .yumiamod.json + .fdata AND nioh3modmanifest.json + loose .g1m/.g1t)
+            string skinGame = Path.Combine(temp, "SkinGame");
+            string skinPkg = Path.Combine(skinGame, "package");
+            Directory.CreateDirectory(skinPkg);
+            File.WriteAllBytes(Path.Combine(skinGame, "Nioh3.exe"), Encoding.ASCII.GetBytes("EXE"));
+            byte[] origRdxBytes = BuildFakeRdx(new[] { Tuple.Create((ushort)0, 0x11223344u) });
+            byte[] origRdbBytes = BuildFakeRdb(new[] {
+                Tuple.Create(0x8F33D76Du, 0x563BDEF1u, 20u, (ushort)0),
+                Tuple.Create(0x5072E8D0u, 0x563BDEF1u, 20u, (ushort)0)
+            });
+            File.WriteAllBytes(Path.Combine(skinPkg, "root.rdx"), origRdxBytes);
+            File.WriteAllBytes(Path.Combine(skinPkg, "root.rdb"), origRdbBytes);
+            string origRdbHash = Hash(Path.Combine(skinPkg, "root.rdb"));
+            string origRdxHash = Hash(Path.Combine(skinPkg, "root.rdx"));
+
+            // 11a. Yumia RDB outfit mod zip (0x98989898.yumiamod.json + 0x98989898.fdata)
+            byte[] yumiaFdata = BuildFakeFdata(0x8F33D76Du, 0x563BDEF1u, 20u, Encoding.ASCII.GetBytes("MODDED_DENIM_G1M"));
+            string yumiaJson = "{\"fdata_hash\":2560137368,\"files\":[{\"filename\":\"0x8F33D76D.g1m\",\"name_hash\":2402539373,\"tkid_hash\":1446764273,\"entry_type\":20,\"string_size\":13,\"r_extradata\":\"" + Convert.ToBase64String(new byte[16]) + "\"}]}";
+            string yumiaZip = Path.Combine(temp, "denim hot pants-106-1-01-1772904388.zip");
+            WriteZip(yumiaZip,
+                new[] { "0x98989898.yumiamod.json", "0x98989898.fdata" },
+                new[] { Encoding.UTF8.GetBytes(yumiaJson), yumiaFdata });
+
+            // 11b. Loose-file outfit mod zip (nioh3modmanifest.json + common/0x5072E8D0.g1m + BodyPartMask.ini)
+            string aliceManifest = "{\"mod_manager_version\":\"1.0\",\"mod_name\":\"Alice SB X Nikke\",\"description\":\"Shinobi outfit\",\"common_files_dir\":\"common\"}";
+            string aliceZip = Path.Combine(temp, "Alice SB X Nikke 198 1 2026-12-09T16-07Z Ug9If5tD6.zip");
+            WriteZip(aliceZip,
+                new[] { "nioh3modmanifest.json", "common/0x5072E8D0.g1m", "common/Alice-BodyPartMask.ini" },
+                new[] { Encoding.UTF8.GetBytes(aliceManifest), Encoding.ASCII.GetBytes("MODDED_ALICE_G1M"), Encoding.UTF8.GetBytes("[BodyPartMask]\r\nIndices=219\r\n") });
+
+            // 11c. Second Yumia mod reusing colliding fdata_hash 0x98989898 AND same asset hash 0x8F33D76D (tests collision remap + overlap warn)
+            string yumiaZip2 = Path.Combine(temp, "alternate-shorts-202-1-0-1772999999.zip");
+            WriteZip(yumiaZip2,
+                new[] { "0x98989898.yumiamod.json", "0x98989898.fdata" },
+                new[] { Encoding.UTF8.GetBytes(yumiaJson), yumiaFdata });
+
+            var slib = new Library(skinGame);
+            Check(RdbSkins.IsYumiaInjectorTool("yumia_mod_insert_into_rdb (1).exe"),
+                "Recognizes yumia_mod_insert_into_rdb.exe so UI can inform user it is not needed");
+            Check(slib.LooksLikeSkinPack(yumiaZip) && slib.LooksLikeSkinPack(aliceZip),
+                "Detects both Yumia RDB outfit zips and loose-file nioh3modmanifest outfit zips");
+
+            var yRes = slib.ImportSkinPack(yumiaZip);
+            var aRes = slib.ImportSkinPack(aliceZip);
+            var yRes2 = slib.ImportSkinPack(yumiaZip2);
+            var smods = slib.Read();
+            Check(yRes.DisplayName == "Denim Hot Pants" && aRes.DisplayName == "Alice SB X Nikke"
+                && smods.Count(m => m.IsSkin) == 3 && smods.All(m => !m.Enabled),
+                "Imports Yumia and loose outfit mods cleanly with polished display names, starting Off");
+
+            var sCats = Arrangement.Read(skinGame, smods.Select(m => m.Name));
+            var skinsGroup = sCats.FirstOrDefault(c => c.Name == Arrangement.DefaultSkins);
+            Check(skinsGroup != null && skinsGroup.Mods.Count == 3,
+                "Arrangement automatically places imported outfit/skin mods into the prebuilt Skins category");
+
+            // Enable all 3 skins -> verifies RDB patching, colliding 0x98989898 auto-remap, BodyPartMask mirroring, and slot overlap detection!
+            foreach (var sm in smods) slib.Toggle(sm);
+            Check(File.Exists(Path.Combine(skinPkg, "root.rdb.shrine-orig"))
+                && File.Exists(Path.Combine(skinPkg, "root.rdx.shrine-orig"))
+                && Hash(Path.Combine(skinPkg, "root.rdb")) != origRdbHash
+                && new FileInfo(Path.Combine(skinPkg, "root.rdx")).Length == origRdxBytes.Length + 24,
+                "Enabling 3 skins backs up vanilla root.rdb/rdx and appends 3 non-colliding .fdata entries to root.rdx (remapping duplicate 0x98989898)");
+            Check(Directory.GetFiles(skinPkg, "0x*.fdata").Length == 3
+                && File.Exists(Path.Combine(skinGame, "mods", "shrine-" + aRes.Slug, "Alice-BodyPartMask.ini")),
+                "Active skins deploy 3 unique .fdata files into package/ and mirror BodyPartMask.ini into mods/");
+
+            var overlaps = RdbSkins.DetectOverlaps(RdbSkins.ReadAll(skinGame));
+            Check(overlaps.ContainsKey(yRes.ModName) && overlaps.ContainsKey(yRes2.ModName) && !overlaps.ContainsKey(aRes.ModName),
+                "DetectOverlaps flags skins modifying the same asset hash (0x8F33D76D) while leaving non-overlapping skins clean");
+
+            // Vanilla mode restores pristine vanilla root.rdb/rdx and RestoreMods re-applies enabled skins!
+            var vEnter = VanillaLaunch.EnterVanillaMode(skinGame);
+            Check(vEnter.IsVanilla
+                && Hash(Path.Combine(skinPkg, "root.rdb")) == origRdbHash
+                && Hash(Path.Combine(skinPkg, "root.rdx")) == origRdxHash
+                && Directory.GetFiles(skinPkg, "0x*.fdata").Length == 0,
+                "VanillaLaunch.EnterVanillaMode restores byte-identical vanilla root.rdb/rdx and removes managed skin .fdata files");
+            var vRestore = VanillaLaunch.RestoreMods(skinGame);
+            Check(!vRestore.IsVanilla && Directory.GetFiles(skinPkg, "0x*.fdata").Length == 3
+                && Hash(Path.Combine(skinPkg, "root.rdb")) != origRdbHash,
+                "VanillaLaunch.RestoreMods automatically re-applies enabled skins to package/root.rdb");
+
+            // Turning all skins Off restores byte-identical vanilla root.rdb/rdx and cleans up package/ + mods/
+            foreach (var sm in slib.Read()) slib.Toggle(sm);
+            Check(Hash(Path.Combine(skinPkg, "root.rdb")) == origRdbHash
+                && Hash(Path.Combine(skinPkg, "root.rdx")) == origRdxHash
+                && Directory.GetFiles(skinPkg, "0x*.fdata").Length == 0
+                && !Directory.Exists(Path.Combine(skinGame, "mods", "shrine-" + aRes.Slug)),
+                "Disabling all skins restores byte-identical vanilla root.rdb/rdx and removes managed .fdata and mirrored masks");
+
+            // Deleting a skin removes its folder cleanly
+            slib.Delete(slib.Read().First(m => m.Name == yRes2.ModName), false);
+            Check(slib.Read().Count(m => m.IsSkin) == 2,
+                "Library.Delete removes managed skin cleanly");
+        }
+
+        static byte[] BuildFakeRdx(Tuple<ushort, uint>[] entries) {
+            using (var ms = new MemoryStream())
+            using (var bw = new BinaryWriter(ms)) {
+                foreach (var e in entries) {
+                    bw.Write(e.Item1);
+                    bw.Write((byte)0xFF);
+                    bw.Write((byte)0xFF);
+                    bw.Write(e.Item2);
+                }
+                return ms.ToArray();
+            }
+        }
+
+        static byte[] BuildFakeRdb(Tuple<uint, uint, uint, ushort>[] entries) {
+            using (var ms = new MemoryStream())
+            using (var bw = new BinaryWriter(ms)) {
+                bw.Write(Encoding.ASCII.GetBytes("_DRK0000"));
+                bw.Write((uint)32);
+                bw.Write((uint)14);
+                bw.Write((uint)entries.Length);
+                bw.Write((uint)0xADD53B4Bu);
+                bw.Write(Encoding.ASCII.GetBytes("data/\0\0\0"));
+                foreach (var e in entries) {
+                    byte[] rExtra = new byte[16];
+                    byte[] loc = new byte[] { 0x01, 0x04, 0x10, 0x00, 0x00, 0x00, 0x60, 0x00, 0x00, 0x00, (byte)(e.Item4 & 0xFF), (byte)(e.Item4 >> 8), 0x00 };
+                    ulong esize = (ulong)(48 + rExtra.Length + loc.Length);
+                    bw.Write(Encoding.ASCII.GetBytes("IDRK0000"));
+                    bw.Write(esize);
+                    bw.Write((ulong)loc.Length);
+                    bw.Write((ulong)128);
+                    bw.Write(e.Item3);
+                    bw.Write(e.Item1);
+                    bw.Write(e.Item2);
+                    bw.Write(0x00020000u);
+                    bw.Write(rExtra);
+                    bw.Write(loc);
+                    int pad = (int)((4 - (esize % 4)) % 4);
+                    for (int p = 0; p < pad; p++) bw.Write((byte)0);
+                }
+                return ms.ToArray();
+            }
+        }
+
+        static byte[] BuildFakeFdata(uint nameHash, uint tkidHash, uint entryType, byte[] payload) {
+            using (var ms = new MemoryStream())
+            using (var bw = new BinaryWriter(ms)) {
+                bw.Write(Encoding.ASCII.GetBytes("PDRK0000"));
+                bw.Write((uint)16);
+                bw.Write((uint)0);
+                byte[] fExtra = new byte[16];
+                ulong esize = (ulong)(48 + fExtra.Length + payload.Length);
+                bw.Write(Encoding.ASCII.GetBytes("IDRK0000"));
+                bw.Write(esize);
+                bw.Write((ulong)payload.Length);
+                bw.Write((ulong)payload.Length);
+                bw.Write(entryType);
+                bw.Write(nameHash);
+                bw.Write(tkidHash);
+                bw.Write((uint)0);
+                bw.Write(fExtra);
+                bw.Write(payload);
+                int pad = (int)((4 - (ms.Position % 4)) % 4);
+                for (int p = 0; p < pad; p++) bw.Write((byte)0);
+                long end = ms.Position;
+                ms.Seek(12, SeekOrigin.Begin);
+                bw.Write((uint)end);
+                return ms.ToArray();
+            }
         }
 
         static void WriteFakePe(string path, uint timeDateStamp) {
