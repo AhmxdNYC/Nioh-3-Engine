@@ -10,17 +10,26 @@
 #include "ossprobe.h"
 #include "gamerva.h"
 #include "gridplan.h"
+#include "occset.h"
 #include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
 extern "C" {
-extern uint64_t oss_callee[6];
-extern uint64_t oss_ret[6];
+extern uint64_t oss_callee[14];
+extern uint64_t oss_ret[14];
 void oss_thunk0();
 void oss_thunk1();
 void oss_thunk2();
 void oss_thunk3();
 void oss_wrap4();
 void oss_wrap5();
+void oss_thunk6();
+void oss_thunk7();
+void oss_thunk8();
+void oss_thunk9();
+void oss_thunk10();
+void oss_thunk11();
+void oss_thunk12();
+void oss_thunk13();
 void ossprobe_Enter(uint32_t id, uint64_t* regs, uint64_t* retSlot);
 void ossprobe_Exit(uint32_t id);
 }
@@ -28,7 +37,9 @@ void ossprobe_Exit(uint32_t id);
 namespace ossprobe {
 namespace {
 
-enum : uint32_t { kOct = 0, kPump = 1, kSave = 2, kBind = 3, kSet = 4, kPrep = 5, kN = 6 };
+enum : uint32_t { kOct = 0, kPump = 1, kSave = 2, kBind = 3, kSet = 4, kPrep = 5,
+       // #921 OccCensus (cpu-recheck row 10): sound-occluder ray request 71C280, step candidates, cast arrivals, refine, handoff
+       kOccReq = 6, kOccBox = 7, kOccCast = 8, kOccRef = 9, kOccPost1 = 10, kOccPost2 = 11, kOccWait1 = 12, kOccWait2 = 13, kN = 14 };
 
 struct Site {
     const char* key;
@@ -43,6 +54,14 @@ constexpr Site kSites[kN] = {
     {"BindFlushProbe", 0x31F87E, 0x1FC3BB8}, // 0x31F764 -> stage-unit collision bind batch (<= 160 gadgets, unit+0xF4 cursor)
     {"DirtyCommitProbe", 0x3903248, 0x4C2FB8, true},  // vtable 0x3903200 slot +0x48 -> dirty-set commit (only ref)
     {"PostPrepProbe", 0x40EC650, 0x346D49C, true},    // vtable 0x40EC608 slot 9 -> post-effect node Prepare (#152610)
+    {"OccCensus", 0x71C24B, 0x71C280},   // worker lambda: one ray request (step loop 71C4F3..71C728)
+    {"OccCensus", 0x198C28, 0x167B30},   // 1989F0: node box min (xmm1..3) after the step-box test passed = one candidate
+    {"OccCensus", 0x198D0E, 0x199A40},   // 1989F0: ray build right before the type raycast = cast arrival
+    {"OccCensus", 0xFFFBFA, 0xB79F8},    // refine call (R2)
+    {"OccCensus", 0x3D7285, 0x3D7A70},   // sound thread: post the request (ray 1)
+    {"OccCensus", 0x3D7737, 0x3D7A70},   // sound thread: post the request (ray 2)
+    {"OccCensus", 0x3D7298, 0x3D7CC8},   // sound thread: wait for the worker (ray 1)
+    {"OccCensus", 0x3D774A, 0x3D7CC8},   // sound thread: wait for the worker (ray 2)
 };
 
 void (*g_log)(const char*, ...) = nullptr;
@@ -83,6 +102,8 @@ struct Tls {
     int64_t pumpTicks;
     uint32_t pumpUnits;
     uint32_t pumpRecs;
+    // OccCensus: node boxes seen in the current request (open addressing, cleared at each request start)
+    occset::Set occ;
 };
 thread_local Tls t_tls{};
 
@@ -146,6 +167,14 @@ struct SetAcc {
     std::atomic<uint64_t> calls{0}, dirty{0}, ticks{0}, dirtyTicks{0}, maxTicks{0};
 };
 SetAcc g_set;
+
+// OccCensus counters (all threads; the worker is the only writer of req/box/cast/ref, the sound thread of post/wait)
+struct OccAcc {
+    std::atomic<uint64_t> req{0}, reqTicks{0}, box{0}, boxUniq{0}, boxFull{0}, cast{0}, ref{0}, refTicks{0}, post{0}, postTicks{0},
+        wait{0}, waitTicks{0}, maxReq{0};
+};
+OccAcc g_occ;
+int64_t g_occT0 = 0;
 
 std::atomic<uint64_t> g_prepCalls{0}, g_prepTotal{0}, g_prepTicks{0};
 std::atomic<uint32_t> g_prepCallers{0};  // first distinct callers logged (cap 8)
@@ -267,6 +296,26 @@ DWORD WINAPI Reporter(void*) {
                 }
                 b[n] = 0;
                 g_log("OSS grid vtables (rva:calls):%s", b);
+            }
+            if (g_on[kOccReq]) {
+                const int64_t nw = Qpc();
+                const double wall = (double)(nw - g_occT0) / (double)g_freq.QuadPart;
+                g_occT0 = nw;
+                const uint64_t rq = Take(g_occ.req), rt = Take(g_occ.reqTicks), bx = Take(g_occ.box), bu = Take(g_occ.boxUniq),
+                               bf = Take(g_occ.boxFull), ca = Take(g_occ.cast), rf = Take(g_occ.ref), rft = Take(g_occ.refTicks),
+                               po = Take(g_occ.post), pt = Take(g_occ.postTicks), wa = Take(g_occ.wait), wt = Take(g_occ.waitTicks),
+                               mx = Take(g_occ.maxReq);
+                const double hand = Ms((int64_t)pt) + Ms((int64_t)wt) - Ms((int64_t)rt);  // sound-thread post+wait minus worker run time
+                g_log("OCC census: %.2f s, %.0f frames, req/f %.2f, req core %.4f (%.1f us/req, max %.3f ms), cand/req %.1f, "
+                      "cand repeat share %.1f%% (uniq %llu of %llu, set full %llu), cast arrivals %llu (%.1f%% of cand), "
+                      "refine/f %.2f (%.4f core), posts %llu (%.1f us each), waits %llu (%.1f us each), handoff = post+wait-run %.3f ms/s "
+                      "(%.1f us/req)",
+                      wall, fr, rq / fr, wall > 0 ? Ms((int64_t)rt) / 1000.0 / wall : 0.0, rq ? 1000.0 * Ms((int64_t)rt) / rq : 0.0,
+                      Ms((int64_t)mx), rq ? (double)bx / rq : 0.0, bx ? 100.0 * (bx - bu) / bx : 0.0, (unsigned long long)bu,
+                      (unsigned long long)bx, (unsigned long long)bf, (unsigned long long)ca, bx ? 100.0 * ca / bx : 0.0, rf / fr,
+                      wall > 0 ? Ms((int64_t)rft) / 1000.0 / wall : 0.0, (unsigned long long)po, po ? 1000.0 * Ms((int64_t)pt) / po : 0.0,
+                      (unsigned long long)wa, wa ? 1000.0 * Ms((int64_t)wt) / wa : 0.0, wall > 0 ? hand / wall : 0.0,
+                      rq ? 1000.0 * hand / rq : 0.0);
             }
             if (g_on[kBind]) {
                 const uint64_t c = Take(g_bind.calls), tk = Take(g_bind.ticks), g = Take(g_bind.gadgets), mx = Take(g_bind.maxTicks),
@@ -538,6 +587,7 @@ bool Start(const StartInfo& info) {
     }
     QueryPerformanceFrequency(&g_freq);
     g_qpc0 = Qpc();
+    g_occT0 = g_qpc0;
     const auto* dos = (const IMAGE_DOS_HEADER*)g_base;
     const auto* nt = (const IMAGE_NT_HEADERS64*)(g_base + dos->e_lfanew);
     uint8_t* page = AllocNear(g_base, g_base + nt->OptionalHeader.SizeOfImage);
@@ -545,7 +595,8 @@ bool Start(const StartInfo& info) {
         g_log("OSS probe: no executable page within 2 GB - off");
         return false;
     }
-    void (*thunks[kN])() = {oss_thunk0, oss_thunk1, oss_thunk2, oss_thunk3, oss_wrap4, oss_wrap5};
+    void (*thunks[kN])() = {oss_thunk0, oss_thunk1, oss_thunk2, oss_thunk3, oss_wrap4, oss_wrap5, oss_thunk6, oss_thunk7, oss_thunk8,
+                            oss_thunk9, oss_thunk10, oss_thunk11, oss_thunk12, oss_thunk13};
     for (int i = 0; i < kN; ++i) {
         if (!g_on[i]) continue;
         if (kSites[i].vslot) {
@@ -640,6 +691,22 @@ using namespace ossprobe;
 extern "C" void ossprobe_Enter(uint32_t id, uint64_t* regs, uint64_t* retSlot) {
     Tls& t = t_tls;
     if (t.depth[id]++ != 0) return;  // outermost call per thread only
+    if (id == kOccReq) {
+        t.occ.NewRequest();  // new request: forget the node boxes of the previous one
+    } else if (id == kOccBox) {
+        // box min = xmm1..xmm3 low floats (call 167B30(rcx, xmm1, xmm2, xmm3)); regs: rcx rdx r8 r9 r10 r11 xmm0..3 (16 B each)
+        uint32_t f[3];
+        memcpy(&f[0], &regs[8], 4);
+        memcpy(&f[1], &regs[10], 4);
+        memcpy(&f[2], &regs[12], 4);
+        const int r = t.occ.Add(occset::BoxKey(f[0], f[1], f[2]));
+        const bool uniq = r != 0, full = r == 2;
+        g_occ.box.fetch_add(1, std::memory_order_relaxed);
+        if (full) g_occ.boxFull.fetch_add(1, std::memory_order_relaxed);  // table full: counted as new (undercounts repeats)
+        if (uniq || full) g_occ.boxUniq.fetch_add(1, std::memory_order_relaxed);
+    } else if (id == kOccCast) {
+        g_occ.cast.fetch_add(1, std::memory_order_relaxed);
+    }
     if (id == kOct) {
         uint8_t m[48];
         const uint8_t* mat = (const uint8_t*)retSlot[6];  // arg6 = &owner world matrix (48 B)
@@ -678,6 +745,23 @@ extern "C" void ossprobe_Exit(uint32_t id) {
     Tls& t = t_tls;
     if (--t.depth[id] != 0) return;
     const int64_t dt = t1 - t.t0[id];
+    if (id >= kOccReq) {
+        if (id == kOccReq) {
+            g_occ.req.fetch_add(1, std::memory_order_relaxed);
+            g_occ.reqTicks.fetch_add((uint64_t)dt, std::memory_order_relaxed);
+            AtomicMax(g_occ.maxReq, (uint64_t)dt);
+        } else if (id == kOccRef) {
+            g_occ.ref.fetch_add(1, std::memory_order_relaxed);
+            g_occ.refTicks.fetch_add((uint64_t)dt, std::memory_order_relaxed);
+        } else if (id == kOccPost1 || id == kOccPost2) {
+            g_occ.post.fetch_add(1, std::memory_order_relaxed);
+            g_occ.postTicks.fetch_add((uint64_t)dt, std::memory_order_relaxed);
+        } else if (id == kOccWait1 || id == kOccWait2) {
+            g_occ.wait.fetch_add(1, std::memory_order_relaxed);
+            g_occ.waitTicks.fetch_add((uint64_t)dt, std::memory_order_relaxed);
+        }
+        return;
+    }
     if (id == kOct) {
         g_oct.calls.fetch_add(1, std::memory_order_relaxed);
         g_oct.n.fetch_add(t.octN, std::memory_order_relaxed);

@@ -16,11 +16,19 @@ PUBLIC oss_thunk2
 PUBLIC oss_thunk3
 PUBLIC oss_wrap4
 PUBLIC oss_wrap5
+PUBLIC oss_thunk6
+PUBLIC oss_thunk7
+PUBLIC oss_thunk8
+PUBLIC oss_thunk9
+PUBLIC oss_thunk10
+PUBLIC oss_thunk11
+PUBLIC oss_thunk12
+PUBLIC oss_thunk13
 
 .data
 ALIGN 8
-oss_callee QWORD 0, 0, 0, 0, 0, 0
-oss_ret    QWORD 0, 0, 0, 0, 0, 0
+oss_callee QWORD 14 dup (0)
+oss_ret    QWORD 14 dup (0)
 
 .code
 
@@ -76,6 +84,14 @@ OSSTHUNK 0
 OSSTHUNK 1
 OSSTHUNK 2
 OSSTHUNK 3
+OSSTHUNK 6
+OSSTHUNK 7
+OSSTHUNK 8
+OSSTHUNK 9
+OSSTHUNK 10
+OSSTHUNK 11
+OSSTHUNK 12
+OSSTHUNK 13
 
 ; Wrapper for a function entered through a vtable slot (any return address). Only for callees with <= 4 register
 ; arguments and no stack arguments: the callee gets a fresh frame (own shadow space), so we return normally.

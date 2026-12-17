@@ -108,6 +108,8 @@ build\fguiwait_test.exe || exit /b 1
 rem FgSpinTrim (#189943): F1 frame-generation pacing margin controller
 cl /nologo /EHsc /std:c++17 /W4 /Febuild\fgpace_test.exe /Fobuild\ptsh\ tests\fgpace_test.cpp || exit /b 1
 build\fgpace_test.exe || exit /b 1
+cl /nologo /EHsc /std:c++17 /W4 /Febuild\occset_test.exe /Fobuild\ptsh\ tests\occset_test.cpp || exit /b 1
+build\occset_test.exe || exit /b 1
 rem InputHistCache (#189943): input history panel quads replayed only while the Layout key is unchanged
 cl /nologo /EHsc /std:c++17 /W4 /Isrc /Febuild\inputhist_cache_test.exe /Fobuild\ptsh\ tests\inputhist_cache_test.cpp || exit /b 1
 build\inputhist_cache_test.exe || exit /b 1

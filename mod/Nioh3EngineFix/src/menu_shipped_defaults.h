@@ -406,6 +406,7 @@ inline constexpr Entry kEntries[] = {
     {"Debug", "BindFlushProbe", "0"},
     {"Debug", "DirtyCommitProbe", "0"},
     {"Debug", "PostPrepProbe", "0"},
+    {"Debug", "OccCensus", "0"},
     {"Debug", "GridProbe", "0"},
     {"Debug", "GridFast", "0"},
     {"Debug", "UiQuadMirror", "0"},
