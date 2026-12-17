@@ -53,6 +53,7 @@
 #include "uimirror.h"
 #include "mlprobe.h"
 #include "dsubcount.h"
+#include "iatshim.h"
 #include "fgpace.h"  // #189943 FgSpinTrim
 #include "fewcores.h"  // #185936 few-cores gate for AX/PD/LW2 (+AW); LW2 re-gated #191526 (1% lows -14% at 12 CPUs, GH #225)
 #include "padlat.h"
@@ -720,6 +721,7 @@ struct Config {
     int esm1 = 0;  // 1.7.44 ESM1: directional ESM render target capped at 1024^2 (code bytes, next launch; notes\gpu-resolution-audit.md)
     // 1.7.23 LO (loadonly.cpp): GF/W6/RWb installed but on only inside 58A; *User = the keys as written in the ini
     int loadOnly = 0, gfUser = 0, w6User = 0, rwbUser = 0;
+    int iats = 0;  // #180786/#914 [Perf] IATS (undo the ASI loader IAT shims); ini only, next launch
     int gl1 = 0, lc = 0, lw = 0;  // 1.7.14 (loading / game-logic; ini only, next launch)
     int mlm = 1, tsq = 1, tsm = 1, utm = 1;  // v1.9.18 streaming & cache spin-lock fixes (default ON)
     // 1.7.0: GP GPU pass profiler ([Profiler]; gpuprof.cpp reads its own keys, these only decide the code checks)
@@ -1060,6 +1062,7 @@ Config LoadConfig() {
     c.mpcs = I(L"Patches", L"MPCS", c.mpcs);
     c.spr = I(L"Patches", L"SPR", c.spr);
     c.gl1 = I(L"Patches", L"GL1", c.gl1);
+    c.iats = I(L"Perf", L"IATS", c.iats);
     c.lc = I(L"Patches", L"LC", c.lc);
     c.lw = std::clamp(I(L"Patches", L"LW", c.lw), 0, 2);  // 2 = signal once per armed wait (#185491)
     c.mlm = I(L"Patches", L"MLM", c.mlm);
@@ -4625,6 +4628,16 @@ DWORD WINAPI Worker(LPVOID) {
             for (auto& k : moved)
                 if (GetPrivateProfileIntW(k[0], k[1], 0, iniPath.c_str()))
                     Log("[%ls] %ls: moved to Nioh3BossRematch (set it in Nioh3BossRematch.ini; this ASI has no boss hooks since 1.7.41)", k[0], k[1]);
+        }
+        if (cfg.iats) {  // #180786/#914 IATS (iatshim.h, [Perf] IATS = 0): undo the ASI loader's call shims on a few kernel32 import slots.
+            // Runs here, after code decryption and the whole install phase, i.e. long after the loader has loaded every ASI.
+            iatshim::Hooks ih;
+            ih.isLoaderCode = &iatshim::RealIsLoaderCode;
+            ih.resolve = &iatshim::RealResolve;
+            ih.store = &iatshim::RealStore;
+            ih.log = &Log;
+            const iatshim::Result ir = iatshim::Undo(reinterpret_cast<uint8_t*>(g_base), ih);
+            Log("IATS: %d wanted kernel32 imports found, %d pointed into the ASI loader, %d restored, %d not restored", ir.found, ir.shimmed, ir.patched, ir.failed);
         }
         {  // #169579 DSC DrawSubmit counter (dsubcount.cpp, [Profiler] DrawSubmitCount = 0 by default): measurement only
             dsubcount::StartInfo di;
