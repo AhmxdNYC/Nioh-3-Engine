@@ -16,6 +16,7 @@
 
 #include "perfsnap.h"
 #include "perfsnap_core.h"
+#include "ownthreads.h"
 #include "vfxstats.h"
 
 namespace perfsnap {
@@ -627,35 +628,30 @@ void ThreadName(ThrSlot& s) {
 }
 
 void ThreadEnumerate() {
-    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-    if (snap == INVALID_HANDLE_VALUE) return;
     for (ThrSlot& s : g_thr) s.seen = false;
-    const DWORD pid = GetCurrentProcessId();
-    THREADENTRY32 te{};
-    te.dwSize = sizeof te;
-    for (BOOL ok = Thread32First(snap, &te); ok; ok = Thread32Next(snap, &te)) {
-        if (te.th32OwnerProcessID != pid) continue;
+    // #913: own-process walk (ownthreads.h) instead of a system-wide Toolhelp snapshot every 5 s. Same thread set.
+    const bool complete = ownthreads::ForEach([](DWORD tid, HANDLE) {
         ThrSlot* hit = nullptr;
         ThrSlot* freeS = nullptr;
         for (ThrSlot& s : g_thr) {
-            if (s.h && s.tid == te.th32ThreadID) { hit = &s; break; }
+            if (s.h && s.tid == tid) { hit = &s; break; }
             if (!s.h && !freeS) freeS = &s;
         }
         if (!hit && freeS) {
-            HANDLE h = OpenThread(THREAD_QUERY_INFORMATION | THREAD_QUERY_LIMITED_INFORMATION, FALSE, te.th32ThreadID);
-            if (!h) h = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, te.th32ThreadID);
+            HANDLE h = OpenThread(THREAD_QUERY_INFORMATION | THREAD_QUERY_LIMITED_INFORMATION, FALSE, tid);
+            if (!h) h = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, tid);
             if (h) {
                 hit = freeS;
                 *hit = ThrSlot{};
-                hit->tid = te.th32ThreadID, hit->h = h;
+                hit->tid = tid, hit->h = h;
             }
         }
         if (hit) {
             hit->seen = true;
             ThreadName(*hit);  // cached per TID (#97734); refreshes only a changed description or "present" tag (#97817)
         }
-    }
-    CloseHandle(snap);
+    });
+    if (!complete) return;  // partial list: keep every slot rather than close live threads
     for (ThrSlot& s : g_thr)
         if (s.h && !s.seen) { CloseHandle(s.h); s = ThrSlot{}; }  // gone
 }

@@ -10,6 +10,7 @@
 
 #include "heartbeat_core.h"
 #include "perfsnap.h"
+#include "ownthreads.h"
 
 namespace heartbeat {
 namespace {
@@ -63,28 +64,23 @@ void NameOf(HANDLE h, char* out) {
 
 // Re-reads the process thread list: keeps cached handles (and their last CPU time), opens new threads, closes gone ones.
 void Refresh() {
-    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-    if (snap == INVALID_HANDLE_VALUE) return;
-    const DWORD pid = GetCurrentProcessId();
     for (int i = 0; i < g_nThr; ++i) g_thr[i].seen = false;
-    THREADENTRY32 te;
-    te.dwSize = sizeof te;
-    for (BOOL ok = Thread32First(snap, &te); ok; te.dwSize = sizeof te, ok = Thread32Next(snap, &te)) {
-        if (te.th32OwnerProcessID != pid) continue;
+    // #913: own-process walk (ownthreads.h) instead of a system-wide Toolhelp snapshot every 5 s. Same thread set.
+    const bool complete = ownthreads::ForEach([](DWORD tid, HANDLE) {
         int i = 0;
-        while (i < g_nThr && g_thr[i].tid != te.th32ThreadID) ++i;
-        if (i < g_nThr) { g_thr[i].seen = true; continue; }
-        if (g_nThr >= kMaxThreads) continue;
-        HANDLE h = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, te.th32ThreadID);
-        if (!h) continue;
+        while (i < g_nThr && g_thr[i].tid != tid) ++i;
+        if (i < g_nThr) { g_thr[i].seen = true; return; }
+        if (g_nThr >= kMaxThreads) return;
+        HANDLE h = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, tid);
+        if (!h) return;
         Thr& t = g_thr[g_nThr++];
-        t.tid = te.th32ThreadID;
+        t.tid = tid;
         t.h = h;
         t.last = ThreadTime(h);   // first delta = CPU since this refresh, not the thread's whole life
         t.seen = true;
         NameOf(h, t.name);
-    }
-    CloseHandle(snap);
+    });
+    if (!complete) return;  // partial list: keep every cached thread rather than drop live ones
     int n = 0;
     for (int i = 0; i < g_nThr; ++i) {
         if (g_thr[i].seen) { g_thr[n++] = g_thr[i]; continue; }

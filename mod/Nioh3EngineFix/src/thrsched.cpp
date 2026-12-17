@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "thrsched.h"
+#include "ownthreads.h"
 #include "gamerva.h"
 #include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
@@ -687,47 +688,9 @@ int AffinityCpus() {
     return n;
 }
 
-// #180644: walk only this process's threads. CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD) copies every thread on the
-// SYSTEM and Thread32Next maps + unmaps the snapshot section once per entry: FLP's 1 s discovery cost 0.061 core on
-// Main PC (capture 169578, EF+166F10, 95 % kernel). NtGetNextThread visits only our ~300 threads and hands back a
-// query handle directly. Calls f(tid, h); h is THREAD_QUERY_LIMITED_INFORMATION and is closed after f returns.
-// Toolhelp stays as the fallback when ntdll has no NtGetNextThread (then h is nullptr and f opens what it needs).
-using NtGetNextThreadFn = LONG(NTAPI*)(HANDLE, HANDLE, ACCESS_MASK, ULONG, ULONG, PHANDLE);
+// #180644: walk only this process's threads (shared walker since #913, ownthreads.h; perfsnap + heartbeat use it too).
 template <class F>
-bool ForEachOwnThread(F&& f) {
-    static const NtGetNextThreadFn next = [] {
-        HMODULE nt = GetModuleHandleW(L"ntdll.dll");
-        return nt ? reinterpret_cast<NtGetNextThreadFn>(GetProcAddress(nt, "NtGetNextThread")) : nullptr;
-    }();
-    if (next) {
-        HANDLE prev = nullptr, cur = nullptr;
-        constexpr LONG kNoMoreEntries = static_cast<LONG>(0x8000001AL);  // STATUS_NO_MORE_ENTRIES = normal end of walk
-        unsigned n = 0;
-        LONG st = 0;
-        for (; n < 65536 && (st = next(GetCurrentProcess(), prev, THREAD_QUERY_LIMITED_INFORMATION, 0, 0, &cur)) >= 0; ++n) {
-            if (prev) CloseHandle(prev);
-            prev = cur;
-            if (const DWORD tid = GetThreadId(cur)) f(tid, cur);
-        }
-        if (prev) CloseHandle(prev);
-        // A walk is complete only when it ended on STATUS_NO_MORE_ENTRIES (or hit the cap). Anything else means a
-        // partial 'alive' list, and the caller would prune live lowered threads without restoring them.
-        // gx-ops #193577: the calling thread is always ours, so 0 threads = the first call failed (e.g. access denied):
-        // fall through to Toolhelp. regression #193645: a failure mid-walk (n > 0) returns false so the caller skips
-        // the prune; f already saw those threads, so a Toolhelp re-walk would visit them twice.
-        if (n >= 65536 || st == kNoMoreEntries) return true;
-        if (n) return false;
-    }
-    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-    if (snap == INVALID_HANDLE_VALUE) return false;
-    const DWORD pid = GetCurrentProcessId();
-    THREADENTRY32 te{};
-    te.dwSize = sizeof(te);
-    for (BOOL ok = Thread32First(snap, &te); ok; ok = Thread32Next(snap, &te))
-        if (te.th32OwnerProcessID == pid) f(te.th32ThreadID, (HANDLE) nullptr);
-    CloseHandle(snap);
-    return true;
-}
+bool ForEachOwnThread(F&& f) { return ownthreads::ForEach(f); }
 
 DWORD WINAPI FlpThread(LPVOID) {
     std::vector<Lowered> lw;
