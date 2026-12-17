@@ -1,0 +1,480 @@
+#!/usr/bin/env python3
+"""Nioh 3 Mod Forge — Zero-dependency Linux / SteamOS Web UI fallback.
+
+Uses ONLY Python 3 standard library (http.server, json, webbrowser). Runs out of
+the box on Steam Deck, ROG Ally (SteamOS / Bazzite), and every Linux distro even
+when tkinter is not installed. Binds strictly to 127.0.0.1 with a per-session
+CSRF token.
+"""
+from __future__ import annotations
+
+import argparse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import secrets
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import urllib.parse
+import webbrowser
+from typing import Any, Dict, List, Optional
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import shrine_lib as lib  # noqa: E402
+import shrine_settings as settings_mod  # noqa: E402
+import shrine_keybinds as keybinds_mod  # noqa: E402
+
+
+def steam_launch() -> None:
+    url = "steam://rungameid/" + lib.STEAM_APP_ID
+    if os.name == "nt":
+        os.startfile(url)  # type: ignore[attr-defined]
+        return
+    for cmd in (["steam", url], ["xdg-open", url], ["flatpak", "run", "com.valvesoftware.Steam", url]):
+        if shutil.which(cmd[0]):
+            subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            return
+    raise lib.ShrineError("Steam not found. Start Nioh 3 from Steam; your toggles are already saved.")
+
+
+class ForgeState:
+    def __init__(self, settings_file: str, initial_root: Optional[str] = None, discover: bool = True):
+        self.settings_file = settings_file
+        self.library: Optional[lib.Library] = None
+        self.settings_store: Optional[settings_mod.SettingsStore] = None
+        self.keybind_store: Optional[keybinds_mod.KeybindStore] = None
+        self.auto_fix_loader: bool = True
+        self.lock = threading.Lock()
+        if initial_root:
+            self.select_root(initial_root, persist=False)
+        elif discover:
+            self._discover()
+
+    def _discover(self) -> None:
+        if os.path.isfile(self.settings_file):
+            try:
+                saved = Path(self.settings_file).read_text(encoding="utf-8").strip()
+                if saved and os.path.isfile(os.path.join(saved, lib.GAME_EXE)):
+                    self.select_root(saved, persist=False)
+                    return
+            except OSError:
+                pass
+        for cand in lib.default_game_dirs():
+            if os.path.isfile(os.path.join(cand, lib.GAME_EXE)):
+                self.select_root(cand, persist=False)
+                return
+
+    def select_root(self, folder: str, persist: bool = True) -> None:
+        self.library = lib.Library(folder)
+        self.settings_store = settings_mod.SettingsStore(self.library.root)
+        self.settings_store.reload()
+        self.keybind_store = keybinds_mod.KeybindStore(self.library.root)
+        self.keybind_store.reload(self.library, self.settings_store)
+        if persist and self.settings_file:
+            try:
+                os.makedirs(os.path.dirname(self.settings_file), exist_ok=True)
+                Path(self.settings_file).write_text(self.library.root, encoding="utf-8")
+            except OSError:
+                pass
+
+    def snapshot(self) -> Dict[str, Any]:
+        with self.lock:
+            if not self.library:
+                return {
+                    "root": "",
+                    "auto_fix_loader": self.auto_fix_loader,
+                    "game_running": settings_mod.is_game_running(),
+                    "mods": [],
+                    "loader_clashes": [],
+                    "categories": [],
+                    "keybinds": [],
+                    "conflicts": [],
+                }
+            mods = self.library.read()
+            clashes = [
+                {"left": l, "right": r, "why": why}
+                for l, r, why in lib.scan_loader_clashes(self.library.root)
+            ]
+            assert self.settings_store is not None and self.keybind_store is not None
+            self.settings_store.reload()
+            self.keybind_store.reload(self.library, self.settings_store)
+            return {
+                "root": self.library.root,
+                "auto_fix_loader": self.auto_fix_loader,
+                "game_running": settings_mod.is_game_running(),
+                "mods": [
+                    {
+                        "name": m.name,
+                        "shown_name": m.shown_name,
+                        "enabled": m.enabled,
+                        "conflict": m.conflict,
+                        "clash_text": m.clash_text,
+                        "size": m.size,
+                        "is_module": m.is_module,
+                    }
+                    for m in mods
+                ],
+                "loader_clashes": clashes,
+                "categories": [
+                    {
+                        "id": c.id,
+                        "name": c.name,
+                        "group": c.group,
+                        "ini_display": c.ini_display,
+                        "items": [
+                            {
+                                "id": it.id,
+                                "label": it.label,
+                                "help": it.help,
+                                "kind": it.kind,
+                                "value": it.value,
+                                "default": it.default,
+                                "choices": it.choices,
+                                "lo": it.lo,
+                                "hi": it.hi,
+                                "step": it.step,
+                                "live": it.live,
+                                "experimental": it.experimental,
+                            }
+                            for it in c.items
+                        ],
+                    }
+                    for c in self.settings_store.categories
+                ],
+                "keybinds": [
+                    {
+                        "id": e.id,
+                        "mod_display_name": e.mod_display_name,
+                        "label": e.label,
+                        "display_key": e.display_key,
+                        "ini_display": e.ini_display,
+                        "is_mod_enabled": e.is_mod_enabled,
+                        "conflict_group": e.conflict_group,
+                    }
+                    for e in self.keybind_store.entries
+                ],
+                "conflicts": [
+                    {
+                        "display_key": c.display_key,
+                        "entries": [f"{e.mod_display_name}: {e.label}" for e in c.entries],
+                    }
+                    for c in self.keybind_store.conflicts
+                ],
+            }
+
+
+HTML_PAGE = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Nioh 3 Mod Forge</title>
+<style>
+:root{--bg:#0c0a09;--panel:#181411;--bar:#1f1914;--gold:#c8a858;--hot:#f2d25a;--fg:#f2ece0;--muted:#a89f90;--edge:#32281e;--warn:#e5942d;}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,-apple-system,sans-serif;}
+header{padding:16px 24px;border-bottom:1px solid var(--edge);background:linear-gradient(180deg,#1a1410,#0f0c0a);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;}
+h1{margin:0;font:700 24px Georgia,serif;letter-spacing:.04em;}h1 span{color:var(--hot);}
+.wrap{max-width:1080px;margin:0 auto;padding:18px 24px 72px;}
+.tabs{display:flex;gap:8px;margin-bottom:14px;align-items:center;flex-wrap:wrap;}
+button{background:var(--bar);color:var(--fg);border:1px solid var(--edge);border-radius:6px;padding:7px 14px;cursor:pointer;font-weight:600;}
+button:hover{border-color:var(--gold);}button.primary{background:var(--gold);color:#0c0a09;border-color:var(--hot);}
+button.active{border-color:var(--hot);color:var(--hot);background:#282016;}
+.drop{border:2px dashed var(--gold);background:var(--panel);border-radius:8px;padding:18px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;}
+.drop.over{background:#292116;border-color:var(--hot);}
+.card{background:var(--panel);border:1px solid var(--edge);border-radius:6px;padding:11px 14px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:12px;}
+.card.on{border-left:4px solid var(--hot);}.card.off{border-left:4px solid #4a4339;}
+.banner{background:#2b1e10;border:1px solid var(--warn);color:#f8cf86;padding:10px 14px;border-radius:6px;margin-bottom:12px;}
+.muted{color:var(--muted);font-size:12px;}input[type=text],select{background:#120f0c;color:var(--fg);border:1px solid var(--edge);border-radius:5px;padding:6px 10px;}
+footer{position:fixed;bottom:0;left:0;right:0;background:#14110e;border-top:1px solid var(--edge);padding:10px 24px;display:flex;justify-content:space-between;align-items:center;gap:10px;}
+.hidden{display:none!important;}
+</style></head><body>
+<header>
+  <div><h1>NIOH 3 <span>MOD FORGE</span></h1><div class="muted" id="rootLbl">Loading...</div></div>
+  <div style="display:flex;gap:8px;align-items:center;">
+    <input id="rootInput" type="text" placeholder="/path/to/Nioh3" style="width:280px">
+    <button onclick="setFolder()">Set Folder</button>
+  </div>
+</header>
+<div class="wrap">
+  <div class="tabs">
+    <button id="tMods" class="active" onclick="showTab('mods')">Mods</button>
+    <button id="tSettings" onclick="showTab('settings')">Settings</button>
+    <button id="tKeybinds" onclick="showTab('keybinds')">Keybinds</button>
+    <button id="autoFixBtn" onclick="toggleAutoFix()" style="margin-left:auto">Auto-fix ASI / dinput8: On</button>
+  </div>
+  <div id="clashesBox"></div>
+  <div id="tabMods">
+    <div id="dropZone" class="drop">
+      <div><strong>Drop mods here (.asi, .zip, or standalone dinput8.dll)</strong><div class="muted">Cancel Mod &amp; proxy DLLs auto-convert to .asi without touching Ultimate ASI Loader.</div></div>
+      <div><input id="filePick" type="file" multiple style="display:none" onchange="uploadFiles(this.files)"><button onclick="document.getElementById('filePick').click()">Browse Files</button></div>
+    </div>
+    <div id="modsList"></div>
+  </div>
+  <div id="tabSettings" class="hidden">
+    <div style="display:flex;gap:10px;margin-bottom:10px;"><select id="catSel" onchange="renderSettings()" style="min-width:260px"></select></div>
+    <div id="settingsList"></div>
+  </div>
+  <div id="tabKeybinds" class="hidden">
+    <div id="kbBanner"></div>
+    <div id="kbList"></div>
+  </div>
+</div>
+<footer>
+  <div id="status" class="muted">Ready.</div>
+  <div style="display:flex;gap:8px;">
+    <button id="toggleAllBtn" onclick="toggleAll()">Disable all mods</button>
+    <button class="primary" onclick="launchGame()">Launch Nioh 3</button>
+  </div>
+</footer>
+<script>
+const TOKEN = __TOKEN__;
+let STATE = null, CUR_TAB = 'mods';
+async function api(path, body) {
+  const r = await fetch(path, {method: body ? 'POST' : 'GET', headers: {'X-Forge-Token': TOKEN, 'Content-Type': 'application/json'}, body: body ? JSON.stringify(body) : undefined});
+  const d = await r.json();
+  if (d.message) document.getElementById('status').textContent = d.message;
+  if (d.error) document.getElementById('status').textContent = 'Error: ' + d.error;
+  if (d.state) { STATE = d.state; render(); }
+  return d;
+}
+function showTab(t){
+  CUR_TAB = t;
+  ['mods','settings','keybinds'].forEach(k=>{
+    document.getElementById('tab'+k[0].toUpperCase()+k.slice(1)).classList.toggle('hidden', k!==t);
+    document.getElementById('t'+k[0].toUpperCase()+k.slice(1)).classList.toggle('active', k===t);
+  });
+}
+function render(){
+  if (!STATE) return;
+  document.getElementById('rootLbl').textContent = STATE.root || 'No Nioh 3 folder selected';
+  document.getElementById('rootInput').value = STATE.root || '';
+  document.getElementById('autoFixBtn').textContent = 'Auto-fix ASI / dinput8: ' + (STATE.auto_fix_loader ? 'On' : 'Off');
+  document.getElementById('tKeybinds').textContent = STATE.conflicts.length ? `Keybinds (${STATE.conflicts.length})` : 'Keybinds';
+  const anyOn = STATE.mods.some(m=>m.enabled && !m.conflict);
+  document.getElementById('toggleAllBtn').textContent = anyOn ? 'Disable all mods' : 'Enable all mods';
+  const cb = document.getElementById('clashesBox'); cb.innerHTML = '';
+  STATE.loader_clashes.forEach(c=>{const d=document.createElement('div');d.className='banner';d.textContent=`CLASH (${c.left} / ${c.right}): ${c.why}`;cb.appendChild(d);});
+  const ml = document.getElementById('modsList'); ml.innerHTML = '';
+  STATE.mods.forEach(m=>{
+    const c=document.createElement('div'); c.className='card '+(m.enabled?'on':'off');
+    c.innerHTML=`<div><strong>${m.shown_name}</strong><div class="muted">${m.name}</div></div>`;
+    const b=document.createElement('button'); b.textContent=m.conflict?'CLASH':(m.enabled?'ON':'OFF');
+    if (m.enabled) b.className='primary';
+    if (!m.conflict) b.onclick=()=>api('/api/toggle', {name:m.name});
+    c.appendChild(b); ml.appendChild(c);
+  });
+  const sel = document.getElementById('catSel'); const prev = sel.value; sel.innerHTML='';
+  STATE.categories.forEach(cat=>{const o=document.createElement('option');o.value=cat.id;o.textContent=`${cat.group} — ${cat.name} (${cat.ini_display})`;sel.appendChild(o);});
+  if (prev && [...sel.options].some(o=>o.value===prev)) sel.value = prev;
+  renderSettings();
+  const kbB = document.getElementById('kbBanner'); kbB.innerHTML='';
+  if (STATE.conflicts.length){
+    const d=document.createElement('div'); d.className='banner';
+    d.innerHTML=`<strong>${STATE.conflicts.length} shortcut conflict(s):</strong> ` + STATE.conflicts.map(c=>`[${c.display_key}] ${c.entries.join(' <-> ')}`).join(' · ');
+    const btn=document.createElement('button'); btn.className='primary'; btn.style.marginLeft='10px'; btn.textContent='Auto-Resolve Conflicts';
+    btn.onclick=()=>api('/api/keybinds/resolve', {}); d.appendChild(btn); kbB.appendChild(d);
+  }
+  const kl = document.getElementById('kbList'); kl.innerHTML='';
+  STATE.keybinds.filter(e=>e.is_mod_enabled).forEach(e=>{
+    const c=document.createElement('div'); c.className='card '+(e.conflict_group?'on':'off');
+    c.innerHTML=`<div><strong>${e.mod_display_name} — ${e.label}</strong><div class="muted">${e.ini_display}</div></div><strong>${e.display_key}</strong>`;
+    kl.appendChild(c);
+  });
+}
+function renderSettings(){
+  const sl=document.getElementById('settingsList'); sl.innerHTML='';
+  if (!STATE) return;
+  const cid=document.getElementById('catSel').value;
+  const cat=STATE.categories.find(c=>c.id===cid); if (!cat) return;
+  cat.items.filter(it=>!it.experimental).forEach(it=>{
+    const c=document.createElement('div'); c.className='card';
+    c.innerHTML=`<div><strong>${it.label}</strong><div class="muted">${it.help||''}</div></div>`;
+    if (it.kind==='toggle'){
+      const on=it.value==='1'||it.value.toLowerCase()==='true';
+      const b=document.createElement('button'); b.textContent=on?'On':'Off'; if(on) b.className='primary';
+      b.onclick=()=>api('/api/setting',{id:it.id,value:on?'0':'1'}); c.appendChild(b);
+    } else if (it.kind==='choice' && it.choices.length){
+      const s=document.createElement('select');
+      it.choices.forEach(([v,l])=>{const o=document.createElement('option');o.value=v;o.textContent=l;if(v===it.value)o.selected=true;s.appendChild(o);});
+      s.onchange=()=>api('/api/setting',{id:it.id,value:s.value}); c.appendChild(s);
+    } else {
+      const sp=document.createElement('span'); sp.className='muted'; sp.textContent=it.value; c.appendChild(sp);
+    }
+    sl.appendChild(c);
+  });
+}
+function setFolder(){api('/api/root',{root:document.getElementById('rootInput').value});}
+function toggleAutoFix(){api('/api/autofix',{});}
+function toggleAll(){api('/api/toggle_all',{});}
+function launchGame(){api('/api/launch',{});}
+async function uploadFiles(files){
+  const items=[];
+  for (const f of files){
+    const buf=await f.arrayBuffer();
+    let bin=''; const u8=new Uint8Array(buf); for(let i=0;i<u8.length;i++) bin+=String.fromCharCode(u8[i]);
+    items.push({name:f.name, data_b64:btoa(bin)});
+  }
+  await api('/api/import_upload', {files: items});
+}
+const dz=document.getElementById('dropZone');
+dz.ondragover=e=>{e.preventDefault();dz.classList.add('over');};
+dz.ondragleave=()=>dz.classList.remove('over');
+dz.ondrop=e=>{e.preventDefault();dz.classList.remove('over');uploadFiles(e.dataTransfer.files);};
+api('/api/state');
+</script></body></html>
+"""
+
+
+def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer, str]:
+    token = secrets.token_hex(16)
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, fmt, *args):
+            return
+
+        def _send_json(self, code: int, payload: Dict[str, Any]) -> None:
+            raw = json.dumps(payload).encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def do_GET(self):
+            path = urllib.parse.urlsplit(self.path).path
+            if path in ("/", "/index.html"):
+                html = HTML_PAGE.replace("__TOKEN__", json.dumps(token)).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(html)))
+                self.end_headers()
+                self.wfile.write(html)
+                return
+            if path == "/api/state":
+                self._send_json(200, {"ok": True, "state": state.snapshot()})
+                return
+            self._send_json(404, {"error": "Not found"})
+
+        def do_POST(self):
+            if self.headers.get("X-Forge-Token") != token:
+                self._send_json(403, {"error": "Invalid session token"})
+                return
+            length = int(self.headers.get("Content-Length", "0") or 0)
+            if length > 64 * 1024 * 1024:
+                self._send_json(413, {"error": "Payload too large"})
+                return
+            try:
+                body = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
+            except Exception:
+                self._send_json(400, {"error": "Invalid JSON"})
+                return
+            path = urllib.parse.urlsplit(self.path).path
+            try:
+                msg = ""
+                if path == "/api/root":
+                    state.select_root(str(body.get("root", "")), persist=True)
+                    msg = f"Connected to {state.library.root}"
+                elif path == "/api/autofix":
+                    state.auto_fix_loader = not state.auto_fix_loader
+                    msg = "Auto-fix ASI / dinput8: " + ("On" if state.auto_fix_loader else "Off")
+                elif path == "/api/toggle":
+                    assert state.library is not None
+                    name = str(body.get("name", ""))
+                    mod = next((m for m in state.library.read() if m.name.lower() == name.lower()), None)
+                    if not mod:
+                        raise lib.ShrineError("Mod not found.")
+                    now = state.library.toggle(mod)
+                    msg = f"{mod.shown_name} turned {'On' if now else 'Off'}."
+                elif path == "/api/toggle_all":
+                    assert state.library is not None
+                    mods = [m for m in state.library.read() if not m.conflict]
+                    any_on = any(m.enabled for m in mods)
+                    changed = 0
+                    for m in mods:
+                        if (any_on and m.enabled) or (not any_on and not m.enabled):
+                            state.library.toggle(m)
+                            changed += 1
+                    msg = f"{'Disabled' if any_on else 'Enabled'} {changed} mod(s)."
+                elif path == "/api/setting":
+                    assert state.settings_store is not None
+                    sid = str(body.get("id", ""))
+                    val = str(body.get("value", ""))
+                    item = next((it for c in state.settings_store.categories for it in c.items if it.id == sid), None)
+                    if not item:
+                        raise lib.ShrineError("Setting not found.")
+                    res = state.settings_store.set_value(item, val)
+                    msg = res.message
+                elif path == "/api/keybinds/resolve":
+                    assert state.keybind_store is not None
+                    res = state.keybind_store.auto_resolve_conflicts()
+                    msg = res.message
+                elif path == "/api/import_upload":
+                    import base64
+                    assert state.library is not None
+                    items = body.get("files") or []
+                    with tempfile.TemporaryDirectory(prefix="modforge-up-") as td:
+                        paths = []
+                        for it in items:
+                            fn = os.path.basename(str(it.get("name", "")))
+                            if not fn:
+                                continue
+                            raw = base64.b64decode(str(it.get("data_b64", "")))
+                            p = os.path.join(td, fn)
+                            Path(p).write_bytes(raw)
+                            paths.append(p)
+                        ok, errs = state.library.import_paths(paths, auto_fix_loader=state.auto_fix_loader)
+                        notes = getattr(state.library, "pack_notes", None) or []
+                        msg = notes[0] if (notes and not errs) else (f"Imported {len(ok)} mod(s)." + (f" Skipped: {errs[0]}" if errs else ""))
+                elif path == "/api/launch":
+                    steam_launch()
+                    msg = "Launch requested through Steam."
+                else:
+                    self._send_json(404, {"error": "Not found"})
+                    return
+                self._send_json(200, {"ok": True, "message": msg, "state": state.snapshot()})
+            except Exception as exc:
+                self._send_json(400, {"error": str(exc), "state": state.snapshot()})
+
+    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    return srv, token
+
+
+def main(argv=None) -> int:
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    passthrough: List[str] = []
+    if "--" in raw_argv:
+        idx = raw_argv.index("--")
+        passthrough = raw_argv[idx + 1:]
+        raw_argv = raw_argv[:idx]
+    ap = argparse.ArgumentParser(description="Nioh 3 Mod Forge (Linux / SteamOS Web UI)")
+    ap.add_argument("--root", help="game folder containing Nioh3.exe")
+    ap.add_argument("--settings", default=lib.settings_path())
+    ap.add_argument("--port", type=int, default=0)
+    ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument("--launch-game", action="store_true")
+    a = ap.parse_args(raw_argv)
+    if a.launch_game:
+        if passthrough:
+            return subprocess.call(passthrough)
+        steam_launch()
+        return 0
+    state = ForgeState(a.settings, initial_root=a.root, discover=a.root is None)
+    srv, _tok = create_server(state, port=a.port)
+    url = f"http://127.0.0.1:{srv.server_address[1]}/"
+    print(f"Nioh 3 Mod Forge running at {url}  (Ctrl+C to close)", flush=True)
+    if not a.no_browser:
+        try:
+            webbrowser.open(url)
+        except Exception:
+            pass
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        srv.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

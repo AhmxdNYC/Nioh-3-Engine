@@ -1,0 +1,1316 @@
+"""Shrine Linux launcher tests. Disposable temp folders only; the live game folder is never opened.
+
+Run: python3 -m unittest -v test_shrine   (from launcher/shrine/linux)
+"""
+import hashlib
+import json
+import os
+from pathlib import Path
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import shrine_lib as lib  # noqa: E402
+import shrine_settings as smod  # noqa: E402
+import shrine_keybinds as kmod  # noqa: E402
+
+LIVE = r"C:\Program Files (x86)\Steam\steamapps\common\Nioh3"
+
+
+def sha(path):
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def write(path, data):
+    with open(path, "wb") as f:
+        f.write(data)
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="shrine-linux-")
+        self.assertFalse(os.path.abspath(self.tmp).lower().startswith(LIVE.lower()))
+        self.game = os.path.join(self.tmp, "game")
+        os.makedirs(self.game)
+        write(os.path.join(self.game, "Nioh3.exe"), b"MZ\x01\x02\x03")
+        write(os.path.join(self.game, "Nioh3EngineFix.asi"), b"KEEP-EXISTING-ASI-BYTES")
+        write(os.path.join(self.game, "readme.txt"), b"KEEP-NOTES-UNTOUCHED")
+        self.keep = sha(os.path.join(self.game, "Nioh3EngineFix.asi"))
+        self.notes = sha(os.path.join(self.game, "readme.txt"))
+        self.lib = lib.Library(self.game)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def g(self, name):
+        return os.path.join(self.game, name)
+
+    def src(self, name, data):
+        p = os.path.join(self.tmp, name)
+        write(p, data)
+        return p
+
+    def protected_intact(self):
+        return sha(self.g("Nioh3EngineFix.asi")) == self.keep and sha(self.g("readme.txt")) == self.notes
+
+
+class Rules(Base):
+    def test_desktop_drop_uses_the_adjacent_launcher(self):
+        folder = Path(self.tmp) / "Shrine with spaces"
+        folder.mkdir()
+        desktop = folder / "shrine.desktop"
+        shutil.copyfile(Path(__file__).with_name(desktop.name), desktop)
+        (folder / "shrine_tk.py").write_text("import json, sys\nprint(json.dumps(sys.argv[1:]))\n")
+        command = next(line[5:] for line in desktop.read_text().splitlines() if line.startswith("Exec="))
+        words = shlex.split(command)
+        self.assertEqual(words[0], "python3")
+        self.assertEqual(words[-2:], ["%k", "%F"])
+        drops = [str(folder / "Style Meter.asi"), str(folder / "A & B.zip")]
+        for location in (str(desktop), desktop.as_uri()):
+            with self.subTest(location=location):
+                result = subprocess.run([sys.executable, *words[1:-2], location, *drops],
+                                        cwd=self.tmp, check=True, capture_output=True, text=True)
+                self.assertEqual(json.loads(result.stdout), ["--", *drops])
+
+    def test_rules_file_is_shared(self):
+        with open(lib.RULES_PATH, encoding="utf-8") as f:
+            rules = json.load(f)
+        self.assertEqual(rules["parked_suffix"], lib.PARKED)
+        self.assertEqual(lib.PARKED, ".shrine-off")
+        self.assertEqual(lib.MAX_BYTES, 256 * 1024 * 1024)
+        self.assertEqual(rules["engine_asi"], lib.ENGINE_ASI)
+        self.assertEqual(rules["engine_ini"], lib.ENGINE_INI)
+        self.assertEqual(tuple(rules["module_dirs"]), lib.MODULE_DIRS)
+        cs_path = os.path.join(os.path.dirname(lib.RULES_PATH), "Library.cs")
+        if os.path.isfile(cs_path):
+            with open(cs_path, encoding="utf-8") as f:
+                cs = f.read()
+            self.assertIn('Parked = "' + lib.PARKED + '"', cs)  # the WPF build uses the same suffix
+            self.assertIn("256L * 1024 * 1024", cs)
+            self.assertIn('EngineAsi = "' + lib.ENGINE_ASI + '"', cs)
+            self.assertIn('EngineIni = "' + lib.ENGINE_INI + '"', cs)
+
+    def test_folder_without_exe_refused(self):
+        bare = os.path.join(self.tmp, "bare")
+        os.makedirs(bare)
+        with self.assertRaises(lib.ShrineError):
+            lib.Library(bare)
+
+    def test_existing_asi_listed_enabled_text_ignored(self):
+        mods = self.lib.read()
+        self.assertEqual([(m.name, m.enabled) for m in mods], [("Nioh3EngineFix.asi", True)])
+
+    def test_plugins_dll_listed_and_toggled(self):
+        # TASK #197602: NIOH3-Plugin-Loader mods in plugins/ (hosted by Nioh3Engine.asi)
+        pdir = os.path.join(self.game, "plugins")
+        os.makedirs(pdir)
+        write(os.path.join(pdir, "YokaiMorphRevival.dll"), b"PLUGIN-BYTES")
+        write(os.path.join(pdir, "YokaiMorphRevival.ini"), b"[General]")
+        mods = {m.name: m for m in self.lib.read()}
+        self.assertIn("plugins/YokaiMorphRevival.dll", mods)
+        self.assertNotIn("plugins/YokaiMorphRevival.ini", mods)
+        plug = mods["plugins/YokaiMorphRevival.dll"]
+        self.assertTrue(plug.enabled)
+        self.assertFalse(self.lib.toggle(plug))
+        self.assertTrue(os.path.isfile(os.path.join(pdir, "YokaiMorphRevival.dll" + lib.PARKED)))
+        self.assertFalse(os.path.exists(os.path.join(pdir, "YokaiMorphRevival.dll")))
+        plug = {m.name: m for m in self.lib.read()}["plugins/YokaiMorphRevival.dll"]
+        self.assertFalse(plug.enabled)
+        self.assertTrue(self.lib.toggle(plug))
+        with open(os.path.join(pdir, "YokaiMorphRevival.dll"), "rb") as f:
+            self.assertEqual(f.read(), b"PLUGIN-BYTES")
+        self.lib.set_title("plugins/YokaiMorphRevival.dll", "Yokai Shift")
+        self.assertEqual(self.lib.titles().get("plugins/yokaimorphrevival.dll"), "Yokai Shift")
+        with self.assertRaises(lib.ShrineError):
+            self.lib.toggle(lib.Mod(name="plugins/../Nioh3.exe", enabled=True, size=0, conflict=False, files=[], title=""))
+
+
+class Drop(Base):
+    def test_drop_asi_starts_off_and_keeps_source(self):
+        p = self.src("StyleMeter.asi", b"STYLE-METER-PAYLOAD-v1")
+        ok, err = self.lib.import_paths([p])
+        self.assertEqual((ok, err), (["StyleMeter.asi"], []))
+        self.assertTrue(os.path.exists(p))
+        self.assertTrue(os.path.exists(self.g("StyleMeter.asi.shrine-off")))
+        self.assertFalse(os.path.exists(self.g("StyleMeter.asi")))
+        self.assertEqual(sha(self.g("StyleMeter.asi.shrine-off")), sha(p))
+        self.assertTrue(self.protected_intact())
+        again = lib.Library(self.game).read()
+        self.assertFalse(next(m for m in again if m.name == "StyleMeter.asi").enabled)
+
+    def test_drop_folder_takes_only_asi(self):
+        box = os.path.join(self.tmp, "drop")
+        os.makedirs(box)
+        write(os.path.join(box, "FromFolder.asi"), b"\x04\x05")
+        write(os.path.join(box, "skip.txt"), b"x")
+        self.assertEqual([os.path.basename(x) for x in lib.expand(box)], ["FromFolder.asi"])
+        ok, err = self.lib.import_paths([box])
+        self.assertEqual(ok, ["FromFolder.asi"])
+        self.assertFalse(os.path.exists(self.g("skip.txt")))
+
+    def test_drop_zip_one_asi(self):
+        z = os.path.join(self.tmp, "one.zip")
+        with zipfile.ZipFile(z, "w") as zf:
+            zf.writestr("Folder/CoolMod.asi", b"COOL-ONE")
+        self.lib.import_paths([z])
+        self.assertTrue(os.path.exists(self.g("CoolMod.asi.shrine-off")))
+        self.assertFalse(os.path.exists(self.g("CoolMod.asi")))
+        self.assertEqual(sha(self.g("CoolMod.asi.shrine-off")), hashlib.sha256(b"COOL-ONE").hexdigest())
+
+    def test_drop_zip_many_refused_adds_nothing(self):
+        z = os.path.join(self.tmp, "two.zip")
+        with zipfile.ZipFile(z, "w") as zf:
+            zf.writestr("A.asi", b"\x01")
+            zf.writestr("B.asi", b"\x02")
+        before = sorted(os.listdir(self.game))
+        ok, err = self.lib.import_paths([z])
+        self.assertEqual(ok, [])
+        self.assertEqual(len(err), 1)
+        self.assertEqual(sorted(os.listdir(self.game)), before)
+
+    def test_reimport_keeps_existing(self):
+        p = self.src("StyleMeter.asi", b"ONE")
+        self.lib.import_mod(p)
+        before = sha(self.g("StyleMeter.asi.shrine-off"))
+        write(p, b"TWO-DIFFERENT")
+        with self.assertRaises(lib.ShrineError):
+            self.lib.import_mod(p)
+        self.assertEqual(sha(self.g("StyleMeter.asi.shrine-off")), before)
+
+    def test_case_variant_of_existing_is_refused(self):
+        p = self.src("nioh3enginefix.asi", b"IMPOSTER")
+        with self.assertRaises(lib.ShrineError):
+            self.lib.import_mod(p)
+        self.assertTrue(self.protected_intact())
+
+    def test_empty_big_and_text_refused(self):
+        with self.assertRaises(lib.ShrineError):
+            self.lib.import_mod(self.src("Empty.asi", b""))
+        with self.assertRaises(lib.ShrineError):
+            self.lib.import_mod(self.src("Big.asi", b"0123456789"), limit=8)
+        with self.assertRaises(lib.ShrineError):
+            self.lib.import_mod(self.src("notes.txt", b"nope"))
+        for n in ("Empty.asi.shrine-off", "Big.asi", "Big.asi.shrine-off", "notes.txt"):
+            self.assertFalse(os.path.exists(self.g(n)), n)
+        self.assertFalse([n for n in os.listdir(self.game) if n.startswith(lib.TEMP_PREFIX)])
+
+    def test_parse_drop_payload(self):
+        try:
+            import tkinter as tk
+            r = tk.Tcl()
+        except Exception as e:  # pragma: no cover
+            self.skipTest("tkinter unavailable: " + str(e))
+        got = lib.parse_drop("{/home/me/My Mods/A.asi} /tmp/b.zip file:///tmp/C%20D.asi", r.splitlist)
+        self.assertEqual(got, ["/home/me/My Mods/A.asi", "/tmp/b.zip", "/tmp/C D.asi"])
+
+
+class Toggle(Base):
+    def test_toggle_round_trip_same_bytes(self):
+        p = self.src("StyleMeter.asi", b"STYLE-METER-PAYLOAD-v1")
+        self.lib.import_mod(p)
+        m = next(m for m in self.lib.read() if m.name == "StyleMeter.asi")
+        self.assertTrue(self.lib.toggle(m))
+        self.assertTrue(os.path.exists(self.g("StyleMeter.asi")))
+        self.assertFalse(os.path.exists(self.g("StyleMeter.asi.shrine-off")))
+        self.assertEqual(sha(self.g("StyleMeter.asi")), sha(p))
+        m = next(m for m in lib.Library(self.game).read() if m.name == "StyleMeter.asi")
+        self.assertTrue(m.enabled)
+        self.assertFalse(self.lib.toggle(m))
+        self.assertEqual(sha(self.g("StyleMeter.asi.shrine-off")), sha(p))
+        self.assertFalse(next(m for m in lib.Library(self.game).read() if m.name == "StyleMeter.asi").enabled)
+        self.assertTrue(self.protected_intact())
+
+
+class CustomName(Base):
+    def test_name_shows_over_file_and_survives_toggle(self):
+        self.lib.import_mod(self.src("StyleMeter.asi", b"S"))
+        self.lib.set_title("StyleMeter.asi", "  Style   Meter  ")
+        m = next(m for m in self.lib.read() if m.name == "StyleMeter.asi")
+        self.assertEqual(m.title, "Style Meter")
+        self.lib.toggle(m)
+        m = next(m for m in lib.Library(self.game).read() if m.name == "StyleMeter.asi")
+        self.assertTrue(m.enabled)
+        self.assertEqual(m.title, "Style Meter")
+        self.assertTrue(os.path.exists(self.g("StyleMeter.asi")))  # file not renamed to the title
+        self.assertFalse(os.path.exists(self.g("Style Meter.asi")))
+
+    def test_blank_clears_name(self):
+        self.lib.set_title("Nioh3EngineFix.asi", "Engine Fix")
+        self.lib.set_title("Nioh3EngineFix.asi", "   ")
+        m = self.lib.read()[0]
+        self.assertEqual(m.title, "")
+        self.assertTrue(self.protected_intact())
+
+    def test_broken_names_file_does_not_hide_mods(self):
+        write(self.g(lib.NAMES_FILE), b"{not json")
+        self.assertEqual([m.name for m in self.lib.read()], ["Nioh3EngineFix.asi"])
+        self.lib.set_title("Nioh3EngineFix.asi", "Engine Fix")
+        self.assertEqual(self.lib.read()[0].title, "Engine Fix")
+
+
+class Clash(Base):
+    def test_both_files_named_and_not_toggled(self):
+        write(self.g("Duplicate.asi"), b"\x09")
+        write(self.g("Duplicate.asi.shrine-off"), b"\x08")
+        m = next(m for m in self.lib.read() if m.name == "Duplicate.asi")
+        self.assertTrue(m.conflict)
+        self.assertEqual(m.clash_text, "Duplicate.asi and Duplicate.asi.shrine-off")
+        with self.assertRaises(lib.ShrineError):
+            self.lib.toggle(m)
+        self.assertTrue(os.path.exists(self.g("Duplicate.asi")))
+        self.assertTrue(os.path.exists(self.g("Duplicate.asi.shrine-off")))
+        self.assertEqual([c.name for c in self.lib.clashes()], ["Duplicate.asi"])
+
+    def test_case_variants_clash_under_proton(self):
+        if os.path.normcase("A") == os.path.normcase("a"):
+            self.skipTest("case-insensitive filesystem cannot hold both names")
+        write(self.g("nioh3enginefix.asi"), b"OTHER")
+        m = self.lib.read()[0]
+        self.assertTrue(m.conflict)
+        self.assertIn("Nioh3EngineFix.asi", m.clash_text)
+        self.assertIn("nioh3enginefix.asi", m.clash_text)
+
+    def test_symlink_is_not_toggled_or_imported(self):
+        target = self.src("link-target.bin", b"LINK-TARGET")
+        link = self.g("Linked.asi")
+        try:
+            os.symlink(target, link)
+        except (OSError, NotImplementedError):
+            self.skipTest("this process cannot create a symlink")
+        m = next(m for m in self.lib.read() if m.name == "Linked.asi")
+        self.assertTrue(m.conflict)
+        with self.assertRaises(lib.ShrineError):
+            self.lib.toggle(m)
+        with self.assertRaises(lib.ShrineError):
+            self.lib.import_mod(link)
+        self.assertEqual(sha(target), hashlib.sha256(b"LINK-TARGET").hexdigest())
+
+
+class Window(Base):
+    """Drives the real Tk window (hidden) against the disposable folder."""
+
+    def setUp(self):
+        super().setUp()
+        try:
+            import tkinter as tk
+            self.root = tk.Tk()
+        except Exception as e:
+            self.skipTest("tkinter/display unavailable: " + str(e))
+        self.root.withdraw()
+        import shrine_tk
+        self.launched = []
+        self.app = shrine_tk.ShrineApp(self.root, settings=os.path.join(self.tmp, "cfg", "game-folder.txt"),
+                                       initial_root=self.game, discover=False,
+                                       launcher=lambda: self.launched.append(1))
+
+    def tearDown(self):
+        try:
+            self.root.destroy()
+        except Exception:
+            pass
+        super().tearDown()
+
+    def row(self, name):
+        return next(r for r in self.app.rows if r["mod"].name == name)
+
+    def test_window_drop_import_and_crest_toggle(self):
+        p = self.src("My Mod.asi", b"PAYLOAD")
+        self.app.on_drop("{" + p + "}")
+        self.assertIn("1 mod imported", self.app.status.cget("text"))
+        self.assertTrue(os.path.exists(self.g("My Mod.asi.shrine-off")))
+        self.assertFalse(self.row("My Mod.asi")["mod"].enabled)
+        self.app.toggle(self.row("My Mod.asi")["mod"])
+        self.assertTrue(os.path.exists(self.g("My Mod.asi")))
+        self.assertTrue(self.row("My Mod.asi")["mod"].enabled)
+
+    def test_window_custom_name_above_file_name(self):
+        self.app.rename(self.row("Nioh3EngineFix.asi")["mod"], "Engine Fix")
+        r = self.row("Nioh3EngineFix.asi")
+        self.assertEqual(r["title"].cget("text"), "Engine Fix")
+        self.assertEqual(r["file"].cget("text"), "Nioh3EngineFix.asi")
+        self.root.update_idletasks()
+        self.assertLess(r["title"].winfo_y(), r["file"].winfo_y())  # name sits above the filename
+        self.assertTrue(self.protected_intact())
+        self.app.rename(r["mod"], "")
+        self.assertIsNone(self.row("Nioh3EngineFix.asi")["file"])
+        self.assertEqual(self.row("Nioh3EngineFix.asi")["title"].cget("text"), "Nioh3EngineFix.asi")
+
+    def test_window_clash_seal_and_launch_anyway(self):
+        self.app.launch()
+        self.assertEqual(self.app.launch_btn.cget("text"), "Launch Nioh 3")
+        self.assertEqual(len(self.launched), 1)
+        write(self.g("Duplicate.asi"), b"\x09")
+        write(self.g("Duplicate.asi.shrine-off"), b"\x08")
+        self.app.refresh()
+        seal = self.app.clash_seal.cget("text")
+        self.assertIn("Duplicate.asi", seal)
+        self.assertIn("Duplicate.asi.shrine-off", seal)
+        self.assertEqual(self.app.launch_btn.cget("text"), "Launch anyway")
+        self.assertIn("Duplicate.asi and Duplicate.asi.shrine-off", self.row("Duplicate.asi")["clash"].cget("text"))
+        self.app.launch_btn.invoke()  # a real control: it launches
+        self.assertEqual(len(self.launched), 2)
+        self.assertIn("Launching anyway", self.app.status.cget("text"))
+        self.app.toggle(self.row("Duplicate.asi")["mod"])  # crest on a clash does nothing
+        self.assertTrue(os.path.exists(self.g("Duplicate.asi")) and os.path.exists(self.g("Duplicate.asi.shrine-off")))
+
+    def test_window_folder_choice_saved(self):
+        self.app.select(self.game, persist=True)
+        with open(os.path.join(self.tmp, "cfg", "game-folder.txt"), encoding="utf-8") as f:
+            self.assertEqual(f.read().strip(), lib.Library(self.game).root)
+
+    def test_window_live_search_categories_and_esc_clear(self):
+        write(self.g("Nioh3Training.asi"), b"TRAINING")
+        write(self.g("Nioh3Engine.asi"), b"ENGINE")
+        os.makedirs(self.g(os.path.join("Mods", "StyleMeter")))
+        write(self.g(os.path.join("Mods", "StyleMeter", "Nioh3StyleMeter.dll")), b"STYLE")
+        write(self.g(os.path.join("Mods", "StyleMeter", "manifest.ini")),
+              b"[Mod]\nName=StyleMeter\nDisplayName=Style Meter\nDll=Nioh3StyleMeter.dll\n")
+        self.lib.set_title("Nioh3Training.asi", "Night training")
+        layout = [
+            {"Name": "Training", "Mods": ["Nioh3Training.asi", "Mods/StyleMeter"]},
+            {"Name": "EmptyCat", "Mods": []},
+            {"Name": "Uncategorized", "Mods": ["Nioh3EngineFix.asi", "Nioh3Engine.asi"]},
+        ]
+        write(self.g("shrine-layout.json"), json.dumps(layout).encode("utf-8"))
+        self.app.refresh()
+        self.assertEqual(self.app.categories_shown, ["Training", "EmptyCat", "Uncategorized"])
+        style_row = self.row("Mods/StyleMeter")
+        self.assertEqual(style_row["title"].cget("text"), "Style Meter")
+        self.assertEqual(style_row["file"].cget("text"), "Mods/StyleMeter")
+
+        # Search by nickname -> live filter, N of M mods, hides empty categories
+        self.app.search_var.set("NIGHT")
+        self.assertEqual([r["mod"].name for r in self.app.rows], ["Nioh3Training.asi"])
+        self.assertEqual(self.app.count_label.cget("text"), "1 of 4 mods")
+        self.assertEqual(self.app.categories_shown, ["Training"])
+
+        # Search by real filename (any case)
+        self.app.search_var.set("enginefix")
+        self.assertEqual([r["mod"].name for r in self.app.rows], ["Nioh3EngineFix.asi"])
+        self.assertEqual(self.app.count_label.cget("text"), "1 of 4 mods")
+        self.assertEqual(self.app.categories_shown, ["Uncategorized"])
+
+        # Search by Layout-2 manifest DisplayName
+        self.app.search_var.set("style meter")
+        self.assertEqual([r["mod"].name for r in self.app.rows], ["Mods/StyleMeter"])
+        self.assertEqual(self.app.count_label.cget("text"), "1 of 4 mods")
+        self.assertEqual(self.app.categories_shown, ["Training"])
+
+        # No hits shows message
+        self.app.search_var.set("zzz-none")
+        self.assertEqual(self.app.rows, [])
+        self.assertEqual(self.app.count_label.cget("text"), "0 of 4 mods")
+        self.assertIsNotNone(self.app.no_match_label)
+        self.assertIn('No mods match "zzz-none"', self.app.no_match_label.cget("text"))
+
+        # Escape clears search and restores all mods & categories
+        self.app._on_search_escape()
+        self.assertEqual(self.app.search_var.get(), "")
+        self.assertEqual(len(self.app.rows), 4)
+        self.assertEqual(self.app.categories_shown, ["Training", "EmptyCat", "Uncategorized"])
+
+    def test_window_layout2_toggle_writes_ini_not_rename(self):
+        write(self.g("Nioh3Engine.asi"), b"ENGINE")
+        mod_dir = self.g(os.path.join("Mods", "StyleMeter"))
+        os.makedirs(mod_dir)
+        dll = os.path.join(mod_dir, "Nioh3StyleMeter.dll")
+        write(dll, b"STYLE-DLL")
+        write(os.path.join(mod_dir, "manifest.ini"),
+              b"[Mod]\nName=StyleMeter\nDisplayName=Style Meter\nDll=Nioh3StyleMeter.dll\n")
+        self.app.refresh()
+        self.app.toggle(self.row("Mods/StyleMeter")["mod"])
+        self.assertFalse(self.row("Mods/StyleMeter")["mod"].enabled)
+        self.assertTrue(os.path.isfile(dll))
+        self.assertFalse(os.path.exists(dll + lib.PARKED))
+        with open(self.g("Nioh3Engine.ini"), "r", encoding="utf-8") as f:
+            self.assertIn("StyleMeter=0", f.read())
+        self.assertIn("Nioh3Engine.ini", self.app.status.cget("text"))
+
+
+class Layout2(Base):
+    def _setup_layout2(self):
+        l2 = os.path.join(self.tmp, "l2")
+        for sub in ("Mods/StyleMeter", "Mods/CustomMod", "Mods/CamKi", "Mods/EmptyData",
+                    "Performance/EngineFix", "UI/MiniHud"):
+            os.makedirs(os.path.join(l2, sub))
+        write(os.path.join(l2, "Nioh3.exe"), b"MZ")
+        write(os.path.join(l2, "Nioh3Engine.asi"), b"ENGINE-ASI")
+        write(os.path.join(l2, "Mods/StyleMeter/Nioh3StyleMeter.dll"), b"STYLE-DLL-BYTES")
+        write(os.path.join(l2, "Mods/StyleMeter/manifest.ini"),
+              b"; Style Meter manifest\n[Mod]\nName=StyleMeter\nDisplayName=Style Meter\nDll=Nioh3StyleMeter.dll\n\n[Row]\nLabel=Turn on\n")
+        write(os.path.join(l2, "Mods/CustomMod/CustomMod.dll"), b"CUSTOM-DLL-BYTES")
+        write(os.path.join(l2, "Mods/CamKi/Nioh3CamKiProbe.dll"), b"CAMKI-DLL-BYTES")
+        write(os.path.join(l2, "Mods/EmptyData/readme.txt"), b"data only")
+        write(os.path.join(l2, "Performance/EngineFix/Nioh3EngineFix.dll"), b"EF-DLL-BYTES")
+        write(os.path.join(l2, "UI/MiniHud/MiniHud.dll"), b"HUD-DLL-BYTES")
+        write(os.path.join(l2, "UI/MiniHud/manifest.ini"),
+              b"[Mod]\nName=MiniHud\nDisplayName=Mini HUD\nDll=MiniHud.dll\n")
+        return l2
+
+    def test_no_layout2_scan_without_engine_asi(self):
+        l1 = os.path.join(self.tmp, "l1-only")
+        os.makedirs(os.path.join(l1, "Mods/StyleMeter"))
+        write(os.path.join(l1, "Nioh3.exe"), b"MZ")
+        write(os.path.join(l1, "Mods/StyleMeter/Nioh3StyleMeter.dll"), b"STYLE")
+        self.assertEqual(lib.Library(l1).read(), [])
+
+    def test_discover_mods_performance_ui_and_manifests(self):
+        l2 = self._setup_layout2()
+        mods = {m.name: m for m in lib.Library(l2).read()}
+        self.assertIn("Nioh3Engine.asi", mods)
+        self.assertIn("Mods/StyleMeter", mods)
+        self.assertEqual(mods["Mods/StyleMeter"].display_name, "Style Meter")
+        self.assertEqual(mods["Mods/StyleMeter"].module_key, "StyleMeter")
+        self.assertTrue(mods["Mods/StyleMeter"].enabled)
+        self.assertIn("Mods/CustomMod", mods)
+        self.assertEqual(mods["Mods/CustomMod"].display_name, "")
+        self.assertIn("Mods/CamKi", mods)
+        self.assertIn("Performance/EngineFix", mods)
+        self.assertIn("UI/MiniHud", mods)
+        self.assertEqual(mods["UI/MiniHud"].display_name, "Mini HUD")
+        self.assertFalse(any("EmptyData" in k for k in mods))
+
+    def test_atomic_ini_toggle_preserves_comments_sections_and_dlls(self):
+        l2 = self._setup_layout2()
+        L = lib.Library(l2)
+        style_dll = os.path.join(l2, "Mods/StyleMeter/Nioh3StyleMeter.dll")
+        ef_dll = os.path.join(l2, "Performance/EngineFix/Nioh3EngineFix.dll")
+        style_sha = sha(style_dll)
+        ef_sha = sha(ef_dll)
+
+        # Toggle when Nioh3Engine.ini doesn't exist yet -> creates atomically
+        style = next(m for m in L.read() if m.name == "Mods/StyleMeter")
+        self.assertFalse(L.toggle(style))
+        ini_path = os.path.join(l2, "Nioh3Engine.ini")
+        self.assertTrue(os.path.isfile(ini_path))
+        with open(ini_path, "r", encoding="utf-8") as f:
+            txt = f.read()
+        self.assertIn("[Mods]", txt)
+        self.assertIn("StyleMeter=0", txt)
+        self.assertTrue(os.path.isfile(style_dll))
+        self.assertFalse(os.path.exists(style_dll + lib.PARKED))
+        self.assertEqual(sha(style_dll), style_sha)
+        self.assertFalse([n for n in os.listdir(l2) if n.startswith(lib.TEMP_PREFIX)])
+        self.assertFalse(next(m for m in lib.Library(l2).read() if m.name == "Mods/StyleMeter").enabled)
+
+        # Rich existing Nioh3Engine.ini with comments, other sections, inline comments
+        rich = (
+            "; Top engine comment\n"
+            "[General]\n"
+            "LogLevel=2\n"
+            "StyleMeter=0\n"
+            "\n"
+            "[Mods]\n"
+            "; Keep this comment\n"
+            "EngineFix = 1 ; keep inline\n"
+            "StyleMeter=0\n"
+            "\n"
+            "; Plugins comment\n"
+            "[Plugins]\n"
+            "StyleMeter=1\n"
+        )
+        write(ini_path, rich.encode("utf-8"))
+        mods = {m.name: m for m in lib.Library(l2).read()}
+        self.assertFalse(mods["Mods/StyleMeter"].enabled)
+        self.assertTrue(mods["Performance/EngineFix"].enabled)
+
+        # In-place update preserves spacing & inline comment
+        self.assertFalse(L.toggle(mods["Performance/EngineFix"]))
+        with open(ini_path, "r", encoding="utf-8") as f:
+            after_ef = f.read()
+        self.assertIn("EngineFix = 0 ; keep inline", after_ef)
+        self.assertIn("; Top engine comment", after_ef)
+        self.assertIn("LogLevel=2", after_ef)
+        self.assertIn("; Keep this comment", after_ef)
+        self.assertIn("; Plugins comment", after_ef)
+        self.assertIn("[Plugins]\nStyleMeter=1", after_ef)
+        self.assertEqual(sha(ef_dll), ef_sha)
+
+        # Inserting a new key places it inside [Mods], before [Plugins]
+        hud = next(m for m in lib.Library(l2).read() if m.name == "UI/MiniHud")
+        self.assertFalse(L.toggle(hud))
+        with open(ini_path, "r", encoding="utf-8") as f:
+            after_hud = f.read()
+        self.assertTrue(after_hud.index("[Mods]") < after_hud.index("MiniHud=0") < after_hud.index("[Plugins]"))
+
+        # Re-enabling StyleMeter updates [Mods] only, leaving [General] StyleMeter=0 untouched
+        style_off = next(m for m in lib.Library(l2).read() if m.name == "Mods/StyleMeter")
+        self.assertTrue(L.toggle(style_off))
+        self.assertTrue(next(m for m in lib.Library(l2).read() if m.name == "Mods/StyleMeter").enabled)
+        with open(ini_path, "r", encoding="utf-8") as f:
+            after_on = f.read()
+        gen_block = after_on[after_on.index("[General]"):after_on.index("[Mods]")]
+        self.assertIn("StyleMeter=0", gen_block)
+
+        # UTF-16 LE BOM preservation
+        u16_text = "[General]\r\n; 技能\r\nLogLevel=1\r\n"
+        write(ini_path, b"\xff\xfe" + u16_text.encode("utf-16-le"))
+        self.assertFalse(L.toggle(next(m for m in lib.Library(l2).read() if m.name == "Mods/StyleMeter")))
+        with open(ini_path, "rb") as f:
+            raw = f.read()
+        self.assertTrue(raw.startswith(b"\xff\xfe"))
+        decoded = raw[2:].decode("utf-16-le")
+        self.assertIn("技能", decoded)
+        self.assertIn("[Mods]", decoded)
+        self.assertIn("StyleMeter=0", decoded)
+
+    def test_layout2_security_conflicts_and_nicknames(self):
+        l2 = self._setup_layout2()
+        L = lib.Library(l2)
+        with self.assertRaises(lib.ShrineError):
+            L.toggle(lib.Mod(name="Mods/../Nioh3.exe", enabled=True, size=0))
+        with self.assertRaises(lib.ShrineError):
+            L.set_title("Mods/../Nioh3.exe", "Bad")
+
+        L.set_title("Mods/StyleMeter", "Rank Tracker")
+        m = next(m for m in lib.Library(l2).read() if m.name == "Mods/StyleMeter")
+        self.assertEqual(m.title, "Rank Tracker")
+        self.assertEqual(m.shown_name, "Rank Tracker")
+        L.set_title("Mods/StyleMeter", "")
+        m = next(m for m in lib.Library(l2).read() if m.name == "Mods/StyleMeter")
+        self.assertEqual(m.shown_name, "Style Meter")
+
+        # Duplicate module key across groups -> conflict, refused to toggle
+        os.makedirs(os.path.join(l2, "Performance/StyleMeter"))
+        write(os.path.join(l2, "Performance/StyleMeter/StyleMeter.dll"), b"DUP")
+        dup = next(m for m in lib.Library(l2).read() if m.name == "Mods/StyleMeter")
+        self.assertTrue(dup.conflict)
+        self.assertIn("Performance/StyleMeter/StyleMeter.dll", dup.clash_text)
+        with self.assertRaises(lib.ShrineError):
+            L.toggle(dup)
+
+
+class Search(Base):
+    def test_matches_filename_nickname_displayname_and_words(self):
+        m = lib.Mod(name="Mods/StyleMeter", enabled=True, size=10,
+                    title="Night training", display_name="Style Meter", module_key="StyleMeter")
+        self.assertTrue(lib.matches_query(m, ""))
+        self.assertTrue(lib.matches_query(m, "   "))
+        self.assertTrue(lib.matches_query(m, "NIGHT"))
+        self.assertTrue(lib.matches_query(m, "stylemeter"))
+        self.assertTrue(lib.matches_query(m, "style meter"))
+        self.assertTrue(lib.matches_query(m, "night style"))
+        self.assertFalse(lib.matches_query(m, "enginefix"))
+
+    def test_filter_categories_hides_empty_while_searching(self):
+        m1 = lib.Mod(name="A.asi", enabled=True, size=10, title="Alpha")
+        m2 = lib.Mod(name="B.asi", enabled=True, size=10)
+        by_name = {"a.asi": m1, "b.asi": m2}
+        cats = [
+            lib.Category("One", ["A.asi"]),
+            lib.Category("Empty", []),
+            lib.Category("Two", ["B.asi"]),
+        ]
+        all_cats = lib.filter_categories(cats, by_name, "")
+        self.assertEqual([c.name for c in all_cats], ["One", "Empty", "Two"])
+        filtered = lib.filter_categories(cats, by_name, "alpha")
+        self.assertEqual([(c.name, c.mods) for c in filtered], [("One", ["A.asi"])])
+
+
+class SkillPack(Base):
+    def pack(self, loader=b"Ultimate-ASI-Loader-SKILL"):
+        box = os.path.join(self.tmp, "pack")
+        os.makedirs(os.path.join(box, "Nioh3SkillMod", "SkillConfig"), exist_ok=True)
+        write(os.path.join(box, "Nioh3SkillMod.asi"), b"SKILLASI")
+        write(os.path.join(box, "dinput8.dll"), loader)
+        write(os.path.join(box, "Nioh3SkillMod", "SkillConfig", "keep.txt"), b"options")
+        return box
+
+    def test_keeps_an_existing_asi_loader(self):
+        mine = b"Ultimate-ASI-Loader-MINE"
+        write(self.g("dinput8.dll"), mine)
+        note = self.lib.import_skill_pack(self.pack())
+        self.assertIn("already named dinput8.dll", note)
+        self.assertEqual(open(self.g("dinput8.dll"), "rb").read(), mine)
+        self.assertFalse(os.path.exists(self.g("winmm.dll")))
+        self.assertFalse(os.path.exists(self.g("version.dll")))
+        self.assertTrue(os.path.exists(self.g("Nioh3SkillMod.asi.shrine-off")))
+        self.assertFalse(os.path.exists(self.g("Nioh3SkillMod.asi")))
+        self.assertEqual(open(os.path.join(self.g("Nioh3SkillMod"), "SkillConfig", "keep.txt"), "rb").read(), b"options")
+        self.assertTrue(self.protected_intact())
+        dropped = os.path.join(self.tmp, "drop-game")
+        os.makedirs(dropped)
+        write(os.path.join(dropped, "Nioh3.exe"), b"MZ")
+        write(os.path.join(dropped, "dinput8.dll"), mine)
+        ok, err = lib.Library(dropped).import_paths([self.pack()])
+        self.assertEqual(err, [])
+        self.assertEqual(ok, ["Nioh3SkillMod.asi"])
+        self.assertEqual(open(os.path.join(dropped, "dinput8.dll"), "rb").read(), mine)
+        self.assertFalse(os.path.exists(os.path.join(dropped, "winmm.dll")))
+
+    def test_other_dinput_moves_loader_to_winmm_or_version(self):
+        other = b"reshade.me"
+        write(self.g("dinput8.dll"), other)
+        note = self.lib.import_skill_pack(self.pack())
+        self.assertIn("winmm.dll", note)
+        self.assertEqual(open(self.g("dinput8.dll"), "rb").read(), other)
+        self.assertEqual(open(self.g("winmm.dll"), "rb").read(), b"Ultimate-ASI-Loader-SKILL")
+        self.assertFalse(os.path.exists(self.g("version.dll")))
+        taken = os.path.join(self.tmp, "version-game")
+        os.makedirs(taken)
+        write(os.path.join(taken, "Nioh3.exe"), b"MZ")
+        write(os.path.join(taken, "dinput8.dll"), other)
+        write(os.path.join(taken, "winmm.dll"), b"taken")
+        moved = lib.Library(taken).import_skill_pack(self.pack())
+        self.assertIn("version.dll", moved)
+        self.assertEqual(open(os.path.join(taken, "winmm.dll"), "rb").read(), b"taken")
+        self.assertEqual(open(os.path.join(taken, "dinput8.dll"), "rb").read(), other)
+        self.assertEqual(open(os.path.join(taken, "version.dll"), "rb").read(), b"Ultimate-ASI-Loader-SKILL")
+
+    def test_taken_winmm_uses_version_even_when_winmm_is_a_loader(self):
+        other = b"reshade.me"
+        mine = b"Ultimate-ASI-Loader-MINE"
+        write(self.g("dinput8.dll"), other)
+        write(self.g("winmm.dll"), mine)
+        note = self.lib.import_skill_pack(self.pack())
+        self.assertIn("version.dll", note)
+        self.assertIn("existing dinput8.dll was kept", note)
+        self.assertEqual(open(self.g("winmm.dll"), "rb").read(), mine)
+        self.assertEqual(open(self.g("dinput8.dll"), "rb").read(), other)
+        self.assertEqual(open(self.g("version.dll"), "rb").read(), b"Ultimate-ASI-Loader-SKILL")
+
+    def test_zip_and_full_names_copy_nothing(self):
+        other = b"reshade.me"
+        zpath = os.path.join(self.tmp, "skill.zip")
+        with zipfile.ZipFile(zpath, "w") as zf:
+            zf.writestr("Nioh3SkillMod.asi", b"SKILLASI")
+            zf.writestr("dinput8.dll", b"Ultimate-ASI-Loader-SKILL")
+            zf.writestr("Nioh3SkillMod/SkillConfig/keep.txt", b"options")
+        write(self.g("dinput8.dll"), other)
+        self.lib.import_mod(zpath)
+        self.assertEqual(open(self.g("winmm.dll"), "rb").read(), b"Ultimate-ASI-Loader-SKILL")
+        self.assertEqual(open(self.g("dinput8.dll"), "rb").read(), other)
+        self.assertEqual(open(os.path.join(self.g("Nioh3SkillMod"), "SkillConfig", "keep.txt"), "rb").read(), b"options")
+        blocked = os.path.join(self.tmp, "blocked")
+        os.makedirs(blocked)
+        write(os.path.join(blocked, "Nioh3.exe"), b"MZ")
+        write(os.path.join(blocked, "dinput8.dll"), other)
+        write(os.path.join(blocked, "winmm.dll"), b"taken-win")
+        write(os.path.join(blocked, "version.dll"), b"taken-ver")
+        before = sorted(os.listdir(blocked))
+        with self.assertRaises(lib.ShrineError):
+            lib.Library(blocked).import_skill_pack(self.pack())
+        self.assertEqual(sorted(os.listdir(blocked)), before)
+
+
+class SettingsTab(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="shrine-settings-")
+        self.game = os.path.join(self.tmp, "game")
+        os.makedirs(os.path.join(self.game, "Performance", "EngineFix"))
+        os.makedirs(os.path.join(self.game, "Mods", "Training"))
+        os.makedirs(os.path.join(self.game, "Mods", "StyleMeter"))
+        write(os.path.join(self.game, "Nioh3.exe"), b"MZ")
+        write(os.path.join(self.game, "Nioh3Engine.asi"), b"ENGINE")
+        write(os.path.join(self.game, "Performance", "EngineFix", "Nioh3EngineFix.dll"), b"EF")
+        write(os.path.join(self.game, "Mods", "Training", "Nioh3Training.dll"), b"TR")
+        write(os.path.join(self.game, "Mods", "StyleMeter", "Nioh3StyleMeter.dll"), b"SM")
+        self.ef_ini = os.path.join(self.game, "Performance", "EngineFix", "Nioh3EngineFix.ini")
+        write(
+            self.ef_ini,
+            b"; Header comment\r\n[General]\r\nEnabled = 1 ; keep note\r\nUnknownKey=stay\r\n\r\n[Overlay]\r\nFpsCounter = 0 ; keep fps\r\nBrightness=1.0\r\n",
+        )
+        write(
+            os.path.join(self.game, "Mods", "StyleMeter", "manifest.ini"),
+            (
+                "[Mod]\nName=StyleMeter\nDisplayName=Style Meter\nDll=Nioh3StyleMeter.dll\nIni=Nioh3Training.ini\nIniIn=root\n\n"
+                "[Row]\nType=toggle\nLabel=Turn on\nSection=StyleMeter\nKey=StyleMeter\nDefault=0\n\n"
+                "[Row]\nType=slider\nLabel=Size (%)\nSection=StyleMeter\nKey=StyleMeterScale\nDefault=100\nMin=25\nMax=400\nStep=25\n"
+            ).encode("utf-8"),
+        )
+        smod.set_game_running_override(lambda: False)
+
+    def tearDown(self):
+        smod.set_game_running_override(None)
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_catalog_layout2_atomic_ini_and_live_trigger(self):
+        store = smod.SettingsStore(self.game)
+        self.assertGreaterEqual(len(store.categories), 16)
+        overlay = next(c for c in store.categories if c.id == "Nioh3EngineFix:Overlay")
+        general = next(c for c in store.categories if c.id == "Nioh3EngineFix:General")
+        ep = next(c for c in store.categories if c.id == "Nioh3EngineFix:ExtraPerf")
+        sm = next(c for c in store.categories if c.id == "Manifest:StyleMeter")
+        self.assertEqual(os.path.normcase(overlay.ini_path), os.path.normcase(self.ef_ini))
+        self.assertEqual(
+            os.path.normcase(sm.ini_path),
+            os.path.normcase(os.path.join(self.game, "Mods", "Training", "Nioh3Training.ini")),
+        )
+
+        fps = next(i for i in overlay.items if i.key == "FpsCounter")
+        bright = next(i for i in overlay.items if i.key == "Brightness")
+        enabled = next(i for i in general.items if i.key == "Enabled")
+        preset = next(i for i in ep.items if i.key == "Preset")
+        self.assertTrue(fps.live and not enabled.live)
+        self.assertFalse(preset.experimental)
+        all_ef = [i for c in store.categories if c.group == "Engine Fix" for i in c.items]
+        fw = next(i for i in all_ef if i.section == "Latency" and i.key == "FrameWarp")
+        pc = next(i for i in all_ef if i.section == "Patches" and i.key == "PoolConsolidate")
+        pf = next(i for i in all_ef if i.section == "Patches" and i.key == "PrioFix")
+        self.assertEqual((fw.default, fw.kind, fw.live), ("0", "toggle", True))
+        self.assertEqual((pc.default, pc.kind), ("-1", "choice"))
+        self.assertEqual((pf.default, pf.kind), ("-1", "choice"))
+        self.assertTrue(any(raw == "-1" and "4 cores" in lbl for raw, lbl in pc.choices))
+        self.assertTrue(any(raw == "-1" and "4 cores" in lbl for raw, lbl in pf.choices))
+
+        # Pre-launch edit: atomic INI write preserves comments/unknown keys, no trigger file
+        trig = os.path.join(self.game, "Performance", "EngineFix", smod.RELOAD_TRIGGER_FILE)
+        pre = store.set_value(fps, "1")
+        self.assertFalse(pre.game_running)
+        self.assertFalse(os.path.exists(trig))
+        with open(self.ef_ini, "r", encoding="utf-8") as f:
+            txt = f.read()
+        self.assertIn("FpsCounter = 1 ; keep fps", txt)
+        self.assertIn("; Header comment", txt)
+        self.assertIn("UnknownKey=stay", txt)
+
+        # Decimal slider rounding
+        store.set_value(bright, "1.37")
+        self.assertEqual(bright.value, "1.4")
+
+        # Manifest writes
+        sm_on = next(i for i in sm.items if i.key == "StyleMeter")
+        store.set_value(sm_on, "1")
+        with open(sm.ini_path, "r", encoding="utf-8") as f:
+            self.assertIn("StyleMeter=1", f.read())
+
+        # Mid-game live edit writes .shrine-reload trigger; NextLaunch edit does not
+        smod.set_game_running_override(lambda: True)
+        live = store.set_value(fps, "0")
+        self.assertTrue(live.game_running and live.applied_live and live.wrote_trigger)
+        self.assertTrue(os.path.isfile(trig))
+        os.unlink(trig)
+        nxt = store.set_value(enabled, "0")
+        self.assertTrue(nxt.game_running and not nxt.applied_live and not nxt.wrote_trigger)
+        self.assertIn("next launch", nxt.message.lower())
+        self.assertFalse(os.path.exists(trig))
+
+        # Reset section restores defaults and triggers live reload
+        rst = store.reset_category(overlay)
+        self.assertTrue(rst.applied_live and rst.wrote_trigger)
+        self.assertEqual(bright.value, bright.default)
+
+        # Path traversal refused
+        with self.assertRaises(lib.ShrineError):
+            smod.write_ini_atomic(self.game, os.path.join(self.tmp, "escape.ini"), [("A", "B", "1")])
+
+    def test_tk_settings_tab_switching_search_and_badges(self):
+        try:
+            import tkinter as tk
+            import shrine_tk as ui
+            root = tk.Tk()
+        except Exception as e:
+            self.skipTest("tkinter/display unavailable: " + str(e))
+        root.withdraw()
+        try:
+            app = ui.ShrineApp(root, settings=os.path.join(self.tmp, "s.txt"),
+                               initial_root=self.game, discover=False, launcher=lambda: None)
+            self.assertEqual(app.active_tab, "mods")
+            app.switch_tab("settings")
+            self.assertEqual(app.active_tab, "settings")
+            self.assertIn("Pre-launch", app.live_badge.cget("text"))
+            smod.set_game_running_override(lambda: True)
+            app.update_live_badge()
+            self.assertIn("Nioh 3 running", app.live_badge.cget("text"))
+            app.select_category("Nioh3EngineFix:Overlay")
+            self.assertTrue(any(r["item"].key == "FpsCounter" for r in app.settings_rows))
+            app.settings_search_var.set("ButtonStyle")
+            self.assertTrue(any(r["item"].key == "ButtonStyle" for r in app.settings_rows))
+            app.settings_search_var.set("")
+            app.select_category("Nioh3EngineFix:ExtraPerf")
+            n_before = len(app.settings_rows)
+            app.toggle_experimental()
+            self.assertGreater(len(app.settings_rows), n_before)
+            app.switch_tab("mods")
+            self.assertEqual(app.active_tab, "mods")
+        finally:
+            root.destroy()
+
+
+class KeybindsTab(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="shrine-keybinds-")
+        self.game = os.path.join(self.tmp, "game")
+        for sub in (
+            "Performance/EngineFix",
+            "Mods/BossRematch",
+            "Mods/Training",
+            "Mods/StyleMeter",
+            "plugins",
+            "Nioh3SkillMod",
+        ):
+            os.makedirs(os.path.join(self.game, sub))
+        write(os.path.join(self.game, "Nioh3.exe"), b"MZ")
+        write(os.path.join(self.game, "Nioh3Engine.asi"), b"ENGINE")
+        write(os.path.join(self.game, "Performance/EngineFix/Nioh3EngineFix.dll"), b"EF")
+        write(os.path.join(self.game, "Mods/BossRematch/Nioh3BossRematch.dll"), b"BR")
+        write(os.path.join(self.game, "Mods/Training/Nioh3Training.dll"), b"TR")
+        write(os.path.join(self.game, "Mods/StyleMeter/Nioh3StyleMeter.dll"), b"SM")
+        self.ef_ini = os.path.join(self.game, "Performance/EngineFix/Nioh3EngineFix.ini")
+        self.br_ini = os.path.join(self.game, "Mods/BossRematch/Nioh3BossRematch.ini")
+        self.tr_ini = os.path.join(self.game, "Mods/Training/Nioh3Training.ini")
+        write(
+            self.ef_ini,
+            b"; EF header\n[Menu]\nEnabled=1\nKey=F10 ; keep ef\nKeyTripleTap=Escape\nFrameGenToggle=0\nHoldButton=Start\n",
+        )
+        write(self.br_ini, b"[Menu]\nOverlay=1\nHotkey=F7\nPadGesture=1\n")
+        write(
+            self.tr_ini,
+            b"[Debug]\nHotkeys=1\nFreezeKey=120\nBugKey=119\n[Practice]\nBossHotkeys=1\nBossHotkeysShift=1\nBossKeyStill=49\n[Return]\nReturnGateOpenButtons=4096\n",
+        )
+        write(
+            os.path.join(self.game, "Mods/StyleMeter/manifest.ini"),
+            (
+                "[Mod]\nName=StyleMeter\nDisplayName=Style Meter\nDll=Nioh3StyleMeter.dll\nIni=Nioh3Training.ini\nIniIn=root\n\n"
+                "[Row]\nType=key\nLabel=Style Meter Toggle Key\nSection=StyleMeter\nKey=ToggleKey\nDefault=121\n"
+            ).encode("utf-8"),
+        )
+        smod.set_game_running_override(lambda: False)
+
+    def tearDown(self):
+        smod.set_game_running_override(None)
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _load(self):
+        L = lib.Library(self.game)
+        S = smod.SettingsStore(self.game)
+        K = kmod.KeybindStore(self.game)
+        K.reload(L, S)
+        return L, S, K
+
+    def test_cross_format_conflicts_and_dynamic_mod_toggle(self):
+        # StyleMeter manifest Type=key has Default=121 (VK decimal F10) -> clashes with EngineFix Key=F10 (KeyName)!
+        # Also OptiScaler FGShortcutKey=auto (Home) clashes with ReShade KeyOverlay=36,0,0,0 (Home)!
+        write(os.path.join(self.game, "dxgi.dll"), b"PROXY")
+        write(os.path.join(self.game, "OptiScaler.ini"), b"[Menu]\nOverlayMenu=auto\nShortcutKey=auto\nFGShortcutKey=auto\n")
+        write(os.path.join(self.game, "ReShade.ini"), b"[INPUT]\nKeyOverlay=36,0,0,0\nKeyEffects=0,0,0,0\nKeyScreenshot=44,0,0,0\n")
+
+        L, S, K = self._load()
+        by_id = {e.id: e for e in K.entries}
+        self.assertEqual(by_id["EngineFix:Menu.Key"].canonical_key, "KB:F10")
+        self.assertEqual(by_id["ManifestKey:StyleMeter:StyleMeter.ToggleKey"].canonical_key, "KB:F10")
+        self.assertEqual(by_id["OptiScaler:Menu.FGShortcutKey"].canonical_key, "KB:HOME")
+        self.assertEqual(by_id["OptiScaler:Menu.FGShortcutKey"].display_key, "Home (auto)")
+        self.assertEqual(by_id["ReShade:INPUT.KeyOverlay"].canonical_key, "KB:HOME")
+        self.assertGreater(by_id["EngineFix:Menu.Key"].conflict_group, 0)
+        self.assertEqual(
+            by_id["EngineFix:Menu.Key"].conflict_group,
+            by_id["ManifestKey:StyleMeter:StyleMeter.ToggleKey"].conflict_group,
+        )
+        self.assertGreater(by_id["OptiScaler:Menu.FGShortcutKey"].conflict_group, 0)
+        self.assertEqual(
+            by_id["OptiScaler:Menu.FGShortcutKey"].conflict_group,
+            by_id["ReShade:INPUT.KeyOverlay"].conflict_group,
+        )
+        # Triple-tap Escape must not conflict with single-press Escape
+        self.assertEqual(by_id["EngineFix:Menu.KeyTripleTap"].canonical_key, "KB:TRIPLE+ESCAPE")
+        # Practice keys respect BossHotkeysShift=1
+        self.assertTrue(by_id["Training:Practice.BossKeyStill"].shift)
+        self.assertEqual(by_id["Training:Practice.BossKeyStill"].canonical_key, "KB:SHIFT+1")
+        self.assertEqual(by_id["Training:Return.ReturnGateOpenButtons"].display_key, "A / Cross")
+
+        # Dynamically disable StyleMeter in Nioh3Engine.ini -> F10 conflict disappears immediately!
+        sm_mod = next(m for m in L.read() if m.name == "Mods/StyleMeter")
+        self.assertFalse(L.toggle(sm_mod))
+        K.reload(L, S)
+        by_id = {e.id: e for e in K.entries}
+        self.assertFalse(by_id["ManifestKey:StyleMeter:StyleMeter.ToggleKey"].is_mod_enabled)
+        self.assertEqual(by_id["EngineFix:Menu.Key"].conflict_group, 0)
+        self.assertEqual(len(K.conflicts), 1)  # Only Home conflict remains
+
+    def test_reshade_tuple_rebind_and_modifiers(self):
+        write(os.path.join(self.game, "dxgi.dll"), b"PROXY")
+        rs_ini = os.path.join(self.game, "ReShade.ini")
+        write(rs_ini, b"[INPUT]\nKeyOverlay=36,0,0,0\nKeyEffects=0,0,0,0\n")
+        L, S, K = self._load()
+        entry = next(e for e in K.entries if e.id == "ReShade:INPUT.KeyOverlay")
+        res = K.rebind_keyboard(entry, 0x7A, ctrl=True, shift=True, alt=False)  # Ctrl+Shift+F11
+        self.assertIn("Ctrl + Shift + F11", res.message)
+        self.assertEqual(entry.raw_value, "122,1,1,0")
+        self.assertEqual(entry.canonical_key, "KB:CTRL+SHIFT+F11")
+        with open(rs_ini, "r", encoding="utf-8") as f:
+            self.assertIn("KeyOverlay=122,1,1,0", f.read())
+
+        # Unbind ReShade key -> 0,0,0,0
+        K.rebind_keyboard(entry, 0)
+        self.assertEqual(entry.raw_value, "0,0,0,0")
+        self.assertEqual(entry.display_key, "Off")
+        with open(rs_ini, "r", encoding="utf-8") as f:
+            self.assertIn("KeyOverlay=0,0,0,0", f.read())
+
+        # Reset restores 36,0,0,0
+        K.reset_entry(entry)
+        self.assertEqual(entry.raw_value, "36,0,0,0")
+
+    def test_skillmod_yaml_rebind_preserves_comments_and_items(self):
+        write(os.path.join(self.game, "Nioh3SkillMod.asi"), b"SKILL")
+        def_yaml = os.path.join(self.game, "Nioh3SkillMod/SkillMod.default.yaml")
+        live_yaml = os.path.join(self.game, "Nioh3SkillMod/SkillMod.yaml")
+        yaml_body = (
+            "# Top SkillMod comment\n"
+            "general:\n"
+            "  enabled: true  # keep enabled\n"
+            "  menu_key: F5  # open menu\n"
+            "  language: en\n"
+            "\n"
+            "weapons:\n"
+            "  katana:\n"
+            "    combo_cancel: true\n"
+        )
+        # Fallback to SkillMod.default.yaml when SkillMod.yaml doesn't exist yet
+        write(def_yaml, yaml_body.encode("utf-8"))
+        L, S, K = self._load()
+        entry = next(e for e in K.entries if e.id == "Nioh3SkillMod:general.menu_key")
+        self.assertTrue(entry.is_mod_enabled)
+        self.assertEqual(entry.canonical_key, "KB:F5")
+
+        # Non-F1..F12 key rejected for SkillModYaml
+        with self.assertRaises(lib.ShrineError):
+            K.rebind_keyboard(entry, ord("K"))
+
+        # Rebind to shift+F9 writes SkillMod.yaml atomically while preserving comments & items
+        K.rebind_keyboard(entry, 0x78, ctrl=False, shift=True, alt=False)
+        self.assertTrue(os.path.isfile(live_yaml))
+        self.assertEqual(entry.raw_value, "shift+F9")
+        self.assertEqual(entry.canonical_key, "KB:SHIFT+F9")
+        with open(live_yaml, "r", encoding="utf-8") as f:
+            written = f.read()
+        self.assertIn("# Top SkillMod comment", written)
+        self.assertIn("enabled: true  # keep enabled", written)
+        self.assertIn("menu_key: shift+F9  # open menu", written)
+        self.assertIn("language: en", written)
+        self.assertIn("combo_cancel: true", written)
+
+        # Reload reads updated SkillMod.yaml
+        K.reload(L, S)
+        entry2 = next(e for e in K.entries if e.id == "Nioh3SkillMod:general.menu_key")
+        self.assertEqual(entry2.raw_value, "shift+F9")
+        self.assertEqual(entry2.canonical_key, "KB:SHIFT+F9")
+
+    def test_yokaimorphrevival_lalt_m4_letter_rebind(self):
+        write(os.path.join(self.game, "plugins/YokaiMorphRevival.dll"), b"YOKAI")
+        yokai_ini = os.path.join(self.game, "plugins/YokaiMorphRevival.ini")
+        write(
+            yokai_ini,
+            (
+                "[General]\n"
+                "Enabled=1\n"
+                "KbmYokaiModKey=LAlt\n"
+                "KbmSlot1Key=Q\n"
+                "KbmSlot2Key=E\n"
+                "KbmSlot3Key=M4\n"
+                "KbmBurstKey=F\n"
+                "KbmUltGsKey=M5\n"
+                "KbmShrineMenuKey=L\n"
+            ).encode("utf-8"),
+        )
+        L, S, K = self._load()
+        yentries = {e.key: e for e in K.entries if e.mod_key == "plugins/YokaiMorphRevival.dll"}
+        self.assertEqual(len(yentries), 7)
+        self.assertEqual(yentries["KbmYokaiModKey"].canonical_key, "KB:LALT")
+        self.assertEqual(yentries["KbmYokaiModKey"].display_key, "Left Alt")
+        self.assertEqual(yentries["KbmSlot3Key"].canonical_key, "KB:M4")
+        self.assertEqual(yentries["KbmSlot3Key"].display_key, "Mouse 4")
+        self.assertEqual(yentries["KbmUltGsKey"].canonical_key, "KB:M5")
+        self.assertEqual(yentries["KbmShrineMenuKey"].canonical_key, "KB:L")
+
+        # Rebind LAlt -> RAlt, M4 -> M5, letter L -> K (all allowed because restrict_to_engine_keys=False)
+        K.rebind_keyboard(yentries["KbmYokaiModKey"], 0xA5)  # RAlt
+        K.rebind_keyboard(yentries["KbmSlot3Key"], 0x06)     # M5 (clashes with KbmUltGsKey=M5)
+        K.rebind_keyboard(yentries["KbmShrineMenuKey"], ord("K"))
+        self.assertEqual(yentries["KbmYokaiModKey"].raw_value, "RAlt")
+        self.assertEqual(yentries["KbmSlot3Key"].raw_value, "M5")
+        self.assertEqual(yentries["KbmShrineMenuKey"].raw_value, "K")
+        self.assertGreater(yentries["KbmSlot3Key"].conflict_group, 0)
+        self.assertEqual(yentries["KbmSlot3Key"].conflict_group, yentries["KbmUltGsKey"].conflict_group)
+        with open(yokai_ini, "r", encoding="utf-8") as f:
+            txt = f.read()
+        self.assertIn("KbmYokaiModKey=RAlt", txt)
+        self.assertIn("KbmSlot3Key=M5", txt)
+        self.assertIn("KbmShrineMenuKey=K", txt)
+
+    def test_nioh3fps_conflict_and_auto_resolve_persistence(self):
+        # nioh3fps defaults: ToggleKey=F10 (clashes with EngineFix F10 & StyleMeter 121),
+        # MarkerKey=F9 (clashes with Training FreezeKey=120 -> F9)!
+        write(os.path.join(self.game, "dinput8.dll"), b"LOADER")
+        fps_ini = os.path.join(self.game, "nioh3fps.ini")
+        write(fps_ini, b"[nioh3fps]\nEnabled=1\nToggleKey=F10\nDumpKey=Ctrl+F10\nMarkerKey=F9\n")
+        write(os.path.join(self.game, "dxgi.dll"), b"PROXY")
+        write(os.path.join(self.game, "OptiScaler.ini"), b"[Menu]\nOverlayMenu=auto\nFGShortcutKey=auto\n")
+        write(os.path.join(self.game, "ReShade.ini"), b"[INPUT]\nKeyOverlay=36,0,0,0\n")
+
+        L, S, K = self._load()
+        self.assertGreaterEqual(len(K.conflicts), 3)  # F10, F9, Home
+
+        # EngineFix (priority 1) must KEEP F10; Training (priority 3) must KEEP F9;
+        # lower-priority mods (StyleMeter=4, nioh3fps=5, ReShade/OptiScaler=5) get moved!
+        outcome = K.auto_resolve_conflicts()
+        self.assertGreaterEqual(outcome.resolved_count, 4)
+        self.assertEqual(outcome.remaining_conflicts, 0)
+        self.assertEqual(len(K.conflicts), 0)
+
+        # Reload fresh from disk to verify atomic persistence!
+        L2, S2, K2 = self._load()
+        self.assertEqual(len(K2.conflicts), 0)
+        by_id = {e.id: e for e in K2.entries}
+        self.assertEqual(by_id["EngineFix:Menu.Key"].canonical_key, "KB:F10")
+        self.assertEqual(by_id["Training:Debug.FreezeKey"].canonical_key, "KB:F9")
+        self.assertNotEqual(by_id["Nioh3fps:nioh3fps.ToggleKey"].canonical_key, "KB:F10")
+        self.assertNotEqual(by_id["Nioh3fps:nioh3fps.MarkerKey"].canonical_key, "KB:F9")
+        self.assertNotEqual(by_id["ManifestKey:StyleMeter:StyleMeter.ToggleKey"].canonical_key, "KB:F10")
+        # EngineFix comment preserved
+        with open(self.ef_ini, "r", encoding="utf-8") as f:
+            self.assertIn("; EF header", f.read())
+
+    def test_third_party_discovery_and_fail_soft_guards(self):
+        # 1. Valid 3rd-party .asi with companion .ini (preserves case, ignores non-key names)
+        write(os.path.join(self.game, "PhotoMode.asi"), b"PHOTO")
+        write(
+            os.path.join(self.game, "PhotoMode.ini"),
+            b"[Hotkeys]\nToggleKey=F6\nPadListGuard=1\nFadeDelayMs=250\nCameraShortcut=0x73\n",
+        )
+        # 2. Mod with NO INI at all -> harmless
+        write(os.path.join(self.game, "NoIniMod.asi"), b"NOINI")
+        # 3. Mod with corrupt binary garbage INI -> fail-soft, does not crash
+        write(os.path.join(self.game, "CorruptMod.asi"), b"BAD")
+        write(os.path.join(self.game, "CorruptMod.ini"), b"\x00\xff\xfe\x80\x81[Bad\nHotkey=\xff\n")
+        # 4. Oversized (> 256 KB) companion INI -> skipped safely
+        write(os.path.join(self.game, "HugeMod.asi"), b"HUGE")
+        write(os.path.join(self.game, "HugeMod.ini"), b"[Keys]\nMenuKey=F1\n" + (b"; pad\n" * 50000))
+        # 5. EngineFix KeyName restriction rejects non-engine key (e.g. 'A')
+        L, S, K = self._load()
+        tp = [e for e in K.entries if e.mod_key == "PhotoMode.asi"]
+        self.assertEqual(len(tp), 2)
+        self.assertEqual({e.key for e in tp}, {"ToggleKey", "CameraShortcut"})
+        self.assertEqual({e.section for e in tp}, {"Hotkeys"})
+        self.assertFalse(any(e.mod_key == "HugeMod.asi" for e in K.entries))
+        self.assertFalse(any(e.mod_key == "NoIniMod.asi" for e in K.entries))
+
+        ef_key = next(e for e in K.entries if e.id == "EngineFix:Menu.Key")
+        with self.assertRaises(lib.ShrineError):
+            K.rebind_keyboard(ef_key, ord("A"))
+
+        # Gamepad rebind on EngineFix HoldButton
+        ef_pad = next(e for e in K.entries if e.id == "EngineFix:Menu.HoldButton")
+        K.rebind_gamepad(ef_pad, "L3+R3")
+        self.assertEqual(ef_pad.canonical_key, "PAD:L3+R3")
+        with open(self.ef_ini, "r", encoding="utf-8") as f:
+            self.assertIn("HoldButton=L3+R3", f.read())
+
+    def test_tk_keybinds_tab_badge_banner_search_disabled_and_autoresolve(self):
+        try:
+            import tkinter as tk
+            import shrine_tk as ui
+        except Exception as e:
+            self.skipTest("tkinter unavailable: " + str(e))
+
+        write(os.path.join(self.game, "dinput8.dll"), b"LOADER")
+        write(os.path.join(self.game, "nioh3fps.ini"), b"[nioh3fps]\nEnabled=1\nToggleKey=F10\nMarkerKey=F9\n")
+        # Add a disabled 3rd-party mod with a keybind to test "Disabled mods" toggle
+        write(os.path.join(self.game, "RestingTool.asi.shrine-off"), b"REST")
+        write(os.path.join(self.game, "RestingTool.ini"), b"[Menu]\nHotkey=F4\n")
+
+        root = tk.Tk()
+        root.withdraw()
+        try:
+            app = ui.ShrineApp(
+                root,
+                settings=os.path.join(self.tmp, "kb.txt"),
+                initial_root=self.game,
+                discover=False,
+                launcher=lambda: None,
+            )
+            # Live conflict badge appears immediately on Keybinds tab button before even switching!
+            self.assertIn("Keybinds (", app.tab_keybinds_btn.cget("text"))
+            self.assertGreater(len(app.keybind_store.conflicts), 0)
+
+            # Switch to Keybinds tab -> amber conflict banner populated
+            app.switch_tab("keybinds")
+            self.assertEqual(app.active_tab, "keybinds")
+            self.assertIn("active shortcut conflict", app.conflict_banner_label.cget("text"))
+            self.assertFalse(any(r["entry"].mod_key == "RestingTool.asi" for r in app.keybind_rows))
+
+            # Toggle Disabled mods: On -> RestingTool appears
+            app.toggle_disabled_keybinds()
+            self.assertEqual(app.disabled_mods_btn.cget("text"), "Disabled mods: On")
+            self.assertTrue(any(r["entry"].mod_key == "RestingTool.asi" for r in app.keybind_rows))
+
+            # Search filters rows by "conflict"
+            app.keybinds_search_var.set("conflict")
+            self.assertTrue(len(app.keybind_rows) >= 2)
+            self.assertTrue(all(r["entry"].conflict_group > 0 for r in app.keybind_rows))
+            app.keybinds_search_var.set("")
+
+            # 1-click Auto-Resolve clears conflicts, hides banner, and removes badge count!
+            app.auto_resolve_keybinds()
+            self.assertEqual(len(app.keybind_store.conflicts), 0)
+            self.assertEqual(app.tab_keybinds_btn.cget("text"), "Keybinds")
+            self.assertIn("Resolved", app.status.cget("text"))
+        finally:
+            root.destroy()
+
+
+class ModForgeParityAndCoexistence(Base):
+    def test_scenario_a_cancel_mod_drop_auto_converts_and_resolves_f7(self):
+        # Engine Fix + UAL dinput8.dll + Boss Rematch (F7) already installed
+        ual = b"Ultimate-ASI-Loader-v4.68"
+        write(self.g("dinput8.dll"), ual)
+        write(self.g("Nioh3BossRematch.asi"), b"BR-ASI")
+        write(self.g("Nioh3BossRematch.ini"), b"[Menu]\nMenuKey=F7\n")
+
+        # Drop Cancel Mod folder (dinput8.dll + cancel.ini)
+        cancel_src = os.path.join(self.tmp, "drop-cancel")
+        os.makedirs(cancel_src, exist_ok=True)
+        proxy_bytes = b"NIOH3-CANCEL-MOD-STANDALONE-PROXY"
+        write(os.path.join(cancel_src, "dinput8.dll"), proxy_bytes)
+        write(os.path.join(cancel_src, "cancel.ini"), b"[cancel]\ndodge=1\nmist=1\n; block=0 ; extra\n; hotkey_vk=118\n")
+
+        library = lib.Library(self.game)
+        # Auto-fix Off skips conversion cleanly
+        ok_off, err_off = library.import_paths([cancel_src], auto_fix_loader=False)
+        self.assertEqual(ok_off, [])
+        self.assertEqual(len(err_off), 1)
+        self.assertIn("Auto-fix ASI / dinput8 is Off", err_off[0])
+
+        # Auto-fix On converts dinput8.dll -> cancel.asi.shrine-off + copies cancel.ini, leaving UAL untouched
+        ok, err = library.import_paths([cancel_src], auto_fix_loader=True)
+        self.assertEqual(ok, ["cancel.asi"])
+        self.assertEqual(err, [])
+        with open(self.g("dinput8.dll"), "rb") as fh:
+            self.assertEqual(fh.read(), ual)
+        self.assertTrue(os.path.isfile(self.g("cancel.asi.shrine-off")))
+        with open(self.g("cancel.asi.shrine-off"), "rb") as fh:
+            self.assertEqual(fh.read(), proxy_bytes)
+        self.assertTrue(os.path.isfile(self.g("cancel.ini")))
+
+        # Enable cancel.asi -> Settings discovers cancel.ini (active + commented defaults), Keybinds detects & auto-resolves F7!
+        import shrine_settings as settings_mod
+        import shrine_keybinds as keybinds_mod
+        cancel_mod = next(m for m in library.read() if m.name == "cancel.asi")
+        library.toggle(cancel_mod)
+        st = settings_mod.SettingsStore(self.game)
+        st.reload()
+        cancel_cat = next((c for c in st.categories if c.name == "Cancel Mod"), None)
+        self.assertIsNotNone(cancel_cat)
+        self.assertEqual(cancel_cat.group, "Installed Mods")
+        keys = {it.key for it in cancel_cat.items}
+        self.assertTrue({"dodge", "mist", "block"} <= keys)
+
+        kb = keybinds_mod.KeybindStore(self.game)
+        kb.reload(library, st)
+        self.assertTrue(any(c.display_key == "F7" for c in kb.conflicts))
+        out = kb.auto_resolve_conflicts()
+        self.assertEqual(out.remaining_conflicts, 0)
+        self.assertGreaterEqual(out.resolved_count, 1)
+
+    def test_scenario_b_preinstalled_cancel_mod_detected_and_preserved(self):
+        proxy = b"NIOH3-CANCEL-MOD-STANDALONE-PROXY"
+        write(self.g("dinput8.dll"), proxy)
+        write(self.g("cancel.ini"), b"[cancel]\ndodge=1\n")
+
+        clashes = lib.scan_loader_clashes(self.game)
+        self.assertEqual(len(clashes), 1)
+        self.assertEqual(clashes[0][0], "dinput8.dll")
+        self.assertIn("Cancel Mod", clashes[0][2])
+
+        ual = b"Ultimate-ASI-Loader-v4.68"
+        note = lib.preserve_standalone_proxy_before_ual(self.game, ual)
+        self.assertIsNotNone(note)
+        self.assertIn("cancel.asi", note)
+        write(self.g("dinput8.dll"), ual)
+        with open(self.g("cancel.asi"), "rb") as fh:
+            self.assertEqual(fh.read(), proxy)
+        self.assertEqual(lib.scan_loader_clashes(self.game), [])
+
+    def test_tk_toggle_all_mods_and_autofix_button(self):
+        try:
+            import tkinter as tk
+            import shrine_tk as ui
+            root = tk.Tk()
+        except Exception as e:
+            self.skipTest("tkinter/display unavailable: " + str(e))
+        write(self.g("A.asi"), b"AAA")
+        write(self.g("B.asi"), b"BBB")
+        root.withdraw()
+        try:
+            app = ui.ShrineApp(root, settings=os.path.join(self.tmp, "s.txt"), initial_root=self.game, discover=False, launcher=lambda: None)
+            self.assertEqual(root.title(), "Nioh 3 Mod Forge")
+            self.assertEqual(app.toggle_all_btn.cget("text"), "Disable all mods")
+            app.toggle_all_mods()
+            self.assertTrue(all(not m.enabled for m in app.library.read()))
+            self.assertEqual(app.toggle_all_btn.cget("text"), "Enable all mods")
+            app.toggle_all_mods()
+            self.assertTrue(all(m.enabled for m in app.library.read()))
+            app.toggle_auto_fix()
+            self.assertFalse(app.auto_fix_loader)
+            self.assertEqual(app.autofix_btn.cget("text"), "Auto-fix ASI / dinput8: Off")
+        finally:
+            root.destroy()
+
+
+class WebUiFallbackTests(Base):
+    """Zero-dependency HTTP/Web UI fallback (runs on SteamOS / Bazzite / ROG Ally without tkinter!)."""
+
+    def test_web_ui_serves_html_toggles_mods_resolves_f7_and_blocks_csrf(self):
+        import threading
+        import urllib.error
+        import urllib.request
+        import shrine_web
+
+        write(self.g("dinput8.dll"), b"Ultimate-ASI-Loader-v4.68")
+        write(self.g("Nioh3BossRematch.asi"), b"BR-ASI")
+        write(self.g("Nioh3BossRematch.ini"), b"[Menu]\nMenuKey=F7\n")
+        write(self.g("cancel.asi"), b"CANCEL-PROXY")
+        write(self.g("cancel.ini"), b"[cancel]\ndodge=1\n; hotkey_vk=118\n")
+
+        state = shrine_web.ForgeState(os.path.join(self.tmp, "web.txt"), initial_root=self.game, discover=False)
+        srv, tok = shrine_web.create_server(state, port=0)
+        port = srv.server_address[1]
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        base = f"http://127.0.0.1:{port}"
+        try:
+            # 1. Serves dark Nioh 3 Mod Forge HTML page
+            html = urllib.request.urlopen(base + "/", timeout=5).read().decode("utf-8")
+            self.assertIn("NIOH 3", html)
+            self.assertIn("MOD FORGE", html)
+
+            # 2. Rejects POST without CSRF token
+            bad_req = urllib.request.Request(base + "/api/toggle_all", data=b"{}", method="POST")
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(bad_req, timeout=5)
+            self.assertEqual(ctx.exception.code, 403)
+
+            def post(path, payload):
+                req = urllib.request.Request(
+                    base + path,
+                    data=json.dumps(payload).encode("utf-8"),
+                    method="POST",
+                    headers={"X-Forge-Token": tok, "Content-Type": "application/json"},
+                )
+                return json.loads(urllib.request.urlopen(req, timeout=5).read().decode("utf-8"))
+
+            # 3. Detects F7 conflict and auto-resolves over API
+            st0 = json.loads(urllib.request.urlopen(base + "/api/state", timeout=5).read().decode("utf-8"))["state"]
+            self.assertTrue(any(c["display_key"] == "F7" for c in st0["conflicts"]))
+            res = post("/api/keybinds/resolve", {})
+            self.assertEqual(len(res["state"]["conflicts"]), 0)
+
+            # 4. Toggle all mods off and back on
+            r_off = post("/api/toggle_all", {})
+            self.assertTrue(all(not m["enabled"] for m in r_off["state"]["mods"]))
+            r_on = post("/api/toggle_all", {})
+            self.assertTrue(all(m["enabled"] for m in r_on["state"]["mods"]))
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

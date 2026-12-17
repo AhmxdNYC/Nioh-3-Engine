@@ -113,8 +113,27 @@ def run(game_dir=None, saves=None, payload=None):
         else:
             print("Start Nioh 3 once, then run this setup again to turn the loader on,")
             print('or set the Steam launch option:  WINEDLLOVERRIDES="dinput8=n,b" %command%')
+        forge_script = game / "Nioh3ModForge" / "linux" / "shrine.sh"
+        if forge_script.is_file():
+            apps = Path.home() / ".local" / "share" / "applications"
+            if apps.is_dir():
+                try:
+                    desktop = apps / "nioh3-mod-forge.desktop"
+                    desktop.write_text(
+                        "[Desktop Entry]\nType=Application\nName=Nioh 3 Mod Forge\n"
+                        "Comment=Manage Nioh 3 mods, settings, and keybinds\n"
+                        f'Exec=sh "{forge_script}" --root "{game}"\n'
+                        "Terminal=false\nCategories=Game;Utility;\n",
+                        encoding="utf-8",
+                    )
+                    desktop.chmod(0o755)
+                except OSError:
+                    pass
+            print(f"Mod manager installed: {forge_script}")
+    elif (game / "Nioh3ModForge.exe").is_file():
+        print(f"Mod manager installed: {game / 'Nioh3ModForge.exe'} (manage mods, settings, keybinds, and updates).")
     print("Existing .ini settings were kept. Start Nioh 3; the mod menu opens with F10 (or Esc x3 / Start x3).")
-    print("Later updates: in-game Update page, or Nioh3Updater.exe in the game folder.")
+    print("Later updates: Nioh3ModForge.exe, in-game Update page, or Nioh3Updater.exe in the game folder.")
     return backup
 
 

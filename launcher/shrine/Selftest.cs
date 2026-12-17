@@ -1,0 +1,1877 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+
+namespace Shrine {
+    static class Verify {
+        static int fails;
+        static readonly List<string> lines = new List<string>();
+
+        public static int Run(Application app, string shot, string log) {
+            fails = 0;
+            lines.Clear();
+            string temp = Path.Combine(Path.GetTempPath(), "shrine-" + Guid.NewGuid().ToString("N"));
+            try {
+                if (string.IsNullOrEmpty(shot)) Fail("shot path");
+                Note("temp " + temp);
+                Note("live Steam folder is not opened");
+                Directory.CreateDirectory(temp);
+                Files(temp);
+                if (fails == 0) Layout2Tests(temp);
+                if (fails == 0) SettingsTests(temp);
+                if (fails == 0) Ui(temp, shot);
+                if (fails == 0) Layout2Ui(temp);
+                if (fails == 0) SettingsUiTests(temp, shot);
+                if (fails == 0) KeybindsTests(temp);
+                if (fails == 0) KeybindsUiTests(temp, shot);
+                if (fails == 0) ToolsAndQolTests(temp, shot);
+                if (fails == 0) CancelModScalingTests(temp);
+                if (fails == 0) ThirdPartySettingsTests(temp);
+                if (fails == 0) ForgePrefsAndAutoFixTests(temp);
+                if (fails == 0) ScenarioBCoexistenceTests(temp);
+                if (fails == 0) FixWindow(temp, shot);
+                Note(fails == 0 ? "SELFTEST " + PassCount() + "/" + PassCount() : "SELFTEST FAIL " + fails);
+            } catch (Exception error) {
+                Fail("exception " + error.GetType().Name + " " + error.Message);
+                Note("SELFTEST FAIL " + fails);
+            } finally {
+                try { if (Directory.Exists(temp)) Directory.Delete(temp, true); } catch (Exception error) { Note("cleanup " + error.Message); }
+                WriteLog(log);
+            }
+            return fails == 0 ? 0 : 1;
+        }
+
+        static int PassCount() {
+            return lines.Count(line => line.StartsWith("PASS ", StringComparison.Ordinal));
+        }
+
+        static void Note(string text) { lines.Add(text); Console.WriteLine(text); }
+        static void Pass(string name) { Note("PASS " + name); }
+        static void Fail(string name) { fails++; Note("FAIL " + name); }
+        static void Check(bool cond, string name) { if (cond) Pass(name); else Fail(name); }
+
+        static void WriteLog(string log) {
+            if (string.IsNullOrEmpty(log)) return;
+            Directory.CreateDirectory(Path.GetDirectoryName(log));
+            File.WriteAllLines(log, lines, new UTF8Encoding(false));
+        }
+
+        static void Files(string temp) {
+            string bare = Path.Combine(temp, "bare");
+            Directory.CreateDirectory(bare);
+            bool missing = false;
+            try { new Library(bare); } catch (IOException) { missing = true; }
+            Check(missing, "folder without Nioh3.exe is refused");
+
+            string root = Path.Combine(temp, "game");
+            Directory.CreateDirectory(root);
+            File.WriteAllBytes(Path.Combine(root, "Nioh3.exe"), new byte[] { 0x4D, 0x5A, 1, 2, 3 });
+            byte[] keep = Encoding.ASCII.GetBytes("KEEP-EXISTING-ASI-BYTES");
+            byte[] notes = Encoding.ASCII.GetBytes("KEEP-NOTES-UNTOUCHED");
+            File.WriteAllBytes(Path.Combine(root, "Nioh3EngineFix.asi"), keep);
+            File.WriteAllBytes(Path.Combine(root, "readme.txt"), notes);
+            string keepHash = Hash(Path.Combine(root, "Nioh3EngineFix.asi"));
+            string notesHash = Hash(Path.Combine(root, "readme.txt"));
+
+            var library = new Library(root);
+            var listed = library.Read();
+            Check(listed.Count == 1 && listed[0].Name == "Nioh3EngineFix.asi" && listed[0].Enabled, "existing asi is listed enabled and text files are ignored");
+
+            string incoming = Path.Combine(temp, "StyleMeter.asi");
+            byte[] modBytes = Encoding.ASCII.GetBytes("STYLE-METER-PAYLOAD-v1");
+            File.WriteAllBytes(incoming, modBytes);
+            string imported = library.Import(incoming);
+            Check(imported == "StyleMeter.asi" && File.Exists(incoming), "import keeps the source file");
+            Check(File.Exists(Path.Combine(root, "StyleMeter.asi.shrine-off")) && !File.Exists(Path.Combine(root, "StyleMeter.asi")), "import starts disabled");
+            Check(Hash(Path.Combine(root, "StyleMeter.asi.shrine-off")) == Hash(incoming), "parked bytes match the dropped file");
+            Check(Hash(Path.Combine(root, "Nioh3EngineFix.asi")) == keepHash && Hash(Path.Combine(root, "readme.txt")) == notesHash, "existing asi and notes stay byte for byte");
+
+            var again = new Library(root).Read().First(mod => mod.Name == "StyleMeter.asi");
+            Check(!again.Enabled && !again.Conflict, "a new library instance still sees the mod disabled");
+            bool enabled = library.Toggle(again);
+            Check(enabled && File.Exists(Path.Combine(root, "StyleMeter.asi")) && !File.Exists(Path.Combine(root, "StyleMeter.asi.shrine-off")), "enable puts the asi back");
+            Check(Hash(Path.Combine(root, "StyleMeter.asi")) == Hash(incoming), "enabled bytes match");
+            again.Enabled = true;
+            bool disabled = library.Toggle(again);
+            Check(!disabled && Hash(Path.Combine(root, "StyleMeter.asi.shrine-off")) == Hash(incoming), "disable parks the same bytes");
+            Check(!new Library(root).Read().First(mod => mod.Name == "StyleMeter.asi").Enabled, "disabled state survives a new instance");
+
+            // TASK #197602: NIOH3-Plugin-Loader mods in plugins\ are listed and switched like .asi mods
+            string plugDir = Path.Combine(root, "plugins");
+            Directory.CreateDirectory(plugDir);
+            byte[] plugBytes = Encoding.ASCII.GetBytes("PLUGIN-DLL-BYTES");
+            File.WriteAllBytes(Path.Combine(plugDir, "YokaiMorphRevival.dll"), plugBytes);
+            File.WriteAllBytes(Path.Combine(plugDir, "YokaiMorphRevival.ini"), notes);
+            var plug = new Library(root).Read().FirstOrDefault(mod => mod.Name == "plugins/YokaiMorphRevival.dll");
+            Check(plug != null && plug.Enabled && !plug.Conflict, "a plugins\\*.dll mod is listed on");
+            Check(new Library(root).Read().All(mod => !mod.Name.EndsWith(".ini", StringComparison.OrdinalIgnoreCase)), "plugin ini files are not listed");
+            bool plugOn = library.Toggle(plug);
+            Check(!plugOn && File.Exists(Path.Combine(plugDir, "YokaiMorphRevival.dll.shrine-off")) && !File.Exists(Path.Combine(plugDir, "YokaiMorphRevival.dll")), "turning a plugin off parks it in plugins\\");
+            var plugOff = new Library(root).Read().First(mod => mod.Name == "plugins/YokaiMorphRevival.dll");
+            Check(!plugOff.Enabled && library.Toggle(plugOff) && File.Exists(Path.Combine(plugDir, "YokaiMorphRevival.dll")), "turning it on brings the same file back");
+            Check(Hash(Path.Combine(plugDir, "YokaiMorphRevival.dll")) == Hash(Path.Combine(plugDir, "YokaiMorphRevival.ini")) == false
+                && File.ReadAllBytes(Path.Combine(plugDir, "YokaiMorphRevival.dll")).SequenceEqual(plugBytes), "plugin bytes unchanged after the round trip");
+            bool escaped = false;
+            try { library.Toggle(new Mod { Name = "plugins/../Nioh3.exe", Enabled = true }); } catch (IOException) { escaped = true; }
+            Check(escaped && File.Exists(Path.Combine(root, "Nioh3.exe")), "a plugin name cannot leave the plugins folder");
+            Directory.Delete(plugDir, true);
+
+            bool kept = false;
+            string before = Hash(Path.Combine(root, "StyleMeter.asi.shrine-off"));
+            try { library.Import(incoming); } catch (IOException) { kept = true; }
+            Check(kept && Hash(Path.Combine(root, "StyleMeter.asi.shrine-off")) == before, "reimport refuses and keeps the parked mod");
+
+            string empty = Path.Combine(temp, "Empty.asi");
+            File.WriteAllBytes(empty, new byte[0]);
+            bool emptyRefused = false;
+            try { library.Import(empty); } catch (IOException) { emptyRefused = true; }
+            Check(emptyRefused && !File.Exists(Path.Combine(root, "Empty.asi.shrine-off")), "empty file is refused");
+
+            string big = Path.Combine(temp, "Big.asi");
+            File.WriteAllBytes(big, Encoding.ASCII.GetBytes("0123456789"));
+            bool capped = false;
+            try { library.Import(big, 8); } catch (IOException) { capped = true; }
+            Check(capped && !File.Exists(Path.Combine(root, "Big.asi")) && !File.Exists(Path.Combine(root, "Big.asi.shrine-off")), "over-limit import writes nothing");
+
+            string text = Path.Combine(temp, "notes.txt");
+            File.WriteAllText(text, "nope");
+            bool textRefused = false;
+            try { library.Import(text); } catch (IOException) { textRefused = true; }
+            Check(textRefused, "non-asi import is refused");
+
+            string zipOne = Path.Combine(temp, "one.zip");
+            WriteZip(zipOne, new[] { "Folder/CoolMod.asi" }, new[] { Encoding.ASCII.GetBytes("COOL-ONE") });
+            library.Import(zipOne);
+            Check(File.Exists(Path.Combine(root, "CoolMod.asi.shrine-off")) && !File.Exists(Path.Combine(root, "CoolMod.asi")), "zip entry uses the file name and starts disabled");
+            Check(Hash(Path.Combine(root, "CoolMod.asi.shrine-off")) == HashBytes(Encoding.ASCII.GetBytes("COOL-ONE")), "zip payload matches");
+
+            string zipTwo = Path.Combine(temp, "two.zip");
+            WriteZip(zipTwo, new[] { "A.asi", "B.asi" }, new[] { new byte[] { 1 }, new byte[] { 2 } });
+            int beforeCount = Directory.GetFiles(root).Length;
+            bool twoRefused = false;
+            try { library.Import(zipTwo); } catch (IOException) { twoRefused = true; }
+            Check(twoRefused && Directory.GetFiles(root).Length == beforeCount, "multi-file zip is refused and adds no files");
+
+            string clash = Path.Combine(root, "Duplicate.asi");
+            File.WriteAllBytes(clash, new byte[] { 9 });
+            File.WriteAllBytes(clash + ".shrine-off", new byte[] { 8 });
+            var conflict = library.Read().First(mod => mod.Name == "Duplicate.asi");
+            bool clashHeld = false;
+            try { library.Toggle(conflict); } catch (IOException) { clashHeld = true; }
+            Check(conflict.Conflict && clashHeld && File.Exists(clash) && File.Exists(clash + ".shrine-off"), "conflict is not toggled and both files stay");
+
+            string box = Path.Combine(temp, "drop");
+            Directory.CreateDirectory(box);
+            File.WriteAllBytes(Path.Combine(box, "FromFolder.asi"), new byte[] { 4, 5 });
+            File.WriteAllText(Path.Combine(box, "skip.txt"), "x");
+            var expanded = Library.Expand(box);
+            Check(expanded.Length == 1 && expanded[0].EndsWith("FromFolder.asi", StringComparison.OrdinalIgnoreCase), "a dropped folder expands to its asi files only");
+
+            TryLink(temp, root);
+            Check((conflict.SourceFile ?? "") != (conflict.ClashWith ?? "") && conflict.SourceFile != null && conflict.ClashWith != null, "a clash names both the on and off files");
+            string stylePath = Path.Combine(root, "StyleMeter.asi.shrine-off");
+            string styleHash = Hash(stylePath);
+            var nick = new Names(root);
+            nick.Set("StyleMeter.asi", "Night training");
+            var style = library.Read().First(mod => mod.Name == "StyleMeter.asi");
+            library.Toggle(style);
+            style.Enabled = true;
+            library.Toggle(style);
+            Check(new Names(root).Shown("stylemeter.asi") == "Night training", "a typed name sticks across on and off");
+            Check(Hash(Path.Combine(root, "StyleMeter.asi.shrine-off")) == styleHash, "the typed name does not change the mod bytes");
+            Check(!File.Exists(Path.Combine(root, "Night training.asi")), "a typed name does not rename the file");
+            nick.Set("StyleMeter.asi", " ");
+            Check(new Names(root).Shown("StyleMeter.asi") == "StyleMeter.asi", "a blank name shows the real file name only");
+            string savedNames = File.ReadAllText(Path.Combine(root, "shrine-names.json"));
+            Check(savedNames.IndexOf("stylemeter", StringComparison.OrdinalIgnoreCase) < 0, "a blank name removes the key");
+            nick.Set("StyleMeter.asi", "Night training");
+            var reread = new Names(root);  // #197566 search: nickname read back from disk by a fresh store
+            Check(reread.Matches("StyleMeter.asi", "NIGHT"), "search finds a mod by its saved nickname, any case");
+            Check(reread.Matches("StyleMeter.asi", "stylemeter"), "search finds a nicknamed mod by its real file name");
+            Check(reread.Matches("StyleMeter.asi", "night style"), "search words can mix nickname and file name");
+            Check(!reread.Matches("StyleMeter.asi", "enginefix"), "search hides a mod that matches neither name");
+            Check(reread.Matches("StyleMeter.asi", "  ") && reread.Matches("StyleMeter.asi", ""), "an empty search shows every mod");
+            Check(new Names(root).Matches("Plain.asi", "plain") && !new Names(root).Matches("Plain.asi", "night"), "a mod without a nickname matches only its file name");
+            nick.Set("StyleMeter.asi", " ");
+            ProxyPairs(temp);
+            SkillModFix(temp);
+            SkillDrop(temp);
+            Check(Hash(Path.Combine(root, "Nioh3EngineFix.asi")) == keepHash && Hash(Path.Combine(root, "readme.txt")) == notesHash, "protected files still match after every file test");
+        }
+
+        static void Layout2Tests(string temp) {
+            // Without Nioh3Engine.asi, Layout-2 folders are ignored (Layout-1 compatibility)
+            string l1 = Path.Combine(temp, "layout1-only");
+            Directory.CreateDirectory(Path.Combine(l1, "Mods", "StyleMeter"));
+            File.WriteAllBytes(Path.Combine(l1, "Nioh3.exe"), new byte[] { 0x4D, 0x5A });
+            File.WriteAllBytes(Path.Combine(l1, "Mods", "StyleMeter", "Nioh3StyleMeter.dll"), Encoding.ASCII.GetBytes("STYLE-DLL"));
+            Check(new Library(l1).Read().Count == 0, "layout-2 folders are not scanned without Nioh3Engine.asi");
+
+            // Full Layout-2 setup: Mods/, Performance/, UI/, manifests, non-dll folder
+            string l2 = Path.Combine(temp, "layout2");
+            Directory.CreateDirectory(Path.Combine(l2, "Mods", "StyleMeter"));
+            Directory.CreateDirectory(Path.Combine(l2, "Mods", "CustomMod"));
+            Directory.CreateDirectory(Path.Combine(l2, "Mods", "CamKi"));
+            Directory.CreateDirectory(Path.Combine(l2, "Mods", "EmptyData"));
+            Directory.CreateDirectory(Path.Combine(l2, "Performance", "EngineFix"));
+            Directory.CreateDirectory(Path.Combine(l2, "UI", "MiniHud"));
+            File.WriteAllBytes(Path.Combine(l2, "Nioh3.exe"), new byte[] { 0x4D, 0x5A });
+            File.WriteAllBytes(Path.Combine(l2, "Nioh3Engine.asi"), Encoding.ASCII.GetBytes("ENGINE-ASI"));
+
+            string styleDll = Path.Combine(l2, "Mods", "StyleMeter", "Nioh3StyleMeter.dll");
+            string customDll = Path.Combine(l2, "Mods", "CustomMod", "CustomMod.dll");
+            string camDll = Path.Combine(l2, "Mods", "CamKi", "Nioh3CamKiProbe.dll");
+            string efDll = Path.Combine(l2, "Performance", "EngineFix", "Nioh3EngineFix.dll");
+            string hudDll = Path.Combine(l2, "UI", "MiniHud", "MiniHud.dll");
+            File.WriteAllBytes(styleDll, Encoding.ASCII.GetBytes("STYLE-DLL-BYTES"));
+            File.WriteAllBytes(customDll, Encoding.ASCII.GetBytes("CUSTOM-DLL-BYTES"));
+            File.WriteAllBytes(camDll, Encoding.ASCII.GetBytes("CAMKI-DLL-BYTES"));
+            File.WriteAllBytes(efDll, Encoding.ASCII.GetBytes("ENGINEFIX-DLL-BYTES"));
+            File.WriteAllBytes(hudDll, Encoding.ASCII.GetBytes("HUD-DLL-BYTES"));
+            File.WriteAllText(Path.Combine(l2, "Mods", "EmptyData", "readme.txt"), "data only");
+            File.WriteAllText(Path.Combine(l2, "Mods", "StyleMeter", "manifest.ini"),
+                "; Style Meter manifest\r\n[Mod]\r\nName=StyleMeter\r\nDisplayName=Style Meter\r\nDll=Nioh3StyleMeter.dll\r\n\r\n[Row]\r\nLabel=Turn on\r\n",
+                new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(l2, "UI", "MiniHud", "manifest.ini"),
+                "[Mod]\r\nName=MiniHud\r\nDisplayName=Mini HUD\r\nDll=MiniHud.dll\r\n",
+                new UTF8Encoding(false));
+
+            string styleHash = Hash(styleDll);
+            string efHash = Hash(efDll);
+
+            var lib = new Library(l2);
+            var mods = lib.Read();
+            var style = mods.FirstOrDefault(m => m.Name == "Mods/StyleMeter");
+            var custom = mods.FirstOrDefault(m => m.Name == "Mods/CustomMod");
+            var cam = mods.FirstOrDefault(m => m.Name == "Mods/CamKi");
+            var ef = mods.FirstOrDefault(m => m.Name == "Performance/EngineFix");
+            var hud = mods.FirstOrDefault(m => m.Name == "UI/MiniHud");
+            Check(style != null && style.IsModule && style.ModuleKey == "StyleMeter" && style.DisplayName == "Style Meter" && style.Enabled,
+                "layout-2 Mods/<Name> discovers Nioh3<Name>.dll, manifest DisplayName, and defaults enabled");
+            Check(custom != null && custom.IsModule && custom.DisplayName == null && custom.Enabled,
+                "layout-2 Mods/<Name>/<Name>.dll discovered without manifest");
+            Check(cam != null && cam.IsModule && cam.Enabled,
+                "layout-2 Mods/<Name> discovers differently named module dll (CamKi)");
+            Check(ef != null && ef.IsModule && ef.ModuleKey == "EngineFix" && ef.Enabled,
+                "layout-2 Performance/<Name>/*.dll discovered enabled by default");
+            Check(hud != null && hud.IsModule && hud.DisplayName == "Mini HUD" && hud.Enabled,
+                "layout-2 UI/<Name>/*.dll discovered with manifest DisplayName");
+            Check(mods.All(m => !m.Name.Contains("EmptyData")),
+                "layout-2 folder without a dll is ignored");
+
+            // Toggling without an existing Nioh3Engine.ini creates it atomically and never moves DLLs
+            bool now = lib.Toggle(style);
+            string iniPath = Path.Combine(l2, "Nioh3Engine.ini");
+            Check(!now && File.Exists(iniPath) && File.ReadAllText(iniPath).Contains("[Mods]") && File.ReadAllText(iniPath).Contains("StyleMeter=0"),
+                "toggling a layout-2 module off creates Nioh3Engine.ini [Mods] Key=0");
+            Check(File.Exists(styleDll) && !File.Exists(styleDll + Library.Parked) && Hash(styleDll) == styleHash,
+                "layout-2 toggle never renames or modifies the module dll");
+            Check(!Directory.GetFiles(l2, ".shrine-*.tmp").Any(),
+                "atomic INI write leaves no temp files behind");
+            Check(!new Library(l2).Read().First(m => m.Name == "Mods/StyleMeter").Enabled,
+                "layout-2 disabled state survives a fresh Library instance");
+
+            // Rich existing Nioh3Engine.ini: comments, other sections, inline comments, spacing preserved
+            string richIni = "; Top engine comment\r\n[General]\r\nLogLevel=2\r\nStyleMeter=0\r\n\r\n[Mods]\r\n; Keep this comment\r\nEngineFix = 1 ; keep inline\r\nStyleMeter=0\r\n\r\n; Plugins section comment\r\n[Plugins]\r\nStyleMeter=1\r\n";
+            File.WriteAllText(iniPath, richIni, new UTF8Encoding(false));
+            var richMods = new Library(l2).Read();
+            Check(!richMods.First(m => m.Name == "Mods/StyleMeter").Enabled && richMods.First(m => m.Name == "Performance/EngineFix").Enabled,
+                "layout-2 reads [Mods] 0/1 with spaces and inline comments");
+
+            // Toggle EngineFix OFF (in-place update preserving spacing + inline comment)
+            var efMod = richMods.First(m => m.Name == "Performance/EngineFix");
+            Check(!lib.Toggle(efMod), "toggling EngineFix off returns false");
+            string afterEf = File.ReadAllText(iniPath);
+            Check(afterEf.Contains("EngineFix = 0 ; keep inline"), "in-place INI toggle preserves spacing and inline comment");
+            Check(afterEf.Contains("; Top engine comment") && afterEf.Contains("LogLevel=2") && afterEf.Contains("; Keep this comment")
+                && afterEf.Contains("; Plugins section comment") && afterEf.Contains("[Plugins]\r\nStyleMeter=1"),
+                "in-place INI toggle preserves comments and other sections");
+            Check(Hash(efDll) == efHash, "EngineFix dll stays untouched after toggle");
+
+            // Toggle MiniHud OFF (new key inserted inside [Mods], before [Plugins])
+            var hudMod = new Library(l2).Read().First(m => m.Name == "UI/MiniHud");
+            Check(!lib.Toggle(hudMod), "toggling absent layout-2 module off returns false");
+            string afterHud = File.ReadAllText(iniPath);
+            int idxMods = afterHud.IndexOf("[Mods]", StringComparison.Ordinal);
+            int idxHud = afterHud.IndexOf("MiniHud=0", StringComparison.Ordinal);
+            int idxPlugins = afterHud.IndexOf("[Plugins]", StringComparison.Ordinal);
+            Check(idxMods >= 0 && idxHud > idxMods && idxHud < idxPlugins,
+                "new layout-2 key is inserted inside [Mods] before [Plugins]");
+
+            // Toggle StyleMeter back ON (updates [Mods] only, leaves [General] StyleMeter=0 intact)
+            var styleOff = new Library(l2).Read().First(m => m.Name == "Mods/StyleMeter");
+            Check(lib.Toggle(styleOff) && new Library(l2).Read().First(m => m.Name == "Mods/StyleMeter").Enabled,
+                "toggling layout-2 module back on sets [Mods] Key=1");
+            string afterStyleOn = File.ReadAllText(iniPath);
+            int idxGen = afterStyleOn.IndexOf("[General]", StringComparison.Ordinal);
+            Check(afterStyleOn.Substring(idxGen, idxMods - idxGen).Contains("StyleMeter=0"),
+                "toggling [Mods] leaves same-named keys in other sections untouched");
+
+            // UTF-16 LE BOM preservation
+            var u16 = new UnicodeEncoding(false, true);
+            File.WriteAllText(iniPath, "[General]\r\n; \u6280\u80FD\r\nLogLevel=1\r\n", u16);
+            Check(!lib.Toggle(new Library(l2).Read().First(m => m.Name == "Mods/StyleMeter")),
+                "toggling appends [Mods] to UTF-16 INI without [Mods]");
+            byte[] u16Bytes = File.ReadAllBytes(iniPath);
+            Check(u16Bytes.Length >= 2 && u16Bytes[0] == 0xFF && u16Bytes[1] == 0xFE,
+                "UTF-16 LE Nioh3Engine.ini keeps its BOM");
+            string u16Text = Encoding.Unicode.GetString(u16Bytes, 2, u16Bytes.Length - 2);
+            Check(u16Text.Contains("\u6280\u80FD") && u16Text.Contains("[Mods]") && u16Text.Contains("StyleMeter=0"),
+                "UTF-16 LE Nioh3Engine.ini keeps Japanese comment and adds [Mods] entry");
+
+            // Invalid module key / path traversal refused
+            bool badKey = false;
+            try { lib.Toggle(new Mod { Name = "Mods/../Nioh3.exe", Enabled = true }); } catch (IOException) { badKey = true; }
+            Check(badKey, "invalid layout-2 module path traversal is refused");
+
+            // Duplicate module key across folders flagged as conflict and refused
+            Directory.CreateDirectory(Path.Combine(l2, "Performance", "StyleMeter"));
+            File.WriteAllBytes(Path.Combine(l2, "Performance", "StyleMeter", "StyleMeter.dll"), Encoding.ASCII.GetBytes("DUP"));
+            var dupMod = new Library(l2).Read().First(m => m.Name == "Mods/StyleMeter");
+            bool dupRefused = false;
+            try { lib.Toggle(dupMod); } catch (IOException) { dupRefused = true; }
+            Check(dupMod.Conflict && dupRefused && !string.IsNullOrEmpty(dupMod.ClashWith),
+                "duplicate layout-2 module key is marked conflict and not toggled");
+        }
+
+        static void Layout2Ui(string temp) {
+            string folder = Path.Combine(temp, "l2-ui");
+            Directory.CreateDirectory(Path.Combine(folder, "Mods", "StyleMeter"));
+            Directory.CreateDirectory(Path.Combine(folder, "Performance", "EngineFix"));
+            File.WriteAllBytes(Path.Combine(folder, "Nioh3.exe"), new byte[] { 0x4D, 0x5A });
+            File.WriteAllBytes(Path.Combine(folder, "Nioh3Engine.asi"), Encoding.ASCII.GetBytes("ENGINE-ASI"));
+            File.WriteAllBytes(Path.Combine(folder, "Mods", "StyleMeter", "Nioh3StyleMeter.dll"), Encoding.ASCII.GetBytes("STYLE"));
+            File.WriteAllBytes(Path.Combine(folder, "Performance", "EngineFix", "Nioh3EngineFix.dll"), Encoding.ASCII.GetBytes("EF"));
+            File.WriteAllText(Path.Combine(folder, "Mods", "StyleMeter", "manifest.ini"),
+                "[Mod]\r\nName=StyleMeter\r\nDisplayName=Style Meter\r\nDll=Nioh3StyleMeter.dll\r\n",
+                new UTF8Encoding(false));
+
+            var desktop = new Desktop(Path.Combine(temp, "l2-settings.txt"), null, false);
+            desktop.Select(folder, false);
+            Check(RowShows(desktop.Find<StackPanel>("Rows"), "Style Meter") && RowShows(desktop.Find<StackPanel>("Rows"), "Mods/StyleMeter"),
+                "layout-2 UI shows manifest DisplayName above Mods/<Name>");
+            var search = desktop.Find<TextBox>("SearchBox");
+            search.Text = "style meter";
+            Check(RowShows(desktop.Find<StackPanel>("Rows"), "Style Meter") && !RowShows(desktop.Find<StackPanel>("Rows"), "Performance/EngineFix"),
+                "layout-2 UI search matches manifest DisplayName live");
+            search.Text = "performance";
+            Check(RowShows(desktop.Find<StackPanel>("Rows"), "Performance/EngineFix") && !RowShows(desktop.Find<StackPanel>("Rows"), "Style Meter"),
+                "layout-2 UI search matches module group path");
+            search.Text = "";
+            desktop.SetName("Mods/StyleMeter", "Rank Tracker");
+            Check(RowShows(desktop.Find<StackPanel>("Rows"), "Rank Tracker"),
+                "layout-2 custom nickname overrides manifest DisplayName");
+            desktop.SetName("Mods/StyleMeter", "");
+            Check(RowShows(desktop.Find<StackPanel>("Rows"), "Style Meter"),
+                "clearing custom nickname restores manifest DisplayName");
+            desktop.Window.Close();
+        }
+
+        static string SkillGame(string temp, string name) {
+            string folder = Path.Combine(temp, "skill-" + name);
+            Directory.CreateDirectory(folder);
+            File.WriteAllBytes(Path.Combine(folder, "Nioh3.exe"), new byte[] { 0x4D, 0x5A });
+            return folder;
+        }
+
+        static string SkillPack(string temp, string name, byte[] loader) {
+            string pack = Path.Combine(temp, name);
+            Directory.CreateDirectory(Path.Combine(pack, "Nioh3SkillMod", "SkillConfig"));
+            File.WriteAllBytes(Path.Combine(pack, "Nioh3SkillMod.asi"), Encoding.ASCII.GetBytes("SKILLASI"));
+            File.WriteAllBytes(Path.Combine(pack, "dinput8.dll"), loader);
+            File.WriteAllText(Path.Combine(pack, "Nioh3SkillMod", "SkillConfig", "keep.txt"), "options");
+            return pack;
+        }
+
+        static void SkillDrop(string temp) {
+            byte[] incoming = Encoding.ASCII.GetBytes("Ultimate-ASI-Loader-SKILL");
+            byte[] mine = Encoding.ASCII.GetBytes("Ultimate-ASI-Loader-MINE");
+            byte[] other = Encoding.ASCII.GetBytes("reshade.me");
+            string pack = SkillPack(temp, "pack-keep", incoming);
+
+            string keep = SkillGame(temp, "keep");
+            File.WriteAllBytes(Path.Combine(keep, "dinput8.dll"), mine);
+            string keptHash = Hash(Path.Combine(keep, "dinput8.dll"));
+            new Library(keep).ImportSkillPack(pack);
+            Check(Hash(Path.Combine(keep, "dinput8.dll")) == keptHash, "an existing ASI loader named dinput8.dll is kept");
+            Check(!File.Exists(Path.Combine(keep, "winmm.dll")) && !File.Exists(Path.Combine(keep, "version.dll")), "an existing ASI loader is not copied to another name");
+            Check(File.Exists(Path.Combine(keep, "Nioh3SkillMod.asi.shrine-off")) && !File.Exists(Path.Combine(keep, "Nioh3SkillMod.asi")), "the skill asi lands off");
+            Check(File.ReadAllText(Path.Combine(keep, "Nioh3SkillMod", "SkillConfig", "keep.txt")) == "options", "the skill folder lands next to the exe");
+
+            string move = SkillGame(temp, "move");
+            File.WriteAllBytes(Path.Combine(move, "dinput8.dll"), other);
+            new Library(move).ImportSkillPack(pack);
+            Check(other.SequenceEqual(File.ReadAllBytes(Path.Combine(move, "dinput8.dll"))), "a dinput8.dll that is not an ASI loader is kept");
+            Check(incoming.SequenceEqual(File.ReadAllBytes(Path.Combine(move, "winmm.dll"))), "the skill loader moves to winmm.dll");
+            Check(!File.Exists(Path.Combine(move, "version.dll")), "winmm.dll is used before version.dll");
+            Check(File.ReadAllText(Path.Combine(move, "Nioh3SkillMod", "SkillConfig", "keep.txt")) == "options", "the skill folder still lands when the loader moves");
+
+            string version = SkillGame(temp, "version");
+            File.WriteAllBytes(Path.Combine(version, "dinput8.dll"), other);
+            File.WriteAllBytes(Path.Combine(version, "winmm.dll"), Encoding.ASCII.GetBytes("taken"));
+            new Library(version).ImportSkillPack(pack);
+            Check(Encoding.ASCII.GetBytes("taken").SequenceEqual(File.ReadAllBytes(Path.Combine(version, "winmm.dll"))), "a taken winmm.dll is kept");
+            Check(incoming.SequenceEqual(File.ReadAllBytes(Path.Combine(version, "version.dll"))), "the skill loader moves to version.dll when winmm.dll is taken");
+            Check(other.SequenceEqual(File.ReadAllBytes(Path.Combine(version, "dinput8.dll"))), "version.dll placement still keeps dinput8.dll");
+
+            string zip = Path.Combine(temp, "skill.zip");
+            WriteZip(zip, new[] { "Nioh3SkillMod.asi", "dinput8.dll", "Nioh3SkillMod/SkillConfig/keep.txt" },
+                new[] { Encoding.ASCII.GetBytes("SKILLASI"), incoming, Encoding.ASCII.GetBytes("options") });
+            string zipped = SkillGame(temp, "zip");
+            File.WriteAllBytes(Path.Combine(zipped, "dinput8.dll"), other);
+            new Library(zipped).ImportSkillPack(zip);
+            Check(incoming.SequenceEqual(File.ReadAllBytes(Path.Combine(zipped, "winmm.dll"))), "a skill zip moves the loader to winmm.dll");
+            Check(File.ReadAllText(Path.Combine(zipped, "Nioh3SkillMod", "SkillConfig", "keep.txt")) == "options", "a skill zip lands the skill folder");
+            Check(other.SequenceEqual(File.ReadAllBytes(Path.Combine(zipped, "dinput8.dll"))), "a skill zip keeps a dinput8.dll that is not an ASI loader");
+        }
+
+        static void ProxyPairs(string temp) {
+            string proxies = Path.Combine(temp, "proxies");
+            Directory.CreateDirectory(proxies);
+            File.WriteAllBytes(Path.Combine(proxies, "Nioh3.exe"), new byte[] { 0x4D, 0x5A });
+            File.WriteAllBytes(Path.Combine(proxies, "dxgi.dll"), Encoding.ASCII.GetBytes("reshade.me"));
+            File.WriteAllBytes(Path.Combine(proxies, "d3d12.dll"), Encoding.ASCII.GetBytes("SpecialK"));
+            var reshade = ClashReport.Read(proxies);
+            Check(reshade.Any(pair => pair.Left == "dxgi.dll" && pair.Right == "d3d12.dll" && pair.Why.Contains("ReShade") && pair.Why.Contains("Special K")), "ReShade dxgi.dll and d3d12.dll are both named");
+            string loaders = Path.Combine(temp, "loaders");
+            Directory.CreateDirectory(loaders);
+            File.WriteAllBytes(Path.Combine(loaders, "Nioh3.exe"), new byte[] { 0x4D, 0x5A });
+            File.WriteAllBytes(Path.Combine(loaders, "dinput8.dll"), Encoding.ASCII.GetBytes("Ultimate-ASI-Loader"));
+            File.WriteAllBytes(Path.Combine(loaders, "winmm.dll"), Encoding.ASCII.GetBytes("Ultimate-ASI-Loader"));
+            var two = ClashReport.Read(loaders);
+            Check(two.Any(pair => pair.Why.Contains("dinput8.dll") && pair.Why.Contains("winmm.dll")), "two ASI loaders are both named");
+        }
+
+        static void SkillModFix(string temp) {
+            string bad = Path.Combine(temp, "badini");
+            Directory.CreateDirectory(bad);
+            WriteProxySet(bad);
+            var enc = new UnicodeEncoding(false, true);
+            string badText = "[GlobalSets]\r\nDontLoadFromDllMain=1\r\nDontLoadFromDllMain=1 ; \u6280\u80FD\r\n";
+            File.WriteAllText(Path.Combine(bad, "dinput8.ini"), badText, enc);
+            byte[] before = File.ReadAllBytes(Path.Combine(bad, "dinput8.ini"));
+            byte[] dxgi = File.ReadAllBytes(Path.Combine(bad, "dxgi.dll"));
+            FixReport held = ClashReport.Apply(bad);
+            Check(held != null && held.Held && held.Text.Contains("Left the files alone"), "an unsafe loader ini is reported and not written");
+            Check(File.Exists(Path.Combine(bad, "dxgi.dll")) && !File.Exists(Path.Combine(bad, "d3d12.dll")), "unsafe ini blocks the reshade rename");
+            Check(File.ReadAllBytes(Path.Combine(bad, "dinput8.ini")).SequenceEqual(before), "unsafe utf-16 ini bytes stay, including the Japanese text");
+            Check(File.ReadAllBytes(Path.Combine(bad, "dxgi.dll")).SequenceEqual(dxgi), "unsafe ini leaves the reshade bytes where they were");
+        }
+
+        static void WriteProxySet(string folder) {
+            File.WriteAllBytes(Path.Combine(folder, "Nioh3.exe"), new byte[] { 0x4D, 0x5A });
+            File.WriteAllBytes(Path.Combine(folder, "dinput8.dll"), Encoding.ASCII.GetBytes("Ultimate-ASI-Loader"));
+            File.WriteAllBytes(Path.Combine(folder, "dxgi.dll"), Encoding.ASCII.GetBytes("reshade.me"));
+            File.WriteAllBytes(Path.Combine(folder, "Nioh3SkillMod.asi"), new byte[] { 1, 2, 3 });
+            File.WriteAllBytes(Path.Combine(folder, "renodx-dlss-nr.addon64"), new byte[] { 4, 5 });
+        }
+
+        static void TryLink(string temp, string root) {
+            string target = Path.Combine(temp, "link-target.bin");
+            File.WriteAllBytes(target, Encoding.ASCII.GetBytes("LINK-TARGET"));
+            string link = Path.Combine(root, "Linked.asi");
+            bool created = CreateSymbolicLinkW(link, target, 2) || CreateSymbolicLinkW(link, target, 0);
+            if (!created || !File.Exists(link)) {
+                Note("SKIP symlink (this process cannot create one)");
+                return;
+            }
+            string[] names = Directory.GetFiles(root).Select(Path.GetFileName).ToArray();
+            var linked = new Library(root).Read().FirstOrDefault(mod => mod.Name.Equals("Linked.asi", StringComparison.OrdinalIgnoreCase));
+            if (linked == null) {
+                Fail("symlink was not listed: " + string.Join(", ", names));
+                return;
+            }
+            bool refused = false;
+            try { new Library(root).Toggle(linked); } catch (IOException) { refused = true; }
+            bool importRefused = false;
+            try { new Library(root).Import(link); } catch (IOException) { importRefused = true; }
+            Check(linked.Conflict && refused && importRefused && Hash(target) == HashBytes(Encoding.ASCII.GetBytes("LINK-TARGET")), "symlink is not enabled, imported, or retargeted");
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern bool CreateSymbolicLinkW(string link, string target, int flags);
+
+        static bool RowShows(StackPanel rows, string text) {
+            if (rows == null) return false;
+            foreach (object child in rows.Children)
+                if (BlockShows(child, text)) return true;
+            return false;
+        }
+
+        static bool BlockShows(object node, string text) {
+            var border = node as Border;
+            if (border != null) return BlockShows(border.Child, text);
+            var label = node as TextBlock;
+            if (label != null && label.Text == text) return true;
+            var panel = node as Panel;
+            if (panel == null) return false;
+            foreach (object child in panel.Children)
+                if (BlockShows(child, text)) return true;
+            return false;
+        }
+
+        static void FixWindow(string temp, string shot) {
+            string folder = Path.Combine(temp, "fixwindow");
+            Directory.CreateDirectory(folder);
+            WriteProxySet(folder);
+            var enc = new UnicodeEncoding(false, true);
+            File.WriteAllText(Path.Combine(folder, "dinput8.ini"), "[GlobalSets]\r\n; \u6280\u80FD\r\nDontLoadFromDllMain=1\r\n", enc);
+            byte[] loader = File.ReadAllBytes(Path.Combine(folder, "dinput8.dll"));
+            byte[] reshade = File.ReadAllBytes(Path.Combine(folder, "dxgi.dll"));
+            string settings = Path.Combine(temp, "fix-settings.txt");
+            var desktop = new Desktop(settings, null, false);
+            desktop.Select(folder, false);
+            string status = desktop.Find<TextBlock>("Status").Text;
+            Check(status.Contains("d3d12.dll") && status.Contains("DontLoadFromDllMain=0"), "the window says the reshade and loader fix happened");
+            Check(!File.Exists(Path.Combine(folder, "dxgi.dll")) && File.ReadAllBytes(Path.Combine(folder, "d3d12.dll")).SequenceEqual(reshade), "the window moved reshade and kept its bytes");
+            Check(File.ReadAllBytes(Path.Combine(folder, "dinput8.dll")).SequenceEqual(loader), "the window left dinput8.dll as the ASI loader");
+            byte[] iniBytes = File.ReadAllBytes(Path.Combine(folder, "dinput8.ini"));
+            Check(iniBytes.Length >= 2 && iniBytes[0] == 0xFF && iniBytes[1] == 0xFE, "utf-16 loader ini keeps its BOM");
+            string ini = Encoding.Unicode.GetString(iniBytes);
+            Check(ini.Contains("\u6280\u80FD") && ini.Contains("DontLoadFromDllMain=0") && !ini.Contains("DontLoadFromDllMain=1"), "utf-16 Japanese text stays and the loader value changes");
+            Check(File.Exists(Path.Combine(folder, "shrine-coexist-backup", "coexist.json")), "a backup journal is written before the fix");
+            Check(File.Exists(Path.Combine(folder, "shrine-coexist-backup", "coexist-before", "dinput8.ini")), "the old loader ini is kept in the backup");
+            desktop.Window.Close();
+
+            string picture = Path.Combine(temp, "fix-picture");
+            Directory.CreateDirectory(picture);
+            WriteProxySet(picture);
+            File.WriteAllText(Path.Combine(picture, "dinput8.ini"), "[GlobalSets]\r\n; \u6280\u80FD\r\nDontLoadFromDllMain=1\r\n", enc);
+            string fixShot = Path.Combine(Path.GetDirectoryName(shot), "reshade-fix.png");
+            using (var child = Process.Start(new ProcessStartInfo {
+                FileName = typeof(Program).Assembly.Location, UseShellExecute = false,
+                Arguments = "--root \"" + picture + "\" --shot \"" + fixShot + "\""
+            })) {
+                child.WaitForExit();
+                Check(child.ExitCode == 0 && new FileInfo(fixShot).Length > 8000, "reshade fix capture is a real png");
+            }
+            Check(!File.Exists(Path.Combine(picture, "dxgi.dll")) && File.Exists(Path.Combine(picture, "d3d12.dll")), "the pictured launcher moved reshade");
+        }
+
+        static void Ui(string temp, string shot) {
+            string demo = Path.Combine(temp, "Nioh3");
+            Directory.CreateDirectory(demo);
+            File.WriteAllBytes(Path.Combine(demo, "Nioh3.exe"), new byte[] { 0x4D, 0x5A });
+            WriteSized(Path.Combine(demo, "Nioh3EngineFix.asi"), 180 * 1024, 1);
+            WriteSized(Path.Combine(demo, "Nioh3Training.asi"), 96 * 1024, 2);
+            WriteSized(Path.Combine(demo, "SkillMod.asi.shrine-off"), 48 * 1024, 3);
+            WriteSized(Path.Combine(demo, "Duplicate.asi"), 12 * 1024, 4);
+            WriteSized(Path.Combine(demo, "Duplicate.asi.shrine-off"), 12 * 1024, 5);
+            File.WriteAllBytes(Path.Combine(demo, "dxgi.dll"), Encoding.ASCII.GetBytes("reshade.me"));
+            File.WriteAllBytes(Path.Combine(demo, "d3d12.dll"), Encoding.ASCII.GetBytes("SpecialK"));
+            File.WriteAllText(Path.Combine(demo, "do-not-touch.txt"), "safe");
+            File.WriteAllText(Path.Combine(demo, "shrine-names.json"), "{\n  \"nioh3training.asi\": \"Night training\"\n}\n", new UTF8Encoding(false));
+            string safe = Hash(Path.Combine(demo, "do-not-touch.txt"));
+
+            string settings = Path.Combine(temp, "game-folder.txt");
+            string other = Path.Combine(temp, "game");
+            var desktop = new Desktop(settings, other, false);
+            desktop.Select(demo, true);
+            Check(File.ReadAllText(settings).Trim() == new Library(demo).Root, "chosen folder is saved and reread");
+            Check(RowShows(desktop.Find<StackPanel>("Rows"), "Night training"), "shrine-names.json shows in the list");
+            var search = desktop.Find<TextBox>("SearchBox");
+            search.Text = "night";
+            Check(RowShows(desktop.Find<StackPanel>("Rows"), "Night training") && !RowShows(desktop.Find<StackPanel>("Rows"), "Nioh3EngineFix.asi"), "typing a nickname filters the list live");
+            Check(desktop.Find<TextBlock>("Count").Text.StartsWith("1 of "), "the count says how many mods match");
+            search.Text = "ENGINEFIX";
+            Check(RowShows(desktop.Find<StackPanel>("Rows"), "Nioh3EngineFix.asi") && !RowShows(desktop.Find<StackPanel>("Rows"), "Night training"), "search by file name, any case");
+            search.Text = "zzz-none";
+            Check(RowShows(desktop.Find<StackPanel>("Rows"), "No mods match \"zzz-none\". Press Esc to clear the search."), "a search with no hits says so");
+            search.Text = "";
+            Check(RowShows(desktop.Find<StackPanel>("Rows"), "Night training") && RowShows(desktop.Find<StackPanel>("Rows"), "Nioh3EngineFix.asi"), "clearing the search shows every mod again");
+            Check(desktop.Find<TextBlock>("Source").Text == "Source", "the source link is on the window");
+            Check((string)desktop.Find<Button>("Play").Content == "Launch anyway" && desktop.Find<Button>("Play").IsEnabled, "launch anyway stays available");
+            Check(desktop.Find<StackPanel>("DetailsBody").Visibility != Visibility.Visible, "the path and sizes stay behind details");
+            var dup = new Library(demo).Read().First(mod => mod.Name == "Duplicate.asi");
+            Check(dup.SourceFile != null && dup.ClashWith != null && !dup.SourceFile.Equals(dup.ClashWith, StringComparison.OrdinalIgnoreCase), "the clash seal has both file names");
+            desktop.Window.ShowActivated = false;
+            desktop.Window.ShowInTaskbar = false;
+            desktop.Window.WindowStartupLocation = WindowStartupLocation.Manual;
+            desktop.Window.Left = -16000;
+            desktop.Window.Show();
+            desktop.Window.UpdateLayout();
+            CategoryUi(desktop, temp, settings);
+            var restored = new Desktop(settings, null, true);
+            Check(RowOrder(restored).SequenceEqual(RowOrder(desktop)), "a fresh launcher restores category and row order from the selected folder");
+            desktop.Window.Close();
+            restored.Capture(shot);
+            string searchShot = Path.Combine(Path.GetDirectoryName(shot), "shrine-search.png");  // #197566 proof picture
+            using (var child = Process.Start(new ProcessStartInfo {
+                FileName = typeof(Program).Assembly.Location, UseShellExecute = false,
+                Arguments = "--root \"" + demo + "\" --search night --shot \"" + searchShot + "\""
+            })) {
+                child.WaitForExit();
+                Check(child.ExitCode == 0 && new FileInfo(searchShot).Length > 8000, "search picture is a real png");
+            }
+            string restartShot = Path.Combine(temp, "restart.png");
+            using (var child = Process.Start(new ProcessStartInfo {
+                FileName = typeof(Program).Assembly.Location, UseShellExecute = false,
+                Arguments = "--root \"" + demo + "\" --shot \"" + restartShot + "\""
+            })) {
+                child.WaitForExit();
+                Check(child.ExitCode == 0 && Hash(shot) == Hash(restartShot), "a separate launcher process renders the identical arranged library");
+            }
+            var info = new FileInfo(shot);
+            Check(info.Exists && info.Length > 8000, "ui capture is a real png (" + info.Length + " bytes)");
+            Check(Hash(Path.Combine(demo, "do-not-touch.txt")) == safe, "ui capture does not rewrite the demo folder");
+        }
+
+        static void Click(Button button) {
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, button));
+        }
+
+        static string[] RowOrder(Desktop desktop) {
+            return desktop.Find<StackPanel>("Rows").Children.OfType<Border>().Select(row => (string)row.Tag).ToArray();
+        }
+
+        // WPF creates DragEventArgs internally. Route through the same preview and bubble
+        // handlers as OLE without moving the player's pointer or focusing this test window.
+        static DragDropEffects RouteDrag(Desktop desktop, DataObject data, string targetName, bool after) {
+            desktop.Window.UpdateLayout();
+            var target = desktop.Find<StackPanel>("Rows").Children.OfType<Border>().Single(row => (string)row.Tag == targetName);
+            var position = new Point(8, target.ActualHeight * (after ? 0.75 : 0.25));
+            var ctor = typeof(DragEventArgs).GetConstructors(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .Single(info => info.GetParameters().Length == 5);
+            var args = (DragEventArgs)ctor.Invoke(new object[] {
+                data, DragDropKeyStates.LeftMouseButton, DragDropEffects.Copy | DragDropEffects.Move, target, position
+            });
+            foreach (var preview in new[] { DragDrop.PreviewDragOverEvent, DragDrop.PreviewDropEvent }) {
+                args.RoutedEvent = preview;
+                args.Handled = false;
+                target.RaiseEvent(args);
+                if (!args.Handled) {
+                    args.RoutedEvent = preview == DragDrop.PreviewDropEvent ? DragDrop.DropEvent : DragDrop.DragOverEvent;
+                    target.RaiseEvent(args);
+                }
+            }
+            return args.Effects;
+        }
+
+        static void CategoryUi(Desktop desktop, string temp, string settings) {
+            Click(desktop.Find<Button>("NewCategory"));
+            desktop.Find<TextBox>("CategoryName").Text = "Training";
+            Click(desktop.Find<Button>("SaveCategory"));
+            Check(RowOrder(desktop).Contains("Training")
+                && Array.IndexOf(RowOrder(desktop), "Training") < Array.IndexOf(RowOrder(desktop), "Uncategorized"),
+                "Add Category displays an empty drop target");
+            Click(desktop.Find<Button>("NewCategory"));
+            desktop.Find<TextBox>("CategoryName").Text = "training";
+            Click(desktop.Find<Button>("SaveCategory"));
+            Check(RowOrder(desktop).Count(name => name == "Training") == 1 &&
+                desktop.Find<TextBlock>("Status").Text.Contains("already exists"), "duplicate category leaves the original intact");
+            Click(desktop.Find<Button>("CancelCategory"));
+            Check(RowShows(desktop.Find<StackPanel>("Rows"), "Skins"), "Skins category is prebuilt by default");
+            RouteDrag(desktop, desktop.DragData("Nioh3Training.asi"), "Training", false);
+            RouteDrag(desktop, desktop.DragData("SkillMod.asi"), "Training", false);
+            int trIdx = Array.IndexOf(RowOrder(desktop), "Training");
+            Check(trIdx >= 0 && RowOrder(desktop).Skip(trIdx).Take(4).SequenceEqual(new[] { "Training", "Nioh3Training.asi", "SkillMod.asi", "Uncategorized" }),
+                "category header accepts row drops and appends in drop order");
+            RouteDrag(desktop, desktop.DragData("Nioh3Training.asi"), "SkillMod.asi", true);
+            Check(RowOrder(desktop)[trIdx + 2] == "Nioh3Training.asi", "lower row half moves a mod after its neighbour");
+            RouteDrag(desktop, desktop.DragData("Nioh3Training.asi"), "SkillMod.asi", false);
+            Check(RowOrder(desktop)[trIdx + 1] == "Nioh3Training.asi", "upper row half moves a mod before its neighbour");
+            RouteDrag(desktop, desktop.DragData("SkillMod.asi"), "Nioh3EngineFix.asi", false);
+            Check(RowOrder(desktop)[trIdx + 2] == "Uncategorized" && RowOrder(desktop).Last() == "Nioh3EngineFix.asi",
+                "drag onto a mod in another category inserts beside that mod");
+            RouteDrag(desktop, desktop.DragData("SkillMod.asi"), "Training", false);
+            var training = desktop.Find<StackPanel>("Rows").Children.OfType<Border>().Single(row => (string)row.Tag == "Nioh3Training.asi");
+            var toggle = FindButtons(training).Single(b => (string)b.Content == "On" || (string)b.Content == "Off");
+            Click(toggle);
+            string root = File.ReadAllText(settings).Trim();
+            Check(File.Exists(Path.Combine(root, "Nioh3Training.asi.shrine-off")) && RowOrder(desktop)[trIdx + 1] == "Nioh3Training.asi" &&
+                RowShows(desktop.Find<StackPanel>("Rows"), "Night training"), "toggling keeps the alias, original filename and category position");
+            training = desktop.Find<StackPanel>("Rows").Children.OfType<Border>().Single(row => (string)row.Tag == "Nioh3Training.asi");
+            Click(FindButtons(training).Single(b => (string)b.Content == "On" || (string)b.Content == "Off"));
+            string incoming = Path.Combine(temp, "CameraTuning.asi");
+            File.WriteAllText(incoming, "demo");
+            RouteDrag(desktop, new DataObject(DataFormats.FileDrop, new[] { incoming }), "Training", false);
+            Check(File.Exists(Path.Combine(root, "CameraTuning.asi.shrine-off")) &&
+                Array.IndexOf(RowOrder(desktop), "CameraTuning.asi") > Array.IndexOf(RowOrder(desktop), "Uncategorized"),
+                "external file drop on a category imports the mod disabled into Uncategorized");
+            Check((string)desktop.Find<Button>("Play").Content == "Launch anyway" &&
+                RowShows(desktop.Find<StackPanel>("Warnings"), "dxgi.dll and d3d12.dll"), "arrangement preserves conflict warnings and launch override");
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern IntPtr CreateEventW(IntPtr attrs, bool manualReset, bool initialState, string name);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern uint WaitForSingleObject(IntPtr handle, uint ms);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool CloseHandle(IntPtr handle);
+
+        static void SettingsTests(string temp) {
+            string root = Path.Combine(temp, "settings-l2");
+            Directory.CreateDirectory(Path.Combine(root, "Performance", "EngineFix"));
+            Directory.CreateDirectory(Path.Combine(root, "Mods", "Training"));
+            Directory.CreateDirectory(Path.Combine(root, "Mods", "StyleMeter"));
+            Directory.CreateDirectory(Path.Combine(root, "Mods", "CamKi"));
+            File.WriteAllBytes(Path.Combine(root, "Nioh3.exe"), new byte[] { 0x4D, 0x5A });
+            File.WriteAllBytes(Path.Combine(root, "Nioh3Engine.asi"), Encoding.ASCII.GetBytes("ENGINE"));
+            File.WriteAllBytes(Path.Combine(root, "Performance", "EngineFix", "Nioh3EngineFix.dll"), Encoding.ASCII.GetBytes("EF"));
+            File.WriteAllBytes(Path.Combine(root, "Mods", "Training", "Nioh3Training.dll"), Encoding.ASCII.GetBytes("TR"));
+            File.WriteAllBytes(Path.Combine(root, "Mods", "StyleMeter", "Nioh3StyleMeter.dll"), Encoding.ASCII.GetBytes("SM"));
+
+            string efIni = Path.Combine(root, "Performance", "EngineFix", "Nioh3EngineFix.ini");
+            string origEf = "; Header comment\r\n[General]\r\n; keep enabled note\r\nEnabled = 1 ; inline note\r\nUnknownKey=keepme\r\n\r\n[Overlay]\r\nFpsCounter = 0 ; keep fps comment\r\nBrightness=1.0\r\n\r\n[CustomSection]\r\nFoo=Bar\r\n";
+            File.WriteAllText(efIni, origEf, new UTF8Encoding(false));
+
+            File.WriteAllText(Path.Combine(root, "Mods", "StyleMeter", "manifest.ini"),
+                "[Mod]\r\nName=StyleMeter\r\nDisplayName=Style Meter\r\nDll=Nioh3StyleMeter.dll\r\nTab=Style Meter\r\nIni=Nioh3Training.ini\r\nIniIn=root\r\n\r\n" +
+                "[Row]\r\nType=toggle\r\nLabel=Turn on\r\nSection=StyleMeter\r\nKey=StyleMeter\r\nDefault=0\r\n\r\n" +
+                "[Row]\r\nType=slider\r\nLabel=Size (%)\r\nSection=StyleMeter\r\nKey=StyleMeterScale\r\nDefault=100\r\nMin=25\r\nMax=400\r\nStep=25\r\n\r\n" +
+                "[Row]\r\nType=list\r\nLabel=Rank colors\r\nSection=StyleMeter\r\nKey=ClassicRankColors\r\nDefault=0\r\nItems=Nioh gear,Classic\r\n",
+                new UTF8Encoding(false));
+
+            LiveBridge.GameRunningOverride = () => false;
+            string testEvent = "Local\\Nioh3Engine_ShrineSelfTest_" + Guid.NewGuid().ToString("N");
+            LiveBridge.EventNameOverride = testEvent;
+            try {
+                var store = new SettingsStore(root);
+                Check(store.Categories.Count >= 16, "settings catalog loads EngineFix, Look, CamKi, BossRematch, and manifest categories");
+                var overlayCat = store.Categories.FirstOrDefault(c => c.Id == "Nioh3EngineFix:Overlay");
+                var genCat = store.Categories.FirstOrDefault(c => c.Id == "Nioh3EngineFix:General");
+                var epCat = store.Categories.FirstOrDefault(c => c.Id == "Nioh3EngineFix:ExtraPerf");
+                var smCat = store.Categories.FirstOrDefault(c => c.Id == "Manifest:StyleMeter");
+                Check(overlayCat != null && overlayCat.IniPath.Equals(efIni, StringComparison.OrdinalIgnoreCase),
+                    "Layout-2 EngineFix settings resolve to Performance/EngineFix/Nioh3EngineFix.ini");
+                Check(smCat != null && smCat.IniPath.Equals(Path.Combine(root, "Mods", "Training", "Nioh3Training.ini"), StringComparison.OrdinalIgnoreCase),
+                    "Layout-2 StyleMeter manifest resolves IniIn=root to Mods/Training/Nioh3Training.ini");
+
+                var fps = overlayCat.Items.First(i => i.Key == "FpsCounter");
+                var bright = overlayCat.Items.First(i => i.Key == "Brightness");
+                var enabled = genCat.Items.First(i => i.Key == "Enabled");
+                var preset = epCat.Items.First(i => i.Key == "Preset");
+                Check(fps.Value == "0" && fps.Kind == SettingKind.Toggle && fps.Apply == ApplyMode.Live,
+                    "FpsCounter reads current INI value as Live toggle");
+                Check(enabled.Apply == ApplyMode.NextLaunch,
+                    "General.Enabled is marked NextLaunch");
+                Check(preset.Kind == SettingKind.Choice && preset.Choices.Any(c => c.Raw == "7" && c.Label.Contains("Handheld Balanced")),
+                    "ExtraPerf.Preset exposes friendly preset choices");
+                var allEf = store.Categories.Where(c => c.Group == "Engine Fix").SelectMany(c => c.Items).ToList();
+                var fw = allEf.First(i => i.Section == "Latency" && i.Key == "FrameWarp");
+                var pc = allEf.First(i => i.Section == "Patches" && i.Key == "PoolConsolidate");
+                var pf = allEf.First(i => i.Section == "Patches" && i.Key == "PrioFix");
+                Check(fw.DefaultValue == "0" && fw.Kind == SettingKind.Toggle && fw.Apply == ApplyMode.Live,
+                    "Latency.FrameWarp defaults to 0 as a Live toggle");
+                Check(pc.DefaultValue == "-1" && pc.Kind == SettingKind.Choice && pc.Choices.Any(c => c.Raw == "-1" && c.Label.Contains("4 cores")),
+                    "Patches.PoolConsolidate defaults to -1 (Auto <= 4 cores)");
+                Check(pf.DefaultValue == "-1" && pf.Kind == SettingKind.Choice && pf.Choices.Any(c => c.Raw == "-1" && c.Label.Contains("4 cores")),
+                    "Patches.PrioFix defaults to -1 (Auto <= 4 cores)");
+
+                // Pre-launch edit: atomic INI write preserves comments/unknown keys and writes NO trigger file
+                var pre = store.SetValue(fps, "1");
+                string trigPath = Path.Combine(root, "Performance", "EngineFix", LiveBridge.ReloadTriggerFile);
+                Check(!pre.GameRunning && !pre.AppliedLive && !File.Exists(trigPath),
+                    "pre-launch setting edit writes INI without creating .shrine-reload trigger");
+                string afterFps = File.ReadAllText(efIni);
+                Check(afterFps.Contains("FpsCounter = 1 ; keep fps comment")
+                    && afterFps.Contains("; Header comment")
+                    && afterFps.Contains("UnknownKey=keepme")
+                    && afterFps.Contains("[CustomSection]\r\nFoo=Bar"),
+                    "atomic settings INI write preserves comments, spacing, inline comments, and unknown keys");
+                Check(!Directory.GetFiles(Path.Combine(root, "Performance", "EngineFix"), ".shrine-*.tmp").Any(),
+                    "atomic settings INI write leaves no temp files behind");
+
+                // Decimal slider rounding & clamping
+                store.SetValue(bright, "1.37");
+                Check(bright.Value == "1.4" && File.ReadAllText(efIni).Contains("Brightness=1.4"),
+                    "decimal number setting snaps cleanly to step and writes exact value");
+
+                // Manifest toggle/slider/list write to Mods/Training/Nioh3Training.ini
+                var smOn = smCat.Items.First(i => i.Key == "StyleMeter");
+                var smScale = smCat.Items.First(i => i.Key == "StyleMeterScale");
+                var smColors = smCat.Items.First(i => i.Key == "ClassicRankColors");
+                store.SetValue(smOn, "1");
+                store.SetValue(smScale, "150");
+                store.SetValue(smColors, "1");
+                string trText = File.ReadAllText(smCat.IniPath);
+                Check(trText.Contains("[StyleMeter]") && trText.Contains("StyleMeter=1")
+                    && trText.Contains("StyleMeterScale=150") && trText.Contains("ClassicRankColors=1"),
+                    "manifest toggle, slider, and list write atomically to Mods/Training/Nioh3Training.ini");
+
+                // Mid-game live edit: signals real Win32 named event + writes .shrine-reload trigger
+                IntPtr hEvent = CreateEventW(IntPtr.Zero, false, false, testEvent);
+                Check(hEvent != IntPtr.Zero, "test Win32 live-reload event created");
+                try {
+                    LiveBridge.GameRunningOverride = () => true;
+                    var liveRes = store.SetValue(fps, "0");
+                    bool signaled = WaitForSingleObject(hEvent, 200) == 0;
+                    Check(liveRes.GameRunning && liveRes.AppliedLive && liveRes.SignaledEvent && signaled,
+                        "mid-game live setting edit signals Win32 named reload event");
+                    Check(liveRes.WroteTrigger && File.Exists(trigPath) && File.ReadAllText(trigPath).Contains("key=FpsCounter"),
+                        "mid-game live setting edit writes atomic .shrine-reload trigger file");
+
+                    // Mid-game NextLaunch setting: saves INI, does NOT signal live event, notes next launch
+                    var nextRes = store.SetValue(enabled, "0");
+                    bool signaledNext = WaitForSingleObject(hEvent, 30) == 0;
+                    Check(nextRes.GameRunning && !nextRes.AppliedLive && !signaledNext && nextRes.Message.Contains("next launch"),
+                        "mid-game NextLaunch setting saves INI without signaling live event and tells player next launch");
+
+                    // Reset section resets editable keys atomically and signals live reload
+                    var rstRes = store.ResetCategory(overlayCat);
+                    bool signaledRst = WaitForSingleObject(hEvent, 200) == 0;
+                    Check(rstRes.AppliedLive && signaledRst && bright.Value == bright.DefaultValue,
+                        "reset section restores defaults atomically and signals live reload");
+                } finally {
+                    if (hEvent != IntPtr.Zero) CloseHandle(hEvent);
+                }
+
+                // UTF-16 LE BOM preservation on settings INI
+                var u16 = new UnicodeEncoding(false, true);
+                File.WriteAllText(efIni, "[Overlay]\r\n; \u6280\u80FD\r\nFpsCounter=0\r\n", u16);
+                LiveBridge.GameRunningOverride = () => false;
+                store.SetValue(fps, "1");
+                byte[] u16Raw = File.ReadAllBytes(efIni);
+                Check(u16Raw.Length >= 2 && u16Raw[0] == 0xFF && u16Raw[1] == 0xFE
+                    && Encoding.Unicode.GetString(u16Raw, 2, u16Raw.Length - 2).Contains("\u6280\u80FD")
+                    && Encoding.Unicode.GetString(u16Raw, 2, u16Raw.Length - 2).Contains("FpsCounter=1"),
+                    "settings INI write preserves UTF-16 LE BOM and Japanese comments");
+
+                // Path traversal refused
+                bool escaped = false;
+                try { IniFile.WriteAtomic(root, Path.Combine(temp, "outside.ini"), new[] { new IniEdit { Section = "A", Key = "B", Value = "1" } }); }
+                catch (IOException) { escaped = true; }
+                Check(escaped && !File.Exists(Path.Combine(temp, "outside.ini")),
+                    "settings INI writer refuses paths outside the game folder");
+            } finally {
+                LiveBridge.GameRunningOverride = null;
+                LiveBridge.EventNameOverride = null;
+            }
+        }
+
+        static void SettingsUiTests(string temp, string shot) {
+            string folder = Path.Combine(temp, "settings-ui");
+            Directory.CreateDirectory(Path.Combine(folder, "Performance", "EngineFix"));
+            Directory.CreateDirectory(Path.Combine(folder, "Mods", "Training"));
+            Directory.CreateDirectory(Path.Combine(folder, "Mods", "StyleMeter"));
+            File.WriteAllBytes(Path.Combine(folder, "Nioh3.exe"), new byte[] { 0x4D, 0x5A });
+            File.WriteAllBytes(Path.Combine(folder, "Nioh3Engine.asi"), Encoding.ASCII.GetBytes("ENGINE"));
+            File.WriteAllBytes(Path.Combine(folder, "Performance", "EngineFix", "Nioh3EngineFix.dll"), Encoding.ASCII.GetBytes("EF"));
+            File.WriteAllBytes(Path.Combine(folder, "Mods", "StyleMeter", "Nioh3StyleMeter.dll"), Encoding.ASCII.GetBytes("SM"));
+            File.WriteAllText(Path.Combine(folder, "Mods", "StyleMeter", "manifest.ini"),
+                "[Mod]\r\nName=StyleMeter\r\nDisplayName=Style Meter\r\nDll=Nioh3StyleMeter.dll\r\nIni=Nioh3Training.ini\r\nIniIn=root\r\n\r\n" +
+                "[Row]\r\nType=toggle\r\nLabel=Turn on\r\nSection=StyleMeter\r\nKey=StyleMeter\r\nDefault=0\r\n",
+                new UTF8Encoding(false));
+
+            LiveBridge.GameRunningOverride = () => false;
+            try {
+                var desktop = new Desktop(Path.Combine(temp, "sui-settings.txt"), null, false);
+                desktop.Select(folder, false);
+                Check(desktop.ActiveTab == "mods" && desktop.Find<Grid>("ModsView").Visibility == Visibility.Visible
+                    && desktop.Find<Grid>("SettingsView").Visibility == Visibility.Collapsed,
+                    "Shrine starts on the Mods tab");
+
+                Click(desktop.Find<Button>("TabSettings"));
+                Check(desktop.ActiveTab == "settings" && desktop.Find<Grid>("SettingsView").Visibility == Visibility.Visible
+                    && desktop.Find<Grid>("ModsView").Visibility == Visibility.Collapsed,
+                    "clicking Settings switches to the Settings tab");
+                Check(RowShows(desktop.Find<StackPanel>("CategoryList"), "On-screen overlay")
+                    && RowShows(desktop.Find<StackPanel>("CategoryList"), "Style Meter"),
+                    "Settings sidebar shows EngineFix categories and discovered manifest mods");
+                Check(desktop.Find<TextBlock>("LiveBadgeText").Text.Contains("Pre-launch"),
+                    "live badge shows Pre-launch when Nioh 3 is not running");
+
+                // Switch live state to running and verify badge updates
+                LiveBridge.GameRunningOverride = () => true;
+                desktop.UpdateLiveBadge();
+                Check(desktop.Find<TextBlock>("LiveBadgeText").Text.Contains("Nioh 3 running"),
+                    "live badge shows Nioh 3 running when game is active");
+
+                // Select On-screen overlay category & verify LIVE badge and setting rows
+                desktop.SelectCategory("Nioh3EngineFix:Overlay");
+                Check(RowShows(desktop.Find<StackPanel>("SettingsRows"), "FPS counter")
+                    && RowShows(desktop.Find<StackPanel>("SettingsRows"), "LIVE"),
+                    "Overlay category displays FPS counter with LIVE badge");
+
+                // Verify General category displays NEXT LAUNCH badge
+                desktop.SelectCategory("Nioh3EngineFix:General");
+                Check(RowShows(desktop.Find<StackPanel>("SettingsRows"), "NEXT LAUNCH"),
+                    "General category displays NEXT LAUNCH badge for restart-only settings");
+
+                // Search settings across categories
+                var sSearch = desktop.Find<TextBox>("SettingsSearchBox");
+                sSearch.Text = "ButtonStyle";
+                Check(RowShows(desktop.Find<StackPanel>("SettingsRows"), "Controller button style"),
+                    "Settings search finds items across categories by INI key");
+                sSearch.Text = "";
+
+                // Experimental filter toggle reveals advanced settings
+                desktop.SelectCategory("Nioh3EngineFix:ExtraPerf");
+                int beforeAdv = desktop.Find<StackPanel>("SettingsRows").Children.Count;
+                Click(desktop.Find<Button>("ShowExperimental"));
+                int afterAdv = desktop.Find<StackPanel>("SettingsRows").Children.Count;
+                Check(afterAdv > beforeAdv && (string)desktop.Find<Button>("ShowExperimental").Content == "Advanced: On",
+                    "Advanced toggle reveals experimental settings");
+
+                // Switch back to Mods tab
+                Click(desktop.Find<Button>("TabMods"));
+                Check(desktop.ActiveTab == "mods" && desktop.Find<Grid>("ModsView").Visibility == Visibility.Visible,
+                    "clicking Mods returns to the Mods tab");
+                desktop.Window.Close();
+
+                // Capture real PNG of Settings tab
+                string settingsShot = Path.Combine(Path.GetDirectoryName(shot), "shrine-settings.png");
+                using (var child = Process.Start(new ProcessStartInfo {
+                    FileName = typeof(Program).Assembly.Location, UseShellExecute = false,
+                    Arguments = "--root \"" + folder + "\" --tab settings --shot \"" + settingsShot + "\""
+                })) {
+                    child.WaitForExit();
+                    Check(child.ExitCode == 0 && new FileInfo(settingsShot).Length > 8000,
+                        "settings tab capture is a real png");
+                }
+            } finally {
+                LiveBridge.GameRunningOverride = null;
+            }
+        }
+
+        static void KeybindsTests(string temp) {
+            string folder = Path.Combine(temp, "keybinds-test");
+            Directory.CreateDirectory(Path.Combine(folder, "Performance", "EngineFix"));
+            Directory.CreateDirectory(Path.Combine(folder, "Mods", "BossRematch"));
+            Directory.CreateDirectory(Path.Combine(folder, "Mods", "Training"));
+            File.WriteAllBytes(Path.Combine(folder, "Nioh3.exe"), new byte[] { 0x4D, 0x5A });
+            File.WriteAllBytes(Path.Combine(folder, "Nioh3Engine.asi"), Encoding.ASCII.GetBytes("ENGINE"));
+            File.WriteAllBytes(Path.Combine(folder, "Performance", "EngineFix", "Nioh3EngineFix.dll"), Encoding.ASCII.GetBytes("EF"));
+            File.WriteAllBytes(Path.Combine(folder, "Mods", "BossRematch", "Nioh3BossRematch.dll"), Encoding.ASCII.GetBytes("BR"));
+            File.WriteAllBytes(Path.Combine(folder, "Mods", "Training", "Nioh3Training.dll"), Encoding.ASCII.GetBytes("TR"));
+            File.WriteAllBytes(Path.Combine(folder, "dxgi.dll"), Encoding.ASCII.GetBytes("PROXY"));
+            File.WriteAllBytes(Path.Combine(folder, "FreeCam.asi"), Encoding.ASCII.GetBytes("FREECAM"));
+
+            // EngineFix F10, BossRematch F9 (collides with Training FreezeKey=120=F9!),
+            // OptiScaler auto (FG=Home collides with ReShade KeyOverlay=36,0,0,0=Home!),
+            // FreeCam.ini ToggleKey=F10 (collides with EngineFix F10!)
+            File.WriteAllText(Path.Combine(folder, "Performance", "EngineFix", "Nioh3EngineFix.ini"),
+                "[Menu]\r\nEnabled = 1\r\nKey = F10\r\nKeyTripleTap = Escape\r\nHoldButton = Start\r\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(folder, "Mods", "BossRematch", "Nioh3BossRematch.ini"),
+                "[Menu]\r\nOverlay = 1\r\nHotkey = F9\r\nPadGesture = 1\r\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(folder, "Mods", "Training", "Nioh3Training.ini"),
+                "[Debug]\r\nHotkeys = 1\r\nFreezeKey = 120\r\nBugKey = 119\r\n[Practice]\r\nBossHotkeys = 1\r\nBossHotkeysShift = 1\r\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(folder, "OptiScaler.ini"),
+                "[Menu]\r\nOverlayMenu=auto\r\nShortcutKey=auto\r\nFpsShortcutKey=auto\r\nFpsCycleShortcutKey=auto\r\nFGShortcutKey=auto\r\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(folder, "ReShade.ini"),
+                "[INPUT]\r\nKeyOverlay=36,0,0,0\r\nKeyEffects=0,0,0,0\r\nKeyScreenshot=44,0,0,0\r\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(folder, "FreeCam.ini"),
+                "[Hotkeys]\r\nToggleKey = F10\r\n", new UTF8Encoding(false));
+
+            var lib = new Library(folder);
+            var settings = new SettingsStore(folder);
+            var kb = new KeybindStore(folder);
+            kb.Reload(lib, settings);
+
+            Check(kb.Conflicts.Count == 3, "detects all 3 cross-format conflicts (F10, F9, Home)");
+            Check(kb.Conflicts.Any(c => c.CanonicalKey == "KB:F9" && c.Entries.Count == 2),
+                "detects KeyName F9 clashing with VkDecimal 120 (F9)");
+            Check(kb.Conflicts.Any(c => c.CanonicalKey == "KB:HOME" && c.Entries.Count == 2),
+                "detects OptiScaler auto Home clashing with ReShade 36,0,0,0 (Home)");
+            Check(kb.Conflicts.Any(c => c.CanonicalKey == "KB:F10" && c.Entries.Count == 2),
+                "detects 3rd-party FreeCam.ini ToggleKey=F10 clashing with EngineFix F10");
+
+            // Turning FreeCam.asi OFF removes its conflict dynamically
+            var freeCam = lib.Read().First(m => m.Name == "FreeCam.asi");
+            lib.Toggle(freeCam);
+            kb.Reload(lib, settings);
+            Check(kb.Conflicts.Count == 2 && !kb.Conflicts.Any(c => c.CanonicalKey == "KB:F10"),
+                "disabling a conflicting mod clears its conflict immediately");
+
+            // Turning FreeCam.asi back ON restores the F10 conflict
+            freeCam.Enabled = false;
+            lib.Toggle(freeCam);
+            kb.Reload(lib, settings);
+            Check(kb.Conflicts.Count == 3, "re-enabling FreeCam restores the F10 conflict");
+
+            // Manual rebind preserves native ReShade tuple format with modifiers
+            var rsOverlay = kb.Entries.First(e => e.Id == "ReShade:INPUT.KeyOverlay");
+            kb.RebindKeyboard(rsOverlay, 0x7A, false, true, false); // Shift+F11
+            var rsDisk = IniFile.Read(Path.Combine(folder, "ReShade.ini"));
+            Check(rsDisk["INPUT"]["KeyOverlay"] == "122,0,1,0" && kb.Conflicts.Count == 2,
+                "manual ReShade rebind writes vk,ctrl,shift,alt tuple and clears Home conflict");
+
+            // Reset restores Home conflict so AutoResolve handles all 3
+            kb.ResetEntry(rsOverlay);
+            Check(kb.Conflicts.Count == 3, "resetting ReShade KeyOverlay restores default 36,0,0,0");
+
+            // EngineFix KeyName refuses unsupported letter key
+            var efMenu = kb.Entries.First(e => e.Id == "EngineFix:Menu.Key");
+            bool refusedLetter = false;
+            try { kb.RebindKeyboard(efMenu, (int)'A', false, false, false); } catch (IOException) { refusedLetter = true; }
+            Check(refusedLetter, "EngineFix KeyName refuses unsupported gameplay letter keys");
+
+            // 1-click Auto-Resolve fixes all 3 conflicts while preserving higher-priority primary bindings
+            var resolved = kb.AutoResolveConflicts();
+            Check(resolved.ResolvedCount == 3 && resolved.RemainingConflicts == 0 && kb.Conflicts.Count == 0,
+                "AutoResolveConflicts resolves all 3 conflicts cleanly");
+            Check(kb.Entries.First(e => e.Id == "EngineFix:Menu.Key").RawValue == "F10",
+                "AutoResolve keeps primary EngineFix F10 binding intact");
+
+            // Fresh store reload from disk confirms 0 conflicts persisted cleanly
+            var fresh = new KeybindStore(folder);
+            fresh.Reload(lib, new SettingsStore(folder));
+            Check(fresh.Conflicts.Count == 0, "resolved keybinds persist on disk with 0 conflicts");
+
+            // Real third-party mods tested with Shrine: Nioh3SkillMod (SkillMod.yaml general.menu_key), YokaiMorphRevival (plugins/*.ini), Nioh3fps
+            string tpFolder = Path.Combine(temp, "keybinds-thirdparty");
+            Directory.CreateDirectory(Path.Combine(tpFolder, "Performance", "EngineFix"));
+            Directory.CreateDirectory(Path.Combine(tpFolder, "Mods", "BossRematch"));
+            Directory.CreateDirectory(Path.Combine(tpFolder, "Nioh3SkillMod"));
+            Directory.CreateDirectory(Path.Combine(tpFolder, "plugins"));
+            File.WriteAllBytes(Path.Combine(tpFolder, "Nioh3.exe"), new byte[] { 0x4D, 0x5A });
+            File.WriteAllBytes(Path.Combine(tpFolder, "dinput8.dll"), Encoding.ASCII.GetBytes("UAL"));
+            File.WriteAllBytes(Path.Combine(tpFolder, "Nioh3Engine.asi"), Encoding.ASCII.GetBytes("ENGINE"));
+            File.WriteAllBytes(Path.Combine(tpFolder, "Performance", "EngineFix", "Nioh3EngineFix.dll"), Encoding.ASCII.GetBytes("EF"));
+            File.WriteAllBytes(Path.Combine(tpFolder, "Mods", "BossRematch", "Nioh3BossRematch.dll"), Encoding.ASCII.GetBytes("BR"));
+            File.WriteAllBytes(Path.Combine(tpFolder, "Nioh3SkillMod.asi"), Encoding.ASCII.GetBytes("SKILLMOD"));
+            File.WriteAllBytes(Path.Combine(tpFolder, "plugins", "YokaiMorphRevival.dll"), Encoding.ASCII.GetBytes("YOKAI"));
+            File.WriteAllText(Path.Combine(tpFolder, "Performance", "EngineFix", "Nioh3EngineFix.ini"),
+                "[Menu]\r\nEnabled = 1\r\nKey = F10\r\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(tpFolder, "Mods", "BossRematch", "Nioh3BossRematch.ini"),
+                "[Menu]\r\nOverlay = 1\r\nHotkey = F5\r\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(tpFolder, "Nioh3SkillMod", "SkillMod.default.yaml"),
+                "general:\r\n  writes: live\r\n  menu_key: F5  # opens options\r\nitems:\r\n  sample: on\r\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(tpFolder, "plugins", "YokaiMorphRevival.ini"),
+                "[General]\r\nEnabled=1\r\nKbmYokaiModKey=LAlt\r\nKbmSlot1Key=Q\r\nKbmSlot2Key=E\r\nKbmSlot3Key=M4\r\nKbmBurstKey=F\r\nKbmUltGsKey=M5\r\nKbmShrineMenuKey=L\r\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(tpFolder, "nioh3fps.ini"),
+                "[nioh3fps]\r\nEnabled=1\r\nToggleKey=F10\r\nDumpKey=Ctrl+F10\r\nMarkerKey=F9\r\n", new UTF8Encoding(false));
+
+            var tpLib = new Library(tpFolder);
+            var tpKb = new KeybindStore(tpFolder);
+            tpKb.Reload(tpLib, new SettingsStore(tpFolder));
+            var skillEntry = tpKb.Entries.FirstOrDefault(e => e.Id == "Nioh3SkillMod:general.menu_key");
+            Check(skillEntry != null && skillEntry.Editable && skillEntry.DisplayKey == "F5",
+                "Nioh3SkillMod reads general.menu_key=F5 from SkillMod.default.yaml as editable");
+            Check(tpKb.Entries.Any(e => e.Id == "YokaiMorphRevival:General.KbmYokaiModKey" && e.DisplayKey == "Left Alt")
+                && tpKb.Entries.Any(e => e.Id == "YokaiMorphRevival:General.KbmSlot3Key" && e.DisplayKey == "Mouse 4")
+                && tpKb.Entries.Any(e => e.Id == "YokaiMorphRevival:General.KbmShrineMenuKey" && e.DisplayKey == "L"),
+                "YokaiMorphRevival.ini parses LAlt, Mouse 4, and L shortcuts cleanly");
+            Check(tpKb.Conflicts.Any(c => c.CanonicalKey == "KB:F5") && tpKb.Conflicts.Any(c => c.CanonicalKey == "KB:F10"),
+                "detects BossRematch F5 clashing with Nioh3SkillMod F5 and nioh3fps F10 clashing with EngineFix F10");
+
+            // YokaiMorphRevival allows letter rebinding (not blocked by EngineFix key restrictions)
+            var yokaiMenu = tpKb.Entries.First(e => e.Id == "YokaiMorphRevival:General.KbmShrineMenuKey");
+            tpKb.RebindKeyboard(yokaiMenu, (int)'K', false, false, false);
+            Check(IniFile.Read(Path.Combine(tpFolder, "plugins", "YokaiMorphRevival.ini"))["General"]["KbmShrineMenuKey"] == "K",
+                "YokaiMorphRevival letter keybind writes K cleanly to plugins/YokaiMorphRevival.ini");
+
+            // Manual SkillMod YAML rebind with modifier writes ctrl+F6 into SkillMod.yaml while keeping items section intact
+            tpKb.RebindKeyboard(skillEntry, 0x75, true, false, false);
+            string yamlWritten = File.ReadAllText(Path.Combine(tpFolder, "Nioh3SkillMod", "SkillMod.yaml"));
+            Check(yamlWritten.Contains("menu_key: ctrl+F6") && yamlWritten.Contains("sample: on") && yamlWritten.Contains("# opens options"),
+                "rebind writes ctrl+F6 into Nioh3SkillMod/SkillMod.yaml preserving YAML comments and items");
+            tpKb.ResetEntry(skillEntry);
+
+            // Auto-Resolve moves SkillMod.yaml off F5 (keeping BossRematch priority 2 on F5) and moves nioh3fps off F10
+            var tpRes = tpKb.AutoResolveConflicts();
+            string yamlResolved = File.ReadAllText(Path.Combine(tpFolder, "Nioh3SkillMod", "SkillMod.yaml"));
+            Check(tpRes.ResolvedCount == 2 && tpKb.Conflicts.Count == 0
+                && !yamlResolved.Contains("menu_key: F5 ")
+                && tpKb.Entries.First(e => e.Id == "BossRematch:Menu.Hotkey").DisplayKey == "F5"
+                && tpKb.Entries.First(e => e.Id == "EngineFix:Menu.Key").DisplayKey == "F10",
+                "AutoResolve rewrites SkillMod.yaml to a free F-key and keeps BossRematch F5 + EngineFix F10");
+
+            // Fail-soft: mods with no INI / no hotkeys / no manifest OR corrupt binary INI still import, toggle, and run cleanly
+            string plainSrc = Path.Combine(temp, "NoHotkeysPassive.asi");
+            File.WriteAllBytes(plainSrc, Encoding.ASCII.GetBytes("PASSIVE-MOD-NO-INI"));
+            tpLib.Import(plainSrc);
+            File.WriteAllBytes(Path.Combine(tpFolder, "CorruptIniMod.asi"), Encoding.ASCII.GetBytes("CORRUPT-MOD"));
+            File.WriteAllBytes(Path.Combine(tpFolder, "CorruptIniMod.ini"), new byte[] { 0x00, 0xFF, 0xFE, 0x00, 0x89, 0x50, 0x4E, 0x47 });
+            var passiveMod = tpLib.Read().FirstOrDefault(m => m.Name == "NoHotkeysPassive.asi");
+            bool passiveEnabled = passiveMod != null && tpLib.Toggle(passiveMod);
+            tpKb.Reload(tpLib, new SettingsStore(tpFolder));
+            Check(passiveEnabled && File.Exists(Path.Combine(tpFolder, "NoHotkeysPassive.asi")) && tpKb.Conflicts.Count == 0,
+                "mods with no hotkeys, no menu manifest, or corrupt binary INI still import, toggle, and leave launcher healthy");
+        }
+
+        static void KeybindsUiTests(string temp, string shot) {
+            string folder = Path.Combine(temp, "keybinds-ui");
+            Directory.CreateDirectory(Path.Combine(folder, "Performance", "EngineFix"));
+            Directory.CreateDirectory(Path.Combine(folder, "Mods", "BossRematch"));
+            Directory.CreateDirectory(Path.Combine(folder, "Mods", "Training"));
+            File.WriteAllBytes(Path.Combine(folder, "Nioh3.exe"), new byte[] { 0x4D, 0x5A });
+            File.WriteAllBytes(Path.Combine(folder, "Nioh3Engine.asi"), Encoding.ASCII.GetBytes("ENGINE"));
+            File.WriteAllBytes(Path.Combine(folder, "Performance", "EngineFix", "Nioh3EngineFix.dll"), Encoding.ASCII.GetBytes("EF"));
+            File.WriteAllBytes(Path.Combine(folder, "Mods", "BossRematch", "Nioh3BossRematch.dll"), Encoding.ASCII.GetBytes("BR"));
+            File.WriteAllBytes(Path.Combine(folder, "Mods", "Training", "Nioh3Training.dll"), Encoding.ASCII.GetBytes("TR"));
+            File.WriteAllBytes(Path.Combine(folder, "dxgi.dll"), Encoding.ASCII.GetBytes("PROXY"));
+            File.WriteAllText(Path.Combine(folder, "Performance", "EngineFix", "Nioh3EngineFix.ini"),
+                "[Menu]\r\nEnabled = 1\r\nKey = F10\r\nKeyTripleTap = Escape\r\nHoldButton = Start\r\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(folder, "Mods", "BossRematch", "Nioh3BossRematch.ini"),
+                "[Menu]\r\nOverlay = 1\r\nHotkey = F9\r\nPadGesture = 1\r\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(folder, "Mods", "Training", "Nioh3Training.ini"),
+                "[Debug]\r\nHotkeys = 1\r\nFreezeKey = 120\r\nBugKey = 119\r\n[Practice]\r\nBossHotkeys = 1\r\nBossHotkeysShift = 1\r\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(folder, "OptiScaler.ini"),
+                "[Menu]\r\nOverlayMenu=auto\r\nShortcutKey=auto\r\nFGShortcutKey=auto\r\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(folder, "ReShade.ini"),
+                "[INPUT]\r\nKeyOverlay=36,0,0,0\r\n", new UTF8Encoding(false));
+
+            // Capture real PNG of Keybinds tab WITH active conflicts before resolving
+            string kbShot = Path.Combine(Path.GetDirectoryName(shot), "shrine-keybinds.png");
+            using (var child = Process.Start(new ProcessStartInfo {
+                FileName = typeof(Program).Assembly.Location, UseShellExecute = false,
+                Arguments = "--root \"" + folder + "\" --tab keybinds --shot \"" + kbShot + "\""
+            })) {
+                child.WaitForExit();
+                Check(child.ExitCode == 0 && new FileInfo(kbShot).Length > 8000,
+                    "keybinds tab capture is a real png");
+            }
+
+            var desktop = new Desktop(Path.Combine(temp, "kbui-settings.txt"), null, false);
+            desktop.Select(folder, false);
+            Check(desktop.Find<Border>("KeybindConflictPill").Visibility == Visibility.Visible
+                && desktop.Find<TextBlock>("KeybindConflictPillText").Text == "2",
+                "Keybinds tab badge shows 2 active conflicts before clicking tab");
+
+            Click(desktop.Find<Button>("TabKeybinds"));
+            Check(desktop.ActiveTab == "keybinds"
+                && desktop.Find<Grid>("KeybindsView").Visibility == Visibility.Visible
+                && desktop.Find<Border>("KeybindConflictBanner").Visibility == Visibility.Visible,
+                "clicking Keybinds shows KeybindsView and amber conflict banner");
+
+            var kSearch = desktop.Find<TextBox>("KeybindsSearchBox");
+            kSearch.Text = "conflict";
+            Check(RowShows(desktop.Find<StackPanel>("KeybindsRows"), "CONFLICT"),
+                "typing 'conflict' filters directly to clashing shortcuts");
+            kSearch.Text = "";
+
+            Click(desktop.Find<Button>("AutoResolveKeybinds"));
+            Check(desktop.Keybinds.Conflicts.Count == 0
+                && desktop.Find<Border>("KeybindConflictBanner").Visibility == Visibility.Collapsed
+                && desktop.Find<Border>("KeybindConflictPill").Visibility == Visibility.Collapsed,
+                "clicking Auto-Resolve Conflicts clears banner, badge, and all conflicts");
+            desktop.Window.Close();
+        }
+
+        static void WriteFakePe(string path, uint timestamp, uint imageSize) {
+            byte[] buf = new byte[0x200];
+            buf[0] = 0x4D; buf[1] = 0x5A; // MZ
+            BitConverter.GetBytes(0x80).CopyTo(buf, 0x3C);
+            buf[0x80] = 0x50; buf[0x81] = 0x45; // PE\0\0
+            BitConverter.GetBytes(timestamp).CopyTo(buf, 0x80 + 8);
+            BitConverter.GetBytes(imageSize).CopyTo(buf, 0x80 + 24 + 56);
+            File.WriteAllBytes(path, buf);
+        }
+
+        static void ToolsAndQolTests(string temp, string shot) {
+            string folder = Path.Combine(temp, "tools-qol");
+            string fakeSave = Path.Combine(temp, "fake-save");
+            string fakeSnapStore = Path.Combine(temp, "fake-snaps");
+            Directory.CreateDirectory(Path.Combine(folder, "Common"));
+            Directory.CreateDirectory(Path.Combine(folder, "Performance", "EngineFix"));
+            Directory.CreateDirectory(Path.Combine(folder, "Mods", "BossRematch"));
+            Directory.CreateDirectory(Path.Combine(folder, "Mods", "Training"));
+            Directory.CreateDirectory(Path.Combine(fakeSave, "123456"));
+
+            WriteFakePe(Path.Combine(folder, "Nioh3.exe"), DiagnosticsBundle.Dlc2Timestamp, 0x567A000);
+            File.WriteAllBytes(Path.Combine(folder, "dinput8.dll"), Encoding.ASCII.GetBytes("Ultimate-ASI-Loader-Bytes"));
+            File.WriteAllBytes(Path.Combine(folder, "Nioh3Engine.asi"), Encoding.ASCII.GetBytes("ENGINE-ASI-BYTES"));
+            File.WriteAllBytes(Path.Combine(folder, "Common", "Core.dll"), Encoding.ASCII.GetBytes("CORE-DLL"));
+            File.WriteAllBytes(Path.Combine(folder, "Performance", "EngineFix", "Nioh3EngineFix.dll"), Encoding.ASCII.GetBytes("EF"));
+            File.WriteAllBytes(Path.Combine(folder, "Mods", "BossRematch", "Nioh3BossRematch.dll"), Encoding.ASCII.GetBytes("BR"));
+            File.WriteAllBytes(Path.Combine(folder, "Mods", "Training", "Nioh3Training.dll"), Encoding.ASCII.GetBytes("TR"));
+            File.WriteAllText(Path.Combine(folder, "Performance", "EngineFix", "Nioh3EngineFix.ini"),
+                "[ExtraPerf]\r\nPreset = 2\r\n[Overlay]\r\nFpsCounter = 1\r\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(folder, "Performance", "EngineFix", "Nioh3EngineFix.log"),
+                "Nioh3EngineFix 1.9.24 loaded from C:\\Users\\SecretPlayer\\Nioh3\r\n", new UTF8Encoding(false));
+            File.WriteAllBytes(Path.Combine(fakeSave, "123456", "SAVEDATA00.BIN"), new byte[4096]);
+
+            SaveSnapshotStore.SaveRootOverride = fakeSave;
+            SaveSnapshotStore.StoreRootOverride = fakeSnapStore;
+            LiveBridge.GameRunningOverride = () => false;
+            try {
+                var lib = new Library(folder);
+                var settings = new SettingsStore(folder);
+                var kb = new KeybindStore(folder);
+                kb.Reload(lib, settings);
+
+                // 1. Profiles: apply Handheld 60 & Performance Only + save/export/import custom JSON
+                var handheld = ProfileStore.GetBuiltInProfiles().First(p => p.Id == "builtin:handheld60");
+                var pRes = ProfileStore.Apply(handheld, lib, settings);
+                Check(pRes.SettingsWritten >= 4 && IniFile.Read(Path.Combine(folder, "Performance", "EngineFix", "Nioh3EngineFix.ini"))["ExtraPerf"]["Preset"] == "8",
+                    "Handheld 60 profile writes ExtraPerf Preset=8 cleanly");
+
+                var perfOnly = ProfileStore.GetBuiltInProfiles().First(p => p.Id == "builtin:perfonly");
+                ProfileStore.Apply(perfOnly, lib, settings);
+                Check(!lib.Read().First(m => m.ModuleKey == "BossRematch").Enabled && lib.Read().First(m => m.ModuleKey == "EngineFix").Enabled,
+                    "Performance Only profile disables gameplay modules while keeping EngineFix on");
+
+                var custom = ProfileStore.SnapshotCurrent("My Custom Lab", lib, settings);
+                ProfileStore.SaveCustom(folder, custom);
+                string exportPath = Path.Combine(temp, "exported-profile.json");
+                ProfileStore.ExportToFile(custom, exportPath);
+                var reimported = ProfileStore.ImportFromFile(folder, exportPath);
+                Check(reimported.Name == "My Custom Lab" && ProfileStore.ListAll(folder).Any(p => p.Name == "My Custom Lab"),
+                    "custom profiles save, export to JSON, and re-import cleanly");
+
+                // 2. ActivityLog + HealthCheck (DLC2 PE detect) + Support Zip (username scrubbing + activity log) + Issue Markdown
+                ActivityLog.Record(folder, "MOD_TOGGLE", "Testing C:\\Users\\SecretPlayer\\Nioh3 toggle");
+                var health = DiagnosticsBundle.RunHealthCheck(folder, lib, kb);
+                Check(health.DetectedPatch == "DLC2 (v3.00.01)" && health.ErrorCount == 0,
+                    "HealthCheck detects DLC2 (v3.00.01) from PE TimeDateStamp with 0 errors");
+
+                string zipOut = Path.Combine(temp, "support-test.zip");
+                var bundle = DiagnosticsBundle.CreateSupportZip(folder, lib, kb, zipOut);
+                bool hasHealth = false, hasAct = false, leakedUser = false;
+                using (var z = ZipFile.OpenRead(zipOut)) {
+                    foreach (var entry in z.Entries) {
+                        if (entry.FullName == "health-report.txt") hasHealth = true;
+                        if (entry.FullName == "shrine-activity.log") hasAct = true;
+                        using (var sr = new StreamReader(entry.Open(), Encoding.UTF8)) {
+                            string content = sr.ReadToEnd();
+                            if (content.IndexOf("SecretPlayer", StringComparison.OrdinalIgnoreCase) >= 0) leakedUser = true;
+                        }
+                    }
+                }
+                string issueMd = DiagnosticsBundle.BuildIssueMarkdown(folder, lib, kb, "support-test.zip");
+                Check(bundle.FilesIncluded >= 3 && hasHealth && hasAct && !leakedUser
+                    && issueMd.Contains("DLC2 (v3.00.01)") && issueMd.Contains("MOD_TOGGLE") && !issueMd.Contains("SecretPlayer"),
+                    "Support Zip & Report Issue bundle health report + activity log and scrub usernames");
+
+                // 3. Reversible Launch Vanilla + Restore Mods with SHA256 verification
+                string dinputHash = Hash(Path.Combine(folder, "dinput8.dll"));
+                string engHash = Hash(Path.Combine(folder, "Nioh3Engine.asi"));
+                var van = VanillaLaunch.EnterVanillaMode(folder);
+                Check(van.IsVanilla && VanillaLaunch.IsVanillaMode(folder)
+                    && !File.Exists(Path.Combine(folder, "dinput8.dll"))
+                    && File.Exists(Path.Combine(folder, "dinput8.dll" + VanillaLaunch.ParkedSuffix)),
+                    "EnterVanillaMode sidelines loader files with SHA256 journal");
+                var rest = VanillaLaunch.RestoreMods(folder);
+                Check(!rest.IsVanilla && !VanillaLaunch.IsVanillaMode(folder)
+                    && Hash(Path.Combine(folder, "dinput8.dll")) == dinputHash
+                    && Hash(Path.Combine(folder, "Nioh3Engine.asi")) == engHash,
+                    "RestoreMods returns exact byte-for-byte loader files and cleans journal");
+
+                // 4. Named Save Snapshots + size-drop warning + auto-backup before restore
+                var s1 = SaveSnapshotStore.Create("Pre-DLC2");
+                Check(s1.Snapshot != null && !s1.SizeDropWarning && s1.Snapshot.FileCount == 1,
+                    "SaveSnapshot creates labeled backup cleanly");
+                // Shrink save >25% to verify size-drop guardrail
+                File.WriteAllBytes(Path.Combine(fakeSave, "123456", "SAVEDATA00.BIN"), new byte[512]);
+                var s2 = SaveSnapshotStore.Create("Shrunk Save");
+                Check(s2.SizeDropWarning, "SaveSnapshot flags >25% save-size drop warning");
+                SaveSnapshotStore.Restore(s1.Snapshot);
+                Check(new FileInfo(Path.Combine(fakeSave, "123456", "SAVEDATA00.BIN")).Length == 4096
+                    && SaveSnapshotStore.List().Any(x => x.Label == "Auto-backup before restore"),
+                    "SaveSnapshot restore recovers original bytes and creates automatic safety backup first");
+
+                // 5. Offline UpdateChecker + Tools tab UI + PNG capture
+                UpdateChecker.FetchJsonOverride = () =>
+                    "{\"tag_name\":\"v1.9.26\",\"html_url\":\"https://github.com/AhmxdNYC/Nioh-3-Engine/releases/tag/v1.9.26\",\"body\":\"- Fixed frame pacing\\n- Added Shrine Tools tab\"}";
+                var upd = UpdateChecker.Check(folder);
+                Check(upd != null && upd.UpdateAvailable && upd.LatestVersion == "1.9.26" && upd.Highlights.Count == 2,
+                    "UpdateChecker detects newer semver release and parses changelog highlights offline");
+
+                var desktop = new Desktop(Path.Combine(temp, "tools-ui.txt"), null, false);
+                desktop.Select(folder, false);
+                desktop.ApplyUpdateInfo(upd);
+                Check(desktop.Find<Border>("UpdateBanner").Visibility == Visibility.Visible,
+                    "UpdateBanner displays when newer version is available");
+                Click(desktop.Find<Button>("TabTools"));
+                Check(desktop.ActiveTab == "tools" && desktop.Find<Grid>("ToolsView").Visibility == Visibility.Visible
+                    && RowShows(desktop.Find<StackPanel>("ProfilesRows"), "Handheld 60")
+                    && RowShows(desktop.Find<StackPanel>("HealthRows"), "Game patch: DLC2 (v3.00.01)")
+                    && RowShows(desktop.Find<StackPanel>("SnapshotRows"), "Pre-DLC2"),
+                    "Tools tab renders Profiles, Health Check, and Save Snapshots cleanly");
+                desktop.Window.Close();
+
+                string toolsShot = Path.Combine(Path.GetDirectoryName(shot), "shrine-tools.png");
+                using (var child = Process.Start(new ProcessStartInfo {
+                    FileName = typeof(Program).Assembly.Location, UseShellExecute = false,
+                    Arguments = "--root \"" + folder + "\" --tab tools --shot \"" + toolsShot + "\""
+                })) {
+                    child.WaitForExit();
+                    Check(child.ExitCode == 0 && new FileInfo(toolsShot).Length > 8000,
+                        "tools tab capture is a real png");
+                }
+            } finally {
+                SaveSnapshotStore.SaveRootOverride = null;
+                SaveSnapshotStore.StoreRootOverride = null;
+                UpdateChecker.FetchJsonOverride = null;
+                LiveBridge.GameRunningOverride = null;
+            }
+        }
+
+        static void CancelModScalingTests(string temp) {
+            // Simulate a real player dropping ren-/nioh3-cancel-mod (dinput8.dll + cancel.ini) alongside
+            // Layout-2 + Nioh3SkillMod + YokaiMorphRevival + OptiScaler + ReShade!
+            string folder = Path.Combine(temp, "scaling-all-mods");
+            Directory.CreateDirectory(Path.Combine(folder, "Common"));
+            Directory.CreateDirectory(Path.Combine(folder, "Performance", "EngineFix"));
+            Directory.CreateDirectory(Path.Combine(folder, "Mods", "BossRematch"));
+            Directory.CreateDirectory(Path.Combine(folder, "Mods", "Training"));
+            Directory.CreateDirectory(Path.Combine(folder, "Nioh3SkillMod"));
+            Directory.CreateDirectory(Path.Combine(folder, "plugins"));
+
+            WriteFakePe(Path.Combine(folder, "Nioh3.exe"), DiagnosticsBundle.Dlc2Timestamp, 0x567A000);
+            byte[] ualBytes = Encoding.ASCII.GetBytes("Ultimate-ASI-Loader-REAL-LOADER");
+            File.WriteAllBytes(Path.Combine(folder, "dinput8.dll"), ualBytes);
+            string ualHashBefore = Hash(Path.Combine(folder, "dinput8.dll"));
+            File.WriteAllBytes(Path.Combine(folder, "Nioh3Engine.asi"), Encoding.ASCII.GetBytes("ENGINE"));
+            File.WriteAllBytes(Path.Combine(folder, "Common", "Core.dll"), Encoding.ASCII.GetBytes("CORE"));
+            File.WriteAllBytes(Path.Combine(folder, "Performance", "EngineFix", "Nioh3EngineFix.dll"), Encoding.ASCII.GetBytes("EF"));
+            File.WriteAllBytes(Path.Combine(folder, "Mods", "BossRematch", "Nioh3BossRematch.dll"), Encoding.ASCII.GetBytes("BR"));
+            File.WriteAllBytes(Path.Combine(folder, "Mods", "Training", "Nioh3Training.dll"), Encoding.ASCII.GetBytes("TR"));
+            File.WriteAllBytes(Path.Combine(folder, "Nioh3SkillMod.asi"), Encoding.ASCII.GetBytes("SKILL"));
+            File.WriteAllBytes(Path.Combine(folder, "plugins", "YokaiMorphRevival.dll"), Encoding.ASCII.GetBytes("YOKAI"));
+            File.WriteAllBytes(Path.Combine(folder, "dxgi.dll"), Encoding.ASCII.GetBytes("OPTISCALER"));
+
+            File.WriteAllText(Path.Combine(folder, "Performance", "EngineFix", "Nioh3EngineFix.ini"),
+                "[Menu]\r\nEnabled = 1\r\nKey = F10\r\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(folder, "Mods", "BossRematch", "Nioh3BossRematch.ini"),
+                "[Menu]\r\nOverlay = 1\r\nHotkey = F7\r\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(folder, "Mods", "Training", "Nioh3Training.ini"),
+                "[Debug]\r\nHotkeys = 1\r\nFreezeKey = 120\r\nBugKey = 119\r\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(folder, "Nioh3SkillMod", "SkillMod.default.yaml"),
+                "general:\r\n  menu_key: F5\r\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(folder, "plugins", "YokaiMorphRevival.ini"),
+                "[General]\r\nEnabled=1\r\nKbmYokaiModKey=LAlt\r\nKbmShrineMenuKey=L\r\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(folder, "OptiScaler.ini"),
+                "[Menu]\r\nOverlayMenu=auto\r\nShortcutKey=auto\r\nFGShortcutKey=auto\r\n", new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(folder, "ReShade.ini"),
+                "[INPUT]\r\nKeyOverlay=36,0,0,0\r\n", new UTF8Encoding(false));
+
+            // Create ren-/nioh3-cancel-mod style drop folder (standalone non-UAL dinput8.dll + cancel.ini with commented ; hotkey_vk=118)
+            string cancelDrop = Path.Combine(temp, "nioh3-cancel-mod-drop");
+            Directory.CreateDirectory(cancelDrop);
+            byte[] cancelProxyBytes = Encoding.ASCII.GetBytes("NIOH3-CANCEL-MOD-PROXY-DLL-v2.2");
+            File.WriteAllBytes(Path.Combine(cancelDrop, "dinput8.dll"), cancelProxyBytes);
+            File.WriteAllText(Path.Combine(cancelDrop, "cancel.ini"),
+                "[cancel]\r\ndodge=1\r\nmist=1\r\n; hotkey_vk=118 ; toggle key (118 = F7)\r\n", new UTF8Encoding(false));
+
+            var lib = new Library(folder);
+            Check(lib.LooksLikeProxyModPack(cancelDrop), "detects ren-/nioh3-cancel-mod standalone dinput8.dll proxy folder");
+            string msg = lib.ImportProxyModPack(cancelDrop);
+            Check(Hash(Path.Combine(folder, "dinput8.dll")) == ualHashBefore
+                && File.Exists(Path.Combine(folder, "cancel.asi.shrine-off"))
+                && File.ReadAllBytes(Path.Combine(folder, "cancel.asi.shrine-off")).SequenceEqual(cancelProxyBytes)
+                && File.Exists(Path.Combine(folder, "cancel.ini"))
+                && msg.Contains("cancel.asi"),
+                "auto-names cancel-mod proxy to cancel.asi.shrine-off, copies cancel.ini, and keeps UAL dinput8.dll untouched");
+
+            // Also verify direct file drop (dinput8.dll path directly) works via ZIP too
+            string cancelZip = Path.Combine(temp, "nioh3-cancel-mod-v2.2.zip");
+            WriteZip(cancelZip, new[] { "dist/dinput8.dll", "dist/cancel.ini" },
+                new[] { cancelProxyBytes, Encoding.UTF8.GetBytes("[cancel]\r\ndodge=1\r\n") });
+            Check(lib.LooksLikeProxyModPack(cancelZip), "detects nested dist/dinput8.dll proxy mod inside a dropped ZIP");
+
+            // Turn cancel.asi ON and verify F7 clash with BossRematch + Home clash with OptiScaler/ReShade are BOTH detected & auto-resolved!
+            var cancelMod = lib.Read().First(m => m.Name == "cancel.asi");
+            lib.Toggle(cancelMod);
+            var kb = new KeybindStore(folder);
+            kb.Reload(lib, new SettingsStore(folder));
+            Check(kb.Conflicts.Any(c => c.CanonicalKey == "KB:F7" && c.Entries.Any(e => e.IniDisplay == "cancel.ini")),
+                "auto-detects cancel.ini commented default hotkey_vk=118 (F7) clashing with BossRematch F7");
+
+            var resolved = kb.AutoResolveConflicts();
+            var cancelIniDisk = IniFile.Read(Path.Combine(folder, "cancel.ini"));
+            Check(resolved.ResolvedCount >= 2 && kb.Conflicts.Count == 0
+                && cancelIniDisk.ContainsKey("cancel") && cancelIniDisk["cancel"].ContainsKey("hotkey_vk")
+                && cancelIniDisk["cancel"]["hotkey_vk"] != "118",
+                "AutoResolve writes non-conflicting hotkey_vk into cancel.ini and clears all conflicts across all 6 mod ecosystems");
+        }
+
+        static void ThirdPartySettingsTests(string temp) {
+            string folder = Path.Combine(temp, "thirdparty-settings");
+            Directory.CreateDirectory(folder);
+            Directory.CreateDirectory(Path.Combine(folder, "plugins"));
+            Directory.CreateDirectory(Path.Combine(folder, "Nioh3SkillMod"));
+            File.WriteAllBytes(Path.Combine(folder, "Nioh3.exe"), new byte[] { 0x4D, 0x5A, 0x90, 0x00 });
+
+            // 1. cancel.ini with commented defaults
+            File.WriteAllText(Path.Combine(folder, "cancel.ini"),
+                "[cancel]\r\n; dodge=1 allows dodge cancel\r\ndodge=1\r\nmist=1\r\nhotkey_vk=122\r\n; block=0 ; allow ki pulse state\r\n; enabled_at_start=0 ; start active\r\n",
+                new UTF8Encoding(false));
+
+            // 2. plugins\YokaiMorphRevival.ini with toggles, floats, strings
+            File.WriteAllText(Path.Combine(folder, "plugins", "YokaiMorphRevival.ini"),
+                "[General]\r\n; Master switch\r\nEnabled=1\r\n; Aim mode string\r\nAimMode=DoubleTapLT_Or_LTL3\r\n; Super armor during morph\r\nEnableSuperArmor=1\r\nMorphDamageMultiplier=0.50\r\n",
+                new UTF8Encoding(false));
+
+            // 3. Nioh3SkillMod\SkillMod.default.yaml (no SkillMod.yaml yet)
+            File.WriteAllText(Path.Combine(folder, "Nioh3SkillMod", "SkillMod.default.yaml"),
+                "# Nioh 3 Skill Mod options\n"
+                + "general:\n"
+                + "  writes: live            # live = apply to game\n"
+                + "  spirit_hold: no         # yes = held only\n"
+                + "items:\n"
+                + "  additional_flick_s_inputs: on    # CT 53 Additional flick inputs\n"
+                + "  qol_and_balance_changes:\n"
+                + "    enabled: on    # CT 55 QoL and balance changes\n"
+                + "    sword:\n"
+                + "      faster_dashq_q_q: on    # CT 54 Faster dashQ,Q,Q\n",
+                new UTF8Encoding(false));
+
+            // 4. Corrupt binary INI must be ignored fail-soft
+            File.WriteAllBytes(Path.Combine(folder, "corrupt_mod.ini"), new byte[] { 0x00, 0xFF, 0xFE, 0x01, 0x02 });
+
+            var store = new SettingsStore(folder);
+            var cancelCat = store.Categories.FirstOrDefault(c => c.Group == "Installed Mods" && c.Name == "Cancel Mod");
+            var yokaiCat = store.Categories.FirstOrDefault(c => c.Group == "Installed Mods" && c.Name == "Yokai Morph Revival");
+            var skillCat = store.Categories.FirstOrDefault(c => c.Group == "Installed Mods" && c.Name == "Nioh 3 Skill Mod");
+            Check(cancelCat != null && yokaiCat != null && skillCat != null,
+                "auto-discovers Cancel Mod, Yokai Morph Revival (plugins), and Nioh 3 Skill Mod (YAML) under Installed Mods");
+
+            var blockItem = cancelCat.Items.FirstOrDefault(i => i.Key == "block");
+            var dodgeItem = cancelCat.Items.FirstOrDefault(i => i.Key == "dodge");
+            Check(dodgeItem != null && dodgeItem.Kind == SettingKind.Toggle && dodgeItem.IsToggleOn()
+                && blockItem != null && blockItem.Kind == SettingKind.Toggle && !blockItem.IsToggleOn(),
+                "cancel.ini exposes active dodge=1 and commented-out default block=0 as toggles");
+
+            store.SetValue(dodgeItem, "0");
+            store.SetValue(blockItem, "1");
+            var cancelDisk = IniFile.Read(Path.Combine(folder, "cancel.ini"));
+            Check(cancelDisk["cancel"]["dodge"] == "0" && cancelDisk["cancel"]["block"] == "1",
+                "toggling cancel.ini active and commented-default keys writes cleanly to cancel.ini");
+
+            var aimItem = yokaiCat.Items.FirstOrDefault(i => i.Key == "AimMode");
+            var armorItem = yokaiCat.Items.FirstOrDefault(i => i.Key == "EnableSuperArmor");
+            Check(aimItem != null && aimItem.Kind == SettingKind.Text
+                && armorItem != null && armorItem.Kind == SettingKind.Toggle && armorItem.Help.Contains("Super armor"),
+                "plugins/YokaiMorphRevival.ini infers Text for AimMode, Toggle + comment help for EnableSuperArmor");
+
+            store.SetValue(aimItem, "Toggle_LTRT");
+            store.SetValue(armorItem, "0");
+            var yokaiDisk = IniFile.Read(Path.Combine(folder, "plugins", "YokaiMorphRevival.ini"));
+            Check(yokaiDisk["General"]["AimMode"] == "Toggle_LTRT" && yokaiDisk["General"]["EnableSuperArmor"] == "0",
+                "editing YokaiMorphRevival.ini Text and Toggle saves atomically");
+
+            var swordItem = skillCat.Items.FirstOrDefault(i => i.YamlPathKey == "items.qol_and_balance_changes.sword.faster_dashq_q_q");
+            var holdItem = skillCat.Items.FirstOrDefault(i => i.YamlPathKey == "general.spirit_hold");
+            Check(swordItem != null && swordItem.Kind == SettingKind.Toggle && swordItem.Label == "Faster dashQ,Q,Q"
+                && holdItem != null && holdItem.Kind == SettingKind.Toggle && holdItem.ToggleTrueRaw == "yes",
+                "SkillMod.default.yaml parses nested CT titles as labels and yes/no + on/off toggles");
+
+            store.SetValue(swordItem, "off");
+            store.SetValue(holdItem, "yes");
+            string skillYamlPath = Path.Combine(folder, "Nioh3SkillMod", "SkillMod.yaml");
+            string skillText = File.Exists(skillYamlPath) ? File.ReadAllText(skillYamlPath, Encoding.UTF8) : "";
+            Check(File.Exists(skillYamlPath)
+                && skillText.Contains("faster_dashq_q_q: off")
+                && skillText.Contains("# CT 54 Faster dashQ,Q,Q")
+                && skillText.Contains("spirit_hold: yes")
+                && skillText.Contains("additional_flick_s_inputs: on"),
+                "toggling SkillMod settings creates SkillMod.yaml from default and preserves comments and sibling keys");
+
+            store.ResetCategory(skillCat);
+            string resetText = File.ReadAllText(skillYamlPath, Encoding.UTF8);
+            Check(resetText.Contains("faster_dashq_q_q: on") && resetText.Contains("spirit_hold: no"),
+                "ResetCategory restores SkillMod.yaml back to SkillMod.default.yaml values");
+        }
+
+        static void ForgePrefsAndAutoFixTests(string temp) {
+            string prefDir = Path.Combine(temp, "forge-prefs-test");
+            Directory.CreateDirectory(prefDir);
+            string settingsFile = Path.Combine(prefDir, "game-folder.txt");
+
+            // 1. Setup game folder with UAL dinput8.dll + ReShade dxgi.dll + cancel.ini + Nioh3EngineFix.asi
+            string folder = Path.Combine(temp, "autofix-off-game");
+            Directory.CreateDirectory(folder);
+            File.WriteAllBytes(Path.Combine(folder, "Nioh3.exe"), new byte[] { 0x4D, 0x5A, 0x90, 0x00 });
+            byte[] ualBytes = Encoding.ASCII.GetBytes("Ultimate-ASI-Loader-KEEP-INTACT");
+            byte[] reshadeBytes = Encoding.ASCII.GetBytes("ReShade-DXGI-KEEP-INTACT");
+            File.WriteAllBytes(Path.Combine(folder, "dinput8.dll"), ualBytes);
+            File.WriteAllBytes(Path.Combine(folder, "dxgi.dll"), reshadeBytes);
+            File.WriteAllText(Path.Combine(folder, "cancel.ini"), "[cancel]\r\ndodge=1\r\n", new UTF8Encoding(false));
+            File.WriteAllBytes(Path.Combine(folder, "cancel.asi"), Encoding.ASCII.GetBytes("CANCEL-MOD"));
+
+            // Default preferences: AutoFixLoader = true, SoundEnabled = true
+            var defPrefs = ForgePrefs.Load(settingsFile);
+            Check(defPrefs.AutoFixLoader && defPrefs.SoundEnabled,
+                "ForgePrefs defaults to AutoFixLoader=true and SoundEnabled=true");
+
+            // Persist AutoFixLoader=false & SoundEnabled=false BEFORE opening folder so Refresh respects it
+            defPrefs.AutoFixLoader = false;
+            defPrefs.SoundEnabled = false;
+            defPrefs.Save(settingsFile);
+
+            var desktop = new Desktop(settingsFile, folder, false);
+            Check(!desktop.AutoFixLoader && !desktop.SoundEnabled,
+                "Desktop loads persisted AutoFixLoader=false and SoundEnabled=false");
+            Check(File.Exists(Path.Combine(folder, "dxgi.dll"))
+                && !File.Exists(Path.Combine(folder, "d3d12.dll"))
+                && File.ReadAllBytes(Path.Combine(folder, "dxgi.dll")).SequenceEqual(reshadeBytes),
+                "AutoFixLoader=false leaves ReShade dxgi.dll and loader DLLs untouched on Refresh");
+
+            // Dropping a standalone dinput8.dll proxy pack while AutoFixLoader=false refuses auto-conversion
+            string proxyDrop = Path.Combine(temp, "manual-proxy-drop");
+            Directory.CreateDirectory(proxyDrop);
+            File.WriteAllBytes(Path.Combine(proxyDrop, "dinput8.dll"), Encoding.ASCII.GetBytes("STANDALONE-PROXY-DLL"));
+            File.WriteAllText(Path.Combine(proxyDrop, "myproxy.ini"), "[proxy]\r\nEnabled=1\r\n", new UTF8Encoding(false));
+            desktop.Drop(new DataObject(DataFormats.FileDrop, new[] { proxyDrop }));
+            Check(!File.Exists(Path.Combine(folder, "myproxy.asi.shrine-off"))
+                && File.ReadAllBytes(Path.Combine(folder, "dinput8.dll")).SequenceEqual(ualBytes),
+                "AutoFixLoader=false skips auto-converting dropped dinput8.dll proxy packs");
+
+            // Turning AutoFixLoader back On via UI toggle converts the dropped proxy pack cleanly
+            Click(desktop.Find<Button>("AutoFixToggleBtn"));
+            Check(desktop.AutoFixLoader && ForgePrefs.Load(settingsFile).AutoFixLoader,
+                "AutoFixToggleBtn re-enables AutoFixLoader and persists preference");
+            desktop.Drop(new DataObject(DataFormats.FileDrop, new[] { proxyDrop }));
+            Check(File.Exists(Path.Combine(folder, "myproxy.asi.shrine-off"))
+                && File.ReadAllBytes(Path.Combine(folder, "dinput8.dll")).SequenceEqual(ualBytes),
+                "Re-enabling AutoFixLoader resumes proxy auto-conversion safely");
+
+            // Clicking the gear button on a mod row jumps straight to that mod's Settings page
+            var gearBtns = FindButtons(desktop.Find<StackPanel>("Rows"))
+                .Where(b => string.Equals(Convert.ToString(b.Content), "\u2699", StringComparison.Ordinal)).ToList();
+            Check(gearBtns.Count >= 1, "mod rows with config files expose a quick Settings gear button");
+            if (gearBtns.Count > 0) {
+                Click(gearBtns[0]);
+                Check(desktop.ActiveTab == "settings", "clicking a mod row gear button opens the Settings tab directly");
+            }
+
+            // Mods filter pills (All / Active / Off)
+            desktop.SwitchTab("mods");
+            Click(desktop.Find<Button>("ModsFilterOff"));
+            Check(RowShows(desktop.Find<StackPanel>("Rows"), "myproxy.asi") && !RowShows(desktop.Find<StackPanel>("Rows"), "cancel.asi"),
+                "Mods Off filter shows only disabled mods");
+            Click(desktop.Find<Button>("ModsFilterOn"));
+            Check(RowShows(desktop.Find<StackPanel>("Rows"), "cancel.asi") && !RowShows(desktop.Find<StackPanel>("Rows"), "myproxy.asi"),
+                "Mods Active filter shows only enabled mods");
+            Click(desktop.Find<Button>("ModsFilterAll"));
+
+            // Preset Edit, Delete (built-in & custom), and Restore Defaults
+            var lib = new Library(folder);
+            var settings = new SettingsStore(folder);
+            var builtInDesktop = ProfileStore.ListAll(folder).First(p => p.Id == "builtin:desktop");
+            var edited = ProfileStore.UpdateProfile(folder, builtInDesktop, "My Tweaked Desktop", "Custom description", true, lib, settings);
+            Check(ProfileStore.ListAll(folder).Any(p => p.Name == "My Tweaked Desktop" && p.Description == "Custom description")
+                && ProfileStore.HasCustomizedBuiltIns(folder),
+                "built-in preset can be edited with custom name, description, and recaptured setup");
+
+            ProfileStore.DeleteProfile(folder, edited);
+            Check(!ProfileStore.ListAll(folder).Any(p => p.Name == "My Tweaked Desktop" || p.Id == "builtin:desktop"),
+                "edited/built-in preset can be deleted cleanly");
+
+            ProfileStore.RestoreBuiltIns(folder);
+            Check(ProfileStore.ListAll(folder).Any(p => p.Id == "builtin:desktop" && p.BuiltIn)
+                && !ProfileStore.HasCustomizedBuiltIns(folder),
+                "RestoreBuiltIns brings back all default presets cleanly");
+
+            // Interactive Keybind Conflict Picker -> Capture Spotlight Banner
+            File.WriteAllText(Path.Combine(folder, "Nioh3BossRematch.ini"), "[Menu]\r\nHotkey=116\r\n", new UTF8Encoding(false));
+            File.WriteAllBytes(Path.Combine(folder, "Nioh3BossRematch.asi"), Encoding.ASCII.GetBytes("BOSS-REMATCH"));
+            Directory.CreateDirectory(Path.Combine(folder, "Nioh3SkillMod"));
+            File.WriteAllText(Path.Combine(folder, "Nioh3SkillMod", "SkillMod.default.yaml"),
+                "general:\n  menu_key: F5\n", new UTF8Encoding(false));
+            File.WriteAllBytes(Path.Combine(folder, "Nioh3SkillMod.asi"), Encoding.ASCII.GetBytes("SKILL-MOD"));
+            desktop.Select(folder, false);
+            desktop.SwitchTab("keybinds");
+            var pickBtns = FindButtons(desktop.Find<StackPanel>("KeybindConflictList"))
+                .Where(b => Convert.ToString(b.Content).StartsWith("Rebind ", StringComparison.Ordinal)).ToList();
+            Check(pickBtns.Count >= 2, "Keybind conflict banner lets you pick between each colliding mod directly");
+            if (pickBtns.Count > 0) {
+                Click(pickBtns[0]);
+                Check(desktop.Find<Border>("KeybindCaptureBanner").Visibility == Visibility.Visible
+                    && desktop.Find<StackPanel>("KeybindCaptureBody").Children.OfType<TextBlock>()
+                        .Any(tb => tb.Text != null && tb.Text.Contains("PRESS ANY KEY NOW") && tb.Text.Contains("Rebinding:")),
+                    "picking a conflicting mod shows the bright active KeybindCaptureBanner naming that mod");
+                Click(desktop.Find<Button>("KeybindCaptureCancel"));
+                Check(desktop.Find<Border>("KeybindCaptureBanner").Visibility == Visibility.Collapsed,
+                    "cancelling key capture hides KeybindCaptureBanner cleanly");
+            }
+
+            // Update button + Auto-update on startup preference + trusted asset URL validation
+            Check(desktop.AutoUpdateOnStartup, "AutoUpdateOnStartup defaults to true");
+            Click(desktop.Find<Button>("ToolsAutoUpdateBtn"));
+            Check(!desktop.AutoUpdateOnStartup && !ForgePrefs.Load(settingsFile).AutoUpdateOnStartup,
+                "ToolsAutoUpdateBtn toggles AutoUpdateOnStartup off and persists");
+            Click(desktop.Find<Button>("ToolsAutoUpdateBtn"));
+            Check(desktop.AutoUpdateOnStartup && ForgePrefs.Load(settingsFile).AutoUpdateOnStartup,
+                "ToolsAutoUpdateBtn toggles AutoUpdateOnStartup back on");
+
+            string releaseJson = "{\"tag_name\":\"v2.1.0\",\"html_url\":\"https://github.com/AhmxdNYC/Nioh-3-Engine/releases/tag/v2.1.0\","
+                + "\"body\":\"- Faster boot\\n- New forge UI\","
+                + "\"assets\":["
+                + "{\"name\":\"Nioh3ModForge.exe\",\"browser_download_url\":\"https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/v2.1.0/Nioh3ModForge.exe\"},"
+                + "{\"name\":\"Nioh3Updater.exe\",\"browser_download_url\":\"https://evil.example.com/Nioh3Updater.exe\"}"
+                + "]}";
+            var parsedRel = UpdateChecker.ParseReleaseJson("1.9.24", releaseJson);
+            Check(parsedRel != null && parsedRel.UpdateAvailable
+                && !string.IsNullOrEmpty(parsedRel.ForgeAssetUrl)
+                && string.IsNullOrEmpty(parsedRel.UpdaterAssetUrl),
+                "UpdateChecker accepts trusted GitHub release assets and rejects untrusted URLs");
+            desktop.ApplyUpdateInfo(parsedRel, true);
+            Check(Convert.ToString(desktop.Find<Button>("HeaderUpdateBtn").Content) == "Update v2.1.0"
+                && desktop.Find<Border>("UpdateBanner").Visibility == Visibility.Visible,
+                "HeaderUpdateBtn highlights available update version and reveals UpdateBanner");
+
+            // Persistent INI baseline defaults + per-setting reset + 1-click keybind Off + per-mod/all keybind Reset
+            var st1 = new SettingsStore(folder);
+            var cCat1 = st1.Categories.First(c => c.Name == "Cancel Mod");
+            var cDodge1 = cCat1.Items.First(i => i.Key == "dodge");
+            st1.SetValue(cDodge1, "0");
+            // Simulate app restart with fresh SettingsStore — must still remember dodge default = 1!
+            var st2 = new SettingsStore(folder);
+            var cDodge2 = st2.Categories.First(c => c.Name == "Cancel Mod").Items.First(i => i.Key == "dodge");
+            Check(cDodge2.Value == "0" && cDodge2.DefaultValue == "1" && cDodge2.IsModified,
+                "auto-discovered INI baseline defaults persist across restarts via shrine-defaults.json");
+            st2.ResetItem(cDodge2);
+            Check(IniFile.Read(Path.Combine(folder, "cancel.ini"))["cancel"]["dodge"] == "1",
+                "ResetItem restores individual auto-discovered INI setting back to baseline default");
+
+            var kbReset = new KeybindStore(folder);
+            kbReset.Reload(new Library(folder), st2);
+            var skillKb = kbReset.Entries.First(e => e.Id == "Nioh3SkillMod:general.menu_key");
+            var bossKb = kbReset.Entries.First(e => e.Id == "BossRematch:Menu.Hotkey");
+            kbReset.DisableEntry(skillKb);
+            kbReset.DisableEntry(bossKb);
+            Check(!skillKb.IsActive && skillKb.DisplayKey == "Off" && !bossKb.IsActive && bossKb.DisplayKey == "Off",
+                "DisableEntry turns off both YAML and INI keybinds cleanly");
+            kbReset.ResetMod(bossKb.ModDisplayName);
+            Check(bossKb.IsActive && bossKb.DisplayKey == "F7" && !skillKb.IsActive,
+                "ResetMod resets only that mod's keybinds back to default");
+            kbReset.ResetAll();
+            Check(skillKb.IsActive && skillKb.DisplayKey == "F5",
+                "ResetAll restores all modified keybinds across every mod back to defaults");
+
+            // Disable all mods / Enable all mods footer button
+            desktop.Select(folder, false);
+            var toggleAll = desktop.Find<Button>("ToggleAllModsBtn");
+            Check(Convert.ToString(toggleAll.Content) == "Disable all mods", "ToggleAllModsBtn shows Disable all mods when mods are active");
+            Click(toggleAll);
+            Check(new Library(folder).Read().All(m => !m.Enabled)
+                && Convert.ToString(toggleAll.Content) == "Enable all mods",
+                "clicking Disable all mods turns every mod off and flips button to Enable all mods");
+            Click(toggleAll);
+            Check(new Library(folder).Read().All(m => m.Enabled)
+                && Convert.ToString(toggleAll.Content) == "Disable all mods",
+                "clicking Enable all mods turns every mod back on cleanly");
+
+            // Inline mod rename regression test (ensures BeginRename works cleanly with WrapPanel titleBar)
+            var cancelRowTitle = WalkTextBlocks(desktop.Find<StackPanel>("Rows"))
+                .FirstOrDefault(tb => tb.Text == "cancel.asi");
+            Check(cancelRowTitle != null, "finds cancel.asi title TextBlock for inline rename test");
+            if (cancelRowTitle != null) {
+                var upArgs = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) {
+                    RoutedEvent = UIElement.MouseLeftButtonUpEvent
+                };
+                cancelRowTitle.RaiseEvent(upArgs);
+                var renameBoxes = WalkTextBoxes(desktop.Find<StackPanel>("Rows"));
+                Check(renameBoxes.Count == 1, "clicking a mod title opens inline rename TextBox without crashing");
+            }
+
+            // Crash detection & recovery banner + ShareDiagnosticData toggle
+            Check(desktop.ShareDiagnosticData, "ShareDiagnosticData defaults to true");
+            Click(desktop.Find<Button>("ToolsDataSharingBtn"));
+            Check(!desktop.ShareDiagnosticData && !ForgePrefs.Load(settingsFile).ShareDiagnosticData,
+                "ToolsDataSharingBtn toggles ShareDiagnosticData off and persists");
+            Click(desktop.Find<Button>("ToolsDataSharingBtn"));
+            Check(desktop.ShareDiagnosticData, "ToolsDataSharingBtn toggles ShareDiagnosticData back on");
+
+            desktop.HandleCaughtCrash(new InvalidOperationException("Simulated test crash in C:\\Users\\SecretPlayer\\Nioh3"));
+            var loadedCrash = CrashGuard.LoadPendingCrash(settingsFile);
+            Check(desktop.Find<Border>("CrashBanner").Visibility == Visibility.Visible
+                && loadedCrash != null
+                && !loadedCrash.Message.Contains("SecretPlayer")
+                && File.Exists(loadedCrash.CrashLogPath)
+                && File.Exists(Path.Combine(folder, CrashGuard.GameCrashLogFile)),
+                "HandleCaughtCrash scrubs username, writes crash logs, persists pending recovery, and shows CrashBanner");
+            Click(desktop.Find<Button>("CrashDismissBtn"));
+            Check(desktop.Find<Border>("CrashBanner").Visibility == Visibility.Collapsed
+                && CrashGuard.LoadPendingCrash(settingsFile) == null,
+                "Dismissing CrashBanner hides it and clears pending crash state");
+
+            // Customizable ModIcons library persistence
+            Check(ModIcons.Library.Sum(g => g.Icons.Length) >= 60, "ModIcons picker ships 60+ selectable icons");
+            desktop.SetModIcon("cancel.asi", "\u2694\uFE0F");
+            var reloadedIcons = new ModIcons();
+            reloadedIcons.Bind(folder);
+            Check(reloadedIcons.Get("cancel.asi") == "\u2694\uFE0F", "chosen mod icon persists across restarts in shrine-icons.json");
+            desktop.SetModIcon("cancel.asi", "");
+            reloadedIcons.Bind(folder);
+            Check(reloadedIcons.Get("cancel.asi") == "", "clearing a mod icon removes it cleanly");
+
+            // Mod-first collapsible Settings sidebar
+            desktop.SwitchTab("settings");
+            var catPanel = desktop.Find<StackPanel>("CategoryList");
+            Check(RowShows(catPanel, "Engine Fix") && RowShows(catPanel, "Boss Rematch")
+                && RowShows(catPanel, "Cancel Mod") && !RowShows(catPanel, "Boss Matches"),
+                "Settings sidebar shows mod names cleanly and keeps non-active multi-section mods collapsed");
+            var bossMatchesCat = desktop.Settings.Categories.First(c => c.Name == "Boss Matches");
+            desktop.SelectCategory(bossMatchesCat.Id);
+            Check(RowShows(catPanel, "Boss Matches") && !RowShows(catPanel, "On-screen overlay"),
+                "selecting Boss Rematch expands its sections and collapses Engine Fix");
+
+            // Dual update channels (Mod Suite vs Mod Forge app) + native Mod ZIP updater preserving user INIs
+            string dualJson = "["
+                + "{\"tag_name\":\"forge-v1.2.0\",\"html_url\":\"https://github.com/AhmxdNYC/Nioh-3-Engine/releases/tag/forge-v1.2.0\",\"body\":\"- New forge UI\","
+                + "\"assets\":[{\"name\":\"Nioh3ModForge.exe\",\"browser_download_url\":\"https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/forge-v1.2.0/Nioh3ModForge.exe\"}]},"
+                + "{\"tag_name\":\"v2.0.0\",\"html_url\":\"https://github.com/AhmxdNYC/Nioh-3-Engine/releases/tag/v2.0.0\",\"body\":\"- Rewrite engine release\","
+                + "\"assets\":[{\"name\":\"Nioh3-Engine-v2.0.0.zip\",\"browser_download_url\":\"https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/v2.0.0/Nioh3-Engine-v2.0.0.zip\"}]}"
+                + "]";
+            var dualStatus = UpdateChecker.ParseReleasesList("1.9.24", "1.0.0", dualJson);
+            Check(dualStatus.ModUpdate != null && dualStatus.ModUpdate.UpdateAvailable && dualStatus.ModUpdate.LatestVersion == "2.0.0"
+                && !string.IsNullOrEmpty(dualStatus.ModUpdate.ModZipAssetUrl)
+                && dualStatus.ForgeUpdate != null && dualStatus.ForgeUpdate.UpdateAvailable && dualStatus.ForgeUpdate.LatestVersion == "1.2.0"
+                && !string.IsNullOrEmpty(dualStatus.ForgeUpdate.ForgeAssetUrl),
+                "UpdateChecker parses independent Mod Suite and Mod Forge release channels cleanly");
+
+            desktop.ApplyDualUpdateStatus(dualStatus, true, "both");
+            Check(Convert.ToString(desktop.Find<Button>("HeaderUpdateBtn").Content) == "2 Updates"
+                && desktop.Find<DockPanel>("ForgeUpdateBannerRow").Visibility == Visibility.Visible
+                && desktop.Find<Button>("InstallModUpdateBtn").Visibility == Visibility.Visible
+                && desktop.Find<Button>("InstallForgeUpdateBtn").Visibility == Visibility.Visible,
+                "dual update UI displays both Mod Suite and Mod Forge update actions independently");
+
+            // Native Mod ZIP install preserves user INI and backs up overwritten binary
+            string modUpdDir = Path.Combine(temp, "mod-zip-update-test");
+            Directory.CreateDirectory(modUpdDir);
+            File.WriteAllBytes(Path.Combine(modUpdDir, "Nioh3EngineFix.asi"), Encoding.ASCII.GetBytes("OLD-ASI-v1.9.24"));
+            File.WriteAllText(Path.Combine(modUpdDir, "Nioh3EngineFix.ini"), "[General]\r\nMyCustomSetting=42\r\n", new UTF8Encoding(false));
+            string modZip = Path.Combine(temp, "Nioh3-Engine-v2.0.0.zip");
+            WriteZip(modZip,
+                new[] { "Nioh3-Engine-v2.0.0/Nioh3EngineFix.asi", "Nioh3-Engine-v2.0.0/Nioh3EngineFix.ini", "Nioh3-Engine-v2.0.0/Performance/EngineFix/Nioh3EngineFix.dll" },
+                new[] { Encoding.ASCII.GetBytes("NEW-ASI-v2.0.0"), Encoding.UTF8.GetBytes("[General]\r\nMyCustomSetting=0\r\n"), Encoding.ASCII.GetBytes("NEW-LAYOUT2-DLL") });
+            var instRes = UpdateChecker.ApplyModZipUpdate(modUpdDir, modZip, "2.0.0");
+            Check(instRes.FilesUpdated == 2 && instRes.IniFilesPreserved == 1
+                && Encoding.ASCII.GetString(File.ReadAllBytes(Path.Combine(modUpdDir, "Nioh3EngineFix.asi"))) == "NEW-ASI-v2.0.0"
+                && File.Exists(Path.Combine(modUpdDir, "Performance", "EngineFix", "Nioh3EngineFix.dll"))
+                && File.ReadAllText(Path.Combine(modUpdDir, "Nioh3EngineFix.ini")).Contains("MyCustomSetting=42")
+                && !string.IsNullOrEmpty(instRes.BackupDir) && File.Exists(Path.Combine(instRes.BackupDir, "Nioh3EngineFix.asi"))
+                && UpdateChecker.DetectInstalledVersion(modUpdDir) == "2.0.0",
+                "ApplyModZipUpdate installs Layout-1/Layout-2 binaries, backs up old binaries, updates version, and preserves user INIs");
+        }
+
+        static void ScenarioBCoexistenceTests(string temp) {
+            // Scenario B: User ALREADY installed Cancel Mod (dinput8.dll + cancel.ini) BEFORE Engine Fix
+            string dir = Path.Combine(temp, "scenario-b-cancel-first");
+            Directory.CreateDirectory(dir);
+            File.WriteAllBytes(Path.Combine(dir, "Nioh3.exe"), new byte[] { 0x4D, 0x5A });
+            byte[] cancelProxy = Encoding.ASCII.GetBytes("NIOH3-CANCEL-MOD-STANDALONE-PROXY");
+            File.WriteAllBytes(Path.Combine(dir, "dinput8.dll"), cancelProxy);
+            File.WriteAllText(Path.Combine(dir, "cancel.ini"), "[cancel]\r\ndodge=1\r\nmist=1\r\n; hotkey_vk=118\r\n", new UTF8Encoding(false));
+            File.WriteAllBytes(Path.Combine(dir, "Nioh3EngineFix.asi"), Encoding.ASCII.GetBytes("EF-ASI"));
+            File.WriteAllBytes(Path.Combine(dir, "Nioh3BossRematch.asi"), Encoding.ASCII.GetBytes("BR-ASI"));
+            File.WriteAllText(Path.Combine(dir, "Nioh3BossRematch.ini"), "[Menu]\r\nMenuKey=F7\r\n", new UTF8Encoding(false));
+
+            // 1. ClashReport.Read & HealthCheck BOTH catch non-UAL Cancel Mod dinput8.dll blocking .asi mods!
+            var clashes = ClashReport.Read(dir);
+            Check(clashes.Any(c => c.Left == "dinput8.dll" && c.Why.Contains("Cancel Mod")),
+                "Scenario B: ClashReport flags standalone Cancel Mod dinput8.dll blocking .asi mods");
+            var lib = new Library(dir);
+            var healthBefore = DiagnosticsBundle.RunHealthCheck(dir, lib, null);
+            Check(healthBefore.Items.Any(i => i.Severity == HealthSeverity.Error && i.Title.Contains("not Ultimate ASI Loader")),
+                "Scenario B: HealthCheck flags non-UAL dinput8.dll as Error");
+
+            // 2. Installing/updating Engine Fix ZIP (with UAL dinput8.dll) auto-preserves Cancel Mod as cancel.asi!
+            string efZip = Path.Combine(temp, "enginefix-update.zip");
+            byte[] ualBytes = Encoding.ASCII.GetBytes("Ultimate-ASI-Loader-v4.68");
+            WriteZip(efZip,
+                new[] { "dinput8.dll", "Nioh3EngineFix.asi", "Nioh3EngineFix.ini" },
+                new[] { ualBytes, Encoding.ASCII.GetBytes("EF-ASI-NEW"), Encoding.UTF8.GetBytes("[Menu]\r\nMenuKey=F10\r\n") });
+            var res = UpdateChecker.ApplyModZipUpdate(dir, efZip, "1.9.25");
+            Check(File.Exists(Path.Combine(dir, "cancel.asi"))
+                && File.ReadAllBytes(Path.Combine(dir, "cancel.asi")).SequenceEqual(cancelProxy)
+                && File.ReadAllBytes(Path.Combine(dir, "dinput8.dll")).SequenceEqual(ualBytes)
+                && File.ReadAllText(Path.Combine(dir, "cancel.ini")).Contains("dodge=1")
+                && res.Message.Contains("cancel.asi"),
+                "Scenario B: ApplyModZipUpdate preserves pre-installed Cancel Mod dinput8.dll as cancel.asi while installing UAL");
+
+            // 3. After auto-preservation: 0 loader clashes, HealthCheck OK, and F7 keybind conflict auto-resolves cleanly!
+            var clashesAfter = ClashReport.Read(dir);
+            Check(clashesAfter.Count == 0,
+                "Scenario B: 0 DLL/loader clashes remain after preserving Cancel Mod as cancel.asi");
+            var kb = new KeybindStore(dir);
+            kb.Reload(lib, new SettingsStore(dir));
+            Check(kb.Conflicts.Any(c => c.DisplayKey == "F7"),
+                "Scenario B: F7 conflict detected between Boss Rematch and preserved cancel.asi");
+            var resolved = kb.AutoResolveConflicts();
+            Check(resolved.RemainingConflicts == 0 && resolved.ResolvedCount >= 1
+                && File.ReadAllText(Path.Combine(dir, "cancel.ini")).Contains("hotkey_vk="),
+                "Scenario B: F7 conflict auto-resolves cleanly and persists to cancel.ini");
+
+            // 4. LaunchGuard Steam wrapper helper tests
+            string opt = LaunchGuard.BuildSteamLaunchOption(Path.Combine(dir, "Nioh3ModForge.exe"));
+            Check(opt.Contains("--launch-game -- %command%") && opt.StartsWith("\""),
+                "LaunchGuard builds valid quoted Steam Launch Options string");
+            string[] extracted = LaunchGuard.ExtractPassthroughCommand(new[] { "--launch-game", "--", Path.Combine(dir, "Nioh3.exe"), "-dx12" });
+            Check(extracted.Length == 2 && extracted[0].EndsWith("Nioh3.exe") && extracted[1] == "-dx12",
+                "LaunchGuard extracts passthrough %command% cleanly");
+            Check(string.Equals(LaunchGuard.ResolveGameRoot(null, null, extracted), Path.GetFullPath(dir), StringComparison.OrdinalIgnoreCase),
+                "LaunchGuard resolves game root directly from Steam %command%");
+        }
+
+        static List<TextBlock> WalkTextBlocks(object node) {
+            var list = new List<TextBlock>();
+            Action<object> walk = null;
+            walk = n => {
+                var tb = n as TextBlock;
+                if (tb != null) { list.Add(tb); return; }
+                var dec = n as Decorator;
+                if (dec != null && dec.Child != null) { walk(dec.Child); return; }
+                var p = n as Panel;
+                if (p != null) foreach (object c in p.Children) walk(c);
+            };
+            walk(node);
+            return list;
+        }
+
+        static List<TextBox> WalkTextBoxes(object node) {
+            var list = new List<TextBox>();
+            Action<object> walk = null;
+            walk = n => {
+                var tb = n as TextBox;
+                if (tb != null) { list.Add(tb); return; }
+                var dec = n as Decorator;
+                if (dec != null && dec.Child != null) { walk(dec.Child); return; }
+                var p = n as Panel;
+                if (p != null) foreach (object c in p.Children) walk(c);
+            };
+            walk(node);
+            return list;
+        }
+
+        static List<Button> FindButtons(object node) {
+            var list = new List<Button>();
+            CollectButtons(node, list);
+            return list;
+        }
+
+        static void CollectButtons(object node, List<Button> dest) {
+            var btn = node as Button;
+            if (btn != null) { dest.Add(btn); return; }
+            var dec = node as Decorator;
+            if (dec != null && dec.Child != null) { CollectButtons(dec.Child, dest); return; }
+            var panel = node as Panel;
+            if (panel != null) {
+                foreach (object child in panel.Children) CollectButtons(child, dest);
+            }
+        }
+
+        static void WriteSized(string path, int size, byte seed) {
+            var data = new byte[size];
+            for (int i = 0; i < data.Length; i++) data[i] = (byte)(seed + i);
+            File.WriteAllBytes(path, data);
+        }
+
+        static void WriteZip(string path, string[] names, byte[][] payloads) {
+            using (var stream = File.Create(path))
+            using (var zip = new ZipArchive(stream, ZipArchiveMode.Create)) {
+                for (int i = 0; i < names.Length; i++) {
+                    var entry = zip.CreateEntry(names[i]);
+                    using (var output = entry.Open()) output.Write(payloads[i], 0, payloads[i].Length);
+                }
+            }
+        }
+
+        static string Hash(string path) {
+            using (var sha = SHA256.Create())
+            using (var stream = File.OpenRead(path))
+                return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "");
+        }
+
+        static string HashBytes(byte[] data) {
+            using (var sha = SHA256.Create())
+                return BitConverter.ToString(sha.ComputeHash(data)).Replace("-", "");
+        }
+    }
+}

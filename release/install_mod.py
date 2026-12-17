@@ -13,6 +13,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tarfile
 import uuid
 
 FILES = ("dinput8.dll", "Nioh3EngineFix.asi", "Nioh3EngineFix.ini",
@@ -20,8 +21,95 @@ FILES = ("dinput8.dll", "Nioh3EngineFix.asi", "Nioh3EngineFix.ini",
          "Nioh3Training.asi", "Nioh3Training.ini", "Nioh3Training_action_records.tsv",
          "Nioh3Training_actionsets.tsv", "Nioh3Training_arenas.tsv", "Nioh3Training_bgm.tsv",
          "Nioh3CamKiProbe.asi", "Nioh3CamKiProbe.ini",
-         "Nioh3 Mod Website.url", "Nioh3Updater.exe", "SaveSlots-after-exit.pyz",
+         "Nioh3 Mod Website.url", "Nioh3Updater.exe", "Nioh3ModForge.exe",
+         "Nioh3-Mod-Forge-Linux.tar.gz", "SaveSlots-after-exit.pyz",
          "Restore Vanilla Game.cmd", "Put the mod back.cmd", "restore-vanilla.sh", "put-mod-back.sh")
+
+_UAL_SIGS = (b"Ultimate-ASI-Loader", b"IsUltimateASILoader", b"ThirteenAG", "Ultimate ASI Loader".encode("utf-16-le"))
+_GFX_SIGS = (b"OptiScaler", b"reshade.me", b"crosire", b"ReShade64", "ReShade".encode("utf-16-le"),
+             b"SpecialK", b"Special K", b"dxvk", b"vkd3d")
+
+
+def _preserve_standalone_proxy_before_ual(game: Path, old_dinput: Path, new_ual: Path):
+    """If existing dinput8.dll is a standalone proxy mod (e.g. Cancel Mod or nioh3fps) and incoming is UAL,
+    preserve it as cancel.asi / nioh3fps.asi (or dinput8Hooked.dll for graphics proxies) so both load!"""
+    try:
+        new_bytes = new_ual.read_bytes()
+        if not any(s in new_bytes for s in _UAL_SIGS):
+            return None
+        old_bytes = old_dinput.read_bytes()
+    except OSError:
+        return None
+    if not old_bytes or any(s in old_bytes for s in _UAL_SIGS) or "Microsoft Corporation".encode("utf-16-le") in old_bytes:
+        return None
+    if any(s in old_bytes for s in _GFX_SIGS):
+        dst = game / "dinput8Hooked.dll"
+        if dst.exists() or dst.is_symlink():
+            return None
+        exclusive_copy(old_dinput, dst)
+        return dst.name
+    present_lower = {p.name.lower() for p in game.iterdir() if p.is_file()}
+    if "cancel.ini" in present_lower or any(k in old_bytes for k in (b"cancel.ini", b"CANCEL-MOD", b"cancel_mod")):
+        stem = "cancel"
+    elif "nioh3fps.ini" in present_lower or b"nioh3fps" in old_bytes:
+        stem = "nioh3fps"
+    else:
+        stem = "dinput8Proxy"
+    for n in range(1, 100):
+        cand = f"{stem}.asi" if n == 1 else f"{stem}-{n}.asi"
+        active, parked = game / cand, game / (cand + ".shrine-off")
+        if active.exists():
+            try:
+                if active.read_bytes() == old_bytes:
+                    return None
+            except OSError:
+                pass
+            continue
+        if parked.exists():
+            try:
+                if parked.read_bytes() == old_bytes:
+                    return None
+            except OSError:
+                pass
+            continue
+        exclusive_copy(old_dinput, active)
+        return cand
+    return None
+
+
+def extract_linux_mod_forge(tgz_path: Path, game: Path) -> Path:
+    """Safely extract Nioh3-Mod-Forge-Linux.tar.gz into <game>/Nioh3ModForge (validated against traversal/links)."""
+    dest_root = game / "Nioh3ModForge"
+    if dest_root.is_symlink():
+        raise RuntimeError("Nioh3ModForge is a symlink; refusing to extract")
+    dest_root.mkdir(parents=True, exist_ok=True)
+    resolved_dest = dest_root.resolve()
+    with tarfile.open(tgz_path, "r:gz") as tf:
+        for member in tf.getmembers():
+            if member.issym() or member.islnk() or member.isdev():
+                continue
+            parts = [p for p in Path(member.name).parts if p not in ("", ".")]
+            if not parts or any(p == ".." for p in parts):
+                raise RuntimeError(f"Unsafe tar path: {member.name}")
+            if parts[0].lower() == "nioh3-mod-forge-linux":
+                parts = parts[1:]
+            if not parts:
+                continue
+            target = (resolved_dest / Path(*parts)).resolve()
+            if resolved_dest not in target.parents and target != resolved_dest:
+                raise RuntimeError(f"Tar path escapes destination: {member.name}")
+            if member.isdir():
+                target.mkdir(parents=True, exist_ok=True)
+            elif member.isfile():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with tf.extractfile(member) as src_f:
+                    data = src_f.read()
+                tmp = target.with_name("." + target.name + ".tmp")
+                tmp.write_bytes(data)
+                if target.suffix in (".sh", ".desktop") or target.name == "shrine_tk.py":
+                    tmp.chmod(0o755)
+                os.replace(tmp, target)
+    return dest_root
 
 
 def sha(path):
@@ -198,6 +286,12 @@ def install(package, game, saves, backups, running=game_running, fresh_ok=False)
                 plain(target)
             if (sha(target) if target.exists() else None) != info["before"]:
                 raise RuntimeError("Installed file changed before activation")
+            if name == "dinput8.dll" and target.exists():
+                preserved = _preserve_standalone_proxy_before_ual(game, target, backup / "payload" / name)
+                if preserved:
+                    receipt["preserved_proxy"] = {"name": preserved, "sha256": info["before"]}
+                    write_receipt(receipt_path, receipt)
+                    print(f"Coexistence: preserved existing dinput8.dll proxy as {preserved}", flush=True)
             receipt["pending"] = name
             write_receipt(receipt_path, receipt)  # recoverable intent before replace
             staged = game / (".nioh3-install-" + uuid.uuid4().hex + ".tmp")
@@ -218,6 +312,8 @@ def install(package, game, saves, backups, running=game_running, fresh_ok=False)
             receipt["installed"].append(name)
             receipt.pop("pending", None)
             write_receipt(receipt_path, receipt)
+        if os.name != "nt" and "Nioh3-Mod-Forge-Linux.tar.gz" in receipt["installed"]:
+            extract_linux_mod_forge(game / "Nioh3-Mod-Forge-Linux.tar.gz", game)
         receipt["status"] = "installed"
         write_receipt(receipt_path, receipt)
         release_lock = True

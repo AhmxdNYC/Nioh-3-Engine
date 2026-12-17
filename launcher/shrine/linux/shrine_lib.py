@@ -1,0 +1,1420 @@
+"""Shrine file rules for the Linux launcher.
+
+Same behavior as launcher/shrine/Library.cs (Windows WPF build). Constants come
+from launcher/shrine/rules.json so both launchers share one set of rules.
+
+The filename is the switch: Foo.asi is on, Foo.asi.shrine-off is off. Toggling is
+one same-folder rename (atomic on ext4/btrfs/NTFS), so a crash never leaves two
+copies. Imports always land parked (off). Nothing already present is replaced.
+Names are compared case-insensitively because the game runs under Proton/Wine,
+which treats Foo.asi and foo.asi as the same file.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import stat
+import uuid
+import zipfile
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Dict, List, Optional
+
+RULES_PATH = Path(__file__).resolve().parent.parent / "rules.json"
+
+
+def load_rules(path: Path = RULES_PATH) -> dict:
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+RULES = load_rules()
+GAME_EXE: str = RULES["game_exe"]
+MOD_EXT: str = RULES["mod_ext"]
+PARKED: str = RULES["parked_suffix"]
+PLUGIN_PREFIX = "plugins/"  # TASK #197602: plugins/*.dll mods, listed as plugins/<file>.dll (Library.cs PluginPrefix)
+ENGINE_ASI: str = RULES.get("engine_asi", "Nioh3Engine.asi")
+ENGINE_INI: str = RULES.get("engine_ini", "Nioh3Engine.ini")
+MODULE_DIRS = tuple(RULES.get("module_dirs", ["Mods", "Performance", "UI"]))
+MANIFEST_FILE: str = RULES.get("manifest_file", "manifest.ini")
+LAYOUT_FILE: str = RULES.get("layout_file", "shrine-layout.json")
+UNGROUPED: str = "Uncategorized"
+TEMP_PREFIX: str = RULES["temp_prefix"]
+MAX_BYTES: int = int(RULES["max_bytes"])
+NAMES_FILE: str = RULES["names_file"]
+RESERVED = re.compile(RULES["reserved_names"], re.IGNORECASE)
+STEAM_APP_ID: str = RULES["steam_app_id"]
+MODULE_KEY_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+BAD_CHARS = set('<>:"/\\|?*') | {chr(c) for c in range(32)}
+
+
+class ShrineError(IOError):
+    """A user-facing refusal. The message is shown as-is in the status line."""
+
+
+@dataclass
+class Mod:
+    name: str                 # active filename, e.g. StyleMeter.asi, plugins/X.dll, or Mods/StyleMeter
+    enabled: bool
+    size: int
+    conflict: bool = False
+    files: List[str] = field(default_factory=list)  # every real filename behind this mod
+    title: str = ""          # custom display name from shrine-names.json ("" = none)
+    display_name: str = ""   # DisplayName from Layout-2 manifest.ini ("" = none)
+    module_key: str = ""     # [Mods] key in Nioh3Engine.ini for Layout-2 modules ("" = Layout-1/plugin)
+
+    @property
+    def is_module(self) -> bool:
+        return bool(self.module_key)
+
+    @property
+    def shown_name(self) -> str:
+        return self.title or self.display_name or self.name
+
+    @property
+    def clash_text(self) -> str:
+        if not self.conflict:
+            return ""
+        if len(self.files) >= 2:
+            return " and ".join(self.files)
+        return (self.files[0] if self.files else self.name) + " is a link"
+
+
+@dataclass
+class Category:
+    name: str
+    mods: List[str] = field(default_factory=list)
+
+
+def matches_query(mod: Mod, query: str) -> bool:
+    """True when query is empty, or every whitespace word is found (case-insensitive)
+    in the real filename/module id, manifest DisplayName, or custom nickname."""
+    if not query or not query.strip():
+        return True
+    hay = f"{mod.name}|{mod.shown_name}|{mod.display_name}|{mod.title}".lower()
+    return all(word in hay for word in query.lower().split())
+
+
+def filter_mods(mods: List[Mod], query: str) -> List[Mod]:
+    if not query or not query.strip():
+        return list(mods)
+    return [m for m in mods if matches_query(m, query)]
+
+
+def filter_categories(categories: List[Category], by_name: Dict[str, Mod], query: str) -> List[Category]:
+    """Filter category mod lists against query; while searching, hide categories with 0 matches."""
+    searching = bool(query and query.strip())
+    out: List[Category] = []
+    for cat in categories:
+        present = [n for n in cat.mods if n.lower() in by_name]
+        if searching:
+            present = [n for n in present if matches_query(by_name[n.lower()], query)]
+            if not present:
+                continue
+        out.append(Category(name=cat.name, mods=present))
+    return out
+
+
+def is_valid_module_key(key: str) -> bool:
+    return bool(key and MODULE_KEY_RE.match(key))
+
+
+def has_module_prefix(name: str) -> bool:
+    if not name:
+        return False
+    low = name.lower()
+    return any(low.startswith(g.lower() + "/") for g in MODULE_DIRS)
+
+
+def parse_module_name(name: str) -> Optional[str]:
+    if not name:
+        return None
+    low = name.lower()
+    for g in MODULE_DIRS:
+        prefix = g.lower() + "/"
+        if low.startswith(prefix):
+            rest = name[len(prefix):]
+            return rest if is_valid_module_key(rest) else None
+    return None
+
+
+def _is_safe_dll_name(file: str) -> bool:
+    return bool(
+        file and len(file) <= 64 and file == os.path.basename(file)
+        and ".." not in file and not any(c in BAD_CHARS for c in file)
+        and _ends(file, ".dll") and len(file) > 4 and not RESERVED.match(file)
+    )
+
+
+def _clean_display_name(raw: str) -> str:
+    if not raw or not raw.strip():
+        return ""
+    cleaned = "".join(c for c in raw if ord(c) >= 32)
+    return " ".join(cleaned.split())[:80]
+
+
+def _decode_ini_bytes(raw: bytes) -> tuple:
+    if raw.startswith(b"\xff\xfe"):
+        return raw[2:].decode("utf-16-le", errors="replace"), "utf-16-le-bom"
+    if raw.startswith(b"\xfe\xff"):
+        return raw[2:].decode("utf-16-be", errors="replace"), "utf-16-be-bom"
+    if raw.startswith(b"\xef\xbb\xbf"):
+        return raw[3:].decode("utf-8", errors="replace"), "utf-8-sig"
+    return raw.decode("utf-8", errors="replace"), "utf-8"
+
+
+def _encode_ini_text(text: str, enc: str) -> bytes:
+    if enc == "utf-16-le-bom":
+        return b"\xff\xfe" + text.encode("utf-16-le")
+    if enc == "utf-16-be-bom":
+        return b"\xfe\xff" + text.encode("utf-16-be")
+    if enc == "utf-8-sig":
+        return b"\xef\xbb\xbf" + text.encode("utf-8")
+    return text.encode("utf-8")
+
+
+def _parse_ini_enabled(raw_value: str) -> bool:
+    s = (raw_value or "").lstrip()
+    m = re.match(r"^[+-]?[0-9]+", s)
+    if not m:
+        return False
+    try:
+        return int(m.group(0)) != 0
+    except ValueError:
+        return True
+
+
+def _replace_ini_line_value(line: str, new_value: str) -> str:
+    eq = line.find("=")
+    if eq < 0:
+        return line
+    prefix = line[: eq + 1]
+    rest = line[eq + 1 :]
+    lead = 0
+    while lead < len(rest) and rest[lead] in (" ", "\t"):
+        lead += 1
+    comment = -1
+    for i in range(lead, len(rest)):
+        if rest[i] in (";", "#"):
+            comment = i
+            break
+    tail = ""
+    if comment >= 0:
+        ws = comment
+        while ws > lead and rest[ws - 1] in (" ", "\t"):
+            ws -= 1
+        tail = rest[ws:]
+    return prefix + rest[:lead] + new_value + tail
+
+
+def _update_mods_ini_text(text: str, key: str, enabled: bool, nl: str) -> str:
+    val = "1" if enabled else "0"
+    if not text:
+        return f"[Mods]{nl}{key}={val}{nl}"
+    lines = text.splitlines()
+    in_mods = False
+    saw_mods_key = False
+    saw_blank_in_mods = False
+    mods_header = -1
+    mods_insert_at = -1
+    matched: List[int] = []
+    key_low = key.lower()
+    for i, raw in enumerate(lines):
+        trimmed = raw.strip()
+        if not trimmed:
+            if in_mods:
+                saw_blank_in_mods = True
+            continue
+        if trimmed[0] in (";", "#"):
+            if in_mods and not saw_blank_in_mods and not saw_mods_key:
+                mods_insert_at = i + 1
+            continue
+        if trimmed[0] == "[" and "]" in trimmed:
+            sec = trimmed[1 : trimmed.index("]")].strip()
+            is_mods = sec.lower() == "mods"
+            if is_mods and mods_header < 0:
+                mods_header = i
+                mods_insert_at = i + 1
+                saw_mods_key = False
+                saw_blank_in_mods = False
+            in_mods = is_mods
+            continue
+        if not in_mods:
+            continue
+        saw_mods_key = True
+        saw_blank_in_mods = False
+        mods_insert_at = i + 1
+        eq = trimmed.find("=")
+        if eq > 0 and trimmed[:eq].strip().lower() == key_low:
+            matched.append(i)
+    if matched:
+        for idx in matched:
+            lines[idx] = _replace_ini_line_value(lines[idx], val)
+    elif mods_header >= 0:
+        lines.insert(mods_insert_at, f"{key}={val}")
+    else:
+        if lines and lines[-1].strip():
+            lines.append("")
+        lines.append("[Mods]")
+        lines.append(f"{key}={val}")
+    return nl.join(lines) + nl
+
+
+def _is_link(path: str) -> bool:
+    try:
+        return stat.S_ISLNK(os.lstat(path).st_mode)
+    except OSError:
+        return False
+
+
+def _ends(name: str, suffix: str) -> bool:
+    return name.lower().endswith(suffix.lower())
+
+
+def validate_name(name: str) -> None:
+    if (not name or name != os.path.basename(name) or name != Path(name).name
+            or any(c in BAD_CHARS for c in name) or not _ends(name, MOD_EXT)
+            or len(name) <= len(MOD_EXT) or name.endswith(".") or name.endswith(" ")
+            or RESERVED.match(name)):
+        raise ShrineError("Choose a mod with a valid .asi filename.")
+
+
+_UAL = (
+    b"Ultimate-ASI-Loader",
+    b"IsUltimateASILoader",
+    b"ThirteenAG",
+    "Ultimate ASI Loader".encode("utf-16-le"),
+)
+
+
+_GRAPHICS_PROXIES = (
+    b"OptiScaler",
+    b"reshade.me",
+    b"crosire",
+    b"ReShade64",
+    "ReShade".encode("utf-16-le"),
+    b"SpecialK",
+    b"Special K",
+    b"dxvk",
+    b"vkd3d",
+)
+
+
+def _is_ual(data: bytes) -> bool:
+    return any(needle in data for needle in _UAL)
+
+
+def _is_graphics_proxy(data: bytes) -> bool:
+    return any(needle in data for needle in _GRAPHICS_PROXIES)
+
+
+def _is_microsoft_dll(data: bytes) -> bool:
+    return "Microsoft Corporation".encode("utf-16-le") in data
+
+
+def _folder_has_standalone_proxy(path: str) -> bool:
+    if not path or not os.path.isdir(path) or _is_link(path):
+        return False
+    dll = _named(path, "dinput8.dll")
+    if not dll or not os.path.isfile(dll) or _is_link(dll):
+        return False
+    try:
+        if any(_ends(n, MOD_EXT) for n in os.listdir(path)):
+            return False
+        sz = os.path.getsize(dll)
+        if sz == 0 or sz > MAX_BYTES:
+            return False
+        data = _read_limited(dll)
+    except OSError:
+        return False
+    return not _is_ual(data) and not _is_graphics_proxy(data) and not _is_microsoft_dll(data)
+
+
+def proxy_mod_pack_dir(path: str) -> Optional[str]:
+    """Return folder holding a standalone non-UAL dinput8.dll proxy mod (e.g. Cancel Mod, nioh3fps), or None."""
+    if not path or _is_link(path):
+        return None
+    if os.path.isfile(path) and os.path.basename(path).lower() == "dinput8.dll":
+        parent = os.path.dirname(os.path.abspath(path))
+        return parent if _folder_has_standalone_proxy(parent) else None
+    if not os.path.isdir(path):
+        return None
+    if _folder_has_standalone_proxy(path):
+        return path
+    try:
+        subs = [os.path.join(path, n) for n in os.listdir(path)
+                if os.path.isdir(os.path.join(path, n)) and not _is_link(os.path.join(path, n))]
+    except OSError:
+        return None
+    if len(subs) == 1 and _folder_has_standalone_proxy(subs[0]):
+        return subs[0]
+    return None
+
+
+def _folder_has_plugin_dlls(path: str) -> bool:
+    if not path or not os.path.isdir(path) or _is_link(path):
+        return False
+    try:
+        names = os.listdir(path)
+    except OSError:
+        return False
+    if any(_ends(n, MOD_EXT) for n in names):
+        return False
+    if any(n.lower() in ("dinput8.dll", "winmm.dll", "version.dll", "dxgi.dll", "d3d12.dll") for n in names):
+        return False
+    return any(_ends(n, ".dll") and os.path.isfile(os.path.join(path, n)) and not _is_link(os.path.join(path, n)) for n in names)
+
+
+def plugin_pack_dir(path: str) -> Optional[str]:
+    """Return folder holding plugins/*.dll (e.g. ModSuite payload/plugins), or None."""
+    if not path or not os.path.isdir(path) or _is_link(path):
+        return None
+    for cand in (os.path.join(path, "payload", "plugins"), os.path.join(path, "plugins"), path):
+        if _folder_has_plugin_dlls(cand):
+            return cand
+    try:
+        for n in os.listdir(path):
+            sub = os.path.join(path, n)
+            if os.path.isdir(sub) and not _is_link(sub):
+                for cand in (os.path.join(sub, "payload", "plugins"), os.path.join(sub, "plugins")):
+                    if _folder_has_plugin_dlls(cand):
+                        return cand
+    except OSError:
+        pass
+    return None
+
+
+def derive_standalone_proxy_asi_name(root: str, dll_bytes: bytes) -> Optional[str]:
+    stem = None
+    if root and os.path.isdir(root):
+        if _named(root, "cancel.ini") or any(k in dll_bytes for k in (b"cancel.ini", b"CANCEL-MOD", b"cancel_mod")):
+            stem = "cancel"
+        elif _named(root, "nioh3fps.ini") or b"nioh3fps" in dll_bytes:
+            stem = "nioh3fps"
+    if not stem:
+        stem = "dinput8Proxy"
+    for n in range(1, 100):
+        cand = f"{stem}.asi" if n == 1 else f"{stem}-{n}.asi"
+        active = _named(root, cand)
+        parked = _named(root, cand + PARKED)
+        if active and os.path.isfile(active):
+            try:
+                if open(active, "rb").read() == dll_bytes:
+                    return None
+            except OSError:
+                pass
+            continue
+        if parked and os.path.isfile(parked):
+            try:
+                if open(parked, "rb").read() == dll_bytes:
+                    return None
+            except OSError:
+                pass
+            continue
+        return cand
+    return None
+
+
+def preserve_standalone_proxy_before_ual(root: str, incoming_ual: bytes) -> Optional[str]:
+    """Before UAL replaces root/dinput8.dll, preserve any existing standalone proxy mod (e.g. Cancel Mod -> cancel.asi)."""
+    if not root or not os.path.isdir(root) or not _is_ual(incoming_ual):
+        return None
+    dinput = _named(root, "dinput8.dll")
+    if not dinput or not os.path.isfile(dinput) or _is_link(dinput):
+        return None
+    try:
+        sz = os.path.getsize(dinput)
+        if sz == 0 or sz > MAX_BYTES:
+            return None
+        with open(dinput, "rb") as fh:
+            existing = fh.read()
+    except OSError:
+        return None
+    if _is_ual(existing) or _is_microsoft_dll(existing):
+        return None
+    if _is_graphics_proxy(existing):
+        hooked = os.path.join(root, "dinput8Hooked.dll")
+        if not os.path.lexists(hooked):
+            _write_new(hooked, existing)
+            return "Preserved existing graphics proxy dinput8.dll as dinput8Hooked.dll."
+        return None
+    asi_name = derive_standalone_proxy_asi_name(root, existing)
+    if not asi_name:
+        return None
+    _write_new(os.path.join(root, asi_name), existing)
+    return f"Preserved existing standalone proxy dinput8.dll as {asi_name} so it loads alongside Engine Fix."
+
+
+def scan_loader_clashes(root: str) -> List[tuple]:
+    """Return list of (left, right, why) loader/proxy clashes, including Scenario B standalone proxy blocking .asi mods."""
+    clashes: List[tuple] = []
+    if not root or not os.path.isdir(root):
+        return clashes
+    proxies = {}
+    for pname in ("dinput8.dll", "winmm.dll", "version.dll", "dxgi.dll", "d3d12.dll"):
+        p = _named(root, pname)
+        if not p or not os.path.isfile(p) or _is_link(p):
+            continue
+        try:
+            data = _read_limited(p)
+        except OSError:
+            continue
+        if _is_ual(data):
+            kind = "ual"
+        elif _is_graphics_proxy(data):
+            kind = "graphics"
+        elif _is_microsoft_dll(data):
+            kind = "microsoft"
+        else:
+            kind = "unknown"
+        proxies[pname] = kind
+
+    if "dxgi.dll" in proxies and "d3d12.dll" in proxies:
+        clashes.append(("dxgi.dll", "d3d12.dll", "Both dxgi.dll and d3d12.dll are present in the game folder."))
+    uals = sorted(k for k, v in proxies.items() if v == "ual")
+    if len(uals) >= 2:
+        clashes.append((uals[0], uals[1], f"Two ASI loaders ({', '.join(uals)}). Every .asi can load twice."))
+    if not uals and proxies.get("dinput8.dll") == "unknown":
+        asis = sorted(n for n in os.listdir(root)
+                      if _ends(n, MOD_EXT) and os.path.isfile(os.path.join(root, n)) and not _is_link(os.path.join(root, n)))
+        if asis:
+            hint = "Cancel Mod" if _named(root, "cancel.ini") else ("nioh3fps" if _named(root, "nioh3fps.ini") else "a standalone proxy mod")
+            clashes.append((
+                "dinput8.dll", asis[0],
+                f"dinput8.dll is {hint} (not Ultimate ASI Loader), so {len(asis)} .asi mod(s) cannot load. "
+                f"Re-run setup or install an ASI loader — {hint} will be preserved as an .asi."
+            ))
+    return clashes
+
+
+def _named(directory: str, name: str) -> Optional[str]:
+    low = name.lower()
+    try:
+        names = os.listdir(directory)
+    except OSError:
+        return None
+    for entry in names:
+        if entry.lower() == low:
+            return os.path.join(directory, entry)
+    return None
+
+
+def _folder_has_loader(path: str) -> bool:
+    asi = _named(path, "Nioh3SkillMod.asi")
+    dll = _named(path, "dinput8.dll")
+    if not asi or not dll or _is_link(asi) or _is_link(dll):
+        return False
+    if not os.path.isfile(asi) or not os.path.isfile(dll):
+        return False
+    try:
+        with open(dll, "rb") as handle:
+            data = handle.read()
+    except OSError:
+        return False
+    return _is_ual(data)
+
+
+def skill_pack_dir(path: str) -> bool:
+    """True when path is a Skill Mod v1.9 folder, or wraps exactly one."""
+    if not path or not os.path.isdir(path) or _is_link(path):
+        return False
+    if _folder_has_loader(path):
+        return True
+    try:
+        names = os.listdir(path)
+    except OSError:
+        return False
+    dirs = [n for n in names if os.path.isdir(os.path.join(path, n)) and not _is_link(os.path.join(path, n))]
+    files = [n for n in names if os.path.isfile(os.path.join(path, n)) and not _is_link(os.path.join(path, n))]
+    return len(dirs) == 1 and not files and _folder_has_loader(os.path.join(path, dirs[0]))
+
+
+def expand(path: str) -> List[str]:
+    """A dropped path -> the files to import. A folder gives its top-level .asi files."""
+    if not path or not path.strip():
+        raise ShrineError("Drop a mod file.")
+    path = os.path.abspath(path)
+    if os.path.isdir(path):
+        if _is_link(path):
+            raise ShrineError("Links are not imported.")
+        if skill_pack_dir(path) or proxy_mod_pack_dir(path) or plugin_pack_dir(path):
+            return [path]
+        found = sorted(os.path.join(path, n) for n in os.listdir(path)
+                       if _ends(n, MOD_EXT) and os.path.isfile(os.path.join(path, n))
+                       and not _is_link(os.path.join(path, n)))
+        if not found:
+            raise ShrineError("That folder has no .asi mods.")
+        return found
+    return [path]
+
+
+def parse_drop(tk_data: str, splitlist) -> List[str]:
+    """Turn a tkdnd drop payload ('{/a b/x.asi} /c/y.zip') or file:// URIs into paths."""
+    out = []
+    for item in splitlist(tk_data):
+        item = str(item)
+        if item.startswith("file://"):
+            from urllib.parse import unquote, urlparse
+            item = unquote(urlparse(item).path)
+        if item:
+            out.append(item)
+    return out
+
+
+class Library:
+    def __init__(self, path: str):
+        if not path or not str(path).strip():
+            raise ShrineError("Choose the folder containing Nioh3.exe.")
+        self.root = os.path.abspath(os.path.expanduser(str(path)))
+        if not self._find_exe():
+            raise ShrineError("Choose the folder containing Nioh3.exe.")
+
+    def _find_exe(self) -> bool:
+        try:
+            return any(n.lower() == GAME_EXE.lower() and os.path.isfile(os.path.join(self.root, n))
+                       for n in os.listdir(self.root))
+        except OSError:
+            return False
+
+    # ---- paths -------------------------------------------------------------
+    def _inside(self, name: str) -> str:
+        if name.lower().startswith(PLUGIN_PREFIX):
+            # TASK #197602: plugins/<file>.dll (NIOH3-Plugin-Loader mods, hosted by Nioh3Engine.asi)
+            file = name[len(PLUGIN_PREFIX):]
+            if (not file or file != os.path.basename(file) or any(c in BAD_CHARS for c in file)
+                    or not _ends(file, ".dll") or len(file) <= 4 or RESERVED.match(file)):
+                raise ShrineError("Choose a plugin with a valid .dll filename.")
+            pdir = os.path.join(self.root, "plugins")
+            full = os.path.abspath(os.path.join(pdir, file))
+            if os.path.dirname(full) != os.path.abspath(pdir):
+                raise ShrineError("The mod path leaves the plugins folder.")
+            return full
+        validate_name(name)
+        full = os.path.abspath(os.path.join(self.root, name))
+        if os.path.dirname(full) != self.root:
+            raise ShrineError("The mod path leaves the game folder.")
+        return full
+
+    def _occupied(self, name: str, directory: Optional[str] = None) -> Optional[str]:
+        """Return the real filename that already uses this name (any case), if any."""
+        low = name.lower()
+        for n in os.listdir(directory or self.root):
+            if n.lower() == low:
+                return n
+        return None
+
+    @staticmethod
+    def _regular(path: str) -> None:
+        if _is_link(path) or not os.path.isfile(path):
+            raise ShrineError("Choose a regular file. Links and folders are protected.")
+
+    # ---- layout 2 ----------------------------------------------------------
+    def _has_layout2(self) -> bool:
+        return bool(_named(self.root, ENGINE_ASI) or _named(self.root, ENGINE_ASI + PARKED))
+
+    def _engine_ini_path(self) -> str:
+        existing = _named(self.root, ENGINE_INI)
+        return existing if existing else os.path.join(self.root, ENGINE_INI)
+
+    @staticmethod
+    def _read_manifest(mod_dir: str) -> tuple:
+        m_name, m_display, m_dll = "", "", ""
+        path = _named(mod_dir, MANIFEST_FILE)
+        if not path or _is_link(path) or not os.path.isfile(path):
+            return m_name, m_display, m_dll
+        try:
+            if os.lstat(path).st_size > 65536:
+                return m_name, m_display, m_dll
+            with open(path, "rb") as f:
+                text, _ = _decode_ini_bytes(f.read())
+        except OSError:
+            return m_name, m_display, m_dll
+        in_mod = False
+        for raw in text.splitlines():
+            line = raw.strip()
+            if not line or line[0] in (";", "#"):
+                continue
+            if line[0] == "[" and "]" in line:
+                in_mod = line[1 : line.index("]")].strip().lower() == "mod"
+                continue
+            if not in_mod or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            kl, v = k.strip().lower(), v.strip()
+            if kl == "name" and is_valid_module_key(v):
+                m_name = v
+            elif kl == "displayname":
+                m_display = _clean_display_name(v)
+            elif kl == "dll" and _is_safe_dll_name(v):
+                m_dll = v
+        return m_name, m_display, m_dll
+
+    @staticmethod
+    def _find_module_dll(mod_dir: str, folder: str, manifest_dll: str) -> Optional[str]:
+        if manifest_dll:
+            exact = _named(mod_dir, manifest_dll)
+            if exact and (os.path.isfile(exact) or _is_link(exact)):
+                return exact
+        try:
+            entries = sorted(os.listdir(mod_dir), key=str.lower)
+        except OSError:
+            return None
+        dlls = []
+        for entry in entries:
+            full = os.path.join(mod_dir, entry)
+            if _ends(entry, ".dll") and (os.path.isfile(full) or _is_link(full)):
+                dlls.append((entry, full))
+        if not dlls:
+            return None
+        direct = (folder + ".dll").lower()
+        prefixed = ("nioh3" + folder + ".dll").lower()
+        for entry, full in dlls:
+            if entry.lower() == direct:
+                return full
+        for entry, full in dlls:
+            if entry.lower() == prefixed:
+                return full
+        return dlls[0][1]
+
+    def _read_engine_ini_mods(self) -> Dict[str, bool]:
+        result: Dict[str, bool] = {}
+        path = self._engine_ini_path()
+        if not os.path.isfile(path) or _is_link(path):
+            return result
+        try:
+            with open(path, "rb") as f:
+                text, _ = _decode_ini_bytes(f.read())
+        except OSError:
+            return result
+        in_mods = False
+        for raw in text.splitlines():
+            line = raw.strip()
+            if not line or line[0] in (";", "#"):
+                continue
+            if line[0] == "[" and "]" in line:
+                in_mods = line[1 : line.index("]")].strip().lower() == "mods"
+                continue
+            if not in_mods or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            kl = k.strip().lower()
+            if kl and kl not in result:
+                result[kl] = _parse_ini_enabled(v)
+        return result
+
+    def _write_engine_ini_mod(self, key: str, enabled: bool) -> None:
+        if not is_valid_module_key(key):
+            raise ShrineError("Choose a module with a valid name.")
+        path = self._engine_ini_path()
+        if os.path.isdir(path) or _is_link(path):
+            raise ShrineError("Nioh3Engine.ini is a link. It was left alone.")
+        enc = "utf-8"
+        nl = "\r\n" if os.name == "nt" else "\n"
+        existing = ""
+        if os.path.isfile(path):
+            with open(path, "rb") as f:
+                existing, enc = _decode_ini_bytes(f.read())
+            if "\r\n" in existing:
+                nl = "\r\n"
+            elif "\n" in existing:
+                nl = "\n"
+        updated = _update_mods_ini_text(existing, key, enabled, nl)
+        payload = _encode_ini_text(updated, enc)
+        tmp = os.path.join(self.root, TEMP_PREFIX + uuid.uuid4().hex + ".tmp")
+        try:
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o644)
+            with os.fdopen(fd, "wb") as fout:
+                fout.write(payload)
+                fout.flush()
+                os.fsync(fout.fileno())
+            if _is_link(path):
+                raise ShrineError("Nioh3Engine.ini is a link. It was left alone.")
+            os.replace(tmp, path)
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+
+    # ---- read --------------------------------------------------------------
+    def read(self) -> List[Mod]:
+        mods: Dict[str, Mod] = {}
+        titles = self.titles()
+        for n in sorted(os.listdir(self.root), key=str.lower):
+            full = os.path.join(self.root, n)
+            off = _ends(n, MOD_EXT + PARKED)
+            if not off and not _ends(n, MOD_EXT):
+                continue
+            if os.path.isdir(full) and not _is_link(full):
+                continue
+            name = n[: -len(PARKED)] if off else n
+            key = name.lower()
+            if key in mods:
+                other = mods[key]
+                other.conflict = True
+                other.files.append(n)
+                continue
+            try:
+                size = os.lstat(full).st_size
+            except OSError:
+                size = 0
+            mods[key] = Mod(name=name, enabled=not off, size=size, conflict=_is_link(full),
+                            files=[n], title=titles.get(key, ""))
+        pdir = os.path.join(self.root, "plugins")
+        if os.path.isdir(pdir) and not _is_link(pdir):
+            for n in sorted(os.listdir(pdir), key=str.lower):
+                full = os.path.join(pdir, n)
+                off = _ends(n, ".dll" + PARKED)
+                if (not off and not _ends(n, ".dll")) or (os.path.isdir(full) and not _is_link(full)):
+                    continue
+                name = PLUGIN_PREFIX + (n[: -len(PARKED)] if off else n)
+                key = name.lower()
+                if key in mods:
+                    mods[key].conflict = True
+                    mods[key].files.append(PLUGIN_PREFIX + n)
+                    continue
+                try:
+                    size = os.lstat(full).st_size
+                except OSError:
+                    size = 0
+                mods[key] = Mod(name=name, enabled=not off, size=size, conflict=_is_link(full),
+                                files=[PLUGIN_PREFIX + n], title=titles.get(key, ""))
+        if self._has_layout2():
+            ini_mods = self._read_engine_ini_mods()
+            seen_keys: Dict[str, Mod] = {}
+            for group in MODULE_DIRS:
+                gdir = _named(self.root, group)
+                if not gdir or not os.path.isdir(gdir) or _is_link(gdir):
+                    continue
+                try:
+                    subdirs = sorted(os.listdir(gdir), key=str.lower)
+                except OSError:
+                    continue
+                for folder in subdirs:
+                    if not folder or folder.startswith("."):
+                        continue
+                    sdir = os.path.join(gdir, folder)
+                    if not os.path.isdir(sdir) or _is_link(sdir):
+                        continue
+                    m_name, m_display, m_dll = self._read_manifest(sdir)
+                    dll_path = self._find_module_dll(sdir, folder, m_dll)
+                    if not dll_path:
+                        continue
+                    mod_key = m_name if m_name else (folder if is_valid_module_key(folder) else "")
+                    if not mod_key:
+                        continue
+                    rel_dll = f"{group}/{folder}/{os.path.basename(dll_path)}"
+                    klow = mod_key.lower()
+                    if klow in seen_keys:
+                        seen_keys[klow].conflict = True
+                        seen_keys[klow].files.append(rel_dll)
+                        continue
+                    mod_name = f"{group}/{mod_key}"
+                    mkey = mod_name.lower()
+                    enabled = ini_mods.get(klow, True)
+                    try:
+                        size = os.lstat(dll_path).st_size
+                    except OSError:
+                        size = 0
+                    mod = Mod(
+                        name=mod_name,
+                        enabled=enabled,
+                        size=size,
+                        conflict=_is_link(dll_path),
+                        files=[rel_dll],
+                        title=titles.get(mkey, ""),
+                        display_name=m_display,
+                        module_key=mod_key,
+                    )
+                    seen_keys[klow] = mod
+                    mods[mkey] = mod
+        return sorted(mods.values(), key=lambda m: m.name.lower())
+
+    def read_categories(self, mods: Optional[List[Mod]] = None) -> tuple:
+        """Read shrine-layout.json categories (shared with Windows Arrangement.cs).
+        Returns (categories, has_layout_file)."""
+        if mods is None:
+            mods = self.read()
+        mod_names = [m.name for m in mods]
+        path = _named(self.root, LAYOUT_FILE)
+        groups: List[Category] = []
+        has_layout = False
+        if path and os.path.isfile(path) and not _is_link(path):
+            try:
+                with open(path, "r", encoding="utf-8") as f:
+                    raw = json.load(f)
+                if isinstance(raw, list):
+                    assigned = set()
+                    titles = set()
+                    valid = True
+                    parsed: List[Category] = []
+                    for item in raw:
+                        if not isinstance(item, dict):
+                            valid = False
+                            break
+                        cname = item.get("Name")
+                        cmods = item.get("Mods")
+                        if (not isinstance(cname, str) or not cname.strip()
+                                or cname.lower() in titles or not isinstance(cmods, list)):
+                            valid = False
+                            break
+                        titles.add(cname.lower())
+                        entries: List[str] = []
+                        for fn in cmods:
+                            if not isinstance(fn, str) or not fn.strip() or fn.lower() in assigned:
+                                valid = False
+                                break
+                            assigned.add(fn.lower())
+                            entries.append(fn)
+                        if not valid:
+                            break
+                        parsed.append(Category(name=cname, mods=entries))
+                    if valid:
+                        groups = parsed
+                        has_layout = True
+            except (OSError, ValueError):
+                pass
+        assigned = {fn.lower() for g in groups for fn in g.mods}
+        other = next((g for g in groups if g.name.lower() == UNGROUPED.lower()), None)
+        if other is None:
+            other = Category(name=UNGROUPED, mods=[])
+            groups.append(other)
+        for name in mod_names:
+            if name.lower() not in assigned:
+                assigned.add(name.lower())
+                other.mods.append(name)
+        return groups, has_layout
+
+    def clashes(self) -> List[Mod]:
+        return [m for m in self.read() if m.conflict]
+
+    # ---- toggle ------------------------------------------------------------
+    def toggle(self, mod: Mod) -> bool:
+        if mod.is_module or has_module_prefix(mod.name):
+            key = mod.module_key or parse_module_name(mod.name) or ""
+            if not is_valid_module_key(key):
+                raise ShrineError("Choose a module with a valid name.")
+            if mod.conflict:
+                raise ShrineError("Resolve the conflict in the game folder.")
+            nxt = not mod.enabled
+            self._write_engine_ini_mod(key, nxt)
+            return nxt
+        active = self._inside(mod.name)
+        parked = active + PARKED
+        src, dst = (active, parked) if mod.enabled else (parked, active)
+        self._regular(src)
+        if os.path.lexists(dst) or self._occupied(os.path.basename(dst), os.path.dirname(dst)):
+            raise ShrineError("Both filenames are occupied. Resolve the conflict in the game folder.")
+        # os.rename would replace on POSIX; the check above plus link() keeps it non-destructive.
+        try:
+            os.link(src, dst)
+            os.unlink(src)
+        except (OSError, NotImplementedError):
+            if os.path.lexists(dst):
+                raise ShrineError("Both filenames are occupied. Resolve the conflict in the game folder.")
+            os.rename(src, dst)
+        return not mod.enabled
+
+    # ---- custom names --------------------------------------------------------
+    def _names_path(self) -> str:
+        return os.path.join(self.root, NAMES_FILE)
+
+    def titles(self) -> Dict[str, str]:
+        """Custom names keyed by lower-case active filename. Survives on/off renames."""
+        p = self._names_path()
+        if not os.path.isfile(p) or _is_link(p):
+            return {}
+        try:
+            with open(p, "r", encoding="utf-8") as f:
+                raw = json.load(f)
+        except (OSError, ValueError):
+            return {}
+        if not isinstance(raw, dict):
+            return {}
+        return {str(k).lower(): str(v) for k, v in raw.items() if isinstance(v, str) and v.strip()}
+
+    def set_title(self, mod_name: str, title: str) -> None:
+        if has_module_prefix(mod_name):
+            if not parse_module_name(mod_name):
+                raise ShrineError("Choose a module with a valid name.")
+        else:
+            self._inside(mod_name)  # .asi names and plugins/<file>.dll names (TASK #197602)
+        title = " ".join((title or "").split())[:80]
+        p = self._names_path()
+        if _is_link(p):
+            raise ShrineError("The names file is a link. It was left alone.")
+        names = {}
+        if os.path.isfile(p):
+            try:
+                with open(p, "r", encoding="utf-8") as f:
+                    names = json.load(f)
+                if not isinstance(names, dict):
+                    names = {}
+            except (OSError, ValueError):
+                names = {}
+        names = {k: v for k, v in names.items() if str(k).lower() != mod_name.lower()}
+        if title:
+            names[mod_name] = title
+        tmp = os.path.join(self.root, TEMP_PREFIX + uuid.uuid4().hex + ".tmp")
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(dict(sorted(names.items(), key=lambda kv: kv[0].lower())), f,
+                          ensure_ascii=False, indent=2)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, p)
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+
+    # ---- import ------------------------------------------------------------
+    def import_mod(self, source: str, limit: int = MAX_BYTES) -> str:
+        self.last_note = ""
+        if os.path.isdir(source):
+            if _is_link(source):
+                raise ShrineError("Links are not imported.")
+            if not skill_pack_dir(source):
+                raise ShrineError("Choose a regular file. Links and folders are protected.")
+            self.last_note = self.import_skill_pack(source, limit)
+            return "Nioh3SkillMod.asi"
+        self._regular(source)
+        with open(source, "rb") as fin:
+            if not _ends(source, ".zip"):
+                return self._store(os.path.basename(source), fin, os.fstat(fin.fileno()).st_size, limit)
+            try:
+                zf = zipfile.ZipFile(fin)
+            except zipfile.BadZipFile:
+                raise ShrineError("That ZIP could not be read.")
+            with zf:
+                files = [i for i in zf.infolist() if not i.is_dir() and os.path.basename(i.filename)]
+                if len(files) == 1 and _ends(files[0].filename, MOD_EXT):
+                    only = files[0]
+                    with zf.open(only) as stream:
+                        return self._store(os.path.basename(only.filename.replace("\\", "/")),
+                                           stream, only.file_size, limit)
+        if self._zip_is_skill_pack(source, limit):
+            self.last_note = self.import_skill_pack(source, limit)
+            return "Nioh3SkillMod.asi"
+        raise ShrineError("This ZIP needs manual setup. Install its files using the mod "
+                          "author's instructions, then refresh the library.")
+
+    def import_skill_pack(self, source: str, limit: int = MAX_BYTES) -> str:
+        """Copy a Skill Mod v1.9 drop. Never overwrites a file. Returns the status sentence."""
+        owned = None
+        try:
+            root = source
+            if os.path.isfile(source):
+                # Keep the extract beside the game folder, not inside it.
+                owned = os.path.join(os.path.dirname(self.root), ".shrine-pack-" + uuid.uuid4().hex)
+                os.makedirs(owned)
+                _extract_zip(source, owned, limit)
+                root = owned
+            pack = _skill_root(root)
+            if pack is None:
+                raise ShrineError("That folder is not the Skill Mod loader drop.")
+            outside = os.path.abspath(pack)
+            game = os.path.abspath(self.root)
+            if outside == game or outside.startswith(game + os.sep) or game.startswith(outside + os.sep):
+                raise ShrineError("Drop the mod from outside the game folder.")
+            asi = _named(pack, "Nioh3SkillMod.asi")
+            loader = _named(pack, "dinput8.dll")
+            data = _named(pack, "Nioh3SkillMod")
+            if not asi or not loader:
+                raise ShrineError("That folder is not the Skill Mod loader drop.")
+            if (os.path.getsize(asi) > limit or os.path.getsize(loader) > limit
+                    or os.path.getsize(asi) == 0 or os.path.getsize(loader) == 0):
+                raise ShrineError("Choose a mod between 1 byte and 256 MB.")
+            if not _is_ual(_read_limited(loader)):
+                raise ShrineError("That folder is not the Skill Mod loader drop.")
+            dest_name = self._loader_dest()
+            if self._occupied("Nioh3SkillMod.asi") or self._occupied("Nioh3SkillMod.asi" + PARKED):
+                raise ShrineError("Nioh3SkillMod.asi already exists. The existing mod was kept.")
+            created: List[str] = []
+            try:
+                if data and os.path.isdir(data) and not _is_link(data) and not self._occupied("Nioh3SkillMod") and not os.path.isdir(os.path.join(self.root, "Nioh3SkillMod")):
+                    copied = _copy_tree(data, os.path.join(self.root, "Nioh3SkillMod"), limit)
+                    created.extend(copied)
+                with open(asi, "rb") as handle:
+                    self._store("Nioh3SkillMod.asi", handle, os.path.getsize(asi), limit)
+                created.append(os.path.join(self.root, "Nioh3SkillMod.asi" + PARKED))
+                if dest_name:
+                    target = os.path.join(self.root, dest_name)
+                    if os.path.lexists(target):
+                        raise ShrineError(dest_name + " already exists. The existing file was kept.")
+                    with open(loader, "rb") as handle:
+                        blob = handle.read()
+                    _write_new(target, blob)
+                    created.append(target)
+            except Exception:
+                for path in reversed(created):
+                    _delete_created(path)
+                raise
+            if dest_name is None:
+                kept = self._root_file("dinput8.dll")
+                if kept and _is_ual(_read_limited(kept)):
+                    return "Nioh3SkillMod brought in, off until you turn it on. Kept the ASI loader already named dinput8.dll."
+                return "Nioh3SkillMod brought in, off until you turn it on. Kept the ASI loader already in the folder. The existing dinput8.dll was kept."
+            if dest_name.lower() == "dinput8.dll":
+                return "Nioh3SkillMod brought in, off until you turn it on. The loader is dinput8.dll."
+            return "Nioh3SkillMod brought in, off until you turn it on. The loader is " + dest_name + ". The existing dinput8.dll was kept."
+        finally:
+            if owned:
+                _delete_created(owned)
+
+    def _loader_dest(self) -> Optional[str]:
+        dinput = self._root_file("dinput8.dll")
+        if dinput is None:
+            return "dinput8.dll"
+        if os.path.isfile(dinput) and not _is_link(dinput) and _is_ual(_read_limited(dinput)):
+            return None
+        for name in ("winmm.dll", "version.dll"):
+            if self._root_file(name) is None:
+                return name
+        raise ShrineError("dinput8.dll, winmm.dll, and version.dll are already in the folder. The existing files were kept.")
+
+    def _root_file(self, name: str) -> Optional[str]:
+        found = _named(self.root, name)
+        if found and os.path.isdir(found):
+            return found
+        return found
+
+    def _zip_is_skill_pack(self, source: str, limit: int) -> bool:
+        probe = os.path.join(os.path.dirname(self.root), ".shrine-probe-" + uuid.uuid4().hex)
+        try:
+            os.makedirs(probe)
+            _extract_zip(source, probe, limit)
+            return _skill_root(probe) is not None
+        except (OSError, zipfile.BadZipFile, ShrineError):
+            return False
+        finally:
+            _delete_created(probe)
+
+    def _taken(self, name: str) -> bool:
+        return bool(self._occupied(name) or self._occupied(name + PARKED))
+
+    def _store(self, name: str, fin, length: int, limit: int) -> str:
+        active = self._inside(name)
+        parked = active + PARKED
+        if self._taken(name):
+            raise ShrineError(name + " already exists. The existing mod was kept.")
+        if limit <= 0 or limit > MAX_BYTES or length > limit or length == 0:
+            raise ShrineError("Choose a mod between 1 byte and 256 MB.")
+        tmp = os.path.join(self.root, TEMP_PREFIX + uuid.uuid4().hex + ".tmp")
+        try:
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o644)
+            with os.fdopen(fd, "wb") as fout:
+                got = 0
+                while True:
+                    chunk = fin.read(81920)
+                    if not chunk:
+                        break
+                    got += len(chunk)
+                    if got > limit or (length >= 0 and got > length):
+                        raise ShrineError("The mod is larger than it claimed.")
+                    fout.write(chunk)
+                if got == 0:
+                    raise ShrineError("Choose a mod between 1 byte and 256 MB.")
+                if length >= 0 and got != length:
+                    raise ShrineError("Incomplete mod file.")
+                fout.flush()
+                os.fsync(fout.fileno())
+            if self._taken(name):
+                raise ShrineError(name + " already exists. The existing mod was kept.")
+            try:
+                os.link(tmp, parked)  # fails instead of replacing if something appeared
+            except FileExistsError:
+                raise ShrineError(name + " already exists. The existing mod was kept.")
+            except (OSError, NotImplementedError):
+                os.rename(tmp, parked)
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+        return name
+
+    def import_proxy_mod_pack(self, source: str, limit: int = MAX_BYTES) -> tuple:
+        """Auto-convert standalone non-UAL dinput8.dll proxy mod (e.g. Cancel Mod, nioh3fps) to <name>.asi.shrine-off."""
+        owned = None
+        try:
+            root = source
+            if os.path.isfile(source) and _ends(source, ".zip"):
+                owned = os.path.join(os.path.dirname(self.root), ".shrine-proxy-" + uuid.uuid4().hex)
+                os.makedirs(owned)
+                _extract_zip(source, owned, limit)
+                root = owned
+            pack = proxy_mod_pack_dir(root)
+            if pack is None:
+                raise ShrineError("That folder or zip is not a standalone dinput8 proxy mod.")
+            outside = os.path.abspath(pack)
+            game = os.path.abspath(self.root)
+            if outside == game or outside.startswith(game + os.sep):
+                raise ShrineError("Drop the mod from outside the game folder.")
+            dll = _named(pack, "dinput8.dll")
+            if not dll:
+                raise ShrineError("That folder or zip is not a standalone dinput8 proxy mod.")
+            with open(dll, "rb") as fh:
+                dll_bytes = fh.read()
+            if not dll_bytes or len(dll_bytes) > limit:
+                raise ShrineError("Choose a mod between 1 byte and 256 MB.")
+            if _is_ual(dll_bytes) or _is_graphics_proxy(dll_bytes):
+                raise ShrineError("That dinput8.dll is a loader or graphics overlay, not a standalone proxy mod.")
+            inis = sorted(
+                os.path.join(pack, n) for n in os.listdir(pack)
+                if _ends(n, ".ini") and n.lower() != "dinput8.ini"
+                and os.path.isfile(os.path.join(pack, n)) and not _is_link(os.path.join(pack, n))
+            )
+            if len(inis) == 1:
+                raw_stem = os.path.splitext(os.path.basename(inis[0]))[0]
+            else:
+                raw_stem = os.path.splitext(os.path.basename(source.rstrip("\\/")))[0]
+            if not raw_stem or raw_stem.lower() in ("dist", "dinput8"):
+                raw_stem = os.path.splitext(os.path.basename(inis[0]))[0] if inis else "ProxyMod"
+            clean_stem = re.sub(r"[^A-Za-z0-9._-]+", "_", raw_stem).strip("_. ") or "ProxyMod"
+            asi_name = clean_stem + ".asi"
+            validate_name(asi_name)
+            if self._taken(asi_name):
+                raise ShrineError(asi_name + " already exists. The existing mod was kept.")
+            _write_new(os.path.join(self.root, asi_name + PARKED), dll_bytes)
+            copied = 0
+            for ini in inis:
+                ini_name = os.path.basename(ini)
+                dst = os.path.join(self.root, ini_name)
+                if not os.path.lexists(dst) and not self._occupied(ini_name):
+                    with open(ini, "rb") as fh:
+                        _write_new(dst, fh.read())
+                    copied += 1
+            extra = f", copied {copied} config file{'s' if copied != 1 else ''}" if copied else ""
+            note = (f"Auto-converted standalone dinput8.dll into {asi_name} "
+                    f"(off until you turn it on; your dinput8.dll loader stayed untouched{extra}).")
+            return asi_name, note
+        finally:
+            if owned:
+                _delete_created(owned)
+
+    def import_plugin_pack(self, source: str, limit: int = MAX_BYTES) -> tuple:
+        """Auto-route plugins/*.dll pack (e.g. ModSuite) into plugins/ parked .shrine-off."""
+        owned = None
+        try:
+            root = source
+            if os.path.isfile(source) and _ends(source, ".zip"):
+                owned = os.path.join(os.path.dirname(self.root), ".shrine-plug-" + uuid.uuid4().hex)
+                os.makedirs(owned)
+                _extract_zip(source, owned, limit)
+                root = owned
+            plug_src = plugin_pack_dir(root)
+            if plug_src is None:
+                raise ShrineError("That folder or zip does not contain plugin DLLs.")
+            dst_plug = os.path.join(self.root, "plugins")
+            os.makedirs(dst_plug, exist_ok=True)
+            installed: List[str] = []
+            copied = 0
+            for name in sorted(os.listdir(plug_src), key=str.lower):
+                src = os.path.join(plug_src, name)
+                if not os.path.isfile(src) or _is_link(src):
+                    continue
+                if _ends(name, ".dll"):
+                    if not _is_safe_dll_name(name):
+                        continue
+                    with open(src, "rb") as fh:
+                        blob = fh.read()
+                    if not blob or len(blob) > limit or _is_ual(blob) or _is_graphics_proxy(blob):
+                        continue
+                    if _named(dst_plug, name) or _named(dst_plug, name + PARKED):
+                        continue
+                    _write_new(os.path.join(dst_plug, name + PARKED), blob)
+                    installed.append(PLUGIN_PREFIX + name)
+                elif _ends(name, ".ini") or _ends(name, ".json"):
+                    if not _named(dst_plug, name):
+                        with open(src, "rb") as fh:
+                            _write_new(os.path.join(dst_plug, name), fh.read())
+                        copied += 1
+            if not installed:
+                raise ShrineError("All plugins in this pack are already installed (existing files kept).")
+            note = (f"Installed {len(installed)} plugin{'s' if len(installed) != 1 else ''} into plugins/ "
+                    f"({', '.join(installed)}; off until you turn them on).")
+            return installed, note
+        finally:
+            if owned:
+                _delete_created(owned)
+
+    def _zip_is_proxy_mod_pack(self, source: str, limit: int) -> bool:
+        probe = os.path.join(os.path.dirname(self.root), ".shrine-pprobe-" + uuid.uuid4().hex)
+        try:
+            os.makedirs(probe)
+            _extract_zip(source, probe, limit)
+            return proxy_mod_pack_dir(probe) is not None
+        except (OSError, zipfile.BadZipFile, ShrineError):
+            return False
+        finally:
+            _delete_created(probe)
+
+    def _zip_is_plugin_pack(self, source: str, limit: int) -> bool:
+        probe = os.path.join(os.path.dirname(self.root), ".shrine-plprobe-" + uuid.uuid4().hex)
+        try:
+            os.makedirs(probe)
+            _extract_zip(source, probe, limit)
+            return plugin_pack_dir(probe) is not None
+        except (OSError, zipfile.BadZipFile, ShrineError):
+            return False
+        finally:
+            _delete_created(probe)
+
+    def import_paths(self, paths: List[str], auto_fix_loader: bool = True):
+        """Drop handler core: returns (imported names, error strings)."""
+        self.pack_notes = []
+        ok, errors, files = [], [], []
+        handled_dirs = set()
+        for p in paths:
+            try:
+                if os.path.isfile(p) and _ends(p, ".ini") and os.path.dirname(os.path.abspath(p)) in handled_dirs:
+                    continue
+                if proxy_mod_pack_dir(p) is not None or (os.path.isfile(p) and _ends(p, ".zip") and self._zip_is_proxy_mod_pack(p, MAX_BYTES)):
+                    if not auto_fix_loader:
+                        errors.append(os.path.basename(p) + " - Auto-fix ASI / dinput8 is Off (turn it On to convert standalone dinput8.dll to .asi).")
+                        continue
+                    asi_name, note = self.import_proxy_mod_pack(p)
+                    ok.append(asi_name)
+                    self.pack_notes.append(note)
+                    if os.path.isfile(p):
+                        handled_dirs.add(os.path.dirname(os.path.abspath(p)))
+                    continue
+                if plugin_pack_dir(p) is not None or (os.path.isfile(p) and _ends(p, ".zip") and self._zip_is_plugin_pack(p, MAX_BYTES)):
+                    installed, note = self.import_plugin_pack(p)
+                    ok.extend(installed)
+                    self.pack_notes.append(note)
+                    continue
+                if skill_pack_dir(p) or (os.path.isfile(p) and _ends(p, ".zip") and self._zip_is_skill_pack(p, MAX_BYTES)):
+                    if not auto_fix_loader:
+                        errors.append(os.path.basename(p) + " - Auto-fix ASI / dinput8 is Off (turn it On to auto-configure Skill Mod loader DLLs).")
+                        continue
+                files.extend(expand(p))
+            except (ShrineError, OSError) as e:
+                errors.append(os.path.basename(p) + " - " + str(e))
+        for f in files:
+            try:
+                ok.append(self.import_mod(f))
+                if getattr(self, "last_note", ""):
+                    self.pack_notes.append(self.last_note)
+            except (ShrineError, OSError) as e:
+                errors.append(os.path.basename(f) + " - " + str(e))
+        return ok, errors
+
+
+def _skill_root(path: str) -> Optional[str]:
+    if _folder_has_loader(path):
+        return path
+    try:
+        names = os.listdir(path)
+    except OSError:
+        return None
+    dirs = [n for n in names if os.path.isdir(os.path.join(path, n)) and not _is_link(os.path.join(path, n))]
+    files = [n for n in names if not os.path.isdir(os.path.join(path, n))]
+    if len(dirs) == 1 and not files and _folder_has_loader(os.path.join(path, dirs[0])):
+        return os.path.join(path, dirs[0])
+    return None
+
+
+def _read_limited(path: str, limit: int = 16 * 1024 * 1024) -> bytes:
+    with open(path, "rb") as handle:
+        return handle.read(limit)
+
+
+def _extract_zip(path: str, dest: str, limit: int) -> None:
+    try:
+        handle = zipfile.ZipFile(path)
+    except zipfile.BadZipFile as error:
+        raise ShrineError("That ZIP could not be read.") from error
+    prefix = os.path.abspath(dest).rstrip("\\/") + os.sep
+    with handle:
+        for info in handle.infolist():
+            name = info.filename.replace("\\", "/").lstrip("/")
+            if not name or name.endswith("/"):
+                continue
+            parts = [part for part in name.split("/") if part != ""]
+            if not parts or any(part in (".", "..") for part in parts):
+                raise ShrineError("A pack path leaves the folder. Nothing was copied.")
+            if info.file_size > limit:
+                raise ShrineError("Choose a mod between 1 byte and 256 MB.")
+            target = os.path.abspath(os.path.join(dest, *parts))
+            if not target.startswith(prefix):
+                raise ShrineError("A pack path leaves the folder. Nothing was copied.")
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            data = handle.read(info)
+            if len(data) != info.file_size or len(data) > limit:
+                raise ShrineError("Choose a mod between 1 byte and 256 MB.")
+            _write_new(target, data)
+
+
+def _copy_tree(source: str, dest: str, limit: int) -> List[str]:
+    if _is_link(source):
+        raise ShrineError("Links are not imported.")
+    os.makedirs(dest)
+    created = [dest]
+    for name in os.listdir(source):
+        src = os.path.join(source, name)
+        if _is_link(src):
+            continue
+        target = os.path.join(dest, name)
+        if os.path.isdir(src):
+            created.extend(_copy_tree(src, target, limit))
+            continue
+        if os.path.getsize(src) > limit:
+            raise ShrineError("Choose a mod between 1 byte and 256 MB.")
+        with open(src, "rb") as handle:
+            _write_new(target, handle.read())
+        created.append(target)
+    return created
+
+
+def _write_new(path: str, data: bytes) -> None:
+    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
+    if hasattr(os, "O_BINARY"):
+        flags |= os.O_BINARY
+    fd = os.open(path, flags, 0o644)
+    try:
+        os.write(fd, data)
+        os.fsync(fd)
+    except OSError:
+        os.close(fd)
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+        raise
+    os.close(fd)
+
+
+def _delete_created(path: str) -> None:
+    if os.path.isdir(path) and not os.path.islink(path):
+        for name in os.listdir(path):
+            _delete_created(os.path.join(path, name))
+        try:
+            os.rmdir(path)
+        except OSError:
+            pass
+        return
+    try:
+        if os.path.isfile(path) and not os.path.islink(path):
+            os.unlink(path)
+    except OSError:
+        pass
+
+
+def default_game_dirs() -> List[str]:
+    home = os.path.expanduser("~")
+    roots = [
+        os.path.join(home, ".steam", "steam"),
+        os.path.join(home, ".local", "share", "Steam"),
+        os.path.join(home, ".var", "app", "com.valvesoftware.Steam", ".local", "share", "Steam"),
+        os.path.join(home, "snap", "steam", "common", ".local", "share", "Steam"),
+    ]
+    if os.name == "nt":
+        roots.insert(0, os.path.join(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"), "Steam"))
+    return [os.path.join(r, "steamapps", "common", "Nioh3") for r in roots]
+
+
+def settings_path() -> str:
+    base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    if os.name == "nt":
+        base = os.environ.get("LOCALAPPDATA", base)
+        return os.path.join(base, "Nioh3Shrine", "game-folder.txt")
+    return os.path.join(base, "nioh3-shrine", "game-folder.txt")

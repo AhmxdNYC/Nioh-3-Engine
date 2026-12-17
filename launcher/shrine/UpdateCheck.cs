@@ -1,0 +1,704 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Net;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Web.Script.Serialization;
+
+namespace Shrine {
+    public sealed class UpdateInfo {
+        public string Channel;          // "mods" or "forge"
+        public string InstalledVersion;
+        public string LatestVersion;
+        public string ReleaseUrl;
+        public string ForgeAssetUrl;
+        public string UpdaterAssetUrl;
+        public string ModZipAssetUrl;
+        public List<string> Highlights = new List<string>();
+        public bool UpdateAvailable;
+    }
+
+    public sealed class DualUpdateStatus {
+        public UpdateInfo ModUpdate;
+        public UpdateInfo ForgeUpdate;
+        public bool AnyAvailable {
+            get {
+                return (ModUpdate != null && ModUpdate.UpdateAvailable)
+                    || (ForgeUpdate != null && ForgeUpdate.UpdateAvailable);
+            }
+        }
+        public int AvailableCount {
+            get {
+                int n = 0;
+                if (ModUpdate != null && ModUpdate.UpdateAvailable) n++;
+                if (ForgeUpdate != null && ForgeUpdate.UpdateAvailable) n++;
+                return n;
+            }
+        }
+    }
+
+    public sealed class ModUpdateInstallResult {
+        public int FilesUpdated;
+        public int IniFilesPreserved;
+        public string BackupDir;
+        public string Message;
+    }
+
+    public static class UpdateChecker {
+        public const string LatestReleaseApi = "https://api.github.com/repos/AhmxdNYC/Nioh-3-Engine/releases/latest";
+        public const string ReleasesListApi = "https://api.github.com/repos/AhmxdNYC/Nioh-3-Engine/releases?per_page=10";
+        public const string FallbackInstalledVersion = "1.9.24";
+        public const string ForgeAppVersion = "1.0.0";
+        public static Func<string> FetchJsonOverride;
+        public static Func<string> FetchReleasesListOverride;
+
+        public static string DetectInstalledVersion(string root) {
+            if (!string.IsNullOrEmpty(root)) {
+                foreach (string rel in new[] { "shrine-mod-version.txt", "shrine-version.txt", "Performance\\EngineFix\\Nioh3EngineFix.log", "Nioh3EngineFix.log" }) {
+                    string p = Path.Combine(root, rel);
+                    try {
+                        if (!File.Exists(p) || AtomicIo.IsLink(p)) continue;
+                        string head = ReadHead(p, 4096);
+                        var m = Regex.Match(head, @"\bv?(\d+\.\d+\.\d+)\b");
+                        if (m.Success) return m.Groups[1].Value;
+                    } catch { }
+                }
+            }
+            return FallbackInstalledVersion;
+        }
+
+        public static string DetectInstalledForgeVersion() {
+            try {
+                string exeDir = Path.GetDirectoryName(typeof(UpdateChecker).Assembly.Location);
+                if (!string.IsNullOrEmpty(exeDir)) {
+                    string verFile = Path.Combine(exeDir, "forge-version.txt");
+                    if (File.Exists(verFile) && !AtomicIo.IsLink(verFile)) {
+                        var m = Regex.Match(ReadHead(verFile, 256), @"\bv?(\d+\.\d+\.\d+)\b");
+                        if (m.Success) return m.Groups[1].Value;
+                    }
+                }
+            } catch { }
+            return ForgeAppVersion;
+        }
+
+        public static int CompareSemver(string a, string b) {
+            int[] pa = ParseSemver(a), pb = ParseSemver(b);
+            for (int i = 0; i < 3; i++) {
+                if (pa[i] != pb[i]) return pa[i].CompareTo(pb[i]);
+            }
+            return 0;
+        }
+
+        static int[] ParseSemver(string v) {
+            var res = new int[3];
+            if (string.IsNullOrWhiteSpace(v)) return res;
+            var m = Regex.Match(v.Trim(), @"(\d+)\.(\d+)(?:\.(\d+))?");
+            if (!m.Success) return res;
+            int.TryParse(m.Groups[1].Value, out res[0]);
+            int.TryParse(m.Groups[2].Value, out res[1]);
+            if (m.Groups[3].Success) int.TryParse(m.Groups[3].Value, out res[2]);
+            return res;
+        }
+
+        public static UpdateInfo Check(string root) {
+            return CheckModUpdates(root);
+        }
+
+        public static UpdateInfo CheckModUpdates(string root) {
+            string installed = DetectInstalledVersion(root);
+            string listJson = FetchReleasesListOverride != null ? FetchReleasesListOverride() : null;
+            if (!string.IsNullOrWhiteSpace(listJson)) {
+                var dual = ParseReleasesList(installed, DetectInstalledForgeVersion(), listJson);
+                if (dual.ModUpdate != null) return dual.ModUpdate;
+            }
+            string json = FetchJsonOverride != null ? FetchJsonOverride() : FetchUrl(LatestReleaseApi);
+            if (string.IsNullOrWhiteSpace(json)) return null;
+            return ParseReleaseJson(installed, json);
+        }
+
+        public static UpdateInfo CheckForgeUpdates() {
+            string installedForge = DetectInstalledForgeVersion();
+            string listJson = FetchReleasesListOverride != null ? FetchReleasesListOverride() : FetchUrl(ReleasesListApi);
+            if (!string.IsNullOrWhiteSpace(listJson)) {
+                var dual = ParseReleasesList(FallbackInstalledVersion, installedForge, listJson);
+                if (dual.ForgeUpdate != null) return dual.ForgeUpdate;
+            }
+            string json = FetchJsonOverride != null ? FetchJsonOverride() : FetchUrl(LatestReleaseApi);
+            if (string.IsNullOrWhiteSpace(json)) return null;
+            return ParseForgeReleaseJson(installedForge, json);
+        }
+
+        public static DualUpdateStatus CheckBoth(string root) {
+            string installedMod = DetectInstalledVersion(root);
+            string installedForge = DetectInstalledForgeVersion();
+            string listJson = FetchReleasesListOverride != null ? FetchReleasesListOverride() : FetchUrl(ReleasesListApi);
+            if (!string.IsNullOrWhiteSpace(listJson)) {
+                var parsed = ParseReleasesList(installedMod, installedForge, listJson);
+                if (parsed.ModUpdate != null || parsed.ForgeUpdate != null) return parsed;
+            }
+            string latestJson = FetchJsonOverride != null ? FetchJsonOverride() : FetchUrl(LatestReleaseApi);
+            if (string.IsNullOrWhiteSpace(latestJson)) return new DualUpdateStatus();
+            return new DualUpdateStatus {
+                ModUpdate = ParseReleaseJson(installedMod, latestJson),
+                ForgeUpdate = ParseForgeReleaseJson(installedForge, latestJson)
+            };
+        }
+
+        public static DualUpdateStatus ParseReleasesList(string installedModVersion, string installedForgeVersion, string listJson) {
+            var res = new DualUpdateStatus();
+            try {
+                var arr = new JavaScriptSerializer().DeserializeObject(listJson) as object[];
+                if (arr == null) return res;
+                foreach (object item in arr) {
+                    var obj = item as Dictionary<string, object>;
+                    if (obj == null) continue;
+                    bool isDraft = false, isPre = false;
+                    object dv, pv;
+                    if (obj.TryGetValue("draft", out dv) && dv is bool) isDraft = (bool)dv;
+                    if (obj.TryGetValue("prerelease", out pv) && pv is bool) isPre = (bool)pv;
+                    if (isDraft || isPre) continue;
+
+                    string tag = Str(obj, "tag_name").Trim();
+                    bool isForgeTag = tag.StartsWith("forge-", StringComparison.OrdinalIgnoreCase)
+                        || tag.StartsWith("modforge-", StringComparison.OrdinalIgnoreCase)
+                        || tag.StartsWith("launcher-", StringComparison.OrdinalIgnoreCase);
+
+                    if (isForgeTag) {
+                        if (res.ForgeUpdate == null)
+                            res.ForgeUpdate = ParseReleaseDict(installedForgeVersion, obj, "forge");
+                    } else {
+                        if (res.ModUpdate == null)
+                            res.ModUpdate = ParseReleaseDict(installedModVersion, obj, "mods");
+                        // If a mod release also bundles Nioh3ModForge.exe and no dedicated forge tag exists yet, inspect it for Forge asset too
+                        if (res.ForgeUpdate == null) {
+                            var candidate = ParseReleaseDict(installedForgeVersion, obj, "forge");
+                            if (candidate != null && !string.IsNullOrEmpty(candidate.ForgeAssetUrl))
+                                res.ForgeUpdate = candidate;
+                        }
+                    }
+                    if (res.ModUpdate != null && res.ForgeUpdate != null) break;
+                }
+            } catch { }
+            return res;
+        }
+
+        public static UpdateInfo ParseReleaseJson(string installedVersion, string json) {
+            var obj = new JavaScriptSerializer().DeserializeObject(json) as Dictionary<string, object>;
+            return ParseReleaseDict(installedVersion, obj, "mods");
+        }
+
+        public static UpdateInfo ParseForgeReleaseJson(string installedForgeVersion, string json) {
+            var obj = new JavaScriptSerializer().DeserializeObject(json) as Dictionary<string, object>;
+            var info = ParseReleaseDict(installedForgeVersion, obj, "forge");
+            if (info == null) return null;
+            // Only flag a Forge update from a generic release if it actually ships Nioh3ModForge.exe or has a forge-* tag
+            string tag = obj != null ? Str(obj, "tag_name").Trim() : "";
+            bool isForgeTag = tag.StartsWith("forge-", StringComparison.OrdinalIgnoreCase)
+                || tag.StartsWith("modforge-", StringComparison.OrdinalIgnoreCase)
+                || tag.StartsWith("launcher-", StringComparison.OrdinalIgnoreCase);
+            if (!isForgeTag && string.IsNullOrEmpty(info.ForgeAssetUrl)) {
+                info.LatestVersion = installedForgeVersion;
+                info.UpdateAvailable = false;
+            }
+            return info;
+        }
+
+        static UpdateInfo ParseReleaseDict(string installedVersion, Dictionary<string, object> obj, string channel) {
+            if (obj == null) return null;
+            string tag = Str(obj, "tag_name");
+            if (string.IsNullOrEmpty(tag)) return null;
+            var vm = Regex.Match(tag, @"(\d+\.\d+(?:\.\d+)?)");
+            string latest = vm.Success ? vm.Groups[1].Value : tag.Trim().TrimStart('v', 'V');
+            string url = Str(obj, "html_url");
+            if (string.IsNullOrEmpty(url)) url = "https://github.com/AhmxdNYC/Nioh-3-Engine/releases/latest";
+            string body = Str(obj, "body");
+
+            var info = new UpdateInfo {
+                Channel = channel,
+                InstalledVersion = installedVersion,
+                LatestVersion = latest,
+                ReleaseUrl = url,
+                UpdateAvailable = CompareSemver(latest, installedVersion) > 0
+            };
+            object assetsObj;
+            if (obj.TryGetValue("assets", out assetsObj) && assetsObj is object[]) {
+                foreach (object item in (object[])assetsObj) {
+                    var ad = item as Dictionary<string, object>;
+                    if (ad == null) continue;
+                    string aname = Str(ad, "name");
+                    string durl = Str(ad, "browser_download_url");
+                    if (string.IsNullOrEmpty(aname) || string.IsNullOrEmpty(durl)) continue;
+                    if (!IsTrustedReleaseDownloadUrl(durl)) continue;
+                    if (aname.Equals("Nioh3ModForge.exe", StringComparison.OrdinalIgnoreCase))
+                        info.ForgeAssetUrl = durl;
+                    else if (aname.Equals("Nioh3Updater.exe", StringComparison.OrdinalIgnoreCase))
+                        info.UpdaterAssetUrl = durl;
+                    else if (aname.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+                        && aname.IndexOf("source", StringComparison.OrdinalIgnoreCase) < 0
+                        && aname.IndexOf("forge", StringComparison.OrdinalIgnoreCase) < 0
+                        && string.IsNullOrEmpty(info.ModZipAssetUrl))
+                        info.ModZipAssetUrl = durl;
+                }
+            }
+            foreach (string raw in (body ?? "").Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries)) {
+                string line = raw.Trim();
+                if (line.StartsWith("- ", StringComparison.Ordinal) || line.StartsWith("* ", StringComparison.Ordinal)) {
+                    string clean = line.Substring(2).Replace("**", "").Trim();
+                    if (clean.Length > 0) info.Highlights.Add(clean);
+                    if (info.Highlights.Count >= 5) break;
+                }
+            }
+            return info;
+        }
+
+        public static bool IsTrustedReleaseDownloadUrl(string url) {
+            if (string.IsNullOrWhiteSpace(url)) return false;
+            return url.StartsWith("https://github.com/AhmxdNYC/", StringComparison.OrdinalIgnoreCase)
+                || url.StartsWith("https://objects.githubusercontent.com/", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static ModUpdateInstallResult DownloadAndInstallModZip(string root, string downloadUrl, string newVersion) {
+            if (!IsTrustedReleaseDownloadUrl(downloadUrl))
+                throw new IOException("Untrusted mod update download URL.");
+            if (string.IsNullOrEmpty(root) || !Directory.Exists(root))
+                throw new IOException("Choose the Nioh 3 folder first.");
+            if (LiveBridge.IsGameRunning())
+                throw new IOException("Close Nioh 3 before updating mod files.");
+
+            string tempZip = Path.Combine(Path.GetTempPath(), "nioh3-mod-update-" + Guid.NewGuid().ToString("N") + ".zip");
+            try {
+                ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | SecurityProtocolType.Tls12;
+                var req = (HttpWebRequest)WebRequest.Create(downloadUrl);
+                req.Method = "GET";
+                req.UserAgent = "Nioh3-Mod-Forge";
+                req.Timeout = 15000;
+                req.ReadWriteTimeout = 60000;
+                using (var resp = (HttpWebResponse)req.GetResponse())
+                using (var stream = resp.GetResponseStream())
+                using (var fs = File.Create(tempZip)) {
+                    byte[] buf = new byte[32768];
+                    int read;
+                    long total = 0;
+                    while ((read = stream.Read(buf, 0, buf.Length)) > 0) {
+                        total += read;
+                        if (total > 128L * 1024 * 1024) throw new IOException("Mod update archive exceeds 128 MB safety limit.");
+                        fs.Write(buf, 0, read);
+                    }
+                }
+                return ApplyModZipUpdate(root, tempZip, newVersion);
+            } finally {
+                try { if (File.Exists(tempZip)) File.Delete(tempZip); } catch { }
+            }
+        }
+
+        // Safely installs an Engine Fix / Rewrite release ZIP into the game folder:
+        // - Backs up overwritten binaries to shrine-update-backup-<timestamp>/
+        // - Preserves ALL existing user .ini files (never wipes user settings!)
+        // - Supports both Layout-1 root .asi files and Layout-2 Performance/Mods/UI/Common folders
+        public static ModUpdateInstallResult ApplyModZipUpdate(string root, string zipPath, string newVersion) {
+            if (string.IsNullOrEmpty(root) || !Directory.Exists(root))
+                throw new IOException("Choose the Nioh 3 folder first.");
+            if (string.IsNullOrEmpty(zipPath) || !File.Exists(zipPath))
+                throw new IOException("Mod update zip was not found.");
+
+            string fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            string backupDir = Path.Combine(root, "shrine-update-backup-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
+            int updated = 0, iniPreserved = 0;
+            bool createdBackup = false;
+            string proxyNote = null;
+
+            using (var zip = ZipFile.OpenRead(zipPath)) {
+                // Detect optional single top-level wrapper folder (e.g. Nioh3-Engine-v1.9.25/)
+                var fileEntries = zip.Entries.Where(e => !string.IsNullOrEmpty(e.Name)).ToList();
+                string stripPrefix = DetectCommonRootPrefix(fileEntries);
+
+                foreach (var entry in fileEntries) {
+                    string rel = entry.FullName.Replace('/', '\\').TrimStart('\\');
+                    if (!string.IsNullOrEmpty(stripPrefix) && rel.StartsWith(stripPrefix, StringComparison.OrdinalIgnoreCase))
+                        rel = rel.Substring(stripPrefix.Length);
+                    if (string.IsNullOrWhiteSpace(rel) || rel.Contains("..")) continue;
+                    // Never overwrite the launcher itself from a mod zip
+                    if (rel.Equals("Nioh3ModForge.exe", StringComparison.OrdinalIgnoreCase)) continue;
+
+                    string dest = Path.GetFullPath(Path.Combine(root, rel));
+                    if (!dest.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (File.Exists(dest) && AtomicIo.IsLink(dest)) continue;
+
+                    // Preserve existing user INI configs (only write INI if not present yet)
+                    if (dest.EndsWith(".ini", StringComparison.OrdinalIgnoreCase) && File.Exists(dest)) {
+                        iniPreserved++;
+                        continue;
+                    }
+
+                    byte[] payload;
+                    using (var es = entry.Open())
+                    using (var ms = new MemoryStream()) {
+                        es.CopyTo(ms);
+                        payload = ms.ToArray();
+                    }
+
+                    // If incoming file is Ultimate ASI Loader dinput8.dll and existing dinput8.dll is a standalone proxy mod
+                    // (e.g. Cancel Mod or nioh3fps), preserve it as cancel.asi / nioh3fps.asi before updating dinput8.dll!
+                    if (rel.Equals("dinput8.dll", StringComparison.OrdinalIgnoreCase) && File.Exists(dest)) {
+                        string note = Library.PreserveStandaloneProxyBeforeUal(root, payload);
+                        if (!string.IsNullOrEmpty(note)) proxyNote = note;
+                    }
+
+                    if (File.Exists(dest)) {
+                        string bTarget = Path.Combine(backupDir, rel);
+                        string bParent = Path.GetDirectoryName(bTarget);
+                        if (!string.IsNullOrEmpty(bParent)) Directory.CreateDirectory(bParent);
+                        File.Copy(dest, bTarget, true);
+                        createdBackup = true;
+                    }
+                    AtomicIo.WriteBytesAtomic(root, dest, payload, Path.GetFileName(dest) + " is a link.");
+                    updated++;
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(newVersion)) {
+                string verPath = Path.Combine(root, "shrine-mod-version.txt");
+                AtomicIo.WriteBytesAtomic(root, verPath, new UTF8Encoding(false).GetBytes(newVersion.Trim() + "\r\n"), "Version file is a link.");
+            }
+
+            return new ModUpdateInstallResult {
+                FilesUpdated = updated,
+                IniFilesPreserved = iniPreserved,
+                BackupDir = createdBackup ? backupDir : null,
+                Message = "Updated mod files to v" + (newVersion ?? "latest") + " (" + updated + " file" + (updated == 1 ? "" : "s")
+                    + " updated" + (iniPreserved > 0 ? (", " + iniPreserved + " INI config" + (iniPreserved == 1 ? "" : "s") + " preserved") : "") + ")."
+                    + (proxyNote != null ? (" " + proxyNote) : "")
+            };
+        }
+
+        static string DetectCommonRootPrefix(List<ZipArchiveEntry> entries) {
+            if (entries.Count == 0) return "";
+            string firstSeg = null;
+            foreach (var e in entries) {
+                string norm = e.FullName.Replace('/', '\\').TrimStart('\\');
+                int slash = norm.IndexOf('\\');
+                if (slash <= 0) return "";
+                string seg = norm.Substring(0, slash + 1);
+                if (firstSeg == null) firstSeg = seg;
+                else if (!firstSeg.Equals(seg, StringComparison.OrdinalIgnoreCase)) return "";
+            }
+            // Don't strip real game subfolders like Performance\, Mods\, UI\, Common\, plugins\
+            string trimmed = (firstSeg ?? "").TrimEnd('\\');
+            foreach (string keep in new[] { "Performance", "Mods", "UI", "Common", "plugins", "Nioh3SkillMod" }) {
+                if (trimmed.Equals(keep, StringComparison.OrdinalIgnoreCase)) return "";
+            }
+            return firstSeg ?? "";
+        }
+
+        public static string DownloadSelfUpdate(string downloadUrl, string currentExePath) {
+            if (!IsTrustedReleaseDownloadUrl(downloadUrl))
+                throw new IOException("Untrusted update download URL.");
+            if (string.IsNullOrEmpty(currentExePath) || !File.Exists(currentExePath) || AtomicIo.IsLink(currentExePath))
+                throw new IOException("Cannot locate current executable for self-update.");
+            string dir = Path.GetDirectoryName(currentExePath);
+            string staged = Path.Combine(dir, "Nioh3ModForge.exe.new");
+            ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | SecurityProtocolType.Tls12;
+            var req = (HttpWebRequest)WebRequest.Create(downloadUrl);
+            req.Method = "GET";
+            req.UserAgent = "Nioh3-Mod-Forge";
+            req.Timeout = 15000;
+            req.ReadWriteTimeout = 30000;
+            using (var resp = (HttpWebResponse)req.GetResponse())
+            using (var stream = resp.GetResponseStream())
+            using (var ms = new MemoryStream()) {
+                byte[] buf = new byte[16384];
+                int read;
+                long total = 0;
+                while ((read = stream.Read(buf, 0, buf.Length)) > 0) {
+                    total += read;
+                    if (total > 32L * 1024 * 1024) throw new IOException("Downloaded update exceeds 32 MB safety limit.");
+                    ms.Write(buf, 0, read);
+                }
+                byte[] data = ms.ToArray();
+                if (data.Length < 4096 || data[0] != 0x4D || data[1] != 0x5A)
+                    throw new IOException("Downloaded update is not a valid Windows executable.");
+                AtomicIo.WriteBytesAtomic(dir, staged, data, "Staged update path is a link.");
+            }
+            return staged;
+        }
+
+        public static bool LaunchSelfUpdateSwap(string currentExePath, string stagedExePath, string gameRoot) {
+            if (string.IsNullOrEmpty(currentExePath) || string.IsNullOrEmpty(stagedExePath) || !File.Exists(stagedExePath))
+                return false;
+            string dir = Path.GetDirectoryName(currentExePath);
+            string bat = Path.Combine(dir, ".forge-selfupdate.cmd");
+            string rootArg = string.IsNullOrEmpty(gameRoot) ? "" : (" --root \"" + gameRoot.Replace("\"", "") + "\"");
+            string script = "@echo off\r\n"
+                + "ping 127.0.0.1 -n 2 >nul\r\n"
+                + "move /y \"" + stagedExePath + "\" \"" + currentExePath + "\" >nul\r\n"
+                + "start \"\" \"" + currentExePath + "\"" + rootArg + "\r\n"
+                + "del \"%~f0\" >nul 2>&1\r\n";
+            File.WriteAllText(bat, script, Encoding.ASCII);
+            Process.Start(new ProcessStartInfo("cmd.exe", "/c \"" + bat + "\"") {
+                CreateNoWindow = true,
+                WindowStyle = ProcessWindowStyle.Hidden,
+                UseShellExecute = false
+            });
+            return true;
+        }
+
+        static string FetchUrl(string url) {
+            try {
+                ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | SecurityProtocolType.Tls12;
+                var req = (HttpWebRequest)WebRequest.Create(url);
+                req.Method = "GET";
+                req.UserAgent = "Nioh3-Mod-Forge";
+                req.Timeout = 4500;
+                req.ReadWriteTimeout = 4500;
+                using (var resp = (HttpWebResponse)req.GetResponse())
+                using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                    return sr.ReadToEnd();
+            } catch {
+                return null;
+            }
+        }
+
+        static string ReadHead(string path, int maxBytes) {
+            using (var fs = File.OpenRead(path)) {
+                int toRead = (int)Math.Min(fs.Length, maxBytes);
+                byte[] buf = new byte[toRead];
+                int n = fs.Read(buf, 0, toRead);
+                return Encoding.UTF8.GetString(buf, 0, n);
+            }
+        }
+
+        static string Str(Dictionary<string, object> d, string k) {
+            object v;
+            return d.TryGetValue(k, out v) && v != null ? Convert.ToString(v, CultureInfo.InvariantCulture) : "";
+        }
+    }
+
+    // Pre-launch Steam wrapper (`--launch-game -- %command%`) & silent update prompt (`--check-update-prompt`).
+    // Ensures players who forget to open Mod Forge still get automatic update prompts when launching Nioh 3!
+    public static class LaunchGuard {
+        public static string BuildSteamLaunchOption(string exePath) {
+            if (string.IsNullOrWhiteSpace(exePath)) exePath = typeof(LaunchGuard).Assembly.Location;
+            return "\"" + Path.GetFullPath(exePath) + "\" --launch-game -- %command%";
+        }
+
+        public static string[] ExtractPassthroughCommand(string[] args) {
+            if (args == null) return new string[0];
+            for (int i = 0; i < args.Length; i++) {
+                if (args[i] == "--") {
+                    var rest = new string[args.Length - i - 1];
+                    Array.Copy(args, i + 1, rest, 0, rest.Length);
+                    return rest;
+                }
+            }
+            return new string[0];
+        }
+
+        public static string ResolveGameRoot(string explicitRoot, string settingsPath, string[] passthroughCmd) {
+            if (!string.IsNullOrWhiteSpace(explicitRoot) && File.Exists(Path.Combine(explicitRoot, "Nioh3.exe")))
+                return Path.GetFullPath(explicitRoot);
+            if (passthroughCmd != null && passthroughCmd.Length > 0 && !string.IsNullOrWhiteSpace(passthroughCmd[0])) {
+                try {
+                    string pDir = Path.GetDirectoryName(Path.GetFullPath(passthroughCmd[0]));
+                    if (!string.IsNullOrEmpty(pDir) && File.Exists(Path.Combine(pDir, "Nioh3.exe"))) return pDir;
+                } catch { }
+            }
+            try {
+                if (!string.IsNullOrEmpty(settingsPath) && File.Exists(settingsPath)) {
+                    string saved = File.ReadAllText(settingsPath, Encoding.UTF8).Trim();
+                    if (!string.IsNullOrEmpty(saved) && File.Exists(Path.Combine(saved, "Nioh3.exe")))
+                        return Path.GetFullPath(saved);
+                }
+            } catch { }
+            try {
+                string exeDir = Path.GetDirectoryName(typeof(LaunchGuard).Assembly.Location);
+                if (!string.IsNullOrEmpty(exeDir) && File.Exists(Path.Combine(exeDir, "Nioh3.exe"))) return exeDir;
+            } catch { }
+            return null;
+        }
+
+        public static void LaunchPassthroughOrSteam(string[] passthroughCmd) {
+            if (passthroughCmd != null && passthroughCmd.Length > 0 && !string.IsNullOrWhiteSpace(passthroughCmd[0])) {
+                string file = passthroughCmd[0];
+                string argStr = string.Join(" ", passthroughCmd.Skip(1).Select(QuoteArg).ToArray());
+                var psi = new ProcessStartInfo(file, argStr) {
+                    UseShellExecute = false,
+                    WorkingDirectory = Path.GetDirectoryName(Path.GetFullPath(file)) ?? Environment.CurrentDirectory
+                };
+                using (var proc = Process.Start(psi)) {
+                    if (proc != null) proc.WaitForExit();
+                }
+                return;
+            }
+            Process.Start(new ProcessStartInfo("steam://rungameid/3681010") { UseShellExecute = true });
+        }
+
+        static string QuoteArg(string a) {
+            if (string.IsNullOrEmpty(a)) return "\"\"";
+            if (a.IndexOfAny(new[] { ' ', '\t', '"' }) < 0) return a;
+            return "\"" + a.Replace("\"", "\\\"") + "\"";
+        }
+
+        // Returns 0 if game launched or prompt handled, 99 if user clicked "Open Mod Forge"
+        public static int RunLaunchWrapper(string settingsPath, string explicitRoot, string[] args, bool postLaunchPrompt) {
+            string[] pass = ExtractPassthroughCommand(args);
+            string gameRoot = ResolveGameRoot(explicitRoot, settingsPath, pass);
+            var prefs = ForgePrefs.Load(settingsPath);
+
+            DualUpdateStatus dual = null;
+            if (prefs.AutoUpdateOnStartup && !string.IsNullOrEmpty(gameRoot)) {
+                try { dual = UpdateChecker.CheckBoth(gameRoot); } catch { }
+            }
+
+            bool modUp = dual != null && dual.ModUpdate != null && dual.ModUpdate.UpdateAvailable;
+            bool forgeUp = dual != null && dual.ForgeUpdate != null && dual.ForgeUpdate.UpdateAvailable;
+
+            if (!modUp && !forgeUp) {
+                if (!postLaunchPrompt) LaunchPassthroughOrSteam(pass);
+                return 0;
+            }
+
+            var app = new System.Windows.Application();
+            string choice = ShowUpdatePromptDialog(dual, postLaunchPrompt);
+            if (choice == "open") return 99;
+
+            if (choice == "update") {
+                try {
+                    if (postLaunchPrompt && LiveBridge.IsGameRunning()) {
+                        foreach (var p in Process.GetProcessesByName("Nioh3")) {
+                            try { p.CloseMainWindow(); } catch { }
+                        }
+                        for (int i = 0; i < 40 && LiveBridge.IsGameRunning(); i++)
+                            System.Threading.Thread.Sleep(250);
+                    }
+                    if (modUp && !LiveBridge.IsGameRunning()) {
+                        if (!string.IsNullOrEmpty(dual.ModUpdate.ModZipAssetUrl))
+                            UpdateChecker.DownloadAndInstallModZip(gameRoot, dual.ModUpdate.ModZipAssetUrl, dual.ModUpdate.LatestVersion);
+                        else {
+                            string updater = Path.Combine(gameRoot, "Nioh3Updater.exe");
+                            if (File.Exists(updater)) {
+                                using (var up = Process.Start(new ProcessStartInfo(updater) { WorkingDirectory = gameRoot, UseShellExecute = true }))
+                                    if (up != null) up.WaitForExit();
+                            }
+                        }
+                    }
+                    if (forgeUp && !string.IsNullOrEmpty(dual.ForgeUpdate.ForgeAssetUrl)) {
+                        string exe = typeof(LaunchGuard).Assembly.Location;
+                        string staged = UpdateChecker.DownloadSelfUpdate(dual.ForgeUpdate.ForgeAssetUrl, exe);
+                        UpdateChecker.LaunchSelfUpdateSwap(exe, staged, gameRoot);
+                    }
+                } catch { }
+                LaunchPassthroughOrSteam(pass);
+                return 0;
+            }
+
+            if (choice == "after-exit" && postLaunchPrompt) {
+                while (LiveBridge.IsGameRunning()) System.Threading.Thread.Sleep(2000);
+                try {
+                    if (modUp && !string.IsNullOrEmpty(dual.ModUpdate.ModZipAssetUrl))
+                        UpdateChecker.DownloadAndInstallModZip(gameRoot, dual.ModUpdate.ModZipAssetUrl, dual.ModUpdate.LatestVersion);
+                    if (forgeUp && !string.IsNullOrEmpty(dual.ForgeUpdate.ForgeAssetUrl)) {
+                        string exe = typeof(LaunchGuard).Assembly.Location;
+                        string staged = UpdateChecker.DownloadSelfUpdate(dual.ForgeUpdate.ForgeAssetUrl, exe);
+                        UpdateChecker.LaunchSelfUpdateSwap(exe, staged, gameRoot);
+                    }
+                } catch { }
+                return 0;
+            }
+
+            if (!postLaunchPrompt) LaunchPassthroughOrSteam(pass);
+            return 0;
+        }
+
+        static string ShowUpdatePromptDialog(DualUpdateStatus dual, bool postLaunchPrompt) {
+            string result = "launch";
+            var bg = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#13100E"));
+            var panel = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#1C1612"));
+            var gold = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#F2D25A"));
+            var border = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#6E5830"));
+            var fg = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#F4EFE6"));
+            var muted = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#BDB3A2"));
+            var btnBg = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#261F18"));
+            var primaryBg = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#C8A858"));
+            var darkInk = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#0F0C0A"));
+
+            var win = new System.Windows.Window {
+                Title = "Nioh 3 Mod Forge — Update Available",
+                Width = 490, SizeToContent = System.Windows.SizeToContent.Height,
+                WindowStartupLocation = System.Windows.WindowStartupLocation.CenterScreen,
+                ResizeMode = System.Windows.ResizeMode.NoResize,
+                Background = bg, Foreground = fg, Topmost = true
+            };
+
+            var stack = new System.Windows.Controls.StackPanel { Margin = new System.Windows.Thickness(20) };
+            stack.Children.Add(new System.Windows.Controls.TextBlock {
+                Text = "NIOH 3 MOD FORGE · UPDATE READY", Foreground = gold,
+                FontSize = 11, FontWeight = System.Windows.FontWeights.Bold, Margin = new System.Windows.Thickness(0, 0, 0, 6)
+            });
+
+            var lines = new List<string>();
+            if (dual.ModUpdate != null && dual.ModUpdate.UpdateAvailable)
+                lines.Add("• Mod Suite (Engine Fix): v" + dual.ModUpdate.InstalledVersion + " → v" + dual.ModUpdate.LatestVersion);
+            if (dual.ForgeUpdate != null && dual.ForgeUpdate.UpdateAvailable)
+                lines.Add("• Nioh 3 Mod Forge: v" + dual.ForgeUpdate.InstalledVersion + " → v" + dual.ForgeUpdate.LatestVersion);
+            stack.Children.Add(new System.Windows.Controls.TextBlock {
+                Text = string.Join("\n", lines.ToArray()), Foreground = fg,
+                FontSize = 14, FontWeight = System.Windows.FontWeights.SemiBold, TextWrapping = System.Windows.TextWrapping.Wrap,
+                Margin = new System.Windows.Thickness(0, 0, 0, 8)
+            });
+
+            var notes = (dual.ModUpdate != null && dual.ModUpdate.Highlights.Count > 0) ? dual.ModUpdate.Highlights
+                : (dual.ForgeUpdate != null ? dual.ForgeUpdate.Highlights : new List<string>());
+            if (notes.Count > 0) {
+                var noteBox = new System.Windows.Controls.Border {
+                    Background = panel, BorderBrush = border, BorderThickness = new System.Windows.Thickness(1),
+                    CornerRadius = new System.Windows.CornerRadius(4), Padding = new System.Windows.Thickness(10, 8, 10, 8),
+                    Margin = new System.Windows.Thickness(0, 0, 0, 14)
+                };
+                noteBox.Child = new System.Windows.Controls.TextBlock {
+                    Text = string.Join("\n", notes.Take(4).Select(n => "– " + n).ToArray()),
+                    Foreground = muted, FontSize = 12, TextWrapping = System.Windows.TextWrapping.Wrap
+                };
+                stack.Children.Add(noteBox);
+            }
+
+            var btnRow = new System.Windows.Controls.StackPanel {
+                Orientation = System.Windows.Controls.Orientation.Horizontal,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
+                Margin = new System.Windows.Thickness(0, 6, 0, 0)
+            };
+
+            Func<string, bool, string, System.Windows.Controls.Button> mkBtn = (label, primary, tag) => {
+                var b = new System.Windows.Controls.Button {
+                    Content = label, Padding = new System.Windows.Thickness(12, 7, 12, 7),
+                    Margin = new System.Windows.Thickness(6, 0, 0, 0),
+                    Background = primary ? primaryBg : btnBg,
+                    Foreground = primary ? darkInk : fg,
+                    BorderBrush = primary ? gold : border,
+                    FontWeight = primary ? System.Windows.FontWeights.Bold : System.Windows.FontWeights.Normal,
+                    Cursor = System.Windows.Input.Cursors.Hand
+                };
+                b.Click += delegate { result = tag; win.Close(); };
+                return b;
+            };
+
+            if (postLaunchPrompt) {
+                btnRow.Children.Add(mkBtn("Dismiss", false, "launch"));
+                btnRow.Children.Add(mkBtn("Update After Exit", false, "after-exit"));
+                btnRow.Children.Add(mkBtn("Update & Relaunch", true, "update"));
+            } else {
+                btnRow.Children.Add(mkBtn("Open Mod Forge", false, "open"));
+                btnRow.Children.Add(mkBtn("Launch Now", false, "launch"));
+                btnRow.Children.Add(mkBtn("Update & Launch", true, "update"));
+            }
+            stack.Children.Add(btnRow);
+            win.Content = stack;
+            win.ShowDialog();
+            return result;
+        }
+    }
+}

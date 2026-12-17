@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import urllib.parse
 import urllib.request
@@ -34,6 +35,10 @@ SHIPPED_181_ALLOWED = {f"Nioh3{x}.{ext}" for x in
                        ("EngineFix", "BossRematch", "Training", "CamKiProbe")
                        for ext in ("asi", "ini")} | {"Nioh3 Mod Website.url", "Nioh3Training_action_records.tsv"}
 ALLOWED = SHIPPED_181_ALLOWED | set(NAME_LISTS)
+# Optional companions carried in stable.json["extras"] so older 1.8.1-1.9.24 updaters stay 100% compatible
+# (they ignore unknown top-level keys) while newer updaters also install/update Nioh 3 Mod Forge automatically!
+OPTIONAL_EXTRAS = {"Nioh3ModForge.exe", "Nioh3-Mod-Forge-Linux.tar.gz"}
+ALLOWED_ALL = ALLOWED | OPTIONAL_EXTRAS
 # A 1.8.2 package is refused unless every menu ASI and the new camera ini are named.
 # The three player settings files are not required here: the update zip must not replace them.
 REQUIRED_PUBLISH = (
@@ -156,6 +161,17 @@ def validate(m):
         if not isinstance(f.get("sha256"), str) or not re.fullmatch(r"[0-9a-f]{64}", f["sha256"]):
             raise ValueError("Invalid SHA256")
         https(f.get("url", ""))
+    extras = m.get("extras")
+    if extras is not None:
+        if not isinstance(extras, list) or len(extras) > len(OPTIONAL_EXTRAS):
+            raise ValueError("Invalid extras list")
+        for f in extras:
+            if not isinstance(f, dict) or f.get("name") not in OPTIONAL_EXTRAS or f["name"] in seen:
+                raise ValueError("Unapproved or duplicate extra filename")
+            seen.add(f["name"])
+            if not isinstance(f.get("sha256"), str) or not re.fullmatch(r"[0-9a-f]{64}", f["sha256"]):
+                raise ValueError("Invalid SHA256")
+            https(f.get("url", ""))
     return m
 
 
@@ -237,7 +253,7 @@ def restore(root, backup):
     entries = journal["entries"]
     seen = set()
     for e in entries:
-        if e["name"] not in ALLOWED or e["name"] in seen:
+        if e["name"] not in ALLOWED_ALL or e["name"] in seen:
             raise ValueError("Invalid backup filename")
         seen.add(e["name"])
         regular(root / e["name"])
@@ -309,7 +325,9 @@ def update(root, manifest_url=MANIFEST_URL, progress=print):
         with tempfile.TemporaryDirectory(prefix=".nioh3-update-", dir=root) as td:
             stage = Path(td)
             changed = []
-            for f in m["files"]:
+            want_extra = "Nioh3ModForge.exe" if os.name == "nt" else "Nioh3-Mod-Forge-Linux.tar.gz"
+            all_targets = list(m["files"]) + [e for e in (m.get("extras") or []) if e["name"] == want_extra]
+            for f in all_targets:
                 target = root / f["name"]
                 regular(target)
                 # Existing player settings are never replaced by release defaults.
@@ -348,12 +366,47 @@ def update(root, manifest_url=MANIFEST_URL, progress=print):
                 for f in changed:
                     ensure_stopped()
                     os.replace(stage / f["name"], root / f["name"])
+                if os.name != "nt" and any(f["name"] == "Nioh3-Mod-Forge-Linux.tar.gz" for f in changed):
+                    _extract_linux_mod_forge(root / "Nioh3-Mod-Forge-Linux.tar.gz", root)
                 journal["state"] = "installed"
                 write_json(backup / "journal.json", journal)
             except Exception:
                 restore(root, backup)
                 raise
             return {"version": m["version"], "changed": len(changed), "backup": backup.name, "from": current}
+
+
+def _extract_linux_mod_forge(tgz_path: Path, root: Path) -> None:
+    dest_root = root / "Nioh3ModForge"
+    if dest_root.is_symlink():
+        raise ValueError("Nioh3ModForge cannot be a symlink")
+    dest_root.mkdir(parents=True, exist_ok=True)
+    resolved_dest = dest_root.resolve()
+    with tarfile.open(tgz_path, "r:gz") as tf:
+        for member in tf.getmembers():
+            if member.issym() or member.islnk() or member.isdev():
+                continue
+            parts = [p for p in Path(member.name).parts if p not in ("", ".")]
+            if not parts or any(p == ".." for p in parts):
+                raise ValueError(f"Unsafe tar path: {member.name}")
+            if parts[0].lower() == "nioh3-mod-forge-linux":
+                parts = parts[1:]
+            if not parts:
+                continue
+            target = (resolved_dest / Path(*parts)).resolve()
+            if resolved_dest not in target.parents and target != resolved_dest:
+                raise ValueError(f"Tar path escapes destination: {member.name}")
+            if member.isdir():
+                target.mkdir(parents=True, exist_ok=True)
+            elif member.isfile():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with tf.extractfile(member) as src_f:
+                    data = src_f.read()
+                tmp = target.with_name("." + target.name + ".tmp")
+                tmp.write_bytes(data)
+                if target.suffix in (".sh", ".desktop") or target.name == "shrine_tk.py":
+                    tmp.chmod(0o755)
+                os.replace(tmp, target)
 
 
 def rollback(root, backup_id):

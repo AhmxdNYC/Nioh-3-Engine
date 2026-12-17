@@ -1,0 +1,1360 @@
+#!/usr/bin/env python3
+"""Shrine - Nioh 3 mod launcher, Linux build (Tk).
+
+Same behavior as the Windows WPF Shrine: drop an ASI, a folder of ASIs, or a zip
+with one ASI; new mods stay off; the crest turns a mod on or off by renaming it
+in place; a custom name shows above the real filename; a clash names both files
+and the launch button becomes "Launch anyway".
+
+Run:  python3 shrine_tk.py [--root GAME_DIR] [FILES...]
+Drag and drop onto the window needs tkinterdnd2 (pip install --user tkinterdnd2).
+Without it, drop files onto the Shrine desktop icon (shrine.desktop, %F) or use Browse.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+try:
+    import tkinter as tk
+    import tkinter.font as tkfont
+    from tkinter import filedialog
+    HAS_TK = True
+except ImportError:  # SteamOS / Bazzite without python3-tkinter -> auto-fallback to shrine_web.py!
+    tk = None  # type: ignore[assignment]
+    tkfont = None  # type: ignore[assignment]
+    filedialog = None  # type: ignore[assignment]
+    HAS_TK = False
+from typing import Callable, List, Optional
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import shrine_lib as lib  # noqa: E402
+import shrine_settings as settings_mod  # noqa: E402
+import shrine_keybinds as keybinds_mod  # noqa: E402
+
+try:  # optional native drag and drop
+    from tkinterdnd2 import DND_FILES, TkinterDnD  # type: ignore
+except Exception:  # pragma: no cover - depends on the machine
+    DND_FILES = None
+    TkinterDnD = None
+
+# Palette: style meter. Cream text, gold bar, dark track, near-black page.
+# Same colors as the Windows window (TASK #196522).
+INK = "#0C0A09"
+LACQUER = "#14110E"
+PANEL = "#1C1814"
+BAR = "#161212"
+BAR_HI = "#2A241C"
+GOLD = "#A89A6C"
+GOLD_HOT = "#F2D25A"
+GOLD_DIM = "#8C8678"
+PAPER = "#ECE8DE"
+ASH = "#C4BEB0"
+DIM = "#6E6758"
+EDGE = "#2A241C"
+AMBER = "#D98A2B"
+AMBER_BG = "#2B1E10"
+AMBER_TEXT = "#F5C26B"
+
+
+def steam_launch() -> None:
+    url = "steam://rungameid/" + lib.STEAM_APP_ID
+    if os.name == "nt":
+        os.startfile(url)  # type: ignore[attr-defined]
+        return
+    for cmd in (["steam", url], ["xdg-open", url], ["flatpak", "run", "com.valvesoftware.Steam", url]):
+        if shutil.which(cmd[0]):
+            subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            return
+    raise lib.ShrineError("Steam was not found. Start Nioh 3 from Steam; the toggles are already on disk.")
+
+
+def pick_font(root: tk.Misc, wanted: List[str], fallback: str) -> str:
+    have = {f.lower(): f for f in tkfont.families(root)}
+    for w in wanted:
+        if w.lower() in have:
+            return have[w.lower()]
+    return fallback
+
+
+class InkButton(tk.Label if HAS_TK else object):
+    """Flat lacquer button with a gold hairline; a real control (keyboard + mouse)."""
+
+    def __init__(self, master, text, command, *, primary=False, danger=False, font=None, padx=16, pady=7):
+        hot = danger or primary
+        self._fg = INK if hot else PAPER
+        self._bg = GOLD if hot else PANEL
+        self._hover = GOLD_HOT if hot else BAR_HI
+        self._edge = GOLD_HOT if hot else EDGE
+        super().__init__(master, text=text, bg=self._bg, fg=self._fg, font=font, padx=padx, pady=pady,
+                         cursor="hand2", highlightthickness=1, highlightbackground=self._edge,
+                         highlightcolor=GOLD_HOT, takefocus=1)
+        self.command = command
+        self.enabled = True
+        self.bind("<Button-1>", lambda e: self.invoke())
+        self.bind("<Return>", lambda e: self.invoke())
+        self.bind("<space>", lambda e: self.invoke())
+        self.bind("<Enter>", lambda e: self.enabled and self.configure(bg=self._hover, highlightbackground=GOLD_HOT))
+        self.bind("<Leave>", lambda e: self.configure(bg=self._bg, highlightbackground=self._edge))
+
+    def set_style(self, text: str, danger: bool) -> None:
+        self._fg = INK
+        self._bg = GOLD
+        self._hover = GOLD_HOT
+        self._edge = GOLD_HOT
+        self.configure(text=text, bg=self._bg, fg=self._fg if self.enabled else DIM, highlightbackground=self._edge)
+
+    def set_enabled(self, on: bool) -> None:
+        self.enabled = on
+        self.configure(fg=self._fg if on else DIM, cursor="hand2" if on else "arrow")
+
+    def invoke(self):
+        if self.enabled and self.command:
+            return self.command()
+
+
+class GoldFrame(tk.Canvas if HAS_TK else object):
+    """Panel with gold corner brackets (and optional dashed drop-well outline)."""
+
+    def __init__(self, master, *, bg=PANEL, pad=14, corner=16, border=EDGE, dashed=False, **kw):
+        super().__init__(master, bg=bg, highlightthickness=0, bd=0, **kw)
+        self.pad, self.corner, self.border, self.dashed = pad, corner, border, dashed
+        self.inner = tk.Frame(self, bg=bg)
+        self._win = self.create_window(pad, pad, window=self.inner, anchor="nw")
+        self.inner.bind("<Configure>", self._fit)
+        self.bind("<Configure>", self._draw)
+
+    def _fit(self, _e=None):
+        self.configure(height=self.inner.winfo_reqheight() + 2 * self.pad)
+
+    def _draw(self, _e=None):
+        w, h = self.winfo_width(), self.winfo_height()
+        self.itemconfigure(self._win, width=max(1, w - 2 * self.pad))
+        self.delete("frame")
+        if self.dashed:
+            self.create_rectangle(4, 4, w - 5, h - 5, outline=self.border, width=2, dash=(8, 5), tags="frame")
+        else:
+            self.create_rectangle(3, 3, w - 4, h - 4, outline=self.border, tags="frame")
+        c = self.corner
+        for x, y, dx, dy in ((1, 1, 1, 1), (w - 2, 1, -1, 1), (1, h - 2, 1, -1), (w - 2, h - 2, -1, -1)):
+            self.create_line(x, y + dy * c, x, y, x + dx * c, y, fill=GOLD, width=3, tags="frame")
+        self.tag_lower("frame")
+
+
+class ShrineApp:
+    def __init__(self, root: tk.Tk, *, settings: str, initial_root: Optional[str] = None,
+                 discover: bool = True, launcher: Callable[[], None] = steam_launch):
+        self.root = root
+        self.settings = settings
+        self.launcher = launcher
+        self.library: Optional[lib.Library] = None
+        self.settings_store: Optional[settings_mod.SettingsStore] = None
+        self.keybind_store: Optional[keybinds_mod.KeybindStore] = None
+        self.show_details = False
+        self.auto_fix_loader = True
+        self.dnd = False
+        self.rows: List[dict] = []
+        self.categories_shown: List[str] = []
+        self.no_match_label: Optional[tk.Label] = None
+        self.search_var = tk.StringVar(value="")
+        self.active_tab = "mods"
+        self.selected_category_id: Optional[str] = None
+        self.show_experimental = False
+        self.settings_search_var = tk.StringVar(value="")
+        self.settings_rows: List[dict] = []
+        self.show_disabled_keybinds = False
+        self.keybinds_search_var = tk.StringVar(value="")
+        self.keybind_rows: List[dict] = []
+        self._live_poll_id: Optional[str] = None
+
+        root.title("Nioh 3 Mod Forge")
+        root.configure(bg=INK)
+        root.geometry("1080x780")
+        root.minsize(860, 640)
+        self.serif = pick_font(root, ["Cambria", "Noto Serif", "Georgia", "DejaVu Serif", "Liberation Serif"], "Times")
+        self.sans = pick_font(root, ["Noto Sans", "Cantarell", "Inter", "Segoe UI", "DejaVu Sans",
+                                     "Liberation Sans"], "Helvetica")
+        self.f_title = (self.serif, 32, "bold")
+        self.f_head = (self.serif, 20)
+        self.f_row = (self.serif, 16, "bold")
+        self.f_body = (self.sans, 11)
+        self.f_small = (self.sans, 9)
+        self.f_tag = (self.sans, 9, "bold")
+        self._build()
+        self._enable_dnd()
+        self.refresh()
+        if initial_root:
+            self._run(lambda: self.select(initial_root, persist=False))
+        elif discover:
+            self._run(self._discover)
+
+    # ---- layout ------------------------------------------------------------
+    def _build(self):
+        r = self.root
+        rail = tk.Canvas(r, width=96, bg=LACQUER, highlightthickness=0)
+        rail.pack(side="left", fill="y")
+        rail.bind("<Configure>", lambda e: self._draw_rail(rail))
+        tk.Frame(r, width=3, bg=GOLD).pack(side="left", fill="y")
+
+        body = tk.Frame(r, bg=INK)
+        body.pack(side="left", fill="both", expand=True, padx=(28, 28), pady=(18, 0))
+        self.body = body
+
+        head = tk.Frame(body, bg=INK)
+        head.pack(fill="x")
+        title_line = tk.Frame(head, bg=INK)
+        title_line.pack(anchor="w")
+        tk.Label(title_line, text="NIOH 3 ", bg=INK, fg=PAPER, font=self.f_title).pack(side="left")
+        tk.Label(title_line, text="MOD FORGE", bg=INK, fg=GOLD_HOT, font=self.f_title).pack(side="left")
+        tk.Label(head, text="Drop mods, tune settings, and resolve shortcut clashes cleanly. "
+                            "Existing files are never silently overwritten.", bg=INK, fg=ASH, font=self.f_body).pack(anchor="w")
+
+        folder = tk.Frame(body, bg=INK)
+        folder.pack(fill="x", pady=(14, 0))
+        InkButton(folder, "Choose folder", self.choose_folder, font=self.f_body).pack(side="right")
+        tk.Label(folder, text="GAME FOLDER", bg=INK, fg=GOLD, font=self.f_tag).pack(anchor="w")
+        self.folder_label = tk.Label(folder, text="Select your Nioh 3 installation", bg=INK, fg=PAPER,
+                                     font=self.f_body, anchor="w")
+        self.folder_label.pack(anchor="w", fill="x")
+
+        tabbar = tk.Frame(body, bg=INK)
+        tabbar.pack(fill="x", pady=(12, 0))
+        self.tab_mods_btn = InkButton(tabbar, "Mods", lambda: self.switch_tab("mods"), font=self.f_body, padx=16, pady=5)
+        self.tab_mods_btn.pack(side="left", padx=(0, 6))
+        self.tab_settings_btn = InkButton(tabbar, "Settings", lambda: self.switch_tab("settings"), font=self.f_body, padx=16, pady=5)
+        self.tab_settings_btn.pack(side="left", padx=(0, 6))
+        self.tab_keybinds_btn = InkButton(tabbar, "Keybinds", lambda: self.switch_tab("keybinds"), font=self.f_body, padx=16, pady=5)
+        self.tab_keybinds_btn.pack(side="left")
+        self.live_badge = tk.Label(tabbar, text="Pre-launch · Edits save to INI", bg=BAR, fg=GOLD_DIM,
+                                   font=self.f_small, padx=10, pady=4, highlightthickness=1, highlightbackground=EDGE)
+        self.live_badge.pack(side="right")
+
+        content = tk.Frame(body, bg=INK)
+        content.pack(fill="both", expand=True)
+        self.content = content
+
+        self.mods_view = tk.Frame(content, bg=INK)
+        self.mods_view.pack(fill="both", expand=True)
+
+        self.zone = GoldFrame(self.mods_view, bg=PANEL, border=GOLD, dashed=True)
+        self.zone.pack(fill="x", pady=(12, 0))
+        zi = self.zone.inner
+        self.browse_btn = InkButton(zi, "Browse…", self.browse, font=self.f_body)
+        self.browse_btn.pack(side="right", padx=(0, 4))
+        tk.Label(zi, text="Drop mods here (.asi, .zip, or mod folder)", bg=PANEL, fg=GOLD_HOT, font=self.f_head).pack(anchor="w")
+        self.zone_hint = tk.Label(zi, text="", bg=PANEL, fg=ASH, font=self.f_small, anchor="w", justify="left")
+        self.zone_hint.pack(anchor="w")
+
+        lhead = tk.Frame(self.mods_view, bg=INK)
+        lhead.pack(fill="x", pady=(14, 4))
+        tk.Label(lhead, text="Installed Mods", bg=INK, fg=PAPER, font=self.f_head).pack(side="left")
+        self.autofix_btn = InkButton(lhead, "Auto-fix ASI / dinput8: On", self.toggle_auto_fix,
+                                     font=self.f_small, padx=10, pady=4)
+        self.autofix_btn.pack(side="right", padx=(8, 0))
+        self.details_btn = tk.Label(lhead, text="details ▸", bg=INK, fg=GOLD_DIM, font=self.f_small, cursor="hand2")
+        self.details_btn.pack(side="right", pady=(8, 0))
+        self.details_btn.bind("<Button-1>", lambda e: self.toggle_details())
+
+        sbar = tk.Frame(self.mods_view, bg=INK)
+        sbar.pack(fill="x", pady=(0, 8))
+        search_wrap = tk.Frame(sbar, bg=BAR, highlightthickness=1, highlightbackground=EDGE, highlightcolor=GOLD_HOT)
+        search_wrap.pack(side="left")
+        self.search_entry = tk.Entry(search_wrap, textvariable=self.search_var, bg=BAR, fg=PAPER,
+                                     insertbackground=GOLD_HOT, font=self.f_body, relief="flat", bd=0, width=34)
+        self.search_entry.pack(side="left", padx=8, pady=5)
+        self.search_hint = tk.Label(search_wrap, text="Search mods or nicknames", bg=BAR, fg=GOLD_DIM,
+                                    font=self.f_body, anchor="w", cursor="xterm")
+        self.search_hint.place(in_=self.search_entry, x=0, y=0, relheight=1.0)
+        self.search_hint.bind("<Button-1>", lambda e: self.search_entry.focus_set())
+        self.search_entry.bind("<Escape>", self._on_search_escape)
+        r.bind("<Escape>", self._on_root_escape)
+        self.search_var.trace_add("write", lambda *_: self._on_search_changed())
+        self.count_label = tk.Label(sbar, text="", bg=INK, fg=GOLD, font=self.f_tag)
+        self.count_label.pack(side="right", pady=(4, 0))
+
+        listwrap = tk.Frame(self.mods_view, bg=INK)
+        listwrap.pack(fill="both", expand=True)
+        self.canvas = tk.Canvas(listwrap, bg=INK, highlightthickness=0)
+        self.canvas.pack(side="left", fill="both", expand=True)
+        self.list = tk.Frame(self.canvas, bg=INK)
+        self._list_win = self.canvas.create_window(0, 0, window=self.list, anchor="nw")
+        self.list.bind("<Configure>", lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
+        self.canvas.bind("<Configure>", lambda e: self.canvas.itemconfigure(self._list_win, width=e.width))
+        for seq in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
+            self.canvas.bind_all(seq, self._wheel)
+
+        # ---- Tab 2: Settings ----
+        self.settings_view = tk.Frame(content, bg=INK)
+        stbar = tk.Frame(self.settings_view, bg=INK)
+        stbar.pack(fill="x", pady=(12, 8))
+        s_wrap = tk.Frame(stbar, bg=BAR, highlightthickness=1, highlightbackground=EDGE, highlightcolor=GOLD_HOT)
+        s_wrap.pack(side="left")
+        self.settings_search_entry = tk.Entry(s_wrap, textvariable=self.settings_search_var, bg=BAR, fg=PAPER,
+                                              insertbackground=GOLD_HOT, font=self.f_body, relief="flat", bd=0, width=32)
+        self.settings_search_entry.pack(side="left", padx=8, pady=5)
+        self.settings_search_hint = tk.Label(s_wrap, text="Search settings, sections, or keys", bg=BAR, fg=GOLD_DIM,
+                                             font=self.f_body, anchor="w", cursor="xterm")
+        self.settings_search_hint.place(in_=self.settings_search_entry, x=0, y=0, relheight=1.0)
+        self.settings_search_hint.bind("<Button-1>", lambda e: self.settings_search_entry.focus_set())
+        self.settings_search_entry.bind("<Escape>", lambda e: (self.settings_search_var.set(""), "break")[1])
+        self.settings_search_var.trace_add("write", lambda *_: self._on_settings_search_changed())
+        self.reset_sec_btn = InkButton(stbar, "Reset section", self.reset_current_section, font=self.f_small, padx=10, pady=5)
+        self.reset_sec_btn.pack(side="right")
+        self.adv_btn = InkButton(stbar, "Advanced: Off", self.toggle_experimental, font=self.f_small, padx=10, pady=5)
+        self.adv_btn.pack(side="right", padx=(0, 8))
+        self.settings_count_label = tk.Label(stbar, text="", bg=INK, fg=GOLD, font=self.f_tag)
+        self.settings_count_label.pack(side="right", padx=(0, 12))
+
+        ssplit = tk.Frame(self.settings_view, bg=INK)
+        ssplit.pack(fill="both", expand=True)
+        cat_wrap = tk.Frame(ssplit, bg=LACQUER, width=220, highlightthickness=1, highlightbackground=EDGE)
+        cat_wrap.pack(side="left", fill="y", padx=(0, 10))
+        cat_wrap.pack_propagate(False)
+        self.cat_canvas = tk.Canvas(cat_wrap, bg=LACQUER, highlightthickness=0)
+        self.cat_canvas.pack(fill="both", expand=True)
+        self.cat_list = tk.Frame(self.cat_canvas, bg=LACQUER)
+        self._cat_win = self.cat_canvas.create_window(0, 0, window=self.cat_list, anchor="nw")
+        self.cat_list.bind("<Configure>", lambda e: self.cat_canvas.configure(scrollregion=self.cat_canvas.bbox("all")))
+        self.cat_canvas.bind("<Configure>", lambda e: self.cat_canvas.itemconfigure(self._cat_win, width=e.width))
+
+        sright = tk.Frame(ssplit, bg=INK)
+        sright.pack(side="left", fill="both", expand=True)
+        shdr = tk.Frame(sright, bg=LACQUER, highlightthickness=1, highlightbackground=EDGE)
+        shdr.pack(fill="x", pady=(0, 6))
+        self.settings_cat_title = tk.Label(shdr, text="Settings", bg=LACQUER, fg=PAPER, font=(self.sans, 11, "bold"), padx=10, pady=6)
+        self.settings_cat_title.pack(side="left")
+        self.settings_ini_label = tk.Label(shdr, text="", bg=LACQUER, fg=GOLD_DIM, font=self.f_small, padx=10, pady=6)
+        self.settings_ini_label.pack(side="right")
+
+        self.settings_canvas = tk.Canvas(sright, bg=INK, highlightthickness=0)
+        self.settings_canvas.pack(fill="both", expand=True)
+        self.settings_list = tk.Frame(self.settings_canvas, bg=INK)
+        self._settings_win = self.settings_canvas.create_window(0, 0, window=self.settings_list, anchor="nw")
+        self.settings_list.bind("<Configure>", lambda e: self.settings_canvas.configure(scrollregion=self.settings_canvas.bbox("all")))
+        self.settings_canvas.bind("<Configure>", lambda e: self.settings_canvas.itemconfigure(self._settings_win, width=e.width))
+
+        # ---- Tab 3: Keybinds ----
+        self.keybinds_view = tk.Frame(content, bg=INK)
+        ktbar = tk.Frame(self.keybinds_view, bg=INK)
+        ktbar.pack(fill="x", pady=(12, 8))
+        k_wrap = tk.Frame(ktbar, bg=BAR, highlightthickness=1, highlightbackground=EDGE, highlightcolor=GOLD_HOT)
+        k_wrap.pack(side="left")
+        self.keybinds_search_entry = tk.Entry(k_wrap, textvariable=self.keybinds_search_var, bg=BAR, fg=PAPER,
+                                              insertbackground=GOLD_HOT, font=self.f_body, relief="flat", bd=0, width=32)
+        self.keybinds_search_entry.pack(side="left", padx=8, pady=5)
+        self.keybinds_search_hint = tk.Label(k_wrap, text="Search keybinds, keys, or mods", bg=BAR, fg=GOLD_DIM,
+                                             font=self.f_body, anchor="w", cursor="xterm")
+        self.keybinds_search_hint.place(in_=self.keybinds_search_entry, x=0, y=0, relheight=1.0)
+        self.keybinds_search_hint.bind("<Button-1>", lambda e: self.keybinds_search_entry.focus_set())
+        self.keybinds_search_entry.bind("<Escape>", lambda e: (self.keybinds_search_var.set(""), "break")[1])
+        self.keybinds_search_var.trace_add("write", lambda *_: self._on_keybinds_search_changed())
+
+        self.auto_resolve_btn = InkButton(ktbar, "Auto-Resolve Conflicts", self.auto_resolve_keybinds,
+                                          primary=True, font=self.f_small, padx=10, pady=5)
+        self.auto_resolve_btn.pack(side="right")
+        self.disabled_mods_btn = InkButton(ktbar, "Disabled mods: Off", self.toggle_disabled_keybinds,
+                                           font=self.f_small, padx=10, pady=5)
+        self.disabled_mods_btn.pack(side="right", padx=(0, 8))
+        self.keybinds_count_label = tk.Label(ktbar, text="", bg=INK, fg=GOLD, font=self.f_tag)
+        self.keybinds_count_label.pack(side="right", padx=(0, 12))
+
+        self.conflict_banner = tk.Frame(self.keybinds_view, bg=AMBER_BG, highlightthickness=1, highlightbackground=AMBER)
+        self.conflict_banner_label = tk.Label(self.conflict_banner, text="", bg=AMBER_BG, fg=AMBER_TEXT,
+                                              font=self.f_small, anchor="w", justify="left", wraplength=640)
+        self.conflict_banner_label.pack(side="left", fill="x", expand=True, padx=10, pady=7)
+        self.conflict_banner_btn = InkButton(self.conflict_banner, "Auto-Resolve", self.auto_resolve_keybinds,
+                                             primary=True, font=self.f_small, padx=10, pady=4)
+        self.conflict_banner_btn.pack(side="right", padx=10, pady=6)
+
+        klistwrap = tk.Frame(self.keybinds_view, bg=INK)
+        klistwrap.pack(fill="both", expand=True)
+        self.keybinds_list_wrap = klistwrap
+        self.keybinds_canvas = tk.Canvas(klistwrap, bg=INK, highlightthickness=0)
+        self.keybinds_canvas.pack(side="left", fill="both", expand=True)
+        self.keybinds_list = tk.Frame(self.keybinds_canvas, bg=INK)
+        self._keybinds_win = self.keybinds_canvas.create_window(0, 0, window=self.keybinds_list, anchor="nw")
+        self.keybinds_list.bind("<Configure>", lambda e: self.keybinds_canvas.configure(scrollregion=self.keybinds_canvas.bbox("all")))
+        self.keybinds_canvas.bind("<Configure>", lambda e: self.keybinds_canvas.itemconfigure(self._keybinds_win, width=e.width))
+
+        foot_inner = tk.Frame(body, bg=LACQUER)
+        foot_inner.pack(side="bottom", fill="x", before=content, pady=(8, 0))
+        self._style_tabs()
+        self.footer = foot_inner
+        self.launch_btn = InkButton(foot_inner, "Launch Nioh 3", self.launch, primary=True,
+                                    font=(self.serif, 14, "bold"), padx=22, pady=9)
+        self.launch_btn.pack(side="right", padx=(8, 14), pady=12)
+        self.toggle_all_btn = InkButton(foot_inner, "Disable all mods", self.toggle_all_mods,
+                                        font=self.f_small, padx=12, pady=8)
+        self.toggle_all_btn.pack(side="right", padx=(6, 0), pady=12)
+        self.clash_seal = tk.Label(foot_inner, text="", bg=BAR, fg=PAPER, font=self.f_tag, padx=10, pady=6,
+                                   highlightthickness=1, highlightbackground=GOLD, wraplength=360, justify="left")
+        self.status = tk.Label(foot_inner, text="Toggles apply the next time the game starts.", bg=LACQUER,
+                               fg=ASH, font=self.f_body, anchor="w", justify="left", wraplength=480)
+        self.status.pack(side="left", padx=(14, 0), fill="x", expand=True)
+
+    def _draw_rail(self, c: tk.Canvas):
+        c.delete("all")
+        h = c.winfo_height()
+        for y in (24, h - 24):
+            c.create_line(20, y, 76, y, fill=GOLD)
+
+    def _wheel(self, e):
+        step = -1 if (getattr(e, "num", 0) == 4 or getattr(e, "delta", 0) > 0) else 1
+        if self.active_tab == "settings":
+            target = self.settings_canvas
+        elif self.active_tab == "keybinds":
+            target = self.keybinds_canvas
+        else:
+            target = self.canvas
+        target.yview_scroll(step, "units")
+
+    def _enable_dnd(self):
+        hint = "ASI files, a folder of ASI files, or a zip with one ASI. New mods stay off."
+        if DND_FILES is not None and hasattr(self.root, "drop_target_register"):
+            try:
+                self.root.drop_target_register(DND_FILES)
+                self.root.dnd_bind("<<Drop>>", lambda e: self.on_drop(e.data))
+                self.dnd = True
+            except Exception:
+                self.dnd = False
+        if not self.dnd:
+            hint += "\nDrop on the Nioh 3 Mod Forge icon or use Browse."
+        self.zone_hint.configure(text=hint)
+
+    # ---- actions -----------------------------------------------------------
+    def _say(self, text: str):
+        self.status.configure(text=text)
+
+    def _run(self, fn):
+        try:
+            fn()
+        except Exception as e:  # every refusal ends up in the status line
+            self._say(str(e))
+
+    def _discover(self):
+        path = ""
+        if os.path.isfile(self.settings):
+            with open(self.settings, "r", encoding="utf-8") as f:
+                path = f.read().strip()
+        candidates = ([path] if path else []) + lib.default_game_dirs()
+        for c in candidates:
+            if c and os.path.isfile(os.path.join(c, lib.GAME_EXE)):
+                self.select(c, persist=False)
+                return
+
+    def select(self, path: str, persist: bool):
+        cand = lib.Library(path)
+        cand.read()
+        if persist:
+            os.makedirs(os.path.dirname(self.settings), exist_ok=True)
+            tmp = self.settings + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                f.write(cand.root)
+            os.replace(tmp, self.settings)
+        self.library = cand
+        self.settings_store = settings_mod.SettingsStore(cand.root)
+        self.keybind_store = keybinds_mod.KeybindStore(cand.root)
+        if self.selected_category_id is None and self.settings_store.categories:
+            self.selected_category_id = self.settings_store.categories[0].id
+        self.refresh()
+        self.refresh_settings()
+        self._reload_keybinds_safe()
+        self.update_live_badge()
+        self._say("Changes apply the next time the game starts.")
+
+    def _style_tabs(self):
+        tab = self.active_tab
+        n_conf = len(self.keybind_store.conflicts) if self.keybind_store else 0
+        for btn, active in ((self.tab_mods_btn, tab == "mods"), (self.tab_settings_btn, tab == "settings")):
+            btn._bg = PANEL if active else LACQUER
+            btn._fg = PAPER if active else GOLD_DIM
+            btn._edge = GOLD_HOT if active else EDGE
+            btn.configure(bg=btn._bg, fg=btn._fg, highlightbackground=btn._edge)
+        kb_text = f"Keybinds ({n_conf})" if n_conf > 0 else "Keybinds"
+        self.tab_keybinds_btn._fg = AMBER_TEXT if n_conf > 0 else (PAPER if tab == "keybinds" else GOLD_DIM)
+        self.tab_keybinds_btn._edge = GOLD_HOT if tab == "keybinds" else (AMBER if n_conf > 0 else EDGE)
+        self.tab_keybinds_btn._bg = PANEL if tab == "keybinds" else (AMBER_BG if n_conf > 0 else LACQUER)
+        self.tab_keybinds_btn.configure(
+            text=kb_text,
+            bg=self.tab_keybinds_btn._bg,
+            fg=self.tab_keybinds_btn._fg,
+            highlightbackground=self.tab_keybinds_btn._edge,
+        )
+
+    def switch_tab(self, tab: str):
+        t = (tab or "mods").lower()
+        if t not in ("mods", "settings", "keybinds"):
+            t = "mods"
+        self.active_tab = t
+        self.mods_view.pack_forget()
+        self.settings_view.pack_forget()
+        self.keybinds_view.pack_forget()
+        if t == "settings":
+            self.settings_view.pack(fill="both", expand=True)
+            if self.settings_store is not None:
+                self._run(lambda: (self.settings_store.reload(), self.refresh_settings()))
+        elif t == "keybinds":
+            self.keybinds_view.pack(fill="both", expand=True)
+            self._reload_keybinds_safe(reload_settings=True)
+        else:
+            self.mods_view.pack(fill="both", expand=True)
+        self._style_tabs()
+        self.update_live_badge()
+
+    def update_live_badge(self):
+        running = settings_mod.is_game_running()
+        self.live_badge.configure(
+            text="● Nioh 3 running · Live apply ready" if running else "● Pre-launch · Edits save to INI",
+            fg=GOLD_HOT if running else GOLD_DIM,
+            highlightbackground=GOLD if running else EDGE,
+        )
+
+    def toggle_experimental(self):
+        self.set_show_experimental(not self.show_experimental)
+
+    def set_show_experimental(self, show: bool):
+        self.show_experimental = bool(show)
+        self.adv_btn.configure(text="Advanced: On" if self.show_experimental else "Advanced: Off",
+                               highlightbackground=GOLD if self.show_experimental else EDGE)
+        self._run(self.refresh_settings)
+
+    def select_category(self, category_id: str):
+        self.selected_category_id = category_id
+        self._run(self.refresh_settings)
+
+    def reset_current_section(self):
+        if not self.settings_store:
+            return
+        cat = next((c for c in self.settings_store.categories if c.id == self.selected_category_id), None)
+        if not cat:
+            return
+
+        def go():
+            res = self.settings_store.reset_category(cat)
+            self.refresh_settings()
+            self._reload_keybinds_safe()
+            self.update_live_badge()
+            self._say(res.message)
+        self._run(go)
+
+    def _on_settings_search_changed(self):
+        if self.settings_search_var.get():
+            self.settings_search_hint.place_forget()
+        else:
+            self.settings_search_hint.place(in_=self.settings_search_entry, x=0, y=0, relheight=1.0)
+        self._run(self.refresh_settings)
+
+    def refresh_settings(self):
+        for w in self.cat_list.winfo_children():
+            w.destroy()
+        for w in self.settings_list.winfo_children():
+            w.destroy()
+        self.settings_rows = []
+        if not self.library or not self.settings_store:
+            self.settings_cat_title.configure(text="Settings")
+            self.settings_ini_label.configure(text="")
+            self.settings_count_label.configure(text="0 settings")
+            self.reset_sec_btn.set_enabled(False)
+            tk.Label(self.settings_list, text="Choose a game folder to edit mod settings.",
+                     bg=INK, fg=ASH, font=self.f_body).pack(anchor="w", pady=8)
+            return
+
+        query = self.settings_search_var.get()
+        searching = bool(query.strip())
+        visible_cats = [
+            c for c in self.settings_store.categories
+            if searching or any(self.show_experimental or not it.experimental for it in c.items)
+        ]
+        if visible_cats and not any(c.id == self.selected_category_id for c in visible_cats):
+            self.selected_category_id = visible_cats[0].id
+
+        last_group = None
+        for cat in visible_cats:
+            if cat.group != last_group:
+                last_group = cat.group
+                tk.Label(self.cat_list, text=cat.group.upper(), bg=LACQUER, fg=GOLD,
+                         font=self.f_tag, anchor="w").pack(fill="x", padx=8, pady=(8, 2))
+            cnt = sum(1 for it in cat.items if (self.show_experimental or not it.experimental) and (not searching or it.matches(query)))
+            active = (not searching) and cat.id == self.selected_category_id
+            row = tk.Frame(self.cat_list, bg=BAR_HI if active else LACQUER, cursor="hand2")
+            row.pack(fill="x", padx=4, pady=1)
+            tk.Frame(row, width=3, bg=GOLD_HOT if active else LACQUER).pack(side="left", fill="y")
+            lbl = tk.Label(row, text=cat.name, bg=BAR_HI if active else LACQUER,
+                           fg=PAPER if active else ASH, font=self.f_small, anchor="w", padx=6, pady=4)
+            lbl.pack(side="left", fill="x", expand=True)
+            clbl = tk.Label(row, text=str(cnt), bg=BAR_HI if active else LACQUER,
+                            fg=GOLD_HOT if active else GOLD_DIM, font=self.f_small, padx=6, pady=4)
+            clbl.pack(side="right")
+            for w in (row, lbl, clbl):
+                w.bind("<Button-1>", lambda e, cid=cat.id: (self.settings_search_var.set("") if searching else None, self.select_category(cid)))
+
+        total_vis = sum(1 for c in self.settings_store.categories for it in c.items if self.show_experimental or not it.experimental)
+        if searching:
+            hits = [
+                (c, it) for c in self.settings_store.categories for it in c.items
+                if (self.show_experimental or not it.experimental) and it.matches(query)
+            ]
+            self.settings_cat_title.configure(text=f'Search results for "{query.strip()}"')
+            self.settings_ini_label.configure(text=f"{len(hits)} match" + ("" if len(hits) == 1 else "es"))
+            self.settings_count_label.configure(text=f"{len(hits)} of {total_vis} settings")
+            self.reset_sec_btn.set_enabled(False)
+            if not hits:
+                tk.Label(self.settings_list, text=f'No settings match "{query.strip()}". Try Advanced: On or press Esc.',
+                         bg=INK, fg=ASH, font=self.f_body).pack(anchor="w", pady=8)
+                return
+            last_c = None
+            for cat, it in hits:
+                if cat.id != last_c:
+                    last_c = cat.id
+                    tk.Label(self.settings_list, text=f"{cat.group} › {cat.name}  ({cat.ini_display})",
+                             bg=INK, fg=GOLD, font=self.f_tag, anchor="w").pack(fill="x", pady=(8, 2))
+                self._setting_row(it)
+            return
+
+        current = next((c for c in visible_cats if c.id == self.selected_category_id), None)
+        if not current:
+            self.settings_cat_title.configure(text="Settings")
+            self.settings_ini_label.configure(text="")
+            self.settings_count_label.configure(text="0 settings")
+            self.reset_sec_btn.set_enabled(False)
+            return
+        items = [it for it in current.items if self.show_experimental or not it.experimental]
+        self.settings_cat_title.configure(text=current.name)
+        self.settings_ini_label.configure(text=current.ini_display)
+        self.settings_count_label.configure(text=f"{len(items)} shown · {total_vis} total")
+        self.reset_sec_btn.set_enabled(any(it.kind != "manual" for it in items))
+        for it in items:
+            self._setting_row(it)
+
+    def _apply_setting(self, item: settings_mod.SettingItem, new_value: str):
+        def go():
+            res = self.settings_store.set_value(item, new_value)
+            self.refresh_settings()
+            self._reload_keybinds_safe()
+            self.update_live_badge()
+            self._say(res.message)
+        self._run(go)
+
+    def _setting_row(self, item: settings_mod.SettingItem):
+        bg = BAR
+        lit = item.is_modified or (item.kind == "toggle" and item.value == "1")
+        row = tk.Frame(self.settings_list, bg=bg, highlightthickness=1, highlightbackground=EDGE)
+        row.pack(fill="x", pady=(0, 6))
+        tk.Frame(row, width=4, bg=GOLD_HOT if lit else DIM).pack(side="left", fill="y")
+
+        right = tk.Frame(row, bg=bg)
+        right.pack(side="right", padx=10, pady=8)
+        if item.kind == "toggle":
+            on = item.value in ("1", "true", "True")
+            btn = InkButton(right, "On" if on else "Off",
+                            lambda it=item, cur=on: self._apply_setting(it, "0" if cur else "1"),
+                            font=self.f_body, padx=16, pady=4)
+            btn.configure(fg=GOLD_HOT if on else PAPER, highlightbackground=GOLD if on else EDGE)
+            btn.pack()
+        elif item.kind == "choice" and item.choices:
+            labels = [lbl for _, lbl in item.choices]
+            raw_by_lbl = {lbl: raw for raw, lbl in item.choices}
+            cur_lbl = item.display_value()
+            if cur_lbl not in raw_by_lbl:
+                labels.append(cur_lbl)
+                raw_by_lbl[cur_lbl] = item.value
+            var = tk.StringVar(value=cur_lbl)
+            menu = tk.OptionMenu(right, var, *labels,
+                                 command=lambda chosen, it=item, mp=raw_by_lbl: self._apply_setting(it, mp[chosen]))
+            menu.configure(bg=PANEL, fg=PAPER, activebackground=BAR_HI, activeforeground=GOLD_HOT,
+                           highlightthickness=1, highlightbackground=EDGE, relief="flat", font=self.f_small, width=22)
+            menu["menu"].configure(bg=BAR, fg=PAPER, activebackground=BAR_HI, activeforeground=GOLD_HOT, font=self.f_small)
+            menu.pack()
+        elif item.kind == "number":
+            try:
+                cur_num = float(item.value)
+            except ValueError:
+                cur_num = float(item.default or item.lo)
+            step = item.step if item.step > 0 else 1.0
+            val_lbl = tk.Label(right, text=settings_mod.format_number(item, cur_num), bg=bg, fg=GOLD_HOT,
+                               font=self.f_tag, width=6, anchor="e")
+            val_lbl.pack(side="left", padx=(0, 6))
+            InkButton(right, "-", lambda it=item, v=cur_num - step: self._apply_setting(it, str(v)),
+                      font=self.f_small, padx=7, pady=3).pack(side="left", padx=(0, 4))
+            InkButton(right, "+", lambda it=item, v=cur_num + step: self._apply_setting(it, str(v)),
+                      font=self.f_small, padx=7, pady=3).pack(side="left")
+        else:
+            tk.Label(right, text=item.display_value(), bg=bg, fg=GOLD_DIM, font=self.f_small).pack()
+
+        cap = tk.Frame(row, bg=bg)
+        cap.pack(side="left", fill="x", expand=True, padx=10, pady=8)
+        top = tk.Frame(cap, bg=bg)
+        top.pack(anchor="w", fill="x")
+        tk.Label(top, text=item.label, bg=bg, fg=PAPER, font=(self.sans, 10, "bold")).pack(side="left")
+        badge_txt = "LIVE" if item.live else "NEXT LAUNCH"
+        tk.Label(top, text=badge_txt, bg=BAR_HI if item.live else PANEL, fg=GOLD_HOT if item.live else ASH,
+                 font=self.f_tag, padx=5, pady=1).pack(side="left", padx=(8, 0))
+        detail = f"[{item.section}] {item.key}" + (f" — {item.help}" if item.help else "")
+        tk.Label(cap, text=detail, bg=bg, fg=ASH, font=self.f_small, anchor="w", justify="left", wraplength=480).pack(anchor="w", pady=(2, 0))
+        self.settings_rows.append({"item": item, "frame": row})
+
+    # ---- Tab 3: Keybinds ---------------------------------------------------
+    def _reload_keybinds_safe(self, reload_settings: bool = False):
+        """Fail-soft reload of keybinds so corrupt/missing INIs never break Mods or Settings."""
+        try:
+            if reload_settings and self.settings_store is not None:
+                self.settings_store.reload()
+            if self.keybind_store is not None and self.library is not None and self.settings_store is not None:
+                self.keybind_store.reload(self.library, self.settings_store)
+            self.refresh_keybinds()
+        except Exception:
+            try:
+                self._style_tabs()
+            except Exception:
+                pass
+
+    def toggle_disabled_keybinds(self):
+        self.set_show_disabled_keybinds(not self.show_disabled_keybinds)
+
+    def set_show_disabled_keybinds(self, show: bool):
+        self.show_disabled_keybinds = bool(show)
+        self.disabled_mods_btn._edge = GOLD if self.show_disabled_keybinds else EDGE
+        self.disabled_mods_btn.configure(
+            text="Disabled mods: On" if self.show_disabled_keybinds else "Disabled mods: Off",
+            highlightbackground=self.disabled_mods_btn._edge,
+        )
+        self._run(self.refresh_keybinds)
+
+    def _on_keybinds_search_changed(self):
+        if self.keybinds_search_var.get():
+            self.keybinds_search_hint.place_forget()
+        else:
+            self.keybinds_search_hint.place(in_=self.keybinds_search_entry, x=0, y=0, relheight=1.0)
+        self._run(self.refresh_keybinds)
+
+    def refresh_keybinds(self):
+        for w in self.keybinds_list.winfo_children():
+            w.destroy()
+        self.keybind_rows = []
+        self._style_tabs()
+
+        if not self.library or not self.keybind_store:
+            self.conflict_banner.pack_forget()
+            self.auto_resolve_btn.set_enabled(False)
+            self.keybinds_count_label.configure(text="0 keybinds")
+            tk.Label(self.keybinds_list, text="Choose a game folder to inspect and rebind mod shortcuts.",
+                     bg=INK, fg=ASH, font=self.f_body).pack(anchor="w", pady=8)
+            return
+
+        conflicts = self.keybind_store.conflicts
+        n_conf = len(conflicts)
+        self.auto_resolve_btn.set_enabled(n_conf > 0)
+        if n_conf > 0:
+            parts = []
+            for c in conflicts:
+                mods_txt = ", ".join(dict.fromkeys(e.mod_display_name for e in c.entries))
+                parts.append(f"{c.display_key} ({mods_txt})")
+            plural = "" if n_conf == 1 else "s"
+            self.conflict_banner_label.configure(
+                text=f"⚠ {n_conf} active shortcut conflict{plural}: " + "  ·  ".join(parts)
+            )
+            self.conflict_banner.pack(fill="x", pady=(0, 8), before=self.keybinds_list_wrap)
+        else:
+            self.conflict_banner.pack_forget()
+
+        query = self.keybinds_search_var.get()
+        searching = bool(query.strip())
+        all_entries = self.keybind_store.entries
+        visible = [
+            e for e in all_entries
+            if (self.show_disabled_keybinds or e.is_mod_enabled) and (not searching or e.matches(query))
+        ]
+        active_total = sum(1 for e in all_entries if e.is_active)
+        if searching:
+            self.keybinds_count_label.configure(text=f"{len(visible)} of {len(all_entries)} keybinds")
+        else:
+            self.keybinds_count_label.configure(text=f"{len(visible)} shown · {active_total} active")
+
+        if not all_entries:
+            tk.Label(self.keybinds_list, text="No mod keybinds detected in this game folder yet.",
+                     bg=INK, fg=ASH, font=self.f_body).pack(anchor="w", pady=8)
+            return
+        if not visible:
+            hint = (
+                f'No keybinds match "{query.strip()}". Try Disabled mods: On or press Esc.'
+                if searching
+                else "No keybinds from enabled mods. Turn on Disabled mods to inspect resting mods."
+            )
+            tk.Label(self.keybinds_list, text=hint, bg=INK, fg=ASH, font=self.f_body).pack(anchor="w", pady=8)
+            return
+
+        grouped: List[tuple] = []
+        by_group = {}
+        for e in visible:
+            gkey = (e.mod_display_name, e.mod_key.lower())
+            if gkey not in by_group:
+                by_group[gkey] = [e.mod_display_name, e.is_mod_enabled, []]
+                grouped.append(by_group[gkey])
+            by_group[gkey][2].append(e)
+
+        for mod_title, mod_on, items in grouped:
+            has_conf = any(e.conflict_group > 0 for e in items)
+            hdr = tk.Frame(self.keybinds_list, bg=AMBER_BG if has_conf else LACQUER,
+                           highlightthickness=1, highlightbackground=AMBER if has_conf else EDGE)
+            hdr.pack(fill="x", pady=(6, 4))
+            tk.Label(hdr, text=mod_title, bg=hdr["bg"], fg=AMBER_TEXT if has_conf else PAPER,
+                     font=(self.sans, 10, "bold"), padx=8, pady=4).pack(side="left")
+            state_lbl = "ACTIVE" if mod_on else "MOD OFF"
+            tk.Label(hdr, text=state_lbl, bg=hdr["bg"], fg=GOLD if mod_on else DIM,
+                     font=self.f_tag, padx=6, pady=4).pack(side="left")
+            tk.Label(hdr, text=str(len(items)), bg=hdr["bg"], fg=ASH,
+                     font=self.f_small, padx=10, pady=4).pack(side="right")
+            for entry in items:
+                self._keybind_row(entry)
+
+    def _keybind_row(self, entry: keybinds_mod.KeybindEntry):
+        is_conf = entry.conflict_group > 0
+        bg = AMBER_BG if is_conf else BAR
+        border = AMBER if is_conf else (GOLD if entry.is_active and entry.is_modified else EDGE)
+        accent = AMBER if is_conf else (GOLD_HOT if entry.is_active and entry.is_modified else (GOLD if entry.is_active else DIM))
+
+        row = tk.Frame(self.keybinds_list, bg=bg, highlightthickness=1, highlightbackground=border)
+        row.pack(fill="x", pady=(0, 6))
+        tk.Frame(row, width=4, bg=accent).pack(side="left", fill="y")
+
+        right = tk.Frame(row, bg=bg)
+        right.pack(side="right", padx=10, pady=8)
+
+        badge_fg = AMBER_TEXT if is_conf else (GOLD_HOT if entry.is_active else DIM)
+        badge_edge = AMBER if is_conf else (GOLD if entry.is_active else EDGE)
+        badge = tk.Label(right, text=entry.display_key, bg=PANEL, fg=badge_fg,
+                         font=(self.sans, 10, "bold"), padx=10, pady=4,
+                         highlightthickness=1, highlightbackground=badge_edge)
+        badge.pack(side="left", padx=(0, 8))
+
+        if entry.editable and entry.format == keybinds_mod.KeybindFormat.GAMEPAD:
+            choices = list(keybinds_mod.KeyMap.GAMEPAD_CHOICES)
+            cur = entry.raw_value.strip() if entry.raw_value and entry.raw_value.strip() else "None"
+            if cur not in choices:
+                choices.append(cur)
+            var = tk.StringVar(value=cur)
+            menu = tk.OptionMenu(right, var, *choices,
+                                 command=lambda chosen, ent=entry: self.rebind_gamepad_entry(ent, chosen))
+            menu.configure(bg=PANEL, fg=PAPER, activebackground=BAR_HI, activeforeground=GOLD_HOT,
+                           highlightthickness=1, highlightbackground=EDGE, relief="flat", font=self.f_small, width=12)
+            menu["menu"].configure(bg=BAR, fg=PAPER, activebackground=BAR_HI, activeforeground=GOLD_HOT, font=self.f_small)
+            menu.pack(side="left", padx=(0, 6))
+        elif entry.editable:
+            InkButton(right, "Rebind", lambda ent=entry: self.open_rebind_dialog(ent),
+                      font=self.f_small, padx=10, pady=4).pack(side="left", padx=(0, 6))
+        else:
+            tk.Label(right, text="Read-only", bg=bg, fg=DIM, font=self.f_small, padx=6).pack(side="left", padx=(0, 6))
+
+        if entry.editable:
+            rst = InkButton(right, "Reset", lambda ent=entry: self.reset_keybind_entry(ent),
+                            font=self.f_small, padx=8, pady=4)
+            rst.set_enabled(entry.is_modified)
+            rst.pack(side="left")
+
+        cap = tk.Frame(row, bg=bg)
+        cap.pack(side="left", fill="x", expand=True, padx=10, pady=8)
+        top = tk.Frame(cap, bg=bg)
+        top.pack(anchor="w", fill="x")
+        tk.Label(top, text=entry.label, bg=bg, fg=PAPER if entry.is_mod_enabled else ASH,
+                 font=(self.sans, 10, "bold")).pack(side="left")
+        if is_conf:
+            tk.Label(top, text="CONFLICT", bg=AMBER, fg=INK, font=self.f_tag, padx=5, pady=1).pack(side="left", padx=(8, 0))
+        elif not entry.is_mod_enabled:
+            tk.Label(top, text="MOD OFF", bg=PANEL, fg=DIM, font=self.f_tag, padx=5, pady=1).pack(side="left", padx=(8, 0))
+        elif not entry.is_feature_enabled:
+            tk.Label(top, text="FEATURE OFF", bg=PANEL, fg=DIM, font=self.f_tag, padx=5, pady=1).pack(side="left", padx=(8, 0))
+        elif entry.is_modified:
+            tk.Label(top, text="CUSTOM", bg=BAR_HI, fg=GOLD_HOT, font=self.f_tag, padx=5, pady=1).pack(side="left", padx=(8, 0))
+
+        detail = f"[{entry.section}] {entry.key} · {entry.ini_display}" + (f" — {entry.help}" if entry.help else "")
+        tk.Label(cap, text=detail, bg=bg, fg=ASH, font=self.f_small, anchor="w", justify="left", wraplength=480).pack(anchor="w", pady=(2, 0))
+        if is_conf and entry.conflicts_with:
+            tk.Label(cap, text="Conflicts with: " + ", ".join(entry.conflicts_with),
+                     bg=bg, fg=AMBER_TEXT, font=self.f_small, anchor="w", justify="left", wraplength=480).pack(anchor="w", pady=(2, 0))
+
+        self.keybind_rows.append({"entry": entry, "frame": row, "badge": badge})
+
+    def rebind_keyboard_entry(
+        self, entry: keybinds_mod.KeybindEntry, vk: int, ctrl: bool = False, shift: bool = False, alt: bool = False
+    ) -> bool:
+        if not self.keybind_store:
+            return False
+        ok = {"v": False}
+
+        def go():
+            res = self.keybind_store.rebind_keyboard(entry, vk, ctrl, shift, alt)
+            self.refresh_keybinds()
+            self.update_live_badge()
+            self._say(res.message)
+            ok["v"] = True
+        self._run(go)
+        return ok["v"]
+
+    def rebind_gamepad_entry(self, entry: keybinds_mod.KeybindEntry, raw_value: str):
+        if not self.keybind_store:
+            return
+
+        def go():
+            res = self.keybind_store.rebind_gamepad(entry, raw_value)
+            self.refresh_keybinds()
+            self._say(res.message)
+        self._run(go)
+
+    def reset_keybind_entry(self, entry: keybinds_mod.KeybindEntry):
+        if not self.keybind_store:
+            return
+
+        def go():
+            res = self.keybind_store.reset_entry(entry)
+            self.refresh_keybinds()
+            self.update_live_badge()
+            self._say(res.message)
+        self._run(go)
+
+    def auto_resolve_keybinds(self):
+        if not self.keybind_store:
+            return
+
+        def go():
+            res = self.keybind_store.auto_resolve_conflicts()
+            self.refresh_keybinds()
+            self.update_live_badge()
+            self._say(res.message)
+        self._run(go)
+
+    def open_rebind_dialog(self, entry: keybinds_mod.KeybindEntry):
+        if not self.keybind_store or not entry.editable:
+            return
+        top = tk.Toplevel(self.root, bg=PANEL, highlightthickness=1, highlightbackground=GOLD)
+        top.title("Rebind shortcut")
+        top.transient(self.root)
+        tk.Label(top, text=entry.label, bg=PANEL, fg=PAPER, font=self.f_head).pack(anchor="w", padx=18, pady=(14, 2))
+        tk.Label(top, text=f"{entry.mod_display_name} · [{entry.section}] {entry.key}  (current: {entry.display_key})",
+                 bg=PANEL, fg=ASH, font=self.f_small).pack(anchor="w", padx=18)
+
+        if entry.format == keybinds_mod.KeybindFormat.SKILL_MOD_YAML:
+            prompt_txt = "Press F1–F12 (optionally with Ctrl, Shift, or Alt)…"
+        elif entry.restrict_to_engine_keys and not entry.is_triple_tap:
+            prompt_txt = "Press F1–F12, Insert, Home, End, Page Up, Page Down, Pause, or Scroll Lock…"
+        elif entry.supports_modifiers:
+            prompt_txt = "Press any key (Ctrl / Shift / Alt combinations supported)…"
+        else:
+            prompt_txt = "Press any key to bind…"
+
+        capture_box = tk.Label(top, text=prompt_txt, bg=INK, fg=GOLD_HOT, font=(self.sans, 11, "bold"),
+                               padx=16, pady=18, highlightthickness=1, highlightbackground=GOLD, width=48)
+        capture_box.pack(fill="x", padx=18, pady=12)
+        err_lbl = tk.Label(top, text="", bg=PANEL, fg=AMBER_TEXT, font=self.f_small, anchor="w")
+        err_lbl.pack(fill="x", padx=18)
+
+        allow_standalone_mod = (
+            not entry.supports_modifiers
+            and not entry.restrict_to_engine_keys
+            and entry.format == keybinds_mod.KeybindFormat.KEY_NAME
+        )
+
+        def commit(vk: int, ctrl: bool = False, shift: bool = False, alt: bool = False):
+            try:
+                res = self.keybind_store.rebind_keyboard(entry, vk, ctrl, shift, alt)
+                self.refresh_keybinds()
+                self.update_live_badge()
+                self._say(res.message)
+                top.destroy()
+            except Exception as exc:
+                err_lbl.configure(text=str(exc))
+
+        def on_key(e):
+            if e.keysym == "Escape" and not entry.is_triple_tap:
+                top.destroy()
+                return "break"
+            vk = keybinds_mod.KeyMap.tk_keysym_to_vk(e.keysym, allow_modifiers=allow_standalone_mod)
+            if vk == 0:
+                return "break"
+            state = getattr(e, "state", 0) or 0
+            ctrl = bool(state & 0x0004) if entry.supports_modifiers else False
+            shift = bool(state & 0x0001) if entry.supports_modifiers else False
+            alt = bool(state & 0x0008 or state & 0x20000) if entry.supports_modifiers else False
+            commit(vk, ctrl, shift, alt)
+            return "break"
+
+        top.bind("<KeyPress>", on_key)
+        if not entry.restrict_to_engine_keys and entry.format != keybinds_mod.KeybindFormat.SKILL_MOD_YAML:
+            top.bind("<Button-8>", lambda _e: commit(0x05))
+            top.bind("<Button-9>", lambda _e: commit(0x06))
+
+        bar = tk.Frame(top, bg=PANEL)
+        bar.pack(fill="x", padx=18, pady=(8, 14))
+        InkButton(bar, "Unbind (Off)", lambda: commit(0), font=self.f_small, padx=10, pady=4).pack(side="left")
+        if entry.mod_key.lower() == "plugins/yokaimorphrevival.dll":
+            InkButton(bar, "LAlt", lambda: commit(0xA4), font=self.f_small, padx=8, pady=4).pack(side="left", padx=(6, 0))
+            InkButton(bar, "M4", lambda: commit(0x05), font=self.f_small, padx=8, pady=4).pack(side="left", padx=(6, 0))
+            InkButton(bar, "M5", lambda: commit(0x06), font=self.f_small, padx=8, pady=4).pack(side="left", padx=(6, 0))
+        if entry.is_triple_tap:
+            InkButton(bar, "Bind Esc", lambda: commit(0x1B), font=self.f_small, padx=8, pady=4).pack(side="left", padx=(6, 0))
+        InkButton(bar, "Cancel", top.destroy, font=self.f_small, padx=10, pady=4).pack(side="right")
+        top.focus_set()
+        top.grab_set()
+        self.root.wait_window(top)
+
+    def choose_folder(self):
+        d = filedialog.askdirectory(title="Choose the folder containing Nioh3.exe", mustexist=True)
+        if d:
+            self._run(lambda: self.select(d, persist=True))
+
+    def browse(self):
+        if not self.library:
+            return
+        files = filedialog.askopenfilenames(title="Offer mods",
+                                            filetypes=[("Mod files", "*.asi *.ASI *.zip *.ZIP"), ("All files", "*")])
+        if files:
+            self.import_paths(list(files))
+
+    def on_drop(self, data: str):
+        self.import_paths(lib.parse_drop(data, self.root.tk.splitlist))
+
+    def import_paths(self, paths: List[str]):
+        if not self.library:
+            self._say("Choose the game folder before importing mods.")
+            return
+        ok, errors = self.library.import_paths(paths, auto_fix_loader=self.auto_fix_loader)
+        self._run(self.refresh)
+        self._reload_keybinds_safe()
+        notes = getattr(self.library, "pack_notes", None) or []
+        if notes and not errors:
+            self._say(notes[0])
+            return
+        n = len(ok)
+        msg = f"{n} mod imported, off until you light its crest." if n == 1 else \
+            f"{n} mods imported, off until you light their crests."
+        if errors:
+            msg += f" {len(errors)} skipped. {errors[0]}"
+        self._say(msg)
+
+    def clear_search(self):
+        if self.search_var.get():
+            self.search_var.set("")
+
+    def _on_search_escape(self, _e=None):
+        self.clear_search()
+        return "break"
+
+    def _on_root_escape(self, _e=None):
+        if self.active_tab == "settings" and self.settings_search_var.get():
+            self.settings_search_var.set("")
+            return "break"
+        if self.active_tab == "keybinds" and self.keybinds_search_var.get():
+            self.keybinds_search_var.set("")
+            return "break"
+        if self.search_var.get():
+            self.clear_search()
+            return "break"
+        return None
+
+    def _on_search_changed(self):
+        if self.search_var.get():
+            self.search_hint.place_forget()
+        else:
+            self.search_hint.place(in_=self.search_entry, x=0, y=0, relheight=1.0)
+        self._run(self.refresh)
+
+    def toggle(self, mod: lib.Mod):
+        def go():
+            now = self.library.toggle(mod)
+            self.refresh()
+            self._reload_keybinds_safe()
+            label = mod.shown_name
+            if mod.is_module:
+                self._say(label + (" is lit. It loads the next time the game starts." if now else
+                                   " rests. Disabled in Nioh3Engine.ini [Mods]."))
+            else:
+                self._say(label + (" is lit. It loads the next time the game starts." if now else
+                                   " rests. The file stays in the folder under a parked name."))
+        self._run(go)
+
+    def rename(self, mod: lib.Mod, title: Optional[str] = None):
+        if title is None:
+            title = self._ask_title(mod)
+            if title is None:
+                return
+
+        def go():
+            self.library.set_title(mod.name, title)
+            self.refresh()
+            self._say(("Named " + title.strip() + ". ") if title.strip() else "Name cleared. ")
+        self._run(go)
+
+    def _ask_title(self, mod: lib.Mod) -> Optional[str]:
+        top = tk.Toplevel(self.root, bg=PANEL, highlightthickness=1, highlightbackground=GOLD)
+        top.title("Name this mod")
+        top.transient(self.root)
+        tk.Label(top, text="Name this mod", bg=PANEL, fg=PAPER, font=self.f_head).pack(anchor="w", padx=18, pady=(14, 2))
+        tk.Label(top, text=mod.name + "  (the file keeps its name; leave blank to show it)", bg=PANEL, fg=ASH,
+                 font=self.f_small).pack(anchor="w", padx=18)
+        var = tk.StringVar(value=mod.title)
+        ent = tk.Entry(top, textvariable=var, bg=INK, fg=PAPER, insertbackground=GOLD_HOT, font=self.f_body,
+                       relief="flat", highlightthickness=1, highlightbackground=EDGE, highlightcolor=GOLD_HOT, width=40)
+        ent.pack(fill="x", padx=18, pady=10)
+        result = {"v": None}
+
+        def ok(_e=None):
+            result["v"] = var.get()
+            top.destroy()
+        bar = tk.Frame(top, bg=PANEL)
+        bar.pack(fill="x", padx=18, pady=(0, 14))
+        InkButton(bar, "Save", ok, primary=True, font=self.f_body).pack(side="right")
+        InkButton(bar, "Cancel", top.destroy, font=self.f_body).pack(side="right", padx=8)
+        ent.bind("<Return>", ok)
+        ent.bind("<Escape>", lambda e: top.destroy())
+        ent.focus_set()
+        top.grab_set()
+        self.root.wait_window(top)
+        return result["v"]
+
+    def toggle_auto_fix(self):
+        self.auto_fix_loader = not self.auto_fix_loader
+        self.autofix_btn.configure(
+            text="Auto-fix ASI / dinput8: On" if self.auto_fix_loader else "Auto-fix ASI / dinput8: Off",
+            fg=GOLD_HOT if self.auto_fix_loader else ASH,
+            highlightbackground=GOLD if self.auto_fix_loader else EDGE,
+        )
+        self._say("Auto-fix ASI / dinput8 is " + ("On." if self.auto_fix_loader else "Off."))
+
+    def toggle_all_mods(self):
+        if not self.library:
+            return
+        def go():
+            mods = [m for m in self.library.read() if not m.conflict]
+            if not mods:
+                self._say("No mods to toggle.")
+                return
+            any_on = any(m.enabled for m in mods)
+            changed = 0
+            for m in mods:
+                if (any_on and m.enabled) or (not any_on and not m.enabled):
+                    self.library.toggle(m)
+                    changed += 1
+            self.refresh()
+            self._reload_keybinds_safe()
+            self._say(f"Disabled {changed} mod(s)." if any_on else f"Enabled {changed} mod(s).")
+        self._run(go)
+
+    def toggle_details(self):
+        self.show_details = not self.show_details
+        self.details_btn.configure(text="details ▾" if self.show_details else "details ▸")
+        self.refresh()
+
+    def launch(self):
+        def go():
+            clashes = self.library.clashes() if self.library else []
+            self.launcher()
+            if clashes:
+                self._say("Launching anyway. Clashing mods: " + "; ".join(m.clash_text for m in clashes))
+            else:
+                self._say("Launch requested through Steam. The crests that are lit now are what this start loads.")
+        self._run(go)
+
+    # ---- render ------------------------------------------------------------
+    def refresh(self):
+        ready = self.library is not None
+        self.browse_btn.set_enabled(ready)
+        self.launch_btn.set_enabled(ready)
+        self.toggle_all_btn.set_enabled(ready)
+        self.folder_label.configure(text=(self.library.root if (ready and self.show_details) else
+                                          ("Nioh 3 found" if ready else "Select your Nioh 3 installation")))
+        for w in self.list.winfo_children():
+            w.destroy()
+        self.rows = []
+        self.categories_shown = []
+        self.no_match_label = None
+        mods = self.library.read() if ready else []
+        query = self.search_var.get()
+        searching = bool(query.strip())
+        matched = lib.filter_mods(mods, query)
+        if searching:
+            self.count_label.configure(text=f"{len(matched)} of {len(mods)} mods")
+        else:
+            lit = sum(1 for m in mods if m.enabled and not m.conflict)
+            self.count_label.configure(text=f"{lit} ACTIVE  /  {len(mods)} MODS")
+        any_on = any(m.enabled and not m.conflict for m in mods)
+        self.toggle_all_btn.configure(text="Disable all mods" if any_on else "Enable all mods")
+        if not mods:
+            tk.Label(self.list, text=("No mods installed yet. Drop a mod above." if ready else
+                                      "Choose a game folder to see your mods."),
+                     bg=INK, fg=ASH, font=self.f_body).pack(anchor="w", pady=8)
+        elif searching and not matched:
+            self.no_match_label = tk.Label(
+                self.list,
+                text=f'No mods match "{query.strip()}". Press Esc to clear the search.',
+                bg=INK, fg=ASH, font=self.f_body,
+            )
+            self.no_match_label.pack(anchor="w", pady=8)
+        elif ready:
+            categories, has_layout = self.library.read_categories(mods)
+            by_name = {m.name.lower(): m for m in mods}
+            visible_cats = lib.filter_categories(categories, by_name, query)
+            if has_layout or len(categories) > 1:
+                for cat in visible_cats:
+                    self._category_header(cat.name, len(cat.mods))
+                    self.categories_shown.append(cat.name)
+                    for fname in cat.mods:
+                        self._row(by_name[fname.lower()])
+            else:
+                for m in matched:
+                    self._row(m)
+        clashes = [m for m in mods if m.conflict]
+        loader_clashes = lib.scan_loader_clashes(self.library.root) if ready else []
+        if clashes or loader_clashes:
+            parts = [m.clash_text for m in clashes] + [f"{l} / {r}: {why}" for l, r, why in loader_clashes]
+            self.clash_seal.configure(text="CLASH: " + "; ".join(parts))
+            self.clash_seal.pack(side="left", padx=(14, 0), pady=10, before=self.status)
+            self.launch_btn.set_style("Launch anyway", danger=True)
+        else:
+            self.clash_seal.pack_forget()
+            self.launch_btn.set_style("Launch Nioh 3", danger=False)
+        if self.show_details and ready:
+            d = tk.Frame(self.list, bg=INK)
+            d.pack(fill="x", pady=(6, 0))
+            tk.Label(d, text="Parked files end in " + lib.PARKED + ". Names live in " + lib.NAMES_FILE + ".",
+                     bg=INK, fg=GOLD_DIM, font=self.f_small).pack(side="left")
+            r = tk.Label(d, text="refresh", bg=INK, fg=GOLD, font=self.f_small, cursor="hand2")
+            r.pack(side="right")
+            r.bind("<Button-1>", lambda e: self._run(self.refresh))
+
+    def _category_header(self, name: str, count: int):
+        hdr = tk.Frame(self.list, bg=LACQUER)
+        hdr.pack(fill="x", pady=(4, 4))
+        tk.Label(hdr, text=name, bg=LACQUER, fg=PAPER, font=(self.sans, 10, "bold"),
+                 padx=8, pady=4).pack(side="left")
+        tk.Label(hdr, text=str(count), bg=LACQUER, fg=ASH, font=self.f_small,
+                 padx=10, pady=4).pack(side="right")
+
+    def _row(self, m: lib.Mod):
+        bg = BAR
+        row = tk.Frame(self.list, bg=bg, highlightthickness=1,
+                       highlightbackground=GOLD if (m.conflict or m.enabled) else EDGE)
+        row.pack(fill="x", pady=(0, 6))
+        tk.Frame(row, width=4, bg=GOLD_HOT if (m.conflict or m.enabled) else DIM).pack(side="left", fill="y")
+
+        crest = tk.Canvas(row, width=54, height=54, bg=bg, highlightthickness=0,
+                          cursor="arrow" if m.conflict else "hand2")
+        crest.pack(side="left", padx=(10, 6), pady=6)
+        if m.conflict:
+            crest.create_rectangle(9, 9, 45, 45, fill=GOLD, outline=GOLD_HOT)
+            crest.create_text(27, 27, text="!", fill=INK, font=(self.sans, 18, "bold"))
+        elif m.enabled:
+            crest.create_oval(5, 5, 49, 49, outline=GOLD_HOT, width=2)
+            crest.create_oval(12, 12, 42, 42, fill=GOLD, outline=GOLD_HOT)
+            crest.create_oval(21, 21, 33, 33, fill=INK, outline="")
+        else:
+            crest.create_oval(5, 5, 49, 49, outline=DIM, width=2)
+            crest.create_oval(12, 12, 42, 42, fill=INK, outline=DIM)
+            crest.create_oval(21, 21, 33, 33, fill=DIM, outline="")
+        if not m.conflict:
+            crest.bind("<Button-1>", lambda e, mod=m: self.toggle(mod))
+
+        right = tk.Frame(row, bg=bg)
+        right.pack(side="right", padx=14)
+        state = "CLASH" if m.conflict else ("ACTIVE" if m.enabled else "OFF")
+        tk.Label(right, text=state, bg=bg, fg=GOLD_HOT if m.conflict else (GOLD if m.enabled else ASH),
+                 font=self.f_tag).pack(anchor="e")
+        rn = tk.Label(right, text="name ✎", bg=bg, fg=GOLD_DIM, font=self.f_small, cursor="hand2")
+        rn.pack(anchor="e")
+        rn.bind("<Button-1>", lambda e, mod=m: self.rename(mod))
+
+        cap = tk.Frame(row, bg=bg)
+        cap.pack(side="left", fill="x", expand=True, pady=6)
+        shown = m.shown_name
+        title = tk.Label(cap, text=shown, bg=bg, fg=PAPER if (m.enabled or m.conflict) else ASH,
+                         font=self.f_row, anchor="w")
+        title.pack(anchor="w")
+        sub = None
+        if m.title or (m.display_name and m.display_name.lower() != m.name.lower()):
+            sub = tk.Label(cap, text=m.name, bg=bg, fg=ASH, font=self.f_small, anchor="w")
+            sub.pack(anchor="w")
+        clash = None
+        if m.conflict:
+            clash = tk.Label(cap, text="Clash: " + m.clash_text + ". Resolve it in the game folder.",
+                             bg=bg, fg=GOLD_HOT, font=self.f_small, anchor="w")
+            clash.pack(anchor="w")
+        if self.show_details:
+            kb = max(1, -(-m.size // 1024))
+            tk.Label(cap, text=f"{kb:,} KB   " + ", ".join(m.files), bg=bg, fg=GOLD_DIM,
+                     font=self.f_small, anchor="w").pack(anchor="w")
+        self.rows.append({"mod": m, "frame": row, "title": title, "file": sub, "clash": clash, "crest": crest})
+
+    # ---- screenshot ----------------------------------------------------------
+    def capture(self, path: str) -> None:
+        self.root.update_idletasks()
+        self.root.update()
+        x, y = self.root.winfo_rootx(), self.root.winfo_rooty()
+        w, h = self.root.winfo_width(), self.root.winfo_height()
+        from PIL import ImageGrab
+        if os.name == "nt":
+            img = ImageGrab.grab(bbox=(x, y, x + w, y + h), all_screens=True)
+        else:
+            img = ImageGrab.grab(bbox=(x, y, x + w, y + h), xdisplay=os.environ.get("DISPLAY"))
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        img.save(path)
+
+
+def make_root() -> tk.Tk:
+    if TkinterDnD is not None:
+        try:
+            return TkinterDnD.Tk()
+        except Exception:
+            pass
+    return tk.Tk()
+
+
+def main(argv=None) -> int:
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    passthrough: List[str] = []
+    if "--" in raw_argv:
+        idx = raw_argv.index("--")
+        passthrough = raw_argv[idx + 1:]
+        raw_argv = raw_argv[:idx]
+    ap = argparse.ArgumentParser(description="Nioh 3 Mod Forge (Linux / SteamOS)")
+    ap.add_argument("--root", help="game folder containing Nioh3.exe")
+    ap.add_argument("--settings", default=lib.settings_path())
+    ap.add_argument("--search", help="initial search filter text")
+    ap.add_argument("--tab", choices=["mods", "settings", "keybinds"], default="mods", help="initial tab")
+    ap.add_argument("--shot", help="render the window to a PNG and exit")
+    ap.add_argument("--launch-game", action="store_true", help="Steam pre-launch wrapper mode")
+    ap.add_argument("files", nargs="*", help="mods to import (drop onto the icon)")
+    a = ap.parse_args(raw_argv)
+    if a.launch_game:
+        if passthrough:
+            return subprocess.call(passthrough)
+        steam_launch()
+        return 0
+    if not HAS_TK:
+        import shrine_web
+        return shrine_web.main(argv)
+    try:
+        root = make_root()
+    except Exception:
+        import shrine_web
+        return shrine_web.main(argv)
+    app = ShrineApp(root, settings=a.settings, initial_root=a.root, discover=a.root is None)
+    if a.tab in ("settings", "keybinds"):
+        app.switch_tab(a.tab)
+    if a.search:
+        if a.tab == "settings":
+            app.settings_search_var.set(a.search)
+        elif a.tab == "keybinds":
+            app.keybinds_search_var.set(a.search)
+        else:
+            app.search_var.set(a.search)
+    if a.files:
+        app.import_paths(a.files)
+    if a.shot:
+        root.update()
+        root.after(400, lambda: (app.capture(a.shot), root.destroy()))
+    root.mainloop()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

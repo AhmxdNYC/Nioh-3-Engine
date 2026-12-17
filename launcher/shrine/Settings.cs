@@ -1,0 +1,1407 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Web.Script.Serialization;
+
+namespace Shrine {
+    public enum SettingKind { Toggle, Choice, Number, Text, Manual }
+    public enum ApplyMode { Live, NextLaunch }
+
+    public sealed class SettingChoice {
+        public string Raw;
+        public string Label;
+        public override string ToString() { return Label; }
+    }
+
+    public sealed class SettingItem {
+        public string Id;
+        public string Source;
+        public string IniPath;
+        public string IniDisplay;
+        public string Section;
+        public string Key;
+        public string Label;
+        public string Help;
+        public string DefaultValue;
+        public string Value;
+        public SettingKind Kind;
+        public double Lo;
+        public double Hi;
+        public double Step;
+        public List<SettingChoice> Choices = new List<SettingChoice>();
+        public ApplyMode Apply;
+        public string ApplyNote;
+        public bool Experimental;
+        public bool NeedsEngineSignal;
+        public string ToggleTrueRaw = "1";
+        public string ToggleFalseRaw = "0";
+        public bool IsSkillModYaml;
+        public string YamlPathKey;
+        public string YamlFallbackPath;
+
+        public bool IsToggleOn() {
+            string cur = (Value ?? "").Trim();
+            if (!string.IsNullOrEmpty(ToggleTrueRaw) && cur.Equals(ToggleTrueRaw, StringComparison.OrdinalIgnoreCase))
+                return true;
+            return cur == "1"
+                || cur.Equals("true", StringComparison.OrdinalIgnoreCase)
+                || cur.Equals("on", StringComparison.OrdinalIgnoreCase)
+                || cur.Equals("yes", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public bool IsModified {
+            get {
+                return !string.Equals((Value ?? "").Trim(), (DefaultValue ?? "").Trim(), StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        public bool Matches(string query) {
+            if (string.IsNullOrWhiteSpace(query)) return true;
+            string hay = string.Join("|", new[] {
+                Label ?? "", Section ?? "", Key ?? "", Help ?? "", Source ?? "", IniDisplay ?? ""
+            });
+            foreach (string word in query.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries))
+                if (hay.IndexOf(word, StringComparison.OrdinalIgnoreCase) < 0) return false;
+            return true;
+        }
+
+        public string DisplayValue() {
+            string cur = Value ?? "";
+            if (Kind == SettingKind.Toggle)
+                return IsToggleOn() ? "On" : "Off";
+            if (Kind == SettingKind.Choice) {
+                var hit = Choices.FirstOrDefault(c => string.Equals(c.Raw, cur, StringComparison.OrdinalIgnoreCase));
+                if (hit != null) return hit.Label;
+            }
+            return string.IsNullOrEmpty(cur) ? "(empty)" : cur;
+        }
+    }
+
+    public sealed class SettingCategory {
+        public string Id;
+        public string Name;
+        public string Group;
+        public string IniPath;
+        public string IniDisplay;
+        public bool NeedsEngineSignal;
+        public List<SettingItem> Items = new List<SettingItem>();
+    }
+
+    public sealed class SettingsStore {
+        public readonly string Root;
+        public readonly List<SettingCategory> Categories = new List<SettingCategory>();
+
+        // Legacy EngineFix menu IDs that apply live in-game (matching menu/actions.h + menu/shrine_reload.h).
+        static readonly HashSet<string> LiveLegacyIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+            "kVrr", "kFrameWarp", "kHitStop", "kW3", "kW3Mode", "kR1", "kL1", "kF1", "kWk", "kLat",
+            "kFps", "kFrameTime", "kSpeed", "kPos", "kScale", "kOffX", "kOffY",
+            "kAutoCont", "kHint", "kFreeze",
+            "kGpu", "kGR2a", "kGR2b", "kGR1",
+            "kEpPre", "kEp0", "kEp1", "kEp2", "kEp3", "kEp4", "kEp5", "kEp6", "kEp7", "kEp8", "kEp9", "kEp10", "kEp11",
+            "kRd", "kPam", "kSharp", "kVrs",
+            "kXW6", "kXB", "kXPP", "kXFPC", "kXAABB", "kXM1", "kXX1", "kXE1", "kXIK", "kXTS", "kXWS",
+            "kXED", "kXGF", "kXWL", "kXWG", "kXTG", "kXDS", "kXCP", "kXSPF", "kXMQ", "kXPT1", "kXDL",
+            "kXDQ", "kXP1E7", "kXBPO", "kXW1B", "kXRPA", "kXAS", "kXPJH", "kXTR",
+            "kXVSMA", "kXLPVR", "kXSKYR", "kXFOGT", "kXCLDR", "kXRTP", "kXPCM"
+        };
+
+        // Built-in Layout-2 module relative folder map (matching shared/n3modlist.h).
+        static readonly Dictionary<string, string> BuiltinIniFolders = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) {
+            { "Nioh3EngineFix", "Performance\\EngineFix" },
+            { "Nioh3BossRematch", "Mods\\BossRematch" },
+            { "Nioh3Training", "Mods\\Training" },
+            { "Nioh3CamKiProbe", "Mods\\CamKi" },
+            { "Nioh3ColorFilters", "Mods\\ColorFilters" },
+            { "Nioh3Diagnostics", "Performance\\Diagnostics" },
+            { "Nioh3FramePacing", "Performance\\FramePacing" },
+            { "Nioh3Streaming", "Performance\\Streaming" },
+            { "Nioh3FpsShaders", "Performance\\FpsShaders" },
+            { "Nioh3SoulCores", "Mods\\SoulCores" },
+            { "Nioh3DarkRealm", "Mods\\DarkRealm" },
+            { "Nioh3BossInsert", "Mods\\BossInsert" },
+            { "Nioh3EnemyAI", "Mods\\EnemyAI" },
+            { "Nioh3StyleMeter", "Mods\\StyleMeter" },
+            { "Nioh3FrameMeter", "Mods\\FrameMeter" },
+            { "Nioh3DpsMeter", "Mods\\DpsMeter" },
+            { "Nioh3ExtraWeapons", "Mods\\ExtraWeapons" },
+            { "Nioh3ArtsProficiency", "Mods\\ArtsProficiency" },
+            { "Nioh3PlayerLog", "Mods\\PlayerLog" },
+            { "Nioh3TokoyamiWatch", "Mods\\TokoyamiWatch" }
+        };
+
+        // n3manifest.h Keys() table for manifest key rows.
+        static readonly SettingChoice[] ManifestKeyChoices = new[] {
+            Choice("0", "Off"),
+            Choice("112", "F1"), Choice("113", "F2"), Choice("114", "F3"), Choice("115", "F4"),
+            Choice("116", "F5"), Choice("117", "F6"), Choice("118", "F7"), Choice("119", "F8"),
+            Choice("120", "F9"), Choice("121", "F10"), Choice("122", "F11"), Choice("123", "F12"),
+            Choice("48", "0"), Choice("49", "1"), Choice("50", "2"), Choice("51", "3"), Choice("52", "4"),
+            Choice("53", "5"), Choice("54", "6"), Choice("55", "7"), Choice("56", "8"), Choice("57", "9"),
+            Choice("45", "Insert"), Choice("46", "Delete"), Choice("36", "Home"),
+            Choice("35", "End"), Choice("33", "Page Up"), Choice("34", "Page Down")
+        };
+
+        static SettingChoice Choice(string raw, string label) {
+            return new SettingChoice { Raw = raw, Label = label };
+        }
+
+        public SettingsStore(string gameRoot) {
+            Root = Path.GetFullPath(gameRoot);
+            Reload();
+        }
+
+        bool IsLayout2() {
+            return File.Exists(Path.Combine(Root, Library.EngineAsi))
+                || File.Exists(Path.Combine(Root, Library.EngineAsi + Library.Parked))
+                || Directory.Exists(Path.Combine(Root, "Performance", "EngineFix"));
+        }
+
+        public string ResolveModuleIni(string baseName) {
+            string iniFile = baseName + ".ini";
+            string rootPath = Path.Combine(Root, iniFile);
+            string subRel;
+            if (BuiltinIniFolders.TryGetValue(baseName, out subRel)) {
+                string modDir = Path.Combine(Root, subRel);
+                string modPath = Path.Combine(modDir, iniFile);
+                if (File.Exists(modPath)) return modPath;
+                if (File.Exists(rootPath)) return rootPath;
+                if (File.Exists(Path.Combine(modDir, baseName + ".dll")) || IsLayout2()) return modPath;
+            }
+            return rootPath;
+        }
+
+        string ResolveManifestIni(string folder, string iniName, bool iniRoot) {
+            if (!iniRoot) return Path.Combine(Root, "Mods", folder, iniName);
+            string stem = Path.GetFileNameWithoutExtension(iniName);
+            string subRel;
+            string rootPath = Path.Combine(Root, iniName);
+            if (BuiltinIniFolders.TryGetValue(stem, out subRel)) {
+                string modDir = Path.Combine(Root, subRel);
+                string modPath = Path.Combine(modDir, iniName);
+                if (File.Exists(modPath)) return modPath;
+                if (File.Exists(rootPath)) return rootPath;
+                if (File.Exists(Path.Combine(modDir, stem + ".dll")) || IsLayout2()) return modPath;
+            }
+            return rootPath;
+        }
+
+        string RelPath(string fullPath) {
+            string prefix = Root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (fullPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                return fullPath.Substring(prefix.Length).Replace('\\', '/');
+            return Path.GetFileName(fullPath);
+        }
+
+        string LoadCatalogJson() {
+            string[] diskCandidates = new[] {
+                Path.Combine(Root, "Common", "catalog.json"),
+                Path.Combine(Root, "catalog.json"),
+                Path.Combine(Path.GetDirectoryName(typeof(SettingsStore).Assembly.Location) ?? "", "catalog.json")
+            };
+            foreach (string candidate in diskCandidates) {
+                try {
+                    if (!string.IsNullOrEmpty(candidate) && File.Exists(candidate)
+                        && (File.GetAttributes(candidate) & FileAttributes.ReparsePoint) == 0)
+                        return File.ReadAllText(candidate, Encoding.UTF8);
+                } catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
+            using (var stream = typeof(SettingsStore).Assembly.GetManifestResourceStream("Shrine.catalog.json")) {
+                if (stream == null) return null;
+                using (var reader = new StreamReader(stream, Encoding.UTF8))
+                    return reader.ReadToEnd();
+            }
+        }
+
+        public void Reload() {
+            Categories.Clear();
+            var iniCache = new Dictionary<string, Dictionary<string, Dictionary<string, string>>>(StringComparer.OrdinalIgnoreCase);
+            Func<string, string, string, string, string> readVal = (iniPath, sec, key, defVal) => {
+                Dictionary<string, Dictionary<string, string>> parsed;
+                if (!iniCache.TryGetValue(iniPath, out parsed)) {
+                    parsed = IniFile.Read(iniPath);
+                    iniCache[iniPath] = parsed;
+                }
+                Dictionary<string, string> secMap;
+                string found;
+                if (parsed.TryGetValue(sec, out secMap) && secMap.TryGetValue(key, out found))
+                    return found;
+                return defVal;
+            };
+
+            string json = LoadCatalogJson();
+            string efIni = ResolveModuleIni("Nioh3EngineFix");
+            string efDisplay = RelPath(efIni);
+
+            if (!string.IsNullOrEmpty(json)) {
+                var ser = new JavaScriptSerializer { MaxJsonLength = 8 * 1024 * 1024 };
+                var rootObj = ser.DeserializeObject(json) as Dictionary<string, object>;
+                if (rootObj != null) {
+                    LoadCatalogMod(rootObj, "Nioh3EngineFix", "Engine Fix", efIni, efDisplay, true, readVal);
+                    // Add Color Filter ([Look]) category right after Engine Fix categories
+                    AddLookCategory(efIni, efDisplay, readVal);
+                    // Add Camera ([CamKiProbe]) category
+                    string camIni = ResolveModuleIni("Nioh3CamKiProbe");
+                    AddCamCategory(camIni, RelPath(camIni), readVal);
+                    // Add Boss Rematch categories
+                    string brIni = ResolveModuleIni("Nioh3BossRematch");
+                    LoadCatalogMod(rootObj, "Nioh3BossRematch", "Boss Rematch", brIni, RelPath(brIni), false, readVal);
+                }
+            }
+            LoadManifestCategories(readVal);
+
+            var coveredInis = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var c in Categories) {
+                if (!string.IsNullOrEmpty(c.IniPath)) {
+                    try { coveredInis.Add(Path.GetFullPath(c.IniPath)); } catch { }
+                }
+            }
+            LoadThirdPartyCategories(coveredInis);
+        }
+
+        static string CleanCatalogHelp(string raw) {
+            if (string.IsNullOrWhiteSpace(raw)) return "";
+            string s = raw.Trim();
+            foreach (string phrase in new[] {
+                "Save and restart the game to apply.",
+                "Save and restart the game to apply",
+                "Applies now; saved when the menu closes.",
+                "Applies now; saved when the menu closes",
+                "Restart the game to apply.",
+                "Restart the game to apply"
+            }) {
+                int idx = s.IndexOf(phrase, StringComparison.OrdinalIgnoreCase);
+                if (idx >= 0) {
+                    s = (s.Substring(0, idx) + s.Substring(idx + phrase.Length)).Trim();
+                }
+            }
+            return s.Trim(' ', '-', '—', ';');
+        }
+
+        static string Str(Dictionary<string, object> d, string key) {
+            object v;
+            return d != null && d.TryGetValue(key, out v) && v != null ? Convert.ToString(v, CultureInfo.InvariantCulture) : "";
+        }
+
+        static double Num(Dictionary<string, object> d, string key) {
+            object v;
+            if (d == null || !d.TryGetValue(key, out v) || v == null) return 0;
+            try { return Convert.ToDouble(v, CultureInfo.InvariantCulture); } catch { return 0; }
+        }
+
+        static bool BoolVal(Dictionary<string, object> d, string key) {
+            object v;
+            if (d == null || !d.TryGetValue(key, out v) || v == null) return false;
+            try { return Convert.ToBoolean(v, CultureInfo.InvariantCulture); } catch { return false; }
+        }
+
+        static List<SettingChoice> BuildChoices(string section, string key, string rawChoices) {
+            var list = new List<SettingChoice>();
+            if (string.IsNullOrEmpty(rawChoices)) return list;
+            foreach (string part in rawChoices.Split('|')) {
+                list.Add(new SettingChoice {
+                    Raw = part,
+                    Label = FriendlyChoiceLabel(section, key, part)
+                });
+            }
+            return list;
+        }
+
+        static string FriendlyChoiceLabel(string section, string key, string val) {
+            if (section.Equals("ExtraPerf", StringComparison.OrdinalIgnoreCase) && key.Equals("Preset", StringComparison.OrdinalIgnoreCase)) {
+                switch (val) {
+                    case "0": return "0 — Game (Off)";
+                    case "1": return "1 — Effect visuals";
+                    case "2": return "2 — Optimized";
+                    case "3": return "3 — Risky";
+                    case "4": return "4 — Extreme";
+                    case "5": return "5 — Extreme HQ";
+                    case "6": return "6 — Handheld Performance";
+                    case "7": return "7 — Handheld Balanced";
+                    case "8": return "8 — Handheld 60";
+                }
+            }
+            if (section.Equals("ExtraPerf", StringComparison.OrdinalIgnoreCase) && key.Equals("XSHARP", StringComparison.OrdinalIgnoreCase)) {
+                switch (val) {
+                    case "0": return "0 — Game";
+                    case "1": return "1 — 0.00";
+                    case "2": return "2 — 0.25";
+                    case "3": return "3 — 0.50";
+                    case "4": return "4 — 0.75";
+                    case "5": return "5 — 1.00";
+                }
+            }
+            if (section.Equals("Menu", StringComparison.OrdinalIgnoreCase) && key.Equals("PauseHint", StringComparison.OrdinalIgnoreCase)) {
+                switch (val) {
+                    case "0": return "0 — Off";
+                    case "1": return "1 — In game menus";
+                    case "2": return "2 — Always";
+                }
+            }
+            if (section.Equals("Latency", StringComparison.OrdinalIgnoreCase) && key.Equals("MaxFrameLatency", StringComparison.OrdinalIgnoreCase)) {
+                if (val == "-1") return "-1 — Auto";
+                if (val == "0") return "0 — Off (game)";
+            }
+            if (section.Equals("Patches", StringComparison.OrdinalIgnoreCase) &&
+                (key.Equals("PoolConsolidate", StringComparison.OrdinalIgnoreCase) ||
+                 key.Equals("PrioFix", StringComparison.OrdinalIgnoreCase) ||
+                 key.Equals("RD", StringComparison.OrdinalIgnoreCase))) {
+                switch (val) {
+                    case "-1": return "-1 — Auto (<= 4 cores)";
+                    case "0": return "0 — Off (stock)";
+                    case "1": return "1 — Force on";
+                }
+            }
+            if (section.Equals("Patches", StringComparison.OrdinalIgnoreCase) && val == "-1")
+                return "-1 — Auto (by OS)";
+            return val;
+        }
+
+        void LoadCatalogMod(Dictionary<string, object> rootObj, string modKey, string groupName,
+            string iniPath, string iniDisplay, bool isEngineFix,
+            Func<string, string, string, string, string> readVal) {
+            object rawMod;
+            if (!rootObj.TryGetValue(modKey, out rawMod)) return;
+            var mod = rawMod as Dictionary<string, object>;
+            if (mod == null) return;
+
+            var groupNames = new List<string>();
+            var groupLabels = new List<string>();
+            var rawGroups = mod.ContainsKey("groups") ? mod["groups"] as object[] : null;
+            var rawLabels = mod.ContainsKey("groupLabels") ? mod["groupLabels"] as object[] : null;
+            if (rawGroups != null) foreach (object g in rawGroups) groupNames.Add(Convert.ToString(g, CultureInfo.InvariantCulture));
+            if (rawLabels != null) foreach (object l in rawLabels) groupLabels.Add(Convert.ToString(l, CultureInfo.InvariantCulture));
+            while (groupLabels.Count < groupNames.Count) groupLabels.Add(groupNames[groupLabels.Count]);
+
+            var catMap = new Dictionary<int, SettingCategory>();
+            for (int i = 0; i < groupNames.Count; i++) {
+                var cat = new SettingCategory {
+                    Id = modKey + ":" + groupNames[i],
+                    Name = groupLabels[i],
+                    Group = groupName,
+                    IniPath = iniPath,
+                    IniDisplay = iniDisplay,
+                    NeedsEngineSignal = isEngineFix
+                };
+                catMap[i] = cat;
+            }
+
+            var rawSettings = mod.ContainsKey("settings") ? mod["settings"] as object[] : null;
+            if (rawSettings != null) {
+                foreach (object obj in rawSettings) {
+                    var row = obj as Dictionary<string, object>;
+                    if (row == null) continue;
+                    string section = Str(row, "section");
+                    string key = Str(row, "key");
+                    string label = Str(row, "label");
+                    string def = Str(row, "default");
+                    string kindStr = Str(row, "kind");
+                    string choicesStr = Str(row, "choices");
+                    string modeStr = Str(row, "mode");
+                    string legacy = Str(row, "legacy");
+                    string help = Str(row, "help");
+                    int grp = (int)Num(row, "group");
+                    bool exp = BoolVal(row, "experimental");
+                    if (section.Equals("ExtraPerf", StringComparison.OrdinalIgnoreCase) && key.Equals("Preset", StringComparison.OrdinalIgnoreCase))
+                        exp = false;
+
+                    SettingKind kind;
+                    if (kindStr.Equals("manual", StringComparison.OrdinalIgnoreCase)) kind = SettingKind.Manual;
+                    else if (kindStr.Equals("number", StringComparison.OrdinalIgnoreCase)) kind = SettingKind.Number;
+                    else if (choicesStr == "0|1") kind = SettingKind.Toggle;
+                    else kind = SettingKind.Choice;
+
+                    bool isLive = isEngineFix && (
+                        !modeStr.Equals("NextLaunch", StringComparison.OrdinalIgnoreCase)
+                        || (!string.IsNullOrEmpty(legacy) && LiveLegacyIds.Contains(legacy))
+                    );
+
+                    string cleanLabel = string.IsNullOrEmpty(label) ? key : label;
+                    if (cleanLabel.Equals("Enable at next launch", StringComparison.OrdinalIgnoreCase))
+                        cleanLabel = "Enable Engine Fix";
+                    string cleanHelp = CleanCatalogHelp(help);
+
+                    var item = new SettingItem {
+                        Id = modKey + ":" + section + "." + key,
+                        Source = modKey,
+                        IniPath = iniPath,
+                        IniDisplay = iniDisplay,
+                        Section = section,
+                        Key = key,
+                        Label = cleanLabel,
+                        Help = cleanHelp,
+                        DefaultValue = def,
+                        Value = readVal(iniPath, section, key, def),
+                        Kind = kind,
+                        Lo = Num(row, "lo"),
+                        Hi = Num(row, "hi"),
+                        Step = Num(row, "step") > 0 ? Num(row, "step") : 1,
+                        Choices = kind == SettingKind.Choice ? BuildChoices(section, key, choicesStr) : new List<SettingChoice>(),
+                        Apply = isLive ? ApplyMode.Live : ApplyMode.NextLaunch,
+                        ApplyNote = isLive ? "Applies live" : "Applies on next launch",
+                        Experimental = exp,
+                        NeedsEngineSignal = isEngineFix && isLive
+                    };
+
+                    SettingCategory cat;
+                    if (!catMap.TryGetValue(grp, out cat)) {
+                        cat = new SettingCategory {
+                            Id = modKey + ":" + section,
+                            Name = section,
+                            Group = groupName,
+                            IniPath = iniPath,
+                            IniDisplay = iniDisplay,
+                            NeedsEngineSignal = isEngineFix
+                        };
+                        catMap[grp] = cat;
+                    }
+                    cat.Items.Add(item);
+                }
+            }
+
+            foreach (int i in catMap.Keys.OrderBy(x => x)) {
+                if (catMap[i].Items.Count > 0) Categories.Add(catMap[i]);
+            }
+        }
+
+        void AddLookCategory(string efIni, string efDisplay, Func<string, string, string, string, string> readVal) {
+            var cat = new SettingCategory {
+                Id = "Look:ColorFilter",
+                Name = "Color filter (Look)",
+                Group = "Camera & Look",
+                IniPath = efIni,
+                IniDisplay = efDisplay,
+                NeedsEngineSignal = true
+            };
+            cat.Items.Add(new SettingItem {
+                Id = "Look:Look.Filter", Source = "Look", IniPath = efIni, IniDisplay = efDisplay,
+                Section = "Look", Key = "Filter", Label = "Color filter preset",
+                Help = "LUT color grade applied to the game's composite pass. Live when [Look] Live=1 or a filter was active at launch.",
+                DefaultValue = "0", Value = readVal(efIni, "Look", "Filter", "0"),
+                Kind = SettingKind.Choice,
+                Choices = new List<SettingChoice> {
+                    Choice("0", "0 — Off"), Choice("1", "1 — Vivid"), Choice("2", "2 — Cinematic"),
+                    Choice("3", "3 — Warm"), Choice("4", "4 — Cold"), Choice("5", "5 — Custom")
+                },
+                Apply = ApplyMode.Live, ApplyNote = "Applies live", NeedsEngineSignal = true
+            });
+            cat.Items.Add(NumItem("Look", efIni, efDisplay, "Look", "Saturation", "Filter saturation (%)",
+                "Saturation adjustment on top of the selected preset (-50..50).", "0", -50, 50, 5, true, true, readVal));
+            cat.Items.Add(NumItem("Look", efIni, efDisplay, "Look", "Contrast", "Filter contrast (%)",
+                "Contrast adjustment (-30..30).", "0", -30, 30, 3, true, true, readVal));
+            cat.Items.Add(NumItem("Look", efIni, efDisplay, "Look", "Brightness", "Filter brightness",
+                "Brightness offset in hundredths (-10..10).", "0", -10, 10, 1, true, true, readVal));
+            cat.Items.Add(NumItem("Look", efIni, efDisplay, "Look", "Warmth", "Filter warmth",
+                "Warmth shift in tenths (-10..10).", "0", -10, 10, 1, true, true, readVal));
+            cat.Items.Add(NumItem("Look", efIni, efDisplay, "Look", "Sharpen", "Sharpening (%)",
+                "CAS-style sharpening strength (0..100).", "0", 0, 100, 10, true, true, readVal));
+            cat.Items.Add(new SettingItem {
+                Id = "Look:Look.Live", Source = "Look", IniPath = efIni, IniDisplay = efDisplay,
+                Section = "Look", Key = "Live", Label = "Arm live color filter at boot",
+                Help = "Watches the color pass from startup so filter changes apply immediately even if Filter starts at 0.",
+                DefaultValue = "0", Value = readVal(efIni, "Look", "Live", "0"),
+                Kind = SettingKind.Toggle, Apply = ApplyMode.NextLaunch, ApplyNote = "Applies on next launch", NeedsEngineSignal = false
+            });
+            Categories.Add(cat);
+        }
+
+        void AddCamCategory(string camIni, string camDisplay, Func<string, string, string, string, string> readVal) {
+            var cat = new SettingCategory {
+                Id = "CamKi:Camera",
+                Name = "Camera (CamKi)",
+                Group = "Camera & Look",
+                IniPath = camIni,
+                IniDisplay = camDisplay,
+                NeedsEngineSignal = false
+            };
+            cat.Items.Add(NumItem("CamKi", camIni, camDisplay, "CamKiProbe", "CamDist", "Camera distance",
+                "Camera follow distance (0 = native game default, 50..4000).", "0", 0, 4000, 60, true, false, readVal));
+            cat.Items.Add(NumItem("CamKi", camIni, camDisplay, "CamKiProbe", "CamFovDeg", "Camera FOV (degrees)",
+                "Field of view override (0 = native default, 20..90).", "0", 0, 90, 5, true, false, readVal));
+            cat.Items.Add(NumItem("CamKi", camIni, camDisplay, "CamKiProbe", "CamOffsetRight", "Camera left / right",
+                "Horizontal camera offset (-400..400).", "0", -400, 400, 20, true, false, readVal));
+            cat.Items.Add(NumItem("CamKi", camIni, camDisplay, "CamKiProbe", "CamOffsetUp", "Camera down / up",
+                "Vertical camera offset (-400..400).", "0", -400, 400, 20, true, false, readVal));
+            cat.Items.Add(NumItem("CamKi", camIni, camDisplay, "CamKiProbe", "CamYawDeg", "Rotate camera (degrees)",
+                "Yaw rotation offset (-180..180).", "0", -180, 180, 5, true, false, readVal));
+            cat.Items.Add(NumItem("CamKi", camIni, camDisplay, "CamKiProbe", "CamPitchDeg", "Tilt camera (degrees)",
+                "Pitch tilt offset (-80..80).", "0", -80, 80, 5, true, false, readVal));
+            cat.Items.Add(NumItem("CamKi", camIni, camDisplay, "CamKiProbe", "CamFloorMargin", "Camera floor gap",
+                "Minimum distance kept from floors and walls (0..100, default 15).", "15", 0, 100, 5, true, false, readVal));
+            cat.Items.Add(NumItem("CamKi", camIni, camDisplay, "CamKiProbe", "LockOnStrength", "Lock-on camera (%)",
+                "0 = camera does not follow lock-on, 100 = game default snap.", "100", 0, 100, 10, true, false, readVal));
+            Categories.Add(cat);
+        }
+
+        static SettingItem NumItem(string source, string iniPath, string iniDisplay, string section, string key,
+            string label, string help, string def, double lo, double hi, double step, bool live, bool engineSignal,
+            Func<string, string, string, string, string> readVal) {
+            return new SettingItem {
+                Id = source + ":" + section + "." + key,
+                Source = source, IniPath = iniPath, IniDisplay = iniDisplay,
+                Section = section, Key = key, Label = label, Help = help,
+                DefaultValue = def, Value = readVal(iniPath, section, key, def),
+                Kind = SettingKind.Number, Lo = lo, Hi = hi, Step = step,
+                Apply = live ? ApplyMode.Live : ApplyMode.NextLaunch,
+                ApplyNote = live ? (engineSignal ? "Applies live" : "Applies live (~2 s)") : "Applies on next launch",
+                NeedsEngineSignal = engineSignal
+            };
+        }
+
+        void LoadManifestCategories(Func<string, string, string, string, string> readVal) {
+            string modsDir = Path.Combine(Root, "Mods");
+            if (!Directory.Exists(modsDir) || (File.GetAttributes(modsDir) & FileAttributes.ReparsePoint) != 0) return;
+            var subDirs = Directory.EnumerateDirectories(modsDir)
+                .OrderBy(d => Path.GetFileName(d), StringComparer.OrdinalIgnoreCase);
+            foreach (string subDir in subDirs) {
+                string folder = Path.GetFileName(subDir);
+                if (string.IsNullOrEmpty(folder) || folder[0] == '.'
+                    || (File.GetAttributes(subDir) & FileAttributes.ReparsePoint) != 0) continue;
+                string mfPath = Path.Combine(subDir, Library.ManifestFile);
+                if (!File.Exists(mfPath) || (File.GetAttributes(mfPath) & FileAttributes.ReparsePoint) != 0) continue;
+                SettingCategory cat = ParseManifestCategory(folder, mfPath, readVal);
+                if (cat != null && cat.Items.Count > 0) Categories.Add(cat);
+            }
+        }
+
+        SettingCategory ParseManifestCategory(string folder, string mfPath, Func<string, string, string, string, string> readVal) {
+            try {
+                if (new FileInfo(mfPath).Length > 65536) return null;
+                Encoding enc;
+                string text = IniFile.DecodeBytes(File.ReadAllBytes(mfPath), out enc);
+                string modName = folder, displayName = null, tabName = null, iniName = null;
+                bool iniRoot = false;
+                var rows = new List<Dictionary<string, string>>();
+                Dictionary<string, string> curRow = null;
+                int block = 0; // 1 = Mod, 2 = Row
+                foreach (string rawLine in text.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.None)) {
+                    string line = rawLine.Trim();
+                    if (line.Length == 0 || line[0] == ';' || line[0] == '#') continue;
+                    if (line[0] == '[') {
+                        int close = line.IndexOf(']');
+                        if (close <= 0) continue;
+                        string sec = line.Substring(1, close - 1).Trim();
+                        if (sec.Equals("Mod", StringComparison.OrdinalIgnoreCase)) { block = 1; curRow = null; }
+                        else if (sec.Equals("Row", StringComparison.OrdinalIgnoreCase)) {
+                            block = 2;
+                            curRow = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                            rows.Add(curRow);
+                        } else { block = 0; curRow = null; }
+                        continue;
+                    }
+                    int eq = line.IndexOf('=');
+                    if (eq <= 0) continue;
+                    string k = line.Substring(0, eq).Trim();
+                    string v = line.Substring(eq + 1).Trim();
+                    if (block == 1) {
+                        if (k.Equals("Name", StringComparison.OrdinalIgnoreCase)) modName = v;
+                        else if (k.Equals("DisplayName", StringComparison.OrdinalIgnoreCase)) displayName = v;
+                        else if (k.Equals("Tab", StringComparison.OrdinalIgnoreCase)) tabName = v;
+                        else if (k.Equals("Ini", StringComparison.OrdinalIgnoreCase)) iniName = v;
+                        else if (k.Equals("IniIn", StringComparison.OrdinalIgnoreCase)) iniRoot = v.Equals("root", StringComparison.OrdinalIgnoreCase);
+                    } else if (block == 2 && curRow != null) {
+                        curRow[k] = v;
+                    }
+                }
+                if (rows.Count == 0) return null;
+                if (string.IsNullOrEmpty(iniName)) iniName = modName + ".ini";
+                if (iniName.IndexOfAny(new[] { '\\', '/', ':', '*', '?', '"', '<', '>', '|' }) >= 0 || iniName.Contains("..")) return null;
+                string iniPath = ResolveManifestIni(folder, iniName, iniRoot);
+                string iniDisplay = RelPath(iniPath);
+                string title = !string.IsNullOrEmpty(displayName) ? displayName : (!string.IsNullOrEmpty(tabName) ? tabName : modName);
+
+                var cat = new SettingCategory {
+                    Id = "Manifest:" + modName,
+                    Name = title,
+                    Group = "Installed Mods",
+                    IniPath = iniPath,
+                    IniDisplay = iniDisplay,
+                    NeedsEngineSignal = false
+                };
+                foreach (var r in rows) {
+                    string type, label, section, key, defStr, help, loStr, hiStr, stepStr, itemsStr;
+                    r.TryGetValue("Type", out type);
+                    r.TryGetValue("Label", out label);
+                    r.TryGetValue("Section", out section);
+                    r.TryGetValue("Key", out key);
+                    r.TryGetValue("Default", out defStr);
+                    r.TryGetValue("Help", out help);
+                    r.TryGetValue("Min", out loStr);
+                    r.TryGetValue("Max", out hiStr);
+                    r.TryGetValue("Step", out stepStr);
+                    r.TryGetValue("Items", out itemsStr);
+                    if (string.IsNullOrEmpty(type) || string.IsNullOrEmpty(label) || string.IsNullOrEmpty(section) || string.IsNullOrEmpty(key))
+                        continue;
+                    if (defStr == null) defStr = "0";
+                    var item = new SettingItem {
+                        Id = "Manifest:" + modName + ":" + section + "." + key,
+                        Source = modName,
+                        IniPath = iniPath,
+                        IniDisplay = iniDisplay,
+                        Section = section,
+                        Key = key,
+                        Label = label,
+                        Help = help ?? "",
+                        DefaultValue = defStr,
+                        Value = readVal(iniPath, section, key, defStr),
+                        Apply = ApplyMode.Live,
+                        ApplyNote = "Applies live (~1 s)",
+                        NeedsEngineSignal = false
+                    };
+                    if (type.Equals("toggle", StringComparison.OrdinalIgnoreCase)) {
+                        item.Kind = SettingKind.Toggle;
+                    } else if (type.Equals("slider", StringComparison.OrdinalIgnoreCase)) {
+                        item.Kind = SettingKind.Number;
+                        double lo, hi, step;
+                        double.TryParse(loStr, NumberStyles.Float, CultureInfo.InvariantCulture, out lo);
+                        if (!double.TryParse(hiStr, NumberStyles.Float, CultureInfo.InvariantCulture, out hi)) hi = 100;
+                        if (!double.TryParse(stepStr, NumberStyles.Float, CultureInfo.InvariantCulture, out step) || step <= 0) step = 1;
+                        item.Lo = lo; item.Hi = hi; item.Step = step;
+                    } else if (type.Equals("list", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(itemsStr)) {
+                        item.Kind = SettingKind.Choice;
+                        string[] parts = itemsStr.Split(',');
+                        for (int i = 0; i < parts.Length; i++)
+                            item.Choices.Add(Choice(i.ToString(CultureInfo.InvariantCulture), parts[i].Trim()));
+                    } else if (type.Equals("key", StringComparison.OrdinalIgnoreCase)) {
+                        item.Kind = SettingKind.Choice;
+                        item.Choices.AddRange(ManifestKeyChoices);
+                    } else {
+                        continue;
+                    }
+                    cat.Items.Add(item);
+                }
+                return cat;
+            } catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+        }
+
+        static readonly HashSet<string> SkippedThirdPartyInis = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+            "dinput8.ini", "winmm.ini", "version.ini", "dxgi.ini", "Nioh3Engine.ini",
+            "desktop.ini", "steam_emu.ini", "steam_appid.ini", "ReShadePreset.ini",
+            "DefaultPreset.ini", "global.ini", "manifest.ini"
+        };
+
+        void LoadThirdPartyCategories(HashSet<string> coveredInis) {
+            var discovered = new List<SettingCategory>();
+
+            // 1. Nioh3Training.ini (dedicated Training mod with per-section categories if present and not already covered)
+            string trainIni = ResolveModuleIni("Nioh3Training");
+            try {
+                string trainFull = Path.GetFullPath(trainIni);
+                if (!coveredInis.Contains(trainFull) && File.Exists(trainFull) && !AtomicIo.IsLink(trainFull)) {
+                    var trainCat = ParseGenericIniCategory(trainFull, "Training", "Training", "Nioh3Training", false);
+                    if (trainCat != null && trainCat.Items.Count > 0) {
+                        var bySec = new Dictionary<string, SettingCategory>(StringComparer.OrdinalIgnoreCase);
+                        var secOrder = new List<string>();
+                        foreach (var it in trainCat.Items) {
+                            string sec = string.IsNullOrEmpty(it.Section) ? "General" : it.Section;
+                            SettingCategory sc;
+                            if (!bySec.TryGetValue(sec, out sc)) {
+                                sc = new SettingCategory {
+                                    Id = "Training:" + sec,
+                                    Name = HumanizeIdentifier(sec),
+                                    Group = "Training",
+                                    IniPath = trainFull,
+                                    IniDisplay = trainCat.IniDisplay,
+                                    NeedsEngineSignal = false
+                                };
+                                bySec[sec] = sc;
+                                secOrder.Add(sec);
+                            }
+                            sc.Items.Add(it);
+                        }
+                        foreach (string s in secOrder) Categories.Add(bySec[s]);
+                        coveredInis.Add(trainFull);
+                    }
+                }
+            } catch { }
+
+            // 2. Nioh3SkillMod/SkillMod.yaml (or SkillMod.default.yaml fallback)
+            try {
+                var skillCat = ParseSkillModYamlCategory();
+                if (skillCat != null && skillCat.Items.Count > 0)
+                    discovered.Add(skillCat);
+            } catch { }
+
+            // 3. Scan root *.ini, plugins\*.ini, and Mods\<folder>\*.ini
+            var candidateFiles = new List<string>();
+            CollectIniCandidates(Root, candidateFiles);
+            CollectIniCandidates(Path.Combine(Root, "plugins"), candidateFiles);
+            string modsDir = Path.Combine(Root, "Mods");
+            try {
+                if (Directory.Exists(modsDir) && !AtomicIo.IsLink(modsDir)) {
+                    foreach (string sub in Directory.EnumerateDirectories(modsDir)) {
+                        string fn = Path.GetFileName(sub);
+                        if (string.IsNullOrEmpty(fn) || fn[0] == '.' || AtomicIo.IsLink(sub)) continue;
+                        CollectIniCandidates(sub, candidateFiles);
+                    }
+                }
+            } catch { }
+
+            foreach (string filePath in candidateFiles) {
+                try {
+                    string full = Path.GetFullPath(filePath);
+                    if (coveredInis.Contains(full)) continue;
+                    string fileName = Path.GetFileName(full);
+                    if (SkippedThirdPartyInis.Contains(fileName)) continue;
+                    if (AtomicIo.IsLink(full)) continue;
+                    var fi = new FileInfo(full);
+                    if (!fi.Exists || fi.Length == 0 || fi.Length > 262144) continue;
+
+                    string stem = Path.GetFileNameWithoutExtension(full);
+                    string displayName = FriendlyThirdPartyModName(stem);
+                    var cat = ParseGenericIniCategory(full, "Installed Mods", displayName, stem, true);
+                    if (cat != null && cat.Items.Count > 0) {
+                        discovered.Add(cat);
+                        coveredInis.Add(full);
+                    }
+                } catch { }
+            }
+
+            foreach (var cat in discovered.OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase))
+                Categories.Add(cat);
+        }
+
+        static void CollectIniCandidates(string dir, List<string> dest) {
+            try {
+                if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir) || AtomicIo.IsLink(dir)) return;
+                foreach (string f in Directory.EnumerateFiles(dir, "*.ini"))
+                    dest.Add(f);
+            } catch { }
+        }
+
+        static string FriendlyThirdPartyModName(string stem) {
+            if (string.IsNullOrEmpty(stem)) return "Mod";
+            if (stem.Equals("cancel", StringComparison.OrdinalIgnoreCase)) return "Cancel Mod";
+            if (stem.Equals("nioh3fps", StringComparison.OrdinalIgnoreCase)) return "Nioh3fps";
+            if (stem.Equals("OptiScaler", StringComparison.OrdinalIgnoreCase)) return "OptiScaler";
+            if (stem.Equals("ReShade", StringComparison.OrdinalIgnoreCase)) return "ReShade";
+            return HumanizeIdentifier(stem);
+        }
+
+        static string HumanizeIdentifier(string raw) {
+            if (string.IsNullOrWhiteSpace(raw)) return "";
+            var sb = new StringBuilder(raw.Length + 8);
+            for (int i = 0; i < raw.Length; i++) {
+                char c = raw[i];
+                if (c == '_' || c == '-') {
+                    if (sb.Length > 0 && sb[sb.Length - 1] != ' ') sb.Append(' ');
+                    continue;
+                }
+                if (i > 0 && char.IsUpper(c)) {
+                    char prev = raw[i - 1];
+                    bool prevLower = char.IsLower(prev) || char.IsDigit(prev);
+                    bool nextLower = (i + 1 < raw.Length && char.IsLower(raw[i + 1]));
+                    if ((prevLower || (char.IsUpper(prev) && nextLower)) && sb.Length > 0 && sb[sb.Length - 1] != ' ')
+                        sb.Append(' ');
+                }
+                if (sb.Length == 0 || sb[sb.Length - 1] == ' ')
+                    sb.Append(char.ToUpperInvariant(c));
+                else
+                    sb.Append(c);
+            }
+            string s = sb.ToString().Trim();
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"\bVk\b", "VK");
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"\bFps\b", "FPS");
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"\bHud\b", "HUD");
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"\bKbm\b", "KBM");
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"\bVfx\b", "VFX");
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"\bSfx\b", "SFX");
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"\bUi\b", "UI");
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"\bDr\b", "DR");
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"\bId\b", "ID");
+            return s;
+        }
+
+        static bool LooksLikeDividerComment(string s) {
+            if (string.IsNullOrWhiteSpace(s)) return true;
+            string t = s.Trim();
+            if (t.StartsWith("---", StringComparison.Ordinal) || t.StartsWith("===", StringComparison.Ordinal)) return true;
+            int punct = 0;
+            foreach (char c in t) if (c == '-' || c == '=' || c == '*' || c == '_') punct++;
+            return t.Length >= 6 && punct * 2 >= t.Length;
+        }
+
+        static bool LooksLikeKeybindName(string key) {
+            if (string.IsNullOrEmpty(key)) return false;
+            return key.EndsWith("Key", StringComparison.OrdinalIgnoreCase)
+                || key.EndsWith("Hotkey", StringComparison.OrdinalIgnoreCase)
+                || key.EndsWith("_vk", StringComparison.OrdinalIgnoreCase)
+                || key.EndsWith("Vk", StringComparison.OrdinalIgnoreCase)
+                || key.Equals("Key", StringComparison.OrdinalIgnoreCase)
+                || key.Equals("Hotkey", StringComparison.OrdinalIgnoreCase);
+        }
+
+        static bool LooksLikeNumericKeyName(string key) {
+            if (string.IsNullOrEmpty(key)) return false;
+            string[] suffixes = {
+                "Id", "Count", "Ms", "Sec", "Frames", "FirstN", "Max", "Min", "Pct", "Rate",
+                "Distance", "DistanceCm", "Scale", "Multiplier", "OffsetX", "OffsetY",
+                "AnchorX", "AnchorY", "Delay", "Window", "Radius", "Cost", "CostInt",
+                "DR", "Cap", "Limit", "Size", "Width", "Height", "Fps", "Morphs"
+            };
+            foreach (string sfx in suffixes) {
+                if (key.EndsWith(sfx, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return key.IndexOf("OverrideCoreId", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        static void ConfigureInferredControl(SettingItem item, string key, string rawVal) {
+            string val = (rawVal ?? "").Trim();
+            if (LooksLikeKeybindName(key)) {
+                item.Kind = SettingKind.Text;
+                if (string.IsNullOrWhiteSpace(item.Help))
+                    item.Help = "Hotkey value (also managed in the Keybinds tab).";
+                return;
+            }
+            if (val.Equals("true", StringComparison.OrdinalIgnoreCase) || val.Equals("false", StringComparison.OrdinalIgnoreCase)) {
+                item.Kind = SettingKind.Toggle;
+                bool titleCase = val.Length > 0 && char.IsUpper(val[0]);
+                item.ToggleTrueRaw = titleCase ? "True" : "true";
+                item.ToggleFalseRaw = titleCase ? "False" : "false";
+                return;
+            }
+            if ((val == "0" || val == "1") && !LooksLikeNumericKeyName(key)) {
+                item.Kind = SettingKind.Toggle;
+                item.ToggleTrueRaw = "1";
+                item.ToggleFalseRaw = "0";
+                return;
+            }
+            if (val.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) {
+                item.Kind = SettingKind.Text;
+                return;
+            }
+            double num;
+            if (val.Length > 0 && double.TryParse(val, NumberStyles.Float, CultureInfo.InvariantCulture, out num)
+                && !double.IsNaN(num) && !double.IsInfinity(num)) {
+                int dot = val.IndexOf('.');
+                int decimals = dot >= 0 ? (val.Length - dot - 1) : 0;
+                if (decimals > 2 || Math.Abs(num) > 5000) {
+                    item.Kind = SettingKind.Text;
+                    return;
+                }
+                item.Kind = SettingKind.Number;
+                if (dot >= 0) {
+                    if (num >= 0 && num <= 1.0) {
+                        item.Lo = 0;
+                        item.Hi = (key.IndexOf("Pct", StringComparison.OrdinalIgnoreCase) >= 0
+                            || key.IndexOf("DR", StringComparison.OrdinalIgnoreCase) >= 0
+                            || key.IndexOf("Smooth", StringComparison.OrdinalIgnoreCase) >= 0) ? 1.0 : 2.0;
+                        item.Step = decimals >= 2 ? 0.05 : 0.1;
+                        if (num > 0 && num < 0.1) item.Step = 0.01;
+                    } else if (num >= 0 && num <= 5.0) {
+                        item.Lo = 0;
+                        item.Hi = Math.Max(4.0, Math.Ceiling(num * 2.0));
+                        item.Step = decimals >= 2 ? 0.05 : 0.1;
+                    } else if (num < 0) {
+                        item.Lo = Math.Min(-100, Math.Floor(num * 2.0));
+                        item.Hi = Math.Max(100, Math.Ceiling(Math.Abs(num) * 2.0));
+                        item.Step = 0.5;
+                    } else {
+                        item.Lo = 0;
+                        item.Hi = Math.Max(100, Math.Ceiling(num * 2.0));
+                        item.Step = num >= 100 ? 10 : (num >= 10 ? 1 : 0.1);
+                    }
+                } else {
+                    if (num < 0) {
+                        item.Lo = Math.Min(-1, num * 2);
+                        item.Hi = 1000;
+                        item.Step = 1;
+                    } else if (num <= 10) {
+                        item.Lo = 0; item.Hi = 32; item.Step = 1;
+                    } else if (num <= 100) {
+                        item.Lo = 0; item.Hi = 200; item.Step = 1;
+                    } else if (num <= 1000) {
+                        item.Lo = 0;
+                        item.Hi = Math.Max(1000, Math.Ceiling(num * 2.0 / 50.0) * 50.0);
+                        item.Step = 10;
+                    } else {
+                        item.Lo = 0;
+                        item.Hi = Math.Ceiling(num * 2.0 / 100.0) * 100.0;
+                        item.Step = 50;
+                    }
+                }
+                return;
+            }
+            item.Kind = SettingKind.Text;
+        }
+
+        static bool TryParseCommentedDefault(string trimmedCommentBody, out string key, out string val, out string inlineHelp) {
+            key = null; val = null; inlineHelp = "";
+            if (string.IsNullOrWhiteSpace(trimmedCommentBody)) return false;
+            int eq = trimmedCommentBody.IndexOf('=');
+            if (eq <= 0) return false;
+            string k = trimmedCommentBody.Substring(0, eq).Trim();
+            if (k.Length < 2 || k.Length > 42 || !char.IsLetter(k[0])) return false;
+            for (int i = 1; i < k.Length; i++) {
+                char c = k[i];
+                if (!char.IsLetterOrDigit(c) && c != '_') return false;
+            }
+            string rest = trimmedCommentBody.Substring(eq + 1).Trim();
+            if (rest.Length == 0) return false;
+            int comment = -1;
+            for (int i = 0; i < rest.Length; i++) {
+                if ((rest[i] == ';' || rest[i] == '#') && (i == 0 || rest[i - 1] == ' ' || rest[i - 1] == '\t')) {
+                    comment = i;
+                    break;
+                }
+            }
+            string rawVal = (comment >= 0 ? rest.Substring(0, comment) : rest).Trim();
+            if (rawVal.Length == 0 || rawVal.IndexOf(' ') >= 0 || rawVal.IndexOf('\t') >= 0) return false;
+            // Require scalar default (0/1/true/false/number) so prose comments don't falsely match.
+            double unused;
+            bool scalar = rawVal == "0" || rawVal == "1"
+                || rawVal.Equals("true", StringComparison.OrdinalIgnoreCase)
+                || rawVal.Equals("false", StringComparison.OrdinalIgnoreCase)
+                || double.TryParse(rawVal, NumberStyles.Float, CultureInfo.InvariantCulture, out unused);
+            if (!scalar) return false;
+            key = k;
+            val = rawVal;
+            if (comment >= 0) inlineHelp = rest.Substring(comment + 1).Trim();
+            return true;
+        }
+
+        SettingCategory ParseGenericIniCategory(string iniPath, string groupName, string displayName, string sourceName, bool includeCommentedDefaults) {
+            try {
+                Encoding enc;
+                string text = IniFile.DecodeBytes(File.ReadAllBytes(iniPath), out enc);
+                string iniDisplay = RelPath(iniPath);
+                var baselineDefaults = IniDefaultsCache.Load(Root);
+                var cat = new SettingCategory {
+                    Id = "ThirdParty:" + iniDisplay,
+                    Name = displayName,
+                    Group = groupName,
+                    IniPath = iniPath,
+                    IniDisplay = iniDisplay,
+                    NeedsEngineSignal = false
+                };
+
+                string currentSec = "";
+                var pendingComments = new List<string>();
+                var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var commentedDefaults = new List<Tuple<string, string, string, string>>(); // sec, key, val, help
+
+                foreach (string rawLine in text.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.None)) {
+                    string line = rawLine.Trim();
+                    if (line.Length == 0) {
+                        pendingComments.Clear();
+                        continue;
+                    }
+                    if (line[0] == ';' || line[0] == '#') {
+                        string body = line.Substring(1).Trim();
+                        if (includeCommentedDefaults && !string.IsNullOrEmpty(currentSec)) {
+                            string ck, cv, ch;
+                            if (TryParseCommentedDefault(body, out ck, out cv, out ch)) {
+                                commentedDefaults.Add(Tuple.Create(currentSec, ck, cv, ch));
+                                pendingComments.Clear();
+                                continue;
+                            }
+                        }
+                        if (LooksLikeDividerComment(body)) {
+                            pendingComments.Clear();
+                        } else if (!string.IsNullOrEmpty(body)) {
+                            pendingComments.Add(body);
+                            if (pendingComments.Count > 3) pendingComments.RemoveAt(0);
+                        }
+                        continue;
+                    }
+                    if (line[0] == '[') {
+                        int close = line.IndexOf(']');
+                        if (close > 0) currentSec = line.Substring(1, close - 1).Trim();
+                        pendingComments.Clear();
+                        continue;
+                    }
+                    if (string.IsNullOrEmpty(currentSec)) {
+                        pendingComments.Clear();
+                        continue;
+                    }
+                    int eq = line.IndexOf('=');
+                    if (eq <= 0) {
+                        pendingComments.Clear();
+                        continue;
+                    }
+                    string key = line.Substring(0, eq).Trim();
+                    if (key.Length == 0) {
+                        pendingComments.Clear();
+                        continue;
+                    }
+                    string rhs = line.Substring(eq + 1).Trim();
+                    string inlineHelp = "";
+                    int commentPos = -1;
+                    for (int i = 0; i < rhs.Length; i++) {
+                        if ((rhs[i] == ';' || rhs[i] == '#') && (i == 0 || rhs[i - 1] == ' ' || rhs[i - 1] == '\t')) {
+                            commentPos = i;
+                            break;
+                        }
+                    }
+                    string val = (commentPos >= 0 ? rhs.Substring(0, commentPos) : rhs).Trim();
+                    if (commentPos >= 0) inlineHelp = rhs.Substring(commentPos + 1).Trim();
+
+                    string sig = currentSec + "\n" + key;
+                    if (!seenKeys.Add(sig)) {
+                        pendingComments.Clear();
+                        continue;
+                    }
+
+                    string help = string.Join(" ", pendingComments.ToArray()).Trim();
+                    if (!string.IsNullOrEmpty(inlineHelp))
+                        help = string.IsNullOrEmpty(help) ? inlineHelp : (help + " — " + inlineHelp);
+                    if (help.Length > 220) help = help.Substring(0, 217).TrimEnd() + "...";
+                    pendingComments.Clear();
+
+                    string origDef = IniDefaultsCache.Lookup(baselineDefaults, iniDisplay, currentSec, key, val);
+                    var item = new SettingItem {
+                        Id = "ThirdParty:" + iniDisplay + ":" + currentSec + "." + key,
+                        Source = sourceName,
+                        IniPath = iniPath,
+                        IniDisplay = iniDisplay,
+                        Section = currentSec,
+                        Key = key,
+                        Label = HumanizeIdentifier(key),
+                        Help = help,
+                        DefaultValue = origDef,
+                        Value = val,
+                        Apply = ApplyMode.NextLaunch,
+                        ApplyNote = "Saved to " + iniDisplay,
+                        NeedsEngineSignal = false
+                    };
+                    ConfigureInferredControl(item, key, val);
+                    cat.Items.Add(item);
+                }
+
+                // Append commented-out defaults (e.g. cancel.ini `; block=0`, `; enabled_at_start=0`, `; debug=0`)
+                foreach (var cd in commentedDefaults) {
+                    string sig = cd.Item1 + "\n" + cd.Item2;
+                    if (!seenKeys.Add(sig)) continue;
+                    var item = new SettingItem {
+                        Id = "ThirdParty:" + iniDisplay + ":" + cd.Item1 + "." + cd.Item2,
+                        Source = sourceName,
+                        IniPath = iniPath,
+                        IniDisplay = iniDisplay,
+                        Section = cd.Item1,
+                        Key = cd.Item2,
+                        Label = HumanizeIdentifier(cd.Item2),
+                        Help = string.IsNullOrEmpty(cd.Item4) ? "Optional default setting (uncommented when saved)." : cd.Item4,
+                        DefaultValue = cd.Item3,
+                        Value = cd.Item3,
+                        Apply = ApplyMode.NextLaunch,
+                        ApplyNote = "Saved to " + iniDisplay,
+                        NeedsEngineSignal = false
+                    };
+                    ConfigureInferredControl(item, cd.Item2, cd.Item3);
+                    cat.Items.Add(item);
+                }
+
+                return cat;
+            } catch {
+                return null;
+            }
+        }
+
+        SettingCategory ParseSkillModYamlCategory() {
+            string dir = Path.Combine(Root, "Nioh3SkillMod");
+            if (!Directory.Exists(dir) || AtomicIo.IsLink(dir)) return null;
+            string userYaml = Path.Combine(dir, "SkillMod.yaml");
+            string defYaml = Path.Combine(dir, "SkillMod.default.yaml");
+            string activeYaml = File.Exists(userYaml) ? userYaml : (File.Exists(defYaml) ? defYaml : null);
+            if (string.IsNullOrEmpty(activeYaml) || AtomicIo.IsLink(activeYaml)) return null;
+            var fi = new FileInfo(activeYaml);
+            if (!fi.Exists || fi.Length == 0 || fi.Length > 524288) return null;
+
+            // Load default values map from SkillMod.default.yaml when available so Reset restores true defaults.
+            var defaultsMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (File.Exists(defYaml) && !AtomicIo.IsLink(defYaml)) {
+                try {
+                    Encoding dEnc;
+                    ParseSkillModYamlValues(IniFile.DecodeBytes(File.ReadAllBytes(defYaml), out dEnc), defaultsMap);
+                } catch { }
+            }
+
+            Encoding enc;
+            string text = IniFile.DecodeBytes(File.ReadAllBytes(activeYaml), out enc);
+            string targetDisplay = RelPath(userYaml);
+            var cat = new SettingCategory {
+                Id = "SkillMod:SkillMod.yaml",
+                Name = "Nioh 3 Skill Mod",
+                Group = "Installed Mods",
+                IniPath = userYaml,
+                IniDisplay = File.Exists(userYaml) ? targetDisplay : (targetDisplay + " (from default)"),
+                NeedsEngineSignal = false
+            };
+
+            var stack = new List<Tuple<int, string>>();
+            foreach (string raw in text.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.None)) {
+                int indent = 0;
+                while (indent < raw.Length && raw[indent] == ' ') indent++;
+                string trimmed = raw.Substring(indent).TrimEnd();
+                if (trimmed.Length == 0 || trimmed[0] == '#') continue;
+
+                int colon = trimmed.IndexOf(':');
+                if (colon <= 0) continue;
+                string key = trimmed.Substring(0, colon).Trim();
+                if (key.Length == 0) continue;
+
+                while (stack.Count > 0 && stack[stack.Count - 1].Item1 >= indent)
+                    stack.RemoveAt(stack.Count - 1);
+
+                string rest = trimmed.Substring(colon + 1);
+                bool inSingle = false, inDouble = false;
+                int commentIdx = -1;
+                for (int i = 0; i < rest.Length; i++) {
+                    char c = rest[i];
+                    if (c == '\'' && !inDouble) inSingle = !inSingle;
+                    else if (c == '"' && !inSingle) inDouble = !inDouble;
+                    else if (c == '#' && !inSingle && !inDouble && (i == 0 || rest[i - 1] == ' ' || rest[i - 1] == '\t')) {
+                        commentIdx = i;
+                        break;
+                    }
+                }
+                string val = (commentIdx >= 0 ? rest.Substring(0, commentIdx) : rest).Trim();
+                string comment = commentIdx >= 0 ? rest.Substring(commentIdx + 1).Trim() : "";
+
+                if (val.Length == 0) {
+                    stack.Add(Tuple.Create(indent, key));
+                    continue;
+                }
+
+                string top = stack.Count > 0 ? stack[0].Item2 : "";
+                if (!top.Equals("general", StringComparison.OrdinalIgnoreCase) && !top.Equals("items", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                string fullPath = string.Join(".", stack.Select(s => s.Item2).ToArray()) + "." + key;
+                string defVal;
+                if (!defaultsMap.TryGetValue(fullPath, out defVal)) defVal = val;
+
+                string sectionLabel = stack.Count <= 1
+                    ? top
+                    : string.Join(" › ", stack.Skip(1).Select(s => HumanizeIdentifier(s.Item2)).ToArray());
+
+                string label = HumanizeIdentifier(key);
+                string help = comment;
+                if (top.Equals("items", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(comment)) {
+                    string cleanTitle = System.Text.RegularExpressions.Regex.Replace(comment, @"^CT\s+\d+\s+", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Trim();
+                    if (!string.IsNullOrEmpty(cleanTitle)) {
+                        label = key.Equals("enabled", StringComparison.OrdinalIgnoreCase)
+                            ? cleanTitle + " (Group)"
+                            : cleanTitle;
+                        help = comment;
+                    }
+                }
+
+                var item = new SettingItem {
+                    Id = "SkillMod:" + fullPath,
+                    Source = "Nioh3SkillMod",
+                    IniPath = userYaml,
+                    IniDisplay = targetDisplay,
+                    Section = sectionLabel,
+                    Key = key,
+                    Label = label,
+                    Help = help,
+                    DefaultValue = defVal,
+                    Value = val,
+                    Apply = ApplyMode.NextLaunch,
+                    ApplyNote = "Saved to Nioh3SkillMod/SkillMod.yaml (or press F5 Apply in-game)",
+                    NeedsEngineSignal = false,
+                    IsSkillModYaml = true,
+                    YamlPathKey = fullPath,
+                    YamlFallbackPath = defYaml
+                };
+
+                if (val.Equals("on", StringComparison.OrdinalIgnoreCase) || val.Equals("off", StringComparison.OrdinalIgnoreCase)) {
+                    item.Kind = SettingKind.Toggle;
+                    item.ToggleTrueRaw = "on";
+                    item.ToggleFalseRaw = "off";
+                } else if (val.Equals("yes", StringComparison.OrdinalIgnoreCase) || val.Equals("no", StringComparison.OrdinalIgnoreCase)) {
+                    item.Kind = SettingKind.Toggle;
+                    item.ToggleTrueRaw = "yes";
+                    item.ToggleFalseRaw = "no";
+                } else if (key.Equals("writes", StringComparison.OrdinalIgnoreCase)) {
+                    item.Kind = SettingKind.Choice;
+                    item.Choices.Add(Choice("live", "live — Apply to game"));
+                    item.Choices.Add(Choice("dry", "dry — Log only (dev)"));
+                } else {
+                    ConfigureInferredControl(item, key, val);
+                }
+                cat.Items.Add(item);
+            }
+            return cat;
+        }
+
+        static void ParseSkillModYamlValues(string text, Dictionary<string, string> dest) {
+            var stack = new List<Tuple<int, string>>();
+            foreach (string raw in text.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.None)) {
+                int indent = 0;
+                while (indent < raw.Length && raw[indent] == ' ') indent++;
+                string trimmed = raw.Substring(indent).TrimEnd();
+                if (trimmed.Length == 0 || trimmed[0] == '#') continue;
+                int colon = trimmed.IndexOf(':');
+                if (colon <= 0) continue;
+                string key = trimmed.Substring(0, colon).Trim();
+                if (key.Length == 0) continue;
+                while (stack.Count > 0 && stack[stack.Count - 1].Item1 >= indent)
+                    stack.RemoveAt(stack.Count - 1);
+                string rest = trimmed.Substring(colon + 1);
+                int commentIdx = -1;
+                bool inSingle = false, inDouble = false;
+                for (int i = 0; i < rest.Length; i++) {
+                    char c = rest[i];
+                    if (c == '\'' && !inDouble) inSingle = !inSingle;
+                    else if (c == '"' && !inSingle) inDouble = !inDouble;
+                    else if (c == '#' && !inSingle && !inDouble && (i == 0 || rest[i - 1] == ' ' || rest[i - 1] == '\t')) {
+                        commentIdx = i; break;
+                    }
+                }
+                string val = (commentIdx >= 0 ? rest.Substring(0, commentIdx) : rest).Trim();
+                if (val.Length == 0) {
+                    stack.Add(Tuple.Create(indent, key));
+                    continue;
+                }
+                string fullPath = stack.Count > 0
+                    ? string.Join(".", stack.Select(s => s.Item2).ToArray()) + "." + key
+                    : key;
+                dest[fullPath] = val;
+            }
+        }
+
+        public static string FormatNumber(SettingItem item, double val) {
+            double clamped = Math.Max(item.Lo, Math.Min(item.Hi, val));
+            double step = item.Step > 0 ? item.Step : 1;
+            double snapped = Math.Round((clamped - item.Lo) / step) * step + item.Lo;
+            snapped = Math.Max(item.Lo, Math.Min(item.Hi, Math.Round(snapped * 1000000.0) / 1000000.0));
+            bool integral = Math.Floor(item.Lo) == item.Lo && Math.Floor(item.Hi) == item.Hi && Math.Floor(step) == step;
+            if (integral) return ((long)Math.Round(snapped)).ToString(CultureInfo.InvariantCulture);
+            return snapped.ToString("0.######", CultureInfo.InvariantCulture);
+        }
+
+        public SaveOutcome SetValue(SettingItem item, string newValue) {
+            if (item == null) throw new IOException("No setting selected.");
+            if (item.Kind == SettingKind.Manual)
+                throw new IOException(item.Label + " is a manual INI setting.");
+            string formatted = newValue ?? "";
+            if (item.Kind == SettingKind.Number) {
+                double parsed;
+                if (!double.TryParse(formatted, NumberStyles.Float, CultureInfo.InvariantCulture, out parsed))
+                    throw new IOException("Invalid numeric value for " + item.Label + ".");
+                formatted = FormatNumber(item, parsed);
+            } else if (item.Kind == SettingKind.Toggle) {
+                string t = formatted.Trim();
+                bool turnOn = t == "1"
+                    || t.Equals("true", StringComparison.OrdinalIgnoreCase)
+                    || t.Equals("on", StringComparison.OrdinalIgnoreCase)
+                    || t.Equals("yes", StringComparison.OrdinalIgnoreCase)
+                    || (!string.IsNullOrEmpty(item.ToggleTrueRaw) && t.Equals(item.ToggleTrueRaw, StringComparison.OrdinalIgnoreCase));
+                formatted = turnOn
+                    ? (string.IsNullOrEmpty(item.ToggleTrueRaw) ? "1" : item.ToggleTrueRaw)
+                    : (string.IsNullOrEmpty(item.ToggleFalseRaw) ? "0" : item.ToggleFalseRaw);
+            } else if (item.Kind == SettingKind.Text) {
+                formatted = formatted.Replace("\r", "").Replace("\n", "").Trim();
+            }
+
+            if (item.IsSkillModYaml) {
+                SkillModYaml.WriteAtomic(Root, item.IniPath, item.YamlFallbackPath, new[] {
+                    Tuple.Create(item.YamlPathKey, formatted)
+                });
+            } else {
+                if (item.Id != null && item.Id.StartsWith("ThirdParty:", StringComparison.OrdinalIgnoreCase))
+                    IniDefaultsCache.RecordIfMissing(Root, item.IniDisplay, item.Section, item.Key, item.DefaultValue);
+                IniFile.WriteAtomic(Root, item.IniPath, new[] {
+                    new IniEdit { Section = item.Section, Key = item.Key, Value = formatted }
+                });
+            }
+            item.Value = formatted;
+
+            bool running = LiveBridge.IsGameRunning();
+            bool signaled = false;
+            bool trigger = false;
+            if (running && item.Apply == ApplyMode.Live && item.NeedsEngineSignal) {
+                signaled = LiveBridge.TrySignalEvent();
+                trigger = LiveBridge.WriteTriggerFile(Root, item.IniPath, item.Section, item.Key);
+            }
+
+            string msg;
+            if (running && item.Apply == ApplyMode.Live) {
+                msg = item.Label + " = " + item.DisplayValue() + " — saved and applied live.";
+            } else if (running) {
+                msg = item.Label + " = " + item.DisplayValue() + " — saved. Applies on next launch.";
+            } else {
+                msg = item.Label + " = " + item.DisplayValue() + " — saved to " + item.IniDisplay + ".";
+            }
+            return new SaveOutcome {
+                GameRunning = running,
+                AppliedLive = running && item.Apply == ApplyMode.Live,
+                SignaledEvent = signaled,
+                WroteTrigger = trigger,
+                Message = msg
+            };
+        }
+
+        public SaveOutcome ResetItem(SettingItem item) {
+            if (item == null || item.Kind == SettingKind.Manual)
+                throw new IOException("Cannot reset this setting.");
+            var res = SetValue(item, item.DefaultValue);
+            res.Message = item.Label + " reset to default (" + item.DisplayValue() + ").";
+            return res;
+        }
+
+        public SaveOutcome ResetCategory(SettingCategory category) {
+            if (category == null) throw new IOException("No category selected.");
+            bool isYaml = category.Items.Any(i => i.IsSkillModYaml);
+            if (isYaml) {
+                var yamlEdits = new List<Tuple<string, string>>();
+                string fallback = null;
+                foreach (var item in category.Items) {
+                    if (item.Kind == SettingKind.Manual || !item.IsSkillModYaml) continue;
+                    yamlEdits.Add(Tuple.Create(item.YamlPathKey, item.DefaultValue));
+                    if (fallback == null) fallback = item.YamlFallbackPath;
+                }
+                if (yamlEdits.Count == 0)
+                    return new SaveOutcome { Message = category.Name + " has no editable settings." };
+                SkillModYaml.WriteAtomic(Root, category.IniPath, fallback, yamlEdits);
+                foreach (var item in category.Items) {
+                    if (item.Kind != SettingKind.Manual) item.Value = item.DefaultValue;
+                }
+                return new SaveOutcome {
+                    GameRunning = LiveBridge.IsGameRunning(),
+                    Message = category.Name + " reset to defaults in " + category.IniDisplay + "."
+                };
+            }
+            var edits = new List<IniEdit>();
+            bool anyLive = false;
+            bool needsSignal = false;
+            foreach (var item in category.Items) {
+                if (item.Kind == SettingKind.Manual) continue;
+                edits.Add(new IniEdit { Section = item.Section, Key = item.Key, Value = item.DefaultValue });
+                if (item.Apply == ApplyMode.Live) anyLive = true;
+                if (item.NeedsEngineSignal) needsSignal = true;
+            }
+            if (edits.Count == 0) {
+                return new SaveOutcome { Message = category.Name + " has no editable settings." };
+            }
+            IniFile.WriteAtomic(Root, category.IniPath, edits);
+            foreach (var item in category.Items) {
+                if (item.Kind != SettingKind.Manual) item.Value = item.DefaultValue;
+            }
+            bool running = LiveBridge.IsGameRunning();
+            bool signaled = false, trigger = false;
+            if (running && anyLive && needsSignal) {
+                signaled = LiveBridge.TrySignalEvent();
+                trigger = LiveBridge.WriteTriggerFile(Root, category.IniPath, category.Name, "*");
+            }
+            return new SaveOutcome {
+                GameRunning = running,
+                AppliedLive = running && anyLive,
+                SignaledEvent = signaled,
+                WroteTrigger = trigger,
+                Message = running && anyLive
+                    ? category.Name + " reset to defaults (live settings applied; restart-only settings apply on next launch)."
+                    : category.Name + " reset to defaults in " + category.IniDisplay + "."
+            };
+        }
+    }
+}

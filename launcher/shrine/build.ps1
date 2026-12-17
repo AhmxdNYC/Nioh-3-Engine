@@ -1,0 +1,49 @@
+param([switch]$Verify, [string]$OutDir = (Join-Path $PSScriptRoot 'out'))
+$ErrorActionPreference = 'Stop'
+$fx = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
+$csc = Join-Path $fx 'csc.exe'
+if (-not (Test-Path $csc)) { throw "csc.exe missing: $csc" }
+$out = [IO.Directory]::CreateDirectory($OutDir).FullName
+$refs = @(
+    'WPF\PresentationFramework.dll',
+    'WPF\PresentationCore.dll',
+    'WPF\WindowsBase.dll',
+    'System.Xaml.dll',
+    'System.Web.Extensions.dll',
+    'System.Windows.Forms.dll',
+    'System.IO.Compression.dll',
+    'System.IO.Compression.FileSystem.dll'
+) | ForEach-Object { '/r:' + (Join-Path $fx $_) }
+$proof = Join-Path $PSScriptRoot 'proof'
+New-Item -ItemType Directory -Force -Path $proof | Out-Null
+$shot = Join-Path $proof 'shrine-ui.png'
+$log = Join-Path $proof 'selftest.log'
+$live = 'C:\Program Files (x86)\Steam\steamapps\common\Nioh3'
+$names = @('Nioh3.exe', 'Nioh3BossRematch.asi', 'Nioh3CamKiProbe.asi', 'Nioh3EngineFix.asi', 'Nioh3Training.asi')
+$before = @{}
+foreach ($name in $names) {
+    $path = Join-Path $live $name
+    if (Test-Path -LiteralPath $path) { $before[$name] = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash }
+}
+Push-Location $PSScriptRoot
+try {
+    Copy-Item -Force clash.py, modcoexist.py $out
+    & $csc /nologo /optimize+ /target:winexe /win32manifest:app.manifest /win32icon:shrine.ico "/out:$out\Nioh3ModForge.exe" @refs /resource:Window.xaml,Shrine.Window.xaml /resource:catalog.json,Shrine.catalog.json /resource:shrine.ico,Shrine.shrine.ico /resource:proof\icon-preview.png,Shrine.icon.png AtomicIo.cs ConfigFormats.cs ForgeAudio.cs ActivityLog.cs Library.cs Names.cs Arrangement.cs Clash.cs Settings.cs Keybinds.cs Profiles.cs DiagnosticsBundle.cs VanillaLaunch.cs SaveSnapshots.cs UpdateCheck.cs App.cs ModsView.cs SettingsView.cs KeybindsView.cs ToolsView.cs Selftest.cs Program.cs
+    if ($LASTEXITCODE) { throw 'Launcher compilation failed.' }
+    $exeHash = (Get-FileHash -LiteralPath (Join-Path $out 'Nioh3ModForge.exe') -Algorithm SHA256).Hash
+    Write-Output ("EXE " + $exeHash)
+    if ($Verify) {
+        $proc = Start-Process -FilePath (Join-Path $out 'Nioh3ModForge.exe') -ArgumentList @('--selftest', '--shot', $shot, '--log', $log) -Wait -PassThru
+        if ($proc.ExitCode -ne 0) {
+            if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log }
+            throw ("Launcher verification failed, exit " + $proc.ExitCode)
+        }
+        foreach ($name in $before.Keys) {
+            $path = Join-Path $live $name
+            $after = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+            if ($after -ne $before[$name]) { throw "Live file changed: $name" }
+        }
+        Write-Output 'LIVE files unchanged'
+        Get-Content -LiteralPath $log
+    }
+} finally { Pop-Location }

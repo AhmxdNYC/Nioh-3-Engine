@@ -1,0 +1,1039 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace Shrine {
+    public sealed class Mod {
+        public string Name;
+        public string SourceFile;
+        public string ClashWith;
+        public string DisplayName;
+        public string ModuleKey;
+        public bool Enabled;
+        public bool Conflict;
+        public long Bytes;
+        public bool IsModule { get { return !string.IsNullOrEmpty(ModuleKey); } }
+    }
+
+    // The filename is the switch. A same-folder rename is one NTFS update, so a crash cannot leave two copies.
+    public sealed class Library {
+        public const string Parked = ".shrine-off";
+        public const long MaxBytes = 256L * 1024 * 1024;
+        public readonly string Root;
+
+        public Library(string path) {
+            if (string.IsNullOrWhiteSpace(path)) throw new IOException("Choose the folder containing Nioh3.exe.");
+            Root = Path.GetFullPath(path);
+            if (!File.Exists(Path.Combine(Root, "Nioh3.exe")))
+                throw new IOException("Choose the folder containing Nioh3.exe.");
+        }
+
+        public static string[] Expand(string path) {
+            if (string.IsNullOrWhiteSpace(path)) throw new IOException("Drop a mod file.");
+            path = Path.GetFullPath(path);
+            if (Directory.Exists(path)) {
+                if (IsLink(path)) throw new IOException("Links are not imported.");
+                var found = Directory.EnumerateFiles(path)
+                    .Where(file => file.EndsWith(".asi", StringComparison.OrdinalIgnoreCase) && !IsLink(file))
+                    .ToArray();
+                if (found.Length == 0) throw new IOException("That folder has no .asi mods.");
+                return found;
+            }
+            return new[] { path };
+        }
+
+        static bool IsLink(string file) {
+            return AtomicIo.IsLink(file);
+        }
+
+        static void Validate(string name) {
+            if (name != Path.GetFileName(name) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                !name.EndsWith(".asi", StringComparison.OrdinalIgnoreCase) || name.Length <= 4 ||
+                name.EndsWith(".", StringComparison.Ordinal) || name.EndsWith(" ", StringComparison.Ordinal) ||
+                Regex.IsMatch(name, @"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])\.", RegexOptions.IgnoreCase))
+                throw new IOException("Choose a mod with a valid .asi filename.");
+        }
+
+        // TASK #197602: plugins\*.dll are NIOH3-Plugin-Loader mods (Nioh3Engine.asi hosts that API). They are listed as
+        // "plugins/<file>.dll" and switched the same way: the parked name no longer ends in .dll, so no loader takes it.
+        public const string PluginPrefix = "plugins/";
+
+        // Layout 2 (n3modlist.h): Nioh3Engine.asi + Mods\*\*.dll, Performance\*\*.dll, UI\*\*.dll.
+        // Turning a Layout-2 module off writes [Mods] <Name>=0 in Nioh3Engine.ini; DLLs are never renamed or moved.
+        public const string EngineAsi = "Nioh3Engine.asi";
+        public const string EngineIni = "Nioh3Engine.ini";
+        public const string ManifestFile = "manifest.ini";
+        public static readonly string[] ModuleDirs = new[] { "Mods", "Performance", "UI" };
+
+        static bool IsValidModuleKey(string key) {
+            if (string.IsNullOrEmpty(key) || key.Length > 64) return false;
+            for (int i = 0; i < key.Length; i++) {
+                char c = key[i];
+                bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
+                if (!ok) return false;
+            }
+            return true;
+        }
+
+        static bool HasModulePrefix(string name) {
+            if (string.IsNullOrEmpty(name)) return false;
+            foreach (string group in ModuleDirs)
+                if (name.StartsWith(group + "/", StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
+        public static bool TryParseModuleName(string name, out string key) {
+            key = null;
+            if (string.IsNullOrEmpty(name)) return false;
+            foreach (string group in ModuleDirs) {
+                string prefix = group + "/";
+                if (!name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+                string rest = name.Substring(prefix.Length);
+                if (!IsValidModuleKey(rest)) return false;
+                key = rest;
+                return true;
+            }
+            return false;
+        }
+
+        bool HasLayout2() {
+            return File.Exists(Path.Combine(Root, EngineAsi)) || File.Exists(Path.Combine(Root, EngineAsi + Parked));
+        }
+
+        static bool IsSafeDllName(string file) {
+            if (string.IsNullOrEmpty(file) || file.Length > 64) return false;
+            if (file != Path.GetFileName(file) || file.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return false;
+            if (file.IndexOf("..", StringComparison.Ordinal) >= 0) return false;
+            if (!file.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) || file.Length <= 4) return false;
+            return !Regex.IsMatch(file, @"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])\.", RegexOptions.IgnoreCase);
+        }
+
+        static string CleanDisplayName(string raw) {
+            if (string.IsNullOrWhiteSpace(raw)) return null;
+            var built = new StringBuilder();
+            bool space = false;
+            foreach (char c in raw) {
+                if (c < ' ') continue;
+                if (char.IsWhiteSpace(c)) { space = true; continue; }
+                if (space && built.Length > 0) built.Append(' ');
+                space = false;
+                built.Append(c);
+            }
+            string cleaned = built.ToString().Trim();
+            if (cleaned.Length > 80) cleaned = cleaned.Substring(0, 80);
+            return cleaned.Length > 0 ? cleaned : null;
+        }
+
+        static void ReadManifest(string dir, out string manifestName, out string displayName, out string dllName) {
+            manifestName = null;
+            displayName = null;
+            dllName = null;
+            string path = Path.Combine(dir, ManifestFile);
+            if (!File.Exists(path) || IsLink(path)) return;
+            try {
+                if (new FileInfo(path).Length > 65536) return;
+                Encoding enc;
+                string text = DecodeIniBytes(File.ReadAllBytes(path), out enc);
+                bool inMod = false;
+                foreach (string rawLine in text.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.None)) {
+                    string line = rawLine.Trim();
+                    if (line.Length == 0 || line[0] == ';' || line[0] == '#') continue;
+                    if (line[0] == '[') {
+                        int close = line.IndexOf(']');
+                        if (close > 0) {
+                            string sec = line.Substring(1, close - 1).Trim();
+                            inMod = sec.Equals("Mod", StringComparison.OrdinalIgnoreCase);
+                        }
+                        continue;
+                    }
+                    if (!inMod) continue;
+                    int eq = line.IndexOf('=');
+                    if (eq <= 0) continue;
+                    string k = line.Substring(0, eq).Trim();
+                    string v = line.Substring(eq + 1).Trim();
+                    if (k.Equals("Name", StringComparison.OrdinalIgnoreCase) && IsValidModuleKey(v))
+                        manifestName = v;
+                    else if (k.Equals("DisplayName", StringComparison.OrdinalIgnoreCase))
+                        displayName = CleanDisplayName(v);
+                    else if (k.Equals("Dll", StringComparison.OrdinalIgnoreCase) && IsSafeDllName(v))
+                        dllName = v;
+                }
+            } catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        static string FindModuleDll(string dir, string folder, string manifestDll) {
+            if (!string.IsNullOrEmpty(manifestDll)) {
+                string exact = Path.Combine(dir, manifestDll);
+                if (File.Exists(exact)) return exact;
+            }
+            var dlls = new List<string>();
+            foreach (string file in Directory.EnumerateFiles(dir)) {
+                string name = Path.GetFileName(file);
+                if (name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+                    dlls.Add(file);
+            }
+            if (dlls.Count == 0) return null;
+            dlls.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(Path.GetFileName(a), Path.GetFileName(b)));
+            string direct = folder + ".dll";
+            string prefixed = "Nioh3" + folder + ".dll";
+            foreach (string file in dlls)
+                if (string.Equals(Path.GetFileName(file), direct, StringComparison.OrdinalIgnoreCase)) return file;
+            foreach (string file in dlls)
+                if (string.Equals(Path.GetFileName(file), prefixed, StringComparison.OrdinalIgnoreCase)) return file;
+            return dlls[0];
+        }
+
+        static string DecodeIniBytes(byte[] raw, out Encoding encoding) {
+            return AtomicIo.DecodeBytes(raw, out encoding);
+        }
+
+        static byte[] EncodeIniText(string text, Encoding encoding) {
+            return AtomicIo.EncodeText(text, encoding);
+        }
+
+        static bool ParseIniEnabled(string rawValue) {
+            if (rawValue == null) return false;
+            string s = rawValue.TrimStart();
+            int i = 0;
+            if (i < s.Length && (s[i] == '+' || s[i] == '-')) i++;
+            int start = i;
+            while (i < s.Length && s[i] >= '0' && s[i] <= '9') i++;
+            if (i == start) return false;
+            long num;
+            if (!long.TryParse(s.Substring(0, i), out num)) return true;
+            return num != 0;
+        }
+
+        Dictionary<string, bool> ReadEngineIniMods() {
+            var result = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            string path = Path.Combine(Root, EngineIni);
+            if (!File.Exists(path) || IsLink(path)) return result;
+            try {
+                Encoding enc;
+                string text = DecodeIniBytes(File.ReadAllBytes(path), out enc);
+                bool inMods = false;
+                foreach (string rawLine in text.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.None)) {
+                    string line = rawLine.Trim();
+                    if (line.Length == 0 || line[0] == ';' || line[0] == '#') continue;
+                    if (line[0] == '[') {
+                        int close = line.IndexOf(']');
+                        if (close > 0) {
+                            string sec = line.Substring(1, close - 1).Trim();
+                            inMods = sec.Equals("Mods", StringComparison.OrdinalIgnoreCase);
+                        }
+                        continue;
+                    }
+                    if (!inMods) continue;
+                    int eq = line.IndexOf('=');
+                    if (eq <= 0) continue;
+                    string key = line.Substring(0, eq).Trim();
+                    if (key.Length == 0 || result.ContainsKey(key)) continue;
+                    result[key] = ParseIniEnabled(line.Substring(eq + 1));
+                }
+            } catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return result;
+        }
+
+        static string ReplaceIniLineValue(string line, string newValue) {
+            int eq = line.IndexOf('=');
+            if (eq < 0) return line;
+            string prefix = line.Substring(0, eq + 1);
+            string rest = line.Substring(eq + 1);
+            int lead = 0;
+            while (lead < rest.Length && (rest[lead] == ' ' || rest[lead] == '\t')) lead++;
+            int comment = -1;
+            for (int i = lead; i < rest.Length; i++) {
+                if (rest[i] == ';' || rest[i] == '#') { comment = i; break; }
+            }
+            string tail = "";
+            if (comment >= 0) {
+                int ws = comment;
+                while (ws > lead && (rest[ws - 1] == ' ' || rest[ws - 1] == '\t')) ws--;
+                tail = rest.Substring(ws);
+            }
+            return prefix + rest.Substring(0, lead) + newValue + tail;
+        }
+
+        static string UpdateModsIniText(string text, string key, bool enabled, string nl) {
+            string val = enabled ? "1" : "0";
+            if (string.IsNullOrEmpty(text))
+                return "[Mods]" + nl + key + "=" + val + nl;
+
+            bool hadTrailingNewline = text.EndsWith("\n", StringComparison.Ordinal) || text.EndsWith("\r", StringComparison.Ordinal);
+            var lines = new List<string>(text.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.None));
+            if (hadTrailingNewline && lines.Count > 0 && lines[lines.Count - 1].Length == 0)
+                lines.RemoveAt(lines.Count - 1);
+
+            bool inMods = false;
+            bool sawModsKey = false;
+            bool sawBlankInMods = false;
+            int modsHeader = -1;
+            int modsInsertAt = -1;
+            var matched = new List<int>();
+            for (int i = 0; i < lines.Count; i++) {
+                string trimmed = lines[i].Trim();
+                if (trimmed.Length == 0) {
+                    if (inMods) sawBlankInMods = true;
+                    continue;
+                }
+                if (trimmed[0] == ';' || trimmed[0] == '#') {
+                    if (inMods && !sawBlankInMods && !sawModsKey) modsInsertAt = i + 1;
+                    continue;
+                }
+                if (trimmed[0] == '[') {
+                    int close = trimmed.IndexOf(']');
+                    if (close > 0) {
+                        string sec = trimmed.Substring(1, close - 1).Trim();
+                        bool isMods = sec.Equals("Mods", StringComparison.OrdinalIgnoreCase);
+                        if (isMods && modsHeader < 0) {
+                            modsHeader = i;
+                            modsInsertAt = i + 1;
+                            sawModsKey = false;
+                            sawBlankInMods = false;
+                        }
+                        inMods = isMods;
+                        continue;
+                    }
+                }
+                if (!inMods) continue;
+                sawModsKey = true;
+                sawBlankInMods = false;
+                modsInsertAt = i + 1;
+                int eq = trimmed.IndexOf('=');
+                if (eq > 0) {
+                    string k = trimmed.Substring(0, eq).Trim();
+                    if (k.Equals(key, StringComparison.OrdinalIgnoreCase)) matched.Add(i);
+                }
+            }
+
+            if (matched.Count > 0) {
+                foreach (int idx in matched)
+                    lines[idx] = ReplaceIniLineValue(lines[idx], val);
+            } else if (modsHeader >= 0) {
+                lines.Insert(modsInsertAt, key + "=" + val);
+            } else {
+                if (lines.Count > 0 && lines[lines.Count - 1].Trim().Length > 0)
+                    lines.Add("");
+                lines.Add("[Mods]");
+                lines.Add(key + "=" + val);
+            }
+            return string.Join(nl, lines.ToArray()) + nl;
+        }
+
+        void WriteEngineIniMod(string key, bool enabled) {
+            if (!IsValidModuleKey(key))
+                throw new IOException("Choose a module with a valid name.");
+            string path = Path.Combine(Root, EngineIni);
+            if (Directory.Exists(path) || (File.Exists(path) && IsLink(path)))
+                throw new IOException("Nioh3Engine.ini is a link. It was left alone.");
+            Encoding encoding = new UTF8Encoding(false);
+            string nl = "\r\n";
+            string existing = "";
+            if (File.Exists(path)) {
+                existing = AtomicIo.DecodeBytes(File.ReadAllBytes(path), out encoding);
+                if (existing.IndexOf("\r\n", StringComparison.Ordinal) >= 0) nl = "\r\n";
+                else if (existing.IndexOf('\n') >= 0) nl = "\n";
+            }
+            string updated = UpdateModsIniText(existing, key, enabled, nl);
+            byte[] payload = AtomicIo.EncodeText(updated, encoding);
+            AtomicIo.WriteBytesAtomic(Root, path, payload, "Nioh3Engine.ini is a link. It was left alone.");
+        }
+
+        static void ValidatePlugin(string file) {
+            if (file != Path.GetFileName(file) || file.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                !file.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) || file.Length <= 4 ||
+                Regex.IsMatch(file, @"^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])\.", RegexOptions.IgnoreCase))
+                throw new IOException("Choose a plugin with a valid .dll filename.");
+        }
+
+        string Inside(string name) {
+            if (name.StartsWith(PluginPrefix, StringComparison.OrdinalIgnoreCase)) {
+                string file = name.Substring(PluginPrefix.Length);
+                ValidatePlugin(file);
+                string dir = Path.Combine(Root, "plugins");
+                string pfull = Path.GetFullPath(Path.Combine(dir, file));
+                if (!string.Equals(Path.GetDirectoryName(pfull), dir, StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("The mod path leaves the plugins folder.");
+                return pfull;
+            }
+            Validate(name);
+            string full = Path.GetFullPath(Path.Combine(Root, name));
+            string root = Root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                throw new IOException("The mod path leaves the game folder.");
+            return full;
+        }
+
+        static void Regular(string file) {
+            if (!File.Exists(file) || IsLink(file))
+                throw new IOException("Choose a regular file. Links and folders are protected.");
+        }
+
+        public List<Mod> Read() {
+            var mods = new SortedDictionary<string, Mod>(StringComparer.OrdinalIgnoreCase);
+            foreach (var path in Directory.EnumerateFiles(Root)) {
+                var name = Path.GetFileName(path);
+                bool off = name.EndsWith(".asi" + Parked, StringComparison.OrdinalIgnoreCase);
+                if (!off && !name.EndsWith(".asi", StringComparison.OrdinalIgnoreCase)) continue;
+                if (off) name = name.Substring(0, name.Length - Parked.Length);
+                string raw = Path.GetFileName(path);
+                Mod other;
+                if (mods.TryGetValue(name, out other)) {
+                    other.Conflict = true;
+                    other.ClashWith = raw;
+                    continue;
+                }
+                var info = new FileInfo(path);
+                mods.Add(name, new Mod {
+                    Name = name,
+                    SourceFile = raw,
+                    Enabled = !off,
+                    Bytes = info.Length,
+                    Conflict = IsLink(path)
+                });
+            }
+            string plugins = Path.Combine(Root, "plugins");
+            if (Directory.Exists(plugins) && !IsLink(plugins)) {
+                foreach (var path in Directory.EnumerateFiles(plugins)) {
+                    string raw = Path.GetFileName(path);
+                    bool off = raw.EndsWith(".dll" + Parked, StringComparison.OrdinalIgnoreCase);
+                    if (!off && !raw.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)) continue;
+                    string name = PluginPrefix + (off ? raw.Substring(0, raw.Length - Parked.Length) : raw);
+                    Mod other;
+                    if (mods.TryGetValue(name, out other)) {
+                        other.Conflict = true;
+                        other.ClashWith = PluginPrefix + raw;
+                        continue;
+                    }
+                    mods.Add(name, new Mod {
+                        Name = name, SourceFile = PluginPrefix + raw, Enabled = !off,
+                        Bytes = new FileInfo(path).Length, Conflict = IsLink(path)
+                    });
+                }
+            }
+            if (HasLayout2()) {
+                var iniMods = ReadEngineIniMods();
+                var seenKeys = new Dictionary<string, Mod>(StringComparer.OrdinalIgnoreCase);
+                foreach (string group in ModuleDirs) {
+                    string groupDir = Path.Combine(Root, group);
+                    if (!Directory.Exists(groupDir) || IsLink(groupDir)) continue;
+                    var subDirs = Directory.EnumerateDirectories(groupDir)
+                        .OrderBy(d => Path.GetFileName(d), StringComparer.OrdinalIgnoreCase);
+                    foreach (string subDir in subDirs) {
+                        string folder = Path.GetFileName(subDir);
+                        if (string.IsNullOrEmpty(folder) || folder[0] == '.' || IsLink(subDir)) continue;
+                        string mName, mDisplay, mDll;
+                        ReadManifest(subDir, out mName, out mDisplay, out mDll);
+                        string dllPath = FindModuleDll(subDir, folder, mDll);
+                        if (dllPath == null) continue;
+                        string key = !string.IsNullOrEmpty(mName) ? mName : (IsValidModuleKey(folder) ? folder : null);
+                        if (key == null) continue;
+                        string relDll = group + "/" + folder + "/" + Path.GetFileName(dllPath);
+                        Mod existing;
+                        if (seenKeys.TryGetValue(key, out existing)) {
+                            existing.Conflict = true;
+                            existing.ClashWith = relDll;
+                            continue;
+                        }
+                        string modName = group + "/" + key;
+                        bool enabled;
+                        if (!iniMods.TryGetValue(key, out enabled)) enabled = true;
+                        var mod = new Mod {
+                            Name = modName,
+                            SourceFile = relDll,
+                            DisplayName = mDisplay,
+                            ModuleKey = key,
+                            Enabled = enabled,
+                            Bytes = new FileInfo(dllPath).Length,
+                            Conflict = IsLink(dllPath)
+                        };
+                        seenKeys[key] = mod;
+                        mods[modName] = mod;
+                    }
+                }
+            }
+            return mods.Values.ToList();
+        }
+
+        public bool Toggle(Mod mod) {
+            if (mod == null) throw new IOException("Choose a mod.");
+            if (mod.IsModule || HasModulePrefix(mod.Name)) {
+                string key = mod.IsModule ? mod.ModuleKey : null;
+                if (string.IsNullOrEmpty(key) && !TryParseModuleName(mod.Name, out key))
+                    throw new IOException("Choose a module with a valid name.");
+                if (!IsValidModuleKey(key))
+                    throw new IOException("Choose a module with a valid name.");
+                if (mod.Conflict)
+                    throw new IOException("Resolve the conflict in the game folder.");
+                bool next = !mod.Enabled;
+                WriteEngineIniMod(key, next);
+                return next;
+            }
+            string active = Inside(mod.Name), parked = active + Parked;
+            string source = mod.Enabled ? active : parked, dest = mod.Enabled ? parked : active;
+            Regular(source);
+            if (File.Exists(dest) || Directory.Exists(dest))
+                throw new IOException("Both filenames are occupied. Resolve the conflict in the game folder.");
+            File.Move(source, dest);
+            return !mod.Enabled;
+        }
+
+        public string Import(string source) { return Import(source, MaxBytes); }
+
+        public string Import(string source, long limit) {
+            Regular(source);
+            using (var input = File.OpenRead(source)) {
+                if (!source.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                    return Store(Path.GetFileName(source), input, input.Length, limit);
+                using (var zip = new ZipArchive(input, ZipArchiveMode.Read)) {
+                    var files = zip.Entries.Where(item => item.Name.Length > 0).ToList();
+                    if (files.Count != 1 || !files[0].Name.EndsWith(".asi", StringComparison.OrdinalIgnoreCase))
+                        throw new IOException("This ZIP needs manual setup. Install its files using the mod author's instructions, then refresh the library.");
+                    var only = files[0];
+                    using (var stream = only.Open()) return Store(only.Name, stream, only.Length, limit);
+                }
+            }
+        }
+
+        string Store(string name, Stream input, long length, long limit) {
+            string active = Inside(name), parked = active + Parked;
+            if (File.Exists(active) || Directory.Exists(active) || File.Exists(parked) || Directory.Exists(parked))
+                throw new IOException(name + " already exists. The existing mod was kept.");
+            if (limit <= 0 || limit > MaxBytes) throw new IOException("Choose a mod between 1 byte and 256 MB.");
+            if (length > limit || length == 0) throw new IOException("Choose a mod between 1 byte and 256 MB.");
+            string temp = Path.Combine(Root, ".shrine-" + Guid.NewGuid().ToString("N") + ".tmp");
+            using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {
+                try {
+                    CopyCapped(input, output, length, limit);
+                    output.Flush(true);
+                } catch {
+                    output.Dispose();
+                    File.Delete(temp);
+                    throw;
+                }
+            }
+            try {
+                if (File.Exists(active) || Directory.Exists(active) || File.Exists(parked) || Directory.Exists(parked))
+                    throw new IOException(name + " already exists. The existing mod was kept.");
+                File.Move(temp, parked);
+            } finally {
+                if (File.Exists(temp)) File.Delete(temp);
+            }
+            return name;
+        }
+
+        public bool LooksLikeSkillPack(string path) {
+            string owned = null;
+            try { return SkillRoot(path, out owned) != null; }
+            catch (InvalidDataException) { return false; }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+            finally { if (owned != null) DeleteCreated(owned); }
+        }
+
+        public string ImportSkillPack(string path) {
+            string owned = null;
+            string pack = SkillRoot(path, out owned);
+            try {
+            if (pack == null) throw new IOException("That folder is not the Skill Mod loader drop.");
+            string asi = Path.Combine(pack, "Nioh3SkillMod.asi");
+            string loader = Path.Combine(pack, "dinput8.dll");
+            string data = Path.Combine(pack, "Nioh3SkillMod");
+            if (!File.Exists(asi) || !File.Exists(loader))
+                throw new IOException("That folder is not the Skill Mod loader drop.");
+            byte[] loaderBytes = File.ReadAllBytes(loader);
+            if (!IsUltimateLoader(loaderBytes))
+                throw new IOException("That folder is not the Skill Mod loader drop.");
+            if (new FileInfo(loader).Length > MaxBytes || new FileInfo(asi).Length > MaxBytes)
+                throw new IOException("Choose a mod between 1 byte and 256 MB.");
+            string outside = Path.GetFullPath(pack);
+            string rootPrefix = Root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (outside.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase)
+                || rootPrefix.StartsWith(outside.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                throw new IOException("Drop the mod from outside the game folder.");
+            string loaderName = LoaderDestination();
+            if (File.Exists(Path.Combine(Root, "Nioh3SkillMod.asi")) || File.Exists(Path.Combine(Root, "Nioh3SkillMod.asi" + Parked)))
+                throw new IOException("Nioh3SkillMod.asi already exists. The existing mod was kept.");
+            var created = new List<string>();
+            try {
+                string dataDest = Path.Combine(Root, "Nioh3SkillMod");
+                if (Directory.Exists(data) && !Directory.Exists(dataDest) && !File.Exists(dataDest)) {
+                    CopyTree(data, dataDest);
+                    created.Add(dataDest);
+                }
+                using (var input = File.OpenRead(asi))
+                    Store(Path.GetFileName(asi), input, input.Length, MaxBytes);
+                created.Add(Path.Combine(Root, "Nioh3SkillMod.asi" + Parked));
+                if (loaderName != null) {
+                    string dest = Path.Combine(Root, loaderName);
+                    if (File.Exists(dest) || Directory.Exists(dest))
+                        throw new IOException(loaderName + " already exists. The existing file was kept.");
+                    WriteNew(dest, loaderBytes);
+                    created.Add(dest);
+                }
+            } catch {
+                for (int i = created.Count - 1; i >= 0; i--) DeleteCreated(created[i]);
+                throw;
+            }
+            if (loaderName == null)
+                return "Nioh3SkillMod brought in, off until you turn it on. Kept the ASI loader already named dinput8.dll.";
+            if (string.Equals(loaderName, "dinput8.dll", StringComparison.OrdinalIgnoreCase))
+                return "Nioh3SkillMod brought in, off until you turn it on. The loader is dinput8.dll.";
+            return "Nioh3SkillMod brought in, off until you turn it on. The loader is " + loaderName + ". The existing dinput8.dll was kept.";
+            } finally { if (owned != null) DeleteCreated(owned); }
+        }
+
+        string LoaderDestination() {
+            string dinput = Path.Combine(Root, "dinput8.dll");
+            if (!File.Exists(dinput) && !Directory.Exists(dinput)) return "dinput8.dll";
+            if (File.Exists(dinput) && IsUltimateLoader(File.ReadAllBytes(dinput))) return null;
+            if (!File.Exists(Path.Combine(Root, "winmm.dll")) && !Directory.Exists(Path.Combine(Root, "winmm.dll")))
+                return "winmm.dll";
+            if (!File.Exists(Path.Combine(Root, "version.dll")) && !Directory.Exists(Path.Combine(Root, "version.dll")))
+                return "version.dll";
+            throw new IOException("dinput8.dll, winmm.dll, and version.dll are already in the folder. The existing files were kept.");
+        }
+
+        string SkillRoot(string path, out string ownedTemp) {
+            ownedTemp = null;
+            if (string.IsNullOrWhiteSpace(path)) return null;
+            path = Path.GetFullPath(path);
+            if (Directory.Exists(path)) {
+                if (FolderHasLoader(path)) return path;
+                string[] dirs = Directory.GetDirectories(path);
+                if (dirs.Length == 1 && Directory.GetFiles(path).Length == 0 && FolderHasLoader(dirs[0])) return dirs[0];
+                return null;
+            }
+            if (!File.Exists(path) || !path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) return null;
+            string temp = Path.Combine(Path.GetTempPath(), "shrine-pack-" + Guid.NewGuid().ToString("N"));
+            try { ExtractZip(path, temp); }
+            catch (InvalidDataException) { DeleteCreated(temp); return null; }
+            catch (IOException) { DeleteCreated(temp); return null; }
+            string found = FolderHasLoader(temp) ? temp : null;
+            if (found == null) {
+                string[] dirs = Directory.Exists(temp) ? Directory.GetDirectories(temp) : new string[0];
+                if (dirs.Length == 1 && Directory.GetFiles(temp).Length == 0 && FolderHasLoader(dirs[0])) found = dirs[0];
+            }
+            if (found == null) { DeleteCreated(temp); return null; }
+            ownedTemp = temp;
+            return found;
+        }
+
+        static void ExtractZip(string zipPath, string dest) {
+            Directory.CreateDirectory(dest);
+            string prefix = Path.GetFullPath(dest).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            using (var input = File.OpenRead(zipPath))
+            using (var zip = new ZipArchive(input, ZipArchiveMode.Read)) {
+                foreach (var entry in zip.Entries) {
+                    string name = entry.FullName.Replace('\\', '/');
+                    if (name.Length == 0 || name[0] == '/' || name.IndexOf("../", StringComparison.Ordinal) >= 0) continue;
+                    if (entry.Length > MaxBytes) throw new IOException("Choose a mod between 1 byte and 256 MB.");
+                    string target = Path.GetFullPath(Path.Combine(dest, name.Replace('/', Path.DirectorySeparatorChar)));
+                    if (!target.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (name.EndsWith("/") || string.IsNullOrEmpty(entry.Name)) { Directory.CreateDirectory(target); continue; }
+                    Directory.CreateDirectory(Path.GetDirectoryName(target));
+                    using (var source = entry.Open())
+                    using (var output = File.Create(target)) {
+                        byte[] buffer = new byte[81920];
+                        int n;
+                        long got = 0;
+                        while ((n = source.Read(buffer, 0, buffer.Length)) != 0) {
+                            got += n;
+                            if (got > MaxBytes) throw new IOException("Choose a mod between 1 byte and 256 MB.");
+                            output.Write(buffer, 0, n);
+                        }
+                    }
+                }
+            }
+        }
+
+        public bool LooksLikePluginPack(string path) {
+            string owned = null;
+            try { return PluginPackRoot(path, out owned) != null; }
+            catch (InvalidDataException) { return false; }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+            finally { if (owned != null) DeleteCreated(owned); }
+        }
+
+        // Auto-import NIOH3-Plugin-Loader packs (e.g. Nioh3_ModSuite_v1.0.0-beta1.zip payload/plugins/ or extracted plugins folder)
+        // into plugins\ with DLLs parked .shrine-off and companion .ini/.json/assets copied safely!
+        public string ImportPluginPack(string path) {
+            string owned = null;
+            string plugDirSrc = PluginPackRoot(path, out owned);
+            try {
+                if (plugDirSrc == null) throw new IOException("That folder or zip does not contain plugin DLLs.");
+                string dstPlugDir = Path.Combine(Root, "plugins");
+                Directory.CreateDirectory(dstPlugDir);
+                var installedDlls = new List<string>();
+                int copiedSupport = 0;
+
+                foreach (string file in Directory.GetFiles(plugDirSrc)) {
+                    if (IsLink(file)) continue;
+                    string name = Path.GetFileName(file);
+                    if (name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)) {
+                        ValidatePlugin(name);
+                        byte[] bytes = File.ReadAllBytes(file);
+                        if (bytes.Length == 0 || bytes.Length > MaxBytes) continue;
+                        if (IsUltimateLoader(bytes) || IsKnownGraphicsProxy(bytes)) continue;
+                        string active = Path.Combine(dstPlugDir, name);
+                        string parked = active + Parked;
+                        if (File.Exists(active) || File.Exists(parked)) continue;
+                        WriteNew(parked, bytes);
+                        installedDlls.Add("plugins/" + name);
+                    } else if (name.EndsWith(".ini", StringComparison.OrdinalIgnoreCase)
+                        || name.EndsWith(".json", StringComparison.OrdinalIgnoreCase)) {
+                        string dst = Path.Combine(dstPlugDir, name);
+                        if (!File.Exists(dst) && !Directory.Exists(dst)) {
+                            WriteNew(dst, File.ReadAllBytes(file));
+                            copiedSupport++;
+                        }
+                    }
+                }
+                // Copy sibling assets folder if inside a payload/ tree (e.g. ModSuite payload/assets/YokaiMorphRevival_assets -> plugins/)
+                string parentDir = Path.GetDirectoryName(plugDirSrc);
+                if (!string.IsNullOrEmpty(parentDir)) {
+                    string assetsDir = Path.Combine(parentDir, "assets");
+                    if (Directory.Exists(assetsDir) && !IsLink(assetsDir)) {
+                        foreach (string sub in Directory.GetDirectories(assetsDir)) {
+                            if (IsLink(sub)) continue;
+                            string dstSub = Path.Combine(dstPlugDir, Path.GetFileName(sub));
+                            if (!Directory.Exists(dstSub)) {
+                                CopyTree(sub, dstSub);
+                                copiedSupport++;
+                            }
+                        }
+                    }
+                }
+                if (installedDlls.Count == 0)
+                    throw new IOException("All plugins in this pack are already installed (existing files kept).");
+
+                return "Installed " + installedDlls.Count + " plugin" + (installedDlls.Count == 1 ? "" : "s")
+                    + " into plugins\\ (" + string.Join(", ", installedDlls.ToArray()) + "; off until you turn them on"
+                    + (copiedSupport > 0 ? ", copied " + copiedSupport + " config/asset item" + (copiedSupport == 1 ? "" : "s") : "") + ").";
+            } finally {
+                if (owned != null) DeleteCreated(owned);
+            }
+        }
+
+        string PluginPackRoot(string path, out string owned) {
+            owned = null;
+            if (string.IsNullOrWhiteSpace(path)) return null;
+            path = Path.GetFullPath(path);
+            string dir = path;
+            if (File.Exists(path) && path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && !IsLink(path)) {
+                owned = Path.Combine(Path.GetTempPath(), "shrine-plug-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(owned);
+                ExtractZip(path, owned);
+                dir = owned;
+            } else if (!Directory.Exists(path) || IsLink(path)) {
+                return null;
+            }
+            // Check dir directly, or <dir>/plugins, or <dir>/payload/plugins, or single nested root/<...>/payload/plugins
+            string[] candidates = new[] {
+                Path.Combine(dir, "payload", "plugins"),
+                Path.Combine(dir, "plugins"),
+                dir
+            };
+            foreach (string c in candidates)
+                if (FolderHasPluginDlls(c)) return c;
+            foreach (string sub in Directory.GetDirectories(dir)) {
+                if (IsLink(sub)) continue;
+                foreach (string c in new[] { Path.Combine(sub, "payload", "plugins"), Path.Combine(sub, "plugins") })
+                    if (FolderHasPluginDlls(c)) return c;
+            }
+            return null;
+        }
+
+        static bool FolderHasPluginDlls(string dir) {
+            if (!Directory.Exists(dir) || IsLink(dir)) return false;
+            if (Directory.GetFiles(dir, "*.asi").Length > 0) return false;
+            string dinput = Path.Combine(dir, "dinput8.dll");
+            if (File.Exists(dinput)) return false;
+            var dlls = Directory.GetFiles(dir, "*.dll").Where(f => !IsLink(f)).ToArray();
+            if (dlls.Length == 0) return false;
+            foreach (string dll in dlls) {
+                string name = Path.GetFileName(dll);
+                if (name.Equals("winmm.dll", StringComparison.OrdinalIgnoreCase)
+                    || name.Equals("version.dll", StringComparison.OrdinalIgnoreCase)
+                    || name.Equals("dxgi.dll", StringComparison.OrdinalIgnoreCase)
+                    || name.Equals("d3d12.dll", StringComparison.OrdinalIgnoreCase))
+                    return false;
+            }
+            return true;
+        }
+
+        public bool LooksLikeProxyModPack(string path) {
+            string owned = null;
+            try { return ProxyModRoot(path, out owned) != null; }
+            catch (InvalidDataException) { return false; }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+            finally { if (owned != null) DeleteCreated(owned); }
+        }
+
+        // Auto-import any standalone non-UAL dinput8.dll proxy mod (e.g. ren-/nioh3-cancel-mod, nioh3fps)
+        // as <AutoName>.asi.shrine-off + its companion .ini(s), leaving our Ultimate ASI Loader dinput8.dll untouched!
+        public string ImportProxyModPack(string path) {
+            string owned = null;
+            string pack = ProxyModRoot(path, out owned);
+            try {
+                if (pack == null) throw new IOException("That folder or zip is not a standalone dinput8 proxy mod.");
+                string dllPath = Path.Combine(pack, "dinput8.dll");
+                byte[] dllBytes = File.ReadAllBytes(dllPath);
+                if (dllBytes.Length == 0 || dllBytes.Length > MaxBytes)
+                    throw new IOException("Choose a mod between 1 byte and 256 MB.");
+                if (IsUltimateLoader(dllBytes) || IsKnownGraphicsProxy(dllBytes))
+                    throw new IOException("That dinput8.dll is a loader or graphics overlay, not a standalone proxy mod.");
+
+                var iniFiles = Directory.GetFiles(pack, "*.ini")
+                    .Where(f => !IsLink(f) && !Path.GetFileName(f).Equals("dinput8.ini", StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                // Auto-derive a clean .asi name: prefer the companion .ini stem (e.g. cancel.ini -> cancel.asi), else folder/zip name
+                string rawStem = iniFiles.Count == 1
+                    ? Path.GetFileNameWithoutExtension(iniFiles[0])
+                    : Path.GetFileNameWithoutExtension(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                if (string.IsNullOrWhiteSpace(rawStem) || rawStem.Equals("dist", StringComparison.OrdinalIgnoreCase) || rawStem.Equals("dinput8", StringComparison.OrdinalIgnoreCase))
+                    rawStem = iniFiles.Count > 0 ? Path.GetFileNameWithoutExtension(iniFiles[0]) : "ProxyMod";
+                string cleanStem = Regex.Replace(rawStem, @"[^A-Za-z0-9._-]+", "_").Trim('_', '.', ' ');
+                if (string.IsNullOrEmpty(cleanStem)) cleanStem = "ProxyMod";
+                string asiName = cleanStem + ".asi";
+                Validate(asiName);
+
+                string activeAsi = Inside(asiName);
+                string parkedAsi = activeAsi + Parked;
+                if (File.Exists(activeAsi) || File.Exists(parkedAsi))
+                    throw new IOException(asiName + " already exists. The existing mod was kept.");
+
+                WriteNew(parkedAsi, dllBytes);
+                int copiedInis = 0;
+                foreach (string ini in iniFiles) {
+                    string iniName = Path.GetFileName(ini);
+                    string dstIni = Path.Combine(Root, iniName);
+                    if (!File.Exists(dstIni) && !Directory.Exists(dstIni)) {
+                        WriteNew(dstIni, File.ReadAllBytes(ini));
+                        copiedInis++;
+                    }
+                }
+                return "Auto-converted standalone dinput8.dll into " + asiName + " (off until you turn it on; your dinput8.dll loader stayed untouched"
+                    + (copiedInis > 0 ? ", copied " + copiedInis + " config file" + (copiedInis == 1 ? "" : "s") : "") + ").";
+            } finally {
+                if (owned != null) DeleteCreated(owned);
+            }
+        }
+
+        string ProxyModRoot(string path, out string owned) {
+            owned = null;
+            if (string.IsNullOrWhiteSpace(path)) return null;
+            path = Path.GetFullPath(path);
+            string dir = path;
+            if (File.Exists(path) && path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && !IsLink(path)) {
+                owned = Path.Combine(Path.GetTempPath(), "shrine-proxy-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(owned);
+                ExtractZip(path, owned);
+                dir = owned;
+            } else if (File.Exists(path) && Path.GetFileName(path).Equals("dinput8.dll", StringComparison.OrdinalIgnoreCase) && !IsLink(path)) {
+                string parent = Path.GetDirectoryName(path);
+                string rootPrefix = Root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                if (string.IsNullOrEmpty(parent) || Path.GetFullPath(parent).StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
+                    return null;
+                dir = parent;
+            } else if (!Directory.Exists(path) || IsLink(path)) {
+                return null;
+            }
+            if (FolderHasStandaloneProxy(dir)) return dir;
+            string[] subs = Directory.GetDirectories(dir);
+            if (subs.Length == 1 && !IsLink(subs[0]) && FolderHasStandaloneProxy(subs[0])) return subs[0];
+            return null;
+        }
+
+        static bool FolderHasStandaloneProxy(string dir) {
+            string dll = Path.Combine(dir, "dinput8.dll");
+            if (!File.Exists(dll) || IsLink(dll)) return false;
+            if (Directory.GetFiles(dir, "*.asi").Length > 0) return false;
+            var info = new FileInfo(dll);
+            if (info.Length == 0 || info.Length > MaxBytes) return false;
+            byte[] data = File.ReadAllBytes(dll);
+            if (IsUltimateLoader(data) || IsKnownGraphicsProxy(data)) return false;
+            return true;
+        }
+
+        public static bool IsKnownGraphicsProxy(byte[] data) {
+            if (data == null || data.Length == 0) return false;
+            return IndexOf(data, Ascii("OptiScaler")) >= 0
+                || IndexOf(data, Ascii("reshade.me")) >= 0
+                || IndexOf(data, Ascii("crosire")) >= 0
+                || IndexOf(data, Ascii("ReShade64")) >= 0
+                || IndexOf(data, Utf16Le("ReShade")) >= 0
+                || IndexOf(data, Ascii("SpecialK")) >= 0
+                || IndexOf(data, Ascii("Special K")) >= 0
+                || IndexOf(data, Ascii("dxvk")) >= 0
+                || IndexOf(data, Ascii("vkd3d")) >= 0;
+        }
+
+        public static bool IsMicrosoftSystemDll(byte[] data) {
+            if (data == null || data.Length == 0) return false;
+            return IndexOf(data, Utf16Le("Microsoft Corporation")) >= 0;
+        }
+
+        public static string DeriveStandaloneProxyAsiName(string root, byte[] dllBytes) {
+            string stem = null;
+            if (!string.IsNullOrEmpty(root) && Directory.Exists(root)) {
+                if (File.Exists(Path.Combine(root, "cancel.ini"))
+                    || (dllBytes != null && (IndexOf(dllBytes, Ascii("cancel.ini")) >= 0 || IndexOf(dllBytes, Ascii("CANCEL-MOD")) >= 0 || IndexOf(dllBytes, Ascii("cancel_mod")) >= 0)))
+                    stem = "cancel";
+                else if (File.Exists(Path.Combine(root, "nioh3fps.ini"))
+                    || (dllBytes != null && IndexOf(dllBytes, Ascii("nioh3fps")) >= 0))
+                    stem = "nioh3fps";
+            }
+            if (string.IsNullOrEmpty(stem)) stem = "dinput8Proxy";
+
+            for (int n = 1; n <= 99; n++) {
+                string candidate = n == 1 ? (stem + ".asi") : (stem + "-" + n + ".asi");
+                string active = Path.Combine(root, candidate);
+                string parked = active + Parked;
+                if (File.Exists(active)) {
+                    try {
+                        if (dllBytes != null && File.ReadAllBytes(active).SequenceEqual(dllBytes)) return null; // already preserved
+                    } catch { }
+                    continue;
+                }
+                if (File.Exists(parked)) {
+                    try {
+                        if (dllBytes != null && File.ReadAllBytes(parked).SequenceEqual(dllBytes)) return null; // already preserved (parked)
+                    } catch { }
+                    continue;
+                }
+                return candidate;
+            }
+            return null;
+        }
+
+        // When Ultimate ASI Loader is about to replace dinput8.dll, preserve any existing standalone proxy mod
+        // (e.g. Cancel Mod's dinput8.dll + cancel.ini -> cancel.asi) or graphics proxy (-> dinput8Hooked.dll).
+        public static string PreserveStandaloneProxyBeforeUal(string root, byte[] incomingUalBytes) {
+            if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return null;
+            if (!IsUltimateLoader(incomingUalBytes)) return null;
+            string dinput = Path.Combine(root, "dinput8.dll");
+            if (!File.Exists(dinput) || IsLink(dinput)) return null;
+            byte[] existing;
+            try {
+                var fi = new FileInfo(dinput);
+                if (fi.Length == 0 || fi.Length > MaxBytes) return null;
+                existing = File.ReadAllBytes(dinput);
+            } catch {
+                return null;
+            }
+            if (IsUltimateLoader(existing) || IsMicrosoftSystemDll(existing)) return null;
+
+            if (IsKnownGraphicsProxy(existing)) {
+                string hooked = Path.Combine(root, "dinput8Hooked.dll");
+                if (!File.Exists(hooked) && !Directory.Exists(hooked)) {
+                    AtomicIo.WriteBytesAtomic(root, hooked, existing, "dinput8Hooked.dll is a link.");
+                    return "Preserved existing graphics proxy dinput8.dll as dinput8Hooked.dll.";
+                }
+                return null;
+            }
+
+            string asiName = DeriveStandaloneProxyAsiName(root, existing);
+            if (string.IsNullOrEmpty(asiName)) return null;
+            string dest = Path.Combine(root, asiName);
+            AtomicIo.WriteBytesAtomic(root, dest, existing, asiName + " is a link.");
+            return "Preserved existing standalone proxy dinput8.dll as " + asiName + " so it loads alongside Engine Fix.";
+        }
+
+        static bool FolderHasLoader(string path) {
+            string asi = Path.Combine(path, "Nioh3SkillMod.asi");
+            string dll = Path.Combine(path, "dinput8.dll");
+            if (!File.Exists(asi) || !File.Exists(dll) || IsLink(asi) || IsLink(dll)) return false;
+            return IsUltimateLoader(File.ReadAllBytes(dll));
+        }
+
+        public static bool IsUltimateLoader(byte[] data) {
+            if (data == null || data.Length == 0) return false;
+            return IndexOf(data, Ascii("Ultimate-ASI-Loader")) >= 0
+                || IndexOf(data, Ascii("IsUltimateASILoader")) >= 0
+                || IndexOf(data, Ascii("ThirteenAG")) >= 0
+                || IndexOf(data, Utf16Le("Ultimate ASI Loader")) >= 0;
+        }
+
+        static byte[] Ascii(string text) {
+            var bytes = new byte[text.Length];
+            for (int i = 0; i < text.Length; i++) bytes[i] = (byte)text[i];
+            return bytes;
+        }
+
+        static byte[] Utf16Le(string text) {
+            var bytes = new byte[text.Length * 2];
+            for (int i = 0; i < text.Length; i++) bytes[i * 2] = (byte)text[i];
+            return bytes;
+        }
+
+        static int IndexOf(byte[] data, byte[] needle) {
+            if (needle.Length == 0 || data.Length < needle.Length) return -1;
+            for (int i = 0; i <= data.Length - needle.Length; i++) {
+                int j = 0;
+                for (; j < needle.Length; j++) if (data[i + j] != needle[j]) break;
+                if (j == needle.Length) return i;
+            }
+            return -1;
+        }
+
+        static void CopyTree(string source, string dest) {
+            if (IsLink(source)) throw new IOException("Links are not imported.");
+            Directory.CreateDirectory(dest);
+            foreach (string file in Directory.GetFiles(source)) {
+                if (IsLink(file)) continue;
+                var info = new FileInfo(file);
+                if (info.Length > MaxBytes) throw new IOException("Choose a mod between 1 byte and 256 MB.");
+                File.Copy(file, Path.Combine(dest, info.Name), false);
+            }
+            foreach (string dir in Directory.GetDirectories(source)) {
+                if (IsLink(dir)) continue;
+                CopyTree(dir, Path.Combine(dest, Path.GetFileName(dir)));
+            }
+        }
+
+        static void WriteNew(string dest, byte[] bytes) {
+            string temp = dest + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            File.WriteAllBytes(temp, bytes);
+            try {
+                if (File.Exists(dest) || Directory.Exists(dest))
+                    throw new IOException(Path.GetFileName(dest) + " already exists. The existing file was kept.");
+                File.Move(temp, dest);
+            } finally {
+                if (File.Exists(temp)) File.Delete(temp);
+            }
+        }
+
+        static void DeleteCreated(string path) {
+            try {
+                if (Directory.Exists(path)) Directory.Delete(path, true);
+                else if (File.Exists(path)) File.Delete(path);
+            } catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        static void CopyCapped(Stream input, Stream output, long length, long limit) {
+            byte[] buffer = new byte[81920];
+            long got = 0;
+            int n;
+            while ((n = input.Read(buffer, 0, buffer.Length)) != 0) {
+                got += n;
+                if (got > limit || (length >= 0 && got > length))
+                    throw new IOException("The mod is larger than it claimed.");
+                output.Write(buffer, 0, n);
+            }
+            if (got == 0 || (length >= 0 && got != length))
+                throw new IOException(got == 0 ? "Choose a mod between 1 byte and 256 MB." : "Incomplete mod file.");
+        }
+    }
+}

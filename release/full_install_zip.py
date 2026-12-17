@@ -11,10 +11,13 @@ Rule: every GitHub release has Nioh3-<ver>-full-install.zip with the loader, the
   py -I release/full_install_zip.py check-tag v1.7.91    downloads the release's assets via gh, same check;
                                                          run it after `gh release create` and before announcing.
 """
+import gzip
 import hashlib
+import io
 import pathlib
 import subprocess
 import sys
+import tarfile
 import tempfile
 import zipfile
 
@@ -40,17 +43,56 @@ Windows, easiest:
   1. Close Nioh 3.
   2. Copy EVERY file from this zip into the Nioh 3 game folder, next to Nioh3.exe
      (Steam > Nioh 3 > Manage > Browse local files).
-  3. Start the game. Mod menu: F10 (or Esc x3 / Start x3).
+  3. Open Nioh3ModForge.exe to manage mods, settings, keybinds, and updates — or start the game directly.
+     Mod menu: F10 (or Esc x3 / Start x3).
 Windows, with the installer (Python 3 needed): Install-Mod.cmd --game-dir "<Nioh 3 folder>"
-  (keeps existing .ini settings and makes a backup; "Restore Vanilla Game.cmd" undoes it).
+  (keeps existing .ini settings, preserves standalone dinput8.dll mods like Cancel Mod as .asi, and makes a backup;
+   "Restore Vanilla Game.cmd" undoes it).
 
 Linux / Steam Deck / ROG Ally (Proton):
-  sh install-mod.sh --game-dir "<Nioh 3 folder>" --proton-prefix "<prefix>"   (or copy the files as above)
+  sh install-mod.sh --game-dir "<Nioh 3 folder>" --proton-prefix "<prefix>"   (or run python3 Nioh3-Setup-Linux.pyz)
+  Mod manager: Nioh3ModForge/linux/shrine.sh (extracted from Nioh3-Mod-Forge-Linux.tar.gz).
   and set the Steam launch option:  WINEDLLOVERRIDES="dinput8=n,b" %command%
 
-Already installed? You do not need this zip: update from the in-game Update page or Nioh3Updater.exe.
+Already installed? Update from Nioh3ModForge.exe, the in-game Update page, or Nioh3Updater.exe.
 Do not combine with Lyall's Nioh3Fix (both patch the same code).
 """
+
+
+def build_linux_mod_forge_tarball() -> bytes:
+    """Build deterministic Nioh3-Mod-Forge-Linux.tar.gz bytes from launcher/shrine/."""
+    src_root = ROOT / "launcher" / "shrine"
+    if not (src_root / "linux" / "shrine_tk.py").is_file():
+        return b""
+    files_to_pack = [
+        ("rules.json", "Nioh3-Mod-Forge-Linux/rules.json"),
+        ("catalog.json", "Nioh3-Mod-Forge-Linux/catalog.json"),
+        ("clash.py", "Nioh3-Mod-Forge-Linux/clash.py"),
+        ("modcoexist.py", "Nioh3-Mod-Forge-Linux/modcoexist.py"),
+        ("linux/shrine_lib.py", "Nioh3-Mod-Forge-Linux/linux/shrine_lib.py"),
+        ("linux/shrine_settings.py", "Nioh3-Mod-Forge-Linux/linux/shrine_settings.py"),
+        ("linux/shrine_keybinds.py", "Nioh3-Mod-Forge-Linux/linux/shrine_keybinds.py"),
+        ("linux/shrine_tk.py", "Nioh3-Mod-Forge-Linux/linux/shrine_tk.py"),
+        ("linux/shrine_web.py", "Nioh3-Mod-Forge-Linux/linux/shrine_web.py"),
+        ("linux/shrine.sh", "Nioh3-Mod-Forge-Linux/linux/shrine.sh"),
+        ("linux/shrine.desktop", "Nioh3-Mod-Forge-Linux/linux/shrine.desktop"),
+        ("linux/test_shrine.py", "Nioh3-Mod-Forge-Linux/linux/test_shrine.py"),
+        ("linux/README.md", "Nioh3-Mod-Forge-Linux/linux/README.md"),
+    ]
+    buf = io.BytesIO()
+    with gzip.GzipFile(filename="", mode="wb", fileobj=buf, mtime=0) as gz:
+        with tarfile.open(fileobj=gz, mode="w") as tf:
+            for rel, arc in files_to_pack:
+                p = src_root / rel
+                if not p.is_file():
+                    continue
+                data = p.read_bytes()
+                info = tarfile.TarInfo(name=arc)
+                info.size = len(data)
+                info.mtime = 0
+                info.mode = 0o755 if (arc.endswith((".sh", ".desktop")) or arc.endswith(("shrine_tk.py", "shrine_web.py"))) else 0o644
+                tf.addfile(info, io.BytesIO(data))
+    return buf.getvalue()
 
 
 def sha(data):
@@ -78,6 +120,17 @@ def build(asi_dir, loader_zip, out):
     updater = asi_dir / "Nioh3Updater.exe"
     if updater.is_file():
         files[updater.name] = updater.read_bytes()
+    for forge_cand in (asi_dir / "Nioh3ModForge.exe", ROOT / "launcher" / "shrine" / "out" / "Nioh3ModForge.exe"):
+        if forge_cand.is_file():
+            files["Nioh3ModForge.exe"] = forge_cand.read_bytes()
+            break
+    linux_forge = asi_dir / "Nioh3-Mod-Forge-Linux.tar.gz"
+    if linux_forge.is_file():
+        files["Nioh3-Mod-Forge-Linux.tar.gz"] = linux_forge.read_bytes()
+    else:
+        tgz_bytes = build_linux_mod_forge_tarball()
+        if tgz_bytes:
+            files["Nioh3-Mod-Forge-Linux.tar.gz"] = tgz_bytes
     with zipfile.ZipFile(loader_zip) as z:
         for name in ("dinput8.dll", "LICENSE-UltimateASILoader.txt"):
             files[name] = z.read(name)
