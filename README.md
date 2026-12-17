@@ -81,6 +81,13 @@ extract the zip, run `Install-Mod.cmd --game-dir "<Nioh 3 folder>"` (Windows) or
 Free wins you can do yourself: turn **FPS dynamic adjustment** OFF in the game's settings, run your desktop at the
 monitor's full refresh rate (the 120 fps option is hidden below 118 Hz), and turn on **Resizable BAR / SAM** if your GPU supports it.
 
+### Antivirus / Windows Defender False Positives
+
+Because `Nioh3EngineFix.asi` is an unsigned open-source DLL that patches `Nioh3.exe` in memory at runtime, Windows Defender's cloud machine learning (e.g. `Trojan:Win32/Bearfoos.A!ml` or `Wacatac!ml`) or third-party antivirus software may occasionally flag a brand-new release before its file hash builds reputation.
+
+- Every release ships with **`SHA256SUMS.txt`** on the GitHub Releases page so you can verify the exact SHA-256 hash of every `.asi` and `.exe` (`Get-FileHash Nioh3EngineFix.asi -Algorithm SHA256`), and 100% of the C++ / C# source code is public right in this repository.
+- If Defender quarantines `Nioh3EngineFix.asi`: open **Windows Security → Virus & threat protection → Protection history**, select the entry, and choose **Actions → Allow on device** (or exclude your `Nioh3` game folder).
+
 ## Performance: honest numbers
 
 Every number is backed by a capture: [docs/BENCHMARKS.md](docs/BENCHMARKS.md) (controlled A/B results and the

@@ -4,12 +4,21 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+
+[assembly: AssemblyTitle("Nioh 3 Mod Forge")]
+[assembly: AssemblyDescription("Mod manager, INI settings, keybind conflict resolver, and updater for Nioh 3")]
+[assembly: AssemblyCompany("nioh3-engine mods")]
+[assembly: AssemblyProduct("Nioh 3 Mod Forge")]
+[assembly: AssemblyCopyright("Open Source (https://github.com/AhmxdNYC/Nioh-3-Engine)")]
+[assembly: AssemblyVersion("1.9.27.0")]
+[assembly: AssemblyFileVersion("1.9.27.0")]
 
 namespace Shrine {
     static class Program {

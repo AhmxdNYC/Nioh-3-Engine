@@ -1,5 +1,5 @@
 {
-  "version": "1.9.26",
+  "version": "1.9.27",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "Nioh 3 Mod Forge now launches automatically alongside Nioh 3 by default to check for mod & Mod Forge updates (with Update & Relaunch / Update After Exit and a clean On/Off toggle in Mod Forge -> Tools), plus bundled Mod Forge in Setup, Updater, and standalone Windows/Linux downloads."
+  "notes": "Cleaned up Nioh3EngineFix.asi PE layout & metadata (full VS_VERSION_INFO, merged custom ASM data sections into standard .data, valid /RELEASE PE checksum) to reduce Windows Defender ML false positives, plus default-on Mod Forge auto-launch with Nioh 3 and On/Off toggle in Mod Forge -> Tools."
 }
