@@ -80,6 +80,7 @@ namespace Shrine {
                     CrashGuard.RecordCrash(settings, root, "startup", ev.Exception);
                 }
             };
+            LaunchGuard.EnsureStartMenuShortcut(typeof(Program).Assembly.Location);
             liveDesktop = new Desktop(settings, root, root == null);
             interactive.Run(liveDesktop.Window);
             return 0;

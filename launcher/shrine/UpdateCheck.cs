@@ -486,6 +486,36 @@ namespace Shrine {
             return "\"" + Path.GetFullPath(exePath) + "\" --launch-game -- %command%";
         }
 
+        // Registers "%APPDATA%\Microsoft\Windows\Start Menu\Programs\Nioh 3 Mod Forge.lnk"
+        // so pressing Win and typing "Nioh 3 Mod Forge" finds the app immediately in Windows Search.
+        public static void EnsureStartMenuShortcut(string exePath) {
+            try {
+                if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath)) return;
+                string fullExe = Path.GetFullPath(exePath);
+                // Don't register throwaway temp/selftest paths
+                string tempDir = Path.GetFullPath(Path.GetTempPath());
+                if (fullExe.StartsWith(tempDir, StringComparison.OrdinalIgnoreCase)) return;
+
+                string programs = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+                if (string.IsNullOrEmpty(programs) || !Directory.Exists(programs)) return;
+                string lnkPath = Path.Combine(programs, "Nioh 3 Mod Forge.lnk");
+
+                Type shellType = Type.GetTypeFromProgID("WScript.Shell");
+                if (shellType == null) return;
+                object shell = Activator.CreateInstance(shellType);
+                object sc = shellType.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, shell, new object[] { lnkPath });
+                Type scType = sc.GetType();
+                string existingTarget = scType.InvokeMember("TargetPath", System.Reflection.BindingFlags.GetProperty, null, sc, null) as string;
+                if (File.Exists(lnkPath) && string.Equals(existingTarget, fullExe, StringComparison.OrdinalIgnoreCase)) return;
+
+                scType.InvokeMember("TargetPath", System.Reflection.BindingFlags.SetProperty, null, sc, new object[] { fullExe });
+                scType.InvokeMember("WorkingDirectory", System.Reflection.BindingFlags.SetProperty, null, sc, new object[] { Path.GetDirectoryName(fullExe) });
+                scType.InvokeMember("IconLocation", System.Reflection.BindingFlags.SetProperty, null, sc, new object[] { fullExe + ",0" });
+                scType.InvokeMember("Description", System.Reflection.BindingFlags.SetProperty, null, sc, new object[] { "Nioh 3 Mod Forge — Mod Manager, Settings & Keybinds" });
+                scType.InvokeMember("Save", System.Reflection.BindingFlags.InvokeMethod, null, sc, null);
+            } catch { }
+        }
+
         public static string[] ExtractPassthroughCommand(string[] args) {
             if (args == null) return new string[0];
             for (int i = 0; i < args.Length; i++) {

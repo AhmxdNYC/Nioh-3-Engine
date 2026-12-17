@@ -131,10 +131,40 @@ def run(game_dir=None, saves=None, payload=None):
                     pass
             print(f"Mod manager installed: {forge_script}")
     elif (game / "Nioh3ModForge.exe").is_file():
-        print(f"Mod manager installed: {game / 'Nioh3ModForge.exe'} (manage mods, settings, keybinds, and updates).")
+        forge_exe = game / "Nioh3ModForge.exe"
+        _create_windows_start_shortcut(forge_exe)
+        print(f"Mod manager installed: {forge_exe} (also added to Windows Start Menu as 'Nioh 3 Mod Forge').")
     print("Existing .ini settings were kept. Start Nioh 3; the mod menu opens with F10 (or Esc x3 / Start x3).")
     print("Later updates: Nioh3ModForge.exe, in-game Update page, or Nioh3Updater.exe in the game folder.")
     return backup
+
+
+def _create_windows_start_shortcut(target_exe: Path) -> None:
+    """Create Start Menu shortcut so 'Nioh 3 Mod Forge' appears immediately in Windows Search."""
+    if os.name != "nt":
+        return
+    try:
+        import subprocess
+        appdata = os.environ.get("APPDATA")
+        if not appdata:
+            return
+        programs = Path(appdata) / "Microsoft" / "Windows" / "Start Menu" / "Programs"
+        if not programs.is_dir():
+            return
+        lnk = programs / "Nioh 3 Mod Forge.lnk"
+        esc = lambda s: str(s).replace("'", "''")
+        ps = (
+            f"$s=(New-Object -ComObject WScript.Shell).CreateShortcut('{esc(lnk)}');"
+            f"$s.TargetPath='{esc(target_exe)}';"
+            f"$s.WorkingDirectory='{esc(target_exe.parent)}';"
+            f"$s.IconLocation='{esc(target_exe)},0';"
+            f"$s.Description='Nioh 3 Mod Forge — Mod Manager, Settings & Keybinds';"
+            "$s.Save()"
+        )
+        subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps],
+                       check=False, capture_output=True, timeout=15)
+    except Exception:
+        pass
 
 
 def self_check():
