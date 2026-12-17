@@ -85,6 +85,14 @@ static inline void MsNoteRestored(MsEntry* e) { e->applied = 0; }
 // wrote = 1 when the put-back landed, or when there was nothing to write. A failed write leaves
 // applied and orig alone, so the next plan cannot store the foreign type as the weapon's own.
 static inline int MsFinishRestore(MsEntry* e, int wrote) { if (!wrote) return 0; MsNoteRestored(e); return 1; }
+// Once a second, while the feature is on. 0 = write the target. 1 = leave the row alone. 2 = put the own type back.
+// Online undoes a swap that is already on the weapon. gaveUp means the game did not install it, so the next second must not write it again.
+static inline int MsTickPlan(int online, int gaveUp, int applied, int curIsTarget) {
+    if (online) return applied ? 2 : 1;
+    if (gaveUp) return 1;
+    if (applied && curIsTarget) return 1;
+    return 0;
+}
 static inline void MsClear(MsEntry* e) { memset(e, 0, sizeof *e); }
 
 // ---- ini: [MovesetSwap] Swap1..8 = "item_hex,type_hex" (e.g. "1A2B,72B1"); "" = empty ------------------------------------------------

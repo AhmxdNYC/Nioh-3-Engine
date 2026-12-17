@@ -18,6 +18,7 @@ static volatile LONG g_ms_on, g_ms_status = 1;     // status 1 not checked, 0 re
 static char g_ms_ini[MAX_PATH];
 static MsTable g_ms_tbl;                           // game thread only (the menu reads g_ms_info)
 static uint64_t g_ms_row[MS_MAX];                  // row address of each applied entry (for the unload restore: no game call there)
+static uint8_t g_ms_gaveup[MS_MAX];                // the game did not install this entry: do not write the target again until a new request
 static uintptr_t g_ms_fnRefresh, g_ms_fnLookup; static uint64_t g_ms_gPacks;
 static volatile LONG g_ms_req, g_ms_reqBag, g_ms_reqType;  // one menu request: 1 = set bag's moveset to type (type 0 = its own again)
 static volatile LONG g_ms_want;                    // GetTickCount of the last menu info request
@@ -234,6 +235,7 @@ static __attribute__((noinline)) int MsRequestRun(int bag, uint32_t type, const 
     if (!type) {  // own moveset again
         const int k = MsFind(&g_ms_tbl, item);
         if (k < 0) { MsDone(1, "%s already has its own moveset", EwLogName(item)); return 1; }
+        g_ms_gaveup[k] = 0;
         MsRestore(1, item, 1, src);
         if (g_ms_tbl.e[k].applied) { MsDone(0, "%s: put-back failed, its own type is kept", EwLogName(item)); return 0; }
         MsClear(&g_ms_tbl.e[k]); MsSaveIni();
@@ -250,7 +252,9 @@ static __attribute__((noinline)) int MsRequestRun(int bag, uint32_t type, const 
         if (w) { MsDone(0, "%s -> %s moves refused: %s", EwLogName(item), MsTypeName(type), w); return 0; }
         const char* b = MsBusy(&c);
         if (b && (k1 < 0 || !g_ms_tbl.e[k1].applied)) {
-            if (MsSet(&g_ms_tbl, item, type) < 0) { MsDone(0, "already %d weapons swapped (reset one first)", MS_MAX); return 0; }
+            const int kb = MsSet(&g_ms_tbl, item, type);
+            if (kb < 0) { MsDone(0, "already %d weapons swapped (reset one first)", MS_MAX); return 0; }
+            g_ms_gaveup[kb] = 0;
             MsSaveIni();
             MsDone(1, "%s -> %s moves: saved, applied as soon as you are free (%s)", EwLogName(item), MsTypeName(type), b);
             return 1;
@@ -261,6 +265,7 @@ static __attribute__((noinline)) int MsRequestRun(int bag, uint32_t type, const 
     MsEntry keep; memset(&keep, 0, sizeof keep); const int k0 = MsFind(&g_ms_tbl, item); if (k0 >= 0) keep = g_ms_tbl.e[k0];
     const int k = MsSet(&g_ms_tbl, item, type);
     if (k < 0) { MsDone(0, MsTypeAllowed(type) ? "already %d weapons swapped (reset one first)" : "type %X is not a weapon type", MsTypeAllowed(type) ? MS_MAX : (int)type); return 0; }
+    g_ms_gaveup[k] = 0;
     // a different target for an applied entry: put the own type back first, then apply the new one
     if (existed && keep.applied && keep.target != type) {
         g_ms_tbl.e[k].target = keep.target; MsRestore(1, item, 0, "new target");
@@ -321,7 +326,7 @@ static void MsTick(void) {
     }
     if (turnedOff) { const int n = MsRestore(0, 0, 1, "Moveset swap turned OFF"); Log("MOVESET SWAP: turned OFF - %d weapon(s) have their own moveset again", n); }
     else if (!on && anyApplied && now - tApply >= 1000) { tApply = now; MsRestore(0, 0, 1, "OFF put-back retry"); }
-    if (turnedOn) { Log("MOVESET SWAP: turned ON"); memset(whyHash, 0, sizeof whyHash); }
+    if (turnedOn) { Log("MOVESET SWAP: turned ON"); memset(whyHash, 0, sizeof whyHash); memset(g_ms_gaveup, 0, sizeof g_ms_gaveup); }
     const uint8_t* gs = GameState();
     const int loading = !gs || gs[2];
     if (!loading && g_ms_req) {
@@ -342,6 +347,7 @@ static void MsTick(void) {
             else if (++g_ms_pendTries >= 3) {
                 const uint16_t it = g_ms_pendItem; g_ms_pendItem = 0;
                 MsRestore(1, it, 1, "the game did not install the moveset");
+                if (k >= 0) g_ms_gaveup[k] = 1;   // the row is back; the next second must not write the target again
                 MsDone(0, "%s: the game did not install the %s moves (A68 %X) - put back", EwLogName(it), MsTypeName(g_ms_pendType), a68);
             }
         }
@@ -349,16 +355,18 @@ static void MsTick(void) {
     // reapply (after a load / a new session) and watch the weapon in hand; once per second, only while ON with entries
     if (!loading && on && MsCount(&g_ms_tbl) && now - tApply >= 1000) {
         tApply = now;
-        const uint64_t pc = EwPc(); const uint16_t inHand = MsInHand(pc, 0);
+        const uint64_t pc = EwPc(); const uint16_t inHand = MsInHand(pc, 0); const int online = EwOnline();
         for (int i = 0; i < MS_MAX; ++i) {
             MsEntry* e = &g_ms_tbl.e[i]; if (!e->item) continue;
-            uint32_t cur = 0;
-            if (e->applied && e->item == inHand && MsRowType(e->item, 0, &cur) && cur == e->target && MsPackLoaded(e->target, 0) == 0) {
+            uint32_t cur = 0; const int have = MsRowType(e->item, 0, &cur); const int curIsTarget = have && cur == e->target;
+            if (!online && e->applied && e->item == inHand && curIsTarget && MsPackLoaded(e->target, 0) == 0) {
                 MsRestore(1, e->item, 1, "its moveset pack is no longer loaded");  // never leave a weapon in hand on a pack the game does not hold
                 MsDone(0, "%s: the %s moves are no longer loaded - own moveset back (the swap is kept and reapplied once they are)", EwLogName(e->item), MsTypeName(e->target));
                 continue;
             }
-            if (e->applied && MsRowType(e->item, 0, &cur) && cur == e->target) continue;
+            const int plan = MsTickPlan(online, g_ms_gaveup[i], e->applied, curIsTarget);
+            if (plan == 2) { MsRestore(1, e->item, 1, "online / co-op"); continue; }
+            if (plan == 1) continue;
             const char* why = 0; const int r = MsApply(i, inHand, &why);
             uint32_t h = 0; for (const char* q = why ? why : ""; *q; ++q) h = h * 31 + (uint8_t)*q;
             if (r < 0 && h != whyHash[i]) Log("MOVESET SWAP: item %X (%s) -> %s moves waiting: %s", e->item, EwLogName(e->item), MsTypeName(e->target), why ? why : "?");
@@ -399,6 +407,7 @@ static void MsCmd(const char* rest) {  // rest = text after 'ew moves'
     if (!*rest) { MsDiag(); return; }
     if (!strncmp(rest, "reset", 5)) {
         const int n = MsRestore(0, 0, 1, "'ew moves reset'");
+        memset(g_ms_gaveup, 0, sizeof g_ms_gaveup);
         int left = 0;
         for (int i = 0; i < MS_MAX; ++i) { if (g_ms_tbl.e[i].applied) { ++left; continue; } MsClear(&g_ms_tbl.e[i]); }
         MsSaveIni();

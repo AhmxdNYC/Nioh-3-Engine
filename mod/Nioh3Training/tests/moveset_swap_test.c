@@ -72,6 +72,11 @@ int main(void) {
       expect(MsPlanRestore(&h, 0x72B1) == 0x1909, "reset still writes the own type");
       expect(!MsFinishRestore(&h, 0) && h.applied && h.orig == 0x1909, "failed write keeps the entry");
       expect(MsFinishRestore(&h, 1) && !h.applied && h.orig == 0x1909, "write that stuck clears applied only"); }
+    expect(MsTickPlan(1, 0, 1, 1) == 2, "online puts an applied swap back");
+    expect(MsTickPlan(1, 0, 0, 0) == 1, "online does not write a new swap");
+    expect(MsTickPlan(0, 1, 0, 0) == 1, "give-up does not write the target again");
+    expect(MsTickPlan(0, 0, 1, 1) == 1, "already applied stays");
+    expect(MsTickPlan(0, 0, 0, 0) == 0 && MsTickPlan(0, 0, 0, 1) == 0, "an idle entry is written");
     // refusals
     expect(MsWhy(1, 0, 0x1909, 0x72B1, 1) != 0, "online refused");
     expect(MsWhy(0, "busy", 0x1909, 0x72B1, 1) != 0, "busy refused");
