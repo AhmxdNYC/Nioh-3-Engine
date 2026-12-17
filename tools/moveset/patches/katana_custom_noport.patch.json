@@ -1,0 +1,30 @@
+{
+ "_comment": "Same as katana_custom.patch.json without the ported odachi attack (no kit override needed): mid light chain hit power x2, first light hit ki cost 0.",
+ "ops": [
+  {
+   "op": "set_hit",
+   "action": 25036,
+   "scale_power": 2
+  },
+  {
+   "op": "set_hit",
+   "action": 25037,
+   "scale_power": 2
+  },
+  {
+   "op": "set_hit",
+   "action": 25038,
+   "scale_power": 2
+  },
+  {
+   "op": "set_hit",
+   "action": 25039,
+   "scale_power": 2
+  },
+  {
+   "op": "set_ki",
+   "action": 25036,
+   "value": 0
+  }
+ ]
+}

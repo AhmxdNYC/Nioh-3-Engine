@@ -14,10 +14,11 @@ edit never leaks into another action unless "shared": true is given.
                  "frame_end": n}                                      without "nth": every hit row of the action
   set_branch    {"action": id, "nth": k | "match": {field: value, ...} [, "all": true], "set": {field: value, ...}}
                 (also the short form "field": name, "value": v). match values: a list field matches when equal; "cmd_has": c
-                matches rows with command c in any slot; "target": t matches rows with t in any target slot.
+                matches rows with command c in any slot; "target": t matches rows with t in any target slot; "cond_has": c;
+                "not": {...} excludes rows matching the inner set.
   insert_branch {"action": id, "before": k (default: append) | "before_match": {...}, "row": {fields} [, "copy_of": {"action": id,
                  "nth"|"match": ...}]}                                new row appended to sub 3; serial = row + 1
-  clone_action  {"src_set": path (bin/json, relative to the patch file), "src_id": id, "new_id": id,
+  clone_action  {"src_set": path (bin/json, relative to the patch file) or "archive:odachi" (installed archive_01), "src_id": id, "new_id": id,
                  "branches": "src" | {"from_action": id}, "set": {field: value}}
                 copies the action row, its hit rows (L0), its local events (sub 5, id < 1000; identical rows are shared),
                 spawn events (sub 7, 20000+N), L2/L3/L7 rows (sub 9/10/15; identical rows shared). "branches": "src" copies the source
@@ -97,6 +98,9 @@ class Doc:
                     return False
             elif k == 'target':
                 if v not in b['targets']:
+                    return False
+            elif k == 'not':
+                if Doc.match_branch(b, v):
                     return False
             elif k == 'cond_has':
                 if v not in b['cond']:
@@ -205,7 +209,7 @@ class Doc:
 
     def op_clone_action(self, op, base_dir):
         src_path = op['src_set']
-        if not os.path.isabs(src_path):
+        if not os.path.isabs(src_path) and not src_path.startswith('archive:'):
             src_path = os.path.join(base_dir, src_path)
         src = Doc(J.load_any(src_path))
         sa = src.action(op['src_id'])
@@ -341,7 +345,7 @@ def main(a):
     if len(a) < 3:
         print(__doc__)
         return 2
-    base_raw = open(a[0], 'rb').read()
+    base_raw = J.load_bytes(a[0])
     doc = json.loads(base_raw) if base_raw[:1] == b'{' else J.decode(base_raw)
     base_bin = J.encode(doc) if base_raw[:1] == b'{' else base_raw
     patch = json.load(open(a[1], encoding='utf-8'))

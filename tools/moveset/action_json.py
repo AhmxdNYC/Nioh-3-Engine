@@ -274,10 +274,34 @@ def dumps(doc):
     return '\n'.join(parts) + '\n'
 
 
-def load_any(path):
-    """.json or binary action file -> doc"""
+WEAPONS = {  # 'archive:<key>' -> archive_01 path prefix (DLC2; notes/moveset-2 sec. 1)
+    'katana': '/C3/6664C00FC78C', 'odachi': '/55/B17131EE8FDC', 'yari': '/B4/6AEA89FC2C6A', 'nitou': '/29/D407C52B9A05',
+    'ono': '/97/21535F7F2A4E', 'tonfa': '/FF/2A2B40C7E369', 'tekou': '/F8/306B0A7A297A', 'teono': '/21/C36CBAF2FCE8',
+    'tasetsu': '/52/0A4B3C685F9C', 'nagigama': '/79/22CF24C28FFB', 'sude': '/9A/DCEDE3706BEE',
+    'common_a': '/95/A50CA18D9378', 'common_b': '/88/2229E56A6C48',
+}
+
+
+def archive_file(key, game=None):
+    """bytes of one installed archive_01 action file by weapon key or path prefix"""
+    pre = WEAPONS.get(key, key).upper()
+    hits = [(p, d) for p, d in archive_action_files(game) if p.upper().startswith(pre)]
+    if len(hits) != 1:
+        raise FormatError('%s: %d archive_01 files match' % (key, len(hits)))
+    return hits[0][1]
+
+
+def load_bytes(path):
+    """file path, or 'archive:<weapon key>' (the installed archive_01 file)"""
+    if path.startswith('archive:'):
+        return archive_file(path[8:])
     with open(path, 'rb') as f:
-        data = f.read()
+        return f.read()
+
+
+def load_any(path):
+    """.json, binary action file or 'archive:<key>' -> doc"""
+    data = load_bytes(path)
     if data[:1] == b'{':
         return json.loads(data.decode('utf-8'))
     return decode(data)
