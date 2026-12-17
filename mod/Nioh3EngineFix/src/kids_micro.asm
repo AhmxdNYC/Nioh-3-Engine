@@ -11,6 +11,7 @@ OPTION CASEMAP:NONE
 
 PUBLIC caveSfa, caveSfbFull
 PUBLIC caveOpf1, caveOpf2a, caveOpf2b, caveOpf3, caveOpf4a, caveOpf4b
+PUBLIC caveObjn, objn_ret, objn_skip
 PUBLIC sfa_exit, sfb_exit
 PUBLIC opf1_ret, opf2a_ret, opf2b_ret, opf3_ret, opf4a_ret, opf4b_ret
 
@@ -23,6 +24,8 @@ opf2b_ret  DQ 0
 opf3_ret   DQ 0
 opf4a_ret  DQ 0
 opf4b_ret  DQ 0
+objn_ret   DQ 0
+objn_skip  DQ 0
 kmdata ENDS
 
 .code
@@ -443,5 +446,31 @@ opf4bDone:
     test    r8, r8
     jmp     qword ptr [opf4b_ret]
 caveOpf4b ENDP
+
+; ------------------------------------------------------------------------------
+; OBJN: site 131934 (9 bytes) in the per-object draw/update loop, ret 13193D.
+;   stock: mov rdi,[rdi+rax*8+30h] ; mov rcx,[r9+58h]
+;   The next use reads [rdi+rbx*4+14h] at 131957 (crash #260: RDI 0000FFFFEE29F247,
+;   non-canonical). A null/low or non-canonical entry skips this item through the game's
+;   own continue 1346A3 (same exit as the failed item check je at 13172C); every body
+;   tail reloads r12 from [rbp+0C0h] before 1346A3, so the skip does too. Valid entries
+;   run the stock two instructions. Dead at the site: rcx (overwritten by the stock
+;   2nd instruction), rflags (next reader is test rcx,rcx at 131968).
+; ------------------------------------------------------------------------------
+ALIGN 16
+caveObjn PROC
+    mov     rdi, qword ptr [rdi+rax*8+30h]
+    mov     rcx, 0FFFFh
+    cmp     rdi, rcx
+    jbe     objnSkip                    ; null or the low 64 KB (never a heap object)
+    mov     rcx, 7FFFFFFEFFFFh
+    cmp     rdi, rcx
+    ja      objnSkip                    ; above user space: non-canonical or kernel
+    mov     rcx, qword ptr [r9+58h]
+    jmp     qword ptr [objn_ret]
+objnSkip:
+    mov     r12, qword ptr [rbp+0C0h]
+    jmp     qword ptr [objn_skip]
+caveObjn ENDP
 
 END

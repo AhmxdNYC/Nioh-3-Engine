@@ -4200,14 +4200,14 @@
     {
       "id": "OBJN1",
       "group": "OBJN",
-      "rva": "0x1316FD",
-      "len": 6,
-      "orig": "0F 84 EF 01 00 00",
-      "kind": "bytes",
-      "new": "0F 84 A0 2F 00 00",
-      "pattern": "44 89 6D 0C 88 4D 08 48 85 C0 0F 84 EF 01 00 00 45 8B C6",
-      "offset": 10,
-      "what": "OBJN: ObjUpdatePerObject null object skips that item. The null branch joined the live path with a stale table index and faulted on the entry dword; the existing skip-item continue is the same exit a failed item check already uses."
+      "rva": "0x131934",
+      "len": 9,
+      "orig": "48 8B 7C C7 30 49 8B 49 58",
+      "kind": "jmp",
+      "target": "caveObjn",
+      "pattern": "48 8B 7C C7 30 49 8B 49 58 89 85 D8 00 00 00 49 8B 81 88 00 00 00",
+      "offset": 0,
+      "what": "OBJN: table entry load at 131934 (crash 131957 reads entry+0x14). A null or non-canonical entry (crash #260 RDI 0000FFFFEE29F247) skips that item via the game's own continue 1346A3 (r12 reloaded from [rbp+C0] as every body tail does); a valid entry runs unchanged. The no-wrapper branch je at 1316FD is left stock (the player takes it)."
     },
     {
       "id": "OPF1",

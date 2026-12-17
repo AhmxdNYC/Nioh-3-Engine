@@ -352,11 +352,13 @@ extern uint64_t utm_fn, utm_pRelSrw, utm_pSleep, utm_loop, utm_exit, utm_sleeps,
 void caveSfa();
 void caveSfbFull();
 void caveOpf1();
+void caveObjn();
 void caveOpf2a();
 void caveOpf2b();
 void caveOpf3();
 void caveOpf4a();
 void caveOpf4b();
+extern uint64_t objn_ret, objn_skip;
 extern uint64_t sfa_exit, sfb_exit, opf1_ret, opf2a_ret, opf2b_ret, opf3_ret, opf4a_ret, opf4b_ret;
 extern uint32_t mq_enable, mq_count, dl_count, dl_enable, pt1_enable, pt1_owner, pt1_claims, pt1_saved;
 extern uint64_t mq_resume, mq_calls, dl_fn, dl_resume, dl_skips;
@@ -1361,6 +1363,7 @@ void* TargetFn(gen::Target t) {
         case gen::Target::caveSfa: return (void*)&caveSfa;
         case gen::Target::caveSfbFull: return (void*)&caveSfbFull;
         case gen::Target::caveOpf1: return (void*)&caveOpf1;
+        case gen::Target::caveObjn: return (void*)&caveObjn;
         case gen::Target::caveOpf2a: return (void*)&caveOpf2a;
         case gen::Target::caveOpf2b: return (void*)&caveOpf2b;
         case gen::Target::caveOpf3: return (void*)&caveOpf3;
@@ -3262,8 +3265,17 @@ DWORD WINAPI Worker(LPVOID) {
         Log("LRL: %s (ObjHandleResolve 1A1928 + ObjUpdatePerObject 1A83D1 read-only lock cmpxchg -> plain mov)", ok ? "ON" : "NOT installed");
     }
     if (cfg.objn) {
-        const bool ok = expGroup("OBJN", true, nullptr);
-        Log("OBJN: %s (null object in the per-object update skips the item instead of a stale table index)", ok ? "ON" : "NOT installed");
+        // Skip target = the game's own continue, read from the failed-item-check je at site-0x208 (13172C: 84 C0 0F 84 rel32).
+        const bool ok = expGroup("OBJN", true, [&]() {
+            const uint8_t* site = findItem("OBJN1")->addr;
+            const uint8_t* je = site - 0x208;
+            if (je[-2] != 0x84 || je[-1] != 0xC0 || je[0] != 0x0F || je[1] != 0x84) return false;
+            int32_t rel; memcpy(&rel, je + 2, 4);
+            objn_skip = (uint64_t)(uintptr_t)(je + 6 + rel);   // 1346A3
+            objn_ret  = (uint64_t)(uintptr_t)(site + 9);       // 13193D
+            return true;
+        });
+        Log("OBJN: %s (per-object loop: a null or non-canonical table entry at 131934 skips that item instead of faulting at 131957)", ok ? "ON" : "NOT installed");
     }
     if (cfg.opf) {
         const bool ok = expGroup("OPF", true, [&]() {

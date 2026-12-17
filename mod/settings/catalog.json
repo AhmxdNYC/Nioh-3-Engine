@@ -7105,7 +7105,7 @@
         "group": 3,
         "experimental": false,
         "optional": false,
-        "help": "Crash guard (on by default). 1 = when an object update has no object, that item is skipped instead of reading a stale table slot (stops the Nioh3.exe+0x131957 crash). 0 = stock. Save and restart the game to apply."
+        "help": "Crash guard (on by default). 1 = when an object update reads a broken table entry (null or invalid pointer), that one item is skipped instead of crashing at Nioh3.exe+0x131957. Valid objects, the player included, update as stock. 0 = stock. Save and restart the game to apply."
       },
       {
         "section": "Patches",
