@@ -1542,7 +1542,7 @@ bool IsLoadFixKey(const char* key) {
     return key && (strcmp(key, "PollFix") == 0 || strcmp(key, "RC") == 0 || strcmp(key, "Inflate") == 0 || strcmp(key, "FileLinger") == 0 || strcmp(key, "LW") == 0 ||
                    strcmp(key, "MLM") == 0 || strcmp(key, "TSQ") == 0 || strcmp(key, "TSM") == 0 || strcmp(key, "UTM") == 0 ||
                    strcmp(key, "WF") == 0 || strcmp(key, "J2") == 0 || strcmp(key, "SFA") == 0 || strcmp(key, "SFB") == 0 ||
-                   strcmp(key, "LRL") == 0 || strcmp(key, "OPF") == 0 || strcmp(key, "MeshletCap") == 0 || strcmp(key, "HybridPin") == 0);
+                   strcmp(key, "LRL") == 0 || strcmp(key, "OPF") == 0 || strcmp(key, "OBJN") == 0 || strcmp(key, "MeshletCap") == 0 || strcmp(key, "HybridPin") == 0);
 }
 bool IsGpuOptKey(const char* key) { return key && (strcmp(key, "DXB") == 0 || strcmp(key, "GpuUploadHeap") == 0); }
 // #121260: the held attack fix row also lives on Settings > Game in layout 0, where the General catalog page is not reachable

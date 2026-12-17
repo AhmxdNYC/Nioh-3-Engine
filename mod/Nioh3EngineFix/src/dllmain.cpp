@@ -732,6 +732,7 @@ struct Config {
     int nsPauses = 8, nsYieldEvery = 32;
     // v1.9.18 KIDS-MicroOpt (Angle B, default ON, 100% bit-exact)
     int sfa = 1, sfb = 1, lrl = 1, opf = 1;
+    int objn = 1;  // null object in the per-object update skips the item (stale table index faulted on the entry dword)
 };
 
 // OS-auto keys (ini value -1): resolved here, logged right after the version line (the log is not open yet).
@@ -1081,6 +1082,7 @@ Config LoadConfig() {
     c.sfb = I(L"Patches", L"SFB", c.sfb);
     c.lrl = I(L"Patches", L"LRL", c.lrl);
     c.opf = I(L"Patches", L"OPF", c.opf);
+    c.objn = I(L"Patches", L"OBJN", c.objn);
     c.nsPauses = std::clamp(I(L"Tuning", L"NS_Pauses", c.nsPauses), 0, 256);
     c.nsYieldEvery = std::clamp(I(L"Tuning", L"NS_YieldEvery", c.nsYieldEvery), 0, 4096);
     c.gpuProf = I(L"Profiler", L"GPUProf", c.gpuProf);
@@ -2532,6 +2534,7 @@ DWORD WINAPI Worker(LPVOID) {
         if (!strcmp(g, "SFB")) return cfg.sfb != 0;
         if (!strcmp(g, "LRL")) return cfg.lrl != 0;
         if (!strcmp(g, "OPF")) return cfg.opf != 0;
+        if (!strcmp(g, "OBJN")) return cfg.objn != 0;
         if (!strcmp(g, "SPR")) return cfg.spr != 0;
         if (!strcmp(g, "LG")) return false;  // LoadGates probe sites: verified offline (test_patterns), hooked by loadstats.cpp
         if (!strcmp(g, "FP")) return false;  // FnProbe entry sites: verified offline (test_patterns), hooked by fnprobe.cpp
@@ -3257,6 +3260,10 @@ DWORD WINAPI Worker(LPVOID) {
     if (cfg.lrl) {
         const bool ok = expGroup("LRL", true, [&]() { return true; });
         Log("LRL: %s (ObjHandleResolve 1A1928 + ObjUpdatePerObject 1A83D1 read-only lock cmpxchg -> plain mov)", ok ? "ON" : "NOT installed");
+    }
+    if (cfg.objn) {
+        const bool ok = expGroup("OBJN", true, nullptr);
+        Log("OBJN: %s (null object in the per-object update skips the item instead of a stale table index)", ok ? "ON" : "NOT installed");
     }
     if (cfg.opf) {
         const bool ok = expGroup("OPF", true, [&]() {

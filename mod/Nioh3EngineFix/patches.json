@@ -4198,6 +4198,18 @@
       "what": "LRL: ObjUpdatePerObject 1A7BF0 read-only lock cmpxchg [rcx],r15d (r15d==0 proved @1A83C5; 6% of 1A7BF0 self) -> plain mov eax,[rcx]"
     },
     {
+      "id": "OBJN1",
+      "group": "OBJN",
+      "rva": "0x1316FD",
+      "len": 6,
+      "orig": "0F 84 EF 01 00 00",
+      "kind": "bytes",
+      "new": "0F 84 A0 2F 00 00",
+      "pattern": "44 89 6D 0C 88 4D 08 48 85 C0 0F 84 EF 01 00 00 45 8B C6",
+      "offset": 10,
+      "what": "OBJN: ObjUpdatePerObject null object skips that item. The null branch joined the live path with a stale table index and faulted on the entry dword; the existing skip-item continue is the same exit a failed item check already uses."
+    },
+    {
       "id": "OPF1",
       "group": "OPF",
       "rva": "0x19FCBF",

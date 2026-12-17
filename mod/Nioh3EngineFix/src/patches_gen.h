@@ -478,6 +478,8 @@ static const uint8_t orig_LRL2[] = { 0x33, 0xC0, 0xF0, 0x0F, 0xB1, 0x5C, 0x91, 0
 static const uint8_t repl_LRL2[] = { 0x8B, 0x44, 0x91, 0x04, 0x0F, 0x1F, 0x40, 0x00 };
 static const uint8_t orig_LRL3[] = { 0x33, 0xC0, 0xF0, 0x44, 0x0F, 0xB1, 0x39 };
 static const uint8_t repl_LRL3[] = { 0x8B, 0x01, 0x0F, 0x1F, 0x44, 0x00, 0x00 };
+static const uint8_t orig_OBJN1[] = { 0x0F, 0x84, 0xEF, 0x01, 0x00, 0x00 };
+static const uint8_t repl_OBJN1[] = { 0x0F, 0x84, 0xA0, 0x2F, 0x00, 0x00 };
 static const uint8_t orig_OPF1[] = { 0x49, 0x8B, 0x4F, 0x28, 0x40, 0x88, 0x7C, 0x24, 0x40 };
 static const uint8_t orig_OPF2a[] = { 0x48, 0x8B, 0x83, 0x40, 0x02, 0x00, 0x00 };
 static const uint8_t orig_OPF2b[] = { 0x48, 0x8B, 0x0B, 0x48, 0x85, 0xC9 };
@@ -833,6 +835,7 @@ static const Site kSites[] = {
     { "SFB1", "SFB", 0x421FE, 5, orig_SFB1, "0F 28 44 01 10 0F 28 4C 01 20 0F 28 54 01 30 0F 28 5C 01 40 E8 ?? ?? ?? ?? F3 45 0F 10 68 04", 0, Kind::Jmp, nullptr, Target::caveSfbFull, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
     { "LRL2", "LRL", 0xC2CB8, 8, orig_LRL2, "8E 68 02 00 00 8D 14 85 02 00 00 00 33 C0 F0 0F B1 5C 91 04", 12, Kind::Bytes, repl_LRL2, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
     { "LRL3", "LRL", 0x12A491, 7, orig_LRL3, "33 C0 F0 44 0F B1 39 A8 04 74 05 41 B4 01 EB 03", 0, Kind::Bytes, repl_LRL3, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
+    { "OBJN1", "OBJN", 0x1316FD, 6, orig_OBJN1, "44 89 6D 0C 88 4D 08 48 85 C0 0F 84 EF 01 00 00 45 8B C6", 10, Kind::Bytes, repl_OBJN1, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
     { "OPF1", "OPF", 0x19FCBF, 9, orig_OPF1, "49 8B 4F 28 40 88 7C 24 40 40 88 7C 24 41 48 85", 0, Kind::Jmp, nullptr, Target::caveOpf1, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
     { "OPF2a", "OPF", 0x19E3AB, 7, orig_OPF2a, "48 8B 83 40 02 00 00 48 8B 0C F8 48 85 C9 74 10", 0, Kind::Jmp, nullptr, Target::caveOpf2a, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
     { "OPF2b", "OPF", 0x129C62, 6, orig_OPF2b, "48 8B 0B 48 85 C9 74 14 48 8B 49 28 48 85 C9 74", 0, Kind::Jmp, nullptr, Target::caveOpf2b, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
