@@ -12,6 +12,10 @@
 //   74C608: +0x23 A68 early return; +0x90 call 11793D0 (pack key); +0xA6 mov rcx,[G] / call 133440 (pack lookup) / [rax+0x2C8] loaded;
 //           +0x1CF [ctrl+0xA68] = type. 11793D0 = 0x600000000 + map[type]: called once per type at the check and compared with
 //           kMsTypes (any difference = off). 133440(G, key) = the game's locked map lookup (no reference taken).
+//   11793D0 and 133440 come from their own patterns (rvas.json), never from the call: another mod may retarget these calls
+//   (BossRematch [Spirit] FormKey = 1 points 74C698 = 74C608 +0x90 at its key-override thunk, its item-def probe points 74C27F =
+//   74C1DC +0xA3 at its hook). A call that lands outside the game image is such a hook and is accepted; one that lands elsewhere
+//   in the image is not the expected code (= off).
 #include "moveset_swap.h"
 
 static volatile LONG g_ms_on, g_ms_status = 1;     // status 1 not checked, 0 ready, -1 off for this session
@@ -54,7 +58,17 @@ static void MsLoadIni(const char* ini) {
 }
 
 // ---- code checks (once, game thread) ------------------------------------------------------------------------------------------------
+static int g_ms_hooked;                            // checked calls another mod retargeted (outside the image)
+// 1 = the call at `call` goes to `own`, or to a thunk outside the game image (another mod's call-site hook; it falls back to `own`)
+static int MsCallOk(uintptr_t call, uintptr_t own) {
+    if (!own || !EwBytes(call, "E8")) return 0;
+    const uintptr_t t = EwRel(call, 1, 5);
+    if (t == own) return 1;
+    if (EwInImage(t)) return 0;
+    ++g_ms_hooked; return 1;
+}
 static __attribute__((noinline)) const char* MsVerifyWhy(void) {
+    g_ms_hooked = 0;
     if (!EwReady()) return "the Extra weapon slots code check failed (player / item rows / online)";
     const uintptr_t rf = Grva(0x205DD7C) ? B + Grva(0x205DD7C) : 0, fm = Grva(0x74C1DC) ? B + Grva(0x74C1DC) : 0;
     if (!EwBytes(rf, "48 8B 81 B0 03 00 00 48 8B 48 08 48 85 C9 74 07 B2 01 E9 ?? ?? ?? ?? 32 C0 C3")) return "refresh 205DD7C bytes differ";
@@ -64,7 +78,7 @@ static __attribute__((noinline)) const char* MsVerifyWhy(void) {
         if (!EwBytes(fm + 0x3D, "48 89 A9 D8 01 00 00 89 A9 68 0A 00 00")) return "weapon form 74C1DC force clear differs (ctrl+0x1D8 / +0xA68)";
         if (!EwBytes(fm + 0x55, "4C 8D 88 90 05 00 00 49 63 81 E0 1E 00 00 48 69 D0 70 0F 00 00 46 8A 94 0A 68 0F 00 00")) return "weapon form 74C1DC in-hand read differs";
         if (!EwBytes(fm + 0x98, "48 8B 0D ?? ?? ?? ?? 48 8B 49 68 E8 ?? ?? ?? ?? 48 85 C0 74 2A 8B 78 58")) return "weapon form 74C1DC row type read differs (row+0x58)";
-        if (EwRel(fm + 0xA3, 1, 5) != g_ew_fnRow || EwRel(fm + 0x98, 3, 7) != g_ew_gDb) return "weapon form 74C1DC uses another item table";
+        if (!MsCallOk(fm + 0xA3, g_ew_fnRow) || EwRel(fm + 0x98, 3, 7) != g_ew_gDb) return "weapon form 74C1DC uses another item table";
         if (!EwBytes(fm + 0xDC, "E8 ?? ?? ?? ?? 40 8A F0")) return "weapon form 74C1DC SetForm call differs";
         const uintptr_t sf = EwRel(fm + 0xDC, 1, 5);
         if (!EwInImage(sf) || !EwBytes(sf, "48 8B 81 E0 00 00 00 45 33 C0 48 85 C0 74 2E") || !EwBytes(sf + 0x38, "E9")) return "SetForm 74C2FC differs";
@@ -76,9 +90,13 @@ static __attribute__((noinline)) const char* MsVerifyWhy(void) {
             !EwBytes(pl + 0xA6, "48 8B 0D ?? ?? ?? ?? 49 8B D6 E8 ?? ?? ?? ?? 48 85 C0 0F 84 ?? ?? ?? ?? 80 B8 C8 02 00 00 00 0F 84"))
             return "SetForm player 74C608 pack lookup differs (pack+0x2C8)";
         if (!EwBytes(pl + 0x1CF, "89 AF 68 0A 00 00 B0 01")) return "SetForm player 74C608 A68 store differs";
-        const uintptr_t key = EwRel(pl + 0x90, 1, 5), lk = EwRel(pl + 0xB0, 1, 5);
-        if (!EwInImage(key) || !EwBytes(key, "48 83 EC 28 E8 17 00 00 00 8B C0 48 B9 00 00 00 00 06 00 00 00 48 03 C1 48 83 C4 28 C3")) return "pack key 11793D0 differs";
-        if (!EwInImage(lk) || !EwBytes(lk, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 48 8D 59 20 48 8B EA 48 8B F1")) return "pack lookup 133440 differs";
+        const uintptr_t key = Grva(0x11793D0) ? B + Grva(0x11793D0) : 0, lk = Grva(0x133440) ? B + Grva(0x133440) : 0;
+        if (!EwBytes(key, "48 83 EC 28 E8 ?? ?? ?? ?? 8B C0 48 B9 00 00 00 00 06 00 00 00 48 03 C1 48 83 C4 28 C3") ||
+            !EwInImage(EwRel(key + 4, 1, 5)) || !EwBytes(EwRel(key + 4, 1, 5), "40 55 41 54 41 56 48 8D 6C 24 D0 48 81 EC 30 01 00 00"))
+            return "pack key 11793D0 (pattern) differs";
+        if (!MsCallOk(pl + 0x90, key)) return "SetForm player 74C608 does not call the pack key 11793D0";
+        if (!EwBytes(lk, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 48 8D 59 20 48 8B EA 48 8B F1")) return "pack lookup 133440 differs";
+        if (!MsCallOk(pl + 0xB0, lk)) return "SetForm player 74C608 does not call the pack lookup 133440";
         g_ms_gPacks = EwRel(pl + 0xA6, 3, 7);
         for (int i = 0; i < MS_NTYPES; ++i) {  // the game's own key for each type must be ours
             const uint64_t k = ((uint64_t (*)(uint32_t))key)(kMsTypes[i].type);
@@ -93,8 +111,8 @@ static int MsReady(void) {
     if (g_ms_status == 1) {
         const char* why = MsVerifyWhy();
         if (why) Log("MOVESET SWAP: off for this session: %s (game patch?) - nothing was changed", why);
-        else Log("MOVESET SWAP: game code checked: refresh +%llX, pack lookup +%llX ([+%llX]), %d pack keys match", (unsigned long long)(g_ms_fnRefresh - B),
-                 (unsigned long long)(g_ms_fnLookup - B), (unsigned long long)(g_ms_gPacks - B), MS_NTYPES);
+        else Log("MOVESET SWAP: game code checked: refresh +%llX, pack lookup +%llX ([+%llX]), %d pack keys match, %d call(s) hooked by another mod",
+                 (unsigned long long)(g_ms_fnRefresh - B), (unsigned long long)(g_ms_fnLookup - B), (unsigned long long)(g_ms_gPacks - B), MS_NTYPES, g_ms_hooked);
         InterlockedExchange(&g_ms_status, why ? -1 : 0);
     }
     return g_ms_status == 0;

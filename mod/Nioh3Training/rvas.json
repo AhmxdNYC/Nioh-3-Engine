@@ -174,6 +174,7 @@
    "pattern": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 48 8D 59 20 48 8B EA 48 8B F1 48 85 DB 74 24 33",
    "offset": 0,
    "used_in": [
+    "moveset_swap_game.h",
     "training.c"
    ]
   },
@@ -1892,6 +1893,15 @@
    "offset": 0,
    "used_in": [
     "training.c"
+   ]
+  },
+  {
+   "rva": "0x11793D0",
+   "kind": "code",
+   "pattern": "48 83 EC 28 E8 ?? ?? ?? ?? 8B C0 48 B9 00 00 00 00 06 00 00 00 48 03 C1 48 83 C4 28 C3",
+   "offset": 0,
+   "used_in": [
+    "moveset_swap_game.h"
    ]
   },
   {

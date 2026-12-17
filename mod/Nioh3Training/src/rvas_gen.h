@@ -33,7 +33,7 @@ static const GrDef k_grdefs[] = {
     {0xDA7C0, GRV_CODE, "48 8B 0D ?? ?? ?? ?? 48 85 C9 0F 85 ?? ?? ?? ?? 32 C0 C3 CC 8B 11 8D 42", 0, 0x0, 0, 0, 0, ""},  // practice_stats_game.h
     {0xDD570, GRV_CODE, "B8 73 23 01 33 C0 C3 CC 48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57", 8, 0x0, 0, 0, 0, ""},  // training.c
     {0x13335C, GRV_CODE, "40 53 48 83 EC 20 48 8B D9 48 8D 51 20 48 8D 4C 24 38 E8 ?? ?? ?? ?? 4C 8B 13 49 8B", 0, 0x0, 0, 0, 0, ""},  // training.c
-    {0x133440, GRV_CODE, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 48 8D 59 20 48 8B EA 48 8B F1 48 85 DB 74 24 33", 0, 0x0, 0, 0, 0, ""},  // training.c
+    {0x133440, GRV_CODE, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 48 8D 59 20 48 8B EA 48 8B F1 48 85 DB 74 24 33", 0, 0x0, 0, 0, 0, ""},  // moveset_swap_game.h, training.c
     {0x1341F8, GRV_CODE, "48 89 5C 24 08 57 48 83 EC 20 48 8B 01 48 8B 98", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x134314, GRV_CODE, "40 53 48 83 EC 20 48 8B 05 ?? ?? ?? ?? 8B DA 48 85 C0 74 1B", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x134E68, GRV_CODE, "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 54 41 56 41 57 48 83 EC 40 48 8B D9 0F 29 70 D8", 0, 0x0, 0, 0, 0, ""},  // practice_stats_game.h
@@ -222,6 +222,7 @@ static const GrDef k_grdefs[] = {
     {0xE33410, GRV_CODE, "53 08 E8 7D 4D 01 00 48 8B C3 48 83 C4 30 5B C3 40 53 48 83 EC 30 48 8B D9 4C 8B C2 48 8D 4C 24", 16, 0x0, 0, 0, 0, ""},  // training.c
     {0xE43BF7, GRV_CODE, "84 C0 74 ?? 48 8B 8E A0 03 00 00 ?? ?? ?? ?? ?? ?? ?? E8 ?? ?? ?? ?? ?? 8B ?? 08 48 85 D2 74 36 48 8B CE E8 ?? ?? ?? ?? 48 85 C0", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0xFC1A20, GRV_CODE, "48 83 EC 28 45 8A D0 4C 8B C9 48 81 FA 81 00 00", 0, 0x0, 0, 0, 0, ""},  // training.c
+    {0x11793D0, GRV_CODE, "48 83 EC 28 E8 ?? ?? ?? ?? 8B C0 48 B9 00 00 00 00 06 00 00 00 48 03 C1 48 83 C4 28 C3", 0, 0x0, 0, 0, 0, ""},  // moveset_swap_game.h
     {0x117A6D0, GRV_CODE, "4C 8B DC 55 56 41 56 41 57 49 8D AB 08 FE FF FF", 0, 0x0, 0, 0, 0, ""},  // frame_meter_game.h
     {0x117A9AC, GRV_CODE, "84 C0 79 74 48 8B 87 B0 03 00 00 48 85 C0 74 68", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x117A9B7, GRV_CODE, "48 85 C0 74 68 4C 8B 60 08 48 85 DB 0F 84 ?? ??", 0, 0x0, 0, 0, 0, ""},  // training.c
