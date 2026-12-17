@@ -1724,6 +1724,20 @@ namespace Shrine {
                 && !string.IsNullOrEmpty(dualStatus.ForgeUpdate.ForgeAssetUrl),
                 "UpdateChecker parses independent Mod Suite and Mod Forge release channels cleanly");
 
+            // Regression: dedicated forge-v* release appearing AFTER a v* mod release that also bundles Nioh3ModForge.exe must still win
+            string outOfOrderJson = "["
+                + "{\"tag_name\":\"v1.9.29\",\"html_url\":\"https://github.com/AhmxdNYC/Nioh-3-Engine/releases/tag/v1.9.29\",\"body\":\"- Mod hotfix\","
+                + "\"assets\":[{\"name\":\"Nioh3-1.9.29-full-install.zip\",\"browser_download_url\":\"https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/v1.9.29/Nioh3-1.9.29-full-install.zip\"},"
+                + "{\"name\":\"Nioh3ModForge.exe\",\"browser_download_url\":\"https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/v1.9.29/Nioh3ModForge.exe\"}]},"
+                + "{\"tag_name\":\"forge-v1.9.30\",\"html_url\":\"https://github.com/AhmxdNYC/Nioh-3-Engine/releases/tag/forge-v1.9.30\",\"body\":\"- Freeze capture\","
+                + "\"assets\":[{\"name\":\"Nioh3ModForge.exe\",\"browser_download_url\":\"https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/forge-v1.9.30/Nioh3ModForge.exe\"}]}"
+                + "]";
+            var oooStatus = UpdateChecker.ParseReleasesList("1.9.29", "1.9.29", outOfOrderJson);
+            Check(oooStatus.ModUpdate != null && !oooStatus.ModUpdate.UpdateAvailable && oooStatus.ModUpdate.LatestVersion == "1.9.29"
+                && oooStatus.ForgeUpdate != null && oooStatus.ForgeUpdate.UpdateAvailable && oooStatus.ForgeUpdate.LatestVersion == "1.9.30"
+                && oooStatus.ForgeUpdate.ForgeAssetUrl.IndexOf("forge-v1.9.30", StringComparison.OrdinalIgnoreCase) >= 0,
+                "ParseReleasesList finds newer forge-v* release even when listed after v* mod release");
+
             desktop.ApplyDualUpdateStatus(dualStatus, true, "both");
             Check(Convert.ToString(desktop.Find<Button>("HeaderUpdateBtn").Content) == "2 Updates"
                 && desktop.Find<DockPanel>("ForgeUpdateBannerRow").Visibility == Visibility.Visible
@@ -1993,6 +2007,24 @@ namespace Shrine {
                 && plib.Read().Any(m => m.Name == "QuickStep.asi")
                 && plib.Read().First(m => m.Name == "Mods/BossRematch").PackName == "Engine Fix Side Mods",
                 "UngroupCustomPack removes custom pack grouping while preserving all mod files");
+
+            // 9. Emergency Freeze / Slow-Load Capture payload builder + username scrubbing + local backup
+            File.WriteAllText(Path.Combine(packGame, "Nioh3EngineFix.log"),
+                "[12:00:00] Nioh3EngineFix 1.9.29\r\nC:\\Users\\TestPlayer99\\Nioh3\\secret.txt\r\n");
+            File.WriteAllText(Path.Combine(packGame, "Nioh3EngineFix-heartbeat.txt"),
+                "2026-12-17 12:00:05 #000001 gap 5000 | frame 16.7ms age 5000\r\n");
+            var emPayload = DiagnosticsBundle.BuildEmergencyFreezePayload(
+                packGame, plib, "Stuck on autosave screen at C:\\Users\\TestPlayer99\\file",
+                "launched via Steam", "still running at t=30s",
+                new List<string> { "t=1s: alive", "t=30s: alive" },
+                new List<string> { "Nioh3EngineFix.asi (4200000 B)" });
+            Check(File.Exists(emPayload.LocalReportPath)
+                && emPayload.EngineFixVersion == "1.9.29"
+                && !emPayload.JsonBody.Contains("TestPlayer99")
+                && emPayload.JsonBody.Contains("\"kind\":\"player\"")
+                && emPayload.JsonBody.Contains("\"via\":\"keyboard\"")
+                && emPayload.JsonBody.Contains("Nioh3EngineFix-heartbeat.txt"),
+                "BuildEmergencyFreezePayload scrubs usernames, writes local backup, and produces valid /api/report JSON");
         }
 
         static List<TextBlock> WalkTextBlocks(object node) {

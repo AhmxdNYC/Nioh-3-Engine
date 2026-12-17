@@ -1,4 +1,4 @@
-## Nioh 3 Engine Fix `v1.9.30`
+## Nioh 3 Engine Fix `v1.9.31`
 
 ### Crash fix (`Nioh3EngineFix.asi`)
 - **Fixed report #260 (`0xC0000005` at `Nioh3.exe+0x131957`):** when the game's per-object update meets a broken table entry (null or invalid pointer), that one entry is now skipped instead of crashing. Every valid object, the player included, updates exactly as before. New setting `[Patches] OBJN = 1` (on by default; `0` = stock).
@@ -10,6 +10,6 @@
 ### Nioh 3 Mod Forge
 - Settings list now includes the two new Engine Fix settings (null object skip, ASI loader import fix).
 
-`Nioh3Training.asi`, `Nioh3BossRematch.asi`, `Nioh3CamKiProbe.asi` and `Nioh3Updater.exe` are the same as `v1.9.29`.
+`Nioh3Training.asi`, `Nioh3BossRematch.asi`, `Nioh3CamKiProbe.asi` and `Nioh3Updater.exe` are the same as `v1.9.30`.
 
 For a fresh installation use `Nioh3-Setup.exe`, `Nioh3-Setup-Linux.pyz`, or the full-install ZIP (includes the loader). The combined ZIP is an update payload; existing installs update through Nioh3Updater or the in-game Update page.

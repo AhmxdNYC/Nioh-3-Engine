@@ -810,6 +810,7 @@
                 <DockPanel Margin="0,0,0,8">
                   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                     <Button Name="RunHealthCheckBtn" Content="Re-check" Padding="10,5" FontSize="12.5" Margin="0,0,6,0"/>
+                    <Button Name="ToolsEmergencyCaptureBtn" Content="Freeze Capture (30s)" Padding="11,5" FontSize="12.5" Margin="0,0,6,0" Background="#2B1612" BorderBrush="#C85B3C" Foreground="#F6C0A8" ToolTip="Launches Nioh 3, monitors for 30s (or until freeze/crash), scrubs usernames, and auto-uploads a diagnostic report"/>
                     <Button Name="CreateSupportZipBtn" Content="Create Support Zip" Padding="12,5" FontSize="12.5" Margin="0,0,6,0" ToolTip="Collects health report, activity log, mod logs, INIs, and latest crashes into one scrubbed .zip"/>
                     <Button Name="ToolsReportBtn" Content="Report Issue" Padding="12,5" FontSize="12.5" Background="#2E1B11" BorderBrush="#C8A858" Foreground="#F6D86B" ToolTip="Creates the Support Zip, copies a scrubbed summary, and opens a GitHub issue report"/>
                   </StackPanel>
