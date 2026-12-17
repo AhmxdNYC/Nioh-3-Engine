@@ -64,6 +64,33 @@ constexpr Site kSites[kN] = {
     {"OccCensus", 0x3D774A, 0x3D7CC8},   // sound thread: wait for the worker (ray 2)
 };
 
+// OccCensus on a build the EF does not know (PC2's v2.02 exe differs): the sites are read at their raw v2.02 RVA and every one must
+// match these 20 bytes (site-5 .. site+15, incl. the rel32) or the whole census stays off. Count only, so a wrong site can only mean
+// no census, never a changed game.
+constexpr uint8_t kOccBytes[8][20] = {
+    {0x4E, 0x20, 0x48, 0x8B, 0xD3, 0xE8, 0x30, 0x00, 0x00, 0x00, 0xF3, 0x0F, 0x7F, 0x33, 0x39, 0x7B, 0x38, 0x7E, 0x10, 0x48},
+    {0x42, 0x0F, 0x10, 0x0C, 0x2F, 0xE8, 0x03, 0xEF, 0xFC, 0xFF, 0xF3, 0x42, 0x0F, 0x10, 0x5C, 0x2F, 0x14, 0x48, 0x8D, 0x4D},
+    {0x68, 0x49, 0x83, 0xC0, 0x10, 0xE8, 0x2D, 0x0D, 0x00, 0x00, 0x49, 0x8B, 0x47, 0x58, 0x4C, 0x8D, 0x4C, 0x24, 0x40, 0x45},
+    {0x9C, 0x00, 0x00, 0x00, 0x00, 0xE8, 0xF9, 0x7D, 0x0B, 0xFF, 0x84, 0xC0, 0x74, 0x3F, 0x49, 0x8B, 0x46, 0x08, 0xF3, 0x0F},
+    {0x8B, 0xD0, 0x48, 0x8B, 0xCB, 0xE8, 0xE6, 0x07, 0x00, 0x00, 0x49, 0x8B, 0x8E, 0xD8, 0x00, 0x00, 0x00, 0x48, 0x81, 0xC1},
+    {0x8B, 0xD0, 0x48, 0x8B, 0xCB, 0xE8, 0x34, 0x03, 0x00, 0x00, 0x48, 0x8B, 0x8E, 0xD8, 0x00, 0x00, 0x00, 0x48, 0x81, 0xC1},
+    {0xC1, 0xA8, 0x00, 0x00, 0x00, 0xE8, 0x2B, 0x0A, 0x00, 0x00, 0x49, 0x8B, 0xCF, 0xE8, 0xB7, 0x06, 0x00, 0x00, 0x48, 0x8B},
+    {0xC1, 0xA8, 0x00, 0x00, 0x00, 0xE8, 0x79, 0x05, 0x00, 0x00, 0x49, 0x8B, 0xCF, 0xE8, 0x05, 0x02, 0x00, 0x00, 0x49, 0x8B},
+};
+bool OccRawOk(uintptr_t base) {
+    for (int i = 0; i < 8; ++i) {
+        const uint8_t* p = (const uint8_t*)(base + kSites[kOccReq + i].site) - 5;
+        __try {
+            if (memcmp(p, kOccBytes[i], 20) != 0) return false;
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+            return false;
+        }
+    }
+    return true;
+}
+bool g_occRaw = false;  // unknown build, census sites byte-matched at their raw RVAs
+uint32_t SiteRva(uint32_t rva) { return g_occRaw ? rva : Grva(rva); }
+
 void (*g_log)(const char*, ...) = nullptr;
 long long (*g_frames)() = nullptr;
 uintptr_t g_base = 0;
@@ -577,10 +604,16 @@ bool Start(const StartInfo& info) {
     g_fastNow.store(g_fastMode == 1);
     g_vf12AB0C = info.base + Grva(0x12AB0C);
     g_origGrid = (bool (*)(uint8_t*, void*))(info.base + Grva(0x12AA5C));
-    const bool gridHook = gp.hook != gridplan::Hook::None;  // GridFast = 1 hooks 0x4A2E00 on its own (#160086)
+    const bool gridHook = gp.hook != gridplan::Hook::None && info.knownBuild;  // GridFast = 1 hooks 0x4A2E00 on its own (#160086)
     any |= gridHook;
     if (!any) return false;
-    if (!info.knownBuild) {
+    if (!info.knownBuild && g_on[kOccReq] && OccRawOk(g_base)) {
+        g_occRaw = true;  // keep only the census, everything else here needs a known build
+        for (int i = 0; i < kOccReq; ++i) g_on[i] = false;
+        g_gridOn = false;
+        g_fastMode = 0;
+        g_log("OSS probe: unknown build, OccCensus only (all 8 sites byte-match v2.02)");
+    } else if (!info.knownBuild) {
         g_log("OSS probe: refused (unknown build; RVAs are v2.02)");
         PSkip_UnknownBuild("EngineFix", "OSS probe", gridHook ? "GridProbe" : nullptr);  // #169438
         return false;
@@ -622,7 +655,7 @@ bool Start(const StartInfo& info) {
             g_log("OSS probe %s: vtable slot %X -> %X %s", kSites[i].key, sRva, cRva, ok ? "wrapped" : "PATCH FAILED");
             continue;
         }
-        const uint32_t sRva = Grva(kSites[i].site), cRva = Grva(kSites[i].callee);
+        const uint32_t sRva = SiteRva(kSites[i].site), cRva = SiteRva(kSites[i].callee);
         uint8_t* p = (uint8_t*)(g_base + sRva);
         const int32_t rel = sRva ? *(const int32_t*)(p + 1) : 0;
         const uintptr_t tgt = (uintptr_t)p + 5 + rel;
