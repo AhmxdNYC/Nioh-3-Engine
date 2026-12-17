@@ -26,6 +26,7 @@ void caveOpf2b();
 void caveOpf3();
 void caveOpf4a();
 void caveOpf4b();
+void caveObjn();
 
 extern uint64_t sfa_exit;
 extern uint64_t sfb_exit;
@@ -35,4 +36,6 @@ extern uint64_t opf2b_ret;
 extern uint64_t opf3_ret;
 extern uint64_t opf4a_ret;
 extern uint64_t opf4b_ret;
+extern uint64_t objn_ret;
+extern uint64_t objn_skip;
 }

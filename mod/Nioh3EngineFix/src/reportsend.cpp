@@ -227,7 +227,7 @@ void TailLines(const wchar_t* name, const char* mod, int maxLines, std::vector<s
 const char* const kKeyTags[] = {"TOKOYAMI", "KIBREAK", "KIBRK", "KISTART", "KIFINISHER", "FIGHT", "FULLRATE120:", "AISTEPREAL:",
                                 "AITIMER120:", "GROUPTHINK120:", "GROUPTIMER120:", "TokoyamiLog",
                                 "POOLOPT:", "DXB:", "DXB", "GPUUP:", "RB:", "WF:", "J2:", "NS:", "PFG:",
-                                "MLM:", "TSQ:", "TSM:", "UTM:", "SFA:", "SFB:", "LRL:", "OPF:", "VFX:"};
+                                "MLM:", "TSQ:", "TSM:", "UTM:", "SFA:", "SFB:", "LRL:", "OPF:", "OBJN:", "VFX:"};
 bool IsKeyLine(const std::string& ln) {
     size_t a = 0;
     if (!ln.empty() && ln[0] == '[') {

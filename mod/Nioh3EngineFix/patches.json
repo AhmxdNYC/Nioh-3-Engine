@@ -4198,6 +4198,18 @@
       "what": "LRL: ObjUpdatePerObject 1A7BF0 read-only lock cmpxchg [rcx],r15d (r15d==0 proved @1A83C5; 6% of 1A7BF0 self) -> plain mov eax,[rcx]"
     },
     {
+      "id": "OBJN1",
+      "group": "OBJN",
+      "rva": "0x131934",
+      "len": 9,
+      "orig": "48 8B 7C C7 30 49 8B 49 58",
+      "kind": "jmp",
+      "target": "caveObjn",
+      "pattern": "48 8B 7C C7 30 49 8B 49 58 89 85 D8 00 00 00 49 8B 81 88 00 00 00",
+      "offset": 0,
+      "what": "OBJN: table entry load at 131934 (crash 131957 reads entry+0x14). A null or non-canonical entry (crash #260 RDI 0000FFFFEE29F247) skips that item via the game's own continue 1346A3 (r12 reloaded from [rbp+C0] as every body tail does); a valid entry runs unchanged. The no-wrapper branch je at 1316FD is left stock (the player takes it)."
+    },
+    {
       "id": "OPF1",
       "group": "OPF",
       "rva": "0x19FCBF",

@@ -353,11 +353,13 @@ extern uint64_t utm_fn, utm_pRelSrw, utm_pSleep, utm_loop, utm_exit, utm_sleeps,
 void caveSfa();
 void caveSfbFull();
 void caveOpf1();
+void caveObjn();
 void caveOpf2a();
 void caveOpf2b();
 void caveOpf3();
 void caveOpf4a();
 void caveOpf4b();
+extern uint64_t objn_ret, objn_skip;
 extern uint64_t sfa_exit, sfb_exit, opf1_ret, opf2a_ret, opf2b_ret, opf3_ret, opf4a_ret, opf4b_ret;
 extern uint32_t mq_enable, mq_count, dl_count, dl_enable, pt1_enable, pt1_owner, pt1_claims, pt1_saved;
 extern uint64_t mq_resume, mq_calls, dl_fn, dl_resume, dl_skips;
@@ -734,6 +736,7 @@ struct Config {
     int nsPauses = 8, nsYieldEvery = 32;
     // v1.9.18 KIDS-MicroOpt (Angle B, default ON, 100% bit-exact)
     int sfa = 1, sfb = 1, lrl = 1, opf = 1;
+    int objn = 1;  // null object in the per-object update skips the item (stale table index faulted on the entry dword)
 };
 
 // OS-auto keys (ini value -1): resolved here, logged right after the version line (the log is not open yet).
@@ -1084,6 +1087,7 @@ Config LoadConfig() {
     c.sfb = I(L"Patches", L"SFB", c.sfb);
     c.lrl = I(L"Patches", L"LRL", c.lrl);
     c.opf = I(L"Patches", L"OPF", c.opf);
+    c.objn = I(L"Patches", L"OBJN", c.objn);
     c.nsPauses = std::clamp(I(L"Tuning", L"NS_Pauses", c.nsPauses), 0, 256);
     c.nsYieldEvery = std::clamp(I(L"Tuning", L"NS_YieldEvery", c.nsYieldEvery), 0, 4096);
     c.gpuProf = I(L"Profiler", L"GPUProf", c.gpuProf);
@@ -1362,6 +1366,7 @@ void* TargetFn(gen::Target t) {
         case gen::Target::caveSfa: return (void*)&caveSfa;
         case gen::Target::caveSfbFull: return (void*)&caveSfbFull;
         case gen::Target::caveOpf1: return (void*)&caveOpf1;
+        case gen::Target::caveObjn: return (void*)&caveObjn;
         case gen::Target::caveOpf2a: return (void*)&caveOpf2a;
         case gen::Target::caveOpf2b: return (void*)&caveOpf2b;
         case gen::Target::caveOpf3: return (void*)&caveOpf3;
@@ -1371,7 +1376,7 @@ void* TargetFn(gen::Target t) {
     }
 }
 
-constexpr int kLastTarget = (int)gen::Target::caveOpf4b;  // MUST be the last enum entry (1.7.2 left caveSPF: SPR trampolines were never written -> jump into zeroed memory); tests/test_patterns.py checks this
+constexpr int kLastTarget = (int)gen::Target::caveObjn;  // MUST be the last enum entry (1.7.2 left caveSPF: SPR trampolines were never written -> jump into zeroed memory); tests/test_patterns.py checks this
 static_assert(0x40 + kTrampSize * (kLastTarget + 1) <= kNearSize, "trampolines must fit the near page");
 
 uint8_t* Trampoline(gen::Target t) { return g_near + kTrampOff + kTrampSize * (size_t)t; }
@@ -2542,6 +2547,7 @@ DWORD WINAPI Worker(LPVOID) {
         if (!strcmp(g, "SFB")) return cfg.sfb != 0;
         if (!strcmp(g, "LRL")) return cfg.lrl != 0;
         if (!strcmp(g, "OPF")) return cfg.opf != 0;
+        if (!strcmp(g, "OBJN")) return cfg.objn != 0;
         if (!strcmp(g, "SPR")) return cfg.spr != 0;
         if (!strcmp(g, "LG")) return false;  // LoadGates probe sites: verified offline (test_patterns), hooked by loadstats.cpp
         if (!strcmp(g, "FP")) return false;  // FnProbe entry sites: verified offline (test_patterns), hooked by fnprobe.cpp
@@ -3267,6 +3273,19 @@ DWORD WINAPI Worker(LPVOID) {
     if (cfg.lrl) {
         const bool ok = expGroup("LRL", true, [&]() { return true; });
         Log("LRL: %s (ObjHandleResolve 1A1928 + ObjUpdatePerObject 1A83D1 read-only lock cmpxchg -> plain mov)", ok ? "ON" : "NOT installed");
+    }
+    if (cfg.objn) {
+        // Skip target = the game's own continue, read from the failed-item-check je at site-0x208 (13172C: 84 C0 0F 84 rel32).
+        const bool ok = expGroup("OBJN", true, [&]() {
+            const uint8_t* site = findItem("OBJN1")->addr;
+            const uint8_t* je = site - 0x208;
+            if (je[-2] != 0x84 || je[-1] != 0xC0 || je[0] != 0x0F || je[1] != 0x84) return false;
+            int32_t rel; memcpy(&rel, je + 2, 4);
+            objn_skip = (uint64_t)(uintptr_t)(je + 6 + rel);   // 1346A3
+            objn_ret  = (uint64_t)(uintptr_t)(site + 9);       // 13193D
+            return true;
+        });
+        Log("OBJN: %s (per-object loop: a null or non-canonical table entry at 131934 skips that item instead of faulting at 131957)", ok ? "ON" : "NOT installed");
     }
     if (cfg.opf) {
         const bool ok = expGroup("OPF", true, [&]() {
