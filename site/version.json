@@ -1,5 +1,5 @@
 {
-  "version": "1.9.29",
+  "version": "1.9.30",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "Urgent hotfix for v1.9.27/v1.9.28 startup crash (0xC0000005 on autosave screen): stopped merging MSVC's .fptable section into .data so UCRT's PAGE_READONLY lock on .fptable never locks EngineFix globals read-only. Also updates Nioh 3 Mod Forge with collapsible Mod Packs (+ Mod Pack creator/editor) and Cancel Mod disarmed-at-start warning + 1-click fix."
+  "notes": "Adds 1-click Freeze Capture (30s) in Nioh 3 Mod Forge (Tools) plus standalone Nioh3-Emergency-Capture.cmd to capture boot freezes, slow loads, and startup crashes with automatic privacy-scrubbed upload to the issue tracker. Also fixes Mod Forge's release scanner so future standalone forge-v* updates are always detected regardless of GitHub release ordering."
 }
