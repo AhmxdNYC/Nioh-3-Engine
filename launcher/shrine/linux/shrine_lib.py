@@ -54,6 +54,19 @@ class ShrineError(IOError):
     """A user-facing refusal. The message is shown as-is in the status line."""
 
 
+CUSTOM_PACKS_FILE = ".shrine-packs.json"
+INTERNAL_HELPER_MODULES = {"darkrealm", "bossinsert", "enemyai", "tokoyamiwatch"}
+FIRST_PARTY_SIDE_MODS = {
+    "colorfilters", "soulcores", "bossrematch", "stylemeter", "framemeter",
+    "dpsmeter", "extraweapons", "artsproficiency", "playerlog", "training", "camki",
+}
+
+
+def _pack_slug(name: str) -> str:
+    s = re.sub(r"[^a-z0-9]+", "-", (name or "").strip().lower()).strip("-")
+    return f"pack:{s}" if s else ""
+
+
 @dataclass
 class Mod:
     name: str                 # active filename, e.g. StyleMeter.asi, plugins/X.dll, or Mods/StyleMeter
@@ -64,6 +77,8 @@ class Mod:
     title: str = ""          # custom display name from shrine-names.json ("" = none)
     display_name: str = ""   # DisplayName from Layout-2 manifest.ini ("" = none)
     module_key: str = ""     # [Mods] key in Nioh3Engine.ini for Layout-2 modules ("" = Layout-1/plugin)
+    pack_id: str = ""        # collapsible Mod Pack id ("" = standalone card)
+    pack_name: str = ""      # collapsible Mod Pack display name
 
     @property
     def is_module(self) -> bool:
@@ -780,17 +795,17 @@ class Library:
 
     @staticmethod
     def _read_manifest(mod_dir: str) -> tuple:
-        m_name, m_display, m_dll = "", "", ""
+        m_name, m_display, m_dll, m_pack, m_internal = "", "", "", "", False
         path = _named(mod_dir, MANIFEST_FILE)
         if not path or _is_link(path) or not os.path.isfile(path):
-            return m_name, m_display, m_dll
+            return m_name, m_display, m_dll, m_pack, m_internal
         try:
             if os.lstat(path).st_size > 65536:
-                return m_name, m_display, m_dll
+                return m_name, m_display, m_dll, m_pack, m_internal
             with open(path, "rb") as f:
                 text, _ = _decode_ini_bytes(f.read())
         except OSError:
-            return m_name, m_display, m_dll
+            return m_name, m_display, m_dll, m_pack, m_internal
         in_mod = False
         for raw in text.splitlines():
             line = raw.strip()
@@ -809,7 +824,29 @@ class Library:
                 m_display = _clean_display_name(v)
             elif kl == "dll" and _is_safe_dll_name(v):
                 m_dll = v
-        return m_name, m_display, m_dll
+            elif kl == "pack":
+                m_pack = _clean_display_name(v)
+            elif kl == "internal":
+                m_internal = v.lower() in ("1", "true", "yes")
+        return m_name, m_display, m_dll, m_pack, m_internal
+
+    def _read_custom_packs(self) -> Dict[str, str]:
+        out: Dict[str, str] = {}
+        path = _named(self.root, CUSTOM_PACKS_FILE)
+        if not path or _is_link(path) or not os.path.isfile(path):
+            return out
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                raw = json.load(fh)
+            if isinstance(raw, dict):
+                for pname, items in raw.items():
+                    if isinstance(pname, str) and isinstance(items, list):
+                        for item in items:
+                            if isinstance(item, str) and item.strip():
+                                out[item.strip().lower()] = pname.strip()
+        except (OSError, ValueError):
+            pass
+        return out
 
     @staticmethod
     def _find_module_dll(mod_dir: str, folder: str, manifest_dll: str) -> Optional[str]:
@@ -900,6 +937,8 @@ class Library:
     def read(self) -> List[Mod]:
         mods: Dict[str, Mod] = {}
         titles = self.titles()
+        layout2 = self._has_layout2()
+        custom_packs = self._read_custom_packs()
         for n in sorted(os.listdir(self.root), key=str.lower):
             full = os.path.join(self.root, n)
             off = _ends(n, MOD_EXT + PARKED)
@@ -909,6 +948,8 @@ class Library:
                 continue
             name = n[: -len(PARKED)] if off else n
             key = name.lower()
+            if layout2 and key == ENGINE_ASI.lower():
+                continue
             if key in mods:
                 other = mods[key]
                 other.conflict = True
@@ -918,8 +959,10 @@ class Library:
                 size = os.lstat(full).st_size
             except OSError:
                 size = 0
+            cp = custom_packs.get(key, "")
             mods[key] = Mod(name=name, enabled=not off, size=size, conflict=_is_link(full),
-                            files=[n], title=titles.get(key, ""))
+                            files=[n], title=titles.get(key, ""),
+                            pack_id=_pack_slug(cp) if cp else "", pack_name=cp)
         pdir = os.path.join(self.root, "plugins")
         if os.path.isdir(pdir) and not _is_link(pdir):
             for n in sorted(os.listdir(pdir), key=str.lower):
@@ -937,9 +980,11 @@ class Library:
                     size = os.lstat(full).st_size
                 except OSError:
                     size = 0
+                cp = custom_packs.get(key, "")
                 mods[key] = Mod(name=name, enabled=not off, size=size, conflict=_is_link(full),
-                                files=[PLUGIN_PREFIX + n], title=titles.get(key, ""))
-        if self._has_layout2():
+                                files=[PLUGIN_PREFIX + n], title=titles.get(key, ""),
+                                pack_id=_pack_slug(cp) if cp else "", pack_name=cp)
+        if layout2:
             ini_mods = self._read_engine_ini_mods()
             seen_keys: Dict[str, Mod] = {}
             for group in MODULE_DIRS:
@@ -956,15 +1001,17 @@ class Library:
                     sdir = os.path.join(gdir, folder)
                     if not os.path.isdir(sdir) or _is_link(sdir):
                         continue
-                    m_name, m_display, m_dll = self._read_manifest(sdir)
+                    m_name, m_display, m_dll, m_pack, m_internal = self._read_manifest(sdir)
                     dll_path = self._find_module_dll(sdir, folder, m_dll)
                     if not dll_path:
                         continue
                     mod_key = m_name if m_name else (folder if is_valid_module_key(folder) else "")
                     if not mod_key:
                         continue
-                    rel_dll = f"{group}/{folder}/{os.path.basename(dll_path)}"
                     klow = mod_key.lower()
+                    if m_internal or klow in INTERNAL_HELPER_MODULES:
+                        continue
+                    rel_dll = f"{group}/{folder}/{os.path.basename(dll_path)}"
                     if klow in seen_keys:
                         seen_keys[klow].conflict = True
                         seen_keys[klow].files.append(rel_dll)
@@ -976,6 +1023,17 @@ class Library:
                         size = os.lstat(dll_path).st_size
                     except OSError:
                         size = 0
+                    if m_pack:
+                        pack_name, pack_id = m_pack, _pack_slug(m_pack)
+                    elif group.lower() == "performance":
+                        pack_name, pack_id = "Nioh 3 Engine Fix", "pack:engine-fix"
+                    elif group.lower() == "mods" and klow in FIRST_PARTY_SIDE_MODS:
+                        pack_name, pack_id = "Engine Fix Side Mods", "pack:side-mods"
+                    elif mkey in custom_packs:
+                        pack_name = custom_packs[mkey]
+                        pack_id = _pack_slug(pack_name)
+                    else:
+                        pack_name, pack_id = "", ""
                     mod = Mod(
                         name=mod_name,
                         enabled=enabled,
@@ -985,6 +1043,8 @@ class Library:
                         title=titles.get(mkey, ""),
                         display_name=m_display,
                         module_key=mod_key,
+                        pack_id=pack_id,
+                        pack_name=pack_name,
                     )
                     seen_keys[klow] = mod
                     mods[mkey] = mod
@@ -1048,6 +1108,18 @@ class Library:
     def clashes(self) -> List[Mod]:
         return [m for m in self.read() if m.conflict]
 
+    def _sync_training_helpers(self, enabled: bool) -> None:
+        mods_dir = _named(self.root, "Mods")
+        if not mods_dir or not os.path.isdir(mods_dir) or _is_link(mods_dir):
+            return
+        for name in ("DarkRealm", "BossInsert", "EnemyAI", "TokoyamiWatch"):
+            sub = _named(mods_dir, name)
+            if sub and os.path.isdir(sub) and not _is_link(sub):
+                try:
+                    self._write_engine_ini_mod(name, enabled)
+                except OSError:
+                    pass
+
     # ---- toggle ------------------------------------------------------------
     def toggle(self, mod: Mod) -> bool:
         if mod.is_module or has_module_prefix(mod.name):
@@ -1058,6 +1130,8 @@ class Library:
                 raise ShrineError("Resolve the conflict in the game folder.")
             nxt = not mod.enabled
             self._write_engine_ini_mod(key, nxt)
+            if key.lower() == "training":
+                self._sync_training_helpers(nxt)
             return nxt
         active = self._inside(mod.name)
         parked = active + PARKED

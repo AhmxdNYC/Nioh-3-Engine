@@ -17,6 +17,7 @@ using Microsoft.Win32;
 namespace Shrine {
     public sealed partial class Desktop {
         string modsFilterMode = "all";
+        readonly HashSet<string> expandedPacks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         public void SetModsFilter(string mode) {
             modsFilterMode = string.IsNullOrEmpty(mode) ? "all" : mode.ToLowerInvariant();
@@ -373,6 +374,14 @@ namespace Shrine {
                         ok++;
                         continue;
                     }
+                    if (library.LooksLikeMultiModPack(path)) {
+                        skillNote = library.ImportModPack(path);
+                        anyAutoFix = true;
+                        noticeLines.Add(dropName + " (Mod Pack — grouped as a collapsible pack): " + skillNote);
+                        ActivityLog.Record(library.Root, "MOD_IMPORT", "ModPack: " + dropName + " -> " + skillNote);
+                        ok++;
+                        continue;
+                    }
                     files.AddRange(Library.Expand(path));
                 }
                 catch (Exception error) { errors.Add(dropName + " — " + error.Message); }
@@ -576,9 +585,183 @@ namespace Shrine {
                     Margin = new Thickness(0, rows.Children.Count == 0 ? 2 : 10, 0, 6)
                 };
                 rows.Children.Add(DropTarget(headBorder, group.Name, null));
-                foreach (var file in files) rows.Children.Add(ModRow(byFile[file], group.Name));
+                // Group mods that belong to a Mod Pack (2+ mods sharing a PackId) into a single collapsible Mod Pack card
+                var packCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                foreach (var file in files) {
+                    string pid = byFile[file].PackId;
+                    if (string.IsNullOrEmpty(pid)) continue;
+                    int cur;
+                    packCounts[pid] = packCounts.TryGetValue(pid, out cur) ? (cur + 1) : 1;
+                }
+                var emittedPacks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var file in files) {
+                    var item = byFile[file];
+                    if (!string.IsNullOrEmpty(item.PackId) && packCounts.ContainsKey(item.PackId) && packCounts[item.PackId] >= 2) {
+                        if (!emittedPacks.Add(item.PackId)) continue;
+                        var members = files.Where(f => string.Equals(byFile[f].PackId, item.PackId, StringComparison.OrdinalIgnoreCase))
+                            .Select(f => byFile[f]).ToList();
+                        rows.Children.Add(ModPackCard(item.PackId, item.PackName ?? item.PackId, members, group.Name, searching || filtering));
+                    } else {
+                        rows.Children.Add(ModRow(item, group.Name));
+                    }
+                }
             }
             if (activeTab == "keybinds") RefreshKeybinds();
+        }
+
+        FrameworkElement ModPackCard(string packId, string packName, List<Mod> members, string category, bool forceExpand) {
+            int total = members.Count;
+            int active = members.Count(m => m.Enabled && !m.Conflict);
+            bool anyOn = active > 0;
+            bool allOn = active == total && total > 0;
+            bool anyConflict = members.Any(m => m.Conflict);
+            bool anyKbConflict = members.Any(m => m.Enabled && KeybindsForMod(m).Any(k => k.ConflictGroup > 0));
+            bool anyDisarmed = library != null && members.Any(m => m.Enabled && !m.Conflict && library.ReadDisarmedAtStart(m) != null);
+            bool isExpanded = forceExpand || expandedPacks.Contains(packId);
+
+            var outerStack = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
+            var headerRow = new DockPanel { LastChildFill = true };
+            var card = new Border {
+                Child = headerRow,
+                CornerRadius = new CornerRadius(4),
+                BorderThickness = new Thickness(1)
+            };
+            AttachRowHover(card,
+                anyConflict ? "#22160F" : anyOn ? "#1D1611" : "#120F0D",
+                anyConflict ? "#D48428" : allOn ? "#5A4426" : anyOn ? "#473520" : "#251F19",
+                anyConflict ? "#2C1C12" : "#261E17",
+                anyConflict ? "#F2A93B" : "#D4B254");
+
+            string barHex = anyConflict ? "#F2A93B" : allOn ? "#F6D86B" : anyOn ? "#D49B3B" : "#362E26";
+            headerRow.Children.Add(new Border { Width = 4, Background = Brush(barHex), CornerRadius = new CornerRadius(3, 0, 0, 3) });
+
+            // Expand/collapse chevron
+            var chevron = new TextBlock {
+                Text = isExpanded ? "▾" : "▸",
+                Foreground = Brush("#D4B254"),
+                FontSize = 14,
+                FontWeight = FontWeights.Bold,
+                Width = 22,
+                TextAlignment = TextAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(8, 0, 2, 0),
+                Cursor = Cursors.Hand
+            };
+            headerRow.Children.Add(chevron);
+
+            // Pack emblem
+            string packEmoji = packId == "pack:engine-fix" ? "⚡" : packId == "pack:side-mods" ? "⚔" : "📦";
+            var emblem = new Border {
+                Width = 34, Height = 34,
+                CornerRadius = new CornerRadius(5),
+                BorderThickness = new Thickness(1),
+                Margin = new Thickness(2, 8, 0, 8),
+                VerticalAlignment = VerticalAlignment.Center,
+                Background = Brush(anyOn ? "#261E14" : "#181410"),
+                BorderBrush = Brush(anyOn ? "#7A5E2C" : "#342C24"),
+                Child = new TextBlock {
+                    Text = packEmoji,
+                    FontFamily = new FontFamily("Segoe UI Emoji, Segoe UI"),
+                    FontSize = 16,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                }
+            };
+            headerRow.Children.Add(emblem);
+
+            // Right-side master pack toggle button
+            var rightWrap = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 12, 0) };
+            DockPanel.SetDock(rightWrap, Dock.Right);
+            var masterBtn = new Button {
+                Content = allOn ? "On" : anyOn ? ("On (" + active + "/" + total + ")") : "Off",
+                MinWidth = 76,
+                Padding = new Thickness(12, 6, 12, 6),
+                FontWeight = FontWeights.SemiBold,
+                FontSize = 12.5,
+                Background = Brush(allOn ? "#2B2214" : anyOn ? "#251C12" : "#181411"),
+                BorderBrush = Brush(allOn ? "#D4B254" : anyOn ? "#A87E36" : "#3E342A"),
+                Foreground = Brush(anyOn ? "#F6D86B" : "#9E9587"),
+                ToolTip = anyOn ? "Click to turn all modules in this pack Off" : "Click to turn all modules in this pack On"
+            };
+            var capMembers = members;
+            string capPackName = packName;
+            bool targetNext = !anyOn;
+            masterBtn.Click += delegate(object sender, RoutedEventArgs e) {
+                e.Handled = true;
+                Run(delegate {
+                    int changed = library.TogglePack(capMembers, targetNext);
+                    ForgeAudio.Play(targetNext ? ForgeSound.ToggleOn : ForgeSound.ToggleOff);
+                    ActivityLog.Record(library.Root, "PACK_TOGGLE", capPackName + " -> " + (targetNext ? "ON" : "OFF") + " (" + changed + ")");
+                    Refresh();
+                    Say(capPackName + " turned " + (targetNext ? "On" : "Off") + " (" + changed + " module" + (changed == 1 ? "" : "s") + ").");
+                });
+            };
+            rightWrap.Children.Add(masterBtn);
+            headerRow.Children.Add(rightWrap);
+
+            // Center title, pills & summary subtitle
+            var body = new StackPanel { Margin = new Thickness(12, 9, 8, 9), VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand };
+            var titleBar = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            titleBar.Children.Add(new TextBlock {
+                Text = packName,
+                Foreground = Brush(anyOn ? "#F7F1E5" : "#ADA496"),
+                FontWeight = FontWeights.Bold,
+                FontSize = 14.5,
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            titleBar.Children.Add(Pill("MOD PACK · " + active + "/" + total + " ON", anyOn ? "#F6D86B" : "#8A8174", anyOn ? "#292012" : "#171310",
+                "Click this pack to expand and toggle individual modules"));
+            if (anyKbConflict) {
+                titleBar.Children.Add(Pill("⚠ KEYBIND CONFLICT", "#F6D86B", "#3D1810",
+                    "A module inside this pack has a keybind conflict — open Keybinds to auto-resolve"));
+            }
+            if (anyDisarmed) {
+                titleBar.Children.Add(Pill("⚠ STARTS OFF IN-GAME", "#F6D86B", "#3D240E",
+                    "A module inside this pack starts disarmed in-game — expand pack to enable at start"));
+            }
+            body.Children.Add(titleBar);
+
+            var previewNames = members.Select(m => names.Shown(m.Name, m.DisplayName)).Take(6).ToList();
+            string subText = string.Join(" · ", previewNames.ToArray());
+            if (members.Count > 6) subText += " +" + (members.Count - 6) + " more";
+            subText += isExpanded ? "  (click to collapse)" : "  (click to expand)";
+            body.Children.Add(new TextBlock {
+                Text = subText,
+                Foreground = Brush("#968D7F"),
+                FontSize = 11.5,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                Margin = new Thickness(0, 3, 0, 0)
+            });
+            headerRow.Children.Add(body);
+
+            string capPackId = packId;
+            MouseButtonEventHandler toggleExpand = delegate(object sender, MouseButtonEventArgs e) {
+                e.Handled = true;
+                if (expandedPacks.Contains(capPackId)) expandedPacks.Remove(capPackId);
+                else expandedPacks.Add(capPackId);
+                ForgeAudio.Play(ForgeSound.Tab);
+                Run(Refresh);
+            };
+            body.MouseLeftButtonUp += toggleExpand;
+            chevron.MouseLeftButtonUp += toggleExpand;
+            emblem.MouseLeftButtonUp += toggleExpand;
+
+            outerStack.Children.Add(card);
+            if (isExpanded) {
+                var childHost = new Border {
+                    Margin = new Thickness(18, 4, 0, 2),
+                    Padding = new Thickness(10, 4, 0, 0),
+                    BorderBrush = Brush("#3E2E1D"),
+                    BorderThickness = new Thickness(2, 0, 0, 0)
+                };
+                var childStack = new StackPanel();
+                foreach (var child in members) {
+                    childStack.Children.Add(ModRow(child, category));
+                }
+                childHost.Child = childStack;
+                outerStack.Children.Add(childHost);
+            }
+            return outerStack;
         }
 
         SettingCategory FindSettingCategoryObjForMod(Mod item) {

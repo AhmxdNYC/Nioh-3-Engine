@@ -384,35 +384,35 @@ class Window(Base):
         self.assertEqual(style_row["title"].cget("text"), "Style Meter")
         self.assertEqual(style_row["file"].cget("text"), "Mods/StyleMeter")
 
-        # Search by nickname -> live filter, N of M mods, hides empty categories
+        # Search by nickname -> live filter, N of M mods, hides empty categories (Nioh3Engine.asi hidden as Layout-2 host)
         self.app.search_var.set("NIGHT")
         self.assertEqual([r["mod"].name for r in self.app.rows], ["Nioh3Training.asi"])
-        self.assertEqual(self.app.count_label.cget("text"), "1 of 4 mods")
+        self.assertEqual(self.app.count_label.cget("text"), "1 of 3 mods")
         self.assertEqual(self.app.categories_shown, ["Training"])
 
         # Search by real filename (any case)
         self.app.search_var.set("enginefix")
         self.assertEqual([r["mod"].name for r in self.app.rows], ["Nioh3EngineFix.asi"])
-        self.assertEqual(self.app.count_label.cget("text"), "1 of 4 mods")
+        self.assertEqual(self.app.count_label.cget("text"), "1 of 3 mods")
         self.assertEqual(self.app.categories_shown, ["Uncategorized"])
 
         # Search by Layout-2 manifest DisplayName
         self.app.search_var.set("style meter")
         self.assertEqual([r["mod"].name for r in self.app.rows], ["Mods/StyleMeter"])
-        self.assertEqual(self.app.count_label.cget("text"), "1 of 4 mods")
+        self.assertEqual(self.app.count_label.cget("text"), "1 of 3 mods")
         self.assertEqual(self.app.categories_shown, ["Training"])
 
         # No hits shows message
         self.app.search_var.set("zzz-none")
         self.assertEqual(self.app.rows, [])
-        self.assertEqual(self.app.count_label.cget("text"), "0 of 4 mods")
+        self.assertEqual(self.app.count_label.cget("text"), "0 of 3 mods")
         self.assertIsNotNone(self.app.no_match_label)
         self.assertIn('No mods match "zzz-none"', self.app.no_match_label.cget("text"))
 
         # Escape clears search and restores all mods & categories
         self.app._on_search_escape()
         self.assertEqual(self.app.search_var.get(), "")
-        self.assertEqual(len(self.app.rows), 4)
+        self.assertEqual(len(self.app.rows), 3)
         self.assertEqual(self.app.categories_shown, ["Training", "EmptyCat", "Uncategorized"])
 
     def test_window_layout2_toggle_writes_ini_not_rename(self):
@@ -462,9 +462,16 @@ class Layout2(Base):
 
     def test_discover_mods_performance_ui_and_manifests(self):
         l2 = self._setup_layout2()
+        for ih in ("DarkRealm", "BossInsert", "EnemyAI", "TokoyamiWatch"):
+            os.makedirs(os.path.join(l2, "Mods", ih), exist_ok=True)
+            write(os.path.join(l2, "Mods", ih, f"Nioh3{ih}.dll"), b"HELPER")
         mods = {m.name: m for m in lib.Library(l2).read()}
-        self.assertIn("Nioh3Engine.asi", mods)
+        self.assertNotIn("Nioh3Engine.asi", mods)
+        for ih in ("DarkRealm", "BossInsert", "EnemyAI", "TokoyamiWatch"):
+            self.assertNotIn(f"Mods/{ih}", mods)
         self.assertIn("Mods/StyleMeter", mods)
+        self.assertEqual(mods["Mods/StyleMeter"].pack_id, "pack:side-mods")
+        self.assertEqual(mods["Performance/EngineFix"].pack_id, "pack:engine-fix")
         self.assertEqual(mods["Mods/StyleMeter"].display_name, "Style Meter")
         self.assertEqual(mods["Mods/StyleMeter"].module_key, "StyleMeter")
         self.assertTrue(mods["Mods/StyleMeter"].enabled)

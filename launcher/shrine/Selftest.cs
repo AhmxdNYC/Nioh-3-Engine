@@ -1921,6 +1921,64 @@ namespace Shrine {
             var hcAfter = DiagnosticsBundle.RunHealthCheck(cancelGame, clib, null);
             Check(!hcAfter.Items.Any(i => i.Title.Contains("starts disarmed")),
                 "HealthCheck clears disarmed warning once enabled_at_start=1 is set");
+
+            // 8. Mod Pack support + Layout-2 host/internal-helper hiding + Training helper sync
+            string packGame = Path.Combine(temp, "modpack-l2-game");
+            Directory.CreateDirectory(packGame);
+            File.WriteAllBytes(Path.Combine(packGame, "Nioh3.exe"), new byte[] { 0x4D, 0x5A });
+            File.WriteAllBytes(Path.Combine(packGame, "dinput8.dll"), Encoding.ASCII.GetBytes("Ultimate-ASI-Loader"));
+            File.WriteAllBytes(Path.Combine(packGame, "Nioh3Engine.asi"), Encoding.ASCII.GetBytes("ENGINE-HOST"));
+            foreach (string pm in new[] { "EngineFix", "FramePacing", "Streaming", "FpsShaders", "Diagnostics" }) {
+                string d = Path.Combine(packGame, "Performance", pm);
+                Directory.CreateDirectory(d);
+                File.WriteAllBytes(Path.Combine(d, "Nioh3" + pm + ".dll"), Encoding.ASCII.GetBytes("PERF-" + pm));
+            }
+            foreach (string sm in new[] { "BossRematch", "Training", "SoulCores", "StyleMeter" }) {
+                string d = Path.Combine(packGame, "Mods", sm);
+                Directory.CreateDirectory(d);
+                File.WriteAllBytes(Path.Combine(d, "Nioh3" + sm + ".dll"), Encoding.ASCII.GetBytes("SIDE-" + sm));
+            }
+            foreach (string ih in new[] { "DarkRealm", "BossInsert", "EnemyAI", "TokoyamiWatch" }) {
+                string d = Path.Combine(packGame, "Mods", ih);
+                Directory.CreateDirectory(d);
+                File.WriteAllBytes(Path.Combine(d, "Nioh3" + ih + ".dll"), Encoding.ASCII.GetBytes("HELPER-" + ih));
+            }
+            var plib = new Library(packGame);
+            var pmods = plib.Read();
+            Check(!pmods.Any(m => m.Name.Equals("Nioh3Engine.asi", StringComparison.OrdinalIgnoreCase)),
+                "Layout-2 hides Nioh3Engine.asi root host loader from mod list");
+            Check(!pmods.Any(m => m.ModuleKey == "DarkRealm" || m.ModuleKey == "BossInsert" || m.ModuleKey == "EnemyAI" || m.ModuleKey == "TokoyamiWatch"),
+                "Layout-2 hides internal helper DLLs (DarkRealm, BossInsert, EnemyAI, TokoyamiWatch) from mod list");
+            var perfPack = pmods.Where(m => m.PackId == "pack:engine-fix").ToList();
+            var sidePack = pmods.Where(m => m.PackId == "pack:side-mods").ToList();
+            Check(perfPack.Count == 5 && perfPack.All(m => m.PackName == "Nioh 3 Engine Fix"),
+                "5 Performance/* modules group into Nioh 3 Engine Fix mod pack");
+            Check(sidePack.Count == 4 && sidePack.All(m => m.PackName == "Engine Fix Side Mods"),
+                "User-facing Mods/* modules group into Engine Fix Side Mods pack");
+            // Toggling Training syncs internal helpers in Nioh3Engine.ini
+            var trMod = sidePack.First(m => m.ModuleKey == "Training");
+            plib.Toggle(trMod);
+            string engIniTxt = File.ReadAllText(Path.Combine(packGame, "Nioh3Engine.ini"));
+            Check(engIniTxt.Contains("Training=0") && engIniTxt.Contains("DarkRealm=0") && engIniTxt.Contains("TokoyamiWatch=0"),
+                "Toggling Training off automatically syncs internal helper DLLs off in Nioh3Engine.ini");
+            // Master TogglePack turns all 5 Performance modules off then back on
+            int turnedOff = plib.TogglePack(perfPack, false);
+            Check(turnedOff == 5 && plib.Read().Where(m => m.PackId == "pack:engine-fix").All(m => !m.Enabled),
+                "TogglePack disables all 5 Performance modules in one action");
+            int turnedOn = plib.TogglePack(plib.Read().Where(m => m.PackId == "pack:engine-fix"), true);
+            Check(turnedOn == 5 && plib.Read().Where(m => m.PackId == "pack:engine-fix").All(m => m.Enabled),
+                "TogglePack re-enables all 5 Performance modules in one action");
+            // Community multi-.asi Mod Pack import
+            string commPackDir = Path.Combine(temp, "CombatOverhaulPack");
+            Directory.CreateDirectory(commPackDir);
+            File.WriteAllText(Path.Combine(commPackDir, "pack.ini"), "Name=Combat Overhaul Pack\r\n");
+            File.WriteAllBytes(Path.Combine(commPackDir, "QuickStep.asi"), Encoding.ASCII.GetBytes("QS"));
+            File.WriteAllBytes(Path.Combine(commPackDir, "ParryPlus.asi"), Encoding.ASCII.GetBytes("PP"));
+            Check(plib.LooksLikeMultiModPack(commPackDir), "Recognizes multi-.asi folder as a community Mod Pack");
+            string packImp = plib.ImportModPack(commPackDir);
+            var commMods = plib.Read().Where(m => m.PackName == "Combat Overhaul Pack").ToList();
+            Check(packImp.Contains("Combat Overhaul Pack") && commMods.Count == 2 && commMods.All(m => !m.Enabled),
+                "ImportModPack imports community multi-.asi pack parked Off and groups both under Combat Overhaul Pack");
         }
 
         static List<TextBlock> WalkTextBlocks(object node) {

@@ -115,6 +115,8 @@ class ForgeState:
                         "clash_text": m.clash_text,
                         "size": m.size,
                         "is_module": m.is_module,
+                        "pack_id": m.pack_id,
+                        "pack_name": m.pack_name,
                         "disarmed": (
                             lib.read_disarmed_at_start_from_ini(self.library.companion_config_path(m))
                             if (m.enabled and not m.conflict and hasattr(self.library, "companion_config_path"))
@@ -260,7 +262,10 @@ function render(){
   const cb = document.getElementById('clashesBox'); cb.innerHTML = '';
   STATE.loader_clashes.forEach(c=>{const d=document.createElement('div');d.className='banner';d.textContent=`CLASH (${c.left} / ${c.right}): ${c.why}`;cb.appendChild(d);});
   const ml = document.getElementById('modsList'); ml.innerHTML = '';
-  STATE.mods.forEach(m=>{
+  const packCounts = {};
+  STATE.mods.forEach(m=>{ if (m.pack_id) packCounts[m.pack_id] = (packCounts[m.pack_id]||0)+1; });
+  const emittedPacks = new Set();
+  const makeCard = (m) => {
     const c=document.createElement('div'); c.className='card '+(m.enabled?'on':'off');
     const warnHtml = m.disarmed ? `<div style="color:#f2a93b;font-size:12px;margin-top:4px">⚠ Starts off in-game (${m.disarmed.ini_name}: enabled_at_start=0) — press ${m.disarmed.hotkey_label} in-game or click Enable at start.</div>` : '';
     c.innerHTML=`<div><strong>${m.shown_name}</strong><div class="muted">${m.name}</div>${warnHtml}</div>`;
@@ -275,7 +280,33 @@ function render(){
       arm.onclick=()=>api('/api/enable_at_start', {name:m.name});
       act.appendChild(arm);
     }
-    act.appendChild(del); act.appendChild(b); c.appendChild(act); ml.appendChild(c);
+    act.appendChild(del); act.appendChild(b); c.appendChild(act); return c;
+  };
+  window._openPacks = window._openPacks || {};
+  STATE.mods.forEach(m=>{
+    if (m.pack_id && packCounts[m.pack_id] >= 2) {
+      if (emittedPacks.has(m.pack_id)) return;
+      emittedPacks.add(m.pack_id);
+      const members = STATE.mods.filter(x=>x.pack_id===m.pack_id);
+      const active = members.filter(x=>x.enabled && !x.conflict).length;
+      const open = !!window._openPacks[m.pack_id];
+      const hdr=document.createElement('div'); hdr.className='card '+(active?'on':'off');
+      hdr.style.cursor='pointer';
+      const titleDiv=document.createElement('div');
+      titleDiv.innerHTML=`<strong>${open?'▾':'▸'} ${m.pack_name} <span style="font-size:11px;color:#f6d86b;border:1px solid #6b5328;padding:1px 6px;border-radius:3px;margin-left:6px">MOD PACK · ${active}/${members.length} ON</span></strong><div class="muted">${members.map(x=>x.shown_name).join(' · ')}</div>`;
+      titleDiv.onclick=()=>{ window._openPacks[m.pack_id]=!open; render(); };
+      const pb=document.createElement('button'); pb.textContent=active?`ON (${active}/${members.length})`:'OFF';
+      if (active) pb.className='primary';
+      pb.onclick=(ev)=>{ ev.stopPropagation(); api('/api/toggle_pack', {pack_id:m.pack_id, enabled: !active}); };
+      hdr.appendChild(titleDiv); hdr.appendChild(pb); ml.appendChild(hdr);
+      if (open) {
+        const sub=document.createElement('div'); sub.style.marginLeft='20px'; sub.style.borderLeft='2px solid #3e2e1d'; sub.style.paddingLeft='10px';
+        members.forEach(x=>sub.appendChild(makeCard(x)));
+        ml.appendChild(sub);
+      }
+      return;
+    }
+    ml.appendChild(makeCard(m));
   });
   const sel = document.getElementById('catSel'); const prev = sel.value; sel.innerHTML='';
   STATE.categories.forEach(cat=>{const o=document.createElement('option');o.value=cat.id;o.textContent=`${cat.group} — ${cat.name} (${cat.ini_display})`;sel.appendChild(o);});
@@ -431,6 +462,18 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
                             state.library.toggle(m)
                             changed += 1
                     msg = f"{'Disabled' if any_on else 'Enabled'} {changed} mod(s)."
+                elif path == "/api/toggle_pack":
+                    assert state.library is not None
+                    pid = str(body.get("pack_id", ""))
+                    target = bool(body.get("enabled", True))
+                    members = [m for m in state.library.read() if m.pack_id == pid and not m.conflict]
+                    changed = 0
+                    for m in members:
+                        if m.enabled != target:
+                            state.library.toggle(m)
+                            changed += 1
+                    pname = members[0].pack_name if members else pid
+                    msg = f"{pname} turned {'On' if target else 'Off'} ({changed} module(s))."
                 elif path == "/api/setting":
                     assert state.settings_store is not None
                     sid = str(body.get("id", ""))

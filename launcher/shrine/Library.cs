@@ -13,6 +13,8 @@ namespace Shrine {
         public string ClashWith;
         public string DisplayName;
         public string ModuleKey;
+        public string PackId;
+        public string PackName;
         public bool Enabled;
         public bool Conflict;
         public bool IsOverlay;
@@ -129,10 +131,32 @@ namespace Shrine {
             return cleaned.Length > 0 ? cleaned : null;
         }
 
-        static void ReadManifest(string dir, out string manifestName, out string displayName, out string dllName) {
+        public const string CustomPacksFile = ".shrine-packs.json";
+
+        // Internal Layout-2 helper DLLs called by Training/BossRematch — never usable standalone, so kept hidden from
+        // the user mod list and synced automatically when Training is toggled.
+        static readonly HashSet<string> InternalHelperModules = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+            "DarkRealm", "BossInsert", "EnemyAI", "TokoyamiWatch"
+        };
+
+        // First-party Layout-2 side mods grouped into the "Engine Fix Side Mods" collapsible Mod Pack.
+        static readonly HashSet<string> FirstPartySideMods = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+            "ColorFilters", "SoulCores", "BossRematch", "StyleMeter", "FrameMeter",
+            "DpsMeter", "ExtraWeapons", "ArtsProficiency", "PlayerLog", "Training", "CamKi"
+        };
+
+        static string PackSlug(string name) {
+            if (string.IsNullOrWhiteSpace(name)) return "";
+            string s = Regex.Replace(name.Trim().ToLowerInvariant(), @"[^a-z0-9]+", "-").Trim('-');
+            return string.IsNullOrEmpty(s) ? "pack" : ("pack:" + s);
+        }
+
+        static void ReadManifest(string dir, out string manifestName, out string displayName, out string dllName, out string packName, out bool isInternal) {
             manifestName = null;
             displayName = null;
             dllName = null;
+            packName = null;
+            isInternal = false;
             string path = Path.Combine(dir, ManifestFile);
             if (!File.Exists(path) || IsLink(path)) return;
             try {
@@ -162,9 +186,62 @@ namespace Shrine {
                         displayName = CleanDisplayName(v);
                     else if (k.Equals("Dll", StringComparison.OrdinalIgnoreCase) && IsSafeDllName(v))
                         dllName = v;
+                    else if (k.Equals("Pack", StringComparison.OrdinalIgnoreCase))
+                        packName = CleanDisplayName(v);
+                    else if (k.Equals("Internal", StringComparison.OrdinalIgnoreCase))
+                        isInternal = v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase) || v.Equals("yes", StringComparison.OrdinalIgnoreCase);
                 }
             } catch (IOException) { }
             catch (UnauthorizedAccessException) { }
+        }
+
+        Dictionary<string, string> ReadCustomPackMap() {
+            var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            string path = Path.Combine(Root, CustomPacksFile);
+            if (!File.Exists(path) || IsLink(path)) return map;
+            try {
+                string text = File.ReadAllText(path, Encoding.UTF8);
+                foreach (Match m in Regex.Matches(text, "\"((?:[^\"\\\\]|\\\\.)+)\"\\s*:\\s*\\[([^\\]]*)\\]")) {
+                    string pack = Regex.Unescape(m.Groups[1].Value).Trim();
+                    if (string.IsNullOrEmpty(pack)) continue;
+                    foreach (Match item in Regex.Matches(m.Groups[2].Value, "\"((?:[^\"\\\\]|\\\\.)+)\"")) {
+                        string mod = Regex.Unescape(item.Groups[1].Value).Trim();
+                        if (!string.IsNullOrEmpty(mod)) map[mod] = pack;
+                    }
+                }
+            } catch { }
+            return map;
+        }
+
+        public void RegisterCustomPack(string packName, IEnumerable<string> modNames) {
+            if (string.IsNullOrWhiteSpace(packName)) return;
+            string cleanPack = CleanDisplayName(packName);
+            if (string.IsNullOrEmpty(cleanPack)) return;
+            var current = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var kv in ReadCustomPackMap()) {
+                List<string> list;
+                if (!current.TryGetValue(kv.Value, out list)) { list = new List<string>(); current[kv.Value] = list; }
+                if (!list.Any(x => x.Equals(kv.Key, StringComparison.OrdinalIgnoreCase))) list.Add(kv.Key);
+            }
+            List<string> target;
+            if (!current.TryGetValue(cleanPack, out target)) { target = new List<string>(); current[cleanPack] = target; }
+            foreach (string mod in modNames) {
+                if (string.IsNullOrWhiteSpace(mod)) continue;
+                foreach (var list in current.Values) list.RemoveAll(x => x.Equals(mod, StringComparison.OrdinalIgnoreCase));
+                target.Add(mod);
+            }
+            var sb = new StringBuilder();
+            sb.AppendLine("{");
+            var keys = current.Keys.Where(k => current[k].Count > 0).OrderBy(k => k, StringComparer.OrdinalIgnoreCase).ToList();
+            for (int i = 0; i < keys.Count; i++) {
+                string k = keys[i];
+                var items = current[k].Select(x => "\"" + x.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"").ToArray();
+                sb.Append("  \"").Append(k.Replace("\\", "\\\\").Replace("\"", "\\\"")).Append("\": [")
+                  .Append(string.Join(", ", items)).Append("]").AppendLine(i + 1 < keys.Count ? "," : "");
+            }
+            sb.AppendLine("}");
+            string path = Path.Combine(Root, CustomPacksFile);
+            AtomicIo.WriteBytesAtomic(Root, path, new UTF8Encoding(false).GetBytes(sb.ToString()), CustomPacksFile + " is a link.");
         }
 
         static string FindModuleDll(string dir, string folder, string manifestDll) {
@@ -404,11 +481,15 @@ namespace Shrine {
 
         public List<Mod> Read() {
             var mods = new SortedDictionary<string, Mod>(StringComparer.OrdinalIgnoreCase);
+            bool layout2 = HasLayout2();
+            var customPacks = ReadCustomPackMap();
             foreach (var path in Directory.EnumerateFiles(Root)) {
                 var name = Path.GetFileName(path);
                 bool off = name.EndsWith(".asi" + Parked, StringComparison.OrdinalIgnoreCase);
                 if (!off && !name.EndsWith(".asi", StringComparison.OrdinalIgnoreCase)) continue;
                 if (off) name = name.Substring(0, name.Length - Parked.Length);
+                // In Layout-2 (rewrite), Nioh3Engine.asi is the root host loader (like dinput8.dll), not a user mod card.
+                if (layout2 && name.Equals(EngineAsi, StringComparison.OrdinalIgnoreCase)) continue;
                 string raw = Path.GetFileName(path);
                 Mod other;
                 if (mods.TryGetValue(name, out other)) {
@@ -417,9 +498,13 @@ namespace Shrine {
                     continue;
                 }
                 var info = new FileInfo(path);
+                string cPack;
+                customPacks.TryGetValue(name, out cPack);
                 mods.Add(name, new Mod {
                     Name = name,
                     SourceFile = raw,
+                    PackName = cPack,
+                    PackId = !string.IsNullOrEmpty(cPack) ? PackSlug(cPack) : null,
                     Enabled = !off,
                     Bytes = info.Length,
                     Conflict = IsLink(path)
@@ -471,13 +556,16 @@ namespace Shrine {
                         other.ClashWith = PluginPrefix + raw;
                         continue;
                     }
+                    string cPack;
+                    customPacks.TryGetValue(name, out cPack);
                     mods.Add(name, new Mod {
-                        Name = name, SourceFile = PluginPrefix + raw, Enabled = !off,
-                        Bytes = new FileInfo(path).Length, Conflict = IsLink(path)
+                        Name = name, SourceFile = PluginPrefix + raw,
+                        PackName = cPack, PackId = !string.IsNullOrEmpty(cPack) ? PackSlug(cPack) : null,
+                        Enabled = !off, Bytes = new FileInfo(path).Length, Conflict = IsLink(path)
                     });
                 }
             }
-            if (HasLayout2()) {
+            if (layout2) {
                 var iniMods = ReadEngineIniMods();
                 var seenKeys = new Dictionary<string, Mod>(StringComparer.OrdinalIgnoreCase);
                 foreach (string group in ModuleDirs) {
@@ -488,12 +576,14 @@ namespace Shrine {
                     foreach (string subDir in subDirs) {
                         string folder = Path.GetFileName(subDir);
                         if (string.IsNullOrEmpty(folder) || folder[0] == '.' || IsLink(subDir)) continue;
-                        string mName, mDisplay, mDll;
-                        ReadManifest(subDir, out mName, out mDisplay, out mDll);
+                        string mName, mDisplay, mDll, mPack;
+                        bool mInternal;
+                        ReadManifest(subDir, out mName, out mDisplay, out mDll, out mPack, out mInternal);
                         string dllPath = FindModuleDll(subDir, folder, mDll);
                         if (dllPath == null) continue;
                         string key = !string.IsNullOrEmpty(mName) ? mName : (IsValidModuleKey(folder) ? folder : null);
                         if (key == null) continue;
+                        if (mInternal || InternalHelperModules.Contains(key)) continue;
                         string relDll = group + "/" + folder + "/" + Path.GetFileName(dllPath);
                         Mod existing;
                         if (seenKeys.TryGetValue(key, out existing)) {
@@ -504,11 +594,30 @@ namespace Shrine {
                         string modName = group + "/" + key;
                         bool enabled;
                         if (!iniMods.TryGetValue(key, out enabled)) enabled = true;
+                        string packName = mPack;
+                        string packId = null;
+                        if (!string.IsNullOrEmpty(packName)) {
+                            packId = PackSlug(packName);
+                        } else if (group.Equals("Performance", StringComparison.OrdinalIgnoreCase)) {
+                            packName = "Nioh 3 Engine Fix";
+                            packId = "pack:engine-fix";
+                        } else if (group.Equals("Mods", StringComparison.OrdinalIgnoreCase) && FirstPartySideMods.Contains(key)) {
+                            packName = "Engine Fix Side Mods";
+                            packId = "pack:side-mods";
+                        } else {
+                            string customP;
+                            if (customPacks.TryGetValue(modName, out customP)) {
+                                packName = customP;
+                                packId = PackSlug(customP);
+                            }
+                        }
                         var mod = new Mod {
                             Name = modName,
                             SourceFile = relDll,
                             DisplayName = mDisplay,
                             ModuleKey = key,
+                            PackId = packId,
+                            PackName = packName,
                             Enabled = enabled,
                             Bytes = new FileInfo(dllPath).Length,
                             Conflict = IsLink(dllPath)
@@ -519,6 +628,17 @@ namespace Shrine {
                 }
             }
             return mods.Values.ToList();
+        }
+
+        void SyncTrainingInternalHelpers(bool enabled) {
+            string modsDir = Path.Combine(Root, "Mods");
+            if (!Directory.Exists(modsDir) || IsLink(modsDir)) return;
+            foreach (string helper in InternalHelperModules) {
+                string sub = Path.Combine(modsDir, helper);
+                if (Directory.Exists(sub) && !IsLink(sub)) {
+                    try { WriteEngineIniMod(helper, enabled); } catch { }
+                }
+            }
         }
 
         public bool Toggle(Mod mod) {
@@ -533,6 +653,8 @@ namespace Shrine {
                     throw new IOException("Resolve the conflict in the game folder.");
                 bool next = !mod.Enabled;
                 WriteEngineIniMod(key, next);
+                if (key.Equals("Training", StringComparison.OrdinalIgnoreCase))
+                    SyncTrainingInternalHelpers(next);
                 return next;
             }
             string active = Inside(mod.Name), parked = active + Parked;
@@ -542,6 +664,121 @@ namespace Shrine {
                 throw new IOException("Both filenames are occupied. Resolve the conflict in the game folder.");
             File.Move(source, dest);
             return !mod.Enabled;
+        }
+
+        public int TogglePack(IEnumerable<Mod> packMods, bool targetEnabled) {
+            int changed = 0;
+            if (packMods == null) return 0;
+            foreach (var mod in packMods) {
+                if (mod == null || mod.Conflict) continue;
+                if (mod.Enabled != targetEnabled) {
+                    Toggle(mod);
+                    changed++;
+                }
+            }
+            return changed;
+        }
+
+        public bool LooksLikeMultiModPack(string path) {
+            string owned = null;
+            try { return MultiModPackRoot(path, out owned) != null; }
+            catch { return false; }
+            finally { if (owned != null) DeleteCreated(owned); }
+        }
+
+        string MultiModPackRoot(string path, out string owned) {
+            owned = null;
+            if (string.IsNullOrWhiteSpace(path)) return null;
+            path = Path.GetFullPath(path);
+            string dir = path;
+            if (File.Exists(path) && path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && !IsLink(path)) {
+                owned = Path.Combine(Path.GetTempPath(), "shrine-modpack-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(owned);
+                ExtractZip(path, owned);
+                dir = owned;
+            } else if (!Directory.Exists(path) || IsLink(path)) {
+                return null;
+            }
+            if (FolderHasMultiModPack(dir)) return dir;
+            string[] subs = Directory.GetDirectories(dir);
+            if (subs.Length == 1 && !IsLink(subs[0]) && FolderHasMultiModPack(subs[0])) return subs[0];
+            return null;
+        }
+
+        static bool FolderHasMultiModPack(string dir) {
+            var asis = Directory.GetFiles(dir, "*.asi").Where(f => !IsLink(f)).ToArray();
+            if (asis.Length >= 2) return true;
+            if (asis.Length >= 1 && (File.Exists(Path.Combine(dir, "pack.ini")) || File.Exists(Path.Combine(dir, "modpack.ini"))))
+                return true;
+            return false;
+        }
+
+        static string ReadPackDisplayName(string dir, string sourcePath) {
+            foreach (string mf in new[] { "pack.ini", "modpack.ini" }) {
+                string p = Path.Combine(dir, mf);
+                if (!File.Exists(p) || IsLink(p)) continue;
+                try {
+                    foreach (string raw in File.ReadAllLines(p)) {
+                        string line = raw.Trim();
+                        int eq = line.IndexOf('=');
+                        if (eq <= 0) continue;
+                        string k = line.Substring(0, eq).Trim();
+                        if (k.Equals("Name", StringComparison.OrdinalIgnoreCase) || k.Equals("DisplayName", StringComparison.OrdinalIgnoreCase)) {
+                            string v = CleanDisplayName(line.Substring(eq + 1).Trim());
+                            if (!string.IsNullOrEmpty(v)) return v;
+                        }
+                    }
+                } catch { }
+            }
+            string rawName = Path.GetFileNameWithoutExtension(sourcePath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+            return CleanDisplayName(rawName) ?? "Mod Pack";
+        }
+
+        public string ImportModPack(string path) {
+            string owned = null;
+            string pack = MultiModPackRoot(path, out owned);
+            try {
+                if (pack == null) throw new IOException("That folder or zip is not a multi-mod pack.");
+                string packName = ReadPackDisplayName(pack, path);
+                var asis = Directory.GetFiles(pack, "*.asi").Where(f => !IsLink(f))
+                    .OrderBy(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase).ToList();
+                var inis = Directory.GetFiles(pack, "*.ini").Where(f => !IsLink(f))
+                    .Where(f => {
+                        string n = Path.GetFileName(f);
+                        return !n.Equals("pack.ini", StringComparison.OrdinalIgnoreCase)
+                            && !n.Equals("modpack.ini", StringComparison.OrdinalIgnoreCase)
+                            && !n.Equals("dinput8.ini", StringComparison.OrdinalIgnoreCase);
+                    }).ToList();
+                var imported = new List<string>();
+                foreach (string asi in asis) {
+                    string name = Path.GetFileName(asi);
+                    Validate(name);
+                    string active = Inside(name);
+                    string parked = active + Parked;
+                    if (!File.Exists(active) && !File.Exists(parked)) {
+                        byte[] bytes = File.ReadAllBytes(asi);
+                        if (bytes.Length == 0 || bytes.Length > MaxBytes) continue;
+                        WriteNew(parked, bytes);
+                        imported.Add(name);
+                    } else {
+                        imported.Add(name);
+                    }
+                }
+                int copiedInis = 0;
+                foreach (string ini in inis) {
+                    string dst = Path.Combine(Root, Path.GetFileName(ini));
+                    if (!File.Exists(dst) && !Directory.Exists(dst)) {
+                        WriteNew(dst, File.ReadAllBytes(ini));
+                        copiedInis++;
+                    }
+                }
+                if (imported.Count == 0) throw new IOException("No valid .asi mods found in that mod pack.");
+                RegisterCustomPack(packName, imported);
+                return "Imported Mod Pack \"" + packName + "\" (" + imported.Count + " mods, starts Off"
+                    + (copiedInis > 0 ? ", copied " + copiedInis + " config file" + (copiedInis == 1 ? "" : "s") : "") + ").";
+            } finally {
+                if (owned != null) DeleteCreated(owned);
+            }
         }
 
         public string CompanionConfigPath(Mod mod) {
