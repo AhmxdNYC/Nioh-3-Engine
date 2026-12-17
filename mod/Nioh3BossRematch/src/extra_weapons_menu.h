@@ -2,9 +2,10 @@
 // sub_pages_menu.h. Nioh3Training.asi does the work (extra_weapons_game.h, exports Nioh3Training_Ew*); these rows only read its snapshot
 // and send one setting / one ring edit at a time. Older Nioh3Training.asi (no exports): the page is not listed.
 #include "../../Nioh3Training/src/extra_weapons.h"
+#include "../../Nioh3Training/src/moveset_swap.h"
 constexpr int uWeapons = 970;
-constexpr int kItEwOn = 0xF4000, kItEwStyle = 0xF4001, kItEwCtrl = 0xF4002, kItEwDup = 0xF4003, kItEwPosBase = 0xF4010;  // + ring position 0..2 (0 / 1 = the game slots, shown only; 2 = the extra weapon)
-bool IsEwItem(int item) { return item == kItEwOn || item == kItEwStyle || item == kItEwCtrl || item == kItEwDup || (item >= kItEwPosBase && item < kItEwPosBase + EW_MAXPOS); }
+constexpr int kItEwOn = 0xF4000, kItEwStyle = 0xF4001, kItEwCtrl = 0xF4002, kItEwDup = 0xF4003, kItEwMsOn = 0xF4004, kItEwMs = 0xF4005, kItEwPosBase = 0xF4010;  // + ring position 0..2 (0 / 1 = the game slots, shown only; 2 = the extra weapon)
+bool IsEwItem(int item) { return item == kItEwOn || item == kItEwStyle || item == kItEwCtrl || item == kItEwDup || item == kItEwMsOn || item == kItEwMs || (item >= kItEwPosBase && item < kItEwPosBase + EW_MAXPOS); }
 bool EwAvailable() { return TrainingExport("Nioh3Training_EwSnapshot") && TrainingExport("Nioh3Training_EwSet") && TrainingExport("Nioh3Training_EwSetRing"); }
 int g_ewStyle = -1;                 // style whose list the page shows (-1 = follow the current style once)
 uint32_t g_ewPick[2][EW_MAXPOS];    // picker position per row (EW_NONE = '(empty)'); valid while g_ewPicking bit is set
@@ -94,15 +95,94 @@ bool EwDupChange(int s, int dir) {
     snprintf(g_msg, sizeof g_msg, q == 1 ? "Duplicating %s..." : "Busy, try again in a moment.", nm);
     return true;
 }
+// ---- Weapon moveset swap (2026-12-16): the weapon in your hands plays another weapon type's moves (Nioh3Training_Ms*, moveset_swap_game.h)
+bool MsAvailable() { return TrainingExport("Nioh3Training_MsInfo") && TrainingExport("Nioh3Training_MsRequest") && TrainingExport("Nioh3Training_MsSet"); }
+MsInfo g_msInfo;
+uint32_t g_msPick;            // type picked on the row (0 = none yet); reset when the weapon in hand changes
+uint16_t g_msPickItem;
+int g_msSeen = -1;
+bool MsRead() {
+    static DWORD last; static bool okLast;
+    const DWORD now = GetTickCount();
+    if (last && now - last < 100) return okLast;
+    last = now;
+    using F = int (*)(MsInfo*, int);
+    const auto f = (F)TrainingExport("Nioh3Training_MsInfo");
+    if (!f || f(&g_msInfo, (int)sizeof g_msInfo) != 1) { memset(&g_msInfo, 0, sizeof g_msInfo); g_msInfo.status = 1; }
+    if (g_msInfo.item != g_msPickItem) { g_msPickItem = g_msInfo.item; g_msPick = 0; }
+    okLast = g_msInfo.ok == 1;
+    return okLast;
+}
+int MsGetOn() { using F = int (*)(int); const auto f = (F)TrainingExport("Nioh3Training_MsGet"); return f ? f(0) : -1; }
+bool MsLoaded(uint32_t t) { const int i = MsTypeIndex(t); return i >= 0 && (g_msInfo.loadedMask >> i & 1); }
+uint32_t MsShownPick() { return g_msPick ? g_msPick : g_msInfo.target ? g_msInfo.target : 0; }
+bool MsChange(int item, int dir) {
+    MsRead();
+    if (item == kItEwMsOn) {
+        using S = int (*)(int, int);
+        const auto set = (S)TrainingExport("Nioh3Training_MsSet");
+        const int cur = MsGetOn(), v = dir > 0 ? 1 : dir < 0 ? 0 : !(cur > 0);
+        const int now = set ? set(0, v) : -1;
+        Log("Rematch: menu Moveset swap %s", now > 0 ? "ON" : "OFF");
+        snprintf(g_msg, sizeof g_msg, now > 0 ? "Moveset swap ON. Pick the moves for the weapon in your hands below. Saved."
+                                              : "Moveset swap OFF: every swapped weapon gets its own moves back. Your list is kept. Saved.");
+        return true;
+    }
+    if (!g_msInfo.ok) { snprintf(g_msg, sizeof g_msg, "Load a save and hold a weapon first."); return true; }
+    if (dir) {  // Left / Right: the moveset to use ('own' = 0 is one step of the cycle too)
+        const uint32_t own = g_msInfo.origType, cur = MsShownPick();
+        uint32_t nx = MsTypeStep(cur, dir, own);
+        if ((dir > 0 && cur && MsTypeIndex(nx) <= MsTypeIndex(cur)) || (dir < 0 && cur && MsTypeIndex(nx) >= MsTypeIndex(cur))) nx = 0;  // wrapped: 'own moves'
+        g_msPick = nx ? nx : 0xFFFFFFFFu; g_msg[0] = 0;
+        return true;
+    }
+    if (MsGetOn() <= 0) { snprintf(g_msg, sizeof g_msg, "Turn Moveset swap ON first (row above)."); return true; }
+    const uint32_t pick = MsShownPick() == 0xFFFFFFFFu ? 0 : MsShownPick();
+    if (pick && !MsLoaded(pick)) {
+        snprintf(g_msg, sizeof g_msg, "The %s moves are not loaded now: equip a %s in another slot (or the other style) first.", MsTypeName(pick), MsTypeName(pick));
+        return true;
+    }
+    using R = int (*)(int, int);
+    const auto req = (R)TrainingExport("Nioh3Training_MsRequest");
+    const int q = req ? req(-1, (int)pick) : -1;
+    Log("Rematch: menu Moveset swap: weapon in hand (item %X) -> %s -> %d", g_msInfo.item, pick ? MsTypeName(pick) : "own", q);
+    snprintf(g_msg, sizeof g_msg, q == 1 ? "Working..." : "Busy, try again in a moment.");
+    if (q == 1) g_msPick = 0;
+    return true;
+}
+bool MsRowText(int item, bool sel, const char* mk, char* buf, size_t n, uint32_t* color) {
+    const bool ok = MsRead();
+    if (g_msSeen < 0) g_msSeen = g_msInfo.seq;
+    else if (g_msInfo.seq > g_msSeen) { snprintf(g_msg, sizeof g_msg, "%s", g_msInfo.msg); g_msSeen = g_msInfo.seq; }
+    if (item == kItEwMsOn) {
+        const int on = MsGetOn();
+        snprintf(buf, n, "%s Moveset swap: %s%s   A / Left / Right", mk, on > 0 ? "ON" : "OFF", g_msInfo.status < 0 ? " (off: game code differs, see Nioh3Training.log)" : "");
+        *color = sel ? cWhite : g_msInfo.status < 0 ? cDim : on > 0 ? cGreen : cGray;
+        return true;
+    }
+    if (!ok) { snprintf(buf, n, "%s Moves of the weapon in hand: (load a save, hold a weapon)", mk); *color = cDim; return true; }
+    char nm[EW_NAME + 8]; EwWeaponName(g_msInfo.item, nm, sizeof nm);
+    const uint32_t pk = MsShownPick();
+    const bool picking = g_msPick != 0 && g_msPick != g_msInfo.target;
+    char now[48];
+    if (g_msInfo.rowType != g_msInfo.origType) snprintf(now, sizeof now, "%s moves", MsTypeName(g_msInfo.rowType)); else snprintf(now, sizeof now, "own (%s)", MsTypeName(g_msInfo.origType));
+    if (picking) snprintf(buf, n, "%s Moves of %s: %s -> %s%s   A: apply, Left / Right: pick", mk, nm, now, pk == 0xFFFFFFFFu ? "own moves" : MsTypeName(pk),
+                          pk != 0xFFFFFFFFu && !MsLoaded(pk) ? " (not loaded)" : "");
+    else snprintf(buf, n, "%s Moves of %s: %s   Left / Right: pick", mk, nm, now);
+    *color = sel ? cWhite : picking ? cYellow : g_msInfo.rowType != g_msInfo.origType ? cGreen : cGray;
+    return true;
+}
 template <class Add> void EwAddRows(Add&& add) {
     add(kItEwOn);
     add(kItEwCtrl);
     add(kItEwStyle);
     for (int p = 0; p < EW_MAXPOS; ++p) add(kItEwPosBase + p);
     if (EwDupAvailable()) add(kItEwDup);  // 2026-12-16 Duplicate weapon (needs a Nioh3Training.asi with Nioh3Training_EwDuplicate)
+    if (MsAvailable()) { add(kItEwMsOn); add(kItEwMs); }  // 2026-12-16 Weapon moveset swap (needs a Nioh3Training.asi with Nioh3Training_Ms*)
 }
 bool EwChange(int item, int dir) {  // dir 0 = A
     if (!IsEwItem(item)) return false;
+    if (item == kItEwMsOn || item == kItEwMs) return MsChange(item, dir);
     EwRead(true);
     if (item == kItEwOn) {
         const int cur = EwGet(0), v = dir > 0 ? 1 : dir < 0 ? 0 : !(cur > 0);
@@ -150,6 +230,7 @@ bool EwChange(int item, int dir) {  // dir 0 = A
 }
 bool EwRowText(int item, bool sel, const char* mk, char* buf, size_t n, uint32_t* color) {
     if (!IsEwItem(item)) return false;
+    if (item == kItEwMsOn || item == kItEwMs) return MsRowText(item, sel, mk, buf, n, color);
     const bool ok = EwRead();
     if (item == kItEwOn) {
         const int on = EwGet(0), st = EwGet(2);
@@ -219,6 +300,13 @@ const char* EwFooter(int item) {
         return "Adds a real second copy of the picked weapon to your inventory (the game's own add routine, new serial), e.g. to have the same weapon "
                "as weapon 3 and in a game slot. The copy stays in your save like any item. Solo only; refused when the inventory holds 2000 items. "
                "Left / Right picks (default: weapon 3), A asks, A again adds.";
+    if (item == kItEwMsOn)
+        return "Moveset swap: a weapon plays another weapon type's moves (e.g. a katana with odachi moves). Solo only. OFF (default): every "
+               "swapped weapon gets its own moves back. Memory only (your save keeps the weapon as it is); the mod reapplies it after a load.";
+    if (item == kItEwMs)
+        return "The weapon in your hands: Left / Right picks the moves (or its own), A applies. The moves must be loaded by the game: equip a "
+               "weapon of that type in another slot first. Applies to every copy of this weapon (same item); use Duplicate on a different "
+               "weapon to keep one plain. Not while attacking, swapping or hit.";
     if (item >= kItEwPosBase && item < kItEwPosBase + EW_MAXPOS)
         return "Weapons 1 / 2: your two game slots (change them in the game's equipment menu). Weapon 3: Left / Right picks one of your weapons "
                "(or empty), A sets it; a weapon already in the list may be picked too (dup: the same weapon, not a copy - the swap passes over "
@@ -226,4 +314,4 @@ const char* EwFooter(int item) {
                "equipment menu while it is in your hands also updates its place here.";
     return nullptr;
 }
-void EwPageReset() { EwSet(0, 0); EwSet(3, 0); for (auto& b : g_ewPicking) b = 0; g_ewDupPicked = 0; g_ewDupArm = EW_NONE; }  // Reset to defaults: feature OFF; your weapon list stays
+void EwPageReset() { EwSet(0, 0); EwSet(3, 0); if (MsAvailable()) { using S = int (*)(int, int); const auto f = (S)TrainingExport("Nioh3Training_MsSet"); if (f) f(0, 0); } g_msPick = 0; for (auto& b : g_ewPicking) b = 0; g_ewDupPicked = 0; g_ewDupArm = EW_NONE; }  // Reset to defaults: feature OFF; your weapon list stays
