@@ -90,7 +90,7 @@
       "Update.Url",
       "Perf.VrsWideExclude",
       "Perf.CharHelpWait",
-      "Perf.CharHelpWaitUs",
+      "Perf.CharHelpWaitUs", "Perf.IATS",
       "GpuOpt.AllowProxyLists",
       "Profiler.FgStamp",
       "Profiler.FgStamp_Lo",
