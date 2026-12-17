@@ -37,6 +37,12 @@
 #define CW_PACK 0x1F0u              // our form pack id (no row in the form table, no pack with this key: both checked live)
 #define CW_PACK_KATANA 0x184u
 #define CW_ACT_FILE 0x7069u         // katana action file id (LFM): M2a serves the vanilla file
+// M2b/M3: our own action file F' (a NEW LFM file id), served by the data-only LFM layer archive_20 (tools/moveset/lfm_archive_build.py:
+// lfm_order_20.bin + archive_20.bin + load_inf_20.bin in <game>\archive, with the id table copy that maps F'). Content: the katana file
+// edited by tools/moveset/patches/katana_custom.patch.json. The game's own LfmFileIdGetPath (3F5BA0) must name exactly our path,
+// else the pack keeps the katana file (layer not installed / other content).
+#define CW_ACT_CUSTOM 0x1D5F0u
+#define CW_ACT_CUSTOM_PATH "E5/BACBD3E27B01D264C1A78E5C267F1ADFA4E058B871F0CDFDDC87C3BE2E00B7"  // lfm_archive_build.id_path(0x1D5F0)
 #define CW_FORM_ROW 0x1Cu           // form-table row: u32 form, eff, act, g2a, g2aPart, kit; u16 pack; s16 flags (0x8000 = preload)
 
 static inline int CwIsDummyName(uint32_t id) { return id == CW_DUMMY_NAME1 || id == CW_DUMMY_NAME2; }
@@ -162,6 +168,16 @@ static inline const char* CwRowClone(const uint8_t* kat, uint32_t act, uint8_t* 
 static inline int CwRowCloneOk(const uint8_t* ours, const uint8_t* kat, uint32_t act) {
     uint8_t t[CW_FORM_ROW];
     return !CwRowClone(kat, act, t) && !memcmp(t, ours, CW_FORM_ROW);
+}
+// M2b: the action file for our pack row. moves = Custom moves on; path = what the game's LfmFileIdGetPath(CW_ACT_CUSTOM) returned
+// (NULL = unknown id: archive_20 not installed). 0 = the katana's own file (*why says why), else CW_ACT_CUSTOM.
+static inline uint32_t CwPickAct(int moves, const char* path, const char** why) {
+    const char* w = 0;
+    if (!moves) w = "Custom moves off";
+    else if (!path) w = "file 1D5F0 unknown to the game (archive_20 layer not installed)";
+    else if (strcmp(path, CW_ACT_CUSTOM_PATH)) w = "file 1D5F0 maps to another path (another layer / other content)";
+    if (why) *why = w;
+    return w ? 0 : CW_ACT_CUSTOM;
 }
 // the pack index the weapon in hand must use (H2): custom = the custom item in hand and routing on
 static inline uint16_t CwPickPack(int custom, uint32_t type) {

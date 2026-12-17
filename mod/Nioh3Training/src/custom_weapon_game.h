@@ -18,6 +18,9 @@
 //       mov rcx,[ObjMgr], call 3F9C10 [3C1E48] acquire: ctx getter, ObjMgr (= the pack-lookup global MovesetSwap decoded) and acquire.
 //       H3 = 11793F0 [1219B80] (decoded from 11793D0: 18-byte entry), H2 = 74C1DC [4F1C2C] (15-byte entry; MovesetSwap's checks).
 //       95ED60's only hash helper 95EDB0 has one caller (95ED60 itself): no reader bypasses H1.
+//   M2b: LfmFileIdGetPath 3F5BA0 [691D98] (`40 53 48 83 EC 20 48 8B 1D rel32 8B D1 48 8B 0B E8`, returns a TLS buffer or NULL) asked
+//       once at pack-hold time for CW_ACT_CUSTOM: our path -> pack row act = 1D5F0 (custom file from archive_20), else act stays
+//       7069 (katana) with one log line. Nothing else changes: same hooks, same holding, same routing gates.
 #include "custom_weapon.h"
 
 static volatile LONG g_cw_on, g_cw_moves, g_cw_status = 1;   // status 1 not checked, 0 ready, -1 off for this session
@@ -42,6 +45,7 @@ static uint64_t (*o_cw95)(uint64_t, uint32_t); static uint32_t (*o_cwMap)(uint32
 static volatile DWORD g_cw_routeTid;
 static uint64_t g_cw_lastCtrl; static volatile LONG g_cw_lastPack, g_cw_installs; static uint32_t g_cw_lastA68;
 static uint64_t g_cw_pack; static DWORD g_cw_acqT;
+static uint32_t g_cw_act;                                    // action file of our pack row (0 = not decided yet)
 static int g_cw_refTries; static DWORD g_cw_refT;
 
 static void CwDone(int ok, const char* fmt, ...) {
@@ -285,6 +289,22 @@ static uint8_t CwH2(uint64_t ctrl, uint8_t force) {  // 74C1DC weapon-form refre
     return r;
 }
 static uint64_t g_cw_lookupKey;
+// the path the game maps CW_ACT_CUSTOM to (copied out of its TLS buffer), NULL = unknown id / check failed. Game thread.
+static __attribute__((noinline)) const char* CwActPath(void) {
+    static char path[128];
+    const uintptr_t f = Grva(0x3F5BA0) ? B + Grva(0x3F5BA0) : 0;
+    if (!EwBytes(f, "40 53 48 83 EC 20 48 8B 1D ?? ?? ?? ?? 8B D1 48 8B 0B E8 79 00 00 00 83 F8 FF 74 2F")) {
+        Log("CUSTOM WEAPON: LfmFileIdGetPath 3F5BA0 bytes differ - custom action file not checked");
+        return 0;
+    }
+    __try {
+        const char* p = ((const char* (*)(uint32_t))f)(CW_ACT_CUSTOM);
+        if (!p) return 0;
+        size_t n = 0; while (n < sizeof path - 1 && p[n]) { path[n] = p[n]; ++n; }
+        path[n] = 0;
+        return path;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+}
 static __attribute__((noinline)) const char* CwM2VerifyWhy(void) {
     if (!MsReady()) return "the MovesetSwap code check failed (74C1DC / 74C608 / 11793D0 / 133440)";
     const uintptr_t st = Grva(0x2944862) ? B + Grva(0x2944862) : 0, pl = Grva(0x1C32773) ? B + Grva(0x1C32773) : 0;
@@ -311,10 +331,15 @@ static __attribute__((noinline)) const char* CwM2VerifyWhy(void) {
         const uint64_t kat = ((uint64_t (*)(uint64_t, uint32_t))g_cw_f95)(tbl, CW_PACK_KATANA);
         uint8_t kr[CW_FORM_ROW];
         if (!kat || !EwRd(kat, kr, CW_FORM_ROW)) return "katana form row (pack 184) not found";
-        const char* w = CwRowClone(kr, 0, g_cw_formRow);
+        const char* whyAct = 0;
+        const uint32_t act = CwPickAct(g_cw_moves != 0, CwActPath(), &whyAct);
+        const char* w = CwRowClone(kr, act, g_cw_formRow);
         if (w) return w;
-        if (CwU32(kr, 8) != CW_ACT_FILE) Log("CUSTOM WEAPON: note: the katana action file is %X here (M2a uses it as it is)", CwU32(kr, 8));
-        if (!CwRowCloneOk(g_cw_formRow, kr, 0)) return "form row clone check failed";
+        if (CwU32(kr, 8) != CW_ACT_FILE) Log("CUSTOM WEAPON: note: the katana action file is %X here", CwU32(kr, 8));
+        if (!CwRowCloneOk(g_cw_formRow, kr, act)) return "form row clone check failed";
+        g_cw_act = CwU32(g_cw_formRow, 8);
+        if (act) Log("CUSTOM WEAPON: custom action file %X found (%s) - pack 1F0 plays the custom moveset", act, CW_ACT_CUSTOM_PATH);
+        else Log("CUSTOM WEAPON: custom action file not used: %s - pack 1F0 uses the katana file %X", whyAct, g_cw_act);
         if (((uint64_t (*)(uint64_t, uint32_t))g_cw_f95)(tbl, CW_PACK)) return "pack id 1F0 already has a form row";
         uint64_t g = 0, pk = 0; Rd64(g_ms_gPacks, &g);
         if (!g) return "object manager not up";
@@ -462,8 +487,8 @@ static void CwDiag(void) {
     Log("CMD cw: Enabled %d Moves %d status %d m2 %d, item %X donor %X, row +%llX patched %d (+0x58 %X +0xBC %X +0x68 %X name '%s'), text %d/%d, owned %d, granted %llX",
         (int)g_cw_on, (int)g_cw_moves, (int)g_cw_status, (int)g_cw_m2, g_cw_item, g_cw_donor, (unsigned long long)ra, (int)g_cw_patched, rr ? CwU32(row, 0x58) : 0,
         rr ? CwU32(row, 0xBC) : 0, rr ? CwU32(row, 0x68) : 0, nma, (int)g_cw_txt, (int)g_cw_txtOn, inv && EwReadBag(inv) ? CwOwned() : -1, g_cw_granted);
-    Log("CMD cw: pack 1F0 obj %llX loaded %d ready %d, routing %d, in hand %X%s, [ctrl+0xA68] %X [ctrl+0x1D8] %llX, last pack %X, custom installs %ld, online %d",
-        (unsigned long long)g_cw_pack, CwPackLoaded(), (int)g_cw_packReady, (int)g_cw_route, it, it && it == g_cw_item ? " (custom)" : "", a68, (unsigned long long)p1d8,
+    Log("CMD cw: pack 1F0 obj %llX (action file %X) loaded %d ready %d, routing %d, in hand %X%s, [ctrl+0xA68] %X [ctrl+0x1D8] %llX, last pack %X, custom installs %ld, online %d",
+        (unsigned long long)g_cw_pack, g_cw_act, CwPackLoaded(), (int)g_cw_packReady, (int)g_cw_route, it, it && it == g_cw_item ? " (custom)" : "", a68, (unsigned long long)p1d8,
         (unsigned)g_cw_lastPack, (long)g_cw_installs, EwOnline());
 }
 static void CwReset(void) {

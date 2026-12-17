@@ -114,6 +114,7 @@ static const GrDef k_grdefs[] = {
     {0x3EC0F4, GRV_CODE, "48 8B C4 48 89 58 18 57 48 81 EC D0 00 00 00 0F 29 70 E8 0F", 0, 0x0, 0, 0, 0, ""},  // frame_meter_game.h
     {0x3EFB90, GRV_CODE, "48 8B C4 48 89 58 18 66 89 50 10 55 56 57 41 54 41 55 41 56 41 57 48 8D 68 B1 48 81", 0, 0x0, 0, 0, 0, ""},  // frame_meter_game.h
     {0x3F21A4, GRV_CODE, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 30 0F B7 F2 48 8B F9 E8 ??", 0, 0x0, 0, 0, 0, ""},  // training.c
+    {0x3F5BA0, GRV_CODE, "40 53 48 83 EC 20 48 8B 1D ?? ?? ?? ?? 8B D1 48 8B 0B E8 79 00 00 00 83 F8 FF 74 2F", 0, 0x0, 0, 0, 0, ""},  // custom_weapon_game.h
     {0x3F9E58, GRV_CODE, "48 89 5C 24 10 55 56 57 41 56 41 57 48 8B EC 48 83 EC 70 48 8B 05 ?? ??", 0, 0x0, 0, 0, 0, ""},  // boss_insert_game.h, training.c
     {0x3FBCD4, GRV_CODE, "85 D2 74 13 83 FA 01 74 03 32 C0 C3", 0, 0x0, 0, 0, 0, ""},  // extra_weapons_game.h
     {0x400B14, GRV_CODE, "48 89 5C 24 08 57 48 83 EC 20 4C 8B 11 0F B7 FA", 0, 0x0, 0, 0, 0, ""},  // extra_weapons_game.h

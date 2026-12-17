@@ -910,6 +910,15 @@
    ]
   },
   {
+   "rva": "0x3F5BA0",
+   "kind": "code",
+   "pattern": "40 53 48 83 EC 20 48 8B 1D ?? ?? ?? ?? 8B D1 48 8B 0B E8 79 00 00 00 83 F8 FF 74 2F",
+   "offset": 0,
+   "used_in": [
+    "custom_weapon_game.h"
+   ]
+  },
+  {
    "rva": "0x3F9E58",
    "kind": "code",
    "pattern": "48 89 5C 24 10 55 56 57 41 56 41 57 48 8B EC 48 83 EC 70 48 8B 05 ?? ??",

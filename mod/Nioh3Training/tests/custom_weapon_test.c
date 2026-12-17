@@ -113,6 +113,20 @@ int main(void) {
     expect(CwRefreshPlan(1, CW_PACK, CW_PACK, 0, 0) == 0 && CwRefreshPlan(0, CW_PACK_KATANA, CW_PACK, 0, 0) == 0, "no refresh needed");
     expect(sizeof(CwInfo) % 4 == 0 && CW_PACK != CW_PACK_KATANA, "info size / pack ids");
     { int clash = 0; for (int i = 0; i < MS_NTYPES; ++i) clash |= kMsTypes[i].pack == CW_PACK; expect(!clash, "pack 1F0 is no vanilla pack"); }
+    // M2b: custom action file pick
+    { const char* why = 0;
+      expect(CwPickAct(1, CW_ACT_CUSTOM_PATH, &why) == CW_ACT_CUSTOM && !why, "act: archive_20 path -> custom file");
+      expect(CwPickAct(1, 0, &why) == 0 && why, "act: id unknown (layer missing) -> katana file");
+      expect(CwPickAct(1, "C3/6664C00FC78C5F48F0E94CD2CB86FB2B06E570B8C9BD94ACF4CC3D5E326459", &why) == 0 && why, "act: other path -> katana file");
+      expect(CwPickAct(1, "E5/BACBD3E27B01D264C1A78E5C267F1ADFA4E058B871F0CDFDDC87C3BE2E00B", &why) == 0, "act: truncated path refused");
+      expect(CwPickAct(0, CW_ACT_CUSTOM_PATH, &why) == 0 && why, "act: Moves off -> katana file");
+      expect(CwPickAct(1, CW_ACT_CUSTOM_PATH, 0) == CW_ACT_CUSTOM, "act: why may be NULL");
+      expect(strlen(CW_ACT_CUSTOM_PATH) == 65 && CW_ACT_CUSTOM != CW_ACT_FILE, "act: path shape / id differs from the katana file");
+      uint8_t kat[CW_FORM_ROW], row[CW_FORM_ROW]; memset(kat, 0, sizeof kat);
+      CwPut32(kat, 0, CW_KATANA); CwPut32(kat, 4, 0x67BE); CwPut32(kat, 8, CW_ACT_FILE); CwPut32(kat, 0xC, 0x96B8); CwPut32(kat, 0x14, 0x89035586); CwPut16(kat, 0x18, CW_PACK_KATANA); CwPut16(kat, 0x1A, (uint16_t)0x8000);
+      const uint32_t act = CwPickAct(1, CW_ACT_CUSTOM_PATH, 0);
+      expect(!CwRowClone(kat, act, row) && CwU32(row, 8) == CW_ACT_CUSTOM && CwU16(row, 0x18) == CW_PACK && CwRowCloneOk(row, kat, act), "row with the custom file");
+      expect(!CwRowClone(kat, CwPickAct(1, 0, 0), row) && CwU32(row, 8) == CW_ACT_FILE, "fallback row keeps the katana file"); }
     printf("%d/%d passed\n", g_n - g_fail, g_n);
     return g_fail != 0;
 }
