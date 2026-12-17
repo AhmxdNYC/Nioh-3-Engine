@@ -1,11 +1,11 @@
 {
- "_comment": "First custom moveset for the Custom Katana (notes/moveset-10 M3). Base: the installed katana action file 0x7069 (archive:katana). (a) PORTED ATTACK: odachi (CP_HUMAN_TACHI) mid-stance heavy 25040 (motion 2300, hash e5303f16) cloned as new action 25900 with the katana 25040 branch list (katana follow-ups / cancels); it needs the kit override out/kit/0x2082ad97.kidsobjdb (hash e5303f16 appended to CP_HUMAN_KATANA). Wired: HEAVY (cmd 1) during the mid light chain 25036..25039 -> 25900 (was -> dispatcher 639). (b) mid light chain hit power x2, first light hit (25036) ki cost 0.",
+ "_comment": "First custom moveset for the Custom Katana (notes/moveset-10 M3). Base: the installed katana action file 0x7069 (archive:katana). (a) PORTED ATTACK: odachi (CP_HUMAN_TACHI) mid-stance heavy 25040 (motion 2300, hash e5303f16) cloned as new action 26400 (0x6720: outside the Skill Mod range 0x6400-0x66FF) with the katana 25040 branch list (katana follow-ups / cancels); it needs the kit override out/kit/0x2082ad97.kidsobjdb (hash e5303f16 appended to CP_HUMAN_KATANA). Wired: HEAVY (cmd 1) during the mid light chain 25036..25039 -> 26400 (was -> dispatcher 639). (b) mid light chain hit power x2, first light hit (25036) ki cost 0.",
  "ops": [
-  {"op": "clone_action", "src_set": "archive:odachi", "src_id": 25040, "new_id": 25900, "branches": {"from_action": 25040}},
-  {"op": "set_branch", "action": 25036, "match": {"target": 639, "cmd_has": 1, "not": {"cond_has": 72}}, "all": true, "set": {"targets": [25900, 65535, 65535, 65535, 65535, 65535]}},
-  {"op": "set_branch", "action": 25037, "match": {"target": 639, "cmd_has": 1, "not": {"cond_has": 72}}, "all": true, "set": {"targets": [25900, 65535, 65535, 65535, 65535, 65535]}},
-  {"op": "set_branch", "action": 25038, "match": {"target": 639, "cmd_has": 1, "not": {"cond_has": 72}}, "all": true, "set": {"targets": [25900, 65535, 65535, 65535, 65535, 65535]}},
-  {"op": "set_branch", "action": 25039, "match": {"target": 639, "cmd_has": 1, "not": {"cond_has": 72}}, "all": true, "set": {"targets": [25900, 65535, 65535, 65535, 65535, 65535]}},
+  {"op": "clone_action", "src_set": "archive:odachi", "src_id": 25040, "new_id": 26400, "branches": {"from_action": 25040}},
+  {"op": "set_branch", "action": 25036, "match": {"target": 639, "cmd_has": 1, "not": {"cond_has": 72}}, "all": true, "set": {"targets": [26400, 65535, 65535, 65535, 65535, 65535]}},
+  {"op": "set_branch", "action": 25037, "match": {"target": 639, "cmd_has": 1, "not": {"cond_has": 72}}, "all": true, "set": {"targets": [26400, 65535, 65535, 65535, 65535, 65535]}},
+  {"op": "set_branch", "action": 25038, "match": {"target": 639, "cmd_has": 1, "not": {"cond_has": 72}}, "all": true, "set": {"targets": [26400, 65535, 65535, 65535, 65535, 65535]}},
+  {"op": "set_branch", "action": 25039, "match": {"target": 639, "cmd_has": 1, "not": {"cond_has": 72}}, "all": true, "set": {"targets": [26400, 65535, 65535, 65535, 65535, 65535]}},
   {"op": "set_hit", "action": 25036, "scale_power": 2},
   {"op": "set_hit", "action": 25037, "scale_power": 2},
   {"op": "set_hit", "action": 25038, "scale_power": 2},
