@@ -217,6 +217,58 @@ int main(){
  reset();g_openAfter.store(0);int before=threadAttempts;
  OpenPage();CHECK(threadAttempts==before+1);OpenPage();CHECK(threadAttempts==before+1);
  clockMs+=2000;OpenPage();CHECK(threadAttempts==before+2);
+
+ // LaunchModForge default-ON + toggle-OFF + clean Steam env + path validation tests
+ CHECK(IsTrustedForgeExePath(L"C:\\Games\\Nioh3\\Nioh3ModForge.exe"));
+ CHECK(!IsTrustedForgeExePath(L"Nioh3ModForge.exe"));
+ CHECK(!IsTrustedForgeExePath(L"C:\\Games\\..\\Nioh3ModForge.exe"));
+ CHECK(!IsTrustedForgeExePath(L"C:\\Games\\cmd.exe"));
+ wchar_t forgeIni[MAX_PATH]{};
+ CHECK(GetTempFileNameW(tempDir,L"n3f",0,forgeIni)!=0);
+ Configure(forgeIni);
+ CHECK(g_launchModForge); // default ON when LaunchModForge key is absent
+ CHECK(WritePrivateProfileStringW(L"Update",L"LaunchModForge",L"0",forgeIni));
+ Configure(forgeIni);
+ CHECK(!g_launchModForge);
+ g_forgeLaunched.store(false);
+ before=threadAttempts;
+ LaunchModForgeOnce();
+ CHECK(threadAttempts==before); // disabled -> never spawns thread
+ CHECK(WritePrivateProfileStringW(L"Update",L"LaunchModForge",L"1",forgeIni));
+ Configure(forgeIni);
+ CHECK(g_launchModForge);
+ g_forgeLaunched.store(false);
+ LaunchModForgeOnce();
+ CHECK(threadAttempts==before+1);
+ LaunchModForgeOnce();
+ CHECK(threadAttempts==before+1); // strictly once per game boot
+ CHECK(DeleteFileW(forgeIni));
+
+ // Direct LaunchModForgeSync test: verifies clean Steam env, arguments, and NIOH3_FORGE_CHECKED guard
+ SetEnvironmentVariableW(L"NIOH3_FORGE_CHECKED",nullptr);
+ SetEnvironmentVariableW(L"SteamAppId",L"3681010");
+ SetEnvironmentVariableW(L"SteamGameId",L"3681010");
+ SetEnvironmentVariableW(L"SteamOverlayGameId",L"3681010");
+ modulePath=L"C:\\Steam Games\\Nioh3\\Nioh3EngineFix.asi";
+ updaterAttributes=FILE_ATTRIBUTE_NORMAL;
+ processCalls.clear();
+ steamEnvLeaks=0;
+ CHECK(LaunchModForgeSync(testModule));
+ CHECK(processCalls.size()==1);
+ CHECK(processCalls[0].target==L"C:\\Steam Games\\Nioh3\\Nioh3ModForge.exe");
+ CHECK(processCalls[0].args==L"\"C:\\Steam Games\\Nioh3\\Nioh3ModForge.exe\" --check-update-prompt --root \"C:\\Steam Games\\Nioh3\"");
+ CHECK(steamEnvLeaks==0);
+ SetEnvironmentVariableW(L"NIOH3_FORGE_CHECKED",L"1");
+ processCalls.clear();
+ CHECK(!LaunchModForgeSync(testModule));
+ CHECK(processCalls.empty());
+ SetEnvironmentVariableW(L"NIOH3_FORGE_CHECKED",nullptr);
+ wineMode=true;
+ processCalls.clear();
+ CHECK(!LaunchModForgeSync(testModule));
+ CHECK(processCalls.empty());
+ wineMode=false;
+
  std::printf("PASS %d update-check assertions; no network, game or installed files accessed\n",checks);
 }
 

@@ -4,6 +4,8 @@
 namespace updatecheck {
 // Call once on the stats worker before its first Tick; configuration is immutable thereafter.
 void Configure(const wchar_t* iniPath);
+// Launch Nioh3ModForge.exe --check-update-prompt once at game boot when [Update] LaunchModForge=1 (default ON).
+void LaunchModForgeOnce();
 // Tick is called by the existing stats worker; it schedules at most one background request.
 void Tick(const char* installedVersion);
 // Menu reads a small immutable snapshot; no network, allocations or waits on HTTP here.

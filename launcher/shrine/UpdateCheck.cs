@@ -52,22 +52,30 @@ namespace Shrine {
     public static class UpdateChecker {
         public const string LatestReleaseApi = "https://api.github.com/repos/AhmxdNYC/Nioh-3-Engine/releases/latest";
         public const string ReleasesListApi = "https://api.github.com/repos/AhmxdNYC/Nioh-3-Engine/releases?per_page=10";
-        public const string FallbackInstalledVersion = "1.9.24";
-        public const string ForgeAppVersion = "1.0.0";
+        public const string FallbackInstalledVersion = "1.9.26";
+        public const string ForgeAppVersion = "1.9.26";
         public static Func<string> FetchJsonOverride;
         public static Func<string> FetchReleasesListOverride;
 
         public static string DetectInstalledVersion(string root) {
             if (!string.IsNullOrEmpty(root)) {
+                string bestVer = null;
+                DateTime bestTime = DateTime.MinValue;
                 foreach (string rel in new[] { "shrine-mod-version.txt", "shrine-version.txt", "Performance\\EngineFix\\Nioh3EngineFix.log", "Nioh3EngineFix.log" }) {
                     string p = Path.Combine(root, rel);
                     try {
                         if (!File.Exists(p) || AtomicIo.IsLink(p)) continue;
                         string head = ReadHead(p, 4096);
                         var m = Regex.Match(head, @"\bv?(\d+\.\d+\.\d+)\b");
-                        if (m.Success) return m.Groups[1].Value;
+                        if (!m.Success) continue;
+                        DateTime mtime = File.GetLastWriteTimeUtc(p);
+                        if (bestVer == null || mtime > bestTime) {
+                            bestVer = m.Groups[1].Value;
+                            bestTime = mtime;
+                        }
                     } catch { }
                 }
+                if (bestVer != null) return bestVer;
             }
             return FallbackInstalledVersion;
         }
@@ -226,6 +234,7 @@ namespace Shrine {
                 UpdateAvailable = CompareSemver(latest, installedVersion) > 0
             };
             object assetsObj;
+            int bestZipRank = 0;
             if (obj.TryGetValue("assets", out assetsObj) && assetsObj is object[]) {
                 foreach (object item in (object[])assetsObj) {
                     var ad = item as Dictionary<string, object>;
@@ -240,9 +249,18 @@ namespace Shrine {
                         info.UpdaterAssetUrl = durl;
                     else if (aname.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
                         && aname.IndexOf("source", StringComparison.OrdinalIgnoreCase) < 0
-                        && aname.IndexOf("forge", StringComparison.OrdinalIgnoreCase) < 0
-                        && string.IsNullOrEmpty(info.ModZipAssetUrl))
-                        info.ModZipAssetUrl = durl;
+                        && aname.IndexOf("forge", StringComparison.OrdinalIgnoreCase) < 0) {
+                        int rank = 0;
+                        if (aname.IndexOf("full-install", StringComparison.OrdinalIgnoreCase) >= 0) rank = 3;
+                        else if (aname.IndexOf("-win.zip", StringComparison.OrdinalIgnoreCase) >= 0) rank = 2;
+                        else if (aname.IndexOf("linux", StringComparison.OrdinalIgnoreCase) < 0
+                            && aname.IndexOf("combined", StringComparison.OrdinalIgnoreCase) < 0
+                            && aname.IndexOf("setup", StringComparison.OrdinalIgnoreCase) < 0) rank = 1;
+                        if (rank > bestZipRank) {
+                            bestZipRank = rank;
+                            info.ModZipAssetUrl = durl;
+                        }
+                    }
                 }
             }
             foreach (string raw in (body ?? "").Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries)) {
@@ -322,8 +340,12 @@ namespace Shrine {
                     if (!string.IsNullOrEmpty(stripPrefix) && rel.StartsWith(stripPrefix, StringComparison.OrdinalIgnoreCase))
                         rel = rel.Substring(stripPrefix.Length);
                     if (string.IsNullOrWhiteSpace(rel) || rel.Contains("..")) continue;
-                    // Never overwrite the launcher itself from a mod zip
-                    if (rel.Equals("Nioh3ModForge.exe", StringComparison.OrdinalIgnoreCase)) continue;
+                    // Never overwrite the launcher itself or unpack installer/docs from a mod zip
+                    string baseName = Path.GetFileName(rel);
+                    if (rel.Equals("Nioh3ModForge.exe", StringComparison.OrdinalIgnoreCase)
+                        || baseName.Equals("install_mod.py", StringComparison.OrdinalIgnoreCase)
+                        || baseName.StartsWith("Nioh3-Setup", StringComparison.OrdinalIgnoreCase)
+                        || baseName.StartsWith("README", StringComparison.OrdinalIgnoreCase)) continue;
 
                     string dest = Path.GetFullPath(Path.Combine(root, rel));
                     if (!dest.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase)) continue;
@@ -427,16 +449,17 @@ namespace Shrine {
             return staged;
         }
 
-        public static bool LaunchSelfUpdateSwap(string currentExePath, string stagedExePath, string gameRoot) {
+        public static bool LaunchSelfUpdateSwap(string currentExePath, string stagedExePath, string gameRoot, bool relaunchGui = true) {
             if (string.IsNullOrEmpty(currentExePath) || string.IsNullOrEmpty(stagedExePath) || !File.Exists(stagedExePath))
                 return false;
             string dir = Path.GetDirectoryName(currentExePath);
             string bat = Path.Combine(dir, ".forge-selfupdate.cmd");
             string rootArg = string.IsNullOrEmpty(gameRoot) ? "" : (" --root \"" + gameRoot.Replace("\"", "") + "\"");
+            string relaunchLine = relaunchGui ? ("start \"\" \"" + currentExePath + "\"" + rootArg + "\r\n") : "";
             string script = "@echo off\r\n"
                 + "ping 127.0.0.1 -n 2 >nul\r\n"
                 + "move /y \"" + stagedExePath + "\" \"" + currentExePath + "\" >nul\r\n"
-                + "start \"\" \"" + currentExePath + "\"" + rootArg + "\r\n"
+                + relaunchLine
                 + "del \"%~f0\" >nul 2>&1\r\n";
             File.WriteAllText(bat, script, Encoding.ASCII);
             Process.Start(new ProcessStartInfo("cmd.exe", "/c \"" + bat + "\"") {
@@ -484,6 +507,92 @@ namespace Shrine {
         public static string BuildSteamLaunchOption(string exePath) {
             if (string.IsNullOrWhiteSpace(exePath)) exePath = typeof(LaunchGuard).Assembly.Location;
             return "\"" + Path.GetFullPath(exePath) + "\" --launch-game -- %command%";
+        }
+
+        // Syncs [Update] LaunchModForge=1/0 in Nioh3EngineFix.ini (preserving all other keys/comments)
+        // and records standalone Mod Forge exe path in shrine-forge-path.txt so Nioh3EngineFix.asi can find it.
+        public static void SyncGameLaunchSetting(string gameRoot, bool enabled, string exePath) {
+            try {
+                if (string.IsNullOrWhiteSpace(gameRoot) || !Directory.Exists(gameRoot)) return;
+                var iniTargets = new List<string> { Path.Combine(gameRoot, "Nioh3EngineFix.ini") };
+                string l2Ini = Path.Combine(gameRoot, "Performance", "EngineFix", "Nioh3EngineFix.ini");
+                if (File.Exists(l2Ini) && !AtomicIo.IsLink(l2Ini)) iniTargets.Add(l2Ini);
+                foreach (string ini in iniTargets) {
+                    if (File.Exists(ini) && AtomicIo.IsLink(ini)) continue;
+                    WriteIniKeyAtomic(gameRoot, ini, "Update", "LaunchModForge", enabled ? "1" : "0");
+                }
+                if (!string.IsNullOrWhiteSpace(exePath) && File.Exists(exePath)) {
+                    string fullExe = Path.GetFullPath(exePath);
+                    string tempDir = Path.GetFullPath(Path.GetTempPath());
+                    if (!fullExe.StartsWith(tempDir, StringComparison.OrdinalIgnoreCase)
+                        && fullExe.EndsWith("Nioh3ModForge.exe", StringComparison.OrdinalIgnoreCase)) {
+                        string ptr = Path.Combine(gameRoot, "shrine-forge-path.txt");
+                        if (!File.Exists(ptr) || !AtomicIo.IsLink(ptr))
+                            AtomicIo.WriteBytesAtomic(gameRoot, ptr, new UTF8Encoding(false).GetBytes(fullExe + "\r\n"), "Forge path pointer is a link.");
+                    }
+                }
+            } catch { }
+        }
+
+        public static bool ReadGameLaunchSetting(string gameRoot, bool fallback) {
+            try {
+                if (string.IsNullOrWhiteSpace(gameRoot)) return fallback;
+                foreach (string ini in new[] { Path.Combine(gameRoot, "Nioh3EngineFix.ini"), Path.Combine(gameRoot, "Performance", "EngineFix", "Nioh3EngineFix.ini") }) {
+                    if (!File.Exists(ini) || AtomicIo.IsLink(ini)) continue;
+                    bool inUpdate = false;
+                    foreach (string raw in File.ReadAllLines(ini, Encoding.UTF8)) {
+                        string line = raw.Trim();
+                        if (line.StartsWith("[") && line.EndsWith("]")) {
+                            inUpdate = line.Substring(1, line.Length - 2).Trim().Equals("Update", StringComparison.OrdinalIgnoreCase);
+                            continue;
+                        }
+                        if (!inUpdate) continue;
+                        int eq = line.IndexOf('=');
+                        if (eq <= 0) continue;
+                        string key = line.Substring(0, eq).Trim();
+                        if (key.Equals("LaunchModForge", StringComparison.OrdinalIgnoreCase)) {
+                            string val = line.Substring(eq + 1).Trim();
+                            return val != "0" && !val.Equals("false", StringComparison.OrdinalIgnoreCase);
+                        }
+                    }
+                }
+            } catch { }
+            return fallback;
+        }
+
+        static void WriteIniKeyAtomic(string root, string iniPath, string section, string key, string value) {
+            var lines = File.Exists(iniPath) ? File.ReadAllLines(iniPath, Encoding.UTF8).ToList() : new List<string>();
+            int secIdx = -1, nextSecIdx = lines.Count, keyIdx = -1;
+            for (int i = 0; i < lines.Count; i++) {
+                string t = lines[i].Trim();
+                if (t.StartsWith("[") && t.EndsWith("]")) {
+                    string name = t.Substring(1, t.Length - 2).Trim();
+                    if (secIdx < 0 && name.Equals(section, StringComparison.OrdinalIgnoreCase)) {
+                        secIdx = i;
+                    } else if (secIdx >= 0) {
+                        nextSecIdx = i;
+                        break;
+                    }
+                } else if (secIdx >= 0) {
+                    int eq = t.IndexOf('=');
+                    if (eq > 0 && t.Substring(0, eq).Trim().Equals(key, StringComparison.OrdinalIgnoreCase)) {
+                        keyIdx = i;
+                        break;
+                    }
+                }
+            }
+            string kv = key + "=" + value;
+            if (keyIdx >= 0) lines[keyIdx] = kv;
+            else if (secIdx >= 0) lines.Insert(nextSecIdx, kv);
+            else {
+                if (lines.Count > 0 && !string.IsNullOrWhiteSpace(lines[lines.Count - 1])) lines.Add("");
+                lines.Add("[" + section + "]");
+                lines.Add(kv);
+            }
+            string parent = Path.GetDirectoryName(iniPath);
+            if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+            string text = string.Join("\r\n", lines.ToArray()) + "\r\n";
+            AtomicIo.WriteBytesAtomic(root, iniPath, new UTF8Encoding(false).GetBytes(text), Path.GetFileName(iniPath) + " is a link.");
         }
 
         // Registers "%APPDATA%\Microsoft\Windows\Start Menu\Programs\Nioh 3 Mod Forge.lnk"
@@ -559,6 +668,7 @@ namespace Shrine {
                     UseShellExecute = false,
                     WorkingDirectory = Path.GetDirectoryName(Path.GetFullPath(file)) ?? Environment.CurrentDirectory
                 };
+                psi.EnvironmentVariables["NIOH3_FORGE_CHECKED"] = "1";
                 using (var proc = Process.Start(psi)) {
                     if (proc != null) proc.WaitForExit();
                 }
@@ -579,8 +689,21 @@ namespace Shrine {
             string gameRoot = ResolveGameRoot(explicitRoot, settingsPath, pass);
             var prefs = ForgePrefs.Load(settingsPath);
 
+            if (postLaunchPrompt) {
+                if (!prefs.LaunchWithGame || !ReadGameLaunchSetting(gameRoot, true)) return 0;
+                // If the user already has the interactive Mod Forge window open, don't pop a duplicate checker.
+                try {
+                    System.Threading.Mutex existing;
+                    if (System.Threading.Mutex.TryOpenExisting("Local\\Nioh3ModForgeInteractive", out existing)) {
+                        existing.Dispose();
+                        return 0;
+                    }
+                } catch { }
+            }
+
             DualUpdateStatus dual = null;
-            if (prefs.AutoUpdateOnStartup && !string.IsNullOrEmpty(gameRoot)) {
+            bool shouldCheck = postLaunchPrompt ? prefs.LaunchWithGame : prefs.AutoUpdateOnStartup;
+            if (shouldCheck && !string.IsNullOrEmpty(gameRoot)) {
                 try { dual = UpdateChecker.CheckBoth(gameRoot); } catch { }
             }
 
@@ -604,6 +727,7 @@ namespace Shrine {
                         }
                         for (int i = 0; i < 40 && LiveBridge.IsGameRunning(); i++)
                             System.Threading.Thread.Sleep(250);
+                        System.Threading.Thread.Sleep(1500);
                     }
                     if (modUp && !LiveBridge.IsGameRunning()) {
                         if (!string.IsNullOrEmpty(dual.ModUpdate.ModZipAssetUrl))
@@ -619,7 +743,7 @@ namespace Shrine {
                     if (forgeUp && !string.IsNullOrEmpty(dual.ForgeUpdate.ForgeAssetUrl)) {
                         string exe = typeof(LaunchGuard).Assembly.Location;
                         string staged = UpdateChecker.DownloadSelfUpdate(dual.ForgeUpdate.ForgeAssetUrl, exe);
-                        UpdateChecker.LaunchSelfUpdateSwap(exe, staged, gameRoot);
+                        UpdateChecker.LaunchSelfUpdateSwap(exe, staged, gameRoot, false);
                     }
                 } catch { }
                 LaunchPassthroughOrSteam(pass);
@@ -634,7 +758,7 @@ namespace Shrine {
                     if (forgeUp && !string.IsNullOrEmpty(dual.ForgeUpdate.ForgeAssetUrl)) {
                         string exe = typeof(LaunchGuard).Assembly.Location;
                         string staged = UpdateChecker.DownloadSelfUpdate(dual.ForgeUpdate.ForgeAssetUrl, exe);
-                        UpdateChecker.LaunchSelfUpdateSwap(exe, staged, gameRoot);
+                        UpdateChecker.LaunchSelfUpdateSwap(exe, staged, gameRoot, false);
                     }
                 } catch { }
                 return 0;
@@ -718,6 +842,7 @@ namespace Shrine {
 
             if (postLaunchPrompt) {
                 btnRow.Children.Add(mkBtn("Dismiss", false, "launch"));
+                btnRow.Children.Add(mkBtn("Open Mod Forge", false, "open"));
                 btnRow.Children.Add(mkBtn("Update After Exit", false, "after-exit"));
                 btnRow.Children.Add(mkBtn("Update & Relaunch", true, "update"));
             } else {

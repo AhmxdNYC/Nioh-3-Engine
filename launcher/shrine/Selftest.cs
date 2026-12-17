@@ -1579,7 +1579,16 @@ namespace Shrine {
                     "cancelling key capture hides KeybindCaptureBanner cleanly");
             }
 
-            // Update button + Auto-update on startup preference + trusted asset URL validation
+            // Update button + Auto-update on startup + Launch with Nioh 3 preference + trusted asset URL validation
+            Check(desktop.LaunchWithGame, "LaunchWithGame defaults to true");
+            Click(desktop.Find<Button>("ToolsLaunchWithGameBtn"));
+            Check(!desktop.LaunchWithGame && !ForgePrefs.Load(settingsFile).LaunchWithGame
+                && !LaunchGuard.ReadGameLaunchSetting(desktop.ConnectedRoot, true),
+                "ToolsLaunchWithGameBtn toggles LaunchWithGame off, persists, and writes LaunchModForge=0 to Nioh3EngineFix.ini");
+            Click(desktop.Find<Button>("ToolsLaunchWithGameBtn"));
+            Check(desktop.LaunchWithGame && ForgePrefs.Load(settingsFile).LaunchWithGame
+                && LaunchGuard.ReadGameLaunchSetting(desktop.ConnectedRoot, false),
+                "ToolsLaunchWithGameBtn toggles LaunchWithGame back on and writes LaunchModForge=1 to Nioh3EngineFix.ini");
             Check(desktop.AutoUpdateOnStartup, "AutoUpdateOnStartup defaults to true");
             Click(desktop.Find<Button>("ToolsAutoUpdateBtn"));
             Check(!desktop.AutoUpdateOnStartup && !ForgePrefs.Load(settingsFile).AutoUpdateOnStartup,
@@ -1798,6 +1807,13 @@ namespace Shrine {
                 "LaunchGuard extracts passthrough %command% cleanly");
             Check(string.Equals(LaunchGuard.ResolveGameRoot(null, null, extracted), Path.GetFullPath(dir), StringComparison.OrdinalIgnoreCase),
                 "LaunchGuard resolves game root directly from Steam %command%");
+            string multiZipJson = "{\"tag_name\":\"v2.2.0\",\"html_url\":\"https://github.com/AhmxdNYC/Nioh-3-Engine/releases/tag/v2.2.0\",\"assets\":["
+                + "{\"name\":\"Nioh3-2.2.0-combined.zip\",\"browser_download_url\":\"https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/v2.2.0/Nioh3-2.2.0-combined.zip\"},"
+                + "{\"name\":\"Nioh3-2.2.0-linux.zip\",\"browser_download_url\":\"https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/v2.2.0/Nioh3-2.2.0-linux.zip\"},"
+                + "{\"name\":\"Nioh3-2.2.0-full-install.zip\",\"browser_download_url\":\"https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/v2.2.0/Nioh3-2.2.0-full-install.zip\"}]}";
+            var parsedZips = UpdateChecker.ParseReleaseJson("1.9.26", multiZipJson);
+            Check(parsedZips != null && parsedZips.ModZipAssetUrl.EndsWith("Nioh3-2.2.0-full-install.zip"),
+                "ParseReleaseJson prioritizes *-full-install.zip over combined/linux zips");
 
             // 5. Safe Mod Deletion (active/parked ASI, companion INI keep vs delete, plugins/*.dll, Layout-2 module)
             string delDir = Path.Combine(temp, "delete-mods");

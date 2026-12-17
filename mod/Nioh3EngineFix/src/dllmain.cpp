@@ -181,7 +181,7 @@
 //   list cut inside SynUploadCbvTable (never leaves a slot on a block of the retired list); CBF ([Patches] CBF = 0, test only,
 //   live Tuning.CBF / CBF_QUEUE / CBMODE bits 32 + 64): CB ring staged in system memory, one batched copy per game submission
 //   into a VRAM ring the CBVs point at (cbvstage.cpp)
-#define MOD_VERSION "1.9.25"
+#define MOD_VERSION "1.9.26"
 
 // ---- symbols shared with caves.asm -----------------------------------------------------------------------------
 extern "C" {
@@ -3942,6 +3942,7 @@ DWORD WINAPI Worker(LPVOID) {
             Snap p = take();
             uint64_t ikAgeSum = lat_agesum, ikAgeCnt = lat_agecnt, ikTo = lat_timeouts, ikKs = lat_kstock, ikKi = lat_kik;
             updatecheck::Configure(SelfPathWithExt(L".ini").c_str());
+            updatecheck::LaunchModForgeOnce();
             for (int sec = 1;; ++sec) {
                 Sleep(1000);
                 updatecheck::Tick(MOD_VERSION);

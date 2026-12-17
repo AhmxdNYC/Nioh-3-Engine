@@ -81,8 +81,11 @@ namespace Shrine {
                 }
             };
             LaunchGuard.EnsureStartMenuShortcut(typeof(Program).Assembly.Location);
-            liveDesktop = new Desktop(settings, root, root == null);
-            interactive.Run(liveDesktop.Window);
+            using (var interactiveLock = new System.Threading.Mutex(false, "Local\\Nioh3ModForgeInteractive")) {
+                liveDesktop = new Desktop(settings, root, root == null);
+                interactive.Run(liveDesktop.Window);
+                GC.KeepAlive(interactiveLock);
+            }
             return 0;
         }
 

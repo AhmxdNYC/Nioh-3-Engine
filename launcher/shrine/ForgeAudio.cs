@@ -21,6 +21,7 @@ namespace Shrine {
         public bool AutoFixLoader = true;
         public bool SoundEnabled = true;
         public bool AutoUpdateOnStartup = true;
+        public bool LaunchWithGame = true;
         public bool ShareDiagnosticData = true;
         public string LastAutoUpdateTag = "";
 
@@ -45,6 +46,7 @@ namespace Shrine {
                 if (dict.TryGetValue("autoFixLoader", out v) && v is bool) prefs.AutoFixLoader = (bool)v;
                 if (dict.TryGetValue("soundEnabled", out v) && v is bool) prefs.SoundEnabled = (bool)v;
                 if (dict.TryGetValue("autoUpdateOnStartup", out v) && v is bool) prefs.AutoUpdateOnStartup = (bool)v;
+                if (dict.TryGetValue("launchWithGame", out v) && v is bool) prefs.LaunchWithGame = (bool)v;
                 if (dict.TryGetValue("shareDiagnosticData", out v) && v is bool) prefs.ShareDiagnosticData = (bool)v;
                 if (dict.TryGetValue("lastAutoUpdateTag", out v) && v is string) prefs.LastAutoUpdateTag = (string)v;
             } catch { }
@@ -61,6 +63,7 @@ namespace Shrine {
                     { "autoFixLoader", AutoFixLoader },
                     { "soundEnabled", SoundEnabled },
                     { "autoUpdateOnStartup", AutoUpdateOnStartup },
+                    { "launchWithGame", LaunchWithGame },
                     { "shareDiagnosticData", ShareDiagnosticData },
                     { "lastAutoUpdateTag", LastAutoUpdateTag ?? "" }
                 });

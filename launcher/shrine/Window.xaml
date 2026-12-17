@@ -754,17 +754,24 @@
                   </StackPanel>
                 </DockPanel>
                 <DockPanel Margin="0,0,0,6">
+                  <Button Name="ToolsLaunchWithGameBtn" DockPanel.Dock="Right" Content="On" Width="88" Padding="10,5" FontSize="12.5" BorderBrush="#A89A6C" Foreground="#F6D86B"/>
+                  <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                    <TextBlock Text="Launch with Nioh 3 (auto-update mods)" Foreground="#F0EAE0" FontWeight="SemiBold" FontSize="13.5"/>
+                    <TextBlock Text="On by default — automatically checks for mod &amp; Mod Forge updates whenever you launch Nioh 3 and offers Update &amp; Relaunch. Toggle off anytime." Foreground="#A8A093" FontSize="12" TextWrapping="Wrap"/>
+                  </StackPanel>
+                </DockPanel>
+                <DockPanel Margin="0,0,0,6">
                   <Button Name="ToolsAutoUpdateBtn" DockPanel.Dock="Right" Content="On" Width="88" Padding="10,5" FontSize="12.5" BorderBrush="#A89A6C" Foreground="#F6D86B"/>
                   <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
-                    <TextBlock Text="Auto-update on startup" Foreground="#F0EAE0" FontWeight="SemiBold" FontSize="13.5"/>
-                    <TextBlock Text="Checks GitHub releases when Mod Forge opens (or before Steam launches Nioh 3 via Steam Launch Options)." Foreground="#A8A093" FontSize="12" TextWrapping="Wrap"/>
+                    <TextBlock Text="Auto-update on Mod Forge startup" Foreground="#F0EAE0" FontWeight="SemiBold" FontSize="13.5"/>
+                    <TextBlock Text="Checks GitHub releases automatically when you open Nioh 3 Mod Forge directly." Foreground="#A8A093" FontSize="12" TextWrapping="Wrap"/>
                   </StackPanel>
                 </DockPanel>
                 <DockPanel Margin="0,2,0,6">
                   <Button Name="CopySteamLaunchOptBtn" DockPanel.Dock="Right" Content="Copy Steam Option" Padding="11,5" FontSize="12" BorderBrush="#8E753F" Foreground="#F6D86B"/>
                   <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
-                    <TextBlock Text="Auto-check when launching Nioh 3 from Steam" Foreground="#F0EAE0" FontWeight="SemiBold" FontSize="13.5"/>
-                    <TextBlock Text="Paste into Steam → Nioh 3 → Properties → Launch Options so hitting Play checks for mod updates automatically before the game boots." Foreground="#A8A093" FontSize="12" TextWrapping="Wrap"/>
+                    <TextBlock Text="Optional pre-launch Steam wrapper (Linux / SteamOS / Pre-boot)" Foreground="#F0EAE0" FontWeight="SemiBold" FontSize="13.5"/>
+                    <TextBlock Text="Windows already auto-checks on every game launch when the toggle above is On. Use this Steam Launch Option on Linux/SteamOS or if you want checks before Nioh3.exe starts." Foreground="#A8A093" FontSize="12" TextWrapping="Wrap"/>
                   </StackPanel>
                 </DockPanel>
                 <DockPanel>

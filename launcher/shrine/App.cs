@@ -50,6 +50,7 @@ namespace Shrine {
         public bool AutoFixLoader { get { return prefs.AutoFixLoader; } }
         public bool SoundEnabled { get { return prefs.SoundEnabled; } }
         public bool AutoUpdateOnStartup { get { return prefs.AutoUpdateOnStartup; } }
+        public bool LaunchWithGame { get { return prefs.LaunchWithGame; } }
         public bool ShareDiagnosticData { get { return prefs.ShareDiagnosticData; } }
         CrashRecord pendingCrash;
 
@@ -108,6 +109,19 @@ namespace Shrine {
             Say(enabled
                 ? "Auto-update on startup is On — Mod Forge will check & apply new releases automatically."
                 : "Auto-update on startup is Off — use Check updates in the header whenever you want to update.");
+        }
+
+        public void SetLaunchWithGame(bool enabled) {
+            prefs.LaunchWithGame = enabled;
+            prefs.Save(settingsPath);
+            if (library != null)
+                LaunchGuard.SyncGameLaunchSetting(library.Root, enabled, typeof(Desktop).Assembly.Location);
+            SyncPrefButtons();
+            ForgeAudio.Play(enabled ? ForgeSound.ToggleOn : ForgeSound.ToggleOff);
+            ActivityLog.Record(library != null ? library.Root : null, "PREF_LAUNCH_WITH_GAME", enabled ? "ON" : "OFF");
+            Say(enabled
+                ? "Launch with Nioh 3 is On — launching Nioh 3 will automatically check for mod & Mod Forge updates."
+                : "Launch with Nioh 3 is Off — launching Nioh 3 will not open Mod Forge or check for updates.");
         }
 
         public void SetShareDiagnosticData(bool enabled) {
@@ -170,6 +184,12 @@ namespace Shrine {
                 toolsSnd.Content = prefs.SoundEnabled ? "On" : "Off";
                 toolsSnd.BorderBrush = Brush(prefs.SoundEnabled ? "#C8A858" : "#3A3024");
                 toolsSnd.Foreground = Brush(prefs.SoundEnabled ? "#F6D86B" : "#9A9182");
+            }
+            var toolsLaunch = Find<Button>("ToolsLaunchWithGameBtn");
+            if (toolsLaunch != null) {
+                toolsLaunch.Content = prefs.LaunchWithGame ? "On" : "Off";
+                toolsLaunch.BorderBrush = Brush(prefs.LaunchWithGame ? "#C8A858" : "#3A3024");
+                toolsLaunch.Foreground = Brush(prefs.LaunchWithGame ? "#F6D86B" : "#9A9182");
             }
             var toolsUpd = Find<Button>("ToolsAutoUpdateBtn");
             if (toolsUpd != null) {
@@ -322,6 +342,8 @@ namespace Shrine {
             Find<Button>("SoundToggleBtn").Click += delegate { SetSoundEnabled(!prefs.SoundEnabled); };
             Find<Button>("ToolsAutoFixBtn").Click += delegate { SetAutoFixLoader(!prefs.AutoFixLoader); };
             Find<Button>("ToolsSoundBtn").Click += delegate { SetSoundEnabled(!prefs.SoundEnabled); };
+            var launchBtn = Find<Button>("ToolsLaunchWithGameBtn");
+            if (launchBtn != null) launchBtn.Click += delegate { SetLaunchWithGame(!prefs.LaunchWithGame); };
             Find<Button>("ToolsAutoUpdateBtn").Click += delegate { SetAutoUpdateOnStartup(!prefs.AutoUpdateOnStartup); };
             Find<Button>("ToolsDataSharingBtn").Click += delegate { SetShareDiagnosticData(!prefs.ShareDiagnosticData); };
             Find<Button>("CrashReportBtn").Click += delegate { Run(ReportCrash); };
@@ -481,6 +503,7 @@ namespace Shrine {
             }
             library = candidate;
             connectedPatchLabel = DetectPatchLabel(candidate.Root);
+            LaunchGuard.SyncGameLaunchSetting(candidate.Root, prefs.LaunchWithGame, typeof(Desktop).Assembly.Location);
             lastLiveBadgeState = -1;
             lastConnectedRoot = null;
             settingsStore = new SettingsStore(candidate.Root);
