@@ -1,4 +1,4 @@
-// iatshim.h - IATS: undo the ASI loader's per-call shims on a few hot kernel32 imports ([Perf] IATS = 0 by default; #180786,
+// iatshim.h - IATS: undo the ASI loader's per-call shims on a few hot kernel32 imports ([Perf] IATS = 1 by default since #203269; #180786,
 // notes\cpu-hotspots-ally.md section 9). Header-only so tests\iatshim_test.cpp can run it on a fake image.
 // Ultimate ASI Loader (dinput8.dll) re-points some of the game's kernel32 IAT slots at its own wrappers (they exist for its
 // file-overload / plugin machinery). Once every ASI is loaded, the slots below only add one extra call per Sleep / SRW acquire /

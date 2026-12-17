@@ -721,7 +721,7 @@ struct Config {
     int esm1 = 0;  // 1.7.44 ESM1: directional ESM render target capped at 1024^2 (code bytes, next launch; notes\gpu-resolution-audit.md)
     // 1.7.23 LO (loadonly.cpp): GF/W6/RWb installed but on only inside 58A; *User = the keys as written in the ini
     int loadOnly = 0, gfUser = 0, w6User = 0, rwbUser = 0;
-    int iats = 0;  // #180786/#914 [Perf] IATS (undo the ASI loader IAT shims); ini only, next launch
+    int iats = 1;  // #180786/#914 [Perf] IATS (undo the ASI loader IAT shims; default on since #203269); ini only, next launch
     int gl1 = 0, lc = 0, lw = 0;  // 1.7.14 (loading / game-logic; ini only, next launch)
     int mlm = 1, tsq = 1, tsm = 1, utm = 1;  // v1.9.18 streaming & cache spin-lock fixes (default ON)
     // 1.7.0: GP GPU pass profiler ([Profiler]; gpuprof.cpp reads its own keys, these only decide the code checks)
@@ -4636,7 +4636,7 @@ DWORD WINAPI Worker(LPVOID) {
                 if (GetPrivateProfileIntW(k[0], k[1], 0, iniPath.c_str()))
                     Log("[%ls] %ls: moved to Nioh3BossRematch (set it in Nioh3BossRematch.ini; this ASI has no boss hooks since 1.7.41)", k[0], k[1]);
         }
-        if (cfg.iats || livectl::Enabled()) {  // #180786/#914 IATS (iatshim.h, [Perf] IATS = 0): undo the ASI loader's call shims on a few kernel32 import slots.
+        if (cfg.iats || livectl::Enabled()) {  // #180786/#914 IATS (iatshim.h, [Perf] IATS = 1 by default, #203269): undo the ASI loader's call shims on a few kernel32 import slots.
             // Runs here, after code decryption and the whole install phase, i.e. long after the loader has loaded every ASI.
             // With LiveCtl on and IATS = 0 the slots are only recorded, so a one-launch A/B can flip them (Tuning.IATS).
             iatshim::Hooks ih;
