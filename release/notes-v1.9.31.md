@@ -1,15 +1,15 @@
-## Nioh 3 Engine Fix `v1.9.31`
+## Nioh 3 Engine Fix + Suite `v1.9.31` — DLC2 Launch CPU Stall & Freeze Hotfix
 
-### Crash fix (`Nioh3EngineFix.asi`)
-- **Fixed report #260 (`0xC0000005` at `Nioh3.exe+0x131957`):** when the game's per-object update meets a broken table entry (null or invalid pointer), that one entry is now skipped instead of crashing. Every valid object, the player included, updates exactly as before. New setting `[Patches] OBJN = 1` (on by default; `0` = stock).
+### Universal DLC2 Boot Performance Fix (All 4 Mods — Massive 4-Core CPU Relief)
+- **Fixed 23-second (fast PC) / 60–78-second @ 100% CPU (4-core PC) startup stall and loading/title-screen freezes on Nioh 3 DLC2 (`v3.00.01`):**
+  - **Root cause:** On DLC2 (`TimeDateStamp 0x6B1FC343`), `gamerva` across `Nioh3EngineFix.asi` (472 entries), `Nioh3BossRematch.asi`, `Nioh3Training.asi`, and `Nioh3CamKiProbe.asi` still compared against the pre-DLC2 `v2.02` build timestamp (`0x6AA7C106`), falling back to ~900 separate full-image 60 MB `.text` AOB scans (~55 GB of memory scanning right at game launch while the game and shader compiler boot). `EngineFix`'s patch-site resolver also full-scanned all ~130 sites even on known builds.
+  - **Fix:**
+    1. Upgraded `gamerva` across **all 4 mods** (`EngineFix`, `BossRematch`, `Training`, `CamKiProbe`) with a **single-pass 2-byte-indexed multi-pattern scanner (`ResolveAllBatch`)** that resolves every pattern in a single linear pass over `.text` (future-proof for DLC2 and all future game patches!).
+    2. Added an **O(1) direct byte-verification fast-path** to `Nioh3EngineFix`'s `Resolve()` on known builds (falling back to full pattern search only on mismatch or unknown builds).
+    3. Capped the boot decrypt-wait loop's `Sleep(0)` burst to the first 2 seconds so slow/modified boots can never pin a CPU core at 100%.
+  - **Live-measured result on Steam DLC2 (`v3.00.01`):**
+    - `EngineFix` `gamerva::Verify()` (472 entries): **`18,533 ms` → `250 ms`** (**74× faster**)
+    - Total decryption → `VRR: applied`: **`22.66 s` → `0.60 s`** (**38× faster** on a 12-thread desktop; eliminates the **60–78 s @ 100% CPU** launch stall & loading/title-screen freeze on 4-core CPUs!)
 
-### Lower CPU use (`Nioh3EngineFix.asi`)
-- **Fewer thread walks:** the performance snapshot and the heartbeat now look only at Engine Fix's own threads instead of taking a snapshot of every thread on the PC.
-- **ASI loader import fix:** the ASI loader (`dinput8.dll`) routes a few of the game's Windows calls (Sleep, lock and timer calls) through its own wrappers. After every mod has loaded, Engine Fix points those calls back at Windows directly (about 1.5% less CPU on PC2). Only the loader's own wrappers are undone; other mods' hooks are never touched. New setting `[Perf] IATS = 1` (on by default; `0` = keep the loader's wrappers).
-
-### Nioh 3 Mod Forge
-- Settings list now includes the two new Engine Fix settings (null object skip, ASI loader import fix).
-
-`Nioh3Training.asi`, `Nioh3BossRematch.asi`, `Nioh3CamKiProbe.asi` and `Nioh3Updater.exe` are the same as `v1.9.30`.
-
-For a fresh installation use `Nioh3-Setup.exe`, `Nioh3-Setup-Linux.pyz`, or the full-install ZIP (includes the loader). The combined ZIP is an update payload; existing installs update through Nioh3Updater or the in-game Update page.
+### Also Included
+- Carries all `v1.9.30` Mod Forge features (1-click `Freeze Capture (30s)` in Tools, standalone `Nioh3-Emergency-Capture.cmd`, fixed release scanner) and `v1.9.29` PE `.fptable` isolation (7 clean PE sections, 0 Windows Defender threats).

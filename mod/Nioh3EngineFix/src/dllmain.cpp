@@ -182,7 +182,7 @@
 //   list cut inside SynUploadCbvTable (never leaves a slot on a block of the retired list); CBF ([Patches] CBF = 0, test only,
 //   live Tuning.CBF / CBF_QUEUE / CBMODE bits 32 + 64): CB ring staged in system memory, one batched copy per game submission
 //   into a VRAM ring the CBVs point at (cbvstage.cpp)
-#define MOD_VERSION "1.9.31"
+#define MOD_VERSION "1.9.32"
 
 // ---- symbols shared with caves.asm -----------------------------------------------------------------------------
 extern "C" {
@@ -1433,6 +1433,24 @@ bool Resolve(const gen::Site& s, const std::vector<Range>& ranges, bool known, I
         SiteOff(s);  // #169438: the group turns off like a pattern miss
         return false;
     }
+    if (known && s.rva >= (uint32_t)s.offset) {
+        const uint8_t* expectStart = g_base + s.rva - s.offset;
+        bool inExec = false;
+        for (const Range& r : ranges) {
+            if (expectStart >= r.p && expectStart + p.bytes.size() <= r.p + r.n) { inExec = true; break; }
+        }
+        if (inExec) {
+            bool ok = true;
+            for (size_t k = 0; k < p.bytes.size(); ++k) {
+                if (!p.wild[k] && expectStart[k] != p.bytes[k]) { ok = false; break; }
+            }
+            if (ok) {
+                it.addr = g_base + s.rva;
+                it.found = true;
+                return true;
+            }
+        }
+    }
     uint8_t* first = nullptr;
     int n = FindPattern(p, ranges, &first);
     if (n != 1) {
@@ -2443,7 +2461,8 @@ DWORD WINAPI Worker(LPVOID) {
             ready = FindPattern(sentinelPat, ExecRanges(), &f) == 1;
         }
         if (ready || GetTickCount() - t0 > (DWORD)cfg.decryptWaitSec * 1000) break;
-        Sleep((p12Pending || wcPending || as0Pending || asPending || rfPending || ptsPending || poPending) ? 0 : known ? 20 : 250);
+        const bool earlyBoot = (GetTickCount() - t0) < 2000;
+        Sleep((earlyBoot && (p12Pending || wcPending || as0Pending || asPending || rfPending || ptsPending || poPending)) ? 0 : known ? 20 : 250);
     }
     if (vsPending) vsPending = !memstats::BootIat(reinterpret_cast<uintptr_t>(g_base), vsIni.c_str(), &Log);
     if (poPending) poPending = poolopt::BootTry();

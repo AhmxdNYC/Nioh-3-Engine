@@ -1,8 +1,8 @@
 // Version resource shared by our mods. CompanyName must equal crashblame::kOurCompany (Nioh3EngineFix/src/crashblame.h):
 // the crash report blames a Nioh3*.asi on us only with this CompanyName (or none + one of our shipped names), #94704.
 1 VERSIONINFO
-FILEVERSION 1,9,31,0
-PRODUCTVERSION 1,9,31,0
+FILEVERSION 1,9,32,0
+PRODUCTVERSION 1,9,32,0
 FILEFLAGSMASK 0x3fL
 FILEFLAGS 0x0L
 FILEOS 0x40004L
@@ -15,12 +15,12 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "nioh3-engine mods"
       VALUE "FileDescription", "Nioh 3 Engine Fix - Performance, Frame Pacing & Stability Mod"
-      VALUE "FileVersion", "1.9.31.0"
+      VALUE "FileVersion", "1.9.32.0"
       VALUE "InternalName", "Nioh3EngineFix"
       VALUE "LegalCopyright", "Open Source (https://github.com/AhmxdNYC/Nioh-3-Engine)"
       VALUE "OriginalFilename", "Nioh3EngineFix.asi"
       VALUE "ProductName", "Nioh 3 engine mods"
-      VALUE "ProductVersion", "1.9.31.0"
+      VALUE "ProductVersion", "1.9.32.0"
     END
   END
   BLOCK "VarFileInfo"

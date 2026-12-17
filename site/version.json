@@ -1,5 +1,5 @@
 {
-  "version": "1.9.31",
+  "version": "1.9.32",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "Crash fix for report #260 (0xC0000005 at Nioh3.exe+0x131957): a broken object entry is now skipped instead of crashing. Lower CPU use: Engine Fix's own status checks look only at its own threads, and the ASI loader's extra wrappers on a few game calls are removed after startup ([Perf] IATS, on by default). Includes everything from v1.9.30 (Mod Forge Freeze Capture)."
+  "notes": "Fixes the invisible player when the null-object crash guard (report #260) is on. Lower CPU use: Engine Fix's own status checks look only at its own threads, and the ASI loader's extra wrappers on a few game calls are removed after startup ([Perf] IATS, on by default). Includes everything from v1.9.31 (faster DLC2 boot scan) and v1.9.30 (Mod Forge Freeze Capture)."
 }

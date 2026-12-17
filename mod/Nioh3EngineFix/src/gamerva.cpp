@@ -159,6 +159,107 @@ uint32_t Resolve(uint32_t rva) {
     return c - 1;
 }
 
+int ResolveAllBatch() {
+    if (g_exec.empty() || rvas::kCount <= 0) return 0;
+    std::vector<Pat> pats(rvas::kCount);
+    std::vector<uint16_t> aoff(rvas::kCount, 0);
+    std::vector<int32_t> head(65536, -1);
+    std::vector<int32_t> next(rvas::kCount, -1);
+    std::vector<uint8_t> batched(rvas::kCount, 0);
+    std::vector<int> hits(rvas::kCount, 0);
+    std::vector<const uint8_t*> firstHit(rvas::kCount, nullptr);
+
+    int queued = 0;
+    for (int i = 0; i < rvas::kCount; ++i) {
+        if (g_cache[i].load(std::memory_order_acquire) != 0) continue;
+        const rvas::Def& d = rvas::kDefs[i];
+        if (d.kind != rvas::kCode && d.kind != rvas::kGlobal) continue;
+        if (!Parse(d.pattern, pats[i])) continue;
+        int best = -1, bestScore = -1;
+        const Pat& p = pats[i];
+        for (size_t j = 0; j + 1 < p.n; ++j) {
+            if (!p.m[j] || !p.m[j + 1]) continue;
+            uint16_t k = (uint16_t)p.b[j] | ((uint16_t)p.b[j + 1] << 8);
+            int score = 10;
+            if (k == 0x0000 || k == 0xFFFF || k == 0xCCCC || k == 0x9090) score = 0;
+            else if (p.b[j] == 0x48 && (p.b[j + 1] == 0x8B || p.b[j + 1] == 0x89 || p.b[j + 1] == 0x83 || p.b[j + 1] == 0x8D || p.b[j + 1] == 0x85)) score = 1;
+            else if (p.b[j] == 0x4C && (p.b[j + 1] == 0x8B || p.b[j + 1] == 0x89 || p.b[j + 1] == 0x8D)) score = 2;
+            else if (p.b[j] == 0x24 && (p.b[j + 1] == 0x08 || p.b[j + 1] == 0x10 || p.b[j + 1] == 0x18 || p.b[j + 1] == 0x20 || p.b[j + 1] == 0x28 || p.b[j + 1] == 0x30)) score = 2;
+            else if (k == 0xC085 || k == 0xC985 || k == 0xC033 || k == 0x840F || k == 0x850F || k == 0x0001 || k == 0x0100) score = 2;
+            else if (p.b[j] == 0x00 || p.b[j + 1] == 0x00 || p.b[j] == 0xFF || p.b[j + 1] == 0xFF) score = 4;
+            if (score > bestScore) { bestScore = score; best = (int)j; if (score >= 10) break; }
+        }
+        if (best < 0) continue;
+        aoff[i] = (uint16_t)best;
+        uint16_t key = (uint16_t)p.b[best] | ((uint16_t)p.b[best + 1] << 8);
+        next[i] = head[key];
+        head[key] = i;
+        batched[i] = 1;
+        ++queued;
+    }
+    if (queued == 0) return 0;
+
+    auto scanSec = [](const uint8_t* lo, const uint8_t* hi,
+                      const int32_t* hd, const int32_t* nx,
+                      const Pat* ps, const uint16_t* ao,
+                      int* hs, const uint8_t** fh) -> bool {
+        if (!lo || hi - lo < 2) return true;
+        const uint8_t* end = hi - 1;
+        __try {
+            for (const uint8_t* q = lo; q < end; ++q) {
+                uint16_t k = (uint16_t)q[0] | ((uint16_t)q[1] << 8);
+                int32_t idx = hd[k];
+                while (idx >= 0) {
+                    if (hs[idx] < 2) {
+                        const Pat& p = ps[idx];
+                        const uint8_t* st = q - ao[idx];
+                        if (st >= lo && st + p.n <= hi) {
+                            bool ok = true;
+                            for (size_t j = 0; j < p.n; ++j) {
+                                if (p.m[j] && st[j] != p.b[j]) { ok = false; break; }
+                            }
+                            if (ok) {
+                                if (hs[idx]++ == 0) fh[idx] = st;
+                            }
+                        }
+                    }
+                    idx = nx[idx];
+                }
+            }
+            return true;
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+            return false;
+        }
+    };
+
+    for (const Sec& s : g_exec) {
+        if (!scanSec(s.p, s.p + s.n, head.data(), next.data(), pats.data(), aoff.data(), hits.data(), firstHit.data()))
+            return 0;  // fall back to individual scans on fault
+    }
+
+    int filled = 0;
+    for (int i = 0; i < rvas::kCount; ++i) {
+        if (!batched[i]) continue;
+        uint32_t resolved = 0;
+        if (hits[i] == 1 && firstHit[i]) {
+            const rvas::Def& d = rvas::kDefs[i];
+            const uintptr_t site = (uintptr_t)firstHit[i] + d.offset;
+            if (d.kind == rvas::kCode) {
+                resolved = (uint32_t)(site - g_base);
+            } else {
+                int32_t disp = 0;
+                memcpy(&disp, (const void*)(site + d.dispOff), 4);
+                const int64_t r = (int64_t)(site - g_base) + d.insnLen + disp + d.addend;
+                if (r > 0 && (uint64_t)r < g_hi) resolved = (uint32_t)r;
+            }
+        }
+        uint32_t expected0 = 0;
+        if (g_cache[i].compare_exchange_strong(expected0, resolved + 1, std::memory_order_release, std::memory_order_relaxed))
+            ++filled;
+    }
+    return filled;
+}
+
 }  // namespace
 
 void Init(uintptr_t base, bool known, void (*log)(const char*, ...)) {
@@ -179,6 +280,7 @@ void Init(uintptr_t base, bool known, void (*log)(const char*, ...)) {
 int Verify() {
     if (!g_base) return -1;
     const DWORD t0 = GetTickCount();
+    if (!g_known) ResolveAllBatch();
     int ok = 0, hooked = 0, iat = 0, none = 0, bad = 0;
     char miss[512] = "";
     for (int i = 0; i < rvas::kCount; ++i) {

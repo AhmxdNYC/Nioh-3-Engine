@@ -141,11 +141,116 @@ static void GrInit(uintptr_t base, void (*log)(const char*, ...)) {
         if (kind == N3KB_STRIPPED && log) log("known-stripped: v2.02 code without the Steam DRM wrapper (SizeOfImage 0x%X)", (unsigned)nt->OptionalHeader.SizeOfImage);
     }
 }
+static __attribute__((noinline)) int GrScanSectionBatch(
+    const uint8_t* lo, const uint8_t* hi,
+    const int32_t* hd, const int32_t* nx,
+    const GrPat* ps, const uint16_t* ao,
+    int* hs, const uint8_t** fh) {
+    if (!lo || hi - lo < 2) return 1;
+    const uint8_t* end = hi - 1;
+    __try {
+        for (const uint8_t* q = lo; q < end; ++q) {
+            uint16_t k = (uint16_t)q[0] | ((uint16_t)q[1] << 8);
+            int32_t idx = hd[k];
+            while (idx >= 0) {
+                if (hs[idx] < 2) {
+                    const GrPat* p = &ps[idx];
+                    const uint8_t* st = q - ao[idx];
+                    if (st >= lo && st + p->n <= hi) {
+                        int ok = 1;
+                        for (size_t j = 0; j < p->n; ++j) {
+                            if (p->m[j] && st[j] != p->b[j]) { ok = 0; break; }
+                        }
+                        if (ok) {
+                            if (hs[idx]++ == 0) fh[idx] = st;
+                        }
+                    }
+                }
+                idx = nx[idx];
+            }
+        }
+        return 1;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 0;
+    }
+}
+static void GrResolveAllBatch(void) {
+    if (g_gr_nexec <= 0 || GR_COUNT <= 0) return;
+    GrPat* pats = (GrPat*)calloc((size_t)GR_COUNT, sizeof(GrPat));
+    uint16_t* aoff = (uint16_t*)calloc((size_t)GR_COUNT, sizeof(uint16_t));
+    int32_t* head = (int32_t*)malloc(65536 * sizeof(int32_t));
+    int32_t* next = (int32_t*)malloc((size_t)GR_COUNT * sizeof(int32_t));
+    uint8_t* batched = (uint8_t*)calloc((size_t)GR_COUNT, 1);
+    int* hits = (int*)calloc((size_t)GR_COUNT, sizeof(int));
+    const uint8_t** firstHit = (const uint8_t**)calloc((size_t)GR_COUNT, sizeof(const uint8_t*));
+    if (!pats || !aoff || !head || !next || !batched || !hits || !firstHit) {
+        free(pats); free(aoff); free(head); free(next); free(batched); free(hits); free(firstHit);
+        return;
+    }
+    for (int k = 0; k < 65536; ++k) head[k] = -1;
+    for (int i = 0; i < GR_COUNT; ++i) next[i] = -1;
+
+    int queued = 0;
+    for (int i = 0; i < GR_COUNT; ++i) {
+        if (g_gr_cache[i] != 0) continue;
+        const GrDef* d = &k_grdefs[i];
+        if (d->kind != GRV_CODE && d->kind != GRV_GLOBAL) continue;
+        if (!GrParse(d->pattern, &pats[i])) continue;
+        int best = -1, bestScore = -1;
+        const GrPat* p = &pats[i];
+        for (size_t j = 0; j + 1 < p->n; ++j) {
+            if (!p->m[j] || !p->m[j + 1]) continue;
+            uint16_t k = (uint16_t)p->b[j] | ((uint16_t)p->b[j + 1] << 8);
+            int score = 10;
+            if (k == 0x0000 || k == 0xFFFF || k == 0xCCCC || k == 0x9090) score = 0;
+            else if (p->b[j] == 0x48 && (p->b[j + 1] == 0x8B || p->b[j + 1] == 0x89 || p->b[j + 1] == 0x83 || p->b[j + 1] == 0x8D || p->b[j + 1] == 0x85)) score = 1;
+            else if (p->b[j] == 0x4C && (p->b[j + 1] == 0x8B || p->b[j + 1] == 0x89 || p->b[j + 1] == 0x8D)) score = 2;
+            else if (p->b[j] == 0x24 && (p->b[j + 1] == 0x08 || p->b[j + 1] == 0x10 || p->b[j + 1] == 0x18 || p->b[j + 1] == 0x20 || p->b[j + 1] == 0x28 || p->b[j + 1] == 0x30)) score = 2;
+            else if (k == 0xC085 || k == 0xC985 || k == 0xC033 || k == 0x840F || k == 0x850F || k == 0x0001 || k == 0x0100) score = 2;
+            else if (p->b[j] == 0x00 || p->b[j + 1] == 0x00 || p->b[j] == 0xFF || p->b[j + 1] == 0xFF) score = 4;
+            if (score > bestScore) { bestScore = score; best = (int)j; if (score >= 10) break; }
+        }
+        if (best < 0) continue;
+        aoff[i] = (uint16_t)best;
+        uint16_t key = (uint16_t)p->b[best] | ((uint16_t)p->b[best + 1] << 8);
+        next[i] = head[key];
+        head[key] = i;
+        batched[i] = 1;
+        ++queued;
+    }
+    int ok = queued > 0;
+    for (int s = 0; ok && s < g_gr_nexec; ++s) {
+        if (!GrScanSectionBatch(g_gr_exec[s].p, g_gr_exec[s].p + g_gr_exec[s].n, head, next, pats, aoff, hits, firstHit))
+            ok = 0;
+    }
+    if (ok) {
+        for (int i = 0; i < GR_COUNT; ++i) {
+            if (!batched[i] || g_gr_cache[i] != 0) continue;
+            uint32_t resolved = 0;
+            if (hits[i] == 1 && firstHit[i]) {
+                const GrDef* d = &k_grdefs[i];
+                const uintptr_t site = (uintptr_t)firstHit[i] + d->offset;
+                if (d->kind == GRV_CODE) {
+                    resolved = (uint32_t)(site - g_gr_base);
+                } else {
+                    int32_t disp = 0;
+                    memcpy(&disp, (const void*)(site + d->dispOff), 4);
+                    const int64_t r = (int64_t)(site - g_gr_base) + d->insnLen + disp + d->addend;
+                    if (r > 0 && (uint64_t)r < g_gr_hi) resolved = (uint32_t)r;
+                }
+            }
+            g_gr_cache[i] = (LONG)resolved + 1;
+        }
+    }
+    free(pats); free(aoff); free(head); free(next); free(batched); free(hits); free(firstHit);
+}
+
 // Once .text is decrypted: logs "game RVAs (rvas.json, N entries): ..."; returns the number of entries NOT found at their expected
 // place (known build) / not resolved (other build, which also fills the cache so later lookups are a table read).
 static int GrVerify(void) {
     if (!g_gr_base) return -1;
     const DWORD t0 = GetTickCount();
+    if (!g_gr_known) GrResolveAllBatch();
     int ok = 0, iat = 0, none = 0, bad = 0, hooked = 0;
     char miss[512] = "";
     for (int i = 0; i < GR_COUNT; ++i) {

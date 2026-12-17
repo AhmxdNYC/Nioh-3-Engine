@@ -17,8 +17,8 @@ using System.Windows.Controls;
 [assembly: AssemblyCompany("nioh3-engine mods")]
 [assembly: AssemblyProduct("Nioh 3 Mod Forge")]
 [assembly: AssemblyCopyright("Open Source (https://github.com/AhmxdNYC/Nioh-3-Engine)")]
-[assembly: AssemblyVersion("1.9.31.0")]
-[assembly: AssemblyFileVersion("1.9.31.0")]
+[assembly: AssemblyVersion("1.9.32.0")]
+[assembly: AssemblyFileVersion("1.9.32.0")]
 
 namespace Shrine {
     static class Program {
