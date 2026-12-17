@@ -1724,6 +1724,20 @@ namespace Shrine {
                 && !string.IsNullOrEmpty(dualStatus.ForgeUpdate.ForgeAssetUrl),
                 "UpdateChecker parses independent Mod Suite and Mod Forge release channels cleanly");
 
+            // Regression: dedicated forge-v* release appearing AFTER a v* mod release that also bundles Nioh3ModForge.exe must still win
+            string outOfOrderJson = "["
+                + "{\"tag_name\":\"v1.9.29\",\"html_url\":\"https://github.com/AhmxdNYC/Nioh-3-Engine/releases/tag/v1.9.29\",\"body\":\"- Mod hotfix\","
+                + "\"assets\":[{\"name\":\"Nioh3-1.9.29-full-install.zip\",\"browser_download_url\":\"https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/v1.9.29/Nioh3-1.9.29-full-install.zip\"},"
+                + "{\"name\":\"Nioh3ModForge.exe\",\"browser_download_url\":\"https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/v1.9.29/Nioh3ModForge.exe\"}]},"
+                + "{\"tag_name\":\"forge-v1.9.30\",\"html_url\":\"https://github.com/AhmxdNYC/Nioh-3-Engine/releases/tag/forge-v1.9.30\",\"body\":\"- Freeze capture\","
+                + "\"assets\":[{\"name\":\"Nioh3ModForge.exe\",\"browser_download_url\":\"https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/forge-v1.9.30/Nioh3ModForge.exe\"}]}"
+                + "]";
+            var oooStatus = UpdateChecker.ParseReleasesList("1.9.29", "1.9.29", outOfOrderJson);
+            Check(oooStatus.ModUpdate != null && !oooStatus.ModUpdate.UpdateAvailable && oooStatus.ModUpdate.LatestVersion == "1.9.29"
+                && oooStatus.ForgeUpdate != null && oooStatus.ForgeUpdate.UpdateAvailable && oooStatus.ForgeUpdate.LatestVersion == "1.9.30"
+                && oooStatus.ForgeUpdate.ForgeAssetUrl.IndexOf("forge-v1.9.30", StringComparison.OrdinalIgnoreCase) >= 0,
+                "ParseReleasesList finds newer forge-v* release even when listed after v* mod release");
+
             desktop.ApplyDualUpdateStatus(dualStatus, true, "both");
             Check(Convert.ToString(desktop.Find<Button>("HeaderUpdateBtn").Content) == "2 Updates"
                 && desktop.Find<DockPanel>("ForgeUpdateBannerRow").Visibility == Visibility.Visible

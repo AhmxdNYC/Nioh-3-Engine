@@ -177,19 +177,20 @@ namespace Shrine {
                         || tag.StartsWith("launcher-", StringComparison.OrdinalIgnoreCase);
 
                     if (isForgeTag) {
-                        if (res.ForgeUpdate == null)
-                            res.ForgeUpdate = ParseReleaseDict(installedForgeVersion, obj, "forge");
+                        var candidate = ParseReleaseDict(installedForgeVersion, obj, "forge");
+                        if (candidate != null && !string.IsNullOrEmpty(candidate.ForgeAssetUrl)
+                            && (res.ForgeUpdate == null || CompareSemver(candidate.LatestVersion, res.ForgeUpdate.LatestVersion) >= 0))
+                            res.ForgeUpdate = candidate;
                     } else {
-                        if (res.ModUpdate == null)
-                            res.ModUpdate = ParseReleaseDict(installedModVersion, obj, "mods");
-                        // If a mod release also bundles Nioh3ModForge.exe and no dedicated forge tag exists yet, inspect it for Forge asset too
-                        if (res.ForgeUpdate == null) {
-                            var candidate = ParseReleaseDict(installedForgeVersion, obj, "forge");
-                            if (candidate != null && !string.IsNullOrEmpty(candidate.ForgeAssetUrl))
-                                res.ForgeUpdate = candidate;
-                        }
+                        var modCand = ParseReleaseDict(installedModVersion, obj, "mods");
+                        if (modCand != null && (res.ModUpdate == null || CompareSemver(modCand.LatestVersion, res.ModUpdate.LatestVersion) > 0))
+                            res.ModUpdate = modCand;
+                        // If a mod release also bundles Nioh3ModForge.exe, compare against best Forge release found so far
+                        var forgeCand = ParseReleaseDict(installedForgeVersion, obj, "forge");
+                        if (forgeCand != null && !string.IsNullOrEmpty(forgeCand.ForgeAssetUrl)
+                            && (res.ForgeUpdate == null || CompareSemver(forgeCand.LatestVersion, res.ForgeUpdate.LatestVersion) > 0))
+                            res.ForgeUpdate = forgeCand;
                     }
-                    if (res.ModUpdate != null && res.ForgeUpdate != null) break;
                 }
             } catch { }
             return res;
