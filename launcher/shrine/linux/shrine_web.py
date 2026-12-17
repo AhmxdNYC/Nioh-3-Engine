@@ -458,6 +458,8 @@ def main(argv=None) -> int:
             return subprocess.call(passthrough)
         steam_launch()
         return 0
+    if not a.no_browser:
+        lib.ensure_linux_desktop_entry(__file__)
     state = ForgeState(a.settings, initial_root=a.root, discover=a.root is None)
     srv, _tok = create_server(state, port=a.port)
     url = f"http://127.0.0.1:{srv.server_address[1]}/"

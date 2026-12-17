@@ -1329,6 +1329,8 @@ def main(argv=None) -> int:
             return subprocess.call(passthrough)
         steam_launch()
         return 0
+    if not a.shot:
+        lib.ensure_linux_desktop_entry(__file__)
     if not HAS_TK:
         import shrine_web
         return shrine_web.main(argv)

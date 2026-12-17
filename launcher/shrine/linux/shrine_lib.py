@@ -1418,3 +1418,39 @@ def settings_path() -> str:
         base = os.environ.get("LOCALAPPDATA", base)
         return os.path.join(base, "Nioh3Shrine", "game-folder.txt")
     return os.path.join(base, "nioh3-shrine", "game-folder.txt")
+
+
+def ensure_linux_desktop_entry(launcher_script: str) -> None:
+    """Register ~/.local/share/applications/nioh3-mod-forge.desktop so Linux app search finds Nioh 3 Mod Forge."""
+    if os.name == "nt":
+        return
+    try:
+        full = os.path.abspath(launcher_script)
+        if not os.path.isfile(full) or full.startswith("/tmp/") or "/tmp/" in full:
+            return
+        sh_path = os.path.join(os.path.dirname(full), "shrine.sh")
+        exec_line = f'sh "{sh_path}"' if os.path.isfile(sh_path) else f'python3 "{full}"'
+        apps_dir = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share"), "applications")
+        if not os.path.isdir(apps_dir):
+            return
+        desktop_path = os.path.join(apps_dir, "nioh3-mod-forge.desktop")
+        content = (
+            "[Desktop Entry]\n"
+            "Type=Application\n"
+            "Name=Nioh 3 Mod Forge\n"
+            "Comment=Manage Nioh 3 mods, settings, and keybinds cleanly with automatic coexistence\n"
+            f"Exec={exec_line}\n"
+            "Terminal=false\n"
+            "Categories=Game;Utility;\n"
+        )
+        if os.path.isfile(desktop_path):
+            try:
+                if open(desktop_path, "r", encoding="utf-8").read() == content:
+                    return
+            except OSError:
+                pass
+        with open(desktop_path, "w", encoding="utf-8") as fh:
+            fh.write(content)
+        os.chmod(desktop_path, 0o755)
+    except OSError:
+        pass
