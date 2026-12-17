@@ -71,6 +71,23 @@ int main() {
     CHECK(after.size() + 40 <= walk.size());
     std::printf("after exit %zu threads, stale %d\n", after.size(), stale);
 
+    // #203132: callers (perfsnap, heartbeat, FLP) keep a handle per thread. An exited thread whose handle is still
+    // open must not come back from the walk, or the cached handle keeps it listed forever (PC2 live: 291 vs 263).
+    HANDLE held[8];
+    for (HANDLE& h : held) h = CreateThread(nullptr, 0, [](LPVOID) -> DWORD { return 0; }, nullptr, 0, nullptr);
+    WaitForMultipleObjects(8, held, TRUE, 10000);
+    std::vector<DWORD> heldIds;
+    for (HANDLE h : held) heldIds.push_back(GetThreadId(h));  // handles stay OPEN for the walk
+    std::vector<DWORD> withHeld;
+    CHECK(ownthreads::ForEach([&](DWORD tid, HANDLE) { withHeld.push_back(tid); }));
+    int heldStale = 0;
+    for (DWORD id : heldIds) heldStale += std::count(withHeld.begin(), withHeld.end(), id) ? 1 : 0;
+    CHECK(heldStale == 0);
+    std::sort(withHeld.begin(), withHeld.end());
+    CHECK(withHeld == ToolhelpOwn());
+    for (HANDLE h : held) CloseHandle(h);
+    std::printf("exited but handle held: walk %zu threads, stale %d\n", withHeld.size(), heldStale);
+
     // timing: own walk vs a system-wide snapshot (the cost the swap removes)
     LARGE_INTEGER f, a, b;
     QueryPerformanceFrequency(&f);
