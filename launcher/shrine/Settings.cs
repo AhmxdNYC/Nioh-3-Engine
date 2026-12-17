@@ -756,7 +756,9 @@ namespace Shrine {
 
                     string stem = Path.GetFileNameWithoutExtension(full);
                     string displayName = FriendlyThirdPartyModName(stem);
-                    var cat = ParseGenericIniCategory(full, "Installed Mods", displayName, stem, true);
+                    bool isGfx = stem.Equals("ReShade", StringComparison.OrdinalIgnoreCase)
+                        || stem.Equals("OptiScaler", StringComparison.OrdinalIgnoreCase);
+                    var cat = ParseGenericIniCategory(full, isGfx ? "Graphics & Overlays" : "Installed Mods", displayName, stem, true);
                     if (cat != null && cat.Items.Count > 0) {
                         discovered.Add(cat);
                         coveredInis.Add(full);

@@ -1861,6 +1861,18 @@ namespace Shrine {
                 && File.Exists(Path.Combine(gfxGame, "OptiScaler.ini"))
                 && optiNote.Contains("ReShade64.dll"),
                 "Dropping OptiScaler over ReShade auto-chains ReShade -> ReShade64.dll so both coexist");
+            var gfxMods = glib.Read();
+            Check(gfxMods.Any(m => m.IsOverlay && m.DisplayName == "OptiScaler" && m.Name == "dxgi.dll")
+                && gfxMods.Any(m => m.IsOverlay && m.DisplayName == "ReShade" && m.Name == "ReShade64.dll"),
+                "Library.Read surfaces OptiScaler and ReShade as toggleable overlay cards");
+            var gfxCats = Arrangement.Read(gfxGame, gfxMods.Select(m => m.Name));
+            var overlayCat = gfxCats.FirstOrDefault(c => c.Name == Arrangement.DefaultOverlays);
+            Check(overlayCat != null && overlayCat.Mods.Contains("dxgi.dll") && overlayCat.Mods.Contains("ReShade64.dll"),
+                "Arrangement automatically places ReShade and OptiScaler under Graphics & Overlays");
+            var optiCard = gfxMods.First(m => m.Name == "dxgi.dll");
+            glib.Toggle(optiCard);
+            Check(File.Exists(Path.Combine(gfxGame, "dxgi.dll.shrine-off")) && !File.Exists(Path.Combine(gfxGame, "dxgi.dll")),
+                "Toggling OptiScaler overlay parks dxgi.dll cleanly as dxgi.dll.shrine-off");
         }
 
         static List<TextBlock> WalkTextBlocks(object node) {

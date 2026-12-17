@@ -334,6 +334,10 @@ namespace Shrine {
                         Foreground = Brush(entry.IsModEnabled ? "#D4B254" : "#6E6758"),
                         FontSize = 11.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center
                     });
+                    if (string.Equals(entry.ModKey, "ReShade", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(entry.ModKey, "OptiScaler", StringComparison.OrdinalIgnoreCase)) {
+                        modLeft.Children.Add(Pill("GRAPHICS & OVERLAYS", "#C8A858", "#1F1810", "Graphics overlay shortcut"));
+                    }
                     if (!entry.IsModEnabled) {
                         modLeft.Children.Add(Pill("MOD OFF", "#8C8678", "#14110E", "This mod is currently disabled in the Mods tab"));
                     }

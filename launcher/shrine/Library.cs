@@ -15,6 +15,7 @@ namespace Shrine {
         public string ModuleKey;
         public bool Enabled;
         public bool Conflict;
+        public bool IsOverlay;
         public long Bytes;
         public bool IsModule { get { return !string.IsNullOrEmpty(ModuleKey); } }
     }
@@ -352,6 +353,32 @@ namespace Shrine {
                 throw new IOException("Choose a plugin with a valid .dll filename.");
         }
 
+        public static bool IsOverlayFileName(string name) {
+            if (string.IsNullOrWhiteSpace(name)) return false;
+            if (name != Path.GetFileName(name) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return false;
+            if (name.Equals("dxgi.dll", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("d3d12.dll", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("ReShade64.dll", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("OptiScaler.dll", StringComparison.OrdinalIgnoreCase))
+                return true;
+            return (name.EndsWith(".addon", StringComparison.OrdinalIgnoreCase) && name.Length > 6)
+                || (name.EndsWith(".addon64", StringComparison.OrdinalIgnoreCase) && name.Length > 8);
+        }
+
+        static string OverlayDisplayName(string name, byte[] bytes) {
+            if (name.EndsWith(".addon", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".addon64", StringComparison.OrdinalIgnoreCase))
+                return "RenoDX — " + Path.GetFileNameWithoutExtension(name);
+            if (bytes != null) {
+                if (IndexOf(bytes, Ascii("OptiScaler")) >= 0) return "OptiScaler";
+                if (IndexOf(bytes, Ascii("SpecialK")) >= 0 || IndexOf(bytes, Ascii("Special K")) >= 0) return "Special K";
+                if (IndexOf(bytes, Ascii("reshade.me")) >= 0 || IndexOf(bytes, Ascii("crosire")) >= 0
+                    || IndexOf(bytes, Ascii("ReShade64")) >= 0 || IndexOf(bytes, Utf16Le("ReShade")) >= 0)
+                    return "ReShade";
+                if (IndexOf(bytes, Ascii("dxvk")) >= 0 || IndexOf(bytes, Ascii("vkd3d")) >= 0) return "DXVK / VKD3D";
+            }
+            return Path.GetFileNameWithoutExtension(name);
+        }
+
         string Inside(string name) {
             if (name.StartsWith(PluginPrefix, StringComparison.OrdinalIgnoreCase)) {
                 string file = name.Substring(PluginPrefix.Length);
@@ -362,7 +389,7 @@ namespace Shrine {
                     throw new IOException("The mod path leaves the plugins folder.");
                 return pfull;
             }
-            Validate(name);
+            if (!IsOverlayFileName(name)) Validate(name);
             string full = Path.GetFullPath(Path.Combine(Root, name));
             string root = Root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
             if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase))
@@ -395,6 +422,39 @@ namespace Shrine {
                     SourceFile = raw,
                     Enabled = !off,
                     Bytes = info.Length,
+                    Conflict = IsLink(path)
+                });
+            }
+            // Graphics overlays (ReShade, OptiScaler, Special K, DXVK, RenoDX *.addon64) — active or parked .shrine-off
+            foreach (var path in Directory.EnumerateFiles(Root)) {
+                string raw = Path.GetFileName(path);
+                bool off = raw.EndsWith(Parked, StringComparison.OrdinalIgnoreCase);
+                string baseName = off ? raw.Substring(0, raw.Length - Parked.Length) : raw;
+                if (!IsOverlayFileName(baseName)) continue;
+                bool isAddon = baseName.EndsWith(".addon", StringComparison.OrdinalIgnoreCase)
+                    || baseName.EndsWith(".addon64", StringComparison.OrdinalIgnoreCase);
+                byte[] sample = null;
+                if (!isAddon && !IsLink(path)) {
+                    try {
+                        var fi = new FileInfo(path);
+                        if (fi.Length == 0 || fi.Length > MaxBytes) continue;
+                        sample = File.ReadAllBytes(path);
+                        if (!IsKnownGraphicsProxy(sample)) continue;
+                    } catch { continue; }
+                }
+                Mod other;
+                if (mods.TryGetValue(baseName, out other)) {
+                    other.Conflict = true;
+                    other.ClashWith = raw;
+                    continue;
+                }
+                mods.Add(baseName, new Mod {
+                    Name = baseName,
+                    SourceFile = raw,
+                    DisplayName = OverlayDisplayName(baseName, sample),
+                    Enabled = !off,
+                    IsOverlay = true,
+                    Bytes = new FileInfo(path).Length,
                     Conflict = IsLink(path)
                 });
             }
@@ -487,6 +547,16 @@ namespace Shrine {
         public string CompanionConfigPath(Mod mod) {
             if (mod == null || string.IsNullOrEmpty(mod.Name) || mod.IsModule || HasModulePrefix(mod.Name)) return null;
             try {
+                if (mod.IsOverlay) {
+                    if (string.Equals(mod.DisplayName, "ReShade", StringComparison.OrdinalIgnoreCase)) {
+                        string rs = Path.Combine(Root, "ReShade.ini");
+                        if (File.Exists(rs) && !IsLink(rs)) return rs;
+                    } else if (string.Equals(mod.DisplayName, "OptiScaler", StringComparison.OrdinalIgnoreCase)) {
+                        string op = Path.Combine(Root, "OptiScaler.ini");
+                        if (File.Exists(op) && !IsLink(op)) return op;
+                    }
+                    return null;
+                }
                 if (mod.Name.StartsWith(PluginPrefix, StringComparison.OrdinalIgnoreCase)) {
                     string rel = mod.Name.Substring(PluginPrefix.Length);
                     string ini = Path.Combine(Root, "plugins", Path.GetFileNameWithoutExtension(rel) + ".ini");

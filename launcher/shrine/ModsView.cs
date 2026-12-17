@@ -586,6 +586,12 @@ namespace Shrine {
             string stem = Path.GetFileNameWithoutExtension(item.Name.Replace('/', '\\'));
             string key = item.ModuleKey ?? stem;
             if (string.IsNullOrEmpty(stem)) return null;
+            if (item.IsOverlay && !string.IsNullOrEmpty(item.DisplayName)) {
+                if (item.DisplayName.Equals("ReShade", StringComparison.OrdinalIgnoreCase))
+                    return settingsStore.Categories.FirstOrDefault(c => !string.IsNullOrEmpty(c.IniPath) && Path.GetFileName(c.IniPath).Equals("ReShade.ini", StringComparison.OrdinalIgnoreCase));
+                if (item.DisplayName.Equals("OptiScaler", StringComparison.OrdinalIgnoreCase))
+                    return settingsStore.Categories.FirstOrDefault(c => !string.IsNullOrEmpty(c.IniPath) && Path.GetFileName(c.IniPath).Equals("OptiScaler.ini", StringComparison.OrdinalIgnoreCase));
+            }
             if (stem.Equals("Nioh3EngineFix", StringComparison.OrdinalIgnoreCase) || key.Equals("EngineFix", StringComparison.OrdinalIgnoreCase))
                 return settingsStore.Categories.FirstOrDefault(c => c.Group == "Engine Fix");
             if (stem.Equals("Nioh3BossRematch", StringComparison.OrdinalIgnoreCase) || key.Equals("BossRematch", StringComparison.OrdinalIgnoreCase))
@@ -634,6 +640,7 @@ namespace Shrine {
             foreach (var e in keybindStore.Entries) {
                 if (!e.IsActive) continue;
                 bool match = string.Equals(e.ModKey, item.Name, StringComparison.OrdinalIgnoreCase)
+                    || (item.IsOverlay && !string.IsNullOrEmpty(item.DisplayName) && string.Equals(e.ModKey, item.DisplayName, StringComparison.OrdinalIgnoreCase))
                     || (!string.IsNullOrEmpty(item.ModuleKey) && string.Equals(e.ModKey, item.ModuleKey, StringComparison.OrdinalIgnoreCase))
                     || (!string.IsNullOrEmpty(stem) && !string.IsNullOrEmpty(e.IniPath)
                         && Path.GetFileNameWithoutExtension(e.IniPath).Equals(stem, StringComparison.OrdinalIgnoreCase));
@@ -784,7 +791,7 @@ namespace Shrine {
                 titleBar.Children.Add(title);
 
                 // Type badge
-                string typeLabel = item.IsModule ? "MODULE" : item.Name.StartsWith("plugins/", StringComparison.OrdinalIgnoreCase) ? "PLUGIN" : "ASI";
+                string typeLabel = item.IsOverlay ? "OVERLAY" : item.IsModule ? "MODULE" : item.Name.StartsWith("plugins/", StringComparison.OrdinalIgnoreCase) ? "PLUGIN" : "ASI";
                 titleBar.Children.Add(Pill(typeLabel, item.Enabled ? "#B89B5E" : "#776F63", "#15110E", "Mod format: " + typeLabel));
 
                 // Config / Settings pill (clickable -> opens Settings for this mod)

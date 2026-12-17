@@ -15,6 +15,7 @@ namespace Shrine {
     static class Arrangement {
         public const string Ungrouped = "Uncategorized";
         public const string DefaultSkins = "Skins";
+        public const string DefaultOverlays = "Graphics & Overlays";
         static readonly StringComparer ByName = StringComparer.OrdinalIgnoreCase;
 
         public static List<Category> Read(string root, IEnumerable<string> files) {
@@ -36,11 +37,21 @@ namespace Shrine {
                 other = new Category { Name = Ungrouped, Mods = new List<string>() };
                 groups.Add(other);
             }
+            var overlays = groups.Find(group => ByName.Equals(group.Name, DefaultOverlays));
+            if (overlays == null) {
+                overlays = new Category { Name = DefaultOverlays, Mods = new List<string>() };
+                int ungroupedIdx = groups.FindIndex(group => ByName.Equals(group.Name, Ungrouped));
+                groups.Insert(ungroupedIdx >= 0 ? ungroupedIdx : 0, overlays);
+            }
             if (!groups.Any(group => ByName.Equals(group.Name, DefaultSkins))) {
                 int ungroupedIdx = groups.FindIndex(group => ByName.Equals(group.Name, Ungrouped));
                 groups.Insert(ungroupedIdx >= 0 ? ungroupedIdx : 0, new Category { Name = DefaultSkins, Mods = new List<string>() });
             }
-            other.Mods.AddRange(files.Where(assigned.Add));
+            foreach (string file in files) {
+                if (!assigned.Add(file)) continue;
+                if (Library.IsOverlayFileName(file)) overlays.Mods.Add(file);
+                else other.Mods.Add(file);
+            }
             return groups;
         }
 

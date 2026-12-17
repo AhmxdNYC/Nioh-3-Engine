@@ -617,6 +617,7 @@ namespace Shrine {
                 coveredInis.Add(Path.GetFullPath(optiIni));
                 bool optiMenuOn = !string.Equals(readIni(optiIni, "Menu", "OverlayMenu", "auto"), "false", StringComparison.OrdinalIgnoreCase);
                 bool optiProxyPresent = File.Exists(Path.Combine(Root, "dxgi.dll"))
+                    || File.Exists(Path.Combine(Root, "OptiScaler.dll"))
                     || File.Exists(Path.Combine(Root, "winmm.dll"))
                     || File.Exists(Path.Combine(Root, "version.dll"))
                     || File.Exists(Path.Combine(Root, "OptiScaler.asi"));

@@ -498,7 +498,8 @@ class SettingsStore:
             covered.add(norm)
             title = friendly.get(stem.lower(), stem)
             disp = self._rel(ini_path)
-            cat = SettingCategory(f"Installed:{stem}", title, "Installed Mods", ini_path, disp, False)
+            grp_name = "Graphics & Overlays" if stem.lower() in ("optiscaler", "reshade") else "Installed Mods"
+            cat = SettingCategory(f"Installed:{stem}", title, grp_name, ini_path, disp, False)
             sec = ""
             seen_keys = set()
             for raw in text.splitlines():
