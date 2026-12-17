@@ -1,5 +1,5 @@
 {
-  "version": "1.9.28",
+  "version": "1.9.29",
   "url": "https://nioh3-mod-feedback.vercel.app",
-  "notes": "Hotfix for 3 player reports: (1) Fixed VRROnline suspension accidentally writing VRR=0 when saving menu settings (GH #311 low game speed), (2) Disabled F2/F3/F4/F6 soul-core cycling hotkeys by default ([Spirit] SoulCoreHotkeys=0) so active soul cores are never overwritten (GH #309), (3) Turned Infinite Health (PlayerCantDie) OFF by default in Nioh3Training with one-time migration."
+  "notes": "Urgent hotfix for v1.9.27/v1.9.28 startup crash (0xC0000005 on autosave screen): stopped merging MSVC's .fptable section into .data so UCRT's PAGE_READONLY lock on .fptable never locks EngineFix globals read-only. Also updates Nioh 3 Mod Forge with collapsible Mod Packs (+ Mod Pack creator/editor) and Cancel Mod disarmed-at-start warning + 1-click fix."
 }
