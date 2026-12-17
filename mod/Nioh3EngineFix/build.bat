@@ -413,6 +413,10 @@ rem #913 own-process thread walk (ownthreads.h, used by perfsnap + heartbeat + F
 if not exist build\owt mkdir build\owt
 cl /nologo /O2 /EHsc /std:c++17 /W4 /DUNICODE /D_UNICODE /Febuild\ownthreads_test.exe /Fobuild\owt\ tests\ownthreads_test.cpp || exit /b 1
 build\ownthreads_test.exe >nul || exit /b 1
+rem #203880 known-build Resolve fast path: exact original bytes required (another mod's hook in a wildcard span is skipped)
+if not exist build\kst mkdir build\kst
+cl /nologo /Od /EHsc /std:c++17 /W4 /WX /UNDEBUG /Febuild\knownsite_test.exe /Fobuild\kst\ tests\knownsite_test.cpp || exit /b 1
+build\knownsite_test.exe || exit /b 1
 rem GH #152: GpuOpt patches only command-list vtables owned by the D3D12 runtime, never a proxy (ReShade dxgi.dll)
 cl /nologo /EHsc /std:c++17 /W4 /DUNICODE /D_UNICODE /Febuild\listowner_test.exe /Fobuild\ tests\listowner_test.cpp || exit /b 1
 build\listowner_test.exe || exit /b 1

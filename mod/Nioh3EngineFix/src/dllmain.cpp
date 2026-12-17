@@ -54,6 +54,7 @@
 #include "mlprobe.h"
 #include "dsubcount.h"
 #include "iatshim.h"
+#include "knownsite.h"
 #include "fgpace.h"  // #189943 FgSpinTrim
 #include "fewcores.h"  // #185936 few-cores gate for AX/PD/LW2 (+AW); LW2 re-gated #191526 (1% lows -14% at 12 CPUs, GH #225)
 #include "padlat.h"
@@ -1439,16 +1440,13 @@ bool Resolve(const gen::Site& s, const std::vector<Range>& ranges, bool known, I
         for (const Range& r : ranges) {
             if (expectStart >= r.p && expectStart + p.bytes.size() <= r.p + r.n) { inExec = true; break; }
         }
-        if (inExec) {
-            bool ok = true;
-            for (size_t k = 0; k < p.bytes.size(); ++k) {
-                if (!p.wild[k] && expectStart[k] != p.bytes[k]) { ok = false; break; }
-            }
-            if (ok) {
-                it.addr = g_base + s.rva;
-                it.found = true;
-                return true;
-            }
+        // #203880: pattern bytes AND the exact original bytes (another mod's hook in a wildcard span must not pass)
+        if (inExec && s.len > 0 &&
+            knownsite::Matches(expectStart, p.bytes.data(), p.wild.data(), p.bytes.size(), (size_t)s.offset,
+                               (size_t)s.len, s.orig)) {
+            it.addr = g_base + s.rva;
+            it.found = true;
+            return true;
         }
     }
     uint8_t* first = nullptr;
