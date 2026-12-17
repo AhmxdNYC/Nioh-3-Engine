@@ -450,22 +450,30 @@ static void CwTick(void) {
     }
     if (g_cw_m2 == 0 && g_cw_packReady && CwPackLoaded() == 0) { InterlockedExchange(&g_cw_packReady, 0); InterlockedExchange(&g_cw_m2, -1); CwDone(0, "pack 1F0 is no longer loaded - vanilla katana moves"); }
     const LONG route = CwRouteOn(on, g_cw_moves != 0, g_cw_patched != 0, g_cw_packReady != 0, online);
-    if (route != g_cw_route) { InterlockedExchange(&g_cw_route, route); g_cw_refTries = 0; Log("CUSTOM WEAPON: custom moves routing %s", route ? "ON" : "off"); }
+    if (route != g_cw_route) {
+        InterlockedExchange(&g_cw_route, route); g_cw_refTries = 0;
+        if (route) g_cw_refT = 0; // routing just turned on: do not wait out a refresh that ran before the pack was ready
+        Log("CUSTOM WEAPON: custom moves routing %s", route ? "ON" : "off");
+    }
     if (g_cw_h2Live && !loading && now - g_cw_refT >= 400) {  // the weapon in hand sits on the wrong pack: the game's own refresh
-        g_cw_refT = now;
         const uint64_t pc = EwPc(); const uint16_t it = pc ? MsInHand(pc, 0) : 0; uint32_t type = 0;
         const int isCustom = it && it == g_cw_item, onOurs = g_cw_lastPack == CW_PACK;
-        const uint16_t want = isCustom && MsRowType(it, 0, &type) ? CwPickPack(route, type) : 0;
-        uint64_t ctrl = 0; const char* busy = (isCustom && want != (uint16_t)g_cw_lastPack) || (!isCustom && onOurs) ? MsBusy(&ctrl) : 0;
-        const int plan = isCustom ? CwRefreshPlan(1, (uint16_t)g_cw_lastPack, want, busy != 0, g_cw_refTries) : onOurs ? (busy ? 2 : g_cw_refTries >= 3 ? 3 : 1) : 0;
-        if (plan == 1) {
-            uint32_t a68 = 0; uint64_t p = 0;
-            if (MsRefresh(ctrl, &a68, &p)) {
-                ++g_cw_refTries;
-                Log("CUSTOM WEAPON: weapon in hand refreshed (try %d): [ctrl+0xA68] %X, pack %s, [ctrl+0x1D8] %llX", g_cw_refTries, a68, g_cw_lastPack == CW_PACK ? "1F0 (custom)" : "vanilla", (unsigned long long)p);
-            }
-        } else if (plan == 3 && g_cw_refTries == 3) { ++g_cw_refTries; Log("CUSTOM WEAPON: the game did not take the %s pack after 3 refreshes - left as it is until the next weapon switch", want == CW_PACK ? "custom" : "vanilla"); }
-        else if (plan == 0) g_cw_refTries = 0;
+        if (isCustom && !CwRefreshReady(g_cw_moves != 0, (int)route, (int)g_cw_m2)) {
+            // pack 1F0 still loading. Leave refT so the routing-on tick (it zeros refT) refreshes onto 1F0.
+        } else {
+            g_cw_refT = now;
+            const uint16_t want = isCustom && MsRowType(it, 0, &type) ? CwPickPack(route, type) : 0;
+            uint64_t ctrl = 0; const char* busy = (isCustom && want != (uint16_t)g_cw_lastPack) || (!isCustom && onOurs) ? MsBusy(&ctrl) : 0;
+            const int plan = isCustom ? CwRefreshPlan(1, (uint16_t)g_cw_lastPack, want, busy != 0, g_cw_refTries) : onOurs ? (busy ? 2 : g_cw_refTries >= 3 ? 3 : 1) : 0;
+            if (plan == 1) {
+                uint32_t a68 = 0; uint64_t p = 0;
+                if (MsRefresh(ctrl, &a68, &p)) {
+                    ++g_cw_refTries;
+                    Log("CUSTOM WEAPON: weapon in hand refreshed (try %d): [ctrl+0xA68] %X, pack %s, [ctrl+0x1D8] %llX", g_cw_refTries, a68, g_cw_lastPack == CW_PACK ? "1F0 (custom)" : "vanilla", (unsigned long long)p);
+                }
+            } else if (plan == 3 && g_cw_refTries == 3) { ++g_cw_refTries; Log("CUSTOM WEAPON: the game did not take the %s pack after 3 refreshes - left as it is until the next weapon switch", want == CW_PACK ? "custom" : "vanilla"); }
+            else if (plan == 0) g_cw_refTries = 0;
+        }
     }
     if (menu && now - tInfo >= 300) { tInfo = now; CwBuildInfo(); }
 }

@@ -197,6 +197,11 @@ static inline int CwRefreshPlan(int inHandCustom, uint16_t lastPack, uint16_t wa
     if (tries >= 3) return 3;
     return busy ? 2 : 1;
 }
+// 0 while Custom moves are on and pack 1F0 is still loading (m2 == 2, routing off). A refresh then installs the
+// vanilla katana pack. Log 07:55:05.067 was that call, 104 ms before routing ON, and the 400 ms gate hid the next tick.
+static inline int CwRefreshReady(int moves, int route, int m2) {
+    return !(moves && !route && m2 == 2);
+}
 
 // ---- menu snapshot (Nioh3Training_CwInfo) -----------------------------------------------------------------------------------------
 typedef struct {

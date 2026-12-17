@@ -111,6 +111,9 @@ int main(void) {
     expect(CwRefreshPlan(1, CW_PACK_KATANA, CW_PACK, 1, 0) == 2, "refresh waits while busy");
     expect(CwRefreshPlan(1, CW_PACK_KATANA, CW_PACK, 0, 3) == 3, "refresh gives up after 3");
     expect(CwRefreshPlan(1, CW_PACK, CW_PACK, 0, 0) == 0 && CwRefreshPlan(0, CW_PACK_KATANA, CW_PACK, 0, 0) == 0, "no refresh needed");
+    expect(!CwRefreshReady(1, 0, 2), "no refresh while pack 1F0 is still loading");
+    expect(CwRefreshReady(1, 1, 0) && CwRefreshReady(1, 0, 0) && CwRefreshReady(1, 0, -1), "refresh once the pack is ready, failed, or routing is on");
+    expect(CwRefreshReady(0, 0, 2), "Moves off may still refresh");
     expect(sizeof(CwInfo) % 4 == 0 && CW_PACK != CW_PACK_KATANA, "info size / pack ids");
     { int clash = 0; for (int i = 0; i < MS_NTYPES; ++i) clash |= kMsTypes[i].pack == CW_PACK; expect(!clash, "pack 1F0 is no vanilla pack"); }
     // M2b: custom action file pick
