@@ -1,12 +1,16 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Net;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Web.Script.Serialization;
 
 namespace Shrine {
     public enum HealthSeverity { Ok, Warn, Error }
@@ -423,6 +427,220 @@ namespace Shrine {
             string prefix = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
             string p = Path.GetFullPath(full);
             return p.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? p.Substring(prefix.Length) : Path.GetFileName(p);
+        }
+
+        public sealed class EmergencyCapturePayload {
+            public string LocalReportPath;
+            public string JsonBody;
+            public string EngineFixVersion;
+            public string InstallId;
+            public int SnapshotChars;
+        }
+
+        delegate bool EnumWinProc(IntPtr hwnd, IntPtr lParam);
+        [DllImport("user32.dll")] static extern bool EnumWindows(EnumWinProc lpEnumFunc, IntPtr lParam);
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hWnd);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+
+        public static List<string> FindFatalDialogs(int pid) {
+            var res = new List<string>();
+            try {
+                EnumWindows(delegate(IntPtr h, IntPtr l) {
+                    uint wp;
+                    GetWindowThreadProcessId(h, out wp);
+                    if ((int)wp != pid || !IsWindowVisible(h)) return true;
+                    var cls = new StringBuilder(128);
+                    var ttl = new StringBuilder(256);
+                    GetClassName(h, cls, 128);
+                    GetWindowText(h, ttl, 256);
+                    string c = cls.ToString();
+                    string t = ttl.ToString();
+                    if (c == "#32770"
+                        || t.IndexOf("fatal", StringComparison.OrdinalIgnoreCase) >= 0
+                        || t.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0) {
+                        res.Add(c + ": " + t);
+                    }
+                    return true;
+                }, IntPtr.Zero);
+            } catch { }
+            return res;
+        }
+
+        static string ReadFileBounded(string path, int maxChars) {
+            if (string.IsNullOrEmpty(path) || !File.Exists(path) || AtomicIo.IsLink(path)) return "(not present)";
+            try {
+                string raw = File.ReadAllText(path, Encoding.UTF8);
+                if (string.IsNullOrEmpty(raw)) return "(empty)";
+                if (raw.Length <= maxChars) return raw;
+                int headLen = Math.Min(6000, maxChars / 3);
+                int tailLen = Math.Max(0, maxChars - headLen - 64);
+                return raw.Substring(0, headLen)
+                    + "\r\n... [trimmed " + (raw.Length - headLen - tailLen) + " chars] ...\r\n"
+                    + raw.Substring(raw.Length - tailLen);
+            } catch (Exception ex) {
+                return "(read failed: " + ex.Message + ")";
+            }
+        }
+
+        public static EmergencyCapturePayload BuildEmergencyFreezePayload(
+            string root,
+            Library library,
+            string userNote,
+            string launchState,
+            string procSummary,
+            List<string> timeline,
+            List<string> loadedMods) {
+            if (string.IsNullOrEmpty(root) || !Directory.Exists(root))
+                throw new IOException("Choose the game folder first.");
+
+            string efLog = ReadFileBounded(Path.Combine(root, "Nioh3EngineFix.log"), 75000);
+            string efVer = UpdateChecker.ForgeAppVersion;
+            var vm = Regex.Match(efLog, @"Nioh3EngineFix\s+(\d+\.\d+\.\d+)");
+            if (vm.Success) efVer = vm.Groups[1].Value;
+
+            string hbLog = ReadFileBounded(Path.Combine(root, "Nioh3EngineFix-heartbeat.txt"), 25000);
+            string brLog = ReadFileBounded(Path.Combine(root, "Nioh3BossRematch.log"), 12000);
+            string trLog = ReadFileBounded(Path.Combine(root, "Nioh3Training.log"), 12000);
+            string crashLatest = ReadFileBounded(Path.Combine(root, "Nioh3EngineFix-crash-latest.txt"), 18000);
+
+            string iniPath = Path.Combine(root, "Nioh3EngineFix.ini");
+            string installId = null;
+            string iniActive = "(not present)";
+            if (File.Exists(iniPath) && !AtomicIo.IsLink(iniPath)) {
+                try {
+                    string rawIni = File.ReadAllText(iniPath, Encoding.UTF8);
+                    var im = Regex.Match(rawIni, @"(?im)^\s*InstallId\s*=\s*([0-9a-f]{32})\b");
+                    if (im.Success) installId = im.Groups[1].Value.ToLowerInvariant();
+                    var activeLines = rawIni.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None)
+                        .Where(l => {
+                            string t = l.Trim();
+                            return t.Length > 0 && !t.StartsWith(";") && !t.StartsWith("#");
+                        }).ToArray();
+                    iniActive = string.Join("\r\n", activeLines);
+                } catch { }
+            }
+            if (string.IsNullOrEmpty(installId)) installId = Guid.NewGuid().ToString("N").ToLowerInvariant();
+
+            string exeVer = "unknown";
+            try {
+                string exe = Path.Combine(root, "Nioh3.exe");
+                if (File.Exists(exe)) exeVer = FileVersionInfo.GetVersionInfo(exe).FileVersion ?? "unknown";
+            } catch { }
+
+            string nowIso = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
+            var sb = new StringBuilder();
+            sb.AppendLine("Nioh 3 Emergency Freeze / Slow-Load Report (Mod Forge)");
+            sb.AppendLine("======================================================");
+            sb.AppendLine("time:      " + nowIso + " (local)");
+            sb.AppendLine("launch:    " + (launchState ?? "unknown"));
+            sb.AppendLine("process:   " + (procSummary ?? "unknown"));
+            sb.AppendLine("Nioh3.exe: " + exeVer);
+            sb.AppendLine("OS:        " + Environment.OSVersion + " (" + Environment.ProcessorCount + " logical CPUs)");
+            sb.AppendLine();
+            sb.AppendLine("-- process timeline --");
+            if (timeline != null) foreach (string t in timeline) sb.AppendLine("  " + t);
+            sb.AppendLine();
+            sb.AppendLine("-- installed mods --");
+            if (library != null) {
+                foreach (var m in library.Read())
+                    sb.AppendLine("  [" + (m.Enabled ? "ON " : "OFF") + "] " + m.Name + " (" + m.Bytes + " B)");
+            }
+            if (loadedMods != null && loadedMods.Count > 0) {
+                sb.AppendLine();
+                sb.AppendLine("-- loaded game-dir / proxy modules --");
+                foreach (string lm in loadedMods) sb.AppendLine("  " + lm);
+            }
+            sb.AppendLine();
+            sb.AppendLine("-- Nioh3EngineFix-heartbeat.txt --");
+            sb.AppendLine(hbLog);
+            sb.AppendLine();
+            sb.AppendLine("-- Nioh3EngineFix.log --");
+            sb.AppendLine(efLog);
+            sb.AppendLine();
+            sb.AppendLine("-- Nioh3BossRematch.log --");
+            sb.AppendLine(brLog);
+            sb.AppendLine();
+            sb.AppendLine("-- Nioh3Training.log --");
+            sb.AppendLine(trLog);
+            sb.AppendLine();
+            sb.AppendLine("-- Nioh3EngineFix-crash-latest.txt --");
+            sb.AppendLine(crashLatest);
+            sb.AppendLine();
+            sb.AppendLine("-- Nioh3EngineFix.ini (active keys) --");
+            sb.AppendLine(iniActive);
+
+            string snapshot = ScrubSensitiveText(sb.ToString());
+            if (snapshot.Length > 214000)
+                snapshot = snapshot.Substring(0, 213900) + "\r\n...(trimmed to fit 220 KB)";
+
+            string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+            string localPath = Path.Combine(root, "Nioh3-Emergency-Report-" + stamp + ".txt");
+            AtomicIo.WriteBytesAtomic(root, localPath, new UTF8Encoding(false).GetBytes(snapshot), "Emergency report path is a link.");
+
+            string note = ScrubSensitiveText(string.IsNullOrWhiteSpace(userNote) ? "Emergency boot/freeze capture (30s)" : userNote.Trim());
+            if (note.Length > 900) note = note.Substring(0, 900);
+
+            var payloadDict = new Dictionary<string, object> {
+                { "kind", "player" },
+                { "id", installId },
+                { "ver", efVer },
+                { "via", "keyboard" },
+                { "t", nowIso },
+                { "player_text", note },
+                { "snapshot", snapshot },
+                { "event_count", 0 },
+                { "events", new object[0] },
+                { "input_count", 0 },
+                { "input", new object[0] }
+            };
+            var ser = new JavaScriptSerializer { MaxJsonLength = 512 * 1024 };
+            string json = ser.Serialize(payloadDict);
+            if (Encoding.UTF8.GetByteCount(json) > 250 * 1024) {
+                snapshot = snapshot.Substring(0, Math.Min(snapshot.Length, 160000)) + "\r\n...(trimmed to fit 256 KB)";
+                payloadDict["snapshot"] = snapshot;
+                json = ser.Serialize(payloadDict);
+            }
+            return new EmergencyCapturePayload {
+                LocalReportPath = localPath,
+                JsonBody = json,
+                EngineFixVersion = efVer,
+                InstallId = installId,
+                SnapshotChars = snapshot.Length
+            };
+        }
+
+        public static bool SubmitEmergencyFreezeReport(string jsonBody, out string serverReply) {
+            serverReply = "";
+            try {
+                ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; // TLS 1.2
+                var req = (HttpWebRequest)WebRequest.Create("https://nioh3-mod-feedback.vercel.app/api/report");
+                req.Method = "POST";
+                req.ContentType = "application/json; charset=utf-8";
+                req.Timeout = 25000;
+                req.ReadWriteTimeout = 25000;
+                byte[] bytes = new UTF8Encoding(false).GetBytes(jsonBody);
+                req.ContentLength = bytes.Length;
+                using (var s = req.GetRequestStream()) s.Write(bytes, 0, bytes.Length);
+                using (var resp = (HttpWebResponse)req.GetResponse())
+                using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8)) {
+                    serverReply = sr.ReadToEnd();
+                    return (int)resp.StatusCode >= 200 && (int)resp.StatusCode < 300;
+                }
+            } catch (WebException wex) {
+                try {
+                    if (wex.Response != null) {
+                        using (var sr = new StreamReader(wex.Response.GetResponseStream(), Encoding.UTF8))
+                            serverReply = sr.ReadToEnd();
+                    }
+                } catch { }
+                if (string.IsNullOrEmpty(serverReply)) serverReply = wex.Message;
+                return false;
+            } catch (Exception ex) {
+                serverReply = ex.Message;
+                return false;
+            }
         }
     }
 }

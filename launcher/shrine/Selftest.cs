@@ -1993,6 +1993,24 @@ namespace Shrine {
                 && plib.Read().Any(m => m.Name == "QuickStep.asi")
                 && plib.Read().First(m => m.Name == "Mods/BossRematch").PackName == "Engine Fix Side Mods",
                 "UngroupCustomPack removes custom pack grouping while preserving all mod files");
+
+            // 9. Emergency Freeze / Slow-Load Capture payload builder + username scrubbing + local backup
+            File.WriteAllText(Path.Combine(packGame, "Nioh3EngineFix.log"),
+                "[12:00:00] Nioh3EngineFix 1.9.29\r\nC:\\Users\\TestPlayer99\\Nioh3\\secret.txt\r\n");
+            File.WriteAllText(Path.Combine(packGame, "Nioh3EngineFix-heartbeat.txt"),
+                "2026-12-17 12:00:05 #000001 gap 5000 | frame 16.7ms age 5000\r\n");
+            var emPayload = DiagnosticsBundle.BuildEmergencyFreezePayload(
+                packGame, plib, "Stuck on autosave screen at C:\\Users\\TestPlayer99\\file",
+                "launched via Steam", "still running at t=30s",
+                new List<string> { "t=1s: alive", "t=30s: alive" },
+                new List<string> { "Nioh3EngineFix.asi (4200000 B)" });
+            Check(File.Exists(emPayload.LocalReportPath)
+                && emPayload.EngineFixVersion == "1.9.29"
+                && !emPayload.JsonBody.Contains("TestPlayer99")
+                && emPayload.JsonBody.Contains("\"kind\":\"player\"")
+                && emPayload.JsonBody.Contains("\"via\":\"keyboard\"")
+                && emPayload.JsonBody.Contains("Nioh3EngineFix-heartbeat.txt"),
+                "BuildEmergencyFreezePayload scrubs usernames, writes local backup, and produces valid /api/report JSON");
         }
 
         static List<TextBlock> WalkTextBlocks(object node) {

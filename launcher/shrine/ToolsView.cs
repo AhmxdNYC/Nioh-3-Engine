@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -55,6 +56,7 @@ namespace Shrine {
             Find<Button>("ImportProfileBtn").Click += delegate { Run(ImportCustomProfile); };
             Find<Button>("RestoreBuiltInsBtn").Click += delegate { Run(RestoreBuiltInProfiles); };
             Find<Button>("RunHealthCheckBtn").Click += delegate { Run(delegate { RefreshTools(); Say("Health check refreshed."); }); };
+            Find<Button>("ToolsEmergencyCaptureBtn").Click += delegate { Run(StartEmergencyFreezeCapture); };
             Find<Button>("CreateSupportZipBtn").Click += delegate { Run(CreateSupportBundle); };
             Find<Button>("CreateSnapshotBtn").Click += delegate { Run(CreateSaveSnapshot); };
             Find<Button>("LaunchVanilla").Click += delegate { Run(ToggleVanillaOrLaunch); };
@@ -468,6 +470,7 @@ namespace Shrine {
             Find<Button>("SaveProfileBtn").IsEnabled = ready;
             Find<Button>("ImportProfileBtn").IsEnabled = ready;
             Find<Button>("RunHealthCheckBtn").IsEnabled = ready;
+            Find<Button>("ToolsEmergencyCaptureBtn").IsEnabled = ready && !emergencyCaptureRunning;
             Find<Button>("CreateSupportZipBtn").IsEnabled = ready;
             Find<Button>("ToolsReportBtn").IsEnabled = ready;
             Find<Button>("HeaderReportBtn").IsEnabled = ready;
@@ -816,6 +819,165 @@ namespace Shrine {
             } else {
                 Say("Scrubbed crash report copied and GitHub issue page opened.");
             }
+        }
+
+        bool emergencyCaptureRunning;
+
+        void StartEmergencyFreezeCapture() {
+            if (library == null) { Say("Choose the game folder first."); return; }
+            if (emergencyCaptureRunning) { Say("Emergency freeze capture is already running."); return; }
+
+            var dlg = new Window {
+                Title = "Emergency Boot / Freeze Capture (30s)",
+                Owner = Window,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Width = 470,
+                Height = 265,
+                ResizeMode = ResizeMode.NoResize,
+                Background = Brush("#120F0D"),
+                Foreground = Brush("#F4EFE6")
+            };
+            bool start = false;
+            string noteText = "";
+            var stack = new StackPanel { Margin = new Thickness(18) };
+            stack.Children.Add(new TextBlock {
+                Text = "Emergency Boot / Freeze Capture (30s)",
+                FontSize = 15.5, FontWeight = FontWeights.Bold, Foreground = Brush("#F6D86B")
+            });
+            stack.Children.Add(new TextBlock {
+                Text = "Launches Nioh 3 (or attaches if already frozen), monitors for 30 seconds (stopping early on crash or Fatal Error popup), scrubs your Windows username, saves a local backup, and auto-uploads a diagnostic report.",
+                FontSize = 12, Foreground = Brush("#B8B0A0"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 10)
+            });
+            stack.Children.Add(new TextBlock { Text = "Optional short note (what happened?):", FontSize = 12, Foreground = Brush("#D8CEBC"), Margin = new Thickness(0, 0, 0, 4) });
+            var noteBox = new TextBox {
+                Text = "", MaxLength = 300, Padding = new Thickness(8, 6, 8, 6), FontSize = 12.5,
+                Background = Brush("#1B1612"), Foreground = Brush("#F7F1E5"), BorderBrush = Brush("#4A3B28"), CaretBrush = Brush("#F6D86B")
+            };
+            stack.Children.Add(noteBox);
+            var btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
+            var cancelB = new Button { Content = "Cancel", Padding = new Thickness(12, 6, 12, 6), FontSize = 12.5, Margin = new Thickness(0, 0, 8, 0) };
+            cancelB.Click += delegate { dlg.Close(); };
+            var goB = new Button {
+                Content = "Launch & Capture (30s)", Padding = new Thickness(14, 6, 14, 6), FontSize = 12.5, FontWeight = FontWeights.SemiBold,
+                Background = Brush("#2B1612"), BorderBrush = Brush("#C85B3C"), Foreground = Brush("#F6D86B")
+            };
+            goB.Click += delegate { start = true; noteText = noteBox.Text; dlg.Close(); };
+            btns.Children.Add(cancelB);
+            btns.Children.Add(goB);
+            stack.Children.Add(btns);
+            dlg.Content = stack;
+            noteBox.Focus();
+            dlg.ShowDialog();
+            if (!start) return;
+
+            emergencyCaptureRunning = true;
+            var capBtn = Find<Button>("ToolsEmergencyCaptureBtn");
+            if (capBtn != null) { capBtn.IsEnabled = false; capBtn.Content = "Capturing (30s)..."; }
+            string capRoot = library.Root;
+            var capLib = library;
+            string finalNote = string.IsNullOrWhiteSpace(noteText)
+                ? "Emergency boot/freeze capture (30s)"
+                : ("Emergency capture (30s): " + noteText.Trim());
+            Say("Emergency Capture started — launching Nioh 3 and monitoring for 30 seconds...");
+            ActivityLog.Record(capRoot, "EMERGENCY_CAPTURE_START", finalNote);
+
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate {
+                string launchState = "unknown";
+                string procSummary = "not running";
+                var timeline = new List<string>();
+                var loadedMods = new List<string>();
+                try {
+                    int pid = 0;
+                    var existing = Process.GetProcessesByName("Nioh3");
+                    if (existing.Length > 0) {
+                        pid = existing[0].Id;
+                        launchState = "attached to already-running Nioh3.exe (PID " + pid + ")";
+                    } else {
+                        try { Process.Start(new ProcessStartInfo("steam://rungameid/3681010") { UseShellExecute = true }); } catch { }
+                        for (int w = 0; w < 45; w++) {
+                            var ps = Process.GetProcessesByName("Nioh3");
+                            if (ps.Length > 0) { pid = ps[0].Id; break; }
+                            System.Threading.Thread.Sleep(1000);
+                        }
+                        launchState = pid > 0 ? ("launched via Steam (PID " + pid + ")") : "Nioh3.exe did not start within 45s";
+                    }
+
+                    if (pid > 0) {
+                        for (int s = 1; s <= 30; s++) {
+                            Process proc = null;
+                            try { proc = Process.GetProcessById(pid); } catch { }
+                            if (proc == null || proc.HasExited) {
+                                timeline.Add("t=" + s + "s: EXITED");
+                                procSummary = "exited early at t=" + s + "s";
+                                break;
+                            }
+                            var dlgs = DiagnosticsBundle.FindFatalDialogs(pid);
+                            double wsMb = Math.Round(proc.WorkingSet64 / 1048576.0, 1);
+                            double cpuS = 0;
+                            try { cpuS = Math.Round(proc.TotalProcessorTime.TotalSeconds, 2); } catch { }
+                            bool resp = true;
+                            try { resp = proc.Responding; } catch { }
+                            int thrs = 0;
+                            try { thrs = proc.Threads.Count; } catch { }
+                            string line = "t=" + s + "s: alive responding=" + resp + " cpu=" + cpuS + "s ws=" + wsMb + "MB threads=" + thrs;
+                            if (dlgs.Count > 0) {
+                                line += " DIALOG=" + string.Join(" | ", dlgs.ToArray());
+                                timeline.Add(line);
+                                procSummary = "FATAL/ERROR DIALOG at t=" + s + "s: " + string.Join(" | ", dlgs.ToArray());
+                                break;
+                            }
+                            if (s == 1 || (s % 5) == 0 || s == 30 || !resp) timeline.Add(line);
+                            int secSnap = s;
+                            if ((s % 5) == 0 || s == 1) {
+                                Window.Dispatcher.BeginInvoke(new Action(delegate {
+                                    Say("Emergency Capture: monitoring Nioh3.exe (" + secSnap + "/30s)...");
+                                }));
+                            }
+                            if (s == 30) {
+                                procSummary = "still running at t=30s (responding=" + resp + ", cpu=" + cpuS + "s, ws=" + wsMb + "MB, threads=" + thrs + ")";
+                                try {
+                                    foreach (ProcessModule m in proc.Modules) {
+                                        string fn = m.FileName ?? "";
+                                        string mn = m.ModuleName ?? "";
+                                        if (fn.StartsWith(capRoot, StringComparison.OrdinalIgnoreCase)
+                                            || mn.EndsWith(".asi", StringComparison.OrdinalIgnoreCase)
+                                            || mn.Equals("dinput8.dll", StringComparison.OrdinalIgnoreCase)
+                                            || mn.Equals("dxgi.dll", StringComparison.OrdinalIgnoreCase)) {
+                                            loadedMods.Add(mn + " (" + m.ModuleMemorySize + " B)");
+                                        }
+                                    }
+                                } catch { }
+                            }
+                            System.Threading.Thread.Sleep(1000);
+                        }
+                    }
+
+                    var payload = DiagnosticsBundle.BuildEmergencyFreezePayload(
+                        capRoot, capLib, finalNote, launchState, procSummary, timeline, loadedMods);
+                    string reply;
+                    bool uploaded = DiagnosticsBundle.SubmitEmergencyFreezeReport(payload.JsonBody, out reply);
+                    ActivityLog.Record(capRoot, "EMERGENCY_CAPTURE_DONE", (uploaded ? "UPLOADED " : "LOCAL_ONLY ") + Path.GetFileName(payload.LocalReportPath));
+
+                    Window.Dispatcher.BeginInvoke(new Action(delegate {
+                        emergencyCaptureRunning = false;
+                        if (capBtn != null) { capBtn.IsEnabled = library != null; capBtn.Content = "Freeze Capture (30s)"; }
+                        if (uploaded) {
+                            ForgeAudio.Play(ForgeSound.ForgeImport);
+                            Say("Emergency report uploaded automatically! Local backup: " + Path.GetFileName(payload.LocalReportPath));
+                        } else {
+                            ForgeAudio.Play(ForgeSound.Warn);
+                            Say("Upload failed (" + reply + ") — local scrubbed report saved: " + Path.GetFileName(payload.LocalReportPath));
+                        }
+                    }));
+                } catch (Exception ex) {
+                    Window.Dispatcher.BeginInvoke(new Action(delegate {
+                        emergencyCaptureRunning = false;
+                        if (capBtn != null) { capBtn.IsEnabled = library != null; capBtn.Content = "Freeze Capture (30s)"; }
+                        ForgeAudio.Play(ForgeSound.Warn);
+                        Say("Emergency Capture error: " + ex.Message);
+                    }));
+                }
+            });
         }
 
         void CreateSaveSnapshot() {
