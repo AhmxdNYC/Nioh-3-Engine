@@ -181,7 +181,7 @@
 //   list cut inside SynUploadCbvTable (never leaves a slot on a block of the retired list); CBF ([Patches] CBF = 0, test only,
 //   live Tuning.CBF / CBF_QUEUE / CBMODE bits 32 + 64): CB ring staged in system memory, one batched copy per game submission
 //   into a VRAM ring the CBVs point at (cbvstage.cpp)
-#define MOD_VERSION "1.9.27"
+#define MOD_VERSION "1.9.28"
 
 // ---- symbols shared with caves.asm -----------------------------------------------------------------------------
 extern "C" {
@@ -765,6 +765,16 @@ Config LoadConfig() {
     c.w2 = I(L"Patches", L"W2", c.w2);
     c.vrr = I(L"Patches", L"VRR", c.vrr);
     c.vrrOnline = I(L"Patches", L"VRROnline", c.vrrOnline);
+    // GH #311: prior versions wrote VRR=0 to INI if the mod menu saved while VRROnline had temporarily suspended VRR.
+    // Restore VRR=1 once for existing INIs with VRR=0 and VRROnline=-1 so affected players get real game speed back.
+    if (I(L"Patches", L"VrrOnlineSaveFixV", 0) == 0) {
+        if (c.vrr == 0 && c.vrrOnline == -1) {
+            c.vrr = 1;
+            WritePrivateProfileStringW(L"Patches", L"VRR", L"1", f);
+            Log("ini migrate: VRR 0->1 (GH #311 online-save bug fix; VrrOnlineSaveFixV=1)");
+        }
+        WritePrivateProfileStringW(L"Patches", L"VrrOnlineSaveFixV", L"1", f);
+    }
     c.w3 = I(L"Patches", L"W3", c.w3);
     // #169145: R1 / L1OnWine / FGOnWine shipped 0 and now ship -1 (auto); flip an upgraded ini's stale 0 once (patch_defaults.h)
     const std::string spinCutNote = patchdef::MigrateSpinCutDefaults(f);
@@ -1677,6 +1687,7 @@ void TgOnRates(double rendered, double ticks) {
 // (play-mode object mode word). No hook, no call: only two data loads under SEH and a write of the caves' own
 // vrr_enable switch (the same one the mod menu flips), so no register-safety exposure (notes\hook-register-audit.md).
 static volatile long g_vrrOnlineState = 0;  // 0 offline/not watching, 1 suspended (online), 2 forced on, 3 forced off
+static volatile uint32_t g_vrrUserEnable = 1;  // user's saved VRR preference; never zeroed by VrrOnlineWatch (GH #311)
 static bool OnlineNow(bool* fault) {
     *fault = false;
     __try {
@@ -1693,7 +1704,6 @@ static bool OnlineNow(bool* fault) {
 static DWORD WINAPI VrrOnlineWatch(LPVOID) {
     const int ticksToRearm = 50;  // 5 s of clean polls before restoring (a flicker must not re-arm mid-session)
     bool suspended = false;
-    uint32_t saved = 1;
     int clean = 0;
     for (;;) {
         Sleep(100);
@@ -1703,16 +1713,16 @@ static DWORD WINAPI VrrOnlineWatch(LPVOID) {
             clean = 0;
             if (!suspended) {
                 suspended = true;
-                saved = vrr_enable;
                 vrr_enable = 0;
                 g_vrrOnlineState = 1;
                 Log("VRR: online session detected%s - variable-dt timing suspended (stock timing), will restore when offline", fault ? " (unreadable state)" : "");
             }
         } else if (suspended && ++clean >= ticksToRearm) {
             suspended = false;
-            vrr_enable = saved;
+            const uint32_t want = g_vrrUserEnable ? 1u : 0u;
+            vrr_enable = want;
             g_vrrOnlineState = 0;
-            Log("VRR: back offline - variable-dt timing restored (%s)", saved ? "on" : "off as before");
+            Log("VRR: back offline - variable-dt timing restored (%s)", want ? "on" : "off as before");
         }
     }
 }
@@ -2635,7 +2645,8 @@ DWORD WINAPI Worker(LPVOID) {
         }
         if (ok) {
             ConfigureVrr(cfg);
-            vrr_enable = cfg.vrr ? 1u : 0u;
+            g_vrrUserEnable = cfg.vrr ? 1u : 0u;
+            vrr_enable = g_vrrUserEnable;
         }
         // keep the scripts' safe order: data-only users first, P1 (activation) last; written together anyway
         vrrDone = run("VRR", v, ok);
@@ -4279,7 +4290,11 @@ DWORD WINAPI Worker(LPVOID) {
         mh.base = g_base;
         mh.knownBuild = known;
         mh.wine = wine != nullptr;
-        if (vrrDone) mh.vrrEnable = reinterpret_cast<volatile uint32_t*>(&vrr_enable);
+        if (vrrDone) {
+            mh.vrrEnable = reinterpret_cast<volatile uint32_t*>(&vrr_enable);
+            mh.vrrUserEnable = &g_vrrUserEnable;
+            mh.vrrOnlineState = &g_vrrOnlineState;
+        }
         if (hsDone) mh.hitStopOn = reinterpret_cast<volatile uint32_t*>(&vrr_hsOn);  // GH #159 HitStopFix live switch
         if (w3Done) {
             mh.w3Enable = &g_w3Enable;

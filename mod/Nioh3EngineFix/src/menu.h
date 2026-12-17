@@ -60,7 +60,9 @@ struct Host {
     bool knownBuild = false;                      // v2.02: engine reads (pause flags) only then
     bool wine = false;
     // live switches (nullptr = the fix is not installed this session)
-    volatile uint32_t* vrrEnable = nullptr;       // caves.asm vrr_enable
+    volatile uint32_t* vrrEnable = nullptr;       // caves.asm vrr_enable (runtime switch, suspended online)
+    volatile uint32_t* vrrUserEnable = nullptr;   // user's persisted VRR preference (never clobbered by VRROnline)
+    volatile long* vrrOnlineState = nullptr;      // 0 offline, 1 suspended online, 2 forced on, 3 forced off
     volatile uint32_t* hitStopOn = nullptr;       // caves.asm vrr_hsOn (GH #159 HitStopFix; null = P11 not installed)
     volatile long* w3Enable = nullptr;            // g_w3Enable
     volatile long* w3UseSleep = nullptr;          // g_w3UseSleep (Wine sleep mode)

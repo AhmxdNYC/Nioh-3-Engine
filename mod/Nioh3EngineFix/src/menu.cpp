@@ -1842,7 +1842,7 @@ const char* NaText(int id) {
 
 bool LiveBool(int id) {
     switch (id) {
-        case kVrr: return *g_host.vrrEnable != 0;
+        case kVrr: return (g_host.vrrUserEnable ? *g_host.vrrUserEnable : *g_host.vrrEnable) != 0;
         case kHitStop: return *g_host.hitStopOn != 0;
         case kW3: return *g_host.w3Enable != 0;
         case kW3Mode: return *g_host.w3UseSleep != 0;
@@ -2354,7 +2354,11 @@ void SetAutoContinue(bool on) {
 
 void SetLiveBool(int id, bool v) {
     switch (id) {
-        case kVrr: *g_host.vrrEnable = v ? 1u : 0u; break;
+        case kVrr:
+            if (g_host.vrrUserEnable) *g_host.vrrUserEnable = v ? 1u : 0u;
+            if (!g_host.vrrOnlineState || (*g_host.vrrOnlineState != 1 && *g_host.vrrOnlineState != 3))
+                *g_host.vrrEnable = v ? 1u : 0u;
+            break;
         case kHitStop: InterlockedExchange(reinterpret_cast<volatile LONG*>(g_host.hitStopOn), v ? 1 : 0); break;
         case kW3: InterlockedExchange(g_host.w3Enable, v ? 1 : 0); break;
         case kW3Mode: InterlockedExchange(g_host.w3UseSleep, v ? 1 : 0); break;

@@ -247,6 +247,11 @@ void ScOverlayKick();  // TASK #137007
 // human #135018: soul core pair keys (F2 next, Shift+F2 previous, F6 flag; F9 is Nioh3Training's debug freeze key) with the menu closed; both the standalone and the
 // Engine Fix hosted loops call this every ~33 ms. Only while the game window is in front.
 void SoulPairKeys() {
+    // GH #309: F2 / Shift+F2 / F3 / F4 / F6 soul-core cycling hotkeys are opt-in ([Spirit] SoulCoreHotkeys = 1)
+    // so they never overwrite a player's equipped soul cores or collide with other mods (e.g. Nioh3SkillMod F2).
+    static int s_hotkeys = -1;
+    if (s_hotkeys < 0) s_hotkeys = IniInt(L"Spirit", L"SoulCoreHotkeys", 0) != 0 ? 1 : 0;
+    if (!s_hotkeys) return;
     const HWND fgw = GetForegroundWindow(); DWORD fpid = 0; if (fgw) GetWindowThreadProcessId(fgw, &fpid);
     const bool mine = fpid == GetCurrentProcessId();
     const bool f9 = KeyEdge(VK_F2), f6 = KeyEdge(VK_F6), sh = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
