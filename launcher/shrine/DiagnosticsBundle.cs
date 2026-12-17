@@ -191,6 +191,21 @@ namespace Shrine {
                 });
             }
 
+            // 5b. Enabled mods that start disarmed in-game (e.g. Cancel Mod's enabled_at_start=0)
+            if (library != null) {
+                foreach (var mod in mods) {
+                    if (!mod.Enabled || mod.Conflict) continue;
+                    var dis = library.ReadDisarmedAtStart(mod);
+                    if (dis != null) {
+                        report.Items.Add(new HealthCheckItem {
+                            Severity = HealthSeverity.Warn,
+                            Title = mod.Name + " starts disarmed in-game",
+                            Detail = dis.IniName + " has enabled_at_start=0, so it stays off until you press " + dis.HotkeyLabel + " in-game. Click the warning pill on the Mods tab (or set enabled_at_start=1 in Settings)."
+                        });
+                    }
+                }
+            }
+
             // 6. Skipped hook files & crash reports
             var skipped = FindMatchingFiles(root, "*skipped*.txt");
             report.SkippedHookFiles = skipped.Count;

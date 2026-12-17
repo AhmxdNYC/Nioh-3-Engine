@@ -839,6 +839,27 @@ namespace Shrine {
                         titleBar.Children.Add(kbPill);
                     }
                 }
+                // Disarmed-at-start warning pill (e.g. Cancel Mod's cancel.ini ships with enabled_at_start=0)
+                Library.DisarmedAtStartInfo disarmed = (item.Enabled && !item.Conflict && library != null)
+                    ? library.ReadDisarmedAtStart(item) : null;
+                if (disarmed != null) {
+                    var capDisarmed = disarmed;
+                    var disarmPill = Pill("⚠ STARTS OFF IN-GAME", "#F6D86B", "#3D240E",
+                        capDisarmed.IniName + " has enabled_at_start=0 — stays off in-game until you press " + capDisarmed.HotkeyLabel + ". Click to set enabled_at_start=1.");
+                    disarmPill.BorderBrush = Brush("#F2A93B");
+                    disarmPill.Cursor = Cursors.Hand;
+                    disarmPill.MouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs e) {
+                        e.Handled = true;
+                        Run(delegate {
+                            Library.EnableModAtStart(library.Root, capDisarmed.IniPath, capDisarmed.Section);
+                            ForgeAudio.Play(ForgeSound.ToggleOn);
+                            ActivityLog.Record(library.Root, "ENABLE_AT_START", capDisarmed.IniName + " -> enabled_at_start=1");
+                            Refresh();
+                            Say("Set enabled_at_start=1 in " + capDisarmed.IniName + " — it will now start active in-game.");
+                        });
+                    };
+                    titleBar.Children.Add(disarmPill);
+                }
                 text.Children.Add(titleBar);
 
                 // Clean metadata subtitle (real filename as its own TextBlock + file size + status)
@@ -878,6 +899,15 @@ namespace Shrine {
                         FontSize = 11.5
                     });
                     text.Children.Add(subRow);
+                    if (disarmed != null) {
+                        text.Children.Add(new TextBlock {
+                            Text = "Starts disarmed in-game (" + disarmed.IniName + ": enabled_at_start=0) — press " + disarmed.HotkeyLabel + " in-game or click the warning pill to enable at start.",
+                            Foreground = Brush("#F2A93B"),
+                            FontSize = 11.5,
+                            TextWrapping = TextWrapping.Wrap,
+                            Margin = new Thickness(0, 3, 0, 0)
+                        });
+                    }
                 }
                 row.Children.Add(text);
                 return category == null ? (FrameworkElement)card : DropTarget(card, category, item.Name);

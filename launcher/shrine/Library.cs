@@ -569,6 +569,131 @@ namespace Shrine {
             return null;
         }
 
+        public sealed class DisarmedAtStartInfo {
+            public string IniPath;
+            public string IniName;
+            public string Section;
+            public string HotkeyLabel;
+        }
+
+        public DisarmedAtStartInfo ReadDisarmedAtStart(Mod mod) {
+            if (mod == null || mod.IsModule || mod.IsOverlay) return null;
+            string iniPath = CompanionConfigPath(mod);
+            return ReadDisarmedAtStartFromIni(iniPath);
+        }
+
+        public static DisarmedAtStartInfo ReadDisarmedAtStartFromIni(string iniPath) {
+            if (string.IsNullOrEmpty(iniPath) || !File.Exists(iniPath) || IsLink(iniPath)) return null;
+            try {
+                string[] lines = File.ReadAllLines(iniPath);
+                string curSection = "";
+                bool sawEnabledKey = false;
+                bool enabledAtStart = false;
+                bool sawCancelSection = false;
+                string targetSection = null;
+                int hotkeyVk = 118; // F7 default for cancel.ini
+                bool sawHotkey = false;
+
+                foreach (string raw in lines) {
+                    string s = raw.Trim();
+                    if (s.Length == 0) continue;
+                    bool commented = s.StartsWith(";") || s.StartsWith("#");
+                    string inner = commented ? s.TrimStart(';', '#', ' ', '\t') : s;
+                    if (!commented && inner.StartsWith("[") && inner.EndsWith("]")) {
+                        curSection = inner.Substring(1, inner.Length - 2).Trim();
+                        if (curSection.Equals("cancel", StringComparison.OrdinalIgnoreCase))
+                            sawCancelSection = true;
+                        continue;
+                    }
+                    int eq = inner.IndexOf('=');
+                    if (eq <= 0) continue;
+                    string k = inner.Substring(0, eq).Trim();
+                    string v = inner.Substring(eq + 1).Trim();
+                    int cmt = v.IndexOfAny(new[] { ';', '#' });
+                    if (cmt >= 0) v = v.Substring(0, cmt).Trim();
+
+                    if (k.Equals("enabled_at_start", StringComparison.OrdinalIgnoreCase)) {
+                        if (!commented) {
+                            sawEnabledKey = true;
+                            targetSection = curSection;
+                            enabledAtStart = v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase) || v.Equals("yes", StringComparison.OrdinalIgnoreCase);
+                        } else if (!sawEnabledKey) {
+                            sawEnabledKey = true;
+                            targetSection = curSection;
+                            enabledAtStart = false;
+                        }
+                    } else if (k.Equals("hotkey_vk", StringComparison.OrdinalIgnoreCase)) {
+                        int parsed;
+                        if (int.TryParse(v, out parsed)) {
+                            if (!commented || !sawHotkey) {
+                                hotkeyVk = parsed;
+                                sawHotkey = true;
+                            }
+                        }
+                    }
+                }
+
+                bool isCancelIni = Path.GetFileName(iniPath).Equals("cancel.ini", StringComparison.OrdinalIgnoreCase);
+                if (!sawEnabledKey && !(isCancelIni && sawCancelSection)) return null;
+                if (enabledAtStart) return null;
+                // cancel.ini auto-arms when hotkey_vk=0
+                if (sawCancelSection && hotkeyVk == 0) return null;
+
+                string hkLabel = hotkeyVk > 0 ? KeyMap.VkToDisplay(hotkeyVk) : "its hotkey";
+                return new DisarmedAtStartInfo {
+                    IniPath = iniPath,
+                    IniName = Path.GetFileName(iniPath),
+                    Section = string.IsNullOrEmpty(targetSection) ? (sawCancelSection ? "cancel" : "") : targetSection,
+                    HotkeyLabel = hkLabel
+                };
+            } catch {
+                return null;
+            }
+        }
+
+        public static void EnableModAtStart(string root, string iniPath, string section) {
+            if (string.IsNullOrEmpty(iniPath) || !File.Exists(iniPath) || IsLink(iniPath))
+                throw new IOException("Config file not found.");
+            string[] lines = File.ReadAllLines(iniPath);
+            var outLines = new List<string>(lines.Length + 2);
+            string curSection = "";
+            bool replaced = false;
+            int sectionInsertIdx = -1;
+
+            foreach (string raw in lines) {
+                string s = raw.Trim();
+                bool commented = s.StartsWith(";") || s.StartsWith("#");
+                string inner = commented ? s.TrimStart(';', '#', ' ', '\t') : s;
+                if (!commented && inner.StartsWith("[") && inner.EndsWith("]")) {
+                    curSection = inner.Substring(1, inner.Length - 2).Trim();
+                    outLines.Add(raw);
+                    if (!string.IsNullOrEmpty(section) && curSection.Equals(section, StringComparison.OrdinalIgnoreCase))
+                        sectionInsertIdx = outLines.Count;
+                    continue;
+                }
+                int eq = inner.IndexOf('=');
+                if (eq > 0 && !replaced) {
+                    string k = inner.Substring(0, eq).Trim();
+                    bool sectionMatch = string.IsNullOrEmpty(section) || curSection.Equals(section, StringComparison.OrdinalIgnoreCase);
+                    if (sectionMatch && k.Equals("enabled_at_start", StringComparison.OrdinalIgnoreCase)) {
+                        outLines.Add("enabled_at_start=1");
+                        replaced = true;
+                        continue;
+                    }
+                }
+                outLines.Add(raw);
+            }
+            if (!replaced) {
+                if (sectionInsertIdx >= 0) {
+                    outLines.Insert(sectionInsertIdx, "enabled_at_start=1");
+                } else {
+                    if (!string.IsNullOrEmpty(section)) outLines.Add("[" + section + "]");
+                    outLines.Add("enabled_at_start=1");
+                }
+            }
+            AtomicIo.WriteBytesAtomic(root, iniPath, new UTF8Encoding(false).GetBytes(string.Join(Environment.NewLine, outLines.ToArray()) + Environment.NewLine), Path.GetFileName(iniPath) + " is a link.");
+        }
+
         // Safely removes a mod's binary file(s) from the game folder (never touches links, Nioh3.exe, or dinput8.dll).
         // Companion .ini configs are preserved unless deleteConfig=true.
         public List<string> Delete(Mod mod, bool deleteConfig) {
@@ -1112,6 +1237,7 @@ namespace Shrine {
 
                 WriteNew(parkedAsi, dllBytes);
                 int copiedInis = 0;
+                DisarmedAtStartInfo disarmedHint = null;
                 foreach (string ini in iniFiles) {
                     string iniName = Path.GetFileName(ini);
                     string dstIni = Path.Combine(Root, iniName);
@@ -1119,9 +1245,12 @@ namespace Shrine {
                         WriteNew(dstIni, File.ReadAllBytes(ini));
                         copiedInis++;
                     }
+                    if (disarmedHint == null && File.Exists(dstIni))
+                        disarmedHint = ReadDisarmedAtStartFromIni(dstIni);
                 }
                 return "Auto-converted standalone dinput8.dll into " + asiName + " (off until you turn it on; your dinput8.dll loader stayed untouched"
-                    + (copiedInis > 0 ? ", copied " + copiedInis + " config file" + (copiedInis == 1 ? "" : "s") : "") + ").";
+                    + (copiedInis > 0 ? ", copied " + copiedInis + " config file" + (copiedInis == 1 ? "" : "s") : "") + ")."
+                    + (disarmedHint != null ? (" Note: " + disarmedHint.IniName + " starts disarmed in-game (enabled_at_start=0) until you press " + disarmedHint.HotkeyLabel + " — flip it on the mod card or in Settings.") : "");
             } finally {
                 if (owned != null) DeleteCreated(owned);
             }

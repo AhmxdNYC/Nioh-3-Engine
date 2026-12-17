@@ -302,6 +302,118 @@ _GRAPHICS_PROXIES = (
 )
 
 
+def _vk_label(vk: int) -> str:
+    if 112 <= vk <= 135:
+        return f"F{vk - 111}"
+    if 65 <= vk <= 90 or 48 <= vk <= 57:
+        return chr(vk)
+    return f"VK_{vk}" if vk > 0 else "its hotkey"
+
+
+def read_disarmed_at_start_from_ini(ini_path: str):
+    """Return dict(ini_path, ini_name, section, hotkey_label) if ini starts disarmed (e.g. cancel.ini enabled_at_start=0)."""
+    if not ini_path or not os.path.isfile(ini_path) or _is_link(ini_path):
+        return None
+    try:
+        with open(ini_path, "r", encoding="utf-8", errors="replace") as fh:
+            lines = fh.readlines()
+    except OSError:
+        return None
+    cur_section = ""
+    saw_enabled = False
+    enabled_at_start = False
+    saw_cancel_section = False
+    target_section = ""
+    hotkey_vk = 118
+    saw_hotkey = False
+    for raw in lines:
+        s = raw.strip()
+        if not s:
+            continue
+        commented = s.startswith(";") or s.startswith("#")
+        inner = s.lstrip(";# \t") if commented else s
+        if not commented and inner.startswith("[") and inner.endswith("]"):
+            cur_section = inner[1:-1].strip()
+            if cur_section.lower() == "cancel":
+                saw_cancel_section = True
+            continue
+        if "=" not in inner:
+            continue
+        k, v = inner.split("=", 1)
+        k = k.strip()
+        v = v.split(";", 1)[0].split("#", 1)[0].strip()
+        if k.lower() == "enabled_at_start":
+            if not commented:
+                saw_enabled = True
+                target_section = cur_section
+                enabled_at_start = v.lower() in ("1", "true", "yes")
+            elif not saw_enabled:
+                saw_enabled = True
+                target_section = cur_section
+                enabled_at_start = False
+        elif k.lower() == "hotkey_vk":
+            try:
+                parsed = int(v)
+                if not commented or not saw_hotkey:
+                    hotkey_vk = parsed
+                    saw_hotkey = True
+            except ValueError:
+                pass
+    is_cancel = os.path.basename(ini_path).lower() == "cancel.ini"
+    if not saw_enabled and not (is_cancel and saw_cancel_section):
+        return None
+    if enabled_at_start:
+        return None
+    if saw_cancel_section and hotkey_vk == 0:
+        return None
+    return {
+        "ini_path": ini_path,
+        "ini_name": os.path.basename(ini_path),
+        "section": target_section or ("cancel" if saw_cancel_section else ""),
+        "hotkey_label": _vk_label(hotkey_vk),
+    }
+
+
+def enable_mod_at_start(ini_path: str, section: str = "") -> None:
+    if not ini_path or not os.path.isfile(ini_path) or _is_link(ini_path):
+        raise ShrineError("Config file not found.")
+    with open(ini_path, "r", encoding="utf-8", errors="replace") as fh:
+        lines = fh.read().splitlines()
+    out = []
+    cur_section = ""
+    replaced = False
+    insert_idx = -1
+    for raw in lines:
+        s = raw.strip()
+        commented = s.startswith(";") or s.startswith("#")
+        inner = s.lstrip(";# \t") if commented else s
+        if not commented and inner.startswith("[") and inner.endswith("]"):
+            cur_section = inner[1:-1].strip()
+            out.append(raw)
+            if section and cur_section.lower() == section.lower():
+                insert_idx = len(out)
+            continue
+        if "=" in inner and not replaced:
+            k = inner.split("=", 1)[0].strip()
+            sec_ok = (not section) or (cur_section.lower() == section.lower())
+            if sec_ok and k.lower() == "enabled_at_start":
+                out.append("enabled_at_start=1")
+                replaced = True
+                continue
+        out.append(raw)
+    if not replaced:
+        if insert_idx >= 0:
+            out.insert(insert_idx, "enabled_at_start=1")
+        else:
+            if section:
+                out.append(f"[{section}]")
+            out.append("enabled_at_start=1")
+    tmp = ini_path + ".shrine-tmp-" + uuid.uuid4().hex
+    with open(tmp, "wb") as fh:
+        fh.write(("\n".join(out) + "\n").encode("utf-8"))
+    os.replace(tmp, ini_path)
+
+
 def _is_ual(data: bytes) -> bool:
     return any(needle in data for needle in _UAL)
 
@@ -1291,6 +1403,7 @@ class Library:
                 raise ShrineError(asi_name + " already exists. The existing mod was kept.")
             _write_new(os.path.join(self.root, asi_name + PARKED), dll_bytes)
             copied = 0
+            disarmed_hint = None
             for ini in inis:
                 ini_name = os.path.basename(ini)
                 dst = os.path.join(self.root, ini_name)
@@ -1298,9 +1411,16 @@ class Library:
                     with open(ini, "rb") as fh:
                         _write_new(dst, fh.read())
                     copied += 1
+                if disarmed_hint is None and os.path.isfile(dst):
+                    disarmed_hint = read_disarmed_at_start_from_ini(dst)
             extra = f", copied {copied} config file{'s' if copied != 1 else ''}" if copied else ""
+            dis_note = (
+                f" Note: {disarmed_hint['ini_name']} starts disarmed in-game (enabled_at_start=0) "
+                f"until you press {disarmed_hint['hotkey_label']} — flip it on the mod card or in Settings."
+                if disarmed_hint else ""
+            )
             note = (f"Auto-converted standalone dinput8.dll into {asi_name} "
-                    f"(off until you turn it on; your dinput8.dll loader stayed untouched{extra}).")
+                    f"(off until you turn it on; your dinput8.dll loader stayed untouched{extra}).{dis_note}")
             return asi_name, note
         finally:
             if owned:

@@ -115,6 +115,11 @@ class ForgeState:
                         "clash_text": m.clash_text,
                         "size": m.size,
                         "is_module": m.is_module,
+                        "disarmed": (
+                            lib.read_disarmed_at_start_from_ini(self.library.companion_config_path(m))
+                            if (m.enabled and not m.conflict and hasattr(self.library, "companion_config_path"))
+                            else None
+                        ),
                     }
                     for m in mods
                 ],
@@ -257,13 +262,19 @@ function render(){
   const ml = document.getElementById('modsList'); ml.innerHTML = '';
   STATE.mods.forEach(m=>{
     const c=document.createElement('div'); c.className='card '+(m.enabled?'on':'off');
-    c.innerHTML=`<div><strong>${m.shown_name}</strong><div class="muted">${m.name}</div></div>`;
+    const warnHtml = m.disarmed ? `<div style="color:#f2a93b;font-size:12px;margin-top:4px">⚠ Starts off in-game (${m.disarmed.ini_name}: enabled_at_start=0) — press ${m.disarmed.hotkey_label} in-game or click Enable at start.</div>` : '';
+    c.innerHTML=`<div><strong>${m.shown_name}</strong><div class="muted">${m.name}</div>${warnHtml}</div>`;
     const b=document.createElement('button'); b.textContent=m.conflict?'CLASH':(m.enabled?'ON':'OFF');
     if (m.enabled) b.className='primary';
     if (!m.conflict) b.onclick=()=>api('/api/toggle', {name:m.name});
     const del=document.createElement('button'); del.textContent='Delete'; del.style.color='#e27d6a'; del.style.borderColor='#4d2720';
     del.onclick=()=>{if(confirm(`Permanently delete "${m.shown_name}" (${m.name}) from your Nioh 3 folder?`)) api('/api/delete', {name:m.name, delete_config:false});};
-    const act=document.createElement('div'); act.style.display='flex'; act.style.gap='6px';
+    const act=document.createElement('div'); act.style.display='flex'; act.style.gap='6px'; act.style.alignItems='center';
+    if (m.disarmed) {
+      const arm=document.createElement('button'); arm.textContent='Enable at start'; arm.style.color='#f6d86b'; arm.style.borderColor='#c8963e';
+      arm.onclick=()=>api('/api/enable_at_start', {name:m.name});
+      act.appendChild(arm);
+    }
     act.appendChild(del); act.appendChild(b); c.appendChild(act); ml.appendChild(c);
   });
   const sel = document.getElementById('catSel'); const prev = sel.value; sel.innerHTML='';
@@ -388,6 +399,19 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
                         raise lib.ShrineError("Mod not found.")
                     now = state.library.toggle(mod)
                     msg = f"{mod.shown_name} turned {'On' if now else 'Off'}."
+                elif path == "/api/enable_at_start":
+                    assert state.library is not None
+                    name = str(body.get("name", ""))
+                    mod = next((m for m in state.library.read() if m.name.lower() == name.lower()), None)
+                    if not mod:
+                        raise lib.ShrineError("Mod not found.")
+                    cfg = state.library.companion_config_path(mod)
+                    info = lib.read_disarmed_at_start_from_ini(cfg)
+                    if not info:
+                        msg = f"{mod.shown_name} already starts enabled."
+                    else:
+                        lib.enable_mod_at_start(info["ini_path"], info["section"])
+                        msg = f"Set enabled_at_start=1 in {info['ini_name']} — {mod.shown_name} will start active in-game."
                 elif path == "/api/delete":
                     assert state.library is not None
                     name = str(body.get("name", ""))

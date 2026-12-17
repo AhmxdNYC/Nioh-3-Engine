@@ -1889,6 +1889,38 @@ namespace Shrine {
             glib.Toggle(optiCard);
             Check(File.Exists(Path.Combine(gfxGame, "dxgi.dll.shrine-off")) && !File.Exists(Path.Combine(gfxGame, "dxgi.dll")),
                 "Toggling OptiScaler overlay parks dxgi.dll cleanly as dxgi.dll.shrine-off");
+
+            // 7. Cancel Mod disarmed-at-start detection, import hint, HealthCheck warning, and 1-click EnableModAtStart fix
+            string cancelGame = Path.Combine(temp, "cancel-disarmed-game");
+            Directory.CreateDirectory(cancelGame);
+            File.WriteAllBytes(Path.Combine(cancelGame, "Nioh3.exe"), new byte[] { 0x4D, 0x5A });
+            File.WriteAllBytes(Path.Combine(cancelGame, "dinput8.dll"), Encoding.ASCII.GetBytes("Ultimate-ASI-Loader"));
+            string cancelDrop = Path.Combine(temp, "drop-cancel-pack");
+            Directory.CreateDirectory(cancelDrop);
+            File.WriteAllBytes(Path.Combine(cancelDrop, "dinput8.dll"), Encoding.ASCII.GetBytes("NIOH3-CANCEL-MOD-STANDALONE-PROXY"));
+            File.WriteAllText(Path.Combine(cancelDrop, "cancel.ini"),
+                "[cancel]\r\n; enabled_at_start=0\r\n; hotkey_vk=118\r\ndodge=1\r\nmist=1\r\n");
+
+            var clib = new Library(cancelGame);
+            string impMsg = clib.ImportProxyModPack(cancelDrop);
+            Check(impMsg.Contains("cancel.asi") && impMsg.Contains("enabled_at_start=0") && impMsg.Contains("F7"),
+                "ImportProxyModPack notes that cancel.ini starts disarmed in-game (F7)");
+            var cancelMod = clib.Read().First(m => m.Name.Equals("cancel.asi", StringComparison.OrdinalIgnoreCase));
+            clib.Toggle(cancelMod); // enable cancel.asi
+            cancelMod = clib.Read().First(m => m.Name.Equals("cancel.asi", StringComparison.OrdinalIgnoreCase));
+            var disInfo = clib.ReadDisarmedAtStart(cancelMod);
+            Check(disInfo != null && disInfo.IniName == "cancel.ini" && disInfo.HotkeyLabel == "F7",
+                "ReadDisarmedAtStart detects commented enabled_at_start=0 with F7 default");
+            var hcBefore = DiagnosticsBundle.RunHealthCheck(cancelGame, clib, null);
+            Check(hcBefore.Items.Any(i => i.Severity == HealthSeverity.Warn && i.Title.Contains("starts disarmed")),
+                "HealthCheck warns when enabled cancel.asi starts disarmed in-game");
+            Library.EnableModAtStart(cancelGame, disInfo.IniPath, disInfo.Section);
+            Check(clib.ReadDisarmedAtStart(cancelMod) == null
+                && File.ReadAllText(Path.Combine(cancelGame, "cancel.ini")).Contains("enabled_at_start=1"),
+                "EnableModAtStart writes enabled_at_start=1 atomically and clears disarmed warning");
+            var hcAfter = DiagnosticsBundle.RunHealthCheck(cancelGame, clib, null);
+            Check(!hcAfter.Items.Any(i => i.Title.Contains("starts disarmed")),
+                "HealthCheck clears disarmed warning once enabled_at_start=1 is set");
         }
 
         static List<TextBlock> WalkTextBlocks(object node) {
