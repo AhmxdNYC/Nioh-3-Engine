@@ -3,9 +3,10 @@
 // and send one setting / one ring edit at a time. Older Nioh3Training.asi (no exports): the page is not listed.
 #include "../../Nioh3Training/src/extra_weapons.h"
 #include "../../Nioh3Training/src/moveset_swap.h"
+#include "../../Nioh3Training/src/custom_weapon.h"
 constexpr int uWeapons = 970;
-constexpr int kItEwOn = 0xF4000, kItEwStyle = 0xF4001, kItEwCtrl = 0xF4002, kItEwDup = 0xF4003, kItEwMsOn = 0xF4004, kItEwMs = 0xF4005, kItEwPosBase = 0xF4010;  // + ring position 0..2 (0 / 1 = the game slots, shown only; 2 = the extra weapon)
-bool IsEwItem(int item) { return item == kItEwOn || item == kItEwStyle || item == kItEwCtrl || item == kItEwDup || item == kItEwMsOn || item == kItEwMs || (item >= kItEwPosBase && item < kItEwPosBase + EW_MAXPOS); }
+constexpr int kItEwOn = 0xF4000, kItEwStyle = 0xF4001, kItEwCtrl = 0xF4002, kItEwDup = 0xF4003, kItEwMsOn = 0xF4004, kItEwMs = 0xF4005, kItCwOn = 0xF4006, kItCwGive = 0xF4007, kItCwMoves = 0xF4008, kItEwPosBase = 0xF4010;  // + ring position 0..2 (0 / 1 = the game slots, shown only; 2 = the extra weapon)
+bool IsEwItem(int item) { return item == kItEwOn || item == kItEwStyle || item == kItEwCtrl || item == kItEwDup || item == kItEwMsOn || item == kItEwMs || item == kItCwOn || item == kItCwGive || item == kItCwMoves || (item >= kItEwPosBase && item < kItEwPosBase + EW_MAXPOS); }
 bool EwAvailable() { return TrainingExport("Nioh3Training_EwSnapshot") && TrainingExport("Nioh3Training_EwSet") && TrainingExport("Nioh3Training_EwSetRing"); }
 int g_ewStyle = -1;                 // style whose list the page shows (-1 = follow the current style once)
 uint32_t g_ewPick[2][EW_MAXPOS];    // picker position per row (EW_NONE = '(empty)'); valid while g_ewPicking bit is set
@@ -172,6 +173,84 @@ bool MsRowText(int item, bool sel, const char* mk, char* buf, size_t n, uint32_t
     *color = sel ? cWhite : picking ? cYellow : g_msInfo.rowType != g_msInfo.origType ? cGreen : cGray;
     return true;
 }
+// ---- Custom weapon (2026-12-17, M1 + M2a): a new katana item with its own name and its own moveset pack (Nioh3Training_Cw*, custom_weapon_game.h)
+bool CwAvailable() { return TrainingExport("Nioh3Training_CwInfo") && TrainingExport("Nioh3Training_CwSet") && TrainingExport("Nioh3Training_CwRequest") && TrainingExport("Nioh3Training_CwGet"); }
+CwInfo g_cwInfo;
+int g_cwSeen = -1;
+DWORD g_cwArmT;   // first A on 'Give': armed (second A within 8 s gives)
+bool CwRead() {
+    static DWORD last; static bool okLast;
+    const DWORD now = GetTickCount();
+    if (last && now - last < 100) return okLast;
+    last = now;
+    using F = int (*)(CwInfo*, int);
+    const auto f = (F)TrainingExport("Nioh3Training_CwInfo");
+    if (!f || f(&g_cwInfo, (int)sizeof g_cwInfo) != 1) { memset(&g_cwInfo, 0, sizeof g_cwInfo); g_cwInfo.status = 1; g_cwInfo.owned = -1; }
+    okLast = g_cwInfo.size == (int)sizeof g_cwInfo;
+    return okLast;
+}
+int CwGet(int what) { using F = int (*)(int); const auto f = (F)TrainingExport("Nioh3Training_CwGet"); return f ? f(what) : -1; }
+int CwSet(int what, int v) { using F = int (*)(int, int); const auto f = (F)TrainingExport("Nioh3Training_CwSet"); return f ? f(what, v) : -1; }
+bool CwChange(int item, int dir) {
+    CwRead();
+    if (item == kItCwOn) {
+        const int cur = CwGet(0), v = dir > 0 ? 1 : dir < 0 ? 0 : !(cur > 0);
+        const int now = CwSet(0, v);
+        Log("Rematch: menu Custom weapon %s", now > 0 ? "ON" : "OFF");
+        snprintf(g_msg, sizeof g_msg, now > 0 ? "Custom weapon ON: the custom katana is set up in a moment (see 'Give custom weapon' below). Saved."
+                                              : "Custom weapon OFF: the item is the game's plain DUMMY katana again (your copies stay in the bag). Saved.");
+        return true;
+    }
+    if (item == kItCwMoves) {
+        const int cur = CwGet(1), v = dir > 0 ? 1 : dir < 0 ? 0 : !(cur > 0);
+        const int now = CwSet(1, v);
+        Log("Rematch: menu Custom moves %s", now > 0 ? "custom" : "vanilla");
+        snprintf(g_msg, sizeof g_msg, now > 0 ? "Custom moves: the custom katana plays from its own moveset pack (for now a copy of the katana moves). Saved."
+                                              : "Custom moves: vanilla katana pack. Saved.");
+        return true;
+    }
+    if (dir) return true;  // 'Give': A only
+    if (CwGet(0) <= 0) { snprintf(g_msg, sizeof g_msg, "Turn Custom weapon ON first (row above)."); return true; }
+    if (!g_cwInfo.patched) { snprintf(g_msg, sizeof g_msg, "The custom weapon is not set up yet (see Nioh3Training.log, 'CUSTOM WEAPON')."); return true; }
+    const DWORD now = GetTickCount();
+    if (!g_cwArmT || now - g_cwArmT > 8000) {
+        g_cwArmT = now;
+        if (g_cwInfo.owned > 0) snprintf(g_msg, sizeof g_msg, "You already have %d. Press A again to add one more %s.", g_cwInfo.owned, g_cwInfo.name);
+        else snprintf(g_msg, sizeof g_msg, "Press A again to add the %s to your inventory.", g_cwInfo.name);
+        return true;
+    }
+    g_cwArmT = 0;
+    using R = int (*)(int, int);
+    const auto req = (R)TrainingExport("Nioh3Training_CwRequest");
+    const int q = req ? req(1, 1) : -1;
+    Log("Rematch: menu Give custom weapon -> %d", q);
+    snprintf(g_msg, sizeof g_msg, q == 1 ? "Working..." : "Busy, try again in a moment.");
+    return true;
+}
+bool CwRowText(int item, bool sel, const char* mk, char* buf, size_t n, uint32_t* color) {
+    CwRead();
+    if (g_cwSeen < 0) g_cwSeen = g_cwInfo.seq;
+    else if (g_cwInfo.seq > g_cwSeen) { snprintf(g_msg, sizeof g_msg, "%s", g_cwInfo.msg); g_cwSeen = g_cwInfo.seq; }
+    const int on = CwGet(0);
+    if (item == kItCwOn) {
+        const char* st = g_cwInfo.status < 0 ? " (off: game code differs, see Nioh3Training.log)" : on > 0 && g_cwInfo.patched ? (g_cwInfo.textOn ? " - ready" : " - ready (donor's name)") : on > 0 ? " - setting up..." : "";
+        snprintf(buf, n, "%s Custom weapon: %s%s   A / Left / Right", mk, on > 0 ? "ON" : "OFF", st);
+        *color = sel ? cWhite : g_cwInfo.status < 0 ? cDim : on > 0 ? cGreen : cGray;
+        return true;
+    }
+    if (item == kItCwGive) {
+        const bool armed = g_cwArmT && GetTickCount() - g_cwArmT <= 8000;
+        char own[32] = ""; if (g_cwInfo.owned >= 0) snprintf(own, sizeof own, " (you have %d)", g_cwInfo.owned);
+        snprintf(buf, n, "%s Give custom weapon: %s%s   %s", mk, g_cwInfo.name[0] ? g_cwInfo.name : "(custom katana)", own, armed ? "A again: confirm" : "A: give");
+        *color = sel ? cWhite : on <= 0 || !g_cwInfo.patched ? cDim : armed ? cYellow : cGray;
+        return true;
+    }
+    const int mv = CwGet(1), m2 = g_cwInfo.m2;
+    const char* st = mv <= 0 ? "" : m2 < 0 ? " (off: see Nioh3Training.log - vanilla moves)" : m2 == 2 ? " (loading the pack...)" : m2 == 0 ? (g_cwInfo.routed ? " (in your hands: custom pack)" : " (pack ready)") : on > 0 ? " (starts once set up, solo)" : "";
+    snprintf(buf, n, "%s Custom moves: %s%s   A / Left / Right", mk, mv > 0 ? "Custom" : "Vanilla", st);
+    *color = sel ? cWhite : mv > 0 && m2 < 0 ? cDim : mv > 0 ? cGreen : cGray;
+    return true;
+}
 template <class Add> void EwAddRows(Add&& add) {
     add(kItEwOn);
     add(kItEwCtrl);
@@ -179,10 +258,12 @@ template <class Add> void EwAddRows(Add&& add) {
     for (int p = 0; p < EW_MAXPOS; ++p) add(kItEwPosBase + p);
     if (EwDupAvailable()) add(kItEwDup);  // 2026-12-16 Duplicate weapon (needs a Nioh3Training.asi with Nioh3Training_EwDuplicate)
     if (MsAvailable()) { add(kItEwMsOn); add(kItEwMs); }  // 2026-12-16 Weapon moveset swap (needs a Nioh3Training.asi with Nioh3Training_Ms*)
+    if (CwAvailable()) { add(kItCwOn); add(kItCwGive); add(kItCwMoves); }  // 2026-12-17 Custom weapon (needs a Nioh3Training.asi with Nioh3Training_Cw*)
 }
 bool EwChange(int item, int dir) {  // dir 0 = A
     if (!IsEwItem(item)) return false;
     if (item == kItEwMsOn || item == kItEwMs) return MsChange(item, dir);
+    if (item == kItCwOn || item == kItCwGive || item == kItCwMoves) return CwChange(item, dir);
     EwRead(true);
     if (item == kItEwOn) {
         const int cur = EwGet(0), v = dir > 0 ? 1 : dir < 0 ? 0 : !(cur > 0);
@@ -231,6 +312,7 @@ bool EwChange(int item, int dir) {  // dir 0 = A
 bool EwRowText(int item, bool sel, const char* mk, char* buf, size_t n, uint32_t* color) {
     if (!IsEwItem(item)) return false;
     if (item == kItEwMsOn || item == kItEwMs) return MsRowText(item, sel, mk, buf, n, color);
+    if (item == kItCwOn || item == kItCwGive || item == kItCwMoves) return CwRowText(item, sel, mk, buf, n, color);
     const bool ok = EwRead();
     if (item == kItEwOn) {
         const int on = EwGet(0), st = EwGet(2);
@@ -307,6 +389,16 @@ const char* EwFooter(int item) {
         return "The weapon in your hands: Left / Right picks the moves (or its own), A applies. The moves must be loaded by the game: equip a "
                "weapon of that type in another slot first. Applies to every copy of this weapon (same item); use Duplicate on a different "
                "weapon to keep one plain. Not while attacking, swapping or hit.";
+    if (item == kItCwOn)
+        return "Custom weapon: a new katana item (a free DUMMY katana of the game's item table, rewritten in memory from a donor katana) with its own "
+               "name. Solo only (online it is the plain DUMMY katana). OFF (default): nothing is changed. Your copies stay in the save; without the "
+               "mod they are a plain DUMMY katana - unequip it before you uninstall. Name / donor: [CustomWeapon] in Nioh3Training.ini.";
+    if (item == kItCwGive)
+        return "Adds the custom katana to your inventory with the game's own item routine (A asks, A again adds). Solo only; not in menus or while "
+               "loading; refused at 2000 items.";
+    if (item == kItCwMoves)
+        return "Custom: the custom katana plays from its own moveset pack (milestone 2a: a copy of the katana moves, to prove the plumbing). "
+               "Vanilla (default): the katana pack. Your other katanas always keep the katana moves. Solo only.";
     if (item >= kItEwPosBase && item < kItEwPosBase + EW_MAXPOS)
         return "Weapons 1 / 2: your two game slots (change them in the game's equipment menu). Weapon 3: Left / Right picks one of your weapons "
                "(or empty), A sets it; a weapon already in the list may be picked too (dup: the same weapon, not a copy - the swap passes over "
@@ -314,4 +406,4 @@ const char* EwFooter(int item) {
                "equipment menu while it is in your hands also updates its place here.";
     return nullptr;
 }
-void EwPageReset() { EwSet(0, 0); EwSet(3, 0); if (MsAvailable()) { using S = int (*)(int, int); const auto f = (S)TrainingExport("Nioh3Training_MsSet"); if (f) f(0, 0); } g_msPick = 0; for (auto& b : g_ewPicking) b = 0; g_ewDupPicked = 0; g_ewDupArm = EW_NONE; }  // Reset to defaults: feature OFF; your weapon list stays
+void EwPageReset() { EwSet(0, 0); EwSet(3, 0); if (MsAvailable()) { using S = int (*)(int, int); const auto f = (S)TrainingExport("Nioh3Training_MsSet"); if (f) f(0, 0); } if (CwAvailable()) { CwSet(0, 0); CwSet(1, 0); } g_msPick = 0; for (auto& b : g_ewPicking) b = 0; g_ewDupPicked = 0; g_ewDupArm = EW_NONE; }  // Reset to defaults: feature OFF; your weapon list stays
