@@ -1798,6 +1798,42 @@ namespace Shrine {
                 "LaunchGuard extracts passthrough %command% cleanly");
             Check(string.Equals(LaunchGuard.ResolveGameRoot(null, null, extracted), Path.GetFullPath(dir), StringComparison.OrdinalIgnoreCase),
                 "LaunchGuard resolves game root directly from Steam %command%");
+
+            // 5. Safe Mod Deletion (active/parked ASI, companion INI keep vs delete, plugins/*.dll, Layout-2 module)
+            string delDir = Path.Combine(temp, "delete-mods");
+            Directory.CreateDirectory(Path.Combine(delDir, "plugins"));
+            Directory.CreateDirectory(Path.Combine(delDir, "Mods", "TestModule"));
+            File.WriteAllBytes(Path.Combine(delDir, "Nioh3.exe"), new byte[] { 0x4D, 0x5A });
+            File.WriteAllBytes(Path.Combine(delDir, "dinput8.dll"), Encoding.ASCII.GetBytes("Ultimate-ASI-Loader"));
+            File.WriteAllBytes(Path.Combine(delDir, "Nioh3Engine.asi"), Encoding.ASCII.GetBytes("L2-ENGINE"));
+            File.WriteAllBytes(Path.Combine(delDir, "Alpha.asi"), Encoding.ASCII.GetBytes("ALPHA"));
+            File.WriteAllText(Path.Combine(delDir, "Alpha.ini"), "[A]\r\nX=1\r\n");
+            File.WriteAllBytes(Path.Combine(delDir, "Beta.asi.shrine-off"), Encoding.ASCII.GetBytes("BETA"));
+            File.WriteAllText(Path.Combine(delDir, "Beta.ini"), "[B]\r\nY=2\r\n");
+            File.WriteAllBytes(Path.Combine(delDir, "plugins", "PlugA.dll"), Encoding.ASCII.GetBytes("PLUG"));
+            File.WriteAllBytes(Path.Combine(delDir, "Mods", "TestModule", "TestModule.dll"), Encoding.ASCII.GetBytes("MOD"));
+
+            var dlib = new Library(delDir);
+            var alphaMod = dlib.Read().First(m => m.Name == "Alpha.asi");
+            var remA = dlib.Delete(alphaMod, false);
+            Check(remA.Contains("Alpha.asi") && !File.Exists(Path.Combine(delDir, "Alpha.asi"))
+                && File.Exists(Path.Combine(delDir, "Alpha.ini")),
+                "Library.Delete removes active .asi and preserves companion .ini by default");
+
+            var betaMod = dlib.Read().First(m => m.Name == "Beta.asi");
+            var remB = dlib.Delete(betaMod, true);
+            Check(!File.Exists(Path.Combine(delDir, "Beta.asi.shrine-off")) && !File.Exists(Path.Combine(delDir, "Beta.ini")),
+                "Library.Delete removes parked .asi and companion .ini when deleteConfig=true");
+
+            var plugMod = dlib.Read().First(m => m.Name == "plugins/PlugA.dll");
+            dlib.Delete(plugMod, false);
+            Check(!File.Exists(Path.Combine(delDir, "plugins", "PlugA.dll")),
+                "Library.Delete removes plugins/*.dll cleanly");
+
+            var l2Mod = dlib.Read().First(m => m.Name == "Mods/TestModule");
+            dlib.Delete(l2Mod, false);
+            Check(!Directory.Exists(Path.Combine(delDir, "Mods", "TestModule")),
+                "Library.Delete removes Layout-2 module folder cleanly");
         }
 
         static List<TextBlock> WalkTextBlocks(object node) {

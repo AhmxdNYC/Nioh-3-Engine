@@ -915,6 +915,74 @@ class Library:
             os.rename(src, dst)
         return not mod.enabled
 
+    def companion_config_path(self, mod: Mod) -> Optional[str]:
+        if not mod or not mod.name or mod.is_module or has_module_prefix(mod.name):
+            return None
+        if mod.name.lower().startswith(PLUGIN_PREFIX):
+            rel = mod.name[len(PLUGIN_PREFIX):]
+            pdir = _named(self.root, "plugins")
+            if pdir and os.path.isdir(pdir):
+                ini = _named(pdir, os.path.splitext(rel)[0] + ".ini")
+                if ini and os.path.isfile(ini) and not _is_link(ini):
+                    return ini
+            return None
+        ini = _named(self.root, os.path.splitext(mod.name)[0] + ".ini")
+        if ini and os.path.isfile(ini) and not _is_link(ini):
+            return ini
+        return None
+
+    def delete(self, mod: Mod, delete_config: bool = False) -> List[str]:
+        """Safely remove a mod's binary file(s) from the game folder (never touches links or Nioh3.exe)."""
+        if not mod or not mod.name:
+            raise ShrineError("Choose a mod to delete.")
+        removed: List[str] = []
+        root_abs = os.path.abspath(self.root).rstrip("\\/") + os.sep
+
+        if mod.is_module or has_module_prefix(mod.name):
+            key = mod.module_key or parse_module_name(mod.name) or ""
+            if not is_valid_module_key(key) or not mod.files:
+                raise ShrineError("Choose a module with a valid name.")
+            dll_full = os.path.abspath(os.path.join(self.root, mod.files[0]))
+            mod_dir = os.path.dirname(dll_full)
+            if not mod_dir.startswith(root_abs) or os.path.abspath(mod_dir) == os.path.abspath(self.root):
+                raise ShrineError("Refused unsafe module delete path.")
+            if not os.path.isdir(mod_dir) or _is_link(mod_dir):
+                raise ShrineError("Module folder is missing or is a link.")
+            for cur, dirs, files in os.walk(mod_dir, followlinks=False):
+                for n in dirs + files:
+                    if _is_link(os.path.join(cur, n)):
+                        raise ShrineError("Module folder contains a link and was left alone.")
+            import shutil as _shutil
+            _shutil.rmtree(mod_dir)
+            removed.append(mod.name)
+            try:
+                self._write_engine_ini_mod(key, False)
+            except Exception:
+                pass
+            return removed
+
+        active = self._inside(mod.name)
+        parked = active + PARKED
+        cfg_path = self.companion_config_path(mod) if delete_config else None
+        for path, label in ((active, mod.name), (parked, mod.name + PARKED)):
+            if os.path.lexists(path):
+                if _is_link(path):
+                    raise ShrineError("Links are protected and cannot be deleted here.")
+                os.unlink(path)
+                removed.append(label)
+        if not removed:
+            raise ShrineError("That mod file was already removed.")
+        if cfg_path and os.path.isfile(cfg_path) and not _is_link(cfg_path):
+            full_cfg = os.path.abspath(cfg_path)
+            if full_cfg.startswith(root_abs):
+                os.unlink(full_cfg)
+                removed.append(os.path.relpath(full_cfg, self.root).replace("\\", "/"))
+        try:
+            self.set_title(mod.name, "")
+        except Exception:
+            pass
+        return removed
+
     # ---- custom names --------------------------------------------------------
     def _names_path(self) -> str:
         return os.path.join(self.root, NAMES_FILE)

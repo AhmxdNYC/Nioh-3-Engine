@@ -484,6 +484,79 @@ namespace Shrine {
             return !mod.Enabled;
         }
 
+        public string CompanionConfigPath(Mod mod) {
+            if (mod == null || string.IsNullOrEmpty(mod.Name) || mod.IsModule || HasModulePrefix(mod.Name)) return null;
+            try {
+                if (mod.Name.StartsWith(PluginPrefix, StringComparison.OrdinalIgnoreCase)) {
+                    string rel = mod.Name.Substring(PluginPrefix.Length);
+                    string ini = Path.Combine(Root, "plugins", Path.GetFileNameWithoutExtension(rel) + ".ini");
+                    if (File.Exists(ini) && !IsLink(ini)) return ini;
+                    return null;
+                }
+                string rootIni = Path.Combine(Root, Path.GetFileNameWithoutExtension(mod.Name) + ".ini");
+                if (File.Exists(rootIni) && !IsLink(rootIni)) return rootIni;
+            } catch { }
+            return null;
+        }
+
+        // Safely removes a mod's binary file(s) from the game folder (never touches links, Nioh3.exe, or dinput8.dll).
+        // Companion .ini configs are preserved unless deleteConfig=true.
+        public List<string> Delete(Mod mod, bool deleteConfig) {
+            if (mod == null || string.IsNullOrWhiteSpace(mod.Name))
+                throw new IOException("Choose a mod to delete.");
+            var removed = new List<string>();
+            string fullRoot = Root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+
+            if (mod.IsModule || HasModulePrefix(mod.Name)) {
+                string key = mod.IsModule ? mod.ModuleKey : null;
+                if (string.IsNullOrEmpty(key) && !TryParseModuleName(mod.Name, out key))
+                    throw new IOException("Choose a module with a valid name.");
+                if (string.IsNullOrWhiteSpace(mod.SourceFile))
+                    throw new IOException("Could not locate module folder.");
+                string dllFull = Path.GetFullPath(Path.Combine(Root, mod.SourceFile.Replace('/', Path.DirectorySeparatorChar)));
+                string modDir = Path.GetDirectoryName(dllFull);
+                if (string.IsNullOrEmpty(modDir) || !modDir.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(modDir.TrimEnd(Path.DirectorySeparatorChar), Root.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("Refused unsafe module delete path.");
+                if (!Directory.Exists(modDir) || IsLink(modDir))
+                    throw new IOException("Module folder is missing or is a link.");
+                foreach (string f in Directory.EnumerateFiles(modDir, "*", SearchOption.AllDirectories))
+                    if (IsLink(f)) throw new IOException("Module folder contains a link and was left alone.");
+                Directory.Delete(modDir, true);
+                removed.Add(mod.Name);
+                try { WriteEngineIniMod(key, false); } catch { }
+                return removed;
+            }
+
+            string active = Inside(mod.Name);
+            string parked = active + Parked;
+            string cfgPath = deleteConfig ? CompanionConfigPath(mod) : null;
+
+            bool any = false;
+            if (File.Exists(active)) {
+                if (IsLink(active)) throw new IOException("Links are protected and cannot be deleted here.");
+                File.Delete(active);
+                removed.Add(mod.Name);
+                any = true;
+            }
+            if (File.Exists(parked)) {
+                if (IsLink(parked)) throw new IOException("Links are protected and cannot be deleted here.");
+                File.Delete(parked);
+                removed.Add(mod.Name + Parked);
+                any = true;
+            }
+            if (!any) throw new IOException("That mod file was already removed.");
+
+            if (!string.IsNullOrEmpty(cfgPath) && File.Exists(cfgPath) && !IsLink(cfgPath)) {
+                string fullCfg = Path.GetFullPath(cfgPath);
+                if (fullCfg.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase)) {
+                    File.Delete(fullCfg);
+                    removed.Add(fullCfg.Substring(fullRoot.Length).Replace('\\', '/'));
+                }
+            }
+            return removed;
+        }
+
         public string Import(string source) { return Import(source, MaxBytes); }
 
         public string Import(string source, long limit) {

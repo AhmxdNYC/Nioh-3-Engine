@@ -718,6 +718,20 @@ namespace Shrine {
                     actions.Children.Add(gearBtn);
                 }
 
+                var delBtn = new Button {
+                    Content = "\u2715",
+                    Width = 34,
+                    Padding = new Thickness(0, 5, 0, 5),
+                    Margin = new Thickness(0, 0, 7, 0),
+                    FontSize = 12.5,
+                    Foreground = Brush("#C27D70"),
+                    BorderBrush = Brush("#3E2520"),
+                    Background = Brush("#1A110F"),
+                    ToolTip = "Delete " + names.Shown(item.Name, item.DisplayName) + "..."
+                };
+                delBtn.Click += delegate { ConfirmAndDeleteMod(item); };
+                actions.Children.Add(delBtn);
+
                 string label = item.Conflict ? "Conflict" : item.Enabled ? "On" : "Off";
                 var button = new Button {
                     Content = label,
@@ -851,6 +865,119 @@ namespace Shrine {
                 }
                 row.Children.Add(text);
                 return category == null ? (FrameworkElement)card : DropTarget(card, category, item.Name);
+        }
+
+        void ConfirmAndDeleteMod(Mod item) {
+            if (library == null || item == null) return;
+            if (LiveBridge.IsGameRunning()) {
+                ForgeAudio.Play(ForgeSound.Warn);
+                Say("Close Nioh 3 before deleting mod files.");
+                return;
+            }
+            ForgeAudio.Play(ForgeSound.Warn);
+            string shown = names.Shown(item.Name, item.DisplayName);
+            string cfgPath = library.CompanionConfigPath(item);
+
+            bool confirmed = false;
+            bool deleteCfg = false;
+
+            var dlg = new Window {
+                Title = "Delete Mod — Nioh 3 Mod Forge",
+                Owner = Window,
+                Width = 450,
+                SizeToContent = SizeToContent.Height,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                ResizeMode = ResizeMode.NoResize,
+                Background = Brush("#14100E"),
+                Foreground = Brush("#F4EFE6")
+            };
+
+            var stack = new StackPanel { Margin = new Thickness(20) };
+            stack.Children.Add(new TextBlock {
+                Text = "DELETE MOD",
+                Foreground = Brush("#E27D6A"),
+                FontSize = 11,
+                FontWeight = FontWeights.Bold,
+                Margin = new Thickness(0, 0, 0, 6)
+            });
+            stack.Children.Add(new TextBlock {
+                Text = "Permanently remove \"" + shown + "\" from your Nioh 3 folder?",
+                Foreground = Brush("#F7F1E5"),
+                FontSize = 14.5,
+                FontWeight = FontWeights.SemiBold,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 6)
+            });
+            stack.Children.Add(new TextBlock {
+                Text = "File: " + item.Name + (item.Enabled ? " (currently On)" : " (currently Off)")
+                    + (item.IsModule ? " — removes the module subfolder." : " — cannot be undone without re-importing the mod."),
+                Foreground = Brush("#ADA496"),
+                FontSize = 12,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 12)
+            });
+
+            CheckBox cfgBox = null;
+            if (!string.IsNullOrEmpty(cfgPath)) {
+                cfgBox = new CheckBox {
+                    Content = "Also delete companion config file (" + Path.GetFileName(cfgPath) + ")",
+                    IsChecked = false,
+                    Foreground = Brush("#D8CFC0"),
+                    FontSize = 12,
+                    Margin = new Thickness(0, 0, 0, 14)
+                };
+                stack.Children.Add(cfgBox);
+            }
+
+            var btnRow = new StackPanel {
+                Orientation = Orientation.Horizontal,
+                HorizontalAlignment = HorizontalAlignment.Right
+            };
+            var cancelBtn = new Button {
+                Content = "Cancel",
+                IsCancel = true,
+                Padding = new Thickness(14, 7, 14, 7),
+                Margin = new Thickness(0, 0, 8, 0),
+                Background = Brush("#221C17"),
+                Foreground = Brush("#E6DFD2"),
+                BorderBrush = Brush("#4A3E30"),
+                Cursor = Cursors.Hand
+            };
+            cancelBtn.Click += delegate { dlg.Close(); };
+
+            var okBtn = new Button {
+                Content = "Delete Mod",
+                Padding = new Thickness(14, 7, 14, 7),
+                Background = Brush("#7A231D"),
+                Foreground = Brush("#FFF5F2"),
+                BorderBrush = Brush("#D45B4D"),
+                FontWeight = FontWeights.Bold,
+                Cursor = Cursors.Hand
+            };
+            okBtn.Click += delegate {
+                confirmed = true;
+                deleteCfg = cfgBox != null && cfgBox.IsChecked == true;
+                dlg.Close();
+            };
+
+            btnRow.Children.Add(cancelBtn);
+            btnRow.Children.Add(okBtn);
+            stack.Children.Add(btnRow);
+            dlg.Content = stack;
+            dlg.ShowDialog();
+
+            if (!confirmed) return;
+
+            Run(delegate {
+                var removed = library.Delete(item, deleteCfg);
+                try { names.Set(item.Name, ""); } catch { }
+                try { if (modIcons != null) modIcons.Set(item.Name, ""); } catch { }
+                ForgeAudio.Play(ForgeSound.ToggleOff);
+                ActivityLog.Record(library.Root, "MOD_DELETE", item.Name + " removed=" + string.Join(",", removed.ToArray()));
+                Refresh();
+                RefreshTools();
+                Say("Deleted " + shown + " (" + string.Join(", ", removed.ToArray()) + ").");
+            });
         }
 
         internal void DragMod(string file, Action<DataObject> send) {

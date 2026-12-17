@@ -1307,6 +1307,12 @@ class WebUiFallbackTests(Base):
             self.assertTrue(all(not m["enabled"] for m in r_off["state"]["mods"]))
             r_on = post("/api/toggle_all", {})
             self.assertTrue(all(m["enabled"] for m in r_on["state"]["mods"]))
+
+            # 5. Safe mod delete over API preserves cancel.ini by default and removes cancel.asi
+            r_del = post("/api/delete", {"name": "cancel.asi", "delete_config": False})
+            self.assertFalse(any(m["name"] == "cancel.asi" for m in r_del["state"]["mods"]))
+            self.assertFalse(os.path.exists(self.g("cancel.asi")))
+            self.assertTrue(os.path.isfile(self.g("cancel.ini")))
         finally:
             srv.shutdown()
             srv.server_close()

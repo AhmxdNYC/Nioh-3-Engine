@@ -261,7 +261,10 @@ function render(){
     const b=document.createElement('button'); b.textContent=m.conflict?'CLASH':(m.enabled?'ON':'OFF');
     if (m.enabled) b.className='primary';
     if (!m.conflict) b.onclick=()=>api('/api/toggle', {name:m.name});
-    c.appendChild(b); ml.appendChild(c);
+    const del=document.createElement('button'); del.textContent='Delete'; del.style.color='#e27d6a'; del.style.borderColor='#4d2720';
+    del.onclick=()=>{if(confirm(`Permanently delete "${m.shown_name}" (${m.name}) from your Nioh 3 folder?`)) api('/api/delete', {name:m.name, delete_config:false});};
+    const act=document.createElement('div'); act.style.display='flex'; act.style.gap='6px';
+    act.appendChild(del); act.appendChild(b); c.appendChild(act); ml.appendChild(c);
   });
   const sel = document.getElementById('catSel'); const prev = sel.value; sel.innerHTML='';
   STATE.categories.forEach(cat=>{const o=document.createElement('option');o.value=cat.id;o.textContent=`${cat.group} — ${cat.name} (${cat.ini_display})`;sel.appendChild(o);});
@@ -385,6 +388,15 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
                         raise lib.ShrineError("Mod not found.")
                     now = state.library.toggle(mod)
                     msg = f"{mod.shown_name} turned {'On' if now else 'Off'}."
+                elif path == "/api/delete":
+                    assert state.library is not None
+                    name = str(body.get("name", ""))
+                    del_cfg = bool(body.get("delete_config", False))
+                    mod = next((m for m in state.library.read() if m.name.lower() == name.lower()), None)
+                    if not mod:
+                        raise lib.ShrineError("Mod not found.")
+                    removed = state.library.delete(mod, delete_config=del_cfg)
+                    msg = f"Deleted {mod.shown_name} ({', '.join(removed)})."
                 elif path == "/api/toggle_all":
                     assert state.library is not None
                     mods = [m for m in state.library.read() if not m.conflict]

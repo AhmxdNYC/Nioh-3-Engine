@@ -1073,6 +1073,48 @@ class ShrineApp:
                                    " rests. The file stays in the folder under a parked name."))
         self._run(go)
 
+    def delete_mod(self, mod: lib.Mod, confirmed: Optional[bool] = None, delete_config: bool = False):
+        if not self.library:
+            return
+        if confirmed is None:
+            cfg = self.library.companion_config_path(mod)
+            top = tk.Toplevel(self.root, bg=PANEL, highlightthickness=1, highlightbackground=AMBER)
+            top.title("Delete Mod — Nioh 3 Mod Forge")
+            top.transient(self.root)
+            tk.Label(top, text="DELETE MOD", bg=PANEL, fg="#E27D6A", font=self.f_tag).pack(anchor="w", padx=18, pady=(14, 2))
+            tk.Label(top, text=f'Permanently remove "{mod.shown_name}" ({mod.name})?', bg=PANEL, fg=PAPER,
+                     font=self.f_body, wraplength=380, justify="left").pack(anchor="w", padx=18, pady=(2, 8))
+            del_cfg_var = tk.BooleanVar(value=False)
+            if cfg:
+                tk.Checkbutton(top, text=f"Also delete companion config ({os.path.basename(cfg)})",
+                               variable=del_cfg_var, bg=PANEL, fg=ASH, selectcolor=INK,
+                               activebackground=PANEL, activeforeground=PAPER, font=self.f_small).pack(anchor="w", padx=18, pady=(0, 10))
+            res = {"ok": False}
+
+            def do_ok():
+                res["ok"] = True
+                top.destroy()
+
+            bar = tk.Frame(top, bg=PANEL)
+            bar.pack(fill="x", padx=18, pady=(4, 14))
+            InkButton(bar, "Delete Mod", do_ok, danger=True, font=self.f_body).pack(side="right")
+            InkButton(bar, "Cancel", top.destroy, font=self.f_body).pack(side="right", padx=8)
+            top.bind("<Escape>", lambda e: top.destroy())
+            top.grab_set()
+            self.root.wait_window(top)
+            if not res["ok"]:
+                return
+            delete_config = bool(del_cfg_var.get())
+        elif not confirmed:
+            return
+
+        def go():
+            removed = self.library.delete(mod, delete_config=delete_config)
+            self.refresh()
+            self._reload_keybinds_safe(reload_settings=True)
+            self._say(f"Deleted {mod.shown_name} ({', '.join(removed)}).")
+        self._run(go)
+
     def rename(self, mod: lib.Mod, title: Optional[str] = None):
         if title is None:
             title = self._ask_title(mod)
@@ -1262,6 +1304,9 @@ class ShrineApp:
         rn = tk.Label(right, text="name ✎", bg=bg, fg=GOLD_DIM, font=self.f_small, cursor="hand2")
         rn.pack(anchor="e")
         rn.bind("<Button-1>", lambda e, mod=m: self.rename(mod))
+        dl = tk.Label(right, text="delete ✕", bg=bg, fg="#C27D70", font=self.f_small, cursor="hand2")
+        dl.pack(anchor="e")
+        dl.bind("<Button-1>", lambda e, mod=m: self.delete_mod(mod))
 
         cap = tk.Frame(row, bg=bg)
         cap.pack(side="left", fill="x", expand=True, pady=6)
