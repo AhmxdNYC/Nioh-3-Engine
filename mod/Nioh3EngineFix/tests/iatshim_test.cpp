@@ -77,6 +77,19 @@ int main() {
     CHECK(iat[6] == (void*)(g_loaderCode + 64));  // ordinal import
     CHECK(iat2[0] == (void*)(g_loaderCode + 80)); // USER32 "Sleep": different DLL
 
+    // #914 live switch: the two restored slots were recorded; off puts the loader shims back, on the real pointers again
+    CHECK(iatshim::g_nrecs == 2);
+    auto plain = [](void** slot, void* v, void*) -> bool { *slot = v; return true; };
+    CHECK(iatshim::Live(false, plain) == 2 && iat[0] == loaderPtr[0] && iat[4] == loaderPtr[4]);
+    CHECK(iat[2] == (void*)g_otherHook && iat[1] == (void*)(g_loaderCode + 16));  // other slots untouched
+    CHECK(iatshim::Live(true, plain) == 2 && iat[0] == (void*)g_real[0] && iat[4] == (void*)g_real[4]);
+    // record only (IATS = 0 with LiveCtl on): found and recorded, slot unchanged, no store
+    iat[0] = loaderPtr[0];
+    Ctx c5; h.ctx = &c5;
+    r = iatshim::Undo(im.b.data(), h, false);
+    CHECK(r.shimmed == 1 && r.patched == 0 && c5.stores == 0 && iat[0] == loaderPtr[0] && iatshim::g_nrecs == 3);
+    iat[0] = (void*)g_real[0];
+
     // second run: nothing left to do (idempotent)
     Ctx c2;
     h.ctx = &c2;

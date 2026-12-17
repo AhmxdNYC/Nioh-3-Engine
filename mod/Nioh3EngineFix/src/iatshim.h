@@ -44,8 +44,21 @@ inline bool Wanted(const char* n) {
     return false;
 }
 
+// Slots Undo() found shimmed (slot, loader shim, real kernel32 pointer), for the live switch (#914 LiveCtl Tuning.IATS).
+struct Rec {
+    void** slot;
+    void* shim;
+    void* real;
+};
+inline Rec g_recs[16];
+inline int g_nrecs = 0;
+inline void Record(void** slot, void* shim, void* real) {
+    if (g_nrecs < 16) g_recs[g_nrecs++] = {slot, shim, real};
+}
+
 // image = base of a loaded PE (memory layout). Returns counts; changes nothing when hooks.isLoaderCode is null.
-inline Result Undo(uint8_t* image, const Hooks& h) {
+// apply = false: find and record the shimmed slots (Live() can switch them later) but change nothing.
+inline Result Undo(uint8_t* image, const Hooks& h, bool apply = true) {
     Result r;
     if (!image || !h.isLoaderCode || !h.resolve || !h.store) return r;
     auto dos = (const IMAGE_DOS_HEADER*)image;
@@ -72,6 +85,11 @@ inline Result Undo(uint8_t* image, const Hooks& h) {
             }
             ++r.shimmed;
             void* real = h.resolve(name, h.ctx);
+            if (real && real != cur) Record(&iat[k], cur, real);
+            if (!apply) {
+                if (h.log) h.log("IATS: %s slot RVA %X -> %p (loader shim) recorded, left as is (IATS = 0)", name, (unsigned)(d->FirstThunk + 8 * k), cur);
+                continue;
+            }
             if (!real || real == cur || !h.store(&iat[k], real, h.ctx)) {
                 ++r.failed;
                 if (h.log) h.log("IATS: %s slot RVA %X -> %p (loader shim) NOT restored (real %p)", name, (unsigned)(d->FirstThunk + 8 * k), cur, real);
@@ -102,6 +120,16 @@ inline bool RealStore(void** slot, void* value, void*) {
     DWORD tmp;
     VirtualProtect(slot, sizeof(void*), old, &tmp);
     return true;
+}
+
+// Live switch (fast-testing only): on = real kernel32 pointers in every recorded slot, off = the loader's shims back.
+// Both are plain pointer stores into the IAT; a call in flight finishes through whichever pointer it already loaded.
+// Returns the number of slots now in the asked state.
+inline int Live(bool on, bool (*store)(void**, void*, void*)) {
+    int n = 0;
+    for (int i = 0; i < g_nrecs; ++i)
+        if (store(g_recs[i].slot, on ? g_recs[i].real : g_recs[i].shim, nullptr)) ++n;
+    return n;
 }
 
 }  // namespace iatshim
