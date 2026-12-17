@@ -842,6 +842,160 @@ namespace Shrine {
             return true;
         }
 
+        public bool LooksLikeGraphicsOverlayPack(string path) {
+            string owned = null;
+            try { return GraphicsOverlayRoot(path, out owned) != null; }
+            catch (InvalidDataException) { return false; }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+            finally { if (owned != null) DeleteCreated(owned); }
+        }
+
+        // Auto-import graphics overlays (ReShade, OptiScaler, Special K, DXVK, RenoDX *.addon64) dropped as
+        // a file, folder, or .zip — automatically chaining ReShade as ReShade64.dll when OptiScaler is present!
+        public string ImportGraphicsOverlayPack(string path, bool autoFixLoader) {
+            string owned = null;
+            string pack = GraphicsOverlayRoot(path, out owned);
+            try {
+                if (pack == null) throw new IOException("That item is not a ReShade, OptiScaler, or RenoDX overlay.");
+                var notes = new List<string>();
+                int installedFiles = 0;
+
+                // Single dropped file case (e.g. dxgi.dll or renodx-dlss-nr.addon64)
+                bool singleFile = owned == null && File.Exists(path);
+                string[] srcFiles = singleFile ? new[] { Path.GetFullPath(path) } : Directory.GetFiles(pack);
+
+                foreach (string file in srcFiles) {
+                    if (IsLink(file)) continue;
+                    string name = Path.GetFileName(file);
+                    if (name.Equals("dinput8.dll", StringComparison.OrdinalIgnoreCase)) continue; // never overwrite UAL
+
+                    if (name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)) {
+                        byte[] bytes = File.ReadAllBytes(file);
+                        if (bytes.Length == 0 || bytes.Length > MaxBytes) continue;
+                        if (IsUltimateLoader(bytes)) continue;
+
+                        bool isReshade = IndexOf(bytes, Ascii("reshade.me")) >= 0 || IndexOf(bytes, Ascii("ReShade64")) >= 0 || IndexOf(bytes, Utf16Le("ReShade")) >= 0;
+                        bool isOpti = IndexOf(bytes, Ascii("OptiScaler")) >= 0;
+                        string targetName = name;
+
+                        string existingDxgi = Path.Combine(Root, "dxgi.dll");
+                        if (name.Equals("dxgi.dll", StringComparison.OrdinalIgnoreCase) && File.Exists(existingDxgi) && !IsLink(existingDxgi)) {
+                            byte[] exBytes = File.ReadAllBytes(existingDxgi);
+                            bool exOpti = IndexOf(exBytes, Ascii("OptiScaler")) >= 0;
+                            bool exReshade = IndexOf(exBytes, Ascii("reshade.me")) >= 0 || IndexOf(exBytes, Ascii("ReShade64")) >= 0 || IndexOf(exBytes, Utf16Le("ReShade")) >= 0;
+
+                            if (isReshade && exOpti && autoFixLoader) {
+                                targetName = "ReShade64.dll";
+                                notes.Add("OptiScaler already owns dxgi.dll — auto-chained ReShade as ReShade64.dll");
+                            } else if (isOpti && exReshade && autoFixLoader && !File.Exists(Path.Combine(Root, "ReShade64.dll"))) {
+                                File.Move(existingDxgi, Path.Combine(Root, "ReShade64.dll"));
+                                targetName = "dxgi.dll";
+                                notes.Add("Moved existing ReShade dxgi.dll → ReShade64.dll so OptiScaler can own dxgi.dll and load ReShade");
+                            } else if (isReshade && !File.Exists(Path.Combine(Root, "d3d12.dll")) && autoFixLoader) {
+                                targetName = "d3d12.dll";
+                                notes.Add("dxgi.dll was occupied — installed ReShade as d3d12.dll");
+                            }
+                        }
+
+                        string dest = Path.Combine(Root, targetName);
+                        if (!File.Exists(dest) && !Directory.Exists(dest)) {
+                            WriteNew(dest, bytes);
+                            installedFiles++;
+                            if (notes.Count == 0)
+                                notes.Add((isOpti ? "OptiScaler" : isReshade ? "ReShade" : "Overlay") + " installed as " + targetName);
+                        }
+                    } else if (name.EndsWith(".addon", StringComparison.OrdinalIgnoreCase)
+                        || name.EndsWith(".addon64", StringComparison.OrdinalIgnoreCase)
+                        || name.EndsWith(".ini", StringComparison.OrdinalIgnoreCase)) {
+                        string dest = Path.Combine(Root, name);
+                        if (!File.Exists(dest) && !Directory.Exists(dest)) {
+                            WriteNew(dest, File.ReadAllBytes(file));
+                            installedFiles++;
+                            if (name.EndsWith(".addon", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".addon64", StringComparison.OrdinalIgnoreCase))
+                                notes.Add("Installed RenoDX add-on " + name);
+                        }
+                    }
+                }
+
+                // Copy companion shader folders (e.g. reshade-shaders/) when dropping a folder/zip
+                if (!singleFile && Directory.Exists(pack)) {
+                    foreach (string sub in Directory.GetDirectories(pack)) {
+                        if (IsLink(sub)) continue;
+                        string subName = Path.GetFileName(sub);
+                        if (subName.Equals("reshade-shaders", StringComparison.OrdinalIgnoreCase)
+                            || subName.Equals("Shaders", StringComparison.OrdinalIgnoreCase)
+                            || subName.Equals("Textures", StringComparison.OrdinalIgnoreCase)) {
+                            string dstSub = Path.Combine(Root, subName);
+                            if (!Directory.Exists(dstSub) && !File.Exists(dstSub)) {
+                                CopyTree(sub, dstSub);
+                                installedFiles++;
+                            }
+                        }
+                    }
+                }
+
+                if (installedFiles == 0)
+                    throw new IOException("Those overlay files are already installed (existing files kept).");
+                return string.Join("; ", notes.ToArray()) + (notes.Count > 0 ? " (" : "Installed ")
+                    + installedFiles + " file" + (installedFiles == 1 ? "" : "s") + (notes.Count > 0 ? ")." : ".");
+            } finally {
+                if (owned != null) DeleteCreated(owned);
+            }
+        }
+
+        string GraphicsOverlayRoot(string path, out string owned) {
+            owned = null;
+            if (string.IsNullOrWhiteSpace(path)) return null;
+            path = Path.GetFullPath(path);
+            if (File.Exists(path) && !IsLink(path)) {
+                string name = Path.GetFileName(path);
+                if (name.EndsWith(".addon", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".addon64", StringComparison.OrdinalIgnoreCase))
+                    return Path.GetDirectoryName(path);
+                if (name.Equals("dxgi.dll", StringComparison.OrdinalIgnoreCase)
+                    || name.Equals("d3d12.dll", StringComparison.OrdinalIgnoreCase)
+                    || name.Equals("ReShade64.dll", StringComparison.OrdinalIgnoreCase)
+                    || name.Equals("OptiScaler.dll", StringComparison.OrdinalIgnoreCase)) {
+                    byte[] b = File.ReadAllBytes(path);
+                    if (IsKnownGraphicsProxy(b)) return Path.GetDirectoryName(path);
+                    return null;
+                }
+                if (name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) {
+                    owned = Path.Combine(Path.GetTempPath(), "shrine-gfx-" + Guid.NewGuid().ToString("N"));
+                    Directory.CreateDirectory(owned);
+                    ExtractZip(path, owned);
+                    if (FolderHasGraphicsOverlay(owned)) return owned;
+                    string[] subs = Directory.GetDirectories(owned);
+                    if (subs.Length == 1 && !IsLink(subs[0]) && FolderHasGraphicsOverlay(subs[0])) return subs[0];
+                    DeleteCreated(owned);
+                    owned = null;
+                    return null;
+                }
+                return null;
+            }
+            if (!Directory.Exists(path) || IsLink(path)) return null;
+            if (FolderHasGraphicsOverlay(path)) return path;
+            string[] dirs = Directory.GetDirectories(path);
+            if (dirs.Length == 1 && !IsLink(dirs[0]) && FolderHasGraphicsOverlay(dirs[0])) return dirs[0];
+            return null;
+        }
+
+        static bool FolderHasGraphicsOverlay(string dir) {
+            if (!Directory.Exists(dir) || IsLink(dir)) return false;
+            if (Directory.GetFiles(dir, "*.addon").Length > 0 || Directory.GetFiles(dir, "*.addon64").Length > 0)
+                return true;
+            foreach (string dllName in new[] { "dxgi.dll", "d3d12.dll", "ReShade64.dll", "OptiScaler.dll" }) {
+                string p = Path.Combine(dir, dllName);
+                if (!File.Exists(p) || IsLink(p)) continue;
+                try {
+                    var fi = new FileInfo(p);
+                    if (fi.Length > 0 && fi.Length <= MaxBytes && IsKnownGraphicsProxy(File.ReadAllBytes(p)))
+                        return true;
+                } catch { }
+            }
+            return false;
+        }
+
         public bool LooksLikeProxyModPack(string path) {
             string owned = null;
             try { return ProxyModRoot(path, out owned) != null; }

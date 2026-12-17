@@ -367,6 +367,54 @@ def _folder_has_plugin_dlls(path: str) -> bool:
     return any(_ends(n, ".dll") and os.path.isfile(os.path.join(path, n)) and not _is_link(os.path.join(path, n)) for n in names)
 
 
+def _folder_has_graphics_overlay(path: str) -> bool:
+    if not path or not os.path.isdir(path) or _is_link(path):
+        return False
+    try:
+        names = os.listdir(path)
+    except OSError:
+        return False
+    if any(_ends(n, ".addon") or _ends(n, ".addon64") for n in names):
+        return True
+    for dll_name in ("dxgi.dll", "d3d12.dll", "ReShade64.dll", "OptiScaler.dll"):
+        p = _named(path, dll_name)
+        if p and os.path.isfile(p) and not _is_link(p):
+            try:
+                if _is_graphics_proxy(_read_limited(p)):
+                    return True
+            except OSError:
+                pass
+    return False
+
+
+def graphics_overlay_pack_dir(path: str) -> Optional[str]:
+    if not path or _is_link(path):
+        return None
+    if os.path.isfile(path):
+        bn = os.path.basename(path)
+        if _ends(bn, ".addon") or _ends(bn, ".addon64"):
+            return os.path.dirname(os.path.abspath(path))
+        if bn.lower() in ("dxgi.dll", "d3d12.dll", "reshade64.dll", "optiscaler.dll"):
+            try:
+                if _is_graphics_proxy(_read_limited(path)):
+                    return os.path.dirname(os.path.abspath(path))
+            except OSError:
+                pass
+        return None
+    if not os.path.isdir(path):
+        return None
+    if _folder_has_graphics_overlay(path):
+        return path
+    try:
+        subs = [os.path.join(path, n) for n in os.listdir(path)
+                if os.path.isdir(os.path.join(path, n)) and not _is_link(os.path.join(path, n))]
+    except OSError:
+        return None
+    if len(subs) == 1 and _folder_has_graphics_overlay(subs[0]):
+        return subs[0]
+    return None
+
+
 def plugin_pack_dir(path: str) -> Optional[str]:
     """Return folder holding plugins/*.dll (e.g. ModSuite payload/plugins), or None."""
     if not path or not os.path.isdir(path) or _is_link(path):
@@ -539,7 +587,7 @@ def expand(path: str) -> List[str]:
     if os.path.isdir(path):
         if _is_link(path):
             raise ShrineError("Links are not imported.")
-        if skill_pack_dir(path) or proxy_mod_pack_dir(path) or plugin_pack_dir(path):
+        if skill_pack_dir(path) or proxy_mod_pack_dir(path) or graphics_overlay_pack_dir(path) or plugin_pack_dir(path):
             return [path]
         found = sorted(os.path.join(path, n) for n in os.listdir(path)
                        if _ends(n, MOD_EXT) and os.path.isfile(os.path.join(path, n))
@@ -1326,6 +1374,77 @@ class Library:
         finally:
             _delete_created(probe)
 
+    def import_graphics_overlay_pack(self, source: str, auto_fix_loader: bool = True, limit: int = MAX_BYTES) -> tuple:
+        """Auto-import ReShade / OptiScaler / RenoDX overlays, chaining ReShade -> ReShade64.dll when OptiScaler owns dxgi.dll."""
+        owned = None
+        try:
+            root = source
+            if os.path.isfile(source) and _ends(source, ".zip"):
+                owned = os.path.join(os.path.dirname(self.root), ".shrine-gfx-" + uuid.uuid4().hex)
+                os.makedirs(owned)
+                _extract_zip(source, owned, limit)
+                root = owned
+            pack = graphics_overlay_pack_dir(root)
+            if pack is None:
+                raise ShrineError("That item is not a ReShade, OptiScaler, or RenoDX overlay.")
+            single = owned is None and os.path.isfile(source)
+            src_files = [os.path.abspath(source)] if single else [os.path.join(pack, n) for n in sorted(os.listdir(pack), key=str.lower)]
+            installed, notes = [], []
+            for f in src_files:
+                if not os.path.isfile(f) or _is_link(f):
+                    continue
+                name = os.path.basename(f)
+                if name.lower() == "dinput8.dll":
+                    continue
+                if _ends(name, ".dll"):
+                    with open(f, "rb") as fh:
+                        blob = fh.read()
+                    if not blob or len(blob) > limit or _is_ual(blob):
+                        continue
+                    is_rs = any(k in blob for k in (b"reshade.me", b"ReShade64", "ReShade".encode("utf-16-le")))
+                    is_op = b"OptiScaler" in blob
+                    target_name = name
+                    ex_dxgi = _named(self.root, "dxgi.dll")
+                    if name.lower() == "dxgi.dll" and ex_dxgi and os.path.isfile(ex_dxgi) and not _is_link(ex_dxgi):
+                        ex_b = _read_limited(ex_dxgi)
+                        ex_op = b"OptiScaler" in ex_b
+                        ex_rs = any(k in ex_b for k in (b"reshade.me", b"ReShade64", "ReShade".encode("utf-16-le")))
+                        if is_rs and ex_op and auto_fix_loader:
+                            target_name = "ReShade64.dll"
+                            notes.append("OptiScaler owns dxgi.dll — auto-chained ReShade as ReShade64.dll")
+                        elif is_op and ex_rs and auto_fix_loader and not _named(self.root, "ReShade64.dll"):
+                            os.replace(ex_dxgi, os.path.join(self.root, "ReShade64.dll"))
+                            target_name = "dxgi.dll"
+                            notes.append("Moved existing ReShade dxgi.dll -> ReShade64.dll so OptiScaler can own dxgi.dll")
+                    dst = os.path.join(self.root, target_name)
+                    if not os.path.lexists(dst) and not self._occupied(target_name):
+                        _write_new(dst, blob)
+                        installed.append(target_name)
+                elif _ends(name, ".addon") or _ends(name, ".addon64") or _ends(name, ".ini"):
+                    dst = os.path.join(self.root, name)
+                    if not os.path.lexists(dst) and not self._occupied(name):
+                        with open(f, "rb") as fh:
+                            _write_new(dst, fh.read())
+                        installed.append(name)
+            if not installed:
+                raise ShrineError("Those overlay files are already installed (existing files kept).")
+            note = ("; ".join(notes) + f" ({len(installed)} file(s)).") if notes else f"Installed overlay ({', '.join(installed)})."
+            return installed, note
+        finally:
+            if owned:
+                _delete_created(owned)
+
+    def _zip_is_graphics_overlay_pack(self, source: str, limit: int) -> bool:
+        probe = os.path.join(os.path.dirname(self.root), ".shrine-gprobe-" + uuid.uuid4().hex)
+        try:
+            os.makedirs(probe)
+            _extract_zip(source, probe, limit)
+            return graphics_overlay_pack_dir(probe) is not None
+        except (OSError, zipfile.BadZipFile, ShrineError):
+            return False
+        finally:
+            _delete_created(probe)
+
     def import_paths(self, paths: List[str], auto_fix_loader: bool = True):
         """Drop handler core: returns (imported names, error strings)."""
         self.pack_notes = []
@@ -1341,6 +1460,13 @@ class Library:
                         continue
                     asi_name, note = self.import_proxy_mod_pack(p)
                     ok.append(asi_name)
+                    self.pack_notes.append(note)
+                    if os.path.isfile(p):
+                        handled_dirs.add(os.path.dirname(os.path.abspath(p)))
+                    continue
+                if graphics_overlay_pack_dir(p) is not None or (os.path.isfile(p) and _ends(p, ".zip") and self._zip_is_graphics_overlay_pack(p, MAX_BYTES)):
+                    installed, note = self.import_graphics_overlay_pack(p, auto_fix_loader=auto_fix_loader)
+                    ok.extend(installed)
                     self.pack_notes.append(note)
                     if os.path.isfile(p):
                         handled_dirs.add(os.path.dirname(os.path.abspath(p)))

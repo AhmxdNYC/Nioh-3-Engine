@@ -356,6 +356,15 @@ namespace Shrine {
                         ok++;
                         continue;
                     }
+                    if (library.LooksLikeGraphicsOverlayPack(path)) {
+                        skillNote = library.ImportGraphicsOverlayPack(path, prefs.AutoFixLoader);
+                        anyAutoFix = true;
+                        if (File.Exists(path)) handledDirs.Add(Path.GetDirectoryName(Path.GetFullPath(path)) ?? "");
+                        noticeLines.Add(dropName + " (Graphics overlay — configured for coexistence): " + skillNote);
+                        ActivityLog.Record(library.Root, "OVERLAY_IMPORT", dropName + " -> " + skillNote);
+                        ok++;
+                        continue;
+                    }
                     if (library.LooksLikePluginPack(path)) {
                         skillNote = library.ImportPluginPack(path);
                         anyAutoFix = true;

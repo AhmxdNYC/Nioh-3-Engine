@@ -1834,6 +1834,33 @@ namespace Shrine {
             dlib.Delete(l2Mod, false);
             Check(!Directory.Exists(Path.Combine(delDir, "Mods", "TestModule")),
                 "Library.Delete removes Layout-2 module folder cleanly");
+
+            // 6. Drag-and-drop ReShade + OptiScaler + RenoDX graphics overlay auto-chaining
+            string gfxGame = Path.Combine(temp, "gfx-game");
+            Directory.CreateDirectory(gfxGame);
+            File.WriteAllBytes(Path.Combine(gfxGame, "Nioh3.exe"), new byte[] { 0x4D, 0x5A });
+            File.WriteAllBytes(Path.Combine(gfxGame, "dinput8.dll"), Encoding.ASCII.GetBytes("Ultimate-ASI-Loader"));
+            string rsPack = Path.Combine(temp, "drop-reshade");
+            Directory.CreateDirectory(rsPack);
+            File.WriteAllBytes(Path.Combine(rsPack, "dxgi.dll"), Encoding.ASCII.GetBytes("reshade.me ReShade64"));
+            File.WriteAllText(Path.Combine(rsPack, "ReShade.ini"), "[INPUT]\r\nKeyOverlay=36,0,0,0\r\n");
+            string optiPack = Path.Combine(temp, "drop-optiscaler");
+            Directory.CreateDirectory(optiPack);
+            File.WriteAllBytes(Path.Combine(optiPack, "dxgi.dll"), Encoding.ASCII.GetBytes("OptiScaler v0.7"));
+            File.WriteAllText(Path.Combine(optiPack, "OptiScaler.ini"), "[Menu]\r\nShortcutKey=0x2D\r\n");
+
+            var glib = new Library(gfxGame);
+            Check(glib.LooksLikeGraphicsOverlayPack(rsPack) && glib.LooksLikeGraphicsOverlayPack(optiPack),
+                "Library recognizes dropped ReShade and OptiScaler overlay folders");
+            glib.ImportGraphicsOverlayPack(rsPack, true);
+            Check(File.Exists(Path.Combine(gfxGame, "dxgi.dll")) && File.Exists(Path.Combine(gfxGame, "ReShade.ini")),
+                "Dropping ReShade installs dxgi.dll + ReShade.ini cleanly");
+            string optiNote = glib.ImportGraphicsOverlayPack(optiPack, true);
+            Check(File.Exists(Path.Combine(gfxGame, "ReShade64.dll"))
+                && Encoding.ASCII.GetString(File.ReadAllBytes(Path.Combine(gfxGame, "dxgi.dll"))).Contains("OptiScaler")
+                && File.Exists(Path.Combine(gfxGame, "OptiScaler.ini"))
+                && optiNote.Contains("ReShade64.dll"),
+                "Dropping OptiScaler over ReShade auto-chains ReShade -> ReShade64.dll so both coexist");
         }
 
         static List<TextBlock> WalkTextBlocks(object node) {
