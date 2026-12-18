@@ -1292,14 +1292,15 @@ static bool ExplainInfoRows(char (&what)[320], char (&effect)[320]) {
                  outfits::g_status);
         snprintf(effect, sizeof(effect), "Turn outfits on in Nioh 3 Mod Forge -> Outfits, then A / Enter here to refresh the list.");
     } else if (g_sel == kOutfitOrigRow) {
-        snprintf(what, sizeof(what), "Original look: put back the armor look you had before picking an outfit here. %s", outfits::g_status);
-        snprintf(effect, sizeof(effect), "Applies when you are in control in the field (not online, in a menu, a cutscene or a Soul Core form).");
+        snprintf(what, sizeof(what), "Original look: show your equipped armor again (what you had before picking here). %s", outfits::g_status);
+        snprintf(effect, sizeof(effect), "Outfits on in Mod Forge replace their armor's look, so that armor still shows its outfit here. "
+                 "For the armor's own look, turn the outfit off in Mod Forge.");
     } else if (g_sel >= kOutfitRowFirst && g_sel < kOutfitRowFirst + kOutfitRowMax && g_sel - kOutfitRowFirst < outfits::g_count) {
         const auto& o = outfits::g_list[g_sel - kOutfitRowFirst];
         snprintf(what, sizeof(what), "%s%s%s. %s", o.name, o.replaces[0] ? " - replaces " : "", o.replaces,
                  o.female && !o.male ? "Made for female characters (others keep their own look). " : "");
-        snprintf(effect, sizeof(effect), "%s%sShows this armor's look over what you wear (the game's appearance change; saved with your save).",
-                 outfits::g_status, outfits::g_status[0] ? " " : "");
+        snprintf(effect, sizeof(effect), "%s%sShows it over what you wear (the game's appearance change, saved with your save). "
+                 "Applies once you are in control in the field.", outfits::g_status, outfits::g_status[0] ? " " : "");
     } else if (g_sel >= kHotkeyRowFirst && g_sel < kHotkeyRowFirst + kHotkeyRowMax) {
         const int idx = g_sel - kHotkeyRowFirst;
         if (idx >= 0 && idx < hotkeys::Count()) {

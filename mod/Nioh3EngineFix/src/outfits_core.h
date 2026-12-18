@@ -4,7 +4,8 @@
 // How a look changes (static RE of 3.00.02 / 3.00.01, D:\uo-scratch\live-outfit-feasibility.md):
 //   The game's own appearance-change (transmog) UI, e.g. 25CBA60 / 25CB5AC on 3.00.02 (25CA4C8 / 25CA014 on 3.00.01):
 //     idx = 3034FC(_, slotKey)                       ; armor slot key -> appearance-state index 0x20 + row (head .. legs)
-//     state = *[G] + 0x23F9F0                         ; G = rip global (4EB4DA0 / 4EB3DA0)
+//     state = **[G] + 0x23F9F0                        ; G = rip global (4EB4DA0 / 4EB3DA0): mov rcx,[rip+G] / mov rcx,[rcx]
+//                                                     ; ([G] points at another global in the image; that one holds the heap block)
 //     1149B44(state, set, idx, itemId)  -> 2410660:  ((uint16_t*)(state + set * 0x50))[idx] = itemId   (idx <= 0x27)
 //     25DA270()                                       ; rebuild the local player's look (GetPlayer(0) -> [+0x3A0] -> 258568)
 //   itemId = the item table's u16 id (word 84 hi16; 0 = "no change, show what is equipped"). Mod Forge writes the ids and
@@ -132,8 +133,23 @@ inline bool DecodeStateSite(const uint8_t* hit, uintptr_t at, StateSite& s) {
     return s.off >= 0x1000 && s.off < 0x1000000;  // a field offset inside the data block, not an address
 }
 
+// The live state block from the two loads the game does: inner = [G] (a global inside the image), data = [inner] (heap).
+// 0 = no save data yet, or a value that can't be the heap block (inside the image [lo, hi)).
+// 2.0.11-test3 stopped after the first load and wrote into the image at inner + off: see OldBlock / ParseSaved.
+inline uintptr_t StateBlockAddr(uintptr_t inner, uintptr_t data, uint32_t off, uintptr_t lo, uintptr_t hi) {
+    if (!inner || !data || (data >= lo && data < hi)) return 0;
+    return data + off;
+}
+// test3's wrong block (inner + off) - only cleaned up when it is inside the image, where test3 put it.
+inline uintptr_t OldBlockAddr(uintptr_t inner, uint32_t off, uintptr_t lo, uintptr_t hi) {
+    const uintptr_t a = inner + off;
+    return inner && a >= lo && a + kSets * kSetStride <= hi ? a : 0;
+}
+
 // What we changed, so "Original look" can put it back (persisted between sessions by menu/outfits.h).
+constexpr int kSavedVersion = 2;  // 1 (no "v=" line) = 2.0.11-test3, whose words are in the wrong block
 struct Saved {
+    int version = kSavedVersion;     // of the text it was read from
     char worn[64] = "";              // slug of the outfit being worn ("" = none)
     bool touched[kSets][kWords] = {};
     uint16_t orig[kSets][kWords] = {};   // the word before our first write
@@ -196,7 +212,7 @@ inline int Wear(uint16_t words[kSets][kWords], Saved& sv, const Outfit& o, const
 
 // Saved <-> one ini-style line per touched word: "s:i=orig:wrote" (hex). Text is plain ASCII.
 inline int FormatSaved(const Saved& sv, char* out, size_t cap) {
-    int n = snprintf(out, cap, "worn=%s\n", sv.worn);
+    int n = snprintf(out, cap, "v=%d\nworn=%s\n", kSavedVersion, sv.worn);
     for (int s = 0; s < kSets; ++s)
         for (int i = 0; i < kWords; ++i)
             if (sv.touched[s][i] && n > 0 && (size_t)n < cap)
@@ -205,12 +221,15 @@ inline int FormatSaved(const Saved& sv, char* out, size_t cap) {
 }
 inline void ParseSaved(const char* text, Saved& sv) {
     sv = Saved{};
+    sv.version = 1;
     const char* s = text ? text : "";
     while (*s) {
         const char* line = s;
         while (*s && *s != '\n') ++s;
         const char* next = *s ? s + 1 : s;
-        if (strncmp(line, "worn=", 5) == 0) {
+        if (strncmp(line, "v=", 2) == 0) {
+            sv.version = atoi(line + 2);
+        } else if (strncmp(line, "worn=", 5) == 0) {
             Field(line + 5, sv.worn, sizeof sv.worn);
             for (char* c = sv.worn; *c; ++c)
                 if (*c == '\n' || *c == '\r') *c = 0;

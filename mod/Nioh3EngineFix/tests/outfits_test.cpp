@@ -117,6 +117,25 @@ static void TestSaved() {
     CHECK(back.worn[0] == 0);
 }
 
+static void TestBlock() {
+    // live 3.00.02 values: [G] = image + 4EB4D50, [[G]] = heap. The block is the heap one; test3 used [G] + off.
+    const uintptr_t lo = 0x7FF71A260000, hi = lo + 0x5800000, inner = lo + 0x4EB4D50, heap = 0x186DAFE5A70;
+    CHECK(StateBlockAddr(inner, heap, 0x23F9F0, lo, hi) == heap + 0x23F9F0);
+    CHECK(StateBlockAddr(inner, 0, 0x23F9F0, lo, hi) == 0);          // no save data yet
+    CHECK(StateBlockAddr(0, heap, 0x23F9F0, lo, hi) == 0);
+    CHECK(StateBlockAddr(inner, lo + 0x100, 0x23F9F0, lo, hi) == 0);  // a pointer into the image is not the heap block
+    CHECK(OldBlockAddr(inner, 0x23F9F0, lo, hi) == lo + 0x50F4740);  // where test3 wrote
+    CHECK(OldBlockAddr(heap, 0x23F9F0, lo, hi) == 0 && OldBlockAddr(0, 0x23F9F0, lo, hi) == 0);
+    // record versions: test3's file has no "v=" line
+    Saved sv;
+    ParseSaved("worn=\n0:23=0:f31d\n", sv);
+    CHECK(sv.version == 1 && sv.touched[0][0x23]);
+    char buf[256];
+    FormatSaved(sv, buf, sizeof buf);
+    ParseSaved(buf, sv);
+    CHECK(sv.version == kSavedVersion && sv.touched[0][0x23] && sv.wrote[0][0x23] == 0xF31D);
+}
+
 static void TestGate() {
     Gate g;
     CHECK(!strcmp(Blocked(g), "not available on this game version"));
@@ -142,6 +161,7 @@ int main() {
     TestDecode();
     TestWear();
     TestSaved();
+    TestBlock();
     TestGate();
     std::printf("outfits_test: %s\n", g_fail ? "FAIL" : "ok");
     return g_fail ? 1 : 0;
