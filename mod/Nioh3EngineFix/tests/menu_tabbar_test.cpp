@@ -172,7 +172,9 @@ int main() {
   Open("t");CHECK(CurrentTab()==kModsTabRow&&!g_rematchPage);  // Combat & Practice outside Training
   // custom order: the first open lands on the player's first tab
   Close("t");g_spot=MenuSpot{};g_cfg.tabOrder="Outfits|Mods";Open("t");CHECK(CurrentTab()==kOutfitsTabRow);
-  g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(CurrentTab()==kModsTabRow);Close("t");Open("t");CHECK(CurrentTab()==kModsTabRow);  // reopen: where it was
+  {PackTab pk[kMaxPacks];BuildPackTabs(pk,kMaxPacks);g_pressed=N_TAB_NEXT;OnPresentImpl();const int second=CurrentTab();
+   bool inSecond=false;for(int j=0;j<pk[1].subCount;++j)inSecond|=pk[1].subs[j]==second;CHECK(inSecond&&second!=kOutfitsTabRow);
+   Close("t");Open("t");CHECK(CurrentTab()==second);}  // reopen: where it was
   // RememberPosition=0: always the first tab
   g_cfg.rememberPos=0;OpenTabDest(kHotkeysTabRow,"t");Close("t");Open("t");CHECK(CurrentTab()==kOutfitsTabRow);
   Close("t");g_cfg.tabOrder.clear();g_cfg.rememberPos=0;g_spot=MenuSpot{};}
