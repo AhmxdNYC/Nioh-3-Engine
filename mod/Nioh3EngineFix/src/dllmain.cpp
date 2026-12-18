@@ -15,6 +15,7 @@
 #include "patch_defaults.h"
 #include "../../shared/gamerva.h"
 #include "patcher.h"
+#include "gametick.h"  // Outfits tab: game-thread per-frame callback
 #include "../../shared/pattern_skip.h"  // #159253: report line per feature skipped for a missing pattern
 #include <tlhelp32.h>
 #include <intrin.h>
@@ -1450,6 +1451,7 @@ static int MenuFindSig(const char* sig, uint8_t** first) {
     if (!g_base || !patcher::ParsePattern(sig, p)) return 0;
     return patcher::FindPattern(p, patcher::ExecRanges(g_base), first);
 }
+static bool MenuGameTick(void (*fn)()) { return gametick::Install(g_base, &MenuFindSig, fn, &Log); }
 static DWORD WINAPI VrrOnlineWatch(LPVOID) {
     const int ticksToRearm = 50;  // 5 s of clean polls before restoring (a flicker must not re-arm mid-session)
     bool suspended = false;
@@ -3849,6 +3851,7 @@ DWORD WINAPI Worker(LPVOID) {
         mh.onlineNow = &MenuOnlineNow;
         mh.playerNow = &MenuPlayerNow;
         mh.findSig = &MenuFindSig;
+        mh.gameTick = &MenuGameTick;
         if (vrrDone) {
             mh.vrrEnable = reinterpret_cast<volatile uint32_t*>(&vrr_enable);
             mh.vrrUserEnable = &g_vrrUserEnable;

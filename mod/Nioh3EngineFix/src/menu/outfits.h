@@ -1,5 +1,7 @@
 // outfits.h - the mod menu's "Outfits" tab: wear an outfit mod Mod Forge has turned on, live, without finding its armor
-// (human 2026-12-18 "Outfits tab in mod menu is goal"). Logic: outfits_core.h. Included by menu.cpp (Present thread).
+// (human 2026-12-18 "Outfits tab in mod menu is goal"). Logic: outfits_core.h. Included by menu.cpp.
+// Threads: the menu (Present thread) lists, requests and publishes the safety signals; the change itself runs on the game
+// thread (GameTick, from gametick.h) - test4 called the look rebuild from Present and crashed the game's model loaders.
 //
 // Picking an outfit sets the armor slots it replaced to that armor's look through the game's own appearance-change state
 // (the transmog the game saves with your character), then asks the game to rebuild the player's look. "Original look"
@@ -25,6 +27,14 @@ inline void (*g_refresh)() = nullptr;
 inline bool g_resolved = false, g_sitesOk = false;
 inline uintptr_t g_imgLo = 0, g_imgHi = 0;  // Nioh3.exe image (the state block is never inside it)
 inline volatile LONG g_pending = 0;  // 0 none, 1 + i = wear outfit i, -1 = original look
+inline SRWLOCK g_lock = SRWLOCK_INIT;  // g_list / g_count / g_saved / the gate snapshot (Present <-> game thread)
+inline BusySite g_busy;
+inline RefreshSite g_rs;
+inline Pace g_pace;                     // game thread only
+inline Gate g_gate;                     // published by the Present thread (PublishGate)
+inline int g_gatePlayer = -1;
+inline ULONGLONG g_gateAt = 0;
+inline volatile LONG g_saveDirty = 0;   // the game thread changed g_saved: the Present thread writes the file
 inline char g_status[160] = "";
 inline void (*g_log)(const char*, ...) = nullptr;
 
@@ -55,10 +65,7 @@ inline std::string ReadSmallFile(const std::wstring& path, size_t cap = 256 * 10
 
 // Our own record of what we changed: <game>\Nioh3Outfits.state (plain text, outfits_core FormatSaved).
 inline std::wstring StatePath() { return GameDir() + L"\\Nioh3Outfits.state"; }
-inline void SaveState() {
-    char buf[4096];
-    const int n = FormatSaved(g_saved, buf, sizeof buf);
-    if (n <= 0) return;
+inline void WriteState(const char* buf) {
     const std::wstring p = StatePath(), tmp = p + L".tmp";
     HANDLE h = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (h == INVALID_HANDLE_VALUE) return;
@@ -72,11 +79,14 @@ inline void SaveState() {
 // Reload shrine-outfits.tsv (cheap; done when the tab opens).
 inline void Refresh() {
     const std::string txt = ReadSmallFile(GameDir() + L"\\shrine-outfits.tsv");
+    const std::string st = g_savedLoaded ? std::string() : ReadSmallFile(StatePath());
+    AcquireSRWLockExclusive(&g_lock);
     g_count = ParseList(txt.c_str(), g_list, kMaxOutfits);
     if (!g_savedLoaded) {
-        ParseSaved(ReadSmallFile(StatePath()).c_str(), g_saved);
+        ParseSaved(st.c_str(), g_saved);
         g_savedLoaded = true;
     }
+    ReleaseSRWLockExclusive(&g_lock);
 }
 
 inline uintptr_t ImageSize(const uint8_t* base) {
@@ -89,9 +99,10 @@ inline uintptr_t ImageSize(const uint8_t* base) {
     }
 }
 
-inline bool SafeDecode(const uint8_t* hs) {
+inline bool SafeDecode(const uint8_t* hs, const uint8_t* hb) {
     __try {
-        return DecodeStateSite(hs, (uintptr_t)hs, g_site);
+        return DecodeStateSite(hs, (uintptr_t)hs, g_site) && DecodeBusySite(hb, g_busy) &&
+               DecodeRefresh(reinterpret_cast<const uint8_t*>(g_site.refresh), g_site.refresh, g_rs);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
     }
@@ -103,21 +114,25 @@ inline void Resolve(uint8_t* base, int (*find)(const char* sig, uint8_t** first)
     g_resolved = true;
     g_imgLo = (uintptr_t)base;
     g_imgHi = g_imgLo + ImageSize(base);
-    uint8_t *hs = nullptr, *hk = nullptr;
+    uint8_t *hs = nullptr, *hk = nullptr, *hb = nullptr;
     const int ns = find(kStateSig, &hs);
     const int nk = find(kSlotSig, &hk);
-    const bool ok = ns == 1 && nk == 1 && hs && hk && g_imgHi > g_imgLo && SafeDecode(hs);
+    const int nb = find(kBusySig, &hb);
+    const bool ok = ns == 1 && nk == 1 && nb == 1 && hs && hk && hb && g_imgHi > g_imgLo && SafeDecode(hs, hb);
     if (ok) {
         g_slotIndex = reinterpret_cast<int (*)(void*, uint32_t)>(hk);
         g_refresh = reinterpret_cast<void (*)()>(g_site.refresh);
     }
     g_sitesOk = ok;
     if (g_log)
-        g_log("OUTFITS: %s (state site %d hit(s)%s, slot index %d hit(s)%s)", ok ? "ready" : "not available on this game version", ns,
-              ns == 1 ? "" : " - need 1", nk, nk == 1 ? "" : " - need 1");
+        g_log("OUTFITS: %s (state site %d, slot index %d, look-busy check %d hit(s) - need 1 each)",
+              ok ? "ready" : "not available on this game version", ns, nk, nb);
     if (ok && g_log)
         g_log("OUTFITS: state = [+%llX]+%X, refresh +%llX, slot index +%llX", (unsigned long long)(g_site.global - (uintptr_t)base),
               g_site.off, (unsigned long long)(g_site.refresh - (uintptr_t)base), (unsigned long long)((uintptr_t)hk - (uintptr_t)base));
+    if (ok && g_log)
+        g_log("OUTFITS: look busy = character +%X != 0 or +%X != 0 (character = [GetPlayer +%llX (0) + %X])", g_busy.state,
+              g_busy.pending, (unsigned long long)(g_rs.getPlayer - (uintptr_t)base), g_rs.comp);
 }
 
 // [G] (a global inside the image) and [[G]] (the heap block), as the game loads them; false on a fault.
@@ -192,7 +207,7 @@ inline void CleanOldBlock() {
         }
     }
     g_saved = Saved{};
-    SaveState();
+    InterlockedExchange(&g_saveDirty, 1);
     if (g_log) g_log("OUTFITS: old record (test3 build) cleared, %d of %d word(s) put back in the old place", put, touched);
 }
 
@@ -202,62 +217,117 @@ inline const char* WornName() {
     return g_saved.worn[0] ? g_saved.worn : nullptr;
 }
 
+// The player's look: -1 no player / can't read, 0 idle, 1 a change is still loading or queued (game thread).
+inline int LookState() {
+    __try {
+        const uintptr_t chr = reinterpret_cast<uintptr_t (*)(int)>(g_rs.getPlayer)(0);
+        if (!chr) return -1;
+        const uintptr_t comp = *reinterpret_cast<const uintptr_t*>(chr + g_rs.comp);
+        if (!comp) return -1;
+        const uintptr_t o = *reinterpret_cast<const uintptr_t*>(comp);
+        if (!o) return -1;
+        const int32_t st = *reinterpret_cast<const volatile int32_t*>(o + g_busy.state);
+        const uint8_t pd = *reinterpret_cast<const volatile uint8_t*>(o + g_busy.pending);
+        return st != 0 || pd != 0 ? 1 : 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return -1;
+    }
+}
+
 inline void Request(int what) { InterlockedExchange(&g_pending, what); }
 
-// Present thread, once per frame: apply a pending request when the gate allows. The caller fills gate.sitesOk (its own
-// signals are usable), gameMenu / controlOff / online / soulCoreForm; playerNow 1 = a player is loaded, 0 = none,
-// -1 = can't tell (then a loaded save is the test). This adds the patterns and the state.
-inline void Tick(Gate gate, int playerNow) {
+// Present thread, every frame while a request is pending: the safety signals for the game thread.
+inline void PublishGate(const Gate& g, int playerNow, ULONGLONG now) {
+    AcquireSRWLockExclusive(&g_lock);
+    g_gate = g;
+    g_gatePlayer = playerNow;
+    g_gateAt = now;
+    ReleaseSRWLockExclusive(&g_lock);
+}
+// Present thread: give up on a request (sites missing / no game-thread tick).
+inline void Drop(const char* why) {
+    InterlockedExchange(&g_pending, 0);
+    snprintf(g_status, sizeof g_status, "%s", why);
+}
+// Present thread: write the record after the game thread changed it.
+inline void FlushState() {
+    if (!InterlockedExchange(&g_saveDirty, 0)) return;
+    AcquireSRWLockShared(&g_lock);
+    char buf[4096];
+    const int n = FormatSaved(g_saved, buf, sizeof buf);
+    ReleaseSRWLockShared(&g_lock);
+    if (n > 0) WriteState(buf);
+}
+
+// Game thread, once per frame: apply the newest request once the gate allows and the previous change has finished loading.
+inline void GameTick() {
     const LONG want = g_pending;
-    if (!want) return;
+    if (!want) {
+        g_pace.quietSince = 0;
+        return;
+    }
+    const ULONGLONG now = GetTickCount64();
+    AcquireSRWLockExclusive(&g_lock);
+    Gate gate = g_gate;
+    const int playerNow = g_gatePlayer;
+    const ULONGLONG at = g_gateAt;
     gate.sitesOk = gate.sitesOk && g_sitesOk;
     uint16_t* live = gate.sitesOk ? StateWords() : nullptr;
     gate.haveState = live != nullptr;
     gate.player = playerNow < 0 ? gate.haveState : playerNow > 0;
-    const char* why = Blocked(gate);
-    if (why[0]) {
-        if (!gate.sitesOk) {
-            InterlockedExchange(&g_pending, 0);
-            snprintf(g_status, sizeof g_status, "Outfits are not available on this game version");
-        } else {
-            snprintf(g_status, sizeof g_status, "Waiting: %s", why);
-        }
+    const char* why = !at || now - at > 250 ? "the game is paused" : Blocked(gate);
+    const int look = why[0] ? -1 : LookState();
+    if (!why[0] && look < 0) why = "load your save first";
+    if (why[0] || !PaceOk(g_pace, now, look != 0)) {
+        snprintf(g_status, sizeof g_status, "Waiting: %s", why[0] ? why : "the last look change is still loading");
+        if (why[0]) g_pace.quietSince = 0;
+        ReleaseSRWLockExclusive(&g_lock);
         return;
     }
-    InterlockedExchange(&g_pending, 0);
+    if (InterlockedCompareExchange(&g_pending, 0, want) != want) {  // a newer pick arrived: take that one next frame
+        ReleaseSRWLockExclusive(&g_lock);
+        return;
+    }
     CleanOldBlock();
     uint16_t words[kSets][kWords];
+    int changed = 0;
+    bool wrote = false, refreshed = false;
     if (!CopyWords(live, words, false)) {
         snprintf(g_status, sizeof g_status, "Could not read the look (nothing changed)");
-        return;
-    }
-    int changed = 0;
-    if (want < 0) {
+    } else if (want < 0) {
         changed = Restore(words, g_saved);
         snprintf(g_status, sizeof g_status, changed ? "Original look back" : "Already your own look");
-    } else {
-        const int i = (int)want - 1;
-        if (i < 0 || i >= g_count) return;
-        const Outfit& o = g_list[i];
+        wrote = true;
+    } else if (want - 1 < g_count) {
+        const Outfit& o = g_list[want - 1];
         int idx[kMaxPicks];
         for (int k = 0; k < o.n; ++k)
             if (!CallSlotIndex(o.p[k].slot, idx[k])) idx[k] = -1;
         changed = Wear(words, g_saved, o, idx);
-        if (!changed) {
+        if (changed) {
+            snprintf(g_status, sizeof g_status, "Wearing %s%s", o.name, o.female && !o.male ? " (female characters)" : "");
+            wrote = true;
+        } else {
             snprintf(g_status, sizeof g_status, "%s: no armor slot to change on this game version", o.name);
-            return;
         }
-        snprintf(g_status, sizeof g_status, "Wearing %s%s", o.name, o.female && !o.male ? " (female characters)" : "");
     }
-    if (!CopyWords(live, words, true)) {
-        snprintf(g_status, sizeof g_status, "Could not write the look (nothing changed)");
-        return;
+    if (wrote) {
+        if (!CopyWords(live, words, true)) {
+            snprintf(g_status, sizeof g_status, "Could not write the look (nothing changed)");
+            wrote = false;
+        } else if (changed) {
+            refreshed = CallRefresh();
+            g_pace.lastApply = now;
+            g_pace.quietSince = 0;
+        }
+        InterlockedExchange(&g_saveDirty, 1);
     }
-    const bool refreshed = CallRefresh();
-    SaveState();
-    if (g_log)
-        g_log("OUTFITS: %s, %d state word(s) changed, look rebuilt %s", want < 0 ? "original look" : g_saved.worn, changed,
-              refreshed ? "yes" : "NO (fault)");
+    char worn[64];
+    snprintf(worn, sizeof worn, "%s", g_saved.worn);
+    ReleaseSRWLockExclusive(&g_lock);
+    if (wrote && g_log)
+        g_log("OUTFITS: %s, %d state word(s) changed, look rebuilt %s (game thread)", want < 0 ? "original look" : worn, changed,
+              !changed ? "not needed" : refreshed ? "yes" : "NO (fault)");
 }
 
 }  // namespace outfits

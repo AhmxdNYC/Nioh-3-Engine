@@ -29,6 +29,13 @@ inline constexpr const char* kStateSig =
 inline constexpr const char* kSlotSig =
     "48 83 EC 28 85 D2 75 05 83 C8 FF EB 16 48 8B 0D ?? ?? ?? ?? 48 8B 89 ?? ?? ?? ?? E8 ?? ?? ?? ?? 83 C0 20 48 83 C4 28 C3";
 
+// kBusySig = inside the look rebuild 258568 (both builds): test byte [rdi],0Fh / jne / lea rcx,[rdi+A00h] / xor edx,edx /
+//             call / cmp dword [rdi+STATE],0 / jne / mov byte [rdi+PENDING],1   (rdi = the player character)
+// STATE (+AB94) != 0 while the character's model is (re)loading, PENDING (+A968) = 1 from a rebuild request until the game
+// picks it up. Both 0 = the previous look change has finished: only then may the next one start (crash 15:14:58).
+inline constexpr const char* kBusySig =
+    "F6 07 0F 75 ?? 48 8D 8F ?? ?? ?? ?? 33 D2 E8 ?? ?? ?? ?? 83 BF ?? ?? ?? ?? 00 75 07 C6 87 ?? ?? ?? ?? 01";
+
 constexpr int kSets = 2;          // two appearance sets (the transmog UI picks one by its +0x14B4 flag); both are dressed
 constexpr int kSetStride = 0x50;  // bytes per set: 40 u16 words
 constexpr int kWords = 40;
@@ -144,6 +151,48 @@ inline uintptr_t StateBlockAddr(uintptr_t inner, uintptr_t data, uint32_t off, u
 inline uintptr_t OldBlockAddr(uintptr_t inner, uint32_t off, uintptr_t lo, uintptr_t hi) {
     const uintptr_t a = inner + off;
     return inner && a >= lo && a + kSets * kSetStride <= hi ? a : 0;
+}
+
+// kBusySig hit -> the two field offsets in the character. false = bytes not as expected.
+struct BusySite {
+    uint32_t state = 0, pending = 0;
+};
+inline bool DecodeBusySite(const uint8_t* hit, BusySite& b) {
+    if (hit[19] != 0x83 || hit[20] != 0xBF || hit[28] != 0xC6 || hit[29] != 0x87 || hit[34] != 0x01) return false;
+    b.state = (uint32_t)Rd32(hit + 21);
+    b.pending = (uint32_t)Rd32(hit + 30);
+    return b.state >= 0x100 && b.state < 0x100000 && b.pending >= 0x100 && b.pending < 0x100000;
+}
+// The refresh function's head -> GetPlayer and the look component's offset in the character:
+//   40 53 / 48 81 EC B0 00 00 00 / 33 C9 / E8 GetPlayer / 48 85 C0 / 74 xx / 48 8B 98 COMP
+struct RefreshSite {
+    uintptr_t getPlayer = 0;
+    uint32_t comp = 0;
+};
+inline bool DecodeRefresh(const uint8_t* p, uintptr_t at, RefreshSite& r) {
+    static const uint8_t head[] = {0x40, 0x53, 0x48, 0x81, 0xEC, 0xB0, 0x00, 0x00, 0x00, 0x33, 0xC9, 0xE8};
+    if (memcmp(p, head, sizeof head) != 0 || p[16] != 0x48 || p[17] != 0x85 || p[18] != 0xC0 || p[19] != 0x74 || p[21] != 0x48 ||
+        p[22] != 0x8B || p[23] != 0x98)
+        return false;
+    r.getPlayer = at + 16 + (intptr_t)Rd32(p + 12);
+    r.comp = (uint32_t)Rd32(p + 24);
+    return r.comp >= 0x10 && r.comp < 0x10000;
+}
+
+// When the game thread may apply the next pick: the look must have been idle (busy = false) for kQuietMs, and kGapMs must
+// have passed since the last apply. Rapid picks only keep the newest request (menu/outfits.h g_pending).
+constexpr uint64_t kQuietMs = 600, kGapMs = 1500;
+struct Pace {
+    uint64_t quietSince = 0;  // 0 = busy (or not sampled yet)
+    uint64_t lastApply = 0;
+};
+inline bool PaceOk(Pace& p, uint64_t now, bool busy) {
+    if (busy) {
+        p.quietSince = 0;
+        return false;
+    }
+    if (!p.quietSince) p.quietSince = now ? now : 1;
+    return now - p.quietSince >= kQuietMs && (!p.lastApply || now - p.lastApply >= kGapMs);
 }
 
 // What we changed, so "Original look" can put it back (persisted between sessions by menu/outfits.h).
