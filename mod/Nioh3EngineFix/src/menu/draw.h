@@ -841,7 +841,8 @@ static bool PutNavRows(P& put, Row (&body)[128], int& nb, int& selRow, const int
         if (id == g_sel) selRow = nb;
         char lab[112];
         snprintf(lab, sizeof lab, "%s%s", id == g_sel ? "> " : "  ", orig ? "Original look" : outfits::g_list[idx].name);
-        put(body, nb, 128, lab, on ? "Wearing" : "", "A: wear", id == g_sel ? cWhite : cGray, on ? cGreen : cDim, id == g_sel, false);
+        const bool can = orig || (outfits::g_list[idx].checked && outfits::g_list[idx].nl > 0);
+        put(body, nb, 128, lab, on ? "Wearing" : "", can ? "A: wear" : "not available", id == g_sel ? cWhite : cGray, on ? cGreen : cDim, id == g_sel, false);
         return true;
     }
     if (id >= kHotkeyRowFirst && id < kHotkeyRowFirst + kHotkeyRowMax) {
@@ -1326,8 +1327,9 @@ static bool ExplainInfoRows(char (&what)[320], char (&effect)[320]) {
                  "For the armor's own look, turn the outfit off in Mod Forge.");
     } else if (g_sel >= kOutfitRowFirst && g_sel < kOutfitRowFirst + kOutfitRowMax && g_sel - kOutfitRowFirst < outfits::g_count) {
         const auto& o = outfits::g_list[g_sel - kOutfitRowFirst];
-        snprintf(what, sizeof(what), "%s%s%s. %s", o.name, o.replaces[0] ? " - replaces " : "", o.replaces,
-                 o.female && !o.male ? "Made for female characters (others keep their own look). " : "");
+        snprintf(what, sizeof(what), "%s%s%s. %s%s%s", o.name, o.replaces[0] ? " - replaces " : "", o.replaces,
+                 o.female && !o.male ? "Made for female characters (others keep their own look). " : "",
+                 !o.checked ? "Not checked yet: start Nioh 3 Mod Forge once. " : o.note[0] ? "Not offered: " : "", o.checked ? o.note : "");
         snprintf(effect, sizeof(effect), "%s%sShows it over what you wear (the game's appearance change, saved with your save). "
                  "Applies once you are in control in the field.", outfits::g_status, outfits::g_status[0] ? " " : "");
     } else if (g_sel >= kHotkeyRowFirst && g_sel < kHotkeyRowFirst + kHotkeyRowMax) {

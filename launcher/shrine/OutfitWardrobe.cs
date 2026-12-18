@@ -28,6 +28,8 @@ using System.Text;
 namespace Shrine {
     public static class OutfitWardrobe {
         public const string FileName = "shrine-outfits.tsv";
+        // Column 8 of an outfit line: its looks were checked whole (LookPlan). EngineFix wears nothing from a line without it.
+        public const string CheckedMark = "looks-checked";
         public const string ItemsPath = "/2E/D4E1DB3B337317531B772F2D5F1017CA47C8D556D94855532421522EE24A79";
         public const string EquipPath = "/E0/72A5FB67CB4D60CAFD266FC5224E99529627E6231480350D507A65C21A6062";
         public const int ColSlot = 24, ColMale = 47, ColFemale = 48, ColId = 84, EquipColKey = 15, EquipColSlot = 1, EquipColPack = 16;
@@ -40,6 +42,8 @@ namespace Shrine {
             public bool Female, Male;
             public List<Pick> Picks = new List<Pick>();
             public List<KeyValuePair<ushort, uint>> Looks = new List<KeyValuePair<ushort, uint>>();  // slot key, look key
+            public bool Checked;   // Looks / Picks hold only looks this outfit provides whole (LookPlan); EngineFix offers nothing else
+            public string Note = "";  // why some of its pieces are not offered
         }
 
         // One game table: u32 ? , u32 rows, then rows of fixed stride (u32 words).
@@ -123,7 +127,19 @@ namespace Shrine {
 
         // The items to wear for an outfit that replaced these keys: per armor slot one item, preferring the item whose
         // replaced looks cover the most (male and female), then the lowest table row (stable across runs).
-        public static Outfit Plan(ItemIndex ix, string slug, string name, IEnumerable<uint> replacedKeys, string replaces) {
+        // An item row's male and female look keys (0 when unknown).
+        public static uint[] ItemLooks(ItemIndex ix, int row) {
+            var res = new uint[2];
+            int i = 0;
+            foreach (var col in new[] { ColMale, ColFemale }) {
+                int e;
+                if (ix.EquipRow.TryGetValue(ix.Items[row][col], out e) && e >= 0 && ix.Equip[e].Length > EquipColKey) res[i] = ix.Equip[e][EquipColKey];
+                i++;
+            }
+            return res;
+        }
+
+        public static Outfit Plan(ItemIndex ix, string slug, string name, IEnumerable<uint> replacedKeys, string replaces, ICollection<uint> unsafeLooks = null) {
             var o = new Outfit { Slug = slug, Name = name, Replaces = replaces ?? "" };
             if (ix == null) return o;
             var keys = new HashSet<uint>(replacedKeys ?? new uint[0]);
@@ -136,6 +152,7 @@ namespace Shrine {
                 if (!o.Looks.Any(x => x.Key == lslot && x.Value == key)) o.Looks.Add(new KeyValuePair<ushort, uint>(lslot, key));
                 foreach (var kv in l) {
                     if (!ItemOk(ix, kv.Key)) continue;
+                    if (unsafeLooks != null && ItemLooks(ix, kv.Key).Any(unsafeLooks.Contains)) continue;  // other sex's look is mixed
                     bool[] c;
                     if (!cover.TryGetValue(kv.Key, out c)) cover[kv.Key] = c = new bool[2];
                     c[kv.Value ? 0 : 1] = true;
@@ -158,20 +175,26 @@ namespace Shrine {
             return sb.ToString().Trim();
         }
 
-        public static string Format(IEnumerable<Outfit> outfits) {
+        public static string Format(IEnumerable<Outfit> outfits, IEnumerable<uint> unsafeLooks = null) {
             var sb = new StringBuilder();
             sb.Append("# Mod Forge outfits for the in-game Outfits tab (generated; EngineFix menu/outfits.h reads it)\n");
-            sb.Append("# outfit\tslug\tname\tsex\treplaces\titem-id:slot-key (hex)\tslot-key:look-key (hex)\n");
+            sb.Append("# outfit\tslug\tname\tsex\treplaces\titem-id:slot-key (hex)\tslot-key:look-key (hex)\t" + CheckedMark + "\tnote\n");
             foreach (var o in outfits) {
-                if (o.Picks.Count == 0 && o.Looks.Count == 0) continue;
+                if (o.Picks.Count == 0 && o.Looks.Count == 0 && string.IsNullOrEmpty(o.Note)) continue;
                 string sex = (o.Female ? "F" : "") + (o.Male ? "M" : "");
                 sb.Append("outfit\t").Append(Clean(o.Slug)).Append('\t').Append(Clean(o.Name)).Append('\t').Append(sex).Append('\t')
                   .Append(Clean(o.Replaces)).Append('\t')
                   .Append(string.Join(",", o.Picks.Select(p => p.Id.ToString("x4", CultureInfo.InvariantCulture) + ":" + p.Slot.ToString("x4", CultureInfo.InvariantCulture)).ToArray()))
                   .Append('\t')
                   .Append(string.Join(",", o.Looks.Select(l => l.Key.ToString("x4", CultureInfo.InvariantCulture) + ":" + l.Value.ToString("x8", CultureInfo.InvariantCulture)).ToArray()))
+                  .Append('\t').Append(o.Checked ? CheckedMark : "unchecked")
+                  .Append('\t').Append(Clean(o.Note))
                   .Append('\n');
             }
+            // Looks that are not one mod's whole set (mixed or missing files): EngineFix never wears an item with one of these
+            var bad = (unsafeLooks ?? new uint[0]).Distinct().OrderBy(k => k).ToList();
+            for (int i = 0; i < bad.Count; i += 32)
+                sb.Append("unsafe\t").Append(string.Join(",", bad.Skip(i).Take(32).Select(k => k.ToString("x8", CultureInfo.InvariantCulture)).ToArray())).Append('\n');
             return sb.ToString();
         }
 
@@ -179,37 +202,51 @@ namespace Shrine {
         public static int Write(string root, IEnumerable<SkinRecord> skins, bool forceVanilla) {
             try {
                 string path = Path.Combine(root, FileName);
-                var list = new List<Outfit>();
-                if (!forceVanilla) {
-                    var on = (skins ?? new SkinRecord[0]).Where(s => s.Enabled).ToList();
-                    if (on.Count > 0) {
-                        var ix = LoadIndex(root);
-                        if (ix == null) return -1;  // tables unreadable: keep the file there is rather than delete it
-                        foreach (var sk in RdbSkins.BakeOrder(on)) {
-                            var keys = ArmorIndex.Replaced(sk.AssetHashes).Where(h => h.ModelHit).Select(h => h.Key).ToList();
-                            var o = Plan(ix, sk.Slug, sk.DisplayName, keys, ArmorIndex.Summary(sk.AssetHashes));
-                            if (o.Picks.Count > 0 || o.Looks.Count > 0) list.Add(o);
-                        }
-                    }
-                }
+                List<uint> unsafeLooks = null;
+                var list = forceVanilla ? new List<Outfit>() : BuildList(root, skins, out unsafeLooks);
+                if (list == null) return -1;  // tables unreadable: keep the file there is rather than delete it
+                if (forceVanilla) unsafeLooks = null;
                 if (list.Count == 0) {
                     if (File.Exists(path) && !AtomicIo.IsLink(path)) File.Delete(path);
                     return 0;
                 }
                 if (AtomicIo.IsLink(path)) return 0;
-                AtomicIo.WriteBytesAtomic(root, path, new UTF8Encoding(false).GetBytes(Format(list)), null);
+                AtomicIo.WriteBytesAtomic(root, path, new UTF8Encoding(false).GetBytes(Format(list, unsafeLooks)), null);
                 return list.Count;
             } catch {
                 return -1;
             }
         }
 
-        // Missing, or written before the looks column (2.0.11-test6 and older: item ids only, no safety rules).
+        // The Outfits tab lines for the outfits that are on (null = the item tables can't be read).
+        public static List<Outfit> BuildList(string root, IEnumerable<SkinRecord> skins, out List<uint> unsafeLooks) {
+            unsafeLooks = new List<uint>();
+            var list = new List<Outfit>();
+            var on = (skins ?? new SkinRecord[0]).Where(s => s.Enabled).ToList();
+            if (on.Count == 0) return list;
+            var ix = LoadIndex(root);
+            if (ix == null) return null;
+            var lp = RdbSkins.PlanLooks(root, on);  // null: root.rdb unreadable -> every line unchecked (nothing offered)
+            if (lp != null) unsafeLooks.AddRange(lp.Bad.Keys);
+            foreach (var sk in RdbSkins.BakeOrder(on)) {
+                var all = ArmorIndex.Replaced(sk.AssetHashes).Where(h => h.ModelHit).Select(h => h.Key).ToList();
+                HashSet<uint> whole;
+                var keys = lp != null && lp.Complete.TryGetValue(sk.Slug, out whole) ? all.Where(whole.Contains).ToList() : new List<uint>();
+                var o = Plan(ix, sk.Slug, sk.DisplayName, keys, ArmorIndex.Summary(sk.AssetHashes), lp != null ? new HashSet<uint>(lp.Bad.Keys) : null);
+                o.Checked = lp != null;
+                List<string> notes;
+                if (lp != null && lp.Notes.TryGetValue(sk.Slug, out notes)) o.Note = string.Join("; ", notes.ToArray());
+                if (all.Count > 0) list.Add(o);  // listed even with nothing wearable: the tab says why
+            }
+            return list;
+        }
+
+        // Missing, or written before the per-look check (2.0.11-test7 and older).
         public static bool Stale(string root) {
             try {
                 string path = Path.Combine(root, FileName);
                 if (!File.Exists(path)) return true;
-                return !File.ReadAllText(path).Contains("slot-key:look-key");
+                return !File.ReadAllText(path).Contains("\t" + CheckedMark + "\t");  // test7 and older: no per-look check
             } catch {
                 return false;
             }
@@ -238,9 +275,96 @@ namespace Shrine {
                             && uint.TryParse(p[1], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out key))
                             o.Looks.Add(new KeyValuePair<ushort, uint>(slot, key));
                     }
+                o.Checked = q.Length >= 8 && q[7] == CheckedMark;
+                o.Note = q.Length >= 9 ? q[8] : "";
                 res.Add(o);
             }
             return res;
+        }
+    }
+
+    // A look (one ArmorIndex row: the armor's models + textures) is shown from ONE outfit mod or none. 2.0.11-test7 crashed
+    // wearing YoRHa Uniform: Alice SB X Nikke (turned on later) won its body model 0x5548953F while YoRHa's textures for the
+    // same look stayed baked, so the game loaded one mod's model with another mod's textures.
+    //   winner(look) = the outfit turned on last that ships any file of the look;
+    //   a file is baked from the winner of every look it belongs to (a file in looks with different winners is baked from
+    //     the latest winner that ships it, and the other looks become mixed: not offered);
+    //   files of a look the winner doesn't ship stay the game's own (the mod was made against those);
+    //   files the game lacks can't be baked: the looks of the models next to them (same folder) are incomplete.
+    // Complete[slug] = the looks that outfit shows whole: the only ones the in-game Outfits tab may wear.
+    public static class LookPlan {
+        public sealed class Skin {
+            public string Slug, Name;
+            public Dictionary<uint, string> Files = new Dictionary<uint, string>();  // asset hash -> source path ("" = unknown)
+        }
+        public sealed class Result {
+            public Dictionary<uint, string> Owner = new Dictionary<uint, string>();  // file -> slug baked; absent = game's own
+            public Dictionary<uint, string> Winner = new Dictionary<uint, string>();  // look -> slug
+            public Dictionary<string, HashSet<uint>> Complete = new Dictionary<string, HashSet<uint>>();
+            public Dictionary<string, List<string>> Notes = new Dictionary<string, List<string>>();
+            // Looks baked from two mods, or missing files: nobody may wear them (EngineFix refuses any item with such a look)
+            public Dictionary<uint, string> Bad = new Dictionary<uint, string>();
+            public bool Bakes(string slug, uint file) { string o; return !Owner.TryGetValue(file, out o) || o == slug; }
+        }
+
+        // bakeOrder: enabled outfits, oldest turn-On first. looksOf(file) = looks containing the file (vanilla index);
+        // modelLooks(file) = looks whose MODEL the file is; inGame(file) = the game has an entry the file can replace.
+        public static Result Plan(IList<Skin> bakeOrder, Func<uint, IEnumerable<uint>> looksOf, Func<uint, IEnumerable<uint>> modelLooks,
+                                  Func<uint, bool> inGame, Func<uint, string> lookName) {
+            var res = new Result();
+            var touched = new Dictionary<string, HashSet<uint>>();
+            foreach (var s in bakeOrder) {
+                var t = new HashSet<uint>();
+                foreach (var f in s.Files.Keys) if (inGame(f)) foreach (var l in looksOf(f)) t.Add(l);
+                touched[s.Slug] = t;
+                foreach (var l in t) res.Winner[l] = s.Slug;  // later outfits overwrite: the last turned on wins
+            }
+            var bad = res.Bad;  // look -> reason
+            var files = new SortedSet<uint>();
+            foreach (var s in bakeOrder) foreach (var f in s.Files.Keys) if (inGame(f)) files.Add(f);
+            foreach (var f in files) {
+                var providers = bakeOrder.Where(s => s.Files.ContainsKey(f)).Select(s => s.Slug).ToList();
+                var ls = looksOf(f).Distinct().ToList();
+                if (ls.Count == 0) { res.Owner[f] = providers[providers.Count - 1]; continue; }  // not armor: last turned on wins
+                var winners = new HashSet<string>(ls.Select(l => res.Winner[l]));
+                string owner = null;
+                foreach (var p in providers) if (winners.Contains(p)) owner = p;  // latest winner that ships it
+                if (owner != null) res.Owner[f] = owner;
+                else res.Owner[f] = "";  // nobody whose look this is ships it: the game's own file
+                foreach (var l in ls)
+                    if (owner != null && res.Winner[l] != owner && !bad.ContainsKey(l))
+                        bad[l] = "shares files with " + Display(bakeOrder, owner);
+            }
+            foreach (var s in bakeOrder) {
+                var missing = s.Files.Where(kv => !inGame(kv.Key)).ToList();
+                if (missing.Count == 0) continue;
+                foreach (var g in missing.GroupBy(kv => Dir(kv.Value))) {
+                    var near = s.Files.Where(kv => inGame(kv.Key) && Dir(kv.Value) == g.Key).SelectMany(kv => modelLooks(kv.Key)).Distinct().ToList();
+                    if (near.Count == 0) near = touched[s.Slug].ToList();
+                    foreach (var l in near)
+                        if (res.Winner.ContainsKey(l) && res.Winner[l] == s.Slug && !bad.ContainsKey(l))
+                            bad[l] = g.Count() + " file(s) the game doesn't have";
+                }
+            }
+            foreach (var s in bakeOrder) {
+                var whole = new HashSet<uint>();
+                var notes = new List<string>();
+                foreach (var l in touched[s.Slug].OrderBy(x => x)) {
+                    string why;
+                    if (res.Winner[l] != s.Slug) notes.Add(lookName(l) + ": shown by " + Display(bakeOrder, res.Winner[l]) + " (turned on later)");
+                    else if (bad.TryGetValue(l, out why)) notes.Add(lookName(l) + ": " + why);
+                    else whole.Add(l);
+                }
+                res.Complete[s.Slug] = whole;
+                if (notes.Count > 0) res.Notes[s.Slug] = notes.Distinct().ToList();
+            }
+            return res;
+        }
+
+        static string Dir(string path) { return string.IsNullOrEmpty(path) ? "" : (Path.GetDirectoryName(path) ?? ""); }
+        static string Display(IList<Skin> all, string slug) {
+            var s = all.FirstOrDefault(x => x.Slug == slug);
+            return s != null && !string.IsNullOrEmpty(s.Name) ? s.Name : slug;
         }
     }
 }

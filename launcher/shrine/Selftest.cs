@@ -2521,6 +2521,39 @@ namespace Shrine {
                       && back[0].Looks.Count == 2 && back[0].Looks[1].Key == 0x07B7 && back[0].Looks[1].Value == 0xA5
                       && !OutfitWardrobe.ItemOk(ix, 2) && OutfitWardrobe.ItemOk(ix, 5),
                       "Outfits tab data: one armor item per slot (most replaced looks first), weapons / id 0 / unknown rows never picked, file round-trips");
+                {   // test8 LookPlan: one mod per look (test7 crash: Alice's body model with YoRHa's textures)
+                    var looks = new Dictionary<uint, uint[]> { { 0x11, new uint[] { 0xA1, 0xB1, 0xB2 } }, { 0x22, new uint[] { 0xA2, 0xB2 } }, { 0x33, new uint[] { 0xA3, 0xB3 } } };
+                    var models = new Dictionary<uint, uint> { { 0xA1, 0x11 }, { 0xA2, 0x22 }, { 0xA3, 0x33 } };
+                    Func<uint, IEnumerable<uint>> of = f => looks.Where(kv => kv.Value.Contains(f)).Select(kv => kv.Key).ToList();
+                    Func<uint, IEnumerable<uint>> mo = f => models.ContainsKey(f) ? new[] { models[f] } : new uint[0];
+                    Func<uint, bool> inGame = f => f != 0xEE;
+                    Func<uint, string> nm = k => "L" + k.ToString("x");
+                    var yo = new LookPlan.Skin { Slug = "yorha", Name = "YoRHa" };
+                    foreach (var f in new uint[] { 0xA1, 0xB1, 0xB2, 0xA3, 0xB3 }) yo.Files[f] = @"x\files\f";
+                    yo.Files[0xEE] = @"x\files\f";  // a file the game lacks, next to model A3 (and A1)
+                    var al = new LookPlan.Skin { Slug = "alice", Name = "Alice" };
+                    foreach (var f in new uint[] { 0xA1, 0xB2 }) al.Files[f] = @"y\files\f";
+                    var lp = LookPlan.Plan(new[] { yo, al }, of, mo, inGame, nm);  // Alice turned on later
+                    Check(lp.Winner[0x11] == "alice" && lp.Winner[0x22] == "alice" && lp.Winner[0x33] == "yorha"
+                          && lp.Bakes("alice", 0xA1) && !lp.Bakes("yorha", 0xA1) && !lp.Bakes("yorha", 0xB1) && !lp.Bakes("alice", 0xB1)
+                          && lp.Bakes("alice", 0xB2) && !lp.Bakes("yorha", 0xB2) && lp.Bakes("yorha", 0xA3)
+                          && lp.Complete["alice"].SetEquals(new uint[] { 0x11, 0x22 }) && lp.Complete["yorha"].Count == 0
+                          && lp.Bad.ContainsKey(0x33) && lp.Notes["yorha"].Any(x => x.Contains("shown by Alice")) && lp.Notes["yorha"].Any(x => x.Contains("doesn't have")),
+                          "Outfit looks are baked from ONE mod: the later outfit takes the whole look (the older one's textures for it are dropped), a look missing files is not offered");
+                    // a file shared by two looks with different winners: the look that would get a foreign file is unsafe
+                    var b1 = new LookPlan.Skin { Slug = "b", Name = "B" };
+                    b1.Files[0xA1] = @"b\f"; b1.Files[0xB2] = @"b\f";
+                    var a1 = new LookPlan.Skin { Slug = "a", Name = "A" };
+                    a1.Files[0xA2] = @"a\f";
+                    var lp2 = LookPlan.Plan(new[] { b1, a1 }, of, mo, inGame, nm);
+                    Check(lp2.Winner[0x22] == "a" && lp2.Winner[0x11] == "b" && lp2.Bakes("b", 0xB2) && lp2.Bad.ContainsKey(0x22)
+                          && lp2.Complete["a"].Count == 0 && lp2.Complete["b"].SetEquals(new uint[] { 0x11 })
+                          && OutfitWardrobe.Format(new OutfitWardrobe.Outfit[0], lp2.Bad.Keys).Contains("unsafe\t00000022"),
+                          "A file two looks share, won by different outfits, makes the other look unsafe (listed for the Outfits tab)");
+                    var plain = OutfitWardrobe.Parse(OutfitWardrobe.Format(new[] { new OutfitWardrobe.Outfit { Slug = "s", Name = "S", Checked = true, Note = "n", Looks = { new KeyValuePair<ushort, uint>(0x403B, 0xA65DD56B) } } }));
+                    Check(plain.Count == 1 && plain[0].Checked && plain[0].Note == "n" && !OutfitWardrobe.Parse("outfit\ts\tS\tF\tr\t\t403b:1").Single().Checked,
+                          "Outfits tab file: the looks-checked mark and note round-trip; a line from an older Mod Forge is unchecked");
+                }
                 var tg = Path.Combine(Path.GetTempPath(), "shrine-wardrobe-" + Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(tg);
                 File.WriteAllText(Path.Combine(tg, OutfitWardrobe.FileName), "old");

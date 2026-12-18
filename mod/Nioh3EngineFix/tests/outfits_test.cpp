@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 #include <initializer_list>
+#include <string>
 
 using namespace outfits;
 
@@ -173,8 +174,22 @@ static void TestTablesSite() {
     CHECK(o[0].n == 0 && o[0].nl == 2 && o[0].look[0].slot == 0x07B7 && o[0].look[0].key == 0xDED945F9 && o[0].look[1].key == 0x695AD2CF);
     // no tables: nothing resolves
     Tables none;
+    CHECK(!o[0].checked && ResolveOutfit(none, o[0]).n == 0);  // no looks-checked mark: nothing worn
+    o[0].checked = true;
     const Resolved r = ResolveOutfit(none, o[0]);
     CHECK(r.n == 0 && r.nMiss == 2);
+    // test8 columns: looks-checked mark + note; "unsafe" lines (any count of lines, bad hex ignored)
+    Unsafe u;
+    CHECK(ParseList("outfit\ty\tY\tF\tr\t1cf2:403b\t403b:a65dd56b\tlooks-checked\tArms: 1 file(s) the game doesn't have\n"
+                    "unsafe\t695ad2cf,DED945F9,zz\nunsafe\t0,12345678\n"
+                    "outfit\tn\tN\tF\tr\t\t\tlooks-checkd\t\n"
+                    "outfit\tq\tQ\tF\tr\t\t\tlooks-checked\tall shown by others\n", o, 2, &u) == 2);
+    CHECK(o[0].checked && o[0].nl == 1 && !strcmp(o[0].note, "Arms: 1 file(s) the game doesn't have"));
+    CHECK(!strcmp(o[1].slug, "q") && o[1].checked && o[1].nl == 0 && !strcmp(o[1].note, "all shown by others"));  // listed: the tab says why
+    CHECK(u.n == 3 && u.Has(0x695AD2CF) && u.Has(0xDED945F9) && u.Has(0x12345678) && !u.Has(0) && !u.all);
+    std::string many = "unsafe\t";
+    for (int i = 1; i <= kMaxUnsafe + 5; ++i) { char b[12]; snprintf(b, sizeof b, "%s%x", i > 1 ? "," : "", i); many += b; }
+    CHECK(ParseList(many.c_str(), o, 2, &u) == 0 && u.all && u.Has(0xABCDEF));  // overflow: everything unsafe
     CHECK(CheckItem(none, 0xF36F, 0x07B7)[0] != 0);
 }
 

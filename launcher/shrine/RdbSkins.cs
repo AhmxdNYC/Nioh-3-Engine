@@ -793,6 +793,9 @@ namespace Shrine {
                 neededVanilla = IndexVanillaRdbEntries(rdbOrigBytes, looseHashesNeeded);
             }
 
+            // 2b. One outfit per look (LookPlan): never bake one mod's model with another mod's textures
+            var lookPlan = PlanLooks(enabledSkins, root, h => sIsLooseInGame(neededVanilla, enabledSkins, h));
+
             // 3. Build/copy each enabled skin's .fdata into package/ and collect all IDRK replacements
             var newRdxAppends = new List<Tuple<ushort, uint>>();
             var newManagedFdatas = new List<string>();
@@ -827,6 +830,7 @@ namespace Shrine {
                     foreach (var yf in yMod.Files) {
                         FdataIdrkLoc loc;
                         if (!fdataLocs.TryGetValue(yf.NameHash, out loc)) continue;
+                        if (!lookPlan.Bakes(sk.Slug, yf.NameHash)) continue;  // that look is shown by another outfit
                         replacements[yf.NameHash] = new RdbReplacement {
                             NameHash = yf.NameHash,
                             TkidHash = yf.TkidHash,
@@ -844,8 +848,8 @@ namespace Shrine {
                         throw new IOException("Skin \"" + sk.DisplayName + "\" has no valid IDRK entries in its .fdata archive.");
                 } else {
                     // Loose-file outfit mod -> compile clean native PDRK0000/IDRK0000 .fdata directly!
-                    var looseReps = BuildLooseSkinFdata(sk, skinDir, pkgDir, dstFdata, fdataIdx, neededVanilla, rdxByIndex);
-                    if (looseReps.Count == 0)
+                    var looseReps = BuildLooseSkinFdata(sk, skinDir, pkgDir, dstFdata, fdataIdx, neededVanilla, rdxByIndex, h => lookPlan.Bakes(sk.Slug, h));
+                    if (looseReps.Count == 0 && !ActiveLooseFiles(skinDir, sk).Keys.Any(h => neededVanilla != null && neededVanilla.ContainsKey(h)))
                         throw new IOException("None of \"" + sk.DisplayName + "\"'s asset hashes matched package\\root.rdb.");
                     foreach (var rep in looseReps)
                         replacements[rep.NameHash] = rep;
@@ -882,6 +886,46 @@ namespace Shrine {
         // BodyPartMask.ini support is native (BodyPartMasks.cs: LFM layer 31 overriding the body mesh mask table). Older
         // builds mirrored the ini into mods\shrine-<slug>\ for a third-party plugin; those copies are removed.
         public static BodyPartMasks.SyncResult LastMaskSync;
+        static bool sIsLooseInGame(Dictionary<uint, VanillaRdbEntry> vanilla, List<SkinRecord> skins, uint h) {
+            if (vanilla != null && vanilla.ContainsKey(h)) return true;
+            return skins.Any(s => s.Kind != "loose" && s.AssetHashes.Contains(h));  // packed (.fdata) mods: their own entries
+        }
+
+        static LookPlan.Result PlanLooks(List<SkinRecord> bakeOrder, string root, Func<uint, bool> inGame) {
+            var input = new List<LookPlan.Skin>();
+            foreach (var sk in bakeOrder) {
+                var s = new LookPlan.Skin { Slug = sk.Slug, Name = sk.DisplayName };
+                if (sk.Kind == "loose") foreach (var kv in ActiveLooseFiles(Path.Combine(root, SkinsFolder, sk.Slug), sk)) s.Files[kv.Key] = kv.Value;
+                else foreach (uint h in sk.AssetHashes) s.Files[h] = "";
+                input.Add(s);
+            }
+            return LookPlan.Plan(input, ArmorIndex.LooksOf, ArmorIndex.ModelLooks, inGame, ArmorIndex.Label);
+        }
+
+        // The look plan of the outfits that are on now (the bake and the Outfits tab file use the same one). null when the
+        // game's root.rdb can't be read.
+        public static LookPlan.Result PlanLooks(string root, IEnumerable<SkinRecord> enabled) {
+            try {
+                string pkgDir = Path.Combine(root, "package");
+                string orig = Path.Combine(pkgDir, "root.rdb" + OrigSuffix);
+                string rdb = File.Exists(orig) ? orig : Path.Combine(pkgDir, "root.rdb");
+                if (!File.Exists(rdb)) return null;
+                var on = BakeOrder(enabled.Where(s => s.Enabled)).ToList();
+                var want = new HashSet<uint>();
+                foreach (var sk in on) if (sk.Kind == "loose") foreach (uint h in ActiveLooseFiles(Path.Combine(root, SkinsFolder, sk.Slug), sk).Keys) want.Add(h);
+                byte[] bytes;
+                using (var fs = new FileStream(rdb, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
+                    bytes = new byte[fs.Length];
+                    int got = 0;
+                    while (got < bytes.Length) { int r = fs.Read(bytes, got, bytes.Length - got); if (r <= 0) break; got += r; }
+                }
+                var vanilla = want.Count > 0 ? IndexVanillaRdbEntries(bytes, want) : new Dictionary<uint, VanillaRdbEntry>();
+                return PlanLooks(on, root, h => sIsLooseInGame(vanilla, on, h));
+            } catch {
+                return null;
+            }
+        }
+
         // Bake order: oldest turn-On first, so on shared assets/mask rows the outfit turned On last wins.
         public static IEnumerable<SkinRecord> BakeOrder(IEnumerable<SkinRecord> skins) {
             return skins.OrderBy(s => s.EnabledAt).ThenBy(s => s.Slug, StringComparer.OrdinalIgnoreCase);
@@ -1166,7 +1210,7 @@ namespace Shrine {
 
         static List<RdbReplacement> BuildLooseSkinFdata(
             SkinRecord skinRec, string skinDir, string pkgDir, string dstFdataPath, ushort fdataIndex,
-            Dictionary<uint, VanillaRdbEntry> vanillaMap, Dictionary<ushort, string> rdxByIndex) {
+            Dictionary<uint, VanillaRdbEntry> vanillaMap, Dictionary<ushort, string> rdxByIndex, Func<uint, bool> bake) {
             var reps = new List<RdbReplacement>();
             string filesDir = Path.Combine(skinDir, "files");
             if (!Directory.Exists(filesDir)) return reps;
@@ -1185,6 +1229,7 @@ namespace Shrine {
                         uint nh = kv.Key;
                         VanillaRdbEntry ve;
                         if (vanillaMap == null || !vanillaMap.TryGetValue(nh, out ve)) continue;
+                        if (bake != null && !bake(nh)) continue;  // LookPlan: that look is shown whole by another outfit
 
                         byte[] payload = File.ReadAllBytes(src);
                         byte[] fExtra = new byte[ve.RExtraData.Length];
