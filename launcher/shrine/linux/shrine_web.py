@@ -48,6 +48,7 @@ class ForgeState:
         self.settings_store: Optional[settings_mod.SettingsStore] = None
         self.keybind_store: Optional[keybinds_mod.KeybindStore] = None
         self.auto_fix_loader: bool = True
+        self.loader_notice: str = ""
         self.lock = threading.Lock()
         if initial_root:
             self.select_root(initial_root, persist=False)
@@ -81,8 +82,30 @@ class ForgeState:
             except OSError:
                 pass
 
+    def fix_loaders(self) -> str:
+        """Park every Ultimate ASI Loader copy but one (dinput8.dll when it is one) as <name>.shrine-off."""
+        if not self.library:
+            return ""
+        parked, kept = lib.fix_duplicate_loaders(self.library.root)
+        if not parked:
+            return ""
+        return (f"Fixed: two ASI loaders. Kept {kept}, parked {', '.join(parked)} as *.shrine-off "
+                "(rename it back to undo).")
+
     def snapshot(self) -> Dict[str, Any]:
         with self.lock:
+            notice = ""
+            if self.library and self.auto_fix_loader and not settings_mod.is_game_running():
+                try:
+                    notice = self.fix_loaders()
+                except OSError as err:
+                    notice = f"Could not park the extra ASI loader: {err}"
+            if notice:
+                self.loader_notice = notice
+            return self._snapshot_locked()
+
+    def _snapshot_locked(self) -> Dict[str, Any]:
+        if True:
             if not self.library:
                 return {
                     "root": "",
@@ -95,8 +118,9 @@ class ForgeState:
                     "conflicts": [],
                 }
             mods = self.library.read()
+            dup_ual = len(lib.scan_ual_loaders(self.library.root)) >= 2
             clashes = [
-                {"left": l, "right": r, "why": why}
+                {"left": l, "right": r, "why": why, "fixable": dup_ual and why.startswith("Two ASI loaders")}
                 for l, r, why in lib.scan_loader_clashes(self.library.root)
             ]
             assert self.settings_store is not None and self.keybind_store is not None
@@ -105,6 +129,7 @@ class ForgeState:
             return {
                 "root": self.library.root,
                 "auto_fix_loader": self.auto_fix_loader,
+                "loader_notice": self.loader_notice,
                 "game_running": settings_mod.is_game_running(),
                 "mods": [
                     {
@@ -263,7 +288,7 @@ footer{position:fixed;bottom:0;left:0;right:0;background:var(--header);border-to
 </footer>
 <script>
 const TOKEN = __TOKEN__;
-let STATE = null, CUR_TAB = 'mods';
+let STATE = null, CUR_TAB = 'mods', SHOWN_NOTICE = '';
 async function api(path, body) {
   const r = await fetch(path, {method: body ? 'POST' : 'GET', headers: {'X-Forge-Token': TOKEN, 'Content-Type': 'application/json'}, body: body ? JSON.stringify(body) : undefined});
   const d = await r.json();
@@ -288,7 +313,10 @@ function render(){
   const anyOn = STATE.mods.some(m=>m.enabled && !m.conflict);
   document.getElementById('toggleAllBtn').textContent = anyOn ? 'Disable all mods' : 'Enable all mods';
   const cb = document.getElementById('clashesBox'); cb.innerHTML = '';
-  STATE.loader_clashes.forEach(c=>{const d=document.createElement('div');d.className='banner';d.textContent=`CLASH (${c.left} / ${c.right}): ${c.why}`;cb.appendChild(d);});
+  if (STATE.loader_notice && STATE.loader_notice !== SHOWN_NOTICE) { SHOWN_NOTICE = STATE.loader_notice; document.getElementById('status').textContent = STATE.loader_notice; }
+  STATE.loader_clashes.forEach(c=>{const d=document.createElement('div');d.className='banner';d.textContent=`CLASH (${c.left} / ${c.right}): ${c.why}`;
+    if (c.fixable){const b=document.createElement('button');b.textContent='Fix it';b.style.marginLeft='12px';b.title='Keep dinput8.dll, park the extra loader as *.shrine-off (reversible)';b.onclick=()=>api('/api/fix_loaders',{});d.appendChild(b);}
+    cb.appendChild(d);});
   const ml = document.getElementById('modsList'); ml.innerHTML = '';
   const packCounts = {};
   STATE.mods.forEach(m=>{ if (m.pack_id) packCounts[m.pack_id] = (packCounts[m.pack_id]||0)+1; });
@@ -551,6 +579,11 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
                 if path == "/api/root":
                     state.select_root(str(body.get("root", "")), persist=True)
                     msg = f"Connected to {state.library.root}"
+                elif path == "/api/fix_loaders":
+                    with state.lock:
+                        msg = state.fix_loaders() or "Only one ASI loader is active; nothing to fix."
+                    if msg.startswith("Fixed"):
+                        state.loader_notice = msg
                 elif path == "/api/autofix":
                     state.auto_fix_loader = not state.auto_fix_loader
                     msg = "Auto-fix ASI / dinput8: " + ("On" if state.auto_fix_loader else "Off")

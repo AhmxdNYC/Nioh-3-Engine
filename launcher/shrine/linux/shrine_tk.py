@@ -1243,6 +1243,13 @@ class ShrineApp:
         self.categories_shown = []
         self.no_match_label = None
         mods = self.library.read() if ready else []
+        if ready and self.auto_fix_loader and not settings_mod.is_game_running():
+            try:
+                parked, kept = lib.fix_duplicate_loaders(self.library.root)
+            except OSError:
+                parked, kept = [], ""
+            if parked:
+                self._say(f"Fixed: two ASI loaders. Kept {kept}, parked {', '.join(parked)} as *.shrine-off (rename it back to undo).")
         self.compat_report = lib.inspect_mod_compat(self.library.root, mods) if ready else lib.CompatReport()
         if ready and self.compat_report.enabled_outdated:
             bad_names = ", ".join(b.mod_name for b in self.compat_report.enabled_outdated)

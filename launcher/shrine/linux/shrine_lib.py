@@ -17,6 +17,7 @@ import os
 import re
 import stat
 import struct
+import time
 import uuid
 import zipfile
 from dataclasses import dataclass, field
@@ -1796,10 +1797,9 @@ class Library:
                     _delete_created(path)
                 raise
             if dest_name is None:
-                kept = self._root_file("dinput8.dll")
-                if kept and _is_ual(_read_limited(kept)):
-                    return "Nioh3SkillMod brought in, off until you turn it on. Kept the ASI loader already named dinput8.dll."
-                return "Nioh3SkillMod brought in, off until you turn it on. Kept the ASI loader already in the folder. The existing dinput8.dll was kept."
+                kept = scan_ual_loaders(self.root)
+                return ("Nioh3SkillMod brought in, off until you turn it on. Kept the ASI loader already named "
+                        + (kept[0] if kept else "dinput8.dll") + ".")
             if dest_name.lower() == "dinput8.dll":
                 return "Nioh3SkillMod brought in, off until you turn it on. The loader is dinput8.dll."
             return "Nioh3SkillMod brought in, off until you turn it on. The loader is " + dest_name + ". The existing dinput8.dll was kept."
@@ -1808,11 +1808,13 @@ class Library:
                 _delete_created(owned)
 
     def _loader_dest(self) -> Optional[str]:
+        # One Ultimate ASI Loader only: any copy already at dinput8/winmm/version (any version) loads the new .asi too.
+        # A second copy loads every .asi twice (the "Two ASI loaders" clash).
+        if scan_ual_loaders(self.root):
+            return None
         dinput = self._root_file("dinput8.dll")
         if dinput is None:
             return "dinput8.dll"
-        if os.path.isfile(dinput) and not _is_link(dinput) and _is_ual(_read_limited(dinput)):
-            return None
         for name in ("winmm.dll", "version.dll"):
             if self._root_file(name) is None:
                 return name
@@ -2457,6 +2459,22 @@ def inspect_mod_compat(root: str, mods: List[Mod]) -> CompatReport:
     return report
 
 
+def log_activity(root: str, action: str, detail: str) -> None:
+    """Append one line to <game>/shrine-activity.log (same file and format as the Windows Mod Forge). Fail-soft."""
+    try:
+        path = os.path.join(root, "shrine-activity.log")
+        if not os.path.isdir(root) or _is_link(path):
+            return
+        if os.path.isfile(path) and os.path.getsize(path) >= 512 * 1024:
+            os.replace(path, path + ".old")
+        line = (time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()) + " [" + (action or "EVENT").strip().upper() + "] "
+                + " ".join((detail or "").split())[:500] + "\n")
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(line)
+    except OSError:
+        pass
+
+
 def fix_duplicate_loaders(root: str) -> tuple:
     """Safely park redundant secondary Ultimate ASI Loader DLLs as *.shrine-off; returns (parked_list, primary_kept)."""
     if not root or not os.path.isdir(root):
@@ -2480,6 +2498,8 @@ def fix_duplicate_loaders(root: str) -> tuple:
             dst = f"{dst}.{n}"
         os.replace(src, dst)
         parked.append(extra)
+    if parked:
+        log_activity(root, "CLEAN_DUP_LOADER", "parked " + ", ".join(parked) + " as *" + PARKED + "; kept " + primary)
     return parked, primary
 
 

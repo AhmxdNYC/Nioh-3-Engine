@@ -97,6 +97,9 @@ rmdir /s /q %SR%\Mods\Kplug
 copy /y build\stub_plugin.dll %SR%\dinput8.dll >nul
 %SR%\loader_smoke.exe plhost || exit /b 1
 del /q %SR%\dinput8.dll
+copy /y build\stub_plugin.dll %SR%\dinput8Proxy.asi >nul
+%SR%\loader_smoke.exe plasi || exit /b 1
+del /q %SR%\dinput8Proxy.asi
 rmdir /s /q %SR%\plugins
 echo built %~dp0bin\Nioh3Engine.asi + bin\Common\Core.dll
 endlocal

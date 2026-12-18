@@ -64,6 +64,25 @@ class InstallTests(unittest.TestCase):
         self.assertEqual((self.game / EF_INI).read_bytes(), b"USER SETTINGS")
         self.assertFalse((self.game / ".nioh3-mod-install.lock").exists())
 
+    def test_kassent_loader_kept_and_second_asi_loader_parked(self):
+        # Linux report: kassent's plugin loader was dinput8.dll, an older Mod Forge put the Skill Mod's UAL in as
+        # winmm.dll; installing our UAL dinput8.dll then left two ASI loaders. Keep kassent's as dinput8Proxy.asi and
+        # park winmm.dll (reversible).
+        ual = b"MZ Ultimate-ASI-Loader v9"
+        self.put("dinput8.dll", ual)
+        self.sums()
+        kassent = b"MZ kassent loader nioh3_plugin_initialize"
+        (self.game / "dinput8.dll").write_bytes(kassent)
+        (self.game / "winmm.dll").write_bytes(b"MZ Ultimate-ASI-Loader v8")
+        (self.game / "version.dll").write_bytes(b"MZ some other proxy")
+        self.run_install()
+        self.assertEqual((self.game / "dinput8.dll").read_bytes(), ual)
+        self.assertEqual((self.game / "dinput8Proxy.asi").read_bytes(), kassent)
+        self.assertFalse((self.game / "winmm.dll").exists())
+        self.assertEqual((self.game / "winmm.dll.shrine-off").read_bytes(), b"MZ Ultimate-ASI-Loader v8")
+        self.assertEqual((self.game / "version.dll").read_bytes(), b"MZ some other proxy")
+        self.assertEqual(self.receipt()["parked_loaders"], ["winmm.dll"])
+
     def test_combined_package_installs_action_records_and_keeps_training_ini(self):
         tr = "Mods/Training/"
         for name in (tr + "Nioh3Training.dll", tr + "Nioh3Training_action_records.tsv", tr + "Nioh3Training.ini",

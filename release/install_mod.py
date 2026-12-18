@@ -110,6 +110,35 @@ def _preserve_standalone_proxy_before_ual(game: Path, old_dinput: Path, new_ual:
     return None
 
 
+def _park_extra_ual_loaders(game: Path) -> list:
+    """Two Ultimate ASI Loader copies (dinput8.dll + winmm.dll / version.dll) load every .asi twice. Once ours is
+    dinput8.dll, park the others as <name>.shrine-off (rename back to undo); Mod Forge does the same on its auto-fix."""
+    dinput = game / "dinput8.dll"
+    try:
+        if not dinput.is_file() or dinput.is_symlink() or not any(s in dinput.read_bytes() for s in _UAL_SIGS):
+            return []
+    except OSError:
+        return []
+    parked = []
+    for name in ("winmm.dll", "version.dll"):
+        src = game / name
+        try:
+            if not src.is_file() or src.is_symlink() or src.stat().st_size > 256 * 1024 * 1024:
+                continue
+            if not any(s in src.read_bytes() for s in _UAL_SIGS):
+                continue
+            dst = game / (name + ".shrine-off")
+            n = 2
+            while dst.exists() or dst.is_symlink():
+                dst = game / f"{name}.shrine-off.{n}"
+                n += 1
+            os.replace(src, dst)
+            parked.append(name)
+        except OSError as err:
+            print(f"Warning: could not park extra ASI loader {name}: {err}", file=sys.stderr)
+    return parked
+
+
 ROOT_FILES = ("dinput8.dll", "Nioh3Engine.asi", "Nioh3Engine.ini", "Common/Core.dll",
               "Nioh3 Mod Website.url", "Nioh3Updater.exe", "Nioh3ModForge.exe",
               "Nioh3-Mod-Forge-Linux.tar.gz", "SaveSlots-after-exit.pyz",
@@ -454,6 +483,10 @@ def install(package, game, saves, backups, running=game_running, fresh_ok=False)
                 extract_linux_mod_forge(game / "Nioh3-Mod-Forge-Linux.tar.gz", game)
             except Exception as err:
                 print(f"Warning: could not extract Nioh3ModForge Linux files: {err}", file=sys.stderr)
+        extra = _park_extra_ual_loaders(game)
+        if extra:
+            receipt["parked_loaders"] = extra
+            print("Coexistence: parked extra ASI loader " + ", ".join(extra) + " (*.shrine-off); dinput8.dll loads all .asi", flush=True)
         receipt["status"] = "installed"
         write_receipt(receipt_path, receipt)
         release_lock = True
