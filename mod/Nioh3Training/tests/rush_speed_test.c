@@ -1,0 +1,88 @@
+// Boss Rush speed events (src: training/rush_speed.h, ABI limits: shared/rush_abi.h). Pure, offline:
+//   py -m ziglang cc -target x86_64-windows-gnu tests/rush_speed_test.c -o build/rush_speed_test.exe && build/rush_speed_test.exe
+// No events at 0 %, check gaps (1.5 - 3.5 s), durations, no check during an event, tempo curve, overdrive cooldown, enrage, weights,
+// clamps (50 - 150 % speed, health 100 - 200 %), refused configs, reset.
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include "../../training/rush_speed.h"
+static int checks, fails;
+#define CHECK(c) do { ++checks; if (!(c)) { ++fails; printf("FAIL line %d: %s\n", __LINE__, #c); } } while (0)
+int main(void) {
+    {
+        N3RushCfg c; memset(&c, 0, sizeof c);
+        c.size = (int)sizeof c; c.version = N3RUSH_VERSION; c.on = 1; c.basePct = 100; c.hpPct = 100; c.dmgPct = 100; c.recoveryPct = 100;
+        c.fastPct = c.slowPct = c.odPct = c.tempoSlowPct = c.tempoFastPct = 100;
+        CHECK(N3RushSanitize(&c) && N3RushSpeedStock(&c));
+        N3RushState st; N3RushReset(&st, 7);
+        int allStock = 1;
+        for (uint64_t t = 1000; t < 600000; t += 50) allStock &= N3RushStep(&c, &st, t, 50) == 100 && st.kind == N3R_NONE;
+        CHECK(allStock);  // chance 0: never an event
+        // chance 100, only "faster": an event at the first check (1.5 .. 3.5 s), lasts 1.5 .. 3 s, then normal, the next check 1.5 .. 3.5 s later
+        c.chancePct = 100; c.fastW = 1; c.fastPct = 130; c.fastMinMs = 1500; c.fastMaxMs = 3000;
+        CHECK(N3RushSanitize(&c) && !N3RushSpeedStock(&c));
+        N3RushReset(&st, 99);
+        uint64_t t = 0, start = 0, end = 0, next = 0;
+        for (t = 0; t < 10000 && !start; t += 50) if (N3RushStep(&c, &st, t, -1) == 130) start = t;
+        CHECK(start >= N3RUSH_CHECK_MIN_MS && start <= N3RUSH_CHECK_MAX_MS + 50 && st.kind == N3R_FAST);
+        for (; t < 20000 && !end; t += 50) if (N3RushStep(&c, &st, t, -1) == 100) end = t;
+        CHECK(end - start >= 1500 && end - start <= 3050 && st.kind == N3R_NONE);
+        for (; t < 30000 && !next; t += 50) if (N3RushStep(&c, &st, t, -1) != 100) next = t;
+        CHECK(next - end >= N3RUSH_CHECK_MIN_MS - 50 && next - end <= N3RUSH_CHECK_MAX_MS + 50);  // no check during the event, a fresh gap after it
+        // tempo shift: 0.4 s at 70 %, then 0.8 s at 140 %, then normal
+        N3RushCfg tc = c; tc.fastW = 0; tc.tempoW = 1; tc.tempoSlowPct = 70; tc.tempoSlowMs = 400; tc.tempoFastPct = 140; tc.tempoFastMs = 800;
+        CHECK(N3RushSanitize(&tc));
+        N3RushReset(&st, 5);
+        int seq[3] = {0, 0, 0}; uint64_t t70 = 0, t140 = 0, tEnd = 0;
+        for (t = 0; t < 10000 && !tEnd; t += 10) {
+            const int p = N3RushStep(&tc, &st, t, -1);
+            if (p == 70 && !t70) t70 = t;
+            if (p == 140 && !t140) t140 = t;
+            if (p == 100 && t140 && !tEnd) tEnd = t;
+            seq[p == 70 ? 0 : p == 140 ? 1 : 2]++;
+        }
+        CHECK(t70 && t140 > t70 && t140 - t70 >= 390 && t140 - t70 <= 410 && tEnd - t140 >= 790 && tEnd - t140 <= 810);
+        // overdrive: then a cooldown with no overdrive (only kind available -> nothing during the cooldown)
+        N3RushCfg oc = c; oc.fastW = 0; oc.odW = 1; oc.odPct = 135; oc.odMinMs = 4000; oc.odMaxMs = 6000; oc.odCoolMs = 10000;
+        CHECK(N3RushSanitize(&oc));
+        N3RushReset(&st, 11);
+        uint64_t odEnd = 0, again = 0;
+        for (t = 0; t < 60000 && !again; t += 50) {
+            const int p = N3RushStep(&oc, &st, t, -1);
+            if (!odEnd && st.kind == N3R_NONE && st.odCoolUntil) odEnd = t;
+            if (odEnd && p == 135 && t > odEnd) again = t;
+        }
+        CHECK(odEnd && again && again - odEnd >= 10000);
+        // enrage: + chance under the HP threshold
+        N3RushCfg ec = c; ec.chancePct = 15; ec.enrageHpPct = 40; ec.enrageAddPct = 15;
+        CHECK(N3RushSanitize(&ec) && N3RushChance(&ec, 80) == 15 && N3RushChance(&ec, 39) == 30 && N3RushChance(&ec, -1) == 15 && N3RushChance(&ec, 40) == 15);
+        // pick by weight, overdrive skipped while it cools down
+        N3RushCfg wc = c; wc.fastW = 1; wc.slowW = 1; wc.odW = 2; wc.tempoW = 0;
+        CHECK(N3RushPick(&wc, 0, 1) == N3R_FAST && N3RushPick(&wc, 1, 1) == N3R_SLOW && N3RushPick(&wc, 2, 1) == N3R_OD && N3RushPick(&wc, 3, 1) == N3R_OD);
+        CHECK(N3RushPick(&wc, 2, 0) == N3R_FAST && N3RushPick(&wc, 3, 0) == N3R_SLOW);
+        N3RushCfg zc = c; zc.fastW = zc.slowW = zc.odW = zc.tempoW = 0;
+        CHECK(N3RushPick(&zc, 5, 1) == N3R_NONE);
+        // clamps: speeds 50 .. 150, health 100 .. 200 (never less, never tanky), bad size / version / off refused
+        N3RushCfg k = c; k.fastPct = 400; k.slowPct = 5; k.basePct = 180; k.hpPct = 60; k.dmgPct = 900; k.chancePct = 300; k.recoveryPct = 1;
+        CHECK(N3RushSanitize(&k) && k.fastPct == 150 && k.slowPct == 50 && k.basePct == 150 && k.hpPct == 100 && k.dmgPct == 300 && k.chancePct == 100 && k.recoveryPct == 10);
+        CHECK(N3RushScaled(&k, 140) == 150 && N3RushClampSpeed(10) == 50);
+        N3RushCfg bad = c; bad.size = 8; CHECK(!N3RushSanitize(&bad));
+        bad = c; bad.version = 99; CHECK(!N3RushSanitize(&bad));
+        bad = c; bad.on = 0; CHECK(!N3RushSanitize(&bad));
+        CHECK(!N3RushSanitize(NULL));
+        // a random run of every kind never leaves 50 .. 150 %
+        N3RushCfg rc = c; rc.fastW = 3; rc.slowW = 3; rc.odW = 2; rc.tempoW = 2; rc.basePct = 140; rc.odPct = 150; rc.slowPct = 50; rc.tempoFastPct = 150; rc.tempoSlowPct = 50;
+        CHECK(N3RushSanitize(&rc));
+        N3RushReset(&st, 1234);
+        int lo = 1000, hi = 0;
+        for (t = 0; t < 1200000; t += 50) { const int p = N3RushStep(&rc, &st, t, (int)(t / 12000 % 100)); lo = p < lo ? p : lo; hi = p > hi ? p : hi; }
+        CHECK(lo >= 50 && hi <= 150);
+        // reset (run end): normal speed, no event, a fresh first gap
+        N3RushReset(&st, 3);
+        CHECK(st.kind == N3R_NONE && st.pct == 100 && !st.inited && N3RushStep(&c, &st, 500000, -1) == 100);
+        CHECK(N3RushDmgToBossPct(&k) == 100);
+        N3RushCfg h = c; h.hpPct = 110; CHECK(N3RushSanitize(&h) && N3RushDmgToBossPct(&h) == 90);
+    }
+    printf("rush_speed_test: %d checks, %d failed\n", checks, fails);
+    return fails ? 1 : 0;
+}

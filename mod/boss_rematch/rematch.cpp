@@ -34,7 +34,7 @@
 #include "boss_realm_gen.h"  // TASK #163556: catalogue row -> a boss of it has a Dark Realm (tools/bossai/gen_boss_realm.py)
 #include "staged_start.h"
 #include "rematch_core.h"
-#include "boss_rush_core.h"  // Boss Rush v1: presets, custom list, run state (menu/boss_rush_menu.h drives it)
+#include "bossrush/bossrush_calc.h"  // Boss Rush: lists / presets, difficulty / arena, settings, run state (pure)
 #include "transition_cover.h"
 #include "transition_native_read.h"
 #include "../menu_navigation.h"
@@ -231,7 +231,7 @@ int ReturnInfo() {  // Nioh3Training_ReturnInfo bits: 1 spot stored, 2 boss defe
 std::atomic<bool> g_swappedInPlace{false};
 
 // ---- requests ----
-enum ReqKind : uint32_t { kReqNone = 0, kReqOpen = 1, kReqDirect = 2, kReqAbort = 3, kReqEmaki = 4, kReqScroll = 5, kReqFight = 6, kReqShrine = 7, kReqExit = 8, kReqPractice = 9, kReqPracticeExit = 10, kReqTeleport = 11, kReqNativeAgain = 12, kReqEmakiTrain = 13, kReqField = 14, kReqCount };
+enum ReqKind : uint32_t { kReqNone = 0, kReqOpen = 1, kReqDirect = 2, kReqAbort = 3, kReqEmaki = 4, kReqScroll = 5, kReqFight = 6, kReqShrine = 7, kReqExit = 8, kReqPractice = 9, kReqPracticeExit = 10, kReqTeleport = 11, kReqNativeAgain = 12, kReqEmakiTrain = 13, kReqField = 14, kReqHere = 15, kReqCount };
 // Native gate retry returns through the owned transaction, then starts a fresh guarded request.
 int g_nativeAgainRow = -1;
 ULONGLONG g_nativeAgainAt = 0;
@@ -262,12 +262,12 @@ const char* DlcLockForRow(int row);
 
 bool DlcStartKind(uint32_t kind) {
     return kind == kReqDirect || kind == kReqEmaki || kind == kReqFight || kind == kReqShrine || kind == kReqTeleport ||
-           kind == kReqNativeAgain || kind == kReqEmakiTrain || kind == kReqField;
+           kind == kReqNativeAgain || kind == kReqEmakiTrain || kind == kReqField || kind == kReqHere;
 }
 bool Post(uint32_t kind, int row, const char* via) {
     static const char* const kn[] = {"", "R-a open the replay menu", "R-b direct start", "abort", "Picture Scroll (E1 redirect)", "Picture Scroll (game's pick)",
                                      "Fight now (in the arena)", "Shrine before the boss", "leave the mission (return)", "Practice Yamagata (native shrine)", "return from practice", "Teleport to arena (fast load)", "return and fight the same native boss again",
-                                     "Training at a Picture Scroll (no waves)", "Open world (teleport and summon)"};
+                                     "Training at a Picture Scroll (no waves)", "Open world (teleport and summon)", "Boss Rush: the boss where you stand (Training session)"};
     static_assert(sizeof(kn) / sizeof(kn[0]) == kReqCount, "every ReqKind needs a name: #79507 crashed reading past this table");
     if (row >= 0 && DlcStartKind(kind)) {
         const char* why = DlcLockForRow(row);
@@ -4253,6 +4253,7 @@ static __forceinline void TrGated(const char* const& why, const ULONGLONG& t) {
         Refuse(why);
     }
 }
+#include "bossrush/bossrush_game.h"  // Boss Rush, game thread: summon-here request (kReqHere), death observer
 // Tick: take a menu / pipe request and run it once its gates pass
 static void TickRequests(const Snap& s, ULONGLONG t) {
     TrTake(t);
@@ -4272,6 +4273,7 @@ static void TickRequests(const Snap& s, ULONGLONG t) {
             else if (kind == kReqShrine) ExecDirect(row, s, t, true, false);
             else if (kind == kReqTeleport) { g_noSwap = true; ExecDirect(row, s, t, true, true); g_noSwap = false; }
             else if (kind == kReqField) ExecField(row, s);
+            else if (kind == kReqHere) ExecHere(row, s);
             else if (kind == kReqPractice) ExecPractice(row, s, t);
             else if (kind == kReqEmaki) ExecEmaki(row, t);
             else if (kind == kReqEmakiTrain) ExecEmaki(row, t, true);
@@ -4279,19 +4281,6 @@ static void TickRequests(const Snap& s, ULONGLONG t) {
             else ExecOpen(row, s);
         }
     }
-}
-// Boss Rush death observer (game thread, passive): while a run's boss is starting / fighting, the player's native DEAD status (the read the
-// hosted transition cover uses, only when its code anchors matched this build) is sampled every 100 ms; each alive -> dead edge is one death.
-std::atomic<bool> g_rushWatch{false};
-std::atomic<uint32_t> g_rushDeathCount{0};
-void RushObserveTick(ULONGLONG t) {
-    static brush::DeathEdge edge;
-    static ULONGLONG next = 0;
-    if (!g_rushWatch.load() || !g_coverReadOk) { edge.Reset(); return; }
-    if (t < next) return;
-    next = t + 100;
-    const auto p = transition_native_read::ReadPlayer(g_img.base, &CoverRead, nullptr);
-    if (edge.Step(p.known && p.live, p.notDead)) g_rushDeathCount.fetch_add(1);
 }
 void Tick() {
     const ULONGLONG t = Ms();
@@ -5518,7 +5507,10 @@ static void ItemsPageGate(ItemAdd& add) {
     add(kItBack);  // user #13529: every page has a Back row (here: back to the mod menu's first page)
     add(kItClose);
 }
-#include "menu/boss_rush_menu.h"  // Boss Rush v1: its own top tab (pages uRush / uRushEdit / uRushAdd)
+#include "bossrush/bossrush_state.h"     // Boss Rush: settings, run, readiness checks
+#include "bossrush/bossrush_training.h"  // Boss Rush -> Nioh3Training (Rush modifiers, summon here)
+#include "bossrush/bossrush_driver.h"    // Boss Rush driver (UI worker)
+#include "menu/boss_rush_menu.h"         // Boss Rush tab (pages uRush / uRushEdit / uRushAdd / uRushMods)
 int ItemsBase(int* out, int cap) {
     ItemAdd add{out, cap, 0};
     int& n = add.n;

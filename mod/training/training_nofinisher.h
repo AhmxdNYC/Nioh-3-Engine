@@ -157,13 +157,8 @@ static int g_nf_reserve = 1; static volatile int64_t g_nf_off[NF_N];
 #include "../practice/practice_stats.h"  // user #22389: damage multipliers scale the hit HP damage here (PstDmgScale); game glue practice_stats_game.h
 static PstCfg g_pst = {{0, 100, 100, 0, 100, 0, 100, 0, 100, 0, 0, 0, 0, 0, 0, 0, 100}};  // PsDefaults; loaded from [Practice] at start
 static volatile LONG g_pst_dmg_logs, g_pst_live;  // g_pst_live: PsTick (a Practice session or a Training boss is alive)
-// Boss Rush modifiers (shared/rush_mods.h; set by Boss Rematch through Nioh3Training_RushSet, kept fresh by PstRushTick in
-// practice_stats_game.h). g_rush_live = a rush run is on and a Training boss slot is alive; the damage scales below are then
-// applied on top of anything else: the player's hits on a rush boss x g_rush_toBoss / 100 ('health'), a rush boss's hits on the
-// player x g_rush_byBoss / 100. 100 / 100 when no rush runs.
-#include "../shared/rush_mods.h"
-static volatile LONG g_rush_live, g_rush_pct = 100, g_rush_kind, g_rush_toBoss = 100, g_rush_byBoss = 100;
-static int PstRushVictimBoss(uint64_t hp);  // practice_stats_game.h: hp (victim st+0x38) belongs to a live Training boss slot
+static int RushDmgPct(int pct, int atkPlayer, int vicPlayer, int atkSoul, uint64_t atk, uint64_t hp);  // rush_speed_game.h (Boss Rush health / damage)
+static int RushDmgOn(void);  // rush_speed_game.h
 // user #22389 damage multipliers, by ATTACKER side. The hit apply 327DEC(hit = r13 for the whole function, set at 327E87) calls HP damage
 // 787268(hp, edx = cvttss2si xmm15 = the final HP damage, r8b = hit+0x28D keepAlive, r9 = 0) at 329890 (proven on bosses: NOFIN 'HP damage boss slot').
 // Static RE (re/Nioh3.dump.exe): hp = [[hit+0x1C8]+0x3A0]+0x38 (328399..328422, kept at rbp-0x10 -> r12 -> rcx) = the VICTIM; 327DEC also compares
@@ -187,7 +182,7 @@ static int PstSoulActor(uint64_t atk) {
 static __attribute__((noinline)) int PstDmgScale(uint64_t hp, int dmg, uint64_t hit) {
     const int dealt = g_pst.v[PS_DMG_DEALT], boss = g_pst.v[PS_DMG_TAKEN], soul = g_pst.v[PS_SOUL_DMG], soulTf = g_pst.v[PS_SOUL_DMG_TF];  // TASK #148044: summons / transformations
     const int practice = g_pst_live && (dealt != 100 || boss != 100);  // 'Damage I deal' / 'Boss damage' stay Practice-only
-    const int toBoss = (int)g_rush_toBoss, byBoss = (int)g_rush_byBoss, rush = g_rush_live && (toBoss != 100 || byBoss != 100);  // Boss Rush
+    const int rush = RushDmgOn();  // Boss Rush health / damage
     if ((!practice && !rush && soul == 100 && soulTf == 100) || dmg <= 0 || !hp || !hit || !g_pst_atk_ok) return dmg;
     uint64_t me = PlayerChar(), st = 0; if (me) Rd64(me + 0x3A0, &st);
     const uint64_t atk = ((uint64_t (*)(uint64_t))(B + Grva(0x325F40)))(hit);
@@ -200,10 +195,7 @@ static __attribute__((noinline)) int PstDmgScale(uint64_t hp, int dmg, uint64_t 
         if (atkSoul) pct = PstSoulDmgPct(1, vicPlayer, atkSoul == 2 ? soulTf : soul);
         else if (tm != -999 && ActorTeam(atk) == tm && InterlockedIncrement(&g_pst_dmg_logs) <= 30) Log("SOULDMG: ally hit %d by %p is not a soul-core yokai (Boss Rematch list): unscaled", dmg, (void*)atk);
     }
-    if (rush && !atkSoul) {  // Boss Rush: the player's hits on a rush boss, a rush boss's hits on the player
-        if (atkPlayer && !vicPlayer && toBoss != 100 && PstRushVictimBoss(hp)) pct = (int)((long long)pct * toBoss / 100);
-        else if (vicPlayer && !atkPlayer && byBoss != 100 && PstIsBossActor(atk)) pct = (int)((long long)pct * byBoss / 100);
-    }
+    if (rush) pct = RushDmgPct(pct, atkPlayer, vicPlayer, atkSoul, atk, hp);
     const int r = PstScaleDmg(dmg, pct);
     if (r != dmg && InterlockedIncrement(&g_pst_dmg_logs) <= 30) Log("PRACTICE damage x%d.%02d: %s hit %d -> %d (attacker %p)", pct / 100, pct % 100, atkSoul == 2 ? "soul core transformation deals" : atkSoul ? "soul core summon deals" : atkPlayer ? "player deals" : "boss deals", dmg, r, (void*)atk);
     return r;

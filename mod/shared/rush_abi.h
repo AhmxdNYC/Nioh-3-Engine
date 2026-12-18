@@ -1,4 +1,7 @@
-// Boss Rush modifiers (Boss Rematch -> Training ABI + the pure timer logic). C and C++ (Training is C, Boss Rematch is C++).
+// rush_abi.h - Boss Rush modifiers, the Boss Rematch -> Nioh3Training ABI (C and C++). Exports (by name, an older module = stock):
+//   Nioh3Training_RushSet(const N3RushCfg*) -> 1 kept / 0 off (NULL, on = 0, wrong size or version)
+//   Nioh3Training_RushInfo(int* pct, int* kind) -> 1 while live (the boss speed % now, N3R_* event)
+// The timer itself: training/rush_speed.h (pure) / training/rush_speed_game.h (hooks).
 // Boss Rematch fills an N3RushCfg per boss of a rush run and hands it to Nioh3Training_RushSet; Training keeps it for
 // N3RUSH_LEASE_MS (Boss Rematch re-sends it every second while the run is on, so a stuck or unloaded Boss Rematch, a crash of the
 // run, the title screen or a load all end the override on their own). NULL / on = 0 ends it at once.
@@ -7,8 +10,8 @@
 // weight (faster / slower / overdrive / tempo shift) and lasts a random time inside its range; no check runs during an event. With no
 // event the boss plays at basePct (100, or the run's momentum). Every speed is clamped to 50 .. 150 %. Applied by Training's existing
 // ComputeMotionSpeed hook to the rush bosses only (Training's boss slots), so it takes effect at each motion start / layer refresh.
-#ifndef N3_RUSH_MODS_H
-#define N3_RUSH_MODS_H
+#ifndef N3_RUSH_ABI_H
+#define N3_RUSH_ABI_H
 #include <stdint.h>
 
 #define N3RUSH_VERSION 1
@@ -35,13 +38,6 @@ typedef struct N3RushCfg {
     uint32_t seed;
 } N3RushCfg;
 
-typedef struct N3RushState {
-    int kind, pct;
-    uint64_t next, until, tempoAt, odCoolUntil;     // next check, event end, tempo fast part start, overdrive cooldown end
-    uint32_t rng;
-    int inited;
-} N3RushState;
-
 static inline int N3RushClampI(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 static inline int N3RushClampSpeed(int v) { return N3RushClampI(v, N3RUSH_SPEED_MIN, N3RUSH_SPEED_MAX); }
 // Every field into its safe range (what Training keeps). 0 = not a usable config (wrong size / version / off).
@@ -65,67 +61,7 @@ static inline int N3RushSanitize(N3RushCfg* c) {
     c->recoveryPct = N3RushClampI(c->recoveryPct, 10, 100);
     return 1;
 }
-// True when the config changes nothing about speed (the hook is then not needed).
-static inline int N3RushSpeedStock(const N3RushCfg* c) {
-    return c->basePct == 100 && (c->chancePct == 0 && (c->enrageHpPct == 0 || c->enrageAddPct == 0));
-}
-static inline uint32_t N3RushRand(N3RushState* s) {  // xorshift32
-    uint32_t x = s->rng ? s->rng : 0x9E3779B9u;
-    x ^= x << 13; x ^= x >> 17; x ^= x << 5;
-    return s->rng = x;
-}
-static inline int N3RushRange(N3RushState* s, int lo, int hi) { return hi <= lo ? lo : lo + (int)(N3RushRand(s) % (uint32_t)(hi - lo + 1)); }
-static inline void N3RushReset(N3RushState* s, uint32_t seed) {
-    s->kind = N3R_NONE; s->pct = 100; s->next = s->until = s->tempoAt = s->odCoolUntil = 0; s->rng = seed ? seed : 0x9E3779B9u; s->inited = 0;
-}
-// Chance of the next check (enrage included). hpPct < 0 = boss HP unknown (no enrage).
-static inline int N3RushChance(const N3RushCfg* c, int hpPct) {
-    int ch = c->chancePct;
-    if (c->enrageHpPct > 0 && c->enrageAddPct > 0 && hpPct >= 0 && hpPct < c->enrageHpPct) ch += c->enrageAddPct;
-    return N3RushClampI(ch, 0, 100);
-}
-// Event kind for a roll r in [0, total weight); overdrive skipped while it cools down. N3R_NONE when every weight is 0.
-static inline int N3RushPick(const N3RushCfg* c, uint32_t r, int odReady) {
-    const int w[4] = {c->fastW, c->slowW, odReady ? c->odW : 0, c->tempoW};
-    int total = 0;
-    for (int i = 0; i < 4; ++i) total += w[i];
-    if (total <= 0) return N3R_NONE;
-    int x = (int)(r % (uint32_t)total);
-    for (int i = 0; i < 4; ++i) { if (x < w[i]) return i + 1; x -= w[i]; }
-    return N3R_NONE;
-}
-// Speed of an event (relative to normal speed), then scaled by basePct and clamped.
-static inline int N3RushScaled(const N3RushCfg* c, int evPct) { return N3RushClampSpeed((int)((long long)c->basePct * evPct / 100)); }
-// One step (game thread, ~20 Hz). Returns the boss speed % to apply now. c must be sanitized; hpPct = lowest live rush boss HP % or -1.
-static inline int N3RushStep(const N3RushCfg* c, N3RushState* s, uint64_t now, int hpPct) {
-    if (!s->inited) { s->inited = 1; s->kind = N3R_NONE; s->next = now + (uint64_t)N3RushRange(s, N3RUSH_CHECK_MIN_MS, N3RUSH_CHECK_MAX_MS); }
-    if (s->kind != N3R_NONE && now >= s->until) {  // the event is over: normal speed, the next check after a fresh gap
-        if (s->kind == N3R_OD) s->odCoolUntil = now + (uint64_t)c->odCoolMs;
-        s->kind = N3R_NONE;
-        s->next = now + (uint64_t)N3RushRange(s, N3RUSH_CHECK_MIN_MS, N3RUSH_CHECK_MAX_MS);
-    }
-    if (s->kind == N3R_NONE && now >= s->next) {
-        s->next = now + (uint64_t)N3RushRange(s, N3RUSH_CHECK_MIN_MS, N3RUSH_CHECK_MAX_MS);
-        if ((int)(N3RushRand(s) % 100u) < N3RushChance(c, hpPct)) {
-            const int k = N3RushPick(c, N3RushRand(s), now >= s->odCoolUntil);
-            int ms = 0;
-            if (k == N3R_FAST) ms = N3RushRange(s, c->fastMinMs, c->fastMaxMs);
-            else if (k == N3R_SLOW) ms = N3RushRange(s, c->slowMinMs, c->slowMaxMs);
-            else if (k == N3R_OD) ms = N3RushRange(s, c->odMinMs, c->odMaxMs);
-            else if (k == N3R_TEMPO) { ms = c->tempoSlowMs + c->tempoFastMs; s->tempoAt = now + (uint64_t)c->tempoSlowMs; }
-            if (k != N3R_NONE) { s->kind = k; s->until = now + (uint64_t)ms; }
-        }
-    }
-    int ev = 100;
-    if (s->kind == N3R_FAST) ev = c->fastPct;
-    else if (s->kind == N3R_SLOW) ev = c->slowPct;
-    else if (s->kind == N3R_OD) ev = c->odPct;
-    else if (s->kind == N3R_TEMPO) ev = now < s->tempoAt ? c->tempoSlowPct : c->tempoFastPct;
-    return s->pct = N3RushScaled(c, ev);
-}
 static inline const char* N3RushKindName(int k) {
     return k == N3R_FAST ? "faster" : k == N3R_SLOW ? "slower" : k == N3R_OD ? "overdrive" : k == N3R_TEMPO ? "tempo shift" : "normal";
 }
-// Damage scales (Training's HP damage hook). Player -> rush boss: x 100 / hpPct (health), rush boss -> player: x dmgPct / 100.
-static inline int N3RushDmgToBossPct(const N3RushCfg* c) { return (int)(10000 / (c->hpPct > 0 ? c->hpPct : 100)); }
 #endif

@@ -1,19 +1,13 @@
-// Boss Rush v1 (own top tab in the Engine Fix menu: hosted page uRush). Included by rematch.cpp inside its UI namespace, after ItemAdd and
-// before ItemsBase. Pure rules: ../boss_rush_core.h (presets, custom list, run state, win / death observers).
-//
-// Pages: uRush (start / preset / overlay / Rush modifiers = the Boss Matches pre-pick rows / the run's bosses / running splits / last result), uRushEdit (the custom list: Left /
-// Right moves a boss, A removes it, add / copy a preset / clear), uRushAdd (every Fight now boss of the catalogue, A adds or removes).
-// The driver (RushTickImpl, UI worker ~33 ms) requests each boss with the existing Boss Matches Fight now request (Post kReqFight), only
-// when the menu's own gates are clear (Gates(), nothing pending); it never writes game memory. Deaths come from the game-thread observer
-// (RushObserveTick, a passive player status read) and always end the run; wins from BossBattleModeEnd (fight::g_ends) or Training's in-place "boss defeated" bit.
-// Saved: Nioh3BossRematch_bossrush.txt beside the ini (preset, overlay, custom list; a v1 on_death line is ignored).
-#include "../boss_rush_core.h"
-
+// Boss Rush menu: its own top tab in the Engine Fix menu (hosted pages uRush / uRushEdit / uRushAdd / uRushMods). Included by rematch.cpp
+// inside its UI namespace, after ItemAdd and before ItemsBase, after the bossrush/bossrush_*.h driver headers.
+// Pages: uRush (start / preset / arena / overlay / Rush modifiers: difficulty + the Boss Matches pre-pick rows / the run's bosses / running
+// splits / last result), uRushEdit (the custom list: Left / Right moves a boss, A removes it, add / copy a preset / clear), uRushAdd (every
+// Fight now boss of the catalogue, A adds or removes), uRushMods (the difficulty values; changing one makes it Custom).
 constexpr int uRush = 980, uRushEdit = 981, uRushAdd = 982, uRushMods = 983;
 constexpr int kItRushStart = 0xF5000, kItRushPreset = 0xF5001, kItRushOverlay = 0xF5003, kItRushEnd = 0xF5004,
               kItRushEdit = 0xF5005, kItRushNow = 0xF5006, kItRushSummary = 0xF5007, kItRushClear = 0xF5008, kItRushAddOpen = 0xF5009,
               kItRushCopy = 0xF500A, kItRushClearList = 0xF500B, kItRushRoot = 0xF500C,
-              kItRushDiff = 0xF500D, kItRushModsOpen = 0xF500E;  // kItRushRoot: the standalone (F7) menu's first page
+              kItRushDiff = 0xF500D, kItRushModsOpen = 0xF500E, kItRushArena = 0xF500F;  // kItRushRoot: the standalone (F7) menu's first page
 constexpr int kItRushEntry = 0xF5100;   // + list index (the run's bosses before a start)
 constexpr int kItRushEdEntry = 0xF5200; // + custom list index (editor)
 constexpr int kItRushSplit = 0xF5300;   // + run entry index (running / last result)
@@ -34,237 +28,6 @@ bool IsRushModifier(int item) {
     return (dr && item == dr) || (dn && item == dn);
 }
 
-brush::Settings g_rushCfg;
-bool g_rushCfgLoaded = false;
-brush::Run g_rush;
-brush::WinWatch g_rushWin;
-rcore::TitleWatch g_rushTitle;
-int g_rushCopySrc = brush::kStory;
-uint32_t g_rushDeathSeen = 0, g_rushRefusals0 = 0, g_rushStarts0 = 0;
-long g_rushFights0 = 0;
-int g_rushRetPrev = 0;
-char g_rushWait[96] = "";  // gate the queued boss is waiting on (shown in the menu and the overlay)
-uint64_t g_rushDoneShowUntil = 0;
-SRWLOCK g_rushOvLock = SRWLOCK_INIT;
-char g_rushOv[2][64] = {};
-uint32_t g_rushOvC[2] = {};
-int g_rushOvN = 0;
-
-std::wstring RushPath() { return DataPath(L"Nioh3BossRematch_bossrush.txt"); }
-void RushLoad() {
-    if (g_rushCfgLoaded) return;
-    g_rushCfgLoaded = true;
-    std::string text;
-    if (ReadText(RushPath(), text)) brush::LoadText(text, g_rushCfg);
-    if (g_rushCfg.preset < 0 || g_rushCfg.preset >= brush::kPresetCount) g_rushCfg.preset = brush::kStory;
-    Log("BossRush: settings loaded (preset %s, %d custom)", brush::PresetKey(g_rushCfg.preset), (int)g_rushCfg.custom.size());
-}
-bool RushSave() {  // the complete file or the old one: a temp file, then an atomic replace (as the favorites file)
-    const std::string text = brush::SaveText(g_rushCfg);
-    const std::wstring path = RushPath(), tmp = path + L".tmp";
-    HANDLE h = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h == INVALID_HANDLE_VALUE) { Log("BossRush: settings NOT saved (%lu)", GetLastError()); return false; }
-    DWORD wrote = 0;
-    const bool ok = WriteFile(h, text.data(), (DWORD)text.size(), &wrote, nullptr) && wrote == text.size();
-    CloseHandle(h);
-    if (!ok || !MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-        DeleteFileW(tmp.c_str());
-        Log("BossRush: settings NOT saved");
-        return false;
-    }
-    return true;
-}
-int RushRowById(const std::string& id) {
-    for (size_t i = 0; i < g_rows.size(); ++i) if (id == g_rows[i].id) return (int)i;
-    return -1;
-}
-const char* RushNameOf(const std::string& id) { const int r = RushRowById(id); return r >= 0 ? g_rows[(size_t)r].name : id.c_str(); }
-// the ids of the selected run (preset from the live catalogue, or the custom list)
-std::vector<std::string> RushListIds(int preset) {
-    return preset == brush::kCustom ? g_rushCfg.custom : brush::PresetIds(preset, g_rows);
-}
-// nullptr = this boss can be requested now (the same checks as Boss Matches' arena Fight now), else the reason
-const char* RushRowWhy(int row) {
-    if (row < 0 || (size_t)row >= g_rows.size()) return "not in the boss catalogue";
-    const Row& r = g_rows[(size_t)row];
-    if (r.route == rcore::kE) return "a Picture Scroll has no boss arena";
-    if ((r.route != rcore::kR && r.route != rcore::kH && r.route != rcore::kD) || !r.missionId) return "no Fight now route";
-    if (const char* dlc = DlcLockForRow(row)) return dlc;
-    const uint8_t st = g_status[(size_t)row].load();
-    if (st == 0) return "progress not read yet (open Boss Matches once)";
-    if (st != 2) return "not beaten yet on this save";
-    return CanArena(row);  // Boss Matches' arena Fight now checks (CanMatchArena without its progress fallback: beaten bosses only)
-}
-const char* RushIdWhy(const std::string& id) { return brush::ValidId(id) ? RushRowWhy(RushRowById(id)) : "bad boss id"; }
-
-// ---- Rush modifiers -> Nioh3Training (speed events, health, damage, momentum, move cancelling) ----
-// The config of the current boss is sent at once and then every second while a run is on (Training drops it after N3RUSH_LEASE_MS
-// without a refresh); the run's end (any reason) sends "off". Default difficulty sends nothing (stock).
-using RushSetFn = int (*)(const N3RushCfg*);
-using RushInfoFn = int (*)(int*, int*);
-RushSetFn RushSetExport() { static RushSetFn f; static int tries; if (!f && tries < 50) { ++tries; f = (RushSetFn)TrainingExport("Nioh3Training_RushSet"); } return f; }
-bool RushModsSupported() { return RushSetExport() != nullptr; }
-bool g_rushModsSent = false;
-uint64_t g_rushModsAt = 0;
-int g_rushModsBoss = -1;
-uint32_t g_rushSeed = 1;
-void RushModsSend(bool on, uint64_t now) {
-    const RushSetFn f = RushSetExport();
-    if (!f) return;
-    N3RushCfg c;
-    std::memset(&c, 0, sizeof c);
-    if (on) c = brush::BuildRushCfg(g_rushCfg.mods, g_rush.cur, g_rushSeed);
-    if (!on || !c.on) {
-        if (g_rushModsSent) { f(nullptr); g_rushModsSent = false; Log("BossRush: modifiers off"); }
-        return;
-    }
-    if (g_rushModsSent && g_rushModsBoss == g_rush.cur && now - g_rushModsAt < 1000) return;
-    const int ok = f(&c);
-    if (!g_rushModsSent || g_rushModsBoss != g_rush.cur)
-        Log("BossRush: modifiers %s for boss %d/%d (%s: chance %d %%, health %d %%, damage %d %%, speed base %d %%, decide frame %d %%)", ok ? "set" : "REFUSED",
-            g_rush.cur + 1, g_rush.Total(), g_rush.diff.c_str(), c.chancePct, c.hpPct, c.dmgPct, c.basePct, c.recoveryPct);
-    g_rushModsSent = ok != 0;
-    g_rushModsBoss = g_rush.cur;
-    g_rushModsAt = now;
-}
-// Training's live boss speed / event for the overlay (0 = unknown or no event)
-int RushSpeedNow(int* kind) {
-    static RushInfoFn f; static int tries;
-    if (!f && tries < 50) { ++tries; f = (RushInfoFn)TrainingExport("Nioh3Training_RushInfo"); }
-    int pct = 100, k = 0;
-    if (!f || !f(&pct, &k)) { *kind = 0; return 0; }
-    *kind = k;
-    return pct;
-}
-
-// ---- the driver (UI worker) ----
-void RushPublish(uint64_t now) {
-    char l[2][64] = {};
-    uint32_t c[2] = {};
-    int n = 0;
-    char a[24], b[24];
-    const brush::Run& r = g_rush;
-    if (g_rushCfg.overlay && r.Active()) {
-        const brush::Entry* e = r.Current();
-        if (r.diff != "Default") snprintf(l[0], 64, "Boss Rush %d/%d | %.12s | %s", r.cur + 1, r.Total(), r.diff.c_str(), brush::TimeText(r.Elapsed(now), a, sizeof a));
-        else snprintf(l[0], 64, "Boss Rush %d/%d | %s", r.cur + 1, r.Total(), brush::TimeText(r.Elapsed(now), a, sizeof a));
-        c[0] = cCyan;
-        const int secs = brush::NextInSecs(r, now);
-        if (r.phase == brush::kQueued && secs > 0) snprintf(l[1], 64, "Next: %.40s in %d", e ? e->name.c_str() : "?", secs);
-        else if (r.phase == brush::kQueued) snprintf(l[1], 64, "Next: %.36s | %s", e ? e->name.c_str() : "?", g_rushWait[0] ? "waiting" : "now");
-        else if (r.phase == brush::kStarting) snprintf(l[1], 64, "%.36s | starting", e ? e->name.c_str() : "?");
-        else {
-            int kind = 0;
-            const int sp = RushSpeedNow(&kind);
-            if (kind) snprintf(l[1], 64, "%.24s | %s | %d%% %s", e ? e->name.c_str() : "?", brush::TimeText(r.Segment(now), b, sizeof b), sp, N3RushKindName(kind));
-            else snprintf(l[1], 64, "%.36s | %s", e ? e->name.c_str() : "?", brush::TimeText(r.Segment(now), b, sizeof b));
-        }
-        c[1] = r.phase == brush::kFighting ? cWhite : cGray;
-        n = 2;
-    } else if (g_rushCfg.overlay && r.phase == brush::kDone && now < g_rushDoneShowUntil) {
-        snprintf(l[0], 64, "Boss Rush %s | %.12s | %s", brush::OutcomeText(r.outcome), r.diff.c_str(), brush::TimeText(r.Elapsed(now), a, sizeof a));
-        if (r.outcome == brush::kDiedEnd) snprintf(l[1], 64, "%.63s", r.why);
-        else snprintf(l[1], 64, "%d/%d bosses", r.Cleared(), r.Total());
-        c[0] = r.outcome == brush::kCleared ? cGreen : cOrange;
-        c[1] = cWhite;
-        n = 2;
-    }
-    AcquireSRWLockExclusive(&g_rushOvLock);
-    memcpy(g_rushOv, l, sizeof l); memcpy(g_rushOvC, c, sizeof c); g_rushOvN = n;
-    ReleaseSRWLockExclusive(&g_rushOvLock);
-}
-void RushEnd(brush::Outcome o, const char* why) {
-    const uint64_t now = Ms();
-    brush::Finish(g_rush, o, now, why);
-    RushModsSend(false, now);  // every end (cleared, died, ended, failed, title): stock at once
-    g_rushWin.Disarm();
-    g_rushWatch.store(false);
-    g_rushWait[0] = 0;
-    g_rushDoneShowUntil = now + 15000;
-    char a[24];
-    Log("BossRush: %s - %s after %s, %d/%d bosses, difficulty %s", brush::OutcomeText(o), why ? why : "", brush::TimeText(g_rush.Elapsed(now), a, sizeof a),
-        g_rush.Cleared(), g_rush.Total(), g_rush.diff.c_str());
-    for (int i = 0; i < g_rush.Total(); ++i) {
-        const brush::Entry& e = g_rush.e[(size_t)i];
-        Log("BossRush:   %2d. %-40s %s%s", i + 1, e.name.c_str(), e.cleared ? brush::TimeText(e.splitMs, a, sizeof a) : "-", e.cleared ? "" : e.deaths ? " (died)" : " (not cleared)");
-    }
-    if (o == brush::kDiedEnd) ToastF(cOrange, 10000, "Boss Rush (%s): %s after %s", g_rush.diff.c_str(), why ? why : "", brush::TimeText(g_rush.Elapsed(now), a, sizeof a));
-    else ToastF(o == brush::kCleared ? cGreen : cOrange, 10000, "Boss Rush %s (%s): %d/%d in %s (%s)", brush::OutcomeText(o), g_rush.diff.c_str(), g_rush.Cleared(), g_rush.Total(),
-           brush::TimeText(g_rush.Elapsed(now), a, sizeof a), why ? why : "");
-}
-// Post the current boss with the menu's arena Fight now request. false + why = the run cannot go on.
-bool RushPostCurrent(char* why, size_t n) {
-    brush::Entry& e = g_rush.e[(size_t)g_rush.cur];
-    const int row = RushRowById(e.id);  // the catalogue is fixed for the session; the id is re-checked all the same
-    if (const char* w = RushRowWhy(row)) { snprintf(why, n, "%s: %s", e.name.c_str(), w); return false; }
-    e.row = row;
-    SetPracticeNext(0);
-    g_arenaOnlyRow.store(-1);
-    g_rushRefusals0 = g_refusals.load();
-    g_rushStarts0 = g_fightStarts.load();
-    g_rushFights0 = fight::g_fights;
-    if (!Post(kReqFight, row, "Boss Rush")) { snprintf(why, n, "%s: request refused", e.name.c_str()); return false; }
-    g_rushWin.Arm(fight::g_ends);
-    return true;
-}
-void RushTickImpl() {
-    const uint64_t now = Ms();
-    RushLoad();
-    brush::Run& r = g_rush;
-    if (!r.Active()) { g_rushWatch.store(false); RushModsSend(false, now); RushPublish(now); return; }
-    RushModsSend(true, now);  // the current boss's modifiers (momentum by index), refreshed every second
-    const int ri = ReturnInfo();  // Nioh3Training in-place swap: bit 2 = the swapped-in boss is dead
-    const bool retWon = ri > 0 && (ri & 2) && !(g_rushRetPrev & 2);
-    g_rushRetPrev = ri > 0 ? ri : 0;
-    const Snap s = ReadSnap();
-    if (!g_live.load()) { RushEnd(brush::kFailed, "Boss Matches stopped"); RushPublish(now); return; }
-    if (g_rushTitle.StepSnap(true, s.player, s.gm != 0, s.st[2] != 0, now)) { RushEnd(brush::kAborted, "returned to the title"); RushPublish(now); return; }
-    // a death always ends the run, before anything else this tick (a win settling at the same time does not count). The run is
-    // finished from here on, so the game's retry / Training's auto-retry that follows is just a fight outside the run.
-    if (const uint32_t d = g_rushDeathCount.load(); g_rushDeathSeen != d) {
-        g_rushDeathSeen = d;
-        if (brush::Died(r, now)) { g_rushWatch.store(false); RushEnd(brush::kDiedEnd, r.why); RushPublish(now); return; }
-    }
-    if (r.phase == brush::kQueued) {
-        if (brush::WantPost(r, now)) {
-            const char* gate = g_req.load() ? "a request is pending" : Gates(s, false);
-            if (gate) snprintf(g_rushWait, sizeof g_rushWait, "%s", gate);
-            else {
-                char why[160];
-                g_rushWait[0] = 0;
-                if (!RushPostCurrent(why, sizeof why)) { RushEnd(brush::kFailed, why); RushPublish(now); return; }
-                brush::Posted(r, now);
-                Log("BossRush: %d/%d %s requested (Fight now)", r.cur + 1, r.Total(), r.e[(size_t)r.cur].name.c_str());
-            }
-        }
-    } else if (r.phase == brush::kStarting) {
-        if (g_refusals.load() != g_rushRefusals0) {
-            char why[200];
-            AcquireSRWLockShared(&g_lock);
-            snprintf(why, sizeof why, "%s: %s", r.e[(size_t)r.cur].name.c_str(), g_last);
-            ReleaseSRWLockShared(&g_lock);
-            RushEnd(brush::kFailed, why);
-            RushPublish(now);
-            return;
-        }
-        if (g_fightStarts.load() != g_rushStarts0 || fight::g_fights != g_rushFights0) { brush::Started(r); Log("BossRush: %s started", r.e[(size_t)r.cur].name.c_str()); }
-        else if (brush::StartTimedOut(r, now)) { RushEnd(brush::kFailed, "the boss did not start within 2 minutes"); RushPublish(now); return; }
-    }
-    if (r.phase == brush::kFighting) {
-        const bool hold = RosterStillPending();  // Training still owns a multi-boss roster: an intermediate end is not the win
-        if (g_rushWin.Step(fight::g_ends, fight::g_fights, fight::g_active != 0, now, brush::kWinSettleMs, hold) || retWon) {
-            char a[24];
-            const std::string name = r.e[(size_t)r.cur].name;
-            g_rushWin.Disarm();
-            brush::Won(r, now);
-            Log("BossRush: %s defeated (%s, split %s)", name.c_str(), retWon ? "Training: boss defeated" : "boss mode end", brush::TimeText(r.e[(size_t)(r.phase == brush::kDone ? r.cur : r.cur - 1)].splitMs, a, sizeof a));
-            if (r.phase == brush::kDone) { RushEnd(brush::kCleared, "every boss defeated"); RushPublish(now); return; }
-            ToastF(cGreen, 5000, "Boss Rush %d/%d: %s defeated. Next: %s", r.cur, r.Total(), name.c_str(), r.e[(size_t)r.cur].name.c_str());
-        }
-    }
-    g_rushWatch.store(r.phase == brush::kStarting || r.phase == brush::kFighting);
-    RushPublish(now);
-}
 
 // ---- menu: items ----
 bool RushItems(ItemAdd& add) {
@@ -275,6 +38,7 @@ bool RushItems(ItemAdd& add) {
         if (g_rush.Active()) {
             add(kItRushNow);
             add(kItRushEnd);
+            add(kItRushArena);
             add(kItRushOverlay);
             add(kItRushDiff);
             add(kItRushModsOpen);
@@ -283,6 +47,7 @@ bool RushItems(ItemAdd& add) {
         } else {
             add(kItRushStart);
             add(kItRushPreset);
+            add(kItRushArena);
             add(kItRushOverlay);
             add(kItRushEdit);
             add(kItRushDiff);
@@ -329,7 +94,7 @@ const char* RushGroup(int item) {
     }
     if (p == uRush) {
         if (item == kItRushNow || item == kItRushEnd || item == kItRushStart) return g_rush.Active() ? "Run in progress" : "Run";
-        if (item == kItRushPreset || item == kItRushOverlay || item == kItRushEdit) return "Settings";
+        if (item == kItRushPreset || item == kItRushArena || item == kItRushOverlay || item == kItRushEdit) return "Settings";
         if (item >= kItRushEntry && item < kItRushEntry + brush::kMaxEntries) return "Bosses in this run";
         if (item == kItRushSummary || item == kItRushClear || (item >= kItRushSplit && item < kItRushSplit + brush::kMaxEntries))
             return g_rush.Active() ? "Bosses" : "Last run";
@@ -350,6 +115,8 @@ bool RushRowText(int item, bool sel, const char* mk, char* out, size_t n, uint32
         snprintf(out, n, "%s Start: %s (%d boss%s)   A: start", mk, brush::PresetName(g_rushCfg.preset), (int)ids.size(), ids.size() == 1 ? "" : "es");
         c = sel ? cWhite : cGreen;
     } else if (item == kItRushPreset) snprintf(out, n, "%s Run: < %s >", mk, brush::PresetName(g_rushCfg.preset));
+    else if (item == kItRushArena)
+        snprintf(out, n, "%s Arena: < %s >%s", mk, brush::ArenaName(g_rushCfg.arena), g_rushCfg.arena != brush::kArenaOwn && !RushHereSupported() ? "   (needs a newer Nioh3Training: own arena)" : "");
     else if (item == kItRushDiff) {
         snprintf(out, n, "%s Difficulty: < %s >%s", mk, brush::DiffName(g_rushCfg.difficulty), RushModsSupported() || g_rushCfg.difficulty == brush::kDiffDefault ? "" : "   (needs a newer Nioh3Training: runs stock)");
         c = sel ? cWhite : g_rushCfg.difficulty == brush::kDiffDefault ? cGray : cOrange;
@@ -431,6 +198,7 @@ const char* RushFooter(int item) {
     if (item == kItRushEdit) return "Pick your own bosses and their order (up to 32). Saved beside the mod (Nioh3BossRematch_bossrush.txt).";
     if (item == kItRushNow) return "Run timer: from the start of the run. Each boss's time runs from the previous kill (loading included).";
     if (item == kItRushEnd) return "Stops the run here and shows the summary. You stay where you are (a boss already requested still loads).";
+    if (item == kItRushArena) return "Own arena: Boss Matches' Fight now. Where I'm standing: each boss is summoned at your spot (Training). First boss's arena: the first in its arena, the rest summoned there. A boss that cannot be summoned fights in its own arena. Saved.";
     if (item == kItRushDiff) return "Default = stock. Veteran / Demon / Nightmare: speed events, more health and damage, move cancelling (see Difficulty values). Saved.";
     if (item == kItRushModsOpen) return "Every Rush modifier value. Changing one makes the difficulty Custom. Only while a Boss Rush runs; stock again when it ends.";
     if (item >= kItRushMod && item < kItRushMod + brush::kModCount) {
@@ -504,8 +272,8 @@ int RushStart(int item) {
         g_confirm = item;
         char skip[200] = "";
         if (skipped) snprintf(skip, sizeof skip, " %d skipped (%.120s%s).", skipped, firstWhy.c_str(), skipped > 1 ? ", ..." : "");
-        snprintf(g_msg, sizeof g_msg, "Start %s, %s: %d boss%s.%s%s A death ends the run. A confirm / B back.", brush::PresetName(g_rushCfg.preset),
-                 brush::DiffName(g_rushCfg.difficulty), (int)entries.size(), entries.size() == 1 ? "" : "es", skip,
+        snprintf(g_msg, sizeof g_msg, "Start %s, %s, %s: %d boss%s.%s%s A death ends the run. A confirm / B back.", brush::PresetName(g_rushCfg.preset),
+                 brush::DiffName(g_rushCfg.difficulty), brush::ArenaName(g_rushCfg.arena), (int)entries.size(), entries.size() == 1 ? "" : "es", skip,
                  g_rushCfg.difficulty != brush::kDiffDefault && !RushModsSupported() ? " Difficulty needs a newer Nioh3Training: stock." : "");
         return 1;
     }
@@ -516,6 +284,8 @@ int RushStart(int item) {
     g_rush.diff = brush::DiffName(g_rushCfg.difficulty);
     g_rushSeed = (uint32_t)Ms() * 2654435761u + 1;
     g_rushModsBoss = -1;
+    g_rushOwnOnly = -1;
+    g_rushLastHere = false;
     g_rushDeathSeen = g_rushDeathCount.load();
     { const int ri = ReturnInfo(); g_rushRetPrev = ri > 0 ? ri : 0; }  // a defeated bit left from an earlier swap is not this run's win
     g_rushWait[0] = 0;
@@ -528,7 +298,7 @@ int RushAct(int item) {
     if (!IsRushItem(item)) return 0;
     RushLoad();
     if (item == kItRushStart) return RushStart(item);
-    if (item == kItRushPreset || item == kItRushOverlay || item == kItRushCopy) {
+    if (item == kItRushPreset || item == kItRushArena || item == kItRushOverlay || item == kItRushCopy) {
         if (item != kItRushCopy) { g_confirm = -9; RushChange(item, 0); return 1; }
         const auto src = brush::PresetIds(g_rushCopySrc, g_rows);
         if (g_rushCopySrc == brush::kCustom) { snprintf(g_msg, sizeof g_msg, "Pick a preset to copy (Left / Right)."); return 1; }
@@ -605,6 +375,13 @@ bool RushChange(int item, int dir) {
         g_confirm = -9;
         char w[64];
         snprintf(w, sizeof w, g_rush.Active() ? "Next run: %s (the running run keeps its bosses)." : "Run: %s.", brush::PresetName(g_rushCfg.preset));
+        RushSetMsgSaved(w);
+        return true;
+    }
+    if (item == kItRushArena) {
+        g_rushCfg.arena = (g_rushCfg.arena + (dir < 0 ? brush::kArenaCount - 1 : 1)) % brush::kArenaCount;
+        char w[96];
+        snprintf(w, sizeof w, "Arena: %s%s.", brush::ArenaName(g_rushCfg.arena), g_rush.Active() ? " (from the next boss)" : "");
         RushSetMsgSaved(w);
         return true;
     }
