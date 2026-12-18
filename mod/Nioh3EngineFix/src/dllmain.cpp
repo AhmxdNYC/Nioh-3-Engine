@@ -1181,6 +1181,7 @@ using patcher::Item;
 bool Resolve(const gen::Site& s, const std::vector<Range>& ranges, bool known, Item& it) {
     return patcher::Resolve(g_base, s, ranges, known, it, Log);
 }
+static bool g_knownBuild = false;  // #330: DepsOk checks fixed RVAs on the known build, patterns elsewhere
 bool DepsOk(const char* group) { return patcher::DepsOk(g_base, group, g_knownBuild, Log); }
 
 // #194914: an address an experimental prep stores for its cave (jump / call / data slot). On a build other than v2.02 Grva() is 0
@@ -1999,6 +2000,7 @@ DWORD WINAPI Worker(LPVOID) {
     // #77: shared check (mod/shared/known_build.h): the Steam exe, or the same v2.02 code without the Steam DRM wrapper
     const int buildKind = n3kb_classify((uintptr_t)g_base);
     const bool known = buildKind != N3KB_UNKNOWN;
+    g_knownBuild = known;
     static_assert(N3KB_STAMP == gen::kBuildTimestamp && N3KB_SIZE_STEAM == gen::kBuildSizeOfImage, "known_build.h vs patches.json");
     if (buildKind == N3KB_STRIPPED) Log("known-stripped: v2.02 code without the Steam DRM wrapper (SizeOfImage %zX, 7 sections at the Steam RVAs, .text sha matches)", (size_t)nt->OptionalHeader.SizeOfImage);
     Log("Nioh3.exe at %p: TimeDateStamp %08lX SizeOfImage %zX -> %s", g_base, nt->FileHeader.TimeDateStamp, g_imageSize,

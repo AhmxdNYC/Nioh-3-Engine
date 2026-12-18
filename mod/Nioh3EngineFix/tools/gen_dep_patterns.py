@@ -188,6 +188,39 @@ def derive(rel, deps, d):
     return {"pattern": ds.to_str(pat), "poff": poff}, None
 
 
+def image_base(img):
+    pe = struct.unpack_from("<I", img.b, 0x3C)[0]
+    return struct.unpack_from("<Q", img.b, pe + 24 + 24)[0]
+
+
+def aligned_ptrs(img, target):
+    needle, out, pos = struct.pack("<Q", image_base(img) + target), [], 0
+    while True:
+        pos = img.b.find(needle, pos)
+        if pos < 0:
+            return out
+        if pos % 8 == 0 and not img.is_exec(pos):
+            out.append(pos)
+        pos += 1
+
+
+def derive_vptr(rel, s):
+    """vptr site (an .rdata vtable slot): pattern of the function the slot points at; on another build the slot is
+    the only aligned pointer to that function outside code. (fields, None) or (None, why)"""
+    t = int(s["vtarget"], 16)
+    for n in range(16, 161, 8):
+        pat = ds.wild_mask(rel.N.b, t, n)
+        if not pat or sum(b is not None for b in pat) < 8 or rel.N.count(pat) != [t]:
+            continue
+        ho = rel.O.count(pat)
+        if len(ho) != 1:
+            return None, "function pattern not unique on the other build"
+        if aligned_ptrs(rel.N, t) != [int(s["rva"], 16)] or len(aligned_ptrs(rel.O, ho[0])) != 1:
+            return None, "slot is not the only pointer to the function"
+        return {"pattern": ds.to_str(pat), "offset": 0}, None
+    return None, "no unique function pattern"
+
+
 def main(argv):
     args = [a for a in argv if not a.startswith("--")]
     groups = next((a.split("=", 1)[1].split(",") for a in argv if a.startswith("--groups=")), None)
@@ -216,6 +249,15 @@ def main(argv):
                 d.pop(k)
             ok -= 1
     print("%d deps relocatable" % ok)
+    for st in doc["sites"]:
+        if st["kind"] != "vptr" or (groups and st["group"] not in groups):
+            continue
+        st.pop("pattern", None)
+        st.pop("offset", None)
+        add, why = derive_vptr(rel, st)
+        if add:
+            st.update(add)
+        print("vptr %-6s %9s %s" % (st["id"], st["rva"], "OK" if add else "SKIP " + why))
     if "--write" in argv:
         path.write_text(json.dumps(doc, indent=2, ensure_ascii=False), encoding="utf-8", newline="\n")
         print("patches.json updated")

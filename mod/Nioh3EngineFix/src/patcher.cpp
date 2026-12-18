@@ -150,13 +150,52 @@ static void SiteOff(const gen::Site& s) {
     PSkip_Off("EngineFix", f, s.group);
 }
 
+// #330: VPtr site on another build: its function by the site's unique pattern, then the aligned 8-byte slots outside the
+// executable sections that point at it. Returns the slot count (stops at 2), 0 when the function is not unique.
+static int FindVPtrSlot(uint8_t* base, const gen::Site& s, const std::vector<Range>& ranges, uint8_t** slot) {
+    Pattern p;
+    uint8_t* fn = nullptr;
+    if (!ParsePattern(s.pattern, p) || FindPattern(p, ranges, &fn) != 1) return 0;
+    const uint64_t want = (uint64_t)(uintptr_t)(fn + s.offset);
+    int n = 0;
+    auto nt = Nt(base);
+    auto sec = IMAGE_FIRST_SECTION(nt);
+    for (WORD i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++sec) {
+        if (sec->Characteristics & (IMAGE_SCN_MEM_EXECUTE | IMAGE_SCN_MEM_WRITE)) continue;
+        if (!(sec->Characteristics & IMAGE_SCN_CNT_INITIALIZED_DATA)) continue;
+        uint8_t* p0 = base + sec->VirtualAddress;
+        uint8_t* end = p0 + (sec->Misc.VirtualSize & ~7u);
+        while (p0 < end) {
+            MEMORY_BASIC_INFORMATION mbi{};
+            if (!VirtualQuery(p0, &mbi, sizeof(mbi))) break;
+            uint8_t* rEnd = std::min(end, (uint8_t*)mbi.BaseAddress + mbi.RegionSize);
+            if (mbi.State == MEM_COMMIT && (mbi.Protect & (PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY)) && !(mbi.Protect & PAGE_GUARD))
+                for (const uint64_t* q = (const uint64_t*)p0; (const uint8_t*)(q + 1) <= rEnd; ++q)
+                    if (*q == want) {
+                        if (n++ == 0) *slot = (uint8_t*)q;
+                        if (n >= 2) return n;
+                    }
+            p0 = rEnd;
+        }
+    }
+    return n;
+}
+
 bool Resolve(uint8_t* base, const gen::Site& s, const std::vector<Range>& ranges, bool known, Item& it, LogFn log) {
     it.s = &s;
-    if (s.kind == gen::Kind::VPtr) {  // .rdata pointer slot: known build only, verified by value
-        if (!known) {
-            log("  %-4s data slot, known build only (skipped)", s.id);
-            SiteOff(s);  // #169438
-            return false;
+    if (s.kind == gen::Kind::VPtr) {  // .rdata pointer slot, verified by value
+        if (!known) {  // #330: the function the slot points at by its pattern; the slot = the only aligned pointer to it
+            uint8_t* slot = nullptr;
+            const int n = s.pattern && *s.pattern ? FindVPtrSlot(base, s, ranges, &slot) : -1;
+            if (n != 1) {
+                log("  %-4s data slot: %s (skipped)", s.id, n < 0 ? "no pattern for its function" : n == 0 ? "function or slot not found" : "not unique");
+                SiteOff(s);  // #169438
+                return false;
+            }
+            log("  %-4s data slot found at RVA %X", s.id, (unsigned)(slot - base));
+            it.addr = slot;
+            it.found = true;
+            return true;
         }
         uint64_t cur = *reinterpret_cast<const volatile uint64_t*>(base + s.rva);
         if (cur != (uint64_t)(uintptr_t)(base + s.expectRva)) {

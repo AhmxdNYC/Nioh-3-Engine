@@ -543,7 +543,9 @@
       "len": 8,
       "kind": "vptr",
       "target": "caveFPC",
-      "vtarget": "0x416C1C"
+      "vtarget": "0x416C1C",
+      "pattern": "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 8B F2 33 FF EB 0B 6B FF 1B 0F BE C0 03 F8 48 FF C2 8A 02 84 C0 75 EF 48 8D 99 30 13 00 00 4C 8B",
+      "offset": 0
     },
     {
       "id": "AABB",
