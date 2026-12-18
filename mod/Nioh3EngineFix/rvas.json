@@ -1001,6 +1001,15 @@
    ]
   },
   {
+   "rva": "0x27D5E1",
+   "kind": "code",
+   "pattern": "8B 80 ?? ?? 00 00 03 87 84 00 00 00 EB 06 8B 87 84 00 00 00 01 87 ?? ?? 00 00 F3 0F 10 97 ?? ?? 00 00 45 8A CD",
+   "offset": 20,
+   "used_in": [
+    "aitimer120.cpp"
+   ]
+  },
+  {
    "rva": "0x27D5F7",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 44 8B C0 0F 57 C9 F3 49 0F 2A C8 41 0F 2E C8 7A 06 75 04 41 0F 28 CA 41 0F 28 C1",

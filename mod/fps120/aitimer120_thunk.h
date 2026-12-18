@@ -67,12 +67,16 @@ constexpr size_t kReal = 0x300;
 constexpr size_t kRealUnwind = 0x320;  // UNWIND_INFO of Real (4-byte aligned)
 constexpr size_t kRate = 0x340;
 constexpr size_t kEnd = 0x3C0;
+// AiClock120 (GH #333): the behaviour-clock thunk, built by BuildClock after Build (same page, above kEnd)
+constexpr size_t kClock = 0x3C0;
+constexpr size_t kClockEnd = 0x400;
 
 // Where the two per-thread slots live: arrDisp = 8 * _tls_index (this module's entry in the TEB TLS pointer array),
 // interval / stepInt = byte offsets of the two qwords inside this module's TLS block. ok = false: not usable.
 struct Slots {
     uint32_t arrDisp = 0, interval = 0, stepInt = 0;
     uint32_t stepReal = 0;  // GH #219: offset of the step-real qword (0 = none: no Rate thunk)
+    uint32_t clock = 0;     // GH #333: offset of the behaviour-clock qword (0 = none: no Clock thunk)
     bool ok = false;
 };
 
@@ -148,16 +152,18 @@ struct Em {
 // Slots for the qword thread_local variables of the calling module (interval, stepInt, optional stepReal), from the running
 // thread's TLS block: tlsIndex = the module's _tls_index, block = gs:[58h][tlsIndex]. Every thread's block has the same layout.
 inline Slots ThreadSlots(unsigned long tlsIndex, uintptr_t block, const void* interval, const void* stepInt,
-                         const void* stepReal = nullptr) {
+                         const void* stepReal = nullptr, const void* clock = nullptr) {
     Slots s;
     if (!block || tlsIndex >= 0x10000000u) return s;
-    const uintptr_t a = (uintptr_t)interval, b = (uintptr_t)stepInt, c = (uintptr_t)stepReal;
+    const uintptr_t a = (uintptr_t)interval, b = (uintptr_t)stepInt, c = (uintptr_t)stepReal, k = (uintptr_t)clock;
     if (a < block || b < block || a - block > 0x7FFFFFF0u || b - block > 0x7FFFFFF0u || a == b) return s;
     if (c && (c <= block || c - block > 0x7FFFFFF0u || c == a || c == b)) return s;
+    if (k && (k <= block || k - block > 0x7FFFFFF0u || k == a || k == b || k == c)) return s;
     s.arrDisp = (uint32_t)tlsIndex * 8u;
     s.interval = (uint32_t)(a - block);
     s.stepInt = (uint32_t)(b - block);
     s.stepReal = c ? (uint32_t)(c - block) : 0u;
+    s.clock = k ? (uint32_t)(k - block) : 0u;
     s.ok = true;
     return s;
 }
@@ -388,6 +394,67 @@ inline Layout Build(uint8_t* page, uintptr_t modeGlobal, uintptr_t fpsGlobal, ui
     L.size = e.at;
     L.ok = true;
     return L;
+}
+
+// GH #333 AiClock120: the behaviour clock. The AI update (v2.02 27CC04, DLC2 2071xx) ends its per-step bookkeeping with
+//   mov eax,[chr+8DCh/8F0h] ; add eax,[C+84h]   (or just mov eax,[C+84h] when the character is gone)
+//   add [C+1AB8h/1AF8h],eax                     <- site (6 bytes, rdi = C)
+// C+1AB8/1AF8 is the clock of the current behaviour (notes/boss-ai-pacing.md BA9f: frames in the behaviour, reset on every
+// behaviour change; the move / strafe / wait behaviours end when it passes data constants such as 300 / 480 / 600 = 5 / 8 /
+// 10 s). C+84h is 1 per AI step (2 at the 30 fps cap), [chr+8F0h] the frames the character spent frozen since its last step.
+// So the clock counts AI steps, not time: at the 120 fps cap the half-rate gate runs a character's step only every 2nd frame,
+// so the clock gains fps / 2 per second (54/s at 108 fps, 33/s at 66 fps) instead of 60 and every clock-ended behaviour lasts
+// 120 / fps times as long. None of AiTimer120's six float timers, AiStepReal's three truncations or GroupTimer120 covers it.
+// The site becomes `call Clock ; nop`. Clock (r11 = scratch: dead at the site on every build the pattern matches, the next
+// reads are the calls that clobber it; flags dead: the comiss after the site sets them first):
+//   r11 = TLS block ; if (qword [r11+clock] != 0) { eax += [r11+clock].lo - [rdi+84h] ; qword [r11+clock] = 0 }
+//   add [rdi+disp],eax ; ret
+// The clock slot is written by the step getter wrapper for every AI step (bit 32 = set, low dword = the whole 1/60 s units the
+// half-rate step covered, carried per character), 0 for every other step, and consumed here, so a site reached outside an
+// AI step keeps the game's add. False when the slot or disp is missing or the code overruns kClockEnd.
+// The bytes around the clock site (the site = `add [rdi+disp32],eax`, kClockBack bytes into kClockBytes):
+//   mov eax,[rax+8DCh] ; add eax,[rdi+84h] ; jmp +6 ; mov eax,[rdi+84h] ; add [rdi+1AB8h],eax ; movss xmm2,[rdi+192Ch] ;
+//   mov r9b,r13b
+// Only the three field displacements are masked (8DC/8F0, 1AB8/1AF8, 192C/195C on v2.02 / DLC2). The trailing movss and
+// mov r9b prove that r11 and the flags are not read before the next instruction that rewrites them. Returns the clock
+// field displacement, 0 = not this code.
+constexpr size_t kClockBack = 0x14;
+constexpr uint8_t kClockBytes[] = {0x8B, 0x80, 0xFF, 0xFF, 0x00, 0x00, 0x03, 0x87, 0x84, 0x00, 0x00, 0x00, 0xEB,
+                                   0x06, 0x8B, 0x87, 0x84, 0x00, 0x00, 0x00, 0x01, 0x87, 0xFF, 0xFF, 0x00, 0x00,
+                                   0xF3, 0x0F, 0x10, 0x97, 0xFF, 0xFF, 0x00, 0x00, 0x45, 0x8A, 0xCD};
+constexpr bool kClockMask[] = {1, 1, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1,
+                               1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1};
+static_assert(sizeof kClockBytes == sizeof kClockMask, "clock mask");
+inline uint32_t ClockSiteDisp(const uint8_t* site) {
+    if (!site) return 0;
+    const uint8_t* p = site - kClockBack;
+    for (size_t i = 0; i < sizeof kClockBytes; ++i)
+        if (kClockMask[i] && p[i] != kClockBytes[i]) return 0;
+    uint32_t d;
+    memcpy(&d, site + 2, 4);
+    return d >= 0x1000 && d < 0x4000 ? d : 0;
+}
+
+inline bool BuildClock(uint8_t* page, const Slots& slots, uint32_t clockDisp, size_t* at = nullptr) {
+    if (!page || !slots.ok || !slots.clock || clockDisp < 0x100 || clockDisp > 0x10000) return false;
+    detail::Em e{page, kClock};
+    memset(page + kClock, 0xCC, kClockEnd - kClock);
+    constexpr uint8_t kR11 = 11;
+    e.TlsBase(kR11, slots);                                   // mov r11,gs:[58h] ; mov r11,[r11+arr]
+    e.CmpQ(kR11, slots.clock, 0);                             // cmp qword [r11+clock],0
+    e.B({0x74});                                              // je stock
+    const size_t st = e.J8();
+    e.B({0x2B, 0x87, 0x84, 0x00, 0x00, 0x00});                // sub eax,[rdi+84h]
+    e.B({0x41, 0x03});                                        // add eax,dword [r11+clock]
+    e.Mem(0, kR11, slots.clock);
+    e.StoreQ(kR11, slots.clock, 0);                           // mov qword [r11+clock],0 (consumed)
+    e.Fix(st, e.at);
+    e.B({0x01, 0x87});                                        // stock: add [rdi+disp],eax
+    e.D32(clockDisp);
+    e.B({0xC3});
+    if (e.at > kClockEnd) return false;
+    if (at) *at = kClock;
+    return true;
 }
 
 }  // namespace aitimer120_thunk

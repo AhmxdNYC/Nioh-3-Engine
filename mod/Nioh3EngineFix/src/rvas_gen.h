@@ -125,6 +125,7 @@ constexpr Def kDefs[] = {
     {0x27D052, kCode, "E8 ?? ?? ?? ?? 44 8B C0 0F 57 C9 F3 49 0F 2A C8 41 0F 2E C8 7A 06 75 04 41 0F 28 CA F3 0F 10 97", 0, 0x0, 0, 0, 0, ""},  // aitimer120.cpp
     {0x27D0A2, kCode, "E8 ?? ?? ?? ?? 44 8B C0 0F 57 D2 F3 49 0F 2A D0 41 0F 2E D0 7A 06 75 04 41 0F 28 D2 41 0F 28 C1 F3 0F 5E C2 F3 0F 5C C8 EB 0A 40 88 B7 9C 15 00", 0, 0x0, 0, 0, 0, ""},  // aitimer120.cpp
     {0x27D0E9, kCode, "E8 ?? ?? ?? ?? 44 8B C0 0F 57 D2 F3 49 0F 2A D0 41 0F 2E D0 7A 06 75 04 41 0F 28 D2 41 0F 28 C1 F3 0F 5E C2 F3 0F 5C C8 EB 03 0F 57 C9 F3 0F 11", 0, 0x0, 0, 0, 0, ""},  // aitimer120.cpp
+    {0x27D5E1, kCode, "8B 80 ?? ?? 00 00 03 87 84 00 00 00 EB 06 8B 87 84 00 00 00 01 87 ?? ?? 00 00 F3 0F 10 97 ?? ?? 00 00 45 8A CD", 20, 0x0, 0, 0, 0, ""},  // aitimer120.cpp
     {0x27D5F7, kCode, "E8 ?? ?? ?? ?? 44 8B C0 0F 57 C9 F3 49 0F 2A C8 41 0F 2E C8 7A 06 75 04 41 0F 28 CA 41 0F 28 C1", 0, 0x0, 0, 0, 0, ""},  // aitimer120.cpp
     {0x27EB30, kCode, "48 8B D9 4C 8B C8 48 85 C0 74 32 39", 0, 0x0, 0, 0, 0, ""},  // fullrate120.cpp
     {0x27EB8D, kCode, "E8 ?? ?? ?? ?? 84 C0 74 52 E8 ?? ?? ?? ?? 0F 28", 0, 0x0, 0, 0, 0, ""},  // aitimer120.cpp

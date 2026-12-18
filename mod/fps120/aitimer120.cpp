@@ -12,6 +12,7 @@
 #include "aitimer120_thunk.h"
 #include "../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 #include "aistepreal_calc.h"
+#include "aiclock120_calc.h"
 #include "../Nioh3EngineFix/src/ailog_calc.h"
 
 extern "C" unsigned long _tls_index;  // this module's TLS index (CRT tlssup): its block = gs:[58h][_tls_index]
@@ -66,6 +67,9 @@ constexpr uint32_t kRateCheck = 0x273EB9;
 constexpr uint32_t kPlayerTabPtr = 0x4745348;  // AiLog: player 0 = [[4745348] + 0xCD * 0x18] (tour.cpp Player); pos +110h  // the patched 8 bytes start 5 bytes in
 const uint8_t kRateBytes[] = {0x45, 0x85, 0xFF, 0x7E, 0x08, 0x8B, 0xC1, 0x99, 0x41, 0xF7, 0xFF, 0x8B, 0xC8,
                               0x3B, 0x8F, 0x94, 0x01, 0x00, 0x00};  // .. ; cmp ecx,[rdi+194h]
+// GH #333 AiClock120 (aitimer120_thunk.h BuildClock): the behaviour-clock add in the AI update 27CC04 (DLC2 2071xx)
+constexpr uint32_t kClockSite = 0x27D5E1;  // add [rdi+1AB8h],eax (DLC2: +2082A3, [rdi+1AF8h])
+// (the checked bytes around it: aitimer120_thunk::ClockSiteDisp)
 
 void (*g_log)(const char*, ...) = nullptr;
 uint8_t* g_page = nullptr;
@@ -78,8 +82,9 @@ struct AiSlots {
     uint64_t interval;  // 0 = not inside an AI step, 1 = full-rate step, 2 = half-rate step
     uint64_t stepInt;   // AiStepReal: bit 32 = set, low dword = whole 1/60 s units of this step
     uint64_t stepReal;  // AiStepReal (GH #219): bit 32 = set, low dword = float bits of this step's real 1/60 s units
+    uint64_t clock;     // AiClock120 (GH #333): bit 32 = set, low dword = whole 1/60 s units for the behaviour clock
 };
-thread_local AiSlots t_ai = {0, 0, 0};
+thread_local AiSlots t_ai = {0, 0, 0, 0};
 aistepreal::Ent g_tab[aistepreal::kTab];
 volatile long g_realSteps = 0;  // AI steps whose whole units differ from the game's truncation
 bool g_rateOn = false;          // GH #219 Rate site installed (the step-real slot is read by the approach-rate divide)
@@ -93,6 +98,31 @@ bool g_realOn = false;          // AiStepReal installed (the step-int slot is re
 
 bool g_aiLog = false;  // AiLog installed (ailog_calc.h)
 void AiLogObserve(void* chr, float stock, float real, int n);
+
+// ---- AiClock120 (GH #333, aitimer120_thunk.h BuildClock) ----
+bool g_clockOn = false;             // the Clock thunk is patched in: every AI step writes the clock slot
+uint32_t g_clockDisp = 0;           // C+1AB8h (v2.02) / C+1AF8h (DLC2), read from the site
+uint32_t g_clockField = 0;          // the same field for AiLog's "clk" (set whenever the site matches, AiClock120 on or off)
+aistepreal::Ent g_clockTab[aistepreal::kTab];  // per-character carry (used when AiStepReal is off)
+volatile long g_clockSteps = 0;     // half-rate steps whose clock add differs from the game's 1
+volatile long g_clockUnits = 0;     // units those steps added (for the log: mean units per corrected step)
+// Whole units this step adds to the behaviour clock instead of the game's C+84h (= 1): the real length of a half-rate step
+// (2 x [char+8FCh], AiStepReal's RealStep) with the fraction carried per character. n >= 0 = AiStepReal's own carried
+// units for this step (same length, one carry). Every other step (full-rate, 30 / 60 caps, no gate) clears the slot: stock.
+void SetClock(void* chr, float stock, int n) {
+    if (!g_clockOn) return;
+    if ((uintptr_t)t_ai.interval != 2) {
+        t_ai.clock = 0;
+        return;
+    }
+    (void)stock;
+    n = aiclock120::Units(g_clockTab, chr, *(const float*)((const uint8_t*)chr + 0x8FC), GetTickCount(), n);
+    t_ai.clock = (1ull << 32) | (uint32_t)n;
+    if (n != 1) {
+        InterlockedIncrement(&g_clockSteps);
+        InterlockedExchangeAdd(&g_clockUnits, n);
+    }
+}
 // Replaces 27EC38 behind the Gated / Every thunks (they set the interval slot, then jump here with rcx = character).
 float AiStepReal(void* chr) {
     const float stock = g_origStep(chr);
@@ -103,6 +133,7 @@ float AiStepReal(void* chr) {
     t_ai.stepInt = (1ull << 32) | (uint32_t)n;
     t_ai.stepReal = RealBits(s);
     if (n != (int)stock) InterlockedIncrement(&g_realSteps);
+    SetClock(chr, stock, n);
     if (g_aiLog) AiLogObserve(chr, stock, s, n);
     return s;
 }
@@ -214,6 +245,10 @@ ailog::Snap ReadSnap(uintptr_t chr, uintptr_t player) {
                 s.spOk = true;
         }
     }
+    if (g_clockField) {  // GH #333: the behaviour clock (frames in the current behaviour)
+        int clk = 0;
+        if (Rd(C + g_clockField, clk)) s.clk = clk;
+    }
     float a[3], b[3];
     if (player && ReadPos(chr, a) && ReadPos(player, b)) s.dist = ailog::Dist(a, b);
     s.ok = true;
@@ -300,7 +335,14 @@ void AiLogObserve(void* chr, float stock, float real, int n) {
 // AiLog without AiStepReal: the game's step unchanged, only observed.
 float AiStepLog(void* chr) {
     const float stock = g_origStep(chr);
+    SetClock(chr, stock, -1);
     AiLogObserve(chr, stock, stock, (int)stock);
+    return stock;
+}
+// AiClock120 without AiStepReal and AiLog: the game's step unchanged, only the clock slot written.
+float AiStepClock(void* chr) {
+    const float stock = g_origStep(chr);
+    SetClock(chr, stock, -1);
     return stock;
 }
 
@@ -410,7 +452,8 @@ aitimer120_thunk::Slots TakeSlots() {
     AiSlots* const mine = &t_ai;  // this thread's copy: its offset in the block is the same in every thread
     const uintptr_t* const tlsArr = (const uintptr_t*)__readgsqword(0x58);
     const aitimer120_thunk::Slots slots =
-        aitimer120_thunk::ThreadSlots(_tls_index, tlsArr ? tlsArr[_tls_index] : 0, &mine->interval, &mine->stepInt, &mine->stepReal);
+        aitimer120_thunk::ThreadSlots(_tls_index, tlsArr ? tlsArr[_tls_index] : 0, &mine->interval, &mine->stepInt, &mine->stepReal,
+                                        &mine->clock);
     if (!slots.ok) g_log("AITIMER120: not installed (module thread-local block not found)");
     return slots;
 }
@@ -474,9 +517,18 @@ int PatchTimerSites(uintptr_t b, const aitimer120_thunk::Layout& L) {
 // The Gated / Every thunks reach AiStepReal through the Real thunk, which keeps r9 (live in the game's AI step across
 // the getter call) intact around the C++ call; Real's unwind data must be registered first.
 // AiLog (GH #256, wantLog): without AiStepReal the step getter goes through AiStepLog (stock value, observed).
-void InstallReal(uintptr_t b, const aitimer120_thunk::Layout& L, int real, int realIni, bool wantLog, const wchar_t* iniPath) {
+bool g_stepWrapped = false;  // the step getter goes through the Real thunk (AiStepReal / AiStepLog / AiStepClock)
+void RouteStep(uintptr_t b, uintptr_t fn) {
+    g_origStep = (StepFn)(b + Grva(kStepFactor));
+    memcpy(g_page + aitimer120_thunk::kPReal, &fn, 8);
+    FlushInstructionCache(GetCurrentProcess(), g_page, aitimer120_thunk::kEnd);
+    InterlockedExchange64((volatile LONG64*)(g_page + aitimer120_thunk::kPStep), (LONG64)(uintptr_t)(g_page + aitimer120_thunk::kReal));
+    g_stepWrapped = true;
+}
+void InstallReal(uintptr_t b, const aitimer120_thunk::Layout& L, int real, int realIni, bool wantLog, bool wantClock,
+                 const wchar_t* iniPath) {
     bool realFnOk = false;
-    if ((real || wantLog) && L.intA && L.real) {
+    if ((real || wantLog || wantClock) && L.intA && L.real) {
         g_realFn = {(DWORD)L.real, (DWORD)L.realEnd, (DWORD)L.realUnwind};
         realFnOk = RtlAddFunctionTable(&g_realFn, 1, (DWORD64)g_page) != FALSE;
         if (!realFnOk && real) {
@@ -486,11 +538,7 @@ void InstallReal(uintptr_t b, const aitimer120_thunk::Layout& L, int real, int r
     }
     g_aiLog = wantLog && realFnOk;
     if (real && L.intA) {
-        g_origStep = (StepFn)(b + Grva(kStepFactor));
-        const uintptr_t fn = (uintptr_t)&AiStepReal;
-        memcpy(g_page + aitimer120_thunk::kPReal, &fn, 8);
-        FlushInstructionCache(GetCurrentProcess(), g_page, aitimer120_thunk::kEnd);
-        InterlockedExchange64((volatile LONG64*)(g_page + aitimer120_thunk::kPStep), (LONG64)(uintptr_t)(g_page + L.real));
+        RouteStep(b, (uintptr_t)&AiStepReal);
         const size_t at[3] = {L.intA, L.intB, L.intC};
         int sites = 0;
         for (int i = 0; i < 3; ++i) {
@@ -547,18 +595,72 @@ void InstallReal(uintptr_t b, const aitimer120_thunk::Layout& L, int real, int r
               sites, g_rateOn ? "divides by the step's real length (GH #219)" : "stock");
     } else {
         if (realIni == 0) g_log("AISTEPREAL: off - AI integer timers stock (count fps/2 per second at the 120 fps cap)");
-        if (g_aiLog) {  // log only: the step getter goes through AiStepLog (stock value, observed)
-            g_origStep = (StepFn)(b + Grva(kStepFactor));
-            const uintptr_t fn = (uintptr_t)&AiStepLog;
-            memcpy(g_page + aitimer120_thunk::kPReal, &fn, 8);
-            FlushInstructionCache(GetCurrentProcess(), g_page, aitimer120_thunk::kEnd);
-            InterlockedExchange64((volatile LONG64*)(g_page + aitimer120_thunk::kPStep), (LONG64)(uintptr_t)(g_page + L.real));
-        }
+        if (g_aiLog)  // log only: the step getter goes through AiStepLog (stock value, observed; it writes the clock slot too)
+            RouteStep(b, (uintptr_t)&AiStepLog);
+        else if (wantClock && realFnOk)  // AiClock120 alone: stock value, clock slot written
+            RouteStep(b, (uintptr_t)&AiStepClock);
     }
     if (g_aiLog) {
         if (HANDLE h = CreateThread(nullptr, 0, LogWriter, nullptr, 0, nullptr)) CloseHandle(h);
         else InterlockedExchange(&g_logCapped, 1);  // no writer thread: the observer stays a no-op
     }
+}
+
+// GH #333 AiClock120: the behaviour-clock site bytes (kClockBytes with the displacements masked). Returns the clock field
+// displacement read from the site (C+1AB8h on v2.02, C+1AF8h on DLC2), 0 = not this code.
+uint32_t ClockSiteDisp(uintptr_t b) {
+    if (!Grva(kClockSite)) return 0;
+    return aitimer120_thunk::ClockSiteDisp((const uint8_t*)(b + Grva(kClockSite)));
+}
+
+// once a minute while it corrects steps: how many half-rate steps added other than 1 and their mean
+DWORD WINAPI WatchClock(void*) {
+    long lastN = 0, lastU = 0;
+    bool armed = false;
+    for (;;) {
+        Sleep(60000);
+        const long n = g_clockSteps, u = g_clockUnits;
+        if (n == lastN) continue;
+        if (!armed) {
+            armed = true;
+            g_log("AICLOCK120: armed - 120 fps mode below 120 fps: the behaviour clock of half-rate AI steps counts real time");
+        }
+        g_log("AICLOCK120: 60 s: %ld half-rate AI steps added other than 1 to the behaviour clock (mean %.2f units)", n - lastN,
+              (double)(u - lastU) / (double)(n - lastN));
+        lastN = n;
+        lastU = u;
+    }
+}
+
+// Clock thunk into the page above kEnd, then `call Clock ; nop` over the 6-byte add. Needs the step getter wrapped (the
+// wrapper writes the clock slot every AI step). False (logged) = stock.
+bool InstallClock(uintptr_t b, const aitimer120_thunk::Slots& slots, uint32_t disp) {
+    if (!g_stepWrapped) {
+        g_log("AICLOCK120: not installed (AI step getter not wrapped)");
+        return false;
+    }
+    if (!aitimer120_thunk::BuildClock(g_page, slots, disp)) {
+        g_log("AICLOCK120: not installed (thunk build failed)");
+        return false;
+    }
+    FlushInstructionCache(GetCurrentProcess(), g_page + aitimer120_thunk::kClock,
+                          aitimer120_thunk::kClockEnd - aitimer120_thunk::kClock);
+    g_clockDisp = disp;
+    g_clockOn = true;  // the wrapper writes the slot from now on (nothing reads it until the site is patched)
+    const uintptr_t site = b + Grva(kClockSite);
+    const intptr_t d = (intptr_t)(g_page + aitimer120_thunk::kClock) - (intptr_t)(site + 5);
+    uint8_t nb[6] = {0xE8, 0, 0, 0, 0, 0x90};  // call Clock ; nop (over add [rdi+disp32],eax)
+    const int32_t rel = (int32_t)d;
+    memcpy(nb + 1, &rel, 4);
+    const bool ok = d >= INT32_MIN && d <= INT32_MAX &&
+                    (codepatch::PatchAtomic((uint8_t*)site, nb, 6) || codepatch::PatchSpin((uint8_t*)site, nb, 6));
+    if (!ok) {
+        g_clockOn = false;
+        g_log("AICLOCK120: not installed (site +%X write failed)", kClockSite);
+        return false;
+    }
+    if (HANDLE h = CreateThread(nullptr, 0, WatchClock, nullptr, 0, nullptr)) CloseHandle(h);
+    return true;
 }
 
 }  // namespace
@@ -596,9 +698,18 @@ void Start(const StartInfo& info) {
     const int real = RealSitesMatch(b, realIni);
     // AiLog ([Report] AiLog, default 1, GH #256): read-only AI decision log; without AiStepReal it observes the stock step
     const bool wantLog = GetPrivateProfileIntW(L"Report", L"AiLog", 1, info.iniPath) != 0;
+    // GH #333 AiClock120 ([General] AiClock120, default 1): the behaviour clock counts real time at the 120 fps cap
+    const int clockIni = (int)GetPrivateProfileIntW(L"General", L"AiClock120", 1, info.iniPath);
+    g_clockField = ClockSiteDisp(b);
+    const uint32_t clockDisp = clockIni ? g_clockField : 0;
+    if (clockIni && !clockDisp) {
+        g_log("AICLOCK120: not installed (behaviour clock site +%X bytes differ - another patch or build)", kClockSite);
+        PSkip_Off("EngineFix", "AICLOCK120", "AiClock120");
+    }
+    const bool wantClock = clockDisp != 0;
     g_base = b;
     const auto L = aitimer120_thunk::Build(g_page, b + Grva(kModeGlobal), b + Grva(kFpsGlobal), b + Grva(kGetFps),
-                                           b + Grva(kStepFactor), slots, real != 0 || wantLog);
+                                           b + Grva(kStepFactor), slots, real != 0 || wantLog || wantClock);
     if (!L.ok) {
         g_log("AITIMER120: not installed (thunk build failed)");
         return;
@@ -608,7 +719,15 @@ void Start(const StartInfo& info) {
     const int timers = PatchTimerSites(b, L);
     g_installed = timers > 0;
     if (HANDLE h = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr)) CloseHandle(h);
-    InstallReal(b, L, real, realIni, wantLog, info.iniPath);
+    InstallReal(b, L, real, realIni, wantLog, wantClock, info.iniPath);
+    if (!clockIni)
+        g_log("AICLOCK120: off ([General] AiClock120 = 0) - the AI behaviour clock counts AI steps (fps / 2 per second at "
+              "the 120 fps cap)");
+    else if (wantClock && InstallClock(b, slots, clockDisp))
+        g_log("AICLOCK120: installed - [General] AiClock120 = %d, behaviour clock C+%X (+%X): a half-rate AI step at the 120 fps "
+              "cap adds the real 1/60 s units it covered (2 x [char+8FCh], fraction carried per character) instead of 1, so "
+              "move / strafe / wait behaviours end on time below 120 fps (GH #333); 30/60 caps and full-rate steps unchanged",
+              clockIni, clockDisp, kClockSite);
     if (g_aiLog && g_logCapped)
         g_log("AILOG: not started (writer thread failed)");
     else if (g_aiLog)

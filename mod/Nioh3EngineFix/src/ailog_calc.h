@@ -77,6 +77,10 @@ struct Snap {
     // of range (GH #219 path, AiStepReal RealRate +273EBE feeds cls); if d5 ~= d4, the class is exonerated.
     bool spOk = false;
     int d4 = 0, d5 = 0, d6 = 0, pd6 = 0, off0 = 0, off1 = 0, off2 = 0;
+    // GH #333: the behaviour clock C+1AB8h (v2.02) / C+1AF8h (DLC2): 1/60 s units the AI spent in its current behaviour
+    // (reset on every behaviour change; move / strafe / wait behaviours end when it passes data constants). -1 = not read.
+    // AiClock120 makes it count real time at the 120 fps cap; stock it gains fps / 2 per second there.
+    int clk = -1;
 };
 
 struct Step {
@@ -185,7 +189,7 @@ struct Budget {
 
 inline int Format(char* out, size_t cap, int why, uintptr_t chr, const Snap& s, float dd, const Step& st, const Rates& r,
                   uint32_t dropped, uint32_t flips = 0) {
-    char act[16], req[16], plan[16], step[128], drop[32] = "", flip[24] = "", tmr[320] = "";
+    char act[16], req[16], plan[16], step[128], drop[32] = "", flip[24] = "", tmr[340] = "";
     if (s.act != 0xFFFFFFFF) snprintf(act, sizeof act, "0x%X", s.act); else snprintf(act, sizeof act, "none");
     if (s.req >= 0) snprintf(req, sizeof req, "%d", s.req); else snprintf(req, sizeof req, "none");
     if (s.plan >= 0) snprintf(plan, sizeof plan, "%d", s.plan); else snprintf(plan, sizeof plan, "none");
@@ -206,6 +210,10 @@ inline int Format(char* out, size_t cap, int why, uintptr_t chr, const Snap& s, 
         const size_t tk = strlen(tmr);
         snprintf(tmr + tk, sizeof tmr - tk, " sp d4 %d d5 %d d6 %d pd6 %d off %d/%d/%d", s.d4, s.d5, s.d6, s.pd6, s.off0,
                  s.off1, s.off2);
+    }
+    if (s.tm && s.clk >= 0) {  // GH #333: behaviour clock, last so every older field keeps its place
+        const size_t tk = strlen(tmr);
+        snprintf(tmr + tk, sizeof tmr - tk, " clk %d", s.clk);
     }
     return snprintf(out, cap,
                     "AILOG %s chr %llX act %s req %s plan %s cls 0x%X %s atk %d dist %.1f dd %+.2f%s | step %s | fps %.0f TG "
