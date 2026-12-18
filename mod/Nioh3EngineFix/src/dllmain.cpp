@@ -1181,7 +1181,7 @@ using patcher::Item;
 bool Resolve(const gen::Site& s, const std::vector<Range>& ranges, bool known, Item& it) {
     return patcher::Resolve(g_base, s, ranges, known, it, Log);
 }
-bool DepsOk(const char* group) { return patcher::DepsOk(g_base, group, Log); }
+bool DepsOk(const char* group) { return patcher::DepsOk(g_base, group, g_knownBuild, Log); }
 
 // #194914: an address an experimental prep stores for its cave (jump / call / data slot). On a build other than v2.02 Grva() is 0
 // when the rvas.json pattern is missing or not unique, and g_base + 0 is the PE header: the cave would jump into or read it.

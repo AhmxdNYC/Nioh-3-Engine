@@ -102,6 +102,11 @@ def render(doc):
     w("    uint32_t len;")
     w("    const uint8_t* bytes;  // exact bytes, or nullptr -> compare the FNV-1a 32 hash")
     w("    uint32_t fnv1a;")
+    w("    // #330: how the dep is found on another game build (tools/gen_dep_patterns.py, verified on 3.00.01 + 3.00.02):")
+    w("    const char* pattern;   // unique pattern (rel32 / rip displacements wildcarded); the dep starts poff bytes in; nullptr = none")
+    w("    uint32_t poff;")
+    w("    uint32_t anchor;       // data dep: RVA (known build) of the group's code dep whose rip-relative operand points here; 0 = none")
+    w("    uint8_t dispOff, insnLen;")
     w("};")
     w("")
     b = doc["build"]
@@ -140,8 +145,11 @@ def render(doc):
     w("static const Dep kDeps[] = {")
     for i, d in enumerate(deps):
         ln = len(hx(d["bytes"])) if "bytes" in d else int(d["len"])
-        w('    { "%s", %s, %d, %s, %s },  // %s' % (d["group"], d["rva"], ln, ("dep_%d" % i) if "bytes" in d else "nullptr",
-                                              d.get("fnv1a", "0"), d.get("what", "")))
+        assert not ("pattern" in d and "anchor" in d)
+        w('    { "%s", %s, %d, %s, %s, %s, %d, %s, %d, %d },  // %s' % (
+            d["group"], d["rva"], ln, ("dep_%d" % i) if "bytes" in d else "nullptr", d.get("fnv1a", "0"),
+            ('"%s"' % d["pattern"]) if "pattern" in d else "nullptr", int(d.get("poff", 0)), d.get("anchor", "0"),
+            int(d.get("disp_off", 0)), int(d.get("insn_len", 0)), d.get("what", "")))
     w("};")
     w("constexpr int kNumDeps = sizeof(kDeps) / sizeof(kDeps[0]);")
     w("")

@@ -223,19 +223,54 @@ bool Resolve(uint8_t* base, const gen::Site& s, const std::vector<Range>& ranges
     return true;
 }
 
-bool DepsOk(uint8_t* base, const char* group, LogFn log) {
+namespace {
+// #330: where dep d sits on this (non-known) build; nullptr = not found uniquely / no pattern
+const uint8_t* LocateDep(uint8_t* base, const gen::Dep& d, const std::vector<Range>& ranges) {
+    if (d.pattern) {
+        Pattern p;
+        uint8_t* hit = nullptr;
+        if (!ParsePattern(d.pattern, p) || FindPattern(p, ranges, &hit) != 1) return nullptr;
+        return hit + d.poff;
+    }
+    if (d.anchor) {  // data dep: through the rip-relative operand of the group's code dep at the anchor
+        for (int i = 0; i < gen::kNumDeps; ++i) {
+            const gen::Dep& e = gen::kDeps[i];
+            if (e.rva > d.anchor || d.anchor >= e.rva + e.len || strcmp(e.group, d.group) != 0 || !e.pattern) continue;
+            const uint8_t* a = LocateDep(base, e, ranges);
+            if (!a) return nullptr;
+            const uint8_t* insn = a + (d.anchor - e.rva);
+            int32_t disp;
+            memcpy(&disp, insn + d.dispOff, 4);
+            const int64_t t = (int64_t)(insn - base) + d.insnLen + disp;
+            if (t <= 0 || (uint64_t)t + d.len > Nt(base)->OptionalHeader.SizeOfImage) return nullptr;
+            return base + t;
+        }
+    }
+    return nullptr;
+}
+}  // namespace
+
+bool DepsOk(uint8_t* base, const char* group, bool known, LogFn log) {
+    std::vector<Range> ranges;
     for (int i = 0; i < gen::kNumDeps; ++i) {
         const gen::Dep& d = gen::kDeps[i];
         if (strcmp(d.group, group) != 0) continue;
-        const uint8_t* a = base + d.rva;
-        const bool ok = d.bytes ? memcmp(a, d.bytes, d.len) == 0 : Fnv1a(a, d.len) == d.fnv1a;
-        if (!ok) {
-            log("%s: original code at RVA %X (%u bytes) differs from v2.02 (another mod?) - group skipped", group, d.rva, d.len);
-            char f[96];  // #163749: deps bytes differ -> the group is off
-            snprintf(f, sizeof f, "%s (deps RVA %X)", group, d.rva);
-            PSkip_Off("EngineFix", f, group);
-            return false;
+        if (known) {
+            const uint8_t* a = base + d.rva;
+            const bool ok = d.bytes ? memcmp(a, d.bytes, d.len) == 0 : Fnv1a(a, d.len) == d.fnv1a;
+            if (!ok) { log("%s: original code at RVA %X (%u bytes) differs from v2.02 (another mod?) - group skipped", group, d.rva, d.len);
+                char f[96]; snprintf(f, sizeof f, "%s (deps RVA %X)", group, d.rva); PSkip_Off("EngineFix", f, group); return false; }
+            continue;
         }
+        // #330 other game build: the dep is found by its own unique pattern (wildcards only on rel32 / rip displacements,
+        // verified offline to mean the same on 3.00.01 and 3.00.02); a data dep through its anchor, then exact bytes.
+        if (ranges.empty()) ranges = ExecRanges(base);
+        const uint8_t* a = LocateDep(base, d, ranges);
+        bool ok = a != nullptr;
+        if (ok && !d.pattern) ok = d.bytes ? memcmp(a, d.bytes, d.len) == 0 : Fnv1a(a, d.len) == d.fnv1a;
+        if (!ok) { log("%s: original code of RVA %X (%u bytes) not found uniquely on this game build - group skipped", group, d.rva, d.len);
+            char f[96]; snprintf(f, sizeof f, "%s (deps RVA %X)", group, d.rva); PSkip_Off("EngineFix", f, group); return false; }
+        if (log) log("%s: dep %X found at RVA %X", group, d.rva, (unsigned)(a - base));
     }
     return true;
 }

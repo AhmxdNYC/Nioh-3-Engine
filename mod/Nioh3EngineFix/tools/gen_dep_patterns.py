@@ -1,0 +1,226 @@
+r"""gen_dep_patterns.py - make patches.json "deps" findable on other game builds (GH #330).
+
+    py -I tools/gen_dep_patterns.py NEW_DUMP OLD_DUMP [--groups G1,G2] [--write]
+
+NEW_DUMP = decrypted 3.00.02 image (the build patches.json was derived from), OLD_DUMP = another decrypted build
+(3.00.01 day one, stamp 6B1FC343). On the known build the mod still checks every dep at its fixed RVA (unchanged). On any
+other build a dep is found by its pattern instead:
+  code dep  "pattern" + "poff": the dep bytes with rip-relative displacements and rel32 branch targets wildcarded (plus
+            a few neighbouring instructions until it is unique); the dep starts poff bytes into the pattern.
+  data dep  (outside the executable sections, e.g. an .rdata constant) "anchor": the RVA of the group's code dep whose
+            rip-relative operand points at it, "disp_off"/"insn_len" of that instruction; the bytes stay exact.
+A pattern is written only when it matches EXACTLY ONCE in both dumps and every wildcarded field means the same thing in
+both: a call/jump target is the same function (its own unique pattern, or the same copy among identical twins) and a
+rip-relative data operand is the same global (an independent reference outside the dep) or an .rdata constant with the
+same 16 bytes. A dep that fails keeps no pattern: its group stays skipped on other builds, as before.
+Without --write: report only. tests/test_dep_patterns.py re-checks the written patterns over both dumps.
+"""
+import importlib.util
+import json
+import pathlib
+import struct
+import sys
+
+import capstone
+
+MOD = pathlib.Path(__file__).resolve().parent.parent
+ROOT = MOD.parent.parent
+_spec = importlib.util.spec_from_file_location("derive_sites", ROOT / "mod/Nioh3BossRematch/tools/derive_sites.py")
+ds = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(ds)
+md = ds.md
+X86 = capstone.x86
+
+
+class Img:
+    def __init__(self, path):
+        self.b = pathlib.Path(path).read_bytes()
+        self.secs = ds.exec_sections(self.b)
+        pe = struct.unpack_from("<I", self.b, 0x3C)[0]
+        self.stamp = struct.unpack_from("<I", self.b, pe + 8)[0]
+        n = struct.unpack_from("<H", self.b, pe + 6)[0]
+        sh = pe + 24 + struct.unpack_from("<H", self.b, pe + 20)[0]
+        self.named = []
+        for i in range(n):
+            o = sh + 40 * i
+            vs, va = struct.unpack_from("<II", self.b, o + 8)
+            self.named.append((self.b[o:o + 8].rstrip(b"\0").decode("latin1"), va, vs))
+
+    def sec(self, a):
+        return next((nm for nm, va, vs in self.named if va <= a < va + vs), None)
+
+    def is_exec(self, a):
+        return any(va <= a < va + vs for va, vs in self.secs)
+
+    def count(self, pat, limit=3):
+        return ds.count(self.b, self.secs, pat, limit)
+
+
+def insns(img, a, end):
+    out = []
+    while a < end:
+        i = next(md.disasm(img[a:a + 15], a), None)
+        if i is None:
+            return None
+        out.append(i)
+        a += i.size
+    return out
+
+
+def fields(img, a, end):
+    """(insn, field_rva, kind, target) for every rip-relative disp32 / rel32 branch in [a, end)"""
+    out = []
+    for i in insns(img, a, end) or []:
+        if i.disp_size and any(op.type == X86.X86_OP_MEM and op.mem.base == X86.X86_REG_RIP for op in i.operands):
+            out.append((i, i.address + i.disp_offset, "data", i.address + i.size + struct.unpack_from("<i", img, i.address + i.disp_offset)[0]))
+        if (i.group(capstone.CS_GRP_CALL) or i.group(capstone.CS_GRP_JUMP)) and i.imm_size == 4 and i.operands \
+                and i.operands[0].type == X86.X86_OP_IMM:
+            out.append((i, i.address + i.imm_offset, "code", i.operands[0].imm))
+    return out
+
+
+class Rel:
+    def __init__(self, new, old):
+        self.N, self.O = new, old
+        self._code = {}
+
+    def pattern(self, rva, n):
+        """pattern covering [rva, rva+n) unique in both builds: (pat, poff, old_rva) or None"""
+        for extra in range(0, 129, 8):
+            for back in (0, 8, 16, 24, 32, 48, 64):
+                s = rva
+                if back:
+                    s = next((c for c in range(rva - back, rva) if (lambda ins: ins is not None and sum(x.size for x in ins) == rva - c)(insns(self.N.b, c, rva))), None)
+                    if s is None:
+                        continue
+                pat = ds.wild_mask(self.N.b, s, (rva - s) + n + extra)
+                if not pat or len(pat) < (rva - s) + n or sum(b is not None for b in pat) < 8:
+                    continue
+                hn = self.N.count(pat)
+                if len(hn) != 1 or hn[0] != s:
+                    continue
+                ho = self.O.count(pat)
+                if len(ho) == 1:
+                    return pat, rva - s, ho[0] + (rva - s)
+        return None
+
+    def code_peer(self, t):
+        if t in self._code:
+            return self._code[t]
+        r = None
+        for n in range(16, 161, 8):
+            pat = ds.wild_mask(self.N.b, t, n)
+            if not pat or sum(b is not None for b in pat) < 8 or len(self.N.count(pat)) != 1:
+                continue
+            ho = self.O.count(pat)
+            r = ho[0] if len(ho) == 1 else None
+            break
+        if r is None:  # identical twin functions: same copy index among an equal number of copies
+            pat = ds.wild_mask(self.N.b, t, 160)
+            if pat:
+                hn, ho = self.N.count(pat, 5), self.O.count(pat, 5)
+                if 2 <= len(hn) == len(ho) <= 4 and t in hn:
+                    r = ho[hn.index(t)]
+        self._code[t] = r
+        return r
+
+    def data_peer(self, t, lo, hi):
+        for p in ds.find_refs(self.N.b, self.N.secs, t)[:40]:
+            if lo <= p < hi:
+                continue
+            i = ds.insn_at_disp(self.N.b, p)
+            if not i:
+                continue
+            a = self.code_peer(i.address)
+            if a is None:
+                continue
+            q = a + (p - i.address)
+            return q + 4 + struct.unpack_from("<i", self.O.b, q)[0]
+        return None
+
+    def same_meaning(self, rva, n, orva):
+        bad = []
+        for ins, fo, kind, t in fields(self.N.b, rva, rva + n):
+            if kind == "code" and rva <= t < rva + n:
+                continue
+            q = orva + (fo - rva)
+            ot = orva + (ins.address + ins.size - rva) + struct.unpack_from("<i", self.O.b, q)[0]
+            if kind == "code":
+                peer = self.code_peer(t)
+            else:
+                peer = self.data_peer(t, rva, rva + n)
+                if peer is None and self.N.sec(t) == ".rdata" and self.O.sec(ot) == ".rdata" and self.N.b[t:t + 16] == self.O.b[ot:ot + 16]:
+                    peer = ot
+            if peer != ot:
+                bad.append("%s %X -> %X (expected %s)" % (kind, t, ot, "?" if peer is None else "%X" % peer))
+        return bad
+
+
+def dep_bytes(img, d):
+    rva = int(d["rva"], 16)
+    return bytes(int(x, 16) for x in d["bytes"].split()) if "bytes" in d else img.b[rva:rva + int(d["len"])]
+
+
+def derive(rel, deps, d):
+    """fields to add to dep d, or (None, why)"""
+    rva = int(d["rva"], 16)
+    b = dep_bytes(rel.N, d)
+    if rel.N.b[rva:rva + len(b)] != b:
+        return None, "3.00.02 dump bytes differ from patches.json"
+    if not rel.N.is_exec(rva):  # data dep: reached through the group's own code dep
+        for e in deps:
+            if e["group"] != d["group"] or e is d or not rel.N.is_exec(int(e["rva"], 16)):
+                continue
+            er = int(e["rva"], 16)
+            for ins, fo, kind, t in fields(rel.N.b, er, er + len(dep_bytes(rel.N, e))):
+                if kind == "data" and t == rva:
+                    return {"anchor": "0x%X" % ins.address, "disp_off": ins.disp_offset, "insn_len": ins.size}, None
+        return None, "data dep without a code dep that references it"
+    if insns(rel.N.b, rva, rva + len(b)) is None:
+        return None, "not decodable"
+    got = rel.pattern(rva, len(b))
+    if not got:
+        return None, "no pattern unique in both builds"
+    pat, poff, orva = got
+    bad = rel.same_meaning(rva, len(b), orva)
+    if bad:
+        return None, "meaning differs on the other build: " + "; ".join(bad)
+    return {"pattern": ds.to_str(pat), "poff": poff}, None
+
+
+def main(argv):
+    args = [a for a in argv if not a.startswith("--")]
+    groups = next((a.split("=", 1)[1].split(",") for a in argv if a.startswith("--groups=")), None)
+    rel = Rel(Img(args[0]), Img(args[1]))
+    path = MOD / "patches.json"
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    deps = doc["deps"]
+    ok = 0
+    report = []
+    for d in deps:
+        if groups and d["group"] not in groups:
+            continue
+        for k in ("pattern", "poff", "anchor", "disp_off", "insn_len"):
+            d.pop(k, None)
+        add, why = derive(rel, deps, d)
+        if add:
+            d.update(add)
+            ok += 1
+        report.append({"group": d["group"], "rva": d["rva"], "ok": bool(add), "why": why or ""})
+        print("%-6s %9s %s" % (d["group"], d["rva"], "OK" if add else "SKIP " + why), flush=True)
+    # anchors must point at a dep that itself got a pattern
+    for d in deps:
+        if "anchor" in d and not any(e["group"] == d["group"] and int(e["rva"], 16) == int(d["anchor"], 16) and "pattern" in e for e in deps):
+            print("%-6s %9s SKIP anchor dep has no pattern" % (d["group"], d["rva"]))
+            for k in ("anchor", "disp_off", "insn_len"):
+                d.pop(k)
+            ok -= 1
+    print("%d deps relocatable" % ok)
+    if "--write" in argv:
+        path.write_text(json.dumps(doc, indent=2, ensure_ascii=False), encoding="utf-8", newline="\n")
+        print("patches.json updated")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

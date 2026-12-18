@@ -65,8 +65,9 @@ struct Item {
 // VPtr slots: known build only, verified by value). Logs why a site is skipped.
 bool Resolve(uint8_t* base, const gen::Site& s, const std::vector<Range>& ranges, bool known, Item& it, LogFn log);
 
-// original code a group's caves reproduce or rely on (patches.json "deps"); known build only
-bool DepsOk(uint8_t* base, const char* group, LogFn log);
+// original code a group's caves reproduce or rely on (patches.json "deps"): known build = fixed RVA + exact bytes / hash
+// (unchanged); other builds (#330) = the dep's unique pattern (or its anchor + exact bytes for a data dep)
+bool DepsOk(uint8_t* base, const char* group, bool known, LogFn log);
 
 // The decrypt-wait sentinels: sites W1, P1, L1, P3g spread over .text (in site-table order; a missing id leaves its slot
 // null). pat = the first one's pattern for the unknown-build scan; patOk false when there is no first sentinel or its
