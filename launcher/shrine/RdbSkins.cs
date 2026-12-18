@@ -21,6 +21,7 @@ namespace Shrine {
         public int AssetCount;
         public List<uint> AssetHashes = new List<uint>();
         public List<string> BodyPartMasks = new List<string>();
+        public string MaskEra; // BodyPartMasks.EraLegacy / EraCurrent: row numbering the mask files were written for
         public long Bytes;
     }
 
@@ -107,6 +108,8 @@ namespace Shrine {
                         using (var dst = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {
                             CopyBounded(src, dst, MaxArchiveEntryBytes);
                         }
+                        // keep the entry time: BodyPartMask row numbering is chosen by when the mask was written
+                        try { File.SetLastWriteTimeUtc(target, entry.LastWriteTime.UtcDateTime); } catch { }
                     }
                 }
                 return;
@@ -448,14 +451,18 @@ namespace Shrine {
                         if (det.BodyPartMasks.Count > 0) {
                             string maskDir = Path.Combine(skinDir, "masks");
                             Directory.CreateDirectory(maskDir);
+                            DateTime newest = DateTime.MinValue;
                             foreach (string mf in det.BodyPartMasks) {
                                 string mn = Path.GetFileName(mf);
                                 string dst = Path.Combine(maskDir, mn);
                                 if (!File.Exists(dst)) {
                                     File.Copy(mf, dst, false);
                                     rec.BodyPartMasks.Add(mn);
+                                    DateTime t = File.GetLastWriteTimeUtc(mf);
+                                    if (t > newest) newest = t;
                                 }
                             }
+                            rec.MaskEra = BodyPartMasks.EraFromTime(newest);
                         }
                     }
 
@@ -726,25 +733,30 @@ namespace Shrine {
             SyncAllBodyPartMasks(root, skins, forceVanilla);
         }
 
+        // BodyPartMask.ini support is native (BodyPartMasks.cs: LFM layer 31 overriding the body mesh mask table). Older
+        // builds mirrored the ini into mods\shrine-<slug>\ for a third-party plugin; those copies are removed.
+        public static BodyPartMasks.SyncResult LastMaskSync;
         static void SyncAllBodyPartMasks(string root, List<SkinRecord> skins, bool forceVanilla) {
+            var enabled = new List<BodyPartMasks.SkinMasks>();
             foreach (var sk in skins) {
-                if (sk.BodyPartMasks == null || sk.BodyPartMasks.Count == 0) continue;
-                if (!forceVanilla && sk.Enabled) {
-                    string srcDir = Path.Combine(root, SkinsFolder, sk.Slug, "masks");
-                    string dstDir = Path.Combine(root, "mods", "shrine-" + sk.Slug);
-                    if (Directory.Exists(srcDir)) {
-                        Directory.CreateDirectory(dstDir);
-                        foreach (string mn in sk.BodyPartMasks) {
-                            string src = Path.Combine(srcDir, mn);
-                            string dst = Path.Combine(dstDir, mn);
-                            if (File.Exists(src) && !AtomicIo.IsLink(src))
-                                File.Copy(src, dst, true);
-                        }
-                    }
-                } else {
-                    CleanMirroredMasks(root, sk.Slug);
-                }
+                CleanMirroredMasks(root, sk.Slug);
+                if (forceVanilla || !sk.Enabled || sk.BodyPartMasks == null || sk.BodyPartMasks.Count == 0) continue;
+                enabled.Add(BodyPartMasks.LoadSkinMasks(Path.Combine(root, SkinsFolder, sk.Slug), sk));
             }
+            var res = BodyPartMasks.Sync(root, enabled);
+            LastMaskSync = res;
+            if (res.LayerActive || res.Notes.Count > 0) {
+                try {
+                    ActivityLog.Record(root, "BODY_MASKS", (res.LayerActive ? res.RowsChanged + " body mesh row set(s) applied" : "no body mask layer")
+                        + (res.Notes.Count > 0 ? "; " + string.Join("; ", res.Notes) : ""));
+                } catch { }
+            }
+        }
+
+        // Game patch changed the shipped mask table under our layer: rebuild from the current skins.
+        public static void RefreshBodyMasksIfStale(string root) {
+            if (string.IsNullOrEmpty(root) || !BodyPartMasks.NeedsRefresh(root) || LiveBridge.IsGameRunning()) return;
+            try { SyncAllBodyPartMasks(root, ReadAll(root), false); } catch { }
         }
 
         static void CleanMirroredMasks(string root, string slug) {
@@ -1168,6 +1180,7 @@ namespace Shrine {
                 { "assetCount", rec.AssetCount },
                 { "assetHashes", rec.AssetHashes.Select(h => (object)h).ToArray() },
                 { "bodyPartMasks", rec.BodyPartMasks.Select(m => (object)m).ToArray() },
+                { "maskEra", rec.MaskEra ?? "" },
                 { "bytes", rec.Bytes }
             };
             string json = new JavaScriptSerializer().Serialize(dict);
@@ -1195,6 +1208,7 @@ namespace Shrine {
                 if (ah != null) foreach (var x in ah) rec.AssetHashes.Add(Convert.ToUInt32(x, CultureInfo.InvariantCulture));
                 var bm = obj.ContainsKey("bodyPartMasks") ? obj["bodyPartMasks"] as object[] : null;
                 if (bm != null) foreach (var x in bm) rec.BodyPartMasks.Add(Convert.ToString(x, CultureInfo.InvariantCulture));
+                if (obj.ContainsKey("maskEra")) rec.MaskEra = Convert.ToString(obj["maskEra"], CultureInfo.InvariantCulture);
                 if (rec.AssetCount == 0) rec.AssetCount = rec.AssetHashes.Count;
                 return rec;
             } catch {

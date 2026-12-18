@@ -2216,8 +2216,10 @@ namespace Shrine {
                 && new FileInfo(Path.Combine(skinPkg, "root.rdx")).Length == origRdxBytes.Length + 24,
                 "Enabling 3 skins backs up vanilla root.rdb/rdx and appends 3 non-colliding .fdata entries to root.rdx (remapping duplicate 0x98989898)");
             Check(Directory.GetFiles(skinPkg, "0x*.fdata").Length == 3
-                && File.Exists(Path.Combine(skinGame, "mods", "shrine-" + aRes.Slug, "Alice-BodyPartMask.ini")),
-                "Active skins deploy 3 unique .fdata files into package/ and mirror BodyPartMask.ini into mods/");
+                && !Directory.Exists(Path.Combine(skinGame, "mods", "shrine-" + aRes.Slug))
+                && RdbSkins.LastMaskSync != null && !RdbSkins.LastMaskSync.LayerActive
+                && !File.Exists(Path.Combine(skinGame, "archive", "lfm_order_31.bin")),
+                "Active skins deploy 3 unique .fdata files; BodyPartMask is native (no mods/ mirror, a mask with no rows writes nothing)");
 
             var overlaps = RdbSkins.DetectOverlaps(RdbSkins.ReadAll(skinGame));
             Check(overlaps.ContainsKey(yRes.ModName) && overlaps.ContainsKey(yRes2.ModName) && !overlaps.ContainsKey(aRes.ModName),
@@ -2247,6 +2249,8 @@ namespace Shrine {
             slib.Delete(slib.Read().First(m => m.Name == yRes2.ModName), false);
             Check(slib.Read().Count(m => m.IsSkin) == 2,
                 "Library.Delete removes managed skin cleanly");
+
+            BodyMaskChecks(temp);
         }
 
         static byte[] BuildFakeRdx(Tuple<ushort, uint>[] entries) {
@@ -2444,6 +2448,162 @@ namespace Shrine {
             var data = new byte[size];
             for (int i = 0; i < data.Length; i++) data[i] = (byte)(seed + i);
             File.WriteAllBytes(path, data);
+        }
+
+        // BodyPartMask.ini -> LFM layer 31 over the body mesh mask table (BodyPartMasks.cs)
+        static void BodyMaskChecks(string temp) {
+            const string aliceIni = "[BodyPartMask]\r\n; \u8896\u795e 3DC,3DD,3DB,3DF,3DE\r\n;your mod - equipment index\r\n;Indices = 3C9,3C8\r\nIndices = 219\r\n\r\n"
+                + "; hide all body mesh, remove ;\r\nHideRows = 1,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30\r\n\r\n"
+                + "; show all body mesh\r\n;ShowRows = 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30\r\n"
+                + ": You can refer to body.png for specific details\r\n; ShowRows = 5\r\n";
+            var ar = BodyPartMasks.ParseIni(aliceIni);
+            Check(ar.Count == 1 && ar[0].Indices.Count == 1 && ar[0].Indices[0] == 0x219 && ar[0].Hide == 0x7FFFFFFAu && ar[0].Show == 0,
+                "BodyPartMasks.ParseIni reads the real Alice SB X Nikke mask (index 0x219, rows 1,3-30 hidden, comments ignored)");
+            var mr = BodyPartMasks.ParseIni("[A]\nIndices=3C9, 0x3C8\nShowRows=5\n[B]\nIndices=10\nHideRows=4 ; neck\n");
+            Check(mr.Count == 2 && mr[0].Indices.SequenceEqual(new[] { 0x3C9, 0x3C8 }) && mr[0].Show == 0x20u && mr[1].Hide == 0x10u,
+                "BodyPartMasks.ParseIni handles several sections, hex indices with 0x, ShowRows and trailing comments");
+            Check(BodyPartMasks.EraFromTime(new DateTime(2026, 12, 6, 0, 0, 0, DateTimeKind.Utc)) == BodyPartMasks.EraLegacy
+                && BodyPartMasks.EraFromTime(new DateTime(2026, 12, 20, 0, 0, 0, DateTimeKind.Utc)) == BodyPartMasks.EraCurrent,
+                "Masks written before DLC 2 use the old row numbering, newer ones the live numbering");
+
+            // Fake game: live table = 26 new rows in front of the 1634 pre-DLC2 rows (like DLC 2 shifting the rows).
+            uint[] old = BodyPartMasks.LegacyKeys();
+            Check(old.Length == 1634 && old[0x219] == 0x332B47D7u, "Embedded pre-DLC2 key list (1634 rows, 0x219 = Heir's Shinobi Garment F)");
+            const int shift = 26;
+            int rows = old.Length + shift;
+            var table = new byte[8 + 20 * rows];
+            table[1] = 0x22; table[2] = 0x04; table[3] = 0x20;
+            Buffer.BlockCopy(BitConverter.GetBytes((uint)rows), 0, table, 4, 4);
+            for (int i = 0; i < rows; i++) {
+                uint key = i < shift ? 0xA0000000u + (uint)i : old[i - shift];
+                Buffer.BlockCopy(BitConverter.GetBytes(key), 0, table, 8 + 20 * i, 4);
+                Buffer.BlockCopy(BitConverter.GetBytes(i % 7 == 0 ? 0x3FF0u : 0u), 0, table, 8 + 20 * i + 8, 4);
+            }
+            Check(BodyPartMasks.IsMaskTable(table) && BodyPartMasks.ResolveRow(table, 0x219, BodyPartMasks.EraLegacy) == 0x219 + shift
+                && BodyPartMasks.ResolveRow(table, 0x219, BodyPartMasks.EraCurrent) == 0x219
+                && BodyPartMasks.ResolveRow(table, rows + 5, BodyPartMasks.EraCurrent) == -1,
+                "Old row numbers follow their key into the live table; live numbers are used as-is; unknown rows are skipped");
+
+            string g = Path.Combine(temp, "MaskGame");
+            string pkg = Path.Combine(g, "package");
+            string adir = Path.Combine(g, "archive");
+            Directory.CreateDirectory(pkg);
+            Directory.CreateDirectory(adir);
+            File.WriteAllBytes(Path.Combine(g, "Nioh3.exe"), Encoding.ASCII.GetBytes("EXE"));
+            File.WriteAllBytes(Path.Combine(pkg, "root.rdx"), BuildFakeRdx(new[] { Tuple.Create((ushort)0, 0x11223344u) }));
+            File.WriteAllBytes(Path.Combine(pkg, "root.rdb"), BuildFakeRdb(new[] {
+                Tuple.Create(0x5072E8D0u, 0x563BDEF1u, 20u, (ushort)0), Tuple.Create(0x88296E01u, 0x563BDEF1u, 20u, (ushort)0) }));
+            WriteFakeLfm(adir, 3, new[] { "/11/" + new string('1', 62), BodyPartMasks.TablePath }, new[] { Encoding.ASCII.GetBytes("other"), table });
+            string archSha = Hash(Path.Combine(adir, "archive_03.bin"));
+            var baseRead = Lfm.Read(adir, BodyPartMasks.TablePath, 32);
+            Check(baseRead != null && baseRead.SequenceEqual(table), "Lfm.Read finds and inflates a chunked zlib entry by path");
+
+            string aliceZip = Path.Combine(temp, "mask-alice.zip");
+            WriteZipDated(aliceZip, new[] { "nioh3modmanifest.json", "common/0x5072E8D0.g1m", "common/Alice SB X Nikke-BodyPartMask.ini" },
+                new[] { Encoding.UTF8.GetBytes("{\"mod_name\":\"Alice SB X Nikke\",\"common_files_dir\":\"common\"}"), Encoding.ASCII.GetBytes("ALICE"), Encoding.UTF8.GetBytes(aliceIni) },
+                new DateTime(2026, 12, 6, 1, 37, 0));
+            string newZip = Path.Combine(temp, "mask-new.zip");
+            WriteZipDated(newZip, new[] { "nioh3modmanifest.json", "common/0x88296E01.g1m", "common/New-BodyPartMask.ini" },
+                new[] { Encoding.UTF8.GetBytes("{\"mod_name\":\"New Outfit\",\"common_files_dir\":\"common\"}"), Encoding.ASCII.GetBytes("NEW"),
+                    Encoding.UTF8.GetBytes("[BodyPartMask]\nIndices=7\nShowRows=4,5\n") },
+                new DateTime(2026, 12, 20, 12, 0, 0));
+            var lib = new Library(g);
+            var a = lib.ImportSkinPack(aliceZip);
+            var n = lib.ImportSkinPack(newZip);
+            var recs = RdbSkins.ReadAll(g);
+            Check(recs.First(r => r.Slug == a.Slug).MaskEra == BodyPartMasks.EraLegacy && recs.First(r => r.Slug == n.Slug).MaskEra == BodyPartMasks.EraCurrent,
+                "Import keeps the mask file date and records the row numbering (Dec 6 = old, Dec 20 = live)");
+
+            lib.Toggle(lib.Read().First(m => m.Name == a.ModName));
+            string order31 = Path.Combine(adir, "lfm_order_31.bin");
+            var over = Lfm.Read(adir, BodyPartMasks.TablePath, 32);
+            int aliceRow = 0x219 + shift;
+            bool onlyAlice = over != null && over.Length == table.Length;
+            if (onlyAlice)
+                for (int i = 0; i < rows; i++)
+                    if (BodyPartMasks.RowMask(over, i) != (i == aliceRow ? 0x7FFFFFFAu : BodyPartMasks.RowMask(table, i))) { onlyAlice = false; break; }
+            Check(File.Exists(order31) && File.Exists(Path.Combine(adir, "archive_31.bin")) && File.Exists(Path.Combine(adir, "load_inf_31.bin")) && onlyAlice
+                && Hash(Path.Combine(adir, "archive_03.bin")) == archSha && Lfm.Read(adir, BodyPartMasks.TablePath, 31).SequenceEqual(table),
+                "Enabling Alice writes LFM layer 31 where only Heir's Shinobi Garment's row hides the body; the shipped archive is untouched");
+
+            lib.Toggle(lib.Read().First(m => m.Name == n.ModName));
+            over = Lfm.Read(adir, BodyPartMasks.TablePath, 32);
+            Check(BodyPartMasks.RowMask(over, aliceRow) == 0x7FFFFFFAu && BodyPartMasks.RowMask(over, 7) == (BodyPartMasks.RowMask(table, 7) & ~0x30u)
+                && RdbSkins.LastMaskSync.LayerActive && RdbSkins.LastMaskSync.RowsChanged == 2,
+                "Two outfits' masks combine in one layer (old-numbered Alice + live-numbered ShowRows)");
+
+            var vEnter = VanillaLaunch.EnterVanillaMode(g);
+            Check(vEnter.IsVanilla && !File.Exists(order31) && !File.Exists(Path.Combine(adir, "archive_31.bin")),
+                "Vanilla mode removes the body mask layer");
+            VanillaLaunch.RestoreMods(g);
+            Check(File.Exists(order31), "Restoring mods brings the body mask layer back");
+
+            foreach (var m in lib.Read()) if (m.Enabled) lib.Toggle(m);
+            Check(!File.Exists(order31) && !File.Exists(Path.Combine(adir, "archive_31.bin")) && !File.Exists(Path.Combine(adir, "load_inf_31.bin"))
+                && !File.Exists(Path.Combine(adir, BodyPartMasks.StateFileName)) && Lfm.Read(adir, BodyPartMasks.TablePath, 32).SequenceEqual(table),
+                "Turning the outfits off deletes layer 31: the game reads the shipped table again");
+
+            File.WriteAllBytes(order31, Encoding.ASCII.GetBytes("someone else's layer"));
+            lib.Toggle(lib.Read().First(m => m.Name == a.ModName));
+            Check(File.ReadAllText(order31) == "someone else's layer" && RdbSkins.LastMaskSync.Notes.Any(x => x.Contains("belongs to something else")),
+                "A layer 31 that Mod Forge did not write is never overwritten");
+            lib.Toggle(lib.Read().First(m => m.Name == a.ModName));
+            File.Delete(order31);
+        }
+
+        static void WriteZipDated(string path, string[] names, byte[][] payloads, DateTime when) {
+            using (var stream = File.Create(path))
+            using (var zip = new ZipArchive(stream, ZipArchiveMode.Create)) {
+                for (int i = 0; i < names.Length; i++) {
+                    var entry = zip.CreateEntry(names[i]);
+                    entry.LastWriteTime = new DateTimeOffset(when, TimeSpan.Zero);
+                    using (var output = entry.Open()) output.Write(payloads[i], 0, payloads[i].Length);
+                }
+            }
+        }
+
+        // archive_NN.bin (entries zlib-chunked like the game's) + lfm_order_NN.bin
+        static void WriteFakeLfm(string adir, int nn, string[] paths, byte[][] datas) {
+            var blobs = new List<byte[]>();
+            foreach (var d in datas) {
+                var ms = new MemoryStream();
+                for (int p = 0; p < d.Length; p += 0x4000) {
+                    int len = Math.Min(0x4000, d.Length - p);
+                    var z = new MemoryStream();
+                    z.WriteByte(0x78); z.WriteByte(0x9C);
+                    using (var ds = new DeflateStream(z, CompressionLevel.Optimal, true)) ds.Write(d, p, len);
+                    z.Write(new byte[4], 0, 4);   // adler (not checked by the reader)
+                    byte[] zb = z.ToArray();
+                    ms.Write(BitConverter.GetBytes(0x8000u | (uint)zb.Length), 0, 4);
+                    ms.Write(zb, 0, zb.Length);
+                    while (ms.Length % 16 != 0) ms.WriteByte(0);
+                }
+                blobs.Add(ms.ToArray());
+            }
+            var arc = new MemoryStream();
+            var w = new BinaryWriter(arc);
+            w.Write(Encoding.ASCII.GetBytes("LFMB")); w.Write(0u); w.Write((uint)paths.Length); w.Write(0u); w.Write(0UL); w.Write(0x1000UL);
+            long off = 0x1000;
+            for (int i = 0; i < paths.Length; i++) {
+                w.Write((ulong)off); w.Write((ulong)datas[i].Length); w.Write((ulong)blobs[i].Length); w.Write(1u); w.Write(0u);
+                off += (blobs[i].Length + 0xFFF) & ~0xFFF;
+            }
+            for (int i = 0; i < paths.Length; i++) {
+                while (arc.Length % 0x1000 != 0) arc.WriteByte(0);
+                arc.Write(blobs[i], 0, blobs[i].Length);
+            }
+            File.WriteAllBytes(Path.Combine(adir, "archive_" + nn.ToString("00") + ".bin"), arc.ToArray());
+            var o = new MemoryStream();
+            var ow = new BinaryWriter(o);
+            byte[] dirs = Encoding.ASCII.GetBytes("archive\0");
+            int toff = 0x28, dirOff = toff + 12 * paths.Length, pathOff = dirOff + dirs.Length;
+            ow.Write(Encoding.ASCII.GetBytes("LFMO")); ow.Write(1u); ow.Write((uint)paths.Length); ow.Write(0x20u); ow.Write((uint)toff); ow.Write((uint)dirOff); ow.Write((uint)pathOff); ow.Write(0u);
+            ow.Write(0u); ow.Write((uint)dirOff);
+            int so = pathOff;
+            for (int i = 0; i < paths.Length; i++) { ow.Write(0u); ow.Write((uint)i); ow.Write((uint)so); so += paths[i].Length + 1; }
+            ow.Write(dirs);
+            foreach (var p in paths) ow.Write(Encoding.ASCII.GetBytes(p + "\0"));
+            File.WriteAllBytes(Path.Combine(adir, "lfm_order_" + nn.ToString("00") + ".bin"), o.ToArray());
         }
 
         static void WriteZip(string path, string[] names, byte[][] payloads) {

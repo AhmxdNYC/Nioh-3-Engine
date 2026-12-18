@@ -63,6 +63,7 @@ namespace Shrine {
                 string repairRoot = root;
                 if (string.IsNullOrEmpty(repairRoot) && File.Exists(settings)) repairRoot = File.ReadAllText(settings).Trim();
                 LegacyAsiRepair.Run(repairRoot);
+                if (!Has(args, "--selftest")) RdbSkins.RefreshBodyMasksIfStale(repairRoot);
             } catch { }
             if (Has(args, "--launch-game") || Has(args, "--check-update-prompt")) {
                 bool postPrompt = Has(args, "--check-update-prompt");
