@@ -830,7 +830,8 @@ namespace Shrine {
                     foreach (var yf in yMod.Files) {
                         FdataIdrkLoc loc;
                         if (!fdataLocs.TryGetValue(yf.NameHash, out loc)) continue;
-                        if (!lookPlan.Bakes(sk.Slug, yf.NameHash)) continue;  // that look is shown by another outfit
+                        matched++;
+                        if (!lookPlan.Bakes(sk.Slug, yf.NameHash)) continue;  // that look is shown whole by another outfit
                         replacements[yf.NameHash] = new RdbReplacement {
                             NameHash = yf.NameHash,
                             TkidHash = yf.TkidHash,
@@ -842,7 +843,6 @@ namespace Shrine {
                             FdataOffset = loc.Offset,
                             FdataEntrySize = loc.EntrySize
                         };
-                        matched++;
                     }
                     if (matched == 0)
                         throw new IOException("Skin \"" + sk.DisplayName + "\" has no valid IDRK entries in its .fdata archive.");
@@ -877,6 +877,7 @@ namespace Shrine {
             }
 
             state.ManagedFdatas = newManagedFdatas;
+            state.LookPlan = 1;
             state.PatchedRdbSha256 = Sha256Bytes(rebuiltRdb);
             state.PatchedRdxSha256 = Sha256Bytes(rebuiltRdx);
             SaveRdbState(pkgDir, statePath, state);
@@ -886,6 +887,18 @@ namespace Shrine {
         // BodyPartMask.ini support is native (BodyPartMasks.cs: LFM layer 31 overriding the body mesh mask table). Older
         // builds mirrored the ini into mods\shrine-<slug>\ for a third-party plugin; those copies are removed.
         public static BodyPartMasks.SyncResult LastMaskSync;
+        // The package was baked one-mod-per-look (or nothing is baked). An older bake can mix two mods in one look: the
+        // Outfits tab offers nothing from it and the next Mod Forge start with the game closed re-bakes.
+        public static bool BakedWithLookPlan(string root) {
+            try {
+                string pkgDir = Path.Combine(root, "package");
+                var st = LoadRdbState(Path.Combine(pkgDir, StateFileName));
+                return st.LookPlan >= 1 || st.ManagedFdatas.Count == 0;
+            } catch {
+                return false;
+            }
+        }
+
         static bool sIsLooseInGame(Dictionary<uint, VanillaRdbEntry> vanilla, List<SkinRecord> skins, uint h) {
             if (vanilla != null && vanilla.ContainsKey(h)) return true;
             return skins.Any(s => s.Kind != "loose" && s.AssetHashes.Contains(h));  // packed (.fdata) mods: their own entries
@@ -977,6 +990,10 @@ namespace Shrine {
                     bool masked = skins.Any(sk => sk.Enabled && ((sk.BodyPartMasks != null && sk.BodyPartMasks.Count > 0) || sk.Features.Count > 0));
                     bool mirror = skins.Any(sk => Directory.Exists(Path.Combine(root, "mods", "shrine-" + sk.Slug)));
                     need = mirror || (vanilla ? BodyPartMasks.LayerPresent(root) : masked && !BodyPartMasks.LayerPresent(root));
+                }
+                if (!vanilla && !BakedWithLookPlan(root) && ReadAll(root).Any(sk => sk.Enabled)) {
+                    SyncPackageRdb(root, false);  // test7 and older bakes: one look could hold two mods' files (YoRHa crash)
+                    return;
                 }
                 if (need) SyncAllBodyPartMasks(root, ReadAll(root), vanilla);
                 else if (!vanilla && OutfitWardrobe.Stale(root) && ReadAll(root).Any(sk => sk.Enabled))
@@ -1542,6 +1559,7 @@ namespace Shrine {
             public string PatchedRdbSha256 = "";
             public string PatchedRdxSha256 = "";
             public List<string> ManagedFdatas = new List<string>();
+            public int LookPlan;  // 1: baked one-mod-per-look (2.0.11-test8+); 0: an older bake that may mix two mods in a look
         }
 
         static RdbState LoadRdbState(string path) {
@@ -1554,6 +1572,7 @@ namespace Shrine {
                 if (obj.ContainsKey("origRdxSha256")) st.OrigRdxSha256 = Convert.ToString(obj["origRdxSha256"], CultureInfo.InvariantCulture) ?? "";
                 if (obj.ContainsKey("patchedRdbSha256")) st.PatchedRdbSha256 = Convert.ToString(obj["patchedRdbSha256"], CultureInfo.InvariantCulture) ?? "";
                 if (obj.ContainsKey("patchedRdxSha256")) st.PatchedRdxSha256 = Convert.ToString(obj["patchedRdxSha256"], CultureInfo.InvariantCulture) ?? "";
+                if (obj.ContainsKey("lookPlan")) st.LookPlan = Convert.ToInt32(obj["lookPlan"], CultureInfo.InvariantCulture);
                 var mf = obj.ContainsKey("managedFdatas") ? obj["managedFdatas"] as object[] : null;
                 if (mf != null) foreach (var x in mf) st.ManagedFdatas.Add(Convert.ToString(x, CultureInfo.InvariantCulture));
             } catch { }
@@ -1567,7 +1586,8 @@ namespace Shrine {
                 { "origRdxSha256", st.OrigRdxSha256 ?? "" },
                 { "patchedRdbSha256", st.PatchedRdbSha256 ?? "" },
                 { "patchedRdxSha256", st.PatchedRdxSha256 ?? "" },
-                { "managedFdatas", st.ManagedFdatas.Select(x => (object)x).ToArray() }
+                { "managedFdatas", st.ManagedFdatas.Select(x => (object)x).ToArray() },
+                { "lookPlan", st.LookPlan }
             };
             string json = new JavaScriptSerializer().Serialize(dict);
             AtomicIo.WriteBytesAtomic(pkgDir, path, new UTF8Encoding(false).GetBytes(json), "shrine-rdb-state.json is a link.");

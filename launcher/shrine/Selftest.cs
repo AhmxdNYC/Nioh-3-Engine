@@ -2694,6 +2694,18 @@ namespace Shrine {
                 RdbSkins.RefreshBodyMasksIfStale(g);
                 Check(layerWaited && tsvKept && File.Exists(fpPath),
                       "Mod Forge start while the game runs: the mask layer is left for later, the Outfits tab file is refreshed in place (never deleted)");
+                // a package baked by test7 or older (no one-mod-per-look): nothing offered while the game runs, re-baked at the next start
+                string stP = Path.Combine(pkg, RdbSkins.StateFileName);
+                File.WriteAllText(stP, File.ReadAllText(stP).Replace(",\"lookPlan\":1", ""));
+                bool oldBake = !RdbSkins.BakedWithLookPlan(g);
+                LiveBridge.GameRunningOverride = () => true;
+                File.Delete(tsvP);
+                RdbSkins.RefreshBodyMasksIfStale(g);
+                bool noneOffered = !File.Exists(tsvP) || OutfitWardrobe.Parse(File.ReadAllText(tsvP)).All(o => !o.Checked);
+                LiveBridge.GameRunningOverride = prevRun;
+                RdbSkins.RefreshBodyMasksIfStale(g);
+                Check(oldBake && noneOffered && RdbSkins.BakedWithLookPlan(g) && File.ReadAllText(stP).Contains("\"lookPlan\":1"),
+                      "An older bake (looks may mix two mods): the Outfits tab offers nothing from it, the next start with the game closed re-bakes");
             }
             VanillaLaunch.EnterVanillaMode(g);
             RdbSkins.RefreshBodyMasksIfStale(g);

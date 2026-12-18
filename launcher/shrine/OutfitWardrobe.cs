@@ -226,7 +226,8 @@ namespace Shrine {
             if (on.Count == 0) return list;
             var ix = LoadIndex(root);
             if (ix == null) return null;
-            var lp = RdbSkins.PlanLooks(root, on);  // null: root.rdb unreadable -> every line unchecked (nothing offered)
+            // null: root.rdb unreadable, or still an older bake (mixed looks possible) -> every line unchecked (nothing offered)
+            var lp = RdbSkins.BakedWithLookPlan(root) ? RdbSkins.PlanLooks(root, on) : null;
             if (lp != null) unsafeLooks.AddRange(lp.Bad.Keys);
             foreach (var sk in RdbSkins.BakeOrder(on)) {
                 var all = ArmorIndex.Replaced(sk.AssetHashes).Where(h => h.ModelHit).Select(h => h.Key).ToList();
