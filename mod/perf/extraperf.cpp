@@ -112,6 +112,7 @@ const int kPamPctLv[5] = {100, 75, 50, 25, 10};
 // ParticleVisibility (QoL & Visuals): every effect's colour and opacity x pct through the engine's EffectColorScaler.
 // Count unchanged. 100 = the engine's value. Not part of any preset.
 volatile LONG g_pvisPct = 100;
+volatile LONG g_psizePct = 100;  // ParticleSize: GPU particle quad size (the shader DLL's kernel twins, psoswap_ptcl.inc)
 bool g_pamInst = false;
 volatile LONG g_rdPct = 100;  // #67225: 50..100, step 5. 100 = the game's distance. Handheld 60 sets 70; other presets leave it alone.
 bool g_rdFromPreset = false;
@@ -342,6 +343,7 @@ void Configure(const StartInfo& si) {
         if (pl > g_level[kParticles]) g_level[kParticles] = pl;
     }
     g_pvisPct = SnapPvis((int)GetPrivateProfileIntW(L"ExtraPerf", L"ParticleVisibility", 100, ini));
+    g_psizePct = SnapPsize((int)GetPrivateProfileIntW(L"ExtraPerf", L"ParticleSize", 100, ini));
     // XPRT: 0 = thin every effect pool evenly (each keeps >= 1 group), 1 = the engine's budget (later pools dropped whole)
     g_fxMode = GetPrivateProfileIntW(L"ExtraPerf", L"XPRTMode", 0, ini) == 1 ? 1 : 0;
     // GH #142: the character limit at UpdateCharacterLodDistance is the actor ACTIVATION distance (+0xAE14), not only a
@@ -449,6 +451,24 @@ void StepPvis(int dir) {  // +1 = more visible
     }
 }
 bool PvisAvailable() { return g_rco; }
+// ParticleSize: 100 / 80 / 60 / 40 / 25 % of the GPU particle quads (no engine knob: the shader DLL patches the kernels)
+const int kPsizeLv[5] = {100, 80, 60, 40, 25};
+int PsizeLevel(int pct) { return pct >= 90 ? 0 : pct >= 70 ? 1 : pct >= 50 ? 2 : pct >= 33 ? 3 : 4; }
+int SnapPsize(int pct) { return kPsizeLv[PsizeLevel(pct)]; }
+int PsizePct() { return (int)g_psizePct; }
+void SetPsizePct(int pct) {
+    pct = SnapPsize(pct);
+    const LONG old = InterlockedExchange(&g_psizePct, pct);
+    if (old != pct) XLOG("EXTRA: ParticleSize -> %d%%", pct);
+}
+void StepPsize(int dir) {  // +1 = bigger
+    const int l = PsizeLevel((int)g_psizePct);
+    if (dir == 0) SetPsizePct(100);
+    else {
+        const int n = l + (dir > 0 ? -1 : 1);
+        SetPsizePct(kPsizeLv[n < 0 ? 0 : n > 4 ? 4 : n]);
+    }
+}
 void SetPamInstalled(bool ok) {
     g_pamInst = ok;
     XLOG("EXTRA: particle amount %s (ParticleAmount %d%%)", ok ? "installed" : "NOT installed", PamPct());
@@ -692,7 +712,7 @@ void StatusLine(char* buf, unsigned n) {
     if (k > 0 && (unsigned)k < n) {  // #151195: scaled emitter calls since the last line (0 at 100 %)
         static uint64_t pp = 0;
         const uint64_t c = ep_pamCalls;
-        k += snprintf(buf + k, n - k, " ParticleAmount=%d%% ParticleVisibility=%d%%%s scaled emits %llu;", PamPct(), (int)g_pvisPct, g_pamInst ? "" : "(n/a)",
+        k += snprintf(buf + k, n - k, " ParticleAmount=%d%% ParticleVisibility=%d%% ParticleSize=%d%%%s scaled emits %llu;", PamPct(), (int)g_pvisPct, (int)g_psizePct, g_pamInst ? "" : "(n/a)",
                       (unsigned long long)(c - pp));
         pp = c;
     }
@@ -816,4 +836,13 @@ extern "C" void* ExtraPerfPropC(void* dst, const void* src, size_t n, uint32_t k
         for (size_t i = 0; i < n; i += 4) scaleFloat(p + i);
     }
     return r;
+}
+
+// Read by Nioh3FpsShaders.dll (psoswap_ptcl.inc) every 250 ms: the live levels for the GPU particle kernel twins.
+// Visibility goes to the kernels only while the row is available (the effect colour scaler hook is installed: same row,
+// same condition); size works on its own.
+extern "C" __declspec(dllexport) int Nioh3EngineFix_ParticleLook(int* visPct, int* sizePct) {
+    if (visPct) *visPct = extraperf::PvisAvailable() ? extraperf::PvisPct() : 100;
+    if (sizePct) *sizePct = extraperf::PsizePct();
+    return 1;
 }

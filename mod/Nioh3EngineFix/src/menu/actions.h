@@ -689,6 +689,8 @@ void Change(int id, int dir) {
         extraperf::StepPam(dir);
     } else if (id == kPvis) {  // Left/Right 100 / 60 / 35 / 15 / 5; A returns to 100. Falls through so the ini is marked dirty.
         extraperf::StepPvis(dir);
+    } else if (id == kPsize) {  // Left/Right 100 / 80 / 60 / 40 / 25; A returns to 100. Falls through so the ini is marked dirty.
+        extraperf::StepPsize(dir);
     } else if (id == kSharp) {  // #67772: Left/Right step, A cycles (wraps to the game's value)
         const int l = extraperf::SharpLevel(), nl = extraperf::kSharpLevels;
         extraperf::SetSharpLevel(dir == 0 ? (l + 1) % nl : std::clamp(l + dir, 0, nl - 1));

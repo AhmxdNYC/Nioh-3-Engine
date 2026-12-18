@@ -218,6 +218,8 @@ inline constexpr Entry kEntries[] = {
     {"ExtraPerf", "RenderDistance", "1.00"},
     {"ExtraPerf", "ParticleAmount", "100"},
     {"ExtraPerf", "ParticleVisibility", "100"},
+    {"ExtraPerf", "ParticleSize", "100"},
+    {"ExtraPerf", "ParticleLive", "0"},
     {"ExtraPerf", "SkipRenewFilter", "0"},
     {"VRR", "Tier30", "1"},
     {"VRR", "Tier60", "1"},

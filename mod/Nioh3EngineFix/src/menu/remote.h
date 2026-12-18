@@ -60,6 +60,10 @@ bool RemoteValue(int id, int& v) {
         v = extraperf::PvisPct();  // 100 / 60 / 35 / 15 / 5
         return true;
     }
+    if (id == kPsize) {
+        v = extraperf::PsizePct();  // 100 / 80 / 60 / 40 / 25
+        return true;
+    }
     if (id == kPam) {
         v = extraperf::PamPct();  // 100 / 75 / 50 / 25 / 10 = the Particles level
         return true;
@@ -190,6 +194,10 @@ static void RemoteSet(RemoteReq& q, int id, int cur, osd::OverlaySettings& o) {
             break;
         case kPvis:  // effect colour / opacity percent, snapped to 100 / 60 / 35 / 15 / 5
             extraperf::SetPvisPct(q.value);
+            MarkSet(id);
+            break;
+        case kPsize:  // GPU particle size percent, snapped to 100 / 80 / 60 / 40 / 25
+            extraperf::SetPsizePct(q.value);
             MarkSet(id);
             break;
         case kPam:  // #151195: percent -> the nearest Particles (XPRT) level (100 / 75 / 50 / 25 / 10)

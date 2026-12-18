@@ -138,6 +138,12 @@ int PvisPct();
 void SetPvisPct(int pct);
 void StepPvis(int dir);              // +1 more visible, -1 less, 0 = back to 100
 bool PvisAvailable();                // = the RCO cave is installed
+// ParticleSize (QoL & Visuals): GPU particle quad size x 100 / 80 / 60 / 40 / 25 % (Nioh3FpsShaders.dll patches the game's
+// particle vertex-builder kernels; psoswap_ptcl.inc). Live when armed at launch (any level < 100 or ParticleLive = 1).
+int SnapPsize(int pct);              // -> 100 / 80 / 60 / 40 / 25
+int PsizePct();
+void SetPsizePct(int pct);
+void StepPsize(int dir);             // +1 bigger, -1 smaller, 0 = back to 100
 
 // SkipRenewFilter (live via RCO1 ApplyS; default 0 = game, 1 = on in Handheld presets or opt-in):
 //   0 = game, 1 = skip full-res RenewFilter NoiseFilterPS + HighPassFilterPS (~0.50 ms on handhelds, scales with res on desktop)

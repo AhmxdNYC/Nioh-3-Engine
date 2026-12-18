@@ -202,6 +202,26 @@ void LookApply(int filter, int saturation, int contrast, int brightness, int war
     auto* a = Ready();
     if (a && a->PsLookApply) a->PsLookApply(filter, saturation, contrast, brightness, warmth, sharpen);
 }
+// Particle visibility / size: optional plain exports of the shader DLL (an older DLL = not armed)
+static HMODULE FsModule() {
+    HMODULE h = GetModuleHandleW(L"Nioh3FpsShaders.dll");
+    return h ? h : N3ModA("Nioh3FpsShaders");
+}
+bool PtclArmed() {
+    using Fn = int (*)();
+    HMODULE h = FsModule();
+    auto f = h ? (Fn)GetProcAddress(h, "Nioh3FpsShaders_PtclArmed") : nullptr;
+    return f && f();
+}
+const char* PtclStatus(char* buf, size_t n) {
+    using Fn = const char* (*)(char*, size_t);
+    if (!buf || !n) return buf;
+    buf[0] = 0;
+    HMODULE h = FsModule();
+    auto f = h ? (Fn)GetProcAddress(h, "Nioh3FpsShaders_PtclStatus") : nullptr;
+    const char* r = f ? f(buf, n) : nullptr;
+    return r ? r : buf;
+}
 const char* LookStatus(char* buf, size_t n) {
     auto* a = Ready();
     if (!a || !a->PsLookStatus || !buf || !n) {

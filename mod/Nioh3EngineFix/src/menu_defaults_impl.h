@@ -40,7 +40,7 @@ const char* DefaultPsKey(int what) {
 bool ResettableRow(int id) {
     if(id>=kSettingRow&&id<kSettingRow+kConfigN) return kConfigSettings[id-kSettingRow].kind!=setting_ui::Kind::Manual;
     if(id<0||id==kPage||id==kSave||id==kClose||ReadOnly(id))return false;
-    return DefaultCatalogIndex(id)>=0 || DefaultPsWhat(id)>=0 || id==kRd || id==kPam || id==kPvis || id==kVrs ||
+    return DefaultCatalogIndex(id)>=0 || DefaultPsWhat(id)>=0 || id==kRd || id==kPam || id==kPvis || id==kPsize || id==kVrs ||
         (id>=kCamRowFirst&&id<kCamRowFirst+kCamRowN) || (id>=kLookRowFirst&&id<kLookRowFirst+kLookRowN);
 }
 void ResetLegacyDefault(int id,const char* text) {
@@ -100,6 +100,7 @@ void ResetCurrentPage() {
             if(got>=0||(got==-1&&value==-1&&PsGet(kFrameMeterScaleWhat)>0))++changed;else ++missing;
         } else if(id==kRd){extraperf::SetRdPct((int)std::lround(atof(shipped_defaults::Get("ExtraPerf","RenderDistance","1.00"))*100));++changed;}
         else if(id==kPvis){extraperf::SetPvisPct(atoi(shipped_defaults::Get("ExtraPerf","ParticleVisibility","100")));++changed;}
+        else if(id==kPsize){extraperf::SetPsizePct(atoi(shipped_defaults::Get("ExtraPerf","ParticleSize","100")));++changed;}
         else if(id==kPam){extraperf::SetPamPct(atoi(shipped_defaults::Get("ExtraPerf","ParticleAmount","100")));++changed;}
         else if(id==kVrs){g_vrsVals=vrsmenu::StrengthValues(vrsmenu::kDefaultStrength);/* #190505 default level 2 */g_vrsPresetOn=false;VrsValuesChanged();++changed;}
         else if(id>=kCamRowFirst&&id<kCamRowFirst+kCamRowN)camera=true;
