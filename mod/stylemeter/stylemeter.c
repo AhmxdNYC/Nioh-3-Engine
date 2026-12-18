@@ -89,6 +89,7 @@ static inline int FmKiPressPerfect(int open, int r1Edge, float kt74) { return op
 static int ActorInTable(uint64_t x) { uint64_t cur[1024]; int n = Actors(cur, 1024); for (int i = 0; i < n; ++i) if (cur[i] == x) return 1; return 0; }
 static int SlotOf(uint64_t a) { for (int s = 0; a && s < N3T_SLOTS; ++s) if (g_slot_act[s] == a) return s; return -1; }
 
+#include "../training/stone_penance_read.h"  // human 2026-12-18: Stone of Penance card label (read only)
 #include "../style_meter/style_meter_game.h"
 
 static StyleMeterApi g_sm_api;

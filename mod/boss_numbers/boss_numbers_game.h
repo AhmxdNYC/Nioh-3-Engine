@@ -2,6 +2,9 @@
 // sampled every tick by BvSlotTick: HP the bar shows (NOFIN reserve excluded) and Ki). Read only, nothing is written to the game.
 // Drawing: like the negative Ki meter, a click-through topmost layered GDI window over the game, own thread. Shown while [Practice] BossNumbers = 1,
 // Practice is live, a Training / Boss Match boss slot has a live boss, the game is the foreground window and the mod menu is closed.
+// human 2026-12-18: also the game's own HUD boss bars (missions, Carnage / Depths, Picture Scroll bosses the native slots do not admit):
+// BnHudRows reads HP / Ki straight from each HUD boss actor (status +0x50 / +0x58 / +0xAC / +0xB0, read only) into the free rows.
+// Shift + Equals (KeyBossNumbers, boss_hotkeys_game.h) toggles BossNumbers.
 // Ini: [Practice] BossNumbers 0/1 (default 0, Boss page row 'Boss HP / Ki numbers'), BossNumbersX (672), BossNumbersY (66) in 1/1000 of the 16:9 picture.
 #include "boss_numbers.h"
 typedef struct { int show; uint64_t hc, hm; float kc, km; } BnRow;
@@ -14,12 +17,36 @@ static void BnLoadIni(const char* ini) {
     g_cfg_bn_y = (int)GetPrivateProfileIntA("Practice", "BossNumbersY", 66, ini); if (g_cfg_bn_y < 0 || g_cfg_bn_y > 950) g_cfg_bn_y = 66;
     Log("BOSS NUMBERS: [Practice] BossNumbers %d, BossNumbersX %d / 1000, BossNumbersY %d / 1000 (read-only, GDI overlay window)", g_pst.v[PS_BOSS_NUMBERS], g_cfg_bn_x, g_cfg_bn_y);
 }
+static int KbCollect(uint64_t* out, int max, uint32_t* who);  // training.c: actors on the game's HUD boss HP bar
+// human 2026-12-18: HUD boss bars not covered by a slot row (mission / Carnage bosses). Read only; a dead boss or one with no max HP is skipped.
+static __attribute__((noinline)) int BnHudRows(BnRow* rows, uint64_t* used, int nUsed) {
+    uint64_t act[8]; const int n = KbCollect(act, 8, 0); int any = 0;
+    for (int i = 0; i < n; ++i) {
+        const uint64_t a = act[i]; if (!a || a == PlayerChar()) continue;
+        int dup = 0; for (int k = 0; k < nUsed; ++k) if (used[k] == a) dup = 1; if (dup) continue;
+        uint64_t st = 0, hc = 0, hm = 0; float kc = 0, km = 0; int dead = 0;
+        if (!Rd64(a + 0x3A0, &st) || !st) continue;
+        __try { hm = *(volatile uint64_t*)(st + 0x50); hc = *(volatile uint64_t*)(st + 0x58); dead = *(volatile int32_t*)(st + 0x48) == 1;
+                kc = *(volatile float*)(st + 0xAC); km = *(volatile float*)(st + 0xB0); } __except (EXCEPTION_EXECUTE_HANDLER) { continue; }
+        if (dead || !BnSane(hc, hm, kc, km)) continue;
+        int s = 0; while (s < N3T_SLOTS && rows[s].show) ++s; if (s >= N3T_SLOTS) break;
+        rows[s].show = 1; rows[s].hc = hc; rows[s].hm = hm; rows[s].kc = kc; rows[s].km = km; any = 1;
+        if (nUsed < 8) used[nUsed++] = a;
+    }
+    return any;
+}
 static void BnTick(int live) {
     const int on = g_pst.v[PS_BOSS_NUMBERS] != 0;
     BnRow rows[N3T_SLOTS]; memset(rows, 0, sizeof rows); int any = 0;
+    uint64_t used[8]; int nUsed = 0;
     for (int s = 0; s < N3T_SLOTS && s < BV_SLOTS; ++s) {
         if (!on || !live || !g_bv_live[s].live || !BvActor(s) || !g_bv_live[s].hm) continue;
         rows[s].show = 1; rows[s].hc = g_bv_live[s].hc; rows[s].hm = g_bv_live[s].hm; rows[s].kc = g_bv_live[s].kc; rows[s].km = g_bv_live[s].km; any = 1;
+        if (nUsed < 8) used[nUsed++] = BvActor(s);
+    }
+    {   // human 2026-12-18: mission / Carnage HUD bosses; a load (GameState [2]) calls BnTick(0) and is skipped here
+        const uint8_t* gs = GameState();
+        if (on && gs && !gs[2] && PlayerChar()) { __try { any |= BnHudRows(rows, used, nUsed); } __except (EXCEPTION_EXECUTE_HANDLER) { } }
     }
     AcquireSRWLockExclusive(&g_bn_lock); memcpy(g_bn, rows, sizeof rows); ReleaseSRWLockExclusive(&g_bn_lock);
     InterlockedExchange(&g_bn_any, any); InterlockedIncrement(&g_bn_ver);
@@ -70,7 +97,7 @@ static DWORD WINAPI BnThread(LPVOID p) {
         if (!g_bn_game || !IsWindow(g_bn_game)) { g_bn_game = 0; EnumWindows(BnFind, 0); }
         BnRow rows[N3T_SLOTS]; AcquireSRWLockShared(&g_bn_lock); memcpy(rows, g_bn, sizeof rows); ReleaseSRWLockShared(&g_bn_lock);
         const int n = BnCount(rows);
-        const int want = g_pst.v[PS_BOSS_NUMBERS] && g_pst_live && g_bn_any && n && g_bn_game && !IsIconic(g_bn_game) && GetForegroundWindow() == g_bn_game && !GateMenuOpen();
+        const int want = g_pst.v[PS_BOSS_NUMBERS] && g_bn_any && n && g_bn_game && !IsIconic(g_bn_game) && GetForegroundWindow() == g_bn_game && !GateMenuOpen();
         if (!want) { if (shown) { ShowWindow(g_bn_wnd, SW_HIDE); shown = 0; } continue; }
         RECT cr; GetClientRect(g_bn_game, &cr); POINT o = {0, 0}; ClientToScreen(g_bn_game, &o);
         const BnGeo g = BnGeom(cr.right, cr.bottom, g_cfg_bn_x, g_cfg_bn_y);

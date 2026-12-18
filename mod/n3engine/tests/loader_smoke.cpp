@@ -5,6 +5,7 @@
 #undef NDEBUG
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <share.h>
 #include <stdio.h>
 #include <string.h>
 #include <string>
@@ -13,7 +14,10 @@
 static std::string ReadAll(const wchar_t* p) {
     std::string s;
     FILE* f = nullptr;
-    if (_wfopen_s(&f, p, L"rb") || !f) return s;
+    // _wfsopen + _SH_DENYNO: _wfopen_s opens with _SH_SECURE (no other writer), so a poll that landed while the loader was
+    // logging made its fopen("a") fail and those lines were lost (flaky "missing" FAILs)
+    f = _wfsopen(p, L"rb", _SH_DENYNO);
+    if (!f) return s;
     char b[4096];
     size_t n;
     while ((n = fread(b, 1, sizeof b, f)) > 0) s.append(b, n);
@@ -88,6 +92,36 @@ int main(int argc, char** argv) {
         if (!CopyFileW(stub.c_str(), (root + L"\\Nioh3DarkRealm.asi").c_str(), FALSE) || !stamp(root + L"\\Nioh3DarkRealm.asi", 2020)
             || !CopyFileW(stub.c_str(), (root + L"\\Nioh3Weather.asi").c_str(), FALSE) || !stamp(root + L"\\Nioh3Weather.asi", 2099)) {
             puts("FAIL stage root copies"); return 1;
+        }
+    }
+    // "stamp" (report #326): root .asi copies written AFTER their modules (newer file time) but older builds. EngineFix's copy
+    // has an older MSVC link stamp than its module: proven old, moved. Training's copy has a zig hash stamp (not a time): moved
+    // too, because a leftover layout-1 set is installed together. File times alone kept both and ran the old Training.
+    const bool stampm = argc > 1 && strcmp(argv[1], "stamp") == 0;
+    if (stampm) {
+        const std::wstring stub = root + L"\\Mods\\CamKi\\Nioh3CamKiProbe.dll";
+        auto setStamp = [](const std::wstring& p, DWORD v, bool older, DWORD* was) {
+            FILE* f = nullptr;
+            if (_wfopen_s(&f, p.c_str(), L"r+b") || !f) return false;
+            IMAGE_DOS_HEADER d{};
+            DWORD s = 0;
+            bool ok = fread(&d, sizeof d, 1, f) == 1 && fseek(f, d.e_lfanew + 8, SEEK_SET) == 0 && fread(&s, 4, 1, f) == 1;
+            if (ok) { if (was) *was = s; if (older) v = s - 86400; ok = fseek(f, d.e_lfanew + 8, SEEK_SET) == 0 && fwrite(&v, 4, 1, f) == 1; }
+            fclose(f);
+            return ok;
+        };
+        auto newTime = [](const std::wstring& p) {
+            SYSTEMTIME st{}; st.wYear = 2099; st.wMonth = 1; st.wDay = 1; FILETIME ft; SystemTimeToFileTime(&st, &ft);
+            HANDLE f = CreateFileW(p.c_str(), FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+            bool ok = f != INVALID_HANDLE_VALUE && SetFileTime(f, nullptr, nullptr, &ft);
+            if (f != INVALID_HANDLE_VALUE) CloseHandle(f);
+            return ok;
+        };
+        const std::wstring ef = root + L"\\Nioh3EngineFix.asi", tr = root + L"\\Nioh3Training.asi";
+        DWORD was = 0;
+        if (!CopyFileW(stub.c_str(), ef.c_str(), FALSE) || !CopyFileW(stub.c_str(), tr.c_str(), FALSE) || !setStamp(ef, 0, true, &was) ||
+            !setStamp(tr, 0x12345678u, false, nullptr) || !newTime(ef) || !newTime(tr) || was < 0x67000000u) {
+            puts("FAIL stage stamp copies"); return 1;
         }
     }
     // "mask_ok" / "mask_size" / "mask_new": Mod Forge's outfit body-mask layer 31 (archive\\lfm_order_31.bin + the file list
@@ -221,6 +255,20 @@ int main(int argc, char** argv) {
         if (s.find("Twin loaded") > s.find("Zeta loaded")) { puts("FAIL manifest folders must load in name order"); ++bad; }
         if (bad) { printf("--- log ---\n%s", s.c_str()); return 1; }
         puts("loader_smoke mf OK");
+        return 0;
+    }
+    if (stampm) {
+        const char* w[] = {"old Nioh3EngineFix.asi in the game folder moved to Nioh3-old-asi-backup\\",
+                           "old Nioh3Training.asi in the game folder moved to Nioh3-old-asi-backup\\",
+                           "EngineFix skipped this launch: its old Nioh3EngineFix.asi was just moved out",
+                           "Training skipped this launch: its old Nioh3Training.asi was just moved out",
+                           "CamKi loaded + init (7)"};
+        for (auto x : w)
+            if (s.find(x) == std::string::npos) { printf("FAIL missing '%s'\n", x); ++bad; }
+        if (GetFileAttributesW((root + L"\\Nioh3EngineFix.asi").c_str()) != INVALID_FILE_ATTRIBUTES ||
+            GetFileAttributesW((root + L"\\Nioh3Training.asi").c_str()) != INVALID_FILE_ATTRIBUTES) { puts("FAIL old root copies still there"); ++bad; }
+        if (bad) { printf("--- log ---\n%s", s.c_str()); return 1; }
+        puts("loader_smoke stamp OK");
         return 0;
     }
     if (sub || sub2) {

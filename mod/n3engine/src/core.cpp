@@ -1,6 +1,7 @@
 // Common/Core.dll (rewrite step 1, #162900): logging, ini, game image, cached sig scan, hook registry.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <share.h>
 #include <stdio.h>
 #include <stdarg.h>
 #include <map>
@@ -26,7 +27,13 @@ static void core_log(const char* tag, int level, const char* fmt, ...) {
     GetLocalTime(&t);
     std::lock_guard<std::mutex> g(g_logm);
     FILE* f = nullptr;
-    if (g_logpath[0] && _wfopen_s(&f, g_logpath, L"a") == 0 && f) {
+    // _wfsopen + _SH_DENYNO, retried for up to ~100 ms: an antivirus scan or a reader holding the log made the open fail and
+    // that line was lost (whole runs of "loaded" lines were missing from Nioh3Engine.log).
+    for (int i = 0; g_logpath[0] && !f && i < 50; ++i) {
+        f = _wfsopen(g_logpath, L"a", _SH_DENYNO);
+        if (!f) Sleep(2);
+    }
+    if (f) {
         fprintf(f, "%02d:%02d:%02d.%03d [%s] %s: %s\n", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds,
                 L[(level < 0 || level > 3) ? 2 : level], tag ? tag : "?", msg);
         fclose(f);

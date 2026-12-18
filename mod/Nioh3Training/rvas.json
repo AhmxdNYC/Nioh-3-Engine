@@ -83,8 +83,7 @@
    "pattern": "48 83 EC 28 48 8B 49 18 45 33 C0 4C",
    "offset": 0,
    "used_in": [
-    "boss_insert_game.h",
-    "training.c"
+    "boss_insert_game.h"
    ]
   },
   {
@@ -147,7 +146,7 @@
    "pattern": "48 8B 0D ?? ?? ?? ?? 48 85 C9 0F 85 ?? ?? ?? ?? 32 C0 C3 CC 8B 11 8D 42",
    "offset": 0,
    "used_in": [
-    "weather.c"
+    "practice_stats_game.h"
    ]
   },
   {
@@ -426,8 +425,7 @@
    "pattern": "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 56 48 83 EC 20 48 8B F1 39 91 D0 02 00 00 74 6A",
    "offset": 0,
    "used_in": [
-    "aggro.h",
-    "training.c"
+    "aggro.h"
    ]
   },
   {
@@ -473,8 +471,7 @@
    "offset": 0,
    "used_in": [
     "boss_vitals_game.h",
-    "practice_stats_game.h",
-    "training.c"
+    "practice_stats_game.h"
    ]
   },
   {
@@ -575,8 +572,7 @@
    "used_in": [
     "dps_meter_game.h",
     "practice_stats_game.h",
-    "style_meter_game.h",
-    "training.c"
+    "style_meter_game.h"
    ]
   },
   {
@@ -685,8 +681,7 @@
    "offset": 0,
    "used_in": [
     "frame_probe_game.h",
-    "repeat_probe_game.h",
-    "training.c"
+    "repeat_probe_game.h"
    ]
   },
   {
@@ -749,7 +744,7 @@
    "pattern": "E8 ?? ?? ?? ?? 33 DB C7 86 CC 00 00",
    "offset": 0,
    "used_in": [
-    "weather.c"
+    "practice_stats_game.h"
    ]
   },
   {
@@ -758,7 +753,7 @@
    "pattern": "48 83 EC 28 48 8B D1 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 05 E8 ?? ?? ?? ?? 48 83 C4 28 C3 CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC",
    "offset": 0,
    "used_in": [
-    "weather.c"
+    "practice_stats_game.h"
    ]
   },
   {
@@ -914,8 +909,7 @@
    "pattern": "48 89 5C 24 10 55 56 57 41 56 41 57 48 8B EC 48 83 EC 70 48 8B 05 ?? ??",
    "offset": 0,
    "used_in": [
-    "boss_insert_game.h",
-    "training.c"
+    "boss_insert_game.h"
    ]
   },
   {
@@ -1176,8 +1170,7 @@
    "pattern": "44 8B C1 48 8B 0D ?? ?? ?? ?? 8B 91",
    "offset": 0,
    "used_in": [
-    "extra_weapons_game.h",
-    "training.c"
+    "extra_weapons_game.h"
    ]
   },
   {
@@ -1348,8 +1341,7 @@
    "pattern": "40 53 48 83 EC 20 48 8B 99 B0 03 00 00 33 C0 48 85 DB 74 2F",
    "offset": 0,
    "used_in": [
-    "practice_stats_game.h",
-    "training.c"
+    "practice_stats_game.h"
    ]
   },
   {
@@ -1367,8 +1359,7 @@
    "pattern": "48 83 EC 28 48 8B 89 B0 03 00 00 48 85 C9 74 18 48 8B 49 50",
    "offset": 0,
    "used_in": [
-    "practice_stats_game.h",
-    "training.c"
+    "practice_stats_game.h"
    ]
   },
   {
@@ -1395,8 +1386,7 @@
    "pattern": "48 89 5C 24 08 48 89 74 24 10 57 48 81 EC B0 00 00 00 48 8B 79 08 48 8B DA 4C 8B D9",
    "offset": 0,
    "used_in": [
-    "boss_vitals_game.h",
-    "training.c"
+    "boss_vitals_game.h"
    ]
   },
   {
@@ -1415,8 +1405,7 @@
    "offset": -18,
    "used_in": [
     "extra_weapons_game.h",
-    "move_toggle.h",
-    "training.c"
+    "move_toggle.h"
    ]
   },
   {
@@ -1488,8 +1477,7 @@
    "pattern": "48 8B C4 48 89 58 08 48 89 70 10 48 89 78 18 44 89 48 20 55 41 54 41 55 41 56 41 57 48 8D 68 C8",
    "offset": 0,
    "used_in": [
-    "hazard_guard_game.h",
-    "training.c"
+    "hazard_guard_game.h"
    ]
   },
   {
@@ -1588,8 +1576,7 @@
    "pattern": "48 89 5C 24 08 57 48 83 EC 20 8B FA 48 8B D9 E8 ?? ?? ?? ?? 48 85 C0 74 3F 48 8B 4B 18 48 85 C9",
    "offset": 0,
    "used_in": [
-    "boss_insert_game.h",
-    "training.c"
+    "boss_insert_game.h"
    ]
   },
   {
@@ -1598,8 +1585,7 @@
    "pattern": "48 83 EC 28 8B D1 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B C8 48 83 C4 28 E9 ?? ?? ?? ?? CC CC 48 89 5C 24 08 57 48 83 EC 20 48 85 C9 74 6E 48 8B 91 C0 03 00 00 48 85 D2 74 62 48 8B B9 B8 03 00 00 F0 FF 42 0C 8B 42 08 85 C0 74 57 8D 48 01",
    "offset": 0,
    "used_in": [
-    "boss_insert_game.h",
-    "training.c"
+    "boss_insert_game.h"
    ]
   },
   {
@@ -1654,8 +1640,7 @@
    "offset": 0,
    "used_in": [
     "boss_vitals_game.h",
-    "practice_stats_game.h",
-    "training.c"
+    "practice_stats_game.h"
    ]
   },
   {
@@ -2222,8 +2207,7 @@
    "pattern": "48 83 EC 28 48 85 C9 74 12 48 8B 49 50 48 85 C9 74 09 48 8B 49 10 E8 ?? ?? ?? ?? 48 83 C4 28 C3 48 85 C9 74 0F 48 8B 41",
    "offset": 0,
    "used_in": [
-    "aggro.h",
-    "training.c"
+    "aggro.h"
    ]
   },
   {
@@ -2597,8 +2581,7 @@
    "addend": 0,
    "what": "mov rax, qword ptr [rip + 0x42b5cef]",
    "used_in": [
-    "darkrealm_game.h",
-    "training.c"
+    "darkrealm_game.h"
    ]
   },
   {
@@ -2813,6 +2796,20 @@
    ]
   },
   {
+   "rva": "0x48EB620",
+   "kind": "global",
+   "pattern": "48 8B 0D ?? ?? ?? ?? 44 8B C7 41 B9 01 00 00 00 0F B7 D0 48 8B 89 70 0A 00 00",
+   "offset": 0,
+   "anchor": "0x241CB13",
+   "disp_off": 3,
+   "insn_len": 7,
+   "addend": 0,
+   "what": "mov rcx, qword ptr [rip + X] (GameData; +0xA70 = Stone of Penance multiplier table, fn 241CAE0; DLC2 v3.00.01 RVA)",
+   "used_in": [
+    "stone_penance_game.h"
+   ]
+  },
+  {
    "rva": "0x4BD0AC0",
    "kind": "global",
    "pattern": "4C 8B 1D ?? ?? ?? ?? 48 8B F2 48 8B",
@@ -2824,6 +2821,20 @@
    "what": "mov r11, qword ptr [rip + 0x4a99b26]",
    "used_in": [
     "training.c"
+   ]
+  },
+  {
+   "rva": "0x4EB40D0",
+   "kind": "global",
+   "pattern": "48 8B 0D ?? ?? ?? ?? 48 8B 01 8A 90 89 73 00 00 44 8B 80 8C 73 00 00 80 FA 03 B8 09 00 00 00",
+   "offset": 0,
+   "anchor": "0x241E167",
+   "disp_off": 3,
+   "insn_len": 7,
+   "addend": 0,
+   "what": "mov rcx, qword ptr [rip + X] (Stone of Penance state; DLC2 v3.00.01 RVA, no v2.02 key: the Stone code is DLC2 era)",
+   "used_in": [
+    "stone_penance_game.h"
    ]
   }
  ]

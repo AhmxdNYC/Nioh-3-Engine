@@ -29,6 +29,11 @@ int main(void) {
     assert(PhDamageMode(1, 1000, 300) == 0 && PhDamageMode(0, 1000, 5000) == 5000 && PhDamageMode(2, 1000, -5) == -5);
     assert(PhDecide(2, 1, 0, 0, M - 500, M) == PH_NONE && PhDecide(2, 1, 0, 0, 27, M) == PH_NONE && PhDecide(2, 1, 0, 0, 1, M) == PH_REFILL && PhDecide(2, 0, 0, 0, 0, M) == PH_REFILL);
     assert(!PhMatchRefill(2, 1, M - 500, M) && PhMatchRefill(2, 1, 1, M) && PhMatchRefill(2, 1, 0, M));
+    // human 2026-12-18 Can't die everywhere: the mode the hooks use, and when the key may toggle
+    assert(PhEffMode(2, 0, 0) == 2 && PhEffMode(2, 1, 0) == 0 /* online, no session: off */ && PhEffMode(2, -1, 0) == 0 /* unknown = fail closed */);
+    assert(PhEffMode(2, 1, 1) == 2 /* in a session: unchanged */ && PhEffMode(1, 1, 0) == 1 /* Infinite health unchanged */ && PhEffMode(0, 1, 0) == 0);
+    assert(PhCantDieKeyOk(1, 0, 0, 1) /* session: always (old) */ && PhCantDieKeyOk(0, 1, 1, 0) /* field, offline */);
+    assert(!PhCantDieKeyOk(0, 0, 1, 0) /* CantDieEverywhere 0 */ && !PhCantDieKeyOk(0, 1, 0, 0) /* no player */ && !PhCantDieKeyOk(0, 1, 1, 1) && !PhCantDieKeyOk(0, 1, 1, -1));
     puts("PASS: infinite health ON refills any lost HP (never beaten); OFF keeps damage and respawns at the HP floor (#14267)");
     return 0;
 }

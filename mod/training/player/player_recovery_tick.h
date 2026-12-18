@@ -4,6 +4,9 @@ static int g_ph_giveup, g_ph_anchor_dead;
 #ifndef PH_NODEATH_PROTECT
 #define PH_NODEATH_PROTECT() 0
 #endif
+#ifndef PH_RECOVER_MODE
+#define PH_RECOVER_MODE() (g_cfg_cantdie)  // training.c: PhMode() (human 2026-12-18 online gate)
+#endif
 #ifndef PH_SAFE_START
 #define PH_SAFE_START() ((void)0)
 #endif
@@ -28,7 +31,7 @@ static void PlayerHazardRecoverTick(void) {
     uint64_t player=PlayerChar(), hp=0, max=0;
     const uint8_t* gs=GameState();
     // GH #158: native NoDeath on is the same promise as Infinite health for a world kill (fall / void).
-    if (!(g_cfg_cantdie || PH_NODEATH_PROTECT()) || !player || !gs || gs[2]) {
+    if (!(PH_RECOVER_MODE() || PH_NODEATH_PROTECT()) || !player || !gs || gs[2]) {
         g_ph_hazard_actor=0;g_ph_native_death_actor=0;g_ph_recovery_player=0;g_ph_recovery_attempts=0;return;
     }
     if(g_ph_recovery_player!=player) {

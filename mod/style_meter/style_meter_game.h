@@ -197,6 +197,23 @@ static const char* ScModVersion(void) {
     const char* v = f ? f() : 0;
     return v && v[0] ? v : "?";
 }
+// human 2026-12-18: the Stone of Penance in use, as a label on the card (stone_penance_game.h, read only, DLC2 layout only). Taken when the
+// fight starts (the bosses' HP / Ki were set by the Stone then); not readable at the start = read at the end. Never scored.
+static int SopCardNow(int* kind, int* val);  // 1 = read (kind 0 = no Stone in use), 0 = not readable
+static int g_sr_sop_have, g_sr_sop_kind, g_sr_sop_val;
+static void SrSopStart(const char* why) {
+    int k = 0, v = 0; g_sr_sop_have = SopCardNow(&k, &v); g_sr_sop_kind = g_sr_sop_have ? k : 0; g_sr_sop_val = g_sr_sop_have ? v : 0;
+    if (!g_sr_sop_have) Log("STYLE RESULT: Stone of Penance at the fight start (%s): not readable (read again at the end)", why);
+    else if (!k) Log("STYLE RESULT: Stone of Penance at the fight start (%s): none in use", why);
+    else Log("STYLE RESULT: Stone of Penance at the fight start (%s): kind %d +%d (card label only, not scored)", why, k, v);
+}
+static void SrSopFill(SrResult* r) {
+    int k = g_sr_sop_kind, v = g_sr_sop_val;
+    if (!g_sr_sop_have && !SopCardNow(&k, &v)) k = v = 0;
+    r->sopKind = (int8_t)k; r->sopVal = (int8_t)v; r->sopPad[0] = r->sopPad[1] = 0;
+    char b[40]; if (!SrSopLabel(r, b, sizeof b)) { r->sopKind = r->sopVal = 0; snprintf(b, sizeof b, "none"); }
+    Log("STYLE RESULT: Stone of Penance on the card: %s", b);
+}
 // The card title name: each known boss name once, joined with ' & ' (a second form with the same name shows once). None known: 'Boss <id>'.
 static void SrNameOf(SrResult* r) {
     r->name[0] = 0; int o = 0; char seen[SR_BOSSES][64]; int ns = 0;
@@ -1363,9 +1380,10 @@ static void SmFeed(double gdt) {
         if (SrBossHitTag(&g_sr, &g_sm, srHit[i], srTag[i], srSeen[i], SR_FORM_MS) == 1) {  // the next boss: this fight's card now, a fresh fight from this hit
             Log("STYLE RESULT: next boss %p hit %.1f s after the fight went down (first seen %+.1f s from it, a next form is seen within %.1f s): card now, new fight",
                 (void*)srHit[i], (srWall - g_sr.endWall) / 1000.0, (srSeen[i] - g_sr.endWall) / 1000.0, SR_FORM_MS / 1000.0);
-            if (srDone < 2) srRes[srDone++] = SrFinishMid(&g_sr, &g_sm, g_cfg_sr_hold, g_cfg_sr_hold_mid, g_cfg_sr_hold_sss, g_cfg_sr_hitpen);
+            if (srDone < 2) { srRes[srDone] = SrFinishMid(&g_sr, &g_sm, g_cfg_sr_hold, g_cfg_sr_hold_mid, g_cfg_sr_hold_sss, g_cfg_sr_hitpen); SrSopFill(&srRes[srDone++]); }
             SrReset(&g_sr); SrBossHitTag(&g_sr, &g_sm, srHit[i], srTag[i], srSeen[i], SR_FORM_MS); varReset = 2;
             Log("STYLE RESULT: fight started (next boss of a gauntlet, meter %s%s)", sm_rank_name[g_sm.rank], g_sm.active ? "" : " idle");
+            SrSopStart("next boss of a gauntlet");
         }
         SrBossChr(&g_sr, srHit[i], srChr[i]);
     }
@@ -1817,13 +1835,13 @@ static void SmFeed(double gdt) {
         if (st == 1) Log("STYLE RESULT: every boss of the fight is down (bosses:%s), card in %d ms unless its next form is hit", bl, g_cfg_sr_delay);
         else if (st == 2) {
             if (!wasEnding) Log("STYLE RESULT: %s with every boss of the fight down (bosses:%s): card now", !me ? "the player character went away" : "a load started", bl);
-            if (srDone < 2) srRes[srDone++] = SrFinishMid(&g_sr, &g_sm, g_cfg_sr_hold, g_cfg_sr_hold_mid, g_cfg_sr_hold_sss, g_cfg_sr_hitpen);
+            if (srDone < 2) { srRes[srDone] = SrFinishMid(&g_sr, &g_sm, g_cfg_sr_hold, g_cfg_sr_hold_mid, g_cfg_sr_hold_sss, g_cfg_sr_hitpen); SrSopFill(&srRes[srDone++]); }
             SrReset(&g_sr);
         }
         else if (st < 0) { Log("STYLE RESULT: fight dropped, no card (%s; %.1f s in; bosses:%s)", sr_drop_name[g_sr.drop], g_sr.ms / 1000.0, bl); SrReset(&g_sr); }
     }
     ReleaseSRWLockExclusive(&g_sm_lock);
-    if (!srWas && g_sr.on) Log("STYLE RESULT: fight started (first hit on a boss, meter %s%s)", sm_rank_name[g_sm.rank], g_sm.active ? "" : " idle");
+    if (!srWas && g_sr.on) { Log("STYLE RESULT: fight started (first hit on a boss, meter %s%s)", sm_rank_name[g_sm.rank], g_sm.active ? "" : " idle"); SrSopStart("first hit on a boss"); }
     for (int i = 0; i < srDone; ++i) {
         ScRecordResult(&srRes[i]);  // human 2026-11-26: the boss name (card title) and the best scores per boss
         char b[900]; SrFmt(b, sizeof b, &srRes[i]); Log("STYLE RESULT: %s", b);

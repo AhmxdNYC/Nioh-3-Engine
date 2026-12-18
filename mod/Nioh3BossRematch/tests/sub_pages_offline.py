@@ -55,7 +55,7 @@ for hub in HUBS:
 
 # 2. Player and Boss health and Ki open the moved features.
 pl = block("uPlayer") or ""
-for which in ("kSubSoulCores", "kSubStyle", "kSubPlayerStats", "kSubWeapons"):
+for which in ("kSubPlayerStats",):  # v2.0.0: Soul Cores, Style Meter and Extra Weapons are their own menu tabs, not Player page rows
     check("SubAddOpenRow(add, %s)" % which in pl, "Player lacks the %s open row" % which)
 check("SubAddOpenRow(add, kSubBossKi)" in (block("uBossVitals") or ""), "Boss health and Ki lacks the Boss damage and Ki open row")
 check("if (SubAddPage(add)) { add(kItBack); return n; }" in rm, "sub pages must end with Back")
@@ -88,6 +88,22 @@ for row in ("add(kItScForms);", "SctAddCoreRows(add);", "ScEqAddRows(add);", "Sc
     check(row in sp, "Soul cores page lost %s" % row)
 check("PstAddBossRows(add)" in sp, "Boss damage and Ki page lists PstAddBossRows")
 check("EwAddRows(add)" in sp, "Extra weapon slots page lists EwAddRows")
+# human 2026-12-17: the Stone of Penance row's footer shows what the picked +value does (HP / Ki / damage, the game's own table),
+# from the Training export Nioh3Training_SopEffect; display only, it fits the 240-char footer.
+tr = (root.parent / "training" / "stone_penance_game.h").read_text(encoding="utf-8", errors="replace")
+check("SopEffectLine(eff, sizeof eff);" in rm and 'TrainingExport("Nioh3Training_SopEffect")' in rm, "Stone of Penance footer lacks the effect line")
+check("N3T_API int Nioh3Training_SopEffect(int v, char* buf, int n)" in tr, "Training lacks the Nioh3Training_SopEffect export")
+check("SopWrite" not in tr.split("Nioh3Training_SopEffect", 1)[1], "the effect line must not write the game")
+# human 2026-12-17: "higher level cannot be selected" -> the row goes up to the Stone's own max (5 / 7 / 9), not the offered record.
+sh = (root.parent / "training" / "stone_penance.h").read_text(encoding="utf-8", errors="replace")
+check("return SopKindMax(kind);" in sh, "Stone row must allow up to the Stone's own max, not the record")
+check("limited to your record" not in rm, "Stone row still says it is limited to your record")
+
+# human 2026-12-18: 'Boss HP / Ki numbers' also on the Player page (always reachable; the Active boss list is empty in a mission),
+# the same item id as the Boss damage and Ki row, so both rows show and change one setting ([Practice] BossNumbers).
+check("add(kItPstBossNumbers);" in pl, "Player lacks the Boss HP / Ki numbers row")
+check("constexpr int kItPstBossNumbers = kItPstBase + PS_BOSS_NUMBERS;" in ps, "Player numbers row must share the Boss page row's id")
+check("add(kItPstBase + PS_BOSS_NUMBERS)" in ps, "Boss damage and Ki page lost its Boss HP / Ki numbers row")
 
 if fails:
     print("\n".join("FAIL " + f for f in fails))

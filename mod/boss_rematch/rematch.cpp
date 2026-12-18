@@ -74,6 +74,7 @@ const char *g_raWhy = "", *g_emakiWhy = "", *g_fnowWhy = "", *g_warpWhy = "";
 // WARP: Player::SetPos tail (sites chk:SetPos_tail_a / _b): call targets read from the two matches
 uintptr_t F_SETPOSYAW, F_ACTORSYNC, F_POSNOTIFY, F_SCENEPOS, F_STAGEPATH, G_SCENE;
 uintptr_t F_REQRETURN;  // EXIT: MissionRequestReturn 22396D8
+uintptr_t F_FRESHMISSION;  // FRESH: 215FDAC(mission manager) clears the running mission's own flag row and three counters
 // GATE: the boss gate's exclusive right (Fight now for gate bosses). The check core 3B2354 is called from Online::IsExclusiveRightsValue
 // (3B2323) while the boss start function waits in Function::WaitWarpStart(gate); the key it polls is copied here and requested with
 // RightsRequest 1CA52C4(slot, key) = what the door interaction (StartWarpByGadgetRights) / StartWarp do. Mission-local runtime state.
@@ -426,7 +427,8 @@ uint8_t ResumeBackupWrite(void* a, void* b, void* c, uint32_t n) {
 void ResumeArm(uint32_t trip, uint32_t source, ULONGLONG t, bool inPlace) {
     // v3 (#80182): a trip started from the gate of a retired attempt (we are still in the old trip's mission) keeps the ORIGINAL home
     // and the saves already held for it. The current mission is a boss mission, never a home.
-    const bool chained = g_resume.armed.load() && g_resume.source.load() && g_resume.trip.load() == source && g_resume.source.load() != source;
+    // Home 0 (the hub) counts too: without it a refight from the arena made the boss mission its own home and the game saved inside it.
+    const bool chained = g_resume.armed.load() && g_resume.trip.load() == source && g_resume.source.load() != source;
     // Log text only: the mission the player really returns to. A trip armed from the gate of an earlier trip returns to that trip's home
     // (possibly 0 = hub), not to the boss mission we stand in.
     const uint32_t logHome = (g_resume.armed.load() && g_resume.trip.load() == source) ? g_resume.source.load() : source;
@@ -1461,6 +1463,8 @@ ULONGLONG g_pendAt = 0, g_openAt = 0, g_closedSince = 0, g_replayAt = 0, g_exitS
 bool g_menuSeen = false, g_loadSeen = false;
 uint32_t g_msAtOpen = 0, g_replayMs = 0;
 uint32_t g_fightMission = 0, g_fightStart = 0;  // Fight now: requested mission + start point
+uint32_t g_freshMission = 0;  // Fight again directly: mission to clear once its reload has begun; 0 = nothing to do
+bool g_freshDone = false;     // this fight came from a direct reload (for the log when the script still does not start)
 bool g_gateReq = false;      // the gate right was requested for this start
 bool g_trGateArmed = false;  // #71926: Training owns the destination, the door right is timed from the landing here
 ULONGLONG g_gateDue = 0;     // when to request it (landing + 1 s, after the arena warp when there is one)
@@ -1543,6 +1547,8 @@ void ToIdle(const char* why, bool normalExit = false) {
     if (g_fn.load() == kFnArmed || g_fn.load() == kFnWarped) g_fn.store(kFnIdle);
     g_gateWant.store(0);
     g_gateReq = false;
+    g_freshMission = 0;
+    g_freshDone = false;
 }
 
 void ExecOpen(int row, const Snap& s) {
@@ -2603,7 +2609,11 @@ void GateTick(const Snap& s, ULONGLONG t) {
         // #88390: route 2 (native alive) can be an idle same-character body (RB24D 574946); a gate the script itself waits on
         // (RightsCheck sees its key) is still requested then. Fallback / failed / unowned routes keep the door shut.
         const int route = routeFn ? routeFn(g_fightMission) : 0;
-        if (route != 1 && !(route == 2 && g_fightRow >= 0 && NativeEntryGateFind(g_fightMission, g_rows[(size_t)g_fightRow].placement))) { g_gateWant.store(0); return; }
+        if (route != 1 && !(route == 2 && g_fightRow >= 0 && NativeEntryGateFind(g_fightMission, g_rows[(size_t)g_fightRow].placement))) {
+            if (g_freshDone) Log("Rematch: Fight again direct: the boss script did not start after the reload (route %d)", route);
+            g_gateWant.store(0);
+            return;
+        }
         if (!g_trGateArmed) {
             if (s.st[2] || s.st[3] || s.st[4] || !s.player || s.ms28 != g_fightMission) return;
             g_trGateArmed = true;
@@ -3786,6 +3796,43 @@ void ScrollCoverTick(const Snap& s, ULONGLONG t) {
 // kFadFallback: nothing was changed beyond a normal idle restore, and the caller takes the old Return-then-Fight-now path.
 // kFadRefused: stopped with exactly one message already posted; the caller must not fall back (review #101032 notes 1 and 2).
 enum FadResult { kFadFallback, kFadStarted, kFadRefused };
+// The gate page has two rows: 'directly' and 'after visiting the shrine'. The row picks the route; the pipe keeps the ini choice.
+enum AgainRoute { kAgainIni, kAgainDirect, kAgainShrine };
+std::atomic<int> g_againRoute{kAgainIni};
+// The game forgets a mission's flags (boss beaten, ...) only when it is LEFT (load step 223C6B8, running mode 2 -> 1). A mission -> same
+// mission reload keeps them, so after a win the boss script never started and a spawned stand-in came instead. The small reset is used, not
+// 215FDE4: that one also cleans the inventory, and in loaned-gear missions it removes every item.
+void FreshMissionTick(const Snap& s) {  // game thread, at the start of the reload: the old script is gone, the new one has not started
+    static bool loading = false;
+    if (!g_freshMission) { loading = false; return; }
+    const uint32_t want = g_freshMission;
+    if (!s.st[2]) {
+        if (loading) {
+            Log("Rematch: Fight again direct: the reload ended before mission 0x%X could be cleared; its flags are left alone", want);
+            g_freshMission = 0;
+        }
+        return;
+    }
+    loading = true;
+    uint64_t g = 0, ms = 0;
+    uint32_t mode = 0;
+    // Only the running Boss Match mission (mode 2): never the open world's rows.
+    if (!Rd(G_MS, g) || !g || !Rd(g + 8, ms) || !ms || !Rd(ms + 0x24, mode) || mode != 2 || s.ms28 != want) return;
+    g_freshMission = 0;
+    uint8_t row[0x400];
+    int set = -1, left = -1;
+    const auto count = [&] { int n = 0; for (uint8_t b : row) n += b != 0xFF; return n; };
+    if (Copy(row, ms + 0x130, sizeof(row))) set = count();
+    __try {
+        ((void (*)(uint64_t))F_FRESHMISSION)(g);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        Log("Rematch: Fight again direct: clearing the mission flags failed (exception)");
+        return;
+    }
+    if (Copy(row, ms + 0x130, sizeof(row))) left = count();
+    g_freshDone = true;
+    Log("Rematch: Fight again direct: mission 0x%X starts fresh (%d mission flags were set, %d left)", want, set, left);
+}
 // FightAgainDirect helpers (split #161755)
 static bool FadL1Check(int row, const Snap& s) {
     const Row& r = g_rows[(size_t)row];
@@ -3809,9 +3856,13 @@ static bool FadL1Check(int row, const Snap& s) {
     return false;
 }
 FadResult FightAgainDirect(int row, const Snap& s, ULONGLONG t) {
-    if (!g_cfg.fightAgainDirect || row < 0 || (size_t)row >= g_rows.size() || rcore::WavesRow(g_rows[(size_t)row])) return kFadFallback;
-    if (g_attemptPhase.load() != aActive) return kFadFallback;
-    ToIdle("fight again direct: retire the won/lost attempt", true);
+    const int route = g_againRoute.load();
+    if (!(route == kAgainDirect || (route == kAgainIni && g_cfg.fightAgainDirect)) || row < 0 || (size_t)row >= g_rows.size() || rcore::WavesRow(g_rows[(size_t)row])) return kFadFallback;
+    // A win is already retired at the gate (RetireWonAttempt: phase aNone, idle); only an open attempt still has to be retired.
+    const bool retiredWin = RetiredGateRow(s) == row;
+    if (!retiredWin && g_attemptPhase.load() != aActive) return kFadFallback;
+    if (!F_FRESHMISSION) { Log("Rematch: Fight again direct %s: the mission flag reset is not available in this game build; using the return path", g_rows[(size_t)row].id); return kFadFallback; }
+    if (!retiredWin) ToIdle("fight again direct: retire the won/lost attempt", true);
     // #101032 note 1: a failed spawn/map restore quarantines the attempt. Quarantine forbids any automatic recovery return, so never
     // fall back to AttemptReturning/MissionRequestReturn from here.
     if (g_attemptPhase.load() == aQuarantined) {
@@ -3848,6 +3899,7 @@ FadResult FightAgainDirect(int row, const Snap& s, ULONGLONG t) {
         g_rows[(size_t)row].id, g_rows[(size_t)row].missionId, s.ms28, s.ms14);
     ExecDirect(row, s, t, true, true);
     const bool started = g_swappedInPlace.load() || (g_state.load() != kIdle && g_attemptSequence != seq0);
+    if (started && !g_swappedInPlace.load()) g_freshMission = g_rows[(size_t)row].missionId;
     // #101032 note 2: ExecDirect already posted its refusal (one message). Do not add a return leg and a second 'exit requested'.
     if (!started) Log("Rematch: Fight again direct %s: request refused; no return leg", g_rows[(size_t)row].id);
     return started ? kFadStarted : kFadRefused;
@@ -4144,6 +4196,8 @@ static void TickExitRequest(uint32_t kind, int row, const Snap& s, ULONGLONG t) 
     } else {
         g_pend = 0;
         const FadResult fad = kind == kReqNativeAgain && !scrollStuck ? FightAgainDirect(row, s, t) : kFadFallback;
+            if (kind == kReqNativeAgain && !scrollStuck && fad == kFadFallback && g_againRoute.load() == kAgainDirect)
+                ToastF(cWhite, 5000, "Boss Matches: direct restart not possible now, going through the shrine...");
         if (fad == kFadStarted) {
             Result("fight again requested directly");
         } else if (fad == kFadRefused) {
@@ -4249,6 +4303,7 @@ void Tick() {
         lastRet = f > 0 ? f : 0;
     }
     TickRequests(s, t);
+    FreshMissionTick(s);
     TrackReplay(s, t);
     TfTick(s, t);
     SelfTestTick(s, t);
@@ -4488,6 +4543,7 @@ constexpr int kItDeathCut = -20, kItDeathBlow = -21, kItDeathLoot = -22;
 constexpr int kItReturnHome = -23;
 // user #6789: the physical Return gate in the arena opens page uGate: Return to where I was / Fight again (Nioh3Training_GateFightAgain = queued round reset)
 constexpr int kItFightAgain = -24;
+constexpr int kItFightAgainNow = -36;  // native gate only: same fight again without the trip to the shrine
 // user round-2 test + #7118 (jumpfix 'Instant respawn on death', merged into this one row): AutoRetryOnDeath toggle (Nioh3Training [Summon]; 0 = no instant player+boss reset on defeat, the Return gate offers Fight again)
 // user #13229/#13230: the row is no longer listed (always on, not toggleable); id kept so the old handlers stay inert
 constexpr int kItAutoRetry = -25;
@@ -4606,8 +4662,48 @@ void BifToggle(int dir) {
     if (!set || v < 0) { snprintf(g_msg, sizeof g_msg, "Needs a Nioh3Training.asi with the Beyond Infinity timing overlay."); return; }
     const int on = set(dir > 0 ? 1 : dir < 0 ? 0 : !v);
     Log("Rematch: menu Beyond Infinity timing -> %d", on);
-    snprintf(g_msg, sizeof g_msg, "%s", on ? "Beyond Infinity timing ON: do Beyond Infinity (fists). Each bar is one of the 4 timed presses: your press (green good, red bad), the window you have found so far (dark green) and where the next part starts (grey). Saved."
+    snprintf(g_msg, sizeof g_msg, "%s", on ? "Beyond Infinity timing ON: do Beyond Infinity (fists or Talon). Each bar is one of the 4 timed presses: press as the moving line crosses the green perfect window. Your press stays on the bar (green good, red bad). Saved."
                                          : "Beyond Infinity timing OFF: no panel. Saved.");
+}
+// human 2026-12-15: Player Training Tools row 'Ki Pulse timing' (Nioh3Training_KptGet/Set, [KiPulseTrainer] On, default OFF): a panel with
+// the Ki Pulse window as a bar after each attack, the perfect part in green, and where each pulse landed.
+constexpr int kItKp = 0xF4206;
+int KptGet() { using G = int (*)(); const auto g = (G)TrainingExport("Nioh3Training_KptGet"); return g ? g() : -1; }
+void KptToggle(int dir) {
+    using S = int (*)(int);
+    const auto set = (S)TrainingExport("Nioh3Training_KptSet");
+    const int v = KptGet();
+    if (!set || v < 0) { snprintf(g_msg, sizeof g_msg, "Needs a Nioh3Training.asi with the Ki Pulse timing trainer."); return; }
+    const int on = set(dir > 0 ? 1 : dir < 0 ? 0 : !v);
+    Log("Rematch: menu Ki Pulse timing -> %d", on);
+    snprintf(g_msg, sizeof g_msg, "%s", on ? "Ki Pulse timing ON: after an attack the bar shows the Ki Pulse window; pulse as the line reaches the green part for a perfect pulse. Saved."
+                                         : "Ki Pulse timing OFF: no panel. Saved.");
+}
+// human 2026-12-17: Player Training Tools row 'Stone of Penance' (Nioh3Training_SopInfo/SopStep, [StoneOfPenance] Shogun / Enlightened /
+// Nioh, default -1 = OFF): keeps the +value of the Stone you have in use at your pick, one saved pick per Stone (= per Journey). Only
+// 0 .. the Stone's own max (5 / 7 / 9), also above your record; nothing happens without a Stone in use.
+constexpr int kItSop = 0xF4207;
+int SopInfo(int* o) { using G = int (*)(int*); const auto g = (G)TrainingExport("Nioh3Training_SopInfo"); return g ? g(o) : -1; }
+const char* SopStoneName(int kind) { return kind == 2 ? "Shogun's" : kind == 3 ? "Enlightened" : kind == 4 ? "Nioh's" : "?"; }
+// human 2026-12-17: what the picked +value does, from the game's own Stone table (Training export, display only). "" when unknown.
+void SopEffectLine(char* buf, int n) {
+    using E = int (*)(int, char*, int);
+    buf[0] = 0;
+    const auto eff = (E)TrainingExport("Nioh3Training_SopEffect");
+    int o[6] = {0, -1, 0, 0, -1, -1};
+    if (eff && SopInfo(o) > 0 && o[0]) eff(o[4] < 0 ? -1 : o[4] > o[5] && o[5] >= 0 ? o[5] : o[4], buf, n);
+}
+void SopChange(int dir) {
+    using S = int (*)(int);
+    const auto step = (S)TrainingExport("Nioh3Training_SopStep");
+    if (!step) { snprintf(g_msg, sizeof g_msg, "Needs a Nioh3Training.asi with the Stone of Penance row."); return; }
+    const int v = step(dir);
+    int o[6] = {0, -1, 0, 0, -1, -1};
+    SopInfo(o);
+    Log("Rematch: menu Stone of Penance -> %d", v);
+    if (v == -2) snprintf(g_msg, sizeof g_msg, "No Stone of Penance in use. Trade for a Stone at a shrine first; then this row keeps its +value at your pick.");
+    else if (v < 0) snprintf(g_msg, sizeof g_msg, "Stone of Penance OFF for the %s Stone: the mod leaves the +value alone (pick it at a shrine as usual). Saved.", SopStoneName(o[1]));
+    else snprintf(g_msg, sizeof g_msg, "%s Stone kept at +%d (now +%d). Penitence restarts at 0, as when you apply the Stone at a shrine. Enemies already on the map keep their HP until they respawn (rest at a shrine). Saved.", SopStoneName(o[1]), v, o[2]);
 }
 // user #14291: Boss moves = drill rows + one row per move group (move_cats.h); A opens that group's page uMoveCat (its move rows, same
 // per-row controls: A on / off, Right REPEAT, Left stop). B / Back returns to the group list.
@@ -5389,6 +5485,7 @@ static void ItemsPageGate(ItemAdd& add) {
         add(kItReturnHome); add(kItBack); add(kItClose);
         return;
     }
+    if (NativeGateMission()) add(kItFightAgainNow);
     if (TrainingExport("Nioh3Training_GateFightAgain")) add(kItFightAgain);  // #9994: Fight again first, Return second
     const int mode = GateMode();  // user #13262: the gate page follows the session mode (0 = old 2-option page)
     if (mode == 2) {  // Training (#14336 item 11): short list, everything else is one level down in Training Bosses
@@ -5429,6 +5526,9 @@ int ItemsBase(int* out, int cap) {
     if (g_uiPages.page == uPlayer) {  // Pure Player settings: standalone mods (DPS Meter, Style Meter, Soul Cores, Extra Weapons) each have their own top-level tab
         if (TrainingExport("Nioh3Training_SetPlayerCantDie")) add(kItCantDie);
         if (TrainingExport("Nioh3Training_BifSet")) add(kItBif);  // human 2026-12-15
+        if (TrainingExport("Nioh3Training_KptSet")) add(kItKp);  // human 2026-12-15 Ki Pulse timing
+        if (TrainingExport("Nioh3Training_SopStep")) add(kItSop);  // human 2026-12-17 Stone of Penance +value
+        if (PstAvailable() && PstGet(PS_BOSS_NUMBERS) >= 0) add(kItPstBossNumbers);  // human 2026-12-18: Boss HP / Ki numbers, always reachable (same row as Boss damage and Ki)
         add(kItCtlFeat);  // human 2026-12-13
         SubAddOpenRow(add, kSubPlayerStats);  // user #22389
         add(kItBack);
@@ -5642,6 +5742,7 @@ static void PrepareSites() {
     PrepareGateRights();
     PrepareScrollBag();
     if (g_exitOk) F_REQRETURN = Site("fn:MissionRequestReturn");
+    if (GroupOk("FRESH", nullptr)) F_FRESHMISSION = Site("fn:MissionFlagsFresh");
 }
 // Prepare: the resume hold (save / backup writers held for a trip, native autosave)
 static void PrepareResumeHold() {
@@ -5946,6 +6047,8 @@ static __forceinline bool UiChangeToggles(int item, int dir) {
     if (item == kItDpsTimer) { DpsTimerStep(dir); return true; }  // human 2026-12-10
     if (item == kItCc) { CcToggle(dir); return true; }  // human 2026-12-10
     if (item == kItBif) { BifToggle(dir); return true; }  // human 2026-12-15
+    if (item == kItKp) { KptToggle(dir); return true; }  // human 2026-12-15
+    if (item == kItSop) { SopChange(dir); return true; }  // human 2026-12-17
     if (BvChange(item, dir)) return true;  // user #14320
     if (SubOpenChange(item, dir)) return true;  // TASK #137249
     if (EwChange(item, dir)) return true;  // extra-weapons branch
@@ -6334,7 +6437,7 @@ static bool UiActReturnHome() {
     return true;
 }
 // UiAct: if (item == kItFightAgain && (NativeGateMission() || WavesGateNow()))
-static bool UiActFightAgainNative() {
+static bool UiActFightAgainNative(int item) {
     const int row = NativeGateRow();
     const Snap s = ReadSnap();
     if (const char* dlc = DlcLockMission(s.ms28) ? DlcLockMission(s.ms28) : DlcLockForRow(row)) {
@@ -6343,8 +6446,9 @@ static bool UiActFightAgainNative() {
     const char* why = row < 0 ? "native boss row is no longer owned" : !g_exitOk ? g_exitWhy : ExitGate(s);
     if (!why) why = AttemptReturnGate();
     if (why) { snprintf(g_msg, sizeof(g_msg), "Not now: %s.", why); return false; }
+    g_againRoute.store(item == kItFightAgainNow ? kAgainDirect : kAgainShrine);  // human 2026-12-14: Fight again directly
     Post(kReqNativeAgain, row, "native Proceed gate");
-    ToastF(cWhite, 5000, g_cfg.fightAgainDirect && !rcore::WavesRow(g_rows[(size_t)row]) ? "Boss Matches: starting the same fight..." : "Boss Matches: returning, then starting the same fight...");
+    ToastF(cWhite, 5000, item == kItFightAgainNow ? "Boss Matches: starting the same fight..." : "Boss Matches: returning, then starting the same fight...");
     return true;
 }
 // UiAct: if (item == kItFightAgain)
@@ -6447,6 +6551,8 @@ bool UiAct() {
     if (item == kItDpsTimer) { DpsTimerStep(1); return false; }  // human 2026-12-10
     if (item == kItCc) { CcToggle(0); return false; }  // human 2026-12-10
     if (item == kItBif) { BifToggle(0); return false; }  // human 2026-12-15
+    if (item == kItKp) { KptToggle(0); return false; }  // human 2026-12-15
+    if (item == kItSop) { SopChange(0); return false; }  // human 2026-12-17
     if (BvAct(item)) return false;  // user #14320
     if (SubOpenChange(item, 0)) return false;  // TASK #137249: opens the page
     if (EwChange(item, 0)) return false;  // extra-weapons branch: A = on / off, set the picked weapon
@@ -6473,7 +6579,8 @@ bool UiAct() {
     if (item == kItLeaveArena) return UiActLeaveArena();
     if (item == kItReturnHome && (NativeGateMission() || WavesGateNow())) return UiActReturnNative();
     if (item == kItReturnHome) return UiActReturnHome();  // not behind the rematch gates: it is the way out of a running swap / arena session
-    if (item == kItFightAgain && (NativeGateMission() || WavesGateNow())) return UiActFightAgainNative();
+    if (item == kItFightAgainNow && !NativeGateMission()) { snprintf(g_msg, sizeof(g_msg), "Not now: no finished Boss Match here."); return false; }
+    if (item == kItFightAgainNow || (item == kItFightAgain && (NativeGateMission() || WavesGateNow()))) return UiActFightAgainNative(item);
     if (item == kItFightAgain) return UiActFightAgain();
     if (item <= kItSettingBase) { UiChange(0); return false; }
     if (item == kItSettings || (item <= kItGroupBase && item > kItSettingBase)) {
@@ -6577,9 +6684,9 @@ const char* ItemGroup(int item) {
     const int p = g_uiPages.page;
     if (item == kItBack || item == kItClose) return nullptr;
     if (p == uRematch) return item == kItLevelSync ? "Boss Match rules" : IsFightRule(item) ? "Death and loot (Training / Boss Matches)" : item == kItReturnHome ? "Leave" : item >= 0 && item < kItFight ? "Bosses you can fight again" : "More";
-    if (p == uGate) return item == kItFightAgain ? "This fight" : item == kItPlayerOpen ? "Player" : IsFightRule(item) || item == kItFightOpts ? "Boss Match rules" : item == kItReturnHome || item == kItLeaveArena ? "Leave" : "Active bosses";
+    if (p == uGate) return item == kItFightAgain || item == kItFightAgainNow ? "This fight" : item == kItPlayerOpen ? "Player" : IsFightRule(item) || item == kItFightOpts ? "Boss Match rules" : item == kItReturnHome || item == kItLeaveArena ? "Leave" : "Active bosses";
     if (p == uBossVitals) return IsSubOpenItem(item) ? "Boss settings (see each setting for mode)" : BvGroup(item);  // user #14320 / #22389, TASK #137249
-    if (p == uPlayer) return item == kItCantDie ? "Health" : item == kItApInfo ? "Info" : item == kItDps || item == kItDpsTimer ? "DPS" : item == kItCc || item == kItBif ? "Player Training Tools" : item == kItCtlFeat ? "Controller (restart the game after a change)" : IsSubOpenItem(item) ? "Settings pages (A: open)" : nullptr;  // TASK #137249
+    if (p == uPlayer) return item == kItCantDie ? "Health" : item == kItApInfo ? "Info" : item == kItDps || item == kItDpsTimer ? "DPS" : item == kItCc || item == kItBif || item == kItKp || item == kItSop ? "Player Training Tools" : item == kItCtlFeat ? "Controller (restart the game after a change)" : IsSubOpenItem(item) ? "Settings pages (A: open)" : nullptr;  // TASK #137249
     if (IsSubPage(p)) return item == kItScoresOpen ? "Your results" : SubPageGroup(p, item);  // TASK #137249
     if (p == uScores || p == uScoreBoss) return ScoresGroup(p, item);  // human 2026-11-26
     if (p == uTools) return IsBossOpenItem(item) ? "Active bosses (Training / Boss Matches)" : item == kItSumAnother ? "Add a boss" : item == kItStanceTimer || item == kItDespawnAll ? "All bosses" : item == kItReturnHome ? "Leave" : nullptr;
@@ -6771,8 +6878,9 @@ static bool UiFillRowRules(UiAdd& add, const int* it, int i, bool sel, const cha
         add(sel ? cWhite : v < 0 || *why ? cDim : cGreen, sel, "%s %-24s %-7s   Left / Right%s", mk,
             it[i] == kItFinT ? "Final-blow timeout:" : "Zero-HP combo timeout:", val, why);
     }
+    else if (it[i] == kItFightAgainNow) add(sel ? cWhite : cGreen, sel, "%s Fight again directly (faster)", mk);
     else if (it[i] == kItFightAgain) add(sel ? cWhite : cGreen, sel, "%s %s", mk,
-        (NativeGateMission() || WavesGateNow()) ? "Fight again (reloads the mission, same fight)" :
+        NativeGateMission() ? "Fight again after visiting the shrine (saves first)" : WavesGateNow() ? "Fight again (reloads the mission, same fight)" :
         GateMode() == 2 ? "Fight again / Reset round (same boss)" : "Fight again (same boss, this arena)");
     else if (it[i] == kItFightOpts) add(sel ? cWhite : cGray, sel, "%s Death and loot rules   A: open", mk);  // user #13265
     else if (it[i] == kItMoves) add(sel ? cWhite : cGray, sel, "%s Boss moves and hit counts   A: open", mk);
@@ -6882,6 +6990,20 @@ static bool UiFillRowNavTools(UiAdd& add, const int* it, int i, bool sel, const 
     else if (it[i] == kItBif) {  // human 2026-12-15
         const int v = BifGet();
         add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s Beyond Infinity timing: %s   A / Left / Right", mk, v < 0 ? "?" : v ? "ON" : "OFF");
+    }
+    else if (it[i] == kItKp) {  // human 2026-12-15
+        const int v = KptGet();
+        add(sel ? cWhite : v < 0 ? cDim : cGray, sel, "%s Ki Pulse timing: %s   A / Left / Right", mk, v < 0 ? "?" : v ? "ON" : "OFF");
+    }
+    else if (it[i] == kItSop) {  // human 2026-12-17
+        int o[6] = {0, -1, 0, 0, -1, -1};
+        const int ok = SopInfo(o) > 0;
+        char val[96];
+        if (!ok) snprintf(val, sizeof val, "?");
+        else if (!o[0]) snprintf(val, sizeof val, "no Stone in use");
+        else if (o[4] < 0) snprintf(val, sizeof val, "OFF (%s Stone +%d, game's own)", SopStoneName(o[1]), o[2]);
+        else snprintf(val, sizeof val, "+%d %s Stone (max +%d)", o[4], SopStoneName(o[1]), o[5]);
+        add(sel ? cWhite : !ok || !o[0] ? cDim : cGray, sel, "%s Stone of Penance: %s   A / Left / Right", mk, val);
     }
     else if (it[i] == kItResetPos) add(sel ? cWhite : cGray, sel, "%s Reset boss position   press A", mk);  // user #13787
     else if (it[i] == kItShowTw) {  // user #13786
@@ -7049,6 +7171,13 @@ static bool UiFillFooterTraining(char* footer, size_t nf, int item) {
         snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON: after you cancel a Summoning Seal throw with a crouch, a panel shows how many frames passed from the crouch to your next attack (fewer is better), with your best, average and last 5. OFF by default. Saved.");
     } else if (item == kItBif) {  // human 2026-12-15
         snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON: a panel for Beyond Infinity (fists): one bar per timed press. Your press is marked on it (green = good, red = bad, early / late), the dark green zone is the window you have found so far (it is remembered) and the grey tick is where the next part starts. Pad presses need Controller features ON. OFF by default. Saved.");
+    } else if (item == kItSop) {  // human 2026-12-17; effect line first (HP / Ki / damage of the picked +value, the game's own table)
+        char eff[400];
+        SopEffectLine(eff, sizeof eff);
+        if (eff[0]) snprintf(footer, nf, "%s Changing it restarts Penitence; enemies change when they respawn.", eff);  // footer holds 240 chars
+        else snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Keeps the Stone of Penance you have in use at the +value you pick here, one pick per Stone (Shogun's 0-5, Enlightened 0-7, Nioh's 0-9). Any +value up to that Stone's max, also above the highest you have offered it at. Changing it restarts Penitence, as at a shrine. Needs a Stone in use. OFF by default. Saved.");
+    } else if (item == kItKp) {  // human 2026-12-15
+        snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "ON: a panel for the Ki Pulse. After an attack a line runs across the bar while the Ki Pulse window is open; pulse as it reaches the green part (the game's perfect window). Shows where your last 10 pulses landed, early by how many ms, and your perfect rate. Reads the game, any controller. Shows on OBS. OFF by default. Saved.");
     } else if (item == kItResetPos) {
         snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "A: puts the boss back where it first appeared in this Training session (summoned bosses: where they appeared), facing you.");
     } else if (item == kItRepNow) {  // user #13293
@@ -7140,7 +7269,9 @@ static bool UiFillFooterRules(char* footer, size_t nf, int item) {
     else if (item == kItNoFin) snprintf(footer, nf, "Training / spawned Boss Matches: block grapples during Ki break. At zero HP, keep attacking until the combo timeout expires. Boss Matches start this OFF.");
     else if (item == kItFinT) snprintf(footer, nf, "Death animation / Boss loot: kill when the first final-blow animation ends, or after this timeout. Left / Right: 0.5 s. Saved.");
     else if (item == kItHp0W) snprintf(footer, nf, "With No grapple ON, a zero-HP boss dies after this long without a hit. Left / Right: 0.1 s. Shared by Training and spawned Boss Matches. Saved.");
-    else if (item == kItFightAgain && (NativeGateMission() || WavesGateNow())) snprintf(footer, nf, "Leaves and reloads the mission, then starts the same fight. B / Close keeps you at the gate.");
+    else if (item == kItFightAgainNow) snprintf(footer, nf, "Reloads this fight straight away. The game saves your loot only when you leave: use the shrine row or Return now and then. B / Close keeps you at the gate.");
+    else if (item == kItFightAgain && NativeGateMission()) snprintf(footer, nf, "Goes back to the shrine, where the game saves, then starts the same fight. Slower. B / Close keeps you at the gate.");
+    else if (item == kItFightAgain && WavesGateNow()) snprintf(footer, nf, "Leaves and reloads the mission, then starts the same fight. B / Close keeps you at the gate.");
     else if (item == kItFightAgain) snprintf(footer, nf, "Respawns the same boss here and resets the round (no load). B / Close keeps you at the gate.");
     else if (item == kItClose) snprintf(footer, nf, "Close the mod menu and return to the game.");
     else return false;
@@ -8105,6 +8236,7 @@ static void CmdAgain(char* reply, size_t n) {
     if (!why) why = AttemptReturnGate();
     if (why) { snprintf(reply, n, "refused: %s", why); return; }
     if (const char* dlc = DlcLockMission(s.ms28) ? DlcLockMission(s.ms28) : DlcLockForRow(row)) { snprintf(reply, n, "%s", dlc); return; }
+    g_againRoute.store(kAgainIni);
     Post(kReqNativeAgain, row, "pipe again");
     snprintf(reply, n, "queued %s", g_rows[(size_t)row].id);
 }

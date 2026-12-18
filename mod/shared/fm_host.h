@@ -7,7 +7,7 @@
 #include "fm_abi.h"
 #include "../practice/practice_stats.h"
 #include "../training/dr_api.h"
-#define N3_FRAMEMETER_HOST_VERSION 2
+#define N3_FRAMEMETER_HOST_VERSION 3  // 3: Ki Pulse timing trainer (kpt_on, KptFeed)
 typedef struct FmHost {
     uint32_t version;
     PstCfg* pst;
@@ -36,5 +36,7 @@ typedef struct FmHost {
     void (*SmIniPoll)(void);
     void (*CcFeed)(void);
     void (*BifFeed)(void);
+    volatile LONG* kpt_on;  // human 2026-12-15 Ki Pulse timing trainer ([KiPulseTrainer] On)
+    void (*KptFeed)(void);
 } FmHost;
 #endif

@@ -54,6 +54,9 @@ rem v2.0.4 (report #274): old copies in update\ / scripts\ are moved to a backup
 %SR%\loader_smoke.exe sub || exit /b 1
 %SR%\loader_smoke.exe sub2 || exit /b 1
 rmdir /s /q %SR%\Nioh3-old-asi-backup %SR%\update %SR%\scripts
+rem report #326: root copies newer by file time but older by build stamp are moved too (a layout-1 set goes together)
+%SR%\loader_smoke.exe stamp || exit /b 1
+rmdir /s /q %SR%\Nioh3-old-asi-backup
 rem outfit body-mask layer 31: kept while the game data is unchanged, paused after a patch / new layer
 %SR%\loader_smoke.exe mask_ok || exit /b 1
 %SR%\loader_smoke.exe mask_size || exit /b 1

@@ -23,14 +23,14 @@ static const GrDef k_grdefs[] = {
     {0xAF910, GRV_CODE, "48 8B C4 48 89 58 18 55 56 57 41 54 41 55 41 56 41 57 48 8D A8 08 FE FF FF 48 81 EC C0 02 00 00 0F 29 70 B8 0F 29 78 A8 44 0F 29 40 98 44 0F 29", 0, 0x0, 0, 0, 0, ""},  // hazard_guard_game.h
     {0xB084B, GRV_CODE, "48 8B CB E8 ?? ?? ?? ?? 48 8B D7 48 8B CB E8 ?? ?? ?? ?? 41 FF C6 48 8D 76 10 44 3B 77 34 7C DD", 14, 0x0, 0, 0, 0, ""},  // hazard_guard_game.h
     {0xD3958, GRV_CODE, "4C 8B 41 18 45 33 C9 49 8B C8 49 8B 40 08 EB 04 48 8B 40 10 44 38 48 19 75 0D 39 50 20 72 F1 4C 8B C0 48 8B", 0, 0x0, 0, 0, 0, ""},  // training.c
-    {0xD3B9C, GRV_CODE, "48 83 EC 28 48 8B 49 18 45 33 C0 4C", 0, 0x0, 0, 0, 0, ""},  // boss_insert_game.h, training.c
+    {0xD3B9C, GRV_CODE, "48 83 EC 28 48 8B 49 18 45 33 C0 4C", 0, 0x0, 0, 0, 0, ""},  // boss_insert_game.h
     {0xD8D90, GRV_CODE, "4C 8B 81 88 01 00 00 44 8B DA 48 8B 81 80 01 00", 0, 0x0, 0, 0, 0, ""},  // boss_insert_game.h
     {0xD90B6, GRV_CODE, "41 0F B6 87 0D 01 00 00 84 C0 0F 84 ?? ?? ?? ??", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0xD91FA, GRV_CODE, "49 8B 87 B8 00 00 00 48 8B D0 83 E2 01 74 2B A8", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0xD97E0, GRV_CODE, "41 C6 84 24 0D 01 00 00 03 41 FF 85 EC 01 00 00", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0xD9EBF, GRV_CODE, "41 C6 87 0D 01 00 00 03 41 FF 85 EC 01 00 00 41", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0xD9EF2, GRV_CODE, "49 8B 87 B8 00 00 00 48 0F BA E0 0F 73 0C 48 0F", 0, 0x0, 0, 0, 0, ""},  // training.c
-    {0xDA7C0, GRV_CODE, "48 8B 0D ?? ?? ?? ?? 48 85 C9 0F 85 ?? ?? ?? ?? 32 C0 C3 CC 8B 11 8D 42", 0, 0x0, 0, 0, 0, ""},  // weather.c
+    {0xDA7C0, GRV_CODE, "48 8B 0D ?? ?? ?? ?? 48 85 C9 0F 85 ?? ?? ?? ?? 32 C0 C3 CC 8B 11 8D 42", 0, 0x0, 0, 0, 0, ""},  // practice_stats_game.h
     {0xDD570, GRV_CODE, "48 8B 0D ?? ?? ?? ?? 48 85 C9 74 0C 48 81 C1 90 05 00 00 E9 ?? ?? ?? ?? 33 C0 C3 CC 48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57", 28, 0x0, 0, 0, 0, ""},  // training.c
     {0x13335C, GRV_CODE, "40 53 48 83 EC 20 48 8B D9 48 8D 51 20 48 8D 4C 24 38 E8 ?? ?? ?? ?? 4C 8B 13 49 8B", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x133440, GRV_CODE, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 48 8D 59 20 48 8B EA 48 8B F1 48 85 DB 74 24 33", 0, 0x0, 0, 0, 0, ""},  // training.c
@@ -61,12 +61,12 @@ static const GrDef k_grdefs[] = {
     {0x2B4A45, GRV_CODE, "48 8B C4 48 89 58 10 4C 89 48 20 55 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 A0 48", 0, 0x0, 0, 0, 0, ""},  // frame_probe_game.h
     {0x2BC5DC, GRV_CODE, "83 61 0C 00 0F 57 C0 0F 2F C2 F3 0F", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x2BE284, GRV_CODE, "48 8B 05 ?? ?? ?? ?? 4C 8B C9 4C 8B 00 41 80 B8", 0, 0x0, 0, 0, 0, ""},  // training.c
-    {0x2BE2E8, GRV_CODE, "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 56 48 83 EC 20 48 8B F1 39 91 D0 02 00 00 74 6A", 0, 0x0, 0, 0, 0, ""},  // aggro.h, training.c
+    {0x2BE2E8, GRV_CODE, "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 56 48 83 EC 20 48 8B F1 39 91 D0 02 00 00 74 6A", 0, 0x0, 0, 0, 0, ""},  // aggro.h
     {0x2BF7E8, GRV_CODE, "48 83 EC 28 48 8B D1 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 0C 48 81 C1 98 0B 00 00 E8 ??", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x2E9948, GRV_CODE, "48 8B C4 48 89 58 08 48 89 70 10 48 89 78 20 55 41 56 41 57 48 8D 68 A1 48 81 EC 90 00 00 00 45", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x2F7015, GRV_CODE, "E8 ?? ?? ?? ?? 48 8B D0 48 8D 4D E0 E8 ?? ?? ?? ?? 48 8D 8B 50 0B 00 00 48 8D 55 E0", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x2F7045, GRV_CODE, "E8 ?? ?? ?? ?? 48 8B D0 48 8D 4D E0 E8 ?? ?? ?? ?? 48 8D 8B 68 0B 00 00 48 8D 55 E0", 0, 0x0, 0, 0, 0, ""},  // training.c
-    {0x2F88D0, GRV_CODE, "40 53 48 83 EC 30 F3 0F 10 61 18 0F", 0, 0x0, 0, 0, 0, ""},  // boss_vitals_game.h, practice_stats_game.h, training.c
+    {0x2F88D0, GRV_CODE, "40 53 48 83 EC 30 F3 0F 10 61 18 0F", 0, 0x0, 0, 0, 0, ""},  // boss_vitals_game.h, practice_stats_game.h
     {0x2F88F6, GRV_CODE, "48 8B D9 0F 28 C2 F3 0F 5C C3 0F 2F", 0, 0x0, 0, 0, 0, ""},  // practice_stats_game.h
     {0x2F8914, GRV_CODE, "E8 ?? ?? ?? ?? F3 0F 5C C8 0F 2F CB", 0, 0x0, 0, 0, 0, ""},  // practice_stats_game.h
     {0x2F89C8, GRV_CODE, "48 83 EC 28 48 8B 0D ?? ?? ?? ?? BA 3D 7E 00 00 48 8B 89 30", 0, 0x0, 0, 0, 0, ""},  // practice_stats_game.h
@@ -77,7 +77,7 @@ static const GrDef k_grdefs[] = {
     {0x31E0B4, GRV_CODE, "04 0F 8D 3D ?? ?? ?? ?? 83 BB 48 1B", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x31E0BB, GRV_CODE, "48 83 BB 48 1B 00 00 04 0F 83 ?? ??", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x31E0C2, GRV_CODE, "04 0F 83 2F 01 00 00 41 BE 01 00 00", 0, 0x0, 0, 0, 0, ""},  // training.c
-    {0x325F40, GRV_CODE, "48 8B 89 98 01 00 00 E9 ?? ?? ?? ?? 48 83 EC 28 4C 8B C1 48", 0, 0x0, 0, 0, 0, ""},  // dps_meter_game.h, practice_stats_game.h, style_meter_game.h, training.c
+    {0x325F40, GRV_CODE, "48 8B 89 98 01 00 00 E9 ?? ?? ?? ?? 48 83 EC 28 4C 8B C1 48", 0, 0x0, 0, 0, 0, ""},  // dps_meter_game.h, practice_stats_game.h, style_meter_game.h
     {0x326E81, GRV_CODE, "E8 ?? ?? ?? ?? 48 8B CF 88 87 8E 02", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x329890, GRV_CODE, "E8 ?? ?? ?? ?? 49 8B CD E8 ?? ?? ?? ?? 48 8B 88 A0 03 00 00 48 85 C9 0F 84 ?? ?? ??", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x329C9F, GRV_CODE, "49 8B CD E8 ?? ?? ?? ?? BA 27 00 00 00 48 8B 88 B0 03 00 00 E8 ?? ?? ?? ?? 84 C0 74", 20, 0x0, 0, 0, 0, ""},  // training.c
@@ -89,15 +89,15 @@ static const GrDef k_grdefs[] = {
     {0x34EDF8, GRV_CODE, "48 89 5C 24 08 57 48 83 EC 20 40 8A FA 8B D9 E8 ?? ?? ?? ??", 0, 0x0, 0, 0, 0, ""},  // soul_core_swap_game.h
     {0x356018, GRV_CODE, "40 53 48 83 EC 30 65 48 8B 04 25 58 00 00 00 48 8D 99 20 01 00 00 BA 18", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x357818, GRV_CODE, "48 8B 89 A0 03 00 00 48 85 C9 74 0C 48 81 C1 40 34 00 00 E9 ?? ?? ?? ?? 33 C0 C3 CC 48 83 EC 28", 0, 0x0, 0, 0, 0, ""},  // ap_info_game.h
-    {0x358528, GRV_CODE, "48 8B 81 E8 00 00 00 48 85 C0 74 03 8B 00 C3 B8 FF FF 00 00", 0, 0x0, 0, 0, 0, ""},  // frame_probe_game.h, repeat_probe_game.h, training.c
+    {0x358528, GRV_CODE, "48 8B 81 E8 00 00 00 48 85 C0 74 03 8B 00 C3 B8 FF FF 00 00", 0, 0x0, 0, 0, 0, ""},  // frame_probe_game.h, repeat_probe_game.h
     {0x35BC68, GRV_CODE, "48 8B C4 48 89 58 08 48 89 70 18 48 89 78 20 89 50 10 55 41 54 41 55 41 56 41 57 48 8D 68 A9 48 81 EC B0 00", 0, 0x0, 0, 0, 0, ""},  // move_toggle.h
     {0x35EF04, GRV_CODE, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 30 48 8B FA 48 8B D9 BE FF FF 00 00 48 85", 0, 0x0, 0, 0, 0, ""},  // move_toggle.h
     {0x35F158, GRV_CODE, "48 83 EC 28 44 8B 49 20 49 8B C0 44 8B 41 1C 8B 51 18 48 8B C8 E8 ?? ?? ?? ?? B0 01 48 83 C4 28 C3 CC CC CC 48 89 5C 24 08 48 89 74", 0, 0x0, 0, 0, 0, ""},  // boss_ai_cd.h
     {0x3624D4, GRV_CODE, "48 83 EC 28 48 85 C9 74 19 E8 ?? ?? ?? ?? 84 C0 74 08 48 8B C1 48 83 C4 28 C3 8B 01 24 0F 3C 02 74 F0 33 C9 EB EC CC CC 48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 30 8B 99 B4 02 00", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x374184, GRV_CODE, "48 8B 01 4C 8B 40 10 49 8B 00 49 3B C0 74 14 48 8B 48 10 39", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x377B38, GRV_CODE, "48 8B 13 3B 42 04 73 16 8B C0 48 69 C8 98 01 00 00 48 8D 42 08 48 03 C1 48 83 C4 20 5B C3 33 C0 EB F6", -18, 0x0, 0, 0, 0, ""},  // training.c
-    {0x39B67D, GRV_CODE, "E8 ?? ?? ?? ?? 33 DB C7 86 CC 00 00", 0, 0x0, 0, 0, 0, ""},  // weather.c
-    {0x39BEA4, GRV_CODE, "48 83 EC 28 48 8B D1 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 05 E8 ?? ?? ?? ?? 48 83 C4 28 C3 CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC", 0, 0x0, 0, 0, 0, ""},  // weather.c
+    {0x39B67D, GRV_CODE, "E8 ?? ?? ?? ?? 33 DB C7 86 CC 00 00", 0, 0x0, 0, 0, 0, ""},  // practice_stats_game.h
+    {0x39BEA4, GRV_CODE, "48 83 EC 28 48 8B D1 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 05 E8 ?? ?? ?? ?? 48 83 C4 28 C3 CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC", 0, 0x0, 0, 0, 0, ""},  // practice_stats_game.h
     {0x3A0534, GRV_CODE, "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 55 48 8B EC 48 83 EC 50 49 8B F9 8B DA", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x3A083C, GRV_CODE, "48 8B C4 48 89 58 10 48 89 70 18 48 89 78 20 55 41 54 41 55 41 56 41 57 48 8D 68 A1 48 81 EC A0 00 00 00 4C", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x3B1B6C, GRV_CODE, "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 48 8B 88 88 07 00 00 48 85 C9 74 08 48", 0, 0x0, 0, 0, 0, ""},  // training.c
@@ -114,7 +114,7 @@ static const GrDef k_grdefs[] = {
     {0x3EC0F4, GRV_CODE, "48 8B C4 48 89 58 18 57 48 81 EC D0 00 00 00 0F 29 70 E8 0F", 0, 0x0, 0, 0, 0, ""},  // frame_meter_game.h
     {0x3EFB90, GRV_CODE, "48 8B C4 48 89 58 18 66 89 50 10 55 56 57 41 54 41 55 41 56 41 57 48 8D 68 B1 48 81", 0, 0x0, 0, 0, 0, ""},  // frame_meter_game.h
     {0x3F21A4, GRV_CODE, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 30 0F B7 F2 48 8B F9 E8 ??", 0, 0x0, 0, 0, 0, ""},  // training.c
-    {0x3F9E58, GRV_CODE, "48 89 5C 24 10 55 56 57 41 56 41 57 48 8B EC 48 83 EC 70 48 8B 05 ?? ??", 0, 0x0, 0, 0, 0, ""},  // boss_insert_game.h, training.c
+    {0x3F9E58, GRV_CODE, "48 89 5C 24 10 55 56 57 41 56 41 57 48 8B EC 48 83 EC 70 48 8B 05 ?? ??", 0, 0x0, 0, 0, 0, ""},  // boss_insert_game.h
     {0x3FBCD4, GRV_CODE, "85 D2 74 13 83 FA 01 74 03 32 C0 C3", 0, 0x0, 0, 0, 0, ""},  // extra_weapons_game.h
     {0x400B14, GRV_CODE, "48 89 5C 24 08 57 48 83 EC 20 4C 8B 11 0F B7 FA", 0, 0x0, 0, 0, 0, ""},  // extra_weapons_game.h
     {0x4044F6, GRV_CODE, "44 88 64 24 38 8B 50 58 44 88 64 24 30 44 88 64 24 28 88 5C 24 20 E8 ?? ?? ?? ?? E9 79 FF FF FF 49 8B C4 F6 00 40 74 3D", 22, 0x0, 0, 0, 0, ""},  // hazard_guard_game.h
@@ -143,7 +143,7 @@ static const GrDef k_grdefs[] = {
     {0x56529C, GRV_CODE, "E8 ?? ?? ?? ?? 48 8B D3 E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ??", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x59FFDC, GRV_CODE, "48 83 EC 28 E8 ?? ?? ?? ?? 48 85 C0 74 07 83 88 B4 00 00 00", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x5A16F8, GRV_CODE, "48 83 EC 28 E8 ?? ?? ?? ?? 48 85 C0 74 09 48 8B 40 10 48 83", 0, 0x0, 0, 0, 0, ""},  // training.c
-    {0x5A4B04, GRV_CODE, "44 8B C1 48 8B 0D ?? ?? ?? ?? 8B 91", 0, 0x0, 0, 0, 0, ""},  // extra_weapons_game.h, training.c
+    {0x5A4B04, GRV_CODE, "44 8B C1 48 8B 0D ?? ?? ?? ?? 8B 91", 0, 0x0, 0, 0, 0, ""},  // extra_weapons_game.h
     {0x5AD64A, GRV_CODE, "E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? 48 8B D3 E8 ?? ?? ?? ?? 8B 87 28 06 00 00 44 8B", 0, 0x0, 0, 0, 0, ""},  // practice_freeze_game.h
     {0x5B635C, GRV_CODE, "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 48 8B 00 80 B8 84 00 00 00", 0, 0x0, 0, 0, 0, ""},  // soul_core_swap_game.h
     {0x5D1D8C, GRV_CODE, "48 83 EC 28 48 8B 41 30 44 8A CA 48 39 41 18 74 25 48 83 C1", 0, 0x0, 0, 0, 0, ""},  // training.c
@@ -162,14 +162,14 @@ static const GrDef k_grdefs[] = {
     {0x6372A0, GRV_CODE, "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 48 8B 88 88 07 00 00 48 85 C9 74 05 E8", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x660B98, GRV_CODE, "48 8B C4 48 89 58 08 48 89 68 18 48 89 70 20 57 41 56 41 57 48 83 EC 30 45 33 FF 41 8A D9 4D 8B", 0, 0x0, 0, 0, 0, ""},  // frame_meter_game.h
     {0x66101C, GRV_CODE, "48 83 EC 28 45 33 C0 C1 E1 04 83 C9", 0, 0x0, 0, 0, 0, ""},  // frame_meter_game.h
-    {0x668D74, GRV_CODE, "40 53 48 83 EC 20 48 8B 99 B0 03 00 00 33 C0 48 85 DB 74 2F", 0, 0x0, 0, 0, 0, ""},  // practice_stats_game.h, training.c
+    {0x668D74, GRV_CODE, "40 53 48 83 EC 20 48 8B 99 B0 03 00 00 33 C0 48 85 DB 74 2F", 0, 0x0, 0, 0, 0, ""},  // practice_stats_game.h
     {0x669510, GRV_CODE, "40 53 48 83 EC 20 48 8B 81 B0 00 00 00 48 8B D9 48 85 C0 74", 0, 0x0, 0, 0, 0, ""},  // training.c
-    {0x66982C, GRV_CODE, "48 83 EC 28 48 8B 89 B0 03 00 00 48 85 C9 74 18 48 8B 49 50", 0, 0x0, 0, 0, 0, ""},  // practice_stats_game.h, training.c
+    {0x66982C, GRV_CODE, "48 83 EC 28 48 8B 89 B0 03 00 00 48 85 C9 74 18 48 8B 49 50", 0, 0x0, 0, 0, 0, ""},  // practice_stats_game.h
     {0x669AB8, GRV_CODE, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 30 41 8A E8 48 8B FA 48 8B", 0, 0x0, 0, 0, 0, ""},  // aggro.h
     {0x66BBF4, GRV_CODE, "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 56 48 83 EC 20 4C 8B F2 48 8B F1 48", 0, 0x0, 0, 0, 0, ""},  // training.c
-    {0x66C188, GRV_CODE, "48 89 5C 24 08 48 89 74 24 10 57 48 81 EC B0 00 00 00 48 8B 79 08 48 8B DA 4C 8B D9", 0, 0x0, 0, 0, 0, ""},  // boss_vitals_game.h, training.c
+    {0x66C188, GRV_CODE, "48 89 5C 24 08 48 89 74 24 10 57 48 81 EC B0 00 00 00 48 8B 79 08 48 8B DA 4C 8B D9", 0, 0x0, 0, 0, 0, ""},  // boss_vitals_game.h
     {0x66C330, GRV_CODE, "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 56 48 83 EC 50 48 8B F9 8B F2 48 81 C1 78 01 00", 0, 0x0, 0, 0, 0, ""},  // aggro.h
-    {0x66C4A8, GRV_CODE, "41 8B D8 0F 29 74 24 30 8B FA 0F 28 F3 48 8B F1 FF 90 00 01 00 00 48 8B 06 33 C9 48 89 8E 18 01 00 00", -18, 0x0, 0, 0, 0, ""},  // extra_weapons_game.h, move_toggle.h, training.c
+    {0x66C4A8, GRV_CODE, "41 8B D8 0F 29 74 24 30 8B FA 0F 28 F3 48 8B F1 FF 90 00 01 00 00 48 8B 06 33 C9 48 89 8E 18 01 00 00", -18, 0x0, 0, 0, 0, ""},  // extra_weapons_game.h, move_toggle.h
     {0x678636, GRV_CODE, "44 88 7C 24 28 45 33 C9 40 88 74 24 20 48 8B C8 45 8D 41 03 E8 ?? ?? ?? ?? 49 8D 8E 30 0D 00 00 E8", 20, 0x0, 0, 0, 0, ""},  // hazard_guard_game.h
     {0x68210C, GRV_CODE, "48 83 EC 28 48 8B 49 40 48 85 C9 74 0E 48 85 D2 74 09 48 83", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x70275C, GRV_CODE, "48 83 EC 40 41 8A D8 8B F2 48 8B F9 E8 ?? ?? ?? ?? 48 8B 2D ?? ?? ?? ?? 8B D6 4C 63 F8 48 8B 4D 18 E8 ?? ?? ?? ?? 45 33 E4", -23, 0x0, 0, 0, 0, ""},  // training.c
@@ -177,7 +177,7 @@ static const GrDef k_grdefs[] = {
     {0x7073FC, GRV_CODE, "40 53 48 83 EC 20 48 8B D9 48 8B 49 38 48 85 C9 74 11 48 8B 01 48 3B CB 0F 95 C2 FF 50 20 48 83 63 38 00 48 83 C4 20 5B C3 CC CC CC 48 83 79 38 00 0F 94 C0 C3 CC CC CC 48 39 49 38 0F 94 C0 C3 84 D2 0F 85 ?? ?? ?? ??", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x71F1B0, GRV_CODE, "48 85 D2 0F 84 ?? ?? ?? ?? 48 8B C4 48 89 58 20 55 56 57 41", 0, 0x0, 0, 0, 0, ""},  // boss_tree.h
     {0x74C1DC, GRV_CODE, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 4C 8B 81 E0", 0, 0x0, 0, 0, 0, ""},  // extra_weapons_game.h
-    {0x786C84, GRV_CODE, "48 8B C4 48 89 58 08 48 89 70 10 48 89 78 18 44 89 48 20 55 41 54 41 55 41 56 41 57 48 8D 68 C8", 0, 0x0, 0, 0, 0, ""},  // hazard_guard_game.h, training.c
+    {0x786C84, GRV_CODE, "48 8B C4 48 89 58 08 48 89 70 10 48 89 78 18 44 89 48 20 55 41 54 41 55 41 56 41 57 48 8D 68 C8", 0, 0x0, 0, 0, 0, ""},  // hazard_guard_game.h
     {0x787004, GRV_CODE, "E8 ?? ?? ?? ?? 84 C0 74 52 48 8B 07 41 BD 01 00", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x78700D, GRV_CODE, "48 8B 07 41 BD 01 00 00 00 41 8B D5 48 8B 88 A0 03 00 00 48 83 C1 38 E8 ?? ?? ?? ?? 48 8B 0F 45", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x7870E4, GRV_CODE, "48 B9 00 00 00 00 00 00 08 00 BA 08 03 00 00 48", 0, 0x0, 0, 0, 0, ""},  // training.c
@@ -188,14 +188,14 @@ static const GrDef k_grdefs[] = {
     {0x78A7FE, GRV_CODE, "84 C0 74 26 80 BB 50 01 00 00 00 74 1D 48 8B CB", 0, 0x0, 0, 0, 0, ""},  // frame_meter_game.h
     {0x78AC18, GRV_CODE, "48 89 5C 24 08 57 48 83 EC 20 48 8B F9 E8 ?? ?? ?? ?? 48 8B D8 48 85 C0 75 49 48 8B", 0, 0x0, 0, 0, 0, ""},  // frame_meter_game.h
     {0x7D39E8, GRV_CODE, "48 8B C4 48 89 58 08 48 89 70 10 48 89 78 18 4C 89 60 20 55 41 56 41 57 48 8D 68 98 48 81 EC 50 01 00 00 45 33 E4 4D 8B", 0, 0x0, 0, 0, 0, ""},  // training.c
-    {0x7D41E0, GRV_CODE, "48 89 5C 24 08 57 48 83 EC 20 8B FA 48 8B D9 E8 ?? ?? ?? ?? 48 85 C0 74 3F 48 8B 4B 18 48 85 C9", 0, 0x0, 0, 0, 0, ""},  // boss_insert_game.h, training.c
-    {0x7D4480, GRV_CODE, "48 83 EC 28 8B D1 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B C8 48 83 C4 28 E9 ?? ?? ?? ?? CC CC 48 89 5C 24 08 57 48 83 EC 20 48 85 C9 74 6E 48 8B 91 C0 03 00 00 48 85 D2 74 62 48 8B B9 B8 03 00 00 F0 FF 42 0C 8B 42 08 85 C0 74 57 8D 48 01", 0, 0x0, 0, 0, 0, ""},  // boss_insert_game.h, training.c
+    {0x7D41E0, GRV_CODE, "48 89 5C 24 08 57 48 83 EC 20 8B FA 48 8B D9 E8 ?? ?? ?? ?? 48 85 C0 74 3F 48 8B 4B 18 48 85 C9", 0, 0x0, 0, 0, 0, ""},  // boss_insert_game.h
+    {0x7D4480, GRV_CODE, "48 83 EC 28 8B D1 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B C8 48 83 C4 28 E9 ?? ?? ?? ?? CC CC 48 89 5C 24 08 57 48 83 EC 20 48 85 C9 74 6E 48 8B 91 C0 03 00 00 48 85 D2 74 62 48 8B B9 B8 03 00 00 F0 FF 42 0C 8B 42 08 85 C0 74 57 8D 48 01", 0, 0x0, 0, 0, 0, ""},  // boss_insert_game.h
     {0x7E11F0, GRV_CODE, "48 8B 01 48 85 C0 75 07 8A 81 1B 01 00 00 C3 48", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x844604, GRV_CODE, "40 53 48 83 EC 30 0F 29 74 24 20 48 8B D9 0F 28 F1 E8 ?? ?? ?? ?? 84 C0 75 1D F3 0F", 0, 0x0, 0, 0, 0, ""},  // practice_stats_game.h
     {0x84460F, GRV_CODE, "48 8B D9 0F 28 F1 E8 ?? ?? ?? ?? 84 C0 75 1D F3 0F 10 4B 14", 0, 0x0, 0, 0, 0, ""},  // practice_stats_game.h
     {0x84464E, GRV_CODE, "E8 ?? ?? ?? ?? F3 0F 10 53 60 F3 0F 5C D6 0F 28 CA F3 0F 5C", 0, 0x0, 0, 0, 0, ""},  // practice_stats_game.h
     {0x8448D0, GRV_CODE, "0F 29 4D B7 44 88 74 24 20 E8 ?? ?? ?? ?? 48 8B 8B E0 00 00 00 E8 ?? ?? ?? ?? 84 C0 0F 84 A1 00 00 00 48 8B 83 E0 00 00 00", 14, 0x0, 0, 0, 0, ""},  // frame_meter_game.h
-    {0x844FE4, GRV_CODE, "F3 0F 10 41 5C 0F 57 C9 0F 2F C1 77", 0, 0x0, 0, 0, 0, ""},  // boss_vitals_game.h, practice_stats_game.h, training.c
+    {0x844FE4, GRV_CODE, "F3 0F 10 41 5C 0F 57 C9 0F 2F C1 77", 0, 0x0, 0, 0, 0, ""},  // boss_vitals_game.h, practice_stats_game.h
     {0x845148, GRV_CODE, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 40 48 8B 81 E0 00", 0, 0x0, 0, 0, 0, ""},  // frame_meter_game.h
     {0x8455B4, GRV_CODE, "33 C0 48 89 41 5C 89 41 64 66 89 81", 0, 0x0, 0, 0, 0, ""},  // practice_stats_game.h
     {0x8458EC, GRV_CODE, "48 8B 81 E8 00 00 00 48 85 C0 74 16 48 8B 40 20 48 85 C0 74 0D 8B 80 10 01 00 00 48 0F BA E0 0D 72 03 B0 01 C3", 0, 0x0, 0, 0, 0, ""},  // extra_weapons_game.h
@@ -258,7 +258,7 @@ static const GrDef k_grdefs[] = {
     {0x1DAE4E0, GRV_CODE, "48 83 C4 20 5B C3 CC 48 89 5C 24 10 55 48 8D AC 24 E0 FE", 7, 0x0, 0, 0, 0, ""},  // training.c
     {0x1DB58B0, GRV_CODE, "5E 41 5D 41 5C 5D C3 CC 48 89 5C 24 10 55 48 8D AC 24 E0 FE FF FF 48 81", 8, 0x0, 0, 0, 0, ""},  // training.c
     {0x1FC6674, GRV_CODE, "48 83 EC 28 4C 8B D1 48 83 C1 40 41", 0, 0x0, 0, 0, 0, ""},  // training.c
-    {0x1FF1FA0, GRV_CODE, "48 83 EC 28 48 85 C9 74 12 48 8B 49 50 48 85 C9 74 09 48 8B 49 10 E8 ?? ?? ?? ?? 48 83 C4 28 C3 48 85 C9 74 0F 48 8B 41", 0, 0x0, 0, 0, 0, ""},  // aggro.h, training.c
+    {0x1FF1FA0, GRV_CODE, "48 83 EC 28 48 85 C9 74 12 48 8B 49 50 48 85 C9 74 09 48 8B 49 10 E8 ?? ?? ?? ?? 48 83 C4 28 C3 48 85 C9 74 0F 48 8B 41", 0, 0x0, 0, 0, 0, ""},  // aggro.h
     {0x1FF23C8, GRV_CODE, "48 83 EC 28 48 85 C9 74 1F 48 8B 49 50 48 85 C9 74 16 48 85 D2 74 11 48 8B 12 48 85 D2 74 09 48 8B 49 10 E8 ?? ?? ?? ?? 48 83 C4 28 C3 CC CC CC 48 83 EC 28 48 85 C9 74", 0, 0x0, 0, 0, 0, ""},  // aggro.h
     {0x204E038, GRV_CODE, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 48 8B D9 E8 ?? ?? ?? ?? 48 8B 83 B0 03 00 00 48", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x215BE10, GRV_CODE, "48 89 5C 24 08 57 48 83 EC 40 E8 ?? ?? ?? ?? 44 8A 4C 24 78", 0, 0x0, 0, 0, 0, ""},  // extra_weapons_game.h
@@ -295,7 +295,7 @@ static const GrDef k_grdefs[] = {
     {0x45B9E60, GRV_GLOBAL, "48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 85 C0 74 73 44 38 A0", 0, 0xA030E, 3, 7, 0, ""},  // training.c
     {0x45BA21C, GRV_GLOBAL, "8B 15 ?? ?? ?? ?? 83 FA 0A 75 1A 48 8B 03 83 88", 0, 0x227B79, 2, 6, 0, ""},  // training.c
     {0x45BA228, GRV_GLOBAL, "4C 8B 05 ?? ?? ?? ?? 8B F0 49 83 B8 A0 00 00 00 00 75 2D 49 8B C8 E8 ?? ?? ?? ?? 4C 8B 05 ?? ?? ?? ?? 49 8B C8 E8 ?? ?? ?? ?? 84 C0 74 12 E8 ?? ?? ?? ?? 48 85 C0 74 08 48 8B C8 E8 ?? ?? ?? ?? 49 8B 80 A0 00 00 00 48 63 5C 24 24", 0, 0x91078, 3, 7, 0, ""},  // frame_meter_game.h, training.c
-    {0x45BC1A8, GRV_GLOBAL, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 1A 0F 28 44 24 30 48 8D 54", 0, 0x3064B2, 3, 7, 0, ""},  // darkrealm_game.h, training.c
+    {0x45BC1A8, GRV_GLOBAL, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 1A 0F 28 44 24 30 48 8D 54", 0, 0x3064B2, 3, 7, 0, ""},  // darkrealm_game.h
     {0x45BC428, GRV_GLOBAL, "38 05 ?? ?? ?? ?? 74 02 B0 01 C3 CC CC CC 48 83", 0, 0x24B7746, 2, 6, 0, ""},  // training.c
     {0x45BC42C, GRV_GLOBAL, "8B 05 ?? ?? ?? ?? 89 41 14 8B 0D ?? ?? ?? ?? E8", 0, 0x24BBED8, 2, 6, 0, ""},  // training.c
     {0x45C6F2C, GRV_GLOBAL, "38 1D ?? ?? ?? ?? 74 0D E8 ?? ?? ??", 0, 0x3B3488, 2, 6, 0, ""},  // training.c
@@ -311,6 +311,8 @@ static const GrDef k_grdefs[] = {
     {0x4751860, GRV_GLOBAL, "48 8B D7 E8 ?? ?? ?? ?? 84 C0 74 4B 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B D0 45 33 C0 48 8B CF E8", 12, 0xAFE64, 3, 7, 0, ""},  // player_recovery_game.h
     {0x4757710, GRV_GLOBAL, "48 8B 0D ?? ?? ?? ?? 33 C0 48 85 C9 74 03 8B 41 18 C3 CC CC", 0, 0x16319C, 3, 7, 0, ""},  // practice_stats_game.h
     {0x4759910, GRV_GLOBAL, "48 8B 15 ?? ?? ?? ?? 33 C0 48 85 D2 74 06 8B 82 E0 06 00 00", 0, 0x451A8, 3, 7, 0, ""},  // boss_insert_game.h, dps_meter_game.h, frame_probe_game.h, player_log.h, practice_freeze_ga
+    {0x48EB620, GRV_GLOBAL, "48 8B 0D ?? ?? ?? ?? 44 8B C7 41 B9 01 00 00 00 0F B7 D0 48 8B 89 70 0A 00 00", 0, 0x241CB13, 3, 7, 0, ""},  // stone_penance_game.h
     {0x4BD0AC0, GRV_GLOBAL, "4C 8B 1D ?? ?? ?? ?? 48 8B F2 48 8B", 0, 0x136F93, 3, 7, 0, ""},  // training.c
+    {0x4EB40D0, GRV_GLOBAL, "48 8B 0D ?? ?? ?? ?? 48 8B 01 8A 90 89 73 00 00 44 8B 80 8C 73 00 00 80 FA 03 B8 09 00 00 00", 0, 0x241E167, 3, 7, 0, ""},  // stone_penance_game.h
 };
 #define GR_COUNT ((int)(sizeof(k_grdefs) / sizeof(k_grdefs[0])))

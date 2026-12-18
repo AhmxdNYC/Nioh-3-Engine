@@ -298,7 +298,7 @@ void Boot() {
     static_assert(sites::kKnownTimestamp == gamerva::rvas::kBuildTimestamp &&
                   sites::kKnownSizeOfImage == gamerva::rvas::kBuildSizeOfImage, "sites.json vs rvas.json");
     g_img.knownBuild = (g_img.timestamp == sites::kKnownTimestamp && g_img.sizeOfImage == sites::kKnownSizeOfImage);
-    g_img.dlc2 = (!g_img.knownBuild && (buildKind != N3KB_UNKNOWN || g_img.timestamp >= N3KB_STAMP));
+    g_img.dlc2 = (!g_img.knownBuild && (buildKind != N3KB_UNKNOWN || g_img.timestamp >= N3KB_DLC2_FIRST_STAMP));  // not N3KB_STAMP: that is the newest known build (3.0.2), 3.0.1 is DLC2 too
     // Grva: identity on v2.02, byte-pattern lookup (rvas.json) on DLC2 / any other build
     gamerva::Init(g_img.base, g_img.knownBuild, Log);
     if (buildKind != N3KB_UNKNOWN && !g_img.knownBuild) Log("known-build (DLC2, kind=%d): resolving sites/RVAs by pattern scan", buildKind);

@@ -137,6 +137,8 @@ static void WkArenaPracticeIni(char* ini) {
     DpsLoadIni(ini);  // human 2026-12-08 DPS meter
     CcLoadIni(ini);  // human 2026-12-10 crouch cancel trainer
     BifLoadIni(ini);  // human 2026-12-15 Beyond Infinity timing overlay
+        KptLoadIni(ini);  // human 2026-12-15 Ki Pulse timing trainer
+        SopLoadIni(ini);  // human 2026-12-17 Stone of Penance +value pick
     ApLoadIni(ini);  // human 2026-12-07 Arts Proficiency Info panel + AP points multiplier
     NkmLoadIni(ini);  // user #23400 negative Ki meter
     FzLoadIni(ini);  // user #22589 Practice freeze keys
@@ -328,6 +330,8 @@ static DWORD WINAPI Worker(LPVOID x) {
     }
     Sleep(45000);  // let the loader + BossRematch finish patching, then chain
     GrVerify();  // .text is decrypted by now: log how many rvas.json entries are found (game RVAs ...)
+    { const IMAGE_DOS_HEADER* dos = (const IMAGE_DOS_HEADER*)(uintptr_t)B; const IMAGE_NT_HEADERS64* nt = (const IMAGE_NT_HEADERS64*)((uintptr_t)B + dos->e_lfanew);
+      Log("GAME LAYOUT: TimeDateStamp 0x%08lX, known-build check %d -> %s structure offsets", (unsigned long)nt->FileHeader.TimeDateStamp, n3kb_classify((uintptr_t)B), TrIsDlc2() ? "DLC2" : "v2.02"); }
     ArLoadGame();  // immutable facts loaded before installing any hook that can publish AutoMoves
     // sanity: verify prologues before hooking
     WkHookCore();

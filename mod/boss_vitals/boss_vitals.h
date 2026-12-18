@@ -12,7 +12,7 @@
 #pragma once
 #define BV_SLOTS 26  // user #14309: boss letters A..Z the API accepts (Training N3T_SLOTS; the menu shows the live ones)
 enum { BV_INF_HP = 0, BV_INF_KI = 1, BV_HP_PCT = 2, BV_KI_PCT = 3, BV_REFILL = 4 };
-enum { BV_REQ_HP = 1, BV_REQ_KI = 2 };
+enum { BV_REQ_HP = 1, BV_REQ_KI = 2, BV_REQ_HP1 = 4 };  // HP1: human 2026-12-17 hotkey 'boss to 1 HP'
 typedef struct { int infHp, infKi, hpPct, kiPct; } BvCfg;
 static inline void BvDefaults(BvCfg* c) { c->infHp = 0; c->infKi = 0; c->hpPct = 100; c->kiPct = 100; }
 // human #122116: a new Training boss in a Practice session starts with infinite health + Ki; a Boss Match does not.

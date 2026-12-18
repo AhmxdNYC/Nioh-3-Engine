@@ -81,6 +81,7 @@ const char* refusal=nullptr;
 void Refuse(const char* reason) { refusal=reason; }
 int CallReturn() { ++nativeReturns; return 0; }
 enum FadResult { kFadFallback, kFadStarted, kFadRefused };
+enum AgainRoute { kAgainIni, kAgainDirect, kAgainShrine }; std::atomic<int> g_againRoute{kAgainIni}; constexpr uint32_t cWhite=0; void ToastF(uint32_t,int,const char*,...) {}
 FadResult FightAgainDirect(int,const Snap&,ULONGLONG) { return kFadFallback; }  // #100232 opt-in, default off: return path covered here
 void Log(const char*,...) {}
 void Result(const char*,...) {}

@@ -144,6 +144,8 @@ static DWORD WINAPI MenuPauseThread(LPVOID p) {
 #include "sm_access.h"  // #126502 style meter lives in Nioh3StyleMeter.dll. Training calls the table (TASK #196044).
 #include "cc_access.h"  // human 2026-12-10 crouch cancel trainer ([CrouchCancel] On, default 0): Nioh3SoulCores.dll (TASK #197465); after the style meter table (g_tmc ids)
 #include "beyond_inf_game.h"  // human 2026-12-15 Beyond Infinity timing overlay ([BeyondInfinity] On, default 0)
+#include "ki_pulse_game.h"  // human 2026-12-15 Ki Pulse timing trainer ([KiPulseTrainer] On, default 0)
+#include "stone_penance_game.h"  // human 2026-12-17 Stone of Penance +value pick ([StoneOfPenance], default -1 = off)
 #include "metadata_actors_game.h"
 #include "autobind/autobind_game.h"  // pc2 #23565: automatic boss action-file binding ([Debug] AutoBind, default 1, log only)
 #include "moves/auto_moves_game.h"  // pc2 #23907: runtime boss move list from the loaded action file ([Debug] AutoMoves, default 1)
