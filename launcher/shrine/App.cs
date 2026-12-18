@@ -371,6 +371,7 @@ namespace Shrine {
             };
             WireSavesTab();
             WireToolsAndUpdates();
+            WireLaunchWith();
             Window.PreviewKeyDown += HandleKeybindCapture;
             Find<TextBox>("SettingsSearchBox").TextChanged += delegate {
                 Find<TextBlock>("SettingsSearchHint").Visibility = Find<TextBox>("SettingsSearchBox").Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -437,11 +438,12 @@ namespace Shrine {
             Find<Button>("ToggleAllModsBtn").Click += delegate { Run(ToggleAllMods); };
             Find<Button>("Play").Click += delegate {
                 Run(delegate {
-                    ForgeAudio.Play(ForgeSound.Launch);
-                    ActivityLog.Record(library != null ? library.Root : null, "LAUNCH_GAME",
-                        VanillaLaunch.IsVanillaMode(library != null ? library.Root : null) ? "Steam launch (Vanilla mode active)" : "Steam launch (Modded)");
-                    Process.Start(new ProcessStartInfo("steam://rungameid/3681010") { UseShellExecute = true });
-                    Say("Launch requested through Steam.");
+                    bool vanilla = VanillaLaunch.IsVanillaMode(library != null ? library.Root : null);
+                    if (LaunchGameConfigured("LAUNCH_GAME", vanilla ? "Launch (Vanilla mode active)" : "Launch (Modded)")) {
+                        ForgeAudio.Play(ForgeSound.Launch);
+                        Say(LaunchWith.Method == LaunchMethod.Steam ? "Launch requested through Steam."
+                            : "Launch requested with " + GameLauncher.Plan(LaunchWith, library != null ? library.Root : null).Description + ".");
+                    }
                 });
             };
             Refresh();

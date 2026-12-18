@@ -10,7 +10,9 @@ Same behavior as the Windows Shrine (WPF, `launcher/shrine/*.cs`), same file rul
   The file itself is never renamed to the custom name.
 - A clash (both `X.asi` and `X.asi.shrine-off`, `x.asi` next to `X.asi`, or a symlink) gets a red seal naming
   both files. Its crest is locked; the launch button becomes **Launch anyway** and still launches.
-- Launch goes through Steam (`steam://rungameid/3681010`).
+- Launch goes through Steam (`steam://rungameid/3681010`) by default. **Launch with…** (next to Launch) can run
+  a custom command instead (Lutris, Heroic, a script): it is run as an argument list, never through a shell,
+  and is saved in `launch-with.json` next to `game-folder.txt`.
 
 Run: `sh shrine.sh` (or `python3 shrine_tk.py --root ~/.local/share/Steam/steamapps/common/Nioh3`).
 

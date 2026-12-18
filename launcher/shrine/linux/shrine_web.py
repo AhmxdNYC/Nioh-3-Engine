@@ -31,6 +31,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import shrine_lib as lib  # noqa: E402
 import shrine_settings as settings_mod  # noqa: E402
 import shrine_keybinds as keybinds_mod  # noqa: E402
+import shrine_launch as launch_mod  # noqa: E402
 
 
 def steam_launch() -> None:
@@ -292,9 +293,28 @@ footer{position:fixed;bottom:0;left:0;right:0;background:var(--header);border-to
   <div id="status" class="muted">Ready.</div>
   <div style="display:flex;gap:8px;">
     <button id="toggleAllBtn" onclick="toggleAll()">Disable all mods</button>
+    <button onclick="openLaunchWith()" title="How Launch Nioh 3 starts the game">Launch with…</button>
     <button class="primary" onclick="launchGame()">Launch Nioh 3</button>
   </div>
 </footer>
+<div id="launchWithPanel" class="hidden" style="position:fixed;left:50%;bottom:70px;transform:translateX(-50%);width:min(620px,94vw);background:var(--panel);border:1px solid var(--edge-hi);border-radius:8px;padding:14px;z-index:20">
+  <div style="margin-bottom:8px"><strong style="color:var(--fg)">Launch with</strong> <span class="muted">— how Launch Nioh 3 starts the game</span></div>
+  <label><input type="radio" name="lwMethod" value="steam"> Steam (default)</label>
+  <label style="margin-left:14px"><input type="radio" name="lwMethod" value="custom"> Custom command</label>
+  <div class="muted" style="margin-top:8px">Program (full path, or a command on PATH such as lutris)</div>
+  <input id="lwProgram" style="width:100%">
+  <div class="muted" style="margin-top:6px">Arguments (optional, never run through a shell)</div>
+  <input id="lwArgs" style="width:100%">
+  <div class="muted" style="margin-top:6px">Working folder (optional)</div>
+  <input id="lwCwd" style="width:100%">
+  <div id="lwStatus" class="muted" style="margin-top:8px"></div>
+  <div class="muted" style="margin-top:4px">Nioh3.exe can't start by itself on Linux (it needs Proton), so use Steam or your launcher's command.</div>
+  <div id="lwNote" class="muted" style="margin-top:2px;font-style:italic"></div>
+  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">
+    <button onclick="document.getElementById('launchWithPanel').classList.add('hidden')">Close</button>
+    <button class="primary" onclick="saveLaunchWith()">Save</button>
+  </div>
+</div>
 <script>
 const TOKEN = __TOKEN__;
 let STATE = null, CUR_TAB = 'mods', SHOWN_NOTICE = '';
@@ -515,6 +535,24 @@ function ungroupPack(){
   api('/api/pack/ungroup', {name: EDIT_PACK_NAME}).then(()=>closePackModal());
 }
 function launchGame(){api('/api/launch',{});}
+function showLaunchWith(lw){
+  if(!lw) return;
+  document.querySelectorAll('input[name=lwMethod]').forEach(r=>{r.checked=(r.value===lw.method);});
+  document.getElementById('lwProgram').value=lw.program; document.getElementById('lwArgs').value=lw.args;
+  document.getElementById('lwCwd').value=lw.cwd; document.getElementById('lwNote').textContent=lw.note;
+  const st=document.getElementById('lwStatus'); st.textContent=lw.status; st.style.color=lw.ok?'':'#F5C26B';
+}
+async function openLaunchWith(){
+  const d=await api('/api/launch_with',{}); showLaunchWith(d.launch_with);
+  document.getElementById('launchWithPanel').classList.remove('hidden');
+}
+async function saveLaunchWith(){
+  const m=document.querySelector('input[name=lwMethod]:checked');
+  const d=await api('/api/launch_with',{method:m?m.value:'steam',program:document.getElementById('lwProgram').value,
+    args:document.getElementById('lwArgs').value,cwd:document.getElementById('lwCwd').value});
+  showLaunchWith(d.launch_with);
+  if(d.launch_with&&d.launch_with.ok) document.getElementById('launchWithPanel').classList.add('hidden');
+}
 async function uploadFiles(files){
   const items=[];
   for (const f of files){
@@ -605,6 +643,7 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
             path = urllib.parse.urlsplit(self.path).path
             try:
                 msg = ""
+                extra: Dict[str, Any] = {}
                 if path == "/api/root":
                     state.select_root(str(body.get("root", "")), persist=True)
                     msg = f"Connected to {state.library.root}"
@@ -727,12 +766,21 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
                         raise lib.ShrineError("The folder list changed. Refresh it and try again.")
                     msg = lib.open_location(locs[idx])
                 elif path == "/api/launch":
-                    steam_launch()
-                    msg = "Launch requested through Steam."
+                    msg = launch_mod.launch(launch_mod.load(state.settings_file), steam_launch,
+                                            is_running=settings_mod.is_game_running)
+                elif path == "/api/launch_with":
+                    if "method" in body:
+                        cfg = launch_mod.from_fields(str(body.get("method", "")), str(body.get("program", "")),
+                                                     str(body.get("args", "")), str(body.get("cwd", "")))
+                        launch_mod.save(state.settings_file, cfg)
+                    else:
+                        cfg = launch_mod.load(state.settings_file)
+                    extra["launch_with"] = launch_mod.to_fields(cfg)
+                    msg = "Launch with: " + extra["launch_with"]["status"] if "method" in body else ""
                 else:
                     self._send_json(404, {"error": "Not found"})
                     return
-                self._send_json(200, {"ok": True, "message": msg, "state": state.snapshot()})
+                self._send_json(200, dict({"ok": True, "message": msg, "state": state.snapshot()}, **extra))
             except Exception as exc:
                 self._send_json(400, {"error": str(exc), "state": state.snapshot()})
 
@@ -867,7 +915,11 @@ def main(argv=None) -> int:
     if a.launch_game:
         if passthrough:
             return subprocess.call(passthrough)
-        steam_launch()
+        try:
+            print(launch_mod.launch(launch_mod.load(a.settings), steam_launch))
+        except lib.ShrineError as exc:
+            print("Nioh 3 was not started: " + str(exc), file=sys.stderr)
+            return 1
         return 0
     if not a.no_browser:
         lib.ensure_linux_desktop_entry(__file__)
