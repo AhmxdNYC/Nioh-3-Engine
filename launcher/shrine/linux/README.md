@@ -13,6 +13,16 @@ Same behavior as the Windows Shrine (WPF, `launcher/shrine/*.cs`), same file rul
 - Launch goes through Steam (`steam://rungameid/3681010`).
 
 Run: `sh shrine.sh` (or `python3 shrine_tk.py --root ~/.local/share/Steam/steamapps/common/Nioh3`).
+
+Native window first, nothing to install. `shrine.sh` tries, in order:
+1. `nioh3-mod-forge`: self-contained build with Python and Tk bundled (`build_native.sh`, built and tested on
+   clean Arch/Fedora/Debian/Ubuntu images by `.github/workflows/linux-forge-native.yml`). No python3-tk needed.
+2. `python3 shrine_tk.py` when the system Python has tkinter.
+3. `python3 shrine_web.py`: the web UI in a native webview window (pywebview or GTK WebKit2), else a
+   Chromium-family browser in app mode, else the default browser, with a notification saying why.
+`--web` forces the web UI. `--selftest` builds the Tk window once and prints `SELFTEST OK`.
+Release: `release/pack_mod_forge.py` refuses to pack the Linux tarball without the native build
+(`--allow-no-linux-native` overrides).
 Drop onto the window needs `pip install --user tkinterdnd2`; without it, drop files on the `shrine.desktop`
 icon beside `shrine_tk.py` or use Browse. Keep the icon with the launcher when moving the folder.
 Tests: `python3 -m unittest -v test_shrine`. Screenshot: `python3 demo_shot.py out.png`.

@@ -3,7 +3,7 @@
 
 Outputs into --out (default: release/dist/mod-forge):
   - Nioh3ModForge.exe             (standalone Windows binary, zero Python dependency)
-  - Nioh3-Mod-Forge-Linux.tar.gz  (standalone Linux/SteamOS launcher + tests)
+  - Nioh3-Mod-Forge-Linux.tar.gz  (Linux/SteamOS: native nioh3-mod-forge build + Python sources + tests)
   - SHA256SUMS.txt
 """
 import argparse
@@ -26,6 +26,8 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--out", type=Path, default=ROOT / "release" / "dist" / "mod-forge")
     ap.add_argument("--skip-verify", action="store_true", help="Skip running Windows WPF selftest during build")
+    ap.add_argument("--allow-no-linux-native", action="store_true",
+                    help="Ship the Linux tarball without the native build (players without python3-tk get the web UI)")
     args = ap.parse_args(argv)
 
     args.out.mkdir(parents=True, exist_ok=True)
@@ -41,6 +43,15 @@ def main(argv=None) -> int:
         shutil.copy2(exe_src, exe_dst)
         built.append(exe_dst)
 
+    native = full_install_zip.linux_native_forge()
+    if native is None and not args.allow_no_linux_native:
+        raise SystemExit(
+            "Linux native Mod Forge missing: " + str(full_install_zip.LINUX_NATIVE_DEFAULT) + "\n"
+            "Without it, Linux players without python3-tk get the web UI instead of a window. Fetch it with:\n"
+            "  gh run download -R AhmxdNYC/Nioh-3-Engine -n nioh3-mod-forge-linux-x86_64 -D release/dist/mod-forge/linux-native\n"
+            "or pass --allow-no-linux-native.")
+    if native is not None:
+        print(f"Linux native Mod Forge: {native} ({native.stat().st_size:,} bytes) sha256={sha256(native)[:12]}")
     tgz_bytes = full_install_zip.build_linux_mod_forge_tarball()
     if not tgz_bytes:
         raise SystemExit("Failed to build Nioh3-Mod-Forge-Linux.tar.gz")

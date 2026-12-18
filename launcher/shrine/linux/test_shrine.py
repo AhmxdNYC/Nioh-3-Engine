@@ -67,7 +67,7 @@ class Rules(Base):
         folder.mkdir()
         desktop = folder / "shrine.desktop"
         shutil.copyfile(Path(__file__).with_name(desktop.name), desktop)
-        (folder / "shrine_tk.py").write_text("import json, sys\nprint(json.dumps(sys.argv[1:]))\n")
+        (folder / "shrine.sh").write_text('for a in "$@"; do printf "%s\\n" "$a"; done\n', newline="\n")
         command = next(line[5:] for line in desktop.read_text().splitlines() if line.startswith("Exec="))
         words = shlex.split(command)
         self.assertEqual(words[0], "python3")
@@ -77,7 +77,7 @@ class Rules(Base):
             with self.subTest(location=location):
                 result = subprocess.run([sys.executable, *words[1:-2], location, *drops],
                                         cwd=self.tmp, check=True, capture_output=True, text=True)
-                self.assertEqual(json.loads(result.stdout), ["--", *drops])
+                self.assertEqual(result.stdout.splitlines(), ["--", *drops])
 
     def test_rules_file_is_shared(self):
         with open(lib.RULES_PATH, encoding="utf-8") as f:
@@ -1564,6 +1564,177 @@ class OutfitSkinTests(Base):
         self.assertIn("GameMenuRepeat=0", ini_txt)
         self.assertIn("; keep", ini_txt)
         self.assertTrue(os.path.isfile(os.path.join(ef_dir, ".shrine-reload")))
+
+
+class NativeWindowFirst(Base):
+    """Linux players get a native window with nothing to install: bundled build, then Tk, then webview, browser last."""
+
+    def make_launcher(self, binary_body=None, python_tk_rc=0):
+        folder = Path(self.tmp) / "Nioh3ModForge" / "linux"
+        folder.mkdir(parents=True)
+        shutil.copyfile(Path(__file__).with_name("shrine.sh"), folder / "shrine.sh")
+        if binary_body is not None:
+            (folder / "nioh3-mod-forge").write_text("#!/bin/sh\n" + binary_body + "\n", newline="\n")
+            os.chmod(folder / "nioh3-mod-forge", 0o755)
+        fakebin = Path(self.tmp) / "fakebin"
+        fakebin.mkdir()
+        (fakebin / "python3").write_text(
+            "#!/bin/sh\n"
+            f'if [ "$1" = "-c" ]; then exit {python_tk_rc}; fi\n'
+            'echo "PY $(basename "$1") reason=${NIOH3_FORGE_FALLBACK_REASON:-} args=$*"\n', newline="\n")
+        os.chmod(fakebin / "python3", 0o755)
+        env = dict(os.environ, PATH=str(fakebin) + os.pathsep + os.environ.get("PATH", ""))
+        env.pop("NIOH3_FORGE_NO_NATIVE", None)
+        env.pop("NIOH3_FORGE_FALLBACK_REASON", None)
+        return folder / "shrine.sh", env
+
+    def run_sh(self, script, env, *args):
+        sh = shutil.which("sh")
+        if not sh:
+            self.skipTest("no sh")
+        return subprocess.run([sh, str(script), *args], env=env, capture_output=True, text=True, timeout=30)
+
+    def test_shrine_sh_runs_the_bundled_native_build_first(self):
+        script, env = self.make_launcher('echo "NATIVE $*"')
+        r = self.run_sh(script, env, "--root", "/g")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.strip(), "NATIVE --root /g")
+
+    def test_shrine_sh_keeps_the_native_exit_code(self):
+        script, env = self.make_launcher("exit 2")
+        self.assertEqual(self.run_sh(script, env).returncode, 2)
+
+    def test_unusable_native_build_falls_back_to_tk_source(self):
+        for rc in (126, 127, 255):
+            with self.subTest(rc=rc):
+                shutil.rmtree(Path(self.tmp) / "Nioh3ModForge", ignore_errors=True)
+                shutil.rmtree(Path(self.tmp) / "fakebin", ignore_errors=True)
+                script, env = self.make_launcher(f"exit {rc}")
+                r = self.run_sh(script, env, "--root", "/g")
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertTrue(r.stdout.startswith("PY shrine_tk.py"), r.stdout)
+                self.assertIn("native build could not start", r.stderr)
+
+    def test_without_native_build_or_tkinter_web_ui_gets_the_reason(self):
+        script, env = self.make_launcher(None, python_tk_rc=1)
+        r = self.run_sh(script, env)
+        self.assertTrue(r.stdout.startswith("PY shrine_web.py reason=tkinter is not installed"), r.stdout)
+
+    def test_no_display_check_in_shell_tk_decides_itself(self):
+        script, env = self.make_launcher(None, python_tk_rc=0)
+        env.pop("DISPLAY", None)
+        env.pop("WAYLAND_DISPLAY", None)
+        r = self.run_sh(script, env)
+        self.assertTrue(r.stdout.startswith("PY shrine_tk.py"), r.stdout)
+
+    def test_web_flag_skips_native_build(self):
+        script, env = self.make_launcher('echo NATIVE')
+        r = self.run_sh(script, env, "--web")
+        self.assertTrue(r.stdout.startswith("PY shrine_web.py"), r.stdout)
+
+    def test_shrine_sh_is_lf_and_posix(self):
+        data = Path(__file__).with_name("shrine.sh").read_bytes()
+        self.assertNotIn(b"\r\n", data)
+        self.assertTrue(data.startswith(b"#!/bin/sh\n"))
+
+    def tk_main(self, argv, *, has_tk=True, make_root=None):
+        import shrine_tk
+        import shrine_web
+        calls = {}
+
+        def fake_web(av):
+            calls["web"] = list(av)
+            calls["reason"] = os.environ.get(shrine_web.FALLBACK_REASON_ENV)
+            return 0
+
+        app = mock.MagicMock()
+        with mock.patch.object(shrine_tk, "HAS_TK", has_tk), \
+                mock.patch.object(shrine_tk, "make_root", make_root or mock.MagicMock()), \
+                mock.patch.object(shrine_tk, "ShrineApp", return_value=app), \
+                mock.patch.object(shrine_tk.lib, "ensure_linux_desktop_entry"), \
+                mock.patch.object(shrine_web, "main", side_effect=fake_web), \
+                mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop(shrine_web.FALLBACK_REASON_ENV, None)
+            rc = shrine_tk.main(argv)
+        return rc, calls, app
+
+    def test_tk_missing_falls_back_with_web_safe_args_and_reason(self):
+        rc, calls, _ = self.tk_main(["--root", self.game, "--settings", "s.txt", "--tab", "keybinds",
+                                     "--search", "x", "a.asi"], has_tk=False)
+        self.assertEqual(rc, 0)
+        self.assertEqual(calls["web"], ["--settings", "s.txt", "--root", self.game])
+        self.assertIn("tkinter is not installed", calls["reason"])
+
+    def test_tk_window_failure_falls_back_with_reason(self):
+        boom = mock.MagicMock(side_effect=RuntimeError("couldn't connect to display"))
+        rc, calls, _ = self.tk_main(["--settings", "s.txt"], make_root=boom)
+        self.assertEqual(calls["web"], ["--settings", "s.txt"])
+        self.assertIn("couldn't connect to display", calls["reason"])
+
+    def test_tk_window_opens_without_web_and_imports_desktop_drops(self):
+        root = mock.MagicMock()
+        rc, calls, app = self.tk_main(["--root", self.game, "--", "-dash.asi", "b.zip"],
+                                      make_root=mock.MagicMock(return_value=root))
+        self.assertEqual(rc, 0)
+        self.assertNotIn("web", calls)
+        app.import_paths.assert_called_once_with(["-dash.asi", "b.zip"])
+        root.mainloop.assert_called_once()
+
+    def test_web_ui_prefers_native_webview_window(self):
+        import shrine_web
+        backend = mock.MagicMock(return_value=True)
+        with mock.patch.object(shrine_web, "NATIVE_WINDOW_BACKENDS", [backend]), \
+                mock.patch.object(shrine_web.webbrowser, "open") as wb, \
+                mock.patch.object(shrine_web.subprocess, "Popen") as popen:
+            self.assertTrue(shrine_web.show_ui("http://127.0.0.1:1/"))
+        backend.assert_called_once_with("http://127.0.0.1:1/")
+        wb.assert_not_called()
+        popen.assert_not_called()
+
+    def test_web_ui_uses_app_window_browser_before_a_tab(self):
+        import shrine_web
+        bad = mock.MagicMock(side_effect=ImportError("no webview"))
+        with mock.patch.object(shrine_web, "NATIVE_WINDOW_BACKENDS", [bad]), \
+                mock.patch.object(shrine_web.shutil, "which", side_effect=lambda n: "/usr/bin/chromium" if n == "chromium" else None), \
+                mock.patch.object(shrine_web.webbrowser, "open") as wb, \
+                mock.patch.object(shrine_web.subprocess, "Popen") as popen:
+            self.assertFalse(shrine_web.show_ui("http://127.0.0.1:1/"))
+        self.assertEqual(popen.call_args_list[0].args[0], ["/usr/bin/chromium", "--app=http://127.0.0.1:1/", "--new-window"])
+        wb.assert_not_called()
+
+    def test_web_ui_browser_tab_is_last_resort_and_explained(self):
+        import shrine_web
+        with mock.patch.object(shrine_web, "NATIVE_WINDOW_BACKENDS", [mock.MagicMock(return_value=False)]), \
+                mock.patch.object(shrine_web.shutil, "which", return_value=None), \
+                mock.patch.object(shrine_web.webbrowser, "open") as wb, \
+                mock.patch.object(shrine_web, "tell_user") as tell, \
+                mock.patch.dict(os.environ, {shrine_web.FALLBACK_REASON_ENV: "tkinter is not installed for python3"}):
+            self.assertFalse(shrine_web.show_ui("http://127.0.0.1:1/"))
+        wb.assert_called_once_with("http://127.0.0.1:1/")
+        self.assertIn("tkinter is not installed", tell.call_args.args[0])
+
+    def test_web_main_ignores_tk_only_args(self):
+        import shrine_web
+        srv = mock.MagicMock()
+        srv.server_address = ("127.0.0.1", 5)
+        with mock.patch.object(shrine_web, "ForgeState"), \
+                mock.patch.object(shrine_web, "create_server", return_value=(srv, "tok")):
+            rc = shrine_web.main(["--web", "--no-browser", "--tab", "mods", "--search", "x", "a.asi"])
+        self.assertEqual(rc, 0)
+        srv.shutdown.assert_called_once()
+
+    def test_frozen_build_reads_rules_beside_the_binary(self):
+        forge = Path(self.tmp) / "Nioh3ModForge"
+        (forge / "linux").mkdir(parents=True)
+        exe = forge / "linux" / "nioh3-mod-forge"
+        exe.write_bytes(b"\x7fELF")
+        meipass = Path(self.tmp) / "_MEI123"
+        with mock.patch.object(sys, "frozen", True, create=True), \
+                mock.patch.object(sys, "executable", str(exe)), \
+                mock.patch.object(sys, "_MEIPASS", str(meipass), create=True):
+            self.assertEqual(lib._resource_dir(), meipass)
+            (forge / "rules.json").write_text("{}")
+            self.assertEqual(lib._resource_dir(), forge.resolve())
 
 
 if __name__ == "__main__":

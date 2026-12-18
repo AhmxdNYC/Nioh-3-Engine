@@ -17,6 +17,7 @@ import os
 import re
 import stat
 import struct
+import sys
 import time
 import uuid
 import zipfile
@@ -25,7 +26,18 @@ from pathlib import Path
 from typing import Dict, List, Optional
 import rdb_skins
 
-RULES_PATH = Path(__file__).resolve().parent.parent / "rules.json"
+def _resource_dir() -> Path:
+    """Folder holding rules.json / catalog.json (Nioh3ModForge/ beside linux/)."""
+    if getattr(sys, "frozen", False):  # self-contained native build (PyInstaller): linux/nioh3-mod-forge
+        beside = Path(sys.executable).resolve().parent.parent
+        if (beside / "rules.json").is_file():
+            return beside
+        return Path(getattr(sys, "_MEIPASS", beside))
+    return Path(__file__).resolve().parent.parent
+
+
+RESOURCE_DIR = _resource_dir()
+RULES_PATH = RESOURCE_DIR / "rules.json"
 
 
 def load_rules(path: Path = RULES_PATH) -> dict:
@@ -2508,6 +2520,8 @@ def ensure_linux_desktop_entry(launcher_script: str) -> None:
     if os.name == "nt":
         return
     try:
+        if getattr(sys, "frozen", False):  # native build: register the binary, not the temp-extracted module
+            launcher_script = sys.executable
         full = os.path.abspath(launcher_script)
         if not os.path.isfile(full) or full.startswith("/tmp/") or "/tmp/" in full:
             return

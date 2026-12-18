@@ -22,7 +22,9 @@ try:
     import tkinter.font as tkfont
     from tkinter import filedialog
     HAS_TK = True
-except ImportError:  # SteamOS / Bazzite without python3-tkinter -> auto-fallback to shrine_web.py!
+    TK_IMPORT_ERROR = ""
+except ImportError as _tk_err:  # system Python without tkinter: the native build (nioh3-mod-forge) bundles Tk
+    TK_IMPORT_ERROR = str(_tk_err)
     tk = None  # type: ignore[assignment]
     tkfont = None  # type: ignore[assignment]
     filedialog = None  # type: ignore[assignment]
@@ -1428,6 +1430,37 @@ def make_root() -> tk.Tk:
     return tk.Tk()
 
 
+def web_fallback(a: argparse.Namespace, reason: str) -> int:
+    """No usable Tk: serve the same UI and show it in a native webview window if possible, else a browser."""
+    import shrine_web
+    os.environ.setdefault(shrine_web.FALLBACK_REASON_ENV, reason)
+    web_argv = ["--settings", a.settings]
+    if a.root:
+        web_argv += ["--root", a.root]
+    return shrine_web.main(web_argv)
+
+
+def selftest(a: argparse.Namespace) -> int:
+    """Build the full window once and close it (CI check for the native build). 0 = Tk works."""
+    import tempfile
+    if not HAS_TK:
+        print(f"SELFTEST FAIL: tkinter missing ({TK_IMPORT_ERROR})", flush=True)
+        return 3
+    try:
+        root = make_root()
+    except Exception as exc:
+        print(f"SELFTEST FAIL: Tk could not open a window ({exc})", flush=True)
+        return 4
+    with tempfile.TemporaryDirectory() as td:
+        app = ShrineApp(root, settings=os.path.join(td, "settings.txt"), initial_root=a.root, discover=False)
+        for tab in ("settings", "keybinds", "mods"):
+            app.switch_tab(tab)
+            root.update()
+        root.destroy()
+    print(f"SELFTEST OK: Tk {tk.TkVersion} window built (rules {lib.RULES_PATH})", flush=True)
+    return 0
+
+
 def main(argv=None) -> int:
     raw_argv = list(sys.argv[1:] if argv is None else argv)
     passthrough: List[str] = []
@@ -1442,6 +1475,8 @@ def main(argv=None) -> int:
     ap.add_argument("--tab", choices=["mods", "settings", "keybinds"], default="mods", help="initial tab")
     ap.add_argument("--shot", help="render the window to a PNG and exit")
     ap.add_argument("--launch-game", action="store_true", help="Steam pre-launch wrapper mode")
+    ap.add_argument("--web", action="store_true", help="use the web UI instead of the Tk window")
+    ap.add_argument("--selftest", action="store_true", help="build the window once, print SELFTEST OK/FAIL, exit")
     ap.add_argument("files", nargs="*", help="mods to import (drop onto the icon)")
     a = ap.parse_args(raw_argv)
     if a.launch_game:
@@ -1449,16 +1484,19 @@ def main(argv=None) -> int:
             return subprocess.call(passthrough)
         steam_launch()
         return 0
+    a.files = list(a.files) + passthrough  # shrine.desktop drops: "-- FILE..." (names may start with "-")
+    if a.selftest:
+        return selftest(a)
     if not a.shot:
         lib.ensure_linux_desktop_entry(__file__)
+    if a.web:
+        return web_fallback(a, "--web was given")
     if not HAS_TK:
-        import shrine_web
-        return shrine_web.main(argv)
+        return web_fallback(a, f"tkinter is not installed for {sys.executable}")
     try:
         root = make_root()
-    except Exception:
-        import shrine_web
-        return shrine_web.main(argv)
+    except Exception as exc:
+        return web_fallback(a, f"Tk could not open a window: {exc}")
     app = ShrineApp(root, settings=a.settings, initial_root=a.root, discover=a.root is None)
     if a.tab in ("settings", "keybinds"):
         app.switch_tab(a.tab)

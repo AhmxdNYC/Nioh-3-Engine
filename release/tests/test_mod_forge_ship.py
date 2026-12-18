@@ -117,5 +117,53 @@ class ModForgeShippingTests(unittest.TestCase):
             self.assertTrue((dest / "linux" / "shrine_tk.py").is_file())
 
 
+    def test_linux_tarball_ships_native_build_executable(self):
+        import io
+        import os
+        import tarfile
+        with tempfile.TemporaryDirectory() as td:
+            native = Path(td) / "nioh3-mod-forge"
+            native.write_bytes(b"\x7fELF-native-forge")
+            with mock.patch.dict(os.environ, {"NIOH3_FORGE_LINUX_NATIVE": str(native)}):
+                tgz = full_install_zip.build_linux_mod_forge_tarball()
+            with tarfile.open(fileobj=io.BytesIO(tgz), mode="r:gz") as tf:
+                info = tf.getmember("Nioh3-Mod-Forge-Linux/linux/nioh3-mod-forge")
+                self.assertEqual(info.mode, 0o755)
+                self.assertEqual(tf.extractfile(info).read(), b"\x7fELF-native-forge")
+            game = Path(td) / "game"
+            game.mkdir()
+            (game / "f.tar.gz").write_bytes(tgz)
+            dest = install_mod.extract_linux_mod_forge(game / "f.tar.gz", game)
+            out = dest / "linux" / "nioh3-mod-forge"
+            self.assertEqual(out.read_bytes(), b"\x7fELF-native-forge")
+            if os.name != "nt":
+                self.assertTrue(out.stat().st_mode & 0o111)
+
+    def test_linux_tarball_ignores_a_non_elf_native_build(self):
+        import io
+        import os
+        import tarfile
+        with tempfile.TemporaryDirectory() as td:
+            bogus = Path(td) / "nioh3-mod-forge"
+            bogus.write_bytes(b"MZ not linux")
+            with mock.patch.dict(os.environ, {"NIOH3_FORGE_LINUX_NATIVE": str(bogus)}):
+                self.assertIsNone(full_install_zip.linux_native_forge())
+                tgz = full_install_zip.build_linux_mod_forge_tarball()
+            with tarfile.open(fileobj=io.BytesIO(tgz), mode="r:gz") as tf:
+                self.assertNotIn("Nioh3-Mod-Forge-Linux/linux/nioh3-mod-forge", tf.getnames())
+
+    def test_pack_mod_forge_refuses_to_ship_linux_without_native_build(self):
+        import os
+        import pack_mod_forge
+        with tempfile.TemporaryDirectory() as td, \
+                mock.patch.dict(os.environ, {"NIOH3_FORGE_LINUX_NATIVE": str(Path(td) / "missing")}), \
+                mock.patch.object(pack_mod_forge.sys, "platform", "linux"):
+            with self.assertRaises(SystemExit) as ctx:
+                pack_mod_forge.main(["--out", td])
+            self.assertIn("Linux native Mod Forge missing", str(ctx.exception))
+            self.assertEqual(pack_mod_forge.main(["--out", td, "--allow-no-linux-native"]), 0)
+            self.assertTrue((Path(td) / "Nioh3-Mod-Forge-Linux.tar.gz").is_file())
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

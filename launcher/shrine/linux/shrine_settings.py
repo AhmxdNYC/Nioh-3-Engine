@@ -19,9 +19,10 @@ import shrine_lib as lib
 
 RELOAD_TRIGGER_FILE = ".shrine-reload"
 
+_HERE_PARENTS = Path(__file__).resolve().parents
 CATALOG_CANDIDATES = (
-    Path(__file__).resolve().parent.parent / "catalog.json",
-    Path(__file__).resolve().parents[3] / "mod" / "settings" / "catalog.json",
+    lib.RESOURCE_DIR / "catalog.json",
+    *((_HERE_PARENTS[3] / "mod" / "settings" / "catalog.json",) if len(_HERE_PARENTS) > 3 else ()),
 )
 
 LIVE_LEGACY_IDS = {

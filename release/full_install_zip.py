@@ -14,6 +14,7 @@ Rule: every GitHub release has Nioh3-<ver>-full-install.zip with the loader, the
 import gzip
 import hashlib
 import io
+import os
 import pathlib
 import subprocess
 import sys
@@ -59,8 +60,25 @@ Do not combine with Lyall's Nioh3Fix (both patch the same code).
 """
 
 
+# Self-contained native Linux build (Python + Tk bundled, PyInstaller onefile ELF) made on ubuntu by
+# .github/workflows/linux-forge-native.yml. Fetch it before packing:
+#   gh run download -R AhmxdNYC/Nioh-3-Engine -n nioh3-mod-forge-linux-x86_64 -D release/dist/mod-forge/linux-native
+LINUX_NATIVE_NAME = "nioh3-mod-forge"
+LINUX_NATIVE_DEFAULT = ROOT / "release" / "dist" / "mod-forge" / "linux-native" / LINUX_NATIVE_NAME
+
+
+def linux_native_forge() -> "pathlib.Path | None":
+    """The native Linux Mod Forge binary to ship (env NIOH3_FORGE_LINUX_NATIVE overrides), if it is a real ELF."""
+    cand = pathlib.Path(os.environ.get("NIOH3_FORGE_LINUX_NATIVE") or LINUX_NATIVE_DEFAULT)
+    try:
+        with open(cand, "rb") as fh:
+            return cand if fh.read(4) == b"\x7fELF" else None
+    except OSError:
+        return None
+
+
 def build_linux_mod_forge_tarball() -> bytes:
-    """Build deterministic Nioh3-Mod-Forge-Linux.tar.gz bytes from launcher/shrine/."""
+    """Build deterministic Nioh3-Mod-Forge-Linux.tar.gz bytes from launcher/shrine/ (+ the native build if present)."""
     src_root = ROOT / "launcher" / "shrine"
     if not (src_root / "linux" / "shrine_tk.py").is_file():
         return b""
@@ -80,18 +98,22 @@ def build_linux_mod_forge_tarball() -> bytes:
         ("linux/test_shrine.py", "Nioh3-Mod-Forge-Linux/linux/test_shrine.py"),
         ("linux/README.md", "Nioh3-Mod-Forge-Linux/linux/README.md"),
     ]
+    native = linux_native_forge()
+    if native is not None:
+        files_to_pack.append((native, "Nioh3-Mod-Forge-Linux/linux/" + LINUX_NATIVE_NAME))
     buf = io.BytesIO()
     with gzip.GzipFile(filename="", mode="wb", fileobj=buf, mtime=0) as gz:
         with tarfile.open(fileobj=gz, mode="w") as tf:
             for rel, arc in files_to_pack:
-                p = src_root / rel
+                p = rel if isinstance(rel, pathlib.Path) else src_root / rel
                 if not p.is_file():
                     continue
                 data = p.read_bytes()
                 info = tarfile.TarInfo(name=arc)
                 info.size = len(data)
                 info.mtime = 0
-                info.mode = 0o755 if (arc.endswith((".sh", ".desktop")) or arc.endswith(("shrine_tk.py", "shrine_web.py"))) else 0o644
+                info.mode = 0o755 if (arc.endswith((".sh", ".desktop", "/" + LINUX_NATIVE_NAME))
+                                      or arc.endswith(("shrine_tk.py", "shrine_web.py"))) else 0o644
                 tf.addfile(info, io.BytesIO(data))
     return buf.getvalue()
 
