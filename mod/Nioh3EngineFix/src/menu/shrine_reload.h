@@ -9,6 +9,7 @@ struct ShrineSnapshot {
     vrsmenu::Values vrs;
     int rdPct = 100;
     int pamPct = 100;
+    int pvisPct = 100;
     int skipRenew = 0;
     bool valid = false;
 };
@@ -61,6 +62,7 @@ static void ShrineReadSnapshot(const std::wstring& ini, ShrineSnapshot& out) {
     const double rd = _wtof(rdBuf);
     out.rdPct = (rd > 0.0 && std::isfinite(rd)) ? std::clamp((int)std::lround(rd * 100.0), 50, 100) : 100;
     out.pamPct = (int)GetPrivateProfileIntW(L"ExtraPerf", L"ParticleAmount", 100, f);
+    out.pvisPct = extraperf::SnapPvis((int)GetPrivateProfileIntW(L"ExtraPerf", L"ParticleVisibility", 100, f));
     out.skipRenew = (int)GetPrivateProfileIntW(L"ExtraPerf", L"SkipRenewFilter", 0, f) ? 1 : 0;
     out.valid = true;
 }
@@ -204,6 +206,7 @@ static void ProcessShrineReload() {
         g_shrineLast.vrs = g_vrsVals;
         g_shrineLast.rdPct = extraperf::RdPct();
         g_shrineLast.pamPct = extraperf::PamPct();
+        g_shrineLast.pvisPct = extraperf::PvisPct();
         g_shrineLast.skipRenew = extraperf::SkipRenewFilterLevel();
     }
     if (InterlockedCompareExchange(&g_shrinePending, 0, 1) != 1) return;
@@ -279,6 +282,11 @@ static void ProcessShrineReload() {
         extraperf::SetPamPct(snap.pamPct);
         ++applied;
         MLOG("Shrine live: [ExtraPerf] ParticleAmount -> %d%%", snap.pamPct);
+    }
+    if (snap.pvisPct != g_shrineLast.pvisPct && extraperf::PvisAvailable()) {
+        extraperf::SetPvisPct(snap.pvisPct);
+        ++applied;
+        MLOG("Shrine live: [ExtraPerf] ParticleVisibility -> %d%%", snap.pvisPct);
     }
     if (snap.skipRenew != g_shrineLast.skipRenew && extraperf::AnyAvailable()) {
         extraperf::SetSkipRenewFilterLevel(snap.skipRenew);

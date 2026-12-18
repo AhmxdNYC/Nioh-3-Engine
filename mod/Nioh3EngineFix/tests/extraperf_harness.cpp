@@ -51,9 +51,11 @@ static void refill() {
     setI(0x12F4, 7); setI(0x12F8, 2); setF(0x12D8, 1.75f);
     setI(0x188C, 1); setI(0x1700, 1); setF(0x30, 1.0f);
     setI(0x107C, 24); setF(0x1F58, 0.8f);  // #67772 RLR ray steps (ApplySsrQuality scales it every tick), FSR sharpness
+    setF(0x19AC, 1.0f); setF(0x19B0, 0.9f); setF(0x19B4, 0.8f); setF(0x19B8, 1.0f);  // EffectColorScaler (a scene's tint)
 }
 static const uint32_t kFields[] = {0x410, 0x40C, 0x13DC, 0x13E0, 0x1398, 0xAF4, 0xAF8, 0xB44, 0x1970, 0x1978,
-                                   0x12F4, 0x12F8, 0x12D8, 0x188C, 0x1700, 0x30, 0x107C, 0x1F58};
+                                   0x12F4, 0x12F8, 0x12D8, 0x188C, 0x1700, 0x30, 0x107C, 0x1F58,
+                                   0x19AC, 0x19B0, 0x19B4, 0x19B8};
 static bool isField(uint32_t o) {
     for (uint32_t f : kFields)
         if (o >= f && o < f + 4) return true;
@@ -229,6 +231,35 @@ int main() {
     SetLevel(kShadowDist, 0);
     ApplyS(S.data());
     CHECK(approx(getF(0xAF4), 50000), "XSHD off after refill: %f", getF(0xAF4));
+
+    // ParticleVisibility: EffectColorScaler r g b a x pct from the engine's value; no compounding; 100 gives it back
+    {
+        CHECK(SnapPvis(100) == 100 && SnapPvis(80) == 75 && SnapPvis(50) == 50 && SnapPvis(30) == 25 && SnapPvis(0) == 25,
+              "SnapPvis table");
+        SetPvisPct(50);
+        refill();
+        ApplyS(S.data());
+        CHECK(approx(getF(0x19AC), 0.5f) && approx(getF(0x19B0), 0.45f) && approx(getF(0x19B4), 0.4f) && approx(getF(0x19B8), 0.5f),
+              "PVIS 50: %f %f %f %f", getF(0x19AC), getF(0x19B0), getF(0x19B4), getF(0x19B8));
+        ApplyS(S.data());
+        ApplyS(S.data());
+        CHECK(approx(getF(0x19B8), 0.5f), "PVIS compounded without refill: %f", getF(0x19B8));
+        StepPvis(-1);
+        refill();
+        ApplyS(S.data());
+        CHECK(PvisPct() == 25 && approx(getF(0x19AC), 0.25f) && approx(getF(0x19B8), 0.25f), "PVIS 25: %f", getF(0x19B8));
+        StepPvis(-1);
+        CHECK(PvisPct() == 25, "PVIS floor 25: %d", PvisPct());
+        StepPvis(+1);
+        CHECK(PvisPct() == 50, "PVIS step up: %d", PvisPct());
+        StepPvis(0);
+        ApplyS(S.data());  // no refill since the last write: the engine value comes back
+        CHECK(PvisPct() == 100 && approx(getF(0x19AC), 1.0f) && approx(getF(0x19B0), 0.9f) && approx(getF(0x19B8), 1.0f),
+              "PVIS off: %f %f", getF(0x19AC), getF(0x19B0));
+        ApplyPreset(kPresetExtreme);
+        CHECK(PvisPct() == 100, "a preset moved ParticleVisibility to %d", PvisPct());
+        ApplyPreset(kPresetGame);
+    }
 
     SetLevel(kFog, 3);
     refill();

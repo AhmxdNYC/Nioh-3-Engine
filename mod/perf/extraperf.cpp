@@ -109,6 +109,9 @@ bool g_rdChars = false;  // GH #142: [ExtraPerf] RenderDistanceCharacters (defau
 // #151195 ParticleAmount = the CPU half of the one "Particles" setting (XPRT level): CPU emitter share per level. Level 4
 // (fewest) keeps 10 %: every emitter still emits its first particle (caveParticleSpawn floor), then one in ten.
 const int kPamPctLv[5] = {100, 75, 50, 25, 10};
+// ParticleVisibility (QoL & Visuals): every effect's colour and opacity x pct through the engine's EffectColorScaler.
+// Count unchanged. 100 = the engine's value. Not part of any preset.
+volatile LONG g_pvisPct = 100;
 bool g_pamInst = false;
 volatile LONG g_rdPct = 100;  // #67225: 50..100, step 5. 100 = the game's distance. Handheld 60 sets 70; other presets leave it alone.
 bool g_rdFromPreset = false;
@@ -161,7 +164,8 @@ struct Field {
     uint64_t writes = 0, refills = 0;
 };
 enum FieldId { fCloudMax, fCloudMin, fFogX, fFogZ, fFogScatter, fEraseEnd, fEraseStart, fShadowTaps, fTessDist, fTessRate,
-               fAoRays, fAoSteps, fAoContrast, fMb, fDof, fBloom, fSsrSteps, fSharp, fRnNoise, fRnHighPass, kNumFields };
+               fAoRays, fAoSteps, fAoContrast, fMb, fDof, fBloom, fSsrSteps, fSharp, fRnNoise, fRnHighPass,
+               fFxColR, fFxColG, fFxColB, fFxColA, kNumFields };
 Field g_f[kNumFields] = {{0x410, "VolumetricCloudMaxRaySampleNum", false}, {0x40C, "VolumetricCloudMinRaySampleNum", false},
                          {0x13DC, "VolumetricFogResolutionX", false}, {0x13E0, "VolumetricFogResolutionZ", false},
                          {0x1398, "VolumetricFogScatterScale", true}, {0xAF4, "ShadowEraseFarEnd", true},
@@ -170,7 +174,11 @@ Field g_f[kNumFields] = {{0x410, "VolumetricCloudMaxRaySampleNum", false}, {0x40
                          {0x12F4, "SSAORayNum", false}, {0x12F8, "SSAOStepNum", false}, {0x12D8, "SSAOContrast", true},
                          {0x188C, "LensSimulationMotionBlur2Enable", false}, {0x1700, "LensSimulationDOFFlag", false},
                          {0x30, "BloomWeight", true}, {0x107C, "RLRRaySteps", false}, {0x1F58, "FsrSharpness", true},
-                         {0x1838, "RenewFilterNoiseStrength", true}, {0x1844, "RenewFilterHighPassStrength", true}};
+                         {0x1838, "RenewFilterNoiseStrength", true}, {0x1844, "RenewFilterHighPassStrength", true},
+                         // ParticleVisibility: EffectColorScaler float4 (scene parameter registered at S+0x19AC on 3.00.01 and
+                         // 3.00.02; engine default 1,1,1,1; blended per component like every other float field)
+                         {0x19AC, "EffectColorScaler.r", true}, {0x19B0, "EffectColorScaler.g", true},
+                         {0x19B4, "EffectColorScaler.b", true}, {0x19B8, "EffectColorScaler.a", true}};
 
 // "S+410 VolumetricCloudMaxRaySampleNum 256" (value as the field's type)
 void FieldText(const Field& f, uint32_t bits, char* buf, size_t n) {
@@ -330,6 +338,7 @@ void Configure(const StartInfo& si) {
         const int pl = PamLevel((int)GetPrivateProfileIntW(L"ExtraPerf", L"ParticleAmount", 100, ini));
         if (pl > g_level[kParticles]) g_level[kParticles] = pl;
     }
+    g_pvisPct = SnapPvis((int)GetPrivateProfileIntW(L"ExtraPerf", L"ParticleVisibility", 100, ini));
     // XPRT: 0 = thin every effect pool evenly (each keeps >= 1 group), 1 = the engine's budget (later pools dropped whole)
     g_fxMode = GetPrivateProfileIntW(L"ExtraPerf", L"XPRTMode", 0, ini) == 1 ? 1 : 0;
     // GH #142: the character limit at UpdateCharacterLodDistance is the actor ACTIVATION distance (+0xAE14), not only a
@@ -418,6 +427,19 @@ void StepPam(int dir) {  // +1 = more particles
     SetLevel(kParticles, dir == 0 ? 0 : dir > 0 ? (l > 0 ? l - 1 : 0) : (l < 4 ? l + 1 : 4));
 }
 bool PamAvailable() { return g_pamInst; }
+int SnapPvis(int pct) { return pct >= 88 ? 100 : pct >= 63 ? 75 : pct >= 38 ? 50 : 25; }
+int PvisPct() { return (int)g_pvisPct; }
+void SetPvisPct(int pct) {
+    pct = SnapPvis(pct);
+    const LONG old = InterlockedExchange(&g_pvisPct, pct);
+    if (old != pct) XLOG("EXTRA: ParticleVisibility -> %d%%%s", pct, g_rco ? "" : " - not installed");
+}
+void StepPvis(int dir) {  // +1 = more visible
+    const int p = (int)g_pvisPct;
+    if (dir == 0) SetPvisPct(100);
+    else SetPvisPct(dir > 0 ? (p >= 75 ? 100 : p + 25) : (p <= 50 ? 25 : p - 25));
+}
+bool PvisAvailable() { return g_rco; }
 void SetPamInstalled(bool ok) {
     g_pamInst = ok;
     XLOG("EXTRA: particle amount %s (ParticleAmount %d%%)", ok ? "installed" : "NOT installed", PamPct());
@@ -626,6 +648,12 @@ void ApplyS(uint8_t* S) {
     else Off(S, g_f[fSharp]);
     // SkipRenewFilter: cleanly zero NoiseStrength (S+0x1838) and HighPassStrength (S+0x1844) so PostEffectApply sets
     // EnableRenewFilter = false and skips both full-res fight passes (~0.50 ms on handhelds) with intact RT routing.
+    // ParticleVisibility: EffectColorScaler r, g, b, a x pct (each from the engine's own value, never compounding)
+    if (const int pv = (int)g_pvisPct; pv < 100) {
+        for (int i = fFxColR; i <= fFxColA; ++i) PutMulFloat(S, g_f[i], (float)pv / 100.0f);
+    } else {
+        for (int i = fFxColR; i <= fFxColA; ++i) Off(S, g_f[i]);
+    }
     if (g_skipRenewFilter) {
         PutConst(S, g_f[fRnNoise], 0);
         PutConst(S, g_f[fRnHighPass], 0);
@@ -653,7 +681,7 @@ void StatusLine(char* buf, unsigned n) {
     if (k > 0 && (unsigned)k < n) {  // #151195: scaled emitter calls since the last line (0 at 100 %)
         static uint64_t pp = 0;
         const uint64_t c = ep_pamCalls;
-        k += snprintf(buf + k, n - k, " ParticleAmount=%d%%%s scaled emits %llu;", PamPct(), g_pamInst ? "" : "(n/a)",
+        k += snprintf(buf + k, n - k, " ParticleAmount=%d%% ParticleVisibility=%d%%%s scaled emits %llu;", PamPct(), (int)g_pvisPct, g_pamInst ? "" : "(n/a)",
                       (unsigned long long)(c - pp));
         pp = c;
     }
