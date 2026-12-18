@@ -90,6 +90,7 @@ constexpr int pReportTab = -10;  // Dedicated 'Report' tab: Report a problem, Sh
 constexpr int pQolGeneral = -11; // QoL & Visuals -> QoL sub-tab (menu repeat, skip load tips, auto-hide overlays, particle reducer)
 constexpr int pHotkeys = -12;    // Dedicated 'Hotkeys' tab: lists all active hotkeys and which mod owns each
 constexpr int pOutfits = -13;    // Dedicated 'Outfits' tab: wear an outfit mod Mod Forge turned on (menu/outfits.h)
+constexpr int pQolParticles = -14;  // QoL & Visuals -> Particles sub-tab: Amount (XPRT), Visibility, Size in one place
 constexpr int kMenuLayoutTabRow = kModItemFirst + kModItemMax;
 constexpr int kMenuDockRow = kMenuLayoutTabRow + 1;
 constexpr int kMenuWidthRow = kMenuDockRow + 1;
@@ -110,7 +111,8 @@ constexpr int kOutfitsTabRow = kHotkeyRowFirst + kHotkeyRowMax;  // tab entry; o
 constexpr int kOutfitOrigRow = kOutfitsTabRow + 1;               // "Original look"
 constexpr int kOutfitRowFirst = kOutfitOrigRow + 1;
 constexpr int kOutfitRowMax = 24;                                 // == outfits::kMaxOutfits (static_assert in menu.cpp)
-constexpr int kMenuRowCap = kOutfitRowFirst + kOutfitRowMax;
+constexpr int kPtclTabRow = kOutfitRowFirst + kOutfitRowMax;     // QoL & Visuals -> Particles sub-tab
+constexpr int kMenuRowCap = kPtclTabRow + 1;
 static_assert(patchnotes::kReleaseN <= kPatchRelMax, "patch notes: more releases than menu rows (gen_patch_notes.py KEEP)");
 inline int g_patchRel = 0;  // release shown on pPatchRelease
 const char* ModTabTitle(int i);  // menu/modtabs.h (TASK #197309)
@@ -136,6 +138,7 @@ inline const char* PageName(int page) {
     if (page == pMenuLayout) return "Mod Menu";
     if (page == pReportTab) return "Report & Support";
     if (page == pQolGeneral) return "QoL Settings";
+    if (page == pQolParticles) return "Particles";
     if (page == pHotkeys) return "Active Hotkeys";
     if (page == pOutfits) return "Outfits";
     if (page == pPatchRelease) return g_patchRel >= 0 && g_patchRel < patchnotes::kReleaseN ? patchnotes::kReleases[g_patchRel].tag : "Patch notes";
