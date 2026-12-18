@@ -31,7 +31,7 @@ def main():
     (out / "outfit_equip.bin").write_bytes(lfm.get(EQUIP))
     exe = out / "outfits_tables_test.exe"
     r = subprocess.run([str(exe), str(out / "outfit_items.bin"), str(out / "outfit_equip.bin"),
-                        str(MOD / "tests" / "fixtures" / "outfits7.tsv")], capture_output=True, text=True, timeout=600)
+                        str(MOD / "tests" / "fixtures" / "outfits7.tsv"), str(MOD / "tests" / "fixtures" / "outfits8_thief2nier_alice.tsv")], capture_output=True, text=True, timeout=600)
     print(r.stdout.strip())
     if r.stderr.strip():
         print(r.stderr.strip())

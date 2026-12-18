@@ -99,39 +99,77 @@ int main(int argc, char** argv) {
     CHECK(CheckItem(t, 0xF36F, 0x09A9)[0] != 0);  // right item, wrong slot
     CHECK(CheckItem(t, 0, 0x07B7)[0] != 0 && CheckItem(t, 0xF36F, 0x1234)[0] != 0);
 
-    // all installed outfits
+    // test7's file (no per-look check): nothing is worn from it, whatever it lists (the test7 YoRHa crash file)
     std::string text(tb.begin(), tb.end());
     Outfit list[kMaxOutfits];
     const int n = ParseList(text.c_str(), list, kMaxOutfits);
     CHECK(n == 8);
-    int pieces = 0;
     for (int i = 0; i < n; ++i) {
+        CHECK(!list[i].checked);
         const Resolved r = ResolveOutfit(t, list[i]);
+        CHECK(r.n == 0);
+    }
+    // Mod Forge LookPlan output for YoRHa Uniform (Thief 2 Nier, turned on first) + Alice SB X Nikke and the other five
+    // (tests/fixtures/outfits8_thief2nier_alice.tsv, written by OutfitWardrobe.BuildList on the real install)
+    const std::vector<uint8_t> t8 = ReadAll(argc > 4 ? argv[4] : "");
+    CHECK(!t8.empty());
+    std::string text8(t8.begin(), t8.end());
+    Unsafe bad;
+    const int n8 = ParseList(text8.c_str(), list, kMaxOutfits, &bad);
+    CHECK(n8 == 7 && bad.n == 2 && bad.Has(0xDED945F9) && bad.Has(0x695AD2CF) && !bad.all);
+    auto lookOf = [&](uint16_t id, int col) -> uint32_t {
+        for (uint32_t r = 0; r < t.nItems; ++r)
+            if ((uint16_t)(TW(t.items, kItemStride, r, kItemId) >> 16) == id) {
+                const int e = FindEquip(t, TW(t.items, kItemStride, r, col));
+                return e < 0 ? 0 : TW(t.equip, kEquipStride, (uint32_t)e, kEquipLook);
+            }
+        return 0;
+    };
+    int pieces = 0;
+    for (int i = 0; i < n8; ++i) {
+        CHECK(list[i].checked);
+        const Resolved r = ResolveOutfit(t, list[i], &bad);
         std::printf("%-36s", list[i].slug);
         for (int k = 0; k < r.n; ++k) {
             std::printf(" %s=%04x", SlotName(r.p[k].slot), r.p[k].id);
             CHECK(!CheckItem(t, r.p[k].id, r.p[k].slot)[0] && orc.Ok(r.p[k].id, r.p[k].slot));  // both sexes' rows checked
+            CHECK(!bad.Has(lookOf(r.p[k].id, kItemMale)) && !bad.Has(lookOf(r.p[k].id, kItemFemale)));  // never a mixed look
+            bool listed = false;  // and only a look Mod Forge says this outfit shows whole
+            for (int j = 0; j < list[i].nl; ++j)
+                listed |= list[i].look[j].slot == r.p[k].slot &&
+                          (list[i].look[j].key == lookOf(r.p[k].id, kItemMale) || list[i].look[j].key == lookOf(r.p[k].id, kItemFemale));
+            CHECK(listed);
             ++pieces;
         }
         for (int k = 0; k < r.nMiss; ++k) std::printf(" %s=can't show", SlotName(r.miss[k]));
-        std::printf("\n");
-        if (!strcmp(list[i].slug, "yorha-test6")) {
-            // hints only: Kusarigama Master arms / legs refused, the two base-game pieces kept
-            CHECK(r.n == 2 && r.nMiss == 2);
-        } else {
-            CHECK(r.nMiss == 0 && r.n == list[i].nl);  // every replaced look found a safe item
-        }
+        std::printf("%s%s\n", list[i].note[0] ? "  | " : "", list[i].note);
+        CHECK(r.nMiss == 0);
         if (!strcmp(list[i].slug, "yorha-uniform")) {
-            bool arms = false, legs = false;
-            for (int k = 0; k < r.n; ++k) {
-                arms |= r.p[k].slot == 0x07B7 && r.p[k].id == 0xF36F;
-                legs |= r.p[k].slot == 0x09A9 && r.p[k].id == 0xD355;
-                CHECK(r.p[k].id != 0xBDC7 && r.p[k].id != 0xBC5E);
-            }
-            CHECK(arms && legs && r.n == 4);
+            // body: Alice's (turned on later); arms / legs: files the game lacks -> unsafe; only the waist is YoRHa's whole
+            CHECK(r.n == 1 && r.p[0].slot == 0x403B && r.p[0].id == 0x1CF2 && strstr(list[i].note, "Alice SB X Nikke"));
         }
+        if (!strcmp(list[i].slug, "alice-sb-x-nikke")) CHECK(r.n == 4);
+        if (!strcmp(list[i].slug, "2b-kaine")) CHECK(r.n == 1 && strstr(list[i].note, "Moutan Peony"));
     }
-    CHECK(pieces >= 20);
+    CHECK(pieces >= 15);
+    // the test7 crash pieces themselves: Thief's Gauntlets / Greaves are refused once their F look is unsafe
+    {
+        Outfit y{};
+        snprintf(y.slug, sizeof y.slug, "y");
+        y.checked = true;
+        y.look[y.nl++] = Look{0x07B7, 0xDED945F9};
+        y.look[y.nl++] = Look{0x09A9, 0x695AD2CF};
+        const Resolved free = ResolveOutfit(t, y);
+        CHECK(free.n == 2);
+        const Resolved held = ResolveOutfit(t, y, &bad);
+        CHECK(held.n == 0 && held.nMiss == 2);
+        Unsafe all;
+        all.all = true;
+        y.look[0] = Look{0x07B7, 0xD330CE99};
+        CHECK(ResolveOutfit(t, y, &all).n == 0);
+        y.checked = false;
+        CHECK(ResolveOutfit(t, y).n == 0);
+    }
 
     // fuzz 1: random ids / slots: CheckItem passes exactly when the oracle does (checked on every pass, sampled on fails)
     std::mt19937 rng(12345);
@@ -207,6 +245,41 @@ int main(int argc, char** argv) {
             const Resolved r = ResolveOutfit(t, o[k]);
             for (int j = 0; j < r.n; ++j) CHECK(orc.Ok(r.p[j].id, r.p[j].slot));
         }
+    }
+    // fuzz 5: checked lines with random real look keys + random unsafe lists: every pick is safe, listed, never unsafe
+    {
+        std::vector<uint32_t> keys;
+        for (uint32_t e = 0; e < t.nEquip; ++e) keys.push_back(TW(t.equip, kEquipStride, e, kEquipLook));
+        const char* slotHex[] = {"0df9", "2b2f", "07b7", "403b", "09a9"};
+        int worn = 0;
+        for (int i = 0; i < 3000; ++i) {
+            std::string s = "outfit\tz\tZ\tF\tr\t\t";
+            const int nl = 1 + (int)(rng() % 6);
+            for (int k = 0; k < nl; ++k) {
+                char b[24];
+                snprintf(b, sizeof b, "%s%s:%08x", k ? "," : "", slotHex[rng() % 5], keys[rng() % keys.size()]);
+                s += b;
+            }
+            s += "\tlooks-checked\tn\nunsafe\t";
+            const int nu = (int)(rng() % 40);
+            for (int k = 0; k < nu; ++k) {
+                char b[16];
+                snprintf(b, sizeof b, "%s%08x", k ? "," : "", keys[rng() % keys.size()]);
+                s += b;
+            }
+            s += "\n";
+            Outfit o[2];
+            Unsafe u;
+            CHECK(ParseList(s.c_str(), o, 2, &u) == 1 && o[0].checked);
+            const Resolved r = ResolveOutfit(t, o[0], &u);
+            for (int j = 0; j < r.n; ++j) {
+                CHECK(orc.Ok(r.p[j].id, r.p[j].slot));
+                CHECK(!u.Has(lookOf(r.p[j].id, kItemMale)) && !u.Has(lookOf(r.p[j].id, kItemFemale)));
+                ++worn;
+            }
+        }
+        std::printf("fuzz 5: %d pieces worn from random checked lines, none with an unsafe look\n", worn);
+        CHECK(worn > 100);
     }
     std::printf("outfits_tables_test: %s\n", g_fail ? "FAIL" : "ok");
     return g_fail ? 1 : 0;

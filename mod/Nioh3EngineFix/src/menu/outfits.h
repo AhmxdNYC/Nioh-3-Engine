@@ -18,6 +18,7 @@
 namespace outfits {
 
 inline Outfit g_list[kMaxOutfits];
+inline Unsafe g_unsafe;  // "unsafe" looks from shrine-outfits.tsv: items with one are never worn
 inline int g_count = 0;
 inline Saved g_saved;
 inline bool g_savedLoaded = false;
@@ -86,7 +87,7 @@ inline void Refresh() {
     const std::string txt = ReadSmallFile(GameDir() + L"\\shrine-outfits.tsv");
     const std::string st = g_savedLoaded ? std::string() : ReadSmallFile(StatePath());
     AcquireSRWLockExclusive(&g_lock);
-    g_count = ParseList(txt.c_str(), g_list, kMaxOutfits);
+    g_count = ParseList(txt.c_str(), g_list, kMaxOutfits, &g_unsafe);
     if (!g_savedLoaded) {
         ParseSaved(st.c_str(), g_saved);
         g_savedLoaded = true;
@@ -252,7 +253,7 @@ inline bool ReadTables(Tables& t) {
 }
 inline bool SafeResolve(const Tables& t, const Outfit& o, Resolved& r) {
     __try {
-        r = ResolveOutfit(t, o);
+        r = ResolveOutfit(t, o, &g_unsafe);
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         r = Resolved{};
@@ -300,8 +301,18 @@ inline void Request(int what) {
         Resolved r;
         const bool tabs = ReadTables(t);
         if (!tabs || !SafeResolve(t, g_list[what - 1], r)) r = Resolved{};
+        if (!g_list[what - 1].checked) {
+            InterlockedExchange(&g_pending, 0);
+            snprintf(g_status, sizeof g_status, "Can't show %s: start Nioh 3 Mod Forge once (it checks the outfit's files first). Nothing changed.",
+                     g_list[what - 1].name);
+            if (g_log) g_log("OUTFITS: %s refused - not checked by Mod Forge (older shrine-outfits.tsv)", g_list[what - 1].slug);
+            return;
+        }
         if (!r.n) {
             InterlockedExchange(&g_pending, 0);
+            if (!r.nMiss && g_list[what - 1].note[0])
+                snprintf(g_status, sizeof g_status, "Can't show %s: %s", g_list[what - 1].name, g_list[what - 1].note);
+            else
             snprintf(g_status, sizeof g_status, "Can't show %s: %s", g_list[what - 1].name,
                      tabs ? "no piece passed the safety checks (nothing changed)" : "the game's item tables were not found (nothing changed)");
             if (g_log) g_log("OUTFITS: %s refused - %s", g_list[what - 1].slug, tabs ? "no piece passed the checks" : "tables not found");

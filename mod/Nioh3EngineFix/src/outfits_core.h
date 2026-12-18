@@ -79,7 +79,26 @@ struct Outfit {
     int n = 0;
     Pick p[kMaxPicks];  // Mod Forge's item hints (validated again before use)
     int nl = 0;
-    Look look[kMaxLooks];  // the looks the outfit replaced: the game thread finds the items from these (ResolveOutfit)
+    Look look[kMaxLooks];  // the looks the outfit shows WHOLE (Mod Forge LookPlan): the only ones ever worn (ResolveOutfit)
+    bool checked = false;  // column 8 == kCheckedMark: Mod Forge checked every look (one mod per look, no missing files)
+    char note[160] = "";   // column 9: why some pieces are not offered (e.g. "... shown by Alice SB X Nikke")
+};
+// 2.0.11-test7 crash: YoRHa Uniform's body look was baked from two mods (Alice's model, YoRHa's textures). Mod Forge now
+// bakes every look from one mod only and lists just the looks an outfit provides whole, marking the line with this.
+constexpr const char* kCheckedMark = "looks-checked";
+// "unsafe\t<look>,<look>,..." lines: looks Mod Forge could not bake from one mod (shared files, missing files). An item
+// whose male OR female look is one of these is never worn, by any outfit.
+constexpr int kMaxUnsafe = 512;
+struct Unsafe {
+    int n = 0;
+    bool all = false;  // the file listed more than kMaxUnsafe: every look counts as unsafe rather than missing one
+    uint32_t key[kMaxUnsafe] = {};
+    bool Has(uint32_t k) const {
+        if (all) return true;
+        for (int i = 0; i < n; ++i)
+            if (key[i] == k) return true;
+        return false;
+    }
 };
 
 inline bool IsArmorKey(uint16_t k) {
@@ -102,13 +121,29 @@ inline const char* Field(const char* s, char* out, size_t cap) {
 
 // shrine-outfits.tsv -> outfits (lines "outfit\tslug\tname\tsex\treplaces\tid:slot,..."). Bad picks are dropped; an outfit
 // without a valid armor pick is dropped. Returns the count.
-inline int ParseList(const char* text, Outfit* out, int max) {
+inline int ParseList(const char* text, Outfit* out, int max, Unsafe* bad = nullptr) {
     int n = 0;
+    if (bad) bad->n = 0, bad->all = false;
     const char* s = text ? text : "";
     while (*s && n < max) {
         const char* line = s;
         while (*s && *s != '\n') ++s;
         const char* next = *s ? s + 1 : s;
+        if (bad && strncmp(line, "unsafe\t", 7) == 0) {
+            const char* q = line + 7;
+            while (q < s) {
+                char* e = nullptr;
+                const unsigned long k = strtoul(q, &e, 16);
+                if (!e || e == q) break;
+                if (k && k <= 0xFFFFFFFFul && !bad->Has((uint32_t)k)) {
+                    if (bad->n < kMaxUnsafe) bad->key[bad->n++] = (uint32_t)k;
+                    else bad->all = true;
+                }
+                q = e;
+                if (*q != ',') break;
+                ++q;
+            }
+        }
         if (strncmp(line, "outfit\t", 7) == 0) {
             Outfit o;
             char sex[8], items[512];
@@ -117,8 +152,11 @@ inline int ParseList(const char* text, Outfit* out, int max) {
             p = Field(p, sex, sizeof sex);
             p = Field(p, o.replaces, sizeof o.replaces);
             p = Field(p, items, sizeof items);
-            char looks[512];
-            Field(p, looks, sizeof looks);
+            char looks[512], mark[24];
+            p = Field(p, looks, sizeof looks);
+            p = Field(p, mark, sizeof mark);
+            Field(p, o.note, sizeof o.note);
+            o.checked = strcmp(mark, kCheckedMark) == 0;
             for (char* it = looks; *it && o.nl < kMaxLooks;) {
                 char* end = it;
                 while (*end && *end != ',') ++end;
@@ -154,7 +192,7 @@ inline int ParseList(const char* text, Outfit* out, int max) {
                 *end = save;
                 it = *end ? end + 1 : end;
             }
-            if ((o.n > 0 || o.nl > 0) && o.slug[0]) out[n++] = o;
+            if ((o.n > 0 || o.nl > 0 || o.note[0]) && o.slug[0]) out[n++] = o;
         }
         s = next;
     }
@@ -264,10 +302,14 @@ struct Resolved {
     int nMiss = 0;
     uint16_t miss[kMaxPicks];  // slots that can't be shown
 };
-// The outfit's looks -> items from the game's own tables (lowest row that passes CheckItem and wears that look in its male
-// or female row); a slot no look resolves falls back to Mod Forge's hint id, if that passes CheckItem. Pure reads.
-inline Resolved ResolveOutfit(const Tables& t, const Outfit& o) {
+// The outfit's looks -> items from the game's own tables: the lowest row that passes CheckItem, wears one of the outfit's
+// (checked) looks in its male or female row, and has no unsafe look in either row. Hint ids are never used alone. Pure reads.
+inline Resolved ResolveOutfit(const Tables& t, const Outfit& o, const Unsafe* bad = nullptr) {
     Resolved res;
+    if (!o.checked) {  // a file from an older Mod Forge: its looks may mix two mods (test7 crash) -> wear nothing
+        for (int i = 0; i < o.n && res.nMiss < kMaxPicks; ++i) res.miss[res.nMiss++] = o.p[i].slot;
+        return res;
+    }
     uint16_t slots[kMaxPicks];
     int ns = 0;
     auto addSlot = [&](uint16_t s) {
@@ -275,8 +317,7 @@ inline Resolved ResolveOutfit(const Tables& t, const Outfit& o) {
             if (slots[i] == s) return;
         if (ns < kMaxPicks) slots[ns++] = s;
     };
-    for (int i = 0; i < o.nl; ++i) addSlot(o.look[i].slot);
-    for (int i = 0; i < o.n; ++i) addSlot(o.p[i].slot);
+    for (int i = 0; i < o.nl; ++i) addSlot(o.look[i].slot);  // only checked looks: a hint id without its look is never worn
     for (int si = 0; si < ns; ++si) {
         const uint16_t slot = slots[si];
         uint16_t pick = 0;
@@ -285,18 +326,18 @@ inline Resolved ResolveOutfit(const Tables& t, const Outfit& o) {
                 if (TW(t.items, kItemStride, r, kItemSlot) != slot) continue;
                 const uint16_t id = (uint16_t)(TW(t.items, kItemStride, r, kItemId) >> 16);
                 if (!id) continue;
-                bool wears = false;
+                bool wears = false, mixed = false;
                 for (int col : {kItemMale, kItemFemale}) {
                     const int e = FindEquip(t, TW(t.items, kItemStride, r, col));
                     if (e < 0) continue;
                     const uint32_t look = TW(t.equip, kEquipStride, (uint32_t)e, kEquipLook);
                     for (int i = 0; i < o.nl && !wears; ++i) wears = o.look[i].slot == slot && o.look[i].key == look;
+                    mixed |= bad && bad->Has(look);
                 }
+                if (mixed) continue;
                 int row = -1;
                 if (wears && !CheckItem(t, id, slot, &row)[0] && row == (int)r) pick = id;
             }
-        for (int i = 0; i < o.n && !pick; ++i)
-            if (o.p[i].slot == slot && !CheckItem(t, o.p[i].id, slot)[0]) pick = o.p[i].id;
         if (pick) res.p[res.n++] = Pick{pick, slot};
         else res.miss[res.nMiss++] = slot;
     }

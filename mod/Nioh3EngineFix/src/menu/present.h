@@ -607,7 +607,7 @@ void OnPresentImpl() {
     if (InterlockedExchange(&g_toggleReq, 0) && t - (ULONGLONG)g_toggleAt < 1000) {
         const LONG src = g_toggleSrc;
         if (g_open) Close(SrcName(src));
-        else { Open(SrcName(src)); OpenModePage(rematchReady); }
+        else Open(SrcName(src));  // test8: where the player left it, not the Training / Boss Matches page (#13529 dropped)
     }
     if (!g_open) {
         NoteSelection();

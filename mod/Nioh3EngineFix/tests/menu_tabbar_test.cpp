@@ -9,6 +9,7 @@ static int FindTab(const char* label){
  if(s.size()>=2&&s.front()=='['&&s.back()==']') s=" "+s.substr(1,s.size()-2)+" ";
  return Find(s.c_str());
 }
+static int FindLead(){for(size_t i=0;i<osd::drawnTexts.size();++i)if(osd::drawnTexts[i].size()>1&&osd::drawnTexts[i][0]=='<'&&isdigit((unsigned char)osd::drawnTexts[i][1]))return (int)i;return Find(" Mods ");}
 static bool CurrentIs(const char* label){const int i=FindTab(label);return i>=0&&(osd::drawnTextColor[i]&0xFFFFFFu)==(menu_style::kAccent&0xFFFFFFu);}
 static bool SubIs(const char* label){const int i=FindTab(label);return i>=0&&(osd::drawnTextColor[i]&0xFFFFFFu)==(menu::cCyan&0xFFFFFFu);}
 int main() {
@@ -22,6 +23,22 @@ int main() {
    CHECK(k>=1&&has&&l==(s[0].tab>0)&&r==(s[k-1].tab<4));
    if(k>1||lens[cur]+2+(l?2:0)+(r?2:0)<=cols)CHECK(s[k-1].col+s[k-1].len+(r?2:0)<=cols);}
   CHECK(menu_nav::TabBar(lens,5,4,20,s,l,r)>=1&&l&&!r);}
+ // test8: 3-column markers for counts ("<12" / "12>") keep the same guarantees
+ {int lens[40];for(int i=0;i<40;++i)lens[i]=4+(i*7)%15;menu_nav::TabSeg s[40];bool l,r;
+  for(int cols:{20,34,50,76,96})for(int cur=0;cur<40;++cur){const int k=menu_nav::TabBar(lens,40,cur,cols,s,l,r,3);bool has=false;
+   for(int i=0;i<k;++i)has|=s[i].tab==cur;CHECK(k>=1&&has&&l==(s[0].tab>0)&&r==(s[k-1].tab<39));
+   CHECK(!l||s[0].col==3);if(k>1)CHECK(s[k-1].col+s[k-1].len+(r?3:0)<=cols);}}
+ // test8: [Menu] TabOrder / TabHidden rules (menu/taborder.h)
+ {using namespace taborder;const std::string L[]={"Mods","Menu","Optimize","Outfits","Saves"};int ix[8];
+  CHECK(Arrange(L,5,"","",false,ix)==5&&ix[0]==0&&ix[1]==1&&ix[2]==2&&ix[3]==3&&ix[4]==4);
+  // saved order first (unknown "Gone" skipped); the rest keep their place after their default predecessor
+  CHECK(Arrange(L,5,"Outfits|Mods|Gone","",false,ix)==5&&ix[0]==3&&ix[1]==4&&ix[2]==0&&ix[3]==1&&ix[4]==2);
+  CHECK(Arrange(L,5,"","Optimize|menu",false,ix)==4&&ix[0]==0&&ix[1]==1&&ix[2]==3&&ix[3]==4);  // Menu can't be hidden
+  CHECK(Arrange(L,5,"","Optimize",true,ix)==5);
+  CHECK(Split(" a | b||A |")==std::vector<std::string>({"a","b"})&&Join({"a","x|y","b"})=="a|b");
+  CHECK(Move({"a","b","c"},"c",1)=="a|b|c"&&Move({"a","b","c"},"b",-1)=="b|a|c"&&Move({"a","b","c"},"a",-1)=="a|b|c");
+  CHECK(Toggle("","Menu")==""&&Toggle("x","Menu")=="x"&&Toggle("x","y")=="x|y"&&Toggle("x|y","X")=="y");
+  CHECK(Hidden("Hotkeys","hotkeys")&&!Hidden("Menu","Menu"));}
  savefiles::testAllowed=true;g_disabled=0;g_rematchSession=0;g_cfg.layout=0;g_rematchPage=false;
  Open("tabbar");CHECK(g_pages.page==pModsList&&CurrentTab()==kModsTabRow&&!HasSubTabs());
  osd::drawnTexts.clear();osd::drawnTextColor.clear();osd::drawnTextX.clear();osd::drawnTextY.clear();CHECK(DrawImpl(1920,1080)>0);
@@ -52,12 +69,13 @@ int main() {
  // RB -> QoL & Visuals (Camera / Color Filter / Game HUD / QoL)
  g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pCamera);
  osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);CHECK(CurrentIs("[QoL & Visuals]")&&SubIs("[Camera]")&&Find(" Color Filter ")>=0&&Find(" QoL ")>=0);
- g_pressed=N_SUB_PREV;OnPresentImpl();CHECK(g_pages.page==pQolGeneral&&CurrentTab()==kQolTabRow);
- // LT from QoL -> Outfits (outfit mods Mod Forge turned on; none in the test folder: the empty-state row), RT back
- g_pressed=N_SUB_PREV;OnPresentImpl();CHECK(g_pages.page==pOutfits&&CurrentTab()==kOutfitsTabRow);
- osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);CHECK(SubIs("[Outfits]")&&FindSub("No outfits")>=0);
- g_pressed=N_SUB_NEXT;OnPresentImpl();CHECK(g_pages.page==pQolGeneral&&CurrentTab()==kQolTabRow);
- osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);CHECK(CurrentIs("[QoL & Visuals]")&&SubIs("[QoL]")&&FindSub("Skip load tip")>=0&&FindSub("Particle amount")>=0);
+ // LT walks the QoL & Visuals sub-tabs back to QoL; Outfits is no longer one of them (test8: its own top tab)
+ for(int i=0;i<8&&CurrentTab()!=kQolTabRow;++i){g_pressed=N_SUB_PREV;OnPresentImpl();CHECK(CurrentTab()!=kOutfitsTabRow);}
+ CHECK(g_pages.page==pQolGeneral&&CurrentTab()==kQolTabRow);
+ osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);CHECK(CurrentIs("[QoL & Visuals]")&&SubIs("[QoL]")&&FindSub("Skip load tip")>=0&&Find(" Particles ")>=0);  // particle rows: the Particles sub-tab
+ // test8: RB -> Outfits, its own top tab (no sub-tabs; none in the test folder: the empty-state row)
+ g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pOutfits&&CurrentTab()==kOutfitsTabRow&&!HasSubTabs());
+ osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);CHECK(CurrentIs("[Outfits]")&&FindSub("No outfits")>=0);
  // RB -> HUD & Meters
  g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pOvFrameMeter);
  osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1280,720);CHECK(CurrentIs("[HUD & Meters]")&&SubIs("[Frame Meter]")&&Find(" Controller ")>=0&&Find(" FPS ")>=0);
@@ -78,7 +96,88 @@ int main() {
     osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);CHECK(CurrentIs(want));}
    for(int j=0;j<n;++j)CHECK(visited[j]==1);CHECK(g_pages.page==pModsList);}}
  savefiles::testAllowed=true;
+ // test8: the Mod Menu page reorders / hides top tabs live (Left/Right = earlier/later, A = hide/show, reset row)
+ {g_cfg.tabOrder.clear();g_cfg.tabHidden.clear();EnterFirstTab();
+  auto labels=[](bool all){PackTab p[kMaxPacks];const int n=all?BuildAllPackTabs(p,kMaxPacks):BuildPackTabs(p,kMaxPacks);std::vector<std::string> v;for(int i=0;i<n;++i)v.push_back(p[i].label);return v;};
+  auto at=[&](const char* l){const auto v=labels(true);for(size_t i=0;i<v.size();++i)if(v[i]==l)return (int)i;return -1;};
+  const auto def=labels(true);CHECK(def.size()>=9&&def[0]=="Mods"&&at("Outfits")==at("QoL & Visuals")+1&&at("HUD & Meters")==at("Outfits")+1);
+  g_pages.Reset();EnterPage(pMenuLayout);
+  int rows[kMenuRowCap];const int nr=PageRows(rows,true);int tabRows=0;bool reset=false;
+  for(int i=0;i<nr;++i){tabRows+=rows[i]>=kTabOrderRowFirst&&rows[i]<kTabOrderRowFirst+kTabOrderRowMax;reset|=rows[i]==kTabOrderResetRow;}
+  CHECK(tabRows==(int)def.size()&&reset);
+  g_sel=kTabOrderRowFirst+at("Outfits");
+  osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawImpl(1920,1080)>0&&FindSub("Top tabs")>=0&&FindSub(". Outfits")>=0&&FindSub("always shown")>=0);
+  for(int i=at("Outfits");i>0;--i){Change(kTabOrderRowFirst+i,-1);CHECK(g_sel==kTabOrderRowFirst+i-1);}
+  Change(kTabOrderRowFirst,-1);  // already first: stays
+  auto vis=labels(false);CHECK(vis[0]=="Outfits"&&vis[1]=="Mods"&&vis.size()==def.size()&&g_cfg.tabOrder.rfind("Outfits|Mods|Menu",0)==0);
+  Change(kTabOrderRowFirst+at("Outfits"),1);vis=labels(false);CHECK(vis[0]=="Mods"&&vis[1]=="Outfits");
+  Change(kTabOrderRowFirst+at("Outfits"),-1);
+  // the menu opens on the player's first tab; the strip draws it first and current
+  EnterFirstTab();CHECK(CurrentTab()==kOutfitsTabRow);
+  osd::drawnTexts.clear();osd::drawnTextColor.clear();osd::drawnTextX.clear();DrawImpl(1920,1080);
+  CHECK(CurrentIs("[Outfits]")&&Find(" Mods ")>=0&&osd::drawnTextX[FindTab("[Outfits]")]<osd::drawnTextX[Find(" Mods ")]);
+  // hide Hotkeys and Mods; Menu refuses to hide
+  g_pages.Reset();EnterPage(pMenuLayout);
+  Change(kTabOrderRowFirst+at("Hotkeys"),0);Change(kTabOrderRowFirst+at("Mods"),0);Change(kTabOrderRowFirst+at("Menu"),0);
+  vis=labels(false);CHECK(vis.size()==def.size()-2&&labels(true).size()==def.size());
+  for(const auto& v:vis)CHECK(v!="Hotkeys"&&v!="Mods");
+  bool hasMenu=false;for(const auto& v:vis)hasMenu|=v=="Menu";CHECK(hasMenu&&g_cfg.tabHidden=="Hotkeys|Mods");
+  g_sel=kTabOrderRowFirst+at("Hotkeys");osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);CHECK(FindSub("hidden")>=0);
+  // RB lap: every shown tab once, hidden ones never
+  {EnterFirstTab();PackTab packs[kMaxPacks];const int n=BuildPackTabs(packs,kMaxPacks);int visited[kMaxPacks]={};
+   for(int i=0;i<n;++i){g_pressed=N_TAB_NEXT;OnPresentImpl();int pi=0,si=0;ActivePackSub(packs,n,pi,si);++visited[pi];
+    CHECK(CurrentTab()!=kHotkeysTabRow&&CurrentTab()!=kModsTabRow);}
+   for(int j=0;j<n;++j)CHECK(visited[j]==1);CHECK(CurrentTab()==kOutfitsTabRow);}
+  // showing a tab again
+  Change(kTabOrderRowFirst+at("Mods"),0);CHECK(g_cfg.tabHidden=="Hotkeys"&&labels(false).size()==def.size()-1);
+  // overflow at every size: 4K, 1440p, 1080p, 800p handheld, 720p; narrowest and widest panel. The current tab is
+  // always drawn whole, inside the panel, with "<n" / "n>" counts that add up to the tabs off screen.
+  {g_cfg.tabHidden.clear();g_cfg.tabOrder.clear();
+   PackTab packs[kMaxPacks];const int n=BuildPackTabs(packs,kMaxPacks);
+   const int res[][2]={{3840,2160},{2560,1440},{1920,1080},{1280,800},{1280,720}};
+   for(int cols:{58,84,104})for(const auto& r:res)for(int t=0;t<n;++t){
+    g_cfg.panelCols=cols;EnterFirstTab();for(int s2=0;s2<t;++s2){g_pressed=N_TAB_NEXT;OnPresentImpl();}
+    int pi=0,si=0;ActivePackSub(packs,n,pi,si);CHECK(pi==t);
+    osd::drawnTexts.clear();osd::drawnTextColor.clear();osd::drawnTextX.clear();osd::drawnTextY.clear();CHECK(DrawImpl(r[0],r[1])>0);
+    char want[40];snprintf(want,sizeof want,"[%s]",packs[t].label.c_str());CHECK(CurrentIs(want));
+    int shown=0,left=0,right=0;float minX=1e9f,maxX=-1e9f;
+    for(int j=0;j<n;++j){const int f=FindTab((" "+packs[j].label+" ").c_str());if(f>=0&&osd::drawnTextY[f]==osd::drawnTextY[FindTab(want)]){++shown;minX=std::min(minX,osd::drawnTextX[f]);maxX=std::max(maxX,osd::drawnTextX[f]);}}
+    for(size_t j=0;j<osd::drawnTexts.size();++j){const std::string& d=osd::drawnTexts[j];if(osd::drawnTextY[j]!=osd::drawnTextY[FindTab(want)]||d.size()<2)continue;
+     if(d[0]=='<'&&isdigit((unsigned char)d[1]))left=atoi(d.c_str()+1);if(d.back()=='>'&&isdigit((unsigned char)d[0]))right=atoi(d.c_str());}
+    CHECK(shown>=1&&shown+left+right==n);CHECK(minX>=0.f&&maxX<(float)r[0]);}
+   g_cfg.panelCols=84;}
+  // long custom labels are shortened, never pushed off screen
+  {const int lens[]={60,60,60};menu_nav::TabSeg sg[3];bool l,r;const int k=menu_nav::TabBar(lens,3,1,50,sg,l,r,3);CHECK(k==1&&l&&r&&sg[0].tab==1);}
+  Change(kTabOrderResetRow,0);CHECK(g_cfg.tabOrder.empty()&&g_cfg.tabHidden.empty()&&labels(false)==def);
+  EnterFirstTab();CHECK(CurrentTab()==kModsTabRow);}
  Close("tabbar");
+ // test8: reopen where the player left (tab, sub-tab, page, row); first open / gone tab / RememberPosition=0 -> first tab
+ {g_cfg.rememberPos=1;g_spot=MenuSpot{};g_cfg.tabOrder.clear();g_cfg.tabHidden.clear();savefiles::testAllowed=true;
+  auto reopen=[](){g_toggleSrc=1;g_toggleAt=(LONG64)Now();g_toggleReq=1;OnPresentImpl();};  // the real open shortcut path
+  reopen();CHECK(g_open&&CurrentTab()==kModsTabRow);  // first open of the session
+  g_pressed=N_TAB_NEXT;OnPresentImpl();g_pressed=N_TAB_NEXT;OnPresentImpl();g_pressed=N_SUB_NEXT;OnPresentImpl();CHECK(g_pages.page==pSCpu);
+  int rows[kMenuRowCap];int nr=PageRows(rows,true);CHECK(nr>=3);g_sel=rows[2];const int cpuSel=g_sel;
+  reopen();CHECK(!g_open);reopen();CHECK(g_open&&g_pages.page==pSCpu&&g_sel==cpuSel&&CurrentTab()==kPageRow+pSCpu);
+  osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);CHECK(CurrentIs("[Optimize]")&&SubIs("[CPU]"));
+  // a row deep in the Mod Menu page
+  OpenTabDest(kMenuLayoutTabRow,"t");g_sel=kTabOrderRowFirst+3;Close("t");Open("t");CHECK(g_pages.page==pMenuLayout&&g_sel==kTabOrderRowFirst+3);
+  // a deeper page of a tab (Patch Notes -> one release)
+  OpenTabDest(kPatchNotesRow,"t");nr=PageRows(rows,true);int rel=-1;for(int i=0;i<nr;++i)if(rows[i]>=kPatchRelFirst&&rows[i]<kPatchRelFirst+kPatchRelMax){rel=rows[i];break;}
+  CHECK(rel>=0);g_sel=rel;Change(rel,0);CHECK(g_pages.page==pPatchRelease);const int depth=g_pages.depth;
+  Close("t");Open("t");CHECK(g_pages.page==pPatchRelease&&g_pages.depth==depth&&CurrentTab()==kPatchNotesRow);
+  // the remembered tab is gone now -> the first tab
+  OpenTabDest(kSaveFilesRow,"t");CHECK(CurrentTab()==kSaveFilesRow);Close("t");savefiles::testAllowed=false;Open("t");CHECK(CurrentTab()==kModsTabRow);savefiles::testAllowed=true;
+  OpenTabDest(kHotkeysTabRow,"t");Close("t");g_cfg.tabHidden="Hotkeys";Open("t");CHECK(CurrentTab()==kModsTabRow);g_cfg.tabHidden.clear();
+  g_spot.valid=true;g_spot.hosted=true;g_spot.dest=kPracticeRow;g_rematchSession=0;Close("t");g_spot.dest=kPracticeRow;g_spot.hosted=true;
+  Open("t");CHECK(CurrentTab()==kModsTabRow&&!g_rematchPage);  // Combat & Practice outside Training
+  // custom order: the first open lands on the player's first tab
+  Close("t");g_spot=MenuSpot{};g_cfg.tabOrder="Outfits|Mods";Open("t");CHECK(CurrentTab()==kOutfitsTabRow);
+  {PackTab pk[kMaxPacks];BuildPackTabs(pk,kMaxPacks);g_pressed=N_TAB_NEXT;OnPresentImpl();const int second=CurrentTab();
+   bool inSecond=false;for(int j=0;j<pk[1].subCount;++j)inSecond|=pk[1].subs[j]==second;CHECK(inSecond&&second!=kOutfitsTabRow);
+   Close("t");Open("t");CHECK(CurrentTab()==second);}  // reopen: where it was
+  // RememberPosition=0: always the first tab
+  g_cfg.rememberPos=0;OpenTabDest(kHotkeysTabRow,"t");Close("t");Open("t");CHECK(CurrentTab()==kOutfitsTabRow);
+  Close("t");g_cfg.tabOrder.clear();g_cfg.rememberPos=0;g_spot=MenuSpot{};}
  // Hosted Combat & Practice pack: Boss Matches (renamed from Boss), Training, Player + pixel-identical flat/Waiting/hosted layout
  namespace hf = host_fixture;
  hf::view={};hf::view.size=sizeof(hf::view);hf::view.version=rmb::kVersion;
@@ -99,14 +198,14 @@ int main() {
  // Waiting state keeps exact same Pack + Sub-Tab + Footer coordinates (zero flash/jump!)
  osd::drawnTexts.clear();osd::drawnTextColor.clear();osd::drawnTextX.clear();osd::drawnTextY.clear();osd::drawnRects.clear();
  CHECK(DrawRematchHost(1920,1080)>0);
- const int waitLead = Find("<") >= 0 ? Find("<") : Find(" Mods ");
+ const int waitLead = FindLead();
  CHECK(CurrentIs("[Combat & Practice]")&&SubIs("[Training]")&&Find(" Boss Matches ")>=0&&Find(" Boss ")<0&&Find(" Player ")>=0);
  CHECK(waitLead>=0&&osd::drawnTextX[waitLead]==flatTabX&&osd::drawnTextY[waitLead]==flatTabY&&osd::drawnTextY[FindTab("[Training]")]==flatSubY&&osd::drawnTextY[Find("Switch tab")]==flatFooterY);
  hf::Complete(true);CHECK(RefreshRematchHost(Now())&&g_rematchPage);
  osd::drawnTexts.clear();osd::drawnTextColor.clear();osd::drawnTextX.clear();osd::drawnTextY.clear();osd::drawnRects.clear();
  CHECK(DrawRematchHost(1920,1080)>0);
  CHECK(CurrentIs("[Combat & Practice]")&&SubIs("[Training]")&&Find(" Boss Matches ")>=0&&Find(" Player ")>=0);
- const int hostLead = Find("<") >= 0 ? Find("<") : Find(" Mods ");
+ const int hostLead = FindLead();
  CHECK(hostLead>=0&&osd::drawnTextX[hostLead]==flatTabX&&osd::drawnTextY[hostLead]==flatTabY&&osd::drawnTextY[FindTab("[Training]")]==flatSubY);
  CHECK(osd::drawnTextY[0]==flatTitleY&&osd::drawnTextY[Find("Switch tab")]==flatFooterY);
  // LT inside hosted Combat & Practice switches Training -> Boss Matches in place!
@@ -119,7 +218,7 @@ int main() {
  Change(kMenuPosYRow,1);CHECK(g_cfg.panelPosY==5);
  osd::drawnTexts.clear();osd::drawnTextColor.clear();osd::drawnTextX.clear();osd::drawnTextY.clear();
  CHECK(DrawRematchHost(1920,1080)>0);
- const int hostLead2 = Find("<") >= 0 ? Find("<") : Find(" Mods ");
+ const int hostLead2 = FindLead();
  const float leftHostX=osd::drawnTextX[hostLead2], leftHostY=osd::drawnTextY[hostLead2];
  CHECK(leftHostX<100.f&&leftHostY>flatTabY);
  g_rematchPage=false;EnterFirstTab();

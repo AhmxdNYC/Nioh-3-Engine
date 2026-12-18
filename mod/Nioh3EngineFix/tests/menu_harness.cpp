@@ -1,6 +1,9 @@
 #define _CRT_SECURE_NO_WARNINGS
 // Exercise the real menu.cpp model and input feed; no game, graphics, hooks or files.
 #include "../src/menu.cpp"
+// test8: menu tests open the menu many times and expect the first tab each time; reopen-where-left is tested explicitly
+// in menu_tabbar_test (g_cfg.rememberPos = 1 there).
+static const int g_testRememberOff = (menu::g_cfg.rememberPos = 0, 0);
 #include <cstdlib>
 #include <string>
 #include <vector>
@@ -85,6 +88,7 @@ bool Failed() { return g_failStub; }
 namespace psoswap {  // #194017 [Look] color filter rows (regression #194439: the menu harnesses failed to link)
 bool g_lookArmedStub = false; int g_lookApplies = 0, g_lookLast[6] = {};
 bool LookArmed() { return g_lookArmedStub; }
+bool PtclArmed() { return false; }
 void LookApply(int f, int s, int c, int b, int w, int sh) { ++g_lookApplies; int v[6] = {f, s, c, b, w, sh}; for (int i = 0; i < 6; ++i) g_lookLast[i] = v[i]; }
 }
 namespace crashreport {  // #38437 / #43461: the Report row opens the folder and the website
@@ -146,6 +150,15 @@ int PamPct() { return 100; }           // ParticleAmount (fcaf741c): menu.cpp ca
 void SetPamPct(int) {}
 void StepPam(int) {}
 bool PamAvailable() { return false; }
+int PvisPct() { return 100; }          // Particles sub-tab Visibility / Size (menu harnesses failed to link after the particle merge)
+void SetPvisPct(int) {}
+void StepPvis(int) {}
+int SnapPvis(int v) { return v; }
+bool PvisAvailable() { return false; }
+int PsizePct() { return 100; }
+void SetPsizePct(int) {}
+void StepPsize(int) {}
+int SnapPsize(int v) { return v; }
 int SharpLevel() { return 0; }
 void SetSharpLevel(int) {}
 const char* SharpName(int) { return "OFF"; }

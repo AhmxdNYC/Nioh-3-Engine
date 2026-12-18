@@ -534,6 +534,17 @@ namespace Shrine {
 
         public static Row Get(uint key) { EnsureLoaded(); Row r; return rows.TryGetValue(key, out r) ? r : null; }
 
+        // Looks (row keys) a file belongs to: as a model, or as a texture too (LookPlan).
+        public static IEnumerable<uint> ModelLooks(uint asset) { EnsureLoaded(); List<uint> l; return byModel.TryGetValue(asset, out l) ? l.ToArray() : new uint[0]; }
+        public static IEnumerable<uint> LooksOf(uint asset) {
+            EnsureLoaded();
+            List<uint> a, b;
+            var res = new List<uint>();
+            if (byModel.TryGetValue(asset, out a)) res.AddRange(a);
+            if (byTexture.TryGetValue(asset, out b)) res.AddRange(b.Where(k => !res.Contains(k)));
+            return res;
+        }
+
         public static string Label(uint key) {
             var r = Get(key);
             if (r == null) return "key 0x" + key.ToString("X8", CultureInfo.InvariantCulture);

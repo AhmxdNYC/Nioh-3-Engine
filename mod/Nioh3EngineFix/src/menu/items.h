@@ -14,6 +14,7 @@ enum Id { kVrr, kHitStop, kW3, kW3Mode, kR1, kL1, kF1, kWk, kLat,
           kPvis,  // ParticleVisibility (QoL & Visuals): effect colour / opacity x pct, count unchanged
           kPsize,  // ParticleSize (QoL & Visuals): GPU particle quad size x pct (shader DLL kernel twins)
           kCount };
+int TopTabCount();  // menu/actions.h: all top tabs, hidden ones too (Mod Menu page rows)
 #include "../settings_catalog.h"
 #include "../menu_shipped_defaults.h"
 #include "../../../practice/practice_stats.h"
@@ -661,6 +662,11 @@ int PageRowsBody(int* out, bool selectable) {
         add(kHint);
         add(kFreeze);
         add(kMenuResetRow);
+        {   // Top tabs: order and visibility ([Menu] TabOrder / TabHidden)
+            const int tn = TopTabCount();
+            for (int i = 0; i < tn && i < kTabOrderRowMax; ++i) add(kTabOrderRowFirst + i);
+            add(kTabOrderResetRow);
+        }
         add(kBackRow);
         return n;
     }
