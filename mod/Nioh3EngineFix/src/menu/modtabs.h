@@ -482,18 +482,29 @@ inline void AddAuto(const std::wstring& dir, const std::wstring& rel, const std:
         g_tabs.push_back(std::move(t));
     }
 }
-// Not-ours mods: root *.asi, plugins\*.dll (hosted by Nioh3Engine.asi), Mods\<Folder>\*.dll without a manifest.
-// Parked files (.shrine-off) do not match: exact extensions only.
+// Not-ours mods: *.asi in the game folder and in the ASI loader's update\, scripts\ and plugins\ folders, plugins\*.dll
+// (hosted by Nioh3Engine.asi), Mods\<Folder>\*.dll without a manifest. Parked files (.shrine-off) do not match: exact
+// extensions only. GH #324: Nioh3SkillMod.asi installed in update\ (its settings in <game>\Nioh3SkillMod\) had no tab.
 inline void LoadAuto(const std::wstring& dir) {
     WIN32_FIND_DATAW fd;
-    HANDLE h = FindFirstFileW((dir + L"*.asi").c_str(), &fd);
-    if (h != INVALID_HANDLE_VALUE) {
+    std::vector<std::string> asiStems;  // one tab per mod even when the same .asi sits in two loader folders
+    static const wchar_t* const kAsiDirs[] = {L"", L"update\\", L"scripts\\", L"plugins\\"};
+    for (const wchar_t* sub : kAsiDirs) {
+        HANDLE h = FindFirstFileW((dir + sub + L"*.asi").c_str(), &fd);
+        if (h == INVALID_HANDLE_VALUE) continue;
         do {
             if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || !HasExt(fd.cFileName, L".asi") || IsOurStem(StemOf(fd.cFileName))) continue;
-            AddAuto(dir, fd.cFileName, N(fd.cFileName), L"");
+            const std::string key = n3m::Lower(StemOf(fd.cFileName));
+            if (std::find(asiStems.begin(), asiStems.end(), key) != asiStems.end()) continue;
+            asiStems.push_back(key);
+            if (!*sub) AddAuto(dir, fd.cFileName, N(fd.cFileName), L"");
+            // a loader-folder .asi keeps its settings next to it or in <game>\<stem>\ (the folder its readme installs)
+            else AddAuto(dir, std::wstring(sub) + fd.cFileName, N(std::wstring(sub, wcslen(sub) - 1)) + "/" + N(fd.cFileName),
+                         dir + W(StemOf(fd.cFileName)) + L"\\");
         } while (FindNextFileW(h, &fd));
         FindClose(h);
     }
+    HANDLE h;
     h = FindFirstFileW((dir + L"plugins\\*.dll").c_str(), &fd);
     if (h != INVALID_HANDLE_VALUE) {
         do {

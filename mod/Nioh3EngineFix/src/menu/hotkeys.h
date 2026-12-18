@@ -406,7 +406,9 @@ inline void Refresh() {
     }
 
     // 6. Nioh 3 Skill Mod (when active)
-    if (FileExistsW(dir + L"Nioh3SkillMod.asi")) {
+    // GH #324: the ASI loader also loads it from update\, scripts\ and plugins\ (its settings stay in <game>\Nioh3SkillMod\)
+    if (FileExistsW(dir + L"Nioh3SkillMod.asi") || FileExistsW(dir + L"update\\Nioh3SkillMod.asi") ||
+        FileExistsW(dir + L"scripts\\Nioh3SkillMod.asi") || FileExistsW(dir + L"plugins\\Nioh3SkillMod.asi")) {
         std::wstring yp = dir + L"Nioh3SkillMod\\SkillMod.yaml";
         if (!FileExistsW(yp)) yp = dir + L"Nioh3SkillMod\\SkillMod.default.yaml";
         std::string txt;
