@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -670,17 +671,26 @@ class SkillPack(Base):
         self.assertEqual(open(os.path.join(taken, "dinput8.dll"), "rb").read(), other)
         self.assertEqual(open(os.path.join(taken, "version.dll"), "rb").read(), b"Ultimate-ASI-Loader-SKILL")
 
-    def test_taken_winmm_uses_version_even_when_winmm_is_a_loader(self):
-        other = b"reshade.me"
+    def test_existing_loader_at_winmm_is_reused_never_a_second_copy(self):
+        # Linux report: kassent's plugin loader at dinput8.dll + an ASI loader at winmm.dll; a second copy at
+        # version.dll would load every .asi twice.
+        other = b"nioh3_plugin_initialize kassent"
         mine = b"Ultimate-ASI-Loader-MINE"
         write(self.g("dinput8.dll"), other)
         write(self.g("winmm.dll"), mine)
         note = self.lib.import_skill_pack(self.pack())
-        self.assertIn("version.dll", note)
-        self.assertIn("existing dinput8.dll was kept", note)
+        self.assertIn("already named winmm.dll", note)
         self.assertEqual(open(self.g("winmm.dll"), "rb").read(), mine)
         self.assertEqual(open(self.g("dinput8.dll"), "rb").read(), other)
-        self.assertEqual(open(self.g("version.dll"), "rb").read(), b"Ultimate-ASI-Loader-SKILL")
+        self.assertFalse(os.path.exists(self.g("version.dll")))
+        self.assertEqual(lib.scan_ual_loaders(self.game), ["winmm.dll"])
+
+    def test_loader_of_another_version_at_dinput8_is_reused(self):
+        write(self.g("dinput8.dll"), b"MZ IsUltimateASILoader v5")
+        note = self.lib.import_skill_pack(self.pack())
+        self.assertIn("already named dinput8.dll", note)
+        self.assertEqual(open(self.g("dinput8.dll"), "rb").read(), b"MZ IsUltimateASILoader v5")
+        self.assertFalse(os.path.exists(self.g("winmm.dll")))
 
     def test_zip_and_full_names_copy_nothing(self):
         other = b"reshade.me"
@@ -1321,6 +1331,53 @@ class WebUiFallbackTests(Base):
         finally:
             srv.shutdown()
             srv.server_close()
+
+
+class DuplicateLoaderAutoFixTests(Base):
+    """Report (Linux web UI): "Two ASI loaders (dinput8.dll, winmm.dll)" with Auto-fix On and nothing fixed."""
+
+    def _state(self):
+        import shrine_web
+        return shrine_web.ForgeState(os.path.join(self.tmp, "web.txt"), initial_root=self.game, discover=False)
+
+    def _stage(self):
+        write(self.g("dinput8.dll"), b"Ultimate-ASI-Loader-v5")
+        write(self.g("winmm.dll"), b"Ultimate-ASI-Loader-v4")
+        write(self.g("dinput8Proxy.asi"), b"nioh3_plugin_initialize kassent")
+
+    def test_auto_fix_parks_extra_loader_keeps_dinput8_and_logs(self):
+        import shrine_web
+        self._stage()
+        state = self._state()
+        with mock.patch.object(shrine_web.settings_mod, "is_game_running", return_value=False):
+            snap = state.snapshot()
+        self.assertEqual(snap["loader_clashes"], [])
+        self.assertIn("Kept dinput8.dll, parked winmm.dll", snap["loader_notice"])
+        self.assertEqual(open(self.g("dinput8.dll"), "rb").read(), b"Ultimate-ASI-Loader-v5")
+        self.assertFalse(os.path.exists(self.g("winmm.dll")))
+        self.assertEqual(open(self.g("winmm.dll.shrine-off"), "rb").read(), b"Ultimate-ASI-Loader-v4")
+        self.assertTrue(os.path.isfile(self.g("dinput8Proxy.asi")))
+        with open(self.g("shrine-activity.log"), encoding="utf-8") as fh:
+            self.assertIn("[CLEAN_DUP_LOADER] parked winmm.dll", fh.read())
+
+    def test_auto_fix_off_or_game_running_shows_fix_button_and_route_fixes(self):
+        import shrine_web
+        self._stage()
+        state = self._state()
+        state.auto_fix_loader = False
+        snap = state.snapshot()
+        self.assertTrue(any(c["fixable"] for c in snap["loader_clashes"]))
+        self.assertTrue(os.path.exists(self.g("winmm.dll")))
+        state.auto_fix_loader = True
+        with mock.patch.object(shrine_web.settings_mod, "is_game_running", return_value=True):
+            self.assertTrue(state.snapshot()["loader_clashes"])
+        self.assertTrue(os.path.exists(self.g("winmm.dll")))
+        self.assertIn("Fix it", shrine_web.HTML if hasattr(shrine_web, "HTML") else open(shrine_web.__file__, encoding="utf-8").read())
+        with state.lock:
+            msg = state.fix_loaders()
+        self.assertIn("parked winmm.dll", msg)
+        self.assertFalse(os.path.exists(self.g("winmm.dll")))
+        self.assertEqual(lib.scan_ual_loaders(self.game), ["dinput8.dll"])
 
 
 class Dlc2CompatTests(Base):

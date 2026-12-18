@@ -424,6 +424,14 @@ namespace Shrine {
             Check(incoming.SequenceEqual(File.ReadAllBytes(Path.Combine(version, "version.dll"))), "the skill loader moves to version.dll when winmm.dll is taken");
             Check(other.SequenceEqual(File.ReadAllBytes(Path.Combine(version, "dinput8.dll"))), "version.dll placement still keeps dinput8.dll");
 
+            // Linux report: kassent's plugin loader at dinput8.dll + an ASI loader at winmm.dll must not get a 2nd copy
+            string twice = SkillGame(temp, "twice");
+            File.WriteAllBytes(Path.Combine(twice, "dinput8.dll"), Encoding.ASCII.GetBytes("nioh3_plugin_initialize kassent"));
+            File.WriteAllBytes(Path.Combine(twice, "winmm.dll"), mine);
+            new Library(twice).ImportSkillPack(pack);
+            Check(mine.SequenceEqual(File.ReadAllBytes(Path.Combine(twice, "winmm.dll"))) && !File.Exists(Path.Combine(twice, "version.dll"))
+                && ModCompat.ScanUalLoaders(twice).Count == 1, "an ASI loader at winmm.dll is reused, never a second copy");
+
             string zip = Path.Combine(temp, "skill.zip");
             WriteZip(zip, new[] { "Nioh3SkillMod.asi", "dinput8.dll", "Nioh3SkillMod/SkillConfig/keep.txt" },
                 new[] { Encoding.ASCII.GetBytes("SKILLASI"), incoming, Encoding.ASCII.GetBytes("options") });
@@ -2122,11 +2130,14 @@ namespace Shrine {
             Check(compatDesk.DisableOutdatedMods() == 1
                 && !compatLib.Read().First(m => m.Name.Equals("Nioh3SkillMod.asi", StringComparison.OrdinalIgnoreCase)).Enabled,
                 "DisableOutdatedMods disables pre-DLC2 Nioh3SkillMod.asi in one click");
-            Check(compatDesk.RemoveDuplicateLoaders() == 1
+            // Auto-fix ASI / dinput8 (on by default) already parks it on the Desktop's first refresh; the button covers Off.
+            int dupRemoved = compatDesk.RemoveDuplicateLoaders();
+            Check(dupRemoved <= 1
+                && ModCompat.ScanUalLoaders(compatGame).Count == 1
                 && File.Exists(Path.Combine(compatGame, "dinput8.dll"))
                 && !File.Exists(Path.Combine(compatGame, "winmm.dll"))
                 && File.Exists(Path.Combine(compatGame, "winmm.dll.shrine-off")),
-                "RemoveDuplicateLoaders safely parks redundant winmm.dll as winmm.dll.shrine-off while keeping dinput8.dll");
+                "Auto-fix / RemoveDuplicateLoaders safely parks redundant winmm.dll as winmm.dll.shrine-off while keeping dinput8.dll");
 
             // Once Skill Mod author ships DLC2 update (new PE timestamp + updated 0xB450 script), Tier 1 clears automatically
             compatLib.Toggle(compatLib.Read().First(m => m.Name.Equals("Nioh3SkillMod.asi", StringComparison.OrdinalIgnoreCase)));

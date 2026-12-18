@@ -65,10 +65,12 @@ int main(int argc, char** argv) {
     }
     // "pl"/"plhost" (TASK #197602): NIOH3-Plugin-Loader plugins in plugins\ (build.bat stages them). The game's
     // "Nioh3_Mutex" is what the host waits for, so this exe creates it. plhost also loads a fake loader as dinput8.dll.
-    bool pl = argc > 1 && strcmp(argv[1], "pl") == 0, plhost = argc > 1 && strcmp(argv[1], "plhost") == 0;
+    // "plasi": the same fake loader renamed dinput8Proxy.asi (Mod Forge moved it aside for the ASI loader): still a host.
+    bool pl = argc > 1 && strcmp(argv[1], "pl") == 0, plasi = argc > 1 && strcmp(argv[1], "plasi") == 0;
+    bool plhost = plasi || (argc > 1 && strcmp(argv[1], "plhost") == 0);
     HANDLE gm = (pl || plhost) ? CreateMutexA(nullptr, TRUE, "Nioh3_Mutex") : nullptr;
     if ((pl || plhost) && !gm) { puts("FAIL mutex"); return 1; }
-    if (plhost && !LoadLibraryW((root + L"\\dinput8.dll").c_str())) { puts("FAIL load fake dinput8"); return 1; }
+    if (plhost && !LoadLibraryW((root + (plasi ? L"\\dinput8Proxy.asi" : L"\\dinput8.dll")).c_str())) { puts("FAIL load fake host"); return 1; }
     // "sub" (v2.0.4, report #274): old layout-1 copies in update\ (already loaded, as the ASI loader does) and scripts\
     // (not loaded). The loader must move both to Nioh3-old-asi-backup\ and skip those modules this launch.
     // "sub2": the next launch, both modules load and nothing is left to move.
@@ -213,10 +215,12 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (plhost) {
-        if (s.find("plugins: dinput8.dll is NIOH3-Plugin-Loader; it loads the 5 plugin(s), not us") == std::string::npos) { puts("FAIL plhost skip line"); ++bad; }
+        const char* skip = plasi ? "plugins: dinput8Proxy.asi is NIOH3-Plugin-Loader; it loads the 5 plugin(s), not us"
+                                 : "plugins: dinput8.dll is NIOH3-Plugin-Loader; it loads the 5 plugin(s), not us";
+        if (s.find(skip) == std::string::npos) { puts("FAIL plhost skip line"); ++bad; }
         if (s.find("nioh3_plugin_initialize true") != std::string::npos) { puts("FAIL plhost: a plugin was initialised next to the real loader"); ++bad; }
         if (bad) { printf("--- log ---\n%s", s.c_str()); return 1; }
-        puts("loader_smoke plhost OK");
+        puts(plasi ? "loader_smoke plasi OK" : "loader_smoke plhost OK");
         return 0;
     }
     if (pl) {

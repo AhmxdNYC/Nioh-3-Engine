@@ -1459,8 +1459,11 @@ namespace Shrine {
                 for (int i = created.Count - 1; i >= 0; i--) DeleteCreated(created[i]);
                 throw;
             }
-            if (loaderName == null)
-                return "Nioh3SkillMod brought in, off until you turn it on. Kept the ASI loader already named dinput8.dll.";
+            if (loaderName == null) {
+                var keptLoaders = ModCompat.ScanUalLoaders(Root);
+                return "Nioh3SkillMod brought in, off until you turn it on. Kept the ASI loader already named "
+                    + (keptLoaders.Count > 0 ? keptLoaders[0] : "dinput8.dll") + ".";
+            }
             if (string.Equals(loaderName, "dinput8.dll", StringComparison.OrdinalIgnoreCase))
                 return "Nioh3SkillMod brought in, off until you turn it on. The loader is dinput8.dll.";
             return "Nioh3SkillMod brought in, off until you turn it on. The loader is " + loaderName + ". The existing dinput8.dll was kept.";
@@ -1468,9 +1471,11 @@ namespace Shrine {
         }
 
         string LoaderDestination() {
+            // One Ultimate ASI Loader only: a copy already at dinput8/winmm/version (any version) loads the new .asi too.
+            // A second copy loads every .asi twice (the "Two ASI loaders" clash).
+            if (ModCompat.ScanUalLoaders(Root).Count > 0) return null;
             string dinput = Path.Combine(Root, "dinput8.dll");
             if (!File.Exists(dinput) && !Directory.Exists(dinput)) return "dinput8.dll";
-            if (File.Exists(dinput) && IsUltimateLoader(File.ReadAllBytes(dinput))) return null;
             if (!File.Exists(Path.Combine(Root, "winmm.dll")) && !Directory.Exists(Path.Combine(Root, "winmm.dll")))
                 return "winmm.dll";
             if (!File.Exists(Path.Combine(Root, "version.dll")) && !Directory.Exists(Path.Combine(Root, "version.dll")))

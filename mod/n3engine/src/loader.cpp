@@ -3,6 +3,7 @@
 // Loads from a worker thread, not DllMain (loader lock; Proton DllMain crash noted in CamKi main.cpp).
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <psapi.h>
 #include <stdio.h>
 #include <string>
 #include <algorithm>
@@ -98,15 +99,35 @@ static bool image_has(HMODULE m, const char* needle) {
     }
 }
 // kassent's loader resolves nioh3_plugin_initialize by name, so its image carries that string; the ASI loader does not.
+// It may run as a proxy (dinput8.dll ...) or, after Mod Forge put the ASI loader back at dinput8.dll, as a renamed .asi
+// (dinput8Proxy.asi, loaded by the ASI loader from the root, scripts\ or update\). Either way it loads plugins\*.dll
+// itself, so we must not: a second nioh3_plugin_initialize call double-installs every plugin hook.
+static wchar_t g_foreign_host[MAX_PATH];
 static const wchar_t* foreign_plugin_host() {
-    static const wchar_t* names[] = {L"dinput8.dll", L"winmm.dll", L"version.dll", L"dxgi.dll", L"d3d12.dll"};
-    for (auto* n : names) {
-        HMODULE m = GetModuleHandleW(n);
-        if (!m || m == GetModuleHandleW(nullptr)) continue;
+    static const wchar_t* proxies[] = {L"dinput8.dll", L"winmm.dll", L"version.dll", L"dxgi.dll", L"d3d12.dll"};
+    HMODULE self = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                       (LPCWSTR)&foreign_plugin_host, &self);
+    HMODULE mods[1024];
+    DWORD need = 0;
+    if (!K32EnumProcessModules(GetCurrentProcess(), mods, sizeof mods, &need)) return nullptr;
+    const DWORD count = (need / sizeof(HMODULE)) < 1024 ? need / sizeof(HMODULE) : 1024;
+    for (DWORD i = 0; i < count; ++i) {
+        HMODULE m = mods[i];
+        if (!m || m == self || m == GetModuleHandleW(nullptr)) continue;
         wchar_t p[MAX_PATH];
         DWORD len = GetModuleFileNameW(m, p, MAX_PATH);
         if (!len || len >= MAX_PATH || _wcsnicmp(p, g_root.c_str(), g_root.size()) != 0) continue;  // system copy
-        if (image_has(m, "nioh3_plugin_initialize")) return n;
+        const wchar_t* rel = p + g_root.size();
+        const wchar_t* base = wcsrchr(p, L'\\');
+        base = base ? base + 1 : p;
+        bool cand = len > 4 && _wcsicmp(p + len - 4, L".asi") == 0
+            && (base == rel || _wcsnicmp(rel, L"scripts\\", 8) == 0 || _wcsnicmp(rel, L"update\\", 7) == 0);
+        if (!cand && base == rel)
+            for (auto* n : proxies) if (_wcsicmp(base, n) == 0) cand = true;
+        if (!cand || !image_has(m, "nioh3_plugin_initialize")) continue;
+        wcsncpy_s(g_foreign_host, base, _TRUNCATE);
+        return g_foreign_host;
     }
     return nullptr;
 }
@@ -269,6 +290,11 @@ static void load_plugins(const Nioh3CoreApi* api, const std::wstring& ini) {
     files.swap(on);
     const DWORD t0 = GetTickCount();
     if (!wait_game_mutex()) { api->log("Loader", N3_LOG_WARN, "plugins: game mutex not seen in 3 min, %zu plugin(s) not loaded", files.size()); return; }
+    // an .asi the ASI loader maps after ours (alphabetical) is only visible now: check again before loading anything
+    if (const wchar_t* host = foreign_plugin_host()) {
+        api->log("Loader", N3_LOG_INFO, "plugins: %ls is NIOH3-Plugin-Loader; it loads the %zu plugin(s), not us", host, files.size());
+        return;
+    }
     api->log("Loader", N3_LOG_INFO, "plugins: %zu found, init before our modules (waited %lu ms for the game mutex)", files.size(), GetTickCount() - t0);
     int ok = 0;
     for (auto& name : files) {

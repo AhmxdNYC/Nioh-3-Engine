@@ -523,6 +523,17 @@ namespace Shrine {
             warningCount = 0;
             fixNote = null;
             var mods = ready ? library.Read() : new List<Mod>();
+            string dupNote = null;
+            if (ready && prefs.AutoFixLoader && !LiveBridge.IsGameRunning()) {
+                // Two Ultimate ASI Loaders (e.g. dinput8.dll + winmm.dll) load every .asi twice: keep dinput8.dll, park the rest.
+                try {
+                    string kept;
+                    var parked = ModCompat.FixDuplicateLoaders(library.Root, out kept);
+                    if (parked.Count > 0)
+                        dupNote = "Fixed: two ASI loaders. Kept " + kept + ", parked " + string.Join(", ", parked.ToArray())
+                            + " as *.shrine-off (rename it back to undo).";
+                } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            }
             currentCompat = ready ? ModCompat.InspectAll(library.Root, mods) : new CompatReport();
             currentSkinOverlaps = ready ? RdbSkins.DetectOverlaps(RdbSkins.ReadAll(library.Root)) : new Dictionary<string, List<SkinOverlapInfo>>(StringComparer.OrdinalIgnoreCase);
             if (ready) {
@@ -536,6 +547,7 @@ namespace Shrine {
                         }
                     }
                 }
+                if (dupNote != null) fixNote = string.IsNullOrEmpty(fixNote) ? dupNote : dupNote + " " + fixNote;
                 if (currentCompat.EnabledOutdated.Count > 0) {
                     warningCount++;
                     string badNames = string.Join(", ", currentCompat.EnabledOutdated.Select(x => names.Shown(x.ModName)).ToArray());
