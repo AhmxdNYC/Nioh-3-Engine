@@ -854,14 +854,16 @@ bool BootInit(uintptr_t base, const wchar_t* iniPath, bool knownBuild, LogFn log
     const int maxFew = std::clamp((int)patchdef::SecIniInt(L"Tuning", L"FewCores_MaxCpus", 4, iniPath), 1, 64);
     int logCpus = 0;
     const int physCores = fewcores::PhysicalCoresForProcess(&logCpus);
-    const int rawPc = (int)patchdef::SecIniInt(L"Patches", L"PoolConsolidate", -1, iniPath);
+    const int rawPc = (int)patchdef::SecIniInt(L"Patches", L"PoolConsolidate", 0, iniPath);
     const int rawPf = (int)patchdef::SecIniInt(L"Patches", L"PrioFix", -1, iniPath);
-    g_cfg.poolConsolidate = fewcores::ResolveAuto(rawPc, physCores, maxFew);
+    // GH #269: PoolConsolidate is strictly opt-in (0 and legacy -1 both resolve to OFF).
+    // Merging TrySync/RequestLoad/MiscAsync into shared slot 3 caused 100%-CPU livelocks/freezes on 4-core CPUs.
+    g_cfg.poolConsolidate = rawPc == 1 ? 1 : 0;
     g_cfg.hybridPin = patchdef::SecIniInt(L"Patches", L"HybridPin", 1, iniPath) != 0 ? 1 : 0;
     g_cfg.prioFix = fewcores::ResolveAuto(rawPf, physCores, maxFew);
-    if (rawPc < 0 || rawPf < 0) {
+    if (rawPf < 0 || rawPc < 0) {
         PLOG("POOLOPT: auto on %d physical cores (%d logical, cap %d) -> PoolConsolidate=%d%s PrioFix=%d%s",
-             physCores, logCpus, maxFew, g_cfg.poolConsolidate, rawPc < 0 ? " (auto)" : "",
+             physCores, logCpus, maxFew, g_cfg.poolConsolidate, rawPc < 0 ? " (disabled; legacy -1 -> 0)" : "",
              g_cfg.prioFix, rawPf < 0 ? " (auto)" : "");
     }
 

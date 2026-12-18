@@ -7219,19 +7219,19 @@
         "section": "Patches",
         "key": "PoolConsolidate",
         "label": "Consolidate worker pools (experimental)",
-        "default": "-1",
+        "default": "0",
         "kind": "choice",
         "lo": 0,
         "hi": 0,
         "step": 0,
-        "choices": "-1|0|1",
+        "choices": "0|1",
         "mode": "NextLaunch",
         "live": "",
         "legacy": "",
         "group": 3,
         "experimental": true,
         "optional": false,
-        "help": "CPU tuning. -1 = auto (on for <= 4 physical cores, off on 6+ cores); 0 = stock; 1 = caps general KIDS worker pool counts. Save and restart the game to apply."
+        "help": "Opt-in experimental CPU tuning (off by default; disabled due to 4-core TrySync freezes in #269). 0 = stock; 1 = consolidate KIDS worker pools. Save and restart the game to apply."
       },
       {
         "section": "Tuning",

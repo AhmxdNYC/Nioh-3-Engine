@@ -183,7 +183,7 @@
 //   list cut inside SynUploadCbvTable (never leaves a slot on a block of the retired list); CBF ([Patches] CBF = 0, test only,
 //   live Tuning.CBF / CBF_QUEUE / CBMODE bits 32 + 64): CB ring staged in system memory, one batched copy per game submission
 //   into a VRAM ring the CBVs point at (cbvstage.cpp)
-#define MOD_VERSION "1.9.32"
+#define MOD_VERSION "1.9.33"
 
 // ---- symbols shared with caves.asm -----------------------------------------------------------------------------
 extern "C" {
@@ -932,16 +932,20 @@ Config LoadConfig() {
     // PerfDefaultV step 3 did that for FullRate120). A missing key stays missing and reads as 0. A later manual 1 sticks.
     // human #188739: TG switched off once for everyone (GH #256); TGDefaultV stamp keeps a later manual 1. Runs before c.tg is read.
     g_migrateNote += patchdef::MigrateTGOff(f);
-    // GH #258: RD, PoolConsolidate, and PrioFix shipped 0 and now ship -1 (auto: on on <= 4 physical cores, off above).
-    // Flip explicit 0s once and stamp FewCoreOptDefaultV = 1 so existing 4C/8T rigs pick up auto; a later manual 0 sticks.
+    // GH #258: RD and PrioFix shipped 0 and now ship -1 (auto: on on <= 4 physical cores, off above).
+    // GH #269: PoolConsolidate caused 100%-CPU TrySync/slot-3 freezes on 4-core CPUs, so FewCoreOptDefaultV = 2
+    // disables it by default (0) and flips legacy -1 -> 0 once; an explicit manual 1 still sticks.
     if (I(L"Patches", L"FewCoreOptDefaultV", 0) < 1) {
         if (GetPrivateProfileIntW(L"Patches", L"RD", -99999, f) == 0)
             g_migrateNote += patchdef::MigrateWrite(L"Patches", L"RD", L"-1", f);
-        if (GetPrivateProfileIntW(L"Patches", L"PoolConsolidate", -99999, f) == 0)
-            g_migrateNote += patchdef::MigrateWrite(L"Patches", L"PoolConsolidate", L"-1", f);
         if (GetPrivateProfileIntW(L"Patches", L"PrioFix", -99999, f) == 0)
             g_migrateNote += patchdef::MigrateWrite(L"Patches", L"PrioFix", L"-1", f);
         WritePrivateProfileStringW(L"Patches", L"FewCoreOptDefaultV", L"1", f);
+    }
+    if (I(L"Patches", L"FewCoreOptDefaultV", 0) < 2) {
+        if (GetPrivateProfileIntW(L"Patches", L"PoolConsolidate", -99999, f) < 0)
+            g_migrateNote += patchdef::MigrateWrite(L"Patches", L"PoolConsolidate", L"0", f);
+        WritePrivateProfileStringW(L"Patches", L"FewCoreOptDefaultV", L"2", f);
     }
     // KidstsCap (#102935, default 1 since v1.8.19): size the job pools for the CPUs the game may actually use. 1 = the process affinity
     // mask at boot, N >= 2 = treat the machine as N CPUs (rigs that set affinity after launch). Only when WorkerCap = 0

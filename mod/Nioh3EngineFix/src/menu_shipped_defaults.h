@@ -190,7 +190,7 @@ inline constexpr Entry kEntries[] = {
     {"Patches", "GIMerge", "0"},
     {"Patches", "GIMergeQualify", "60"},
     {"Patches", "MeshletCap", "4"},
-    {"Patches", "PoolConsolidate", "-1"},
+    {"Patches", "PoolConsolidate", "0"},
     {"Patches", "HybridPin", "1"},
     {"Patches", "PrioFix", "-1"},
     {"ExtraPerf", "Enabled", "1"},

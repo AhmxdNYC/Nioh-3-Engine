@@ -764,8 +764,8 @@ namespace Shrine {
                 var pf = allEf.First(i => i.Section == "Patches" && i.Key == "PrioFix");
                 Check(fw.DefaultValue == "0" && fw.Kind == SettingKind.Toggle && fw.Apply == ApplyMode.Live,
                     "Latency.FrameWarp defaults to 0 as a Live toggle");
-                Check(pc.DefaultValue == "-1" && pc.Kind == SettingKind.Choice && pc.Choices.Any(c => c.Raw == "-1" && c.Label.Contains("4 cores")),
-                    "Patches.PoolConsolidate defaults to -1 (Auto <= 4 cores)");
+                Check(pc.DefaultValue == "0" && pc.Kind == SettingKind.Toggle,
+                    "Patches.PoolConsolidate defaults to 0 (disabled by default, opt-in toggle)");
                 Check(pf.DefaultValue == "-1" && pf.Kind == SettingKind.Choice && pf.Choices.Any(c => c.Raw == "-1" && c.Label.Contains("4 cores")),
                     "Patches.PrioFix defaults to -1 (Auto <= 4 cores)");
 

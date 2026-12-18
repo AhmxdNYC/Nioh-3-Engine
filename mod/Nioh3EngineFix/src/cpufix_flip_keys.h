@@ -53,7 +53,6 @@ inline const wchar_t* const kOlderMigrationKeys[][2] = {
     {L"L1OnWine", L"SpinCutDefaultV"},
     {L"MW", L"MWDefaultV"},
     {L"PollFix", L"LoadFixDefaultV"},
-    {L"PoolConsolidate", L"FewCoreOptDefaultV"},
     {L"PrioFix", L"FewCoreOptDefaultV"},
     {L"R1", L"SpinCutDefaultV"},
     {L"RC", L"LoadFixDefaultV"},
