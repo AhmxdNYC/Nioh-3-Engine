@@ -54,6 +54,8 @@ for d in dumps:
     lo, hi = 0x1000, 0x3BF0000
     regs = registrations(img, lo, hi, b"EffectColorScaler")
     check(len(regs) == 2 and set(regs) == {0x19AC}, "%s: EffectColorScaler registered at %s" % (d.parent.name, [hex(r) for r in regs]))
+    rb = registrations(img, lo, hi, b"RadialBlurAmount")
+    check(rb and set(rb) == {0x16C0}, "%s: RadialBlurAmount registered at %s" % (d.parent.name, [hex(r) for r in rb]))
     nxt = registrations(img, lo, hi, b"EffectLowResoRenderLevel")
     check(nxt and set(nxt) == {0x19BC}, "%s: EffectLowResoRenderLevel at %s (float4 end)" % (d.parent.name, [hex(r) for r in nxt]))
     n = img.count(INIT, lo, hi)
