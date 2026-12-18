@@ -289,8 +289,9 @@ def fetch(url, limit=MAX_FILE):
     raise OSError(
         f"{first} (also failed with TLS 1.2 and with Windows' own downloader). Something on this PC or network "
         "is blocking secure downloads, often an antivirus 'HTTPS scanning' / 'web shield' feature or a proxy. "
-        "Update from Mod Forge instead, or download the zip from "
-        "https://github.com/AhmxdNYC/Nioh-3-Engine/releases/latest")
+        "Turn that off for a minute and run the updater again, or download the full-install zip from "
+        "https://github.com/AhmxdNYC/Nioh-3-Engine/releases/latest in your browser and extract it into the "
+        "game folder (skip replacing your existing .ini files to keep your settings)")
 
 
 def validate(m):

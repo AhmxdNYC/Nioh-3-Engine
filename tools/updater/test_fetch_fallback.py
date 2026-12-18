@@ -74,7 +74,7 @@ class FetchFallbackTests(unittest.TestCase):
             u.fetch(URL)
         msg = str(cm.exception)
         self.assertIn("INVALID_SESSION_ID", msg)
-        self.assertIn("Mod Forge", msg)
+        self.assertIn("full-install zip", msg)
         self.assertIn("releases/latest", msg)
         self.assertEqual(len(self.calls), len(u.TRANSPORTS))
 
