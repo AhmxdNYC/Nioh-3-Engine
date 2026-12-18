@@ -1688,7 +1688,7 @@ bool PtclArmed() { return g_cfg.ptcl != 0; }
 const char* PtclStatus(char* buf, size_t n) {
     if (!buf || !n) return "";
     if (!g_cfg.ptcl) { snprintf(buf, n, "not armed (visibility and size 100 at launch, ParticleLive = 0)"); return buf; }
-    snprintf(buf, n, "%s: %ld kernel PSO(s), %ld twin(s) made, %ld failed, %lld binds, alpha sites %ld, size sites %ld",
+    snprintf(buf, n, "%s: %ld kernel PSO(s), %ld twin(s) made, %ld failed, %lld binds, alpha sites %ld, size sites %ld (all kernels)",
              g_ptclOn ? "ON" : "off", (long)g_ptclN, (long)g_ptclTwinsMade, (long)g_ptclFails, (long long)g_ptclBinds,
              (long)g_ptclAlphaSites, (long)g_ptclSizeSites);
     return buf;
