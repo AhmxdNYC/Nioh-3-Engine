@@ -1851,6 +1851,11 @@ bool g_fgcOn = false;  // independent FG copy-job null guard
 // PP cave's mask (read on every sweep decision); the same-look values are read per clipmap visit / frame (samelook.cpp).
 // Everything else in [Tuning] is consumed at boot (relaunch-required; notes\fast-testing.md has the table).
 static bool LiveTuning(const char* key, const char* val, char* reply, size_t n) {
+    if (!_stricmp(key, "AssetLog")) {  // menu row "Asset loading log" ([Debug] AssetLog): the assetlog poller applies it between loads
+        const bool ok = assetlog::SetMode(atoi(val), reply, n);
+        Log("LIVE tuning: %s", reply);
+        return ok;
+    }
     if (!_stricmp(key, "PP_Period")) {
         const int v = atoi(val);
         if (v != 2 && v != 4 && v != 8 && v != 16) {

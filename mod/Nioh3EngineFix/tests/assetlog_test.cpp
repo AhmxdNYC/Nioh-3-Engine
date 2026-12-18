@@ -113,6 +113,12 @@ static void TestBookAndLoadText() {
     // empty session, hooks off
     const size_t e = LoadTimesText(buf, sizeof buf, rec, 0, 0, "", nullptr, 0, false, 0);
     CHECK(e > 0 && strstr(buf, "game drive: unknown") && strstr(buf, "(no level load seen yet)") && strstr(buf, "asset hooks off"));
+    CHECK(!strstr(buf, "more detail:"));  // mode unknown (-1): no hint
+    // AssetLog 0: one hint line on how to get the per-asset detail (menu row); 1 / 2: no hint
+    LoadTimesText(buf, sizeof buf, rec, 0, 0, "", nullptr, 0, false, 0, 0);
+    CHECK(strstr(buf, "  more detail: mod menu > Report tab > \"Asset loading log\" = Basic, play until a slow load, then send a Report right after.\r\n"));
+    LoadTimesText(buf, sizeof buf, rec, n, b.total, "C:", slow, 2, true, 0, 1);
+    CHECK(!strstr(buf, "more detail:"));
     // small buffer: truncated, terminated, never over cap
     char tiny[64];
     const size_t t = LoadTimesText(tiny, sizeof tiny, rec, n, b.total, "C:", slow, 2, true, 0);

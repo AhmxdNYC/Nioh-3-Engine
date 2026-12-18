@@ -71,6 +71,36 @@ int main() {
   feedTrig(0,0);}
  g_pages.Reset();g_pages.Enter(pSaveFiles,0);CHECK(CurrentTab()==kSaveFilesRow);g_pages.Enter(pSaveActions,0);CHECK(CurrentTab()==kSaveFilesRow);
  g_pages.Reset();g_rematchPage=true;g_hostTab=kPracticeRow;CHECK(CurrentTab()==kPracticeRow);g_rematchPage=false;
+ // GH #333 AiClock120 + [Debug] AssetLog rows are reachable in both layouts
+ {auto cfg=[](const char* sec,const char* key){for(int i=0;i<kConfigN;++i)if(!strcmp(kConfigSettings[i].section,sec)&&!strcmp(kConfigSettings[i].key,key))return i;return -1;};
+  auto at=[](int page,int id){const int sp=g_pages.page;g_pages.page=page;int rows[kMenuRowCap];const int n=PageRows(rows,false);g_pages.page=sp;
+   for(int i=0;i<n;++i)if(rows[i]==id)return i;return -1;};
+  const int ai=cfg("General","AiStepReal"),ap=cfg("General","AiApproachReal"),ac=cfg("General","AiClock120"),al=cfg("Debug","AssetLog");
+  CHECK(ai>=0&&ap>=0&&ac>=0&&al>=0&&!strcmp(kConfigSettings[ac].initial,"0")&&!strcmp(kConfigSettings[al].initial,"0"));
+  CHECK(!strcmp(kConfigSettings[al].label,"Asset loading log (for slow-load reports)")&&!strcmp(kConfigSettings[al].choices,"0|1|2"));
+  CHECK(strstr(kConfigSettings[al].help,"Turn on, play until a slow load, then send a Report right after.")==kConfigSettings[al].help);
+  g_cfg.layout=0;  // default layout: Optimize > Game lists AiClock120 with the other enemy fixes; Report tab has AssetLog under Report a problem
+  const int gs=at(pSGame,kSettingRow+ai);
+  CHECK(gs>=0&&at(pSGame,kSettingRow+ap)==gs+1&&at(pSGame,kSettingRow+ac)==gs+2);
+  CHECK(at(pSCpu,kSettingRow+ac)<0&&at(pSGpu,kSettingRow+ac)<0&&at(pFrameGen,kSettingRow+ac)<0);
+  const int rr=at(pReportTab,kReportRow);
+  CHECK(rr>=0&&at(pReportTab,kSettingRow+al)==rr+1&&at(pReportTab,kShareDataRow)==rr+2&&AssetLogSettingRow()==kSettingRow+al);
+  g_cfg.layout=1;  // grouped layout: General / Debug and logging catalog pages, Report tab still has it
+  CHECK(at(pCfgFirst+kConfigSettings[ac].group,kSettingRow+ac)>=0&&!strcmp(kConfigGroups[kConfigSettings[ac].group],"General"));
+  CHECK(at(pCfgFirst+kConfigSettings[al].group,kSettingRow+al)>=0&&!strcmp(kConfigGroups[kConfigSettings[al].group],"Debug"));
+  CHECK(at(pReportTab,kSettingRow+al)>=0);
+  g_cfg.layout=0;
+  // AssetLog row: live through the host setter; restart note when the setter is missing / refuses
+  static int calls=0;static std::string lastKey,lastVal;static bool ok=true;
+  auto saved=g_host.tuning;
+  g_host.tuning=[](const char* k,const char* v,char* r,size_t n){++calls;lastKey=k;lastVal=v;snprintf(r,n,ok?"on now":"Asset loading log Basic takes effect after restart.");return ok;};
+  auto& v=g_configValues.values[(size_t)al];
+  v.text="0";v.changed=false;ChangeConfig(al,1);CHECK(v.text=="1"&&v.changed&&calls==1&&lastKey=="AssetLog"&&lastVal=="1"&&!g_assetLogRestart&&!strcmp(g_configReply,"on now")&&g_dirty);
+  ChangeConfig(al,1);CHECK(v.text=="2"&&lastVal=="2"&&!g_assetLogRestart);
+  ok=false;ChangeConfig(al,-1);CHECK(v.text=="1"&&g_assetLogRestart&&strstr(g_configReply,"takes effect after restart"));
+  g_host.tuning=nullptr;ChangeConfig(al,-1);CHECK(v.text=="0"&&g_assetLogRestart&&!strcmp(g_configReply,"Asset loading log takes effect after restart. Save to keep it."));
+  g_host.tuning=saved;v.text="0";v.changed=false;g_assetLogRestart=0;g_dirty=false;}
  Close("tabs");
+ puts("PASS: GH #333 AiClock120 on Optimize > Game (layout 0) / General page (layout 1) + AssetLog row on Report tab / Debug page (live, restart note)");
  puts("PASS: View home from nested/hosted pages, Start inert while open; LB/RB packs + LT/RT sub-tabs; triple-tap opening and Y close retained");
 }

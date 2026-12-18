@@ -609,6 +609,12 @@ int PadDebugSettingRow() {
     for (int i = 0; i < kConfigN; ++i) if (!strcmp(kConfigSettings[i].key, "PadDebug")) return kSettingRow + i;
     return -1;
 }
+// [Debug] AssetLog catalog row ("Asset loading log"): also on the Report tab, the only place it shows in Layout 0
+int AssetLogSettingRow() {
+    for (int i = 0; i < kConfigN; ++i)
+        if (!strcmp(kConfigSettings[i].section, "Debug") && !strcmp(kConfigSettings[i].key, "AssetLog")) return kSettingRow + i;
+    return -1;
+}
 bool IsControllerOnlyKey(const char* key) { return key && (strncmp(key, "ControllerDisplay", 17) == 0 || strcmp(key, "ButtonStyle") == 0); }
 // #109970: the loading fixes (catalog rows, next launch) also live on Settings > CPU in layout 0, where catalog pages are not reachable
 bool IsLoadFixKey(const char* key) {
@@ -622,7 +628,7 @@ bool IsGpuOptKey(const char* key) { return key && (strcmp(key, "DXB") == 0 || st
 bool IsGameFixKey(const char* section, const char* key) {
     if (!section || !key) return false;
     if (!strcmp(section, "Menu")) return !strcmp(key, "GameMenuRepeat") || !strcmp(key, "GameMenuRepeatSpeed");  // #137071
-    return strcmp(section, "General") == 0 && (!strcmp(key, "HoldKeyGap") || !strcmp(key, "AiStepReal") || !strcmp(key, "AiApproachReal") || !strcmp(key, "FullRate120"));  // #177741 Game toggles; #196781 AiApproachReal
+    return strcmp(section, "General") == 0 && (!strcmp(key, "HoldKeyGap") || !strcmp(key, "AiStepReal") || !strcmp(key, "AiApproachReal") || !strcmp(key, "AiClock120") || !strcmp(key, "FullRate120"));  // #177741 Game toggles; #196781 AiApproachReal; GH #333 AiClock120 (was only on the General catalog page, unreachable in Layout 0)
 }
 // Settings sub-page of a performance row (layout 0): CPU / GPU / Game / Frame Gen; -1 = not a Settings row
 int SetGroup(int id) {
@@ -729,6 +735,7 @@ int PageRowsBody(int* out, bool selectable) {
     }
     if (g_pages.page == pReportTab) {  // Dedicated 'Report' tab: feedback, telemetry opt-in, updates, vanilla toggle
         add(kReportRow);
+        if (AssetLogSettingRow() >= 0) add(AssetLogSettingRow());  // [Debug] AssetLog next to Report: turn on, play to a slow load, Report
         add(kShareDataRow);
         add(kUpdatePageRow);
         add(kReverseModsRow);

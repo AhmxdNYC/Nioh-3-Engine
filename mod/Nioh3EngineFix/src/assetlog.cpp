@@ -20,7 +20,11 @@ namespace {
 
 void (*g_log)(const char*, ...) = nullptr;
 uintptr_t g_base = 0;
-int g_mode = 0;
+std::atomic<int> g_mode{0};  // [Debug] AssetLog now (the menu row changes it live; see SetMode)
+std::atomic<int> g_want{-1};  // menu request, applied by the poller between loads (-1 = none)
+std::atomic<bool> g_pollerOn{false};
+bool g_hookTried = false;     // InstallHooks ran (Start or the poller thread only; never twice)
+std::wstring g_dir;           // game folder (Mod Forge outfit list)
 double g_qpcUs = 0;  // us per QPC tick
 constexpr uint32_t kSlowMs = 250;
 
@@ -138,6 +142,7 @@ void AtomicMax(std::atomic<uint32_t>& a, uint32_t v) {
 }
 
 void OnCreate(uintptr_t mgr, uintptr_t req, bool ok, uint64_t ticks) {
+    if (g_mode.load(std::memory_order_relaxed) <= 0) return;  // turned off in the menu: the hooks only pass through
     const uint64_t us = (uint64_t)((double)ticks * g_qpcUs);
     const uint32_t ms = (uint32_t)(us / 1000);
     g_c.creates.fetch_add(1, std::memory_order_relaxed);
@@ -210,6 +215,7 @@ uint64_t HkCreate(uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4, uint64_t a
 // From the Lookup thunk, only on a miss (-1). rcx = table, edx = hash. Must not raise.
 extern "C" void AssetlogOnMiss(uintptr_t table, uint32_t hash) {
     __try {
+        if (g_mode.load(std::memory_order_relaxed) <= 0) return;
         g_c.lookups.fetch_add(1, std::memory_order_relaxed);
         if (!IsTable(table)) return;
         const uint32_t k = g_c.misses.fetch_add(1, std::memory_order_relaxed);
@@ -228,6 +234,7 @@ extern "C" void AssetlogOnMiss(uintptr_t table, uint32_t hash) {
 // From the ErrLog thunk before the game's own printf runs (the line may precede a fatal exit: it is in the ring first).
 extern "C" void AssetlogOnErr(const char* fmt, uint64_t a1, uint64_t a2, uint64_t a3) {
     __try {
+        if (g_mode.load(std::memory_order_relaxed) <= 0) return;
         char f[160];
         if (!ReadStr(fmt, f, sizeof f)) return;
         const ErrClass c = ClassifyErr(f);
@@ -547,6 +554,25 @@ void Summary() {
     g_lastSum = s;
 }
 
+// Start, or the poller thread between loads (menu row): set the mode; the first time it is >= 1, read the Mod Forge outfit
+// list and install the hooks. Same signatures and the same live-code patch (codepatch::Patch: one interlocked write, else
+// the jmp-$ park) as at startup, which also runs while game threads are up. Off later = hooks pass through, nothing recorded.
+void ApplyMode(int m) {
+    m = m < 0 ? 0 : m > 2 ? 2 : m;
+    g_mode = m;
+    g_hs.mode = m;
+    if (m >= 1 && !g_hookTried) {
+        g_hookTried = true;
+        g_hs.why = "";
+        LoadModForge(g_dir);
+        InstallHooks();
+    } else if (m == 0) {
+        g_hs.why = g_hookTried ? "turned off in the menu (hooks pass through until restart)" : "[Debug] AssetLog = 0";
+    } else if (!strcmp(g_hs.why, "turned off in the menu (hooks pass through until restart)")) {
+        g_hs.why = "";
+    }
+}
+
 DWORD WINAPI Poller(LPVOID) {
     const uint32_t gmOff = gamerva::IsDlc2() ? 0x592u : 0x58Au;
     const uint32_t gmPtr = Grva(0x4759910), stPtr = Grva(0x45B9E58);
@@ -570,6 +596,14 @@ DWORD WINAPI Poller(LPVOID) {
         } else {
             closeTicks = 0;
         }
+        if (!in && g_want.load(std::memory_order_relaxed) >= 0) {  // menu row: never while a level load is running
+            const int w = g_want.exchange(-1);
+            if (w >= 0 && w != g_mode.load()) {
+                ApplyMode(w);
+                g_log("ASSETS: AssetLog %d from the menu (hooks: create %d, lookup %d, errlog %d%s%s)", w, g_hs.create, g_hs.lookup,
+                      g_hs.errlog, g_hs.why[0] ? " - " : "", g_hs.why);
+            }
+        }
         if (in && !g_open.qReady && stPtr && Rd(g_base + stPtr, st) && st) {
             int ss = 0;
             if (Rd(st + 0x760, ss) && ss == 3) g_open.qReady = Qpc();
@@ -588,8 +622,7 @@ void Start(const StartInfo& info) {
     g_log = info.log;
     g_base = info.base;
     if (!g_log || !g_base) return;
-    g_mode = (int)GetPrivateProfileIntW(L"Debug", L"AssetLog", 0, info.iniPath);
-    g_hs.mode = g_mode;
+    const int mode = (int)GetPrivateProfileIntW(L"Debug", L"AssetLog", 0, info.iniPath);
     LARGE_INTEGER f;
     QueryPerformanceFrequency(&f);
     g_qpcUs = 1e6 / (double)f.QuadPart;
@@ -598,16 +631,37 @@ void Start(const StartInfo& info) {
     std::wstring dir = exe;
     dir.resize(dir.find_last_of(L"\\/") + 1);
     DescribeDrive(exe);
-    if (g_mode >= 1) {
-        LoadModForge(dir);
-        InstallHooks();
-    } else {
-        g_hs.why = "[Debug] AssetLog = 0";
-    }
+    g_dir = dir;
+    ApplyMode(mode);
     HANDLE th = CreateThread(nullptr, 64 * 1024, &Poller, nullptr, 0, nullptr);
-    if (th) CloseHandle(th);
-    g_log("ASSETS: AssetLog %d, LOADTIME %s, game drive %s", g_mode, th ? "on" : "off (no thread)", g_drive);
+    if (th) {
+        CloseHandle(th);
+        g_pollerOn = true;
+    }
+    g_log("ASSETS: AssetLog %d, LOADTIME %s, game drive %s", g_mode.load(), th ? "on" : "off (no thread)", g_drive);
 }
+
+bool SetMode(int mode, char* reply, size_t n) {
+    mode = mode < 0 ? 0 : mode > 2 ? 2 : mode;
+    static const char* const kName[] = {"Off", "Basic", "Verbose"};
+    if (!g_pollerOn.load()) {
+        if (reply && n) snprintf(reply, n, "Asset loading log %s takes effect after restart. Save to keep it.", kName[mode]);
+        return false;
+    }
+    g_want = mode;
+    if (reply && n) {
+        if (mode == 0)
+            snprintf(reply, n, "Asset loading log off now (load times stay in the Report). Save to keep it.");
+        else if (g_hookTried && !g_hs.create && !g_hs.lookup && !g_hs.errlog)
+            snprintf(reply, n, "Asset loading log %s: asset hooks are not available (%s); load times still go in the Report.", kName[mode],
+                     g_hs.why[0] ? g_hs.why : "not found on this game build");
+        else
+            snprintf(reply, n, "Asset loading log %s: on within a second (waits for any load to finish). Save to keep it.", kName[mode]);
+    }
+    return true;
+}
+
+int Mode() { return g_mode.load(); }
 
 size_t LoadTimesText(char* out, size_t cap, bool crash) {
     LoadRec r[LoadBook::N];
@@ -623,7 +677,7 @@ size_t LoadTimesText(char* out, size_t cap, bool crash) {
     for (int i = 0; i < ns; ++i) s[i] = g_slow.e[i];
     if (sl) g_slowLock.Unlock();
     const bool hooks = g_hs.create > 0;
-    return assetlog::LoadTimesText(out, cap, r, n, total, g_drive, s, ns, hooks, DayMs());
+    return assetlog::LoadTimesText(out, cap, r, n, total, g_drive, s, ns, hooks, DayMs(), g_mode.load(std::memory_order_relaxed));
 }
 
 size_t AssetText(char* out, size_t cap, bool) {
