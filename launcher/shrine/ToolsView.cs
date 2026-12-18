@@ -61,6 +61,7 @@ namespace Shrine {
             Find<Button>("ImportProfileBtn").Click += delegate { Run(ImportCustomProfile); };
             Find<Button>("RestoreBuiltInsBtn").Click += delegate { Run(RestoreBuiltInProfiles); };
             Find<Button>("RunHealthCheckBtn").Click += delegate { Run(delegate { RefreshTools(); Say("Health check refreshed."); }); };
+            Find<Button>("FoldersRefreshBtn").Click += delegate { Run(delegate { RefreshFolders(); Say("Folder list refreshed."); }); };
             Find<Button>("ToolsEmergencyCaptureBtn").Click += delegate { Run(StartEmergencyFreezeCapture); };
             Find<Button>("CreateSupportZipBtn").Click += delegate { Run(CreateSupportBundle); };
             Find<Button>("LaunchVanilla").Click += delegate { Run(ToggleVanillaOrLaunch); };
@@ -498,6 +499,91 @@ namespace Shrine {
                     healthRows.Children.Add(BuildHealthRow(it));
                 }
             }
+
+            // 3. Folders & files
+            RefreshFolders();
+        }
+
+        public List<ForgeLocation> FolderLocations { get; private set; }
+
+        void RefreshFolders() {
+            var rows = Find<StackPanel>("FolderRows");
+            var sum = Find<TextBlock>("FoldersSummary");
+            if (rows == null) return;
+            rows.Children.Clear();
+            List<ForgeLocation> locs;
+            string error = null;
+            try { locs = ForgeFolders.Resolve(library != null ? library.Root : null, settingsPath); }
+            catch (Exception e) { locs = new List<ForgeLocation>(); error = "Could not list the folders: " + e.Message; }
+            FolderLocations = locs;
+            if (sum != null && error != null) sum.Text = error;
+            else if (sum != null) {
+                int found = locs.Count(l => l.Exists);
+                sum.Text = (library == null ? "Choose the game folder to see the mod folders. " : "")
+                    + "Opens each place in File Explorer (files open with the file selected). "
+                    + found + " of " + locs.Count + " found.";
+            }
+            foreach (string group in ForgeFolders.Groups) {
+                var inGroup = locs.Where(l => l.Group == group).ToList();
+                if (inGroup.Count == 0) continue;
+                rows.Children.Add(new TextBlock {
+                    Text = group.ToUpperInvariant(), Foreground = Brush("#C9A45C"), FontSize = 11, FontWeight = FontWeights.SemiBold,
+                    Margin = new Thickness(2, rows.Children.Count == 0 ? 6 : 14, 0, 2)
+                });
+                foreach (var loc in inGroup) rows.Children.Add(BuildFolderRow(loc));
+            }
+        }
+
+        FrameworkElement BuildFolderRow(ForgeLocation loc) {
+            var row = new DockPanel { LastChildFill = true };
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            DockPanel.SetDock(buttons, Dock.Right);
+            bool known = !string.IsNullOrEmpty(loc.Path);
+            var open = new Button {
+                Content = loc.Exists ? (loc.IsFile ? "Show file" : "Open folder") : "(not found)",
+                Padding = new Thickness(10, 4, 10, 4), FontSize = 12, MinWidth = 96,
+                IsEnabled = loc.Exists,
+                ToolTip = loc.Exists ? (loc.IsFile ? "Open its folder in File Explorer with the file selected" : "Open in File Explorer")
+                    : (known || library != null ? "Not found on this PC" : "Choose the Nioh 3 folder first")
+            };
+            ToolTipService.SetShowOnDisabled(open, true);
+            open.Click += delegate {
+                string msg;
+                if (ForgeFolders.Open(loc, out msg)) Say("Opened " + loc.Label + ".");
+                else { Say(msg); RefreshFolders(); }
+            };
+            buttons.Children.Add(open);
+            var copy = new Button {
+                Content = "Copy path", Padding = new Thickness(10, 4, 10, 4), FontSize = 12, Margin = new Thickness(6, 0, 0, 0),
+                IsEnabled = known, ToolTip = known ? loc.Path : null
+            };
+            copy.Click += delegate {
+                try { Clipboard.SetText(loc.Path); Say("Copied: " + loc.Path); }
+                catch (Exception e) { Say("Could not copy the path: " + e.Message); }
+            };
+            buttons.Children.Add(copy);
+            row.Children.Add(buttons);
+
+            var text = new StackPanel { Margin = new Thickness(0, 0, 12, 0) };
+            text.Children.Add(new TextBlock {
+                Text = loc.Label, Foreground = Brush(loc.Exists ? "#EFE9DE" : "#6E695F"),
+                FontSize = 13, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            text.Children.Add(new TextBlock {
+                Text = loc.Description, Foreground = Brush(loc.Exists ? "#8A847A" : "#625E56"),
+                FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 1, 0, 0)
+            });
+            if (known) text.Children.Add(new TextBlock {
+                Text = loc.Path, Foreground = Brush("#5F5A52"), FontSize = 11,
+                TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = loc.Path, Margin = new Thickness(0, 1, 0, 0)
+            });
+            row.Children.Add(text);
+            return new Border {
+                Child = row,
+                BorderBrush = Brush("#26231F"),
+                BorderThickness = new Thickness(0, 1, 0, 0),
+                Padding = new Thickness(2, 7, 2, 7)
+            };
         }
 
         void RestoreBuiltInProfiles() {

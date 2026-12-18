@@ -195,6 +195,12 @@ namespace Shrine {
             { "CamKi", "Camera Customization" }
         };
 
+        // Display name of a first-party module folder (EngineFix -> "Nioh 3 Engine Fix"), or null.
+        public static string BuiltInModuleName(string key) {
+            string name;
+            return !string.IsNullOrEmpty(key) && BuiltInModuleNames.TryGetValue(key, out name) ? name : null;
+        }
+
         static readonly Dictionary<string, string> BuiltInModuleDescriptions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) {
             { "EngineFix", "Core CPU/GPU fixes, crash guards & shared hook host for built-in QoL/HUD features" },
             { "FramePacing", "Frame overlap, present pacing, timer resolution & 120 FPS logic" },

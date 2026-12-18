@@ -254,6 +254,7 @@ footer{position:fixed;bottom:0;left:0;right:0;background:var(--header);border-to
     <button id="tMods" class="tab active" onclick="showTab('mods')">Mods</button>
     <button id="tSettings" class="tab" onclick="showTab('settings')">Settings</button>
     <button id="tKeybinds" class="tab" onclick="showTab('keybinds')">Keybinds</button>
+    <button id="tFolders" class="tab" onclick="showTab('folders')">Folders</button>
     <button id="autoFixBtn" onclick="toggleAutoFix()" style="margin-left:auto">Auto-fix ASI / dinput8: On</button>
   </div>
   <div id="clashesBox"></div>
@@ -282,6 +283,10 @@ footer{position:fixed;bottom:0;left:0;right:0;background:var(--header);border-to
     <div id="kbBanner"></div>
     <div id="kbList"></div>
   </div>
+  <div id="tabFolders" class="hidden">
+    <div class="muted" style="margin-bottom:8px">Opens each place in your file manager (files open their folder). Missing places are greyed out. <button onclick="loadFolders()" style="margin-left:8px">Refresh</button></div>
+    <div id="foldersList"></div>
+  </div>
 </div>
 <footer>
   <div id="status" class="muted">Ready.</div>
@@ -303,7 +308,8 @@ async function api(path, body) {
 }
 function showTab(t){
   CUR_TAB = t;
-  ['mods','settings','keybinds'].forEach(k=>{
+  if (t==='folders') loadFolders();
+  ['mods','settings','keybinds','folders'].forEach(k=>{
     document.getElementById('tab'+k[0].toUpperCase()+k.slice(1)).classList.toggle('hidden', k!==t);
     document.getElementById('t'+k[0].toUpperCase()+k.slice(1)).classList.toggle('active', k===t);
   });
@@ -457,6 +463,25 @@ function renderSettings(){
       const sp=document.createElement('span'); sp.className='muted'; sp.textContent=it.value; c.appendChild(sp);
     }
     sl.appendChild(c);
+  });
+}
+async function loadFolders(){
+  const d = await api('/api/folders', {});
+  const box = document.getElementById('foldersList'); box.innerHTML='';
+  let group = '';
+  (d.locations||[]).forEach((l,i)=>{
+    if (l.group!==group){ group=l.group; const h=document.createElement('div'); h.className='muted'; h.style.cssText='margin:14px 0 4px;font-weight:600;letter-spacing:.05em;color:var(--accent)'; h.textContent=group.toUpperCase(); box.appendChild(h); }
+    const row=document.createElement('div'); row.style.cssText='display:flex;gap:10px;align-items:center;border-top:1px solid #26231f;padding:7px 2px';
+    const t=document.createElement('div'); t.style.cssText='flex:1;min-width:0'+(l.exists?'':';opacity:.5');
+    const a=document.createElement('div'); a.style.fontWeight='600'; a.textContent=l.label; t.appendChild(a);
+    const b=document.createElement('div'); b.className='muted'; b.textContent=l.description; t.appendChild(b);
+    if (l.path){ const c=document.createElement('div'); c.className='muted'; c.style.cssText='font-size:11px;opacity:.7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'; c.textContent=l.path; c.title=l.path; t.appendChild(c); }
+    row.appendChild(t);
+    const o=document.createElement('button'); o.textContent=l.exists?(l.is_file?'Show file':'Open folder'):'(not found)'; o.disabled=!l.exists;
+    o.onclick=()=>api('/api/open_location',{index:i, path:l.path}); row.appendChild(o);
+    const cp=document.createElement('button'); cp.textContent='Copy path'; cp.disabled=!l.path;
+    cp.onclick=()=>{ navigator.clipboard.writeText(l.path).then(()=>{document.getElementById('status').textContent='Copied: '+l.path;},()=>{document.getElementById('status').textContent=l.path;}); };
+    row.appendChild(cp); box.appendChild(row);
   });
 }
 function setFolder(){api('/api/root',{root:document.getElementById('rootInput').value});}
@@ -685,6 +710,22 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
                         ok, errs = state.library.import_paths(paths, auto_fix_loader=state.auto_fix_loader)
                         notes = getattr(state.library, "pack_notes", None) or []
                         msg = notes[0] if (notes and not errs) else (f"Imported {len(ok)} mod(s)." + (f" Skipped: {errs[0]}" if errs else ""))
+                elif path == "/api/folders":
+                    with state.lock:
+                        locs = lib.forge_locations(state.library.root if state.library else None, state.settings_file)
+                    self._send_json(200, {"ok": True, "locations": [l.as_dict() for l in locs]})
+                    return
+                elif path == "/api/open_location":
+                    # Only places from the resolved list can be opened (index + matching path), never a path sent in.
+                    with state.lock:
+                        locs = lib.forge_locations(state.library.root if state.library else None, state.settings_file)
+                    try:
+                        idx = int(body.get("index", -1))
+                    except (TypeError, ValueError):
+                        idx = -1
+                    if not (0 <= idx < len(locs)) or locs[idx].path != body.get("path"):
+                        raise lib.ShrineError("The folder list changed. Refresh it and try again.")
+                    msg = lib.open_location(locs[idx])
                 elif path == "/api/launch":
                     steam_launch()
                     msg = "Launch requested through Steam."

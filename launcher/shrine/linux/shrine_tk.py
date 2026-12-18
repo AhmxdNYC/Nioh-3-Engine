@@ -217,6 +217,7 @@ class ShrineApp:
         folder = tk.Frame(body, bg=INK)
         folder.pack(fill="x", pady=(14, 0))
         InkButton(folder, "Choose folder", self.choose_folder, font=self.f_body).pack(side="right")
+        InkButton(folder, "Folders & files", self.show_folders, font=self.f_body).pack(side="right", padx=(0, 8))
         tk.Label(folder, text="GAME FOLDER", bg=INK, fg=GOLD, font=self.f_tag).pack(anchor="w")
         self.folder_label = tk.Label(folder, text="Select your Nioh 3 installation", bg=INK, fg=PAPER,
                                      font=self.f_body, anchor="w")
@@ -1132,6 +1133,78 @@ class ShrineApp:
             self.refresh()
             self._say(("Named " + title.strip() + ". ") if title.strip() else "Name cleared. ")
         self._run(go)
+
+    def show_folders(self):
+        """Folders & files window: one row per place the mods and Mod Forge use (lib.forge_locations)."""
+        top = tk.Toplevel(self.root, bg=PANEL, highlightthickness=1, highlightbackground=GOLD)
+        top.title("Folders & files")
+        top.transient(self.root)
+        top.geometry("820x600")
+        tk.Label(top, text="Folders & files", bg=PANEL, fg=PAPER, font=self.f_head).pack(anchor="w", padx=18, pady=(14, 2))
+        tk.Label(top, text="Opens each place in your file manager (files open their folder). Missing places are greyed out.",
+                 bg=PANEL, fg=ASH, font=self.f_small).pack(anchor="w", padx=18)
+        holder = tk.Frame(top, bg=PANEL)
+        holder.pack(fill="both", expand=True, padx=18, pady=10)
+        canvas = tk.Canvas(holder, bg=PANEL, highlightthickness=0)
+        bar = tk.Scrollbar(holder, orient="vertical", command=canvas.yview)
+        inner = tk.Frame(canvas, bg=PANEL)
+        win = canvas.create_window(0, 0, window=inner, anchor="nw")
+        inner.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas.bind("<Configure>", lambda e: canvas.itemconfigure(win, width=e.width))
+        canvas.configure(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y")
+        canvas.pack(side="left", fill="both", expand=True)
+        for seq, delta in (("<Button-4>", -3), ("<Button-5>", 3)):
+            top.bind(seq, lambda e, d=delta: canvas.yview_scroll(d, "units"))
+        top.bind("<MouseWheel>", lambda e: canvas.yview_scroll(-1 if e.delta > 0 else 1, "units"))
+        locs = lib.forge_locations(self.library.root if self.library else None, self.settings)
+        self.folder_locations = locs
+
+        def opener(loc):
+            def go():
+                try:
+                    self._say(lib.open_location(loc))
+                except Exception as e:
+                    self._say(str(e))
+            return go
+
+        def copier(loc):
+            def go():
+                top.clipboard_clear()
+                top.clipboard_append(loc.path)
+                self._say("Copied: " + loc.path)
+            return go
+
+        for group in lib.LOCATION_GROUPS:
+            rows = [l for l in locs if l.group == group]
+            if not rows:
+                continue
+            tk.Label(inner, text=group.upper(), bg=PANEL, fg=GOLD, font=self.f_tag).pack(anchor="w", pady=(10, 2))
+            for loc in rows:
+                row = tk.Frame(inner, bg=PANEL, highlightthickness=1, highlightbackground=EDGE)
+                row.pack(fill="x", pady=2)
+                btns = tk.Frame(row, bg=PANEL)
+                btns.pack(side="right", padx=8, pady=6)
+                ob = InkButton(btns, ("Show file" if loc.is_file else "Open folder") if loc.exists else "(not found)",
+                               opener(loc), font=self.f_small, padx=10, pady=3)
+                ob.set_enabled(loc.exists)
+                ob.pack(side="left")
+                cb = InkButton(btns, "Copy path", copier(loc), font=self.f_small, padx=10, pady=3)
+                cb.set_enabled(bool(loc.path))
+                cb.pack(side="left", padx=(6, 0))
+                text = tk.Frame(row, bg=PANEL)
+                text.pack(side="left", fill="x", expand=True, padx=8, pady=4)
+                tk.Label(text, text=loc.label, bg=PANEL, fg=PAPER if loc.exists else DIM, font=self.f_body,
+                         anchor="w").pack(anchor="w")
+                tk.Label(text, text=loc.description, bg=PANEL, fg=ASH if loc.exists else DIM, font=self.f_small,
+                         anchor="w", justify="left", wraplength=520).pack(anchor="w")
+                if loc.path:
+                    tk.Label(text, text=loc.path, bg=PANEL, fg=DIM, font=self.f_small, anchor="w").pack(anchor="w")
+        foot = tk.Frame(top, bg=PANEL)
+        foot.pack(fill="x", padx=18, pady=(0, 14))
+        InkButton(foot, "Close", top.destroy, font=self.f_body).pack(side="right")
+        top.bind("<Escape>", lambda e: top.destroy())
+        return top
 
     def _ask_title(self, mod: lib.Mod) -> Optional[str]:
         top = tk.Toplevel(self.root, bg=PANEL, highlightthickness=1, highlightbackground=GOLD)
