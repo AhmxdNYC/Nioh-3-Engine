@@ -105,7 +105,8 @@ static void FmEnsure(void) {
     FrameMeterApi* api = getApi();
     if (!api || api->version != N3_FRAMEMETER_VERSION) {
         g_fm_miss = 1;
-        Log("FRAME METER: Nioh3FrameMeter.dll table version differs; the meter stays off");
+        Log("FRAME METER: Nioh3FrameMeter.dll table version %u, this Training needs %u (mixed install: modules from different versions); the meter stays off",
+            api ? (unsigned)api->version : 0u, (unsigned)N3_FRAMEMETER_VERSION);
         return;
     }
     g_fm_api = api;
