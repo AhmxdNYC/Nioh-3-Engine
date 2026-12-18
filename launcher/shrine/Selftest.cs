@@ -2485,6 +2485,23 @@ namespace Shrine {
                 && BodyPartMasks.ResolveRow(table, rows + 5, BodyPartMasks.EraCurrent) == -1,
                 "Old row numbers follow their key into the live table; live numbers are used as-is; unknown rows are skipped");
 
+            Check(ArmorIndex.Count > 1500 && ArmorIndex.LoadError == null
+                && ArmorIndex.Summary(new[] { 0x64777ECBu, 0x0E05A298u, 0x2273EB58u }) == "Replaces: Ferryman's Robes / Naval Vest (F), Ferryman's Hakama / Naval Hakama (F)"
+                && ArmorIndex.Summary(new[] { 0x2273EB58u }).StartsWith("Retextures: Ferryman's Robes / Naval Vest (F)")
+                && ArmorIndex.Summary(new[] { 0x0BADF00Du }) == "",
+                "Armor index maps model hashes to armor names (YoRHa -> Ferryman's Robes + Hakama F), textures alone count as a retexture, unknown -> nothing");
+            var pickNotes = new List<string>();
+            var smA = new BodyPartMasks.SkinMasks { Name = "A", Era = BodyPartMasks.EraCurrent };
+            smA.ReplacedKeys.Add(0x332B47D7u);
+            int rowA = BodyPartMasks.PickRow(table, 0x219, smA, pickNotes);
+            var smB = new BodyPartMasks.SkinMasks { Name = "B", Era = BodyPartMasks.EraLegacy };
+            smB.ReplacedKeys.Add(0x332B47D7u);
+            int rowB = BodyPartMasks.PickRow(table, 3, smB, pickNotes);
+            var smC = new BodyPartMasks.SkinMasks { Name = "C", Era = BodyPartMasks.EraCurrent };
+            int rowC = BodyPartMasks.PickRow(table, 0x219, smC, pickNotes);
+            Check(rowA == 0x219 + shift && rowB == 0x219 + shift && rowC == 0x219 && pickNotes.Any(x => x.StartsWith("B: mask 0x3 is not an armor this outfit replaces; retargeted")),
+                "Mask rows follow the replaced armor (beats a wrong file date, retargets a stray index to the single replaced row); date rule only without armor data");
+
             string g = Path.Combine(temp, "MaskGame");
             string pkg = Path.Combine(g, "package");
             string adir = Path.Combine(g, "archive");
@@ -2493,23 +2510,25 @@ namespace Shrine {
             File.WriteAllBytes(Path.Combine(g, "Nioh3.exe"), Encoding.ASCII.GetBytes("EXE"));
             File.WriteAllBytes(Path.Combine(pkg, "root.rdx"), BuildFakeRdx(new[] { Tuple.Create((ushort)0, 0x11223344u) }));
             File.WriteAllBytes(Path.Combine(pkg, "root.rdb"), BuildFakeRdb(new[] {
-                Tuple.Create(0x5072E8D0u, 0x563BDEF1u, 20u, (ushort)0), Tuple.Create(0x88296E01u, 0x563BDEF1u, 20u, (ushort)0) }));
+                Tuple.Create(0x5548953Fu, 0x563BDEF1u, 20u, (ushort)0), Tuple.Create(0x0BADF00Du, 0x563BDEF1u, 20u, (ushort)0) }));
             WriteFakeLfm(adir, 3, new[] { "/11/" + new string('1', 62), BodyPartMasks.TablePath }, new[] { Encoding.ASCII.GetBytes("other"), table });
             string archSha = Hash(Path.Combine(adir, "archive_03.bin"));
             var baseRead = Lfm.Read(adir, BodyPartMasks.TablePath, 32);
             Check(baseRead != null && baseRead.SequenceEqual(table), "Lfm.Read finds and inflates a chunked zlib entry by path");
 
             string aliceZip = Path.Combine(temp, "mask-alice.zip");
-            WriteZipDated(aliceZip, new[] { "nioh3modmanifest.json", "common/0x5072E8D0.g1m", "common/Alice SB X Nikke-BodyPartMask.ini" },
+            WriteZipDated(aliceZip, new[] { "nioh3modmanifest.json", "common/0x5548953F.g1m", "common/Alice SB X Nikke-BodyPartMask.ini" },
                 new[] { Encoding.UTF8.GetBytes("{\"mod_name\":\"Alice SB X Nikke\",\"common_files_dir\":\"common\"}"), Encoding.ASCII.GetBytes("ALICE"), Encoding.UTF8.GetBytes(aliceIni) },
                 new DateTime(2026, 12, 6, 1, 37, 0));
             string newZip = Path.Combine(temp, "mask-new.zip");
-            WriteZipDated(newZip, new[] { "nioh3modmanifest.json", "common/0x88296E01.g1m", "common/New-BodyPartMask.ini" },
+            WriteZipDated(newZip, new[] { "nioh3modmanifest.json", "common/0x0BADF00D.g1m", "common/New-BodyPartMask.ini" },
                 new[] { Encoding.UTF8.GetBytes("{\"mod_name\":\"New Outfit\",\"common_files_dir\":\"common\"}"), Encoding.ASCII.GetBytes("NEW"),
                     Encoding.UTF8.GetBytes("[BodyPartMask]\nIndices=7\nShowRows=4,5\n") },
                 new DateTime(2026, 12, 20, 12, 0, 0));
             var lib = new Library(g);
             var a = lib.ImportSkinPack(aliceZip);
+            Check(a.Message.Contains("Replaces: Heir's Shinobi Garment / Shadowstep Vest / Thief's Cuirass (F)"),
+                "Import says which armor an outfit replaces, worked out from its model hash (Alice -> Heir's Shinobi Garment F)");
             var n = lib.ImportSkinPack(newZip);
             var recs = RdbSkins.ReadAll(g);
             Check(recs.First(r => r.Slug == a.Slug).MaskEra == BodyPartMasks.EraLegacy && recs.First(r => r.Slug == n.Slug).MaskEra == BodyPartMasks.EraCurrent,
@@ -2523,6 +2542,8 @@ namespace Shrine {
             if (onlyAlice)
                 for (int i = 0; i < rows; i++)
                     if (BodyPartMasks.RowMask(over, i) != (i == aliceRow ? 0x7FFFFFFAu : BodyPartMasks.RowMask(table, i))) { onlyAlice = false; break; }
+            Check(RdbSkins.LastMaskSync.Notes.Any(x => x.Contains("mask 0x219 (pre-DLC2 numbering) -> row 0x" + aliceRow.ToString("X") + " (Heir's Shinobi Garment")),
+                "Alice's mask row is chosen because it is the armor the outfit replaces (logged), not by file date");
             Check(File.Exists(order31) && File.Exists(Path.Combine(adir, "archive_31.bin")) && File.Exists(Path.Combine(adir, "load_inf_31.bin")) && onlyAlice
                 && Hash(Path.Combine(adir, "archive_03.bin")) == archSha && Lfm.Read(adir, BodyPartMasks.TablePath, 31).SequenceEqual(table),
                 "Enabling Alice writes LFM layer 31 where only Heir's Shinobi Garment's row hides the body; the shipped archive is untouched");

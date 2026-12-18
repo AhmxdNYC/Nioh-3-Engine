@@ -41,8 +41,9 @@ namespace Shrine {
 
         public sealed class SkinMasks {
             public string Name;
-            public string Era;          // EraLegacy / EraCurrent
+            public string Era;          // EraLegacy / EraCurrent (fallback only)
             public List<MaskRule> Rules = new List<MaskRule>();
+            public HashSet<uint> ReplacedKeys = new HashSet<uint>();   // row keys whose model the outfit replaces (ArmorIndex)
         }
 
         public sealed class SyncResult {
@@ -149,13 +150,42 @@ namespace Shrine {
             return -1;
         }
 
+        // Row for one ini index. When we know which armor models the outfit replaces (ArmorIndex), the index must land on
+        // one of those rows: live numbering first, then the pre-DLC2 numbering, else the single replaced row if there is
+        // exactly one. Only when none of that decides does the mask-file date pick the numbering.
+        public static int PickRow(byte[] table, int idx, SkinMasks sk, List<string> notes) {
+            int n = RowCount(table);
+            int cur = idx < n ? idx : -1;
+            int old = ResolveRow(table, idx, EraLegacy);
+            string hex = "0x" + idx.ToString("X", CultureInfo.InvariantCulture);
+            if (sk.ReplacedKeys != null && sk.ReplacedKeys.Count > 0) {
+                var replacedRows = new List<int>();
+                for (int i = 0; i < n; i++) if (sk.ReplacedKeys.Contains(RowKey(table, i))) replacedRows.Add(i);
+                Func<int, string> label = r => "row 0x" + r.ToString("X", CultureInfo.InvariantCulture) + " (" + ArmorIndex.Label(RowKey(table, r)) + ")";
+                if (cur >= 0 && replacedRows.Contains(cur)) {
+                    if (notes != null) notes.Add(sk.Name + ": mask " + hex + " -> " + label(cur));
+                    return cur;
+                }
+                if (old >= 0 && replacedRows.Contains(old)) {
+                    if (notes != null) notes.Add(sk.Name + ": mask " + hex + " (pre-DLC2 numbering) -> " + label(old));
+                    return old;
+                }
+                if (replacedRows.Count == 1) {
+                    if (notes != null) notes.Add(sk.Name + ": mask " + hex + " is not an armor this outfit replaces; retargeted -> " + label(replacedRows[0]));
+                    return replacedRows[0];
+                }
+                if (notes != null) notes.Add(sk.Name + ": mask " + hex + " matches none of the " + replacedRows.Count + " replaced armor rows; using the file date");
+            }
+            return sk.Era == EraLegacy ? old : cur;
+        }
+
         // Applies every rule in order (later skins win on the same row). Returns the number of rows that differ from base.
         public static int Apply(byte[] table, IEnumerable<SkinMasks> skins, List<string> notes) {
             var baseMask = new Dictionary<int, uint>();
             foreach (var sk in skins) {
                 foreach (var r in sk.Rules) {
                     foreach (int idx in r.Indices) {
-                        int row = ResolveRow(table, idx, sk.Era);
+                        int row = PickRow(table, idx, sk, notes);
                         if (row < 0) {
                             if (notes != null) notes.Add(sk.Name + ": body mask index 0x" + idx.ToString("X", CultureInfo.InvariantCulture) + " is not in this game version");
                             continue;
@@ -177,6 +207,7 @@ namespace Shrine {
 
         public static SkinMasks LoadSkinMasks(string skinDir, SkinRecord rec) {
             var sm = new SkinMasks { Name = rec.DisplayName, Era = string.IsNullOrEmpty(rec.MaskEra) ? EraLegacy : rec.MaskEra };
+            foreach (var hit in ArmorIndex.Replaced(rec.AssetHashes)) if (hit.ModelHit) sm.ReplacedKeys.Add(hit.Key);
             foreach (string mn in rec.BodyPartMasks) {
                 string p = Path.Combine(skinDir, "masks", mn);
                 if (!File.Exists(p) || AtomicIo.IsLink(p)) continue;
@@ -366,6 +397,128 @@ namespace Shrine {
             "Vbn9WJ1OfKWzD1guFmzi7V4BYToHT5tjR4SsCqrgNsrydbUWyel1NCxGAPR0235AS08/Xq6ryR32QEhqsajliWCzOU9tjyg30ZVNbwr3S7P5Echz" +
             "xh5wGyocbd7QGS9+fySDQ4wAcivwBpdjKWiVpxiDEWjlj7kPSY220g78wWZnSiiQa0+eQ8SdBG2KwOc34w5OYakxMSwCgJdVkNXG8T/gGrda+CP1" +
             "TLwJn7DCLtfpIy0b2D6p2zO8zLulS1GDCUlORisLNrfaFYp89S2TuufxeGRL+J2chFmc4HN0GKHO8TuBQIHASKR+vQs=";
+    }
+
+    // Which armor appearance rows an outfit replaces, from its asset hashes. Data: armor_models.tsv.gz (embedded, built by
+    // tools/armor/gen_armor_models.py from the game: mask-table key -> CharacterKey -> setting DB -> Displayset ->
+    // .g1m model + .g1t/.g1ts textures, and the item names that use the row).
+    public static class ArmorIndex {
+        public sealed class Row {
+            public uint Key;
+            public string Name;     // e.g. IE_D_1001_F_P_EQ_CHEST
+            public string Sex;      // "M" / "F" / ""
+            public uint[] Models;
+            public uint[] Textures;
+            public string Items;    // "Heir's Shinobi Garment / Shadowstep Vest / Thief's Cuirass"
+        }
+
+        public sealed class Hit {
+            public uint Key;
+            public Row Row;
+            public bool ModelHit;
+            public int TextureHits;
+        }
+
+        static Dictionary<uint, Row> rows;
+        static Dictionary<uint, List<uint>> byModel, byTexture;
+        public static string LoadError;
+
+        public static void LoadFrom(Stream gz) {
+            var r = new Dictionary<uint, Row>();
+            var bm = new Dictionary<uint, List<uint>>();
+            var bt = new Dictionary<uint, List<uint>>();
+            using (var z = new GZipStream(gz, CompressionMode.Decompress))
+            using (var sr = new StreamReader(z, Encoding.UTF8)) {
+                string line;
+                while ((line = sr.ReadLine()) != null) {
+                    if (line.Length == 0 || line[0] == '#') continue;
+                    var q = line.Split('\t');
+                    if (q.Length < 6) continue;
+                    uint key;
+                    if (!uint.TryParse(q[0], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out key)) continue;
+                    var row = new Row { Key = key, Name = q[1], Sex = q[2], Models = Hexes(q[3]), Textures = Hexes(q[4]), Items = q[5] };
+                    r[key] = row;
+                    foreach (uint m in row.Models) Add(bm, m, key);
+                    foreach (uint t in row.Textures) Add(bt, t, key);
+                }
+            }
+            rows = r; byModel = bm; byTexture = bt;
+        }
+
+        static void EnsureLoaded() {
+            if (rows != null) return;
+            try {
+                using (var s = typeof(ArmorIndex).Assembly.GetManifestResourceStream("Shrine.armor_models.tsv.gz")) {
+                    if (s == null) { LoadError = "armor data missing"; rows = new Dictionary<uint, Row>(); byModel = new Dictionary<uint, List<uint>>(); byTexture = new Dictionary<uint, List<uint>>(); return; }
+                    LoadFrom(s);
+                }
+            } catch (Exception ex) {
+                LoadError = ex.Message;
+                rows = new Dictionary<uint, Row>(); byModel = new Dictionary<uint, List<uint>>(); byTexture = new Dictionary<uint, List<uint>>();
+            }
+        }
+
+        public static int Count { get { EnsureLoaded(); return rows.Count; } }
+
+        static uint[] Hexes(string s) {
+            if (string.IsNullOrEmpty(s)) return new uint[0];
+            return s.Split(',').Select(x => { uint v; return uint.TryParse(x, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out v) ? v : 0u; }).Where(v => v != 0).ToArray();
+        }
+
+        static void Add(Dictionary<uint, List<uint>> d, uint asset, uint key) {
+            List<uint> l;
+            if (!d.TryGetValue(asset, out l)) d[asset] = l = new List<uint>();
+            if (!l.Contains(key)) l.Add(key);
+        }
+
+        public static Row Get(uint key) { EnsureLoaded(); Row r; return rows.TryGetValue(key, out r) ? r : null; }
+
+        public static string Label(uint key) {
+            var r = Get(key);
+            if (r == null) return "key 0x" + key.ToString("X8", CultureInfo.InvariantCulture);
+            string n = string.IsNullOrEmpty(r.Items) ? r.Name : r.Items;
+            return n + (string.IsNullOrEmpty(r.Sex) ? "" : " " + r.Sex);
+        }
+
+        // Rows the outfit touches: by model (the armor itself) and by texture only (repaint).
+        public static List<Hit> Replaced(IEnumerable<uint> assets) {
+            EnsureLoaded();
+            var hits = new Dictionary<uint, Hit>();
+            foreach (uint a in assets ?? new uint[0]) {
+                List<uint> ks;
+                if (byModel.TryGetValue(a, out ks))
+                    foreach (uint k in ks) Get(hits, k).ModelHit = true;
+                if (byTexture.TryGetValue(a, out ks))
+                    foreach (uint k in ks) Get(hits, k).TextureHits++;
+            }
+            return hits.Values.OrderBy(h => h.Row != null ? h.Row.Name : "").ToList();
+        }
+
+        static Hit Get(Dictionary<uint, Hit> hits, uint k) {
+            Hit h;
+            if (!hits.TryGetValue(k, out h)) hits[k] = h = new Hit { Key = k, Row = Get(k) };
+            return h;
+        }
+
+        // "Heir's Shinobi Garment / Shadowstep Vest / Thief's Cuirass (F), Rogue's Gauntlets (M, F)"; models first,
+        // texture-only rows only when no model is replaced. "" when nothing matches.
+        public static string Summary(IEnumerable<uint> assets, int maxItems = 6) {
+            var hits = Replaced(assets);
+            var use = hits.Where(h => h.ModelHit).ToList();
+            bool texOnly = false;
+            if (use.Count == 0) { use = hits.Where(h => h.TextureHits > 0).ToList(); texOnly = use.Count > 0; }
+            if (use.Count == 0) return "";
+            var groups = new List<KeyValuePair<string, SortedSet<string>>>();
+            foreach (var h in use) {
+                string n = h.Row == null ? ("0x" + h.Key.ToString("X8", CultureInfo.InvariantCulture)) : (string.IsNullOrEmpty(h.Row.Items) ? h.Row.Name : h.Row.Items);
+                var g = groups.FirstOrDefault(x => x.Key == n);
+                if (g.Key == null) { g = new KeyValuePair<string, SortedSet<string>>(n, new SortedSet<string>(StringComparer.Ordinal)); groups.Add(g); }
+                if (h.Row != null && !string.IsNullOrEmpty(h.Row.Sex)) g.Value.Add(h.Row.Sex);
+            }
+            var parts = groups.Select(g => g.Key + (g.Value.Count > 0 ? " (" + string.Join(", ", g.Value.ToArray()) + ")" : "")).ToList();
+            string s = string.Join(", ", parts.Take(maxItems).ToArray()) + (parts.Count > maxItems ? " (+" + (parts.Count - maxItems) + " more)" : "");
+            return (texOnly ? "Retextures: " : "Replaces: ") + s;
+        }
     }
 
     // Minimal reader/writer for the game's LFM ("layered file manager") archives under <game>\archive.

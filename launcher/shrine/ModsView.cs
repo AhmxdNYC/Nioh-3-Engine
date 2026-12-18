@@ -1586,8 +1586,16 @@ namespace Shrine {
                     }
                     if (subRow.Children.Count > 0) text.Children.Add(subRow);
                     if (item.IsSkin) {
-                        // nioh3modmanifest.json features: one dropdown per feature, re-bakes the outfit when changed
                         var skinRec = RdbSkins.LoadSkin(library.Root, RdbSkins.TryParseSlug(item.Name));
+                        string replaces = skinRec != null ? ArmorIndex.Summary(skinRec.AssetHashes) : "";
+                        if (replaces.Length > 0) {
+                            text.Children.Add(new TextBlock {
+                                Text = replaces + " — equip one of these to see it.",
+                                Foreground = Brush("#B9B2A6"), FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0),
+                                ToolTip = "Worked out from the outfit's model/texture files. (M) = male, (F) = female appearance."
+                            });
+                        }
+                        // nioh3modmanifest.json features: one dropdown per feature, re-bakes the outfit when changed
                         if (skinRec != null && skinRec.Features.Count > 0) {
                             var optRow = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
                             for (int fi = 0; fi < skinRec.Features.Count; fi++) {

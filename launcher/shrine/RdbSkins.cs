@@ -588,6 +588,7 @@ namespace Shrine {
                     + (rec.BodyPartMasks.Count > 0 ? ", " + rec.BodyPartMasks.Count + " BodyPartMask config" : "")
                     + (rec.Features.Count > 0 ? ", options: " + string.Join("; ", rec.Features.Select(f => f.Name + " = " + (string.IsNullOrEmpty(f.Choice) ? "none" : f.Choice)).ToArray()) : "")
                     + ") into Skins — starts Off, toggle On to activate."
+                    + (ArmorIndex.Summary(rec.AssetHashes).Length > 0 ? " " + ArmorIndex.Summary(rec.AssetHashes) + "." : "")
                     + (det.Skipped != null && det.Skipped.Count > 0
                         ? " Not used: " + string.Join(", ", det.Skipped.Take(6).ToArray()) + (det.Skipped.Count > 6 ? " (+" + (det.Skipped.Count - 6) + " more)" : "") + "."
                         : "");
