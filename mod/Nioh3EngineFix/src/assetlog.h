@@ -1,0 +1,34 @@
+// assetlog.h - LOADTIME + ASSETS: how long every level load took and which assets failed / were slow / came from Mod Forge
+// outfits, for player reports. MEASUREMENT ONLY: every hook calls the game's own function with the same arguments and returns
+// its result; nothing the game loads changes.
+//
+// LOADTIME (always on, polling only - no hooks): the 58A level-load window (GameMain+58Ah, DLC2 +592h) and stage ready
+// ([45B9E58]+760h == 3) at 20 Hz. Per load: total, set->ready / ready->clear, process disk reads (GetProcessIoCounters), process
+// CPU-s, inflate CPU-s when [Profiler] LoadStats is on, and the asset counts below. One "LOADTIME #n" log line per load.
+//
+// ASSETS ([Debug] AssetLog = 1 default: failures + 30 s summary; 2 = verbose; 0 = no hooks). Signatures (assetlog_core.h,
+// unique on 3.00.02 and 3.00.01) locate three game functions; their E8 call sites are retargeted:
+//   Create (5 sites): C++ pass-through, timed; hash via the game's own HashOf (the one its "can't create resource" line uses),
+//                     type = req+8. Records FAIL (result 0), SLOW (>= 250 ms), MODDED (hash belongs to an enabled Mod Forge outfit).
+//   Lookup (24 sites): register-neutral thunk, only a miss (-1) on a resource table calls out -> MISS.
+//   ErrLog (19 sites): tail-jump thunk; the game's own resource / inflate error lines -> GAMEERR / INFLATE (+ hash when the line has one).
+// Ring of the last 200 events + the 10 slowest creates; log lines rate-limited (10 per 10 s); a 30 s summary when anything happened.
+// Report box + crash report: "-- loading times --" and "-- asset loading --" sections (crashreport.cpp, static data only).
+#pragma once
+#include <cstddef>
+#include <cstdint>
+
+namespace assetlog {
+
+struct StartInfo {
+    void (*log)(const char* fmt, ...) = nullptr;
+    const wchar_t* iniPath = nullptr;  // [Debug] AssetLog
+    uintptr_t base = 0;                // Nioh3.exe image base (code already decrypted)
+};
+void Start(const StartInfo& info);
+
+// crashreport sections. crash = true on the crash path (no locks waited on, static data only).
+size_t LoadTimesText(char* out, size_t cap, bool crash);
+size_t AssetText(char* out, size_t cap, bool crash);
+
+}  // namespace assetlog

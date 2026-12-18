@@ -84,6 +84,7 @@
 #include "../../input/holdkeygap.h"
 #include "../../input/inputlog.h"
 #include "../../crash_guards/crashreport.h"
+#include "assetlog.h"  // LOADTIME + ASSETS: per-load times and asset failures for reports
 #include "../../crash_guards/devremoved.h"  // GitHub #215/#216 RS: GetDeviceRemovedReason on a failed display reset
 #include "heartbeat.h"
 #include "../../crash_guards/reportsend.h"
@@ -4157,6 +4158,14 @@ DWORD WINAPI Worker(LPVOID) {
             // the read-site dispatcher (readhook.cpp): starts readfix (RC / AQ / SR) and prefetch (PF), then patches the 14
             // read sites with the probe (if readprobe::Start turned it on) and LoadStats feed as further consumers
             readhook::Start(io, lsOn);
+        }
+        {  // LOADTIME (always on, polling) + ASSETS ([Debug] AssetLog = 1: failures + 30 s summary); report sections
+            assetlog::StartInfo al;
+            al.log = &Log;
+            al.iniPath = iniPath.c_str();
+            al.base = reinterpret_cast<uintptr_t>(g_base);
+            assetlog::Start(al);
+            crashreport::SetLoadingText(&assetlog::LoadTimesText, &assetlog::AssetText);
         }
         Log("LoadOnlyCpuFixes = %d (%s); user GF %d W6 %d RWb %d", cfg.loadOnly, cfg.loadOnly ? (known ? "gate thread starting" : "refused: unknown build") : "off, GF/W6/RWb follow their own keys", cfg.gfUser, cfg.w6User, cfg.rwbUser);
         if (cfg.loadOnly && !known) PSkip_UnknownBuild("EngineFix", "LoadOnlyCpuFixes", "LoadOnlyCpuFixes");  // #169438 (loadonly::Start is not reached)

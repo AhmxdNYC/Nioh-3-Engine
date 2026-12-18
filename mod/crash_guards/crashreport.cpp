@@ -316,6 +316,8 @@ const char* ExcName(DWORD c) { return crashcap::ExcName(c, crashcap::NameStyle::
 wchar_t g_iniPath[MAX_PATH * 2];
 size_t (*g_perfText)(char*, size_t, bool) = nullptr;  // #97638 perfsnap::Text
 size_t (*g_hbText)(char*, size_t, bool) = nullptr;    // #192866 heartbeat::Text
+size_t (*g_loadText)(char*, size_t, bool) = nullptr;  // assetlog::LoadTimesText
+size_t (*g_assetText)(char*, size_t, bool) = nullptr; // assetlog::AssetText
 crashredact::Table g_redact;       // Report profile: USERNAME / COMPUTERNAME / USERPROFILE -> <redacted> in copied settings
 char g_specs[4096];
 volatile LONG g_specsReady = 0;
@@ -600,6 +602,20 @@ void WriteReport(const char* reason, const EXCEPTION_RECORD* er, const CONTEXT* 
         const size_t n = g_perfText(perf, sizeof perf, !snapshot);
         o.P("\r\n-- performance (last ~10 s) --\r\n");
         if (n) o.W(perf, n);
+        else o.P("  (no data)\r\n");
+    }
+    if (g_loadText) {  // per-load times + slowest assets (assetlog.cpp; static data, bounded lock tries on a crash)
+        static char lt[8192];
+        const size_t n = g_loadText(lt, sizeof lt, !snapshot);
+        o.P("\r\n-- loading times --\r\n");
+        if (n) o.W(lt, n);
+        else o.P("  (no data)\r\n");
+    }
+    if (g_assetText) {  // asset failures / slow / modded loads, last 200 events (assetlog.cpp)
+        static char at[24 * 1024];
+        const size_t n = g_assetText(at, sizeof at, !snapshot);
+        o.P("\r\n-- asset loading --\r\n");
+        if (n) o.W(at, n);
         else o.P("  (no data)\r\n");
     }
     {
@@ -1131,6 +1147,10 @@ void Start(const StartInfo& info) {
 }
 
 void SetPerfText(size_t (*fn)(char* out, size_t cap, bool crashPath)) { g_perfText = fn; }
+void SetLoadingText(size_t (*loads)(char*, size_t, bool), size_t (*assets)(char*, size_t, bool)) {
+    g_loadText = loads;
+    g_assetText = assets;
+}
 void SetHeartbeatText(size_t (*fn)(char* out, size_t cap, bool previous)) { g_hbText = fn; }
 
 }  // namespace crashreport

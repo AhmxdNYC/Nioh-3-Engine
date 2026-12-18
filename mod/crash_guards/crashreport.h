@@ -51,6 +51,8 @@ void SetPerfText(size_t (*fn)(char* out, size_t cap, bool crashPath));
 // #192866: "-- heartbeat --" section (heartbeat::Text). previous = false: this session's ring (static data, crash-safe);
 // true: the previous session's last lines (menu Report only).
 void SetHeartbeatText(size_t (*fn)(char* out, size_t cap, bool previous));
+// "-- loading times --" and "-- asset loading --" sections (assetlog::LoadTimesText / AssetText). crash = true on a crash.
+void SetLoadingText(size_t (*loads)(char* out, size_t cap, bool crash), size_t (*assets)(char* out, size_t cap, bool crash));
 
 // #171640: one or two report lines for a C++ throw (0xE06D7363): thrown type + bases, owning module, std::exception what().
 // er = EXCEPTION_RECORD*. False when er is not a C++ throw. Exposed for crashreport_report_test.

@@ -17,6 +17,7 @@
       "Debug.CrashTest",
       "Debug.CrashTestDelaySec",
       "Debug.Dred",
+      "Debug.AssetLog",
       "Debug.Heartbeat",
       "Debug.ResetLog",
       "Debug.DxgiDiag",
