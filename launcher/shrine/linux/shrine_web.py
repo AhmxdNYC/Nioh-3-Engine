@@ -178,52 +178,62 @@ class ForgeState:
 HTML_PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Nioh 3 Mod Forge</title>
 <style>
-:root{--bg:#0c0a09;--panel:#181411;--bar:#1f1914;--gold:#c8a858;--hot:#f2d25a;--fg:#f2ece0;--muted:#a89f90;--edge:#32281e;--warn:#e5942d;}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,-apple-system,sans-serif;}
-header{padding:16px 24px;border-bottom:1px solid var(--edge);background:linear-gradient(180deg,#1a1410,#0f0c0a);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;}
-h1{margin:0;font:700 24px Georgia,serif;letter-spacing:.04em;}h1 span{color:var(--hot);}
-.wrap{max-width:1080px;margin:0 auto;padding:18px 24px 72px;}
-.tabs{display:flex;gap:8px;margin-bottom:14px;align-items:center;flex-wrap:wrap;}
-button{background:var(--bar);color:var(--fg);border:1px solid var(--edge);border-radius:6px;padding:7px 14px;cursor:pointer;font-weight:600;}
-button:hover{border-color:var(--gold);}button.primary{background:var(--gold);color:#0c0a09;border-color:var(--hot);}
-button.active{border-color:var(--hot);color:var(--hot);background:#282016;}
-.drop{border:2px dashed var(--gold);background:var(--panel);border-radius:8px;padding:18px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;}
-.drop.over{background:#292116;border-color:var(--hot);}
-.card{background:var(--panel);border:1px solid var(--edge);border-radius:6px;padding:11px 14px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:12px;}
-.card.on{border-left:4px solid var(--hot);}.card.off{border-left:4px solid #4a4339;}
-.banner{background:#2b1e10;border:1px solid var(--warn);color:#f8cf86;padding:10px 14px;border-radius:6px;margin-bottom:12px;}
-.muted{color:var(--muted);font-size:12px;}input[type=text],select{background:#120f0c;color:var(--fg);border:1px solid var(--edge);border-radius:5px;padding:6px 10px;}
-footer{position:fixed;bottom:0;left:0;right:0;background:#14110e;border-top:1px solid var(--edge);padding:10px 24px;display:flex;justify-content:space-between;align-items:center;gap:10px;}
+:root{--bg:#161513;--header:#12110f;--panel:#1c1a18;--bar:#24221f;--hover:#2e2b27;--accent:#d4a553;--fg:#efe9de;--sec:#aaa398;--muted:#8a847a;--edge:#2a2723;--edge-hi:#3a3630;--ok-bg:#18241e;--ok-bd:#2d4a3b;--ok-fg:#8ad9b0;--ok-dot:#4cc38a;--warn-bg:#211b14;--warn-bd:#4f3d23;--warn-fg:#e5b567;--err-fg:#f29194;--err-bd:#522b2b;}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;}
+header{padding:14px 24px;border-bottom:1px solid #26231f;background:var(--header);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;}
+h1{margin:0;font:600 18px system-ui,-apple-system,Segoe UI,sans-serif;letter-spacing:-0.01em;color:var(--fg);}
+.wrap{max-width:1080px;margin:0 auto;padding:18px 24px 76px;}
+.tabs{display:flex;gap:4px;margin-bottom:16px;align-items:center;flex-wrap:wrap;border-bottom:1px solid #26231f;padding-bottom:8px;}
+button{background:var(--bar);color:var(--fg);border:1px solid #302d28;border-radius:6px;padding:6px 13px;cursor:pointer;font-weight:500;font-size:13px;}
+button:hover{background:var(--hover);border-color:var(--edge-hi);}
+button.primary{background:var(--fg);color:#12110f;border-color:var(--fg);font-weight:600;}
+button.primary:hover{background:#ffffff;border-color:#ffffff;}
+button.toggle-on{background:var(--ok-bg);color:var(--ok-fg);border-color:var(--ok-bd);font-weight:600;}
+button.toggle-off{background:var(--panel);color:var(--muted);border-color:#302d28;}
+.tabs button.tab{background:transparent;border:none;border-bottom:2px solid transparent;border-radius:0;color:var(--muted);padding:6px 12px 10px;margin-bottom:-9px;}
+.tabs button.tab:hover{color:var(--fg);background:transparent;}
+.tabs button.tab.active{color:var(--fg);border-bottom-color:var(--accent);font-weight:600;}
+.drop{border:1px dashed var(--edge-hi);background:#191715;border-radius:10px;padding:16px 18px;margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;}
+.drop.over{background:#211d17;border-color:var(--accent);}
+.card{background:var(--panel);border:1px solid var(--edge);border-radius:8px;padding:11px 14px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;gap:12px;}
+.card:hover{background:#22201d;border-color:var(--edge-hi);}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:9px;vertical-align:middle;background:#504c46;}
+.dot.on{background:var(--ok-dot);}.dot.warn{background:var(--warn-fg);}
+.pill{font-size:11px;color:var(--sec);background:var(--bar);border:1px solid #2d2a25;padding:1px 6px;border-radius:4px;margin-left:7px;font-weight:500;}
+.keycap{font:600 12px ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--fg);background:var(--bar);border:1px solid var(--edge-hi);padding:3px 9px;border-radius:5px;}
+.banner{background:var(--warn-bg);border:1px solid var(--warn-bd);color:var(--warn-fg);padding:10px 14px;border-radius:8px;margin-bottom:12px;}
+.muted{color:var(--muted);font-size:12px;}input[type=text],select{background:var(--panel);color:var(--fg);border:1px solid #302d28;border-radius:6px;padding:6px 10px;}
+footer{position:fixed;bottom:0;left:0;right:0;background:var(--header);border-top:1px solid #26231f;padding:10px 24px;display:flex;justify-content:space-between;align-items:center;gap:10px;}
 .hidden{display:none!important;}
 </style></head><body>
 <header>
-  <div><h1>NIOH 3 <span>MOD FORGE</span></h1><div class="muted" id="rootLbl">Loading...</div></div>
+  <div><h1>Nioh 3 Mod Forge</h1><div class="muted" id="rootLbl">Loading...</div></div>
   <div style="display:flex;gap:8px;align-items:center;">
     <input id="rootInput" type="text" placeholder="/path/to/Nioh3" style="width:280px">
-    <button onclick="setFolder()">Set Folder</button>
+    <button onclick="setFolder()">Choose folder</button>
   </div>
 </header>
 <div class="wrap">
   <div class="tabs">
-    <button id="tMods" class="active" onclick="showTab('mods')">Mods</button>
-    <button id="tSettings" onclick="showTab('settings')">Settings</button>
-    <button id="tKeybinds" onclick="showTab('keybinds')">Keybinds</button>
+    <button id="tMods" class="tab active" onclick="showTab('mods')">Mods</button>
+    <button id="tSettings" class="tab" onclick="showTab('settings')">Settings</button>
+    <button id="tKeybinds" class="tab" onclick="showTab('keybinds')">Keybinds</button>
     <button id="autoFixBtn" onclick="toggleAutoFix()" style="margin-left:auto">Auto-fix ASI / dinput8: On</button>
   </div>
   <div id="clashesBox"></div>
   <div id="tabMods">
     <div id="dropZone" class="drop">
-      <div><strong>Drop mods here (.asi, .zip, or standalone dinput8.dll)</strong><div class="muted">Cancel Mod &amp; proxy DLLs auto-convert to .asi without touching Ultimate ASI Loader.</div></div>
-      <div style="display:flex;gap:8px;align-items:center"><input id="filePick" type="file" multiple style="display:none" onchange="uploadFiles(this.files)"><button onclick="openPackModal(null)">+ Mod Pack</button><button onclick="document.getElementById('filePick').click()">Browse Files</button></div>
+      <div><strong>Drop mods, skins, or archives here</strong><div class="muted">Supports .asi, outfit .zip/.rar/.7z packs, plugin folders, and proxy DLLs — new mods start Off.</div></div>
+      <div style="display:flex;gap:8px;align-items:center"><input id="filePick" type="file" multiple style="display:none" onchange="uploadFiles(this.files)"><button onclick="openPackModal(null)">+ Mod Pack</button><button onclick="document.getElementById('filePick').click()">Browse files</button></div>
     </div>
-    <div id="packModal" class="hidden" style="background:#18130f;border:1px solid #c8a858;border-radius:6px;padding:14px;margin-bottom:12px">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><strong id="packModalTitle" style="color:#f6d86b">Create Mod Pack</strong><button onclick="closePackModal()">Close</button></div>
+    <div id="packModal" class="hidden" style="background:var(--panel);border:1px solid var(--edge-hi);border-radius:8px;padding:14px;margin-bottom:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><strong id="packModalTitle" style="color:var(--fg)">Create Mod Pack</strong><button onclick="closePackModal()">Close</button></div>
       <input id="packNameIn" type="text" placeholder="Pack name (e.g. Combat Overhaul)" style="width:100%;margin-bottom:8px">
-      <div id="packModChecks" style="max-height:180px;overflow:auto;border:1px solid #302820;padding:8px;border-radius:4px;margin-bottom:10px"></div>
+      <div id="packModChecks" style="max-height:180px;overflow:auto;border:1px solid var(--edge);background:#191715;padding:8px;border-radius:6px;margin-bottom:10px"></div>
       <div style="display:flex;gap:8px;justify-content:flex-end">
-        <button id="packUngroupBtn" class="hidden" style="margin-right:auto;color:#f29b88;border-color:#7a3326" onclick="ungroupPack()">Ungroup Pack</button>
+        <button id="packUngroupBtn" class="hidden" style="margin-right:auto;color:var(--err-fg);border-color:var(--err-bd)" onclick="ungroupPack()">Ungroup pack</button>
         <button onclick="closePackModal()">Cancel</button>
-        <button class="primary" onclick="savePackModal()">Save Pack</button>
+        <button class="primary" onclick="savePackModal()">Save pack</button>
       </div>
     </div>
     <div id="modsList"></div>
@@ -277,17 +287,18 @@ function render(){
   STATE.mods.forEach(m=>{ if (m.pack_id) packCounts[m.pack_id] = (packCounts[m.pack_id]||0)+1; });
   const emittedPacks = new Set();
   const makeCard = (m) => {
-    const c=document.createElement('div'); c.className='card '+(m.enabled?'on':'off');
-    const warnHtml = m.disarmed ? `<div style="color:#f2a93b;font-size:12px;margin-top:4px">⚠ Starts off in-game (${m.disarmed.ini_name}: enabled_at_start=0) — press ${m.disarmed.hotkey_label} in-game or click Enable at start.</div>` : '';
-    c.innerHTML=`<div><strong>${m.shown_name}</strong><div class="muted">${m.name}</div>${warnHtml}</div>`;
-    const b=document.createElement('button'); b.textContent=m.conflict?'CLASH':(m.enabled?'ON':'OFF');
-    if (m.enabled) b.className='primary';
+    const c=document.createElement('div'); c.className='card';
+    const warnHtml = m.disarmed ? `<div style="color:var(--warn-fg);font-size:12px;margin-top:4px">Starts off in-game (${m.disarmed.ini_name}: enabled_at_start=0) — press ${m.disarmed.hotkey_label} in-game or click Enable at start.</div>` : '';
+    const dotCls = m.conflict ? 'dot warn' : m.enabled ? 'dot on' : 'dot';
+    c.innerHTML=`<div><strong><span class="${dotCls}"></span>${m.shown_name}</strong><div class="muted" style="margin-left:17px">${m.name}</div>${warnHtml}</div>`;
+    const b=document.createElement('button'); b.textContent=m.conflict?'Conflict':(m.enabled?'On':'Off');
+    b.className = m.conflict ? '' : (m.enabled ? 'toggle-on' : 'toggle-off');
     if (!m.conflict) b.onclick=()=>api('/api/toggle', {name:m.name});
-    const del=document.createElement('button'); del.textContent='Delete'; del.style.color='#e27d6a'; del.style.borderColor='#4d2720';
+    const del=document.createElement('button'); del.textContent='Delete'; del.style.color='var(--muted)';
     del.onclick=()=>{if(confirm(`Permanently delete "${m.shown_name}" (${m.name}) from your Nioh 3 folder?`)) api('/api/delete', {name:m.name, delete_config:false});};
     const act=document.createElement('div'); act.style.display='flex'; act.style.gap='6px'; act.style.alignItems='center';
     if (m.disarmed) {
-      const arm=document.createElement('button'); arm.textContent='Enable at start'; arm.style.color='#f6d86b'; arm.style.borderColor='#c8963e';
+      const arm=document.createElement('button'); arm.textContent='Enable at start'; arm.style.color='var(--warn-fg)'; arm.style.borderColor='var(--warn-bd)';
       arm.onclick=()=>api('/api/enable_at_start', {name:m.name});
       act.appendChild(arm);
     }
@@ -301,13 +312,14 @@ function render(){
       const members = STATE.mods.filter(x=>x.pack_id===m.pack_id);
       const active = members.filter(x=>x.enabled && !x.conflict).length;
       const open = !!window._openPacks[m.pack_id];
-      const hdr=document.createElement('div'); hdr.className='card '+(active?'on':'off');
+      const hdr=document.createElement('div'); hdr.className='card';
       hdr.style.cursor='pointer';
       const titleDiv=document.createElement('div');
-      titleDiv.innerHTML=`<strong>${open?'▾':'▸'} ${m.pack_name} <span style="font-size:11px;color:#f6d86b;border:1px solid #6b5328;padding:1px 6px;border-radius:3px;margin-left:6px">MOD PACK · ${active}/${members.length} ON</span></strong><div class="muted">${members.map(x=>x.shown_name).join(' · ')}</div>`;
+      const pDot = active === members.length ? 'dot on' : active ? 'dot warn' : 'dot';
+      titleDiv.innerHTML=`<strong>${open?'▾':'▸'} <span class="${pDot}" style="margin-left:4px"></span>${m.pack_name}<span class="pill">${active}/${members.length} on</span></strong><div class="muted" style="margin-left:20px">${members.map(x=>x.shown_name).join(' · ')}</div>`;
       titleDiv.onclick=()=>{ window._openPacks[m.pack_id]=!open; render(); };
-      const pb=document.createElement('button'); pb.textContent=active?`ON (${active}/${members.length})`:'OFF';
-      if (active) pb.className='primary';
+      const pb=document.createElement('button'); pb.textContent=active?`On (${active}/${members.length})`:'Off';
+      pb.className = active ? 'toggle-on' : 'toggle-off';
       pb.onclick=(ev)=>{ ev.stopPropagation(); api('/api/toggle_pack', {pack_id:m.pack_id, enabled: !active}); };
       const pact=document.createElement('div'); pact.style.display='flex'; pact.style.gap='6px'; pact.style.alignItems='center';
       if (m.is_custom_pack) {
@@ -318,7 +330,7 @@ function render(){
       pact.appendChild(pb);
       hdr.appendChild(titleDiv); hdr.appendChild(pact); ml.appendChild(hdr);
       if (open) {
-        const sub=document.createElement('div'); sub.style.marginLeft='20px'; sub.style.borderLeft='2px solid #3e2e1d'; sub.style.paddingLeft='10px';
+        const sub=document.createElement('div'); sub.style.marginLeft='18px'; sub.style.borderLeft='1px solid var(--edge)'; sub.style.paddingLeft='12px';
         members.forEach(x=>sub.appendChild(makeCard(x)));
         ml.appendChild(sub);
       }
@@ -333,14 +345,15 @@ function render(){
   const kbB = document.getElementById('kbBanner'); kbB.innerHTML='';
   if (STATE.conflicts.length){
     const d=document.createElement('div'); d.className='banner';
-    d.innerHTML=`<strong>${STATE.conflicts.length} shortcut conflict(s):</strong> ` + STATE.conflicts.map(c=>`[${c.display_key}] ${c.entries.join(' <-> ')}`).join(' · ');
-    const btn=document.createElement('button'); btn.className='primary'; btn.style.marginLeft='10px'; btn.textContent='Auto-Resolve Conflicts';
+    d.innerHTML=`<strong>${STATE.conflicts.length} shortcut conflict(s):</strong> ` + STATE.conflicts.map(c=>`[${c.display_key}] ${c.entries.join(' · ')}`).join(' · ');
+    const btn=document.createElement('button'); btn.style.marginLeft='10px'; btn.textContent='Auto-Resolve Conflicts';
     btn.onclick=()=>api('/api/keybinds/resolve', {}); d.appendChild(btn); kbB.appendChild(d);
   }
   const kl = document.getElementById('kbList'); kl.innerHTML='';
   STATE.keybinds.filter(e=>e.is_mod_enabled).forEach(e=>{
-    const c=document.createElement('div'); c.className='card '+(e.conflict_group?'on':'off');
-    c.innerHTML=`<div><strong>${e.mod_display_name} — ${e.label}</strong><div class="muted">${e.ini_display}</div></div><strong>${e.display_key}</strong>`;
+    const c=document.createElement('div'); c.className='card';
+    if (e.conflict_group) { c.style.background='var(--warn-bg)'; c.style.borderColor='var(--warn-bd)'; }
+    c.innerHTML=`<div><strong>${e.mod_display_name} — ${e.label}</strong><div class="muted">${e.ini_display}</div></div><span class="keycap">${e.display_key}</span>`;
     kl.appendChild(c);
   });
 }
@@ -354,7 +367,7 @@ function renderSettings(){
     c.innerHTML=`<div><strong>${it.label}</strong><div class="muted">${it.help||''}</div></div>`;
     if (it.kind==='toggle'){
       const on=it.value==='1'||it.value.toLowerCase()==='true';
-      const b=document.createElement('button'); b.textContent=on?'On':'Off'; if(on) b.className='primary';
+      const b=document.createElement('button'); b.textContent=on?'On':'Off'; b.className=on?'toggle-on':'toggle-off';
       b.onclick=()=>api('/api/setting',{id:it.id,value:on?'0':'1'}); c.appendChild(b);
     } else if (it.kind==='choice' && it.choices.length){
       const s=document.createElement('select');

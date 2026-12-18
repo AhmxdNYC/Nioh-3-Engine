@@ -30,7 +30,7 @@ static const GrDef k_grdefs[] = {
     {0xD97E0, GRV_CODE, "41 C6 84 24 0D 01 00 00 03 41 FF 85 EC 01 00 00", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0xD9EBF, GRV_CODE, "41 C6 87 0D 01 00 00 03 41 FF 85 EC 01 00 00 41", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0xD9EF2, GRV_CODE, "49 8B 87 B8 00 00 00 48 0F BA E0 0F 73 0C 48 0F", 0, 0x0, 0, 0, 0, ""},  // training.c
-    {0xDA7C0, GRV_CODE, "48 8B 0D ?? ?? ?? ?? 48 85 C9 0F 85 ?? ?? ?? ?? 32 C0 C3 CC 8B 11 8D 42", 0, 0x0, 0, 0, 0, ""},  // practice_stats_game.h
+    {0xDA7C0, GRV_CODE, "48 8B 0D ?? ?? ?? ?? 48 85 C9 0F 85 ?? ?? ?? ?? 32 C0 C3 CC 8B 11 8D 42", 0, 0x0, 0, 0, 0, ""},  // weather.c
     {0xDD570, GRV_CODE, "48 8B 0D ?? ?? ?? ?? 48 85 C9 74 0C 48 81 C1 90 05 00 00 E9 ?? ?? ?? ?? 33 C0 C3 CC 48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57", 28, 0x0, 0, 0, 0, ""},  // training.c
     {0x13335C, GRV_CODE, "40 53 48 83 EC 20 48 8B D9 48 8D 51 20 48 8D 4C 24 38 E8 ?? ?? ?? ?? 4C 8B 13 49 8B", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x133440, GRV_CODE, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 48 8D 59 20 48 8B EA 48 8B F1 48 85 DB 74 24 33", 0, 0x0, 0, 0, 0, ""},  // training.c
@@ -96,8 +96,8 @@ static const GrDef k_grdefs[] = {
     {0x3624D4, GRV_CODE, "48 83 EC 28 48 85 C9 74 19 E8 ?? ?? ?? ?? 84 C0 74 08 48 8B C1 48 83 C4 28 C3 8B 01 24 0F 3C 02 74 F0 33 C9 EB EC CC CC 48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 30 8B 99 B4 02 00", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x374184, GRV_CODE, "48 8B 01 4C 8B 40 10 49 8B 00 49 3B C0 74 14 48 8B 48 10 39", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x377B38, GRV_CODE, "48 8B 13 3B 42 04 73 16 8B C0 48 69 C8 98 01 00 00 48 8D 42 08 48 03 C1 48 83 C4 20 5B C3 33 C0 EB F6", -18, 0x0, 0, 0, 0, ""},  // training.c
-    {0x39B67D, GRV_CODE, "E8 ?? ?? ?? ?? 33 DB C7 86 CC 00 00", 0, 0x0, 0, 0, 0, ""},  // practice_stats_game.h
-    {0x39BEA4, GRV_CODE, "48 83 EC 28 48 8B D1 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 05 E8 ?? ?? ?? ?? 48 83 C4 28 C3 CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC", 0, 0x0, 0, 0, 0, ""},  // practice_stats_game.h
+    {0x39B67D, GRV_CODE, "E8 ?? ?? ?? ?? 33 DB C7 86 CC 00 00", 0, 0x0, 0, 0, 0, ""},  // weather.c
+    {0x39BEA4, GRV_CODE, "48 83 EC 28 48 8B D1 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 05 E8 ?? ?? ?? ?? 48 83 C4 28 C3 CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC", 0, 0x0, 0, 0, 0, ""},  // weather.c
     {0x3A0534, GRV_CODE, "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 55 48 8B EC 48 83 EC 50 49 8B F9 8B DA", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x3A083C, GRV_CODE, "48 8B C4 48 89 58 10 48 89 70 18 48 89 78 20 55 41 54 41 55 41 56 41 57 48 8D 68 A1 48 81 EC A0 00 00 00 4C", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x3B1B6C, GRV_CODE, "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 48 8B 88 88 07 00 00 48 85 C9 74 08 48", 0, 0x0, 0, 0, 0, ""},  // training.c
@@ -305,7 +305,7 @@ static const GrDef k_grdefs[] = {
     {0x45CE800, GRV_GLOBAL, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 10 F3 0F 10 88 AC 1F 00 00", 0, 0x476B7, 3, 7, 0, ""},  // training.c
     {0x47452E0, GRV_GLOBAL, "48 8B 0D ?? ?? ?? ?? 45 33 C0 48 81 C1 48 59 00 00 48 8B D0 E8 ?? ?? ?? ?? 4C 8B F0", 0, 0xAE41E, 3, 7, 0, ""},  // frame_meter_game.h
     {0x4745348, GRV_GLOBAL, "48 8B 0D ?? ?? ?? ?? 48 85 C9 74 43 0F 28 00 48 8D 54 24 40 48 8B 84 24 88 00 00 00 48 81 C1 60 0C 00 00 48", 0, 0xAA8C3, 3, 7, 0, ""},  // training.c
-    {0x4751490, GRV_GLOBAL, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 1B 83 B8 74 0B 00 00 00 74 09 48 8D 90 A0 01 00 00", 0, 0xDCCC2, 3, 7, 0, ""},  // practice_stats_game.h
+    {0x4751490, GRV_GLOBAL, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 1B 83 B8 74 0B 00 00 00 74 09 48 8D 90 A0 01 00 00", 0, 0xDCCC2, 3, 7, 0, ""},  // weather.c
     {0x47514D0, GRV_GLOBAL, "48 8B 05 ?? ?? ?? ?? 48 8B 48 08 8A 41 11 41 38 40 20 0F 85 ?? ?? ?? ??", 0, 0x5F103, 3, 7, 0, ""},  // boss_insert_game.h, training.c
     {0x4751530, GRV_GLOBAL, "48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 63 87 70", 0, 0x15E514, 3, 7, 0, ""},  // extra_weapons_game.h, soul_core_swap_game.h
     {0x4751860, GRV_GLOBAL, "48 8B D7 E8 ?? ?? ?? ?? 84 C0 74 4B 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B D0 45 33 C0 48 8B CF E8", 12, 0xAFE64, 3, 7, 0, ""},  // player_recovery_game.h

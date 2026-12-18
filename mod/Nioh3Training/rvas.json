@@ -147,7 +147,7 @@
    "pattern": "48 8B 0D ?? ?? ?? ?? 48 85 C9 0F 85 ?? ?? ?? ?? 32 C0 C3 CC 8B 11 8D 42",
    "offset": 0,
    "used_in": [
-    "practice_stats_game.h"
+    "weather.c"
    ]
   },
   {
@@ -749,7 +749,7 @@
    "pattern": "E8 ?? ?? ?? ?? 33 DB C7 86 CC 00 00",
    "offset": 0,
    "used_in": [
-    "practice_stats_game.h"
+    "weather.c"
    ]
   },
   {
@@ -758,7 +758,7 @@
    "pattern": "48 83 EC 28 48 8B D1 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 05 E8 ?? ?? ?? ?? 48 83 C4 28 C3 CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC",
    "offset": 0,
    "used_in": [
-    "practice_stats_game.h"
+    "weather.c"
    ]
   },
   {
@@ -2736,7 +2736,7 @@
    "addend": 0,
    "what": "mov rax, qword ptr [rip + 0x46747c7]",
    "used_in": [
-    "practice_stats_game.h"
+    "weather.c"
    ]
   },
   {

@@ -565,7 +565,8 @@ int main() {
     Change(kFrameMeterStyleRow,-1); CHECK(g_psv[33]==1 && strstr(g_psNote,"Needs"));
     g_pstGet=HarnessPstGet; Change(kFrameMeterStyleRow,-1); CHECK(g_psv[33]==0);
     for(int i=0;i<35;++i)g_psv[i]=0; g_psNote[0]=0;
-    // Display sky sliders use the persistent Training ABI, including midnight/noon and endpoint clamps.
+    // Display sky sliders use the persistent Nioh3Weather ABI (not Training, #204526), including midnight/noon and endpoint clamps.
+    g_wxGet = HarnessPstGet; g_wxSet = HarnessPstSet;
     CHECK(has(pDisplay, kTimeOfDayRow) && has(pDisplay, kWeatherRow));
     CHECK(!has(pOvFrameMeter, kTimeOfDayRow) && !has(pSettings, kWeatherRow));
     char skyText[32];
@@ -586,13 +587,16 @@ int main() {
     CHECK(g_psv[13] == 5); Change(kWeatherRow, -1); CHECK(g_psv[13] == 4);
     Change(kWeatherRow, 0); CHECK(g_psv[13] == 0);
     g_cfg.layout = 1; CHECK(has(pDisplay, kTimeOfDayRow) && has(pDisplay, kWeatherRow)); g_cfg.layout = 0;
-    g_pstGet = HarnessPstUnavailable;  // installed Training is missing/too old: no speculative writes
+    g_wxGet = nullptr; g_wxSet = nullptr;  // Nioh3Weather missing: no speculative writes, Training is never used for the sky
     const int noWrite = g_skyPersist;
     Change(kTimeOfDayRow, 1); Change(kWeatherRow, 1);
     CHECK(g_psv[12] == 0 && g_psv[13] == 0 && g_skyPersist == noWrite);
-    CHECK(strstr(g_skyNote, "Needs Nioh3Training"));
-    SkyValueText(kTimeOfDayRow, -1, skyText, sizeof(skyText)); CHECK(!strcmp(skyText, "needs Training"));
-    g_pstGet = HarnessPstGet; g_skyNote[0] = 0;
+    CHECK(strstr(g_skyNote, "Needs the Weather"));
+    SkyValueText(kTimeOfDayRow, -1, skyText, sizeof(skyText)); CHECK(!strcmp(skyText, "needs Weather"));
+    g_wxGet = [](int) { return -2; }; g_wxSet = [](int, int, int) { ++g_skyPersist; return -2; };  // hook failed on this game version
+    Change(kWeatherRow, 1); CHECK(g_skyPersist == noWrite && strstr(g_skyNote, "could not hook"));
+    SkyValueText(kWeatherRow, SkyGet(kWeatherWhat), skyText, sizeof(skyText)); CHECK(!strcmp(skyText, "off: game version"));
+    g_wxGet = nullptr; g_wxSet = nullptr; g_skyNote[0] = 0;
     // the masters moved from Practice: Right = all ON, Left = all OFF (the boss meter is in the rows set)
     Change(kPsAllRowsRow, 1);
     CHECK(g_fm == 1 && PsMasterState(false) == 1);

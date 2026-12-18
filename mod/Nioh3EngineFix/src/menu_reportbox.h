@@ -278,10 +278,10 @@ void TextBoxRows(const YF& Y, const TF& text, ULONGLONG t, float x0, float w, fl
     ReleaseSRWLockShared(&rbox::g_lock);
     const bool boxSel = rbox::g_focus == rbox::fText || rbox::g_focus == rbox::fGrid;
     const float bx = x0 + pad, by = Y(line) - 2 * sc, bw = w - 2 * pad, bh = textLines * lineH + 4 * sc;
-    osd::DrawRect(bx, by, bw, bh, ms::Fade(0xC0101010, fa));
+    osd::DrawRect(bx, by, bw, bh, ms::Fade(0xEC151719u, fa));
     ms::Divider(bx, by, bw, sc, fa);
     ms::Divider(bx, by + bh - sc, bw, sc, fa);
-    if (boxSel) { osd::DrawRect(bx, by, 2 * sc, bh, ms::Fade(cGold, fa)); }
+    if (boxSel) { osd::DrawRect(bx, by, 2 * sc, bh, ms::Fade(ms::kAccent, fa)); }
     static char wrapped[64][64];
     const int nl = rbox::Wrap(copy, textCols, wrapped, 64);
     const int firstL = nl > textLines ? nl - textLines : 0;
@@ -314,9 +314,10 @@ void KeyGridRows(const YF& Y, const TF& text, float x0, float pad, float cw, flo
             for (int c = 0; c < rbox::kGridCols; ++c) {
                 const bool sel = rbox::g_focus == rbox::fGrid && rbox::g_gr == r && rbox::g_gc == c;
                 const float kx = kx0 + (float)c * (kw + cw);
-                osd::DrawRect(kx, Y(line) - sc, kw, lineH - sc, ms::Fade(sel ? cGold : 0xFF303030, fa));
+                osd::DrawRoundRect(kx, Y(line) - sc, kw, lineH - sc, 2.f * sc, ms::Fade(sel ? ms::kAccent : ms::kChipBg, fa));
+                if (!sel) osd::DrawRoundFrame(kx, Y(line) - sc, kw, lineH - sc, 2.f * sc, 1.f, ms::Fade(ms::kChipBorder, fa));
                 char k[2] = {keys[c], 0};
-                text(kx + 1.5f * cw, line, k, sel ? 0xFF000000 : cWhite);
+                text(kx + 1.5f * cw, line, k, sel ? 0xFF0F1112u : cWhite);
             }
         } else {
             for (int cell = 0; cell < 4; ++cell) {
@@ -324,9 +325,10 @@ void KeyGridRows(const YF& Y, const TF& text, float x0, float pad, float cw, flo
                 const bool sel = rbox::g_focus == rbox::fGrid && rbox::g_gr == 4 && rbox::SpecialCell(rbox::g_gc) == cell;
                 const float kx = kx0 + (float)c0 * (kw + cw), kwid = (float)(c1 - c0) * (kw + cw) - cw;
                 const bool capsOn = cell == 0 && rbox::g_caps;
-                osd::DrawRect(kx, Y(line) - sc, kwid, lineH - sc, ms::Fade(sel ? cGold : capsOn ? 0xFF606060 : 0xFF303030, fa));
+                osd::DrawRoundRect(kx, Y(line) - sc, kwid, lineH - sc, 2.f * sc, ms::Fade(sel ? ms::kAccent : capsOn ? 0xF0272B2Eu : ms::kChipBg, fa));
+                if (!sel) osd::DrawRoundFrame(kx, Y(line) - sc, kwid, lineH - sc, 2.f * sc, 1.f, ms::Fade(ms::kChipBorder, fa));
                 const char* nm = rbox::kSpecialName[cell];
-                text(kx + (kwid - (float)strlen(nm) * cw) / 2, line, nm, sel ? 0xFF000000 : cWhite);
+                text(kx + (kwid - (float)strlen(nm) * cw) / 2, line, nm, sel ? 0xFF0F1112u : cWhite);
             }
         }
         ++line;
@@ -401,7 +403,7 @@ float DrawReportBox(unsigned W, unsigned H) {
     const float x0 = std::floor((float)W - w - 12.0f), y0 = 12.0f;
     const float fa = ms::OpenFade(t);
     ms::Panel(x0, y0, w, h, sc, ms::kPanelBg, fa);
-    ms::PanelBand(x0, y0, w, h, sc, 2 * sc, pad + lineH - 2 * sc, sc, ms::Fade(ms::kTitleBg, fa));
+    ms::PanelBand(x0, y0, w, h, sc, sc, pad + lineH - sc, sc, ms::Fade(ms::kTitleBg, fa));
     int line = 0;
     auto Y = [&](int l) { return y0 + pad + (float)l * lineH; };
     auto text = [&](float x, int l, const char* s, uint32_t c) { return osd::DrawText(x, Y(l), s, ms::Fade(c, fa), sc); };

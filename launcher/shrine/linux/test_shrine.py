@@ -1284,8 +1284,7 @@ class WebUiFallbackTests(Base):
         try:
             # 1. Serves dark Nioh 3 Mod Forge HTML page
             html = urllib.request.urlopen(base + "/", timeout=5).read().decode("utf-8")
-            self.assertIn("NIOH 3", html)
-            self.assertIn("MOD FORGE", html)
+            self.assertIn("Nioh 3 Mod Forge", html)
 
             # 2. Rejects POST without CSRF token
             bad_req = urllib.request.Request(base + "/api/toggle_all", data=b"{}", method="POST")

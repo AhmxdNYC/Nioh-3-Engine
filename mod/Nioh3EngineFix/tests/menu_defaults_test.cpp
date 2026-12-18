@@ -26,9 +26,10 @@ int main() {
  CHECK(!g_configValues.values[(size_t)input].changed&&g_configValues.values[(size_t)input].text=="1");
  g_pages.page=pOvFps;osd::Overlay().fpsCounter=1;Change(kResetPageRow,0);
  CHECK(osd::Overlay().fpsCounter==atoi(shipped_defaults::Get("Overlay","FpsCounter","0")));
- // Training-backed display settings use the persistent API and shipped values.
- g_pstGet=HarnessPstGet;g_pstSet=HarnessPstSet;g_pages.page=pDisplay;g_psv[12]=10;g_psv[13]=2;
+ // Display sky rows reset through Nioh3Weather (works with Training off, #204526); Training's setter is never used for them.
+ g_pstGet=nullptr;g_pstSet=nullptr;g_wxGet=HarnessPstGet;g_wxSet=HarnessPstSet;g_pages.page=pDisplay;g_psv[12]=10;g_psv[13]=2;
  Change(kResetPageRow,0);CHECK(g_psv[12]==0&&g_psv[13]==0&&g_skyPersist==2);
+ g_pstGet=HarnessPstGet;g_pstSet=HarnessPstSet;
  g_pages.page=pOvFrameMeter;for(auto& value:g_psv)value=1;Change(kResetPageRow,0);
  CHECK(g_fm==atoi(shipped_defaults::Get("Training.Practice","FrameMeter","0")));
  // Player gets a hosted tab without changing the selected game mode, including LB/RB.

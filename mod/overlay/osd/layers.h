@@ -32,8 +32,8 @@ ExtLayer g_layer[kLayers];
 int g_layerInst[kLayers];  // instance index of each layer's quad this frame (-1 = not drawn)
 volatile LONG g_layerFail = 0;  // GPU resources for a layer could not be created: the caller keeps its own window
 
-constexpr uint32_t kWhite = 0xFFFFFFFF, kGray = 0xFFB4B4B4, kGreen = 0xFF6CFF6C, kYellow = 0xFF40E6FF,
-                   kOrange = 0xFF3C8CFF, kCyan = 0xFFFFE08C, kRed = 0xFF5050FF, kPanel = 0xA0000000;
+constexpr uint32_t kWhite = 0xFFDEE9EF, kGray = 0xFF98A3AA, kGreen = 0xFFB0D98A, kYellow = 0xFF67B5E5,
+                   kOrange = 0xFF9491F2, kCyan = 0xFFCCC2B4, kRed = 0xFF7070E8, kPanel = 0xE0131516;
 
 uint32_t Fade(uint32_t c, float a) {
     uint32_t al = (uint32_t)std::clamp((float)(c >> 24) * a, 0.0f, 255.0f);
@@ -126,9 +126,11 @@ float DrawBlock(const Line* lines, int count, float x, float y, bool alignRight,
     for (int i = 0; i < count; ++i) maxChars = std::max(maxChars, lines[i].chars());
     const float w = (float)maxChars * osdfont::kW * sc + 2 * pad, h = count * lineH + 2 * pad - 4 * sc;  // #39008: 2 sc trimmed off the bottom so the box does not cover the game minimap/menu
     if (alignRight) x -= w;
-    // same panel colour + gold edge as the mod menu (menu_style kPanelBgSide / kAccent), rounded like it (#38505)
+    // Warm Dark Graphite panel + 1 px hairline outline matching Nioh 3 Mod Forge & in-game mod menu (#38505)
     const float r = PanelRadius(sc);
-    DrawRoundRect(x, y, w, h, r, Fade(0x73140F0Cu, alpha));
+    const float px = sc < 1.0f ? 1.0f : (float)(int)(sc * 0.75f + 0.5f);
+    DrawRoundRect(x, y, w, h, r, Fade(0xE0131516u, alpha));
+    DrawRoundFrame(x, y, w, h, r, px, Fade(0xE82B3034u, alpha));
     for (int i = 0; i < count; ++i) {
         float cx = x + pad;
         for (int k = 0; k < lines[i].n; ++k) cx = AddText(cx, y + pad + i * lineH, lines[i].s[k].t, Fade(lines[i].s[k].c, alpha), sc);

@@ -160,49 +160,37 @@ namespace Shrine {
             banner.Visibility = Visibility.Visible;
         }
 
+        void StyleToggleButton(Button btn, bool on) {
+            if (btn == null) return;
+            btn.Background = Brush(on ? "#18241E" : "#1C1A18");
+            btn.BorderBrush = Brush(on ? "#2D4A3B" : "#302D28");
+            btn.Foreground = Brush(on ? "#8AD9B0" : "#8A847A");
+        }
+
         void SyncPrefButtons() {
             var autoBtn = Find<Button>("AutoFixToggleBtn");
             if (autoBtn != null) {
                 autoBtn.Content = prefs.AutoFixLoader ? "Auto-fix ASI / dinput8: On" : "Auto-fix ASI / dinput8: Off";
-                autoBtn.BorderBrush = Brush(prefs.AutoFixLoader ? "#8E753F" : "#3A3024");
-                autoBtn.Foreground = Brush(prefs.AutoFixLoader ? "#F6D86B" : "#9A9182");
+                autoBtn.Background = Brush(prefs.AutoFixLoader ? "#24221F" : "#1C1A18");
+                autoBtn.BorderBrush = Brush(prefs.AutoFixLoader ? "#38342E" : "#2D2A25");
+                autoBtn.Foreground = Brush(prefs.AutoFixLoader ? "#EFE9DE" : "#8A847A");
             }
             var toolsAuto = Find<Button>("ToolsAutoFixBtn");
-            if (toolsAuto != null) {
-                toolsAuto.Content = prefs.AutoFixLoader ? "On" : "Off";
-                toolsAuto.BorderBrush = Brush(prefs.AutoFixLoader ? "#C8A858" : "#3A3024");
-                toolsAuto.Foreground = Brush(prefs.AutoFixLoader ? "#F6D86B" : "#9A9182");
-            }
+            if (toolsAuto != null) { toolsAuto.Content = prefs.AutoFixLoader ? "On" : "Off"; StyleToggleButton(toolsAuto, prefs.AutoFixLoader); }
             var sndBtn = Find<Button>("SoundToggleBtn");
             if (sndBtn != null) {
                 sndBtn.Content = prefs.SoundEnabled ? "Sound: On" : "Sound: Off";
-                sndBtn.BorderBrush = Brush(prefs.SoundEnabled ? "#6E5A38" : "#3A3024");
-                sndBtn.Foreground = Brush(prefs.SoundEnabled ? "#ECE4D4" : "#8A8275");
+                sndBtn.BorderBrush = Brush("#302D28");
+                sndBtn.Foreground = Brush(prefs.SoundEnabled ? "#EFE9DE" : "#8A847A");
             }
             var toolsSnd = Find<Button>("ToolsSoundBtn");
-            if (toolsSnd != null) {
-                toolsSnd.Content = prefs.SoundEnabled ? "On" : "Off";
-                toolsSnd.BorderBrush = Brush(prefs.SoundEnabled ? "#C8A858" : "#3A3024");
-                toolsSnd.Foreground = Brush(prefs.SoundEnabled ? "#F6D86B" : "#9A9182");
-            }
+            if (toolsSnd != null) { toolsSnd.Content = prefs.SoundEnabled ? "On" : "Off"; StyleToggleButton(toolsSnd, prefs.SoundEnabled); }
             var toolsLaunch = Find<Button>("ToolsLaunchWithGameBtn");
-            if (toolsLaunch != null) {
-                toolsLaunch.Content = prefs.LaunchWithGame ? "On" : "Off";
-                toolsLaunch.BorderBrush = Brush(prefs.LaunchWithGame ? "#C8A858" : "#3A3024");
-                toolsLaunch.Foreground = Brush(prefs.LaunchWithGame ? "#F6D86B" : "#9A9182");
-            }
+            if (toolsLaunch != null) { toolsLaunch.Content = prefs.LaunchWithGame ? "On" : "Off"; StyleToggleButton(toolsLaunch, prefs.LaunchWithGame); }
             var toolsUpd = Find<Button>("ToolsAutoUpdateBtn");
-            if (toolsUpd != null) {
-                toolsUpd.Content = prefs.AutoUpdateOnStartup ? "On" : "Off";
-                toolsUpd.BorderBrush = Brush(prefs.AutoUpdateOnStartup ? "#C8A858" : "#3A3024");
-                toolsUpd.Foreground = Brush(prefs.AutoUpdateOnStartup ? "#F6D86B" : "#9A9182");
-            }
+            if (toolsUpd != null) { toolsUpd.Content = prefs.AutoUpdateOnStartup ? "On" : "Off"; StyleToggleButton(toolsUpd, prefs.AutoUpdateOnStartup); }
             var toolsShare = Find<Button>("ToolsDataSharingBtn");
-            if (toolsShare != null) {
-                toolsShare.Content = prefs.ShareDiagnosticData ? "On" : "Off";
-                toolsShare.BorderBrush = Brush(prefs.ShareDiagnosticData ? "#C8A858" : "#3A3024");
-                toolsShare.Foreground = Brush(prefs.ShareDiagnosticData ? "#F6D86B" : "#9A9182");
-            }
+            if (toolsShare != null) { toolsShare.Content = prefs.ShareDiagnosticData ? "On" : "Off"; StyleToggleButton(toolsShare, prefs.ShareDiagnosticData); }
         }
 
         [DllImport("dwmapi.dll")]
@@ -217,9 +205,9 @@ namespace Shrine {
                 if (DwmSetWindowAttribute(hwnd, 20, ref on, sizeof(int)) != 0)
                     DwmSetWindowAttribute(hwnd, 19, ref on, sizeof(int));
                 // Win11 exact caption/text/border colors (COLORREF is 0x00BBGGRR)
-                int captionBgr = 0x00070708; // #080707
-                int textBgr = 0x00E0EAF0;    // #F0EAE0
-                int borderBgr = 0x0024303A;  // #3A3024
+                int captionBgr = 0x000F1112; // #12110F
+                int textBgr = 0x00DEE9EF;    // #EFE9DE
+                int borderBgr = 0x0023272A;  // #2A2723
                 DwmSetWindowAttribute(hwnd, 35, ref captionBgr, sizeof(int));
                 DwmSetWindowAttribute(hwnd, 36, ref textBgr, sizeof(int));
                 DwmSetWindowAttribute(hwnd, 34, ref borderBgr, sizeof(int));
@@ -469,21 +457,21 @@ namespace Shrine {
         void SetDropZoneHighlight(bool active) {
             if (active == dropZoneHighlighted) return;
             dropZoneHighlighted = active;
-            zone.Background = Brush(active ? "#261B0E" : "#110D0B");
+            zone.Background = Brush(active ? "#24201A" : "#191715");
             var dash = Find<System.Windows.Shapes.Rectangle>("DropZoneDash");
             if (dash != null) {
-                dash.Stroke = Brush(active ? "#F6D86B" : "#7D6538");
-                dash.StrokeThickness = active ? 2.0 : 1.5;
+                dash.Stroke = Brush(active ? "#D4A553" : "#34302B");
+                dash.StrokeThickness = active ? 1.5 : 1.0;
             }
             var iconBox = Find<Border>("DropIconBox");
             if (iconBox != null) {
-                iconBox.Background = Brush(active ? "#352412" : "#1A1410");
-                iconBox.BorderBrush = Brush(active ? "#F6D86B" : "#6E5832");
+                iconBox.Background = Brush(active ? "#2C261D" : "#24221F");
+                iconBox.BorderBrush = Brush(active ? "#D4A553" : "#302D28");
             }
             var title = Find<TextBlock>("DropZoneTitle");
             if (title != null) {
-                title.Text = active ? "Release to import mods into Nioh 3" : "Drag & drop mods here";
-                title.Foreground = Brush(active ? "#F6D86B" : "#F7F1E5");
+                title.Text = active ? "Release to import into Nioh 3" : "Drop mods, skins, or archives here";
+                title.Foreground = Brush(active ? "#D4A553" : "#EFE9DE");
             }
         }
 
@@ -572,9 +560,9 @@ namespace Shrine {
         }
 
         void StyleTabButton(Button btn, bool active) {
-            btn.Background = Brush(active ? "#1F1914" : "#120F0D");
-            btn.Foreground = Brush(active ? "#F6D86B" : "#9A9182");
-            btn.FontWeight = active ? FontWeights.Bold : FontWeights.Normal;
+            btn.Background = Brushes.Transparent;
+            btn.Foreground = Brush(active ? "#EFE9DE" : "#8A847A");
+            btn.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
         }
 
 
@@ -601,14 +589,14 @@ namespace Shrine {
                 var folderDot = Find<Border>("GameFolderDot");
                 var folderLabel = Find<TextBlock>("GameFolderLabel");
                 if (library == null) {
-                    folderDot.Background = Brush("#F2A93B");
+                    folderDot.Background = Brush("#E0A44B");
                     folderLabel.Text = "No Nioh 3 folder selected — click Choose folder";
-                    folderLabel.Foreground = Brush("#F2A93B");
+                    folderLabel.Foreground = Brush("#E0A44B");
                     folderLabel.ToolTip = "Click Choose folder and select the folder containing Nioh3.exe";
                 } else {
-                    folderDot.Background = Brush("#7CB369");
+                    folderDot.Background = Brush("#4CC38A");
                     folderLabel.Text = connectedPatchLabel + " connected  ·  " + library.Root;
-                    folderLabel.Foreground = Brush("#C4BEB0");
+                    folderLabel.Foreground = Brush("#AAA398");
                     folderLabel.ToolTip = "Connected to " + library.Root + " (click to open in Explorer)";
                 }
             }
@@ -622,26 +610,47 @@ namespace Shrine {
             if (state == lastLiveBadgeState) return;
             lastLiveBadgeState = state;
 
-            Find<Border>("LiveDot").Background = Brush(liveHook ? "#F2D25A" : running ? "#A89A6C" : "#6E6758");
+            Find<Border>("LiveDot").Background = Brush(liveHook ? "#4CC38A" : running ? "#E0A44B" : "#6E6A63");
             var text = Find<TextBlock>("LiveBadgeText");
             text.Text = liveHook
                 ? "Nioh 3 running · Live apply ready"
                 : running ? "Nioh 3 running · Edits apply next launch" : "Pre-launch · Edits save to INI";
-            text.Foreground = Brush(liveHook ? "#F2D25A" : running ? "#C4BEB0" : "#8C8678");
-            Find<Border>("LiveBadge").BorderBrush = Brush(liveHook ? "#A89A6C" : "#2A241C");
+            text.Foreground = Brush(liveHook ? "#EFE9DE" : running ? "#AAA398" : "#8A847A");
+            Find<Border>("LiveBadge").BorderBrush = Brush(liveHook ? "#2D4A3B" : "#2A2723");
         }
 
 
         Border Pill(string text, string fg, string bg, string tip) {
             return new Border {
                 Background = Brush(bg),
-                BorderBrush = Brush("#2A241C"),
+                BorderBrush = Brush("#2D2A25"),
                 BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(4),
                 Padding = new Thickness(6, 1, 6, 1),
                 Margin = new Thickness(8, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 ToolTip = tip,
-                Child = new TextBlock { Text = text, Foreground = Brush(fg), FontSize = 11, FontWeight = FontWeights.SemiBold }
+                Child = new TextBlock { Text = text, Foreground = Brush(fg), FontSize = 11, FontWeight = FontWeights.Medium }
+            };
+        }
+
+        Border Keycap(string text, string tip = null) {
+            return new Border {
+                Background = Brush("#24221F"),
+                BorderBrush = Brush("#3A3630"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(6, 2, 6, 2),
+                Margin = new Thickness(6, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                ToolTip = tip,
+                Child = new TextBlock {
+                    Text = text,
+                    Foreground = Brush("#EFE9DE"),
+                    FontFamily = new FontFamily("Consolas"),
+                    FontSize = 11.5,
+                    FontWeight = FontWeights.Medium
+                }
             };
         }
 

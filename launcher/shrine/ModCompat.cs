@@ -60,6 +60,7 @@ namespace Shrine {
             "Nioh3DpsMeter",
             "Nioh3ColorFilters",
             "Nioh3SoulCores",
+            "Nioh3Weather",
             "Nioh3ExtraWeapons",
             "Nioh3ArtsProficiency",
             "Nioh3PlayerLog"
@@ -170,7 +171,7 @@ namespace Shrine {
             return new ModCompatIssue {
                 ModName = mod.Name,
                 Kind = ModCompatKind.OutdatedKnownBroken,
-                Badge = "⚠ OUTDATED FOR DLC2",
+                Badge = "Outdated for DLC2",
                 ShortReason = "Pre-DLC2 Skill Mod — crashes / corrupts memory on DLC2",
                 Detail = "Nioh3SkillMod is built for an older Nioh 3 patch (" + string.Join("; ", reasons.ToArray())
                     + "). On DLC2 (v3.00.01), pre-DLC2 offsets write into live game memory and cause crashes or infinite loads. Disable it until a DLC2 update is released.",
@@ -262,7 +263,7 @@ namespace Shrine {
                     var warn = new ModCompatIssue {
                         ModName = mod.Name,
                         Kind = ModCompatKind.BuiltBeforeGamePatch,
-                        Badge = "⚠ PRE-DLC2 BUILD",
+                        Badge = "Pre-DLC2 build",
                         ShortReason = "Built " + builtDate + " (before Nioh 3's current DLC2 patch)",
                         Detail = mod.Name + " was compiled on " + builtDate + ", before Nioh 3's current DLC2 patch ("
                             + FormatUtcDate(report.GameTimestamp) + "). If you hit freezes, crashes, or infinite loads, toggle it Off to test.",

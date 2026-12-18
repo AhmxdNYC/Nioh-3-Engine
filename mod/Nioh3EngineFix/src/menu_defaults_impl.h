@@ -91,7 +91,9 @@ void ResetCurrentPage() {
         const int index=DefaultCatalogIndex(id);
         if(index>=0){ResetConfigDefault(index);++changed;continue;}
         const int what=DefaultPsWhat(id);
-        if(what>=0) {
+        if(what==kTimeOfDayWhat||what==kWeatherWhat) {  // sky rows belong to Nioh3Weather (works with Training off); default = Stock
+            if(SkySet(what,0,1)>=0)++changed;else ++missing;
+        } else if(what>=0) {
             ResolveFrameMeter();char fallback[24];snprintf(fallback,sizeof fallback,"%d",PstToIni(what,PstDefault(what)));
             const int value=PstFromIni(what,atoi(shipped_defaults::Get("Training.Practice",DefaultPsKey(what),fallback)));
             const int got=g_pstSet?g_pstSet(what,value,1):-2;  // -1 is a real value for FrameMeterX / Y (Auto), #156704

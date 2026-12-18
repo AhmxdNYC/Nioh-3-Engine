@@ -22,6 +22,7 @@ static int g_gr_known = 1;
 static uintptr_t g_gr_base;
 static uint32_t g_gr_hi;
 static void (*g_gr_log)(const char*, ...);
+static const char* g_gr_mod = "Training";  // owner named in GrVerify's Report lines (a module DLL sets its own name before GrVerify)
 static struct { const uint8_t* p; size_t n; } g_gr_exec[16];
 static int g_gr_nexec;
 static volatile LONG g_gr_cache[GR_COUNT];  // resolved rva + 1 (0 = not tried, 1 = failed); a race only repeats the same lookup
@@ -129,6 +130,7 @@ static inline uint32_t Grva(uint32_t rva) { return g_gr_known ? rva : Gr_Resolve
 // DllMain: right after the image base is known (PE header only; .text may still be encrypted).
 static void GrInit(uintptr_t base, void (*log)(const char*, ...)) {
     g_gr_base = base; g_gr_log = log;
+    g_gr_nexec = 0;  // a second GrInit must not append the sections again
     const IMAGE_NT_HEADERS64* nt = GrNt();
     g_gr_hi = nt->OptionalHeader.SizeOfImage;
     const IMAGE_SECTION_HEADER* sh = IMAGE_FIRST_SECTION(nt);
@@ -245,6 +247,25 @@ static void GrResolveAllBatch(void) {
     free(pats); free(aoff); free(head); free(next); free(batched); free(hits); free(firstHit);
 }
 
+// Raw-byte decrypt check for a few rvas.json entries (GRV_CODE / GRV_GLOBAL): 1 when every entry's pattern matches at its v2.02 place
+// (known build) or exactly once in the executable sections (other build). Never calls Gr_Resolve, so a check made while SteamStub
+// has not decrypted .text yet cannot cache 0 for those entries (call GrVerify after it returns 1, or after the wait gives up).
+static int GrCodeReady(const uint32_t* rvas, int n) {
+    if (!g_gr_base) return 0;
+    for (int k = 0; k < n; ++k) {
+        const int i = GrIndex(rvas[k]);
+        if (i < 0) return 0;
+        const GrDef* d = &k_grdefs[i];
+        GrPat p; const uint8_t* hit = 0;
+        if ((d->kind != GRV_CODE && d->kind != GRV_GLOBAL) || !GrParse(d->pattern, &p)) return 0;
+        if (g_gr_known) {
+            int ok = 0;
+            __try { ok = GrMatchAt((const uint8_t*)(g_gr_base + GrExpected(d)), &p, 0, 0); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; }
+            if (!ok) return 0;
+        } else if (GrScan(&p, &hit) != 1) return 0;
+    }
+    return 1;
+}
 // Once .text is decrypted: logs "game RVAs (rvas.json, N entries): ..."; returns the number of entries NOT found at their expected
 // place (known build) / not resolved (other build, which also fills the cache so later lookups are a table read).
 static int GrVerify(void) {
@@ -268,7 +289,7 @@ static int GrVerify(void) {
         else {
             ++bad; size_t l = strlen(miss); if (l < sizeof miss - 12) snprintf(miss + l, sizeof miss - l, " %X", d->rva);
             if (!g_gr_known) {  /* #159253: Grva() reads 0 here, the code using it stays off on this build; one Report line */
-                PSkip_NoteAddr("Training", d->rva, d->kind == GRV_IAT ? d->iat : NULL);
+                PSkip_NoteAddr(g_gr_mod, d->rva, d->kind == GRV_IAT ? d->iat : NULL);
             }
         }
     }

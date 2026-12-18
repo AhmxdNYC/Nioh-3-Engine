@@ -357,27 +357,31 @@ void ChangeFrameMeterStyle(int dir) {
     snprintf(g_psNote, sizeof(g_psNote), v < 0 ? "Could not change frame meter style." :
         v ? "Ring style. Saved in Training." : "Row style. Saved in Training.");
 }
-// Global Display sky settings: prefer standalone Mods/Weather/Nioh3Weather.dll, fall back to Training (#38871).
+// Global Display sky settings: owned by the standalone Mods/Weather/Nioh3Weather.dll (#38871, #204526: Training has no sky copy).
 constexpr int kTimeOfDayWhat = 12, kWeatherWhat = 13;
 char g_skyNote[200] = "";
-int SkyGet(int what) {
+// Nioh3Weather exports, resolved on first use (tests point these at a fake module).
+int (*g_wxGet)(int) = nullptr;
+int (*g_wxSet)(int, int, int) = nullptr;
+void ResolveWeather() {
+    if (g_wxGet && g_wxSet) return;
     const HMODULE wm = CoreModule(L"Nioh3Weather");
-    if (wm) {
-        const auto fn = reinterpret_cast<int (*)(int)>(GetProcAddress(wm, "Nioh3Weather_Get"));
-        if (fn) return fn(what);
-    }
-    return PsGet(what);
+    if (!wm) return;
+    g_wxGet = reinterpret_cast<int (*)(int)>(GetProcAddress(wm, "Nioh3Weather_Get"));
+    g_wxSet = reinterpret_cast<int (*)(int, int, int)>(GetProcAddress(wm, "Nioh3Weather_Set"));
+}
+// -1 = no Weather module (Training no longer applies a sky), -2 = Weather is loaded but could not hook this game version
+// (nothing applied, nothing saved).
+int SkyGet(int what) {
+    ResolveWeather();
+    return g_wxGet ? g_wxGet(what) : -1;
 }
 int SkySet(int what, int value, int persist) {
-    const HMODULE wm = CoreModule(L"Nioh3Weather");
-    if (wm) {
-        const auto fn = reinterpret_cast<int (*)(int, int, int)>(GetProcAddress(wm, "Nioh3Weather_Set"));
-        if (fn) return fn(what, value, persist);
-    }
-    ResolveFrameMeter();
-    return g_pstSet ? g_pstSet(what, value, persist) : -1;
+    ResolveWeather();
+    return g_wxSet ? g_wxSet(what, value, persist) : -1;
 }
 void SkyValueText(int id, int value, char* text, size_t cap) {
+    if (value == -2) { snprintf(text, cap, "off: game version"); return; }
     if (value < 0) { snprintf(text, cap, "needs Weather"); return; }
     if (!value) { snprintf(text, cap, "Stock"); return; }
     if (id == kTimeOfDayRow) {
@@ -392,6 +396,7 @@ void SkyValueText(int id, int value, char* text, size_t cap) {
 void ChangeSky(int id, int dir) {
     const int what = id == kTimeOfDayRow ? kTimeOfDayWhat : kWeatherWhat;
     const int cur = SkyGet(what);
+    if (cur == -2) { snprintf(g_skyNote, sizeof(g_skyNote), "Weather & Time of Day could not hook this game version; the sky is not changed. See the Report."); return; }
     if (cur < 0) { snprintf(g_skyNote, sizeof(g_skyNote), "Needs the Weather & Time of Day module (Mods/Weather)."); return; }
     // Left/right select; A/Enter restores the area's own authored sky.
     const int next = dir ? std::clamp(cur + (dir > 0 ? 1 : -1), 0, id == kTimeOfDayRow ? 48 : 5) : 0;
@@ -942,8 +947,8 @@ bool Available(int id) {
     }
 }
 
-constexpr uint32_t cWhite = 0xFFFFFFFF, cGray = 0xFFB4B4B4, cDim = 0xFF8C8C8C, cGreen = 0xFF6CFF6C, cYellow = 0xFF40E6FF,
-                   cOrange = 0xFF3C8CFF, cCyan = 0xFFFFE08C, cGold = 0xFF5AC8F0;
+constexpr uint32_t cWhite = 0xFFDEE9EF, cGray = 0xFF98A3AA, cDim = 0xFF7A848A, cGreen = 0xFFB0D98A, cYellow = 0xFF67B5E5,
+                   cOrange = 0xFF9491F2, cCyan = 0xFFCCC2B4, cGold = 0xFF53A5D4;
 
 const char* NaText(int id) {
     if (id == kVrs) return gpuopt::VrsSupport() == 0 ? "unavailable: waiting for renderer" : "unavailable: hardware VRS unsupported";

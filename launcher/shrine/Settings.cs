@@ -132,7 +132,8 @@ namespace Shrine {
             { "Nioh3ExtraWeapons", "Mods\\ExtraWeapons" },
             { "Nioh3ArtsProficiency", "Mods\\ArtsProficiency" },
             { "Nioh3PlayerLog", "Mods\\PlayerLog" },
-            { "Nioh3TokoyamiWatch", "Mods\\TokoyamiWatch" }
+            { "Nioh3TokoyamiWatch", "Mods\\TokoyamiWatch" },
+            { "Nioh3Weather", "Mods\\Weather" }
         };
 
         // n3manifest.h Keys() table for manifest key rows.

@@ -7,9 +7,15 @@
 //   Nioh3Weather_Set(int what, int value, int save) sets live value and persists to Nioh3Weather.ini
 //   Nioh3Mod_Init(const void* api)                  Layout-2 module entrypoint (returns 7)
 //
-// Reads Nioh3Weather.ini in its own folder (Mods/Weather/Nioh3Weather.ini). On first boot when
-// Nioh3Weather.ini does not exist yet, migrates any saved [Practice] TimeOfDayMin / Weather from
-// Mods/Training/Nioh3Training.ini or root Nioh3Training.ini so players keep their sky settings.
+// Reads Nioh3Weather.ini in its own folder (Mods/Weather/Nioh3Weather.ini). Until [Weather] Migrated=1 is in it,
+// the first boot takes any saved [Practice] TimeOfDayMin / Weather from Mods/Training/Nioh3Training.ini or root
+// Nioh3Training.ini (Mod Forge may have written Nioh3Weather.ini with Stock defaults already), then deletes those
+// keys from the Training ini so no stale sky stays behind. Training has no sky code of its own (#204526).
+//
+// Boot order (#204525 item 1): GrInit in DllMain (PE header only); the worker waits until the hook site's raw bytes
+// show .text is decrypted (GrCodeReady never caches a lookup), then GrVerify fills the RVA table, and only then
+// does any Grva() run. A Grva() before decryption on an unknown build (DLC2) would cache 0 for good.
+// If the hook cannot be installed on this game version, Get/Set return -2: the menu shows it as off and saves nothing.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <stdio.h>
@@ -30,6 +36,7 @@ typedef void (*WxEnvFn)(uint64_t);
 static volatile LONG g_wx_tod = 0;      // 0 = Stock, 1..48 = 0:00..23:30 (30-min steps)
 static volatile LONG g_wx_preset = 0;   // 0 = Stock, 1 Clear, 2 Overcast, 3 Rain, 4 Storm, 5 Snow
 static volatile LONG g_wx_hooked = 0;   // 0 = not tried, 1 = installed, 2 = failed
+static volatile LONG g_wx_ready = 0;    // 1 once .text is decrypted and GrVerify ran: Grva() is safe from then on
 static volatile LONG g_wx_logs = 0;
 static volatile LONG g_wx_saving = 0;
 static int g_wx_evOk = -1;
@@ -76,16 +83,7 @@ static __attribute__((noinline)) uint64_t WxEnvObj(void) {
 
 static __attribute__((noinline)) int WxEnvEvent(void) {
     __try {
-        if (g_wx_evOk < 0) {
-            const uint32_t er = Grva(0xDA7C0);
-            const uint8_t* ep = er ? (const uint8_t*)(B + er) : 0;
-            g_wx_evOk = ep && !memcmp(ep, "\x48\x8B\x0D", 3) && !memcmp(ep + 7, "\x48\x85\xC9\x0F\x85", 5);
-            if (!g_wx_evOk) {
-                Log("WEATHER: event-scene signature DA7C0 differs; sky overrides disabled");
-                PSkip_Off("Weather", "event-scene signature DA7C0", "Weather");
-            }
-        }
-        if (!g_wx_evOk) return 1;
+        if (g_wx_evOk != 1) return 1;  // checked in WxHookInstall; unknown event state never allows an override
         return ((uint8_t (*)(void))(B + Grva(0xDA7C0)))() != 0;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return 1;
@@ -150,12 +148,27 @@ static void WxEnvDetour(uint64_t S) {
 }
 
 static void WxHookInstall(void) {
+    if (!g_wx_ready) return;  // Grva() before decryption + GrVerify could cache 0 on an unknown build
     if (InterlockedCompareExchange(&g_wx_hooked, 2, 0) != 0) return;
     const uint32_t rSite = Grva(0x39B67D);
     const uint32_t rTarget = Grva(0x39BEA4);
-    if (!rSite || !rTarget) {
-        Log("WEATHER: RVA 39B67D/39BEA4 unresolved, sky overrides off");
+    if (!rSite || !rTarget || !Grva(0x4751490)) {
+        Log("WEATHER: RVA 39B67D/39BEA4/4751490 not found on this build, sky overrides off");
+        PSkip_Off("Weather", "hook env 39B67D (RVA not found)", "Weather");
         return;
+    }
+    {   // the event-scene check (cutscenes keep their sky) must work, or nothing is ever applied: fail the hook up front
+        const uint32_t er = Grva(0xDA7C0);
+        const uint8_t* ep = er ? (const uint8_t*)(B + er) : 0;
+        int ok = 0;
+        __try { ok = ep && !memcmp(ep, "\x48\x8B\x0D", 3) && !memcmp(ep + 7, "\x48\x85\xC9\x0F\x85", 5); }
+        __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; }
+        g_wx_evOk = ok;
+        if (!ok) {
+            Log("WEATHER: event-scene signature DA7C0 differs; sky overrides off");
+            PSkip_Off("Weather", "event-scene signature DA7C0", "Weather");
+            return;
+        }
     }
     uint8_t* site = (uint8_t*)(B + rSite);
     if (memcmp(site - 3, "\x48\x8B\xCE", 3) ||
@@ -224,55 +237,68 @@ static void WxLoadIni(int isPoll) {
     }
 }
 
+// 1 when [section] key exists in ini (a value, even an empty one)
+static int WxIniHas(const char* ini, const char* section, const char* key) {
+    char b[8];
+    GetPrivateProfileStringA(section, key, "\x01", b, sizeof b, ini);
+    return b[0] != 1;
+}
+
 static void WxBootstrapIni(void) {
     snprintf(g_wx_ini, sizeof g_wx_ini, "%s\\Nioh3Weather.ini", g_dir);
-    if (GetFileAttributesA(g_wx_ini) != INVALID_FILE_ATTRIBUTES) {
-        WxLoadIni(0);
-        g_wx_iniStamp = WxIniStamp(g_wx_ini);
-        return;
-    }
-    // Migrate legacy [Practice] TimeOfDayMin / Weather from Training INI on first launch if present
+    const int migrated = (int)GetPrivateProfileIntA("Weather", "Migrated", 0, g_wx_ini);
+    WxLoadIni(0);  // Nioh3Weather.ini values (Stock when missing)
+    // Legacy [Practice] TimeOfDayMin / Weather in the Training ini (Mods/Training first, then the root layout-1 file)
     char root[MAX_PATH];
     snprintf(root, sizeof root, "%s", g_dir);
     for (int i = 0; i < 2; ++i) {
         char* s = strrchr(root, '\\');
         if (s) *s = 0;
     }
-    const char* tries[2];
-    char t0[MAX_PATH], t1[MAX_PATH];
-    snprintf(t0, sizeof t0, "%s\\Mods\\Training\\Nioh3Training.ini", root);
-    snprintf(t1, sizeof t1, "%s\\Nioh3Training.ini", root);
-    tries[0] = t0; tries[1] = t1;
-    int tod = 0, wx = 0;
+    char tries[2][MAX_PATH];
+    snprintf(tries[0], MAX_PATH, "%s\\Mods\\Training\\Nioh3Training.ini", root);
+    snprintf(tries[1], MAX_PATH, "%s\\Nioh3Training.ini", root);
+    int took = 0;
     for (int i = 0; i < 2; ++i) {
-        if (GetFileAttributesA(tries[i]) != INVALID_FILE_ATTRIBUTES) {
-            const int mins = (int)GetPrivateProfileIntA("Practice", "TimeOfDayMin", -1, tries[i]);
-            wx = PstClamp(PS_WEATHER, (int)GetPrivateProfileIntA("Practice", "Weather", 0, tries[i]));
-            tod = PstTodFromIni(mins);
-            break;
+        const int hasTod = WxIniHas(tries[i], "Practice", "TimeOfDayMin"), hasWx = WxIniHas(tries[i], "Practice", "Weather");
+        if (!hasTod && !hasWx) continue;
+        if (!migrated && !took) {  // only the first boot takes the old sky; later the Weather ini is the truth
+            const int tod = PstTodFromIni((int)GetPrivateProfileIntA("Practice", "TimeOfDayMin", -1, tries[i]));
+            const int wx = PstClamp(PS_WEATHER, (int)GetPrivateProfileIntA("Practice", "Weather", 0, tries[i]));
+            InterlockedExchange(&g_wx_tod, tod);
+            InterlockedExchange(&g_wx_preset, wx);
+            took = 1;
+            Log("WEATHER: took Weather=%s, TimeOfDayMin=%d from %s", PstWeatherName(wx), PstTodToIni(tod), tries[i]);
         }
+        // the keys are Weather's now: remove them so nothing can bring a stale sky back
+        WritePrivateProfileStringA("Practice", "TimeOfDayMin", NULL, tries[i]);
+        WritePrivateProfileStringA("Practice", "Weather", NULL, tries[i]);
+        WritePrivateProfileStringA(0, 0, 0, tries[i]);
+        Log("WEATHER: removed [Practice] TimeOfDayMin / Weather from %s", tries[i]);
     }
-    InterlockedExchange(&g_wx_tod, tod);
-    InterlockedExchange(&g_wx_preset, wx);
-    WxWriteIni();
-    Log("WEATHER: initialized Nioh3Weather.ini (Weather=%s, TimeOfDayMin=%d)",
-        PstWeatherName(wx), PstTodToIni(tod));
+    if (!migrated || took) {
+        WxWriteIni();
+        WritePrivateProfileStringA("Weather", "Migrated", "1", g_wx_ini);
+        WritePrivateProfileStringA(0, 0, 0, g_wx_ini);
+        Log("WEATHER: Nioh3Weather.ini ready (Weather=%s, TimeOfDayMin=%d%s)",
+            PstWeatherName((int)g_wx_preset), PstTodToIni((int)g_wx_tod), took ? ", from the Training ini" : "");
+    }
+    g_wx_iniStamp = WxIniStamp(g_wx_ini);
 }
 
 static DWORD WINAPI WxWorker(LPVOID p) {
     (void)p;
     WxBootstrapIni();
-    // Wait for Steam DRM code decryption (max 15s) before installing hooks when needed
-    for (int i = 0; i < 150; ++i) {
-        if (GrInit(B, Log), Grva(0x39B67D) != 0) {
-            const uint8_t* site = (const uint8_t*)(B + Grva(0x39B67D));
-            int ok = 0;
-            __try { ok = (site[0] == 0xE8 && !memcmp(site - 3, "\x48\x8B\xCE", 3)); }
-            __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; }
-            if (ok) break;
-        }
-        Sleep(100);
-    }
+    // Wait for SteamStub to decrypt .text (never touch the stub): raw bytes only, nothing cached (GrCodeReady).
+    // Max 60 s like EngineFix's DecryptWaitSeconds; on a build without these patterns GrVerify then reports them missing.
+    static const uint32_t kSent[] = {0x39B67D, 0x39BEA4};
+    const DWORD t0 = GetTickCount();
+    int ready = 0;
+    while (!(ready = GrCodeReady(kSent, 2)) && GetTickCount() - t0 < 60000) Sleep(250);
+    Log("WEATHER: %s after %lu ms", ready ? "code decrypted" : "decrypt wait gave up (hook site pattern not found)",
+        (unsigned long)(GetTickCount() - t0));
+    GrVerify();  // fills the RVA table on an unknown build (DLC2); logs "game RVAs ..."
+    InterlockedExchange(&g_wx_ready, 1);
     for (;;) {
         if ((g_wx_tod || g_wx_preset) && g_wx_hooked == 0) {
             WxHookInstall();
@@ -289,7 +315,10 @@ static DWORD WINAPI WxWorker(LPVOID p) {
     return 0;
 }
 
+// -2 = the hook could not be installed on this game version: the menu must not show a sky that is not applied.
 __declspec(dllexport) int Nioh3Weather_Get(int what) {
+    if (what != PS_TIME_OF_DAY && what != PS_WEATHER) return -1;
+    if (g_wx_hooked == 2) return -2;
     if (what == PS_TIME_OF_DAY) return (int)g_wx_tod;
     if (what == PS_WEATHER) return (int)g_wx_preset;
     return -1;
@@ -297,11 +326,17 @@ __declspec(dllexport) int Nioh3Weather_Get(int what) {
 
 __declspec(dllexport) int Nioh3Weather_Set(int what, int value, int persist) {
     if (what != PS_TIME_OF_DAY && what != PS_WEATHER) return -1;
+    if (g_wx_hooked == 2) return -2;
     const int v = PstClamp(what, value);
-    if (what == PS_TIME_OF_DAY) InterlockedExchange(&g_wx_tod, v);
-    else InterlockedExchange(&g_wx_preset, v);
+    volatile LONG* slot = what == PS_TIME_OF_DAY ? &g_wx_tod : &g_wx_preset;
+    const LONG prev = InterlockedExchange(slot, v);
     InterlockedExchange(&g_wx_logs, 0);
     if ((g_wx_tod || g_wx_preset) && g_wx_hooked == 0) WxHookInstall();
+    if (g_wx_hooked == 2) {  // could not hook this game version: keep the saved choice, apply and save nothing
+        InterlockedExchange(slot, prev);
+        Log("WEATHER: %s -> %d refused (hook failed on this game version)", what == PS_TIME_OF_DAY ? "TimeOfDay" : "Weather", v);
+        return -2;
+    }
     Log("WEATHER: %s -> %d%s", what == PS_TIME_OF_DAY ? "TimeOfDay" : "Weather", v, persist ? " (saved)" : "");
     if (persist) {
         InterlockedIncrement(&g_wx_saving);
@@ -327,6 +362,8 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID x) {
         { char* s = strrchr(g_dir, '\\'); if (s) *s = 0; }
         LogStart();
         Log("Nioh3Weather loaded, base %p", (void*)B);
+        GrInit(B, Log);  // PE header only (.text may still be encrypted); Grva() waits for the worker's GrVerify
+        g_gr_mod = "Weather";
         HANDLE t = CreateThread(0, 0, WxWorker, 0, 0, 0);
         if (t) CloseHandle(t);
     } else if (reason == DLL_PROCESS_DETACH) {

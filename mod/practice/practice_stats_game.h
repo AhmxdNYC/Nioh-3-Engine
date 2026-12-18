@@ -12,9 +12,9 @@ static const char* ScnLogName(unsigned itemId);  // TASK #148001: soul_core_swap
 //                        HP-0 window / infinite Ki.
 //   Hold Ki break      : user #22918, PstHoldBreak (break timers K+0x74 / K+0x7C / ctrl+0x1014 kept running, AI held off while a Training boss is broken).
 //   Ki break log / Hold Ki break v2 / Ki floor depth: user #23013 (notes/human-boss-negative-ki-23013.md designs 1-3), see 'user #23013' below.
-//   Time of day / Weather: user #22942, PstEnvApplyAll from the 39BEA4 call at 39B67D in RenderFrameSettingsApply (PstEnvHookInstall).
-// Gameplay stats remain Practice-only (g_pst_live). Time of day / weather are global Display settings (#38871),
-// applied only to the active gameplay sky outside loading and event scenes; existing [Practice] ini keys stay compatible.
+//   Time of day / Weather: user #22942, now only in Nioh3Weather.dll (mod/weather/weather.c, #204526); Get/Set here relay to it.
+// Gameplay stats remain Practice-only (g_pst_live). Time of day / weather are global Display settings (#38871); Nioh3Weather
+// moves the old [Practice] TimeOfDayMin / Weather keys into Nioh3Weather.ini on its first boot.
 static volatile LONG g_pst_logs; static DWORD g_pst_t; static int g_pst_kiFail, g_pst_kiSeen; static int g_pst_drainOn[N3T_SLOTS];
 static void PstLog(const char* fmt, ...) { if (InterlockedIncrement(&g_pst_logs) > 200) return; char m[400]; va_list ap; va_start(ap, fmt); vsnprintf(m, sizeof m, fmt, ap); va_end(ap); Log("%s", m); }
 // [Practice] ini key per setting (index = PS_*). Rewrite M7: was an if/ternary chain; same names (generated from it).
@@ -64,8 +64,10 @@ static const char* const kPstKey[PS_N] = {
     "BossNumbers",  // PS_BOSS_NUMBERS (human 2026-12-03)
 };
 static const char* PstKey(int what) { return kPstKey[what]; }
+// TimeOfDayMin / Weather belong to Nioh3Weather.ini (#204526): Training never reads, writes or reloads them from [Practice]
+static inline int PstSkyKey(int what) { return what == PS_TIME_OF_DAY || what == PS_WEATHER; }
 static void PstLoadIni(const char* ini) {
-    for (int i = 0; i < PS_N; ++i) g_pst.v[i] = PstFromIni(i, (int)GetPrivateProfileIntA("Practice", PstKey(i), PstToIni(i, PstDefault(i)), ini));
+    for (int i = 0; i < PS_N; ++i) g_pst.v[i] = PstSkyKey(i) ? 0 : PstFromIni(i, (int)GetPrivateProfileIntA("Practice", PstKey(i), PstToIni(i, PstDefault(i)), ini));
     Log("PRACTICE stats (#22389): PlayerInfiniteKi %d, DamageDealtPct %d, DamageTakenPct %d, BossKiDrainPerSec %d, BossSpeedPct %d, PlayerInfiniteNinjutsu %d, PlayerSpeedPct %d, FrameMeter %d, KiDamageDealtPct %d, OneHitKiBreak %d, HoldKiBreak %d, TimeOfDayMin %d, Weather %d (%s)",
         g_pst.v[0], g_pst.v[1], g_pst.v[2], g_pst.v[3], g_pst.v[4], g_pst.v[5], g_pst.v[6], g_pst.v[7], g_pst.v[8], g_pst.v[9], g_pst.v[PS_HOLD_KI_BREAK],
         PstTodToIni(g_pst.v[PS_TIME_OF_DAY]), g_pst.v[PS_WEATHER], PstWeatherName(g_pst.v[PS_WEATHER]));
@@ -76,7 +78,7 @@ static volatile LONG g_pst_saving; static ULONGLONG g_pst_iniStamp;  // ini mtim
 static ULONGLONG PstIniStamp(const char* ini) { WIN32_FILE_ATTRIBUTE_DATA d; if (!GetFileAttributesExA(ini, GetFileExInfoStandard, &d)) return 0; return ((ULONGLONG)d.ftLastWriteTime.dwHighDateTime << 32) | d.ftLastWriteTime.dwLowDateTime; }
 static DWORD WINAPI PstSaveThread(LPVOID p) {
     (void)p; char ini[MAX_PATH], v[16]; snprintf(ini, sizeof ini, "%s\\Nioh3Training.ini", g_dir);
-    for (int i = 0; i < PS_N; ++i) { snprintf(v, sizeof v, "%d", PstToIni(i, g_pst.v[i])); WritePrivateProfileStringA("Practice", PstKey(i), v, ini); }
+    for (int i = 0; i < PS_N; ++i) { if (PstSkyKey(i)) continue; snprintf(v, sizeof v, "%d", PstToIni(i, g_pst.v[i])); WritePrivateProfileStringA("Practice", PstKey(i), v, ini); }
     WritePrivateProfileStringA(0, 0, 0, ini); g_pst_iniStamp = PstIniStamp(ini); InterlockedDecrement(&g_pst_saving); return 0;
 }
 // Once a second: if Nioh3Training.ini changed on disk (not by our own save), re-read [Practice] into memory. Switching OneHitKiBreak (or any toggle) to 0 by hand
@@ -89,7 +91,7 @@ static void PstIniPoll(void) {
     if (!g_pst_iniStamp) { g_pst_iniStamp = st; return; }
     if (st == g_pst_iniStamp) return;
     g_pst_iniStamp = st;
-    for (int i = 0; i < PS_N; ++i) { const int nv = PstClamp(i, PstFromIni(i, (int)GetPrivateProfileIntA("Practice", PstKey(i), PstToIni(i, PstDefault(i)), ini))); if (nv != g_pst.v[i]) { Log("PRACTICE stats: ini changed on disk, %s %d -> %d", PstKey(i), g_pst.v[i], nv); g_pst.v[i] = nv; } }
+    for (int i = 0; i < PS_N; ++i) { if (PstSkyKey(i)) continue; const int nv = PstClamp(i, PstFromIni(i, (int)GetPrivateProfileIntA("Practice", PstKey(i), PstToIni(i, PstDefault(i)), ini))); if (nv != g_pst.v[i]) { Log("PRACTICE stats: ini changed on disk, %s %d -> %d", PstKey(i), g_pst.v[i], nv); g_pst.v[i] = nv; } }
 }
 static __attribute__((noinline)) void PstPlayerKi(void) {
     uint64_t me = PlayerChar(), st = 0;
@@ -563,85 +565,8 @@ static __attribute__((noinline)) void PstHoldBreak(int s, int on) {
         }
     }
 }
-// user #22942 'Time of day' (PS_TIME_OF_DAY) / 'Weather' (PS_WEATHER). Static RE only (re/Nioh3.dump.exe, notes/training-time-of-day-22942.md):
-//   GameUpdateTick 2339C6: S = 164188() = [[[B+0x4751490]] + 0x28] (GetActiveSessionObj) -> RenderFrameSettingsApply 39B570(rcx, rdx, r8 = S); rsi = S there.
-//   39B67A  mov rcx,rsi | 39B67D  call 39BEA4 (-> 39BED0 storm lerp on S: +88 / +7C / +13C8 / +F70 / +F84 / +1968) | 39B684 S+CC = 1e20 s (no clock)
-// Hook: the E8 at 39B67D -> stub 'jmp PstEnvDetour' (S in rcx). The detour calls 39BEA4(S) first (native storm lerp), then, with a player,
-// no load or event scene (IsEventScene DA7C0), and S the active session object, writes S+0xB0 (SkylightDateTime = min / 1440)
-// and the weather preset fields before the renderer consumes S. No Practice session or Training boss is required (#38871).
-// Unknown game/event state fails closed. Stock = no write; a field switched back to Stock is restored once if
-// the game did not re-fill it itself (PstEnvRelease). Game thread, aligned 4-byte float stores.
-typedef void (*PstEnvFn)(uint64_t); static volatile LONG g_pst_env_hooked, g_pst_env_logs;  // 0 not tried, 1 on, 2 failed
-static int g_pst_env_evOk = -1; static uint64_t g_pst_env_S; static PstEnvField g_pst_env_tod, g_pst_env_wx[PS_EF_N];
-static __attribute__((noinline)) uint64_t PstEnvObj(void) { uint64_t g = 0, o = 0, S = 0; if (GrRd64(Grva(0x4751490), &g) && g && Rd64(g, &o) && o) Rd64(o + 0x28, &S); return S; }
-static __attribute__((noinline)) int PstEnvEvent(void) {
-    __try {
-        if (g_pst_env_evOk < 0) {
-            const uint32_t er = Grva(0xDA7C0);
-            const uint8_t* ep = er ? (const uint8_t*)(B + er) : 0;
-            g_pst_env_evOk = ep && !memcmp(ep, "\x48\x8B\x0D", 3) && !memcmp(ep + 7, "\x48\x85\xC9\x0F\x85", 5);  // mov rcx,[rip+..] | test rcx,rcx | jne
-            if (!g_pst_env_evOk) { Log("DISPLAY env: event-scene signature differs; sky overrides disabled"); PSkip_Off("Training", "DISPLAY env event-scene signature DA7C0", g_pst.v[PS_TIME_OF_DAY] ? "TimeOfDayMin" : "Weather"); }  /* #163749 */
-        }
-        if (!g_pst_env_evOk) return 1;  // unknown event state is never permission to override a cutscene
-        return ((uint8_t (*)(void))(B + Grva(0xDA7C0)))() != 0;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return 1; }
-}
-static __attribute__((noinline)) int PstEnvRdF(uint64_t a, float* v) { __try { *v = *(volatile float*)a; return 1; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } }
-// read-only state line (each session start): the values the plan's probe step 1 asks for
-static __attribute__((noinline)) void PstEnvLogState(const char* why) {
-    const uint64_t S = PstEnvObj(); uint64_t w = 0; float f[16] = {0}, storm = -1.0f;
-    static const uint32_t off[16] = {0xB0, 0xAC, 0x7C, 0x80, 0x84, 0x88, 0x8C, 0x90, 0x98, 0xB4, 0xB8, 0xC0, 0xC4, 0xCC, 0x15C8, 0x174};
-    int ok = S != 0;
-    for (int i = 0; i < 16 && ok; ++i) ok = PstEnvRdF(S + off[i], &f[i]);
-    if (GrRd64(Grva(0x4757710), &w) && w) PstEnvRdF(w + 0x2C, &storm);
-    if (!ok) { Log("PRACTICE env (#22942, %s): active RenderConfig S %p not readable (read-only, nothing written)", why, (void*)S); return; }
-    const int m = f[0] >= 0.0f && f[0] < 1.0f ? (int)(f[0] * 1440.0f + 0.5f) : -1;
-    int32_t step = 0; memcpy(&step, &f[15], 4);
-    Log("PRACTICE env (#22942, %s, read-only): S %p SkylightDateTime +B0 %.4f (%02d:%02d) MonthDay +AC %.2f | Cloudy %.3f Temp %.1f Humid %.3f Precip %.3f Fog %.3f Haze %.3f SkyClearly %.3f RainDrop %.3f | Lon %.3f Lat %.3f North %.1f MoonAge %.2f TimeSpanPerDay %g AutoStep %d | storm weight %.3f | event scene %d | ini TimeOfDayMin %d Weather %s",
-        why, (void*)S, f[0], m < 0 ? -1 : m / 60, m < 0 ? -1 : m % 60, f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[8], f[14], f[9], f[10], f[11], f[12], f[13], step, storm, PstEnvEvent(),
-        PstTodToIni(g_pst.v[PS_TIME_OF_DAY]), PstWeatherName(g_pst.v[PS_WEATHER]));
-}
-static __attribute__((noinline)) void PstEnvField1(uint64_t S, uint32_t off, PstEnvField* e, int on, float want, const char* name) {
-    volatile float* p = (volatile float*)(S + off);
-    __try {
-        const float cur = *p;
-        if (on) {
-            if (!e->wrote && !PstEnvSane(cur)) return;  // garbage S: never write
-            const uint32_t r0 = e->refills, f0 = e->frames, first = !e->wrote;
-            *p = PstEnvApply(e, cur, want);
-            if (first && InterlockedIncrement(&g_pst_env_logs) <= 60) Log("PRACTICE env: %s S+%X %.4f -> %.4f (override on)", name, off, cur, want);
-            if (f0 == 0 && e->frames == 1 && InterlockedIncrement(&g_pst_env_logs) <= 60)  // the plan's open question: does the game re-fill S each frame?
-                Log("PRACTICE env: %s S+%X reads %.4f one frame after our write: %s", name, off, cur, e->refills > r0 ? "re-filled by the game each frame" : "kept (no per-frame re-fill; the saved stock value is restored on Stock)");
-        } else if (e->wrote) {
-            float o = 0; const float last = e->last;
-            if (PstEnvRelease(e, cur, &o)) *p = o;
-            if (InterlockedIncrement(&g_pst_env_logs) <= 60) Log("PRACTICE env: %s S+%X back to Stock (now %.4f, our last %.4f%s)", name, off, cur, last, cur == last ? ", restored the saved stock value" : ", the game already re-filled it");
-        }
-    } __except (EXCEPTION_EXECUTE_HANDLER) { e->wrote = 0; }
-}
-static __attribute__((noinline)) void PstEnvApplyAll(uint64_t S) {
-    static const char* const nm[PS_EF_N] = {"Cloudy", "Temperature", "Humidity", "Precipitation", "Foggy", "Hazy", "SkyClearly", "RainDropPrecipitation", "FogKeyLightScatter", "GustPower", "GustIntervalPower", "Tree2WindScaler"};
-    const int tod = g_pst.v[PS_TIME_OF_DAY], wx = g_pst.v[PS_WEATHER];
-    int any = g_pst_env_tod.wrote; for (int f = 0; f < PS_EF_N && !any; ++f) any = g_pst_env_wx[f].wrote;
-    if (!any && !tod && !wx) return;  // all Stock and nothing to give back: no game-state reads
-    const uint8_t* gs = GameState();
-    // A non-active or loading RenderConfig is not ours to write, even for restoration. A retained override
-    // on the same object can be restored after loading; a changed object drops the old pointer below.
-    // Check this before calling the native player/event getters during a transition.
-    if (!gs || gs[2] || !S || S != PstEnvObj()) return;
-    const int scope = PstEnvScope(1, 0, 1, PlayerChar() != 0, PstEnvEvent());
-    if (S != g_pst_env_S) {  // another stage / RenderConfig: forget the old one (its fields are not ours to restore)
-        if (g_pst_env_S && InterlockedIncrement(&g_pst_env_logs) <= 60) Log("PRACTICE env: RenderConfig S %p -> %p", (void*)g_pst_env_S, (void*)S);
-        g_pst_env_S = S; memset(&g_pst_env_tod, 0, sizeof g_pst_env_tod); memset(g_pst_env_wx, 0, sizeof g_pst_env_wx);
-    }
-    const int live = scope == 2;  // global gameplay override, independent of Practice / Training boss state
-    PstEnvField1(S, 0xB0, &g_pst_env_tod, live && tod > 0, PstTodFraction(tod), "SkylightDateTime");
-    for (int f = 0; f < PS_EF_N; ++f) { float v = 0; const int on = live && PstWeatherValue(wx, f, &v); if (on || g_pst_env_wx[f].wrote) PstEnvField1(S, PstEnvFieldOff(f), &g_pst_env_wx[f], on, v, nm[f]); }
-}
-static void PstEnvDetour(uint64_t S) {
-    ((PstEnvFn)(B + Grva(0x39BEA4)))(S);
-    __try { PstEnvApplyAll(S); } __except (EXCEPTION_EXECUTE_HANDLER) { }
-}
+// Time of day / Weather (user #22942, #38871) live in the standalone Nioh3Weather.dll (Mods/Weather), which owns the 39B67D hook.
+// Training keeps no sky copy (#204526); its PracticeStat Get/Set for PS_TIME_OF_DAY / PS_WEATHER only relay to that module.
 static int PstWeatherModGet(int what) {
     HMODULE wm = N3ModA("Nioh3Weather");
     if (!wm) return -1;
@@ -654,19 +579,6 @@ static int PstWeatherModSet(int what, int value, int persist) {
     int (*fn)(int, int, int) = (int (*)(int, int, int))GetProcAddress(wm, "Nioh3Weather_Set");
     return fn ? fn(what, value, persist) : -1;
 }
-static void PstEnvHookInstall(void) {
-    if (N3ModA("Nioh3Weather")) { g_pst_env_hooked = 1; return; }  // standalone Nioh3Weather.dll owns 39B67D
-    if (g_pst_env_hooked) return;
-    g_pst_env_hooked = 2;
-    uint8_t* site = (uint8_t*)(B + Grva(0x39B67D));
-    // site - 3: mov rcx,rsi (then call 39BEA4); 39BEA4: sub rsp,28h | mov rdx,rcx | mov rcx,[rip+..] (the storm lerp wrapper)
-    if (!Grva(0x39B67D) || memcmp(site - 3, "\x48\x8B\xCE", 3) || memcmp((void*)(B + Grva(0x39BEA4)), "\x48\x83\xEC\x28\x48\x8B\xD1\x48\x8B\x0D", 10)) { Log("hook env 39B67D: bytes differ, time of day / weather off"); PSkip_Off("Training", "hook env 39B67D", g_pst.v[PS_TIME_OF_DAY] ? "TimeOfDayMin" : "Weather");  /* #163749 */ return; }
-    uint8_t* s = NearPage(site); if (!s) { Log("hook env 39B67D: no stub page, off"); return; }
-    uint8_t* p = E_mov_rax(s, (uint64_t)PstEnvDetour); *p++ = 0xFF; *p++ = 0xE0; FlushInstructionCache(GetCurrentProcess(), s, 16);
-    if (NfPatchCall(site, B + Grva(0x39BEA4), s, "env 39B67D")) { g_pst_env_hooked = 1;
-        Log("hook env 39B67D: on (user #22942: TimeOfDayMin %d, Weather %s)", PstTodToIni(g_pst.v[PS_TIME_OF_DAY]), PstWeatherName(g_pst.v[PS_WEATHER])); }
-}
-static int g_pst_env_sess;
 static void DrTick(int on); static void DrFail(void);  // darkrealm_game.h
 static void NkmTick(int live);  // user #23400 negative Ki meter (negki_meter_game.h)
 static void BnTick(int live);  // human 2026-12-03 boss HP / Ki numbers (boss_numbers_game.h)
@@ -677,9 +589,6 @@ static void PstTick(void) {
     const int dt = g_pst_t ? (int)(now - g_pst_t) : 50; g_pst_t = now;
     if (GameState() && GameState()[2]) { __try { NkmTick(0); BnTick(0); } __except (EXCEPTION_EXECUTE_HANDLER) { } return; }  // loading (#23400: no stale negative Ki meter over a load)
     PstIniPoll();
-    // Install independently of Practice. The detour still requires the active gameplay sky and fails
-    // closed during loading, without a player, or in an event scene (including an unknown signature).
-    if ((g_pst.v[PS_TIME_OF_DAY] || g_pst.v[PS_WEATHER]) && !g_pst_env_hooked) PstEnvHookInstall();
     PstResetFightTick();
     int live = g_tr.active != 0;
     for (int s = 0; s < N3T_SLOTS && !live; ++s) if (BvActor(s)) live = 1;
@@ -688,11 +597,6 @@ static void PstTick(void) {
     __try { NkmTick(live); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // user #23400 negative Ki meter (read only; clears itself when not live)
     __try { BnTick(live); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // human 2026-12-03 boss HP / Ki numbers (read only)
     __try { BhkTick(live); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // human 2026-12-03 boss action keyboard shortcuts
-    {   // user #22942: one read-only line of the sky time / weather at each session start (Training boss alive, then a Practice session)
-        const int sess = live ? 1 + (g_tr.active != 0) : 0;
-        if (sess > g_pst_env_sess) PstEnvLogState(g_tr.active ? "Practice session start" : "Training boss alive");
-        g_pst_env_sess = sess;
-    }
     if (g_pst.v[PS_PLAYER_INF_SOUL] || g_cfg_sm) PstPlayerSoul(g_pst.v[PS_PLAYER_INF_SOUL] != 0);  // pc #57367: everywhere (+ #126913 style meter, read only)
     else memset(g_soul_have, 0, sizeof g_soul_have);
     if ((g_pst.v[PS_SOUL_DMG] != 100 || g_pst.v[PS_SOUL_DMG_TF] != 100) && !g_hpdmg_hooked) HpDmgHookInstall("soul core damage (TASK #136492)");  // everywhere, like infinite soul core
@@ -732,18 +636,12 @@ N3T_API int Nioh3Training_ResetFight(void) {
 // C API for Practice pages and Display time/weather rows. what = PS_* (practice_stats.h).
 // Get: the value (-1 = bad what). Set: value clamped (PS_PLAYER_INF_KI: -1 flips), persist = save [Practice] in Nioh3Training.ini; returns the new value.
 N3T_API int Nioh3Training_PracticeStatGet(int what) {
-    if (what == PS_TIME_OF_DAY || what == PS_WEATHER) {
-        const int wv = PstWeatherModGet(what);
-        if (wv >= 0) return wv;
-    }
+    if (what == PS_TIME_OF_DAY || what == PS_WEATHER) return PstWeatherModGet(what);  // -1 no Weather module, -2 it could not hook this game
     return what >= 0 && what < PS_N ? g_pst.v[what] : -1;
 }
 N3T_API int Nioh3Training_PracticeStatSet(int what, int value, int persist) {
     if (what < 0 || what >= PS_N) return -1;
-    if (what == PS_TIME_OF_DAY || what == PS_WEATHER) {
-        const int wv = PstWeatherModSet(what, value, persist);
-        if (wv >= 0) { g_pst.v[what] = wv; return wv; }
-    }
+    if (what == PS_TIME_OF_DAY || what == PS_WEATHER) return PstWeatherModSet(what, value, persist);  // Nioh3Weather.ini, never [Practice]
     if (PstIsToggle(what) && value < 0) value = !g_pst.v[what];
     const int v = g_pst.v[what] = PstClamp(what, value);
     if (what == PS_FRAME_METER) {  // human #45946: the master 'Frame meter' switch must hide the whole meter (player row, I-FR row, Ki window), not just the boss row
@@ -755,7 +653,6 @@ N3T_API int Nioh3Training_PracticeStatSet(int what, int value, int persist) {
     if (what == PS_KI_DEALT || what == PS_ONE_HIT_KI) InterlockedExchange(&g_pst_ki_logs, 0);
     if (what == PS_BOSS_KI_DRAIN) for (int s = 0; s < N3T_SLOTS; ++s) g_pst_drainOn[s] = 0;
     if (what == PS_BOSS_SPEED || what == PS_PLAYER_SPEED) InterlockedExchange(&g_pst_spd_logs, 0);
-    if (what == PS_TIME_OF_DAY || what == PS_WEATHER) InterlockedExchange(&g_pst_env_logs, 0);
     if (what == PS_KI_LOG || what == PS_KI_FLOOR) { InterlockedExchange(&g_kl_lines, 0); InterlockedExchange(&g_kf_logs, 0); }
     InterlockedExchange(&g_pst_logs, 0);
     Log("PRACTICE stats: %s -> %d%s", PstKey(what), v, persist ? " (saved to ini)" : "");

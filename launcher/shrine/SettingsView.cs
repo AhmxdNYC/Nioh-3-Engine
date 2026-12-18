@@ -22,7 +22,8 @@ namespace Shrine {
             showExperimental = show;
             var btn = Find<Button>("ShowExperimental");
             btn.Content = show ? "Advanced: On" : "Advanced: Off";
-            btn.BorderBrush = Brush(show ? "#A89A6C" : "#2A241C");
+            btn.BorderBrush = Brush(show ? "#3E3A34" : "#302D28");
+            btn.Foreground = Brush(show ? "#EFE9DE" : "#AAA398");
             Run(RefreshSettings);
         }
 
@@ -66,7 +67,7 @@ namespace Shrine {
                 resetBtn.IsEnabled = false;
                 sRows.Children.Add(new TextBlock {
                     Text = "Choose the game folder to view and edit mod settings.",
-                    Foreground = Brush("#C4BEB0"), Margin = new Thickness(4, 8, 4, 8)
+                    Foreground = Brush("#8A847A"), Margin = new Thickness(4, 8, 4, 8)
                 });
                 return;
             }
@@ -105,11 +106,11 @@ namespace Shrine {
             }
 
             catList.Children.Add(new TextBlock {
-                Text = "MODS",
-                Foreground = Brush("#A89A6C"),
-                FontSize = 11,
+                Text = "Mods",
+                Foreground = Brush("#8A847A"),
+                FontSize = 11.5,
                 FontWeight = FontWeights.SemiBold,
-                Margin = new Thickness(8, 4, 8, 6)
+                Margin = new Thickness(8, 4, 8, 8)
             });
 
             foreach (var bucket in modBuckets) {
@@ -123,24 +124,26 @@ namespace Shrine {
                 var modRow = new DockPanel { Cursor = Cursors.Hand };
                 var modCard = new Border {
                     Child = modRow,
-                    CornerRadius = new CornerRadius(3),
+                    CornerRadius = new CornerRadius(6),
                     BorderThickness = new Thickness(1),
                     Margin = new Thickness(0, 0, 0, 3)
                 };
-                bool litMod = modContainsActive || isExpanded;
+                bool litMod = modContainsActive && !isMulti;
                 AttachRowHover(modCard,
-                    litMod ? "#241C14" : "#15110E",
-                    litMod ? "#8C703A" : "#251E18",
-                    "#2D2318",
-                    "#C8A858");
+                    litMod ? "#262421" : "#00000000",
+                    litMod ? "#38342E" : "#00000000",
+                    "#22201D",
+                    "#302D28");
                 modRow.Children.Add(new Border {
-                    Width = 3,
-                    Background = Brush(modContainsActive ? "#F6D86B" : isExpanded ? "#C83E28" : "#00000000"),
-                    CornerRadius = new CornerRadius(2, 0, 0, 2)
+                    Width = 2,
+                    Background = Brush(litMod ? "#D4A553" : "#00000000"),
+                    CornerRadius = new CornerRadius(1),
+                    Margin = new Thickness(0, 5, 0, 5)
                 });
                 var cnt = new TextBlock {
                     Text = modItemCount.ToString(CultureInfo.InvariantCulture),
-                    Foreground = Brush(litMod ? "#F6D86B" : "#8C8274"),
+                    Foreground = Brush("#8A847A"),
+                    FontFamily = new FontFamily("Consolas"),
                     FontSize = 11.5,
                     Margin = new Thickness(6, 7, 8, 7),
                     VerticalAlignment = VerticalAlignment.Center
@@ -152,7 +155,7 @@ namespace Shrine {
                 if (isMulti) {
                     labelWrap.Children.Add(new TextBlock {
                         Text = isExpanded ? "▾" : "▸",
-                        Foreground = Brush(litMod ? "#F6D86B" : "#9A9182"),
+                        Foreground = Brush("#8A847A"),
                         FontSize = 11,
                         Width = 14,
                         VerticalAlignment = VerticalAlignment.Center
@@ -160,9 +163,9 @@ namespace Shrine {
                 }
                 labelWrap.Children.Add(new TextBlock {
                     Text = modTitle,
-                    Foreground = Brush(litMod ? "#F6EFE2" : "#D4CCC0"),
+                    Foreground = Brush(modContainsActive || isExpanded ? "#EFE9DE" : "#AAA398"),
                     FontSize = 13,
-                    FontWeight = litMod ? FontWeights.SemiBold : FontWeights.Normal,
+                    FontWeight = (modContainsActive || isExpanded) ? FontWeights.SemiBold : FontWeights.Normal,
                     TextTrimming = TextTrimming.CharacterEllipsis,
                     VerticalAlignment = VerticalAlignment.Center
                 });
@@ -197,23 +200,25 @@ namespace Shrine {
                         var subRow = new DockPanel { Cursor = Cursors.Hand };
                         var subCard = new Border {
                             Child = subRow,
-                            CornerRadius = new CornerRadius(3),
+                            CornerRadius = new CornerRadius(6),
                             BorderThickness = new Thickness(1),
-                            Margin = new Thickness(14, 0, 0, 2)
+                            Margin = new Thickness(12, 0, 0, 2)
                         };
                         AttachRowHover(subCard,
-                            active ? "#2C2217" : "#120F0D",
-                            active ? "#C8A858" : "#00000000",
-                            active ? "#33271A" : "#1E1813",
-                            active ? "#F6D86B" : "#5A492F");
+                            active ? "#262421" : "#00000000",
+                            active ? "#38342E" : "#00000000",
+                            active ? "#2B2825" : "#22201D",
+                            active ? "#3E3A34" : "#2A2723");
                         subRow.Children.Add(new Border {
-                            Width = 3,
-                            Background = Brush(active ? "#F6D86B" : "#3A3024"),
-                            CornerRadius = new CornerRadius(2, 0, 0, 2)
+                            Width = 2,
+                            Background = Brush(active ? "#D4A553" : "#00000000"),
+                            CornerRadius = new CornerRadius(1),
+                            Margin = new Thickness(0, 5, 0, 5)
                         });
                         var subCnt = new TextBlock {
                             Text = catCount.ToString(CultureInfo.InvariantCulture),
-                            Foreground = Brush(active ? "#F6D86B" : "#7F7669"),
+                            Foreground = Brush(active ? "#AAA398" : "#746E65"),
+                            FontFamily = new FontFamily("Consolas"),
                             FontSize = 11,
                             Margin = new Thickness(6, 5, 8, 5),
                             VerticalAlignment = VerticalAlignment.Center
@@ -222,7 +227,7 @@ namespace Shrine {
                         subRow.Children.Add(subCnt);
                         subRow.Children.Add(new TextBlock {
                             Text = cat.Name,
-                            Foreground = Brush(active ? "#F6EFE2" : "#B5AC9E"),
+                            Foreground = Brush(active ? "#EFE9DE" : "#AAA398"),
                             FontSize = 12.5,
                             FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal,
                             Margin = new Thickness(8, 5, 4, 5),
@@ -256,7 +261,7 @@ namespace Shrine {
                 if (hits.Count == 0) {
                     sRows.Children.Add(new TextBlock {
                         Text = "No settings match \"" + query.Trim() + "\". Try toggling Advanced: On or press Esc to clear.",
-                        Foreground = Brush("#C4BEB0"), Margin = new Thickness(4, 8, 4, 8), TextWrapping = TextWrapping.Wrap
+                        Foreground = Brush("#8A847A"), Margin = new Thickness(4, 8, 4, 8), TextWrapping = TextWrapping.Wrap
                     });
                     return;
                 }
@@ -266,8 +271,8 @@ namespace Shrine {
                         lastCat = pair.Item1.Id;
                         sRows.Children.Add(new TextBlock {
                             Text = pair.Item1.Group + " › " + pair.Item1.Name + "  (" + pair.Item1.IniDisplay + ")",
-                            Foreground = Brush("#A89A6C"), FontSize = 12, FontWeight = FontWeights.SemiBold,
-                            Margin = new Thickness(2, sRows.Children.Count == 0 ? 2 : 10, 2, 4)
+                            Foreground = Brush("#AAA398"), FontSize = 12, FontWeight = FontWeights.SemiBold,
+                            Margin = new Thickness(2, sRows.Children.Count == 0 ? 2 : 12, 2, 6)
                         });
                     }
                     sRows.Children.Add(SettingRow(pair.Item2));
@@ -295,40 +300,37 @@ namespace Shrine {
 
         FrameworkElement SettingRow(SettingItem item) {
             var row = new DockPanel { LastChildFill = true };
-            bool lit = item.IsModified || (item.Kind == SettingKind.Toggle && item.IsToggleOn());
             var card = new Border {
                 Child = row,
-                CornerRadius = new CornerRadius(3),
+                CornerRadius = new CornerRadius(8),
                 BorderThickness = new Thickness(1),
                 Margin = new Thickness(0, 0, 0, 6)
             };
-            AttachRowHover(card,
-                lit ? "#181310" : "#13100E",
-                lit ? "#3B3022" : "#26201A",
-                "#211A14",
-                lit ? "#A88B4A" : "#6E5A38");
-            row.Children.Add(new Border { Width = 4, Background = Brush(lit ? "#F6D86B" : "#383027"), CornerRadius = new CornerRadius(2, 0, 0, 2) });
+            AttachRowHover(card, "#1C1A18", "#2A2723", "#22201D", "#3A3630");
 
             FrameworkElement control = BuildSettingControl(item);
             DockPanel.SetDock(control, Dock.Right);
             row.Children.Add(control);
 
-            var text = new StackPanel { Margin = new Thickness(12, 8, 10, 8) };
+            var text = new StackPanel { Margin = new Thickness(14, 10, 10, 10) };
             var head = new WrapPanel { Orientation = Orientation.Horizontal };
             head.Children.Add(new TextBlock {
                 Text = item.Label,
-                Foreground = Brush("#F2ECE0"),
+                Foreground = Brush("#EFE9DE"),
                 FontWeight = FontWeights.SemiBold,
+                FontSize = 13.5,
                 VerticalAlignment = VerticalAlignment.Center
             });
             bool gameRunning = LiveBridge.IsGameRunning();
             if (item.Apply == ApplyMode.Live) {
-                head.Children.Add(Pill("LIVE", "#F6D86B", "#2A2013", item.ApplyNote + " while Nioh 3 is running"));
+                var liveP = Pill("LIVE", "#7AD4A6", "#18241E", item.ApplyNote + " while Nioh 3 is running");
+                liveP.BorderBrush = Brush("#2D4A3B");
+                head.Children.Add(liveP);
             } else if (gameRunning) {
-                head.Children.Add(Pill("NEXT LAUNCH", "#C4BEB0", "#1C1814", "Game is running — takes effect on next launch"));
+                head.Children.Add(Pill("NEXT LAUNCH", "#8A847A", "#24221F", "Game is running — takes effect on next launch"));
             }
             if (item.Experimental) {
-                head.Children.Add(Pill("ADV", "#C8A858", "#1C1712", "Advanced / experimental setting"));
+                head.Children.Add(Pill("Advanced", "#AAA398", "#24221F", "Advanced / experimental setting"));
             }
             text.Children.Add(head);
 
@@ -336,7 +338,7 @@ namespace Shrine {
             if (!string.IsNullOrWhiteSpace(item.Help)) detail += " — " + item.Help;
             text.Children.Add(new TextBlock {
                 Text = detail,
-                Foreground = Brush("#B3AA9C"),
+                Foreground = Brush("#8A847A"),
                 FontSize = 12,
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 3, 0, 0)
@@ -358,7 +360,7 @@ namespace Shrine {
                     Padding = new Thickness(8, 4, 8, 4),
                     FontSize = 11.5,
                     Margin = new Thickness(7, 0, 0, 0),
-                    Foreground = Brush("#C8B894"),
+                    Foreground = Brush("#AAA398"),
                     ToolTip = "Reset " + item.Label + " to default (" + item.DefaultValue + ")"
                 };
                 resetBtn.Click += delegate {
@@ -378,13 +380,11 @@ namespace Shrine {
                 string nextVal = on ? (item.ToggleFalseRaw ?? "0") : (item.ToggleTrueRaw ?? "1");
                 var btn = new Button {
                     Content = on ? "On" : "Off",
-                    Width = 86,
+                    Width = 82,
                     Padding = new Thickness(10, 5, 10, 5),
-                    Background = Brush(on ? "#2A2013" : "#15110F"),
-                    BorderBrush = Brush(on ? "#C8A858" : "#342B22"),
-                    Foreground = Brush(on ? "#F6D86B" : "#9A9182"),
                     FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal
                 };
+                StyleToggleButton(btn, on);
                 btn.Click += delegate {
                     Run(delegate {
                         var res = settingsStore.SetValue(item, nextVal);
@@ -440,7 +440,8 @@ namespace Shrine {
 
                 var valText = new TextBlock {
                     Text = SettingsStore.FormatNumber(item, cur),
-                    Foreground = Brush("#F2D25A"),
+                    Foreground = Brush("#EFE9DE"),
+                    FontFamily = new FontFamily("Consolas"),
                     FontWeight = FontWeights.SemiBold,
                     FontSize = 13,
                     MinWidth = 48,
@@ -507,10 +508,10 @@ namespace Shrine {
                     Text = item.Value ?? "",
                     Width = 196,
                     Padding = new Thickness(8, 5, 8, 5),
-                    Background = Brush("#0E0B09"),
-                    Foreground = Brush("#ECE8DE"),
-                    BorderBrush = Brush("#3A342C"),
-                    CaretBrush = Brush("#F2D25A"),
+                    Background = Brush("#161513"),
+                    Foreground = Brush("#EFE9DE"),
+                    BorderBrush = Brush("#302D28"),
+                    CaretBrush = Brush("#D4A553"),
                     VerticalContentAlignment = VerticalAlignment.Center,
                     ToolTip = "Type a new value and press Enter or click away to save"
                 };
@@ -543,8 +544,9 @@ namespace Shrine {
             // Manual
             wrap.Children.Add(new TextBlock {
                 Text = item.DisplayValue(),
-                Foreground = Brush("#8C8678"),
-                FontSize = 13,
+                Foreground = Brush("#8A847A"),
+                FontFamily = new FontFamily("Consolas"),
+                FontSize = 12.5,
                 MaxWidth = 220,
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 ToolTip = "Edit directly in " + item.IniDisplay

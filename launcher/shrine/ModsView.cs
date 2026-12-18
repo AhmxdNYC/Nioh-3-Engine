@@ -71,9 +71,9 @@ namespace Shrine {
 
         void StyleFilterBtn(Button btn, bool active) {
             if (btn == null) return;
-            btn.BorderBrush = Brush(active ? "#C8A858" : "#342B22");
-            btn.Foreground = Brush(active ? "#F6D86B" : "#9A9182");
-            btn.Background = Brush(active ? "#2A2013" : "#15110F");
+            btn.BorderBrush = Brush(active ? "#3E3A34" : "#2A2723");
+            btn.Foreground = Brush(active ? "#EFE9DE" : "#8A847A");
+            btn.Background = Brush(active ? "#2C2925" : "#1C1A18");
             btn.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
         }
 
@@ -103,10 +103,10 @@ namespace Shrine {
             activeIconPopup = popup;
 
             var outer = new Border {
-                Background = Brush("#15110E"),
-                BorderBrush = Brush("#C8A858"),
-                BorderThickness = new Thickness(1.2),
-                CornerRadius = new CornerRadius(5),
+                Background = Brush("#1C1A18"),
+                BorderBrush = Brush("#3A3630"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(12, 10, 12, 10),
                 Width = 376,
                 MaxHeight = 380
@@ -117,7 +117,7 @@ namespace Shrine {
                 Content = "Clear",
                 Padding = new Thickness(9, 3, 9, 3),
                 FontSize = 11.5,
-                Foreground = Brush("#D48A78"),
+                Foreground = Brush("#F29194"),
                 ToolTip = "Remove custom icon from this mod"
             };
             DockPanel.SetDock(clearBtn, Dock.Right);
@@ -133,7 +133,7 @@ namespace Shrine {
             head.Children.Add(clearBtn);
             head.Children.Add(new TextBlock {
                 Text = "Choose icon · " + names.Shown(item.Name, item.DisplayName),
-                Foreground = Brush("#F6D86B"),
+                Foreground = Brush("#EFE9DE"),
                 FontWeight = FontWeights.SemiBold,
                 FontSize = 12.5,
                 TextTrimming = TextTrimming.CharacterEllipsis,
@@ -150,9 +150,9 @@ namespace Shrine {
             string currentIcon = modIcons.Get(item.Name);
             foreach (var grp in ModIcons.Library) {
                 groupsPanel.Children.Add(new TextBlock {
-                    Text = grp.Title.ToUpperInvariant(),
-                    Foreground = Brush("#A89A6C"),
-                    FontSize = 10.5,
+                    Text = grp.Title,
+                    Foreground = Brush("#8A847A"),
+                    FontSize = 11.5,
                     FontWeight = FontWeights.SemiBold,
                     Margin = new Thickness(2, groupsPanel.Children.Count == 0 ? 0 : 8, 2, 4)
                 });
@@ -171,8 +171,8 @@ namespace Shrine {
                         Width = 38, Height = 34,
                         Padding = new Thickness(0),
                         Margin = new Thickness(0, 0, 4, 4),
-                        Background = Brush(isSel ? "#352613" : "#1C1612"),
-                        BorderBrush = Brush(isSel ? "#F6D86B" : "#342B22")
+                        Background = Brush(isSel ? "#2E2B27" : "#24221F"),
+                        BorderBrush = Brush(isSel ? "#D4A553" : "#302D28")
                     };
                     btn.Click += delegate {
                         popup.IsOpen = false;
@@ -197,8 +197,8 @@ namespace Shrine {
                 Padding = new Thickness(10, 4, 10, 4),
                 FontSize = 12,
                 Margin = new Thickness(6, 0, 0, 0),
-                BorderBrush = Brush("#C8A858"),
-                Foreground = Brush("#F6D86B")
+                BorderBrush = Brush("#3E3A34"),
+                Foreground = Brush("#EFE9DE")
             };
             DockPanel.SetDock(applyCustom, Dock.Right);
             var customBox = new TextBox {
@@ -224,7 +224,7 @@ namespace Shrine {
             };
             customRow.Children.Add(new TextBlock {
                 Text = "Custom (Win+.):",
-                Foreground = Brush("#9A9182"),
+                Foreground = Brush("#8A847A"),
                 FontSize = 11.5,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(0, 0, 8, 0)
@@ -323,7 +323,7 @@ namespace Shrine {
                 };
                 banner.MouseLeave += delegate {
                     if (banner.Visibility != Visibility.Visible) return;
-                    string curAccent = "#F6D86B";
+                    string curAccent = "#D4A553";
                     var bar = Find<Border>("ImportNoticeProgress");
                     var scb = bar != null ? bar.Background as SolidColorBrush : null;
                     if (scb != null) curAccent = scb.Color.ToString();
@@ -331,19 +331,21 @@ namespace Shrine {
                 };
             }
             body.Children.Clear();
-            banner.BorderBrush = Brush(accentHex);
-            banner.Background = Brush(accentHex == "#F2A93B" ? "#24190F" : accentHex == "#7CB369" ? "#131C14" : "#1F1A10");
+            bool isWarn = accentHex == "#E0A44B";
+            bool isOk = accentHex == "#4CC38A";
+            banner.BorderBrush = Brush(isWarn ? "#4F3D23" : isOk ? "#2D4A3B" : "#3A3630");
+            banner.Background = Brush(isWarn ? "#211B14" : isOk ? "#16201B" : "#1C1A18");
             body.Children.Add(new TextBlock {
                 Text = title,
-                Foreground = Brush(accentHex),
+                Foreground = Brush(isWarn ? "#E5B567" : isOk ? "#8AD9B0" : "#EFE9DE"),
                 FontWeight = FontWeights.SemiBold,
-                FontSize = 14,
+                FontSize = 13.5,
                 TextWrapping = TextWrapping.Wrap
             });
             foreach (string line in details) {
                 body.Children.Add(new TextBlock {
                     Text = "• " + line,
-                    Foreground = Brush("#ECE8DE"),
+                    Foreground = Brush("#AAA398"),
                     FontSize = 12,
                     TextWrapping = TextWrapping.Wrap,
                     Margin = new Thickness(4, 3, 0, 0)
@@ -466,19 +468,19 @@ namespace Shrine {
                 string accent;
                 if (ok == 0 && errors.Count > 0) {
                     heading = "Could not import dropped item";
-                    accent = "#F2A93B";
+                    accent = "#E0A44B";
                     ForgeAudio.Play(ForgeSound.Warn);
                 } else if (anyAutoFix && errors.Count == 0) {
                     heading = "Auto-fixed for coexistence & imported (starts Off)";
-                    accent = "#F2D25A";
+                    accent = "#D4A553";
                     ForgeAudio.Play(ForgeSound.ForgeImport);
                 } else if (errors.Count > 0) {
                     heading = "Imported with " + errors.Count + " skipped item" + (errors.Count == 1 ? "" : "s");
-                    accent = "#F2A93B";
+                    accent = "#E0A44B";
                     ForgeAudio.Play(ForgeSound.Warn);
                 } else {
                     heading = "Imported cleanly (starts Off — toggle On when ready)";
-                    accent = "#7CB369";
+                    accent = "#4CC38A";
                     ForgeAudio.Play(ForgeSound.ForgeImport);
                 }
                 ShowImportNotice(heading, accent, noticeLines);
@@ -541,8 +543,8 @@ namespace Shrine {
                     warnings.Children.Add(ActionSeal(
                         "Outdated mod" + (currentCompat.EnabledOutdated.Count == 1 ? "" : "s") + " incompatible with DLC2",
                         msg,
-                        "Disable Outdated",
-                        "#E85A3F", "#2B120E", "#FFD6CC", "#4A1710",
+                        "Disable outdated",
+                        "#E5484D", "#241616", "#F29194", "#2E1A1A",
                         delegate { Run(delegate { DisableOutdatedMods(); }); }));
                 }
                 if (currentCompat.DuplicateLoaders.Count > 0) {
@@ -552,8 +554,8 @@ namespace Shrine {
                     warnings.Children.Add(ActionSeal(
                         "Duplicate ASI loader detected (" + dupList + ")",
                         "Multiple Ultimate ASI Loaders can load every .asi twice and cause freezes or crashes. Click to safely park " + extraList + " and keep " + currentCompat.PrimaryLoader + ".",
-                        "Remove Extra Loader",
-                        "#F2A93B", "#24190E", "#F6D86B", "#3D2610",
+                        "Remove extra loader",
+                        "#E0A44B", "#211B14", "#E5B567", "#2B2217",
                         delegate { Run(delegate { RemoveDuplicateLoaders(); }); }));
                 }
                 foreach (Clash clash in ClashReport.Read(library.Root)) {
@@ -595,8 +597,8 @@ namespace Shrine {
                 bool anyOn = toggleable.Any(m => m.Enabled);
                 toggleAllBtn.IsEnabled = ready && toggleable.Count > 0;
                 toggleAllBtn.Content = anyOn ? "Disable all mods" : "Enable all mods";
-                toggleAllBtn.BorderBrush = Brush(anyOn ? "#3A3024" : "#8E753F");
-                toggleAllBtn.Foreground = Brush(anyOn ? "#F0EAE0" : "#F6D86B");
+                toggleAllBtn.BorderBrush = Brush("#302D28");
+                toggleAllBtn.Foreground = Brush(anyOn ? "#EFE9DE" : "#AAA398");
                 toggleAllBtn.ToolTip = anyOn
                     ? "Turn off all " + activeMods + " enabled mods in one click"
                     : "Turn on all " + toggleable.Count + " mods in one click";
@@ -605,7 +607,7 @@ namespace Shrine {
                 rows.Children.Add(new TextBlock {
                     Text = ready ? "Nothing here yet. Drop a mod above." : "Choose the game folder.",
                     Margin = new Thickness(0, 8, 0, 0),
-                    Foreground = Brush("#C4BEB0"),
+                    Foreground = Brush("#8A847A"),
                     TextWrapping = TextWrapping.Wrap
                 });
             }
@@ -620,7 +622,7 @@ namespace Shrine {
                     Text = searching
                         ? "No mods match \"" + query.Trim() + "\". Press Esc to clear the search."
                         : "No " + (modsFilterMode == "on" ? "active" : "disabled") + " mods found.",
-                    Margin = new Thickness(0, 8, 0, 0), Foreground = Brush("#C4BEB0"), TextWrapping = TextWrapping.Wrap
+                    Margin = new Thickness(0, 8, 0, 0), Foreground = Brush("#8A847A"), TextWrapping = TextWrapping.Wrap
                 });
             // Built-in In-Game Mod Menu feature strip (clearly presented as a native Mod Forge + Engine capability, not a standalone mod)
             bool hasEngineFix = mods.Any(m =>
@@ -644,34 +646,36 @@ namespace Shrine {
                     if (files.Count == 0) continue;
                 }
                 int groupActive = files.Count(f => byFile[f].Enabled && !byFile[f].Conflict);
-                var headingWrap = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 7, 12, 7), VerticalAlignment = VerticalAlignment.Center };
-                headingWrap.Children.Add(new TextBlock {
-                    Text = "◆", Foreground = Brush("#D84A32"), FontSize = 10,
-                    Margin = new Thickness(0, 0, 9, 0), VerticalAlignment = VerticalAlignment.Center
-                });
-                headingWrap.Children.Add(new TextBlock {
-                    Text = group.Name, Foreground = Brush("#F2E5C8"), FontWeight = FontWeights.Bold, FontSize = 13.5,
-                    TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center
-                });
-                var heading = new DockPanel { ToolTip = "Drop a mod here to organize it into " + group.Name };
-                heading.Background = new LinearGradientBrush(
-                    (Color)ColorConverter.ConvertFromString("#221511"),
-                    (Color)ColorConverter.ConvertFromString("#130F0D"),
-                    0.0);
+                var heading = new DockPanel {
+                    Background = Brushes.Transparent,
+                    ToolTip = "Drop a mod here to organize it into " + group.Name
+                };
                 var hint = new TextBlock {
-                    Text = files.Count == 0 ? "Drop mods here" : (groupActive + " active / " + files.Count),
-                    Foreground = Brush(files.Count == 0 ? "#857B6D" : "#D4B254"), FontSize = 11.5, FontWeight = FontWeights.SemiBold,
-                    VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 12, 0)
+                    Text = files.Count == 0 ? "Drop mods here" : (groupActive + " / " + files.Count + " active"),
+                    Foreground = Brush("#8A847A"),
+                    FontFamily = files.Count == 0 ? new FontFamily("Segoe UI") : new FontFamily("Consolas"),
+                    FontSize = 11.5,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(8, 0, 2, 0)
                 };
                 DockPanel.SetDock(hint, Dock.Right);
                 heading.Children.Add(hint);
-                heading.Children.Add(headingWrap);
+                heading.Children.Add(new TextBlock {
+                    Text = group.Name,
+                    Foreground = Brush("#AAA398"),
+                    FontWeight = FontWeights.SemiBold,
+                    FontSize = 12.5,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(2, 0, 8, 0)
+                });
                 var headBorder = new Border {
                     Child = heading,
-                    BorderBrush = Brush("#3E2C1E"),
-                    BorderThickness = new Thickness(1),
-                    CornerRadius = new CornerRadius(3),
-                    Margin = new Thickness(0, rows.Children.Count == 0 ? 2 : 10, 0, 6)
+                    Background = Brushes.Transparent,
+                    BorderBrush = Brush("#26231F"),
+                    BorderThickness = new Thickness(0, 0, 0, 1),
+                    Padding = new Thickness(0, 4, 0, 6),
+                    Margin = new Thickness(0, rows.Children.Count == 0 ? 4 : 16, 0, 8)
                 };
                 rows.Children.Add(DropTarget(headBorder, group.Name, null));
                 // Group mods that belong to a Mod Pack (2+ mods sharing a PackId) into a single collapsible Mod Pack card
@@ -725,32 +729,25 @@ namespace Shrine {
             var card = new Border {
                 Child = dock,
                 Margin = new Thickness(0, 0, 0, 10),
-                CornerRadius = new CornerRadius(5),
+                CornerRadius = new CornerRadius(8),
                 BorderThickness = new Thickness(1),
-                Background = Brush("#16120D"),
-                BorderBrush = Brush("#5E4822")
+                Background = Brush("#1C1A18"),
+                BorderBrush = Brush("#2A2723"),
+                Padding = new Thickness(14, 10, 14, 10)
             };
-            dock.Children.Add(new Border {
-                Width = 4,
-                Background = Brush("#E3B94F"),
-                CornerRadius = new CornerRadius(4, 0, 0, 4)
-            });
 
             var rightActions = new StackPanel {
                 Orientation = Orientation.Horizontal,
                 VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(8, 8, 12, 8)
+                Margin = new Thickness(12, 0, 0, 0)
             };
             DockPanel.SetDock(rightActions, Dock.Right);
 
             var menuSetBtn = new Button {
-                Content = "Menu Settings",
+                Content = "Menu settings",
                 Padding = new Thickness(10, 5, 10, 5),
                 Margin = new Thickness(0, 0, 6, 0),
-                FontSize = 11.5,
-                Background = Brush("#221B12"),
-                BorderBrush = Brush("#6B5328"),
-                Foreground = Brush("#F6D86B"),
+                FontSize = 12,
                 ToolTip = "Configure the in-game mod menu overlay (style, font size, auto-tabs)"
             };
             menuSetBtn.Click += delegate {
@@ -768,11 +765,8 @@ namespace Shrine {
 
             var hotkeyBtn = new Button {
                 Content = "Hotkey",
-                Padding = new Thickness(9, 5, 9, 5),
-                FontSize = 11.5,
-                Background = Brush("#181410"),
-                BorderBrush = Brush("#3F3424"),
-                Foreground = Brush("#D8CEBD"),
+                Padding = new Thickness(10, 5, 10, 5),
+                FontSize = 12,
                 ToolTip = "Change the keybind used to open the in-game mod menu"
             };
             hotkeyBtn.Click += delegate {
@@ -782,29 +776,23 @@ namespace Shrine {
             rightActions.Children.Add(hotkeyBtn);
             dock.Children.Add(rightActions);
 
-            var body = new StackPanel { Margin = new Thickness(12, 9, 8, 9), VerticalAlignment = VerticalAlignment.Center };
+            var body = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             var head = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             head.Children.Add(new TextBlock {
-                Text = "\u2726 In-Game Mod Menu",
-                Foreground = Brush("#F8E6B2"),
-                FontWeight = FontWeights.Bold,
+                Text = "In-Game Mod Menu",
+                Foreground = Brush("#EFE9DE"),
+                FontWeight = FontWeights.SemiBold,
                 FontSize = 13.5,
                 VerticalAlignment = VerticalAlignment.Center
             });
-            var builtInPill = Pill("BUILT-IN FEATURE", "#1A1309", "#E3B94F",
-                "Core Mod Forge & Nioh 3 Engine feature — always available in-game without installing a separate menu mod");
-            builtInPill.BorderBrush = Brush("#F6D86B");
-            head.Children.Add(builtInPill);
-            var keyPill = Pill("OPEN IN-GAME: " + hotkeyLabel, "#F6D86B", "#261E11",
-                "Press " + hotkeyLabel + " while playing Nioh 3 to open the live overlay");
-            keyPill.BorderBrush = Brush("#7A5E2B");
-            head.Children.Add(keyPill);
+            head.Children.Add(Keycap(kbKey, "Press " + kbKey + " in-game to open the live overlay"));
+            head.Children.Add(Keycap(padKey, "Tap " + padKey + " on controller to open the live overlay"));
             body.Children.Add(head);
 
             body.Children.Add(new TextBlock {
-                Text = "Runs live inside Nioh 3 — press " + kbKey + " or tap " + padKey + " on controller. Automatically inherits every installed mod's settings & tabs in-game.",
-                Foreground = Brush("#C2B8A6"),
-                FontSize = 11.8,
+                Text = "Built into Nioh 3 Engine — automatically picks up every installed mod's settings and tabs live in-game.",
+                Foreground = Brush("#8A847A"),
+                FontSize = 12,
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 3, 0, 0)
             });
@@ -834,54 +822,36 @@ namespace Shrine {
             var headerRow = new DockPanel { LastChildFill = true };
             var card = new Border {
                 Child = headerRow,
-                CornerRadius = new CornerRadius(4),
+                CornerRadius = new CornerRadius(8),
                 BorderThickness = new Thickness(1)
             };
             AttachRowHover(card,
-                anyConflict ? "#22160F" : anyOn ? "#1D1611" : "#120F0D",
-                anyConflict ? "#D48428" : allOn ? "#5A4426" : anyOn ? "#473520" : "#251F19",
-                anyConflict ? "#2C1C12" : "#261E17",
-                anyConflict ? "#F2A93B" : "#D4B254");
+                anyConflict ? "#211B14" : "#1C1A18",
+                anyConflict ? "#4F3D23" : "#2A2723",
+                anyConflict ? "#282017" : "#22201D",
+                anyConflict ? "#6B522D" : "#3A3630");
 
-            string barHex = anyConflict ? "#F2A93B" : allOn ? "#F6D86B" : anyOn ? "#D49B3B" : "#362E26";
-            headerRow.Children.Add(new Border { Width = 4, Background = Brush(barHex), CornerRadius = new CornerRadius(3, 0, 0, 3) });
-
-            // Expand/collapse chevron
+            // Expand/collapse chevron + quiet status dot
             var chevron = new TextBlock {
                 Text = isExpanded ? "▾" : "▸",
-                Foreground = Brush("#D4B254"),
-                FontSize = 14,
-                FontWeight = FontWeights.Bold,
-                Width = 22,
+                Foreground = Brush("#8A847A"),
+                FontSize = 13,
+                Width = 20,
                 TextAlignment = TextAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(8, 0, 2, 0),
+                Margin = new Thickness(10, 0, 4, 0),
                 Cursor = Cursors.Hand
             };
             headerRow.Children.Add(chevron);
 
-            // Pack emblem
-            string packEmoji = packId == "pack:engine-fix" ? "⚡"
-                : packId == "pack:side-mods" ? "⚔"
-                : packId == "subpack:qol" ? "✨"
-                : packId == "subpack:hud" ? "📊"
-                : packId == "subpack:combat" ? "⚔"
-                : "📦";
+            string dotHex = anyConflict ? "#E0A44B" : allOn ? "#4CC38A" : anyOn ? "#D4A553" : "#504C46";
             var emblem = new Border {
-                Width = 34, Height = 34,
-                CornerRadius = new CornerRadius(5),
-                BorderThickness = new Thickness(1),
-                Margin = new Thickness(2, 8, 0, 8),
+                Width = 8, Height = 8,
+                CornerRadius = new CornerRadius(4),
+                Margin = new Thickness(2, 0, 2, 0),
                 VerticalAlignment = VerticalAlignment.Center,
-                Background = Brush(anyOn ? "#261E14" : "#181410"),
-                BorderBrush = Brush(anyOn ? "#7A5E2C" : "#342C24"),
-                Child = new TextBlock {
-                    Text = packEmoji,
-                    FontFamily = new FontFamily("Segoe UI Emoji, Segoe UI"),
-                    FontSize = 16,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center
-                }
+                Background = Brush(dotHex),
+                Cursor = Cursors.Hand
             };
             headerRow.Children.Add(emblem);
 
@@ -891,12 +861,9 @@ namespace Shrine {
             if (library != null && library.IsCustomPack(packName)) {
                 var editPackBtn = new Button {
                     Content = "Edit",
-                    Padding = new Thickness(9, 6, 9, 6),
-                    FontSize = 11.5,
+                    Padding = new Thickness(10, 5, 10, 5),
+                    FontSize = 12,
                     Margin = new Thickness(0, 0, 6, 0),
-                    Background = Brush("#1A1511"),
-                    BorderBrush = Brush("#3E3226"),
-                    Foreground = Brush("#C4B79C"),
                     ToolTip = "Edit, rename, or ungroup this custom Mod Pack"
                 };
                 string capEditName = packName;
@@ -909,14 +876,12 @@ namespace Shrine {
             var masterBtn = new Button {
                 Content = allOn ? "On" : anyOn ? ("On (" + active + "/" + total + ")") : "Off",
                 MinWidth = 76,
-                Padding = new Thickness(12, 6, 12, 6),
-                FontWeight = FontWeights.SemiBold,
+                Padding = new Thickness(12, 5, 12, 5),
+                FontWeight = anyOn ? FontWeights.SemiBold : FontWeights.Normal,
                 FontSize = 12.5,
-                Background = Brush(allOn ? "#2B2214" : anyOn ? "#251C12" : "#181411"),
-                BorderBrush = Brush(allOn ? "#D4B254" : anyOn ? "#A87E36" : "#3E342A"),
-                Foreground = Brush(anyOn ? "#F6D86B" : "#9E9587"),
                 ToolTip = anyOn ? "Click to turn all modules in this pack Off" : "Click to turn all modules in this pack On"
             };
+            StyleToggleButton(masterBtn, anyOn);
             var capMembers = members;
             string capPackName = packName;
             bool targetNext = !anyOn;
@@ -937,34 +902,38 @@ namespace Shrine {
             headerRow.Children.Add(rightWrap);
 
             // Center title, pills & summary subtitle
-            var body = new StackPanel { Margin = new Thickness(12, 9, 8, 9), VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand };
+            var body = new StackPanel { Margin = new Thickness(10, 10, 8, 10), VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand };
             var titleBar = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             titleBar.Children.Add(new TextBlock {
                 Text = packName,
-                Foreground = Brush(anyOn ? "#F7F1E5" : "#ADA496"),
-                FontWeight = FontWeights.Bold,
-                FontSize = 14.5,
+                Foreground = Brush(anyOn ? "#EFE9DE" : "#AAA398"),
+                FontWeight = FontWeights.SemiBold,
+                FontSize = 14,
                 VerticalAlignment = VerticalAlignment.Center
             });
-            titleBar.Children.Add(Pill("MOD PACK · " + active + "/" + total + " ON", anyOn ? "#F6D86B" : "#8A8174", anyOn ? "#292012" : "#171310",
+            titleBar.Children.Add(Pill(active + "/" + total + " on", anyOn ? "#AAA398" : "#8A847A", "#24221F",
                 "Click this pack to expand and toggle individual modules"));
             if (anyKbConflict) {
-                titleBar.Children.Add(Pill("⚠ KEYBIND CONFLICT", "#F6D86B", "#3D1810",
-                    "A module inside this pack has a keybind conflict — open Keybinds to auto-resolve"));
+                var kbP = Pill("Keybind conflict", "#E5B567", "#211B14",
+                    "A module inside this pack has a keybind conflict — open Keybinds to auto-resolve");
+                kbP.BorderBrush = Brush("#4F3D23");
+                titleBar.Children.Add(kbP);
             }
             if (anyDisarmed) {
-                titleBar.Children.Add(Pill("⚠ STARTS OFF IN-GAME", "#F6D86B", "#3D240E",
-                    "A module inside this pack starts disarmed in-game — expand pack to enable at start"));
+                var disP = Pill("Starts off in-game", "#E5B567", "#211B14",
+                    "A module inside this pack starts disarmed in-game — expand pack to enable at start");
+                disP.BorderBrush = Brush("#4F3D23");
+                titleBar.Children.Add(disP);
             }
             if (anyOutdated) {
-                var op = Pill("⚠ OUTDATED FOR DLC2", "#FFD6CC", "#4A1710",
+                var op = Pill("Outdated for DLC2", "#F29194", "#241616",
                     "A mod inside this pack is known-incompatible with Nioh 3 DLC2 — expand pack to disable it");
-                op.BorderBrush = Brush("#E85A3F");
+                op.BorderBrush = Brush("#522B2B");
                 titleBar.Children.Add(op);
             } else if (anyPrePatch) {
-                var pp = Pill("⚠ PRE-DLC2 BUILD", "#F6D86B", "#33200D",
+                var pp = Pill("Pre-DLC2 build", "#E5B567", "#211B14",
                     "A mod inside this pack was compiled before Nioh 3's DLC2 patch");
-                pp.BorderBrush = Brush("#D48C2C");
+                pp.BorderBrush = Brush("#4F3D23");
                 titleBar.Children.Add(pp);
             }
             body.Children.Add(titleBar);
@@ -979,19 +948,18 @@ namespace Shrine {
                 : null;
             if (subPackGroups != null && subPackGroups.Count > 0) {
                 var subLabels = subPackGroups.Select(g => g.First().SubPackName + " (" + g.Count() + ")").ToArray();
-                subText = "Sub-packs: " + string.Join(" · ", subLabels);
+                subText = string.Join(" · ", subLabels);
             } else {
                 var previewNames = members.Select(m => names.Shown(m.Name, m.DisplayName)).Take(6).ToList();
                 subText = string.Join(" · ", previewNames.ToArray());
                 if (members.Count > 6) subText += " +" + (members.Count - 6) + " more";
             }
-            subText += isExpanded ? "  (click to collapse)" : "  (click to expand)";
             body.Children.Add(new TextBlock {
                 Text = subText,
-                Foreground = Brush("#968D7F"),
-                FontSize = 11.5,
+                Foreground = Brush("#8A847A"),
+                FontSize = 12,
                 TextTrimming = TextTrimming.CharacterEllipsis,
-                Margin = new Thickness(0, 3, 0, 0)
+                Margin = new Thickness(0, 2, 0, 0)
             });
             headerRow.Children.Add(body);
 
@@ -1010,10 +978,10 @@ namespace Shrine {
             outerStack.Children.Add(card);
             if (isExpanded) {
                 var childHost = new Border {
-                    Margin = new Thickness(18, 4, 0, 2),
-                    Padding = new Thickness(10, 4, 0, 0),
-                    BorderBrush = Brush(isSubPack ? "#4E3C24" : "#3E2E1D"),
-                    BorderThickness = new Thickness(2, 0, 0, 0)
+                    Margin = new Thickness(18, 6, 0, 2),
+                    Padding = new Thickness(12, 2, 0, 0),
+                    BorderBrush = Brush("#2A2723"),
+                    BorderThickness = new Thickness(1, 0, 0, 0)
                 };
                 var childStack = new StackPanel();
                 if (subPackGroups != null && subPackGroups.Count > 0) {
@@ -1053,30 +1021,30 @@ namespace Shrine {
                 Width = 480,
                 Height = 520,
                 ResizeMode = ResizeMode.NoResize,
-                Background = Brush("#120F0D"),
-                Foreground = Brush("#F4EFE6")
+                Background = Brush("#161513"),
+                Foreground = Brush("#EFE9DE")
             };
             var root = new DockPanel { Margin = new Thickness(18) };
 
             var header = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
             DockPanel.SetDock(header, Dock.Top);
             header.Children.Add(new TextBlock {
-                Text = isEdit ? "Edit Custom Mod Pack" : "Create Custom Mod Pack",
+                Text = isEdit ? "Edit custom mod pack" : "Create custom mod pack",
                 FontSize = 16,
-                FontWeight = FontWeights.Bold,
-                Foreground = Brush("#F6D86B")
+                FontWeight = FontWeights.SemiBold,
+                Foreground = Brush("#EFE9DE")
             });
             header.Children.Add(new TextBlock {
                 Text = "Group 2 or more installed mods into one collapsible pack card with a shared On/Off switch.",
                 FontSize = 12,
-                Foreground = Brush("#A79E8F"),
+                Foreground = Brush("#8A847A"),
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 4, 0, 10)
             });
             header.Children.Add(new TextBlock {
                 Text = "Pack name",
                 FontSize = 12,
-                Foreground = Brush("#D4C9B6"),
+                Foreground = Brush("#AAA398"),
                 Margin = new Thickness(0, 0, 0, 4)
             });
             var nameBox = new TextBox {
@@ -1084,15 +1052,15 @@ namespace Shrine {
                 MaxLength = 60,
                 Padding = new Thickness(9, 6, 9, 6),
                 FontSize = 13,
-                Background = Brush("#1B1612"),
-                Foreground = Brush("#F7F1E5"),
-                BorderBrush = Brush("#4A3B28"),
-                CaretBrush = Brush("#F6D86B")
+                Background = Brush("#1C1A18"),
+                Foreground = Brush("#EFE9DE"),
+                BorderBrush = Brush("#302D28"),
+                CaretBrush = Brush("#D4A553")
             };
             header.Children.Add(nameBox);
             var errText = new TextBlock {
                 Text = "",
-                Foreground = Brush("#F2A93B"),
+                Foreground = Brush("#E5B567"),
                 FontSize = 12,
                 Margin = new Thickness(0, 6, 0, 0),
                 Visibility = Visibility.Collapsed
@@ -1104,12 +1072,12 @@ namespace Shrine {
             DockPanel.SetDock(footer, Dock.Bottom);
             if (isEdit) {
                 var ungroupBtn = new Button {
-                    Content = "Ungroup Pack",
+                    Content = "Ungroup pack",
                     Padding = new Thickness(12, 6, 12, 6),
                     FontSize = 12,
-                    Background = Brush("#2A1410"),
-                    BorderBrush = Brush("#7A3326"),
-                    Foreground = Brush("#F29B88"),
+                    Background = Brush("#241616"),
+                    BorderBrush = Brush("#522B2B"),
+                    Foreground = Brush("#F29194"),
                     ToolTip = "Remove the pack grouping (no mod files are deleted)"
                 };
                 DockPanel.SetDock(ungroupBtn, Dock.Left);
@@ -1129,13 +1097,13 @@ namespace Shrine {
             var cancelBtn = new Button { Content = "Cancel", Padding = new Thickness(14, 6, 14, 6), FontSize = 12.5, Margin = new Thickness(0, 0, 8, 0) };
             cancelBtn.Click += delegate { dlg.Close(); };
             var saveBtn = new Button {
-                Content = isEdit ? "Save Pack" : "Create Pack",
+                Content = isEdit ? "Save pack" : "Create pack",
                 Padding = new Thickness(16, 6, 16, 6),
                 FontSize = 12.5,
                 FontWeight = FontWeights.SemiBold,
-                Background = Brush("#2B2214"),
-                BorderBrush = Brush("#D4B254"),
-                Foreground = Brush("#F6D86B")
+                Background = Brush("#EFE9DE"),
+                BorderBrush = Brush("#EFE9DE"),
+                Foreground = Brush("#12110F")
             };
             btnRow.Children.Add(cancelBtn);
             btnRow.Children.Add(saveBtn);
@@ -1152,7 +1120,7 @@ namespace Shrine {
                 var cb = new CheckBox {
                     Content = label + meta,
                     IsChecked = preChecked,
-                    Foreground = Brush("#ECE6DA"),
+                    Foreground = Brush("#EFE9DE"),
                     FontSize = 12.5,
                     Margin = new Thickness(4, 4, 4, 4)
                 };
@@ -1162,13 +1130,13 @@ namespace Shrine {
             var scroll = new ScrollViewer {
                 Content = listStack,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                Background = Brush("#171310")
+                Background = Brush("#191715")
             };
             var listBorder = new Border {
                 Child = scroll,
-                BorderBrush = Brush("#362B20"),
+                BorderBrush = Brush("#2A2723"),
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(4)
+                CornerRadius = new CornerRadius(6)
             };
             root.Children.Add(listBorder);
 
@@ -1302,7 +1270,7 @@ namespace Shrine {
                 var row = new DockPanel { LastChildFill = true };
                 var card = new Border {
                     Child = row,
-                    CornerRadius = new CornerRadius(4),
+                    CornerRadius = new CornerRadius(8),
                     BorderThickness = new Thickness(1),
                     Margin = new Thickness(0, 0, 0, 6)
                 };
@@ -1310,17 +1278,15 @@ namespace Shrine {
                 bool isOutdatedBroken = compatIssue != null && compatIssue.Kind == ModCompatKind.OutdatedKnownBroken;
                 bool isOutdatedOn = isOutdatedBroken && item.Enabled && !item.Conflict;
                 AttachRowHover(card,
-                    isOutdatedOn ? "#26120F" : item.Conflict ? "#22160F" : item.Enabled ? "#1A1410" : "#120F0D",
-                    isOutdatedOn ? "#E85A3F" : item.Conflict ? "#D48428" : item.Enabled ? "#443624" : "#251F19",
-                    isOutdatedOn ? "#331814" : item.Conflict ? "#2C1C12" : "#241C16",
-                    isOutdatedOn ? "#FF7B63" : item.Conflict ? "#F2A93B" : "#C4A252");
+                    isOutdatedOn ? "#241616" : item.Conflict ? "#211B14" : "#1C1A18",
+                    isOutdatedOn ? "#522B2B" : item.Conflict ? "#4F3D23" : "#2A2723",
+                    isOutdatedOn ? "#2C1B1B" : item.Conflict ? "#282017" : "#22201D",
+                    isOutdatedOn ? "#7A3A3A" : item.Conflict ? "#6B522D" : "#3A3630");
 
-                string bar = isOutdatedOn ? "#E85A3F" : item.Conflict ? "#F2A93B" : item.Enabled ? "#F6D86B" : "#362E26";
-                row.Children.Add(new Border { Width = 4, Background = Brush(bar), CornerRadius = new CornerRadius(3, 0, 0, 3) });
                 if (category != null) {
                     row.Children.Add(new TextBlock {
-                        Text = "\u283f", Foreground = Brush("#7D7366"), Cursor = Cursors.SizeAll,
-                        Margin = new Thickness(9, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+                        Text = "\u283f", Foreground = Brush("#5E5A53"), Cursor = Cursors.SizeAll,
+                        Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
                         ToolTip = "Drag to move or reorder this mod"
                     });
                     row.Tag = item.Name;
@@ -1330,33 +1296,44 @@ namespace Shrine {
                     };
                 }
 
-                // Clickable Mod Icon Medallion (opens big curated emoji/icon library)
+                // Quiet status dot (or user-picked custom emoji) — still clickable to open icon picker
                 string pickedIcon = modIcons.Get(item.Name);
                 bool hasIcon = !string.IsNullOrEmpty(pickedIcon);
                 var emblem = new Border {
-                    Width = 36, Height = 36,
-                    CornerRadius = new CornerRadius(5),
+                    Width = hasIcon ? 30 : 24,
+                    Height = hasIcon ? 30 : 24,
+                    CornerRadius = new CornerRadius(6),
                     BorderThickness = new Thickness(1),
-                    Margin = new Thickness(10, 8, 0, 8),
+                    Margin = new Thickness(category != null ? 8 : 12, 8, 0, 8),
                     VerticalAlignment = VerticalAlignment.Center,
                     Cursor = Cursors.Hand,
                     ToolTip = hasIcon
                         ? "Click to change or clear icon"
                         : "Click to choose an icon from the emoji library"
                 };
-                string emNormBg = hasIcon ? "#201712" : (item.Enabled ? "#191410" : "#14110F");
-                string emNormBd = item.Conflict ? "#F2A93B" : hasIcon ? "#9A7A3A" : (item.Enabled ? "#463928" : "#2D261F");
-                AttachRowHover(emblem, emNormBg, emNormBd, "#2D2116", "#F6D86B");
-                emblem.Child = new TextBlock {
-                    Text = hasIcon ? pickedIcon : "\u25C7",
-                    FontFamily = hasIcon
-                        ? new FontFamily("Segoe UI Emoji, Segoe UI Symbol, Segoe UI")
-                        : new FontFamily("Segoe UI"),
-                    Foreground = Brush(hasIcon ? "#F5EFE3" : (item.Enabled ? "#8C7A54" : "#595248")),
-                    FontSize = hasIcon ? 18 : 14,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center
-                };
+                string emNormBg = hasIcon ? "#24221F" : "#00000000";
+                string emNormBd = hasIcon ? "#302D28" : "#00000000";
+                AttachRowHover(emblem, emNormBg, emNormBd, "#24221F", "#3A3630");
+                if (hasIcon) {
+                    emblem.Child = new TextBlock {
+                        Text = pickedIcon,
+                        FontFamily = new FontFamily("Segoe UI Emoji, Segoe UI Symbol, Segoe UI"),
+                        Foreground = Brush("#EFE9DE"),
+                        FontSize = 16,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+                } else {
+                    string dotHex = isOutdatedOn ? "#E5484D" : item.Conflict ? "#E0A44B" : item.Enabled ? "#4CC38A" : "#504C46";
+                    emblem.Child = new Border {
+                        Width = 8,
+                        Height = 8,
+                        CornerRadius = new CornerRadius(4),
+                        Background = Brush(dotHex),
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+                }
                 emblem.MouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs e) {
                     e.Handled = true;
                     OpenIconPicker(item, emblem);
@@ -1371,11 +1348,11 @@ namespace Shrine {
                     string targetCat = settingCat.Id;
                     var gearBtn = new Button {
                         Content = "\u2699",
-                        Width = 36,
+                        Width = 34,
                         Padding = new Thickness(0, 5, 0, 5),
-                        Margin = new Thickness(0, 0, 7, 0),
-                        FontSize = 14,
-                        Foreground = Brush("#D8B658"),
+                        Margin = new Thickness(0, 0, 6, 0),
+                        FontSize = 13.5,
+                        Foreground = Brush("#AAA398"),
                         ToolTip = "Open settings for " + names.Shown(item.Name, item.DisplayName) + " (" + settingCat.IniDisplay + ")"
                     };
                     gearBtn.Click += delegate {
@@ -1389,13 +1366,13 @@ namespace Shrine {
                 if (!item.IsFeature) {
                     var delBtn = new Button {
                         Content = "\u2715",
-                        Width = 34,
+                        Width = 32,
                         Padding = new Thickness(0, 5, 0, 5),
-                        Margin = new Thickness(0, 0, 7, 0),
-                        FontSize = 12.5,
-                        Foreground = Brush("#C27D70"),
-                        BorderBrush = Brush("#3E2520"),
-                        Background = Brush("#1A110F"),
+                        Margin = new Thickness(0, 0, 6, 0),
+                        FontSize = 12,
+                        Foreground = Brush("#8A847A"),
+                        BorderBrush = Brush("#302D28"),
+                        Background = Brush("#1C1A18"),
                         ToolTip = "Delete " + names.Shown(item.Name, item.DisplayName) + "..."
                     };
                     delBtn.Click += delegate { ConfirmAndDeleteMod(item); };
@@ -1405,14 +1382,18 @@ namespace Shrine {
                 string label = item.Conflict ? "Conflict" : item.Enabled ? "On" : "Off";
                 var button = new Button {
                     Content = label,
-                    Width = 86,
+                    Width = 82,
                     Padding = new Thickness(10, 5, 10, 5),
                     IsEnabled = !item.Conflict,
-                    Background = Brush(item.Enabled ? "#2D2112" : "#15110F"),
-                    BorderBrush = Brush(item.Conflict ? "#F2A93B" : item.Enabled ? "#D4B254" : "#342B22"),
-                    Foreground = Brush(item.Conflict ? "#F2A93B" : item.Enabled ? "#F6D86B" : "#9A9182"),
-                    FontWeight = item.Enabled ? FontWeights.Bold : FontWeights.Normal
+                    FontWeight = item.Enabled ? FontWeights.SemiBold : FontWeights.Normal
                 };
+                if (item.Conflict) {
+                    button.Background = Brush("#211B14");
+                    button.BorderBrush = Brush("#4F3D23");
+                    button.Foreground = Brush("#E5B567");
+                } else {
+                    StyleToggleButton(button, item.Enabled);
+                }
                 button.Click += delegate {
                     if (item.Conflict) return;
                     Run(delegate {
@@ -1432,14 +1413,14 @@ namespace Shrine {
                 actions.Children.Add(button);
                 row.Children.Add(actions);
 
-                var text = new StackPanel { Margin = new Thickness(12, 8, 4, 8), VerticalAlignment = VerticalAlignment.Center };
+                var text = new StackPanel { Margin = new Thickness(10, 9, 4, 9), VerticalAlignment = VerticalAlignment.Center };
                 string shown = names.Shown(item.Name, item.DisplayName);
                 var titleBar = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
                 var title = new TextBlock {
                     Text = shown,
-                    Foreground = Brush(item.Enabled ? "#F7F1E5" : "#ADA496"),
+                    Foreground = Brush(item.Enabled ? "#EFE9DE" : "#AAA398"),
                     FontWeight = FontWeights.SemiBold,
-                    FontSize = 14.5,
+                    FontSize = 14,
                     Cursor = Cursors.Hand,
                     VerticalAlignment = VerticalAlignment.Center,
                     ToolTip = "Click to rename this mod"
@@ -1450,17 +1431,14 @@ namespace Shrine {
                 };
                 titleBar.Children.Add(title);
 
-                // Type badge
-                string typeLabel = item.IsFeature ? "BUILT-IN" : item.IsSkin ? "SKIN" : item.IsOverlay ? "OVERLAY" : item.IsModule ? "MODULE" : item.Name.StartsWith("plugins/", StringComparison.OrdinalIgnoreCase) ? "PLUGIN" : "ASI";
-                string typeColor = item.IsFeature ? (item.Enabled ? "#76D4BE" : "#5F8A80")
-                    : item.IsSkin ? (item.Enabled ? "#E8A4D8" : "#8F6F88")
-                    : (item.Enabled ? "#B89B5E" : "#776F63");
-                titleBar.Children.Add(Pill(typeLabel, typeColor, "#15110E",
+                // Quiet format tag
+                string typeLabel = item.IsFeature ? "Built-in" : item.IsSkin ? "Skin" : item.IsOverlay ? "Overlay" : item.IsModule ? "Module" : item.Name.StartsWith("plugins/", StringComparison.OrdinalIgnoreCase) ? "Plugin" : "ASI";
+                titleBar.Children.Add(Pill(typeLabel, "#8A847A", "#24221F",
                     item.IsFeature ? ("Built-in feature inside " + (item.ParentModuleKey ?? "EngineFix") + (item.FeatureLive ? " · supports live hot-reload" : "")) : ("Mod format: " + typeLabel)));
                 if (item.IsFeature && item.Enabled && !item.ParentEnabled) {
-                    var parPill = Pill("⚠ NEEDS " + (item.ParentModuleKey ?? "HOST").ToUpperInvariant() + " ON", "#F6D86B", "#33200D",
+                    var parPill = Pill("Needs " + (item.ParentModuleKey ?? "host") + " on", "#E5B567", "#211B14",
                         "This built-in feature runs inside " + (item.ParentModuleName ?? item.ParentModuleKey) + " — enable the host module for it to take effect.");
-                    parPill.BorderBrush = Brush("#D48C2C");
+                    parPill.BorderBrush = Brush("#4F3D23");
                     titleBar.Children.Add(parPill);
                 }
                 // Skin slot overlap badge if two enabled outfits modify the same game model/texture hash
@@ -1469,8 +1447,8 @@ namespace Shrine {
                     string firstOther = skinOvs[0].OtherName;
                     string tip = string.Join("; ", skinOvs.Select(o => "Shares " + o.SharedAssets + " asset(s) with " + o.OtherName).ToArray())
                         + " — both modify the same outfit slot; toggle one Off if pieces clip.";
-                    var ovPill = Pill("⚠ OVERLAPS " + firstOther.ToUpperInvariant(), "#F6D86B", "#33200D", tip);
-                    ovPill.BorderBrush = Brush("#D48C2C");
+                    var ovPill = Pill("Overlaps " + firstOther, "#E5B567", "#211B14", tip);
+                    ovPill.BorderBrush = Brush("#4F3D23");
                     titleBar.Children.Add(ovPill);
                 }
 
@@ -1478,7 +1456,7 @@ namespace Shrine {
                 if (settingCat != null) {
                     int setCount = settingCat.Items.Count;
                     string capCatId = settingCat.Id;
-                    var cfgPill = Pill(Path.GetFileName(settingCat.IniPath) + " · " + setCount, "#D4B254", "#1E1710",
+                    var cfgPill = Pill(Path.GetFileName(settingCat.IniPath) + " · " + setCount, "#AAA398", "#24221F",
                         "Click to edit " + setCount + " settings in " + settingCat.IniDisplay);
                     cfgPill.Cursor = Cursors.Hand;
                     cfgPill.MouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs e) {
@@ -1490,14 +1468,14 @@ namespace Shrine {
                     titleBar.Children.Add(cfgPill);
                 }
 
-                // Keybind / Conflict pill (clickable -> opens Keybinds!)
+                // Keybind / Conflict chip (clickable -> opens Keybinds!)
                 var modKeys = KeybindsForMod(item);
                 if (modKeys.Count > 0) {
                     var clashEntry = modKeys.FirstOrDefault(k => k.ConflictGroup > 0);
                     if (clashEntry != null) {
-                        var kbPill = Pill("⚠ " + clashEntry.DisplayKey + " CONFLICT", "#F6D86B", "#3D1810",
+                        var kbPill = Pill(clashEntry.DisplayKey + " conflict", "#E5B567", "#211B14",
                             "Keybind conflict with " + string.Join(", ", clashEntry.ConflictsWith.ToArray()) + " — click to resolve in Keybinds");
-                        kbPill.BorderBrush = Brush("#F2A93B");
+                        kbPill.BorderBrush = Brush("#4F3D23");
                         kbPill.Cursor = Cursors.Hand;
                         kbPill.MouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs e) {
                             e.Handled = true;
@@ -1508,8 +1486,7 @@ namespace Shrine {
                     } else {
                         string previewKeys = string.Join(", ", modKeys.Take(2).Select(k => k.DisplayKey).Distinct().ToArray());
                         if (modKeys.Count > 2) previewKeys += " +" + (modKeys.Count - 2);
-                        var kbPill = Pill("KEY: " + previewKeys, "#C8B894", "#1B1612",
-                            "Active shortcuts — click to edit in Keybinds");
+                        var kbPill = Keycap(previewKeys, "Active shortcuts — click to edit in Keybinds");
                         kbPill.Cursor = Cursors.Hand;
                         kbPill.MouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs e) {
                             e.Handled = true;
@@ -1524,9 +1501,9 @@ namespace Shrine {
                     ? library.ReadDisarmedAtStart(item) : null;
                 if (disarmed != null) {
                     var capDisarmed = disarmed;
-                    var disarmPill = Pill("⚠ STARTS OFF IN-GAME", "#F6D86B", "#3D240E",
+                    var disarmPill = Pill("Starts off in-game", "#E5B567", "#211B14",
                         capDisarmed.IniName + " has enabled_at_start=0 — stays off in-game until you press " + capDisarmed.HotkeyLabel + ". Click to set enabled_at_start=1.");
-                    disarmPill.BorderBrush = Brush("#F2A93B");
+                    disarmPill.BorderBrush = Brush("#4F3D23");
                     disarmPill.Cursor = Cursors.Hand;
                     disarmPill.MouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs e) {
                         e.Handled = true;
@@ -1543,9 +1520,9 @@ namespace Shrine {
                 // DLC2+ mod compatibility badges (Tier 1 known-broken & Tier 2 pre-patch build)
                 if (compatIssue != null) {
                     if (compatIssue.Kind == ModCompatKind.OutdatedKnownBroken) {
-                        var outPill = Pill(compatIssue.Badge, "#FFD6CC", "#4A1710",
+                        var outPill = Pill(compatIssue.Badge, "#F29194", "#241616",
                             compatIssue.Detail + (item.Enabled ? " Click to disable now." : ""));
-                        outPill.BorderBrush = Brush("#E85A3F");
+                        outPill.BorderBrush = Brush("#522B2B");
                         if (item.Enabled && !item.Conflict) {
                             outPill.Cursor = Cursors.Hand;
                             var capMod = item;
@@ -1563,8 +1540,8 @@ namespace Shrine {
                         }
                         titleBar.Children.Add(outPill);
                     } else if (compatIssue.Kind == ModCompatKind.BuiltBeforeGamePatch) {
-                        var prePill = Pill(compatIssue.Badge, "#F6D86B", "#33200D", compatIssue.Detail);
-                        prePill.BorderBrush = Brush("#D48C2C");
+                        var prePill = Pill(compatIssue.Badge, "#E5B567", "#211B14", compatIssue.Detail);
+                        prePill.BorderBrush = Brush("#4F3D23");
                         titleBar.Children.Add(prePill);
                     }
                 }
@@ -1578,14 +1555,14 @@ namespace Shrine {
                     if (showRealName) {
                         text.Children.Add(new TextBlock {
                             Text = item.Name,
-                            Foreground = Brush("#8F8678"),
+                            Foreground = Brush("#8A847A"),
                             FontSize = 11.5,
                             Margin = new Thickness(0, 2, 0, 0)
                         });
                     }
                     text.Children.Add(new TextBlock {
                         Text = ClashTitle(item),
-                        Foreground = Brush("#F2A93B"),
+                        Foreground = Brush("#E5B567"),
                         FontSize = 12,
                         Margin = new Thickness(0, 3, 0, 0)
                     });
@@ -1593,8 +1570,8 @@ namespace Shrine {
                     if (!string.IsNullOrWhiteSpace(item.Description)) {
                         text.Children.Add(new TextBlock {
                             Text = item.Description,
-                            Foreground = Brush("#BEB5A5"),
-                            FontSize = 11.8,
+                            Foreground = Brush("#AAA398"),
+                            FontSize = 12,
                             TextWrapping = TextWrapping.Wrap,
                             Margin = new Thickness(0, 2, 0, 0)
                         });
@@ -1606,7 +1583,7 @@ namespace Shrine {
                     if (!string.IsNullOrEmpty(metaLeft)) {
                         subRow.Children.Add(new TextBlock {
                             Text = metaLeft,
-                            Foreground = Brush("#9A9182"),
+                            Foreground = Brush("#8A847A"),
                             FontSize = 11.5
                         });
                     }
@@ -1615,21 +1592,21 @@ namespace Shrine {
                     if (item.IsSkin && !string.IsNullOrWhiteSpace(item.SkinMeta)) tailParts.Add(item.SkinMeta);
                     if (item.IsFeature) {
                         tailParts.Add(item.Enabled
-                            ? (item.FeatureLive ? "Active · Applies live in-game" : "Active · Ready for launch")
-                            : "Off · Click On to enable");
+                            ? (item.FeatureLive ? "Active · Live in-game" : "Active")
+                            : "Off");
                     } else {
-                        tailParts.Add(item.Enabled ? "Active · Ready for launch" : "Off · Click On to enable");
+                        tailParts.Add(item.Enabled ? "Active" : "Off");
                     }
                     subRow.Children.Add(new TextBlock {
                         Text = (!string.IsNullOrEmpty(metaLeft) ? "  ·  " : "") + string.Join("  ·  ", tailParts.ToArray()),
-                        Foreground = Brush("#7E766A"),
+                        Foreground = Brush("#746E65"),
                         FontSize = 11.5
                     });
                     text.Children.Add(subRow);
                     if (disarmed != null) {
                         text.Children.Add(new TextBlock {
-                            Text = "Starts disarmed in-game (" + disarmed.IniName + ": enabled_at_start=0) — press " + disarmed.HotkeyLabel + " in-game or click the warning pill to enable at start.",
-                            Foreground = Brush("#F2A93B"),
+                            Text = "Starts disarmed in-game (" + disarmed.IniName + ": enabled_at_start=0) — press " + disarmed.HotkeyLabel + " in-game or click the warning badge to enable at start.",
+                            Foreground = Brush("#E5B567"),
                             FontSize = 11.5,
                             TextWrapping = TextWrapping.Wrap,
                             Margin = new Thickness(0, 3, 0, 0)
@@ -1637,8 +1614,8 @@ namespace Shrine {
                     }
                     if (isOutdatedOn) {
                         text.Children.Add(new TextBlock {
-                            Text = compatIssue.ShortReason + " — click the red badge or Off to disable until updated for DLC2.",
-                            Foreground = Brush("#FF8C73"),
+                            Text = compatIssue.ShortReason + " — click the badge or Off to disable until updated for DLC2.",
+                            Foreground = Brush("#F29194"),
                             FontSize = 11.5,
                             TextWrapping = TextWrapping.Wrap,
                             Margin = new Thickness(0, 3, 0, 0)
@@ -1670,21 +1647,21 @@ namespace Shrine {
                 SizeToContent = SizeToContent.Height,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 ResizeMode = ResizeMode.NoResize,
-                Background = Brush("#14100E"),
-                Foreground = Brush("#F4EFE6")
+                Background = Brush("#161513"),
+                Foreground = Brush("#EFE9DE")
             };
 
             var stack = new StackPanel { Margin = new Thickness(20) };
             stack.Children.Add(new TextBlock {
-                Text = "DELETE MOD",
-                Foreground = Brush("#E27D6A"),
-                FontSize = 11,
-                FontWeight = FontWeights.Bold,
+                Text = "Delete mod",
+                Foreground = Brush("#F29194"),
+                FontSize = 12,
+                FontWeight = FontWeights.SemiBold,
                 Margin = new Thickness(0, 0, 0, 6)
             });
             stack.Children.Add(new TextBlock {
                 Text = "Permanently remove \"" + shown + "\" from your Nioh 3 folder?",
-                Foreground = Brush("#F7F1E5"),
+                Foreground = Brush("#EFE9DE"),
                 FontSize = 14.5,
                 FontWeight = FontWeights.SemiBold,
                 TextWrapping = TextWrapping.Wrap,
@@ -1693,7 +1670,7 @@ namespace Shrine {
             stack.Children.Add(new TextBlock {
                 Text = "File: " + item.Name + (item.Enabled ? " (currently On)" : " (currently Off)")
                     + (item.IsModule ? " — removes the module subfolder." : " — cannot be undone without re-importing the mod."),
-                Foreground = Brush("#ADA496"),
+                Foreground = Brush("#8A847A"),
                 FontSize = 12,
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 0, 0, 12)
@@ -1704,7 +1681,7 @@ namespace Shrine {
                 cfgBox = new CheckBox {
                     Content = "Also delete companion config file (" + Path.GetFileName(cfgPath) + ")",
                     IsChecked = false,
-                    Foreground = Brush("#D8CFC0"),
+                    Foreground = Brush("#AAA398"),
                     FontSize = 12,
                     Margin = new Thickness(0, 0, 0, 14)
                 };
@@ -1720,20 +1697,20 @@ namespace Shrine {
                 IsCancel = true,
                 Padding = new Thickness(14, 7, 14, 7),
                 Margin = new Thickness(0, 0, 8, 0),
-                Background = Brush("#221C17"),
-                Foreground = Brush("#E6DFD2"),
-                BorderBrush = Brush("#4A3E30"),
+                Background = Brush("#24221F"),
+                Foreground = Brush("#EFE9DE"),
+                BorderBrush = Brush("#302D28"),
                 Cursor = Cursors.Hand
             };
             cancelBtn.Click += delegate { dlg.Close(); };
 
             var okBtn = new Button {
-                Content = "Delete Mod",
+                Content = "Delete mod",
                 Padding = new Thickness(14, 7, 14, 7),
-                Background = Brush("#7A231D"),
-                Foreground = Brush("#FFF5F2"),
-                BorderBrush = Brush("#D45B4D"),
-                FontWeight = FontWeights.Bold,
+                Background = Brush("#5A2022"),
+                Foreground = Brush("#FFF5F5"),
+                BorderBrush = Brush("#8C3438"),
+                FontWeight = FontWeights.SemiBold,
                 Cursor = Cursors.Hand
             };
             okBtn.Click += delegate {
@@ -1786,7 +1763,7 @@ namespace Shrine {
                 if (!IsRowDrag(e)) return;
                 bool below = anchor != null && e.GetPosition(target).Y >= target.ActualHeight / 2;
                 target.BorderThickness = new Thickness(0, below ? 0 : 2, 0, below ? 2 : 0);
-                target.BorderBrush = Brush("#F2D25A");
+                target.BorderBrush = Brush("#D4A553");
                 e.Effects = DragDropEffects.Move;
                 e.Handled = true;
             };
@@ -1818,18 +1795,30 @@ namespace Shrine {
         }
 
         FrameworkElement Seal(string title, string why) {
-            var row = new DockPanel { Background = Brush("#1C1814"), Margin = new Thickness(0, 0, 0, 6), LastChildFill = true };
-            row.Children.Add(new Border { Width = 4, Background = Brush("#F2D25A") });
-            var text = new StackPanel { Margin = new Thickness(12, 8, 12, 8) };
-            text.Children.Add(new TextBlock { Text = title, Foreground = Brush("#ECE8DE") });
-            text.Children.Add(new TextBlock { Text = why, Foreground = Brush("#F2D25A"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
+            var row = new DockPanel { LastChildFill = true };
+            row.Children.Add(new Border {
+                Width = 8, Height = 8, CornerRadius = new CornerRadius(4),
+                Background = Brush("#E0A44B"),
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, 5, 10, 0)
+            });
+            var text = new StackPanel();
+            text.Children.Add(new TextBlock { Text = title, Foreground = Brush("#EFE9DE"), FontWeight = FontWeights.SemiBold, FontSize = 12.5 });
+            text.Children.Add(new TextBlock { Text = why, Foreground = Brush("#E5B567"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
             row.Children.Add(text);
-            return row;
+            return new Border {
+                Child = row,
+                Background = Brush("#211B14"),
+                BorderBrush = Brush("#4F3D23"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(12, 9, 12, 9),
+                Margin = new Thickness(0, 0, 0, 6)
+            };
         }
 
         FrameworkElement ActionSeal(string title, string why, string actionLabel, string accentHex, string bgHex, string btnFgHex, string btnBgHex, Action onClick) {
-            var row = new DockPanel { Background = Brush(bgHex), LastChildFill = true };
-            row.Children.Add(new Border { Width = 4, Background = Brush(accentHex) });
+            var row = new DockPanel { LastChildFill = true };
             var actionBtn = new Button {
                 Content = actionLabel,
                 Padding = new Thickness(12, 5, 12, 5),
@@ -1839,20 +1828,28 @@ namespace Shrine {
                 Background = Brush(btnBgHex),
                 BorderBrush = Brush(accentHex),
                 VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(10, 8, 12, 8)
+                Margin = new Thickness(12, 0, 0, 0)
             };
             DockPanel.SetDock(actionBtn, Dock.Right);
             actionBtn.Click += delegate { if (onClick != null) onClick(); };
             row.Children.Add(actionBtn);
-            var text = new StackPanel { Margin = new Thickness(12, 8, 4, 8), VerticalAlignment = VerticalAlignment.Center };
-            text.Children.Add(new TextBlock { Text = title, Foreground = Brush(btnFgHex), FontWeight = FontWeights.Bold, FontSize = 12.5 });
-            text.Children.Add(new TextBlock { Text = why, Foreground = Brush("#EFE6D5"), FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
+            row.Children.Add(new Border {
+                Width = 8, Height = 8, CornerRadius = new CornerRadius(4),
+                Background = Brush(accentHex),
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, 5, 10, 0)
+            });
+            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            text.Children.Add(new TextBlock { Text = title, Foreground = Brush(btnFgHex), FontWeight = FontWeights.SemiBold, FontSize = 12.5 });
+            text.Children.Add(new TextBlock { Text = why, Foreground = Brush("#AAA398"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
             row.Children.Add(text);
             return new Border {
                 Child = row,
-                BorderBrush = Brush(accentHex),
+                Background = Brush(bgHex),
+                BorderBrush = Brush(accentHex == "#E5484D" ? "#522B2B" : "#4F3D23"),
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(3),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(12, 9, 12, 9),
                 Margin = new Thickness(0, 0, 0, 6)
             };
         }

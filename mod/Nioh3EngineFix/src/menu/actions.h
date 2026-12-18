@@ -1037,8 +1037,14 @@ void DrawTabBar(float x, float y, int cols, float cw, float lineH, float sc, flo
         const float sx = innerX + (float)seg[i].col * cw;
         const float sw = (float)seg[i].len * cw;
         const bool hov = AddHit(kHitPack, seg[i].tab, sx, y - sc, sw, lineH) && !on;
-        if (on) osd::DrawRect(sx, y - sc, sw, lineH, ms::Fade(ms::kAccentSoft, a));
-        else if (hov) osd::DrawRect(sx, y - sc, sw, lineH, ms::Fade(0x28FFFFFFu, a));
+        const float r = std::fmax(2.f, std::floor(2.5f * sc + 0.5f));
+        const float ul = sc < 1.5f ? 2.f : std::floor(1.5f * sc + 0.5f);
+        if (on) {
+            osd::DrawRoundRect(sx, y - sc, sw, lineH - sc, r, ms::Fade(0xC81F2224u, a));
+            osd::DrawRect(sx + sc, y - sc + lineH - sc - ul, sw - 2.f * sc, ul, ms::Fade(ms::kAccent, a));
+        } else if (hov) {
+            osd::DrawRoundRect(sx, y - sc, sw, lineH - sc, r, ms::Fade(ms::kHoverBg, a));
+        }
         osd::DrawText(sx, y, b, ms::Fade(on ? ms::kAccent : hov ? cWhite : cGray, a), sc);
     }
     if (moreR) {
@@ -1088,7 +1094,6 @@ void DrawSubTabBar(float x, float y, int cols, float cw, float lineH, float sc, 
         osd::DrawText(innerX, y, "<", ms::Fade(cDim, a), sc);
         AddHit(kHitSubPrev, -1, innerX, y - sc, cw * 1.5f, lineH);
     }
-    constexpr uint32_t kSubWash = 0x45FFE08C;  // subtle sky-cyan highlight wash distinguishing sub-tabs from gold pack tabs
     for (int i = 0; i < k; ++i) {
         const bool on = seg[i].tab == si;
         char b[64];
@@ -1096,8 +1101,14 @@ void DrawSubTabBar(float x, float y, int cols, float cw, float lineH, float sc, 
         const float sx = innerX + (float)seg[i].col * cw;
         const float sw = (float)seg[i].len * cw;
         const bool hov = AddHit(kHitSub, seg[i].tab, sx, y - sc, sw, lineH) && !on;
-        if (on) osd::DrawRect(sx, y - sc, sw, lineH, ms::Fade(kSubWash, a));
-        else if (hov) osd::DrawRect(sx, y - sc, sw, lineH, ms::Fade(0x28FFFFFFu, a));
+        const float r = std::fmax(2.f, std::floor(2.5f * sc + 0.5f));
+        const float ul = sc < 2.f ? 1.f : std::floor(sc + 0.5f);
+        if (on) {
+            osd::DrawRoundRect(sx, y - sc, sw, lineH - sc, r, ms::Fade(0xB01F2224u, a));
+            osd::DrawRect(sx + sc, y - sc + lineH - sc - ul, sw - 2.f * sc, ul, ms::Fade(cCyan, a));
+        } else if (hov) {
+            osd::DrawRoundRect(sx, y - sc, sw, lineH - sc, r, ms::Fade(ms::kHoverBg, a));
+        }
         osd::DrawText(sx, y, b, ms::Fade(on ? cCyan : hov ? cWhite : cDim, a), sc);
     }
     if (moreR) {

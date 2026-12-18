@@ -297,9 +297,9 @@ void Rows(Push& push, Wrap& wrap, RightCols& rightCols, Ln* lines, hostui::Item*
             memcpy(it.note, nb, sizeof nb);
             it.value[0] = 0;
         }
-        if (it.section) {  // a blank gap above every header but the first, then the gold header line
+        if (it.section) {  // a blank gap above every header but the first, then a quiet warm-secondary section header
             if (n > 0 && n < 160) { push("", 0, 0, cDim, nItems); }
-            push(it.label, strlen(it.label), 0, ms::kAccent, nItems);
+            push(it.label, strlen(it.label), 0, ms::kTextMuted, nItems);
             ++nItems;
             continue;
         }
@@ -327,7 +327,7 @@ void TitleBar(float x, float y0, float width, float h, float titleH, float tx, f
               const char* title, const char* status, uint32_t statusC, bool statusOwnLine, bool tabHints, int kCols) {
     ms::Panel(x, y0, width, h, scale, ms::kPanelBgSide, a);
     // title bar: page name left, worker status right (or below when both do not fit)
-    ms::PanelBand(x, y0, width, h, scale, 2.f * scale, titleH - 2.f * scale, scale, ms::Fade(ms::kTitleBg, a));
+    ms::PanelBand(x, y0, width, h, scale, scale, titleH - scale, scale, ms::Fade(ms::kTitleBg, a));
     osd::DrawText(tx, y0 + pad, title, ms::Fade(ms::kTitleText, a), scale);
     if (status[0]) {
         if (statusOwnLine) osd::DrawText(tx, y0 + pad + line, status, ms::Fade(statusC, a), scale);
@@ -396,7 +396,7 @@ void Body(const Ln* lines, const hostui::Item* items, int nItems, int bodyN, int
             hov = AddHit(kHitHostRow, selIdxOf[l.item], x + scale, ly - 2.f * scale, width - 2.f * scale, line, isStep, valX, valMidX, it.sel) && !it.sel;
         }
         if (it.sel && !l.inl) ms::SelectBar(x + scale, ly - 2.f * scale, width - 2.f * scale, line, scale, a);
-        else if (hov) osd::DrawRect(x + scale, ly - 2.f * scale, width - 2.f * scale, line, ms::Fade(0x22FFFFFFu, a));
+        else if (hov) osd::DrawRect(x + scale, ly - 2.f * scale, width - 2.f * scale, line, ms::Fade(ms::kHoverBg, a));
         osd::DrawText(tx + (float)l.col * cw, ly, l.t, ms::Fade((it.sel || hov) && l.c != cDim ? cWhite : l.c, a), scale);
         if (it.section && l.t[0]) {  // header: a thin gold rule after the name
             const float hx = tx + (float)strlen(l.t) * cw + cw;
@@ -1630,7 +1630,9 @@ static __forceinline void DrawRowValue(const Row& rw, bool isHead, const float x
     if (tl < sizeof tok) memcpy(tok, rw.value, tl);
     const char* pt = ms::PillText(tok);  // human #44361: ON / OFF drawn as [ON] / [OFF]
     const uint32_t vcol = rw.vc == cGreen ? cGray : rw.vc;  // human #44361: no green text for ON values (the [ON] pill says it)
-    if (!isHead && tok[0] && ms::PillColors(pt, bg, fg)) {  // "ON", "OFF  * restart", "ON  (ini)": pill + the rest as text
+    if (!isHead && rw.id >= kHotkeyRowFirst && rw.id < kHotkeyRowFirst + kHotkeyRowMax && rw.value[0]) {
+        ms::Keycap(vx, y, rw.value, rw.vc == cOrange, cw, lineH, sc, fa);
+    } else if (!isHead && tok[0] && ms::PillColors(pt, bg, fg)) {  // "ON", "OFF  * restart", "ON  (ini)": pill + the rest as text
         ms::Pill(vx, y, pt, bg, rw.lc == cDim ? cDim : fg, cw, lineH, sc, fa);
         if (rw.value[tl]) osd::DrawText(vx + (float)(strlen(pt) + 1) * cw, y, rw.value + tl + 1, ms::Fade(vcol, fa), sc);
     } else if (!isHead && rw.value[0] && strchr("ABXY", rw.value[0]) &&
@@ -1663,13 +1665,13 @@ static void DrawMenuRow(const Row& rw, bool isHead, int& line, const float x0, c
         hov = AddHit(kHitFlatRow, rw.id, x0 + sc, y - sc, w - 2 * sc, lineH, isStep, valX, valMidX, rw.sel) && !rw.sel;
     }
     if (rw.sel) ms::SelectBar(x0 + sc, y - sc, w - 2 * sc, lineH, sc, fa);
-    else if (hov) osd::DrawRect(x0 + sc, y - sc, w - 2 * sc, lineH, ms::Fade(0x22FFFFFFu, fa));
+    else if (hov) osd::DrawRect(x0 + sc, y - sc, w - 2 * sc, lineH, ms::Fade(ms::kHoverBg, fa));
     if (rw.rule) ms::Divider(x0 + pad, y + lineH / 2, w - 2 * pad, sc, fa);
     const bool section = !isHead && !rw.value[0] && !rw.tech[0] && rw.lc == cCyan && rw.label[0] && rw.label[0] != ' ' && rw.label[0] != '>';
     const bool marked = !isHead && (rw.label[0] == '>' || rw.label[0] == ' ') && rw.label[1] == ' ';  // "> " / "  " row marker
     const char* label = marked ? rw.label + 2 : rw.label;
     float lx = tx + (marked ? 2 * cw : 0);
-    if (label[0]) osd::DrawText(lx, y, label, ms::Fade(isHead ? ms::kTitleText : section ? ms::kAccent : hov ? cWhite : rw.lc, fa), sc);
+    if (label[0]) osd::DrawText(lx, y, label, ms::Fade(isHead ? ms::kTitleText : section ? ms::kTextMuted : hov ? cWhite : rw.lc, fa), sc);
     lx += (float)strlen(label) * cw;
     if (section) ms::Divider(lx + cw, y + lineH / 2 - sc, x0 + w - pad - lx - cw, sc, fa);
     if (rw.tech[0]) osd::DrawText(lx + cw, y, rw.tech, ms::Fade(rw.sel ? cGray : cDim, fa), sc);
@@ -1798,7 +1800,7 @@ float DrawImpl(unsigned W, unsigned H) {
     ResetHits();
     g_panelX = x0; g_panelY = y0; g_panelW = w; g_panelH = h; g_panelRenderW = W; g_panelRenderH = H;
     ms::Panel(x0, y0, w, h, sc, ms::kPanelBg, fa);
-    ms::PanelBand(x0, y0, w, h, sc, 2.f * sc, titleH - 2.f * sc, sc, ms::Fade(ms::kTitleBg, fa));
+    ms::PanelBand(x0, y0, w, h, sc, sc, titleH - sc, sc, ms::Fade(ms::kTitleBg, fa));
     osd::DrawText(tx, y0 + pad, head.label, ms::Fade(ms::kTitleText, fa), sc);
     if (head.value[0]) osd::DrawText(x0 + w - pad - (float)strlen(head.value) * cw, y0 + pad, head.value, ms::Fade(head.vc, fa), sc);
     DrawTabBar(tx, y0 + pad + hdrLine, (int)cols, cw, hdrLine, sc, fa);

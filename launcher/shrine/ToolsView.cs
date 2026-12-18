@@ -53,6 +53,11 @@ namespace Shrine {
             Find<Button>("HeaderReportBtn").Click += delegate { Run(ReportIssue); };
             Find<Button>("ToolsReportBtn").Click += delegate { Run(ReportIssue); };
             Find<Button>("SaveProfileBtn").Click += delegate { Run(SaveCustomProfile); };
+            var profBox = Find<TextBox>("ProfileNameBox");
+            if (profBox != null) profBox.TextChanged += delegate {
+                var hint = Find<TextBlock>("ProfileNameHint");
+                if (hint != null) hint.Visibility = profBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            };
             Find<Button>("ImportProfileBtn").Click += delegate { Run(ImportCustomProfile); };
             Find<Button>("RestoreBuiltInsBtn").Click += delegate { Run(RestoreBuiltInProfiles); };
             Find<Button>("RunHealthCheckBtn").Click += delegate { Run(delegate { RefreshTools(); Say("Health check refreshed."); }); };
@@ -192,43 +197,43 @@ namespace Shrine {
             if (modStatusTxt != null) {
                 modStatusTxt.Text = modUp
                     ? ("Update available: v" + latestUpdate.LatestVersion + "  (installed: v" + instMod + ") — preserves your INI settings.")
-                    : ("Installed: v" + instMod + (latestUpdate != null ? "  ·  Up to date" : "  ·  Click Check Mod Updates to look for releases."));
-                modStatusTxt.Foreground = Brush(modUp ? "#F6D86B" : "#A8A093");
+                    : ("Installed: v" + instMod + (latestUpdate != null ? "  ·  Up to date" : "  ·  Click Check mod updates to look for releases."));
+                modStatusTxt.Foreground = Brush(modUp ? "#E5B567" : "#8A847A");
             }
             if (installModBtn != null) {
                 installModBtn.Visibility = modUp ? Visibility.Visible : Visibility.Collapsed;
-                if (modUp) installModBtn.Content = "Update Mods (v" + latestUpdate.LatestVersion + ")";
+                if (modUp) installModBtn.Content = "Update mods (v" + latestUpdate.LatestVersion + ")";
             }
             if (forgeStatusTxt != null) {
                 forgeStatusTxt.Text = forgeUp
                     ? ("Update available: v" + latestForgeUpdate.LatestVersion + "  (installed: v" + instForge + ")"
                         + (!string.IsNullOrEmpty(stagedSelfUpdatePath) ? " — downloaded & ready to restart" : ""))
-                    : ("Installed: v" + instForge + (latestForgeUpdate != null ? "  ·  Up to date" : "  ·  Click Check Forge Updates to look for releases."));
-                forgeStatusTxt.Foreground = Brush(forgeUp ? "#F6D86B" : "#A8A093");
+                    : ("Installed: v" + instForge + (latestForgeUpdate != null ? "  ·  Up to date" : "  ·  Click Check Forge updates to look for releases."));
+                forgeStatusTxt.Foreground = Brush(forgeUp ? "#E5B567" : "#8A847A");
             }
             if (installForgeBtn != null) {
                 installForgeBtn.Visibility = forgeUp ? Visibility.Visible : Visibility.Collapsed;
-                if (forgeUp) installForgeBtn.Content = !string.IsNullOrEmpty(stagedSelfUpdatePath) ? "Restart & Update Forge" : ("Update Forge (v" + latestForgeUpdate.LatestVersion + ")");
+                if (forgeUp) installForgeBtn.Content = !string.IsNullOrEmpty(stagedSelfUpdatePath) ? "Restart & update Forge" : ("Update Forge (v" + latestForgeUpdate.LatestVersion + ")");
             }
 
             // Footer button state
             if (hdrBtn != null) {
                 if (modUp && forgeUp) {
                     hdrBtn.Content = "2 Updates";
-                    hdrBtn.BorderBrush = Brush("#F6D86B");
-                    hdrBtn.Foreground = Brush("#F6D86B");
+                    hdrBtn.BorderBrush = Brush("#D4A553");
+                    hdrBtn.Foreground = Brush("#EFE9DE");
                 } else if (modUp) {
                     hdrBtn.Content = "Update v" + latestUpdate.LatestVersion;
-                    hdrBtn.BorderBrush = Brush("#F6D86B");
-                    hdrBtn.Foreground = Brush("#F6D86B");
+                    hdrBtn.BorderBrush = Brush("#D4A553");
+                    hdrBtn.Foreground = Brush("#EFE9DE");
                 } else if (forgeUp) {
                     hdrBtn.Content = "Update Forge v" + latestForgeUpdate.LatestVersion;
-                    hdrBtn.BorderBrush = Brush("#F6D86B");
-                    hdrBtn.Foreground = Brush("#F6D86B");
+                    hdrBtn.BorderBrush = Brush("#D4A553");
+                    hdrBtn.Foreground = Brush("#EFE9DE");
                 } else {
                     hdrBtn.Content = "Check updates";
-                    hdrBtn.BorderBrush = Brush("#3A3024");
-                    hdrBtn.Foreground = Brush("#F0EAE0");
+                    hdrBtn.BorderBrush = Brush("#302D28");
+                    hdrBtn.Foreground = Brush("#EFE9DE");
                 }
             }
 
@@ -271,14 +276,14 @@ namespace Shrine {
             if (info == null || info.Highlights.Count == 0) {
                 body.Children.Add(new TextBlock {
                     Text = "See the release page for full details.",
-                    Foreground = Brush("#C4BEB0"), FontSize = 12
+                    Foreground = Brush("#8A847A"), FontSize = 12
                 });
                 return;
             }
             foreach (string h in info.Highlights) {
                 body.Children.Add(new TextBlock {
                     Text = "• " + h,
-                    Foreground = Brush("#ECE8DE"), FontSize = 12, TextWrapping = TextWrapping.Wrap,
+                    Foreground = Brush("#AAA398"), FontSize = 12, TextWrapping = TextWrapping.Wrap,
                     Margin = new Thickness(4, 1, 0, 1)
                 });
             }
@@ -415,15 +420,15 @@ namespace Shrine {
             bool vanilla = ready && VanillaLaunch.IsVanillaMode(library.Root);
             if (vanilla) {
                 btn.Content = "Restore Mods";
-                btn.Background = Brush("#2A2012");
-                btn.BorderBrush = Brush("#F2A93B");
-                btn.Foreground = Brush("#F2D25A");
+                btn.Background = Brush("#211B14");
+                btn.BorderBrush = Brush("#4F3D23");
+                btn.Foreground = Brush("#E5B567");
                 btn.ToolTip = "Return sidelined mod loader files with SHA256 verification";
             } else {
                 btn.Content = "Launch Vanilla";
-                btn.Background = Brush("#1C1814");
-                btn.BorderBrush = Brush("#2A241C");
-                btn.Foreground = Brush("#ECE8DE");
+                btn.Background = Brush("#24221F");
+                btn.BorderBrush = Brush("#302D28");
+                btn.Foreground = Brush("#EFE9DE");
                 btn.ToolTip = "Sideline the mod loader safely for a clean vanilla run (reversible with 1 click)";
             }
         }
@@ -489,7 +494,7 @@ namespace Shrine {
                 healthSum.Text = "Patch: " + report.DetectedPatch + "  ·  "
                     + report.WarningCount + " warning" + (report.WarningCount == 1 ? "" : "s") + ", "
                     + report.ErrorCount + " error" + (report.ErrorCount == 1 ? "" : "s");
-                healthSum.Foreground = Brush(report.ErrorCount > 0 ? "#F26D5A" : report.WarningCount > 0 ? "#F2A93B" : "#C4BEB0");
+                healthSum.Foreground = Brush(report.ErrorCount > 0 ? "#F29194" : report.WarningCount > 0 ? "#E5B567" : "#8A847A");
                 foreach (var it in report.Items) {
                     healthRows.Children.Add(BuildHealthRow(it));
                 }
@@ -512,20 +517,19 @@ namespace Shrine {
             var row = new DockPanel { LastChildFill = true };
             var card = new Border {
                 Child = row,
-                CornerRadius = new CornerRadius(3),
+                CornerRadius = new CornerRadius(8),
                 BorderThickness = new Thickness(1)
             };
             AttachRowHover(card,
-                isEditing ? "#221A12" : "#15110E",
-                isEditing ? "#C8A858" : "#2A221A",
-                "#221B15",
-                "#A88B4A");
-            row.Children.Add(new Border { Width = 4, Background = Brush(prof.BuiltIn ? "#A89A6C" : "#F6D86B"), CornerRadius = new CornerRadius(2, 0, 0, 2) });
+                isEditing ? "#22201D" : "#1C1A18",
+                isEditing ? "#3E3A34" : "#2A2723",
+                "#22201D",
+                "#3A3630");
 
-            var btns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 6, 10, 6) };
+            var btns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 8, 12, 8) };
             DockPanel.SetDock(btns, Dock.Right);
             var captured = prof;
-            var applyBtn = new Button { Content = "Apply", Padding = new Thickness(12, 4, 12, 4), FontSize = 12, IsEnabled = ready, BorderBrush = Brush("#C8A858"), Foreground = Brush("#F6D86B") };
+            var applyBtn = new Button { Content = "Apply", Padding = new Thickness(12, 4, 12, 4), FontSize = 12, IsEnabled = ready, BorderBrush = Brush("#3E3A34"), Foreground = Brush("#EFE9DE"), FontWeight = FontWeights.SemiBold };
             applyBtn.Click += delegate {
                 Run(delegate {
                     var res = ProfileStore.Apply(captured, library, settingsStore);
@@ -546,8 +550,8 @@ namespace Shrine {
                 FontSize = 12,
                 IsEnabled = ready,
                 Margin = new Thickness(6, 0, 0, 0),
-                BorderBrush = Brush(isEditing ? "#F6D86B" : "#3A3024"),
-                Foreground = Brush(isEditing ? "#F6D86B" : "#ECE4D4")
+                BorderBrush = Brush(isEditing ? "#D4A553" : "#302D28"),
+                Foreground = Brush(isEditing ? "#EFE9DE" : "#AAA398")
             };
             editBtn.Click += delegate {
                 ForgeAudio.Play(ForgeSound.Tab);
@@ -575,7 +579,7 @@ namespace Shrine {
                 FontSize = 12,
                 IsEnabled = ready,
                 Margin = new Thickness(6, 0, 0, 0),
-                Foreground = Brush("#D48A78"),
+                Foreground = Brush("#8A847A"),
                 ToolTip = prof.BuiltIn ? "Hide this preset (you can bring it back with Restore defaults)" : "Delete this custom profile"
             };
             delBtn.Click += delegate {
@@ -593,34 +597,34 @@ namespace Shrine {
             btns.Children.Add(delBtn);
             row.Children.Add(btns);
 
-            var text = new StackPanel { Margin = new Thickness(12, 7, 10, 7) };
+            var text = new StackPanel { Margin = new Thickness(14, 9, 10, 9) };
             var head = new WrapPanel { Orientation = Orientation.Horizontal };
-            head.Children.Add(new TextBlock { Text = prof.Name, Foreground = Brush("#F5EFE3"), FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-            string pillText = prof.BuiltIn ? "PRESET" : (!string.IsNullOrEmpty(prof.OverridesBuiltInId) ? "EDITED" : "CUSTOM");
-            head.Children.Add(Pill(pillText, prof.BuiltIn ? "#A89A6C" : "#F6D86B", "#1C1712", prof.BuiltIn ? "Built-in preset" : "Saved profile"));
+            head.Children.Add(new TextBlock { Text = prof.Name, Foreground = Brush("#EFE9DE"), FontWeight = FontWeights.SemiBold, FontSize = 13.5, VerticalAlignment = VerticalAlignment.Center });
+            string pillText = prof.BuiltIn ? "Preset" : (!string.IsNullOrEmpty(prof.OverridesBuiltInId) ? "Edited" : "Custom");
+            head.Children.Add(Pill(pillText, "#8A847A", "#24221F", prof.BuiltIn ? "Built-in preset" : "Saved profile"));
             text.Children.Add(head);
-            text.Children.Add(new TextBlock { Text = prof.Description ?? "", Foreground = Brush("#A8A093"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
+            text.Children.Add(new TextBlock { Text = prof.Description ?? "", Foreground = Brush("#8A847A"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
             row.Children.Add(text);
             container.Children.Add(card);
 
             if (isEditing && ready) {
                 var edCard = new Border {
-                    Background = Brush("#1C150F"),
-                    BorderBrush = Brush("#8E723C"),
+                    Background = Brush("#191715"),
+                    BorderBrush = Brush("#302D28"),
                     BorderThickness = new Thickness(1, 0, 1, 1),
-                    CornerRadius = new CornerRadius(0, 0, 4, 4),
+                    CornerRadius = new CornerRadius(0, 0, 8, 8),
                     Padding = new Thickness(14, 10, 14, 10),
                     Margin = new Thickness(8, 0, 8, 0)
                 };
                 var edStack = new StackPanel();
                 var nameRow = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
-                nameRow.Children.Add(new TextBlock { Text = "Name:", Width = 86, Foreground = Brush("#C8A858"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
+                nameRow.Children.Add(new TextBlock { Text = "Name:", Width = 86, Foreground = Brush("#AAA398"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
                 var nameBox = new TextBox { Text = captured.Name ?? "", MaxLength = 48, Padding = new Thickness(7, 4, 7, 4), FontSize = 13 };
                 nameRow.Children.Add(nameBox);
                 edStack.Children.Add(nameRow);
 
                 var descRow = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
-                descRow.Children.Add(new TextBlock { Text = "Description:", Width = 86, Foreground = Brush("#C8A858"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
+                descRow.Children.Add(new TextBlock { Text = "Description:", Width = 86, Foreground = Brush("#AAA398"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
                 var descBox = new TextBox { Text = captured.Description ?? "", MaxLength = 240, Padding = new Thickness(7, 4, 7, 4), FontSize = 12.5 };
                 descRow.Children.Add(descBox);
                 edStack.Children.Add(descRow);
@@ -630,7 +634,7 @@ namespace Shrine {
                 DockPanel.SetDock(footBtns, Dock.Right);
                 var recaptureChk = new CheckBox {
                     Content = "Overwrite with my current active mods & INI settings",
-                    Foreground = Brush("#D4CCC0"),
+                    Foreground = Brush("#AAA398"),
                     FontSize = 12,
                     VerticalAlignment = VerticalAlignment.Center
                 };
@@ -643,9 +647,9 @@ namespace Shrine {
                     Content = "Save changes",
                     Padding = new Thickness(12, 4, 12, 4),
                     FontSize = 12,
-                    BorderBrush = Brush("#F6D86B"),
-                    Foreground = Brush("#F6D86B"),
-                    Background = Brush("#2D2112"),
+                    BorderBrush = Brush("#EFE9DE"),
+                    Foreground = Brush("#12110F"),
+                    Background = Brush("#EFE9DE"),
                     FontWeight = FontWeights.SemiBold
                 };
                 saveEd.Click += delegate {
@@ -671,18 +675,33 @@ namespace Shrine {
         }
 
         FrameworkElement BuildHealthRow(HealthCheckItem item) {
-            var row = new DockPanel { Background = Brush("#161212"), Margin = new Thickness(0, 0, 0, 4), LastChildFill = true };
-            string color = item.Severity == HealthSeverity.Error ? "#F26D5A" : item.Severity == HealthSeverity.Warn ? "#F2A93B" : "#7CB369";
-            string badge = item.Severity == HealthSeverity.Error ? "ISSUE" : item.Severity == HealthSeverity.Warn ? "WARN" : "OK";
-            row.Children.Add(new Border { Width = 4, Background = Brush(color) });
-            var text = new StackPanel { Margin = new Thickness(10, 5, 10, 5) };
+            var row = new DockPanel { LastChildFill = true };
+            string dotColor = item.Severity == HealthSeverity.Error ? "#E5484D" : item.Severity == HealthSeverity.Warn ? "#E0A44B" : "#4CC38A";
+            string fgColor = item.Severity == HealthSeverity.Error ? "#F29194" : item.Severity == HealthSeverity.Warn ? "#E5B567" : "#8AD9B0";
+            string bgColor = item.Severity == HealthSeverity.Error ? "#241616" : item.Severity == HealthSeverity.Warn ? "#211B14" : "#18241E";
+            string badge = item.Severity == HealthSeverity.Error ? "Issue" : item.Severity == HealthSeverity.Warn ? "Warning" : "OK";
+            row.Children.Add(new Border {
+                Width = 8, Height = 8, CornerRadius = new CornerRadius(4),
+                Background = Brush(dotColor),
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, 5, 10, 0)
+            });
+            var text = new StackPanel();
             var head = new WrapPanel { Orientation = Orientation.Horizontal };
-            head.Children.Add(new TextBlock { Text = item.Title, Foreground = Brush("#ECE8DE"), FontSize = 13, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-            head.Children.Add(Pill(badge, color, "#1C1814", item.Detail));
+            head.Children.Add(new TextBlock { Text = item.Title, Foreground = Brush("#EFE9DE"), FontSize = 13, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+            head.Children.Add(Pill(badge, fgColor, bgColor, item.Detail));
             text.Children.Add(head);
-            text.Children.Add(new TextBlock { Text = item.Detail, Foreground = Brush("#A8A295"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 1, 0, 0) });
+            text.Children.Add(new TextBlock { Text = item.Detail, Foreground = Brush("#8A847A"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
             row.Children.Add(text);
-            return row;
+            return new Border {
+                Child = row,
+                Background = Brush("#1C1A18"),
+                BorderBrush = Brush("#2A2723"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(12, 8, 12, 8),
+                Margin = new Thickness(0, 0, 0, 6)
+            };
         }
 
         void SaveCustomProfile() {
@@ -787,32 +806,32 @@ namespace Shrine {
                 Width = 470,
                 Height = 265,
                 ResizeMode = ResizeMode.NoResize,
-                Background = Brush("#120F0D"),
-                Foreground = Brush("#F4EFE6")
+                Background = Brush("#161513"),
+                Foreground = Brush("#EFE9DE")
             };
             bool start = false;
             string noteText = "";
             var stack = new StackPanel { Margin = new Thickness(18) };
             stack.Children.Add(new TextBlock {
-                Text = "Emergency Boot / Freeze Capture (30s)",
-                FontSize = 15.5, FontWeight = FontWeights.Bold, Foreground = Brush("#F6D86B")
+                Text = "Emergency boot / freeze capture (30s)",
+                FontSize = 15.5, FontWeight = FontWeights.SemiBold, Foreground = Brush("#EFE9DE")
             });
             stack.Children.Add(new TextBlock {
                 Text = "Launches Nioh 3 (or attaches if already frozen), monitors for 30 seconds (stopping early on crash or Fatal Error popup), scrubs your Windows username, saves a local backup, and auto-uploads a diagnostic report.",
-                FontSize = 12, Foreground = Brush("#B8B0A0"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 10)
+                FontSize = 12, Foreground = Brush("#8A847A"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 10)
             });
-            stack.Children.Add(new TextBlock { Text = "Optional short note (what happened?):", FontSize = 12, Foreground = Brush("#D8CEBC"), Margin = new Thickness(0, 0, 0, 4) });
+            stack.Children.Add(new TextBlock { Text = "Optional short note (what happened?):", FontSize = 12, Foreground = Brush("#AAA398"), Margin = new Thickness(0, 0, 0, 4) });
             var noteBox = new TextBox {
                 Text = "", MaxLength = 300, Padding = new Thickness(8, 6, 8, 6), FontSize = 12.5,
-                Background = Brush("#1B1612"), Foreground = Brush("#F7F1E5"), BorderBrush = Brush("#4A3B28"), CaretBrush = Brush("#F6D86B")
+                Background = Brush("#1C1A18"), Foreground = Brush("#EFE9DE"), BorderBrush = Brush("#302D28"), CaretBrush = Brush("#D4A553")
             };
             stack.Children.Add(noteBox);
             var btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
             var cancelB = new Button { Content = "Cancel", Padding = new Thickness(12, 6, 12, 6), FontSize = 12.5, Margin = new Thickness(0, 0, 8, 0) };
             cancelB.Click += delegate { dlg.Close(); };
             var goB = new Button {
-                Content = "Launch & Capture (30s)", Padding = new Thickness(14, 6, 14, 6), FontSize = 12.5, FontWeight = FontWeights.SemiBold,
-                Background = Brush("#2B1612"), BorderBrush = Brush("#C85B3C"), Foreground = Brush("#F6D86B")
+                Content = "Launch & capture (30s)", Padding = new Thickness(14, 6, 14, 6), FontSize = 12.5, FontWeight = FontWeights.SemiBold,
+                Background = Brush("#EFE9DE"), BorderBrush = Brush("#EFE9DE"), Foreground = Brush("#12110F")
             };
             goB.Click += delegate { start = true; noteText = noteBox.Text; dlg.Close(); };
             btns.Children.Add(cancelB);
