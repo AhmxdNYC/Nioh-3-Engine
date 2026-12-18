@@ -7,10 +7,13 @@ enum Id { kVrr, kHitStop, kW3, kW3Mode, kR1, kL1, kF1, kWk, kLat,
           kEpPre, kEp0, kEp1, kEp2, kEp3, kEp4, kEp5, kEp6, kEp7, kEp8, kEp9,  // 1.7.59 Extra performance (extraperf.h order)
           kEp10, kEp11,  // #67772 XFOGS / XSSR (extraperf kFogScale / kSsr)
           kRd,  // #67225 Render distance. Not an extraperf::Opt (presets must not move it).
-          kPam,  // #151195 Particle amount. Not an extraperf::Opt either (separate from XPRT and the presets).
+          kPam,  // #151195 Particle amount: hidden, an alias of the Particles (XPRT) level since 2.0.12.
           kSharp,  // #67772 FSR sharpness (XSHARP). Not an extraperf::Opt either (Extreme + sharpen).
           kFps, kFrameTime, kSpeed, kPos, kScale, kFg, kFgState, kUpscaler, kOffX, kOffY, kPerfNote, kHint, kPage, kAutoCont,
-          kWorkerCap, kP12, kFreeze, kL1Wine, kFgWine, kFwp, kFgQueue, kSave, kClose, kVrs, kFrameWarp, kCount };
+          kWorkerCap, kP12, kFreeze, kL1Wine, kFgWine, kFwp, kFgQueue, kSave, kClose, kVrs, kFrameWarp,
+          kPvis,  // ParticleVisibility (QoL & Visuals): effect colour / opacity x pct, count unchanged
+          kPsize,  // ParticleSize (QoL & Visuals): GPU particle quad size x pct (shader DLL kernel twins)
+          kCount };
 #include "../settings_catalog.h"
 #include "../menu_shipped_defaults.h"
 #include "../../../practice/practice_stats.h"
@@ -116,8 +119,8 @@ const ItemDef kItems[] = {
      "Simpler distant models for lower CPU draw overhead. Applies now."},
     {"Terrain detail", "(XTER)", "Shorter terrain tessellation distance and rate than LANDSCAPE LIGHTEST.",
      "Flatter distant ground geometry. Applies now."},
-    {"GPU particles", "(XPRT)", "Share of GPU particle groups simulated and drawn (the engine's own per-view fraction).",
-     "Thinner sparks, embers, mist; off hides GPU particles (attack tells may be effects). Applies now."},
+    {"Amount (fewer particles, more fps)", "(XPRT)", "Fewer particles in every effect: full, 75 %, 50 %, 25 % or fewest. Presets set this too.",
+     "Every effect is thinned evenly and keeps at least one particle: sparks, hits, Ki pulse and enemy tells never vanish. Applies now."},
     {"Ambient occlusion off", "(XAO)", "Same values as the game's AMBIENT_OCCLUSION OFF, here so presets and A/B can switch it.",
      "Flatter contact shadows for extra GPU headroom. Applies now."},
     {"Camera effects off", "(XPOST)", "1 = motion blur + depth of field off, 2 = also bloom off (the game's own OFF values).",
@@ -128,8 +131,8 @@ const ItemDef kItems[] = {
      "Softer reflections on wet / shiny surfaces. Applies now. Included in Extreme HQ."},
     {"Render distance", "(RenderDistance)", "How far entities and grass are drawn (1.00 = the game). Lower hides distant detail. Characters keep the game distance.",
      "Draws distant props closer to the camera for smoother frame times. Applies now."},
-    {"Particle amount", "(ParticleAmount)", "Share of particles each effect emits: 100 = the game, 75 or 50 = fewer sparks, embers, smoke and hit particles.",
-     "Thinner effects, never removed: every fire, spark and hit effect still shows. Applies now. Separate from GPU particles (XPRT) and the presets."},
+    {"Particle amount", "(ParticleAmount)", "Hidden: now part of Particles (XPRT). Same level as that row.",
+     "Kept for older ini files and remote control: setting it moves Particles to the nearest level."},
     {"Upscaler sharpening", "(XSHARP)", "FSR 3 sharpening strength (RCAS), overriding the game's FSR sharpness. Game = your FSR setting.",
      "Crisper image, more shimmer at high values. Applies now. Only with the game's FSR upscaler. Separate from the presets (use with Extreme)."},
     {"Show FPS counter", "", "Real fps (the game's frames) and, with frame gen, the displayed fps incl. generated frames.", "Overlay only. Applies now."},
@@ -157,6 +160,10 @@ const ItemDef kItems[] = {
     {"Close menu", "", "Also: B / Esc / the menu key / the open gesture.", ""},
     {"World shading strength", "(VRS)", "Left/Right: Off, then 1 (weakest) to 6 (most fps, softest). 1-2 world surfaces only, 3 whole frame 2x2 with characters sharp, 4 the tested World shading, 5 2x2 on everything, 6 4x4 on everything. A: Off / 4.", "Default 2 (integrated GPUs and handhelds: 4). Saved when the menu closes; applies at the next launch. Requires hardware variable-rate shading."},
     {"Frame warp", "(FrameWarp)", "Re-aims FSR Frame Generation frames to your latest camera move to cut FG input latency (HUD stays sharp).", "Off by default. Applies now. Active automatically while FSR Frame Gen is ON; idle when FG is off."},
+    {"Visibility (fainter)", "(ParticleVisibility)", "Effects drawn fainter and more see-through: 100 % (the game), 60, 35, 15 or 5 %. Same number of particles.",
+     "For a cleaner screen in busy fights. Applies now (GPU particles: after one restart the first time). Uses the game's effect colour setting plus the GPU particle opacity. Needs Extra performance on."},
+    {"Size (smaller)", "(ParticleSize)", "Sparks, embers, Ki and spell bits drawn smaller: 100 % (the game), 80, 60, 40 or 25 %. Same number of particles.",
+     "For a cleaner screen in busy fights. Applies now once it was on at launch; the first time after one game restart. Mesh effects and trails keep their size."},
 };
 static_assert(sizeof(kItems) / sizeof(kItems[0]) == kCount, "every menu id needs a kItems row, in enum order");
 
@@ -169,7 +176,7 @@ const OrderEnt kOrder[] = {
     {kFps, "Display & overlay"}, {kFrameTime, nullptr}, {kSpeed, nullptr}, {kPos, nullptr}, {kOffX, nullptr}, {kOffY, nullptr},
     {kScale, nullptr}, {kHint, nullptr}, {kPerfNote, nullptr},
     {kFgState, "Frame generation"}, {kFg, nullptr}, {kUpscaler, nullptr},
-    {kAutoCont, "Gameplay"},
+    {kAutoCont, "Gameplay"}, {kPvis, nullptr}, {kPsize, nullptr},
     {kVrs, "Extra performance (changes the look)"}, {kEpPre, nullptr}, {kEp0, nullptr}, {kEp1, nullptr}, {kEp2, nullptr}, {kEp3, nullptr},
     {kEp4, nullptr}, {kEp5, nullptr}, {kEp6, nullptr}, {kEp7, nullptr}, {kEp8, nullptr}, {kEp9, nullptr}, {kEp10, nullptr},
     {kEp11, nullptr}, {kRd, nullptr}, {kPam, nullptr}, {kSharp, nullptr},
@@ -218,6 +225,7 @@ bool Visible(int id) {
         case kW3Mode: return g_host.wine && g_host.w3Enable && g_host.w3UseSleep;
         case kL1Wine:
         case kFgWine: return g_host.wine;
+        case kPam: return false;  // merged into Particles (XPRT); the row stays for remote / ini compatibility
         case kFwp: return false;  // #188110: no-gain switch (Nov 14 PC2 + Main PC), hidden; [Patches] FWP stays a dev-only ini key
         case kFg: case kFgState: case kUpscaler: return g_host.knownBuild && g_host.base;  // engine slots: v2.02 only
         case kGpu: return gpuopt::GetState() != gpuopt::State::Off;
@@ -231,7 +239,7 @@ bool ReadOnly(int id) { return id == kFg || id == kFgState || id == kUpscaler; }
 
 // Page 2 is only the rows whose text says the picture can change. Everything else stays on page 1.
 bool LookChanging(int id) {
-    return id == kVrs || id == kEpPre || IsEp(id) || id == kRd || id == kPam || id == kSharp || id == kFg || id == kFgState || id == kUpscaler ||
+    return id == kVrs || id == kEpPre || IsEp(id) || id == kRd || id == kPam || id == kPvis || id == kPsize || id == kSharp || id == kFg || id == kFgState || id == kUpscaler ||
            id == kXLPVR || id == kXSKYR || id == kXFOGT || id == kXCLDR || id == kGR2b || id == kGR1;
 }
 const char* FlatPageName() { return g_page ? "2/2 may change the look" : "1/2 same picture"; }
@@ -578,7 +586,7 @@ bool IsGameFixKey(const char* section, const char* key) {
 // Settings sub-page of a performance row (layout 0): CPU / GPU / Game / Frame Gen; -1 = not a Settings row
 int SetGroup(int id) {
     if (id == kF1 || id == kFgWine || id == kFgQueue || id == kFg || id == kFgState || id == kUpscaler) return pFrameGen;  // #38461: frame-gen rows live only in Settings > Frame Gen
-    if (id == kEpPre) return -1;  // #43269: preset is the first row of Optimizations, not a row inside GPU
+    if (id == kEpPre || id == kPvis || id == kPsize || id == kEp0 + extraperf::kParticles) return -1;  // particle rows: QoL & Visuals > Particles only  // kPvis: QoL & Visuals only. #43269: preset is the first row of Optimizations, not a row inside GPU
     if (id == kRd || id == kPam || id == kSharp) return pSGpu;  // #67225 / #67772: with the other look rows, not on the camera page
     if (id == kVrr || id == kHitStop || id == kLat || id == kFrameWarp || id == kWorkerCap || id == kP12 || id == kFreeze) return pSGame;
     if (id == kEp9 || OverlayRow(id) || id == kPage || id == kSave || id == kClose || id == kL1Wine || id == kFwp) return (id == kL1Wine || id == kFwp) ? pSCpu : -1;
@@ -663,7 +671,13 @@ int PageRowsBody(int* out, bool selectable) {
                  !strcmp(kConfigSettings[i].key, "HideOverlaysInGameMenus")))
                 add(kSettingRow + i);
         if (Visible(kAutoCont)) add(kAutoCont);
-        if (Visible(kPam)) add(kPam);
+        add(kBackRow);
+        return n;
+    }
+    if (g_pages.page == pQolParticles) {  // QoL & Visuals -> Particles: every particle setting in one place
+        if (Visible(kEp0 + extraperf::kParticles)) add(kEp0 + extraperf::kParticles);  // the level a preset chose shows here
+        if (Visible(kPvis)) add(kPvis);
+        if (Visible(kPsize)) add(kPsize);
         add(kBackRow);
         return n;
     }
@@ -943,6 +957,8 @@ bool Available(int id) {
         case kEpPre: return extraperf::AnyAvailable();
         case kRd: return extraperf::RdAvailable();
         case kPam: return extraperf::PamAvailable();
+        case kPvis: return extraperf::PvisAvailable();
+        case kPsize: return true;  // the shader DLL does the work; not armed yet = applies after a restart (Value says so)
         case kSharp: return extraperf::SharpAvailable();
         case kFg: return g_host.knownBuild && g_host.base;
         case kGpu:  // #180459: Standby = not hooked yet; switching the row on installs the hooks live
@@ -974,7 +990,7 @@ const char* NaText(int id) {
     }
     if (id == kRd) return "render-distance hook was not found - see the log";
     if (id == kPam) return "particle-spawn hook was not found - see the log";
-    if (id == kEpPre || IsEp(id) || id == kSharp) return "extra-performance hook was not found - see the log";
+    if (id == kEpPre || IsEp(id) || id == kSharp || id == kPvis) return "extra-performance hook was not found - see the log";
     if (id == kAutoCont) return "tip-page hook was not found - see the log";
     if (id == kHitStop) return "hit-stop patch (P11) not installed: needs VRR - see the log";
     if (!g_host.knownBuild) return "this game version is not supported";
@@ -1136,6 +1152,18 @@ void Value(int id, char* buf, size_t n, uint32_t& color) {
     }
     if (id == kPam) {
         const int p = extraperf::PamPct();
+        snprintf(buf, n, p >= 100 ? "100%% (full)" : "%d%%", p);
+        color = p >= 100 ? cGray : cCyan;
+        return;
+    }
+    if (id == kPsize) {
+        const int p = extraperf::PsizePct();
+        snprintf(buf, n, p >= 100 ? "100%% (game)" : psoswap::PtclArmed() ? "%d%%" : "%d%% (restart)", p);
+        color = p >= 100 ? cGray : cCyan;
+        return;
+    }
+    if (id == kPvis) {
+        const int p = extraperf::PvisPct();
         snprintf(buf, n, p >= 100 ? "100%% (game)" : "%d%%", p);
         color = p >= 100 ? cGray : cCyan;
         return;

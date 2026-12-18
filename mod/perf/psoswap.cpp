@@ -31,6 +31,8 @@
 #include "skipfx.h"
 #include "psocfg.h"
 #include "../Nioh3EngineFix/src/dxbcpatch.h"
+#include "../Nioh3EngineFix/src/particlepatch.h"
+#include "../shared/n3modules.h"
 #include "../Nioh3EngineFix/src/cf_access.h"
 #include "gpuopt.h"
 
@@ -78,6 +80,7 @@ struct Cfg {
     int track = 0;  // [Profiler] GPUProf >= 2: remember which shaders each PSO was built from (GP2, gpuprof.cpp)
     int hot = 0;    // [ShaderHot] Enabled: twin PSOs for the live shader A/B (diagnostic, notes\fast-testing.md)
     int look = 0;   // [Look] color filter armed (psoswap_look.inc, TASK #194017)
+    int ptcl = 0;   // Particle visibility / size: GPU particle kernel twins armed (psoswap_ptcl.inc)
     std::wstring folder, hotFolder;
 };
 Cfg g_cfg;
@@ -880,6 +883,8 @@ void HotTwinStream(CreateStreamFn create, ID3D12Device* dev, const D3D12_PIPELIN
 
 void LookCaptureGfx(CreateGfxFn create, ID3D12Device* dev, const D3D12_GRAPHICS_PIPELINE_STATE_DESC* d, void** pp);
 void LookCaptureStream(CreateStreamFn create, ID3D12Device* dev, const D3D12_PIPELINE_STATE_STREAM_DESC* d, void** pp);
+void PtclCaptureCs(CreateCsFn create, ID3D12Device* dev, const D3D12_COMPUTE_PIPELINE_STATE_DESC* d, void** pp);
+void PtclCaptureStream(CreateStreamFn create, ID3D12Device* dev, const D3D12_PIPELINE_STATE_STREAM_DESC* d, void** pp);
 HRESULT DoGfx(CreateGfxFn orig, ID3D12Device* self, const D3D12_GRAPHICS_PIPELINE_STATE_DESC* d, REFIID riid, void** pp) {
     const bool top = !t_depth;
     const HRESULT hr = DoGfx0(orig, self, d, riid, pp);
@@ -891,6 +896,7 @@ HRESULT DoCs(CreateCsFn orig, ID3D12Device* self, const D3D12_COMPUTE_PIPELINE_S
     const bool top = !t_depth;
     const HRESULT hr = DoCs0(orig, self, d, riid, pp);
     if (top && g_hotN && d && SUCCEEDED(hr)) HotTwinCs(orig, self, d, pp);
+    if (top && g_cfg.ptcl && d && SUCCEEDED(hr)) PtclCaptureCs(orig, self, d, pp);
     return hr;
 }
 HRESULT DoStream(CreateStreamFn orig, ID3D12Device* self, const D3D12_PIPELINE_STATE_STREAM_DESC* d, REFIID riid, void** pp) {
@@ -898,6 +904,7 @@ HRESULT DoStream(CreateStreamFn orig, ID3D12Device* self, const D3D12_PIPELINE_S
     const HRESULT hr = DoStream0(orig, self, d, riid, pp);
     if (top && g_hotN && d && SUCCEEDED(hr)) HotTwinStream(orig, self, d, pp);
     if (top && g_cfg.look && d && SUCCEEDED(hr)) LookCaptureStream(orig, self, d, pp);
+    if (top && g_cfg.ptcl && d && SUCCEEDED(hr)) PtclCaptureStream(orig, self, d, pp);
     return hr;
 }
 
@@ -922,15 +929,34 @@ void HotTwinLib(ID3D12PipelineLibrary* lib, const DescT* d, void** pp, const GUI
 }  // namespace
 void LookApply(int filter, int saturation, int contrast, int brightness, int warmth, int sharpen);
 namespace {
+// PSO-bind routing (gpuopt's SetPipelineState hook -> HotMap) is wanted by the [Look] filter and by the particle twins
+SRWLOCK g_routeLock = SRWLOCK_INIT;
+bool g_routeWant[2] = {};
+void BindRoute(int who, bool on) {  // who: 0 = [Look], 1 = particles
+    AcquireSRWLockExclusive(&g_routeLock);
+    g_routeWant[who] = on;
+    const bool any = g_routeWant[0] || g_routeWant[1];
+#ifdef N3_FPSSHADERS_DLL
+    FsHostSetLookBind(any ? 1 : 0);
+#else
+    gpuopt::SetLookBind(any);
+#endif
+    ReleaseSRWLockExclusive(&g_routeLock);
+}
 #include "psoswap_look.inc"
+#include "psoswap_ptcl.inc"
+void PtclSetBind(bool on) { BindRoute(1, on); }
 // pipeline-library loads of the composite (the twin is created on the library's device)
 void LookLibGfx(void* dev, const D3D12_GRAPHICS_PIPELINE_STATE_DESC* d, void** pp) {
     LookCaptureGfx(DevOrig(dev, &DevSet::gfx), static_cast<ID3D12Device*>(dev), d, pp);
 }
 void LookLibStream(void* dev, const D3D12_PIPELINE_STATE_STREAM_DESC* d, void** pp) {
     LookCaptureStream(DevOrig(dev, &DevSet::stream), static_cast<ID3D12Device*>(dev), d, pp);
+    PtclCaptureStream(DevOrig(dev, &DevSet::stream), static_cast<ID3D12Device*>(dev), d, pp);
 }
-void LookLibNone(void*, const D3D12_COMPUTE_PIPELINE_STATE_DESC*, void**) {}
+void LookLibCs(void* dev, const D3D12_COMPUTE_PIPELINE_STATE_DESC* d, void** pp) {  // particle kernels from a library
+    PtclCaptureCs(DevOrig(dev, &DevSet::cs), static_cast<ID3D12Device*>(dev), d, pp);
+}
 
 bool g_vrsCapture = false;   // psocfg VrsCapture: [Perf] Vrs* wants per-PSO metadata (vrs_capture.cpp)
 bool VrsKey(const void* p, SIZE_T len, vrscap::ShaderKey* out) {
@@ -1101,11 +1127,11 @@ void HotLibStream(void* dev, const D3D12_PIPELINE_STATE_STREAM_DESC* d, void** p
         const HRESULT hr = NAME##I<S>(self, name, d, riid, pp);                                                        \
         TrkCommit(hr, pp); VrsObserve(hr, pp, d);                                                                       \
         if (top && g_hotN && d && SUCCEEDED(hr)) HotTwinLib(self, d, pp, DEVIID, HOT);                                 \
-        if (top && g_cfg.look && d && SUCCEEDED(hr)) HotTwinLib(self, d, pp, DEVIID, LOOK);                            \
+        if (top && (g_cfg.look || g_cfg.ptcl) && d && SUCCEEDED(hr)) HotTwinLib(self, d, pp, DEVIID, LOOK);           \
         return hr;                                                                                                     \
     }
 PSOSWAP_LIB_WRAP(HkLoadGfx, D3D12_GRAPHICS_PIPELINE_STATE_DESC, HotLibGfx, kIID_Device, LookLibGfx)
-PSOSWAP_LIB_WRAP(HkLoadCs, D3D12_COMPUTE_PIPELINE_STATE_DESC, HotLibCs, kIID_Device, LookLibNone)
+PSOSWAP_LIB_WRAP(HkLoadCs, D3D12_COMPUTE_PIPELINE_STATE_DESC, HotLibCs, kIID_Device, LookLibCs)
 PSOSWAP_LIB_WRAP(HkLoadStream, D3D12_PIPELINE_STATE_STREAM_DESC, HotLibStream, kIID_Device2, LookLibStream)
 
 // ---- vtable patching -------------------------------------------------------------------------------------------------------
@@ -1414,7 +1440,7 @@ static __forceinline void StartHotCheck() {
 static __forceinline void StartLog(const int files) {
     if (!g_cfg.enabled)
         LOG("Enabled=0 but %s: PSO creation is hooked only for that (no swap, no dump)",
-            g_cfg.track && g_cfg.hot ? "GP2/SkipFx tracking and ShaderHot" : g_cfg.track ? "[Profiler] GPUProf >= 2 / SkipFx (PSO -> shader map)" : g_cfg.hot ? "ShaderHot (twin PSOs)" : "the [Look] color filter (composite twin PSOs)");
+            g_cfg.track && g_cfg.hot ? "GP2/SkipFx tracking and ShaderHot" : g_cfg.track ? "[Profiler] GPUProf >= 2 / SkipFx (PSO -> shader map)" : g_cfg.hot ? "ShaderHot (twin PSOs)" : g_cfg.look ? "the [Look] color filter (composite twin PSOs)" : "Particle visibility / size (particle kernel twins)");
     LOG("Enabled=%d track=%d DumpMode=%d LogAll=%d Folder=\"%ls\": %d replacement file(s) indexed%s%s", g_cfg.enabled, g_cfg.track, g_cfg.dumpMode, g_cfg.logAll,
         g_cfg.folder.c_str(), files, g_wine.empty() ? "" : ", wine ", g_wine.c_str());
 }
@@ -1437,7 +1463,8 @@ void Start(const StartInfo& info) {
         StartHotCheck();
     }
     LookStart(ini);
-    if (!g_cfg.enabled && !g_cfg.track && !g_cfg.hot && !g_cfg.look) {
+    PtclStart(ini);
+    if (!g_cfg.enabled && !g_cfg.track && !g_cfg.hot && !g_cfg.look && !g_cfg.ptcl) {
         StartOff(info);
         return;
     }
@@ -1533,6 +1560,17 @@ int HotGet(const char* name) {
     return i < 0 ? -1 : (int)g_hotSets[i].on;
 }
 uintptr_t HotMap(uintptr_t p) {
+    if (g_ptclOn && p) {  // Particle visibility / size: the particle kernel's twin
+        const LONG n = g_ptclN;
+        for (LONG i = 0; i < n; ++i) {
+            const PtclRec* r = g_ptclRec[i];
+            if ((uintptr_t)r->base == p) {
+                const uintptr_t a = r->alt;
+                if (a) { InterlockedIncrement64(&g_ptclBinds); return a; }
+                return p;
+            }
+        }
+    }
     if (g_lookOn && p) {  // [Look] color filter: the composite's twin
         const LONG n = g_lookN;
         for (LONG i = 0; i < n; ++i) {
@@ -1644,5 +1682,16 @@ const char* LookStatus(char* buf, size_t n) {
     return buf;
 }
 bool LookNeedsBindHook() { return g_cfg.look != 0; }
+
+// ---- Particle visibility / size public API (psoswap_ptcl.inc) -----------------------------------------------------------
+bool PtclArmed() { return g_cfg.ptcl != 0; }
+const char* PtclStatus(char* buf, size_t n) {
+    if (!buf || !n) return "";
+    if (!g_cfg.ptcl) { snprintf(buf, n, "not armed (visibility and size 100 at launch, ParticleLive = 0)"); return buf; }
+    snprintf(buf, n, "%s: %ld kernel PSO(s), %ld twin(s) made, %ld failed, %lld binds, alpha sites %ld, size sites %ld (all kernels)",
+             g_ptclOn ? "ON" : "off", (long)g_ptclN, (long)g_ptclTwinsMade, (long)g_ptclFails, (long long)g_ptclBinds,
+             (long)g_ptclAlphaSites, (long)g_ptclSizeSites);
+    return buf;
+}
 
 }  // namespace psoswap

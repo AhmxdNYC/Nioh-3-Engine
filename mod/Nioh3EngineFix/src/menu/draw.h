@@ -26,7 +26,7 @@ static void DrawMouseCursor(float x, float y, float sc, float a) {
 static bool IsFlatStepper(int id) {
     if (id < 0) return false;
     if (id == kR1 || id == kLat || id == kOffX || id == kOffY || id == kScale || id == kWorkerCap ||
-        id == kEpPre || IsEp(id) || id == kVrs || id == kRd || id == kPam || id == kSharp || id == kHint || id == kPos)
+        id == kEpPre || IsEp(id) || id == kVrs || id == kRd || id == kPam || id == kPvis || id == kPsize || id == kSharp || id == kHint || id == kPos)
         return true;
     if (id >= kMenuDockRow && id <= kMenuPosYRow) return true;
     if (id >= kCamRowFirst && id < kCamRowFirst + kCamReset) return true;

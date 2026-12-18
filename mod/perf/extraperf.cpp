@@ -32,9 +32,13 @@ volatile uint64_t ep_pamSpawned = 0;
 uintptr_t ep_vfxGpuBase = 0;
 volatile uint32_t ep_vfxPeakGrp = 0;
 volatile uint32_t ep_vfxPeakPart = 0;
+// XPRT even thinning (EPK1-4 caveFxKeepA-D): share of each GPU effect pool's groups kept, x 65536. >= 0x10000 = the
+// engine's own budget compare (level 0, or [ExtraPerf] XPRTMode = 1).
+uint32_t ep_fxKeep16 = 0x10000;
 }
 
 namespace extraperf {
+uint32_t FxKeep16(int level, int mode);
 namespace {
 
 void (*g_log)(const char*, ...) = nullptr;
@@ -56,7 +60,7 @@ const OptDef kOpt[kNumOpts] = {
     {"XSHF", 3, {"game", "2 taps", "1 tap"}},
     {"XLOD", 4, {"game", "x1.5 coarser", "x2 coarser", "x3 coarser"}},
     {"XTER", 4, {"game", "70 %", "40 %", "20 %"}},
-    {"XPRT", 5, {"game", "75 %", "50 %", "25 %", "off"}},
+    {"XPRT", 5, {"full", "75 %", "50 %", "25 %", "fewest"}},  // "Particles": GPU groups + CPU emitters; 4 = one group per effect pool (XPRTMode 1: off)
     {"XAO", 2, {"game", "off"}},
     {"XPOST", 3, {"game", "blur + DOF off", "+ bloom off"}},
     {"XFOGS", 3, {"game", "75 % grid", "50 % grid"}},              // #67772
@@ -102,7 +106,13 @@ volatile LONG g_res = 0;          // scale this process is running
 volatile LONG g_resPending = 0;   // scale a save writes; preset picks do not copy it into g_res (#80507)
 bool g_resInst = false;
 bool g_rdChars = false;  // GH #142: [ExtraPerf] RenderDistanceCharacters (default 0)
-volatile LONG g_pamPct = 100;  // #151195: 100 / 75 / 50. Not part of any preset.
+// #151195 ParticleAmount = the CPU half of the one "Particles" setting (XPRT level): CPU emitter share per level. Level 4
+// (fewest) keeps 10 %: every emitter still emits its first particle (caveParticleSpawn floor), then one in ten.
+const int kPamPctLv[5] = {100, 75, 50, 25, 10};
+// ParticleVisibility (QoL & Visuals): every effect's colour and opacity x pct through the engine's EffectColorScaler.
+// Count unchanged. 100 = the engine's value. Not part of any preset.
+volatile LONG g_pvisPct = 100;
+volatile LONG g_psizePct = 100;  // ParticleSize: GPU particle quad size (the shader DLL's kernel twins, psoswap_ptcl.inc)
 bool g_pamInst = false;
 volatile LONG g_rdPct = 100;  // #67225: 50..100, step 5. 100 = the game's distance. Handheld 60 sets 70; other presets leave it alone.
 bool g_rdFromPreset = false;
@@ -116,6 +126,8 @@ const char* const kPresetName[kNumPresets] = {"game (all off)", "Optimized with 
 bool g_wanted = false;
 volatile LONG g_level[kNumOpts] = {};
 bool g_rco = false, g_gi = false, g_lod = false, g_fx = false;
+bool g_fxKeep = false;   // EPK1-4 installed: XPRT thins every effect pool instead of dropping the later pools whole
+int g_fxMode = 0;        // [ExtraPerf] XPRTMode: 0 = even thinning (default), 1 = the engine's first-come budget (old)
 
 // level -> value tables
 const int kCloudMax[4] = {0, 128, 64, 32}, kCloudMin[4] = {0, 24, 16, 8};
@@ -153,7 +165,8 @@ struct Field {
     uint64_t writes = 0, refills = 0;
 };
 enum FieldId { fCloudMax, fCloudMin, fFogX, fFogZ, fFogScatter, fEraseEnd, fEraseStart, fShadowTaps, fTessDist, fTessRate,
-               fAoRays, fAoSteps, fAoContrast, fMb, fDof, fBloom, fSsrSteps, fSharp, fRnNoise, fRnHighPass, kNumFields };
+               fAoRays, fAoSteps, fAoContrast, fMb, fDof, fBloom, fSsrSteps, fSharp, fRnNoise, fRnHighPass,
+               fFxColR, fFxColG, fFxColB, fFxColA, fRadialBlur, kNumFields };
 Field g_f[kNumFields] = {{0x410, "VolumetricCloudMaxRaySampleNum", false}, {0x40C, "VolumetricCloudMinRaySampleNum", false},
                          {0x13DC, "VolumetricFogResolutionX", false}, {0x13E0, "VolumetricFogResolutionZ", false},
                          {0x1398, "VolumetricFogScatterScale", true}, {0xAF4, "ShadowEraseFarEnd", true},
@@ -162,7 +175,14 @@ Field g_f[kNumFields] = {{0x410, "VolumetricCloudMaxRaySampleNum", false}, {0x40
                          {0x12F4, "SSAORayNum", false}, {0x12F8, "SSAOStepNum", false}, {0x12D8, "SSAOContrast", true},
                          {0x188C, "LensSimulationMotionBlur2Enable", false}, {0x1700, "LensSimulationDOFFlag", false},
                          {0x30, "BloomWeight", true}, {0x107C, "RLRRaySteps", false}, {0x1F58, "FsrSharpness", true},
-                         {0x1838, "RenewFilterNoiseStrength", true}, {0x1844, "RenewFilterHighPassStrength", true}};
+                         {0x1838, "RenewFilterNoiseStrength", true}, {0x1844, "RenewFilterHighPassStrength", true},
+                         // ParticleVisibility: EffectColorScaler float4 (scene parameter registered at S+0x19AC on 3.00.01 and
+                         // 3.00.02; engine default 1,1,1,1; blended per component like every other float field)
+                         {0x19AC, "EffectColorScaler.r", true}, {0x19B0, "EffectColorScaler.g", true},
+                         {0x19B4, "EffectColorScaler.b", true}, {0x19B8, "EffectColorScaler.a", true},
+                         // test4: RadialBlurAmount (scene parameter at S+0x16C0) scaled with ParticleVisibility - a cheap extra
+                         // for screen-wide flash blur (Ki Pulse is a guess, not verified)
+                         {0x16C0, "RadialBlurAmount", true}};
 
 // "S+410 VolumetricCloudMaxRaySampleNum 256" (value as the field's type)
 void FieldText(const Field& f, uint32_t bits, char* buf, size_t n) {
@@ -247,16 +267,15 @@ void UpdateCaveData() {
     ep_giMul = kGiMul[gi];
     ep_giMin = gi ? 0.1f : 0.0f;
     ep_fxMul = kFxMul[fx];
+    ep_fxKeep16 = FxKeep16(fx, g_fxMode);
     const int r = g_res;
     ep_resMul = kResMul[r >= 0 && r < kResLevels ? r : 0];
     int pct = (int)g_rdPct;
     if (pct < 50) pct = 50;
     if (pct > 100) pct = 100;
     ep_rdMul = (float)pct / 100.0f;
-    ep_pamMul = (float)g_pamPct / 100.0f;
+    ep_pamMul = (float)kPamPctLv[fx >= 0 && fx < 5 ? fx : 0] / 100.0f;
 }
-
-int SnapPam(int pct) { return pct >= 88 ? 100 : pct >= 63 ? 75 : 50; }
 
 int SnapRd(int pct) {
     if (pct < 50) pct = 50;
@@ -268,6 +287,14 @@ int SnapRd(int pct) {
 }
 
 }  // namespace
+
+// XPRT level -> the share of every GPU effect pool's groups the EPK caves keep (x 65536). Level 0 and XPRTMode = 1 give
+// 0x10000: the caves then run the engine's own compare. Level 4 keeps one group per pool (never "off").
+uint32_t FxKeep16(int level, int mode) {
+    if (mode != 0 || level <= 0 || level >= 5) return 0x10000u;
+    return (uint32_t)(kFxMul[level] * 65536.0f + 0.5f);
+}
+
 
 void Configure(const StartInfo& si) {
     g_log = si.log;
@@ -309,8 +336,16 @@ void Configure(const StartInfo& si) {
             g_rdFromPreset = true;
         }
     }
-    // #151195 ParticleAmount: not a preset field either.
-    g_pamPct = SnapPam((int)GetPrivateProfileIntW(L"ExtraPerf", L"ParticleAmount", 100, ini));
+    // #151195 ParticleAmount (<= 2.0.11 its own menu row) is now the CPU half of XPRT "Particles". An older ini keeps working:
+    // the stronger of XPRT and ParticleAmount wins (a save writes both keys at the same level, so they agree from then on).
+    {
+        const int pl = PamLevel((int)GetPrivateProfileIntW(L"ExtraPerf", L"ParticleAmount", 100, ini));
+        if (pl > g_level[kParticles]) g_level[kParticles] = pl;
+    }
+    g_pvisPct = SnapPvis((int)GetPrivateProfileIntW(L"ExtraPerf", L"ParticleVisibility", 100, ini));
+    g_psizePct = SnapPsize((int)GetPrivateProfileIntW(L"ExtraPerf", L"ParticleSize", 100, ini));
+    // XPRT: 0 = thin every effect pool evenly (each keeps >= 1 group), 1 = the engine's budget (later pools dropped whole)
+    g_fxMode = GetPrivateProfileIntW(L"ExtraPerf", L"XPRTMode", 0, ini) == 1 ? 1 : 0;
     // GH #142: the character limit at UpdateCharacterLodDistance is the actor ACTIVATION distance (+0xAE14), not only a
     // draw distance. Scaled to 0.50, a far camera (battle-scroll / cutscene camera) switched the player's own character off
     // and it stayed invisible. Characters keep the game's distance unless the ini asks for the old behaviour.
@@ -387,23 +422,56 @@ void StepRd(int dir) {
     if (dir == 0) SetRdPct(100);
     else SetRdPct((int)g_rdPct + (dir > 0 ? 5 : -5));
 }
-int PamPct() { return (int)g_pamPct; }
-void SetPamPct(int pct) {
-    pct = SnapPam(pct);
-    const LONG old = InterlockedExchange(&g_pamPct, pct);
-    UpdateCaveData();
-    if (old != pct) XLOG("EXTRA: ParticleAmount -> %d%%%s", pct, g_pamInst ? "" : " - not installed");
-}
-void StepPam(int dir) {
-    const int p = (int)g_pamPct;
-    if (dir == 0) SetPamPct(100);
-    else if (dir > 0) SetPamPct(p >= 75 ? 100 : 75);
-    else SetPamPct(p <= 75 ? 50 : 75);
+// ParticleAmount percent -> Particles level (the nearest of 100 / 75 / 50 / 25 / 10).
+int PamLevel(int pct) { return pct >= 88 ? 0 : pct >= 63 ? 1 : pct >= 38 ? 2 : pct >= 18 ? 3 : 4; }
+int PamPctForLevel(int level) { return kPamPctLv[level >= 0 && level < 5 ? level : 0]; }
+int PamPct() { return PamPctForLevel((int)g_level[kParticles]); }
+void SetPamPct(int pct) { SetLevel(kParticles, PamLevel(pct)); }
+void StepPam(int dir) {  // +1 = more particles
+    const int l = (int)g_level[kParticles];
+    SetLevel(kParticles, dir == 0 ? 0 : dir > 0 ? (l > 0 ? l - 1 : 0) : (l < 4 ? l + 1 : 4));
 }
 bool PamAvailable() { return g_pamInst; }
+// test3: much stronger steps (25 % was hardly visible in game): 100 / 60 / 35 / 15 / 5
+const int kPvisLv[5] = {100, 60, 35, 15, 5};
+int PvisLevel(int pct) { return pct >= 80 ? 0 : pct >= 48 ? 1 : pct >= 25 ? 2 : pct >= 10 ? 3 : 4; }
+int SnapPvis(int pct) { return kPvisLv[PvisLevel(pct)]; }
+int PvisPct() { return (int)g_pvisPct; }
+void SetPvisPct(int pct) {
+    pct = SnapPvis(pct);
+    const LONG old = InterlockedExchange(&g_pvisPct, pct);
+    if (old != pct) XLOG("EXTRA: ParticleVisibility -> %d%%%s", pct, g_rco ? "" : " - not installed");
+}
+void StepPvis(int dir) {  // +1 = more visible
+    const int p = (int)g_pvisPct;
+    if (dir == 0) SetPvisPct(100);
+    else {
+        const int l = PvisLevel(p) + (dir > 0 ? -1 : 1);
+        SetPvisPct(kPvisLv[l < 0 ? 0 : l > 4 ? 4 : l]);
+    }
+}
+bool PvisAvailable() { return g_rco; }
+// ParticleSize: 100 / 80 / 60 / 40 / 25 % of the GPU particle quads (no engine knob: the shader DLL patches the kernels)
+const int kPsizeLv[5] = {100, 80, 60, 40, 25};
+int PsizeLevel(int pct) { return pct >= 90 ? 0 : pct >= 70 ? 1 : pct >= 50 ? 2 : pct >= 33 ? 3 : 4; }
+int SnapPsize(int pct) { return kPsizeLv[PsizeLevel(pct)]; }
+int PsizePct() { return (int)g_psizePct; }
+void SetPsizePct(int pct) {
+    pct = SnapPsize(pct);
+    const LONG old = InterlockedExchange(&g_psizePct, pct);
+    if (old != pct) XLOG("EXTRA: ParticleSize -> %d%%", pct);
+}
+void StepPsize(int dir) {  // +1 = bigger
+    const int l = PsizeLevel((int)g_psizePct);
+    if (dir == 0) SetPsizePct(100);
+    else {
+        const int n = l + (dir > 0 ? -1 : 1);
+        SetPsizePct(kPsizeLv[n < 0 ? 0 : n > 4 ? 4 : n]);
+    }
+}
 void SetPamInstalled(bool ok) {
     g_pamInst = ok;
-    XLOG("EXTRA: particle amount %s (ParticleAmount %d%%)", ok ? "installed" : "NOT installed", (int)g_pamPct);
+    XLOG("EXTRA: particle amount %s (ParticleAmount %d%%)", ok ? "installed" : "NOT installed", PamPct());
 }
 bool RdAvailable() { return g_rdDraw || g_rdPlace || g_rdChar || g_rdProp; }
 void SetRdDraw(uintptr_t orig) {
@@ -435,6 +503,13 @@ void SetFxInstalled(void* sim, void* draw) {
          sim, draw);
 }
 
+void SetFxKeepInstalled(bool ok) {
+    g_fxKeep = ok;
+    XLOG("EXTRA: GPU particle even thinning %s (XPRTMode %d, keep x%.3f)", ok ? "installed" : "NOT installed - XPRT uses the engine budget",
+         g_fxMode, (double)ep_fxKeep16 / 65536.0);
+}
+bool FxEven() { return g_fxKeep && g_fxMode == 0; }
+
 int Count() { return kNumOpts; }
 const char* Key(int o) { return o >= 0 && o < kNumOpts ? kOpt[o].key : ""; }
 int Levels(int o) { return o >= 0 && o < kNumOpts ? kOpt[o].levels : 1; }
@@ -446,7 +521,7 @@ bool Available(int o) {
     switch (o) {
         case kGi: return g_gi;
         case kGeometry: return g_lod;
-        case kParticles: return g_fx;
+        case kParticles: return g_fx || g_pamInst;
         default: return g_rco && o >= 0 && o < kNumOpts;
     }
 }
@@ -602,6 +677,14 @@ void ApplyS(uint8_t* S) {
     else Off(S, g_f[fSharp]);
     // SkipRenewFilter: cleanly zero NoiseStrength (S+0x1838) and HighPassStrength (S+0x1844) so PostEffectApply sets
     // EnableRenewFilter = false and skips both full-res fight passes (~0.50 ms on handhelds) with intact RT routing.
+    // ParticleVisibility: EffectColorScaler r, g, b, a x pct (each from the engine's own value, never compounding)
+    if (const int pv = (int)g_pvisPct; pv < 100) {
+        for (int i = fFxColR; i <= fFxColA; ++i) PutMulFloat(S, g_f[i], (float)pv / 100.0f);
+        PutMulFloat(S, g_f[fRadialBlur], (float)pv / 100.0f);
+    } else {
+        for (int i = fFxColR; i <= fFxColA; ++i) Off(S, g_f[i]);
+        Off(S, g_f[fRadialBlur]);
+    }
     if (g_skipRenewFilter) {
         PutConst(S, g_f[fRnNoise], 0);
         PutConst(S, g_f[fRnHighPass], 0);
@@ -629,7 +712,7 @@ void StatusLine(char* buf, unsigned n) {
     if (k > 0 && (unsigned)k < n) {  // #151195: scaled emitter calls since the last line (0 at 100 %)
         static uint64_t pp = 0;
         const uint64_t c = ep_pamCalls;
-        k += snprintf(buf + k, n - k, " ParticleAmount=%d%%%s scaled emits %llu;", (int)g_pamPct, g_pamInst ? "" : "(n/a)",
+        k += snprintf(buf + k, n - k, " ParticleAmount=%d%% ParticleVisibility=%d%% ParticleSize=%d%%%s scaled emits %llu;", PamPct(), (int)g_pvisPct, (int)g_psizePct, g_pamInst ? "" : "(n/a)",
                       (unsigned long long)(c - pp));
         pp = c;
     }
@@ -753,4 +836,13 @@ extern "C" void* ExtraPerfPropC(void* dst, const void* src, size_t n, uint32_t k
         for (size_t i = 0; i < n; i += 4) scaleFloat(p + i);
     }
     return r;
+}
+
+// Read by Nioh3FpsShaders.dll (psoswap_ptcl.inc) every 250 ms: the live levels for the GPU particle kernel twins.
+// Visibility goes to the kernels only while the row is available (the effect colour scaler hook is installed: same row,
+// same condition); size works on its own.
+extern "C" __declspec(dllexport) int Nioh3EngineFix_ParticleLook(int* visPct, int* sizePct) {
+    if (visPct) *visPct = extraperf::PvisAvailable() ? extraperf::PvisPct() : 100;
+    if (sizePct) *sizePct = extraperf::PsizePct();
+    return 1;
 }

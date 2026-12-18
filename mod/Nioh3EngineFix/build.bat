@@ -71,6 +71,13 @@ rem #194017 [Look] color filter: settings/preset/macro checks + DXBC patch refus
 build\colorgrade_test.exe >build\colorgrade_test.txt || (type build\colorgrade_test.txt & exit /b 1)
 %INC% cl /nologo /Od /EHsc /std:c++17 /W4 /Febuild\dxbcpatch_test.exe /Fobuild\dxbcpatch_test.obj tests\dxbcpatch_test.cpp || exit /b 1
 build\dxbcpatch_test.exe || exit /b 1
+rem Particle visibility / size: GPU particle vertex-builder kernel patch, run on WARP (synthetic kernel always; the
+rem game kernels from every exe dump in NIOH3_PTCL_DUMPS, ; separated - default the local RE dumps when present).
+%INC% cl /nologo /Od /EHsc /std:c++17 /W4 /Febuild\particlepatch_test.exe /Fobuild\particlepatch_test.obj tests\particlepatch_test.cpp || exit /b 1
+if not defined NIOH3_PTCL_DUMPS if exist "D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe" if exist "D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe" set "NIOH3_PTCL_DUMPS=D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe;D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe"
+set "PTCL_ARGS="
+if defined NIOH3_PTCL_DUMPS for %%d in ("%NIOH3_PTCL_DUMPS:;=" "%") do call set "PTCL_ARGS=%%PTCL_ARGS%% %%d"
+build\particlepatch_test.exe %PTCL_ARGS% >build\particlepatch_test.txt || (type build\particlepatch_test.txt & exit /b 1)
 
 rem Report/update/save links open via Explorer without SteamAppId (Steam 'Game already running' after quit; no game).
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\shellopen_test.exe /Fobuild\shellopen_test.obj tests\shellopen_test.cpp || exit /b 1
@@ -85,6 +92,9 @@ rem GH #330: every feature of the 3.00.01 report finds its code by pattern on 3.
 where py >nul 2>nul && py -I tests\test_r330_relocation.py || exit /b 1
 rem Outfits tab: the two signatures are unique on 3.00.02 and 3.00.01 and decode to the hand-found sites (skips without the dumps)
 where py >nul 2>nul && py -I tests\test_outfit_patterns.py || exit /b 1
+rem XPRT even thinning: EPK1-4 sites + the cave return deltas on the saved 3.00.02 / 3.00.01 dumps (skips without dumps)
+where py >nul 2>nul && py -I tests\test_xprt_even.py || exit /b 1
+where py >nul 2>nul && py -I tests\test_particle_visibility.py || exit /b 1
 
 rem #155425 stale-ini fix: missing [Patches] keys read as shipped, one-time CpuFixDefaultV flip of stale 0s (no game/device).
 if not exist build\ptsh mkdir build\ptsh

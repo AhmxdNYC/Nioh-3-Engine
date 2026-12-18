@@ -528,6 +528,7 @@ void Change(int id, int dir) {
     if (id == kOutfitOrigRow) { if (dir == 0) outfits::Request(-1); return; }
     if (id >= kOutfitRowFirst && id < kOutfitRowFirst + kOutfitRowMax) { if (dir == 0 && id - kOutfitRowFirst < outfits::g_count) outfits::Request(id - kOutfitRowFirst + 1); return; }
     if (id == kQolTabRow) { if (dir >= 0) EnterPage(pQolGeneral); return; }
+    if (id == kPtclTabRow) { if (dir >= 0) EnterPage(pQolParticles); return; }
     if (id == kPatchNotesRow) { if (dir >= 0) { LoadPatchOwnRefs(); EnterPage(pPatchNotes); } return; }
     if (id >= kPatchRelFirst && id < kPatchRelFirst + patchnotes::kReleaseN) {
         if (dir >= 0) { g_patchRel = id - kPatchRelFirst; EnterPage(pPatchRelease); }
@@ -685,8 +686,12 @@ void Change(int id, int dir) {
         VrsValuesChanged();
     } else if (id == kRd) {  // left/right steps 0.05; A returns to 1.00. Falls through so the ini is marked dirty.
         extraperf::StepRd(dir);
-    } else if (id == kPam) {  // #151195: Left/Right 100 / 75 / 50; A returns to 100. Falls through so the ini is marked dirty.
+    } else if (id == kPam) {  // #151195 (hidden row): Left/Right steps the Particles level; A returns to full. Falls through so the ini is marked dirty.
         extraperf::StepPam(dir);
+    } else if (id == kPvis) {  // Left/Right 100 / 60 / 35 / 15 / 5; A returns to 100. Falls through so the ini is marked dirty.
+        extraperf::StepPvis(dir);
+    } else if (id == kPsize) {  // Left/Right 100 / 80 / 60 / 40 / 25; A returns to 100. Falls through so the ini is marked dirty.
+        extraperf::StepPsize(dir);
     } else if (id == kSharp) {  // #67772: Left/Right step, A cycles (wraps to the game's value)
         const int l = extraperf::SharpLevel(), nl = extraperf::kSharpLevels;
         extraperf::SetSharpLevel(dir == 0 ? (l + 1) % nl : std::clamp(l + dir, 0, nl - 1));
@@ -785,7 +790,7 @@ void MovePage(int dir) {
 //   custom mod packs or standalone installed mods, Mods, Saves, Menu, Report, Notes).
 // - Row 2 (LT / RT or [ / ]): Sub-tabs inside any pack that has 2+ mods/sections (hidden on 1-sub packs).
 bool IsTabRow(int id) { return IsHostedRow(id) || id == kSaveFilesRow || id == kPatchNotesRow || (id >= kPageRow && id < kBackRow) ||
-                               id == kModsTabRow || id == kMenuLayoutTabRow || id == kReportTabRow || id == kHotkeysTabRow || id == kOutfitsTabRow || id == kQolTabRow ||
+                               id == kModsTabRow || id == kMenuLayoutTabRow || id == kReportTabRow || id == kHotkeysTabRow || id == kOutfitsTabRow || id == kQolTabRow || id == kPtclTabRow ||
                                (id >= kModTabFirst && id < kModTabFirst + kModTabMax); }
 int TabRows(int* out) {
     const int page = g_pages.page;
@@ -805,6 +810,7 @@ const char* TabName(int id) {
     if (id == kHotkeysTabRow) return "Active Hotkeys";
     if (id == kOutfitsTabRow) return "Outfits";
     if (id == kQolTabRow) return "QoL Settings";
+    if (id == kPtclTabRow) return "Particles";
     if (id == kStyleRow) return "Style Meter";
     if (id == kSoulCoresRow) return "Soul Cores";
     if (id == kWeaponsRow) return "Extra Weapons";
@@ -821,6 +827,7 @@ const char* TabShort(int id) {
     if (id == kSoulCoresRow) return "Soul Cores";
     if (id == kWeaponsRow) return "Extra Weapons";
     if (id == kQolTabRow) return "QoL";
+    if (id == kPtclTabRow) return "Particles";
     if (id == kSaveFilesRow) return "Saves";
     if (id == kPatchNotesRow) return "Patch Notes";
     if (id == kModsTabRow) return "Mods";
@@ -914,6 +921,7 @@ int BuildPackTabs(PackTab* out, int cap) {
         if (HideHudSettingRow() >= 0) addSub(p, kPageRow + pOvHud);
         addSub(p, kOutfitsTabRow);  // outfit mods Mod Forge turned on, worn live (menu/outfits.h)
         addSub(p, kQolTabRow);
+        addSub(p, kPtclTabRow);
     }
 
     if (PackTab* p = pushPack("HUD & Meters")) {
@@ -969,6 +977,7 @@ int CurrentDest() {
     const int pg = g_pages.page;
     if (pg == pModPage) return kModTabFirst + g_modTab;
     if (pg == pQolGeneral) return kQolTabRow;
+    if (pg == pQolParticles) return kPtclTabRow;
     if (pg == pModsList) return kModsTabRow;
     if (pg == pMenuLayout) return kMenuLayoutTabRow;
     if (pg == pReportTab) return kReportTabRow;

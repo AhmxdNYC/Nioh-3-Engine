@@ -448,6 +448,7 @@ void RowLabel(int id, char* out, int cap) {
     else if (id == kPracticeRow) snprintf(out, (size_t)cap, "Training");
     else if (id == kPlayerRow) snprintf(out, (size_t)cap, "Player");
     else if (id == kQolTabRow) snprintf(out, (size_t)cap, "QoL Settings");
+    else if (id == kPtclTabRow) snprintf(out, (size_t)cap, "Particles");
     else if (id == kHotkeysTabRow) snprintf(out, (size_t)cap, "Active Hotkeys");
     else if (id == kOutfitsTabRow) snprintf(out, (size_t)cap, "Outfits");
     else if (id == kOutfitOrigRow) snprintf(out, (size_t)cap, "Original look");

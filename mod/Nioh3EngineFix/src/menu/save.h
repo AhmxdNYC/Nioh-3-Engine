@@ -80,6 +80,8 @@ void StartSave() {
         swprintf(rd, 16, L"%.2f", (double)extraperf::RdMul());
         add(L"ExtraPerf", L"RenderDistance", rd);
         add(L"ExtraPerf", L"ParticleAmount", std::to_wstring(extraperf::PamPct()));  // #151195
+        add(L"ExtraPerf", L"ParticleVisibility", std::to_wstring(extraperf::PvisPct()));
+        add(L"ExtraPerf", L"ParticleSize", std::to_wstring(extraperf::PsizePct()));
         if (extraperf::AnyAvailable()) {
             add(L"ExtraPerf", L"XSHARP", std::to_wstring(extraperf::SharpLevel()));  // #67772
             add(L"ExtraPerf", L"SkipRenewFilter", std::to_wstring(extraperf::SkipRenewFilterLevel()));

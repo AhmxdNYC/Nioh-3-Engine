@@ -291,13 +291,7 @@ bool LookBuild(LookRec* r, const dxbcpatch::Grade& g, LONG gen) {
     return true;
 }
 
-static void LookSetBind(bool on) {
-#ifdef N3_FPSSHADERS_DLL
-    FsHostSetLookBind(on ? 1 : 0);
-#else
-    gpuopt::SetLookBind(on);
-#endif
-}
+static void LookSetBind(bool on) { BindRoute(0, on); }  // psoswap.cpp: shared with the particle twins
 
 DWORD WINAPI LookThread(void*) {
     for (;;) {
