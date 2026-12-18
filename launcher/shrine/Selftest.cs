@@ -2173,6 +2173,22 @@ namespace Shrine {
                 new[] { "0x98989898.yumiamod.json", "0x98989898.fdata" },
                 new[] { Encoding.UTF8.GetBytes(yumiaJson), yumiaFdata });
 
+            // v2.0.6 LegacyAsiRepair: stale update\ copy with a newer root replacement is moved; one with no replacement stays
+            string lag = Path.Combine(temp, "legacy-asi-game");
+            Directory.CreateDirectory(Path.Combine(lag, "update"));
+            File.WriteAllText(Path.Combine(lag, "Nioh3.exe"), "x");
+            File.WriteAllText(Path.Combine(lag, "update", "Nioh3EngineFix.asi"), "old");
+            File.WriteAllText(Path.Combine(lag, "update", "Nioh3Training.asi"), "old");
+            File.WriteAllText(Path.Combine(lag, "update", "Other.asi"), "someone else");
+            File.SetLastWriteTimeUtc(Path.Combine(lag, "update", "Nioh3EngineFix.asi"), new DateTime(2026, 1, 1));
+            File.WriteAllText(Path.Combine(lag, "Nioh3EngineFix.asi"), "new");
+            int lagMoved = LegacyAsiRepair.Run(lag);
+            Check(lagMoved == 1 && !File.Exists(Path.Combine(lag, "update", "Nioh3EngineFix.asi"))
+                && Directory.GetFiles(Path.Combine(lag, "Nioh3-old-asi-backup"), "Nioh3EngineFix.asi", SearchOption.AllDirectories).Length == 1,
+                "LegacyAsiRepair moves an old update\\Nioh3EngineFix.asi into Nioh3-old-asi-backup when a newer one is installed");
+            Check(File.Exists(Path.Combine(lag, "update", "Nioh3Training.asi")) && File.Exists(Path.Combine(lag, "update", "Other.asi")),
+                "LegacyAsiRepair keeps a copy with no installed replacement and never touches other mods");
+
             var slib = new Library(skinGame);
             Check(RdbSkins.IsYumiaInjectorTool("yumia_mod_insert_into_rdb (1).exe"),
                 "Recognizes yumia_mod_insert_into_rdb.exe so UI can inform user it is not needed");

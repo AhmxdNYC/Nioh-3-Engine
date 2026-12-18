@@ -53,7 +53,7 @@ namespace Shrine {
         public const string LatestReleaseApi = "https://api.github.com/repos/AhmxdNYC/Nioh-3-Engine/releases/latest";
         public const string ReleasesListApi = "https://api.github.com/repos/AhmxdNYC/Nioh-3-Engine/releases?per_page=10";
         public const string FallbackInstalledVersion = "1.9.33";
-        public const string ForgeAppVersion = "2.0.5";
+        public const string ForgeAppVersion = "2.0.6";
         public static Func<string> FetchJsonOverride;
         public static Func<string> FetchReleasesListOverride;
 
@@ -929,6 +929,55 @@ namespace Shrine {
             win.Content = stack;
             win.ShowDialog();
             return result;
+        }
+    }
+}
+
+namespace Shrine {
+    // v2.0.6 (report #274): an old Nioh3EngineFix/Training/BossRematch/CamKiProbe .asi in update\ (which overrides the
+    // game folder), scripts\ or plugins\ keeps the old version running whatever installed the new one (an old
+    // Nioh3Updater, an old Mod Forge). Run at every Mod Forge start, including the automatic one at game boot: move
+    // each such copy to Nioh3-old-asi-backup\<time>\ when a replacement at least as new is installed (the root .asi
+    // or the layout-2 module), so nobody is left without the mod. Renaming a loaded .asi is allowed by Windows.
+    public static class LegacyAsiRepair {
+        static readonly string[][] Map = {
+            new[] { "Nioh3EngineFix.asi", @"Performance\EngineFix\Nioh3EngineFix.dll" },
+            new[] { "Nioh3Training.asi", @"Mods\Training\Nioh3Training.dll" },
+            new[] { "Nioh3BossRematch.asi", @"Mods\BossRematch\Nioh3BossRematch.dll" },
+            new[] { "Nioh3CamKiProbe.asi", @"Mods\CamKi\Nioh3CamKiProbe.dll" },
+        };
+        static readonly string[] Subs = { "update", "scripts", "plugins" };
+
+        public static int Run(string root) {
+            int moved = 0;
+            try {
+                if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root) || !File.Exists(Path.Combine(root, "Nioh3.exe"))) return 0;
+                string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+                bool layout2 = File.Exists(Path.Combine(root, "Nioh3Engine.asi"));
+                foreach (var m in Map) {
+                    DateTime best = DateTime.MinValue;
+                    string rootAsi = Path.Combine(root, m[0]), module = Path.Combine(root, m[1]);
+                    if (File.Exists(rootAsi) && !AtomicIo.IsLink(rootAsi)) best = File.GetLastWriteTimeUtc(rootAsi);
+                    if (layout2 && File.Exists(module) && !AtomicIo.IsLink(module)) {
+                        DateTime t = File.GetLastWriteTimeUtc(module);
+                        if (t > best) best = t;
+                    }
+                    if (best == DateTime.MinValue) continue;
+                    foreach (string sub in Subs) {
+                        string src = Path.Combine(root, sub, m[0]);
+                        if (!File.Exists(src) || AtomicIo.IsLink(src)) continue;
+                        if (File.GetLastWriteTimeUtc(src) > best) continue;  // the installed replacement is older: leave it
+                        string dstDir = Path.Combine(root, "Nioh3-old-asi-backup", stamp, sub);
+                        try {
+                            Directory.CreateDirectory(dstDir);
+                            File.Move(src, Path.Combine(dstDir, m[0]));
+                            moved++;
+                            ActivityLog.Record(root, "OLD_ASI_MOVED", sub + "\\" + m[0] + " -> Nioh3-old-asi-backup\\" + stamp + "\\" + sub);
+                        } catch { }
+                    }
+                }
+            } catch { }
+            return moved;
         }
     }
 }

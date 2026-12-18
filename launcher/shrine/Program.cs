@@ -58,6 +58,12 @@ namespace Shrine {
             if (settings == null)
                 settings = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Nioh3Shrine", "game-folder.txt");
 
+            // v2.0.6: clean stale old .asi copies at every start (also the automatic one at game boot)
+            try {
+                string repairRoot = root;
+                if (string.IsNullOrEmpty(repairRoot) && File.Exists(settings)) repairRoot = File.ReadAllText(settings).Trim();
+                LegacyAsiRepair.Run(repairRoot);
+            } catch { }
             if (Has(args, "--launch-game") || Has(args, "--check-update-prompt")) {
                 bool postPrompt = Has(args, "--check-update-prompt");
                 int rc = LaunchGuard.RunLaunchWrapper(settings, root, args, postPrompt);
