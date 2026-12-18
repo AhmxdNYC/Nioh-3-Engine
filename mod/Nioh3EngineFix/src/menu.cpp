@@ -273,12 +273,13 @@ void Configure(const Host& h) {
     }
     // GH #331: the disp32 inside each signature changes with every game build (3.00.02 moved every global), so it is checked by
     // where it points (the same global the reads use) instead of byte for byte; every other byte must still match.
-    g_menuSigOk = g_host.knownBuild && g_host.base && RipSigAt(kRvaMenuA, kMenuABytes, sizeof(kMenuABytes), kMenuADisp, kRvaMenuAGlobal) &&
+    // #330: on any build - the code and its global come from Grva (pattern), every byte but the disp32 is checked
+    g_menuSigOk = g_host.base && RipSigAt(kRvaMenuA, kMenuABytes, sizeof(kMenuABytes), kMenuADisp, kRvaMenuAGlobal) &&
                   RipSigAt(kRvaMenuB, kMenuBBytes, sizeof(kMenuBBytes), kMenuBDisp, 0);
-    g_ctlSigOk = g_host.knownBuild && g_host.base && RipSigAt(kRvaCtlOffWrap, kCtlOffWrap, sizeof(kCtlOffWrap), kCtlOffDisp, kRvaCtlMgrPtr);
+    g_ctlSigOk = g_host.base && RipSigAt(kRvaCtlOffWrap, kCtlOffWrap, sizeof(kCtlOffWrap), kCtlOffDisp, kRvaCtlMgrPtr);
     g_blkProbeOk = g_host.knownBuild && g_host.base && InitInputBlockProbe();
     MLOG("game input-block list (3AA368 / 9EA884 / 438617): %s", g_blkProbeOk ? "bytes verified" : "not available");
-    if (g_host.knownBuild && g_host.base) {  // #163749: the bytes differ (not an unknown build) -> that signal stays off
+    if (g_host.base) {  // #163749: the bytes differ -> that signal stays off
         if (!g_menuSigOk) PSkip_Off("EngineFix", "game menu signal", "PauseHintSource");
         if (!g_ctlSigOk) PSkip_Off("EngineFix", "game control-off signal", nullptr);
     }

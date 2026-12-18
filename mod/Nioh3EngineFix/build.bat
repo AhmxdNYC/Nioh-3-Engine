@@ -81,6 +81,8 @@ build\lever_test.exe || exit /b 1
 rem GH #331: game menu / control-off signal checks tolerate the per-build disp32 (runs against the dumps when present)
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\ripsig_test.exe /Fobuild\ripsig_test.obj tests\ripsig_test.cpp || exit /b 1
 build\ripsig_test.exe || exit /b 1
+rem GH #330: every feature of the 3.00.01 report finds its code by pattern on 3.00.01 and 3.00.02 (skips without the dumps)
+where py >nul 2>nul && py -I tests\test_r330_relocation.py || exit /b 1
 
 rem #155425 stale-ini fix: missing [Patches] keys read as shipped, one-time CpuFixDefaultV flip of stale 0s (no game/device).
 if not exist build\ptsh mkdir build\ptsh

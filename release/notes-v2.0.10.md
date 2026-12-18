@@ -1,8 +1,9 @@
-## v2.0.10 — The mod now tells you when Nioh 3 itself needs updating
+## v2.0.10 — Fixes work on an older Nioh 3 too, and menu scrolling is back
 
 ### Fixes
-- **Out-of-date game warning.** If your copy of Nioh 3 is older than the version the mod is built for (for example 3.00.01), some engine fixes can't turn on. Before, they were silently skipped. Now the pause screen corner says **"Nioh 3 is out of date (3.00.01): update it in Steam to turn on all fixes"**. Let Steam update Nioh 3 (if it does not, use "Verify integrity of game files" in its Properties) and every fix turns back on.
-- If your game is *newer* than the mod, the same corner says some fixes are waiting for a mod update.
+- **Fixes now work on an older Nioh 3 (3.00.01).** Before, if Steam had not updated your game yet, about 26 engine fixes turned off (async slots, meshlet cap, thread pinning, read fix, AI and group timers at 120 fps, overlay numbers, and the CPU wait fixes). Now each fix finds its own spot in your game version, so they all run on 3.00.01 as well as on the current 3.00.02.
+- **Clearer game version note.** If your Nioh 3 is older than the mod expects, the pause screen corner still says so, but it only lists the fixes that really can't run. If they all run, it just reminds you to update in Steam when you can. If your game is *newer* than the mod, it names the fixes that are waiting for a mod update.
+- **Menu scrolling.** Holding up/down in game menus and inventory lists keeps scrolling again on the current Nioh 3.
 - Includes everything from v2.0.7–v2.0.9 (outfit mods, Report window, mixed-install crash fix).
 
 ### How to Install / Update
