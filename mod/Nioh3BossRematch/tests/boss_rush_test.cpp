@@ -195,12 +195,140 @@ int main(int argc, char** argv) {
         CHECK(count(menu, "AddBossFightItems(add);") == 2);  // idle page and running page
         const size_t pg = rem.find("static void ItemsPageRematch(ItemAdd& add) {");
         CHECK(pg != std::string::npos && rem.find("AddBossFightItems(add);", pg) < rem.find("add.BossList()", pg));  // Boss Matches: the same rows, before the boss list
-        CHECK(menu.find("bool IsRushItem(int item) { return item >= kItRushStart && item < 0xF5800; }") != std::string::npos);  // rush handlers never take a modifier row
+        CHECK(menu.find("bool IsRushItem(int item) { return item >= kItRushStart && item < kItRushMod + brush::kModCount; }") != std::string::npos);  // rush handlers never take a modifier row
         for (const char* w : {"DeathCfgToggle", "LvSyncToggle", "NoFinToggle", "TuneStep", "Nioh3Training_SetDeathCfg", "Nioh3Training_SetNoFinisher", "Nioh3Training_SetTuning"})
             CHECK(menu.find(w) == std::string::npos);  // no second copy of their logic
         CHECK(menu.find("kItRushDeath") == std::string::npos && menu.find("onDeath") == std::string::npos);
         // the modifier ids are outside the rush item range (fight rules are negative, Practice stats 0xD0000+)
         CHECK(rem.find("constexpr int kItDeathCut = -20") != std::string::npos);
+    }
+    // ---- Rush modifiers: speed event timer (shared/rush_mods.h, the code Training runs) ----
+    {
+        N3RushCfg c{};
+        c.size = (int)sizeof c; c.version = N3RUSH_VERSION; c.on = 1; c.basePct = 100; c.hpPct = 100; c.dmgPct = 100; c.recoveryPct = 100;
+        c.fastPct = c.slowPct = c.odPct = c.tempoSlowPct = c.tempoFastPct = 100;
+        CHECK(N3RushSanitize(&c) && N3RushSpeedStock(&c));
+        N3RushState st; N3RushReset(&st, 7);
+        bool allStock = true;
+        for (uint64_t t = 1000; t < 600000; t += 50) allStock &= N3RushStep(&c, &st, t, 50) == 100 && st.kind == N3R_NONE;
+        CHECK(allStock);  // chance 0: never an event
+        // chance 100, only "faster": an event at the first check (1.5 .. 3.5 s), lasts 1.5 .. 3 s, then normal, the next check 1.5 .. 3.5 s later
+        c.chancePct = 100; c.fastW = 1; c.fastPct = 130; c.fastMinMs = 1500; c.fastMaxMs = 3000;
+        CHECK(N3RushSanitize(&c) && !N3RushSpeedStock(&c));
+        N3RushReset(&st, 99);
+        uint64_t t = 0, start = 0, end = 0, next = 0;
+        for (t = 0; t < 10000 && !start; t += 50) if (N3RushStep(&c, &st, t, -1) == 130) start = t;
+        CHECK(start >= N3RUSH_CHECK_MIN_MS && start <= N3RUSH_CHECK_MAX_MS + 50 && st.kind == N3R_FAST);
+        for (; t < 20000 && !end; t += 50) if (N3RushStep(&c, &st, t, -1) == 100) end = t;
+        CHECK(end - start >= 1500 && end - start <= 3050 && st.kind == N3R_NONE);
+        for (; t < 30000 && !next; t += 50) if (N3RushStep(&c, &st, t, -1) != 100) next = t;
+        CHECK(next - end >= N3RUSH_CHECK_MIN_MS - 50 && next - end <= N3RUSH_CHECK_MAX_MS + 50);  // no check during the event, a fresh gap after it
+        // tempo shift: 0.4 s at 70 %, then 0.8 s at 140 %, then normal
+        N3RushCfg tc = c; tc.fastW = 0; tc.tempoW = 1; tc.tempoSlowPct = 70; tc.tempoSlowMs = 400; tc.tempoFastPct = 140; tc.tempoFastMs = 800;
+        CHECK(N3RushSanitize(&tc));
+        N3RushReset(&st, 5);
+        int seq[3] = {0, 0, 0}; uint64_t t70 = 0, t140 = 0, tEnd = 0;
+        for (t = 0; t < 10000 && !tEnd; t += 10) {
+            const int p = N3RushStep(&tc, &st, t, -1);
+            if (p == 70 && !t70) t70 = t;
+            if (p == 140 && !t140) t140 = t;
+            if (p == 100 && t140 && !tEnd) tEnd = t;
+            seq[p == 70 ? 0 : p == 140 ? 1 : 2]++;
+        }
+        CHECK(t70 && t140 > t70 && t140 - t70 >= 390 && t140 - t70 <= 410 && tEnd - t140 >= 790 && tEnd - t140 <= 810);
+        // overdrive: then a cooldown with no overdrive (only kind available -> nothing during the cooldown)
+        N3RushCfg oc = c; oc.fastW = 0; oc.odW = 1; oc.odPct = 135; oc.odMinMs = 4000; oc.odMaxMs = 6000; oc.odCoolMs = 10000;
+        CHECK(N3RushSanitize(&oc));
+        N3RushReset(&st, 11);
+        uint64_t odEnd = 0, again = 0;
+        for (t = 0; t < 60000 && !again; t += 50) {
+            const int p = N3RushStep(&oc, &st, t, -1);
+            if (!odEnd && st.kind == N3R_NONE && st.odCoolUntil) odEnd = t;
+            if (odEnd && p == 135 && t > odEnd) again = t;
+        }
+        CHECK(odEnd && again && again - odEnd >= 10000);
+        // enrage: + chance under the HP threshold
+        N3RushCfg ec = c; ec.chancePct = 15; ec.enrageHpPct = 40; ec.enrageAddPct = 15;
+        CHECK(N3RushSanitize(&ec) && N3RushChance(&ec, 80) == 15 && N3RushChance(&ec, 39) == 30 && N3RushChance(&ec, -1) == 15 && N3RushChance(&ec, 40) == 15);
+        // pick by weight, overdrive skipped while it cools down
+        N3RushCfg wc = c; wc.fastW = 1; wc.slowW = 1; wc.odW = 2; wc.tempoW = 0;
+        CHECK(N3RushPick(&wc, 0, 1) == N3R_FAST && N3RushPick(&wc, 1, 1) == N3R_SLOW && N3RushPick(&wc, 2, 1) == N3R_OD && N3RushPick(&wc, 3, 1) == N3R_OD);
+        CHECK(N3RushPick(&wc, 2, 0) == N3R_FAST && N3RushPick(&wc, 3, 0) == N3R_SLOW);
+        N3RushCfg zc = c; zc.fastW = zc.slowW = zc.odW = zc.tempoW = 0;
+        CHECK(N3RushPick(&zc, 5, 1) == N3R_NONE);
+        // clamps: speeds 50 .. 150, health 100 .. 200 (never less, never tanky), bad size / version / off refused
+        N3RushCfg k = c; k.fastPct = 400; k.slowPct = 5; k.basePct = 180; k.hpPct = 60; k.dmgPct = 900; k.chancePct = 300; k.recoveryPct = 1;
+        CHECK(N3RushSanitize(&k) && k.fastPct == 150 && k.slowPct == 50 && k.basePct == 150 && k.hpPct == 100 && k.dmgPct == 300 && k.chancePct == 100 && k.recoveryPct == 10);
+        CHECK(N3RushScaled(&k, 140) == 150 && N3RushClampSpeed(10) == 50);
+        N3RushCfg bad = c; bad.size = 8; CHECK(!N3RushSanitize(&bad));
+        bad = c; bad.version = 99; CHECK(!N3RushSanitize(&bad));
+        bad = c; bad.on = 0; CHECK(!N3RushSanitize(&bad));
+        CHECK(!N3RushSanitize(nullptr));
+        // a random run of every kind never leaves 50 .. 150 %
+        N3RushCfg rc = c; rc.fastW = 3; rc.slowW = 3; rc.odW = 2; rc.tempoW = 2; rc.basePct = 140; rc.odPct = 150; rc.slowPct = 50; rc.tempoFastPct = 150; rc.tempoSlowPct = 50;
+        CHECK(N3RushSanitize(&rc));
+        N3RushReset(&st, 1234);
+        int lo = 1000, hi = 0;
+        for (t = 0; t < 1200000; t += 50) { const int p = N3RushStep(&rc, &st, t, (int)(t / 12000 % 100)); lo = p < lo ? p : lo; hi = p > hi ? p : hi; }
+        CHECK(lo >= 50 && hi <= 150);
+        // reset (run end): normal speed, no event, a fresh first gap
+        N3RushReset(&st, 3);
+        CHECK(st.kind == N3R_NONE && st.pct == 100 && !st.inited && N3RushStep(&c, &st, 500000, -1) == 100);
+        CHECK(N3RushDmgToBossPct(&k) == 100);
+        N3RushCfg h = c; h.hpPct = 110; CHECK(N3RushSanitize(&h) && N3RushDmgToBossPct(&h) == 90);
+    }
+    // ---- difficulty presets / custom values / the per-boss config ----
+    {
+        const Mods d = DiffMods(kDiffDefault), v = DiffMods(kDiffVeteran), m = DiffMods(kDiffDemon), n = DiffMods(kDiffNightmare);
+        CHECK(ModsStock(d) && !ModsStock(v) && !ModsStock(m) && !ModsStock(n));
+        CHECK(!BuildRushCfg(d, 0, 1).on && !BuildRushCfg(d, 7, 1).on);  // Default = stock: nothing is sent
+        CHECK(v.v[kMChance] == 15 && m.v[kMChance] == 30 && n.v[kMChance] == 45);
+        CHECK(v.v[kMEnrage] == 0 && m.v[kMEnrage] == 15 && n.v[kMEnrage] == 15);
+        CHECK(v.v[kMHpPct] == 105 && v.v[kMDmgPct] == 120 && m.v[kMHpPct] == 110 && m.v[kMDmgPct] == 140 && n.v[kMHpPct] == 120 && n.v[kMDmgPct] == 160);
+        CHECK(v.v[kMOdW] == 0 && m.v[kMOdW] > 0 && n.v[kMOdSec] == 8 && n.v[kMOdPct] == 135);
+        CHECK(m.v[kMMomDmg] == 2 && n.v[kMMomDmg] == 3 && n.v[kMMomSpd] == 1 && v.v[kMRecovery] == 85 && m.v[kMRecovery] == 70 && n.v[kMRecovery] == 50);
+        for (int dd = 0; dd < kDiffCount; ++dd) { const Mods x = DiffMods(dd); for (int f = 0; f < kModCount; ++f) CHECK(x.v[f] == ClampMod(f, x.v[f])); }
+        // momentum: boss k gets k steps
+        const N3RushCfg c0 = BuildRushCfg(n, 0, 9), c4 = BuildRushCfg(n, 4, 9);
+        CHECK(c0.on && c0.size == (int)sizeof(N3RushCfg) && c0.version == N3RUSH_VERSION && c0.dmgPct == 160 && c4.dmgPct == 172 && c0.basePct == 100 && c4.basePct == 104);
+        CHECK(c0.chancePct == 45 && c0.enrageHpPct == 40 && c0.enrageAddPct == 15 && c0.hpPct == 120 && c0.recoveryPct == 50 && c0.odMaxMs == 8000 && c0.tempoSlowPct == 70 && c0.tempoFastPct == 140);
+        CHECK(BuildRushCfg(n, 200, 9).basePct == 150 && BuildRushCfg(n, 200, 9).dmgPct == 300);  // clamps hold for a long run
+        Mods only = d; only.v[kMMomSpd] = 2;
+        CHECK(!BuildRushCfg(only, 0, 1).on || BuildRushCfg(only, 0, 1).basePct == 100);
+        CHECK(BuildRushCfg(only, 3, 1).on && BuildRushCfg(only, 3, 1).basePct == 106);
+        // clamp / parse
+        Mods wild = d; wild.v[kMFastPct] = 400; wild.v[kMSlowPct] = 10; wild.v[kMHpPct] = 900; wild.v[kMChance] = -5;
+        wild = ClampMods(wild);
+        CHECK(wild.v[kMFastPct] == 150 && wild.v[kMSlowPct] == 50 && wild.v[kMHpPct] == 150 && wild.v[kMChance] == 0);
+        CHECK(ModsText(ModsParse(ModsText(n), d)) == ModsText(n));
+        const Mods p = ModsParse("40,x,,999", d);
+        CHECK(p.v[kMChance] == 40 && p.v[kMEnrage] == d.v[kMEnrage] && p.v[kMFastPct] == 150);
+        // state file: a preset always loads its own values; Custom keeps the saved ones; stock default
+        Settings s0;
+        CHECK(s0.difficulty == kDiffDefault && ModsStock(s0.mods));
+        Settings sv;
+        CHECK(LoadText("difficulty=demon\nmods=1,2,3\n", sv) && sv.difficulty == kDiffDemon && ModsText(sv.mods) == ModsText(m));
+        Settings sc; Mods cm = m; cm.v[kMChance] = 55;
+        sc.difficulty = kDiffCustom; sc.mods = cm;
+        Settings back;
+        CHECK(LoadText(SaveText(sc), back) && back.difficulty == kDiffCustom && back.mods.v[kMChance] == 55 && ModsText(back.mods) == ModsText(cm));
+        Settings junk;
+        CHECK(LoadText("difficulty=impossible\n", junk) == false && junk.difficulty == kDiffDefault);
+        CHECK(!strcmp(DiffName(kDiffNightmare), "Nightmare") && !strcmp(DiffKey(kDiffCustom), "custom"));
+        Run rr; CHECK(rr.diff == "Default");
+    }
+    // ---- Rush modifiers: driver contract (the run's end always turns them off) ----
+    {
+        std::ifstream f("../boss_rematch/menu/boss_rush_menu.h", std::ios::binary); std::stringstream ss; ss << f.rdbuf();
+        const std::string menu = ss.str();
+        const size_t end = menu.find("void RushEnd(brush::Outcome o, const char* why) {");
+        CHECK(end != std::string::npos && menu.find("RushModsSend(false, now);", end) < menu.find("\n}", end));
+        CHECK(menu.find("if (!r.Active()) { g_rushWatch.store(false); RushModsSend(false, now);") != std::string::npos);
+        std::ifstream g("../practice/practice_stats_game.h", std::ios::binary); std::stringstream sg; sg << g.rdbuf();
+        const std::string tr = sg.str();
+        CHECK(tr.find("const int on = lease && c.on && now - (ULONGLONG)lease < N3RUSH_LEASE_MS;") != std::string::npos);  // a lapsed lease = stock
+        CHECK(tr.find("PstRushTick(0); return; }  // loading") != std::string::npos);  // loading = stock
+        CHECK(tr.find("const int rush = g_rush_live ? N3RushClampSpeed((int)g_rush_pct) : 0;") != std::string::npos);  // the hook clamps again
     }
     std::printf("boss rush: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;

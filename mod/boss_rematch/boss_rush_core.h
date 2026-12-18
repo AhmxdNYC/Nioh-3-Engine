@@ -10,10 +10,12 @@
 #pragma once
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
 #include "rematch_core.h"
+#include "../shared/rush_mods.h"  // the Training ABI + the speed event timer (Nioh3Training_RushSet)
 
 namespace brush {
 
@@ -128,17 +130,121 @@ inline std::vector<std::string> PresetIds(int preset, const std::vector<rcore::R
     return out;
 }
 
+// ---- difficulty (Rush modifiers: speed events, health, damage, momentum, move cancelling) ----
+enum Difficulty : int { kDiffDefault = 0, kDiffVeteran = 1, kDiffDemon = 2, kDiffNightmare = 3, kDiffCustom = 4, kDiffCount = 5 };
+inline const char* DiffName(int d) {
+    static const char* const n[kDiffCount] = {"Default", "Veteran", "Demon", "Nightmare", "Custom"};
+    return d >= 0 && d < kDiffCount ? n[d] : "?";
+}
+inline const char* DiffKey(int d) {
+    static const char* const n[kDiffCount] = {"default", "veteran", "demon", "nightmare", "custom"};
+    return d >= 0 && d < kDiffCount ? n[d] : "default";
+}
+// The slider values (Custom shows every one; a preset fills them in). Speeds in %, weights relative, chance in % per check.
+enum ModField : int {
+    kMChance = 0, kMEnrage, kMFastW, kMFastPct, kMSlowW, kMSlowPct, kMOdW, kMOdPct, kMOdSec, kMTempoW,
+    kMHpPct, kMDmgPct, kMMomDmg, kMMomSpd, kMRecovery, kModCount
+};
+struct ModSpec { const char* key; const char* label; int lo, hi, step, def; const char* unit; };
+inline const ModSpec& ModInfo(int f) {
+    static const ModSpec k[kModCount] = {
+        {"chance", "Event chance per check", 0, 100, 5, 0, "%"},
+        {"enrage", "Enrage under 40% HP: extra chance", 0, 50, 5, 0, "%"},
+        {"fast_w", "Faster: weight", 0, 100, 5, 0, ""},
+        {"fast_pct", "Faster: speed", 100, 150, 5, 100, "%"},
+        {"slow_w", "Slower: weight", 0, 100, 5, 0, ""},
+        {"slow_pct", "Slower: speed", 50, 100, 5, 100, "%"},
+        {"od_w", "Overdrive: weight", 0, 100, 5, 0, ""},
+        {"od_pct", "Overdrive: speed", 100, 150, 5, 100, "%"},
+        {"od_sec", "Overdrive: up to (s)", 2, 15, 1, 6, " s"},
+        {"tempo_w", "Tempo shift: weight (slow dip, then fast)", 0, 100, 5, 0, ""},
+        {"hp_pct", "Boss health", 100, 150, 5, 100, "%"},
+        {"dmg_pct", "Boss damage", 50, 250, 10, 100, "%"},
+        {"mom_dmg", "Momentum: boss damage per later boss", 0, 10, 1, 0, "%"},
+        {"mom_spd", "Momentum: boss speed per later boss", 0, 5, 1, 0, "%"},
+        {"recovery", "Move cancelling (decide frame; lower = sooner)", 30, 100, 5, 100, "%"},
+    };
+    return k[f >= 0 && f < kModCount ? f : 0];
+}
+struct Mods { int v[kModCount]; };
+inline int ClampMod(int f, int x) { const ModSpec& m = ModInfo(f); return x < m.lo ? m.lo : x > m.hi ? m.hi : x; }
+inline Mods ClampMods(Mods m) { for (int f = 0; f < kModCount; ++f) m.v[f] = ClampMod(f, m.v[f]); return m; }
+inline Mods DiffMods(int d) {
+    //                       chance enrage fastW fast% slowW slow% odW od% odS tempoW  hp%  dmg% momD momS recov
+    static const int t[4][kModCount] = {
+        /* Default   */ {     0,     0,    0, 100,    0, 100,   0, 100,  6,     0,  100, 100,   0,   0, 100},
+        /* Veteran   */ {    15,     0,   50, 120,   35,  85,   0, 100,  6,    15,  105, 120,   0,   0,  85},
+        /* Demon     */ {    30,    15,   45, 130,   25,  75,  12, 125,  6,    18,  110, 140,   2,   0,  70},
+        /* Nightmare */ {    45,    15,   40, 135,   25,  70,  15, 135,  8,    20,  120, 160,   3,   1,  50},
+    };
+    Mods m{};
+    const int i = d >= 0 && d < 4 ? d : 0;
+    for (int f = 0; f < kModCount; ++f) m.v[f] = t[i][f];
+    return ClampMods(m);
+}
+inline bool ModsStock(const Mods& m) {
+    const Mods d = DiffMods(kDiffDefault);
+    return m.v[kMChance] == 0 && (m.v[kMEnrage] == 0) && m.v[kMHpPct] == 100 && m.v[kMDmgPct] == 100 && m.v[kMMomDmg] == 0 && m.v[kMMomSpd] == 0 &&
+           m.v[kMRecovery] == d.v[kMRecovery];
+}
+inline std::string ModsText(const Mods& m) {
+    std::string t;
+    for (int f = 0; f < kModCount; ++f) { if (f) t += ','; t += std::to_string(m.v[f]); }
+    return t;
+}
+// "a,b,c..." -> mods (missing / bad numbers keep the given defaults, every value clamped)
+inline Mods ModsParse(const std::string& text, Mods def) {
+    size_t at = 0;
+    for (int f = 0; f < kModCount && at <= text.size(); ++f) {
+        const size_t end = text.find(',', at);
+        const std::string tok = text.substr(at, end == std::string::npos ? std::string::npos : end - at);
+        char* stop = nullptr;
+        const long v = tok.empty() ? 0 : std::strtol(tok.c_str(), &stop, 10);
+        if (!tok.empty() && stop && *stop == 0) def.v[f] = (int)v;
+        if (end == std::string::npos) break;
+        at = end + 1;
+    }
+    return ClampMods(def);
+}
+// The Training config for the k-th boss of the run (0-based): momentum adds k steps of damage and speed. on = 0 when it changes nothing.
+inline N3RushCfg BuildRushCfg(const Mods& in, int k, uint32_t seed) {
+    const Mods m = ClampMods(in);
+    if (k < 0) k = 0;
+    N3RushCfg c;
+    std::memset(&c, 0, sizeof c);
+    c.size = (int)sizeof c; c.version = N3RUSH_VERSION;
+    c.basePct = N3RushClampSpeed(100 + k * m.v[kMMomSpd]);
+    c.chancePct = m.v[kMChance];
+    c.enrageHpPct = m.v[kMEnrage] ? 40 : 0; c.enrageAddPct = m.v[kMEnrage];
+    c.fastW = m.v[kMFastW]; c.fastPct = m.v[kMFastPct]; c.fastMinMs = 1500; c.fastMaxMs = 3000;
+    c.slowW = m.v[kMSlowW]; c.slowPct = m.v[kMSlowPct]; c.slowMinMs = 1500; c.slowMaxMs = 3000;
+    c.odW = m.v[kMOdW]; c.odPct = m.v[kMOdPct]; c.odMaxMs = m.v[kMOdSec] * 1000; c.odMinMs = c.odMaxMs * 2 / 3; c.odCoolMs = 10000;
+    c.tempoW = m.v[kMTempoW]; c.tempoSlowPct = 70; c.tempoSlowMs = 400; c.tempoFastPct = 140; c.tempoFastMs = 800;
+    c.hpPct = m.v[kMHpPct];
+    c.dmgPct = m.v[kMDmgPct] + k * m.v[kMMomDmg];
+    c.recoveryPct = m.v[kMRecovery];
+    c.seed = seed;
+    c.on = 1;
+    N3RushSanitize(&c);
+    c.on = !(ModsStock(m) && c.basePct == 100) ? 1 : 0;
+    return c;
+}
+
 // ---- persisted settings (Nioh3BossRematch_bossrush.txt beside the ini) ----
 // A death always ends the run (no setting): an "on_death=" line left by v1 is read and ignored.
 struct Settings {
     std::vector<std::string> custom;
     int preset = kStory;
+    int difficulty = kDiffDefault;
+    Mods mods = DiffMods(kDiffDefault);  // the slider values (a preset's own values unless Custom)
     bool overlay = true;
 };
 inline std::string SaveText(const Settings& s) {
     std::string t = "# Nioh3BossRematch Boss Rush (written by the mod menu)\n";
     t += "preset="; t += PresetKey(s.preset); t += "\n";
     t += "overlay="; t += s.overlay ? "1" : "0"; t += "\n";
+    t += "difficulty="; t += DiffKey(s.difficulty); t += "\n";
+    t += "mods="; t += ModsText(s.mods); t += "\n";
     t += "custom="; t += JoinList(s.custom); t += "\n";
     return t;
 }
@@ -157,8 +263,14 @@ inline bool LoadText(const std::string& text, Settings& s) {
             if (v == "0" || v == "1") { s.overlay = v == "1"; any = true; }
         } else if (k == "custom") {
             s.custom = ParseList(v); any = true;
+        } else if (k == "difficulty") {
+            for (int d = 0; d < kDiffCount; ++d) if (v == DiffKey(d)) { s.difficulty = d; any = true; }
+        } else if (k == "mods") {
+            s.mods = ModsParse(v, s.mods); any = true;
         }
     }
+    if (s.difficulty != kDiffCustom) s.mods = DiffMods(s.difficulty);  // a preset always means its own values
+    else s.mods = ClampMods(s.mods);
     return any;
 }
 
@@ -187,6 +299,7 @@ struct Run {
     int deaths = 0;
     std::vector<Entry> e;
     std::string label;
+    std::string diff = "Default";  // difficulty name (Rush modifiers), shown in the overlay and the summary
     uint64_t t0 = 0, tEnd = 0, segT0 = 0, readyAt = 0, postAt = 0;
     char why[128] = "";
     bool Active() const { return phase == kQueued || phase == kStarting || phase == kFighting; }

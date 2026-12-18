@@ -134,7 +134,9 @@ static __attribute__((noinline)) int PstIsBossActor(uint64_t a) {
 }
 static float PstSpdDetour(uint64_t ctrl, uint8_t layer, uint8_t flag) {
     const float r = o_pstspd(ctrl, layer, flag);
-    const int bp = PstBossMatchEffective(PS_BOSS_SPEED, g_pst.v[PS_BOSS_SPEED], PstBossMatchOn()), pp = g_pst.v[PS_PLAYER_SPEED];
+    // Boss Rush: while a rush runs its speed (50..150 %, 100 between events) replaces the Boss Match 100 % gate for the boss slots
+    const int rush = g_rush_live ? N3RushClampSpeed((int)g_rush_pct) : 0;
+    const int bp = rush ? rush : PstBossMatchEffective(PS_BOSS_SPEED, g_pst.v[PS_BOSS_SPEED], PstBossMatchOn()), pp = g_pst.v[PS_PLAYER_SPEED];
     if ((bp == 100 && pp == 100) || !g_pst_live) return r;
     uint64_t a = 0;
     if (!Rd64(ctrl + 0xE0, &a) || !a) return r;
@@ -143,6 +145,78 @@ static float PstSpdDetour(uint64_t ctrl, uint8_t layer, uint8_t flag) {
     const float o = PstSpeedScale(pct, r);
     if (o != r && InterlockedIncrement(&g_pst_spd_logs) <= 20) Log("PRACTICE %s speed %d %%: actor %p layer %d play rate %.3f -> %.3f", a == PlayerChar() ? "player" : "boss", pct, (void*)a, layer, r, o);
     return o;
+}
+// ---- Boss Rush modifiers (shared/rush_mods.h) ----
+// Boss Rematch sends the rush boss's config (Nioh3Training_RushSet) at the run start, per boss and every second; it lapses after
+// N3RUSH_LEASE_MS without a refresh. PstRushTick (game thread, PstTick 20 Hz) runs the event timer and publishes g_rush_pct (speed hook)
+// and the damage scales (HP damage hook). Not live (no rush, no live boss slot, loading) = stock: speed 100, damage 100, timer reset.
+static SRWLOCK g_rush_lock = SRWLOCK_INIT;
+static N3RushCfg g_rush_in;
+static volatile LONG64 g_rush_lease;  // GetTickCount64 of the last accepted RushSet (0 = off)
+static N3RushState g_rush_st;          // game thread only
+static int g_rush_rec_on;              // decide-frame pct set live by the rush (0 = the ini value; game thread)
+static volatile LONG g_rush_logs;
+static int PstRushVictimBoss(uint64_t hp) {
+    if (!hp) return 0;
+    for (int s = 0; s < N3T_SLOTS; ++s) { const uint64_t a = BvActor(s); uint64_t st = 0; if (a && Rd64(a + 0x3A0, &st) && st && st + 0x38 == hp) return 1; }
+    return 0;
+}
+N3T_API int Nioh3Training_RushSet(const N3RushCfg* c) {
+    N3RushCfg k; int ok = 0;
+    memset(&k, 0, sizeof k);
+    if (c) { __try { if (c->size >= (int)sizeof k) { memcpy(&k, c, sizeof k); ok = 1; } } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; } }
+    if (!ok || !N3RushSanitize(&k)) {
+        if (InterlockedExchange64(&g_rush_lease, 0)) Log("BOSS RUSH modifiers: off (%s)", !c ? "run ended" : !ok ? "bad config size" : k.on ? "bad config" : "run ended");
+        return 0;
+    }
+    AcquireSRWLockExclusive(&g_rush_lock);
+    const int changed = memcmp(&g_rush_in, &k, sizeof k) != 0;
+    g_rush_in = k;
+    ReleaseSRWLockExclusive(&g_rush_lock);
+    InterlockedExchange64(&g_rush_lease, (LONG64)GetTickCount64());
+    if (changed) Log("BOSS RUSH modifiers: base %d %%, chance %d %% (+%d %% under %d %% HP), weights fast %d @%d %% / slow %d @%d %% / overdrive %d @%d %% %d-%d ms / tempo %d %d %%>%d %%, health %d %%, boss damage %d %%, decide frame %d %%",
+                     k.basePct, k.chancePct, k.enrageAddPct, k.enrageHpPct, k.fastW, k.fastPct, k.slowW, k.slowPct, k.odW, k.odPct, k.odMinMs, k.odMaxMs, k.tempoW, k.tempoSlowPct, k.tempoFastPct, k.hpPct, k.dmgPct, k.recoveryPct);
+    return 1;
+}
+// Live state for Boss Rematch's overlay: the boss speed % now and the event (N3R_*); returns 1 while the rush modifiers are live.
+N3T_API int Nioh3Training_RushInfo(int* pct, int* kind) {
+    const int live = g_rush_live != 0;
+    if (pct) *pct = live ? (int)g_rush_pct : 100;
+    if (kind) *kind = live ? (int)g_rush_kind : 0;
+    return live;
+}
+static void PstSpdHookInstall(void);
+static int EaRecoveryLive(int pct);  // ea_access.h
+static void PstRushTick(int live) {
+    const ULONGLONG now = GetTickCount64();
+    N3RushCfg c;
+    AcquireSRWLockShared(&g_rush_lock); c = g_rush_in; ReleaseSRWLockShared(&g_rush_lock);
+    const LONG64 lease = g_rush_lease;
+    const int on = lease && c.on && now - (ULONGLONG)lease < N3RUSH_LEASE_MS;
+    // move cancelling: the rush value while the run is on (between bosses too, bosses only), the ini value after it
+    {   // want 0 = the ini value (AttackRecoveryPct); a rush at 100 leaves it alone too
+        const int want = on && c.recoveryPct != 100 ? c.recoveryPct : 0;
+        if (want != g_rush_rec_on && (EaRecoveryLive(want) || !want)) g_rush_rec_on = want;
+    }
+    if (!on || !live) {
+        if (g_rush_live) Log("BOSS RUSH modifiers: stock (%s)", !on ? "run over" : "no live boss");
+        InterlockedExchange(&g_rush_live, 0); InterlockedExchange(&g_rush_pct, 100); InterlockedExchange(&g_rush_kind, 0);
+        InterlockedExchange(&g_rush_toBoss, 100); InterlockedExchange(&g_rush_byBoss, 100);
+        N3RushReset(&g_rush_st, c.seed ^ (uint32_t)now);
+        return;
+    }
+    int hp = -1;  // lowest live boss HP % (enrage); unknown = no enrage
+    for (int s = 0; s < N3T_SLOTS; ++s)
+        if (g_bv_live[s].live && g_bv_live[s].hm) { const int p = (int)(g_bv_live[s].hc * 100 / g_bv_live[s].hm); if (hp < 0 || p < hp) hp = p; }
+    const int was = g_rush_st.kind;
+    const int pct = N3RushStep(&c, &g_rush_st, now, hp);
+    InterlockedExchange(&g_rush_pct, pct); InterlockedExchange(&g_rush_kind, g_rush_st.kind);
+    InterlockedExchange(&g_rush_toBoss, N3RushDmgToBossPct(&c)); InterlockedExchange(&g_rush_byBoss, c.dmgPct);
+    if (!g_rush_live) { InterlockedExchange(&g_rush_live, 1); Log("BOSS RUSH modifiers: live (boss HP %d %%)", hp); }
+    if (!N3RushSpeedStock(&c)) PstSpdHookInstall();
+    if ((c.hpPct != 100 || c.dmgPct != 100) && !g_hpdmg_hooked) HpDmgHookInstall("Boss Rush health / damage");
+    if (g_rush_st.kind != was && InterlockedIncrement(&g_rush_logs) <= 200)
+        Log("BOSS RUSH speed: %s -> %s, boss speed %d %% (boss HP %d %%)", N3RushKindName(was), N3RushKindName(g_rush_st.kind), pct, hp);
 }
 static void PstSpdHookInstall(void) {
     if (g_pst_spd_hooked) return;
@@ -587,12 +661,13 @@ static void PstTick(void) {
     const DWORD now = GetTickCount();
     if (now - g_pst_t < 50) return;
     const int dt = g_pst_t ? (int)(now - g_pst_t) : 50; g_pst_t = now;
-    if (GameState() && GameState()[2]) { __try { NkmTick(0); BnTick(0); } __except (EXCEPTION_EXECUTE_HANDLER) { } return; }  // loading (#23400: no stale negative Ki meter over a load)
+    if (GameState() && GameState()[2]) { __try { NkmTick(0); BnTick(0); } __except (EXCEPTION_EXECUTE_HANDLER) { } PstRushTick(0); return; }  // loading (#23400: no stale negative Ki meter over a load); Boss Rush: stock while loading
     PstIniPoll();
     PstResetFightTick();
     int live = g_tr.active != 0;
     for (int s = 0; s < N3T_SLOTS && !live; ++s) if (BvActor(s)) live = 1;
     if (live != g_pst_live) { InterlockedExchange(&g_pst_live, live); InterlockedExchange(&g_pst_logs, 0); g_pst_kiSeen = 0; InterlockedExchange(&g_kl_lines, 0); InterlockedExchange(&g_kf_logs, 0); }
+    PstRushTick(live);  // Boss Rush modifiers (a live boss slot needed; stock otherwise)
     KfRefresh(live);  // user #23013: Training boss Ki structs for the floor hook / KiLog
     __try { NkmTick(live); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // user #23400 negative Ki meter (read only; clears itself when not live)
     __try { BnTick(live); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // human 2026-12-03 boss HP / Ki numbers (read only)

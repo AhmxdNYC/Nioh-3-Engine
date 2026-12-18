@@ -648,11 +648,13 @@ static inline __attribute__((always_inline)) void EaPatchOne(uint8_t* s, int len
     memcpy(s, patch, len); VirtualProtect(s, len, old, &old); FlushInstructionCache(GetCurrentProcess(), s, len);
 }
 // Fail closed: only when pct != 100 and all three load sites match v2.02 exactly (one near stub page; all or nothing).
-static int EaInstall(int pct_ini) {
+// arm = 1 (Boss Rush move cancelling): install at pct 100 too. At 100 every hooked load returns the game's own value (EaDecide returns
+// at once, EaBits keeps the row bits), so the hook is neutral until a rush sets another pct live (EaSetLive), and back to 100 after.
+static int EaInstallEx(int pct_ini, int arm) {
     const int pct = AcdClampPct(pct_ini);
     InterlockedExchange(&g_ea_pct, pct);
     if (g_ea_state) return g_ea_state == 1;
-    if (pct == 100) { Log("AGGREA: off (AttackRecoveryPct 100 = stock decide frame row+0xEA)"); return 0; }
+    if (pct == 100 && !arm) { Log("AGGREA: off (AttackRecoveryPct 100 = stock decide frame row+0xEA)"); return 0; }
     static const uintptr_t kRva[3] = {0x48008D, 0x4800D4, 0x4801CC};
     uint8_t* site[3];
     for (int i = 0; i < 3; ++i) {
@@ -676,8 +678,19 @@ static int EaInstall(int pct_ini) {
         EaPatchOne(s, len, st, i);
     }
     g_ea_state = 1;
+    if (arm && pct == 100) Log("AGGREA: armed at stock for Boss Rush move cancelling (pct 100 = the game's own decide frame until a rush sets it)");
     Log("AGGREA: installed pct=%d scope=%s (decide frame row+0xEA x%.2f at 48008D / 4800D4 / 4801CC; EA -1 / no bit 19 attack rows use the own "
         "record end fallback via 480105 / 4801C2)", pct, AcdScopeName((int)g_acd_scope), pct / 100.0);
+    return 1;
+}
+static int EaInstall(int pct_ini) { return EaInstallEx(pct_ini, 0); }
+// Boss Rush: arm the hook at stock when [BossAI] AttackRecoveryPct left it off (never touches an installed pct).
+static int EaArmStock(void) { return g_ea_state ? g_ea_state == 1 : EaInstallEx(100, 1); }
+// Boss Rush: the decide-frame pct live (only when the hook is in; patching code mid-fight is never done). 0 = not installed.
+static int EaSetLive(int pct) {
+    if (g_ea_state != 1) return 0;
+    const int v = AcdClampPct(pct), was = (int)InterlockedExchange(&g_ea_pct, v);
+    if (was != v) Log("AGGREA: decide frame pct %d -> %d (Boss Rush)", was, v);
     return 1;
 }
 // ---- AI timer leaves (TASK #153194) ----

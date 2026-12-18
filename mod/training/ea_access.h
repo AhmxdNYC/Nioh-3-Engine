@@ -21,6 +21,25 @@ static int g_ea_tmr_set, g_ea_tmr_pct;
 static int g_ea_gt_log_set, g_ea_gt_log;
 static int g_ea_gt_all_set, g_ea_gt_all;
 static int g_ea_gt_inst_set;
+// Boss Rush move cancelling: [BossAI] RushMoveCancel (default 1) arms EnemyAI's decide-frame hook at stock at game start (neutral at
+// 100 %), so a rush can set AttackRecoveryPct live and put it back after. Exports by name: an older EnemyAI simply has none.
+static int g_ea_rush_arm_set, g_ea_rush_arm;
+static int (*g_ea_rec_live)(int);
+static void EaRushArmNow(void) {
+    HMODULE m = GetModuleHandleW(L"Nioh3EnemyAI.dll");
+    if (!m) return;
+    int (*arm)(void) = (int (*)(void))GetProcAddress(m, "Nioh3EnemyAI_RecoveryArm");
+    g_ea_rec_live = (int (*)(int))GetProcAddress(m, "Nioh3EnemyAI_RecoverySetLive");
+    if (!g_ea_rush_arm) { Log("Boss Rush move cancelling: off ([BossAI] RushMoveCancel = 0)"); return; }
+    if (!arm || !g_ea_rec_live) { Log("Boss Rush move cancelling: EnemyAI.dll too old (no live decide frame)"); return; }
+    Log("Boss Rush move cancelling: decide-frame hook %s", arm() ? "ready (stock until a rush runs)" : "not available (pattern mismatch, see AGGREA)");
+}
+// Boss Rush: the decide-frame pct while a rush runs, or the ini value (AttackRecoveryPct, 100 = stock) after it. 0 = not available.
+static int EaRecoveryLive(int pct) {
+    if (!g_ea_ready || !g_ea_rec_live || !g_ea_rush_arm) return 0;
+    if (pct <= 0) pct = g_ea_rec_set ? g_ea_rec_pct : 100;
+    return g_ea_rec_live(pct);
+}
 
 static int SlotOf(uint64_t a);
 static int SlotAlive(int s);
@@ -43,6 +62,7 @@ static void EaApplySaved(void) {
     if (g_ea_atk_set && g_ea_p->InstallAttackTimer) g_ea_p->InstallAttackTimer(g_ea_atk_pct);
     if (g_ea_rec_set && g_ea_p->InstallRecovery) g_ea_p->InstallRecovery(g_ea_rec_pct);
     if (g_ea_tmr_set && g_ea_p->InstallAlgoTimer) g_ea_p->InstallAlgoTimer(g_ea_tmr_pct);
+    if (g_ea_rush_arm_set) EaRushArmNow();  // after InstallRecovery: an ini pct already installed is kept as is
 }
 
 static int EaPublish(void) {
@@ -171,6 +191,10 @@ static __attribute__((noinline)) int EaInstall(int pct) {
     if (EaReady() && g_ea_p->InstallRecovery) return g_ea_p->InstallRecovery(pct);
     EaRefuseOnce();
     return 0;
+}
+static __attribute__((noinline)) void EaRushArm(int on) {
+    g_ea_rush_arm = on != 0; g_ea_rush_arm_set = 1;
+    if (EaReady()) EaRushArmNow();
 }
 static __attribute__((noinline)) int TmrInstall(int pct) {
     g_ea_tmr_pct = pct; g_ea_tmr_set = 1;

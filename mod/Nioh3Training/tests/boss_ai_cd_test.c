@@ -217,6 +217,7 @@ int main(void) {
         AcdBoss eb; memset(&eb, 0, sizeof eb); eb.ai = 0x1111; eb.actor = (uint64_t)actor; eb.chr = 0xB35; strcpy(eb.name, "Yoritomo");
         AcdPublish(&eb, 1); InterlockedExchange(&g_acd_scope, ACD_SCOPE_BOSS);
         assert(EaInstall(100) == 0 && g_ea_state == 0);                       // 100 = not installed
+        assert(EaSetLive(70) == 0 && g_ea_pct == 100);                       // Boss Rush: no live pct before the hook is in (never patched mid-fight)
         assert(EaInstall(50) == 1 && g_ea_state == 1 && img[0x48008D] == 0xE8 && img[0x48008D + 5] == 0x90 && img[0x4801CC] == 0xE8);
         for (int k = 0; k < 3; ++k) {
             const int r = ((SiteFn)fn[k])((uint64_t)state, (uint64_t)row);
@@ -355,6 +356,13 @@ int main(void) {
         // TASK #153902: a bit-19 test that does not match (here: 480105 still patched from the first install) fails closed too
         memcpy(img + 0x4801CC, kEaLoad[2], 7); g_ea_state = 0;
         assert(EaInstall(50) == 0 && g_ea_state == -1 && img[0x48008D] == 0x0F && strstr(g_last, "bit-19 test 480105 mismatch"));
+        // Boss Rush move cancelling: armed at stock (pct 100 = the game's own values), then set live and back; an armed hook is kept
+        memcpy(img + 0x480105, kEaBit[0], 8); memcpy(img + 0x4801C2, kEaBit[1], 8); g_ea_state = 0;
+        assert(EaArmStock() == 1 && g_ea_state == 1 && g_ea_pct == 100 && img[0x48008D] == 0xE8 && strstr(g_last, "AGGREA: installed pct=100"));
+        assert(EaSetLive(60) == 1 && g_ea_pct == 60 && EaSetLive(5) == 1 && g_ea_pct == 10 && EaSetLive(100) == 1 && g_ea_pct == 100);
+        InterlockedExchange(&g_ea_pct, 80); assert(EaArmStock() == 1 && g_ea_pct == 80);  // an ini pct already installed is not reset
+        InterlockedExchange(&g_ea_pct, 100);
+        printf("decide frame live (Boss Rush): ok\n");
         printf("decide frame hook: ok\n");
     }
     {   // (9) AI timers (TASK #153194)
