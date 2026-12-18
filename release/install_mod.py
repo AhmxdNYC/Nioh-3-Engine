@@ -181,6 +181,12 @@ for _mod, _names in MODULE_DATA.items():
 for _mod, _n in (("BossRematch", "Nioh3BossRematch_favorites.txt"), ("BossRematch", "Nioh3BossRematch_arenas.tsv"),
                  ("Training", "Nioh3Training_learned.ini")):
     LEGACY[_n] = (_mod, "player")
+# The ASI loader also loads *.asi from these subfolders (Clash.cs AsiDirs). A layout-1 .asi left in one is loaded
+# like a root one, so the loader skips that module (#163962) and the player stays on the old build: retire those too.
+ASI_SUBDIRS = ("scripts", "plugins", "update")
+for _n in [n for n in LEGACY if n.endswith(".asi")]:
+    for _d in ASI_SUBDIRS:
+        LEGACY[f"{_d}/{_n}"] = (LEGACY[_n][0], "shipped")
 
 
 def sha(path):

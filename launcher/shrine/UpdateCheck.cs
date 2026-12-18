@@ -378,11 +378,19 @@ namespace Shrine {
                         "Nioh3BossRematch_bosses.tsv", "Nioh3Training_action_records.tsv",
                         "Nioh3Training_actionsets.tsv", "Nioh3Training_arenas.tsv", "Nioh3Training_bgm.tsv"
                     };
-                    foreach (string oldName in legacyShipped) {
-                        string oldP = Path.Combine(root, oldName);
+                    // The ASI loader also loads *.asi from scripts\, plugins\ and update\ (Clash.AsiDirs); an old .asi left
+                    // there makes Nioh3Engine.asi skip that module (#163962), keeping the player on the old build.
+                    var legacyRels = new List<string>(legacyShipped);
+                    foreach (string oldName in legacyShipped)
+                        if (oldName.EndsWith(".asi", StringComparison.OrdinalIgnoreCase))
+                            foreach (string sub in new[] { "scripts", "plugins", "update" })
+                                legacyRels.Add(Path.Combine(sub, oldName));
+                    foreach (string oldRel in legacyRels) {
+                        string oldP = Path.Combine(root, oldRel);
                         if (!File.Exists(oldP) || AtomicIo.IsLink(oldP)) continue;
-                        Directory.CreateDirectory(backupDir);
-                        File.Copy(oldP, Path.Combine(backupDir, oldName), true);
+                        string bTarget = Path.Combine(backupDir, oldRel);
+                        Directory.CreateDirectory(Path.GetDirectoryName(bTarget));
+                        File.Copy(oldP, bTarget, true);
                         createdBackup = true;
                         try { File.Delete(oldP); } catch { }
                     }

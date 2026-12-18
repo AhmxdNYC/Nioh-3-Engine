@@ -80,6 +80,19 @@ class InstallTests(unittest.TestCase):
             self.assertFalse((self.game / gone).exists(), gone)
         self.assertEqual((backup / "mods-before/Nioh3Training.asi").read_bytes(), b"layout 1 training")
 
+    def test_old_asi_in_asi_loader_subfolders_is_retired(self):
+        # report #274: a 1.9.29 Nioh3EngineFix.asi in update\ kept loading after the 2.0 update (loader skipped the module)
+        self.put("Mods/Training/Nioh3Training.dll", b"tr")
+        self.sums()
+        for sub in ("update", "scripts", "plugins"):
+            self.put(sub + "/Nioh3Training.asi", b"old " + sub.encode(), root=self.game)
+        (self.game / "update/unrelated.asi").write_bytes(b"someone else's mod")
+        backup = self.run_install()
+        for sub in ("update", "scripts", "plugins"):
+            self.assertFalse((self.game / sub / "Nioh3Training.asi").exists(), sub)
+            self.assertEqual((backup / "mods-before" / sub / "Nioh3Training.asi").read_bytes(), b"old " + sub.encode())
+        self.assertEqual((self.game / "update/unrelated.asi").read_bytes(), b"someone else's mod")
+
     def test_update_replaces_all_five_name_lists_and_keeps_ini(self):
         br, tr = "Mods/BossRematch/", "Mods/Training/"
         lists = (br + "Nioh3BossRematch_bosses.tsv", tr + "Nioh3Training_actionsets.tsv",
