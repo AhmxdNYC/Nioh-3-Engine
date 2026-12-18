@@ -12,6 +12,11 @@
 
 extern "C" float fxSimProbe(float v);   // extraperf_harness.asm
 extern "C" float fxDrawProbe(float v);
+// XPRT even thinning probes: 0 kept, 1 skipped (jb target), 2 rax changed
+extern "C" int fxKeepProbeA(int flag, int budget, int running, uint64_t remain, uint64_t item);
+extern "C" int fxKeepProbeB(int flag, int budget, int running, uint64_t remain, uint64_t item);
+extern "C" int fxKeepProbeC(int flag, int budget, int running, uint64_t remain, uint64_t item);
+extern "C" int fxKeepProbeD(int flag, int budget, int running, uint64_t remain, uint64_t item);
 extern "C" float pamProbe(float count, float dt, float* acc);  // #151195 caveParticleSpawn driver
 extern "C" float pamScaled;
 extern "C" int charLodProbe(float limit, float cam);  // xmm0 limit, xmm1 camera; returns 1 visible, 2 culled
@@ -436,6 +441,43 @@ int main() {
     SetLevel(kParticles, 4);
     CHECK(fxDrawProbe(1.0f) == 1.0f && draw == 0.0f, "XPRT off: global %f", draw);
     SetLevel(kParticles, 0);
+
+    // ---- XPRT even thinning (EPK1-4 caveFxKeepA-D)
+    {
+        using Probe = int (*)(int, int, int, uint64_t, uint64_t);
+        const Probe probes[4] = {fxKeepProbeA, fxKeepProbeB, fxKeepProbeC, fxKeepProbeD};
+        const char* names = "ABCD";
+        CHECK(FxKeep16(0, 0) == 0x10000u && FxKeep16(1, 0) == 49152u && FxKeep16(2, 0) == 32768u && FxKeep16(3, 0) == 16384u &&
+                  FxKeep16(4, 0) == 0u && FxKeep16(2, 1) == 0x10000u, "FxKeep16 table");
+        for (int c = 0; c < 4; ++c) {
+            const Probe p = probes[c];
+            SetLevel(kParticles, 0);  // the engine's compare: skip when budget < running (unsigned)
+            CHECK(p(1, 5, 3, 4, 0x1000) == 0 && p(1, 2, 3, 4, 0x1000) == 1, "cave %c level 0: stock compare", names[c]);
+            CHECK(p(0, 0, 9, 4, 0x1000) == 0, "cave %c: a pool the engine does not cull is kept", names[c]);
+            for (int lv = 1; lv <= 4; ++lv) {
+                SetLevel(kParticles, lv);
+                const double wantKeep = lv == 4 ? 0.0 : 1.0 - 0.25 * lv;
+                int kept = 0, bad = 0;
+                const int n = 4000;
+                for (int i = 0; i < n; ++i) {
+                    const uint64_t item = 0x7FF612340144ull + 0xF0ull * (uint64_t)i;
+                    const int r = p(1, 0, 1000, 2 + (i % 7), item);  // remain >= 2: the hash decides; budget 0 ignored
+                    if (r == 2) ++bad;
+                    kept += r == 0;
+                    CHECK(p(1, 0, 1000, 2 + (i % 7), item) == r, "cave %c: same slot, different decision", names[c]);
+                }
+                const double share = (double)kept / n;
+                CHECK(bad == 0, "cave %c level %d: rax changed", names[c], lv);
+                CHECK(share > wantKeep - 0.04 && share < wantKeep + 0.04, "cave %c level %d: kept %.3f, want %.2f", names[c], lv, share, wantKeep);
+                CHECK(p(1, 0, 1000, 1, 0x7FF612340234ull) == 0, "cave %c level %d: the last group of a pool is skipped", names[c], lv);
+                // a pool of 8 groups: at least one kept, never all at 25 %
+                int poolKept = 0;
+                for (int g = 8; g >= 1; --g) poolKept += p(1, 0, 1000, (uint64_t)g, 0x7FF6AB000144ull + 0xF0ull * (8 - g)) == 0;
+                CHECK(poolKept >= 1, "cave %c level %d: an 8-group pool lost every group", names[c], lv);
+            }
+        }
+        SetLevel(kParticles, 0);
+    }
 
     // ---- presets
     ApplyPreset(kPresetPerformance);

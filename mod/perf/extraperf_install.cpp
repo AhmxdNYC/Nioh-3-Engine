@@ -86,6 +86,8 @@ void InstallSites(const InstallHost& h) {
         return true;
     });
     if (!fx) h.log("XPRT: GPU particle share NOT installed");
+    // XPRT even thinning: the 4 budget compares in the GPU effect sim / draw passes (EPK1-4, 10 bytes each -> call + nop)
+    extraperf::SetFxKeepInstalled(fx && h.group("EPK", true, [&]() { return true; }));
     // #151195 ParticleAmount: PAM1 is matched by its 18-byte pattern (unique in v2.02); the cave is a pass-through at 100.
     extraperf::SetPamInstalled(h.group("PAM", true, [&]() { return true; }));
     // #67206 XRES (Extreme preset / [ExtraPerf] XRES >= 1 at start only: level 0 users get no hook at all)

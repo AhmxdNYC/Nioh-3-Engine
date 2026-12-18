@@ -114,6 +114,10 @@ void SetPamPct(int pct);             // snaps to 100 / 75 / 50
 void StepPam(int dir);               // -1 / +1 step, 0 = back to 100
 bool PamAvailable();
 void SetPamInstalled(bool ok);
+// XPRT even thinning (EPK1-4): level -> kept share of each GPU effect pool x 65536 (0x10000 = engine budget compare).
+uint32_t FxKeep16(int level, int mode);
+void SetFxKeepInstalled(bool ok);
+bool FxEven();                       // the caves are in and XPRTMode = 0
 
 // #67772 XSSR: the RLR parameter-object lookup ApplySsrQuality uses (2386FC(table, key)) and the global whose +0x530 is the
 // table (4759910). Both null = XSSR level 1/2 only scales the ray steps (level 2) and the half-size flag is not written.

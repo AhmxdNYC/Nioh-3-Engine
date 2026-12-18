@@ -3531,6 +3531,58 @@
       "what": "#151195 ParticleAmount: EmitterEmit C6FCC adds the spawn count xmm7 to the fractional accumulator [rdi+74h] (k = int, rest kept). caveParticleSpawn scales xmm7 by ep_pamMul first (bursts with dt xmm10 = 0 keep >= 1), then does the movaps/addss; flags are free (test r14d at C7041 sets them)"
     },
     {
+      "id": "EPK1",
+      "group": "EPK",
+      "rva": "0x74E5E",
+      "len": 10,
+      "orig": "40 84 F6 74 05 45 3B E6 72 2E",
+      "kind": "call",
+      "target": "caveFxKeepA",
+      "call_at": 0,
+      "pattern": "81 C3 44 01 00 00 4C 8B BC 24 C0 00 00 00 8B F8 40 84 F6 74 05 45 3B E6 72 2E F6 43 B4 20 74 28 F7 03 00 00 01 00",
+      "offset": 16,
+      "what": "XPRT even thinning (3.00.02 RVA; unique on 3.00.01 / 3.00.02 / v2.02): GPU effect sim pass 74BF0: `test sil,sil / je / cmp r12d,r14d / jb +2Eh` (pool culled once the running group count reaches floor(count x sim fraction)). The cave keeps a hashed share of every pool (>= 1 group) and returns to the jb target to skip"
+    },
+    {
+      "id": "EPK2",
+      "group": "EPK",
+      "rva": "0x386232",
+      "len": 10,
+      "orig": "40 84 ED 74 05 44 3B E6 72 2D",
+      "kind": "call",
+      "target": "caveFxKeepB",
+      "call_at": 0,
+      "pattern": "81 C3 44 01 00 00 4C 8B AC 24 C0 00 00 00 8B F8 40 84 ED 74 05 44 3B E6 72 2D F6 43 B4 20 74 27 F7 03 00 00 01 00",
+      "offset": 16,
+      "what": "XPRT even thinning (3.00.02 RVA; unique on 3.00.01 / 3.00.02 / v2.02): GPU effect draw pass 385FE8: `test bpl,bpl / je / cmp r12d,esi / jb +2Dh` (draw fraction budget). The cave keeps a hashed share of every pool (>= 1 group) and returns to the jb target to skip"
+    },
+    {
+      "id": "EPK3",
+      "group": "EPK",
+      "rva": "0x321E4D0",
+      "len": 10,
+      "orig": "40 84 ED 74 05 45 3B E6 72 2E",
+      "kind": "call",
+      "target": "caveFxKeepC",
+      "call_at": 0,
+      "pattern": "81 C3 44 01 00 00 4C 8B BC 24 C0 00 00 00 8B F0 40 84 ED 74 05 45 3B E6 72 2E F6 43 B4 20 74 28 F7 03 00 00 01 00",
+      "offset": 16,
+      "what": "XPRT even thinning (3.00.02 RVA; unique on 3.00.01 / 3.00.02 / v2.02): GPU effect sim pass, 2nd copy 321E238: `test bpl,bpl / je / cmp r12d,r14d / jb +2Eh`. The cave keeps a hashed share of every pool (>= 1 group) and returns to the jb target to skip"
+    },
+    {
+      "id": "EPK4",
+      "group": "EPK",
+      "rva": "0x321E853",
+      "len": 10,
+      "orig": "40 84 ED 74 05 45 3B FE 72 2E",
+      "kind": "call",
+      "target": "caveFxKeepD",
+      "call_at": 0,
+      "pattern": "81 C3 44 01 00 00 4C 8B AC 24 C0 00 00 00 8B F0 40 84 ED 74 05 45 3B FE 72 2E F6 43 B4 20 74 28 F7 03 00 00 01 00",
+      "offset": 16,
+      "what": "XPRT even thinning (3.00.02 RVA; unique on 3.00.01 / 3.00.02 / v2.02): GPU effect draw pass, 2nd copy 321E5D8: `test bpl,bpl / je / cmp r15d,r14d / jb +2Eh`. The cave keeps a hashed share of every pool (>= 1 group) and returns to the jb target to skip"
+    },
+    {
       "id": "RDR",
       "group": "RD",
       "rva": "0xEA563",
@@ -6125,6 +6177,11 @@
       "group": "PAM",
       "resolve": "extraperf::Wanted()",
       "why": "#151195 ParticleAmount (installs at 100 too, so the row is live)"
+    },
+    {
+      "group": "EPK",
+      "resolve": "extraperf::Wanted()",
+      "why": "XPRT even thinning: every GPU effect pool keeps a share instead of the later pools vanishing"
     },
     {
       "group": "XRS",

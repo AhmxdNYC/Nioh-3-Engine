@@ -37,7 +37,9 @@ EXTERN ep_pamSpawned:QWORD
 EXTERN ep_vfxGpuBase:QWORD
 EXTERN ep_vfxPeakGrp:DWORD
 EXTERN ep_vfxPeakPart:DWORD
+EXTERN ep_fxKeep16:DWORD
 PUBLIC caveParticleSpawn
+PUBLIC caveFxKeepA, caveFxKeepB, caveFxKeepC, caveFxKeepD
 PUBLIC caveGiScale, caveMeshLod, caveFxSim, caveFxDraw, caveRenderDims
 PUBLIC caveDrawLimit, cavePlaceDist, caveCharLod, cavePropDist
 
@@ -239,5 +241,49 @@ cavePropDist PROC
     add     rsp, 28h
     ret
 cavePropDist ENDP
+
+; XPRT even thinning (EPK1-4). The engine's per-view GPU effect budget (fraction < 1) counts the eligible groups, keeps
+; floor(count x fraction), then walks the effect pools in list order and drops EVERY group once the running total reaches
+; the budget (`cmp budget, running / jb skip`): the first pools keep everything, the later ones lose all their groups, so
+; whole effects vanish. Each EPK site replaces `test flag,flag / je +5 / cmp budget,running / jb skip` (10 bytes ->
+; E8 rel32 + 5-byte nop) with a per-group decision that thins every pool evenly instead:
+;   - flag clear (pool not cullable / fraction 1): keep, as the game does;
+;   - ep_fxKeep16 >= 10000h (XPRTMode = 1, the old budget): the original compare;
+;   - the pool's last group (remaining counter == 1): always kept, so every effect keeps at least one group;
+;   - else keep when hash(group address) <= ep_fxKeep16 (fraction x 65536): a stable per-slot decision (no flicker from
+;     list order), about the chosen share of every pool.
+; Skip = return to the original jb target: [rsp] (site + 5) += 5 + disp8. Clobbers only the flags (the code after
+; both targets sets them before reading); rax is saved.
+FXKEEP_CAVE MACRO name, flag, budget, running, remain, delta
+name PROC
+    test    flag, flag
+    jz      @F                          ; not a culled pool: keep
+    cmp     dword ptr [ep_fxKeep16], 10000h
+    jae     name&_stock
+    cmp     remain, 1
+    je      @F                          ; last group of the pool: always kept
+    push    rax
+    mov     rax, rbx
+    shr     rax, 4
+    imul    eax, eax, -1640531535       ; 9E3779B1h (Fibonacci hash of the slot address)
+    shr     eax, 16
+    cmp     dword ptr [ep_fxKeep16], eax
+    pop     rax                         ; pop keeps the flags
+    jae     @F                          ; hash <= keep: kept
+name&_skip:
+    add     qword ptr [rsp], delta
+@@:
+    ret
+name&_stock:
+    cmp     budget, running
+    jb      name&_skip
+    ret
+name ENDP
+ENDM
+
+FXKEEP_CAVE caveFxKeepA, sil, r12d, r14d, rdi, 33h   ; EPK1 74E5E (sim pass): test sil / cmp r12d,r14d / jb +2Eh
+FXKEEP_CAVE caveFxKeepB, bpl, r12d, esi, rdi, 32h    ; EPK2 386232 (draw pass): test bpl / cmp r12d,esi / jb +2Dh
+FXKEEP_CAVE caveFxKeepC, bpl, r12d, r14d, rsi, 33h   ; EPK3 321E4D0 (sim pass, 2nd copy): cmp r12d,r14d / jb +2Eh
+FXKEEP_CAVE caveFxKeepD, bpl, r15d, r14d, rsi, 33h   ; EPK4 321E853 (draw pass, 2nd copy): cmp r15d,r14d / jb +2Eh
 
 END

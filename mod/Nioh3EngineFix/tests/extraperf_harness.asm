@@ -122,4 +122,58 @@ pamProbe PROC
     ret
 pamProbe ENDP
 
+; XPRT even thinning: fxKeepProbeX(flag, budget, running, remain, item) loads the site's registers, calls caveFxKeepX and
+; reports where it returned: 0 = fell through (group kept), 1 = the jb target (return address + delta, group skipped),
+; 2 = rax was not kept.
+EXTERN caveFxKeepA:PROC
+EXTERN caveFxKeepB:PROC
+EXTERN caveFxKeepC:PROC
+EXTERN caveFxKeepD:PROC
+PUBLIC fxKeepProbeA, fxKeepProbeB, fxKeepProbeC, fxKeepProbeD
+FXKEEP_PROBE MACRO name, cave, flag, budget, running, remain, delta
+name PROC
+    push    rbx
+    push    rsi
+    push    rdi
+    push    rbp
+    push    r12
+    push    r14
+    push    r15
+    mov     rbx, qword ptr [rsp + 38h + 28h]   ; item (5th argument)
+    movzx   eax, cl
+    mov     r11d, r8d
+    mov     remain, r9
+    mov     budget, edx
+    mov     running, r11d
+    mov     flag, al
+    mov     r10, 1122334455667788h
+    mov     rax, r10
+    call    cave
+    cmp     rax, r10                           ; return address + 0: kept
+    jne     short name&_bad
+    xor     eax, eax
+    jmp     short name&_done
+    db      (delta - 9) dup (90h)
+    cmp     rax, r10                           ; return address + delta: skipped
+    jne     short name&_bad
+    mov     eax, 1
+    jmp     short name&_done
+name&_bad:
+    mov     eax, 2
+name&_done:
+    pop     r15
+    pop     r14
+    pop     r12
+    pop     rbp
+    pop     rdi
+    pop     rsi
+    pop     rbx
+    ret
+name ENDP
+ENDM
+FXKEEP_PROBE fxKeepProbeA, caveFxKeepA, sil, r12d, r14d, rdi, 33h
+FXKEEP_PROBE fxKeepProbeB, caveFxKeepB, bpl, r12d, esi, rdi, 32h
+FXKEEP_PROBE fxKeepProbeC, caveFxKeepC, bpl, r12d, r14d, rsi, 33h
+FXKEEP_PROBE fxKeepProbeD, caveFxKeepD, bpl, r15d, r14d, rsi, 33h
+
 END

@@ -32,9 +32,13 @@ volatile uint64_t ep_pamSpawned = 0;
 uintptr_t ep_vfxGpuBase = 0;
 volatile uint32_t ep_vfxPeakGrp = 0;
 volatile uint32_t ep_vfxPeakPart = 0;
+// XPRT even thinning (EPK1-4 caveFxKeepA-D): share of each GPU effect pool's groups kept, x 65536. >= 0x10000 = the
+// engine's own budget compare (level 0, or [ExtraPerf] XPRTMode = 1).
+uint32_t ep_fxKeep16 = 0x10000;
 }
 
 namespace extraperf {
+uint32_t FxKeep16(int level, int mode);
 namespace {
 
 void (*g_log)(const char*, ...) = nullptr;
@@ -56,7 +60,7 @@ const OptDef kOpt[kNumOpts] = {
     {"XSHF", 3, {"game", "2 taps", "1 tap"}},
     {"XLOD", 4, {"game", "x1.5 coarser", "x2 coarser", "x3 coarser"}},
     {"XTER", 4, {"game", "70 %", "40 %", "20 %"}},
-    {"XPRT", 5, {"game", "75 %", "50 %", "25 %", "off"}},
+    {"XPRT", 5, {"game", "75 %", "50 %", "25 %", "fewest"}},  // level 4: one group per effect pool (XPRTMode 1: off)
     {"XAO", 2, {"game", "off"}},
     {"XPOST", 3, {"game", "blur + DOF off", "+ bloom off"}},
     {"XFOGS", 3, {"game", "75 % grid", "50 % grid"}},              // #67772
@@ -116,6 +120,8 @@ const char* const kPresetName[kNumPresets] = {"game (all off)", "Optimized with 
 bool g_wanted = false;
 volatile LONG g_level[kNumOpts] = {};
 bool g_rco = false, g_gi = false, g_lod = false, g_fx = false;
+bool g_fxKeep = false;   // EPK1-4 installed: XPRT thins every effect pool instead of dropping the later pools whole
+int g_fxMode = 0;        // [ExtraPerf] XPRTMode: 0 = even thinning (default), 1 = the engine's first-come budget (old)
 
 // level -> value tables
 const int kCloudMax[4] = {0, 128, 64, 32}, kCloudMin[4] = {0, 24, 16, 8};
@@ -247,6 +253,7 @@ void UpdateCaveData() {
     ep_giMul = kGiMul[gi];
     ep_giMin = gi ? 0.1f : 0.0f;
     ep_fxMul = kFxMul[fx];
+    ep_fxKeep16 = FxKeep16(fx, g_fxMode);
     const int r = g_res;
     ep_resMul = kResMul[r >= 0 && r < kResLevels ? r : 0];
     int pct = (int)g_rdPct;
@@ -268,6 +275,14 @@ int SnapRd(int pct) {
 }
 
 }  // namespace
+
+// XPRT level -> the share of every GPU effect pool's groups the EPK caves keep (x 65536). Level 0 and XPRTMode = 1 give
+// 0x10000: the caves then run the engine's own compare. Level 4 keeps one group per pool (never "off").
+uint32_t FxKeep16(int level, int mode) {
+    if (mode != 0 || level <= 0 || level >= 5) return 0x10000u;
+    return (uint32_t)(kFxMul[level] * 65536.0f + 0.5f);
+}
+
 
 void Configure(const StartInfo& si) {
     g_log = si.log;
@@ -311,6 +326,8 @@ void Configure(const StartInfo& si) {
     }
     // #151195 ParticleAmount: not a preset field either.
     g_pamPct = SnapPam((int)GetPrivateProfileIntW(L"ExtraPerf", L"ParticleAmount", 100, ini));
+    // XPRT: 0 = thin every effect pool evenly (each keeps >= 1 group), 1 = the engine's budget (later pools dropped whole)
+    g_fxMode = GetPrivateProfileIntW(L"ExtraPerf", L"XPRTMode", 0, ini) == 1 ? 1 : 0;
     // GH #142: the character limit at UpdateCharacterLodDistance is the actor ACTIVATION distance (+0xAE14), not only a
     // draw distance. Scaled to 0.50, a far camera (battle-scroll / cutscene camera) switched the player's own character off
     // and it stayed invisible. Characters keep the game's distance unless the ini asks for the old behaviour.
@@ -434,6 +451,13 @@ void SetFxInstalled(void* sim, void* draw) {
     XLOG("EXTRA: GPU particle share installed (XPRT %d = x%.2f; globals %p / %p)", (int)g_level[kParticles], (double)ep_fxMul,
          sim, draw);
 }
+
+void SetFxKeepInstalled(bool ok) {
+    g_fxKeep = ok;
+    XLOG("EXTRA: GPU particle even thinning %s (XPRTMode %d, keep x%.3f)", ok ? "installed" : "NOT installed - XPRT uses the engine budget",
+         g_fxMode, (double)ep_fxKeep16 / 65536.0);
+}
+bool FxEven() { return g_fxKeep && g_fxMode == 0; }
 
 int Count() { return kNumOpts; }
 const char* Key(int o) { return o >= 0 && o < kNumOpts ? kOpt[o].key : ""; }
