@@ -310,14 +310,46 @@ static std::vector<std::wstring> retire_subdir_legacy(const Nioh3CoreApi* api) {
         *t = ((ULONGLONG)d.ftLastWriteTime.dwHighDateTime << 32) | d.ftLastWriteTime.dwLowDateTime;
         return true;
     };
+    // Report #326: file times are not proof of age (an updater or unzip writes its own times), so a v1.9 .asi copied in after the
+    // v2 module looked "newer" and kept the old Training / Style meter running. The PE build stamp is: MSVC writes the link time
+    // (EngineFix, BossRematch, CamKi). zig writes a hash instead (Training), so a stamp counts only inside a plausible build-time
+    // range. One old .asi proven older than its module marks the whole leftover layout-1 set as old: they were installed together.
+    auto pestamp = [](const std::wstring& p, DWORD* s) {
+        HANDLE f = CreateFileW(p.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+        if (f == INVALID_HANDLE_VALUE) return false;
+        IMAGE_DOS_HEADER d{};
+        IMAGE_NT_HEADERS64 n{};
+        DWORD r = 0;
+        bool ok = ReadFile(f, &d, sizeof d, &r, nullptr) && r == sizeof d && d.e_magic == IMAGE_DOS_SIGNATURE && d.e_lfanew > 0 &&
+                  SetFilePointer(f, d.e_lfanew, nullptr, FILE_BEGIN) != INVALID_SET_FILE_POINTER &&
+                  ReadFile(f, &n, sizeof n, &r, nullptr) && r == sizeof n && n.Signature == IMAGE_NT_SIGNATURE;
+        CloseHandle(f);
+        if (ok) *s = n.FileHeader.TimeDateStamp;
+        return ok;
+    };
+    FILETIME ftNow;
+    GetSystemTimeAsFileTime(&ftNow);
+    const ULONGLONG unixNow = ((((ULONGLONG)ftNow.dwHighDateTime << 32) | ftNow.dwLowDateTime) - 116444736000000000ull) / 10000000ull;
+    const DWORD nowStamp = (DWORD)(unixNow + 2 * 86400);
+    auto plausible = [&](DWORD s) { return s >= 0x67000000u && s <= nowStamp; };  // 2024-10 .. now (+2 days of clock skew)
+    // -1 = the root .asi is provably older than its module, +1 = provably newer, 0 = not provable from the stamps
+    auto stampOrder = [&](const ModSpec& m, const std::wstring& old) {
+        DWORD sm = 0, sa = 0;  // no old root copy (the normal case): nothing is opened
+        if (GetFileAttributesW((g_root + old).c_str()) == INVALID_FILE_ATTRIBUTES) return 0;
+        if (!pestamp(g_root + old, &sa) || !pestamp(g_root + m.rel, &sm) || !plausible(sm) || !plausible(sa)) return 0;
+        return sa < sm ? -1 : sa > sm ? 1 : 0;
+    };
+    bool setOld = false;
+    for (auto& m : kMods) setOld = setOld || stampOrder(m, legacy_asi_name(m.rel)) < 0;
     for (auto& m : kMods) {
         const std::wstring old = legacy_asi_name(m.rel);
-        // Root copy too, but only when the module dll is strictly newer: an old Mod Forge unpacks the layout-2 zip
+        // Root copy too, but only when the module dll is newer: an old Mod Forge unpacks the layout-2 zip
         // without removing the root .asi, which then keeps the old version running. A root .asi written after the
-        // module (an old schema-1 updater) is kept and wins as before (#163962).
+        // module (an old schema-1 updater) is kept and wins as before (#163962) unless its build stamp shows it is older.
         const wchar_t* subs[] = {L"", kSubs[0], kSubs[1], kSubs[2]};
         ULONGLONG tm = 0, ta = 0;
-        const bool rootOlder = mtime(g_root + m.rel, &tm) && mtime(g_root + old, &ta) && tm > ta;
+        const int so = stampOrder(m, old);
+        const bool rootOlder = so < 0 || (so == 0 && setOld) || (so == 0 && mtime(g_root + m.rel, &tm) && mtime(g_root + old, &ta) && tm > ta);
         for (const wchar_t* sub : subs) {
             if (!*sub && !rootOlder) continue;
             const std::wstring src = g_root + sub + old;

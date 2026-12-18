@@ -349,17 +349,23 @@ static void TrainAttachArena(const ArenaRow* r, const float* pp, const float* bp
     g_tr.active = 1; IhDefaultSession(); BossMatchDefaults(); Log("TRAIN arena session %s: round 1 pose player %.0f %.0f %.0f boss %.0f %.0f %.0f (retry stays in the arena)", r->id, pp[0], pp[1], pp[2], bp[0], bp[1], bp[2]);
     FightBeginSession();
 }
+static int PhSession(void) { return g_tr.active || g_bm.active || g_ar.active; }
 // user #22918 Infinite health. The saved toggle (g_cfg_cantdie) is the gate. Return ends the session
 // (g_tr / g_bm / g_ar) but must not stop the heal or the hit cut. Game thread, every pump frame.
 static void InfHpTick(void) {
     PlayerHazardRecoverTick();
     if(g_ph_native_death_actor && g_ph_native_death_actor==PlayerChar()) return;
     // Return (TrainStop) clears g_tr / g_ar and the saved toggle was left ON, so the heal must not require a live session.
-    if (!g_cfg_cantdie) { if (PH_NODEATH_PROTECT()) PhDamageEntryInstall(); return; }  // GH #158: NoDeath world-kill cut
+    if (g_cfg_cantdie == PH_CANTDIE) {  // human 2026-12-18: Can't die everywhere, off in online play outside a session
+        const int on = CdOnlineRead(); const LONG was = InterlockedExchange(&g_cd_online, on);
+        if (was != on && !PhSession()) Log("CANT DIE EVERYWHERE: %s", on ? "online play: Can't die paused" : "offline: Can't die active");
+    }
+    const int mode = PhMode();
+    if (!mode) { if (PH_NODEATH_PROTECT()) PhDamageEntryInstall(); return; }  // GH #158: NoDeath world-kill cut
     PhDamageEntryInstall();
     HpDmgHookInstall("Infinite health (#22918)");
     uint64_t c = 0, m = 0;
-    if (PlayerHp(&c, &m) && PhMatchRefill(g_cfg_cantdie, 1, c, m)) PlayerRefill(c, m);
+    if (PlayerHp(&c, &m) && PhMatchRefill(mode, 1, c, m)) PlayerRefill(c, m);
 }
 // Returns 1 when this confirmed kill is consumed by the roster rather than a final win.
 static int FallbackNext(DWORD now) {
@@ -477,6 +483,7 @@ __declspec(dllexport) int Nioh3Training_FightNow(uint32_t mission);
 static ReqFn o_req;
 static uint32_t g_imgSize;
 #define PH_EXTRA_PROTECTION() EntryCoverProtect()
+#define PH_MODE() PhMode()  // human 2026-12-18 Can't die everywhere (online gate)
 #include "player/player_hp_entry.h"
 // [BossAI] AttackCooldownPct lives in Nioh3EnemyAI.dll (TASK #195909). ea_access.h supplies AcdInstall.
 static const char* SwapGate(const ArenaRow* r) {

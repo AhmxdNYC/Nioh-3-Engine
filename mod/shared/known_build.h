@@ -21,6 +21,7 @@ enum { N3KB_UNKNOWN = 0, N3KB_STEAM = 1, N3KB_STRIPPED = 2 };
 #define N3KB_STAMP 0x6B223E95u
 #define N3KB_SIZE_STEAM 0x567B000u
 #define N3KB_SIZE_STRIPPED 0x5642000u
+#define N3KB_DLC2_FIRST_STAMP 0x6B1FC343u  /* v3.00.01, the first DLC2 build: every exe stamped at or after it has the DLC2 layout */
 #define N3KB_HASH_RVA 0x1000u
 #define N3KB_HASH_LEN 0x10000u
 

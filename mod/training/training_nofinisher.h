@@ -216,18 +216,19 @@ static __attribute__((noinline)) uint64_t NfHpDamage(uint64_t hp, int dmg, uint8
         }
     }
     const int scaledDmg = dmg;  // user #22389 (first: the NOFIN floor below sees the scaled hit)
-    if (g_cfg_cantdie && dmg > 0 && hp) {  // user #22918: cut player HP damage whenever the toggle is ON, including after Return clears the session
+    const int cdMode = PhMode();  // human 2026-12-18: Can't die is off in online play outside a session
+    if (cdMode && dmg > 0 && hp) {  // user #22918: cut player HP damage whenever the toggle is ON, including after Return clears the session
         uint64_t me = PlayerChar(), pst = 0;
         if (me && Rd64(me + 0x3A0, &pst) && pst && pst + 0x38 == hp) {
             static volatile LONG ncut; static DWORD lastHitLog; const int d0 = dmg;
-            if (g_cfg_cantdie == PH_CANTDIE) { int64_t cur = 0; __try { cur = *(volatile int64_t*)(hp + 0x20); } __except (EXCEPTION_EXECUTE_HANDLER) { cur = 0; }
+            if (cdMode == PH_CANTDIE) { int64_t cur = 0; __try { cur = *(volatile int64_t*)(hp + 0x20); } __except (EXCEPTION_EXECUTE_HANDLER) { cur = 0; }
                 dmg = PhDamageMode(PH_CANTDIE, cur, dmg); }  // human 2026-12-05 Can't die: normal damage, never the last HP
-            else dmg = PhDamageCut(g_cfg_cantdie, 1, 1, dmg);
+            else dmg = PhDamageCut(cdMode, 1, 1, dmg);
             const LONG hitNo = InterlockedIncrement(&ncut);
             const DWORD hitAt = GetTickCount();
             if (hitNo <= 20 || hitAt - lastHitLog >= 1000) {
                 lastHitLog = hitAt;
-                if (dmg != d0) Log("TRAIN %s: hit of %d on the player cut to %d (%s; total=%ld)", g_cfg_cantdie == PH_CANTDIE ? "can't die" : "infinite health", d0, dmg, g_tr.active ? "Practice" : g_bm.active ? "Boss Match" : g_ar.active ? "arena" : "toggle still on", hitNo);
+                if (dmg != d0) Log("TRAIN %s: hit of %d on the player cut to %d (%s; total=%ld)", cdMode == PH_CANTDIE ? "can't die" : "infinite health", d0, dmg, g_tr.active ? "Practice" : g_bm.active ? "Boss Match" : g_ar.active ? "arena" : "toggle still on", hitNo);
             }
         }
     }

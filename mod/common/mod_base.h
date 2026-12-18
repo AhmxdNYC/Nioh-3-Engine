@@ -163,5 +163,16 @@ static __attribute__((noinline)) int Rd64(uintptr_t a, uint64_t* out) { __try { 
 static int GrRd64(uint32_t rva, uint64_t* out) { *out = 0; return rva && Rd64(B + rva, out); }
 
 #define TR_HAVE_IS_DLC2 1
-static inline int TrIsDlc2(void) { return B && n3kb_classify((uintptr_t)B) != N3KB_UNKNOWN; }
+// Report #326 / game 3.0.2: n3kb_classify knows one exact build; on any other exe every DLC2 offset fell back to v2.02 (wrong player
+// slot, HP read as pointers, the style meter scoring nothing). Same rule as BossRematch main.cpp and EngineFix: any exe stamped at or
+// after the first DLC2 build uses the DLC2 layout. Cached (B is fixed once set).
+static int g_tr_dlc2 = -1;
+static inline int TrIsDlc2(void) {
+    if (g_tr_dlc2 < 0) {
+        if (!B) return 0;
+        const IMAGE_DOS_HEADER* dos = (const IMAGE_DOS_HEADER*)(uintptr_t)B; const IMAGE_NT_HEADERS64* nt = (const IMAGE_NT_HEADERS64*)((uintptr_t)B + dos->e_lfanew);
+        g_tr_dlc2 = n3kb_classify((uintptr_t)B) != N3KB_UNKNOWN || nt->FileHeader.TimeDateStamp >= N3KB_DLC2_FIRST_STAMP;
+    }
+    return g_tr_dlc2 > 0;
+}
 static inline uint32_t TrBossHudOff(void) { return TrIsDlc2() ? 0xB0u : 0xA8u; }

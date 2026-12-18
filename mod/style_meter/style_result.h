@@ -37,6 +37,8 @@
 #ifndef STYLE_RESULT_H
 #define STYLE_RESULT_H
 #include <stdint.h>
+#include <stddef.h>
+#include <stdio.h>
 #include "style_meter.h"
 
 #define SR_BOSSES 8
@@ -106,6 +108,8 @@ typedef struct {
     float rawAvg, penalty;       // the meter average before the penalty / the penalty subtracted
     float pctAt[SM_RANKS];       // % of the fight spent at each rank
     int peak;                    // highest rank reached during the fight
+    int8_t sopKind, sopVal;      // human 2026-12-18: the Stone of Penance in use for the fight (kind 2 Shogun / 3 Enlightened / 4 Nioh, +value), 0 = none / not known:
+    uint8_t sopPad[2];           // ... a card label only, never scored. In what was the padding before ms (always 0 there): the saved-card size is unchanged
     double ms;                   // fight length, game ms (shown, never scored)
     int moves, maMoves;          // distinct move ids that landed a hit / distinct martial art moves that scored
     int bosses;                  // bosses killed in this fight
@@ -121,6 +125,15 @@ typedef struct {
     char note[64];               // ... a saved card viewed again from the mod menu: '#2 best, build 1.8.48, 2026-11-26 19:40' (replaces the place text)
     int holdMid;                 // human 2026-11-29: rule 2 share for the B..SS grades (ResultHoldPctMid); 0 = hold (older saved cards: was end padding)
 } SrResult;
+_Static_assert(offsetof(SrResult, sopKind) == 76 && offsetof(SrResult, ms) == 80, "Stone of Penance bytes sit in the old padding hole before ms");
+// human 2026-12-18: the card's Stone label ("Enlightened +7" under a small "Stone of Penance"); 0 = no Stone (or a byte that is not a Stone: shows nothing).
+static inline int SrSopLabel(const SrResult* r, char* o, int n) {
+    if (n > 0) o[0] = 0;
+    const int k = r->sopKind, v = r->sopVal, mx = k == 2 ? 5 : k == 3 ? 7 : k == 4 ? 9 : -1;
+    if (mx < 0 || v < 0 || v > mx || r->sopPad[0] || r->sopPad[1]) return 0;
+    snprintf(o, (size_t)n, "%s +%d", k == 2 ? "Shogun" : k == 3 ? "Enlightened" : "Nioh", v);  // short: the Nioh rank's logo starts right of it
+    return 1;
+}
 static inline double SrSTimeMs(const SrResult* r) { return r->ms * (double)(r->pctAt[4] + r->pctAt[5] + r->pctAt[6]) / 100.0; }
 static inline int SrSTimeShort(const SrResult* r) { return g_sr_s_min_sec > 0 && SrSTimeMs(r) + 0.5 < (double)g_sr_s_min_sec * 1000.0; }
 

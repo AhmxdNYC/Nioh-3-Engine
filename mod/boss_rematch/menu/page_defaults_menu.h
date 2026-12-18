@@ -44,6 +44,7 @@ bool ResetPageDefaults() {
         if (const auto dps = (S1)TrainingExport("Nioh3Training_DpsSet")) dps(0);  // human 2026-12-08: DPS meter default OFF
         if (const auto dt = (S1)TrainingExport("Nioh3Training_DpsTimerSet")) dt(0);  // human 2026-12-10: DPS timer default OFF
         if (const auto bif = (S1)TrainingExport("Nioh3Training_BifSet")) bif(0);  // human 2026-12-15: Beyond Infinity trainer default OFF
+        if (const auto kp = (S1)TrainingExport("Nioh3Training_KptSet")) kp(0);  // human 2026-12-15: Ki Pulse trainer default OFF
         if (!ControllerFeaturesSaved() && !ControllerFeaturesSave(1)) ok = false;  // human 2026-12-13: controller features default ON (next start)
     }
     else if (page == uPlayerStats) {  // TASK #137249: the rows that were on Player

@@ -23,6 +23,13 @@ static int PhDecide(int cantdie, int nodeath, int beaten, int lost, uint64_t c, 
 static int PhDamageCut(int cantdie, int session, int victimIsPlayer, int dmg) { return cantdie && session && victimIsPlayer && dmg > 0 ? 0 : dmg; }
 // c == 0 is included: a hit that missed the damage hook already emptied the bar, and the next tick has to bring it back.
 static int PhMatchRefill(int cantdie, int session, uint64_t c, uint64_t m) { return cantdie && session && m && (cantdie == PH_CANTDIE ? PhFloor(c, m) : c < m); }
+// human 2026-12-18: [Practice] CantDieEverywhere 1 (default) = the Can't die key (PlayerKeyCantDie, Shift + 9) works anywhere you
+// control your character (missions, open field, Carnage / Depths), not only while a Training boss / Practice session is live. The damage hooks
+// (787268 entry, 329890 hit-apply) and the floor refill already run on the saved toggle alone; only the key was session-gated. Online play
+// (co-op / multiplayer, native check 85930: [pm]+0x34 == 1) outside a session: the key refuses and Can't die is not applied (mode 0).
+// online: 1 = online, 0 = offline, -1 = unknown (bytes differ) -> treated as online (fail closed) outside a session.
+static int PhEffMode(int cantdie, int online, int session) { return cantdie == PH_CANTDIE && online && !session ? 0 : cantdie; }
+static int PhCantDieKeyOk(int live, int everywhere, int havePlayer, int online) { return live || (everywhere && havePlayer && !online); }
 // The player's HP damage for a mode: 1 = cut to 0; PH_CANTDIE = normal, but never down to 0 (cur = HP before the hit; leaves 1 HP).
 static int PhDamageMode(int cantdie, int64_t cur, int dmg) {
     if (dmg <= 0 || !cantdie) return dmg;

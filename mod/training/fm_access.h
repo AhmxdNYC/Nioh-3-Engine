@@ -52,6 +52,7 @@ static void SmFeed(double gdt);
 static void SmIniPoll(void);
 static void CcFeed(void);
 static void BifFeed(void);
+static void KptFeed(void);  // ki_pulse_game.h
 static int FmHumanBoss(uint64_t actor, uint32_t chr);
 
 static void FmFill(FmHost* h) {
@@ -83,6 +84,8 @@ static void FmFill(FmHost* h) {
     h->SmIniPoll = SmIniPoll;
     h->CcFeed = CcFeed;
     h->BifFeed = BifFeed;
+    h->kpt_on = &g_kpt_on;
+    h->KptFeed = KptFeed;
 }
 
 static void FmEnsure(void) {

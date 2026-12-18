@@ -28,6 +28,14 @@ static inline void BnGroup(uint64_t v, char* out, size_t n) {
     for (int i = 0; i < k && o + 1 < (int)n; ++i) { if (i && (k - i) % 3 == 0 && o + 2 < (int)n) out[o++] = ','; out[o++] = t[i]; }
     out[o < (int)n ? o : (int)n - 1] = 0;
 }
+// human 2026-12-18: a HUD boss read straight from its actor is shown only when the numbers look like real HP / Ki (a wrong
+// object after a game update read pointers as HP: 140697264607888 / 1570895874336 in the 3.0.2 log). Max HP 1 .. 100 million,
+// HP 0 .. max, max Ki 1 .. 1 million, Ki between -max and +2 x max (negative Ki exists).
+static inline int BnSane(uint64_t hc, uint64_t hm, float kc, float km) {
+    if (!hm || hm > 100000000ull || hc > hm) return 0;
+    if (!(km == km) || km < 1.0f || km > 1e6f || !(kc == kc) || kc < -km || kc > 2.0f * km) return 0;
+    return 1;
+}
 // The two lines of one boss. who = 'A'.. or 0 (only one boss: no letter).
 static inline void BnLines(char who, uint64_t hc, uint64_t hm, float kc, float km, char* l1, size_t n1, char* l2, size_t n2) {
     char a[32], b[32]; BnGroup(hc, a, sizeof a); BnGroup(hm, b, sizeof b);

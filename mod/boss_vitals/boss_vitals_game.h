@@ -72,7 +72,9 @@ static __attribute__((noinline)) void BvSlotTick(int s, DWORD now) {
     if (dead || !hm) { if (InterlockedExchange(&g_bv_req[s], 0)) BvLog("BOSSVITALS Boss %c %p: boss is dead, request dropped (no revive)", 'A' + s, (void*)a); return; }
     LONG req = InterlockedExchange(&g_bv_req[s], 0);
     uint64_t ht = 0; float kt = 0;
-    if ((req & BV_REQ_HP) && !window) BvWriteHp(s, a, st, BvHpTarget(hm, c->hpPct), hm, "Set boss HP %");
+    if ((req & BV_REQ_HP1) && !window) BvWriteHp(s, a, st, 1, hm, "hotkey boss to 1 HP");  // human 2026-12-17
+    else if (req & BV_REQ_HP1) BvLog("BOSSVITALS Boss %c %p: 1 HP skipped (KiBreakNoFinisher HP-0 window owns the HP)", 'A' + s, (void*)a);
+    else if ((req & BV_REQ_HP) && !window) BvWriteHp(s, a, st, BvHpTarget(hm, c->hpPct), hm, "Set boss HP %");
     else if (req & BV_REQ_HP) BvLog("BOSSVITALS Boss %c %p: HP set skipped (KiBreakNoFinisher HP-0 window owns the HP)", 'A' + s, (void*)a);
     else if (hpDue && BvHpHold(c, dead, window, shown, hm, &ht)) BvWriteHp(s, a, st, ht, hm, delay > 0 ? "infinite health, refill after the hits stopped" : "infinite health");
     if (req & BV_REQ_KI) {

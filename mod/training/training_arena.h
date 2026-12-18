@@ -451,10 +451,34 @@ static int PlayerSetNoDeath(int on) {  // Character::SetNoDeath (VM 239711C): ms
 }
 static int TrNoDeath(void) { return g_cfg_tr_nodeath || g_cfg_session_nodeath; }  // user #14147
 #include "player/player_hp.h"  // user #14267: Infinite health decision (PhDecide)
+// human 2026-12-18 Can't die everywhere (player_hp.h PhEffMode / PhCantDieKeyOk). Online state from the game's own check 85930
+// (mov rax,[rip+x]; test rax,rax; jz; cmp dword [rax+34h],1; sete al; ret), same as extra_weapons_game.h EwOnline (1 or 2 = online).
+static int g_cfg_cd_all = 1;  // [Practice] CantDieEverywhere
+static volatile LONG g_cd_online;  // game thread (InfHpTick) -> damage hooks / key thread; 1 online, 0 offline, -1 unknown
+static uint64_t g_cd_pm; static int g_cd_pm_state;  // 0 not resolved, 1 ok, -1 bytes differ
+static int CdOnlineRead(void) {
+    if (!g_cd_pm_state) {
+        static const uint8_t k1[3] = {0x48, 0x8B, 0x05}, k2[13] = {0x48, 0x85, 0xC0, 0x74, 0x08, 0x83, 0x78, 0x34, 0x01, 0x0F, 0x94, 0xC0, 0xC3};
+        const uintptr_t r = Grva(0x85930); int ok = 0;
+        __try { const uint8_t* q = r ? (const uint8_t*)(B + r) : 0; ok = q && !memcmp(q, k1, 3) && !memcmp(q + 7, k2, sizeof k2);
+            if (ok) g_cd_pm = (uint64_t)(uintptr_t)(q + 7 + *(const int32_t*)(q + 3)); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; }
+        g_cd_pm_state = ok ? 1 : -1;
+        Log("CANT DIE EVERYWHERE: online check 85930 %s", ok ? "found" : "bytes differ: treated as online, the key works only in a Training / Boss Match session");
+    }
+    if (g_cd_pm_state != 1) return -1;
+    uint64_t pm = 0; int32_t m = 0;
+    if (!Rd64(g_cd_pm, &pm) || !pm) return 0;
+    __try { m = *(volatile int32_t*)(pm + 0x34); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    return m == 1 || m == 2;
+}
+static int PhSession(void);  // defined after g_bm / g_ar
+static int PhMode(void) { return PhEffMode(g_cfg_cantdie, (int)g_cd_online, PhSession()); }  // the mode the damage hooks use
+
 static int PhDamageEntryInstall(void); // #69771: common pre-death entry, defined after image bounds
 static int PlayerHp(uint64_t* cur, uint64_t* max) {  // Character::GetHpRate (323BB4): [[actor+0x3A0]+0x58] / [+0x50]
     uint64_t me = PlayerChar(), h = 0; if (!me || !Rd64(me + 0x3A0, &h) || !h) return 0;
-    return Rd64(h + 0x58, cur) && Rd64(h + 0x50, max);
+    if (!Rd64(h + 0x58, cur) || !Rd64(h + 0x50, max)) return 0;
+    return *max && *max <= 100000000ull && *cur <= *max;  // human 2026-12-18: pointers read as HP (wrong layout) = no player HP, never act on them
 }
 static void PlayerRecoverFull(void) {  // Player::RecoverFull (VM 23AAB04)
     uint64_t p = ((uint64_t (*)(uint32_t))(B + Grva(0x20A914)))(0);
@@ -469,6 +493,7 @@ static volatile LONG g_field_hold; // #89181: open-world teleport is holding the
 #define PH_NODEATH_PROTECT() (g_tr_nodeath_now != 0)
 static void TrSafeStart(const char* why);
 #define PH_SAFE_START() TrSafeStart("hazard rescue")
+#define PH_RECOVER_MODE() PhMode()
 #include "player/player_recovery_game.h"
 // GH #158: a grounded trail sample counts only while alive, loaded, not held and not in a native hazard.
 static int RpSampleOk(void) { uint64_t c = 0, m = 0; const uint8_t* gs = GameState(); uint64_t a = PlayerChar();

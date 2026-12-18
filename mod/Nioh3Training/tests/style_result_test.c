@@ -403,11 +403,28 @@ static void STimeRule(void) {
     SrReset(&f); SrBossHit(&f, &s, 0x1000); Run(&f, &s, &c, 3, 0.5f, 60000);
     rr = SrFinishEx(&f, &s, SR_HOLD_PCT, 12.5f); CHECK(rr.grade == 3 && !SrSTimeCapped(&rr));
 }
+// human 2026-12-18: the Stone of Penance label (card only, never scored): valid kinds / +values only, padding must be 0.
+static void SopLabel(void) {
+    SrResult r; memset(&r, 0, sizeof r); char b[40];
+    CHECK(!SrSopLabel(&r, b, sizeof b) && b[0] == 0);                       // older cards: no Stone
+    r.sopKind = 3; r.sopVal = 7; CHECK(SrSopLabel(&r, b, sizeof b) && !strcmp(b, "Enlightened +7"));
+    r.sopKind = 2; r.sopVal = 0; CHECK(SrSopLabel(&r, b, sizeof b) && !strcmp(b, "Shogun +0"));
+    r.sopKind = 4; r.sopVal = 9; CHECK(SrSopLabel(&r, b, sizeof b) && !strcmp(b, "Nioh +9"));
+    r.sopKind = 2; r.sopVal = 6; CHECK(!SrSopLabel(&r, b, sizeof b));         // over the Shogun Stone's cap
+    r.sopKind = 5; r.sopVal = 1; CHECK(!SrSopLabel(&r, b, sizeof b));         // not a Stone
+    r.sopKind = 3; r.sopVal = -1; CHECK(!SrSopLabel(&r, b, sizeof b));
+    r.sopKind = 3; r.sopVal = 2; r.sopPad[1] = 1; CHECK(!SrSopLabel(&r, b, sizeof b));  // junk in the padding: nothing shown
+    CHECK(sizeof(SrResult) == 560);                                          // saved-card size unchanged
+    // never scored: the same fight with and without a Stone grades the same (the label is set after SrFinish, the score never reads it)
+    SmCfg c; SmCfgDefaults(&c); SmState s; SmReset(&s); SrFight f; SrReset(&f); SrBossHit(&f, &s, 0x1000); Run(&f, &s, &c, 4, 0.5f, 40000);
+    SrResult a = SrFinishMid(&f, &s, SR_HOLD_PCT, SR_HOLD_MID_PCT, SR_HOLD_SSS_PCT, 12.5f), z = a; z.sopKind = 4; z.sopVal = 9;
+    CHECK(a.sopKind == 0 && a.sopVal == 0 && z.grade == a.grade && z.score == a.score);
+}
 int main(void) {
     STimeRule(); g_sr_s_min_sec = 0;  // the other tests use short fights for the share / hit rules
     NiohRank(); HitPenalty(); GradeScore();
     DodgeDeflectCounter(); HalfAndHalf(); ShortBurst(); HoldRule(); SssIsHard(); NoClearTime(); Lifecycle(); Counts();
-    Gauntlet(); Duo(); SecondForm(); Teardown(); PictureScroll(); Apm();
+    Gauntlet(); Duo(); SecondForm(); Teardown(); PictureScroll(); Apm(); SopLabel();
     printf("style_result_test: all %d checks passed\n", g_checks);
     return 0;
 }

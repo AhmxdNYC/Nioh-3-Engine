@@ -15,6 +15,7 @@
 #define SR_GOLD 0xC9B37Eu
 #define SR_LABEL 0xB9BEC6u
 #define SR_VALUE 0xF2E6C8u
+#define SR_SOP_RGB 0xC8A27Cu   // human 2026-12-18: Stone of Penance label (muted amber)
 #define SR_NIOH_LINE 0xF0CF6Au  // human 2026-11-28: the Nioh rank's line under the score: gold (a positive colour), not red
 // Time-at-rank bar colours, D .. SSS: dull to hot, all distinct (the meter's own bar colours repeat at the top ranks).
 static const uint32_t sr_rank_rgb_classic[SM_RANKS] = {0x7E7A73u, 0xB0703Cu, 0x9CA5B0u, 0xE0AE2Eu, 0xB8D4F0u, 0xE6C8EAu, 0xE8559Cu};  // the meter's rank colours, a little darker for the bar
@@ -226,6 +227,13 @@ static inline __attribute__((always_inline)) void SrComposeHead(HDC ref, uint32_
         SrText(ref, px, W, H, tt, W / 2, SRX(17) + (SRX(23) - fp) / 2, fp, FW_BOLD, 0, 1, SR_GOLD);
     }
     SrFill(px, W, H, SRX(40), SRX(58), W - SRX(80), 1, 0xA89A6Cu, 140);
+    {   // human 2026-12-18: the Stone of Penance in use, small, top left under the title band (a label only, never scored)
+        char sl[40];
+        if (SrSopLabel(r, sl, sizeof sl)) {
+            SrText(ref, px, W, H, "Stone of Penance", SRX(24), SRX(61), SRX(13), FW_NORMAL, 1, 0, 0x8A8F96u);
+            SrText(ref, px, W, H, sl, SRX(24), SRX(76), SRX(14), FW_BOLD, 0, 0, SR_SOP_RGB);
+        }
+    }
     {   // human 2026-11-28: final points (earned - lost, as page 2) beside the letter
         char fp[32]; snprintf(fp, sizeof fp, "%.0f", SrFinalPts(r) > 0.f ? SrFinalPts(r) : 0.f);
         SrText(ref, px, W, H, "Final Points", W - SRX(102), SRX(112), SRX(16), FW_NORMAL, 0, 1, SR_LABEL);

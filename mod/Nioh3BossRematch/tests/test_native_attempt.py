@@ -22,10 +22,12 @@ using Row=rcore::Row;
 // Fixtures the production slices below call before the main fixture block: memory reads, the log, and the Picture Scroll controls
 // (DEV switches and wave guard, all off here: no scenario runs a scroll trip).
 constexpr uint64_t G_MS=1;
+uint32_t fixtureMode=2;  // mission state +24h: 2 = a mission runs, 1 = open world
 template<class T> bool Rd(uint64_t address,T& out) {
     if(address==G_MS) out=100;
     else if(address==108) out=200;
     else if(address==216) out=1;
+    else if(address==236) out=T(fixtureMode);
     else return false;
     return true;
 }
@@ -135,6 +137,9 @@ bool PlayerPos(float* p) { for(int i=0;i<4;++i) p[i]=0; return true; }
 int CallWarp(float,float,float,float) { ++warps; return 0; }
 void NativeRights(uint32_t,const uint8_t*) { ++rights; }
 uintptr_t F_RIGHTSREQ=reinterpret_cast<uintptr_t>(&NativeRights);
+int freshCalls=0; uint64_t freshArg=0;
+void NativeFresh(uint64_t manager) { ++freshCalls; freshArg=manager; }
+uintptr_t F_FRESHMISSION=reinterpret_cast<uintptr_t>(&NativeFresh);
 struct Scroll { uint64_t ref=123; uint8_t key[12]{}; uint16_t itemId=1; int idx=0; };
 struct EmakiTab { uint64_t vb=0; int n=0; uint8_t emptyKey=0; uint32_t count=1; };
 bool FindScroll(Scroll&) { return true; }
@@ -213,6 +218,32 @@ int main(int argc,char** argv) {
         // off by default: unchanged return path
         fresh(); start(); step(21000,true,0,0); step(22000,false,0x1CBC,67064); step(26001,false,0x1CBC,67064);
         nativeMission=0x1CBC; Post(kReqNativeAgain,0,"off");Tick(); if(!check(returns==1 && requests==1))return 1;
+        // gate rows 'directly' / 'after visiting the shrine' after a WIN (retired, phase aNone), started from the hub (home 0)
+        const auto won=[&] { fresh(); g_cfg.fightAgainDirect=false; g_againRoute=kAgainIni; g_resume.armed=0; g_resume.source=0; g_resume.trip=0;
+            fixtureSnap.ms28=0; start(); step(21000,true,0,0); step(22000,false,0x1CBC,67064); step(26001,false,0x1CBC,67064);
+            g_resume.skipped=3; nativeMission=0x1CBC; NoteNativeWin(); step(27000,false,0x1CBC,67064); memset(queue,0,sizeof(queue)); };
+        won(); if(!check(g_attemptPhase==aNone && g_resume.armed && g_resume.source==0 && g_resume.trip==0x1CBC))return 1;
+        g_againRoute=kAgainDirect; Post(kReqNativeAgain,0,"direct after win"); Tick();
+        if(!check(returns==0 && requests==2 && g_attemptPhase==aAwaitLoad && g_nativeAgainRow==-1))return 1;
+        if(!check(g_resume.armed && g_resume.source==0 && g_resume.trip==0x1CBC && g_resume.skipped==3))return 1;  // the hub stays home; saves stay held
+        won(); g_cfg.fightAgainDirect=true; g_againRoute=kAgainShrine; Post(kReqNativeAgain,0,"shrine after win"); Tick();
+        if(!check(returns==1 && requests==1 && g_nativeAgainRow==0))return 1;  // the shrine row always goes home first
+        won(); g_againRoute=kAgainDirect; fixtureSnap.queueBusy=true; Post(kReqNativeAgain,0,"busy"); Tick(); fixtureSnap.queueBusy=false;
+        if(!check(returns+requests==2))return 1;  // direct not possible: exactly one other action (the shrine route), never both
+        // the won mission's flags are cleared once, after its reload has begun, and only on the direct route
+        const auto direct=[&] { won(); freshCalls=0; fixtureMode=2; g_againRoute=kAgainDirect; Post(kReqNativeAgain,0,"direct"); Tick(); };
+        direct(); if(!check(requests==2 && freshCalls==0))return 1;                               // the old fight is still loaded
+        step(27500,false,0x1CBC,67064); if(!check(freshCalls==0))return 1;
+        step(28000,true,0x1CBC,67064); if(!check(freshCalls==1 && freshArg==100))return 1;
+        step(28016,true,0x1CBC,67064); step(40000,false,0x1CBC,67064); step(44001,false,0x1CBC,67064); if(!check(freshCalls==1))return 1;
+        step(50000,true,0x1CBC,67064); if(!check(freshCalls==1))return 1;                         // a later death keeps the game's own rules
+        direct(); fixtureMode=1; step(28000,true,0x1CBC,67064); if(!check(freshCalls==0))return 1; // open world rows are never touched
+        fixtureMode=2; step(28016,true,0x15FF,67064); if(!check(freshCalls==0))return 1;           // nor another mission's
+        step(40000,false,0x1CBC,67064); step(50000,true,0x1CBC,67064); if(!check(freshCalls==0))return 1;  // too late: dropped
+        won(); freshCalls=0; g_againRoute=kAgainShrine; Post(kReqNativeAgain,0,"shrine"); Tick(); step(28000,true,0x1CBC,67064); if(!check(freshCalls==0))return 1;
+        fresh(); freshCalls=0; start(); step(21000,true,0x1CBC,0); if(!check(freshCalls==0))return 1;  // a normal Fight now
+        won(); F_FRESHMISSION=0; g_againRoute=kAgainDirect; Post(kReqNativeAgain,0,"unavailable"); Tick(); if(!check(returns==1 && requests==1))return 1;
+        g_againRoute=kAgainIni;
         printf("%d FightAgainDirect checks PASS\n",checks);return 0;
     }
     if(scenario==5) {

@@ -14,6 +14,9 @@ constexpr int kItPstStep = kItPstBase + 0x82;    // user #22589: 'Step 1 frame' 
 constexpr int kItPstAllRows = kItPstBase + 0x83;  // human #38180: master for the frame-meter rows (boss / player / i-frames)
 constexpr int kItPstAllKeys = kItPstBase + 0x84;  // human #38180: master for the KEY (legend) and every KEY entry group
 constexpr int kItPstDarkNow = kItPstBase + 0x85;  // human 2026-12-03: 'Enter Dark Realm now' action row (Nioh3Training_DarkRealmEnterNow)
+// human 2026-12-18: the same 'Boss HP / Ki numbers' row on the Player page (always reachable: in a mission the Active boss list is empty).
+// Same id as the Boss damage and Ki page row, so both read and write [Practice] BossNumbers and stay in sync.
+constexpr int kItPstBossNumbers = kItPstBase + PS_BOSS_NUMBERS;
 // human #126804 Style meter rows (Player page): Nioh3Training_StyleGet / _StyleSet, what 0 on/off, 1 rank size %, 2 drain speed %, 3 drain delay ms.
 constexpr int kItStyBase = kItPstBase + 0x90, kStyN = 27;  // human 2026-12-04: 26 = classic rank colours; human 2026-11-26: 25 = show the meter (card only when OFF); 24 = boss fight result card; human #129172: 23 = always on; human #128855: 20..22 = X, Y, opacity;  // #127075: 4 = Perfect Ki bonus; human #127379: 5..19 full control (see kSty)
 bool IsStyItem(int item) { return item >= kItStyBase && item < kItStyBase + kStyN; }
@@ -208,7 +211,7 @@ void PstValueText(int what, int v, char* buf, size_t n) {
 // A (dir 0) / Left (-1) / Right (+1). Returns true when the item was ours.
 // PstChange helpers (split #164625)
 static __forceinline void PstMsg(int what, int v, const char* t) {
-    if (what == PS_BOSS_NUMBERS) snprintf(g_msg, sizeof g_msg, "%s", v ? "Boss HP / Ki numbers ON: each spawned boss's HP and Ki are shown as numbers right of its bars. Close the menu to view. Saved." : "Boss HP / Ki numbers OFF. Saved.");
+    if (what == PS_BOSS_NUMBERS) snprintf(g_msg, sizeof g_msg, "%s", v ? "Boss HP / Ki numbers ON: each boss's HP and Ki are shown as numbers right of its bars (missions too). Shift + = toggles it. Saved." : "Boss HP / Ki numbers OFF. Saved.");
     else if (what == PS_PLAYER_INF_SOUL) snprintf(g_msg, sizeof g_msg, v ? "Infinite soul cores ON: soul-core uses are not used up, anywhere. Saved." : "Infinite soul cores OFF: normal uses. Saved.");
     else if (what == PS_FRAME_PROW || what == PS_FRAME_IFR || (what >= PS_KEY_STARTUP && what <= PS_KEY_IFR) || what == PS_FRAME_STYLE || what == PS_FRAME_SIZE) snprintf(g_msg, sizeof g_msg, "%s %s. Saved.", PstLabel(what), t);  // GH #186: Soul core damage (36) gets its own message below
     else if (what == PS_PLAYER_METER) snprintf(g_msg, sizeof g_msg, v ? "Player frame meter ON: show player timing in the selected Row or Ring style. Close the menu to view. Saved." : "Player frame meter OFF. Saved.");
@@ -321,7 +324,7 @@ static __forceinline const char* PstFooterSwitch(int item) {
     case PS_HOLD_KI_BREAK: return "All spawned bosses: hold an existing Ki break and stop attacks until OFF or death. A grapple can end the break. Does not cause a break. Saved for Training; not applied during Boss Matches.";
     case PS_HOLD_KI_V2: return "Experimental hold method. Requires Hold Ki break ON; keeps Ki at the negative floor and blocks regeneration. OFF uses the timer hold. All spawned bosses. Saved for Training; not applied during Boss Matches.";
     case PS_KI_FLOOR: return "All spawned bosses: negative Ki limit. 100% = normal depth; 0% = no negative Ki; larger values allow deeper breaks. Experimental. Saved for Training; not applied during Boss Matches.";
-    case PS_BOSS_NUMBERS: return "Show each spawned boss's HP and Ki as numbers right of its bars (Training / Boss Matches). Display only; OFF by default. Position: [Practice] BossNumbersX / BossNumbersY in Nioh3Training.ini. Saved.";
+    case PS_BOSS_NUMBERS: return "Show each boss's HP and Ki as numbers right of its bars (Training, Boss Matches, missions, Carnage). Shift + = toggles it. Display only; OFF by default. Position: [Practice] BossNumbersX / BossNumbersY in Nioh3Training.ini. Saved.";
     case PS_NEG_KI_METER: return "Show negative Ki below spawned bosses' Ki bars. Appears only below zero; shows current Ki, reserve, and floor. Display only; OFF by default. Saved.";
     case PS_KI_LOG: return "Write spawned bosses' Ki-break details to Nioh3Training.log every 0.1 s and on hits. Diagnostic only; does not change the fight. Saved.";
     case PS_PLAYER_INF_SOUL: return "Soul cores (d-pad) are not used up: each use is put back right after the throw. Works everywhere, for testing. Other items are not touched. Saved.";

@@ -94,6 +94,14 @@ static void Card(void) {
     CHECK(k > 2 * (int)sizeof(SrResult) && line[k - 1] == '\n');
     CHECK(ScParseLine(u, line) && u->b[0].r[0].hasCard && u->b[0].r[0].card.grade == 4 && u->b[0].r[0].card.n.earned[2] == 123.5f
           && u->b[0].r[0].card.comboBest == 41 && !strcmp(u->b[0].r[0].card.name, "Demon of Pride") && u->b[0].r[0].card.pctAt[4] == 61.f);
+    CHECK(u->b[0].r[0].card.sopKind == 0);  // human 2026-12-18: a card with no Stone keeps none
+    {   // human 2026-12-18: the Stone of Penance label is saved with the card (same file, same card size)
+        ScTable* t2 = (ScTable*)calloc(1, sizeof *t2); ScTable* u2 = (ScTable*)calloc(1, sizeof *u2);
+        ScRec r2 = r; r2.card.sopKind = 3; r2.card.sopVal = 7; CHECK(ScInsert(t2, "c:1", "Demon of Pride", &r2) == 1);
+        static char l2[SC_LINE]; ScFmtLine(l2, sizeof l2, &t2->b[0], &t2->b[0].r[0]); char lb[40];
+        CHECK(ScParseLine(u2, l2) && u2->b[0].r[0].hasCard && SrSopLabel(&u2->b[0].r[0].card, lb, sizeof lb) && !strcmp(lb, "Enlightened +7"));
+        free(t2); free(u2);
+    }
     char* bad = strstr(line, "\tR"); bad[2] = '9';  // another build's card size
     memset(u, 0, sizeof *u); CHECK(ScParseLine(u, line) && !u->b[0].r[0].hasCard && u->b[0].r[0].score == 4.25f);
     free(t); free(u);
@@ -153,6 +161,7 @@ static void CardOldOne(int size, int nCnt, int skipBc, int skipPur, int skipJump
     CHECK(c->grade == 5 && c->score == 5.58f && c->ms == 62052.0 && c->moves == 15 && c->n.hits == 187 && c->n.flux2 == 4 && c->n.blockCounters == a.n.blockCounters && c->n.purifies == a.n.purifies && c->n.repeats == 0 && c->n.juggles == a.n.juggles && c->n.lastSecDodges == a.n.lastSecDodges && c->n.perfectEvades == a.n.perfectEvades && c->n.apLongestMs == 0 && c->n.apTotalMs == 0 && (skipGap || c->n.gapClosers == a.n.gapClosers));
     CHECK(c->comboBest == 41 && c->inputs == 659 && c->apm == 252.f && !strcmp(c->name, "Takeda Shingen") && c->n.lost[2] == 40.f);
     for (int i = 0; i < SM_PC_N; ++i) CHECK(c->n.earned[i] == a.n.earned[i]);
+    { char lb[40]; CHECK(!SrSopLabel(c, lb, sizeof lb)); }  // human 2026-12-18: older cards show no Stone of Penance
 }
 static void CardV1(void) { CardOldOne(SC_CARD_V1, 19, 1, 1, 1, 1, 0, 0); CardOldOne(SC_CARD_V2, 20, 0, 1, 1, 1, 0, 0); CardOldOne(SC_CARD_V3, 21, 0, 0, 1, 1, 0, 0); CardOldOne(SC_CARD_V4, 22, 0, 0, 1, 1, 0, 0); CardOldOne(SC_CARD_V5, 22, 0, 0, 0, 1, 0, 0); CardOldOne(SC_CARD_V6, 23, 0, 0, 0, 0, 0, 0); CardOldOne(SC_CARD_V7, 24, 0, 0, 0, 0, 1, 0); CardOldOne(SC_CARD_V8, 26, 0, 0, 0, 0, 1, 1); CHECK(sizeof(SrResult) == SC_CARD_V8 + 8); }
 int main(void) { g_sr_s_min_sec = 0;  /* human 2026-12-01 S+ time rule off: these fights are 10 s long (style_result_test covers it) */ CardV1(); SssHold(); MidHold(); Card(); Tuning48(); Keys(); Top3(); Delete(); File(); DFloor(); printf("style scores ok: %d checks\n", g_checks); return 0; }

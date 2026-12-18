@@ -26,6 +26,7 @@ static FmHost g_fm_host;
 #define g_cfg_sm (*g_fm_host.cfg_sm)
 #define g_cc_on (*g_fm_host.cc_on)
 #define g_bif_on (g_fm_host.bif_on ? *g_fm_host.bif_on : 0)
+#define g_kpt_on (g_fm_host.kpt_on ? *g_fm_host.kpt_on : 0)
 #define g_slot_chr (g_fm_host.slot_chr)
 #define g_rows (g_fm_host.rows)
 #define g_nrows (*g_fm_host.nrows)
@@ -41,6 +42,7 @@ static void SmFeed(double gdt) { if (g_fm_host.SmFeed) g_fm_host.SmFeed(gdt); }
 static void SmIniPoll(void) { if (g_fm_host.SmIniPoll) g_fm_host.SmIniPoll(); }
 static void CcFeed(void) { if (g_fm_host.CcFeed) g_fm_host.CcFeed(); }
 static void BifFeed(void) { if (g_fm_host.BifFeed) g_fm_host.BifFeed(); }
+static void KptFeed(void) { if (g_fm_host.KptFeed) g_fm_host.KptFeed(); }
 static int FmHumanBoss(uint64_t actor, uint32_t chr) { return g_fm_host.FmHumanBoss ? g_fm_host.FmHumanBoss(actor, chr) : 0; }
 static int ControllerFeaturesOn(void) { return g_fm_host.ControllerFeaturesOn ? g_fm_host.ControllerFeaturesOn() : 1; }
 static float KfStock(void) { return g_fm_host.KfStock ? g_fm_host.KfStock() : 0.f; }

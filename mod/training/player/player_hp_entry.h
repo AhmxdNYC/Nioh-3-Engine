@@ -6,6 +6,9 @@ typedef uint64_t (*PhDamageFn)(uint64_t, int, uint8_t, uint8_t);
 #ifndef PH_EXTRA_PROTECTION
 #define PH_EXTRA_PROTECTION() 0
 #endif
+#ifndef PH_MODE
+#define PH_MODE() (g_cfg_cantdie)
+#endif
 #ifndef PH_NODEATH_PROTECT
 #define PH_NODEATH_PROTECT() 0
 #endif
@@ -25,13 +28,14 @@ static const uint8_t kPhDamagePrologue[17]={
     0x83,0x79,0x10,0x01,0x48,0x8B,0xD9
 }; // five whole instructions; no RIP-relative data or branch
 static __attribute__((noinline)) uint64_t PhDamageEntry(uint64_t hp,int dmg,uint8_t keep,uint8_t p4) {
-    const int protected_player = g_cfg_cantdie || PH_EXTRA_PROTECTION();
+    const int cdMode = PH_MODE();  // human 2026-12-18: Can't die is off in online play outside a session
+    const int protected_player = cdMode || PH_EXTRA_PROTECTION();
     if (protected_player && hp && dmg>0) {
         uint64_t player=PlayerChar(), stats=0;
         if (player && PhCanBlock(player) && Rd64(player+0x3A0,&stats) && stats && stats+0x38==hp) {
             PhNoteHazard(player); // recover on the pump, never teleport inside native damage
             const int before=dmg;
-            if (g_cfg_cantdie==PH_CANTDIE) { int64_t cur=0; __try { cur=*(volatile int64_t*)(hp+0x20); } __except(EXCEPTION_EXECUTE_HANDLER) { cur=0; }
+            if (cdMode==PH_CANTDIE) { int64_t cur=0; __try { cur=*(volatile int64_t*)(hp+0x20); } __except(EXCEPTION_EXECUTE_HANDLER) { cur=0; }
                 dmg=PhDamageMode(PH_CANTDIE,cur,dmg); }  // human 2026-12-05 Can't die: the hit lands, never the last HP
             else dmg=PhDamageCut(protected_player,1,1,dmg);
             if (dmg!=before) {
