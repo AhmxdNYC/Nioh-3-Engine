@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Nioh 3 Mod Forge — Zero-dependency Linux / SteamOS Web UI fallback.
 
+Last resort after the native Tk window (bundled nioh3-mod-forge build, or shrine_tk.py with
+system tkinter). Shown in a native webview window (pywebview / GTK WebKit) when one is
+available, else a Chromium-family browser in app mode, else the default browser.
+
 Uses ONLY Python 3 standard library (http.server, json, webbrowser). Runs out of
 the box on Steam Deck, ROG Ally (SteamOS / Bazzite), and every Linux distro even
 when tkinter is not installed. Binds strictly to 127.0.0.1 with a per-session
@@ -695,6 +699,114 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
     return srv, token
 
 
+WINDOW_TITLE = "Nioh 3 Mod Forge"
+FALLBACK_REASON_ENV = "NIOH3_FORGE_FALLBACK_REASON"
+# Chromium-family browsers open --app=URL as a bare app window (no tabs or address bar).
+APP_MODE_BROWSERS = ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable",
+                     "brave-browser", "brave", "microsoft-edge", "microsoft-edge-stable", "vivaldi")
+APP_MODE_FLATPAKS = ("org.chromium.Chromium", "com.google.Chrome", "com.brave.Browser",
+                     "com.microsoft.Edge", "com.vivaldi.Vivaldi")
+
+
+def _pywebview_window(url: str) -> bool:
+    import webview  # type: ignore  # pywebview, when the distro ships it
+    webview.create_window(WINDOW_TITLE, url, width=1180, height=820)
+    webview.start()
+    return True
+
+
+def _gtk_webkit_window(url: str) -> bool:
+    import gi  # type: ignore  # PyGObject: preinstalled on most GNOME/KDE desktops
+    gi.require_version("Gtk", "3.0")
+    for ver in ("4.1", "4.0"):
+        try:
+            gi.require_version("WebKit2", ver)
+            break
+        except ValueError:
+            continue
+    else:
+        return False
+    from gi.repository import Gtk, WebKit2  # type: ignore
+    ok = Gtk.init_check(sys.argv)
+    if not (ok[0] if isinstance(ok, tuple) else ok):
+        return False
+    win = Gtk.Window(title=WINDOW_TITLE)
+    win.set_default_size(1180, 820)
+    view = WebKit2.WebView()
+    view.load_uri(url)
+    win.add(view)
+    win.connect("destroy", Gtk.main_quit)
+    win.show_all()
+    Gtk.main()
+    return True
+
+
+NATIVE_WINDOW_BACKENDS: List[Any] = [_pywebview_window, _gtk_webkit_window]
+
+
+def open_native_window(url: str) -> bool:
+    """Show the UI in a native webview window and block until it closes. False if no backend could start."""
+    for backend in NATIVE_WINDOW_BACKENDS:
+        try:
+            if backend(url):
+                return True
+        except Exception:
+            continue
+    return False
+
+
+def app_mode_browser_cmd(url: str) -> Optional[List[str]]:
+    """A Chromium-family browser in app mode (own window, no tabs), installed natively or as a Flatpak."""
+    for exe in APP_MODE_BROWSERS:
+        found = shutil.which(exe)
+        if found:
+            return [found, "--app=" + url, "--new-window"]
+    if shutil.which("flatpak"):
+        try:
+            out = subprocess.run(["flatpak", "list", "--app", "--columns=application"], capture_output=True,
+                                 text=True, timeout=10).stdout.split()
+        except Exception:
+            out = []
+        for app_id in APP_MODE_FLATPAKS:
+            if app_id in out:
+                return ["flatpak", "run", app_id, "--app=" + url, "--new-window"]
+    return None
+
+
+def tell_user(message: str) -> None:
+    """Non-blocking desktop notification when available; always echoed to the terminal."""
+    print(message, file=sys.stderr, flush=True)
+    if os.name == "nt" or not shutil.which("notify-send"):
+        return
+    try:
+        subprocess.Popen(["notify-send", "-a", WINDOW_TITLE, WINDOW_TITLE, message],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError:
+        pass
+
+
+def show_ui(url: str) -> bool:
+    """Native webview window first (blocks; True when it closed), else an app-mode / regular browser (False)."""
+    if open_native_window(url):
+        return True
+    reason = os.environ.get(FALLBACK_REASON_ENV, "").strip()
+    cmd = app_mode_browser_cmd(url)
+    if cmd:
+        try:
+            subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            tell_user(f"Mod Forge opened in its own browser window ({reason or 'no native window toolkit found'}).")
+            return False
+        except OSError:
+            pass
+    try:
+        webbrowser.open(url)
+    except Exception:
+        pass
+    tell_user(f"Mod Forge opened in your web browser at {url} because no native window could start "
+              f"({reason or 'no native window toolkit found'}). Closing the tab leaves it running until you log out.")
+    return False
+
+
 def main(argv=None) -> int:
     raw_argv = list(sys.argv[1:] if argv is None else argv)
     passthrough: List[str] = []
@@ -706,9 +818,11 @@ def main(argv=None) -> int:
     ap.add_argument("--root", help="game folder containing Nioh3.exe")
     ap.add_argument("--settings", default=lib.settings_path())
     ap.add_argument("--port", type=int, default=0)
-    ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument("--no-browser", action="store_true", help="serve only; print the URL")
     ap.add_argument("--launch-game", action="store_true")
-    a = ap.parse_args(raw_argv)
+    ap.add_argument("--web", action="store_true", help=argparse.SUPPRESS)  # shrine.sh --web
+    # Tk-only options (--tab, --search, dropped files) are ignored here instead of aborting the launch.
+    a, _ignored = ap.parse_known_args(raw_argv)
     if a.launch_game:
         if passthrough:
             return subprocess.call(passthrough)
@@ -720,16 +834,17 @@ def main(argv=None) -> int:
     srv, _tok = create_server(state, port=a.port)
     url = f"http://127.0.0.1:{srv.server_address[1]}/"
     print(f"Nioh 3 Mod Forge running at {url}  (Ctrl+C to close)", flush=True)
-    if not a.no_browser:
-        try:
-            webbrowser.open(url)
-        except Exception:
-            pass
+    th = threading.Thread(target=srv.serve_forever, daemon=True)
+    th.start()
     try:
-        srv.serve_forever()
+        if not a.no_browser and show_ui(url):
+            return 0  # native window closed: done
+        while th.is_alive():
+            th.join(3600)
     except KeyboardInterrupt:
         pass
     finally:
+        srv.shutdown()
         srv.server_close()
     return 0
 

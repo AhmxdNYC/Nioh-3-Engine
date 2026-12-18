@@ -174,7 +174,7 @@ def extract_linux_mod_forge(tgz_path: Path, game: Path) -> Path:
                 if src is not None:
                     data = src.read()
                     target.write_bytes(data)
-                    if target.suffix in (".sh", ".desktop") or target.name in ("shrine_tk.py", "shrine_web.py"):
+                    if target.suffix in (".sh", ".desktop") or target.name in ("shrine_tk.py", "shrine_web.py", "nioh3-mod-forge"):
                         try:
                             target.chmod(target.stat().st_mode | 0o755)
                         except OSError:
