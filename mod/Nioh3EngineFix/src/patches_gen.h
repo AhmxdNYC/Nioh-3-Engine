@@ -540,7 +540,7 @@ static const Site kSites[] = {
     { "AS0", "AS0", 0x24EA41B, 2, orig_AS0, "81 7D 70 DE 10 00 00 74 14 48 8B C6 39 78 08 75 03 40 88 38", 7, Kind::Bytes, repl_AS0, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
     { "B", "B", 0x101E9B, 5, orig_B, "75 58 44 8B 54 24 28 45 3B CA 73 3A", 2, Kind::Jmp, nullptr, Target::caveGallop, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
     { "PP", "PP", 0xE7A47, 5, orig_PP, "48 89 43 10 E8 ?? ?? ?? ?? 48 FF 87 10 0D 00 00", 4, Kind::Call, nullptr, Target::cavePP, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0xE9240 },
-    { "FPC", "FPC", 0x3C0BEB0, 8, nullptr, "", 0, Kind::VPtr, nullptr, Target::caveFPC, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x416C1C },
+    { "FPC", "FPC", 0x3C0BEB0, 8, nullptr, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 8B F2 33 FF EB 0B 6B FF 1B 0F BE C0 03 F8 48 FF C2 8A 02 84 C0 75 EF 48 8D 99 30 13 00 00 4C 8B", 0, Kind::VPtr, nullptr, Target::caveFPC, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x416C1C },
     { "AABB", "AABB", 0x487E0, 5, orig_AABB, "48 89 5C 24 08 55 48 8D 6C 24 A9 48 81 EC 90 00 00 00 F3 0F 10 2D ?? ?? ?? ??", 0, Kind::Jmp, nullptr, Target::caveAabb, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
     { "M1", "M1", 0xA0E51, 7, orig_M1, "0F 84 ?? ?? ?? ?? 48 8B 96 C8 01 00 00 41 8B CD", 6, Kind::Jmp, nullptr, Target::caveM1, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },
     { "M2a", "M2", 0xA0CD9, 9, orig_M2a, "F0 44 0F B1 AD B8 00 00 00 C1 F8 10", 0, Kind::Bytes, repl_M2a, Target::none, 0, { 0x00, 0x00 }, Data::none, Reads::None, 0x0 },

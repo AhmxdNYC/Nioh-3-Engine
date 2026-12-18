@@ -891,14 +891,9 @@ bool BootInit(uintptr_t base, const wchar_t* iniPath, bool knownBuild, LogFn log
     const bool anyOn = g_cfg.meshletCap > 0 || g_cfg.poolConsolidate || g_cfg.hybridPin || g_cfg.prioFix;
     if (!anyOn) return false;
 
-    if (!knownBuild) {
-        PLOG("POOLOPT: skipped on unknown build (boot-time pool hooks require known build v2.02)");
-        if (g_cfg.meshletCap > 0)    PSkip_UnknownBuild("EngineFix", "POOLOPT MeshletCap", "MeshletCap");
-        if (g_cfg.poolConsolidate)   PSkip_UnknownBuild("EngineFix", "POOLOPT PoolConsolidate", "PoolConsolidate");
-        if (g_cfg.hybridPin)         PSkip_UnknownBuild("EngineFix", "POOLOPT HybridPin", "HybridPin");
-        if (g_cfg.prioFix)           PSkip_UnknownBuild("EngineFix", "POOLOPT PrioFix", "PrioFix");
-        return false;
-    }
+    // #330: other game builds too - the hook targets come from Grva (pattern) and each prologue is byte-checked before the
+    // hook is written (TryInstallOne); a target not found stays pending and BootGiveUp turns the toggle off
+    if (!knownBuild) PLOG("POOLOPT: other game build - boot hook targets found by pattern, prologues checked byte by byte");
 
     const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
     const auto* nt  = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);

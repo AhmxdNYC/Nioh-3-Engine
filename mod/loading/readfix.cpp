@@ -710,7 +710,7 @@ bool Start(const ioctx::Ctx& c) {
     g_log = c.log;
     g_base = c.base;
     if (!g_log || !g_base || !c.iniPath || !Wants(c)) return false;
-    if (!c.knownBuild) {
+    if (!c.knownBuild && !c.otherBuildRc) {
         g_log("ReadFix: refused (unknown build; addresses are v2.02)");
         PSkip_UnknownBuild("EngineFix", "ReadFix", "RC");  // #169438
         return false;

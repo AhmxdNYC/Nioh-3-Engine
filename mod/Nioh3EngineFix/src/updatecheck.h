@@ -1,5 +1,6 @@
 #pragma once
 #include <cstddef>
+#include <string>
 #include "updatecheck_core.h"
 namespace updatecheck {
 // Call once on the stats worker before its first Tick; configuration is immutable thereafter.
@@ -17,4 +18,7 @@ bool CopyNotice(char* dst, size_t capacity);
 // mod update is pending. stamp = the exe's TimeDateStamp; known = the newest build the fixes target.
 void SetGameBuild(unsigned long stamp, unsigned long known, bool isKnownBuild);
 const char* GameBuildNotice(unsigned long stamp, unsigned long known, bool isKnownBuild);
+// #330: the same note once the features started: names only what still can't run (missing = comma list, "" = nothing)
+std::string GameBuildNoticeMissing(unsigned long stamp, unsigned long known, bool isKnownBuild, const char* missing);
+void SetGameBuildMissing(unsigned long stamp, unsigned long known, bool isKnownBuild, const char* missing);
 }

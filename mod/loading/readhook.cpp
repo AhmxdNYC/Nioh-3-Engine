@@ -132,7 +132,7 @@ int SiteResult(uint32_t rva) {
 // Start: a known build and an executable page within 2 GB of the image; false = read sites off
 static __forceinline bool StartGate(const ioctx::Ctx& c, void (*const log)(const char*, ...), const bool probe, const bool fixWanted,
                                     const bool pfWanted) {
-    if (!c.knownBuild) {
+    if (!c.knownBuild && !(c.otherBuildRc && fixWanted && !probe && !pfWanted)) {  // #330: RC alone on another build
         log("ReadFix: refused (unknown build; addresses are v2.02)");
         // #169438: readfix / prefetch Start are only reached past this check, so every wanted feature gets its line here
         if (fixWanted) PSkip_UnknownBuild("EngineFix", "ReadFix", "RC");

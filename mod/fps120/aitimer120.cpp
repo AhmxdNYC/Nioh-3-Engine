@@ -582,11 +582,8 @@ void Start(const StartInfo& info) {
         g_log("AITIMER120: off ([General] AiTimer120 = 0) - AI timers stock (2x long at the 120 fps cap)");
         return;
     }
-    if (!info.knownBuild) {
-        g_log("AITIMER120: not installed (v2.02 only)");
-        PSkip_UnknownBuild("EngineFix", "AiTimer120", "AiTimer120");  // #169438
-        return;
-    }
+    // #330: other game builds too - every address below comes from Grva (pattern) and every byte is checked before writing
+    if (!info.knownBuild) g_log("AITIMER120: other game build - AI step code found by pattern, checked byte by byte");
     const uintptr_t b = info.base;
     if (!CodeMatches(b)) {
         g_log("AITIMER120: not installed (AI step / timer code bytes differ - another patch or build)");

@@ -177,11 +177,8 @@ void Start(const StartInfo& info) {
         g_log("GROUPTHINK120: off ([General] GroupTimer120 = 0) - enemy group-AI timers stock (count frames, not time)");
         return;
     }
-    if (!info.knownBuild) {
-        g_log("GROUPTHINK120: not installed (v2.02 only)");
-        PSkip_UnknownBuild("EngineFix", "GroupTimer120", "GroupTimer120");  // #169438
-        return;
-    }
+    // #330: other game builds too - every address below comes from Grva (pattern) and every byte is checked before writing
+    if (!info.knownBuild) g_log("GROUPTHINK120: other game build - Groupthink timer code found by pattern, checked byte by byte");
     const uintptr_t b = info.base;
     g_base = b;
     const uintptr_t is30 = b + Grva(kIs30), at = b + Grva(kValueAt), callAt = b + Grva(kCallAt);

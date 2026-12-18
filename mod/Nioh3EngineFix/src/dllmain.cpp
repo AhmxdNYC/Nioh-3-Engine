@@ -1181,6 +1181,32 @@ using patcher::Item;
 bool Resolve(const gen::Site& s, const std::vector<Range>& ranges, bool known, Item& it) {
     return patcher::Resolve(g_base, s, ranges, known, it, Log);
 }
+// #330: what the out-of-date note still names on another game build: the EngineFix features in <asi>.skipped.txt
+// ("skipped, pattern not found: EngineFix <feature> (...)"), comma separated, "" = none
+static std::string SkippedFeatureList() {
+    std::string out;
+    if (!g_pskip.path[0]) return out;
+    HANDLE h = CreateFileW(g_pskip.path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return out;
+    std::string text(64 * 1024, '\0');
+    DWORD got = 0;
+    const BOOL ok = ReadFile(h, text.data(), (DWORD)text.size(), &got, nullptr);
+    CloseHandle(h);
+    if (!ok) return out;
+    text.resize(got);
+    const std::string pre = PSKIP_PREFIX "EngineFix ";
+    std::vector<std::string> seen;
+    for (size_t at = text.find(pre); at != std::string::npos; at = text.find(pre, at + 1)) {
+        const size_t s = at + pre.size(), e = text.find_first_of("(\r\n", s);
+        std::string f = text.substr(s, (e == std::string::npos ? text.size() : e) - s);
+        while (!f.empty() && f.back() == ' ') f.pop_back();
+        if (f.empty() || f.find(PSKIP_ADDR_TAG) != std::string::npos) continue;
+        if (std::find(seen.begin(), seen.end(), f) != seen.end()) continue;
+        seen.push_back(f);
+        out += out.empty() ? f : ", " + f;
+    }
+    return out;
+}
 static bool g_knownBuild = false;  // #330: DepsOk checks fixed RVAs on the known build, patterns elsewhere
 bool DepsOk(const char* group) { return patcher::DepsOk(g_base, group, g_knownBuild, Log); }
 
@@ -2128,11 +2154,8 @@ DWORD WINAPI Worker(LPVOID) {
     }
     // 1.7.44 AS (asyncslots.cpp): engine async slots added before the renderer init (slot 0 = the AS0 byte + 11 / 12 table bytes)
     static asyncslots::BootCfg asBoot;  // read again by asyncslots::Start after decryption
-    bool asPending = known && asyncslots::BootWanted(SelfPathWithExt(L".ini").c_str(), asBoot, &Log);
-    if (!known && patchdef::PatchIniInt(L"AS", 0, SelfPathWithExt(L".ini").c_str())) {
-        Log("AS: skipped on an unknown build (it has to be written before the renderer initialises)");
-        PSkip_UnknownBuild("EngineFix", "AS boot slots", "AS");  // #169438
-    }
+    // #330: also on another build - gate / table / GetCtx come from Grva (pattern) and are byte-checked before any write
+    bool asPending = asyncslots::BootWanted(SelfPathWithExt(L".ini").c_str(), asBoot, &Log);
     if (as0Pending && asPending && (asBoot.want & 1u)) {
         as0Pending = false;
         Log("AS0: superseded by AS (AS_Slots has slot 0)");
@@ -2159,7 +2182,8 @@ DWORD WINAPI Worker(LPVOID) {
     ioctx::Ctx io = ioctx::Make(&Log, ioIni.c_str(), reinterpret_cast<uintptr_t>(g_base), known);
     // 1.7.25 TSY (TrySync pool threads) / SH (synchronous archive handles): boot-time like P12/WC (bootio.cpp)
     bootio::BootCfg rfBoot;
-    bool rfPending = known && bootio::BootWanted(io, rfBoot);
+    io.otherBuildRc = !known;  // #330: ReadFix finds its sites by pattern on another build (readfix.cpp / readhook.cpp)
+    bool rfPending = bootio::BootWanted(io, rfBoot);  // #330: TSY / SH addresses by Grva pattern + value / byte checks
     const int rfCap = wcPending ? cfg.workerCap : 0;  // the cap WC is expected to apply; bootio::WcSettled corrects it
     auto tryRF = [&]() { rfPending = bootio::BootTry(io, rfBoot, rfCap, logical); };
     // PTS (crash #86): the Present thread must not start before its wake event exists (ptstart.h); boot-time, before the renderer
@@ -4452,6 +4476,18 @@ DWORD WINAPI Worker(LPVOID) {
         si.l1 = l1State;
         si.f1 = f1State;
         osd::Start(si);  // copies everything; returns at once
+        if (!known) {  // #330: the out-of-date note names only what still can't run (again later: some features start late)
+            static DWORD s_stamp = 0;
+            s_stamp = nt->FileHeader.TimeDateStamp;
+            updatecheck::SetGameBuildMissing(s_stamp, N3KB_STAMP, false, SkippedFeatureList().c_str());
+            if (HANDLE h = CreateThread(nullptr, 0, [](LPVOID) -> DWORD {
+                    Sleep(90000);
+                    const std::string m = SkippedFeatureList();
+                    updatecheck::SetGameBuildMissing(s_stamp, N3KB_STAMP, false, m.c_str());
+                    Log("game version note: %s", updatecheck::GameBuildNoticeMissing(s_stamp, N3KB_STAMP, false, m.c_str()).c_str());
+                    return 0;
+                }, nullptr, 0, nullptr)) CloseHandle(h);
+        }
         {  // 1.7.56 RB: Resizable BAR / SAM check + one-time notice ([General] ReBarNotice = 1; rebar.cpp, notes\rebar-fix-v3.md)
             const std::wstring rbMarker = SelfPathWithExt(L".rebarnotice");
             rebar::StartInfo ri;

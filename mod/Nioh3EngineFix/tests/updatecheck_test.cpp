@@ -177,6 +177,12 @@ int main(){
  CHECK(std::string(GameBuildNotice(0x6A000000ul,0x6B223E95ul,false))=="Nioh 3 is out of date: update it in Steam to turn on all fixes");
  CHECK(std::string(GameBuildNotice(0x6C000000ul,0x6B223E95ul,false))=="Nioh 3 is newer than this mod: some fixes wait for a mod update");
  CHECK(std::string(GameBuildNotice(0x6B223E95ul,0x6B223E95ul,false))=="");  // same stamp, other size: a repack, no version claim
+ CHECK(GameBuildNoticeMissing(0x6B1FC343ul,0x6B223E95ul,false,"")=="Nioh 3 is out of date (3.00.01): all fixes run, but update it in Steam when you can");
+ CHECK(GameBuildNoticeMissing(0x6B1FC343ul,0x6B223E95ul,false,"GroupTimer120")=="Nioh 3 is out of date (3.00.01): update it in Steam to turn on GroupTimer120");
+ CHECK(GameBuildNoticeMissing(0x6C000000ul,0x6B223E95ul,false,"AS")=="Nioh 3 is newer than this mod: AS wait for a mod update");
+ CHECK(GameBuildNoticeMissing(0x6C000000ul,0x6B223E95ul,false,"")=="");
+ CHECK(GameBuildNoticeMissing(0x6B223E95ul,0x6B223E95ul,true,"X")=="");
+ CHECK(GameBuildNoticeMissing(0x6B1FC343ul,0x6B223E95ul,false,nullptr)=="Nioh 3 is out of date (3.00.01): update it in Steam to turn on all fixes");
  SetGameBuild(0x6B1FC343ul,0x6B223E95ul,false);CHECK(CopyNotice(notice,sizeof(notice)));CHECK(std::string(notice).rfind("Update 999999",0)==0);
  Publish("{\"version\":\"1.7.83\"}","1.7.83");CHECK(CopyNotice(notice,sizeof(notice)));CHECK(std::string(notice).rfind("Nioh 3 is out of date (3.00.01)",0)==0);
  SetGameBuild(0x6B223E95ul,0x6B223E95ul,true);CHECK(!CopyNotice(notice,sizeof(notice)));

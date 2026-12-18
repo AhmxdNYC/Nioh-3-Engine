@@ -312,6 +312,30 @@ const char* GameBuildNotice(unsigned long stamp,unsigned long known,bool isKnown
         : "Nioh 3 is out of date: update it in Steam to turn on all fixes";
     return "Nioh 3 is newer than this mod: some fixes wait for a mod update";
 }
+// #330: once the features started on an other build, only what still can't run is named ("" = all of them run)
+std::string GameBuildNoticeMissing(unsigned long stamp,unsigned long known,bool isKnownBuild,const char* missing) {
+    const std::string base=GameBuildNotice(stamp,known,isKnownBuild);
+    if(base.empty()||!missing) return base;
+    const bool older=stamp<known;
+    const char* ver=stamp==0x6B1FC343ul?" (3.00.01)":"";
+    char out[160];
+    if(!*missing) {
+        if(older) std::snprintf(out,sizeof out,"Nioh 3 is out of date%s: all fixes run, but update it in Steam when you can",ver);
+        else return "";
+        return out;
+    }
+    std::string list(missing);
+    if(list.size()>70) { const size_t cut=list.rfind(',',67); list=list.substr(0,cut==std::string::npos?67:cut)+", ..."; }
+    if(older) std::snprintf(out,sizeof out,"Nioh 3 is out of date%s: update it in Steam to turn on %s",ver,list.c_str());
+    else std::snprintf(out,sizeof out,"Nioh 3 is newer than this mod: %s wait for a mod update",list.c_str());
+    return out;
+}
+void SetGameBuildMissing(unsigned long stamp,unsigned long known,bool isKnownBuild,const char* missing) {
+    const std::string t=GameBuildNoticeMissing(stamp,known,isKnownBuild,missing);
+    AcquireSRWLockExclusive(&g_lock);
+    std::snprintf(g_gameNotice,sizeof(g_gameNotice),"%s",t.c_str());
+    ReleaseSRWLockExclusive(&g_lock);
+}
 void SetGameBuild(unsigned long stamp,unsigned long known,bool isKnownBuild) {
     const char* t=GameBuildNotice(stamp,known,isKnownBuild);
     AcquireSRWLockExclusive(&g_lock);

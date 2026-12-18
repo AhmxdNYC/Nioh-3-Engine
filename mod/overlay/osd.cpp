@@ -252,7 +252,9 @@ void Start(const StartupInfo& si) {
     g_info.skippedNames = si.skippedNames ? si.skippedNames : "";
     while (!g_info.skippedNames.empty() && g_info.skippedNames.back() == ' ') g_info.skippedNames.pop_back();
     g_info.base = si.base;
-    g_info.known = si.knownBuild;
+    // #330: engine readouts on any build whose game addresses all resolve by pattern (always so on the known build)
+    g_info.known = si.knownBuild || (si.base && Grva(kRvaFrameMgrPtr) && Grva(kRvaGfxDevice) && Grva(kRvaRenFps) &&
+                                     Grva(kRvaDynamicFps) && Grva(kRvaFrameGen) && Grva(kRvaUpscaler));
     g_info.vrr = si.vrr;
     g_info.applied = si.applied;
     g_info.skipped = si.skipped;
