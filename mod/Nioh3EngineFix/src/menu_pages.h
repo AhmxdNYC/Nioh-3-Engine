@@ -121,7 +121,8 @@ constexpr int kOutfitSecMax = 7;
 constexpr int kOutfitSlotOrigFirst = kOutfitSecFirst + kOutfitSecMax;  // "Original" per slot (head .. legs)
 constexpr int kOutfitPieceFirst = kOutfitSlotOrigFirst + 5;       // + group * kOutfitRowMax + outfit; group 5 = Other
 constexpr int kOutfitPieceMax = 6 * kOutfitRowMax;
-constexpr int kMenuRowCap = kOutfitPieceFirst + kOutfitPieceMax;
+constexpr int kBossRushRow = kOutfitPieceFirst + kOutfitPieceMax;  // Boss Rush top tab (hosted by Nioh3BossRematch: OpenBossRush / ResumeBossRush)
+constexpr int kMenuRowCap = kBossRushRow + 1;
 static_assert(patchnotes::kReleaseN <= kPatchRelMax, "patch notes: more releases than menu rows (gen_patch_notes.py KEEP)");
 inline int g_patchRel = 0;  // release shown on pPatchRelease
 const char* ModTabTitle(int i);  // menu/modtabs.h (TASK #197309)

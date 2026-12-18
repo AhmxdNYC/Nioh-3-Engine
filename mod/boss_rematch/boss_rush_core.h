@@ -1,0 +1,289 @@
+// boss_rush_core.h - Boss Rush v1, the pure parts (no game calls, no Windows types): presets derived from the loaded catalogue
+// rows, the custom list (parse / join / edit), the state file text, the run state machine and the win / death observers.
+// The game-facing driver is boss_rematch/menu/boss_rush_menu.h; tests: Nioh3BossRematch/tests/boss_rush_test.cpp.
+//
+// A run fights its bosses one after another with the existing Boss Matches "Fight now (in the arena)" request (kReqFight): the driver
+// posts the next boss only when the same gates the menu uses are clear (Gates(), no request pending), so nothing here writes game memory.
+//   win   = the script's BossBattleModeEnd (the hook Boss Matches already reads as the win) with no new BossBattleMode inside
+//           kWinSettleMs (a multi-phase fight starts its next phase), or Nioh3Training's "boss defeated" bit for an in-place swap.
+//   death = the player's native DEAD status (the read the hosted transition cover already uses) going alive -> dead.
+#pragma once
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+#include "rematch_core.h"
+
+namespace brush {
+
+constexpr int kMaxEntries = 32;               // custom list cap (and the run's)
+constexpr size_t kIdMax = 23;                 // rcore::Row::id is char[24]
+constexpr uint64_t kBetweenMs = 4000;         // after a kill: the player sees it before the next boss is requested
+constexpr uint64_t kStartTimeoutMs = 120000;  // a posted boss that never starts ends the run (load + gate request fit easily)
+constexpr uint64_t kWinSettleMs = 3000;       // a boss-mode end counts once no new boss mode began for this long
+
+// ---- ids and the custom list ----
+inline bool ValidId(const std::string& id) {
+    if (id.empty() || id.size() > kIdMax) return false;
+    for (char c : id)
+        if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_')) return false;
+    return true;
+}
+// '|' ',' ';' or white space separate ids. Invalid tokens and repeats are dropped; at most kMaxEntries are kept.
+inline std::vector<std::string> ParseList(const std::string& text) {
+    std::vector<std::string> out;
+    std::string tok;
+    auto flush = [&]() {
+        if (!tok.empty() && ValidId(tok) && (int)out.size() < kMaxEntries) {
+            bool dup = false;
+            for (const auto& s : out) dup |= s == tok;
+            if (!dup) out.push_back(tok);
+        }
+        tok.clear();
+    };
+    for (char c : text) {
+        if (c == '|' || c == ',' || c == ';' || c == ' ' || c == '\t' || c == '\r' || c == '\n') flush();
+        else tok += c;
+    }
+    flush();
+    return out;
+}
+inline std::string JoinList(const std::vector<std::string>& ids) {
+    std::string s;
+    for (const auto& id : ids) {
+        if (!ValidId(id)) continue;
+        if (!s.empty()) s += '|';
+        s += id;
+    }
+    return s;
+}
+inline int IndexOf(const std::vector<std::string>& ids, const std::string& id) {
+    for (size_t i = 0; i < ids.size(); ++i) if (ids[i] == id) return (int)i;
+    return -1;
+}
+enum AddResult : int { kAdded = 0, kAddFull = 1, kAddDup = 2, kAddBad = 3 };
+inline int AddEntry(std::vector<std::string>& ids, const std::string& id) {
+    if (!ValidId(id)) return kAddBad;
+    if (IndexOf(ids, id) >= 0) return kAddDup;
+    if ((int)ids.size() >= kMaxEntries) return kAddFull;
+    ids.push_back(id);
+    return kAdded;
+}
+inline bool RemoveAt(std::vector<std::string>& ids, int i) {
+    if (i < 0 || i >= (int)ids.size()) return false;
+    ids.erase(ids.begin() + i);
+    return true;
+}
+// moves entry i one place (dir < 0 earlier, > 0 later); returns its new index (unchanged at an end, -1 for a bad index)
+inline int MoveAt(std::vector<std::string>& ids, int i, int dir) {
+    if (i < 0 || i >= (int)ids.size()) return -1;
+    const int j = dir < 0 ? i - 1 : dir > 0 ? i + 1 : i;
+    if (j < 0 || j >= (int)ids.size() || j == i) return i;
+    std::swap(ids[(size_t)i], ids[(size_t)j]);
+    return j;
+}
+
+// ---- presets: derived from the catalogue rows Boss Matches loaded, never a hand-written id list ----
+enum Preset : int { kStory = 0, kDlc = 1, kGauntlet = 2, kCustom = 3, kPresetCount = 4 };
+inline const char* PresetName(int p) {
+    static const char* const n[] = {"Main story", "DLC bosses", "Gauntlet", "Custom"};
+    return p >= 0 && p < kPresetCount ? n[p] : "?";
+}
+inline const char* PresetKey(int p) {
+    static const char* const n[] = {"story", "dlc", "gauntlet", "custom"};
+    return p >= 0 && p < kPresetCount ? n[p] : "story";
+}
+inline bool IsDlcRegion(const char* region) { return region && strstr(region, "DLC") != nullptr; }
+// one named boss: no "A & B" pair and not a truncated multi-boss name ("A & B & C...")
+inline bool SingleBoss(const rcore::Row& r) { return !strstr(r.name, " & ") && !strstr(r.name, "..."); }
+// a preset entry: a replayable mission with a Fight now start point and no known live problem (the catalogue warning column)
+inline bool PresetCandidate(const rcore::Row& r) {
+    return r.route == rcore::kR && r.missionId && r.fightStart && !r.warning[0] && r.id[0];
+}
+inline bool ClassIs(const rcore::Row& r, const char* c) { return !strcmp(r.missionClass, c); }
+// Main story: the prologue, then every base-game 'main' mission in catalogue order (tools/rematch_catalog.py sorts by its era list).
+// DLC bosses: every 'main' mission of a DLC region, catalogue order.
+// Gauntlet: a short run, the last single-boss 'main' fight of each base-game era (catalogue order).
+inline std::vector<std::string> PresetIds(int preset, const std::vector<rcore::Row>& rows) {
+    std::vector<std::string> out;
+    auto push = [&](const rcore::Row& r) { if ((int)out.size() < kMaxEntries && IndexOf(out, r.id) < 0) out.push_back(r.id); };
+    if (preset == kStory) {
+        for (const auto& r : rows) if (PresetCandidate(r) && !IsDlcRegion(r.region) && ClassIs(r, "prologue")) push(r);
+        for (const auto& r : rows) if (PresetCandidate(r) && !IsDlcRegion(r.region) && ClassIs(r, "main")) push(r);
+    } else if (preset == kDlc) {
+        for (const auto& r : rows) if (PresetCandidate(r) && IsDlcRegion(r.region) && ClassIs(r, "main")) push(r);
+    } else if (preset == kGauntlet) {
+        std::vector<std::string> regions;
+        std::vector<int> last;
+        for (size_t i = 0; i < rows.size(); ++i) {
+            const auto& r = rows[i];
+            if (!PresetCandidate(r) || IsDlcRegion(r.region) || !ClassIs(r, "main") || !SingleBoss(r)) continue;
+            const int k = IndexOf(regions, r.region);
+            if (k < 0) { regions.push_back(r.region); last.push_back((int)i); }
+            else last[(size_t)k] = (int)i;
+        }
+        for (int i : last) push(rows[(size_t)i]);
+    }
+    return out;
+}
+
+// ---- persisted settings (Nioh3BossRematch_bossrush.txt beside the ini) ----
+enum DeathRule : int { kDeathRetry = 0, kDeathEnd = 1 };
+struct Settings {
+    std::vector<std::string> custom;
+    int preset = kStory;
+    int onDeath = kDeathRetry;
+    bool overlay = true;
+};
+inline std::string SaveText(const Settings& s) {
+    std::string t = "# Nioh3BossRematch Boss Rush (written by the mod menu)\n";
+    t += "preset="; t += PresetKey(s.preset); t += "\n";
+    t += "on_death="; t += s.onDeath == kDeathEnd ? "end" : "retry"; t += "\n";
+    t += "overlay="; t += s.overlay ? "1" : "0"; t += "\n";
+    t += "custom="; t += JoinList(s.custom); t += "\n";
+    return t;
+}
+// unknown keys and bad values keep the defaults; true when at least one key was read
+inline bool LoadText(const std::string& text, Settings& s) {
+    bool any = false;
+    for (const auto& line : rcore::Lines(text)) {
+        const size_t eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        std::string k = line.substr(0, eq), v = line.substr(eq + 1);
+        while (!k.empty() && (k.back() == ' ' || k.back() == '\t')) k.pop_back();
+        while (!v.empty() && (v[0] == ' ' || v[0] == '\t')) v.erase(0, 1);
+        if (k == "preset") {
+            for (int p = 0; p < kPresetCount; ++p) if (v == PresetKey(p)) { s.preset = p; any = true; }
+        } else if (k == "on_death") {
+            if (v == "end") { s.onDeath = kDeathEnd; any = true; }
+            else if (v == "retry") { s.onDeath = kDeathRetry; any = true; }
+        } else if (k == "overlay") {
+            if (v == "0" || v == "1") { s.overlay = v == "1"; any = true; }
+        } else if (k == "custom") {
+            s.custom = ParseList(v); any = true;
+        }
+    }
+    return any;
+}
+
+// ---- time text: "m:ss.t" under an hour, else "h:mm:ss" ----
+inline const char* TimeText(uint64_t ms, char* buf, size_t n) {
+    const uint64_t t = ms / 100, s = ms / 1000;
+    if (s >= 3600) snprintf(buf, n, "%llu:%02llu:%02llu", (unsigned long long)(s / 3600), (unsigned long long)(s / 60 % 60), (unsigned long long)(s % 60));
+    else snprintf(buf, n, "%llu:%02llu.%llu", (unsigned long long)(s / 60), (unsigned long long)(s % 60), (unsigned long long)(t % 10));
+    return buf;
+}
+
+// ---- the run ----
+enum Phase : int { kIdle = 0, kQueued = 1, kStarting = 2, kFighting = 3, kDone = 4 };
+enum Outcome : int { kNone = 0, kCleared = 1, kDiedEnd = 2, kAborted = 3, kFailed = 4 };
+struct Entry {
+    std::string id, name;
+    int row = -1;          // catalogue row index at the run's start (re-checked against the id before every request)
+    uint64_t splitMs = 0;  // previous kill (or the run start) -> this kill
+    int deaths = 0;
+    bool cleared = false;
+};
+struct Run {
+    Phase phase = kIdle;
+    Outcome outcome = kNone;
+    int rule = kDeathRetry;
+    int cur = 0;
+    int deaths = 0;
+    std::vector<Entry> e;
+    std::string label;
+    uint64_t t0 = 0, tEnd = 0, segT0 = 0, readyAt = 0, postAt = 0;
+    char why[128] = "";
+    bool Active() const { return phase == kQueued || phase == kStarting || phase == kFighting; }
+    int Total() const { return (int)e.size(); }
+    int Cleared() const { int k = 0; for (const auto& x : e) k += x.cleared; return k; }
+    uint64_t Elapsed(uint64_t now) const { return !t0 ? 0 : (phase == kDone ? tEnd : now) - t0; }
+    uint64_t Segment(uint64_t now) const { return !segT0 || phase == kDone ? 0 : now - segT0; }
+    const Entry* Current() const { return cur >= 0 && cur < (int)e.size() ? &e[(size_t)cur] : nullptr; }
+};
+inline void Finish(Run& r, Outcome o, uint64_t now, const char* why) {
+    if (r.phase == kIdle || r.phase == kDone) return;
+    r.phase = kDone;
+    r.outcome = o;
+    r.tEnd = now;
+    snprintf(r.why, sizeof r.why, "%s", why ? why : "");
+}
+inline bool Begin(Run& r, std::vector<Entry> entries, const std::string& label, int rule, uint64_t now) {
+    if (r.Active() || entries.empty() || (int)entries.size() > kMaxEntries) return false;
+    r = Run{};
+    r.e = std::move(entries);
+    r.label = label;
+    r.rule = rule == kDeathEnd ? kDeathEnd : kDeathRetry;
+    r.phase = kQueued;
+    r.t0 = r.segT0 = r.readyAt = now ? now : 1;
+    return true;
+}
+// the driver may post the current boss now (it still checks the game's own gates)
+inline bool WantPost(const Run& r, uint64_t now) { return r.phase == kQueued && now >= r.readyAt; }
+inline void Posted(Run& r, uint64_t now) { if (r.phase == kQueued) { r.phase = kStarting; r.postAt = now; } }
+inline void Started(Run& r) { if (r.phase == kStarting) r.phase = kFighting; }
+inline bool StartTimedOut(const Run& r, uint64_t now) { return r.phase == kStarting && now - r.postAt > kStartTimeoutMs; }
+// the current boss died: split, then the next boss (after kBetweenMs) or the run is cleared
+inline bool Won(Run& r, uint64_t now) {
+    if (r.phase != kFighting && r.phase != kStarting) return false;
+    Entry& x = r.e[(size_t)r.cur];
+    x.cleared = true;
+    x.splitMs = now - r.segT0;
+    r.segT0 = now;
+    if (++r.cur >= r.Total()) { r.cur = r.Total() - 1; Finish(r, kCleared, now, "every boss defeated"); return true; }
+    r.phase = kQueued;
+    r.readyAt = now + kBetweenMs;
+    return true;
+}
+// the player died during the current boss: counted; with "End run" the run ends here, otherwise the game's own retry continues it
+inline bool Died(Run& r, uint64_t now) {
+    if (r.phase != kFighting && r.phase != kStarting) return false;
+    ++r.e[(size_t)r.cur].deaths;
+    ++r.deaths;
+    if (r.rule == kDeathEnd) {
+        char w[128];
+        snprintf(w, sizeof w, "died to %.80s", r.e[(size_t)r.cur].name.c_str());
+        Finish(r, kDiedEnd, now, w);
+    }
+    return true;
+}
+inline const char* OutcomeText(Outcome o) {
+    return o == kCleared ? "Cleared" : o == kDiedEnd ? "Ended (died)" : o == kAborted ? "Ended" : o == kFailed ? "Stopped" : "";
+}
+
+// ---- observers ----
+// BossBattleModeEnd count (ends) / BossBattleMode start count (fights) / boss mode open (active): true once per confirmed win.
+struct WinWatch {
+    long ends0 = 0, fightsAtEnd = 0;
+    uint64_t endAt = 0;
+    bool armed = false;
+    void Arm(long ends) { ends0 = ends; endAt = 0; armed = true; }
+    void Disarm() { armed = false; endAt = 0; }
+    // hold: something still owns the fight (Training's multi-boss roster): the settle time starts again once it lets go
+    bool Step(long ends, long fights, bool active, uint64_t now, uint64_t settleMs = kWinSettleMs, bool hold = false) {
+        if (!armed) return false;
+        if (!endAt && ends != ends0) { endAt = now ? now : 1; fightsAtEnd = fights; ends0 = ends; }
+        if (!endAt) return false;
+        if (fights != fightsAtEnd || active) { endAt = 0; ends0 = ends; return false; }  // the next phase began: still fighting
+        if (ends != ends0 || hold) { ends0 = ends; endAt = now ? now : 1; return false; }  // another end, or held: settle again
+        if (now - endAt < settleMs) return false;
+        armed = false;
+        endAt = 0;
+        return true;
+    }
+};
+// alive -> dead edge of a passive status read; unknown samples never count
+struct DeathEdge {
+    int last = -1;
+    void Reset() { last = -1; }
+    bool Step(bool known, bool notDead) {
+        if (!known) return false;
+        const int v = notDead ? 1 : 0;
+        const bool edge = last == 1 && v == 0;
+        last = v;
+        return edge;
+    }
+};
+
+}  // namespace brush

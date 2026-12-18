@@ -34,6 +34,7 @@
 #include "boss_realm_gen.h"  // TASK #163556: catalogue row -> a boss of it has a Dark Realm (tools/bossai/gen_boss_realm.py)
 #include "staged_start.h"
 #include "rematch_core.h"
+#include "boss_rush_core.h"  // Boss Rush v1: presets, custom list, run state (menu/boss_rush_menu.h drives it)
 #include "transition_cover.h"
 #include "transition_native_read.h"
 #include "../menu_navigation.h"
@@ -1498,7 +1499,10 @@ const char* FnName(int v) {
 }
 uint64_t g_qHashAtOpen = 0;
 
+// Boss Rush (menu/boss_rush_menu.h) reads these to follow its own requests: a refusal, and a Fight now that started (native or in place)
+std::atomic<uint32_t> g_refusals{0}, g_fightStarts{0};
 void Refuse(const char* why) {
+    g_refusals.fetch_add(1);
     // #107514/#107642: a refused request never leaves a 'Train in this arena' pick (BR row or Training arena-only) for a later Fight now
     rcore::ArenaOnlyRefuseClear(g_arenaOnlyRow, (void (*)(int))TrainingExport("Nioh3Training_SetArenaOnlyNext"));
     Log("Rematch: refused: %s", why);
@@ -2149,6 +2153,7 @@ void ExecDirect(int row, const Snap& s, ULONGLONG t, bool fight, bool warp) {
             else Log("Rematch: level sync unchanged (arena swap, no mission load)");
             ResumeArm(s.ms28, s.ms28, t, true);
             g_swappedInPlace.store(true);
+            g_fightStarts.fetch_add(1);
             Result("started %s (fight now, in place)", r.id);
             ToastF(cGreen, 6000, "Boss Matches: into the fight with %s...", r.name);
             return;
@@ -2195,6 +2200,7 @@ void ExecDirect(int row, const Snap& s, ULONGLONG t, bool fight, bool warp) {
         ExecDirectArmFight(row, r, start, warp, arenaOnly, freeSlot, q, t, entryAdmission);
     }
     g_state.store(kInReplay);
+    if (fight) g_fightStarts.fetch_add(1);
     g_activeRow.store(row);
     g_openAt = g_replayAt = t;
     g_msAtOpen = s.ms14;
@@ -4274,6 +4280,19 @@ static void TickRequests(const Snap& s, ULONGLONG t) {
         }
     }
 }
+// Boss Rush death observer (game thread, passive): while a run's boss is starting / fighting, the player's native DEAD status (the read the
+// hosted transition cover uses, only when its code anchors matched this build) is sampled every 100 ms; each alive -> dead edge is one death.
+std::atomic<bool> g_rushWatch{false};
+std::atomic<uint32_t> g_rushDeathCount{0};
+void RushObserveTick(ULONGLONG t) {
+    static brush::DeathEdge edge;
+    static ULONGLONG next = 0;
+    if (!g_rushWatch.load() || !g_coverReadOk) { edge.Reset(); return; }
+    if (t < next) return;
+    next = t + 100;
+    const auto p = transition_native_read::ReadPlayer(g_img.base, &CoverRead, nullptr);
+    if (edge.Step(p.known && p.live, p.notDead)) g_rushDeathCount.fetch_add(1);
+}
 void Tick() {
     const ULONGLONG t = Ms();
     g_lastTick.store(t);
@@ -4314,6 +4333,7 @@ void Tick() {
     TrackEmaki(s, t);
     NativeGateRetryTick(s, t);
     CoverTick(s,t);
+    RushObserveTick(t);
 }
 
 // ---- catalogue ----
@@ -5498,14 +5518,17 @@ static void ItemsPageGate(ItemAdd& add) {
     add(kItBack);  // user #13529: every page has a Back row (here: back to the mod menu's first page)
     add(kItClose);
 }
+#include "menu/boss_rush_menu.h"  // Boss Rush v1: its own top tab (pages uRush / uRushEdit / uRushAdd)
 int ItemsBase(int* out, int cap) {
     ItemAdd add{out, cap, 0};
     int& n = add.n;
+    if (RushItems(add)) return n;
     if (g_uiPages.page == uRoot) {  // user #13197: Settings / Boss Rematch / Practice / Summon Boss (+ Practice tools while a session is live)
         add(kItSettings);  // user #13223: Settings / Boss Rematch / Practice (Summon Boss and the tools live inside Practice)
         add(kItRootRematch);
         add(kItRootTraining);
         add(kItPlayerOpen);
+        add(kItRushRoot);  // Boss Rush (the Engine Fix menu has it as its own top tab)
         add(kItClose);
         return n;
     }
@@ -5625,6 +5648,16 @@ void SoulPairTick(bool next, bool prev, bool flag) {
 #endif
 }
 
+// Boss Rush: the run driver (UI worker, every ~33 ms beside TitleWatchdog) and the overlay lines (overlay thread)
+void RushTick() { RushTickImpl(); }
+int RushOverlayLines(char (*lines)[64], uint32_t* colors, int max) {
+    if (!lines || !colors || max < 2) return 0;
+    AcquireSRWLockShared(&g_rushOvLock);
+    const int n = g_rushOvN;
+    for (int i = 0; i < n; ++i) { memcpy(lines[i], g_rushOv[i], 64); colors[i] = g_rushOvC[i]; }
+    ReleaseSRWLockShared(&g_rushOvLock);
+    return n;
+}
 // #79955: called by the UI worker every ~33 ms, outside the game's frame pump (which may not run at the title).
 void TitleWatchdog() {
     static rcore::TitleWatch w;
@@ -6020,6 +6053,7 @@ void CycleListFilter(int dir) {
 uint64_t NavNowMs() { return GetTickCount64(); }
 // UiChange helpers (split #161686)
 static __forceinline bool UiChangeToggles(int item, int dir) {
+    if (RushChange(item, dir)) return true;  // Boss Rush
     if (item == kItDeathCut || item == kItDeathBlow || item == kItDeathLoot) { DeathCfgToggle(item, dir); return true; }
     if (item == kItAutoRetry) { AutoRetryToggle(dir); return true; }
     if (item == kItLevelSync) { LvSyncToggle(dir); return true; }
@@ -6101,10 +6135,10 @@ void UiChange(int dir) {
 // #79226: what each hosted tab (1=Boss Matches, 2=Practice, 3=Player, 4=Style Meter, 5=Soul Cores, 6=Extra Weapons) looked like when it was left,
 // so LB / RB back to it restores the page trail, the row, the boss and the list filters. Saved at the top of every UiOpen.
 struct TabMemo { bool valid = false; menu_nav::Trail<> pages; int sel = 0, uiBoss = -1, bossSlot = -1, listStop = 0, trainStop = 0; };
-TabMemo g_tabMemo[7];
+TabMemo g_tabMemo[8];
 int TabOfPages(const menu_nav::Trail<>& t) {
     const int base = t.depth ? t.pages[0] : t.page;
-    return base == uRematch ? 1 : base == uPracticeHub ? 2 : base == uPlayer ? 3 : base == uStyle ? 4 : base == uSoulCores ? 5 : base == uWeapons ? 6 : 0;
+    return base == uRematch ? 1 : base == uPracticeHub ? 2 : base == uPlayer ? 3 : base == uStyle ? 4 : base == uSoulCores ? 5 : base == uWeapons ? 6 : base == uRush ? 7 : 0;
 }
 void RememberTab() {
     const int tab = TabOfPages(g_uiPages);
@@ -6130,13 +6164,13 @@ void UiGatePage() {  // user #13529: the gate page is a base page (no add-on roo
     g_uiPages.page = uGate;
     g_sel = 0;
 }
-void UiOpenAt(int which, bool resume) {  // host first page -> Boss (1) / Practice (2) / Player (3) / Style (4) / Soul Cores (5) / Weapons (6)
+void UiOpenAt(int which, bool resume) {  // host first page -> Boss (1) / Practice (2) / Player (3) / Style (4) / Soul Cores (5) / Weapons (6) / Boss Rush (7)
     const int keep = g_listStop;
     const int page = g_uiPages.page;
     UiOpen();
     if (page != 0) g_listStop = keep;  // leaving and returning to the Boss tab keeps All / Multi / era / Scrolls
-    g_uiPages.page = which == 1 ? uRematch : which == 3 ? uPlayer : which == 4 ? uStyle : which == 5 ? uSoulCores : which == 6 ? uWeapons : uPracticeHub;
-    if (resume && which >= 1 && which <= 6 && g_tabMemo[which].valid) {
+    g_uiPages.page = which == 1 ? uRematch : which == 3 ? uPlayer : which == 4 ? uStyle : which == 5 ? uSoulCores : which == 6 ? uWeapons : which == 7 ? uRush : uPracticeHub;
+    if (resume && which >= 1 && which <= 7 && g_tabMemo[which].valid) {
         const TabMemo& m = g_tabMemo[which];
         g_uiPages = m.pages; g_sel = m.sel; g_uiBoss = m.uiBoss; g_bossSlot = m.bossSlot;
         g_listStop = m.listStop; g_trainStop = m.trainStop;
@@ -6556,6 +6590,7 @@ bool UiAct() {
     if (BvAct(item)) return false;  // user #14320
     if (SubOpenChange(item, 0)) return false;  // TASK #137249: opens the page
     if (EwChange(item, 0)) return false;  // extra-weapons branch: A = on / off, set the picked weapon
+    if (const int ra = RushAct(item)) return ra == 2;  // Boss Rush: Start closes the menu
     if (const int sa = ScoresAct(item, 0)) return sa == 2;  // human 2026-11-26: open / view the card (closes the menu) / delete all (twice)
     if (PstChange(item, 0)) return false;  // user #22389
 #if BR_SOULCORE
@@ -6665,6 +6700,7 @@ const char* PageTitle(const char* movesTitle) {
     if (p >= uSettingFirst && p < uSettingFirst + kConfigGroupN) return kConfigGroupLabels[p - uSettingFirst];
     if (const char* st = SubPageTitle(p)) return st;  // TASK #137249
     if (const char* sct = ScoresTitle(p)) return sct;  // human 2026-11-26
+    if (const char* rt = RushTitle(p)) return rt;  // Boss Rush
     return p == uRoot ? "Mod menu" : p == uRematch ? "Boss Matches" : p == uTraining ? "Training - Choose an arena" : p == uPracticeHub ? "Training"
          : p == uTrainHere ? "Training - Choose a boss" : p == uSummon ? "Training - Add a boss" : p == uTools ? "Training - Active bosses"
          : p == uBoss ? movesTitle
@@ -6683,6 +6719,7 @@ const char* ItemGroup(int item) {
     if (item == kItPageDefaults) return "Page defaults";
     const int p = g_uiPages.page;
     if (item == kItBack || item == kItClose) return nullptr;
+    if (IsRushPage(p)) return RushGroup(item);
     if (p == uRematch) return item == kItLevelSync ? "Boss Match rules" : IsFightRule(item) ? "Death and loot (Training / Boss Matches)" : item == kItReturnHome ? "Leave" : item >= 0 && item < kItFight ? "Bosses you can fight again" : "More";
     if (p == uGate) return item == kItFightAgain || item == kItFightAgainNow ? "This fight" : item == kItPlayerOpen ? "Player" : IsFightRule(item) || item == kItFightOpts ? "Boss Match rules" : item == kItReturnHome || item == kItLeaveArena ? "Leave" : "Active bosses";
     if (p == uBossVitals) return IsSubOpenItem(item) ? "Boss settings (see each setting for mode)" : BvGroup(item);  // user #14320 / #22389, TASK #137249
@@ -7122,6 +7159,7 @@ static void UiFillRow(UiAdd& add, const int* it, int i, bool sel, const char* mk
 #if BR_SOULCORE
         || SctRowText(it[i], sel, mk, bvText, sizeof bvText, &bvColor)
 #endif  // BR_SOULCORE
+        || RushRowText(it[i], sel, mk, bvText, sizeof bvText, &bvColor)
         ) { add(bvColor, sel, "%s", bvText); return; }  // + #22389, human #58117
     if (UiFillRowBoss(add, it, i, sel, mk)) return;
     if (UiFillRowRules(add, it, i, sel, mk)) return;
@@ -7351,6 +7389,7 @@ static __forceinline void UiFillFooter(char* footer, size_t nf, const int (&it)[
     const int item = g_sel < 0 ? kItClose : n ? it[g_sel] : kItOpen;
     const char* dlcFoot = DlcLockForItem(item);
     if (dlcFoot) snprintf(footer, nf, "%s", dlcFoot);
+    else if (const char* rf = RushFooter(item)) snprintf(footer, nf, "%s", rf);  // Boss Rush (g_msg first)
     else if (item == kItPageDefaults) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Restore this page to shipped defaults. Other pages stay unchanged; startup settings apply after restart.");
     else if (item == kItStagedStart) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Full climb plays every staged wave in order. Final wave requests only the last one and sets that boss's health to the script's pre-final fraction for this session. Nothing is written to the save.");
     else if (const char* bvf = BvFooter(item)) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : bvf);  // user #14320

@@ -229,6 +229,29 @@ int main() {
  g_rematchPage=true;
  osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawRematchHost(1280,720)>0&&CurrentIs("[Combat & Practice]")&&SubIs("[Boss Matches]"));
  Close("hosted tabbar");
+ // Boss Rush: its own top tab right after Combat & Practice (hosted by Nioh3BossRematch), one sub-tab, works with TabOrder / TabHidden
+ {auto labels=[](bool all){PackTab p[kMaxPacks];const int n=all?BuildAllPackTabs(p,kMaxPacks):BuildPackTabs(p,kMaxPacks);std::vector<std::string> v;for(int i=0;i<n;++i)v.push_back(p[i].label);return v;};
+  auto at=[](const std::vector<std::string>& v,const char* l){for(size_t i=0;i<v.size();++i)if(v[i]==l)return (int)i;return -1;};
+  {const auto v=labels(false);const int br=at(v,"Boss Rush"),cp=at(v,"Combat & Practice");CHECK(br>=0&&cp>=0&&br==cp+1);}
+  {PackTab p[kMaxPacks];const int n=BuildPackTabs(p,kMaxPacks);for(int i=0;i<n;++i)if(p[i].label=="Boss Rush")CHECK(p[i].subCount==1&&p[i].subs[0]==kBossRushRow);}
+  CHECK(IsHostedRow(kBossRushRow)&&IsTabRow(kBossRushRow)&&std::string(TabName(kBossRushRow))=="Boss Rush"&&std::string(TabShort(kBossRushRow))=="Boss Rush");
+  {char lab[32];RowLabel(kBossRushRow,lab,sizeof lab);CHECK(std::string(lab)=="Boss Rush");}
+  {rmb::Action o=rmb::OpenMenu,r=rmb::OpenMenu;HostedActions(kBossRushRow,o,r);CHECK(o==rmb::OpenBossRush&&r==rmb::ResumeBossRush&&rmb::ValidAction(rmb::ResumeBossRush)&&!rmb::ValidAction(rmb::ResumeBossRush+1));}
+  // A on the tab opens the hosted page; LB from Boss Rush goes back to Combat & Practice in place, RB returns
+  Open("boss rush");Change(kBossRushRow,0);CHECK(hf::posted==rmb::OpenBossRush&&g_rematchPage&&g_hostTab==kBossRushRow&&CurrentTab()==kBossRushRow&&!HasSubTabs());
+  hf::Complete(true);CHECK(RefreshRematchHost(Now()));
+  osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawRematchHost(1920,1080)>0&&CurrentIs("[Boss Rush]"));
+  g_pressed=N_TAB_PREV;OnPresentImpl();CHECK(g_rematchPage&&g_hostTab!=kBossRushRow);
+  {PackTab p[kMaxPacks];const int n=BuildPackTabs(p,kMaxPacks);int pi=0,si=0;ActivePackSub(p,n,pi,si);CHECK(p[pi].label=="Combat & Practice");}
+  hf::Complete(true);CHECK(RefreshRematchHost(Now()));
+  g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_rematchPage&&g_hostTab==kBossRushRow&&(hf::posted==rmb::ResumeBossRush||hf::posted==rmb::OpenBossRush));
+  Close("boss rush");
+  // TabOrder puts it first; TabHidden takes it off the strip but the Mod Menu page still lists it
+  g_cfg.tabOrder="Boss Rush|Mods";CHECK(labels(false).front()=="Boss Rush");
+  g_cfg.tabOrder.clear();g_cfg.tabHidden="boss rush";CHECK(at(labels(false),"Boss Rush")<0&&at(labels(true),"Boss Rush")>=0);
+  g_cfg.tabHidden.clear();
+  // no Nioh3BossRematch session: no Boss Rush tab
+  g_rematchSession=0;CHECK(at(labels(true),"Boss Rush")<0);g_rematchSession=7;}
  // TASK #197309: a Mods/Foo/manifest.ini in a fake game folder becomes its own tab; rows read / write Foo.ini; [MenuNames] renames it
  {wchar_t tmp[MAX_PATH];GetTempPathW(MAX_PATH,tmp);std::wstring d=std::wstring(tmp)+L"n3modtabs_test\\";
   CreateDirectoryW(d.c_str(),nullptr);CreateDirectoryW((d+L"Mods").c_str(),nullptr);CreateDirectoryW((d+L"Mods\\Foo").c_str(),nullptr);CreateDirectoryW((d+L"Mods\\Bad").c_str(),nullptr);CreateDirectoryW((d+L"Mods\\StyleMeter").c_str(),nullptr);
