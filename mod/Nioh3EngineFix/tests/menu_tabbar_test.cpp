@@ -382,5 +382,39 @@ int main() {
    RemoveDirectoryW((d+L"Nioh3SkillMod").c_str());
    modtabs::g_dirOverride.clear();modtabs::g_loaded=false;
    Close("kbm mouse");g_modality=MOD_PAD;}}
+ {// grouped Outfits tab: Full sets, then Head .. Legs (pieces + Original), then Other; A folds a section; long lists keep the selection
+  Open("outfits");EnterPage(pOutfits);CHECK(g_pages.page==pOutfits);
+  const char* tsv="outfit\talice\tAlice\tF\tr\t\t0df9:11111111,2b2f:22222222\tlooks-checked\t\n"
+                  "outfit\tyorha\tYoRHa\tFM\tr\t\t2b2f:33333333,09a9:44444444\tlooks-checked\t\n"
+                  "outfit\told\tOld\tF\tr\t1:0df9\n";  // an older line: no look column -> Other
+  outfits::g_count=outfits::ParseList(tsv,outfits::g_list,outfits::kMaxOutfits,&outfits::g_unsafe);
+  int rows[kMenuRowCap];int n=PageRows(rows,true);
+  CHECK(outfits::g_count==3&&n==4+3+4+2+2+3+2);
+  CHECK(rows[0]==kOutfitSecFirst&&rows[1]==kOutfitRowFirst&&rows[2]==kOutfitRowFirst+1&&rows[3]==kOutfitOrigRow&&rows[4]==kOutfitSecFirst+1&&
+        rows[5]==kOutfitPieceFirst&&rows[6]==kOutfitSlotOrigFirst&&rows[n-1]==kOutfitPieceFirst+5*kOutfitRowMax+2);
+  g_sel=rows[0];osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);
+  CHECK(FindSub("Full sets (2)")>=0&&FindSub("Alice (2 pieces)")>=0&&FindSub("Alice - Head")>=0&&FindSub("YoRHa - Body")>=0&&FindSub("Alice - Body")>=0&&
+        FindSub("Original look (every piece)")>=0&&FindSub("Arms (0)")>=0&&FindSub("rows 1-")>=0);
+  g_sel=rows[n-1];osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);  // the list scrolls to the last row
+  CHECK(FindSub("YoRHa - Legs")>=0&&FindSub("Original Legs")>=0&&FindSub("Other (1)")>=0&&Find("Old")>=0);
+  g_sel=rows[0];
+  Move(1);CHECK(g_sel==kOutfitRowFirst);
+  Change(kOutfitSecFirst,0);CHECK(outfits::g_collapsed[0]&&PageRows(rows,true)==n-3&&rows[1]==kOutfitSecFirst+1);
+  Change(kOutfitSecFirst,1);CHECK(!outfits::g_collapsed[0]&&PageRows(rows,true)==n);
+  Change(kOutfitSecFirst,-1);CHECK(outfits::g_collapsed[0]);Change(kOutfitSecFirst,0);CHECK(!outfits::g_collapsed[0]);
+  // picks without the game's tables / not offered / unchecked: refused, nothing queued, no crash
+  Change(kOutfitPieceFirst+1*kOutfitRowMax+1,0);CHECK(outfits::g_pending==0&&strstr(outfits::g_status,"item tables were not found"));
+  Change(kOutfitPieceFirst+2*kOutfitRowMax+0,0);CHECK(outfits::g_pending==0&&strstr(outfits::g_status,"did not offer"));
+  Change(kOutfitPieceFirst+5*kOutfitRowMax+2,0);CHECK(outfits::g_pending==0&&strstr(outfits::g_status,"start Nioh 3 Mod Forge"));
+  Change(kOutfitRowFirst+1,0);CHECK(outfits::g_pending==0);
+  Change(kOutfitSlotOrigFirst+1,0);CHECK(outfits::g_pending==1);outfits::Drop("");CHECK(outfits::g_pending==0&&outfits::g_queue.n==0);
+  // 24 outfits x 5 pieces would pass the 128 drawn rows: only the selection's section stays open
+  std::string big;for(int i=0;i<outfits::kMaxOutfits;++i)big+="outfit\ts"+std::to_string(i)+"\tS"+std::to_string(i)+"\tF\tr\t\t0df9:1,2b2f:2,07b7:3,403b:4,09a9:5\tlooks-checked\t\n";
+  outfits::g_count=outfits::ParseList(big.c_str(),outfits::g_list,outfits::kMaxOutfits,&outfits::g_unsafe);
+  g_sel=kOutfitSecFirst+3;n=PageRows(rows,true);CHECK(outfits::g_count==24&&n==6+25);
+  g_sel=kOutfitPieceFirst+2*kOutfitRowMax+23;n=PageRows(rows,true);bool has=false;for(int i=0;i<n;++i)has|=rows[i]==g_sel;CHECK(has&&n==31);
+  osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);CHECK(Find("S23 - Arms")>=0);
+  Move(1);CHECK(g_sel==kOutfitSlotOrigFirst+2);Move(1);CHECK(g_sel==kOutfitSecFirst+4);Move(1);CHECK(g_sel==kOutfitPieceFirst+3*kOutfitRowMax);
+  outfits::g_count=0;Close("outfits");}
   puts("PASS: tab bar row on flat and hosted pages, current tab bracketed in gold, LB/RB order, overflow window with < > markers");
 }

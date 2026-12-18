@@ -539,6 +539,46 @@ inline int Move(const std::wstring& dir, bool off) {
 #include "hotkeys.h"  // Active Hotkeys tab across built-in and installed mods
 #include "outfits.h"  // Outfits tab (outfit mods Mod Forge turned on)
 static_assert(kOutfitRowMax == outfits::kMaxOutfits, "one menu row per outfit");
+static_assert(kOutfitSecMax == outfits::kSections, "one header row per Outfits section");
+// Outfits tab row id <-> layout entry (outfits::BuildLayout)
+static int OutfitEntryId(const outfits::Entry& e) {
+    using namespace outfits;
+    switch (e.kind) {
+        case kEntHeader: return kOutfitSecFirst + e.sec;
+        case kEntSet: return kOutfitRowFirst + e.outfit;
+        case kEntAllOriginal: return kOutfitOrigRow;
+        case kEntPiece: return kOutfitPieceFirst + (e.sec - 1) * kOutfitRowMax + e.outfit;
+        case kEntSlotOriginal: return kOutfitSlotOrigFirst + e.sec - 1;
+        case kEntOther: return kOutfitPieceFirst + 5 * kOutfitRowMax + e.outfit;
+    }
+    return kOutfitsTabRow;
+}
+static int OutfitSection(int id) {  // the section a row of the tab is in (-1 = not one)
+    if (id >= kOutfitSecFirst && id < kOutfitSecFirst + kOutfitSecMax) return id - kOutfitSecFirst;
+    if (id == kOutfitOrigRow || (id >= kOutfitRowFirst && id < kOutfitRowFirst + kOutfitRowMax)) return outfits::kSecSets;
+    if (id >= kOutfitSlotOrigFirst && id < kOutfitSlotOrigFirst + 5) return 1 + id - kOutfitSlotOrigFirst;
+    if (id >= kOutfitPieceFirst && id < kOutfitPieceFirst + kOutfitPieceMax) return 1 + (id - kOutfitPieceFirst) / kOutfitRowMax;
+    return -1;
+}
+// The menu body draws at most 128 rows: when every section open would not fit, only the section holding the selection
+// stays open (the others show their header), so a long list never loses the selected row.
+constexpr int kOutfitRowBudget = 110;
+static int OutfitRows(int* ids, int cap) {
+    using namespace outfits;
+    Entry e[kSections + kOutfitPieceMax + kOutfitRowMax + 8];
+    const int ecap = (int)(sizeof e / sizeof e[0]);
+    const int oc = g_count < kOutfitRowMax ? g_count : kOutfitRowMax;
+    int k = BuildLayout(g_list, oc, g_collapsed, e, ecap);
+    if (k > kOutfitRowBudget) {
+        const int keep = OutfitSection(g_sel);
+        bool fold[kSections];
+        for (int i = 0; i < kSections; ++i) fold[i] = g_collapsed[i] || i != keep;
+        k = BuildLayout(g_list, oc, fold, e, ecap);
+    }
+    int n = 0;
+    for (int i = 0; i < k && n < cap; ++i) ids[n++] = OutfitEntryId(e[i]);
+    return n;
+}
 char g_reverseNote[200] = "A twice: mod OFF from the next start. Saves stay.";
 uint64_t g_reverseConfirmAt = 0;
 std::wstring g_reverseDir;  // tests point this at a temp folder; empty = the game folder
@@ -702,10 +742,11 @@ int PageRowsBody(int* out, bool selectable) {
         return n;
     }
     if (g_pages.page == pOutfits) {  // Dedicated 'Outfits' tab: outfit mods Mod Forge turned on + Original look
-        const int oc = outfits::g_count;
-        for (int i = 0; i < oc && i < kOutfitRowMax; ++i) add(kOutfitRowFirst + i);
-        if (oc) add(kOutfitOrigRow);
-        else add(kOutfitsTabRow);  // empty-state row
+        if (outfits::g_count) {  // Full sets, then Head / Body / Arms / Waist / Legs pieces, then Other
+            int ids[kOutfitSecMax + kOutfitPieceMax + kOutfitRowMax + 8];
+            const int k = OutfitRows(ids, (int)(sizeof ids / sizeof ids[0]));
+            for (int i = 0; i < k; ++i) add(ids[i]);
+        } else add(kOutfitsTabRow);  // empty-state row
         return n;
     }
     if (g_pages.page == pPatchRelease) {

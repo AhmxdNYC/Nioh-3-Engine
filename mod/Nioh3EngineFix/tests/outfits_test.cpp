@@ -228,11 +228,118 @@ static void TestGate() {
     CHECK(Blocked(h)[0] != 0);
 }
 
+// Outfits tab grouped by piece: one piece changes only its slot, pieces of different outfits mix, Original per slot.
+static void TestPieces() {
+    uint16_t w[kSets][kWords] = {};
+    w[0][0x20] = 0x0042;  // the player's own appearance change on the head
+    w[0][0x05] = 0x7777;
+    Saved sv;
+    CHECK(WearPiece(w, sv, 0x20, 0x0DF9, 0xA001, "alice") == 2);
+    CHECK(WearPiece(w, sv, 0x21, 0x2B2F, 0xB001, "yorha") == 2);  // body from another outfit: the head stays
+    CHECK(w[0][0x20] == 0xA001 && w[1][0x20] == 0xA001 && w[0][0x21] == 0xB001 && w[1][0x21] == 0xB001);
+    CHECK(!strcmp(sv.piece[0], "alice") && !strcmp(sv.piece[1], "yorha") && sv.worn[0] == 0);  // mixed: no single outfit
+    CHECK(WearPiece(w, sv, 0x20, 0x0DF9, 0xA002, "yorha") == 2 && sv.orig[0][0x20] == 0x0042);  // original stays the player's
+    CHECK(!strcmp(sv.worn, "yorha"));
+    CHECK(RestorePiece(w, sv, 0x21, 0x2B2F) == 2 && w[0][0x21] == 0 && sv.piece[1][0] == 0 && w[0][0x20] == 0xA002);
+    CHECK(RestorePiece(w, sv, 0x21, 0x2B2F) == 0);
+    // bad index / not an armor slot / id 0: nothing changes
+    CHECK(WearPiece(w, sv, 0x05, 0x0DF9, 1, "x") == 0 && WearPiece(w, sv, 0x22, 0x1234, 1, "x") == 0 &&
+          WearPiece(w, sv, 0x22, 0x07B7, 0, "x") == 0 && WearPiece(w, sv, -1, 0x07B7, 1, "x") == 0 && w[0][0x05] == 0x7777);
+    // the record keeps the pieces; an old build's record (worn only) still parses
+    char buf[4096];
+    CHECK(FormatSaved(sv, buf, sizeof buf) > 0 && strstr(buf, "piece=0df9:yorha\n"));
+    Saved back;
+    ParseSaved(buf, back);
+    CHECK(!strcmp(back.piece[0], "yorha") && back.piece[1][0] == 0 && !strcmp(back.worn, "yorha"));
+    ParseSaved("v=2\nworn=a\npiece=1234:x\npiece=zz\npiece=09a9:legs\r\n", back);
+    CHECK(!strcmp(back.worn, "a") && !strcmp(back.piece[4], "legs") && back.piece[0][0] == 0);
+    CHECK(Restore(w, sv) == 2 && w[0][0x20] == 0x0042 && sv.piece[0][0] == 0 && sv.worn[0] == 0);
+}
+
+static void TestQueue() {
+    Queue q;
+    Step a, b, c, r, h;
+    a.kind = kStepWear, a.slot = 0x0DF9, a.id = 1;
+    b.kind = kStepWear, b.slot = 0x2B2F, b.id = 2;
+    c.kind = kStepWear, c.slot = 0x0DF9, c.id = 3;  // a newer head pick replaces the queued one
+    r.kind = kStepRestoreAll;
+    h.kind = kStepRestoreSlot, h.slot = 0x2B2F;
+    q.Push(a), q.Push(b), q.Push(c);
+    CHECK(q.n == 2 && q.s[0].id == 2 && q.s[1].id == 3);
+    q.Push(h);
+    CHECK(q.n == 2 && q.s[0].id == 3 && q.s[1].kind == kStepRestoreSlot);
+    q.Push(r);  // Original look drops what was queued
+    CHECK(q.n == 1 && q.s[0].kind == kStepRestoreAll);
+    q.Push(a);
+    Step out;
+    CHECK(q.Pop(out) && out.kind == kStepRestoreAll && q.Pop(out) && out.id == 1 && !q.Pop(out) && q.n == 0);
+    for (int i = 0; i < 20; ++i) {  // never overflows
+        Step s;
+        s.kind = kStepWear, s.slot = (uint16_t)(0x100 + i), s.id = 1;
+        q.Push(s);
+    }
+    CHECK(q.n == kMaxSteps && q.s[kMaxSteps - 1].slot == 0x100 + 19);
+}
+
+// "Full sets", then Head .. Legs (each with Original), then Other for lines with no slot (an old tsv).
+static void TestLayout() {
+    const char* tsv =
+        "outfit\talice\tAlice\tF\tr\t1:0df9\t0df9:11111111,2b2f:22222222,2b2f:33333333\tlooks-checked\t\n"
+        "outfit\tyorha\tYoRHa\tFM\tr\t2:09a9\t09a9:44444444,07b7:55555555\tlooks-checked\t\n"
+        "outfit\told\tOld (test6 file)\tF\tr\t3:2b2f\n"                                        // no look column: Other
+        "outfit\tnote\tNothing\tF\t\t\t\tlooks-checked\tshown by Alice\n"                      // nothing wearable: Other
+        "outfit\tunchk\tUnchecked\tF\tr\t4:403b\t403b:66666666\tunchecked\t\n";               // a piece, not wearable
+    Outfit l[8];
+    const int n = ParseList(tsv, l, 8);
+    CHECK(n == 5);
+    CHECK(PieceMask(l[0]) == 0x3 && PieceMask(l[1]) == 0x14 && PieceMask(l[2]) == 0 && PieceMask(l[3]) == 0 && PieceMask(l[4]) == 0x8);
+    CHECK(PieceWearable(l[0], 1) && !PieceWearable(l[0], 2) && !PieceWearable(l[4], 3) && !PieceWearable(l[2], 1));
+    Entry e[64];
+    const int k = BuildLayout(l, n, nullptr, e, 64);
+    // Full sets: header, alice, yorha, unchk, Original | 5 x (header, pieces..., Original) | Other: header, old, note
+    int at = 0;
+    auto is = [&](int kind, int sec, int outfit) {
+        const bool ok = at < k && e[at].kind == kind && e[at].sec == sec && e[at].outfit == outfit;
+        ++at;
+        return ok;
+    };
+    CHECK(is(kEntHeader, 0, -1) && is(kEntSet, 0, 0) && is(kEntSet, 0, 1) && is(kEntSet, 0, 4) && is(kEntAllOriginal, 0, -1));
+    CHECK(is(kEntHeader, 1, -1) && is(kEntPiece, 1, 0) && is(kEntSlotOriginal, 1, -1));                          // head
+    CHECK(is(kEntHeader, 2, -1) && is(kEntPiece, 2, 0) && is(kEntSlotOriginal, 2, -1));                          // body (2 looks, 1 row)
+    CHECK(is(kEntHeader, 3, -1) && is(kEntPiece, 3, 1) && is(kEntSlotOriginal, 3, -1));                          // arms
+    CHECK(is(kEntHeader, 4, -1) && is(kEntPiece, 4, 4) && is(kEntSlotOriginal, 4, -1));                          // waist
+    CHECK(is(kEntHeader, 5, -1) && is(kEntPiece, 5, 1) && is(kEntSlotOriginal, 5, -1));                          // legs
+    CHECK(is(kEntHeader, 6, -1) && is(kEntOther, 6, 2) && is(kEntOther, 6, 3) && at == k);
+    // folded sections show only their header
+    bool fold[kSections] = {};
+    fold[0] = fold[2] = true;
+    const int k2 = BuildLayout(l, n, fold, e, 64);
+    CHECK(k2 == k - 4 - 2 && e[0].kind == kEntHeader && e[1].kind == kEntHeader && e[1].sec == 1);
+    // an old file with no look column at all: everything in Other, never a crash; empty / null lists
+    Outfit o2[4];
+    const int n2 = ParseList("outfit\ta\tA\tF\tr\t1:0df9\noutfit\tb\tB\tM\tr\t2:2b2f\n", o2, 4);
+    const int k3 = BuildLayout(o2, n2, nullptr, e, 64);
+    CHECK(n2 == 2 && k3 == 1 + 1 + 5 * 2 + 1 + 2 && e[k3 - 2].kind == kEntOther && e[k3 - 1].outfit == 1);
+    CHECK(BuildLayout(o2, 0, nullptr, e, 64) == 12 && BuildLayout(nullptr, 0, nullptr, e, 64) == 12);
+    CHECK(BuildLayout(l, n, nullptr, e, 3) == 3);  // capped
+    // 24 outfits with all five pieces: 1 + 24 + 1 + 5 * 26 rows
+    std::string big;
+    for (int i = 0; i < kMaxOutfits; ++i)
+        big += "outfit\ts" + std::to_string(i) + "\tS\tF\tr\t\t0df9:1,2b2f:2,07b7:3,403b:4,09a9:5\tlooks-checked\t\n";
+    Outfit lb[kMaxOutfits];
+    const int nb = ParseList(big.c_str(), lb, kMaxOutfits);
+    Entry eb[256];
+    CHECK(nb == kMaxOutfits && BuildLayout(lb, nb, nullptr, eb, 256) == 1 + 24 + 1 + 5 * 26);
+}
+
 int main() {
     TestParse();
     TestDecode();
     TestWear();
     TestSaved();
+    TestPieces();
+    TestQueue();
+    TestLayout();
     TestBlock();
     TestBusyAndRefresh();
     TestPace();

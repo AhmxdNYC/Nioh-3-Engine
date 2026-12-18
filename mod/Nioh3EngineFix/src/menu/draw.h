@@ -832,17 +832,72 @@ static bool PutNavRows(P& put, Row (&body)[128], int& nb, int& selRow, const int
             put(body, nb, 128, id == g_sel ? "> Outfits" : "  Outfits", "", "A: open", cWhite, cCyan, id == g_sel, false);
         return true;
     }
-    if (id == kOutfitOrigRow || (id >= kOutfitRowFirst && id < kOutfitRowFirst + kOutfitRowMax)) {
-        const int idx = id - kOutfitRowFirst;
-        const bool orig = id == kOutfitOrigRow;
-        if (!orig && idx >= outfits::g_count) return true;
-        const char* worn = outfits::g_saved.worn;
-        const bool on = orig ? !worn[0] : !strcmp(worn, outfits::g_list[idx].slug);
-        if (id == g_sel) selRow = nb;
-        char lab[112];
-        snprintf(lab, sizeof lab, "%s%s", id == g_sel ? "> " : "  ", orig ? "Original look" : outfits::g_list[idx].name);
-        const bool can = orig || (outfits::g_list[idx].checked && outfits::g_list[idx].nl > 0);
-        put(body, nb, 128, lab, on ? "Wearing" : "", can ? "A: wear" : "not available", id == g_sel ? cWhite : cGray, on ? cGreen : cDim, id == g_sel, false);
+    if (OutfitSection(id) >= 0) {  // Outfits tab: section header / full set / piece / Original rows
+        using namespace outfits;
+        const bool sel = id == g_sel;
+        const char* mark = sel ? "> " : "  ";
+        const Saved& sv = g_saved;
+        bool anyPiece = false;
+        for (const auto& p : sv.piece) anyPiece |= p[0] != 0;
+        char lab[128], val[48] = "";
+        const char* state = "";
+        bool can = true;
+        if (id >= kOutfitSecFirst && id < kOutfitSecFirst + kOutfitSecMax) {
+            const int sec = id - kOutfitSecFirst;
+            int cnt = 0;
+            for (int i = 0; i < g_count && i < kOutfitRowMax; ++i) {
+                const unsigned m = PieceMask(g_list[i]);
+                cnt += sec == kSecSets ? m != 0 : sec == kSecOther ? m == 0 : (int)(m >> (sec - 1) & 1);
+            }
+            const char* wearing = sec >= 1 && sec <= 5 ? sv.piece[sec - 1] : "";
+            const char* wname = wearing;
+            for (int i = 0; i < g_count; ++i)
+                if (wearing[0] && !strcmp(g_list[i].slug, wearing)) wname = g_list[i].name;
+            snprintf(lab, sizeof lab, "%s%s %s (%d)%s%s", mark, g_collapsed[sec] ? "+" : "-", SectionName(sec), cnt, wname[0] ? ": " : "", wname);
+            if (sel) selRow = nb;
+            put(body, nb, 128, lab, "", g_collapsed[sec] ? "A: open" : "A: fold", sel ? cWhite : cCyan, cDim, sel, false);
+            return true;
+        }
+        if (id == kOutfitOrigRow) {
+            snprintf(lab, sizeof lab, "%sOriginal look (every piece)", mark);
+            state = !anyPiece && !sv.worn[0] ? "Wearing" : "";
+            snprintf(val, sizeof val, "A: wear");
+        } else if (id >= kOutfitSlotOrigFirst && id < kOutfitSlotOrigFirst + 5) {
+            const int g = id - kOutfitSlotOrigFirst;
+            snprintf(lab, sizeof lab, "%sOriginal %s", mark, SectionName(1 + g));
+            state = !sv.piece[g][0] && !(sv.worn[0] && !anyPiece) ? "Wearing" : "";
+            snprintf(val, sizeof val, "A: wear");
+        } else if (id >= kOutfitRowFirst && id < kOutfitRowFirst + kOutfitRowMax) {
+            const int i = id - kOutfitRowFirst;
+            if (i >= g_count) return true;
+            const Outfit& o = g_list[i];
+            const unsigned m = PieceMask(o);
+            bool all = m != 0;
+            for (int g = 0; g < 5; ++g)
+                if (m >> g & 1) all &= !strcmp(sv.piece[g], o.slug);
+            if (!anyPiece) all = sv.worn[0] && !strcmp(sv.worn, o.slug);  // record from 2.0.11-test8: one outfit, no pieces
+            int pieces = 0;
+            for (int g = 0; g < 5; ++g) pieces += m >> g & 1;
+            snprintf(lab, sizeof lab, "%s%s (%d piece%s)", mark, o.name, pieces, pieces == 1 ? "" : "s");
+            state = all ? "Wearing" : "";
+            can = o.checked && o.nl > 0;
+            snprintf(val, sizeof val, "%s", can ? "A: wear all" : "not available");
+        } else {  // a piece (group 0..4) or an Other row (group 5)
+            const int rel = id - kOutfitPieceFirst, g = rel / kOutfitRowMax, i = rel % kOutfitRowMax;
+            if (i >= g_count) return true;
+            const Outfit& o = g_list[i];
+            if (g < 5) {
+                snprintf(lab, sizeof lab, "%s%s - %s", mark, o.name, SectionName(1 + g));
+                state = !strcmp(sv.piece[g], o.slug) || (!anyPiece && !strcmp(sv.worn, o.slug)) ? "Wearing" : "";
+                can = PieceWearable(o, g);
+            } else {
+                snprintf(lab, sizeof lab, "%s%s", mark, o.name);
+                can = false;
+            }
+            snprintf(val, sizeof val, "%s", can ? "A: wear" : "not available");
+        }
+        if (sel) selRow = nb;
+        put(body, nb, 128, lab, state, val, sel ? cWhite : cGray, state[0] ? cGreen : cDim, sel, false);
         return true;
     }
     if (id >= kHotkeyRowFirst && id < kHotkeyRowFirst + kHotkeyRowMax) {
@@ -1322,15 +1377,38 @@ static bool ExplainInfoRows(char (&what)[320], char (&effect)[320]) {
                  outfits::g_status);
         snprintf(effect, sizeof(effect), "Turn outfits on in Nioh 3 Mod Forge -> Outfits, then A / Enter here to refresh the list.");
     } else if (g_sel == kOutfitOrigRow) {
-        snprintf(what, sizeof(what), "Original look: show your equipped armor again (what you had before picking here). %s", outfits::g_status);
+        snprintf(what, sizeof(what), "Original look: every piece back to your equipped armor (what you had before picking here). %s", outfits::g_status);
         snprintf(effect, sizeof(effect), "Outfits on in Mod Forge replace their armor's look, so that armor still shows its outfit here. "
                  "For the armor's own look, turn the outfit off in Mod Forge.");
+    } else if (g_sel >= kOutfitSecFirst && g_sel < kOutfitSecFirst + kOutfitSecMax) {
+        const int sec = g_sel - kOutfitSecFirst;
+        snprintf(what, sizeof(what), "%s", sec == outfits::kSecSets ? "Full sets: one row per outfit mod. A wears every piece it provides, one piece after the other."
+                 : sec == outfits::kSecOther ? "Other: outfits whose pieces Mod Forge did not list (start Mod Forge once to check them)."
+                 : "This slot's pieces from every outfit. Pick one per slot to mix outfits; 'Original' puts your own armor back here.");
+        snprintf(effect, sizeof(effect), "A / Enter folds or opens this section (Left folds, Right opens). %s", outfits::g_status);
+    } else if (g_sel >= kOutfitSlotOrigFirst && g_sel < kOutfitSlotOrigFirst + 5) {
+        snprintf(what, sizeof(what), "Original %s: show your equipped armor's %s again; other pieces stay. %s", outfits::SectionName(1 + g_sel - kOutfitSlotOrigFirst),
+                 outfits::SectionName(1 + g_sel - kOutfitSlotOrigFirst), outfits::g_status);
+        snprintf(effect, sizeof(effect), "Applies once you are in control in the field.");
+    } else if (g_sel >= kOutfitPieceFirst && g_sel < kOutfitPieceFirst + kOutfitPieceMax &&
+               (g_sel - kOutfitPieceFirst) % kOutfitRowMax < outfits::g_count) {
+        const int g = (g_sel - kOutfitPieceFirst) / kOutfitRowMax;
+        const auto& o = outfits::g_list[(g_sel - kOutfitPieceFirst) % kOutfitRowMax];
+        if (g < 5)
+            snprintf(what, sizeof(what), "%s - %s only; your other pieces stay as they are. %s%s%s", o.name, outfits::SectionName(1 + g),
+                     o.female && !o.male ? "Made for female characters (others keep their own look). " : "",
+                     !o.checked ? "Not checked yet: start Nioh 3 Mod Forge once. " : !outfits::PieceWearable(o, g) ? "Not offered: " : "",
+                     o.checked && !outfits::PieceWearable(o, g) ? o.note : "");
+        else
+            snprintf(what, sizeof(what), "%s: %s", o.name, !o.checked ? "not checked yet - start Nioh 3 Mod Forge once." : o.note[0] ? o.note : "no piece Mod Forge could offer.");
+        snprintf(effect, sizeof(effect), "%s%sShows it over what you wear (the game's appearance change, saved with your save). "
+                 "Applies once you are in control in the field.", outfits::g_status, outfits::g_status[0] ? " " : "");
     } else if (g_sel >= kOutfitRowFirst && g_sel < kOutfitRowFirst + kOutfitRowMax && g_sel - kOutfitRowFirst < outfits::g_count) {
         const auto& o = outfits::g_list[g_sel - kOutfitRowFirst];
         snprintf(what, sizeof(what), "%s%s%s. %s%s%s", o.name, o.replaces[0] ? " - replaces " : "", o.replaces,
                  o.female && !o.male ? "Made for female characters (others keep their own look). " : "",
                  !o.checked ? "Not checked yet: start Nioh 3 Mod Forge once. " : o.note[0] ? "Not offered: " : "", o.checked ? o.note : "");
-        snprintf(effect, sizeof(effect), "%s%sShows it over what you wear (the game's appearance change, saved with your save). "
+        snprintf(effect, sizeof(effect), "%s%sWears every piece it provides, one after another (other slots stay). "
                  "Applies once you are in control in the field.", outfits::g_status, outfits::g_status[0] ? " " : "");
     } else if (g_sel >= kHotkeyRowFirst && g_sel < kHotkeyRowFirst + kHotkeyRowMax) {
         const int idx = g_sel - kHotkeyRowFirst;

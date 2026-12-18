@@ -115,7 +115,13 @@ constexpr int kPtclTabRow = kOutfitRowFirst + kOutfitRowMax;     // QoL & Visual
 constexpr int kTabOrderRowFirst = kPtclTabRow + 1;            // Menu -> Mod Menu: one row per top tab (move / hide)
 constexpr int kTabOrderRowMax = 48;                            // == kMaxPacks (static_assert in menu/actions.h)
 constexpr int kTabOrderResetRow = kTabOrderRowFirst + kTabOrderRowMax;  // "Reset tab order"
-constexpr int kMenuRowCap = kTabOrderResetRow + 1;
+// Outfits tab grouped by piece: section headers (A folds), per-slot "Original", one row per (slot, outfit). Append-only ids.
+constexpr int kOutfitSecFirst = kTabOrderResetRow + 1;            // == outfits::kSections header rows (Full sets .. Other)
+constexpr int kOutfitSecMax = 7;
+constexpr int kOutfitSlotOrigFirst = kOutfitSecFirst + kOutfitSecMax;  // "Original" per slot (head .. legs)
+constexpr int kOutfitPieceFirst = kOutfitSlotOrigFirst + 5;       // + group * kOutfitRowMax + outfit; group 5 = Other
+constexpr int kOutfitPieceMax = 6 * kOutfitRowMax;
+constexpr int kMenuRowCap = kOutfitPieceFirst + kOutfitPieceMax;
 static_assert(patchnotes::kReleaseN <= kPatchRelMax, "patch notes: more releases than menu rows (gen_patch_notes.py KEEP)");
 inline int g_patchRel = 0;  // release shown on pPatchRelease
 const char* ModTabTitle(int i);  // menu/modtabs.h (TASK #197309)

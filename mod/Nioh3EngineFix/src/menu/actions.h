@@ -595,8 +595,22 @@ void Change(int id, int dir) {
     if (id == kHotkeysTabRow) { if (dir >= 0) { hotkeys::Refresh(); EnterPage(pHotkeys); } return; }
     if (id >= kHotkeyRowFirst && id < kHotkeyRowFirst + kHotkeyRowMax) { if (dir == 0) hotkeys::Refresh(); return; }
     if (id == kOutfitsTabRow) { if (dir >= 0) { outfits::Refresh(); if (g_pages.page != pOutfits) EnterPage(pOutfits); } return; }
-    if (id == kOutfitOrigRow) { if (dir == 0) outfits::Request(-1); return; }
-    if (id >= kOutfitRowFirst && id < kOutfitRowFirst + kOutfitRowMax) { if (dir == 0 && id - kOutfitRowFirst < outfits::g_count) outfits::Request(id - kOutfitRowFirst + 1); return; }
+    if (id == kOutfitOrigRow) { if (dir == 0) outfits::RequestOriginal(-1); return; }
+    if (id >= kOutfitRowFirst && id < kOutfitRowFirst + kOutfitRowMax) { if (dir == 0 && id - kOutfitRowFirst < outfits::g_count) outfits::RequestSet(id - kOutfitRowFirst); return; }
+    if (id >= kOutfitSecFirst && id < kOutfitSecFirst + kOutfitSecMax) {  // fold / open a section: A toggles, Left folds, Right opens
+        bool& c = outfits::g_collapsed[id - kOutfitSecFirst];
+        c = dir == 0 ? !c : dir < 0;
+        return;
+    }
+    if (id >= kOutfitSlotOrigFirst && id < kOutfitSlotOrigFirst + 5) { if (dir == 0) outfits::RequestOriginal(id - kOutfitSlotOrigFirst); return; }
+    if (id >= kOutfitPieceFirst && id < kOutfitPieceFirst + kOutfitPieceMax) {
+        const int g = (id - kOutfitPieceFirst) / kOutfitRowMax, i = (id - kOutfitPieceFirst) % kOutfitRowMax;
+        if (dir == 0 && i < outfits::g_count) {
+            if (g < 5) outfits::RequestPiece(i, g);
+            else outfits::RequestSet(i);  // Other: no pieces listed; says why nothing can be shown
+        }
+        return;
+    }
     if (id == kQolTabRow) { if (dir >= 0) EnterPage(pQolGeneral); return; }
     if (id == kPtclTabRow) { if (dir >= 0) EnterPage(pQolParticles); return; }
     if (id == kPatchNotesRow) { if (dir >= 0) { LoadPatchOwnRefs(); EnterPage(pPatchNotes); } return; }
