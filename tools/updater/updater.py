@@ -11,9 +11,11 @@ import os
 from pathlib import Path
 import re
 import shutil
+import ssl
 import subprocess
 import sys
 import tempfile
+import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
@@ -157,15 +159,138 @@ def count_update(old, new, url=COUNT_URL, opener=None):
         return False
 
 
-def fetch(url, limit=MAX_FILE):
+# Download transports, tried in this order (player report "[SSL: INVALID_SESSION_ID] invalid session id").
+# That error comes from OpenSSL when the TLS 1.3 ServerHello does not echo the session id the client sent,
+# which is what an HTTPS-scanning antivirus, firewall or proxy does when it rewrites the handshake. It never
+# happens on a clean connection, so retrying the same way rarely helps:
+#   "python"      : bundled OpenSSL, fresh SSLContext + connection per attempt (no session reuse), retried once
+#   "python-tls12": bundled OpenSSL capped at TLS 1.2 (no 1.3 session-id echo check; old scanners speak 1.2)
+#   "system"      : Windows' own TLS stack via %SystemRoot%\System32\curl.exe (Schannel), else PowerShell;
+#                   the same stack browsers and Mod Forge use, which AV scanners are built to work with.
+# Whichever transport works first is used for every later file of this run. SHA256 checks are unchanged:
+# update() still verifies every downloaded file against the manifest, whatever transport fetched it.
+TRANSPORTS = ("python", "python", "python-tls12", "system")
+RETRY_DELAYS = (0, 1, 2, 3)  # seconds before each transport attempt
+_preferred = 0  # index into TRANSPORTS of the last transport that worked
+_sleep = time.sleep
+
+
+def _ssl_context(tls12=False):
+    ctx = ssl.create_default_context()  # new context per attempt: nothing (sessions, tickets) carries over
+    if tls12:
+        ctx.maximum_version = ssl.TLSVersion.TLSv1_2
+    return ctx
+
+
+def _fetch_python(url, limit, tls12=False):
     # GET only; no cookies, machine identifiers or uploads (the one update count is count_update).
-    req = urllib.request.Request(https(url), headers={"User-Agent": "Nioh3Updater/1"})
-    with urllib.request.build_opener(SecureRedirect()).open(req, timeout=30) as r:
+    req = urllib.request.Request(https(url), headers={"User-Agent": "Nioh3Updater/1", "Connection": "close"})
+    opener = urllib.request.build_opener(SecureRedirect(), urllib.request.HTTPSHandler(context=_ssl_context(tls12)))
+    with opener.open(req, timeout=30) as r:
         https(r.geturl())
         data = r.read(limit + 1)
     if len(data) > limit:
         raise ValueError("Download exceeds size limit")
     return data
+
+
+def _system_downloaders():
+    if os.name == "nt":
+        root = Path(os.environ.get("SystemRoot") or r"C:\Windows") / "System32"
+        curl = root / "curl.exe"
+        if curl.is_file():
+            yield "curl", str(curl)
+        ps = root / "WindowsPowerShell/v1.0/powershell.exe"
+        if ps.is_file():
+            yield "powershell", str(ps)
+    else:
+        curl = shutil.which("curl")
+        if curl:
+            yield "curl", curl
+
+
+_PS_DOWNLOAD = ("$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue';"
+                "[Net.ServicePointManager]::SecurityProtocol=[Net.ServicePointManager]::SecurityProtocol -bor 3072;"
+                "Invoke-WebRequest -UseBasicParsing -MaximumRedirection 10 -TimeoutSec 300 "
+                "-UserAgent 'Nioh3Updater/1' -Uri $env:NIOH3_UPDATER_URL -OutFile $env:NIOH3_UPDATER_OUT")
+
+
+def _fetch_system(url, limit, run=subprocess.run):
+    url = https(url)
+    errors = []
+    for kind, exe in _system_downloaders():
+        fd, out = tempfile.mkstemp(prefix="nioh3-dl-")
+        os.close(fd)
+        try:
+            env = dict(os.environ)
+            if kind == "curl":
+                # https only, also on redirects; Schannel on Windows (revocation best-effort: some AV
+                # scanners block the CRL/OCSP lookup Schannel would otherwise insist on).
+                cmd = [exe, "--silent", "--show-error", "--fail", "--location", "--max-redirs", "10",
+                       "--proto", "=https", "--proto-redir", "=https", "--max-filesize", str(limit),
+                       "--connect-timeout", "30", "--max-time", "600", "--user-agent", "Nioh3Updater/1",
+                       "--output", out, url]
+                if os.name == "nt":
+                    cmd[1:1] = ["--ssl-revoke-best-effort"]
+            else:
+                env.update(NIOH3_UPDATER_URL=url, NIOH3_UPDATER_OUT=out)  # passed by env: never parsed as code
+                cmd = [exe, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", _PS_DOWNLOAD]
+            flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            r = run(cmd, capture_output=True, text=True, timeout=900, env=env, creationflags=flags)
+            if r.returncode != 0:
+                errors.append(f"{kind}: {(r.stderr or r.stdout or '').strip()[-300:] or 'exit ' + str(r.returncode)}")
+                continue
+            with open(out, "rb") as f:
+                data = f.read(limit + 1)
+            if len(data) > limit:
+                raise ValueError("Download exceeds size limit")
+            return data
+        except (OSError, subprocess.SubprocessError) as e:
+            errors.append(f"{kind}: {e}")
+        finally:
+            with contextlib.suppress(OSError):
+                os.unlink(out)
+    raise OSError("system downloader failed: " + ("; ".join(errors) or "no curl.exe or PowerShell found"))
+
+
+def _retryable(e):
+    """Network/TLS trouble worth another transport. HTTP 4xx, bad URLs and size limits are not."""
+    if isinstance(e, urllib.error.HTTPError):
+        return e.code >= 500 or e.code in (408, 429)
+    if isinstance(e, urllib.error.URLError):
+        return isinstance(e.reason, (OSError, ssl.SSLError)) or "ssl" in str(e.reason).lower()
+    return isinstance(e, (OSError, ssl.SSLError, TimeoutError, ConnectionError, EOFError)) or \
+        type(e).__module__ == "http.client"
+
+
+def _attempt(transport, url, limit):
+    if transport == "system":
+        return _fetch_system(url, limit)
+    return _fetch_python(url, limit, tls12=transport == "python-tls12")
+
+
+def fetch(url, limit=MAX_FILE):
+    global _preferred
+    https(url)
+    first = None
+    order = list(range(_preferred, len(TRANSPORTS))) + list(range(_preferred))  # last good one first
+    for n, i in enumerate(order):
+        if n:
+            _sleep(RETRY_DELAYS[min(n, len(RETRY_DELAYS) - 1)])
+        try:
+            data = _attempt(TRANSPORTS[i], url, limit)
+        except Exception as e:
+            if not _retryable(e):
+                raise
+            first = first or e
+            continue
+        _preferred = i  # later files start with the transport that worked
+        return data
+    raise OSError(
+        f"{first} (also failed with TLS 1.2 and with Windows' own downloader). Something on this PC or network "
+        "is blocking secure downloads, often an antivirus 'HTTPS scanning' / 'web shield' feature or a proxy. "
+        "Update from Mod Forge instead, or download the zip from "
+        "https://github.com/AhmxdNYC/Nioh-3-Engine/releases/latest")
 
 
 def validate(m):
