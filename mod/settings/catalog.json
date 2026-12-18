@@ -3276,7 +3276,7 @@
       {
         "section": "ExtraPerf",
         "key": "XPRT",
-        "label": "XPRT",
+        "label": "Particles",
         "default": "0",
         "kind": "choice",
         "lo": 0,
@@ -3286,7 +3286,7 @@
         "mode": "NextLaunch",
         "live": "",
         "legacy": "kEp7",
-        "help": "Changes the picture. 0 uses the game values; startup preference requires Save and restart. Live controls are in Extra performance.",
+        "help": "Particles (both GPU and CPU effects): 0 full, 1 = 75 %, 2 = 50 %, 3 = 25 %, 4 = fewest. Every effect is thinned evenly and keeps at least one particle, so no spark, hit or Ki effect disappears. Live row: Extra performance > Particles.",
         "group": 4,
         "experimental": true,
         "optional": false
@@ -3408,11 +3408,11 @@
         "lo": 0,
         "hi": 0,
         "step": 0,
-        "choices": "100|75|50",
+        "choices": "100|75|50|25|10",
         "mode": "NextLaunch",
         "live": "",
         "legacy": "",
-        "help": "Share of particles each effect emits (sparks, embers, hit effects): 100 is the game, 75 and 50 thin them out without removing any effect. The live row is in Extra performance.",
+        "help": "Old key, kept so older ini files still load: it now sets the same Particles level as XPRT (the stronger of the two wins). Saving writes both. Use Particles instead.",
         "group": 4,
         "experimental": true,
         "optional": false

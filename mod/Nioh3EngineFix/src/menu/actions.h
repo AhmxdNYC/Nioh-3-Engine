@@ -685,7 +685,7 @@ void Change(int id, int dir) {
         VrsValuesChanged();
     } else if (id == kRd) {  // left/right steps 0.05; A returns to 1.00. Falls through so the ini is marked dirty.
         extraperf::StepRd(dir);
-    } else if (id == kPam) {  // #151195: Left/Right 100 / 75 / 50; A returns to 100. Falls through so the ini is marked dirty.
+    } else if (id == kPam) {  // #151195 (hidden row): Left/Right steps the Particles level; A returns to full. Falls through so the ini is marked dirty.
         extraperf::StepPam(dir);
     } else if (id == kSharp) {  // #67772: Left/Right step, A cycles (wraps to the game's value)
         const int l = extraperf::SharpLevel(), nl = extraperf::kSharpLevels;

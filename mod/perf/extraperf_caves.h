@@ -9,8 +9,13 @@ extern "C" {
 void caveGiScale();   // GIS1-4: call GiScaleLookup, xmm0 = max(xmm0 * ep_giMul, ep_giMin)
 void caveMeshLod();   // EPL1: call ApplyMeshletLodScales(rcx, rdx), then ExtraPerfLodC(rcx)
 void caveFxSim();     // EPF1: replaces movss [g_ViewGpuEffectSimFraction], xmm1  (stores xmm1 * ep_fxMul)
-void caveParticleSpawn();  // #151195 PAM1: EmitterEmit spawn count x ep_pamMul (bursts keep >= 1)
+void caveParticleSpawn();  // #151195 PAM1: EmitterEmit spawn count x ep_pamMul (floor 1 per emitter, debt in rax)
+void caveParticleStore();  // #151195 PAM2: stores that debt in the emitter accumulator instead of the remainder
 void caveFxDraw();    // EPF2: replaces movss [g_ViewGpuEffectDrawFraction], xmm2 (stores xmm2 * ep_fxMul)
+void caveFxKeepA();  // EPK1-4: XPRT keeps a share of every GPU effect pool (>= 1 group each) instead of dropping later pools
+void caveFxKeepB();
+void caveFxKeepC();
+void caveFxKeepD();
 void caveRenderDims();  // XRS1-4: call RenderDimsGet(rcx = out), then ExtraPerfResC(out): {w, h} x ep_resMul
 void ExtraPerfResC(uint32_t* dims);
 extern uintptr_t ep_resOrig;

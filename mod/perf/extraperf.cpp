@@ -32,9 +32,13 @@ volatile uint64_t ep_pamSpawned = 0;
 uintptr_t ep_vfxGpuBase = 0;
 volatile uint32_t ep_vfxPeakGrp = 0;
 volatile uint32_t ep_vfxPeakPart = 0;
+// XPRT even thinning (EPK1-4 caveFxKeepA-D): share of each GPU effect pool's groups kept, x 65536. >= 0x10000 = the
+// engine's own budget compare (level 0, or [ExtraPerf] XPRTMode = 1).
+uint32_t ep_fxKeep16 = 0x10000;
 }
 
 namespace extraperf {
+uint32_t FxKeep16(int level, int mode);
 namespace {
 
 void (*g_log)(const char*, ...) = nullptr;
@@ -56,7 +60,7 @@ const OptDef kOpt[kNumOpts] = {
     {"XSHF", 3, {"game", "2 taps", "1 tap"}},
     {"XLOD", 4, {"game", "x1.5 coarser", "x2 coarser", "x3 coarser"}},
     {"XTER", 4, {"game", "70 %", "40 %", "20 %"}},
-    {"XPRT", 5, {"game", "75 %", "50 %", "25 %", "off"}},
+    {"XPRT", 5, {"full", "75 %", "50 %", "25 %", "fewest"}},  // "Particles": GPU groups + CPU emitters; 4 = one group per effect pool (XPRTMode 1: off)
     {"XAO", 2, {"game", "off"}},
     {"XPOST", 3, {"game", "blur + DOF off", "+ bloom off"}},
     {"XFOGS", 3, {"game", "75 % grid", "50 % grid"}},              // #67772
@@ -102,7 +106,9 @@ volatile LONG g_res = 0;          // scale this process is running
 volatile LONG g_resPending = 0;   // scale a save writes; preset picks do not copy it into g_res (#80507)
 bool g_resInst = false;
 bool g_rdChars = false;  // GH #142: [ExtraPerf] RenderDistanceCharacters (default 0)
-volatile LONG g_pamPct = 100;  // #151195: 100 / 75 / 50. Not part of any preset.
+// #151195 ParticleAmount = the CPU half of the one "Particles" setting (XPRT level): CPU emitter share per level. Level 4
+// (fewest) keeps 10 %: every emitter still emits its first particle (caveParticleSpawn floor), then one in ten.
+const int kPamPctLv[5] = {100, 75, 50, 25, 10};
 bool g_pamInst = false;
 volatile LONG g_rdPct = 100;  // #67225: 50..100, step 5. 100 = the game's distance. Handheld 60 sets 70; other presets leave it alone.
 bool g_rdFromPreset = false;
@@ -116,6 +122,8 @@ const char* const kPresetName[kNumPresets] = {"game (all off)", "Optimized with 
 bool g_wanted = false;
 volatile LONG g_level[kNumOpts] = {};
 bool g_rco = false, g_gi = false, g_lod = false, g_fx = false;
+bool g_fxKeep = false;   // EPK1-4 installed: XPRT thins every effect pool instead of dropping the later pools whole
+int g_fxMode = 0;        // [ExtraPerf] XPRTMode: 0 = even thinning (default), 1 = the engine's first-come budget (old)
 
 // level -> value tables
 const int kCloudMax[4] = {0, 128, 64, 32}, kCloudMin[4] = {0, 24, 16, 8};
@@ -247,16 +255,15 @@ void UpdateCaveData() {
     ep_giMul = kGiMul[gi];
     ep_giMin = gi ? 0.1f : 0.0f;
     ep_fxMul = kFxMul[fx];
+    ep_fxKeep16 = FxKeep16(fx, g_fxMode);
     const int r = g_res;
     ep_resMul = kResMul[r >= 0 && r < kResLevels ? r : 0];
     int pct = (int)g_rdPct;
     if (pct < 50) pct = 50;
     if (pct > 100) pct = 100;
     ep_rdMul = (float)pct / 100.0f;
-    ep_pamMul = (float)g_pamPct / 100.0f;
+    ep_pamMul = (float)kPamPctLv[fx >= 0 && fx < 5 ? fx : 0] / 100.0f;
 }
-
-int SnapPam(int pct) { return pct >= 88 ? 100 : pct >= 63 ? 75 : 50; }
 
 int SnapRd(int pct) {
     if (pct < 50) pct = 50;
@@ -268,6 +275,14 @@ int SnapRd(int pct) {
 }
 
 }  // namespace
+
+// XPRT level -> the share of every GPU effect pool's groups the EPK caves keep (x 65536). Level 0 and XPRTMode = 1 give
+// 0x10000: the caves then run the engine's own compare. Level 4 keeps one group per pool (never "off").
+uint32_t FxKeep16(int level, int mode) {
+    if (mode != 0 || level <= 0 || level >= 5) return 0x10000u;
+    return (uint32_t)(kFxMul[level] * 65536.0f + 0.5f);
+}
+
 
 void Configure(const StartInfo& si) {
     g_log = si.log;
@@ -309,8 +324,14 @@ void Configure(const StartInfo& si) {
             g_rdFromPreset = true;
         }
     }
-    // #151195 ParticleAmount: not a preset field either.
-    g_pamPct = SnapPam((int)GetPrivateProfileIntW(L"ExtraPerf", L"ParticleAmount", 100, ini));
+    // #151195 ParticleAmount (<= 2.0.11 its own menu row) is now the CPU half of XPRT "Particles". An older ini keeps working:
+    // the stronger of XPRT and ParticleAmount wins (a save writes both keys at the same level, so they agree from then on).
+    {
+        const int pl = PamLevel((int)GetPrivateProfileIntW(L"ExtraPerf", L"ParticleAmount", 100, ini));
+        if (pl > g_level[kParticles]) g_level[kParticles] = pl;
+    }
+    // XPRT: 0 = thin every effect pool evenly (each keeps >= 1 group), 1 = the engine's budget (later pools dropped whole)
+    g_fxMode = GetPrivateProfileIntW(L"ExtraPerf", L"XPRTMode", 0, ini) == 1 ? 1 : 0;
     // GH #142: the character limit at UpdateCharacterLodDistance is the actor ACTIVATION distance (+0xAE14), not only a
     // draw distance. Scaled to 0.50, a far camera (battle-scroll / cutscene camera) switched the player's own character off
     // and it stayed invisible. Characters keep the game's distance unless the ini asks for the old behaviour.
@@ -387,23 +408,19 @@ void StepRd(int dir) {
     if (dir == 0) SetRdPct(100);
     else SetRdPct((int)g_rdPct + (dir > 0 ? 5 : -5));
 }
-int PamPct() { return (int)g_pamPct; }
-void SetPamPct(int pct) {
-    pct = SnapPam(pct);
-    const LONG old = InterlockedExchange(&g_pamPct, pct);
-    UpdateCaveData();
-    if (old != pct) XLOG("EXTRA: ParticleAmount -> %d%%%s", pct, g_pamInst ? "" : " - not installed");
-}
-void StepPam(int dir) {
-    const int p = (int)g_pamPct;
-    if (dir == 0) SetPamPct(100);
-    else if (dir > 0) SetPamPct(p >= 75 ? 100 : 75);
-    else SetPamPct(p <= 75 ? 50 : 75);
+// ParticleAmount percent -> Particles level (the nearest of 100 / 75 / 50 / 25 / 10).
+int PamLevel(int pct) { return pct >= 88 ? 0 : pct >= 63 ? 1 : pct >= 38 ? 2 : pct >= 18 ? 3 : 4; }
+int PamPctForLevel(int level) { return kPamPctLv[level >= 0 && level < 5 ? level : 0]; }
+int PamPct() { return PamPctForLevel((int)g_level[kParticles]); }
+void SetPamPct(int pct) { SetLevel(kParticles, PamLevel(pct)); }
+void StepPam(int dir) {  // +1 = more particles
+    const int l = (int)g_level[kParticles];
+    SetLevel(kParticles, dir == 0 ? 0 : dir > 0 ? (l > 0 ? l - 1 : 0) : (l < 4 ? l + 1 : 4));
 }
 bool PamAvailable() { return g_pamInst; }
 void SetPamInstalled(bool ok) {
     g_pamInst = ok;
-    XLOG("EXTRA: particle amount %s (ParticleAmount %d%%)", ok ? "installed" : "NOT installed", (int)g_pamPct);
+    XLOG("EXTRA: particle amount %s (ParticleAmount %d%%)", ok ? "installed" : "NOT installed", PamPct());
 }
 bool RdAvailable() { return g_rdDraw || g_rdPlace || g_rdChar || g_rdProp; }
 void SetRdDraw(uintptr_t orig) {
@@ -435,6 +452,13 @@ void SetFxInstalled(void* sim, void* draw) {
          sim, draw);
 }
 
+void SetFxKeepInstalled(bool ok) {
+    g_fxKeep = ok;
+    XLOG("EXTRA: GPU particle even thinning %s (XPRTMode %d, keep x%.3f)", ok ? "installed" : "NOT installed - XPRT uses the engine budget",
+         g_fxMode, (double)ep_fxKeep16 / 65536.0);
+}
+bool FxEven() { return g_fxKeep && g_fxMode == 0; }
+
 int Count() { return kNumOpts; }
 const char* Key(int o) { return o >= 0 && o < kNumOpts ? kOpt[o].key : ""; }
 int Levels(int o) { return o >= 0 && o < kNumOpts ? kOpt[o].levels : 1; }
@@ -446,7 +470,7 @@ bool Available(int o) {
     switch (o) {
         case kGi: return g_gi;
         case kGeometry: return g_lod;
-        case kParticles: return g_fx;
+        case kParticles: return g_fx || g_pamInst;
         default: return g_rco && o >= 0 && o < kNumOpts;
     }
 }
@@ -629,7 +653,7 @@ void StatusLine(char* buf, unsigned n) {
     if (k > 0 && (unsigned)k < n) {  // #151195: scaled emitter calls since the last line (0 at 100 %)
         static uint64_t pp = 0;
         const uint64_t c = ep_pamCalls;
-        k += snprintf(buf + k, n - k, " ParticleAmount=%d%%%s scaled emits %llu;", (int)g_pamPct, g_pamInst ? "" : "(n/a)",
+        k += snprintf(buf + k, n - k, " ParticleAmount=%d%%%s scaled emits %llu;", PamPct(), g_pamInst ? "" : "(n/a)",
                       (unsigned long long)(c - pp));
         pp = c;
     }
