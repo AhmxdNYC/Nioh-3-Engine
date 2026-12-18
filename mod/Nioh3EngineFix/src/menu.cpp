@@ -259,6 +259,7 @@ void Configure(const Host& h) {
     g_cfg.panelPosX = std::clamp((int)GetPrivateProfileIntW(L"Menu", L"PanelOffsetX", 0, f), -100, 100);
     g_cfg.panelPosY = std::clamp((int)GetPrivateProfileIntW(L"Menu", L"PanelOffsetY", 0, f), 0, 100);
     g_cfg.panelHeightPct = std::clamp((int)GetPrivateProfileIntW(L"Menu", L"PanelHeight", 66, f), 50, 90);
+    g_cfg.rememberPos = GetPrivateProfileIntW(L"Menu", L"RememberPosition", 1, f) ? 1 : 0;
     {
         wchar_t tb[1024];
         char nb[1024];

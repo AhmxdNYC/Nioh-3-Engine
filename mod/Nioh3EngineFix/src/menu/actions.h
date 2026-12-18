@@ -13,6 +13,9 @@ struct PackTab {
 int BuildPackTabs(PackTab* out, int cap);
 int BuildAllPackTabs(PackTab* out, int cap);
 static void EnterFirstVisibleTab();
+int CurrentDest();
+const char* TabName(int id);
+int PageRows(int* out, bool selectable);
 void EnterFirstTab() {
     ClearPackSubMemory();
     g_pages.Reset();
@@ -27,6 +30,27 @@ void EnterFirstTab() {
     }
 }
 
+// test8: reopening the menu returns to where the player left it (tab, sub-tab, page, row; the scroll follows the row).
+// The first open of a game session, RememberPosition=0, or a remembered tab that is gone now (Combat & Practice outside
+// Training, Saves away from the title screen, a hidden tab) -> the first tab of the strip. Before this the open shortcut
+// jumped to the Training / Boss Matches page whenever Nioh3Training reported a mode (user: "always lands on Combat practice").
+struct MenuSpot {
+    bool valid = false;
+    bool hosted = false;
+    int dest = 0;
+    int sel = 0;
+    menu_nav::Trail<> pages;
+};
+MenuSpot g_spot;
+static void RememberSpot() {
+    if (!g_open) return;
+    g_spot.valid = true;
+    g_spot.hosted = g_rematchPage;
+    g_spot.dest = CurrentDest();
+    g_spot.sel = g_sel;
+    g_spot.pages = g_pages;
+}
+static bool RestoreSpot();
 void Open(const char* how) {
     RefreshButtonStyle();  // UO #10
     InterlockedExchange(&g_pressed, 0);
@@ -35,7 +59,7 @@ void Open(const char* how) {
     g_reportAnchorTick = 0;  // GH #238: a new menu session; the Report box sets it when it opens
     InterlockedExchange(&g_open, 1);
     MessageBeep(MB_OK);  // audible confirmation of the hold gesture, even if the overlay can't draw
-    EnterFirstTab();
+    if (!RestoreSpot()) EnterFirstTab();
     for (auto& repeat : g_rep) repeat = 0;
     MLOG("opened (%s) - game pad%s input is held neutral while open", how, g_keyHooked ? " and navigation-key" : "");
     inputlog::NoteMenu("open", PageName(g_pages.page), "", "", "");
@@ -43,6 +67,7 @@ void Open(const char* how) {
 
 void CloseReportBoxOnMenuClose();
 void Close(const char* how) {
+    RememberSpot();
     modcharts::Hide(true);
     CloseRematchHostPage();
     for (PadSlot& s : g_pad) s.latch = true;
@@ -1265,6 +1290,32 @@ static void EnterFirstVisibleTab() {
         for (int j = 0; j < packs[i].subCount; ++j)
             if (OpenTabDest(packs[i].subs[j], "first tab")) return;
     }
+}
+
+static bool RestoreSpot() {
+    if (!g_cfg.rememberPos || !g_spot.valid || !g_spot.dest) return false;
+    PackTab packs[kMaxPacks];
+    const int n = BuildPackTabs(packs, kMaxPacks);
+    bool shown = false;
+    for (int i = 0; i < n && !shown; ++i)
+        for (int j = 0; j < packs[i].subCount; ++j) shown |= packs[i].subs[j] == g_spot.dest;
+    if (!shown) return false;  // that tab is not on the strip now
+    g_pages.Reset();
+    if (!OpenTabDest(g_spot.dest, "reopen")) return false;  // enters the tab the normal way (refreshes its data; hosted: resumes)
+    if (g_spot.hosted) return g_rematchPage;
+    {   // deeper pages of that tab (a selected save, a release's notes): only when the saved trail starts with this tab
+        const auto& sp = g_spot.pages;
+        bool same = sp.depth > g_pages.depth && sp.pages[g_pages.depth] == g_pages.page;
+        for (int k = 0; same && k < g_pages.depth; ++k) same = sp.pages[k] == g_pages.pages[k];
+        if (same) g_pages = sp;
+    }
+    int rows[kMenuRowCap];
+    const int nr = PageRows(rows, true);
+    for (int i = 0; i < nr; ++i)
+        if (rows[i] == g_spot.sel) { g_sel = g_spot.sel; break; }
+    if (CurrentDest() != g_spot.dest) return false;
+    MLOG("reopened where it was closed: %s", TabName(g_spot.dest));
+    return true;
 }
 
 // LT / RT (or [ / ] on keyboard) step across sub-tabs inside the active Pack tab.

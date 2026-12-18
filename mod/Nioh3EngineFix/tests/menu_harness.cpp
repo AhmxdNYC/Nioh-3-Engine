@@ -1,6 +1,9 @@
 #define _CRT_SECURE_NO_WARNINGS
 // Exercise the real menu.cpp model and input feed; no game, graphics, hooks or files.
 #include "../src/menu.cpp"
+// test8: menu tests open the menu many times and expect the first tab each time; reopen-where-left is tested explicitly
+// in menu_tabbar_test (g_cfg.rememberPos = 1 there).
+static const int g_testRememberOff = (menu::g_cfg.rememberPos = 0, 0);
 #include <cstdlib>
 #include <string>
 #include <vector>

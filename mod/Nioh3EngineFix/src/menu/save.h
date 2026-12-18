@@ -127,6 +127,7 @@ void StartSave() {
         };
         add(L"Menu", L"TabOrder", w(g_cfg.tabOrder));
         add(L"Menu", L"TabHidden", w(g_cfg.tabHidden));
+        add(L"Menu", L"RememberPosition", g_cfg.rememberPos ? L"1" : L"0");
     }
     add(L"Overlay", L"FrameTime", b(o.frameTime != 0));
     add(L"Overlay", L"SpeedFactor", b(o.speed != 0));

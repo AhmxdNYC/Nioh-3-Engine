@@ -36,9 +36,9 @@ int main() {
  g_cfg.layout=0;g_rematchSession=0;g_rematchPage=false;g_rematchAwait=false;g_rematchView.flags=0;
  savefiles::testAllowed=true;Open("tabs");CHECK(g_pages.page==pModsList);
  PackTab packs[kMaxPacks];const int np=BuildPackTabs(packs,kMaxPacks);
- CHECK(np==8 && packs[0].label=="Mods" && packs[1].label=="Menu" && packs[2].label=="Optimize" && packs[3].label=="Report/Notes" && packs[4].label=="Hotkeys" && packs[5].label=="QoL & Visuals" && packs[6].label=="HUD & Meters" && packs[7].label=="Saves");
+ CHECK(np==9 && packs[0].label=="Mods" && packs[1].label=="Menu" && packs[2].label=="Optimize" && packs[3].label=="Report/Notes" && packs[4].label=="Hotkeys" && packs[5].label=="QoL & Visuals" && packs[6].label=="Outfits" && packs[7].label=="HUD & Meters" && packs[8].label=="Saves");  // test8: Outfits is a top tab
  CHECK(packs[3].subCount==2 && packs[3].subs[0]==kReportTabRow && packs[3].subs[1]==kPatchNotesRow);  // Report + Patch Notes merged
- savefiles::testAllowed=false;{PackTab p2[kMaxPacks];CHECK(BuildPackTabs(p2,kMaxPacks)==7);}  // #79548: Saves leaves the strip while save actions are locked
+ savefiles::testAllowed=false;{PackTab p2[kMaxPacks];CHECK(BuildPackTabs(p2,kMaxPacks)==8);}  // #79548: Saves leaves the strip while save actions are locked
  savefiles::testAllowed=true;
  CHECK(CurrentTab()==kModsTabRow);
  g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pMenuLayout);  // Mods -RB-> Menu
@@ -49,14 +49,16 @@ int main() {
  g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pHotkeys);  // Report -RB-> Hotkeys
  g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pCamera && g_pages.depth==1);  // Hotkeys -RB-> QoL & Visuals
  g_pressed=N_SUB_NEXT;OnPresentImpl();CHECK(g_pages.page==pOvLook && g_pages.depth==1);  // Camera -RT-> Color Filter
- g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pOvFrameMeter && g_pages.depth==1);  // QoL & Visuals -RB-> HUD & Meters
- g_pressed=N_TAB_PREV;OnPresentImpl();CHECK(g_pages.page==pOvLook && g_pages.depth==1);  // HUD & Meters -LB-> remembers Color Filter in QoL & Visuals!
+ g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pOutfits && g_pages.depth==1);  // QoL & Visuals -RB-> Outfits (test8)
+ g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pOvFrameMeter && g_pages.depth==1);  // Outfits -RB-> HUD & Meters
+ g_pressed=N_TAB_PREV;OnPresentImpl();CHECK(g_pages.page==pOutfits);  // HUD & Meters -LB-> Outfits
+ g_pressed=N_TAB_PREV;OnPresentImpl();CHECK(g_pages.page==pOvLook && g_pages.depth==1);  // Outfits -LB-> remembers Color Filter in QoL & Visuals!
  g_pressed=N_TAB_PREV|N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pOvLook); // both bumpers at once: nothing
  g_pressed=N_TAB_PREV;OnPresentImpl();CHECK(g_pages.page==pHotkeys);  // QoL & Visuals -LB-> Hotkeys!
  g_pressed=N_TAB_PREV;OnPresentImpl();CHECK(g_pages.page==pPatchNotes);  // Hotkeys -LB-> remembers Patch Notes in Report!
  g_pressed=N_TAB_PREV;OnPresentImpl();CHECK(g_pages.page==pSCpu);  // Report -LB-> remembers CPU in Optimize!
  g_pressed=N_SUB_PREV;OnPresentImpl();CHECK(g_pages.page==pSettings);  // CPU -LT-> Presets
- CHECK(BuildPackTabs(packs,kMaxPacks)==8 && g_pages.page==pSettings);  // listing packs leaves the current page alone
+ CHECK(BuildPackTabs(packs,kMaxPacks)==9 && g_pages.page==pSettings);  // listing packs leaves the current page alone
  // Trigger hysteresis while open: light rest (80) ignored, firm pull (120) fires once, jitter (60->140) never double-fires, release (<40) rearms
  {auto feedTrig=[](BYTE lt,BYTE rt){XINPUT_STATE st{};st.Gamepad.bLeftTrigger=lt;st.Gamepad.bRightTrigger=rt;g_lastPresent=Now();PadFeed(0,&st,false);};
   g_pressed=0;feedTrig(0,0);

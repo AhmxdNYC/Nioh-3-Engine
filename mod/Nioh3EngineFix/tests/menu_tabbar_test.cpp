@@ -151,6 +151,31 @@ int main() {
   Change(kTabOrderResetRow,0);CHECK(g_cfg.tabOrder.empty()&&g_cfg.tabHidden.empty()&&labels(false)==def);
   EnterFirstTab();CHECK(CurrentTab()==kModsTabRow);}
  Close("tabbar");
+ // test8: reopen where the player left (tab, sub-tab, page, row); first open / gone tab / RememberPosition=0 -> first tab
+ {g_cfg.rememberPos=1;g_spot=MenuSpot{};g_cfg.tabOrder.clear();g_cfg.tabHidden.clear();savefiles::testAllowed=true;
+  auto reopen=[](){g_toggleSrc=1;g_toggleAt=(LONG64)Now();g_toggleReq=1;OnPresentImpl();};  // the real open shortcut path
+  reopen();CHECK(g_open&&CurrentTab()==kModsTabRow);  // first open of the session
+  g_pressed=N_TAB_NEXT;OnPresentImpl();g_pressed=N_TAB_NEXT;OnPresentImpl();g_pressed=N_SUB_NEXT;OnPresentImpl();CHECK(g_pages.page==pSCpu);
+  int rows[kMenuRowCap];int nr=PageRows(rows,true);CHECK(nr>=3);g_sel=rows[2];const int cpuSel=g_sel;
+  reopen();CHECK(!g_open);reopen();CHECK(g_open&&g_pages.page==pSCpu&&g_sel==cpuSel&&CurrentTab()==kPageRow+pSCpu);
+  osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);CHECK(CurrentIs("[Optimize]")&&SubIs("[CPU]"));
+  // a row deep in the Mod Menu page
+  OpenTabDest(kMenuLayoutTabRow,"t");g_sel=kTabOrderRowFirst+3;Close("t");Open("t");CHECK(g_pages.page==pMenuLayout&&g_sel==kTabOrderRowFirst+3);
+  // a deeper page of a tab (Patch Notes -> one release)
+  OpenTabDest(kPatchNotesRow,"t");nr=PageRows(rows,true);int rel=-1;for(int i=0;i<nr;++i)if(rows[i]>=kPatchRelFirst&&rows[i]<kPatchRelFirst+kPatchRelMax){rel=rows[i];break;}
+  CHECK(rel>=0);g_sel=rel;Change(rel,0);CHECK(g_pages.page==pPatchRelease);const int depth=g_pages.depth;
+  Close("t");Open("t");CHECK(g_pages.page==pPatchRelease&&g_pages.depth==depth&&CurrentTab()==kPatchNotesRow);
+  // the remembered tab is gone now -> the first tab
+  OpenTabDest(kSaveFilesRow,"t");CHECK(CurrentTab()==kSaveFilesRow);Close("t");savefiles::testAllowed=false;Open("t");CHECK(CurrentTab()==kModsTabRow);savefiles::testAllowed=true;
+  OpenTabDest(kHotkeysTabRow,"t");Close("t");g_cfg.tabHidden="Hotkeys";Open("t");CHECK(CurrentTab()==kModsTabRow);g_cfg.tabHidden.clear();
+  g_spot.valid=true;g_spot.hosted=true;g_spot.dest=kPracticeRow;g_rematchSession=0;Close("t");g_spot.dest=kPracticeRow;g_spot.hosted=true;
+  Open("t");CHECK(CurrentTab()==kModsTabRow&&!g_rematchPage);  // Combat & Practice outside Training
+  // custom order: the first open lands on the player's first tab
+  Close("t");g_spot=MenuSpot{};g_cfg.tabOrder="Outfits|Mods";Open("t");CHECK(CurrentTab()==kOutfitsTabRow);
+  g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(CurrentTab()==kModsTabRow);Close("t");Open("t");CHECK(CurrentTab()==kModsTabRow);  // reopen: where it was
+  // RememberPosition=0: always the first tab
+  g_cfg.rememberPos=0;OpenTabDest(kHotkeysTabRow,"t");Close("t");Open("t");CHECK(CurrentTab()==kOutfitsTabRow);
+  Close("t");g_cfg.tabOrder.clear();g_cfg.rememberPos=0;g_spot=MenuSpot{};}
  // Hosted Combat & Practice pack: Boss Matches (renamed from Boss), Training, Player + pixel-identical flat/Waiting/hosted layout
  namespace hf = host_fixture;
  hf::view={};hf::view.size=sizeof(hf::view);hf::view.version=rmb::kVersion;
