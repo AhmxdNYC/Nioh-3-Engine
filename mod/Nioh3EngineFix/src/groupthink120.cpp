@@ -9,6 +9,7 @@
 #include "groupthink120.h"
 #include "groupthink120_calc.h"
 #include "groupthink120_thunk.h"
+#include "../../fps120/groupthink120_retarget.h"
 #include "fullrate120.h"
 #include "../../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 
@@ -94,39 +95,6 @@ uint8_t* AllocNear(uintptr_t lo, uintptr_t hi, size_t size) {
     return AllocIn(lo > reach + 0x10000 ? lo - reach : 0x10000, lo, size);
 }
 
-// 5-byte call rel32 in one interlocked compare-exchange (8 or 16 bytes wide). Instruction boundaries stay as they were: a
-// thread inside 20E8F8 at that moment returns to 23D81A8 with the stock value.
-bool Retarget(uintptr_t site, uintptr_t to) {
-    const intptr_t d = (intptr_t)to - (intptr_t)(site + 5);
-    if (d < INT32_MIN || d > INT32_MAX) return false;
-    uint8_t nb[5] = {0xE8, 0, 0, 0, 0};
-    const int32_t rel = (int32_t)d;
-    memcpy(nb + 1, &rel, 4);
-    const uintptr_t w8 = site & ~uintptr_t(7), w16 = site & ~uintptr_t(15);
-    const bool fit8 = site + 5 <= w8 + 8;
-    if (!fit8 && site + 5 > w16 + 16) return false;
-    void* win = fit8 ? (void*)w8 : (void*)w16;
-    const size_t wlen = fit8 ? 8 : 16;
-    DWORD old = 0;
-    if (!VirtualProtect(win, wlen, PAGE_EXECUTE_READWRITE, &old)) return false;
-    bool ok;
-    if (fit8) {
-        volatile LONG64* q = (volatile LONG64*)w8;
-        const LONG64 cur = *q;
-        LONG64 nw = cur;
-        memcpy((uint8_t*)&nw + (site - w8), nb, 5);
-        ok = InterlockedCompareExchange64(q, nw, cur) == cur;
-    } else {
-        volatile LONG64* q = (volatile LONG64*)w16;
-        alignas(16) LONG64 cur[2] = {q[0], q[1]};
-        LONG64 nw[2] = {cur[0], cur[1]};
-        memcpy((uint8_t*)nw + (site - w16), nb, 5);
-        ok = _InterlockedCompareExchange128(q, nw[1], nw[0], cur) != 0;
-    }
-    VirtualProtect(win, wlen, old, &old);
-    FlushInstructionCache(GetCurrentProcess(), win, wlen);
-    return ok;
-}
 
 uint32_t Tick() {
     const uint8_t* g = *(uint8_t* const volatile*)(g_base + Grva(kFpsGlobal));
@@ -170,11 +138,8 @@ void Start(const StartInfo& info) {
         g_log("GROUPTHINK120: off ([General] GroupTimer120 = 0) - enemy group-AI timers stock (count frames, not time)");
         return;
     }
-    if (!info.knownBuild) {
-        g_log("GROUPTHINK120: not installed (v2.02 only)");
-        PSkip_UnknownBuild("EngineFix", "GroupTimer120", "GroupTimer120");  // #169438
-        return;
-    }
+    // #330: other game builds too - every address below comes from Grva (pattern) and every byte is checked before writing
+    if (!info.knownBuild) g_log("GROUPTHINK120: other game build - Groupthink timer code found by pattern, checked byte by byte");
     const uintptr_t b = info.base;
     g_base = b;
     const uintptr_t is30 = b + Grva(kIs30), at = b + Grva(kValueAt), callAt = b + Grva(kCallAt);
@@ -204,16 +169,18 @@ void Start(const StartInfo& info) {
         return;
     }
     FlushInstructionCache(GetCurrentProcess(), g_page, groupthink120_thunk::kEnd);
-    if (!Retarget(callAt, (uintptr_t)(g_page + L.code))) {
-        g_log("GROUPTHINK120: not installed (call write failed)");
+    const RetargetHow how = RetargetCall(callAt, (uintptr_t)(g_page + L.code));
+    if (how == kRetargetFailed) {
+        g_log("GROUPTHINK120: not installed (call write failed at +%llX)", (unsigned long long)(callAt - b));
         return;
     }
     g_installed = true;
     if (HANDLE h = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr)) CloseHandle(h);
-    g_log("GROUPTHINK120: installed - [General] GroupTimer120 = %d, Groupthink::GetNumberToBeAddedToTimerByFPS (+23D8178, "
-          "call +23D81A3) adds 60 * frames / real fps per tick, so enemy group-AI timers count real time (a cap held at full "
+    g_log("GROUPTHINK120: installed - [General] GroupTimer120 = %d, Groupthink::GetNumberToBeAddedToTimerByFPS (+%llX, "
+          "call +%llX, %s) adds 60 * frames / real fps per tick, so enemy group-AI timers count real time (a cap held at full "
           "speed = stock 2/1/1)",
-          want);
+          want, (unsigned long long)(b + Grva(kNative) - b), (unsigned long long)(callAt - b),
+          how == kRetargetWhole ? "whole call" : how == kRetargetRel32 ? "rel32 only" : "threads paused");
 }
 
 }  // namespace groupthink120
