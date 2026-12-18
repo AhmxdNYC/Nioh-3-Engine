@@ -304,9 +304,22 @@ static std::vector<std::wstring> retire_subdir_legacy(const Nioh3CoreApi* api) {
     wchar_t stamp[32];
     swprintf_s(stamp, L"%04u%02u%02u-%02u%02u%02u", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
     const std::wstring top = g_root + L"Nioh3-old-asi-backup\\", bak = top + stamp + L"\\";
+    auto mtime = [](const std::wstring& p, ULONGLONG* t) {
+        WIN32_FILE_ATTRIBUTE_DATA d;
+        if (!GetFileAttributesExW(p.c_str(), GetFileExInfoStandard, &d)) return false;
+        *t = ((ULONGLONG)d.ftLastWriteTime.dwHighDateTime << 32) | d.ftLastWriteTime.dwLowDateTime;
+        return true;
+    };
     for (auto& m : kMods) {
         const std::wstring old = legacy_asi_name(m.rel);
-        for (const wchar_t* sub : kSubs) {
+        // Root copy too, but only when the module dll is strictly newer: an old Mod Forge unpacks the layout-2 zip
+        // without removing the root .asi, which then keeps the old version running. A root .asi written after the
+        // module (an old schema-1 updater) is kept and wins as before (#163962).
+        const wchar_t* subs[] = {L"", kSubs[0], kSubs[1], kSubs[2]};
+        ULONGLONG tm = 0, ta = 0;
+        const bool rootOlder = mtime(g_root + m.rel, &tm) && mtime(g_root + old, &ta) && tm > ta;
+        for (const wchar_t* sub : subs) {
+            if (!*sub && !rootOlder) continue;
             const std::wstring src = g_root + sub + old;
             const DWORD a = GetFileAttributesW(src.c_str());
             if (a == INVALID_FILE_ATTRIBUTES || (a & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))) continue;
@@ -315,11 +328,12 @@ static std::vector<std::wstring> retire_subdir_legacy(const Nioh3CoreApi* api) {
             CreateDirectoryW(top.c_str(), nullptr);
             CreateDirectoryW(bak.c_str(), nullptr);
             CreateDirectoryW(dir.c_str(), nullptr);
+            const wchar_t* where = *sub ? sub : L"the game folder";
             if (MoveFileExW(src.c_str(), (dir + old).c_str(), MOVEFILE_WRITE_THROUGH))
                 api->log("Loader", N3_LOG_WARN, "old %ls in %ls moved to Nioh3-old-asi-backup\\%ls\\%ls (it kept the old version running); "
-                         "the next launch uses the new module", old.c_str(), sub, stamp, sub);
+                         "the next launch uses the new module", old.c_str(), where, stamp, sub);
             else
-                api->log("Loader", N3_LOG_ERROR, "old %ls in %ls could not be moved (error %lu); delete it", old.c_str(), sub, GetLastError());
+                api->log("Loader", N3_LOG_ERROR, "old %ls in %ls could not be moved (error %lu); delete it", old.c_str(), where, GetLastError());
         }
     }
     return stale;
@@ -368,7 +382,7 @@ static DWORD WINAPI load_all(LPVOID) {
             continue;
         }
         if (std::find(stale.begin(), stale.end(), old) != stale.end()) {
-            api->log("Loader", N3_LOG_WARN, "%ls skipped this launch: old %ls was in update\\, scripts\\ or plugins\\", m.name, old.c_str());
+            api->log("Loader", N3_LOG_WARN, "%ls skipped this launch: its old %ls was just moved out (the next launch loads the module)", m.name, old.c_str());
             continue;
         }
         DWORD err = 0, exc = 0;

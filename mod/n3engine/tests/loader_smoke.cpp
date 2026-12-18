@@ -75,6 +75,19 @@ int main(int argc, char** argv) {
         CreateDirectoryW((root + L"\\scripts").c_str(), nullptr);
         if (!CopyFileW(stub.c_str(), upd.c_str(), FALSE) || !CopyFileW(stub.c_str(), scr.c_str(), FALSE)) { puts("FAIL stage sub"); return 1; }
         if (!LoadLibraryW(upd.c_str())) { puts("FAIL preload update copy"); return 1; }
+        // root copies: DarkRealm's is older than its module (an old Mod Forge unpacked layout 2 over it: moved);
+        // Weather's is newer than its module (an old schema-1 updater wrote it: kept, module skipped as before)
+        auto stamp = [](const std::wstring& p, WORD year) {
+            SYSTEMTIME st{}; st.wYear = year; st.wMonth = 1; st.wDay = 1; FILETIME ft; SystemTimeToFileTime(&st, &ft);
+            HANDLE f = CreateFileW(p.c_str(), FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+            bool ok = f != INVALID_HANDLE_VALUE && SetFileTime(f, nullptr, nullptr, &ft);
+            if (f != INVALID_HANDLE_VALUE) CloseHandle(f);
+            return ok;
+        };
+        if (!CopyFileW(stub.c_str(), (root + L"\\Nioh3DarkRealm.asi").c_str(), FALSE) || !stamp(root + L"\\Nioh3DarkRealm.asi", 2020)
+            || !CopyFileW(stub.c_str(), (root + L"\\Nioh3Weather.asi").c_str(), FALSE) || !stamp(root + L"\\Nioh3Weather.asi", 2099)) {
+            puts("FAIL stage root copies"); return 1;
+        }
     }
     HMODULE h = LoadLibraryW((root + L"\\Nioh3Engine.asi").c_str());
     if (!h) { printf("FAIL load asi %lu\n", GetLastError()); return 1; }
@@ -159,11 +172,17 @@ int main(int argc, char** argv) {
     if (sub || sub2) {
         const bool gone = GetFileAttributesW(upd.c_str()) == INVALID_FILE_ATTRIBUTES && GetFileAttributesW(scr.c_str()) == INVALID_FILE_ATTRIBUTES;
         if (!gone) { puts("FAIL old copies still in update\\ / scripts\\"); ++bad; }
+        if (sub && GetFileAttributesW((root + L"\\Nioh3DarkRealm.asi").c_str()) != INVALID_FILE_ATTRIBUTES) { puts("FAIL older root copy not moved"); ++bad; }
+        if (sub && GetFileAttributesW((root + L"\\Nioh3Weather.asi").c_str()) == INVALID_FILE_ATTRIBUTES) { puts("FAIL newer root copy was moved"); ++bad; }
+        if (sub) DeleteFileW((root + L"\\Nioh3Weather.asi").c_str());
         if (sub) {
             const char* w[] = {"old Nioh3EngineFix.asi in update\\ moved to Nioh3-old-asi-backup\\",
                                "old Nioh3Training.asi in scripts\\ moved to Nioh3-old-asi-backup\\",
                                "EngineFix skipped: old Nioh3EngineFix.asi in the game folder; delete it",
-                               "Training skipped this launch: old Nioh3Training.asi was in update\\, scripts\\ or plugins\\",
+                               "Training skipped this launch: its old Nioh3Training.asi was just moved out (the next launch loads the module)",
+                               "old Nioh3DarkRealm.asi in the game folder moved to Nioh3-old-asi-backup\\",
+                               "DarkRealm skipped this launch: its old Nioh3DarkRealm.asi was just moved out",
+                               "Weather skipped: old Nioh3Weather.asi in the game folder; delete it",
                                "CamKi loaded + init (7)"};
             for (auto x : w)
                 if (s.find(x) == std::string::npos) { printf("FAIL missing '%s'\n", x); ++bad; }
@@ -184,7 +203,7 @@ int main(int argc, char** argv) {
             }
             if (!backed) { puts("FAIL old copies not in Nioh3-old-asi-backup\\<time>\\"); ++bad; }
         } else {
-            for (auto x : {"EngineFix loaded + init (7)", "Training loaded + init (7)"})
+            for (auto x : {"EngineFix loaded + init (7)", "Training loaded + init (7)", "DarkRealm loaded + init (7)", "Weather loaded + init (7)"})
                 if (s.find(x) == std::string::npos) { printf("FAIL missing '%s'\n", x); ++bad; }
             if (s.find("moved to Nioh3-old-asi-backup") != std::string::npos || s.find("skipped:") != std::string::npos || s.find("skipped this launch") != std::string::npos) {
                 puts("FAIL second launch still found old copies"); ++bad;
