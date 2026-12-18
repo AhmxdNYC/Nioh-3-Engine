@@ -78,6 +78,9 @@ build\shellopen_test.exe || exit /b 1
 rem Lever shape (lever.h, rewrite M5 F2): StartInfo base, tuning/status table signatures + walk order
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\lever_test.exe /Fobuild\lever_test.obj tests\lever_test.cpp || exit /b 1
 build\lever_test.exe || exit /b 1
+rem GH #331: game menu / control-off signal checks tolerate the per-build disp32 (runs against the dumps when present)
+%INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\ripsig_test.exe /Fobuild\ripsig_test.obj tests\ripsig_test.cpp || exit /b 1
+build\ripsig_test.exe || exit /b 1
 
 rem #155425 stale-ini fix: missing [Patches] keys read as shipped, one-time CpuFixDefaultV flip of stale 0s (no game/device).
 if not exist build\ptsh mkdir build\ptsh
