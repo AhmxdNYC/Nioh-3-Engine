@@ -1566,5 +1566,151 @@ class OutfitSkinTests(Base):
         self.assertTrue(os.path.isfile(os.path.join(ef_dir, ".shrine-reload")))
 
 
+class LaunchWithTests(Base):
+    """Launch with: Steam (default) or a custom command run as an argv list, never through a shell."""
+
+    def setUp(self):
+        super().setUp()
+        import shrine_launch
+        self.lm = shrine_launch
+        self.settings = os.path.join(self.tmp, "cfg", "game-folder.txt")
+        self.prog = os.path.abspath(sys.executable)
+
+    def test_parse_defaults_and_round_trip(self):
+        lm = self.lm
+        self.assertEqual(lm.load(self.settings).method, "steam")
+        for bad in (None, [], {"method": "warp"}, {"method": 3}, {"method": "direct"}):
+            self.assertEqual(lm.parse(bad).method, "steam")
+        self.assertEqual(lm.parse({"method": " Custom ", "argv": ["a", 1]}).argv, [])
+        self.assertEqual(os.path.dirname(lm.config_path(self.settings)), os.path.dirname(os.path.abspath(self.settings)))
+        cfg = lm.from_fields("custom", '"' + self.prog + '"', "--x 'two words' a;b", self.tmp)
+        self.assertEqual(cfg.argv, [self.prog, "--x", "two words", "a;b"])
+        lm.save(self.settings, cfg)
+        back = lm.load(self.settings)
+        self.assertEqual((back.method, back.argv, back.cwd), ("custom", cfg.argv, self.tmp))
+        f = lm.to_fields(back)
+        self.assertTrue(f["ok"])
+        self.assertEqual(lm.from_fields(f["method"], f["program"], f["args"], f["cwd"]).argv, cfg.argv)
+        self.assertIn("doesn't need to be open", f["note"])
+        with self.assertRaises(lib.ShrineError):
+            lm.from_fields("custom", self.prog, "--x 'open", "")
+        write(lm.config_path(self.settings), b"{not json")
+        self.assertEqual(lm.load(self.settings).method, "steam")
+
+    def test_validation_messages(self):
+        lm = self.lm
+        C = lm.LaunchConfig
+        self.assertIsNone(lm.validate(C()))
+        self.assertIn("Pick the program", lm.validate(C(method="custom")))
+        missing = os.path.join(self.tmp, "nope", "lutris")
+        self.assertIn("not found", lm.validate(C(method="custom", argv=[missing])))
+        self.assertIn("folder", lm.validate(C(method="custom", argv=[self.tmp])))
+        self.assertIn("not found on PATH", lm.validate(C(method="custom", argv=["no-such-launcher-xyz"])))
+        self.assertIn("full path", lm.validate(C(method="custom", argv=["./" + os.path.basename(self.prog)])))
+        self.assertIn("Mod Forge itself", lm.validate(C(method="custom", argv=[os.path.join(self.tmp, "shrine.sh")])))
+        self.assertIn("working folder", lm.validate(C(method="custom", argv=[self.prog], cwd=os.path.join(self.tmp, "gone"))))
+        self.assertIn("line breaks", lm.validate(C(method="custom", argv=[self.prog, "a\nb"])))
+        if os.name != "nt":
+            plain = self.src("run.sh", b"#!/bin/sh\n")
+            os.chmod(plain, 0o644)
+            self.assertIn("not executable", lm.validate(C(method="custom", argv=[plain])))
+
+    def test_launch_uses_argv_list_without_shell(self):
+        lm = self.lm
+        steam, calls = [], []
+        popen = lambda argv, **kw: calls.append((argv, kw))  # noqa: E731
+        self.assertIn("Steam", lm.launch(lm.LaunchConfig(), lambda: steam.append(1), popen=popen))
+        self.assertEqual((steam, calls), ([1], []))
+        cfg = lm.from_fields("custom", self.prog, "-c 'x' ; rm -rf ~ $(id) `id`", "")
+        msg = lm.launch(cfg, lambda: steam.append(1), is_running=lambda: False, popen=popen)
+        self.assertIn(os.path.basename(self.prog), msg)
+        argv, kw = calls[0]
+        self.assertEqual(argv, [self.prog, "-c", "x", ";", "rm", "-rf", "~", "$(id)", "`id`"])
+        self.assertIs(kw["shell"], False)
+        self.assertEqual(kw["cwd"], os.path.dirname(self.prog))
+        cfg.cwd = self.tmp
+        lm.launch(cfg, lambda: None, popen=popen)
+        self.assertEqual(calls[1][1]["cwd"], self.tmp)
+        with self.assertRaises(lib.ShrineError) as ctx:
+            lm.launch(cfg, lambda: None, is_running=lambda: True, popen=popen)
+        self.assertIn("already running", str(ctx.exception))
+        with self.assertRaises(lib.ShrineError):
+            lm.launch(lm.LaunchConfig(method="custom", argv=[os.path.join(self.tmp, "gone")]), lambda: None, popen=popen)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(steam, [1])
+
+    def test_web_launch_with_api(self):
+        import threading
+        import urllib.error
+        import urllib.request
+        import shrine_web
+
+        state = shrine_web.ForgeState(self.settings, initial_root=self.game, discover=False)
+        srv, tok = shrine_web.create_server(state, port=0)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+
+        def post(path, payload):
+            req = urllib.request.Request(base + path, data=json.dumps(payload).encode("utf-8"), method="POST",
+                                         headers={"X-Forge-Token": tok, "Content-Type": "application/json"})
+            try:
+                return json.loads(urllib.request.urlopen(req, timeout=5).read().decode("utf-8"))
+            except urllib.error.HTTPError as e:
+                with e:
+                    return json.loads(e.read().decode("utf-8"))
+        try:
+            html = urllib.request.urlopen(base + "/", timeout=5).read().decode("utf-8")
+            self.assertIn("Launch with", html)
+            self.assertEqual(post("/api/launch_with", {})["launch_with"]["method"], "steam")
+            bad = post("/api/launch_with", {"method": "custom", "program": os.path.join(self.tmp, "gone"), "args": "", "cwd": ""})
+            self.assertFalse(bad["launch_with"]["ok"])
+            with mock.patch("shrine_launch.subprocess.Popen") as popen, \
+                    mock.patch.object(smod, "is_game_running", return_value=False):
+                err = post("/api/launch", {})
+                self.assertIn("not found", err["error"])
+                popen.assert_not_called()
+                good = post("/api/launch_with", {"method": "custom", "program": self.prog, "args": "-c 'pass'", "cwd": self.tmp})
+                self.assertTrue(good["launch_with"]["ok"])
+                res = post("/api/launch", {})
+                self.assertIn("Launch requested with", res["message"])
+                popen.assert_called_once()
+                self.assertEqual(popen.call_args[0][0], [self.prog, "-c", "pass"])
+                self.assertIs(popen.call_args[1]["shell"], False)
+                self.assertEqual(popen.call_args[1]["cwd"], self.tmp)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_tk_launch_button_follows_setting(self):
+        try:
+            import tkinter as tk
+            root = tk.Tk()
+        except Exception as e:
+            self.skipTest("tkinter/display unavailable: " + str(e))
+        root.withdraw()
+        try:
+            import shrine_tk
+            app = shrine_tk.ShrineApp(root, settings=self.settings, initial_root=self.game, discover=False)
+            res = app.apply_launch_with("custom", self.prog, "-c pass", "")
+            self.assertTrue(res["ok"])
+            with mock.patch("shrine_launch.subprocess.Popen") as popen, \
+                    mock.patch.object(smod, "is_game_running", return_value=False), \
+                    mock.patch.object(shrine_tk, "steam_launch") as steam:
+                app.launch()
+                popen.assert_called_once()
+                self.assertEqual(popen.call_args[0][0], [self.prog, "-c", "pass"])
+                self.assertIs(popen.call_args[1]["shell"], False)
+                steam.assert_not_called()
+                self.assertIn("Launch requested with", app.status.cget("text"))
+                app.apply_launch_with("custom", os.path.join(self.tmp, "gone"), "", "")
+                app.launch()
+                popen.assert_called_once()
+                self.assertIn("not found", app.status.cget("text"))
+            app.open_launch_with()
+            app.launch_with_dialog.destroy()
+        finally:
+            root.destroy()
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

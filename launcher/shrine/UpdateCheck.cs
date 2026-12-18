@@ -745,6 +745,18 @@ namespace Shrine {
             Process.Start(new ProcessStartInfo("steam://rungameid/3681010") { UseShellExecute = true });
         }
 
+        // `--launch-game` with no `-- %command%` (e.g. a desktop shortcut): start the game the way Tools > Launch with says.
+        public static void LaunchPassthroughOrConfigured(string[] passthroughCmd, string settingsPath, string gameRoot) {
+            if (passthroughCmd != null && passthroughCmd.Length > 0 && !string.IsNullOrWhiteSpace(passthroughCmd[0])) {
+                LaunchPassthroughOrSteam(passthroughCmd);
+                return;
+            }
+            string err = GameLauncher.Start(GameLauncher.Plan(LaunchSettings.Load(settingsPath), gameRoot));
+            if (err != null) {
+                try { System.Windows.MessageBox.Show("Nioh 3 was not started.\n\n" + err, "Nioh 3 Mod Forge", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning); } catch { }
+            }
+        }
+
         static string QuoteArg(string a) {
             if (string.IsNullOrEmpty(a)) return "\"\"";
             if (a.IndexOfAny(new[] { ' ', '\t', '"' }) < 0) return a;
@@ -779,7 +791,7 @@ namespace Shrine {
             bool forgeUp = dual != null && dual.ForgeUpdate != null && dual.ForgeUpdate.UpdateAvailable;
 
             if (!modUp && !forgeUp) {
-                if (!postLaunchPrompt) LaunchPassthroughOrSteam(pass);
+                if (!postLaunchPrompt) LaunchPassthroughOrConfigured(pass, settingsPath, gameRoot);
                 return 0;
             }
 
@@ -821,7 +833,7 @@ namespace Shrine {
                         UpdateChecker.LaunchSelfUpdateSwap(exe, staged, gameRoot, false);
                     }
                 } catch { }
-                LaunchPassthroughOrSteam(pass);
+                LaunchPassthroughOrConfigured(pass, settingsPath, gameRoot);
                 return 0;
             }
 
@@ -839,7 +851,7 @@ namespace Shrine {
                 return 0;
             }
 
-            if (!postLaunchPrompt) LaunchPassthroughOrSteam(pass);
+            if (!postLaunchPrompt) LaunchPassthroughOrConfigured(pass, settingsPath, gameRoot);
             return 0;
         }
 

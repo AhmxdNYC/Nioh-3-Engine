@@ -679,6 +679,39 @@
               </StackPanel>
             </Border>
 
+            <!-- Launch with Card -->
+            <Border Background="#1C1A18" BorderBrush="#2A2723" BorderThickness="1" CornerRadius="10" Padding="16,14" Margin="0,0,0,12">
+              <StackPanel>
+                <DockPanel Margin="0,0,0,8">
+                  <ComboBox Name="LaunchMethodBox" DockPanel.Dock="Right" Width="210" FontSize="12.5" VerticalAlignment="Center" AutomationProperties.Name="Launch with"/>
+                  <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                    <TextBlock Text="Launch with" Foreground="#EFE9DE" FontWeight="SemiBold" FontSize="13.5"/>
+                    <TextBlock Text="How the Launch Nioh 3 button starts the game: Steam, Nioh3.exe directly, or a program you pick (Playnite, another launcher, a .bat or .lnk)" Foreground="#8A847A" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                  </StackPanel>
+                </DockPanel>
+                <StackPanel Name="LaunchDirectPanel" Visibility="Collapsed" Margin="0,0,0,8">
+                  <TextBlock Text="Extra arguments for Nioh3.exe (optional)" Foreground="#AAA398" FontSize="12" Margin="0,0,0,4"/>
+                  <TextBox Name="LaunchDirectArgsBox" MaxLength="2048" Padding="8,5" VerticalContentAlignment="Center" AutomationProperties.Name="Nioh3.exe arguments"/>
+                </StackPanel>
+                <StackPanel Name="LaunchCustomPanel" Visibility="Collapsed" Margin="0,0,0,8">
+                  <TextBlock Text="Program (.exe, .bat, .cmd, .lnk or .url)" Foreground="#AAA398" FontSize="12" Margin="0,0,0,4"/>
+                  <DockPanel Margin="0,0,0,8">
+                    <Button Name="LaunchCustomBrowseBtn" DockPanel.Dock="Right" Content="Browse..." Padding="12,5" FontSize="12.5" Margin="8,0,0,0"/>
+                    <TextBox Name="LaunchCustomPathBox" MaxLength="2048" Padding="8,5" VerticalContentAlignment="Center" AutomationProperties.Name="Launch program path"/>
+                  </DockPanel>
+                  <TextBlock Text="Arguments (optional)" Foreground="#AAA398" FontSize="12" Margin="0,0,0,4"/>
+                  <TextBox Name="LaunchCustomArgsBox" MaxLength="2048" Padding="8,5" Margin="0,0,0,8" VerticalContentAlignment="Center" AutomationProperties.Name="Launch program arguments"/>
+                  <TextBlock Text="Working folder (optional, defaults to the program's folder)" Foreground="#AAA398" FontSize="12" Margin="0,0,0,4"/>
+                  <DockPanel>
+                    <Button Name="LaunchCustomDirBrowseBtn" DockPanel.Dock="Right" Content="Browse..." Padding="12,5" FontSize="12.5" Margin="8,0,0,0"/>
+                    <TextBox Name="LaunchCustomDirBox" MaxLength="2048" Padding="8,5" VerticalContentAlignment="Center" AutomationProperties.Name="Launch working folder"/>
+                  </DockPanel>
+                </StackPanel>
+                <TextBlock Name="LaunchWithStatus" Foreground="#8A847A" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                <TextBlock Name="LaunchWithNote" Text="Mods load from the game folder however you start the game, so Mod Forge doesn't need to be open." Foreground="#8A847A" FontSize="12" FontStyle="Italic" TextWrapping="Wrap"/>
+              </StackPanel>
+            </Border>
+
             <!-- Preferences Card -->
             <Border Background="#1C1A18" BorderBrush="#2A2723" BorderThickness="1" CornerRadius="10" Padding="16,14" Margin="0,0,0,12">
               <StackPanel>

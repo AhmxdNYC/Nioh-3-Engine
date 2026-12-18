@@ -451,8 +451,8 @@ namespace Shrine {
             RefreshTools();
             UpdateVanillaButton();
             if (entered.IsVanilla) {
-                Process.Start(new ProcessStartInfo("steam://rungameid/3681010") { UseShellExecute = true });
-                Say(entered.Message + " Launching clean vanilla through Steam.");
+                if (LaunchGameConfigured("LAUNCH_GAME", "Launch (Vanilla mode entered)"))
+                    Say(entered.Message + " Launching clean vanilla with " + GameLauncher.MethodLabel(LaunchWith.Method) + ".");
             } else {
                 Say(entered.Message);
             }
@@ -460,6 +460,7 @@ namespace Shrine {
 
         public void RefreshTools() {
             UpdateVanillaButton();
+            if (launchSettings != null) RenderLaunchWithState();
             RenderDualUpdateUi();
             var profRows = Find<StackPanel>("ProfilesRows");
             var healthRows = Find<StackPanel>("HealthRows");
@@ -895,6 +896,7 @@ namespace Shrine {
             var capBtn = Find<Button>("ToolsEmergencyCaptureBtn");
             if (capBtn != null) { capBtn.IsEnabled = false; capBtn.Content = "Capturing (30s)..."; }
             string capRoot = library.Root;
+            var capLaunch = launchSettings ?? LaunchSettings.Load(settingsPath);
             var capLib = library;
             string finalNote = string.IsNullOrWhiteSpace(noteText)
                 ? "Emergency boot/freeze capture (30s)"
@@ -914,13 +916,14 @@ namespace Shrine {
                         pid = existing[0].Id;
                         launchState = "attached to already-running Nioh3.exe (PID " + pid + ")";
                     } else {
-                        try { Process.Start(new ProcessStartInfo("steam://rungameid/3681010") { UseShellExecute = true }); } catch { }
-                        for (int w = 0; w < 45; w++) {
+                        string capLaunchErr = GameLauncher.Start(GameLauncher.Plan(capLaunch, capRoot));
+                        if (capLaunchErr != null) timeline.Add("launch failed: " + capLaunchErr);
+                        for (int w = 0; w < 45 && capLaunchErr == null; w++) {
                             var ps = Process.GetProcessesByName("Nioh3");
                             if (ps.Length > 0) { pid = ps[0].Id; break; }
                             System.Threading.Thread.Sleep(1000);
                         }
-                        launchState = pid > 0 ? ("launched via Steam (PID " + pid + ")") : "Nioh3.exe did not start within 45s";
+                        launchState = pid > 0 ? ("launched via " + GameLauncher.MethodLabel(capLaunch.Method) + " (PID " + pid + ")") : "Nioh3.exe did not start within 45s";
                     }
 
                     if (pid > 0) {

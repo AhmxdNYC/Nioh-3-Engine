@@ -33,6 +33,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import shrine_lib as lib  # noqa: E402
 import shrine_settings as settings_mod  # noqa: E402
 import shrine_keybinds as keybinds_mod  # noqa: E402
+import shrine_launch as launch_mod  # noqa: E402
 
 try:  # optional native drag and drop
     from tkinterdnd2 import DND_FILES, TkinterDnD  # type: ignore
@@ -145,10 +146,10 @@ class GoldFrame(tk.Canvas if HAS_TK else object):
 
 class ShrineApp:
     def __init__(self, root: tk.Tk, *, settings: str, initial_root: Optional[str] = None,
-                 discover: bool = True, launcher: Callable[[], None] = steam_launch):
+                 discover: bool = True, launcher: Optional[Callable[[], Optional[str]]] = None):
         self.root = root
         self.settings = settings
-        self.launcher = launcher
+        self.launcher = launcher or self._configured_launch
         self.library: Optional[lib.Library] = None
         self.settings_store: Optional[settings_mod.SettingsStore] = None
         self.keybind_store: Optional[keybinds_mod.KeybindStore] = None
@@ -389,6 +390,9 @@ class ShrineApp:
         self.launch_btn = InkButton(foot_inner, "Launch Nioh 3", self.launch, primary=True,
                                     font=(self.serif, 14, "bold"), padx=22, pady=9)
         self.launch_btn.pack(side="right", padx=(8, 14), pady=12)
+        self.launch_with_btn = InkButton(foot_inner, "Launch with…", self.open_launch_with,
+                                         font=self.f_small, padx=12, pady=8)
+        self.launch_with_btn.pack(side="right", padx=(6, 0), pady=12)
         self.toggle_all_btn = InkButton(foot_inner, "Disable all mods", self.toggle_all_mods,
                                         font=self.f_small, padx=12, pady=8)
         self.toggle_all_btn.pack(side="right", padx=(6, 0), pady=12)
@@ -1220,12 +1224,70 @@ class ShrineApp:
     def launch(self):
         def go():
             clashes = self.library.clashes() if self.library else []
-            self.launcher()
+            said = self.launcher()
             if clashes:
                 self._say("Launching anyway. Clashing mods: " + "; ".join(m.clash_text for m in clashes))
             else:
-                self._say("Launch requested through Steam. The crests that are lit now are what this start loads.")
+                self._say((said or "Launch requested through Steam.") + " The crests that are lit now are what this start loads.")
         self._run(go)
+
+    # ---- launch with -------------------------------------------------------
+    def _configured_launch(self) -> str:
+        return launch_mod.launch(launch_mod.load(self.settings), steam_launch,
+                                 is_running=settings_mod.is_game_running)
+
+    def apply_launch_with(self, method: str, program: str = "", args: str = "", cwd: str = "") -> dict:
+        """Save the Launch with fields; returns what the dialog shows. Raises ShrineError on bad quoting."""
+        cfg = launch_mod.from_fields(method, program, args, cwd)
+        launch_mod.save(self.settings, cfg)
+        fields = launch_mod.to_fields(cfg)
+        self._say("Launch with: " + fields["status"])
+        return fields
+
+    def open_launch_with(self):
+        fields = launch_mod.to_fields(launch_mod.load(self.settings))
+        top = tk.Toplevel(self.root, bg=INK)
+        top.title("Launch with")
+        top.transient(self.root)
+        self.launch_with_dialog = top
+        method = tk.StringVar(value=fields["method"])
+        tk.Label(top, text="How Launch Nioh 3 starts the game", bg=INK, fg=PAPER, font=self.f_body,
+                 anchor="w").pack(fill="x", padx=14, pady=(12, 6))
+        for key in launch_mod.METHODS:
+            tk.Radiobutton(top, text=launch_mod.LABELS[key], variable=method, value=key, bg=INK, fg=PAPER,
+                           selectcolor=PANEL, activebackground=INK, activeforeground=GOLD_HOT,
+                           font=self.f_body, anchor="w").pack(fill="x", padx=14)
+        boxes = {}
+        for key, label in (("program", "Program (full path, or a command on PATH such as lutris)"),
+                           ("args", "Arguments (optional, split like a shell line but never run through a shell)"),
+                           ("cwd", "Working folder (optional)")):
+            tk.Label(top, text=label, bg=INK, fg=ASH, font=self.f_small, anchor="w").pack(fill="x", padx=14, pady=(8, 2))
+            var = tk.StringVar(value=fields[key])
+            tk.Entry(top, textvariable=var, bg=PANEL, fg=PAPER, insertbackground=GOLD_HOT, relief="flat",
+                     width=64).pack(fill="x", padx=14)
+            boxes[key] = var
+        status = tk.Label(top, text=fields["status"], bg=INK, fg=AMBER_TEXT if not fields["ok"] else GOLD_DIM,
+                          font=self.f_small, anchor="w", justify="left", wraplength=520)
+        status.pack(fill="x", padx=14, pady=(10, 2))
+        tk.Label(top, text="Nioh3.exe can't start by itself on Linux (it needs Proton), so use Steam or your launcher's command.",
+                 bg=INK, fg=DIM, font=self.f_small, anchor="w", justify="left", wraplength=520).pack(fill="x", padx=14)
+        tk.Label(top, text=launch_mod.NOTE, bg=INK, fg=DIM, font=self.f_small, anchor="w", justify="left",
+                 wraplength=520).pack(fill="x", padx=14, pady=(2, 8))
+
+        def save():
+            try:
+                res = self.apply_launch_with(method.get(), boxes["program"].get(), boxes["args"].get(), boxes["cwd"].get())
+            except lib.ShrineError as exc:
+                status.configure(text=str(exc), fg=AMBER_TEXT)
+                return
+            status.configure(text=res["status"], fg=GOLD_DIM if res["ok"] else AMBER_TEXT)
+            if res["ok"]:
+                top.destroy()
+
+        row = tk.Frame(top, bg=INK)
+        row.pack(fill="x", padx=14, pady=(4, 12))
+        InkButton(row, "Save", save, primary=True, font=self.f_small, padx=14, pady=6).pack(side="right")
+        InkButton(row, "Close", top.destroy, font=self.f_small, padx=12, pady=6).pack(side="right", padx=(0, 6))
 
     # ---- render ------------------------------------------------------------
     def refresh(self):
@@ -1447,7 +1509,11 @@ def main(argv=None) -> int:
     if a.launch_game:
         if passthrough:
             return subprocess.call(passthrough)
-        steam_launch()
+        try:
+            print(launch_mod.launch(launch_mod.load(a.settings), steam_launch))
+        except lib.ShrineError as exc:
+            print("Nioh 3 was not started: " + str(exc), file=sys.stderr)
+            return 1
         return 0
     if not a.shot:
         lib.ensure_linux_desktop_entry(__file__)

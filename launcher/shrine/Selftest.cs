@@ -37,6 +37,7 @@ namespace Shrine {
                 if (fails == 0) CancelModScalingTests(temp);
                 if (fails == 0) ThirdPartySettingsTests(temp);
                 if (fails == 0) ForgePrefsAndAutoFixTests(temp);
+                if (fails == 0) LaunchWithTests(temp);
                 if (fails == 0) ScenarioBCoexistenceTests(temp);
                 if (fails == 0) ManifestFeatureArchitectureTests(temp);
                 if (fails == 0) FixWindow(temp, shot);
@@ -1504,6 +1505,156 @@ namespace Shrine {
             string resetText = File.ReadAllText(skillYamlPath, Encoding.UTF8);
             Check(resetText.Contains("faster_dashq_q_q: on") && resetText.Contains("spirit_hold: no"),
                 "ResetCategory restores SkillMod.yaml back to SkillMod.default.yaml values");
+        }
+
+        // "Launch with": setting parse/persist, validation, and the exact ProcessStartInfo each method builds.
+        // Nothing is started: GameLauncher.StartHook captures the ProcessStartInfo instead.
+        static void LaunchWithTests(string temp) {
+            string dir = Path.Combine(temp, "launch-with");
+            Directory.CreateDirectory(dir);
+            string settingsFile = Path.Combine(dir, "cfg", "game-folder.txt");
+            string root = Path.Combine(dir, "game dir");
+            Directory.CreateDirectory(root);
+            File.WriteAllBytes(Path.Combine(root, "Nioh3.exe"), new byte[] { 0x4D, 0x5A, 0x90, 0x00 });
+            string tools = Path.Combine(dir, "My Launchers");
+            Directory.CreateDirectory(tools);
+            string exe = Path.Combine(tools, "Playnite.DesktopApp.exe");
+            string bat = Path.Combine(tools, "start nioh.bat");
+            string lnk = Path.Combine(tools, "Nioh 3.lnk");
+            string url = Path.Combine(tools, "Nioh 3.url");
+            string txt = Path.Combine(tools, "notes.txt");
+            string forge = Path.Combine(tools, "Nioh3ModForge.exe");
+            foreach (string f in new[] { exe, bat, lnk, url, txt, forge }) File.WriteAllBytes(f, new byte[] { 1, 2, 3 });
+
+            // Parse / persist
+            Check(LaunchSettings.Parse(null).Method == LaunchMethod.Steam && LaunchSettings.Parse("not json").Method == LaunchMethod.Steam
+                && LaunchSettings.Parse("{\"method\":\"warp\"}").Method == LaunchMethod.Steam && LaunchSettings.Parse("{\"method\":7}").Method == LaunchMethod.Steam,
+                "Launch with: missing, broken or unknown values fall back to Steam");
+            Check(GameLauncher.ParseMethod(" Direct ") == LaunchMethod.Direct && GameLauncher.ParseMethod("CUSTOM") == LaunchMethod.Custom
+                && GameLauncher.ParseMethod("steam") == LaunchMethod.Steam && GameLauncher.MethodId(LaunchMethod.Custom) == "custom",
+                "Launch with: method ids parse case-insensitively and round-trip");
+            Check(LaunchSettings.Load(settingsFile).Method == LaunchMethod.Steam, "Launch with defaults to Steam when nothing is saved");
+            Check(Path.GetDirectoryName(LaunchSettings.PathFor(settingsFile)) == Path.GetDirectoryName(ForgePrefs.PathFor(settingsFile))
+                && Path.GetFileName(LaunchSettings.PathFor(settingsFile)) == "launch-with.json",
+                "Launch with is saved in Mod Forge's own settings folder (launch-with.json)");
+            var saved = new LaunchSettings { Method = LaunchMethod.Custom, DirectArgs = "-dx12", CustomPath = exe, CustomArgs = "--start \"Nioh 3\"", CustomWorkDir = tools };
+            saved.Save(settingsFile);
+            var loaded = LaunchSettings.Load(settingsFile);
+            Check(loaded.Method == LaunchMethod.Custom && loaded.DirectArgs == "-dx12" && loaded.CustomPath == exe
+                && loaded.CustomArgs == "--start \"Nioh 3\"" && loaded.CustomWorkDir == tools,
+                "Launch with save/load round-trips every field");
+            Check(LaunchSettings.Parse("{\"method\":\"custom\",\"customPath\":\"" + new string('a', 5000) + "\"}").CustomPath.Length == GameLauncher.MaxFieldLength,
+                "Launch with clamps oversized saved fields");
+
+            // Steam
+            var steam = GameLauncher.Plan(new LaunchSettings(), null);
+            Check(steam.Ok && steam.StartInfo.FileName == "steam://rungameid/3681010" && steam.StartInfo.UseShellExecute,
+                "Launch with Steam builds steam://rungameid/3681010 (same as before)");
+
+            // Direct
+            Check(!GameLauncher.Plan(new LaunchSettings { Method = LaunchMethod.Direct }, null).Ok, "Direct launch needs a game folder");
+            var noExe = GameLauncher.Plan(new LaunchSettings { Method = LaunchMethod.Direct }, tools);
+            Check(!noExe.Ok && noExe.StartInfo == null && noExe.Error.Contains("Nioh3.exe was not found"), "Direct launch reports a missing Nioh3.exe clearly");
+            var direct = GameLauncher.Plan(new LaunchSettings { Method = LaunchMethod.Direct, DirectArgs = "  -dx12 \"some value\" " }, root);
+            Check(direct.Ok && direct.StartInfo.FileName == Path.Combine(root, "Nioh3.exe") && direct.StartInfo.Arguments == "-dx12 \"some value\""
+                && !direct.StartInfo.UseShellExecute && direct.StartInfo.WorkingDirectory == root,
+                "Direct launch: Nioh3.exe in the game folder, arguments verbatim, no shell, game folder as working dir");
+            Check(!GameLauncher.Plan(new LaunchSettings { Method = LaunchMethod.Direct, DirectArgs = "-a\r\ncalc" }, root).Ok
+                && !GameLauncher.Plan(new LaunchSettings { Method = LaunchMethod.Direct, DirectArgs = "-a \"open" }, root).Ok,
+                "Direct launch refuses line breaks and unmatched quotes in arguments");
+
+            // Custom
+            Func<LaunchSettings, LaunchPlan> plan = cfg => GameLauncher.Plan(cfg, root);
+            var empty = plan(new LaunchSettings { Method = LaunchMethod.Custom });
+            Check(!empty.Ok && empty.Error.Contains("Pick the program"), "Custom launch with no program asks the player to pick one");
+            Check(!plan(new LaunchSettings { Method = LaunchMethod.Custom, CustomPath = "Playnite.exe" }).Ok, "Custom launch refuses a relative path");
+            var missing = plan(new LaunchSettings { Method = LaunchMethod.Custom, CustomPath = Path.Combine(tools, "gone.exe") });
+            Check(!missing.Ok && missing.Error.Contains("not found") && missing.Error.Contains("gone.exe"), "Custom launch names a missing program");
+            Check(!plan(new LaunchSettings { Method = LaunchMethod.Custom, CustomPath = tools }).Ok, "Custom launch refuses a folder");
+            Check(!plan(new LaunchSettings { Method = LaunchMethod.Custom, CustomPath = txt }).Ok, "Custom launch refuses non-program files (.txt)");
+            Check(!plan(new LaunchSettings { Method = LaunchMethod.Custom, CustomPath = forge }).Ok, "Custom launch refuses Mod Forge itself (no launch loop)");
+            var cexe = plan(new LaunchSettings { Method = LaunchMethod.Custom, CustomPath = "\"" + exe + "\"", CustomArgs = "--start x & calc.exe" });
+            Check(cexe.Ok && cexe.StartInfo.FileName == exe && cexe.StartInfo.Arguments == "--start x & calc.exe"
+                && !cexe.StartInfo.UseShellExecute && cexe.StartInfo.WorkingDirectory == tools,
+                "Custom .exe: quotes stripped from the path, arguments passed literally to CreateProcess (no shell), program folder as working dir");
+            Check(!plan(new LaunchSettings { Method = LaunchMethod.Custom, CustomPath = exe, CustomWorkDir = Path.Combine(dir, "nowhere") }).Ok,
+                "Custom launch reports a missing working folder");
+            var withDir = plan(new LaunchSettings { Method = LaunchMethod.Custom, CustomPath = exe, CustomWorkDir = root });
+            Check(withDir.Ok && withDir.StartInfo.WorkingDirectory == root, "Custom launch uses the chosen working folder");
+            Check(!plan(new LaunchSettings { Method = LaunchMethod.Custom, CustomPath = bat, CustomArgs = "a & calc" }).Ok
+                && !plan(new LaunchSettings { Method = LaunchMethod.Custom, CustomPath = bat, CustomArgs = "%PATH%" }).Ok
+                && !plan(new LaunchSettings { Method = LaunchMethod.Custom, CustomPath = bat, CustomArgs = "a | b" }).Ok,
+                "Custom .bat refuses cmd.exe metacharacters in arguments");
+            var cbat = plan(new LaunchSettings { Method = LaunchMethod.Custom, CustomPath = bat, CustomArgs = "-fast \"two words\"" });
+            Check(cbat.Ok && cbat.StartInfo.FileName == bat && !cbat.StartInfo.UseShellExecute && cbat.StartInfo.Arguments == "-fast \"two words\"",
+                "Custom .bat with plain arguments starts without ShellExecute");
+            var clnk = plan(new LaunchSettings { Method = LaunchMethod.Custom, CustomPath = lnk, CustomArgs = "-x" });
+            Check(clnk.Ok && clnk.StartInfo.FileName == lnk && clnk.StartInfo.UseShellExecute && clnk.StartInfo.Arguments == "-x",
+                "Custom .lnk is opened through the shell so Windows resolves the shortcut");
+            Check(!plan(new LaunchSettings { Method = LaunchMethod.Custom, CustomPath = url, CustomArgs = "-x" }).Ok
+                && plan(new LaunchSettings { Method = LaunchMethod.Custom, CustomPath = url }).Ok,
+                "Custom .url works without arguments and refuses arguments");
+
+            // UI + Play + launch wrapper, with StartHook capturing instead of starting
+            var started = new List<ProcessStartInfo>();
+            var prevRun = LiveBridge.GameRunningOverride;
+            bool running = false;
+            LiveBridge.GameRunningOverride = () => running;
+            GameLauncher.StartHook = psi => started.Add(psi);
+            try {
+                string uiSettings = Path.Combine(dir, "ui", "game-folder.txt");
+                var desktop = new Desktop(uiSettings, root, false);
+                var box = desktop.Find<ComboBox>("LaunchMethodBox");
+                Check(box != null && box.Items.Count == 3 && box.SelectedIndex == 0 && desktop.LaunchWith.Method == LaunchMethod.Steam
+                    && desktop.Find<FrameworkElement>("LaunchCustomPanel").Visibility == Visibility.Collapsed,
+                    "Tools > Launch with shows Steam selected by default");
+                string note = desktop.Find<TextBlock>("LaunchWithNote").Text;
+                Check(note.Contains("game folder") && note.Contains("doesn't need to be open"), "Tools > Launch with shows the 'Mod Forge doesn't need to be open' note");
+                Check(started.Count == 0, "opening Mod Forge starts nothing");
+
+                Click(desktop.Find<Button>("Play"));
+                Check(started.Count == 1 && started[0].FileName == GameLauncher.SteamUrl, "Play with Steam still asks Steam to launch");
+
+                desktop.Find<TextBox>("LaunchCustomPathBox").Text = Path.Combine(tools, "gone.exe");
+                box.SelectedIndex = 2;
+                Check(LaunchSettings.Load(uiSettings).Method == LaunchMethod.Custom
+                    && desktop.Find<FrameworkElement>("LaunchCustomPanel").Visibility == Visibility.Visible
+                    && desktop.Find<TextBlock>("LaunchWithStatus").Text.Contains("not found"),
+                    "choosing Custom program saves it, shows its fields and flags the missing path");
+                Click(desktop.Find<Button>("Play"));
+                Check(started.Count == 1 && desktop.Find<TextBlock>("Status").Text.Contains("not found"),
+                    "Play with a missing custom program starts nothing and says why");
+
+                desktop.SetLaunchWith(new LaunchSettings { Method = LaunchMethod.Custom, CustomPath = exe, CustomArgs = "--start Nioh3" });
+                Check(desktop.Find<TextBox>("LaunchCustomPathBox").Text == exe && desktop.Find<TextBox>("LaunchCustomArgsBox").Text == "--start Nioh3",
+                    "saved custom settings show in the Launch with fields");
+                Click(desktop.Find<Button>("Play"));
+                Check(started.Count == 2 && started[1].FileName == exe && started[1].Arguments == "--start Nioh3" && !started[1].UseShellExecute,
+                    "Play with Custom program starts exactly the chosen program and arguments");
+
+                running = true;
+                Click(desktop.Find<Button>("Play"));
+                Check(started.Count == 2 && desktop.Find<TextBlock>("Status").Text.Contains("already running"),
+                    "Play does not start a second copy when Nioh 3 is already running (custom/direct)");
+                running = false;
+
+                desktop.SetLaunchWith(new LaunchSettings { Method = LaunchMethod.Direct, DirectArgs = "-dx12" });
+                Check(desktop.Find<FrameworkElement>("LaunchDirectPanel").Visibility == Visibility.Visible
+                    && ((ComboBoxItem)box.SelectedItem).Tag is LaunchMethod && (LaunchMethod)((ComboBoxItem)box.SelectedItem).Tag == LaunchMethod.Direct,
+                    "Direct shows its arguments field");
+                Click(desktop.Find<Button>("Play"));
+                Check(started.Count == 3 && started[2].FileName == Path.Combine(root, "Nioh3.exe") && started[2].Arguments == "-dx12",
+                    "Play with Nioh3.exe directly starts the game exe with its arguments");
+                desktop.Window.Close();
+
+                // `--launch-game` without `-- %command%` follows the setting; with it, the Steam command still wins.
+                LaunchGuard.LaunchPassthroughOrConfigured(new string[0], uiSettings, root);
+                Check(started.Count == 4 && started[3].FileName == Path.Combine(root, "Nioh3.exe"),
+                    "launch wrapper without a Steam command starts the game the way Launch with says");
+            } finally {
+                GameLauncher.StartHook = null;
+                LiveBridge.GameRunningOverride = prevRun;
+            }
         }
 
         static void ForgePrefsAndAutoFixTests(string temp) {
