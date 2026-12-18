@@ -7,7 +7,7 @@ enum Id { kVrr, kHitStop, kW3, kW3Mode, kR1, kL1, kF1, kWk, kLat,
           kEpPre, kEp0, kEp1, kEp2, kEp3, kEp4, kEp5, kEp6, kEp7, kEp8, kEp9,  // 1.7.59 Extra performance (extraperf.h order)
           kEp10, kEp11,  // #67772 XFOGS / XSSR (extraperf kFogScale / kSsr)
           kRd,  // #67225 Render distance. Not an extraperf::Opt (presets must not move it).
-          kPam,  // #151195 Particle amount. Not an extraperf::Opt either (separate from XPRT and the presets).
+          kPam,  // #151195 Particle amount: hidden, an alias of the Particles (XPRT) level since 2.0.12.
           kSharp,  // #67772 FSR sharpness (XSHARP). Not an extraperf::Opt either (Extreme + sharpen).
           kFps, kFrameTime, kSpeed, kPos, kScale, kFg, kFgState, kUpscaler, kOffX, kOffY, kPerfNote, kHint, kPage, kAutoCont,
           kWorkerCap, kP12, kFreeze, kL1Wine, kFgWine, kFwp, kFgQueue, kSave, kClose, kVrs, kFrameWarp, kCount };
@@ -116,8 +116,8 @@ const ItemDef kItems[] = {
      "Simpler distant models for lower CPU draw overhead. Applies now."},
     {"Terrain detail", "(XTER)", "Shorter terrain tessellation distance and rate than LANDSCAPE LIGHTEST.",
      "Flatter distant ground geometry. Applies now."},
-    {"GPU particles", "(XPRT)", "Share of each GPU effect's particle groups simulated and drawn: 75 / 50 / 25 %, fewest = 1 per effect.",
-     "Thinned evenly across every effect, never removed: each spark, ember and hit effect keeps at least one group. Applies now."},
+    {"Particles", "(XPRT)", "Fewer particles in every effect: full, 75 %, 50 %, 25 % or fewest. GPU and CPU effects together.",
+     "Every effect is thinned evenly and keeps at least one particle: sparks, hits, Ki pulse and enemy tells never vanish. Applies now."},
     {"Ambient occlusion off", "(XAO)", "Same values as the game's AMBIENT_OCCLUSION OFF, here so presets and A/B can switch it.",
      "Flatter contact shadows for extra GPU headroom. Applies now."},
     {"Camera effects off", "(XPOST)", "1 = motion blur + depth of field off, 2 = also bloom off (the game's own OFF values).",
@@ -128,8 +128,8 @@ const ItemDef kItems[] = {
      "Softer reflections on wet / shiny surfaces. Applies now. Included in Extreme HQ."},
     {"Render distance", "(RenderDistance)", "How far entities and grass are drawn (1.00 = the game). Lower hides distant detail. Characters keep the game distance.",
      "Draws distant props closer to the camera for smoother frame times. Applies now."},
-    {"Particle amount", "(ParticleAmount)", "Share of particles each effect emits: 100 = the game, 75 or 50 = fewer sparks, embers, smoke and hit particles.",
-     "Thinner effects, never removed: every fire, spark and hit effect still shows. Applies now. Separate from GPU particles (XPRT) and the presets."},
+    {"Particle amount", "(ParticleAmount)", "Hidden: now part of Particles (XPRT). Same level as that row.",
+     "Kept for older ini files and remote control: setting it moves Particles to the nearest level."},
     {"Upscaler sharpening", "(XSHARP)", "FSR 3 sharpening strength (RCAS), overriding the game's FSR sharpness. Game = your FSR setting.",
      "Crisper image, more shimmer at high values. Applies now. Only with the game's FSR upscaler. Separate from the presets (use with Extreme)."},
     {"Show FPS counter", "", "Real fps (the game's frames) and, with frame gen, the displayed fps incl. generated frames.", "Overlay only. Applies now."},
@@ -218,6 +218,7 @@ bool Visible(int id) {
         case kW3Mode: return g_host.wine && g_host.w3Enable && g_host.w3UseSleep;
         case kL1Wine:
         case kFgWine: return g_host.wine;
+        case kPam: return false;  // merged into Particles (XPRT); the row stays for remote / ini compatibility
         case kFwp: return false;  // #188110: no-gain switch (Nov 14 PC2 + Main PC), hidden; [Patches] FWP stays a dev-only ini key
         case kFg: case kFgState: case kUpscaler: return g_host.knownBuild && g_host.base;  // engine slots: v2.02 only
         case kGpu: return gpuopt::GetState() != gpuopt::State::Off;
@@ -1127,7 +1128,7 @@ void Value(int id, char* buf, size_t n, uint32_t& color) {
     }
     if (id == kPam) {
         const int p = extraperf::PamPct();
-        snprintf(buf, n, p >= 100 ? "100%% (game)" : "%d%%", p);
+        snprintf(buf, n, p >= 100 ? "100%% (full)" : "%d%%", p);
         color = p >= 100 ? cGray : cCyan;
         return;
     }

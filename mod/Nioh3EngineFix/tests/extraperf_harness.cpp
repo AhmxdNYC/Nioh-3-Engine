@@ -19,6 +19,7 @@ extern "C" int fxKeepProbeC(int flag, int budget, int running, uint64_t remain, 
 extern "C" int fxKeepProbeD(int flag, int budget, int running, uint64_t remain, uint64_t item);
 extern "C" float pamProbe(float count, float dt, float* acc);  // #151195 caveParticleSpawn driver
 extern "C" float pamScaled;
+extern "C" int pamTick(float count, float dt, float* acc);  // PAM1 + game truncation + PAM2
 extern "C" int charLodProbe(float limit, float cam);  // xmm0 limit, xmm1 camera; returns 1 visible, 2 culled
 extern "C" float charLodScaled;
 extern "C" void* propProbe(void* dst, const void* src, size_t n, uint32_t key);
@@ -112,6 +113,23 @@ int main() {
     Configure(si);
     CHECK(Wanted(), "Enabled = 1 not read");
     CHECK(Level(kClouds) == 0 && Level(kGi) == 2, "ini levels: XCLD %d XGI %d", Level(kClouds), Level(kGi));
+    // merged Particles: an older ini's ParticleAmount and XPRT -> the stronger level
+    {
+        struct M { const wchar_t* xprt; const wchar_t* pam; int want; };
+        const M ms[] = {{L"0", L"100", 0}, {L"1", L"50", 2}, {L"3", L"75", 3}, {L"0", L"75", 1}, {L"4", L"100", 4}, {L"0", L"60", 2}};
+        for (const M& m : ms) {
+            WritePrivateProfileStringW(L"ExtraPerf", L"XPRT", m.xprt, ini);
+            WritePrivateProfileStringW(L"ExtraPerf", L"ParticleAmount", m.pam, ini);
+            WritePrivateProfileStringW(nullptr, nullptr, nullptr, ini);
+            Configure(si);
+            CHECK(Level(kParticles) == m.want && PamPct() == PamPctForLevel(m.want), "ini XPRT %ls + ParticleAmount %ls -> level %d (want %d)",
+                  m.xprt, m.pam, Level(kParticles), m.want);
+        }
+        WritePrivateProfileStringW(L"ExtraPerf", L"XPRT", nullptr, ini);
+        WritePrivateProfileStringW(L"ExtraPerf", L"ParticleAmount", nullptr, ini);
+        WritePrivateProfileStringW(nullptr, nullptr, nullptr, ini);
+        Configure(si);
+    }
     WritePrivateProfileStringW(L"ExtraPerf", L"Preset", L"2", ini);
     WritePrivateProfileStringW(nullptr, nullptr, nullptr, ini);
     Configure(si);
@@ -560,28 +578,52 @@ int main() {
     ApplyPreset(kPresetGame);
     SetRdPct(100);
 
-    // ---- #151195 ParticleAmount (caveParticleSpawn): rate ticks scale, bursts keep >= 1, 100 % is the original
+    // ---- #151195 ParticleAmount (PAM1 + PAM2): proportional, floor of 1 per emitter, exact average, 100 % = original
     {
         float acc = 0.25f;
         SetPamPct(100);
         CHECK(pamProbe(3.0f, 0.016f, &acc) == 3.25f && pamScaled == 3.0f, "PAM 100: %f", pamScaled);
+        acc = 0.25f;
+        CHECK(pamTick(3.0f, 0.016f, &acc) == 3 && acc == 0.25f, "PAM 100 tick: acc %f", acc);
+        acc = 0.0f;
+        CHECK(pamTick(1.0f, 0.0f, &acc) == 1 && acc == 0.0f, "PAM 100 one-shot: acc %f", acc);
         SetPamPct(50);
+        acc = 0.25f;
         CHECK(PamPct() == 50 && approx(pamProbe(3.0f, 0.016f, &acc), 1.75f) && approx(pamScaled, 1.5f), "PAM 50 rate: %f", pamScaled);
-        CHECK(approx(pamProbe(1.0f, 0.016f, &acc), 0.75f), "PAM 50 1-per-tick: rate tick not floored (%f)", pamScaled);
-        CHECK(approx(pamProbe(1.0f, 0.0f, &acc), 1.25f) && approx(pamScaled, 1.0f), "PAM 50 burst of 1 keeps 1: %f", pamScaled);
-        CHECK(approx(pamProbe(20.0f, 0.0f, &acc), 10.25f), "PAM 50 burst of 20 -> 10: %f", pamScaled);
-        CHECK(approx(pamProbe(0.5f, 0.0f, &acc), 0.5f), "PAM 50 burst < 1 scaled: %f", pamScaled);
-        // a 1-per-tick emitter at 50 %: the accumulator carries the half, so every second tick emits one (none lost)
-        float a2 = 0.0f;
-        int emitted = 0;
-        for (int t = 0; t < 10; ++t) {
-            const float v = pamProbe(1.0f, 0.016f, &a2);
-            const int k = (int)v;
-            a2 = v - (float)k;
-            emitted += k;
+        acc = 0.0f;
+        CHECK(pamTick(20.0f, 0.0f, &acc) == 10 && acc == 0.0f, "PAM 50 burst of 20 -> 10 (acc %f)", acc);
+        // one-shot / one-tick emitters (a hit spark, a Ki pulse puff): always one particle, never 0
+        acc = 0.0f;
+        CHECK(pamTick(1.0f, 0.016f, &acc) == 1 && approx(acc, -0.5f), "PAM 50 single emits 1, owes 0.5 (acc %f)", acc);
+        acc = 0.0f;
+        CHECK(pamTick(1.0f, 0.0f, &acc) == 1, "PAM 50 burst of 1 keeps 1");
+        acc = 0.0f;
+        CHECK(pamTick(0.5f, 0.016f, &acc) == 0 && approx(acc, 0.25f), "PAM 50 fractional rate stays an accumulator (acc %f)", acc);
+        // steady emitters: exact pattern and average at every level
+        struct Case { int pct; float count; const char* pattern; };
+        const Case cases[] = {{50, 1.0f, "1010101010101010"}, {75, 1.0f, "1011101110111011"}, {25, 1.0f, "1000100010001000"}};
+        for (const Case& c : cases) {
+            SetPamPct(c.pct);
+            float a = 0.0f;
+            char got[17] = {};
+            for (int t = 0; t < 16; ++t) got[t] = (char)('0' + pamTick(c.count, 0.016f, &a));
+            CHECK(strcmp(got, c.pattern) == 0, "PAM %d%% 1/tick pattern %s (want %s)", PamPct(), got, c.pattern);
         }
-        CHECK(emitted == 5, "PAM 50: 10 ticks of 1 emitted %d (want 5)", emitted);
+        const int pcts[] = {75, 50, 25, 10};
+        const float counts[] = {1.0f, 2.0f, 3.0f, 0.3f, 7.0f};
+        for (int p : pcts) {
+            for (float n : counts) {
+                SetPamPct(p);
+                const double mul = PamPct() / 100.0;
+                float a = 0.0f;
+                long long total = 0;
+                for (int t = 0; t < 4000; ++t) total += pamTick(n, 0.016f, &a);
+                const double want = 4000.0 * n * mul;
+                CHECK(std::fabs(total - want) <= 2.0, "PAM %d%% count %.1f: %lld in 4000 ticks (want %.0f)", PamPct(), n, total, want);
+            }
+        }
         SetPamPct(75);
+        acc = 0.25f;
         CHECK(PamPct() == 75 && approx(pamProbe(4.0f, 0.016f, &acc), 3.25f), "PAM 75: %f", pamScaled);
         SetPamPct(60);
         CHECK(PamPct() == 50, "PAM snaps 60 -> 50 (%d)", PamPct());
@@ -589,9 +631,19 @@ int main() {
         CHECK(PamPct() == 75, "StepPam +1 from 50 -> %d", PamPct());
         StepPam(0);
         CHECK(PamPct() == 100, "StepPam 0 -> %d", PamPct());
+        // merged "Particles": ParticleAmount is the XPRT level; Extreme's XPRT 3 is 25 % CPU too
+        SetPamPct(50);
+        CHECK(Level(kParticles) == 2 && PamPctForLevel(Level(kParticles)) == 50, "PAM 50 -> XPRT %d", Level(kParticles));
+        SetLevel(kParticles, 4);
+        CHECK(PamPct() == 10, "XPRT 4 -> PAM %d", PamPct());
+        CHECK(PamLevel(100) == 0 && PamLevel(75) == 1 && PamLevel(50) == 2 && PamLevel(25) == 3 && PamLevel(10) == 4 &&
+                  PamLevel(60) == 2 && PamLevel(0) == 4, "PamLevel table");
+        StepPam(+1);
+        CHECK(Level(kParticles) == 3, "StepPam +1 from fewest -> %d", Level(kParticles));
         ApplyPreset(kPresetExtreme);
-        CHECK(PamPct() == 100, "a preset moved ParticleAmount to %d", PamPct());
+        CHECK(PamPct() == 25, "Extreme preset: Particles CPU %d (want 25)", PamPct());
         ApplyPreset(kPresetGame);
+        CHECK(PamPct() == 100, "game preset: %d", PamPct());
     }
 
     printf(g_fail ? "%d FAILED\n" : "ALL PASSED\n", g_fail);

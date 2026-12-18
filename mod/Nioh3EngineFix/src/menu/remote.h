@@ -57,7 +57,7 @@ bool RemoteValue(int id, int& v) {
         return true;
     }
     if (id == kPam) {
-        v = extraperf::PamPct();  // 100 / 75 / 50
+        v = extraperf::PamPct();  // 100 / 75 / 50 / 25 / 10 = the Particles level
         return true;
     }
     if (id == kSharp) {
@@ -184,7 +184,7 @@ static void RemoteSet(RemoteReq& q, int id, int cur, osd::OverlaySettings& o) {
             extraperf::SetRdPct(q.value);
             MarkSet(id);
             break;
-        case kPam:  // #151195: 100 / 75 / 50 percent of the particles every effect emits
+        case kPam:  // #151195: percent -> the nearest Particles (XPRT) level (100 / 75 / 50 / 25 / 10)
             extraperf::SetPamPct(q.value);
             MarkSet(id);
             break;
