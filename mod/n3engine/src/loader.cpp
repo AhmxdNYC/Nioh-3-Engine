@@ -291,6 +291,40 @@ static void load_plugins(const Nioh3CoreApi* api, const std::wstring& ini) {
     api->log("Loader", N3_LOG_INFO, "plugins: %d of %zu loaded", ok, files.size());
 }
 
+// v2.0.4 (report #274): the ASI loader also loads *.asi from update\ (which overrides the root), scripts\ and plugins\.
+// A layout-1 copy of one of our modules left there keeps the old version running and makes us skip that module, and
+// no installer of that era cleans those folders. Move each one into Nioh3-old-asi-backup\<time>\ (renaming a loaded
+// image is allowed) so the next launch is clean with nothing for the player to do. The module stays skipped for this
+// launch: the old copy may already be loaded (or be loading), and two copies would install every hook twice.
+static std::vector<std::wstring> retire_subdir_legacy(const Nioh3CoreApi* api) {
+    std::vector<std::wstring> stale;
+    static const wchar_t* const kSubs[] = {L"update\\", L"scripts\\", L"plugins\\"};
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    wchar_t stamp[32];
+    swprintf_s(stamp, L"%04u%02u%02u-%02u%02u%02u", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+    const std::wstring top = g_root + L"Nioh3-old-asi-backup\\", bak = top + stamp + L"\\";
+    for (auto& m : kMods) {
+        const std::wstring old = legacy_asi_name(m.rel);
+        for (const wchar_t* sub : kSubs) {
+            const std::wstring src = g_root + sub + old;
+            const DWORD a = GetFileAttributesW(src.c_str());
+            if (a == INVALID_FILE_ATTRIBUTES || (a & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))) continue;
+            if (std::find(stale.begin(), stale.end(), old) == stale.end()) stale.push_back(old);
+            const std::wstring dir = bak + sub;
+            CreateDirectoryW(top.c_str(), nullptr);
+            CreateDirectoryW(bak.c_str(), nullptr);
+            CreateDirectoryW(dir.c_str(), nullptr);
+            if (MoveFileExW(src.c_str(), (dir + old).c_str(), MOVEFILE_WRITE_THROUGH))
+                api->log("Loader", N3_LOG_WARN, "old %ls in %ls moved to Nioh3-old-asi-backup\\%ls\\%ls (it kept the old version running); "
+                         "the next launch uses the new module", old.c_str(), sub, stamp, sub);
+            else
+                api->log("Loader", N3_LOG_ERROR, "old %ls in %ls could not be moved (error %lu); delete it", old.c_str(), sub, GetLastError());
+        }
+    }
+    return stale;
+}
+
 static DWORD WINAPI load_all(LPVOID) {
     if (!g_root_raw[0]) return 1;
     g_root.assign(g_root_raw);
@@ -311,6 +345,7 @@ static DWORD WINAPI load_all(LPVOID) {
     api->log("Loader", N3_LOG_INFO, "Nioh3Engine loader, Core API v%u", api->version);
     load_plugins(api, ini);  // TASK #197728: foreign plugins first (see load_plugins)
     auto on = mods_enabled([&](const wchar_t* n) { return (int)GetPrivateProfileIntW(L"Mods", n, 1, ini.c_str()); });
+    const std::vector<std::wstring> stale = retire_subdir_legacy(api);
     int loaded = 0, total = 0;
     for (auto& m : kMods) {
         ++total;
@@ -330,6 +365,10 @@ static DWORD WINAPI load_all(LPVOID) {
             // #163962: a leftover layout-1 root .asi is (or will be) loaded by the ASI loader; loading the module too
             // would install every hook twice. Delete the old .asi (installer/updater do it) to use the module.
             api->log("Loader", N3_LOG_WARN, "%ls skipped: old %ls in the game folder; delete it", m.name, old.c_str());
+            continue;
+        }
+        if (std::find(stale.begin(), stale.end(), old) != stale.end()) {
+            api->log("Loader", N3_LOG_WARN, "%ls skipped this launch: old %ls was in update\\, scripts\\ or plugins\\", m.name, old.c_str());
             continue;
         }
         DWORD err = 0, exc = 0;

@@ -64,6 +64,18 @@ int main(int argc, char** argv) {
     HANDLE gm = (pl || plhost) ? CreateMutexA(nullptr, TRUE, "Nioh3_Mutex") : nullptr;
     if ((pl || plhost) && !gm) { puts("FAIL mutex"); return 1; }
     if (plhost && !LoadLibraryW((root + L"\\dinput8.dll").c_str())) { puts("FAIL load fake dinput8"); return 1; }
+    // "sub" (v2.0.4, report #274): old layout-1 copies in update\ (already loaded, as the ASI loader does) and scripts\
+    // (not loaded). The loader must move both to Nioh3-old-asi-backup\ and skip those modules this launch.
+    // "sub2": the next launch, both modules load and nothing is left to move.
+    bool sub = argc > 1 && strcmp(argv[1], "sub") == 0, sub2 = argc > 1 && strcmp(argv[1], "sub2") == 0;
+    const std::wstring upd = root + L"\\update\\Nioh3EngineFix.asi", scr = root + L"\\scripts\\Nioh3Training.asi";
+    if (sub) {
+        const std::wstring stub = root + L"\\Mods\\CamKi\\Nioh3CamKiProbe.dll";
+        CreateDirectoryW((root + L"\\update").c_str(), nullptr);
+        CreateDirectoryW((root + L"\\scripts").c_str(), nullptr);
+        if (!CopyFileW(stub.c_str(), upd.c_str(), FALSE) || !CopyFileW(stub.c_str(), scr.c_str(), FALSE)) { puts("FAIL stage sub"); return 1; }
+        if (!LoadLibraryW(upd.c_str())) { puts("FAIL preload update copy"); return 1; }
+    }
     HMODULE h = LoadLibraryW((root + L"\\Nioh3Engine.asi").c_str());
     if (!h) { printf("FAIL load asi %lu\n", GetLastError()); return 1; }
     std::string s;
@@ -142,6 +154,44 @@ int main(int argc, char** argv) {
         if (s.find("Twin loaded") > s.find("Zeta loaded")) { puts("FAIL manifest folders must load in name order"); ++bad; }
         if (bad) { printf("--- log ---\n%s", s.c_str()); return 1; }
         puts("loader_smoke mf OK");
+        return 0;
+    }
+    if (sub || sub2) {
+        const bool gone = GetFileAttributesW(upd.c_str()) == INVALID_FILE_ATTRIBUTES && GetFileAttributesW(scr.c_str()) == INVALID_FILE_ATTRIBUTES;
+        if (!gone) { puts("FAIL old copies still in update\\ / scripts\\"); ++bad; }
+        if (sub) {
+            const char* w[] = {"old Nioh3EngineFix.asi in update\\ moved to Nioh3-old-asi-backup\\",
+                               "old Nioh3Training.asi in scripts\\ moved to Nioh3-old-asi-backup\\",
+                               "EngineFix skipped: old Nioh3EngineFix.asi in the game folder; delete it",
+                               "Training skipped this launch: old Nioh3Training.asi was in update\\, scripts\\ or plugins\\",
+                               "CamKi loaded + init (7)"};
+            for (auto x : w)
+                if (s.find(x) == std::string::npos) { printf("FAIL missing '%s'\n", x); ++bad; }
+            if (s.find("EngineFix loaded") != std::string::npos || s.find("Training loaded") != std::string::npos) {
+                puts("FAIL a module loaded next to its old copy"); ++bad;
+            }
+            WIN32_FIND_DATAW fd;
+            HANDLE fh = FindFirstFileW((root + L"\\Nioh3-old-asi-backup\\*").c_str(), &fd);
+            bool backed = false;
+            if (fh != INVALID_HANDLE_VALUE) {
+                do {
+                    if (fd.cFileName[0] == L'.') continue;
+                    const std::wstring b = root + L"\\Nioh3-old-asi-backup\\" + fd.cFileName;
+                    backed = GetFileAttributesW((b + L"\\update\\Nioh3EngineFix.asi").c_str()) != INVALID_FILE_ATTRIBUTES
+                          && GetFileAttributesW((b + L"\\scripts\\Nioh3Training.asi").c_str()) != INVALID_FILE_ATTRIBUTES;
+                } while (!backed && FindNextFileW(fh, &fd));
+                FindClose(fh);
+            }
+            if (!backed) { puts("FAIL old copies not in Nioh3-old-asi-backup\\<time>\\"); ++bad; }
+        } else {
+            for (auto x : {"EngineFix loaded + init (7)", "Training loaded + init (7)"})
+                if (s.find(x) == std::string::npos) { printf("FAIL missing '%s'\n", x); ++bad; }
+            if (s.find("moved to Nioh3-old-asi-backup") != std::string::npos || s.find("skipped:") != std::string::npos || s.find("skipped this launch") != std::string::npos) {
+                puts("FAIL second launch still found old copies"); ++bad;
+            }
+        }
+        if (bad) { printf("--- log ---\n%s", s.c_str()); return 1; }
+        puts(sub ? "loader_smoke sub OK" : "loader_smoke sub2 OK");
         return 0;
     }
     if (dbl) {

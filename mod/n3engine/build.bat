@@ -50,6 +50,10 @@ copy /y build\stub_mod.dll %SR%\Mods\Training\Nioh3Training.dll >nul
 copy /y build\stub_mod.dll %SR%\Mods\CamKi\Nioh3CamKiProbe.dll >nul
 (echo [Mods])> %SR%\Nioh3Engine.ini
 %SR%\loader_smoke.exe || exit /b 1
+rem v2.0.4 (report #274): old copies in update\ / scripts\ are moved to a backup, then the next launch is clean
+%SR%\loader_smoke.exe sub || exit /b 1
+%SR%\loader_smoke.exe sub2 || exit /b 1
+rmdir /s /q %SR%\Nioh3-old-asi-backup %SR%\update %SR%\scripts
 rem TASK #197309: manifest mods (good, bad, duplicate, missing, off, built-in) load after the 20; then clean up for dbl
 %SR%\loader_smoke.exe mf || exit /b 1
 for %%d in (Zeta Alpha Beta Gamma Delta Eps FaultMod) do rmdir /s /q %SR%\Mods\%%d
