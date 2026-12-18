@@ -119,7 +119,7 @@ const ItemDef kItems[] = {
      "Simpler distant models for lower CPU draw overhead. Applies now."},
     {"Terrain detail", "(XTER)", "Shorter terrain tessellation distance and rate than LANDSCAPE LIGHTEST.",
      "Flatter distant ground geometry. Applies now."},
-    {"Particles", "(XPRT)", "Fewer particles in every effect: full, 75 %, 50 %, 25 % or fewest. GPU and CPU effects together.",
+    {"Amount (fewer particles, more fps)", "(XPRT)", "Fewer particles in every effect: full, 75 %, 50 %, 25 % or fewest. Presets set this too.",
      "Every effect is thinned evenly and keeps at least one particle: sparks, hits, Ki pulse and enemy tells never vanish. Applies now."},
     {"Ambient occlusion off", "(XAO)", "Same values as the game's AMBIENT_OCCLUSION OFF, here so presets and A/B can switch it.",
      "Flatter contact shadows for extra GPU headroom. Applies now."},
@@ -160,9 +160,9 @@ const ItemDef kItems[] = {
     {"Close menu", "", "Also: B / Esc / the menu key / the open gesture.", ""},
     {"World shading strength", "(VRS)", "Left/Right: Off, then 1 (weakest) to 6 (most fps, softest). 1-2 world surfaces only, 3 whole frame 2x2 with characters sharp, 4 the tested World shading, 5 2x2 on everything, 6 4x4 on everything. A: Off / 4.", "Default 2 (integrated GPUs and handhelds: 4). Saved when the menu closes; applies at the next launch. Requires hardware variable-rate shading."},
     {"Frame warp", "(FrameWarp)", "Re-aims FSR Frame Generation frames to your latest camera move to cut FG input latency (HUD stays sharp).", "Off by default. Applies now. Active automatically while FSR Frame Gen is ON; idle when FG is off."},
-    {"Particle visibility", "(ParticleVisibility)", "Makes effects dimmer and more see-through: 100 % (the game), 60, 35, 15 or 5 %. Same number of particles.",
+    {"Visibility (fainter)", "(ParticleVisibility)", "Effects drawn fainter and more see-through: 100 % (the game), 60, 35, 15 or 5 %. Same number of particles.",
      "For a cleaner screen in busy fights. Applies now (GPU particles: after one restart the first time). Uses the game's effect colour setting plus the GPU particle opacity. Needs Extra performance on."},
-    {"Particle size", "(ParticleSize)", "Makes GPU particles (sparks, embers, Ki and spell bits) smaller: 100 % (the game), 80, 60, 40 or 25 %. Same number of particles.",
+    {"Size (smaller)", "(ParticleSize)", "Sparks, embers, Ki and spell bits drawn smaller: 100 % (the game), 80, 60, 40 or 25 %. Same number of particles.",
      "For a cleaner screen in busy fights. Applies now once it was on at launch; the first time after one game restart. Mesh effects and trails keep their size."},
 };
 static_assert(sizeof(kItems) / sizeof(kItems[0]) == kCount, "every menu id needs a kItems row, in enum order");
@@ -584,7 +584,7 @@ bool IsGameFixKey(const char* section, const char* key) {
 // Settings sub-page of a performance row (layout 0): CPU / GPU / Game / Frame Gen; -1 = not a Settings row
 int SetGroup(int id) {
     if (id == kF1 || id == kFgWine || id == kFgQueue || id == kFg || id == kFgState || id == kUpscaler) return pFrameGen;  // #38461: frame-gen rows live only in Settings > Frame Gen
-    if (id == kEpPre || id == kPvis || id == kPsize) return -1;  // kPvis: QoL & Visuals only. #43269: preset is the first row of Optimizations, not a row inside GPU
+    if (id == kEpPre || id == kPvis || id == kPsize || id == kEp0 + extraperf::kParticles) return -1;  // particle rows: QoL & Visuals > Particles only  // kPvis: QoL & Visuals only. #43269: preset is the first row of Optimizations, not a row inside GPU
     if (id == kRd || id == kPam || id == kSharp) return pSGpu;  // #67225 / #67772: with the other look rows, not on the camera page
     if (id == kVrr || id == kHitStop || id == kLat || id == kFrameWarp || id == kWorkerCap || id == kP12 || id == kFreeze) return pSGame;
     if (id == kEp9 || OverlayRow(id) || id == kPage || id == kSave || id == kClose || id == kL1Wine || id == kFwp) return (id == kL1Wine || id == kFwp) ? pSCpu : -1;
@@ -669,6 +669,11 @@ int PageRowsBody(int* out, bool selectable) {
                  !strcmp(kConfigSettings[i].key, "HideOverlaysInGameMenus")))
                 add(kSettingRow + i);
         if (Visible(kAutoCont)) add(kAutoCont);
+        add(kBackRow);
+        return n;
+    }
+    if (g_pages.page == pQolParticles) {  // QoL & Visuals -> Particles: every particle setting in one place
+        if (Visible(kEp0 + extraperf::kParticles)) add(kEp0 + extraperf::kParticles);  // the level a preset chose shows here
         if (Visible(kPvis)) add(kPvis);
         if (Visible(kPsize)) add(kPsize);
         add(kBackRow);

@@ -525,6 +525,7 @@ void Change(int id, int dir) {
     if (id == kHotkeysTabRow) { if (dir >= 0) { hotkeys::Refresh(); EnterPage(pHotkeys); } return; }
     if (id >= kHotkeyRowFirst && id < kHotkeyRowFirst + kHotkeyRowMax) { if (dir == 0) hotkeys::Refresh(); return; }
     if (id == kQolTabRow) { if (dir >= 0) EnterPage(pQolGeneral); return; }
+    if (id == kPtclTabRow) { if (dir >= 0) EnterPage(pQolParticles); return; }
     if (id == kPatchNotesRow) { if (dir >= 0) { LoadPatchOwnRefs(); EnterPage(pPatchNotes); } return; }
     if (id >= kPatchRelFirst && id < kPatchRelFirst + patchnotes::kReleaseN) {
         if (dir >= 0) { g_patchRel = id - kPatchRelFirst; EnterPage(pPatchRelease); }
@@ -786,7 +787,7 @@ void MovePage(int dir) {
 //   custom mod packs or standalone installed mods, Mods, Saves, Menu, Report, Notes).
 // - Row 2 (LT / RT or [ / ]): Sub-tabs inside any pack that has 2+ mods/sections (hidden on 1-sub packs).
 bool IsTabRow(int id) { return IsHostedRow(id) || id == kSaveFilesRow || id == kPatchNotesRow || (id >= kPageRow && id < kBackRow) ||
-                               id == kModsTabRow || id == kMenuLayoutTabRow || id == kReportTabRow || id == kHotkeysTabRow || id == kQolTabRow ||
+                               id == kModsTabRow || id == kMenuLayoutTabRow || id == kReportTabRow || id == kHotkeysTabRow || id == kQolTabRow || id == kPtclTabRow ||
                                (id >= kModTabFirst && id < kModTabFirst + kModTabMax); }
 int TabRows(int* out) {
     const int page = g_pages.page;
@@ -805,6 +806,7 @@ const char* TabName(int id) {
     if (id == kReportTabRow) return "Report & Support";
     if (id == kHotkeysTabRow) return "Active Hotkeys";
     if (id == kQolTabRow) return "QoL Settings";
+    if (id == kPtclTabRow) return "Particles";
     if (id == kStyleRow) return "Style Meter";
     if (id == kSoulCoresRow) return "Soul Cores";
     if (id == kWeaponsRow) return "Extra Weapons";
@@ -821,6 +823,7 @@ const char* TabShort(int id) {
     if (id == kSoulCoresRow) return "Soul Cores";
     if (id == kWeaponsRow) return "Extra Weapons";
     if (id == kQolTabRow) return "QoL";
+    if (id == kPtclTabRow) return "Particles";
     if (id == kSaveFilesRow) return "Saves";
     if (id == kPatchNotesRow) return "Patch Notes";
     if (id == kModsTabRow) return "Mods";
@@ -912,6 +915,7 @@ int BuildPackTabs(PackTab* out, int cap) {
         addSub(p, kPageRow + pOvLook);
         if (HideHudSettingRow() >= 0) addSub(p, kPageRow + pOvHud);
         addSub(p, kQolTabRow);
+        addSub(p, kPtclTabRow);
     }
 
     if (PackTab* p = pushPack("HUD & Meters")) {
@@ -967,6 +971,7 @@ int CurrentDest() {
     const int pg = g_pages.page;
     if (pg == pModPage) return kModTabFirst + g_modTab;
     if (pg == pQolGeneral) return kQolTabRow;
+    if (pg == pQolParticles) return kPtclTabRow;
     if (pg == pModsList) return kModsTabRow;
     if (pg == pMenuLayout) return kMenuLayoutTabRow;
     if (pg == pReportTab) return kReportTabRow;

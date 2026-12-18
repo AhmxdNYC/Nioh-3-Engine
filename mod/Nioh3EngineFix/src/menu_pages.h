@@ -89,6 +89,7 @@ constexpr int pMenuLayout = -9;  // Dedicated 'Mod Menu' tab: width (tabs shown)
 constexpr int pReportTab = -10;  // Dedicated 'Report' tab: Report a problem, Share data, Update + Page, Reverse Mods, Close
 constexpr int pQolGeneral = -11; // QoL & Visuals -> QoL sub-tab (menu repeat, skip load tips, auto-hide overlays, particle reducer)
 constexpr int pHotkeys = -12;    // Dedicated 'Hotkeys' tab: lists all active hotkeys and which mod owns each
+constexpr int pQolParticles = -13;  // QoL & Visuals -> Particles sub-tab: Amount (XPRT), Visibility, Size in one place
 constexpr int kMenuLayoutTabRow = kModItemFirst + kModItemMax;
 constexpr int kMenuDockRow = kMenuLayoutTabRow + 1;
 constexpr int kMenuWidthRow = kMenuDockRow + 1;
@@ -105,7 +106,8 @@ constexpr int kQolTabRow = kReportTabRow + 1;
 constexpr int kHotkeysTabRow = kQolTabRow + 1;
 constexpr int kHotkeyRowFirst = kHotkeysTabRow + 1;
 constexpr int kHotkeyRowMax = 96;
-constexpr int kMenuRowCap = kHotkeyRowFirst + kHotkeyRowMax;
+constexpr int kPtclTabRow = kHotkeyRowFirst + kHotkeyRowMax;  // QoL & Visuals -> Particles sub-tab
+constexpr int kMenuRowCap = kPtclTabRow + 1;
 static_assert(patchnotes::kReleaseN <= kPatchRelMax, "patch notes: more releases than menu rows (gen_patch_notes.py KEEP)");
 inline int g_patchRel = 0;  // release shown on pPatchRelease
 const char* ModTabTitle(int i);  // menu/modtabs.h (TASK #197309)
@@ -131,6 +133,7 @@ inline const char* PageName(int page) {
     if (page == pMenuLayout) return "Mod Menu";
     if (page == pReportTab) return "Report & Support";
     if (page == pQolGeneral) return "QoL Settings";
+    if (page == pQolParticles) return "Particles";
     if (page == pHotkeys) return "Active Hotkeys";
     if (page == pPatchRelease) return g_patchRel >= 0 && g_patchRel < patchnotes::kReleaseN ? patchnotes::kReleases[g_patchRel].tag : "Patch notes";
     return page >= pCfgFirst && page < pCount ? kConfigGroupLabels[page - pCfgFirst] : kPageNames[page];  // user #13296: plain group names
