@@ -456,6 +456,12 @@ void RowLabel(int id, char* out, int cap) {
         const int idx = id - kOutfitRowFirst;
         snprintf(out, (size_t)cap, "%s", idx < outfits::g_count ? outfits::g_list[idx].name : "outfit");
     }
+    else if (id >= kOutfitSecFirst && id < kOutfitSecFirst + kOutfitSecMax) snprintf(out, (size_t)cap, "%s", outfits::SectionName(id - kOutfitSecFirst));
+    else if (id >= kOutfitSlotOrigFirst && id < kOutfitSlotOrigFirst + 5) snprintf(out, (size_t)cap, "Original %s", outfits::SectionName(1 + id - kOutfitSlotOrigFirst));
+    else if (id >= kOutfitPieceFirst && id < kOutfitPieceFirst + kOutfitPieceMax) {
+        const int g = (id - kOutfitPieceFirst) / kOutfitRowMax, idx = (id - kOutfitPieceFirst) % kOutfitRowMax;
+        snprintf(out, (size_t)cap, "%s%s%s", idx < outfits::g_count ? outfits::g_list[idx].name : "outfit", g < 5 ? " - " : "", g < 5 ? outfits::SectionName(1 + g) : "");
+    }
     else if (id >= kHotkeyRowFirst && id < kHotkeyRowFirst + kHotkeyRowMax) {
         const int idx = id - kHotkeyRowFirst;
         snprintf(out, (size_t)cap, "%s", idx < hotkeys::Count() ? hotkeys::g_entries[idx].action.c_str() : "hotkey");

@@ -57,7 +57,8 @@ inline bool DecodeTablesSite(const uint8_t* h, uintptr_t at, TablesSite& s) {
     return s.itemOff >= 8 && s.itemOff < 0x80 && (s.itemOff & 7) == 0 && s.itemOff != kEquipTableOff;
 }
 
-constexpr int kSets = 2;          // two appearance sets (the transmog UI picks one by its +0x14B4 flag); both are dressed
+constexpr int kSets = 2;          // appearance sets: 0 = Samurai style, 1 = Ninja style (look reader 302968 picks by style;
+                                  // the transmog UI +0x14B4 = style). Every write dresses both, so a look shows in either style
 constexpr int kSetStride = 0x50;  // bytes per set: 40 u16 words
 constexpr int kWords = 40;
 constexpr int kArmorLo = 0x20, kArmorHi = 0x27;  // armor rows of the state (SlotIndex adds 0x20)
@@ -105,6 +106,12 @@ inline bool IsArmorKey(uint16_t k) {
     for (uint16_t a : kArmorKeys)
         if (a == k) return true;
     return false;
+}
+// kArmorKeys index of a slot key (0 head .. 4 legs), -1 = not an armor slot
+inline int SlotGroup(uint16_t k) {
+    for (int i = 0; i < 5; ++i)
+        if (kArmorKeys[i] == k) return i;
+    return -1;
 }
 
 // copy a tab-separated field, ASCII only (the menu font), at most cap-1 chars
@@ -435,7 +442,8 @@ inline bool PaceOk(Pace& p, uint64_t now, bool busy) {
 constexpr int kSavedVersion = 2;  // 1 (no "v=" line) = 2.0.11-test3, whose words are in the wrong block
 struct Saved {
     int version = kSavedVersion;     // of the text it was read from
-    char worn[64] = "";              // slug of the outfit being worn ("" = none)
+    char worn[64] = "";              // slug of the outfit being worn ("" = none, or pieces of several outfits)
+    char piece[5][64] = {};          // per armor slot (kArmorKeys order): slug of the outfit whose piece we put there
     bool touched[kSets][kWords] = {};
     uint16_t orig[kSets][kWords] = {};   // the word before our first write
     uint16_t wrote[kSets][kWords] = {};  // what we wrote (restore only while the word still holds it)
@@ -455,6 +463,7 @@ inline int Restore(uint16_t words[kSets][kWords], Saved& sv) {
             sv.touched[s][i] = false;
         }
     sv.worn[0] = 0;
+    for (auto& p : sv.piece) p[0] = 0;
     return n;
 }
 
@@ -492,12 +501,155 @@ inline int Wear(uint16_t words[kSets][kWords], Saved& sv, const Outfit& o, const
             ++n;
         }
     snprintf(sv.worn, sizeof sv.worn, "%s", o.slug);
+    for (auto& p : sv.piece) p[0] = 0;
+    for (int k = 0; k < o.n; ++k)
+        if (SlotGroup(o.p[k].slot) >= 0) snprintf(sv.piece[SlotGroup(o.p[k].slot)], sizeof sv.piece[0], "%s", o.slug);
     return n;
+}
+
+// "worn" = the one outfit every worn piece is from ("" when none, or pieces from several outfits are mixed).
+inline void SyncWorn(Saved& sv) {
+    const char* one = nullptr;
+    for (const auto& p : sv.piece) {
+        if (!p[0]) continue;
+        if (one && strcmp(one, p)) { sv.worn[0] = 0; return; }
+        one = p;
+    }
+    snprintf(sv.worn, sizeof sv.worn, "%s", one ? one : "");
+}
+
+// Wear ONE piece: idx = SlotIndex(slot) from the game. Every other slot stays as it is (pieces of different outfits mix).
+// Returns words written (0 = idx is not an armor row, nothing changed).
+inline int WearPiece(uint16_t words[kSets][kWords], Saved& sv, int idx, uint16_t slot, uint16_t id, const char* slug) {
+    const int g = SlotGroup(slot);
+    if (idx < kArmorLo || idx > kArmorHi || g < 0 || !id) return 0;
+    int n = 0;
+    for (int s = 0; s < kSets; ++s) {  // both sets, like Wear
+        if (!sv.touched[s][idx] || words[s][idx] != sv.wrote[s][idx]) {  // first write, or the player changed it since
+            sv.orig[s][idx] = words[s][idx];
+            sv.touched[s][idx] = true;
+        }
+        words[s][idx] = id;
+        sv.wrote[s][idx] = id;
+        ++n;
+    }
+    snprintf(sv.piece[g], sizeof sv.piece[g], "%s", slug ? slug : "");
+    SyncWorn(sv);
+    return n;
+}
+
+// Put back ONE slot (idx = SlotIndex(slot)) where it still holds our value. Returns words restored.
+inline int RestorePiece(uint16_t words[kSets][kWords], Saved& sv, int idx, uint16_t slot) {
+    const int g = SlotGroup(slot);
+    if (idx < kArmorLo || idx > kArmorHi) return 0;
+    int n = 0;
+    for (int s = 0; s < kSets; ++s) {
+        if (!sv.touched[s][idx]) continue;
+        if (words[s][idx] == sv.wrote[s][idx]) {
+            words[s][idx] = sv.orig[s][idx];
+            ++n;
+        }
+        sv.touched[s][idx] = false;
+    }
+    if (g >= 0) sv.piece[g][0] = 0;
+    SyncWorn(sv);
+    return n;
+}
+
+// ---- the apply queue: every change is one step, applied one per paced game-thread tick ---------------------------------
+// A full set queues one wear step per validated piece; each step is checked again on the game thread before its write.
+enum StepKind { kStepWear = 1, kStepRestoreSlot = 2, kStepRestoreAll = 3 };
+struct Step {
+    int kind = 0;
+    uint16_t slot = 0, id = 0;  // id: wear only
+    char slug[64] = "";
+    char name[80] = "";
+};
+constexpr int kMaxSteps = 8;
+struct Queue {
+    Step s[kMaxSteps];
+    int n = 0;
+    // Original look drops whatever is queued; a step for a slot replaces the queued step for that slot (newest pick wins).
+    void Push(const Step& st) {
+        if (st.kind == kStepRestoreAll) n = 0;
+        else
+            for (int i = 0; i < n; ++i)
+                if (s[i].kind != kStepRestoreAll && s[i].slot == st.slot) {
+                    for (int k = i; k + 1 < n; ++k) s[k] = s[k + 1];
+                    --n;
+                    break;
+                }
+        if (n == kMaxSteps) {  // can't happen (5 slots + 1 restore), but never overflow: drop the oldest
+            for (int k = 0; k + 1 < n; ++k) s[k] = s[k + 1];
+            --n;
+        }
+        s[n++] = st;
+    }
+    bool Pop(Step& out) {
+        if (!n) return false;
+        out = s[0];
+        for (int k = 0; k + 1 < n; ++k) s[k] = s[k + 1];
+        --n;
+        return true;
+    }
+};
+
+// ---- the tab's layout: "Full sets", then one section per armor slot, then "Other" -----------------------------------
+// Section 0 = Full sets, 1..5 = kArmorKeys (head .. legs), 6 = Other (outfits whose line names no slot: an older
+// shrine-outfits.tsv without the look column, or nothing wearable).
+constexpr int kSecSets = 0, kSecOther = 6, kSections = 7;
+inline const char* SectionName(int sec) {
+    static const char* const k[kSections] = {"Full sets", "Head", "Body", "Arms", "Waist", "Legs", "Other"};
+    return sec >= 0 && sec < kSections ? k[sec] : "?";
+}
+// Bit g = the outfit has a checked look for kArmorKeys[g] (from its look column only; picks alone never make a piece).
+inline unsigned PieceMask(const Outfit& o) {
+    unsigned m = 0;
+    for (int i = 0; i < o.nl; ++i)
+        if (SlotGroup(o.look[i].slot) >= 0) m |= 1u << SlotGroup(o.look[i].slot);
+    return m;
+}
+inline bool PieceWearable(const Outfit& o, int g) { return o.checked && g >= 0 && g < 5 && (PieceMask(o) >> g & 1); }
+enum EntryKind { kEntHeader = 1, kEntSet, kEntAllOriginal, kEntPiece, kEntSlotOriginal, kEntOther };
+struct Entry {
+    int kind = 0, sec = 0, outfit = -1;  // outfit: kEntSet / kEntPiece / kEntOther
+};
+// The rows of the tab, in order. collapsed[sec] = show only that section's header. Returns the count (<= cap).
+inline int BuildLayout(const Outfit* l, int n, const bool* collapsed, Entry* out, int cap) {
+    int k = 0;
+    auto add = [&](int kind, int sec, int outfit) {
+        if (k < cap) out[k++] = Entry{kind, sec, outfit};
+    };
+    auto open = [&](int sec) { return !collapsed || !collapsed[sec]; };
+    add(kEntHeader, kSecSets, -1);
+    if (open(kSecSets)) {
+        for (int i = 0; i < n; ++i)
+            if (PieceMask(l[i])) add(kEntSet, kSecSets, i);
+        add(kEntAllOriginal, kSecSets, -1);
+    }
+    for (int g = 0; g < 5; ++g) {
+        add(kEntHeader, 1 + g, -1);
+        if (!open(1 + g)) continue;
+        for (int i = 0; i < n; ++i)
+            if (PieceMask(l[i]) >> g & 1) add(kEntPiece, 1 + g, i);
+        add(kEntSlotOriginal, 1 + g, -1);
+    }
+    bool other = false;
+    for (int i = 0; i < n; ++i) other |= !PieceMask(l[i]);
+    if (other) {
+        add(kEntHeader, kSecOther, -1);
+        if (open(kSecOther))
+            for (int i = 0; i < n; ++i)
+                if (!PieceMask(l[i])) add(kEntOther, kSecOther, i);
+    }
+    return k;
 }
 
 // Saved <-> one ini-style line per touched word: "s:i=orig:wrote" (hex). Text is plain ASCII.
 inline int FormatSaved(const Saved& sv, char* out, size_t cap) {
     int n = snprintf(out, cap, "v=%d\nworn=%s\n", kSavedVersion, sv.worn);
+    for (int g = 0; g < 5; ++g)  // older builds skip these lines (no "s:i=" form)
+        if (sv.piece[g][0] && n > 0 && (size_t)n < cap) n += snprintf(out + n, cap - (size_t)n, "piece=%04x:%s\n", kArmorKeys[g], sv.piece[g]);
     for (int s = 0; s < kSets; ++s)
         for (int i = 0; i < kWords; ++i)
             if (sv.touched[s][i] && n > 0 && (size_t)n < cap)
@@ -518,6 +670,11 @@ inline void ParseSaved(const char* text, Saved& sv) {
             Field(line + 5, sv.worn, sizeof sv.worn);
             for (char* c = sv.worn; *c; ++c)
                 if (*c == '\n' || *c == '\r') *c = 0;
+        } else if (strncmp(line, "piece=", 6) == 0) {
+            char* e = nullptr;
+            const unsigned long slot = strtoul(line + 6, &e, 16);
+            const int g = e && *e == ':' && slot <= 0xFFFF ? SlotGroup((uint16_t)slot) : -1;
+            if (g >= 0) Field(e + 1, sv.piece[g], sizeof sv.piece[g]);
         } else {
             unsigned set = 0, idx = 0, o = 0, w = 0;
             if (sscanf(line, "%u:%x=%x:%x", &set, &idx, &o, &w) == 4 && set < (unsigned)kSets && idx >= (unsigned)kArmorLo &&
