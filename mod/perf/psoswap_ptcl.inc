@@ -32,6 +32,8 @@ struct PtclRec {
     volatile LONG key = -1;        // (alpha pct << 8 | size pct) alt was built for
     IUnknown* twins[kPtclTwinCap] = {};
     LONG twinKey[kPtclTwinCap] = {};
+    particlepatch::Sites twinSites[kPtclTwinCap];
+    particlepatch::Sites sites;    // patch sites of the bound twin (log / status)
     int nTwins = 0;
 };
 PtclRec* g_ptclRec[kPtclMax] = {};
@@ -159,6 +161,7 @@ bool PtclBuild(PtclRec* r, int vis, int size) {
     const LONG key = (LONG)(vis << 8 | size);
     for (int i = 0; i < r->nTwins; ++i)
         if (r->twinKey[i] == key) {
+            r->sites = r->twinSites[i];
             r->alt = (uintptr_t)r->twins[i];
             r->key = key;
             return true;
@@ -195,10 +198,12 @@ bool PtclBuild(PtclRec* r, int vis, int size) {
         return false;
     }
     r->twinKey[r->nTwins] = key;
+    r->twinSites[r->nTwins] = st;
     r->twins[r->nTwins++] = static_cast<IUnknown*>(alt);
+    r->sites = st;
     InterlockedIncrement(&g_ptclTwinsMade);
-    InterlockedExchange(&g_ptclAlphaSites, st.alpha);
-    InterlockedExchange(&g_ptclSizeSites, st.scale);
+    LOG("PTCL: PSO %p (CS %u bytes): twin for visibility %d%% size %d%% - alpha sites %d, size sites %d", (void*)r->base,
+        (unsigned)r->code.size(), vis, size, st.alpha, st.scale);
     r->alt = (uintptr_t)alt;
     return true;
 }
@@ -246,9 +251,15 @@ DWORD WINAPI PtclThread(void*) {
                 ++built;
                 if (PtclBuild(r, vis, size)) ++ok;
             }
+            // totals over every kernel's bound twin (expected 3.00.02 / day1: alpha 51 = 17+16+17+1, size 8 = 4 x 2)
+            LONG ta = 0, ts = 0;
+            for (LONG i = 0; i < n; ++i)
+                if (g_ptclRec[i]->alt) { ta += g_ptclRec[i]->sites.alpha; ts += g_ptclRec[i]->sites.scale; }
+            InterlockedExchange(&g_ptclAlphaSites, ta);
+            InterlockedExchange(&g_ptclSizeSites, ts);
             if (built)
-                LOG("PTCL: %d of %d particle twin(s) ready for visibility %d%% size %d%% (alpha sites %ld, size sites %ld)", ok, built,
-                    vis, size, (long)g_ptclAlphaSites, (long)g_ptclSizeSites);
+                LOG("PTCL: %d of %d particle twin(s) ready for visibility %d%% size %d%% (all kernels: alpha sites %ld, size sites %ld)",
+                    ok, built, vis, size, (long)ta, (long)ts);
             PtclSetBind(true);  // route binds first, then publish
             InterlockedExchange(&g_ptclOn, 1);
         }
