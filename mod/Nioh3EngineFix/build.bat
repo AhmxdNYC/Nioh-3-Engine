@@ -87,6 +87,7 @@ rem Outfits tab: the two signatures are unique on 3.00.02 and 3.00.01 and decode
 where py >nul 2>nul && py -I tests\test_outfit_patterns.py || exit /b 1
 rem XPRT even thinning: EPK1-4 sites + the cave return deltas on the saved 3.00.02 / 3.00.01 dumps (skips without dumps)
 where py >nul 2>nul && py -I tests\test_xprt_even.py || exit /b 1
+where py >nul 2>nul && py -I tests\test_particle_visibility.py || exit /b 1
 
 rem #155425 stale-ini fix: missing [Patches] keys read as shipped, one-time CpuFixDefaultV flip of stale 0s (no game/device).
 if not exist build\ptsh mkdir build\ptsh

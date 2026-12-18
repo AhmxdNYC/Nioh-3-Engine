@@ -131,6 +131,13 @@ int SharpLevel();
 void SetSharpLevel(int lvl);         // clamps; logs
 const char* SharpName(int lvl);
 bool SharpAvailable();               // = the RCO cave is installed
+// ParticleVisibility (QoL & Visuals): every particle effect's colour + opacity x 100 / 75 / 50 / 25 % via the engine's
+// EffectColorScaler (S+0x19AC float4, written each RCO tick). Particle count unchanged. Not a preset field.
+int SnapPvis(int pct);               // -> 100 / 75 / 50 / 25
+int PvisPct();
+void SetPvisPct(int pct);
+void StepPvis(int dir);              // +1 more visible, -1 less, 0 = back to 100
+bool PvisAvailable();                // = the RCO cave is installed
 
 // SkipRenewFilter (live via RCO1 ApplyS; default 0 = game, 1 = on in Handheld presets or opt-in):
 //   0 = game, 1 = skip full-res RenewFilter NoiseFilterPS + HighPassFilterPS (~0.50 ms on handhelds, scales with res on desktop)
