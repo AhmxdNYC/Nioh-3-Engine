@@ -2,7 +2,7 @@
 #define NOMINMAX
 #include <windows.h>
 #include <cstdio>
-#include "../src/vrs_selective.h"
+#include "../../perf/vrs_selective.h"
 #define CHECK(x) do { if(!(x)) {printf("FAIL %d: %s\n",__LINE__,#x); return 1;} } while(0)
 int main() {
     FILE* file=nullptr; CHECK(fopen_s(&file,"tests/vrs_capture_5174.tsv","r")==0);

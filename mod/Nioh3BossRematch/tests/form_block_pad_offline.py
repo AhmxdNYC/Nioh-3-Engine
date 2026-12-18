@@ -13,7 +13,7 @@ import os
 import subprocess
 
 root = Path(__file__).resolve().parents[1]
-src = (root / 'src/bosslog.cpp').read_text(encoding='utf-8-sig')
+src = (root / '../boss_rematch/bosslog.cpp').read_text(encoding='utf-8-sig')
 
 
 def cut(begin, end):
@@ -35,7 +35,7 @@ prelude = r'''
 #include <cstring>
 #include <initializer_list>
 #include <cstdlib>
-#include "press_queue.h"
+#include "boss_rematch/common/press_queue.h"
 ULONGLONG g_fakeNow = 1000;
 std::atomic<ULONGLONG> g_formStickAt{0};  // TASK #138833: defined next to g_followGround in bosslog.cpp, stored by HkFormBlockPad
 #define GetTickCount64() g_fakeNow
@@ -44,7 +44,7 @@ char g_lastLog[512];
 int g_logs = 0;
 void Log(const char* f, ...) { va_list a; va_start(a, f); vsnprintf(g_lastLog, sizeof g_lastLog, f, a); va_end(a); ++g_logs; }
 int g_fakeStyle = 0; bool g_styleOk = true;
-template <class T> bool RdB(uint64_t, T& v) { if (!g_styleOk) return false; v = (T)g_fakeStyle; return true; }
+template <class T> bool Rd(uint64_t, T& v) { if (!g_styleOk) return false; v = (T)g_fakeStyle; return true; }
 inline uint32_t ActorHiOff(uint32_t v202Off) { return v202Off; }
 pressq::State g_pressQ;
 '''
@@ -290,7 +290,7 @@ def msvc_setup():  # MSVC_SETUP, else this machine's pmsvc, else the repo's tool
 
 setup = msvc_setup()
 exe = out / 'test.exe'
-cmd = (f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /W3 /wd4244 /I"{root / "src"}" '
+cmd = (f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /W3 /wd4244 /I"{root.parent}" '
        f'/Fo"{out / "test.obj"}" /Fe"{exe}" "{unit}"')
 r = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)
 print(r.stdout, end=''); print(r.stderr, end=''); r.check_returncode()

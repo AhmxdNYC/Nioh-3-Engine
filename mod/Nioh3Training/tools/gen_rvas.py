@@ -1,9 +1,9 @@
-r"""gen_rvas.py (Nioh3Training) - the pattern table behind Grva() (src/gamerva.h): rvas.json -> src/rvas_gen.h (C).
+r"""gen_rvas.py (Nioh3Training) - the pattern table behind Grva() (src/common/gamerva.h): rvas.json -> src/common/rvas_gen.h (C).
 
     py tools/gen_rvas.py DUMP          # add patterns for every new fixed RVA the sources use (needs capstone + numpy)
     py tools/gen_rvas.py DUMP --all    # re-derive every entry
     py -I tools/gen_rvas.py --check    # exit 1 if rvas_gen.h is stale or a fixed RVA of Training is not in rvas.json
-    py -I tools/gen_rvas.py            # rvas.json -> src/rvas_gen.h only
+    py -I tools/gen_rvas.py            # rvas.json -> src/common/rvas_gen.h only
 
 Same derivation as mod/Nioh3EngineFix/tools/gen_rvas.py (which this script runs with Training's paths and a C renderer);
 DUMP = decrypted image of the game (file offset == RVA), e.g. Nioh3.dump.bin.
@@ -55,7 +55,7 @@ def render(doc):
 
 
 g.MOD, g.MODNAME = MOD, MOD.name
-g.JSON, g.HDR = MOD / "rvas.json", MOD / "src" / "rvas_gen.h"
+g.JSON, g.HDR = MOD / "rvas.json", MOD.parent / "common" / "rvas_gen.h"
 g.SKIP = ()
 g.render = render
 if __name__ == "__main__":

@@ -123,7 +123,7 @@ static void CallViaStub(const void* fn) {
 }
 
 int main(int argc, char** argv) {
-    const char* dumpPath = "C:\\nioh3-engine\\re\\Nioh3.dump.exe";
+    const char* dumpPath = "re\\Nioh3.dump.exe";
     bool derive = false;
     for (int i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--derive")) derive = true;

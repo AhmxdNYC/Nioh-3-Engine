@@ -11,8 +11,8 @@
 #include <cstring>
 #include <vector>
 
-#include "../src/charhelp_calc.h"
-#include "../src/charhelp_sites.h"
+#include "../../fps120/charhelp_calc.h"
+#include "../../fps120/charhelp_sites.h"
 #include "../src/patches_gen.h"
 
 using namespace charhelp;

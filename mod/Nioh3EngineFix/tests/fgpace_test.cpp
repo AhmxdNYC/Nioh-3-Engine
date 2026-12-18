@@ -1,7 +1,7 @@
 // FgSpinTrim (#189943, src/fgpace.h). Part 1: the margin controller rules (pure logic). Part 2 (Windows, `live` arg): the same
 // wait shape as dllmain fgWait on a real high-resolution waitable timer, fixed 1000 us margin vs trimmed, at 120 paced frames/s:
 // spun ms per wait (the CPU cut) and how late the pacing point is (must stay ~0 for same look).
-#include "../src/fgpace.h"
+#include "../../perf/fgpace.h"
 #include <cstdio>
 #include <cstdlib>
 #include <initializer_list>

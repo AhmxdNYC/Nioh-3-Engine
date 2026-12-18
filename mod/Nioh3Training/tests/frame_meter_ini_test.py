@@ -9,7 +9,7 @@ import sys
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
-game = (root / 'src/practice_stats_game.h').read_text(encoding='utf-8')
+game = (root / '../practice/practice_stats_game.h').read_text(encoding='utf-8')
 
 def func(sig):
     start = game.index(sig)
@@ -24,6 +24,7 @@ poll = func('static void PstIniPoll(void) {')
 # PstIniPoll's reload loop is the line that re-reads every key; keep only that loop (the rest needs the game's ini path / timers)
 reload = next(l for l in poll.splitlines() if 'GetPrivateProfileIntA' in l and 'PstClamp' in l)
 shim = '\n'.join([
+    func('static const char* const kPstKey[PS_N] = {') + ';',  # rewrite M7: PstKey indexes this table
     func('static const char* PstKey(int what) {'),
     func('static void PstLoadIni(const char* ini) {'),
     'static void PstReloadFromIni(const char* ini) {', reload, '}',
@@ -83,7 +84,7 @@ with tempfile.TemporaryDirectory() as tmp:
     exe = tmp / 'frame_meter_ini_test.exe'
     # -O0 -UNDEBUG: zig -O2 defines NDEBUG and would drop every assert
     r = subprocess.run([sys.executable, '-m', 'ziglang', 'cc', '-target', 'x86_64-windows-gnu', '-O0', '-UNDEBUG', '-fms-extensions',
-                        '-Wall', '-Wno-unused-function', '-I', str(root / 'src'), '-I', str(tmp), str(tmp / 'driver.c'), '-o', str(exe)],
+                        '-Wall', '-Wno-unused-function', '-I', str(root / '..' / 'practice'), '-I', str(tmp), str(tmp / 'driver.c'), '-o', str(exe)],
                        text=True, capture_output=True)
     if r.returncode:
         print(r.stdout, r.stderr)

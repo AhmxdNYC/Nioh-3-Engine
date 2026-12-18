@@ -1,4 +1,4 @@
-// human #152657 / TASK #152665: [BossAI] AttackCooldownPct aggression knob (src/boss_ai_cd.h). No game access:
+// human #152657 / TASK #152665: [BossAI] AttackCooldownPct aggression knob (src/boss_ai/boss_ai_cd.h). No game access:
 // (1) AcdScaleSet on a synthetic act-set table, same selection rule as 9BACFC (group < 0 -> idx only, else every entry of the group);
 // (2) the rebuilt 9BACFC trampoline executes (both js paths) on a fake site with the real 13 v2.02 prologue bytes;
 // (3) AcdInstall patches the fake site, the detour calls the original and then scales the recast timers of the controller.
@@ -26,7 +26,7 @@ static uintptr_t B;
 static uintptr_t Grva(uintptr_t rva) { return rva; }
 static char g_last[512]; static int g_nlog;
 static void Log(const char* f, ...) { va_list a; va_start(a, f); vsnprintf(g_last, sizeof g_last, f, a); va_end(a); ++g_nlog; printf("  log: %s\n", g_last); }
-#include "../src/boss_ai_cd.h"
+#include "../../training/boss_ai/boss_ai_cd.h"
 
 static uint8_t ent[6 * ACD_ENTRY_SIZE];
 static void SetEnt(int i, int16_t recast60, int16_t group) { memcpy(ent + i * ACD_ENTRY_SIZE + 0x1A, &recast60, 2); memcpy(ent + i * ACD_ENTRY_SIZE + 0x24, &group, 2); }

@@ -3,7 +3,7 @@ The gate page's Fight again must still resolve the same row afterwards (producti
 ownership must end on a newer attempt, a mission change or a load. Fails on the pre-fix source (row no longer owned)."""
 from pathlib import Path
 import subprocess, sys, tempfile
-src = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1] / 'src/rematch.cpp'
+src = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1] / '../boss_rematch/rematch.cpp'
 s = src.read_text()
 def fn(sig):
     if sig not in s: return ''

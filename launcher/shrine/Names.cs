@@ -51,7 +51,31 @@ namespace Shrine {
             string custom;
             if (map.TryGetValue(file, out custom) && custom.Trim().Length > 0) return custom.Trim();
             if (!string.IsNullOrWhiteSpace(fallback)) return fallback.Trim();
-            return file;
+            return HumanizeModulePath(file);
+        }
+
+        // Convert raw Layout-2 keys like "Mods/CustomMod" into clean readable titles ("Custom Mod") instead of showing folder prefixes.
+        public static string HumanizeModulePath(string file) {
+            if (string.IsNullOrWhiteSpace(file)) return file;
+            string stem = null;
+            if (file.StartsWith("Mods/", StringComparison.OrdinalIgnoreCase)) stem = file.Substring(5);
+            else if (file.StartsWith("Performance/", StringComparison.OrdinalIgnoreCase)) stem = file.Substring(12);
+            else if (file.StartsWith("UI/", StringComparison.OrdinalIgnoreCase)) stem = file.Substring(3);
+            if (string.IsNullOrWhiteSpace(stem) || stem.IndexOf('/') >= 0) return file;
+            var sb = new StringBuilder(stem.Length + 8);
+            for (int i = 0; i < stem.Length; i++) {
+                char c = stem[i];
+                if (c == '_' || c == '-') {
+                    if (sb.Length > 0 && sb[sb.Length - 1] != ' ') sb.Append(' ');
+                    continue;
+                }
+                if (i > 0 && char.IsUpper(c) && (char.IsLower(stem[i - 1]) || (i + 1 < stem.Length && char.IsLower(stem[i + 1]) && char.IsUpper(stem[i - 1])))) {
+                    if (sb.Length > 0 && sb[sb.Length - 1] != ' ') sb.Append(' ');
+                }
+                sb.Append(c);
+            }
+            string res = sb.ToString().Trim();
+            return res.Length > 0 ? res : file;
         }
 
         public void Set(string file, string custom) {

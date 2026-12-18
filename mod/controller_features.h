@@ -25,9 +25,12 @@ static __inline int ControllerFeaturesSave(int on) {
     return ControllerFeaturesIni(p, sizeof p) && WritePrivateProfileStringA("General", "ControllerFeatures", on ? "1" : "0", p);
 }
 // What this session runs with: read once, never changes until the game restarts.
+// The Style Meter and Frame Meter DLLs host this pointer. Their own copy would read the ini beside the DLL and miss the real file.
+#if !defined(N3_STYLEMETER_DLL) && !defined(N3_FRAMEMETER_DLL)
 static __inline int ControllerFeaturesOn(void) {
     static volatile LONG state;  // 0 = not read yet, 1 = off, 2 = on
     LONG s = state;
     if (!s) { s = ControllerFeaturesSaved() ? 2 : 1; InterlockedExchange(&state, s); }
     return s == 2;
 }
+#endif

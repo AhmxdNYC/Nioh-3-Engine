@@ -1,14 +1,14 @@
 #include <stdio.h>
 #undef NDEBUG  // zig -O2 defines it; the asserts must run
 #include <assert.h>
-#include "../src/action_records.h"
-#include "../src/auto_moves.h"
+#include "../../training/action_records/action_records.h"
+#include "../../training/moves/auto_moves.h"
 #include "../../move_catalog.h"
 // human #121846: a real action file with no archive rows (open-world Giant Toad chr 210803, archive_01/98/A3954455...; not in git, looked up in
 // data/extract like auto_moves_test.c, skipped when missing) must keep the hit counts of its own hitbox rows after ArApply.
 static int ToadCheck(const ArTable* table) {
     static const char* roots[]={"../../data/extract","../../../nioh3-engine/data/extract","../../../../nioh3-engine/data/extract","../../../data/extract","data/extract",
-                                "C:/nioh3-engine/data/extract"};
+                                "data/extract"};
     char p[512]; const char* env=getenv("N3_EXTRACT"); FILE* f=0;
     for(int i=-1;i<(int)(sizeof roots/sizeof roots[0])&&!f;++i){if(i<0&&!env)continue;
         snprintf(p,sizeof p,"%s/lfm/archive_01/98/A39544553277A061AB34F7A3EB9B7A0FBFA834260AC9BA7CBEFD1C69D3E7EF",i<0?env:roots[i]);f=fopen(p,"rb");}

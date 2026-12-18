@@ -6,11 +6,12 @@ cross-world switch, Practice kept) for every mission row, fall back to the in-pl
 and leave Boss Matches picks on native-first. No row ids are involved.
 Runs the production Nioh3Training_FightNow / NativeFirst source against mocks.
 """
+import sys as _sys; from pathlib import Path as _P; _sys.path.insert(0, str(_P(__file__).resolve().parent)); from training_source import training_source
 from pathlib import Path
 import os, subprocess, sys, tempfile
 
 root = Path(__file__).resolve().parents[1]
-s = Path(os.environ.get("N3T_TRAINING_SRC", root / "src/training.c")).read_text()
+s = training_source(os.environ.get("N3T_TRAINING_SRC"))
 
 def cut(start, end):
     a = s.index(start); return s[a:s.index(end, a)]
@@ -19,13 +20,18 @@ native = cut('static int NativeMissionRow(', 'static __attribute__((noinline)) i
 fightnow = cut('N3T_API int Nioh3Training_FightNow(uint32_t mission) {', 'N3T_API void Nioh3Training_SetArenaOnlyNext(')
 
 # The menu contract the route keys on: the Training page arena row sets Practice, the Boss Matches row clears it.
-br = (root.parent / 'Nioh3BossRematch/src/rematch.cpp').read_text()
+br_path = root.parent / 'Nioh3BossRematch/src/rematch.cpp'
+if not br_path.is_file():
+    br_path = root.parent / 'boss_rematch/rematch.cpp'
+br = br_path.read_text()
 act = br[br.index('bool ActBossRoute(int item) {'):br.index('int ArenaTrainRoute(int row) {')]
 assert 'const bool tele = item >= kItTeleport;' in act
 assert 'if (arena) SetPracticeNext(tele ? 1 : 0);' in act
 assert act.index('SetPracticeNext(tele ? 1 : 0)') < act.index('Post(arena ? kReqFight : kReqShrine')
-page = br[br.index('if (g_uiPages.page == uTraining) {'):]
-page = page[:page.index('if (g_uiPages.page == uSummon)')]
+# ItemsBase split #159740 (e81b06b4): the Training page rows are built in ItemsPageTraining.
+assert 'if (g_uiPages.page == uTraining) { ItemsPageTraining(add); return n; }' in br
+page = br[br.index('static void ItemsPageTraining(ItemAdd& add) {'):]
+page = page[:page.index('static void ItemsPageSummon(')]
 assert 'rows.push_back(kItTeleport + (int)i);' in page  # Training > Choose an arena lists kItTeleport rows
 
 preamble = r'''

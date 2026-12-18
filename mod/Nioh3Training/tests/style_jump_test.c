@@ -2,7 +2,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <assert.h>
-#include "../src/style_jump.h"
+#include "../../style_meter/style_jump.h"
 static int g_checks;
 #define CHECK(x) do { if (!(x)) { printf("FAIL line %d: %s\n", __LINE__, #x); return 1; } ++g_checks; } while (0)
 #define DT 16.7

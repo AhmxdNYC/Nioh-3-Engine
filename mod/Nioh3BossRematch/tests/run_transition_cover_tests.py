@@ -2,7 +2,7 @@
 from pathlib import Path
 import subprocess,tempfile,re,os
 ROOT=Path(__file__).resolve().parents[3]
-SETUP=Path(os.environ.get('N3_MSVC_SETUP',r'C:/nioh3-engine/tools/msvc/setup_x64.bat'))
+SETUP=Path(os.environ.get('N3_MSVC_SETUP',r'tools/msvc/setup_x64.bat'))
 with tempfile.TemporaryDirectory(prefix='nioh3-cover-') as temp:
     out=Path(temp)
     for src in (ROOT/'mod/Nioh3BossRematch/tests/transition_cover_dojo_test.cpp',ROOT/'mod/Nioh3BossRematch/tests/transition_cover_branch_test.cpp',ROOT/'mod/Nioh3BossRematch/tests/transition_cover_test.cpp',ROOT/'mod/Nioh3BossRematch/tests/transition_native_read_test.cpp',ROOT/'mod/Nioh3EngineFix/tests/cover_present_test.cpp',ROOT/'mod/Nioh3EngineFix/tests/autocont_thunk_test.cpp'):
@@ -15,9 +15,9 @@ with tempfile.TemporaryDirectory(prefix='nioh3-cover-') as temp:
 
 # Validate the additional passive-reader contracts against the same private v2.02 dump.
 dump=ROOT/'re/Nioh3.dump.exe'
-if not dump.exists(): dump=Path(r'C:/nioh3-engine/re/Nioh3.dump.exe')
+if not dump.exists(): dump=Path(r're/Nioh3.dump.exe')
 blob=dump.read_bytes()
-source=(ROOT/'mod/Nioh3BossRematch/src/rematch.cpp').read_text()
+source=(ROOT/'mod/boss_rematch/rematch.cpp').read_text()
 section=source[source.index('bool CoverAnchors()'):source.index('struct CoverLock')]
 anchors=re.findall(r'\{0x([0-9A-F]+),"((?:\\x[0-9A-F]{2})+)",(\d+)\}',section)
 assert len(anchors)>=20

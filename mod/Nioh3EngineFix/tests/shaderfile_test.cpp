@@ -1,6 +1,6 @@
 // shaderfile_test (#165259): ShaderFiles swap / keep / restore rules on a fake game folder (no game, no Steam).
 // Build: cl /nologo /EHsc /std:c++17 /W4 /Febuild\shaderfile_test.exe tests\shaderfile_test.cpp src\shaderfile.cpp
-#include "../src/shaderfile.h"
+#include "../../perf/shaderfile.h"
 
 #include <windows.h>
 

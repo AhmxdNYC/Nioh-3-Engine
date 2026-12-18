@@ -1,7 +1,7 @@
 // human 2026-12-07 Arts Proficiency tracker (ap_track.h). Build: py -m ziglang cc -std=c11 -Wall -UNDEBUG tests/ap_track_test.c -o build/ap_track_test.exe
 #include <assert.h>
 #include <string.h>
-#include "../src/ap_track.h"
+#include "../../training/ap_track.h"
 static float F(double sec) { return (float)(sec * 60.0); }
 int main(void) {
     ApTrack a; ApReset(&a); char l[AP_LINES][48];

@@ -21,8 +21,8 @@
 #include <string>
 #include <thread>
 
-#include "../src/vpad.h"
-#include "../src/vpad_core.h"
+#include "../../input/vpad.h"
+#include "../../input/vpad_core.h"
 
 using namespace vpad;
 

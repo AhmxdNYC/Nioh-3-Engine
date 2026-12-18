@@ -1,8 +1,8 @@
-"""run_extraperf_harness.py - offline tests of the Extra performance options (src/extraperf.cpp / .asm, 1.7.59). Not a game test.
+"""run_extraperf_harness.py - offline tests of the Extra performance options (../perf/extraperf.cpp / .asm, 1.7.59). Not a game test.
 
     py -I tests/run_extraperf_harness.py [path/to/Nioh3.dump.exe]
 
-1. Builds tests/extraperf_harness.cpp + .asm with src/extraperf.cpp + .asm and runs it: every render-config field per level
+1. Builds tests/extraperf_harness.cpp + .asm with ../perf/extraperf.cpp + .asm and runs it: every render-config field per level
    (min / scale / constant), no compounding when the engine does not re-fill a field, switching off restores the engine value,
    nothing outside the fields written; the GI cave (scale x level, floor 0.1), the meshlet LOD cave (rdx passed through, x level,
    cap 10, no compounding, restore), the GPU particle caves (global = register x level, the register and rax kept); presets.
@@ -14,6 +14,8 @@
 3. Source wiring: build.bat / CMakeLists, dllmain groups / targets / install / stats line, menu rows, ini keys, live_keys.
 Must end ALL PASSED.
 """
+import sys as _efs_sys, pathlib as _efs_pl; _efs_sys.path.insert(0, str(_efs_pl.Path(__file__).resolve().parents[1] / "tools")); from ef_src import EfSrc  # src/ + feature folders (TASK #186944)
+import os
 import re
 import pathlib
 import struct
@@ -22,7 +24,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO = ROOT.parent.parent
-DUMP = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path(r"C:\nioh3-engine\re\Nioh3.dump.exe")
+DUMP = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path(r"re\Nioh3.dump.exe")
 OUT = ROOT / "build" / "eptest"
 OUT.mkdir(parents=True, exist_ok=True)
 fails = []
@@ -34,14 +36,16 @@ def check(c, msg):
     return c
 
 
-setup = REPO / "tools" / "msvc" / "setup_x64.bat"
+setup = pathlib.Path(os.environ.get("N3_MSVC_SETUP", str(REPO / "tools" / "msvc" / "setup_x64.bat")))
+if not setup.exists():  # worktrees have no tools/msvc; use the main checkout's
+    setup = pathlib.Path(r"tools/msvc/setup_x64.bat")
 pre = ('call "%s" >nul && ' % setup) if setup.exists() else ""
 cmd = pre + (
-    'ml64 /nologo /c /W3 /Fo"{o}\\ep_caves.obj" "{s}\\extraperf.asm" && '
+    'ml64 /nologo /c /W3 /Fo"{o}\\ep_caves.obj" "{s}\\..\\..\\perf\\extraperf.asm" && '
     'ml64 /nologo /c /W3 /Fo"{o}\\ep_probe.obj" "{t}\\extraperf_harness.asm" && '
-    'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE "{t}\\extraperf_harness.cpp" "{s}\\extraperf.cpp" '
+    'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE "{t}\\extraperf_harness.cpp" "{s}\\..\\..\\perf\\extraperf.cpp" '
     '"{o}\\ep_caves.obj" "{o}\\ep_probe.obj" /Fo"{o}\\\\" /Fe"{o}\\extraperf_harness.exe" /link kernel32.lib'
-).format(o=OUT, t=ROOT / "tests", s=ROOT / "src")
+).format(o=OUT, t=ROOT / "tests", s=EfSrc(ROOT))
 r = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)
 if r.returncode:
     print(r.stdout[-4000:], r.stderr[-2000:])
@@ -109,26 +113,42 @@ ctor = img[0x6C1ED4:0x6C1ED4 + 19000]
 check(bytes.fromhex("C7800C04000020000000") in ctor and bytes.fromhex("C7801004000000010000") in ctor, "ctor cloud ray samples 32 / 256 (int)")
 check(bytes.fromhex("C783F80A00000000FA43") in ctor, "ctor ShadowEraseFarStart float 500")
 
-src = ROOT / "src"
+src = EfSrc(ROOT)
 dm = (src / "dllmain.cpp").read_text(encoding="utf-8")
-for s in ('extraperf::Wanted();  // 1.7.59: Extra performance rides on RCO', '"GIS") || !strcmp(g, "EPL") || !strcmp(g, "EPF")',
-          "extraperf::Configure(ep)", "extraperf::SetGiInstalled", "extraperf::SetLodInstalled", "extraperf::SetFxInstalled",
-          "extraperf::SetRcoInstalled", "extraperf::StatusLine", "gen::Target::caveFxDraw: return",
-          "extraperf::SetRdDraw", "extraperf::SetSsrInstalled"):
+groups = {g["group"]: g["resolve"] for g in __import__("json").loads((ROOT / "patches.json").read_text(encoding="utf-8"))["groups"]}  # M3 D-F1: group conditions live in patches.json
+check(groups.get("RCO") == "samelook::RcoIni() != 0 || extraperf::Wanted()", "patches.json groups: RCO rides on Extra performance")
+check(all(groups.get(g) == "extraperf::Wanted()" for g in ("GIS", "EPL", "EPF")), "patches.json groups: GIS/EPL/EPF = extraperf::Wanted()")
+check("GEN_FOR_EACH_GROUP(GEN_GROUP_ON)" in dm, "dllmain resolves groups from the generated manifest")
+for s in ("extraperf::Configure(ep)", "extraperf::StatusLine", "kLastTarget = gen::kTargetCount - 1",
+          "extraperf::InstallSsr(epHost)", "extraperf::InstallSites(epHost)", "epHost.group = expGroup", "epHost.item = findItem"):
     check(s in dm, "dllmain.cpp lacks: " + s)
-# #165835: kLastTarget must be the last gen_header TARGETS entry (was pinned to caveHapSleep; broke when caveFgQueue was added)
+# M5 F3: Extra performance wires its own sites (extraperf_install.cpp); dllmain only lends expGroup / findItem
+ei = (src / "extraperf_install.cpp").read_text(encoding="utf-8")
+for s in ("extraperf::SetGiInstalled", "extraperf::SetLodInstalled", "extraperf::SetFxInstalled", "extraperf::SetRcoInstalled",
+          "extraperf::SetRdDraw", "extraperf::SetRdPlace", "extraperf::SetRdChar", "extraperf::SetRdProp", "extraperf::SetResInstalled",
+          "extraperf::SetSsrInstalled", 'h.group("GIS"', 'h.group("EPL"', 'h.group("EPF"', 'h.group("XRS"', 'h.group("RDD"',
+          'h.group("RDP"', 'h.group("RDC"', 'h.group("RDF"'):
+    check(s in ei, "extraperf_install.cpp lacks: " + s)
+_pg = (src / "patches_gen.h").read_text(encoding="utf-8")
+check("X(caveFxDraw)" in _pg, "patches_gen.h target table lacks caveFxDraw")
+# #165835: kLastTarget must reach the last gen_header TARGETS entry (was pinned to caveHapSleep; broke when caveFgQueue was
+# added). The rewrite derives it (kTargetCount - 1, checked above); here the generated target table must end at that entry.
 _tl = re.search(r"TARGETS = \[(.*?)\]", (ROOT / "tools" / "gen_header.py").read_text(encoding="utf-8"), re.S)
 _last = re.findall(r'"(\w+)"', _tl.group(1))[-1] if _tl else None
-check(bool(_last) and ("kLastTarget = (int)gen::Target::%s;" % _last) in dm, "dllmain.cpp kLastTarget is not the last gen_header target (%s)" % _last)
+_ft = re.search(r"#define GEN_FOR_EACH_TARGET\(X\)(.*)", _pg)
+check(bool(_last) and bool(_ft) and _ft.group(1).split()[-1:] == ["X(%s)" % _last],
+      "patches_gen.h GEN_FOR_EACH_TARGET does not end at the last gen_header target (%s)" % _last)
 check("extraperf::ApplyS(S)" in (src / "samelook.cpp").read_text(encoding="utf-8"), "samelook RcoApplyC does not call ApplyS")
-mc = (src / "menu.cpp").read_text(encoding="utf-8")
+# M4 split the menu into menu.cpp + src/menu/*.h (rows in items.h, actions in actions.h): check the whole menu unit
+mc = "\n".join(p.read_text(encoding="utf-8") for p in [src / "menu.cpp", *sorted((src / "menu").glob("*.h"))])
 for s in ('"(XPRE)"', '"(XCLD)"', '"(XFOG)"', '"(XGI)"', '"(XSHD)"', '"(XSHF)"', '"(XLOD)"', '"(XTER)"', '"(XPRT)"', '"(XAO)"', '"(XPOST)"',
           "kEp11 - kEp0 + 1 == extraperf::kNumOpts", '"(XFOGS)"', '"(XSSR)"', '"(XSHARP)"', 'L"XSHARP"', 'add(L"ExtraPerf", k,', "extraperf::SetLevel(id - kEp0, q.value)",
           '"Extra performance (changes the look)"', '"(RenderDistance)"'):
-    check(s in mc, "menu.cpp lacks: " + s)
+    check(s in mc, "menu (menu.cpp + src/menu/*.h) lacks: " + s)
 bb = (ROOT / "build.bat").read_text(encoding="utf-8")
-check("src\\extraperf.cpp" in bb and "src\\extraperf.asm" in bb and "build\\extraperf_caves.obj" in bb, "build.bat")
-check("src/extraperf.cpp src/extraperf.asm" in (ROOT / "CMakeLists.txt").read_text(encoding="utf-8"), "CMakeLists.txt")
+check("..\\perf\\extraperf.cpp" in bb and "..\\perf\\extraperf.asm" in bb and "build\\extraperf_caves.obj" in bb, "build.bat")
+check("..\\perf\\extraperf_install.cpp" in bb and "build\\extraperf_install.obj" in bb, "build.bat: extraperf_install")
+check("../perf/extraperf.cpp ../perf/extraperf.asm" in (ROOT / "CMakeLists.txt").read_text(encoding="utf-8"), "CMakeLists.txt")
 ini = (ROOT / "Nioh3EngineFix.ini").read_text(encoding="utf-8", errors="replace")
 for k in ("[ExtraPerf]", "Enabled = 1", "Preset = 0", "XCLD = 0", "XFOG = 0", "XGI = 0", "XSHD = 0", "XSHF = 0", "XLOD = 0",
           "XTER = 0", "XPRT = 0", "XAO = 0", "XPOST = 0", "RenderDistance = 1.00", "XFOGS = 0", "XSSR = 0", "XSHARP = 0", "5 = Extreme HQ"):

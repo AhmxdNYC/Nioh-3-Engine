@@ -2,7 +2,7 @@
 from pathlib import Path
 import subprocess, sys, tempfile
 root=Path(__file__).resolve().parents[3]
-s=(root/'mod/Nioh3BossRematch/src/bosslog.cpp').read_text()
+s=(root/'mod/boss_rematch/bosslog.cpp').read_text()
 def fn(sig):
  a=s.index(sig); b=s.index('{',a); e=b+1; depth=1
  while depth:

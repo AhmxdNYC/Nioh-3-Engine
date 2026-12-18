@@ -5,8 +5,8 @@
 #include <string.h>
 #undef NDEBUG
 #include <assert.h>
-#include "../src/style_meter.h"
-#include "../src/style_result.h"
+#include "../../style_meter/style_meter.h"
+#include "../../style_meter/style_result.h"
 static int g_checks;
 #define CHECK(x) do { assert(x); ++g_checks; } while (0)
 static int near(double a, double b, double e) { return a - b < e && b - a < e; }

@@ -41,7 +41,7 @@ bool ResettableRow(int id) {
     if(id>=kSettingRow&&id<kSettingRow+kConfigN) return kConfigSettings[id-kSettingRow].kind!=setting_ui::Kind::Manual;
     if(id<0||id==kPage||id==kSave||id==kClose||ReadOnly(id))return false;
     return DefaultCatalogIndex(id)>=0 || DefaultPsWhat(id)>=0 || id==kRd || id==kPam || id==kVrs ||
-        (id>=kCamRowFirst&&id<kCamRowFirst+kCamRowN);
+        (id>=kCamRowFirst&&id<kCamRowFirst+kCamRowN) || (id>=kLookRowFirst&&id<kLookRowFirst+kLookRowN);
 }
 void ResetLegacyDefault(int id,const char* text) {
     const int raw=atoi(text);auto& o=osd::Overlay();
@@ -100,6 +100,7 @@ void ResetCurrentPage() {
         else if(id==kPam){extraperf::SetPamPct(atoi(shipped_defaults::Get("ExtraPerf","ParticleAmount","100")));++changed;}
         else if(id==kVrs){g_vrsVals=vrsmenu::StrengthValues(vrsmenu::kDefaultStrength);/* #190505 default level 2 */g_vrsPresetOn=false;VrsValuesChanged();++changed;}
         else if(id>=kCamRowFirst&&id<kCamRowFirst+kCamRowN)camera=true;
+        else if(id>=kLookRowFirst&&id<kLookRowFirst+kLookRowN){ChangeLook(id-kLookRowFirst,0);++changed;}
     }
     if(camera){ChangeCamera(kCamReset,0);++changed;}
     g_dirty=changed>0||g_dirty;

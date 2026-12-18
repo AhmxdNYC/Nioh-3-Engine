@@ -2,7 +2,7 @@
 from pathlib import Path
 import subprocess
 root=Path(__file__).resolve().parent.parent
-s=(root/'src/bosslog.cpp').read_text()
+s=(root/'../boss_rematch/bosslog.cpp').read_text()
 def between(a,b): return s[s.index(a):s.index(b,s.index(a))]
 pre=r"""
 #include <windows.h>
@@ -26,17 +26,18 @@ struct {double t=10;} g_pressSnap;std::atomic<double> g_pickT{10};std::atomic<ui
 std::set<uint64_t> oldActors,dead;bool AliveAtPress(uint64_t a){return oldActors.count(a)!=0;}
 uint64_t ActorTableGlobal(){return 1;}std::set<uint64_t> unread;int FormHideSealPresent(uint64_t,uint64_t a){return dead.count(a)?0:unread.count(a)?-1:1;}
 SRWLOCK g_fh4Lock=SRWLOCK_INIT;
-struct {uint64_t owner=123,seal=0;double capT=0;bool keepSeal=false;} g_fh4;
+struct {uint64_t owner=123,seal=0;double capT=0,started=0;bool keepSeal=false;} g_fh4;
 std::atomic<uint64_t> g_ghostReq{0},g_ghostSeal{0},g_ghostFadeSeal{0},g_tailSeal{0};
 std::atomic<double> g_ghostHideAt{0},g_ghostT{0},g_tailT0{0};
 std::atomic<int> g_ghostHideMs{0};int g_ghostFadeMs=250;float g_ghostFade0=1;
 std::atomic<float> g_tailMul{4},g_sealMul{1.4f},g_tailRampMs{250};
+std::atomic<float> g_afterHitMul{3.f};std::atomic<uint64_t> g_afterHitSeal{0};std::atomic<double> g_afterHitFormT{-1},g_afterHitT0{0};  // human #143437 FormAfterHitSpeed (16f20181): no after-hit form here
 float FastActorMul(uint64_t){return 1.f;}  // TASK #136502 stub: no Fast summon yokai here
 int CoreSpeedX10(uint32_t){return 0;}float CoreSpeedFor(uint32_t,float u){return u;}uint32_t FormCoreOf(uint64_t){return 0;}  // human #141378 stub: no per-core speed override
 bool enabled=true;bool ScOn(){return enabled;}int binds=0;void FormHideEndBegin(uint64_t,uint64_t){++binds;}
 """
 code=pre+between('struct PressHitSource','void SealEndOnHitNoteSpawn')+between('struct PressGhost','void Fh4KeepSeal')+between('float SealRateMul(','std::atomic<uint32_t> g_ftActs')+between('void PressGhostBegin(const std::vector<uint64_t>& actors, bool smoke) {','struct SealTailHitWatch')
-code+='void adopt(uint64_t& cap,double& capT){uint64_t player=123;'+between('    double primaryAt = 0;\n    const uint64_t primary = PressPrimarySeal(&primaryAt);','    if (g_fh4.owner && (g_fh4.fromSpawn')+'}\n'
+code+='void adopt(uint64_t& cap,double& capT){uint64_t player=123;'+between('    double primaryAt = 0;\n    const uint64_t primary = PressPrimarySeal(&primaryAt);','\n}\n')+'}\n'
 code+=r"""
 struct FxRec {bool world=true;uint32_t id=0x62DF5;double t=0;float blk[16]={},pl[4]={};uint64_t owner=0,a7=0,replayTarget=0,d=0;};
 struct FxPlay {double at;FxRec r;};
@@ -51,7 +52,7 @@ code+=between('bool ExitSmokeId(uint32_t id) {', '// human #58146: freeze switch
 code+='void record(FxRec r){'+between('    if (!r.world || !ExitSmokeId(r.id)) return;', '    if (n < kFxRecMax) {')+'}\n'
 code+=between('void RelocateExitReplay(', 'void SealExitReplayTick()')
 code+=between('bool FormSealContinuation(uint64_t actor) {', '\n')+'\n'
-code+='bool entryAllowed(uint64_t cap){'+between('                   if (FormSealExited(cap)) return false;', '                   bool fresh =')+'return true;}\n'
+code+='bool entryAllowed(uint64_t cap){'+between('    if (FormSealExited(cap)) return false;', '    bool fresh =')+'return true;}\n'
 code+=r"""
 int checks=0;void check(bool v){++checks;if(!v){printf("FAIL %d\n",checks);exit(1);}}
 void actor(uint64_t a,uint32_t id,uint64_t root,float fade=1){put(a,id<<4);put(a+0x20,root);put(root+0x248,fade);}
@@ -118,12 +119,23 @@ int main(){
  check(FormSealExited(456)&&FormSealExited(789));check(!entryAllowed(456));g_fh4.owner=123;g_fh4.seal=456;check(FormSealContinuation(456));g_fh4.owner=0;check(!FormSealContinuation(456));clockNow+=100;check(FormSealExited(456));
  check(PressPrimarySeal(&at)==0);dead.insert(456);check(!FormSealExited(456));dead.clear();check(entryAllowed(456));
  put(789,uint32_t(0x5129B<<4));check(!FormSealExited(789));
+ // human #143437: after the form's hit, its yokai ramps from the transform speed up to AfterHitMul over TailRampMs,
+ // only for that form (seal and form start time both match); never below the transform speed.
+ {g_tailSeal=0;enabled=true;g_sealMul=1.4f;g_tailRampMs=250;const uint64_t y=4242;g_fh4.owner=123;g_fh4.seal=y;g_fh4.started=5;
+  check(std::abs(SealRateMul(y)-1.4f)<.001f);  // no after-hit yet: transform speed
+  g_afterHitSeal=y;g_afterHitFormT=5;g_afterHitMul=3.f;g_afterHitT0=clockNow;
+  check(std::abs(SealRateMul(y)-1.4f)<.001f);clockNow+=.125;check(std::abs(SealRateMul(y)-2.2f)<.001f);
+  clockNow+=.125;check(std::abs(SealRateMul(y)-3.f)<.001f);clockNow+=5;check(std::abs(SealRateMul(y)-3.f)<.001f);
+  g_fh4.started=6;check(std::abs(SealRateMul(y)-1.4f)<.001f);g_fh4.started=5;  // a later form of the same address: not sped
+  g_afterHitSeal=y+1;check(std::abs(SealRateMul(y)-1.4f)<.001f);g_afterHitSeal=y;  // other yokai's hit
+  g_afterHitMul=1.f;check(std::abs(SealRateMul(y)-1.4f)<.001f);  // never slower than the transform speed
+  g_fh4.owner=0;check(SealRateMul(y)==1.f);g_afterHitSeal=0;g_afterHitFormT=-1;}
  printf("primary selection, capture promotion, multi-actor ghost/rate: %d checks PASS\n",checks);
 }
 """
 out=root/'build/primary-ghost-test';out.mkdir(parents=True,exist_ok=True)
 unit=out/'test.cpp';unit.write_text(code);exe=out/'test.exe'
-setup=Path('C:/nioh3-engine/tools/msvc/setup_x64.bat')
+setup=Path('tools/msvc/setup_x64.bat')
 cmd=f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /W4 /Fo"{out / "test.obj"}" /Fe"{exe}" "{unit}"'
 r=subprocess.run('cmd /s /c "'+cmd+'"',capture_output=True,text=True);print(r.stdout,r.stderr);r.check_returncode()
 subprocess.run([str(exe)],check=True,timeout=30)

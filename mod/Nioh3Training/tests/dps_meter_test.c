@@ -2,7 +2,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-#include "../src/dps_meter.h"
+#include "../../training/dps_meter.h"
 static DpsMeter d;  // big (ring): not on the stack
 int main(void) {
     char l[DPS_LINES][48]; int checks = 0;

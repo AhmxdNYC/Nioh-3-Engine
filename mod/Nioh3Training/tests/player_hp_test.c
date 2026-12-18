@@ -3,7 +3,7 @@
 #include <stdio.h>
 #undef NDEBUG
 #include <assert.h>
-#include "../src/player_hp.h"
+#include "../../training/player/player_hp.h"
 int main(void) {
     const uint64_t M = 2658;
     // ON (+ session NoDeath): any lost HP is refilled at once, never 'beaten'

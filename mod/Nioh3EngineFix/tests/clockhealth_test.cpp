@@ -5,7 +5,7 @@
 #include <cstdio>
 #include <cstring>
 
-#include "../src/clockhealth_core.h"
+#include "../../overlay/clockhealth_core.h"
 
 using namespace clockhealth;
 

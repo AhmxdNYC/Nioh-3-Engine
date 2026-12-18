@@ -47,26 +47,26 @@ static void AgSeqFace(uint64_t st);
 #define HOOK_SET(dst,rva,n,detour) (dst = (void*)Hook(rva,n,detour))
 static uint32_t g_slot_native[N3T_SLOTS];
 static int NativeSlotsActive(void) { return 0; }
-#include "../src/move_toggle.h"
+#include "../../training/moves/move_toggle.h"
 static int BhAiOn(uint64_t a) { assert(a == actor); return ai_on; }
 static int IhAlive(uint64_t a) { return a == actor; }
 static int IhEligible(uint64_t a, uint64_t ctrl) { return a == actor && ctrl == CTRL; }
 static uint32_t IhReadAction(uint64_t ctrl) { assert(ctrl == CTRL); return act; }
 static void IhNativeAi(uint64_t a, int on) { assert(a == actor); ai_on = on != 0; }
-#include "../src/idle_hold.h"
+#include "../../training/idle_hold.h"
 static int dr_forces;
 static void DrForceNative(uint64_t ctrl, uint32_t id) { (void)ctrl; (void)id; ++dr_forces; }
 static void AgDrillFace(uint64_t a);
 #define DR_SEQ(chr) Nioh3Training_GetMoveRepeatSeq(chr)
 #define DR_GAP(chr) MvGapFor(chr)
-#include "../src/drill.h"
+#include "../../training/drill.h"
 static int Actors(uint64_t* out, int cap) { (void)cap; out[0] = actor; out[1] = player; return 2; }
 static uint64_t PercOf(uint64_t a, uint64_t* comp, uint64_t* ai) { assert(a == actor); if (comp) *comp = 0x2000; if (ai) *ai = 0x2000; return 0x5000; }
 static int PercFind(uint64_t perc, uint64_t who) { (void)perc; (void)who; return -1; }  // no 2BE2E8 call
 static int PlayerPos(float* p) { memcpy(p, ppos, sizeof ppos); return 1; }
-#include "../src/slot_hold.h"  // user #14462: held slot bosses (training.c SphTick)
+#include "../../training/slot_hold.h"  // user #14462: held slot bosses (training.c SphTick)
 static struct { uint64_t a; DWORD t0, tRe; int ms, phase, nOff, sess, chase; } g_sph[N3T_SLOTS];
-#include "../src/aggro.h"
+#include "../../training/boss_ai/aggro.h"
 static void AwareStub(uint64_t comp, uint8_t on, uint32_t x) { (void)comp; (void)on; (void)x; ++aware_calls; }
 static void Unused(void) { (void)MvSet; (void)MvRepFresh; (void)MvLoadPrefs; (void)MvTick; (void)IhDefault; (void)IhAdoptBossHold; (void)ResetPosTick; (void)SphReleaseWhy; (void)SphAiAction; }  // SetAwareFlg 1FF1FA0 stand-in
 

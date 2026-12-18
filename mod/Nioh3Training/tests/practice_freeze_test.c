@@ -6,7 +6,7 @@
 #include <string.h>
 #undef NDEBUG
 #include <assert.h>
-#include "../src/practice_freeze.h"
+#include "../../practice/practice_freeze.h"
 typedef struct { int counter, prev, flag, over; double clock; FzState s; int nativePause; } Sim;
 // One frame at fps-for-dt fps: latch (+ our override), time scale, pump. Returns the game ms this frame ran.
 static double Frame(Sim* m, double fps, int reason, int* done) {

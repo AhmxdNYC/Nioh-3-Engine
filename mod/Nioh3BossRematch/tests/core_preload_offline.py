@@ -3,7 +3,7 @@ cold-load wait. Compiles the production CorePreloadTick block against stub game 
 from pathlib import Path
 import subprocess, tempfile, shutil, sys
 root = Path(__file__).resolve().parent.parent
-s = (root / 'src/bosslog.cpp').read_text(encoding='utf-8')
+s = (root / '../boss_rematch/bosslog.cpp').read_text(encoding='utf-8')
 def between(a, b): i = s.index(a); return s[i:s.index(b, i)]
 block = between('// #136368 (human #136365', 'uint64_t FkRec(uint32_t id) {')
 poll = between('void PickPoll() {', 'static int heldPrev')
@@ -14,7 +14,8 @@ assert 'FormPreloadCores = 1' in ini
 rv = (root / 'rvas.json').read_text(encoding='utf-8')
 assert '"0x4CFA64"' in rv and 'FormPreloadSmoke = 1' in ini, 'TASK #143219 smoke check has a pattern and an ini key'
 assert '"0x3F9E58"' in rv and '"0x1C1DF80"' in rv, 'both game calls have a pattern for other builds'
-code = r'''
+RVAS_H = '#include "' + (root / '../boss_rematch/common/game_rvas.h').as_posix() + '"\n'  # named RVAs the cut code uses (rewrite M10 P7)
+code = RVAS_H + r'''
 #include <windows.h>
 #include <atomic>
 #include <cstdint>
@@ -76,7 +77,7 @@ int main() {
 td = Path(tempfile.mkdtemp())
 try:
     (td / 'p.cpp').write_text(code, encoding='utf-8')
-    setup = Path('C:/nioh3-engine/tools/msvc/setup_x64.bat')
+    setup = Path('tools/msvc/setup_x64.bat')
     cmd = f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /W3 /Od /Fo"{td / "p.obj"}" /Fe"{td / "p.exe"}" "{td / "p.cpp"}"'
     r = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)
     if r.returncode: print(r.stdout[-3000:], r.stderr[-2000:]); sys.exit(1)

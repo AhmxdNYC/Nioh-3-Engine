@@ -4,7 +4,7 @@
 #include <stdio.h>
 #undef NDEBUG
 #include <assert.h>
-#include "../src/negki_meter.h"
+#include "../../negki_meter/negki_meter.h"
 static int near(float a, float b) { return a - b < 0.0001f && b - a < 0.0001f; }
 int main(void) {
     const float nan = 0.0f / 0.0f; int w = -1;

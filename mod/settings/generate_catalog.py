@@ -26,9 +26,12 @@ def render(mod, data):
         'setting_ui::Store<kConfigN> g_configValues;', '']
     return '\n'.join(lines)
 
+# rewrite layout (#186944): Boss Rematch's menu headers live in mod/boss_rematch/menu/
+TARGETS = {'Nioh3BossRematch': 'mod/boss_rematch/menu/settings_catalog.h'}
+
 def main():
     for mod, data in CATALOG.items():
-        target = ROOT / 'mod' / mod / 'src/settings_catalog.h'
+        target = ROOT / TARGETS.get(mod, 'mod/' + mod + '/src/settings_catalog.h')
         expected = render(mod, data)
         if '--check' in sys.argv:
             if not target.exists() or target.read_text() != expected:

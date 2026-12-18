@@ -5,8 +5,8 @@ import tempfile
 import os
 
 ROOT = Path(__file__).resolve().parent.parent
-main = (ROOT / "src/main.cpp").read_text()
-rematch = (ROOT / "src/rematch.cpp").read_text()
+main = (ROOT / "../boss_rematch/main.cpp").read_text()
+rematch = (ROOT / "../boss_rematch/rematch.cpp").read_text()
 
 def function(text, signature):
     start = text.index(signature)
@@ -24,7 +24,10 @@ assert prepare.index('L"Enable", 1') < prepare.index('L"SelfTest"')
 assert prepare.index('return false;') < prepare.index('g_cfg.hiddenDuels')
 assert 'g_prepared = true;' in prepare
 assert main.count('InstallPump(') == 1
-assert main.index('const bool live = StartRematchPump();') < main.index('Feature("BossLog", "FIGHT")')
+# #163430: the FIGHT/BOSSLOG Feature calls moved into InitFeatures(), which Init calls after the pump starts.
+init = function(main, "DWORD WINAPI Init(void*)")
+assert init.index('const bool live = StartRematchPump();') < init.index('InitFeatures(boss, rm, inv);')
+assert 'Feature("BossLog", "FIGHT")' in function(main, "static __forceinline void InitFeatures(")
 # Settings remain available with Rematch off; this must not gate or activate the pump.
 assert '\n    ui::Start();' in main
 assert main.index('const bool live = StartRematchPump();') < main.index('ui::Start();')
@@ -36,7 +39,7 @@ config.read(ROOT / "Nioh3BossRematch.ini")
 assert config.getint('Training','Observe') == 0
 assert config.getint('Training','Enable') == 0
 assert config.getint('Rematch','Enable') == 1
-training = (ROOT / "src/training.cpp").read_text()
+training = (ROOT / "../boss_rematch/training.cpp").read_text()
 assert not any(x in training for x in ('Copy(', 'Wr', 'rematch::', 'sp['))
 code = r"""
 #include "addon.h"
@@ -139,13 +142,13 @@ int main() {
 }
 """
 code = code.replace("@EXPORTS@", "\n".join(function(rematch, s) for s in ("bool Live()", "void SetPumpLive(", "void Pump()")))
-code = code.replace("@TRAINING@", training.replace('#include "addon.h"', ''))
+code = code.replace("@TRAINING@", training.replace('#include "common/addon.h"', ''))
 code = code.replace("@STARTUP@", "\n".join(function(main, s) for s in ("void SharedPump()", "bool StartRematchPump()")))
-setup = Path(os.environ.get("N3_MSVC_SETUP", r"C:/nioh3-engine/tools/msvc/setup_x64.bat"))
+setup = Path(os.environ.get("N3_MSVC_SETUP", r"tools/msvc/setup_x64.bat"))
 with tempfile.TemporaryDirectory(prefix="nioh3-pump-") as tmp:
     directory=Path(tmp)
     source=directory / "lifecycle.cpp"
-    (directory / "addon.h").write_text((ROOT / "src/addon.h").read_text())
+    (directory / "addon.h").write_text((ROOT / "../boss_rematch/common/addon.h").read_text())
     exe=directory / "lifecycle.exe"
     source.write_text(code)
     command = f'call "{setup}" >nul && cl /nologo /std:c++17 /EHsc /W4 /WX /Fo"{directory / "lifecycle.obj"}" /Fe"{exe}" "{source}"'

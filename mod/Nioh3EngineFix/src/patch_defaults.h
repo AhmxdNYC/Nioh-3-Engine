@@ -139,4 +139,39 @@ inline std::string MigrateDiagDefaults(const wchar_t* ini) {
     return note;
 }
 
+// Rewrite v2 one-time red-flag cleanup: resets risky/experimental settings that users commonly flipped ON while
+// troubleshooting older builds (4-core deadlocks, timing bugs, GPU flicker, extra input lag) back to safe defaults ONCE.
+// Stamped by [Patches] RedFlagCleanV = 1 so any explicit manual opt-in AFTER upgrading sticks. Missing keys stay missing.
+inline std::string MigrateRedFlagOff(const wchar_t* ini) {
+    std::string note;
+    if (!ini || (int)GetPrivateProfileIntW(L"Patches", L"RedFlagCleanV", 0, ini) >= 1) return note;
+    auto flipToZero = [&](const wchar_t* sec, const wchar_t* key, int minTrigger) {
+        const int cur = (int)GetPrivateProfileIntW(sec, key, -99999, ini);
+        if (cur == -99999) return;
+        const bool bad = minTrigger > 0 ? (cur >= minTrigger) : (cur != 0);
+        if (!bad) return;
+        char b[160];
+        if (WritePrivateProfileStringW(sec, key, L"0", ini))
+            snprintf(b, sizeof(b), "ini migrate: [%ls] %ls %d->0 (rewrite red-flag reset)\n", sec, key, cur);
+        else
+            snprintf(b, sizeof(b), "ini migrate: [%ls] %ls %d->0 FAILED (ini not writable, error %lu)\n", sec, key, cur, GetLastError());
+        note += b;
+    };
+    flipToZero(L"Patches", L"PoolConsolidate", 0);  // GH #269: 100%-CPU TrySync deadlock on 4-core CPUs
+    flipToZero(L"Patches", L"TG", 0);               // GH #256: experimental logic-tick governor timing bugs
+    flipToZero(L"Patches", L"LPVR", 0);             // Experimental LPV lighting rate
+    flipToZero(L"Patches", L"SKYR", 0);             // Experimental sky ambient rate
+    flipToZero(L"Patches", L"FOGT", 0);             // Experimental fog temporal blend (lags moving lights)
+    flipToZero(L"Patches", L"CLDR", 0);             // Experimental cloud reprojection weight
+    flipToZero(L"Patches", L"NS", 0);               // Opt-in KIDS Batch 1 experiment
+    flipToZero(L"Patches", L"PFG", 0);              // Opt-in KIDS Batch 1 experiment
+    flipToZero(L"Patches", L"FWP", 0);              // Dev-only render wait park experiment (#188110)
+    flipToZero(L"GpuOpt",  L"R2b", 0);              // Experimental UAV barrier rewrite (flicker / stale data)
+    flipToZero(L"GpuOpt",  L"R1", 0);               // Experimental drop read->read barriers (GPU corruption)
+    flipToZero(L"Latency", L"FrameWarp", 0);        // Experimental FSR FG warp (off by default)
+    flipToZero(L"Latency", L"MaxFrameLatency", 2);  // 2-3 adds +33..50 ms input lag; 0/1/-1 kept untouched
+    WritePrivateProfileStringW(L"Patches", L"RedFlagCleanV", L"1", ini);
+    return note;
+}
+
 }  // namespace patchdef

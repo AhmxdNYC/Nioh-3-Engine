@@ -1,7 +1,8 @@
 """Compile the production boss-presence/export functions with controlled actor inputs."""
+import sys as _sys; from pathlib import Path as _P; _sys.path.insert(0, str(_P(__file__).resolve().parent)); from training_source import training_source
 import pathlib, subprocess, sys, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
-s=(root/'src/training.c').read_text()
+s=training_source()
 code=s[s.index('static int MenuPauseActorPresent('):s.index('static DWORD WINAPI MenuPauseThread')]
 stubs=r'''
 #include <stdint.h>

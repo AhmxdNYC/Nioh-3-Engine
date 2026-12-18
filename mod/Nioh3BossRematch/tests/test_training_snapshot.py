@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
-training = (ROOT / "src/training.cpp").read_text()
+training = (ROOT / "../boss_rematch/training.cpp").read_text()
 code = r'''
 #include "addon.h"
 #include <atomic>
@@ -217,11 +217,11 @@ int main() {
     VirtualFree(pages,0,MEM_RELEASE);
     printf("%d actual snapshot checks ALL PASSED\n",checks);
 }
-'''.replace('@TRAINING@', training.replace('#include "addon.h"',''))
-setup = Path(r'C:/nioh3-engine/tools/msvc/setup_x64.bat')
+'''.replace('@TRAINING@', training.replace('#include "common/addon.h"',''))
+setup = Path(r'tools/msvc/setup_x64.bat')
 with tempfile.TemporaryDirectory(prefix='nioh3-training-snapshot-') as tmp:
     directory=Path(tmp)
-    (directory/'addon.h').write_text((ROOT/'src/addon.h').read_text())
+    (directory/'addon.h').write_text((ROOT/'../boss_rematch/common/addon.h').read_text())
     source=directory/'snapshot.cpp'
     source.write_text(code)
     exe=directory/'snapshot.exe'

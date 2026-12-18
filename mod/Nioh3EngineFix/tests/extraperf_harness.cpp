@@ -8,7 +8,7 @@
 #include <cstring>
 #include <vector>
 
-#include "../src/extraperf.h"
+#include "../../perf/extraperf.h"
 
 extern "C" float fxSimProbe(float v);   // extraperf_harness.asm
 extern "C" float fxDrawProbe(float v);

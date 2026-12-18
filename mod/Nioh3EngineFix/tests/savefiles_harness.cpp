@@ -1,4 +1,4 @@
-#include "../src/savefiles.cpp"
+#include "../../loading/savefiles.cpp"
 // The menu gate is what this harness checks. These stand-ins satisfy the link
 // without running savelib's real save I/O. A refused start returns no thread.
 namespace savelib {

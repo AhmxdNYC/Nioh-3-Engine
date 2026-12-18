@@ -12,7 +12,7 @@
 #include <vector>
 #include <atomic>
 #include <algorithm>
-#include "../src/timerres.h"
+#include "../../perf/timerres.h"
 
 static int g_fail = 0;
 static void Check(bool c, const char* msg) {

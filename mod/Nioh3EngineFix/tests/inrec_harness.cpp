@@ -19,8 +19,8 @@
 #include <string>
 #include <thread>
 
-#include "../src/inrec_core.h"
-#include "../src/vpad.h"
+#include "../../input/inrec_core.h"
+#include "../../input/vpad.h"
 
 using namespace vpad;
 

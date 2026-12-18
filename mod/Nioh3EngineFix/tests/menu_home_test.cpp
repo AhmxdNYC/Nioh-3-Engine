@@ -3,7 +3,7 @@
 #undef main
 int main() {
  using namespace menu;
- g_disabled=0;g_rematchSession=0;g_open=false;g_cfg.holdMask=XINPUT_GAMEPAD_START;g_cfg.gesture=1;g_cfg.tapGapMs=300;g_cfg.tapWindowMs=900;
+ g_disabled=0;g_rematchSession=0;g_open=false;g_cfg.layout=0;g_cfg.holdMask=XINPUT_GAMEPAD_START;g_cfg.gesture=1;g_cfg.tapGapMs=300;g_cfg.tapWindowMs=900;
  for(auto& p:g_pad)p={};g_toggleReq=0;g_lastPresent=Now();
  auto feed=[](WORD buttons){XINPUT_STATE st{};st.Gamepad.wButtons=buttons;g_lastPresent=Now();PadFeed(0,&st,false);return st.Gamepad.wButtons;};
  for(int tap=0;tap<3;++tap){feed(XINPUT_GAMEPAD_START);feed(0);}
@@ -14,40 +14,61 @@ int main() {
  CHECK(!TryPadHome((uint32_t)InterlockedExchange(&g_pressed,0)));CHECK(g_pages.page==pOvFrameMeter);
  CHECK(feed(XINPUT_GAMEPAD_BACK)==0);CHECK(g_pressed & N_HOME);
  CHECK(TryPadHome((uint32_t)InterlockedExchange(&g_pressed,0)));
- CHECK(g_open && g_pages.page==pRoot);feed(0);
+ CHECK(g_open && g_pages.page==pModsList);feed(0);
  for(int tap=0;tap<3;++tap){feed(XINPUT_GAMEPAD_START);feed(0);}
  CHECK(!g_toggleReq && g_pad[0].nTaps==0); // repeated Start never toggles closed
  g_pressed=0;g_rematchPage=true;g_rematchAwait=true;g_rematchView.flags=rmb::Editing;
- CHECK(TryPadHome(N_HOME));CHECK(g_open && !g_rematchPage && !g_rematchAwait && g_pages.page==pRoot);
+ CHECK(TryPadHome(N_HOME));CHECK(g_open && !g_rematchPage && !g_rematchAwait && g_pages.page==pModsList);
  feed(0);CHECK(feed(XINPUT_GAMEPAD_Y)==0);CHECK(g_pressed & N_CLOSE);
  CHECK(TryPadClose((uint32_t)InterlockedExchange(&g_pressed,0),Now()));CHECK(!g_open);
  CHECK(!TryPadHome(N_HOME));
  g_cfg.gesture=0;Open("hold-mode home");EnterPage(pDisplay);
  feed(0);feed(XINPUT_GAMEPAD_BACK);CHECK(TryPadHome((uint32_t)InterlockedExchange(&g_pressed,0)));
- CHECK(g_open && g_pages.page==pRoot && !g_toggleReq && !g_pad[0].holdStart);
+ CHECK(g_open && g_pages.page==pModsList && !g_toggleReq && !g_pad[0].holdStart);
  feed(0);Close("hold-mode home");
- // #44232: bumpers are tabs (pad); keyboard PgUp / PgDn keep jumping rows
+ // #44232: bumpers are pack tabs, triggers are sub-tabs (pad); keyboard PgUp/PgDn keep jumping rows, [ / ] switch sub-tabs
  CHECK(PadNav(XINPUT_GAMEPAD_LEFT_SHOULDER)==N_TAB_PREV && PadNav(XINPUT_GAMEPAD_RIGHT_SHOULDER)==N_TAB_NEXT);
+ CHECK(PadNav(B_LT)==N_SUB_PREV && PadNav(B_RT)==N_SUB_NEXT);
  CHECK(PadNav(XINPUT_GAMEPAD_START)==0 && PadNav(XINPUT_GAMEPAD_BACK)==N_HOME);
  CHECK(KeyNav(K_PAGEUP|K_PAGEDOWN)==(N_PAGEUP|N_PAGEDOWN));
+ CHECK(KeyNav(K_SUB_PREV|K_SUB_NEXT)==(N_SUB_PREV|N_SUB_NEXT));
+ CHECK(KeyNav(K_TAB_PREV|K_TAB_NEXT|K_HOME)==(N_TAB_PREV|N_TAB_NEXT|N_HOME));
  g_cfg.layout=0;g_rematchSession=0;g_rematchPage=false;g_rematchAwait=false;g_rematchView.flags=0;
- savefiles::testAllowed=true;Open("tabs");CHECK(g_pages.page==pRoot);
- int tabs[kMenuRowCap];const int nt=TabRows(tabs);
- CHECK(nt==4 && tabs[0]==kPageRow+pDisplay && tabs[1]==kPageRow+pCamera && tabs[2]==kPageRow+pSettings && tabs[3]==kSaveFilesRow);
- savefiles::testAllowed=false;{int t2[kMenuRowCap];CHECK(TabRows(t2)==3);}  // #79548: Saves leaves the strip while save actions are locked
+ savefiles::testAllowed=true;Open("tabs");CHECK(g_pages.page==pModsList);
+ PackTab packs[kMaxPacks];const int np=BuildPackTabs(packs,kMaxPacks);
+ CHECK(np==8 && packs[0].label=="Mods" && packs[1].label=="Menu" && packs[2].label=="Optimize" && packs[3].label=="Report/Notes" && packs[4].label=="Hotkeys" && packs[5].label=="QoL & Visuals" && packs[6].label=="HUD & Meters" && packs[7].label=="Saves");
+ CHECK(packs[3].subCount==2 && packs[3].subs[0]==kReportTabRow && packs[3].subs[1]==kPatchNotesRow);  // Report + Patch Notes merged
+ savefiles::testAllowed=false;{PackTab p2[kMaxPacks];CHECK(BuildPackTabs(p2,kMaxPacks)==7);}  // #79548: Saves leaves the strip while save actions are locked
  savefiles::testAllowed=true;
- CHECK(CurrentTab()==0);
- g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pDisplay && g_pages.depth==1); // first page: RB -> first tab
- EnterPage(pOvFrameMeter);CHECK(CurrentTab()==kPageRow+pDisplay);   // nested page keeps its tab
- g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pCamera && g_pages.depth==1);
- g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pSettings);
- EnterPage(pSCpu);CHECK(g_pages.depth==2 && CurrentTab()==kPageRow+pSettings);
- g_pressed=N_TAB_PREV;OnPresentImpl();CHECK(g_pages.page==pCamera && g_pages.depth==1);
- g_pressed=N_TAB_PREV|N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pCamera); // both bumpers at once: nothing
- g_pressed=N_TAB_PREV;OnPresentImpl();CHECK(g_pages.page==pDisplay);
- CHECK(TabRows(tabs)==4 && g_pages.page==pDisplay); // listing tabs leaves the current page alone
+ CHECK(CurrentTab()==kModsTabRow);
+ g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pMenuLayout);  // Mods -RB-> Menu
+ g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pSettings);  // Menu -RB-> Optimize
+ g_pressed=N_SUB_NEXT;OnPresentImpl();CHECK(g_pages.page==pSCpu);  // Presets -RT-> CPU
+ g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pReportTab);  // Optimize -RB-> Report
+ g_pressed=N_SUB_NEXT;OnPresentImpl();CHECK(g_pages.page==pPatchNotes);  // Report -RT-> Patch Notes
+ g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pHotkeys);  // Report -RB-> Hotkeys
+ g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pCamera && g_pages.depth==1);  // Hotkeys -RB-> QoL & Visuals
+ g_pressed=N_SUB_NEXT;OnPresentImpl();CHECK(g_pages.page==pOvLook && g_pages.depth==1);  // Camera -RT-> Color Filter
+ g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pOvFrameMeter && g_pages.depth==1);  // QoL & Visuals -RB-> HUD & Meters
+ g_pressed=N_TAB_PREV;OnPresentImpl();CHECK(g_pages.page==pOvLook && g_pages.depth==1);  // HUD & Meters -LB-> remembers Color Filter in QoL & Visuals!
+ g_pressed=N_TAB_PREV|N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pOvLook); // both bumpers at once: nothing
+ g_pressed=N_TAB_PREV;OnPresentImpl();CHECK(g_pages.page==pHotkeys);  // QoL & Visuals -LB-> Hotkeys!
+ g_pressed=N_TAB_PREV;OnPresentImpl();CHECK(g_pages.page==pPatchNotes);  // Hotkeys -LB-> remembers Patch Notes in Report!
+ g_pressed=N_TAB_PREV;OnPresentImpl();CHECK(g_pages.page==pSCpu);  // Report -LB-> remembers CPU in Optimize!
+ g_pressed=N_SUB_PREV;OnPresentImpl();CHECK(g_pages.page==pSettings);  // CPU -LT-> Presets
+ CHECK(BuildPackTabs(packs,kMaxPacks)==8 && g_pages.page==pSettings);  // listing packs leaves the current page alone
+ // Trigger hysteresis while open: light rest (80) ignored, firm pull (120) fires once, jitter (60->140) never double-fires, release (<40) rearms
+ {auto feedTrig=[](BYTE lt,BYTE rt){XINPUT_STATE st{};st.Gamepad.bLeftTrigger=lt;st.Gamepad.bRightTrigger=rt;g_lastPresent=Now();PadFeed(0,&st,false);};
+  g_pressed=0;feedTrig(0,0);
+  feedTrig(0,80);CHECK(!(g_pressed & N_SUB_NEXT));
+  feedTrig(0,120);CHECK((g_pressed & N_SUB_NEXT)!=0);g_pressed=0;
+  feedTrig(0,60);CHECK(!(g_pressed & N_SUB_NEXT));
+  feedTrig(0,140);CHECK(!(g_pressed & N_SUB_NEXT));
+  feedTrig(0,20);CHECK(!(g_pressed & N_SUB_NEXT));
+  feedTrig(0,120);CHECK((g_pressed & N_SUB_NEXT)!=0);g_pressed=0;
+  feedTrig(0,0);}
  g_pages.Reset();g_pages.Enter(pSaveFiles,0);CHECK(CurrentTab()==kSaveFilesRow);g_pages.Enter(pSaveActions,0);CHECK(CurrentTab()==kSaveFilesRow);
  g_pages.Reset();g_rematchPage=true;g_hostTab=kPracticeRow;CHECK(CurrentTab()==kPracticeRow);g_rematchPage=false;
  Close("tabs");
- puts("PASS: View home from nested/hosted pages, Start inert while open; LB/RB tabs; triple-tap opening and Y close retained; hold gesture isolated");
+ puts("PASS: View home from nested/hosted pages, Start inert while open; LB/RB packs + LT/RT sub-tabs; triple-tap opening and Y close retained");
 }

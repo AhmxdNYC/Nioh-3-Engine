@@ -5,7 +5,7 @@ import tempfile
 import os, sys
 
 ROOT = Path(__file__).resolve().parents[1]
-text = (ROOT / 'src/rematch.cpp').read_text()
+text = (ROOT / '../boss_rematch/rematch.cpp').read_text()
 def function(signature):
     begin = text.index(signature)
     end = text.index('{', begin) + 1
@@ -16,10 +16,10 @@ def function(signature):
     return text[begin:end]
 attempt = text[text.index('enum AttemptPhase'):text.index('// Unknown session reads')]
 snapshot = text[text.index('struct Snap {'):text.index('Snap ReadSnap()')]
-exit_start = text.index('        if (kind == kReqExit || kind == kReqPracticeExit || kind == kReqNativeAgain) {'+chr(10))
-exit_start = text.index(chr(10), exit_start) + 1  # the production return dispatch: gate choice, 20 s hold, Refuse or the guarded return call
-exit_dispatch = text[exit_start:text.index('        } else if (kind == kReqAbort)', exit_start)]
-tick_observation = function('void Tick()').split('    SpawnTick(s, t, loadEnded);')[0].replace('void Tick()', 'bool ObserveTick()') + '\n    return loadEnded;\n}'
+assert '            TickExitRequest(kind, row, s, t);' in function('static void TickRequests(')  # M12c #159939: the exit branch is TickExitRequest
+exit_body = function('static void TickExitRequest(')
+exit_dispatch = exit_body[exit_body.index('{') + 1:exit_body.rindex('}')]  # the production return dispatch: gate choice, 20 s hold, Refuse or the guarded return call
+tick_observation = function('static void TickResume(') + chr(10) + function('static bool TickLoadEdges(') + chr(10) + function('void Tick()').split('    SpawnTick(s, t, loadEnded);')[0].replace('void Tick()', 'bool ObserveTick()') + '\n    return loadEnded;\n}'
 code = r"""
 #include <atomic>
 #include <cstdint>
@@ -27,7 +27,7 @@ code = r"""
 #include <cstdio>
 #include <map>
 #include <vector>
-#include "rematch_core.h"
+#include "boss_rematch/rematch_core.h"
 using ULONGLONG=unsigned long long;
 constexpr uint64_t G_GM=1,G_PT=2,G_MS=3,G_QUEUE=4,G_CH=5,G_PM=6,G_NET=7;
 std::map<uint64_t,std::vector<unsigned char>> memory;
@@ -168,13 +168,13 @@ int main() {
     printf("%d actual-source admission checks PASS (%zu snapshot reads faulted)\n",checks,addresses.size());
 }
 """.replace('@SNAPSHOT@',snapshot).replace('@FUNCTIONS@','\n'.join(function(sig) for sig in (
-    'Snap ReadSnap()', 'const char* SessionGate(', 'const char* NativeGate(', 'const char* ExitGate(', 'bool RosterStillPending(','void AttemptObserve(', 'bool AttemptEffectsAllowed(', 'const char* AttemptReturnGate(', 'void AttemptReturning(', 'const char* Gates('))).replace('@EXIT@',exit_dispatch).replace('@TICK_OBSERVATION@',tick_observation).replace('@ATTEMPT@',attempt).replace('@RETIRED@',text[text.index('std::atomic<int> g_retiredRow'):text.index('int RetiredGateRow(')]+'int RetiredGateRow(const Snap&);\n'+function('void RetireWonAttempt(')).replace('@RETIRED_GATE@',function('int RetiredGateRow(')+'\n'+function('bool NativeAgainOwned('))
-setup=Path(os.environ.get('N3_MSVC_SETUP', r'C:/nioh3-engine/tools/msvc/setup_x64.bat'))
+    'Snap ReadSnap()', 'const char* SessionGate(', 'const char* NativeGate(', 'const char* ExitGate(', 'bool RosterStillPending(','void AttemptObserve(', 'bool AttemptEffectsAllowed(', 'const char* AttemptReturnGate(', 'void AttemptReturning(', 'const char* Gates(', 'static __forceinline void TickExitHoldLog('))).replace('@EXIT@',exit_dispatch).replace('@TICK_OBSERVATION@',tick_observation).replace('@ATTEMPT@',attempt).replace('@RETIRED@',text[text.index('std::atomic<int> g_retiredRow'):text.index('int RetiredGateRow(')]+'int RetiredGateRow(const Snap&);\n'+function('void RetireWonAttempt(')).replace('@RETIRED_GATE@',function('int RetiredGateRow(')+'\n'+function('bool NativeAgainOwned('))
+setup=Path(os.environ.get('N3_MSVC_SETUP', r'tools/msvc/setup_x64.bat'))
 with tempfile.TemporaryDirectory(prefix='nioh3-read-gates-') as tmp:
     directory=Path(tmp); source=directory/'test.cpp'; exe=directory/'test.exe'
     source.write_text(code)
-    command=f'call "{setup}" >nul && cl /nologo /std:c++17 /EHsc /W4 /WX /I"{ROOT / "src"}" /Fo"{directory / "test.obj"}" /Fe"{exe}" "{source}"'
-    result=subprocess.run(([sys.executable, '-m', 'ziglang', 'c++', '-target', 'x86_64-windows-gnu', '-std=c++17', '-fms-extensions', '-I'+str(ROOT/'src'), str(source), '-o', str(exe)] if os.environ.get('N3_TEST_ZIG') else 'cmd /d /s /c "'+command+'"'),capture_output=True,text=True)
+    command=f'call "{setup}" >nul && cl /nologo /std:c++17 /EHsc /W4 /WX /I"{ROOT.parent}" /Fo"{directory / "test.obj"}" /Fe"{exe}" "{source}"'
+    result=subprocess.run(([sys.executable, '-m', 'ziglang', 'c++', '-target', 'x86_64-windows-gnu', '-std=c++17', '-fms-extensions', '-I'+str(ROOT.parent), str(source), '-o', str(exe)] if os.environ.get('N3_TEST_ZIG') else 'cmd /d /s /c "'+command+'"'),capture_output=True,text=True)
     assert result.returncode==0,result.stdout+result.stderr
     result=subprocess.run([str(exe)],capture_output=True,text=True,timeout=10)
     print(result.stdout.strip()); assert result.returncode==0,result.stderr
@@ -188,7 +188,7 @@ for name in ('DoWarp','FnVerify','GateTick'):
 spawn=function('void SpawnTick(')
 assert spawn.index('if (NativeGate(s)) return;') < spawn.index('SpawnApply(')
 assert spawn.index('SpawnRestore("online")') < spawn.index('if (NativeGate(s)) return;')
-tick=function('void Tick()')
+tick=function('void Tick()')+function('static void TickRequests(')  # M12c #159939: the request dispatch is TickRequests
 assert 'if (s.queueOk && s.qHash != g_qHash)' in tick
 assert tick.index('Gates(s, false)') < tick.index('ExecDirect(')
 print('7 source integration assertions PASS (not native-runtime coverage)')

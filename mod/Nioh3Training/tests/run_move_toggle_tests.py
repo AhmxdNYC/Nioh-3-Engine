@@ -13,7 +13,7 @@ assert (ROOT / 'mod/boss_moves.h').read_text(encoding='utf-8') == generator.gene
 spec = importlib.util.spec_from_file_location('gen_move_motion', ROOT / 'tools/gen_move_motion.py')
 motion = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(motion)
-assert (ROOT / 'mod/Nioh3Training/src/move_motion.h').read_text(encoding='utf-8') == motion.generate(), 'Regenerate move_motion.h (py tools/gen_move_motion.py --write)'
+assert (ROOT / 'mod/move_motion.h').read_text(encoding='utf-8') == motion.generate(), 'Regenerate move_motion.h (py tools/gen_move_motion.py --write)'
 spec = importlib.util.spec_from_file_location('gen_summon_rows', ROOT / 'tools/gen_summon_rows.py')
 summon = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(summon)

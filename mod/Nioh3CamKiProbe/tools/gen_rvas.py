@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import check_fixed_rvas  # noqa: E402
 
 JSON = MOD / "rvas.json"
-HDR = MOD / "src" / "rvas_gen.h"
+HDR = MOD.parent / "camki" / "rvas_gen.h"
 SKIP = ()
 
 

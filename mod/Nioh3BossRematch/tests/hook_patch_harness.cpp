@@ -1,6 +1,6 @@
 // Offline regression: execute the actual patch writer on private pages only.
-#include "../src/addon.h"
-#include "../src/sites_gen.h"
+#include "../../boss_rematch/common/addon.h"
+#include "../../boss_rematch/common/sites_gen.h"
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -38,7 +38,7 @@ bool GroupOk(const char* group, const char** why) {
     return true;
 }
 }  // namespace addon
-#include "../src/hooks.cpp"
+#include "../../boss_rematch/hooks.cpp"
 
 
 int main() {

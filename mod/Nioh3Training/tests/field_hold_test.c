@@ -2,7 +2,7 @@
 #include <stdio.h>
 #undef NDEBUG
 #include <assert.h>
-#include "../src/field_hold.h"
+#include "../../training/field_hold.h"
 int main(void) {
     assert(FieldHoldStep(0, 497187, 0, 100, 0) == FH_HOLD);
     assert(FieldHoldStep(8000, 497187, 0, 100, 0) == FH_HOLD);          // in the set, no '*'

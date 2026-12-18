@@ -30,4 +30,4 @@ Behaviour (which layer lights when, stick travel 22 px / 25 px with rotateX/rota
 follows gamepadviewer.com's style.css / tester.js (tester.js: Copyright 2012 Google Inc., Marcin Wichary, Apache 2.0) and
 MyGamepadViewer's Gamepad.js. No code from them is included.
 
-Rebuild the atlases: py -I tools\gen_padviz_atlas.py  (Pillow + resvg-py) -> atlas_*.png, src\padviz_atlas.h, src\padviz_atlas_data.h
+Rebuild the atlases: py -I tools\gen_padviz_atlas.py  (Pillow + resvg-py) -> atlas_*.png, ..\overlay\padviz_atlas.h, ..\overlay\padviz_atlas_data.h

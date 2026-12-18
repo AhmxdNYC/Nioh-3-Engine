@@ -2,7 +2,7 @@
 // REPORT_TEST_URL is set) one real POST to a local api/report server. Build: tests/run_reportsend_test.py.
 #define _CRT_SECURE_NO_WARNINGS
 #define REPORTSEND_NO_CRASHREPORT
-#include "../src/reportsend.cpp"
+#include "../../crash_guards/reportsend.cpp"
 #include <cstdio>
 #include <cstdlib>
 
@@ -22,7 +22,7 @@ int main() {
     std::string s = Scrub("path C:\\Users\\Jane Doe\\AppData\\x.txt and c:/users/Jane Doe/y, /home/deck/.steam, Z:\\home\\deck\\g");
     CHECK(s.find("Jane") == std::string::npos && s.find("deck") == std::string::npos);
     CHECK(s.find("C:\\Users\\<user>\\AppData") != std::string::npos && s.find("/home/<user>/.steam") != std::string::npos);
-    s = Scrub("user jane doe on janes-pc, steam 76561190000000000 and 1234567890123456789");
+    s = Scrub("user jane doe on janes-pc, steam 76561198012345678 and 1234567890123456789");
     CHECK(s.find("<user>") != std::string::npos && s.find("<pc>") != std::string::npos && s.find("<steamid>") != std::string::npos);
     CHECK(s.find("1234567890123456789") != std::string::npos);  // not a Steam id shape: kept
     CHECK(JsonString("a\"b\\c\nd\x01\xc3\xa9") == "\"a\\\"b\\\\c\\nd\\u0001??\"");
@@ -167,6 +167,7 @@ int main() {
         si.iniPath = ini;
         si.modVersion = "test";
         Start(si);
+        crashupload::SetShareData(true);  // Send() needs the player's opt-in (memory only: crashupload has no ini here)
         char msg[300];
         CHECK(!Send("   ", "keyboard", msg, sizeof msg) && strstr(msg, "Type"));
         NoteInput("pad", "ok");

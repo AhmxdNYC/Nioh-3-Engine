@@ -1,4 +1,4 @@
-"""gen_rpa_copy.py - writes the RPA range copy into src/drawprep.asm (between the GENERATED rpa_copy markers).
+"""gen_rpa_copy.py - writes the RPA range copy into ../perf/drawprep.asm (between the GENERATED rpa_copy markers).
 
     py -I tools/gen_rpa_copy.py [tests/rpa_ranges.txt]
 
@@ -12,7 +12,7 @@ import pathlib
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-ASM = ROOT / "src" / "drawprep.asm"
+ASM = ROOT / ".." / "perf" / "drawprep.asm"
 BEGIN = "; ---- BEGIN GENERATED rpa_copy"
 END = "; ---- END GENERATED rpa_copy ----"
 

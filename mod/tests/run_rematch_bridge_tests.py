@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-SETUP = Path(r'C:/nioh3-engine/tools/msvc/setup_x64.bat')
+SETUP = Path(r'tools/msvc/setup_x64.bat')
 with tempfile.TemporaryDirectory(prefix='nioh3-menu-bridge-') as temp:
     out = Path(temp)
     for source in (ROOT/'tests/rematch_menu_bridge_test.cpp', ROOT/'Nioh3BossRematch/tests/menu_bridge_harness.cpp', ROOT/'Nioh3BossRematch/tests/hosted_input_harness.cpp'):

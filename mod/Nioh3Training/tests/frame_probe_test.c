@@ -4,7 +4,7 @@
 #include <stdio.h>
 #undef NDEBUG
 #include <assert.h>
-#include "../src/frame_probe.h"
+#include "../../frame_meter/frame_probe.h"
 static int near(double a, double b) { return a - b < 0.001 && b - a < 0.001; }
 #include <string.h>
 static uint64_t g_fake[0x800];

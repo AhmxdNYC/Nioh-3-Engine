@@ -3,8 +3,8 @@
 // lea rcx,[ctx+0x110]; call fin). Checks: veto off = the original body runs; veto on = body skipped, ctor/fin still run with the VM
 // argument, the binding's return word is returned, an OnEntry handler on the same slot still runs, rbx/rsp survive.
 // Build + run: tests\run_keepgear_veto.cmd (MSVC x64).
-#include "../src/addon.h"
-#include "../src/sites_gen.h"
+#include "../../boss_rematch/common/addon.h"
+#include "../../boss_rematch/common/sites_gen.h"
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -34,7 +34,7 @@ uintptr_t Site(const char* name) {
 bool SiteHookedByOther(int) { return false; }
 bool GroupOk(const char*, const char**) { return true; }
 }  // namespace addon
-#include "../src/hooks.cpp"
+#include "../../boss_rematch/hooks.cpp"
 
 static int g_ctorN, g_finN, g_bodyN, g_entryN;
 static uint64_t g_ctorArg, g_ctorCtx, g_finCtx;

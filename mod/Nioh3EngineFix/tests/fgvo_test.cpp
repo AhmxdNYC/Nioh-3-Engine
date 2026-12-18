@@ -1,7 +1,7 @@
 // fgvo_test.cpp - FGVO (#168806) window math (src/fgvo_calc.h)
 #include <cmath>
 #include <cstdio>
-#include "../src/fgvo_calc.h"
+#include "../../perf/fgvo_calc.h"
 
 static int g_fail = 0;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); ++g_fail; } } while (0)

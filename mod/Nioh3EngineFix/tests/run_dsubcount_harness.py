@@ -1,14 +1,15 @@
-r"""run_dsubcount_harness.py - DSC DrawSubmit counter offline tests (src/dsubcount.cpp, #169579). Not a game test.
+r"""run_dsubcount_harness.py - DSC DrawSubmit counter offline tests (../perf/dsubcount.cpp, #169579). Not a game test.
 
     py -I tests/run_dsubcount_harness.py [path/to/Nioh3.dump.exe]
 
-1. Builds tests/dsubcount_harness.cpp + src/dsubcount.cpp (MSVC, no warnings) and runs it: the command-stream classifier
+1. Builds tests/dsubcount_harness.cpp + ../perf/dsubcount.cpp (MSVC, no warnings) and runs it: the command-stream classifier
    (nothing / only whole 0x3C tokens / anything else), default off, refusal on differing bytes and on an unknown build.
 2. Dump: 1EAA5C is the only call of DrawSubmit 1D2F60 in the executable sections, it is E8 -> 1D2F60, r8 at the call is the
    material or the null of the cmove (4C 0F 44 C7), and DrawSubmit starts with the bytes dsubcount.cpp checks.
 3. The 0x3C token is 16 bytes: 1D44F8 advances the stream pointer by 4 + 4 + 8.
 Must end ALL PASSED.
 """
+import sys as _efs_sys, pathlib as _efs_pl; _efs_sys.path.insert(0, str(_efs_pl.Path(__file__).resolve().parents[1] / "tools")); from ef_src import EfSrc  # src/ + feature folders (TASK #186944)
 import pathlib
 import re
 import struct
@@ -17,7 +18,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO = ROOT.parent.parent
-DUMP = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path(r"C:\nioh3-engine\re\Nioh3.dump.exe")
+DUMP = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path(r"re\Nioh3.dump.exe")
 OUT = ROOT / "build" / "dsubcounttest"
 OUT.mkdir(parents=True, exist_ok=True)
 fails = []
@@ -31,12 +32,12 @@ def check(c, msg):
 
 setup = REPO / "tools" / "msvc" / "setup_x64.bat"
 if not setup.exists():
-    setup = pathlib.Path(r"C:\nioh3-engine\tools\msvc\setup_x64.bat")
+    setup = pathlib.Path(r"tools\msvc\setup_x64.bat")
 pre = ('call "%s" >nul && ' % setup) if setup.exists() else ""
 cmd = pre + (
-    'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE "{t}\\dsubcount_harness.cpp" "{s}\\dsubcount.cpp" '
+    'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE "{t}\\dsubcount_harness.cpp" "{s}\\..\\..\\perf\\dsubcount.cpp" '
     '/Fo"{o}\\\\" /Fe"{o}\\dsubcount_harness.exe" /link kernel32.lib user32.lib'
-).format(o=OUT, t=ROOT / "tests", s=ROOT / "src")
+).format(o=OUT, t=ROOT / "tests", s=EfSrc(ROOT))
 r = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)
 if r.returncode:
     print(r.stdout[-4000:], r.stderr[-2000:])
@@ -48,7 +49,7 @@ check(r.returncode == 0 and "ALL OK" in r.stdout, "harness failed")
 
 d = DUMP.read_bytes()
 SITE, SUBMIT, VBSET = 0x1EAA5C, 0x1D2F60, 0x1D44F8
-src = (ROOT / "src" / "dsubcount.cpp").read_text(encoding="utf-8")
+src = (ROOT / ".." / "perf" / "dsubcount.cpp").read_text(encoding="utf-8")
 head = bytes(int(x, 16) for x in re.findall(r"0x([0-9A-F]{2})", src.split("kSubmitHead[] = {")[1].split("};")[0]))
 check(len(head) == 29 and d[SUBMIT:SUBMIT + len(head)] == head, "DrawSubmit head bytes differ from the dump")
 rel = struct.unpack_from("<i", d, SITE + 1)[0]

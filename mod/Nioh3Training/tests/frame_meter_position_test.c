@@ -1,6 +1,6 @@
 #include <assert.h>
 #include <stdio.h>
-#include "../src/frame_meter_position.h"
+#include "../../frame_meter/frame_meter_position.h"
 static void place_tests(void) {  /* human #156704 */
     FmPlace a = FmPlaceRect(1920, 1080, 100, -1, -1, 120, 1152);  /* default = the old placement: full-width window at x 0 */
     assert(a.x == 0 && a.w == 1920 && a.refH == 1080 && a.y == FmPositionY(1080, 120, -1));

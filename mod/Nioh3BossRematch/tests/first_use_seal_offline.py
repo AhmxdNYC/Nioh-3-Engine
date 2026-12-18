@@ -2,17 +2,18 @@
 from pathlib import Path
 import subprocess
 root = Path(__file__).resolve().parent.parent
-src = (root/'src/bosslog.cpp').read_text(encoding='utf-8')
+src = (root/'../boss_rematch/bosslog.cpp').read_text(encoding='utf-8')
 start = src.index('    if (g_fh4.owner && (g_fh4.fromSpawn || g_fh4.keepSeal))')
-end = src.index('    {   // pc #56435', start)
+end = src.index('    Fh4PerfTick(now);', start)  # M12k: perf block -> Fh4PerfTick (#160650)
 adopt = src[start:end]
-start = src.index('            if (cap && capT >= g_fh4.started - .05 && AliveAtPress(cap))')
-end = src.index('        } else if (cap != g_fh4.seal', start)
+start = src.index('    if (cap && capT >= g_fh4.started - .05 && AliveAtPress(cap))')
+end = src.index('\n    return reason;\n}', start) + 1  # M12i: Fh4NoSealReason body (#160571)
 bind = src[start:end]
 helper = src[src.index('double KnownTransformWaitUntil('):src.index('bool UseFamilyAct(')]
-start = src.index('                   const int useMs = g_formNeedUseMs.load();')
-gate = src[start:src.index('                   static uint64_t useSkipLogged', start)]
-cleanup=src[src.index('            // #82145/#82155:'):src.index('            ClearKeptExtras();',src.index('            // #82145/#82155:'))]
+helper += src[src.index('static __forceinline void Fh4ColdWaitLog('):src.index('// ---- FormHide4Tick parts')]  # #163508: cold-wait log split out of Fh4NoSealReason
+start = src.index('    const int useMs = g_formNeedUseMs.load();')  # M12k: gate lambda -> Fh4BeginGate/Fh4FreshOk (#160650)
+gate = src[start:src.index('    static uint64_t useSkipLogged', start)]
+cleanup=src[src.index('    // #82145/#82155:'):src.index('    ClearKeptExtras();',src.index('    // #82145/#82155:'))]  # M12i: Fh4EndForm body (#160571)
 pre = r'''
 #include <atomic>
 #include <algorithm>
@@ -119,7 +120,7 @@ unit=out/'first-use.cpp'
 # Insert helper and gate before tick, while retaining the real production expressions.
 prefix, tick_start = pre.split('const char* tick(', 1)
 unit.write_text(prefix+helper+'\nbool canStart(double capT,double leftT){\n'+gate+'\nreturn useOk;}\nconst char* tick('+tick_start+adopt+'\nif (!g_fh4.seal) {\n'+bind+'\n}\n'+post)
-setup=Path('C:/nioh3-engine/tools/msvc/setup_x64.bat');exe=out/'first-use.exe'
+setup=Path('tools/msvc/setup_x64.bat');exe=out/'first-use.exe'
 cmd=f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /W4 /Fo"{out / "first-use.obj"}" /Fe"{exe}" "{unit}"'
 r=subprocess.run('cmd /s /c "'+cmd+'"',capture_output=True,text=True);print(r.stdout,end='');print(r.stderr,end='');r.check_returncode()
 subprocess.run([str(exe)],check=True,timeout=30)

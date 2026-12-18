@@ -146,7 +146,7 @@
         "file": "0x0104840c.file",
         "name": "GHDM fast shadow depth reduction",
         "status": "kept",
-        "why": "same image; later re-check +0.5 % Ally / +0.4 % PC (original larger figures retracted, see docs/BENCHMARKS.md). DXIL, vendor/OS-neutral"
+        "why": "Ally +6.4 to +8.7 % at MAX; RX 9070 PC +3 % no FG / ~+11 % FG; same image (MODLOG 2026-10-06 19:35). DXIL, vendor/OS-neutral"
       },
       {
         "file": "0xa9910db8.file",

@@ -2,7 +2,7 @@
 from pathlib import Path
 import subprocess
 root=Path(__file__).resolve().parent.parent
-src=(root/'src/bosslog.cpp').read_text(encoding='utf-8')
+src=(root/'../boss_rematch/bosslog.cpp').read_text(encoding='utf-8')
 motion=src[src.index('void SealIdleEndTick()'):src.index('// SealEndOnHit=1 (pc #57014')]
 tick=src[src.index('bool SealTimingIdentityMatches('):src.index('struct SlSnap')]
 unsped=src[src.index('bool SealLastHitUnsped('):src.index('void SealLastHitNote(')]  # TASK #144038
@@ -11,7 +11,7 @@ load=src[src.index('    const int lastHitMs = IniInt'):src.index('    g_plFadeMs
 counts=src[src.index('const wchar_t* SecHits()'):src.index('// pc #57269',src.index('const wchar_t* SecHits()'))].replace('SealHitsFor(', 'ReadLearnedHits(')
 pre=r'''
 #include <windows.h>
-#include "../../shared/soul_core_api.h"  // TASK #136197
+#include "shared/soul_core_api.h"  // TASK #136197
 #include <atomic>
 #include <algorithm>
 #include <vector>
@@ -24,8 +24,8 @@ pre=r'''
 #include <map>
 #include <set>
 #include <cassert>
-#include "seal_data_hits.h"
-#include "../../shared/hit_owner.h"  // TASK #142938
+#include "boss_rematch/seal_data_hits.h"
+#include "shared/hit_owner.h"  // TASK #142938
 std::map<std::wstring,std::wstring> ini;std::wstring writtenSection;std::map<std::wstring,std::wstring> legacyIni;
 std::wstring FakeKey(const wchar_t* section,const wchar_t* key){if(!wcsncmp(section,L"SealHelperSpawns",16))return std::wstring(L"P:")+key;if(!wcsncmp(section,L"SealHitsFull",12))return std::wstring(L"F:")+section+L":"+key;return wcsncmp(section,L"SealHelperLast",14)?std::wstring(key):std::wstring(L"H:")+key;}
 BOOL FakeWrite(const wchar_t* section,const wchar_t* key,const wchar_t* value,const wchar_t*){if(wcsncmp(section,L"SealHelperLast",14)&&wcsncmp(section,L"SealHitsFull",12))writtenSection=section;ini[FakeKey(section,key)]=value;return TRUE;}
@@ -42,6 +42,7 @@ bool logOn=false;std::vector<std::string> logLines;  // TASK #147060: the live-e
 void Log(const char* f,...){if(!logOn)return;char b[1200];va_list a;va_start(a,f);vsnprintf(b,sizeof b,f,a);va_end(a);logLines.push_back(b);}
 int LogHas(const char* a,const char* b=nullptr){int k=0;for(const auto& l:logLines)if(strstr(l.c_str(),a)&&(!b||strstr(l.c_str(),b)))++k;return k;}
 namespace bosslog {
+int SealBodyOpacityMenu(int){return 80;}  // #177762 stub (release soul core page row)
 struct {uint64_t owner=0,seal=0;double started=0;} g_fh4;
 struct {double t=-100;} g_pressSnap;
 std::atomic<uint32_t> g_pickCore{0};std::atomic<bool> g_equippedReady{false};  // GH #127: PressPrimarySeal reads it
@@ -126,10 +127,10 @@ void LoadExitSetting(){
 '''+load+r'''}
 }
 char g_msg[512];int g_sel=0,g_confirm=0;constexpr uint32_t cWhite=1,cDim=2,cGray=3,cYellow=4;
-struct {void Enter(int,int){}} g_uiPages;
+struct {bool Enter(int,int){return true;}} g_uiPages;void EnterPage(int p){g_uiPages.Enter(p,g_sel);g_sel=0;g_msg[0]=0;g_confirm=-9;}  // M11 #159620: rematch.cpp helper
 void* TrainingExport(const char*){return nullptr;}  // human #129277 Equip core rows: no Nioh3Training.asi here
 constexpr uint32_t cGreen=5;ULONGLONG Ms(){return 0;}void ToastF(uint32_t,ULONGLONG,const char*,...){}void Command(const char*,char* r,size_t n){if(n)r[0]=0;}  // human #135018 pair keys
-#include "soul_core_tuning_menu.h"
+#include "soul_cores/soul_core_tuning_menu.h"
 using namespace bosslog;
 int checks=0;double base=0;
 void checkAt(bool b,int line){++checks;if(!b){printf("FAIL %d line %d\n",checks,line);fflush(stdout);exit(1);}}
@@ -650,7 +651,7 @@ int main(){
 }
 '''
 out=root/'build/last-hit-test';out.mkdir(parents=True,exist_ok=True);unit=out/'last-hit.cpp';unit.write_text(pre+unsped+motion+tick+tune+ui,encoding='utf-8')
-setup=Path('C:/nioh3-engine/tools/msvc/setup_x64.bat');exe=out/'last-hit.exe'
-cmd=f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /W4 /I"{root / "src"}" /Fo"{out / "last-hit.obj"}" /Fe"{exe}" "{unit}"'
+setup=Path('tools/msvc/setup_x64.bat');exe=out/'last-hit.exe'
+cmd=f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /W4 /I"{root.parent}" /Fo"{out / "last-hit.obj"}" /Fe"{exe}" "{unit}"'
 r=subprocess.run('cmd /s /c "'+cmd+'"',capture_output=True,text=True);print(r.stdout,end='');print(r.stderr,end='');r.check_returncode()
 subprocess.run([str(exe)],check=True,timeout=30)

@@ -514,7 +514,7 @@ namespace Shrine {
         void AddCamCategory(string camIni, string camDisplay, Func<string, string, string, string, string> readVal) {
             var cat = new SettingCategory {
                 Id = "CamKi:Camera",
-                Name = "Camera (CamKi)",
+                Name = "Camera Customization",
                 Group = "Camera & Look",
                 IniPath = camIni,
                 IniDisplay = camDisplay,

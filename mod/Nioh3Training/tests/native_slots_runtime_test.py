@@ -1,8 +1,9 @@
 """Run production native observation/ownership logic against fake actor memory."""
+import sys as _sys; from pathlib import Path as _P; _sys.path.insert(0, str(_P(__file__).resolve().parent)); from training_source import training_source
 from pathlib import Path
 import subprocess,sys,tempfile
 root=Path(__file__).resolve().parents[1]
-s=(root/'src/training.c').read_text()
+s=training_source()
 def body(sig):
  a=s.index(sig+' {'); b=s.index('{',a); d=1;i=b+1
  while d:
@@ -38,10 +39,10 @@ static int KbCollect(uint64_t*a,int n,uint32_t*h){if(!visible)return 0;*a=visibl
 static void Despawn(int i){despawns++;g_sp_actor[i]=0;}
 static int Despawn2(int i,int d){Despawn(i);return 1;}
 '''
-code=preamble+'\n#include "'+(root/'src/boss_vitals.h').as_posix()+'"\nstatic BvCfg g_bv[3];static void BvInit(void){}\n'
+code=preamble+'\n#include "'+(root/'../boss_vitals/boss_vitals.h').as_posix()+'"\nstatic BvCfg g_bv[3];static void BvInit(void){}\n'
 # Avoid selecting the early prototype.
 a=s.index('static int SlotAlive(int s) {');code+=body(s[a:s.index('{',a)].strip())+'\n'
-code+='#include "'+(root/'src/native_slots_game.h').as_posix()+'"\n'
+code+='#include "'+(root/'../training/native_slots_game.h').as_posix()+'"\n'
 code+=body('static void SlotDespawn(int s, int deferDead)')
 code+=r"""
 #define N3T_API
@@ -57,7 +58,7 @@ static int TrDlcBlockMission(uint32_t m){(void)m;return 0;}
 static int TrDlcBlockChr(uint32_t c){(void)c;return 0;}
 static void DespawnAll(const char*s){for(int i=0;i<g_nsp;i++)if(g_sp_actor[i])Despawn(i);g_nsp=0;}
 """
-code+='#include "'+(root/'src/metadata_actors_game.h').as_posix()+'"\n'
+code+='#include "'+(root/'../training/metadata_actors_game.h').as_posix()+'"\n'
 for sig in ('N3T_API int Nioh3Training_SummonSlot(int slot, uint32_t mission)',
             'N3T_API int Nioh3Training_SummonSlotChr(int slot, uint32_t chr)',
             'N3T_API int Nioh3Training_DespawnSlot(int slot)', 'static void RqTick(void)'):

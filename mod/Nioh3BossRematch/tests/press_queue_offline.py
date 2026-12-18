@@ -2,13 +2,13 @@
 from pathlib import Path
 import os, subprocess
 root = Path(__file__).resolve().parent.parent
-src = (root / 'src/bosslog.cpp').read_text(encoding='utf-8')
+src = (root / '../boss_rematch/bosslog.cpp').read_text(encoding='utf-8')
 # wiring: the real production code must queue at the press edge, tick the queue, and inject through the XInput hook
 assert 'pressq::Queue(g_pressQ, held' in src and src.count('pressq::Queue(') == 2
 assert 'pressq::Tick(g_pressQ' in src and 'pressq::Buttons(g_pressQ' in src
 assert 'SealQueueDespawn' not in src[src.index('void PickPoll()'):src.index('void PickLearn(')], 'queued press must not despawn the old seal early'
 test = r'''
-#include "press_queue.h"
+#include "boss_rematch/common/press_queue.h"
 #include <cstdio>
 #include <cstdlib>
 int checks=0; void check(bool b){++checks; if(!b){printf("FAIL %d\n",checks);exit(1);}}
@@ -86,7 +86,7 @@ out.mkdir(parents=True, exist_ok=True)
 unit = out / 'pq.cpp'; unit.write_text(test, encoding='utf-8')
 setup = os.environ.get('MSVC_SETUP', 'C:/Users/User/pmsvc/msvc/setup_x64.bat')
 exe = out / 'pq.exe'
-cmd = f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /W4 /I"{root / "src"}" /Fo"{out / "pq.obj"}" /Fe"{exe}" "{unit}"'
+cmd = f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /W4 /I"{root.parent}" /Fo"{out / "pq.obj"}" /Fe"{exe}" "{unit}"'
 r = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)
 print(r.stdout, end=''); print(r.stderr, end=''); r.check_returncode()
 r = subprocess.run([str(exe)], check=True, timeout=30, capture_output=True, text=True); print(r.stdout, end='')

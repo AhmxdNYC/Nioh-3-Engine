@@ -12,9 +12,9 @@ import sys
 from pathlib import Path
 
 here = Path(__file__).resolve().parent
-src = (here.parent / "src" / "bosslog.cpp").read_text(encoding="utf-8")
+src = (here.parent / ".." / "boss_rematch" / "bosslog.cpp").read_text(encoding="utf-8")
 root = Path(sys.argv[1]) if len(sys.argv) > 1 else here.parents[2]
-main = Path("C:/nioh3-engine")
+main = Path(".")
 
 CONFIRM_MS, ORB_SPAWN_MS, NOSPAWN_MS, NEED_USE_MS = 200, 1800, 400, 2200
 
@@ -69,7 +69,7 @@ def check(ok, what):
 
 print("source rules present:")
 for needle in ("RunThrow: closed - no seal orb / throw", "SealOrbSpawnMs", "press hide binds the first fresh seal",
-               "g_fh4.keepSeal = true;\n                Log(\"FormHide=4 press hide", "!UseConfirmedSince(g_pressSnap.t)",
+               "g_fh4.keepSeal = true;\n        Log(\"FormHide=4 press hide", "!UseConfirmedSince(g_pressSnap.t)",
                "g_orbHooked.load() ? (std::max)(g_orbT.load(), g_sealEdgeT)", "!strcmp(g_fh4EndWhy, \"seal-despawn\")",
                "FormKeySwap", "form ended: %s"):
     check(needle in src, needle.split("\n")[0][:70])

@@ -7,7 +7,7 @@ repo = root.parent.parent
 out = root / "build" / "titlegate-test"
 out.mkdir(parents=True, exist_ok=True)
 setup = next((p for p in (repo / "tools/msvc/setup_x64.bat",
-    pathlib.Path(r"C:\nioh3-engine\tools\msvc\setup_x64.bat")) if p.exists()), None)
+    pathlib.Path(r"tools\msvc\setup_x64.bat")) if p.exists()), None)
 batch = out / "build.cmd"
 batch.write_text('@echo off\n' + (f'call "{setup}"\nif errorlevel 1 exit /b 1\n' if setup else '') +
     f'cl /nologo /EHsc /std:c++17 /W4 /Fe:"{out / "test.exe"}" '

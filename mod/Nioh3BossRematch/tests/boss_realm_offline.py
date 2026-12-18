@@ -1,7 +1,7 @@
 """TASK #163556 (human #163541 / #156988): the Boss Match 'Dark Realm whole fight' row shows only for a boss that has a Dark Realm.
 
 Checks, no game:
-  1. src/boss_realm_gen.h (tools/bossai/gen_boss_realm.py) has every catalogue row id exactly once, values in {-1, 0, 1};
+  1. src/rematch/boss_realm_gen.h (tools/bossai/gen_boss_realm.py) has every catalogue row id exactly once, values in {-1, 0, 1};
      a realm boss (Takeda Shingen R15FF, Yoritomo R7B35) is 1 and a boss with no realm event (Yagyu Jubei R1359) is 0.
   2. Not all-or-nothing: at least 10 rows flagged 1 and at least 10 not (the generator --check prints each boss with its files).
   3. rematch.cpp: the per-boss page (uActions) adds the row through RowRealmItem(g_uiBoss) before 'Fight now', and the shared
@@ -12,8 +12,8 @@ import re
 import sys
 
 root = Path(__file__).resolve().parents[1]
-gen = (root / 'src' / 'boss_realm_gen.h').read_text(encoding='utf-8')
-cpp = (root / 'src' / 'rematch.cpp').read_text(encoding='utf-8', errors='replace')
+gen = (root / '..' / 'boss_rematch' / 'boss_realm_gen.h').read_text(encoding='utf-8')
+cpp = (root / '..' / 'boss_rematch' / 'rematch.cpp').read_text(encoding='utf-8', errors='replace')
 cat = [l.split('\t')[0] for l in (root / 'Nioh3BossRematch_bosses.tsv').read_text(encoding='utf-8').splitlines()
        if l and not l.startswith('#')][1:]
 

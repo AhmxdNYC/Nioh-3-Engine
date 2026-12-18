@@ -59,7 +59,7 @@ def main(t: Path) -> int:
         for n in names:
             shutil.copyfile(t / src, t / n)
     run(["cl", "/nologo", "/O2", "/MT", "/EHsc", "/std:c++17", "/W4", "/DUNICODE", "/D_UNICODE",
-         str(MOD / "tests/crashblame_test.cpp"), str(MOD / "src/crashblame.cpp"), "/Fecrashblame_test.exe",
+         str(MOD / "tests/crashblame_test.cpp"), str(MOD / "../crash_guards/crashblame.cpp"), "/Fecrashblame_test.exe",
          "/link", "version.lib"], t)
     r = run([str(t / "crashblame_test.exe")], t, check=False)
     print(r.stdout)

@@ -9,8 +9,8 @@
 #include <cstdio>
 #include <cstring>
 
-#include "../src/groupthink120_calc.h"
-#include "../src/groupthink120_thunk.h"
+#include "../../fps120/groupthink120_calc.h"
+#include "../../fps120/groupthink120_thunk.h"
 
 using namespace groupthink120;
 

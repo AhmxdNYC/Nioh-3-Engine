@@ -1,0 +1,188 @@
+// Offline loader smoke (#162900). Run from a staged fake game root holding this exe, Nioh3Engine.asi, Common/Core.dll,
+// stub dlls for ColorFilters/Diagnostics/FramePacing/Streaming/FpsShaders/EngineFix/DarkRealm/BossInsert/SoulCores/EnemyAI/StyleMeter/FrameMeter/ExtraWeapons/ArtsProficiency/PlayerLog/TokoyamiWatch/Training/CamKi (BossRematch missing on purpose).
+// Expects in Nioh3Engine.log: those modules loaded with init 7, BossRematch missing.
+// "dbl": leftover root Nioh3ColorFilters.asi, Nioh3Diagnostics.asi, Nioh3FramePacing.asi, Nioh3Streaming.asi, Nioh3FpsShaders.asi, Nioh3Training.asi, Nioh3StyleMeter.asi, Nioh3FrameMeter.asi and Nioh3CamKiProbe.asi are skipped once each (TASK #196308).
+#undef NDEBUG
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <stdio.h>
+#include <string.h>
+#include <string>
+
+static std::string ReadAll(const wchar_t* p) {
+    std::string s;
+    FILE* f = nullptr;
+    if (_wfopen_s(&f, p, L"rb") || !f) return s;
+    char b[4096];
+    size_t n;
+    while ((n = fread(b, 1, sizeof b, f)) > 0) s.append(b, n);
+    fclose(f);
+    return s;
+}
+
+int main(int argc, char** argv) {
+    // "dbl" (#163962): a leftover root Nioh3Training.asi is in the folder; the loader must skip Training with a WRN.
+    bool dbl = argc > 1 && strcmp(argv[1], "dbl") == 0;
+    // "mf" (TASK #197309): manifest mods next to the 20 built-ins. The stub dll is copied into each test folder first.
+    bool mf = argc > 1 && strcmp(argv[1], "mf") == 0;
+    wchar_t dir[MAX_PATH];
+    GetModuleFileNameW(nullptr, dir, MAX_PATH);
+    *wcsrchr(dir, L'\\') = 0;
+    std::wstring root = dir, log = root + L"\\Nioh3Engine.log";
+    DeleteFileW(log.c_str());
+    if (mf) {
+        auto put = [&](const std::wstring& path, const char* text) {
+            FILE* f = nullptr;
+            if (_wfopen_s(&f, path.c_str(), L"wb") || !f) return false;
+            fputs(text, f);
+            fclose(f);
+            return true;
+        };
+        // folder, manifest text, dll file to copy the stub to ("" = none)
+        struct { const wchar_t* dir; const char* text; const wchar_t* dll; } t[] = {
+            {L"Zeta", "[Mod]\nName=Zeta\nDll=Zeta.dll\n[Row]\nType=toggle\nLabel=On\nSection=Z\nKey=On\nDefault=1\n", L"Zeta.dll"},
+            {L"Alpha", "[Mod]\nName=Alpha\nDll=..\\evil.dll\n", L""},
+            {L"Beta", "[Mod]\nName=Twin\nDll=Twin.dll\n", L"Twin.dll"},
+            {L"Gamma", "[Mod]\nName=Twin\nDll=Twin.dll\n", L"Twin.dll"},
+            {L"Delta", "[Mod]\nName=Delta\nDll=Delta.dll\n", L""},
+            {L"Eps", "[Mod]\nName=Eps\nDll=Eps.dll\n", L"Eps.dll"},
+            {L"FaultMod", "[Mod]\nName=FaultMod\nDll=FaultMod.dll\n", L"FaultMod.dll"},
+            {L"StyleMeter", "[Mod]\nName=StyleMeter\nDll=Nioh3StyleMeter.dll\n", L""},
+        };
+        const std::wstring stub = root + L"\\Mods\\CamKi\\Nioh3CamKiProbe.dll";
+        for (auto& x : t) {
+            const std::wstring d = root + L"\\Mods\\" + x.dir;
+            CreateDirectoryW(d.c_str(), nullptr);
+            if (!put(d + L"\\manifest.ini", x.text)) { puts("FAIL write manifest"); return 1; }
+            if (*x.dll && !CopyFileW(stub.c_str(), (d + L"\\" + x.dll).c_str(), FALSE)) { puts("FAIL copy stub"); return 1; }
+        }
+        WritePrivateProfileStringW(L"Mods", L"Eps", L"0", (root + L"\\Nioh3Engine.ini").c_str());
+    }
+    // "pl"/"plhost" (TASK #197602): NIOH3-Plugin-Loader plugins in plugins\ (build.bat stages them). The game's
+    // "Nioh3_Mutex" is what the host waits for, so this exe creates it. plhost also loads a fake loader as dinput8.dll.
+    bool pl = argc > 1 && strcmp(argv[1], "pl") == 0, plhost = argc > 1 && strcmp(argv[1], "plhost") == 0;
+    HANDLE gm = (pl || plhost) ? CreateMutexA(nullptr, TRUE, "Nioh3_Mutex") : nullptr;
+    if ((pl || plhost) && !gm) { puts("FAIL mutex"); return 1; }
+    if (plhost && !LoadLibraryW((root + L"\\dinput8.dll").c_str())) { puts("FAIL load fake dinput8"); return 1; }
+    HMODULE h = LoadLibraryW((root + L"\\Nioh3Engine.asi").c_str());
+    if (!h) { printf("FAIL load asi %lu\n", GetLastError()); return 1; }
+    std::string s;
+    // The loader works on its own thread and logs 'done' after the last module. Wait for that line, not a fixed
+    // time: the first LoadLibrary of freshly built dlls can take seconds (AV scan of new files).
+    const char* last = "Loader: done:";  // TASK #197728: plugins now init first, so 'done' is the last line in every mode
+    for (int i = 0; i < 1200 && s.find(last) == std::string::npos; ++i) {
+        Sleep(50);
+        s = ReadAll(log.c_str());
+    }
+    const char* want[] = {"Core API v2", "ColorFilters loaded + init (7)", "Weather loaded + init (7)", "Diagnostics loaded + init (7)",
+                          "FramePacing loaded + init (7)", "Streaming loaded + init (7)", "FpsShaders loaded + init (7)",
+                          "EngineFix loaded + init (7)", "Stub: init ok, hook_register=0",
+                          "BossRematch missing", "DarkRealm loaded + init (7)", "BossInsert loaded + init (7)",
+                          "SoulCores loaded + init (7)", "EnemyAI loaded + init (7)", "StyleMeter loaded + init (7)",
+                          "FrameMeter loaded + init (7)", "DpsMeter loaded + init (7)", "ExtraWeapons loaded + init (7)",
+                          "ArtsProficiency loaded + init (7)", "PlayerLog loaded + init (7)", "TokoyamiWatch loaded + init (7)",
+                          "Training loaded + init (7)", "CamKi loaded + init (7)", "done: 20 of 21 modules loaded"};
+    const char* want_dbl[] = {"Core API v2", "EngineFix loaded + init (7)", "BossRematch missing",
+                              "DarkRealm loaded + init (7)", "BossInsert loaded + init (7)",
+                              "SoulCores loaded + init (7)", "EnemyAI loaded + init (7)",
+                              "ColorFilters skipped: old Nioh3ColorFilters.asi in the game folder; delete it",
+                              "Diagnostics skipped: old Nioh3Diagnostics.asi in the game folder; delete it",
+                              "FramePacing skipped: old Nioh3FramePacing.asi in the game folder; delete it",
+                              "Streaming skipped: old Nioh3Streaming.asi in the game folder; delete it",
+                              "FpsShaders skipped: old Nioh3FpsShaders.asi in the game folder; delete it",
+                              "StyleMeter skipped: old Nioh3StyleMeter.asi in the game folder; delete it",
+                              "FrameMeter skipped: old Nioh3FrameMeter.asi in the game folder; delete it",
+                              "Training skipped: old Nioh3Training.asi in the game folder; delete it",
+                              "CamKi skipped: old Nioh3CamKiProbe.asi in the game folder; delete it",
+                              "Weather loaded + init (7)",
+                              "DpsMeter loaded + init (7)", "ExtraWeapons loaded + init (7)", "ArtsProficiency loaded + init (7)",
+                              "PlayerLog loaded + init (7)", "TokoyamiWatch loaded + init (7)",
+                              "done: 11 of 21 modules loaded"};
+    int bad = 0;
+    if (plhost) {
+        if (s.find("plugins: dinput8.dll is NIOH3-Plugin-Loader; it loads the 5 plugin(s), not us") == std::string::npos) { puts("FAIL plhost skip line"); ++bad; }
+        if (s.find("nioh3_plugin_initialize true") != std::string::npos) { puts("FAIL plhost: a plugin was initialised next to the real loader"); ++bad; }
+        if (bad) { printf("--- log ---\n%s", s.c_str()); return 1; }
+        puts("loader_smoke plhost OK");
+        return 0;
+    }
+    if (pl) {
+        const char* want_pl[] = {"plugins\\APlug.dll: nioh3_plugin_initialize true (game 0.0.0.0)",
+                                 "plugins\\BCrash.dll: nioh3_plugin_initialize faulted, left loaded (0xC0000005",
+                                 "plugins\\CRefuse.dll: nioh3_plugin_initialize false, unloaded",
+                                 "plugins\\DOff.dll off ([Plugins] DOff=0)",
+                                 "plugins\\ENoExport.dll loaded (no nioh3_plugin_initialize export)",
+                                 "Kplug: nioh3_plugin_initialize true", "Kplug loaded from manifest + plugin init",
+                                 "plugins: 4 found, init before our modules", "plugins: 2 of 4 loaded"};
+        for (auto w : want_pl)
+            if (s.find(w) == std::string::npos) { printf("FAIL missing '%s'\n", w); ++bad; }
+        if (s.find("FOld") != std::string::npos) { puts("FAIL a parked .dll.shrine-off plugin was loaded"); ++bad; }
+        // TASK #197728: foreign plugins init BEFORE our modules (their start-up checks must see stock game code)
+        if (s.find("APlug.dll: nioh3_plugin_initialize") > s.find("EngineFix loaded")) { puts("FAIL plugins must init before our modules"); ++bad; }
+        if (s.find("plugins: 2 of 4 loaded") > s.find("ColorFilters loaded")) { puts("FAIL plugin pass not finished before our first module"); ++bad; }
+        const std::string a = ReadAll((root + L"\\plugins\\APlug.dll.txt").c_str());
+        const std::string k = ReadAll((root + L"\\Mods\\Kplug\\Kplug.dll.txt").c_str());
+        if (a.find("api=1 ver=0.0.0.0 root=") != 0 || a.find("\\plugins\n") == std::string::npos) { printf("FAIL APlug param '%s'\n", a.c_str()); ++bad; }
+        if (k.find("\\Mods\\Kplug\n") == std::string::npos) { printf("FAIL Kplug plugins_dir '%s'\n", k.c_str()); ++bad; }
+        if (bad) { printf("--- log ---\n%s", s.c_str()); return 1; }
+        puts("loader_smoke pl OK");
+        return 0;
+    }
+    if (mf) {
+        const char* want_mf[] = {"manifest Mods\\Alpha\\manifest.ini skipped: Dll must be",
+                                 "manifest StyleMeter (Mods\\StyleMeter): built-in mod, menu rows only",
+                                 "Twin loaded from manifest + init (7)", "manifest Twin in Mods\\Gamma skipped: another folder already has that name",
+                                 "Delta missing (Mods\\Delta\\Delta.dll), skipped", "Eps off ([Mods] Eps=0)",
+                                 "FaultMod Nioh3Mod_Init faulted (0xC0000005), left loaded",
+                                 "Zeta loaded from manifest + init (7)", "CamKi loaded + init (7)",
+                                 "done: 23 of 26 modules loaded (3 from manifests)"};
+        for (auto w : want_mf)
+            if (s.find(w) == std::string::npos) { printf("FAIL missing '%s'\n", w); ++bad; }
+        if (s.find("CamKi loaded") > s.find("Twin loaded")) { puts("FAIL manifest mods must load after the built-ins"); ++bad; }
+        if (s.find("Twin loaded") > s.find("Zeta loaded")) { puts("FAIL manifest folders must load in name order"); ++bad; }
+        if (bad) { printf("--- log ---\n%s", s.c_str()); return 1; }
+        puts("loader_smoke mf OK");
+        return 0;
+    }
+    if (dbl) {
+        for (auto w : want_dbl)
+            if (s.find(w) == std::string::npos) { printf("FAIL missing '%s'\n", w); ++bad; }
+        if (s.find("ColorFilters loaded") != std::string::npos) { puts("FAIL ColorFilters loaded next to its old .asi"); ++bad; }
+        if (s.find("Diagnostics loaded") != std::string::npos) { puts("FAIL Diagnostics loaded next to its old .asi"); ++bad; }
+        if (s.find("FramePacing loaded") != std::string::npos) { puts("FAIL FramePacing loaded next to its old .asi"); ++bad; }
+        if (s.find("Streaming loaded") != std::string::npos) { puts("FAIL Streaming loaded next to its old .asi"); ++bad; }
+        if (s.find("FpsShaders loaded") != std::string::npos) { puts("FAIL FpsShaders loaded next to its old .asi"); ++bad; }
+        if (s.find("StyleMeter loaded") != std::string::npos) { puts("FAIL StyleMeter loaded next to its old .asi"); ++bad; }
+        if (s.find("FrameMeter loaded") != std::string::npos) { puts("FAIL FrameMeter loaded next to its old .asi"); ++bad; }
+        if (s.find("Training loaded") != std::string::npos) { puts("FAIL Training loaded next to its old .asi"); ++bad; }
+        if (s.find("CamKi loaded") != std::string::npos) { puts("FAIL CamKi loaded next to its old .asi"); ++bad; }
+    } else {
+        for (auto w : want)
+            if (s.find(w) == std::string::npos) { printf("FAIL missing '%s'\n", w); ++bad; }
+        // fixed order: EngineFix, then DarkRealm, then Training, then CamKi
+        if (s.find("ColorFilters loaded") > s.find("Diagnostics loaded")) { puts("FAIL ColorFilters order"); ++bad; }
+        if (s.find("Diagnostics loaded") > s.find("FramePacing loaded")) { puts("FAIL Diagnostics order"); ++bad; }
+        if (s.find("FramePacing loaded") > s.find("Streaming loaded")) { puts("FAIL FramePacing order"); ++bad; }
+        if (s.find("Streaming loaded") > s.find("FpsShaders loaded")) { puts("FAIL Streaming order"); ++bad; }
+        if (s.find("FpsShaders loaded") > s.find("EngineFix loaded")) { puts("FAIL FpsShaders order"); ++bad; }
+        if (s.find("EngineFix loaded") > s.find("Training loaded")) { puts("FAIL order"); ++bad; }
+        if (s.find("DarkRealm loaded") > s.find("Training loaded")) { puts("FAIL DarkRealm order"); ++bad; }
+        if (s.find("BossInsert loaded") > s.find("Training loaded")) { puts("FAIL BossInsert order"); ++bad; }
+        if (s.find("SoulCores loaded") > s.find("Training loaded")) { puts("FAIL SoulCores order"); ++bad; }
+        if (s.find("EnemyAI loaded") > s.find("StyleMeter loaded")) { puts("FAIL StyleMeter order"); ++bad; }
+        if (s.find("StyleMeter loaded") > s.find("FrameMeter loaded")) { puts("FAIL FrameMeter order"); ++bad; }
+        if (s.find("FrameMeter loaded") > s.find("Training loaded")) { puts("FAIL FrameMeter before Training"); ++bad; }
+        if (s.find("FrameMeter loaded") > s.find("DpsMeter loaded")) { puts("FAIL DpsMeter order"); ++bad; }
+        if (s.find("DpsMeter loaded") > s.find("Training loaded")) { puts("FAIL DpsMeter before Training"); ++bad; }
+        // TASK #197465: the four mods split out of Training load after DpsMeter and before Training, in list order
+        if (s.find("FrameMeter loaded") > s.find("ExtraWeapons loaded")) { puts("FAIL ExtraWeapons order"); ++bad; }
+        if (s.find("ExtraWeapons loaded") > s.find("ArtsProficiency loaded")) { puts("FAIL ArtsProficiency order"); ++bad; }
+        if (s.find("ArtsProficiency loaded") > s.find("PlayerLog loaded")) { puts("FAIL PlayerLog order"); ++bad; }
+        if (s.find("PlayerLog loaded") > s.find("TokoyamiWatch loaded")) { puts("FAIL TokoyamiWatch order"); ++bad; }
+        if (s.find("TokoyamiWatch loaded") > s.find("Training loaded")) { puts("FAIL TokoyamiWatch before Training"); ++bad; }
+        if (s.find("Training loaded") > s.find("CamKi loaded")) { puts("FAIL CamKi order"); ++bad; }
+    }
+    if (bad) { printf("--- log ---\n%s", s.c_str()); return 1; }
+    puts(dbl ? "loader_smoke dbl OK" : "loader_smoke OK");
+    return 0;
+}

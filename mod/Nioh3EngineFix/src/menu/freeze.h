@@ -1,0 +1,79 @@
+// ---- engine reads -------------------------------------------------------------------------------------------------------
+template <class T>
+bool Rd(const void* p, T& out) {
+    if (!p) return false;
+    __try {
+        out = *static_cast<const volatile T*>(p);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+// ---- freeze while the menu is open --------------------------------------------------------------------------------------
+// The game's own pause raises request counters in the latched stop-flag block (notes\osd-design.md 10.5): G+0x590+4*i feeds the byte
+// G+0x588+i, and FrameDtSetup zeroes the game time scale for 58B (i=3, counter G+0x59C, the same dword 0x10FD6E0 inc/decs) and 58C.
+// The mod adds one request to the 58B counter while g_open && FreezeGame and takes exactly that one back, so the count it held is
+// returned even when the menu is closed from another thread, a hook faults, the overlay dies, or the DLL is unloaded.
+inline uint32_t OffFreezeCounter() { return gamerva::IsDlc2() ? (0x598u + 4u * 3u) : (0x590u + 4u * 3u); }  // 0x59C v2.02, 0x5A4 DLC2
+volatile LONG g_freezeBusy = 0;
+uintptr_t g_freezeCounter = 0;  // address of the counter we incremented; 0 = nothing held (guarded by g_freezeBusy)
+
+int (*g_menuPauseAllowed)() = nullptr;
+bool BossPauseAllowed() {
+    static ULONGLONG tried = 0;
+    if (!g_menuPauseAllowed && (!tried || Now() - tried > 5000)) {
+        tried = Now();
+        if (HMODULE m = CoreModule(L"Nioh3Training"))
+            g_menuPauseAllowed = reinterpret_cast<int (*)()>(GetProcAddress(m, "Nioh3Training_MenuPauseAllowed"));
+    }
+    // Missing/old Training or a stale sample must never freeze an empty scene.
+    return g_menuPauseAllowed && g_menuPauseAllowed() > 0;
+}
+void SyncFreezeLocked() {
+    const bool want = g_open && !g_disabled && g_cfg.freezeGame && g_host.knownBuild && g_host.base && BossPauseAllowed();
+    if (want == (g_freezeCounter != 0)) return;
+    __try {
+        if (want) {
+            uint64_t gp = 0;
+            if (!Rd(g_host.base + Grva(kRvaFrameMgrPtr), gp) || gp < 0x10000) return;
+            volatile LONG* c = reinterpret_cast<volatile LONG*>((uintptr_t)gp + OffFreezeCounter());
+            if (*c < 0 || *c > 1000) return;  // not a sane counter: leave the game alone
+            InterlockedIncrement(c);
+            g_freezeCounter = (uintptr_t)c;
+            g_stopTick = GetTickCount64();  // GH #238
+            MLOG("freeze: game time stopped (58B request +1 -> %ld)", (long)*c);
+        } else {
+            volatile LONG* c = reinterpret_cast<volatile LONG*>(g_freezeCounter);
+            g_freezeCounter = 0;
+            g_stopTick = 0;  // GH #238: game time runs again
+            LONG cur = *c;
+            while (cur > 0) {  // the game floors at 0 too; never go negative
+                const LONG seen = InterlockedCompareExchange(c, cur - 1, cur);
+                if (seen == cur) break;
+                cur = seen;
+            }
+            MLOG("freeze: game time resumed (58B request -> %ld)", (long)*c);
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        g_freezeCounter = 0;  // the block vanished: nothing left to give back
+        g_stopTick = 0;
+    }
+}
+
+void SyncFreeze() {
+    if (InterlockedCompareExchange(&g_freezeBusy, 1, 0) != 0) return;  // another thread is syncing; the next call re-checks
+    SyncFreezeLocked();
+    InterlockedExchange(&g_freezeBusy, 0);
+}
+
+bool BytesAtOff(uint32_t rva, ptrdiff_t off, const uint8_t* b, size_t n) {
+    const uint32_t r = Grva(rva);
+    if (!r) return false;
+    __try {
+        return memcmp(g_host.base + r + off, b, n) == 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+bool BytesAt(uint32_t rva, const uint8_t* b, size_t n) { return BytesAtOff(rva, 0, b, n); }

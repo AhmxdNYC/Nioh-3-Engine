@@ -9,8 +9,8 @@
 #include <cstring>
 
 #include "heartbeat_core.h"
-#include "perfsnap.h"
-#include "ownthreads.h"
+#include "../../overlay/perfsnap.h"
+#include "../../common/ownthreads.h"
 
 namespace heartbeat {
 namespace {

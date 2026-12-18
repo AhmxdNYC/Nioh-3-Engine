@@ -1,4 +1,4 @@
-// Offline preview of the style meter fight result card (src/style_result_draw.h) with the real draw code: three sample fights rendered at
+// Offline preview of the style meter fight result card (src/style_meter/style_result_draw.h) with the real draw code: three sample fights rendered at
 // 1080p over a dark background, written as PPM frames (card fade-in + grade letter motion, then the settled card). Not shipped.
 // Build (from mod/Nioh3Training):
 //   py -m ziglang cc -target x86_64-windows-gnu -O1 -fms-extensions tests/style_result_demo.c -o build/style_result_demo.exe -lgdi32 -lmsimg32 -lole32 -lwindowscodecs
@@ -9,16 +9,16 @@
 #include <string.h>
 #define COBJMACROS
 #include <wincodec.h>
-#include "../src/style_meter.h"
-#include "../src/style_meter_fx.h"
-#include "../src/style_atlas_gen.h"
-#include "../src/style_result.h"
+#include "../../style_meter/style_meter.h"
+#include "../../style_meter/style_meter_fx.h"
+#include "../../style_meter/style_atlas_gen.h"
+#include "../../style_meter/style_result.h"
 __asm__(".section .rdata,\"dr\"\n\t.p2align 4\n\t.globl g_sm_png\ng_sm_png:\n\t.incbin \"style/rank_atlas.png\"\n\t.globl g_sm_png_end\ng_sm_png_end:\n\t.byte 0\n\t.text\n");
 extern const unsigned char g_sm_png[], g_sm_png_end[];
 static int g_cfg_sm_scale = 100;
 static void Log(const char* fmt, ...) { va_list ap; va_start(ap, fmt); vprintf(fmt, ap); va_end(ap); putchar('\n'); }
-#include "../src/style_meter_draw.h"
-#include "../src/style_result_draw.h"
+#include "../../style_meter/style_meter_draw.h"
+#include "../../style_meter/style_result_draw.h"
 
 // Build a result the same way the game does: SrTick over a scripted meter.
 static SrResult Fight(const float* secAt, const float* gaugeAt, int hold, SrCount n, int moves, int ma) {

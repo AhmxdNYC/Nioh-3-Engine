@@ -22,11 +22,11 @@ static int hazard_notes;
 static void PhNoteHazard(uint64_t a) { (void)a; ++hazard_notes; }
 static int hazard_flag, nodeath_on;
 static int PlayerNativeHazard(uint64_t a) { (void)a; return hazard_flag; }
-#include "../src/player_hp.h"
+#include "../../training/player/player_hp.h"
 static int cover_protection;
 #define PH_EXTRA_PROTECTION() cover_protection
 #define PH_NODEATH_PROTECT() nodeath_on
-#include "../src/player_hp_entry.h"
+#include "../../training/player/player_hp_entry.h"
 static int last_damage, calls; static uint8_t last_keep,last_p4;
 static uint64_t Native(uint64_t hp,int damage,uint8_t keep,uint8_t p4) {
     last_damage=damage; last_keep=keep; last_p4=p4; ++calls;

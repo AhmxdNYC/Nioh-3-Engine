@@ -5,7 +5,7 @@
 #include <string.h>
 #undef NDEBUG
 #include <assert.h>
-#include "../src/frame_meter.h"
+#include "../../frame_meter/frame_meter.h"
 static int within(int a, int b, int tol) { return a - b <= tol && b - a <= tol; }
 static int count(const FmMeter* m, uint8_t st) { int n = 0; for (int i = 0; i < FM_CELLS; ++i) n += (FmCellAt(m, i) & 0x7F) == st; return n; }
 // Yoritomo 0x4E6E as measured live (notes/frame-probe-22356.md): windows 94.0-105.7 and 141.2-156.9 frames, 8 colliders, action 333 frames.

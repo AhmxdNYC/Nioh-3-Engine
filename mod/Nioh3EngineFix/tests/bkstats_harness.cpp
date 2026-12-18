@@ -13,7 +13,7 @@
 #include <thread>
 #include <vector>
 
-#include "../src/bkstats.h"
+#include "../../overlay/bkstats.h"
 
 static std::mutex g_mx;
 static std::vector<std::string> g_lines;

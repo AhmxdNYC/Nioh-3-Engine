@@ -1,6 +1,6 @@
 r"""derive_sites.py - derive the add-on's patch-resilient site table from the v2.02 dump.
 
-    py -I tools/derive_sites.py [path\to\Nioh3.dump.exe]          # writes sites.json + src/sites_gen.h
+    py -I tools/derive_sites.py [path\to\Nioh3.dump.exe]          # writes sites.json + src/common/sites_gen.h
     py -I tools/derive_sites.py --check                             # exit 1 if sites.json / sites_gen.h are out of date
 
 Every site gets a byte pattern with wildcards ('??') over everything a patch moves: rip-relative displacements and call /
@@ -24,7 +24,7 @@ import capstone
 import numpy as np
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-DUMP = pathlib.Path(r"C:\nioh3-engine\re\Nioh3.dump.exe")
+DUMP = pathlib.Path(r"re\Nioh3.dump.exe")
 
 # (name, group, kind, rva, head)  head: hook prologue bytes / 0
 H = "hook"
@@ -402,7 +402,7 @@ def render_h(sites, ts, soi):
          "struct Def { const char* name; const char* group; Kind kind; uint32_t rva; uint8_t head; const char* pattern; uint8_t offset;"
          " uint8_t dispOff; uint8_t insnLen; int32_t addend; uint32_t anchor; const char* native; };",
          "#ifndef BR_SOULCORE",
-         "#define BR_SOULCORE 0  // soul-core sites (groups SC, ACANCEL) only in the dev line (addon.h)",
+         "#define BR_SOULCORE 0  // soul-core sites (groups SC, ACANCEL); build.bat passes 1, so release BR ships them (addon.h)",
          "#endif",
          "static const Def kDefs[] = {"]
     kmap = {"hook": "kHook", "fn": "kFn", "call": "kCall", "global": "kGlobal", "check": "kCheck", "native": "kNative"}
@@ -431,7 +431,7 @@ def main():
     sites = build(img)
     js = json.dumps({"build": {"timestamp": "0x%08X" % ts, "size_of_image": "0x%X" % soi}, "sites": sites}, indent=1)
     hdr = render_h(sites, ts, soi)
-    jp, hp = ROOT / "sites.json", ROOT / "src" / "sites_gen.h"
+    jp, hp = ROOT / "sites.json", ROOT.parent / "boss_rematch" / "common" / "sites_gen.h"
     if "--check" in sys.argv:
         ok = jp.exists() and hp.exists() and jp.read_text() == js and hp.read_bytes() == hdr.encode()
         print("sites.json / sites_gen.h: %s" % ("in sync" if ok else "OUT OF DATE"))

@@ -16,7 +16,7 @@
 #include <string>
 #include <thread>
 
-#include "../src/sp.h"
+#include "../../perf/sp.h"
 
 static int fails = 0;
 #define CHECK(x) do { if (!(x)) { ++fails; fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #x); } } while (0)

@@ -1,10 +1,10 @@
 from pathlib import Path
 import subprocess
 root=Path(__file__).resolve().parent.parent
-src=(root/'src/bosslog.cpp').read_text()
-cam=(root.parent/'Nioh3CamKiProbe/src/probe.cpp').read_text()
+src=(root/'../boss_rematch/bosslog.cpp').read_text()
+cam=(root.parent/'camki/camera.cpp').read_text()  # probe.cpp split by f58700fe; ApplySoulVertical lives in camera.cpp
 pub=src[src.index('std::atomic<float> g_cameraVerticalTarget'):src.index('void FkSlot0Tick(')]
-apply=cam[cam.index('static bool ApplySoulVertical('):cam.index('static void OutTouch(')]
+_a=cam.index('static bool ApplySoulVertical(');apply=cam[_a:cam.index('\n}\n',_a)+3]  # the whole production function, nothing else
 pre=r'''
 #include <windows.h>
 #include <atomic>
@@ -13,6 +13,7 @@ pre=r'''
 #include <cstring>
 #include <limits>
 #include "../../../shared/soul_camera_vertical.h"
+#include "../../../boss_rematch/common/game_rvas.h"  // kCameraFollowFn/kCameraReleaseFn named in 0826d956
 void Log(const char*,...){}
 ULONGLONG ms=100;ULONGLONG TestMs(){return ms;}
 #define GetTickCount64 TestMs
@@ -27,7 +28,7 @@ bool Rd(uintptr_t a,void* p,size_t n){memcpy(p,(void*)a,n);return true;}
 bool Wr(uintptr_t a,const void* p,size_t n){++writes;memcpy((void*)a,p,n);return true;}
 bool Fin3(const float* p){return std::isfinite(p[0])&&std::isfinite(p[1])&&std::isfinite(p[2]);}
 '''
-main=(root/'src/main.cpp').read_text()
+main=(root/'../boss_rematch/main.cpp').read_text()
 safe=main[main.index('bool Copy('):main.index('bool WrU32(')].replace('bool Copy(', 'bool SafeCopy(')
 post=r'''
 int checks=0;void check(bool v){++checks;if(!v){printf("FAIL %d\n",checks);exit(1);}}
@@ -68,19 +69,29 @@ int main(){
  for(int i=0;i<44;++i)tall.Step(0,1.f/60,false);
  check(std::fabs(tall.y)<.01f);
 
- // 0.7 s handovers: first frame continuous, <=6.5% of 2000-unit travel per 60Hz frame.
+ // Commit 93d20f9d: enter follows the spring at once (0.06 s half-life, no 0.7 s enter blend); the 0.20 s
+ // smootherstep is the release only. Bounds below are the analytic maxima of those curves, not loose caps.
+ const float kOmega=1.67834699f/.06f,kE=2.718281828f;
+ auto riseStep=[&](float amp,float dt){return amp*kOmega/kE*dt*1.001f+.01f;};       // critically damped max |dy|/frame
+ auto fallStep=[&](float amp,float dt){return amp*1.875f/.20f*dt*1.001f+.01f;};     // smootherstep max |dy|/frame
  soulcamera::Spring blend;float last=0,peak=0;
- for(int i=0;i<180;++i){float y=blend.Step(2000,1.f/60,true,7);if(i==0)check(y==last);peak=(std::max)(peak,std::fabs(y-last));last=y;check(y>=0&&y<=2000);}
- printf("enter max step %.3f / 2000 at 60Hz\n",peak);check(peak<90);check(std::fabs(last-2000)<.01f);
- const float held=blend.filtered;peak=0;
- for(int i=0;i<44;++i){float y=blend.Step(0,1.f/60,false,0);if(i==0)check(y==last);peak=(std::max)(peak,std::fabs(y-last));last=y;check(y>=0&&y<=2000);}
- printf("exit max step %.3f / 2000 at 60Hz\n",peak);check(last==0&&peak<90);check(std::fabs(blend.filtered-held)<.01f);
+ for(int i=0;i<180;++i){float y=blend.Step(2000,1.f/60,true,7);if(i==0)check(y>0&&y<=riseStep(2000,1.f/60));peak=(std::max)(peak,std::fabs(y-last));check(y>=last);last=y;check(y>=0&&y<=2000);}
+ printf("enter max step %.3f / 2000 at 60Hz (bound %.3f)\n",peak,riseStep(2000,1.f/60));check(peak<=riseStep(2000,1.f/60));check(std::fabs(last-2000)<.01f);
+ peak=0;
+ for(int i=0;i<13;++i){float y=blend.Step(0,1.f/60,false,0);if(i==0)check(y==last);peak=(std::max)(peak,std::fabs(y-last));check(y<=last);last=y;check(y>=0&&y<=2000);}
+ printf("exit max step %.3f / 2000 at 60Hz (bound %.3f)\n",peak,fallStep(2000,1.f/60));check(last==0&&peak<=fallStep(2000,1.f/60));
+ check(!blend.blending&&blend.filtered==0&&blend.filterVelocity==0); // release finished in 0.20 s and cleared the filter
+ // A 0.30 s rise reaches at least 70% of a short 120-unit jump (the bug 93d20f9d fixed: about 15%).
+ {soulcamera::Spring rise;float top=0;for(int i=0;i<18;++i)top=(std::max)(top,rise.Step(120,1.f/60,true,1));check(top>=84);}
  blend.Step(-1500,1.f/60,true,8);for(int i=0;i<10;++i)blend.Step(-1500,1.f/60,true,8);
  last=blend.y;blend.Step(0,1.f/60,false);check(blend.y==last);
  for(int i=0;i<6;++i)blend.Step(0,1.f/60,false);
- last=blend.y;blend.Step(1200,1.f/60,true,9);check(blend.y==last);
+ // Enter during a release starts from the current applied offset and velocity: no jump beyond one spring frame.
+ {float v0=blend.v;last=blend.y;blend.Step(1200,1.f/60,true,9);
+  check(blend.y>last&&blend.y-last<=std::fabs(v0)/60+riseStep(1200-last,1.f/60));}
  // Same-active session replacement also begins from current applied offset.
- last=blend.y;blend.Step(3000,1.f/60,true,10);check(blend.y==last);
+ {float v0=blend.v;last=blend.y;blend.Step(3000,1.f/60,true,10);
+  check(blend.y>last&&blend.y-last<=std::fabs(v0)/60+riseStep(3000-last,1.f/60));}
 
  // Dynamic tracking is continuous at steady-state target steps, not only handovers.
  soulcamera::Spring track;for(int i=0;i<240;++i)track.Step(200,.016f,true,1);
@@ -88,14 +99,14 @@ int main(){
  track.Step(200,.016f,true,1);check(std::fabs(track.y-baseline)<.01f); // rejected one-frame spike
  float dynamicPeak=0;last=track.y;
  for(int i=0;i<240;++i){float yy=track.Step(600,.016f,true,1);dynamicPeak=(std::max)(dynamicPeak,std::fabs(yy-last));last=yy;}
- check(std::fabs(track.y-600)<.01f);check(dynamicPeak<18);
+ check(std::fabs(track.y-600)<.01f);check(dynamicPeak<=riseStep(400,.016f));
  printf("400-unit sustained step max %.3f at 62.5Hz; isolated 1000-unit spike rejected\n",dynamicPeak);
  track.Step(-200,.016f,true,1);track.Step(-200,.016f,true,1);
  float velocity=track.v;last=track.y;track.Step(0,.016f,false);check(track.y==last&&std::fabs(track.v-velocity)<.001f);
  for(int i=0;i<60;++i)track.Step(0,.016f,false);check(track.y==0&&track.v==0);
- // Actual spring half-response (handovers already finished).
+ // Actual spring half-response: one 0.06 s step from rest halves the error (exact update).
  soulcamera::Spring half;for(int i=0;i<120;++i)half.Step(0,1.f/60,true,1);
- for(int i=0;i<15;++i)half.Step(40,1.f/60,true,1);check(std::fabs(half.y-20)<.001f);
+ for(int i=0;i<6;++i)half.Step(40,.01f,true,1);check(std::fabs(half.y-20)<.001f); // 0.06 s half-life
  // Actor disappears mid-enter: producer does not dereference absent storage;
  // consumer finishes its exit using numeric state only.
  g_fh4.capT=20;g_fh4.owner=123;valid=true;seal[1]=1500;SoulCameraVerticalTick(123);
@@ -118,7 +129,7 @@ int main(){
 '''
 out=root/'build/vertical-camera-test';out.mkdir(parents=True,exist_ok=True)
 unit=out/'test.cpp';unit.write_text(pre+safe+pub+apply+post)
-setup=Path('C:/nioh3-engine/tools/msvc/setup_x64.bat');exe=out/'test.exe'
+setup=Path('tools/msvc/setup_x64.bat');exe=out/'test.exe'
 cmd=f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /W4 /Fo"{out / "test.obj"}" /Fe"{exe}" "{unit}"'
 r=subprocess.run('cmd /s /c "'+cmd+'"',capture_output=True,text=True);print(r.stdout,end='');print(r.stderr,end='');r.check_returncode()
 subprocess.run([str(exe)],check=True,timeout=30)

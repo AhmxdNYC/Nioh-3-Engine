@@ -20,7 +20,7 @@
 #include <random>
 #include <vector>
 
-#include "../src/cbvupload.h"
+#include "../../perf/cbvupload.h"
 
 #define CHECK(c, ...)                                   \
     do {                                                \

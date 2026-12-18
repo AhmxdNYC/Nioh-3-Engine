@@ -5,7 +5,7 @@ import sys
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
-source = (root / 'src/rematch.cpp').read_text()
+source = (root / '../boss_rematch/rematch.cpp').read_text()
 
 
 def function(sig):

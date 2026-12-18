@@ -6,7 +6,7 @@
 #include <cstdio>
 #include <cstring>
 
-#include "../src/dsubcount.h"
+#include "../../perf/dsubcount.h"
 
 static int g_fail = 0;
 #define CHECK(c)                                                    \

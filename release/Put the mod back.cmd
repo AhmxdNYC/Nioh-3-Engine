@@ -37,6 +37,9 @@ if /I not "%~2"=="--yes" (
 set "MOVED=0"
 call :back dinput8.dll
 if errorlevel 1 exit /b 1
+rem Layout 2 (rewrite): the one loader .asi; the module DLLs in Mods\ and Performance\ load only through it.
+call :back Nioh3Engine.asi
+if errorlevel 1 exit /b 1
 call :back Nioh3EngineFix.asi
 if errorlevel 1 exit /b 1
 call :back Nioh3BossRematch.asi

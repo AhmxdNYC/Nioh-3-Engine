@@ -12,7 +12,21 @@ m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
 
 
+EF_DLL = "Performance/EngineFix/Nioh3EngineFix.dll"
+EF_INI = "Performance/EngineFix/Nioh3EngineFix.ini"
+
+
 class InstallTests(unittest.TestCase):
+    def put(self, rel, data, root=None):
+        p = (root or self.package) / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(data)
+        return p
+
+    def sums(self):
+        (self.package / "SHA256SUMS.txt").write_text(
+            "\n".join(m.sha(self.package / n) + "  " + n for n in m.FILES if (self.package / n).exists()))
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -22,9 +36,10 @@ class InstallTests(unittest.TestCase):
         (self.game / "Nioh3.exe").write_bytes(b"fixture only")
         (self.saves / "account").mkdir()
         (self.saves / "account/SAVEDATA.BIN").write_bytes(b"CURRENT SAVE")
-        for name, data in {"dinput8.dll": b"new loader", "Nioh3EngineFix.asi": b"new asi", "Nioh3EngineFix.ini": b"default settings"}.items():
-            (self.package / name).write_bytes(data)
-        (self.package / "SHA256SUMS.txt").write_text("\n".join(m.sha(self.package / n) + "  " + n for n in m.FILES if (self.package / n).exists()))
+        for name, data in {"dinput8.dll": b"new loader", "Nioh3Engine.asi": b"new engine", "Common/Core.dll": b"new core",
+                           EF_DLL: b"new asi", EF_INI: b"default settings"}.items():
+            self.put(name, data)
+        self.sums()
         (self.game / "dinput8.dll").write_bytes(b"old loader")
 
     def run_install(self, **kw):
@@ -34,26 +49,130 @@ class InstallTests(unittest.TestCase):
         return json.loads(next(self.backups.glob("*/receipt.json")).read_text())
 
     def test_success_and_update_keep_ini_new_backup(self):
+        # Layout-1 player ini in the game root is MOVED into the module folder (regression #197332), not copied.
         (self.game / "Nioh3EngineFix.ini").write_bytes(b"USER SETTINGS")
         first = self.run_install()
         self.assertEqual((first / "saves/account/SAVEDATA.BIN").read_bytes(), b"CURRENT SAVE")
+        self.assertEqual((self.game / EF_INI).read_bytes(), b"USER SETTINGS")
+        self.assertFalse((self.game / "Nioh3EngineFix.ini").exists())
+        self.assertEqual((first / "mods-before/Nioh3EngineFix.ini").read_bytes(), b"USER SETTINGS")
         (self.saves / "account/SAVEDATA.BIN").write_bytes(b"NEWER SAVE")
         second = self.run_install()
         self.assertNotEqual(first, second)
         self.assertEqual((second / "saves/account/SAVEDATA.BIN").read_bytes(), b"NEWER SAVE")
         self.assertEqual((first / "saves/account/SAVEDATA.BIN").read_bytes(), b"CURRENT SAVE")
-        self.assertEqual((self.game / "Nioh3EngineFix.ini").read_bytes(), b"USER SETTINGS")
+        self.assertEqual((self.game / EF_INI).read_bytes(), b"USER SETTINGS")
         self.assertFalse((self.game / ".nioh3-mod-install.lock").exists())
 
     def test_combined_package_installs_action_records_and_keeps_training_ini(self):
-        for name in ("Nioh3Training.asi","Nioh3Training_action_records.tsv","Nioh3Training.ini","Nioh3 Mod Website.url","SaveSlots-after-exit.pyz"):
-            (self.package/name).write_bytes(b"combined payload")
-        (self.package/"SHA256SUMS.txt").write_text("\n".join(m.sha(self.package/n)+"  "+n for n in m.FILES if (self.package/n).exists()))
-        (self.game/"Nioh3Training.ini").write_bytes(b"USER TRAINING SETTINGS")
+        tr = "Mods/Training/"
+        for name in (tr + "Nioh3Training.dll", tr + "Nioh3Training_action_records.tsv", tr + "Nioh3Training.ini",
+                     "Nioh3 Mod Website.url", "SaveSlots-after-exit.pyz"):
+            self.put(name, b"combined payload")
+        self.sums()
+        (self.game / "Nioh3Training.ini").write_bytes(b"USER TRAINING SETTINGS")
+        (self.game / "Nioh3Training.asi").write_bytes(b"layout 1 training")
+        (self.game / "Nioh3Training_action_records.tsv").write_bytes(b"old records")
+        backup = self.run_install()
+        self.assertEqual((self.game / tr / "Nioh3Training_action_records.tsv").read_bytes(), b"combined payload")
+        self.assertEqual((self.game / tr / "Nioh3Training.ini").read_bytes(), b"USER TRAINING SETTINGS")
+        for gone in ("Nioh3Training.ini", "Nioh3Training.asi", "Nioh3Training_action_records.tsv"):
+            self.assertFalse((self.game / gone).exists(), gone)
+        self.assertEqual((backup / "mods-before/Nioh3Training.asi").read_bytes(), b"layout 1 training")
+
+    def test_update_replaces_all_five_name_lists_and_keeps_ini(self):
+        br, tr = "Mods/BossRematch/", "Mods/Training/"
+        lists = (br + "Nioh3BossRematch_bosses.tsv", tr + "Nioh3Training_actionsets.tsv",
+                 tr + "Nioh3Training_action_records.tsv", tr + "Nioh3Training_arenas.tsv", tr + "Nioh3Training_bgm.tsv")
+        self.put(br + "Nioh3BossRematch.dll", b"br"); self.put(tr + "Nioh3Training.dll", b"tr")
+        for name in lists + (tr + "Nioh3Training.ini", br + "Nioh3BossRematch.ini"):
+            self.put(name, b"new " + name.encode())
+            self.put(name, b"old " + name.encode(), root=self.game)
+        self.sums()
         self.run_install()
-        self.assertEqual((self.game/"Nioh3Training_action_records.tsv").read_bytes(),b"combined payload")
-        self.assertEqual((self.game/"Nioh3Training.ini").read_bytes(),b"USER TRAINING SETTINGS")
+        for name in lists:
+            self.assertEqual((self.game / name).read_bytes(), b"new " + name.encode())
+        self.assertEqual((self.game / tr / "Nioh3Training.ini").read_bytes(), b"old " + (tr + "Nioh3Training.ini").encode())
+        self.assertEqual((self.game / br / "Nioh3BossRematch.ini").read_bytes(), b"old " + (br + "Nioh3BossRematch.ini").encode())
         self.assertEqual((self.saves/"account/SAVEDATA.BIN").read_bytes(),b"CURRENT SAVE")
+
+    def test_layout1_upgrade_moves_every_player_file_and_retires_root_asi(self):
+        br, cam = "Mods/BossRematch/", "Mods/CamKi/"
+        self.put(br + "Nioh3BossRematch.dll", b"br"); self.put(br + "Nioh3BossRematch.ini", b"br defaults")
+        self.put(cam + "Nioh3CamKiProbe.dll", b"cam"); self.put(cam + "Nioh3CamKiProbe.ini", b"cam defaults")
+        tr = "Mods/Training/"
+        self.put(tr + "Nioh3Training.dll", b"tr")
+        self.sums()
+        old = {"Nioh3Training_learned.ini": b"MY LEARNED", "Nioh3EngineFix.asi": b"ef1", "Nioh3BossRematch.asi": b"br1", "Nioh3CamKiProbe.asi": b"cam1",
+               "Nioh3CamKiProbe.dll": b"cam root dll", "Nioh3BossRematch.ini": b"MY BR", "Nioh3CamKiProbe.ini": b"MY CAM",
+               "Nioh3BossRematch_favorites.txt": b"fav", "Nioh3BossRematch_arenas.tsv": b"captures"}
+        for name, data in old.items():
+            (self.game / name).write_bytes(data)
+        (self.game / "Nioh3SoulCores.asi").write_bytes(b"standalone, no module in this package")
+        backup = self.run_install()
+        for name, data in old.items():
+            self.assertFalse((self.game / name).exists(), name)
+            self.assertEqual((backup / "mods-before" / name).read_bytes(), data)
+        self.assertEqual((self.game / br / "Nioh3BossRematch.ini").read_bytes(), b"MY BR")
+        self.assertEqual((self.game / cam / "Nioh3CamKiProbe.ini").read_bytes(), b"MY CAM")
+        self.assertEqual((self.game / br / "Nioh3BossRematch_favorites.txt").read_bytes(), b"fav")
+        self.assertEqual((self.game / br / "Nioh3BossRematch_arenas.tsv").read_bytes(), b"captures")
+        self.assertEqual((self.game / tr / "Nioh3Training_learned.ini").read_bytes(), b"MY LEARNED")  # regression #197372
+        self.assertEqual((self.game / "Nioh3SoulCores.asi").read_bytes(), b"standalone, no module in this package")
+        self.assertEqual(self.receipt()["status"], "installed")
+
+    def test_module_ini_wins_and_root_copy_goes_to_backup(self):
+        self.put(EF_INI, b"LAYOUT 2 SETTINGS", root=self.game)
+        (self.game / "Nioh3EngineFix.ini").write_bytes(b"stale root")
+        backup = self.run_install()
+        self.assertEqual((self.game / EF_INI).read_bytes(), b"LAYOUT 2 SETTINGS")
+        self.assertFalse((self.game / "Nioh3EngineFix.ini").exists())
+        self.assertEqual((backup / "mods-before/Nioh3EngineFix.ini").read_bytes(), b"stale root")
+
+    def test_failed_install_puts_moved_ini_back_in_root(self):
+        (self.game / "Nioh3EngineFix.ini").write_bytes(b"USER SETTINGS")
+        (self.game / "Nioh3EngineFix.asi").write_bytes(b"ef1")
+        original = m.os.replace
+        def fail(src, dst):
+            if Path(dst).name == "Nioh3EngineFix.dll": raise OSError("activation failed")
+            return original(src, dst)
+        with patch.object(m.os, "replace", fail), self.assertRaises(OSError): self.run_install()
+        self.assertEqual((self.game / "Nioh3EngineFix.ini").read_bytes(), b"USER SETTINGS")
+        self.assertEqual((self.game / "Nioh3EngineFix.asi").read_bytes(), b"ef1")
+        self.assertFalse((self.game / EF_INI).exists())
+        self.assertEqual((self.game / "dinput8.dll").read_bytes(), b"old loader")
+        self.assertEqual(self.receipt()["status"], "failed")
+
+    def test_root_data_kept_when_module_folder_gets_none(self):
+        self.put("Mods/BossRematch/Nioh3BossRematch.dll", b"br"); self.sums()
+        (self.game / "Nioh3BossRematch_bosses.tsv").write_bytes(b"root catalog still read via DataPath")
+        self.run_install()
+        self.assertTrue((self.game / "Nioh3BossRematch_bosses.tsv").exists())
+
+    def test_package_without_loader_refused(self):
+        (self.package / "Common/Core.dll").unlink(); self.sums()
+        with self.assertRaisesRegex(RuntimeError, "loader"):
+            self.run_install()
+        self.assertFalse(self.backups.exists())
+
+    def test_modules_match_loader_modlist(self):
+        import re
+        src = (Path(__file__).resolve().parents[2] / "mod/shared/n3modlist.h").read_text(encoding="utf-8")
+        kmods = [(n, r.replace("\\\\", "/")) for n, r in re.findall(r'\{L"(\w+)", L"([^"]+)"\}', src)]
+        self.assertEqual(len(kmods), 21)
+        self.assertEqual(kmods, list(m.MODULES))
+
+    def test_manifest_ini_is_replaced_on_update_unlike_player_ini(self):
+        sm = "Mods/StyleMeter/"
+        self.put(sm + "Nioh3StyleMeter.dll", b"sm")
+        self.put(sm + "manifest.ini", b"manifest v2")
+        self.sums()
+        self.put(sm + "manifest.ini", b"manifest v1", root=self.game)
+        self.put(EF_INI, b"MY SETTINGS", root=self.game)
+        self.run_install()
+        self.assertEqual((self.game / sm / "manifest.ini").read_bytes(), b"manifest v2")
+        self.assertEqual((self.game / EF_INI).read_bytes(), b"MY SETTINGS")
+        self.assertNotIn("manifest.ini", m.LEGACY)
 
     def test_running_game_refused_before_backup(self):
         with self.assertRaisesRegex(RuntimeError, "Close Nioh"):
@@ -61,7 +180,7 @@ class InstallTests(unittest.TestCase):
         self.assertFalse(self.backups.exists())
 
     def test_bad_checksum_no_mutation(self):
-        (self.package / "Nioh3EngineFix.asi").write_bytes(b"bad")
+        (self.package / EF_DLL).write_bytes(b"bad")
         with self.assertRaisesRegex(RuntimeError, "checksum"):
             self.run_install()
         self.assertEqual((self.game / "dinput8.dll").read_bytes(), b"old loader")
@@ -104,18 +223,19 @@ class InstallTests(unittest.TestCase):
     def test_partial_install_rolls_back_mods_not_saves(self):
         original = m.os.replace
         def fail(src, dst):
-            if Path(dst).name == "Nioh3EngineFix.asi": raise OSError("activation failed")
+            if Path(dst).name == "Nioh3EngineFix.dll": raise OSError("activation failed")
             return original(src, dst)
         with patch.object(m.os, "replace", fail), self.assertRaises(OSError): self.run_install()
         self.assertEqual((self.game / "dinput8.dll").read_bytes(), b"old loader")
-        self.assertFalse((self.game / "Nioh3EngineFix.asi").exists())
+        self.assertFalse((self.game / EF_DLL).exists())
         self.assertEqual((self.saves / "account/SAVEDATA.BIN").read_bytes(), b"CURRENT SAVE")
-        self.assertEqual(self.receipt()["rollback"], [{"file": "dinput8.dll", "status": "restored"}])
+        self.assertEqual(self.receipt()["rollback"], [{"file": f, "status": "restored"} for f in ("Common/Core.dll", "Nioh3Engine.asi", "dinput8.dll")])
+        self.assertFalse((self.game / "Nioh3Engine.asi").exists())
 
     def test_external_change_is_not_overwritten_by_rollback(self):
         original = m.os.replace
         def fail(src, dst):
-            if Path(dst).name == "Nioh3EngineFix.asi":
+            if Path(dst).name == "Nioh3EngineFix.dll":
                 (self.game / "dinput8.dll").write_bytes(b"SOMEONE ELSE")
                 raise OSError("activation failed")
             return original(src, dst)
@@ -168,7 +288,7 @@ class InstallTests(unittest.TestCase):
             return (self.game / "dinput8.dll").read_bytes() == b"new loader"
         with self.assertRaisesRegex(RuntimeError, "Game started"):
             self.run_install(running=starts_after_first)
-        self.assertFalse((self.game / "Nioh3EngineFix.asi").exists())
+        self.assertFalse((self.game / EF_DLL).exists())
         self.assertEqual((self.game / "dinput8.dll").read_bytes(), b"new loader")
         self.assertEqual(self.receipt()["status"], "failed_needs_review")
         self.assertTrue((self.game / ".nioh3-mod-install.lock").exists())
@@ -190,7 +310,7 @@ class InstallTests(unittest.TestCase):
             if src.parent.name == "mods-before":
                 (self.game / "dinput8.dll").write_bytes(b"EXTERNAL DURING ROLLBACK")
         def fail(src, dst):
-            if Path(dst).name == "Nioh3EngineFix.asi": raise OSError("activation failure")
+            if Path(dst).name == "Nioh3EngineFix.dll": raise OSError("activation failure")
             original_replace(src, dst)
         with patch.object(m, "exclusive_copy", copy), patch.object(m.os, "replace", fail), self.assertRaises(OSError):
             self.run_install()
@@ -211,7 +331,7 @@ class InstallTests(unittest.TestCase):
         with patch.object(m.os, "scandir", unreadable), self.assertRaises(PermissionError):
             self.run_install()
         self.assertEqual((self.game / "dinput8.dll").read_bytes(), b"old loader")
-        self.assertFalse((self.game / "Nioh3EngineFix.asi").exists())
+        self.assertFalse((self.game / EF_DLL).exists())
         receipt = self.receipt()
         self.assertEqual(receipt["status"], "failed")
         self.assertEqual(receipt["installed"], [])

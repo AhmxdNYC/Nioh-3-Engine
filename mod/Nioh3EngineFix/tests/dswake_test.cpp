@@ -3,7 +3,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
-#include "../src/dswake.h"
+#include "../../perf/dswake.h"
 #include <cstdio>
 
 static int g_fail = 0;

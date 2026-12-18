@@ -17,7 +17,7 @@
 #include <cstdio>
 #include <cstring>
 
-#include "../src/devresetguard.h"
+#include "../../crash_guards/devresetguard.h"
 
 namespace {
 

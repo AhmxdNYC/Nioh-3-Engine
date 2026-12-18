@@ -58,16 +58,96 @@ class ShrineError(IOError):
 
 
 CUSTOM_PACKS_FILE = ".shrine-packs.json"
-INTERNAL_HELPER_MODULES = {"darkrealm", "bossinsert", "enemyai", "tokoyamiwatch"}
+INTERNAL_HELPER_MODULES = {"darkrealm", "bossinsert", "enemyai", "tokoyamiwatch", "artsproficiency", "playerlog"}
 FIRST_PARTY_SIDE_MODS = {
-    "colorfilters", "soulcores", "bossrematch", "stylemeter", "framemeter",
-    "dpsmeter", "extraweapons", "artsproficiency", "playerlog", "training", "camki",
+    "weather", "colorfilters", "camki",
+    "stylemeter", "dpsmeter", "framemeter",
+    "bossrematch", "training", "soulcores", "extraweapons",
+}
+FIRST_PARTY_SUB_PACKS = {
+    "weather": ("subpack:qol", "QoL & Visuals"),
+    "colorfilters": ("subpack:qol", "QoL & Visuals"),
+    "camki": ("subpack:qol", "QoL & Visuals"),
+    "stylemeter": ("subpack:hud", "HUD & Meters"),
+    "dpsmeter": ("subpack:hud", "HUD & Meters"),
+    "framemeter": ("subpack:hud", "HUD & Meters"),
+    "bossrematch": ("subpack:combat", "Combat & Practice"),
+    "training": ("subpack:combat", "Combat & Practice"),
+    "soulcores": ("subpack:combat", "Combat & Practice"),
+    "extraweapons": ("subpack:combat", "Combat & Practice"),
+}
+BUILTIN_MODULE_NAMES = {
+    "enginefix": "Nioh 3 Engine Fix",
+    "framepacing": "Frame Pacing & 120 FPS",
+    "streaming": "Fast Loading & Asset Streaming",
+    "fpsshaders": "Shader Optimizer & VRS",
+    "diagnostics": "Performance & Freeze Diagnostics",
+    "weather": "Weather & Time of Day",
+    "bossrematch": "Boss Rematch",
+    "training": "Training & Practice Suite",
+    "colorfilters": "Color Filters & Look",
+    "soulcores": "Soul Core Forms & Crouch Cancel",
+    "framemeter": "Frame Meter",
+    "stylemeter": "Style Meter",
+    "dpsmeter": "DPS Meter",
+    "extraweapons": "Extra Weapons",
+    "camki": "Camera Customization",
+}
+BUILTIN_MODULE_DESCS = {
+    "enginefix": "Core CPU/GPU fixes, crash guards & shared hook host for built-in QoL/HUD features",
+    "framepacing": "Frame overlap, present pacing, timer resolution & 120 FPS logic",
+    "streaming": "Faster level loads, inflate acceleration & stutter-free streaming",
+    "fpsshaders": "Variable Rate Shading (VRS) & shader performance swaps",
+    "diagnostics": "Telemetry, crash diagnostics & 30s freeze capture",
+    "weather": "Live time-of-day & weather control (Clear, Overcast, Rain, Storm, Snow) anywhere in-game",
+    "bossrematch": "Replay any boss, custom arenas & encounter presets",
+    "training": "Practice lab, boss tools, Beyond Infinity timing trainer & Arts Proficiency HUD",
+    "colorfilters": "Custom color grading, tone, warmth & sharpening presets",
+    "soulcores": "Soul Core form transformations & crouch-cancel mechanics",
+    "framemeter": "Fighting-game startup, active & recovery frame bar",
+    "stylemeter": "Live combat style rank & combo grade HUD",
+    "dpsmeter": "Real-time damage per second & fight breakdown overlay",
+    "extraweapons": "Additional weapon equip slots & quick-swap support",
+    "camki": "Camera distance, FOV/lens, angle, floor margin & lock-on speed",
 }
 
 
+def _humanize_module_path(name: str) -> str:
+    if not name:
+        return name
+    low = name.lower()
+    stem = None
+    for prefix in ("mods/", "performance/", "ui/"):
+        if low.startswith(prefix):
+            stem = name[len(prefix):]
+            break
+    if not stem or "/" in stem:
+        return name
+    stem = re.sub(r"[_-]+", " ", stem)
+    stem = re.sub(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ", stem).strip()
+    return stem or name
+
+
 def _pack_slug(name: str) -> str:
-    s = re.sub(r"[^a-z0-9]+", "-", (name or "").strip().lower()).strip("-")
+    clean = (name or "").strip()
+    if clean.lower() == "nioh 3 engine fix":
+        return "pack:engine-fix"
+    if clean.lower() == "engine fix side mods":
+        return "pack:side-mods"
+    s = re.sub(r"[^a-z0-9]+", "-", clean.lower()).strip("-")
     return f"pack:{s}" if s else ""
+
+
+def _subpack_slug(name: str) -> str:
+    clean = (name or "").strip()
+    if clean.lower() == "qol & visuals":
+        return "subpack:qol"
+    if clean.lower() == "hud & meters":
+        return "subpack:hud"
+    if clean.lower() == "combat & practice":
+        return "subpack:combat"
+    s = re.sub(r"[^a-z0-9]+", "-", clean.lower()).strip("-")
+    return f"subpack:{s}" if s else ""
 
 
 @dataclass
@@ -78,12 +158,26 @@ class Mod:
     conflict: bool = False
     files: List[str] = field(default_factory=list)  # every real filename behind this mod
     title: str = ""          # custom display name from shrine-names.json ("" = none)
-    display_name: str = ""   # DisplayName from Layout-2 manifest.ini ("" = none)
+    display_name: str = ""   # DisplayName from Layout-2 manifest.ini or built-in name ("" = none)
+    description: str = ""    # short 1-line description for built-in modules
     module_key: str = ""     # [Mods] key in Nioh3Engine.ini for Layout-2 modules ("" = Layout-1/plugin)
     pack_id: str = ""        # collapsible Mod Pack id ("" = standalone card)
     pack_name: str = ""      # collapsible Mod Pack display name
+    sub_pack_id: str = ""    # nested sub-pack id inside a parent Mod Pack
+    sub_pack_name: str = ""  # nested sub-pack display name
     is_skin: bool = False    # managed RDB / loose outfit mod (skins/<slug>)
     skin_meta: str = ""      # asset count & summary for outfit cards
+    is_feature: bool = False
+    parent_module_key: str = ""
+    parent_module_name: str = ""
+    parent_enabled: bool = True
+    feature_ini_path: str = ""
+    feature_section: str = ""
+    feature_key: str = ""
+    feature_on_value: str = "1"
+    feature_off_value: str = "0"
+    feature_default: bool = False
+    feature_live: bool = False
 
     @property
     def is_module(self) -> bool:
@@ -91,7 +185,7 @@ class Mod:
 
     @property
     def shown_name(self) -> str:
-        return self.title or self.display_name or self.name
+        return self.title or self.display_name or _humanize_module_path(self.name)
 
     @property
     def clash_text(self) -> str:
@@ -799,41 +893,196 @@ class Library:
         return existing if existing else os.path.join(self.root, ENGINE_INI)
 
     @staticmethod
-    def _read_manifest(mod_dir: str) -> tuple:
-        m_name, m_display, m_dll, m_pack, m_internal = "", "", "", "", False
+    def _read_manifest_info(mod_dir: str) -> dict:
+        info = {
+            "name": "", "display": "", "desc": "", "dll": "", "ini": "",
+            "ini_root": False, "pack": "", "subpack": "", "internal": False,
+            "features": [],
+        }
         path = _named(mod_dir, MANIFEST_FILE)
         if not path or _is_link(path) or not os.path.isfile(path):
-            return m_name, m_display, m_dll, m_pack, m_internal
+            return info
         try:
             if os.lstat(path).st_size > 65536:
-                return m_name, m_display, m_dll, m_pack, m_internal
+                return info
             with open(path, "rb") as f:
                 text, _ = _decode_ini_bytes(f.read())
         except OSError:
-            return m_name, m_display, m_dll, m_pack, m_internal
-        in_mod = False
+            return info
+        sec_kind = 0  # 1 = Mod, 2 = Feature
+        cur_feat = None
         for raw in text.splitlines():
             line = raw.strip()
             if not line or line[0] in (";", "#"):
                 continue
             if line[0] == "[" and "]" in line:
-                in_mod = line[1 : line.index("]")].strip().lower() == "mod"
+                sec = line[1 : line.index("]")].strip().lower()
+                if sec == "mod":
+                    sec_kind = 1
+                    cur_feat = None
+                elif sec == "feature":
+                    sec_kind = 2
+                    cur_feat = {
+                        "id": "", "display": "", "desc": "", "pack": "", "subpack": "",
+                        "section": "", "key": "", "ini": "", "ini_root": False,
+                        "on_value": "1", "off_value": "0",
+                        "default": False, "live": False,
+                    }
+                    info["features"].append(cur_feat)
+                else:
+                    sec_kind = 0
+                    cur_feat = None
                 continue
-            if not in_mod or "=" not in line:
+            if "=" not in line:
                 continue
             k, v = line.split("=", 1)
             kl, v = k.strip().lower(), v.strip()
-            if kl == "name" and is_valid_module_key(v):
-                m_name = v
-            elif kl == "displayname":
-                m_display = _clean_display_name(v)
-            elif kl == "dll" and _is_safe_dll_name(v):
-                m_dll = v
-            elif kl == "pack":
-                m_pack = _clean_display_name(v)
-            elif kl == "internal":
-                m_internal = v.lower() in ("1", "true", "yes")
-        return m_name, m_display, m_dll, m_pack, m_internal
+            if sec_kind == 1:
+                if kl == "name" and is_valid_module_key(v):
+                    info["name"] = v
+                elif kl == "displayname":
+                    info["display"] = _clean_display_name(v)
+                elif kl == "description":
+                    info["desc"] = re.sub(r"\s+", " ", v)[:200].strip()
+                elif kl == "dll" and _is_safe_dll_name(v):
+                    info["dll"] = v
+                elif kl == "ini" and v.lower().endswith(".ini") and "/" not in v and "\\" not in v and ".." not in v:
+                    info["ini"] = v
+                elif kl == "iniin":
+                    info["ini_root"] = v.lower() == "root"
+                elif kl == "pack":
+                    info["pack"] = _clean_display_name(v)
+                elif kl == "subpack":
+                    info["subpack"] = _clean_display_name(v)
+                elif kl == "internal":
+                    info["internal"] = v.lower() in ("1", "true", "yes")
+            elif sec_kind == 2 and cur_feat is not None:
+                if kl == "id" and is_valid_module_key(v):
+                    cur_feat["id"] = v
+                elif kl == "displayname":
+                    cur_feat["display"] = _clean_display_name(v)
+                elif kl == "description":
+                    cur_feat["desc"] = re.sub(r"\s+", " ", v)[:200].strip()
+                elif kl == "pack":
+                    cur_feat["pack"] = _clean_display_name(v)
+                elif kl == "subpack":
+                    cur_feat["subpack"] = _clean_display_name(v)
+                elif kl == "section":
+                    cur_feat["section"] = v
+                elif kl == "key":
+                    cur_feat["key"] = v
+                elif kl == "ini" and v.lower().endswith(".ini") and "/" not in v and "\\" not in v and ".." not in v:
+                    cur_feat["ini"] = v
+                elif kl == "iniin":
+                    cur_feat["ini_root"] = v.lower() == "root"
+                elif kl == "default":
+                    cur_feat["default"] = v.lower() in ("1", "true", "yes")
+                elif kl == "onvalue" and v and len(v) <= 32:
+                    cur_feat["on_value"] = v
+                elif kl == "offvalue" and v and len(v) <= 32:
+                    cur_feat["off_value"] = v
+                elif kl == "live":
+                    cur_feat["live"] = v.lower() in ("1", "true", "yes")
+        info["features"] = [f for f in info["features"] if f["id"] and f["section"] and f["key"]]
+        return info
+
+    @staticmethod
+    def _read_ini_section_key(ini_path: str, section: str, key: str, default: bool,
+                              on_value: str = "1", off_value: str = "0") -> bool:
+        if not ini_path or not os.path.isfile(ini_path) or _is_link(ini_path):
+            return default
+        try:
+            with open(ini_path, "rb") as fh:
+                text, _ = _decode_ini_bytes(fh.read())
+        except OSError:
+            return default
+        cur_sec = ""
+        sec_low, key_low = section.lower(), key.lower()
+        custom_vals = (on_value != "1" or off_value != "0")
+        for raw in text.splitlines():
+            line = raw.strip()
+            if not line or line[0] in (";", "#"):
+                continue
+            if line[0] == "[" and "]" in line:
+                cur_sec = line[1 : line.index("]")].strip().lower()
+                continue
+            if cur_sec != sec_low or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            if k.strip().lower() == key_low:
+                if custom_vals:
+                    clean = re.split(r"[;#]", v, 1)[0].strip()
+                    return bool(clean) and clean.lower() != off_value.lower()
+                return _parse_ini_enabled(v)
+        return default
+
+    def _write_feature_ini_key(self, ini_path: str, section: str, key: str, enabled: bool,
+                               on_value: str = "1", off_value: str = "0") -> None:
+        full_root = os.path.realpath(self.root)
+        full_ini = os.path.realpath(os.path.abspath(ini_path))
+        if not (full_ini == full_root or full_ini.startswith(full_root + os.sep)):
+            raise ShrineError("The INI path leaves the game folder.")
+        if os.path.isdir(ini_path) or _is_link(ini_path):
+            raise ShrineError(os.path.basename(ini_path) + " is a link. It was left alone.")
+        enc = "utf-8"
+        nl = "\r\n" if os.name == "nt" else "\n"
+        existing = ""
+        if os.path.isfile(ini_path):
+            with open(ini_path, "rb") as f:
+                existing, enc = _decode_ini_bytes(f.read())
+            if "\r\n" in existing:
+                nl = "\r\n"
+            elif "\n" in existing:
+                nl = "\n"
+        val = (on_value or "1") if enabled else (off_value or "0")
+        lines = existing.splitlines() if existing else []
+        in_sec = False
+        sec_hdr = -1
+        insert_at = -1
+        matched = []
+        for idx, raw in enumerate(lines):
+            t = raw.strip()
+            if not t:
+                continue
+            if t[0] in (";", "#"):
+                continue
+            if t[0] == "[" and "]" in t:
+                sec = t[1 : t.index("]")].strip()
+                is_target = sec.lower() == section.lower()
+                if is_target and sec_hdr < 0:
+                    sec_hdr = idx
+                    insert_at = idx + 1
+                in_sec = is_target
+                continue
+            if not in_sec:
+                continue
+            insert_at = idx + 1
+            if "=" in t and t.split("=", 1)[0].strip().lower() == key.lower():
+                matched.append(idx)
+        if matched:
+            for idx in matched:
+                lines[idx] = _replace_ini_line_value(lines[idx], val)
+        elif sec_hdr >= 0:
+            lines.insert(insert_at, f"{key}={val}")
+        else:
+            if lines and lines[-1].strip():
+                lines.append("")
+            lines.append(f"[{section}]")
+            lines.append(f"{key}={val}")
+        updated = nl.join(lines) + nl
+        payload = _encode_ini_text(updated, enc)
+        os.makedirs(os.path.dirname(ini_path), exist_ok=True)
+        tmp = os.path.join(os.path.dirname(ini_path), TEMP_PREFIX + uuid.uuid4().hex + ".tmp")
+        try:
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o644)
+            with os.fdopen(fd, "wb") as fout:
+                fout.write(payload)
+                fout.flush()
+                os.fsync(fout.fileno())
+            os.replace(tmp, ini_path)
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
 
     def _read_custom_packs_grouped(self) -> Dict[str, List[str]]:
         grouped: Dict[str, List[str]] = {}
@@ -1069,15 +1318,17 @@ class Library:
                     sdir = os.path.join(gdir, folder)
                     if not os.path.isdir(sdir) or _is_link(sdir):
                         continue
-                    m_name, m_display, m_dll, m_pack, m_internal = self._read_manifest(sdir)
-                    dll_path = self._find_module_dll(sdir, folder, m_dll)
+                    mf = self._read_manifest_info(sdir)
+                    dll_path = self._find_module_dll(sdir, folder, mf["dll"])
                     if not dll_path:
                         continue
-                    mod_key = m_name if m_name else (folder if is_valid_module_key(folder) else "")
+                    mod_key = mf["name"] if mf["name"] else (folder if is_valid_module_key(folder) else "")
                     if not mod_key:
                         continue
                     klow = mod_key.lower()
-                    if m_internal or klow in INTERNAL_HELPER_MODULES:
+                    if mf["internal"] or klow in INTERNAL_HELPER_MODULES:
+                        continue
+                    if group.lower() == "ui" and klow == "menu" and not mf["display"]:
                         continue
                     rel_dll = f"{group}/{folder}/{os.path.basename(dll_path)}"
                     if klow in seen_keys:
@@ -1086,20 +1337,29 @@ class Library:
                         continue
                     mod_name = f"{group}/{mod_key}"
                     mkey = mod_name.lower()
+                    m_display = mf["display"]
+                    if not m_display and klow in BUILTIN_MODULE_NAMES:
+                        m_display = BUILTIN_MODULE_NAMES[klow]
+                    mod_desc = mf["desc"] or BUILTIN_MODULE_DESCS.get(klow, "")
                     enabled = ini_mods.get(klow, True)
                     try:
                         size = os.lstat(dll_path).st_size
                     except OSError:
                         size = 0
+                    sub_pack_id, sub_pack_name = "", ""
                     if mkey in custom_packs:
                         pack_name = custom_packs[mkey]
                         pack_id = _pack_slug(pack_name)
-                    elif m_pack:
-                        pack_name, pack_id = m_pack, _pack_slug(m_pack)
+                    elif mf["pack"]:
+                        pack_name, pack_id = mf["pack"], _pack_slug(mf["pack"])
+                        if mf["subpack"]:
+                            sub_pack_name = mf["subpack"]
+                            sub_pack_id = _subpack_slug(mf["subpack"])
                     elif group.lower() == "performance":
                         pack_name, pack_id = "Nioh 3 Engine Fix", "pack:engine-fix"
                     elif group.lower() == "mods" and klow in FIRST_PARTY_SIDE_MODS:
                         pack_name, pack_id = "Engine Fix Side Mods", "pack:side-mods"
+                        sub_pack_id, sub_pack_name = FIRST_PARTY_SUB_PACKS.get(klow, ("", ""))
                     else:
                         pack_name, pack_id = "", ""
                     mod = Mod(
@@ -1110,12 +1370,61 @@ class Library:
                         files=[rel_dll],
                         title=titles.get(mkey, ""),
                         display_name=m_display,
+                        description=mod_desc,
                         module_key=mod_key,
                         pack_id=pack_id,
                         pack_name=pack_name,
+                        sub_pack_id=sub_pack_id,
+                        sub_pack_name=sub_pack_name,
                     )
                     seen_keys[klow] = mod
                     mods[mkey] = mod
+                    for feat in mf["features"]:
+                        fname = f"Feature/{mod_key}/{feat['id']}"
+                        fkey = fname.lower()
+                        if fkey in mods:
+                            continue
+                        ini_file = feat["ini"] or mf["ini"] or f"{mod_key}.ini"
+                        ini_root = feat["ini_root"] if feat["ini"] else mf["ini_root"]
+                        fini_path = os.path.join(self.root if ini_root else sdir, ini_file)
+                        fenabled = self._read_ini_section_key(
+                            fini_path, feat["section"], feat["key"], feat["default"],
+                            feat["on_value"], feat["off_value"],
+                        )
+                        if fkey in custom_packs:
+                            f_pack_name = custom_packs[fkey]
+                            f_pack_id = _pack_slug(f_pack_name)
+                            f_sub_name, f_sub_id = "", ""
+                        else:
+                            f_pack_name = feat["pack"] or pack_name
+                            f_pack_id = _pack_slug(f_pack_name) if f_pack_name else ""
+                            f_sub_name = feat["subpack"] or sub_pack_name
+                            f_sub_id = _subpack_slug(f_sub_name) if f_sub_name else ""
+                        mods[fkey] = Mod(
+                            name=fname,
+                            enabled=fenabled,
+                            size=0,
+                            conflict=_is_link(fini_path),
+                            files=[rel_dll],
+                            title=titles.get(fkey, ""),
+                            display_name=feat["display"] or feat["id"],
+                            description=feat["desc"],
+                            pack_id=f_pack_id,
+                            pack_name=f_pack_name,
+                            sub_pack_id=f_sub_id,
+                            sub_pack_name=f_sub_name,
+                            is_feature=True,
+                            parent_module_key=mod_key,
+                            parent_module_name=mod_name,
+                            parent_enabled=enabled,
+                            feature_ini_path=fini_path,
+                            feature_section=feat["section"],
+                            feature_key=feat["key"],
+                            feature_on_value=feat["on_value"],
+                            feature_off_value=feat["off_value"],
+                            feature_default=feat["default"],
+                            feature_live=feat["live"],
+                        )
         for sk in rdb_skins.read_all(self.root):
             sname = rdb_skins.SKIN_PREFIX + sk.slug
             skey = sname.lower()
@@ -1220,6 +1529,27 @@ class Library:
 
     # ---- toggle ------------------------------------------------------------
     def toggle(self, mod: Mod) -> bool:
+        if mod.is_feature:
+            if mod.conflict:
+                raise ShrineError("Resolve the conflict in the game folder.")
+            if not mod.feature_ini_path or not mod.feature_section or not mod.feature_key:
+                raise ShrineError("Built-in feature is missing its config mapping.")
+            nxt = not mod.enabled
+            self._write_feature_ini_key(
+                mod.feature_ini_path, mod.feature_section, mod.feature_key, nxt,
+                mod.feature_on_value, mod.feature_off_value,
+            )
+            if mod.feature_live:
+                try:
+                    trig = os.path.join(os.path.dirname(mod.feature_ini_path), ".shrine-reload")
+                    if not _is_link(trig):
+                        tmp = trig + ".tmp-" + uuid.uuid4().hex
+                        with open(tmp, "wb") as fh:
+                            fh.write(f"section={mod.feature_section}\nkey={mod.feature_key}\n".encode("utf-8"))
+                        os.replace(tmp, trig)
+                except OSError:
+                    pass
+            return nxt
         if mod.is_skin or rdb_skins.is_skin_mod_name(mod.name):
             slug = rdb_skins.parse_skin_slug(mod.name)
             if not slug:

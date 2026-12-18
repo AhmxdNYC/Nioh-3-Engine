@@ -1,0 +1,222 @@
+// Training side of the EnemyAI split (TASK #195909). Included once from training.c,
+// before the training headers. Call sites keep the old names. Until Nioh3EnemyAI.dll
+// resolves, aggro stays off and attack cooldowns stay stock.
+#ifndef N3_EA_ACCESS_H
+#define N3_EA_ACCESS_H
+#include "../shared/ea_abi.h"
+#include <string.h>
+
+static EnemyAiApi* g_ea_p;
+static int g_ea_miss;
+static volatile LONG g_ea_lock;
+static volatile LONG g_ea_ready;
+static DWORD g_ea_t0;
+static int g_ea_inst_done;
+
+static int g_ea_cfg_set, g_ea_cfg_on, g_ea_cfg_range, g_ea_cfg_face, g_ea_cfg_walk;
+static int g_ea_cd_set, g_ea_cd_pct, g_ea_cd_scope;
+static int g_ea_atk_set, g_ea_atk_pct;
+static int g_ea_rec_set, g_ea_rec_pct;
+static int g_ea_tmr_set, g_ea_tmr_pct;
+static int g_ea_gt_log_set, g_ea_gt_log;
+static int g_ea_gt_all_set, g_ea_gt_all;
+static int g_ea_gt_inst_set;
+
+static int SlotOf(uint64_t a);
+static int SlotAlive(int s);
+static int IhAlive(uint64_t actor);
+static uint32_t MvRepeatId(uint32_t chr);
+static int MvSeqBusy(uint32_t chr);
+static int MvRepFind(uint32_t chr);
+__declspec(dllexport) int Nioh3Training_GetMoveRepeatSeq(uint32_t chr);
+static void EaFillHost(EaHost* h);
+static int EaPublish(void);
+
+static void EaApplySaved(void) {
+    if (!g_ea_p || g_ea_inst_done) return;
+    g_ea_inst_done = 1;
+    if (g_ea_cfg_set && g_ea_p->SetAggroCfg) g_ea_p->SetAggroCfg(g_ea_cfg_on, g_ea_cfg_range, g_ea_cfg_face, g_ea_cfg_walk);
+    if (g_ea_cd_set && g_ea_p->InstallCooldown) g_ea_p->InstallCooldown(g_ea_cd_pct, g_ea_cd_scope);
+    if (g_ea_gt_log_set && g_ea_p->SetGroupLog) g_ea_p->SetGroupLog(g_ea_gt_log);
+    if (g_ea_gt_all_set && g_ea_p->SetGroupAll) g_ea_p->SetGroupAll(g_ea_gt_all);
+    if (g_ea_gt_inst_set && g_ea_p->InstallGroupAll) g_ea_p->InstallGroupAll();
+    if (g_ea_atk_set && g_ea_p->InstallAttackTimer) g_ea_p->InstallAttackTimer(g_ea_atk_pct);
+    if (g_ea_rec_set && g_ea_p->InstallRecovery) g_ea_p->InstallRecovery(g_ea_rec_pct);
+    if (g_ea_tmr_set && g_ea_p->InstallAlgoTimer) g_ea_p->InstallAlgoTimer(g_ea_tmr_pct);
+}
+
+static int EaPublish(void) {
+    if (g_ea_ready) return 1;
+    if (InterlockedCompareExchange(&g_ea_lock, 1, 0) != 0) return g_ea_ready;
+    int ok = 0;
+    HMODULE m = GetModuleHandleW(L"Nioh3EnemyAI.dll");
+    if (m) {
+        EnemyAiApi* (*getApi)(void) = (EnemyAiApi* (*)(void))GetProcAddress(m, "Nioh3EnemyAI_GetApi");
+        void (*attach)(const EaHost*) = (void (*)(const EaHost*))GetProcAddress(m, "Nioh3EnemyAI_Attach");
+        EnemyAiApi* api = (getApi && attach) ? getApi() : 0;
+        if (api) {
+            EaHost h;
+            memset(&h, 0, sizeof h);
+            h.Log = Log;
+            EaFillHost(&h);
+            attach(&h);
+            g_ea_p = api;
+            ok = 1;
+            g_ea_miss = 0;
+            InterlockedExchange(&g_ea_ready, 1);
+            Log("EnemyAI.dll attached after %lu ms (thread %lu)", GetTickCount() - g_ea_t0, GetCurrentThreadId());
+            EaApplySaved();
+        }
+    }
+    if (!ok) InterlockedExchange(&g_ea_lock, 0);
+    return ok;
+}
+
+static void EaPublishRetry(void) {
+    if (g_ea_ready) return;
+    if (!g_ea_t0) g_ea_t0 = GetTickCount();
+    if (GetTickCount() - g_ea_t0 > 60000) return;
+    EaPublish();
+}
+
+// One refusal after the 60 s load window. Ticks stay quiet.
+static void EaRefuseOnce(void) {
+    if (g_ea_miss || !g_ea_t0 || GetTickCount() - g_ea_t0 <= 60000) return;
+    g_ea_miss = 1;
+    Log("enemy AI refused: EnemyAI.dll is not loaded");
+}
+
+static int EaReady(void) {
+    if (!g_ea_ready) EaPublish();
+    return g_ea_ready && g_ea_p;
+}
+
+static __attribute__((noinline)) void AggroTick(void) {
+    if (!g_ea_ready) {
+        if (!g_ea_t0 || GetTickCount() - g_ea_t0 <= 60000 || !g_ea_miss) EaPublish();
+        if (!g_ea_ready) { EaRefuseOnce(); return; }
+    }
+    if (g_ea_p && g_ea_p->Tick) g_ea_p->Tick();
+}
+static __attribute__((noinline)) void ResetPosTick(void) {
+    if (!EaReady()) return;
+    if (g_ea_p->ResetPos) g_ea_p->ResetPos();
+}
+static __attribute__((noinline)) void AgDrillFace(uint64_t a) {
+    if (!EaReady()) return;
+    if (g_ea_p->DrillFace) g_ea_p->DrillFace(a);
+}
+static __attribute__((noinline)) void AgSeqFace(uint64_t st) {
+    if (!EaReady()) return;
+    if (g_ea_p->SeqFace) g_ea_p->SeqFace(st);
+}
+static __attribute__((noinline)) void AgDrillEnd(const char* why) {
+    if (!EaReady()) return;
+    if (g_ea_p->DrillEnd) g_ea_p->DrillEnd(why);
+}
+static void EaAggroFault(void) {
+    if (!EaReady()) return;
+    if (g_ea_p->AggroFault) g_ea_p->AggroFault();
+}
+static void EaSetAggroCfg(int on, int range, int face, int walkMs) {
+    g_ea_cfg_on = on; g_ea_cfg_range = range; g_ea_cfg_face = face; g_ea_cfg_walk = walkMs; g_ea_cfg_set = 1;
+    if (EaReady() && g_ea_p->SetAggroCfg) g_ea_p->SetAggroCfg(on, range, face, walkMs);
+}
+static int EaCfgAggro(void) {
+    if (EaReady() && g_ea_p->CfgAggro) return g_ea_p->CfgAggro();
+    return g_ea_cfg_set ? g_ea_cfg_on : 0;
+}
+static __attribute__((noinline)) void AcdPublish(const AcdBoss* list, int n) {
+    if (!EaReady()) return;
+    if (g_ea_p->Publish) g_ea_p->Publish(list, n);
+}
+static __attribute__((noinline)) int AcdScopeParse(const char* v) {
+    if (EaReady() && g_ea_p->ScopeParse) return g_ea_p->ScopeParse(v);
+    if (!v) return ACD_SCOPE_BOSS;
+    while (*v == ' ' || *v == '\t') ++v;
+    const char a[] = "all";
+    int i = 0;
+    for (; i < 3; ++i) if (!v[i] || (v[i] | 0x20) != a[i]) return ACD_SCOPE_BOSS;
+    for (v += 3; *v; ++v) if (*v != ' ' && *v != '\t' && *v != '\r' && *v != '\n') return ACD_SCOPE_BOSS;
+    return ACD_SCOPE_ALL;
+}
+static __attribute__((noinline)) int AcdInstall(int pct, int scope) {
+    g_ea_cd_pct = pct; g_ea_cd_scope = scope; g_ea_cd_set = 1;
+    if (EaReady() && g_ea_p->InstallCooldown) return g_ea_p->InstallCooldown(pct, scope);
+    EaRefuseOnce();
+    return 0;
+}
+static __attribute__((noinline)) void GtSetLog(int on) {
+    g_ea_gt_log = on; g_ea_gt_log_set = 1;
+    if (EaReady() && g_ea_p->SetGroupLog) g_ea_p->SetGroupLog(on);
+}
+static __attribute__((noinline)) void GtSetAll(int on) {
+    g_ea_gt_all = on; g_ea_gt_all_set = 1;
+    if (EaReady() && g_ea_p->SetGroupAll) g_ea_p->SetGroupAll(on);
+}
+static __attribute__((noinline)) int GtAllInstall(void) {
+    g_ea_gt_inst_set = 1;
+    if (EaReady() && g_ea_p->InstallGroupAll) return g_ea_p->InstallGroupAll();
+    EaRefuseOnce();
+    return 0;
+}
+static __attribute__((noinline)) int AtkInstall(int pct) {
+    g_ea_atk_pct = pct; g_ea_atk_set = 1;
+    if (EaReady() && g_ea_p->InstallAttackTimer) return g_ea_p->InstallAttackTimer(pct);
+    EaRefuseOnce();
+    return 0;
+}
+static __attribute__((noinline)) int EaInstall(int pct) {
+    g_ea_rec_pct = pct; g_ea_rec_set = 1;
+    if (EaReady() && g_ea_p->InstallRecovery) return g_ea_p->InstallRecovery(pct);
+    EaRefuseOnce();
+    return 0;
+}
+static __attribute__((noinline)) int TmrInstall(int pct) {
+    g_ea_tmr_pct = pct; g_ea_tmr_set = 1;
+    if (EaReady() && g_ea_p->InstallAlgoTimer) return g_ea_p->InstallAlgoTimer(pct);
+    EaRefuseOnce();
+    return 0;
+}
+static __attribute__((noinline)) int BossPlace(uint64_t a, const float* p3, float yawDeg, const char* who) {
+    if (EaReady() && g_ea_p->Place) return g_ea_p->Place(a, p3, yawDeg, who);
+    EaRefuseOnce();
+    return 0;
+}
+static int EaCdHooksLive(void) {
+    if (!EaReady()) return 0;
+    long acd = g_ea_p->AcdState ? g_ea_p->AcdState() : 0;
+    long rec = g_ea_p->RecState ? g_ea_p->RecState() : 0;
+    return acd == 1 || rec == 1;
+}
+
+__declspec(dllexport) int Nioh3Training_GetBossAggro(void) {
+    if (EaReady() && g_ea_p->GetBossAggro) return g_ea_p->GetBossAggro();
+    return 0;
+}
+__declspec(dllexport) int Nioh3Training_SetBossAggro(int on, int persist) {
+    if (EaReady() && g_ea_p->SetBossAggro) return g_ea_p->SetBossAggro(on, persist);
+    EaRefuseOnce();
+    return 0;
+}
+__declspec(dllexport) int Nioh3Training_GetSlotAggro(int s) {
+    if (EaReady() && g_ea_p->GetSlotAggro) return g_ea_p->GetSlotAggro(s);
+    return 0;
+}
+__declspec(dllexport) int Nioh3Training_SetSlotAggro(int s, int on) {
+    if (EaReady() && g_ea_p->SetSlotAggro) return g_ea_p->SetSlotAggro(s, on);
+    EaRefuseOnce();
+    return 0;
+}
+__declspec(dllexport) int Nioh3Training_ResetBossPos(void) {
+    if (EaReady() && g_ea_p->ResetBossPos) return g_ea_p->ResetBossPos();
+    EaRefuseOnce();
+    return 0;
+}
+__declspec(dllexport) int Nioh3Training_ResetSlotPos(int s) {
+    if (EaReady() && g_ea_p->ResetSlotPos) return g_ea_p->ResetSlotPos(s);
+    EaRefuseOnce();
+    return 0;
+}
+
+#endif

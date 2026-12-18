@@ -2,7 +2,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <assert.h>
-#include "../src/style_tmtm.h"
+#include "../../style_meter/style_tmtm.h"
 static int g_checks;
 #define CHECK(x) do { assert(x); ++g_checks; } while (0)
 

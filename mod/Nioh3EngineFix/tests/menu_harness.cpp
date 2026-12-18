@@ -339,8 +339,8 @@ int main() {
     CHECK(g_pages.page == pRoot && g_sel == kPageRow + pDisplay);
     int rootN = PageRows(rows, true);
     // #38437 top rows: Mod menu, Close, Report; 1.8.41 Share data (root only); then Display Overlays, Camera settings, Settings, Close
-    CHECK(rootN == 12 && rows[0] == kModMenuRow && rows[1] == kCloseTopRow && rows[2] == kReportRow && rows[3] == kShareDataRow && rows[4] == kPageRow + pDisplay &&
-          rows[5] == kPageRow + pCamera && rows[6] == kPageRow + pSettings && rows[7] == kSaveFilesRow && rows[8] == kUpdatePageRow && rows[9] == kPatchNotesRow && rows[10] == kReverseModsRow && rows[11] == kClose);
+    CHECK(rootN == 13 && rows[0] == kModMenuRow && rows[1] == kCloseTopRow && rows[2] == kReportRow && rows[3] == kShareDataRow && rows[4] == kPageRow + pDisplay &&
+          rows[5] == kPageRow + pCamera && rows[6] == kPageRow + pSettings && rows[7] == kSaveFilesRow && rows[8] == kUpdatePageRow && rows[9] == kModsTabRow && rows[10] == kPatchNotesRow && rows[11] == kReverseModsRow && rows[12] == kClose);  // TASK #197309 Mods
     {  // 1.8.41 data-sharing opt-in: OFF by default, never the landing row, A flips, Left / Right set, nothing else touches it
         CHECK(!crashupload::g_share && crashupload::g_shareSets == 0 && FirstOwnRow(rows, rootN) == kPageRow + pDisplay);
         Change(kShareDataRow, -1); CHECK(!crashupload::g_share && crashupload::g_shareSets == 0);   // already off: no write
@@ -357,23 +357,29 @@ int main() {
     }
     CHECK(strcmp(PageName(pDisplay), "Display Overlays") == 0 && strcmp(PageName(pFrameGen), "Frame Gen") == 0);
     // every page keeps the three top rows first and ends with Back (stable layout: nothing else is added dynamically)
-    for (int p : {pSettings, pDisplay, pOvController, pOvFrameMeter, pOvInput, pOvFps, pOvHud, pCamera, pSCpu, pSGpu, pSGame, pFrameGen}) {
+    for (int p : {pSettings, pDisplay, pOvController, pOvFrameMeter, pOvInput, pOvFps, pOvLook, pOvHud, pCamera, pSCpu, pSGpu, pSGame, pFrameGen}) {
         g_pages.page = p;
         const int n = PageRows(rows, true);
         CHECK(n >= 4 && rows[0] == kModMenuRow && rows[1] == kCloseTopRow && rows[2] == kReportRow && rows[n - 1] == kBackRow);
     }
     g_pages.Reset();
-    // Display Overlays: four sub-pages, global sky controls and loading-screen auto-click
+    // Display Overlays: sub-pages (incl. Color filter & Game HUD), global sky controls and loading-screen auto-click
     Change(kPageRow + pDisplay, 0);
     {
         const int n = PageRows(rows, true);
-        constexpr int L = kLookRowN;  // #194017 color filter rows follow Weather
-        bool look = true;
-        for (int i = 0; i < L; ++i) look = look && rows[9 + i] == kLookRowFirst + i;
-        CHECK(g_pages.page == pDisplay && n == 14 + L && rows[3] == kPageRow + pOvController && rows[4] == kPageRow + pOvFrameMeter &&
-              rows[5] == kPageRow + pOvInput && rows[6] == kPageRow + pOvFps && rows[7] == kTimeOfDayRow && rows[8] == kWeatherRow && look &&
-              rows[9 + L] == kPageRow + pOvHud && rows[10 + L] >= kSettingRow && !strcmp(kConfigSettings[rows[10 + L] - kSettingRow].key, "HideOverlaysInGameMenus") &&  // human #156704
-              rows[11 + L] == kAutoCont && rows[12 + L] == kResetPageRow && rows[13 + L] == kBackRow);
+        CHECK(g_pages.page == pDisplay && n == 15 && rows[3] == kPageRow + pOvController && rows[4] == kPageRow + pOvFrameMeter &&
+              rows[5] == kPageRow + pOvInput && rows[6] == kPageRow + pOvFps && rows[7] == kTimeOfDayRow && rows[8] == kWeatherRow &&
+              rows[9] == kPageRow + pOvLook && rows[10] == kPageRow + pOvHud &&
+              rows[11] >= kSettingRow && !strcmp(kConfigSettings[rows[11] - kSettingRow].key, "HideOverlaysInGameMenus") &&  // human #156704
+              rows[12] == kAutoCont && rows[13] == kResetPageRow && rows[14] == kBackRow);
+    }
+    {   // 'Color filter' sub-page: all 6 Look rows, Reset to defaults, then Back
+        const int saved = g_pages.page;
+        g_pages.page = pOvLook;
+        const int n = PageRows(rows, true);
+        CHECK(n == 3 + kLookRowN + 2 && rows[n - 2] == kResetPageRow && rows[n - 1] == kBackRow);
+        for (int i = 0; i < kLookRowN; ++i) CHECK(rows[3 + i] == kLookRowFirst + i);
+        g_pages.page = saved;
     }
     {   // 'Game HUD >' page: master Hide game HUD on top, then every per-element row once (hudhide::kElems), then Back
         const int saved = g_pages.page;
@@ -911,8 +917,8 @@ int main() {
     Open("harness");
     g_rematchSession = 7;
     int bossN = PageRows(rows, true);
-    CHECK(bossN == 15 && rows[3] == kShareDataRow && rows[4] == kRematchRow && rows[5] == kPracticeRow && rows[6] == kPlayerRow && rows[7] == kPageRow + pDisplay &&
-          rows[8] == kPageRow + pCamera && rows[9] == kPageRow + pSettings && rows[10] == kSaveFilesRow && rows[11] == kUpdatePageRow && rows[12] == kPatchNotesRow && rows[13] == kReverseModsRow && rows[14] == kClose);
+    CHECK(bossN == 16 && rows[3] == kShareDataRow && rows[4] == kRematchRow && rows[5] == kPracticeRow && rows[6] == kPlayerRow && rows[7] == kPageRow + pDisplay &&
+          rows[8] == kPageRow + pCamera && rows[9] == kPageRow + pSettings && rows[10] == kSaveFilesRow && rows[11] == kUpdatePageRow && rows[12] == kModsTabRow && rows[13] == kPatchNotesRow && rows[14] == kReverseModsRow && rows[15] == kClose);
     g_rematchSession = 0;
     g_page = 0;
     g_cfg.layout = 1;
@@ -1070,7 +1076,7 @@ int main() {
     Open("host fixture");
     n=PageRows(rows,true); bool found=false; for(int i=0;i<n;++i) found |= rows[i]==kRematchRow;
     // #13223 first page: Settings / Boss Rematch / Practice / Close (no Save row)
-    CHECK(g_pages.page==pRoot && n==13 && rows[3]==kShareDataRow && rows[4]==kPageRow+pSettings && rows[5]==kRematchRow && rows[6]==kPracticeRow && rows[7]==kPlayerRow && rows[8]==kSaveFilesRow && rows[9]==kUpdatePageRow && rows[10]==kPatchNotesRow && rows[11]==kReverseModsRow && rows[12]==kClose);
+    CHECK(g_pages.page==pRoot && n==14 && rows[3]==kShareDataRow && rows[4]==kPageRow+pSettings && rows[5]==kRematchRow && rows[6]==kPracticeRow && rows[7]==kPlayerRow && rows[8]==kSaveFilesRow && rows[9]==kUpdatePageRow && rows[10]==kModsTabRow && rows[11]==kPatchNotesRow && rows[12]==kReverseModsRow && rows[13]==kClose);
     CHECK(found);
     Change(kRematchRow,0);
     CHECK(g_rematchPage && g_rematchAwait && hf::posted==rmb::OpenRematch);  // #13223: opens the Boss Rematch page directly

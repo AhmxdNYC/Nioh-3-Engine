@@ -3,7 +3,7 @@
 #include <math.h>
 #undef NDEBUG  // keep asserts in -O2 builds (zig cc -O2 defines NDEBUG)
 #include <assert.h>
-#include "../src/player_clock.h"
+#include "../../training/player/player_clock.h"
 
 static int near(double a, double b, double e) { return fabs(a - b) <= e; }
 

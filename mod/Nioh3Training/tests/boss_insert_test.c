@@ -4,7 +4,7 @@
 #undef NDEBUG
 #include <assert.h>
 #include <string.h>
-#include "../src/boss_insert.h"
+#include "../../training/boss_insert/boss_insert.h"
 // TASK #154096: fake MSVC std::map nodes (+0 left, +8 parent, +0x10 right, +0x19 isnil, +0x20 key, +0x28 value)
 typedef struct { uint64_t l, p, r; uint8_t color, nil, pad[6]; uint32_t key, pad2; uint64_t val; } FakeNode;
 static uint64_t g_bad;  // reads touching this node fault

@@ -1,8 +1,9 @@
 """Compile production fallback transitions with game services mocked; no game."""
+import sys as _sys; from pathlib import Path as _P; _sys.path.insert(0, str(_P(__file__).resolve().parent)); from training_source import training_source
 from pathlib import Path
 import subprocess,sys,tempfile
 root=Path(__file__).resolve().parents[1]
-s=(root/'src/training.c').read_text()
+s=training_source()
 def fn(signature):
  a=s.index(signature); b=s.index('{',a); depth=1; i=b+1
  while depth:
@@ -80,12 +81,12 @@ int main(void){
  puts("PASS fallback sequence: all resolved rosters, exact kills, final-only win, loss/quit, dedupe delay, native/single pass-through");
 }
 '''
-header=(root/'src/fallback_rosters_gen.h').read_text()
+header=(root/'../training/fallback_rosters_gen.h').read_text()
 # Guard actual integration paths as well as extracted helper behavior.
 assert 'if (FallbackNext(now)) return;' in fn('static void TrainTick(void)')
 assert 'g_fb.index = 0;' in fn('static void TrainRetry(')
 assert 'memset(&g_fb, 0, sizeof g_fb);' in fn('static void TrainStop(')
-assert 'sequenceRow.chr = roster->chr[0]' in fn('static int FightNowImpl(uint32_t mission) {')
+assert 'sequenceRow.chr = roster->chr[0]' in fn('static int FightNowImpl(uint32_t mission) {')  # #162913: FightNowImpl split undone, block is back inline
 assert 'if (roster && roster->count < 2)' in fn('static int FightNowImpl(uint32_t mission) {')
 with tempfile.TemporaryDirectory() as folder:
  p=Path(folder);src=p/'sequence.c';exe=p/'sequence.exe'

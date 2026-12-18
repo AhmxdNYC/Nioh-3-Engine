@@ -10,8 +10,8 @@ code=r'''#include <cstdio>
 #include <vector>
 #include <tuple>
 #include <cassert>
-#include "../../Nioh3Training/src/practice_stats.h"
-#include "../../Nioh3Training/src/boss_vitals.h"
+#include "practice/practice_stats.h"
+#include "boss_vitals/boss_vitals.h"
 #define BR_SOULCORE 1
 constexpr int uSettingFirst=5,kConfigGroupN=6,uPlayer=909,uFightOpts=908,uBossVitals=930,uBoss=940,uMoves=901,uMoveCat=915,uSoulTune=950,uScOverlay=951,uStyle=960,uPlayerStats=961,uBossKi=962,uSoulCores=963,uWeapons=970,uRematch=902,uGate=900,uPracticeHub=906,uTools=905,uActions=2;
 // Dojo staged start (#89329): Actions page resets Full climb/Final wave only for a row with staged waves.
@@ -63,7 +63,7 @@ bool N3MoveProtected(uint32_t id){return id==0;}int N3MoveCat(const N3Move* m){r
 bool MoveRepeating(const N3Move& m){return m.repeat;}int MoveAllowed(const N3Move& m){return m.allowed;}
 bool SeqHead(uint32_t chr,uint32_t id){for(auto&m:kN3Moves)if(m.chr==chr&&m.id==id)return m.sequence;return false;}
 int ctlSaved=1,ctlSaves=0;int ControllerFeaturesSaved(){return ctlSaved;}int ControllerFeaturesSave(int v){++ctlSaves;ctlSaved=v;return 1;}  // human 2026-12-13
-#include "page_defaults_menu.h"
+#include "boss_rematch/menu/page_defaults_menu.h"
 int checks=0;void check(bool b){++checks;if(!b){printf("FAIL %d\n",checks);exit(1);}}
 bool has(int a,int b,int c,int d){for(auto&v:calls)if(v==std::make_tuple(a,b,c,d))return true;return false;}
 void reset(int page){g_uiPages.page=page;calls.clear();available=true;failStat=false;activeChr=123;mode=2;waves=false;for(auto&v:stats)v=777;for(auto&v:vitals)v=777;}
@@ -109,8 +109,8 @@ int main(){
 '''
 out=root/'build/page-defaults-test';out.mkdir(parents=True,exist_ok=True)
 unit=out/'test.cpp';unit.write_text(code)
-setup=Path(os.environ.get('N3_MSVC_SETUP','C:/nioh3-engine/tools/msvc/setup_x64.bat'));exe=out/'test.exe'
-cmd=f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /W4 /I"{root / "src"}" /Fo"{out / "test.obj"}" /Fe"{exe}" "{unit}"'
+setup=Path(os.environ.get('N3_MSVC_SETUP','tools/msvc/setup_x64.bat'));exe=out/'test.exe'
+cmd=f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /W4 /I"{root.parent}" /Fo"{out / "test.obj"}" /Fe"{exe}" "{unit}"'
 r=subprocess.run('cmd /s /c "'+cmd+'"',capture_output=True,text=True);print(r.stdout+r.stderr);r.check_returncode()
 subprocess.run([str(exe)],check=True,timeout=30)
 # Lock reset constants to shipped files, so updating shipping values requires updating reset behavior.
@@ -131,11 +131,11 @@ print('9 shipped defaults cross-checks PASS')
 import re
 br=ini_values(root/'Nioh3BossRematch.ini')
 keys=['SealExitRevealMs','SealExitSmokeFwd','SealExitSmokeSide','SealExitSmokeRepeatMs','FormHideDelayMs','SealSpeed','SealTailSpeed','SmokeFreezeStart','SmokeFreezeEnd','SealExitAtLastHitMs','FormCrouchCancel']
-source=(root/'src/bosslog.cpp').read_text()
+source=(root/'../boss_rematch/bosslog.cpp').read_text()
 fallbacks=dict(re.findall(r'GetPrivateProfileStringW\(L"Spirit", L"([^"]+)", L"([^"]+)"',source))
 expected=[float(br.get(('Spirit',key),fallbacks.get(key,''))) for key in keys]
 found=[]
-for path,pattern in [(root/'src/bosslog.cpp',r'static const double shipped\[\] = \{([^}]+)\}'),(root/'src/soul_core_tuning_menu.h',r'kSctDefault\[kSctN\] = \{([^}]+)\}')]:
+for path,pattern in [(root/'../boss_rematch/bosslog.cpp',r'static const double shipped\[\] = \{([^}]+)\}'),(root/'../soul_cores/soul_core_tuning_menu.h',r'kSctDefault\[kSctN\] = \{([^}]+)\}')]:
  values=[float(x) for x in re.search(pattern,path.read_text()).group(1).split(',')]
  assert values[:len(keys)]==expected,(path.name,values,expected)
  found.append(values)
@@ -157,5 +157,5 @@ for key,value in human.items():
 assert fallbacks['SealSpeed']=='1.6' and fallbacks['SealTailSpeed']=='2',(fallbacks.get('SealSpeed'),fallbacks.get('SealTailSpeed'))
 for key,value in {'SealIdleMinMs':0,'SealExitOnHelperMs':0,'SealExitEndPct':100}.items():
  assert re.search(r'IniInt\(L"Spirit", L"%s", %d\)'%(key,value),source),(key,value)
-assert re.search(r'PS_SOUL_DMG[^\n]*default 200',(repo/'mod/Nioh3Training/src/practice_stats.h').read_text())
+assert re.search(r'PS_SOUL_DMG[^\n]*default 200',(repo/'mod/practice/practice_stats.h').read_text())
 print('%d human-settings default checks PASS (#137035)'%(len(human)+6))

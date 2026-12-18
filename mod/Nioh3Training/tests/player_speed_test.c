@@ -4,7 +4,7 @@
 #include <string.h>
 #undef NDEBUG  // keep asserts in -O2 builds (zig cc -O2 defines NDEBUG)
 #include <assert.h>
-#include "../src/player_speed.h"
+#include "../../training/player/player_speed.h"
 
 static int near(double a, double b, double e) { return fabs(a - b) <= e; }
 static const double F = 1000.0 / 60.0;

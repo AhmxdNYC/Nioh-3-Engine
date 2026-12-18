@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Replay the 11:19-11:26 pm soul-core orders from Temp/h72299.
+"""Replay the 11:19-11:26 pm soul-core orders of human session h72299.
+
+Logs: tests/fixtures/empty_spawn/ (reconstructed fixture; the Temp/h72299 and Temp/h73203 originals
+were deleted, #164001). Pass a log dir as argv[1] to replay other logs with the same file names.
 
 A later spawn replaces a live seal only when LaterSpawnReplacesLiveSeal says it is a new seal:
 a motion, or a distance of 1 m or more. motion 0 under 1 m does not end the form.
@@ -12,9 +15,9 @@ import sys
 from pathlib import Path
 
 here = Path(__file__).resolve().parent
-src = (here.parent / "src" / "bosslog.cpp").read_text(encoding="utf-8")
-root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("C:/nioh3-engine")
-log = root / "Temp" / "h72299" / "BossRematch.log"
+src = (here.parent / ".." / "boss_rematch" / "bosslog.cpp").read_text(encoding="utf-8")
+fix = Path(sys.argv[1]) if len(sys.argv) > 1 else here / "fixtures" / "empty_spawn"
+log = fix / "h72299_BossRematch.log"
 
 fails = []
 
@@ -133,7 +136,7 @@ if full:
     check(not after(spawns, t, end[0]), "that full form has no later spawn to reject")
 
 # #73244: the same body was kept, then cut when a later world spawn replaced the one note.
-live = root / "Temp" / "h73203" / "Nioh3BossRematch.log"
+live = fix / "h73203_Nioh3BossRematch.log"
 check(live.exists(), "h73203 log is present")
 if live.exists():
     dec = re.compile(

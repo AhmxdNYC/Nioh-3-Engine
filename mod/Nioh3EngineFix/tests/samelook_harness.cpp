@@ -22,7 +22,7 @@
 #include <string>
 #include <vector>
 
-#include "../src/samelook.h"
+#include "../../perf/samelook.h"
 
 static int g_fail = 0;
 #define CHECK(c, ...)                         \

@@ -17,7 +17,7 @@ static int Rd64(uint64_t p,uint64_t* out){if(!p || !readable)return 0;memcpy(out
 static int ActorDeadNow(uint64_t a,int* d,uint64_t* hp,uint64_t* mx){(void)a;*d=dead;*hp=dead?0:100;*mx=100;return dead;}
 static DWORD GetTickCount(void){return now;}
 #define Log(...) ((void)0)
-#include "../src/hazard_guard.h"
+#include "../../training/hazard/hazard_guard.h"
 static int native_calls,rewards,deaths;static uint64_t args[9];
 static int native_early;
 static uint64_t NativeUpdate(uint64_t a,uint64_t context){
@@ -42,7 +42,7 @@ static void FightFinish(int why){assert(why==FL_QUIT);++quit;}
 static void TrainRetry(const char* why){(void)why;++retry;}
 static void Despawn(int i){assert(i==0);++despawn;}
 static int BossPlace(uint64_t a,const float* p,float yaw,const char* why){(void)a;(void)p;(void)yaw;(void)why;++placed;return place_ok;}
-#include "../src/hazard_recovery_tick.h"
+#include "../../training/hazard/hazard_recovery_tick.h"
 int main(void){
  uint64_t a=(uint64_t)actor,c=a; *(uint64_t*)(actor+0x3A0)=(uint64_t)stats;
  g_slot_act[0]=a;g_hg_update=NativeUpdate;g_hg_kill=NativeKill;

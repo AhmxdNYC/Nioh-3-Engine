@@ -446,10 +446,15 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
             self._send_json(404, {"error": "Not found"})
 
         def do_POST(self):
+            length = int(self.headers.get("Content-Length", "0") or 0)
             if self.headers.get("X-Forge-Token") != token:
+                if 0 < length <= 65536:
+                    try:
+                        self.rfile.read(length)
+                    except Exception:
+                        pass
                 self._send_json(403, {"error": "Invalid session token"})
                 return
-            length = int(self.headers.get("Content-Length", "0") or 0)
             if length > 64 * 1024 * 1024:
                 self._send_json(413, {"error": "Payload too large"})
                 return

@@ -1,5 +1,5 @@
 #include <stdio.h>
-#include "../src/kb_slot.h"
+#include "../../common/kb_slot.h"
 static int g_fail;
 static void expect(int cond, const char* msg) {
     if (cond) return;

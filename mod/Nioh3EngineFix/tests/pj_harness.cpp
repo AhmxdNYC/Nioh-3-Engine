@@ -29,8 +29,11 @@
 #include <string>
 #include <vector>
 
-#include "../src/psojournal.h"
-#include "../src/psoswap.h"
+#include "../../perf/psojournal.h"
+#include "../../perf/psojournal_test.h"
+#include "../../perf/psoswap.h"
+// [Look] color filter (#194017): psoswap_look.inc routes PSO binds through gpuopt; the harness has no gpuopt.cpp
+namespace gpuopt { void SetLookBind(bool) {} }
 
 static int g_fail = 0;
 #define CHECK(c, ...)                         \
@@ -42,6 +45,8 @@ static int g_fail = 0;
             ++g_fail;                         \
         }                                     \
     } while (0)
+
+// psoswap::Start asks skipfx::IniWants (SkipFx / XHALF); the runner links the real src/skipfx_ini.cpp (#159687).
 
 static std::string g_logText;
 static void Log(const char* fmt, ...) {

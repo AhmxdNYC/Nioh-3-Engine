@@ -13,8 +13,8 @@
 #include "boss_moves.h"
 #include "boss_sequences.h"
 #include "boss_move_facts.h"
-#include "Nioh3Training/src/move_motion.h"
-#include "Nioh3Training/src/auto_moves_types.h"
+#include "move_motion.h"
+#include "auto_moves_types.h"
 // GitHub #126: 8192 rows held the 5061 hand rows plus only 3-4 runtime bosses (a human duelist brings 767-1646 rows); every later boss got
 // 0 rows, so its Boss moves page was empty and 'Repeat last move' never captured an attack (Giant Toad 210803, live sweep 11-05: 0 new rows
 // from the 5th boss on). 32768 is the most the Boss Rematch menu ids allow (kItMoveBase 0x30000 .. kItBossTrainHere 0x38000, static_assert).

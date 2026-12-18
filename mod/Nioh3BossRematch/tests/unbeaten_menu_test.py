@@ -2,12 +2,15 @@
 from pathlib import Path
 import subprocess,sys,tempfile
 root=Path(__file__).resolve().parents[1]
-s=(root/'src/rematch.cpp').read_text()
+s=(root/'../boss_rematch/rematch.cpp').read_text()
 def fn(sig):
  a=s.index(sig);b=s.index('{',a);n=1;i=b+1
  while n:n+=(s[i]=='{')-(s[i]=='}');i+=1
  return s[a:i]
 pre=r'''
+#if !defined(_MSC_VER) && !defined(__forceinline)
+#define __forceinline inline __attribute__((always_inline))  // split helpers (#162669) on a non-Windows host build
+#endif
 #include <atomic>
 #include <vector>
 #include <stdint.h>
@@ -15,11 +18,12 @@ pre=r'''
 #include <cstring>
 #include <cassert>
 using ULONGLONG=unsigned long long;
-struct Row {uint16_t missionId;const char* name;int route=0;};
+struct Row {uint16_t missionId;const char* name;int route=0;char warning[64]={};};  // warning: human #94922
 namespace rcore {constexpr int kE=4; inline bool WavesRow(const Row&){return false;}}  // ActBossRoute now sends scroll rows to StartScrollRecord; this fixture has none
 static bool StartScrollRecord(int,int,bool){assert(false);return false;}
 std::vector<Row> g_rows={{123,"test boss"}};
 std::atomic<int> g_status[1];
+std::atomic<int> g_arenaOnlyRow{-1};
 struct {bool ignoreProgress=false;} g_cfg;
 struct Snap {bool msOk=true;uint32_t ms28=0;};
 Snap snap;
@@ -54,7 +58,7 @@ static void BeginHostedFight(int,void*,char*,size_t){assert(false);}
 static void SetPracticeNext(int p){practice=p;}
 static void Post(int,int,const char*);
 '''
-code='\n'.join(fn(x) for x in ['bool ClearedNow(', 'void UnbeatenArm(', 'bool VetoClear(', 'bool TrainHereOk(', 'const char* CanMatchArena(', 'bool ActBossRoute('])
+code='\n'.join(fn(x) for x in ['bool ClearedNow(', 'void UnbeatenArm(', 'bool VetoClear(', 'bool TrainHereOk(', 'const char* CanMatchArena(', 'static __forceinline void ActRouteConfirmText(', 'bool ActBossRoute('])
 main=r'''
 // Request stub executes the actual game-thread admission + arming functions;
 // source guards below ensure ExecDirect invokes them in this order before native request.
@@ -92,7 +96,7 @@ int main(){
 }
 '''
 ui=fn('bool UiAct(');assert 'if (item >= kItFight) return ActBossRoute(item);' in ui
-items=fn('int Items(');assert 'add(kItFight + g_uiBoss);\n            add(kItBossTrainHere + g_uiBoss);' in items
+items=fn('int ItemsBase(');assert 'add(kItFight + g_uiBoss);\n            add(kItArenaTrain + g_uiBoss);  // human #107514\n            add(kItBossTrainHere + g_uiBoss);' in items
 ex=fn('void ExecDirect(')
 assert 'ClearedNow(r.missionId, &why, fight && warp)' in ex
 assert ex.index('ClearedNow(')<ex.index('UnbeatenArm(')<ex.index('CallRequestById(')

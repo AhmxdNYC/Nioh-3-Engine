@@ -1,6 +1,6 @@
 // Extra weapon slots: pure logic (src/extra_weapons.h). No game.
 #include <stdio.h>
-#include "../src/extra_weapons.h"
+#include "../../training/extra_weapons.h"
 static int g_fail, g_n;
 static void expect(int cond, const char* msg) {
     ++g_n;

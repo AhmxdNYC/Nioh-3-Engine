@@ -22,6 +22,7 @@ The dump is a memory-layout snapshot of the decrypted image (raw offset == RVA).
     config descriptors 50/54 and path string (the mod no longer invokes those setters or accesses that file)
   * (info) any Lyall Nioh3Fix 0.0.6 pattern that lands within 32 bytes of one of our sites
 """
+import sys as _efs_sys, pathlib as _efs_pl; _efs_sys.path.insert(0, str(_efs_pl.Path(__file__).resolve().parents[1] / "tools")); from ef_src import EfSrc  # src/ + feature folders (TASK #186944)
 import json, re
 import pathlib
 import struct
@@ -31,7 +32,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import gen_header  # noqa: E402
 
-DUMP = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path(r"C:\nioh3-engine\re\Nioh3.dump.exe")
+DUMP = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path(r"re\Nioh3.dump.exe")
 
 NIOH3FIX_PATTERNS = [  # notes/nioh3fix-signatures.md (informational overlap check only)
     "41 ?? ?? ?? 04 00 00 00 EB ?? 41 ?? ?? ?? 03 00 00 00 EB ?? 8A ?? ?? 41 88 ?? ??",
@@ -157,9 +158,9 @@ def xinput_getstate_slots(img):
 
 def lo_sim(img, by_id, iat, check):
     """Runs 1A3146A..1A31486 (stock, RWb rewrite, LO cave word 0/1) through a tiny interpreter; compares ebx + calls."""
-    src = (ROOT / "src" / "loadonly.cpp").read_text(encoding="utf-8")
+    src = (ROOT / ".." / "loading" / "loadonly.cpp").read_text(encoding="utf-8")
     m = re.search(r"kRwbCave\[0x4C\] = \{(.*?)\};", src, re.S)
-    if not check(m is not None, "LO: kRwbCave not found in src/loadonly.cpp"):
+    if not check(m is not None, "LO: kRwbCave not found in ../loading/loadonly.cpp"):
         return False
     body = re.sub(r"/\*.*?\*/|//[^\n]*", "", m.group(1), flags=re.S)
     cave = bytes(int(t, 0) for t in body.replace(",", " ").split())
@@ -387,7 +388,7 @@ def main():
     ids = [s["id"] for s in doc["sites"]]
     check(len(ids) == len(set(ids)), "duplicate site ids")
 
-    hdr = (ROOT / "src" / "patches_gen.h").read_text(encoding="utf-8")
+    hdr = (EfSrc(ROOT) / "patches_gen.h").read_text(encoding="utf-8")
     check(hdr == gen_header.render(doc), "src/patches_gen.h out of sync with patches.json (run py tools/gen_header.py)")
 
     # mod menu (src/menu.cpp) assumptions about DLC2 - not patch sites, but read/hooked at run time
@@ -478,32 +479,43 @@ def main():
     print("Nioh3Fix 0.0.6 patterns within 32 bytes of our sites: %s" % ("; ".join(near) if near else "none"))
 
     # 1.7.3: every Target enum entry needs a written trampoline (1.7.2 SPR hung because kLastTarget stopped at caveSPF)
-    hdr = (ROOT / "src" / "patches_gen.h").read_text(encoding="utf-8")
+    hdr = (EfSrc(ROOT) / "patches_gen.h").read_text(encoding="utf-8")
     m = re.search(r"enum class Target : uint8_t \{([^}]*)\}", hdr)
     ents = [e.strip() for e in m.group(1).split(",") if e.strip()] if m else []
-    m2 = re.search(r"kLastTarget = \(int\)gen::Target::(\w+)", (ROOT / "src" / "dllmain.cpp").read_text(encoding="utf-8"))
-    check(bool(ents) and bool(m2) and m2.group(1) == ents[-1], "kLastTarget (%s) is not the last Target enum entry (%s)" % (m2 and m2.group(1), ents and ents[-1]))
+    # the trampoline table and kLastTarget are generated from the same TARGETS list as the enum (rewrite M3)
+    m2 = re.search(r"constexpr int kTargetCount = (\d+);", hdr)
+    m3 = re.search(r"#define GEN_FOR_EACH_TARGET\(X\) (.*)", hdr)
+    fns = re.findall(r"X\((\w+)\)", m3.group(1)) if m3 else []
+    check(bool(ents) and bool(m2) and int(m2.group(1)) == len(ents) and fns == ents[1:], "generated target table does not match the Target enum")
+    check("kLastTarget = gen::kTargetCount - 1" in (EfSrc(ROOT) / "dllmain.cpp").read_text(encoding="utf-8"), "dllmain kLastTarget is not derived from gen::kTargetCount")
     # #171871: a group that expGroup()/run() installs must also be resolved by groupOn(), else its sites are never
     # scanned, allFound() is false and the log only says "<group>: SKIPPED" (FgUiWait probe FGU1 on the Ally run).
-    dsrc = (ROOT / "src" / "dllmain.cpp").read_text(encoding="utf-8")
-    gb = re.search(r"auto groupOn = \[&\]\(const char\* g\) \{(.*?)\n    \};", dsrc, re.S)
-    gon = set()
-    for ln in (gb.group(1).splitlines() if gb else []):
-        mm = re.match(r'\s*if \((.*?)\) return (?!false)', ln)
-        if mm: gon |= set(re.findall(r'!strcmp\(g, "(\w+)"\)', mm.group(1)))
+    # Rewrite M3: groupOn() is generated from patches.json "groups" (GEN_FOR_EACH_GROUP), so every expGroup("X") group
+    # needs a patches.json row whose resolve is not "false"; expGroup calls are read from every src unit (unit_source).
+    import unit_source  # noqa: E402  (each .cpp with its src/<stem>/ parts, rewrite M4)
+    dsrc = "".join(unit_source.read(p) for p in sorted((EfSrc(ROOT)).glob("*.cpp")))
+    gres = {g["group"]: g["resolve"].strip() for g in json.loads((ROOT / "patches.json").read_text(encoding="utf-8"))["groups"]}
+    gon = {g for g, r in gres.items() if r != "false"}
     used = set(re.findall(r'expGroup\("(\w+)"', dsrc))
-    check(bool(gb) and not (used - gon), "groups installed by expGroup but never resolved by groupOn: %s" % sorted(used - gon))
+    check("GEN_FOR_EACH_GROUP(GEN_GROUP_ON)" in (EfSrc(ROOT) / "dllmain.cpp").read_text(encoding="utf-8") and bool(used) and not (used - gon),
+          "groups installed by expGroup but never resolved by groupOn: %s" % sorted(used - gon))
     # 1.7.43: drawprep FrozenWrite's saved-protection array must hold one entry per site write Start can queue (1.7.42 kept
     # `DWORD oldProt[2]` beside `Write w[4]`: with 3-4 groups on, VirtualProtect overran it, the worker faulted with every
     # game thread suspended and the game hung at boot). Every array of Writes / old protections is sized kMaxWrites, and
     # Start queues at most kMaxWrites site writes.
-    dps = re.sub(r"//[^\n]*", "", (ROOT / "src" / "drawprep.cpp").read_text(encoding="utf-8"))
+    # Rewrite M6 F1: the saved-protection array now lives in shared codepatch::FrozenWrite<kMax> (DWORD oldProt[kMax], refuses
+    # n > kMax); drawprep passes kMaxWrites as kMax, so the same invariant is: Write arrays [kMaxWrites] + FrozenWrite<kMaxWrites>.
+    dps = re.sub(r"//[^\n]*", "", (ROOT / ".." / "perf" / "drawprep.cpp").read_text(encoding="utf-8"))
+    cps = re.sub(r"//[^\n]*", "", (ROOT.parent / "shared" / "codepatch.h").read_text(encoding="utf-8"))
+    fw_ok = bool(re.search(r"template <int kMax, class W>\s*bool FrozenWrite\(W\* w, int n\) \{\s*if \(n < 0 \|\| n > kMax\) return false;\s*DWORD oldProt\[kMax\]", cps))
     mx = re.search(r"constexpr int kMaxWrites = (\d+);", dps)
     arrs = re.findall(r"\b(?:Write\s+\w+|DWORD\s+oldProt)\[([^\]]*)\]", dps)
+    calls = re.findall(r"FrozenWrite<([^>]*)>\(w, n\)", dps)
     queued = len(re.findall(r"JmpBytes\(w\[n\+\+\]", dps))
-    check(bool(mx) and len(arrs) >= 2 and all(a.strip() == "kMaxWrites" for a in arrs) and queued <= int(mx.group(1)),
-          "drawprep: Write / oldProt arrays %s must all be [kMaxWrites] (= %s) and Start's %d queued writes must fit"
-          % (arrs, mx and mx.group(1), queued))
+    check(fw_ok and bool(mx) and len(arrs) >= 1 and all(a.strip() == "kMaxWrites" for a in arrs) and calls == ["kMaxWrites"]
+          and queued <= int(mx.group(1)),
+          "drawprep: Write arrays %s / FrozenWrite<%s> must all be kMaxWrites (= %s, codepatch oldProt[kMax] %s) and Start's %d queued writes must fit"
+          % (arrs, calls, mx and mx.group(1), fw_ok, queued))
     # 1.7.3: no branch may land inside the bytes a call-kind site overwrites (SPR: SPg, SPu); scanned over the +-0x400 window
     for st in doc["sites"]:
         if st.get("kind") != "call" or st.get("group") != "SPR":
@@ -574,14 +586,15 @@ def main():
         return bad
     new_sites = [st for st in doc["sites"] if st["group"] in ("GL1", "LC", "LW")]
     check(len(new_sites) == 8, "1.7.14: expected 8 GL1/LC/LW sites, found %d" % len(new_sites))
-    # raw byte scan (no disassembler in stdlib): ignore mid-instruction false hits verified by capstone
+    # raw byte scan (no disassembler in stdlib): these two hits are mid-instruction byte patterns, not branches - a linear
+    # capstone sweep of E266B0 / E26680 / 1FEE28 / 1FF320 / 1343D00 finds no branch into any of the 8 sites
     not_branches = {"E2666B->E26691", "1FEECE->1FEE6C"}
     for st in new_sites:
         rva, ln = int(st["rva"], 16), st["len"]
         bad = [x for x in branch_targets_into(rva, ln) if x not in not_branches]
         check(not bad, "%s: branch(es) land inside the overwritten range: %s" % (st["id"], bad))
     # 1.7.32 DQ / P1E7 (drawprep.cpp): verify DQ byte arrays via Grva() (P1E7 is gated off on DLC2 due to structural rewrite).
-    dsrc = (ROOT / "src" / "drawprep.cpp").read_text(encoding="utf-8")
+    dsrc = (ROOT / ".." / "perf" / "drawprep.cpp").read_text(encoding="utf-8")
     darr = {m.group(1): bytes(int(x, 16) for x in re.findall(r"0x([0-9A-Fa-f]{2})", m.group(2)))
             for m in re.finditer(r"const uint8_t (k\w+)\[\] = \{([^}]*)\};", dsrc)}
     dval = {k: int(v, 16) for k, v in re.findall(r"\b(k\w+) = 0x([0-9A-Fa-f]+)", dsrc)}
@@ -677,7 +690,7 @@ def main():
           "LW: ResourceStepJob_Run prologue (push rbx / sub rsp,20h => rsp 16-aligned at the site) differs")
     print("1.7.14 GL1/LC/LW: %d sites, branch scan, loop exits, cap arithmetic, Sleep ecx = 1, job prologue checked" % len(new_sites))
 
-    # 1.7.23 LO: the RWb switchable cave (src/loadonly.cpp kRwbCave) behaves exactly like the stock order with its word = 0
+    # 1.7.23 LO: the RWb switchable cave (../loading/loadonly.cpp kRwbCave) behaves exactly like the stock order with its word = 0
     # and exactly like the RWb rewrite with word = 1, for every value of bl (small x86 interpreter over the real bytes)
     lo_ok = lo_sim(img, by_id, iat, check)
     print("LO: RWb switchable cave == stock (word 0) and == RWb (word 1) for all 256 bl values: %s" % ("OK" if lo_ok else "FAIL"))
@@ -715,8 +728,8 @@ def main():
     # 1.7.41: the boss rematch / BossLog / RematchLog / InvLog sites moved to the add-on mod\Nioh3BossRematch (its own
     # patch-resilient site table and tests\test_sites.py); no BL / RM group is left in patches.json.
     check(not any(st["group"] in ("BL", "RM") for st in doc["sites"]), "BL / RM sites belong to Nioh3BossRematch now")
-    check(not (ROOT / "src" / "rematch.cpp").exists() and not (ROOT / "src" / "bosslog.cpp").exists(), "boss code is in the add-on")
-    # 1.7.40 JT (job-timing probe, measurement only; src/jt.asm). JTc replaces two instructions (`mov rcx,rbx` | `call rdx`):
+    check(not (EfSrc(ROOT) / "rematch.cpp").exists() and not (EfSrc(ROOT) / "bosslog.cpp").exists(), "boss code is in the add-on")
+    # 1.7.40 JT (job-timing probe, measurement only; ../perf/jt.asm). JTc replaces two instructions (`mov rcx,rbx` | `call rdx`):
     # no branch may land on 40E51, and the call must return to `mov rsi,rax` (the job's result). JTw / JTx sit inside the STL
     # condition_variable win7 wait / wait_for, JTn1 / JTn2 are its notify_one / notify_all tail jumps (`48 FF 25` jmp [IAT]);
     # all four functions are slots 0-3 of the vtable at 3942338.
@@ -742,10 +755,10 @@ def main():
                    "JT: notify_one / notify_all do not start with add rcx,8 (the CV the wait cave records)")
     print("1.7.40 JT: 5 sites, IAT jmp names, branch scan, JTc return to mov rsi,rax, STL cv vtable slots 0-3: %s" % ("OK" if jt_ok else "FAIL"))
 
-    # 1.7.44 PM (src/pmode.asm, measurement only)
+    # 1.7.44 PM (../perf/pmode.asm, measurement only)
     pm = {s["id"]: s for s in doc["sites"] if s["group"] == "PM"}
     pm_ok = check(set(pm) == {"PMw", "PMs"}, "PM: expected sites PMw, PMs, found %s" % sorted(pm))
-    asm = (ROOT / "src" / "pmode.asm").read_text(encoding="utf-8").lower()
+    asm = (ROOT / ".." / "perf" / "pmode.asm").read_text(encoding="utf-8").lower()
     for sid, reg in (("PMw", "eax"), ("PMs", "edx")):
         if sid not in pm:
             continue
@@ -766,7 +779,7 @@ def main():
     pm_ok &= check(sorted(stores) == [0x13E82DA, 0x3232B35, 0x323C4F4],
                    "PM: [reg+424Ch] stores in the code are %s, expected [0x13E82DA, 0x3232B35, 0x323C4F4]"
                    % [hex(x) for x in sorted(stores)])
-    pmc = (ROOT / "src" / "pmode.cpp").read_text(encoding="utf-8")
+    pmc = (ROOT / ".." / "perf" / "pmode.cpp").read_text(encoding="utf-8")
     for tok in ("kRvaGfxDevice = 0x45BA588", "kOffSi = 0x424C", "kOffReqSi = 0x7738", "kRvaVsync = 0x45BAF3C", "kRvaFrameGen = 0x45BB008"):
         pm_ok &= check(tok in pmc, "pmode.cpp: %s missing" % tok)
     pm_ok &= check(img[0x78F31:0x78F38] == hb("4489AF38770000") and img[0x78F0B:0x78F12] == hb("4038B7803F0000"),
@@ -775,8 +788,8 @@ def main():
           % ("OK" if pm_ok else "FAIL"))
 
     # 1.7.44 AS (asyncslots.cpp / .asm): engine async-compute slots (resolved via Grva(); slot 4 ASp4 inlined in DLC2).
-    asrc = re.sub(r"//[^\n]*", "", (ROOT / "src" / "asyncslots.cpp").read_text(encoding="utf-8"))
-    aasm = (ROOT / "src" / "asyncslots.asm").read_text(encoding="utf-8")
+    asrc = re.sub(r"//[^\n]*", "", (ROOT / ".." / "perf" / "asyncslots.cpp").read_text(encoding="utf-8"))
+    aasm = (ROOT / ".." / "perf" / "asyncslots.asm").read_text(encoding="utf-8")
     as_ok = True
     asites = [(grva(int(a, 16)), int(b)) for a, b in re.findall(r"\{0x([0-9A-Fa-f]+), (\d+), \"\w+\"\}", asrc)]
     jsites = sorted((int(st["rva"], 16), int(st["id"][3:])) for st in doc["sites"] if st["group"] == "AS")
@@ -828,8 +841,8 @@ def main():
         as_ok &= check(("%s PROC" % nm) in aasm, "AS: %s missing in asyncslots.asm" % nm)
     as_ok &= check("mov     eax, dword ptr [rcx+1CCh]" in aasm and aasm.count("jmp     qword ptr [as_resume]") == 2,
                    "AS: caveAs must run GetCtx's first instruction and resume through as_resume")
-    as_ok &= check("constexpr int kMaxWrites = kNumSites;" in asrc and "DWORD oldProt[kMaxWrites]" in asrc and "Write w[kMaxWrites];" in asrc,
-                   "AS: FrozenWrite / Start arrays must be [kMaxWrites] = kNumSites")
+    as_ok &= check("constexpr int kMaxWrites = kNumSites;" in asrc and "codepatch::FrozenWrite<kMaxWrites>(w, n)" in asrc and "Write w[kMaxWrites];" in asrc and fw_ok,
+                   "AS: FrozenWrite<kMaxWrites> / Start arrays must be [kMaxWrites] = kNumSites (oldProt[kMax] in codepatch.h)")
     print("1.7.44 AS: 5 live producer sites (+1 inlined ASp4) == patches.json, edx = slot, 30 callers of ED190, GetCtx bytes / resume, "
           "gate == AS0, slot table, caves: %s" % ("OK" if as_ok else "FAIL"))
 

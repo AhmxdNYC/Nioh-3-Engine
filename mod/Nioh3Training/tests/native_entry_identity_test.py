@@ -1,8 +1,9 @@
 """Execute exact placement/record validation and same-row selection, without a game."""
+import sys as _sys; from pathlib import Path as _P; _sys.path.insert(0, str(_P(__file__).resolve().parent)); from training_source import training_source
 from pathlib import Path
 import subprocess,sys,tempfile
 root=Path(__file__).resolve().parents[1]
-s=(root/'src/training.c').read_text()
+s=training_source()
 a=s.index('static __attribute__((noinline)) uint64_t NativeEntryActor(')
 b=s.index('static __attribute__((noinline)) int NativeBossReady(',a)
 code=s[a:b].replace('__attribute__((noinline)) ','').replace('__try','if (1)').replace('__except (EXCEPTION_EXECUTE_HANDLER)','else')
@@ -45,5 +46,5 @@ int main(void){
 '''
 with tempfile.TemporaryDirectory() as d:
  p=Path(d);(p/'test.c').write_text(pre+code+main)
- subprocess.run([sys.executable,'-m','ziglang','cc','-O2','-UNDEBUG','-I',str(root/'src'),str(p/'test.c'),'-o',str(p/'test.exe')],check=True)
+ subprocess.run([sys.executable,'-m','ziglang','cc','-O2','-UNDEBUG','-I',str(root/ '..' / 'training'),str(p/'test.c'),'-o',str(p/'test.exe')],check=True)
  subprocess.run([str(p/'test.exe')],check=True)

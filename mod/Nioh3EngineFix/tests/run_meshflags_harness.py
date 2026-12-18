@@ -1,4 +1,4 @@
-"""run_meshflags_harness.py - C419 (src/meshflags_core.h) against the stock and MA-patched v2.02 bytes of 419A8. Not a game test.
+"""run_meshflags_harness.py - C419 (../perf/meshflags_core.h) against the stock and MA-patched v2.02 bytes of 419A8. Not a game test.
 
     py -I tests/run_meshflags_harness.py
 

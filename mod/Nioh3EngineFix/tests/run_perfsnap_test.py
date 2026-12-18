@@ -10,10 +10,10 @@ REPO = ROOT.parent.parent
 OUT = ROOT / "build" / "perfsnaptest"
 OUT.mkdir(parents=True, exist_ok=True)
 setup = next((p for p in (REPO / "tools/msvc/setup_x64.bat",
-    pathlib.Path(r"C:\nioh3-engine\tools\msvc\setup_x64.bat")) if p.exists()), None)
+    pathlib.Path(r"tools\msvc\setup_x64.bat")) if p.exists()), None)
 exe = OUT / "perfsnap_test.exe"
 cmd = (f'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE "{ROOT / "tests/perfsnap_test.cpp"}" '
-       f'"{ROOT / "src/perfsnap.cpp"}" /Fo"{OUT}\\\\" /Fe"{exe}" /link kernel32.lib user32.lib')
+       f'"{ROOT / "../overlay/perfsnap.cpp"}" /Fo"{OUT}\\\\" /Fe"{exe}" /link kernel32.lib user32.lib')
 batch = OUT / "build.cmd"
 batch.write_text('@echo off\n' + (f'call "{setup}" >nul\n' if setup else '') + cmd + '\nexit /b %errorlevel%\n')
 r = subprocess.run(["cmd.exe", "/d", "/c", str(batch)], capture_output=True, text=True)

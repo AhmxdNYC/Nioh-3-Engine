@@ -1,7 +1,8 @@
 """Execute production native-wave observer against generated same-mission identities."""
+import sys as _sys; from pathlib import Path as _P; _sys.path.insert(0, str(_P(__file__).resolve().parent)); from training_source import training_source
 from pathlib import Path
 import subprocess,sys,tempfile
-root=Path(__file__).resolve().parents[1];s=(root/'src/training.c').read_text()
+root=Path(__file__).resolve().parents[1];s=training_source()
 a=s.index('static uint32_t NativeEntryWaveLive(');b=s.index('// Literal post-gate creator dependencies',a);code=s[a:b]
 pre=r'''
 #include <stdint.h>
@@ -28,5 +29,5 @@ int main(void){
 '''
 with tempfile.TemporaryDirectory() as d:
  p=Path(d);src=p/'wave.c';exe=p/'wave.exe';src.write_text(pre+code+main)
- subprocess.run([sys.executable,'-m','ziglang','cc','-O2','-UNDEBUG','-I',str(root/'src'),str(src),'-o',str(exe)],check=True)
+ subprocess.run([sys.executable,'-m','ziglang','cc','-O2','-UNDEBUG','-I',str(root/ '..' / 'training'),str(src),'-o',str(exe)],check=True)
  subprocess.run([str(exe)],check=True)

@@ -12,14 +12,28 @@ namespace Shrine {
         public string SourceFile;
         public string ClashWith;
         public string DisplayName;
+        public string Description;
         public string ModuleKey;
         public string PackId;
         public string PackName;
+        public string SubPackId;
+        public string SubPackName;
         public bool Enabled;
         public bool Conflict;
         public bool IsOverlay;
         public bool IsSkin;
         public string SkinMeta;
+        public bool IsFeature;
+        public string ParentModuleKey;
+        public string ParentModuleName;
+        public bool ParentEnabled;
+        public string FeatureIniPath;
+        public string FeatureSection;
+        public string FeatureKey;
+        public string FeatureOnValue;
+        public string FeatureOffValue;
+        public bool FeatureDefault;
+        public bool FeatureLive;
         public long Bytes;
         public bool IsModule { get { return !string.IsNullOrEmpty(ModuleKey); } }
     }
@@ -138,34 +152,148 @@ namespace Shrine {
         // Internal Layout-2 helper DLLs called by Training/BossRematch — never usable standalone, so kept hidden from
         // the user mod list and synced automatically when Training is toggled.
         static readonly HashSet<string> InternalHelperModules = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
-            "DarkRealm", "BossInsert", "EnemyAI", "TokoyamiWatch"
+            "DarkRealm", "BossInsert", "EnemyAI", "TokoyamiWatch", "ArtsProficiency", "PlayerLog"
         };
 
-        // First-party Layout-2 side mods grouped into the "Engine Fix Side Mods" collapsible Mod Pack.
+        // First-party Layout-2 side mods grouped into the "Engine Fix Side Mods" collapsible Mod Pack,
+        // organized into nested sub-packs (QoL & Visuals, HUD & Meters, Combat & Practice).
         static readonly HashSet<string> FirstPartySideMods = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
-            "ColorFilters", "SoulCores", "BossRematch", "StyleMeter", "FrameMeter",
-            "DpsMeter", "ExtraWeapons", "ArtsProficiency", "PlayerLog", "Training", "CamKi"
+            "Weather", "ColorFilters", "CamKi",
+            "StyleMeter", "DpsMeter", "FrameMeter",
+            "BossRematch", "Training", "SoulCores", "ExtraWeapons"
+        };
+
+        static readonly Dictionary<string, string[]> FirstPartySubPacks = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase) {
+            { "Weather",      new[] { "subpack:qol",    "QoL & Visuals" } },
+            { "ColorFilters", new[] { "subpack:qol",    "QoL & Visuals" } },
+            { "CamKi",        new[] { "subpack:qol",    "QoL & Visuals" } },
+            { "StyleMeter",   new[] { "subpack:hud",    "HUD & Meters" } },
+            { "DpsMeter",     new[] { "subpack:hud",    "HUD & Meters" } },
+            { "FrameMeter",   new[] { "subpack:hud",    "HUD & Meters" } },
+            { "BossRematch",  new[] { "subpack:combat", "Combat & Practice" } },
+            { "Training",     new[] { "subpack:combat", "Combat & Practice" } },
+            { "SoulCores",    new[] { "subpack:combat", "Combat & Practice" } },
+            { "ExtraWeapons", new[] { "subpack:combat", "Combat & Practice" } }
+        };
+
+        // Human-readable display names & descriptions for built-in Layout-2 modules that do not ship a manifest.ini.
+        static readonly Dictionary<string, string> BuiltInModuleNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) {
+            { "EngineFix", "Nioh 3 Engine Fix" },
+            { "FramePacing", "Frame Pacing & 120 FPS" },
+            { "Streaming", "Fast Loading & Asset Streaming" },
+            { "FpsShaders", "Shader Optimizer & VRS" },
+            { "Diagnostics", "Performance & Freeze Diagnostics" },
+            { "Weather", "Weather & Time of Day" },
+            { "BossRematch", "Boss Rematch" },
+            { "Training", "Training & Practice Suite" },
+            { "ColorFilters", "Color Filters & Look" },
+            { "SoulCores", "Soul Core Forms & Crouch Cancel" },
+            { "FrameMeter", "Frame Meter" },
+            { "StyleMeter", "Style Meter" },
+            { "DpsMeter", "DPS Meter" },
+            { "ExtraWeapons", "Extra Weapons" },
+            { "CamKi", "Camera Customization" }
+        };
+
+        static readonly Dictionary<string, string> BuiltInModuleDescriptions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) {
+            { "EngineFix", "Core CPU/GPU fixes, crash guards & shared hook host for built-in QoL/HUD features" },
+            { "FramePacing", "Frame overlap, present pacing, timer resolution & 120 FPS logic" },
+            { "Streaming", "Faster level loads, inflate acceleration & stutter-free streaming" },
+            { "FpsShaders", "Variable Rate Shading (VRS) & shader performance swaps" },
+            { "Diagnostics", "Telemetry, crash diagnostics & 30s freeze capture" },
+            { "Weather", "Live time-of-day & weather control (Clear, Overcast, Rain, Storm, Snow) anywhere in-game" },
+            { "BossRematch", "Replay any boss, custom arenas & encounter presets" },
+            { "Training", "Practice lab, boss tools, Beyond Infinity timing trainer & Arts Proficiency HUD" },
+            { "ColorFilters", "Custom color grading, tone, warmth & sharpening presets" },
+            { "SoulCores", "Soul Core form transformations & crouch-cancel mechanics" },
+            { "FrameMeter", "Fighting-game startup, active & recovery frame bar" },
+            { "StyleMeter", "Live combat style rank & combo grade HUD" },
+            { "DpsMeter", "Real-time damage per second & fight breakdown overlay" },
+            { "ExtraWeapons", "Additional weapon equip slots & quick-swap support" },
+            { "CamKi", "Camera distance, FOV/lens, angle, floor margin & lock-on speed" }
         };
 
         static string PackSlug(string name) {
             if (string.IsNullOrWhiteSpace(name)) return "";
-            string s = Regex.Replace(name.Trim().ToLowerInvariant(), @"[^a-z0-9]+", "-").Trim('-');
+            string clean = name.Trim();
+            if (clean.Equals("Nioh 3 Engine Fix", StringComparison.OrdinalIgnoreCase)) return "pack:engine-fix";
+            if (clean.Equals("Engine Fix Side Mods", StringComparison.OrdinalIgnoreCase)) return "pack:side-mods";
+            string s = Regex.Replace(clean.ToLowerInvariant(), @"[^a-z0-9]+", "-").Trim('-');
             return string.IsNullOrEmpty(s) ? "pack" : ("pack:" + s);
         }
 
-        static void ReadManifest(string dir, out string manifestName, out string displayName, out string dllName, out string packName, out bool isInternal) {
-            manifestName = null;
-            displayName = null;
-            dllName = null;
-            packName = null;
-            isInternal = false;
+        static string SubPackSlug(string name) {
+            if (string.IsNullOrWhiteSpace(name)) return "";
+            string clean = name.Trim();
+            if (clean.Equals("QoL & Visuals", StringComparison.OrdinalIgnoreCase)) return "subpack:qol";
+            if (clean.Equals("HUD & Meters", StringComparison.OrdinalIgnoreCase)) return "subpack:hud";
+            if (clean.Equals("Combat & Practice", StringComparison.OrdinalIgnoreCase)) return "subpack:combat";
+            string s = Regex.Replace(clean.ToLowerInvariant(), @"[^a-z0-9]+", "-").Trim('-');
+            return string.IsNullOrEmpty(s) ? "subpack" : ("subpack:" + s);
+        }
+
+        sealed class ManifestFeatureDef {
+            public string Id;
+            public string DisplayName;
+            public string Description;
+            public string PackName;
+            public string SubPackName;
+            public string Section;
+            public string Key;
+            public string IniName;
+            public bool IniRoot;
+            public string OnValue = "1";
+            public string OffValue = "0";
+            public bool DefaultEnabled;
+            public bool Live;
+        }
+
+        sealed class ManifestInfo {
+            public string Name;
+            public string DisplayName;
+            public string Description;
+            public string DllName;
+            public string IniName;
+            public bool IniRoot;
+            public string PackName;
+            public string SubPackName;
+            public bool IsInternal;
+            public readonly List<ManifestFeatureDef> Features = new List<ManifestFeatureDef>();
+        }
+
+        static string CleanDescription(string raw) {
+            if (string.IsNullOrWhiteSpace(raw)) return null;
+            var built = new StringBuilder();
+            bool space = false;
+            foreach (char c in raw) {
+                if (c < ' ') continue;
+                if (char.IsWhiteSpace(c)) { space = true; continue; }
+                if (space && built.Length > 0) built.Append(' ');
+                space = false;
+                built.Append(c);
+            }
+            string cleaned = built.ToString().Trim();
+            if (cleaned.Length > 200) cleaned = cleaned.Substring(0, 200);
+            return cleaned.Length > 0 ? cleaned : null;
+        }
+
+        static bool IsSafeIniName(string file) {
+            if (string.IsNullOrEmpty(file) || file.Length > 64) return false;
+            if (file != Path.GetFileName(file) || file.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) return false;
+            if (file.IndexOf("..", StringComparison.Ordinal) >= 0) return false;
+            return file.EndsWith(".ini", StringComparison.OrdinalIgnoreCase) && file.Length > 4;
+        }
+
+        static ManifestInfo ReadManifestInfo(string dir) {
+            var info = new ManifestInfo();
             string path = Path.Combine(dir, ManifestFile);
-            if (!File.Exists(path) || IsLink(path)) return;
+            if (!File.Exists(path) || IsLink(path)) return info;
             try {
-                if (new FileInfo(path).Length > 65536) return;
+                if (new FileInfo(path).Length > 65536) return info;
                 Encoding enc;
                 string text = DecodeIniBytes(File.ReadAllBytes(path), out enc);
-                bool inMod = false;
+                int secKind = 0; // 1 = Mod, 2 = Feature
+                ManifestFeatureDef curFeat = null;
                 foreach (string rawLine in text.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.None)) {
                     string line = rawLine.Trim();
                     if (line.Length == 0 || line[0] == ';' || line[0] == '#') continue;
@@ -173,28 +301,76 @@ namespace Shrine {
                         int close = line.IndexOf(']');
                         if (close > 0) {
                             string sec = line.Substring(1, close - 1).Trim();
-                            inMod = sec.Equals("Mod", StringComparison.OrdinalIgnoreCase);
+                            if (sec.Equals("Mod", StringComparison.OrdinalIgnoreCase)) {
+                                secKind = 1;
+                                curFeat = null;
+                            } else if (sec.Equals("Feature", StringComparison.OrdinalIgnoreCase)) {
+                                secKind = 2;
+                                curFeat = new ManifestFeatureDef();
+                                info.Features.Add(curFeat);
+                            } else {
+                                secKind = 0;
+                                curFeat = null;
+                            }
                         }
                         continue;
                     }
-                    if (!inMod) continue;
                     int eq = line.IndexOf('=');
                     if (eq <= 0) continue;
                     string k = line.Substring(0, eq).Trim();
                     string v = line.Substring(eq + 1).Trim();
-                    if (k.Equals("Name", StringComparison.OrdinalIgnoreCase) && IsValidModuleKey(v))
-                        manifestName = v;
-                    else if (k.Equals("DisplayName", StringComparison.OrdinalIgnoreCase))
-                        displayName = CleanDisplayName(v);
-                    else if (k.Equals("Dll", StringComparison.OrdinalIgnoreCase) && IsSafeDllName(v))
-                        dllName = v;
-                    else if (k.Equals("Pack", StringComparison.OrdinalIgnoreCase))
-                        packName = CleanDisplayName(v);
-                    else if (k.Equals("Internal", StringComparison.OrdinalIgnoreCase))
-                        isInternal = v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase) || v.Equals("yes", StringComparison.OrdinalIgnoreCase);
+                    if (secKind == 1) {
+                        if (k.Equals("Name", StringComparison.OrdinalIgnoreCase) && IsValidModuleKey(v))
+                            info.Name = v;
+                        else if (k.Equals("DisplayName", StringComparison.OrdinalIgnoreCase))
+                            info.DisplayName = CleanDisplayName(v);
+                        else if (k.Equals("Description", StringComparison.OrdinalIgnoreCase))
+                            info.Description = CleanDescription(v);
+                        else if (k.Equals("Dll", StringComparison.OrdinalIgnoreCase) && IsSafeDllName(v))
+                            info.DllName = v;
+                        else if (k.Equals("Ini", StringComparison.OrdinalIgnoreCase) && IsSafeIniName(v))
+                            info.IniName = v;
+                        else if (k.Equals("IniIn", StringComparison.OrdinalIgnoreCase))
+                            info.IniRoot = v.Equals("root", StringComparison.OrdinalIgnoreCase);
+                        else if (k.Equals("Pack", StringComparison.OrdinalIgnoreCase))
+                            info.PackName = CleanDisplayName(v);
+                        else if (k.Equals("SubPack", StringComparison.OrdinalIgnoreCase))
+                            info.SubPackName = CleanDisplayName(v);
+                        else if (k.Equals("Internal", StringComparison.OrdinalIgnoreCase))
+                            info.IsInternal = v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase) || v.Equals("yes", StringComparison.OrdinalIgnoreCase);
+                    } else if (secKind == 2 && curFeat != null) {
+                        if (k.Equals("Id", StringComparison.OrdinalIgnoreCase) && IsValidModuleKey(v))
+                            curFeat.Id = v;
+                        else if (k.Equals("DisplayName", StringComparison.OrdinalIgnoreCase))
+                            curFeat.DisplayName = CleanDisplayName(v);
+                        else if (k.Equals("Description", StringComparison.OrdinalIgnoreCase))
+                            curFeat.Description = CleanDescription(v);
+                        else if (k.Equals("Pack", StringComparison.OrdinalIgnoreCase))
+                            curFeat.PackName = CleanDisplayName(v);
+                        else if (k.Equals("SubPack", StringComparison.OrdinalIgnoreCase))
+                            curFeat.SubPackName = CleanDisplayName(v);
+                        else if (k.Equals("Section", StringComparison.OrdinalIgnoreCase))
+                            curFeat.Section = v;
+                        else if (k.Equals("Key", StringComparison.OrdinalIgnoreCase))
+                            curFeat.Key = v;
+                        else if (k.Equals("Ini", StringComparison.OrdinalIgnoreCase) && IsSafeIniName(v))
+                            curFeat.IniName = v;
+                        else if (k.Equals("IniIn", StringComparison.OrdinalIgnoreCase))
+                            curFeat.IniRoot = v.Equals("root", StringComparison.OrdinalIgnoreCase);
+                        else if (k.Equals("Default", StringComparison.OrdinalIgnoreCase))
+                            curFeat.DefaultEnabled = v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase) || v.Equals("yes", StringComparison.OrdinalIgnoreCase);
+                        else if (k.Equals("OnValue", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(v) && v.Length <= 32)
+                            curFeat.OnValue = v;
+                        else if (k.Equals("OffValue", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(v) && v.Length <= 32)
+                            curFeat.OffValue = v;
+                        else if (k.Equals("Live", StringComparison.OrdinalIgnoreCase))
+                            curFeat.Live = v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase) || v.Equals("yes", StringComparison.OrdinalIgnoreCase);
+                    }
                 }
             } catch (IOException) { }
             catch (UnauthorizedAccessException) { }
+            info.Features.RemoveAll(f => string.IsNullOrEmpty(f.Id) || string.IsNullOrEmpty(f.Section) || string.IsNullOrEmpty(f.Key));
+            return info;
         }
 
         Dictionary<string, string> ReadCustomPackMap() {
@@ -620,14 +796,16 @@ namespace Shrine {
                     foreach (string subDir in subDirs) {
                         string folder = Path.GetFileName(subDir);
                         if (string.IsNullOrEmpty(folder) || folder[0] == '.' || IsLink(subDir)) continue;
-                        string mName, mDisplay, mDll, mPack;
-                        bool mInternal;
-                        ReadManifest(subDir, out mName, out mDisplay, out mDll, out mPack, out mInternal);
-                        string dllPath = FindModuleDll(subDir, folder, mDll);
+                        ManifestInfo mf = ReadManifestInfo(subDir);
+                        string dllPath = FindModuleDll(subDir, folder, mf.DllName);
                         if (dllPath == null) continue;
-                        string key = !string.IsNullOrEmpty(mName) ? mName : (IsValidModuleKey(folder) ? folder : null);
+                        string key = !string.IsNullOrEmpty(mf.Name) ? mf.Name : (IsValidModuleKey(folder) ? folder : null);
                         if (key == null) continue;
-                        if (mInternal || InternalHelperModules.Contains(key)) continue;
+                        if (mf.IsInternal || InternalHelperModules.Contains(key)) continue;
+                        // Hide stale unmanifested legacy UI/Menu DLLs (the in-game mod menu is a built-in engine feature, not a standalone mod card).
+                        if (group.Equals("UI", StringComparison.OrdinalIgnoreCase)
+                            && key.Equals("Menu", StringComparison.OrdinalIgnoreCase)
+                            && string.IsNullOrEmpty(mf.DisplayName)) continue;
                         string relDll = group + "/" + folder + "/" + Path.GetFileName(dllPath);
                         Mod existing;
                         if (seenKeys.TryGetValue(key, out existing)) {
@@ -636,37 +814,131 @@ namespace Shrine {
                             continue;
                         }
                         string modName = group + "/" + key;
+                        string mDisplay = mf.DisplayName;
+                        if (string.IsNullOrEmpty(mDisplay)) {
+                            string builtInName;
+                            if (BuiltInModuleNames.TryGetValue(key, out builtInName)) mDisplay = builtInName;
+                        }
+                        string modDesc = mf.Description;
+                        if (string.IsNullOrEmpty(modDesc)) {
+                            BuiltInModuleDescriptions.TryGetValue(key, out modDesc);
+                        }
                         bool enabled;
                         if (!iniMods.TryGetValue(key, out enabled)) enabled = true;
                         string packName = null;
                         string packId = null;
+                        string subPackId = null;
+                        string subPackName = null;
                         string customP;
                         if (customPacks.TryGetValue(modName, out customP)) {
                             packName = customP;
                             packId = PackSlug(customP);
-                        } else if (!string.IsNullOrEmpty(mPack)) {
-                            packName = mPack;
-                            packId = PackSlug(mPack);
+                        } else if (!string.IsNullOrEmpty(mf.PackName)) {
+                            packName = mf.PackName;
+                            packId = PackSlug(mf.PackName);
+                            if (!string.IsNullOrEmpty(mf.SubPackName)) {
+                                subPackName = mf.SubPackName;
+                                subPackId = SubPackSlug(mf.SubPackName);
+                            }
                         } else if (group.Equals("Performance", StringComparison.OrdinalIgnoreCase)) {
                             packName = "Nioh 3 Engine Fix";
                             packId = "pack:engine-fix";
                         } else if (group.Equals("Mods", StringComparison.OrdinalIgnoreCase) && FirstPartySideMods.Contains(key)) {
                             packName = "Engine Fix Side Mods";
                             packId = "pack:side-mods";
+                            string[] sp;
+                            if (FirstPartySubPacks.TryGetValue(key, out sp)) {
+                                subPackId = sp[0];
+                                subPackName = sp[1];
+                            }
                         }
                         var mod = new Mod {
                             Name = modName,
                             SourceFile = relDll,
                             DisplayName = mDisplay,
+                            Description = modDesc,
                             ModuleKey = key,
                             PackId = packId,
                             PackName = packName,
+                            SubPackId = subPackId,
+                            SubPackName = subPackName,
                             Enabled = enabled,
                             Bytes = new FileInfo(dllPath).Length,
                             Conflict = IsLink(dllPath)
                         };
                         seenKeys[key] = mod;
                         mods[modName] = mod;
+
+                        // Manifest-declared built-in [Feature] toggles hosted inside this module (e.g. EngineFix QoL/HUD features)
+                        if (mf.Features.Count > 0) {
+                            var iniCache = new Dictionary<string, Dictionary<string, Dictionary<string, string>>>(StringComparer.OrdinalIgnoreCase);
+                            foreach (var feat in mf.Features) {
+                                string fName = "Feature/" + key + "/" + feat.Id;
+                                if (mods.ContainsKey(fName)) continue;
+                                string iniFile = !string.IsNullOrEmpty(feat.IniName)
+                                    ? feat.IniName
+                                    : (!string.IsNullOrEmpty(mf.IniName) ? mf.IniName : (key + ".ini"));
+                                bool iniInRoot = !string.IsNullOrEmpty(feat.IniName) ? feat.IniRoot : mf.IniRoot;
+                                string fIniPath = Path.Combine(iniInRoot ? Root : subDir, iniFile);
+                                Dictionary<string, Dictionary<string, string>> parsedIni;
+                                if (!iniCache.TryGetValue(fIniPath, out parsedIni)) {
+                                    parsedIni = IniFile.Read(fIniPath);
+                                    iniCache[fIniPath] = parsedIni;
+                                }
+                                bool fEnabled = feat.DefaultEnabled;
+                                Dictionary<string, string> secVals;
+                                string rawVal;
+                                if (parsedIni.TryGetValue(feat.Section, out secVals) && secVals.TryGetValue(feat.Key, out rawVal)) {
+                                    bool customVals = !string.Equals(feat.OnValue, "1", StringComparison.Ordinal) ||
+                                                      !string.Equals(feat.OffValue, "0", StringComparison.Ordinal);
+                                    if (customVals) {
+                                        string clean = (rawVal ?? "").Split(';', '#')[0].Trim();
+                                        fEnabled = clean.Length > 0 && !clean.Equals(feat.OffValue, StringComparison.OrdinalIgnoreCase);
+                                    } else {
+                                        fEnabled = ParseIniEnabled(rawVal);
+                                    }
+                                }
+
+                                string fPackName = null;
+                                string fPackId = null;
+                                string fSubPackName = null;
+                                string fSubPackId = null;
+                                string fCustomPack;
+                                if (customPacks.TryGetValue(fName, out fCustomPack)) {
+                                    fPackName = fCustomPack;
+                                    fPackId = PackSlug(fCustomPack);
+                                } else {
+                                    fPackName = !string.IsNullOrEmpty(feat.PackName) ? feat.PackName : packName;
+                                    fPackId = !string.IsNullOrEmpty(fPackName) ? PackSlug(fPackName) : null;
+                                    fSubPackName = !string.IsNullOrEmpty(feat.SubPackName) ? feat.SubPackName : subPackName;
+                                    fSubPackId = !string.IsNullOrEmpty(fSubPackName) ? SubPackSlug(fSubPackName) : null;
+                                }
+                                mods[fName] = new Mod {
+                                    Name = fName,
+                                    SourceFile = relDll,
+                                    DisplayName = !string.IsNullOrEmpty(feat.DisplayName) ? feat.DisplayName : feat.Id,
+                                    Description = feat.Description,
+                                    PackId = fPackId,
+                                    PackName = fPackName,
+                                    SubPackId = fSubPackId,
+                                    SubPackName = fSubPackName,
+                                    Enabled = fEnabled,
+                                    IsFeature = true,
+                                    ParentModuleKey = key,
+                                    ParentModuleName = modName,
+                                    ParentEnabled = enabled,
+                                    FeatureIniPath = fIniPath,
+                                    FeatureSection = feat.Section,
+                                    FeatureKey = feat.Key,
+                                    FeatureOnValue = feat.OnValue ?? "1",
+                                    FeatureOffValue = feat.OffValue ?? "0",
+                                    FeatureDefault = feat.DefaultEnabled,
+                                    FeatureLive = feat.Live,
+                                    Bytes = 0,
+                                    Conflict = IsLink(fIniPath)
+                                };
+                            }
+                        }
                     }
                 }
             }
@@ -707,6 +979,23 @@ namespace Shrine {
 
         public bool Toggle(Mod mod) {
             if (mod == null) throw new IOException("Choose a mod.");
+            if (mod.IsFeature) {
+                if (mod.Conflict) throw new IOException("Resolve the conflict in the game folder.");
+                if (string.IsNullOrWhiteSpace(mod.FeatureIniPath) || string.IsNullOrWhiteSpace(mod.FeatureSection) || string.IsNullOrWhiteSpace(mod.FeatureKey))
+                    throw new IOException("Built-in feature is missing its config mapping.");
+                bool next = !mod.Enabled;
+                string writeVal = next
+                    ? (string.IsNullOrEmpty(mod.FeatureOnValue) ? "1" : mod.FeatureOnValue)
+                    : (string.IsNullOrEmpty(mod.FeatureOffValue) ? "0" : mod.FeatureOffValue);
+                IniFile.WriteAtomic(Root, mod.FeatureIniPath, new[] {
+                    new IniEdit { Section = mod.FeatureSection, Key = mod.FeatureKey, Value = writeVal }
+                });
+                if (mod.FeatureLive && LiveBridge.IsGameRunning()) {
+                    try { LiveBridge.TrySignalEvent(); } catch { }
+                    try { LiveBridge.WriteTriggerFile(Root, mod.FeatureIniPath, mod.FeatureSection, mod.FeatureKey); } catch { }
+                }
+                return next;
+            }
             if (mod.IsSkin || RdbSkins.IsSkinModName(mod.Name)) {
                 string slug = RdbSkins.TryParseSlug(mod.Name);
                 if (string.IsNullOrEmpty(slug)) throw new IOException("Choose a skin with a valid name.");
@@ -1013,6 +1302,8 @@ namespace Shrine {
         public List<string> Delete(Mod mod, bool deleteConfig) {
             if (mod == null || string.IsNullOrWhiteSpace(mod.Name))
                 throw new IOException("Choose a mod to delete.");
+            if (mod.IsFeature)
+                throw new IOException("Built-in features live inside " + (mod.ParentModuleName ?? "their host module") + " and cannot be deleted separately — toggle it Off instead.");
             if (mod.IsSkin || RdbSkins.IsSkinModName(mod.Name)) {
                 string slug = RdbSkins.TryParseSlug(mod.Name);
                 if (string.IsNullOrEmpty(slug)) throw new IOException("Choose a skin with a valid name.");

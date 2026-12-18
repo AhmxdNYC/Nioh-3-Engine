@@ -52,7 +52,7 @@ static uint64_t g_slot_act[2]; static uint32_t g_slot_native[2], g_slot_chr[2];
 static int native_live;
 static int SlotAlive(int s) { return native_live && s == 0; }
 static int NativeSlotsActive(void) { return native_live; }
-#include "../src/move_toggle.h"
+#include "../../training/moves/move_toggle.h"
 static inline int MvRepStanding(uint32_t chr) { (void)chr; return standing; }
 
 static void Pick(uint32_t id) {

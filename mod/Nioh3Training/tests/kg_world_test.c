@@ -3,7 +3,7 @@
 #include <windows.h>
 #include <stdio.h>
 #define AS_LOG(...) ((void)0)
-#include "../src/arena_scan.h"
+#include "../../training/arena/arena_scan.h"
 static int nrow, ndf, nother;
 static void Row(const AsRow* r, void* ctx) { (void)ctx; ++nrow; if (as_kg_worlds[r->world]) { if (r->world == 0xDF) ++ndf; else ++nother; } }
 int main(int argc, char** argv) {

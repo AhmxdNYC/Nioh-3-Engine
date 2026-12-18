@@ -1,4 +1,4 @@
-// #127085 offline preview of the style meter pop-ups + motion with the real draw code (src/style_meter_draw.h): a scripted climb D -> SSS
+// #127085 offline preview of the style meter pop-ups + motion with the real draw code (src/style_meter/style_meter_draw.h): a scripted climb D -> SSS
 // with every bonus kind, rendered at 1080p over a dark background, written as PPM frames (ffmpeg makes the video). Not shipped.
 // Build (from mod/Nioh3Training):
 //   py -m ziglang cc -target x86_64-windows-gnu -O1 -fms-extensions tests/style_meter_demo.c -o build/style_meter_demo.exe -lgdi32 -lmsimg32 -lole32 -lwindowscodecs
@@ -9,14 +9,14 @@
 #include <string.h>
 #define COBJMACROS
 #include <wincodec.h>
-#include "../src/style_meter.h"
-#include "../src/style_meter_fx.h"
-#include "../src/style_atlas_gen.h"
+#include "../../style_meter/style_meter.h"
+#include "../../style_meter/style_meter_fx.h"
+#include "../../style_meter/style_atlas_gen.h"
 __asm__(".section .rdata,\"dr\"\n\t.p2align 4\n\t.globl g_sm_png\ng_sm_png:\n\t.incbin \"style/rank_atlas.png\"\n\t.globl g_sm_png_end\ng_sm_png_end:\n\t.byte 0\n\t.text\n");
 extern const unsigned char g_sm_png[], g_sm_png_end[];
 static int g_cfg_sm_scale = 100;
 static void Log(const char* fmt, ...) { va_list ap; va_start(ap, fmt); vprintf(fmt, ap); va_end(ap); putchar('\n'); }
-#include "../src/style_meter_draw.h"
+#include "../../style_meter/style_meter_draw.h"
 
 typedef struct { double t; const char* label; float pts, bonus; } Ev;  // #127171 value, then bonus
 int main(int argc, char** argv) {

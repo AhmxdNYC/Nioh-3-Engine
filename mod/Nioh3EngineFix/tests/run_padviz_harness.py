@@ -15,7 +15,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 PREVIEW = REPO / "captures" / "padviz-skin-preview"
 PREVIEW.mkdir(parents=True, exist_ok=True)
 setup = next((p for p in (REPO / "tools/msvc/setup_x64.bat",
-    pathlib.Path(r"C:\nioh3-engine\tools\msvc\setup_x64.bat")) if p.exists()), None)
+    pathlib.Path(r"tools\msvc\setup_x64.bat")) if p.exists()), None)
 source = ROOT / "tests/padviz_harness.cpp"
 exe = OUT / "padviz_harness.exe"
 batch = OUT / "build.cmd"

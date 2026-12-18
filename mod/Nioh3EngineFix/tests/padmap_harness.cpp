@@ -13,7 +13,7 @@
 #include <cstring>
 #include <vector>
 
-#include "../src/padguard_cave.h"
+#include "../../crash_guards/padguard_cave.h"
 
 using namespace padguard_cave;
 
@@ -41,7 +41,7 @@ extern "C" void Thrower(uintptr_t msg) {  // stands in for 0xB5FB84 (throws std:
 
 int main(int argc, char** argv) {
     setvbuf(stdout, nullptr, _IONBF, 0);
-    const char* dump = argc > 1 ? argv[1] : "C:\\nioh3-engine\\re\\Nioh3.dump.exe";
+    const char* dump = argc > 1 ? argv[1] : "re\\Nioh3.dump.exe";
     FILE* f = fopen(dump, "rb");
     if (!f) {
         printf("FAIL cannot open %s\n", dump);

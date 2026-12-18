@@ -1,10 +1,11 @@
 """Compile the actual runtime guards (roster dedupe, Ibaraki native duplicate) against mocked game state, without launching a game."""
+import sys as _sys; from pathlib import Path as _P; _sys.path.insert(0, str(_P(__file__).resolve().parent)); from training_source import training_source
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 
-source = (Path(__file__).resolve().parents[1] / "src/training.c").read_text()
+source = training_source()
 
 
 def function(signature):

@@ -1,6 +1,6 @@
-// human #129277: pure logic of the mod menu Equip core row (src/soul_core_swap.h).
+// human #129277: pure logic of the mod menu Equip core row (src/soul_cores/soul_core_swap.h).
 #include <stdio.h>
-#include "../src/soul_core_swap.h"
+#include "../../soul_cores/soul_core_swap.h"
 static int g_fail;
 static void expect(int cond, const char* msg) {
     if (cond) return;

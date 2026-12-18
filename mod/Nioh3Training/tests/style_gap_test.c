@@ -1,7 +1,7 @@
 // style_gap.h: Gap Closer! (human 2026-11-29). Ticks of 16.7 ms; Seg = one move run.
 #include <stdint.h>
 #include <stdio.h>
-#include "../src/style_gap.h"
+#include "../../style_meter/style_gap.h"
 static int g_checks, g_paid;
 #define CHECK(x) do { if (!(x)) { printf("FAIL line %d: %s\n", __LINE__, #x); return 1; } ++g_checks; } while (0)
 #define DT 16.7

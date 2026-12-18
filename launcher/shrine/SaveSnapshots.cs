@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -17,6 +18,33 @@ namespace Shrine {
         public string FolderPath;
     }
 
+    public sealed class LiveSaveSlotInfo {
+        public string SteamId;
+        public string SlotName;
+        public int FileCount;
+        public long TotalBytes;
+        public DateTime LastWriteLocal;
+        public string FolderPath;
+        public bool IsSystemOrAuto;
+    }
+
+    public sealed class LiveSavesSummary {
+        public string SaveRoot;
+        public bool Exists;
+        public int TotalFiles;
+        public long TotalBytes;
+        public List<LiveSaveSlotInfo> Slots = new List<LiveSaveSlotInfo>();
+    }
+
+    public sealed class InGameLibrarySlot {
+        public string Name;
+        public bool IsActive;
+        public int FileCount;
+        public long TotalBytes;
+        public DateTime LastWriteLocal;
+        public string DataPath;
+    }
+
     public sealed class SnapshotOutcome {
         public SaveSnapshot Snapshot;
         public bool SizeDropWarning;
@@ -26,16 +54,144 @@ namespace Shrine {
     public static class SaveSnapshotStore {
         public static string SaveRootOverride;
         public static string StoreRootOverride;
+        public static string LibraryRootOverride;
 
         public static string DefaultSaveRoot() {
             if (!string.IsNullOrEmpty(SaveRootOverride)) return SaveRootOverride;
-            string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-            return Path.Combine(docs, "KoeiTecmo", "NIOH3", "Savedata");
+            string local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "KoeiTecmo", "NIOH3", "Savedata");
+            if (Directory.Exists(local)) return local;
+            string docs = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "KoeiTecmo", "NIOH3", "Savedata");
+            if (Directory.Exists(docs)) return docs;
+            return local;
         }
 
         public static string SnapshotRoot() {
             if (!string.IsNullOrEmpty(StoreRootOverride)) return StoreRootOverride;
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Nioh3Shrine", "snapshots");
+        }
+
+        public static string InGameLibraryRoot() {
+            if (!string.IsNullOrEmpty(LibraryRootOverride)) return LibraryRootOverride;
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Nioh3SaveManager", "library");
+        }
+
+        public static LiveSavesSummary InspectLiveSaves() {
+            string root = DefaultSaveRoot();
+            var summary = new LiveSavesSummary {
+                SaveRoot = root,
+                Exists = !string.IsNullOrEmpty(root) && Directory.Exists(root) && !AtomicIo.IsLink(root)
+            };
+            if (!summary.Exists) return summary;
+            try {
+                foreach (string acctDir in Directory.EnumerateDirectories(root).OrderBy(d => d, StringComparer.OrdinalIgnoreCase)) {
+                    if (AtomicIo.IsLink(acctDir)) continue;
+                    string acctName = Path.GetFileName(acctDir);
+                    var subDirs = Directory.EnumerateDirectories(acctDir).OrderBy(d => d, StringComparer.OrdinalIgnoreCase).ToList();
+                    if (subDirs.Count == 0) {
+                        // Flat save folder layout (e.g. test fixtures)
+                        int fc = 0; long tb = 0; DateTime latest = DateTime.MinValue;
+                        MeasureTree(acctDir, ref fc, ref tb, ref latest);
+                        if (fc > 0) {
+                            summary.TotalFiles += fc;
+                            summary.TotalBytes += tb;
+                            summary.Slots.Add(new LiveSaveSlotInfo {
+                                SteamId = acctName,
+                                SlotName = acctName,
+                                FileCount = fc,
+                                TotalBytes = tb,
+                                LastWriteLocal = latest,
+                                FolderPath = acctDir,
+                                IsSystemOrAuto = false
+                            });
+                        }
+                        continue;
+                    }
+                    foreach (string slotDir in subDirs) {
+                        if (AtomicIo.IsLink(slotDir)) continue;
+                        string slotName = Path.GetFileName(slotDir);
+                        int fc = 0; long tb = 0; DateTime latest = DateTime.MinValue;
+                        MeasureTree(slotDir, ref fc, ref tb, ref latest);
+                        if (fc == 0) continue;
+                        summary.TotalFiles += fc;
+                        summary.TotalBytes += tb;
+                        bool sys = slotName.StartsWith("SYSTEM", StringComparison.OrdinalIgnoreCase)
+                            || slotName.StartsWith("RECENT_BACKUP", StringComparison.OrdinalIgnoreCase);
+                        summary.Slots.Add(new LiveSaveSlotInfo {
+                            SteamId = acctName,
+                            SlotName = slotName,
+                            FileCount = fc,
+                            TotalBytes = tb,
+                            LastWriteLocal = latest,
+                            FolderPath = slotDir,
+                            IsSystemOrAuto = sys
+                        });
+                    }
+                }
+            } catch { }
+            return summary;
+        }
+
+        public static List<InGameLibrarySlot> ListInGameLibrarySlots() {
+            var list = new List<InGameLibrarySlot>();
+            string lib = InGameLibraryRoot();
+            string slotsDir = Path.Combine(lib, "slots");
+            if (!Directory.Exists(slotsDir) || AtomicIo.IsLink(slotsDir)) return list;
+            string active = "";
+            try {
+                string actFile = Path.Combine(lib, "active.txt");
+                if (File.Exists(actFile) && !AtomicIo.IsLink(actFile))
+                    active = File.ReadAllText(actFile, Encoding.UTF8).Trim();
+            } catch { }
+            try {
+                foreach (string dir in Directory.EnumerateDirectories(slotsDir).OrderBy(d => d, StringComparer.OrdinalIgnoreCase)) {
+                    if (AtomicIo.IsLink(dir)) continue;
+                    string name = Path.GetFileName(dir);
+                    string dataDir = Path.Combine(dir, "data");
+                    if (!Directory.Exists(dataDir) || AtomicIo.IsLink(dataDir)) continue;
+                    int fc = 0; long tb = 0; DateTime latest = DateTime.MinValue;
+                    MeasureTree(dataDir, ref fc, ref tb, ref latest);
+                    if (fc == 0) continue;
+                    list.Add(new InGameLibrarySlot {
+                        Name = name,
+                        IsActive = !string.IsNullOrEmpty(active) && string.Equals(active, name, StringComparison.OrdinalIgnoreCase),
+                        FileCount = fc,
+                        TotalBytes = tb,
+                        LastWriteLocal = latest,
+                        DataPath = dataDir
+                    });
+                }
+            } catch { }
+            return list;
+        }
+
+        public static SnapshotOutcome RestoreInGameLibrarySlot(InGameLibrarySlot slot) {
+            if (slot == null || string.IsNullOrEmpty(slot.DataPath))
+                throw new IOException("Choose an in-game save library slot to restore.");
+            if (LiveBridge.IsGameRunning())
+                throw new IOException("Close Nioh 3 before restoring a save slot.");
+            if (!Directory.Exists(slot.DataPath) || AtomicIo.IsLink(slot.DataPath))
+                throw new IOException("Library slot data folder is missing.");
+
+            // In-game SaveManager stores either the NIOH3 parent (containing Savedata/) or Savedata contents directly
+            string srcSavedata = Path.Combine(slot.DataPath, "Savedata");
+            string copyFrom = Directory.Exists(srcSavedata) && !AtomicIo.IsLink(srcSavedata) ? srcSavedata : slot.DataPath;
+
+            string saveRoot = DefaultSaveRoot();
+            Directory.CreateDirectory(saveRoot);
+            if (Directory.EnumerateFiles(saveRoot, "*", SearchOption.AllDirectories).Any()) {
+                Create("Auto-backup before library switch (" + slot.Name + ")");
+            }
+            int count = 0;
+            long totalBytes = 0;
+            CopyTree(copyFrom, saveRoot, ref count, ref totalBytes);
+            try {
+                string actFile = Path.Combine(InGameLibraryRoot(), "active.txt");
+                if (Directory.Exists(InGameLibraryRoot()) && !AtomicIo.IsLink(actFile))
+                    File.WriteAllText(actFile, slot.Name, new UTF8Encoding(false));
+            } catch { }
+            return new SnapshotOutcome {
+                Message = "Switched live saves to library slot \"" + slot.Name + "\" (" + count + " files). Previous save backed up automatically."
+            };
         }
 
         public static List<SaveSnapshot> List() {
@@ -137,6 +293,40 @@ namespace Shrine {
             };
         }
 
+        public static void Delete(SaveSnapshot snap) {
+            if (snap == null || string.IsNullOrEmpty(snap.FolderPath))
+                throw new IOException("Choose a snapshot to delete.");
+            string store = Path.GetFullPath(SnapshotRoot()).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            string full = Path.GetFullPath(snap.FolderPath);
+            if (!full.StartsWith(store, StringComparison.OrdinalIgnoreCase) || AtomicIo.IsLink(full))
+                throw new IOException("Snapshot path is outside the snapshot store.");
+            if (Directory.Exists(full)) Directory.Delete(full, true);
+        }
+
+        public static string ExportZip(SaveSnapshot snap, string destZip) {
+            if (snap == null || string.IsNullOrEmpty(snap.FolderPath) || !Directory.Exists(snap.FolderPath))
+                throw new IOException("Choose a valid snapshot to export.");
+            if (string.IsNullOrWhiteSpace(destZip))
+                throw new IOException("Choose a destination .zip path.");
+            if (File.Exists(destZip)) File.Delete(destZip);
+            ZipFile.CreateFromDirectory(snap.FolderPath, destZip, CompressionLevel.Optimal, false);
+            return destZip;
+        }
+
+        static void MeasureTree(string dir, ref int count, ref long totalBytes, ref DateTime latestLocal) {
+            foreach (string file in Directory.EnumerateFiles(dir)) {
+                if (AtomicIo.IsLink(file)) continue;
+                var fi = new FileInfo(file);
+                count++;
+                totalBytes += fi.Length;
+                if (fi.LastWriteTime > latestLocal) latestLocal = fi.LastWriteTime;
+            }
+            foreach (string sub in Directory.EnumerateDirectories(dir)) {
+                if (AtomicIo.IsLink(sub)) continue;
+                MeasureTree(sub, ref count, ref totalBytes, ref latestLocal);
+            }
+        }
+
         static void CopyTree(string srcDir, string dstDir, ref int count, ref long totalBytes) {
             Directory.CreateDirectory(dstDir);
             foreach (string file in Directory.EnumerateFiles(srcDir)) {
@@ -158,14 +348,14 @@ namespace Shrine {
             return Math.Max(1, bytes / 1024).ToString(CultureInfo.InvariantCulture) + " KB";
         }
 
-        static string Str(Dictionary<string, object> d, string k, string fallback) {
+        static string Str(Dictionary<string, object> obj, string key, string fallback) {
             object v;
-            return d.TryGetValue(k, out v) && v != null ? Convert.ToString(v, CultureInfo.InvariantCulture) : fallback;
+            return obj.TryGetValue(key, out v) && v != null ? v.ToString() : fallback;
         }
 
-        static long Num(Dictionary<string, object> d, string k) {
+        static long Num(Dictionary<string, object> obj, string key) {
             object v;
-            if (!d.TryGetValue(k, out v) || v == null) return 0;
+            if (!obj.TryGetValue(key, out v) || v == null) return 0;
             try { return Convert.ToInt64(v, CultureInfo.InvariantCulture); } catch { return 0; }
         }
     }

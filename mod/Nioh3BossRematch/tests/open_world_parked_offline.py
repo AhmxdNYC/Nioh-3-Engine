@@ -3,9 +3,10 @@ OpenWorld() needs summonChr; the catalogue parser must not read summon_chr, so n
 dispatch ActOpenWorld, or reach Training FieldArrive (which also refuses chr 0). Fails if someone re-enables the line."""
 import pathlib, re, sys
 root = pathlib.Path(__file__).resolve().parents[1]
-core = (root / "src" / "rematch_core.h").read_text(encoding="utf-8", errors="replace")
-rm = (root / "src" / "rematch.cpp").read_text(encoding="utf-8", errors="replace")
-tr = (root.parent / "Nioh3Training" / "src" / "training.c").read_text(encoding="utf-8", errors="replace")
+core = (root / ".." / "boss_rematch" / "rematch_core.h").read_text(encoding="utf-8", errors="replace")
+rm = (root / ".." / "boss_rematch" / "rematch.cpp").read_text(encoding="utf-8", errors="replace")
+sys.path.insert(0, str(root.parent / "Nioh3Training" / "tests")); from training_source import training_source
+tr = training_source()
 fail = []
 if not re.search(r"bool OpenWorld\(\) const \{ return route == kX && summonChr && placement; \}", core):
     fail.append("OpenWorld() must still require summonChr")

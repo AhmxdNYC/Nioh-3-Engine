@@ -1,4 +1,4 @@
-"""Style meter (human #126496/#126502): writes src/style_atlas_gen.h from style/rank_atlas.json.
+"""Style meter (human #126496/#126502): writes src/style_meter/style_atlas_gen.h from style/rank_atlas.json.
 
 The atlas PNG itself is embedded by the compiler (.incbin in style_meter_game.h) and decoded with WIC at run time;
 this header only carries the sprite rectangles and draw hints. Run: py -I mod/Nioh3Training/style/gen_style_atlas.py
@@ -30,7 +30,7 @@ def main() -> int:
     for r in RANKS:
         x, y, rw, rh = sp["letter_" + r]
         assert x + rw <= w and y + rh <= h, r
-    out = os.path.join(HERE, "..", "src", "style_atlas_gen.h")
+    out = os.path.join(HERE, "..", "src", "style_meter", "style_atlas_gen.h")
     with open(out, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(lines) + "\n")
     print("wrote", os.path.normpath(out))

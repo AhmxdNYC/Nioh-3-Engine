@@ -1,5 +1,5 @@
 // gridplan_test.cpp - [Debug] GridProbe/GridFast -> 0x4A2E00 hook choice (#160086: GridFast = 1 works without GridProbe).
-#include "../src/gridplan.h"
+#include "../../perf/gridplan.h"
 #include <cstdio>
 using namespace gridplan;
 static int fails = 0;

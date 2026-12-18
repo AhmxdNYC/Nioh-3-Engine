@@ -4,7 +4,7 @@
 #include <cstring>
 #include <cassert>
 #include <vector>
-#include "../src/autocont_thunk.h"
+#include "../../loading/autocont_thunk.h"
 struct Image { uint64_t result,gpr[6],simd[12]; };
 struct Code {
  std::vector<uint8_t> b;

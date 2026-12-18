@@ -1,8 +1,8 @@
-r"""run_bootnotice_harness.py - SkipBootNotice offline tests (src/bootnotice.cpp). Not a game test.
+r"""run_bootnotice_harness.py - SkipBootNotice offline tests (../overlay/bootnotice.cpp). Not a game test.
 
     py -I tests/run_bootnotice_harness.py [path/to/Nioh3.dump.exe]
 
-1. Builds tests/bootnotice_harness.cpp + src/bootnotice.cpp (MSVC) and runs it: ini modes (default off for normal play,
+1. Builds tests/bootnotice_harness.cpp + ../overlay/bootnotice.cpp (MSVC) and runs it: ini modes (default off for normal play,
    on with Tour / VirtualPad, explicit 0/1/2), only the two 5-byte sites change, the BN1 thunk resets the string instead of
    queueing the notice (log-only mode calls the original), the BN2 thunk turns "too heavy" into 0 and passes 0 through,
    refusal when the bytes differ.
@@ -11,6 +11,8 @@ r"""run_bootnotice_harness.py - SkipBootNotice offline tests (src/bootnotice.cpp
    string argument (what the skip does instead).
 Must end ALL PASSED.
 """
+import sys as _efs_sys, pathlib as _efs_pl; _efs_sys.path.insert(0, str(_efs_pl.Path(__file__).resolve().parents[1] / "tools")); from ef_src import EfSrc  # src/ + feature folders (TASK #186944)
+import os
 import pathlib
 import struct
 import subprocess
@@ -18,7 +20,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO = ROOT.parent.parent
-DUMP = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path(r"C:\nioh3-engine\re\Nioh3.dump.exe")
+DUMP = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path(r"re\Nioh3.dump.exe")
 OUT = ROOT / "build" / "bootnoticetest"
 OUT.mkdir(parents=True, exist_ok=True)
 fails = []
@@ -30,12 +32,14 @@ def check(c, msg):
     return c
 
 
-setup = REPO / "tools" / "msvc" / "setup_x64.bat"
+setup = pathlib.Path(os.environ.get("N3_MSVC_SETUP", str(REPO / "tools" / "msvc" / "setup_x64.bat")))
+if not setup.exists():  # worktrees have no tools/msvc; use the main checkout's
+    setup = pathlib.Path(r"tools/msvc/setup_x64.bat")
 pre = ('call "%s" >nul && ' % setup) if setup.exists() else ""
 cmd = pre + (
-    'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE "{t}\\bootnotice_harness.cpp" "{s}\\bootnotice.cpp" '
+    'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE "{t}\\bootnotice_harness.cpp" "{s}\\..\\..\\overlay\\bootnotice.cpp" '
     '/Fo"{o}\\\\" /Fe"{o}\\bootnotice_harness.exe" /link kernel32.lib user32.lib'
-).format(o=OUT, t=ROOT / "tests", s=ROOT / "src")
+).format(o=OUT, t=ROOT / "tests", s=EfSrc(ROOT))
 r = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)
 if r.returncode:
     print(r.stdout[-4000:], r.stderr[-2000:])

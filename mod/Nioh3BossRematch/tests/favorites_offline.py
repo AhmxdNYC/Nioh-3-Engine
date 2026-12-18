@@ -2,14 +2,17 @@
 from pathlib import Path
 import subprocess
 root=Path(__file__).resolve().parents[1]
-s=(root/'src/rematch.cpp').read_text()
+s=(root/'../boss_rematch/rematch.cpp').read_text()
 def section(a,b): return s[s.index(a):s.index(b,s.index(a))]
 maprow=section('int FavRowOfItem(', 'const char* FavMark(')
 header=section('int ItemsBase(int* out, int cap)', '    if (g_uiPages.page == uRoot)').replace('int ItemsBase(', 'int Items(')
-train=section('    if (g_uiPages.page == uTrainHere) {','    if (g_uiPages.page == uTools) {')
-arena=section('    if (g_uiPages.page == uTraining) {','    if (g_uiPages.page == uSummon) {')
-change=section('void UiChange(int dir)', '    if (item == kItDeathCut')+'}\n'
-pre=r'''#include "rematch_core.h"
+# M12 #159740: the row collector and the two list pages are functions now; the dispatch lines come from ItemsBase itself
+itemadd=section('struct ItemAdd {','static void ItemsPageTrainHere(')
+train=section('static void ItemsPageTrainHere(','static void ItemsPageTools(')
+arena=section('static void ItemsPageTraining(','static void ItemsPageSummon(')
+dispatch=section('    if (g_uiPages.page == uTrainHere) {','\n')+section('    if (g_uiPages.page == uTraining) {','\n')
+change=section('void UiChange(int dir)', '    if (UiChangeToggles(item, dir))')+'}\n'
+pre=r'''#include "boss_rematch/rematch_core.h"
 #include <atomic>
 #include <cassert>
 #include <cstdio>
@@ -70,10 +73,10 @@ int main(){
 }
 '''
 out=root/'build/favorites-test';out.mkdir(parents=True,exist_ok=True)
-unit=out/'test.cpp';unit.write_text(pre+maprow+mid+header+train+arena+'addBossList();add(kItBack);return n;}\n'+change+post)
+unit=out/'test.cpp';unit.write_text(pre+maprow+mid+itemadd+train+arena+header+dispatch+'add.BossList();add(kItBack);return n;}\n'+change+post)
 import os
-setup=next((Path(c) for c in [os.environ.get('MSVC_SETUP',''),'C:/nioh3-engine/tools/msvc/setup_x64.bat','C:/Users/User/pmsvc/msvc/setup_x64.bat'] if c and Path(c).exists()),None);assert setup,'MSVC setup_x64.bat not found (set MSVC_SETUP)'
+setup=next((Path(c) for c in [os.environ.get('MSVC_SETUP',''),'tools/msvc/setup_x64.bat','C:/Users/User/pmsvc/msvc/setup_x64.bat'] if c and Path(c).exists()),None);assert setup,'MSVC setup_x64.bat not found (set MSVC_SETUP)'
 exe=out/'test.exe'
-cmd=f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /W4 /I"{root / "src"}" /Fo"{out / "test.obj"}" /Fe"{exe}" "{unit}"'
+cmd=f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /W4 /I"{root.parent}" /Fo"{out / "test.obj"}" /Fe"{exe}" "{unit}"'
 r=subprocess.run('cmd /s /c "'+cmd+'"',capture_output=True,text=True);print(r.stdout+r.stderr);r.check_returncode()
 subprocess.run([str(exe)],check=True,timeout=30)

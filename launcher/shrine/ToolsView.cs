@@ -58,7 +58,7 @@ namespace Shrine {
             Find<Button>("RunHealthCheckBtn").Click += delegate { Run(delegate { RefreshTools(); Say("Health check refreshed."); }); };
             Find<Button>("ToolsEmergencyCaptureBtn").Click += delegate { Run(StartEmergencyFreezeCapture); };
             Find<Button>("CreateSupportZipBtn").Click += delegate { Run(CreateSupportBundle); };
-            Find<Button>("CreateSnapshotBtn").Click += delegate { Run(CreateSaveSnapshot); };
+            Find<Button>("ToolsOpenSavesBtn").Click += delegate { ForgeAudio.Play(ForgeSound.Tab); SwitchTab("saves"); };
             Find<Button>("LaunchVanilla").Click += delegate { Run(ToggleVanillaOrLaunch); };
             Find<Button>("UpdateChangelogBtn").Click += delegate { ToggleUpdateChangelog(); };
             Find<Button>("UpdateActionBtn").Click += delegate { Run(RunUpdateAction); };
@@ -459,12 +459,9 @@ namespace Shrine {
             RenderDualUpdateUi();
             var profRows = Find<StackPanel>("ProfilesRows");
             var healthRows = Find<StackPanel>("HealthRows");
-            var snapRows = Find<StackPanel>("SnapshotRows");
             var healthSum = Find<TextBlock>("HealthSummary");
-            var snapPathTxt = Find<TextBlock>("SnapshotPathText");
             profRows.Children.Clear();
             healthRows.Children.Clear();
-            snapRows.Children.Clear();
 
             bool ready = library != null;
             Find<Button>("SaveProfileBtn").IsEnabled = ready;
@@ -495,25 +492,6 @@ namespace Shrine {
                 healthSum.Foreground = Brush(report.ErrorCount > 0 ? "#F26D5A" : report.WarningCount > 0 ? "#F2A93B" : "#C4BEB0");
                 foreach (var it in report.Items) {
                     healthRows.Children.Add(BuildHealthRow(it));
-                }
-            }
-
-            // 3. Save Snapshots
-            string saveRoot = SaveSnapshotStore.DefaultSaveRoot();
-            bool saveFound = Directory.Exists(saveRoot);
-            Find<Button>("CreateSnapshotBtn").IsEnabled = saveFound;
-            snapPathTxt.Text = saveFound
-                ? "Save folder: " + saveRoot
-                : "Nioh 3 save folder not found yet (" + saveRoot + ").";
-            var snaps = SaveSnapshotStore.List();
-            if (snaps.Count == 0) {
-                snapRows.Children.Add(new TextBlock {
-                    Text = "No snapshots yet. Enter an optional label and click Take Snapshot.",
-                    Foreground = Brush("#8C8678"), FontSize = 12, Margin = new Thickness(2, 4, 2, 2)
-                });
-            } else {
-                foreach (var snap in snaps.Take(12)) {
-                    snapRows.Children.Add(BuildSnapshotRow(snap));
                 }
             }
         }
@@ -703,31 +681,6 @@ namespace Shrine {
             head.Children.Add(Pill(badge, color, "#1C1814", item.Detail));
             text.Children.Add(head);
             text.Children.Add(new TextBlock { Text = item.Detail, Foreground = Brush("#A8A295"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 1, 0, 0) });
-            row.Children.Add(text);
-            return row;
-        }
-
-        FrameworkElement BuildSnapshotRow(SaveSnapshot snap) {
-            var row = new DockPanel { Background = Brush("#161212"), Margin = new Thickness(0, 0, 0, 4), LastChildFill = true };
-            row.Children.Add(new Border { Width = 4, Background = Brush("#A89A6C") });
-            var captured = snap;
-            var restoreBtn = new Button { Content = "Restore", Padding = new Thickness(10, 4, 10, 4), FontSize = 12, Margin = new Thickness(8, 6, 10, 6), VerticalAlignment = VerticalAlignment.Center };
-            DockPanel.SetDock(restoreBtn, Dock.Right);
-            restoreBtn.Click += delegate {
-                Run(delegate {
-                    var res = SaveSnapshotStore.Restore(captured);
-                    ActivityLog.Record(library != null ? library.Root : null, "SNAPSHOT_RESTORE", res.Message);
-                    RefreshTools();
-                    Say(res.Message);
-                });
-            };
-            row.Children.Add(restoreBtn);
-            var text = new StackPanel { Margin = new Thickness(10, 6, 8, 6) };
-            text.Children.Add(new TextBlock { Text = snap.Label, Foreground = Brush("#ECE8DE"), FontWeight = FontWeights.SemiBold, FontSize = 13 });
-            text.Children.Add(new TextBlock {
-                Text = snap.CreatedUtc + " UTC  ·  " + snap.FileCount + " files  ·  " + SaveSnapshotStore.FormatKb(snap.TotalBytes),
-                Foreground = Brush("#A8A295"), FontSize = 12, Margin = new Thickness(0, 1, 0, 0)
-            });
             row.Children.Add(text);
             return row;
         }
@@ -978,15 +931,6 @@ namespace Shrine {
                     }));
                 }
             });
-        }
-
-        void CreateSaveSnapshot() {
-            var box = Find<TextBox>("SnapshotLabelBox");
-            var res = SaveSnapshotStore.Create(box.Text);
-            ActivityLog.Record(library != null ? library.Root : null, "SNAPSHOT_CREATE", res.Message);
-            box.Clear();
-            RefreshTools();
-            Say(res.Message);
         }
     }
 }

@@ -6,8 +6,8 @@
 #include <cstdio>
 #include <string>
 #include <stdexcept>
-#include "../src/crashreport.h"
-#include "../src/crashupload.h"
+#include "../../crash_guards/crashreport.h"
+#include "../../crash_guards/crashupload.h"
 
 static int fails = 0;
 
@@ -170,6 +170,44 @@ int wmain(int argc, wchar_t** argv) {
         if (HWND w = FindWindowW(L"#32770", L"Nioh 3 v.2.02")) PostMessageW(w, WM_CLOSE, 0, 0);
         WaitForSingleObject(box2, 3000);
         printf("popup after an exception record stays one record (#192567): %s\n", afterSecond == afterFirst ? "yes" : "NO");
+    }
+
+    // M3 behaviour change 4 (#161490): a crash whose RSP is unreadable and whose RIP has no unwind data (leaf frame) must
+    // still give a report. Before, the report unwinder read [rsp] unguarded: the writer thread faulted, the report was
+    // lost and the process ended. The unhandled-exception filter crashreport::Start installed gets a made-up fault.
+    LPTOP_LEVEL_EXCEPTION_FILTER filter = SetUnhandledExceptionFilter(nullptr);
+    SetUnhandledExceptionFilter(filter);
+    CHECK(filter != nullptr);
+    if (filter) {
+        EXCEPTION_RECORD er = {};
+        er.ExceptionCode = EXCEPTION_ACCESS_VIOLATION;
+        er.ExceptionAddress = (void*)0x20000;
+        er.NumberParameters = 2;
+        er.ExceptionInformation[1] = 0x20000;
+        CONTEXT ctx = {};
+        ctx.ContextFlags = CONTEXT_FULL;
+        ctx.Rip = 0x20000;  // no module there: no unwind data -> leaf frame, return address at [rsp]
+        ctx.Rsp = 0x18;     // unreadable
+        EXCEPTION_POINTERS ep = {&er, &ctx};
+        filter(&ep);
+        std::wstring crash = argv[1];
+        crash = crash.substr(0, crash.find_last_of(L"\\/") + 1) + L"Nioh3EngineFix-crash-latest.txt";
+        std::string c;
+        FILE* cf = nullptr;
+        if (_wfopen_s(&cf, crash.c_str(), L"rb") == 0 && cf) {
+            char b[4096];
+            size_t n;
+            while ((n = fread(b, 1, sizeof b, cf)) > 0) c.append(b, n);
+            fclose(cf);
+        }
+        CHECK(c.find("-- stack (module+offset") != std::string::npos);
+        CHECK(c.find("#00 0x0000000000020000") != std::string::npos);
+        // only the unwound stack section: main's "newest access violation" section (#170698) has its own #01.. frames
+        const size_t stk = c.find("-- stack (module+offset");
+        const size_t stkEnd = stk == std::string::npos ? std::string::npos : c.find("\n--", stk + 1);
+        CHECK(c.substr(stk == std::string::npos ? 0 : stk, stkEnd == std::string::npos ? std::string::npos : stkEnd - stk).find("#01 ") == std::string::npos);
+        CHECK(c.find("-- last mod state --") != std::string::npos);  // the report goes on after the stack
+        printf("crash report: %zu bytes\n", c.size());
     }
     printf("%s (%zu bytes)\n", fails ? "FAILED" : "ALL PASSED", t.size());
     return fails ? 1 : 0;

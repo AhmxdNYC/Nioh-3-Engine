@@ -2,9 +2,10 @@
 
     py -I tests/run_psoswap_harness.py
 
-Builds tests/psoswap_harness.cpp with the real src/psoswap.cpp (same cl flags as build.bat; MSVC on PATH or
+Builds tests/psoswap_harness.cpp with the real ../perf/psoswap.cpp (same cl flags as build.bat; MSVC on PATH or
 ..\\..\\tools\\msvc\\setup_x64.bat) into build/psotest and runs it. Must end "ALL PSOSWAP CHECKS OK".
 """
+import sys as _efs_sys, pathlib as _efs_pl; _efs_sys.path.insert(0, str(_efs_pl.Path(__file__).resolve().parents[1] / "tools")); from ef_src import EfSrc  # src/ + feature folders (TASK #186944)
 import pathlib
 import subprocess
 import sys
@@ -16,9 +17,9 @@ setup = ROOT.parent.parent / "tools" / "msvc" / "setup_x64.bat"
 pre = ('call "%s" >nul && ' % setup) if setup.exists() else ""
 cmd = pre + (
     'cl /nologo /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE '
-    '"{t}" "{s}\\psoswap.cpp" "{s}\\skipfx_ini.cpp" /Fo"{o}\\\\" /Fe"{o}\\psoswap_harness.exe" '
+    '"{t}" "{s}\\..\\..\\perf\\psoswap.cpp" "{s}\\..\\..\\perf\\skipfx_ini.cpp" "{s}\\..\\..\\perf\\vrs_capture.cpp" /Fo"{o}\\\\" /Fe"{o}\\psoswap_harness.exe" '
     '/link d3d12.lib d3dcompiler.lib kernel32.lib user32.lib'
-).format(o=OUT, s=ROOT / "src", t=ROOT / "tests" / "psoswap_harness.cpp")
+).format(o=OUT, s=EfSrc(ROOT), t=ROOT / "tests" / "psoswap_harness.cpp")
 r = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)
 if r.returncode or "warning" in r.stdout:
     print(r.stdout[-4000:], r.stderr[-2000:])

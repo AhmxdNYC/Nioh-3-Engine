@@ -2,7 +2,7 @@
 
     py -I tests/test_padguard.py [path/to/Nioh3.dump.exe]
 
-For every entry of src/padguard_cave.h kWalks:
+For every entry of ../crash_guards/padguard_cave.h kWalks:
   * the table == patches.json PGn (rva, len, orig) and rvas.json has the RVA (Grva on other builds)
   * the dump bytes at the site == orig; it decodes as `cmp node, head ; je exit` and the table shape agrees (Shaped())
   * the first instruction at the je target == exitBytes, and the site is a loop head (a back edge lands on it, or the
@@ -24,7 +24,7 @@ from capstone import x86
 import numpy as np
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-DUMP = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path(r"C:\nioh3-engine\re\Nioh3.dump.exe")
+DUMP = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path(r"re\Nioh3.dump.exe")
 fails = []
 # the per-frame pad manager walkers (PadMgrUpdate 43671C -> 4385xx): 42FAC8 mode 3 (jmp from 438752), 430B58 mode 1 (call 43873A),
 # 438604 (call 4385F0), 4309F8 (call 4385F8)
@@ -39,7 +39,7 @@ def check(cond, msg):
 
 
 def table():
-    src = (ROOT / "src" / "padguard_cave.h").read_text(encoding="utf-8")
+    src = (ROOT / ".." / "crash_guards" / "padguard_cave.h").read_text(encoding="utf-8")
     rows = re.findall(r"\{0x([0-9A-F]+),\s*(\d+), (\d), (kRbx|kRdi), \{([^}]*)\},\s*(\d), \{([^}]*)\}\}", src)
     out = []
     for rva, ln, cl, node, orig, el, ex in rows:

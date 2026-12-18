@@ -10,8 +10,10 @@
 //   - close + reopen of another file with the same handle value never serves the old file's blocks
 //   - a bad destination buffer returns the real error (ERROR_NOACCESS), not a crash
 //   - the 7-argument save thunk forwards all arguments; TSY weight maths = SizeWorkerPools' float formula; SH refused off Wine
-#include "../src/readprobe.cpp"
-#include "../src/readfix.cpp"
+#include "../../loading/readprobe.cpp"
+#include "../../loading/readhook.cpp"
+#include "../../loading/readfix.cpp"
+#include "../../loading/bootio.cpp"
 
 #include <cstdarg>
 #include <cstdio>
@@ -19,8 +21,8 @@
 #include <vector>
 
 namespace prefetch {  // 1.7.26 PF observes reads through readprobe.cpp; tested by run_prefetch_harness.py
-bool Wants(const wchar_t*) { return false; }
-bool Start(const StartInfo&) { return false; }
+bool Wants(const ioctx::Ctx&) { return false; }
+bool Start(const ioctx::Ctx&) { return false; }
 void Note(int, void*, const void*, unsigned long) {}
 }  // namespace prefetch
 
@@ -253,18 +255,18 @@ int main() {
     *(void**)(img + readfix::kIatReadFile) = (void*)&ReadFile;
     *(void**)(img + readfix::kIatCreateFileW) = (void*)&CreateFileW;
     *(void**)(img + readfix::kIatCloseHandle) = (void*)&CloseHandle;
-    readprobe::g_thunks = readprobe::AllocNear((uintptr_t)img, (uintptr_t)img + kSize);
-    Check(readprobe::g_thunks != nullptr, "thunk page within 2 GB of the fake image");
+    hookpatch::Alloc(readprobe::g_page, (uintptr_t)img, (uintptr_t)img + kSize);
+    Check(readprobe::g_page.base != nullptr, "thunk page within 2 GB of the fake image");
 
     // ---- 1. the 7-argument save thunk ----
     {
-        CreateFn t = (CreateFn)(void*)readprobe::NewSaveThunk7((const void*)&Fake7);
+        CreateFn t = (CreateFn)(void*)hookpatch::KeepVolatilesThunk(readprobe::g_page, (const void*)&Fake7, 3);
         SECURITY_ATTRIBUTES sa{};
         HANDLE r = t(L"x", 0x11111111, 0x22, &sa, 0x33, 0x44444444, (HANDLE)(uintptr_t)0x55);
         Check(r == (HANDLE)(uintptr_t)0x777 && s_t7[0] == (uintptr_t)L"x" && s_t7[1] == 0x11111111 && s_t7[2] == 0x22 &&
                   s_t7[3] == (uintptr_t)&sa && s_t7[4] == 0x33 && s_t7[5] == 0x44444444 && s_t7[6] == 0x55,
               "7-arg save thunk forwards all 7 arguments and the result");
-        g_hookedOpen = (CreateFn)(void*)readprobe::NewSaveThunk7((const void*)&readfix::HkCreateFileW);
+        g_hookedOpen = (CreateFn)(void*)hookpatch::KeepVolatilesThunk(readprobe::g_page, (const void*)&readfix::HkCreateFileW, 3);
     }
 
     // ---- test tree: <tmp>\n3rf_<pid>\package\{a.bin 96 MB, b.bin 8 MB} + out.bin outside package ----
@@ -350,15 +352,19 @@ int main() {
     {
         VirtualAlloc(img + 0x4B72000, 0x1000, MEM_COMMIT, PAGE_READWRITE);
         VirtualAlloc(img + 0x314000, 0x1000, MEM_COMMIT, PAGE_READWRITE);
+        ioctx::Ctx bx;  // M3 I-F17: bootio takes the IO context (log, base, Wine)
+        bx.log = &Log;
+        bx.base = (uintptr_t)img;
+        bx.wine = GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") != nullptr;
         struct Case { int n, logical, cap, wantW; } cs[] = {{6, 16, 0, 7}, {6, 16, 10, 8}, {8, 16, 0, 9}, {4, 8, 0, 7}, {5, 12, 0, 6}};
         bool ok = true;
         for (const Case& c : cs) {
-            *(uint32_t*)(img + readfix::kPoolCount) = 3;
-            *(int32_t*)(img + readfix::kPoolWeight) = 4;
-            readfix::BootCfg bc;
+            *(uint32_t*)(img + bootio::kPoolCount) = 3;
+            *(int32_t*)(img + bootio::kPoolWeight) = 4;
+            bootio::BootCfg bc;
             bc.tsy = c.n;
-            readfix::BootTry((uintptr_t)img, bc, c.cap, (unsigned long)c.logical, &Log);
-            const int w = *(int32_t*)(img + readfix::kPoolWeight);
+            bootio::BootTry(bx, bc, c.cap, (unsigned long)c.logical);
+            const int w = *(int32_t*)(img + bootio::kPoolWeight);
             // SizeWorkerPools: base = clamp(logical, 6, cap or 32); pool 9: min(base, 12); count = cvttss2si(b / 13.0f * w)
             int base = c.logical > (c.cap ? c.cap : 32) ? (c.cap ? c.cap : 32) : c.logical < 6 ? 6 : c.logical;
             const int bi = base < 12 ? base : 12;
@@ -368,12 +374,12 @@ int main() {
             printf("    TSY n=%d logical=%d cap=%d -> weight %d -> %d threads\n", c.n, c.logical, c.cap, w, cnt);
         }
         Check(ok, "TSY: smallest weight giving the wanted thread count (SizeWorkerPools float formula)");
-        memcpy(img + readfix::kShSite, readfix::kShOrig, 5);
-        readfix::BootCfg bc;
+        memcpy(img + bootio::kShSite, bootio::kShOrig, 5);
+        bootio::BootCfg bc;
         bc.sh = true;
-        readfix::BootTry((uintptr_t)img, bc, 0, 16, &Log);
+        bootio::BootTry(bx, bc, 0, 16);
         const bool wine = GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") != nullptr;
-        Check(wine ? img[readfix::kShSite + 2] == 0 : memcmp(img + readfix::kShSite, readfix::kShOrig, 5) == 0,
+        Check(wine ? img[bootio::kShSite + 2] == 0 : memcmp(img + bootio::kShSite, bootio::kShOrig, 5) == 0,
               wine ? "SH: written under Wine" : "SH: refused on Windows, bytes untouched");
     }
 

@@ -5,7 +5,7 @@
 // Fake image (VirtualAlloc, PE header + kPfLoop bytes), fake resolver (gamerva::g_known = false). Linked with the real caves
 // (build\drawprep_caves.obj). Run by build.bat.
 #define _CRT_SECURE_NO_WARNINGS
-#include "../src/drawprep.cpp"
+#include "../../perf/drawprep.cpp"
 
 #include <cstdarg>
 #include <cstdio>

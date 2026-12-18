@@ -6,8 +6,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
-#include "osd.h"
-#include "hint_shapes.h"
+#include "../../overlay/osd.h"
+#include "../../perf/hint_shapes.h"
 
 namespace menu_style {
 

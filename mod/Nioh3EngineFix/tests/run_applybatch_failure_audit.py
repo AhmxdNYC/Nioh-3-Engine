@@ -22,7 +22,7 @@ baseline = subprocess.check_output(
 )
 setup = REPO / "tools" / "msvc" / "setup_x64.bat"
 if not setup.exists():
-    setup = pathlib.Path(r"C:\nioh3-engine\tools\msvc\setup_x64.bat")
+    setup = pathlib.Path(r"tools\msvc\setup_x64.bat")
 versions = [("prefix", baseline)]
 if args.source:
     versions.append(("fixed", args.source.read_text()))

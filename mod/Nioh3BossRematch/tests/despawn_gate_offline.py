@@ -3,12 +3,13 @@ actor table (a freed seal crashed the drain at Nioh3.exe+2BF847). Compiles the t
 from pathlib import Path
 import os, subprocess, sys, tempfile
 root = Path(__file__).resolve().parent.parent
-src = Path(sys.argv[1] if len(sys.argv) > 1 else root / 'src/bosslog.cpp').read_text(encoding='utf-8')
+src = Path(sys.argv[1] if len(sys.argv) > 1 else root / '../boss_rematch/bosslog.cpp').read_text(encoding='utf-8')
 def fn(start):
     i = src.index(start + ' {'); j = src.index('\n}', i)
     return src[i:j + 2]
 body = fn('void SealDeferRelease(const char* why)') + '\n' + fn('int SealQueueDespawn(uint64_t cap)')
-pre = r'''
+RVAS_H = '#include "' + (root / '../boss_rematch/common/game_rvas.h').as_posix() + '"\n'  # named RVAs the cut code uses (rewrite M10 P7)
+pre = RVAS_H + r'''
 #include <windows.h>
 #include <cstdint>
 #include <cstdio>

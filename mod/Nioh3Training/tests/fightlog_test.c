@@ -3,7 +3,7 @@
 #include <string.h>
 #undef NDEBUG
 #include <assert.h>
-#include "../src/fightlog.h"
+#include "../../common/fightlog.h"
 
 static FlClock C(int h, int mi, int s) {
     FlClock c; c.y = 2026; c.mo = 11; c.d = 2; c.h = h; c.mi = mi; c.s = s; return c;

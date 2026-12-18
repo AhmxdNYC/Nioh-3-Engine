@@ -4,7 +4,7 @@ from pathlib import Path
 import re, subprocess, sys, tempfile
 HERE = Path(__file__).resolve()
 BR = HERE.parents[1]; ROOT = HERE.parents[3]
-s = (BR / 'src/rematch.cpp').read_text(encoding='utf-8')
+s = (BR / '../boss_rematch/rematch.cpp').read_text(encoding='utf-8')
 def fn(sig):
     a = s.index(sig); e = s.index('{', a) + 1; d = 1
     while d:
@@ -12,7 +12,7 @@ def fn(sig):
     return s[a:e]
 # 1. registration and sites: both compass natives, resolved by name, group FIGHT.
 assert 'OnEntry("UI::SetCompassDestinationIndex", &HkDotIndex);' in s and 'OnEntry("UI::SetCompassDestination", &HkDot);' in s
-g = (BR / 'src/sites_gen.h').read_text(encoding='utf-8')
+g = (BR / '../boss_rematch/common/sites_gen.h').read_text(encoding='utf-8')
 for nm, rva in (('UI::SetCompassDestinationIndex', '0x23B7FD0'), ('UI::SetCompassDestination', '0xA3E0C8')):
     assert re.search(r'\{"%s", "FIGHT", kNative, %s, 5, "48 89 5C 24 10".*"%s"\}' % (re.escape(nm), rva, re.escape(nm)), g), nm
 # 2. production body: log-only, no g_fight gate (#106298: the lesson dot comes after the win retires the attempt), last three float
@@ -34,7 +34,7 @@ std::vector<std::string> logs;
 void Log(const char* f,...){char b[512];va_list a;va_start(a,f);vsnprintf(b,sizeof b,f,a);va_end(a);logs.push_back(b);}
 bool PlayerPos(float* p){if(!posOk)return false;memcpy(p,g_pos,16);return true;}
 uint32_t A[6]; uint16_t T[6]; int N;
-int LessonVmArgs(uint64_t,uint32_t* v,uint16_t* t,int m){for(int i=0;i<N&&i<m;i++){v[i]=A[i];t[i]=T[i];}return N;}
+int VmArgs(uint64_t,uint32_t* v,uint16_t* t,int m){for(int i=0;i<N&&i<m;i++){v[i]=A[i];t[i]=T[i];}return N;}
 uint32_t F(float f){uint32_t u;memcpy(&u,&f,4);return u;}
 void set4(uint32_t first,uint16_t ty0,float x,float y,float z){N=4;A[0]=first;T[0]=ty0;A[1]=F(x);A[2]=F(y);A[3]=F(z);T[1]=T[2]=T[3]=2;}
 static constexpr ULONGLONG kDotAfterMs = 120000;
@@ -79,7 +79,7 @@ assert 'white_dot.py' in walk and not re.search(r'\b7[56]\d{3}\b', walk), 'walk 
 LESSONS = {'RF5E5': 'A96CE28F8E68', 'RD759': 'E7923507DECC', 'R26F3': '23B6AC585823', 'RA0A1': '0AD2EFD76D68'}
 lfm = ROOT / 'data/extract/lfm'
 if not lfm.is_dir():
-    lfm = Path(r'C:\nioh3-engine\data\extract\lfm')
+    lfm = Path(r'data\extract\lfm')
 checked = 0
 if lfm.is_dir():
     sys.path.insert(0, str(ROOT / 're/scripts_re')); import lfm_disasm

@@ -16,8 +16,8 @@
 #include <cstring>
 #include <random>
 
-#include "../src/mlprobe.h"
-#include "../src/mpccheck.h"
+#include "../../perf/mlprobe.h"
+#include "../../perf/mpccheck.h"
 
 extern "C" {
 uint32_t MpcsInvoke(uint32_t cnt, uint32_t unused, uint32_t reachC, uint32_t depth);

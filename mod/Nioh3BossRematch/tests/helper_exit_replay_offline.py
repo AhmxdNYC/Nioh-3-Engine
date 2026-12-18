@@ -15,8 +15,8 @@ DEFAULT_LOGS = [
     'D:/nioh3-re/temp-archive/hand94621/logs/Nioh3BossRematch.log',
     'D:/nioh3-re/temp-archive/hand94740/logs/Nioh3BossRematch.log',
     'D:/nioh3-re/temp-archive/live95418/Nioh3BossRematch.log',
-    'C:/nioh3-engine/Temp/live96829/r0-Nioh3BossRematch.log',
-    'C:/nioh3-engine/Temp/live96829/rA-Nioh3BossRematch.log',
+    'Temp/live96829/r0-Nioh3BossRematch.log',
+    'Temp/live96829/rA-Nioh3BossRematch.log',
     'D:/nioh3-re/temp-archive/cf875-136981/Nioh3BossRematch.log',  # TASK #136981: CF875 helpers spawn with the seal (body parts)
 ]
 BOUND = re.compile(r'SealEndOnHit seal=([0-9A-F]+) core ([0-9A-F]+) bound [\d.]+ s after the press, (\d+) bursts seen so far: (\d+) hit bursts known')

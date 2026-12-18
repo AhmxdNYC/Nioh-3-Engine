@@ -31,7 +31,7 @@ static int nodeath_on, safe_calls, safe_on;
 #define PH_NODEATH_PROTECT() nodeath_on
 #define PH_SAFE_START() (++safe_calls, safe_on ? (g_tr.pp[1]=33) : 0)
 #define Log(...) ((void)0)
-#include "../src/player_recovery_tick.h"
+#include "../../training/player/player_recovery_tick.h"
 static void Reset(void){
  g_cfg_cantdie=1;hazard=0;native_ok=hp_ok=warp_ok=1;recovers=warps=0;
  player=1;hp=10;mx=100;g_ph_hazard_actor=g_ph_native_death_actor=g_ph_recovery_player=0;

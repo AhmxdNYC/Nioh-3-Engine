@@ -38,6 +38,7 @@ namespace Shrine {
                 if (fails == 0) ThirdPartySettingsTests(temp);
                 if (fails == 0) ForgePrefsAndAutoFixTests(temp);
                 if (fails == 0) ScenarioBCoexistenceTests(temp);
+                if (fails == 0) ManifestFeatureArchitectureTests(temp);
                 if (fails == 0) FixWindow(temp, shot);
                 Note(fails == 0 ? "SELFTEST " + PassCount() + "/" + PassCount() : "SELFTEST FAIL " + fails);
             } catch (Exception error) {
@@ -1262,7 +1263,32 @@ namespace Shrine {
                     && SaveSnapshotStore.List().Any(x => x.Label == "Auto-backup before restore"),
                     "SaveSnapshot restore recovers original bytes and creates automatic safety backup first");
 
-                // 5. Offline UpdateChecker + Tools tab UI + PNG capture
+                string fakeLib = Path.Combine(temp, "savelib-fake");
+                string fakeSlotData = Path.Combine(fakeLib, "slots", "BossLab", "data", "Savedata", "123456");
+                Directory.CreateDirectory(fakeSlotData);
+                File.WriteAllBytes(Path.Combine(fakeSlotData, "SAVEDATA00.BIN"), Enumerable.Repeat((byte)0x5A, 2048).ToArray());
+                File.WriteAllText(Path.Combine(fakeLib, "active.txt"), "BossLab", new UTF8Encoding(false));
+                SaveSnapshotStore.LibraryRootOverride = fakeLib;
+
+                var liveSum = SaveSnapshotStore.InspectLiveSaves();
+                Check(liveSum.Exists && liveSum.TotalFiles == 1 && liveSum.Slots.Count == 1,
+                    "SaveSnapshotStore.InspectLiveSaves discovers live Nioh 3 save slots");
+                var libSlots = SaveSnapshotStore.ListInGameLibrarySlots();
+                Check(libSlots.Count == 1 && libSlots[0].Name == "BossLab" && libSlots[0].IsActive,
+                    "SaveSnapshotStore.ListInGameLibrarySlots reads shared in-game Save Manager library");
+                string expZip = Path.Combine(temp, "snap-export.zip");
+                SaveSnapshotStore.ExportZip(s1.Snapshot, expZip);
+                Check(File.Exists(expZip) && new FileInfo(expZip).Length > 100,
+                    "SaveSnapshotStore.ExportZip writes portable zip backup");
+                SaveSnapshotStore.RestoreInGameLibrarySlot(libSlots[0]);
+                Check(new FileInfo(Path.Combine(fakeSave, "123456", "SAVEDATA00.BIN")).Length == 2048
+                    && SaveSnapshotStore.List().Any(x => x.Label.Contains("BossLab")),
+                    "RestoreInGameLibrarySlot switches live saves and creates automatic safety backup first");
+                SaveSnapshotStore.Delete(s2.Snapshot);
+                Check(!SaveSnapshotStore.List().Any(x => x.Id == s2.Snapshot.Id),
+                    "SaveSnapshotStore.Delete removes backup snapshot without touching live saves");
+
+                // 5. Offline UpdateChecker + Tools & Saves tab UI + PNG capture
                 UpdateChecker.FetchJsonOverride = () =>
                     "{\"tag_name\":\"v1.9.26\",\"html_url\":\"https://github.com/AhmxdNYC/Nioh-3-Engine/releases/tag/v1.9.26\",\"body\":\"- Fixed frame pacing\\n- Added Shrine Tools tab\"}";
                 var upd = UpdateChecker.Check(folder);
@@ -1277,9 +1303,14 @@ namespace Shrine {
                 Click(desktop.Find<Button>("TabTools"));
                 Check(desktop.ActiveTab == "tools" && desktop.Find<Grid>("ToolsView").Visibility == Visibility.Visible
                     && RowShows(desktop.Find<StackPanel>("ProfilesRows"), "Handheld 60")
-                    && RowShows(desktop.Find<StackPanel>("HealthRows"), "Game patch: DLC2 (v3.00.01)")
-                    && RowShows(desktop.Find<StackPanel>("SnapshotRows"), "Pre-DLC2"),
-                    "Tools tab renders Profiles, Health Check, and Save Snapshots cleanly");
+                    && RowShows(desktop.Find<StackPanel>("HealthRows"), "Game patch: DLC2 (v3.00.01)"),
+                    "Tools tab renders Profiles and Health Check cleanly");
+                Click(desktop.Find<Button>("TabSaves"));
+                Check(desktop.ActiveTab == "saves" && desktop.Find<Grid>("SavesView").Visibility == Visibility.Visible
+                    && RowShows(desktop.Find<StackPanel>("LiveSaveRows"), "123456")
+                    && RowShows(desktop.Find<StackPanel>("SnapshotRows"), "Pre-DLC2")
+                    && RowShows(desktop.Find<StackPanel>("InGameSaveLibRows"), "BossLab"),
+                    "Saves tab renders live save slots, named snapshots, and in-game Save Manager library cleanly");
                 desktop.Window.Close();
 
                 string toolsShot = Path.Combine(Path.GetDirectoryName(shot), "shrine-tools.png");
@@ -1294,6 +1325,7 @@ namespace Shrine {
             } finally {
                 SaveSnapshotStore.SaveRootOverride = null;
                 SaveSnapshotStore.StoreRootOverride = null;
+                SaveSnapshotStore.LibraryRootOverride = null;
                 UpdateChecker.FetchJsonOverride = null;
                 LiveBridge.GameRunningOverride = null;
             }
@@ -1947,33 +1979,49 @@ namespace Shrine {
                 Directory.CreateDirectory(d);
                 File.WriteAllBytes(Path.Combine(d, "Nioh3" + pm + ".dll"), Encoding.ASCII.GetBytes("PERF-" + pm));
             }
-            foreach (string sm in new[] { "BossRematch", "Training", "SoulCores", "StyleMeter" }) {
+            foreach (string sm in new[] { "Weather", "ColorFilters", "BossRematch", "Training", "SoulCores", "StyleMeter" }) {
                 string d = Path.Combine(packGame, "Mods", sm);
                 Directory.CreateDirectory(d);
                 File.WriteAllBytes(Path.Combine(d, "Nioh3" + sm + ".dll"), Encoding.ASCII.GetBytes("SIDE-" + sm));
             }
-            foreach (string ih in new[] { "DarkRealm", "BossInsert", "EnemyAI", "TokoyamiWatch" }) {
+            foreach (string ih in new[] { "DarkRealm", "BossInsert", "EnemyAI", "TokoyamiWatch", "ArtsProficiency", "PlayerLog" }) {
                 string d = Path.Combine(packGame, "Mods", ih);
                 Directory.CreateDirectory(d);
                 File.WriteAllBytes(Path.Combine(d, "Nioh3" + ih + ".dll"), Encoding.ASCII.GetBytes("HELPER-" + ih));
             }
+            // Stale unmanifested legacy UI/Menu DLL must NOT show up as a standalone mod card
+            string staleUiMenu = Path.Combine(packGame, "UI", "Menu");
+            Directory.CreateDirectory(staleUiMenu);
+            File.WriteAllBytes(Path.Combine(staleUiMenu, "Nioh3Menu.dll"), Encoding.ASCII.GetBytes("STALE-MENU"));
             var plib = new Library(packGame);
             var pmods = plib.Read();
             Check(!pmods.Any(m => m.Name.Equals("Nioh3Engine.asi", StringComparison.OrdinalIgnoreCase)),
                 "Layout-2 hides Nioh3Engine.asi root host loader from mod list");
-            Check(!pmods.Any(m => m.ModuleKey == "DarkRealm" || m.ModuleKey == "BossInsert" || m.ModuleKey == "EnemyAI" || m.ModuleKey == "TokoyamiWatch"),
-                "Layout-2 hides internal helper DLLs (DarkRealm, BossInsert, EnemyAI, TokoyamiWatch) from mod list");
+            Check(!pmods.Any(m => m.ModuleKey == "DarkRealm" || m.ModuleKey == "BossInsert" || m.ModuleKey == "EnemyAI" || m.ModuleKey == "TokoyamiWatch" || m.ModuleKey == "ArtsProficiency" || m.ModuleKey == "PlayerLog"),
+                "Layout-2 hides internal helper DLLs (including ArtsProficiency & PlayerLog) from mod list");
+            Check(!pmods.Any(m => m.Name.Equals("UI/Menu", StringComparison.OrdinalIgnoreCase)),
+                "Layout-2 hides stale unmanifested UI/Menu DLL from mod list");
+            var brMod = pmods.FirstOrDefault(m => m.ModuleKey == "BossRematch");
+            var wxMod = pmods.FirstOrDefault(m => m.ModuleKey == "Weather");
+            Check(brMod != null && brMod.DisplayName == "Boss Rematch" && !string.IsNullOrWhiteSpace(brMod.Description)
+                && wxMod != null && wxMod.DisplayName == "Weather & Time of Day" && wxMod.SubPackId == "subpack:qol" && wxMod.SubPackName == "QoL & Visuals",
+                "Built-in Layout-2 modules get human-readable display names, descriptions, and nested QoL/HUD/Combat sub-packs");
+            Check(Names.HumanizeModulePath("Mods/CustomComboMod") == "Custom Combo Mod",
+                "HumanizeModulePath converts manifest-less Mods/<CamelCase> keys into clean titles");
             var perfPack = pmods.Where(m => m.PackId == "pack:engine-fix").ToList();
             var sidePack = pmods.Where(m => m.PackId == "pack:side-mods").ToList();
             Check(perfPack.Count == 5 && perfPack.All(m => m.PackName == "Nioh 3 Engine Fix"),
                 "5 Performance/* modules group into Nioh 3 Engine Fix mod pack");
-            Check(sidePack.Count == 4 && sidePack.All(m => m.PackName == "Engine Fix Side Mods"),
-                "User-facing Mods/* modules group into Engine Fix Side Mods pack");
+            Check(sidePack.Count == 6 && sidePack.All(m => m.PackName == "Engine Fix Side Mods")
+                && sidePack.Count(m => m.SubPackId == "subpack:qol") == 2
+                && sidePack.Count(m => m.SubPackId == "subpack:hud") == 1
+                && sidePack.Count(m => m.SubPackId == "subpack:combat") == 3,
+                "User-facing Mods/* modules group into Engine Fix Side Mods with nested QoL & Visuals, HUD & Meters, and Combat & Practice sub-packs");
             // Toggling Training syncs internal helpers in Nioh3Engine.ini
             var trMod = sidePack.First(m => m.ModuleKey == "Training");
             plib.Toggle(trMod);
             string engIniTxt = File.ReadAllText(Path.Combine(packGame, "Nioh3Engine.ini"));
-            Check(engIniTxt.Contains("Training=0") && engIniTxt.Contains("DarkRealm=0") && engIniTxt.Contains("TokoyamiWatch=0"),
+            Check(engIniTxt.Contains("Training=0") && engIniTxt.Contains("DarkRealm=0") && engIniTxt.Contains("TokoyamiWatch=0") && engIniTxt.Contains("ArtsProficiency=0") && engIniTxt.Contains("PlayerLog=0"),
                 "Toggling Training off automatically syncs internal helper DLLs off in Nioh3Engine.ini");
             // Master TogglePack turns all 5 Performance modules off then back on
             int turnedOff = plib.TogglePack(perfPack, false);
@@ -2263,6 +2311,70 @@ namespace Shrine {
             BitConverter.GetBytes(timeDateStamp).CopyTo(buf, 0x88);
             BitConverter.GetBytes(0x00100000u).CopyTo(buf, 0x80 + 24 + 56);
             File.WriteAllBytes(path, buf);
+        }
+
+        static void ManifestFeatureArchitectureTests(string temp) {
+            string dir = Path.Combine(temp, "manifest-feature-arch");
+            Directory.CreateDirectory(dir);
+            File.WriteAllBytes(Path.Combine(dir, "Nioh3.exe"), new byte[] { 0x4D, 0x5A });
+            File.WriteAllBytes(Path.Combine(dir, "Nioh3Engine.asi"), Encoding.ASCII.GetBytes("ENGINE-ASI"));
+            string efDir = Path.Combine(dir, "Performance", "EngineFix");
+            string camDir = Path.Combine(dir, "Mods", "CamKi");
+            string customDir = Path.Combine(dir, "Mods", "AudioTweak");
+            Directory.CreateDirectory(efDir);
+            Directory.CreateDirectory(camDir);
+            Directory.CreateDirectory(customDir);
+            File.WriteAllBytes(Path.Combine(efDir, "Nioh3EngineFix.dll"), Encoding.ASCII.GetBytes("EF-DLL"));
+            File.WriteAllText(Path.Combine(efDir, "Nioh3EngineFix.ini"),
+                "[General]\r\n; keep comment\r\nAutoContinueLoad=0\r\n[Menu]\r\nGameMenuRepeat=1\r\nControllerDisplay=0\r\n",
+                new UTF8Encoding(false));
+            File.WriteAllText(Path.Combine(efDir, "manifest.ini"),
+                "[Mod]\r\nName=EngineFix\r\nDisplayName=Nioh 3 Engine Fix\r\nDll=Nioh3EngineFix.dll\r\nIni=Nioh3EngineFix.ini\r\nIniIn=mod\r\nPack=Nioh 3 Engine Fix\r\n"
+                + "[Feature]\r\nId=GameMenuRepeat\r\nDisplayName=Game Menu Hold & Stick Scroll\r\nDescription=Hold D-pad and left stick in menus\r\nPack=Engine Fix Side Mods\r\nSubPack=QoL & Visuals\r\nSection=Menu\r\nKey=GameMenuRepeat\r\nDefault=1\r\nLive=1\r\n"
+                + "[Feature]\r\nId=ControllerDisplay\r\nDisplayName=Controller Overlay\r\nDescription=Live controller overlay\r\nPack=Engine Fix Side Mods\r\nSubPack=HUD & Meters\r\nSection=Menu\r\nKey=ControllerDisplay\r\nDefault=0\r\nLive=1\r\n",
+                new UTF8Encoding(false));
+            File.WriteAllBytes(Path.Combine(camDir, "Nioh3CamKiProbe.dll"), Encoding.ASCII.GetBytes("CAM-DLL"));
+            File.WriteAllText(Path.Combine(camDir, "manifest.ini"),
+                "[Mod]\r\nName=CamKi\r\nDisplayName=Camera Customization\r\nDescription=Custom camera controls\r\nDll=Nioh3CamKiProbe.dll\r\nPack=Engine Fix Side Mods\r\nSubPack=QoL & Visuals\r\n",
+                new UTF8Encoding(false));
+            File.WriteAllBytes(Path.Combine(customDir, "AudioTweak.dll"), Encoding.ASCII.GetBytes("AUD-DLL"));
+            File.WriteAllText(Path.Combine(customDir, "manifest.ini"),
+                "[Mod]\r\nName=AudioTweak\r\nDisplayName=Audio Tweak\r\nDescription=Future community subpack test\r\nDll=AudioTweak.dll\r\nPack=Engine Fix Side Mods\r\nSubPack=Audio & UI\r\n",
+                new UTF8Encoding(false));
+
+            var lib = new Library(dir);
+            var mods = lib.Read();
+            var cam = mods.FirstOrDefault(m => m.Name == "Mods/CamKi");
+            Check(cam != null && cam.DisplayName == "Camera Customization" && cam.SubPackId == "subpack:qol" && cam.SubPackName == "QoL & Visuals",
+                "CamKi manifest loads as Camera Customization under QoL & Visuals");
+            var aud = mods.FirstOrDefault(m => m.Name == "Mods/AudioTweak");
+            Check(aud != null && aud.PackId == "pack:side-mods" && aud.SubPackId == "subpack:audio-ui" && aud.SubPackName == "Audio & UI",
+                "future manifest SubPack creates dynamic nested subpack without hardcoding");
+            var gmr = mods.FirstOrDefault(m => m.Name == "Feature/EngineFix/GameMenuRepeat");
+            var ctl = mods.FirstOrDefault(m => m.Name == "Feature/EngineFix/ControllerDisplay");
+            Check(gmr != null && gmr.IsFeature && gmr.Enabled && gmr.SubPackId == "subpack:qol" && gmr.FeatureLive,
+                "EngineFix [Feature] GameMenuRepeat discovered under QoL & Visuals with live flag and ON state");
+            Check(ctl != null && ctl.IsFeature && !ctl.Enabled && ctl.SubPackId == "subpack:hud",
+                "EngineFix [Feature] ControllerDisplay discovered under HUD & Meters with OFF state");
+
+            // Toggle feature writes INI atomically while preserving comments and signals .shrine-reload when running
+            var prevRunning = LiveBridge.GameRunningOverride;
+            try {
+                LiveBridge.GameRunningOverride = () => true;
+                Check(!lib.Toggle(gmr), "toggling GameMenuRepeat turns it Off");
+                string iniText = File.ReadAllText(Path.Combine(efDir, "Nioh3EngineFix.ini"));
+                Check(iniText.Contains("GameMenuRepeat=0") && iniText.Contains("; keep comment") && File.Exists(Path.Combine(efDir, LiveBridge.ReloadTriggerFile)),
+                    "feature toggle updates EngineFix INI preserving comments and writes .shrine-reload live trigger");
+                Check(lib.Toggle(ctl), "toggling ControllerDisplay turns it On");
+                Check(File.ReadAllText(Path.Combine(efDir, "Nioh3EngineFix.ini")).Contains("ControllerDisplay=1"),
+                    "ControllerDisplay toggle persists to EngineFix INI");
+            } finally {
+                LiveBridge.GameRunningOverride = prevRunning;
+            }
+
+            bool refusedDelete = false;
+            try { lib.Delete(gmr, false); } catch (IOException) { refusedDelete = true; }
+            Check(refusedDelete, "built-in manifest [Feature] refuses file deletion safely");
         }
 
         static List<TextBlock> WalkTextBlocks(object node) {

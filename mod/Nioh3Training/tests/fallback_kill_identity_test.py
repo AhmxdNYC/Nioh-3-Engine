@@ -57,13 +57,18 @@ int main(void){
 }
 '''
 cmd=s[s.index('} else if (!strcmp(op, "killid"))'):s.index('} else if (!strcmp(op, "fnowchr"))')]
-assert 'ActorByHandle((uint32_t)a[0])' in cmd and 'no actor with id' in cmd and 'return;' in cmd
-assert 'g_dead_id = g_bm.id' in fn('static __attribute__((noinline)) void BossTick(void)')
-assert 'g_watch_id = r' in fn('static void ArenaTick(void)')
-assert 'BossModeBegin(r, g_cfg_notify)' in fn('static void ArenaTick(void)')
+# #162913 codegen recut undid the Exec / ExecWorldCmd / BossTick / ArenaTick splits: killid, the kill paths and the spawn path are inline again.
+assert 'ActorByHandle((uint32_t)a[0])' in cmd and 'no actor with id' in cmd
+assert cmd.index('no actor with id') < cmd.index('return;') < cmd.index('Grva(0x786C84)')  # a wrong (catalogue) id returns before EnemyForceKill
+bt=fn('static __attribute__((noinline)) void BossTick(void)')
+assert bt.count('g_dead_id = g_bm.id') == 3  # HP-0 stable, gone at low HP, end of fight
+# #164661 split the ArenaTick spawn block into ArenaSpawn (CreateDynamic + boss start); the watch id and BossModeBegin live there now.
+at=fn('static inline __attribute__((always_inline)) void ArenaSpawn(')
+assert 'ArenaSpawn(b, owner, now, dt);' in fn('static void ArenaTick(void) {')
+assert 'g_watch_id = r' in at and 'BossModeBegin(r, g_cfg_notify)' in at
 with tempfile.TemporaryDirectory() as folder:
  p=Path(folder);src=p/'identity.c';exe=p/'identity.exe'
- names=['static int FallbackMulti(', 'static int RosterDefeat(', 'static int RosterNextIndex(', 'static int FallbackDedupe(void) {', 'static int FightFinish(', 'static int FallbackNext(', 'static void FallbackSpawn(', 'static uint64_t ActorByHandle(uint32_t h) {', 'static void BossKilledNow(uint64_t a, const char* why) {', 'static void TrainTick(void)']
+ names=['static int FallbackMulti(', 'static int RosterDefeat(', 'static int RosterNextIndex(', 'static int FallbackDedupe(void) {', 'static int FightFinish(', 'static int FallbackNext(', 'static void FallbackSpawn(', 'static uint64_t ActorByHandle(uint32_t h) {', 'static void BossKilledNow(uint64_t a, const char* why) {', 'static inline __attribute__((always_inline)) void TrainNoDeathTick(DWORD now) {', 'static inline __attribute__((always_inline)) void TrainBeatenTick(DWORD now) {', 'static inline __attribute__((always_inline)) void TrainBodyFadeTick(DWORD now) {', 'static void TrainTick(void)']
  src.write_text(pre+b['header']+b['state']+'\n'+''.join(fn(x) for x in names)+main)
  subprocess.run([sys.executable,'-m','ziglang','cc','-O2','-UNDEBUG',str(src),'-o',str(exe)],check=True)
  subprocess.run([str(exe)],check=True)

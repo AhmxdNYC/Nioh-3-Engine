@@ -1,9 +1,10 @@
 """Human #122020: in a Practice arena session the arena world's own characters near the boss spot are AI-held (they killed the Training
 dummy in the Dojo) and released when the session ends; a load drops the list without touching freed actors. Runs the production ByTick /
 ByRelease source against a fake actor table."""
+import sys as _sys; from pathlib import Path as _P; _sys.path.insert(0, str(_P(__file__).resolve().parent)); from training_source import training_source
 from pathlib import Path
 import subprocess, sys, tempfile
-s = (Path(__file__).resolve().parents[1] / 'src/training.c').read_text()
+s = training_source()
 a = s.index('enum { BY_MAX = 64 };'); b = s.index('static void BhTick(void) {', a)
 prod = s[a:b]
 pre = r'''

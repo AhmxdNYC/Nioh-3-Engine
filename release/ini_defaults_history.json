@@ -1,0 +1,6374 @@
+{
+ "Nioh3BossRematch": {
+  "keys": {
+   "debug\u001fbosslog": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "BossLog",
+    "sec": "Debug"
+   },
+   "debug\u001finvlog": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "InvLog",
+    "sec": "Debug"
+   },
+   "debug\u001frematchlog": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "RematchLog",
+    "sec": "Debug"
+   },
+   "general\u001fdecryptwaitseconds": {
+    "hist": [
+     [
+      10800,
+      "120"
+     ]
+    ],
+    "key": "DecryptWaitSeconds",
+    "sec": "General"
+   },
+   "general\u001fenabled": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "Enabled",
+    "sec": "General"
+   },
+   "menu\u001fhotkey": {
+    "hist": [
+     [
+      10800,
+      "F7"
+     ]
+    ],
+    "key": "Hotkey",
+    "sec": "Menu"
+   },
+   "menu\u001foverlay": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "Overlay",
+    "sec": "Menu"
+   },
+   "menu\u001fpadgesture": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "PadGesture",
+    "sec": "Menu"
+   },
+   "rematch\u001fanyboss": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "AnyBoss",
+    "sec": "Rematch"
+   },
+   "rematch\u001farenacapture": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "ArenaCapture",
+    "sec": "Rematch"
+   },
+   "rematch\u001farenas": {
+    "hist": [
+     [
+      10800,
+      "Nioh3BossRematch_arenas.tsv"
+     ]
+    ],
+    "key": "Arenas",
+    "sec": "Rematch"
+   },
+   "rematch\u001fcatalog": {
+    "hist": [
+     [
+      10800,
+      "Nioh3BossRematch_bosses.tsv"
+     ]
+    ],
+    "key": "Catalog",
+    "sec": "Rematch"
+   },
+   "rematch\u001fdirectstart": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "DirectStart",
+    "sec": "Rematch"
+   },
+   "rematch\u001fenable": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "Enable",
+    "sec": "Rematch"
+   },
+   "rematch\u001ffightagaindirect": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10819,
+      "0"
+     ]
+    ],
+    "key": "FightAgainDirect",
+    "sec": "Rematch"
+   },
+   "rematch\u001ffightnow": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "FightNow",
+    "sec": "Rematch"
+   },
+   "rematch\u001ffightnowspawn": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "FightNowSpawn",
+    "sec": "Rematch"
+   },
+   "rematch\u001ffightnowwarp": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "FightNowWarp",
+    "sec": "Rematch"
+   },
+   "rematch\u001ffightnudgems": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10807,
+      "1000"
+     ]
+    ],
+    "key": "FightNudgeMs",
+    "sec": "Rematch"
+   },
+   "rematch\u001ffightsettlems": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10807,
+      "1000"
+     ]
+    ],
+    "key": "FightSettleMs",
+    "sec": "Rematch"
+   },
+   "rematch\u001fhiddenduels": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "HiddenDuels",
+    "sec": "Rematch"
+   },
+   "rematch\u001fignoreprogress": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10807,
+      "0"
+     ]
+    ],
+    "key": "IgnoreProgress",
+    "sec": "Rematch"
+   },
+   "rematch\u001fkeepgearinarenas": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10805,
+      "1"
+     ]
+    ],
+    "key": "KeepGearInArenas",
+    "sec": "Rematch"
+   },
+   "rematch\u001flevelsync": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10847,
+      "0"
+     ]
+    ],
+    "key": "LevelSync",
+    "sec": "Rematch"
+   },
+   "rematch\u001fselftest": {
+    "hist": [
+     [
+      10800,
+      ""
+     ]
+    ],
+    "key": "SelfTest",
+    "sec": "Rematch"
+   },
+   "rematch\u001fselftestholdms": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10819,
+      "4000"
+     ]
+    ],
+    "key": "SelfTestHoldMs",
+    "sec": "Rematch"
+   },
+   "rematch\u001fselftestplaceat": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10819,
+      ""
+     ]
+    ],
+    "key": "SelfTestPlaceAt",
+    "sec": "Rematch"
+   },
+   "rematch\u001fselfteststagedfinal": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10819,
+      "0"
+     ]
+    ],
+    "key": "SelfTestStagedFinal",
+    "sec": "Rematch"
+   },
+   "rematch\u001fshowall": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "ShowAll",
+    "sec": "Rematch"
+   },
+   "rematch\u001fshowunverified": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "ShowUnverified",
+    "sec": "Rematch"
+   },
+   "rematch\u001fteleportcoverreleasems": {
+    "hist": [
+     [
+      10800,
+      "-2"
+     ]
+    ],
+    "key": "TeleportCoverReleaseMs",
+    "sec": "Rematch"
+   },
+   "rematch\u001fteleportfastload": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "TeleportFastLoad",
+    "sec": "Rematch"
+   },
+   "rematch\u001fteleportgatems": {
+    "hist": [
+     [
+      10800,
+      "300"
+     ]
+    ],
+    "key": "TeleportGateMs",
+    "sec": "Rematch"
+   },
+   "rematch\u001fteleportloadingscreenendms": {
+    "hist": [
+     [
+      10800,
+      "-2"
+     ]
+    ],
+    "key": "TeleportLoadingScreenEndMs",
+    "sec": "Rematch"
+   },
+   "rematch\u001fverified": {
+    "hist": [
+     [
+      10800,
+      "Nioh3BossRematch_verified.tsv"
+     ]
+    ],
+    "key": "Verified",
+    "sec": "Rematch"
+   },
+   "remote\u001fhostedfighttest": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "HostedFightTest",
+    "sec": "Remote"
+   },
+   "remote\u001fpipe": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "Pipe",
+    "sec": "Remote"
+   },
+   "sealdur\u001f2f4f8": {
+    "hist": [
+     [
+      10800,
+      "4059"
+     ]
+    ],
+    "key": "2F4F8",
+    "sec": "SealDur"
+   },
+   "sealdur\u001f30744": {
+    "hist": [
+     [
+      10800,
+      "2284"
+     ]
+    ],
+    "key": "30744",
+    "sec": "SealDur"
+   },
+   "sealdur\u001f55141": {
+    "hist": [
+     [
+      10800,
+      "4577"
+     ]
+    ],
+    "key": "55141",
+    "sec": "SealDur"
+   },
+   "sealdur\u001f56359": {
+    "hist": [
+     [
+      10800,
+      "3948"
+     ]
+    ],
+    "key": "56359",
+    "sec": "SealDur"
+   },
+   "sealdur\u001f60b86": {
+    "hist": [
+     [
+      10800,
+      "3192"
+     ]
+    ],
+    "key": "60B86",
+    "sec": "SealDur"
+   },
+   "sealdur\u001f62147": {
+    "hist": [
+     [
+      10800,
+      "3125"
+     ]
+    ],
+    "key": "62147",
+    "sec": "SealDur"
+   },
+   "sealdur\u001f78f80": {
+    "hist": [
+     [
+      10800,
+      "3179"
+     ]
+    ],
+    "key": "78F80",
+    "sec": "SealDur"
+   },
+   "sealdur\u001f92e03": {
+    "hist": [
+     [
+      10800,
+      "2727"
+     ]
+    ],
+    "key": "92E03",
+    "sec": "SealDur"
+   },
+   "sealdur\u001fa2acb": {
+    "hist": [
+     [
+      10800,
+      "2676"
+     ]
+    ],
+    "key": "A2ACB",
+    "sec": "SealDur"
+   },
+   "sealdur\u001fa4029": {
+    "hist": [
+     [
+      10800,
+      "3852"
+     ]
+    ],
+    "key": "A4029",
+    "sec": "SealDur"
+   },
+   "sealhits\u001f2f4f8": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "2F4F8",
+    "sec": "SealHits"
+   },
+   "sealhits\u001f30744": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "30744",
+    "sec": "SealHits"
+   },
+   "sealhits\u001f54d10": {
+    "hist": [
+     [
+      10800,
+      "4"
+     ]
+    ],
+    "key": "54D10",
+    "sec": "SealHits"
+   },
+   "sealhits\u001f55141": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "55141",
+    "sec": "SealHits"
+   },
+   "sealhits\u001f56359": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "56359",
+    "sec": "SealHits"
+   },
+   "sealhits\u001f60b86": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "60B86",
+    "sec": "SealHits"
+   },
+   "sealhits\u001f62147": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "62147",
+    "sec": "SealHits"
+   },
+   "sealhits\u001f78f80": {
+    "hist": [
+     [
+      10800,
+      "3"
+     ]
+    ],
+    "key": "78F80",
+    "sec": "SealHits"
+   },
+   "sealhits\u001f92e03": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "92E03",
+    "sec": "SealHits"
+   },
+   "sealhits\u001fa9f39": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "A9F39",
+    "sec": "SealHits"
+   },
+   "sealhitsa\u001f56359": {
+    "hist": [
+     [
+      10800,
+      "3"
+     ]
+    ],
+    "key": "56359",
+    "sec": "SealHitsA"
+   },
+   "sealhitsa\u001f92e03": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "92E03",
+    "sec": "SealHitsA"
+   },
+   "seallasthit\u001f2f4f8": {
+    "hist": [
+     [
+      10800,
+      "2609"
+     ]
+    ],
+    "key": "2F4F8",
+    "sec": "SealLastHit"
+   },
+   "seallasthit\u001f30744": {
+    "hist": [
+     [
+      10800,
+      "1500"
+     ]
+    ],
+    "key": "30744",
+    "sec": "SealLastHit"
+   },
+   "seallasthit\u001f55141": {
+    "hist": [
+     [
+      10800,
+      "3480"
+     ]
+    ],
+    "key": "55141",
+    "sec": "SealLastHit"
+   },
+   "seallasthit\u001f56359": {
+    "hist": [
+     [
+      10800,
+      "4250"
+     ]
+    ],
+    "key": "56359",
+    "sec": "SealLastHit"
+   },
+   "seallasthit\u001f60b86": {
+    "hist": [
+     [
+      10800,
+      "3160"
+     ]
+    ],
+    "key": "60B86",
+    "sec": "SealLastHit"
+   },
+   "seallasthit\u001f62147": {
+    "hist": [
+     [
+      10800,
+      "1870"
+     ]
+    ],
+    "key": "62147",
+    "sec": "SealLastHit"
+   },
+   "seallasthit\u001f78f80": {
+    "hist": [
+     [
+      10800,
+      "2181"
+     ]
+    ],
+    "key": "78F80",
+    "sec": "SealLastHit"
+   },
+   "seallasthit\u001f92e03": {
+    "hist": [
+     [
+      10800,
+      "1231"
+     ]
+    ],
+    "key": "92E03",
+    "sec": "SealLastHit"
+   },
+   "seallasthit\u001fa2acb": {
+    "hist": [
+     [
+      10800,
+      "1421"
+     ]
+    ],
+    "key": "A2ACB",
+    "sec": "SealLastHit"
+   },
+   "seallasthita\u001f56359": {
+    "hist": [
+     [
+      10800,
+      "2232"
+     ]
+    ],
+    "key": "56359",
+    "sec": "SealLastHitA"
+   },
+   "seallasthita\u001f92e03": {
+    "hist": [
+     [
+      10800,
+      "1854"
+     ]
+    ],
+    "key": "92E03",
+    "sec": "SealLastHitA"
+   },
+   "soulcore\u001fcamerafollowvertical": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10811,
+      "1"
+     ]
+    ],
+    "key": "CameraFollowVertical",
+    "sec": "SoulCore"
+   },
+   "soulcore\u001fcameraonyokai": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10862,
+      "1"
+     ]
+    ],
+    "key": "CameraOnYokai",
+    "sec": "SoulCore"
+   },
+   "soulcore\u001fcamerasizemaxpct": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10862,
+      "300"
+     ]
+    ],
+    "key": "CameraSizeMaxPct",
+    "sec": "SoulCore"
+   },
+   "spirit\u001fattackcancel": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "AttackCancel",
+    "sec": "Spirit"
+   },
+   "spirit\u001fequipdiff": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "EquipDiff",
+    "sec": "Spirit"
+   },
+   "spirit\u001ffastsummonendspeed": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10844,
+      "6"
+     ]
+    ],
+    "key": "FastSummonEndSpeed",
+    "sec": "Spirit"
+   },
+   "spirit\u001ffastsummonplayerspeed": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10854,
+      "2"
+     ]
+    ],
+    "key": "FastSummonPlayerSpeed",
+    "sec": "Spirit"
+   },
+   "spirit\u001ffastsummonposems": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10852,
+      "200"
+     ]
+    ],
+    "key": "FastSummonPoseMs",
+    "sec": "Spirit"
+   },
+   "spirit\u001ffastsummonspawncm": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10854,
+      "0"
+     ]
+    ],
+    "key": "FastSummonSpawnCm",
+    "sec": "Spirit"
+   },
+   "spirit\u001ffastsummonspawnearlyf": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10854,
+      "0"
+     ]
+    ],
+    "key": "FastSummonSpawnEarlyF",
+    "sec": "Spirit"
+   },
+   "spirit\u001ffastsummonspawnsidecm": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10854,
+      "0"
+     ]
+    ],
+    "key": "FastSummonSpawnSideCm",
+    "sec": "Spirit"
+   },
+   "spirit\u001ffastsummonspeed": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10844,
+      "0"
+     ]
+    ],
+    "key": "FastSummonSpeed",
+    "sec": "Spirit"
+   },
+   "spirit\u001ffastsummonstartspeed": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10844,
+      "1"
+     ]
+    ],
+    "key": "FastSummonStartSpeed",
+    "sec": "Spirit"
+   },
+   "spirit\u001ffastthrow": {
+    "hist": [
+     [
+      10800,
+      "8"
+     ]
+    ],
+    "key": "FastThrow",
+    "sec": "Spirit"
+   },
+   "spirit\u001fformafterhitspeed": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10854,
+      "3"
+     ]
+    ],
+    "key": "FormAfterHitSpeed",
+    "sec": "Spirit"
+   },
+   "spirit\u001fformattach": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "FormAttach",
+    "sec": "Spirit"
+   },
+   "spirit\u001fformattackopacity": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10854,
+      "60"
+     ]
+    ],
+    "key": "FormAttackOpacity",
+    "sec": "Spirit"
+   },
+   "spirit\u001fformcommit": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "FormCommit",
+    "sec": "Spirit"
+   },
+   "spirit\u001fformcoresmove": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10850,
+      "8D402:1"
+     ]
+    ],
+    "key": "FormCoresMove",
+    "sec": "Spirit"
+   },
+   "spirit\u001fformcoresoff": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10811,
+      ""
+     ]
+    ],
+    "key": "FormCoresOff",
+    "sec": "Spirit"
+   },
+   "spirit\u001fformcorespeed": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10850,
+      "8D402:13"
+     ]
+    ],
+    "key": "FormCoreSpeed",
+    "sec": "Spirit"
+   },
+   "spirit\u001fformcrouchcancel": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10826,
+      "200"
+     ]
+    ],
+    "key": "FormCrouchCancel",
+    "sec": "Spirit"
+   },
+   "spirit\u001fformcrouchcancelkeepcore": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10826,
+      "1"
+     ]
+    ],
+    "key": "FormCrouchCancelKeepCore",
+    "sec": "Spirit"
+   },
+   "spirit\u001fformfollowseal": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "FormFollowSeal",
+    "sec": "Spirit"
+   },
+   "spirit\u001fformhide": {
+    "hist": [
+     [
+      10800,
+      "4"
+     ]
+    ],
+    "key": "FormHide",
+    "sec": "Spirit"
+   },
+   "spirit\u001fformhideactlog": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "FormHideActLog",
+    "sec": "Spirit"
+   },
+   "spirit\u001fformhidedelayms": {
+    "hist": [
+     [
+      10800,
+      "400"
+     ]
+    ],
+    "key": "FormHideDelayMs",
+    "sec": "Spirit"
+   },
+   "spirit\u001fformhidepress": {
+    "hist": [
+     [
+      10800,
+      "2"
+     ]
+    ],
+    "key": "FormHidePress",
+    "sec": "Spirit"
+   },
+   "spirit\u001fformhideuntilend": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "FormHideUntilEnd",
+    "sec": "Spirit"
+   },
+   "spirit\u001fformhugeshrinkpct": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10854,
+      "15"
+     ]
+    ],
+    "key": "FormHugeShrinkPct",
+    "sec": "Spirit"
+   },
+   "spirit\u001fformhugetriggerx": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10854,
+      "6"
+     ]
+    ],
+    "key": "FormHugeTriggerX",
+    "sec": "Spirit"
+   },
+   "spirit\u001fformkey": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "FormKey",
+    "sec": "Spirit"
+   },
+   "spirit\u001fformpin": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "FormPin",
+    "sec": "Spirit"
+   },
+   "spirit\u001fformpreloadcores": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10844,
+      "1"
+     ]
+    ],
+    "key": "FormPreloadCores",
+    "sec": "Spirit"
+   },
+   "spirit\u001fformpreloadsmoke": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10854,
+      "1"
+     ]
+    ],
+    "key": "FormPreloadSmoke",
+    "sec": "Spirit"
+   },
+   "spirit\u001fformscaleattacks": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10854,
+      "1"
+     ]
+    ],
+    "key": "FormScaleAttacks",
+    "sec": "Spirit"
+   },
+   "spirit\u001fformshrink": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10854,
+      "1"
+     ]
+    ],
+    "key": "FormShrink",
+    "sec": "Spirit"
+   },
+   "spirit\u001fformshrinkpct": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10854,
+      "20"
+     ]
+    ],
+    "key": "FormShrinkPct",
+    "sec": "Spirit"
+   },
+   "spirit\u001fformsizetriggerx": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10854,
+      "2.5"
+     ]
+    ],
+    "key": "FormSizeTriggerX",
+    "sec": "Spirit"
+   },
+   "spirit\u001fformslot0": {
+    "hist": [
+     [
+      10800,
+      "9"
+     ]
+    ],
+    "key": "FormSlot0",
+    "sec": "Spirit"
+   },
+   "spirit\u001fformsteer": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10844,
+      "0"
+     ]
+    ],
+    "key": "FormSteer",
+    "sec": "Spirit"
+   },
+   "spirit\u001fformsteercm": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10844,
+      "10"
+     ]
+    ],
+    "key": "FormSteerCm",
+    "sec": "Spirit"
+   },
+   "spirit\u001fformsteermove": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10844,
+      "5"
+     ]
+    ],
+    "key": "FormSteerMove",
+    "sec": "Spirit"
+   },
+   "spirit\u001fformsteerspeed": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10850,
+      "1500"
+     ]
+    ],
+    "key": "FormSteerSpeed",
+    "sec": "Spirit"
+   },
+   "spirit\u001fformsteertravelcm": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10844,
+      "300"
+     ]
+    ],
+    "key": "FormSteerTravelCm",
+    "sec": "Spirit"
+   },
+   "spirit\u001forbskip": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "OrbSkip",
+    "sec": "Spirit"
+   },
+   "spirit\u001fpartprobe": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "PartProbe",
+    "sec": "Spirit"
+   },
+   "spirit\u001fprobes": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "Probes",
+    "sec": "Spirit"
+   },
+   "spirit\u001fsealbodyopacity": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10850,
+      "60"
+     ]
+    ],
+    "key": "SealBodyOpacity",
+    "sec": "Spirit"
+   },
+   "spirit\u001fsealcoversmoke": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "SealCoverSmoke",
+    "sec": "Spirit"
+   },
+   "spirit\u001fsealdefer": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "SealDefer",
+    "sec": "Spirit"
+   },
+   "spirit\u001fsealendonhit": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "SealEndOnHit",
+    "sec": "Spirit"
+   },
+   "spirit\u001fsealendonidle": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "SealEndOnIdle",
+    "sec": "Spirit"
+   },
+   "spirit\u001fsealexitaftershotms": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10844,
+      "700"
+     ],
+     [
+      10850,
+      "0"
+     ]
+    ],
+    "key": "SealExitAfterShotMs",
+    "sec": "Spirit"
+   },
+   "spirit\u001fsealexitatlasthitms": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10811,
+      "0"
+     ]
+    ],
+    "key": "SealExitAtLastHitMs",
+    "sec": "Spirit"
+   },
+   "spirit\u001fsealexitendpct": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10844,
+      "80"
+     ],
+     [
+      10854,
+      "100"
+     ]
+    ],
+    "key": "SealExitEndPct",
+    "sec": "Spirit"
+   },
+   "spirit\u001fsealexitfx": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "SealExitFx",
+    "sec": "Spirit"
+   },
+   "spirit\u001fsealexitfxid": {
+    "hist": [
+     [
+      10800,
+      "62548,62557"
+     ]
+    ],
+    "key": "SealExitFxId",
+    "sec": "Spirit"
+   },
+   "spirit\u001fsealexitonhelperms": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10821,
+      "150"
+     ],
+     [
+      10844,
+      "0"
+     ]
+    ],
+    "key": "SealExitOnHelperMs",
+    "sec": "Spirit"
+   },
+   "spirit\u001fsealexitrevealms": {
+    "hist": [
+     [
+      10800,
+      "100"
+     ]
+    ],
+    "key": "SealExitRevealMs",
+    "sec": "Spirit"
+   },
+   "spirit\u001fsealexitsettlems": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10844,
+      "200"
+     ]
+    ],
+    "key": "SealExitSettleMs",
+    "sec": "Spirit"
+   },
+   "spirit\u001fsealexitsmokeatms": {
+    "hist": [
+     [
+      10800,
+      "1450"
+     ]
+    ],
+    "key": "SealExitSmokeAtMs",
+    "sec": "Spirit"
+   },
+   "spirit\u001fsealexitsmokefwd": {
+    "hist": [
+     [
+      10800,
+      "100"
+     ]
+    ],
+    "key": "SealExitSmokeFwd",
+    "sec": "Spirit"
+   },
+   "spirit\u001fsealexitsmokerepeatms": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "SealExitSmokeRepeatMs",
+    "sec": "Spirit"
+   },
+   "spirit\u001fsealexitsmokeside": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "SealExitSmokeSide",
+    "sec": "Spirit"
+   },
+   "spirit\u001fsealexityokaihidems": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "SealExitYokaiHideMs",
+    "sec": "Spirit"
+   },
+   "spirit\u001fsealexitzero": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10850,
+      "1"
+     ]
+    ],
+    "key": "SealExitZero",
+    "sec": "Spirit"
+   },
+   "spirit\u001fsealghostexit": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "SealGhostExit",
+    "sec": "Spirit"
+   },
+   "spirit\u001fsealghostfadems": {
+    "hist": [
+     [
+      10800,
+      "250"
+     ]
+    ],
+    "key": "SealGhostFadeMs",
+    "sec": "Spirit"
+   },
+   "spirit\u001fsealidleend": {
+    "hist": [
+     [
+      10800,
+      "2"
+     ]
+    ],
+    "key": "SealIdleEnd",
+    "sec": "Spirit"
+   },
+   "spirit\u001fsealidlehold": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "SealIdleHold",
+    "sec": "Spirit"
+   },
+   "spirit\u001fsealidleholdms": {
+    "hist": [
+     [
+      10800,
+      "100"
+     ]
+    ],
+    "key": "SealIdleHoldMs",
+    "sec": "Spirit"
+   },
+   "spirit\u001fsealidlelog": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "SealIdleLog",
+    "sec": "Spirit"
+   },
+   "spirit\u001fsealidleloop": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "SealIdleLoop",
+    "sec": "Spirit"
+   },
+   "spirit\u001fsealidleminms": {
+    "hist": [
+     [
+      10800,
+      "300"
+     ],
+     [
+      10844,
+      "0"
+     ]
+    ],
+    "key": "SealIdleMinMs",
+    "sec": "Spirit"
+   },
+   "spirit\u001fsealplayerfadems": {
+    "hist": [
+     [
+      10800,
+      "250"
+     ]
+    ],
+    "key": "SealPlayerFadeMs",
+    "sec": "Spirit"
+   },
+   "spirit\u001fsealshowms": {
+    "hist": [
+     [
+      10800,
+      "400"
+     ]
+    ],
+    "key": "SealShowMs",
+    "sec": "Spirit"
+   },
+   "spirit\u001fsealspeed": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10844,
+      "1.6"
+     ]
+    ],
+    "key": "SealSpeed",
+    "sec": "Spirit"
+   },
+   "spirit\u001fsealtailspeed": {
+    "hist": [
+     [
+      10800,
+      "4"
+     ],
+     [
+      10844,
+      "2"
+     ]
+    ],
+    "key": "SealTailSpeed",
+    "sec": "Spirit"
+   },
+   "spirit\u001fslotprobe": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "SlotProbe",
+    "sec": "Spirit"
+   },
+   "spirit\u001fslotwatch": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "SlotWatch",
+    "sec": "Spirit"
+   },
+   "spirit\u001fsmokefreezeend": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "SmokeFreezeEnd",
+    "sec": "Spirit"
+   },
+   "spirit\u001fsmokefreezestart": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "SmokeFreezeStart",
+    "sec": "Spirit"
+   },
+   "spirit\u001fsoulcoreforms": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "SoulCoreForms",
+    "sec": "Spirit"
+   },
+   "spirit\u001fyawwatch": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "YawWatch",
+    "sec": "Spirit"
+   },
+   "training\u001fenable": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "Enable",
+    "sec": "Training"
+   },
+   "training\u001fobserve": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "Observe",
+    "sec": "Training"
+   }
+  },
+  "releases": [
+   10800,
+   10801,
+   10802,
+   10803,
+   10804,
+   10805,
+   10806,
+   10807,
+   10808,
+   10809,
+   10810,
+   10811,
+   10812,
+   10813,
+   10814,
+   10815,
+   10816,
+   10817,
+   10819,
+   10821,
+   10822,
+   10823,
+   10824,
+   10825,
+   10826,
+   10827,
+   10828,
+   10829,
+   10830,
+   10831,
+   10832,
+   10833,
+   10834,
+   10835,
+   10836,
+   10837,
+   10838,
+   10839,
+   10840,
+   10841,
+   10842,
+   10843,
+   10844,
+   10845,
+   10846,
+   10847,
+   10848,
+   10849,
+   10850,
+   10851,
+   10852,
+   10853,
+   10854,
+   10855,
+   10856,
+   10857,
+   10858,
+   10859,
+   10860,
+   10861,
+   10862,
+   10863,
+   10864,
+   10865,
+   10866,
+   10867,
+   10868,
+   10869,
+   10870,
+   10871,
+   10872,
+   10873,
+   10874,
+   10875,
+   10876,
+   10877,
+   10878,
+   10879
+  ]
+ },
+ "Nioh3Training": {
+  "keys": {
+   "arenaswap\u001fautoarena": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "AutoArena",
+    "sec": "ArenaSwap"
+   },
+   "arenaswap\u001fawarefix": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "AwareFix",
+    "sec": "ArenaSwap"
+   },
+   "arenaswap\u001fbossdistance": {
+    "hist": [
+     [
+      10800,
+      "900"
+     ]
+    ],
+    "key": "BossDistance",
+    "sec": "ArenaSwap"
+   },
+   "arenaswap\u001fbossgraceaftercoverms": {
+    "hist": [
+     [
+      10800,
+      "1500"
+     ]
+    ],
+    "key": "BossGraceAfterCoverMs",
+    "sec": "ArenaSwap"
+   },
+   "arenaswap\u001fbossholdmaxms": {
+    "hist": [
+     [
+      10800,
+      "60000"
+     ]
+    ],
+    "key": "BossHoldMaxMs",
+    "sec": "ArenaSwap"
+   },
+   "arenaswap\u001fcoverreleasems": {
+    "hist": [
+     [
+      10800,
+      "-1"
+     ]
+    ],
+    "key": "CoverReleaseMs",
+    "sec": "ArenaSwap"
+   },
+   "arenaswap\u001fcrossworld": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "CrossWorld",
+    "sec": "ArenaSwap"
+   },
+   "arenaswap\u001fcrossworldareaobjskipms": {
+    "hist": [
+     [
+      10800,
+      "500"
+     ]
+    ],
+    "key": "CrossWorldAreaObjSkipMs",
+    "sec": "ArenaSwap"
+   },
+   "arenaswap\u001fcrossworldblockcells": {
+    "hist": [
+     [
+      10800,
+      "2"
+     ]
+    ],
+    "key": "CrossWorldBlockCells",
+    "sec": "ArenaSwap"
+   },
+   "arenaswap\u001fcrossworldcellloads": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "CrossWorldCellLoads",
+    "sec": "ArenaSwap"
+   },
+   "arenaswap\u001fcrossworldearlyswap": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "CrossWorldEarlySwap",
+    "sec": "ArenaSwap"
+   },
+   "arenaswap\u001fcrossworldplaceableskip": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "CrossWorldPlaceableSkip",
+    "sec": "ArenaSwap"
+   },
+   "arenaswap\u001fcrossworldplaceableskipmaxms": {
+    "hist": [
+     [
+      10800,
+      "20000"
+     ]
+    ],
+    "key": "CrossWorldPlaceableSkipMaxMs",
+    "sec": "ArenaSwap"
+   },
+   "arenaswap\u001fcrossworldpreload": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "CrossWorldPreload",
+    "sec": "ArenaSwap"
+   },
+   "arenaswap\u001fcrossworldpreloadafterswitch": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "CrossWorldPreloadAfterSwitch",
+    "sec": "ArenaSwap"
+   },
+   "arenaswap\u001fcrossworldprewarm": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "CrossWorldPrewarm",
+    "sec": "ArenaSwap"
+   },
+   "arenaswap\u001fcrossworldprewarmholdms": {
+    "hist": [
+     [
+      10800,
+      "30000"
+     ]
+    ],
+    "key": "CrossWorldPrewarmHoldMs",
+    "sec": "ArenaSwap"
+   },
+   "arenaswap\u001fcrossworldprewarmmission": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "CrossWorldPrewarmMission",
+    "sec": "ArenaSwap"
+   },
+   "arenaswap\u001fcrossworldsettlems": {
+    "hist": [
+     [
+      10800,
+      "700"
+     ]
+    ],
+    "key": "CrossWorldSettleMs",
+    "sec": "ArenaSwap"
+   },
+   "arenaswap\u001fenable": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "Enable",
+    "sec": "ArenaSwap"
+   },
+   "arenaswap\u001fentryloadscreen": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10805,
+      "1"
+     ]
+    ],
+    "key": "EntryLoadScreen",
+    "sec": "ArenaSwap"
+   },
+   "arenaswap\u001fgaugestatereset": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "GaugeStateReset",
+    "sec": "ArenaSwap"
+   },
+   "arenaswap\u001fhookfightnow": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "HookFightNow",
+    "sec": "ArenaSwap"
+   },
+   "arenaswap\u001floadingscreenendms": {
+    "hist": [
+     [
+      10800,
+      "-1"
+     ]
+    ],
+    "key": "LoadingScreenEndMs",
+    "sec": "ArenaSwap"
+   },
+   "arenaswap\u001fnativeenter": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ],
+     [
+      10807,
+      null
+     ]
+    ],
+    "key": "NativeEnter",
+    "sec": "ArenaSwap"
+   },
+   "arenaswap\u001fnativemissions": {
+    "hist": [
+     [
+      10800,
+      "0x1CBC"
+     ],
+     [
+      10807,
+      null
+     ]
+    ],
+    "key": "NativeMissions",
+    "sec": "ArenaSwap"
+   },
+   "arenaswap\u001fneararenamaxms": {
+    "hist": [
+     [
+      10800,
+      "40000"
+     ]
+    ],
+    "key": "NearArenaMaxMs",
+    "sec": "ArenaSwap"
+   },
+   "arenaswap\u001fneararenaonly": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "NearArenaOnly",
+    "sec": "ArenaSwap"
+   },
+   "arenaswap\u001fneararenaradius": {
+    "hist": [
+     [
+      10800,
+      "15000"
+     ]
+    ],
+    "key": "NearArenaRadius",
+    "sec": "ArenaSwap"
+   },
+   "arenaswap\u001fowneractivate": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "OwnerActivate",
+    "sec": "ArenaSwap"
+   },
+   "arenaswap\u001fownerwaitms": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "OwnerWaitMs",
+    "sec": "ArenaSwap"
+   },
+   "arenaswap\u001fpreload": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "Preload",
+    "sec": "ArenaSwap"
+   },
+   "arenaswap\u001fpreloadambient": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "PreloadAmbient",
+    "sec": "ArenaSwap"
+   },
+   "arenaswap\u001fpreloadmax": {
+    "hist": [
+     [
+      10800,
+      "3"
+     ]
+    ],
+    "key": "PreloadMax",
+    "sec": "ArenaSwap"
+   },
+   "bossai\u001fattackcooldownpct": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10870,
+      "100"
+     ]
+    ],
+    "key": "AttackCooldownPct",
+    "sec": "BossAI"
+   },
+   "bossai\u001fattackcooldownscope": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10870,
+      "boss"
+     ]
+    ],
+    "key": "AttackCooldownScope",
+    "sec": "BossAI"
+   },
+   "bossai\u001fattackrecoverypct": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10870,
+      "100"
+     ]
+    ],
+    "key": "AttackRecoveryPct",
+    "sec": "BossAI"
+   },
+   "bossai\u001fgroupturnlog": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10870,
+      "0"
+     ]
+    ],
+    "key": "GroupTurnLog",
+    "sec": "BossAI"
+   },
+   "bossai\u001fgroupturnstogether": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10870,
+      "0"
+     ]
+    ],
+    "key": "GroupTurnsTogether",
+    "sec": "BossAI"
+   },
+   "bossinsert\u001fchr": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10870,
+      "0"
+     ]
+    ],
+    "key": "Chr",
+    "sec": "BossInsert"
+   },
+   "bossinsert\u001fcollprobe": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10870,
+      "0"
+     ]
+    ],
+    "key": "CollProbe",
+    "sec": "BossInsert"
+   },
+   "bossinsert\u001fenable": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10870,
+      "0"
+     ]
+    ],
+    "key": "Enable",
+    "sec": "BossInsert"
+   },
+   "bossinsert\u001fgateprobe": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10870,
+      "0"
+     ]
+    ],
+    "key": "GateProbe",
+    "sec": "BossInsert"
+   },
+   "bossinsert\u001fgateproberadius": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10870,
+      "60"
+     ]
+    ],
+    "key": "GateProbeRadius",
+    "sec": "BossInsert"
+   },
+   "bossinsert\u001fhpbar": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10870,
+      "-1"
+     ]
+    ],
+    "key": "HpBar",
+    "sec": "BossInsert"
+   },
+   "bossinsert\u001fmission": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10870,
+      "0"
+     ]
+    ],
+    "key": "Mission",
+    "sec": "BossInsert"
+   },
+   "bossinsert\u001frewardprobe": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10870,
+      "0"
+     ]
+    ],
+    "key": "RewardProbe",
+    "sec": "BossInsert"
+   },
+   "bossinsert\u001fsettlems": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10870,
+      "2000"
+     ]
+    ],
+    "key": "SettleMs",
+    "sec": "BossInsert"
+   },
+   "bossinsert\u001ftwobars": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10870,
+      "0"
+     ]
+    ],
+    "key": "TwoBars",
+    "sec": "BossInsert"
+   },
+   "bossinsert\u001fwallrelease": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10870,
+      "1"
+     ]
+    ],
+    "key": "WallRelease",
+    "sec": "BossInsert"
+   },
+   "bossinsert\u001fx": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10870,
+      "0"
+     ]
+    ],
+    "key": "X",
+    "sec": "BossInsert"
+   },
+   "bossinsert\u001fy": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10870,
+      "0"
+     ]
+    ],
+    "key": "Y",
+    "sec": "BossInsert"
+   },
+   "bossinsert\u001fyaw": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10870,
+      "0"
+     ]
+    ],
+    "key": "Yaw",
+    "sec": "BossInsert"
+   },
+   "bossinsert\u001fz": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10870,
+      "0"
+     ]
+    ],
+    "key": "Z",
+    "sec": "BossInsert"
+   },
+   "bosstree\u001fedit": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10870,
+      ""
+     ]
+    ],
+    "key": "Edit",
+    "sec": "BossTree"
+   },
+   "bosstree\u001flog": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10870,
+      "0"
+     ]
+    ],
+    "key": "Log",
+    "sec": "BossTree"
+   },
+   "debug\u001fautomoves": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "AutoMoves",
+    "sec": "Debug"
+   },
+   "debug\u001fbugkey": {
+    "hist": [
+     [
+      10800,
+      "119"
+     ]
+    ],
+    "key": "BugKey",
+    "sec": "Debug"
+   },
+   "debug\u001fframemeterdrawcost": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "FrameMeterDrawCost",
+    "sec": "Debug"
+   },
+   "debug\u001fframemeterunfocused": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "FrameMeterUnfocused",
+    "sec": "Debug"
+   },
+   "debug\u001fframeprobe": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "FrameProbe",
+    "sec": "Debug"
+   },
+   "debug\u001ffreezekey": {
+    "hist": [
+     [
+      10800,
+      "120"
+     ]
+    ],
+    "key": "FreezeKey",
+    "sec": "Debug"
+   },
+   "debug\u001fhandmoves": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "HandMoves",
+    "sec": "Debug"
+   },
+   "debug\u001fhotkeys": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "Hotkeys",
+    "sec": "Debug"
+   },
+   "debug\u001fiframebytes": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "IFrameBytes",
+    "sec": "Debug"
+   },
+   "debug\u001fiframeprobe": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "IFrameProbe",
+    "sec": "Debug"
+   },
+   "debug\u001fkipressprobe": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "KiPressProbe",
+    "sec": "Debug"
+   },
+   "debug\u001fposttrace": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10819,
+      "0"
+     ]
+    ],
+    "key": "PostTrace",
+    "sec": "Debug"
+   },
+   "fade\u001fareawaitcrossms": {
+    "hist": [
+     [
+      10800,
+      "15000"
+     ]
+    ],
+    "key": "AreaWaitCrossMs",
+    "sec": "Fade"
+   },
+   "fade\u001fareawaitms": {
+    "hist": [
+     [
+      10800,
+      "500"
+     ]
+    ],
+    "key": "AreaWaitMs",
+    "sec": "Fade"
+   },
+   "fade\u001fenable": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "Enable",
+    "sec": "Fade"
+   },
+   "fade\u001finms": {
+    "hist": [
+     [
+      10800,
+      "400"
+     ]
+    ],
+    "key": "InMs",
+    "sec": "Fade"
+   },
+   "fade\u001fmaxholdms": {
+    "hist": [
+     [
+      10800,
+      "60000"
+     ]
+    ],
+    "key": "MaxHoldMs",
+    "sec": "Fade"
+   },
+   "fade\u001fminholdms": {
+    "hist": [
+     [
+      10800,
+      "800"
+     ]
+    ],
+    "key": "MinHoldMs",
+    "sec": "Fade"
+   },
+   "fade\u001foutms": {
+    "hist": [
+     [
+      10800,
+      "250"
+     ]
+    ],
+    "key": "OutMs",
+    "sec": "Fade"
+   },
+   "fade\u001fplaceablewaitms": {
+    "hist": [
+     [
+      10800,
+      "-1"
+     ]
+    ],
+    "key": "PlaceableWaitMs",
+    "sec": "Fade"
+   },
+   "fade\u001fstablems": {
+    "hist": [
+     [
+      10800,
+      "500"
+     ]
+    ],
+    "key": "StableMs",
+    "sec": "Fade"
+   },
+   "practice\u001fbosshotkeys": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10873,
+      "1"
+     ]
+    ],
+    "key": "BossHotkeys",
+    "sec": "Practice"
+   },
+   "practice\u001fbosskeydarkkeep": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10873,
+      "56"
+     ]
+    ],
+    "key": "BossKeyDarkKeep",
+    "sec": "Practice"
+   },
+   "practice\u001fbosskeydarknow": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10873,
+      "55"
+     ]
+    ],
+    "key": "BossKeyDarkNow",
+    "sec": "Practice"
+   },
+   "practice\u001fbosskeyinfhp": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10873,
+      "52"
+     ]
+    ],
+    "key": "BossKeyInfHp",
+    "sec": "Practice"
+   },
+   "practice\u001fbosskeyinfki": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10873,
+      "53"
+     ]
+    ],
+    "key": "BossKeyInfKi",
+    "sec": "Practice"
+   },
+   "practice\u001fbosskeykibreak": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10873,
+      "51"
+     ]
+    ],
+    "key": "BossKeyKiBreak",
+    "sec": "Practice"
+   },
+   "practice\u001fbosskeyrepeat": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10873,
+      "50"
+     ]
+    ],
+    "key": "BossKeyRepeat",
+    "sec": "Practice"
+   },
+   "practice\u001fbosskeystill": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10873,
+      "49"
+     ]
+    ],
+    "key": "BossKeyStill",
+    "sec": "Practice"
+   },
+   "practice\u001fbosskeythirdhp": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10873,
+      "54"
+     ]
+    ],
+    "key": "BossKeyThirdHp",
+    "sec": "Practice"
+   },
+   "practice\u001fbosskidrainpersec": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "BossKiDrainPerSec",
+    "sec": "Practice"
+   },
+   "practice\u001fbossnumbers": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10873,
+      "0"
+     ]
+    ],
+    "key": "BossNumbers",
+    "sec": "Practice"
+   },
+   "practice\u001fbossnumbersx": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10873,
+      "672"
+     ]
+    ],
+    "key": "BossNumbersX",
+    "sec": "Practice"
+   },
+   "practice\u001fbossnumbersy": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10873,
+      "66"
+     ]
+    ],
+    "key": "BossNumbersY",
+    "sec": "Practice"
+   },
+   "practice\u001fbossspeedpct": {
+    "hist": [
+     [
+      10800,
+      "100"
+     ]
+    ],
+    "key": "BossSpeedPct",
+    "sec": "Practice"
+   },
+   "practice\u001fdamagedealtpct": {
+    "hist": [
+     [
+      10800,
+      "100"
+     ]
+    ],
+    "key": "DamageDealtPct",
+    "sec": "Practice"
+   },
+   "practice\u001fdamagetakenpct": {
+    "hist": [
+     [
+      10800,
+      "100"
+     ]
+    ],
+    "key": "DamageTakenPct",
+    "sec": "Practice"
+   },
+   "practice\u001fframemeter": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "FrameMeter",
+    "sec": "Practice"
+   },
+   "practice\u001fframemeteriframes": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "FrameMeterIFrames",
+    "sec": "Practice"
+   },
+   "practice\u001fframemeterki": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "FrameMeterKi",
+    "sec": "Practice"
+   },
+   "practice\u001fframemeterlegend": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "FrameMeterLegend",
+    "sec": "Practice"
+   },
+   "practice\u001fframemeterreadout": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "FrameMeterReadout",
+    "sec": "Practice"
+   },
+   "practice\u001fframemeterringsize": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "FrameMeterRingSize",
+    "sec": "Practice"
+   },
+   "practice\u001fframemeterscale": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10870,
+      "100"
+     ]
+    ],
+    "key": "FrameMeterScale",
+    "sec": "Practice"
+   },
+   "practice\u001fframemeterstyle": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "FrameMeterStyle",
+    "sec": "Practice"
+   },
+   "practice\u001fframemeterx": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10870,
+      "-1"
+     ]
+    ],
+    "key": "FrameMeterX",
+    "sec": "Practice"
+   },
+   "practice\u001fframemetery": {
+    "hist": [
+     [
+      10800,
+      "-1"
+     ]
+    ],
+    "key": "FrameMeterY",
+    "sec": "Practice"
+   },
+   "practice\u001fholdkibreak": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "HoldKiBreak",
+    "sec": "Practice"
+   },
+   "practice\u001fholdkibreakv2": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "HoldKiBreakV2",
+    "sec": "Practice"
+   },
+   "practice\u001fkidamagedealtpct": {
+    "hist": [
+     [
+      10800,
+      "100"
+     ]
+    ],
+    "key": "KiDamageDealtPct",
+    "sec": "Practice"
+   },
+   "practice\u001fkifloordepth": {
+    "hist": [
+     [
+      10800,
+      "100"
+     ]
+    ],
+    "key": "KiFloorDepth",
+    "sec": "Practice"
+   },
+   "practice\u001fkilog": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "KiLog",
+    "sec": "Practice"
+   },
+   "practice\u001fkiwindow": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "KiWindow",
+    "sec": "Practice"
+   },
+   "practice\u001fnegkimeter": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "NegKiMeter",
+    "sec": "Practice"
+   },
+   "practice\u001fnegkimeterw": {
+    "hist": [
+     [
+      10800,
+      "334"
+     ]
+    ],
+    "key": "NegKiMeterW",
+    "sec": "Practice"
+   },
+   "practice\u001fnegkimetery": {
+    "hist": [
+     [
+      10800,
+      "89"
+     ]
+    ],
+    "key": "NegKiMeterY",
+    "sec": "Practice"
+   },
+   "practice\u001fonehitkibreak": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "OneHitKiBreak",
+    "sec": "Practice"
+   },
+   "practice\u001fplayerinfiniteki": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "PlayerInfiniteKi",
+    "sec": "Practice"
+   },
+   "practice\u001fplayerinfiniteninjutsu": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "PlayerInfiniteNinjutsu",
+    "sec": "Practice"
+   },
+   "practice\u001fplayerinfinitesoulcore": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "PlayerInfiniteSoulCore",
+    "sec": "Practice"
+   },
+   "practice\u001fplayerspeedpct": {
+    "hist": [
+     [
+      10800,
+      "100"
+     ]
+    ],
+    "key": "PlayerSpeedPct",
+    "sec": "Practice"
+   },
+   "practice\u001ftimeofdaymin": {
+    "hist": [
+     [
+      10800,
+      "-1"
+     ]
+    ],
+    "key": "TimeOfDayMin",
+    "sec": "Practice"
+   },
+   "practice\u001fweather": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "Weather",
+    "sec": "Practice"
+   },
+   "record\u001fenable": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "Enable",
+    "sec": "Record"
+   },
+   "record\u001fmaxminutes": {
+    "hist": [
+     [
+      10800,
+      "20"
+     ]
+    ],
+    "key": "MaxMinutes",
+    "sec": "Record"
+   },
+   "record\u001fplayerclock": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10835,
+      "0"
+     ]
+    ],
+    "key": "PlayerClock",
+    "sec": "Record"
+   },
+   "record\u001fplayerlog": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10835,
+      "0"
+     ]
+    ],
+    "key": "PlayerLog",
+    "sec": "Record"
+   },
+   "report\u001furl": {
+    "hist": [
+     [
+      10800,
+      ""
+     ]
+    ],
+    "key": "Url",
+    "sec": "Report"
+   },
+   "return\u001floadscreen": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "LoadScreen",
+    "sec": "Return"
+   },
+   "return\u001freturngate": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "ReturnGate",
+    "sec": "Return"
+   },
+   "return\u001freturngatealways": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "ReturnGateAlways",
+    "sec": "Return"
+   },
+   "return\u001freturngateblockdialog": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "ReturnGateBlockDialog",
+    "sec": "Return"
+   },
+   "return\u001freturngateblocknativeprompt": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "ReturnGateBlockNativePrompt",
+    "sec": "Return"
+   },
+   "return\u001freturngatedistance": {
+    "hist": [
+     [
+      10800,
+      "220"
+     ]
+    ],
+    "key": "ReturnGateDistance",
+    "sec": "Return"
+   },
+   "return\u001freturngatefakerecord": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "ReturnGateFakeRecord",
+    "sec": "Return"
+   },
+   "return\u001freturngateground": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "ReturnGateGround",
+    "sec": "Return"
+   },
+   "return\u001freturngatehookscriptbox": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "ReturnGateHookScriptBox",
+    "sec": "Return"
+   },
+   "return\u001freturngateids": {
+    "hist": [
+     [
+      10800,
+      "10,11,13,12"
+     ]
+    ],
+    "key": "ReturnGateIds",
+    "sec": "Return"
+   },
+   "return\u001freturngatemaskholdms": {
+    "hist": [
+     [
+      10800,
+      "2000"
+     ]
+    ],
+    "key": "ReturnGateMaskHoldMs",
+    "sec": "Return"
+   },
+   "return\u001freturngatemaskradius": {
+    "hist": [
+     [
+      10800,
+      "400"
+     ]
+    ],
+    "key": "ReturnGateMaskRadius",
+    "sec": "Return"
+   },
+   "return\u001freturngateopenbuttons": {
+    "hist": [
+     [
+      10800,
+      "4096"
+     ]
+    ],
+    "key": "ReturnGateOpenButtons",
+    "sec": "Return"
+   },
+   "return\u001freturngateopenona": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "ReturnGateOpenOnA",
+    "sec": "Return"
+   },
+   "return\u001freturngateradius": {
+    "hist": [
+     [
+      10800,
+      "110"
+     ]
+    ],
+    "key": "ReturnGateRadius",
+    "sec": "Return"
+   },
+   "return\u001freturngatetapms": {
+    "hist": [
+     [
+      10800,
+      "350"
+     ]
+    ],
+    "key": "ReturnGateTapMs",
+    "sec": "Return"
+   },
+   "return\u001freturngatetouchms": {
+    "hist": [
+     [
+      10800,
+      "1500"
+     ]
+    ],
+    "key": "ReturnGateTouchMs",
+    "sec": "Return"
+   },
+   "return\u001freturngatezone": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "ReturnGateZone",
+    "sec": "Return"
+   },
+   "stylemeter\u001falwayson": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10839,
+      "0"
+     ]
+    ],
+    "key": "AlwaysOn",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fbarcolor": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10839,
+      ""
+     ]
+    ],
+    "key": "BarColor",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fbarheightpct": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10839,
+      "100"
+     ]
+    ],
+    "key": "BarHeightPct",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fbarstyle": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10839,
+      "0"
+     ]
+    ],
+    "key": "BarStyle",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fblockcounter": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10853,
+      "1"
+     ]
+    ],
+    "key": "BlockCounter",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fblockcounteracts": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10853,
+      "0x16DC"
+     ]
+    ],
+    "key": "BlockCounterActs",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fblockcounterms": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10853,
+      "700"
+     ]
+    ],
+    "key": "BlockCounterMs",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fblockcounterpause": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10860,
+      "1"
+     ]
+    ],
+    "key": "BlockCounterPause",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fblockcounterpts": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10853,
+      "54"
+     ]
+    ],
+    "key": "BlockCounterPts",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fblockpct": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "50"
+     ]
+    ],
+    "key": "BlockPct",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fbosshighpausecm": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10865,
+      "300"
+     ]
+    ],
+    "key": "BossHighPauseCm",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fburstbreakms": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "1500"
+     ]
+    ],
+    "key": "BurstBreakMs",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fburstbreakpts": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "40"
+     ]
+    ],
+    "key": "BurstBreakPts",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fburstbreakskillonly": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "0"
+     ]
+    ],
+    "key": "BurstBreakSkillOnly",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fburstcounteract": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "1095"
+     ]
+    ],
+    "key": "BurstCounterAct",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fclassicrankcolors": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10874,
+      "0"
+     ]
+    ],
+    "key": "ClassicRankColors",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fcombatms": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "8000"
+     ]
+    ],
+    "key": "CombatMs",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fcombobonus": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10840,
+      "25"
+     ]
+    ],
+    "key": "ComboBonus",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fcombobonusmax": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10840,
+      "100"
+     ]
+    ],
+    "key": "ComboBonusMax",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fcombobonusstep": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10840,
+      "15"
+     ]
+    ],
+    "key": "ComboBonusStep",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fcomboms": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10840,
+      "3000"
+     ]
+    ],
+    "key": "ComboMs",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fcombostep": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10840,
+      "10"
+     ]
+    ],
+    "key": "ComboStep",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fcounterpts": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "30"
+     ]
+    ],
+    "key": "CounterPts",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fcrouchids": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "0x830,0x831,0x832,0x833,0x82A"
+     ]
+    ],
+    "key": "CrouchIds",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fdamagefullrank": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10855,
+      "3"
+     ]
+    ],
+    "key": "DamageFullRank",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fdamagegracems": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "1500"
+     ]
+    ],
+    "key": "DamageGraceMs",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fdamagepenaltypct": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "50"
+     ]
+    ],
+    "key": "DamagePenaltyPct",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fdecaydelayms": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "500"
+     ]
+    ],
+    "key": "DecayDelayMs",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fdecayhighpct": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10848,
+      "182"
+     ]
+    ],
+    "key": "DecayHighPct",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fdecayhighrank": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10848,
+      "3"
+     ]
+    ],
+    "key": "DecayHighRank",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fdecaylowpct": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "60"
+     ],
+     [
+      10848,
+      "78"
+     ]
+    ],
+    "key": "DecayLowPct",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fdecaylowrank": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "2"
+     ]
+    ],
+    "key": "DecayLowRank",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fdecaypcts": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10848,
+      "100"
+     ],
+     [
+      10861,
+      "200"
+     ]
+    ],
+    "key": "DecayPctS",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fdecaypctss": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10848,
+      "100"
+     ],
+     [
+      10861,
+      "200"
+     ]
+    ],
+    "key": "DecayPctSS",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fdecaypctsss": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10848,
+      "100"
+     ],
+     [
+      10861,
+      "200"
+     ]
+    ],
+    "key": "DecayPctSSS",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fdecaypersec": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "30"
+     ]
+    ],
+    "key": "DecayPerSec",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fdecayramppct": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "150"
+     ]
+    ],
+    "key": "DecayRampPct",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fdecayrankpct": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "50"
+     ]
+    ],
+    "key": "DecayRankPct",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fdefensemixms": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10860,
+      "20000"
+     ]
+    ],
+    "key": "DefenseMixMs",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fdefensemixpct": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10860,
+      "0,0,3,5,7,10,15"
+     ],
+     [
+      10861,
+      "0,0,6,8,10,13,18"
+     ]
+    ],
+    "key": "DefenseMixPct",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fdeflectpts": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10840,
+      "45"
+     ],
+     [
+      10843,
+      "23"
+     ]
+    ],
+    "key": "DeflectPts",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fdeflectskill": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10840,
+      "0x67D2"
+     ]
+    ],
+    "key": "DeflectSkill",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fdisplacecounteronly": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10849,
+      "1"
+     ]
+    ],
+    "key": "DisplaceCounterOnly",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fdisplacepts": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "80"
+     ],
+     [
+      10848,
+      "100"
+     ],
+     [
+      10867,
+      "120"
+     ]
+    ],
+    "key": "DisplacePts",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fdisplacestreakn": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "3"
+     ]
+    ],
+    "key": "DisplaceStreakN",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fdisplacestreakpts": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "80"
+     ],
+     [
+      10848,
+      "150"
+     ],
+     [
+      10867,
+      "200"
+     ]
+    ],
+    "key": "DisplaceStreakPts",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fdisplacestreaksteppts": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10867,
+      "50"
+     ]
+    ],
+    "key": "DisplaceStreakStepPts",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fdodgepts": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "45"
+     ]
+    ],
+    "key": "DodgePts",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fdrainpauseskills": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10860,
+      "0xBA40"
+     ]
+    ],
+    "key": "DrainPauseSkills",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fdrainpct": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "100"
+     ]
+    ],
+    "key": "DrainPct",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fdrawingame": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10840,
+      "1"
+     ]
+    ],
+    "key": "DrawInGame",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001ffardraincm": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "500"
+     ]
+    ],
+    "key": "FarDrainCm",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001ffardrainpct": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "50"
+     ],
+     [
+      10865,
+      "33"
+     ]
+    ],
+    "key": "FarDrainPct",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fflux2pts": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "10"
+     ]
+    ],
+    "key": "Flux2Pts",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001ffluxpts": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "15"
+     ]
+    ],
+    "key": "FluxPts",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001ffluxskill": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "0xCEC4"
+     ]
+    ],
+    "key": "FluxSkill",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fgapcloser": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10861,
+      "1"
+     ]
+    ],
+    "key": "GapCloser",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fgapcloserclosedcm": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10861,
+      "250"
+     ]
+    ],
+    "key": "GapCloserClosedCm",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fgapcloserfarcm": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10861,
+      "500"
+     ]
+    ],
+    "key": "GapCloserFarCm",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fgapcloserfollowms": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10861,
+      "300"
+     ]
+    ],
+    "key": "GapCloserFollowMs",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fgapcloserms": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10861,
+      "2000"
+     ]
+    ],
+    "key": "GapCloserMs",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fgapcloserpct": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10861,
+      "200"
+     ]
+    ],
+    "key": "GapCloserPct",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fgrapplepts": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "100"
+     ]
+    ],
+    "key": "GrapplePts",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fguardianspiritms": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "1000"
+     ]
+    ],
+    "key": "GuardianSpiritMs",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fguardianspiritpts": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "25"
+     ]
+    ],
+    "key": "GuardianSpiritPts",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fguardiansummonms": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10840,
+      "8000"
+     ]
+    ],
+    "key": "GuardianSummonMs",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fhitpts": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "20"
+     ]
+    ],
+    "key": "HitPts",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fjugglehits": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10873,
+      "2"
+     ]
+    ],
+    "key": "JuggleHits",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fjugglemincm": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10873,
+      "60"
+     ]
+    ],
+    "key": "JuggleMinCm",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fjugglemoves": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10873,
+      "2"
+     ]
+    ],
+    "key": "JuggleMoves",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fjugglepct": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10873,
+      "120"
+     ]
+    ],
+    "key": "JugglePct",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fjumpacts": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10860,
+      "1128, 25406, 25407, 25459, 25463, 25467"
+     ],
+     [
+      10861,
+      "1128, 25406, 25407, 25451, 25455, 25459, 25463, 25467, 2101, 2102, 2109"
+     ]
+    ],
+    "key": "JumpActs",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fjumpagainacts": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10861,
+      "25467, 2109"
+     ]
+    ],
+    "key": "JumpAgainActs",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fjumpairbonuspct": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10860,
+      "200"
+     ]
+    ],
+    "key": "JumpAirBonusPct",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fjumpdodge": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10860,
+      "1"
+     ]
+    ],
+    "key": "JumpDodge",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fjumpdodgepts": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10860,
+      "45"
+     ]
+    ],
+    "key": "JumpDodgePts",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fjumpgracems": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10860,
+      "500"
+     ]
+    ],
+    "key": "JumpGraceMs",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fjumpmincm": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10860,
+      "40"
+     ]
+    ],
+    "key": "JumpMinCm",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fjumpnearcm": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10860,
+      "500"
+     ]
+    ],
+    "key": "JumpNearCm",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fkeyscanfast": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10872,
+      "1"
+     ]
+    ],
+    "key": "KeyScanFast",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fkihitms": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "3000"
+     ]
+    ],
+    "key": "KiHitMs",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fkiperfectpts": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "15"
+     ]
+    ],
+    "key": "KiPerfectPts",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fkipts": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "30"
+     ]
+    ],
+    "key": "KiPts",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fletterpct": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10839,
+      "60"
+     ]
+    ],
+    "key": "LetterPct",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fletterstyle": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10839,
+      "0"
+     ]
+    ],
+    "key": "LetterStyle",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001floopfreehumanzeroki": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "1"
+     ]
+    ],
+    "key": "LoopFreeHumanZeroKi",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001floopfreekims": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "1000"
+     ]
+    ],
+    "key": "LoopFreeKiMs",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001floopfullrank": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "4"
+     ]
+    ],
+    "key": "LoopFullRank",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001floophalfpct": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "50"
+     ]
+    ],
+    "key": "LoopHalfPct",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001floophalfrank": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "3"
+     ]
+    ],
+    "key": "LoopHalfRank",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001flooppenaltypts": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "10"
+     ]
+    ],
+    "key": "LoopPenaltyPts",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001floopreps": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "2"
+     ]
+    ],
+    "key": "LoopReps",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fmotion": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "1"
+     ]
+    ],
+    "key": "Motion",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fmovelog": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "1"
+     ]
+    ],
+    "key": "MoveLog",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fmultihitcap": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "4"
+     ]
+    ],
+    "key": "MultiHitCap",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fmultihitpct": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "100"
+     ]
+    ],
+    "key": "MultiHitPct",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fninjutsupts": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "20"
+     ]
+    ],
+    "key": "NinjutsuPts",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fpadpollfast": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10872,
+      "1"
+     ]
+    ],
+    "key": "PadPollFast",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fpopupms": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "1200"
+     ]
+    ],
+    "key": "PopUpMs",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fpopups": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "1"
+     ]
+    ],
+    "key": "PopUps",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fpurifypts": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10860,
+      "60"
+     ]
+    ],
+    "key": "PurifyPts",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fpurifywindowms": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10860,
+      "600"
+     ]
+    ],
+    "key": "PurifyWindowMs",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001frankpts": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      ""
+     ]
+    ],
+    "key": "RankPts",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001frankptspct": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "100"
+     ]
+    ],
+    "key": "RankPtsPct",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001frepeatfloorpct": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "40"
+     ]
+    ],
+    "key": "RepeatFloorPct",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001frepeatpct": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "80"
+     ]
+    ],
+    "key": "RepeatPct",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fresultcard": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10840,
+      "1"
+     ]
+    ],
+    "key": "ResultCard",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fresultenddelayms": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10840,
+      "3000"
+     ]
+    ],
+    "key": "ResultEndDelayMs",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fresulthitpenalty": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10840,
+      "25"
+     ],
+     [
+      10843,
+      "12.5"
+     ]
+    ],
+    "key": "ResultHitPenalty",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fresultholdpct": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10840,
+      "50"
+     ]
+    ],
+    "key": "ResultHoldPct",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fresultholdpctmid": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10861,
+      "30"
+     ]
+    ],
+    "key": "ResultHoldPctMid",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fresultholdpctsss": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10848,
+      "50"
+     ]
+    ],
+    "key": "ResultHoldPctSSS",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fresultscalepct": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10840,
+      "140"
+     ]
+    ],
+    "key": "ResultScalePct",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fresultshowms": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10840,
+      "0"
+     ]
+    ],
+    "key": "ResultShowMs",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fresultsminsec": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10869,
+      "30"
+     ]
+    ],
+    "key": "ResultSMinSec",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fshakepts": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "40"
+     ]
+    ],
+    "key": "ShakePts",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fshowmeter": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "1"
+     ]
+    ],
+    "key": "ShowMeter",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fslowmovems": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "500"
+     ],
+     [
+      10860,
+      "300"
+     ]
+    ],
+    "key": "SlowMoveMs",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fslowmovepausecm": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "500"
+     ]
+    ],
+    "key": "SlowMovePauseCm",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fslowmovepausemaxms": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "5000"
+     ]
+    ],
+    "key": "SlowMovePauseMaxMs",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fslowmovepausems": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10860,
+      "300"
+     ]
+    ],
+    "key": "SlowMovePauseMs",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fslowmovepct": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "200"
+     ]
+    ],
+    "key": "SlowMovePct",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fslowmovesteppct": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "100"
+     ]
+    ],
+    "key": "SlowMoveStepPct",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fslowmovetoppct": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "300"
+     ]
+    ],
+    "key": "SlowMoveTopPct",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fsoulcorepts": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "40"
+     ]
+    ],
+    "key": "SoulCorePts",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fstartupbonuspct": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "100"
+     ]
+    ],
+    "key": "StartupBonusPct",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fstartupmaxframes": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "60"
+     ]
+    ],
+    "key": "StartupMaxFrames",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fstartupminframes": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "15"
+     ]
+    ],
+    "key": "StartupMinFrames",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fstylemeter": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "0"
+     ]
+    ],
+    "key": "StyleMeter",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fstylemeteropacity": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10839,
+      "100"
+     ]
+    ],
+    "key": "StyleMeterOpacity",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fstylemeterscale": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "100"
+     ]
+    ],
+    "key": "StyleMeterScale",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fstylemeterx": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "-1"
+     ]
+    ],
+    "key": "StyleMeterX",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fstylemetery": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "-1"
+     ]
+    ],
+    "key": "StyleMeterY",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fstyleswitchpts": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "15"
+     ]
+    ],
+    "key": "StyleSwitchPts",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001ftmtmcontinueids": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "0x28FB,0x28AF"
+     ]
+    ],
+    "key": "TmtmContinueIds",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001ftmtmmaxms": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "60"
+     ]
+    ],
+    "key": "TmtmMaxMs",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001ftmtmneedattack": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "0"
+     ]
+    ],
+    "key": "TmtmNeedAttack",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001ftmtmthrowids": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "0x28FD"
+     ]
+    ],
+    "key": "TmtmThrowIds",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fvarietybonus": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "20"
+     ]
+    ],
+    "key": "VarietyBonus",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fvarietybonusgrow": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "3"
+     ]
+    ],
+    "key": "VarietyBonusGrow",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fvarietybonusstep": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "10"
+     ]
+    ],
+    "key": "VarietyBonusStep",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fvarietymax": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "60"
+     ]
+    ],
+    "key": "VarietyMax",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fvarietypct": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "120"
+     ]
+    ],
+    "key": "VarietyPct",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fvarietystep": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "5"
+     ]
+    ],
+    "key": "VarietyStep",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fversatilitybasepct": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "10"
+     ]
+    ],
+    "key": "VersatilityBasePct",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fversatilityincpct": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "5"
+     ]
+    ],
+    "key": "VersatilityIncPct",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fversatilitylatefrom": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10860,
+      "30"
+     ]
+    ],
+    "key": "VersatilityLateFrom",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fversatilitylateincpct": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10860,
+      "3"
+     ]
+    ],
+    "key": "VersatilityLateIncPct",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fversatilitystep": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10843,
+      "5"
+     ]
+    ],
+    "key": "VersatilityStep",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fweaponswapms": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "600"
+     ],
+     [
+      10840,
+      null
+     ]
+    ],
+    "key": "WeaponSwapMs",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fweaponswappts": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "25"
+     ],
+     [
+      10843,
+      "50"
+     ],
+     [
+      10867,
+      "70"
+     ]
+    ],
+    "key": "WeaponSwapPts",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fweaponswitchms": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10840,
+      "3000"
+     ]
+    ],
+    "key": "WeaponSwitchMs",
+    "sec": "StyleMeter"
+   },
+   "summon\u001fautoretryondeath": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "AutoRetryOnDeath",
+    "sec": "Summon"
+   },
+   "summon\u001fawaredelayms": {
+    "hist": [
+     [
+      10800,
+      "400"
+     ]
+    ],
+    "key": "AwareDelayMs",
+    "sec": "Summon"
+   },
+   "summon\u001fawareflag": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "AwareFlag",
+    "sec": "Summon"
+   },
+   "summon\u001fbeatenrespawnms": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "BeatenRespawnMs",
+    "sec": "Summon"
+   },
+   "summon\u001fbodyfade": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "BodyFade",
+    "sec": "Summon"
+   },
+   "summon\u001fbodyfadedelayms": {
+    "hist": [
+     [
+      10800,
+      "25000"
+     ]
+    ],
+    "key": "BodyFadeDelayMs",
+    "sec": "Summon"
+   },
+   "summon\u001fbossbaraftervisiblems": {
+    "hist": [
+     [
+      10800,
+      "600"
+     ]
+    ],
+    "key": "BossBarAfterVisibleMs",
+    "sec": "Summon"
+   },
+   "summon\u001fbossloot": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "BossLoot",
+    "sec": "Summon"
+   },
+   "summon\u001fcutsceneonkill": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "CutsceneOnKill",
+    "sec": "Summon"
+   },
+   "summon\u001fdeathblowrequired": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "DeathBlowRequired",
+    "sec": "Summon"
+   },
+   "summon\u001fdistance": {
+    "hist": [
+     [
+      10800,
+      "300"
+     ]
+    ],
+    "key": "Distance",
+    "sec": "Summon"
+   },
+   "summon\u001ffightnowarena": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "FightNowArena",
+    "sec": "Summon"
+   },
+   "summon\u001ffightnowsummon": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "FightNowSummon",
+    "sec": "Summon"
+   },
+   "summon\u001ffinisherkilltimeoutms": {
+    "hist": [
+     [
+      10800,
+      "6000"
+     ]
+    ],
+    "key": "FinisherKillTimeoutMs",
+    "sec": "Summon"
+   },
+   "summon\u001fgoldkibar": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "GoldKiBar",
+    "sec": "Summon"
+   },
+   "summon\u001fgoldkicolors": {
+    "hist": [
+     [
+      10800,
+      ""
+     ]
+    ],
+    "key": "GoldKiColors",
+    "sec": "Summon"
+   },
+   "summon\u001fgoldkidump": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "GoldKiDump",
+    "sec": "Summon"
+   },
+   "summon\u001fgoldkilearn": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "GoldKiLearn",
+    "sec": "Summon"
+   },
+   "summon\u001fgoldkirgb": {
+    "hist": [
+     [
+      10800,
+      "255,200,50"
+     ]
+    ],
+    "key": "GoldKiRGB",
+    "sec": "Summon"
+   },
+   "summon\u001fkibreakactbadids": {
+    "hist": [
+     [
+      10800,
+      ""
+     ]
+    ],
+    "key": "KiBreakActBadIds",
+    "sec": "Summon"
+   },
+   "summon\u001fkibreakactfix": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "KiBreakActFix",
+    "sec": "Summon"
+   },
+   "summon\u001fkibreakactfixgapms": {
+    "hist": [
+     [
+      10800,
+      "500"
+     ]
+    ],
+    "key": "KiBreakActFixGapMs",
+    "sec": "Summon"
+   },
+   "summon\u001fkibreakactfixmax": {
+    "hist": [
+     [
+      10800,
+      "3"
+     ]
+    ],
+    "key": "KiBreakActFixMax",
+    "sec": "Summon"
+   },
+   "summon\u001fkibreakactfixmode": {
+    "hist": [
+     [
+      10800,
+      "2"
+     ]
+    ],
+    "key": "KiBreakActFixMode",
+    "sec": "Summon"
+   },
+   "summon\u001fkibreakactfixms": {
+    "hist": [
+     [
+      10800,
+      "100"
+     ]
+    ],
+    "key": "KiBreakActFixMs",
+    "sec": "Summon"
+   },
+   "summon\u001fkibreakactfixwindowms": {
+    "hist": [
+     [
+      10800,
+      "4000"
+     ]
+    ],
+    "key": "KiBreakActFixWindowMs",
+    "sec": "Summon"
+   },
+   "summon\u001fkibreakactgoodid": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "KiBreakActGoodId",
+    "sec": "Summon"
+   },
+   "summon\u001fkibreakbarefix": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "KiBreakBareFix",
+    "sec": "Summon"
+   },
+   "summon\u001fkibreakbarems": {
+    "hist": [
+     [
+      10800,
+      "200"
+     ]
+    ],
+    "key": "KiBreakBareMs",
+    "sec": "Summon"
+   },
+   "summon\u001fkibreakblockdeathblow": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "KiBreakBlockDeathBlow",
+    "sec": "Summon"
+   },
+   "summon\u001fkibreakgoldfadems": {
+    "hist": [
+     [
+      10800,
+      "350"
+     ]
+    ],
+    "key": "KiBreakGoldFadeMs",
+    "sec": "Summon"
+   },
+   "summon\u001fkibreakgoldunbreak": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "KiBreakGoldUnbreak",
+    "sec": "Summon"
+   },
+   "summon\u001fkibreakhp0aihold": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "KiBreakHp0AiHold",
+    "sec": "Summon"
+   },
+   "summon\u001fkibreakhp0cleardeathblow": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "KiBreakHp0ClearDeathBlow",
+    "sec": "Summon"
+   },
+   "summon\u001fkibreakhp0fadedelayms": {
+    "hist": [
+     [
+      10800,
+      "1000"
+     ]
+    ],
+    "key": "KiBreakHp0FadeDelayMs",
+    "sec": "Summon"
+   },
+   "summon\u001fkibreakhp0kneel": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "KiBreakHp0Kneel",
+    "sec": "Summon"
+   },
+   "summon\u001fkibreakhp0nonlethal": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "KiBreakHp0NonLethal",
+    "sec": "Summon"
+   },
+   "summon\u001fkibreakhp0prime": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "KiBreakHp0Prime",
+    "sec": "Summon"
+   },
+   "summon\u001fkibreakhp0reserve": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "KiBreakHp0Reserve",
+    "sec": "Summon"
+   },
+   "summon\u001fkibreakhp0stagger": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "KiBreakHp0Stagger",
+    "sec": "Summon"
+   },
+   "summon\u001fkibreakhp0windowms": {
+    "hist": [
+     [
+      10800,
+      "1000"
+     ]
+    ],
+    "key": "KiBreakHp0WindowMs",
+    "sec": "Summon"
+   },
+   "summon\u001fkibreakkneelblockall": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "KiBreakKneelBlockAll",
+    "sec": "Summon"
+   },
+   "summon\u001fkibreaklog": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "KiBreakLog",
+    "sec": "Summon"
+   },
+   "summon\u001fkibreaknofinisher": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "KiBreakNoFinisher",
+    "sec": "Summon"
+   },
+   "summon\u001fkillfadedelayms": {
+    "hist": [
+     [
+      10800,
+      "5000"
+     ]
+    ],
+    "key": "KillFadeDelayMs",
+    "sec": "Summon"
+   },
+   "summon\u001fkillfadeframes": {
+    "hist": [
+     [
+      10800,
+      "120"
+     ]
+    ],
+    "key": "KillFadeFrames",
+    "sec": "Summon"
+   },
+   "summon\u001fperceptiondiag": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "PerceptionDiag",
+    "sec": "Summon"
+   },
+   "summon\u001fperceptionfix": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "PerceptionFix",
+    "sec": "Summon"
+   },
+   "summon\u001fplayercantdie": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "PlayerCantDie",
+    "sec": "Summon"
+   },
+   "summon\u001fplayernodeath": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "PlayerNoDeath",
+    "sec": "Summon"
+   },
+   "summon\u001frespawnonwinms": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "RespawnOnWinMs",
+    "sec": "Summon"
+   },
+   "summon\u001fsessionnodeath": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "SessionNoDeath",
+    "sec": "Summon"
+   },
+   "summon\u001fspawnverify": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "SpawnVerify",
+    "sec": "Summon"
+   },
+   "summon\u001fsummonnodeath": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "SummonNoDeath",
+    "sec": "Summon"
+   },
+   "summon\u001fsummonpassivems": {
+    "hist": [
+     [
+      10800,
+      "3000"
+     ]
+    ],
+    "key": "SummonPassiveMs",
+    "sec": "Summon"
+   },
+   "summon\u001ftokoyamilog": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10870,
+      "1"
+     ]
+    ],
+    "key": "TokoyamiLog",
+    "sec": "Summon"
+   },
+   "training\u001faggroface": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "AggroFace",
+    "sec": "Training"
+   },
+   "training\u001faggrorangecm": {
+    "hist": [
+     [
+      10800,
+      "500"
+     ]
+    ],
+    "key": "AggroRangeCm",
+    "sec": "Training"
+   },
+   "training\u001faggrowalktimeoutms": {
+    "hist": [
+     [
+      10800,
+      "6000"
+     ]
+    ],
+    "key": "AggroWalkTimeoutMs",
+    "sec": "Training"
+   },
+   "training\u001fbossaggro": {
+    "hist": [
+     [
+      10800,
+      "0"
+     ]
+    ],
+    "key": "BossAggro",
+    "sec": "Training"
+   },
+   "training\u001fbossrefilldelayms": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10834,
+      "2000"
+     ]
+    ],
+    "key": "BossRefillDelayMs",
+    "sec": "Training"
+   },
+   "training\u001fmenupause": {
+    "hist": [
+     [
+      10800,
+      "1"
+     ]
+    ],
+    "key": "MenuPause",
+    "sec": "Training"
+   },
+   "training\u001frepeatgapms": {
+    "hist": [
+     [
+      10800,
+      "1000"
+     ]
+    ],
+    "key": "RepeatGapMs",
+    "sec": "Training"
+   }
+  },
+  "releases": [
+   10800,
+   10801,
+   10802,
+   10803,
+   10804,
+   10805,
+   10806,
+   10807,
+   10808,
+   10809,
+   10810,
+   10811,
+   10812,
+   10813,
+   10814,
+   10815,
+   10816,
+   10817,
+   10819,
+   10821,
+   10822,
+   10823,
+   10824,
+   10825,
+   10826,
+   10827,
+   10828,
+   10829,
+   10830,
+   10831,
+   10832,
+   10833,
+   10834,
+   10835,
+   10836,
+   10837,
+   10838,
+   10839,
+   10840,
+   10841,
+   10842,
+   10843,
+   10844,
+   10845,
+   10846,
+   10847,
+   10848,
+   10849,
+   10850,
+   10851,
+   10852,
+   10853,
+   10854,
+   10855,
+   10856,
+   10857,
+   10858,
+   10859,
+   10860,
+   10861,
+   10862,
+   10863,
+   10864,
+   10865,
+   10866,
+   10867,
+   10868,
+   10869,
+   10870,
+   10871,
+   10872,
+   10873,
+   10874,
+   10875,
+   10876,
+   10877,
+   10878,
+   10879
+  ]
+ }
+}

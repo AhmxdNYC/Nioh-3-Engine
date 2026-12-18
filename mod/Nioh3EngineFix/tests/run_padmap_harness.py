@@ -1,4 +1,4 @@
-r"""run_padmap_harness.py - PadListGuard map-miss cave offline test (src/padguard_cave.h, GitHub #96). Not a game test.
+r"""run_padmap_harness.py - PadListGuard map-miss cave offline test (../crash_guards/padguard_cave.h, GitHub #96). Not a game test.
 
     py -I tests/run_padmap_harness.py [path/to/Nioh3.dump.exe]
 
@@ -13,13 +13,13 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO = ROOT.parent.parent
-DUMP = sys.argv[1] if len(sys.argv) > 1 else r"C:\nioh3-engine\re\Nioh3.dump.exe"
+DUMP = sys.argv[1] if len(sys.argv) > 1 else r"re\Nioh3.dump.exe"
 OUT = ROOT / "build" / "padmaptest"
 OUT.mkdir(parents=True, exist_ok=True)
 
 setup = pathlib.Path(os.environ.get("N3_MSVC_SETUP", str(REPO / "tools" / "msvc" / "setup_x64.bat")))
 if not setup.exists():
-    setup = pathlib.Path(r"C:/nioh3-engine/tools/msvc/setup_x64.bat")
+    setup = pathlib.Path(r"tools/msvc/setup_x64.bat")
 pre = ('call "%s" >nul && ' % setup) if setup.exists() else ""
 cmd = pre + (
     'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE "{t}\\padmap_harness.cpp" '

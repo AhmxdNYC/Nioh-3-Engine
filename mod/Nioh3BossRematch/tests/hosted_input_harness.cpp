@@ -2,7 +2,7 @@
 #define main ExistingUiFixtureMain
 #include "ui_harness.cpp"
 #undef main
-#include "../src/ui.cpp"
+#include "../../boss_rematch/ui.cpp"
 int padCalls = 0;
 XINPUT_STATE expectedPad{};
 DWORD WINAPI FakePreviousPad(DWORD, XINPUT_STATE* out) { ++padCalls; *out = expectedPad; return ERROR_SUCCESS; }

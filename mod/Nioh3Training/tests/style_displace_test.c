@@ -5,7 +5,7 @@
 #include <string.h>
 #undef NDEBUG
 #include <assert.h>
-#include "../src/style_displace.h"
+#include "../../style_meter/style_displace.h"
 static int g_checks;
 #define CHECK(x) do { assert(x); ++g_checks; } while (0)
 // A scripted tick: boss fixed at the origin unless moved.

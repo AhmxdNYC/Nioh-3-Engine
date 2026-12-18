@@ -8,7 +8,7 @@
 #include <string.h>
 #undef NDEBUG
 #include <assert.h>
-#include "../src/style_keyscan.h"
+#include "../../style_meter/style_keyscan.h"
 static uint8_t g_down[256]; static long g_calls;
 static SHORT WINAPI FakeGaks(int vk) { ++g_calls; return g_down[vk & 255] ? (SHORT)(-0x7FFF - 1) : 0; }
 static uint32_t rng = 777;

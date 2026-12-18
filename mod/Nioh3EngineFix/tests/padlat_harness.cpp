@@ -17,8 +17,8 @@
 #include <thread>
 #include <vector>
 
-#include "../src/padlat.h"
-#include "../src/padlat_core.h"
+#include "../../input/padlat.h"
+#include "../../input/padlat_core.h"
 
 using namespace padlat;
 

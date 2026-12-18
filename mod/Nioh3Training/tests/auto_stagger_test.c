@@ -5,7 +5,7 @@
 #include <string.h>
 #undef NDEBUG
 #include <assert.h>
-#include "../src/auto_stagger.h"
+#include "../../training/moves/auto_stagger.h"
 static int badFA6(void* ctx, uint32_t id) { (void)ctx; return id == 0xFA6u; }
 // Feeds one run through AstStep the way NfTick does: action `id` starts at t (hit `hitAgo` ms earlier, -1 = no hit), lasts `ms`.
 static void run(AstTrack* t, AstStat* st, uint32_t* now, uint32_t id, int hitAgo, uint32_t ms, int learnable) {

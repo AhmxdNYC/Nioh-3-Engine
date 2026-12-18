@@ -36,7 +36,7 @@ constexpr Def kDefs[] = {
     {0x85960, kCode, "48 8B 15 ?? ?? ?? ?? 33 C0 48 85 D2 74 1C 4C 8B 42 08 4C 39", 0, 0x0, 0, 0, 0, ""},  // savefiles.cpp
     {0xA0BA8, kCode, "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 54 41 56 41 57 48 83 EC 20 44 8B 51 10 49 8B F9", 0, 0x0, 0, 0, 0, ""},  // motionguard.cpp
     {0xD3958, kCode, "4C 8B 41 18 45 33 C9 49 8B C8 49 8B 40 08 EB 04 48 8B 40 10 44 38 48 19 75 0D 39 50 20 72 F1 4C 8B C0 48 8B", 0, 0x0, 0, 0, 0, ""},  // loadstats.cpp
-    {0xD63C0, kCode, "48 8B 0D ?? ?? ?? ?? 48 85 C9 74 07 48 8B 01 48 FF 60 08 32 C0 C3 CC CC 48 8B 0D ??", 0, 0x0, 0, 0, 0, ""},  // menu.cpp
+    {0xD63C0, kCode, "48 8B 0D ?? ?? ?? ?? 48 85 C9 74 07 48 8B 01 48 FF 60 08 32 C0 C3 CC CC 48 8B 0D ??", 0, 0x0, 0, 0, 0, ""},  // menu/present.h
     {0xD8400, kCode, "4C 89 75 E7 40 84 FF 0F 84 ?? ?? ?? ?? 48 85 DB", 0, 0x0, 0, 0, 0, ""},  // dllmain.cpp
     {0xED062, kCode, "E8 ?? ?? ?? ?? FF C6 3B F5 0F 82 ?? ?? ?? ?? 48 8B 9C 24 B8", 0, 0x0, 0, 0, 0, ""},  // ossprobe.cpp
     {0xED08C, kCode, "4C 8B DC 49 89 5B 08 49 89 6B 10 49 89 73 18 49 89 7B 20 41 54 41 56 41 57 48 83 EC 50 44 8B B9 6C 01 00 00", 0, 0x0, 0, 0, 0, ""},  // ossprobe.cpp
@@ -269,7 +269,7 @@ constexpr Def kDefs[] = {
     {0x58C07A, kCode, "E8 ?? ?? ?? ?? 48 89 44 24 30 48 8B D8 48 85 C0 74 2A 48 8D", 0, 0x0, 0, 0, 0, ""},  // loadstats.cpp
     {0x58C2B0, kCode, "4C 8B DC 53 48 83 EC 60 48 8B 81 F0", 0, 0x0, 0, 0, 0, ""},  // loadstats.cpp
     {0x58C434, kCode, "48 85 D2 74 32 8B 41 08 4C 8B C2 49", 0, 0x0, 0, 0, 0, ""},  // frameoverlap.cpp
-    {0x5A37D4, kCode, "40 53 48 83 EC 20 48 8B 05 ?? ?? ?? ?? 48 8B 98 90 01 00 00 48 85 DB 74 1D 48 8B 03 48 8B CB FF 90 00 01 00 00 84 C0 74 0D 48 8B 03 48 8B CB FF", 0, 0x0, 0, 0, 0, ""},  // menu.cpp
+    {0x5A37D4, kCode, "40 53 48 83 EC 20 48 8B 05 ?? ?? ?? ?? 48 8B 98 90 01 00 00 48 85 DB 74 1D 48 8B 03 48 8B CB FF 90 00 01 00 00 84 C0 74 0D 48 8B 03 48 8B CB FF", 0, 0x0, 0, 0, 0, ""},  // menu/present.h
     {0x5B6F37, kCode, "E8 ?? ?? ?? ?? 8A D8 33 C0 38 05 ?? ?? ?? ?? 75", 0, 0x0, 0, 0, 0, ""},  // tour.cpp
     {0x5B7434, kCode, "48 8B C4 48 89 58 10 48 89 68 18 48 89 70 20 57 41 56 41 57 48 83 EC 40 48 8B E9 C7", 0, 0x0, 0, 0, 0, ""},  // poolopt.cpp
     {0x5B7857, kCode, "E8 ?? ?? ?? ?? 4C 8D 5C 24 60 49 8B 5B 30 49 8B 73 38 49 8B 7B 40 49 8B E3 41 5F 41 5E 41 5D 41 5C 5D C3 CC 48 83 EC 28", 0, 0x0, 0, 0, 0, ""},  // ossprobe.cpp
@@ -425,58 +425,58 @@ constexpr Def kDefs[] = {
     {0x38E2628, kIat, "", 0, 0x0, 0, 0, 0, "KERNEL32.dll!AcquireSRWLockShared"},  // dllmain.cpp
     {0x38E2630, kIat, "", 0, 0x0, 0, 0, 0, "KERNEL32.dll!ReleaseSRWLockShared"},  // dllmain.cpp
     {0x38E26C8, kIat, "", 0, 0x0, 0, 0, 0, "KERNEL32.dll!ReadFileEx"},  // readprobe.cpp
-    {0x38E2C50, kIat, "", 0, 0x0, 0, 0, 0, "XINPUT1_4.dll!#2"},  // menu.cpp
+    {0x38E2C50, kIat, "", 0, 0x0, 0, 0, 0, "XINPUT1_4.dll!#2"},  // menu/hooks.h
     {0x38E2E18, kIat, "", 0, 0x0, 0, 0, 0, "sl.interposer.dll!D3D12CreateDevice"},  // memstats.cpp
     {0x38F4E38, kGlobal, "48 8D 05 ?? ?? ?? ?? 48 8B D9 48 89 01 F6 C2 01 0F 85 ?? ?? ?? ?? 48 8B C3 48 83 C4 20 5B C3 CC CC CC 48 8D 05 ?? ?? ?? ?? 48 89 01 C3 CC 48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 8D 99", 0, 0x38C53A, 3, 7, 0, ""},  // fhlinger.cpp
     {0x3903248, kGlobal, "4C 8D 05 ?? ?? ?? ?? 4C 89 07 48 8D 8F 30 01 00 00 41 0F 10", 0, 0x7E46C5, 3, 7, 16, ""},  // ossprobe.cpp
     {0x3AAF600, kGlobal, "48 8D 05 ?? ?? ?? ?? 48 8B CB 48 89 03 48 8B 84 24 20 01 00", 0, 0x228CE13, 3, 7, 0, ""},  // frameoverlap.cpp
-    {0x3C02220, kGlobal, "48 8D 3D ?? ?? ?? ?? 48 89 44 24 20 48 8B D9 48 89 54 24 28", 0, 0x11575D, 3, 7, 0, ""},  // dllmain.cpp, replayprof.cpp
+    {0x3C02220, kGlobal, "48 8D 3D ?? ?? ?? ?? 48 89 44 24 20 48 8B D9 48 89 54 24 28", 0, 0x11575D, 3, 7, 0, ""},  // dllmain.cpp
     {0x408F940, kGlobal, "48 8D 05 ?? ?? ?? ?? 48 89 01 48 8B D9 48 83 C1 60 E8 ?? ?? ?? ?? 48 8B C3 48 83 C4 20 5B C3 CC CC 40 53 48 83 EC 20 48 83 61 20 00 48 8D 05 ?? ?? ?? ?? 48 89 01 48 8B D9 48 83 C1 78 E8 ?? ??", 0, 0x2240F63, 3, 7, 0, ""},  // loadmem.cpp
     {0x408FB78, kGlobal, "48 8D 05 ?? ?? ?? ?? 48 C7 47 20 00 00 00 00 48 8D 4F 60 48 89 07 BA 02 01 00 00 E8 ?? ?? ?? ?? 48 8B 4E 08 48 8B 7C 24 30 48 8D 04 29 48 3B 46 10 76 04 33 D2 EB 0A 48 8B 16 48 03 D1 48 89 46 08 48 8B 8B C8 00 00 00 48 8D 82 8F", 0, 0x1347628, 3, 7, 0, ""},  // loadmem.cpp
     {0x40D4A78, kGlobal, "48 8D 05 ?? ?? ?? ?? 49 8B D8 48 89 01 48 8B F1 48 83 C1 10 41 B8 C0 D4 01 00 48 8B", 0, 0x32EE52D, 3, 7, 0, ""},  // frameoverlap.cpp
     {0x40EC650, kGlobal, "48 8D 05 ?? ?? ?? ?? 41 C7 47 24 02", 0, 0x346B79E, 3, 7, 16, ""},  // ossprobe.cpp
     {0x44BB550, kGlobal, "48 8D 15 ?? ?? ?? ?? 49 8B CF 0F 95 05 ?? ?? ??", 0, 0x1AA98FD, 3, 7, 0, ""},  // fwarp.cpp
     {0x44C04D0, kGlobal, "48 8D 35 ?? ?? ?? ?? 0F 10 48 10 0F 11 01 0F 10 40 20 48 8B 40 30", 0, 0x24E8EBF, 3, 7, 0, ""},  // asyncslots.cpp
-    {0x44C91D0, kGlobal, "05 99 A0 F5 01 48 89 01 48 8D 05 ?? ?? ?? ?? 48 89 41 08 48 8B C1 C3 CC", 8, 0x1E4FD0A, 3, 7, 0, ""},  // titlegate_core.h
+    {0x44C91D0, kGlobal, "84 C0 0F 85 32 01 00 00 48 8D 05 ?? ?? ?? ?? 48 8D 4C 24 40 48 89 44 24 40 E8 ?? ?? ?? ?? 84 C0", 8, 0x2A34F00, 3, 7, 0, ""},  // titlegate_core.h
     {0x4566000, kGlobal, "0F 10 0D ?? ?? ?? ?? 32 C9 F3 0F 10 05 ?? ?? ?? ?? 45 33 E4", 0, 0x3D0FE3, 3, 7, 0, ""},  // dllmain.cpp
     {0x4566008, kGlobal, "0F 10 0D ?? ?? ?? ?? 32 C0 F3 0F 10 05 ?? ?? ?? ?? 45 33 E4 0F 2F C1 88 44 24 30 0F 86 ?? ?? ?? ?? 4C 8B DE", 0, 0x3DB642, 3, 7, 0, ""},  // dllmain.cpp
     {0x45B9E30, kGlobal, "48 8B 05 ?? ?? ?? ?? 48 8B 80 58 02 00 00 C3 CC 48 8B C1 C3", 0, 0x465AC, 3, 7, 0, ""},  // tour.cpp
     {0x45B9E38, kGlobal, "48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 89 73 10 8B 53 14 85 D2", 0, 0x91313, 3, 7, 0, ""},  // vfxstats.cpp
     {0x45B9E40, kGlobal, "48 8B 05 ?? ?? ?? ?? 8B DA 8B F1 49 8B F8 48 8B 0D ?? ?? ?? ?? 48 8B 10 48 8B 09 8B 52 64 E8 ?? ?? ?? ?? 45 33 F6 48 85 C0 74 0D F7 40 40 00 10 00 00 0F 85 ?? ?? ?? ?? 44 8A 47 4A", 0, 0x8FD27, 3, 7, 0, ""},  // loadstats.cpp, savefiles.cpp
-    {0x45B9E58, kGlobal, "4C 8B 3D ?? ?? ?? ?? 48 8B F9 0F 29", 0, 0x43D09, 3, 7, 0, ""},  // dllmain.cpp, loadstats.cpp
+    {0x45B9E58, kGlobal, "4C 8B 3D ?? ?? ?? ?? 48 8B F9 0F 29", 0, 0x43D09, 3, 7, 0, ""},  // dllmain.cpp
     {0x45BA1E0, kGlobal, "48 8B 2D ?? ?? ?? ?? 80 BD 08 9B 06", 0, 0x4321F3, 3, 7, 0, ""},  // dllmain.cpp
     {0x45BA554, kGlobal, "44 01 35 ?? ?? ?? ?? 41 8B C6 EB 02 33 C0 4C 8D 5C 24 50 49 8B 5B 30 49 8B 6B 38 49 8B 73 40 49 8B E3 41 5F 41 5E 41 5D 41 5C 5F C3 CC 48 89 5C", 0, 0x74F0F, 3, 7, 0, ""},  // vfxstats.cpp
-    {0x45BA588, kGlobal, "48 8B 0D ?? ?? ?? ?? 45 8B C5 48 8B D3 E8 ?? ??", 0, 0x30415, 3, 7, 0, ""},  // bkstats.cpp, dllmain.cpp, fwarp.cpp, gpuprof.cpp, memstats.cpp, osd.cpp, pmode.cpp, rebar.
-    {0x45BA780, kGlobal, "48 8B 05 ?? ?? ?? ?? 40 38 70 12 74 16 48 8D 4C 24 50 FF 15", 0, 0x40C08, 3, 7, 0, ""},  // bkstats.cpp, dllmain.cpp
+    {0x45BA588, kGlobal, "48 8B 0D ?? ?? ?? ?? 45 8B C5 48 8B D3 E8 ?? ??", 0, 0x30415, 3, 7, 0, ""},  // dllmain.cpp
+    {0x45BA780, kGlobal, "48 8B 05 ?? ?? ?? ?? 40 38 70 12 74 16 48 8D 4C 24 50 FF 15", 0, 0x40C08, 3, 7, 0, ""},  // dllmain.cpp
     {0x45BAF30, kGlobal, "44 39 35 ?? ?? ?? ?? 0F 85 ?? ?? ?? ?? 0F B7 D6", 0, 0x8CFDAA, 3, 7, 0, ""},  // perfsnap.cpp
     {0x45BAF3C, kGlobal, "89 3D ?? ?? ?? ?? E9 ?? ?? ?? ?? 48 8B 05 ?? ?? ?? ?? 40 88 78 77 E9 ??", 0, 0x134B12A, 2, 6, 0, ""},  // pmode.cpp
     {0x45BAF54, kGlobal, "8B 0D ?? ?? ?? ?? 89 15 ?? ?? ?? ??", 0, 0x5A9E28, 2, 6, 0, ""},  // osd.cpp
     {0x45BAF58, kGlobal, "44 39 1D ?? ?? ?? ?? 75 09 45 89 50", 0, 0x5AF50A, 3, 7, 0, ""},  // osd.cpp
     {0x45BAFF8, kGlobal, "8B 35 ?? ?? ?? ?? 88 83 55 20 00 00", 0, 0x39A93F, 2, 6, 0, ""},  // osd.cpp
     {0x45BB008, kGlobal, "8B 0D ?? ?? ?? ?? 2B CF 0F 84 ?? ?? ?? ?? 2B CF", 0, 0x2C9D00, 2, 6, 0, ""},  // fwarp.cpp, osd.cpp, pmode.cpp
-    {0x45BBD58, kGlobal, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 06 8A 40 34 24 01 C3 C3 CC", 0, 0x27A8B8, 3, 7, 0, ""},  // menu.cpp
+    {0x45BBD58, kGlobal, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 06 8A 40 34 24 01 C3 C3 CC", 0, 0x27A8B8, 3, 7, 0, ""},  // menu/present.h
     {0x45BBF80, kGlobal, "48 8B 0D ?? ?? ?? ?? 48 85 C9 74 05 E8 ?? ?? ?? ?? 48 83 C4 28 C3 CC CC CC 48 89 5C 24 08 57 48 83 EC 20 48", 0, 0x5647E3, 3, 7, 0, ""},  // savefiles.cpp
     {0x45BC420, kGlobal, "48 8D 0D ?? ?? ?? ?? 41 B8 A0 01 00 00 E8 ?? ??", 0, 0xB8E392, 3, 7, 0, ""},  // tour.cpp
-    {0x45C0460, kGlobal, "48 8D 0D ?? ?? ?? ?? 44 8D 42 01 E9", 0, 0x292BC, 3, 7, 0, ""},  // asyncslots.cpp, dllmain.cpp
+    {0x45C0460, kGlobal, "48 8D 0D ?? ?? ?? ?? 44 8D 42 01 E9", 0, 0x292BC, 3, 7, 0, ""},  // dllmain.cpp
     {0x45C6EC0, kGlobal, "48 8B 0D ?? ?? ?? ?? 48 85 C9 74 06 48 8B 01 FF 50 30 33 C0 48 83 C4 28", 0, 0x567CCC, 3, 7, 0, ""},  // savefiles.cpp
     {0x45C8480, kGlobal, "48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 8B 43 10 0F", 0, 0x160496, 3, 7, 0, ""},  // savefiles.cpp
     {0x45C84A4, kGlobal, "0F 10 15 ?? ?? ?? ?? 0F 2F 15 ?? ?? ?? ?? 77 0B E8 ?? ?? ??", 0, 0x3B356F, 3, 7, 0, ""},  // loadstats.cpp
     {0x45C84A8, kGlobal, "48 8B 05 ?? ?? ?? ?? 48 8B 80 90 07 00 00 C3 CC 48 89 5C 24 08 57 48 83", 0, 0x15C6F4, 3, 7, 0, ""},  // loadstats.cpp
-    {0x45C84F8, kGlobal, "48 8B 0D ?? ?? ?? ?? 45 33 E4 44 8B F8 48 85 C9", 0, 0x164268, 3, 7, 0, ""},  // dllmain.cpp, tour.cpp
+    {0x45C84F8, kGlobal, "48 8B 0D ?? ?? ?? ?? 45 33 E4 44 8B F8 48 85 C9", 0, 0x164268, 3, 7, 0, ""},  // dllmain.cpp
     {0x45C8570, kGlobal, "48 8D 0D ?? ?? ?? ?? 48 03 C1 EB 02", 0, 0x1FE1511, 3, 7, 0, ""},  // perfsnap.cpp
     {0x45CE800, kGlobal, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 10 F3 0F 10 88 AC 1F 00 00", 0, 0x476B7, 3, 7, 0, ""},  // loadstats.cpp
     {0x45CE8A0, kGlobal, "88 05 ?? ?? ?? ?? 0F B6 05 ?? ?? ??", 0, 0x418F68, 2, 6, 0, ""},  // bkstats.cpp
     {0x47092B0, kGlobal, "48 39 05 ?? ?? ?? ?? 48 89 85 88 00 00 00 0F 84", 0, 0x1AA9458, 3, 7, 0, ""},  // fwarp.cpp
     {0x47098A0, kGlobal, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 0C 8B 00 83 E8 02 83 F8 02", 0, 0x27EA74, 3, 7, 0, ""},  // loadstats.cpp, tour.cpp
     {0x47098E0, kGlobal, "48 8B 05 ?? ?? ?? ?? 8B F1 48 8B 58 18 48 8B 78 20 EB 25 48 8B 03 48 85 C0 74 19 48 8D 48 10 E8 ?? ?? ?? ?? 84 C0 74 0C 8B D6 E8 ?? ?? ?? ?? 48 85 C0 75 0B", 0, 0x137DDB, 3, 7, 0, ""},  // tour.cpp
-    {0x4709B50, kGlobal, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 04 8B 40 30 C3 C3 CC CC CC", 0, 0x85800, 3, 7, 0, ""},  // dllmain.cpp, titlegate_core.h, tour.cpp
+    {0x4709B50, kGlobal, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 04 8B 40 30 C3 C3 CC CC CC", 0, 0x85800, 3, 7, 0, ""},  // dllmain.cpp
     {0x4745348, kGlobal, "48 8B 0D ?? ?? ?? ?? 48 85 C9 74 43 0F 28 00 48 8D 54 24 40 48 8B 84 24 88 00 00 00 48 81 C1 60 0C 00 00 48", 0, 0xAA8C3, 3, 7, 0, ""},  // aitimer120.cpp, tour.cpp, vpad.cpp
     {0x474F8A8, kGlobal, "48 8B 0D ?? ?? ?? ?? 4D 8B C5 41 8B", 0, 0x160B76, 3, 7, 0, ""},  // vfxstats.cpp
     {0x4751490, kGlobal, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 1B 83 B8 74 0B 00 00 00 74 09 48 8D 90 A0 01 00 00", 0, 0xDCCC2, 3, 7, 0, ""},  // fwarp.cpp
     {0x47514D0, kGlobal, "48 8B 05 ?? ?? ?? ?? 48 8B 48 08 8A 41 11 41 38 40 20 0F 85 ?? ?? ?? ??", 0, 0x5F103, 3, 7, 0, ""},  // tour.cpp, vpad.cpp
     {0x4751848, kGlobal, "48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 84 C0 0F 85 ?? ?? ?? ?? 8A 4F 54 84 C9 0F 85 ??", 0, 0x9022D, 3, 7, 0, ""},  // tour.cpp
     {0x4757470, kGlobal, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 0C 8B 00 83 E8 05 83 F8 01", 0, 0x27EA4C, 3, 7, 0, ""},  // loadstats.cpp, tour.cpp
-    {0x4759910, kGlobal, "48 8B 15 ?? ?? ?? ?? 33 C0 48 85 D2 74 06 8B 82 E0 06 00 00", 0, 0x451A8, 3, 7, 0, ""},  // aitimer120.cpp, fullrate120.cpp, fwarp.cpp, groupthink120.cpp, loadonly.cpp, loadstats.cpp
+    {0x4759910, kGlobal, "48 8B 15 ?? ?? ?? ?? 33 C0 48 85 D2 74 06 8B 82 E0 06 00 00", 0, 0x451A8, 3, 7, 0, ""},  // menu/freeze.h, menu/present.h
     {0x475A148, kGlobal, "48 8B 05 ?? ?? ?? ?? 45 33 C0 48 85 C0 74 0F 44 38 40 1E 74", 0, 0x20D260, 3, 7, 0, ""},  // aitimer120.cpp, fullrate120.cpp, groupthink120.cpp
     {0x4B50348, kGlobal, "48 8B 0D ?? ?? ?? ?? C1 EB 04 48 85 C9 74 09 48 8B 89 A0 96 3F 00 EB 03 49 8B CE 48 8B 01 4C 8D", 0, 0x4F9E9, 3, 7, 0, ""},  // loadmem.cpp
     {0x4B723B4, kGlobal, "48 8D 05 ?? ?? ?? ?? 48 83 C4 28 C3 48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 41 8A F0 8A DA", 0, 0x56AB4C, 3, 7, 228, ""},  // readfix.cpp

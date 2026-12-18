@@ -1,4 +1,5 @@
 """Offline regression for the real native-entry handshake and return hook; no game."""
+import sys as _sys; from pathlib import Path as _P; _sys.path.insert(0, str(_P(__file__).resolve().parent)); from training_source import training_source
 from pathlib import Path
 import shutil
 import subprocess
@@ -6,8 +7,8 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
-tr = (ROOT / "mod/Nioh3Training/src/training.c").read_text()
-br = (ROOT / "mod/Nioh3BossRematch/src/rematch.cpp").read_text()
+tr = training_source()
+br = (ROOT / "mod/boss_rematch/rematch.cpp").read_text()
 
 def function(src, signature):
     start = src.index(signature)

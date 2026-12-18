@@ -1,4 +1,4 @@
-r"""run_devresetguard_harness.py - DeviceResetGuard offline test (src/devresetguard.cpp + .asm, GitHub #215). Not a game test.
+r"""run_devresetguard_harness.py - DeviceResetGuard offline test (../crash_guards/devresetguard.cpp + .asm, GitHub #215). Not a game test.
 
     py -I tests/run_devresetguard_harness.py [path/to/Nioh3.dump.exe]
 
@@ -21,8 +21,8 @@ OUT.mkdir(parents=True, exist_ok=True)
 setup = pathlib.Path(os.environ.get("N3_MSVC_SETUP", str(REPO / "tools" / "msvc" / "setup_x64.bat")))
 pre = ('call "%s" >nul && ' % setup) if setup.exists() else ""
 cmd = pre + (
-    'ml64 /nologo /c /W3 /Fo"{o}\\devresetguard_caves.obj" "{s}\\devresetguard.asm" && '
-    'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE "{t}\\devresetguard_harness.cpp" "{s}\\devresetguard.cpp" '
+    'ml64 /nologo /c /W3 /Fo"{o}\\devresetguard_caves.obj" "{s}\\..\\..\\crash_guards\\devresetguard.asm" && '
+    'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE "{t}\\devresetguard_harness.cpp" "{s}\\..\\..\\crash_guards\\devresetguard.cpp" '
     '/Fo"{o}\\\\" "{o}\\devresetguard_caves.obj" /Fe"{o}\\devresetguard_harness.exe" /link kernel32.lib user32.lib'
 ).format(o=OUT, t=ROOT / "tests", s=ROOT / "src")
 r = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)
@@ -34,7 +34,7 @@ fails = []
 # callAt 0 (dllmain.cpp pads 1 byte with 90), or the guard is refused on every default install again.
 import re as _re
 _gen = (ROOT / "src" / "patches_gen.h").read_text(encoding="utf-8")
-_wl = _re.search(r'\{ "WL", "WL", 0x4A5338, (\d+), orig_WL, "[^"]*", \d+, Kind::Call, nullptr, Target::caveWL, (\d+),', _gen)
+_wl = _re.search(r'\{ "WL", "WL", 0x[0-9A-Fa-f]+, (\d+), orig_WL, "[^"]*", \d+, Kind::Call, nullptr, Target::caveWL, (\d+),', _gen)
 if not _wl or _wl.group(1) != "6" or _wl.group(2) != "0":
     fails.append("WL site is no longer a 6-byte call at 4A5338 with callAt 0: update RfbSwapContext's WL form (GH #224)")
 if [ln for ln in r.stdout.splitlines() if "warning" in ln.lower()]:

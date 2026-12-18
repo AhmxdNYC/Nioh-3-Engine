@@ -86,20 +86,20 @@ class GateTests(unittest.TestCase):
         data=json.loads((ROOT/'notes/native-entry-gates-72263.json').read_text())
         rb=next(r for r in data['rows'] if r['mission']==0xB24D)
         lfm=ROOT/'data/extract/lfm'
-        if not lfm.exists():lfm=Path(r'C:\nioh3-engine\data\extract\lfm')
+        if not lfm.exists():lfm=Path(r'data\extract\lfm')
         chain=g.staged_chain(g.dis.load(lfm/rb['script']))
         self.assertEqual(chain['waves'],[65218,16889,24284,63339])
         self.assertEqual(chain['boxes'],[571326,574736,575383,578226])
         self.assertEqual((chain['hp_place'],chain['hp_thou']),(573339,250))
-        text=(ROOT/'mod/Nioh3BossRematch/src/native_entry_waves_gen.h').read_text()
+        text=(ROOT/'mod/boss_rematch/native_entry_waves_gen.h').read_text()
         self.assertIn('{0xB24Du, 4u, 250u, 573339u, {65218, 16889, 24284, 63339, 0, 0, 0, 0}, {571326u, 574736u, 575383u, 578226u, 0u, 0u, 0u, 0u}, {86221, 89905, 83393, 86040, 0, 0, 0, 0}, {20559, 21876, 21513, 26515, 0, 0, 0, 0}, {107281, 108334, 108672, 94238, 0, 0, 0, 0}},',text)
         self.assertIn('{0xB3FEu, 1u, 0u, 0u, {1956, 0, 0, 0, 0, 0, 0, 0}, {8061650u, 0u, 0u, 0u, 0u, 0u, 0u, 0u}, {233432, 0, 0, 0, 0, 0, 0, 0}, {16346, 0, 0, 0, 0, 0, 0, 0}, {102155, 0, 0, 0, 0, 0, 0, 0}},',text)
         self.assertNotIn('RB24D',text)
         self.assertNotIn('SetMissionFlag',text)
 
     def test_staged_final_starts_at_the_last_wave(self):
-        header=(ROOT/'mod/Nioh3BossRematch/src/native_entry_waves_gen.h').read_text()
-        start=(ROOT/'mod/Nioh3BossRematch/src/staged_start.h').read_text()
+        header=(ROOT/'mod/boss_rematch/native_entry_waves_gen.h').read_text()
+        start=(ROOT/'mod/boss_rematch/staged_start.h').read_text()
         checks=[
             'uint16_t n=0; const uint16_t* w=NativeEntryWaves(0xB24D,&n); assert(n==4 && w && w[0]==65218 && w[3]==63339);',
             'assert(StagedStartIndex(n,0)==0 && StagedStartIndex(n,1)==3);',
@@ -133,15 +133,15 @@ class GateTests(unittest.TestCase):
 
     def test_real_provenance_and_runtime_selection(self):
         data=json.loads((ROOT/'notes/native-entry-gates-72263.json').read_text())
-        rows=data['rows'];self.assertEqual((ROOT/'mod/Nioh3Training/src/native_entry_sequences_gen.h').read_text(),g.render_sequences(rows))
+        rows=data['rows'];self.assertEqual((ROOT/'mod/training/native_entry_sequences_gen.h').read_text(),g.render_sequences(rows))
         rf=next(r for r in rows if r['id']=='RFCCB');members={m['placement']:m['chr'] for m in rf['members']}
         self.assertEqual(members[1086380],491486);self.assertEqual(members[1087603],491486)
         self.assertNotIn(1080072,members) # parameter-based Create intentionally not inferred
-        self.assertEqual((ROOT/'mod/Nioh3BossRematch/src/native_entry_gates_gen.h').read_text(),g.render(rows))
+        self.assertEqual((ROOT/'mod/boss_rematch/native_entry_gates_gen.h').read_text(),g.render(rows))
         expected={'R25E4':1047905,'RB24D':573194,'RFCCB':1089694,'R2068':1072821,'R9A25':262638326}
         self.assertEqual({r['id']:r['gate'] for r in rows if r['id'] in expected},expected)
-        s=(ROOT/'mod/Nioh3BossRematch/src/rematch.cpp').read_text();a=s.index('static uint32_t EntryGateChoice(');b=s.index('\nbool g_exitOk',a)
-        body=s[a:b];header=(ROOT/'mod/Nioh3BossRematch/src/native_entry_gates_gen.h').read_text()
+        s=(ROOT/'mod/boss_rematch/rematch.cpp').read_text();a=s.index('static uint32_t EntryGateChoice(');b=s.index('\nbool g_exitOk',a)
+        body=s[a:b];header=(ROOT/'mod/boss_rematch/native_entry_gates_gen.h').read_text()
         checks=[]
         for r in rows:
             checks.append('assert(EntryGateChoice(%d,%d,0,false,true,true,true,true)==%d);'%(r['mission'],r['placement'],r['gate']))

@@ -189,6 +189,6 @@ int main(void){
 '''
 with tempfile.TemporaryDirectory() as folder:
  p=Path(folder);src=p/'native.c';exe=p/'native.exe'
- src.write_text(pre+header+state+'\n'+''.join(fn(x) for x in ['static void NativePhaseEvent(', 'static int FallbackMulti(', 'static void FallbackTracked(uint32_t handle, uint32_t chr) {','static int RosterDefeat(', 'static int RosterNextIndex(', 'static int FallbackDedupe(void) {','static int FightFinish(', 'static int FallbackNext(', 'static void FallbackSpawn(', 'static void RosterCapturePose(', 'static void NativeRosterTick(', 'static void NativePhaseTick('])+main)
+ src.write_text(pre+header+state+'\n'+''.join(fn(x) for x in ['static void NativePhaseEvent(', 'static int FallbackMulti(', 'static void FallbackTracked(uint32_t handle, uint32_t chr) {','static int RosterDefeat(', 'static int RosterNextIndex(', 'static int FallbackDedupe(void) {','static int FightFinish(', 'static int FallbackNext(', 'static void FallbackSpawn(', 'static void RosterCapturePose(', 'static inline __attribute__((always_inline, nodebug)) void RosterAttachNext(', 'static void NativeRosterTick(', 'static void NativePhaseTick('])+main)
  subprocess.run([sys.executable,'-m','ziglang','cc','-O2','-UNDEBUG',str(src),'-o',str(exe)],check=True)
  subprocess.run([str(exe)],check=True)

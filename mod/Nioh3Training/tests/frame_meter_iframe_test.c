@@ -5,7 +5,7 @@
 #include <string.h>
 #undef NDEBUG
 #include <assert.h>
-#include "../src/frame_meter_iframe.h"
+#include "../../frame_meter/frame_meter_iframe.h"
 
 static void StripeTests(void) {
     uint32_t seen = 0;

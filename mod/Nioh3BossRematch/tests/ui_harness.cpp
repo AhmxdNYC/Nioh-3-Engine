@@ -1,7 +1,8 @@
 #define _CRT_SECURE_NO_WARNINGS  // rematch.cpp uses sscanf; this file builds it at /W4
 // Test the real rematch UI model and the hook's input decision helper without game calls.
-#include "../src/rematch.cpp"
-#include "../src/ui_input.h"
+#include "../../boss_rematch/rematch.cpp"
+#include "../../boss_rematch/vmargs.cpp"  // real addon::VmArgs; main.cpp is not compiled here (#158972)
+#include "../../boss_rematch/menu/ui_input.h"
 
 namespace addon {
 // Test stub: the rematch.cpp call site needs it to link; the harness never installs a retarget.
@@ -12,6 +13,8 @@ wchar_t testIni[MAX_PATH]{};
 const wchar_t* IniPath() { return testIni; }
 wchar_t testDir[MAX_PATH]{};
 const wchar_t* ModDir() { return testDir; }
+std::wstring DataPath(const wchar_t* name) { return std::wstring(testDir) + (name ? name : L""); }
+std::wstring SiblingPath(const wchar_t* modDir, const wchar_t* name) { (void)modDir; return DataPath(name); }
 int IniInt(const wchar_t* section, const wchar_t* key, int def) { return testIni[0] ? (int)GetPrivateProfileIntW(section,key,def,testIni) : def; }
 bool uiReads = false;
 bool Copy(void* out, uint64_t address, size_t n) {
@@ -33,15 +36,14 @@ bool InstallCallRetarget(const char*, void*, void**, const char**) { return fals
 namespace fight {
 volatile LONG g_fights = 0, g_active = 0;
 void LastFightPlacements(char* b, size_t n) { if (n) b[0] = 0; }
-bool PlacementSeenRecently(uint32_t, double) { return false; }
 double Now() { return 0; }
 void ForceEnd(const char*) {}  // f7fed86 LeaveArena (stub so the harness links again)
 void ConfirmNativeWin(uint32_t) {}
 bool CloseBossMode(const char*) { return false; }  // #107117 FightAgainDirect (stub so the harness links again, #150962)
 bool BossModeOpen() { return false; }
 }
-namespace bosslog { void FightBegin(uint64_t) {} }
 }
+extern "C" unsigned int Nioh3BossRematch_FormUseTick() { return 0; }
 
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); return 1; } } while (0)
 int main() {

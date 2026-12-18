@@ -5,7 +5,7 @@ player right after a soul-core use must never become the form; the player's own 
 from pathlib import Path
 import subprocess, sys, tempfile, shutil
 root = Path(__file__).resolve().parent.parent
-s = (root / 'src/bosslog.cpp').read_text(encoding='utf-8')
+s = (root / '../boss_rematch/bosslog.cpp').read_text(encoding='utf-8')
 def between(a, b): i = s.index(a); return s[i:s.index(b, i)]
 pre = r'''
 #include <atomic>
@@ -37,9 +37,10 @@ unsigned long GetTickCount() { return 0; } unsigned long long GetTickCount64() {
 bool PickFormActive() { return false; } void FastActorNote(uint64_t) {}  // main since 11-19: Fast summon note, not under test
 double g_fkLeftT = -1, g_fkSealT = -1; float g_fkSealDist = -1.f;
 '''
-code = (pre + between('std::atomic<int> g_formHelperMs{1500};', '// seal spawn hit: learn which core')
+code = (pre + between('std::atomic<int> g_formHelperMs{1500};', '// PickLearn helpers (split #163701)')  # rewrite: PickLearn's helpers sit between
         + between('std::atomic<int> g_sehMode{0};', '// human #61056')
-        + between('void FormKeySealDesc(uint32_t id) {', 'bool FormKeyInstall()') + r'''
+        # rewrite: FormKeyInstall's helpers (M12l) sit before it
+        + between('void FormKeySealDesc(uint32_t id) {', '// M12l (#160923): FormKeyInstall blocks') + r'''
 int n = 0; void check(bool v, const char* w) { ++n; if (!v) { printf("FAIL %d %s\n", n, w); exit(1); } }
 const uint32_t core = 0x5569F, other = 0x37D60, spirit = 0x4B1D0;  // spirit: any id that is not an equipped Yang core
 const uint64_t sealChr = 0xA000, spiritChr = 0xB000;

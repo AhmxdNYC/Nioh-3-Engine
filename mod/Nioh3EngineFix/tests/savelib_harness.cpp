@@ -1,12 +1,12 @@
 // Offline harness for savelib.cpp (native save library). Never touches the installed save root: every tree is a temp copy.
-// Build: cl /EHsc /std:c++17 /DUNICODE /D_UNICODE tests\savelib_harness.cpp src\savelib.cpp src\savefiles.cpp bcrypt.lib shell32.lib
+// Build: cl /EHsc /std:c++17 /DUNICODE /D_UNICODE tests\savelib_harness.cpp src\savelib.cpp src\savecrypt.cpp src\savetree.cpp bcrypt.lib shell32.lib
 // Run:   savelib_harness.exe <copied save root with Savedata\<id>\SAVEDATA00> [<python-made library copy> <slot>] [<out dir for crypto dumps>]
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
 #include <cstdio>
 #include <string>
-#include "../src/savelib.h"
+#include "../../loading/savelib.h"
 
 static int checks = 0, fails = 0;
 #define CHECK(x) do { ++checks; if (!(x)) { ++fails; fprintf(stderr, "FAIL line %d: %s  [last: %s]\n", __LINE__, #x, savelib::LastResult()); } } while (0)

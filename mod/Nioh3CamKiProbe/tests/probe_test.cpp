@@ -2,7 +2,7 @@
 #include <stdio.h>
 
 #include "../../shared/soul_camera_vertical.h"
-#include "../src/logic.h"
+#include "../../camki/logic.h"
 
 int main(void) {
     float p[3] = {10.f, 20.f, 30.f};

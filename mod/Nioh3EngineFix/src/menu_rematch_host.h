@@ -1,3 +1,4 @@
+#include "../../shared/n3modules.h"  // N3ModA/W: module .dll first, then the layout-1 root .asi (TASK #197037)
 // Included in menu.cpp's private namespace. Resolver work stays off Present.
 namespace rmb = rematch_menu_bridge;
 rmb::Api g_rematchApi{};
@@ -18,7 +19,7 @@ DWORD WINAPI ResolveRematchHost(void*) {
     for (;;) {
         const uint64_t render = g_rematchRendererTick.load();
         if (!render || GetTickCount64() - render >= 1500) { Sleep(1000); continue; }
-        HMODULE module = GetModuleHandleW(L"Nioh3BossRematch.asi");
+        HMODULE module = N3ModW(L"Nioh3BossRematch");
         if (module) {
             auto query = reinterpret_cast<rmb::GetApi>(GetProcAddress(module, rmb::kExport));
             rmb::Api api{};
@@ -28,7 +29,7 @@ DWORD WINAPI ResolveRematchHost(void*) {
                     // Provider is an ASI resident for process lifetime. Pin it
                     // before publishing callbacks to the renderer.
                     HMODULE pinned = nullptr;
-                    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN, L"Nioh3BossRematch.asi", &pinned)) {
+                    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(module), &pinned)) {
                         g_rematchApi = api;
                         g_rematchSession.store(session, std::memory_order_release);
                         return 0;

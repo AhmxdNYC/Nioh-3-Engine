@@ -35,7 +35,7 @@ static void IhNativeAi(uint64_t a, int on) {
     if (on) { ++on_calls; ai_on = 1; }
     else { ++off_calls; if (disable_works) ai_on = 0; }
 }
-#include "../src/idle_hold.h"
+#include "../../training/idle_hold.h"
 static void Reset(void) {
     memset(&g_ih, 0, sizeof g_ih);
     g_ih_request = g_ih_status = g_ih_epoch = g_ih_serial = 0;

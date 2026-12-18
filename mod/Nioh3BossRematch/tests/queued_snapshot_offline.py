@@ -4,12 +4,12 @@ import os
 import subprocess
 
 root = Path(__file__).resolve().parent.parent
-src = (root / 'src/bosslog.cpp').read_text(encoding='utf-8')
+src = (root / '../boss_rematch/bosslog.cpp').read_text(encoding='utf-8')
 snap = src[src.index('struct PressSnap {'):src.index('void FormHideEndBegin(')]
 start = src.index('    switch (pressq::Tick(g_pressQ')
-wiring = src[start:src.index('    if (g_fhMode.load()', start)]
+wiring = src[start:src.index('\n}', start) + 1]  # M12k: switch body of Fh4PressQueueTick (#160650)
 test = r'''
-#include "press_queue.h"
+#include "boss_rematch/common/press_queue.h"
 #include <algorithm>
 #include <vector>
 #include <cmath>
@@ -63,7 +63,7 @@ unit = out / 'test.cpp'
 unit.write_text(test, encoding='utf-8')
 setup = os.environ.get('MSVC_SETUP', 'C:/Users/User/pmsvc/msvc/setup_x64.bat')
 exe = out / 'test.exe'
-cmd = f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /W4 /I"{root / "src"}" /Fo"{out / "test.obj"}" /Fe"{exe}" "{unit}"'
+cmd = f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /W4 /I"{root.parent}" /Fo"{out / "test.obj"}" /Fe"{exe}" "{unit}"'
 r = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)
 print(r.stdout, end=''); print(r.stderr, end=''); r.check_returncode()
 subprocess.run([str(exe)], check=True, timeout=30)

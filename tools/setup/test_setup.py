@@ -38,5 +38,31 @@ class LoaderSwitch(unittest.TestCase):
         self.assertFalse(setup.enable_loader(Path(tempfile.mkdtemp()) / "missing"))
 
 
+class PayloadPaths(unittest.TestCase):
+    """Layout 2: only install_mod.FILES may carry a folder part; anything else is refused before extraction."""
+
+    def zipped(self, names):
+        import io
+        import zipfile
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            for n in names:
+                z.writestr(n, b"x")
+        return buf.getvalue()
+
+    def test_unknown_folder_and_dotdot_refused(self):
+        for bad in ("Mods/Other/evil.dll", "Mods/../x.dll", r"..\x.dll", ".hidden"):
+            with self.assertRaisesRegex(RuntimeError, "Unexpected path"):
+                setup.install_payload(self.zipped([bad]), Path("."), Path("."))
+
+    def test_known_module_path_passes_name_check(self):
+        # Passes the name check, then install refuses the fixture folders (no Nioh3.exe): not a path error.
+        with tempfile.TemporaryDirectory() as t:
+            g, s = Path(t) / "g", Path(t) / "s"
+            g.mkdir(); s.mkdir()
+            with self.assertRaises(Exception) as cm:
+                setup.install_payload(self.zipped(["Mods/BossRematch/Nioh3BossRematch.dll"]), g, s)
+            self.assertNotIn("Unexpected path", str(cm.exception))
+
 if __name__ == "__main__":
     unittest.main()

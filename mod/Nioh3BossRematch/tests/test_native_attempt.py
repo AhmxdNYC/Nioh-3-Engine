@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 import os, sys
 ROOT=Path(__file__).resolve().parents[1]
-text=(ROOT/'src/rematch.cpp').read_text()
+text=(ROOT/'../boss_rematch/rematch.cpp').read_text()
 def fn(sig):
     begin=text.index(sig); end=text.index('{',begin)+1; depth=1
     while depth:
@@ -16,8 +16,8 @@ code=r"""
 #include <atomic>
 #include <cstring>
 #include <cstdio>
-#include "rematch_core.h"
-#include "native_entry_gates_gen.h"
+#include "boss_rematch/rematch_core.h"
+#include "boss_rematch/native_entry_gates_gen.h"
 using Row=rcore::Row;
 // Fixtures the production slices below call before the main fixture block: memory reads, the log, and the Picture Scroll controls
 // (DEV switches and wave guard, all off here: no scenario runs a scroll trip).
@@ -46,6 +46,8 @@ void ScrollCoverOn(const char*,ULONGLONG) {}
 Snap fixtureSnap;
 int IniInt(const wchar_t*,const wchar_t*,int d) { return d; }
 const wchar_t* ModDir() { return L""; }
+std::wstring SiblingPath(const wchar_t*, const wchar_t* name) { return name; }
+std::wstring DataPath(const wchar_t* name) { return name; }
 int StageWorld(int*) { return 0; }
 void AutoMovesTick() {}
 bool TrainingOwnsFight() { return false; }
@@ -55,6 +57,9 @@ void TfTick(const Snap&,ULONGLONG) {}
 int g_lvSyncBegins=0;
 void LvSyncBegin(const char*) { ++g_lvSyncBegins; }
 void LvSyncTick(const Snap&,ULONGLONG) {}
+int LvSyncWant() { return 0; }
+bool LvSyncNeedsLoad() { return false; }  // release v1.9.x: an arena swap applies a changed Level Sync live (not under test here)
+void LvSyncWriteLive(int, const char*) {}
 ULONGLONG now=20000;
 ULONGLONG Ms() { return now; }
 Snap ReadSnap() { return fixtureSnap; }
@@ -528,14 +533,14 @@ code=code.replace('@ATTEMPT@',segment('enum AttemptPhase','// Unknown session re
 gates='\n'.join(fn(sig) for sig in ('const char* SessionGate(', 'const char* NativeGate(', 'const char* ExitGate(', 'bool RosterStillPending(','void AttemptObserve(', 'bool AttemptEffectsAllowed(', 'const char* AttemptReturnGate(', 'void AttemptReturning(','void NoteNativeWin('))
 code=code.replace('@GATES@',gates)
 code=code.replace('@EXEC_GLOBALS@',segment('uint32_t g_pend =','void Refuse('))
-bodies=segment('std::atomic<int> g_retiredRow','int RetiredGateRow(')+'int g_waveResets=0; void StagedWaveReset() { ++g_waveResets; } void StagedWaveWatch(const Snap&, uint32_t) {} void StagedPlaceTick(const Snap&) {} void ExecField(int, const Snap&) {} /* Dojo staged waves (#89329) and field fights are not part of this transaction test */ \n'+'void LogEmakiWave() {} void WavePlaceTick(const Snap&, ULONGLONG) {} void ScrollCoverTick(const Snap&, ULONGLONG) {} const char* Gates(const Snap&, bool); void Post(uint32_t kind,int row,const char*) { g_requestEpoch.fetch_add(1); g_req.store(kind | ((uint32_t)(row+1)<<8)); }\n'+'int RosterPendingFixture(){return g_rosterPending;} void* TrainingExport(const char* name) { return !strcmp(name,"Nioh3Training_RosterPending") ? reinterpret_cast<void*>(&RosterPendingFixture) :  !strcmp(name,"Nioh3Training_NativeGateMission") ? reinterpret_cast<void*>(&NativeMissionFixture) : !strcmp(name,"Nioh3Training_NativeEntryResult") ? reinterpret_cast<void*>(&NativeEntryResult) : nullptr; }\n'+segment('struct TrainingEntryAdmission {','void ExecDirect(')+'\nbool XwPending() { return false; }\nint ReturnInfo() { return -1; }\nstd::atomic<bool> g_swappedInPlace{false};\nvoid CoverTick(const Snap&, ULONGLONG) {}\n'+fn('enum FadResult')+';\n'+'\n'.join(fn(sig) for sig in ('static uint32_t EntryGateChoice(', 'uint32_t NativeGateMission(', 'void NativeGateRetryTick(', 'const char* Gates(', 'void ToIdle(', 'int RetiredGateRow(', 'void RetireWonAttempt(', 'bool NativeAgainOwned(', 'void ExecOpen(', 'void ExecDirect(', 'FadResult FightAgainDirect(', 'int PracticeRow(', 'const char* PracticeReturnGate(', 'void ExecPractice(', 'void ExecEmaki(', 'void DoWarp(', 'void FnVerify(', 'void GateTick(', 'void TrackReplay(', 'void TrackEmaki(', 'void SpawnTick(', 'void Tick()'))
+bodies=segment('std::atomic<int> g_retiredRow','int RetiredGateRow(')+'int g_waveResets=0; void StagedWaveReset() { ++g_waveResets; } void StagedWaveWatch(const Snap&, uint32_t) {} void StagedPlaceTick(const Snap&) {} void ExecField(int, const Snap&) {} /* Dojo staged waves (#89329) and field fights are not part of this transaction test */ \n'+'void LogEmakiWave() {} void WavePlaceTick(const Snap&, ULONGLONG) {} void ScrollCoverTick(const Snap&, ULONGLONG) {} const char* Gates(const Snap&, bool); void Post(uint32_t kind,int row,const char*) { g_requestEpoch.fetch_add(1); g_req.store(kind | ((uint32_t)(row+1)<<8)); }\n'+'int RosterPendingFixture(){return g_rosterPending;} void* TrainingExport(const char* name) { return !strcmp(name,"Nioh3Training_RosterPending") ? reinterpret_cast<void*>(&RosterPendingFixture) :  !strcmp(name,"Nioh3Training_NativeGateMission") ? reinterpret_cast<void*>(&NativeMissionFixture) : !strcmp(name,"Nioh3Training_NativeEntryResult") ? reinterpret_cast<void*>(&NativeEntryResult) : nullptr; }\n'+segment('struct TrainingEntryAdmission {','// ---- ExecDirect parts')+'\nbool XwPending() { return false; }\nint ReturnInfo() { return -1; }\nstd::atomic<bool> g_swappedInPlace{false};\nvoid CoverTick(const Snap&, ULONGLONG) {}\n'+fn('enum FadResult')+';\n'+'\n'.join(fn(sig) for sig in ('static uint32_t EntryGateChoice(', 'uint32_t NativeGateMission(', 'static __forceinline void NgrHomeUp(', 'void NativeGateRetryTick(', 'const char* Gates(', 'void ToIdle(', 'int RetiredGateRow(', 'void RetireWonAttempt(', 'bool NativeAgainOwned(', 'void ExecOpen(', 'static void ExecDirectTeleportArm(', 'static __forceinline void EdGateArm(', 'static __forceinline void EdSpawnArm(', 'static void ExecDirectArmFight(', 'static __forceinline void ExecQueueFreeSlot(', 'void ExecDirect(', 'static bool FadL1Check(', 'FadResult FightAgainDirect(', 'int PracticeRow(', 'const char* PracticeReturnGate(', 'void ExecPractice(', 'static __forceinline void EmakiNoItemKey(', 'void ExecEmaki(', 'void DoWarp(', 'void FnVerify(', 'void GateTick(', 'static bool TrackTitleExit(', 'static void TrackMenuOpen(', 'static void TrackReplayLanded(', 'static void TrackReplayLoad(', 'static bool TrackFightInMission(', 'void TrackReplay(', 'static __forceinline void TrackEmakiOnlineWarn(', 'void TrackEmaki(', 'void SpawnTick(', 'static void TickResume(', 'static bool TickLoadEdges(', 'static void TickMissionChange(', 'static __forceinline void TickExitHoldLog(', 'static void TickExitRequest(', 'static __forceinline void TrTake(', 'static __forceinline void TrAbort(', 'static __forceinline void TrGated(', 'static void TickRequests(', 'void Tick()'))
 code=code.replace('@BODIES@',bodies).replace('@MAP_RESTORE@',fn('bool MapReadGuard(')+'\n'+fn('bool MapRestoreNow('))
-setup=Path(os.environ.get('N3_MSVC_SETUP',r'C:/nioh3-engine/tools/msvc/setup_x64.bat'))
+setup=Path(os.environ.get('N3_MSVC_SETUP',r'tools/msvc/setup_x64.bat'))
 with tempfile.TemporaryDirectory(prefix='nioh3-native-attempt-') as tmp:
     directory=Path(tmp); source=directory/'test.cpp'; exe=directory/'test.exe'; source.write_text(code)
     if os.environ.get('N3_TEST_KEEP'): Path(os.environ['N3_TEST_KEEP']).write_text(code)  # debugging aid: keep the generated translation unit
-    command=f'call "{setup}" >nul && cl /nologo /std:c++17 /EHsc /W4 /WX /I"{ROOT / "src"}" /Fo"{directory / "test.obj"}" /Fe"{exe}" "{source}"'
-    result=subprocess.run(([sys.executable, '-m', 'ziglang', 'c++', '-target', 'x86_64-windows-gnu', '-std=c++17', '-fms-extensions', '-I'+str(ROOT/'src'), str(source), '-o', str(exe)] if os.environ.get('N3_TEST_ZIG') else 'cmd /d /s /c "'+command+'"'),capture_output=True,text=True)
+    command=f'call "{setup}" >nul && cl /nologo /std:c++17 /EHsc /W4 /WX /I"{ROOT.parent}" /Fo"{directory / "test.obj"}" /Fe"{exe}" "{source}"'
+    result=subprocess.run(([sys.executable, '-m', 'ziglang', 'c++', '-target', 'x86_64-windows-gnu', '-std=c++17', '-fms-extensions', '-I'+str(ROOT.parent), str(source), '-o', str(exe)] if os.environ.get('N3_TEST_ZIG') else 'cmd /d /s /c "'+command+'"'),capture_output=True,text=True)
     assert result.returncode==0,result.stdout+result.stderr
     results=[]
     for scenario in ('9','8','7','6','5','4','1','2','3','0'):

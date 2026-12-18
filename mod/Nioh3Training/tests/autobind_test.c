@@ -4,7 +4,7 @@
 #include <stdio.h>
 #undef NDEBUG
 #include <assert.h>
-#include "../src/autobind.h"
+#include "../../training/autobind/autobind.h"
 int main(void) {
     char t[] = "# c\nAAA\tCE_A_00\t5\t11111111,22222222,4E21,4E22,4E23\nBBB\tCE_B_00\t3\t22222222,4E21,9000\r\nCCC\t?\t4\t4E21,4E22,4E23,4E24\n";
     AbTable tb; assert(AbLoad(&tb, t) == 3);

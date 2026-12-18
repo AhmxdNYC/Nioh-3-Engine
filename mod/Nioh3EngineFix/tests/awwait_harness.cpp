@@ -1,5 +1,5 @@
 // #751 AW TaskState: KIDS worker task dword (bit0 busy). The game's own atomic RMW clears bit0; Complete only wakes.
-#include "../src/meshletwait.h"
+#include "../../perf/meshletwait.h"
 #include <atomic>
 #include <cassert>
 #include <cstdio>

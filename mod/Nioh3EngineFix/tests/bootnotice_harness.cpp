@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-#include "../src/bootnotice.h"
+#include "../../overlay/bootnotice.h"
 
 static int g_fail = 0;
 #define CHECK(c, ...)                         \

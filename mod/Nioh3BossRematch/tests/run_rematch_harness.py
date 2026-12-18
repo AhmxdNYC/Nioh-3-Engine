@@ -26,7 +26,7 @@ def check(c, m):
 
 OUT.mkdir(parents=True, exist_ok=True)
 setup = None
-for c in (REPO / "tools" / "msvc" / "setup_x64.bat", pathlib.Path(r"C:\nioh3-engine\tools\msvc\setup_x64.bat")):
+for c in (REPO / "tools" / "msvc" / "setup_x64.bat", pathlib.Path(r"tools\msvc\setup_x64.bat")):
     if c.exists():
         setup = c
         break

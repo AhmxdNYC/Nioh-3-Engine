@@ -10,10 +10,10 @@ REPO = ROOT.parent.parent
 OUT = ROOT / "build" / "sptoptest"
 OUT.mkdir(parents=True, exist_ok=True)
 setup = next((pathlib.Path(p) for p in (os.environ.get("N3_MSVC_SETUP", ""), REPO / "tools/msvc/setup_x64.bat",
-    r"C:\nioh3-engine\tools\msvc\setup_x64.bat") if p and pathlib.Path(p).exists()), None)
+    r"tools\msvc\setup_x64.bat") if p and pathlib.Path(p).exists()), None)
 exe = OUT / "sp_top_test.exe"
 cmd = (f'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE "{ROOT / "tests/sp_top_test.cpp"}" '
-       f'"{ROOT / "src/sp.cpp"}" /Fo"{OUT}\\\\" /Fe"{exe}" /link kernel32.lib user32.lib')
+       f'"{ROOT / "../perf/sp.cpp"}" /Fo"{OUT}\\\\" /Fe"{exe}" /link kernel32.lib user32.lib')
 batch = OUT / "build.cmd"
 batch.write_text('@echo off\n' + (f'call "{setup}" >nul\n' if setup else '') + cmd + '\nexit /b %errorlevel%\n')
 r = subprocess.run(["cmd.exe", "/d", "/c", str(batch)], capture_output=True, text=True)

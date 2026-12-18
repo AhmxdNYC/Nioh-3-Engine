@@ -540,6 +540,9 @@
               </StackPanel>
             </Button>
           </Border>
+          <Border Name="TabSavesBar" BorderThickness="0,0,0,2" BorderBrush="Transparent" Margin="0,0,6,0">
+            <Button Name="TabSaves" Content="SAVES" Padding="20,8" Background="#120F0D" Foreground="#9A9182" BorderThickness="0" FontSize="13"/>
+          </Border>
           <Border Name="TabToolsBar" BorderThickness="0,0,0,2" BorderBrush="Transparent">
             <Button Name="TabTools" Content="TOOLS" Padding="20,8" Background="#120F0D" Foreground="#9A9182" BorderThickness="0" FontSize="13"/>
           </Border>
@@ -823,20 +826,72 @@
               </StackPanel>
             </Border>
 
-            <!-- Named Save Snapshots Card -->
+            <!-- Quick jump to dedicated Saves Tab -->
             <Border Background="{StaticResource LacquerCardBrush}" BorderBrush="#332A21" BorderThickness="1" CornerRadius="4" Padding="14,12" Margin="0,0,0,6">
+              <DockPanel>
+                <Button Name="ToolsOpenSavesBtn" DockPanel.Dock="Right" Content="Open Saves Tab" Padding="13,6" FontSize="12.5" BorderBrush="#C8A858" Foreground="#F6D86B" VerticalAlignment="Center"/>
+                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                  <TextBlock Text="◆  SAVES &amp; BACKUPS" Foreground="#D4B254" FontSize="11.5" FontWeight="SemiBold"/>
+                  <TextBlock Text="Manage Nioh 3 save slots, named snapshots, .zip exports, and in-game Save Manager library slots in the Saves tab." Foreground="#B5AC9E" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                </StackPanel>
+              </DockPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+
+      <!-- TAB 4: SAVES -->
+      <Grid Name="SavesView" Grid.Row="4" Visibility="Collapsed">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="0,2,8,10">
+            <!-- Active Nioh 3 Save Folder Card -->
+            <Border Background="{StaticResource LacquerCardBrush}" BorderBrush="#3A2F22" BorderThickness="1" CornerRadius="4" Padding="14,12" Margin="0,0,0,10">
               <StackPanel>
                 <DockPanel Margin="0,0,0,8">
-                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                    <TextBox Name="SnapshotLabelBox" Width="190" MaxLength="48" Padding="7,4" VerticalContentAlignment="Center" ToolTip="Snapshot label (e.g. Pre-DLC2, Boss Practice)"/>
-                    <Button Name="CreateSnapshotBtn" Content="Take Snapshot" Padding="12,5" FontSize="12.5" Margin="6,0,0,0" BorderBrush="#C8A858"/>
+                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Name="SavesGameStatusPill" Background="#172416" BorderBrush="#4A7A42" BorderThickness="1" CornerRadius="3" Padding="9,3" Margin="0,0,8,0" VerticalAlignment="Center">
+                      <TextBlock Name="SavesGameStatusText" Text="Nioh 3 closed · Safe to backup &amp; restore" Foreground="#9EE092" FontSize="11.5" FontWeight="SemiBold"/>
+                    </Border>
+                    <Button Name="SavesOpenFolderBtn" Content="Open Folder" Padding="10,5" FontSize="12" Margin="0,0,6,0"/>
+                    <Button Name="SavesRefreshBtn" Content="Refresh" Padding="10,5" FontSize="12"/>
                   </StackPanel>
-                  <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="◆  NAMED SAVE SNAPSHOTS" Foreground="#D4B254" FontSize="11.5" FontWeight="SemiBold"/>
-                    <TextBlock Name="SnapshotPathText" Text="Back up Nioh 3 saves with labels before modded runs. Restore always saves an auto-backup first." Foreground="#B5AC9E" FontSize="12" Margin="0,2,0,0"/>
+                  <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                    <TextBlock Text="◆  ACTIVE NIOH 3 SAVE FOLDER" Foreground="#D4B254" FontSize="11.5" FontWeight="SemiBold"/>
+                    <TextBlock Name="SavesRootPathText" Text="Locating Nioh 3 Savedata folder..." Foreground="#B5AC9E" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                  </StackPanel>
+                </DockPanel>
+                <StackPanel Name="LiveSaveRows"/>
+              </StackPanel>
+            </Border>
+
+            <!-- Named Save Snapshots Card -->
+            <Border Background="{StaticResource LacquerCardBrush}" BorderBrush="#4A3A24" BorderThickness="1" CornerRadius="4" Padding="14,12" Margin="0,0,0,10">
+              <StackPanel>
+                <DockPanel Margin="0,0,0,8">
+                  <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBox Name="SnapshotLabelBox" Width="210" MaxLength="48" Padding="8,5" VerticalContentAlignment="Center" ToolTip="Snapshot label (e.g. Pre-DLC2, Boss Practice, Before Respec)"/>
+                    <Button Name="CreateSnapshotBtn" Content="Take Snapshot" Padding="13,6" FontSize="12.5" Margin="6,0,0,0" BorderBrush="#C8A858" Foreground="#F6D86B" FontWeight="SemiBold"/>
+                  </StackPanel>
+                  <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                    <TextBlock Text="◆  NAMED SAVE SNAPSHOTS (BACKUP &amp; RESTORE)" Foreground="#D4B254" FontSize="11.5" FontWeight="SemiBold"/>
+                    <TextBlock Name="SnapshotPathText" Text="Back up Nioh 3 saves with labels before modded runs. Restore always saves an auto-backup first." Foreground="#B5AC9E" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"/>
                   </StackPanel>
                 </DockPanel>
                 <StackPanel Name="SnapshotRows"/>
+              </StackPanel>
+            </Border>
+
+            <!-- In-Game Save Manager Library Card -->
+            <Border Background="{StaticResource LacquerCardBrush}" BorderBrush="#332A21" BorderThickness="1" CornerRadius="4" Padding="14,12" Margin="0,0,0,6">
+              <StackPanel>
+                <DockPanel Margin="0,0,0,8">
+                  <Button Name="SavesOpenLibBtn" DockPanel.Dock="Right" Content="Open Library" Padding="10,5" FontSize="12" VerticalAlignment="Center"/>
+                  <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                    <TextBlock Text="◆  IN-GAME SAVE MANAGER LIBRARY" Foreground="#D4B254" FontSize="11.5" FontWeight="SemiBold"/>
+                    <TextBlock Text="Shared named slots synced with the in-game Mod Menu (Save files). Switch safely while Nioh 3 is closed." Foreground="#B5AC9E" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                  </StackPanel>
+                </DockPanel>
+                <StackPanel Name="InGameSaveLibRows"/>
               </StackPanel>
             </Border>
           </StackPanel>

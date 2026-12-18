@@ -1,4 +1,4 @@
-// group_turn_test.c - TASK #157091 [BossAI] GroupTurnLog event classifier (src/boss_ai_cd.h GtStep/GtFind). No game access.
+// group_turn_test.c - TASK #157091 [BossAI] GroupTurnLog event classifier (src/boss_ai/boss_ai_cd.h GtStep/GtFind). No game access.
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -9,7 +9,7 @@ static char g_last[512];
 static void Log(const char* f, ...) { va_list a; va_start(a, f); vsnprintf(g_last, sizeof g_last, f, a); va_end(a); }
 static uint8_t* B;
 static uintptr_t Grva(uintptr_t r) { return r; }
-#include "../src/boss_ai_cd.h"
+#include "../../training/boss_ai/boss_ai_cd.h"
 static GtRead R(int role, int timer, int want) { GtRead r = {role, timer, want, 3, 2, 1, 600}; return r; }
 int main(void) {
     GtSlot t[2]; memset(t, 0, sizeof t); int fresh;

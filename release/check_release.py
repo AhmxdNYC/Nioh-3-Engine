@@ -3,6 +3,8 @@
   py -I release\\check_release.py            quick: ini lint, src<->ini keys, profiles, version/copies
   py -I release\\check_release.py --full     + tests\\test_patterns.py and every tests\\run_*_harness.py
   py -I release\\check_release.py --strict   warnings also fail (use before a final release)
+  py -I release\\check_release.py --br PATH  only the Boss Rematch soul-core gate.
+        PATH is Nioh3BossRematch.asi, or a directory that contains it.
 
 Exit 0 = no ERROR (and no WARN with --strict). Prints one line per finding and a summary line.
 """
@@ -83,13 +85,22 @@ def src_keys(sections):
     implied = {  # file -> (pattern for single-key wrappers, section)
         "gpuopt.cpp": (r'IniInt\(L"(\w+)"', "gpuopt"),
         "psoswap.cpp": (r'IniInt\(L"(\w+)"', "shaderswap"),
-        "readfix.cpp": (r'IniInt\(info\.iniPath,\s*L"(\w+)"', "patches"),
-        "prefetch.cpp": (r'IniInt\(info\.iniPath,\s*L"(\w+)"', "patches"),
+        "readfix.cpp": (r'IniInt\(c\.iniPath,\s*L"(\w+)"', "patches"),
+        "prefetch.cpp": (r'IniInt\(c\.iniPath,\s*L"(\w+)"', "patches"),
+        "ioctx_make.h": (r'PatchIniInt\(L"(\w+)"', "patches"),  # M3 I-F17: the IO modules' shared keys, read once
         "sp.cpp": (r'\bI\(L"(\w+)"', "profiler"),
         "gpuprof.cpp": (r'\bI\(L"(\w+)"', "profiler"),
         "tour.cpp": (r'\bI\(L"(Tour\w+)"', "debug"),
     }
-    for f in sorted((MOD / "src").glob("*.cpp")):
+    split_dirs = [ROOT / "mod" / d for d in ("perf", "loading", "fps120", "framepacing", "crash_guards", "input", "overlay", "colorfilters", "diagnostics", "streaming", "fpsshader")]
+    ioctx = ROOT / "mod" / "loading" / "ioctx_make.h"
+    if not ioctx.exists():
+        ioctx = MOD / "src" / "ioctx_make.h"
+    src_files = sorted((MOD / "src").glob("*.cpp")) + ([ioctx] if ioctx.exists() else [])
+    for d in split_dirs:
+        if d.is_dir():
+            src_files += sorted(d.glob("*.cpp"))
+    for f in src_files:
         t = f.read_text(encoding="utf-8", errors="replace")
         for s, k in pair.findall(t):
             if s.lower() in sections:
@@ -116,6 +127,32 @@ def check_keys(ini):
         ok(f"every key read by src ({len(used)}) is in the base ini")
     if unread:
         warn(f"{len(unread)} base-ini keys not found by the src scan (dead key or menu-table read): {', '.join(unread)}")
+
+
+def check_ini_defaults():
+    # TASK #142228: an updated install keeps its ini; mod/shared/ini_defaults.h moves changed shipped defaults forward from the
+    # generated tables. A stale table (source ini / MOD_VERSION changed) or a history without the public Latest release would miss keys.
+    r = subprocess.run([sys.executable, "-I", str(ROOT / "tools" / "gen_ini_defaults.py"), "--check"], capture_output=True, text=True)
+    for line in r.stdout.splitlines():
+        if line.startswith("STALE"):
+            err("gen_ini_defaults: " + line)
+        elif line.startswith("ok"):
+            ok("gen_ini_defaults: " + line[3:])
+    if r.returncode and "STALE" not in r.stdout:
+        err("gen_ini_defaults.py --check failed: " + (r.stderr or r.stdout).strip()[-300:])
+
+
+def check_patch_notes():
+    # TASK #150390 (human #150388): the mod menu Patch notes tab is generated from the release notes; a release without its own
+    # entry (MOD_VERSION) or a stale header would ship last release's notes.
+    r = subprocess.run([sys.executable, "-I", str(ROOT / "tools" / "gen_patch_notes.py"), "--check"], capture_output=True, text=True)
+    for line in r.stdout.splitlines():
+        if line.startswith("STALE"):
+            err("gen_patch_notes: " + line)
+        elif line.startswith("ok"):
+            ok("gen_patch_notes: " + line[3:])
+    if r.returncode and "STALE" not in r.stdout:
+        err("gen_patch_notes.py --check failed: " + (r.stderr or r.stdout).strip()[-300:])
 
 
 def check_profiles():
@@ -169,6 +206,37 @@ def check_version():
     return ver
 
 
+def br_asi_from(spec):
+    """An ASI path, or the Boss Rematch ASI inside a package directory."""
+    if spec.is_file():
+        return spec
+    for rel in (
+        "Nioh3BossRematch.asi",
+        "bin/Nioh3BossRematch.asi",
+        "mod/Nioh3BossRematch/bin/Nioh3BossRematch.asi",
+    ):
+        cand = spec / rel
+        if cand.is_file():
+            return cand
+    return spec / "Nioh3BossRematch.asi"
+
+
+def check_boss_rematch(spec):
+    """ERROR unless this Boss Rematch ASI contains SoulCoreForms (soul-core forms)."""
+    path = br_asi_from(spec)
+    if not path.is_file():
+        err(f"Boss Rematch ASI missing: {path}")
+        return
+    sys.path.insert(0, str(ROOT / "tools" / "updater"))
+    from updater import boss_rematch_soul_cores
+    try:
+        boss_rematch_soul_cores(path)
+    except ValueError as exc:
+        err(f"{exc} ({path})")
+        return
+    ok(f"Boss Rematch contains SoulCoreForms ({path.name}, {path.stat().st_size} bytes)")
+
+
 def run_tests():
     tests = MOD / "tests"
     cmds = [("test_patterns.py", r"ALL \d+ SITES OK")] + [(p.name, None) for p in sorted(tests.glob("run_*_harness.py"))]
@@ -191,12 +259,24 @@ def run_tests():
 
 
 def main(argv):
+    if "--br" in argv:
+        i = argv.index("--br")
+        if i + 1 >= len(argv):
+            err("--br needs the Boss Rematch ASI or the directory that contains it")
+        else:
+            check_boss_rematch(pathlib.Path(argv[i + 1]))
+        fail = bool(errors)
+        print(f"SUMMARY {'FAIL' if fail else 'PASS'}: {len(errors)} error(s), {len(warns)} warning(s)")
+        return 1 if fail else 0
     ini = parse_ini(BASE)
     n = {k: v for k, v in ini.items() if k != "_commented"}
     ok(f"base ini: {len(n)} sections, {sum(len(v) for v in n.values())} keys")
     check_keys(ini)
     check_profiles()
+    check_ini_defaults()
+    check_patch_notes()
     check_version()
+    check_boss_rematch(ROOT / "mod" / "Nioh3BossRematch" / "bin" / "Nioh3BossRematch.asi")
     if "--full" in argv:
         run_tests()
     strict = "--strict" in argv

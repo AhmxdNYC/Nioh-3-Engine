@@ -1,6 +1,6 @@
 // GitHub #138: the #100 breaker called DXGI "directly", but Steam had detoured that DXGI function back into our hook,
 // so the loop never ended. Simulates both loops and checks the nesting stays bounded and the outer call returns.
-#include "../src/loop_breaker.h"
+#include "../../crash_guards/loop_breaker.h"
 #include <cstdio>
 #include <cstdlib>
 static int g_depth = 0, g_maxDepth = 0, g_realCalls = 0, g_skips = 0;

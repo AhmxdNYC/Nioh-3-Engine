@@ -13,7 +13,7 @@ import pathlib
 import re
 import sys
 
-MODULES = ["Nioh3EngineFix", "Nioh3BossRematch", "Nioh3Training", "Nioh3CamKiProbe"]
+SKIP_DIRS = {"tests", "shared", "n3engine"}
 WINDOW = 4
 LOG = re.compile(r"\b(Log|g_log|LogW?|\w*LOG|\w+\.log)\s*\(")  # #169438: FLOG/TLOG/VLOG/OLOG and info.log too
 MISS = re.compile(
@@ -29,12 +29,13 @@ CALL = re.compile(r"\bPSkip_(Off|Note|NoteGroup|NoteAddr|NoteKind|UnknownBuild)\
 WRAPPERS = ["SiteOff", "LootOff", "HeadMatches", "NfPatchCall", "TmrPatchLeaf", "BtHook", "OutCallSiteKnown"]
 # (file suffix, text in the line) -> reason. Each entry is a reviewed non-site.
 NOT_A_SITE = [  # keep only live entries: the audit fails on an entry that matches nothing or has empty text
-    ("Nioh3Training/src/frame_meter_game.h", "IFRAMEPR", "result never used; log only"),
-    ("Nioh3Training/src/training.c", "nofintrace", "debug command refused, no feature turns off"),
-    ("Nioh3Training/src/style_meter_game.h", "STYLE PURIFY", "consequence of the KIFLAG hook miss, which writes the line"),
-    ("Nioh3EngineFix/src/frameoverlap.cpp", "bytes differ", "FO verify loop; its 'not installed (byte / table check failed)' exit writes the one FO line"),
+    ("frame_meter/frame_meter_game.h", "IFRAMEPR", "result never used; log only"),
+    ("training/training_nofinisher.h", "nofintrace", "debug command refused, no feature turns off"),
+    ("style_meter/style_meter_game.h", "STYLE PURIFY", "consequence of the KIFLAG hook miss, which writes the line"),
+    ("perf/frameoverlap.cpp", "bytes differ", "FO verify loop; its 'not installed (byte / table check failed)' exit writes the one FO line"),
     ("Nioh3EngineFix/src/dllmain.cpp", "each patch is installed only when its own bytes match", "info line; every site miss below writes its own line"),
-    ("Nioh3EngineFix/src/osd.cpp", "D3D12SerializeRootSignature not found", "d3d12.dll export, not a game byte pattern"),
+    ("overlay/osd/draw_ctx.h", "D3D12SerializeRootSignature not found", "d3d12.dll export, not a game byte pattern"),
+    ("perf/fwarp.cpp", "ffxDispatch (0x18DFDF4) bytes mismatch", "optional diagnostic Prepare capture hook (off by default); Mode B FrameWarp works without it"),
 ]
 
 
@@ -45,9 +46,15 @@ def wrappers(texts):
 
 def scan(root: pathlib.Path, verbose: bool):
     total, bad, used = {}, [], set()
-    for mod in MODULES:
-        src = root / "mod" / mod / "src"
-        files = [f for f in sorted([*src.rglob("*.c"), *src.rglob("*.cpp"), *src.rglob("*.h")]) if not f.name.endswith("_gen.h")]
+    mod_root = root / "mod"
+    for d in sorted(p for p in mod_root.iterdir() if p.is_dir() and p.name not in SKIP_DIRS):
+        mod = d.name
+        files = [
+            f for f in sorted([*d.rglob("*.c"), *d.rglob("*.cpp"), *d.rglob("*.h")])
+            if not f.name.endswith("_gen.h") and "tests" not in f.relative_to(d).parts
+        ]
+        if not files:
+            continue
         texts = {f: f.read_text(encoding="utf-8", errors="replace").splitlines() for f in files}
         wr = wrappers(texts.values())
         hit = re.compile(CALL.pattern + (r"|\b(" + "|".join(sorted(wr)) + r")\s*\(" if wr else ""))
@@ -55,7 +62,7 @@ def scan(root: pathlib.Path, verbose: bool):
         for f in files:
             lines = texts[f]
             calls += sum(1 for l in lines if CALL.search(l) and "PSKIP_INLINE" not in l)
-            rel = f.relative_to(root / "mod").as_posix()
+            rel = f.relative_to(mod_root).as_posix()
             for i, l in enumerate(lines):
                 if not (LOG.search(l) and (MISS.search(l) or MISS_CS.search(l) or MISS_BUILD.search(l))):
                     continue
@@ -72,7 +79,8 @@ def scan(root: pathlib.Path, verbose: bool):
                         print(f"  not a site {rel}:{i + 1} ({why})")
                     continue
                 bad.append(f"{rel}:{i + 1}: {l.strip()[:150]}")
-        total[mod] = (sites, covered, allowed, calls, len(wr))
+        if sites or calls:
+            total[mod] = (sites, covered, allowed, calls, len(wr))
     bad += [f"stale NOT_A_SITE entry (matches no miss log, or empty text): {n[0]} '{n[1]}'" for n in NOT_A_SITE if n not in used]
     return total, bad
 

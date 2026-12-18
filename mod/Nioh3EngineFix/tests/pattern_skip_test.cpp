@@ -4,7 +4,7 @@
 // Build + run: tests/run_pattern_skip_test.py.
 #define _CRT_SECURE_NO_WARNINGS
 #define REPORTSEND_NO_CRASHREPORT
-#include "../src/reportsend.cpp"
+#include "../../crash_guards/reportsend.cpp"
 #include "../src/gamerva.cpp"
 #include <cstdio>
 #include <cstdlib>

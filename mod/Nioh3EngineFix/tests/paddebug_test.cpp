@@ -1,5 +1,5 @@
 // paddebug_test.cpp - pc #97485 PadDebug row: Record/Read round-trip, off = no writes, block reasons, stale feed, own polling.
-#include "../src/paddebug.h"
+#include "../../overlay/paddebug.h"
 #include <cstdio>
 #include <cstring>
 static int fails = 0;

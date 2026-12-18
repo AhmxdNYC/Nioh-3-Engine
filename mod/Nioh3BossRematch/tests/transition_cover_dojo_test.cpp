@@ -1,4 +1,4 @@
-#include "../src/transition_cover.h"
+#include "../../boss_rematch/transition_cover.h"
 #include <cstdio>
 #define CHECK(x) do{++checks;if(!(x)){std::printf("FAIL line %d: %s\n",__LINE__,#x);return 1;}}while(0)
 int main(){using namespace transition_cover;int checks=0;Model m;

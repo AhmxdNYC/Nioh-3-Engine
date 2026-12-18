@@ -263,32 +263,13 @@ int Wrap(const char* s, int cols, char (*out)[64], int cap) {
     flush();
     return n;
 }
-}  // namespace rbox
 
-float DrawReportBox(unsigned W, unsigned H) {
+// DrawReportBox pieces (rewrite #161619): each draws its rows at line and advances it. Y / text are DrawReportBox's
+// row-position and faded-text lambdas.
+template <int textCols, int textLines, class YF, class TF>
+void TextBoxRows(const YF& Y, const TF& text, ULONGLONG t, float x0, float w, float pad, float cw, float sc, float lineH,
+                 float fa, int& line) {
     namespace ms = menu_style;
-    const ULONGLONG t = Now();
-    const float sc = PanelScale(W, H);
-    constexpr int cols = 58, textCols = 54, textLines = 7;
-    const float lineH = (osd::kGlyphH + 2) * sc, pad = 6 * sc, cw = osd::kGlyphW * sc;
-    const bool grid = rbox::g_grid;
-    const int rows = 1 + 1 + textLines + 2 + 1 + (grid ? rbox::kGridRows + 1 : 0) + 3 + 1 + 2 + 2;
-    const float w = (float)cols * cw + 2 * pad + cw, h = rows * lineH + 2 * pad;
-    const float x0 = std::floor((float)W - w - 12.0f), y0 = 12.0f;
-    const float fa = ms::OpenFade(t);
-    ms::Panel(x0, y0, w, h, sc, ms::kPanelBg, fa);
-    ms::PanelBand(x0, y0, w, h, sc, 2 * sc, pad + lineH - 2 * sc, sc, ms::Fade(ms::kTitleBg, fa));
-    int line = 0;
-    auto Y = [&](int l) { return y0 + pad + (float)l * lineH; };
-    auto text = [&](float x, int l, const char* s, uint32_t c) { return osd::DrawText(x, Y(l), s, ms::Fade(c, fa), sc); };
-    {
-        char ver[40];
-        snprintf(ver, sizeof ver, "EngineFix v%s", g_host.version);
-        text(x0 + pad, line, "Report a problem", ms::kTitleText);
-        text(x0 + w - pad - (float)strlen(ver) * cw, line, ver, cDim);
-        ++line;
-    }
-    text(x0 + pad, line++, "What just went wrong?", cCyan);
     // the text box
     char copy[rbox::kMax + 1];
     AcquireSRWLockShared(&rbox::g_lock);
@@ -321,34 +302,42 @@ float DrawReportBox(unsigned W, unsigned H) {
         text(x0 + w - pad - (float)strlen(cnt) * cw, line, cnt, len >= rbox::kMax ? cOrange : cDim);
         ++line;
     }
-    ++line;
-    if (grid) {  // the built-in key grid
-        const float kw = 4 * cw, kx0 = x0 + pad + 3 * cw;
-        for (int r = 0; r < rbox::kGridRows; ++r) {
-            if (r < 4) {
-                const char* keys = (rbox::g_caps ? rbox::kGridUpper : rbox::kGridLower)[r];
-                for (int c = 0; c < rbox::kGridCols; ++c) {
-                    const bool sel = rbox::g_focus == rbox::fGrid && rbox::g_gr == r && rbox::g_gc == c;
-                    const float kx = kx0 + (float)c * (kw + cw);
-                    osd::DrawRect(kx, Y(line) - sc, kw, lineH - sc, ms::Fade(sel ? cGold : 0xFF303030, fa));
-                    char k[2] = {keys[c], 0};
-                    text(kx + 1.5f * cw, line, k, sel ? 0xFF000000 : cWhite);
-                }
-            } else {
-                for (int cell = 0; cell < 4; ++cell) {
-                    const int c0 = rbox::kSpecialStart[cell], c1 = cell < 3 ? rbox::kSpecialStart[cell + 1] : rbox::kGridCols;
-                    const bool sel = rbox::g_focus == rbox::fGrid && rbox::g_gr == 4 && rbox::SpecialCell(rbox::g_gc) == cell;
-                    const float kx = kx0 + (float)c0 * (kw + cw), kwid = (float)(c1 - c0) * (kw + cw) - cw;
-                    const bool capsOn = cell == 0 && rbox::g_caps;
-                    osd::DrawRect(kx, Y(line) - sc, kwid, lineH - sc, ms::Fade(sel ? cGold : capsOn ? 0xFF606060 : 0xFF303030, fa));
-                    const char* nm = rbox::kSpecialName[cell];
-                    text(kx + (kwid - (float)strlen(nm) * cw) / 2, line, nm, sel ? 0xFF000000 : cWhite);
-                }
+}
+
+template <class YF, class TF>
+void KeyGridRows(const YF& Y, const TF& text, float x0, float pad, float cw, float sc, float lineH, float fa, int& line) {
+    namespace ms = menu_style;
+    const float kw = 4 * cw, kx0 = x0 + pad + 3 * cw;
+    for (int r = 0; r < rbox::kGridRows; ++r) {
+        if (r < 4) {
+            const char* keys = (rbox::g_caps ? rbox::kGridUpper : rbox::kGridLower)[r];
+            for (int c = 0; c < rbox::kGridCols; ++c) {
+                const bool sel = rbox::g_focus == rbox::fGrid && rbox::g_gr == r && rbox::g_gc == c;
+                const float kx = kx0 + (float)c * (kw + cw);
+                osd::DrawRect(kx, Y(line) - sc, kw, lineH - sc, ms::Fade(sel ? cGold : 0xFF303030, fa));
+                char k[2] = {keys[c], 0};
+                text(kx + 1.5f * cw, line, k, sel ? 0xFF000000 : cWhite);
             }
-            ++line;
+        } else {
+            for (int cell = 0; cell < 4; ++cell) {
+                const int c0 = rbox::kSpecialStart[cell], c1 = cell < 3 ? rbox::kSpecialStart[cell + 1] : rbox::kGridCols;
+                const bool sel = rbox::g_focus == rbox::fGrid && rbox::g_gr == 4 && rbox::SpecialCell(rbox::g_gc) == cell;
+                const float kx = kx0 + (float)c0 * (kw + cw), kwid = (float)(c1 - c0) * (kw + cw) - cw;
+                const bool capsOn = cell == 0 && rbox::g_caps;
+                osd::DrawRect(kx, Y(line) - sc, kwid, lineH - sc, ms::Fade(sel ? cGold : capsOn ? 0xFF606060 : 0xFF303030, fa));
+                const char* nm = rbox::kSpecialName[cell];
+                text(kx + (kwid - (float)strlen(nm) * cw) / 2, line, nm, sel ? 0xFF000000 : cWhite);
+            }
         }
         ++line;
     }
+    ++line;
+}
+
+template <int cols, class YF, class TF>
+void SendRowsAndStatus(const YF& Y, const TF& text, float x0, float w, float pad, float cw, float sc, float lineH, float fa,
+                       int& line) {
+    namespace ms = menu_style;
     // rows
     char st[300] = "";
     const reportsend::State ss = reportsend::Status(st, sizeof st);
@@ -375,7 +364,12 @@ float DrawReportBox(unsigned W, unsigned H) {
     }
     text(x0 + pad, line++, l1[0] ? l1 : "Sends your text, the mod report and the recent logs.", l1[0] ? scol : cDim);
     text(x0 + pad, line++, l2[0] ? l2 : "No name or Steam id: user folders become <user>.", l2[0] ? scol : cDim);
-    ++line;
+}
+
+template <class YF>
+void FooterRows(const YF& Y, bool grid, float x0, float y0, float w, float h, float pad, float cw, float sc, float lineH,
+                float fa, int line) {
+    namespace ms = menu_style;
     // footer: pad + keys
     const float fy = Y(line) - 2 * sc;
     ms::PanelBand(x0, y0, w, h, sc, fy - y0, y0 + h - fy - sc, sc, ms::Fade(ms::kFooterBg, fa));
@@ -392,5 +386,40 @@ float DrawReportBox(unsigned W, unsigned H) {
         const float kx = osd::DrawText(x0 + pad, Y(line), "Keys", ms::Fade(cDim, fa), sc) + cw;
         ms::HintRow(kx, Y(line), x0 + w - pad, kBoxKeys, 4, cw, lineH, sc, fa);
     }
+}
+}  // namespace rbox
+
+float DrawReportBox(unsigned W, unsigned H) {
+    namespace ms = menu_style;
+    const ULONGLONG t = Now();
+    const float sc = PanelScale(W, H);
+    constexpr int cols = 58, textCols = 54, textLines = 7;
+    const float lineH = (osd::kGlyphH + 2) * sc, pad = 6 * sc, cw = osd::kGlyphW * sc;
+    const bool grid = rbox::g_grid;
+    const int rows = 1 + 1 + textLines + 2 + 1 + (grid ? rbox::kGridRows + 1 : 0) + 3 + 1 + 2 + 2;
+    const float w = (float)cols * cw + 2 * pad + cw, h = rows * lineH + 2 * pad;
+    const float x0 = std::floor((float)W - w - 12.0f), y0 = 12.0f;
+    const float fa = ms::OpenFade(t);
+    ms::Panel(x0, y0, w, h, sc, ms::kPanelBg, fa);
+    ms::PanelBand(x0, y0, w, h, sc, 2 * sc, pad + lineH - 2 * sc, sc, ms::Fade(ms::kTitleBg, fa));
+    int line = 0;
+    auto Y = [&](int l) { return y0 + pad + (float)l * lineH; };
+    auto text = [&](float x, int l, const char* s, uint32_t c) { return osd::DrawText(x, Y(l), s, ms::Fade(c, fa), sc); };
+    {
+        char ver[40];
+        snprintf(ver, sizeof ver, "EngineFix v%s", g_host.version);
+        text(x0 + pad, line, "Report a problem", ms::kTitleText);
+        text(x0 + w - pad - (float)strlen(ver) * cw, line, ver, cDim);
+        ++line;
+    }
+    text(x0 + pad, line++, "What just went wrong?", cCyan);
+    rbox::TextBoxRows<textCols, textLines>(Y, text, t, x0, w, pad, cw, sc, lineH, fa, line);
+    ++line;
+    if (grid) {  // the built-in key grid
+        rbox::KeyGridRows(Y, text, x0, pad, cw, sc, lineH, fa, line);
+    }
+    rbox::SendRowsAndStatus<cols>(Y, text, x0, w, pad, cw, sc, lineH, fa, line);
+    ++line;
+    rbox::FooterRows(Y, grid, x0, y0, w, h, pad, cw, sc, lineH, fa, line);
     return sc;
 }

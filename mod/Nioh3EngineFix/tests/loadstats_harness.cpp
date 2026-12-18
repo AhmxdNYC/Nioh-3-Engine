@@ -4,13 +4,16 @@
 // InstallSite() and checks: the original Sleep target still runs with the same argument, the thunk passed r14 (the
 // "manager") and the site id, and the counters moved. Also re-runs both copies from a second thread while patching.
 //   build+run: tests\run_loadstats_harness.cmd  ->  "LOADSTATS HARNESS: ALL OK"
-#include "../src/loadstats.cpp"
+#include "../../loading/loadstats.cpp"
 
-// #108787: loadstats.cpp asks zinflate.cpp for the [Patches] Inflate replacements; off here (tests/zinflate_test.cpp covers it)
+// #108787: loadstats.cpp counts the inflate sites zinflate.cpp patched itself; none here (tests/zinflate_test.cpp covers it)
 namespace zinfl {
-InflFn Replacement(int) { return nullptr; }
-void NoteSites(int, int, const char*) {}
+int SiteResult(uint32_t) { return -1; }
 }  // namespace zinfl
+// #161252: the 7 read sites are readhook.cpp's (StartLoadStats); none here (readprobe / prefetch harnesses cover its hooks)
+namespace readhook {
+int SiteResult(uint32_t) { return -1; }
+}  // namespace readhook
 
 #include <cstdio>
 
@@ -71,6 +74,17 @@ static DWORD WINAPI Hammer(void*) {
     return 0;
 }
 
+// Waits (max 10 s) until the hammer thread has made n calls (instead of a fixed Sleep that may end before it ran).
+static bool WaitCalls(volatile LONG* calls, LONG n) {
+    for (int w = 0; w < 10000 && *calls < n; ++w) Sleep(1);
+    return *calls >= n;
+}
+template <class A>
+static bool WaitCount(const A& c, uint64_t n) {
+    for (int w = 0; w < 10000 && c.load() < n; ++w) Sleep(1);
+    return c.load() >= n;
+}
+
 int main() {
     uint8_t* buf = (uint8_t*)VirtualAlloc(nullptr, 0x10000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
     if (!buf) return 2;
@@ -78,7 +92,7 @@ int main() {
     *(void**)slot = (void*)&FakeSleep;
     g_log = &Log;
     g_base = (uintptr_t)slot - kIatSleep;  // so that g_base + kIatSleep == slot (never dereferenced otherwise)
-    g_thunks = buf + 0x8000;
+    g_page.base = buf + 0x8000;
     LARGE_INTEGER fq;
     QueryPerformanceFrequency(&fq);
     g_qpcMs = 1000.0 / (double)fq.QuadPart;
@@ -104,7 +118,7 @@ int main() {
     CHECK(g_lastMs == 7 && g_fakeCalls == 1, "unpatched call");
 
     HANDLE th = CreateThread(nullptr, 0, &Hammer, nullptr, 0, nullptr);  // run both while they are patched
-    Sleep(20);
+    CHECK(WaitCalls(&g_fakeCalls, 2 + 200), "hammer thread running before the install");
     const Site sa{(uint32_t)((uintptr_t)(codeA + callA) - g_base), kMgrSleep, kIatSleep, 0};
     const Site sb{(uint32_t)((uintptr_t)(codeB + callB) - g_base), kMgrSleep, kIatSleep, 2};
     const uintptr_t aa = (uintptr_t)(codeA + callA), ab = (uintptr_t)(codeB + callB);
@@ -112,7 +126,7 @@ int main() {
            (size_t)(ab & 15), ab + 6 <= (ab & ~uintptr_t(15)) + 16 ? "one window" : "straddles");
     CHECK(InstallSite(sa) == 0, "install A");
     CHECK(InstallSite(sb) == 0, "install B");
-    Sleep(50);
+    CHECK(WaitCount(g_c.mgrSleep[0], 200) && WaitCount(g_c.mgrSleep[2], 200), "hammer calls through both patched sites");
     g_stop = 1;
     WaitForSingleObject(th, INFINITE);
     CloseHandle(th);

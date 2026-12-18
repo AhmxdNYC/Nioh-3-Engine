@@ -761,9 +761,8 @@ class SettingsTab(unittest.TestCase):
         pc = next(i for i in all_ef if i.section == "Patches" and i.key == "PoolConsolidate")
         pf = next(i for i in all_ef if i.section == "Patches" and i.key == "PrioFix")
         self.assertEqual((fw.default, fw.kind, fw.live), ("0", "toggle", True))
-        self.assertEqual((pc.default, pc.kind), ("-1", "choice"))
+        self.assertEqual((pc.default, pc.kind), ("0", "toggle"))
         self.assertEqual((pf.default, pf.kind), ("-1", "choice"))
-        self.assertTrue(any(raw == "-1" and "4 cores" in lbl for raw, lbl in pc.choices))
         self.assertTrue(any(raw == "-1" and "4 cores" in lbl for raw, lbl in pf.choices))
 
         # Pre-launch edit: atomic INI write preserves comments/unknown keys, no trigger file
@@ -1467,6 +1466,48 @@ class OutfitSkinTests(Base):
 
         library.delete([m for m in library.read() if m.is_skin][0])
         self.assertEqual(len([m for m in library.read() if m.is_skin]), 1)
+
+    def test_manifest_features_and_dynamic_subpacks(self):
+        write(os.path.join(self.game, "Nioh3Engine.asi"), b"ENGINE")
+        ef_dir = os.path.join(self.game, "Performance", "EngineFix")
+        cam_dir = os.path.join(self.game, "Mods", "CamKi")
+        aud_dir = os.path.join(self.game, "Mods", "AudioTweak")
+        os.makedirs(ef_dir, exist_ok=True)
+        os.makedirs(cam_dir, exist_ok=True)
+        os.makedirs(aud_dir, exist_ok=True)
+        write(os.path.join(ef_dir, "Nioh3EngineFix.dll"), b"EFDLL")
+        write(
+            os.path.join(ef_dir, "Nioh3EngineFix.ini"),
+            b"[Menu]\n; keep\nGameMenuRepeat=1\nControllerDisplay=0\n",
+        )
+        write(
+            os.path.join(ef_dir, "manifest.ini"),
+            b"[Mod]\nName=EngineFix\nDisplayName=Nioh 3 Engine Fix\nDll=Nioh3EngineFix.dll\nIni=Nioh3EngineFix.ini\nIniIn=mod\nPack=Nioh 3 Engine Fix\n"
+            b"[Feature]\nId=GameMenuRepeat\nDisplayName=Game Menu Hold & Stick Scroll\nDescription=Hold D-pad\nPack=Engine Fix Side Mods\nSubPack=QoL & Visuals\nSection=Menu\nKey=GameMenuRepeat\nDefault=1\nLive=1\n"
+            b"[Feature]\nId=ControllerDisplay\nDisplayName=Controller Overlay\nPack=Engine Fix Side Mods\nSubPack=HUD & Meters\nSection=Menu\nKey=ControllerDisplay\nDefault=0\nLive=1\n",
+        )
+        write(os.path.join(cam_dir, "Nioh3CamKiProbe.dll"), b"CAMDLL")
+        write(
+            os.path.join(cam_dir, "manifest.ini"),
+            b"[Mod]\nName=CamKi\nDisplayName=Camera Customization\nDll=Nioh3CamKiProbe.dll\nPack=Engine Fix Side Mods\nSubPack=QoL & Visuals\n",
+        )
+        write(os.path.join(aud_dir, "AudioTweak.dll"), b"AUDDLL")
+        write(
+            os.path.join(aud_dir, "manifest.ini"),
+            b"[Mod]\nName=AudioTweak\nDisplayName=Audio Tweak\nDll=AudioTweak.dll\nPack=Engine Fix Side Mods\nSubPack=Audio & UI\n",
+        )
+        library = lib.Library(self.game)
+        by_name = {m.name: m for m in library.read()}
+        self.assertEqual(by_name["Mods/CamKi"].display_name, "Camera Customization")
+        self.assertEqual(by_name["Mods/CamKi"].sub_pack_id, "subpack:qol")
+        self.assertEqual(by_name["Mods/AudioTweak"].sub_pack_id, "subpack:audio-ui")
+        gmr = by_name["Feature/EngineFix/GameMenuRepeat"]
+        self.assertTrue(gmr.is_feature and gmr.enabled and gmr.sub_pack_id == "subpack:qol")
+        self.assertFalse(library.toggle(gmr))
+        ini_txt = open(os.path.join(ef_dir, "Nioh3EngineFix.ini"), "r", encoding="utf-8").read()
+        self.assertIn("GameMenuRepeat=0", ini_txt)
+        self.assertIn("; keep", ini_txt)
+        self.assertTrue(os.path.isfile(os.path.join(ef_dir, ".shrine-reload")))
 
 
 if __name__ == "__main__":

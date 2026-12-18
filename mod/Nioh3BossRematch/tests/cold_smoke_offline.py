@@ -3,7 +3,7 @@ from pathlib import Path
 import subprocess
 
 root = Path(__file__).resolve().parent.parent
-source = (root / 'src/bosslog.cpp').read_text(encoding='utf-8')
+source = (root / '../boss_rematch/bosslog.cpp').read_text(encoding='utf-8')
 body = source[source.index('bool CoverNativeSmoke('):source.index('void RelocateExitReplay(')]
 mute_start = source.index('        const double ct = g_coverT.load(std::memory_order_relaxed);', source.index('void HkFxRec('))
 mute_end = source.index('\n    }\n    const double t0', mute_start)
@@ -76,7 +76,7 @@ out = root / 'build/cold-smoke-test'
 out.mkdir(parents=True, exist_ok=True)
 unit = out / 'cold-smoke.cpp'
 unit.write_text(pre + body + post, encoding='utf-8')
-setup = Path('C:/nioh3-engine/tools/msvc/setup_x64.bat')
+setup = Path('tools/msvc/setup_x64.bat')
 exe = out / 'cold-smoke.exe'
 cmd = f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /W4 /Fo"{out / "cold-smoke.obj"}" /Fe"{exe}" "{unit}"'
 result = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)

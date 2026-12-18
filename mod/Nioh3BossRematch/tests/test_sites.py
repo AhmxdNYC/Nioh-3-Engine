@@ -1,4 +1,4 @@
-r"""test_sites.py - offline checks of the add-on's site table (sites.json / src/sites_gen.h) against the v2.02 dump.
+r"""test_sites.py - offline checks of the add-on's site table (sites.json / src/common/sites_gen.h) against the v2.02 dump.
 
     py -I tests/test_sites.py [path\to\Nioh3.dump.exe]
 
@@ -19,7 +19,7 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-DUMP = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path(r"C:\nioh3-engine\re\Nioh3.dump.exe")
+DUMP = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path(r"re\Nioh3.dump.exe")
 sys.path.insert(0, str(ROOT / "tools"))
 import derive_sites as ds  # noqa: E402
 

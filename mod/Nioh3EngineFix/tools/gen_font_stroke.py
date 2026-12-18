@@ -114,7 +114,7 @@ glyph('~', '0,.6;.25,.42;.75,.62;1,.44')
 
 
 def import_approved():
-    source = (ROOT / 'src/inputhist_glyphs.inc').read_text()
+    source = (ROOT / '../overlay/inputhist_glyphs.inc').read_text()
     for char, values in re.findall(r'static const float G_(.)\[\] = \{([^}]+)\}', source):
         coords = [float(value.rstrip('f')) for value in values.split(',')]
         assert len(coords) % 4 == 0
@@ -163,7 +163,7 @@ def generate():
     header += ['    ' + ', '.join(f'0x{word:08X}' for word in words[i:i + 8]) + ','
                for i in range(0, len(words), 8)]
     header += ['};', '} // namespace osdfont', '']
-    (ROOT / 'src/osd_font.h').write_text('\n'.join(header), encoding='utf-8')
+    (ROOT / '../overlay/osd_font.h').write_text('\n'.join(header), encoding='utf-8')
     return atlas
 
 

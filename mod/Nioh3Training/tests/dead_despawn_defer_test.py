@@ -1,9 +1,10 @@
 """GH #108 / #44: a user despawn of a dead (HP 0) boss fades it and deletes it FadeDeleteMs later; a live boss is deleted at once.
 Runs the production Despawn2 / DespawnDeadDefer / DeadDelTick / DespawnAll bodies against fake actor memory."""
+import sys as _sys; from pathlib import Path as _P; _sys.path.insert(0, str(_P(__file__).resolve().parent)); from training_source import training_source
 from pathlib import Path
 import subprocess,sys,tempfile
 root=Path(__file__).resolve().parents[1]
-s=(root/'src/training.c').read_text()
+s=training_source()
 def body(sig):
  a=s.index(sig+' {'); b=s.index('{',a); d=1;i=b+1
  while d:

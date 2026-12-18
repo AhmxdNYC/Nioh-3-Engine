@@ -21,8 +21,8 @@
 #include <string>
 #include <vector>
 
-#include "../src/padmaplock.h"
-#include "../src/padmaplock_core.h"
+#include "../../input/padmaplock.h"
+#include "../../input/padmaplock_core.h"
 
 namespace core = padmaplock_core;
 

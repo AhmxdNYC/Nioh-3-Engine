@@ -6,10 +6,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
-#include "../src/practice_stats.h"
-#include "../src/frame_meter.h"
-#include "../src/frame_meter_ki.h"
-#include "../src/frame_meter_position.h"
+#include "../../practice/practice_stats.h"
+#include "../../frame_meter/frame_meter.h"
+#include "../../frame_meter/frame_meter_ki.h"
+#include "../../frame_meter/frame_meter_position.h"
 static PstCfg g_pst;
 static FmMeter g_fm,g_fmp;
 static FmKi g_fm_ki;
@@ -17,7 +17,7 @@ static int g_fm_show=1,g_fmp_show=1,g_fm_ki_show=1;
 static SRWLOCK g_fm_lock=SRWLOCK_INIT;
 static const char* g_fm_ki_label="KI DEBT";
 static char g_fm_who[48]="Boss A";
-#include "../src/frame_meter_draw.h"
+#include "../../frame_meter/frame_meter_draw.h"
 static int assertions;
 #define CHECK(x) do { ++assertions; if(!(x)){fprintf(stderr,"FAIL %d: %s\n",__LINE__,#x);exit(1);} } while(0)
 typedef struct {HDC dc;HBITMAP bitmap;HGDIOBJ old;uint32_t* bits;int w,h;} Canvas;

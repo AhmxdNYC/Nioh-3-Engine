@@ -18,7 +18,7 @@ class RosterDataTest(unittest.TestCase):
         self.assertEqual({r['id'] for r in rows}, {r['id'] for r in catalogue if ';' in r['boss']})
         for row in rows:
             if row['errors']:
-                self.assertIn('"%s", 0, {0}, {0}' % row['id'], outputs['mod/Nioh3Training/src/fallback_rosters_gen.h'])
+                self.assertIn('"%s", 0, {0}, {0}' % row['id'], outputs['mod/training/fallback_rosters_gen.h'])
                 continue
             self.assertGreater(len(row['members']), 1)
             for member in row['members']:
@@ -26,7 +26,7 @@ class RosterDataTest(unittest.TestCase):
 
     def test_native_watch_includes_all_ambiguous_variants(self):
         outputs, rows = g.generate(ROOT)
-        header = outputs['mod/Nioh3Training/src/fallback_rosters_gen.h']
+        header = outputs['mod/training/fallback_rosters_gen.h']
         for row in rows:
             for member in row['members']:
                 for c in member['candidates']:

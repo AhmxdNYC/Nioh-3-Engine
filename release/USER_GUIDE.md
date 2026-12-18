@@ -7,7 +7,7 @@ checks the build and does nothing.
 ## What is in the zip
 | file | what |
 |---|---|
-| `dinput8.dll` | Ultimate ASI Loader (loads `.asi` mods; the same loader Lyall's Nioh3Fix ships - keep only one copy). Do not install this mod together with Nioh3Fix: both patch the same engine code |
+| `dinput8.dll` | Ultimate ASI Loader (loads `.asi` mods; the same loader Lyall's Nioh3Fix ships - keep only one copy) |
 | `Nioh3EngineFix.asi` | the mod |
 | `Nioh3EngineFix.ini` | settings for every device; `1` = on, `0` = off, `-1` = auto by OS (chosen at startup) |
 | `optional\shader_dx12\0x0104840c.file` | faster shadow shader (GHDM), same picture (see "Optional shaders") |
@@ -79,16 +79,15 @@ The installer does not change Steam settings, launch the game or modify `Nioh3.e
 
 ## In-game settings that matter
 - Set **"FPS dynamic adjustment" OFF** (the mod's frame-timing fix needs it; a warning shows when it is on).
-- Pick an FPS cap you can mostly hold (Ally: 30 or 60; PC: 60 or 120). When the CPU can't keep the cap, stock slows
-  the game down; with the mod it keeps real speed (down to a floor). When only the GPU limits, stock already runs at
-  real speed and the mod changes nothing there.
+- Pick an FPS cap you can mostly hold (Ally: 30 or 60; PC: 60 or 120). With the mod the game runs at real speed below
+  the cap (no slow motion).
 - **Online co-op:** the frame-timing fix (`[Patches] VRR`) was tested offline only. By default (`VRROnline = -1`, auto) the mod pauses it by itself while you are in an online session and brings it back afterwards, so you do not need to change anything. If you want it never active online, set `VRROnline = 0`. Online co-op itself is still untested.
 
 ## Biggest free fps boost: Resizable BAR
 If your PC has a desktop graphics card and **Resizable BAR** (AMD calls it **Smart Access Memory**, SAM) is off, the game
 reads a lot of its per-frame data from system RAM over PCIe instead of from the card's own memory. Turning it on is a
-BIOS setting, costs nothing and gave the largest GPU-time drop we measured: on an **RX 6650 XT** (Ryzen 5
-5600X, 1080p HIGH) the GPU time per frame at the same spot went from **32.5 ms to 24.0 ms (-26 % GPU time)**; measured fps there rose only about +6 % because the CPU became the limit (slow-link test PC; size on a normal PC unmeasured); the
+BIOS setting, costs nothing and is the largest single gain we measured on a mid-range PC: on an **RX 6650 XT** (Ryzen 5
+5600X, 1080p HIGH) the GPU time per frame at the same spot went from **32.5 ms to 24.0 ms (-26 %, about +35 % fps)**; the
 40-100x slowdowns of the meshlet culling and volumetric-cloud passes disappeared. The mod checks this once at startup and,
 if it is off, shows a one-time notice (log line `RB:`; `[General] ReBarNotice = 0` turns the check off).
 

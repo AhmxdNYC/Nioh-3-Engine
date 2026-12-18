@@ -1,4 +1,4 @@
-#include "../src/titlegate_core.h"
+#include "../../crash_guards/titlegate_core.h"
 #include <cstdio>
 #include <cstdlib>
 #include <map>

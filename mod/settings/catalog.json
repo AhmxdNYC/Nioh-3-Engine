@@ -1,7 +1,6 @@
 {
   "Nioh3EngineFix": {
     "codeDefault": [
-      "GpuOpt.Barriers",
       "Patches.E1",
       "Patches.ESM1"
     ],
@@ -106,7 +105,8 @@
       "Tuning.NS_Pauses",
       "Tuning.NS_YieldEvery",
       "Tuning.PoolConsolidate_Workers",
-      "Tuning.PoolConsolidate_BgWorkers"
+      "Tuning.PoolConsolidate_BgWorkers",
+      "Perf.HidPollOnChange"
     ],
     "groups": [
       "General",

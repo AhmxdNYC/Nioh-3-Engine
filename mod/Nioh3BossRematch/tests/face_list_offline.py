@@ -2,7 +2,7 @@
 from pathlib import Path
 import subprocess
 root=Path(__file__).resolve().parents[1]
-s=(root/'src/bosslog.cpp').read_text()
+s=(root/'../boss_rematch/bosslog.cpp').read_text()
 a=s.index('static bool FormFaceWrite(')
 b=s.index('// #82256:',a)
 production=s[a:b]
@@ -59,7 +59,7 @@ int main(){
 '''
 out=root/'build/face-list-test';out.mkdir(parents=True,exist_ok=True)
 unit=out/'test.cpp';unit.write_text(pre+production+post)
-setup=Path('C:/nioh3-engine/tools/msvc/setup_x64.bat');exe=out/'test.exe'
+setup=Path('tools/msvc/setup_x64.bat');exe=out/'test.exe'
 cmd=f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /W4 /Fo"{out / "test.obj"}" /Fe"{exe}" "{unit}"'
 r=subprocess.run('cmd /s /c "'+cmd+'"',capture_output=True,text=True);print(r.stdout,end='');print(r.stderr,end='');r.check_returncode()
 subprocess.run([str(exe)],check=True,timeout=30)

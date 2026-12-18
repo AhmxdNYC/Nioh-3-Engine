@@ -15,14 +15,14 @@
 #include <cstdio>
 #include <string>
 #include <vector>
-#include "../src/padviz.h"
-#include "../src/inputhist_dpad.h"
-#include "../src/inputhist_draw.h"
-#include "../src/padviz_atlas_data.h"
-#include "../src/padviz_png.h"
-#include "../src/osd_font.h"
+#include "../../overlay/padviz.h"
+#include "../../overlay/inputhist_dpad.h"
+#include "../../overlay/inputhist_draw.h"
+#include "../../overlay/padviz_atlas_data.h"
+#include "../../overlay/padviz_png.h"
+#include "../../overlay/osd_font.h"
 #include "../../shared/osd_stroke_data.h"
-#include "../src/osd_shaders.h"
+#include "../../overlay/osd_shaders.h"
 
 #pragma comment(lib, "d3d12.lib")
 #pragma comment(lib, "dxgi.lib")

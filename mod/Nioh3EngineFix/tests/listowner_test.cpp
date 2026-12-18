@@ -1,7 +1,7 @@
 // GH #152: GpuOpt only patches command-list vtables that live in the D3D12 runtime, never a proxy's (ReShade dxgi.dll).
 #include <d3d12.h>
 #include <stdio.h>
-#include "../src/listowner.h"
+#include "../../perf/listowner.h"
 #pragma comment(lib, "d3d12.lib")
 
 static int g_fail = 0;

@@ -2,9 +2,10 @@
 compiles it against a mock native KiBarStyle (reads [charParam+0x80]) and checks: valid path unchanged,
 bad/low/non-canonical pointers skip native, a faulting pointer (crash #31 value 0x9000057B1) is caught,
 last good style is kept, log is capped at 5."""
+import sys as _sys; from pathlib import Path as _P; _sys.path.insert(0, str(_P(__file__).resolve().parent)); from training_source import training_source
 import os, re, subprocess, sys, tempfile
 here = os.path.dirname(os.path.abspath(__file__))
-src = open(os.path.join(here, "..", "src", "training.c"), encoding="utf-8").read()
+src = training_source()
 start = src.index("static volatile LONG g_ki_bad;")
 fn = src.index("static __attribute__((noinline)) uint8_t KiStyleHook(", start)
 end = src.index("\n}\n", fn) + 3

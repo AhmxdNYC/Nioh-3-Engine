@@ -7,7 +7,7 @@
 #include <cstdio>
 #include <vector>
 
-#include "../src/ownthreads.h"
+#include "../../common/ownthreads.h"
 
 static int g_fail = 0;
 #define CHECK(c)                                                    \

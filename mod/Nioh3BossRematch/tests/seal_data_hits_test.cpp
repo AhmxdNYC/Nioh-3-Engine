@@ -3,7 +3,7 @@
 #include <cassert>
 #include <cstdio>
 #include <vector>
-#include "../src/seal_data_hits.h"
+#include "../../boss_rematch/seal_data_hits.h"
 static void Row(std::vector<uint8_t>& b, uint16_t st, uint16_t en, uint16_t pw, uint16_t el = 0) {
     size_t o = b.size(); b.resize(o + SDH_HB, 0);
     memcpy(&b[o + 8], &st, 2); memcpy(&b[o + 0xA], &en, 2); memcpy(&b[o + 0x10], &pw, 2); memcpy(&b[o + 0x12], &el, 2);

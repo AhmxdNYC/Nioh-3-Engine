@@ -1,10 +1,10 @@
 // rematch_harness.cpp - offline tests of the add-on (no game): rematch_core.h (catalogue, verified merge, E1 map redirect /
 // CRC restore, E lifecycle incl. retry and timeout) and hooks.cpp (entry thunk with 2 handlers, args + volatile registers +
 // xmm preserved, chaining onto another module's E9 hook, the pump call retarget with chaining). Built by run_rematch_harness.py.
-#include "../src/addon.h"
-#include "../src/rematch_core.h"
-#include "../src/native_entry_gates_gen.h"
-#include "../src/sites_gen.h"
+#include "../../boss_rematch/common/addon.h"
+#include "../../boss_rematch/rematch_core.h"
+#include "../../boss_rematch/native_entry_gates_gen.h"
+#include "../../boss_rematch/common/sites_gen.h"
 
 #include <cstdarg>
 #include <cstdio>
@@ -58,7 +58,7 @@ bool GroupOk(const char* group, const char** why) {
     return true;
 }
 }  // namespace addon
-#include "../src/hooks.cpp"
+#include "../../boss_rematch/hooks.cpp"
 
 static bool WrPlain(void* d, const void* s, size_t n) {
     memcpy(d, s, n);

@@ -1,4 +1,4 @@
-// group_all_test.c - TASK #158690 [BossAI] GroupTurnsTogether (src/boss_ai_cd.h GtAllRole/GtPromote/GtOtherAttacked/GtAllInstall).
+// group_all_test.c - TASK #158690 [BossAI] GroupTurnsTogether (src/boss_ai/boss_ai_cd.h GtAllRole/GtPromote/GtOtherAttacked/GtAllInstall).
 // No game access: fake brain memory and a fake A83D4 site with the real 15 prologue bytes.
 #include <assert.h>
 #include <stdio.h>
@@ -10,7 +10,7 @@ static char g_last[512];
 static void Log(const char* f, ...) { va_list a; va_start(a, f); vsnprintf(g_last, sizeof g_last, f, a); va_end(a); }
 static uintptr_t B;
 static uintptr_t Grva(uintptr_t r) { return r; }
-#include "../src/boss_ai_cd.h"
+#include "../../training/boss_ai/boss_ai_cd.h"
 static int g_stub_calls; static uint8_t g_stub_flag;
 static uint64_t U64(const uint8_t* p) { uint64_t v; memcpy(&v, p, 8); return v; }
 static uint8_t Stub(uint64_t brain, uint8_t flag) { (void)brain; g_stub_calls++; g_stub_flag = flag; return 1; }

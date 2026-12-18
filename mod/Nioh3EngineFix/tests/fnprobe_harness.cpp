@@ -10,7 +10,7 @@
 #include <thread>
 #include <vector>
 
-#include "../src/fnprobe_core.h"
+#include "../../loading/fnprobe_core.h"
 
 extern "C" {
 void RunProbe(const void* fn, const void* in);

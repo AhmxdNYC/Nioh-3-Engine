@@ -1,8 +1,8 @@
-"""TASK #194914: FightResolved() (training.c FIGHT_RVAS) must list every game address the Fight now / Summon exports reach.
+"""TASK #194914: FightResolved() (training_session.h FIGHT_RVAS) must list every game address the Fight now / Summon exports reach.
 
 Nioh3Training_FightNow / _FightNowChr / _Summon run synchronously on Boss Rematch's menu thread without SEH, so on a game build where one
 rvas.json entry is not found they must refuse (FightResolved() == 0) instead of calling base + 0. This test rebuilds the static call graph
-of src/training.c + src/*.h (function bodies, comments and strings stripped), takes every Grva(0x...) reached from the three exports and
+of Training and its split headers (function bodies, comments and strings stripped), takes every Grva(0x...) reached from the three exports and
 compares it with FIGHT_RVAS. A new Grva() on those paths fails here until it is added to the list (or to EXCLUDED with the reason).
 Offline; never opens or touches the game.  py -I mod/Nioh3Training/tests/fight_resolved_test.py
 """
@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import sys
 
+mod_root = Path(__file__).resolve().parents[2]
 src = Path(__file__).resolve().parents[1] / 'src'
 ROOTS = ['Nioh3Training_FightNow', 'Nioh3Training_FightNowChr', 'Nioh3Training_Summon']
 EXCLUDED = {
@@ -61,10 +62,30 @@ def functions(text):
     return out
 
 
-raw = (src / 'training.c').read_text(encoding='utf-8')
-text = '\n'.join(strip(p.read_text(encoding='utf-8', errors='replace')) for p in [src / 'training.c'] + sorted(src.glob('*.h')))
+raw = (mod_root / 'training' / 'training_session.h').read_text(encoding='utf-8')
+header_dirs = [
+    mod_root / 'common',
+    mod_root / 'training',
+    mod_root / 'frame_meter',
+    mod_root / 'practice',
+    mod_root / 'soul_cores',
+    mod_root / 'boss_vitals',
+    mod_root / 'boss_numbers',
+    mod_root / 'negki_meter',
+    mod_root / 'style_meter',
+]
+files = [src / 'training.c']
+for d in header_dirs:
+    if d.is_dir():
+        files += sorted(p for p in d.rglob('*.h') if not p.name.endswith('_gen.h'))
+text = '\n'.join(strip(p.read_text(encoding='utf-8', errors='replace')) for p in files)
 funcs = functions(text)
 calls = {k: set(re.findall(r'\b([A-Za-z_]\w*)\b', ''.join(v))) for k, v in funcs.items()}
+# Split Layout-2 call graph edges: DrPublish only wires callback pointers into Nioh3DarkRealm.dll's DrHost (does not invoke
+# LoadGates on the Fight now thread), while DrStart invokes Nioh3DarkRealm.dll's XwStart synchronously via g_dr_p->Start.
+calls['DrPublish'] = set()
+if 'DrStart' in calls and 'XwStart' in funcs:
+    calls['DrStart'].add('XwStart')
 rvas = {k: {int(x, 16) for x in re.findall(r'Grva\(\s*(0x[0-9A-Fa-f]+)\s*\)', ''.join(v))} for k, v in funcs.items()}
 fails = 0
 for r in ROOTS:
@@ -81,7 +102,7 @@ reached = set().union(*(rvas[f] for f in seen))
 m = re.search(r'#define FIGHT_RVAS\(X\)((?:[^\n]*\\\n)*[^\n]*)', raw)
 listed = {int(x, 16) for x in re.findall(r'X\((0x[0-9A-Fa-f]+)\)', m.group(1))} if m else set()
 if not m:
-    print('FAIL: FIGHT_RVAS not found in training.c'); fails += 1
+    print('FAIL: FIGHT_RVAS not found in training_session.h'); fails += 1
 need = reached - set(EXCLUDED)
 for r in sorted(need - listed):
     who = sorted(f for f in seen if r in rvas[f])

@@ -1,4 +1,4 @@
-#include "../src/meshletwait.h"
+#include "../../perf/meshletwait.h"
 #include <atomic>
 #include <cassert>
 #include <cstdio>

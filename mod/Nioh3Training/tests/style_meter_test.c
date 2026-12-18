@@ -5,8 +5,8 @@
 #include <string.h>
 #undef NDEBUG
 #include <assert.h>
-#include "../src/style_meter.h"
-#include "../src/style_meter_fx.h"
+#include "../../style_meter/style_meter.h"
+#include "../../style_meter/style_meter_fx.h"
 // The mechanics cases below were written against the first tuning; pin it so they keep testing the rules, not the numbers.
 static void RealDefaults(SmCfg* c) { SmCfgDefaults(c); }
 static void DamageHalf(void);

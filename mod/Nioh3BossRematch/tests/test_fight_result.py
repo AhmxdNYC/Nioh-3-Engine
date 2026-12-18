@@ -7,7 +7,7 @@ def function(path, sig):
  while depth:
   depth+=(s[e]=='{')-(s[e]=='}'); e+=1
  return s[a:e]
-hk=function('mod/Nioh3BossRematch/src/bosslog.cpp','void HkEnd(')
+hk=function('mod/boss_rematch/bosslog.cpp','void HkEnd(')
 assert hk.index('g_clearWin.store(1)')<hk.index('MaybeEnd()'),'script boss-mode end must record a win before the fight is closed'
 code=r'''#include <windows.h>
 #include <atomic>
@@ -57,10 +57,10 @@ int main() {
  puts("9 native outcome scenarios PASS (debug-off, veto, late clear, loss, mission, token, return, timeout, no-clear)");
 }
 '''
-code=code.replace('@CONFIRM@',function('mod/Nioh3BossRematch/src/bosslog.cpp','void ConfirmNativeWin(')).replace('@VETO@',function('mod/Nioh3BossRematch/src/rematch.cpp','bool VetoClear('))
+code=code.replace('@CONFIRM@',function('mod/boss_rematch/bosslog.cpp','void ConfirmNativeWin(')).replace('@VETO@',function('mod/boss_rematch/rematch.cpp','bool VetoClear('))
 with tempfile.TemporaryDirectory() as tmp:
  d=Path(tmp); src=d/'test.cpp'; exe=d/'test.exe';src.write_text(code)
  setup=os.environ['N3_MSVC_SETUP']
- cmd=f'call "{setup}" >nul && cl /nologo /std:c++17 /EHsc /W4 /WX /I"{ROOT / "mod/Nioh3Training/src"}" /Fo"{d / "test.obj"}" /Fe"{exe}" "{src}"'
+ cmd=f'call "{setup}" >nul && cl /nologo /std:c++17 /EHsc /W4 /WX /I"{ROOT / "mod/common"}" /Fo"{d / "test.obj"}" /Fe"{exe}" "{src}"'
  r=subprocess.run('cmd /d /s /c "'+cmd+'"',capture_output=True,text=True);assert r.returncode==0,r.stdout+r.stderr
  r=subprocess.run([str(exe)],capture_output=True,text=True);print(r.stdout);assert r.returncode==0,r.stderr

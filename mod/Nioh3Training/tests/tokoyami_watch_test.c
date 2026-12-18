@@ -1,8 +1,8 @@
-// Offline test for src/tokoyami_watch.h (TASK #154562). Build: py -m ziglang cc -O0 -UNDEBUG tests/tokoyami_watch_test.c -o tk.exe
+// Offline test for src/training/tokoyami_watch.h (TASK #154562). Build: py -m ziglang cc -O0 -UNDEBUG tests/tokoyami_watch_test.c -o tk.exe
 #undef NDEBUG
 #include <assert.h>
 #include <stdio.h>
-#include "../src/tokoyami_watch.h"
+#include "../../training/tokoyami_watch.h"
 
 int main(void) {
     TkWatch w = {0};

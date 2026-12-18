@@ -15,8 +15,9 @@
 #include <atomic>
 #include <algorithm>
 #include <string>
-#include "../src/perfsnap.h"
-#include "../src/perfsnap_core.h"
+#include "../../overlay/perfsnap.h"
+#include "../../overlay/perfsnap_test.h"
+#include "../../overlay/perfsnap_core.h"
 
 static int fails = 0;
 #define CHECK(x) do { if (!(x)) { ++fails; fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #x); } } while (0)
@@ -256,8 +257,32 @@ int main(int argc, char** argv) {
     for (auto& th : spin) th = std::thread([&] { volatile unsigned x = 0; while (!stop) ++x; });
     Sleep(100);
     ThreadTickForTest();  // tick 0: list + first times
-    Sleep(1500);
-    ThreadTickForTest();  // tick 1: the 1.5 s window
+    // #182550: Windows charges thread CPU per clock tick (15.6 ms), so on a loaded PC (EF build running) a starved spinner can
+    // read the same 0.0 % as the sleeping main thread and the tie puts the main thread inside the top 5 (6 entries, not 7).
+    // Tick 1 waits (up to 10 s more) until every spinner has been charged clearly more CPU than the main thread since tick 0.
+    {
+        auto cpu = [](HANDLE h) -> unsigned long long {
+            FILETIME c, e, k, u;
+            if (!GetThreadTimes(h, &c, &e, &k, &u)) return 0;
+            return (((unsigned long long)k.dwHighDateTime << 32) | k.dwLowDateTime) + (((unsigned long long)u.dwHighDateTime << 32) | u.dwLowDateTime);
+        };
+        HANDLE hs[6] = {busy.native_handle()};
+        for (int i = 0; i < 5; ++i) hs[i + 1] = spin[i].native_handle();
+        unsigned long long s0[6];
+        for (int i = 0; i < 6; ++i) s0[i] = cpu(hs[i]);
+        const unsigned long long m0 = cpu(GetCurrentThread());
+        Sleep(1500);
+        int waited = 0;
+        for (; waited < 10000; waited += 50) {
+            const unsigned long long md = cpu(GetCurrentThread()) - m0;
+            bool all = true;
+            for (int i = 0; i < 6; ++i) all = all && cpu(hs[i]) - s0[i] > md + 500000;  // 50 ms (3 clock ticks) ahead of main
+            if (all) break;
+            Sleep(50);
+        }
+        printf("spinners charged ahead of main after %d ms extra wait\n", waited);
+    }
+    ThreadTickForTest();  // tick 1: the >= 1.5 s window
     stop = true;
     busy.join();
     idle.join();

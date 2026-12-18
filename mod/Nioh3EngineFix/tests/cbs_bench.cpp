@@ -14,7 +14,7 @@
 #include <vector>
 
 #define CBU_HARNESS 1
-#include "../src/cbvupload.h"
+#include "../../perf/cbvupload.h"
 
 int main() {
     IDXGIFactory6* f = nullptr;

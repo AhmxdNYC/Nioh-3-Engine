@@ -23,10 +23,14 @@ def pyz(path, with_updater=True, payload=True):
             z.write(ROOT / "tools/updater/updater.py", "updater.py")
         if payload:
             buf = Path(path).with_suffix(".payload")
-            asi = b"test asi"
+            # Layout 2 (rewrite): root loader + Common/Core.dll + one module DLL in its folder.
+            files = {"Nioh3Engine.asi": b"test loader", "Common/Core.dll": b"test core",
+                     "Performance/EngineFix/Nioh3EngineFix.dll": b"test module"}
             with zipfile.ZipFile(buf, "w") as p:
-                p.writestr("Nioh3EngineFix.asi", asi)
-                p.writestr("SHA256SUMS.txt", hashlib.sha256(asi).hexdigest() + "  Nioh3EngineFix.asi" + chr(10))
+                for name, data in files.items():
+                    p.writestr(name, data)
+                p.writestr("SHA256SUMS.txt", "".join(hashlib.sha256(d).hexdigest() + "  " + n + chr(10)
+                                                     for n, d in files.items()))
             z.write(buf, "payload.zip")
             z.writestr("version.txt", "9.9.9")
 

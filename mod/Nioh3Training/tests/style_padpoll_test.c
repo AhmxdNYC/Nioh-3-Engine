@@ -7,7 +7,7 @@
 #include <string.h>
 #undef NDEBUG
 #include <assert.h>
-#include "../src/style_padpoll.h"
+#include "../../style_meter/style_padpoll.h"
 static int g_conn[4]; static uint8_t g_state[4][16]; static int g_calls[4];
 static DWORD WINAPI FakeXgs(DWORD i, void* st) {
     ++g_calls[i]; if (!g_conn[i]) return ERROR_DEVICE_NOT_CONNECTED;

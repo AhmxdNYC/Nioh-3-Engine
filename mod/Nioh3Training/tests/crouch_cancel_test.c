@@ -2,7 +2,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-#include "../src/crouch_cancel.h"
+#include "../../training/crouch_cancel.h"
 static int checks;
 #define CHECK(x) do { assert(x); ++checks; } while (0)
 // one tick every 1000/60 ms

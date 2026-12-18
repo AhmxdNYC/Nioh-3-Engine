@@ -21,7 +21,7 @@
 #include <string>
 #include <vector>
 
-#include "../src/scenemirror.h"
+#include "../../perf/scenemirror.h"
 
 namespace rebar {
 int UploadInSystemMemory() { return 1; }   // auto mode: "no ReBAR"

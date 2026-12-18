@@ -13,18 +13,21 @@ if errorlevel 11 (echo ERROR: an fps measurement still holds the measuring lock 
 :qgdone
 where cl >nul 2>nul && goto :have
 if exist "%~dp0..\..\tools\msvc\setup_x64.bat" ( call "%~dp0..\..\tools\msvc\setup_x64.bat" & goto :have )
-if exist "C:\nioh3-engine\tools\msvc\setup_x64.bat" ( call "C:\nioh3-engine\tools\msvc\setup_x64.bat" & goto :have )
+if exist "tools\msvc\setup_x64.bat" ( call "tools\msvc\setup_x64.bat" & goto :have )
 echo ERROR: no MSVC toolchain found
 exit /b 1
 :have
 where cl >nul 2>nul || (echo ERROR: no MSVC toolchain found & exit /b 1)
 if not exist build mkdir build
 if not exist bin mkdir bin
-cl /nologo /c /O2 /MT /EHa /GS /W4 /permissive- /std:c++17 /D_CRT_SECURE_NO_WARNINGS /DNDEBUG /Fobuild\ src\main.cpp src\rt.cpp src\game.cpp src\hook.cpp src\screen.cpp src\camera.cpp src\diag.cpp src\gamerva.cpp || exit /b 1
-link /nologo /DLL /OUT:bin\Nioh3CamKiProbe.asi /PDB:build\Nioh3CamKiProbe.pdb /DEBUG:FULL /OPT:REF /OPT:ICF /DYNAMICBASE /NXCOMPAT /MACHINE:X64 build\main.obj build\rt.obj build\game.obj build\hook.obj build\screen.obj build\camera.obj build\diag.obj build\gamerva.obj kernel32.lib user32.lib || exit /b 1
+cl /nologo /c /O2 /MT /EHa /GS /W4 /permissive- /std:c++17 /D_CRT_SECURE_NO_WARNINGS /DNDEBUG /Fobuild\ ..\camki\main.cpp ..\camki\rt.cpp ..\camki\game.cpp ..\camki\hook.cpp ..\camki\screen.cpp ..\camki\camera.cpp ..\camki\diag.cpp ..\camki\gamerva.cpp || exit /b 1
+if not exist bin\Mods\CamKi mkdir bin\Mods\CamKi
+link /nologo /DLL /OUT:bin\Mods\CamKi\Nioh3CamKiProbe.dll /PDB:build\Nioh3CamKiProbe.pdb /DEBUG:FULL /OPT:REF /OPT:ICF /DYNAMICBASE /NXCOMPAT /MACHINE:X64 build\main.obj build\rt.obj build\game.obj build\hook.obj build\screen.obj build\camera.obj build\diag.obj build\gamerva.obj kernel32.lib user32.lib || exit /b 1
+rem Release fallback until the installer step: the same binary, still named for the root .asi slot.
+copy /y bin\Mods\CamKi\Nioh3CamKiProbe.dll bin\Nioh3CamKiProbe.asi >nul || exit /b 1
 cl /nologo /O2 /MT /EHa /W4 /permissive- /std:c++17 /D_CRT_SECURE_NO_WARNINGS /Fobuild\ /Febuild\probe_test.exe tests\probe_test.cpp || exit /b 1
 build\probe_test.exe || exit /b 1
-cl /nologo /O2 /MT /EHa /W4 /permissive- /std:c++17 /D_CRT_SECURE_NO_WARNINGS /Fobuild\ /Febuild\hook_equiv_test.exe tests\hook_equiv_test.cpp src\hook.cpp src\rt.cpp kernel32.lib || exit /b 1
+cl /nologo /O2 /MT /EHa /W4 /permissive- /std:c++17 /D_CRT_SECURE_NO_WARNINGS /Fobuild\ /Febuild\hook_equiv_test.exe tests\hook_equiv_test.cpp ..\camki\hook.cpp ..\camki\rt.cpp kernel32.lib || exit /b 1
 build\hook_equiv_test.exe || exit /b 1
-echo built %~dp0bin\Nioh3CamKiProbe.asi
+echo built %~dp0bin\Mods\CamKi\Nioh3CamKiProbe.dll
 endlocal

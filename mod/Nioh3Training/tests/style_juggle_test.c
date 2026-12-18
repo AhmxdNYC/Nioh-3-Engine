@@ -1,4 +1,4 @@
-// human 2026-12-04: Juggle Combo! (src/style_juggle.h)
+// human 2026-12-04: Juggle Combo! (src/style_meter/style_juggle.h)
 #include <assert.h>
 #include <stdio.h>
 #include "style_juggle.h"

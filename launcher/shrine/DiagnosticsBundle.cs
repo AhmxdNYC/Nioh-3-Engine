@@ -550,7 +550,8 @@ namespace Shrine {
             string trLog = ReadFileBounded(Path.Combine(root, "Nioh3Training.log"), 12000);
             string crashLatest = ReadFileBounded(Path.Combine(root, "Nioh3EngineFix-crash-latest.txt"), 18000);
 
-            string iniPath = Path.Combine(root, "Nioh3EngineFix.ini");
+            string l2Ini = Path.Combine(root, "Performance", "EngineFix", "Nioh3EngineFix.ini");
+            string iniPath = (File.Exists(l2Ini) && !AtomicIo.IsLink(l2Ini)) ? l2Ini : Path.Combine(root, "Nioh3EngineFix.ini");
             string installId = null;
             string iniActive = "(not present)";
             if (File.Exists(iniPath) && !AtomicIo.IsLink(iniPath)) {

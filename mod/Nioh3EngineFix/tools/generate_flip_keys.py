@@ -46,7 +46,9 @@ PATCH_WRITE = re.compile(r'(?:WritePrivateProfileStringW|MigrateWrite)\(\s*L"Pat
 def older_migrations():
     """lower key -> (key, stamp) for every [Patches] key written inside another one-time *DefaultV block in src."""
     found = {}
-    for f in sorted((root / 'src').glob('*.*')):
+    # EF source = src/ plus its top-level feature folders (TASK #186944); same file-name order as the old flat src/
+    dirs = [root / 'src'] + [root.parent / d for d in ('perf', 'fps120', 'overlay', 'crash_guards', 'loading', 'input')]
+    for f in sorted((p for d in dirs for p in d.glob('*.*')), key=lambda p: p.name):
         if f.suffix not in ('.cpp', '.h') or f.name == out.name:
             continue
         t = f.read_text(encoding='utf-8', errors='replace')

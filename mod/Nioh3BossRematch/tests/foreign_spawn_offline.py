@@ -2,7 +2,7 @@
 from pathlib import Path
 import subprocess, sys, tempfile, shutil
 root = Path(__file__).resolve().parent.parent
-s = (root / 'src/bosslog.cpp').read_text(encoding='utf-8')
+s = (root / '../boss_rematch/bosslog.cpp').read_text(encoding='utf-8')
 def between(a, b): i = s.index(a); return s[i:s.index(b, i)]
 note = between('void FormKeySealNote(uint64_t chr, uint32_t motion, float dist) {', 'double primaryAt = 0;')
 assert note.index('PressSpawnForeign') < note.index('SealEndOnHitNoteSpawn'), 'foreign check must run before the hit-source note'
@@ -19,7 +19,7 @@ int logs = 0; void Log(const char*, ...) { ++logs; }
 std::atomic<double> g_pickT{-100}; std::atomic<uint32_t> g_pickCore{0}; std::atomic<bool> g_equippedReady{true}; std::atomic<uint32_t> g_equippedCore[2];
 double snapT = -100;
 '''
-code = pre + between('std::atomic<int> g_formHelperMs{1500};', 'double PressSnapT();') + 'double PressSnapT() { return snapT; }' + chr(10) + between('double g_pressCoreFor = -100', '// seal spawn hit: learn which core') + r'''
+code = pre + between('std::atomic<int> g_formHelperMs{1500};', 'double PressSnapT();') + 'double PressSnapT() { return snapT; }' + chr(10) + between('double g_pressCoreFor = -100', '// PickLearn helpers (split #163701)') + r'''
 int n = 0; void check(bool v, const char* w) { ++n; if (!v) { printf("FAIL %d %s\n", n, w); exit(1); } }
 void press(double t, uint32_t core) { g_pickT = t; g_pickCore = core; clockNow = t; }
 int main() {

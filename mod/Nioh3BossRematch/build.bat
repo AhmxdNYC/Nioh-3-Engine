@@ -14,7 +14,7 @@ if errorlevel 11 (echo ERROR: an fps measurement still holds the measuring lock 
 :qgdone
 where cl >nul 2>nul && goto :have
 if exist "%~dp0..\..\tools\msvc\setup_x64.bat" ( call "%~dp0..\..\tools\msvc\setup_x64.bat" & goto :have )
-if exist "C:\nioh3-engine\tools\msvc\setup_x64.bat" ( call "C:\nioh3-engine\tools\msvc\setup_x64.bat" & goto :have )
+if exist "tools\msvc\setup_x64.bat" ( call "tools\msvc\setup_x64.bat" & goto :have )
 set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
 if exist "%VSWHERE%" (
     for /f "usebackq delims=" %%i in (`"%VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do (
@@ -31,12 +31,17 @@ where py >nul 2>nul || set "PYX=python -I"
 %PYX% "%~dp0..\..\tools\check_fixed_rvas.py" > build\fixed_rvas.txt 2>&1
 if errorlevel 1 echo WARNING: fixed game RVAs not found by pattern - see build\fixed_rvas.txt and notes\aob-audit.md
 rem Public 1.8.0 ships soul-core forms (BR_SOULCORE=1). 1.7.90 compiled them out.
+rem #187093 incremental: cl / link run through ..\shared\clinc.py (rerun only when out of date; NIOH3_FULL_BUILD=1 = all).
+rem #187125 feature gate: boss_rematch TUs may include only boss_rematch, mod\common, mod\shared + ..\shared\feature_deps.json.
+set "INC="
+for /f "usebackq delims=" %%p in (`py -I -S -c "import sys; print(sys.executable)" 2^>nul`) do set "INC="%%p" -I -S ..\shared\clinc.py"
+set "NIOH3_DEPCHECK=%~dp0..\shared\feature_deps.json"
 set CF=/nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /DBR_SOULCORE=1
-for %%f in (main sites hooks bosslog rematch training ui remote gamerva keepgear loot_clear) do (
-    cl %CF% /Fobuild\%%f.obj src\%%f.cpp || exit /b 1
+for %%f in (main sites hooks bosslog rematch training ui remote gamerva keepgear loot_clear vmargs) do (
+    %INC% cl %CF% /Fobuild\%%f.obj ..\boss_rematch\%%f.cpp || exit /b 1
 )
-link /nologo /DLL /RELEASE /OUT:bin\Nioh3BossRematch.asi /PDB:build\Nioh3BossRematch.pdb /DEBUG:FULL /OPT:REF /OPT:ICF /DYNAMICBASE /NXCOMPAT /MACHINE:X64 ^
-   build\main.obj build\sites.obj build\hooks.obj build\bosslog.obj build\rematch.obj build\training.obj build\ui.obj build\remote.obj build\gamerva.obj build\keepgear.obj build\loot_clear.obj kernel32.lib user32.lib gdi32.lib || exit /b 1
+%INC% link /nologo /DLL /RELEASE /OUT:bin\Nioh3BossRematch.asi /PDB:build\Nioh3BossRematch.pdb /DEBUG:FULL /OPT:REF /OPT:ICF /DYNAMICBASE /NXCOMPAT /MACHINE:X64 ^
+   build\main.obj build\sites.obj build\hooks.obj build\bosslog.obj build\rematch.obj build\training.obj build\ui.obj build\remote.obj build\gamerva.obj build\keepgear.obj build\loot_clear.obj build\vmargs.obj kernel32.lib user32.lib gdi32.lib || exit /b 1
 copy /y Nioh3BossRematch.ini bin\ >nul
 copy /y Nioh3BossRematch_bosses.tsv bin\ >nul
 echo built %~dp0bin\Nioh3BossRematch.asi

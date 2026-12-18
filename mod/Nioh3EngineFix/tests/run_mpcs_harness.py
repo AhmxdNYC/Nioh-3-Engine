@@ -2,9 +2,10 @@
 
     py -I tests/run_mpcs_harness.py
 
-Builds tests/mpcs_harness.cpp + tests/mpcs_harness.asm with the real src/mpcskip.asm, src/mpccheck.cpp and src/mlprobe.cpp (MSVC: cl
+Builds tests/mpcs_harness.cpp + tests/mpcs_harness.asm with the real ../perf/mpcskip.asm, ../perf/mpccheck.cpp and ../perf/mlprobe.cpp (MSVC: cl
 on PATH or ..\\..\\tools\\msvc\\setup_x64.bat) into build/mpcstest and runs it from there. See mpcs_harness.cpp for the checks.
 """
+import sys as _efs_sys, pathlib as _efs_pl; _efs_sys.path.insert(0, str(_efs_pl.Path(__file__).resolve().parents[1] / "tools")); from ef_src import EfSrc  # src/ + feature folders (TASK #186944)
 import pathlib
 import subprocess
 import sys
@@ -14,7 +15,7 @@ OUT = ROOT / "build" / "mpcstest"
 OUT.mkdir(parents=True, exist_ok=True)
 setup = ROOT.parent.parent / "tools" / "msvc" / "setup_x64.bat"
 pre = ('call "%s" >nul && ' % setup) if setup.exists() else ""
-s, t, o = ROOT / "src", ROOT / "tests", OUT
+s, t, o = EfSrc(ROOT), ROOT / "tests", OUT
 cmd = pre + " && ".join([
     'ml64 /nologo /c /W3 /Fo"%s" "%s" >nul' % (o / "mpcskip.obj", s / "mpcskip.asm"),
     'ml64 /nologo /c /W3 /Fo"%s" "%s" >nul' % (o / "mpcs_harness_asm.obj", t / "mpcs_harness.asm"),

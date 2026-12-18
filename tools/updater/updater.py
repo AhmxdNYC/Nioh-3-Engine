@@ -13,7 +13,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tarfile
 import tempfile
 import urllib.parse
 import urllib.request
@@ -34,17 +33,42 @@ NAME_LISTS = (
 SHIPPED_181_ALLOWED = {f"Nioh3{x}.{ext}" for x in
                        ("EngineFix", "BossRematch", "Training", "CamKiProbe")
                        for ext in ("asi", "ini")} | {"Nioh3 Mod Website.url", "Nioh3Training_action_records.tsv"}
-ALLOWED = SHIPPED_181_ALLOWED | set(NAME_LISTS)
-# Optional companions carried in stable.json["extras"] so older 1.8.1-1.9.24 updaters stay 100% compatible
-# (they ignore unknown top-level keys) while newer updaters also install/update Nioh 3 Mod Forge automatically!
-OPTIONAL_EXTRAS = {"Nioh3ModForge.exe", "Nioh3-Mod-Forge-Linux.tar.gz"}
-ALLOWED_ALL = ALLOWED | OPTIONAL_EXTRAS
+ALLOWED = SHIPPED_181_ALLOWED | set(NAME_LISTS) | {"Nioh3CamKiProbe.dll"}
 # A 1.8.2 package is refused unless every menu ASI and the new camera ini are named.
+# CamKi is present when either the loader dll or the root .asi is named (.dll checked first).
 # The three player settings files are not required here: the update zip must not replace them.
 REQUIRED_PUBLISH = (
-    "Nioh3EngineFix.asi", "Nioh3Training.asi", "Nioh3BossRematch.asi", "Nioh3CamKiProbe.asi",
+    "Nioh3EngineFix.asi", "Nioh3Training.asi", "Nioh3BossRematch.asi",
     "Nioh3CamKiProbe.ini",
 )
+CAMKI_MODULE = ("Nioh3CamKiProbe.dll", "Nioh3CamKiProbe.asi")
+
+
+def _load_layout():
+    """install_mod.py holds the layout-2 tables (one source for Setup.exe, Install-Mod.cmd and this updater)."""
+    try:
+        import install_mod  # Setup.exe / Nioh3Updater.exe bundles (--hidden-import install_mod)
+        return install_mod
+    except ImportError:
+        pass
+    import importlib.util
+    here = Path(__file__).resolve().parent
+    for cand in (here / "install_mod.py", here.parent.parent / "release" / "install_mod.py"):
+        if cand.is_file():
+            spec = importlib.util.spec_from_file_location("install_mod", cand)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            return module
+    raise RuntimeError("install_mod.py is missing next to the updater")
+
+
+layout = _load_layout()
+# Schema 2 (rewrite, layout 2): file names are paths under the game folder from install_mod.FILES.
+# Shipped updaters (schema 1 only) refuse a schema 2 manifest before they download or write anything.
+# The running Nioh3Updater.exe cannot replace itself, so it is never in a manifest.
+ALLOWED_2 = set(layout.FILES) - {"Nioh3Updater.exe"}
+RESTORABLE = (ALLOWED | ALLOWED_2 | set(layout.LEGACY)
+              | {layout.module_path(mod, n) for n, (mod, kind) in layout.LEGACY.items() if kind == "player"})
 
 
 # 1.8.2 and 1.8.3 shipped Boss Rematch a32e9ae4, built without soul-core forms.
@@ -89,6 +113,8 @@ def publish_gate(names):
     """
     present = _payload_map(names)
     missing = [name for name in REQUIRED_PUBLISH if name not in present]
+    if not any(name in present for name in CAMKI_MODULE):
+        missing.append(CAMKI_MODULE[0])
     if missing:
         raise ValueError("package refused, missing: " + ", ".join(missing))
     payload = present.get(BR_ASI)
@@ -97,10 +123,9 @@ def publish_gate(names):
             "package refused: Nioh3BossRematch.asi bytes were not given to the release gate"
         )
     boss_rematch_soul_cores(payload)
-MANIFEST_URL = "https://nioh3-mod-feedback.vercel.app/updates/stable.json"
-FALLBACK_MANIFEST_URL = "https://github.com/AhmxdNYC/Nioh-3-Engine/releases/latest/download/stable.json"
+MANIFEST_URL = "https://nioh3-mod-feedback.vercel.app/updates/stable2.json"  # schema 2 (layout 2); shipped schema-1 updaters keep reading stable.json (pc #197365)
 MAX_FILE = 128 * 1024 * 1024
-# updates badge: after an update that changed files, one POST of the two version numbers
+# #121461 updates badge: after an update that changed files, one POST of the two version numbers
 # (no install id, machine id, path or account). Only for the official manifest, and only when the
 # player opted in with the in-game 'Share data' row (Nioh3EngineFix.ini [Report] ShareData = 1, off by
 # default); --no-count or [Update] CountUpdate = 0 also turns it off. Never blocks or fails an update.
@@ -144,34 +169,24 @@ def fetch(url, limit=MAX_FILE):
 
 
 def validate(m):
-    if not isinstance(m, dict) or m.get("schema") != 1:
+    if not isinstance(m, dict) or m.get("schema") not in (1, 2):
         raise ValueError("Unsupported manifest schema")
+    allowed = ALLOWED if m["schema"] == 1 else ALLOWED_2
     if not isinstance(m.get("version"), str) or not re.fullmatch(r"\d+\.\d+\.\d+", m["version"]):
         raise ValueError("version must be major.minor.patch")
     if not isinstance(m.get("news"), str) or len(m["news"]) > 240 or any(c in m["news"] for c in "\r\n"):
         raise ValueError("news must be a single line of at most 240 characters")
     files = m.get("files")
-    if not isinstance(files, list) or not 1 <= len(files) <= len(ALLOWED):
+    if not isinstance(files, list) or not 1 <= len(files) <= len(allowed):
         raise ValueError("Invalid file list")
     seen = set()
     for f in files:
-        if not isinstance(f, dict) or f.get("name") not in ALLOWED or f["name"] in seen:
+        if not isinstance(f, dict) or f.get("name") not in allowed or f["name"] in seen:
             raise ValueError("Unapproved or duplicate filename")
         seen.add(f["name"])
         if not isinstance(f.get("sha256"), str) or not re.fullmatch(r"[0-9a-f]{64}", f["sha256"]):
             raise ValueError("Invalid SHA256")
         https(f.get("url", ""))
-    extras = m.get("extras")
-    if extras is not None:
-        if not isinstance(extras, list) or len(extras) > len(OPTIONAL_EXTRAS):
-            raise ValueError("Invalid extras list")
-        for f in extras:
-            if not isinstance(f, dict) or f.get("name") not in OPTIONAL_EXTRAS or f["name"] in seen:
-                raise ValueError("Unapproved or duplicate extra filename")
-            seen.add(f["name"])
-            if not isinstance(f.get("sha256"), str) or not re.fullmatch(r"[0-9a-f]{64}", f["sha256"]):
-                raise ValueError("Invalid SHA256")
-            https(f.get("url", ""))
     return m
 
 
@@ -209,9 +224,15 @@ def ensure_stopped():
         raise RuntimeError("Close Nioh 3 before updating or rolling back")
 
 
-def regular(path):
+def regular(path, root=None):
     if path.is_symlink() or (path.exists() and not path.is_file()):
         raise ValueError(f"Unsafe file: {path.name}")
+    if root is not None:
+        parent = path.parent
+        while parent != root and root in parent.parents:
+            if parent.is_symlink() or (parent.exists() and not parent.is_dir()):
+                raise ValueError(f"Unsafe folder: {parent.name}")
+            parent = parent.parent
 
 
 def digest(data):
@@ -253,10 +274,10 @@ def restore(root, backup):
     entries = journal["entries"]
     seen = set()
     for e in entries:
-        if e["name"] not in ALLOWED_ALL or e["name"] in seen:
+        if e["name"] not in RESTORABLE or e["name"] in seen:
             raise ValueError("Invalid backup filename")
         seen.add(e["name"])
-        regular(root / e["name"])
+        regular(root / e["name"], root)
         if e["existed"]:
             regular(backup / e["name"])
             if digest((backup / e["name"]).read_bytes()) != e["sha256"]:
@@ -267,8 +288,9 @@ def restore(root, backup):
             ensure_stopped()
             target = root / e["name"]
             if e["existed"]:
-                staged = Path(td) / e["name"]
+                staged = Path(td) / uuid.uuid4().hex
                 shutil.copy2(backup / e["name"], staged)
+                target.parent.mkdir(parents=True, exist_ok=True)
                 os.replace(staged, target)
             else:
                 target.unlink(missing_ok=True)
@@ -279,7 +301,9 @@ def restore(root, backup):
 def installed_version(root):
     """Read the build banner from the installed binary, never a stale log/INI."""
     binary = root / "Nioh3EngineFix.asi"
-    regular(binary)
+    if not binary.exists() and not binary.is_symlink():
+        binary = root / layout.MODULE_DLL["EngineFix"]  # layout 2
+    regular(binary, root)
     if not binary.exists():
         return None
     data = binary.read_bytes()
@@ -289,22 +313,32 @@ def installed_version(root):
     return next(iter(versions)).decode("ascii") if versions else None
 
 
-def load_manifest(url, progress=print):
-    """Website manifest first; if it cannot be read, the GitHub release copy. An explicit URL has no fallback."""
-    urls = [url] if url != MANIFEST_URL else [MANIFEST_URL, FALLBACK_MANIFEST_URL]
-    last = None
-    for u in urls:
-        try:
-            return validate(json.loads(fetch(u, 65536)))
-        except Exception as e:
-            last = e
-            if u != urls[-1]:
-                progress("Website update list unavailable; trying the GitHub release...")
-    raise last
-
-
 def version_tuple(value):
     return tuple(int(part) for part in value.split("."))
+
+
+def legacy_moves(root, names):
+    """Layout-1 root files to move into module folders / retire, for a schema 2 update (same rules as install_mod).
+
+    names: the manifest's file names. Returns (moves [(root name, module rel)], retires [root name]).
+    """
+    modules = {mod for mod, dll in layout.MODULES if dll in names or (root / dll).is_file()}
+    moves, retires = [], []
+    for name, (module, kind) in layout.LEGACY.items():
+        if module not in modules:
+            continue
+        old = root / name
+        regular(old, root)
+        if not old.exists():
+            continue
+        new_rel = None if name.endswith(".asi") or name == "Nioh3CamKiProbe.dll" else layout.module_path(module, name)
+        if kind == "shipped" and new_rel and new_rel not in names and not (root / new_rel).is_file():
+            continue  # the module still reads this root copy (DataPath falls back to the game root)
+        if kind == "player" and not (root / new_rel).exists():
+            moves.append((name, new_rel))
+        else:
+            retires.append(name)
+    return moves, retires
 
 
 def update(root, manifest_url=MANIFEST_URL, progress=print):
@@ -316,22 +350,24 @@ def update(root, manifest_url=MANIFEST_URL, progress=print):
             if json.loads(j.read_text(encoding="utf-8"))["state"] == "prepared":
                 raise RuntimeError(f"Interrupted update: roll back {j.parent.name} first")
         progress("Checking for updates...")
-        m = load_manifest(manifest_url, progress)
+        m = validate(json.loads(fetch(manifest_url, 65536)))
         current = installed_version(root)
         if current and version_tuple(current) > version_tuple(m["version"]):
             progress(f"Already newer: installed {current}; public stable {m['version']}. No files changed.")
             return {"version": current, "changed": 0, "backup": None, "already_newer": True}
         progress(f"Version {m['version']}: {m['news']}")
+        names = {f["name"] for f in m["files"]}
+        moves, retires = legacy_moves(root, names) if m["schema"] == 2 else ([], [])
+        moved_into = {dst for _, dst in moves}
         with tempfile.TemporaryDirectory(prefix=".nioh3-update-", dir=root) as td:
             stage = Path(td)
             changed = []
-            want_extra = "Nioh3ModForge.exe" if os.name == "nt" else "Nioh3-Mod-Forge-Linux.tar.gz"
-            all_targets = list(m["files"]) + [e for e in (m.get("extras") or []) if e["name"] == want_extra]
-            for f in all_targets:
+            for f in m["files"]:
                 target = root / f["name"]
-                regular(target)
-                # Existing player settings are never replaced by release defaults.
-                if target.exists() and target.suffix == ".ini":
+                regular(target, root)
+                # Existing player settings are never replaced by release defaults (nor the ones moved in below).
+                # Shipped module manifest.ini files ARE updated when their bytes change.
+                if layout.is_player_ini(f["name"]) and (target.exists() or f["name"] in moved_into):
                     continue
                 if target.exists() and digest(target.read_bytes()) == f["sha256"]:
                     continue
@@ -339,23 +375,26 @@ def update(root, manifest_url=MANIFEST_URL, progress=print):
                 data = fetch(f["url"])
                 if digest(data) != f["sha256"]:
                     raise ValueError(f"SHA256 mismatch: {f['name']}")
-                (stage / f["name"]).write_bytes(data)
+                f["staged"] = stage / uuid.uuid4().hex
+                f["staged"].write_bytes(data)
                 changed.append(f)
-            if not changed:
+            if not changed and not moves and not retires:
                 return {"version": m["version"], "changed": 0, "backup": None}
             ensure_stopped()
             progress("Backing up your current files and settings...")
             backup = backups / uuid.uuid4().hex
             backup.mkdir()
             entries = []
-            # Also snapshot existing INIs, even though we preserve them on update.
-            names = sorted({f["name"] for f in changed} |
-                           {n for n in ALLOWED if n.endswith(".ini") and (root / n).exists()})
-            for name in names:
+            # Also snapshot existing player INIs, even though we preserve them on update.
+            inis = ALLOWED if m["schema"] == 1 else ALLOWED_2 | set(layout.LEGACY)
+            touched = sorted({f["name"] for f in changed} | {n for n in inis if layout.is_player_ini(n) and (root / n).exists()}
+                             | {src for src, _ in moves} | moved_into | set(retires))
+            for name in touched:
                 target = root / name
-                regular(target)
+                regular(target, root)
                 existed = target.exists()
                 if existed:
+                    (backup / name).parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(target, backup / name)
                 entries.append({"name": name, "existed": existed,
                                 "sha256": digest((backup / name).read_bytes()) if existed else None})
@@ -365,48 +404,24 @@ def update(root, manifest_url=MANIFEST_URL, progress=print):
                 progress("Installing verified files...")
                 for f in changed:
                     ensure_stopped()
-                    os.replace(stage / f["name"], root / f["name"])
-                if os.name != "nt" and any(f["name"] == "Nioh3-Mod-Forge-Linux.tar.gz" for f in changed):
-                    _extract_linux_mod_forge(root / "Nioh3-Mod-Forge-Linux.tar.gz", root)
+                    target = root / f["name"]
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    os.replace(f["staged"], target)
+                # Writes first, removals last: a stop in between never loses a player's settings.
+                for src, dst in moves:
+                    ensure_stopped()
+                    (root / dst).parent.mkdir(parents=True, exist_ok=True)
+                    os.replace(root / src, root / dst)  # moved, not copied (regression #197332)
+                for name in retires:
+                    ensure_stopped()
+                    (root / name).unlink()  # the copy stays in this backup
                 journal["state"] = "installed"
                 write_json(backup / "journal.json", journal)
             except Exception:
                 restore(root, backup)
                 raise
-            return {"version": m["version"], "changed": len(changed), "backup": backup.name, "from": current}
-
-
-def _extract_linux_mod_forge(tgz_path: Path, root: Path) -> None:
-    dest_root = root / "Nioh3ModForge"
-    if dest_root.is_symlink():
-        raise ValueError("Nioh3ModForge cannot be a symlink")
-    dest_root.mkdir(parents=True, exist_ok=True)
-    resolved_dest = dest_root.resolve()
-    with tarfile.open(tgz_path, "r:gz") as tf:
-        for member in tf.getmembers():
-            if member.issym() or member.islnk() or member.isdev():
-                continue
-            parts = [p for p in Path(member.name).parts if p not in ("", ".")]
-            if not parts or any(p == ".." for p in parts):
-                raise ValueError(f"Unsafe tar path: {member.name}")
-            if parts[0].lower() == "nioh3-mod-forge-linux":
-                parts = parts[1:]
-            if not parts:
-                continue
-            target = (resolved_dest / Path(*parts)).resolve()
-            if resolved_dest not in target.parents and target != resolved_dest:
-                raise ValueError(f"Tar path escapes destination: {member.name}")
-            if member.isdir():
-                target.mkdir(parents=True, exist_ok=True)
-            elif member.isfile():
-                target.parent.mkdir(parents=True, exist_ok=True)
-                with tf.extractfile(member) as src_f:
-                    data = src_f.read()
-                tmp = target.with_name("." + target.name + ".tmp")
-                tmp.write_bytes(data)
-                if target.suffix in (".sh", ".desktop") or target.name == "shrine_tk.py":
-                    tmp.chmod(0o755)
-                os.replace(tmp, target)
+            return {"version": m["version"], "changed": len(changed) + len(moves) + len(retires),
+                    "backup": backup.name, "from": current}
 
 
 def rollback(root, backup_id):

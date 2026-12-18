@@ -4,9 +4,9 @@ ScOvClamp and the theme table against fakes. Never touches the game."""
 from pathlib import Path
 import subprocess, tempfile, shutil, sys
 root = Path(__file__).resolve().parent.parent
-s = (root / 'src/soul_core_tuning_menu.h').read_text(encoding='utf-8')
-ui = (root / 'src/ui.cpp').read_text(encoding='utf-8')
-rm = (root / 'src/rematch.cpp').read_text(encoding='utf-8')
+s = (root / '../soul_cores/soul_core_tuning_menu.h').read_text(encoding='utf-8')
+ui = (root / '../boss_rematch/ui.cpp').read_text(encoding='utf-8')
+rm = (root / '../boss_rematch/rematch.cpp').read_text(encoding='utf-8')
 def cut(a, b):
     i = s.index(a); return s[i:s.index(b, i)]
 rows = cut('constexpr int uScOverlay = 951;', 'std::atomic<int> g_scOv[kScOvN];')
@@ -104,7 +104,7 @@ int main() {
 td = Path(tempfile.mkdtemp())
 try:
     (td / 'p.cpp').write_text('#include <cstdarg>\n' + code.replace('"../../shared/soul_core_api.h"', '"' + str(root.parent / 'shared/soul_core_api.h').replace('\\', '/') + '"'), encoding='utf-8')
-    setup = Path('C:/nioh3-engine/tools/msvc/setup_x64.bat')
+    setup = Path('tools/msvc/setup_x64.bat')
     cmd = f'call "{setup}" >nul && cl /nologo /EHsc /std:c++17 /W3 /Od /UNDEBUG /Fo"{td / "p.obj"}" /Fe"{td / "p.exe"}" "{td / "p.cpp"}"'
     r = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)
     if r.returncode: print(r.stdout[-3000:], r.stderr[-2000:]); sys.exit(1)

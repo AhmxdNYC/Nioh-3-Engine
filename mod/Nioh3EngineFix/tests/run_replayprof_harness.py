@@ -1,8 +1,8 @@
-"""run_replayprof_harness.py - RPF replay-thread profiler offline test (src/replayprof.cpp + src/replayprof.asm). Not a game test.
+"""run_replayprof_harness.py - RPF replay-thread profiler offline test (../perf/replayprof.cpp + ../perf/replayprof.asm). Not a game test.
 
     py -I tests/run_replayprof_harness.py [path/to/Nioh3.dump.exe]
 
-1. Builds tests/replayprof_harness.cpp (+ .asm fake dispatcher loop) with src/replayprof.cpp/.asm into build/rpftest and
+1. Builds tests/replayprof_harness.cpp (+ .asm fake dispatcher loop) with ../perf/replayprof.cpp/.asm into build/rpftest and
    runs it: thunk argument / return / stack forwarding, replay-thread filter, nested calls, per-op / per-group accounting,
    idle vs in-handler waits, on/off restore byte-identical, Report() values, probe cost per token / per D3D12 call.
 2. v2.02 dump: the byte runs RPF verifies at run time (dispatcher loop 1A7C455 -> table 3C02220 and return 1A7C467, the
@@ -12,6 +12,7 @@
    ReplayProf = 0, live_keys.py lists Tuning.RPF.
 Must end ALL PASSED.
 """
+import sys as _efs_sys, pathlib as _efs_pl; _efs_sys.path.insert(0, str(_efs_pl.Path(__file__).resolve().parents[1] / "tools")); from ef_src import EfSrc  # src/ + feature folders (TASK #186944)
 import pathlib
 import re
 import struct
@@ -22,7 +23,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 REPO = ROOT.parent.parent
 OUT = ROOT / "build" / "rpftest"
 OUT.mkdir(parents=True, exist_ok=True)
-DUMP = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path(r"C:\nioh3-engine\re\Nioh3.dump.exe")
+DUMP = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path(r"re\Nioh3.dump.exe")
 fails = []
 
 
@@ -35,14 +36,14 @@ def check(c, msg):
 
 setup = REPO / "tools" / "msvc" / "setup_x64.bat"
 if not setup.exists():  # git worktree: tools\msvc is not tracked, use the main checkout's portable MSVC
-    setup = pathlib.Path(r"C:\nioh3-engine\tools\msvc\setup_x64.bat")
+    setup = pathlib.Path(r"tools\msvc\setup_x64.bat")
 pre = ('call "%s" >nul && ' % setup) if setup.exists() else ""
 cmd = pre + (
-    'ml64 /nologo /c /W3 /Fo"{o}\\rp.obj" "{s}\\replayprof.asm" && '
+    'ml64 /nologo /c /W3 /Fo"{o}\\rp.obj" "{s}\\..\\..\\perf\\replayprof.asm" && '
     'ml64 /nologo /c /W3 /Fo"{o}\\rph.obj" "{t}\\replayprof_harness.asm" && '
     'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE "{t}\\replayprof_harness.cpp" '
-    '"{s}\\replayprof.cpp" "{o}\\rp.obj" "{o}\\rph.obj" /Fo"{o}\\\\" /Fe"{o}\\replayprof_harness.exe" /link kernel32.lib'
-).format(o=OUT, t=ROOT / "tests", s=ROOT / "src")
+    '"{s}\\..\\..\\perf\\replayprof.cpp" "{o}\\rp.obj" "{o}\\rph.obj" /Fo"{o}\\\\" /Fe"{o}\\replayprof_harness.exe" /link kernel32.lib'
+).format(o=OUT, t=ROOT / "tests", s=EfSrc(ROOT))
 r = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)
 if r.returncode:
     print(r.stdout[-6000:], r.stderr[-2000:])
@@ -85,7 +86,7 @@ if DUMP.exists():
         o += 20
     check(slot is not None and d[0x1A7C3FC:0x1A7C3FE] == bytes.fromhex("FF15") and rel(0x1A7C3FE, 0x1A7C402) == slot,
           "dispatcher wait 1A7C3FC: call [KERNEL32!WaitForSingleObject] (slot %s), ret 1A7C402" % (hex(slot) if slot else None))
-    names = (ROOT / "src" / "replayprof_names.h").read_text(encoding="utf-8")
+    names = (ROOT / ".." / "perf" / "replayprof_names.h").read_text(encoding="utf-8")
     rvas = [int(x, 16) for x in re.findall(r'\{"\w+", 0x([0-9A-F]+)\},  // [0-9A-F]{2}', names)]
     tab = struct.unpack_from("<185Q", d, TAB)
     check(len(rvas) == 185 and all(tab[i] - ib == rvas[i] for i in range(185)), "token table == the 185 named handler RVAs")
@@ -93,18 +94,18 @@ else:
     check(False, "dump %s not found" % DUMP)
 
 # ---- 3. wiring ----
-src = lambda n: (ROOT / "src" / n).read_text(encoding="utf-8", errors="replace")
+src = lambda n: (EfSrc(ROOT) / n).read_text(encoding="utf-8", errors="replace")
 bb = (ROOT / "build.bat").read_text(encoding="utf-8", errors="replace")
 cm = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8", errors="replace")
 ini = (ROOT / "Nioh3EngineFix.ini").read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
 dm = src("dllmain.cpp")
 lk = (REPO / "tools" / "testmatrix" / "live_keys.py")
 lk = lk.read_text(encoding="utf-8") if lk.exists() else ""
-check("src\\replayprof.cpp" in bb and "src\\replayprof.asm" in bb and "build\\replayprof.obj" in bb and "build\\replayprof_thunks.obj" in bb,
+check("..\\perf\\replayprof.cpp" in bb and "..\\perf\\replayprof.asm" in bb and "build\\replayprof.obj" in bb and "build\\replayprof_thunks.obj" in bb,
       "build.bat compiles and links replayprof (.cpp + .asm)")
-check("src/replayprof.cpp" in cm and "src/replayprof.asm" in cm, "CMakeLists lists replayprof.cpp / .asm")
-check('#include "replayprof.h"' in dm and "replayprof::Start(rpi);" in dm, "dllmain starts replayprof")
-check("if (replayprof::SetTuning(key, val, reply, n)) return true;" in dm, "LiveTuning routes Tuning.RPF")
+check("../perf/replayprof.cpp" in cm and "../perf/replayprof.asm" in cm, "CMakeLists lists replayprof.cpp / .asm")
+check('#include "../../perf/replayprof.h"' in dm and "replayprof::Start(rpi);" in dm, "dllmain starts replayprof")
+check("&replayprof::SetTuning," in dm and "for (lever::TuningFn f : kLeverTuning)" in dm, "LiveTuning routes Tuning.RPF")
 check("\nReplayProf = 0\n" in ini, "ini documents ReplayProf = 0")
 check('"RPF"' in lk, "live_keys.py: Tuning.RPF live-tuning")
 print("ALL PASSED" if not fails else "FAILED:\n  " + "\n  ".join(fails))

@@ -4,7 +4,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-text = (ROOT / 'src/rematch.cpp').read_text()
+text = (ROOT / '../boss_rematch/rematch.cpp').read_text()
 
 def function(signature):
     begin = text.index(signature)
@@ -70,8 +70,8 @@ int main() {
     if(calls || reads) return 1;
     puts("8 actual-source verification identity checks PASS");
 }
-'''.replace('@CORE@', (ROOT/'src/rematch_core.h').as_posix()).replace('@VERIFY@',function('void FnVerify('))
-setup=Path('C:/nioh3-engine/tools/msvc/setup_x64.bat')
+'''.replace('@CORE@', (ROOT/'../boss_rematch/rematch_core.h').as_posix()).replace('@VERIFY@',function('void FnVerify('))
+setup=Path('tools/msvc/setup_x64.bat')
 with tempfile.TemporaryDirectory(prefix='nioh3-verify-identity-') as tmp:
     directory=Path(tmp); source=directory/'test.cpp'; exe=directory/'test.exe'
     source.write_text(code)

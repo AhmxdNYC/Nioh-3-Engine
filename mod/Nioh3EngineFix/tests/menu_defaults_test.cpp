@@ -8,7 +8,7 @@ int main() {
  // Shipped values override obsolete catalog hints, including auto values.
  CHECK(!strcmp(DefaultConfigText(cfg("Patches","E1")),"1"));
  CHECK(!strcmp(DefaultConfigText(cfg("Menu","FrameGenToggle")),"0"));
- CHECK(!strcmp(DefaultConfigText(cfg("GpuOpt","Barriers")),"2"));
+ CHECK(!strcmp(DefaultConfigText(cfg("GpuOpt","Barriers")),"0"));  // f8204e2b ships 0 (#180459)
  // Every page with resettable controls exposes exactly one reset; navigation/action pages expose none.
  int rows[kMenuRowCap];
  for(int layout=0;layout<2;++layout){g_cfg.layout=layout;

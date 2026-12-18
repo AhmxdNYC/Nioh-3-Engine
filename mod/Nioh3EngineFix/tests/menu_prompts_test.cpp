@@ -40,7 +40,7 @@ int main() {
   char sm[8];menu_style::KeyText("A: close the mod menu",sm,sizeof sm,"F10");CHECK(strlen(sm)==7);}
  savefiles::testAllowed=true;g_disabled=0;g_rematchSession=0;g_cfg.layout=0;g_rematchPage=false;
  g_modality=MOD_PAD;
- Open("prompts");CHECK(g_pages.page==pRoot);
+ Open("prompts");CHECK(g_pages.page==pModsList);
  for(unsigned W:{1920u,1280u}){
   g_modality=MOD_PAD;Draw(false,W,W*9/16);CHECK(PadShown());const float padBottom=MaxY();
   g_modality=MOD_KEY;Draw(false,W,W*9/16);CHECK(KeysShown());CHECK(Has(g_cfg.keyName)&&Has("Close"));

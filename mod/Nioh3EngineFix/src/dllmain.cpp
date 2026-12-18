@@ -13,7 +13,8 @@
 #include <windows.h>
 #include "../../controller_features.h"
 #include "patch_defaults.h"
-#include "gamerva.h"
+#include "../../shared/gamerva.h"
+#include "patcher.h"
 #include "../../shared/pattern_skip.h"  // #159253: report line per feature skipped for a missing pattern
 #include <tlhelp32.h>
 #include <intrin.h>
@@ -28,92 +29,101 @@
 #include <string>
 #include <vector>
 
-#include "gimerge.h"
-#include "skipfx.h"
-#include "gpuopt.h"
-#include "gpuprof.h"
-#include "fgstamp.h"
-#include "sp.h"
-#include "psoswap.h"
-#include "psojournal.h"
-#include "memstats.h"
-#include "tilestats.h"
-#include "loadmem.h"
-#include "loadstats.h"
-#include "zinflate.h"
-#include "fhlinger.h"
+#include "../../perf/gimerge.h"
+#include "../../perf/skipfx.h"
+#include "../../perf/gpuopt.h"
+#include "../../perf/vrs_menu.h"  // VRS strength default flip (release dllmain gets it via gpuopt.h)
+#include "../../perf/gpuprof.h"
+#include "../../perf/fgstamp.h"
+#include "../../overlay/hitchlog.h"
+#include "../../overlay/perfsnap.h"
+#include "../../perf/livectl.h"
+#include "../../perf/sp.h"
+#include "../../perf/psoswap.h"
+#include "../../perf/psojournal.h"
+#include "../../overlay/memstats.h"
+#include "../../perf/tilestats.h"
+#include "../../loading/loadmem.h"
+#include "../../loading/loadstats.h"
+#include "../../loading/zinflate.h"
+#include "../../perf/fhlinger.h"
 #include "patches_gen.h"
 #include "menu.h"
-#include "padcard.h"  // HV log (#165609): pad names / family
+#include "../../overlay/padcard.h"  // HV log (#165609): pad names / family
 #include "updatecheck.h"
-#include "titlegate.h"
-#include "osd.h"
-#include "fnprobe.h"
-#include "ossprobe.h"
-#include "uimirror.h"
-#include "mlprobe.h"
-#include "dsubcount.h"
+#include "../../crash_guards/titlegate.h"
+#include "../../overlay/osd.h"
+#include "../../loading/fnprobe.h"
+#include "../../perf/ossprobe.h"
+#include "../../perf/uimirror.h"
+#include "../../perf/mlprobe.h"
+#include "../../perf/dsubcount.h"
 #include "iatshim.h"
-#include "knownsite.h"
-#include "fgpace.h"  // #189943 FgSpinTrim
-#include "fewcores.h"  // #185936 few-cores gate for AX/PD/LW2 (+AW); LW2 re-gated #191526 (1% lows -14% at 12 CPUs, GH #225)
-#include "padlat.h"
-#include "tour.h"
-#include "vpad.h"
-#include "autocont.h"
-#include "bootnotice.h"
-#include "padguard.h"
-#include "sonypad.h"
-#include "padmaplock.h"
-#include "aichainguard.h"
-#include "aitimer120.h"
-#include "fullrate120.h"
-#include "groupthink120.h"
-#include "charhelp.h"
-#include "motionguard.h"
-#include "resinfoguard.h"
-#include "bannerguard.h"
-#include "devresetguard.h"
-#include "assertguard.h"
-#include "holdkeygap.h"
-#include "inputlog.h"
-#include "crashreport.h"
-#include "devremoved.h"  // GitHub #215/#216 RS: GetDeviceRemovedReason on a failed display reset
+#include "../../perf/fgpace.h"  // #189943 FgSpinTrim
+#include "../../perf/fewcores.h"  // #185936 few-cores gate for AX/PD/LW2 (+AW); LW2 re-gated #191526 (1% lows -14% at 12 CPUs, GH #225)
+#include "../../input/padlat.h"
+#include "../../input/tour.h"
+#include "../../input/vpad.h"
+#include "../../loading/autocont.h"
+#include "../../overlay/bootnotice.h"
+#include "../../crash_guards/padguard.h"
+#include "../../input/sonypad.h"
+#include "../../input/padmaplock.h"
+#include "../../fps120/aichainguard.h"
+#include "../../fps120/aitimer120.h"
+#include "../../fps120/fullrate120.h"
+#include "../../fps120/groupthink120.h"
+#include "../../fps120/charhelp.h"
+#include "../../crash_guards/motionguard.h"
+#include "../../crash_guards/resinfoguard.h"
+#include "../../crash_guards/bannerguard.h"
+#include "../../crash_guards/devresetguard.h"
+#include "../../input/hidpoll.h"
+#include "../../crash_guards/assertguard.h"
+#include "../../input/holdkeygap.h"
+#include "../../input/inputlog.h"
+#include "../../crash_guards/crashreport.h"
+#include "../../crash_guards/devremoved.h"  // GitHub #215/#216 RS: GetDeviceRemovedReason on a failed display reset
 #include "heartbeat.h"
-#include "reportsend.h"
-#include "drawprep.h"
-#include "dswake.h"
-#include "meshflags.h"
-#include "asyncslots.h"
-#include "loadonly.h"
-#include "readfix.h"
-#include "ptstart.h"
-#include "readprobe.h"
-#include "jt.h"
-#include "pmode.h"
-#include "timerres.h"
-#include "thrsched.h"
-#include "psomemo.h"
-#include "bkstats.h"
-#include "rnt.h"
-#include "frameoverlap.h"
-#include "replayprof.h"
-#include "cbvupload.h"
-#include "samelook.h"
-#include "extraperf.h"
-#include "livectl.h"
-#include "rebar.h"
-#include "scenemirror.h"
-#include "meshletwait.h"
-#include "drainwait.h"
-#include "hitchlog.h"
-#include "perfsnap.h"
-#include "crashupload.h"
-#include "shaderfile.h"
-#include "poolopt.h"
-#include "dxb_pack.h"
-#include "gpu_uploadheap.h"
-#include "vfxstats.h"
+#include "../../crash_guards/reportsend.h"
+#include "../../perf/drawprep.h"
+#include "../../perf/dswake.h"
+#include "../../perf/meshflags.h"
+#include "../../perf/asyncslots.h"
+#include "../../loading/loadonly.h"
+#include "../../loading/bootio.h"
+#include "../../loading/ioctx_make.h"
+#include "platform.h"
+#include "../../loading/readfix.h"
+#include "../../loading/ptstart.h"
+#include "../../loading/readhook.h"
+#include "../../loading/readprobe.h"
+#include "../../perf/jt.h"
+#include "../../perf/pmode.h"
+#include "../../perf/timerres.h"
+#include "../../perf/thrsched.h"
+#include "../../perf/psomemo.h"
+#include "../../overlay/bkstats.h"
+#include "../../perf/rnt.h"
+#include "../../perf/frameoverlap.h"
+#include "../../perf/replayprof.h"
+#include "../../perf/cbvupload.h"
+#include "../../perf/samelook.h"
+#include "../../perf/extraperf.h"
+#include "../../perf/extraperf_install.h"
+#include "../../perf/lever.h"
+
+#include "../../perf/rebar.h"
+#include "../../perf/scenemirror.h"
+#include "../../perf/meshletwait.h"
+#include "../../perf/drainwait.h"
+
+#include "../../crash_guards/crashupload.h"
+#include "../../perf/shaderfile.h"
+#include "../../perf/poolopt.h"
+#include "../../perf/dxb_pack.h"
+#include "../../perf/gpu_uploadheap.h"
+#include "../../overlay/vfxstats.h"
 #include "../../shared/known_build.h"
 
 #define MOD_NAME "Nioh3EngineFix"
@@ -183,7 +193,7 @@
 //   list cut inside SynUploadCbvTable (never leaves a slot on a block of the retired list); CBF ([Patches] CBF = 0, test only,
 //   live Tuning.CBF / CBF_QUEUE / CBMODE bits 32 + 64): CB ring staged in system memory, one batched copy per game submission
 //   into a VRAM ring the CBVs point at (cbvstage.cpp)
-#define MOD_VERSION "1.9.33"
+#define MOD_VERSION "2.0.0"
 
 // ---- symbols shared with caves.asm -----------------------------------------------------------------------------
 extern "C" {
@@ -196,7 +206,7 @@ void caveHold();
 void caveHitStop();
 void caveFgQueue();
 extern uint64_t fgq_sub;  // #165005 FgQueue: 1 = stock (waitable armed at framesSent-1)
-#include "fguiwait.h"
+#include "../../perf/fguiwait.h"
 static uint64_t g_fguSub = 0;  // #170894 FgUiWait: 0 = stock CompositionFence value, 2 = one Present older
 // FGU1 site (0x3774CC7): same rcx = game queue, rdx = CompositionFence, r8 = framesSent as the stock Wait call
 static long caveFgUiWait(void* queue, void* fence, uint64_t framesSent) { return fguiwait::CallQueueWait(queue, fence, framesSent, g_fguSub); }
@@ -354,12 +364,12 @@ extern uint64_t utm_fn, utm_pRelSrw, utm_pSleep, utm_loop, utm_exit, utm_sleeps,
 void caveSfa();
 void caveSfbFull();
 void caveOpf1();
-void caveObjn();
 void caveOpf2a();
 void caveOpf2b();
 void caveOpf3();
 void caveOpf4a();
 void caveOpf4b();
+void caveObjn();
 extern uint64_t objn_ret, objn_skip;
 extern uint64_t sfa_exit, sfb_exit, opf1_ret, opf2a_ret, opf2b_ret, opf3_ret, opf4a_ret, opf4b_ret;
 extern uint32_t mq_enable, mq_count, dl_count, dl_enable, pt1_enable, pt1_owner, pt1_claims, pt1_saved;
@@ -388,6 +398,13 @@ void caveNoSleepPause();
 extern uint32_t ns_pauses, ns_yieldEvery;
 extern uint64_t ns_iatSleep, ns_pSwitchToThread;
 }
+
+namespace fp { bool Bound(); }  // Nioh3FramePacing.dll table is bound (TASK #196252). Missing DLL = stock pacing.
+namespace st { bool Loaded(); }  // Nioh3Streaming.dll is present (TASK #196279). Missing DLL = stock loads.
+namespace fs { bool Loaded(); }  // Nioh3FpsShaders.dll is present (TASK #196308). Missing DLL = stock shaders.
+
+// Log() below lives in an anonymous namespace. The Diagnostics shim calls this pointer.
+void (*N3EngineFix_Log)(const char* fmt, ...) = nullptr;
 
 namespace {
 
@@ -557,6 +574,10 @@ void Log(const char* fmt, ...) {
         fflush(g_log);
     }
 }
+struct N3LogExport {
+    N3LogExport() { N3EngineFix_Log = &Log; }
+};
+static N3LogExport g_n3LogExport;
 
 // ---- GitHub #215/#216 RS: display-reset result (caveRs, pmode.asm) ----------------------------------------------
 // DisplaySettingsWatcher 1350210 runs DisplayResetRebuildSwapchain 226D140 (FG / resolution / display-mode / HDR / window
@@ -652,7 +673,7 @@ bool g_pdInstallUncertain = false;
 extern "C" void cavePDS();
 extern "C" uint64_t pd_resume;
 extern "C" void PdsBackoff(const volatile uint8_t* q) { g_pd.Backoff(q); }
-#include "framewaitpark.h"
+#include "../../perf/framewaitpark.h"
 extern "C" void caveFwp();
 extern "C" uint64_t fwp_resume;
 extern "C" void caveHapSleep();  // HV (#165354): haptic stream loop pacing
@@ -737,16 +758,13 @@ struct Config {
     int nsPauses = 8, nsYieldEvery = 32;
     // v1.9.18 KIDS-MicroOpt (Angle B, default ON, 100% bit-exact)
     int sfa = 1, sfb = 1, lrl = 1, opf = 1;
-    int objn = 1;  // null object in the per-object update skips the item (stale table index faulted on the entry dword)
+    int objn = 1;  // null/invalid table entry in the per-object update skips the item (stops Nioh3.exe+0x131957 crash)
 };
 
 // OS-auto keys (ini value -1): resolved here, logged right after the version line (the log is not open yet).
 static std::string g_autoNote;
 static std::string g_migrateNote;  // #155425 "ini migrate: KEY 0->N" lines (patch_defaults.h)
-static bool IsWineHost() {
-    HMODULE nt = GetModuleHandleW(L"ntdll.dll");
-    return nt && GetProcAddress(nt, "wine_get_version") != nullptr;
-}
+static bool IsWineHost() { return platform::IsWine(); }
 Config LoadConfig() {
     Config c;
     std::wstring ini = SelfPathWithExt(L".ini");
@@ -784,6 +802,8 @@ Config LoadConfig() {
     c.w3 = I(L"Patches", L"W3", c.w3);
     // #169145: R1 / L1OnWine / FGOnWine shipped 0 and now ship -1 (auto); flip an upgraded ini's stale 0 once (patch_defaults.h)
     const std::string spinCutNote = patchdef::MigrateSpinCutDefaults(f);
+    // Rewrite v2 one-time red-flag cleanup: turns off risky/experimental switches left ON in old INIs (RedFlagCleanV = 1).
+    const std::string redFlagNote = patchdef::MigrateRedFlagOff(f);
     using patchdef::SpinCutAuto;
     c.r1 = A(L"Patches", L"R1", c.r1, SpinCutAuto(L"R1", true), SpinCutAuto(L"R1", false),
              "Wine: render-begin latency poll becomes a timed wait (#169134); Windows: stock poll");
@@ -906,7 +926,7 @@ Config LoadConfig() {
     // Shipped-on CPU fixes (#155425, cause #155410): inis from older versions carry explicit AABB/J1/LK/BPO/DQ/MA = 0. Flip those 0s
     // to the shipped value once and stamp CpuFixDefaultV = 1 (same pattern as DSDefaultV); with the marker present a later manual 0
     // sticks. Runs before any of the six keys is read (here and drawprep DQ). Logged after the version line.
-    g_migrateNote = patchdef::MigrateCpuFixDefaults(f) + spinCutNote;
+    g_migrateNote = patchdef::MigrateCpuFixDefaults(f) + spinCutNote + redFlagNote;
     // #192866: [Debug] Dred shipped 0 and now ships 1 (DRED page-fault data, GH #237); an upgraded ini's explicit 0 flips once
     // (DredDefaultV stamp), a later manual 0 sticks. Runs before crashreport::Start -> devremoved::Start reads it.
     g_migrateNote += patchdef::MigrateDiagDefaults(f);
@@ -946,6 +966,14 @@ Config LoadConfig() {
         if (GetPrivateProfileIntW(L"Patches", L"PoolConsolidate", -99999, f) < 0)
             g_migrateNote += patchdef::MigrateWrite(L"Patches", L"PoolConsolidate", L"0", f);
         WritePrivateProfileStringW(L"Patches", L"FewCoreOptDefaultV", L"2", f);
+    }
+    // #180459: [GpuOpt] Barriers shipped 2 (1.8.2-1.8.90: hooks installed with batching off) and now ships 0 (no idle
+    // command-list hooks on the replay thread; Main PC profile 1.8% of it -> 0, the menu row still installs them live).
+    // Step 4: an upgraded ini's explicit shipped 2 flips once; a later manual 1 or 2 sticks. Runs before gpuopt::Start.
+    if (I(L"Patches", L"PerfDefaultV", 0) < 4) {
+        if (GetPrivateProfileIntW(L"GpuOpt", L"Barriers", -99999, f) == 2)
+            g_migrateNote += patchdef::MigrateWrite(L"GpuOpt", L"Barriers", L"0", f);
+        WritePrivateProfileStringW(L"Patches", L"PerfDefaultV", L"4", f);
     }
     // KidstsCap (#102935, default 1 since v1.8.19): size the job pools for the CPUs the game may actually use. 1 = the process affinity
     // mask at boot, N >= 2 = treat the machine as N CPUs (rigs that set affinity after launch). Only when WorkerCap = 0
@@ -1111,277 +1139,26 @@ Config LoadConfig() {
     return c;
 }
 
-// ---- PE helpers ------------------------------------------------------------------------------------------------
-IMAGE_NT_HEADERS64* Nt(uint8_t* base) {
-    auto dos = reinterpret_cast<IMAGE_DOS_HEADER*>(base);
-    return reinterpret_cast<IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
-}
-
-struct Range {
-    uint8_t* p;
-    size_t n;
-};
-
-// committed, readable sub-ranges of every executable section (same scope as tests/test_patterns.py)
-std::vector<Range> ExecRanges() {
-    std::vector<Range> out;
-    auto nt = Nt(g_base);
-    auto sec = IMAGE_FIRST_SECTION(nt);
-    for (WORD i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++sec) {
-        if (!(sec->Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
-        uint8_t* p = g_base + sec->VirtualAddress;
-        uint8_t* end = p + sec->Misc.VirtualSize;
-        while (p < end) {
-            MEMORY_BASIC_INFORMATION mbi{};
-            if (!VirtualQuery(p, &mbi, sizeof(mbi))) break;
-            uint8_t* rEnd = std::min(end, (uint8_t*)mbi.BaseAddress + mbi.RegionSize);
-            const DWORD readable = PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY | PAGE_READONLY |
-                                   PAGE_READWRITE | PAGE_WRITECOPY;
-            if (mbi.State == MEM_COMMIT && (mbi.Protect & readable) && !(mbi.Protect & PAGE_GUARD)) {
-                if (!out.empty() && out.back().p + out.back().n == p)
-                    out.back().n += (size_t)(rEnd - p);
-                else
-                    out.push_back({p, (size_t)(rEnd - p)});
-            }
-            p = rEnd;
-        }
-    }
-    return out;
-}
-
-// ---- AOB scanning ----------------------------------------------------------------------------------------------
-struct Pattern {
-    std::vector<uint8_t> bytes;
-    std::vector<uint8_t> wild;
-    size_t anchorOff = 0, anchorLen = 0;
-};
-
-bool ParsePattern(const char* s, Pattern& p) {
-    while (*s) {
-        while (*s == ' ') ++s;
-        if (!*s) break;
-        if (s[0] == '?' && s[1] == '?') {
-            p.bytes.push_back(0);
-            p.wild.push_back(1);
-            s += 2;
-            continue;
-        }
-        char h[3] = {s[0], s[1], 0};
-        char* e = nullptr;
-        unsigned long v = strtoul(h, &e, 16);
-        if (e != h + 2) return false;
-        p.bytes.push_back((uint8_t)v);
-        p.wild.push_back(0);
-        s += 2;
-    }
-    size_t cur = 0, cs = 0;
-    for (size_t i = 0; i < p.bytes.size(); ++i) {
-        if (p.wild[i]) { cur = 0; continue; }
-        if (cur == 0) cs = i;
-        if (++cur > p.anchorLen) { p.anchorLen = cur; p.anchorOff = cs; }
-    }
-    return p.anchorLen > 0;
-}
-
-// number of matches (stops at 2); *first = first match start
-int FindPattern(const Pattern& p, const std::vector<Range>& ranges, uint8_t** first) {
-    int n = 0;
-    *first = nullptr;
-    const uint8_t* aB = p.bytes.data() + p.anchorOff;
-    std::boyer_moore_horspool_searcher<const uint8_t*> searcher(aB, aB + p.anchorLen);
-    for (const Range& r : ranges) {
-        const uint8_t* lo = r.p;
-        const uint8_t* hi = r.p + r.n;
-        const uint8_t* cur = lo;
-        while (cur < hi) {
-            auto [hit, hitEnd] = searcher(cur, hi);
-            if (hit == hi) break;
-            const uint8_t* st = hit - p.anchorOff;
-            if (st >= lo && st + p.bytes.size() <= hi) {
-                bool ok = true;
-                for (size_t k = 0; k < p.bytes.size() && ok; ++k)
-                    if (!p.wild[k] && st[k] != p.bytes[k]) ok = false;
-                if (ok) {
-                    if (n == 0) *first = const_cast<uint8_t*>(st);
-                    if (++n >= 2) return n;
-                }
-            }
-            cur = hit + 1;
-        }
-    }
-    return n;
-}
-
-// ---- near allocation -------------------------------------------------------------------------------------------
-uint8_t* AllocNear(uintptr_t lo, uintptr_t hi, size_t size) {
-    SYSTEM_INFO si;
-    GetSystemInfo(&si);
-    const uintptr_t gran = si.dwAllocationGranularity;
-    const uintptr_t reach = 0x7FF00000;  // stay comfortably inside rel32 from every byte of the image
-    const uintptr_t minA = (hi > reach) ? ((hi - reach + gran - 1) & ~(gran - 1)) : gran;
-    const uintptr_t maxA = lo + reach - size;
-    // downward from the image
-    for (uintptr_t p = (lo - gran) & ~(gran - 1); p >= minA && p < lo;) {
-        MEMORY_BASIC_INFORMATION mbi{};
-        if (!VirtualQuery((void*)p, &mbi, sizeof(mbi))) break;
-        if (mbi.State == MEM_FREE) {
-            if (void* r = VirtualAlloc((void*)p, size, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE)) return (uint8_t*)r;
-        }
-        uintptr_t next = ((uintptr_t)mbi.AllocationBase ? (uintptr_t)mbi.AllocationBase : p) - gran;
-        if (next >= p) break;
-        p = next & ~(gran - 1);
-    }
-    // upward from the image end
-    for (uintptr_t p = (hi + gran - 1) & ~(gran - 1); p <= maxA;) {
-        MEMORY_BASIC_INFORMATION mbi{};
-        if (!VirtualQuery((void*)p, &mbi, sizeof(mbi))) break;
-        if (mbi.State == MEM_FREE) {
-            if (void* r = VirtualAlloc((void*)p, size, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE)) return (uint8_t*)r;
-        }
-        uintptr_t next = ((uintptr_t)mbi.BaseAddress + mbi.RegionSize + gran - 1) & ~(gran - 1);
-        if (next <= p) break;
-        p = next;
-    }
-    return nullptr;
-}
-
-bool Rel32(const uint8_t* next, const void* target, int32_t* out) {
-    int64_t d = (int64_t)(uintptr_t)target - (int64_t)(uintptr_t)next;
-    if (d < INT32_MIN || d > INT32_MAX) return false;
-    *out = (int32_t)d;
-    return true;
-}
+// ---- patch-site primitives: patcher.{h,cpp} (rewrite M3 step 2) ------------------------------------------------
+using patcher::Nt;
+using patcher::Range;
+using patcher::Pattern;
+using patcher::ParsePattern;
+using patcher::FindPattern;
+using patcher::Rel32;
+std::vector<Range> ExecRanges() { return patcher::ExecRanges(g_base); }
 
 void* TargetFn(gen::Target t) {
-    switch (t) {
-        case gen::Target::caveFps: return (void*)&caveFps;
-        case gen::Target::caveScale: return (void*)&caveScale;
-        case gen::Target::caveLim: return (void*)&caveLim;
-        case gen::Target::caveTier: return (void*)&caveTier;
-        case gen::Target::caveGov: return (void*)&caveGov;
-        case gen::Target::caveHold: return (void*)&caveHold;
-        case gen::Target::caveHitStop: return (void*)&caveHitStop;
-        case gen::Target::caveFgQueue: return (void*)&caveFgQueue;
-        case gen::Target::caveFgUiWait: return (void*)&caveFgUiWait;
-        case gen::Target::caveMenu: return (void*)&caveMenu;
-        case gen::Target::hookPeek: return (void*)&hookPeek;
-        case gen::Target::caveL1: return (void*)&caveL1;
-        case gen::Target::fgWait: return (void*)&fgWait;
-        case gen::Target::caveWakeGate: return (void*)&caveWakeGate;
-        case gen::Target::caveGallop: return (void*)&caveGallop;
-        case gen::Target::cavePP: return (void*)&cavePP;
-        case gen::Target::caveFPC: return (void*)&caveFPC;
-        case gen::Target::caveAabb: return (void*)&caveAabb;
-        case gen::Target::caveM1: return (void*)&caveM1;
-        case gen::Target::caveX1: return (void*)&caveX1;
-        case gen::Target::caveE1A: return (void*)&caveE1A;
-        case gen::Target::caveE1B: return (void*)&caveE1B;
-        case gen::Target::caveMW: return (void*)&caveMW;
-        case gen::Target::caveRDWait: return (void*)&caveRDWait;
-        case gen::Target::caveRDWake: return (void*)&caveRDWake;
-        case gen::Target::caveMWWake: return (void*)&caveMWWake;
-        case gen::Target::caveAJ: return (void*)&caveAJ;
-        case gen::Target::caveAR: return (void*)&caveAR;
-        case gen::Target::caveAWWake: return (void*)&caveAWWake;
-        case gen::Target::caveSRJ: return (void*)&caveSRJ;
-        case gen::Target::caveMWC: return (void*)&caveMWC;
-        case gen::Target::cavePDS: return (void*)&cavePDS;
-        case gen::Target::caveFwp: return (void*)&caveFwp;
-        case gen::Target::caveHapSleep: return (void*)&caveHapSleep;
-        case gen::Target::caveW6: return (void*)&caveW6;
-        case gen::Target::caveW6Wake: return (void*)&caveW6Wake;
-        case gen::Target::caveIkKick: return (void*)&caveIkKick;
-        case gen::Target::caveIkPadWait: return (void*)&caveIkPadWait;
-        case gen::Target::caveTsL: return (void*)&caveTsL;
-        case gen::Target::caveTsW: return (void*)&caveTsW;
-        case gen::Target::caveTsB: return (void*)&caveTsB;
-        case gen::Target::caveTsP: return (void*)&caveTsP;
-        case gen::Target::caveWs0: return (void*)&caveWs0;
-        case gen::Target::caveWs1: return (void*)&caveWs1;
-        case gen::Target::caveWs2: return (void*)&caveWs2;
-        case gen::Target::caveWs3: return (void*)&caveWs3;
-        case gen::Target::caveWs4: return (void*)&caveWs4;
-        case gen::Target::caveWs5: return (void*)&caveWs5;
-        case gen::Target::caveWsSleep: return (void*)&caveWsSleep;
-        case gen::Target::caveEdKick: return (void*)&caveEdKick;
-        case gen::Target::caveEdJoin: return (void*)&caveEdJoin;
-        case gen::Target::caveGf1: return (void*)&caveGf1;
-        case gen::Target::caveGf2: return (void*)&caveGf2;
-        case gen::Target::caveWL: return (void*)&caveWL;
-        case gen::Target::caveDs: return (void*)&caveDs;
-        case gen::Target::caveCP: return (void*)&caveCP;
-        case gen::Target::caveSPF: return (void*)&caveSPF;
-        case gen::Target::caveSprG: return (void*)&caveSprG;
-        case gen::Target::caveSprU: return (void*)&caveSprU;
-        case gen::Target::caveDL: return (void*)&caveDL;
-        case gen::Target::caveMQ: return (void*)&caveMQ;
-        case gen::Target::capPt1Acq: return (void*)&capPt1Acq;
-        case gen::Target::capPt1Rel: return (void*)&capPt1Rel;
-        case gen::Target::cavePt1B: return (void*)&cavePt1B;
-        case gen::Target::cavePt1C: return (void*)&cavePt1C;
-        case gen::Target::cavePt1D: return (void*)&cavePt1D;
-        case gen::Target::caveGl1A: return (void*)&caveGl1A;
-        case gen::Target::caveGl1B: return (void*)&caveGl1B;
-        case gen::Target::caveLdWait: return (void*)&caveLdWait;
-        case gen::Target::caveLdSig: return (void*)&caveLdSig;
-        case gen::Target::caveBpoQA: return (void*)&caveBpoQA;
-        case gen::Target::caveBpoQB: return (void*)&caveBpoQB;
-        case gen::Target::caveBpoL1: return (void*)&caveBpoL1;
-        case gen::Target::caveBpoL2: return (void*)&caveBpoL2;
-        case gen::Target::caveBpoV: return (void*)&caveBpoV;
-        case gen::Target::caveJtJob: return (void*)&caveJtJob;
-        case gen::Target::caveJtWait: return (void*)&caveJtWait;
-        case gen::Target::caveJtWake1: return (void*)&caveJtWake1;
-        case gen::Target::caveJtWakeAll: return (void*)&caveJtWakeAll;
-        case gen::Target::caveFgcSrc: return (void*)&caveFgcSrc;
-        case gen::Target::caveFgcDst: return (void*)&caveFgcDst;
-        case gen::Target::caveFgp: return (void*)&caveFgp;
-        case gen::Target::caveSiW: return (void*)&caveSiW;
-        case gen::Target::caveSiS: return (void*)&caveSiS;
-        case gen::Target::caveRs: return (void*)&caveRs;
-        case gen::Target::caveMpcsA: return (void*)&caveMpcsA;
-        case gen::Target::caveMpcsB: return (void*)&caveMpcsB;
-        case gen::Target::caveMpcsC: return (void*)&caveMpcsC;
-        case gen::Target::caveVsmaEntry: return (void*)&caveVsmaEntry;
-        case gen::Target::caveVsmaBudget: return (void*)&caveVsmaBudget;
-        case gen::Target::caveVsmaBind: return (void*)&caveVsmaBind;
-        case gen::Target::caveRco: return (void*)&caveRco;
-        case gen::Target::caveGiScale: return (void*)&caveGiScale;  // 1.7.59 Extra performance (extraperf.asm)
-        case gen::Target::caveMeshLod: return (void*)&caveMeshLod;
-        case gen::Target::caveFxSim: return (void*)&caveFxSim;
-        case gen::Target::caveFxDraw: return (void*)&caveFxDraw;
-        case gen::Target::caveParticleSpawn: return (void*)&caveParticleSpawn;  // #151195 ParticleAmount
-        case gen::Target::caveRenderDims: return (void*)&caveRenderDims;  // #67206 XRES (extraperf.asm)
-        case gen::Target::caveDrawLimit: return (void*)&caveDrawLimit;  // #67225 RenderDistance
-        case gen::Target::cavePlaceDist: return (void*)&cavePlaceDist;
-        case gen::Target::caveCharLod: return (void*)&caveCharLod;
-        case gen::Target::cavePropDist: return (void*)&cavePropDist;
-        case gen::Target::caveJ2Prio1: return (void*)&caveJ2Prio1;
-        case gen::Target::caveJ2Prio2: return (void*)&caveJ2Prio2;
-        case gen::Target::caveJ2Prio3: return (void*)&caveJ2Prio3;
-        case gen::Target::caveJ2Prio4: return (void*)&caveJ2Prio4;
-        case gen::Target::caveJ2Prio5: return (void*)&caveJ2Prio5;
-        case gen::Target::caveNoSleepPause: return (void*)&caveNoSleepPause;
-        case gen::Target::caveMlm: return (void*)&caveMlm;
-        case gen::Target::caveTsqReq: return (void*)&caveTsqReq;
-        case gen::Target::caveTsqSync: return (void*)&caveTsqSync;
-        case gen::Target::caveTsmStep: return (void*)&caveTsmStep;
-        case gen::Target::caveTsmCheck: return (void*)&caveTsmCheck;
-        case gen::Target::caveUtm: return (void*)&caveUtm;
-        case gen::Target::caveSfa: return (void*)&caveSfa;
-        case gen::Target::caveSfbFull: return (void*)&caveSfbFull;
-        case gen::Target::caveOpf1: return (void*)&caveOpf1;
-        case gen::Target::caveObjn: return (void*)&caveObjn;
-        case gen::Target::caveOpf2a: return (void*)&caveOpf2a;
-        case gen::Target::caveOpf2b: return (void*)&caveOpf2b;
-        case gen::Target::caveOpf3: return (void*)&caveOpf3;
-        case gen::Target::caveOpf4a: return (void*)&caveOpf4a;
-        case gen::Target::caveOpf4b: return (void*)&caveOpf4b;
-        default: return nullptr;
-    }
+    static void* const kFns[gen::kTargetCount] = {
+        nullptr,
+#define GEN_TARGET_FN(n) (void*)&n,
+        GEN_FOR_EACH_TARGET(GEN_TARGET_FN)
+#undef GEN_TARGET_FN
+    };
+    return (size_t)t < (size_t)gen::kTargetCount ? kFns[(size_t)t] : nullptr;
 }
 
-constexpr int kLastTarget = (int)gen::Target::caveObjn;  // MUST be the last enum entry (1.7.2 left caveSPF: SPR trampolines were never written -> jump into zeroed memory); tests/test_patterns.py checks this
+constexpr int kLastTarget = gen::kTargetCount - 1;  // trampolines are written for every generated Target (1.7.2 SPR hung when this list stopped early)
 static_assert(0x40 + kTrampSize * (kLastTarget + 1) <= kNearSize, "trampolines must fit the near page");
 
 uint8_t* Trampoline(gen::Target t) { return g_near + kTrampOff + kTrampSize * (size_t)t; }
@@ -1399,116 +1176,12 @@ void WriteTrampolines() {
     FlushInstructionCache(GetCurrentProcess(), g_near, kNearSize);
 }
 
-// ---- site resolution -------------------------------------------------------------------------------------------
-struct Item {
-    const gen::Site* s = nullptr;
-    uint8_t* addr = nullptr;
-    bool found = false;
-    std::vector<uint8_t> repl;
-};
-
-// #163749: a site that turns off on a byte miss (not unique / wrong RVA / original bytes / slot value): same line as n == 0
-static void SiteOff(const gen::Site& s) {
-    char f[96];
-    snprintf(f, sizeof f, "%s (site %s)", s.group, s.id);
-    PSkip_Off("EngineFix", f, s.group);
-}
-
+// ---- site resolution: patcher.{h,cpp} --------------------------------------------------------------------------
+using patcher::Item;
 bool Resolve(const gen::Site& s, const std::vector<Range>& ranges, bool known, Item& it) {
-    it.s = &s;
-    if (s.kind == gen::Kind::VPtr) {  // .rdata pointer slot: known build only, verified by value
-        if (!known) {
-            Log("  %-4s data slot, known build only (skipped)", s.id);
-            SiteOff(s);  // #169438
-            return false;
-        }
-        uint64_t cur = *reinterpret_cast<const volatile uint64_t*>(g_base + s.rva);
-        if (cur != (uint64_t)(uintptr_t)(g_base + s.expectRva)) {
-            Log("  %-4s slot RVA %X holds %llX, expected Nioh3+%X (another mod?) (skipped)", s.id, s.rva, (unsigned long long)cur, s.expectRva);
-            SiteOff(s);  // #163749
-            return false;
-        }
-        it.addr = g_base + s.rva;
-        it.found = true;
-        return true;
-    }
-    Pattern p;
-    if (!ParsePattern(s.pattern, p)) {
-        Log("  %-4s bad pattern", s.id);
-        SiteOff(s);  // #169438: the group turns off like a pattern miss
-        return false;
-    }
-    if (known && s.rva >= (uint32_t)s.offset) {
-        const uint8_t* expectStart = g_base + s.rva - s.offset;
-        bool inExec = false;
-        for (const Range& r : ranges) {
-            if (expectStart >= r.p && expectStart + p.bytes.size() <= r.p + r.n) { inExec = true; break; }
-        }
-        // #203880: pattern bytes AND the exact original bytes (another mod's hook in a wildcard span must not pass)
-        if (inExec && s.len > 0 &&
-            knownsite::Matches(expectStart, p.bytes.data(), p.wild.data(), p.bytes.size(), (size_t)s.offset,
-                               (size_t)s.len, s.orig)) {
-            it.addr = g_base + s.rva;
-            it.found = true;
-            return true;
-        }
-    }
-    uint8_t* first = nullptr;
-    int n = FindPattern(p, ranges, &first);
-    if (n != 1) {
-        Log("  %-4s pattern %s (skipped)", s.id, n == 0 ? "NOT FOUND (other mod / different build?)" : "NOT UNIQUE");
-        if (n == 0) {  // #159253: the group turns off; one line in the Report text (feature = patches.json group + site id)
-            char f[96];
-            snprintf(f, sizeof f, "EngineFix %s (site %s)", s.group, s.id);
-            PSkip_NoteGroup(f, s.group);
-        } else {
-            SiteOff(s);  // #163749: NOT UNIQUE turns the site off too
-        }
-        return false;
-    }
-    uint8_t* a = first + s.offset;
-    uint32_t rva = (uint32_t)(a - g_base);
-    if (known && rva != s.rva) {
-        Log("  %-4s found at RVA %X, expected %X on this build (skipped)", s.id, rva, s.rva);
-        SiteOff(s);  // #163749
-        return false;
-    }
-    // original bytes: exact on the known build; on another build the pattern's wildcards inside the site are allowed
-    for (int k = 0; k < s.len; ++k) {
-        bool wildHere = p.wild[s.offset + k] != 0;
-        if (a[k] != s.orig[k] && (known || !wildHere)) {
-            Log("  %-4s original bytes differ at RVA %X+%d (already patched by another mod?) (skipped)", s.id, rva, k);
-            SiteOff(s);  // #163749
-            return false;
-        }
-    }
-    it.addr = a;
-    it.found = true;
-    return true;
+    return patcher::Resolve(g_base, s, ranges, known, it, Log);
 }
-
-// original code a group's caves reproduce or rely on (patches.json "deps"); known build only
-uint32_t Fnv1a(const uint8_t* p, size_t n) {
-    uint32_t h = 0x811C9DC5u;
-    for (size_t i = 0; i < n; ++i) h = (h ^ p[i]) * 0x01000193u;
-    return h;
-}
-bool DepsOk(const char* group) {
-    for (int i = 0; i < gen::kNumDeps; ++i) {
-        const gen::Dep& d = gen::kDeps[i];
-        if (strcmp(d.group, group) != 0) continue;
-        const uint8_t* a = g_base + d.rva;
-        const bool ok = d.bytes ? memcmp(a, d.bytes, d.len) == 0 : Fnv1a(a, d.len) == d.fnv1a;
-        if (!ok) {
-            Log("%s: original code at RVA %X (%u bytes) differs from v2.02 (another mod?) - group skipped", group, d.rva, d.len);
-            char f[96];  // #163749: deps bytes differ -> the group is off
-            snprintf(f, sizeof f, "%s (deps RVA %X)", group, d.rva);
-            PSkip_Off("EngineFix", f, group);
-            return false;
-        }
-    }
-    return true;
-}
+bool DepsOk(const char* group) { return patcher::DepsOk(g_base, group, Log); }
 
 // #194914: an address an experimental prep stores for its cave (jump / call / data slot). On a build other than v2.02 Grva() is 0
 // when the rvas.json pattern is missing or not unique, and g_base + 0 is the PE header: the cave would jump into or read it.
@@ -1842,22 +1515,191 @@ bool BuildRepl(Item& it) {
     return false;
 }
 
-// ---- frozen write ----------------------------------------------------------------------------------------------
-// Writes every item's replacement while all other threads are suspended and none of them is stopped strictly
-// inside a site (a thread exactly at a site start, or at its end, is at an instruction boundary in both encodings).
+// ---- site writers ----------------------------------------------------------------------------------------------
+// A group's sites are written by one of two writers (rewrite M3 D-F3; before, ApplyBatch compared the group name):
+// - Frozen: toolhelp thread list, suspend every other thread, retry while any is stopped strictly inside a site (a
+//   thread exactly at a site start, or at its end, is at an instruction boundary in both encodings), plain writes,
+//   read-back after resume.
+// - Census (MW, RD): kernel thread enumeration (NtGetNextThread) for both the retained handles and a bounded census
+//   while frozen; any thread it cannot account for rejects the attempt; meshletwait::Publish writes, reads back and
+//   rolls back before resume; an uncertain publication is never retried and is reported through *uncertain.
 // No heap / CRT / loader use while threads are suspended.
-bool ApplyBatch(const char* name, std::vector<Item*>& items) {
+enum class Writer { Frozen, Census };
+
+using NextThreadFn = LONG(NTAPI*)(HANDLE, HANDLE, ACCESS_MASK, ULONG, ULONG, PHANDLE);
+
+struct MWInstallDiag {
+    unsigned snapshot=0, open=0, owner=0, suspend=0, context=0, rip=0;
+    unsigned census=0, censusApi=0, censusUnknown=0, censusBound=0, original=0, rollback=0;
+    unsigned terminated=0; DWORD terminatedTid=0;
+    DWORD tid=0, error=0; ULONG status=0; uintptr_t ip=0;
+    const char* stage="none"; const char* site="none";
+};
+
+// One Frozen attempt: true when every item was written.
+bool FrozenAttempt(std::vector<Item*>& items, DWORD self, DWORD pid) {
+    std::vector<HANDLE> hs;
+    std::vector<DWORD> tids;
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+    if (snap != INVALID_HANDLE_VALUE) {
+        THREADENTRY32 te{};
+        te.dwSize = sizeof(te);
+        BOOL ok = Thread32First(snap, &te);
+        for (; ok; ok = Thread32Next(snap, &te))
+            if (te.th32OwnerProcessID == pid && te.th32ThreadID != self) tids.push_back(te.th32ThreadID);
+        CloseHandle(snap);
+    }
+    hs.reserve(tids.size());
+    for (DWORD tid : tids)
+        if (HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, tid)) hs.push_back(h);
+    std::vector<uint8_t> suspended(hs.size(), 0);
+    bool written = false;
+    // ---- frozen section: no allocation from here until resume ----
+    for (size_t i = 0; i < hs.size(); ++i) suspended[i] = (SuspendThread(hs[i]) != (DWORD)-1);
+    bool clash = false;
+    for (size_t i = 0; i < hs.size() && !clash; ++i) {
+        if (suspended[i] != 1) continue;
+        CONTEXT ctx{};
+        ctx.ContextFlags = CONTEXT_CONTROL;
+        if (!GetThreadContext(hs[i], &ctx)) continue;
+        for (Item* it : items) {
+            uintptr_t a = (uintptr_t)it->addr;
+            if (ctx.Rip > a && ctx.Rip < a + it->s->len) { clash = true; break; }
+        }
+    }
+    if (!clash) {
+        for (Item* it : items) {
+            if (it->s->kind == gen::Kind::VPtr)  // vtable slot: one aligned 8-byte store
+                InterlockedExchange64(reinterpret_cast<volatile LONG64*>(it->addr), *reinterpret_cast<const LONG64*>(it->repl.data()));
+            else
+                memcpy(it->addr, it->repl.data(), it->repl.size());
+        }
+        FlushInstructionCache(GetCurrentProcess(), nullptr, 0);
+        written = true;
+    }
+    for (size_t i = 0; i < hs.size(); ++i)
+        if (suspended[i] == 1) ResumeThread(hs[i]);
+    // ---- end frozen section ----
+    for (HANDLE h : hs) CloseHandle(h);
+    return written;
+}
+
+// One Census attempt: true when meshletwait::Publish applied every site. *stop = the publication is uncertain
+// (never retry it).
+bool CensusAttempt(std::vector<Item*>& items, std::vector<meshletwait::Site>& mwSites, NextThreadFn nextThread,
+                   DWORD self, DWORD pid, MWInstallDiag& md, bool* uncertain, bool* stop) {
+    std::vector<HANDLE> hs;
+    std::vector<DWORD> tids;
+    // Use the same kernel enumeration for the initial retained handles
+    // and the frozen census. Toolhelp can omit a thread the kernel sees.
+    // Retain returned handles directly rather than reopening a reusable TID.
+    {
+        HANDLE previous = nullptr;
+        bool previousRetained = false, complete = false;
+        const ULONGLONG snapshotStart = GetTickCount64();
+        for (unsigned n = 0; n < 4096 && GetTickCount64() - snapshotStart < 100; ++n) {
+            HANDLE current = nullptr;
+            const LONG status = nextThread(GetCurrentProcess(), previous,
+                SYNCHRONIZE | THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, 0, 0, &current);
+            if (previous && !previousRetained) CloseHandle(previous);
+            previous = current;
+            previousRetained = false;
+            if (static_cast<ULONG>(status) == 0x8000001Au) { complete = true; break; }
+            if (status != 0 || !current) {
+                ++md.open; md.stage="NativeSnapshotApi"; md.status=static_cast<ULONG>(status); break;
+            }
+            const DWORD tid = GetThreadId(current);
+            const DWORD state = WaitForSingleObject(current, 0);
+            if (state == WAIT_OBJECT_0) {++md.terminated;md.terminatedTid=tid;continue;}
+            if (state != WAIT_TIMEOUT) {++md.open;md.stage="NativeSnapshotWait";md.tid=tid;md.error=GetLastError();break;}
+            if (!tid || GetProcessIdOfThread(current) != pid) {
+                ++md.owner; md.stage="NativeSnapshotOwner"; md.tid=tid; md.error=GetLastError(); break;
+            }
+            if (tid == self) continue; // cursor handle closed only after the next query
+            hs.push_back(current);
+            tids.push_back(tid);
+            previousRetained = true;
+        }
+        if (previous && !previousRetained) CloseHandle(previous);
+        if (!complete) {
+            ++md.snapshot;
+            for (HANDLE h : hs) CloseHandle(h);
+            return false;
+        }
+    }
+    std::vector<uint8_t> suspended(hs.size(), 0);
+    bool written = false;
+    // ---- frozen section: no allocation from here until resume ----
+    for (size_t i = 0; i < hs.size(); ++i) {
+        const DWORD state=WaitForSingleObject(hs[i],0);
+        if(state==WAIT_OBJECT_0){suspended[i]=2;++md.terminated;md.terminatedTid=tids[i];continue;}
+        if(state!=WAIT_TIMEOUT){++md.suspend;md.stage="PreSuspendWait";md.error=GetLastError();md.tid=tids[i];continue;}
+        suspended[i] = (SuspendThread(hs[i]) != (DWORD)-1);
+        if(!suspended[i]){
+            const DWORD suspendError=GetLastError();
+            if(WaitForSingleObject(hs[i],0)==WAIT_OBJECT_0){suspended[i]=2;++md.terminated;md.terminatedTid=tids[i];}
+            else {++md.suspend;md.stage="SuspendThread";md.error=suspendError;md.tid=tids[i];}
+        }
+    }
+    bool clash = std::find(suspended.begin(), suspended.end(), 0) != suspended.end();
+    for (size_t i = 0; i < hs.size() && !clash; ++i) {
+        if (suspended[i] != 1) continue;
+        CONTEXT ctx{};
+        ctx.ContextFlags = CONTEXT_CONTROL;
+        if (!GetThreadContext(hs[i], &ctx)) {clash = true;++md.context;md.stage="GetThreadContext";md.error=GetLastError();md.tid=tids[i];continue;}
+        for (Item* it : items) {
+            uintptr_t a = (uintptr_t)it->addr;
+            if (ctx.Rip > a && ctx.Rip < a + it->s->len) {clash = true;++md.rip;md.stage="RipInsideSite";md.tid=tids[i];md.ip=ctx.Rip;md.site=it->s->id;break;}
+        }
+    }
+    if (!clash) {
+        ++md.census;
+        // Kernel-only bounded census: detect threads born between the initial
+        // native snapshot and suspension. No allocation/loader while frozen.
+        HANDLE previous = nullptr;
+        bool complete = false, censusRejected = false;
+        const ULONGLONG censusStart = GetTickCount64();
+        for (unsigned n = 0; n < 4096 && GetTickCount64() - censusStart < 100; ++n) {
+            HANDLE current = nullptr;
+            const LONG status = nextThread(GetCurrentProcess(), previous,
+                SYNCHRONIZE | THREAD_QUERY_LIMITED_INFORMATION, 0, 0, &current);
+            if (previous) CloseHandle(previous);
+            previous = current;
+            if (static_cast<ULONG>(status) == 0x8000001Au) { complete = true; break; } // NO_MORE_ENTRIES
+            if (status != 0 || !current) {++md.censusApi;md.stage="CensusApi";md.status=static_cast<ULONG>(status);censusRejected=true;break;}
+            const DWORD observedTid=GetThreadId(current);
+            const DWORD state=WaitForSingleObject(current,0);
+            if(state==WAIT_OBJECT_0){++md.terminated;md.terminatedTid=observedTid;continue;}
+            if(state!=WAIT_TIMEOUT){++md.censusApi;md.stage="CensusWait";md.tid=observedTid;md.error=GetLastError();censusRejected=true;break;}
+            if (!meshletwait::KnownThread(observedTid, self, tids.data(), tids.size())) {++md.censusUnknown;md.stage="CensusUnknownThread";md.tid=observedTid;md.error=observedTid?0:GetLastError();censusRejected=true;break;}
+        }
+        if (previous) CloseHandle(previous);
+        if (!complete) {clash = true;if(!censusRejected){++md.censusBound;md.stage="CensusTimeOrCountBound";}}
+    }
+    if (!clash) {
+        bool originalMismatch=false;
+        for(Item* it:items) if(memcmp(it->addr,it->s->orig,it->repl.size())){originalMismatch=true;++md.original;md.stage="OriginalMismatch";md.site=it->s->id;}
+        const auto result = meshletwait::Publish(mwSites.data(), mwSites.size(), [&]() {
+            return FlushInstructionCache(GetCurrentProcess(), nullptr, 0) != FALSE;
+        });
+        written = result == meshletwait::Publication::Applied;
+        if(!written && !originalMismatch){++md.rollback;md.stage="PublicationRollback";}
+        *uncertain = result == meshletwait::Publication::Uncertain;
+        if (*uncertain) *stop = true; // never retry an uncertain write
+    }
+    for (size_t i = 0; i < hs.size(); ++i)
+        if (suspended[i] == 1) ResumeThread(hs[i]);
+    // ---- end frozen section ----
+    for (HANDLE h : hs) CloseHandle(h);
+    return written;
+}
+
+// Writes a group's sites with the given writer. Census needs `uncertain` (the group's publication flag).
+bool ApplyBatch(const char* name, std::vector<Item*>& items, Writer writer, bool* uncertain) {
     if (items.empty()) return true;
-    const bool isRD = !strcmp(name, "RD");
-    const bool isAW = !strcmp(name, "AW");
-    const bool isAX = !strcmp(name, "AX");
-    const bool isPD = !strcmp(name, "PD");  // RIP strictly inside 252746..25274A (the spin's jne/ret) rejects the freeze
-    const bool strictMW = !strcmp(name, "MW") || isRD || isAW || isAX || isPD;
-    bool& installUncertain = isRD ? g_rdInstallUncertain : isAW ? g_awInstallUncertain : isAX ? g_axInstallUncertain
-        : isPD ? g_pdInstallUncertain : g_mwInstallUncertain;
-    using NextThreadFn = LONG(NTAPI*)(HANDLE, HANDLE, ACCESS_MASK, ULONG, ULONG, PHANDLE);
+    const bool census = writer == Writer::Census;
     NextThreadFn nextThread = nullptr;
-    if (strictMW) {
+    if (census) {
         HMODULE nt = GetModuleHandleW(L"ntdll.dll");
         nextThread = nt ? reinterpret_cast<NextThreadFn>(GetProcAddress(nt, "NtGetNextThread")) : nullptr;
         if (!nextThread) { Log("%s: kernel thread census unavailable; stock retained", name); return false; }
@@ -1866,7 +1708,7 @@ bool ApplyBatch(const char* name, std::vector<Item*>& items) {
         if (!BuildRepl(*it)) { Log("%s: cannot encode %s (out of rel32 range?) - group skipped", name, it->s->id); return false; }
 
     std::vector<meshletwait::Site> mwSites;
-    if (strictMW) for (Item* it : items) mwSites.push_back({it->addr, it->s->orig, it->repl.data(), it->repl.size()});
+    if (census) for (Item* it : items) mwSites.push_back({it->addr, it->s->orig, it->repl.data(), it->repl.size()});
     std::vector<DWORD> oldProt(items.size());
     for (size_t i = 0; i < items.size(); ++i)
         if (!VirtualProtect(items[i]->addr, items[i]->s->len, PAGE_EXECUTE_READWRITE, &oldProt[i])) {
@@ -1876,161 +1718,24 @@ bool ApplyBatch(const char* name, std::vector<Item*>& items) {
         }
 
     const DWORD self = GetCurrentThreadId(), pid = GetCurrentProcessId();
-    struct MWInstallDiag {
-        unsigned snapshot=0, open=0, owner=0, suspend=0, context=0, rip=0;
-        unsigned census=0, censusApi=0, censusUnknown=0, censusBound=0, original=0, rollback=0;
-        unsigned terminated=0; DWORD terminatedTid=0;
-        DWORD tid=0, error=0; ULONG status=0; uintptr_t ip=0;
-        const char* stage="none"; const char* site="none";
-    } md;
+    MWInstallDiag md;
     bool written = false;
     int attempts = 0;
     for (; attempts < 200 && !written; ++attempts) {
-        std::vector<HANDLE> hs;
-        std::vector<DWORD> tids;
-        bool freezeComplete = true;
-        if (strictMW) {
-            // Use the same kernel enumeration for the initial retained handles
-            // and the frozen census. Toolhelp can omit a thread the kernel sees.
-            // Retain returned handles directly rather than reopening a reusable TID.
-            HANDLE previous = nullptr;
-            bool previousRetained = false, complete = false;
-            const ULONGLONG snapshotStart = GetTickCount64();
-            for (unsigned n = 0; n < 4096 && GetTickCount64() - snapshotStart < 100; ++n) {
-                HANDLE current = nullptr;
-                const LONG status = nextThread(GetCurrentProcess(), previous,
-                    SYNCHRONIZE | THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, 0, 0, &current);
-                if (previous && !previousRetained) CloseHandle(previous);
-                previous = current;
-                previousRetained = false;
-                if (static_cast<ULONG>(status) == 0x8000001Au) { complete = true; break; }
-                if (status != 0 || !current) {
-                    ++md.open; md.stage="NativeSnapshotApi"; md.status=static_cast<ULONG>(status); break;
-                }
-                const DWORD tid = GetThreadId(current);
-                const DWORD state = WaitForSingleObject(current, 0);
-                if (state == WAIT_OBJECT_0) {++md.terminated;md.terminatedTid=tid;continue;}
-                if (state != WAIT_TIMEOUT) {++md.open;md.stage="NativeSnapshotWait";md.tid=tid;md.error=GetLastError();break;}
-                if (!tid || GetProcessIdOfThread(current) != pid) {
-                    ++md.owner; md.stage="NativeSnapshotOwner"; md.tid=tid; md.error=GetLastError(); break;
-                }
-                if (tid == self) continue; // cursor handle closed only after the next query
-                hs.push_back(current);
-                tids.push_back(tid);
-                previousRetained = true;
-            }
-            if (previous && !previousRetained) CloseHandle(previous);
-            if (!complete) { freezeComplete=false; ++md.snapshot; }
-        } else {
-            HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-            if (snap != INVALID_HANDLE_VALUE) {
-                THREADENTRY32 te{};
-                te.dwSize = sizeof(te);
-                BOOL ok = Thread32First(snap, &te);
-                if (!ok) { freezeComplete = false; if(strictMW){++md.snapshot;md.stage="Thread32First";md.error=GetLastError();} }
-                for (; ok; ok = Thread32Next(snap, &te))
-                    if (te.th32OwnerProcessID == pid && te.th32ThreadID != self) tids.push_back(te.th32ThreadID);
-                if (GetLastError() != ERROR_NO_MORE_FILES) { freezeComplete = false; if(strictMW){++md.snapshot;md.stage="Thread32Next";md.error=GetLastError();} }
-                CloseHandle(snap);
-            } else { freezeComplete = false; if(strictMW){++md.snapshot;md.stage="Snapshot";md.error=GetLastError();} }
-            hs.reserve(tids.size());
-            for (DWORD tid : tids)
-                if (HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, tid)) {
-                    if (strictMW && (GetThreadId(h) != tid || GetProcessIdOfThread(h) != pid)) {
-                        ++md.owner;md.stage="ThreadOwner";md.tid=tid;md.error=GetLastError();
-                        CloseHandle(h); freezeComplete = false; // reused foreign TID: never suspend it
-                    } else hs.push_back(h);
-                } else { freezeComplete = false; if(strictMW){++md.open;md.stage="OpenThread";md.tid=tid;md.error=GetLastError();} }
-        }
-        if (strictMW && !freezeComplete) {
-            for (HANDLE h : hs) CloseHandle(h);
-            Sleep(1 + attempts % 4);
-            continue;
-        }
-        std::vector<uint8_t> suspended(hs.size(), 0);
-        // ---- frozen section: no allocation from here until resume ----
-        for (size_t i = 0; i < hs.size(); ++i) {
-            if (strictMW) {
-                const DWORD state=WaitForSingleObject(hs[i],0);
-                if(state==WAIT_OBJECT_0){suspended[i]=2;++md.terminated;md.terminatedTid=tids[i];continue;}
-                if(state!=WAIT_TIMEOUT){++md.suspend;md.stage="PreSuspendWait";md.error=GetLastError();md.tid=tids[i];continue;}
-            }
-            suspended[i] = (SuspendThread(hs[i]) != (DWORD)-1);
-            if(strictMW && !suspended[i]){
-                const DWORD suspendError=GetLastError();
-                if(WaitForSingleObject(hs[i],0)==WAIT_OBJECT_0){suspended[i]=2;++md.terminated;md.terminatedTid=tids[i];}
-                else {++md.suspend;md.stage="SuspendThread";md.error=suspendError;md.tid=tids[i];}
-            }
-        }
-        bool clash = strictMW && std::find(suspended.begin(), suspended.end(), 0) != suspended.end();
-        for (size_t i = 0; i < hs.size() && !clash; ++i) {
-            if (suspended[i] != 1) continue;
-            CONTEXT ctx{};
-            ctx.ContextFlags = CONTEXT_CONTROL;
-            if (!GetThreadContext(hs[i], &ctx)) { if (strictMW) {clash = true;++md.context;md.stage="GetThreadContext";md.error=GetLastError();md.tid=tids[i];} continue; }
-            for (Item* it : items) {
-                uintptr_t a = (uintptr_t)it->addr;
-                if (ctx.Rip > a && ctx.Rip < a + it->s->len) { clash = true; if(strictMW){++md.rip;md.stage="RipInsideSite";md.tid=tids[i];md.ip=ctx.Rip;md.site=it->s->id;} break; }
-            }
-        }
-        if (!clash && strictMW) {
-            ++md.census;
-            // Kernel-only bounded census: detect threads born between the initial
-            // native snapshot and suspension. No allocation/loader while frozen.
-            HANDLE previous = nullptr;
-            bool complete = false, censusRejected = false;
-            const ULONGLONG censusStart = GetTickCount64();
-            for (unsigned n = 0; n < 4096 && GetTickCount64() - censusStart < 100; ++n) {
-                HANDLE current = nullptr;
-                const LONG status = nextThread(GetCurrentProcess(), previous,
-                    SYNCHRONIZE | THREAD_QUERY_LIMITED_INFORMATION, 0, 0, &current);
-                if (previous) CloseHandle(previous);
-                previous = current;
-                if (static_cast<ULONG>(status) == 0x8000001Au) { complete = true; break; } // NO_MORE_ENTRIES
-                if (status != 0 || !current) {++md.censusApi;md.stage="CensusApi";md.status=static_cast<ULONG>(status);censusRejected=true;break;}
-                const DWORD observedTid=GetThreadId(current);
-                const DWORD state=WaitForSingleObject(current,0);
-                if(state==WAIT_OBJECT_0){++md.terminated;md.terminatedTid=observedTid;continue;}
-                if(state!=WAIT_TIMEOUT){++md.censusApi;md.stage="CensusWait";md.tid=observedTid;md.error=GetLastError();censusRejected=true;break;}
-                if (!meshletwait::KnownThread(observedTid, self, tids.data(), tids.size())) {++md.censusUnknown;md.stage="CensusUnknownThread";md.tid=observedTid;md.error=observedTid?0:GetLastError();censusRejected=true;break;}
-            }
-            if (previous) CloseHandle(previous);
-            if (!complete) {clash = true;if(!censusRejected){++md.censusBound;md.stage="CensusTimeOrCountBound";}}
-        }
-        if (!clash && strictMW) {
-            bool originalMismatch=false;
-            for(Item* it:items) if(memcmp(it->addr,it->s->orig,it->repl.size())){originalMismatch=true;++md.original;md.stage="OriginalMismatch";md.site=it->s->id;}
-            const auto result = meshletwait::Publish(mwSites.data(), mwSites.size(), [&]() {
-                return FlushInstructionCache(GetCurrentProcess(), nullptr, 0) != FALSE;
-            });
-            written = result == meshletwait::Publication::Applied;
-            if(!written && !originalMismatch){++md.rollback;md.stage="PublicationRollback";}
-            installUncertain = result == meshletwait::Publication::Uncertain;
-            if (installUncertain) attempts = 200; // never retry an uncertain write
-        } else if (!clash) {
-            for (Item* it : items) {
-                if (it->s->kind == gen::Kind::VPtr)  // vtable slot: one aligned 8-byte store
-                    InterlockedExchange64(reinterpret_cast<volatile LONG64*>(it->addr), *reinterpret_cast<const LONG64*>(it->repl.data()));
-                else
-                    memcpy(it->addr, it->repl.data(), it->repl.size());
-            }
-            FlushInstructionCache(GetCurrentProcess(), nullptr, 0);
-            written = true;
-        }
-        for (size_t i = 0; i < hs.size(); ++i)
-            if (suspended[i] == 1) ResumeThread(hs[i]);
-        // ---- end frozen section ----
-        for (HANDLE h : hs) CloseHandle(h);
+        bool stop = false;
+        written = census ? CensusAttempt(items, mwSites, nextThread, self, pid, md, uncertain, &stop)
+                         : FrozenAttempt(items, self, pid);
+        if (stop) attempts = 200;  // the loop's ++ still runs, as before (the failure line then says 201)
         if (!written) Sleep(1 + attempts % 4);
     }
     for (size_t i = 0; i < items.size(); ++i) { DWORD t; VirtualProtect(items[i]->addr, items[i]->s->len, oldProt[i], &t); }
-    if(strictMW) Log("%s install diagnostics: snapshot=%u open=%u owner=%u suspend=%u context=%u rip=%u census=%u census_api=%u census_unknown=%u census_bound=%u original=%u rollback=%u last=%s tid=%lu error=%lu status=%08lX site=%s rip=%llX",
+    if(census) Log("%s install diagnostics: snapshot=%u open=%u owner=%u suspend=%u context=%u rip=%u census=%u census_api=%u census_unknown=%u census_bound=%u original=%u rollback=%u last=%s tid=%lu error=%lu status=%08lX site=%s rip=%llX",
         name,md.snapshot,md.open,md.owner,md.suspend,md.context,md.rip,md.census,md.censusApi,md.censusUnknown,md.censusBound,md.original,md.rollback,md.stage,md.tid,md.error,md.status,md.site,static_cast<unsigned long long>(md.ip));
-    if(strictMW) Log("%s thread lifetime: positively signaled observations=%u last_terminated_tid=%lu (no exit-code-only exclusion)",name,md.terminated,md.terminatedTid);
-    if (!written) { Log("%s: not installed after %d attempts; %s", name, attempts, installUncertain && strictMW ? "UNRESOLVED rollback/cache flush - do not claim stock" : "no writes retained"); return false; }
-    // MW readback and any rollback happened before resume, not after publication.
-    // Other groups retain their existing behavior.
-    if (!strictMW) for (Item* it : items)
+    if(census) Log("%s thread lifetime: positively signaled observations=%u last_terminated_tid=%lu (no exit-code-only exclusion)",name,md.terminated,md.terminatedTid);
+    // the group's own publication flag (#161490, behaviour change 7: this read g_mwInstallUncertain for RD too)
+    if (!written) { Log("%s: not installed after %d attempts; %s", name, attempts, census && *uncertain ? "UNRESOLVED rollback/cache flush - do not claim stock" : "no writes retained"); return false; }
+    // Census readback and any rollback happened before resume, not after publication.
+    if (!census) for (Item* it : items)
         if (memcmp(it->addr, it->repl.data(), it->repl.size()) != 0) { Log("%s: READ-BACK MISMATCH at %s", name, it->s->id); return false; }
     for (Item* it : items) {
         char hex[3 * 32] = {};
@@ -2039,6 +1744,16 @@ bool ApplyBatch(const char* name, std::vector<Item*>& items) {
     }
     Log("%s: applied (%zu site(s), %d attempt(s))", name, items.size(), attempts);
     return true;
+}
+
+// Writer per group. Step 3 moves this into the patches.json group manifest ("writer").
+bool ApplyGroup(const char* name, std::vector<Item*>& items) {
+    if (!strcmp(name, "RD")) return ApplyBatch(name, items, Writer::Census, &g_rdInstallUncertain);
+    if (!strcmp(name, "MW")) return ApplyBatch(name, items, Writer::Census, &g_mwInstallUncertain);
+    if (!strcmp(name, "AW")) return ApplyBatch(name, items, Writer::Census, &g_awInstallUncertain);
+    if (!strcmp(name, "AX")) return ApplyBatch(name, items, Writer::Census, &g_axInstallUncertain);
+    if (!strcmp(name, "PD")) return ApplyBatch(name, items, Writer::Census, &g_pdInstallUncertain);  // RIP strictly inside 252746..25274A (the spin's jne/ret) rejects the freeze
+    return ApplyBatch(name, items, Writer::Frozen, nullptr);
 }
 
 // ---- VRR configuration (mirrors ft_vrr_patch.fsx v2 + maxFps / P9) ---------------------------------------------
@@ -2129,12 +1844,18 @@ static bool LiveTuning(const char* key, const char* val, char* reply, size_t n) 
         Log("LIVE tuning: %s", reply);
         return iatshim::g_nrecs > 0;
     }
-    if (gpuopt::SetVrsTuning(key, val, reply, n)) return true;  // #119730
-    if (bkstats::SetTuning(key, val, reply, n)) return true;  // 1.7.58-bk1 KL_Div (bkstats.cpp)
-    if (frameoverlap::SetTuning(key, val, reply, n)) return true;  // 1.7.59-fo1 FO / FO_Pct (frameoverlap.cpp)
-    if (replayprof::SetTuning(key, val, reply, n)) return true;  // 1.7.59-rpf1 RPF on/off (replayprof.cpp)
-    if (cbvupload::SetTuning(key, val, reply, n)) return true;  // 1.7.60-cbu1 CBS / CBN / CBT / CBSTATS (cbvupload.cpp)
-    return samelook::SetTuning(key, val, reply, n);
+    // M5 F2: the levers' own LiveCtl keys, asked in this order (lever.h); the first one that knows the key answers.
+    static const lever::TuningFn kLeverTuning[] = {
+        &gpuopt::SetVrsTuning,     // #119730 VrsMode / VrsWideExclude (vrs_ceiling.cpp)
+        &bkstats::SetTuning,       // 1.7.58-bk1 KL_Div (bkstats.cpp)
+        &frameoverlap::SetTuning,  // 1.7.59-fo1 FO / FO_Pct (frameoverlap.cpp)
+        &replayprof::SetTuning,    // 1.7.59-rpf1 RPF on/off (replayprof.cpp)
+        &cbvupload::SetTuning,     // 1.7.60-cbu1 CBS / CBN / CBT / CBSTATS (cbvupload.cpp)
+        &samelook::SetTuning,
+    };
+    for (lever::TuningFn f : kLeverTuning)
+        if (f(key, val, reply, n)) return true;
+    return false;
 }
 
 // ---- main worker ------------------------------------------------------------------------------------------------
@@ -2235,6 +1956,17 @@ DWORD WINAPI Worker(LPVOID) {
         g_log = _wfsopen(lp.c_str(), L"w", _SH_DENYWR);
     }
     Log(MOD_NAME " " MOD_VERSION " (built " __DATE__ ") - native port of the live-tested Nioh 3 engine patches");
+    if (!st::Loaded()) {
+        // LoadConfig already forced GF and W6 on and RWb off when LoadOnlyCpuFixes is set.
+        // The gate thread lives in the streaming DLL. Without it, put the user's values back.
+        if (cfg.loadOnly) {
+            cfg.gf = cfg.gfUser;
+            cfg.w6 = cfg.w6User;
+            cfg.rwb = cfg.rwbUser;
+            cfg.loadOnly = 0;
+        }
+    }
+    fs::Loaded();  // one log line when Nioh3FpsShaders.dll is missing; shader swap stays stock
     Log("OS: %s; ini keys set to -1 (auto) resolve by OS%s", IsWineHost() ? "Proton/Wine" : "native Windows", g_autoNote.empty() ? " - none are -1 in this ini" : ":");
     for (const auto& o : shaderfile::Results()) Log("%s", o.line.c_str());
     for (size_t p = 0, q; p < g_autoNote.size(); p = q + 1) { q = g_autoNote.find('\n', p); if (q == std::string::npos) q = g_autoNote.size(); Log("%s", g_autoNote.substr(p, q - p).c_str()); }
@@ -2289,7 +2021,7 @@ DWORD WINAPI Worker(LPVOID) {
         }, nullptr, 0, nullptr)) CloseHandle(h);
         else Log("TITLEGATE: worker creation failed (%lu); Enabled=0", GetLastError());
     }
-    if (HMODULE ntdll = GetModuleHandleW(L"ntdll.dll")) g_wineEarly = GetProcAddress(ntdll, "wine_get_version") != nullptr;
+    g_wineEarly = platform::IsWine();
 
     // PSO bytecode swap / shader dump (notes\gpu-post-exe.md): early, so the IAT slot swap beats the engine's device creation
     {
@@ -2323,13 +2055,8 @@ DWORD WINAPI Worker(LPVOID) {
 
     // ---- wait for SteamStub to decrypt .text (never touch the stub; just poll the bytes)
     // sentinels spread over .text: lowest site (W1), highest (P3g) and two in between
-    const gen::Site* sentinels[4] = {nullptr, nullptr, nullptr, nullptr};
-    for (int i = 0, k = 0; i < gen::kNumSites && k < 4; ++i) {
-        const char* id = gen::kSites[i].id;
-        if (!strcmp(id, "W1") || !strcmp(id, "P1") || !strcmp(id, "L1") || !strcmp(id, "P3g")) sentinels[k++] = &gen::kSites[i];
-    }
-    Pattern sentinelPat;
-    ParsePattern(sentinels[0]->pattern, sentinelPat);
+    // #161490 (M3 behaviour change 3): the parse result was ignored and sentinels[0] dereferenced unchecked
+    const patcher::Sentinels sent = patcher::DecryptSentinels(gen::kSites, gen::kNumSites, &Log);
     // P12 (worker-pool penalty lift) must land before the engine sizes its pools, which happens once, soon after
     // the code is decrypted - so it is written from inside this wait loop the moment its bytes appear (known build
     // only; an unknown build can't be pattern-scanned in time).
@@ -2362,6 +2089,7 @@ DWORD WINAPI Worker(LPVOID) {
     }
     const DWORD logical = GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
     bool wcPending = cfg.workerCap > 0 && known && wca && wcb;
+    bool wcApplied = false;
     if (wcPending && (cfg.workerCap < 6 || cfg.workerCap > 31)) { Log("WC: WorkerCap must be 6..31 - skipped"); wcPending = false; }
     if (cfg.kidstsCapCpus < 0) Log("KC: KidstsCap - process affinity unreadable, skipped (no WorkerCap)");
     else if (cfg.kidstsCapCpus) Log("KC: KidstsCap sees %d CPUs (of %lu logical) -> WorkerCap %d", cfg.kidstsCapCpus, logical, cfg.workerCap);
@@ -2377,6 +2105,7 @@ DWORD WINAPI Worker(LPVOID) {
         VirtualProtect(a, 0x10, old, &t);
         FlushInstructionCache(GetCurrentProcess(), a, 0x10);
         wcPending = false;
+        wcApplied = true;
         Log("WC: worker-pool base capped at %d (of %lu logical CPUs)", cfg.workerCap, logical);
     };
     // AS0 (opt-in async-compute experiment, notes\gpu-scheduling.md A.4): the renderer init (2269EC4) switches async slot 0
@@ -2420,11 +2149,15 @@ DWORD WINAPI Worker(LPVOID) {
         s_as0Applied = true;
         Log("AS0: slot 0 forced on (async effects queue on a non-NVIDIA GPU; EXPERIMENT - KT disabled it on purpose: faster, slower, one-frame effect lag, corruption or a GPU hang are all possible)");
     };
-    // 1.7.25 TSY (TrySync pool threads) / SH (synchronous archive handles): boot-time like P12/WC (readfix.cpp)
-    readfix::BootCfg rfBoot;
-    bool rfPending = known && readfix::BootWanted(SelfPathWithExt(L".ini").c_str(), rfBoot);
-    const int rfCap = wcPending ? cfg.workerCap : 0;
-    auto tryRF = [&]() { rfPending = readfix::BootTry(reinterpret_cast<uintptr_t>(g_base), rfBoot, rfCap, logical, &Log); };
+    // M3 I-F17: one context for the IO modules (bootio here; readprobe / readhook / readfix / prefetch / loadstats / zinflate at
+    // the IO start block, which fills its ini values); ioctx.h
+    const std::wstring ioIni = SelfPathWithExt(L".ini");
+    ioctx::Ctx io = ioctx::Make(&Log, ioIni.c_str(), reinterpret_cast<uintptr_t>(g_base), known);
+    // 1.7.25 TSY (TrySync pool threads) / SH (synchronous archive handles): boot-time like P12/WC (bootio.cpp)
+    bootio::BootCfg rfBoot;
+    bool rfPending = known && bootio::BootWanted(io, rfBoot);
+    const int rfCap = wcPending ? cfg.workerCap : 0;  // the cap WC is expected to apply; bootio::WcSettled corrects it
+    auto tryRF = [&]() { rfPending = bootio::BootTry(io, rfBoot, rfCap, logical); };
     // PTS (crash #86): the Present thread must not start before its wake event exists (ptstart.h); boot-time, before the renderer
     bool ptsPending = known && ptstart::BootWanted(SelfPathWithExt(L".ini").c_str());
     auto tryPTS = [&]() { ptsPending = ptstart::BootTry(reinterpret_cast<uintptr_t>(g_base), &Log); };
@@ -2456,23 +2189,24 @@ DWORD WINAPI Worker(LPVOID) {
         if (poPending) poPending = poolopt::BootTry();
         if (known) {
             ready = true;
-            for (const gen::Site* s : sentinels)
+            for (const gen::Site* s : sent.site)
                 if (!s || memcmp(g_base + s->rva, s->orig, s->len) != 0) ready = false;
         } else {
             uint8_t* f = nullptr;
-            ready = FindPattern(sentinelPat, ExecRanges(), &f) == 1;
+            ready = sent.patOk && FindPattern(sent.pat, ExecRanges(), &f) == 1;
         }
         if (ready || GetTickCount() - t0 > (DWORD)cfg.decryptWaitSec * 1000) break;
         const bool earlyBoot = (GetTickCount() - t0) < 2000;
         Sleep((earlyBoot && (p12Pending || wcPending || as0Pending || asPending || rfPending || ptsPending || poPending)) ? 0 : known ? 20 : 250);
     }
     if (vsPending) vsPending = !memstats::BootIat(reinterpret_cast<uintptr_t>(g_base), vsIni.c_str(), &Log);
+    if (wcPending) tryWC();  // before TSY's last attempt: WC's outcome is final after this
     if (poPending) poPending = poolopt::BootTry();
     if (poPending) poolopt::BootGiveUp();
     if (rfPending) tryRF();
-    if (rfPending) readfix::BootGiveUp(rfBoot, &Log);
+    if (rfPending) bootio::BootGiveUp(io, rfBoot);
+    bootio::WcSettled(io, wcApplied ? cfg.workerCap : 0);  // #161490: TSY's weight for the cap really in force
     if (p12Pending) tryP12();
-    if (wcPending) tryWC();
     if (as0Pending) tryAS0();
     if (as0Pending) { Log("AS0: site not in its original state after decryption - skipped"); PSkip_Off("EngineFix", "AS0", "AS0"); }  // #163749
     if (asPending) asPending = asyncslots::BootTry(reinterpret_cast<uintptr_t>(g_base), asBoot, &Log);
@@ -2493,104 +2227,12 @@ DWORD WINAPI Worker(LPVOID) {
     // ---- resolve every site of the enabled groups
     std::vector<Range> ranges = ExecRanges();
     std::vector<Item> items(gen::kNumSites);
+    // M3 D-F1: one row per group in patches.json "groups" (gen_header.py fails the build if a site group has none)
     auto groupOn = [&](const char* g) {
-        if (!strcmp(g, "W1")) return cfg.w1 != 0;
-        if (!strcmp(g, "W2")) return cfg.w2 != 0;
-        // 1.8.2: the ini value is the live switch. Resolving these groups even when the switch is 0 keeps the menu row live.
-        // L1 and FG stay unresolved under Proton unless the OnWine key is 1 (the menu says why).
-        if (!strcmp(g, "VRR")) return true;
-        if (!strcmp(g, "VRRMENU")) return cfg.vrr != 0 && cfg.menuQuantize != 0;
-        if (!strcmp(g, "VRRHOLD")) return cfg.vrr != 0 && cfg.holdWindowFix != 0;
-        if (!strcmp(g, "VRRHS")) return true;  // GH #159: installed with VRR; [VRR] HitStopFix is the live switch (menu row)
-        if (!strcmp(g, "W3")) return true;
-        if (!strcmp(g, "R1")) return true;  // timeout 0 = stock poll
-        if (!strcmp(g, "L1")) return !(g_wineEarly && !cfg.l1OnWine);
-        if (!strcmp(g, "FG")) return !(g_wineEarly && !cfg.fgOnWine);
-        if (!strcmp(g, "WK")) return true;
-        // experimental: a group installs only when its own bytes match (DepsOk). knownBuild is not required.
-        if (!strcmp(g, "B")) return cfg.b != 0;
-        if (!strcmp(g, "PP")) return cfg.pp != 0;
-        if (!strcmp(g, "FPC")) return cfg.fpc != 0;
-        if (!strcmp(g, "AABB")) return cfg.aabb != 0;
-        if (!strcmp(g, "M1")) return cfg.m1 != 0;
-        if (!strcmp(g, "M2")) return cfg.m2 != 0 || cfg.m2s != 0;
-        if (!strcmp(g, "M2S")) return cfg.m2s != 0 && cfg.m2 == 0;
-        if (!strcmp(g, "J1")) return cfg.j1 != 0;
-        if (!strcmp(g, "X1")) return cfg.x1 != 0;
-        if (!strcmp(g, "E1")) return cfg.e1 != 0;
-        if (!strcmp(g, "W6") || !strcmp(g, "W6W")) return cfg.w6 != 0;
-        if (!strcmp(g, "RD")) return cfg.rd != 0;
-        if (!strcmp(g, "MW")) return cfg.mw != 0;
-        if (!strcmp(g, "AW")) return cfg.aw != 0;
-        if (!strcmp(g, "AWK")) return cfg.aw == 2;
-        if (!strcmp(g, "AX")) return cfg.ax != 0 && cfg.aw != 0;
-        if (!strcmp(g, "PD")) return cfg.pd != 0;
-        if (!strcmp(g, "FWP")) return cfg.fwp != 0;
-        if (!strcmp(g, "HV")) return cfg.hv != 0;
-        if (!strcmp(g, "S1")) return cfg.s1 != 0;
-        if (!strcmp(g, "FGQ")) return cfg.fgq != 0;
-        if (!strcmp(g, "FGA")) return cfg.fga != 0;
-        if (!strcmp(g, "FGU")) return cfg.fgu != 0 && cfg.fga == 0;  // #171871: FGU1 was never resolved (no line here) -> "FGU: SKIPPED" on the Ally run
-        if (!strcmp(g, "IK")) return cfg.ik != 0 || cfg.ts != 0;  // the K/C sites carry the TS stamps too
-        if (!strcmp(g, "TS")) return cfg.ts != 0;
-        if (!strcmp(g, "WS")) return cfg.wakeStats != 0 || cfg.wg != 0;  // WG rides the WS sites
-        if (!strcmp(g, "ED")) return cfg.ed != 0;
-        if (!strcmp(g, "GF")) return cfg.gf != 0;
-        if (!strcmp(g, "WL")) return cfg.wl != 0;
-        if (!strcmp(g, "PM")) return cfg.pmLog != 0;
-        if (!strcmp(g, "RS")) return cfg.rsLog != 0;
-        if (!strcmp(g, "DS")) return cfg.ds != 0;
-        if (!strcmp(g, "LK")) return cfg.lk != 0;
-        if (!strcmp(g, "MA")) return cfg.ma != 0;
-        if (!strcmp(g, "BPO")) return cfg.bpo != 0;
-        if (!strcmp(g, "CP")) return cfg.cp != 0 || cfg.dl != 0;  // DL is a second site of the CP group
-        if (!strcmp(g, "MQ")) return cfg.mq != 0;
-        if (!strcmp(g, "PT1")) return cfg.pt1 != 0;
-        if (!strcmp(g, "SPF")) return cfg.spf != 0;
-        if (!strcmp(g, "RWb")) return cfg.rwb != 0;
-        if (!strcmp(g, "ESM1")) return cfg.esm1 != 0;
-        if (!strcmp(g, "MPCS")) return cfg.mpcs != 0;
-        if (!strcmp(g, "VSMA")) return samelook::VsmaIni() != 0;  // 1.7.49 same-look package
-        if (!strcmp(g, "RCO")) return samelook::RcoIni() != 0 || extraperf::Wanted();  // 1.7.59: Extra performance rides on RCO
-        if (!strcmp(g, "GIS") || !strcmp(g, "EPL") || !strcmp(g, "EPF") || !strcmp(g, "PAM")) return extraperf::Wanted();  // + #151195 ParticleAmount (installs at 100 too, so the row is live)  // 1.7.59 XGI / XLOD / XPRT
-        if (!strcmp(g, "XRS")) return extraperf::Wanted() && extraperf::ResLevel() > 0;  // #67206: was missing, so XRES never resolved
-        if (!strcmp(g, "RDD") || !strcmp(g, "RDP") || !strcmp(g, "RDC") || !strcmp(g, "RDF")) return extraperf::Wanted();  // #67225 RenderDistance, including 1.00
-        if (!strcmp(g, "DSC")) return false;  // #169579 DrawSubmit counter call site: verified offline (test_patterns), hooked by dsubcount.cpp
-        if (!strcmp(g, "MLP")) return false;  // MeshletProbe recorder entry sites: verified offline (test_patterns), hooked by mlprobe.cpp
-        if (!strcmp(g, "GL1")) return cfg.gl1 != 0;
-        if (!strcmp(g, "LC")) return cfg.lc != 0;
-        if (!strcmp(g, "LW")) return cfg.lw != 0;
-        if (!strcmp(g, "MLM")) return cfg.mlm != 0;
-        if (!strcmp(g, "TSQ")) return cfg.tsq != 0;
-        if (!strcmp(g, "TSM")) return cfg.tsm != 0;
-        if (!strcmp(g, "UTM")) return cfg.utm != 0;
-        if (!strcmp(g, "SFA")) return cfg.sfa != 0;
-        if (!strcmp(g, "SFB")) return cfg.sfb != 0;
-        if (!strcmp(g, "LRL")) return cfg.lrl != 0;
-        if (!strcmp(g, "OPF")) return cfg.opf != 0;
-        if (!strcmp(g, "OBJN")) return cfg.objn != 0;
-        if (!strcmp(g, "SPR")) return cfg.spr != 0;
-        if (!strcmp(g, "LG")) return false;  // LoadGates probe sites: verified offline (test_patterns), hooked by loadstats.cpp
-        if (!strcmp(g, "FP")) return false;  // FnProbe entry sites: verified offline (test_patterns), hooked by fnprobe.cpp
-        if (!strcmp(g, "AC")) return false;
-        if (!strcmp(g, "BN")) return false;  // SkipBootNotice boot-sequencer sites: verified offline (test_patterns), hooked by bootnotice.cpp
-        if (!strcmp(g, "PG")) return false;  // PadListGuard pad list-walk sites: verified offline (test_patterns, test_padguard), hooked by padguard.cpp
-        if (!strcmp(g, "SBM")) return false;  // 1.7.57 scene-buffer mirror call site: verified offline (test_patterns), hooked by scenemirror.cpp
-        if (!strcmp(g, "CBU")) return false;  // 1.7.60-cbu1 CBV upload call sites: verified offline (test_patterns), hooked by cbvupload.cpp
-        if (!strcmp(g, "PCM")) return false;  // 1.7.58 PSO lookup memo call site: verified offline (test_patterns), hooked by psomemo.cpp
-        if (!strcmp(g, "SNY")) return false;  // SonyPad ScePadReadState call site: verified offline (test_patterns), hooked by sonypad.cpp
-        if (!strcmp(g, "VP")) return false;  // KeepRunningUnfocused IsAppActive call sites: verified offline (test_patterns), hooked by vpad.cpp
-        if (!strcmp(g, "TR")) return false;  // Tour tick + save-writer sites: verified offline (test_patterns), hooked by tour.cpp
-        if (!strcmp(g, "RP")) return false;  // ReadProbe / EP sites: verified offline (test_patterns), hooked by readprobe.cpp  // AutoContinueLoad tip-page site: verified offline (test_patterns), hooked by autocont.cpp
-        if (!strcmp(g, "GP")) return cfg.gpuProf != 0 || cfg.gpuMarkers != 0;  // check sites: verified, never written
-        if (!strcmp(g, "JT")) return cfg.jt != 0;  // 1.7.40 job-timing probe (measurement only)
-        if (!strcmp(g, "FGC")) return cfg.fgc != 0 || (g_wineEarly && cfg.fgToggle == 3);  // 1.7.44
-        if (!strcmp(g, "WF")) return cfg.wf != 0;
-        if (!strcmp(g, "J2")) return cfg.j2 != 0;
-        if (!strcmp(g, "NS")) return cfg.ns != 0;
-        if (!strcmp(g, "PFG")) return cfg.pfg != 0;
-        if (!strcmp(g, "FGP")) return false;  // retired menu pause switch
-        return false;  // P12 is handled in the decrypt-wait loop above
+#define GEN_GROUP_ON(name, cond)     if (!strcmp(g, name)) return (bool)(cond);
+        GEN_FOR_EACH_GROUP(GEN_GROUP_ON)
+#undef GEN_GROUP_ON
+        return false;
     };
     Log("resolving sites:");
     for (int i = 0; i < gen::kNumSites; ++i) {
@@ -2612,7 +2254,7 @@ DWORD WINAPI Worker(LPVOID) {
     };
 
     // ---- near page (trampolines + data the game reads RIP-relatively)
-    g_near = AllocNear((uintptr_t)g_base, (uintptr_t)g_base + g_imageSize, kNearSize);
+    g_near = patcher::AllocNearDownFirst((uintptr_t)g_base, (uintptr_t)g_base + g_imageSize, kNearSize);
     if (!g_near) { Log("could not allocate memory within 2 GB of Nioh3.exe - only in-place patches (W1/W2) will be applied"); }
     else {
         memset(g_near, 0, kNearSize);
@@ -2625,7 +2267,7 @@ DWORD WINAPI Worker(LPVOID) {
     osd::State l1State = osd::State::Off, f1State = osd::State::Off;
     auto run = [&](const char* name, std::vector<Item*> v, bool ok) {
         if (v.empty()) return false;
-        if (!ok || !ApplyBatch(name, v)) { ++skipped; skippedNames += name; skippedNames += ' '; Log("%s: SKIPPED", name); return false; }
+        if (!ok || !ApplyGroup(name, v)) { ++skipped; skippedNames += name; skippedNames += ' '; Log("%s: SKIPPED", name); return false; }
         ++applied;
         return true;
     };
@@ -2682,7 +2324,8 @@ DWORD WINAPI Worker(LPVOID) {
         }
         if (ok) {
             ConfigureVrr(cfg);
-            g_vrrUserEnable = cfg.vrr ? 1u : 0u;
+            // ConfigureVrr sets vrr_enable to 1. A missing FramePacing DLL leaves the caves installed and the switch off.
+            g_vrrUserEnable = (fp::Bound() && cfg.vrr) ? 1u : 0u;
             vrr_enable = g_vrrUserEnable;
         }
         // keep the scripts' safe order: data-only users first, P1 (activation) last; written together anyway
@@ -2843,6 +2486,8 @@ DWORD WINAPI Worker(LPVOID) {
         if (ok && prep) ok = prep();
         return run(g, v, ok);
     };
+    // M3 D-F1: the install switch of a group is its patches.json resolve condition (one place, cannot drift).
+    auto expOn = [&](const char* g, const std::function<bool()>& prep) { return expGroup(g, groupOn(g), prep); };
     if (cfg.rd) {
         HMODULE kb = GetModuleHandleW(L"kernelbase.dll");
         auto wait = kb ? reinterpret_cast<meshletwait::WaitFn>(GetProcAddress(kb, "WaitOnAddress")) : nullptr;
@@ -2919,7 +2564,7 @@ DWORD WINAPI Worker(LPVOID) {
             static const uint8_t kHead[] = {0x8B, 0x41, 0x30, 0x39, 0x41, 0x2C};
             if (memcmp(head, kHead, sizeof(kHead))) {
                 Log("PD: loop head differs from 252732 - stock retained");
-                PSkip_Off("EngineFix", "PD", "PD");  // #163749 fail-soft report (failsoft_audit)
+                PSkip_Off("EngineFix", "PD present drain", "PDS");
                 return false;
             }
             pd_resume = (uint64_t)(uintptr_t)head;
@@ -3020,12 +2665,12 @@ DWORD WINAPI Worker(LPVOID) {
                 Log("W6: waker NOT installed - waits end by the %d ms WaitOnAddress timeout instead", cfg.w6TimeoutMs);
         }
     }
-    exDone[menu::kExpB] = expGroup("B", cfg.b != 0, [&]() {
+    exDone[menu::kExpB] = expOn("B", [&]() {
         gal_resume = (uint64_t)(uintptr_t)(findItem("B")->addr + 5);  // 3BC1C: the original binary search
         gal_enable = 1;
         return true;
     });
-    exDone[menu::kExpPP] = expGroup("PP", cfg.pp != 0, [&]() {
+    exDone[menu::kExpPP] = expOn("PP", [&]() {
         const uintptr_t t = calleeOf(findItem("PP")->addr);
         if (t != (uintptr_t)(g_base + findItem("PP")->s->expectRva)) { PSkip_Off("EngineFix", "PP", "PP"); return false; }  // #163749
         pp_target = t;
@@ -3033,7 +2678,7 @@ DWORD WINAPI Worker(LPVOID) {
         pp_enable = 1;
         return true;
     });
-    exDone[menu::kExpFPC] = expGroup("FPC", cfg.fpc != 0, [&]() {
+    exDone[menu::kExpFPC] = expOn("FPC", [&]() {
         auto ntH = Nt(g_base);
         auto sec = IMAGE_FIRST_SECTION(ntH);
         for (WORD i = 0; i < ntH->FileHeader.NumberOfSections; ++i, ++sec)
@@ -3048,13 +2693,13 @@ DWORD WINAPI Worker(LPVOID) {
         fpc_enable = 1;
         return true;
     });
-    exDone[menu::kExpAABB] = expGroup("AABB", cfg.aabb != 0, [&]() {
+    exDone[menu::kExpAABB] = expOn("AABB", [&]() {
         aabb_resume = (uint64_t)(uintptr_t)(findItem("AABB")->addr + 5);  // 6EA55 push rbp
         aabb_enable = cfg.aabb == 1 ? 1u : 0u;  // 2 = installed with the switch off (live A/B from the menu / vpad)
         return true;
     });
     if (exDone[menu::kExpAABB]) Log("AABB: SSE character AABB cave installed, switch %s", aabb_enable ? "ON" : "off");
-    exDone[menu::kExpM1] = expGroup("M1", cfg.m1 != 0, [&]() {
+    exDone[menu::kExpM1] = expOn("M1", [&]() {
         uint8_t* a = findItem("M1")->addr;
         m1_stock = (uint64_t)(uintptr_t)(a + 7);              // 49138
         m1_resume = (uint64_t)(uintptr_t)(a + (0x491AC - 0x49131));  // 491AC
@@ -3072,8 +2717,8 @@ DWORD WINAPI Worker(LPVOID) {
         if (run("M2S", seed, ok))
             Log("M2S: ON (2 completion seed loads; retained locked CAS barriers; startup-only)");
     }
-    exDone[menu::kExpJ1] = expGroup("J1", cfg.j1 != 0, nullptr);
-    exDone[menu::kExpX1] = expGroup("X1", cfg.x1 != 0, [&]() {
+    exDone[menu::kExpJ1] = expOn("J1", nullptr);
+    exDone[menu::kExpX1] = expOn("X1", [&]() {
         uint8_t* a = findItem("X1")->addr;  // FF 15 disp32
         uint8_t* slot = a + 6 + *(int32_t*)(a + 2);
         if (!InModule((uintptr_t)slot) || !*(void**)slot) {
@@ -3086,7 +2731,7 @@ DWORD WINAPI Worker(LPVOID) {
         x1_enable = 1;
         return true;
     });
-    exDone[menu::kExpE1] = expGroup("E1", cfg.e1 != 0, [&]() {
+    exDone[menu::kExpE1] = expOn("E1", [&]() {
         const uintptr_t enq = calleeOf(findItem("E1B")->addr);
         if (enq != (uintptr_t)(g_base + findItem("E1B")->s->expectRva)) { PSkip_Off("EngineFix", "E1", "E1"); return false; }  // #163749
         e1_enq = enq;
@@ -3096,7 +2741,7 @@ DWORD WINAPI Worker(LPVOID) {
         e1_enable = 1;
         return true;
     });
-    exDone[menu::kExpS1] = expGroup("S1", cfg.s1 != 0, nullptr);
+    exDone[menu::kExpS1] = expOn("S1", nullptr);
     // #165005 FSR frame generation (docs/dev/fg-re-1-waitable.md). FgQueue: the FG proxy arms the game's frame-latency
     // waitable when the previous pair's generated frame is presented (framesSent-1); N lets the game start N more real
     // frames ahead (framesSent-1-2N). Default 1 since 1.8.72 (#172592; opt-in before, #165815); Ally boss A/B #165789 stock FG 18 real fps /
@@ -3134,14 +2779,14 @@ DWORD WINAPI Worker(LPVOID) {
     }
     // RWb (notes\stutter.md 3.5): 22 code bytes at ResStateWaitSwap's cold spin; the wake moves behind the Sleep(0) wrap test
     // (one futile pool-1 wake per 256 spins instead of one per spin). Next launch only; no menu item.
-    expGroup("RWb", cfg.rwb != 0, nullptr);
+    expOn("RWb", nullptr);
     // ESM1 (notes\gpu-resolution-audit.md): EsmLevelFromRes 147324 maps RS+16D8 (2048 at SHADOW HIGH) to the directional-ESM
     // array index 3 (2048^2); the 3-byte patch at 14733E (setge al -> xor eax,eax) makes it index 2 (1024^2) for any size >= 1024.
     // The ESM only feeds volumetric fog in-scattering and LPV indirect. Next launch only; no menu item.
-    expGroup("ESM1", cfg.esm1 != 0, nullptr);
+    expOn("ESM1", nullptr);
     // GL1 (1.7.14, notes\gamelogic.md): software prefetch of the task 3 entries ahead in the two mission task-list walks
     // (E266D1 proximity pass, E26690 task-state pass). No architectural effect. Next launch only; no menu item.
-    if (expGroup("GL1", cfg.gl1 != 0, [&]() {
+    if (expOn("GL1", [&]() {
             uint8_t* a = findItem("GL1a")->addr;  // DLC2: cmp rbx,[rdi] (3) / je rel8 (2)
             uint8_t* b = findItem("GL1b")->addr;  // DLC2: cmp rbx,[rsi] (3) / je rel32 (6)
             if (a[3] != 0x74 || b[3] != 0x0F || b[4] != 0x84) {
@@ -3174,7 +2819,7 @@ DWORD WINAPI Worker(LPVOID) {
     }
     // LW (1.7.14, notes\loading.md 3 row 5): the managers' Sleep(1) polls wait on an event that finished ResourceStepJobs
     // set, still with the 1 ms timeout as the upper bound.
-    if (expGroup("LW", cfg.lw != 0, [&]() {
+    if (expOn("LW", [&]() {
             HMODULE k = GetModuleHandleW(L"kernel32.dll");
             auto pw = k ? GetProcAddress(k, "WaitForSingleObject") : nullptr;
             auto ps = k ? GetProcAddress(k, "Sleep") : nullptr;
@@ -3323,7 +2968,7 @@ DWORD WINAPI Worker(LPVOID) {
     if (known) dxb::Apply(reinterpret_cast<uint8_t*>(g_base), 0);
     // SPR (notes\stutter.md): count/time runtime graphics-PSO creates and upload-heap fallbacks. Measurement only.
     static bool s_sprDone = false;
-    s_sprDone = expGroup("SPR", cfg.spr != 0, [&]() {
+    s_sprDone = expOn("SPR", [&]() {
         Item* g = findItem("SPg");
         Item* u = findItem("SPu");
         const uintptr_t gf = calleeOf(g->addr), uf = calleeOf(u->addr);
@@ -3350,7 +2995,7 @@ DWORD WINAPI Worker(LPVOID) {
     // ---- input latency (notes\input-latency.md): IK late input kick (sites K 5AB6CF + C 5ACAAA) and TS timestamp
     // probes (L/W/B/P; K and C stamp too). The K/C caves are installed for either key; with IK off they behave stock.
     static bool s_ikDone = false, s_tsDone = false;
-    s_ikDone = expGroup("IK", cfg.ik != 0 || cfg.ts != 0, [&]() {
+    s_ikDone = expOn("IK", [&]() {
         Item* k = findItem("IK");
         Item* c = findItem("IKc");
         const uintptr_t kick = calleeOf(k->addr), wait1 = calleeOf(c->addr);
@@ -3377,7 +3022,7 @@ DWORD WINAPI Worker(LPVOID) {
     });
     if (cfg.ts && known && !s_ikDone) Log("TS: needs the IK sites (the K/C stamps) - skipped");
     if (s_ikDone)
-        s_tsDone = expGroup("TS", cfg.ts != 0, [&]() {
+        s_tsDone = expOn("TS", [&]() {
             Item* b = findItem("TSb");
             Item* p = findItem("TSp");
             const uintptr_t marker = calleeOf(b->addr);
@@ -3400,7 +3045,7 @@ DWORD WINAPI Worker(LPVOID) {
 
     // ---- worker wakes (notes\worker-power.md): WS counters (measurement only) and ED EffectDisp empty-list skip
     static bool s_wsDone = false;
-    s_wsDone = expGroup("WS", cfg.wakeStats != 0 || cfg.wg != 0, [&]() {
+    s_wsDone = expOn("WS", [&]() {
         auto slotOf = [&](const char* id) -> uint8_t* {  // FF 15 disp32 at the site
             uint8_t* a = findItem(id)->addr;
             uint8_t* s = a + 6 + *(int32_t*)(a + 2);
@@ -3455,7 +3100,7 @@ DWORD WINAPI Worker(LPVOID) {
     if (cfg.wg && known && !s_wsDone) Log("WG: needs the WS sites - not installed");
     exDone[menu::kExpWS] = s_wsDone;
     exDone[menu::kExpWG] = s_wsDone && wg_installed;
-    exDone[menu::kExpED] = expGroup("ED", cfg.ed != 0, [&]() {
+    exDone[menu::kExpED] = expOn("ED", [&]() {
         Item* k = findItem("EDk");
         Item* j = findItem("EDj");
         const uintptr_t kick = calleeOf(k->addr), join = calleeOf(j->addr);
@@ -3472,7 +3117,7 @@ DWORD WINAPI Worker(LPVOID) {
 
     // ---- GF: GPU-fence Sleep(0) spins (7D9E66 main-thread FenceWait, 117D9F worker fence poll) -> event wait
     static bool s_gfDone = false;
-    s_gfDone = expGroup("GF", cfg.gf != 0, [&]() {
+    s_gfDone = expOn("GF", [&]() {
         g_gfTls = TlsAlloc();
         if (g_gfTls == TLS_OUT_OF_INDEXES) { Log("GF: TlsAlloc failed"); return false; }
         g_gfTimeoutMs = (DWORD)cfg.gfTimeoutMs;
@@ -3484,7 +3129,7 @@ DWORD WINAPI Worker(LPVOID) {
 
     // ---- WL: close the previous frame's frame-latency waitable handle (4A5338; notes\memory-leaks.md 5.3)
     static bool s_wlDone = false;
-    s_wlDone = expGroup("WL", cfg.wl != 0, [&]() {
+    s_wlDone = expOn("WL", [&]() {
         HMODULE k32 = GetModuleHandleW(L"kernel32.dll");
         auto ch = k32 ? GetProcAddress(k32, "CloseHandle") : nullptr;
         if (!ch) { Log("WL: CloseHandle not found"); return false; }
@@ -3515,10 +3160,10 @@ DWORD WINAPI Worker(LPVOID) {
                       g_dsEnable ? "ON" : "off");
     exDone[menu::kExpDS] = s_dsDone;
     // LK: 18 locked "atomic loads" -> plain loads (code bytes, next launch)
-    exDone[menu::kExpLK] = expGroup("LK", cfg.lk != 0, nullptr);
+    exDone[menu::kExpLK] = expOn("LK", nullptr);
     // MA (1.7.39): the same idiom on the main thread ([App]Game): meshlet bookkeeping 4AA34 / 4B104 / 419A8 and the per-draw
     // residency read in DrawEmit 1E835B. 25 in-place byte sites, all-or-nothing, code bytes (next launch), no menu row.
-    if ((exDone[menu::kExpMA] = expGroup("MA", cfg.ma != 0, nullptr)))
+    if ((exDone[menu::kExpMA] = expOn("MA", nullptr)))
         Log("MA: 25 main-thread locked atomic loads -> plain loads (4AA34 x5, 4B104 x3, 419A8 x16, 1E835B x1)");
     // KIDS Job Scheduler Batch 1 (installed after WS/WG, J1, LK, WK so deps stay clean)
     if (expGroup("WF", cfg.wf != 0, nullptr))
@@ -3556,7 +3201,7 @@ DWORD WINAPI Worker(LPVOID) {
     if (expGroup("PFG", cfg.pfg != 0, nullptr))
         Log("PFG: ObjUpdateJobRoot JobParallelForSplit grainSize 1 -> 16 installed (18296B)");
     // BPO (1.7.40): BoundsFromPartObbs 71C60 on the logic thread (notes\bounds-partobbs.md). Live switch; 2 = installed off.
-    exDone[menu::kExpBPO] = expGroup("BPO", cfg.bpo != 0, [&]() {
+    exDone[menu::kExpBPO] = expOn("BPO", [&]() {
         if (!IsProcessorFeaturePresent(37 /*PF_SSE4_1_INSTRUCTIONS_AVAILABLE*/)) { Log("BPO: needs SSE4.1"); return false; }
         // V: the six 71C60 call sites must call Vec4CopyW0 174610 (the cave falls back to it)
         const uintptr_t v = calleeOf(findItem("BPOV1")->addr);
@@ -3586,7 +3231,7 @@ DWORD WINAPI Worker(LPVOID) {
             "switch %s", (bpo_mask & 1) ? "yes" : "no", (unsigned long long)(bpo_imask + 1), (bpo_mask & 2) ? "yes" : "no",
             (bpo_mask & 4) ? "yes" : "no", bpo_enable ? "ON" : "off");
     // CP / DL / SPF: worker loop prefetch + dead-lookup skip caves (live switches; 2 = installed, switched off).
-    exDone[menu::kExpCP] = expGroup("CP", cfg.cp != 0 || cfg.dl != 0, [&]() {
+    exDone[menu::kExpCP] = expOn("CP", [&]() {
         cp_resume = (uint64_t)(uintptr_t)(findItem("CP")->addr + 7);
         dl_fn = (uint64_t)(uintptr_t)(findItem("DL")->addr + 8);           // 4E62D (stock first-search continue)
         dl_resume = (uint64_t)(uintptr_t)(g_base + Grva(0xD8400));         // 4E68D (skip first inlined search)
@@ -3599,7 +3244,7 @@ DWORD WINAPI Worker(LPVOID) {
     static bool s_mpcsDone = false;
     s_cpuStats = cfg.cpuStats != 0;
     s_dlDone = exDone[menu::kExpDL] = exDone[menu::kExpCP];
-    exDone[menu::kExpSPF] = expGroup("SPF", cfg.spf != 0, [&]() {
+    exDone[menu::kExpSPF] = expOn("SPF", [&]() {
         uint8_t* a = findItem("SPF")->addr;  // 48 8B 05 rel32: mov rax,[rip+rel] = g_CollisionWorld
         const uintptr_t gw = (uintptr_t)(a + 7 + *(int32_t*)(a + 3));
         if (gw != (uintptr_t)(g_base + Grva(0x45B9E58))) {
@@ -3617,7 +3262,7 @@ DWORD WINAPI Worker(LPVOID) {
             !exDone[menu::kExpSPF] ? "-" : spf_enable ? "ON" : "off");
     if (exDone[menu::kExpDL]) Log("DL: dead first part-map lookup (D83F4, CP group) switch %s", dl_enable ? "ON" : "off");
     // MQ (1.7.12): bit-exact SSE MatrixFromScaleQuatTrans (88780); the cave falls back to the stock body when off
-    s_mqDone = exDone[menu::kExpMQ] = expGroup("MQ", cfg.mq != 0, [&]() {
+    s_mqDone = exDone[menu::kExpMQ] = expOn("MQ", [&]() {
         mq_resume = (uint64_t)(uintptr_t)(findItem("MQ")->addr + 10);  // 8878A
         if (!IsProcessorFeaturePresent(37 /*PF_SSE4_1_INSTRUCTIONS_AVAILABLE*/)) { Log("MQ: needs SSE4.1"); return false; }
         mq_enable = cfg.mq == 1 ? 1u : 0u;
@@ -3672,207 +3317,30 @@ DWORD WINAPI Worker(LPVOID) {
         });
         if (!ok) Log("VSMA: NOT installed");
     }
+    // Extra performance installs its own sites (extraperf_install.cpp, M5 F3) through this install step and site lookup.
+    extraperf::InstallHost epHost;
+    epHost.group = expGroup;
+    epHost.item = findItem;
+    epHost.log = &Log;
+    epHost.base = (uintptr_t)g_base;
+    epHost.known = known;
+    epHost.inModule = &InModule;
     // 1.7.49 LPVR / SKYR / FOGT / CLDR (samelook.cpp): render-config overrides after ApplyGraphicsSettings. One live row each.
     if (samelook::RcoIni() || extraperf::Wanted()) {
         const bool ok = expGroup("RCO", true, [&]() { return true; });
         if (ok) {
             if (samelook::RcoIni()) samelook::SetRcoInstalled();
-            if (extraperf::Wanted()) {
-                extraperf::SetRcoInstalled();
-                // #67772 XSSR: ApplySsrQuality 39B0E8 finds the RLR parameter object with 2386FC([[4759910]+530], 0xEF3D849D)
-                // and writes its +B8 half-size flag every tick; XSSR repeats that lookup in the RCO cave. Byte-checked here
-                // (mov rcx,[rip+g] / mov edx,EF3D849D / mov rcx,[rcx+530h] / call 2386FC + the callee prologue); a mismatch
-                // only drops the half-size flag (XSSR 2 still scales the ray steps).
-                static const uint8_t kSsrSig[] = {0xBA, 0x9D, 0x84, 0x3D, 0xEF, 0x48, 0x8B, 0x89, 0x38, 0x05, 0x00, 0x00, 0xE8};
-                static const uint8_t kLookSig[] = {0x48, 0x89, 0x5C, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x20, 0x57};
-                const uintptr_t site = (uintptr_t)(g_base + Grva(0x39B0F7));
-                bool ssrOk = false;
-                if (InModule(site) && InModule(site + 32) && memcmp((const void*)site, "\x48\x8B\x0D", 3) == 0 &&
-                    memcmp((const void*)(site + 7), kSsrSig, sizeof kSsrSig) == 0) {
-                    const uintptr_t glob = site + 7 + *(const int32_t*)(site + 3);
-                    const uintptr_t look = site + 24 + *(const int32_t*)(site + 20);
-                    if (InModule(glob) && InModule(look) && memcmp((const void*)look, kLookSig, sizeof kLookSig) == 0) {
-                        extraperf::SetSsrInstalled(reinterpret_cast<void* const*>(glob), look);
-                        ssrOk = true;
-                    }
-                }
-                if (!ssrOk) {
-                    Log("XSSR: ApplySsrQuality bytes differ from v2.02 - SSR half-size flag NOT installed (ray-step scale only)");
-                    PSkip_Off("EngineFix", "XSSR SSR half-size flag", "XSSR");  // #163749
-                }
-            }
+            if (extraperf::Wanted()) extraperf::InstallSsr(epHost);
         } else {
             Log("RCO: render-config overrides NOT installed (update-rate knobs / Extra performance render-config options)");
         }
     }
     // 1.7.59 Extra performance (extraperf.cpp, notes\extra-performance-settings.md): GI gather scale, meshlet LOD scale, GPU
     // particle share. All levels 0 = pass-through; the menu rows switch them live. Callees verified against the v2.02 RVAs.
-    if (extraperf::Wanted()) {
-        const bool gi = expGroup("GIS", true, [&]() {
-            const char* ids[4] = {"GIS1", "GIS2", "GIS3", "GIS4"};
-            for (const char* id : ids) {
-                Item* it = findItem(id);
-                if (calleeOf(it->addr) != (uintptr_t)(g_base + it->s->expectRva)) {
-                    Log("XGI: %s callee differs from v2.02", id);
-                    PSkip_Off("EngineFix", "XGI", "XGI");  // #163749
-                    return false;
-                }
-            }
-            extraperf::SetGiInstalled(calleeOf(findItem("GIS1")->addr));
-            return true;
-        });
-        if (!gi) Log("XGI: GI gather scale NOT installed");
-        const bool lod = expGroup("EPL", true, [&]() {
-            Item* it = findItem("EPL1");
-            const uintptr_t t = calleeOf(it->addr);
-            if (t != (uintptr_t)(g_base + it->s->expectRva)) {
-                Log("XLOD: EPL1 callee differs from v2.02");
-                PSkip_Off("EngineFix", "XLOD", "XLOD");  // #163749
-                return false;
-            }
-            extraperf::SetLodInstalled(t);
-            return true;
-        });
-        if (!lod) Log("XLOD: meshlet LOD scale NOT installed");
-        const bool fx = expGroup("EPF", true, [&]() {
-            // movss dword ptr [rip+disp32], xmmN (F3 0F 11 /r, 8 bytes): the global = site + 8 + disp32
-            uint8_t* a = findItem("EPF1")->addr;
-            uint8_t* b = findItem("EPF2")->addr;
-            void* sim = a + 8 + *(int32_t*)(a + 4);
-            void* draw = b + 8 + *(int32_t*)(b + 4);
-            if (sim != (void*)(g_base + Grva(0x4566008)) || draw != (void*)(g_base + Grva(0x4566000))) {
-                Log("XPRT: fraction globals differ from v2.02");
-                PSkip_Off("EngineFix", "XPRT", "XPRT");  // #163749
-                return false;
-            }
-            extraperf::SetFxInstalled(sim, draw);
-            return true;
-        });
-        if (!fx) Log("XPRT: GPU particle share NOT installed");
-        // #151195 ParticleAmount: PAM1 is matched by its 18-byte pattern (unique in v2.02); the cave is a pass-through at 100.
-        extraperf::SetPamInstalled(expGroup("PAM", true, [&]() { return true; }));
-        // #67206 XRES (Extreme preset / [ExtraPerf] XRES >= 1 at start only: level 0 users get no hook at all)
-        if (extraperf::ResLevel() > 0) {
-            const bool rs = expGroup("XRS", true, [&]() {
-                const char* ids[4] = {"XRS1", "XRS2", "XRS3", "XRS4"};
-                for (const char* id : ids) {
-                    Item* it = findItem(id);
-                    if (calleeOf(it->addr) != (uintptr_t)(g_base + it->s->expectRva)) {
-                        Log("XRES: %s callee differs from v2.02", id);
-                        PSkip_Off("EngineFix", "XRES", "XRES");  // #163749
-                        return false;
-                    }
-                }
-                extraperf::SetResInstalled(calleeOf(findItem("XRS1")->addr));
-                return true;
-            });
-            if (!rs) Log("XRES: render size scale NOT installed");
-        }
-        // #67225 Render distance. Not a preset. Hooks stay in at 1.00 so the slider can move live.
-        // No patches.json deps (those pin v2.02 RVAs). A known build also requires the v2.02 callee;
-        // any other build is accepted when every site shares one in-module callee whose prologue matches.
-        auto prefixOk = [](uintptr_t a, const uint8_t* sig, size_t n) -> bool {
-            if (!InModule(a) || !sig || !n) return false;
-            return memcmp(reinterpret_cast<const void*>(a), sig, n) == 0;
-        };
-        auto sharedCallee = [&](const char* tag, const char* const* ids, int n, uintptr_t& out) -> bool {
-            out = 0;
-            for (int i = 0; i < n; ++i) {
-                Item* it = findItem(ids[i]);
-                if (!it || !it->found) return false;
-                const uintptr_t c = calleeOf(it->addr);
-                if (!out) out = c;
-                else if (c != out) {
-                    Log("%s: %s callee is not the shared one", tag, ids[i]);
-                    PSkip_Off("EngineFix", tag, "RenderDistance");  // #163749
-                    return false;
-                }
-                if (known && c != (uintptr_t)(g_base + it->s->expectRva)) {
-                    Log("%s: %s callee differs from v2.02", tag, ids[i]);
-                    PSkip_Off("EngineFix", tag, "RenderDistance");  // #163749
-                    return false;
-                }
-            }
-            return out != 0 && InModule(out);
-        };
-        static const char* kDrawIds[] = {"RDD1", "RDD2", "RDD3", "RDD4", "RDD5"};
-        static const char* kPlaceIds[] = {"RDP1", "RDP2", "RDP3", "RDP4", "RDP5", "RDP6", "RDP7", "RDP8", "RDP9", "RDP10"};
-        static const uint8_t kPlacePro[] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x80, 0xB9, 0x08, 0x03, 0x00, 0x00, 0x00, 0x48, 0x8B, 0xD9};
-        const bool rdDraw = expGroup("RDD", true, [&]() {
-            uintptr_t cal = 0;
-            if (!sharedCallee("RDD", kDrawIds, 5, cal)) return false;
-            const uint8_t* p = reinterpret_cast<const uint8_t*>(cal);
-            // test rdx, rdx / je rel8 / movss xmm0, [rdx+118h]. The je displacement is the wildcard.
-            const bool pro = p[0] == 0x48 && p[1] == 0x85 && p[2] == 0xD2 && p[3] == 0x74 && p[5] == 0xF3 && p[6] == 0x0F &&
-                             p[7] == 0x10 && p[8] == 0x82 && p[9] == 0x18 && p[10] == 0x01 && p[11] == 0x00 && p[12] == 0x00;
-            if (!pro) {
-                Log("RDD: draw-distance prologue mismatch");
-                PSkip_Off("EngineFix", "RDD", "RenderDistance");  // #163749
-                return false;
-            }
-            extraperf::SetRdDraw(cal);
-            return true;
-        });
-        const bool rdPlace = expGroup("RDP", true, [&]() {
-            uintptr_t cal = 0;
-            if (!sharedCallee("RDP", kPlaceIds, 10, cal)) return false;
-            if (!prefixOk(cal, kPlacePro, sizeof kPlacePro)) {
-                Log("RDP: placeable prologue mismatch");
-                PSkip_Off("EngineFix", "RDP", "RenderDistance");  // #163749
-                return false;
-            }
-            extraperf::SetRdPlace(cal);
-            return true;
-        });
-        const bool rdChar = expGroup("RDC", extraperf::RdChars(), [&]() {  // GH #142: off by default
-            Item* it = findItem("RDC1");
-            if (!it || !it->found) return false;
-            uint8_t* s = it->addr;
-            if (s[0] != 0x41 || s[1] != 0x0F || s[2] != 0x2F || s[3] != 0xF0 || s[4] != 0x77) {
-                PSkip_Off("EngineFix", "RDC", "RenderDistanceCharacters");  // #163749
-                return false;
-            }
-            const uintptr_t fall = (uintptr_t)(s + 6);
-            const uintptr_t take = (uintptr_t)(s + 6 + (int8_t)s[5]);
-            if (!InModule(fall) || !InModule(take)) {
-                Log("RDC: character LOD branch leaves the module");
-                PSkip_Off("EngineFix", "RDC", "RenderDistanceCharacters");  // #163749
-                return false;
-            }
-            extraperf::SetRdChar(fall, take);
-            return true;
-        });
-        const bool rdProp = expGroup("RDF", true, [&]() {
-            Item* it = findItem("RDF1");
-            if (!it || !it->found) return false;
-            uint8_t* s = it->addr;
-            if (!InModule((uintptr_t)(s - 19)) || s[-19] != 0x39 || s[-18] != 0x06) {
-                Log("RDF: property hash compare is not in front of the copy");
-                PSkip_Off("EngineFix", "RDF", "RenderDistance");  // #163749
-                return false;
-            }
-            const uintptr_t c = calleeOf(s);
-            static const uint8_t kCopyPro[] = {0x48, 0x8B, 0xC1};  // mov rax, rcx
-            if (!prefixOk(c, kCopyPro, sizeof kCopyPro)) {
-                Log("RDF: property-copy prologue mismatch");
-                PSkip_Off("EngineFix", "RDF", "RenderDistance");  // #163749
-                return false;
-            }
-            if (known && c != (uintptr_t)(g_base + it->s->expectRva)) {
-                Log("RDF: callee differs from v2.02");
-                PSkip_Off("EngineFix", "RDF", "RenderDistance");  // #163749
-                return false;
-            }
-            extraperf::SetRdProp(c);
-            return true;
-        });
-        Log("RenderDistance: entities %s, placeables %s, characters %s, foliage %s (x%.2f)",
-            rdDraw ? "on" : "off", rdPlace ? "on" : "off", rdChar ? "on" : "off", rdProp ? "on" : "off",
-            (double)extraperf::RdMul());
-    }
+    if (extraperf::Wanted()) extraperf::InstallSites(epHost);
     // PT1 (1.7.12): TextureStreamRequestTiles holds the pool lock once per texture. A live switch only gates new
     // textures (the bytes are never restored mid-loop), so switching off is always safe.
-    s_ptDone = exDone[menu::kExpPT1] = expGroup("PT1", cfg.pt1 != 0, [&]() {
+    s_ptDone = exDone[menu::kExpPT1] = expOn("PT1", [&]() {
         auto slotOf = [&](const char* id) -> uint8_t* {  // FF 15 disp32 at the site
             uint8_t* a = findItem(id)->addr;
             return a + 6 + *(int32_t*)(a + 2);
@@ -3927,7 +3395,7 @@ DWORD WINAPI Worker(LPVOID) {
         Log("GP: not in this update - off");
     }
     // ---- 1.7.40 JT: job-timing / logic-join probe (jt.cpp, jt.asm; notes\gq-jt-probes.md). Measurement only.
-    if (expGroup("JT", cfg.jt != 0, [&]() {
+    if (expOn("JT", [&]() {
             const std::wstring jtIni = SelfPathWithExt(L".ini");
             jt::StartInfo ji;
             ji.log = &Log;
@@ -3938,11 +3406,11 @@ DWORD WINAPI Worker(LPVOID) {
         jt::Start();
     // ---- 1.7.44 PM: who writes the engine's Present SyncInterval (GfxDevice+424Ch). Measurement only: the two caves do the
     // original store and record it; pmode.cpp reports it with the present-mode change lines (notes\vrr-present.md).
-    pmode::SetWriterProbes(expGroup("PM", cfg.pmLog != 0, nullptr));
+    pmode::SetWriterProbes(expOn("PM", nullptr));
     // ---- GitHub #215/#216 RS: the display-settings watcher ignores DisplayResetRebuildSwapchain's result, so a failed
     // swapchain/device recreate leaves the device torn down and the next RenderFrameBegin faults. caveRs calls the original
     // unchanged and logs the result (RsNote). Measurement only: no frame gate, no retry.
-    if (expGroup("RS", cfg.rsLog != 0, [&]() {
+    if (expOn("RS", [&]() {
             Item* it = findItem("RS1");
             if (!it || !it->addr) return false;
             const uintptr_t t = calleeOf(it->addr);
@@ -3961,7 +3429,9 @@ DWORD WINAPI Worker(LPVOID) {
     if (vrrDone) {
         osd::SetRateSink(&TgOnRates);  // the governor runs on the Present-hook thread after each stats window
         if (HANDLE h = CreateThread(nullptr, 0, TgWatchdog, nullptr, 0, nullptr)) CloseHandle(h);
-        if (cfg.vrrOnline == 0) {
+        if (!fp::Bound()) {
+            vrr_enable = 0;
+        } else if (cfg.vrrOnline == 0) {
             vrr_enable = 0;
             g_vrrOnlineState = 3;
             Log("VRR: VRROnline = 0 - variable-dt timing forced off (stock timing)");
@@ -4192,40 +3662,23 @@ DWORD WINAPI Worker(LPVOID) {
                     p28 = a; p26 = b; pSeen = c;
                 }
                 if (sec % 30 == 0) pj::LogLine();        // no-op unless [Patches] PJ != 0
-                if (sec % 30 == 0) {                     // 1.7.49 same-look package: no-op unless VSMA / LPVR / SKYR / FOGT / CLDR != 0
-                    char sb[1024];
-                    samelook::StatusLine(sb, sizeof sb, 30);
-                    if (sb[0]) Log("%s", sb);
-                    extraperf::StatusLine(sb, sizeof sb);  // 1.7.59 Extra performance levels + field write / refill counts
-                    if (sb[0]) Log("%s", sb);
-                }
-                if (sec % 30 == 0) {                     // no-op unless [Patches] TR != 0
-                    char tb[512];
-                    timerres::StatusLine(tb, sizeof tb, 30);
-                    if (tb[0]) Log("stats/s %s", tb);
+                if (sec % 30 == 0) {                     // M5 F2: the levers' 30 s lines, one table (lever.h); each is empty when off
+                    static const lever::StatusRow kLeverStats[] = {
+                        {"%s", 1024, [](char* b, unsigned n) { samelook::StatusLine(b, n, 30); }},  // 1.7.49 VSMA / LPVR / SKYR / FOGT / CLDR
+                        {"%s", 1024, [](char* b, unsigned n) { extraperf::StatusLine(b, n); }},     // 1.7.59 Extra performance levels + counts
+                        {"stats/s %s", 512, [](char* b, unsigned n) { timerres::StatusLine(b, n, 30); }},  // [Patches] TR
+                        {"stats/s %s", 512, [](char* b, unsigned n) { psomemo::StatusLine(b, n, 30); }},   // 1.7.58 [Patches] PCM
+                        {"stats/s %s", 256, [](char* b, unsigned n) { cbvupload::StatusLine(b, n); }},     // 1.7.60-cbu1 CBU keys
+                        {"stats/s %s", 768, [](char* b, unsigned n) { frameoverlap::StatusLine(b, n, 30); }},  // 1.7.59-fo1 FrameOverlap
+                        {"stats %s", 768, [](char* b, unsigned n) { thrsched::RtpStatusLine(b, n); }},     // 1.7.58 [Patches] RTP
+                        {"stats %s", 768, [](char* b, unsigned n) { thrsched::FlpStatusLine(b, n); }},     // FLP / FPW / PollFix
+                    };
+                    for (const lever::StatusRow& r : kLeverStats) {
+                        char b[1024];  // largest row cap; a bigger cap is clamped (cx-ops #158913 nit)
+                        r.line(b, r.cap < sizeof b ? r.cap : (unsigned)sizeof b);
+                        if (b[0]) Log(r.fmt, b);
+                    }
                     vfxstats::LogLine();
-                }
-                if (sec % 30 == 0) {                     // 1.7.58 no-op unless [Patches] PCM != 0
-                    char pb[512];
-                    psomemo::StatusLine(pb, sizeof pb, 30);
-                    if (pb[0]) Log("stats/s %s", pb);
-                }
-                if (sec % 30 == 0) {                     // 1.7.60-cbu1 no-op unless a CBU key is set
-                    char cb[256];
-                    cbvupload::StatusLine(cb, sizeof cb);
-                    if (cb[0]) Log("stats/s %s", cb);
-                }
-                if (sec % 30 == 0) {                     // 1.7.59-fo1 no-op unless [GpuOpt] FrameOverlap != 0
-                    char fb[768];
-                    frameoverlap::StatusLine(fb, sizeof fb, 30);
-                    if (fb[0]) Log("stats/s %s", fb);
-                }
-                if (sec % 30 == 0) {                     // 1.7.58 no-op unless [Patches] RTP != 0
-                    char rb[768];
-                    thrsched::RtpStatusLine(rb, sizeof rb);
-                    if (rb[0]) Log("stats %s", rb);
-                    thrsched::FlpStatusLine(rb, sizeof rb);
-                    if (rb[0]) Log("stats %s", rb);
                 }
                 if (s_wlDone && sec % 30 == 0) {
                     static uint64_t pC = 0;
@@ -4630,33 +4083,21 @@ DWORD WINAPI Worker(LPVOID) {
             fl.knownBuild = known;
             fhlinger::Start(fl);
         }
-        {  // #108787 Inflate: libdeflate for the 16 KiB zlib chunks ([Patches] Inflate = 0; zinflate.cpp). Before LoadStats:
-            // loadstats::Start patches the inflate call sites for it (also with LoadStats = 0).
-            zinfl::StartInfo zi;
-            zi.log = &Log;
-            zi.iniPath = iniPath.c_str();
-            zi.base = reinterpret_cast<uintptr_t>(g_base);
-            zi.knownBuild = known;
-            zinfl::Start(zi);
-        }
+        // M3 I-F17: the keys several IO modules decide on (LoadStats, ReadProbe, RC, AQ, SR, PF), read once here
+        io.ini = ioctx::ReadIni(io.iniPath);
+        // #108787 Inflate: libdeflate for the 16 KiB zlib chunks ([Patches] Inflate = 0; zinflate.cpp). Patches its own call
+        // sites; before LoadStats, which then leaves them alone (with LoadStats on they go through its timing hook).
+        zinfl::Start(io, known && loadstats::Wants(io) ? &loadstats::InflateTimer : nullptr);
         {  // per-load measurement (loadstats.cpp, [Profiler] LoadStats = 0 by default; notes\loading.md)
-            loadstats::StartInfo ls;
-            ls.log = &Log;
-            ls.iniPath = iniPath.c_str();
-            ls.base = reinterpret_cast<uintptr_t>(g_base);
-            ls.knownBuild = known;
-            ls.loaderCap = g_loaderCap;
-            ls.readsByProbe = known && readprobe::WantsReads(iniPath.c_str());
-            ls.sleepsByLW = g_lwOn;
-            const bool lsOn = loadstats::Start(ls);
+            const bool readsByProbe = known && readhook::WantsReads(io);
+            // #161252: LoadStats alone - the dispatcher patches its 7 read sites first (loadstats::Start counts them)
+            readhook::StartLoadStats(io);
+            const bool lsOn = loadstats::Start(io, g_loaderCap, readsByProbe);
             // 1.7.23: RP read probe ([Profiler] ReadProbe, needs LoadStats) + EP event pool ([Patches] EP); readprobe.cpp
-            readprobe::StartInfo ri;
-            ri.log = &Log;
-            ri.iniPath = iniPath.c_str();
-            ri.base = reinterpret_cast<uintptr_t>(g_base);
-            ri.knownBuild = known;
-            ri.loadStatsOn = lsOn;
-            readprobe::Start(ri);
+            readprobe::Start(io, lsOn);
+            // the read-site dispatcher (readhook.cpp): starts readfix (RC / AQ / SR) and prefetch (PF), then patches the 14
+            // read sites with the probe (if readprobe::Start turned it on) and LoadStats feed as further consumers
+            readhook::Start(io, lsOn);
         }
         Log("LoadOnlyCpuFixes = %d (%s); user GF %d W6 %d RWb %d", cfg.loadOnly, cfg.loadOnly ? (known ? "gate thread starting" : "refused: unknown build") : "off, GF/W6/RWb follow their own keys", cfg.gfUser, cfg.w6User, cfg.rwbUser);
         if (cfg.loadOnly && !known) PSkip_UnknownBuild("EngineFix", "LoadOnlyCpuFixes", "LoadOnlyCpuFixes");  // #169438 (loadonly::Start is not reached)
@@ -4911,6 +4352,14 @@ DWORD WINAPI Worker(LPVOID) {
             dri.knownBuild = known;
             devresetguard::Start(dri);
         }
+        {  // HidPollOnChange (hidpoll.cpp, [Perf] HidPollOnChange = 0): the PlayStation pad thread rescans HID on a device
+           // plug/unplug instead of every 500 ms (board #747; same look, CPU only; sites by signature, refuses on a miss)
+            hidpoll::StartInfo hpi;
+            hpi.log = &Log;
+            hpi.iniPath = iniPath.c_str();
+            hpi.base = reinterpret_cast<uintptr_t>(g_base);
+            hidpoll::Start(hpi);
+        }
         {  // AssertGuard (assertguard.cpp, [General] AssertGuard = 1): a game assert logs its message and continues past the
            // game's leftover debug break instead of closing (GitHub #153; the call sites' own recovery code runs)
             assertguard::StartInfo agi;
@@ -5035,7 +4484,7 @@ extern "C" BOOL WINAPI hookPeek(LPMSG msg, HWND wnd, UINT fmin, UINT fmax, UINT 
         menu::SwallowMessage(msg))
         msg->message = WM_NULL;
     if (!r && g_w3Enable) {
-        const int64_t ht0 = hitchlog::g_on ? hitchlog::Now() : 0;
+        const int64_t ht0 = hitchlog::Enabled() ? hitchlog::Now() : 0;
         if (g_w3UseSleep)
             Sleep(g_w3Ms ? g_w3Ms : 1);  // Wine: ~1 kHz cap; window messages are picked up on the next Peek
         else
@@ -5070,7 +4519,7 @@ extern "C" int L1Wait(uint64_t now, uint64_t last, uint64_t ticksPerFrame, uint6
         g_l1Enable = 0;  // timer unusable: stock limiter from now on (as the script's cave did)
         return 0;
     }
-    const int64_t ht0 = hitchlog::g_on ? hitchlog::Now() : 0;
+    const int64_t ht0 = hitchlog::Enabled() ? hitchlog::Now() : 0;
     WaitForSingleObject(g_l1Timer, 100);
     if (ht0) hitchlog::NoteWait(hitchlog::kL1, ht0, hitchlog::Now());
     InterlockedIncrement(&g_l1Count);
@@ -5093,7 +4542,7 @@ extern "C" void fgWait(int64_t target) {
         LARGE_INTEGER due;
         due.QuadPart = -(sleepTicks * 10000000 / g_qpcFreq);  // relative, 100 ns units (sleepTicks < ~1 s here)
         if (SetWaitableTimer(g_fgTimer, &due, 0, nullptr, nullptr, FALSE)) {
-            const int64_t ht0 = hitchlog::g_on ? hitchlog::Now() : 0;
+            const int64_t ht0 = hitchlog::Enabled() ? hitchlog::Now() : 0;
             WaitForSingleObject(g_fgTimer, 100);
             if (ht0) hitchlog::NoteWait(hitchlog::kF1, ht0, hitchlog::Now());
             InterlockedIncrement(&g_fgCount);
@@ -5355,9 +4804,10 @@ extern "C" BOOL DsQpc(LARGE_INTEGER* now, int64_t start) {
     return TRUE;
 }
 
-BOOL APIENTRY DllMain(HMODULE mod, DWORD reason, LPVOID) {
+BOOL APIENTRY DllMain(HMODULE mod, DWORD reason, LPVOID reserved) {
     if (reason == DLL_PROCESS_DETACH && g_self) menu::ReleaseFreeze();
     if (reason == DLL_PROCESS_DETACH && g_self) heartbeat::Stop();  // #192866: mark a clean end in the heartbeat file
+    if (reason == DLL_PROCESS_DETACH && g_self) hidpoll::Stop(reserved != nullptr);
     if (reason == DLL_PROCESS_ATTACH) {
         g_self = mod;
         DisableThreadLibraryCalls(mod);

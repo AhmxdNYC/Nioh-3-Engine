@@ -53,7 +53,7 @@ namespace Shrine {
         public const string LatestReleaseApi = "https://api.github.com/repos/AhmxdNYC/Nioh-3-Engine/releases/latest";
         public const string ReleasesListApi = "https://api.github.com/repos/AhmxdNYC/Nioh-3-Engine/releases?per_page=10";
         public const string FallbackInstalledVersion = "1.9.33";
-        public const string ForgeAppVersion = "1.9.34";
+        public const string ForgeAppVersion = "2.0.0";
         public static Func<string> FetchJsonOverride;
         public static Func<string> FetchReleasesListOverride;
 
@@ -335,11 +335,61 @@ namespace Shrine {
                 // Detect optional single top-level wrapper folder (e.g. Nioh3-Engine-v1.9.25/)
                 var fileEntries = zip.Entries.Where(e => !string.IsNullOrEmpty(e.Name)).ToList();
                 string stripPrefix = DetectCommonRootPrefix(fileEntries);
+                Func<ZipArchiveEntry, string> normRel = e => {
+                    string r = e.FullName.Replace('/', '\\').TrimStart('\\');
+                    if (!string.IsNullOrEmpty(stripPrefix) && r.StartsWith(stripPrefix, StringComparison.OrdinalIgnoreCase))
+                        r = r.Substring(stripPrefix.Length);
+                    return r;
+                };
+                bool isLayout2 = fileEntries.Any(e => normRel(e).Equals("Nioh3Engine.asi", StringComparison.OrdinalIgnoreCase))
+                    && fileEntries.Any(e => normRel(e).Equals(@"Common\Core.dll", StringComparison.OrdinalIgnoreCase));
+
+                // When upgrading from Layout 1 (root .asi) to Layout 2 (Nioh3Engine.asi + Performance/Mods),
+                // move existing root user INIs/data into their module folders and archive old root .asi/.tsv files
+                // so Nioh3Engine.asi loads all new Layout-2 modules cleanly without deferring to stale v1.x files.
+                if (isLayout2) {
+                    var legacyPlayerMoves = new[] {
+                        new[] { "Nioh3EngineFix.ini", @"Performance\EngineFix\Nioh3EngineFix.ini" },
+                        new[] { "Nioh3BossRematch.ini", @"Mods\BossRematch\Nioh3BossRematch.ini" },
+                        new[] { "Nioh3BossRematch_favorites.txt", @"Mods\BossRematch\Nioh3BossRematch_favorites.txt" },
+                        new[] { "Nioh3BossRematch_arenas.tsv", @"Mods\BossRematch\Nioh3BossRematch_arenas.tsv" },
+                        new[] { "Nioh3Training.ini", @"Mods\Training\Nioh3Training.ini" },
+                        new[] { "Nioh3Training_learned.ini", @"Mods\Training\Nioh3Training_learned.ini" },
+                        new[] { "Nioh3CamKiProbe.ini", @"Mods\CamKi\Nioh3CamKiProbe.ini" }
+                    };
+                    foreach (var mv in legacyPlayerMoves) {
+                        string oldP = Path.Combine(root, mv[0]);
+                        string newP = Path.Combine(root, mv[1]);
+                        if (!File.Exists(oldP) || AtomicIo.IsLink(oldP)) continue;
+                        string bTarget = Path.Combine(backupDir, mv[0]);
+                        Directory.CreateDirectory(backupDir);
+                        File.Copy(oldP, bTarget, true);
+                        createdBackup = true;
+                        if (!File.Exists(newP)) {
+                            string npDir = Path.GetDirectoryName(newP);
+                            if (!string.IsNullOrEmpty(npDir)) Directory.CreateDirectory(npDir);
+                            File.Copy(oldP, newP, false);
+                        }
+                        try { File.Delete(oldP); } catch { }
+                    }
+                    var legacyShipped = new[] {
+                        "Nioh3EngineFix.asi", "Nioh3BossRematch.asi", "Nioh3Training.asi",
+                        "Nioh3CamKiProbe.asi", "Nioh3CamKiProbe.dll",
+                        "Nioh3BossRematch_bosses.tsv", "Nioh3Training_action_records.tsv",
+                        "Nioh3Training_actionsets.tsv", "Nioh3Training_arenas.tsv", "Nioh3Training_bgm.tsv"
+                    };
+                    foreach (string oldName in legacyShipped) {
+                        string oldP = Path.Combine(root, oldName);
+                        if (!File.Exists(oldP) || AtomicIo.IsLink(oldP)) continue;
+                        Directory.CreateDirectory(backupDir);
+                        File.Copy(oldP, Path.Combine(backupDir, oldName), true);
+                        createdBackup = true;
+                        try { File.Delete(oldP); } catch { }
+                    }
+                }
 
                 foreach (var entry in fileEntries) {
-                    string rel = entry.FullName.Replace('/', '\\').TrimStart('\\');
-                    if (!string.IsNullOrEmpty(stripPrefix) && rel.StartsWith(stripPrefix, StringComparison.OrdinalIgnoreCase))
-                        rel = rel.Substring(stripPrefix.Length);
+                    string rel = normRel(entry);
                     if (string.IsNullOrWhiteSpace(rel) || rel.Contains("..")) continue;
                     // Never overwrite the launcher itself or unpack installer/docs from a mod zip
                     string baseName = Path.GetFileName(rel);
@@ -352,8 +402,10 @@ namespace Shrine {
                     if (!dest.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase)) continue;
                     if (File.Exists(dest) && AtomicIo.IsLink(dest)) continue;
 
-                    // Preserve existing user INI configs (only write INI if not present yet)
-                    if (dest.EndsWith(".ini", StringComparison.OrdinalIgnoreCase) && File.Exists(dest)) {
+                    // Preserve existing user INI configs (manifest.ini is a shipped UI descriptor and updates with the mod)
+                    if (dest.EndsWith(".ini", StringComparison.OrdinalIgnoreCase)
+                        && !baseName.Equals("manifest.ini", StringComparison.OrdinalIgnoreCase)
+                        && File.Exists(dest)) {
                         iniPreserved++;
                         continue;
                     }
@@ -515,9 +567,16 @@ namespace Shrine {
         public static void SyncGameLaunchSetting(string gameRoot, bool enabled, string exePath) {
             try {
                 if (string.IsNullOrWhiteSpace(gameRoot) || !Directory.Exists(gameRoot)) return;
-                var iniTargets = new List<string> { Path.Combine(gameRoot, "Nioh3EngineFix.ini") };
+                string rootIni = Path.Combine(gameRoot, "Nioh3EngineFix.ini");
                 string l2Ini = Path.Combine(gameRoot, "Performance", "EngineFix", "Nioh3EngineFix.ini");
-                if (File.Exists(l2Ini) && !AtomicIo.IsLink(l2Ini)) iniTargets.Add(l2Ini);
+                bool hasL2 = File.Exists(l2Ini) && !AtomicIo.IsLink(l2Ini);
+                var iniTargets = new List<string>();
+                if (hasL2) {
+                    iniTargets.Add(l2Ini);
+                    if (File.Exists(rootIni) && !AtomicIo.IsLink(rootIni)) iniTargets.Add(rootIni);
+                } else {
+                    iniTargets.Add(rootIni);
+                }
                 foreach (string ini in iniTargets) {
                     if (File.Exists(ini) && AtomicIo.IsLink(ini)) continue;
                     WriteIniKeyAtomic(gameRoot, ini, "Update", "LaunchModForge", enabled ? "1" : "0");
@@ -538,7 +597,7 @@ namespace Shrine {
         public static bool ReadGameLaunchSetting(string gameRoot, bool fallback) {
             try {
                 if (string.IsNullOrWhiteSpace(gameRoot)) return fallback;
-                foreach (string ini in new[] { Path.Combine(gameRoot, "Nioh3EngineFix.ini"), Path.Combine(gameRoot, "Performance", "EngineFix", "Nioh3EngineFix.ini") }) {
+                foreach (string ini in new[] { Path.Combine(gameRoot, "Performance", "EngineFix", "Nioh3EngineFix.ini"), Path.Combine(gameRoot, "Nioh3EngineFix.ini") }) {
                     if (!File.Exists(ini) || AtomicIo.IsLink(ini)) continue;
                     bool inUpdate = false;
                     foreach (string raw in File.ReadAllLines(ini, Encoding.UTF8)) {

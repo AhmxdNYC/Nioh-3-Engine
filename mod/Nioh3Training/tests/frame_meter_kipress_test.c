@@ -3,7 +3,7 @@
 #include <stdio.h>
 #undef NDEBUG
 #include <assert.h>
-#include "../src/frame_meter_kipress.h"
+#include "../../frame_meter/frame_meter_kipress.h"
 
 static int Run(KpRun* s, int frames, int r1At, KpEv* ev, int cap) {
     int n = 0;

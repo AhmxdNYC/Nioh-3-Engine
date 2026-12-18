@@ -5,7 +5,7 @@
 #include <string.h>
 #undef NDEBUG
 #include <assert.h>
-#include "../src/practice_stats.h"
+#include "../../practice/practice_stats.h"
 int main(void) {
     PstCfg c; PstDefaults(&c);
     assert(PS_FRAME_SIZE==34 && c.v[PS_FRAME_SIZE]==0 && !PstIsToggle(PS_FRAME_SIZE));

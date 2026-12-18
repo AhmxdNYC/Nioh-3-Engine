@@ -17,7 +17,7 @@
 #include <initializer_list>
 #include <vector>
 
-#include "../src/ptstart.h"
+#include "../../loading/ptstart.h"
 
 static int g_fail = 0;
 #define CHECK(c, m)                            \

@@ -1,6 +1,6 @@
 #include <assert.h>
 #include <stdio.h>
-#include "../src/frame_meter_count.h"
+#include "../../frame_meter/frame_meter_count.h"
 int main(void) {
     HDC dc=CreateCompatibleDC(NULL); assert(dc); int cases=0;
     const int widths[]={1,2,3,4,6,10,14,22,46}, heights[]={10,16,24,48};

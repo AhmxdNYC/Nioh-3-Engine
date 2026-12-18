@@ -1,7 +1,8 @@
 """Execute production Proceed hook with mocked script reader/UI; no game."""
+import sys as _sys; from pathlib import Path as _P; _sys.path.insert(0, str(_P(__file__).resolve().parent)); from training_source import training_source
 from pathlib import Path
 import subprocess,sys,tempfile
-s=(Path(__file__).parents[1]/'src/training.c').read_text()
+s=training_source()
 def fn(sig):
  a=s.index(sig);b=s.index('{',a);depth=1;i=b+1
  while depth:

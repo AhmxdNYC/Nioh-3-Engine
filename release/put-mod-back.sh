@@ -21,7 +21,7 @@ if [ "$2" != "--yes" ]; then
   case "$answer" in y|Y|yes|YES) ;; *) echo "Cancelled. Nothing was changed."; exit 0;; esac
 fi
 moved=0
-for f in dinput8.dll Nioh3EngineFix.asi Nioh3BossRematch.asi Nioh3Training.asi Nioh3CamKiProbe.asi; do
+for f in dinput8.dll Nioh3Engine.asi Nioh3EngineFix.asi Nioh3BossRematch.asi Nioh3Training.asi Nioh3CamKiProbe.asi; do
   [ -e "$f.mod-off" ] || continue
   if [ -e "$f" ]; then echo "Left $f.mod-off because $f is already there."; exit 1; fi
   mv "$f.mod-off" "$f" || { echo "Could not rename $f.mod-off. Close the game and try again."; exit 1; }

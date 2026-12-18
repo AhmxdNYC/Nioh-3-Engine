@@ -369,6 +369,7 @@ namespace Shrine {
             Find<Button>("AutoResolveKeybinds").Click += delegate {
                 Run(AutoResolveKeybinds);
             };
+            WireSavesTab();
             WireToolsAndUpdates();
             Window.PreviewKeyDown += HandleKeybindCapture;
             Find<TextBox>("SettingsSearchBox").TextChanged += delegate {
@@ -529,28 +530,33 @@ namespace Shrine {
             string next = "mods";
             if (string.Equals(tab, "settings", StringComparison.OrdinalIgnoreCase)) next = "settings";
             else if (string.Equals(tab, "keybinds", StringComparison.OrdinalIgnoreCase)) next = "keybinds";
+            else if (string.Equals(tab, "saves", StringComparison.OrdinalIgnoreCase)) next = "saves";
             else if (string.Equals(tab, "tools", StringComparison.OrdinalIgnoreCase)) next = "tools";
             activeTab = next;
 
             bool isMods = activeTab == "mods";
             bool isSettings = activeTab == "settings";
             bool isKeybinds = activeTab == "keybinds";
+            bool isSaves = activeTab == "saves";
             bool isTools = activeTab == "tools";
 
             Find<Grid>("ModsView").Visibility = isMods ? Visibility.Visible : Visibility.Collapsed;
             Find<Grid>("SettingsView").Visibility = isSettings ? Visibility.Visible : Visibility.Collapsed;
             Find<Grid>("KeybindsView").Visibility = isKeybinds ? Visibility.Visible : Visibility.Collapsed;
+            Find<Grid>("SavesView").Visibility = isSaves ? Visibility.Visible : Visibility.Collapsed;
             Find<Grid>("ToolsView").Visibility = isTools ? Visibility.Visible : Visibility.Collapsed;
 
             Brush activeUnderline = (Window.TryFindResource("TabActiveGlowBrush") as Brush) ?? Brush("#F6D86B");
             Find<Border>("TabModsBar").BorderBrush = isMods ? activeUnderline : Brushes.Transparent;
             Find<Border>("TabSettingsBar").BorderBrush = isSettings ? activeUnderline : Brushes.Transparent;
             Find<Border>("TabKeybindsBar").BorderBrush = isKeybinds ? activeUnderline : Brushes.Transparent;
+            Find<Border>("TabSavesBar").BorderBrush = isSaves ? activeUnderline : Brushes.Transparent;
             Find<Border>("TabToolsBar").BorderBrush = isTools ? activeUnderline : Brushes.Transparent;
 
             StyleTabButton(Find<Button>("TabMods"), isMods);
             StyleTabButton(Find<Button>("TabSettings"), isSettings);
             StyleTabButton(Find<Button>("TabKeybinds"), isKeybinds);
+            StyleTabButton(Find<Button>("TabSaves"), isSaves);
             StyleTabButton(Find<Button>("TabTools"), isTools);
 
             UpdateLiveBadge();
@@ -558,6 +564,8 @@ namespace Shrine {
                 Run(delegate { settingsStore.Reload(); RefreshSettings(); SyncKeybinds(); });
             } else if (isKeybinds && keybindStore != null && library != null && settingsStore != null) {
                 Run(delegate { settingsStore.Reload(); keybindStore.Reload(library, settingsStore); RefreshKeybinds(); });
+            } else if (isSaves) {
+                Run(RefreshSaves);
             } else if (isTools) {
                 Run(RefreshTools);
             }

@@ -2,11 +2,12 @@
 // kOrder, ini keys and Remote() continue to describe exactly the same settings.
 #pragma once
 #include "../../menu_navigation.h"
-#include "patchnotes_gen.h"
+#include "../../overlay/patchnotes_gen.h"
+#include "../../shared/n3manifest.h"  // TASK #197309 manifest tabs
 
 enum MenuPage { pRoot, pSettings, pDisplay, pFrameGen, pGameplay, pSafe, pExtra,
                 pExperimental, pCpu, pGpu, pScheduling, pProton, pDiagnostics, pBoot, pAll,
-                pConfig, pOvController, pOvFrameMeter, pOvInput, pOvFps, pCamera, pSCpu, pSGpu, pSGame, pOvHud,
+                pConfig, pOvController, pOvFrameMeter, pOvInput, pOvFps, pCamera, pSCpu, pSGpu, pSGame, pOvHud, pOvLook,
                 pCfgFirst, pCount = pCfgFirst + kConfigGroupN };
 constexpr int kPageRow = kCount;
 constexpr int kBackRow = kPageRow + pCount;
@@ -72,9 +73,43 @@ constexpr int kLookRowFirst = kCamPitchRow + 1;  // #194017 Display Overlays: co
 constexpr int kLookRowN = 6;  // TASK #194554 adds Sharpen
 constexpr int kLookFilter = 0, kLookSat = 1, kLookCon = 2, kLookBri = 3, kLookWarm = 4, kLookSharp = 5;
 constexpr int kCamMarginRow = kLookRowFirst + kLookRowN;  // TASK #194554 Camera settings: CamFloorMargin, 15 = default
-constexpr int kMenuRowCap = kCamMarginRow + 1;
+// TASK #197309 (human #197307): 'Mods' tab (one on/off row per mod, [Mods] in Nioh3Engine.ini) and one tab per
+// Mods/<Folder>/manifest.ini with rows. Append-only ids; the pages are private (negative) like Patch notes.
+constexpr int kModsTabRow = kCamMarginRow + 1;
+constexpr int kModsOnMax = 40;
+constexpr int kModsOnFirst = kModsTabRow + 1;
+constexpr int kModTabMax = 32;
+constexpr int kModTabFirst = kModsOnFirst + kModsOnMax;
+constexpr int kModItemFirst = kModTabFirst + kModTabMax;
+constexpr int kModItemMax = 160;  // TASK #197722: automatic tabs show up to n3ac::kMaxItems rows of another mod's file
+static_assert(kModItemMax >= (int)n3m::kMaxRows, "manifest rows must fit");
+constexpr int pModsList = -7;
+constexpr int pModPage = -8;
+constexpr int pMenuLayout = -9;  // Dedicated 'Mod Menu' tab: width (tabs shown), dock side, X/Y position, height, scale, icons
+constexpr int pReportTab = -10;  // Dedicated 'Report' tab: Report a problem, Share data, Update + Page, Reverse Mods, Close
+constexpr int pQolGeneral = -11; // QoL & Visuals -> QoL sub-tab (menu repeat, skip load tips, auto-hide overlays, particle reducer)
+constexpr int pHotkeys = -12;    // Dedicated 'Hotkeys' tab: lists all active hotkeys and which mod owns each
+constexpr int kMenuLayoutTabRow = kModItemFirst + kModItemMax;
+constexpr int kMenuDockRow = kMenuLayoutTabRow + 1;
+constexpr int kMenuWidthRow = kMenuDockRow + 1;
+constexpr int kMenuHeightRow = kMenuWidthRow + 1;
+constexpr int kMenuPosXRow = kMenuHeightRow + 1;
+constexpr int kMenuPosYRow = kMenuPosXRow + 1;
+constexpr int kMenuResetRow = kMenuPosYRow + 1;
+// Dedicated hosted top-level tabs for standalone mods previously nested inside Player settings (one mod = one tab).
+constexpr int kStyleRow = kMenuResetRow + 1;
+constexpr int kSoulCoresRow = kStyleRow + 1;
+constexpr int kWeaponsRow = kSoulCoresRow + 1;
+constexpr int kReportTabRow = kWeaponsRow + 1;
+constexpr int kQolTabRow = kReportTabRow + 1;
+constexpr int kHotkeysTabRow = kQolTabRow + 1;
+constexpr int kHotkeyRowFirst = kHotkeysTabRow + 1;
+constexpr int kHotkeyRowMax = 96;
+constexpr int kMenuRowCap = kHotkeyRowFirst + kHotkeyRowMax;
 static_assert(patchnotes::kReleaseN <= kPatchRelMax, "patch notes: more releases than menu rows (gen_patch_notes.py KEEP)");
 inline int g_patchRel = 0;  // release shown on pPatchRelease
+const char* ModTabTitle(int i);  // menu/modtabs.h (TASK #197309)
+inline int g_modTab = 0;         // manifest tab shown on pModPage
 static_assert(kFrameMeterStyleRow < kMenuRowCap, "frame meter style must fit the menu id cap");
 static_assert(kWeatherRow < kMenuRowCap, "Display sky rows must fit the menu id cap");
 static_assert(kPsAllKeysRow < kMenuRowCap, "frame meter master rows must fit the menu id cap");
@@ -85,12 +120,18 @@ static_assert(kKiWindowRow < kMenuRowCap, "ki window row must fit the menu id ca
 const char* const kPageNames[] = {"Mod menu", "Optimizations", "Display Overlays", "Frame Gen", "Load / Auto",
     "Performance fixes", "Extra performance (changes the look)", "Experimental settings", "CPU experiments",
     "GPU experiments", "CPU scheduling", "GPU / Proton experiments", "Diagnostics & logging", "Next launch", "Original controls (flat order)", "Configuration by ini section",
-    "Controller overlay settings", "Frame meter settings", "Input display", "FPS", "Camera settings", "CPU", "GPU", "Game", "Game HUD"};
+    "Controller overlay settings", "Frame meter settings", "Input display", "FPS", "Camera Customization", "CPU", "GPU", "Game", "Game HUD", "Color filter"};
 inline const char* PageName(int page) {
     if (page == pSaveFiles) return "Save files";
     if (page == pSaveActions) return "Selected save";
     if (page == pVrsTune) return "Variable rate shading";
     if (page == pPatchNotes) return "Patch notes";
+    if (page == pModsList) return "Mods";
+    if (page == pModPage) return ModTabTitle(g_modTab);
+    if (page == pMenuLayout) return "Mod Menu";
+    if (page == pReportTab) return "Report & Support";
+    if (page == pQolGeneral) return "QoL Settings";
+    if (page == pHotkeys) return "Active Hotkeys";
     if (page == pPatchRelease) return g_patchRel >= 0 && g_patchRel < patchnotes::kReleaseN ? patchnotes::kReleases[g_patchRel].tag : "Patch notes";
     return page >= pCfgFirst && page < pCount ? kConfigGroupLabels[page - pCfgFirst] : kPageNames[page];  // user #13296: plain group names
 }

@@ -84,13 +84,30 @@ def enable_loader(pfx):
 
 
 def install_payload(payload, game, saves, **kw):
-    """Unpack the embedded full-install zip and install it (backup of saves and replaced files first)."""
+    """Unpack the embedded full-install zip (Layout 1 or Layout 2) and install it (backup of saves and replaced files first)."""
     with tempfile.TemporaryDirectory(prefix="nioh3-setup-") as tmp:
+        tmp_root = Path(tmp).resolve()
         with zipfile.ZipFile(io.BytesIO(payload)) as z:
-            for name in z.namelist():
-                if "/" in name or "\\" in name or name.startswith("."):
+            allowed_nested = set(install_mod.FILES)
+            for info in z.infolist():
+                name = info.filename
+                if info.is_dir():
+                    continue
+                if "\\" in name or name.startswith("/") or name.startswith(".") or ":" in name:
                     raise RuntimeError(f"Unexpected path in payload: {name}")
-            z.extractall(tmp)
+                parts = Path(name).parts
+                if not parts or any(p in ("", ".", "..") for p in parts):
+                    raise RuntimeError(f"Unexpected path in payload: {name}")
+                if "/" in name and name not in allowed_nested:
+                    raise RuntimeError(f"Unexpected path in payload: {name}")
+                # Reject symlinks in zip
+                if (info.external_attr >> 16) & 0o170000 == 0o120000:
+                    raise RuntimeError(f"Symlink refused in payload: {name}")
+                dest = (tmp_root / name).resolve()
+                if not str(dest).startswith(str(tmp_root) + os.sep):
+                    raise RuntimeError(f"Path escapes temp dir: {name}")
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(z.read(info))
         return install_mod.install(tmp, game, saves, Path(saves).parent / "NIOH3-mod-backups", fresh_ok=True, **kw)
 
 

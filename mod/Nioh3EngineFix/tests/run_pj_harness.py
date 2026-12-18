@@ -1,8 +1,8 @@
-r"""run_pj_harness.py - PJ (PSO journal + prewarm, src/psojournal.cpp) on a real D3D12 WARP device. Not a game test.
+r"""run_pj_harness.py - PJ (PSO journal + prewarm, ../perf/psojournal.cpp) on a real D3D12 WARP device. Not a game test.
 
     py -I tests/run_pj_harness.py
 
-Builds tests/pj_harness.cpp with the real src/psojournal.cpp + src/psoswap.cpp + src/skipfx_ini.cpp (the device reaches
+Builds tests/pj_harness.cpp with the real ../perf/psojournal.cpp + ../perf/psoswap.cpp + ../perf/skipfx_ini.cpp (the device reaches
 PJ through psoswap's observe-only D3D12CreateDevice IAT hook, as in the mod; same cl flags as build.bat; MSVC on PATH or
 ..\..\tools\msvc\setup_x64.bat) into %TEMP%\nioh3_pjtest (PJ_TEST_OUT overrides) and runs six "launches" against one
 journal folder: rec (journal), warm (prewarm; descs below PJ equal the engine's), again (no growth), then on copies:
@@ -14,8 +14,9 @@ Scratch defaults to %TEMP% (PJ_TEST_OUT overrides; D: is the stress case). #1602
 "PL closed" timeouts and lost records on the main PC's busy D: HDD: the journal writer and the PL close ran in
 THREAD_MODE_BACKGROUND_BEGIN = very-low I/O priority, which Windows serves only when the disk is otherwise idle, so an
 extending write waited > 10 s and queued records were unwritten at exit. They now run at low CPU + low I/O priority
-(src/psojournal.cpp LowIo); ALL PJ CHECKS OK with scratch on D: as well as on C:.
+(../perf/psojournal.cpp LowIo); ALL PJ CHECKS OK with scratch on D: as well as on C:.
 """
+import sys as _efs_sys, pathlib as _efs_pl; _efs_sys.path.insert(0, str(_efs_pl.Path(__file__).resolve().parents[1] / "tools")); from ef_src import EfSrc  # src/ + feature folders (TASK #186944)
 import os
 import pathlib
 import shutil
@@ -28,14 +29,14 @@ OUT = pathlib.Path(os.environ.get("PJ_TEST_OUT") or os.environ.get("TEMP") or st
 OUT.mkdir(parents=True, exist_ok=True)
 setup = ROOT.parent.parent / "tools" / "msvc" / "setup_x64.bat"
 if not setup.exists():  # git worktree: the portable toolchain lives in the main checkout
-    alt = pathlib.Path(r"C:\nioh3-engine\tools\msvc\setup_x64.bat")
+    alt = pathlib.Path(r"tools\msvc\setup_x64.bat")
     setup = alt if alt.exists() else setup
 pre = ('call "%s" >nul && ' % setup) if setup.exists() else ""
 cmd = pre + (
     'cl /nologo /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE '
-    '"{t}" "{s}\\psojournal.cpp" "{s}\\psoswap.cpp" "{s}\\skipfx_ini.cpp" /Fo"{o}\\\\" /Fe"{o}\\pj_harness.exe" '
+    '"{t}" "{s}\\..\\..\\perf\\psojournal.cpp" "{s}\\..\\..\\perf\\psojournal_ser.cpp" "{s}\\..\\..\\perf\\psojournal_file.cpp" "{s}\\..\\..\\perf\\psojournal_pl.cpp" "{s}\\..\\..\\perf\\psojournal_prewarm.cpp" "{s}\\..\\..\\perf\\psoswap.cpp" "{s}\\..\\..\\perf\\skipfx_ini.cpp" "{s}\\..\\..\\perf\\vrs_capture.cpp" /Fo"{o}\\\\" /Fe"{o}\\pj_harness.exe" '
     '/link d3d12.lib dxgi.lib d3dcompiler.lib kernel32.lib user32.lib'
-).format(o=OUT, s=ROOT / "src", t=ROOT / "tests" / "pj_harness.cpp")
+).format(o=OUT, s=EfSrc(ROOT), t=ROOT / "tests" / "pj_harness.cpp")
 r = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)
 if r.returncode or "warning" in r.stdout:
     print(r.stdout[-4000:], r.stderr[-2000:])

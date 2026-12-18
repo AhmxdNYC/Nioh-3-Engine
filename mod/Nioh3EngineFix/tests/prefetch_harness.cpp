@@ -11,8 +11,9 @@
 // matches nothing and saves into the free slot pf1; PF = 2 records without prefetching and overwrites the matching
 // slot; a corrupt trace is ignored; the replay stops when the game leaves the trace; run merging / repeats.
 //   build+run: py -I tests\run_prefetch_harness.py  ->  "PREFETCH HARNESS: ALL OK"
-#include "../src/readprobe.cpp"
-#include "../src/prefetch.cpp"
+#include "../../loading/readprobe.cpp"
+#include "../../loading/readhook.cpp"
+#include "../../loading/prefetch.cpp"
 
 #include <cstdarg>
 #include <cstdio>
@@ -23,9 +24,9 @@ void NoteRead(int, uint32_t, bool, uint64_t) {}
 uint64_t LastFailEvalQpc() { return 0; }
 }  // namespace loadstats
 namespace readfix {
-int SrMode(const wchar_t*, int* i, bool* w) { if (i) *i = 0; if (w) *w = false; return 0; }
-bool Wants(const wchar_t*) { return false; }
-bool Start(const StartInfo&) { return false; }
+int SrMode(const ioctx::Ctx&, int* i, bool* w) { if (i) *i = 0; if (w) *w = false; return 0; }
+bool Wants(const ioctx::Ctx&) { return false; }
+bool Start(const ioctx::Ctx&) { return false; }
 int __stdcall Read(int, void* h, void* b, unsigned long n, unsigned long* g, void* o) { return ReadFile(h, b, n, g, (LPOVERLAPPED)o); }
 }  // namespace readfix
 
@@ -105,7 +106,7 @@ static void GameRead(const Rd& r) {
         e.ov.Offset = (DWORD)r.off;
         e.ov.OffsetHigh = (DWORD)(r.off >> 32);
         SetLastError(0);
-        const BOOL ok = readprobe::HkReadEx(h, b, r.len, &e.ov, &Done);
+        const BOOL ok = readhook::HkReadEx(h, b, r.len, &e.ov, &Done);
         if (!ok || GetLastError() != 0) ++g_badCalls;
         for (int i = 0; i < 10000 && !e.done; ++i) SleepEx(ok ? 1 : 0, TRUE);
         if (!e.done || e.err || e.got != r.len) ++g_badCalls;
@@ -117,7 +118,7 @@ static void GameRead(const Rd& r) {
         o.OffsetHigh = (DWORD)(r.off >> 32);
         o.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
         DWORD got = 0;
-        BOOL ok = readprobe::HkRead<2>(h, b, r.len, nullptr, &o);
+        BOOL ok = readhook::HkRead<2>(h, b, r.len, nullptr, &o);
         if (!ok && GetLastError() == ERROR_IO_PENDING) ok = GetOverlappedResult(h, &o, &got, TRUE);
         else if (ok) got = (DWORD)o.InternalHigh;
         if (!ok || got != r.len) ++g_badCalls;
@@ -157,7 +158,11 @@ int main() {
     readprobe::g_base = (uintptr_t)iat - 0x38E2000;
     *(void**)(iat + (readprobe::kIatReadFile - 0x38E2000)) = (void*)&ReadFile;
     *(void**)(iat + (readprobe::kIatReadFileEx - 0x38E2000)) = (void*)&ReadFileEx;
-    readprobe::g_pf = true;
+    {
+        readhook::Consumers c;
+        c.prefetch = true;
+        readhook::Set(readprobe::g_base, c);
+    }
 
     GetTempPathW(MAX_PATH, g_root);
     wcscat_s(g_root, L"n3pf_harness\\");

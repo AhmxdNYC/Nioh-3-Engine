@@ -15,7 +15,7 @@
 // Such a chunk passes only if libdeflate's output equals the original raw bytes (full length).
 //   zinflate_test.exe FIXTURE  ->  "ZINFLATE TEST: ALL PASSED"
 #define _CRT_SECURE_NO_WARNINGS
-#include "../src/zinflate.cpp"
+#include "../../loading/zinflate.cpp"
 
 #include <cstdarg>
 #include <cstdlib>
@@ -224,12 +224,12 @@ int main(int argc, char** argv) {
     PutJmp(img + 0xA347D8, (const void*)&FakeSum);
     // Start() refuses here (the fake bodies are not the v2.02 bytes): that is the bytes check working
     {
-        StartInfo si;
+        ioctx::Ctx si;
         si.log = &Log;
         si.base = (uintptr_t)img;
         si.knownBuild = true;
         si.iniPath = L"__no_such_ini__";
-        CHECK(!Start(si) && !Replacement(0), "Start with Inflate missing from the ini must stay off");
+        CHECK(!Start(si, nullptr) && !Replacement(0), "Start with Inflate missing from the ini must stay off");
     }
     g_log = &Log;
     g_base = (uintptr_t)img;

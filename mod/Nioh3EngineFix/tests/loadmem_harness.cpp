@@ -10,7 +10,7 @@
 #include <cstring>
 #include <vector>
 
-#include "../src/loadmem.h"
+#include "../../loading/loadmem.h"
 
 using namespace loadmem::testing;
 

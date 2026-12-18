@@ -15,7 +15,7 @@
 #include <string>
 #include <vector>
 
-#include "../src/psomemo.h"
+#include "../../perf/psomemo.h"
 
 struct Cache {
     void* root;  // +0 (the model's root: replaced on clear)

@@ -200,7 +200,7 @@
    "pattern": "48 8B 0D ?? ?? ?? ?? 48 85 C9 74 07 48 8B 01 48 FF 60 08 32 C0 C3 CC CC 48 8B 0D ??",
    "offset": 0,
    "used_in": [
-    "menu.cpp"
+    "menu/present.h"
    ]
   },
   {
@@ -2303,7 +2303,7 @@
    "pattern": "40 53 48 83 EC 20 48 8B 05 ?? ?? ?? ?? 48 8B 98 90 01 00 00 48 85 DB 74 1D 48 8B 03 48 8B CB FF 90 00 01 00 00 84 C0 74 0D 48 8B 03 48 8B CB FF",
    "offset": 0,
    "used_in": [
-    "menu.cpp"
+    "menu/present.h"
    ]
   },
   {
@@ -3703,7 +3703,7 @@
    "kind": "iat",
    "iat": "XINPUT1_4.dll!#2",
    "used_in": [
-    "menu.cpp"
+    "menu/hooks.h"
    ]
   },
   {
@@ -3767,8 +3767,7 @@
    "addend": 0,
    "what": "lea rdi, [rip + 0x3aecabc]",
    "used_in": [
-    "dllmain.cpp",
-    "replayprof.cpp"
+    "dllmain.cpp"
    ]
   },
   {
@@ -3858,13 +3857,13 @@
   {
    "rva": "0x44C91D0",
    "kind": "global",
-   "pattern": "05 99 A0 F5 01 48 89 01 48 8D 05 ?? ?? ?? ?? 48 89 41 08 48 8B C1 C3 CC",
+   "pattern": "84 C0 0F 85 32 01 00 00 48 8D 05 ?? ?? ?? ?? 48 8D 4C 24 40 48 89 44 24 40 E8 ?? ?? ?? ?? 84 C0",
    "offset": 8,
-   "anchor": "0x1E4FD0A",
+   "anchor": "0x2A34F00",
    "disp_off": 3,
    "insn_len": 7,
    "addend": 0,
-   "what": "lea rax, [rip + 0x29a9c4f]",
+   "what": "lea rax, [rip + disp32]",
    "used_in": [
     "titlegate_core.h"
    ]
@@ -3951,8 +3950,7 @@
    "addend": 0,
    "what": "mov r15, qword ptr [rip + 0x4576148]",
    "used_in": [
-    "dllmain.cpp",
-    "loadstats.cpp"
+    "dllmain.cpp"
    ]
   },
   {
@@ -3994,15 +3992,7 @@
    "addend": 0,
    "what": "mov rcx, qword ptr [rip + 0x48bb984]",
    "used_in": [
-    "bkstats.cpp",
-    "dllmain.cpp",
-    "fwarp.cpp",
-    "gpuprof.cpp",
-    "memstats.cpp",
-    "osd.cpp",
-    "pmode.cpp",
-    "rebar.cpp",
-    "replayprof.cpp"
+    "dllmain.cpp"
    ]
   },
   {
@@ -4016,7 +4006,6 @@
    "addend": 0,
    "what": "mov rax, qword ptr [rip + 0x4579b71]",
    "used_in": [
-    "bkstats.cpp",
     "dllmain.cpp"
    ]
   },
@@ -4117,7 +4106,7 @@
    "addend": 0,
    "what": "mov rax, qword ptr [rip + 0x4341499]",
    "used_in": [
-    "menu.cpp"
+    "menu/present.h"
    ]
   },
   {
@@ -4159,7 +4148,6 @@
    "addend": 0,
    "what": "lea rcx, [rip + 0x459719d]",
    "used_in": [
-    "asyncslots.cpp",
     "dllmain.cpp"
    ]
   },
@@ -4230,8 +4218,7 @@
    "addend": 0,
    "what": "mov rcx, qword ptr [rip + 0x4795d71]",
    "used_in": [
-    "dllmain.cpp",
-    "tour.cpp"
+    "dllmain.cpp"
    ]
   },
   {
@@ -4330,9 +4317,7 @@
    "addend": 0,
    "what": "mov rax, qword ptr [rip + 0x4684349]",
    "used_in": [
-    "dllmain.cpp",
-    "titlegate_core.h",
-    "tour.cpp"
+    "dllmain.cpp"
    ]
   },
   {
@@ -4434,23 +4419,8 @@
    "addend": 0,
    "what": "mov rdx, qword ptr [rip + 0x4714761]",
    "used_in": [
-    "aitimer120.cpp",
-    "fullrate120.cpp",
-    "fwarp.cpp",
-    "groupthink120.cpp",
-    "loadonly.cpp",
-    "loadstats.cpp",
-    "memstats.cpp",
-    "menu.cpp",
-    "osd.cpp",
-    "poolopt.cpp",
-    "prefetch.cpp",
-    "psojournal.cpp",
-    "readfix.cpp",
-    "readprobe.cpp",
-    "titlegate_core.h",
-    "tour.cpp",
-    "vpad.cpp"
+    "menu/freeze.h",
+    "menu/present.h"
    ]
   },
   {

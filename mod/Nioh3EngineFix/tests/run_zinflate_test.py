@@ -1,9 +1,9 @@
-"""run_zinflate_test.py - [Patches] Inflate (src/zinflate.cpp, #108787). Not a game test.
+"""run_zinflate_test.py - [Patches] Inflate (../loading/zinflate.cpp, #108787). Not a game test.
     py -I tests/run_zinflate_test.py
 Writes a fixture with Python zlib in 16 KiB chunks at windowBits 15 (the game's inflateInit_ zlib-header format; levels
 0/1/6/9, default / filtered / huffman-only / RLE / fixed strategies) over random, text, structured-binary, zero and mixed
 buffers, plus invalid streams (bit flips, truncation, wrong adler32, raw deflate, gzip) that Python zlib refuses. Builds
-tests/zinflate_test.cpp (#includes src/zinflate.cpp) with the vendored libdeflate and runs it. Must end ALL PASSED.
+tests/zinflate_test.cpp (#includes ../loading/zinflate.cpp) with the vendored libdeflate and runs it. Must end ALL PASSED.
 """
 import pathlib
 import random
@@ -104,7 +104,7 @@ print("fixture: %d valid, %d invalid chunks" % (len(recs) - bad, bad))
 
 setup = REPO / "tools" / "msvc" / "setup_x64.bat"
 if not setup.exists():  # git worktree: use the main checkout's portable MSVC
-    setup = pathlib.Path(r"C:\nioh3-engine\tools\msvc\setup_x64.bat")
+    setup = pathlib.Path(r"tools\msvc\setup_x64.bat")
 pre = ('call "%s" >nul && ' % setup) if setup.exists() else ""
 LD = ROOT / "third_party" / "libdeflate" / "lib"
 csrc = " ".join('"%s"' % p for p in (LD / "deflate_decompress.c", LD / "zlib_decompress.c", LD / "adler32.c", LD / "utils.c",

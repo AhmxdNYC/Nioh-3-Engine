@@ -78,7 +78,7 @@ static uintptr_t Grva(uint32_t rva) {
     }
     return 0;
 }
-#include "../src/soul_core_swap_game.h"
+#include "../../soul_cores/soul_core_swap_game.h"
 static int g_fail;
 static void expect(int c, const char* m) { if (!c) { fprintf(stderr, "FAIL %s\n", m); g_fail = 1; } }
 static void put_row(int i, uint16_t id, int core) {

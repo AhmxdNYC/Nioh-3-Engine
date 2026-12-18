@@ -2,7 +2,7 @@
 from pathlib import Path
 import subprocess
 here = Path(__file__).resolve().parent
-src = (here.parent / 'src/bosslog.cpp').read_text()
+src = (here.parent / '../boss_rematch/bosslog.cpp').read_text()
 def function(signature):
     start = src.index(signature)
     brace = src.index('{', start)
@@ -20,7 +20,8 @@ pre = r'''
 #include <cassert>
 #include <cstdio>
 #include <intrin.h>
-#include "seal_use_gate.h"
+#include "boss_rematch/seal_use_gate.h"
+#include "shared/soul_core_api.h"  // sc_fast_pose_tail_rate, as bosslog.cpp includes it
 double clockNow=10; uint32_t action=0x7D0; bool airborne=false; float speed=300, drag=0;
 double Now(){return clockNow;} uint64_t FkPlayer(){return 42;}
 bool Rd(uint64_t, uint64_t& a){a=42;return true;}
@@ -37,11 +38,19 @@ std::atomic<bool> g_scForms{true},g_orbHooked{true};
 // Equipment polling is tested separately; expose the current forms toggle here.
 void PickPoll(){} bool ScOn(){return g_scForms.load();}
 std::atomic<float> g_ftMul{8},g_tailMul{4};
-std::atomic<int> g_rtMaxMs{1200},g_rtConfirmMs{200},g_runFadeMs{100},g_runFadeSpeed{200},g_ftLayerLog{0},g_ftN{0};
+std::atomic<int> g_rtMaxMs{1200},g_rtConfirmMs{200},g_runFadeMs{100},g_runFadeSpeed{200},g_ftN{0};
 std::atomic<double> g_rtT0{-100},g_rtAcceptT{-100},g_rtPendingT{-100},g_rtFirstT{-100},g_runFadeAt{0},g_rtClosedT{-100};
 std::atomic<uint32_t> g_rtPendingAct{~0u},g_rtAct{~0u},g_rtClosedAct{~0u},g_ftActs[4],g_acCalls{0};
 std::atomic<uint64_t> g_acCallers[16]; uint64_t g_base=0;
-struct {uint64_t owner=0;} g_fh4;
+struct {uint64_t owner=0,seal=0;double started=0;bool steer=false;} g_fh4;  // Fh4State fields the hooks read (90447e95 MsSteerTick)
+// MsSteerTick (90447e95): FormSteer only runs with a steered form (g_fh4.steer), never set here.
+void FormSteerBoost(uint64_t){} void FormSteerHold(uint64_t,uint64_t,double){}
+// Fast summon (#136502/#143572/#142704/#143939): the real FastPress gate is cut below; no Fast summon press in this fixture.
+std::atomic<bool> g_pickFast{false},g_pickOff{false}; std::atomic<double> g_pickT{-100};
+std::atomic<float> g_fastPlayerMul{2.f}; std::atomic<uint32_t> g_poseActId{0xFFFFFFFF};
+std::atomic<int> g_fastPoseMs{200}; std::atomic<double> g_poseLenMs{0};
+void FastSpawnEarlyTick(uint64_t){} void FastPoseSave(){}
+bool UseFamilyAct(uint32_t a){for(int i=0,n=g_ftN.load();i<n;++i) if(g_ftActs[i].load()==a) return true; return false;}  // no learned seal acts
 double g_throwDoneT=-100;
 float NativeRate(uint64_t,uint8_t,uint8_t){return 1.1f;}
 void* g_ftOrig=(void*)&NativeRate;
@@ -77,8 +86,8 @@ int main(){
 build=here.parent/'build'
 build.mkdir(exist_ok=True)
 unit=build/'item29_hooks.cpp'
-unit.write_text(pre+function('float HkMotionSpeed(')+function('uint64_t HkHasSkill(')+tests)
+unit.write_text(pre+''.join(function(f) for f in ('inline bool FastPress(','float ThrowMul(','static void MsSteerTick(','static void RtPendingTick(','static bool RtOpenTick(','static __forceinline void FastPoseProgress(','static float FastPoseRate(','float HkMotionSpeed('))+function('uint64_t HkHasSkill(')+tests)
 exe=build/'item29_hooks.exe'
-subprocess.run(['cl','/nologo','/EHsc','/std:c++17','/W4','/I'+str(here.parent/'src'),
+subprocess.run(['cl','/nologo','/EHsc','/std:c++17','/W4','/I'+str(here.parent.parent),
                 '/Fo'+str(build/'item29_hooks.obj'),'/Fe'+str(exe),str(unit)],check=True)
 subprocess.run([str(exe)],check=True)

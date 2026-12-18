@@ -1,10 +1,10 @@
-// TASK #137305 (human #137303): soul core -> yokai name chain (src/soul_core_name.h).
+// TASK #137305 (human #137303): soul core -> yokai name chain (src/soul_cores/soul_core_name.h).
 // Part 1: synthetic tables (discovery skips decoys, misses stay 0). Part 2, when the extracted game files exist (argv[1] = repo root):
 // a fake GameData whose item / soul-core / character slots point at the real param files, then every soul core item is walked and
 // printed as 'core<TAB>spawn<TAB>name_id' for soul_core_name_test.py to join with the text dump.
 #include <stdio.h>
 #include <stdlib.h>
-#include "../src/soul_core_name.h"
+#include "../../soul_cores/soul_core_name.h"
 static int g_fail;
 static void expect(int cond, const char* msg) { if (!cond) { fprintf(stderr, "FAIL %s\n", msg); g_fail = 1; } }
 // fake address space: only registered blocks are readable (the game's SEH-guarded reads fail the same way past a table's end)

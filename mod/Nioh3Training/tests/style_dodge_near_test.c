@@ -1,6 +1,6 @@
 // style_dodge_near.h: Samurai Dodge! distance rule and the late sidestep (human 2026-12-04).
 #include <stdio.h>
-#include "../src/style_dodge_near.h"
+#include "../../style_meter/style_dodge_near.h"
 static int g_checks;
 #define CHECK(x) do { if (!(x)) { printf("FAIL line %d: %s\n", __LINE__, #x); return 1; } ++g_checks; } while (0)
 #define DT 16.7

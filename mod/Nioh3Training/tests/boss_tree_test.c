@@ -1,4 +1,4 @@
-// TASK #154225: [BossTree] edited boss behaviour trees (src/boss_tree.h). No game access. Build + run (asserts on, -O0):
+// TASK #154225: [BossTree] edited boss behaviour trees (src/boss_ai/boss_tree.h). No game access. Build + run (asserts on, -O0):
 //   py -m ziglang cc -target x86_64-windows-gnu -O0 -fms-extensions -Xclang -fasync-exceptions tests/boss_tree_test.c -o %TEMP%/bt.exe && %TEMP%/bt.exe
 // (1) CRC32 = zlib's; ini Edit parse.
 // (2) KTBT walk of a synthetic tree that has every field kind (name, name2, debug string, extra array, a node with 130 values = the
@@ -21,7 +21,7 @@ static char g_dir[MAX_PATH];
 static char g_last[512]; static int g_nlog;
 static void Log(const char* f, ...) { va_list a; va_start(a, f); vsnprintf(g_last, sizeof g_last, f, a); va_end(a); ++g_nlog; printf("  log: %s\n", g_last); }
 static int Nioh3Training_BossName(uint32_t chr, char* out, int cap) { if (chr != 22178) return 0; snprintf(out, (size_t)cap, "Yamagata"); return 1; }
-#include "../src/boss_tree.h"
+#include "../../training/boss_ai/boss_tree.h"
 
 // ---- synthetic tree ----
 static uint8_t T[4096]; static size_t TN; static size_t g_off42;

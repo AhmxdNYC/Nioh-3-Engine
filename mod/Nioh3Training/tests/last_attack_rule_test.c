@@ -8,7 +8,7 @@
 #include <stdlib.h>
 #undef NDEBUG
 #include <assert.h>
-#include "../src/auto_moves_cmp.h"
+#include "../../training/moves/auto_moves_cmp.h"
 #include "../../move_catalog.h"
 #include "../../move_last_rule.h"
 static uint8_t* ReadAll(const char* rel, uint32_t* n) {

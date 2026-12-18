@@ -15,7 +15,7 @@
 #include <cstring>
 #include <thread>
 
-#include "../src/vpad.h"
+#include "../../input/vpad.h"
 
 static DWORD WINAPI FakeXInput(DWORD, XINPUT_STATE*) { return ERROR_DEVICE_NOT_CONNECTED; }  // no real pad
 using XI_t = DWORD(WINAPI*)(DWORD, XINPUT_STATE*);

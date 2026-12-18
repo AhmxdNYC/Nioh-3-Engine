@@ -7,11 +7,11 @@ import re
 import sys
 
 root = Path(__file__).resolve().parents[1]
-src = root / "src"
-rm = (src / "rematch.cpp").read_text(encoding="utf-8", errors="replace")
-sp = (src / "sub_pages_menu.h").read_text(encoding="utf-8", errors="replace")
-ps = (src / "practice_stats_menu.h").read_text(encoding="utf-8", errors="replace")
-pd = (src / "page_defaults_menu.h").read_text(encoding="utf-8", errors="replace")
+src = root.parent  # mod/: Boss Rematch sources live in boss_rematch/ + the feature folders (TASK #186944)
+rm = (src / "boss_rematch" / "rematch.cpp").read_text(encoding="utf-8", errors="replace")
+sp = (src / "boss_rematch" / "menu" / "sub_pages_menu.h").read_text(encoding="utf-8", errors="replace")
+ps = (src / "practice" / "practice_stats_menu.h").read_text(encoding="utf-8", errors="replace")
+pd = (src / "boss_rematch" / "menu" / "page_defaults_menu.h").read_text(encoding="utf-8", errors="replace")
 fails, checks = [], 0
 
 
@@ -62,7 +62,7 @@ check("if (SubAddPage(add)) { add(kItBack); return n; }" in rm, "sub pages must 
 
 # 3. Page ids unique across the add-on (a reused id would open the wrong page).
 ids = {}
-for f in src.glob("*.*"):
+for f in [g for d in ("boss_rematch", "soul_cores", "practice", "style_meter", "boss_vitals") for g in (src / d).rglob("*.*")]:  # BR feature folders (TASK #186060, #186944)
     for name, val in re.findall(r"\b(u[A-Z]\w*)\s*=\s*(\d{3})\b", f.read_text(encoding="utf-8", errors="replace")):
         if name in ids and ids[name] != val:
             fails.append("page %s declared twice (%s, %s)" % (name, ids[name], val))

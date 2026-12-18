@@ -4,7 +4,7 @@
 #include <cassert>
 #include <cstdio>
 #include <cstring>
-#include "../src/seal_data_hits.h"
+#include "../../boss_rematch/seal_data_hits.h"
 static void Act(SdhLiveTab& t, uint16_t id, bool hit, uint16_t srcEnd, uint16_t next, bool untimed = false) {
     const int i = t.n++; t.id[i] = id; t.hit[i] = hit; t.srcEnd[i] = srcEnd; t.next[i] = next; t.untimed[i] = untimed;
 }

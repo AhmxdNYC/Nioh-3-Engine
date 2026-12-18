@@ -1,5 +1,5 @@
 // Offline decisions for the resume hold (#75648). No game, no save bytes.
-#include "../src/rematch_core.h"
+#include "../../boss_rematch/rematch_core.h"
 #include <cstdio>
 
 static int g_n = 0, g_fail = 0;

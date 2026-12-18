@@ -2,7 +2,7 @@
 #include <cstdio>
 #include <cstring>
 
-#include "../src/sonypad_core.h"
+#include "../../input/sonypad_core.h"
 
 using namespace sonypad_core;
 

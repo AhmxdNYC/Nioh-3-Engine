@@ -156,29 +156,48 @@ def build(asi_dir, loader_zip, out):
     return check(out)
 
 
+REQUIRED_LAYOUT2 = (
+    "dinput8.dll", "LICENSE-UltimateASILoader.txt", "Nioh3Engine.asi", "Common/Core.dll",
+    "Performance/EngineFix/Nioh3EngineFix.dll", "Performance/EngineFix/Nioh3EngineFix.ini",
+    "Mods/Training/Nioh3Training.dll", "Mods/Training/Nioh3Training.ini",
+    "Mods/BossRematch/Nioh3BossRematch.dll", "Mods/BossRematch/Nioh3BossRematch.ini",
+    "Mods/CamKi/Nioh3CamKiProbe.dll", "Mods/CamKi/Nioh3CamKiProbe.ini",
+    "Mods/SoulCores/Nioh3SoulCores.dll",
+    "install_mod.py", "Install-Mod.cmd", "install-mod.sh", "INSTALL.txt", "SHA256SUMS.txt",
+)
+
+
 def check(path):
     with zipfile.ZipFile(path) as z:
         names = set(z.namelist())
-        missing = [n for n in REQUIRED if n not in names]
+        is_layout2 = "Nioh3Engine.asi" in names and "Common/Core.dll" in names
+        missing = [n for n in (REQUIRED_LAYOUT2 if is_layout2 else REQUIRED) if n not in names]
         bad = []
         if "SHA256SUMS.txt" in names:
             for line in z.read("SHA256SUMS.txt").decode().splitlines():
+                if not line.strip():
+                    continue
                 digest, name = line.split(maxsplit=1)
+                name = name.lstrip("*").replace("\\", "/")
                 if name in names and sha(z.read(name)) != digest:
                     bad.append(name)
         stale = None
-        if "Nioh3BossRematch.asi" in names:
+        br_name = "Mods/BossRematch/Nioh3BossRematch.dll" if is_layout2 else "Nioh3BossRematch.asi"
+        if br_name in names:
             try:
-                refuse_stale_boss_rematch(z.read("Nioh3BossRematch.asi"))
+                refuse_stale_boss_rematch(z.read(br_name))
             except ValueError as exc:
                 stale = str(exc)
+        if is_layout2 and not stale and "Mods/SoulCores/Nioh3SoulCores.dll" in names:
+            if b"Nioh3SoulCores_CcGetApi" not in z.read("Mods/SoulCores/Nioh3SoulCores.dll"):
+                stale = "Mods/SoulCores/Nioh3SoulCores.dll missing Nioh3SoulCores_CcGetApi"
     if missing or bad:
         print(f"FAIL {path}: missing {missing} checksum-mismatch {bad}")
         return 1
     if stale:
         print(f"FAIL {path}: {stale}")
         return 1
-    print(f"PASS {path}: fresh-install zip complete ({len(names)} files, loader + installer + settings), "
+    print(f"PASS {path}: fresh-install zip complete ({'layout 2, ' if is_layout2 else ''}{len(names)} files, loader + installer + settings), "
           f"sha256 {sha(pathlib.Path(path).read_bytes())[:8]}")
     return 0
 

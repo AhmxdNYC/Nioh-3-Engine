@@ -1,7 +1,7 @@
 #include <assert.h>
 #include <stdio.h>
-#include "../src/frame_meter_ki.h"
-#include "../src/autobind.h"
+#include "../../frame_meter/frame_meter_ki.h"
+#include "../../training/autobind/autobind.h"
 int main(void) {
  assert(AbHumanFamily("CP_HUMAN_COMMON")==1 && AbHumanFamily("CP_HUMAN_KATANA")==2 && !AbHumanFamily("CE_BOSS"));
  assert(AbComposedHuman(0,1,1,80,100));
