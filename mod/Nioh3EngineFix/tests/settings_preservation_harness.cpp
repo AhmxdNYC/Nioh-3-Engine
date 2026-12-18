@@ -29,6 +29,9 @@ int wmain(int argc, wchar_t** argv) {
     std::vector<uint8_t> memory(0x5300000, 0);
     *reinterpret_cast<int*>(memory.data() + 0x45BB008) = _wtoi(argv[3]);
     const auto snapshot = memory;
+    // test8: [Menu] TabOrder / TabHidden load (a hand-written "Menu" in TabHidden is dropped: it can never be hidden)
+    WritePrivateProfileStringW(L"Menu", L"TabOrder", L" Outfits | Mods |Outfits", ini.c_str());
+    WritePrivateProfileStringW(L"Menu", L"TabHidden", L"menu|Hotkeys", ini.c_str());
     menu::Host host;
     host.iniPath = ini.c_str();
     host.base = memory.data();
@@ -36,6 +39,9 @@ int wmain(int argc, wchar_t** argv) {
     host.wine = _wtoi(argv[2]) != 0;
     menu::Configure(host);
     Require(ReadFileBytes(config) == before, "startup preserved exact config bytes");
+    Require(menu::g_cfg.tabOrder == "Outfits|Mods" && menu::g_cfg.tabHidden == "Hotkeys", "tab order / hidden tabs loaded from the INI");
+    menu::g_cfg.tabOrder = "Saves|QoL & Visuals|Mods";
+    menu::g_cfg.tabHidden = "Report/Notes|Optimize";
     Require(menu::ReadOnly(menu::kFg), "FG row is read-only");
     for (int dir : {-1, 0, 1}) menu::Change(menu::kFg, dir);
     Require(memory == snapshot, "FG input preserved game settings and dirty byte");
@@ -52,6 +58,13 @@ int wmain(int argc, wchar_t** argv) {
     Require(menu::g_saveState == 2, "own-INI save completed");
     Require(GetPrivateProfileIntW(L"Patches", L"WorkerCap", 0, ini.c_str()) == 7,
             "own-INI choice persisted");
+    {
+        wchar_t tb[256];
+        GetPrivateProfileStringW(L"Menu", L"TabOrder", L"", tb, 256, ini.c_str());
+        Require(!wcscmp(tb, L"Saves|QoL & Visuals|Mods"), "tab order saved to the INI");
+        GetPrivateProfileStringW(L"Menu", L"TabHidden", L"", tb, 256, ini.c_str());
+        Require(!wcscmp(tb, L"Report/Notes|Optimize"), "hidden tabs saved to the INI");
+    }
     Require(ReadFileBytes(config) == edited, "save preserved newer config bytes");
     Require(memory == snapshot, "save preserved game settings and dirty byte");
     Require(DllMain(nullptr, DLL_PROCESS_DETACH, reinterpret_cast<void*>(1)) != FALSE,

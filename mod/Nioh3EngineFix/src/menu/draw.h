@@ -747,6 +747,29 @@ static bool PutNavRows(P& put, Row (&body)[128], int& nb, int& selRow, const int
         put(body, nb, 128, id == g_sel ? "> Mod Menu" : "  Mod Menu", "", "A: open", cWhite, cCyan, id == g_sel, false);
         return true;
     }
+    if ((id >= kTabOrderRowFirst && id < kTabOrderRowFirst + kTabOrderRowMax) || id == kTabOrderResetRow) {
+        if (id == kTabOrderRowFirst) put(body, nb, 128, "Top tabs (order & visibility)", "", "", cCyan, cWhite, false, false);
+        if (id == g_sel) selRow = nb;
+        char lab[80], val[48];
+        uint32_t vc = cGray;
+        if (id == kTabOrderResetRow) {
+            snprintf(lab, sizeof lab, "%sReset tab order", id == g_sel ? "> " : "  ");
+            snprintf(val, sizeof val, "A: reset");
+            vc = cCyan;
+        } else {
+            PackTab all[kMaxPacks];
+            const int n = BuildAllPackTabs(all, kMaxPacks);
+            const int i = id - kTabOrderRowFirst;
+            const std::string label = i < n ? all[i].label : std::string("?");
+            const bool hidden = taborder::Hidden(g_cfg.tabHidden, label);
+            snprintf(lab, sizeof lab, "%s%d. %s", id == g_sel ? "> " : "  ", i + 1, label.c_str());
+            snprintf(val, sizeof val, "%s%s%s", i > 0 ? "< " : "  ", taborder::Same(label, taborder::kLocked) ? "always shown" : hidden ? "hidden" : "shown",
+                     i + 1 < n ? " >" : "  ");
+            vc = hidden ? cDim : cGreen;
+        }
+        put(body, nb, 128, lab, "", val, id == g_sel ? cWhite : cGray, vc, id == g_sel, false);
+        return true;
+    }
     if (id >= kMenuDockRow && id <= kMenuResetRow) {
         if (id == kMenuDockRow) put(body, nb, 128, "Layout & Position", "", "", cCyan, cWhite, false, false);
         if (id == g_sel) selRow = nb;
@@ -1280,6 +1303,12 @@ static bool ExplainInfoRows(char (&what)[320], char (&effect)[320]) {
         snprintf(effect, sizeof(effect), "Applies live across all tabs. A returns to 0%% (top). Saved on close.");
     } else if (g_sel == kMenuResetRow) {
         snprintf(what, sizeof(what), "Restore default mod menu layout: Right dock, 84 cols (~8 tabs), 66%% height, top edge, auto text size.");
+        snprintf(effect, sizeof(effect), "Applies immediately. Saved when you close the menu.");
+    } else if (g_sel >= kTabOrderRowFirst && g_sel < kTabOrderRowFirst + kTabOrderRowMax) {
+        snprintf(what, sizeof(what), "Top tab order: Left / Right moves this tab earlier or later on the top strip. A hides or shows it (Menu always stays, it holds this setting).");
+        snprintf(effect, sizeof(effect), "Applies live to the LB / RB strip; hidden tabs are skipped. Saved when you close the menu ([Menu] TabOrder / TabHidden).");
+    } else if (g_sel == kTabOrderResetRow) {
+        snprintf(what, sizeof(what), "Restore the default top tab order and show every tab again.");
         snprintf(effect, sizeof(effect), "Applies immediately. Saved when you close the menu.");
     } else if (g_sel == kReportTabRow) {
         snprintf(what, sizeof(what), "Report & Support: send a bug report, toggle Share data, check for updates, or temporarily disable mods.");

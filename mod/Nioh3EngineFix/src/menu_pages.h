@@ -112,7 +112,10 @@ constexpr int kOutfitOrigRow = kOutfitsTabRow + 1;               // "Original lo
 constexpr int kOutfitRowFirst = kOutfitOrigRow + 1;
 constexpr int kOutfitRowMax = 24;                                 // == outfits::kMaxOutfits (static_assert in menu.cpp)
 constexpr int kPtclTabRow = kOutfitRowFirst + kOutfitRowMax;     // QoL & Visuals -> Particles sub-tab
-constexpr int kMenuRowCap = kPtclTabRow + 1;
+constexpr int kTabOrderRowFirst = kPtclTabRow + 1;            // Menu -> Mod Menu: one row per top tab (move / hide)
+constexpr int kTabOrderRowMax = 48;                            // == kMaxPacks (static_assert in menu/actions.h)
+constexpr int kTabOrderResetRow = kTabOrderRowFirst + kTabOrderRowMax;  // "Reset tab order"
+constexpr int kMenuRowCap = kTabOrderResetRow + 1;
 static_assert(patchnotes::kReleaseN <= kPatchRelMax, "patch notes: more releases than menu rows (gen_patch_notes.py KEEP)");
 inline int g_patchRel = 0;  // release shown on pPatchRelease
 const char* ModTabTitle(int i);  // menu/modtabs.h (TASK #197309)

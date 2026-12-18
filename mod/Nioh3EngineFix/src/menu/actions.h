@@ -2,6 +2,17 @@
 const char* SrcName(LONG src) { return src == 1 ? g_cfg.keyName : src == 2 ? "controller gesture" : src == 3 ? "Esc x3" : "?"; }
 
 void ClearPackSubMemory();
+bool OpenTabDest(int next, const char* how);
+constexpr int kMaxPacks = 48;
+constexpr int kMaxPackSubs = 32;
+struct PackTab {
+    std::string label;
+    int subs[kMaxPackSubs] = {};
+    int subCount = 0;
+};
+int BuildPackTabs(PackTab* out, int cap);
+int BuildAllPackTabs(PackTab* out, int cap);
+static void EnterFirstVisibleTab();
 void EnterFirstTab() {
     ClearPackSubMemory();
     g_pages.Reset();
@@ -10,6 +21,7 @@ void EnterFirstTab() {
         modtabs::g_note[0] = 0;
         g_sel = kModsTabRow;
         EnterPage(pModsList);
+        EnterFirstVisibleTab();  // [Menu] TabOrder / TabHidden may put another tab first
     } else {
         g_sel = kPageRow + pSettings;
     }
@@ -521,6 +533,39 @@ void Change(int id, int dir) {
         }
         return;
     }
+    if (id >= kTabOrderRowFirst && id < kTabOrderRowFirst + kTabOrderRowMax) {  // Menu -> Mod Menu: Top tabs
+        PackTab all[kMaxPacks];
+        const int n = BuildAllPackTabs(all, kMaxPacks);
+        const int i = id - kTabOrderRowFirst;
+        if (i >= n) return;
+        const std::string label = all[i].label;
+        if (dir == 0) {
+            if (taborder::Same(label, taborder::kLocked)) {
+                MLOG("Menu tabs: %s can't be hidden", label.c_str());
+                return;
+            }
+            g_cfg.tabHidden = taborder::Toggle(g_cfg.tabHidden, label);
+            MLOG("Menu tabs: %s %s", label.c_str(), taborder::Hidden(g_cfg.tabHidden, label) ? "hidden" : "shown");
+        } else {
+            std::vector<std::string> cur;
+            for (int j = 0; j < n; ++j) cur.push_back(all[j].label);
+            g_cfg.tabOrder = taborder::Move(cur, label, dir);
+            const int j = i + (dir < 0 ? -1 : 1);
+            if (j >= 0 && j < n) g_sel = kTabOrderRowFirst + j;  // the selection follows the moved tab
+            MLOG("Menu tabs: %s moved %s", label.c_str(), dir < 0 ? "earlier" : "later");
+        }
+        g_dirty = true;
+        return;
+    }
+    if (id == kTabOrderResetRow) {
+        if (dir == 0) {
+            g_cfg.tabOrder.clear();
+            g_cfg.tabHidden.clear();
+            g_dirty = true;
+            MLOG("Menu tabs: default order, all shown");
+        }
+        return;
+    }
     if (id == kReportTabRow) { if (dir >= 0) EnterPage(pReportTab); return; }
     if (id == kHotkeysTabRow) { if (dir >= 0) { hotkeys::Refresh(); EnterPage(pHotkeys); } return; }
     if (id >= kHotkeyRowFirst && id < kHotkeyRowFirst + kHotkeyRowMax) { if (dir == 0) hotkeys::Refresh(); return; }
@@ -853,13 +898,6 @@ const char* TabShort(int id) {
     return PageName(pg);
 }
 
-constexpr int kMaxPacks = 48;
-constexpr int kMaxPackSubs = 32;
-struct PackTab {
-    std::string label;
-    int subs[kMaxPackSubs] = {};
-    int subCount = 0;
-};
 inline std::vector<std::pair<std::string, int>> g_packLastSub;
 void ClearPackSubMemory() { g_packLastSub.clear(); }
 static void RememberPackSub(const std::string& label, int dest) {
@@ -878,7 +916,7 @@ static int RecallPackSub(const PackTab& pack) {
     return pack.subCount > 0 ? pack.subs[0] : 0;
 }
 
-int BuildPackTabs(PackTab* out, int cap) {
+static int BuildDefaultPackTabs(PackTab* out, int cap) {
     int n = 0;
     auto pushPack = [&](const std::string& label) -> PackTab* {
         if (n >= cap) return nullptr;
@@ -919,10 +957,10 @@ int BuildPackTabs(PackTab* out, int cap) {
         addRankModTabs(p, 1);  // e.g. Weather & Sky
         addSub(p, kPageRow + pOvLook);
         if (HideHudSettingRow() >= 0) addSub(p, kPageRow + pOvHud);
-        addSub(p, kOutfitsTabRow);  // outfit mods Mod Forge turned on, worn live (menu/outfits.h)
         addSub(p, kQolTabRow);
         addSub(p, kPtclTabRow);
     }
+    if (PackTab* p = pushPack("Outfits")) addSub(p, kOutfitsTabRow);  // outfit mods Mod Forge turned on, worn live (menu/outfits.h)
 
     if (PackTab* p = pushPack("HUD & Meters")) {
         if (HostedModLoaded(kStyleRow)) addSub(p, kStyleRow);
@@ -968,6 +1006,27 @@ int BuildPackTabs(PackTab* out, int cap) {
         if (PackTab* p = pushPack("Saves")) addSub(p, kSaveFilesRow);
     }
     return n;
+}
+
+static_assert(kTabOrderRowMax == kMaxPacks, "one Mod Menu order row per possible top tab");
+
+// Top tabs in the player's order ([Menu] TabOrder), hidden ones ([Menu] TabHidden) left out unless keepHidden
+// (the Mod Menu page lists them all so they can be shown again). menu/taborder.h has the rules.
+static int ArrangePackTabs(PackTab* out, int cap, bool keepHidden) {
+    PackTab def[kMaxPacks];
+    const int n = BuildDefaultPackTabs(def, std::min(cap, kMaxPacks));
+    std::string labels[kMaxPacks];
+    for (int i = 0; i < n; ++i) labels[i] = def[i].label;
+    int idx[kMaxPacks];
+    const int k = taborder::Arrange(labels, n, g_cfg.tabOrder, g_cfg.tabHidden, keepHidden, idx);
+    for (int i = 0; i < k; ++i) out[i] = def[idx[i]];
+    return k;
+}
+int BuildPackTabs(PackTab* out, int cap) { return ArrangePackTabs(out, cap, false); }
+int BuildAllPackTabs(PackTab* out, int cap) { return ArrangePackTabs(out, cap, true); }
+int TopTabCount() {
+    PackTab all[kMaxPacks];
+    return BuildAllPackTabs(all, kMaxPacks);
 }
 
 // The active sub-tab / destination row ID for the currently displayed page.
@@ -1038,19 +1097,29 @@ void DrawTabBar(float x, float y, int cols, float cw, float lineH, float sc, flo
             AddHit(kHitPackNext, 1, rx, y - sc, 3.f * cw, lineH);
         }
     }
+    // Any number of tabs at any width: the strip scrolls with the current tab ("<3" / "5>" = tabs off each side),
+    // and a label longer than the strip can hold (a custom pack name on an 800p handheld) is shortened with "..".
+    constexpr int kMarkW = 3;
+    const int maxLab = std::max(4, innerCols - 2 - 2 * kMarkW);
     int lens[kMaxPacks];
-    for (int i = 0; i < n; ++i) lens[i] = (int)packs[i].label.size();
+    for (int i = 0; i < n; ++i) lens[i] = std::min((int)packs[i].label.size(), maxLab);
     menu_nav::TabSeg seg[kMaxPacks];
     bool moreL = false, moreR = false;
-    const int k = menu_nav::TabBar(lens, n, ci, innerCols, seg, moreL, moreR);
+    const int k = menu_nav::TabBar(lens, n, ci, innerCols, seg, moreL, moreR, kMarkW);
     if (moreL) {
-        osd::DrawText(innerX, y, "<", ms::Fade(cDim, a), sc);
-        AddHit(kHitPackPrev, -1, innerX, y - sc, cw * 1.5f, lineH);
+        char m[8];
+        snprintf(m, sizeof m, "<%d", std::min(seg[0].tab, 99));
+        osd::DrawText(innerX, y, m, ms::Fade(cDim, a), sc);
+        AddHit(kHitPackPrev, -1, innerX, y - sc, cw * 2.5f, lineH);
     }
     for (int i = 0; i < k; ++i) {
         const bool on = seg[i].tab == ci;
         char b[64];
-        snprintf(b, sizeof b, " %s ", packs[seg[i].tab].label.c_str());
+        const std::string& full = packs[seg[i].tab].label;
+        if ((int)full.size() > lens[seg[i].tab])
+            snprintf(b, sizeof b, " %.*s.. ", std::max(0, lens[seg[i].tab] - 2), full.c_str());
+        else
+            snprintf(b, sizeof b, " %s ", full.c_str());
         const float sx = innerX + (float)seg[i].col * cw;
         const float sw = (float)seg[i].len * cw;
         const bool hov = AddHit(kHitPack, seg[i].tab, sx, y - sc, sw, lineH) && !on;
@@ -1065,9 +1134,12 @@ void DrawTabBar(float x, float y, int cols, float cw, float lineH, float sc, flo
         osd::DrawText(sx, y, b, ms::Fade(on ? ms::kAccent : hov ? cWhite : cGray, a), sc);
     }
     if (moreR) {
-        const float mx = innerX + (float)(innerCols - 1) * cw;
-        osd::DrawText(mx, y, ">", ms::Fade(cDim, a), sc);
-        AddHit(kHitPackNext, 1, mx - cw * 0.5f, y - sc, cw * 1.5f, lineH);
+        char m[8];
+        const int right = std::min(n - 1 - seg[k - 1].tab, 99);
+        snprintf(m, sizeof m, "%d>", right);
+        const float mx = innerX + (float)(innerCols - (int)strlen(m)) * cw;
+        osd::DrawText(mx, y, m, ms::Fade(cDim, a), sc);
+        AddHit(kHitPackNext, 1, mx - cw * 0.5f, y - sc, cw * 2.5f, lineH);
     }
 }
 
@@ -1180,6 +1252,19 @@ void SwitchTab(int dir) {
         }
     }
     EnterFirstTab();
+}
+
+// Menu open / Home: the first tab of the strip (Mods unless the player moved or hid it).
+static void EnterFirstVisibleTab() {
+    PackTab packs[kMaxPacks];
+    const int n = BuildPackTabs(packs, kMaxPacks);
+    const int cur = CurrentDest();
+    for (int i = 0; i < n; ++i) {
+        for (int j = 0; j < packs[i].subCount; ++j)
+            if (packs[i].subs[j] == cur) return;  // already on the first openable tab
+        for (int j = 0; j < packs[i].subCount; ++j)
+            if (OpenTabDest(packs[i].subs[j], "first tab")) return;
+    }
 }
 
 // LT / RT (or [ / ] on keyboard) step across sub-tabs inside the active Pack tab.
