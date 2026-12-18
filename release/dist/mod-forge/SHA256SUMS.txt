@@ -1,3 +1,0 @@
-2732e4c3d5fe6ec30950d13ece4799721c0219e9fb8d1c38ff9cabdad4d5850f  Nioh3-Emergency-Capture.cmd
-8d9ad895343a251b5ae5de09ecaf739b641fa8fb7e3ae0d44fab4d77db11dfab  Nioh3-Mod-Forge-Linux.tar.gz
-d9586881a23682db277d26b9defee73dfe53cd9b7912e5cd2193c99c0232f54c  Nioh3ModForge.exe
