@@ -335,6 +335,28 @@ static void PauseGateSnapshot(bool ctlShown, uint32_t ctlAgg) {
                                g_gameMenuStick ? 1 : 0);
     }
 }
+// Outfits tab: apply a picked outfit on the first frame the field is safe (menu/outfits.h). Needs the game's menu and
+// control-off signals (PauseDetect), so it only runs on a build those were verified on.
+static void OutfitsTick(ULONGLONG t) {
+    if (!outfits::g_pending) return;
+    outfits::g_log = g_host.log;
+    const bool signals = g_host.knownBuild && g_host.base && g_ctlSigOk;
+    outfits::Resolve(g_host.base, signals ? g_host.findSig : nullptr);
+    static int (*form)() = nullptr;
+    static ULONGLONG nextLook = 0;
+    if (!form && t >= nextLook) {
+        nextLook = t + 2000;
+        if (HMODULE m = N3ModW(L"Nioh3BossRematch"))
+            form = reinterpret_cast<int (*)()>(GetProcAddress(m, "Nioh3BossRematch_PadBlockActive"));
+    }
+    outfits::Gate g;
+    g.sitesOk = signals;
+    g.gameMenu = g_gameMenuOpen != 0;
+    g.controlOff = g_ctlOff != 0;
+    g.online = !g_host.onlineNow || g_host.onlineNow();  // no detector: treat as online (never change the look)
+    g.soulCoreForm = form && form() != 0;
+    outfits::Tick(g, g_host.playerNow ? g_host.playerNow() : -1);
+}
 void PauseDetect(ULONGLONG t) {
     if (!g_host.knownBuild || !g_host.base) return;
     uint64_t gp = 0;
@@ -412,6 +434,12 @@ void RowLabel(int id, char* out, int cap) {
     else if (id == kPlayerRow) snprintf(out, (size_t)cap, "Player");
     else if (id == kQolTabRow) snprintf(out, (size_t)cap, "QoL Settings");
     else if (id == kHotkeysTabRow) snprintf(out, (size_t)cap, "Active Hotkeys");
+    else if (id == kOutfitsTabRow) snprintf(out, (size_t)cap, "Outfits");
+    else if (id == kOutfitOrigRow) snprintf(out, (size_t)cap, "Original look");
+    else if (id >= kOutfitRowFirst && id < kOutfitRowFirst + kOutfitRowMax) {
+        const int idx = id - kOutfitRowFirst;
+        snprintf(out, (size_t)cap, "%s", idx < outfits::g_count ? outfits::g_list[idx].name : "outfit");
+    }
     else if (id >= kHotkeyRowFirst && id < kHotkeyRowFirst + kHotkeyRowMax) {
         const int idx = id - kHotkeyRowFirst;
         snprintf(out, (size_t)cap, "%s", idx < hotkeys::Count() ? hotkeys::g_entries[idx].action.c_str() : "hotkey");
@@ -548,6 +576,7 @@ void OnPresentImpl() {
     OwnPolling(t);
     SampleRates(t);
     PauseDetect(t);  // also feeds the frame-generation status row (why FG is paused)
+    OutfitsTick(t);  // Outfits tab: a picked outfit is put on here, on a safe frame
     ProcessRemote();  // vpad pipe: 'menu get / set' (1.7.37)
     ProcessShrineReload();  // Shrine launcher live settings reload (zero-I/O fast path)
     // The add-on opened its own menu (arena Return gate page): the host draws and drives it, so open the host menu on the Rematch page.

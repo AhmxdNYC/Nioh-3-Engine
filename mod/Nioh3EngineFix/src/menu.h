@@ -97,6 +97,10 @@ struct Host {
     const char* (*gpStatus)(char* buf, size_t n) = nullptr;  // GP profiler: frame ms + top 5 passes (empty = off)
     volatile uint8_t* autoContinue = nullptr;     // autocont.cpp live switch (1 = skip the post-load tip page's press); nullptr = not installed
     long (*autoContinueCount)() = nullptr;        // times the tip page's confirm check was answered by the switch
+    // Outfits tab (menu/outfits.h)
+    bool (*onlineNow)() = nullptr;                // online / co-op session now (VRR online guard's detector; fault = true)
+    int (*playerNow)() = nullptr;                 // 1 local player loaded, 0 none, -1 can't tell
+    int (*findSig)(const char* sig, uint8_t** first) = nullptr;  // matches of a signature in Nioh3.exe code (2 = 2+)
 };
 
 // dllmain: copies the host description and reads [Menu]. Cheap; installs nothing.

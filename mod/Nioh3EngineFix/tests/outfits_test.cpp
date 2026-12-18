@@ -1,0 +1,148 @@
+// outfits_test.cpp - Outfits tab logic (src/outfits_core.h): list parsing, state site decode on the real 3.00.02 bytes,
+// wear / switch / original look on the appearance-state words, the saved record round trip, and the safety gate.
+#include "../src/outfits_core.h"
+
+#include <cstdio>
+#include <cstring>
+#include <initializer_list>
+
+using namespace outfits;
+
+static int g_fail = 0;
+#define CHECK(c)                                                    \
+    do {                                                            \
+        if (!(c)) {                                                 \
+            std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); \
+            ++g_fail;                                               \
+        }                                                           \
+    } while (0)
+
+static void TestParse() {
+    const char* tsv =
+        "# shrine-outfits v1\n"
+        "outfit\talice\tAlice\tF\tHead, Body\tb140:2b2f,f687:07b7,c91f:403b,b7e5:09a9\r\n"
+        "outfit\tbad\tNo picks\tFM\tx\t0:2b2f,12:1234,zz:0df9\n"         // id 0, not an armor key, bad hex: all dropped
+        "outfit\tdup\tDup\tFM\t\t1:0df9,2:0df9,3:2b2f\n"                // second head pick dropped
+        "outfit\tutf\tCaf\xC3\xA9 \xE2\x80\x94 x\tM\tr\tabcd:09a9\n"      // UTF-8 -> '?', ASCII kept
+        "other\tline\n"
+        "outfit\t\tNoSlug\tF\t\t1:0df9\n";
+    Outfit o[8];
+    const int n = ParseList(tsv, o, 8);
+    CHECK(n == 3);
+    CHECK(!strcmp(o[0].slug, "alice") && !strcmp(o[0].name, "Alice") && o[0].female && !o[0].male);
+    CHECK(!strcmp(o[0].replaces, "Head, Body"));
+    CHECK(o[0].n == 4 && o[0].p[0].id == 0xB140 && o[0].p[0].slot == 0x2B2F && o[0].p[3].id == 0xB7E5 && o[0].p[3].slot == 0x09A9);
+    CHECK(!strcmp(o[1].slug, "dup") && o[1].n == 2 && o[1].p[0].id == 1 && o[1].p[1].slot == 0x2B2F && o[1].female && o[1].male);
+    CHECK(!strcmp(o[2].name, "Caf? ? x") && o[2].male && !o[2].female);
+    CHECK(ParseList(tsv, o, 1) == 1);
+    CHECK(ParseList(nullptr, o, 8) == 0 && ParseList("", o, 8) == 0);
+}
+
+static void TestDecode() {
+    // 3.00.02 bytes at 25CB668 (tests/test_outfit_patterns.py checks the same site in both dumps)
+    const uint8_t b[39] = {0x48, 0x8b, 0x0d, 0x31, 0x97, 0x8e, 0x02, 0x45, 0x33, 0xc9, 0x8b, 0x97, 0xb4, 0x14, 0x00, 0x00,
+                           0x44, 0x8b, 0xc0, 0x48, 0x8b, 0x09, 0x48, 0x81, 0xc1, 0xf0, 0xf9, 0x23, 0x00, 0xe8, 0xba, 0xe4,
+                           0xb7, 0xfe, 0xe8, 0xe1, 0xeb, 0x00, 0x00};
+    StateSite s;
+    CHECK(DecodeStateSite(b, 0x25CB668, s));
+    CHECK(s.global == 0x4EB4DA0 && s.off == 0x23F9F0 && s.setWord == 0x1149B44 && s.refresh == 0x25DA270);
+    uint8_t c[39];
+    memcpy(c, b, sizeof c);
+    c[34] = 0x90;
+    CHECK(!DecodeStateSite(c, 0x25CB668, s));
+    memcpy(c, b, sizeof c);
+    c[25] = 0x10; c[26] = 0; c[27] = 0; c[28] = 0;  // tiny offset: not a data field
+    CHECK(!DecodeStateSite(c, 0x25CB668, s));
+}
+
+static Outfit Make(const char* slug, std::initializer_list<Pick> picks) {
+    Outfit o;
+    snprintf(o.slug, sizeof o.slug, "%s", slug);
+    snprintf(o.name, sizeof o.name, "%s", slug);
+    for (const Pick& p : picks) o.p[o.n++] = p;
+    return o;
+}
+
+static void TestWear() {
+    uint16_t w[kSets][kWords] = {};
+    w[0][0x21] = 0x1111;  // the player already uses the game's own appearance change on the body
+    w[1][0x21] = 0x2222;
+    w[0][0x05] = 0x7777;  // a weapon row: never touched
+    Saved sv;
+    const Outfit a = Make("a", {{0xA001, 0x2B2F}, {0xA002, 0x07B7}});
+    const int ia[2] = {0x21, 0x22};
+    CHECK(Wear(w, sv, a, ia) == 4);
+    CHECK(w[0][0x21] == 0xA001 && w[1][0x21] == 0xA001 && w[0][0x22] == 0xA002 && w[1][0x22] == 0xA002);
+    CHECK(!strcmp(sv.worn, "a") && sv.orig[0][0x21] == 0x1111 && sv.orig[1][0x21] == 0x2222 && sv.orig[0][0x22] == 0);
+    // switch to b (legs only): a's slots go back first
+    const Outfit b = Make("b", {{0xB001, 0x09A9}});
+    const int ib[1] = {0x24};
+    CHECK(Wear(w, sv, b, ib) == 2);
+    CHECK(w[0][0x21] == 0x1111 && w[1][0x21] == 0x2222 && w[0][0x22] == 0 && w[0][0x24] == 0xB001 && !strcmp(sv.worn, "b"));
+    // wear b again: the original stays the player's, not our own value
+    CHECK(Wear(w, sv, b, ib) == 2 && sv.orig[0][0x24] == 0);
+    // the player changes legs in the game's own menu meanwhile: Original look leaves that alone
+    w[1][0x24] = 0x3333;
+    CHECK(Restore(w, sv) == 1);
+    CHECK(w[0][0x24] == 0 && w[1][0x24] == 0x3333 && sv.worn[0] == 0 && w[0][0x05] == 0x7777);
+    CHECK(Restore(w, sv) == 0);
+    // slot index outside the armor rows (or -1: unknown key on this build) -> nothing wearable, nothing changed
+    const int bad[2] = {-1, 0x05};
+    Saved sv2;
+    CHECK(Wear(w, sv2, a, bad) == 0 && sv2.worn[0] == 0 && w[0][0x05] == 0x7777);
+}
+
+static void TestSaved() {
+    uint16_t w[kSets][kWords] = {};
+    w[0][0x20] = 0x0042;
+    Saved sv;
+    const Outfit a = Make("alice", {{0xB140, 0x0DF9}, {0xF687, 0x2B2F}});
+    const int ia[2] = {0x20, 0x21};
+    Wear(w, sv, a, ia);
+    char buf[4096];
+    CHECK(FormatSaved(sv, buf, sizeof buf) > 0);
+    Saved back;
+    ParseSaved(buf, back);
+    CHECK(!strcmp(back.worn, "alice"));
+    CHECK(memcmp(back.touched, sv.touched, sizeof sv.touched) == 0 && memcmp(back.orig, sv.orig, sizeof sv.orig) == 0 &&
+          memcmp(back.wrote, sv.wrote, sizeof sv.wrote) == 0);
+    CHECK(Restore(w, back) == 4 && w[0][0x20] == 0x0042 && w[1][0x21] == 0);
+    // junk / out-of-range lines are ignored
+    ParseSaved("worn=x\r\n0:5=1:2\n2:20=1:2\n0:20=1:0\nzz\n1:27=ffff:ab\n", back);
+    int touched = 0;
+    for (auto& s : back.touched)
+        for (bool t : s) touched += t;
+    CHECK(!strcmp(back.worn, "x") && touched == 1 && back.orig[1][0x27] == 0xFFFF && back.wrote[1][0x27] == 0xAB);
+    ParseSaved(nullptr, back);
+    CHECK(back.worn[0] == 0);
+}
+
+static void TestGate() {
+    Gate g;
+    CHECK(!strcmp(Blocked(g), "not available on this game version"));
+    g.sitesOk = true;
+    CHECK(!strcmp(Blocked(g), "load your save first"));
+    g.haveState = g.player = true;
+    CHECK(!strcmp(Blocked(g), ""));
+    g.controlOff = true;
+    CHECK(!strcmp(Blocked(g), "wait until you have control"));
+    g.gameMenu = true;
+    CHECK(!strcmp(Blocked(g), "close the game's menu first"));
+    g.soulCoreForm = true;
+    CHECK(!strcmp(Blocked(g), "not during a Soul Core transformation"));
+    g.online = true;
+    CHECK(!strcmp(Blocked(g), "not while playing online"));
+    Gate h;
+    h.sitesOk = h.haveState = true;  // a loaded save but no player (title screen): wait
+    CHECK(Blocked(h)[0] != 0);
+}
+
+int main() {
+    TestParse();
+    TestDecode();
+    TestWear();
+    TestSaved();
+    TestGate();
+    std::printf("outfits_test: %s\n", g_fail ? "FAIL" : "ok");
+    return g_fail ? 1 : 0;
+}

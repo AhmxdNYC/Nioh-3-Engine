@@ -1429,6 +1429,27 @@ static bool OnlineNow(bool* fault) {
         return true;  // can't read -> treat as online
     }
 }
+// Outfits tab (menu/outfits.h): online detector, "is a player loaded", and a one-shot signature scan of the game's code.
+static bool MenuOnlineNow() {
+    bool fault;
+    return OnlineNow(&fault);
+}
+static int MenuPlayerNow() {
+    const uint32_t r = Grva(0x4745348);  // player table pointer (aitimer120.cpp / tour.cpp kPlayerTabPtr)
+    if (!r) return -1;
+    __try {
+        const uintptr_t t = *reinterpret_cast<const uintptr_t*>(g_base + r);
+        if (!t) return 0;
+        return *reinterpret_cast<const uintptr_t*>(t + gamerva::g_playerSlot0Off) ? 1 : 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return -1;
+    }
+}
+static int MenuFindSig(const char* sig, uint8_t** first) {
+    patcher::Pattern p;
+    if (!g_base || !patcher::ParsePattern(sig, p)) return 0;
+    return patcher::FindPattern(p, patcher::ExecRanges(g_base), first);
+}
 static DWORD WINAPI VrrOnlineWatch(LPVOID) {
     const int ticksToRearm = 50;  // 5 s of clean polls before restoring (a flicker must not re-arm mid-session)
     bool suspended = false;
@@ -3821,6 +3842,9 @@ DWORD WINAPI Worker(LPVOID) {
         mh.base = g_base;
         mh.knownBuild = known;
         mh.wine = wine != nullptr;
+        mh.onlineNow = &MenuOnlineNow;
+        mh.playerNow = &MenuPlayerNow;
+        mh.findSig = &MenuFindSig;
         if (vrrDone) {
             mh.vrrEnable = reinterpret_cast<volatile uint32_t*>(&vrr_enable);
             mh.vrrUserEnable = &g_vrrUserEnable;

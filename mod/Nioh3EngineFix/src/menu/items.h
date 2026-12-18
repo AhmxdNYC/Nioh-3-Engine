@@ -528,6 +528,8 @@ inline int Move(const std::wstring& dir, bool off) {
 }  // namespace reversemods
 #include "modtabs.h"  // TASK #197309: needs reversemods::GameDir
 #include "hotkeys.h"  // Active Hotkeys tab across built-in and installed mods
+#include "outfits.h"  // Outfits tab (outfit mods Mod Forge turned on)
+static_assert(kOutfitRowMax == outfits::kMaxOutfits, "one menu row per outfit");
 char g_reverseNote[200] = "A twice: mod OFF from the next start. Saves stay.";
 uint64_t g_reverseConfirmAt = 0;
 std::wstring g_reverseDir;  // tests point this at a temp folder; empty = the game folder
@@ -677,6 +679,13 @@ int PageRowsBody(int* out, bool selectable) {
         const int hc = hotkeys::Count();
         for (int i = 0; i < hc && i < kHotkeyRowMax; ++i) add(kHotkeyRowFirst + i);
         if (!hc) add(kHotkeysTabRow);  // empty-state placeholder row so selection always has a valid target
+        return n;
+    }
+    if (g_pages.page == pOutfits) {  // Dedicated 'Outfits' tab: outfit mods Mod Forge turned on + Original look
+        const int oc = outfits::g_count;
+        for (int i = 0; i < oc && i < kOutfitRowMax; ++i) add(kOutfitRowFirst + i);
+        if (oc) add(kOutfitOrigRow);
+        else add(kOutfitsTabRow);  // empty-state row
         return n;
     }
     if (g_pages.page == pPatchRelease) {

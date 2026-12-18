@@ -53,6 +53,10 @@ int main() {
  g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pCamera);
  osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);CHECK(CurrentIs("[QoL & Visuals]")&&SubIs("[Camera]")&&Find(" Color Filter ")>=0&&Find(" QoL ")>=0);
  g_pressed=N_SUB_PREV;OnPresentImpl();CHECK(g_pages.page==pQolGeneral&&CurrentTab()==kQolTabRow);
+ // LT from QoL -> Outfits (outfit mods Mod Forge turned on; none in the test folder: the empty-state row), RT back
+ g_pressed=N_SUB_PREV;OnPresentImpl();CHECK(g_pages.page==pOutfits&&CurrentTab()==kOutfitsTabRow);
+ osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);CHECK(SubIs("[Outfits]")&&FindSub("No outfits")>=0);
+ g_pressed=N_SUB_NEXT;OnPresentImpl();CHECK(g_pages.page==pQolGeneral&&CurrentTab()==kQolTabRow);
  osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);CHECK(CurrentIs("[QoL & Visuals]")&&SubIs("[QoL]")&&FindSub("Skip load tip")>=0&&FindSub("Particle amount")>=0);
  // RB -> HUD & Meters
  g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pOvFrameMeter);

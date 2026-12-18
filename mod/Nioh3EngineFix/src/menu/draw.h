@@ -801,6 +801,26 @@ static bool PutNavRows(P& put, Row (&body)[128], int& nb, int& selRow, const int
             put(body, nb, 128, id == g_sel ? "> Active Hotkeys" : "  Active Hotkeys", "", "A: open", cWhite, cCyan, id == g_sel, false);
         return true;
     }
+    if (id == kOutfitsTabRow) {
+        if (id == g_sel) selRow = nb;
+        if (g_pages.page == pOutfits)
+            put(body, nb, 128, id == g_sel ? "> No outfits - turn one on in Mod Forge" : "  No outfits - turn one on in Mod Forge", "", "A: refresh", cGray, cDim, id == g_sel, false);
+        else
+            put(body, nb, 128, id == g_sel ? "> Outfits" : "  Outfits", "", "A: open", cWhite, cCyan, id == g_sel, false);
+        return true;
+    }
+    if (id == kOutfitOrigRow || (id >= kOutfitRowFirst && id < kOutfitRowFirst + kOutfitRowMax)) {
+        const int idx = id - kOutfitRowFirst;
+        const bool orig = id == kOutfitOrigRow;
+        if (!orig && idx >= outfits::g_count) return true;
+        const char* worn = outfits::g_saved.worn;
+        const bool on = orig ? !worn[0] : !strcmp(worn, outfits::g_list[idx].slug);
+        if (id == g_sel) selRow = nb;
+        char lab[112];
+        snprintf(lab, sizeof lab, "%s%s", id == g_sel ? "> " : "  ", orig ? "Original look" : outfits::g_list[idx].name);
+        put(body, nb, 128, lab, on ? "Wearing" : "", "A: wear", id == g_sel ? cWhite : cGray, on ? cGreen : cDim, id == g_sel, false);
+        return true;
+    }
     if (id >= kHotkeyRowFirst && id < kHotkeyRowFirst + kHotkeyRowMax) {
         const int idx = id - kHotkeyRowFirst;
         if (idx >= 0 && idx < hotkeys::Count()) {
@@ -1267,6 +1287,19 @@ static bool ExplainInfoRows(char (&what)[320], char (&effect)[320]) {
     } else if (g_sel == kHotkeysTabRow) {
         snprintf(what, sizeof(what), "Active Hotkeys: view every currently enabled hotkey across your active mods and which mod owns it.");
         snprintf(effect, sizeof(effect), "Rebind, resolve conflicts, or disable hotkeys in Nioh 3 Mod Forge -> Keybinds.");
+    } else if (g_sel == kOutfitsTabRow) {
+        snprintf(what, sizeof(what), "Outfits: wear an outfit mod you turned on in Mod Forge, right now, without equipping its armor. %s",
+                 outfits::g_status);
+        snprintf(effect, sizeof(effect), "Turn outfits on in Nioh 3 Mod Forge -> Outfits, then A / Enter here to refresh the list.");
+    } else if (g_sel == kOutfitOrigRow) {
+        snprintf(what, sizeof(what), "Original look: put back the armor look you had before picking an outfit here. %s", outfits::g_status);
+        snprintf(effect, sizeof(effect), "Applies when you are in control in the field (not online, in a menu, a cutscene or a Soul Core form).");
+    } else if (g_sel >= kOutfitRowFirst && g_sel < kOutfitRowFirst + kOutfitRowMax && g_sel - kOutfitRowFirst < outfits::g_count) {
+        const auto& o = outfits::g_list[g_sel - kOutfitRowFirst];
+        snprintf(what, sizeof(what), "%s%s%s. %s", o.name, o.replaces[0] ? " - replaces " : "", o.replaces,
+                 o.female && !o.male ? "Made for female characters (others keep their own look). " : "");
+        snprintf(effect, sizeof(effect), "%s%sShows this armor's look over what you wear (the game's appearance change; saved with your save).",
+                 outfits::g_status, outfits::g_status[0] ? " " : "");
     } else if (g_sel >= kHotkeyRowFirst && g_sel < kHotkeyRowFirst + kHotkeyRowMax) {
         const int idx = g_sel - kHotkeyRowFirst;
         if (idx >= 0 && idx < hotkeys::Count()) {

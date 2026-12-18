@@ -524,6 +524,9 @@ void Change(int id, int dir) {
     if (id == kReportTabRow) { if (dir >= 0) EnterPage(pReportTab); return; }
     if (id == kHotkeysTabRow) { if (dir >= 0) { hotkeys::Refresh(); EnterPage(pHotkeys); } return; }
     if (id >= kHotkeyRowFirst && id < kHotkeyRowFirst + kHotkeyRowMax) { if (dir == 0) hotkeys::Refresh(); return; }
+    if (id == kOutfitsTabRow) { if (dir >= 0) { outfits::Refresh(); if (g_pages.page != pOutfits) EnterPage(pOutfits); } return; }
+    if (id == kOutfitOrigRow) { if (dir == 0) outfits::Request(-1); return; }
+    if (id >= kOutfitRowFirst && id < kOutfitRowFirst + kOutfitRowMax) { if (dir == 0 && id - kOutfitRowFirst < outfits::g_count) outfits::Request(id - kOutfitRowFirst + 1); return; }
     if (id == kQolTabRow) { if (dir >= 0) EnterPage(pQolGeneral); return; }
     if (id == kPatchNotesRow) { if (dir >= 0) { LoadPatchOwnRefs(); EnterPage(pPatchNotes); } return; }
     if (id >= kPatchRelFirst && id < kPatchRelFirst + patchnotes::kReleaseN) {
@@ -782,7 +785,7 @@ void MovePage(int dir) {
 //   custom mod packs or standalone installed mods, Mods, Saves, Menu, Report, Notes).
 // - Row 2 (LT / RT or [ / ]): Sub-tabs inside any pack that has 2+ mods/sections (hidden on 1-sub packs).
 bool IsTabRow(int id) { return IsHostedRow(id) || id == kSaveFilesRow || id == kPatchNotesRow || (id >= kPageRow && id < kBackRow) ||
-                               id == kModsTabRow || id == kMenuLayoutTabRow || id == kReportTabRow || id == kHotkeysTabRow || id == kQolTabRow ||
+                               id == kModsTabRow || id == kMenuLayoutTabRow || id == kReportTabRow || id == kHotkeysTabRow || id == kOutfitsTabRow || id == kQolTabRow ||
                                (id >= kModTabFirst && id < kModTabFirst + kModTabMax); }
 int TabRows(int* out) {
     const int page = g_pages.page;
@@ -800,6 +803,7 @@ const char* TabName(int id) {
     if (id == kMenuLayoutTabRow) return "Mod Menu";
     if (id == kReportTabRow) return "Report & Support";
     if (id == kHotkeysTabRow) return "Active Hotkeys";
+    if (id == kOutfitsTabRow) return "Outfits";
     if (id == kQolTabRow) return "QoL Settings";
     if (id == kStyleRow) return "Style Meter";
     if (id == kSoulCoresRow) return "Soul Cores";
@@ -823,6 +827,7 @@ const char* TabShort(int id) {
     if (id == kMenuLayoutTabRow) return "Menu";
     if (id == kReportTabRow) return "Report";
     if (id == kHotkeysTabRow) return "Hotkeys";
+    if (id == kOutfitsTabRow) return "Outfits";
     if (id >= kModTabFirst && id < kModTabFirst + kModTabMax) return ModTabTitle(id - kModTabFirst);
     const int pg = id - kPageRow;
     if (pg == pSettings) return "Presets";
@@ -907,6 +912,7 @@ int BuildPackTabs(PackTab* out, int cap) {
         addRankModTabs(p, 1);  // e.g. Weather & Sky
         addSub(p, kPageRow + pOvLook);
         if (HideHudSettingRow() >= 0) addSub(p, kPageRow + pOvHud);
+        addSub(p, kOutfitsTabRow);  // outfit mods Mod Forge turned on, worn live (menu/outfits.h)
         addSub(p, kQolTabRow);
     }
 
@@ -967,6 +973,7 @@ int CurrentDest() {
     if (pg == pMenuLayout) return kMenuLayoutTabRow;
     if (pg == pReportTab) return kReportTabRow;
     if (pg == pHotkeys) return kHotkeysTabRow;
+    if (pg == pOutfits) return kOutfitsTabRow;
     if (pg == pPatchNotes || pg == pPatchRelease) return kPatchNotesRow;
     if (pg == pSaveFiles || pg == pSaveActions) return kSaveFilesRow;
     if (pg == pVrsTune) return kPageRow + pSGpu;

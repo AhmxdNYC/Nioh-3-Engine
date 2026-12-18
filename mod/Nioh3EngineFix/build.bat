@@ -83,6 +83,8 @@ rem GH #331: game menu / control-off signal checks tolerate the per-build disp32
 build\ripsig_test.exe || exit /b 1
 rem GH #330: every feature of the 3.00.01 report finds its code by pattern on 3.00.01 and 3.00.02 (skips without the dumps)
 where py >nul 2>nul && py -I tests\test_r330_relocation.py || exit /b 1
+rem Outfits tab: the two signatures are unique on 3.00.02 and 3.00.01 and decode to the hand-found sites (skips without the dumps)
+where py >nul 2>nul && py -I tests\test_outfit_patterns.py || exit /b 1
 
 rem #155425 stale-ini fix: missing [Patches] keys read as shipped, one-time CpuFixDefaultV flip of stale 0s (no game/device).
 if not exist build\ptsh mkdir build\ptsh
@@ -110,6 +112,8 @@ build\ailog_test.exe || exit /b 1
 rem GroupTimer120 (Groupthink timer count per real time at the 120 fps cap): stock values at full speed, 60 counts/s at any fps, thunk run in the game's value code (no game).
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\groupthink120_test.exe /Fobuild\ptsh\ tests\groupthink120_test.cpp || exit /b 1
 build\groupthink120_test.exe || exit /b 1
+%INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\outfits_test.exe /Fobuild\ptsh\ tests\outfits_test.cpp || exit /b 1
+build\outfits_test.exe || exit /b 1
 rem CharHelpWait (#170620): help loop on a fake job pool (phase-6 jobs once each, shallower jobs never taken) + site bytes vs the dump when present.
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\charhelp_test.exe /Fobuild\ptsh\ tests\charhelp_test.cpp || exit /b 1
 build\charhelp_test.exe || exit /b 1
