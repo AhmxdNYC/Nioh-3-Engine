@@ -11,6 +11,7 @@
 
 #include "../../fps120/groupthink120_calc.h"
 #include "../../fps120/groupthink120_thunk.h"
+#include "../../fps120/groupthink120_retarget.h"
 
 using namespace groupthink120;
 
@@ -119,6 +120,31 @@ int main() {
     // unwind lookup resolves the thunk
     DWORD64 img = 0;
     CHECK(RtlLookupFunctionEntry((DWORD64)(page + 0x800 + 6), &img, nullptr) != nullptr, "unwind lookup");
+
+    // RetargetCall: the call site's offset in its 16-byte line decides how it is written. v2.02 +23D81A3 (3), 3.00.01
+    // +265A8C7 (7): whole call; 3.00.02 +265BE5F (15): rel32 only (was "call write failed"); 13: neither fits -> frozen
+    {
+        uint8_t* buf = (uint8_t*)VirtualAlloc(nullptr, 4096, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
+        struct Case { int off; RetargetHow want; } rcases[] = {{0x1A3 % 16 + 0x40, kRetargetWhole}, {0x8C7 % 16 + 0x80, kRetargetWhole},
+                                                         {0xE5F % 16 + 0xC0, kRetargetRel32}, {0x10D, kRetargetFrozen}};
+        for (const Case& c : rcases) {
+            uint8_t* site = buf + c.off;
+            memset(site - 8, 0x90, 32);
+            const uint8_t stock[5] = {0xE8, 0x50, 0x67, 0xE3, 0xFD};
+            memcpy(site, stock, 5);
+            const uintptr_t to = (uintptr_t)buf + 0x800;
+            const RetargetHow how = RetargetCall((uintptr_t)site, to);
+            int32_t newRel = 0;
+            memcpy(&newRel, site + 1, 4);
+            CHECK(how == c.want, "offset %X: how %d, want %d", c.off, (int)how, (int)c.want);
+            CHECK(site[0] == 0xE8 && (uintptr_t)site + 5 + newRel == to, "offset %X: call does not reach the thunk", c.off);
+            CHECK(site[-1] == 0x90 && site[5] == 0x90, "offset %X: neighbours touched", c.off);
+        }
+        uint8_t* notcall = buf + 0x200;
+        notcall[0] = 0x90;
+        CHECK(RetargetCall((uintptr_t)notcall, (uintptr_t)buf + 0x800) == kRetargetFailed && notcall[0] == 0x90, "non-call written");
+        VirtualFree(buf, 0, MEM_RELEASE);
+    }
 
     printf(g_fail ? "groupthink120_test: %d FAILED\n" : "groupthink120_test: PASS\n", g_fail);
     return g_fail ? 1 : 0;

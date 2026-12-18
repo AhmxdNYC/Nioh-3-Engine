@@ -213,6 +213,18 @@ def main():
             runs.append(feat)
             print("%-26s OK on 3.00.01 and 3.00.02" % feat)
     print("%d/%d #330 features resolve on 3.00.01 and 3.00.02; %d explained skips" % (len(runs), len(FEATURES), len(EXPLAINED_SKIPS)))
+    # GroupTimer120 writes its call (rvas 0x23D81A3) with one interlocked write: the whole 5 bytes or, when they straddle
+    # (3.00.02 +265BE5F was "call write failed"), the rel32 alone (fps120/groupthink120_retarget.h). Both builds must fit one.
+    call = next(e for e in json.loads((MOD / "rvas.json").read_text(encoding="utf-8"))["rvas"] if e["rva"].upper() == "0X23D81A3")
+    for name, img in (("3.00.02", new), ("3.00.01", old)):
+        a, why = resolve_rva(img, call)
+        def fits(x, n):
+            return x + n <= (x & ~7) + 8 or x + n <= (x & ~15) + 16
+        ok = a is not None and img.b[a] == 0xE8 and (fits(a, 5) or fits(a + 1, 4))
+        if not ok:
+            bad_total += 1
+        print("GroupTimer120 call write  %s on %s (+%X, %s)" % ("OK" if ok else "FAIL", name, a or 0,
+              "not found: %s" % why if a is None else "whole call" if fits(a, 5) else "rel32 only" if fits(a + 1, 4) else "straddles"))
     return 1 if bad_total else 0
 
 
