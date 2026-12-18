@@ -588,7 +588,7 @@ void Start(const StartInfo& info) {
     g_log = info.log;
     g_base = info.base;
     if (!g_log || !g_base) return;
-    g_mode = (int)GetPrivateProfileIntW(L"Debug", L"AssetLog", 1, info.iniPath);
+    g_mode = (int)GetPrivateProfileIntW(L"Debug", L"AssetLog", 0, info.iniPath);
     g_hs.mode = g_mode;
     LARGE_INTEGER f;
     QueryPerformanceFrequency(&f);

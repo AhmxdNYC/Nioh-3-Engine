@@ -195,7 +195,7 @@
 //   list cut inside SynUploadCbvTable (never leaves a slot on a block of the retired list); CBF ([Patches] CBF = 0, test only,
 //   live Tuning.CBF / CBF_QUEUE / CBMODE bits 32 + 64): CB ring staged in system memory, one batched copy per game submission
 //   into a VRAM ring the CBVs point at (cbvstage.cpp)
-#define MOD_VERSION "2.0.11-test8"
+#define MOD_VERSION "2.0.12"
 
 // ---- symbols shared with caves.asm -----------------------------------------------------------------------------
 extern "C" {
@@ -4159,7 +4159,7 @@ DWORD WINAPI Worker(LPVOID) {
             // read sites with the probe (if readprobe::Start turned it on) and LoadStats feed as further consumers
             readhook::Start(io, lsOn);
         }
-        {  // LOADTIME (always on, polling) + ASSETS ([Debug] AssetLog = 1: failures + 30 s summary); report sections
+        {  // LOADTIME (always on, polling) + ASSETS ([Debug] AssetLog = 1, default 0: failures + 30 s summary); report sections
             assetlog::StartInfo al;
             al.log = &Log;
             al.iniPath = iniPath.c_str();

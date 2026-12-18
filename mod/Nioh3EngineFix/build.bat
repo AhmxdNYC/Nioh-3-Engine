@@ -416,7 +416,7 @@ rem v1.9.x (release line): the test objs go to build\ptsh\ and the asi links thi
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\devremoved.obj ..\crash_guards\devremoved.cpp || exit /b 1
 %INC% cl /nologo /EHsc /std:c++17 /W3 /DUNICODE /D_UNICODE /Febuild\devremoved_test.exe /Fobuild\ptsh\ tests\devremoved_test.cpp ..\crash_guards\devremoved.cpp || exit /b 1
 build\devremoved_test.exe || exit /b 1
-rem LOADTIME + ASSETS (assetlog.cpp; [Debug] AssetLog = 1): per-load times, asset failures / slow / Mod Forge loads for reports
+rem LOADTIME + ASSETS (assetlog.cpp; hooks only with [Debug] AssetLog = 1, default 0): per-load times, asset failures / slow / Mod Forge loads for reports
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\assetlog.obj src\assetlog.cpp || exit /b 1
 if not exist build\alt mkdir build\alt
 %INC% cl /nologo /Od /EHsc /std:c++17 /W4 /UNDEBUG /Febuild\assetlog_test.exe /Fobuild\alt\ tests\assetlog_test.cpp || exit /b 1
