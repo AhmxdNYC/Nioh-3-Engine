@@ -203,6 +203,7 @@ inline constexpr Entry kEntries[] = {
     {"ExtraPerf", "XLOD", "0"},
     {"ExtraPerf", "XTER", "0"},
     {"ExtraPerf", "XPRT", "0"},
+    {"ExtraPerf", "XPRTMode", "0"},
     {"ExtraPerf", "XAO", "0"},
     {"ExtraPerf", "XPOST", "0"},
     {"ExtraPerf", "XFOGS", "0"},
