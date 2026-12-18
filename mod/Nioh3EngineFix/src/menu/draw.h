@@ -113,7 +113,7 @@ float DrawCornerNote(unsigned W, unsigned H, const char* text, uint32_t color) {
     osd::DrawText(x + pad, y + pad, text, color, sc);
     if (hasUpdate) {
         osd::DrawText(x + pad, y + pad + lineH, update, cGold, sc);
-        if (strncmp(update, "Game folder:", 12) != 0)
+        if (strncmp(update, "Game folder:", 12) != 0 && strncmp(update, "Nioh 3 is", 9) != 0)  // #330: the game-version note is not a link
             PollUpdateHint(W, H, x, y + pad + lineH, w, lineH);
     }
     return sc;

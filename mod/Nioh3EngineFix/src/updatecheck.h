@@ -13,4 +13,8 @@ void OpenPage(); // fixed website + module-folder updater selection, asynchronou
 bool RunningUnderWine();
 bool CopyFolderNotice(char* dst, size_t capacity, bool focused);
 bool CopyNotice(char* dst, size_t capacity);
+// #330: the game exe is not the build the fixes target (older or newer Nioh 3). Shown in the menu corner note when no
+// mod update is pending. stamp = the exe's TimeDateStamp; known = the newest build the fixes target.
+void SetGameBuild(unsigned long stamp, unsigned long known, bool isKnownBuild);
+const char* GameBuildNotice(unsigned long stamp, unsigned long known, bool isKnownBuild);
 }

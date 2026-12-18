@@ -13,6 +13,7 @@ namespace updatecheck {
 namespace {
 SRWLOCK g_lock = SRWLOCK_INIT;
 char g_notice[128]{};
+char g_gameNotice[160]{};
 char g_folderNotice[2048]{};
 ULONGLONG g_folderUntil=0;
 std::atomic<bool> g_busy{false};
@@ -300,8 +301,21 @@ bool CopyNotice(char* dst,size_t capacity) {
     if(!dst||!capacity) return false;
     dst[0]='\0';
     if(!TryAcquireSRWLockShared(&g_lock)) return false;
-    std::snprintf(dst,capacity,"%s",g_notice);
+    std::snprintf(dst,capacity,"%s",g_notice[0]?g_notice:g_gameNotice);  // a pending mod update wins; else the game-version note
     ReleaseSRWLockShared(&g_lock);
     return dst[0]!=0;
+}
+const char* GameBuildNotice(unsigned long stamp,unsigned long known,bool isKnownBuild) {
+    if(isKnownBuild||!stamp||!known||stamp==known) return "";
+    if(stamp<known) return stamp==0x6B1FC343ul
+        ? "Nioh 3 is out of date (3.00.01): update it in Steam to turn on all fixes"
+        : "Nioh 3 is out of date: update it in Steam to turn on all fixes";
+    return "Nioh 3 is newer than this mod: some fixes wait for a mod update";
+}
+void SetGameBuild(unsigned long stamp,unsigned long known,bool isKnownBuild) {
+    const char* t=GameBuildNotice(stamp,known,isKnownBuild);
+    AcquireSRWLockExclusive(&g_lock);
+    std::snprintf(g_gameNotice,sizeof(g_gameNotice),"%s",t);
+    ReleaseSRWLockExclusive(&g_lock);
 }
 }

@@ -2005,6 +2005,8 @@ DWORD WINAPI Worker(LPVOID) {
         known ? "known build (DLC2)" : "UNKNOWN BUILD");
     // every fixed game address goes through Grva() (gamerva.h): identity here on v2.02, pattern lookup on another build
     gamerva::Init((uintptr_t)g_base, known, &Log);
+    updatecheck::SetGameBuild(nt->FileHeader.TimeDateStamp, N3KB_STAMP, known);  // #330: menu note when Nioh 3 is older/newer than the fixes target
+    if (!known) Log("game version note: %s", updatecheck::GameBuildNotice(nt->FileHeader.TimeDateStamp, N3KB_STAMP, known));
     if (!known) {
         // #94070: say which kind of variant this is; the safe, byte-verified groups stay on either way
         Log("exe variant: TimeDateStamp %08lX / SizeOfImage %zu (%s); known is %08X / %u", nt->FileHeader.TimeDateStamp, g_imageSize,
