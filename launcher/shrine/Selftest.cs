@@ -2648,6 +2648,20 @@ namespace Shrine {
             foreach (string f in new[] { order31, arc31, inf31, fpPath, Path.Combine(adir, BodyPartMasks.StateFileName) }) File.Delete(f);
             RdbSkins.RefreshBodyMasksIfStale(g);
             Check(File.Exists(order31) && File.Exists(fpPath), "Enabled masked outfits with no layer at all (older Mod Forge) get one on start");
+            {   // test7: Mod Forge started while the game runs: the mask layer waits, an old Outfits tab file is still refreshed
+                var prevRun = LiveBridge.GameRunningOverride;
+                string tsvP = Path.Combine(g, OutfitWardrobe.FileName);
+                File.WriteAllText(tsvP, "# outfit\tslug\tname\tsex\treplaces\titem-id:slot-key (hex)\n");
+                File.Delete(fpPath);
+                LiveBridge.GameRunningOverride = () => true;
+                RdbSkins.RefreshBodyMasksIfStale(g);
+                bool layerWaited = !File.Exists(fpPath);
+                bool tsvKept = File.Exists(tsvP);
+                LiveBridge.GameRunningOverride = prevRun;
+                RdbSkins.RefreshBodyMasksIfStale(g);
+                Check(layerWaited && tsvKept && File.Exists(fpPath),
+                      "Mod Forge start while the game runs: the mask layer is left for later, the Outfits tab file is refreshed in place (never deleted)");
+            }
             VanillaLaunch.EnterVanillaMode(g);
             RdbSkins.RefreshBodyMasksIfStale(g);
             Check(!File.Exists(order31) && !File.Exists(arc31) && !File.Exists(fpPath), "Mod Forge start never brings the mask layer back in vanilla mode");

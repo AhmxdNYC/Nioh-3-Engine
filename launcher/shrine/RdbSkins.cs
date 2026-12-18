@@ -915,8 +915,18 @@ namespace Shrine {
         // Vanilla mode keeps everything off.
         public static void RefreshBodyMasksIfStale(string root) {
             try {
-                if (string.IsNullOrEmpty(root) || !Directory.Exists(root) || LiveBridge.IsGameRunning()) return;
+                if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return;
                 bool vanilla = VanillaLaunch.IsVanillaMode(root);
+                if (LiveBridge.IsGameRunning()) {
+                    // The game holds the archives: leave root.rdb and the mask layer alone. shrine-outfits.tsv is a plain file
+                    // next to the exe that only the in-game Outfits tab reads (it rereads it when the tab opens), so an old
+                    // one (no looks column, unvalidated hints) is still rewritten here; the archives are only read.
+                    if (!vanilla && OutfitWardrobe.Stale(root)) {
+                        var all = ReadAll(root);
+                        if (all.Any(sk => sk.Enabled)) OutfitWardrobe.Write(root, all, false);
+                    }
+                    return;
+                }
                 bool need = BodyPartMasks.NeedsRefresh(root);
                 if (!need) {
                     var skins = ReadAll(root);

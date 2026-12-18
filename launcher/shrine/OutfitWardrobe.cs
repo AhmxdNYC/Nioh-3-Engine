@@ -184,6 +184,7 @@ namespace Shrine {
                     var on = (skins ?? new SkinRecord[0]).Where(s => s.Enabled).ToList();
                     if (on.Count > 0) {
                         var ix = LoadIndex(root);
+                        if (ix == null) return -1;  // tables unreadable: keep the file there is rather than delete it
                         foreach (var sk in RdbSkins.BakeOrder(on)) {
                             var keys = ArmorIndex.Replaced(sk.AssetHashes).Where(h => h.ModelHit).Select(h => h.Key).ToList();
                             var o = Plan(ix, sk.Slug, sk.DisplayName, keys, ArmorIndex.Summary(sk.AssetHashes));
