@@ -36,6 +36,7 @@ prelude = r'''
 #include <initializer_list>
 #include <cstdlib>
 #include "boss_rematch/common/press_queue.h"
+#include "boss_rematch/common/form_tab_chord.h"
 ULONGLONG g_fakeNow = 1000;
 std::atomic<ULONGLONG> g_formStickAt{0};  // TASK #138833: defined next to g_followGround in bosslog.cpp, stored by HkFormBlockPad
 #define GetTickCount64() g_fakeNow
@@ -267,6 +268,35 @@ int main() {
     CHECK(pressq::Tick(g_pressQ, t + 210, false, false, false) == pressq::Step::Pulse);
     { auto s = Read(t + 220, 0x0002 | A); CHECK(s.pad.buttons == 0x0002); }  // real d-pad down masked, the replay pulse added
     Off(t + 300);
+
+    // ---- GH #332: the shortcut-tab chord (RB held + d-pad LEFT / RIGHT) reaches the game during a form; nothing else does ----
+    {
+        constexpr WORD RB = 0x0200, LB = 0x0100, DL = 0x0004, DR = 0x0008, DU = 0x0001, DD = 0x0002;
+        const ULONGLONG u = 900000; g_fbTabs = 1; g_fbStyle = 0; g_fbMask = 0xFF4F;
+        On(u);
+        CHECK(Read(u + 1, RB).pad.buttons == 0);                 // RB alone (guard) stays hidden
+        CHECK(Read(u + 2, RB | DL).pad.buttons == RB);           // chord edge: RB is shown one read before the d-pad
+        CHECK(Read(u + 3, RB | DL).pad.buttons == (RB | DL));    // then the chord
+        CHECK(Read(u + 4, RB | DL | A).pad.buttons == (RB | DL));  // every other button stays masked
+        CHECK(Read(u + 5, RB).pad.buttons == 0);                 // d-pad released: RB hidden again
+        CHECK(Read(u + 6, DR).pad.buttons == 0);                 // a bare d-pad press (soul core use) stays hidden
+        CHECK(Read(u + 7, RB | DR).pad.buttons == 0);            // ... until it is released, even once RB is held
+        CHECK(Read(u + 8, RB).pad.buttons == 0);
+        CHECK(Read(u + 9, RB | DR).pad.buttons == RB);
+        CHECK(Read(u + 10, DR).pad.buttons == 0);                // RB let go first: the d-pad is hidden
+        CHECK(Read(u + 11, RB | DR).pad.buttons == 0);           // ... until it is released
+        CHECK(Read(u + 12, RB | DU).pad.buttons == 0);           // up / down are not tab keys
+        CHECK(Read(u + 13, RB | DD | LB).pad.buttons == 0);
+        Off(u + 20);
+        On(u + 30);
+        CHECK(Read(u + 31, RB | DL).pad.buttons == 0);           // a d-pad held at the form start (the core press) is hidden until released
+        CHECK(Read(u + 32, RB).pad.buttons == 0);
+        CHECK(Read(u + 33, RB | DL).pad.buttons == RB);
+        g_fbTabs = 0;
+        CHECK(Read(u + 34, RB | DL).pad.buttons == 0);           // FormShortcutTabs = 0: the old full mask
+        g_fbTabs = 1;
+        Off(u + 40);
+    }
 
     printf("form block pad: %d checks, %d failed (production bosslog.cpp HkFormBlockPad/FormBlockSet; offline)\n", checks, fails);
     return fails ? 1 : 0;

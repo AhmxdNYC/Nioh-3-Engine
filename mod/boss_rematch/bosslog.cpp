@@ -7,6 +7,7 @@
 #include "../shared/gamerva.h"
 #include "seal_use_gate.h"
 #include "common/press_queue.h"
+#include "common/form_tab_chord.h"  // GH #332
 #include "../soul_cores/form_core_equipment.h"
 #include "seal_data_hits.h"
 #include "steer_wall.h"  // TASK #141407
@@ -3543,6 +3544,10 @@ bool FormSealContinuation(uint64_t actor) { return actor && g_fh4.owner && actor
 // human #56935: no actions at all, camera free -> right stick untouched). The IAT slot is taken on the FIRST form start, not at load, so this hook sits outside EngineFix's PadLatency/VPad hooks
 // and also masks the harness pipe pad. Keyboard (DirectInput) is not masked. 0 = off.
 std::atomic<int> g_fbMask{0xFF4F}, g_fbRT{1}, g_fbLS{1};
+// GH #332: [Spirit] FormShortcutTabs = 1 (default): the shortcut-tab chord (RB held + d-pad LEFT / RIGHT) reaches the game during a
+// form (common/form_tab_chord.h); RB alone, a bare d-pad press (a soul core use) and every other masked button stay hidden. 0 = off.
+std::atomic<int> g_fbTabs{1};
+formtab::State g_fbTab[4];
 // human #122288: [Spirit] FormCrouchCancel = window in ms (default 200 per human #122339, 0 = off). From the soul-core press (d-pad LEFT/DOWN edge or the
 // game's accept) until press + window, FormBlockPad lets L3 (0x0040) and the left stick through, so the game's own crouch (and its seal
 // cancel) is never masked. FccPadTick (below) decides the cancel itself.
@@ -3615,7 +3620,7 @@ DWORD WINAPI HkFormBlockPad(DWORD user, void* st) {
                 }
             }
         }
-        const BYTE rawRt = s->pad.rt; const WORD rawA = s->pad.buttons & 0x1000;
+        const BYTE rawRt = s->pad.rt; const WORD rawA = s->pad.buttons & 0x1000, rawB = s->pad.buttons;
         WORD m = (WORD)g_fbMask.load(std::memory_order_relaxed);
         const bool trig = g_fbRT.load(std::memory_order_relaxed);
         bool ls = g_fbLS.load(std::memory_order_relaxed);
@@ -3623,6 +3628,7 @@ DWORD WINAPI HkFormBlockPad(DWORD user, void* st) {
         if (GetTickCount64() < g_fccPassUntil.load(std::memory_order_relaxed)) ls = false;  // human #122288 window: stick free; L3 eaten above (#122339)
         if ((s->pad.buttons & m) || (trig && (s->pad.rt || s->pad.lt)) || (ls && (s->pad.lx || s->pad.ly))) g_fbDropped.fetch_add(1, std::memory_order_relaxed);
         s->pad.buttons &= (WORD)~m;
+        if (g_fbTabs.load(std::memory_order_relaxed) && user < 4) s->pad.buttons |= (WORD)(formtab::Step(g_fbTab[user], rawB) & rawB);  // GH #332
         if (trig) { s->pad.rt = 0; s->pad.lt = 0; }
         if (ls) { s->pad.lx = 0; s->pad.ly = 0; }
         if (g_fbStyle.load(std::memory_order_relaxed) && g_fbStyleLive.load(std::memory_order_relaxed) && rawRt > 128) {  // human #58381
@@ -3722,6 +3728,8 @@ void FormBlockSet(bool on) {
     if (!hooked || g_fbActive.exchange(on) == on) return;
     if (on) { g_fbPressStyle.store(g_fbPressArm.load() >= 0 ? g_fbPressArm.load() : g_styleFree.load()); g_fbDropped.store(0); g_fbSince.store(GetTickCount64()); g_fbStyleQ.store(0); g_fbInjT0.store(0);
         for (auto& u : g_fbUser) u.rt = true, u.chordA = false, u.other = true, u.lastRt = GetTickCount64();  // an RT held at the press is not a style shift
+        for (auto& tb : g_fbTab) formtab::Reset(tb);  // GH #332: a d-pad held at the form start counts as pressed without RB
+        for (DWORD u = 0; u < 4; ++u) g_fbTab[u].eaten = formtab::kTabs;
         Log("FormBlockPad: all actions + walking blocked (camera free) t=%.3f", Now()); }
     else {
         Log("FormBlockPad: released, %ld blocked pad reads t=%.3f", g_fbDropped.load(), Now());
@@ -11222,6 +11230,7 @@ static void SpiritIniFormControl() {
     { wchar_t fb[32]; GetPrivateProfileStringW(L"Spirit", L"FormBlockPad", L"0xFF4F", fb, 32, IniPath()); g_fbMask.store((int)(wcstol(fb, nullptr, 0) & 0xFFFF)); }
     g_fbRT.store(IniInt(L"Spirit", L"FormBlockRT", 1));
     g_fbLS.store(IniInt(L"Spirit", L"FormBlockLS", 1));
+    g_fbTabs.store(IniInt(L"Spirit", L"FormShortcutTabs", 1));  // GH #332
     g_fbLSIni = g_fbLS.load();
     g_formSteer.store(IniInt(L"Spirit", L"FormSteer", 0));  // human #130495
     g_formSteerCm.store(IniInt(L"Spirit", L"FormSteerCm", 10));  // human #130513: first try 10 cm, then live edits

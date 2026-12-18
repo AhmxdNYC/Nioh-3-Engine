@@ -42,6 +42,9 @@ for %%f in (main sites hooks bosslog rematch training ui remote gamerva keepgear
 )
 %INC% link /nologo /DLL /RELEASE /OUT:bin\Nioh3BossRematch.asi /PDB:build\Nioh3BossRematch.pdb /DEBUG:FULL /OPT:REF /OPT:ICF /DYNAMICBASE /NXCOMPAT /MACHINE:X64 ^
    build\main.obj build\sites.obj build\hooks.obj build\bosslog.obj build\rematch.obj build\training.obj build\ui.obj build\remote.obj build\gamerva.obj build\keepgear.obj build\loot_clear.obj build\vmargs.obj kernel32.lib user32.lib gdi32.lib || exit /b 1
+rem GH #332: shortcut-tab chord during soul core forms (pure logic, offline)
+cl /nologo /EHsc /std:c++17 /W4 /I.. /Fobuild\form_tab_chord_test.obj /Febuild\form_tab_chord_test.exe tests\form_tab_chord_test.cpp >build\form_tab_chord_test.txt 2>&1 || (type build\form_tab_chord_test.txt & exit /b 1)
+build\form_tab_chord_test.exe || exit /b 1
 copy /y Nioh3BossRematch.ini bin\ >nul
 copy /y Nioh3BossRematch_bosses.tsv bin\ >nul
 echo built %~dp0bin\Nioh3BossRematch.asi
