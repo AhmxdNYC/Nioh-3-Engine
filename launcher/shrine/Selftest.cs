@@ -2251,6 +2251,7 @@ namespace Shrine {
                 "Library.Delete removes managed skin cleanly");
 
             BodyMaskChecks(temp);
+            SkinFeatureChecks(temp);
         }
 
         static byte[] BuildFakeRdx(Tuple<ushort, uint>[] entries) {
@@ -2549,6 +2550,62 @@ namespace Shrine {
                 "A layer 31 that Mod Forge did not write is never overwritten");
             lib.Toggle(lib.Read().First(m => m.Name == a.ModName));
             File.Delete(order31);
+        }
+
+        // nioh3modmanifest.json features (one option folder per feature) + .g1ts streaming textures + skip notices
+        static void SkinFeatureChecks(string temp) {
+            string g = Path.Combine(temp, "FeatureGame");
+            string pkg = Path.Combine(g, "package");
+            Directory.CreateDirectory(pkg);
+            File.WriteAllBytes(Path.Combine(g, "Nioh3.exe"), Encoding.ASCII.GetBytes("EXE"));
+            File.WriteAllBytes(Path.Combine(pkg, "root.rdx"), BuildFakeRdx(new[] { Tuple.Create((ushort)0, 0x11223344u) }));
+            File.WriteAllBytes(Path.Combine(pkg, "root.rdb"), BuildFakeRdb(new[] {
+                Tuple.Create(0x64777ECBu, 0x563BDEF1u, 20u, (ushort)0), Tuple.Create(0x2273EB58u, 0xAD57EBBAu, 20u, (ushort)0),
+                Tuple.Create(0x0E05A298u, 0x563BDEF1u, 20u, (ushort)0), Tuple.Create(0x455E11A6u, 0xAD57EBBAu, 20u, (ushort)0),
+                Tuple.Create(0x11111111u, 0x563BDEF1u, 20u, (ushort)0) }));
+            string manifest = "{\"mod_manager_version\":\"1.0\",\"mod_name\":\"YoRHa Unofficial Ceremonial Attire\",\"common_files_dir\":\"common\","
+                + "\"features\":[{\"name\":\"With Shoes?\",\"directory\":\"shoes\",\"optional\":false},{\"name\":\"Cape\",\"directory\":\"cape\",\"optional\":true}]}";
+            string zip = Path.Combine(temp, "yorha-test.zip");
+            WriteZip(zip, new[] {
+                    "YoRHa/nioh3modmanifest.json", "YoRHa/create.bat", "YoRHa/common/0x64777ECB.g1m", "YoRHa/common/0x2273EB58.g1ts", "YoRHa/common/0x22222222.xyz",
+                    "YoRHa/shoes/no_shoes/0x0E05A298.g1m", "YoRHa/shoes/READ_MOD_DESCRIPTION/0x0E05A298.g1m", "YoRHa/shoes/READ_MOD_DESCRIPTION/0x455E11A6.g1ts",
+                    "YoRHa/cape/long/0x11111111.g1m", "YoRHa/stray/0x33333333.g1m" },
+                new[] { Encoding.UTF8.GetBytes(manifest), Encoding.ASCII.GetBytes("@echo off"), Encoding.ASCII.GetBytes("PAYLOAD_BODY"), Encoding.ASCII.GetBytes("PAYLOAD_TEX_STREAM"),
+                    Encoding.ASCII.GetBytes("?"), Encoding.ASCII.GetBytes("PAYLOAD_BAREFOOT"), Encoding.ASCII.GetBytes("PAYLOAD_SHOES"), Encoding.ASCII.GetBytes("PAYLOAD_SHOE_TEX"),
+                    Encoding.ASCII.GetBytes("PAYLOAD_CAPE"), Encoding.ASCII.GetBytes("PAYLOAD_STRAY") });
+            var lib = new Library(g);
+            Check(lib.LooksLikeSkinPack(zip), "A features-only outfit (nested folder, .g1ts textures) is recognized as a skin pack");
+            var res = lib.ImportSkinPack(zip);
+            var rec = RdbSkins.LoadSkin(g, res.Slug);
+            Check(rec != null && rec.Features.Count == 2 && rec.Features[0].Options.SequenceEqual(new[] { "no_shoes", "READ_MOD_DESCRIPTION" })
+                && rec.Features[0].Choice == "no_shoes" && rec.Features[1].Optional && rec.Features[1].Choice == "long",
+                "Manifest features become per-skin choices (sorted option folders, first one picked by default)");
+            Check(rec.AssetHashes.OrderBy(h => h).SequenceEqual(new[] { 0x0E05A298u, 0x11111111u, 0x2273EB58u, 0x64777ECBu }),
+                "Only common_files_dir + one option per feature are used (.g1ts included, the other option and stray folders left out)");
+            Check(res.Message.Contains("stray/0x33333333.g1m") && res.Message.Contains("0x22222222.xyz") && !res.Message.Contains("create.bat"),
+                "Import notice lists files left out (outside the manifest folders, unknown asset types) instead of dropping them silently");
+
+            lib.Toggle(lib.Read().First(m => m.Name == res.ModName));
+            Func<string> fdataText = () => string.Join("|", Directory.GetFiles(pkg, "0x*.fdata").Select(f => Encoding.ASCII.GetString(File.ReadAllBytes(f))).ToArray());
+            string baked = fdataText();
+            Check(baked.Contains("PAYLOAD_BAREFOOT") && !baked.Contains("PAYLOAD_SHOES") && baked.Contains("PAYLOAD_TEX_STREAM") && baked.Contains("PAYLOAD_CAPE") && !baked.Contains("PAYLOAD_STRAY"),
+                "Enabled outfit bakes common files (incl. .g1ts) + the chosen options only");
+
+            RdbSkins.SetFeatureChoice(g, res.Slug, 0, "READ_MOD_DESCRIPTION");
+            RdbSkins.SetFeatureChoice(g, res.Slug, 1, "");
+            baked = fdataText();
+            rec = RdbSkins.LoadSkin(g, res.Slug);
+            Check(baked.Contains("PAYLOAD_SHOES") && baked.Contains("PAYLOAD_SHOE_TEX") && !baked.Contains("PAYLOAD_BAREFOOT") && !baked.Contains("PAYLOAD_CAPE")
+                && rec.Features[0].Choice == "READ_MOD_DESCRIPTION" && rec.Features[1].Choice == "" && rec.AssetCount == 4,
+                "Changing an option re-bakes the enabled outfit (other shoe model + its textures in, optional cape set to None)");
+            bool refused = false;
+            try { RdbSkins.SetFeatureChoice(g, res.Slug, 0, ""); } catch (IOException) { refused = true; }
+            bool refused2 = false;
+            try { RdbSkins.SetFeatureChoice(g, res.Slug, 0, "..\\..\\x"); } catch (IOException) { refused2 = true; }
+            Check(refused && refused2 && RdbSkins.LoadSkin(g, res.Slug).Features[0].Choice == "READ_MOD_DESCRIPTION",
+                "A required feature cannot be set to None, and only listed option folders are accepted");
+            lib.Toggle(lib.Read().First(m => m.Name == res.ModName));
+            Check(Directory.GetFiles(pkg, "0x*.fdata").Length == 0, "Turning the featured outfit Off removes its baked files");
         }
 
         static void WriteZipDated(string path, string[] names, byte[][] payloads, DateTime when) {

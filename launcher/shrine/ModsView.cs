@@ -1585,6 +1585,43 @@ namespace Shrine {
                         });
                     }
                     if (subRow.Children.Count > 0) text.Children.Add(subRow);
+                    if (item.IsSkin) {
+                        // nioh3modmanifest.json features: one dropdown per feature, re-bakes the outfit when changed
+                        var skinRec = RdbSkins.LoadSkin(library.Root, RdbSkins.TryParseSlug(item.Name));
+                        if (skinRec != null && skinRec.Features.Count > 0) {
+                            var optRow = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
+                            for (int fi = 0; fi < skinRec.Features.Count; fi++) {
+                                var feat = skinRec.Features[fi];
+                                int featIndex = fi;
+                                optRow.Children.Add(new TextBlock {
+                                    Text = (string.IsNullOrWhiteSpace(feat.Name) ? feat.Directory : feat.Name) + " ",
+                                    Foreground = Brush("#C9C2B6"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center
+                                });
+                                var combo = new ComboBox { MinWidth = 140, FontSize = 12, Margin = new Thickness(0, 0, 14, 0),
+                                    ToolTip = "Outfit option (folder " + feat.Directory + "/<option>). Changing it rebuilds the outfit." };
+                                var values = new List<string>();
+                                if (feat.Optional) values.Add("");
+                                values.AddRange(feat.Options);
+                                foreach (var v in values) combo.Items.Add(new ComboBoxItem { Content = v.Length == 0 ? "None" : v.Replace('_', ' '), Tag = v });
+                                combo.SelectedIndex = Math.Max(0, values.IndexOf(feat.Choice ?? ""));
+                                string slugForCombo = skinRec.Slug;
+                                combo.SelectionChanged += delegate {
+                                    var sel = combo.SelectedItem as ComboBoxItem;
+                                    if (sel == null) return;
+                                    string pick = (string)sel.Tag;
+                                    Run(delegate {
+                                        RdbSkins.SetFeatureChoice(library.Root, slugForCombo, featIndex, pick);
+                                        ActivityLog.Record(library.Root, "SKIN_OPTION", slugForCombo + " " + feat.Directory + " -> " + (pick.Length == 0 ? "none" : pick));
+                                        Refresh();
+                                        Say(names.Shown(item.Name, item.DisplayName) + ": " + feat.Name + " = " + (pick.Length == 0 ? "None" : pick.Replace('_', ' '))
+                                            + (item.Enabled ? " — outfit rebuilt." : " — used when you turn it On."));
+                                    });
+                                };
+                                optRow.Children.Add(combo);
+                            }
+                            text.Children.Add(optRow);
+                        }
+                    }
                     if (disarmed != null) {
                         text.Children.Add(new TextBlock {
                             Text = "Starts disarmed in-game (" + disarmed.IniName + ": enabled_at_start=0) — press " + disarmed.HotkeyLabel + " in-game or click the warning badge to enable at start.",

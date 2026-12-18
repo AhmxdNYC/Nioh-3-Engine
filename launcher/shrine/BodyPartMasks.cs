@@ -182,6 +182,9 @@ namespace Shrine {
                 if (!File.Exists(p) || AtomicIo.IsLink(p)) continue;
                 try { sm.Rules.AddRange(ParseIni(File.ReadAllText(p, Encoding.UTF8))); } catch { }
             }
+            foreach (string p in RdbSkins.ActiveOptionMasks(skinDir, rec)) {
+                try { sm.Rules.AddRange(ParseIni(File.ReadAllText(p, Encoding.UTF8))); } catch { }
+            }
             return sm;
         }
 

@@ -22,7 +22,18 @@ namespace Shrine {
         public List<uint> AssetHashes = new List<uint>();
         public List<string> BodyPartMasks = new List<string>();
         public string MaskEra; // BodyPartMasks.EraLegacy / EraCurrent: row numbering the mask files were written for
+        public List<SkinFeature> Features = new List<SkinFeature>();
         public long Bytes;
+    }
+
+    // nioh3modmanifest.json "features": the mod ships <directory>/<option>/ subfolders; exactly one option is used
+    // (or none when optional). Stored under shrine-skins/<slug>/options/<feature index>/<option>/.
+    public sealed class SkinFeature {
+        public string Name;
+        public string Directory;
+        public bool Optional;
+        public List<string> Options = new List<string>();
+        public string Choice; // one of Options, or "" = none (only when Optional)
     }
 
     public sealed class SkinImportResult {
@@ -57,7 +68,7 @@ namespace Shrine {
         const uint FlagCompressionMask = 0x03F00000u;
 
         static readonly Regex HexAssetFileRx = new Regex(
-            @"^0x([0-9A-Fa-f]{1,8})\.(g1m|g1t|g1a|g1e|g1h|g1n|g1p|g1s|g1co|g1em|g1mx|g1es|g1cox|ktid|rigbin|kscl|sclshape|oidex|kidsobjdb|file)$",
+            @"^0x([0-9A-Fa-f]{1,8})\.(g1m|g1t|g1ts|g1a|g1e|g1h|g1n|g1p|g1s|g1co|g1em|g1mx|g1es|g1cox|ktid|rigbin|kscl|sclshape|oidex|kidsobjdb|file)$",
             RegexOptions.IgnoreCase);
         static readonly Regex YumiaJsonRx = new Regex(@"^(?:0x)?([0-9A-Fa-f]{1,8})\.yumiamod\.json$", RegexOptions.IgnoreCase);
         static readonly Regex ValidSlugRx = new Regex(@"^[a-z0-9][a-z0-9_-]{0,63}$");
@@ -206,6 +217,55 @@ namespace Shrine {
             public string YumiaFdataPath;
             public List<string> LooseAssetFiles = new List<string>();
             public List<string> BodyPartMasks = new List<string>();
+            public List<DetectedFeature> Features = new List<DetectedFeature>();
+            public List<string> Skipped = new List<string>();   // files left out, for the import notice
+        }
+
+        sealed class DetectedFeature {
+            public SkinFeature Info;
+            public List<string> OptionDirs = new List<string>();  // parallel to Info.Options
+        }
+
+        // Asset-looking name (0x<hex>.<ext>) whose extension Mod Forge does not know: reported, never silently dropped.
+        static readonly Regex HexAnyExtRx = new Regex(@"^0x[0-9A-Fa-f]{1,8}\.[A-Za-z0-9]+$");
+        static readonly HashSet<string> HarmlessExt = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+            ".txt", ".md", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".json", ".bat", ".cmd", ".url", ".html", ".htm", ".pdf", ".ini"
+        };
+
+        static List<string> FilesUnder(string dir) {
+            var list = new List<string>();
+            if (!Directory.Exists(dir) || AtomicIo.IsLink(dir)) return list;
+            foreach (string f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+                if (!AtomicIo.IsLink(f)) list.Add(f);
+            return list;
+        }
+
+        static bool IsMaskIni(string f) {
+            return Path.GetFileName(f).IndexOf("BodyPartMask", StringComparison.OrdinalIgnoreCase) >= 0
+                && f.EndsWith(".ini", StringComparison.OrdinalIgnoreCase);
+        }
+
+        static void NoteUnknown(IEnumerable<string> files, string baseDir, List<string> skipped) {
+            foreach (string f in files) {
+                string fn = Path.GetFileName(f);
+                if (HexAssetFileRx.IsMatch(fn) || IsMaskIni(f) || fn.Equals("nioh3modmanifest.json", StringComparison.OrdinalIgnoreCase)) continue;
+                if (HexAnyExtRx.IsMatch(fn) || !HarmlessExt.Contains(Path.GetExtension(fn)))
+                    skipped.Add(RelPath(baseDir, f) + " (unknown file type)");
+            }
+        }
+
+        static string RelPath(string baseDir, string f) {
+            string b = Path.GetFullPath(baseDir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            string full = Path.GetFullPath(f);
+            return full.StartsWith(b, StringComparison.OrdinalIgnoreCase) ? full.Substring(b.Length).Replace('\\', '/') : Path.GetFileName(f);
+        }
+
+        static string SafeSubdir(string baseDir, string rel) {
+            if (string.IsNullOrWhiteSpace(rel)) return null;
+            string full = Path.GetFullPath(Path.Combine(baseDir, rel.Replace('/', Path.DirectorySeparatorChar)));
+            string b = Path.GetFullPath(baseDir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (!full.StartsWith(b, StringComparison.OrdinalIgnoreCase) || !Directory.Exists(full) || AtomicIo.IsLink(full)) return null;
+            return full;
         }
 
         public static bool LooksLikeSkinPack(string path) {
@@ -298,43 +358,84 @@ namespace Shrine {
                 }
             }
 
-            // 2. Check Loose-file outfit format (nioh3modmanifest.json and/or 0xXXXXXXXX.g1m/.g1t files)
-            string manifestPath = allFiles.FirstOrDefault(f =>
-                Path.GetFileName(f).Equals("nioh3modmanifest.json", StringComparison.OrdinalIgnoreCase));
-            var looseAssets = allFiles.Where(f => HexAssetFileRx.IsMatch(Path.GetFileName(f)))
-                .OrderBy(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase)
-                .ToList();
-            if (looseAssets.Count == 0) return null;
-
+            // 2. Loose-file outfit format (nioh3modmanifest.json and/or 0xXXXXXXXX.g1m/.g1t/.g1ts files)
+            string manifestPath = allFiles.Where(f => Path.GetFileName(f).Equals("nioh3modmanifest.json", StringComparison.OrdinalIgnoreCase))
+                .OrderBy(f => f.Length).FirstOrDefault();
+            Dictionary<string, object> manifest = null;
+            if (manifestPath != null) {
+                try { manifest = new JavaScriptSerializer().DeserializeObject(File.ReadAllText(manifestPath, Encoding.UTF8)) as Dictionary<string, object>; } catch { }
+            }
+            var det = new DetectedSkinSource { Kind = "loose" };
             string displayName = null;
             string description = null;
-            if (manifestPath != null) {
-                try {
-                    var obj = new JavaScriptSerializer().DeserializeObject(File.ReadAllText(manifestPath, Encoding.UTF8)) as Dictionary<string, object>;
-                    if (obj != null) {
-                        if (obj.ContainsKey("mod_name") && obj["mod_name"] != null)
-                            displayName = CleanSkinDisplayName(Convert.ToString(obj["mod_name"], CultureInfo.InvariantCulture));
-                        if (obj.ContainsKey("description") && obj["description"] != null)
-                            description = CleanText(Convert.ToString(obj["description"], CultureInfo.InvariantCulture), 140);
-                    }
-                } catch { }
+            if (manifest != null) {
+                if (manifest.ContainsKey("mod_name") && manifest["mod_name"] != null)
+                    displayName = CleanSkinDisplayName(Convert.ToString(manifest["mod_name"], CultureInfo.InvariantCulture));
+                if (manifest.ContainsKey("description") && manifest["description"] != null)
+                    description = CleanText(Convert.ToString(manifest["description"], CultureInfo.InvariantCulture), 140);
             }
+
+            List<string> commonFiles;
+            string modDir = manifestPath != null ? Path.GetDirectoryName(manifestPath) : dir;
+            var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (manifest != null && (manifest.ContainsKey("common_files_dir") || manifest.ContainsKey("features"))) {
+                // Nexus "Nioh 3 Mod Manager" layout: common_files_dir always, plus one option folder per feature.
+                string commonRel = manifest.ContainsKey("common_files_dir") ? Convert.ToString(manifest["common_files_dir"], CultureInfo.InvariantCulture) : null;
+                string commonDir = SafeSubdir(modDir, commonRel);
+                commonFiles = commonDir != null ? FilesUnder(commonDir) : new List<string>();
+                var feats = manifest.ContainsKey("features") ? manifest["features"] as object[] : null;
+                if (feats != null) {
+                    foreach (var fo in feats) {
+                        var fd = fo as Dictionary<string, object>;
+                        if (fd == null) continue;
+                        string fdir = fd.ContainsKey("directory") ? Convert.ToString(fd["directory"], CultureInfo.InvariantCulture) : null;
+                        string featDir = SafeSubdir(modDir, fdir);
+                        if (featDir == null) continue;
+                        var info = new SkinFeature {
+                            Name = CleanText(fd.ContainsKey("name") ? Convert.ToString(fd["name"], CultureInfo.InvariantCulture) : fdir, 60),
+                            Directory = fdir,
+                            Optional = fd.ContainsKey("optional") && fd["optional"] is bool && (bool)fd["optional"]
+                        };
+                        var df = new DetectedFeature { Info = info };
+                        foreach (string od in Directory.EnumerateDirectories(featDir).Where(d => !AtomicIo.IsLink(d))
+                                     .OrderBy(d => Path.GetFileName(d), StringComparer.OrdinalIgnoreCase)) {
+                            var of = FilesUnder(od);
+                            if (!of.Any(f => HexAssetFileRx.IsMatch(Path.GetFileName(f)) || IsMaskIni(f))) continue;
+                            info.Options.Add(Path.GetFileName(od));
+                            df.OptionDirs.Add(od);
+                            foreach (string f in of) used.Add(f);
+                            NoteUnknown(of, modDir, det.Skipped);
+                        }
+                        if (info.Options.Count == 0) continue;
+                        // Same default as the manager's first radio button: the first option folder (sorted), "none" only if nothing else
+                        info.Choice = info.Options[0];
+                        det.Features.Add(df);
+                    }
+                }
+                foreach (string f in commonFiles) used.Add(f);
+                foreach (string f in allFiles)
+                    if (!used.Contains(f) && HexAnyExtRx.IsMatch(Path.GetFileName(f)))
+                        det.Skipped.Add(RelPath(modDir, f) + " (outside common_files_dir and the feature folders)");
+            } else {
+                commonFiles = allFiles;
+            }
+            NoteUnknown(commonFiles, modDir, det.Skipped);
+
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string f in commonFiles.Where(f => HexAssetFileRx.IsMatch(Path.GetFileName(f))).OrderBy(f => f, StringComparer.OrdinalIgnoreCase)) {
+                if (!seen.Add(Path.GetFileName(f))) { det.Skipped.Add(RelPath(modDir, f) + " (duplicate of another file with the same name)"); continue; }
+                det.LooseAssetFiles.Add(f);
+            }
+            det.BodyPartMasks = commonFiles.Where(IsMaskIni).ToList();
+            if (det.LooseAssetFiles.Count == 0 && det.Features.Count == 0) return null;
+
             if (string.IsNullOrEmpty(displayName)) {
                 displayName = CleanSkinDisplayName(Path.GetFileNameWithoutExtension(
                     originalDropPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)));
             }
-
-            var masks = allFiles.Where(f =>
-                Path.GetFileName(f).IndexOf("BodyPartMask", StringComparison.OrdinalIgnoreCase) >= 0
-                && f.EndsWith(".ini", StringComparison.OrdinalIgnoreCase)).ToList();
-
-            return new DetectedSkinSource {
-                Kind = "loose",
-                DisplayName = displayName,
-                Description = description ?? "",
-                LooseAssetFiles = looseAssets,
-                BodyPartMasks = masks
-            };
+            det.DisplayName = displayName;
+            det.Description = description ?? "";
+            return det;
         }
 
         static string CleanText(string raw, int maxLen) {
@@ -429,29 +530,15 @@ namespace Shrine {
                     } else {
                         string filesDir = Path.Combine(skinDir, "files");
                         Directory.CreateDirectory(filesDir);
-                        var seenHashes = new HashSet<uint>();
                         long totalBytes = 0;
                         foreach (string src in det.LooseAssetFiles) {
-                            string fn = Path.GetFileName(src);
-                            var m = HexAssetFileRx.Match(fn);
-                            if (!m.Success) continue;
-                            uint nh = uint.Parse(m.Groups[1].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-                            if (!seenHashes.Add(nh)) continue;
-                            string dst = Path.Combine(filesDir, fn);
-                            File.Copy(src, dst, false);
-                            totalBytes += new FileInfo(dst).Length;
-                            rec.AssetHashes.Add(nh);
+                            File.Copy(src, Path.Combine(filesDir, Path.GetFileName(src)), false);
+                            totalBytes += new FileInfo(src).Length;
                         }
-                        rec.AssetCount = rec.AssetHashes.Count;
-                        rec.Bytes = totalBytes;
-
-                        var forbidden = ReadAllUsedFdataHashes(root);
-                        rec.FdataHash = ComputeDeterministicSkinFdataHash(slug, forbidden);
-
+                        DateTime newest = DateTime.MinValue;
                         if (det.BodyPartMasks.Count > 0) {
                             string maskDir = Path.Combine(skinDir, "masks");
                             Directory.CreateDirectory(maskDir);
-                            DateTime newest = DateTime.MinValue;
                             foreach (string mf in det.BodyPartMasks) {
                                 string mn = Path.GetFileName(mf);
                                 string dst = Path.Combine(maskDir, mn);
@@ -462,8 +549,31 @@ namespace Shrine {
                                     if (t > newest) newest = t;
                                 }
                             }
-                            rec.MaskEra = BodyPartMasks.EraFromTime(newest);
                         }
+                        for (int fi = 0; fi < det.Features.Count; fi++) {
+                            var df = det.Features[fi];
+                            for (int oi = 0; oi < df.Info.Options.Count; oi++) {
+                                string optDir = Path.Combine(skinDir, "options", fi.ToString(CultureInfo.InvariantCulture), df.Info.Options[oi]);
+                                Directory.CreateDirectory(optDir);
+                                foreach (string src in FilesUnder(df.OptionDirs[oi])) {
+                                    string fn = Path.GetFileName(src);
+                                    if (!HexAssetFileRx.IsMatch(fn) && !IsMaskIni(src)) continue;
+                                    string dst = Path.Combine(optDir, fn);
+                                    if (File.Exists(dst)) continue;
+                                    File.Copy(src, dst, false);
+                                    if (HexAssetFileRx.IsMatch(fn)) totalBytes += new FileInfo(src).Length;
+                                    else { DateTime t = File.GetLastWriteTimeUtc(src); if (t > newest) newest = t; }
+                                }
+                            }
+                            rec.Features.Add(df.Info);
+                        }
+                        if (rec.BodyPartMasks.Count > 0 || det.Features.Count > 0) rec.MaskEra = BodyPartMasks.EraFromTime(newest);
+                        rec.Bytes = totalBytes;
+                        RecomputeActiveAssets(skinDir, rec);
+                        if (rec.AssetCount == 0) throw new IOException("No outfit files found in " + Path.GetFileName(sourcePath) + ".");
+
+                        var forbidden = ReadAllUsedFdataHashes(root);
+                        rec.FdataHash = ComputeDeterministicSkinFdataHash(slug, forbidden);
                     }
 
                     SaveSkinRecord(skinDir, rec);
@@ -476,7 +586,11 @@ namespace Shrine {
                 string msg = "Imported \"" + rec.DisplayName + "\" (" + kindDesc + ", " + rec.AssetCount
                     + " asset" + (rec.AssetCount == 1 ? "" : "s")
                     + (rec.BodyPartMasks.Count > 0 ? ", " + rec.BodyPartMasks.Count + " BodyPartMask config" : "")
-                    + ") into Skins — starts Off, toggle On to activate.";
+                    + (rec.Features.Count > 0 ? ", options: " + string.Join("; ", rec.Features.Select(f => f.Name + " = " + (string.IsNullOrEmpty(f.Choice) ? "none" : f.Choice)).ToArray()) : "")
+                    + ") into Skins — starts Off, toggle On to activate."
+                    + (det.Skipped != null && det.Skipped.Count > 0
+                        ? " Not used: " + string.Join(", ", det.Skipped.Take(6).ToArray()) + (det.Skipped.Count > 6 ? " (+" + (det.Skipped.Count - 6) + " more)" : "") + "."
+                        : "");
                 return new SkinImportResult {
                     Slug = slug,
                     ModName = SkinPrefix + slug,
@@ -698,7 +812,7 @@ namespace Shrine {
                         throw new IOException("Skin \"" + sk.DisplayName + "\" has no valid IDRK entries in its .fdata archive.");
                 } else {
                     // Loose-file outfit mod -> compile clean native PDRK0000/IDRK0000 .fdata directly!
-                    var looseReps = BuildLooseSkinFdata(skinDir, pkgDir, dstFdata, fdataIdx, neededVanilla, rdxByIndex);
+                    var looseReps = BuildLooseSkinFdata(sk, skinDir, pkgDir, dstFdata, fdataIdx, neededVanilla, rdxByIndex);
                     if (looseReps.Count == 0)
                         throw new IOException("None of \"" + sk.DisplayName + "\"'s asset hashes matched package\\root.rdb.");
                     foreach (var rep in looseReps)
@@ -740,7 +854,7 @@ namespace Shrine {
             var enabled = new List<BodyPartMasks.SkinMasks>();
             foreach (var sk in skins) {
                 CleanMirroredMasks(root, sk.Slug);
-                if (forceVanilla || !sk.Enabled || sk.BodyPartMasks == null || sk.BodyPartMasks.Count == 0) continue;
+                if (forceVanilla || !sk.Enabled || ((sk.BodyPartMasks == null || sk.BodyPartMasks.Count == 0) && sk.Features.Count == 0)) continue;
                 enabled.Add(BodyPartMasks.LoadSkinMasks(Path.Combine(root, SkinsFolder, sk.Slug), sk));
             }
             var res = BodyPartMasks.Sync(root, enabled);
@@ -911,8 +1025,80 @@ namespace Shrine {
             }
         }
 
+        // hash -> file for what a loose skin bakes: files/ (common) then the chosen option of each feature (wins on the same hash).
+        public static Dictionary<uint, string> ActiveLooseFiles(string skinDir, SkinRecord rec) {
+            var map = new Dictionary<uint, string>();
+            var dirs = new List<string> { Path.Combine(skinDir, "files") };
+            if (rec != null)
+                for (int fi = 0; fi < rec.Features.Count; fi++) {
+                    string c = rec.Features[fi].Choice;
+                    if (!string.IsNullOrEmpty(c) && rec.Features[fi].Options.Contains(c))
+                        dirs.Add(Path.Combine(skinDir, "options", fi.ToString(CultureInfo.InvariantCulture), c));
+                }
+            foreach (string d in dirs) {
+                if (!Directory.Exists(d) || AtomicIo.IsLink(d)) continue;
+                foreach (string f in Directory.EnumerateFiles(d).OrderBy(x => Path.GetFileName(x), StringComparer.OrdinalIgnoreCase)) {
+                    if (AtomicIo.IsLink(f)) continue;
+                    var m = HexAssetFileRx.Match(Path.GetFileName(f));
+                    if (!m.Success) continue;
+                    map[uint.Parse(m.Groups[1].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture)] = f;
+                }
+            }
+            return map;
+        }
+
+        // Mask inis of the chosen options (common ones live in masks/).
+        public static List<string> ActiveOptionMasks(string skinDir, SkinRecord rec) {
+            var list = new List<string>();
+            for (int fi = 0; fi < rec.Features.Count; fi++) {
+                string c = rec.Features[fi].Choice;
+                if (string.IsNullOrEmpty(c) || !rec.Features[fi].Options.Contains(c)) continue;
+                string d = Path.Combine(skinDir, "options", fi.ToString(CultureInfo.InvariantCulture), c);
+                if (Directory.Exists(d) && !AtomicIo.IsLink(d))
+                    list.AddRange(Directory.EnumerateFiles(d).Where(f => IsMaskIni(f) && !AtomicIo.IsLink(f)).OrderBy(f => f, StringComparer.OrdinalIgnoreCase));
+            }
+            return list;
+        }
+
+        static void RecomputeActiveAssets(string skinDir, SkinRecord rec) {
+            rec.AssetHashes = ActiveLooseFiles(skinDir, rec).Keys.OrderBy(h => h).ToList();
+            rec.AssetCount = rec.AssetHashes.Count;
+        }
+
+        // Pick an option for one feature of a loose skin ("" = none, only for optional features); re-bakes if the skin is On.
+        public static void SetFeatureChoice(string root, string slug, int featureIndex, string choice) {
+            if (string.IsNullOrEmpty(slug) || !ValidSlugRx.IsMatch(slug)) throw new IOException("Invalid skin identifier.");
+            string skinDir = Path.Combine(root, SkinsFolder, slug);
+            var rec = LoadSkinRecord(skinDir, slug);
+            if (rec == null) throw new IOException("Skin metadata not found.");
+            if (featureIndex < 0 || featureIndex >= rec.Features.Count) throw new IOException("Unknown option.");
+            var f = rec.Features[featureIndex];
+            choice = choice ?? "";
+            if (choice.Length == 0 ? !f.Optional : !f.Options.Contains(choice)) throw new IOException("\"" + choice + "\" is not a choice for " + f.Name + ".");
+            if (string.Equals(f.Choice ?? "", choice, StringComparison.Ordinal)) return;
+            if (rec.Enabled && LiveBridge.IsGameRunning()) throw new IOException("Close Nioh 3 before changing outfit options.");
+            string old = f.Choice;
+            f.Choice = choice;
+            RecomputeActiveAssets(skinDir, rec);
+            SaveSkinRecord(skinDir, rec);
+            if (!rec.Enabled) return;
+            try {
+                SyncPackageRdb(root, false);
+            } catch {
+                f.Choice = old;
+                RecomputeActiveAssets(skinDir, rec);
+                SaveSkinRecord(skinDir, rec);
+                throw;
+            }
+        }
+
+        public static SkinRecord LoadSkin(string root, string slug) {
+            if (string.IsNullOrEmpty(root) || string.IsNullOrEmpty(slug) || !ValidSlugRx.IsMatch(slug)) return null;
+            return LoadSkinRecord(Path.Combine(root, SkinsFolder, slug), slug);
+        }
+
         static List<RdbReplacement> BuildLooseSkinFdata(
-            string skinDir, string pkgDir, string dstFdataPath, ushort fdataIndex,
+            SkinRecord skinRec, string skinDir, string pkgDir, string dstFdataPath, ushort fdataIndex,
             Dictionary<uint, VanillaRdbEntry> vanillaMap, Dictionary<ushort, string> rdxByIndex) {
             var reps = new List<RdbReplacement>();
             string filesDir = Path.Combine(skinDir, "files");
@@ -927,11 +1113,9 @@ namespace Shrine {
                     bw.Write((uint)16);
                     bw.Write((uint)0);
 
-                    foreach (string src in Directory.EnumerateFiles(filesDir).OrderBy(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase)) {
-                        if (AtomicIo.IsLink(src)) continue;
-                        var m = HexAssetFileRx.Match(Path.GetFileName(src));
-                        if (!m.Success) continue;
-                        uint nh = uint.Parse(m.Groups[1].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+                    foreach (var kv in ActiveLooseFiles(skinDir, skinRec).OrderBy(k => k.Key)) {
+                        string src = kv.Value;
+                        uint nh = kv.Key;
                         VanillaRdbEntry ve;
                         if (vanillaMap == null || !vanillaMap.TryGetValue(nh, out ve)) continue;
 
@@ -1181,6 +1365,9 @@ namespace Shrine {
                 { "assetHashes", rec.AssetHashes.Select(h => (object)h).ToArray() },
                 { "bodyPartMasks", rec.BodyPartMasks.Select(m => (object)m).ToArray() },
                 { "maskEra", rec.MaskEra ?? "" },
+                { "features", rec.Features.Select(f => (object)new Dictionary<string, object> {
+                    { "name", f.Name ?? "" }, { "directory", f.Directory ?? "" }, { "optional", f.Optional },
+                    { "options", f.Options.Select(o => (object)o).ToArray() }, { "choice", f.Choice ?? "" } }).ToArray() },
                 { "bytes", rec.Bytes }
             };
             string json = new JavaScriptSerializer().Serialize(dict);
@@ -1209,6 +1396,25 @@ namespace Shrine {
                 var bm = obj.ContainsKey("bodyPartMasks") ? obj["bodyPartMasks"] as object[] : null;
                 if (bm != null) foreach (var x in bm) rec.BodyPartMasks.Add(Convert.ToString(x, CultureInfo.InvariantCulture));
                 if (obj.ContainsKey("maskEra")) rec.MaskEra = Convert.ToString(obj["maskEra"], CultureInfo.InvariantCulture);
+                var feats = obj.ContainsKey("features") ? obj["features"] as object[] : null;
+                if (feats != null) {
+                    foreach (var fo in feats) {
+                        var fd = fo as Dictionary<string, object>;
+                        if (fd == null) continue;
+                        var f = new SkinFeature {
+                            Name = fd.ContainsKey("name") ? Convert.ToString(fd["name"], CultureInfo.InvariantCulture) : "",
+                            Directory = fd.ContainsKey("directory") ? Convert.ToString(fd["directory"], CultureInfo.InvariantCulture) : "",
+                            Optional = fd.ContainsKey("optional") && Convert.ToBoolean(fd["optional"], CultureInfo.InvariantCulture),
+                            Choice = fd.ContainsKey("choice") ? Convert.ToString(fd["choice"], CultureInfo.InvariantCulture) : ""
+                        };
+                        var opts = fd.ContainsKey("options") ? fd["options"] as object[] : null;
+                        if (opts != null) foreach (var o in opts) {
+                            string on = Convert.ToString(o, CultureInfo.InvariantCulture);
+                            if (!string.IsNullOrEmpty(on) && on.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 && on != "." && on != "..") f.Options.Add(on);
+                        }
+                        rec.Features.Add(f);
+                    }
+                }
                 if (rec.AssetCount == 0) rec.AssetCount = rec.AssetHashes.Count;
                 return rec;
             } catch {
