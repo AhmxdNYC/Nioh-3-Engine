@@ -3426,7 +3426,7 @@
         "lo": 0,
         "hi": 0,
         "step": 0,
-        "choices": "100|75|50|25",
+        "choices": "100|60|35|15|5",
         "mode": "NextLaunch",
         "live": "",
         "legacy": "",

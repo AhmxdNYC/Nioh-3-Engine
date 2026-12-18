@@ -131,9 +131,9 @@ int SharpLevel();
 void SetSharpLevel(int lvl);         // clamps; logs
 const char* SharpName(int lvl);
 bool SharpAvailable();               // = the RCO cave is installed
-// ParticleVisibility (QoL & Visuals): every particle effect's colour + opacity x 100 / 75 / 50 / 25 % via the engine's
+// ParticleVisibility (QoL & Visuals): every particle effect's colour + opacity x 100 / 60 / 35 / 15 / 5 % via the engine's
 // EffectColorScaler (S+0x19AC float4, written each RCO tick). Particle count unchanged. Not a preset field.
-int SnapPvis(int pct);               // -> 100 / 75 / 50 / 25
+int SnapPvis(int pct);               // -> 100 / 60 / 35 / 15 / 5
 int PvisPct();
 void SetPvisPct(int pct);
 void StepPvis(int dir);              // +1 more visible, -1 less, 0 = back to 100

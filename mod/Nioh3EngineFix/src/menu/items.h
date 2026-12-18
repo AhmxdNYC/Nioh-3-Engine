@@ -159,8 +159,8 @@ const ItemDef kItems[] = {
     {"Close menu", "", "Also: B / Esc / the menu key / the open gesture.", ""},
     {"World shading strength", "(VRS)", "Left/Right: Off, then 1 (weakest) to 6 (most fps, softest). 1-2 world surfaces only, 3 whole frame 2x2 with characters sharp, 4 the tested World shading, 5 2x2 on everything, 6 4x4 on everything. A: Off / 4.", "Default 2 (integrated GPUs and handhelds: 4). Saved when the menu closes; applies at the next launch. Requires hardware variable-rate shading."},
     {"Frame warp", "(FrameWarp)", "Re-aims FSR Frame Generation frames to your latest camera move to cut FG input latency (HUD stays sharp).", "Off by default. Applies now. Active automatically while FSR Frame Gen is ON; idle when FG is off."},
-    {"Particle visibility", "(ParticleVisibility)", "Makes every effect dimmer and more see-through: 100 % (the game), 75, 50 or 25 %. Same number of particles.",
-     "For a cleaner screen in busy fights. Applies now. Particle size is not changed. Needs Extra performance on."},
+    {"Particle visibility", "(ParticleVisibility)", "Makes effects dimmer and more see-through: 100 % (the game), 60, 35, 15 or 5 %. Same number of particles.",
+     "For a cleaner screen in busy fights. Applies now. Uses the game's own effect colour setting, which some effects ignore. Size is not changed. Needs Extra performance on."},
 };
 static_assert(sizeof(kItems) / sizeof(kItems[0]) == kCount, "every menu id needs a kItems row, in enum order");
 
