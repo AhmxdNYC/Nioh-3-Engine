@@ -57,7 +57,10 @@ static int OvGameMenuHide(void) { return g_fm_host.OvGameMenuHide ? g_fm_host.Ov
 
 static FrameMeterApi g_fm_api;
 
+static int g_fm_refused;  // GH #328: Attach got a host of another version, so g_fm_host is empty: hand out no table
+
 __declspec(dllexport) FrameMeterApi* Nioh3FrameMeter_GetApi(void) {
+    if (g_fm_refused) return 0;  // Training treats a missing table as "the meter stays off" (fm_access.h FmEnsure)
     g_fm_api.version = N3_FRAMEMETER_VERSION;
     g_fm_api.fp = g_fp;
     g_fm_api.fpw = g_fpw;
@@ -92,7 +95,13 @@ __declspec(dllexport) FrameMeterApi* Nioh3FrameMeter_GetApi(void) {
 }
 
 __declspec(dllexport) void Nioh3FrameMeter_Attach(const FmHost* h) {
-    if (!h || h->version != N3_FRAMEMETER_HOST_VERSION) return;
+    if (!h || h->version != N3_FRAMEMETER_HOST_VERSION) {
+        if (!g_fm_refused) Log("FRAME METER: Training's host version %u, this Nioh3FrameMeter.dll needs %u (mixed install: modules from different versions); the meter stays off",
+                               h ? (unsigned)h->version : 0u, (unsigned)N3_FRAMEMETER_HOST_VERSION);
+        g_fm_refused = 1;
+        return;
+    }
+    g_fm_refused = 0;
     g_fm_host = *h;
 }
 

@@ -5,7 +5,9 @@
 #include <stdint.h>
 #include <windows.h>
 #include "../frame_meter/frame_probe.h"
-#define N3_FRAMEMETER_VERSION 1
+// 2 (v2.0.9): must change whenever FmHost (fm_host.h) changes. A Frame Meter older than the host refuses Attach, and only a
+// table version that differs keeps Training from calling into it (GH #328: v2.0.8 Training + v2.0.7 Frame Meter crashed at +0x3ec0).
+#define N3_FRAMEMETER_VERSION 2
 #ifndef FP_WIN
 #define FP_WIN 128
 #endif
