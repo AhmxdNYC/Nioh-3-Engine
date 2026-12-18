@@ -84,6 +84,7 @@ LogFn g_log = nullptr;
     } while (0)
 
 #include "menu/engine_stopflags.h"
+#include "menu/ripsig.h"  // GH #331
 
 #include "menu/config.h"
 
@@ -270,9 +271,11 @@ void Configure(const Host& h) {
     if (g_cfg.escDik && _wcsicmp(b, L"Escape") != 0 && _wcsicmp(b, L"Esc") != 0) {
         MLOG("[Menu] KeyTripleTap=%ls not understood (use Escape or None) - using Escape", b);
     }
-    g_menuSigOk = g_host.knownBuild && g_host.base && BytesAt(kRvaMenuA, kMenuABytes, sizeof(kMenuABytes)) &&
-                  BytesAt(kRvaMenuB, kMenuBBytes, sizeof(kMenuBBytes));
-    g_ctlSigOk = g_host.knownBuild && g_host.base && BytesAt(kRvaCtlOffWrap, kCtlOffWrap, sizeof(kCtlOffWrap));
+    // GH #331: the disp32 inside each signature changes with every game build (3.00.02 moved every global), so it is checked by
+    // where it points (the same global the reads use) instead of byte for byte; every other byte must still match.
+    g_menuSigOk = g_host.knownBuild && g_host.base && RipSigAt(kRvaMenuA, kMenuABytes, sizeof(kMenuABytes), kMenuADisp, kRvaMenuAGlobal) &&
+                  RipSigAt(kRvaMenuB, kMenuBBytes, sizeof(kMenuBBytes), kMenuBDisp, 0);
+    g_ctlSigOk = g_host.knownBuild && g_host.base && RipSigAt(kRvaCtlOffWrap, kCtlOffWrap, sizeof(kCtlOffWrap), kCtlOffDisp, kRvaCtlMgrPtr);
     g_blkProbeOk = g_host.knownBuild && g_host.base && InitInputBlockProbe();
     MLOG("game input-block list (3AA368 / 9EA884 / 438617): %s", g_blkProbeOk ? "bytes verified" : "not available");
     if (g_host.knownBuild && g_host.base) {  // #163749: the bytes differ (not an unknown build) -> that signal stays off

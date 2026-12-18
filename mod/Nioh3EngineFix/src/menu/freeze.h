@@ -77,3 +77,39 @@ bool BytesAtOff(uint32_t rva, ptrdiff_t off, const uint8_t* b, size_t n) {
     }
 }
 bool BytesAt(uint32_t rva, const uint8_t* b, size_t n) { return BytesAtOff(rva, 0, b, n); }
+// GH #331: like BytesAt, but the disp32 at dispOff may differ per game build; it must point at the global wantRva (resolved for
+// this build, the same rvas.json global the reads use) or, with wantRva 0, into the image's .data section.
+bool DataSection(uintptr_t& lo, uintptr_t& hi) {
+    lo = hi = 0;
+    __try {
+        const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(g_host.base);
+        const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(g_host.base + dos->e_lfanew);
+        const IMAGE_SECTION_HEADER* sec = IMAGE_FIRST_SECTION(nt);
+        for (unsigned i = 0; i < nt->FileHeader.NumberOfSections; ++i)
+            if (!memcmp(sec[i].Name, ".data\0\0", 8)) {
+                lo = (uintptr_t)g_host.base + sec[i].VirtualAddress;
+                hi = lo + sec[i].Misc.VirtualSize;
+                return true;
+            }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+    return false;
+}
+bool RipSigAt(uint32_t rva, const uint8_t* b, size_t n, size_t dispOff, uint32_t wantRva) {
+    const uint32_t r = Grva(rva);
+    if (!r) return false;
+    uintptr_t target = 0, want = 0, lo = 0, hi = 0;
+    if (wantRva) {
+        const uint32_t w = Grva(wantRva);
+        if (!w) return false;
+        want = (uintptr_t)g_host.base + w;
+    } else if (!DataSection(lo, hi)) {
+        return false;
+    }
+    __try {
+        if (!ripsig::Match(g_host.base + r, b, n, dispOff, dispOff + 4, target)) return false;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+    return ripsig::TargetOk(target, want, lo, hi);
+}
