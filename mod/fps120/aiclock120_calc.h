@@ -1,4 +1,4 @@
-// aiclock120_calc.h - AiClock120 ([General] AiClock120 = 1 by default, GH #333): the units a half-rate AI step adds to the
+// aiclock120_calc.h - AiClock120 ([General] AiClock120 = 0 by default, opt-in, GH #333): the units a half-rate AI step adds to the
 // behaviour clock. Pure logic, no game access: tests/aiclock120_test.cpp runs it. The machine code is
 // aitimer120_thunk.h BuildClock, the install aitimer120.cpp.
 //

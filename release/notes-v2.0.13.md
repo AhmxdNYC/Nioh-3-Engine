@@ -5,8 +5,8 @@
 - **Outfits show in both Samurai and Ninja style.** The look you pick stays when you switch styles.
 
 ### Fixes
-- **New: "Enemy behaviour timing fix (120 cap)", on by default.** At the 120 FPS cap, enemies could strafe, circle or back off for too long before attacking, because their behaviour clock ran slow. It now counts real time.
-  - **If you still see enemies circling at 120 FPS,** send a **Report** from the mod menu right when it happens, plus a short clip.
+- **New opt-in setting: "Enemy behaviour timing fix (120 cap)", off by default.** At the 120 FPS cap, enemies could strafe, circle or back off for too long before attacking, because their behaviour clock ran slow. Turning this on makes that clock count real time.
+  - **If you see enemies circling or backing off at the 120 cap,** turn it on in the mod menu (restart the game to apply), and send a **Report** from the mod menu right when it happens, plus a short clip.
 - Includes everything from v2.0.7–v2.0.12.
 
 ### How to Install / Update

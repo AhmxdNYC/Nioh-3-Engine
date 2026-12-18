@@ -698,8 +698,8 @@ void Start(const StartInfo& info) {
     const int real = RealSitesMatch(b, realIni);
     // AiLog ([Report] AiLog, default 1, GH #256): read-only AI decision log; without AiStepReal it observes the stock step
     const bool wantLog = GetPrivateProfileIntW(L"Report", L"AiLog", 1, info.iniPath) != 0;
-    // GH #333 AiClock120 ([General] AiClock120, default 1): the behaviour clock counts real time at the 120 fps cap
-    const int clockIni = (int)GetPrivateProfileIntW(L"General", L"AiClock120", 1, info.iniPath);
+    // GH #333 AiClock120 ([General] AiClock120, default 0, opt-in): the behaviour clock counts real time at the 120 fps cap
+    const int clockIni = (int)GetPrivateProfileIntW(L"General", L"AiClock120", 0, info.iniPath);
     g_clockField = ClockSiteDisp(b);
     const uint32_t clockDisp = clockIni ? g_clockField : 0;
     if (clockIni && !clockDisp) {
