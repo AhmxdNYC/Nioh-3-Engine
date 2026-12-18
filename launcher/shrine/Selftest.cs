@@ -2496,14 +2496,16 @@ namespace Shrine {
                     var r = new uint[104]; r[OutfitWardrobe.ColSlot] = slot; r[OutfitWardrobe.ColMale] = m; r[OutfitWardrobe.ColFemale] = f;
                     r[OutfitWardrobe.ColId] = id << 16; return r;
                 };
-                Func<uint, uint, uint[]> eq = (k, key) => { var r = new uint[57]; r[0] = k; r[OutfitWardrobe.EquipColKey] = key; return r; };
+                Func<uint, uint, uint, uint, uint[]> eq = (k, key, code, pack) => { var r = new uint[57]; r[0] = k; r[OutfitWardrobe.EquipColKey] = key; r[OutfitWardrobe.EquipColSlot] = code; r[OutfitWardrobe.EquipColPack] = pack; return r; };
                 var items = new[] {
                     item(0, 0x2B2F, 0xE1, 0xE2, 0xDDC6),   // body, M look -> key A1, F look -> key A2
                     item(1, 0x2B2F, 0xE3, 0xE2, 0x1111),   // body, F look shared with item 0, M look other
-                    item(2, 0x07B7, 0xE4, 0xE5, 0xF687),   // arms, F look key A5
+                    item(2, 0x07B7, 0xE8, 0xE7, 0xBDC7),   // arms, F look A5 but its rows are content pack 11: never picked (test6 crash)
                     item(3, 0x72B1, 0xE1, 0xE2, 0x2222),   // a weapon slot key: never picked
-                    item(4, 0x403B, 0xE6, 0xE6, 0x0000) }; // id 0: never picked
-                var equip = new[] { eq(0xE1, 0xA1), eq(0xE2, 0xA2), eq(0xE3, 0xA3), eq(0xE4, 0xA4), eq(0xE5, 0xA5), eq(0xE6, 0xA6) };
+                    item(4, 0x403B, 0xE6, 0xE6, 0x0000),   // id 0: never picked
+                    item(5, 0x07B7, 0xE4, 0xE5, 0xF687) }; // arms, F look key A5, base game
+                var equip = new[] { eq(0xE1, 0xA1, 0x20, 0), eq(0xE2, 0xA2, 0x20, 0), eq(0xE3, 0xA3, 0x20, 0), eq(0xE4, 0xA4, 0x21, 0), eq(0xE5, 0xA5, 0x21, 0),
+                                    eq(0xE6, 0xA6, 0x22, 0), eq(0xE7, 0xA5, 0x21, 11), eq(0xE8, 0xA4, 0x21, 11) };
                 var ix = OutfitWardrobe.BuildIndex(items, equip);
                 var oF = OutfitWardrobe.Plan(ix, "alice", "Alice", new uint[] { 0xA2, 0xA5 }, "Replaces: x");
                 var oMF = OutfitWardrobe.Plan(ix, "both", "Both", new uint[] { 0xA1, 0xA2 }, "");
@@ -2515,7 +2517,9 @@ namespace Shrine {
                       && oMF.Picks.Count == 1 && oMF.Picks[0].Id == 0xDDC6 && oMF.Female && oMF.Male
                       && oNone.Picks.Count == 0
                       && back.Count == 2 && back[0].Slug == "alice" && back[0].Picks.Count == 2 && back[0].Picks[1].Id == 0xF687
-                      && back[0].Female && !back[0].Male && back[1].Male && txt.Contains("outfit\talice\tAlice\tF\tReplaces: x\tddc6:2b2f,f687:07b7"),
+                      && back[0].Female && !back[0].Male && back[1].Male && txt.Contains("outfit\talice\tAlice\tF\tReplaces: x\tddc6:2b2f,f687:07b7\t2b2f:000000a2,07b7:000000a5")
+                      && back[0].Looks.Count == 2 && back[0].Looks[1].Key == 0x07B7 && back[0].Looks[1].Value == 0xA5
+                      && !OutfitWardrobe.ItemOk(ix, 2) && OutfitWardrobe.ItemOk(ix, 5),
                       "Outfits tab data: one armor item per slot (most replaced looks first), weapons / id 0 / unknown rows never picked, file round-trips");
                 var tg = Path.Combine(Path.GetTempPath(), "shrine-wardrobe-" + Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(tg);
@@ -2531,6 +2535,12 @@ namespace Shrine {
                     var ro = OutfitWardrobe.Plan(rix, "alice", "Alice", keys, "");
                     Check(ro.Picks.Count == 4 && ro.Picks.All(p => p.Id != 0) && ro.Picks.Select(p => p.Slot).Distinct().Count() == 4 && ro.Female,
                           "Outfits tab data on the real game: Alice -> 4 armor slots with item ids (" + string.Join(",", ro.Picks.Select(p => p.Id.ToString("x4") + ":" + p.Slot.ToString("x4")).ToArray()) + ")");
+                    // YoRHa Uniform (test6 crash): arms / legs must be Thief's Gauntlets f36f / Greaves d355, never Kusarigama Master (pack 11)
+                    var yk = ArmorIndex.Replaced(new[] { 0x5548953Fu, 0xD5148561u, 0x6AAFB297u, 0x191382D3u }).Where(h => h.ModelHit).Select(h => h.Key).ToList();
+                    var yo = OutfitWardrobe.Plan(rix, "yorha-uniform", "YoRHa", yk, "");
+                    Check(yo.Picks.Any(p => p.Slot == 0x07B7 && p.Id == 0xF36F) && yo.Picks.Any(p => p.Slot == 0x09A9 && p.Id == 0xD355)
+                          && !yo.Picks.Any(p => p.Id == 0xBDC7 || p.Id == 0xBC5E) && yo.Looks.Count == 4,
+                          "Outfits tab data on the real game: YoRHa -> base-game items only (" + string.Join(",", yo.Picks.Select(p => p.Id.ToString("x4") + ":" + p.Slot.ToString("x4")).ToArray()) + ")");
                 }
             }
             var pickNotes = new List<string>();

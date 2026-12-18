@@ -157,6 +157,27 @@ static void TestBusyAndRefresh() {
     CHECK(!DecodeRefresh(q, 0x25DA270, rs));
 }
 
+static void TestTablesSite() {
+    // 3.00.02 / 3.00.01 bytes at 5375AE: mov rcx,[rip+A] / movzx edx,word [rax+9B0h] / mov rcx,[rcx+68h] / call 303384
+    const uint8_t b[23] = {0x48, 0x8b, 0x0d, 0x8b, 0x50, 0x3b, 0x04, 0x0f, 0xb7, 0x90, 0xb0, 0x09,
+                           0x00, 0x00, 0x48, 0x8b, 0x49, 0x68, 0xe8, 0xbf, 0xbd, 0xdc, 0xff};
+    TablesSite s;
+    CHECK(DecodeTablesSite(b, 0x5375AE, s) && s.dir == 0x48EC640 && s.itemOff == 0x68);
+    uint8_t c[23];
+    memcpy(c, b, sizeof c);
+    c[17] = 0x58;  // the equip slot is not the item table
+    CHECK(!DecodeTablesSite(c, 0x5375AE, s));
+    // looks column parsing
+    Outfit o[2];
+    CHECK(ParseList("outfit\ty\tY\tF\tr\t\t07b7:ded945f9,09a9:695ad2cf,zz:1,0df9:0,1234:5\n", o, 2) == 1);
+    CHECK(o[0].n == 0 && o[0].nl == 2 && o[0].look[0].slot == 0x07B7 && o[0].look[0].key == 0xDED945F9 && o[0].look[1].key == 0x695AD2CF);
+    // no tables: nothing resolves
+    Tables none;
+    const Resolved r = ResolveOutfit(none, o[0]);
+    CHECK(r.n == 0 && r.nMiss == 2);
+    CHECK(CheckItem(none, 0xF36F, 0x07B7)[0] != 0);
+}
+
 static void TestPace() {
     Pace p;
     CHECK(!PaceOk(p, 1000, true));             // loading
@@ -200,6 +221,7 @@ int main() {
     TestBlock();
     TestBusyAndRefresh();
     TestPace();
+    TestTablesSite();
     TestGate();
     std::printf("outfits_test: %s\n", g_fail ? "FAIL" : "ok");
     return g_fail ? 1 : 0;
