@@ -68,10 +68,10 @@ for d in dumps:
 
 
 def snap(p):  # = extraperf::SnapPvis
-    return 100 if p >= 88 else 75 if p >= 63 else 50 if p >= 38 else 25
+    return 100 if p >= 80 else 60 if p >= 48 else 35 if p >= 25 else 15 if p >= 10 else 5
 
 
-check([snap(p) for p in (100, 90, 75, 60, 50, 40, 25, 0)] == [100, 100, 75, 50, 50, 50, 25, 25], "SnapPvis table")
+check([snap(p) for p in (100, 75, 60, 50, 35, 25, 15, 10, 5, 0)] == [100, 60, 60, 60, 35, 35, 15, 15, 5, 5], "SnapPvis table")
 
 if fails:
     print("\n".join("FAIL " + f for f in fails))

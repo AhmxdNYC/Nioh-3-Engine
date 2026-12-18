@@ -57,7 +57,7 @@ bool RemoteValue(int id, int& v) {
         return true;
     }
     if (id == kPvis) {
-        v = extraperf::PvisPct();  // 100 / 75 / 50 / 25
+        v = extraperf::PvisPct();  // 100 / 60 / 35 / 15 / 5
         return true;
     }
     if (id == kPam) {
@@ -188,7 +188,7 @@ static void RemoteSet(RemoteReq& q, int id, int cur, osd::OverlaySettings& o) {
             extraperf::SetRdPct(q.value);
             MarkSet(id);
             break;
-        case kPvis:  // effect colour / opacity percent, snapped to 100 / 75 / 50 / 25
+        case kPvis:  // effect colour / opacity percent, snapped to 100 / 60 / 35 / 15 / 5
             extraperf::SetPvisPct(q.value);
             MarkSet(id);
             break;

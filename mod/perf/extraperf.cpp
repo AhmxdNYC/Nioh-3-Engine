@@ -427,7 +427,10 @@ void StepPam(int dir) {  // +1 = more particles
     SetLevel(kParticles, dir == 0 ? 0 : dir > 0 ? (l > 0 ? l - 1 : 0) : (l < 4 ? l + 1 : 4));
 }
 bool PamAvailable() { return g_pamInst; }
-int SnapPvis(int pct) { return pct >= 88 ? 100 : pct >= 63 ? 75 : pct >= 38 ? 50 : 25; }
+// test3: much stronger steps (25 % was hardly visible in game): 100 / 60 / 35 / 15 / 5
+const int kPvisLv[5] = {100, 60, 35, 15, 5};
+int PvisLevel(int pct) { return pct >= 80 ? 0 : pct >= 48 ? 1 : pct >= 25 ? 2 : pct >= 10 ? 3 : 4; }
+int SnapPvis(int pct) { return kPvisLv[PvisLevel(pct)]; }
 int PvisPct() { return (int)g_pvisPct; }
 void SetPvisPct(int pct) {
     pct = SnapPvis(pct);
@@ -437,7 +440,10 @@ void SetPvisPct(int pct) {
 void StepPvis(int dir) {  // +1 = more visible
     const int p = (int)g_pvisPct;
     if (dir == 0) SetPvisPct(100);
-    else SetPvisPct(dir > 0 ? (p >= 75 ? 100 : p + 25) : (p <= 50 ? 25 : p - 25));
+    else {
+        const int l = PvisLevel(p) + (dir > 0 ? -1 : 1);
+        SetPvisPct(kPvisLv[l < 0 ? 0 : l > 4 ? 4 : l]);
+    }
 }
 bool PvisAvailable() { return g_rco; }
 void SetPamInstalled(bool ok) {
