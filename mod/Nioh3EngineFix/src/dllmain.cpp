@@ -15,6 +15,7 @@
 #include "patch_defaults.h"
 #include "../../shared/gamerva.h"
 #include "patcher.h"
+#include "gametick.h"  // Outfits tab: game-thread per-frame callback
 #include "../../shared/pattern_skip.h"  // #159253: report line per feature skipped for a missing pattern
 #include <tlhelp32.h>
 #include <intrin.h>
@@ -193,7 +194,7 @@
 //   list cut inside SynUploadCbvTable (never leaves a slot on a block of the retired list); CBF ([Patches] CBF = 0, test only,
 //   live Tuning.CBF / CBF_QUEUE / CBMODE bits 32 + 64): CB ring staged in system memory, one batched copy per game submission
 //   into a VRAM ring the CBVs point at (cbvstage.cpp)
-#define MOD_VERSION "2.0.11"
+#define MOD_VERSION "2.0.11-test8"
 
 // ---- symbols shared with caves.asm -----------------------------------------------------------------------------
 extern "C" {
@@ -1429,6 +1430,28 @@ static bool OnlineNow(bool* fault) {
         return true;  // can't read -> treat as online
     }
 }
+// Outfits tab (menu/outfits.h): online detector, "is a player loaded", and a one-shot signature scan of the game's code.
+static bool MenuOnlineNow() {
+    bool fault;
+    return OnlineNow(&fault);
+}
+static int MenuPlayerNow() {
+    const uint32_t r = Grva(0x4745348);  // player table pointer (aitimer120.cpp / tour.cpp kPlayerTabPtr)
+    if (!r) return -1;
+    __try {
+        const uintptr_t t = *reinterpret_cast<const uintptr_t*>(g_base + r);
+        if (!t) return 0;
+        return *reinterpret_cast<const uintptr_t*>(t + gamerva::g_playerSlot0Off) ? 1 : 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return -1;
+    }
+}
+static int MenuFindSig(const char* sig, uint8_t** first) {
+    patcher::Pattern p;
+    if (!g_base || !patcher::ParsePattern(sig, p)) return 0;
+    return patcher::FindPattern(p, patcher::ExecRanges(g_base), first);
+}
+static bool MenuGameTick(void (*fn)()) { return gametick::Install(g_base, &MenuFindSig, fn, &Log); }
 static DWORD WINAPI VrrOnlineWatch(LPVOID) {
     const int ticksToRearm = 50;  // 5 s of clean polls before restoring (a flicker must not re-arm mid-session)
     bool suspended = false;
@@ -3525,6 +3548,10 @@ DWORD WINAPI Worker(LPVOID) {
                     char lb[200];
                     Log("stats/s look: %s", psoswap::LookStatus(lb, sizeof lb));
                 }
+                if (sec % 30 == 0 && psoswap::PtclArmed()) {  // Particle visibility / size: GPU particle kernel twins, binds
+                    char pb[200];
+                    Log("stats/s particles: %s", psoswap::PtclStatus(pb, sizeof pb));
+                }
                 if (sec % 30 == 0 && psoswap::HotEnabled()) {  // fast-testing ShaderHot (diagnostic): per-set state + binds
                     char hb[1024];
                     Log("stats/s shaderhot: %s", psoswap::HotStatus(hb, sizeof hb));
@@ -3821,6 +3848,10 @@ DWORD WINAPI Worker(LPVOID) {
         mh.base = g_base;
         mh.knownBuild = known;
         mh.wine = wine != nullptr;
+        mh.onlineNow = &MenuOnlineNow;
+        mh.playerNow = &MenuPlayerNow;
+        mh.findSig = &MenuFindSig;
+        mh.gameTick = &MenuGameTick;
         if (vrrDone) {
             mh.vrrEnable = reinterpret_cast<volatile uint32_t*>(&vrr_enable);
             mh.vrrUserEnable = &g_vrrUserEnable;

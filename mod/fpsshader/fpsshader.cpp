@@ -117,6 +117,10 @@ extern "C" __declspec(dllexport) FpsShadersApi* Nioh3FpsShaders_GetApi(void) {
     return &g_api;
 }
 
+// Particle visibility / size (psoswap_ptcl.inc): plain exports, so the FpsShadersApi table (and its version) is unchanged
+extern "C" __declspec(dllexport) int Nioh3FpsShaders_PtclArmed(void) { return psoswap::PtclArmed() ? 1 : 0; }
+extern "C" __declspec(dllexport) const char* Nioh3FpsShaders_PtclStatus(char* buf, size_t n) { return psoswap::PtclStatus(buf, n); }
+
 extern "C" __declspec(dllexport) int Nioh3Mod_Init(const void* api) {
     (void)api;
     return 7;

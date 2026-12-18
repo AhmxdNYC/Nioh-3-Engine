@@ -80,6 +80,8 @@ void StartSave() {
         swprintf(rd, 16, L"%.2f", (double)extraperf::RdMul());
         add(L"ExtraPerf", L"RenderDistance", rd);
         add(L"ExtraPerf", L"ParticleAmount", std::to_wstring(extraperf::PamPct()));  // #151195
+        add(L"ExtraPerf", L"ParticleVisibility", std::to_wstring(extraperf::PvisPct()));
+        add(L"ExtraPerf", L"ParticleSize", std::to_wstring(extraperf::PsizePct()));
         if (extraperf::AnyAvailable()) {
             add(L"ExtraPerf", L"XSHARP", std::to_wstring(extraperf::SharpLevel()));  // #67772
             add(L"ExtraPerf", L"SkipRenewFilter", std::to_wstring(extraperf::SkipRenewFilterLevel()));
@@ -117,6 +119,16 @@ void StartSave() {
     add(L"Menu", L"PanelOffsetX", std::to_wstring(std::clamp(g_cfg.panelPosX, -100, 100)));
     add(L"Menu", L"PanelOffsetY", std::to_wstring(std::clamp(g_cfg.panelPosY, 0, 100)));
     add(L"Menu", L"PanelHeight", std::to_wstring(std::clamp(g_cfg.panelHeightPct, 50, 90)));
+    {
+        auto w = [](const std::string& s) {
+            std::wstring o(s.size() + 1, L'\0');
+            o.resize((size_t)std::max(0, MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, o.data(), (int)o.size()) - 1));
+            return o;
+        };
+        add(L"Menu", L"TabOrder", w(g_cfg.tabOrder));
+        add(L"Menu", L"TabHidden", w(g_cfg.tabHidden));
+        add(L"Menu", L"RememberPosition", g_cfg.rememberPos ? L"1" : L"0");
+    }
     add(L"Overlay", L"FrameTime", b(o.frameTime != 0));
     add(L"Overlay", L"SpeedFactor", b(o.speed != 0));
     {

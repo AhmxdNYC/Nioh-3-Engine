@@ -39,6 +39,9 @@ struct Cfg {
     int panelPosX = 0;         // [Menu] PanelOffsetX: -100..100 (% of horizontal travel from dock anchor)
     int panelPosY = 0;         // [Menu] PanelOffsetY: 0..100 (% of vertical travel; 0 = top, 50 = middle, 100 = bottom)
     int panelHeightPct = 66;   // [Menu] PanelHeight: 50..90 (% of screen height)
+    int rememberPos = 1;       // [Menu] RememberPosition: reopening returns to the last tab / page / row (0 = always the first tab)
+    std::string tabOrder;      // [Menu] TabOrder: top tab labels in the player's order, '|'-separated (empty = default; menu/taborder.h)
+    std::string tabHidden;     // [Menu] TabHidden: top tab labels the player hid, '|'-separated ("Menu" can never be hidden)
 };
 Cfg g_cfg;
 Host g_host;

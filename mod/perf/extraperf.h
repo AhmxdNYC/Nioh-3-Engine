@@ -110,10 +110,16 @@ void SetRdProp(uintptr_t propMemcpy);
 // (caveParticleSpawn scales the engine's spawn count; a count >= 1 stays >= 1, so no effect disappears). Not a preset level,
 // separate from XPRT. Live.
 int PamPct();
-void SetPamPct(int pct);             // snaps to 100 / 75 / 50
-void StepPam(int dir);               // -1 / +1 step, 0 = back to 100
+void SetPamPct(int pct);             // sets the Particles (XPRT) level nearest pct (100 / 75 / 50 / 25 / 10)
+void StepPam(int dir);               // -1 / +1 Particles level, 0 = full
+int PamLevel(int pct);               // ParticleAmount percent -> Particles level
+int PamPctForLevel(int level);       // Particles level -> CPU emitter percent
 bool PamAvailable();
 void SetPamInstalled(bool ok);
+// XPRT even thinning (EPK1-4): level -> kept share of each GPU effect pool x 65536 (0x10000 = engine budget compare).
+uint32_t FxKeep16(int level, int mode);
+void SetFxKeepInstalled(bool ok);
+bool FxEven();                       // the caves are in and XPRTMode = 0
 
 // #67772 XSSR: the RLR parameter-object lookup ApplySsrQuality uses (2386FC(table, key)) and the global whose +0x530 is the
 // table (4759910). Both null = XSSR level 1/2 only scales the ray steps (level 2) and the half-size flag is not written.
@@ -125,6 +131,19 @@ int SharpLevel();
 void SetSharpLevel(int lvl);         // clamps; logs
 const char* SharpName(int lvl);
 bool SharpAvailable();               // = the RCO cave is installed
+// ParticleVisibility (QoL & Visuals): every particle effect's colour + opacity x 100 / 60 / 35 / 15 / 5 % via the engine's
+// EffectColorScaler (S+0x19AC float4, written each RCO tick). Particle count unchanged. Not a preset field.
+int SnapPvis(int pct);               // -> 100 / 60 / 35 / 15 / 5
+int PvisPct();
+void SetPvisPct(int pct);
+void StepPvis(int dir);              // +1 more visible, -1 less, 0 = back to 100
+bool PvisAvailable();                // = the RCO cave is installed
+// ParticleSize (QoL & Visuals): GPU particle quad size x 100 / 80 / 60 / 40 / 25 % (Nioh3FpsShaders.dll patches the game's
+// particle vertex-builder kernels; psoswap_ptcl.inc). Live when armed at launch (any level < 100 or ParticleLive = 1).
+int SnapPsize(int pct);              // -> 100 / 80 / 60 / 40 / 25
+int PsizePct();
+void SetPsizePct(int pct);
+void StepPsize(int dir);             // +1 bigger, -1 smaller, 0 = back to 100
 
 // SkipRenewFilter (live via RCO1 ApplyS; default 0 = game, 1 = on in Handheld presets or opt-in):
 //   0 = game, 1 = skip full-res RenewFilter NoiseFilterPS + HighPassFilterPS (~0.50 ms on handhelds, scales with res on desktop)

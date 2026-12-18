@@ -793,6 +793,9 @@ namespace Shrine {
                 neededVanilla = IndexVanillaRdbEntries(rdbOrigBytes, looseHashesNeeded);
             }
 
+            // 2b. One outfit per look (LookPlan): never bake one mod's model with another mod's textures
+            var lookPlan = PlanLooks(enabledSkins, root, h => sIsLooseInGame(neededVanilla, enabledSkins, h));
+
             // 3. Build/copy each enabled skin's .fdata into package/ and collect all IDRK replacements
             var newRdxAppends = new List<Tuple<ushort, uint>>();
             var newManagedFdatas = new List<string>();
@@ -827,6 +830,8 @@ namespace Shrine {
                     foreach (var yf in yMod.Files) {
                         FdataIdrkLoc loc;
                         if (!fdataLocs.TryGetValue(yf.NameHash, out loc)) continue;
+                        matched++;
+                        if (!lookPlan.Bakes(sk.Slug, yf.NameHash)) continue;  // that look is shown whole by another outfit
                         replacements[yf.NameHash] = new RdbReplacement {
                             NameHash = yf.NameHash,
                             TkidHash = yf.TkidHash,
@@ -838,14 +843,13 @@ namespace Shrine {
                             FdataOffset = loc.Offset,
                             FdataEntrySize = loc.EntrySize
                         };
-                        matched++;
                     }
                     if (matched == 0)
                         throw new IOException("Skin \"" + sk.DisplayName + "\" has no valid IDRK entries in its .fdata archive.");
                 } else {
                     // Loose-file outfit mod -> compile clean native PDRK0000/IDRK0000 .fdata directly!
-                    var looseReps = BuildLooseSkinFdata(sk, skinDir, pkgDir, dstFdata, fdataIdx, neededVanilla, rdxByIndex);
-                    if (looseReps.Count == 0)
+                    var looseReps = BuildLooseSkinFdata(sk, skinDir, pkgDir, dstFdata, fdataIdx, neededVanilla, rdxByIndex, h => lookPlan.Bakes(sk.Slug, h));
+                    if (looseReps.Count == 0 && !ActiveLooseFiles(skinDir, sk).Keys.Any(h => neededVanilla != null && neededVanilla.ContainsKey(h)))
                         throw new IOException("None of \"" + sk.DisplayName + "\"'s asset hashes matched package\\root.rdb.");
                     foreach (var rep in looseReps)
                         replacements[rep.NameHash] = rep;
@@ -873,6 +877,7 @@ namespace Shrine {
             }
 
             state.ManagedFdatas = newManagedFdatas;
+            state.LookPlan = 1;
             state.PatchedRdbSha256 = Sha256Bytes(rebuiltRdb);
             state.PatchedRdxSha256 = Sha256Bytes(rebuiltRdx);
             SaveRdbState(pkgDir, statePath, state);
@@ -882,6 +887,58 @@ namespace Shrine {
         // BodyPartMask.ini support is native (BodyPartMasks.cs: LFM layer 31 overriding the body mesh mask table). Older
         // builds mirrored the ini into mods\shrine-<slug>\ for a third-party plugin; those copies are removed.
         public static BodyPartMasks.SyncResult LastMaskSync;
+        // The package was baked one-mod-per-look (or nothing is baked). An older bake can mix two mods in one look: the
+        // Outfits tab offers nothing from it and the next Mod Forge start with the game closed re-bakes.
+        public static bool BakedWithLookPlan(string root) {
+            try {
+                string pkgDir = Path.Combine(root, "package");
+                var st = LoadRdbState(Path.Combine(pkgDir, StateFileName));
+                return st.LookPlan >= 1 || st.ManagedFdatas.Count == 0;
+            } catch {
+                return false;
+            }
+        }
+
+        static bool sIsLooseInGame(Dictionary<uint, VanillaRdbEntry> vanilla, List<SkinRecord> skins, uint h) {
+            if (vanilla != null && vanilla.ContainsKey(h)) return true;
+            return skins.Any(s => s.Kind != "loose" && s.AssetHashes.Contains(h));  // packed (.fdata) mods: their own entries
+        }
+
+        static LookPlan.Result PlanLooks(List<SkinRecord> bakeOrder, string root, Func<uint, bool> inGame) {
+            var input = new List<LookPlan.Skin>();
+            foreach (var sk in bakeOrder) {
+                var s = new LookPlan.Skin { Slug = sk.Slug, Name = sk.DisplayName };
+                if (sk.Kind == "loose") foreach (var kv in ActiveLooseFiles(Path.Combine(root, SkinsFolder, sk.Slug), sk)) s.Files[kv.Key] = kv.Value;
+                else foreach (uint h in sk.AssetHashes) s.Files[h] = "";
+                input.Add(s);
+            }
+            return LookPlan.Plan(input, ArmorIndex.LooksOf, ArmorIndex.ModelLooks, inGame, ArmorIndex.Label);
+        }
+
+        // The look plan of the outfits that are on now (the bake and the Outfits tab file use the same one). null when the
+        // game's root.rdb can't be read.
+        public static LookPlan.Result PlanLooks(string root, IEnumerable<SkinRecord> enabled) {
+            try {
+                string pkgDir = Path.Combine(root, "package");
+                string orig = Path.Combine(pkgDir, "root.rdb" + OrigSuffix);
+                string rdb = File.Exists(orig) ? orig : Path.Combine(pkgDir, "root.rdb");
+                if (!File.Exists(rdb)) return null;
+                var on = BakeOrder(enabled.Where(s => s.Enabled)).ToList();
+                var want = new HashSet<uint>();
+                foreach (var sk in on) if (sk.Kind == "loose") foreach (uint h in ActiveLooseFiles(Path.Combine(root, SkinsFolder, sk.Slug), sk).Keys) want.Add(h);
+                byte[] bytes;
+                using (var fs = new FileStream(rdb, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
+                    bytes = new byte[fs.Length];
+                    int got = 0;
+                    while (got < bytes.Length) { int r = fs.Read(bytes, got, bytes.Length - got); if (r <= 0) break; got += r; }
+                }
+                var vanilla = want.Count > 0 ? IndexVanillaRdbEntries(bytes, want) : new Dictionary<uint, VanillaRdbEntry>();
+                return PlanLooks(on, root, h => sIsLooseInGame(vanilla, on, h));
+            } catch {
+                return null;
+            }
+        }
+
         // Bake order: oldest turn-On first, so on shared assets/mask rows the outfit turned On last wins.
         public static IEnumerable<SkinRecord> BakeOrder(IEnumerable<SkinRecord> skins) {
             return skins.OrderBy(s => s.EnabledAt).ThenBy(s => s.Slug, StringComparer.OrdinalIgnoreCase);
@@ -901,6 +958,7 @@ namespace Shrine {
             }
             var res = BodyPartMasks.Sync(root, enabled);
             LastMaskSync = res;
+            OutfitWardrobe.Write(root, skins, forceVanilla);  // in-game Outfits tab (menu/outfits.h)
             if (res.LayerActive || res.Notes.Count > 0) {
                 try {
                     ActivityLog.Record(root, "BODY_MASKS", (res.LayerActive ? res.RowsChanged + " body mesh row set(s) applied" : "no body mask layer")
@@ -914,8 +972,18 @@ namespace Shrine {
         // Vanilla mode keeps everything off.
         public static void RefreshBodyMasksIfStale(string root) {
             try {
-                if (string.IsNullOrEmpty(root) || !Directory.Exists(root) || LiveBridge.IsGameRunning()) return;
+                if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return;
                 bool vanilla = VanillaLaunch.IsVanillaMode(root);
+                if (LiveBridge.IsGameRunning()) {
+                    // The game holds the archives: leave root.rdb and the mask layer alone. shrine-outfits.tsv is a plain file
+                    // next to the exe that only the in-game Outfits tab reads (it rereads it when the tab opens), so an old
+                    // one (no looks column, unvalidated hints) is still rewritten here; the archives are only read.
+                    if (!vanilla && OutfitWardrobe.Stale(root)) {
+                        var all = ReadAll(root);
+                        if (all.Any(sk => sk.Enabled)) OutfitWardrobe.Write(root, all, false);
+                    }
+                    return;
+                }
                 bool need = BodyPartMasks.NeedsRefresh(root);
                 if (!need) {
                     var skins = ReadAll(root);
@@ -923,7 +991,13 @@ namespace Shrine {
                     bool mirror = skins.Any(sk => Directory.Exists(Path.Combine(root, "mods", "shrine-" + sk.Slug)));
                     need = mirror || (vanilla ? BodyPartMasks.LayerPresent(root) : masked && !BodyPartMasks.LayerPresent(root));
                 }
+                if (!vanilla && !BakedWithLookPlan(root) && ReadAll(root).Any(sk => sk.Enabled)) {
+                    SyncPackageRdb(root, false);  // test7 and older bakes: one look could hold two mods' files (YoRHa crash)
+                    return;
+                }
                 if (need) SyncAllBodyPartMasks(root, ReadAll(root), vanilla);
+                else if (!vanilla && OutfitWardrobe.Stale(root) && ReadAll(root).Any(sk => sk.Enabled))
+                    OutfitWardrobe.Write(root, ReadAll(root), false);  // installs from before the Outfits tab / before the looks column
             } catch { }
         }
 
@@ -1153,7 +1227,7 @@ namespace Shrine {
 
         static List<RdbReplacement> BuildLooseSkinFdata(
             SkinRecord skinRec, string skinDir, string pkgDir, string dstFdataPath, ushort fdataIndex,
-            Dictionary<uint, VanillaRdbEntry> vanillaMap, Dictionary<ushort, string> rdxByIndex) {
+            Dictionary<uint, VanillaRdbEntry> vanillaMap, Dictionary<ushort, string> rdxByIndex, Func<uint, bool> bake) {
             var reps = new List<RdbReplacement>();
             string filesDir = Path.Combine(skinDir, "files");
             if (!Directory.Exists(filesDir)) return reps;
@@ -1172,6 +1246,7 @@ namespace Shrine {
                         uint nh = kv.Key;
                         VanillaRdbEntry ve;
                         if (vanillaMap == null || !vanillaMap.TryGetValue(nh, out ve)) continue;
+                        if (bake != null && !bake(nh)) continue;  // LookPlan: that look is shown whole by another outfit
 
                         byte[] payload = File.ReadAllBytes(src);
                         byte[] fExtra = new byte[ve.RExtraData.Length];
@@ -1484,6 +1559,7 @@ namespace Shrine {
             public string PatchedRdbSha256 = "";
             public string PatchedRdxSha256 = "";
             public List<string> ManagedFdatas = new List<string>();
+            public int LookPlan;  // 1: baked one-mod-per-look (2.0.11-test8+); 0: an older bake that may mix two mods in a look
         }
 
         static RdbState LoadRdbState(string path) {
@@ -1496,6 +1572,7 @@ namespace Shrine {
                 if (obj.ContainsKey("origRdxSha256")) st.OrigRdxSha256 = Convert.ToString(obj["origRdxSha256"], CultureInfo.InvariantCulture) ?? "";
                 if (obj.ContainsKey("patchedRdbSha256")) st.PatchedRdbSha256 = Convert.ToString(obj["patchedRdbSha256"], CultureInfo.InvariantCulture) ?? "";
                 if (obj.ContainsKey("patchedRdxSha256")) st.PatchedRdxSha256 = Convert.ToString(obj["patchedRdxSha256"], CultureInfo.InvariantCulture) ?? "";
+                if (obj.ContainsKey("lookPlan")) st.LookPlan = Convert.ToInt32(obj["lookPlan"], CultureInfo.InvariantCulture);
                 var mf = obj.ContainsKey("managedFdatas") ? obj["managedFdatas"] as object[] : null;
                 if (mf != null) foreach (var x in mf) st.ManagedFdatas.Add(Convert.ToString(x, CultureInfo.InvariantCulture));
             } catch { }
@@ -1509,7 +1586,8 @@ namespace Shrine {
                 { "origRdxSha256", st.OrigRdxSha256 ?? "" },
                 { "patchedRdbSha256", st.PatchedRdbSha256 ?? "" },
                 { "patchedRdxSha256", st.PatchedRdxSha256 ?? "" },
-                { "managedFdatas", st.ManagedFdatas.Select(x => (object)x).ToArray() }
+                { "managedFdatas", st.ManagedFdatas.Select(x => (object)x).ToArray() },
+                { "lookPlan", st.LookPlan }
             };
             string json = new JavaScriptSerializer().Serialize(dict);
             AtomicIo.WriteBytesAtomic(pkgDir, path, new UTF8Encoding(false).GetBytes(json), "shrine-rdb-state.json is a link.");

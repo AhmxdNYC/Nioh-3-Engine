@@ -87,6 +87,7 @@ LogFn g_log = nullptr;
 #include "menu/ripsig.h"  // GH #331
 
 #include "menu/config.h"
+#include "menu/taborder.h"
 
 #include "menu/input_state.h"
 
@@ -258,6 +259,17 @@ void Configure(const Host& h) {
     g_cfg.panelPosX = std::clamp((int)GetPrivateProfileIntW(L"Menu", L"PanelOffsetX", 0, f), -100, 100);
     g_cfg.panelPosY = std::clamp((int)GetPrivateProfileIntW(L"Menu", L"PanelOffsetY", 0, f), 0, 100);
     g_cfg.panelHeightPct = std::clamp((int)GetPrivateProfileIntW(L"Menu", L"PanelHeight", 66, f), 50, 90);
+    g_cfg.rememberPos = GetPrivateProfileIntW(L"Menu", L"RememberPosition", 1, f) ? 1 : 0;
+    {
+        wchar_t tb[1024];
+        char nb[1024];
+        GetPrivateProfileStringW(L"Menu", L"TabOrder", L"", tb, 1024, f);
+        WideCharToMultiByte(CP_UTF8, 0, tb, -1, nb, sizeof(nb), nullptr, nullptr);
+        g_cfg.tabOrder = taborder::Join(taborder::Split(nb));
+        GetPrivateProfileStringW(L"Menu", L"TabHidden", L"", tb, 1024, f);
+        WideCharToMultiByte(CP_UTF8, 0, tb, -1, nb, sizeof(nb), nullptr, nullptr);
+        g_cfg.tabHidden = taborder::Toggle(taborder::Toggle(nb, taborder::kLocked), taborder::kLocked);  // drops a hand-written "Menu"
+    }
     g_cfg.pauseHint = (int)GetPrivateProfileIntW(L"Menu", L"PauseHint", 2, f);
     g_cfg.freezeGame = GetPrivateProfileIntW(L"Menu", L"FreezeGame", 1, f) != 0;
     g_cfg.gmRepeat = GetPrivateProfileIntW(L"Menu", L"GameMenuRepeat", 1, f) ? 1 : 0;  // #137071

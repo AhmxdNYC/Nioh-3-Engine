@@ -2,6 +2,20 @@
 const char* SrcName(LONG src) { return src == 1 ? g_cfg.keyName : src == 2 ? "controller gesture" : src == 3 ? "Esc x3" : "?"; }
 
 void ClearPackSubMemory();
+bool OpenTabDest(int next, const char* how);
+constexpr int kMaxPacks = 48;
+constexpr int kMaxPackSubs = 32;
+struct PackTab {
+    std::string label;
+    int subs[kMaxPackSubs] = {};
+    int subCount = 0;
+};
+int BuildPackTabs(PackTab* out, int cap);
+int BuildAllPackTabs(PackTab* out, int cap);
+static void EnterFirstVisibleTab();
+int CurrentDest();
+const char* TabName(int id);
+int PageRows(int* out, bool selectable);
 void EnterFirstTab() {
     ClearPackSubMemory();
     g_pages.Reset();
@@ -10,11 +24,33 @@ void EnterFirstTab() {
         modtabs::g_note[0] = 0;
         g_sel = kModsTabRow;
         EnterPage(pModsList);
+        EnterFirstVisibleTab();  // [Menu] TabOrder / TabHidden may put another tab first
     } else {
         g_sel = kPageRow + pSettings;
     }
 }
 
+// test8: reopening the menu returns to where the player left it (tab, sub-tab, page, row; the scroll follows the row).
+// The first open of a game session, RememberPosition=0, or a remembered tab that is gone now (Combat & Practice outside
+// Training, Saves away from the title screen, a hidden tab) -> the first tab of the strip. Before this the open shortcut
+// jumped to the Training / Boss Matches page whenever Nioh3Training reported a mode (user: "always lands on Combat practice").
+struct MenuSpot {
+    bool valid = false;
+    bool hosted = false;
+    int dest = 0;
+    int sel = 0;
+    menu_nav::Trail<> pages;
+};
+MenuSpot g_spot;
+static void RememberSpot() {
+    if (!g_open) return;
+    g_spot.valid = true;
+    g_spot.hosted = g_rematchPage;
+    g_spot.dest = CurrentDest();
+    g_spot.sel = g_sel;
+    g_spot.pages = g_pages;
+}
+static bool RestoreSpot();
 void Open(const char* how) {
     RefreshButtonStyle();  // UO #10
     InterlockedExchange(&g_pressed, 0);
@@ -23,7 +59,7 @@ void Open(const char* how) {
     g_reportAnchorTick = 0;  // GH #238: a new menu session; the Report box sets it when it opens
     InterlockedExchange(&g_open, 1);
     MessageBeep(MB_OK);  // audible confirmation of the hold gesture, even if the overlay can't draw
-    EnterFirstTab();
+    if (!RestoreSpot()) EnterFirstTab();
     for (auto& repeat : g_rep) repeat = 0;
     MLOG("opened (%s) - game pad%s input is held neutral while open", how, g_keyHooked ? " and navigation-key" : "");
     inputlog::NoteMenu("open", PageName(g_pages.page), "", "", "");
@@ -31,6 +67,7 @@ void Open(const char* how) {
 
 void CloseReportBoxOnMenuClose();
 void Close(const char* how) {
+    RememberSpot();
     modcharts::Hide(true);
     CloseRematchHostPage();
     for (PadSlot& s : g_pad) s.latch = true;
@@ -521,10 +558,47 @@ void Change(int id, int dir) {
         }
         return;
     }
+    if (id >= kTabOrderRowFirst && id < kTabOrderRowFirst + kTabOrderRowMax) {  // Menu -> Mod Menu: Top tabs
+        PackTab all[kMaxPacks];
+        const int n = BuildAllPackTabs(all, kMaxPacks);
+        const int i = id - kTabOrderRowFirst;
+        if (i >= n) return;
+        const std::string label = all[i].label;
+        if (dir == 0) {
+            if (taborder::Same(label, taborder::kLocked)) {
+                MLOG("Menu tabs: %s can't be hidden", label.c_str());
+                return;
+            }
+            g_cfg.tabHidden = taborder::Toggle(g_cfg.tabHidden, label);
+            MLOG("Menu tabs: %s %s", label.c_str(), taborder::Hidden(g_cfg.tabHidden, label) ? "hidden" : "shown");
+        } else {
+            std::vector<std::string> cur;
+            for (int j = 0; j < n; ++j) cur.push_back(all[j].label);
+            g_cfg.tabOrder = taborder::Move(cur, label, dir);
+            const int j = i + (dir < 0 ? -1 : 1);
+            if (j >= 0 && j < n) g_sel = kTabOrderRowFirst + j;  // the selection follows the moved tab
+            MLOG("Menu tabs: %s moved %s", label.c_str(), dir < 0 ? "earlier" : "later");
+        }
+        g_dirty = true;
+        return;
+    }
+    if (id == kTabOrderResetRow) {
+        if (dir == 0) {
+            g_cfg.tabOrder.clear();
+            g_cfg.tabHidden.clear();
+            g_dirty = true;
+            MLOG("Menu tabs: default order, all shown");
+        }
+        return;
+    }
     if (id == kReportTabRow) { if (dir >= 0) EnterPage(pReportTab); return; }
     if (id == kHotkeysTabRow) { if (dir >= 0) { hotkeys::Refresh(); EnterPage(pHotkeys); } return; }
     if (id >= kHotkeyRowFirst && id < kHotkeyRowFirst + kHotkeyRowMax) { if (dir == 0) hotkeys::Refresh(); return; }
+    if (id == kOutfitsTabRow) { if (dir >= 0) { outfits::Refresh(); if (g_pages.page != pOutfits) EnterPage(pOutfits); } return; }
+    if (id == kOutfitOrigRow) { if (dir == 0) outfits::Request(-1); return; }
+    if (id >= kOutfitRowFirst && id < kOutfitRowFirst + kOutfitRowMax) { if (dir == 0 && id - kOutfitRowFirst < outfits::g_count) outfits::Request(id - kOutfitRowFirst + 1); return; }
     if (id == kQolTabRow) { if (dir >= 0) EnterPage(pQolGeneral); return; }
+    if (id == kPtclTabRow) { if (dir >= 0) EnterPage(pQolParticles); return; }
     if (id == kPatchNotesRow) { if (dir >= 0) { LoadPatchOwnRefs(); EnterPage(pPatchNotes); } return; }
     if (id >= kPatchRelFirst && id < kPatchRelFirst + patchnotes::kReleaseN) {
         if (dir >= 0) { g_patchRel = id - kPatchRelFirst; EnterPage(pPatchRelease); }
@@ -682,8 +756,12 @@ void Change(int id, int dir) {
         VrsValuesChanged();
     } else if (id == kRd) {  // left/right steps 0.05; A returns to 1.00. Falls through so the ini is marked dirty.
         extraperf::StepRd(dir);
-    } else if (id == kPam) {  // #151195: Left/Right 100 / 75 / 50; A returns to 100. Falls through so the ini is marked dirty.
+    } else if (id == kPam) {  // #151195 (hidden row): Left/Right steps the Particles level; A returns to full. Falls through so the ini is marked dirty.
         extraperf::StepPam(dir);
+    } else if (id == kPvis) {  // Left/Right 100 / 60 / 35 / 15 / 5; A returns to 100. Falls through so the ini is marked dirty.
+        extraperf::StepPvis(dir);
+    } else if (id == kPsize) {  // Left/Right 100 / 80 / 60 / 40 / 25; A returns to 100. Falls through so the ini is marked dirty.
+        extraperf::StepPsize(dir);
     } else if (id == kSharp) {  // #67772: Left/Right step, A cycles (wraps to the game's value)
         const int l = extraperf::SharpLevel(), nl = extraperf::kSharpLevels;
         extraperf::SetSharpLevel(dir == 0 ? (l + 1) % nl : std::clamp(l + dir, 0, nl - 1));
@@ -782,7 +860,7 @@ void MovePage(int dir) {
 //   custom mod packs or standalone installed mods, Mods, Saves, Menu, Report, Notes).
 // - Row 2 (LT / RT or [ / ]): Sub-tabs inside any pack that has 2+ mods/sections (hidden on 1-sub packs).
 bool IsTabRow(int id) { return IsHostedRow(id) || id == kSaveFilesRow || id == kPatchNotesRow || (id >= kPageRow && id < kBackRow) ||
-                               id == kModsTabRow || id == kMenuLayoutTabRow || id == kReportTabRow || id == kHotkeysTabRow || id == kQolTabRow ||
+                               id == kModsTabRow || id == kMenuLayoutTabRow || id == kReportTabRow || id == kHotkeysTabRow || id == kOutfitsTabRow || id == kQolTabRow || id == kPtclTabRow ||
                                (id >= kModTabFirst && id < kModTabFirst + kModTabMax); }
 int TabRows(int* out) {
     const int page = g_pages.page;
@@ -800,7 +878,9 @@ const char* TabName(int id) {
     if (id == kMenuLayoutTabRow) return "Mod Menu";
     if (id == kReportTabRow) return "Report & Support";
     if (id == kHotkeysTabRow) return "Active Hotkeys";
+    if (id == kOutfitsTabRow) return "Outfits";
     if (id == kQolTabRow) return "QoL Settings";
+    if (id == kPtclTabRow) return "Particles";
     if (id == kStyleRow) return "Style Meter";
     if (id == kSoulCoresRow) return "Soul Cores";
     if (id == kWeaponsRow) return "Extra Weapons";
@@ -817,12 +897,14 @@ const char* TabShort(int id) {
     if (id == kSoulCoresRow) return "Soul Cores";
     if (id == kWeaponsRow) return "Extra Weapons";
     if (id == kQolTabRow) return "QoL";
+    if (id == kPtclTabRow) return "Particles";
     if (id == kSaveFilesRow) return "Saves";
     if (id == kPatchNotesRow) return "Patch Notes";
     if (id == kModsTabRow) return "Mods";
     if (id == kMenuLayoutTabRow) return "Menu";
     if (id == kReportTabRow) return "Report";
     if (id == kHotkeysTabRow) return "Hotkeys";
+    if (id == kOutfitsTabRow) return "Outfits";
     if (id >= kModTabFirst && id < kModTabFirst + kModTabMax) return ModTabTitle(id - kModTabFirst);
     const int pg = id - kPageRow;
     if (pg == pSettings) return "Presets";
@@ -841,13 +923,6 @@ const char* TabShort(int id) {
     return PageName(pg);
 }
 
-constexpr int kMaxPacks = 48;
-constexpr int kMaxPackSubs = 32;
-struct PackTab {
-    std::string label;
-    int subs[kMaxPackSubs] = {};
-    int subCount = 0;
-};
 inline std::vector<std::pair<std::string, int>> g_packLastSub;
 void ClearPackSubMemory() { g_packLastSub.clear(); }
 static void RememberPackSub(const std::string& label, int dest) {
@@ -866,7 +941,7 @@ static int RecallPackSub(const PackTab& pack) {
     return pack.subCount > 0 ? pack.subs[0] : 0;
 }
 
-int BuildPackTabs(PackTab* out, int cap) {
+static int BuildDefaultPackTabs(PackTab* out, int cap) {
     int n = 0;
     auto pushPack = [&](const std::string& label) -> PackTab* {
         if (n >= cap) return nullptr;
@@ -908,7 +983,9 @@ int BuildPackTabs(PackTab* out, int cap) {
         addSub(p, kPageRow + pOvLook);
         if (HideHudSettingRow() >= 0) addSub(p, kPageRow + pOvHud);
         addSub(p, kQolTabRow);
+        addSub(p, kPtclTabRow);
     }
+    if (PackTab* p = pushPack("Outfits")) addSub(p, kOutfitsTabRow);  // outfit mods Mod Forge turned on, worn live (menu/outfits.h)
 
     if (PackTab* p = pushPack("HUD & Meters")) {
         if (HostedModLoaded(kStyleRow)) addSub(p, kStyleRow);
@@ -956,6 +1033,27 @@ int BuildPackTabs(PackTab* out, int cap) {
     return n;
 }
 
+static_assert(kTabOrderRowMax == kMaxPacks, "one Mod Menu order row per possible top tab");
+
+// Top tabs in the player's order ([Menu] TabOrder), hidden ones ([Menu] TabHidden) left out unless keepHidden
+// (the Mod Menu page lists them all so they can be shown again). menu/taborder.h has the rules.
+static int ArrangePackTabs(PackTab* out, int cap, bool keepHidden) {
+    PackTab def[kMaxPacks];
+    const int n = BuildDefaultPackTabs(def, std::min(cap, kMaxPacks));
+    std::string labels[kMaxPacks];
+    for (int i = 0; i < n; ++i) labels[i] = def[i].label;
+    int idx[kMaxPacks];
+    const int k = taborder::Arrange(labels, n, g_cfg.tabOrder, g_cfg.tabHidden, keepHidden, idx);
+    for (int i = 0; i < k; ++i) out[i] = def[idx[i]];
+    return k;
+}
+int BuildPackTabs(PackTab* out, int cap) { return ArrangePackTabs(out, cap, false); }
+int BuildAllPackTabs(PackTab* out, int cap) { return ArrangePackTabs(out, cap, true); }
+int TopTabCount() {
+    PackTab all[kMaxPacks];
+    return BuildAllPackTabs(all, kMaxPacks);
+}
+
 // The active sub-tab / destination row ID for the currently displayed page.
 int CurrentDest() {
     if (g_rematchPage) return g_hostTab;
@@ -963,10 +1061,12 @@ int CurrentDest() {
     const int pg = g_pages.page;
     if (pg == pModPage) return kModTabFirst + g_modTab;
     if (pg == pQolGeneral) return kQolTabRow;
+    if (pg == pQolParticles) return kPtclTabRow;
     if (pg == pModsList) return kModsTabRow;
     if (pg == pMenuLayout) return kMenuLayoutTabRow;
     if (pg == pReportTab) return kReportTabRow;
     if (pg == pHotkeys) return kHotkeysTabRow;
+    if (pg == pOutfits) return kOutfitsTabRow;
     if (pg == pPatchNotes || pg == pPatchRelease) return kPatchNotesRow;
     if (pg == pSaveFiles || pg == pSaveActions) return kSaveFilesRow;
     if (pg == pVrsTune) return kPageRow + pSGpu;
@@ -1022,19 +1122,29 @@ void DrawTabBar(float x, float y, int cols, float cw, float lineH, float sc, flo
             AddHit(kHitPackNext, 1, rx, y - sc, 3.f * cw, lineH);
         }
     }
+    // Any number of tabs at any width: the strip scrolls with the current tab ("<3" / "5>" = tabs off each side),
+    // and a label longer than the strip can hold (a custom pack name on an 800p handheld) is shortened with "..".
+    constexpr int kMarkW = 3;
+    const int maxLab = std::max(4, innerCols - 2 - 2 * kMarkW);
     int lens[kMaxPacks];
-    for (int i = 0; i < n; ++i) lens[i] = (int)packs[i].label.size();
+    for (int i = 0; i < n; ++i) lens[i] = std::min((int)packs[i].label.size(), maxLab);
     menu_nav::TabSeg seg[kMaxPacks];
     bool moreL = false, moreR = false;
-    const int k = menu_nav::TabBar(lens, n, ci, innerCols, seg, moreL, moreR);
+    const int k = menu_nav::TabBar(lens, n, ci, innerCols, seg, moreL, moreR, kMarkW);
     if (moreL) {
-        osd::DrawText(innerX, y, "<", ms::Fade(cDim, a), sc);
-        AddHit(kHitPackPrev, -1, innerX, y - sc, cw * 1.5f, lineH);
+        char m[8];
+        snprintf(m, sizeof m, "<%d", std::min(seg[0].tab, 99));
+        osd::DrawText(innerX, y, m, ms::Fade(cDim, a), sc);
+        AddHit(kHitPackPrev, -1, innerX, y - sc, cw * 2.5f, lineH);
     }
     for (int i = 0; i < k; ++i) {
         const bool on = seg[i].tab == ci;
         char b[64];
-        snprintf(b, sizeof b, " %s ", packs[seg[i].tab].label.c_str());
+        const std::string& full = packs[seg[i].tab].label;
+        if ((int)full.size() > lens[seg[i].tab])
+            snprintf(b, sizeof b, " %.*s.. ", std::max(0, lens[seg[i].tab] - 2), full.c_str());
+        else
+            snprintf(b, sizeof b, " %s ", full.c_str());
         const float sx = innerX + (float)seg[i].col * cw;
         const float sw = (float)seg[i].len * cw;
         const bool hov = AddHit(kHitPack, seg[i].tab, sx, y - sc, sw, lineH) && !on;
@@ -1049,9 +1159,12 @@ void DrawTabBar(float x, float y, int cols, float cw, float lineH, float sc, flo
         osd::DrawText(sx, y, b, ms::Fade(on ? ms::kAccent : hov ? cWhite : cGray, a), sc);
     }
     if (moreR) {
-        const float mx = innerX + (float)(innerCols - 1) * cw;
-        osd::DrawText(mx, y, ">", ms::Fade(cDim, a), sc);
-        AddHit(kHitPackNext, 1, mx - cw * 0.5f, y - sc, cw * 1.5f, lineH);
+        char m[8];
+        const int right = std::min(n - 1 - seg[k - 1].tab, 99);
+        snprintf(m, sizeof m, "%d>", right);
+        const float mx = innerX + (float)(innerCols - (int)strlen(m)) * cw;
+        osd::DrawText(mx, y, m, ms::Fade(cDim, a), sc);
+        AddHit(kHitPackNext, 1, mx - cw * 0.5f, y - sc, cw * 2.5f, lineH);
     }
 }
 
@@ -1164,6 +1277,45 @@ void SwitchTab(int dir) {
         }
     }
     EnterFirstTab();
+}
+
+// Menu open / Home: the first tab of the strip (Mods unless the player moved or hid it).
+static void EnterFirstVisibleTab() {
+    PackTab packs[kMaxPacks];
+    const int n = BuildPackTabs(packs, kMaxPacks);
+    const int cur = CurrentDest();
+    for (int i = 0; i < n; ++i) {
+        for (int j = 0; j < packs[i].subCount; ++j)
+            if (packs[i].subs[j] == cur) return;  // already on the first openable tab
+        for (int j = 0; j < packs[i].subCount; ++j)
+            if (OpenTabDest(packs[i].subs[j], "first tab")) return;
+    }
+}
+
+static bool RestoreSpot() {
+    if (!g_cfg.rememberPos || !g_spot.valid || !g_spot.dest) return false;
+    PackTab packs[kMaxPacks];
+    const int n = BuildPackTabs(packs, kMaxPacks);
+    bool shown = false;
+    for (int i = 0; i < n && !shown; ++i)
+        for (int j = 0; j < packs[i].subCount; ++j) shown |= packs[i].subs[j] == g_spot.dest;
+    if (!shown) return false;  // that tab is not on the strip now
+    g_pages.Reset();
+    if (!OpenTabDest(g_spot.dest, "reopen")) return false;  // enters the tab the normal way (refreshes its data; hosted: resumes)
+    if (g_spot.hosted) return g_rematchPage;
+    {   // deeper pages of that tab (a selected save, a release's notes): only when the saved trail starts with this tab
+        const auto& sp = g_spot.pages;
+        bool same = sp.depth > g_pages.depth && sp.pages[g_pages.depth] == g_pages.page;
+        for (int k = 0; same && k < g_pages.depth; ++k) same = sp.pages[k] == g_pages.pages[k];
+        if (same) g_pages = sp;
+    }
+    int rows[kMenuRowCap];
+    const int nr = PageRows(rows, true);
+    for (int i = 0; i < nr; ++i)
+        if (rows[i] == g_spot.sel) { g_sel = g_spot.sel; break; }
+    if (CurrentDest() != g_spot.dest) return false;
+    MLOG("reopened where it was closed: %s", TabName(g_spot.dest));
+    return true;
 }
 
 // LT / RT (or [ / ] on keyboard) step across sub-tabs inside the active Pack tab.
