@@ -901,6 +901,7 @@ namespace Shrine {
             }
             var res = BodyPartMasks.Sync(root, enabled);
             LastMaskSync = res;
+            OutfitWardrobe.Write(root, skins, forceVanilla);  // in-game Outfits tab (menu/outfits.h)
             if (res.LayerActive || res.Notes.Count > 0) {
                 try {
                     ActivityLog.Record(root, "BODY_MASKS", (res.LayerActive ? res.RowsChanged + " body mesh row set(s) applied" : "no body mask layer")
@@ -924,6 +925,8 @@ namespace Shrine {
                     need = mirror || (vanilla ? BodyPartMasks.LayerPresent(root) : masked && !BodyPartMasks.LayerPresent(root));
                 }
                 if (need) SyncAllBodyPartMasks(root, ReadAll(root), vanilla);
+                else if (!vanilla && !File.Exists(Path.Combine(root, OutfitWardrobe.FileName)) && ReadAll(root).Any(sk => sk.Enabled))
+                    OutfitWardrobe.Write(root, ReadAll(root), false);  // installs from before the Outfits tab
             } catch { }
         }
 

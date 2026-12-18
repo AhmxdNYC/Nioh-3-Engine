@@ -2491,6 +2491,48 @@ namespace Shrine {
                 && ArmorIndex.Summary(new[] { 0x2273EB58u }).StartsWith("Retextures: Ferryman's Robes / Naval Vest (F)")
                 && ArmorIndex.Summary(new[] { 0x0BADF00Du }) == "",
                 "Armor index maps model hashes to armor names (YoRHa -> Ferryman's Robes + Hakama F), textures alone count as a retexture, unknown -> nothing");
+            {   // in-game Outfits tab: replaced armor rows -> item ids + slot keys (OutfitWardrobe, menu/outfits.h)
+                Func<int, uint, uint, uint, uint, uint[]> item = (row, slot, m, f, id) => {
+                    var r = new uint[104]; r[OutfitWardrobe.ColSlot] = slot; r[OutfitWardrobe.ColMale] = m; r[OutfitWardrobe.ColFemale] = f;
+                    r[OutfitWardrobe.ColId] = id << 16; return r;
+                };
+                Func<uint, uint, uint[]> eq = (k, key) => { var r = new uint[57]; r[0] = k; r[OutfitWardrobe.EquipColKey] = key; return r; };
+                var items = new[] {
+                    item(0, 0x2B2F, 0xE1, 0xE2, 0xDDC6),   // body, M look -> key A1, F look -> key A2
+                    item(1, 0x2B2F, 0xE3, 0xE2, 0x1111),   // body, F look shared with item 0, M look other
+                    item(2, 0x07B7, 0xE4, 0xE5, 0xF687),   // arms, F look key A5
+                    item(3, 0x72B1, 0xE1, 0xE2, 0x2222),   // a weapon slot key: never picked
+                    item(4, 0x403B, 0xE6, 0xE6, 0x0000) }; // id 0: never picked
+                var equip = new[] { eq(0xE1, 0xA1), eq(0xE2, 0xA2), eq(0xE3, 0xA3), eq(0xE4, 0xA4), eq(0xE5, 0xA5), eq(0xE6, 0xA6) };
+                var ix = OutfitWardrobe.BuildIndex(items, equip);
+                var oF = OutfitWardrobe.Plan(ix, "alice", "Alice", new uint[] { 0xA2, 0xA5 }, "Replaces: x");
+                var oMF = OutfitWardrobe.Plan(ix, "both", "Both", new uint[] { 0xA1, 0xA2 }, "");
+                var oNone = OutfitWardrobe.Plan(ix, "none", "None", new uint[] { 0xA6, 0xBEEF }, "");
+                string txt = OutfitWardrobe.Format(new[] { oF, oMF, oNone });
+                var back = OutfitWardrobe.Parse(txt);
+                Check(ix != null && oF.Picks.Count == 2 && oF.Picks[0].Slot == 0x2B2F && oF.Picks[0].Id == 0xDDC6 && oF.Picks[1].Slot == 0x07B7
+                      && oF.Picks[1].Id == 0xF687 && oF.Female && !oF.Male
+                      && oMF.Picks.Count == 1 && oMF.Picks[0].Id == 0xDDC6 && oMF.Female && oMF.Male
+                      && oNone.Picks.Count == 0
+                      && back.Count == 2 && back[0].Slug == "alice" && back[0].Picks.Count == 2 && back[0].Picks[1].Id == 0xF687
+                      && back[0].Female && !back[0].Male && back[1].Male && txt.Contains("outfit\talice\tAlice\tF\tReplaces: x\tddc6:2b2f,f687:07b7"),
+                      "Outfits tab data: one armor item per slot (most replaced looks first), weapons / id 0 / unknown rows never picked, file round-trips");
+                var tg = Path.Combine(Path.GetTempPath(), "shrine-wardrobe-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(tg);
+                File.WriteAllText(Path.Combine(tg, OutfitWardrobe.FileName), "old");
+                int wrote = OutfitWardrobe.Write(tg, new SkinRecord[0], false);
+                Check(wrote == 0 && !File.Exists(Path.Combine(tg, OutfitWardrobe.FileName)), "Outfits tab file is removed when no outfit is on");
+                try { Directory.Delete(tg, true); } catch { }
+                string real = @"C:\Program Files (x86)\Steam\steamapps\common\Nioh3";
+                var rix = Directory.Exists(Path.Combine(real, "archive")) ? OutfitWardrobe.LoadIndex(real) : null;
+                if (rix != null) {
+                    // Alice SB X Nikke models -> Heir's Shinobi Garment / Greaves / Waistguard + Rogue's Gauntlets (F)
+                    var keys = ArmorIndex.Replaced(new[] { 0x5072E8D0u, 0x5548953Fu, 0x88296E01u, 0xFED6B90Cu }).Where(h => h.ModelHit).Select(h => h.Key).ToList();
+                    var ro = OutfitWardrobe.Plan(rix, "alice", "Alice", keys, "");
+                    Check(ro.Picks.Count == 4 && ro.Picks.All(p => p.Id != 0) && ro.Picks.Select(p => p.Slot).Distinct().Count() == 4 && ro.Female,
+                          "Outfits tab data on the real game: Alice -> 4 armor slots with item ids (" + string.Join(",", ro.Picks.Select(p => p.Id.ToString("x4") + ":" + p.Slot.ToString("x4")).ToArray()) + ")");
+                }
+            }
             var pickNotes = new List<string>();
             var smA = new BodyPartMasks.SkinMasks { Name = "A", Era = BodyPartMasks.EraCurrent };
             smA.ReplacedKeys.Add(0x332B47D7u);
