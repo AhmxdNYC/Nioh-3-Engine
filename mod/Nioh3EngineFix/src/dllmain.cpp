@@ -3525,6 +3525,10 @@ DWORD WINAPI Worker(LPVOID) {
                     char lb[200];
                     Log("stats/s look: %s", psoswap::LookStatus(lb, sizeof lb));
                 }
+                if (sec % 30 == 0 && psoswap::PtclArmed()) {  // Particle visibility / size: GPU particle kernel twins, binds
+                    char pb[200];
+                    Log("stats/s particles: %s", psoswap::PtclStatus(pb, sizeof pb));
+                }
                 if (sec % 30 == 0 && psoswap::HotEnabled()) {  // fast-testing ShaderHot (diagnostic): per-set state + binds
                     char hb[1024];
                     Log("stats/s shaderhot: %s", psoswap::HotStatus(hb, sizeof hb));

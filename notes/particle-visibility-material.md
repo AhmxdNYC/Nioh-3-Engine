@@ -37,3 +37,19 @@ No effect resource id / owner was found on a CPU path yet; the vertex builder se
 
 Tools: tools/re/particles (scanidrk.py, dumpidrk.py: shader_dx12 archives; pjfx.py: classify the PSO journal;
 rdef.py / dxdis.py: RDEF and D3DDisassemble of exe-embedded DXBC).
+
+## Implemented (fix/particles-material)
+
+- `mod/Nioh3EngineFix/src/particlepatch.h`: cs_5_0 load-site patcher. After each `ld_raw` of ParticleBuffer field 48
+  (RGBA8 colour): alpha byte x a, rounded up (0 stays 0, so the kernels' alpha-0 skip never drops a particle); after
+  fields 52 / 56 (quad X / Y scale): `mul` by s. dcl_temps + 1. Sites per kernel (both dumps): 16-17 / 1 alpha,
+  2 size. Field 60 and 44 untouched.
+- `mod/Nioh3EngineFix/tests/particlepatch_test.cpp` (build.bat): synthetic kernel run on WARP (numbers checked), the
+  4 game kernels from 3.00.02 and day1 patched at 3 level pairs, disassembled and validated by D3D11 CreateComputeShader.
+- `mod/perf/psoswap_ptcl.inc` (Nioh3FpsShaders.dll): captures the 4 kernel PSOs (compute desc, compute stream, library
+  loads), builds twins per (visibility, size) on a worker, HotMap binds them. Levels come from the ASI export
+  `Nioh3EngineFix_ParticleLook` (polled every 250 ms). Armed only when a level is < 100 at launch or
+  `[ExtraPerf] ParticleLive = 1`. Bind routing shared with [Look] (`BindRoute`).
+- New row "Particle size" (QoL & Visuals), `[ExtraPerf] ParticleSize` 100 / 80 / 60 / 40 / 25.
+- Not covered: CPU particles, mesh effects / trails, the kernels' flag-8 forced-opaque path. Whether each effect PS
+  uses the vertex alpha needs an in-game look. GPU particles whose material also uses FxColorScale get both scalers.

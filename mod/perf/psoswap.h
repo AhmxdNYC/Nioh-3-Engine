@@ -145,4 +145,11 @@ void LookApply(int filter, int saturation, int contrast, int brightness, int war
 // "ON: 2 composite PSO(s), 2 twin(s) made, 0 failed, 0 skipped, 12345 binds, patch 40 us"
 const char* LookStatus(char* buf, size_t n);
 
+// ---- Particle visibility / size on the GPU particle kernels (psoswap_ptcl.inc, notes/particle-visibility-material.md) ---
+// Armed when [ExtraPerf] ParticleVisibility or ParticleSize < 100 at boot, or ParticleLive = 1. Exported by the shader DLL as
+// Nioh3FpsShaders_PtclArmed / Nioh3FpsShaders_PtclStatus (no change to the FpsShadersApi table).
+bool PtclArmed();
+// "ON: 4 kernel PSO(s), 4 twin(s) made, 0 failed, 12345 binds, alpha sites 16, size sites 2"
+const char* PtclStatus(char* buf, size_t n);
+
 }  // namespace psoswap

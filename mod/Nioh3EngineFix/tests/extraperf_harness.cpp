@@ -5,6 +5,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <algorithm>
 #include <cstring>
 #include <vector>
 
@@ -22,6 +23,7 @@ extern "C" float pamScaled;
 extern "C" int pamTick(float count, float dt, float* acc);  // PAM1 + game truncation + PAM2
 extern "C" int charLodProbe(float limit, float cam);  // xmm0 limit, xmm1 camera; returns 1 visible, 2 culled
 extern "C" float charLodScaled;
+extern "C" int Nioh3EngineFix_ParticleLook(int* visPct, int* sizePct);  // extraperf.cpp export for the shader DLL
 extern "C" void* propProbe(void* dst, const void* src, size_t n, uint32_t key);
 
 static int g_fail = 0;
@@ -264,6 +266,23 @@ int main() {
               "PVIS off: %f %f", getF(0x19AC), getF(0x19B0));
         ApplyPreset(kPresetExtreme);
         CHECK(PvisPct() == 100, "a preset moved ParticleVisibility to %d", PvisPct());
+        ApplyPreset(kPresetGame);
+        // ParticleSize: snapped levels, steps, floor, A = back to 100; no RenderConfig field is touched
+        CHECK(SnapPsize(100) == 100 && SnapPsize(85) == 80 && SnapPsize(60) == 60 && SnapPsize(45) == 40 && SnapPsize(0) == 25,
+              "SnapPsize table");
+        const std::vector<uint8_t> before(S.begin(), S.end());
+        SetPsizePct(60);
+        ApplyS(S.data());
+        CHECK(PsizePct() == 60 && std::equal(before.begin(), before.end(), S.begin()), "PSIZE 60 touched S");
+        StepPsize(-1); StepPsize(-1); StepPsize(-1);
+        CHECK(PsizePct() == 25, "PSIZE floor 25: %d", PsizePct());
+        StepPsize(+1);
+        CHECK(PsizePct() == 40, "PSIZE step up: %d", PsizePct());
+        int v = 0, s = 0;
+        CHECK(Nioh3EngineFix_ParticleLook(&v, &s) == 1 && s == 40 && v == (PvisAvailable() ? PvisPct() : 100), "ParticleLook export %d %d", v, s);
+        StepPsize(0);
+        ApplyPreset(kPresetExtreme);
+        CHECK(PsizePct() == 100, "a preset moved ParticleSize to %d", PsizePct());
         ApplyPreset(kPresetGame);
     }
 

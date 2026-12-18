@@ -12,6 +12,7 @@ enum Id { kVrr, kHitStop, kW3, kW3Mode, kR1, kL1, kF1, kWk, kLat,
           kFps, kFrameTime, kSpeed, kPos, kScale, kFg, kFgState, kUpscaler, kOffX, kOffY, kPerfNote, kHint, kPage, kAutoCont,
           kWorkerCap, kP12, kFreeze, kL1Wine, kFgWine, kFwp, kFgQueue, kSave, kClose, kVrs, kFrameWarp,
           kPvis,  // ParticleVisibility (QoL & Visuals): effect colour / opacity x pct, count unchanged
+          kPsize,  // ParticleSize (QoL & Visuals): GPU particle quad size x pct (shader DLL kernel twins)
           kCount };
 #include "../settings_catalog.h"
 #include "../menu_shipped_defaults.h"
@@ -160,7 +161,9 @@ const ItemDef kItems[] = {
     {"World shading strength", "(VRS)", "Left/Right: Off, then 1 (weakest) to 6 (most fps, softest). 1-2 world surfaces only, 3 whole frame 2x2 with characters sharp, 4 the tested World shading, 5 2x2 on everything, 6 4x4 on everything. A: Off / 4.", "Default 2 (integrated GPUs and handhelds: 4). Saved when the menu closes; applies at the next launch. Requires hardware variable-rate shading."},
     {"Frame warp", "(FrameWarp)", "Re-aims FSR Frame Generation frames to your latest camera move to cut FG input latency (HUD stays sharp).", "Off by default. Applies now. Active automatically while FSR Frame Gen is ON; idle when FG is off."},
     {"Particle visibility", "(ParticleVisibility)", "Makes effects dimmer and more see-through: 100 % (the game), 60, 35, 15 or 5 %. Same number of particles.",
-     "For a cleaner screen in busy fights. Applies now. Uses the game's own effect colour setting, which some effects ignore. Size is not changed. Needs Extra performance on."},
+     "For a cleaner screen in busy fights. Applies now (GPU particles: after one restart the first time). Uses the game's effect colour setting plus the GPU particle opacity. Needs Extra performance on."},
+    {"Particle size", "(ParticleSize)", "Makes GPU particles (sparks, embers, Ki and spell bits) smaller: 100 % (the game), 80, 60, 40 or 25 %. Same number of particles.",
+     "For a cleaner screen in busy fights. Applies now once it was on at launch; the first time after one game restart. Mesh effects and trails keep their size."},
 };
 static_assert(sizeof(kItems) / sizeof(kItems[0]) == kCount, "every menu id needs a kItems row, in enum order");
 
@@ -173,7 +176,7 @@ const OrderEnt kOrder[] = {
     {kFps, "Display & overlay"}, {kFrameTime, nullptr}, {kSpeed, nullptr}, {kPos, nullptr}, {kOffX, nullptr}, {kOffY, nullptr},
     {kScale, nullptr}, {kHint, nullptr}, {kPerfNote, nullptr},
     {kFgState, "Frame generation"}, {kFg, nullptr}, {kUpscaler, nullptr},
-    {kAutoCont, "Gameplay"}, {kPvis, nullptr},
+    {kAutoCont, "Gameplay"}, {kPvis, nullptr}, {kPsize, nullptr},
     {kVrs, "Extra performance (changes the look)"}, {kEpPre, nullptr}, {kEp0, nullptr}, {kEp1, nullptr}, {kEp2, nullptr}, {kEp3, nullptr},
     {kEp4, nullptr}, {kEp5, nullptr}, {kEp6, nullptr}, {kEp7, nullptr}, {kEp8, nullptr}, {kEp9, nullptr}, {kEp10, nullptr},
     {kEp11, nullptr}, {kRd, nullptr}, {kPam, nullptr}, {kSharp, nullptr},
@@ -236,7 +239,7 @@ bool ReadOnly(int id) { return id == kFg || id == kFgState || id == kUpscaler; }
 
 // Page 2 is only the rows whose text says the picture can change. Everything else stays on page 1.
 bool LookChanging(int id) {
-    return id == kVrs || id == kEpPre || IsEp(id) || id == kRd || id == kPam || id == kPvis || id == kSharp || id == kFg || id == kFgState || id == kUpscaler ||
+    return id == kVrs || id == kEpPre || IsEp(id) || id == kRd || id == kPam || id == kPvis || id == kPsize || id == kSharp || id == kFg || id == kFgState || id == kUpscaler ||
            id == kXLPVR || id == kXSKYR || id == kXFOGT || id == kXCLDR || id == kGR2b || id == kGR1;
 }
 const char* FlatPageName() { return g_page ? "2/2 may change the look" : "1/2 same picture"; }
@@ -581,7 +584,7 @@ bool IsGameFixKey(const char* section, const char* key) {
 // Settings sub-page of a performance row (layout 0): CPU / GPU / Game / Frame Gen; -1 = not a Settings row
 int SetGroup(int id) {
     if (id == kF1 || id == kFgWine || id == kFgQueue || id == kFg || id == kFgState || id == kUpscaler) return pFrameGen;  // #38461: frame-gen rows live only in Settings > Frame Gen
-    if (id == kEpPre || id == kPvis) return -1;  // kPvis: QoL & Visuals only. #43269: preset is the first row of Optimizations, not a row inside GPU
+    if (id == kEpPre || id == kPvis || id == kPsize) return -1;  // kPvis: QoL & Visuals only. #43269: preset is the first row of Optimizations, not a row inside GPU
     if (id == kRd || id == kPam || id == kSharp) return pSGpu;  // #67225 / #67772: with the other look rows, not on the camera page
     if (id == kVrr || id == kHitStop || id == kLat || id == kFrameWarp || id == kWorkerCap || id == kP12 || id == kFreeze) return pSGame;
     if (id == kEp9 || OverlayRow(id) || id == kPage || id == kSave || id == kClose || id == kL1Wine || id == kFwp) return (id == kL1Wine || id == kFwp) ? pSCpu : -1;
@@ -667,6 +670,7 @@ int PageRowsBody(int* out, bool selectable) {
                 add(kSettingRow + i);
         if (Visible(kAutoCont)) add(kAutoCont);
         if (Visible(kPvis)) add(kPvis);
+        if (Visible(kPsize)) add(kPsize);
         add(kBackRow);
         return n;
     }
@@ -940,6 +944,7 @@ bool Available(int id) {
         case kRd: return extraperf::RdAvailable();
         case kPam: return extraperf::PamAvailable();
         case kPvis: return extraperf::PvisAvailable();
+        case kPsize: return true;  // the shader DLL does the work; not armed yet = applies after a restart (Value says so)
         case kSharp: return extraperf::SharpAvailable();
         case kFg: return g_host.knownBuild && g_host.base;
         case kGpu:  // #180459: Standby = not hooked yet; switching the row on installs the hooks live
@@ -1134,6 +1139,12 @@ void Value(int id, char* buf, size_t n, uint32_t& color) {
     if (id == kPam) {
         const int p = extraperf::PamPct();
         snprintf(buf, n, p >= 100 ? "100%% (full)" : "%d%%", p);
+        color = p >= 100 ? cGray : cCyan;
+        return;
+    }
+    if (id == kPsize) {
+        const int p = extraperf::PsizePct();
+        snprintf(buf, n, p >= 100 ? "100%% (game)" : psoswap::PtclArmed() ? "%d%%" : "%d%% (restart)", p);
         color = p >= 100 ? cGray : cCyan;
         return;
     }
