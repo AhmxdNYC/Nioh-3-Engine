@@ -184,6 +184,24 @@ int main(int argc, char** argv) {
         char b[24];
         CHECK(!strcmp(TimeText(0, b, sizeof b), "0:00.0") && !strcmp(TimeText(61234, b, sizeof b), "1:01.2") && !strcmp(TimeText(3725000, b, sizeof b), "1:02:05"));
     }
+    // ---- Rush modifiers: source contract (run from mod/Nioh3BossRematch, as build.bat does) ----
+    // The rush page shows the Boss Matches page's own pre-pick rows (AddBossFightItems, the same item ids), so the same row text,
+    // handlers and saved values apply to every rush fight. No copy of their logic, no death setting left.
+    {
+        auto slurp = [](const char* path) { std::ifstream f(path, std::ios::binary); std::stringstream ss; ss << f.rdbuf(); return ss.str(); };
+        auto count = [](const std::string& s, const std::string& w) { int k = 0; for (size_t at = s.find(w); at != std::string::npos; at = s.find(w, at + 1)) ++k; return k; };
+        const std::string menu = slurp("../boss_rematch/menu/boss_rush_menu.h"), rem = slurp("../boss_rematch/rematch.cpp");
+        CHECK(!menu.empty() && !rem.empty());
+        CHECK(count(menu, "AddBossFightItems(add);") == 2);  // idle page and running page
+        const size_t pg = rem.find("static void ItemsPageRematch(ItemAdd& add) {");
+        CHECK(pg != std::string::npos && rem.find("AddBossFightItems(add);", pg) < rem.find("add.BossList()", pg));  // Boss Matches: the same rows, before the boss list
+        CHECK(menu.find("bool IsRushItem(int item) { return item >= kItRushStart && item < 0xF5800; }") != std::string::npos);  // rush handlers never take a modifier row
+        for (const char* w : {"DeathCfgToggle", "LvSyncToggle", "NoFinToggle", "TuneStep", "Nioh3Training_SetDeathCfg", "Nioh3Training_SetNoFinisher", "Nioh3Training_SetTuning"})
+            CHECK(menu.find(w) == std::string::npos);  // no second copy of their logic
+        CHECK(menu.find("kItRushDeath") == std::string::npos && menu.find("onDeath") == std::string::npos);
+        // the modifier ids are outside the rush item range (fight rules are negative, Practice stats 0xD0000+)
+        CHECK(rem.find("constexpr int kItDeathCut = -20") != std::string::npos);
+    }
     std::printf("boss rush: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }

@@ -1,7 +1,7 @@
 // Boss Rush v1 (own top tab in the Engine Fix menu: hosted page uRush). Included by rematch.cpp inside its UI namespace, after ItemAdd and
 // before ItemsBase. Pure rules: ../boss_rush_core.h (presets, custom list, run state, win / death observers).
 //
-// Pages: uRush (start / preset / overlay / the run's bosses / running splits / last result), uRushEdit (the custom list: Left /
+// Pages: uRush (start / preset / overlay / Rush modifiers = the Boss Matches pre-pick rows / the run's bosses / running splits / last result), uRushEdit (the custom list: Left /
 // Right moves a boss, A removes it, add / copy a preset / clear), uRushAdd (every Fight now boss of the catalogue, A adds or removes).
 // The driver (RushTickImpl, UI worker ~33 ms) requests each boss with the existing Boss Matches Fight now request (Post kReqFight), only
 // when the menu's own gates are clear (Gates(), nothing pending); it never writes game memory. Deaths come from the game-thread observer
@@ -22,6 +22,15 @@ static_assert(brush::kMaxEntries <= 0x100, "Boss Rush list rows stay inside thei
 bool IsRushPage(int p) { return p == uRush || p == uRushEdit || p == uRushAdd; }
 bool IsRushItem(int item) { return item >= kItRushStart && item < 0xF5800; }
 bool RushChange(int item, int dir);
+// Rush modifiers = the Boss Matches page's own pre-pick rows (AddBossFightItems), the same item ids: the same row text, the same
+// Left / Right / A handlers and the same saved values (Training's death / no-finisher / tuning config, [Rematch] level sync). They are
+// not copies: every rush fight is a Boss Matches Fight now and reads them exactly as a normal Boss Match does.
+bool IsRushModifier(int item) {
+    if (item == kItLevelSync || item == kItDeathCut || item == kItDeathBlow || item == kItDeathLoot || item == kItNoFin || item == kItFinT || item == kItHp0W)
+        return true;  // the rows AddBossFightItems adds (IsFightRule's list; that one is defined later, outside this namespace)
+    const int dr = PstDarkRealmItem(), dn = PstDarkNowItem();
+    return (dr && item == dr) || (dn && item == dn);
+}
 
 brush::Settings g_rushCfg;
 bool g_rushCfgLoaded = false;
@@ -217,12 +226,14 @@ bool RushItems(ItemAdd& add) {
             add(kItRushNow);
             add(kItRushEnd);
             add(kItRushOverlay);
+            AddBossFightItems(add);  // Rush modifiers (the Boss Matches rows): change between bosses, the next boss loads with them
             for (int i = 0; i < g_rush.Total(); ++i) add(kItRushSplit + i);
         } else {
             add(kItRushStart);
             add(kItRushPreset);
             add(kItRushOverlay);
             add(kItRushEdit);
+            AddBossFightItems(add);  // Rush modifiers (the Boss Matches rows)
             const auto ids = RushListIds(g_rushCfg.preset);
             for (int i = 0; i < (int)ids.size() && i < brush::kMaxEntries; ++i) add(kItRushEntry + i);
             if (g_rush.phase == brush::kDone) {
@@ -250,6 +261,7 @@ const char* RushTitle(int p) {
 }
 const char* RushGroup(int item) {
     const int p = g_uiPages.page;
+    if (p == uRush && IsRushModifier(item)) return "Rush modifiers (the Boss Matches settings, shared with them)";
     if (p == uRush) {
         if (item == kItRushNow || item == kItRushEnd || item == kItRushStart) return g_rush.Active() ? "Run in progress" : "Run";
         if (item == kItRushPreset || item == kItRushOverlay || item == kItRushEdit) return "Settings";
