@@ -8,7 +8,8 @@ EXTERN caveFxDraw:PROC
 EXTERN caveCharLod:PROC
 EXTERN cavePropDist:PROC
 EXTERN caveParticleSpawn:PROC
-PUBLIC pamProbe, pamScaled
+EXTERN caveParticleStore:PROC
+PUBLIC pamProbe, pamScaled, pamTick
 EXTERN ep_charFall:QWORD
 EXTERN ep_charTake:QWORD
 PUBLIC fxSimProbe, fxDrawProbe, charLodProbe, charLodScaled, propProbe
@@ -121,6 +122,35 @@ pamProbe PROC
     pop     rdi
     ret
 pamProbe ENDP
+
+; pamTick(count, dt, acc*) = one EmitterEmit tick end to end: PAM1 cave, the game's cvttss2si / remainder, PAM2 cave.
+; Returns the whole particles emitted (r14d in the game); *acc = what PAM2 stored. rax enters with bit 63 set, so a cave
+; that forgets to clear it shows up as a wrong store.
+pamTick PROC
+    push    rdi
+    sub     rsp, 40h
+    movups  xmmword ptr [rsp], xmm6
+    movups  xmmword ptr [rsp+10h], xmm7
+    movups  xmmword ptr [rsp+20h], xmm10
+    lea     rdi, [r8-74h]
+    movaps  xmm7, xmm0
+    movaps  xmm10, xmm1
+    mov     rax, 0BF800000BF800000h
+    call    caveParticleSpawn
+    movss   dword ptr [pamScaled], xmm7
+    cvttss2si r9d, xmm6
+    movd    xmm0, r9d
+    cvtdq2ps xmm0, xmm0
+    subss   xmm6, xmm0
+    call    caveParticleStore
+    mov     eax, r9d
+    movups  xmm6, xmmword ptr [rsp]
+    movups  xmm7, xmmword ptr [rsp+10h]
+    movups  xmm10, xmmword ptr [rsp+20h]
+    add     rsp, 40h
+    pop     rdi
+    ret
+pamTick ENDP
 
 ; XPRT even thinning: fxKeepProbeX(flag, budget, running, remain, item) loads the site's registers, calls caveFxKeepX and
 ; reports where it returned: 0 = fell through (group kept), 1 = the jb target (return address + delta, group skipped),

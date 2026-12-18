@@ -29,7 +29,7 @@ TARGETS = ["none", "caveFps", "caveScale", "caveLim", "caveTier", "caveMenu", "h
            "caveDrawLimit", "cavePlaceDist", "caveCharLod", "cavePropDist", "caveRDWake", "caveGov", "caveHold", "caveFwp", "caveHitStop", "caveHapSleep", "caveFgQueue", "caveFgUiWait", "caveRs",
            "caveJ2Prio1", "caveJ2Prio2", "caveJ2Prio3", "caveJ2Prio4", "caveJ2Prio5", "caveNoSleepPause",
            "caveMlm", "caveTsqReq", "caveTsqSync", "caveTsmStep", "caveTsmCheck", "caveUtm",
-           "caveSfa", "caveSfbFull", "caveOpf1", "caveOpf2a", "caveOpf2b", "caveOpf3", "caveOpf4a", "caveOpf4b", "caveObjn", "caveFxKeepA", "caveFxKeepB", "caveFxKeepC", "caveFxKeepD"]
+           "caveSfa", "caveSfbFull", "caveOpf1", "caveOpf2a", "caveOpf2b", "caveOpf3", "caveOpf4a", "caveOpf4b", "caveObjn", "caveFxKeepA", "caveFxKeepB", "caveFxKeepC", "caveFxKeepD", "caveParticleStore"]
 DATAS = ["none", "ticks120", "ticks60", "r1Timeout"]
 KINDS = {"bytes": "Bytes", "call": "Call", "ripload": "RipLoad", "jmp": "Jmp", "vptr": "VPtr", "check": "Check"}
 READS = {None: "None", "iat_disp32@2": "IatDisp32At2", "callee_rel32@1": "CalleeRel32At1", "callee_rel32@6": "CalleeRel32At6"}

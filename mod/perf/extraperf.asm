@@ -39,6 +39,7 @@ EXTERN ep_vfxPeakGrp:DWORD
 EXTERN ep_vfxPeakPart:DWORD
 EXTERN ep_fxKeep16:DWORD
 PUBLIC caveParticleSpawn
+PUBLIC caveParticleStore
 PUBLIC caveFxKeepA, caveFxKeepB, caveFxKeepC, caveFxKeepD
 PUBLIC caveGiScale, caveMeshLod, caveFxSim, caveFxDraw, caveRenderDims
 PUBLIC caveDrawLimit, cavePlaceDist, caveCharLod, cavePropDist
@@ -136,16 +137,20 @@ fxDrawDone:
     ret
 caveFxDraw ENDP
 
-; #151195 ParticleAmount. PAM1 C7023 in EmitterEmit C6FCC (emitter rdi, spawn count xmm7, dt xmm10): replaces
-;   movaps xmm6, xmm7 / addss xmm6, [rdi+74h]   (8 bytes -> E8 rel32 + 3-byte nop; returns to C702B cvttss2si r14d, xmm6)
-; Every CPU emitter tick (rate * dt, fixed or curve count) and every script burst (dt = 0) passes here, so one multiply thins
-; every effect evenly: the fractional accumulator [rdi+74h] carries the rest, so 0.5 emits every second particle of a
-; 1-per-tick emitter instead of none. A burst (dt = 0) that asked for >= 1 particle keeps >= 1, so no effect vanishes.
-; Scratch: xmm0 (C7030 overwrites it) and the flags (C7041 test r14d sets them before any read). xmm7 = the scaled count on
-; return (the sub-frame spacing dt / count and the continuous path at C7317 read it, both want the scaled count).
+; #151195 ParticleAmount. PAM1 70F63 (3.00.02 / 3.00.01; v2.02 C7023) in EmitterEmit 70F0C (emitter rdi, spawn count xmm7,
+; dt xmm10): replaces movaps xmm6, xmm7 / addss xmm6, [rdi+74h]  (8 bytes -> E8 rel32 + 3-byte nop; returns to the
+; cvttss2si r14d, xmm6 that takes the whole particles, the remainder goes back to [rdi+74h] at PAM2 70F7C).
+; Every CPU emitter tick (rate * dt, fixed or curve count) and every script burst (dt = 0) passes here.
+; Old rule (<= 2.0.11): count * mul, bursts kept >= 1. A 1-per-tick or one-shot emitter at 50 % got 0.5, truncated to 0,
+; and an emitter that lives one tick (a hit spark, a Ki pulse puff) never emitted: whole effects vanished.
+; New rule: count * mul with a floor of one particle per emitter and an exact average. When the emitter asked for >= 1,
+; owes nothing ([rdi+74h] == 0) and the scaled count is < 1, it emits 1 now and carries the debt (scaled - 1, negative)
+; in [rdi+74h], so the next ticks pay it back: 1/tick at 50 % = 1,0,1,0; 75 % = 1,0,1,1; 25 % = 1 every 4th tick.
+; The debt travels to PAM2 in rax (bit 63 set, low dword = the float): rax is dead from 70F63 to its next write on every
+; path (70FF6 / 7101E / 71075 / 71257), checked on both dumps; nothing jumps into 70F68..70F81.
+; Scratch: xmm0 (overwritten right after) and the flags. xmm7 = the scaled count on return (sub-frame spacing dt / count).
 caveParticleSpawn PROC
-    ; Always-on VFX telemetry: count every CPU emission even at stock 100% (preserve rax; flags & xmm0 are scratch)
-    push    rax
+    ; Always-on VFX telemetry: count every CPU emission even at stock 100% (flags & xmm0 are scratch)
     inc     qword ptr [ep_pamAllCalls]
     cvttss2si eax, xmm7
     test    eax, eax
@@ -153,25 +158,46 @@ caveParticleSpawn PROC
     cdqe
     add     qword ptr [ep_pamSpawned], rax
 pamCountDone:
-    pop     rax
+    xor     eax, eax                    ; no debt for PAM2 unless the floor below fires
     movss   xmm0, dword ptr [ep_pamMul]
     comiss  xmm0, dword ptr [pamOne]
     jae     pamDone                     ; 100 %: the original instructions only
     inc     qword ptr [ep_pamCalls]     ; stats (racy add on purpose: a count, not a lock)
     movaps  xmm6, xmm7                  ; original count
     mulss   xmm7, xmm0
-    xorps   xmm0, xmm0
-    ucomiss xmm10, xmm0
-    jne     pamDone                     ; dt != 0: a rate tick, the accumulator keeps the fraction
-    jp      pamDone
     comiss  xmm6, dword ptr [pamOne]
-    jb      pamDone                     ; burst of < 1: as scaled
-    maxss   xmm7, dword ptr [pamOne]    ; burst of >= 1 keeps at least 1 particle
+    jb      pamDone                     ; asked for < 1: the accumulator alone (exact average)
+    comiss  xmm7, dword ptr [pamOne]
+    jae     pamDone                     ; scaled >= 1: emits at least one anyway
+    xorps   xmm0, xmm0
+    ucomiss xmm0, dword ptr [rdi+74h]
+    jne     pamDone                     ; still paying back an earlier particle (or holding a fraction)
+    jp      pamDone
+    ; floor: emit one now, owe (scaled - 1)
+    subss   xmm7, dword ptr [pamOne]
+    movd    eax, xmm7
+    bts     rax, 63
+    movss   xmm7, dword ptr [pamOne]
+    movaps  xmm6, xmm7                  ; 1.0 -> r14d = 1, remainder 0 (PAM2 stores the debt instead)
+    ret
 pamDone:
     movaps  xmm6, xmm7
     addss   xmm6, dword ptr [rdi+74h]
     ret
 caveParticleSpawn ENDP
+
+; #151195 PAM2 70F7C (v2.02 C703C): replaces movss [rdi+74h], xmm6 (the remainder store, 5 bytes -> E8 rel32).
+; rax bit 63 set by caveParticleSpawn = store its debt instead; else the original store. Flags are dead here (70F81
+; test r14d sets them).
+caveParticleStore PROC
+    bt      rax, 63
+    jnc     pamStoreStock
+    mov     dword ptr [rdi+74h], eax
+    ret
+pamStoreStock:
+    movss   dword ptr [rdi+74h], xmm6
+    ret
+caveParticleStore ENDP
 
 ; #67206 XRES: XRS1-4 `call RenderDimsGet 5AC428` (rcx = out {u32 w, u32 h}, returns rax = out). Calls the original, then
 ; ExtraPerfResC(out) scales w / h by ep_resMul (1.0 = untouched).

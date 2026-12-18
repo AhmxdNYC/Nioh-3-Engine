@@ -3528,7 +3528,20 @@
       "call_at": 0,
       "pattern": "0F 28 F7 F3 0F 58 77 74 F3 44 0F 2C F6 66 41 0F 6E C6",
       "offset": 0,
-      "what": "#151195 ParticleAmount: EmitterEmit C6FCC adds the spawn count xmm7 to the fractional accumulator [rdi+74h] (k = int, rest kept). caveParticleSpawn scales xmm7 by ep_pamMul first (bursts with dt xmm10 = 0 keep >= 1), then does the movaps/addss; flags are free (test r14d at C7041 sets them)"
+      "what": "#151195 ParticleAmount: EmitterEmit C6FCC adds the spawn count xmm7 to the fractional accumulator [rdi+74h] (k = int, rest kept). caveParticleSpawn scales xmm7 by ep_pamMul first (bursts with dt xmm10 = 0 keep >= 1), then does the movaps/addss; flags are free (test r14d at C7041 sets them). 2.0.12: bursts no longer special; an emitter that asked for >= 1, owes nothing and scales below 1 emits 1 and carries the debt (scaled - 1) through rax bit 63 to PAM2"
+    },
+    {
+      "id": "PAM2",
+      "group": "PAM",
+      "rva": "0x70F7C",
+      "len": 5,
+      "orig": "F3 0F 11 77 74",
+      "kind": "call",
+      "target": "caveParticleStore",
+      "call_at": 0,
+      "pattern": "F3 44 0F 2C F6 66 41 0F 6E C6 0F 5B C0 F3 0F 5C F0 F3 0F 11 77 74 45 85 F6 7F",
+      "offset": 17,
+      "what": "#151195 ParticleAmount floor (3.00.02 / 3.00.01 70F7C, v2.02 C703C): EmitterEmit stores the remainder `movss [rdi+74h], xmm6`. caveParticleStore stores the debt from caveParticleSpawn instead when rax bit 63 is set (1 particle now, paid back by the next ticks)"
     },
     {
       "id": "EPK1",
