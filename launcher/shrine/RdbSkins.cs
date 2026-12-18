@@ -868,10 +868,22 @@ namespace Shrine {
             }
         }
 
-        // Game patch changed the shipped mask table under our layer: rebuild from the current skins.
+        // Mod Forge start: rebuild the mask layer when the game loader paused it, a game patch changed the shipped table or
+        // the other layer files, or an older Mod Forge left enabled masked skins without a layer (or a mods\shrine-* mirror).
+        // Vanilla mode keeps everything off.
         public static void RefreshBodyMasksIfStale(string root) {
-            if (string.IsNullOrEmpty(root) || !BodyPartMasks.NeedsRefresh(root) || LiveBridge.IsGameRunning()) return;
-            try { SyncAllBodyPartMasks(root, ReadAll(root), false); } catch { }
+            try {
+                if (string.IsNullOrEmpty(root) || !Directory.Exists(root) || LiveBridge.IsGameRunning()) return;
+                bool vanilla = VanillaLaunch.IsVanillaMode(root);
+                bool need = BodyPartMasks.NeedsRefresh(root);
+                if (!need) {
+                    var skins = ReadAll(root);
+                    bool masked = skins.Any(sk => sk.Enabled && ((sk.BodyPartMasks != null && sk.BodyPartMasks.Count > 0) || sk.Features.Count > 0));
+                    bool mirror = skins.Any(sk => Directory.Exists(Path.Combine(root, "mods", "shrine-" + sk.Slug)));
+                    need = mirror || (vanilla ? BodyPartMasks.LayerPresent(root) : masked && !BodyPartMasks.LayerPresent(root));
+                }
+                if (need) SyncAllBodyPartMasks(root, ReadAll(root), vanilla);
+            } catch { }
         }
 
         static void CleanMirroredMasks(string root, string slug) {

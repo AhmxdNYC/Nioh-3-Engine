@@ -54,6 +54,11 @@ rem v2.0.4 (report #274): old copies in update\ / scripts\ are moved to a backup
 %SR%\loader_smoke.exe sub || exit /b 1
 %SR%\loader_smoke.exe sub2 || exit /b 1
 rmdir /s /q %SR%\Nioh3-old-asi-backup %SR%\update %SR%\scripts
+rem outfit body-mask layer 31: kept while the game data is unchanged, paused after a patch / new layer
+%SR%\loader_smoke.exe mask_ok || exit /b 1
+%SR%\loader_smoke.exe mask_size || exit /b 1
+%SR%\loader_smoke.exe mask_new || exit /b 1
+rmdir /s /q %SR%\archive
 rem TASK #197309: manifest mods (good, bad, duplicate, missing, off, built-in) load after the 20; then clean up for dbl
 %SR%\loader_smoke.exe mf || exit /b 1
 for %%d in (Zeta Alpha Beta Gamma Delta Eps FaultMod) do rmdir /s /q %SR%\Mods\%%d

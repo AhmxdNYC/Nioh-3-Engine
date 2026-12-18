@@ -2560,6 +2560,47 @@ namespace Shrine {
             VanillaLaunch.RestoreMods(g);
             Check(File.Exists(order31), "Restoring mods brings the body mask layer back");
 
+            // Confidence pass: the loader's file list, pause/recovery, game patch, lost state, Mod Forge update over an old install.
+            string fpPath = Path.Combine(adir, BodyPartMasks.FingerprintFileName);
+            string arc31 = Path.Combine(adir, "archive_31.bin"), inf31 = Path.Combine(adir, "load_inf_31.bin");
+            string fpText = File.Exists(fpPath) ? File.ReadAllText(fpPath) : "";
+            var fpNames = fpText.Split('\n').Where(l => l.Length > 0).Select(l => l.Split(' ')[0]).ToList();
+            Check(fpText == BodyPartMasks.Fingerprint(adir) && fpNames.SequenceEqual(new[] { "archive_03.bin", "archive_31.bin", "lfm_order_03.bin", "load_inf_31.bin" })
+                && fpText.Split('\n').Where(l => l.Length > 0).All(l => l.Split(' ').Length == 3) && !BodyPartMasks.NeedsRefresh(g),
+                "The layer is written with the file list the game loader checks (every layer below 31 + our archive/load_inf, never our lfm_order)");
+            byte[] layerBytes = File.ReadAllBytes(arc31);
+            foreach (string stem in new[] { "lfm_order", "archive", "load_inf" }) File.Move(Path.Combine(adir, stem + "_31.bin"), Path.Combine(adir, stem + "_31.bin.stale"));
+            bool pausedSeen = BodyPartMasks.NeedsRefresh(g);
+            RdbSkins.RefreshBodyMasksIfStale(g);
+            Check(pausedSeen && File.Exists(order31) && File.ReadAllBytes(arc31).SequenceEqual(layerBytes) && !Directory.GetFiles(adir, "*.stale").Any(),
+                "A layer the game loader paused (*.stale) is recognized as ours and rebuilt on the next Mod Forge start");
+            var oldTime = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+            File.SetLastWriteTimeUtc(Path.Combine(adir, "archive_03.bin"), oldTime);
+            File.SetLastWriteTimeUtc(arc31, oldTime);
+            bool patchSeen = BodyPartMasks.NeedsRefresh(g);
+            RdbSkins.RefreshBodyMasksIfStale(g);
+            Check(patchSeen && !BodyPartMasks.NeedsRefresh(g) && File.ReadAllText(fpPath) == BodyPartMasks.Fingerprint(adir) && File.GetLastWriteTimeUtc(arc31) == oldTime,
+                "A game archive change (patch) triggers a rebuild on Mod Forge start; unchanged layer files are not rewritten");
+            File.Delete(Path.Combine(adir, BodyPartMasks.StateFileName));
+            File.Delete(order31);
+            RdbSkins.RefreshBodyMasksIfStale(g);
+            Check(File.Exists(order31) && File.Exists(Path.Combine(adir, BodyPartMasks.StateFileName)) && RdbSkins.LastMaskSync.LayerActive,
+                "An interrupted write (no lfm_order, no state file) is recognized by shape and finished on the next start");
+            File.Delete(fpPath);
+            Directory.CreateDirectory(Path.Combine(g, "mods", "shrine-" + a.Slug));
+            Check(BodyPartMasks.NeedsRefresh(g), "A layer without the loader's file list (built by an older Mod Forge) needs a refresh");
+            RdbSkins.RefreshBodyMasksIfStale(g);
+            Check(File.Exists(fpPath) && !Directory.Exists(Path.Combine(g, "mods", "shrine-" + a.Slug)) && File.Exists(order31),
+                "Mod Forge update over an old install: the layer gets its file list and the old mods\\shrine-* mask mirror is removed");
+            foreach (string f in new[] { order31, arc31, inf31, fpPath, Path.Combine(adir, BodyPartMasks.StateFileName) }) File.Delete(f);
+            RdbSkins.RefreshBodyMasksIfStale(g);
+            Check(File.Exists(order31) && File.Exists(fpPath), "Enabled masked outfits with no layer at all (older Mod Forge) get one on start");
+            VanillaLaunch.EnterVanillaMode(g);
+            RdbSkins.RefreshBodyMasksIfStale(g);
+            Check(!File.Exists(order31) && !File.Exists(arc31) && !File.Exists(fpPath), "Mod Forge start never brings the mask layer back in vanilla mode");
+            VanillaLaunch.RestoreMods(g);
+            Check(File.Exists(order31), "Restoring mods after that brings it back");
+
             foreach (var m in lib.Read()) if (m.Enabled) lib.Toggle(m);
             Check(!File.Exists(order31) && !File.Exists(Path.Combine(adir, "archive_31.bin")) && !File.Exists(Path.Combine(adir, "load_inf_31.bin"))
                 && !File.Exists(Path.Combine(adir, BodyPartMasks.StateFileName)) && Lfm.Read(adir, BodyPartMasks.TablePath, 32).SequenceEqual(table),

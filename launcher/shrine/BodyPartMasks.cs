@@ -240,6 +240,7 @@ namespace Shrine {
             byte[] table = Lfm.Read(adir, TablePath, Layer);
             if (!IsMaskTable(table)) {
                 res.Notes.Add("body mask table not found in this game version: body masks skipped");
+                RemoveLayer(root);
                 return res;
             }
             string baseSha = Sha(table);
@@ -250,10 +251,13 @@ namespace Shrine {
             }
             byte[] arc, order, inf;
             Lfm.BuildLayer(TablePath, table, out arc, out order, out inf);
-            // archive + load_inf first, lfm_order last: the game only mounts a layer whose lfm_order exists.
-            AtomicIo.WriteBytesAtomic(root, LayerFile(root, "archive"), arc, "archive_31.bin is a link.");
-            AtomicIo.WriteBytesAtomic(root, LayerFile(root, "load_inf"), inf, "load_inf_31.bin is a link.");
-            AtomicIo.WriteBytesAtomic(root, LayerFile(root, "lfm_order"), order, "lfm_order_31.bin is a link.");
+            // archive + load_inf first, then the file list the n3engine loader checks at game start, lfm_order last: the game
+            // only mounts a layer whose lfm_order exists. Unchanged files are not rewritten so their times stay put.
+            WriteIfChanged(root, LayerFile(root, "archive"), arc);
+            WriteIfChanged(root, LayerFile(root, "load_inf"), inf);
+            foreach (string stem in Stems) DeleteIfOurs(LayerFile(root, stem) + ".stale");
+            AtomicIo.WriteBytesAtomic(root, Path.Combine(adir, FingerprintFileName), Encoding.ASCII.GetBytes(Fingerprint(adir)), FingerprintFileName + " is a link.");
+            WriteIfChanged(root, LayerFile(root, "lfm_order"), order);
             SaveState(root, new Dictionary<string, object> {
                 { "schema", 1 }, { "layer", Layer }, { "baseSha256", baseSha }, { "rows", res.RowsChanged },
                 { "archiveSha256", Sha(arc) }, { "orderSha256", Sha(order) }, { "infSha256", Sha(inf) }
@@ -262,42 +266,99 @@ namespace Shrine {
             return res;
         }
 
-        // Re-bakes when a game patch changed the shipped table under an active layer (cheap check; Mod Forge start).
+        public const string FingerprintFileName = "shrine-bodymask.fp";
+        static readonly string[] Stems = { "lfm_order", "load_inf", "archive" };
+        static readonly Regex LayerFileRx = new Regex(@"^(archive|lfm_order|load_inf)_(\d\d)\.bin$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        // "name size filetime" for every game layer file below ours plus our archive/load_inf (read by n3engine loader.cpp
+        // check_body_mask_layer: any change = a game patch since the bake, so it pauses the layer before the game mounts it).
+        public static string Fingerprint(string adir) {
+            var sb = new StringBuilder();
+            foreach (string f in Directory.GetFiles(adir, "*.bin").OrderBy(x => x, StringComparer.OrdinalIgnoreCase)) {
+                string n = Path.GetFileName(f).ToLowerInvariant();
+                Match m = LayerFileRx.Match(n);
+                if (!m.Success) continue;
+                int nn = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
+                if (nn > Layer || (nn == Layer && m.Groups[1].Value == "lfm_order")) continue;
+                var fi = new FileInfo(f);
+                sb.Append(n).Append(' ').Append(fi.Length.ToString(CultureInfo.InvariantCulture)).Append(' ')
+                  .Append(fi.LastWriteTimeUtc.ToFileTimeUtc().ToString(CultureInfo.InvariantCulture)).Append('\n');
+            }
+            return sb.ToString();
+        }
+
+        static void WriteIfChanged(string root, string path, byte[] data) {
+            if (File.Exists(path) && !AtomicIo.IsLink(path) && new FileInfo(path).Length == data.Length && File.ReadAllBytes(path).SequenceEqual(data)) return;
+            AtomicIo.WriteBytesAtomic(root, path, data, Path.GetFileName(path) + " is a link.");
+        }
+
+        static void DeleteIfOurs(string path) {
+            if (File.Exists(path) && !AtomicIo.IsLink(path)) File.Delete(path);
+        }
+
+        // Re-bakes when the layer was paused by the loader or a game patch changed the shipped table (Mod Forge start).
         public static bool NeedsRefresh(string root) {
             try {
                 string adir = ArchiveDir(root);
-                if (!File.Exists(LayerFile(root, "lfm_order"))) return false;
+                if (!Directory.Exists(adir)) return false;
+                bool anyOurs = Stems.Any(stem => File.Exists(LayerFile(root, stem)) || File.Exists(LayerFile(root, stem) + ".stale"));
+                if (!anyOurs) return false;
                 var st = LoadState(root);
-                if (st == null || !LayerIsOurs(root, st)) return false;
-                byte[] table = Lfm.Read(adir, TablePath, Layer);
+                if (!LayerIsOurs(root, st)) return false;
+                if (!File.Exists(LayerFile(root, "lfm_order")) || st == null) return true;   // paused, interrupted or state lost
                 object b;
-                return IsMaskTable(table) && st.TryGetValue("baseSha256", out b) && !string.Equals(Convert.ToString(b, CultureInfo.InvariantCulture), Sha(table), StringComparison.OrdinalIgnoreCase);
+                if (!st.TryGetValue("baseSha256", out b)) return true;
+                byte[] table = Lfm.Read(adir, TablePath, Layer);
+                if (!IsMaskTable(table)) return true;   // table moved/vanished: drop the layer
+                if (!string.Equals(Convert.ToString(b, CultureInfo.InvariantCulture), Sha(table), StringComparison.OrdinalIgnoreCase)) return true;
+                string fp = Path.Combine(adir, FingerprintFileName);
+                return !File.Exists(fp) || File.ReadAllText(fp, Encoding.ASCII) != Fingerprint(adir);
             } catch { return false; }
         }
 
         public static bool LayerPresent(string root) { return File.Exists(LayerFile(root, "lfm_order")); }
 
+        // Ours = matches what we last wrote (state hashes) or has exactly the shape BuildLayer makes (so an interrupted write,
+        // a lost state file or a loader-paused *.stale copy never strands the slot). Anything else in slot 31 is left alone.
         static bool LayerIsOurs(string root, Dictionary<string, object> st) {
-            string o = LayerFile(root, "lfm_order"), a = LayerFile(root, "archive"), i = LayerFile(root, "load_inf");
-            if (!File.Exists(o) && !File.Exists(a) && !File.Exists(i)) return true;   // free slot
-            if (st == null) return false;
-            foreach (var p in new[] { Tuple.Create(o, "orderSha256"), Tuple.Create(a, "archiveSha256"), Tuple.Create(i, "infSha256") }) {
-                if (!File.Exists(p.Item1)) continue;
-                if (AtomicIo.IsLink(p.Item1)) return false;
-                object v;
-                if (!st.TryGetValue(p.Item2, out v) || !string.Equals(Convert.ToString(v, CultureInfo.InvariantCulture), Sha(File.ReadAllBytes(p.Item1)), StringComparison.OrdinalIgnoreCase))
-                    return false;
+            byte[] canonOrder, a0, i0;
+            Lfm.BuildLayer(TablePath, new byte[0], out a0, out canonOrder, out i0);
+            foreach (string stem in Stems) {
+                foreach (string p in new[] { LayerFile(root, stem), LayerFile(root, stem) + ".stale" }) {
+                    if (!File.Exists(p)) continue;
+                    if (AtomicIo.IsLink(p)) return false;
+                    long len = new FileInfo(p).Length;
+                    if (len > 64L << 20) return false;
+                    byte[] b = File.ReadAllBytes(p);
+                    object v;
+                    string key = stem == "lfm_order" ? "orderSha256" : stem == "archive" ? "archiveSha256" : "infSha256";
+                    if (st != null && st.TryGetValue(key, out v) && string.Equals(Convert.ToString(v, CultureInfo.InvariantCulture), Sha(b), StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    bool shape = stem == "lfm_order" ? b.SequenceEqual(canonOrder) : stem == "archive" ? LooksLikeOurArchive(b) : LooksLikeOurLoadInf(b);
+                    if (!shape) return false;
+                }
             }
             return true;
         }
 
+        static bool LooksLikeOurArchive(byte[] a) {
+            if (a.Length < 0x1000 + 8 || Encoding.ASCII.GetString(a, 0, 4) != "LFMB" || BitConverter.ToUInt32(a, 8) != 1) return false;
+            ulong n = BitConverter.ToUInt64(a, 0x30);
+            return BitConverter.ToUInt64(a, 0x10) == (ulong)a.Length && BitConverter.ToUInt64(a, 0x20) == 0x1000 && n <= (ulong)(a.Length - 0x1000)
+                && a[0x1000] == 0x00 && a[0x1001] == 0x22 && a[0x1002] == 0x04 && a[0x1003] == 0x20;
+        }
+
+        static bool LooksLikeOurLoadInf(byte[] b) {
+            return b.Length == 16 && BitConverter.ToUInt32(b, 0) == 1 && BitConverter.ToUInt32(b, 4) == 0 && BitConverter.ToUInt32(b, 12) == 0;
+        }
+
         static void RemoveLayer(string root) {
-            foreach (string stem in new[] { "lfm_order", "load_inf", "archive" }) {
-                string p = LayerFile(root, stem);
-                if (File.Exists(p) && !AtomicIo.IsLink(p)) File.Delete(p);
+            foreach (string stem in Stems) {   // lfm_order first: the game ignores a layer without it
+                DeleteIfOurs(LayerFile(root, stem));
+                DeleteIfOurs(LayerFile(root, stem) + ".stale");
             }
-            string sp = Path.Combine(ArchiveDir(root), StateFileName);
-            if (File.Exists(sp) && !AtomicIo.IsLink(sp)) File.Delete(sp);
+            DeleteIfOurs(Path.Combine(ArchiveDir(root), FingerprintFileName));
+            DeleteIfOurs(Path.Combine(ArchiveDir(root), StateFileName));
         }
 
         static Dictionary<string, object> LoadState(string root) {

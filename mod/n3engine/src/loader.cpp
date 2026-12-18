@@ -339,6 +339,96 @@ static std::vector<std::wstring> retire_subdir_legacy(const Nioh3CoreApi* api) {
     return stale;
 }
 
+// Mod Forge outfit body masks (launcher/shrine/BodyPartMasks.cs) live in a one-entry LFM layer 31 that holds a full copy
+// of one game table. After a game patch that copy may be older than the shipped table, so before the game mounts its
+// layers (this runs in DllMain, before the game's own init) the layer is paused when any archive file listed in
+// archive\shrine-bodymask.fp ("name size filetime" per line, written with the layer) changed or a new layer file appeared.
+// Pausing = renaming the three layer-31 files to *.stale; Mod Forge rebuilds it on its next start. Kernel32 only, no heap.
+static char g_mask_note[200];
+static bool mask_name_ok(const char* n) {
+    if (!*n) return false;
+    for (const char* c = n; *c; ++c)
+        if (!((*c >= 'a' && *c <= 'z') || (*c >= '0' && *c <= '9') || *c == '_' || *c == '.')) return false;
+    return strstr(n, "..") == nullptr;
+}
+static bool mask_layer_name(const wchar_t* n, int* nn) {  // archive_NN.bin / lfm_order_NN.bin / load_inf_NN.bin
+    const wchar_t* pre[3] = {L"archive_", L"lfm_order_", L"load_inf_"};
+    for (const wchar_t* p : pre) {
+        size_t l = wcslen(p);
+        if (_wcsnicmp(n, p, l) != 0) continue;
+        const wchar_t* d = n + l;
+        if (d[0] < L'0' || d[0] > L'9' || d[1] < L'0' || d[1] > L'9' || _wcsicmp(d + 2, L".bin") != 0) return false;
+        *nn = (d[0] - L'0') * 10 + (d[1] - L'0');
+        return true;
+    }
+    return false;
+}
+void check_body_mask_layer(const wchar_t* root) {
+    wchar_t dir[MAX_PATH], p[MAX_PATH], q[MAX_PATH];
+    if (swprintf(dir, MAX_PATH, L"%sarchive\\", root) < 0) return;
+    swprintf(p, MAX_PATH, L"%slfm_order_31.bin", dir);
+    if (GetFileAttributesW(p) == INVALID_FILE_ATTRIBUTES) return;
+    swprintf(q, MAX_PATH, L"%sshrine-bodymask.fp", dir);
+    HANDLE f = CreateFileW(q, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return;  // not Mod Forge's layer (or an older build): leave it alone
+    static char buf[16384];
+    DWORD got = 0;
+    BOOL rd = ReadFile(f, buf, sizeof buf - 1, &got, nullptr);
+    CloseHandle(f);
+    if (!rd || got == 0 || got >= sizeof buf - 1) return;
+    buf[got] = 0;
+    char why[120] = "";
+    static wchar_t listed[128][40];  // 32 layers x 3 files = 96 at most
+    int nlisted = 0;
+    for (char* line = buf; line && *line && !why[0];) {
+        char* next = strchr(line, '\n');
+        if (next) *next++ = 0;
+        char name[40] = "";
+        unsigned long long size = 0, ft = 0;
+        if (sscanf_s(line, "%39s %llu %llu", name, (unsigned)sizeof name, &size, &ft) == 3 && mask_name_ok(name)) {
+            wchar_t wn[40];
+            MultiByteToWideChar(CP_ACP, 0, name, -1, wn, 40);
+            if (nlisted < 128) wcscpy_s(listed[nlisted++], wn);
+            swprintf(q, MAX_PATH, L"%s%s", dir, wn);
+            WIN32_FILE_ATTRIBUTE_DATA a;
+            if (!GetFileAttributesExW(q, GetFileExInfoStandard, &a)) { _snprintf_s(why, sizeof why, _TRUNCATE, "%s is missing", name); break; }
+            unsigned long long s2 = ((unsigned long long)a.nFileSizeHigh << 32) | a.nFileSizeLow;
+            unsigned long long f2 = ((unsigned long long)a.ftLastWriteTime.dwHighDateTime << 32) | a.ftLastWriteTime.dwLowDateTime;
+            if (s2 != size || f2 != ft) _snprintf_s(why, sizeof why, _TRUNCATE, "%s changed", name);
+        }
+        line = next;
+    }
+    if (!why[0]) {  // a layer file the list does not know (a patch added one)
+        swprintf(q, MAX_PATH, L"%s*.bin", dir);
+        WIN32_FIND_DATAW fd;
+        HANDLE h = FindFirstFileW(q, &fd);
+        if (h != INVALID_HANDLE_VALUE) {
+            do {
+                int nn = -1;
+                if (!mask_layer_name(fd.cFileName, &nn) || nn >= 31) continue;
+                bool known = false;
+                for (int i = 0; i < nlisted && !known; ++i) known = _wcsicmp(listed[i], fd.cFileName) == 0;
+                if (!known) { _snprintf_s(why, sizeof why, _TRUNCATE, "new game data file %ls", fd.cFileName); break; }
+            } while (FindNextFileW(h, &fd));
+            FindClose(h);
+        }
+    }
+    if (nlisted == 0 && !why[0]) _snprintf_s(why, sizeof why, _TRUNCATE, "empty file list");
+    if (!why[0]) return;
+    // lfm_order first (the game only mounts a layer whose lfm_order exists), then the other two so layer 31 is plainly absent.
+    swprintf(q, MAX_PATH, L"%slfm_order_31.bin.stale", dir);
+    const BOOL moved = MoveFileExW(p, q, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+    if (moved) {
+        for (const wchar_t* stem : {L"archive_31.bin", L"load_inf_31.bin"}) {
+            swprintf(p, MAX_PATH, L"%s%s", dir, stem);
+            swprintf(q, MAX_PATH, L"%s%s.stale", dir, stem);
+            MoveFileExW(p, q, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+        }
+    }
+    _snprintf_s(g_mask_note, sizeof g_mask_note, _TRUNCATE, "outfit body masks %s (%s since Mod Forge built them); open Mod Forge to rebuild",
+                moved ? "paused" : "could NOT be paused", why);
+}
+
 static DWORD WINAPI load_all(LPVOID) {
     if (!g_root_raw[0]) return 1;
     g_root.assign(g_root_raw);
@@ -359,6 +449,7 @@ static DWORD WINAPI load_all(LPVOID) {
     api->log("Loader", N3_LOG_INFO, "Nioh3Engine loader, Core API v%u", api->version);
     load_plugins(api, ini);  // TASK #197728: foreign plugins first (see load_plugins)
     auto on = mods_enabled([&](const wchar_t* n) { return (int)GetPrivateProfileIntW(L"Mods", n, 1, ini.c_str()); });
+    if (g_mask_note[0]) api->log("Loader", N3_LOG_WARN, "%s", g_mask_note);
     const std::vector<std::wstring> stale = retire_subdir_legacy(api);
     int loaded = 0, total = 0;
     for (auto& m : kMods) {
@@ -465,6 +556,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID) {
         wchar_t* slash = wcsrchr(g_root_raw, L'\\');
         if (!slash) { g_root_raw[0] = 0; return TRUE; }
         slash[1] = 0;
+        check_body_mask_layer(g_root_raw);
         HANDLE t = CreateThread(nullptr, 0, load_all, nullptr, 0, nullptr);
         if (t) CloseHandle(t);
     }
