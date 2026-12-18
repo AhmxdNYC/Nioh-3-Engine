@@ -1403,9 +1403,12 @@ namespace Shrine {
                         }
                         Refresh();
                         bool liveNow = item.IsFeature && item.FeatureLive && LiveBridge.IsGameRunning();
+                        List<SkinOverlapInfo> nowOvs;
+                        string overlapNote = item.IsSkin && now && currentSkinOverlaps != null && currentSkinOverlaps.TryGetValue(item.Name, out nowOvs) && nowOvs.Count > 0
+                            ? " Shares pieces with " + string.Join(", ", nowOvs.Select(o => o.OtherName).ToArray()) + "; this outfit's are used." : "";
                         Say(names.Shown(item.Name, item.DisplayName) + (now
                             ? (liveNow ? " enabled — applied live in-game." : " enabled — ready for launch.")
-                            : (liveNow ? " disabled — applied live in-game." : " disabled.")));
+                            : (liveNow ? " disabled — applied live in-game." : " disabled.")) + overlapNote);
                     });
                 };
                 actions.Children.Add(button);
@@ -1447,8 +1450,9 @@ namespace Shrine {
                 List<SkinOverlapInfo> skinOvs;
                 if (item.IsSkin && item.Enabled && currentSkinOverlaps != null && currentSkinOverlaps.TryGetValue(item.Name, out skinOvs) && skinOvs.Count > 0) {
                     string firstOther = skinOvs[0].OtherName;
-                    string tip = string.Join("; ", skinOvs.Select(o => "Shares " + o.SharedAssets + " asset(s) with " + o.OtherName).ToArray())
-                        + " — both modify the same outfit slot; toggle one Off if pieces clip.";
+                    string tip = string.Join("; ", skinOvs.Select(o => "Shares " + o.SharedAssets + " asset(s) with " + o.OtherName
+                        + (o.Wins ? " — this outfit's pieces are used (turned On later)" : " — " + o.OtherName + "'s pieces are used (turned On later)")).ToArray())
+                        + ". Toggle one Off if the mix looks wrong.";
                     var ovPill = Pill("Overlaps " + firstOther, "#E5B567", "#211B14", tip);
                     ovPill.BorderBrush = Brush("#4F3D23");
                     titleBar.Children.Add(ovPill);

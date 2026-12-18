@@ -2612,6 +2612,36 @@ namespace Shrine {
                 "A layer 31 that Mod Forge did not write is never overwritten");
             lib.Toggle(lib.Read().First(m => m.Name == a.ModName));
             File.Delete(order31);
+
+            // Two outfits for the same armor (Thief 2 Nier + Alice both ship 0x5548953F.g1m): the one turned On last wins,
+            // not folder order; files the game does not have are named at import instead of silently skipped.
+            string thiefZip = Path.Combine(temp, "mask-thief.zip");
+            WriteZipDated(thiefZip, new[] { "nioh3modmanifest.json", "common/0x5548953F.g1m", "common/0x0DEAD000.g1ts" },
+                new[] { Encoding.UTF8.GetBytes("{\"mod_name\":\"Thief Uniform\",\"common_files_dir\":\"common\"}"), Encoding.ASCII.GetBytes("THIEF"), Encoding.ASCII.GetBytes("GONE") },
+                new DateTime(2026, 4, 4, 0, 0, 0));
+            var th = lib.ImportSkinPack(thiefZip);
+            Check(th.Message.Contains("Not in this game version (skipped): 0x0DEAD000.g1ts") && !a.Message.Contains("Not in this game version"),
+                "Import names outfit files whose hash the game does not have (they cannot be placed)");
+            lib.Toggle(lib.Read().First(m => m.Name == th.ModName));
+            lib.Toggle(lib.Read().First(m => m.Name == a.ModName));   // Alice turned On last; its slug sorts first
+            var bothRecs = RdbSkins.ReadAll(g);
+            var thRec = bothRecs.First(r => r.Slug == th.Slug);
+            var aRec = bothRecs.First(r => r.Slug == a.Slug);
+            Func<string> managed = () => File.ReadAllText(Path.Combine(pkg, RdbSkins.StateFileName));
+            string stateAliceLast = managed();
+            var ovs = RdbSkins.DetectOverlaps(bothRecs);
+            bool aliceWins = ovs.ContainsKey(a.ModName) && ovs[a.ModName].Any(o => o.Wins) && ovs.ContainsKey(th.ModName) && !ovs[th.ModName].Any(o => o.Wins);
+            lib.Toggle(lib.Read().First(m => m.Name == th.ModName));
+            lib.Toggle(lib.Read().First(m => m.Name == th.ModName));   // now Thief is the later one
+            var ovs2 = RdbSkins.DetectOverlaps(RdbSkins.ReadAll(g));
+            string stateThiefLast = managed();
+            string fa = "0x" + aRec.FdataHash.ToString("x8"), ft = "0x" + thRec.FdataHash.ToString("x8");
+            Check(aliceWins && ovs2[th.ModName].Any(o => o.Wins) && aRec.EnabledAt > thRec.EnabledAt
+                && stateAliceLast.IndexOf(ft) >= 0 && stateAliceLast.IndexOf(ft) < stateAliceLast.IndexOf(fa)
+                && stateThiefLast.IndexOf(fa) >= 0 && stateThiefLast.IndexOf(fa) < stateThiefLast.IndexOf(ft),
+                "Two outfits replacing the same model: the one turned On last is baked last and wins (Overlaps badge says which)");
+            foreach (var m in lib.Read()) if (m.IsSkin && m.Enabled) lib.Toggle(m);
+            File.Delete(order31);
         }
 
         // nioh3modmanifest.json features (one option folder per feature) + .g1ts streaming textures + skip notices

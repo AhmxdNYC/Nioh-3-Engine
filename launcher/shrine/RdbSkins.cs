@@ -17,6 +17,7 @@ namespace Shrine {
         public string Description;
         public string Kind; // "yumia" or "loose"
         public bool Enabled;
+        public long EnabledAt; // UTC ticks of the last turn-On: on assets two enabled outfits share, the later one wins
         public uint FdataHash;
         public int AssetCount;
         public List<uint> AssetHashes = new List<uint>();
@@ -49,6 +50,7 @@ namespace Shrine {
     public sealed class SkinOverlapInfo {
         public string OtherName;
         public int SharedAssets;
+        public bool Wins; // this outfit's copy of the shared assets is the one in the game (turned On later)
     }
 
     // Native, zero-dependency Koei Tecmo RDB/RDX/.fdata + loose-file (.g1m/.g1t) outfit/skin mod engine.
@@ -492,6 +494,28 @@ namespace Shrine {
             return cand;
         }
 
+        // Asset files (common + every option) whose hash the game's root.rdb does not have: the bake cannot place them.
+        public static List<string> NotInGame(string root, string skinDir) {
+            var res = new List<string>();
+            try {
+                string pkg = Path.Combine(root, "package"), rdb = Path.Combine(pkg, "root.rdb");
+                if (File.Exists(rdb + OrigSuffix) && !AtomicIo.IsLink(rdb + OrigSuffix)) rdb += OrigSuffix;
+                if (!File.Exists(rdb) || AtomicIo.IsLink(rdb)) return res;
+                var byHash = new SortedDictionary<uint, string>();
+                foreach (string f in Directory.GetFiles(skinDir, "*", SearchOption.AllDirectories)) {
+                    string fn = Path.GetFileName(f);
+                    Match hm = HexAssetFileRx.Match(fn);
+                    if (!hm.Success) continue;
+                    uint h = Convert.ToUInt32(hm.Groups[1].Value, 16);
+                    if (!byHash.ContainsKey(h)) byHash[h] = fn;
+                }
+                if (byHash.Count == 0) return res;
+                var found = IndexVanillaRdbEntries(File.ReadAllBytes(rdb), new HashSet<uint>(byHash.Keys));
+                foreach (var kv in byHash) if (!found.ContainsKey(kv.Key)) res.Add(kv.Value);
+            } catch { }
+            return res;
+        }
+
         public static SkinImportResult ImportSkin(string root, string sourcePath) {
             if (string.IsNullOrEmpty(root) || !Directory.Exists(root))
                 throw new IOException("Choose the Nioh 3 game folder first.");
@@ -592,6 +616,9 @@ namespace Shrine {
                     + (det.Skipped != null && det.Skipped.Count > 0
                         ? " Not used: " + string.Join(", ", det.Skipped.Take(6).ToArray()) + (det.Skipped.Count > 6 ? " (+" + (det.Skipped.Count - 6) + " more)" : "") + "."
                         : "");
+                var absent = rec.Kind == "loose" ? NotInGame(root, skinDir) : new List<string>();
+                if (absent.Count > 0)
+                    msg += " Not in this game version (skipped): " + string.Join(", ", absent.Take(6).ToArray()) + (absent.Count > 6 ? " (+" + (absent.Count - 6) + " more)" : "") + ".";
                 return new SkinImportResult {
                     Slug = slug,
                     ModName = SkinPrefix + slug,
@@ -635,21 +662,22 @@ namespace Shrine {
                     foreach (uint h in b.AssetHashes)
                         if (setA.Contains(h)) shared++;
                     if (shared > 0) {
-                        AddOverlap(result, SkinPrefix + a.Slug, b.DisplayName, shared);
-                        AddOverlap(result, SkinPrefix + b.Slug, a.DisplayName, shared);
+                        bool bWins = BakeOrder(new[] { a, b }).Last() == b;
+                        AddOverlap(result, SkinPrefix + a.Slug, b.DisplayName, shared, !bWins);
+                        AddOverlap(result, SkinPrefix + b.Slug, a.DisplayName, shared, bWins);
                     }
                 }
             }
             return result;
         }
 
-        static void AddOverlap(Dictionary<string, List<SkinOverlapInfo>> map, string modName, string otherName, int shared) {
+        static void AddOverlap(Dictionary<string, List<SkinOverlapInfo>> map, string modName, string otherName, int shared, bool wins) {
             List<SkinOverlapInfo> lst;
             if (!map.TryGetValue(modName, out lst)) {
                 lst = new List<SkinOverlapInfo>();
                 map[modName] = lst;
             }
-            lst.Add(new SkinOverlapInfo { OtherName = otherName, SharedAssets = shared });
+            lst.Add(new SkinOverlapInfo { OtherName = otherName, SharedAssets = shared, Wins = wins });
         }
 
         public static bool ToggleSkin(string root, string slug) {
@@ -660,13 +688,16 @@ namespace Shrine {
             string skinDir = Path.Combine(root, SkinsFolder, slug);
             var rec = LoadSkinRecord(skinDir, slug);
             if (rec == null) throw new IOException("Skin metadata not found.");
+            long oldAt = rec.EnabledAt;
             rec.Enabled = !rec.Enabled;
+            if (rec.Enabled) rec.EnabledAt = Math.Max(DateTime.UtcNow.Ticks, ReadAll(root).Max(o => (long?)o.EnabledAt).GetValueOrDefault() + 1);
             SaveSkinRecord(skinDir, rec);
             try {
                 SyncPackageRdb(root, false);
             } catch {
                 // Rollback enabled bit if RDB sync failed
                 rec.Enabled = !rec.Enabled;
+                rec.EnabledAt = oldAt;
                 SaveSkinRecord(skinDir, rec);
                 throw;
             }
@@ -704,7 +735,7 @@ namespace Shrine {
             }
 
             var skins = ReadAll(root);
-            var enabledSkins = forceVanilla ? new List<SkinRecord>() : skins.Where(s => s.Enabled).ToList();
+            var enabledSkins = forceVanilla ? new List<SkinRecord>() : BakeOrder(skins.Where(s => s.Enabled)).ToList();
 
             string origRdb = rdbPath + OrigSuffix;
             string origRdx = rdxPath + OrigSuffix;
@@ -851,9 +882,19 @@ namespace Shrine {
         // BodyPartMask.ini support is native (BodyPartMasks.cs: LFM layer 31 overriding the body mesh mask table). Older
         // builds mirrored the ini into mods\shrine-<slug>\ for a third-party plugin; those copies are removed.
         public static BodyPartMasks.SyncResult LastMaskSync;
+        // Bake order: oldest turn-On first, so on shared assets/mask rows the outfit turned On last wins.
+        public static IEnumerable<SkinRecord> BakeOrder(IEnumerable<SkinRecord> skins) {
+            return skins.OrderBy(s => s.EnabledAt).ThenBy(s => s.Slug, StringComparer.OrdinalIgnoreCase);
+        }
+
+        static long ParseLong(object o) {
+            long v;
+            return long.TryParse(Convert.ToString(o, CultureInfo.InvariantCulture), NumberStyles.Integer, CultureInfo.InvariantCulture, out v) ? v : 0L;
+        }
+
         static void SyncAllBodyPartMasks(string root, List<SkinRecord> skins, bool forceVanilla) {
             var enabled = new List<BodyPartMasks.SkinMasks>();
-            foreach (var sk in skins) {
+            foreach (var sk in BakeOrder(skins)) {
                 CleanMirroredMasks(root, sk.Slug);
                 if (forceVanilla || !sk.Enabled || ((sk.BodyPartMasks == null || sk.BodyPartMasks.Count == 0) && sk.Features.Count == 0)) continue;
                 enabled.Add(BodyPartMasks.LoadSkinMasks(Path.Combine(root, SkinsFolder, sk.Slug), sk));
@@ -1373,6 +1414,7 @@ namespace Shrine {
                 { "description", rec.Description ?? "" },
                 { "kind", rec.Kind ?? "loose" },
                 { "enabled", rec.Enabled },
+                { "enabledAt", rec.EnabledAt.ToString(CultureInfo.InvariantCulture) },
                 { "fdataHash", rec.FdataHash },
                 { "assetCount", rec.AssetCount },
                 { "assetHashes", rec.AssetHashes.Select(h => (object)h).ToArray() },
@@ -1400,6 +1442,7 @@ namespace Shrine {
                     Description = obj.ContainsKey("description") ? Convert.ToString(obj["description"], CultureInfo.InvariantCulture) : "",
                     Kind = obj.ContainsKey("kind") ? Convert.ToString(obj["kind"], CultureInfo.InvariantCulture) : "loose",
                     Enabled = obj.ContainsKey("enabled") && Convert.ToBoolean(obj["enabled"], CultureInfo.InvariantCulture),
+                    EnabledAt = obj.ContainsKey("enabledAt") ? ParseLong(obj["enabledAt"]) : 0L,
                     FdataHash = obj.ContainsKey("fdataHash") ? Convert.ToUInt32(obj["fdataHash"], CultureInfo.InvariantCulture) : 0u,
                     AssetCount = obj.ContainsKey("assetCount") ? Convert.ToInt32(obj["assetCount"], CultureInfo.InvariantCulture) : 0,
                     Bytes = obj.ContainsKey("bytes") ? Convert.ToInt64(obj["bytes"], CultureInfo.InvariantCulture) : 0L
