@@ -101,6 +101,7 @@ struct Host {
     bool (*onlineNow)() = nullptr;                // online / co-op session now (VRR online guard's detector; fault = true)
     int (*playerNow)() = nullptr;                 // 1 local player loaded, 0 none, -1 can't tell
     int (*findSig)(const char* sig, uint8_t** first) = nullptr;  // matches of a signature in Nioh3.exe code (2 = 2+)
+    bool (*gameTick)(void (*fn)()) = nullptr;     // run fn once per game frame on the game thread (installs on first call; gametick.h)
 };
 
 // dllmain: copies the host description and reads [Menu]. Cheap; installs nothing.

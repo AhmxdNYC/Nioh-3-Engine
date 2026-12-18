@@ -22,9 +22,9 @@ EXPECT = {
 }
 
 
-def sig(name):
-    src = (MOD / "src" / "outfits_core.h").read_text(encoding="utf-8")
-    m = re.search(r"%s\s*=\s*\"([0-9A-F? ]+)\"" % name, src)
+def sig(name, header="outfits_core.h"):
+    src = (MOD / "src" / header).read_text(encoding="utf-8")
+    m = re.search(r"%s\s*=\s*\"([0-9A-F? ]+)\"" % name, src) or re.search(r"%s\s*=\s*\n\s*\"([0-9A-F? ]+)\"" % name, src)
     if not m:
         raise SystemExit("FAIL: %s not found in outfits_core.h" % name)
     toks = m.group(1).split()
@@ -59,7 +59,8 @@ def main():
     if not NEW.exists() or not OLD.exists():
         print("SKIP: dumps not found (%s, %s)" % (NEW, OLD))
         return 0
-    state, slot = sig("kStateSig"), sig("kSlotSig")
+    state, slot, busy = sig("kStateSig"), sig("kSlotSig"), sig("kBusySig")
+    tsite, tcallee = sig("kSiteSig", "gametick.h"), sig("kCalleeSig", "gametick.h")
     bad = 0
     for build, path in (("3.00.02", NEW), ("3.00.01", OLD)):
         d = path.read_bytes()
@@ -81,6 +82,30 @@ def main():
             bad += 1
             continue
         print("ok %s: state %X -> [%X]+%X set %X refresh %X, slot index %X" % (build, *got))
+        # look-busy fields (inside the rebuild) and the refresh head (GetPlayer + look component offset)
+        hb = hits(d, busy, ranges)
+        if len(hb) != 1:
+            print("FAIL %s: look-busy check %s (need 1)" % (build, [hex(x) for x in hb]))
+            bad += 1
+        else:
+            so, po = struct.unpack_from("<II", d, hb[0] + 21)[0], struct.unpack_from("<I", d, hb[0] + 30)[0]
+            if (so, po) != (0xAB94, 0xA968):
+                print("FAIL %s: look-busy offsets %X %X" % (build, so, po))
+                bad += 1
+        head = d[rf:rf + 28]
+        if head[:12] != bytes.fromhex("40 53 48 81 EC B0 00 00 00 33 C9 E8") or head[21:24] != bytes.fromhex("48 8B 98"):
+            print("FAIL %s: refresh head %s" % (build, head.hex(" ")))
+            bad += 1
+        elif rf + 16 + struct.unpack_from("<i", head, 12)[0] != 0x1A2234 or struct.unpack_from("<I", head, 24)[0] != 0x3A0:
+            print("FAIL %s: refresh head decodes wrong" % build)
+            bad += 1
+        # game-thread tick site: unique, and it calls the callee found by its own pattern
+        ht, hc = hits(d, tsite, ranges), hits(d, tcallee, ranges)
+        if len(ht) != 1 or len(hc) != 1 or ht[0] + 5 + struct.unpack_from("<i", d, ht[0] + 1)[0] != hc[0]:
+            print("FAIL %s: game tick site %s callee %s" % (build, [hex(x) for x in ht], [hex(x) for x in hc]))
+            bad += 1
+        else:
+            print("ok %s: look-busy +AB94/+A968, refresh head ok, game tick %X -> %X" % (build, ht[0], hc[0]))
     print("outfit patterns: %s" % ("FAIL" if bad else "ok"))
     return 1 if bad else 0
 

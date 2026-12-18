@@ -335,13 +335,23 @@ static void PauseGateSnapshot(bool ctlShown, uint32_t ctlAgg) {
                                g_gameMenuStick ? 1 : 0);
     }
 }
-// Outfits tab: apply a picked outfit on the first frame the field is safe (menu/outfits.h). Needs the game's menu and
-// control-off signals (PauseDetect), so it only runs on a build those were verified on.
+// Outfits tab (menu/outfits.h): publish the safety signals while a pick is pending; the game thread (outfits::GameTick via
+// the gametick hook) applies it on the first safe frame once the previous look change has finished loading. Needs the
+// game's menu and control-off signals (PauseDetect), so it only runs on a build those were verified on.
 static void OutfitsTick(ULONGLONG t) {
+    outfits::FlushState();
     if (!outfits::g_pending) return;
     outfits::g_log = g_host.log;
     const bool signals = g_host.knownBuild && g_host.base && g_ctlSigOk;
     outfits::Resolve(g_host.base, signals ? g_host.findSig : nullptr);
+    if (!signals || !outfits::g_sitesOk) {
+        outfits::Drop("Outfits are not available on this game version");
+        return;
+    }
+    if (!g_host.gameTick || !g_host.gameTick(&outfits::GameTick)) {
+        outfits::Drop("Outfits are not available on this game version (no game-thread hook)");
+        return;
+    }
     static int (*form)() = nullptr;
     static ULONGLONG nextLook = 0;
     if (!form && t >= nextLook) {
@@ -355,7 +365,7 @@ static void OutfitsTick(ULONGLONG t) {
     g.controlOff = g_ctlOff != 0;
     g.online = !g_host.onlineNow || g_host.onlineNow();  // no detector: treat as online (never change the look)
     g.soulCoreForm = form && form() != 0;
-    outfits::Tick(g, g_host.playerNow ? g_host.playerNow() : -1);
+    outfits::PublishGate(g, g_host.playerNow ? g_host.playerNow() : -1, t);
 }
 void PauseDetect(ULONGLONG t) {
     if (!g_host.knownBuild || !g_host.base) return;

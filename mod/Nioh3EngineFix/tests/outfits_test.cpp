@@ -136,6 +136,42 @@ static void TestBlock() {
     CHECK(sv.version == kSavedVersion && sv.touched[0][0x23] && sv.wrote[0][0x23] == 0xF31D);
 }
 
+static void TestBusyAndRefresh() {
+    // 3.00.02 / 3.00.01 bytes at 25865A (inside the look rebuild 258568)
+    const uint8_t b[35] = {0xf6, 0x07, 0x0f, 0x75, 0x1e, 0x48, 0x8d, 0x8f, 0x00, 0x0a, 0x00, 0x00, 0x33, 0xd2, 0xe8, 0x5f, 0xc3, 0x53,
+                           0x00, 0x83, 0xbf, 0x94, 0xab, 0x00, 0x00, 0x00, 0x75, 0x07, 0xc6, 0x87, 0x68, 0xa9, 0x00, 0x00, 0x01};
+    BusySite bs;
+    CHECK(DecodeBusySite(b, bs) && bs.state == 0xAB94 && bs.pending == 0xA968);
+    uint8_t c[35];
+    memcpy(c, b, sizeof c);
+    c[34] = 0;
+    CHECK(!DecodeBusySite(c, bs));
+    // 3.00.02 refresh head at 25DA270
+    const uint8_t r[28] = {0x40, 0x53, 0x48, 0x81, 0xec, 0xb0, 0x00, 0x00, 0x00, 0x33, 0xc9, 0xe8, 0xb4, 0x7f,
+                           0xbc, 0xfd, 0x48, 0x85, 0xc0, 0x74, 0x3d, 0x48, 0x8b, 0x98, 0xa0, 0x03, 0x00, 0x00};
+    RefreshSite rs;
+    CHECK(DecodeRefresh(r, 0x25DA270, rs) && rs.getPlayer == 0x1A2234 && rs.comp == 0x3A0);
+    uint8_t q[28];
+    memcpy(q, r, sizeof q);
+    q[0] = 0x48;
+    CHECK(!DecodeRefresh(q, 0x25DA270, rs));
+}
+
+static void TestPace() {
+    Pace p;
+    CHECK(!PaceOk(p, 1000, true));             // loading
+    CHECK(!PaceOk(p, 1100, false));            // idle starts now
+    CHECK(!PaceOk(p, 1100 + kQuietMs - 1, false));
+    CHECK(PaceOk(p, 1100 + kQuietMs, false));  // idle long enough, nothing applied yet
+    p.lastApply = 2000;
+    p.quietSince = 0;
+    CHECK(!PaceOk(p, 2100, true));             // the rebuild we asked for is loading
+    CHECK(!PaceOk(p, 2200, false));
+    CHECK(!PaceOk(p, 2000 + kGapMs - 1, false));  // quiet, but too soon after the last change
+    CHECK(PaceOk(p, 2200 + kQuietMs + kGapMs, false));
+    CHECK(!PaceOk(p, 9000, true) && !PaceOk(p, 9001, false));  // busy again resets the quiet time
+}
+
 static void TestGate() {
     Gate g;
     CHECK(!strcmp(Blocked(g), "not available on this game version"));
@@ -162,6 +198,8 @@ int main() {
     TestWear();
     TestSaved();
     TestBlock();
+    TestBusyAndRefresh();
+    TestPace();
     TestGate();
     std::printf("outfits_test: %s\n", g_fail ? "FAIL" : "ok");
     return g_fail ? 1 : 0;
