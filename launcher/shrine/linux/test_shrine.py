@@ -1566,5 +1566,136 @@ class OutfitSkinTests(Base):
         self.assertTrue(os.path.isfile(os.path.join(ef_dir, ".shrine-reload")))
 
 
+class ForgeFolders(Base):
+    """Folders & files list (mirror of ForgeFolders.cs): paths come from the same resolution Mod Forge uses."""
+
+    def _layout2(self):
+        def write(path, data):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as fh:
+                fh.write(data)
+        ef = os.path.join(self.game, "Performance", "EngineFix")
+        os.makedirs(os.path.join(ef, "Nioh3CrashReports"))
+        write(os.path.join(ef, "Nioh3EngineFix.dll"), b"EF")
+        write(os.path.join(ef, "Nioh3EngineFix.ini"), b"[Overlay]\n")
+        write(os.path.join(ef, "Nioh3EngineFix.log"), b"ef\n")
+        write(self.g("Nioh3Engine.asi"), b"ENGINE")
+        write(self.g("Nioh3Engine.ini"), b"[Mods]\n")
+        write(self.g("Nioh3Engine.log"), b"loaded\n")
+        write(os.path.join(self.game, "Mods", "Training", "Nioh3Training.ini"), b"[T]\n")
+        write(os.path.join(self.game, "Mods", "Training", "manifest.ini"), b"[Module]\n")
+        write(os.path.join(self.game, "Mods", ".hidden", "Skip.ini"), b"")
+        write(os.path.join(self.game, "plugins", "SomePlugin.ini"), b"")
+        os.makedirs(self.g("shrine-update-backup-20250101-000000"))
+        os.makedirs(self.g("shrine-update-backup-20260301-120000"))
+        write(os.path.join(self.game, "package", "root.rdb.shrine-orig"), b"RDB")
+        return ef
+
+    def test_paths_resolve_like_mod_forge(self):
+        ef = self._layout2()
+        settings = os.path.join(self.tmp, "state", "game-folder.txt")
+        locs = lib.forge_locations(self.game, settings)
+        by = {l.label: l for l in locs}
+        self.assertEqual(by["Nioh 3 game folder"].path, os.path.abspath(self.game))
+        self.assertTrue(by["Performance/EngineFix"].exists)
+        self.assertEqual(by["Performance/EngineFix"].path, ef)
+        self.assertFalse(by["Performance/FpsShaders"].exists)
+        self.assertTrue(by["Performance/FpsShaders"].path.endswith(os.path.join("Performance", "FpsShaders")))
+        self.assertTrue(by["plugins"].exists)
+        self.assertFalse(by["scripts"].exists)
+        # Loose File Loader reads <game>/mods: matched case-insensitively to Mods, like Wine does
+        self.assertTrue(by["Loose File Loader folder (mods)"].exists)
+        self.assertEqual(os.path.normcase(by["Loose File Loader folder (mods)"].path),
+                         os.path.normcase(os.path.join(self.game, "Mods")))
+        inis = {os.path.basename(l.path) for l in locs if l.group == lib.GROUP_INIS}
+        self.assertEqual(inis, {"Nioh3Engine.ini", "Nioh3EngineFix.ini", "Nioh3Training.ini", "SomePlugin.ini"})
+        self.assertIn("Training & Practice Suite", by["Nioh3Training.ini"].description)
+        self.assertTrue(by["Nioh3EngineFix.log"].is_file and by["Nioh3EngineFix.log"].exists)
+        self.assertEqual(by["Crash reports (Nioh3CrashReports)"].path, os.path.join(ef, "Nioh3CrashReports"))
+        self.assertEqual(os.path.basename(by["Latest mod update backup"].path), "shrine-update-backup-20260301-120000")
+        self.assertTrue(by["Original root.rdb"].exists)
+        self.assertFalse(by["Old .asi backups"].exists)
+        self.assertEqual(by["Mod Forge settings folder"].path, os.path.dirname(os.path.abspath(settings)))
+
+    def test_layout1_and_no_game_never_throw(self):
+        os.makedirs(self.g("Nioh3CrashReports"))   # Base puts Nioh3EngineFix.asi in the game folder (layout 1)
+        self.assertEqual(lib.crash_reports_dir(self.game), self.g("Nioh3CrashReports"))
+        by = {l.label: l for l in lib.forge_locations(self.game, None)}
+        self.assertIsNone(by["Latest mod update backup"].path)
+        none = lib.forge_locations(None, None)
+        self.assertTrue(all(not l.exists for l in none))
+        self.assertFalse(any(l.group == lib.GROUP_INIS for l in none))
+        with self.assertRaises(lib.ShrineError):
+            lib.open_location(none[0])
+        missing = by["scripts"]
+        with self.assertRaises(lib.ShrineError):
+            lib.open_location(missing)
+
+    def test_open_commands(self):
+        self.assertEqual(lib.open_location_command("/g/Mods", False, windows=False), ["xdg-open", "/g/Mods"])
+        self.assertEqual(lib.open_location_command("/g/Mods/a.ini", True, windows=False), ["xdg-open", "/g/Mods"])
+        self.assertEqual(lib.open_location_command(r"C:\G\a.ini", True, windows=True), 'explorer.exe /select,"C:\\G\\a.ini"')
+        self.assertEqual(lib.open_location_command(r"C:\G", False, windows=True), 'explorer.exe "C:\\G"')
+
+    def test_web_folders_only_opens_listed_places(self):
+        import threading
+        import urllib.request
+        import shrine_web
+        self._layout2()
+        state = shrine_web.ForgeState(os.path.join(self.tmp, "web.txt"), initial_root=self.game, discover=False)
+        srv, tok = shrine_web.create_server(state, port=0)
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+
+        def post(path, payload):
+            req = urllib.request.Request(base + path, data=json.dumps(payload).encode("utf-8"), method="POST",
+                                         headers={"X-Forge-Token": tok, "Content-Type": "application/json"})
+            try:
+                return json.loads(urllib.request.urlopen(req, timeout=5).read().decode("utf-8"))
+            except urllib.error.HTTPError as e:
+                return json.loads(e.read().decode("utf-8"))
+        import urllib.error
+        try:
+            html = urllib.request.urlopen(base + "/", timeout=5).read().decode("utf-8")
+            self.assertIn("tabFolders", html)
+            locs = post("/api/folders", {})["locations"]
+            self.assertTrue(any(l["label"] == "Nioh3Training.ini" and l["exists"] for l in locs))
+            idx = next(i for i, l in enumerate(locs) if l["label"] == "scripts")
+            self.assertIn("not found", post("/api/open_location", {"index": idx, "path": locs[idx]["path"]})["error"])
+            self.assertIn("changed", post("/api/open_location", {"index": 0, "path": "/etc"})["error"])
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_tk_folders_window(self):
+        try:
+            import tkinter as tk
+            import shrine_tk as ui
+            root = tk.Tk()
+        except Exception as e:
+            self.skipTest("tkinter/display unavailable: " + str(e))
+        root.withdraw()
+        try:
+            self._layout2()
+            app = ui.ShrineApp(root, settings=os.path.join(self.tmp, "s.txt"),
+                               initial_root=self.game, discover=False, launcher=lambda: None)
+            top = app.show_folders()
+            labels = []
+
+            def walk(w):
+                for c in w.winfo_children():
+                    if isinstance(c, tk.Label):
+                        labels.append(c.cget("text"))
+                    walk(c)
+            walk(top)
+            self.assertIn("Nioh3Training.ini", labels)
+            self.assertIn("(not found)", labels)
+            self.assertIn("Show file", labels)
+            top.destroy()
+        finally:
+            root.destroy()
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -2537,3 +2537,206 @@ def ensure_linux_desktop_entry(launcher_script: str) -> None:
         os.chmod(desktop_path, 0o755)
     except OSError:
         pass
+
+
+# ---- Folders & files (mirror of ForgeFolders.cs) ---------------------------------------------------------------
+# Every place the mod suite and Mod Forge read or write, resolved the same way as the Windows Mod Forge. Game folder
+# names are matched case-insensitively (Wine does the same), so <game>/mods finds Mods. Nothing is created here.
+GROUP_GAME = "Game & mods"
+GROUP_LOADERS = "Loader folders"
+GROUP_INIS = "Mod settings (.ini)"
+GROUP_LOGS = "Logs & crash reports"
+GROUP_BACKUPS = "Backups"
+GROUP_FORGE = "Mod Forge"
+LOCATION_GROUPS = (GROUP_GAME, GROUP_LOADERS, GROUP_INIS, GROUP_LOGS, GROUP_BACKUPS, GROUP_FORGE)
+_MAX_LISTED_FILES = 80
+
+
+@dataclass
+class ForgeLocation:
+    group: str
+    label: str
+    description: str
+    path: Optional[str]
+    is_file: bool = False
+    exists: bool = False
+
+    def as_dict(self) -> dict:
+        return {"group": self.group, "label": self.label, "description": self.description,
+                "path": self.path, "is_file": self.is_file, "exists": self.exists}
+
+
+def _ci_join(root: str, *parts: str) -> str:
+    """root/parts..., each part matched case-insensitively when it exists; the plain join otherwise."""
+    cur = root
+    for i, part in enumerate(parts):
+        hit = _named(cur, part)
+        if hit is None:
+            return os.path.join(cur, *parts[i:])
+        cur = hit
+    return cur
+
+
+def engine_fix_dir(root: str) -> str:
+    """Folder of Nioh3EngineFix.dll: Performance/EngineFix (layout 2) or the game folder (layout 1)."""
+    ef = _ci_join(root, "Performance", "EngineFix")
+    if os.path.isdir(ef):
+        return ef
+    return root if _named(root, "Nioh3EngineFix.asi") else ef
+
+
+def crash_reports_dir(root: str) -> str:
+    primary = _ci_join(engine_fix_dir(root), "Nioh3CrashReports")
+    legacy = _ci_join(root, "Nioh3CrashReports")
+    if os.path.isdir(primary):
+        return primary
+    if os.path.isdir(legacy):
+        return legacy
+    return primary
+
+
+def latest_update_backup(root: str) -> Optional[str]:
+    try:
+        names = [n for n in os.listdir(root) if n.lower().startswith("shrine-update-backup-")
+                 and os.path.isdir(os.path.join(root, n)) and not _is_link(os.path.join(root, n))]
+    except OSError:
+        return None
+    return os.path.join(root, max(names, key=str.lower)) if names else None
+
+
+def _scan_files(root: str, ext: str) -> List[str]:
+    """<game>/*ext, then <game>/{Mods,Performance,UI}/<module>/*ext, then <game>/plugins/*ext."""
+    found: List[str] = []
+
+    def add(d: Optional[str]) -> None:
+        if not d or not os.path.isdir(d) or _is_link(d):
+            return
+        try:
+            for n in sorted(os.listdir(d), key=str.lower):
+                p = os.path.join(d, n)
+                if n.lower().endswith(ext) and os.path.isfile(p) and not _is_link(p):
+                    found.append(p)
+        except OSError:
+            pass
+
+    add(root)
+    for group in MODULE_DIRS:
+        gd = _named(root, group)
+        if not gd or not os.path.isdir(gd) or _is_link(gd):
+            continue
+        try:
+            subs = sorted(os.listdir(gd), key=str.lower)
+        except OSError:
+            continue
+        for n in subs:
+            sub = os.path.join(gd, n)
+            if n.startswith(".") or not os.path.isdir(sub) or _is_link(sub):
+                continue
+            add(sub)
+    add(_named(root, "plugins"))
+    return found[:_MAX_LISTED_FILES]
+
+
+def _rel_dir(root: str, path: str) -> str:
+    d = os.path.dirname(path)
+    rel = os.path.relpath(d, root)
+    return "" if rel == "." else rel
+
+
+def _file_description(root: str, path: str, kind: str) -> str:
+    name = os.path.basename(path)
+    rel = _rel_dir(root, path)
+    where = rel or "the game folder"
+    low = name.lower()
+    if kind == "ini" and low == ENGINE_INI.lower():
+        return f"Mod loader: which modules are on or off ([Mods]). In {where}."
+    if kind == "log" and low == "shrine-activity.log":
+        return "Mod Forge activity: installs, toggles, updates and errors."
+    if kind == "log" and low == "nioh3engine.log":
+        return "Mod loader log: which modules loaded at game start."
+    module = os.path.basename(rel).lower() if rel else ""
+    shown = BUILTIN_MODULE_NAMES.get(module)
+    if shown:
+        return f"{shown} {'settings' if kind == 'ini' else 'log'}. In {where}."
+    return f"{'Settings' if kind == 'ini' else 'Log'} file in {where}."
+
+
+def forge_locations(root: Optional[str], settings_file: Optional[str] = None) -> List[ForgeLocation]:
+    out: List[ForgeLocation] = []
+    game = bool(root) and os.path.isdir(root)
+    if game:
+        root = os.path.abspath(root)
+
+    def add(group: str, label: str, desc: str, path: Optional[str], is_file: bool = False) -> None:
+        ok = bool(path) and (os.path.isfile(path) if is_file else os.path.isdir(path))
+        out.append(ForgeLocation(group, label, desc, path, is_file, ok))
+
+    def g(*parts: str) -> Optional[str]:
+        return (_ci_join(root, *parts) if parts else root) if game else None
+
+    add(GROUP_GAME, "Nioh 3 game folder", "Where Nioh3.exe lives. The mod folders below are all inside it.", g())
+    add(GROUP_GAME, "Mods", "Gameplay mods (Boss Rematch, Training, meters...). One subfolder per mod.", g("Mods"))
+    add(GROUP_GAME, "Performance", "Engine Fix performance modules. One subfolder per module.", g("Performance"))
+    add(GROUP_GAME, "Performance/EngineFix", "Engine Fix: its DLL, Nioh3EngineFix.ini, log and crash files.",
+        g("Performance", "EngineFix"))
+    add(GROUP_GAME, "Performance/FpsShaders", "Shader Optimizer & VRS module and its settings.", g("Performance", "FpsShaders"))
+    add(GROUP_GAME, "UI", "UI and HUD modules.", g("UI"))
+    add(GROUP_GAME, f"Outfit mods ({rdb_skins.SKINS_FOLDER})", "Outfit and skin mods Mod Forge manages, one folder per outfit.",
+        g(rdb_skins.SKINS_FOLDER))
+    add(GROUP_GAME, "Loose File Loader folder (mods)",
+        "Kassent's Loose File Loader reads replacement game files from <game>/mods (Wine matches it to Mods).", g("mods"))
+
+    add(GROUP_LOADERS, "plugins", "Plugin Loader mods (*.dll) that Nioh3Engine.asi loads. The ASI loader also looks here for .asi files.",
+        g("plugins"))
+    add(GROUP_LOADERS, "scripts", "The ASI loader also loads .asi mods from here.", g("scripts"))
+    add(GROUP_LOADERS, "update", "ASI loader override folder: an .asi here wins over the game folder copy.", g("update"))
+
+    if game:
+        for p in _scan_files(root, ".ini"):
+            if os.path.basename(p).lower() != MANIFEST_FILE.lower():
+                add(GROUP_INIS, os.path.basename(p), _file_description(root, p, "ini"), p, True)
+        for p in _scan_files(root, ".log"):
+            add(GROUP_LOGS, os.path.basename(p), _file_description(root, p, "log"), p, True)
+    add(GROUP_LOGS, "Crash reports (Nioh3CrashReports)", "Game crash reports Engine Fix writes beside its DLL.",
+        crash_reports_dir(root) if game else None)
+    add(GROUP_LOGS, "Sent reports (Nioh3Reports)", "Copies of the bug reports sent from the in-game menu, and reports.log.",
+        _ci_join(engine_fix_dir(root), "Nioh3Reports") if game else None)
+
+    add(GROUP_BACKUPS, "Latest mod update backup", "Old files the mod updater replaced (shrine-update-backup-<date>).",
+        latest_update_backup(root) if game else None)
+    add(GROUP_BACKUPS, "Old .asi backups", "Stale .asi copies moved out of update, scripts and plugins.", g("Nioh3-old-asi-backup"))
+    add(GROUP_BACKUPS, "Loader fix backup", "Loader files saved before Mod Forge fixed an ASI loader clash.", g("shrine-coexist-backup"))
+    add(GROUP_BACKUPS, "Original root.rdb", "Untouched copy of the game's root.rdb, kept while outfit mods are baked in.",
+        g("package", "root.rdb" + rdb_skins.ORIG_SUFFIX), True)
+
+    if settings_file:
+        add(GROUP_FORGE, "Mod Forge settings folder", "Where Mod Forge remembers your game folder.",
+            os.path.dirname(os.path.abspath(settings_file)))
+    return out
+
+
+def open_location_command(path: str, is_file: bool, windows: Optional[bool] = None):
+    """xdg-open on the folder (the file's folder for files: xdg-open cannot select a file) as an argv list; on Windows
+    the explorer.exe command line with /select, for files (a string: explorer wants the quotes after "/select,")."""
+    win = (os.name == "nt") if windows is None else windows
+    full = path if windows is not None else os.path.abspath(path)
+    if win:
+        if '"' in full:
+            raise ShrineError("That path cannot be opened.")
+        return ('explorer.exe /select,"' + full + '"') if is_file else ('explorer.exe "' + full + '"')
+    return ["xdg-open", os.path.dirname(full) if is_file else full]
+
+
+def open_location(loc: ForgeLocation) -> str:
+    """Open one listed place; re-checks it first. Returns a status line; raises ShrineError when it cannot."""
+    import subprocess
+    if not loc.path:
+        raise ShrineError("Choose the Nioh 3 folder first.")
+    if not (os.path.isfile(loc.path) if loc.is_file else os.path.isdir(loc.path)):
+        raise ShrineError(f"{loc.label} was not found: {loc.path}")
+    cmd = open_location_command(loc.path, loc.is_file)
+    try:
+        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=(os.name != "nt"))
+    except OSError as e:
+        raise ShrineError(f"Could not open {loc.label}: {e}")
+    return f"Opened {loc.label}."

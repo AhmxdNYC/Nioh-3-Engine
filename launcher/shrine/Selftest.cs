@@ -34,6 +34,7 @@ namespace Shrine {
                 if (fails == 0) KeybindsTests(temp);
                 if (fails == 0) KeybindsUiTests(temp, shot);
                 if (fails == 0) ToolsAndQolTests(temp, shot);
+                if (fails == 0) ForgeFoldersTests(temp);
                 if (fails == 0) CancelModScalingTests(temp);
                 if (fails == 0) ThirdPartySettingsTests(temp);
                 if (fails == 0) ForgePrefsAndAutoFixTests(temp);
@@ -1336,6 +1337,130 @@ namespace Shrine {
                 SaveSnapshotStore.LibraryRootOverride = null;
                 UpdateChecker.FetchJsonOverride = null;
                 LiveBridge.GameRunningOverride = null;
+            }
+        }
+
+        // Tools > Folders & files: every path comes from the same resolution the rest of Mod Forge uses.
+        static void ForgeFoldersTests(string temp) {
+            string folder = Path.Combine(temp, "folders-game");
+            string fakeSave = Path.Combine(temp, "folders-save");
+            string fakeSnaps = Path.Combine(temp, "folders-snaps");
+            string settings = Path.Combine(temp, "folders-state", "game-folder.txt");
+            string ef = Path.Combine(folder, "Performance", "EngineFix");
+            Directory.CreateDirectory(Path.Combine(ef, "Nioh3CrashReports"));
+            Directory.CreateDirectory(Path.Combine(folder, "Mods", "Training"));
+            Directory.CreateDirectory(Path.Combine(folder, "Mods", "BossRematch"));
+            Directory.CreateDirectory(Path.Combine(folder, "Mods", ".hidden"));
+            Directory.CreateDirectory(Path.Combine(folder, "plugins"));
+            Directory.CreateDirectory(Path.Combine(folder, RdbSkins.SkinsFolder));
+            Directory.CreateDirectory(Path.Combine(folder, "package"));
+            Directory.CreateDirectory(Path.Combine(folder, "shrine-update-backup-20250101-000000"));
+            Directory.CreateDirectory(Path.Combine(folder, "shrine-update-backup-20260301-120000"));
+            Directory.CreateDirectory(fakeSave);
+            WriteFakePe(Path.Combine(folder, "Nioh3.exe"), DiagnosticsBundle.Dlc2Timestamp, 0x567A000);
+            File.WriteAllText(Path.Combine(folder, "Nioh3Engine.asi"), "ENGINE");
+            File.WriteAllText(Path.Combine(folder, "Nioh3Engine.ini"), "[Mods]\r\nTraining=1\r\n");
+            File.WriteAllText(Path.Combine(folder, "Nioh3Engine.log"), "loaded\r\n");
+            File.WriteAllText(Path.Combine(ef, "Nioh3EngineFix.dll"), "EF");
+            File.WriteAllText(Path.Combine(ef, "Nioh3EngineFix.ini"), "[Overlay]\r\n");
+            File.WriteAllText(Path.Combine(ef, "Nioh3EngineFix.log"), "ef\r\n");
+            File.WriteAllText(Path.Combine(folder, "Mods", "Training", "Nioh3Training.ini"), "[Training]\r\n");
+            File.WriteAllText(Path.Combine(folder, "Mods", "Training", Library.ManifestFile), "[Module]\r\n");
+            File.WriteAllText(Path.Combine(folder, "Mods", "BossRematch", "Nioh3BossRematch.ini"), "[Boss]\r\n");
+            File.WriteAllText(Path.Combine(folder, "Mods", ".hidden", "Skip.ini"), "");
+            File.WriteAllText(Path.Combine(folder, "plugins", "SomePlugin.ini"), "");
+            File.WriteAllText(Path.Combine(folder, "package", "root.rdb" + RdbSkins.OrigSuffix), "RDB");
+
+            SaveSnapshotStore.SaveRootOverride = fakeSave;
+            SaveSnapshotStore.StoreRootOverride = fakeSnaps;
+            try {
+                var locs = ForgeFolders.Resolve(folder, settings);
+                Func<string, ForgeLocation> by = label => locs.FirstOrDefault(l => l.Label == label);
+                Func<string, string> rel = r => Path.Combine(folder, r);
+                Check(by("Nioh 3 game folder") != null && by("Nioh 3 game folder").Path == Path.GetFullPath(folder) && by("Nioh 3 game folder").Exists,
+                    "Folders: game folder is the chosen Nioh 3 folder");
+                Check(by("Mods").Path == rel("Mods") && by("Mods").Exists && by("Performance\\EngineFix").Path == ef && by("Performance\\EngineFix").Exists,
+                    "Folders: Mods and Performance\\EngineFix resolve inside the game folder");
+                var fps = by("Performance\\FpsShaders");
+                Check(fps.Path == rel(Path.Combine("Performance", "FpsShaders")) && !fps.Exists,
+                    "Folders: a missing FpsShaders folder is listed as not found, with its path kept");
+                Check(by("plugins").Exists && !by("scripts").Exists && by("scripts").Path == rel("scripts") && by("update").Path == rel("update"),
+                    "Folders: plugins/scripts/update are the ASI loader folders");
+                Check(by("Outfit mods (" + RdbSkins.SkinsFolder + ")").Path == rel(RdbSkins.SkinsFolder) && by("Outfit mods (" + RdbSkins.SkinsFolder + ")").Exists,
+                    "Folders: outfit mods folder is <game>\\shrine-skins");
+                Check(by("Loose File Loader folder (mods)").Path == rel("mods") && by("Loose File Loader folder (mods)").Exists,
+                    "Folders: Loose File Loader folder is <game>\\mods (same folder as Mods on Windows)");
+
+                var inis = locs.Where(l => l.Group == ForgeFolders.GroupInis).ToList();
+                var iniPaths = new HashSet<string>(inis.Select(l => l.Path), StringComparer.OrdinalIgnoreCase);
+                Check(inis.Count == 5 && inis.All(l => l.IsFile && l.Exists)
+                    && iniPaths.Contains(rel("Nioh3Engine.ini")) && iniPaths.Contains(Path.Combine(ef, "Nioh3EngineFix.ini"))
+                    && iniPaths.Contains(rel(Path.Combine("Mods", "Training", "Nioh3Training.ini")))
+                    && iniPaths.Contains(rel(Path.Combine("Mods", "BossRematch", "Nioh3BossRematch.ini")))
+                    && iniPaths.Contains(rel(Path.Combine("plugins", "SomePlugin.ini"))),
+                    "Folders: one button per mod ini (root, module folders, plugins), manifest.ini and dot-folders skipped");
+                Check(by("Nioh3Training.ini").Description.Contains("Training & Practice Suite")
+                    && by("Nioh3Engine.ini").Description.Contains("[Mods]"),
+                    "Folders: ini rows carry a one-line description naming the mod");
+
+                Check(by("Nioh3EngineFix.log") != null && by("Nioh3EngineFix.log").Path == Path.Combine(ef, "Nioh3EngineFix.log")
+                    && by("Nioh3Engine.log") != null && by("Nioh3Engine.log").Group == ForgeFolders.GroupLogs,
+                    "Folders: log files are listed from the game and module folders");
+                Check(by("Crash reports (Nioh3CrashReports)").Path == Path.Combine(ef, "Nioh3CrashReports") && by("Crash reports (Nioh3CrashReports)").Exists
+                    && by("Sent reports (Nioh3Reports)").Path == Path.Combine(ef, "Nioh3Reports"),
+                    "Folders: crash reports sit beside the Engine Fix DLL (Performance\\EngineFix\\Nioh3CrashReports)");
+                Check(by("Mod Forge crash logs").Path == Path.Combine(Path.GetDirectoryName(settings), "crashes")
+                    && by("Mod Forge data folder").Path == Path.GetDirectoryName(settings),
+                    "Folders: Mod Forge data and crash-log folders follow CrashGuard.StateDir");
+                Check(by("Nioh 3 save folder").Path == fakeSave && by("Nioh 3 save folder").Exists
+                    && by("Save backups (snapshots)").Path == fakeSnaps,
+                    "Folders: save folder and save backups come from SaveSnapshotStore");
+                Check(by("Latest mod update backup").Path == rel("shrine-update-backup-20260301-120000") && by("Latest mod update backup").Exists,
+                    "Folders: latest mod update backup is the newest shrine-update-backup-*");
+                Check(by("Original root.rdb").IsFile && by("Original root.rdb").Exists && !by("Old .asi backups").Exists,
+                    "Folders: original root.rdb backup found, missing Nioh3-old-asi-backup is not");
+
+                // Layout 1: Nioh3EngineFix.asi in the game folder, crash reports in <game>\Nioh3CrashReports
+                string l1 = Path.Combine(temp, "folders-l1");
+                Directory.CreateDirectory(Path.Combine(l1, "Nioh3CrashReports"));
+                File.WriteAllText(Path.Combine(l1, "Nioh3EngineFix.asi"), "EF");
+                Check(ForgeFolders.EngineFixDir(l1) == l1 && ForgeFolders.CrashReportsDir(l1) == Path.Combine(l1, "Nioh3CrashReports"),
+                    "Folders: layout-1 crash reports resolve to <game>\\Nioh3CrashReports");
+                var l1Locs = ForgeFolders.Resolve(l1, settings);
+                Check(l1Locs.Any(l => l.Label == "Latest mod update backup" && l.Path == null && !l.Exists)
+                    && l1Locs.Any(l => l.Label == "Performance\\EngineFix" && !l.Exists),
+                    "Folders: a game folder with no update backup lists it as not found (no throw)");
+
+                var none = ForgeFolders.Resolve(null, settings);
+                Check(none.Any(l => l.Label == "Nioh 3 game folder" && l.Path == null && !l.Exists)
+                    && !none.Any(l => l.Group == ForgeFolders.GroupInis)
+                    && none.Any(l => l.Label == "Nioh 3 save folder" && l.Path == fakeSave),
+                    "Folders: with no game folder, game rows are not found and Mod Forge rows still resolve");
+
+                var dirCmd = ForgeFolders.ExplorerCommand(ef + "\\", false);
+                var fileCmd = ForgeFolders.ExplorerCommand(Path.Combine(ef, "Nioh3EngineFix.ini"), true);
+                Check(dirCmd.FileName.EndsWith("explorer.exe", StringComparison.OrdinalIgnoreCase) && dirCmd.Arguments == "\"" + ef + "\""
+                    && fileCmd.Arguments == "/select,\"" + Path.Combine(ef, "Nioh3EngineFix.ini") + "\"",
+                    "Folders: explorer.exe opens folders by path and files with /select,");
+                string msg;
+                Check(!ForgeFolders.Open(fps, out msg) && !string.IsNullOrEmpty(msg) && !ForgeFolders.Open(none[0], out msg),
+                    "Folders: opening a missing place reports it and does not throw");
+
+                var desktop = new Desktop(Path.Combine(temp, "folders-ui.txt"), null, false);
+                desktop.Select(folder, false);
+                Click(desktop.Find<Button>("TabTools"));
+                var rows = desktop.Find<StackPanel>("FolderRows");
+                var buttons = FindButtons(rows);
+                Check(RowShows(rows, "Nioh3Training.ini") && RowShows(rows, "Performance\\EngineFix") && RowShows(rows, "Nioh 3 save folder")
+                    && buttons.Any(b => "(not found)".Equals(b.Content) && !b.IsEnabled)
+                    && buttons.Any(b => "Open folder".Equals(b.Content) && b.IsEnabled)
+                    && buttons.Any(b => "Show file".Equals(b.Content) && b.IsEnabled)
+                    && buttons.Any(b => "Copy path".Equals(b.Content)),
+                    "Tools tab lists Folders & files with Open/Show/Copy path, missing ones greyed out as (not found)");
+                desktop.Window.Close();
+            } finally {
+                SaveSnapshotStore.SaveRootOverride = null;
+                SaveSnapshotStore.StoreRootOverride = null;
             }
         }
 
