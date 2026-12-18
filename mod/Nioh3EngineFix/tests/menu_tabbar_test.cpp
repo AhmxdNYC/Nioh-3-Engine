@@ -201,6 +201,21 @@ int main() {
   for(const wchar_t* f:{L"plugins/Bar.dll",L"plugins/Bar.ini",L"plugins/Parked.dll.shrine-off",L"plugins/Parked.ini",L"Nioh3ZedMod.asi",L"Nioh3ZedMod/ZedMod.yaml",L"Nioh3ZedMod/ZedMod.default.yaml",L"Nioh3ZedMod/Other.yaml",L"Nioh3BossRematch.asi",L"Nioh3BossRematch.ini",L"shrine-names.json",L".shrine-packs.json"})DeleteFileW((d+f).c_str());
   RemoveDirectoryW((d+L"plugins").c_str());RemoveDirectoryW((d+L"Nioh3ZedMod").c_str());
   Close("auto tabs");modtabs::g_dirOverride.clear();modtabs::g_loaded=false;
+  // GH #324: a community .asi in the ASI loader's update\ / scripts\ / plugins\ folder gets its tab too (Nioh3SkillMod.asi in
+  // update\, settings in <game>\Nioh3SkillMod\); the same mod in two loader folders is one tab; our stale copies never are.
+  CreateDirectoryW((d+L"update").c_str(),nullptr);CreateDirectoryW((d+L"scripts").c_str(),nullptr);CreateDirectoryW((d+L"Nioh3SkillMod").c_str(),nullptr);
+  CHECK(put(d+L"update/Nioh3SkillMod.asi","MZ")&&put(d+L"scripts/Nioh3SkillMod.asi","MZ")&&put(d+L"Nioh3SkillMod/SkillMod.yaml",zedYaml));
+  CHECK(put(d+L"scripts/Other.asi","MZ")&&put(d+L"scripts/Other.ini","[Main]\r\nEnabled=1\r\n")&&put(d+L"update/Nioh3EngineFix.asi","MZ"));
+  modtabs::g_dirOverride=d;modtabs::g_loaded=false;
+  Open("loader-folder tabs");
+  {int sk=0,ot=0,ef=0;for(int i=0;i<modtabs::TabCount();++i){const auto& t=modtabs::g_tabs[i];
+    if(t.m.name=="Nioh3SkillMod"){++sk;CHECK(t.autoTab&&t.module=="update/Nioh3SkillMod.asi"&&t.file=="SkillMod.yaml");}
+    if(t.m.name=="Other"){++ot;CHECK(t.module=="scripts/Other.asi"&&t.file=="Other.ini");}
+    if(t.m.name=="Nioh3EngineFix")++ef;}
+   CHECK(sk==1&&ot==1&&ef==0);}
+  for(const wchar_t* f:{L"update/Nioh3SkillMod.asi",L"scripts/Nioh3SkillMod.asi",L"Nioh3SkillMod/SkillMod.yaml",L"scripts/Other.asi",L"scripts/Other.ini",L"update/Nioh3EngineFix.asi"})DeleteFileW((d+f).c_str());
+  RemoveDirectoryW((d+L"update").c_str());RemoveDirectoryW((d+L"scripts").c_str());RemoveDirectoryW((d+L"Nioh3SkillMod").c_str());
+  Close("loader-folder tabs");modtabs::g_dirOverride.clear();modtabs::g_loaded=false;
   // Red Flag #5: IniIn=root manifest targeting Nioh3Training.ini resolves to Mods/Training/Nioh3Training.ini in Layout 2,
   // with backwards-compatible fallback to game root Nioh3Training.ini when only root exists.
   {n3m::Manifest trm;trm.name="DpsMeter";trm.folder="DpsMeter";trm.ini="Nioh3Training.ini";trm.iniRoot=true;
