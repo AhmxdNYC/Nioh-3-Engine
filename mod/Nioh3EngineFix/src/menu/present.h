@@ -338,12 +338,17 @@ static void PauseGateSnapshot(bool ctlShown, uint32_t ctlAgg) {
 // Outfits tab (menu/outfits.h): publish the safety signals while a pick is pending; the game thread (outfits::GameTick via
 // the gametick hook) applies it on the first safe frame once the previous look change has finished loading. Needs the
 // game's menu and control-off signals (PauseDetect), so it only runs on a build those were verified on.
+static bool OutfitsSignals() { return g_host.knownBuild && g_host.base && g_ctlSigOk; }
+static void OutfitsEnsure() {
+    outfits::g_log = g_host.log;
+    outfits::Resolve(g_host.base, OutfitsSignals() ? g_host.findSig : nullptr);
+}
 static void OutfitsTick(ULONGLONG t) {
+    outfits::g_ensure = &OutfitsEnsure;
     outfits::FlushState();
     if (!outfits::g_pending) return;
-    outfits::g_log = g_host.log;
-    const bool signals = g_host.knownBuild && g_host.base && g_ctlSigOk;
-    outfits::Resolve(g_host.base, signals ? g_host.findSig : nullptr);
+    const bool signals = OutfitsSignals();
+    OutfitsEnsure();
     if (!signals || !outfits::g_sitesOk) {
         outfits::Drop("Outfits are not available on this game version");
         return;

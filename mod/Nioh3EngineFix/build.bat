@@ -114,6 +114,9 @@ rem GroupTimer120 (Groupthink timer count per real time at the 120 fps cap): sto
 build\groupthink120_test.exe || exit /b 1
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\outfits_test.exe /Fobuild\ptsh\ tests\outfits_test.cpp || exit /b 1
 build\outfits_test.exe || exit /b 1
+%INC% cl /nologo /O2 /EHsc /std:c++17 /W4 /Febuild\outfits_tables_test.exe /Fobuild\ptsh\ tests\outfits_tables_test.cpp || exit /b 1
+rem Outfits tab: every piece of the 7 installed outfits validates on the real game tables + fuzz (skips without the game)
+where py >nul 2>nul && py -I tests\test_outfit_tables.py || exit /b 1
 %INC% cl /nologo /O2 /EHsc /std:c++17 /W4 /Febuild\gametick_test.exe /Fobuild\ptsh\ tests\gametick_test.cpp || exit /b 1
 build\gametick_test.exe || exit /b 1
 rem CharHelpWait (#170620): help loop on a fake job pool (phase-6 jobs once each, shallower jobs never taken) + site bytes vs the dump when present.

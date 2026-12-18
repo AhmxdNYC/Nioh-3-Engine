@@ -1,0 +1,10 @@
+# Mod Forge outfits for the in-game Outfits tab (generated; EngineFix menu/outfits.h reads it)
+# outfit	slug	name	sex	replaces	item-id:slot-key (hex)	slot-key:look-key (hex)
+outfit	2b-kaine	2B Kaine	F	Replaces: Onmyo Hunting Garb (F), Fuma Ninja Hakama / Mitsumono Hakama (F)	7037:2b2f,0c52:403b	403b:54e3fb4f,2b2f:c424fe39
+outfit	alice-sb-x-nikke	Alice SB X Nikke	F	Replaces: Heir's Shinobi Garment / Shadowstep Vest / Thief's Cuirass (F), Heir's Shinobi Greaves / Shadowstep Greaves / Thief's Greaves (F), Heir's Shinobi Waistguard / Shadowstep Waistguard / Thief's Waistguard (F), Rogue's Gauntlets (F)	b140:2b2f,f687:07b7,c91f:403b,b7e5:09a9	2b2f:332b47d7,09a9:9dd05208,07b7:d330ce99,403b:dad354a4
+outfit	denim-hot-pants	Denim Hot Pants	F	Replaces: Trousers of the Exalted (F)	f31d:403b	403b:08c16405
+outfit	moutan-peony	Moutan Peony	F	Replaces: Onmyo Hunting Garb (F), Onmyo Hunting Shoes (F), Onmyo Hunting Hakama (F)	7037:2b2f,79e3:403b,ce26:09a9	09a9:2eca086a,403b:6bcd0b06,2b2f:c424fe39
+outfit	shrine-maiden-s-set	Shrine Maiden's Set	F	Replaces: Shinto Priest's Hunting Garb (F), Shinto Priest's Shoes (F), Shinto Priest's Hakama (F)	5855:2b2f,f597:403b,ce9e:09a9	2b2f:47d1bb05,09a9:b276c536,403b:ef79c7d2
+outfit	yorha-uniform	YoRHa Uniform	F	Replaces: Heir's Shinobi Garment / Shadowstep Vest / Thief's Cuirass (F), Kusarigama Master Gauntlets / Thief's Gauntlets (F), Kusarigama Master Greaves / Thief's Greaves (F), Thief's Waistguard (F)	b140:2b2f,f36f:07b7,1cf2:403b,d355:09a9	2b2f:332b47d7,09a9:695ad2cf,403b:a65dd56b,07b7:ded945f9
+outfit	yorha-unofficial-ceremonial-attire	YoRHa Unofficial Ceremonial Attire	F	Replaces: Ferryman's Robes / Naval Vest (F), Ferryman's Hakama / Naval Hakama (F)	27a4:2b2f,ed3f:403b	403b:609a8a30,2b2f:b8f27d63
+outfit	yorha-test6	YoRHa (test6 hints only)	F	Replaces: test6 picks	b140:2b2f,bdc7:07b7,1cf2:403b,bc5e:09a9	

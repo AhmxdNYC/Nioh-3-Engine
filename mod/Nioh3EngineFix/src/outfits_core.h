@@ -17,6 +17,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <initializer_list>
 
 namespace outfits {
 
@@ -36,15 +37,39 @@ inline constexpr const char* kSlotSig =
 inline constexpr const char* kBusySig =
     "F6 07 0F 75 ?? 48 8D 8F ?? ?? ?? ?? 33 D2 E8 ?? ?? ?? ?? 83 BF ?? ?? ?? ?? 00 75 07 C6 87 ?? ?? ?? ?? 01";
 
+// kTablesSig = a reader of the item table (5375AE on both builds): mov rcx,[rip+A] / movzx edx,word [rax+?] /
+//              mov rcx,[rcx+ITEMS] / call ItemById (303384). A = the game-data table directory; [A+ITEMS] = the item
+//              table object, [A+58h] the equip-model table object (all 15 equip lookups 303B4C read +58h on both builds);
+//              [object] = the table data (TableCount header). TablesCrossCheck proves the pair at run time.
+inline int32_t Rd32(const uint8_t* p);
+inline constexpr const char* kTablesSig = "48 8B 0D ?? ?? ?? ?? 0F B7 90 ?? ?? ?? ?? 48 8B 49 ?? E8 ?? ?? ?? ??";
+constexpr uint32_t kEquipTableOff = 0x58;
+struct TablesSite {
+    uintptr_t dir = 0;      // address of the rip global holding A
+    uint32_t itemOff = 0;   // ITEMS (68h)
+};
+inline bool DecodeTablesSite(const uint8_t* h, uintptr_t at, TablesSite& s) {
+    if (h[0] != 0x48 || h[1] != 0x8B || h[2] != 0x0D || h[7] != 0x0F || h[8] != 0xB7 || h[9] != 0x90 || h[14] != 0x48 ||
+        h[15] != 0x8B || h[16] != 0x49 || h[18] != 0xE8)
+        return false;
+    s.dir = at + 7 + (intptr_t)Rd32(h + 3);
+    s.itemOff = h[17];
+    return s.itemOff >= 8 && s.itemOff < 0x80 && (s.itemOff & 7) == 0 && s.itemOff != kEquipTableOff;
+}
+
 constexpr int kSets = 2;          // two appearance sets (the transmog UI picks one by its +0x14B4 flag); both are dressed
 constexpr int kSetStride = 0x50;  // bytes per set: 40 u16 words
 constexpr int kWords = 40;
 constexpr int kArmorLo = 0x20, kArmorHi = 0x27;  // armor rows of the state (SlotIndex adds 0x20)
-constexpr int kMaxOutfits = 24, kMaxPicks = 8;
+constexpr int kMaxOutfits = 24, kMaxPicks = 8, kMaxLooks = 16;
 inline const uint16_t kArmorKeys[5] = {0x0DF9, 0x2B2F, 0x07B7, 0x403B, 0x09A9};  // head, body, arms, waist, legs
 
 struct Pick {
     uint16_t id = 0, slot = 0;
+};
+struct Look {
+    uint16_t slot = 0;  // armor slot key
+    uint32_t key = 0;   // body-mask key (equip-model row word 15) of a look the outfit replaces
 };
 struct Outfit {
     char slug[64] = "";
@@ -52,7 +77,9 @@ struct Outfit {
     char replaces[200] = "";
     bool female = false, male = false;
     int n = 0;
-    Pick p[kMaxPicks];
+    Pick p[kMaxPicks];  // Mod Forge's item hints (validated again before use)
+    int nl = 0;
+    Look look[kMaxLooks];  // the looks the outfit replaced: the game thread finds the items from these (ResolveOutfit)
 };
 
 inline bool IsArmorKey(uint16_t k) {
@@ -89,7 +116,23 @@ inline int ParseList(const char* text, Outfit* out, int max) {
             p = Field(p, o.name, sizeof o.name);
             p = Field(p, sex, sizeof sex);
             p = Field(p, o.replaces, sizeof o.replaces);
-            Field(p, items, sizeof items);
+            p = Field(p, items, sizeof items);
+            char looks[512];
+            Field(p, looks, sizeof looks);
+            for (char* it = looks; *it && o.nl < kMaxLooks;) {
+                char* end = it;
+                while (*end && *end != ',') ++end;
+                const char save = *end;
+                *end = 0;
+                char* e1 = nullptr;
+                char* e2 = nullptr;
+                const unsigned long slot = strtoul(it, &e1, 16);
+                const unsigned long key = e1 && *e1 == ':' ? strtoul(e1 + 1, &e2, 16) : 0;
+                if (e2 && *e2 == 0 && key && key <= 0xFFFFFFFFul && IsArmorKey((uint16_t)slot) && slot <= 0xFFFF)
+                    o.look[o.nl++] = Look{(uint16_t)slot, (uint32_t)key};
+                *end = save;
+                it = *end ? end + 1 : end;
+            }
             o.female = strchr(sex, 'F') != nullptr;
             o.male = strchr(sex, 'M') != nullptr;
             for (char* it = items; *it && o.n < kMaxPicks;) {
@@ -111,11 +154,163 @@ inline int ParseList(const char* text, Outfit* out, int max) {
                 *end = save;
                 it = *end ? end + 1 : end;
             }
-            if (o.n > 0 && o.slug[0]) out[n++] = o;
+            if ((o.n > 0 || o.nl > 0) && o.slug[0]) out[n++] = o;
         }
         s = next;
     }
     return n;
+}
+
+// ---- item validation against the game's own tables ---------------------------------------------------------------------
+// Both tables have the game-file layout in memory too: u32 magic 20042200h, u32 row count, rows (data + 8).
+//   item table  (/2E/D4E1DB3B..., lookup 303384: imul 1A0h): stride 1A0h; word 24 = slot key, 47 / 48 = male / female
+//               equip-model key, 84 hi16 = item id
+//   equip table (/E0/72A5FB67..., lookup 303B4C: imul E4h): stride E4h; word 0 = key, 1 = slot code (head 1F, body 20,
+//               arms 21, waist 22, legs 23), 15 = body-mask key (the look), 16 = content pack (0 = base game)
+// 2.0.11-test6 crash: Mod Forge chose Kusarigama Master Gauntlets / Greaves for YoRHa (pack 11 rows) over Thief's Gauntlets
+// / Greaves (same look, pack 0); every crash followed that pick. A piece is worn only when ALL checks below pass.
+constexpr uint32_t kTableMagic = 0x20042200u, kItemStride = 0x1A0, kEquipStride = 0xE4;
+constexpr int kItemWords = (int)(kItemStride / 4), kEquipWords = (int)(kEquipStride / 4);
+constexpr int kItemSlot = 24, kItemMale = 47, kItemFemale = 48, kItemId = 84;
+constexpr int kEquipKey = 0, kEquipSlot = 1, kEquipLook = 15, kEquipPack = 16;
+struct Tables {
+    const uint8_t* items = nullptr;  // first row
+    uint32_t nItems = 0;
+    const uint8_t* equip = nullptr;
+    uint32_t nEquip = 0;
+};
+inline uint32_t TW(const uint8_t* rows, uint32_t stride, uint32_t row, int word) {
+    uint32_t v;
+    memcpy(&v, rows + (size_t)row * stride + (size_t)word * 4, 4);
+    return v;
+}
+inline uint32_t SlotCode(uint16_t slot) {
+    switch (slot) {
+        case 0x0DF9: return 0x1F;
+        case 0x2B2F: return 0x20;
+        case 0x07B7: return 0x21;
+        case 0x403B: return 0x22;
+        case 0x09A9: return 0x23;
+    }
+    return 0;
+}
+inline bool TablesSane(const Tables& t) {
+    return t.items && t.equip && t.nItems >= 16 && t.nItems <= 200000 && t.nEquip >= 16 && t.nEquip <= 200000;
+}
+// header bytes -> count (0 = not a game table)
+inline uint32_t TableCount(const uint8_t* data) {
+    uint32_t m, n;
+    memcpy(&m, data, 4);
+    memcpy(&n, data + 4, 4);
+    return m == kTableMagic && n >= 16 && n <= 200000 ? n : 0;
+}
+inline int FindEquip(const Tables& t, uint32_t key) {
+    if (!key) return -1;
+    int hit = -1;
+    for (uint32_t i = 0; i < t.nEquip; ++i)
+        if (TW(t.equip, kEquipStride, i, kEquipKey) == key) {
+            if (hit >= 0) return -2;  // ambiguous
+            hit = (int)i;
+        }
+    return hit;
+}
+inline int FindItem(const Tables& t, uint16_t id) {
+    if (!id) return -1;
+    int hit = -1;
+    for (uint32_t i = 0; i < t.nItems; ++i)
+        if ((TW(t.items, kItemStride, i, kItemId) >> 16) == id) {
+            if (hit >= 0) return -2;
+            hit = (int)i;
+        }
+    return hit;
+}
+// "" = item id may be worn in this armor slot: one item has the id, it is armor of exactly this slot, and its male AND
+// female look rows (the player's sex is not read; both must be safe) exist once, are base-game content (pack 0), carry a
+// look and belong to the same slot. Otherwise the reason.
+inline const char* CheckItem(const Tables& t, uint16_t id, uint16_t slot, int* rowOut = nullptr) {
+    if (!TablesSane(t)) return "game tables not found";
+    if (!IsArmorKey(slot)) return "not an armor slot";
+    const int r = FindItem(t, id);
+    if (r < 0) return r == -2 ? "item id not unique" : "no such item";
+    if (TW(t.items, kItemStride, (uint32_t)r, kItemSlot) != slot) return "item is not armor for this slot";
+    for (int col : {kItemMale, kItemFemale}) {
+        const int e = FindEquip(t, TW(t.items, kItemStride, (uint32_t)r, col));
+        if (e < 0) return "item has no look for one sex";
+        if (TW(t.equip, kEquipStride, (uint32_t)e, kEquipPack) != 0) return "item's look is not base-game content";
+        if (!TW(t.equip, kEquipStride, (uint32_t)e, kEquipLook)) return "item's look is empty";
+        if (TW(t.equip, kEquipStride, (uint32_t)e, kEquipSlot) != SlotCode(slot)) return "item's look is for another slot";
+    }
+    if (rowOut) *rowOut = r;
+    return "";
+}
+// Self-check of a table pair: armor rows must find their look rows (catches a wrong table / offset / stride).
+inline bool TablesCrossCheck(const Tables& t) {
+    if (!TablesSane(t)) return false;
+    uint32_t armor = 0, ok = 0;
+    for (uint32_t i = 0; i < t.nItems && armor < 400; ++i) {
+        const uint16_t slot = (uint16_t)TW(t.items, kItemStride, i, kItemSlot);
+        if (!IsArmorKey(slot) || !(TW(t.items, kItemStride, i, kItemId) >> 16)) continue;
+        ++armor;
+        const int e = FindEquip(t, TW(t.items, kItemStride, i, kItemFemale));
+        ok += e >= 0 && TW(t.equip, kEquipStride, (uint32_t)e, kEquipSlot) == SlotCode(slot);
+    }
+    return armor >= 50 && ok * 10 >= armor * 9;
+}
+
+// Per armor slot of an outfit: the item to wear (0 = can't show this piece).
+struct Resolved {
+    int n = 0;
+    Pick p[kMaxPicks];         // validated picks
+    int nMiss = 0;
+    uint16_t miss[kMaxPicks];  // slots that can't be shown
+};
+// The outfit's looks -> items from the game's own tables (lowest row that passes CheckItem and wears that look in its male
+// or female row); a slot no look resolves falls back to Mod Forge's hint id, if that passes CheckItem. Pure reads.
+inline Resolved ResolveOutfit(const Tables& t, const Outfit& o) {
+    Resolved res;
+    uint16_t slots[kMaxPicks];
+    int ns = 0;
+    auto addSlot = [&](uint16_t s) {
+        for (int i = 0; i < ns; ++i)
+            if (slots[i] == s) return;
+        if (ns < kMaxPicks) slots[ns++] = s;
+    };
+    for (int i = 0; i < o.nl; ++i) addSlot(o.look[i].slot);
+    for (int i = 0; i < o.n; ++i) addSlot(o.p[i].slot);
+    for (int si = 0; si < ns; ++si) {
+        const uint16_t slot = slots[si];
+        uint16_t pick = 0;
+        if (TablesSane(t))
+            for (uint32_t r = 0; r < t.nItems && !pick; ++r) {
+                if (TW(t.items, kItemStride, r, kItemSlot) != slot) continue;
+                const uint16_t id = (uint16_t)(TW(t.items, kItemStride, r, kItemId) >> 16);
+                if (!id) continue;
+                bool wears = false;
+                for (int col : {kItemMale, kItemFemale}) {
+                    const int e = FindEquip(t, TW(t.items, kItemStride, r, col));
+                    if (e < 0) continue;
+                    const uint32_t look = TW(t.equip, kEquipStride, (uint32_t)e, kEquipLook);
+                    for (int i = 0; i < o.nl && !wears; ++i) wears = o.look[i].slot == slot && o.look[i].key == look;
+                }
+                int row = -1;
+                if (wears && !CheckItem(t, id, slot, &row)[0] && row == (int)r) pick = id;
+            }
+        for (int i = 0; i < o.n && !pick; ++i)
+            if (o.p[i].slot == slot && !CheckItem(t, o.p[i].id, slot)[0]) pick = o.p[i].id;
+        if (pick) res.p[res.n++] = Pick{pick, slot};
+        else res.miss[res.nMiss++] = slot;
+    }
+    return res;
+}
+inline const char* SlotName(uint16_t slot) {
+    switch (slot) {
+        case 0x0DF9: return "head";
+        case 0x2B2F: return "body";
+        case 0x07B7: return "arms";
+        case 0x403B: return "waist";
+        case 0x09A9: return "legs";
+    }
+    return "?";
 }
 
 // The transmog UI's state site -> addresses. hit = the matched bytes, at = their address.

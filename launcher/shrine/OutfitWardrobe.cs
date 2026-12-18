@@ -6,7 +6,12 @@
 // This file writes them to <game>\shrine-outfits.tsv on every skin sync (and at Mod Forge start when missing/stale):
 //
 //   # comment lines
-//   outfit<TAB>slug<TAB>display name<TAB>sex (F / M / FM)<TAB>replaces text<TAB>id:slot,id:slot,...   (hex, u16 id : u16 key)
+//   outfit<TAB>slug<TAB>display name<TAB>sex (F / M / FM)<TAB>replaces text<TAB>id:slot,...<TAB>slot:look,...
+//   (hex; id:slot = item hints, slot:look = the replaced looks (equip-model word 15). EngineFix resolves the items from the
+//   looks itself against the game's tables in memory and validates every piece; the ids are only a fallback hint.)
+// An item is only offered when it is safe to wear (ItemOk): armor of that slot whose male AND female look rows exist once,
+// are base-game content (equip word 16 = 0) and are rows of the same slot. test6 crashed after Kusarigama Master
+// Gauntlets / Greaves (content pack 11) were chosen over Thief's Gauntlets / Greaves (same look, pack 0).
 //
 // Data path (all from the game's LFM tables, read only):
 //   item table /2E/D4E1DB3B... row = item; word 84 high 16 bits = item id (the value the appearance state stores, e.g. the
@@ -25,7 +30,7 @@ namespace Shrine {
         public const string FileName = "shrine-outfits.tsv";
         public const string ItemsPath = "/2E/D4E1DB3B337317531B772F2D5F1017CA47C8D556D94855532421522EE24A79";
         public const string EquipPath = "/E0/72A5FB67CB4D60CAFD266FC5224E99529627E6231480350D507A65C21A6062";
-        public const int ColSlot = 24, ColMale = 47, ColFemale = 48, ColId = 84, EquipColKey = 15;
+        public const int ColSlot = 24, ColMale = 47, ColFemale = 48, ColId = 84, EquipColKey = 15, EquipColSlot = 1, EquipColPack = 16;
         static readonly uint[] ArmorSlots = { 0x0DF9, 0x2B2F, 0x07B7, 0x403B, 0x09A9 };  // head, body, arms, waist, legs
 
         public sealed class Pick { public ushort Id; public ushort Slot; public bool Female; public bool Male; }
@@ -34,6 +39,7 @@ namespace Shrine {
             public string Slug, Name, Replaces;
             public bool Female, Male;
             public List<Pick> Picks = new List<Pick>();
+            public List<KeyValuePair<ushort, uint>> Looks = new List<KeyValuePair<ushort, uint>>();  // slot key, look key
         }
 
         // One game table: u32 ? , u32 rows, then rows of fixed stride (u32 words).
@@ -56,6 +62,32 @@ namespace Shrine {
             public readonly Dictionary<uint, List<KeyValuePair<int, bool>>> ByKey = new Dictionary<uint, List<KeyValuePair<int, bool>>>();
             public uint[][] Items;
             public uint[][] Equip;
+            public Dictionary<uint, int> EquipRow = new Dictionary<uint, int>();  // equip key -> row (-1 = not unique)
+        }
+
+        public static uint SlotCode(uint slot) {
+            switch (slot) {
+                case 0x0DF9: return 0x1F;
+                case 0x2B2F: return 0x20;
+                case 0x07B7: return 0x21;
+                case 0x403B: return 0x22;
+                case 0x09A9: return 0x23;
+            }
+            return 0;
+        }
+
+        // Same rules as EngineFix outfits_core.h CheckItem.
+        public static bool ItemOk(ItemIndex ix, int row) {
+            var r = ix.Items[row];
+            uint slot = r[ColSlot];
+            if (Array.IndexOf(ArmorSlots, slot) < 0 || (r[ColId] >> 16) == 0) return false;
+            foreach (var col in new[] { ColMale, ColFemale }) {
+                int e;
+                if (!ix.EquipRow.TryGetValue(r[col], out e) || e < 0) return false;
+                var er = ix.Equip[e];
+                if (er.Length <= EquipColPack || er[EquipColPack] != 0 || er[EquipColKey] == 0 || er[EquipColSlot] != SlotCode(slot)) return false;
+            }
+            return true;
         }
 
         public static ItemIndex BuildIndex(uint[][] items, uint[][] equip) {
@@ -64,10 +96,13 @@ namespace Shrine {
             var ek = new Dictionary<uint, uint>();
             foreach (var r in equip) if (!ek.ContainsKey(r[0])) ek[r[0]] = r[EquipColKey];
             var ix = new ItemIndex { Items = items, Equip = equip };
+            for (int e = 0; e < equip.Length; e++) ix.EquipRow[equip[e][0]] = ix.EquipRow.ContainsKey(equip[e][0]) ? -1 : e;
+            var ids = new Dictionary<uint, int>();
+            foreach (var r in items) { uint id = r[ColId] >> 16; int c; ids.TryGetValue(id, out c); ids[id] = c + 1; }
             for (int k = 0; k < items.Length; k++) {
                 var r = items[k];
                 if (Array.IndexOf(ArmorSlots, r[ColSlot]) < 0) continue;
-                if ((r[ColId] >> 16) == 0) continue;
+                if ((r[ColId] >> 16) == 0 || ids[r[ColId] >> 16] != 1) continue;
                 foreach (var col in new[] { ColMale, ColFemale }) {
                     uint key;
                     if (!ek.TryGetValue(r[col], out key) || key == 0) continue;
@@ -94,10 +129,13 @@ namespace Shrine {
             var keys = new HashSet<uint>(replacedKeys ?? new uint[0]);
             // item row -> (female look replaced, male look replaced)
             var cover = new Dictionary<int, bool[]>();
-            foreach (uint key in keys) {
+            foreach (uint key in keys.OrderBy(k => k)) {
                 List<KeyValuePair<int, bool>> l;
                 if (!ix.ByKey.TryGetValue(key, out l)) continue;
+                ushort lslot = (ushort)ix.Items[l[0].Key][ColSlot];
+                if (!o.Looks.Any(x => x.Key == lslot && x.Value == key)) o.Looks.Add(new KeyValuePair<ushort, uint>(lslot, key));
                 foreach (var kv in l) {
+                    if (!ItemOk(ix, kv.Key)) continue;
                     bool[] c;
                     if (!cover.TryGetValue(kv.Key, out c)) cover[kv.Key] = c = new bool[2];
                     c[kv.Value ? 0 : 1] = true;
@@ -123,13 +161,15 @@ namespace Shrine {
         public static string Format(IEnumerable<Outfit> outfits) {
             var sb = new StringBuilder();
             sb.Append("# Mod Forge outfits for the in-game Outfits tab (generated; EngineFix menu/outfits.h reads it)\n");
-            sb.Append("# outfit\tslug\tname\tsex\treplaces\titem-id:slot-key (hex)\n");
+            sb.Append("# outfit\tslug\tname\tsex\treplaces\titem-id:slot-key (hex)\tslot-key:look-key (hex)\n");
             foreach (var o in outfits) {
-                if (o.Picks.Count == 0) continue;
+                if (o.Picks.Count == 0 && o.Looks.Count == 0) continue;
                 string sex = (o.Female ? "F" : "") + (o.Male ? "M" : "");
                 sb.Append("outfit\t").Append(Clean(o.Slug)).Append('\t').Append(Clean(o.Name)).Append('\t').Append(sex).Append('\t')
                   .Append(Clean(o.Replaces)).Append('\t')
                   .Append(string.Join(",", o.Picks.Select(p => p.Id.ToString("x4", CultureInfo.InvariantCulture) + ":" + p.Slot.ToString("x4", CultureInfo.InvariantCulture)).ToArray()))
+                  .Append('\t')
+                  .Append(string.Join(",", o.Looks.Select(l => l.Key.ToString("x4", CultureInfo.InvariantCulture) + ":" + l.Value.ToString("x8", CultureInfo.InvariantCulture)).ToArray()))
                   .Append('\n');
             }
             return sb.ToString();
@@ -147,7 +187,7 @@ namespace Shrine {
                         foreach (var sk in RdbSkins.BakeOrder(on)) {
                             var keys = ArmorIndex.Replaced(sk.AssetHashes).Where(h => h.ModelHit).Select(h => h.Key).ToList();
                             var o = Plan(ix, sk.Slug, sk.DisplayName, keys, ArmorIndex.Summary(sk.AssetHashes));
-                            if (o.Picks.Count > 0) list.Add(o);
+                            if (o.Picks.Count > 0 || o.Looks.Count > 0) list.Add(o);
                         }
                     }
                 }
@@ -160,6 +200,17 @@ namespace Shrine {
                 return list.Count;
             } catch {
                 return -1;
+            }
+        }
+
+        // Missing, or written before the looks column (2.0.11-test6 and older: item ids only, no safety rules).
+        public static bool Stale(string root) {
+            try {
+                string path = Path.Combine(root, FileName);
+                if (!File.Exists(path)) return true;
+                return !File.ReadAllText(path).Contains("slot-key:look-key");
+            } catch {
+                return false;
             }
         }
 
@@ -178,6 +229,14 @@ namespace Shrine {
                         && ushort.TryParse(p[1], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out slot))
                         o.Picks.Add(new Pick { Id = id, Slot = slot });
                 }
+                if (q.Length >= 7)
+                    foreach (var it in q[6].Split(',')) {
+                        var p = it.Split(':');
+                        ushort slot; uint key;
+                        if (p.Length == 2 && ushort.TryParse(p[0], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out slot)
+                            && uint.TryParse(p[1], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out key))
+                            o.Looks.Add(new KeyValuePair<ushort, uint>(slot, key));
+                    }
                 res.Add(o);
             }
             return res;

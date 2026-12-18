@@ -59,7 +59,7 @@ def main():
     if not NEW.exists() or not OLD.exists():
         print("SKIP: dumps not found (%s, %s)" % (NEW, OLD))
         return 0
-    state, slot, busy = sig("kStateSig"), sig("kSlotSig"), sig("kBusySig")
+    state, slot, busy, tabs = sig("kStateSig"), sig("kSlotSig"), sig("kBusySig"), sig("kTablesSig")
     tsite, tcallee = sig("kSiteSig", "gametick.h"), sig("kCalleeSig", "gametick.h")
     bad = 0
     for build, path in (("3.00.02", NEW), ("3.00.01", OLD)):
@@ -98,6 +98,11 @@ def main():
             bad += 1
         elif rf + 16 + struct.unpack_from("<i", head, 12)[0] != 0x1A2234 or struct.unpack_from("<I", head, 24)[0] != 0x3A0:
             print("FAIL %s: refresh head decodes wrong" % build)
+            bad += 1
+        # item tables reader: unique, [rcx+68h], and every equip lookup (303B4C) reads +58h
+        htb = hits(d, tabs, ranges)
+        if len(htb) != 1 or d[htb[0] + 17] != 0x68 or htb[0] + 7 + struct.unpack_from("<i", d, htb[0] + 3)[0] != (0x48EC640 if build == "3.00.02" else 0x48EB620):
+            print("FAIL %s: item tables site %s" % (build, [hex(x) for x in htb]))
             bad += 1
         # game-thread tick site: unique, and it calls the callee found by its own pattern
         ht, hc = hits(d, tsite, ranges), hits(d, tcallee, ranges)

@@ -925,8 +925,8 @@ namespace Shrine {
                     need = mirror || (vanilla ? BodyPartMasks.LayerPresent(root) : masked && !BodyPartMasks.LayerPresent(root));
                 }
                 if (need) SyncAllBodyPartMasks(root, ReadAll(root), vanilla);
-                else if (!vanilla && !File.Exists(Path.Combine(root, OutfitWardrobe.FileName)) && ReadAll(root).Any(sk => sk.Enabled))
-                    OutfitWardrobe.Write(root, ReadAll(root), false);  // installs from before the Outfits tab
+                else if (!vanilla && OutfitWardrobe.Stale(root) && ReadAll(root).Any(sk => sk.Enabled))
+                    OutfitWardrobe.Write(root, ReadAll(root), false);  // installs from before the Outfits tab / before the looks column
             } catch { }
         }
 

@@ -29,6 +29,11 @@ inline uintptr_t g_imgLo = 0, g_imgHi = 0;  // Nioh3.exe image (the state block 
 inline volatile LONG g_pending = 0;  // 0 none, 1 + i = wear outfit i, -1 = original look
 inline SRWLOCK g_lock = SRWLOCK_INIT;  // g_list / g_count / g_saved / the gate snapshot (Present <-> game thread)
 inline BusySite g_busy;
+inline TablesSite g_tabs;
+// The pick being applied, resolved and validated on the Present thread at Request (g_lock): only these items are written,
+// each checked once more on the game thread right before the write.
+inline Outfit g_reqOutfit;
+inline Resolved g_reqRes;
 inline RefreshSite g_rs;
 inline Pace g_pace;                     // game thread only
 inline Gate g_gate;                     // published by the Present thread (PublishGate)
@@ -99,9 +104,9 @@ inline uintptr_t ImageSize(const uint8_t* base) {
     }
 }
 
-inline bool SafeDecode(const uint8_t* hs, const uint8_t* hb) {
+inline bool SafeDecode(const uint8_t* hs, const uint8_t* hb, const uint8_t* ht) {
     __try {
-        return DecodeStateSite(hs, (uintptr_t)hs, g_site) && DecodeBusySite(hb, g_busy) &&
+        return DecodeStateSite(hs, (uintptr_t)hs, g_site) && DecodeBusySite(hb, g_busy) && DecodeTablesSite(ht, (uintptr_t)ht, g_tabs) &&
                DecodeRefresh(reinterpret_cast<const uint8_t*>(g_site.refresh), g_site.refresh, g_rs);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
@@ -114,19 +119,20 @@ inline void Resolve(uint8_t* base, int (*find)(const char* sig, uint8_t** first)
     g_resolved = true;
     g_imgLo = (uintptr_t)base;
     g_imgHi = g_imgLo + ImageSize(base);
-    uint8_t *hs = nullptr, *hk = nullptr, *hb = nullptr;
+    uint8_t *hs = nullptr, *hk = nullptr, *hb = nullptr, *ht = nullptr;
     const int ns = find(kStateSig, &hs);
     const int nk = find(kSlotSig, &hk);
     const int nb = find(kBusySig, &hb);
-    const bool ok = ns == 1 && nk == 1 && nb == 1 && hs && hk && hb && g_imgHi > g_imgLo && SafeDecode(hs, hb);
+    const int nt = find(kTablesSig, &ht);
+    const bool ok = ns == 1 && nk == 1 && nb == 1 && nt == 1 && hs && hk && hb && ht && g_imgHi > g_imgLo && SafeDecode(hs, hb, ht);
     if (ok) {
         g_slotIndex = reinterpret_cast<int (*)(void*, uint32_t)>(hk);
         g_refresh = reinterpret_cast<void (*)()>(g_site.refresh);
     }
     g_sitesOk = ok;
     if (g_log)
-        g_log("OUTFITS: %s (state site %d, slot index %d, look-busy check %d hit(s) - need 1 each)",
-              ok ? "ready" : "not available on this game version", ns, nk, nb);
+        g_log("OUTFITS: %s (state site %d, slot index %d, look-busy check %d, item tables %d hit(s) - need 1 each)",
+              ok ? "ready" : "not available on this game version", ns, nk, nb, nt);
     if (ok && g_log)
         g_log("OUTFITS: state = [+%llX]+%X, refresh +%llX, slot index +%llX", (unsigned long long)(g_site.global - (uintptr_t)base),
               g_site.off, (unsigned long long)(g_site.refresh - (uintptr_t)base), (unsigned long long)((uintptr_t)hk - (uintptr_t)base));
@@ -217,6 +223,55 @@ inline const char* WornName() {
     return g_saved.worn[0] ? g_saved.worn : nullptr;
 }
 
+// The game's item / equip-model tables as they are in memory now, proven by TablesCrossCheck; false = don't trust them.
+inline bool ReadTables(Tables& t) {
+    t = Tables{};
+    if (!g_sitesOk) return false;
+    __try {
+        const uintptr_t dir = *reinterpret_cast<const uintptr_t*>(g_tabs.dir);
+        if (!dir) return false;
+        const uintptr_t io = *reinterpret_cast<const uintptr_t*>(dir + g_tabs.itemOff);
+        const uintptr_t eo = *reinterpret_cast<const uintptr_t*>(dir + kEquipTableOff);
+        if (!io || !eo) return false;
+        const uint8_t* id = *reinterpret_cast<const uint8_t* const*>(io);
+        const uint8_t* ed = *reinterpret_cast<const uint8_t* const*>(eo);
+        if (!id || !ed) return false;
+        t.nItems = TableCount(id);
+        t.nEquip = TableCount(ed);
+        t.items = id + 8;
+        t.equip = ed + 8;
+        if (!t.nItems || !t.nEquip) return false;
+        volatile uint8_t last = t.items[(size_t)t.nItems * kItemStride - 1];  // the whole range must be readable
+        last = t.equip[(size_t)t.nEquip * kEquipStride - 1];
+        (void)last;
+        return TablesCrossCheck(t);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        t = Tables{};
+        return false;
+    }
+}
+inline bool SafeResolve(const Tables& t, const Outfit& o, Resolved& r) {
+    __try {
+        r = ResolveOutfit(t, o);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        r = Resolved{};
+        return false;
+    }
+}
+inline bool SafeCheck(const Tables& t, uint16_t id, uint16_t slot) {
+    __try {
+        return !CheckItem(t, id, slot)[0];
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+inline void MissText(const Resolved& r, char* out, size_t cap) {
+    out[0] = 0;
+    size_t n = 0;
+    for (int i = 0; i < r.nMiss && n + 8 < cap; ++i) n += (size_t)snprintf(out + n, cap - n, "%s%s", i ? ", " : "", SlotName(r.miss[i]));
+}
+
 // The player's look: -1 no player / can't read, 0 idle, 1 a change is still loading or queued (game thread).
 inline int LookState() {
     __try {
@@ -234,7 +289,40 @@ inline int LookState() {
     }
 }
 
-inline void Request(int what) { InterlockedExchange(&g_pending, what); }
+// Present thread. Wearing: the outfit is resolved against the game's tables now; nothing is queued unless at least one
+// piece passed every check. Original look (-1) needs no items.
+inline void (*g_ensure)() = nullptr;  // present.h: find the game's code once (Resolve) before a request
+inline void Request(int what) {
+    if (g_ensure) g_ensure();
+    if (what > 0) {
+        if (what - 1 >= g_count) return;
+        Tables t;
+        Resolved r;
+        const bool tabs = ReadTables(t);
+        if (!tabs || !SafeResolve(t, g_list[what - 1], r)) r = Resolved{};
+        if (!r.n) {
+            InterlockedExchange(&g_pending, 0);
+            snprintf(g_status, sizeof g_status, "Can't show %s: %s", g_list[what - 1].name,
+                     tabs ? "no piece passed the safety checks (nothing changed)" : "the game's item tables were not found (nothing changed)");
+            if (g_log) g_log("OUTFITS: %s refused - %s", g_list[what - 1].slug, tabs ? "no piece passed the checks" : "tables not found");
+            return;
+        }
+        AcquireSRWLockExclusive(&g_lock);
+        g_reqOutfit = g_list[what - 1];
+        g_reqRes = r;
+        ReleaseSRWLockExclusive(&g_lock);
+        if (g_log) {
+            char miss[64], picks[128];
+            MissText(r, miss, sizeof miss);
+            size_t n = 0;
+            picks[0] = 0;
+            for (int i = 0; i < r.n && n + 16 < sizeof picks; ++i)
+                n += (size_t)snprintf(picks + n, sizeof picks - n, "%s%s=%04x", i ? " " : "", SlotName(r.p[i].slot), r.p[i].id);
+            g_log("OUTFITS: %s resolved from the game's tables: %s%s%s", g_list[what - 1].slug, picks, miss[0] ? "; can't show: " : "", miss);
+        }
+    }
+    InterlockedExchange(&g_pending, what);
+}
 
 // Present thread, every frame while a request is pending: the safety signals for the game thread.
 inline void PublishGate(const Gate& g, int playerNow, ULONGLONG now) {
@@ -298,17 +386,30 @@ inline void GameTick() {
         changed = Restore(words, g_saved);
         snprintf(g_status, sizeof g_status, changed ? "Original look back" : "Already your own look");
         wrote = true;
-    } else if (want - 1 < g_count) {
-        const Outfit& o = g_list[want - 1];
+    } else {
+        // only the validated picks, each checked again against the tables as they are now
+        Outfit o = g_reqOutfit;
+        Resolved r = g_reqRes;
+        Tables t;
+        const bool tabs = ReadTables(t);
+        o.n = 0;
         int idx[kMaxPicks];
-        for (int k = 0; k < o.n; ++k)
-            if (!CallSlotIndex(o.p[k].slot, idx[k])) idx[k] = -1;
-        changed = Wear(words, g_saved, o, idx);
+        for (int k = 0; k < r.n && tabs; ++k)
+            if (SafeCheck(t, r.p[k].id, r.p[k].slot)) {
+                if (!CallSlotIndex(r.p[k].slot, idx[o.n])) continue;
+                o.p[o.n++] = r.p[k];
+            } else if (r.nMiss < kMaxPicks) {
+                r.miss[r.nMiss++] = r.p[k].slot;
+            }
+        changed = o.n ? Wear(words, g_saved, o, idx) : 0;
+        char miss[64];
+        MissText(r, miss, sizeof miss);
         if (changed) {
-            snprintf(g_status, sizeof g_status, "Wearing %s%s", o.name, o.female && !o.male ? " (female characters)" : "");
+            snprintf(g_status, sizeof g_status, "Wearing %s%s%s%s", o.name, o.female && !o.male ? " (female characters)" : "",
+                     miss[0] ? ". Can't show this piece: " : "", miss);
             wrote = true;
         } else {
-            snprintf(g_status, sizeof g_status, "%s: no armor slot to change on this game version", o.name);
+            snprintf(g_status, sizeof g_status, "Can't show %s here (nothing changed)", o.name);
         }
     }
     if (wrote) {
