@@ -129,17 +129,15 @@ inline std::vector<std::string> PresetIds(int preset, const std::vector<rcore::R
 }
 
 // ---- persisted settings (Nioh3BossRematch_bossrush.txt beside the ini) ----
-enum DeathRule : int { kDeathRetry = 0, kDeathEnd = 1 };
+// A death always ends the run (no setting): an "on_death=" line left by v1 is read and ignored.
 struct Settings {
     std::vector<std::string> custom;
     int preset = kStory;
-    int onDeath = kDeathRetry;
     bool overlay = true;
 };
 inline std::string SaveText(const Settings& s) {
     std::string t = "# Nioh3BossRematch Boss Rush (written by the mod menu)\n";
     t += "preset="; t += PresetKey(s.preset); t += "\n";
-    t += "on_death="; t += s.onDeath == kDeathEnd ? "end" : "retry"; t += "\n";
     t += "overlay="; t += s.overlay ? "1" : "0"; t += "\n";
     t += "custom="; t += JoinList(s.custom); t += "\n";
     return t;
@@ -155,9 +153,6 @@ inline bool LoadText(const std::string& text, Settings& s) {
         while (!v.empty() && (v[0] == ' ' || v[0] == '\t')) v.erase(0, 1);
         if (k == "preset") {
             for (int p = 0; p < kPresetCount; ++p) if (v == PresetKey(p)) { s.preset = p; any = true; }
-        } else if (k == "on_death") {
-            if (v == "end") { s.onDeath = kDeathEnd; any = true; }
-            else if (v == "retry") { s.onDeath = kDeathRetry; any = true; }
         } else if (k == "overlay") {
             if (v == "0" || v == "1") { s.overlay = v == "1"; any = true; }
         } else if (k == "custom") {
@@ -188,7 +183,6 @@ struct Entry {
 struct Run {
     Phase phase = kIdle;
     Outcome outcome = kNone;
-    int rule = kDeathRetry;
     int cur = 0;
     int deaths = 0;
     std::vector<Entry> e;
@@ -209,12 +203,11 @@ inline void Finish(Run& r, Outcome o, uint64_t now, const char* why) {
     r.tEnd = now;
     snprintf(r.why, sizeof r.why, "%s", why ? why : "");
 }
-inline bool Begin(Run& r, std::vector<Entry> entries, const std::string& label, int rule, uint64_t now) {
+inline bool Begin(Run& r, std::vector<Entry> entries, const std::string& label, uint64_t now) {
     if (r.Active() || entries.empty() || (int)entries.size() > kMaxEntries) return false;
     r = Run{};
     r.e = std::move(entries);
     r.label = label;
-    r.rule = rule == kDeathEnd ? kDeathEnd : kDeathRetry;
     r.phase = kQueued;
     r.t0 = r.segT0 = r.readyAt = now ? now : 1;
     return true;
@@ -223,6 +216,10 @@ inline bool Begin(Run& r, std::vector<Entry> entries, const std::string& label, 
 inline bool WantPost(const Run& r, uint64_t now) { return r.phase == kQueued && now >= r.readyAt; }
 inline void Posted(Run& r, uint64_t now) { if (r.phase == kQueued) { r.phase = kStarting; r.postAt = now; } }
 inline void Started(Run& r) { if (r.phase == kStarting) r.phase = kFighting; }
+// whole seconds left before the queued boss is requested (4..1 after a kill; 0 = due now / not queued)
+inline int NextInSecs(const Run& r, uint64_t now) {
+    return r.phase == kQueued && now < r.readyAt ? (int)((r.readyAt - now + 999) / 1000) : 0;
+}
 inline bool StartTimedOut(const Run& r, uint64_t now) { return r.phase == kStarting && now - r.postAt > kStartTimeoutMs; }
 // the current boss died: split, then the next boss (after kBetweenMs) or the run is cleared
 inline bool Won(Run& r, uint64_t now) {
@@ -236,20 +233,19 @@ inline bool Won(Run& r, uint64_t now) {
     r.readyAt = now + kBetweenMs;
     return true;
 }
-// the player died during the current boss: counted; with "End run" the run ends here, otherwise the game's own retry continues it
+// the player died during the current boss: the run ends here, always ("Died to <boss> (k/N)"). A finished run never resumes, so the
+// game's own retry or Training's auto-retry that follows cannot continue it (Won / Posted / Started do nothing once kDone).
 inline bool Died(Run& r, uint64_t now) {
     if (r.phase != kFighting && r.phase != kStarting) return false;
     ++r.e[(size_t)r.cur].deaths;
     ++r.deaths;
-    if (r.rule == kDeathEnd) {
-        char w[128];
-        snprintf(w, sizeof w, "died to %.80s", r.e[(size_t)r.cur].name.c_str());
-        Finish(r, kDiedEnd, now, w);
-    }
+    char w[128];
+    snprintf(w, sizeof w, "Died to %.80s (%d/%d)", r.e[(size_t)r.cur].name.c_str(), r.cur + 1, r.Total());
+    Finish(r, kDiedEnd, now, w);
     return true;
 }
 inline const char* OutcomeText(Outcome o) {
-    return o == kCleared ? "Cleared" : o == kDiedEnd ? "Ended (died)" : o == kAborted ? "Ended" : o == kFailed ? "Stopped" : "";
+    return o == kCleared ? "Cleared" : o == kDiedEnd ? "Died" : o == kAborted ? "Ended" : o == kFailed ? "Stopped" : "";
 }
 
 // ---- observers ----

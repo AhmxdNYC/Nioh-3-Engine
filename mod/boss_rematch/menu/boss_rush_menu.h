@@ -1,16 +1,16 @@
 // Boss Rush v1 (own top tab in the Engine Fix menu: hosted page uRush). Included by rematch.cpp inside its UI namespace, after ItemAdd and
 // before ItemsBase. Pure rules: ../boss_rush_core.h (presets, custom list, run state, win / death observers).
 //
-// Pages: uRush (start / preset / on death / overlay / the run's bosses / running splits / last result), uRushEdit (the custom list: Left /
+// Pages: uRush (start / preset / overlay / the run's bosses / running splits / last result), uRushEdit (the custom list: Left /
 // Right moves a boss, A removes it, add / copy a preset / clear), uRushAdd (every Fight now boss of the catalogue, A adds or removes).
 // The driver (RushTickImpl, UI worker ~33 ms) requests each boss with the existing Boss Matches Fight now request (Post kReqFight), only
 // when the menu's own gates are clear (Gates(), nothing pending); it never writes game memory. Deaths come from the game-thread observer
-// (RushObserveTick, a passive player status read); wins from BossBattleModeEnd (fight::g_ends) or Training's in-place "boss defeated" bit.
-// Saved: Nioh3BossRematch_bossrush.txt beside the ini (preset, on death, overlay, custom list).
+// (RushObserveTick, a passive player status read) and always end the run; wins from BossBattleModeEnd (fight::g_ends) or Training's in-place "boss defeated" bit.
+// Saved: Nioh3BossRematch_bossrush.txt beside the ini (preset, overlay, custom list; a v1 on_death line is ignored).
 #include "../boss_rush_core.h"
 
 constexpr int uRush = 980, uRushEdit = 981, uRushAdd = 982;
-constexpr int kItRushStart = 0xF5000, kItRushPreset = 0xF5001, kItRushDeath = 0xF5002, kItRushOverlay = 0xF5003, kItRushEnd = 0xF5004,
+constexpr int kItRushStart = 0xF5000, kItRushPreset = 0xF5001, kItRushOverlay = 0xF5003, kItRushEnd = 0xF5004,
               kItRushEdit = 0xF5005, kItRushNow = 0xF5006, kItRushSummary = 0xF5007, kItRushClear = 0xF5008, kItRushAddOpen = 0xF5009,
               kItRushCopy = 0xF500A, kItRushClearList = 0xF500B, kItRushRoot = 0xF500C;  // kItRushRoot: the standalone (F7) menu's first page
 constexpr int kItRushEntry = 0xF5100;   // + list index (the run's bosses before a start)
@@ -46,8 +46,7 @@ void RushLoad() {
     std::string text;
     if (ReadText(RushPath(), text)) brush::LoadText(text, g_rushCfg);
     if (g_rushCfg.preset < 0 || g_rushCfg.preset >= brush::kPresetCount) g_rushCfg.preset = brush::kStory;
-    Log("BossRush: settings loaded (preset %s, on death %s, %d custom)", brush::PresetKey(g_rushCfg.preset),
-        g_rushCfg.onDeath == brush::kDeathEnd ? "end" : "retry", (int)g_rushCfg.custom.size());
+    Log("BossRush: settings loaded (preset %s, %d custom)", brush::PresetKey(g_rushCfg.preset), (int)g_rushCfg.custom.size());
 }
 bool RushSave() {  // the complete file or the old one: a temp file, then an atomic replace (as the favorites file)
     const std::string text = brush::SaveText(g_rushCfg);
@@ -98,15 +97,17 @@ void RushPublish(uint64_t now) {
         const brush::Entry* e = r.Current();
         snprintf(l[0], 64, "Boss Rush %d/%d | %s", r.cur + 1, r.Total(), brush::TimeText(r.Elapsed(now), a, sizeof a));
         c[0] = cCyan;
-        if (r.phase == brush::kQueued)
-            snprintf(l[1], 64, "Next: %.30s | %s", e ? e->name.c_str() : "?", g_rushWait[0] ? "waiting" : "soon");
+        const int secs = brush::NextInSecs(r, now);
+        if (r.phase == brush::kQueued && secs > 0) snprintf(l[1], 64, "Next: %.40s in %d", e ? e->name.c_str() : "?", secs);
+        else if (r.phase == brush::kQueued) snprintf(l[1], 64, "Next: %.36s | %s", e ? e->name.c_str() : "?", g_rushWait[0] ? "waiting" : "now");
         else if (r.phase == brush::kStarting) snprintf(l[1], 64, "%.36s | starting", e ? e->name.c_str() : "?");
         else snprintf(l[1], 64, "%.36s | %s", e ? e->name.c_str() : "?", brush::TimeText(r.Segment(now), b, sizeof b));
         c[1] = r.phase == brush::kFighting ? cWhite : cGray;
         n = 2;
     } else if (g_rushCfg.overlay && r.phase == brush::kDone && now < g_rushDoneShowUntil) {
         snprintf(l[0], 64, "Boss Rush %s | %s", brush::OutcomeText(r.outcome), brush::TimeText(r.Elapsed(now), a, sizeof a));
-        snprintf(l[1], 64, "%d/%d bosses | %d death%s", r.Cleared(), r.Total(), r.deaths, r.deaths == 1 ? "" : "s");
+        if (r.outcome == brush::kDiedEnd) snprintf(l[1], 64, "%.63s", r.why);
+        else snprintf(l[1], 64, "%d/%d bosses", r.Cleared(), r.Total());
         c[0] = r.outcome == brush::kCleared ? cGreen : cOrange;
         c[1] = cWhite;
         n = 2;
@@ -123,13 +124,14 @@ void RushEnd(brush::Outcome o, const char* why) {
     g_rushWait[0] = 0;
     g_rushDoneShowUntil = now + 15000;
     char a[24];
-    Log("BossRush: %s - %s after %s, %d/%d bosses, %d deaths", brush::OutcomeText(o), why ? why : "", brush::TimeText(g_rush.Elapsed(now), a, sizeof a),
-        g_rush.Cleared(), g_rush.Total(), g_rush.deaths);
+    Log("BossRush: %s - %s after %s, %d/%d bosses", brush::OutcomeText(o), why ? why : "", brush::TimeText(g_rush.Elapsed(now), a, sizeof a),
+        g_rush.Cleared(), g_rush.Total());
     for (int i = 0; i < g_rush.Total(); ++i) {
         const brush::Entry& e = g_rush.e[(size_t)i];
-        Log("BossRush:   %2d. %-40s %s%s deaths %d", i + 1, e.name.c_str(), e.cleared ? brush::TimeText(e.splitMs, a, sizeof a) : "-", e.cleared ? "" : " (not cleared)", e.deaths);
+        Log("BossRush:   %2d. %-40s %s%s", i + 1, e.name.c_str(), e.cleared ? brush::TimeText(e.splitMs, a, sizeof a) : "-", e.cleared ? "" : e.deaths ? " (died)" : " (not cleared)");
     }
-    ToastF(o == brush::kCleared ? cGreen : cOrange, 10000, "Boss Rush %s: %d/%d in %s (%s)", brush::OutcomeText(o), g_rush.Cleared(), g_rush.Total(),
+    if (o == brush::kDiedEnd) ToastF(cOrange, 10000, "Boss Rush: %s after %s", why ? why : "", brush::TimeText(g_rush.Elapsed(now), a, sizeof a));
+    else ToastF(o == brush::kCleared ? cGreen : cOrange, 10000, "Boss Rush %s: %d/%d in %s (%s)", brush::OutcomeText(o), g_rush.Cleared(), g_rush.Total(),
            brush::TimeText(g_rush.Elapsed(now), a, sizeof a), why ? why : "");
 }
 // Post the current boss with the menu's arena Fight now request. false + why = the run cannot go on.
@@ -158,12 +160,11 @@ void RushTickImpl() {
     const Snap s = ReadSnap();
     if (!g_live.load()) { RushEnd(brush::kFailed, "Boss Matches stopped"); RushPublish(now); return; }
     if (g_rushTitle.StepSnap(true, s.player, s.gm != 0, s.st[2] != 0, now)) { RushEnd(brush::kAborted, "returned to the title"); RushPublish(now); return; }
-    for (const uint32_t d = g_rushDeathCount.load(); g_rushDeathSeen != d && r.Active();) {
-        ++g_rushDeathSeen;
-        const brush::Entry* e = r.Current();
-        Log("BossRush: death %d against %s (%s)", r.deaths + 1, e ? e->name.c_str() : "?", r.rule == brush::kDeathEnd ? "run ends" : "retry");
-        brush::Died(r, now);
-        if (!r.Active()) { RushEnd(brush::kDiedEnd, r.why); RushPublish(now); return; }
+    // a death always ends the run, before anything else this tick (a win settling at the same time does not count). The run is
+    // finished from here on, so the game's retry / Training's auto-retry that follows is just a fight outside the run.
+    if (const uint32_t d = g_rushDeathCount.load(); g_rushDeathSeen != d) {
+        g_rushDeathSeen = d;
+        if (brush::Died(r, now)) { g_rushWatch.store(false); RushEnd(brush::kDiedEnd, r.why); RushPublish(now); return; }
     }
     if (r.phase == brush::kQueued) {
         if (brush::WantPost(r, now)) {
@@ -215,13 +216,11 @@ bool RushItems(ItemAdd& add) {
         if (g_rush.Active()) {
             add(kItRushNow);
             add(kItRushEnd);
-            add(kItRushDeath);
             add(kItRushOverlay);
             for (int i = 0; i < g_rush.Total(); ++i) add(kItRushSplit + i);
         } else {
             add(kItRushStart);
             add(kItRushPreset);
-            add(kItRushDeath);
             add(kItRushOverlay);
             add(kItRushEdit);
             const auto ids = RushListIds(g_rushCfg.preset);
@@ -253,7 +252,7 @@ const char* RushGroup(int item) {
     const int p = g_uiPages.page;
     if (p == uRush) {
         if (item == kItRushNow || item == kItRushEnd || item == kItRushStart) return g_rush.Active() ? "Run in progress" : "Run";
-        if (item == kItRushPreset || item == kItRushDeath || item == kItRushOverlay || item == kItRushEdit) return "Settings";
+        if (item == kItRushPreset || item == kItRushOverlay || item == kItRushEdit) return "Settings";
         if (item >= kItRushEntry && item < kItRushEntry + brush::kMaxEntries) return "Bosses in this run";
         if (item == kItRushSummary || item == kItRushClear || (item >= kItRushSplit && item < kItRushSplit + brush::kMaxEntries))
             return g_rush.Active() ? "Bosses" : "Last run";
@@ -274,8 +273,6 @@ bool RushRowText(int item, bool sel, const char* mk, char* out, size_t n, uint32
         snprintf(out, n, "%s Start: %s (%d boss%s)   A: start", mk, brush::PresetName(g_rushCfg.preset), (int)ids.size(), ids.size() == 1 ? "" : "es");
         c = sel ? cWhite : cGreen;
     } else if (item == kItRushPreset) snprintf(out, n, "%s Run: < %s >", mk, brush::PresetName(g_rushCfg.preset));
-    else if (item == kItRushDeath)
-        snprintf(out, n, "%s On death: < %s >%s", mk, g_rushCfg.onDeath == brush::kDeathEnd ? "End the run" : "Retry this boss", g_coverReadOk ? "" : "   (deaths not detected on this game build)");
     else if (item == kItRushRoot) snprintf(out, n, "%s Boss Rush%s   A: open", mk, g_rush.Active() ? " (running)" : "");
     else if (item == kItRushOverlay) snprintf(out, n, "%s Progress overlay: %s", mk, g_rushCfg.overlay ? "ON" : "OFF");
     else if (item == kItRushEdit) snprintf(out, n, "%s Edit custom run (%d boss%s)   A: open", mk, (int)g_rushCfg.custom.size(), g_rushCfg.custom.size() == 1 ? "" : "es");
@@ -285,8 +282,11 @@ bool RushRowText(int item, bool sel, const char* mk, char* out, size_t n, uint32
         c = sel ? cWhite : cCyan;
     } else if (item == kItRushEnd) { snprintf(out, n, "%s End run   A: end (asks first)", mk); c = sel ? cWhite : cOrange; }
     else if (item == kItRushSummary) {
-        snprintf(out, n, "%s %s: %s  %d/%d bosses  %s  %d death%s", mk, r.label.c_str(), brush::OutcomeText(r.outcome), r.Cleared(), r.Total(),
-                 brush::TimeText(r.Elapsed(now), a, sizeof a), r.deaths, r.deaths == 1 ? "" : "s");
+        if (r.outcome == brush::kDiedEnd)
+            snprintf(out, n, "%s %s: %.100s  %s", mk, r.label.c_str(), r.why, brush::TimeText(r.Elapsed(now), a, sizeof a));
+        else
+            snprintf(out, n, "%s %s: %s  %d/%d bosses  %s", mk, r.label.c_str(), brush::OutcomeText(r.outcome), r.Cleared(), r.Total(),
+                     brush::TimeText(r.Elapsed(now), a, sizeof a));
         c = sel ? cWhite : r.outcome == brush::kCleared ? cGreen : cOrange;
     } else if (item == kItRushClear) snprintf(out, n, "%s Clear the result   A: clear", mk);
     else if (item >= kItRushEntry && item < kItRushEntry + brush::kMaxEntries) {
@@ -301,11 +301,12 @@ bool RushRowText(int item, bool sel, const char* mk, char* out, size_t n, uint32
         if (i >= r.Total()) { snprintf(out, n, "%s ?", mk); }
         else {
             const brush::Entry& e = r.e[(size_t)i];
-            char d[24] = "";
-            if (e.deaths) snprintf(d, sizeof d, "  %d death%s", e.deaths, e.deaths == 1 ? "" : "s");
+            const char* d = e.deaths ? "  died" : "";
             if (e.cleared) { snprintf(out, n, "%s %2d. %-40.40s %s%s", mk, i + 1, e.name.c_str(), brush::TimeText(e.splitMs, a, sizeof a), d); c = sel ? cWhite : cGreen; }
             else if (r.Active() && i == r.cur) {
-                const char* what = r.phase == brush::kQueued ? (g_rushWait[0] ? g_rushWait : "next") : r.phase == brush::kStarting ? "starting" : brush::TimeText(r.Segment(now), b, sizeof b);
+                char cd[24] = "next";
+                if (const int secs = brush::NextInSecs(r, now)) snprintf(cd, sizeof cd, "next in %d", secs);
+                const char* what = r.phase == brush::kQueued ? (g_rushWait[0] ? g_rushWait : cd) : r.phase == brush::kStarting ? "starting" : brush::TimeText(r.Segment(now), b, sizeof b);
                 snprintf(out, n, "%s %2d. %-40.40s %.30s%s", mk, i + 1, e.name.c_str(), what, d);
                 c = sel ? cWhite : cYellow;
             } else snprintf(out, n, "%s %2d. %-40.40s %s%s", mk, i + 1, e.name.c_str(), r.Active() ? "-" : "not reached", d);
@@ -338,16 +339,15 @@ const char* RushFooter(int item) {
     if (!IsRushItem(item)) return nullptr;
     if (g_msg[0]) return g_msg;
     static char f[240];
-    if (item == kItRushStart) return "Fights every boss of the run in order, each with Boss Matches' Fight now. A kill moves on to the next boss. Solo, beaten bosses only.";
+    if (item == kItRushStart) return "Fights every boss of the run in order, each with Boss Matches' Fight now. A kill moves on to the next boss after 4 s; a death ends the run. Solo, beaten bosses only.";
     if (item == kItRushPreset) return "Left / Right: Main story (prologue + story bosses), DLC bosses, Gauntlet (one per era), or your Custom run. Saved.";
-    if (item == kItRushDeath) return "Retry this boss: the game's own retry, the run and its timer go on. End the run: the first death ends it with a summary. Saved.";
     if (item == kItRushOverlay) return "Shows k/N, the run timer and the current boss's time under the left item HUD while a run is on. Saved.";
     if (item == kItRushEdit) return "Pick your own bosses and their order (up to 32). Saved beside the mod (Nioh3BossRematch_bossrush.txt).";
     if (item == kItRushNow) return "Run timer: from the start of the run. Each boss's time runs from the previous kill (loading included).";
     if (item == kItRushEnd) return "Stops the run here and shows the summary. You stay where you are (a boss already requested still loads).";
     if (item == kItRushRoot) return "Boss Rush: fight a run of beaten bosses back to back (presets or your own list).";
     if (item == kItRushSummary || (item >= kItRushSplit && item < kItRushSplit + brush::kMaxEntries)) {
-        if (g_rush.Active()) return "Each boss: its time from the previous kill (loading included) and its deaths.";
+        if (g_rush.Active()) return "Each boss: its time from the previous kill (loading included). A death ends the run.";
         snprintf(f, sizeof f, "Last run: %s.", g_rush.why[0] ? g_rush.why : brush::OutcomeText(g_rush.outcome));
         return f;
     }
@@ -370,6 +370,7 @@ void RushSetMsgSaved(const char* what) {
 int RushStart(int item) {
     if (g_rush.Active()) { snprintf(g_msg, sizeof g_msg, "A run is already on."); return 1; }
     if (!g_live.load()) { snprintf(g_msg, sizeof g_msg, "Boss Matches are unavailable this session; Boss Rush needs them."); g_confirm = -9; return 1; }
+    if (!g_coverReadOk) { snprintf(g_msg, sizeof g_msg, "Boss Rush needs death detection, which is unavailable on this game build."); g_confirm = -9; return 1; }
     if (const char* why = Gates(ReadSnap(), true)) { snprintf(g_msg, sizeof g_msg, "Not now: %s.", why); g_confirm = -9; return 1; }
     const auto ids = RushListIds(g_rushCfg.preset);
     if (ids.empty()) {
@@ -395,20 +396,19 @@ int RushStart(int item) {
         g_confirm = item;
         char skip[200] = "";
         if (skipped) snprintf(skip, sizeof skip, " %d skipped (%.120s%s).", skipped, firstWhy.c_str(), skipped > 1 ? ", ..." : "");
-        snprintf(g_msg, sizeof g_msg, "Start %s: %d boss%s.%s On death: %s. A confirm / B back. Solo only.", brush::PresetName(g_rushCfg.preset),
-                 (int)entries.size(), entries.size() == 1 ? "" : "es", skip, g_rushCfg.onDeath == brush::kDeathEnd ? "the run ends" : "retry");
+        snprintf(g_msg, sizeof g_msg, "Start %s: %d boss%s.%s A death ends the run. A confirm / B back. Solo only.", brush::PresetName(g_rushCfg.preset),
+                 (int)entries.size(), entries.size() == 1 ? "" : "es", skip);
         return 1;
     }
     g_confirm = -9;
-    if (!brush::Begin(g_rush, entries, brush::PresetName(g_rushCfg.preset), g_rushCfg.onDeath, Ms())) { snprintf(g_msg, sizeof g_msg, "The run could not start."); return 1; }
+    if (!brush::Begin(g_rush, entries, brush::PresetName(g_rushCfg.preset), Ms())) { snprintf(g_msg, sizeof g_msg, "The run could not start."); return 1; }
     g_rushWin.Disarm();
     g_rushTitle = rcore::TitleWatch{};
     g_rushDeathSeen = g_rushDeathCount.load();
     { const int ri = ReturnInfo(); g_rushRetPrev = ri > 0 ? ri : 0; }  // a defeated bit left from an earlier swap is not this run's win
     g_rushWait[0] = 0;
     g_msg[0] = 0;
-    Log("BossRush: start %s, %d bosses (%d skipped%s%s), on death %s", g_rush.label.c_str(), g_rush.Total(), skipped, skipped ? ": " : "", skipped ? firstWhy.c_str() : "",
-        g_rush.rule == brush::kDeathEnd ? "end" : "retry");
+    Log("BossRush: start %s, %d bosses (%d skipped%s%s), a death ends the run", g_rush.label.c_str(), g_rush.Total(), skipped, skipped ? ": " : "", skipped ? firstWhy.c_str() : "");
     ToastF(cGreen, 6000, "Boss Rush: %s, %d bosses. First: %s", g_rush.label.c_str(), g_rush.Total(), g_rush.e[0].name.c_str());
     return 2;  // the menu closes so the game runs and the first request passes its gates
 }
@@ -416,7 +416,7 @@ int RushAct(int item) {
     if (!IsRushItem(item)) return 0;
     RushLoad();
     if (item == kItRushStart) return RushStart(item);
-    if (item == kItRushPreset || item == kItRushDeath || item == kItRushOverlay || item == kItRushCopy) {
+    if (item == kItRushPreset || item == kItRushOverlay || item == kItRushCopy) {
         if (item != kItRushCopy) { g_confirm = -9; RushChange(item, 0); return 1; }
         const auto src = brush::PresetIds(g_rushCopySrc, g_rows);
         if (g_rushCopySrc == brush::kCustom) { snprintf(g_msg, sizeof g_msg, "Pick a preset to copy (Left / Right)."); return 1; }
@@ -492,12 +492,6 @@ bool RushChange(int item, int dir) {
         char w[64];
         snprintf(w, sizeof w, g_rush.Active() ? "Next run: %s (the running run keeps its bosses)." : "Run: %s.", brush::PresetName(g_rushCfg.preset));
         RushSetMsgSaved(w);
-        return true;
-    }
-    if (item == kItRushDeath) {
-        g_rushCfg.onDeath = dir == 0 ? !g_rushCfg.onDeath : dir > 0 ? brush::kDeathEnd : brush::kDeathRetry;
-        if (g_rush.Active()) g_rush.rule = g_rushCfg.onDeath;  // applies to the running run at once
-        RushSetMsgSaved(g_rushCfg.onDeath == brush::kDeathEnd ? "On death: the run ends." : "On death: retry this boss.");
         return true;
     }
     if (item == kItRushOverlay) {

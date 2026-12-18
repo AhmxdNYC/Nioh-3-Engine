@@ -42,11 +42,16 @@ int main(int argc, char** argv) {
     }
     // ---- state file ----
     {
-        Settings s; s.custom = {"R15FF", "R7B35"}; s.preset = kGauntlet; s.onDeath = kDeathEnd; s.overlay = false;
+        Settings s; s.custom = {"R15FF", "R7B35"}; s.preset = kGauntlet; s.overlay = false;
         Settings t;
-        CHECK(LoadText(SaveText(s), t) && t.custom == s.custom && t.preset == kGauntlet && t.onDeath == kDeathEnd && !t.overlay);
+        CHECK(LoadText(SaveText(s), t) && t.custom == s.custom && t.preset == kGauntlet && !t.overlay);
+        CHECK(SaveText(s).find("on_death") == std::string::npos);  // the death setting is gone
+        Settings o;  // a v1 file with on_death: the line is ignored, the rest still loads
+        CHECK(LoadText("preset=dlc\non_death=retry\noverlay=0\n", o) && o.preset == kDlc && !o.overlay);
+        Settings o2;
+        CHECK(!LoadText("on_death=end\n", o2) && o2.preset == kStory && o2.overlay);
         Settings d;
-        CHECK(!LoadText("junk\nfoo=bar\npreset=nope\non_death=maybe\n", d) && d.preset == kStory && d.onDeath == kDeathRetry && d.overlay && d.custom.empty());
+        CHECK(!LoadText("junk\nfoo=bar\npreset=nope\non_death=maybe\n", d) && d.preset == kStory && d.overlay && d.custom.empty());
         CHECK(LoadText("preset = custom\ncustom = A1 | B2 | A1\n", d) && d.preset == kCustom && d.custom == (V{"A1", "B2"}));
     }
     // ---- presets from a synthetic catalogue ----
@@ -103,18 +108,18 @@ int main(int argc, char** argv) {
     // ---- run state ----
     {
         Run r;
-        CHECK(!Begin(r, {}, "x", kDeathRetry, 10) && r.phase == kIdle);
+        CHECK(!Begin(r, {}, "x", 10) && r.phase == kIdle);
         std::vector<Entry> es(3);
         es[0].id = "A"; es[0].name = "Alpha"; es[1].id = "B"; es[1].name = "Beta"; es[2].id = "C"; es[2].name = "Gamma";
-        CHECK(Begin(r, es, "Main story", kDeathRetry, 1000) && r.Active() && r.phase == kQueued && r.cur == 0 && r.Total() == 3);
-        CHECK(!Begin(r, es, "again", kDeathRetry, 1001));  // one run at a time
+        CHECK(Begin(r, es, "Main story", 1000) && r.Active() && r.phase == kQueued && r.cur == 0 && r.Total() == 3);
+        CHECK(!Begin(r, es, "again", 1001));  // one run at a time
         CHECK(WantPost(r, 1000));
         Posted(r, 1100);
         CHECK(r.phase == kStarting && !WantPost(r, 2000) && !StartTimedOut(r, 1100 + kStartTimeoutMs) && StartTimedOut(r, 1101 + kStartTimeoutMs));
         Started(r);
         CHECK(r.phase == kFighting);
-        CHECK(Died(r, 5000) && r.Active() && r.deaths == 1 && r.e[0].deaths == 1);  // retry: the run goes on
         CHECK(Won(r, 61000) && r.phase == kQueued && r.cur == 1 && r.e[0].cleared && r.e[0].splitMs == 60000);
+        CHECK(NextInSecs(r, 61000) == 4 && NextInSecs(r, 61001) == 4 && NextInSecs(r, 62000) == 3 && NextInSecs(r, 64001) == 1 && NextInSecs(r, 65000) == 0);  // Next: in 4..1
         CHECK(!WantPost(r, 61000) && WantPost(r, 61000 + kBetweenMs) && r.Segment(62000) == 1000 && r.Elapsed(62000) == 61000);
         CHECK(!Won(r, 62000) && !Died(r, 62000));  // queued: no fight to win or die in
         Posted(r, 66000); Started(r);
@@ -124,17 +129,25 @@ int main(int argc, char** argv) {
         CHECK(r.Current() && r.Current()->id == "C" && r.Segment(200000) == 0);
         Finish(r, kAborted, 300000, "late");  // a finished run stays finished
         CHECK(r.outcome == kCleared && r.tEnd == 101000);
-        // on death: end the run
-        CHECK(Begin(r, es, "Gauntlet", kDeathEnd, 5) && r.phase == kQueued && r.deaths == 0 && r.Cleared() == 0);
+        // a death always ends the run, and nothing afterwards (the game's retry, Training's auto-retry, a later kill) continues it
+        CHECK(Begin(r, es, "Gauntlet", 5) && r.phase == kQueued && r.deaths == 0 && r.Cleared() == 0);
         Posted(r, 10); Started(r);
         CHECK(Won(r, 20) && r.cur == 1);
         Posted(r, 30); Started(r);
-        CHECK(Died(r, 40) && r.phase == kDone && r.outcome == kDiedEnd && r.e[1].deaths == 1 && r.Cleared() == 1 && strstr(r.why, "Beta"));
+        CHECK(Died(r, 40) && r.phase == kDone && !r.Active() && r.outcome == kDiedEnd && r.e[1].deaths == 1 && r.Cleared() == 1);
+        CHECK(!strcmp(r.why, "Died to Beta (2/3)") && !strcmp(OutcomeText(r.outcome), "Died") && r.Elapsed(99999) == 35);
+        CHECK(!Died(r, 50) && !Won(r, 60) && !WantPost(r, 99999) && NextInSecs(r, 41) == 0);
+        Posted(r, 70); Started(r);
+        CHECK(r.phase == kDone && r.cur == 1 && r.Cleared() == 1 && r.deaths == 1);
+        // a death on the first boss, still starting
+        CHECK(Begin(r, es, "Custom", 100) && WantPost(r, 100));
+        Posted(r, 110);
+        CHECK(Died(r, 120) && r.outcome == kDiedEnd && !strcmp(r.why, "Died to Alpha (1/3)"));
         // abort while queued, then a fresh run
-        CHECK(Begin(r, es, "Custom", kDeathRetry, 50));
+        CHECK(Begin(r, es, "Custom", 50) && !Died(r, 55) && r.Active());  // queued: no fight to die in
         Finish(r, kAborted, 60, "ended from the menu");
         CHECK(r.phase == kDone && r.outcome == kAborted && !strcmp(OutcomeText(r.outcome), "Ended") && !strcmp(r.why, "ended from the menu"));
-        CHECK(Begin(r, es, "Custom", 7, 70) && r.rule == kDeathRetry);  // an unknown rule is Retry
+        CHECK(Begin(r, es, "Custom", 70) && r.Active());
     }
     // ---- win observer ----
     {
