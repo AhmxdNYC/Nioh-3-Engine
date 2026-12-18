@@ -6,7 +6,7 @@
 // ([45B9E58]+760h == 3) at 20 Hz. Per load: total, set->ready / ready->clear, process disk reads (GetProcessIoCounters), process
 // CPU-s, inflate CPU-s when [Profiler] LoadStats is on, and the asset counts below. One "LOADTIME #n" log line per load.
 //
-// ASSETS ([Debug] AssetLog = 1 default: failures + 30 s summary; 2 = verbose; 0 = no hooks). Signatures (assetlog_core.h,
+// ASSETS ([Debug] AssetLog, default 0 = no hooks; 1 = failures + 30 s summary; 2 = verbose; menu row: SetMode). Signatures (assetlog_core.h,
 // unique on 3.00.02 and 3.00.01) locate three game functions; their E8 call sites are retargeted:
 //   Create (5 sites): C++ pass-through, timed; hash via the game's own HashOf (the one its "can't create resource" line uses),
 //                     type = req+8. Records FAIL (result 0), SLOW (>= 250 ms), MODDED (hash belongs to an enabled Mod Forge outfit).
@@ -26,6 +26,13 @@ struct StartInfo {
     uintptr_t base = 0;                // Nioh3.exe image base (code already decrypted)
 };
 void Start(const StartInfo& info);
+
+// Mod menu row "Asset loading log" (Report tab + Debug and logging page; dllmain LiveTuning key "AssetLog"): 0 Off, 1 Basic,
+// 2 Verbose. Applied by the poller thread on its next 50 ms tick that is not inside a level load; the first switch to >= 1
+// installs the hooks exactly as Start would have. Off later stops recording (the hooks stay as pass-throughs until restart).
+// false (reply says "takes effect after restart") when Start has not run / the poller thread is missing.
+bool SetMode(int mode, char* reply, size_t n);
+int Mode();
 
 // crashreport sections. crash = true on the crash path (no locks waited on, static data only).
 size_t LoadTimesText(char* out, size_t cap, bool crash);

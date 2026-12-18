@@ -1215,10 +1215,14 @@ static bool PutConfigRows(P& put, Row (&body)[128], int& nb, int& selRow, const 
         // #13296: value only (ON / OFF pill for switches); how it applies is in the explanation below the list
         // #106442: Auto button style shows what it resolved to, e.g. "Auto (Xbox)", so the player can tell Auto from a pinned Xbox
         char shown[64];
+        const bool assetLog = IsAssetLogDef(d);
         if (!strcmp(d.key, "ButtonStyle") && !_stricmp(v.text.c_str(), "Auto"))
             snprintf(shown, sizeof(shown), "Auto (%s)", StyleName(menu_style::g_btnStyle));
+        else if (assetLog)  // [Debug] AssetLog 0 / 1 / 2
+            snprintf(shown, sizeof(shown), "%s", v.text == "1" ? "Basic" : v.text == "2" ? "Verbose" : v.text == "0" ? "Off" : setting_ui::Shown(d, v.text));
         else snprintf(shown, sizeof(shown), "%.48s", setting_ui::Shown(d, v.text));
         snprintf(text, sizeof(text), "%s%s", shown, d.kind == setting_ui::Kind::Manual ? "  (ini only)"
+            : assetLog && g_assetLogRestart && v.changed ? "  (takes effect after restart)"
             : v.changed ? (d.apply == setting_ui::Apply::NextLaunch ? "  * restart to apply" : "  * changed") : "");
         if (id == g_sel) selRow = nb;
         put(body, nb, 128, lab, "", text, id == g_sel ? cWhite : cGray,
@@ -1619,6 +1623,7 @@ static void ExplainPageRows(char (&what)[320], char (&effect)[320]) {
         snprintf(what, sizeof(what), "[%s] %s: %s", d.section, d.key, d.help);
         snprintf(effect, sizeof(effect), "%s", d.kind == setting_ui::Kind::Manual ? "Edit in Nioh 3 Mod Forge or INI file."
             : index == g_configReplyRow ? g_configReply : d.apply == setting_ui::Apply::NextLaunch ? "Applies at next launch. Edit, save to ini, then restart."
+            : IsAssetLogDef(d) ? "Applies now (waits for any load to finish); saved when the menu closes. Load times are always in the Report."
             : "Applies live when active.");
     }
 }

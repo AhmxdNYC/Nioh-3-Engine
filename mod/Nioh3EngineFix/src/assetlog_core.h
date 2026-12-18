@@ -219,8 +219,9 @@ inline void Num(char* b, size_t cap, float v, const char* fmt) {
 }
 
 // "-- loading times --" body. drive = "C: SSD (NVMe)" etc.; hooks = asset hooks on (else the slowest list says why it is empty).
+// mode = [Debug] AssetLog now; 0 adds a one-line hint on how to get the per-asset detail (-1 = unknown, no hint).
 inline size_t LoadTimesText(char* buf, size_t cap, const LoadRec* rec, int n, int total, const char* drive, const Event* slow,
-                            int nSlow, bool hooks, uint32_t nowMs) {
+                            int nSlow, bool hooks, uint32_t nowMs, int mode = -1) {
     Out o(buf, cap);
     o.F("  game drive: %s | loads this session: %d%s\r\n", drive && drive[0] ? drive : "unknown", total,
         total > n ? " (oldest not shown)" : "");
@@ -256,6 +257,8 @@ inline size_t LoadTimesText(char* buf, size_t cap, const LoadRec* rec, int n, in
     } else {
         o.F("  slowest assets: %s\r\n", hooks ? "(none recorded yet)" : "(asset hooks off: [Debug] AssetLog = 0 or not found on this build)");
     }
+    if (mode == 0)
+        o.F("  more detail: mod menu > Report tab > \"Asset loading log\" = Basic, play until a slow load, then send a Report right after.\r\n");
     return o.n;
 }
 

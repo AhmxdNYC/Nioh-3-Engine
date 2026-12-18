@@ -187,6 +187,10 @@ void SyncConfigFromLive(int id) {
 }
 char g_configReply[256] = "";
 int g_configReplyRow = -1;
+// [Debug] AssetLog row: 1 when the live setter refused (no host / assetlog not started) - the row then reads
+// "(takes effect after restart)". The setter normally turns it on live between loads (assetlog::SetMode).
+int g_assetLogRestart = 0;
+inline bool IsAssetLogDef(const setting_ui::Def& d) { return !strcmp(d.section, "Debug") && !strcmp(d.key, "AssetLog"); }
 void LogItem(int id);
 void ApplyConfigValue(int index) {
     if (index < 0 || index >= kConfigN) return;
@@ -266,6 +270,10 @@ void ApplyConfigValue(int index) {
             g_cfg.scale = (float)atof(v.c_str());
             snprintf(g_configReply, sizeof(g_configReply), "Menu text size applies now; 0 = auto. Save to keep it.");
         }
+    } else if (d.apply == setting_ui::Apply::TuningLive && IsAssetLogDef(d)) {  // assetlog::SetMode via dllmain LiveTuning
+        g_assetLogRestart = !(g_host.tuning && g_host.tuning(d.liveKey, v.c_str(), g_configReply, sizeof(g_configReply)));
+        if (g_assetLogRestart && (!g_host.tuning || !g_configReply[0] || !strncmp(g_configReply, "Next launch", 11)))
+            snprintf(g_configReply, sizeof(g_configReply), "Asset loading log takes effect after restart. Save to keep it.");
     } else if (d.apply == setting_ui::Apply::TuningLive && g_host.tuning) {
         // Install-with-switch-off (2) means OFF now, install OFF on the next launch.
         const char* live = !strcmp(d.section, "Patches") && v == "2" ? "0" : v.c_str();
