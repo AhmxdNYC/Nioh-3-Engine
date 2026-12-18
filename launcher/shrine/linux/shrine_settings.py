@@ -120,6 +120,11 @@ class SettingItem:
     apply_note: str = "Applies on next launch"
     experimental: bool = False
     needs_engine_signal: bool = False
+    toggle_true: str = "1"
+    toggle_false: str = "0"
+    is_yaml: bool = False
+    yaml_path_key: str = ""
+    yaml_fallback_path: str = ""
 
     @property
     def is_modified(self) -> bool:
@@ -132,9 +137,9 @@ class SettingItem:
         return all(w in hay for w in query.lower().split())
 
     def display_value(self) -> str:
-        cur = self.value or ""
+        cur = (self.value or "").strip()
         if self.kind == "toggle":
-            return "On" if cur in ("1", "true", "True") else "Off"
+            return "On" if cur.lower() in ("1", "true", "on", "yes", self.toggle_true.lower()) else "Off"
         if self.kind == "choice":
             for raw, lbl in self.choices:
                 if raw.lower() == cur.lower():
@@ -151,6 +156,7 @@ class SettingCategory:
     ini_display: str
     needs_engine_signal: bool = False
     items: List[SettingItem] = field(default_factory=list)
+    chart_files: List[Tuple[str, str]] = field(default_factory=list)
 
 
 @dataclass
@@ -462,6 +468,249 @@ class SettingsStore:
             self._load_catalog_mod(cat, "Nioh3BossRematch", "Boss Rematch", br_ini, self._rel(br_ini), False, get_val)
         self._load_manifests(get_val)
         self._load_installed_mod_inis()
+        self._load_community_yaml_and_charts()
+
+    def _load_community_yaml_and_charts(self) -> None:
+        """Generic community YAML (including hex-catalog SkillConfig) + PNG reference chart discovery."""
+        import re as _re
+
+        def is_hex4(s: str) -> bool:
+            return len(s) == 4 and all(c in "0123456789abcdefABCDEF" for c in s)
+
+        def humanize(raw: str) -> str:
+            s = _re.sub(r"[_\-]+", " ", raw or "").strip()
+            s = _re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", s)
+            return " ".join(w[:1].upper() + w[1:] for w in s.split()) if s else ""
+
+        def parse_catalog_line(comment: str) -> Optional[Tuple[str, str]]:
+            c = (comment or "").strip()
+            if len(c) < 7 or not is_hex4(c[:4]) or c[4:6] != "  ":
+                return None
+            rest = c[4:].lstrip(" ")
+            nm = rest.split("  ", 1)[0].strip()
+            if not nm:
+                return None
+            if nm == "?":
+                nm = f"Move {c[:4]}"
+            return (c[:4], nm)
+
+        def parse_inline_hex(comment: str) -> List[Tuple[str, str]]:
+            res: List[Tuple[str, str]] = []
+            low = (comment or "").lower()
+            for tag in ("default:", "also:"):
+                pos = 0
+                while True:
+                    p = low.find(tag, pos)
+                    if p < 0:
+                        break
+                    a = p + len(tag)
+                    while a < len(comment) and comment[a] == " ":
+                        a += 1
+                    if a + 4 <= len(comment) and is_hex4(comment[a : a + 4]) and (a + 4 == len(comment) or comment[a + 4] == " "):
+                        cid = comment[a : a + 4]
+                        na = a + 4
+                        while na < len(comment) and comment[na] == " ":
+                            na += 1
+                        ne = len(comment)
+                        for stop in ("   ", "  also:", "  default:", " [L2_RENAME"):
+                            sp = comment.find(stop, na)
+                            if 0 <= sp < ne:
+                                ne = sp
+                        nm = comment[na:ne].strip()
+                        par = nm.find(" (")
+                        if par >= 3:
+                            nm = nm[:par].strip()
+                        if nm:
+                            res.append((cid, nm))
+                    pos = a
+            return res
+
+        def clean_slot_label(comment: str) -> str:
+            cut = len(comment or "")
+            for stop in ("   ", " default:", " also:", " [L2_RENAME"):
+                sp = (comment or "").find(stop)
+                if 0 <= sp < cut:
+                    cut = sp
+            return (comment or "")[:cut].strip()
+
+        def find_comment_idx(rest: str) -> int:
+            in_s = in_d = False
+            for i, ch in enumerate(rest):
+                if ch == "'" and not in_d:
+                    in_s = not in_s
+                elif ch == '"' and not in_s:
+                    in_d = not in_d
+                elif ch == "#" and not in_s and not in_d and (i == 0 or rest[i - 1] in (" ", "\t")):
+                    return i
+            return -1
+
+        def parse_yaml_cat(full: str, mod_name: str, tab_name: str, is_secondary: bool) -> Optional[SettingCategory]:
+            try:
+                if os.lstat(full).st_size <= 0 or os.lstat(full).st_size > 524288:
+                    return None
+                with open(full, "rb") as fh:
+                    text, _ = lib._decode_ini_bytes(fh.read())
+            except OSError:
+                return None
+            rel = self._rel(full)
+            cat = SettingCategory(f"Yaml:{rel}", tab_name, "Installed Mods", full, rel, False)
+            stack: List[Tuple[int, str]] = []
+            group_cat: List[Tuple[str, str]] = []
+            seen_secs = set()
+            for raw in text.splitlines():
+                ind = len(raw) - len(raw.lstrip(" "))
+                tr = raw[ind:].rstrip()
+                if not tr:
+                    continue
+                if tr.startswith("#"):
+                    if stack:
+                        pair = parse_catalog_line(tr[1:])
+                        if pair:
+                            group_cat.append(pair)
+                    continue
+                if tr[0] in ("-", "\t", "{", "[") or ":" not in tr:
+                    continue
+                colon = tr.index(":")
+                key = tr[:colon].strip()
+                if not key:
+                    continue
+                prev_d = len(stack)
+                while stack and stack[-1][0] >= ind:
+                    stack.pop()
+                if len(stack) < prev_d and not stack:
+                    group_cat.clear()
+                rest = tr[colon + 1 :]
+                ci = find_comment_idx(rest)
+                val = (rest[:ci] if ci >= 0 else rest).strip()
+                cmt = rest[ci + 1 :].strip() if ci >= 0 else ""
+                if not val:
+                    if not stack:
+                        group_cat.clear()
+                    stack.append((ind, key))
+                    seen_secs.add(key)
+                    continue
+                if val in ("|", ">") or val.startswith(("{", "[")):
+                    continue
+                ypath = ".".join([s[1] for s in stack] + [key])
+                sec_lbl = " › ".join(humanize(s[1]) for s in stack) if stack else "General"
+                item = SettingItem(
+                    id=f"Yaml:{rel}:{ypath}", source=mod_name, ini_path=full, ini_display=rel,
+                    section=sec_lbl, key=key, label=humanize(key), help=cmt,
+                    default=val, value=val, kind="manual", live=False,
+                    apply_note=f"Saved to {rel}", is_yaml=True, yaml_path_key=ypath, yaml_fallback_path=full,
+                )
+                inl_pairs = parse_inline_hex(cmt)
+                if (val == "0" or is_hex4(val)) and (group_cat or inl_pairs):
+                    seen_ids: Dict[str, int] = {}
+                    choices: List[Tuple[str, str]] = []
+                    def add_opt(oid: str, olbl: str) -> None:
+                        k = oid.lower()
+                        if k in seen_ids:
+                            idx = seen_ids[k]
+                            if choices[idx][1].lower() == choices[idx][0].lower() and olbl:
+                                choices[idx] = (choices[idx][0], olbl)
+                            return
+                        seen_ids[k] = len(choices)
+                        choices.append((oid, olbl or oid))
+                    add_opt("0", "Off")
+                    for oid, olbl in inl_pairs:
+                        add_opt(oid, olbl)
+                    for oid, olbl in group_cat:
+                        add_opt(oid, olbl)
+                    if val != "0":
+                        add_opt(val, val)
+                    if inl_pairs and "default:" in cmt.lower():
+                        item.default = inl_pairs[0][0]
+                    sl = clean_slot_label(cmt)
+                    if sl:
+                        item.label = sl
+                    item.kind = "choice"
+                    item.choices = choices
+                elif val.lower() in ("on", "off"):
+                    item.kind, item.toggle_true, item.toggle_false = "toggle", "on", "off"
+                elif val.lower() in ("yes", "no"):
+                    item.kind, item.toggle_true, item.toggle_false = "toggle", "yes", "no"
+                elif val.lower() in ("true", "false"):
+                    item.kind, item.toggle_true, item.toggle_false = "toggle", "true", "false"
+                else:
+                    try:
+                        iv = int(val)
+                        item.kind, item.lo, item.hi, item.step = "number", min(0, iv - 100), max(1000, iv + 100), 1
+                    except ValueError:
+                        pass
+                cat.items.append(item)
+
+            # Cross-sibling hex choice label enrichment
+            sec_names: Dict[str, Dict[str, str]] = {}
+            for it in cat.items:
+                if it.kind != "choice":
+                    continue
+                sm = sec_names.setdefault(it.section.lower(), {})
+                for oid, olbl in it.choices:
+                    if olbl and olbl.lower() != oid.lower():
+                        sm[oid.lower()] = olbl
+            for it in cat.items:
+                if it.kind != "choice":
+                    continue
+                sm = sec_names.get(it.section.lower(), {})
+                it.choices = [(oid, sm.get(oid.lower(), olbl) if olbl.lower() == oid.lower() else olbl) for oid, olbl in it.choices]
+
+            if is_secondary and (len(seen_secs) < 2 or len(cat.items) < 4):
+                return None
+            return cat if cat.items else None
+
+        folders: List[Tuple[str, str]] = []
+        seen_dirs = set()
+        def add_dir(disp: str, dpath: str) -> None:
+            if dpath and os.path.isdir(dpath) and not lib._is_link(dpath):
+                norm = os.path.normcase(os.path.abspath(dpath))
+                if norm not in seen_dirs:
+                    seen_dirs.add(norm)
+                    folders.append((disp, os.path.abspath(dpath)))
+
+        add_dir("Nioh 3 Skill Mod", os.path.join(self.root, "Nioh3SkillMod"))
+        for fn in sorted(os.listdir(self.root), key=str.lower):
+            if not fn.lower().endswith(".asi"):
+                continue
+            stem = os.path.splitext(fn)[0]
+            if stem.lower().startswith("nioh3engine") or stem.lower() in ("nioh3training", "nioh3bossrematch", "nioh3camkiprobe"):
+                continue
+            disp = "Nioh 3 Skill Mod" if stem.lower() == "nioh3skillmod" else humanize(stem)
+            add_dir(disp, os.path.join(self.root, stem))
+
+        for mod_name, dpath in folders:
+            mod_cats: List[SettingCategory] = []
+            try:
+                entries = sorted(os.listdir(dpath), key=str.lower)
+            except OSError:
+                continue
+            yamls = [fn for fn in entries if fn.lower().endswith((".yaml", ".yml")) and "default" not in fn.lower()]
+            # Primary config matching folder name first
+            yamls.sort(key=lambda fn: (0 if os.path.splitext(fn)[0].lower() in os.path.basename(dpath).lower() else 1, fn.lower()))
+            for fn in yamls:
+                full = os.path.join(dpath, fn)
+                if not os.path.isfile(full) or lib._is_link(full):
+                    continue
+                tname = "Options" if not mod_cats else humanize(_re.sub(r"[_\-][vV]\d+(?:\.\d+)*$", "", os.path.splitext(fn)[0]))
+                c = parse_yaml_cat(full, mod_name, tname, bool(mod_cats))
+                if c:
+                    mod_cats.append(c)
+            pngs = [fn for fn in entries if fn.lower().endswith(".png") and os.path.isfile(os.path.join(dpath, fn)) and not lib._is_link(os.path.join(dpath, fn))]
+            pngs.sort(key=lambda fn: (0 if "samurai" in fn.lower() else 1, fn.lower()))
+            if pngs:
+                rel_d = self._rel(dpath)
+                cc = SettingCategory(
+                    f"Charts:{rel_d}", "Charts", mod_name, os.path.join(dpath, pngs[0]),
+                    f"{rel_d} ({len(pngs)} PNG chart{'' if len(pngs) == 1 else 's'})", False,
+                    chart_files=[(_re.sub(r"^[vV]\d+(?:\.\d+)*[_\-\s]+", "", os.path.splitext(fn)[0]).replace("_", " ").replace("-", " ").strip() or "Chart", os.path.join(dpath, fn)) for fn in pngs],
+                )
+                mod_cats.append(cc)
+            if len(mod_cats) >= 2:
+                for c in mod_cats:
+                    c.group = mod_name
+            elif len(mod_cats) == 1 and not mod_cats[0].chart_files:
+                mod_cats[0].name = mod_name
+            self.categories.extend(mod_cats)
 
     def _load_installed_mod_inis(self) -> None:
         """Auto-discover installed mod INIs (cancel.ini, nioh3fps.ini, plugins/*.ini) under Installed Mods."""
@@ -766,6 +1015,63 @@ class SettingsStore:
             cat.items.append(item)
         return cat
 
+    def _write_yaml_atomic(self, target_path: str, fallback_path: str, edits: List[Tuple[str, str]]) -> None:
+        lib._ensure_inside_root(self.root, target_path, "The YAML path leaves the game folder.")
+        src = target_path if os.path.isfile(target_path) else fallback_path
+        if not src or not os.path.isfile(src) or lib._is_link(src):
+            raise lib.ShrineError("Cannot locate YAML file to update.")
+        with open(src, "rb") as fh:
+            text, enc = lib._decode_ini_bytes(fh.read())
+        nl = "\r\n" if "\r\n" in text else "\n"
+        emap = {k.lower(): v for k, v in edits if k}
+        lines = text.splitlines()
+        stack: List[Tuple[int, str]] = []
+        for i, raw in enumerate(lines):
+            ind = len(raw) - len(raw.lstrip(" "))
+            tr = raw[ind:].rstrip()
+            if not tr or tr.startswith("#") or ":" not in tr:
+                continue
+            colon = tr.index(":")
+            key = tr[:colon].strip()
+            if not key:
+                continue
+            while stack and stack[-1][0] >= ind:
+                stack.pop()
+            raw_colon = ind + colon
+            after = raw_colon + 1
+            in_s = in_d = False
+            cidx = -1
+            for j in range(after, len(raw)):
+                ch = raw[j]
+                if ch == "'" and not in_d:
+                    in_s = not in_s
+                elif ch == '"' and not in_s:
+                    in_d = not in_d
+                elif ch == "#" and not in_s and not in_d and (j == after or raw[j - 1] in (" ", "\t")):
+                    cidx = j
+                    break
+            vslice = (raw[after:cidx] if cidx >= 0 else raw[after:]).strip()
+            if not vslice:
+                stack.append((ind, key))
+                continue
+            pkey = ".".join([s[1] for s in stack] + [key]).lower()
+            if pkey in emap:
+                nv = emap[pkey]
+                vstart = after
+                while vstart < len(raw) and raw[vstart] in (" ", "\t"):
+                    vstart += 1
+                prefix = (raw[:after] + " ") if vstart == after else raw[:vstart]
+                tail = ""
+                if cidx >= 0:
+                    vend = cidx
+                    while vend > vstart and raw[vend - 1] in (" ", "\t"):
+                        vend -= 1
+                    pad = max(2, (cidx - vend) + (max(0, vend - vstart) - len(nv)))
+                    tail = (" " * pad) + raw[cidx:]
+                lines[i] = prefix + nv + tail
+        out_text = nl.join(lines) + nl
+        lib._write_bytes_atomic(self.root, target_path, lib._encode_ini_text(out_text, enc), "YAML path is a link.")
+
     def set_value(self, item: SettingItem, new_value: str) -> SaveOutcome:
         if item.kind == "manual":
             raise lib.ShrineError(f"{item.label} is a manual INI setting.")
@@ -777,8 +1083,12 @@ class SettingsStore:
                 raise lib.ShrineError(f"Invalid numeric value for {item.label}.")
             val = format_number(item, num)
         elif item.kind == "toggle":
-            val = "1" if val.lower() in ("1", "true", "on") else "0"
-        write_ini_atomic(self.root, item.ini_path, [(item.section, item.key, val)])
+            turn_on = val.lower() in ("1", "true", "on", "yes", item.toggle_true.lower())
+            val = item.toggle_true if turn_on else item.toggle_false
+        if item.is_yaml:
+            self._write_yaml_atomic(item.ini_path, item.yaml_fallback_path, [(item.yaml_path_key, val)])
+        else:
+            write_ini_atomic(self.root, item.ini_path, [(item.section, item.key, val)])
         item.value = val
         running = is_game_running()
         wrote_trigger = False
@@ -793,10 +1103,18 @@ class SettingsStore:
         return SaveOutcome(running, running and item.live, wrote_trigger, msg)
 
     def reset_category(self, category: SettingCategory) -> SaveOutcome:
-        edits = [(it.section, it.key, it.default) for it in category.items if it.kind != "manual"]
-        if not edits:
-            return SaveOutcome(is_game_running(), False, False, f"{category.name} has no editable settings.")
-        write_ini_atomic(self.root, category.ini_path, edits)
+        is_yaml = any(it.is_yaml for it in category.items)
+        if is_yaml:
+            yedits = [(it.yaml_path_key, it.default) for it in category.items if it.kind != "manual" and it.is_yaml]
+            if not yedits:
+                return SaveOutcome(is_game_running(), False, False, f"{category.name} has no editable settings.")
+            fb = next((it.yaml_fallback_path for it in category.items if it.yaml_fallback_path), category.ini_path)
+            self._write_yaml_atomic(category.ini_path, fb, yedits)
+        else:
+            edits = [(it.section, it.key, it.default) for it in category.items if it.kind != "manual"]
+            if not edits:
+                return SaveOutcome(is_game_running(), False, False, f"{category.name} has no editable settings.")
+            write_ini_atomic(self.root, category.ini_path, edits)
         any_live = False
         needs_sig = False
         for it in category.items:

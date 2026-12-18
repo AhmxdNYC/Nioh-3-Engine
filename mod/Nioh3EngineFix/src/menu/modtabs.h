@@ -10,6 +10,7 @@
 #include "../../../shared/n3manifest.h"
 #include "../../../shared/n3modlist.h"
 #include "../../../shared/n3autocfg.h"  // TASK #197722: tabs from other people's ini/yaml
+#include "modcharts.h"                  // Auto PNG reference chart viewer for community mods
 
 namespace modtabs {
 struct Tab {
@@ -18,6 +19,15 @@ struct Tab {
     std::string title;  // tab title after [MenuNames]
     // TASK #197722 (rule #197699): a mod that is not ours and has no manifest: rows come from its own settings file
     bool autoTab = false;
+    bool chartTab = false;           // auto-discovered PNG reference charts viewer sub-tab
+    bool pagedSections = false;      // large config (>80 items, >=2 headers): Row 0 filters by section
+    int secIdx = 0;                  // active section index when pagedSections is true
+    std::vector<int> secHeaders;     // indices into items[] of each section header
+    std::vector<int> visMap;         // visible row -> items[] index (-1 for Row 0 section stepper)
+    std::vector<std::wstring> chartPaths;
+    std::vector<std::string> chartLabels;
+    int chartIdx = 0;                // active PNG chart index when chartTab is true
+    std::string subTitle;            // short sub-tab title when a mod has 2+ sub-tabs (e.g. "Options", "SkillConfig", "Charts")
     int groupRank = 4;               // 0=EngineFix, 1=QoL & Visuals, 2=HUD & Meters, 3=Combat & Practice, 4=Installed Mods
     std::string group;               // group label matching Mod Forge pack/sub-pack
     std::string file;                // that file's name (ini or yaml), for the parser and the notes
@@ -83,9 +93,38 @@ inline std::string BuiltinGroup(const std::string& name) {
 inline int TabGroupRank(int i) { return i >= 0 && i < (int)g_tabs.size() ? g_tabs[i].groupRank : 4; }
 inline const char* TabGroupName(int i) { return i >= 0 && i < (int)g_tabs.size() && !g_tabs[i].group.empty() ? g_tabs[i].group.c_str() : "Installed Mods"; }
 inline bool IsAutoHeader(int tab, int row) {
-    return tab >= 0 && tab < (int)g_tabs.size() && g_tabs[tab].autoTab
-        && row >= 0 && row < (int)g_tabs[tab].items.size()
-        && g_tabs[tab].items[row].kind == n3ac::kHeader;
+    if (tab < 0 || tab >= (int)g_tabs.size()) return false;
+    const Tab& t = g_tabs[tab];
+    if (t.chartTab) return row == 4;  // divider header before direct chart list
+    if (!t.autoTab) return false;
+    if (t.pagedSections) {
+        if (row <= 0 || row >= (int)t.visMap.size()) return false;
+        const int ii = t.visMap[row];
+        return ii >= 0 && ii < (int)t.items.size() && t.items[ii].kind == n3ac::kHeader;
+    }
+    return row >= 0 && row < (int)t.items.size() && t.items[row].kind == n3ac::kHeader;
+}
+inline bool IsChartTab(int tab) { return tab >= 0 && tab < (int)g_tabs.size() && g_tabs[tab].chartTab; }
+inline std::wstring ActiveChartPath(int tab) {
+    if (!IsChartTab(tab)) return L"";
+    const Tab& t = g_tabs[tab];
+    if (t.chartPaths.empty()) return L"";
+    const int ci = std::clamp(t.chartIdx, 0, (int)t.chartPaths.size() - 1);
+    return t.chartPaths[ci];
+}
+inline bool IsAutoStepper(int tab, int row) {
+    if (tab < 0 || tab >= (int)g_tabs.size()) return false;
+    const Tab& t = g_tabs[tab];
+    if (t.chartTab) return row >= 0 && row <= 3;
+    if (t.autoTab) {
+        if (t.pagedSections && row == 0) return true;
+        const int ii = t.pagedSections ? (row < (int)t.visMap.size() ? t.visMap[row] : -1) : row;
+        if (ii >= 0 && ii < (int)t.items.size()) {
+            const auto k = t.items[ii].kind;
+            return k == n3ac::kInt || k == n3ac::kFloat || k == n3ac::kEnum;
+        }
+    }
+    return false;
 }
 inline char g_note[200] = "";
 inline std::wstring g_dirOverride;  // tests: a fake game folder
@@ -210,33 +249,119 @@ inline bool IsSettingsName(const std::wstring& name) {
     const std::string l = n3m::Lower(N(name));
     return l.find("default") == std::string::npos && l != "nioh3engine.ini" && l != "manifest.ini" && l.find("loadout") == std::string::npos;
 }
-// The mod's settings file: <dir>\<stem>.ini, else in <dir>\<stem>\ (or its own Mods folder) the one ini/yaml whose name is
-// part of the mod's name (Nioh3SkillMod -> SkillMod.yaml), else the only one there. Templates (*default*) never count.
-inline std::wstring FindSettings(const std::wstring& dir, const std::string& stem, const std::wstring& ownFolder) {
+inline std::string HumanizeChartName(const std::wstring& filename) {
+    std::string s = StemOf(filename);
+    // Strip leading version prefix like "v1.9_" or "v2.0.1-"
+    if (s.size() > 3 && (s[0] == 'v' || s[0] == 'V') && std::isdigit((unsigned char)s[1])) {
+        size_t p = 1;
+        while (p < s.size() && (std::isdigit((unsigned char)s[p]) || s[p] == '.')) ++p;
+        if (p < s.size() && (s[p] == '_' || s[p] == '-' || s[p] == ' ')) s = s.substr(p + 1);
+    }
+    for (char& c : s) if (c == '_' || c == '-') c = ' ';
+    s = Ascii(s);
+    if (s.size() > 32) s.resize(32);
+    return s.empty() ? "Chart" : s;
+}
+inline std::string HumanizeConfigSubTab(const std::wstring& filename, bool isPrimary) {
+    if (isPrimary) return "Options";
+    std::string s = StemOf(filename);
+    // Strip trailing "_v1.9" or "-v2.0" version suffix
+    const size_t uv = s.rfind("_v");
+    if (uv != std::string::npos && uv + 2 < s.size() && std::isdigit((unsigned char)s[uv + 2])) s.resize(uv);
+    for (char& c : s) if (c == '_' || c == '-') c = ' ';
+    s = Ascii(s);
+    if (s.size() > 20) s.resize(20);
+    return s.empty() ? "Config" : s;
+}
+// Discovers ALL settings files (primary first, then secondary configs) and ALL .png charts for a community mod.
+inline void FindModAssets(const std::wstring& dir, const std::string& stem, const std::wstring& ownFolder,
+                          std::vector<std::wstring>& configs, std::vector<std::wstring>& pngs) {
+    configs.clear();
+    pngs.clear();
     const std::wstring ws = W(stem);
-    if (GetFileAttributesW((dir + ws + L".ini").c_str()) != INVALID_FILE_ATTRIBUTES) return dir + ws + L".ini";
+    const std::string ms = n3m::Lower(stem);
+    auto addUnique = [](std::vector<std::wstring>& vec, const std::wstring& p) {
+        for (const auto& e : vec) if (_wcsicmp(e.c_str(), p.c_str()) == 0) return;
+        vec.push_back(p);
+    };
+    if (GetFileAttributesW((dir + ws + L".ini").c_str()) != INVALID_FILE_ATTRIBUTES)
+        addUnique(configs, dir + ws + L".ini");
+    std::vector<std::wstring> related, extras;
     for (const std::wstring& sub : {dir + ws + L"\\", ownFolder}) {
         if (sub.empty()) continue;
-        std::vector<std::wstring> all, related;
         WIN32_FIND_DATAW fd;
         HANDLE h = FindFirstFileW((sub + L"*").c_str(), &fd);
         if (h == INVALID_HANDLE_VALUE) continue;
         do {
-            if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || !IsSettingsName(fd.cFileName)) continue;
-            all.push_back(sub + fd.cFileName);
-            const std::string fs = n3m::Lower(StemOf(fd.cFileName)), ms = n3m::Lower(stem);
-            if (fs.size() >= 4 && (ms.find(fs) != std::string::npos || fs.find(ms) != std::string::npos)) related.push_back(sub + fd.cFileName);
-        } while (FindNextFileW(h, &fd) && all.size() < 32);
+            if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+            if (IsSettingsName(fd.cFileName)) {
+                const std::string fs = n3m::Lower(StemOf(fd.cFileName));
+                if (fs.size() >= 4 && (ms.find(fs) != std::string::npos || fs.find(ms) != std::string::npos))
+                    addUnique(related, sub + fd.cFileName);
+                else
+                    addUnique(extras, sub + fd.cFileName);
+            } else if (HasExt(fd.cFileName, L".png")) {
+                addUnique(pngs, sub + fd.cFileName);
+            }
+        } while (FindNextFileW(h, &fd) && (related.size() + extras.size() < 32));
         FindClose(h);
-        if (related.size() == 1) return related[0];
-        if (all.size() == 1) return all[0];
     }
-    return L"";
+    auto sortCI = [](std::vector<std::wstring>& v) {
+        std::sort(v.begin(), v.end(), [](const std::wstring& a, const std::wstring& b) { return _wcsicmp(a.c_str(), b.c_str()) < 0; });
+    };
+    sortCI(related);
+    sortCI(extras);
+    sortCI(pngs);
+    // Prefer Samurai charts before Ninja when both exist, else alphabetical
+    std::stable_sort(pngs.begin(), pngs.end(), [](const std::wstring& a, const std::wstring& b) {
+        const bool sa = n3m::Lower(N(a)).find("samurai") != std::string::npos;
+        const bool sb = n3m::Lower(N(b)).find("samurai") != std::string::npos;
+        return sa && !sb;
+    });
+    for (const auto& p : related) addUnique(configs, p);
+    for (const auto& p : extras) addUnique(configs, p);
+}
+inline std::string SectionCleanName(const std::string& label) {
+    std::string s = Ascii(label);
+    if (s.rfind("-- ", 0) == 0) s = s.substr(3);
+    if (s.size() >= 3 && s.compare(s.size() - 3, 3, " --") == 0) s.resize(s.size() - 3);
+    return n3m::Trim(s);
 }
 inline void RowsFromItems(Tab& t) {
     t.m.rows.clear();
-    for (const auto& it : t.items) {
-        if ((int)t.m.rows.size() >= kModItemMax) break;
+    t.secHeaders.clear();
+    t.visMap.clear();
+    t.pagedSections = false;
+    for (int i = 0; i < (int)t.items.size(); ++i) {
+        if (t.items[i].kind == n3ac::kHeader) t.secHeaders.push_back(i);
+    }
+    if (t.items.size() > 105 && t.secHeaders.size() >= 2) {
+        t.pagedSections = true;
+        t.secIdx = std::clamp(t.secIdx, 0, (int)t.secHeaders.size() - 1);
+        n3m::Row sel;
+        sel.label = "Section";
+        sel.help = "Left / Right to switch weapon or section in " + t.file + ".";
+        t.m.rows.push_back(sel);
+        t.visMap.push_back(-1);
+        const int start = t.secHeaders[t.secIdx] + 1;
+        const int end = (t.secIdx + 1 < (int)t.secHeaders.size()) ? t.secHeaders[t.secIdx + 1] : (int)t.items.size();
+        for (int i = start; i < end && (int)t.m.rows.size() < kModItemMax; ++i) {
+            const auto& it = t.items[i];
+            n3m::Row r;
+            r.label = Ascii(it.label);
+            r.section = it.group;
+            r.key = it.key;
+            std::string help = it.help;
+            if (it.kind != n3ac::kHeader && !n3ac::Editable(it)) help = "Read only here (text). " + help;
+            r.help = Ascii("[" + it.group + "] " + it.key + (help.empty() ? "" : ": " + help));
+            if (it.kind == n3ac::kHeader) r.help = Ascii(it.help);
+            t.m.rows.push_back(r);
+            t.visMap.push_back(i);
+        }
+        return;
+    }
+    for (int i = 0; i < (int)t.items.size() && (int)t.m.rows.size() < kModItemMax; ++i) {
+        const auto& it = t.items[i];
         n3m::Row r;
         r.label = Ascii(it.label);
         r.section = it.group;
@@ -246,7 +371,25 @@ inline void RowsFromItems(Tab& t) {
         r.help = Ascii("[" + it.group + "] " + it.key + (help.empty() ? "" : ": " + help));
         if (it.kind == n3ac::kHeader) r.help = Ascii(it.help);
         t.m.rows.push_back(r);
+        t.visMap.push_back(i);
     }
+}
+inline void RowsFromCharts(Tab& t) {
+    t.m.rows.clear();
+    t.chartIdx = t.chartPaths.empty() ? 0 : std::clamp(t.chartIdx, 0, (int)t.chartPaths.size() - 1);
+    auto add = [&](const std::string& label, const std::string& help) {
+        n3m::Row r;
+        r.label = label;
+        r.help = help;
+        t.m.rows.push_back(r);
+    };
+    add("Chart", "Left / Right to cycle reference chart images in this mod's folder.");
+    add("Zoom", "Fit keeps the full chart visible; 100%-150% zooms in (use Scroll Y to pan).");
+    add("Scroll Y", "Vertical pan when zoomed larger than the screen height.");
+    add("Placement", "Beside Menu keeps the menu uncovered; Center Large maximizes chart size.");
+    add("Reference Charts", "");
+    for (size_t i = 0; i < t.chartLabels.size() && (int)t.m.rows.size() < kModItemMax; ++i)
+        add(t.chartLabels[i], "Press A / click to view " + t.chartLabels[i] + ".");
 }
 inline void AddAuto(const std::wstring& dir, const std::wstring& rel, const std::string& module, const std::wstring& ownFolder) {
     if ((int)g_tabs.size() >= kModTabMax) return;
@@ -254,31 +397,90 @@ inline void AddAuto(const std::wstring& dir, const std::wstring& rel, const std:
     const std::wstring file = bs == std::wstring::npos ? rel : rel.substr(bs + 1);
     const std::wstring modDir = dir + (bs == std::wstring::npos ? L"" : rel.substr(0, bs + 1));
     const std::string stem = StemOf(file);
-    const std::wstring cfg = FindSettings(modDir, stem, ownFolder);
-    if (cfg.empty()) { MLOG("mod tabs: %s has no settings file (ini/yaml), no tab", module.c_str()); return; }
-    Tab t;
-    t.autoTab = true;
+    std::vector<std::wstring> configs, pngs;
+    FindModAssets(modDir, stem, ownFolder, configs, pngs);
+    if (configs.empty() && pngs.empty()) {
+        MLOG("mod tabs: %s has no settings file (ini/yaml) or charts (png), no tab", module.c_str());
+        return;
+    }
+
+    std::vector<Tab> built;
+    n3m::Manifest baseM;
+    baseM.name = stem;
+    baseM.tab = stem.size() > 24 ? stem.substr(0, 24) : stem;
+    const std::string baseTitle = Title(baseM, module);
     const std::string cpack = CustomPackOf(module);
-    t.group = cpack.empty() ? "Installed Mods" : cpack;
-    t.groupRank = cpack.empty() ? 4 : GroupRankOf(cpack);
-    t.ini = cfg;
-    const size_t cs = cfg.rfind(L'\\');
-    t.file = N(cfg.substr(cs + 1));
-    t.module = module;
-    t.m.name = stem;
-    t.m.tab = stem.size() > 24 ? stem.substr(0, 24) : stem;
-    t.m.ini = N(cfg.substr(dir.size()));
-    std::string text;
-    if (!ReadAll(cfg, text)) { MLOG("mod tabs: %s: cannot read %s", module.c_str(), t.m.ini.c_str()); return; }
-    t.items = n3ac::Parse(text, t.file);
-    int edit = 0;
-    for (auto& it : t.items) edit += n3ac::Editable(it);
-    if (edit == 0) { MLOG("mod tabs: %s: %s has no rows we can change, no tab", module.c_str(), t.m.ini.c_str()); return; }
-    RowsFromItems(t);
-    t.title = Title(t.m, module);
-    MLOG("mod tabs: automatic tab '%s' for %s from %s (%d rows, %d changeable)", t.title.c_str(), module.c_str(), t.m.ini.c_str(),
-         (int)t.m.rows.size(), edit);
-    g_tabs.push_back(t);
+
+    for (size_t ci = 0; ci < configs.size() && built.size() < 6; ++ci) {
+        const std::wstring& cfg = configs[ci];
+        std::string text;
+        if (!ReadAll(cfg, text)) continue;
+        const size_t cs = cfg.rfind(L'\\');
+        const std::string fname = N(cfg.substr(cs + 1));
+        auto parsed = n3ac::Parse(text, fname);
+        int edit = 0, heads = 0;
+        for (const auto& it : parsed) {
+            if (it.kind == n3ac::kHeader) ++heads;
+            else edit += n3ac::Editable(it);
+        }
+        if (edit == 0) continue;
+        // Secondary configs (after the primary settings file) must be substantial multi-section configs (e.g. SkillConfig_v1.9.yaml),
+        // skipping tiny unrelated/internal YAML/INI files like Other.yaml.
+        if (!built.empty() && (heads < 2 || edit < 4)) continue;
+        Tab t;
+        t.autoTab = true;
+        t.ini = cfg;
+        t.file = fname;
+        t.module = module;
+        t.m.name = stem;
+        t.m.tab = baseM.tab;
+        t.m.ini = N(cfg.substr(dir.size()));
+        t.items = std::move(parsed);
+        RowsFromItems(t);
+        t.subTitle = HumanizeConfigSubTab(cfg.substr(cs + 1), built.empty());
+        t.title = baseTitle;
+        built.push_back(std::move(t));
+    }
+
+    if (!pngs.empty()) {
+        Tab ct;
+        ct.chartTab = true;
+        ct.module = module;
+        ct.m.name = stem;
+        ct.m.tab = "Charts";
+        ct.m.ini = N(pngs[0].substr(dir.size()));
+        ct.subTitle = "Charts";
+        ct.title = "Charts";
+        for (const auto& p : pngs) {
+            const size_t ps = p.rfind(L'\\');
+            ct.chartPaths.push_back(p);
+            ct.chartLabels.push_back(HumanizeChartName(ps == std::wstring::npos ? p : p.substr(ps + 1)));
+        }
+        RowsFromCharts(ct);
+        built.push_back(std::move(ct));
+    }
+
+    if (built.empty()) {
+        MLOG("mod tabs: %s: no editable rows or charts found, no tab", module.c_str());
+        return;
+    }
+
+    const bool multiSub = built.size() >= 2;
+    for (auto& t : built) {
+        if ((int)g_tabs.size() >= kModTabMax) break;
+        t.group = !cpack.empty() ? cpack : (multiSub ? baseTitle : "Installed Mods");
+        t.groupRank = !cpack.empty() ? GroupRankOf(cpack) : 4;
+        if (multiSub) {
+            t.title = t.subTitle;
+        } else {
+            t.subTitle.clear();
+            t.title = t.chartTab ? (baseTitle + " Charts") : baseTitle;
+            if (t.title.size() > 24) t.title.resize(24);
+        }
+        MLOG("mod tabs: automatic %s tab '%s' (group '%s') for %s (%d rows)",
+             t.chartTab ? "charts" : "config", t.title.c_str(), t.group.c_str(), module.c_str(), (int)t.m.rows.size());
+        g_tabs.push_back(std::move(t));
+    }
 }
 // Not-ours mods: root *.asi, plugins\*.dll (hosted by Nioh3Engine.asi), Mods\<Folder>\*.dll without a manifest.
 // Parked files (.shrine-off) do not match: exact extensions only.
@@ -445,7 +647,7 @@ inline void Load() {
         Tab cur = std::move(g_tabs[i]);
         size_t j = i;
         while (j > 0 && (g_tabs[j - 1].groupRank > cur.groupRank ||
-               (g_tabs[j - 1].groupRank == cur.groupRank && !g_tabs[j - 1].autoTab && cur.autoTab))) {
+               (g_tabs[j - 1].groupRank == cur.groupRank && !(g_tabs[j - 1].autoTab || g_tabs[j - 1].chartTab) && (cur.autoTab || cur.chartTab)))) {
             g_tabs[j] = std::move(g_tabs[j - 1]);
             --j;
         }
@@ -461,7 +663,10 @@ inline void ReadOn() {
     Ensure();
     g_on.assign(g_names.size(), 1);
     for (size_t i = 0; i < g_names.size(); ++i) g_on[i] = GetPrivateProfileIntW(L"Mods", W(g_names[i]).c_str(), 1, EngineIni().c_str()) != 0;
-    for (auto& t : g_tabs) t.title = Title(t.m, t.module);  // a launcher rename shows up the next time the Mods tab opens
+    for (auto& t : g_tabs) {
+        if (!t.subTitle.empty()) t.title = t.subTitle;
+        else if (!t.chartTab) t.title = Title(t.m, t.module);
+    }
 }
 inline void ToggleOn(int i, int dir) {
     if (i < 0 || i >= (int)g_names.size()) return;
@@ -483,6 +688,12 @@ inline void ReadVals(int tab) {
     g_vals.clear();
     if (tab < 0 || tab >= (int)g_tabs.size()) return;
     Tab& t = g_tabs[tab];
+    if (t.chartTab) {
+        RowsFromCharts(t);
+        g_vals.assign(t.m.rows.size(), 0);
+        g_note[0] = 0;
+        return;
+    }
     if (t.autoTab) {
         if (!RefreshAuto(t)) snprintf(g_note, sizeof g_note, "Cannot read %s.", t.m.ini.c_str());
         else g_note[0] = 0;
@@ -493,10 +704,42 @@ inline void ReadVals(int tab) {
         g_vals.push_back(n3m::Clamp(r, (int)GetPrivateProfileIntW(W(r.section).c_str(), W(r.key).c_str(), r.def, t.ini.c_str())));
     g_note[0] = 0;
 }
+inline void ChangeChart(Tab& t, int row, int dir) {
+    if (t.chartPaths.empty()) return;
+    const int n = (int)t.chartPaths.size();
+    if (row == 0) {
+        t.chartIdx = (t.chartIdx + (dir < 0 ? n - 1 : 1)) % n;
+        snprintf(g_note, sizeof g_note, "Viewing %s (%d/%d).", t.chartLabels[t.chartIdx].c_str(), t.chartIdx + 1, n);
+    } else if (row == 1) {
+        modcharts::StepZoom(dir);
+        snprintf(g_note, sizeof g_note, "Chart zoom: %s.", modcharts::ZoomName(modcharts::g_st.zoomIdx));
+    } else if (row == 2) {
+        modcharts::StepScroll(dir);
+        snprintf(g_note, sizeof g_note, "Chart vertical pan: %d%%.", modcharts::g_st.scrollPct);
+    } else if (row == 3) {
+        modcharts::StepPlace(dir);
+        snprintf(g_note, sizeof g_note, "Chart placement: %s.", modcharts::PlaceName(modcharts::g_st.placeMode));
+    } else if (row >= 5 && row - 5 < n) {
+        t.chartIdx = row - 5;
+        snprintf(g_note, sizeof g_note, "Viewing %s (%d/%d).", t.chartLabels[t.chartIdx].c_str(), t.chartIdx + 1, n);
+    }
+}
 // One value of their file: re-read it, change only that value's bytes, write it back whole.
 inline void ChangeAuto(Tab& t, int row, int dir) {
-    if (row < 0 || row >= (int)t.items.size() || row >= (int)t.m.rows.size()) return;
-    const n3ac::Item want = t.items[row];
+    if (row < 0 || row >= (int)t.m.rows.size()) return;
+    if (t.pagedSections && row == 0) {
+        if (!t.secHeaders.empty()) {
+            const int n = (int)t.secHeaders.size();
+            t.secIdx = (t.secIdx + (dir < 0 ? n - 1 : 1)) % n;
+            RowsFromItems(t);
+            const std::string sn = SectionCleanName(t.items[t.secHeaders[t.secIdx]].label);
+            snprintf(g_note, sizeof g_note, "Section: %s (%d/%d).", sn.c_str(), t.secIdx + 1, n);
+        }
+        return;
+    }
+    const int ii = t.pagedSections ? (row < (int)t.visMap.size() ? t.visMap[row] : -1) : row;
+    if (ii < 0 || ii >= (int)t.items.size()) return;
+    const n3ac::Item want = t.items[ii];
     if (!n3ac::Editable(want)) {
         if (want.kind != n3ac::kHeader) snprintf(g_note, sizeof g_note, "%s is text; change it in %s.", want.key.c_str(), t.m.ini.c_str());
         return;
@@ -514,6 +757,7 @@ inline void ChangeAuto(Tab& t, int row, int dir) {
 }
 inline void ChangeRow(int tab, int row, int dir) {
     if (tab < 0 || tab >= (int)g_tabs.size()) return;
+    if (g_tabs[tab].chartTab) { ChangeChart(g_tabs[tab], row, dir); return; }
     if (g_tabs[tab].autoTab) { ChangeAuto(g_tabs[tab], row, dir); return; }
     const Tab& t = g_tabs[tab];
     if (row < 0 || row >= (int)t.m.rows.size()) return;
@@ -533,8 +777,29 @@ inline void ChangeRow(int tab, int row, int dir) {
 inline void ValueText(int tab, int row, char* out, size_t cap) {
     out[0] = 0;
     if (tab < 0 || tab >= (int)g_tabs.size() || row < 0 || row >= (int)g_tabs[tab].m.rows.size()) return;
-    if (g_tabs[tab].autoTab) {
-        if (row < (int)g_tabs[tab].items.size()) snprintf(out, cap, "%s", Ascii(n3ac::Shown(g_tabs[tab].items[row])).c_str());
+    const Tab& t = g_tabs[tab];
+    if (t.chartTab) {
+        const int n = (int)t.chartLabels.size();
+        if (row == 0 && n > 0) {
+            const int ci = std::clamp(t.chartIdx, 0, n - 1);
+            snprintf(out, cap, "< %s (%d/%d) >", t.chartLabels[ci].c_str(), ci + 1, n);
+        } else if (row == 1) snprintf(out, cap, "< %s >", modcharts::ZoomName(modcharts::g_st.zoomIdx));
+        else if (row == 2) snprintf(out, cap, "< %d%% >", modcharts::g_st.scrollPct);
+        else if (row == 3) snprintf(out, cap, "< %s >", modcharts::PlaceName(modcharts::g_st.placeMode));
+        else if (row >= 5 && row - 5 < n) snprintf(out, cap, "%s", (row - 5 == t.chartIdx) ? "[VIEWING]" : "A: view");
+        return;
+    }
+    if (t.autoTab) {
+        if (t.pagedSections && row == 0) {
+            if (!t.secHeaders.empty()) {
+                const int si = std::clamp(t.secIdx, 0, (int)t.secHeaders.size() - 1);
+                const std::string sn = SectionCleanName(t.items[t.secHeaders[si]].label);
+                snprintf(out, cap, "< %s (%d/%d) >", sn.c_str(), si + 1, (int)t.secHeaders.size());
+            }
+            return;
+        }
+        const int ii = t.pagedSections ? (row < (int)t.visMap.size() ? t.visMap[row] : -1) : row;
+        if (ii >= 0 && ii < (int)t.items.size()) snprintf(out, cap, "%s", Ascii(n3ac::Shown(t.items[ii])).c_str());
         return;
     }
     const n3m::Row& r = g_tabs[tab].m.rows[row];

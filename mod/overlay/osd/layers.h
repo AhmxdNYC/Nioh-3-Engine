@@ -33,7 +33,7 @@ int g_layerInst[kLayers];  // instance index of each layer's quad this frame (-1
 volatile LONG g_layerFail = 0;  // GPU resources for a layer could not be created: the caller keeps its own window
 
 constexpr uint32_t kWhite = 0xFFDEE9EF, kGray = 0xFF98A3AA, kGreen = 0xFFB0D98A, kYellow = 0xFF67B5E5,
-                   kOrange = 0xFF9491F2, kCyan = 0xFFCCC2B4, kRed = 0xFF7070E8, kPanel = 0xE0131516;
+                   kOrange = 0xFF9491F2, kCyan = 0xFFB8C4CE, kRed = 0xFF7070E8, kPanel = 0xE0131516;
 
 uint32_t Fade(uint32_t c, float a) {
     uint32_t al = (uint32_t)std::clamp((float)(c >> 24) * a, 0.0f, 255.0f);

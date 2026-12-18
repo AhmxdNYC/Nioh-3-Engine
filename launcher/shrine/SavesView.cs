@@ -149,12 +149,11 @@ namespace Shrine {
             row.Children.Add(text);
             return new Border {
                 Child = row,
-                Background = Brush("#1C1A18"),
-                BorderBrush = Brush("#2A2723"),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(12, 8, 12, 8),
-                Margin = new Thickness(0, 0, 0, 6)
+                Background = Brushes.Transparent,
+                BorderBrush = Brush("#26231F"),
+                BorderThickness = new Thickness(0, 1, 0, 0),
+                Padding = new Thickness(2, 9, 2, 9),
+                Margin = new Thickness(0)
             };
         }
 
@@ -190,13 +189,11 @@ namespace Shrine {
                     : "Restore this snapshot into Nioh 3's Savedata folder (takes an automatic safety backup first)"
             };
             restoreBtn.Click += delegate {
-                var confirm = MessageBox.Show(
-                    Window,
+                if (!ShowDarkConfirmDialog(
+                    "Restore save snapshot",
                     "Restore save snapshot \"" + captured.Label + "\"?\n\nYour current live Nioh 3 saves will be backed up automatically first before restoring.",
-                    "Restore Save Snapshot",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Question);
-                if (confirm != MessageBoxResult.Yes) return;
+                    "Restore",
+                    false)) return;
                 Run(delegate {
                     var res = SaveSnapshotStore.Restore(captured);
                     ForgeAudio.Play(ForgeSound.ToggleOn);
@@ -253,13 +250,11 @@ namespace Shrine {
                 ToolTip = "Delete this snapshot backup (does not touch your live game saves)"
             };
             delBtn.Click += delegate {
-                var confirm = MessageBox.Show(
-                    Window,
-                    "Delete backup snapshot \"" + captured.Label + "\"?\n\nYour live Nioh 3 saves are NOT affected.",
-                    "Delete Snapshot",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Warning);
-                if (confirm != MessageBoxResult.Yes) return;
+                if (!ShowDarkConfirmDialog(
+                    "Delete backup snapshot",
+                    "Delete backup snapshot \"" + captured.Label + "\"?\n\nYour live Nioh 3 saves are not affected.",
+                    "Delete",
+                    true)) return;
                 Run(delegate {
                     SaveSnapshotStore.Delete(captured);
                     ForgeAudio.Play(ForgeSound.ToggleOff);
@@ -280,12 +275,11 @@ namespace Shrine {
             row.Children.Add(text);
             return new Border {
                 Child = row,
-                Background = Brush("#1C1A18"),
-                BorderBrush = Brush("#2A2723"),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(12, 9, 12, 9),
-                Margin = new Thickness(0, 0, 0, 6)
+                Background = Brushes.Transparent,
+                BorderBrush = Brush("#26231F"),
+                BorderThickness = new Thickness(0, 1, 0, 0),
+                Padding = new Thickness(2, 9, 2, 9),
+                Margin = new Thickness(0)
             };
         }
 
@@ -307,13 +301,11 @@ namespace Shrine {
                     : "Load this in-game library slot into Nioh 3's Savedata folder (takes an automatic safety backup first)"
             };
             switchBtn.Click += delegate {
-                var confirm = MessageBox.Show(
-                    Window,
+                if (!ShowDarkConfirmDialog(
+                    "Switch save slot",
                     "Switch live Nioh 3 saves to library slot \"" + capSlot.Name + "\"?\n\nYour current live saves will be backed up automatically first.",
-                    "Switch Save Slot",
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Question);
-                if (confirm != MessageBoxResult.Yes) return;
+                    "Switch slot",
+                    false)) return;
                 Run(delegate {
                     var res = SaveSnapshotStore.RestoreInGameLibrarySlot(capSlot);
                     ForgeAudio.Play(ForgeSound.ToggleOn);
@@ -342,13 +334,69 @@ namespace Shrine {
             row.Children.Add(text);
             return new Border {
                 Child = row,
-                Background = Brush("#1C1A18"),
-                BorderBrush = Brush("#2A2723"),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(12, 9, 12, 9),
-                Margin = new Thickness(0, 0, 0, 6)
+                Background = Brushes.Transparent,
+                BorderBrush = Brush("#26231F"),
+                BorderThickness = new Thickness(0, 1, 0, 0),
+                Padding = new Thickness(2, 9, 2, 9),
+                Margin = new Thickness(0)
             };
+        }
+
+        bool ShowDarkConfirmDialog(string title, string message, string confirmLabel, bool destructive) {
+            bool accepted = false;
+            var dlg = new Window {
+                Title = title,
+                Width = 440,
+                SizeToContent = SizeToContent.Height,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Owner = Window,
+                ResizeMode = ResizeMode.NoResize,
+                Background = Brush("#181614"),
+                Foreground = Brush("#EFE9DE"),
+                ShowInTaskbar = false
+            };
+            var root = new StackPanel { Margin = new Thickness(20, 18, 20, 18) };
+            root.Children.Add(new TextBlock {
+                Text = title,
+                Foreground = Brush("#EFE9DE"),
+                FontSize = 15,
+                FontWeight = FontWeights.SemiBold,
+                Margin = new Thickness(0, 0, 0, 8)
+            });
+            root.Children.Add(new TextBlock {
+                Text = message,
+                Foreground = Brush("#B8B0A4"),
+                FontSize = 12.5,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 16)
+            });
+            var btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+            var cancelBtn = new Button {
+                Content = "Cancel",
+                Padding = new Thickness(14, 6, 14, 6),
+                Margin = new Thickness(0, 0, 8, 0),
+                Background = Brush("#24221F"),
+                BorderBrush = Brush("#36322D"),
+                Foreground = Brush("#EFE9DE"),
+                IsCancel = true
+            };
+            cancelBtn.Click += delegate { dlg.Close(); };
+            var okBtn = new Button {
+                Content = confirmLabel,
+                Padding = new Thickness(16, 6, 16, 6),
+                Background = Brush(destructive ? "#361C1C" : "#2D2518"),
+                BorderBrush = Brush(destructive ? "#6B2E2E" : "#D4A553"),
+                Foreground = Brush(destructive ? "#F2A5A5" : "#EFE9DE"),
+                FontWeight = FontWeights.SemiBold,
+                IsDefault = true
+            };
+            okBtn.Click += delegate { accepted = true; dlg.Close(); };
+            btns.Children.Add(cancelBtn);
+            btns.Children.Add(okBtn);
+            root.Children.Add(btns);
+            dlg.Content = root;
+            dlg.ShowDialog();
+            return accepted;
         }
 
         void CreateSaveSnapshot() {

@@ -162,6 +162,18 @@ namespace Shrine {
 
         void StyleToggleButton(Button btn, bool on) {
             if (btn == null) return;
+            string txt = btn.Content as string;
+            if (txt == "On" || txt == "Off") {
+                var swStyle = Window.TryFindResource("ForgeSwitchButton") as Style;
+                if (swStyle != null) {
+                    btn.Style = swStyle;
+                    btn.Width = 44;
+                    btn.Height = 22;
+                    btn.Padding = new Thickness(0);
+                    btn.VerticalAlignment = VerticalAlignment.Center;
+                    return;
+                }
+            }
             btn.Background = Brush(on ? "#18241E" : "#1C1A18");
             btn.BorderBrush = Brush(on ? "#2D4A3B" : "#302D28");
             btn.Foreground = Brush(on ? "#8AD9B0" : "#8A847A");
@@ -589,14 +601,15 @@ namespace Shrine {
                 var folderDot = Find<Border>("GameFolderDot");
                 var folderLabel = Find<TextBlock>("GameFolderLabel");
                 if (library == null) {
+                    folderDot.Visibility = Visibility.Visible;
                     folderDot.Background = Brush("#E0A44B");
                     folderLabel.Text = "No Nioh 3 folder selected — click Choose folder";
                     folderLabel.Foreground = Brush("#E0A44B");
                     folderLabel.ToolTip = "Click Choose folder and select the folder containing Nioh3.exe";
                 } else {
-                    folderDot.Background = Brush("#4CC38A");
-                    folderLabel.Text = connectedPatchLabel + " connected  ·  " + library.Root;
-                    folderLabel.Foreground = Brush("#AAA398");
+                    folderDot.Visibility = Visibility.Collapsed;
+                    folderLabel.Text = connectedPatchLabel + "  ·  " + library.Root;
+                    folderLabel.Foreground = Brush("#969086");
                     folderLabel.ToolTip = "Connected to " + library.Root + " (click to open in Explorer)";
                 }
             }

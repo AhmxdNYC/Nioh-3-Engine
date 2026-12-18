@@ -63,7 +63,6 @@ namespace Shrine {
             Find<Button>("RunHealthCheckBtn").Click += delegate { Run(delegate { RefreshTools(); Say("Health check refreshed."); }); };
             Find<Button>("ToolsEmergencyCaptureBtn").Click += delegate { Run(StartEmergencyFreezeCapture); };
             Find<Button>("CreateSupportZipBtn").Click += delegate { Run(CreateSupportBundle); };
-            Find<Button>("ToolsOpenSavesBtn").Click += delegate { ForgeAudio.Play(ForgeSound.Tab); SwitchTab("saves"); };
             Find<Button>("LaunchVanilla").Click += delegate { Run(ToggleVanillaOrLaunch); };
             Find<Button>("UpdateChangelogBtn").Click += delegate { ToggleUpdateChangelog(); };
             Find<Button>("UpdateActionBtn").Click += delegate { Run(RunUpdateAction); };
@@ -197,7 +196,7 @@ namespace Shrine {
             if (modStatusTxt != null) {
                 modStatusTxt.Text = modUp
                     ? ("Update available: v" + latestUpdate.LatestVersion + "  (installed: v" + instMod + ") — preserves your INI settings.")
-                    : ("Installed: v" + instMod + (latestUpdate != null ? "  ·  Up to date" : "  ·  Click Check mod updates to look for releases."));
+                    : ("Installed: v" + instMod + (latestUpdate != null ? "  ·  Up to date" : ""));
                 modStatusTxt.Foreground = Brush(modUp ? "#E5B567" : "#8A847A");
             }
             if (installModBtn != null) {
@@ -208,7 +207,7 @@ namespace Shrine {
                 forgeStatusTxt.Text = forgeUp
                     ? ("Update available: v" + latestForgeUpdate.LatestVersion + "  (installed: v" + instForge + ")"
                         + (!string.IsNullOrEmpty(stagedSelfUpdatePath) ? " — downloaded & ready to restart" : ""))
-                    : ("Installed: v" + instForge + (latestForgeUpdate != null ? "  ·  Up to date" : "  ·  Click Check Forge updates to look for releases."));
+                    : ("Installed: v" + instForge + (latestForgeUpdate != null ? "  ·  Up to date" : ""));
                 forgeStatusTxt.Foreground = Brush(forgeUp ? "#E5B567" : "#8A847A");
             }
             if (installForgeBtn != null) {
@@ -513,18 +512,17 @@ namespace Shrine {
 
         FrameworkElement BuildProfileRow(ModProfile prof, bool ready) {
             bool isEditing = !string.IsNullOrEmpty(editingProfileId) && string.Equals(editingProfileId, prof.Id, StringComparison.OrdinalIgnoreCase);
-            var container = new StackPanel { Margin = new Thickness(0, 0, 0, 6) };
+            var container = new StackPanel();
             var row = new DockPanel { LastChildFill = true };
             var card = new Border {
                 Child = row,
-                CornerRadius = new CornerRadius(8),
-                BorderThickness = new Thickness(1)
+                BorderThickness = new Thickness(0, 1, 0, 0),
+                BorderBrush = Brush("#26231F"),
+                Background = Brush(isEditing ? "#22201D" : "#00000000"),
+                Padding = new Thickness(2, 2, 0, 2)
             };
-            AttachRowHover(card,
-                isEditing ? "#22201D" : "#1C1A18",
-                isEditing ? "#3E3A34" : "#2A2723",
-                "#22201D",
-                "#3A3630");
+            card.MouseEnter += delegate { card.Background = Brush("#22201D"); };
+            card.MouseLeave += delegate { card.Background = Brush(isEditing ? "#22201D" : "#00000000"); };
 
             var btns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 8, 12, 8) };
             DockPanel.SetDock(btns, Dock.Right);
@@ -679,7 +677,7 @@ namespace Shrine {
             string dotColor = item.Severity == HealthSeverity.Error ? "#E5484D" : item.Severity == HealthSeverity.Warn ? "#E0A44B" : "#4CC38A";
             string fgColor = item.Severity == HealthSeverity.Error ? "#F29194" : item.Severity == HealthSeverity.Warn ? "#E5B567" : "#8AD9B0";
             string bgColor = item.Severity == HealthSeverity.Error ? "#241616" : item.Severity == HealthSeverity.Warn ? "#211B14" : "#18241E";
-            string badge = item.Severity == HealthSeverity.Error ? "Issue" : item.Severity == HealthSeverity.Warn ? "Warning" : "OK";
+            string badge = item.Severity == HealthSeverity.Error ? "Issue" : item.Severity == HealthSeverity.Warn ? "Warning" : "";
             row.Children.Add(new Border {
                 Width = 8, Height = 8, CornerRadius = new CornerRadius(4),
                 Background = Brush(dotColor),
@@ -689,18 +687,16 @@ namespace Shrine {
             var text = new StackPanel();
             var head = new WrapPanel { Orientation = Orientation.Horizontal };
             head.Children.Add(new TextBlock { Text = item.Title, Foreground = Brush("#EFE9DE"), FontSize = 13, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-            head.Children.Add(Pill(badge, fgColor, bgColor, item.Detail));
+            if (!string.IsNullOrEmpty(badge)) head.Children.Add(Pill(badge, fgColor, bgColor, item.Detail));
             text.Children.Add(head);
             text.Children.Add(new TextBlock { Text = item.Detail, Foreground = Brush("#8A847A"), FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
             row.Children.Add(text);
             return new Border {
                 Child = row,
-                Background = Brush("#1C1A18"),
-                BorderBrush = Brush("#2A2723"),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(12, 8, 12, 8),
-                Margin = new Thickness(0, 0, 0, 6)
+                Background = Brush("#00000000"),
+                BorderBrush = Brush("#26231F"),
+                BorderThickness = new Thickness(0, 1, 0, 0),
+                Padding = new Thickness(2, 9, 2, 9)
             };
         }
 

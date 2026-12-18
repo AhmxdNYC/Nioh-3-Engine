@@ -91,6 +91,7 @@ namespace Shrine {
         public string IniDisplay;
         public bool NeedsEngineSignal;
         public List<SettingItem> Items = new List<SettingItem>();
+        public List<Tuple<string, string>> ChartFiles = new List<Tuple<string, string>>();
     }
 
     public sealed class SettingsStore {
@@ -723,11 +724,18 @@ namespace Shrine {
                 }
             } catch { }
 
-            // 2. Nioh3SkillMod/SkillMod.yaml (or SkillMod.default.yaml fallback)
+            // 2. Community YAML configs (including SkillMod.yaml + secondary hex-catalog YAMLs like SkillConfig_v*.yaml) & PNG reference charts
+            var coveredYamls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            SettingCategory skillCat = null;
             try {
-                var skillCat = ParseSkillModYamlCategory();
-                if (skillCat != null && skillCat.Items.Count > 0)
+                skillCat = ParseSkillModYamlCategory();
+                if (skillCat != null && skillCat.Items.Count > 0) {
                     discovered.Add(skillCat);
+                    coveredYamls.Add(Path.GetFullPath(skillCat.IniPath));
+                }
+            } catch { }
+            try {
+                LoadCommunityYamlAndCharts(coveredYamls, discovered, skillCat);
             } catch { }
 
             // 3. Scan root *.ini, plugins\*.ini, and Mods\<folder>\*.ini
@@ -767,8 +775,336 @@ namespace Shrine {
                 } catch { }
             }
 
-            foreach (var cat in discovered.OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase))
+            foreach (var cat in discovered)
                 Categories.Add(cat);
+        }
+
+        static bool IsHex4Token(string s) {
+            if (string.IsNullOrEmpty(s) || s.Length != 4) return false;
+            for (int i = 0; i < 4; i++) {
+                char c = s[i];
+                bool ok = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+                if (!ok) return false;
+            }
+            return true;
+        }
+
+        static bool TryParseYamlCatalogLine(string comment, out string idOut, out string nameOut) {
+            idOut = null; nameOut = null;
+            string c = (comment ?? "").Trim();
+            if (c.Length < 7 || !IsHex4Token(c.Substring(0, 4)) || c[4] != ' ' || c[5] != ' ') return false;
+            int a = 4;
+            while (a < c.Length && c[a] == ' ') a++;
+            if (a >= c.Length) return false;
+            int end = c.IndexOf("  ", a, StringComparison.Ordinal);
+            if (end < 0) end = c.Length;
+            string nm = c.Substring(a, end - a).Trim();
+            if (nm.Length == 0) return false;
+            if (nm == "?") nm = "Move " + c.Substring(0, 4);
+            idOut = c.Substring(0, 4);
+            nameOut = nm;
+            return true;
+        }
+
+        static List<Tuple<string, string>> ParseInlineHexPairs(string comment) {
+            var res = new List<Tuple<string, string>>();
+            if (string.IsNullOrEmpty(comment)) return res;
+            string low = comment.ToLowerInvariant();
+            foreach (string tag in new[] { "default:", "also:" }) {
+                int p = 0;
+                while ((p = low.IndexOf(tag, p, StringComparison.Ordinal)) >= 0) {
+                    int a = p + tag.Length;
+                    while (a < comment.Length && comment[a] == ' ') a++;
+                    if (a + 4 <= comment.Length && IsHex4Token(comment.Substring(a, 4))
+                        && (a + 4 == comment.Length || comment[a + 4] == ' ')) {
+                        string id = comment.Substring(a, 4);
+                        int na = a + 4;
+                        while (na < comment.Length && comment[na] == ' ') na++;
+                        int ne = comment.Length;
+                        foreach (string stop in new[] { "   ", "  also:", "  default:", " [L2_RENAME" }) {
+                            int sp = comment.IndexOf(stop, na, StringComparison.Ordinal);
+                            if (sp >= 0 && sp < ne) ne = sp;
+                        }
+                        string nm = comment.Substring(na, ne - na).Trim();
+                        int par = nm.IndexOf(" (", StringComparison.Ordinal);
+                        if (par >= 3) nm = nm.Substring(0, par).Trim();
+                        if (nm.Length > 0) res.Add(Tuple.Create(id, nm));
+                    }
+                    p = a;
+                }
+            }
+            return res;
+        }
+
+        static string CleanYamlSlotLabel(string comment) {
+            if (string.IsNullOrWhiteSpace(comment)) return "";
+            int cut = comment.Length;
+            foreach (string stop in new[] { "   ", " default:", " also:", " [L2_RENAME" }) {
+                int sp = comment.IndexOf(stop, StringComparison.Ordinal);
+                if (sp >= 0 && sp < cut) cut = sp;
+            }
+            return comment.Substring(0, cut).Trim();
+        }
+
+        static string HumanizeChartFileName(string fileName) {
+            string s = Path.GetFileNameWithoutExtension(fileName ?? "") ?? "";
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"^[vV]\d+(?:\.\d+)*[_\-\s]+", "");
+            s = s.Replace('_', ' ').Replace('-', ' ').Trim();
+            return string.IsNullOrEmpty(s) ? "Chart" : s;
+        }
+
+        static string HumanizeYamlTabName(string fileName) {
+            string s = Path.GetFileNameWithoutExtension(fileName ?? "") ?? "";
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"[_\-][vV]\d+(?:\.\d+)*$", "");
+            return HumanizeIdentifier(s);
+        }
+
+        void LoadCommunityYamlAndCharts(HashSet<string> coveredYamls, List<SettingCategory> discovered, SettingCategory existingSkillCat) {
+            var folders = new List<Tuple<string, string>>(); // (modDisplayName, folderPath)
+            var seenDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            Action<string, string> addDir = (name, dir) => {
+                try {
+                    if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir) || AtomicIo.IsLink(dir)) return;
+                    string full = Path.GetFullPath(dir);
+                    if (seenDirs.Add(full)) folders.Add(Tuple.Create(name, full));
+                } catch { }
+            };
+
+            addDir("Nioh 3 Skill Mod", Path.Combine(Root, "Nioh3SkillMod"));
+            try {
+                foreach (string f in Directory.EnumerateFiles(Root, "*.asi")) {
+                    string stem = Path.GetFileNameWithoutExtension(f);
+                    if (string.IsNullOrEmpty(stem) || stem.StartsWith("Nioh3Engine", StringComparison.OrdinalIgnoreCase)
+                        || stem.Equals("Nioh3Training", StringComparison.OrdinalIgnoreCase)
+                        || stem.Equals("Nioh3BossRematch", StringComparison.OrdinalIgnoreCase)
+                        || stem.Equals("Nioh3CamKiProbe", StringComparison.OrdinalIgnoreCase)) continue;
+                    string disp = stem.Equals("Nioh3SkillMod", StringComparison.OrdinalIgnoreCase)
+                        ? "Nioh 3 Skill Mod" : FriendlyThirdPartyModName(stem);
+                    addDir(disp, Path.Combine(Root, stem));
+                }
+            } catch { }
+            try {
+                string plugDir = Path.Combine(Root, "plugins");
+                if (Directory.Exists(plugDir) && !AtomicIo.IsLink(plugDir)) {
+                    foreach (string f in Directory.EnumerateFiles(plugDir, "*.dll")) {
+                        string stem = Path.GetFileNameWithoutExtension(f);
+                        if (!string.IsNullOrEmpty(stem)) addDir(FriendlyThirdPartyModName(stem), Path.Combine(plugDir, stem));
+                    }
+                }
+            } catch { }
+
+            foreach (var pair in folders) {
+                string modName = pair.Item1;
+                string dir = pair.Item2;
+                var modCats = new List<SettingCategory>();
+                bool hasSkillPrimary = existingSkillCat != null
+                    && Path.GetDirectoryName(Path.GetFullPath(existingSkillCat.IniPath))
+                           .Equals(dir, StringComparison.OrdinalIgnoreCase);
+                if (hasSkillPrimary) modCats.Add(existingSkillCat);
+
+                try {
+                    var yamls = Directory.EnumerateFiles(dir, "*.yaml")
+                        .Concat(Directory.EnumerateFiles(dir, "*.yml"))
+                        .OrderBy(p => Path.GetFileName(p), StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+                    foreach (string yp in yamls) {
+                        string full = Path.GetFullPath(yp);
+                        if (coveredYamls.Contains(full) || AtomicIo.IsLink(full)) continue;
+                        string fn = Path.GetFileName(full);
+                        if (fn.IndexOf("default", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                        var cat = ParseGenericYamlCategory(full, modName, HumanizeYamlTabName(fn), modCats.Count > 0);
+                        if (cat != null && cat.Items.Count > 0) {
+                            coveredYamls.Add(full);
+                            discovered.Add(cat);
+                            modCats.Add(cat);
+                        }
+                    }
+                } catch { }
+
+                try {
+                    var pngs = Directory.EnumerateFiles(dir, "*.png")
+                        .Where(p => !AtomicIo.IsLink(p))
+                        .OrderBy(p => Path.GetFileName(p).IndexOf("samurai", StringComparison.OrdinalIgnoreCase) >= 0 ? 0 : 1)
+                        .ThenBy(p => Path.GetFileName(p), StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+                    if (pngs.Count > 0) {
+                        var chartCat = new SettingCategory {
+                            Id = "Charts:" + RelPath(dir),
+                            Name = "Charts",
+                            Group = modName,
+                            IniPath = pngs[0],
+                            IniDisplay = RelPath(dir) + " (" + pngs.Count + " PNG chart" + (pngs.Count == 1 ? "" : "s") + ")",
+                            NeedsEngineSignal = false
+                        };
+                        foreach (string png in pngs)
+                            chartCat.ChartFiles.Add(Tuple.Create(HumanizeChartFileName(Path.GetFileName(png)), Path.GetFullPath(png)));
+                        discovered.Add(chartCat);
+                        modCats.Add(chartCat);
+                    }
+                } catch { }
+
+                if (modCats.Count >= 2) {
+                    foreach (var c in modCats) {
+                        c.Group = modName;
+                        if (c == existingSkillCat) c.Name = "Options";
+                    }
+                }
+            }
+        }
+
+        SettingCategory ParseGenericYamlCategory(string fullPath, string modName, string tabName, bool isSecondary) {
+            var fi = new FileInfo(fullPath);
+            if (!fi.Exists || fi.Length == 0 || fi.Length > 524288) return null;
+            Encoding enc;
+            string text = IniFile.DecodeBytes(File.ReadAllBytes(fullPath), out enc);
+            string rel = RelPath(fullPath);
+            var cat = new SettingCategory {
+                Id = "Yaml:" + rel,
+                Name = tabName,
+                Group = "Installed Mods",
+                IniPath = fullPath,
+                IniDisplay = rel,
+                NeedsEngineSignal = false
+            };
+
+            var stack = new List<Tuple<int, string>>();
+            var groupCatalog = new List<Tuple<string, string>>();
+            var seenSections = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (string raw in text.Split(new[] { "\r\n", "\n", "\r" }, StringSplitOptions.None)) {
+                int indent = 0;
+                while (indent < raw.Length && raw[indent] == ' ') indent++;
+                string trimmed = raw.Substring(indent).TrimEnd();
+                if (trimmed.Length == 0) continue;
+                if (trimmed[0] == '#') {
+                    if (stack.Count > 0) {
+                        string cid, cname;
+                        if (TryParseYamlCatalogLine(trimmed.Substring(1), out cid, out cname))
+                            groupCatalog.Add(Tuple.Create(cid, cname));
+                    }
+                    continue;
+                }
+                if (trimmed[0] == '-' || trimmed[0] == '\t' || trimmed[0] == '{' || trimmed[0] == '[') continue;
+
+                int colon = trimmed.IndexOf(':');
+                if (colon <= 0) continue;
+                string key = trimmed.Substring(0, colon).Trim();
+                if (key.Length == 0) continue;
+
+                int prevDepth = stack.Count;
+                while (stack.Count > 0 && stack[stack.Count - 1].Item1 >= indent)
+                    stack.RemoveAt(stack.Count - 1);
+                if (stack.Count < prevDepth && stack.Count == 0) groupCatalog.Clear();
+
+                string rest = trimmed.Substring(colon + 1);
+                bool inSingle = false, inDouble = false;
+                int commentIdx = -1;
+                for (int i = 0; i < rest.Length; i++) {
+                    char c = rest[i];
+                    if (c == '\'' && !inDouble) inSingle = !inSingle;
+                    else if (c == '"' && !inSingle) inDouble = !inDouble;
+                    else if (c == '#' && !inSingle && !inDouble && (i == 0 || rest[i - 1] == ' ' || rest[i - 1] == '\t')) {
+                        commentIdx = i; break;
+                    }
+                }
+                string val = (commentIdx >= 0 ? rest.Substring(0, commentIdx) : rest).Trim();
+                string comment = commentIdx >= 0 ? rest.Substring(commentIdx + 1).Trim() : "";
+
+                if (val.Length == 0) {
+                    if (stack.Count == 0) groupCatalog.Clear();
+                    stack.Add(Tuple.Create(indent, key));
+                    seenSections.Add(key);
+                    continue;
+                }
+                if (val == "|" || val == ">" || val.StartsWith("{") || val.StartsWith("[")) continue;
+
+                string yamlPath = stack.Count > 0
+                    ? string.Join(".", stack.Select(s => s.Item2).ToArray()) + "." + key
+                    : key;
+                string sectionLabel = stack.Count > 0
+                    ? string.Join(" › ", stack.Select(s => HumanizeIdentifier(s.Item2)).ToArray())
+                    : "General";
+
+                var item = new SettingItem {
+                    Id = "Yaml:" + rel + ":" + yamlPath,
+                    Source = modName,
+                    IniPath = fullPath,
+                    IniDisplay = rel,
+                    Section = sectionLabel,
+                    Key = key,
+                    Label = HumanizeIdentifier(key),
+                    Help = comment,
+                    DefaultValue = val,
+                    Value = val,
+                    Apply = ApplyMode.NextLaunch,
+                    ApplyNote = "Saved to " + rel,
+                    NeedsEngineSignal = false,
+                    IsSkillModYaml = true,
+                    YamlPathKey = yamlPath,
+                    YamlFallbackPath = fullPath
+                };
+
+                var inlPairs = ParseInlineHexPairs(comment);
+                if ((val == "0" || IsHex4Token(val)) && (groupCatalog.Count > 0 || inlPairs.Count > 0)) {
+                    var seenIds = new Dictionary<string, SettingChoice>(StringComparer.OrdinalIgnoreCase);
+                    Action<string, string> addOpt = (id, lbl) => {
+                        SettingChoice ex;
+                        if (seenIds.TryGetValue(id, out ex)) {
+                            if (ex.Label == ex.Raw && !string.IsNullOrEmpty(lbl)) ex.Label = lbl;
+                            return;
+                        }
+                        var ch = Choice(id, string.IsNullOrEmpty(lbl) ? id : lbl);
+                        seenIds[id] = ch;
+                        item.Choices.Add(ch);
+                    };
+                    addOpt("0", "Off");
+                    foreach (var ip in inlPairs) addOpt(ip.Item1, ip.Item2);
+                    foreach (var gp in groupCatalog) addOpt(gp.Item1, gp.Item2);
+                    if (val != "0") addOpt(val, val);
+                    if (inlPairs.Count > 0 && comment.IndexOf("default:", StringComparison.OrdinalIgnoreCase) >= 0)
+                        item.DefaultValue = inlPairs[0].Item1;
+                    string slotLabel = CleanYamlSlotLabel(comment);
+                    if (!string.IsNullOrEmpty(slotLabel)) item.Label = slotLabel;
+                    item.Kind = SettingKind.Choice;
+                } else if (val.Equals("on", StringComparison.OrdinalIgnoreCase) || val.Equals("off", StringComparison.OrdinalIgnoreCase)) {
+                    item.Kind = SettingKind.Toggle; item.ToggleTrueRaw = "on"; item.ToggleFalseRaw = "off";
+                } else if (val.Equals("yes", StringComparison.OrdinalIgnoreCase) || val.Equals("no", StringComparison.OrdinalIgnoreCase)) {
+                    item.Kind = SettingKind.Toggle; item.ToggleTrueRaw = "yes"; item.ToggleFalseRaw = "no";
+                } else if (val.Equals("true", StringComparison.OrdinalIgnoreCase) || val.Equals("false", StringComparison.OrdinalIgnoreCase)) {
+                    item.Kind = SettingKind.Toggle; item.ToggleTrueRaw = "true"; item.ToggleFalseRaw = "false";
+                } else {
+                    ConfigureInferredControl(item, key, val);
+                }
+                cat.Items.Add(item);
+            }
+
+            // Enrich unresolved hex choice labels from sibling items in the same section (e.g. 6610 -> Piercing Dragon Fang)
+            var secNames = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var it in cat.Items) {
+                if (it.Kind != SettingKind.Choice) continue;
+                Dictionary<string, string> map;
+                if (!secNames.TryGetValue(it.Section, out map)) {
+                    map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    secNames[it.Section] = map;
+                }
+                foreach (var ch in it.Choices) {
+                    if (!string.IsNullOrEmpty(ch.Label) && !ch.Label.Equals(ch.Raw, StringComparison.OrdinalIgnoreCase))
+                        map[ch.Raw] = ch.Label;
+                }
+            }
+            foreach (var it in cat.Items) {
+                if (it.Kind != SettingKind.Choice) continue;
+                Dictionary<string, string> map;
+                if (!secNames.TryGetValue(it.Section, out map)) continue;
+                foreach (var ch in it.Choices) {
+                    string better;
+                    if (ch.Label.Equals(ch.Raw, StringComparison.OrdinalIgnoreCase) && map.TryGetValue(ch.Raw, out better))
+                        ch.Label = better;
+                }
+            }
+
+            if (isSecondary && (seenSections.Count < 2 || cat.Items.Count < 4)) return null;
+            return cat;
         }
 
         static void CollectIniCandidates(string dir, List<string> dest) {

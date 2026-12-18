@@ -53,7 +53,7 @@ namespace Shrine {
         public const string LatestReleaseApi = "https://api.github.com/repos/AhmxdNYC/Nioh-3-Engine/releases/latest";
         public const string ReleasesListApi = "https://api.github.com/repos/AhmxdNYC/Nioh-3-Engine/releases?per_page=10";
         public const string FallbackInstalledVersion = "1.9.33";
-        public const string ForgeAppVersion = "2.0.1";
+        public const string ForgeAppVersion = "2.0.2";
         public static Func<string> FetchJsonOverride;
         public static Func<string> FetchReleasesListOverride;
 
@@ -540,7 +540,7 @@ namespace Shrine {
         }
 
         static string ReadHead(string path, int maxBytes) {
-            using (var fs = File.OpenRead(path)) {
+            using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
                 int toRead = (int)Math.Min(fs.Length, maxBytes);
                 byte[] buf = new byte[toRead];
                 int n = fs.Read(buf, 0, toRead);
@@ -785,8 +785,15 @@ namespace Shrine {
                         foreach (var p in Process.GetProcessesByName("Nioh3")) {
                             try { p.CloseMainWindow(); } catch { }
                         }
-                        for (int i = 0; i < 40 && LiveBridge.IsGameRunning(); i++)
+                        for (int i = 0; i < 20 && LiveBridge.IsGameRunning(); i++)
                             System.Threading.Thread.Sleep(250);
+                        if (LiveBridge.IsGameRunning()) {
+                            foreach (var p in Process.GetProcessesByName("Nioh3")) {
+                                try { p.Kill(); } catch { }
+                            }
+                            for (int i = 0; i < 20 && LiveBridge.IsGameRunning(); i++)
+                                System.Threading.Thread.Sleep(250);
+                        }
                         System.Threading.Thread.Sleep(1500);
                     }
                     if (modUp && !LiveBridge.IsGameRunning()) {
@@ -830,15 +837,15 @@ namespace Shrine {
 
         static string ShowUpdatePromptDialog(DualUpdateStatus dual, bool postLaunchPrompt) {
             string result = "launch";
-            var bg = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#13100E"));
-            var panel = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#1C1612"));
-            var gold = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#F2D25A"));
-            var border = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#6E5830"));
-            var fg = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#F4EFE6"));
-            var muted = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#BDB3A2"));
-            var btnBg = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#261F18"));
-            var primaryBg = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#C8A858"));
-            var darkInk = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#0F0C0A"));
+            var bg = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#141312"));
+            var panel = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#1B1917"));
+            var gold = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#D4A553"));
+            var border = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#34302B"));
+            var fg = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#E9E6E1"));
+            var muted = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#A8A198"));
+            var btnBg = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#24211E"));
+            var primaryBg = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#D4A553"));
+            var darkInk = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#12110F"));
 
             var win = new System.Windows.Window {
                 Title = "Nioh 3 Mod Forge — Update Available",

@@ -133,9 +133,11 @@ class ForgeState:
                         "name": c.name,
                         "group": c.group,
                         "ini_display": c.ini_display,
+                        "charts": [{"label": lbl, "idx": ci} for ci, (lbl, _p) in enumerate(c.chart_files)],
                         "items": [
                             {
                                 "id": it.id,
+                                "section": it.section,
                                 "label": it.label,
                                 "help": it.help,
                                 "kind": it.kind,
@@ -186,10 +188,15 @@ h1{margin:0;font:600 18px system-ui,-apple-system,Segoe UI,sans-serif;letter-spa
 .tabs{display:flex;gap:4px;margin-bottom:16px;align-items:center;flex-wrap:wrap;border-bottom:1px solid #26231f;padding-bottom:8px;}
 button{background:var(--bar);color:var(--fg);border:1px solid #302d28;border-radius:6px;padding:6px 13px;cursor:pointer;font-weight:500;font-size:13px;}
 button:hover{background:var(--hover);border-color:var(--edge-hi);}
-button.primary{background:var(--fg);color:#12110f;border-color:var(--fg);font-weight:600;}
-button.primary:hover{background:#ffffff;border-color:#ffffff;}
-button.toggle-on{background:var(--ok-bg);color:var(--ok-fg);border-color:var(--ok-bd);font-weight:600;}
-button.toggle-off{background:var(--panel);color:var(--muted);border-color:#302d28;}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+button.primary{background:#c99a49;color:#141210;border-color:#dfb466;font-weight:600;}
+button.primary:hover{background:#d6a858;border-color:#eac37b;}
+button.toggle-on,button.toggle-off{position:relative;width:44px;height:22px;padding:0;border-radius:11px;font-size:0;color:transparent;flex-shrink:0;}
+button.toggle-on{background:var(--ok-bg);border-color:var(--ok-bd);}
+button.toggle-off{background:#191715;border-color:#34302b;}
+button.toggle-on::after,button.toggle-off::after{content:'';position:absolute;top:2px;width:16px;height:16px;border-radius:8px;transition:left .12s;}
+button.toggle-on::after{left:24px;background:var(--ok-fg);}
+button.toggle-off::after{left:2px;background:var(--muted);}
 .tabs button.tab{background:transparent;border:none;border-bottom:2px solid transparent;border-radius:0;color:var(--muted);padding:6px 12px 10px;margin-bottom:-9px;}
 .tabs button.tab:hover{color:var(--fg);background:transparent;}
 .tabs button.tab.active{color:var(--fg);border-bottom-color:var(--accent);font-weight:600;}
@@ -227,7 +234,7 @@ footer{position:fixed;bottom:0;left:0;right:0;background:var(--header);border-to
       <div style="display:flex;gap:8px;align-items:center"><input id="filePick" type="file" multiple style="display:none" onchange="uploadFiles(this.files)"><button onclick="openPackModal(null)">+ Mod Pack</button><button onclick="document.getElementById('filePick').click()">Browse files</button></div>
     </div>
     <div id="packModal" class="hidden" style="background:var(--panel);border:1px solid var(--edge-hi);border-radius:8px;padding:14px;margin-bottom:12px">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><strong id="packModalTitle" style="color:var(--fg)">Create Mod Pack</strong><button onclick="closePackModal()">Close</button></div>
+      <div style="margin-bottom:8px"><strong id="packModalTitle" style="color:var(--fg)">Create Mod Pack</strong></div>
       <input id="packNameIn" type="text" placeholder="Pack name (e.g. Combat Overhaul)" style="width:100%;margin-bottom:8px">
       <div id="packModChecks" style="max-height:180px;overflow:auto;border:1px solid var(--edge);background:#191715;padding:8px;border-radius:6px;margin-bottom:10px"></div>
       <div style="display:flex;gap:8px;justify-content:flex-end">
@@ -357,22 +364,63 @@ function render(){
     kl.appendChild(c);
   });
 }
+let ACTIVE_SEC = {};
+let ACTIVE_CHART = {};
 function renderSettings(){
   const sl=document.getElementById('settingsList'); sl.innerHTML='';
   if (!STATE) return;
   const cid=document.getElementById('catSel').value;
   const cat=STATE.categories.find(c=>c.id===cid); if (!cat) return;
-  cat.items.filter(it=>!it.experimental).forEach(it=>{
+  if (cat.charts && cat.charts.length){
+    let cidx = ACTIVE_CHART[cid] || 0;
+    if (cidx >= cat.charts.length) cidx = 0;
+    const bar=document.createElement('div'); bar.style.cssText='display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;';
+    cat.charts.forEach(ch=>{
+      const b=document.createElement('button'); b.textContent=ch.label;
+      if (ch.idx===cidx) b.className='primary';
+      b.onclick=()=>{ ACTIVE_CHART[cid]=ch.idx; renderSettings(); };
+      bar.appendChild(b);
+    });
+    sl.appendChild(bar);
+    const img=document.createElement('img');
+    img.src=`/api/chart?cat=${encodeURIComponent(cid)}&idx=${cidx}`;
+    img.style.cssText='max-width:100%;border:1px solid var(--border);border-radius:8px;background:#181614;padding:6px;';
+    sl.appendChild(img);
+    return;
+  }
+  let vis = cat.items.filter(it=>!it.experimental);
+  const secs = [...new Set(vis.map(it=>it.section||'General'))];
+  if (secs.length >= 2 && vis.length > 24){
+    let curSec = ACTIVE_SEC[cid] || secs[0];
+    if (curSec !== '__ALL__' && !secs.includes(curSec)) curSec = secs[0];
+    const bar=document.createElement('div'); bar.style.cssText='display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;';
+    secs.concat(['__ALL__']).forEach(s=>{
+      const b=document.createElement('button'); b.textContent=(s==='__ALL__')?`All (${vis.length})`:s;
+      if (s===curSec) b.className='primary';
+      b.onclick=()=>{ ACTIVE_SEC[cid]=s; renderSettings(); };
+      bar.appendChild(b);
+    });
+    sl.appendChild(bar);
+    if (curSec !== '__ALL__') vis = vis.filter(it=>(it.section||'General')===curSec);
+  }
+  vis.forEach(it=>{
     const c=document.createElement('div'); c.className='card';
-    c.innerHTML=`<div><strong>${it.label}</strong><div class="muted">${it.help||''}</div></div>`;
+    const info=document.createElement('div');
+    const st=document.createElement('strong'); st.textContent=it.label||''; info.appendChild(st);
+    if (it.help){ const hp=document.createElement('div'); hp.className='muted'; hp.textContent=it.help; info.appendChild(hp); }
+    c.appendChild(info);
     if (it.kind==='toggle'){
-      const on=it.value==='1'||it.value.toLowerCase()==='true';
-      const b=document.createElement('button'); b.textContent=on?'On':'Off'; b.className=on?'toggle-on':'toggle-off';
+      const on=['1','true','on','yes'].includes(String(it.value||'').toLowerCase());
+      const b=document.createElement('button'); b.textContent=on?'On':'Off'; b.title=on?'On':'Off'; b.className=on?'toggle-on':'toggle-off';
       b.onclick=()=>api('/api/setting',{id:it.id,value:on?'0':'1'}); c.appendChild(b);
     } else if (it.kind==='choice' && it.choices.length){
       const s=document.createElement('select');
-      it.choices.forEach(([v,l])=>{const o=document.createElement('option');o.value=v;o.textContent=l;if(v===it.value)o.selected=true;s.appendChild(o);});
+      it.choices.forEach(([v,l])=>{const o=document.createElement('option');o.value=v;o.textContent=l;if(v.toLowerCase()===String(it.value||'').toLowerCase())o.selected=true;s.appendChild(o);});
       s.onchange=()=>api('/api/setting',{id:it.id,value:s.value}); c.appendChild(s);
+    } else if (it.kind==='number'){
+      const inp=document.createElement('input'); inp.type='number'; inp.value=it.value; inp.min=it.lo; inp.max=it.hi; inp.step=it.step||1;
+      inp.style.cssText='width:96px;background:var(--panel);color:var(--fg);border:1px solid #302d28;border-radius:6px;padding:5px 8px;';
+      inp.onchange=()=>api('/api/setting',{id:it.id,value:inp.value}); c.appendChild(inp);
     } else {
       const sp=document.createElement('span'); sp.className='muted'; sp.textContent=it.value; c.appendChild(sp);
     }
@@ -455,6 +503,27 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
                 return
             if path == "/api/state":
                 self._send_json(200, {"ok": True, "state": state.snapshot()})
+                return
+            if path == "/api/chart":
+                qs = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                cid = (qs.get("cat") or [""])[0]
+                try:
+                    cidx = int((qs.get("idx") or ["0"])[0])
+                except ValueError:
+                    cidx = -1
+                with state.lock:
+                    cat = next((c for c in (state.settings_store.categories if state.settings_store else []) if c.id == cid), None)
+                    cpath = cat.chart_files[cidx][1] if (cat and 0 <= cidx < len(cat.chart_files)) else ""
+                if not cpath or not os.path.isfile(cpath):
+                    self._send_json(404, {"error": "Chart not found"})
+                    return
+                with open(cpath, "rb") as fh:
+                    raw = fh.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
                 return
             self._send_json(404, {"error": "Not found"})
 

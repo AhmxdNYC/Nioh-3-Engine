@@ -27,10 +27,8 @@ static void CounterLine(Line& counter) {
         if (g_st.tickFps > 0 && std::fabs(g_st.tickFps - g_st.realFps) > std::max(2.0, 0.1 * g_st.realFps))
             snprintf(tick, sizeof(tick), " (game %.0f Hz)", g_st.tickFps);
         counter.add(kWhite, "FPS: %.0f", g_st.realFps);
-        if (g_st.fgActive) counter.add(kCyan, " FG");
-        if (g_st.fgActive) counter.add(kCyan, " | FG FPS: %.0f", g_st.presentFps);
-        else counter.add(kGray, " | FG: off%s", tick);
-        if (g_st.fgActive && tick[0]) counter.add(kGray, "%s", tick);
+        if (g_st.fgActive) counter.add(kCyan, " -> %.0f (FG)", g_st.presentFps);
+        if (tick[0]) counter.add(kGray, "%s", tick);
         if (g_cfg.frameTime && g_st.frameMs > 0) counter.add(kWhite, " | %.1f ms", g_st.frameMs);
         if (g_cfg.speed && g_st.speed > 0) {
             const bool ok = g_st.speed > 0.97 && g_st.speed < 1.03;
@@ -46,49 +44,31 @@ static void PopupLines(Line* pop, int& np, float& popAlpha, int64_t now) {
         popAlpha = (float)std::min({1.0, t / 0.3, (g_cfg.popupSeconds - t) / 1.5});
         const int total = g_info.applied + g_info.skipped;
         Line& h = pop[np++];
-        h.add(g_info.skipped ? kYellow : kGreen, "Nioh3EngineFix v%s loaded - %d/%d fixes active", g_info.version.c_str(),
-              g_info.applied, total);
-        if (g_info.skipped && !g_info.skippedNames.empty()) h.add(kYellow, " (skipped: %s)", g_info.skippedNames.c_str());
+        if (g_info.skipped) {
+            h.add(kYellow, "Nioh 3 Engine Fix v%s - %d/%d fixes active", g_info.version.c_str(), g_info.applied, total);
+            if (!g_info.skippedNames.empty()) h.add(kYellow, " (skipped: %s)", g_info.skippedNames.c_str());
+        } else {
+            h.add(kGreen, "Nioh 3 Engine Fix v%s - Active", g_info.version.c_str());
+        }
         if (!g_info.known) pop[np++].add(kYellow, "Unknown game build - engine readouts off");
         const FgStatus fs = FrameGen();
-        Line& fg = pop[np++];
-        fg.add(kWhite, "Frame generation: ");
-        if (fs.setting == 0) {
-            fg.add(kGray, "off in game settings");
-        } else if (fs.active) {
-            fg.add(kCyan, "%s active", FgActiveName());
-            fg.add(kWhite, " (%.0f -> %.0f fps)", fs.realFps, fs.presentFps);
-        } else if (FgName(fs.setting)) {
-            if (fs.measured) fg.add(kYellow, "%s on in settings but NOT running", FgName(fs.setting));
-            else fg.add(kWhite, "%s on in settings, measuring...", FgName(fs.setting));
-        } else {
-            fg.add(kWhite, !g_st.haveRates ? "measuring..." : !g_st.haveReal ? "unknown" : "off");
-        }
-        if (const char* up = fs.upscaler >= 0 ? FgTypeName(fs.upscaler) : nullptr) fg.add(kGray, " | upscaler %s", up);
-        if (const char* why = FgReason(fs)) pop[np++].add(kOrange, "  %s", why);
         const int renIdx = ReadCfg(kRvaRenFps);
         static const int kTiers[3] = {30, 60, 120};
         const int cap = renIdx >= 0 && renIdx <= 2 ? kTiers[renIdx] : 0;
         Line& v = pop[np++];
-        if (g_info.vrr) {
-            v.add(kWhite, "VRR timing: ");
-            v.add(kGreen, "on");
-            if (cap) v.add(kWhite, " - %d fps cap (limiter %u)", cap, vrr_capCur);
-            if (g_st.haveRates && g_st.speed > 0)
-                v.add(g_st.speed > 0.97 && g_st.speed < 1.03 ? kGreen : kYellow, ", game speed %.2fx", g_st.speed);
-        } else {
-            v.add(kWhite, "VRR timing: ");
-            v.add(kGray, "off");
-            if (cap) v.add(kWhite, " - %d fps cap (stock: slow-down below it)", cap);
+        v.add(kWhite, "VRR: ");
+        v.add(g_info.vrr ? kGreen : kGray, g_info.vrr ? "On" : "Off");
+        if (cap) v.add(kGray, " (%d fps)", cap);
+        if (fs.active) {
+            v.add(kCyan, "  |  FG: %s (%.0f -> %.0f fps)", FgActiveName(), fs.realFps, fs.presentFps);
+        } else if (fs.setting != 0 && FgName(fs.setting)) {
+            if (fs.measured) v.add(kYellow, "  |  FG: %s (not running)", FgName(fs.setting));
+            else v.add(kGray, "  |  FG: %s (measuring...)", FgName(fs.setting));
         }
+        if (const char* why = FgReason(fs)) pop[np++].add(kOrange, "%s", why);
         if (ReadCfg(kRvaDynamicFps) == 1)
             pop[np++].add(kOrange, "WARNING: 'FPS dynamic adjustment' is ON - set it OFF");
-        if (menu::Enabled()) pop[np++].add(kWhite, "Mod menu: %s", menu::OpenHint());
-        Line& p = pop[np++];
-        if (!g_info.wine.empty())
-            p.add(kWhite, "Proton/Wine %s detected - L1 %s, F1 %s", g_info.wine.c_str(), StateStr(g_info.l1), StateStr(g_info.f1));
-        else
-            p.add(kWhite, "Windows - L1 %s, F1 %s", StateStr(g_info.l1), StateStr(g_info.f1));
+        if (menu::Enabled()) pop[np++].add(kGray, "Mod menu: %s", menu::OpenHint());
     }
 }
 

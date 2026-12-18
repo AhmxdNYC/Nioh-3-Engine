@@ -17,6 +17,9 @@ using Microsoft.Win32;
 namespace Shrine {
     public sealed partial class Desktop {
         string expandedSettingsMod;
+        readonly Dictionary<string, string> selectedSectionByCat = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        readonly Dictionary<string, int> selectedChartByCat = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        int chartZoomPct = 0; // 0 = Fit, 100 / 125 / 150
 
         public void SetShowExperimental(bool show) {
             showExperimental = show;
@@ -79,7 +82,10 @@ namespace Shrine {
             var visibleCats = new List<SettingCategory>();
             foreach (var cat in settingsStore.Categories) {
                 int visCount = cat.Items.Count(it => (showExperimental || !it.Experimental) && (!searching || it.Matches(query)));
-                if (visCount > 0) visibleCats.Add(cat);
+                bool chartMatch = cat.ChartFiles != null && cat.ChartFiles.Count > 0
+                    && (!searching || cat.ChartFiles.Any(cf => cf.Item1.IndexOf(query.Trim(), StringComparison.OrdinalIgnoreCase) >= 0)
+                        || (cat.Group ?? "").IndexOf(query.Trim(), StringComparison.OrdinalIgnoreCase) >= 0);
+                if (visCount > 0 || chartMatch) visibleCats.Add(cat);
             }
             if (visibleCats.Count > 0 && !visibleCats.Any(c => c.Id == selectedCategoryId))
                 selectedCategoryId = visibleCats[0].Id;
@@ -116,7 +122,9 @@ namespace Shrine {
             foreach (var bucket in modBuckets) {
                 string modTitle = bucket.Item1;
                 var secs = bucket.Item2;
-                int modItemCount = secs.Sum(c => c.Items.Count(it => (showExperimental || !it.Experimental) && (!searching || it.Matches(query))));
+                int modItemCount = secs.Sum(c => c.ChartFiles != null && c.ChartFiles.Count > 0
+                    ? c.ChartFiles.Count
+                    : c.Items.Count(it => (showExperimental || !it.Experimental) && (!searching || it.Matches(query))));
                 bool isMulti = secs.Count > 1;
                 bool modContainsActive = !searching && secs.Any(c => c.Id == selectedCategoryId);
                 bool isExpanded = isMulti && (searching || string.Equals(expandedSettingsMod, modTitle, StringComparison.OrdinalIgnoreCase));
@@ -195,7 +203,9 @@ namespace Shrine {
 
                 if (isExpanded) {
                     foreach (var cat in secs) {
-                        int catCount = cat.Items.Count(it => (showExperimental || !it.Experimental) && (!searching || it.Matches(query)));
+                        int catCount = cat.ChartFiles != null && cat.ChartFiles.Count > 0
+                            ? cat.ChartFiles.Count
+                            : cat.Items.Count(it => (showExperimental || !it.Experimental) && (!searching || it.Matches(query)));
                         bool active = !searching && cat.Id == selectedCategoryId;
                         var subRow = new DockPanel { Cursor = Cursors.Hand };
                         var subCard = new Border {
@@ -292,9 +302,201 @@ namespace Shrine {
             bool standaloneMod = string.Equals(current.Group, "Installed Mods", StringComparison.OrdinalIgnoreCase);
             title.Text = standaloneMod ? current.Name : (current.Group + "  ›  " + current.Name);
             iniLabel.Text = current.IniDisplay;
+
+            if (current.ChartFiles != null && current.ChartFiles.Count > 0) {
+                countLabel.Text = current.ChartFiles.Count + (current.ChartFiles.Count == 1 ? " chart" : " charts");
+                resetBtn.IsEnabled = false;
+                RenderChartsViewer(sRows, current);
+                return;
+            }
+
+            // Large multi-section categories (e.g. SkillConfig with 17 weapons) get a crisp section pill bar
+            var sections = new List<string>();
+            var seenSec = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var it in items) {
+                string sec = string.IsNullOrWhiteSpace(it.Section) ? "General" : it.Section;
+                if (seenSec.Add(sec)) sections.Add(sec);
+            }
+            if (sections.Count >= 2 && items.Count > 24) {
+                string activeSec;
+                if (!selectedSectionByCat.TryGetValue(current.Id, out activeSec)
+                    || (!activeSec.Equals("__ALL__", StringComparison.Ordinal) && !sections.Any(s => s.Equals(activeSec, StringComparison.OrdinalIgnoreCase)))) {
+                    activeSec = sections[0];
+                    selectedSectionByCat[current.Id] = activeSec;
+                }
+                var pillBar = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) };
+                Action<string, string> addSecBtn = (secKey, secLabel) => {
+                    bool active = string.Equals(activeSec, secKey, StringComparison.OrdinalIgnoreCase);
+                    var b = new Button {
+                        Content = secLabel,
+                        Padding = new Thickness(10, 4, 10, 4),
+                        Margin = new Thickness(0, 0, 6, 6),
+                        FontSize = 12,
+                        FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal,
+                        Background = Brush(active ? "#2B261E" : "#1C1A18"),
+                        Foreground = Brush(active ? "#EFE9DE" : "#A8A198"),
+                        BorderBrush = Brush(active ? "#D4A553" : "#2E2B27"),
+                        Cursor = Cursors.Hand
+                    };
+                    string capCatId = current.Id;
+                    string capSecKey = secKey;
+                    b.Click += delegate {
+                        ForgeAudio.Play(ForgeSound.Tab);
+                        selectedSectionByCat[capCatId] = capSecKey;
+                        Run(RefreshSettings);
+                    };
+                    pillBar.Children.Add(b);
+                };
+                foreach (string s in sections) addSecBtn(s, s);
+                addSecBtn("__ALL__", "All (" + items.Count + ")");
+                sRows.Children.Add(pillBar);
+
+                var shown = activeSec == "__ALL__"
+                    ? items
+                    : items.Where(it => string.Equals(string.IsNullOrWhiteSpace(it.Section) ? "General" : it.Section, activeSec, StringComparison.OrdinalIgnoreCase)).ToList();
+                countLabel.Text = shown.Count + " shown · " + items.Count + " in file · " + totalVisible + " total";
+                resetBtn.IsEnabled = shown.Any(it => it.Kind != SettingKind.Manual);
+                string lastSec = null;
+                foreach (var it in shown) {
+                    if (activeSec == "__ALL__" && !string.Equals(lastSec, it.Section, StringComparison.OrdinalIgnoreCase)) {
+                        lastSec = it.Section;
+                        sRows.Children.Add(new TextBlock {
+                            Text = it.Section,
+                            Foreground = Brush("#D4A553"),
+                            FontSize = 12.5,
+                            FontWeight = FontWeights.SemiBold,
+                            Margin = new Thickness(2, sRows.Children.Count <= 1 ? 2 : 12, 2, 6)
+                        });
+                    }
+                    sRows.Children.Add(SettingRow(it));
+                }
+                return;
+            }
+
             countLabel.Text = items.Count + " shown · " + totalVisible + " total";
             resetBtn.IsEnabled = items.Any(it => it.Kind != SettingKind.Manual);
             foreach (var it in items) sRows.Children.Add(SettingRow(it));
+        }
+
+        void RenderChartsViewer(StackPanel host, SettingCategory cat) {
+            int idx;
+            if (!selectedChartByCat.TryGetValue(cat.Id, out idx) || idx < 0 || idx >= cat.ChartFiles.Count)
+                idx = 0;
+            selectedChartByCat[cat.Id] = idx;
+
+            var toolbar = new DockPanel { Margin = new Thickness(0, 0, 0, 10), LastChildFill = true };
+            var rightTools = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            DockPanel.SetDock(rightTools, Dock.Right);
+
+            foreach (int z in new[] { 0, 100, 125, 150 }) {
+                bool on = chartZoomPct == z;
+                var zb = new Button {
+                    Content = z == 0 ? "Fit" : (z + "%"),
+                    Padding = new Thickness(8, 4, 8, 4),
+                    Margin = new Thickness(4, 0, 0, 0),
+                    FontSize = 11.5,
+                    Background = Brush(on ? "#2B261E" : "#1C1A18"),
+                    Foreground = Brush(on ? "#EFE9DE" : "#A8A198"),
+                    BorderBrush = Brush(on ? "#D4A553" : "#2E2B27"),
+                    Cursor = Cursors.Hand
+                };
+                int capZ = z;
+                zb.Click += delegate {
+                    ForgeAudio.Play(ForgeSound.Tab);
+                    chartZoomPct = capZ;
+                    Run(RefreshSettings);
+                };
+                rightTools.Children.Add(zb);
+            }
+
+            string curPath = cat.ChartFiles[idx].Item2;
+            var openBtn = new Button {
+                Content = "Open File",
+                Padding = new Thickness(9, 4, 9, 4),
+                Margin = new Thickness(8, 0, 0, 0),
+                FontSize = 11.5,
+                Background = Brush("#1C1A18"),
+                Foreground = Brush("#EFE9DE"),
+                BorderBrush = Brush("#34302B"),
+                Cursor = Cursors.Hand
+            };
+            openBtn.Click += delegate {
+                try { Process.Start(new ProcessStartInfo(curPath) { UseShellExecute = true }); } catch { }
+            };
+            rightTools.Children.Add(openBtn);
+            toolbar.Children.Add(rightTools);
+
+            var chartPills = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+            for (int i = 0; i < cat.ChartFiles.Count; i++) {
+                bool active = i == idx;
+                var pb = new Button {
+                    Content = cat.ChartFiles[i].Item1,
+                    Padding = new Thickness(11, 5, 11, 5),
+                    Margin = new Thickness(0, 0, 6, 4),
+                    FontSize = 12.5,
+                    FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal,
+                    Background = Brush(active ? "#2B261E" : "#1C1A18"),
+                    Foreground = Brush(active ? "#EFE9DE" : "#A8A198"),
+                    BorderBrush = Brush(active ? "#D4A553" : "#2E2B27"),
+                    Cursor = Cursors.Hand
+                };
+                int capI = i;
+                string capCatId = cat.Id;
+                pb.Click += delegate {
+                    ForgeAudio.Play(ForgeSound.Tab);
+                    selectedChartByCat[capCatId] = capI;
+                    Run(RefreshSettings);
+                };
+                chartPills.Children.Add(pb);
+            }
+            toolbar.Children.Add(chartPills);
+            host.Children.Add(toolbar);
+
+            var frame = new Border {
+                Background = Brush("#181614"),
+                BorderBrush = Brush("#34302B"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(8),
+                Margin = new Thickness(0, 0, 0, 8)
+            };
+            try {
+                var bmp = new BitmapImage();
+                bmp.BeginInit();
+                bmp.CacheOption = BitmapCacheOption.OnLoad;
+                bmp.UriSource = new Uri(curPath, UriKind.Absolute);
+                bmp.EndInit();
+                bmp.Freeze();
+
+                var img = new Image {
+                    Source = bmp,
+                    Stretch = chartZoomPct == 0 ? Stretch.Uniform : Stretch.Fill,
+                    HorizontalAlignment = HorizontalAlignment.Center
+                };
+                RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+                if (chartZoomPct == 0) {
+                    img.MaxWidth = 860;
+                } else {
+                    img.Width = bmp.PixelWidth * (chartZoomPct / 100.0);
+                    img.Height = bmp.PixelHeight * (chartZoomPct / 100.0);
+                }
+                if (chartZoomPct == 0) {
+                    frame.Child = img;
+                } else {
+                    frame.Child = new ScrollViewer {
+                        HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                        VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                        Content = img
+                    };
+                }
+            } catch (Exception ex) {
+                frame.Child = new TextBlock {
+                    Text = "Could not load chart image (" + Path.GetFileName(curPath) + "): " + ex.Message,
+                    Foreground = Brush("#D9827C"),
+                    Margin = new Thickness(8)
+                };
+            }
+            host.Children.Add(frame);
         }
 
 
@@ -327,22 +529,34 @@ namespace Shrine {
                 liveP.BorderBrush = Brush("#2D4A3B");
                 head.Children.Add(liveP);
             } else if (gameRunning) {
-                head.Children.Add(Pill("NEXT LAUNCH", "#8A847A", "#24221F", "Game is running — takes effect on next launch"));
+                head.Children.Add(new TextBlock {
+                    Text = "NEXT LAUNCH",
+                    Foreground = Brush("#8A847A"),
+                    FontSize = 10.5,
+                    Margin = new Thickness(8, 0, 0, 0),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    ToolTip = "Game is running — takes effect on next launch"
+                });
             }
             if (item.Experimental) {
                 head.Children.Add(Pill("Advanced", "#AAA398", "#24221F", "Advanced / experimental setting"));
             }
             text.Children.Add(head);
 
-            string detail = "[" + item.Section + "] " + item.Key;
-            if (!string.IsNullOrWhiteSpace(item.Help)) detail += " — " + item.Help;
-            text.Children.Add(new TextBlock {
-                Text = detail,
-                Foreground = Brush("#8A847A"),
-                FontSize = 12,
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 3, 0, 0)
-            });
+            string rawKey = "[" + item.Section + "] " + item.Key;
+            card.ToolTip = rawKey + (string.IsNullOrWhiteSpace(item.Help) ? "" : (" — " + item.Help));
+            string detail = showExperimental
+                ? (rawKey + (string.IsNullOrWhiteSpace(item.Help) ? "" : (" — " + item.Help)))
+                : (item.Help ?? "");
+            if (!string.IsNullOrWhiteSpace(detail)) {
+                text.Children.Add(new TextBlock {
+                    Text = detail,
+                    Foreground = Brush("#8A847A"),
+                    FontSize = 12,
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 3, 0, 0)
+                });
+            }
             row.Children.Add(text);
             return card;
         }

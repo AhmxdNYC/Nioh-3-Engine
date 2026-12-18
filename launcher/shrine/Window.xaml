@@ -13,8 +13,8 @@
     <SolidColorBrush x:Key="LacquerCardBrush" Color="#1C1A18"/>
     <SolidColorBrush x:Key="ForgeButtonBg" Color="#24221F"/>
     <SolidColorBrush x:Key="ForgeButtonHoverBg" Color="#2E2B27"/>
-    <SolidColorBrush x:Key="ForgePrimaryBg" Color="#EFE9DE"/>
-    <SolidColorBrush x:Key="ForgePrimaryHoverBg" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="ForgePrimaryBg" Color="#C99A49"/>
+    <SolidColorBrush x:Key="ForgePrimaryHoverBg" Color="#D6A858"/>
 
     <Style TargetType="Button">
       <Setter Property="Foreground" Value="#EFE9DE"/>
@@ -36,6 +36,9 @@
                 <Setter TargetName="chrome" Property="Background" Value="{StaticResource ForgeButtonHoverBg}"/>
                 <Setter TargetName="chrome" Property="BorderBrush" Value="#46413B"/>
               </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="chrome" Property="BorderBrush" Value="#D4A553"/>
+              </Trigger>
               <Trigger Property="IsPressed" Value="True">
                 <Setter TargetName="chrome" Property="Background" Value="#1E1C19"/>
                 <Setter TargetName="chrome" Property="RenderTransform">
@@ -53,10 +56,45 @@
       </Setter>
     </Style>
 
+    <!-- Tactile sliding pill switch (preserves Content="On"/"Off" for automation/selftest) -->
+    <Style x:Key="ForgeSwitchButton" TargetType="Button">
+      <Setter Property="Width" Value="44"/>
+      <Setter Property="Height" Value="22"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="track" Width="44" Height="22" CornerRadius="11" Background="#191715" BorderBrush="#34302B" BorderThickness="1">
+              <Border x:Name="thumb" Width="16" Height="16" CornerRadius="8" Background="#8A847A" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="2,0,2,0"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="Content" Value="On">
+                <Setter TargetName="track" Property="Background" Value="#18241E"/>
+                <Setter TargetName="track" Property="BorderBrush" Value="#2D4A3B"/>
+                <Setter TargetName="thumb" Property="Background" Value="#8AD9B0"/>
+                <Setter TargetName="thumb" Property="HorizontalAlignment" Value="Right"/>
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="track" Property="BorderBrush" Value="#5A5348"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="track" Property="BorderBrush" Value="#D4A553"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="track" Property="Opacity" Value="0.4"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
     <Style x:Key="ForgePrimaryButton" TargetType="Button">
-      <Setter Property="Foreground" Value="#12110F"/>
+      <Setter Property="Foreground" Value="#141210"/>
       <Setter Property="Background" Value="{StaticResource ForgePrimaryBg}"/>
-      <Setter Property="BorderBrush" Value="#EFE9DE"/>
+      <Setter Property="BorderBrush" Value="#DFB466"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="Padding" Value="20,8"/>
       <Setter Property="Cursor" Value="Hand"/>
@@ -71,15 +109,19 @@
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
                 <Setter TargetName="chrome" Property="Background" Value="{StaticResource ForgePrimaryHoverBg}"/>
-                <Setter TargetName="chrome" Property="BorderBrush" Value="#FFFFFF"/>
+                <Setter TargetName="chrome" Property="BorderBrush" Value="#EAC37B"/>
               </Trigger>
               <Trigger Property="IsPressed" Value="True">
-                <Setter TargetName="chrome" Property="Background" Value="#DDD6C9"/>
+                <Setter TargetName="chrome" Property="Background" Value="#B4863A"/>
+                <Setter TargetName="chrome" Property="BorderBrush" Value="#C99A49"/>
                 <Setter TargetName="chrome" Property="RenderTransform">
                   <Setter.Value>
                     <TranslateTransform Y="1"/>
                   </Setter.Value>
                 </Setter>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="chrome" Property="BorderBrush" Value="#F5DFB0"/>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
                 <Setter TargetName="chrome" Property="Opacity" Value="0.4"/>
@@ -361,14 +403,16 @@
             <TextBlock Text="Nioh 3 Mod Forge" FontFamily="Segoe UI" FontSize="17" FontWeight="SemiBold" Foreground="#EFE9DE" VerticalAlignment="Center"/>
             <StackPanel Name="GameFolderStatus" Orientation="Horizontal" Margin="0,2,0,0" Cursor="Hand" ToolTip="Click to open the connected Nioh 3 folder in Explorer">
               <Border Name="GameFolderDot" Width="6" Height="6" CornerRadius="3" Background="#E0A44B" Margin="0,0,6,0" VerticalAlignment="Center"/>
-              <TextBlock Name="GameFolderLabel" Text="No Nioh 3 folder selected" Foreground="#AAA398" FontSize="12" TextTrimming="CharacterEllipsis" MaxWidth="560" VerticalAlignment="Center"/>
+              <TextBlock Name="GameFolderLabel" Text="No Nioh 3 folder selected" Foreground="#AAA398" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
             </StackPanel>
           </StackPanel>
         </StackPanel>
 
-        <TextBlock Name="Source" Grid.Column="1" Text="Source" Foreground="#8A847A" FontSize="13" VerticalAlignment="Center" Margin="0,0,16,0" Cursor="Hand"/>
-        <Button Name="SoundToggleBtn" Grid.Column="2" Content="Sound: On" Padding="12,6" FontSize="12.5" Margin="0,0,8,0" VerticalAlignment="Center" ToolTip="Toggle UI sound effects"/>
-        <Button Name="HeaderReportBtn" Grid.Column="3" Content="Report issue" Padding="12,6" FontSize="12.5" Margin="0,0,8,0" VerticalAlignment="Center" ToolTip="Build a scrubbed Support Zip and open an issue report"/>
+        <Border Grid.Column="1" Background="Transparent" CornerRadius="5" Padding="8,5" Margin="0,0,8,0" VerticalAlignment="Center" Cursor="Hand" ToolTip="View open-source repository on GitHub">
+          <TextBlock Name="Source" Text="Source" Foreground="#969086" FontSize="12.5" VerticalAlignment="Center"/>
+        </Border>
+        <Button Name="SoundToggleBtn" Grid.Column="2" Content="Sound: On" Padding="10,6" FontSize="12.5" Margin="0,0,8,0" VerticalAlignment="Center" ToolTip="Toggle UI sound effects"/>
+        <Button Name="HeaderReportBtn" Grid.Column="3" Content="Report issue" Padding="10,6" FontSize="12.5" Margin="0,0,8,0" VerticalAlignment="Center" ToolTip="Build a scrubbed Support Zip and open an issue report"/>
         <Button Name="Choose" Grid.Column="4" Content="Choose folder" Padding="12,6" FontSize="12.5" VerticalAlignment="Center"/>
       </Grid>
 
@@ -454,21 +498,21 @@
           <RowDefinition Height="Auto"/>
           <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
-        <!-- Quiet Drag & Drop Strip -->
-        <Grid Margin="0,12,0,0">
-          <Border Name="DropZone" Padding="16,12" Background="#191715" BorderBrush="Transparent" BorderThickness="0" CornerRadius="8">
+        <!-- Compact Drag & Drop Strip -->
+        <Grid Margin="0,10,0,0">
+          <Border Name="DropZone" Padding="12,8" Background="#191715" BorderBrush="Transparent" BorderThickness="0" CornerRadius="8">
             <DockPanel>
               <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
-                <Button Name="AutoFixToggleBtn" Content="Auto-fix ASI / dinput8: On" Padding="10,6" FontSize="12" Margin="0,0,8,0" ToolTip="On (recommended): automatically converts standalone dinput8.dll proxy mods into .asi and resolves loader clashes without overwriting dinput8.dll"/>
-                <Button Name="Browse" Content="Browse files" Padding="14,6" FontSize="12.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <Button Name="AutoFixToggleBtn" Content="Auto-fix ASI / dinput8: On" Padding="10,5" FontSize="12" Margin="0,0,8,0" ToolTip="On (recommended): automatically converts standalone dinput8.dll proxy mods into .asi and resolves loader clashes without overwriting dinput8.dll"/>
+                <Button Name="Browse" Content="Browse files" Padding="12,5" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
               </StackPanel>
               <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                <Border Name="DropIconBox" Width="32" Height="32" CornerRadius="6" Background="#24221F" BorderBrush="#302D28" BorderThickness="1" Margin="0,0,12,0" VerticalAlignment="Center">
-                  <Path Name="DropIconPath" Data="M 10,2 L 10,12 M 6,8.5 L 10,12.5 L 14,8.5 M 3,13.5 L 3,16.5 L 17,16.5 L 17,13.5" Stroke="#AAA398" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Width="16" Height="16" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <Border Name="DropIconBox" Width="28" Height="28" CornerRadius="6" Background="#24221F" BorderBrush="#302D28" BorderThickness="1" Margin="0,0,10,0" VerticalAlignment="Center">
+                  <Path Name="DropIconPath" Data="M 10,2 L 10,12 M 6,8.5 L 10,12.5 L 14,8.5 M 3,13.5 L 3,16.5 L 17,16.5 L 17,13.5" Stroke="#AAA398" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Width="14" Height="14" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                 </Border>
                 <StackPanel VerticalAlignment="Center">
-                  <TextBlock Name="DropZoneTitle" Text="Drop mods, skins, or archives here" FontWeight="SemiBold" FontSize="13.5" Foreground="#EFE9DE"/>
-                  <TextBlock Name="DropZoneSub" Text="Supports .asi, outfit .zip/.rar/.7z packs, plugin folders, and proxy DLLs — new mods start Off" Foreground="#8A847A" FontSize="12" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                  <TextBlock Name="DropZoneTitle" Text="Drop mods, skins, or archives here" FontWeight="SemiBold" FontSize="13" Foreground="#EFE9DE"/>
+                  <TextBlock Name="DropZoneSub" Text=".asi, .zip/.rar/.7z, outfit packs, folders — imported mods start Off" Foreground="#8A847A" FontSize="11.5" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
               </StackPanel>
             </DockPanel>
@@ -505,13 +549,15 @@
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
             <Grid Width="280">
               <TextBox Name="SearchBox" MaxLength="80" Padding="10,6" VerticalContentAlignment="Center" AutomationProperties.Name="Search mods" ToolTip="Search by mod name or nickname"/>
-              <TextBlock Name="SearchHint" Text="Search mods" Foreground="#757068" Margin="11,0,0,0" FontSize="13" VerticalAlignment="Center" IsHitTestVisible="False"/>
+              <TextBlock Name="SearchHint" Text="Search mods" Foreground="#8A847A" Margin="11,0,0,0" FontSize="13" VerticalAlignment="Center" IsHitTestVisible="False"/>
             </Grid>
-            <StackPanel Orientation="Horizontal" Margin="8,0,0,0" VerticalAlignment="Center">
-              <Button Name="ModsFilterAll" Content="All" Padding="10,5" FontSize="12" Margin="0,0,4,0"/>
-              <Button Name="ModsFilterOn" Content="Active" Padding="10,5" FontSize="12" Margin="0,0,4,0" Foreground="#8A847A"/>
-              <Button Name="ModsFilterOff" Content="Off" Padding="10,5" FontSize="12" Foreground="#8A847A"/>
-            </StackPanel>
+            <Border Background="#191715" BorderBrush="#2A2723" BorderThickness="1" CornerRadius="6" Padding="2" Margin="8,0,0,0" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal">
+                <Button Name="ModsFilterAll" Content="All" Padding="10,4" FontSize="12" BorderThickness="0"/>
+                <Button Name="ModsFilterOn" Content="Active" Padding="10,4" FontSize="12" BorderThickness="0" Foreground="#8A847A"/>
+                <Button Name="ModsFilterOff" Content="Off" Padding="10,4" FontSize="12" BorderThickness="0" Foreground="#8A847A"/>
+              </StackPanel>
+            </Border>
           </StackPanel>
         </DockPanel>
         <ScrollViewer Name="LibraryScroll" Grid.Row="3" VerticalScrollBarVisibility="Auto">
@@ -531,12 +577,12 @@
           <TextBlock Name="SettingsCount" DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="#8A847A" FontSize="12.5" FontFamily="Consolas" Margin="0,0,16,0"/>
           <Grid Width="320" HorizontalAlignment="Left">
             <TextBox Name="SettingsSearchBox" MaxLength="80" Padding="10,6" VerticalContentAlignment="Center" AutomationProperties.Name="Search settings" ToolTip="Search by setting name, section, or key"/>
-            <TextBlock Name="SettingsSearchHint" Text="Search settings" Foreground="#757068" Margin="11,0,0,0" FontSize="13" VerticalAlignment="Center" IsHitTestVisible="False"/>
+            <TextBlock Name="SettingsSearchHint" Text="Search settings" Foreground="#8A847A" Margin="11,0,0,0" FontSize="13" VerticalAlignment="Center" IsHitTestVisible="False"/>
           </Grid>
         </DockPanel>
         <Grid Grid.Row="1">
           <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="244"/>
+            <ColumnDefinition Width="264"/>
             <ColumnDefinition Width="16"/>
             <ColumnDefinition Width="*"/>
           </Grid.ColumnDefinitions>
@@ -551,10 +597,10 @@
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
               </Grid.RowDefinitions>
-              <Border Name="SettingsHeaderBar" Grid.Row="0" Background="#1C1A18" BorderBrush="#2A2723" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,8">
+              <Border Name="SettingsHeaderBar" Grid.Row="0" Background="Transparent" BorderBrush="#26231F" BorderThickness="0,0,0,1" Padding="2,4,2,10" Margin="0,0,0,10">
                 <DockPanel>
                   <TextBlock Name="SettingsIniPath" DockPanel.Dock="Right" Foreground="#8A847A" FontSize="12" FontFamily="Consolas" VerticalAlignment="Center"/>
-                  <TextBlock Name="SettingsCategoryTitle" Text="Settings" Foreground="#EFE9DE" FontWeight="SemiBold" FontSize="14.5" VerticalAlignment="Center"/>
+                  <TextBlock Name="SettingsCategoryTitle" Text="Settings" Foreground="#EFE9DE" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center"/>
                 </DockPanel>
               </Border>
               <ScrollViewer Name="SettingsScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto">
@@ -573,13 +619,13 @@
           <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
         <DockPanel Grid.Row="0" Margin="0,12,0,12">
-          <Button Name="AutoResolveKeybinds" DockPanel.Dock="Right" Content="Auto-Resolve Conflicts" Padding="14,5" FontSize="12.5" Background="#2B2318" BorderBrush="#6B532B" Foreground="#EFE9DE" FontWeight="SemiBold" ToolTip="Reassign colliding shortcuts to free keys"/>
+          <Button Name="AutoResolveKeybinds" DockPanel.Dock="Right" Content="Auto-resolve conflicts" Padding="14,5" FontSize="12.5" Background="#2B2318" BorderBrush="#6B532B" Foreground="#EFE9DE" FontWeight="SemiBold" ToolTip="Reassign colliding shortcuts to free keys"/>
           <Button Name="ResetAllKeybinds" DockPanel.Dock="Right" Content="Reset all" Padding="12,5" FontSize="12.5" Margin="0,0,8,0" ToolTip="Reset every modified keybind back to default"/>
           <Button Name="ShowDisabledKeybinds" DockPanel.Dock="Right" Content="Disabled mods: Off" Padding="12,5" FontSize="12.5" Margin="0,0,8,0" ToolTip="Show or hide shortcuts from disabled mods"/>
           <TextBlock Name="KeybindsSummary" DockPanel.Dock="Right" VerticalAlignment="Center" Foreground="#8A847A" FontSize="12.5" FontFamily="Consolas" Margin="0,0,16,0"/>
           <Grid Width="320" HorizontalAlignment="Left">
             <TextBox Name="KeybindsSearchBox" MaxLength="80" Padding="10,6" VerticalContentAlignment="Center" AutomationProperties.Name="Search keybinds" ToolTip="Search by mod, action, key name, or 'conflict'"/>
-            <TextBlock Name="KeybindsSearchHint" Text="Search keybinds" Foreground="#757068" Margin="11,0,0,0" FontSize="13" VerticalAlignment="Center" IsHitTestVisible="False"/>
+            <TextBlock Name="KeybindsSearchHint" Text="Search keybinds" Foreground="#8A847A" Margin="11,0,0,0" FontSize="13" VerticalAlignment="Center" IsHitTestVisible="False"/>
           </Grid>
         </DockPanel>
         <StackPanel Grid.Row="1">
@@ -611,23 +657,23 @@
                 <TextBlock Text="Updates" Foreground="#AAA398" FontSize="12.5" FontWeight="SemiBold" Margin="0,0,0,10"/>
                 <DockPanel Margin="0,0,0,10">
                   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Name="CheckModUpdatesBtn" Content="Check Mod Updates" Padding="12,5" FontSize="12.5" Margin="0,0,8,0"/>
-                    <Button Name="InstallModUpdateBtn" Content="Update Mods" Padding="12,5" FontSize="12.5" Visibility="Collapsed" Style="{StaticResource ForgePrimaryButton}"/>
+                    <Button Name="CheckModUpdatesBtn" Content="Check mod updates" Padding="12,5" FontSize="12.5" Margin="0,0,8,0"/>
+                    <Button Name="InstallModUpdateBtn" Content="Update mods" Padding="12,5" FontSize="12.5" Visibility="Collapsed" Style="{StaticResource ForgePrimaryButton}"/>
                   </StackPanel>
                   <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                     <TextBlock Text="Nioh 3 Engine Fix &amp; Mod Suite" Foreground="#EFE9DE" FontWeight="SemiBold" FontSize="13.5"/>
-                    <TextBlock Name="ModUpdateStatusText" Text="Check GitHub for Engine Fix &amp; Rewrite updates while keeping your settings" Foreground="#8A847A" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                    <TextBlock Name="ModUpdateStatusText" Text="Ready to check for releases" Foreground="#8A847A" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"/>
                   </StackPanel>
                 </DockPanel>
                 <Border Height="1" Background="#26231F" Margin="0,0,0,10"/>
                 <DockPanel>
                   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Name="CheckForgeUpdatesBtn" Content="Check Forge Updates" Padding="12,5" FontSize="12.5" Margin="0,0,8,0"/>
+                    <Button Name="CheckForgeUpdatesBtn" Content="Check Forge updates" Padding="12,5" FontSize="12.5" Margin="0,0,8,0"/>
                     <Button Name="InstallForgeUpdateBtn" Content="Update Forge" Padding="12,5" FontSize="12.5" Visibility="Collapsed" Style="{StaticResource ForgePrimaryButton}"/>
                   </StackPanel>
                   <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                     <TextBlock Text="Nioh 3 Mod Forge" Foreground="#EFE9DE" FontWeight="SemiBold" FontSize="13.5"/>
-                    <TextBlock Name="ForgeUpdateStatusText" Text="Check GitHub for newer Nioh 3 Mod Forge builds" Foreground="#8A847A" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                    <TextBlock Name="ForgeUpdateStatusText" Text="Ready to check for releases" Foreground="#8A847A" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"/>
                   </StackPanel>
                 </DockPanel>
               </StackPanel>
@@ -638,45 +684,46 @@
               <StackPanel>
                 <TextBlock Text="Preferences" Foreground="#AAA398" FontSize="12.5" FontWeight="SemiBold" Margin="0,0,0,10"/>
                 <DockPanel Margin="0,0,0,10">
-                  <Button Name="ToolsAutoFixBtn" DockPanel.Dock="Right" Content="On" Width="76" Padding="10,5" FontSize="12.5"/>
+                  <Button Name="ToolsAutoFixBtn" DockPanel.Dock="Right" Content="On" Style="{StaticResource ForgeSwitchButton}" VerticalAlignment="Center"/>
                   <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                     <TextBlock Text="Auto-fix ASI loader &amp; dinput8.dll conflicts" Foreground="#EFE9DE" FontWeight="SemiBold" FontSize="13.5"/>
                     <TextBlock Text="Automatically converts standalone dinput8.dll proxy mods and resolves ReShade / loader clashes" Foreground="#8A847A" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"/>
                   </StackPanel>
                 </DockPanel>
                 <DockPanel Margin="0,0,0,10">
-                  <Button Name="ToolsSoundBtn" DockPanel.Dock="Right" Content="On" Width="76" Padding="10,5" FontSize="12.5"/>
+                  <Button Name="ToolsSoundBtn" DockPanel.Dock="Right" Content="On" Style="{StaticResource ForgeSwitchButton}" VerticalAlignment="Center"/>
                   <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                     <TextBlock Text="UI sound effects" Foreground="#EFE9DE" FontWeight="SemiBold" FontSize="13.5"/>
                     <TextBlock Text="Subtle audio feedback when toggling mods, resolving keybinds, or launching" Foreground="#8A847A" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"/>
                   </StackPanel>
                 </DockPanel>
                 <DockPanel Margin="0,0,0,10">
-                  <Button Name="ToolsLaunchWithGameBtn" DockPanel.Dock="Right" Content="On" Width="76" Padding="10,5" FontSize="12.5"/>
+                  <Button Name="ToolsLaunchWithGameBtn" DockPanel.Dock="Right" Content="On" Style="{StaticResource ForgeSwitchButton}" VerticalAlignment="Center"/>
                   <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                     <TextBlock Text="Check for updates when launching Nioh 3" Foreground="#EFE9DE" FontWeight="SemiBold" FontSize="13.5"/>
                     <TextBlock Text="Checks for mod and Mod Forge updates when Nioh 3 starts and offers Update &amp; Relaunch" Foreground="#8A847A" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"/>
                   </StackPanel>
                 </DockPanel>
                 <DockPanel Margin="0,0,0,10">
-                  <Button Name="ToolsAutoUpdateBtn" DockPanel.Dock="Right" Content="On" Width="76" Padding="10,5" FontSize="12.5"/>
+                  <Button Name="ToolsAutoUpdateBtn" DockPanel.Dock="Right" Content="On" Style="{StaticResource ForgeSwitchButton}" VerticalAlignment="Center"/>
                   <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                     <TextBlock Text="Check for updates on startup" Foreground="#EFE9DE" FontWeight="SemiBold" FontSize="13.5"/>
                     <TextBlock Text="Checks GitHub releases automatically when you open Nioh 3 Mod Forge" Foreground="#8A847A" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"/>
                   </StackPanel>
                 </DockPanel>
                 <DockPanel Margin="0,0,0,10">
-                  <Button Name="CopySteamLaunchOptBtn" DockPanel.Dock="Right" Content="Copy Steam Option" Padding="12,5" FontSize="12"/>
-                  <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                    <TextBlock Text="Optional pre-launch Steam wrapper (Linux / SteamOS)" Foreground="#EFE9DE" FontWeight="SemiBold" FontSize="13.5"/>
-                    <TextBlock Text="Windows already auto-checks on launch when enabled above. Use this Steam option on Linux or for pre-boot checks" Foreground="#8A847A" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"/>
-                  </StackPanel>
-                </DockPanel>
-                <DockPanel>
-                  <Button Name="ToolsDataSharingBtn" DockPanel.Dock="Right" Content="On" Width="76" Padding="10,5" FontSize="12.5"/>
+                  <Button Name="ToolsDataSharingBtn" DockPanel.Dock="Right" Content="On" Style="{StaticResource ForgeSwitchButton}" VerticalAlignment="Center"/>
                   <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                     <TextBlock Text="Share diagnostic data in bug &amp; crash reports" Foreground="#EFE9DE" FontWeight="SemiBold" FontSize="13.5"/>
-                    <TextBlock Text="Includes scrubbed logs, mod list, and INI files when clicking Report Issue or Report Crash" Foreground="#8A847A" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                    <TextBlock Text="Includes scrubbed logs, mod list, and INI files when clicking Report issue or Report crash" Foreground="#8A847A" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                  </StackPanel>
+                </DockPanel>
+                <Border Height="1" Background="#26231F" Margin="0,2,0,10"/>
+                <DockPanel>
+                  <Button Name="CopySteamLaunchOptBtn" DockPanel.Dock="Right" Content="Copy Steam option" Padding="12,5" FontSize="12" VerticalAlignment="Center"/>
+                  <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                    <TextBlock Text="Linux / SteamOS pre-launch wrapper" Foreground="#AAA398" FontWeight="SemiBold" FontSize="12.5"/>
+                    <TextBlock Text="Optional Steam launch option for pre-boot checks on Linux or SteamOS" Foreground="#8A847A" FontSize="11.5" TextWrapping="Wrap" Margin="0,1,0,0"/>
                   </StackPanel>
                 </DockPanel>
               </StackPanel>
@@ -689,7 +736,7 @@
                   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                     <Grid Width="168">
                       <TextBox Name="ProfileNameBox" MaxLength="48" Padding="8,5" VerticalContentAlignment="Center" ToolTip="Name for a new custom profile"/>
-                      <TextBlock Name="ProfileNameHint" Text="Profile name" Foreground="#6E6A63" FontSize="12.5" Padding="9,0,8,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                      <TextBlock Name="ProfileNameHint" Text="Profile name" Foreground="#8A847A" FontSize="12.5" Padding="9,0,8,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
                     </Grid>
                     <Button Name="SaveProfileBtn" Content="Save current" Padding="12,5" FontSize="12.5" Margin="8,0,0,0"/>
                     <Button Name="ImportProfileBtn" Content="Import JSON" Padding="12,5" FontSize="12.5" Margin="8,0,0,0"/>
@@ -705,14 +752,14 @@
             </Border>
 
             <!-- Health Check & Support Bundle Card -->
-            <Border Background="#1C1A18" BorderBrush="#2A2723" BorderThickness="1" CornerRadius="10" Padding="16,14" Margin="0,0,0,12">
+            <Border Background="#1C1A18" BorderBrush="#2A2723" BorderThickness="1" CornerRadius="10" Padding="16,14" Margin="0,0,0,8">
               <StackPanel>
                 <DockPanel Margin="0,0,0,10">
                   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                     <Button Name="RunHealthCheckBtn" Content="Re-check" Padding="12,5" FontSize="12.5" Margin="0,0,8,0"/>
-                    <Button Name="ToolsEmergencyCaptureBtn" Content="Freeze Capture (30s)" Padding="12,5" FontSize="12.5" Margin="0,0,8,0" Background="#281B1A" BorderBrush="#52302E" Foreground="#F0B5B0" ToolTip="Launch Nioh 3, monitor for 30s or until freeze/crash, scrub usernames, and build a diagnostic report"/>
-                    <Button Name="CreateSupportZipBtn" Content="Create Support Zip" Padding="12,5" FontSize="12.5" Margin="0,0,8,0" ToolTip="Collect health report, logs, INIs, and latest crashes into one scrubbed .zip"/>
-                    <Button Name="ToolsReportBtn" Content="Report Issue" Padding="12,5" FontSize="12.5" ToolTip="Create a Support Zip and open a pre-filled GitHub issue"/>
+                    <Button Name="ToolsEmergencyCaptureBtn" Content="Freeze capture (30s)" Padding="12,5" FontSize="12.5" Margin="0,0,8,0" Background="#281B1A" BorderBrush="#52302E" Foreground="#F0B5B0" ToolTip="Launch Nioh 3, monitor for 30s or until freeze/crash, scrub usernames, and build a diagnostic report"/>
+                    <Button Name="CreateSupportZipBtn" Content="Create support zip" Padding="12,5" FontSize="12.5" Margin="0,0,8,0" ToolTip="Collect health report, logs, INIs, and latest crashes into one scrubbed .zip"/>
+                    <Button Name="ToolsReportBtn" Content="Report issue" Padding="12,5" FontSize="12.5" ToolTip="Create a Support Zip and open a pre-filled GitHub issue"/>
                   </StackPanel>
                   <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="Health check &amp; support" Foreground="#AAA398" FontSize="12.5" FontWeight="SemiBold"/>
@@ -721,17 +768,6 @@
                 </DockPanel>
                 <StackPanel Name="HealthRows"/>
               </StackPanel>
-            </Border>
-
-            <!-- Saves Shortcut Card -->
-            <Border Background="#1C1A18" BorderBrush="#2A2723" BorderThickness="1" CornerRadius="10" Padding="16,14" Margin="0,0,0,8">
-              <DockPanel>
-                <Button Name="ToolsOpenSavesBtn" DockPanel.Dock="Right" Content="Open Saves Tab" Padding="14,6" FontSize="12.5" VerticalAlignment="Center"/>
-                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-                  <TextBlock Text="Saves &amp; backups" Foreground="#AAA398" FontSize="12.5" FontWeight="SemiBold"/>
-                  <TextBlock Text="Manage Nioh 3 save slots, named snapshots, .zip exports, and in-game Save Manager slots" Foreground="#8A847A" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"/>
-                </StackPanel>
-              </DockPanel>
             </Border>
           </StackPanel>
         </ScrollViewer>
@@ -749,7 +785,7 @@
                     <Border Name="SavesGameStatusPill" Background="#17241D" BorderBrush="#2B4737" BorderThickness="1" CornerRadius="6" Padding="10,4" Margin="0,0,8,0" VerticalAlignment="Center">
                       <TextBlock Name="SavesGameStatusText" Text="Nioh 3 closed · Safe to backup &amp; restore" Foreground="#7AD4A6" FontSize="12"/>
                     </Border>
-                    <Button Name="SavesOpenFolderBtn" Content="Open Folder" Padding="10,5" FontSize="12" Margin="0,0,8,0"/>
+                    <Button Name="SavesOpenFolderBtn" Content="Open folder" Padding="10,5" FontSize="12" Margin="0,0,8,0"/>
                     <Button Name="SavesRefreshBtn" Content="Refresh" Padding="10,5" FontSize="12"/>
                   </StackPanel>
                   <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
@@ -767,7 +803,7 @@
                 <DockPanel Margin="0,0,0,10">
                   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBox Name="SnapshotLabelBox" Width="212" MaxLength="48" Padding="8,5" VerticalContentAlignment="Center" ToolTip="Snapshot label (e.g. Pre-DLC2, Boss Practice)"/>
-                    <Button Name="CreateSnapshotBtn" Content="Take Snapshot" Padding="14,6" FontSize="12.5" Margin="8,0,0,0" FontWeight="SemiBold"/>
+                    <Button Name="CreateSnapshotBtn" Content="Take snapshot" Padding="14,6" FontSize="12.5" Margin="8,0,0,0" FontWeight="SemiBold"/>
                   </StackPanel>
                   <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
                     <TextBlock Text="Named save snapshots" Foreground="#AAA398" FontSize="12.5" FontWeight="SemiBold"/>
@@ -782,7 +818,7 @@
             <Border Background="#1C1A18" BorderBrush="#2A2723" BorderThickness="1" CornerRadius="10" Padding="16,14" Margin="0,0,0,8">
               <StackPanel>
                 <DockPanel Margin="0,0,0,10">
-                  <Button Name="SavesOpenLibBtn" DockPanel.Dock="Right" Content="Open Library" Padding="10,5" FontSize="12" VerticalAlignment="Center"/>
+                  <Button Name="SavesOpenLibBtn" DockPanel.Dock="Right" Content="Open library" Padding="10,5" FontSize="12" VerticalAlignment="Center"/>
                   <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
                     <TextBlock Text="In-game Save Manager library" Foreground="#AAA398" FontSize="12.5" FontWeight="SemiBold"/>
                     <TextBlock Text="Shared named slots synced with the in-game Mod Menu (Save files). Switch while Nioh 3 is closed" Foreground="#8A847A" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0"/>
@@ -796,26 +832,27 @@
       </Grid>
 
       <!-- FOOTER BAR -->
-      <Border Grid.Row="5" BorderThickness="0,1,0,0" BorderBrush="#26231F" Margin="0,12,0,0" Padding="0,12,0,0">
-        <DockPanel>
-          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-            <Button Name="HeaderUpdateBtn" Content="Check updates" Padding="12,8" Margin="0,0,8,0" ToolTip="Check GitHub for the latest Nioh 3 Mod Forge &amp; Engine release"/>
-            <Button Name="ToggleAllModsBtn" Content="Disable all mods" Padding="12,8" Margin="0,0,8,0" ToolTip="Turn off every enabled mod in one click"/>
-            <Button Name="LaunchVanilla" Content="Launch Vanilla" Padding="12,8" Margin="0,0,10,0" ToolTip="Sideline the mod loader safely for a clean vanilla run"/>
-            <Button Name="Play" Content="Launch Nioh 3" Style="{StaticResource ForgePrimaryButton}"/>
+      <Border Grid.Row="5" BorderThickness="0,1,0,0" BorderBrush="#26231F" Margin="0,10,0,10" Padding="0,10,0,0">
+        <StackPanel>
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+              <Button Name="HeaderUpdateBtn" Content="Check updates" Padding="12,7" Margin="0,0,8,0" ToolTip="Check GitHub for the latest Nioh 3 Mod Forge &amp; Engine release"/>
+              <Button Name="ToggleAllModsBtn" Content="Disable all mods" Padding="12,7" Margin="0,0,8,0" ToolTip="Turn off every enabled mod in one click"/>
+              <Button Name="LaunchVanilla" Content="Launch vanilla" Padding="12,7" Margin="0,0,10,0" ToolTip="Sideline the mod loader safely for a clean vanilla run"/>
+              <Button Name="Play" Content="Launch Nioh 3" Style="{StaticResource ForgePrimaryButton}"/>
+            </StackPanel>
+            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
+              <TextBlock Name="Status" Foreground="#AAA398" FontSize="12.5" TextWrapping="Wrap" Text="Ready — changes save automatically" VerticalAlignment="Center"/>
+              <TextBlock Name="DetailsToggle" Text="Details" Foreground="#969086" FontSize="12" Cursor="Hand" Margin="12,0,0,0" VerticalAlignment="Center"/>
+            </WrapPanel>
+          </DockPanel>
+          <StackPanel Name="DetailsBody" Visibility="Collapsed" Margin="0,8,0,0">
+            <TextBlock Name="Folder" FontFamily="Consolas" FontSize="12" TextWrapping="Wrap" Foreground="#8A847A" Text="No folder yet"/>
+            <Button Name="Refresh" Content="Refresh" HorizontalAlignment="Left" Margin="0,6,0,0" Padding="12,5" FontSize="12.5"/>
           </StackPanel>
-          <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
-            <TextBlock Name="Status" Foreground="#AAA398" FontSize="13" TextWrapping="Wrap" Text="Ready — changes save automatically"/>
-          </StackPanel>
-        </DockPanel>
-      </Border>
-      <StackPanel Grid.Row="6" Margin="0,4,0,12">
-        <TextBlock Name="DetailsToggle" Text="Details" Foreground="#757068" FontSize="12" Cursor="Hand" HorizontalAlignment="Left"/>
-        <StackPanel Name="DetailsBody" Visibility="Collapsed" Margin="0,6,0,0">
-          <TextBlock Name="Folder" FontFamily="Consolas" FontSize="12" TextWrapping="Wrap" Foreground="#8A847A" Text="No folder yet"/>
-          <Button Name="Refresh" Content="Refresh" HorizontalAlignment="Left" Margin="0,6,0,0" Padding="12,5" FontSize="12.5"/>
         </StackPanel>
-      </StackPanel>
+      </Border>
+      <Grid Grid.Row="6" Visibility="Collapsed"/>
     </Grid>
   </Grid>
 </Window>

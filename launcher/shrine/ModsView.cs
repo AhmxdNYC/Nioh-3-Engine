@@ -71,9 +71,9 @@ namespace Shrine {
 
         void StyleFilterBtn(Button btn, bool active) {
             if (btn == null) return;
-            btn.BorderBrush = Brush(active ? "#3E3A34" : "#2A2723");
+            btn.BorderThickness = new Thickness(0);
             btn.Foreground = Brush(active ? "#EFE9DE" : "#8A847A");
-            btn.Background = Brush(active ? "#2C2925" : "#1C1A18");
+            btn.Background = Brush(active ? "#2C2925" : "#00000000");
             btn.FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal;
         }
 
@@ -728,12 +728,12 @@ namespace Shrine {
             var dock = new DockPanel { LastChildFill = true };
             var card = new Border {
                 Child = dock,
-                Margin = new Thickness(0, 0, 0, 10),
+                Margin = new Thickness(0, 0, 0, 8),
                 CornerRadius = new CornerRadius(8),
                 BorderThickness = new Thickness(1),
-                Background = Brush("#1C1A18"),
+                Background = Brush("#191715"),
                 BorderBrush = Brush("#2A2723"),
-                Padding = new Thickness(14, 10, 14, 10)
+                Padding = new Thickness(12, 7, 12, 7)
             };
 
             var rightActions = new StackPanel {
@@ -745,7 +745,7 @@ namespace Shrine {
 
             var menuSetBtn = new Button {
                 Content = "Menu settings",
-                Padding = new Thickness(10, 5, 10, 5),
+                Padding = new Thickness(10, 4, 10, 4),
                 Margin = new Thickness(0, 0, 6, 0),
                 FontSize = 12,
                 ToolTip = "Configure the in-game mod menu overlay (style, font size, auto-tabs)"
@@ -765,7 +765,7 @@ namespace Shrine {
 
             var hotkeyBtn = new Button {
                 Content = "Hotkey",
-                Padding = new Thickness(10, 5, 10, 5),
+                Padding = new Thickness(10, 4, 10, 4),
                 FontSize = 12,
                 ToolTip = "Change the keybind used to open the in-game mod menu"
             };
@@ -776,27 +776,24 @@ namespace Shrine {
             rightActions.Children.Add(hotkeyBtn);
             dock.Children.Add(rightActions);
 
-            var body = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             var head = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             head.Children.Add(new TextBlock {
-                Text = "In-Game Mod Menu",
+                Text = "In-game Mod Menu",
                 Foreground = Brush("#EFE9DE"),
                 FontWeight = FontWeights.SemiBold,
-                FontSize = 13.5,
+                FontSize = 13,
                 VerticalAlignment = VerticalAlignment.Center
             });
             head.Children.Add(Keycap(kbKey, "Press " + kbKey + " in-game to open the live overlay"));
             head.Children.Add(Keycap(padKey, "Tap " + padKey + " on controller to open the live overlay"));
-            body.Children.Add(head);
-
-            body.Children.Add(new TextBlock {
-                Text = "Built into Nioh 3 Engine — automatically picks up every installed mod's settings and tabs live in-game.",
+            head.Children.Add(new TextBlock {
+                Text = "Live overlay tabs for every installed mod",
                 Foreground = Brush("#8A847A"),
                 FontSize = 12,
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 3, 0, 0)
+                Margin = new Thickness(10, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center
             });
-            dock.Children.Add(body);
+            dock.Children.Add(head);
             return card;
         }
 
@@ -1324,11 +1321,11 @@ namespace Shrine {
                         VerticalAlignment = VerticalAlignment.Center
                     };
                 } else {
-                    string dotHex = isOutdatedOn ? "#E5484D" : item.Conflict ? "#E0A44B" : item.Enabled ? "#4CC38A" : "#504C46";
+                    string dotHex = isOutdatedOn ? "#E5484D" : item.Conflict ? "#E0A44B" : "#443F38";
                     emblem.Child = new Border {
-                        Width = 8,
-                        Height = 8,
-                        CornerRadius = new CornerRadius(4),
+                        Width = 7,
+                        Height = 7,
+                        CornerRadius = new CornerRadius(3.5),
                         Background = Brush(dotHex),
                         HorizontalAlignment = HorizontalAlignment.Center,
                         VerticalAlignment = VerticalAlignment.Center
@@ -1346,14 +1343,15 @@ namespace Shrine {
                 SettingCategory settingCat = FindSettingCategoryObjForMod(item);
                 if (settingCat != null) {
                     string targetCat = settingCat.Id;
+                    int setCount = settingCat.Items.Count;
                     var gearBtn = new Button {
                         Content = "\u2699",
-                        Width = 34,
-                        Padding = new Thickness(0, 5, 0, 5),
+                        Width = 32,
+                        Padding = new Thickness(0, 4, 0, 4),
                         Margin = new Thickness(0, 0, 6, 0),
                         FontSize = 13.5,
                         Foreground = Brush("#AAA398"),
-                        ToolTip = "Open settings for " + names.Shown(item.Name, item.DisplayName) + " (" + settingCat.IniDisplay + ")"
+                        ToolTip = "Open " + setCount + " settings for " + names.Shown(item.Name, item.DisplayName) + " (" + settingCat.IniDisplay + ")"
                     };
                     gearBtn.Click += delegate {
                         ForgeAudio.Play(ForgeSound.Tab);
@@ -1431,10 +1429,14 @@ namespace Shrine {
                 };
                 titleBar.Children.Add(title);
 
-                // Quiet format tag
+                // Quiet format tag (suppress redundant section-matching tags like "Overlay" in Graphics & Overlays or "Skin" in Skins)
                 string typeLabel = item.IsFeature ? "Built-in" : item.IsSkin ? "Skin" : item.IsOverlay ? "Overlay" : item.IsModule ? "Module" : item.Name.StartsWith("plugins/", StringComparison.OrdinalIgnoreCase) ? "Plugin" : "ASI";
-                titleBar.Children.Add(Pill(typeLabel, "#8A847A", "#24221F",
-                    item.IsFeature ? ("Built-in feature inside " + (item.ParentModuleKey ?? "EngineFix") + (item.FeatureLive ? " · supports live hot-reload" : "")) : ("Mod format: " + typeLabel)));
+                bool redundantTag = (item.IsOverlay && string.Equals(category, "Graphics & Overlays", StringComparison.OrdinalIgnoreCase))
+                    || (item.IsSkin && string.Equals(category, "Skins", StringComparison.OrdinalIgnoreCase));
+                if (!redundantTag) {
+                    titleBar.Children.Add(Pill(typeLabel, "#8A847A", "#24221F",
+                        item.IsFeature ? ("Built-in feature inside " + (item.ParentModuleKey ?? "EngineFix") + (item.FeatureLive ? " · supports live hot-reload" : "")) : ("Mod format: " + typeLabel)));
+                }
                 if (item.IsFeature && item.Enabled && !item.ParentEnabled) {
                     var parPill = Pill("Needs " + (item.ParentModuleKey ?? "host") + " on", "#E5B567", "#211B14",
                         "This built-in feature runs inside " + (item.ParentModuleName ?? item.ParentModuleKey) + " — enable the host module for it to take effect.");
@@ -1450,22 +1452,6 @@ namespace Shrine {
                     var ovPill = Pill("Overlaps " + firstOther, "#E5B567", "#211B14", tip);
                     ovPill.BorderBrush = Brush("#4F3D23");
                     titleBar.Children.Add(ovPill);
-                }
-
-                // Config / Settings pill (clickable -> opens Settings for this mod)
-                if (settingCat != null) {
-                    int setCount = settingCat.Items.Count;
-                    string capCatId = settingCat.Id;
-                    var cfgPill = Pill(Path.GetFileName(settingCat.IniPath) + " · " + setCount, "#AAA398", "#24221F",
-                        "Click to edit " + setCount + " settings in " + settingCat.IniDisplay);
-                    cfgPill.Cursor = Cursors.Hand;
-                    cfgPill.MouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs e) {
-                        e.Handled = true;
-                        ForgeAudio.Play(ForgeSound.Tab);
-                        SelectCategory(capCatId);
-                        SwitchTab("settings");
-                    };
-                    titleBar.Children.Add(cfgPill);
                 }
 
                 // Keybind / Conflict chip (clickable -> opens Keybinds!)
@@ -1590,19 +1576,15 @@ namespace Shrine {
                     var tailParts = new List<string>();
                     if (!string.IsNullOrEmpty(sizeStr)) tailParts.Add(sizeStr);
                     if (item.IsSkin && !string.IsNullOrWhiteSpace(item.SkinMeta)) tailParts.Add(item.SkinMeta);
-                    if (item.IsFeature) {
-                        tailParts.Add(item.Enabled
-                            ? (item.FeatureLive ? "Active · Live in-game" : "Active")
-                            : "Off");
-                    } else {
-                        tailParts.Add(item.Enabled ? "Active" : "Off");
+                    if (item.IsFeature && item.Enabled && item.FeatureLive) tailParts.Add("Live in-game");
+                    if (tailParts.Count > 0) {
+                        subRow.Children.Add(new TextBlock {
+                            Text = (!string.IsNullOrEmpty(metaLeft) ? "  ·  " : "") + string.Join("  ·  ", tailParts.ToArray()),
+                            Foreground = Brush("#8A847A"),
+                            FontSize = 11.5
+                        });
                     }
-                    subRow.Children.Add(new TextBlock {
-                        Text = (!string.IsNullOrEmpty(metaLeft) ? "  ·  " : "") + string.Join("  ·  ", tailParts.ToArray()),
-                        Foreground = Brush("#746E65"),
-                        FontSize = 11.5
-                    });
-                    text.Children.Add(subRow);
+                    if (subRow.Children.Count > 0) text.Children.Add(subRow);
                     if (disarmed != null) {
                         text.Children.Add(new TextBlock {
                             Text = "Starts disarmed in-game (" + disarmed.IniName + ": enabled_at_start=0) — press " + disarmed.HotkeyLabel + " in-game or click the warning badge to enable at start.",

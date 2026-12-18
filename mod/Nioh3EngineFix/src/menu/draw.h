@@ -45,11 +45,8 @@ static bool IsFlatStepper(int id) {
         const int r = id - kModItemFirst;
         if (g_modTab >= 0 && g_modTab < (int)modtabs::g_tabs.size()) {
             const auto& t = modtabs::g_tabs[g_modTab];
-            if (t.autoTab && r < (int)t.items.size()) {
-                const auto k = t.items[r].kind;
-                return k == n3ac::kInt || k == n3ac::kFloat || k == n3ac::kEnum;
-            }
-            if (!t.autoTab && r < (int)t.m.rows.size()) {
+            if (t.autoTab || t.chartTab) return modtabs::IsAutoStepper(g_modTab, r);
+            if (r < (int)t.m.rows.size()) {
                 return t.m.rows[r].type == n3m::kSlider || t.m.rows[r].type == n3m::kList;
             }
         }
@@ -604,15 +601,15 @@ static float DrawLsCover(unsigned W, unsigned H) {
     const float scale=W<960?1.25f:2.0f;
     const float x=(float)W*0.06f,y=(float)H*0.43f;
     const float width=(float)W*0.72f<640.0f?(float)W*0.72f:640.0f;
-    osd::DrawText(x,y,title,0xFFFFFFFF,scale);
+    osd::DrawText(x,y,title,menu_style::kTitleText,scale);
     const float travel=width*0.78f;
     const float cycle=(float)(Now()%1800)/900.0f;
     const float offset=travel*(cycle<=1.0f?cycle:2.0f-cycle);
-    osd::DrawRect(x,y+52.0f,width,8.0f,0xFF3A3A3A);
-    osd::DrawRect(x+offset,y+52.0f,width*0.22f,8.0f,0xFFE6E6E6);
+    osd::DrawRect(x,y+52.0f,width,6.0f,menu_style::kTrack);
+    osd::DrawRect(x+offset,y+52.0f,width*0.22f,6.0f,menu_style::kAccent);
     // #65319: the font shader sizes every stroke with the one scale this function returns. A 1.0 line under a
     // 2.0 title draws the lower half of each glyph outside its quad, so descenders (g, y, p) are cut off.
-    if(stage[0])osd::DrawText(x,y+64.0f,stage,0xFFBBBBBB,scale);
+    if(stage[0])osd::DrawText(x,y+64.0f,stage,cGray,scale);
     return scale;
 }
 
@@ -621,18 +618,18 @@ static float DrawBossCover(unsigned W, unsigned H) {
     const float scale=W<960?1.25f:2.0f;
     const float x=(float)W*0.06f,y=(float)H*0.43f;
     const float width=(float)W*0.72f<640.0f?(float)W*0.72f:640.0f;
-    osd::DrawText(x,y,"Loading boss match",0xFFFFFFFF,scale);  // user #13293: Rematch -> Boss Matches
+    osd::DrawText(x,y,"Loading boss match",menu_style::kTitleText,scale);  // user #13293: Rematch -> Boss Matches
     // Indeterminate activity, never a fabricated asset/time percentage.
     // Stage labels derive only from the coherent provider phase.
     const float travel=width*0.78f;
     const float cycle=(float)(Now()%1800)/900.0f;
     const float offset=travel*(cycle<=1.0f?cycle:2.0f-cycle);
-    osd::DrawRect(x,y+52.0f,width,8.0f,0xFF3A3A3A);
-    osd::DrawRect(x+offset,y+52.0f,width*0.22f,8.0f,0xFFE6E6E6);
+    osd::DrawRect(x,y+52.0f,width,6.0f,menu_style::kTrack);
+    osd::DrawRect(x+offset,y+52.0f,width*0.22f,6.0f,menu_style::kAccent);
     const char* stage=g_rematchView.coverPhase==1?"Preparing...":
         (g_rematchView.coverPhase==2?"Starting boss match...":"Entering boss arena...");
-    osd::DrawText(x,y+64.0f,stage,0xFFBBBBBB,scale);  // #65319: same scale as the title, or descenders are clipped
-    osd::DrawText(x,(float)H-50.0f,"B / Escape: show game",0xFFBBBBBB,1.0f);
+    osd::DrawText(x,y+64.0f,stage,cGray,scale);  // #65319: same scale as the title, or descenders are clipped
+    osd::DrawText(x,(float)H-50.0f,"B / Escape: show game",cGray,1.0f);
     g_coverDrawnToken=g_coverToken.load();return scale;
 }
 
@@ -702,10 +699,15 @@ static bool PutNavRows(P& put, Row (&body)[128], int& nb, int& selRow, const int
         if (g_pages.page == pModsList && ti == 0)
             put(body, nb, 128, "Mod settings (A: open live)", "", "", cCyan, cWhite, false, false);
         if (id == g_sel) selRow = nb;
-        const bool isAuto = ti >= 0 && ti < (int)modtabs::g_tabs.size() && modtabs::g_tabs[ti].autoTab;
+        const bool okTi = ti >= 0 && ti < (int)modtabs::g_tabs.size();
+        const bool isAuto = okTi && modtabs::g_tabs[ti].autoTab;
+        const bool isChart = okTi && modtabs::g_tabs[ti].chartTab;
         char lab[64];
-        snprintf(lab, sizeof lab, "%s%s", id == g_sel ? "> " : "  ", TabName(id));
-        put(body, nb, 128, lab, isAuto ? "(installed mod)" : "", "A: open", cWhite, cCyan, id == g_sel, false);
+        if (okTi && !modtabs::g_tabs[ti].subTitle.empty() && !modtabs::g_tabs[ti].group.empty())
+            snprintf(lab, sizeof lab, "%s%s - %s", id == g_sel ? "> " : "  ", modtabs::g_tabs[ti].group.c_str(), TabName(id));
+        else
+            snprintf(lab, sizeof lab, "%s%s", id == g_sel ? "> " : "  ", TabName(id));
+        put(body, nb, 128, lab, isChart ? "(charts)" : isAuto ? "(installed mod)" : "", "A: open", cWhite, cCyan, id == g_sel, false);
         return true;
     }
     if (id >= kModsOnFirst && id < kModsOnFirst + kModsOnMax) {
@@ -736,7 +738,8 @@ static bool PutNavRows(P& put, Row (&body)[128], int& nb, int& selRow, const int
         char lab[64], val[48];
         snprintf(lab, sizeof lab, "%s%s", id == g_sel ? "> " : "  ", okTab ? modtabs::g_tabs[g_modTab].m.rows[r].label.c_str() : "?");
         modtabs::ValueText(g_modTab, r, val, sizeof val);
-        put(body, nb, 128, lab, "", val, cWhite, cCyan, id == g_sel, false);
+        const uint32_t vc = !strcmp(val, "[VIEWING]") ? cGold : !strcmp(val, "[ON]") ? cGreen : !strcmp(val, "[OFF]") ? cDim : cCyan;
+        put(body, nb, 128, lab, "", val, cWhite, vc, id == g_sel, false);
         return true;
     }
     if (id == kMenuLayoutTabRow) {
@@ -1280,10 +1283,13 @@ static bool ExplainInfoRows(char (&what)[320], char (&effect)[320]) {
         snprintf(effect, sizeof(effect), "Saved to [Mods] in Nioh3Engine.ini. Applies at the next game start.");
     } else if (g_sel >= kModTabFirst && g_sel < kModTabFirst + kModTabMax) {
         const int ti = g_sel - kModTabFirst;
-        const bool au = ti < (int)modtabs::g_tabs.size() && modtabs::g_tabs[ti].autoTab;  // TASK #197722
-        if (au) snprintf(what, sizeof(what), "Settings read from this mod's own file %s (nothing of theirs is changed but the values you set).", modtabs::g_tabs[ti].m.ini.c_str());
+        const bool okTi = ti < (int)modtabs::g_tabs.size();
+        const bool au = okTi && modtabs::g_tabs[ti].autoTab;  // TASK #197722
+        const bool ch = okTi && modtabs::g_tabs[ti].chartTab;
+        if (ch) snprintf(what, sizeof(what), "Auto-discovered PNG reference charts from this mod's folder (%zu image%s).", modtabs::g_tabs[ti].chartPaths.size(), modtabs::g_tabs[ti].chartPaths.size() == 1 ? "" : "s");
+        else if (au) snprintf(what, sizeof(what), "Settings read from this mod's own file %s (nothing of theirs is changed but the values you set).", modtabs::g_tabs[ti].m.ini.c_str());
         else snprintf(what, sizeof(what), "Settings from this mod's manifest.ini.");
-        snprintf(effect, sizeof(effect), "Rename the tab in the launcher ([MenuNames] in Nioh3Engine.ini).");
+        snprintf(effect, sizeof(effect), "%s", ch ? "Renders crisp PNG charts beside the menu with zoom and scroll." : "Rename the tab in the launcher ([MenuNames] in Nioh3Engine.ini).");
     } else if (g_sel >= kModsOnFirst && g_sel < kModsOnFirst + kModsOnMax) {
         snprintf(what, sizeof(what), "A flips, Right = on, Left = off.");
         snprintf(effect, sizeof(effect), "%s", modtabs::g_note[0] ? modtabs::g_note : "Restart the game to load or unload a mod.");
@@ -1292,8 +1298,9 @@ static bool ExplainInfoRows(char (&what)[320], char (&effect)[320]) {
         const bool ok = g_modTab >= 0 && g_modTab < (int)modtabs::g_tabs.size() && r < (int)modtabs::g_tabs[g_modTab].m.rows.size();
         const std::string help = ok ? modtabs::g_tabs[g_modTab].m.rows[r].help : std::string();
         const bool au = g_modTab >= 0 && g_modTab < (int)modtabs::g_tabs.size() && modtabs::g_tabs[g_modTab].autoTab;  // TASK #197722
+        const bool ch = g_modTab >= 0 && g_modTab < (int)modtabs::g_tabs.size() && modtabs::g_tabs[g_modTab].chartTab;
         snprintf(what, sizeof(what), "%s", help.empty() ? "Left / Right change it, A sets the default." : help.c_str());
-        snprintf(effect, sizeof(effect), "%s", modtabs::g_note[0] ? modtabs::g_note : au ? "Left / Right change it, A flips a toggle. Saved into the mod's own file at once." : "Left / Right change it, A sets the default. Saved at once.");
+        snprintf(effect, sizeof(effect), "%s", modtabs::g_note[0] ? modtabs::g_note : ch ? "Left / Right changes chart, zoom, scroll, or placement." : au ? "Left / Right change it, A flips a toggle. Saved into the mod's own file at once." : "Left / Right change it, A sets the default. Saved at once.");
     } else if (g_sel == kPatchNotesRow) {
         snprintf(what, sizeof(what), "What changed in each update, in short bullets.");
         snprintf(effect, sizeof(effect), "Reports you sent that an update fixed are marked YOUR report.");
@@ -1467,9 +1474,9 @@ static void ExplainPageRows(char (&what)[320], char (&effect)[320]) {
         const int index = g_sel - kSettingRow;
         const auto& d = kConfigSettings[index];
         snprintf(what, sizeof(what), "[%s] %s: %s", d.section, d.key, d.help);
-        snprintf(effect, sizeof(effect), "%s", d.kind == setting_ui::Kind::Manual ? "Shown for coverage. No controller editor; this row cannot change it."
-            : index == g_configReplyRow ? g_configReply : d.apply == setting_ui::Apply::NextLaunch ? "Startup preference only. A / Left / Right edits; Save to ini, then restart."
-            : "Requested value; applies through the existing setter if installed. No enablement until you edit it.");
+        snprintf(effect, sizeof(effect), "%s", d.kind == setting_ui::Kind::Manual ? "Edit in Nioh 3 Mod Forge or INI file."
+            : index == g_configReplyRow ? g_configReply : d.apply == setting_ui::Apply::NextLaunch ? "Applies at next launch. Edit, save to ini, then restart."
+            : "Applies live when active.");
     }
 }
 
@@ -1634,7 +1641,9 @@ static __forceinline void DrawRowValue(const Row& rw, bool isHead, const float x
         ms::Keycap(vx, y, rw.value, rw.vc == cOrange, cw, lineH, sc, fa);
     } else if (!isHead && tok[0] && ms::PillColors(pt, bg, fg)) {  // "ON", "OFF  * restart", "ON  (ini)": pill + the rest as text
         ms::Pill(vx, y, pt, bg, rw.lc == cDim ? cDim : fg, cw, lineH, sc, fa);
-        if (rw.value[tl]) osd::DrawText(vx + (float)(strlen(pt) + 1) * cw, y, rw.value + tl + 1, ms::Fade(vcol, fa), sc);
+        const size_t ptLen = strlen(pt);
+        const size_t drawnLen = (ptLen >= 3 && pt[0] == '[' && pt[ptLen - 1] == ']') ? ptLen - 2 : ptLen;
+        if (rw.value[tl]) osd::DrawText(vx + (float)(drawnLen + 1) * cw, y, rw.value + tl + 1, ms::Fade(vcol, fa), sc);
     } else if (!isHead && rw.value[0] && strchr("ABXY", rw.value[0]) &&
                (!rw.value[1] || (rw.value[1] == ':' && rw.value[2] == ' '))) {
         // Use the existing active-controller badge, including PlayStation symbols.
@@ -1670,7 +1679,7 @@ static void DrawMenuRow(const Row& rw, bool isHead, int& line, const float x0, c
     const bool section = !isHead && !rw.value[0] && !rw.tech[0] && rw.lc == cCyan && rw.label[0] && rw.label[0] != ' ' && rw.label[0] != '>';
     const bool marked = !isHead && (rw.label[0] == '>' || rw.label[0] == ' ') && rw.label[1] == ' ';  // "> " / "  " row marker
     const char* label = marked ? rw.label + 2 : rw.label;
-    float lx = tx + (marked ? 2 * cw : 0);
+    float lx = tx;
     if (label[0]) osd::DrawText(lx, y, label, ms::Fade(isHead ? ms::kTitleText : section ? ms::kTextMuted : hov ? cWhite : rw.lc, fa), sc);
     lx += (float)strlen(label) * cw;
     if (section) ms::Divider(lx + cw, y + lineH / 2 - sc, x0 + w - pad - lx - cw, sc, fa);
@@ -1688,7 +1697,7 @@ float DrawImpl(unsigned W, unsigned H) {
     g_coverDrawnToken=0;
     if(g_lsOn && !g_coverToken.load() && !g_open) return DrawLsCover(W, H);
     if(!g_coverToken.load() && Now()<g_coverNoticeUntil && !g_open) {
-        osd::DrawText(30.0f,40.0f,g_coverNotice,0xFFFFFFFF,1.0f);return 1.0f;
+        return DrawCornerNote(W, H, g_coverNotice, cWhite);
     }
     if(g_coverToken.load() && !g_coverCancel.load() && g_coverEnabled.load()) return DrawBossCover(W, H);
 
@@ -1704,7 +1713,15 @@ float DrawImpl(unsigned W, unsigned H) {
     }
     if (!g_open) {
         if (g_cfg.pauseHint == 2 || (g_cfg.pauseHint && g_paused)) {
-            const std::string s = "Mod menu: " + GestureText();  // drawn every frame (2 = always, 1 = while a game menu is open)
+            std::string s = "Mod menu: ";
+            if (InputModality() == MOD_KEY && g_cfg.vk) s += g_cfg.keyName;
+            else if (InputModality() != MOD_KEY && g_cfg.holdMask) {
+                char b[96];
+                if (g_cfg.gesture == 1) snprintf(b, sizeof(b), "%s x3", g_cfg.holdName);
+                else if (g_cfg.holdMs > 0) snprintf(b, sizeof(b), "Hold %s %gs", g_cfg.holdName, g_cfg.holdMs / 1000.0);
+                else snprintf(b, sizeof(b), "%s", g_cfg.holdName);
+                s += b;
+            } else s += GestureText();
             return DrawCornerNote(W, H, s.c_str(), cWhite);
         }
         return 0;
@@ -1755,7 +1772,9 @@ float DrawImpl(unsigned W, unsigned H) {
     }
     const PanelLayout lay = ComputePanelLayout(W, H);
     AddTailNotes(addT, t, what, effect, (size_t)lay.cols);
-    AddTailStats(addT);
+    const int pg = g_pages.page;
+    if (pg == pSettings || pg == pSCpu || pg == pSGpu || pg == pSGame || pg == pFrameGen || pg == pDiagnostics || pg == pAll)
+        AddTailStats(addT);
     // footer / save status; UO #9: the two prompt rows are pad badges or key caps, by InputModality() (no toggle)
     const bool keyMode = InputModality() == MOD_KEY;
     AddTailFooter(addT, t, holdNote, keyMode);
@@ -1784,7 +1803,7 @@ float DrawImpl(unsigned W, unsigned H) {
     // Unified panel + header + tab-bar + footer geometry matching DrawRematchHost pixel-for-pixel so LB/RB tab
     // switching never jumps width, height, padding, title band, tab bar position, divider, or footer styling.
     const float sc = lay.sc;
-    const float cw = lay.cw, lineH = (osd::kGlyphH + 2.f) * sc, hdrLine = (osd::kGlyphH + 4.f) * sc, pad = lay.pad;
+    const float cw = lay.cw, lineH = (osd::kGlyphH + 4.f) * sc, hdrLine = (osd::kGlyphH + 4.f) * sc, pad = lay.pad;
     const float w = lay.w, h = lay.h;
     const float x0 = lay.x0, y0 = lay.y0, tx = lay.tx;
     const bool subBar = HasSubTabs();
@@ -1799,6 +1818,10 @@ float DrawImpl(unsigned W, unsigned H) {
     const float fa = ms::OpenFade(t);
     ResetHits();
     g_panelX = x0; g_panelY = y0; g_panelW = w; g_panelH = h; g_panelRenderW = W; g_panelRenderH = H;
+    if (g_pages.page == pModPage && modtabs::IsChartTab(g_modTab))
+        modcharts::TickPresent(modtabs::ActiveChartPath(g_modTab), x0, w, (float)W, (float)H, fa);
+    else
+        modcharts::Hide(false);
     ms::Panel(x0, y0, w, h, sc, ms::kPanelBg, fa);
     ms::PanelBand(x0, y0, w, h, sc, sc, titleH - sc, sc, ms::Fade(ms::kTitleBg, fa));
     osd::DrawText(tx, y0 + pad, head.label, ms::Fade(ms::kTitleText, fa), sc);
@@ -1811,6 +1834,13 @@ float DrawImpl(unsigned W, unsigned H) {
         DrawMenuRow(rw, isHead, line, x0, tx, bodyTop, w, pad, lineH, cw, sc, fa, keyMode, valueStart);
     };
     for (int i = 0; i < shown; ++i) drawRow(body[first + i], false);
+    if (nb > shown) {  // matching 2 px scroll bar on right edge of body (mirrors DrawRematchHost)
+        const float bodyH = lineH * (float)shown;
+        const float sx = x0 + w - pad * 0.5f - sc;
+        const float th = std::max(lineH, bodyH * (float)shown / (float)nb);
+        osd::DrawRect(sx, bodyTop, 2.f * sc, bodyH, ms::Fade(ms::kTrack, fa));
+        osd::DrawRect(sx, bodyTop + (bodyH - th) * (float)first / (float)(nb - shown), 2.f * sc, th, ms::Fade(ms::kAccent, fa));
+    }
     line = std::max(shown, contentRows - tailBodyN);
     for (int i = 0; i < tailBodyN; ++i) drawRow(tail[i], false);
     if (nt >= 2) {  // darker footer band matching hostdraw::Hints (same height, vertical centring, and prompt order)

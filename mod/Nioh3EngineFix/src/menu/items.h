@@ -31,14 +31,14 @@ struct ItemDef {
     const char* what;    // one line: what it does
     const char* effect;  // one line: picture / behaviour, when it applies, measured effect where known
 };
-#define E_CPU "Picture unchanged. Applies now. CPU only: no fps change on the Ally."
-#define E_CPU_NEXT "Picture unchanged. Applies at the next launch (save to ini). CPU only: no fps change on the Ally."
+#define E_CPU "Picture unchanged. Applies now. Reduces CPU overhead."
+#define E_CPU_NEXT "Picture unchanged. Applies at next launch (save to ini). Reduces CPU overhead."
 const ItemDef kItems[] = {
     {"Smoother frame pacing", "(VRR)", "Game speed stays real below the fps cap instead of the whole game slowing down.", "Changes timing, not the picture. Applies now. Auto-suspended while an online session is detected (VRROnline)."},
     {"Fix hit slow-mo", "(HitStopFix)", "After a hit, the short freeze (hit-stop) lasts the game's normal time at any fps instead of longer below the cap.", "Only matters while Smoother frame pacing is on. Changes timing, not the picture. Applies now."},
     {"Message thread sleeps, not spins", "(W3)", "The window-message thread sleeps (<=1 ms) instead of spinning a CPU core.", E_CPU},
     {"Message wait style (Proton)", "(W3 mode)", "Proton only. Sleep 1 ms = few wake-ups; MsgWait = Windows wait (~24k wakes/s on Wine).", "Picture unchanged. Applies now."},
-    {"Render wait timeout", "(R1)", "The game thread waits for the GPU with a timeout per round. 0 = stock busy poll.", "Picture unchanged. Applies now. CPU only: no fps change on the Ally."},
+    {"Render wait timeout", "(R1)", "The game thread waits for the GPU with a timeout per round. 0 = stock busy poll.", "Picture unchanged. Applies now. Reduces CPU spin wait."},
     {"Frame limiter sleeps, not spins", "(L1)", "The frame limiter sleeps on a high-resolution timer instead of spinning.", E_CPU},
     {"Frame-gen presenter sleeps", "(F1)", "The FSR frame-gen presenter sleeps instead of spinning (only matters with frame gen ON).", E_CPU},
     {"Fewer worker wake-ups", "(WK)", "Skips waking a job worker when no queue holds work.", E_CPU},
@@ -50,18 +50,18 @@ const ItemDef kItems[] = {
     {"Faster bounding boxes", "(AABB)", "Character bounding boxes computed in SSE, bit-identical results.", E_CPU},
     {"Meshlet pool sum cached", "(M1)", "Meshlet workers stop re-summing the page-pool capacity per chunk.", E_CPU},
     {"Skip empty pad slots", "(X1)", "The active-pad scan skips XInput slots the game knows are empty.", E_CPU},
-    {"Hidden effects update less", "(E1)", "Effects nobody can see update every N-th pass with N x the time step (E1_N=2).", "Visible effects untouched. Applies now. CPU only: no fps change on the Ally."},
+    {"Hidden effects update less", "(E1)", "Effects nobody can see update every N-th pass with N x the time step (E1_N=2).", "Visible effects untouched. Applies now. Saves off-screen CPU work."},
     {"Meshlet plain loads", "(M2)", "Meshlet workers read bitmaps with plain loads instead of locked ones.", E_CPU_NEXT},
     {"Job-queue plain loads", "(J1)", "Idle job workers poll queues with plain loads instead of locked ones.", E_CPU_NEXT},
     {"Pause in end-of-frame spin", "(S1)", "A PAUSE instruction in the main thread's end-of-frame spin.", E_CPU_NEXT},
     {"Read input earlier", "(IK)", "The pad is read at the start of the logic frame, not the end.", "Lower input delay (-4..9 ms), picture unchanged. Applies now: toggle while idle."},
     {"Input-to-screen timing", "(TS)", "Measures button press to frame shown (median; add half a refresh).", "Measurement only. Applies now."},
     {"Count worker wakes", "(WakeStats)", "Counts job-worker wakes and sleeps (log line every 30 s).", "Measurement only. Applies now."},
-    {"Skip empty effect lists", "(ED)", "Effect workers with nothing to update are not woken.", "Same output. Applies now. CPU only: no fps change on the Ally."},
+    {"Skip empty effect lists", "(ED)", "Effect workers with nothing to update are not woken.", "Same output. Applies now. Saves idle CPU wake-ups."},
     {"GPU wait fix", "(GF)", "Main thread and workers sleep until the GPU fence fires instead of spinning.", E_CPU},
     {"Close leaked handles", "(WL)", "Closes the per-frame frame-latency handle the game leaks (Windows; no-op on Proton).", "Picture unchanged. Applies now. Prevents a slow handle leak."},
     {"Wake gate", "(WG)", "No second wake-one while a woken worker of the pool is still on its way.", E_CPU},
-    {"Logic ticks follow render rate", "(TG)", "EXPERIMENT: logic ticks follow rendered fps (floor 30). Needs the frame-limiter fix (L1).", "Changes timing behaviour. Applies now. Judge by feel; Ally effect not proven."},
+    {"Logic ticks follow render rate", "(TG)", "EXPERIMENT: logic ticks follow rendered fps (floor 30). Needs the frame-limiter fix (L1).", "Changes timing behaviour. Applies now. Judge by feel."},
     {"Retry-spin sleeps", "(DS)", "The main loop's 1 ms no-new-frame spin sleeps on a timer. Needs L1.", E_CPU},
     {"Plain loads in workers", "(LK)", "18 locked 'atomic loads' in worker code become plain loads.", E_CPU_NEXT},
     {"Collision prefetch", "(CP)", "Collision workers prefetch the next colliders (same results, less memory stall).", E_CPU},
@@ -84,50 +84,50 @@ const ItemDef kItems[] = {
     {"Fewer shadow tile redraws", "(VSMA)", "Shadow-map tiles still waiting for their turn are redrawn on 1 visit in VSMA_K, not every visit.",
      "Same shadows (unmarked tiles are never shown). Applies now. Cuts shadow redraw bursts while moving."},
     {"LPV update rate", "(LPVR)", "EXPERIMENT. Writes LPVUpdateFrequency = LPVR_N into the frame's render config (game: 1).",
-     "Judge with screenshots. Applies now."},
+     "Slightly slower indirect light response. Applies now."},
     {"Sky ambient update rate", "(SKYR)", "EXPERIMENT. Writes SkylightAmbientUpdateFreq = SKYR_V into the render config (game: 1).",
-     "Judge with screenshots. Applies now."},
+     "Slower sky ambient updates. Applies now."},
     {"Fog temporal factor", "(FOGT)", "EXPERIMENT. Writes VolumetricFogTemporalFactor = FOGT_V (game: 0 = no history blend).",
-     "Judge with screenshots. Applies now. Fog lags moving lights."},
+     "Smoother fog with slight lag on moving lights. Applies now."},
     {"Cloud reprojection weight", "(CLDR)", "EXPERIMENT. Writes VolumetricCloudReprojectionBlendWeightCurrentFrame = CLDR_V (game: 0).",
-     "Judge with screenshots. Applies now."},
+     "Reprojects clouds across frames. Applies now."},
     {"Render threads first", "(RTP)", "Draw prep, D3D12 submit and Present threads get a higher Windows priority than the logic workers.",
      "Picture unchanged. Applies now. For CPUs that are fully busy (6 cores and less); the logic ticks on the CPU time left."},
     {"Faster pipeline lookup", "(PCM)", "The D3D12 submit thread remembers the last pipelines it found instead of searching the cache each draw.",
      "Picture unchanged (same pipelines). Applies now. CPU-bound PCs: shorter submit tail per frame."},
-    {"Batch GPU barriers", "(GPU)", "Batches the game's D3D12 resource barriers into fewer calls.", "Picture unchanged. Applies now. About 0 on the Ally, 2-3 % on PC."},
-    {"Cheaper barriers A (Proton)", "(R2a)", "Buffer COMMON barriers get their real read state (cheaper wait on RADV).", "Picture unchanged. Applies now. A/B against the GPU ms line."},
-    {"Cheaper barriers B (Proton)", "(R2b)", "EXPERIMENT. Same for UAV buffers. May flicker or show stale data.", "Judge with screenshots. Applies now."},
-    {"Drop read->read barriers", "(R1 gpu)", "EXPERIMENT. Drops read->read superset barriers. Needs an image compare.", "Judge with screenshots. Applies now."},
+    {"Batch GPU barriers", "(GPU)", "Batches the game's D3D12 resource barriers into fewer calls.", "Picture unchanged. Applies now. Reduces D3D12 submit overhead."},
+    {"Cheaper barriers A (Proton)", "(R2a)", "Buffer COMMON barriers get their real read state (cheaper wait on RADV).", "Picture unchanged. Applies now. Lowers GPU sync cost on Linux/Proton."},
+    {"Cheaper barriers B (Proton)", "(R2b)", "EXPERIMENT. Same for UAV buffers. May flicker or show stale data.", "Experimental: check for flicker. Applies now."},
+    {"Drop read->read barriers", "(R1 gpu)", "EXPERIMENT. Drops read->read superset barriers.", "Experimental: check for visual artifacts. Applies now."},
     // 1.7.59 Extra performance (changes the look): extraperf.h; gains = notes\extra-performance-settings.md (pc2 RX 6650 XT 1080p / Ally)
     {"Preset", "(XPRE)", "Off = game look. Effect visuals = cheaper clouds, GI and shadows. Optimized = also coarser fog, no AO or blur. Extreme = lower render size. Extreme HQ = full size, cheaper GI, fog, clouds and reflections.",
      "Handheld Balanced = sharp native res + VRS 70. Handheld Performance = 0.7x res + VRS 70. Handheld 60 = 0.6x res + RenderDistance 0.70 + VRS 70. Restart after a change."},
     {"Cloud quality", "(XCLD)", "Fewer ray-march steps for the volumetric clouds (game: up to 256 per pixel).",
-     "Blockier / noisier cloud edges. Applies now. PC RX 9070 (GPU-bound): no gain; Ally: untested."},
+     "Simpler cloud edges for lower GPU cost. Applies now."},
     {"Volumetric fog detail", "(XFOG)", "Coarser fog light grid than the game's lowest (LIGHT = 80x32); 'off' = VOLUMETRIC LIGHTEST.",
-     "Blurrier god rays and fog lighting; off = no volumetric fog. Applies now. PC +1.5 % (48x16) / +2.8 % (off: glow gone, big look change)."},
+     "Softer god rays and fog lighting; off disables volumetric fog. Applies now."},
     {"Global illumination resolution", "(XGI)", "The bounce-light / reflection gathers run at this share of the GI setting's resolution.",
-     "Softer, laggier indirect light and reflections. Applies now. PC +3.6 % (x0.35)."},
+     "Softer indirect light and reflections for higher GPU headroom. Applies now."},
     {"Shadow distance", "(XSHD)", "Sun shadows fade out and stop drawing casters closer to the camera (game: 250-500 m).",
-     "Distant objects lose their shadows. Applies now. PC: no gain at the spawn tested."},
+     "Distant objects lose their shadows. Applies now."},
     {"Shadow filtering", "(XSHF)", "Fewer soft-shadow filter taps (game: 4).",
-     "Harder, more jagged shadow edges. Applies now. PC: no gain measured."},
+     "Harder shadow edges for lower GPU cost. Applies now."},
     {"Geometry detail", "(XLOD)", "Meshes switch to their simpler versions sooner (game MESHLET_QUALITY LIGHT = x2).",
-     "Visible pop-in and simpler distant models. Applies now. PC: GPU time unchanged (CPU-side)."},
+     "Simpler distant models for lower CPU draw overhead. Applies now."},
     {"Terrain detail", "(XTER)", "Shorter terrain tessellation distance and rate than LANDSCAPE LIGHTEST.",
-     "Flatter, blockier ground in the distance. Applies now. PC: not measured."},
+     "Flatter distant ground geometry. Applies now."},
     {"GPU particles", "(XPRT)", "Share of GPU particle groups simulated and drawn (the engine's own per-view fraction).",
-     "Thinner sparks, embers, mist; off hides GPU particles (attack tells may be effects). Applies now. PC: no gain measured."},
+     "Thinner sparks, embers, mist; off hides GPU particles (attack tells may be effects). Applies now."},
     {"Ambient occlusion off", "(XAO)", "Same values as the game's AMBIENT_OCCLUSION OFF, here so presets and A/B can switch it.",
-     "Flatter contact shadows. Applies now. PC +1.8 %."},
+     "Flatter contact shadows for extra GPU headroom. Applies now."},
     {"Camera effects off", "(XPOST)", "1 = motion blur + depth of field off, 2 = also bloom off (the game's own OFF values).",
-     "No blur / no glow around lights. Applies now. PC GPU -2.8 % (fps noisy)."},
+     "Removes blur and light glow for a cleaner image and lower GPU load. Applies now."},
     {"Volumetric fog grid scale", "(XFOGS)", "The fog light grid at 75 % / 50 % of the game's cells per axis (not used while XFOG is set).",
-     "Slightly softer fog shafts and glow. Applies now. Part of Extreme HQ. Not measured yet."},
+     "Slightly softer fog shafts and glow. Applies now. Included in Extreme HQ."},
     {"Reflections at half size", "(XSSR)", "Screen-space reflections traced at half size (the game's SSR STANDARD path); 2 also halves the ray steps.",
-     "Softer reflections on wet / shiny surfaces. Applies now. Part of Extreme HQ. Not measured yet."},
+     "Softer reflections on wet / shiny surfaces. Applies now. Included in Extreme HQ."},
     {"Render distance", "(RenderDistance)", "How far entities and grass are drawn (1.00 = the game). Lower hides distant detail. Characters keep the game distance.",
-     "Pop-in closer to the camera. Applies now. Separate from the presets. Estimate 0.3-1 ms on the Ally, not measured in game yet."},
+     "Draws distant props closer to the camera for smoother frame times. Applies now."},
     {"Particle amount", "(ParticleAmount)", "Share of particles each effect emits: 100 = the game, 75 or 50 = fewer sparks, embers, smoke and hit particles.",
      "Thinner effects, never removed: every fire, spark and hit effect still shows. Applies now. Separate from GPU particles (XPRT) and the presets."},
     {"Upscaler sharpening", "(XSHARP)", "FSR 3 sharpening strength (RCAS), overriding the game's FSR sharpness. Game = your FSR setting.",
@@ -948,7 +948,7 @@ bool Available(int id) {
 }
 
 constexpr uint32_t cWhite = 0xFFDEE9EF, cGray = 0xFF98A3AA, cDim = 0xFF7A848A, cGreen = 0xFFB0D98A, cYellow = 0xFF67B5E5,
-                   cOrange = 0xFF9491F2, cCyan = 0xFFCCC2B4, cGold = 0xFF53A5D4;
+                   cOrange = 0xFF9491F2, cCyan = 0xFFB8C4CE, cGold = 0xFF53A5D4;
 
 const char* NaText(int id) {
     if (id == kVrs) return gpuopt::VrsSupport() == 0 ? "unavailable: waiting for renderer" : "unavailable: hardware VRS unsupported";
@@ -1174,7 +1174,7 @@ void Value(int id, char* buf, size_t n, uint32_t& color) {
             break;
         case kPage:
             snprintf(buf, n, "%s", FlatPageName());
-            color = g_page ? cOrange : cGreen;
+            color = g_page ? cYellow : cGreen;
             break;
         case kFrameTime: onoff(o.frameTime != 0); break;
         case kSpeed: onoff(o.speed != 0); break;

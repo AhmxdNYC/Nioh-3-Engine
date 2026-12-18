@@ -278,21 +278,21 @@ void TextBoxRows(const YF& Y, const TF& text, ULONGLONG t, float x0, float w, fl
     ReleaseSRWLockShared(&rbox::g_lock);
     const bool boxSel = rbox::g_focus == rbox::fText || rbox::g_focus == rbox::fGrid;
     const float bx = x0 + pad, by = Y(line) - 2 * sc, bw = w - 2 * pad, bh = textLines * lineH + 4 * sc;
-    osd::DrawRect(bx, by, bw, bh, ms::Fade(0xEC151719u, fa));
-    ms::Divider(bx, by, bw, sc, fa);
-    ms::Divider(bx, by + bh - sc, bw, sc, fa);
-    if (boxSel) { osd::DrawRect(bx, by, 2 * sc, bh, ms::Fade(ms::kAccent, fa)); }
+    const float br = std::fmax(2.f, std::floor(3.f * sc + 0.5f));
+    const float bpx = sc < 2.f ? 1.f : (float)(int)(sc * 0.5f + 0.5f);
+    osd::DrawRoundRect(bx, by, bw, bh, br, ms::Fade(0xEC151719u, fa));
+    osd::DrawRoundFrame(bx, by, bw, bh, br, bpx, ms::Fade(boxSel ? ms::kAccent : ms::kBorder, fa));
     static char wrapped[64][64];
     const int nl = rbox::Wrap(copy, textCols, wrapped, 64);
     const int firstL = nl > textLines ? nl - textLines : 0;
     const bool caretOn = boxSel && ((t / 500) % 2) == 0 && !rbox::g_steam;
     if (len == 0) {
         text(bx + 2 * cw, line, rbox::g_steam ? "(Steam keyboard is open)" : rbox::g_via[0] == 'p' ? "A: type with the controller" : "Type here", cDim);
-        if (caretOn) text(bx + cw, line, "_", cWhite);
+        if (caretOn) osd::DrawRect(bx + cw, Y(line) - sc, std::max(2.f, sc), lineH - 2.f * sc, ms::Fade(ms::kAccent, fa));
     } else {
         for (int i = firstL; i < nl && i < 64; ++i) {
             const float ex = text(bx + cw, line + (i - firstL), wrapped[i], cWhite);
-            if (i == nl - 1 && caretOn) text(ex, line + (i - firstL), "_", cGold);
+            if (i == nl - 1 && caretOn) osd::DrawRect(ex + sc, Y(line + (i - firstL)) - sc, std::max(2.f, sc), lineH - 2.f * sc, ms::Fade(ms::kAccent, fa));
         }
     }
     line += textLines;
@@ -344,7 +344,7 @@ void SendRowsAndStatus(const YF& Y, const TF& text, float x0, float w, float pad
     char st[300] = "";
     const reportsend::State ss = reportsend::Status(st, sizeof st);
     const bool sent = ss == reportsend::State::Sent;
-    const char* rowsTxt[3] = {ss == reportsend::State::Sending ? "Sending..." : "Send", sent ? "Close" : "Cancel", "Website + folder (old way)"};
+    const char* rowsTxt[3] = {ss == reportsend::State::Sending ? "Sending..." : "Send", sent ? "Close" : "Cancel", "Open website & folder"};
     for (int i = 0; i < 3; ++i) {
         const bool sel = rbox::g_focus == rbox::fSend + i;
         if (sel) ms::SelectBar(x0 + sc, Y(line) - sc, w - 2 * sc, lineH, sc, fa);
@@ -372,21 +372,18 @@ template <class YF>
 void FooterRows(const YF& Y, bool grid, float x0, float y0, float w, float h, float pad, float cw, float sc, float lineH,
                 float fa, int line) {
     namespace ms = menu_style;
-    // footer: pad + keys
+    // footer: modality-aware (controller badges OR keyboard keycaps)
     const float fy = Y(line) - 2 * sc;
     ms::PanelBand(x0, y0, w, h, sc, fy - y0, y0 + h - fy - sc, sc, ms::Fade(ms::kFooterBg, fa));
-    if (grid && rbox::g_focus == rbox::fGrid) {
+    if (InputModality() == MOD_KEY && !grid) {
+        static const ms::HintItem kBoxKeys[] = {{"Enter", "New line"}, {"Ctrl+Enter", "Send"}, {"Up Down", "Rows"}, {"Esc", "Cancel"}};
+        ms::HintRow(x0 + pad, Y(line), x0 + w - pad, kBoxKeys, 4, cw, lineH, sc, fa);
+    } else if (grid && rbox::g_focus == rbox::fGrid) {
         const ms::HintItem kPad[] = {{"A", "Type"}, {"B", "Delete"}, {"X", "Space"}, {"Y", "Caps"}, {"RB", "Done"}};
         ms::HintRow(x0 + pad, Y(line), x0 + w - pad, kPad, 5, cw, lineH, sc, fa);
     } else {
         const ms::HintItem kPad[] = {{"A", "Select"}, {"B", "Cancel"}, {"UD", "Move"}};
         ms::HintRow(x0 + pad, Y(line), x0 + w - pad, kPad, 3, cw, lineH, sc, fa);
-    }
-    ++line;
-    {
-        static const ms::HintItem kBoxKeys[] = {{"Enter", "New line"}, {"Ctrl+Enter", "Send"}, {"Up Down", "Rows"}, {"Esc", "Cancel"}};
-        const float kx = osd::DrawText(x0 + pad, Y(line), "Keys", ms::Fade(cDim, fa), sc) + cw;
-        ms::HintRow(kx, Y(line), x0 + w - pad, kBoxKeys, 4, cw, lineH, sc, fa);
     }
 }
 }  // namespace rbox

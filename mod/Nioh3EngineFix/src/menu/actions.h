@@ -31,6 +31,7 @@ void Open(const char* how) {
 
 void CloseReportBoxOnMenuClose();
 void Close(const char* how) {
+    modcharts::Hide(true);
     CloseRematchHostPage();
     for (PadSlot& s : g_pad) s.latch = true;
     InterlockedOr(&g_keyLatch, (LONG)K_NAV);
@@ -1033,14 +1034,14 @@ void DrawTabBar(float x, float y, int cols, float cw, float lineH, float sc, flo
     for (int i = 0; i < k; ++i) {
         const bool on = seg[i].tab == ci;
         char b[64];
-        snprintf(b, sizeof b, "%c%s%c", on ? '[' : ' ', packs[seg[i].tab].label.c_str(), on ? ']' : ' ');
+        snprintf(b, sizeof b, " %s ", packs[seg[i].tab].label.c_str());
         const float sx = innerX + (float)seg[i].col * cw;
         const float sw = (float)seg[i].len * cw;
         const bool hov = AddHit(kHitPack, seg[i].tab, sx, y - sc, sw, lineH) && !on;
         const float r = std::fmax(2.f, std::floor(2.5f * sc + 0.5f));
         const float ul = sc < 1.5f ? 2.f : std::floor(1.5f * sc + 0.5f);
         if (on) {
-            osd::DrawRoundRect(sx, y - sc, sw, lineH - sc, r, ms::Fade(0xC81F2224u, a));
+            osd::DrawRoundRect(sx, y - sc, sw, lineH - sc, r, ms::Fade(0xD81F2224u, a));
             osd::DrawRect(sx + sc, y - sc + lineH - sc - ul, sw - 2.f * sc, ul, ms::Fade(ms::kAccent, a));
         } else if (hov) {
             osd::DrawRoundRect(sx, y - sc, sw, lineH - sc, r, ms::Fade(ms::kHoverBg, a));
@@ -1097,15 +1098,14 @@ void DrawSubTabBar(float x, float y, int cols, float cw, float lineH, float sc, 
     for (int i = 0; i < k; ++i) {
         const bool on = seg[i].tab == si;
         char b[64];
-        snprintf(b, sizeof b, "%c%s%c", on ? '[' : ' ', TabShort(pk.subs[seg[i].tab]), on ? ']' : ' ');
+        snprintf(b, sizeof b, " %s ", TabShort(pk.subs[seg[i].tab]));
         const float sx = innerX + (float)seg[i].col * cw;
         const float sw = (float)seg[i].len * cw;
         const bool hov = AddHit(kHitSub, seg[i].tab, sx, y - sc, sw, lineH) && !on;
         const float r = std::fmax(2.f, std::floor(2.5f * sc + 0.5f));
         const float ul = sc < 2.f ? 1.f : std::floor(sc + 0.5f);
         if (on) {
-            osd::DrawRoundRect(sx, y - sc, sw, lineH - sc, r, ms::Fade(0xB01F2224u, a));
-            osd::DrawRect(sx + sc, y - sc + lineH - sc - ul, sw - 2.f * sc, ul, ms::Fade(cCyan, a));
+            osd::DrawRect(sx + cw * 0.5f, y - sc + lineH - sc - ul, sw - cw, ul, ms::Fade(ms::kAccent, a));
         } else if (hov) {
             osd::DrawRoundRect(sx, y - sc, sw, lineH - sc, r, ms::Fade(ms::kHoverBg, a));
         }

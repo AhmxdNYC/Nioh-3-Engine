@@ -4,8 +4,13 @@
 // #44353: tab bar row at the top of every mod menu page (Home + the LB / RB tabs, the current one bracketed in gold).
 static int Find(const char* t){for(size_t i=0;i<osd::drawnTexts.size();++i)if(osd::drawnTexts[i]==t)return (int)i;return -1;}
 static int FindSub(const char* t){for(size_t i=0;i<osd::drawnTexts.size();++i)if(osd::drawnTexts[i].find(t)!=std::string::npos)return (int)i;return -1;}
-static bool CurrentIs(const char* bracketed){const int i=Find(bracketed);return i>=0&&(osd::drawnTextColor[i]&0xFFFFFFu)==(menu_style::kAccent&0xFFFFFFu);}
-static bool SubIs(const char* bracketed){const int i=Find(bracketed);return i>=0&&(osd::drawnTextColor[i]&0xFFFFFFu)==(menu::cCyan&0xFFFFFFu);}
+static int FindTab(const char* label){
+ std::string s(label);
+ if(s.size()>=2&&s.front()=='['&&s.back()==']') s=" "+s.substr(1,s.size()-2)+" ";
+ return Find(s.c_str());
+}
+static bool CurrentIs(const char* label){const int i=FindTab(label);return i>=0&&(osd::drawnTextColor[i]&0xFFFFFFu)==(menu_style::kAccent&0xFFFFFFu);}
+static bool SubIs(const char* label){const int i=FindTab(label);return i>=0&&(osd::drawnTextColor[i]&0xFFFFFFu)==(menu::cCyan&0xFFFFFFu);}
 int main() {
  using namespace menu;
  // pure layout: everything fits; overflow keeps the current tab with markers and stays inside the columns
@@ -23,8 +28,8 @@ int main() {
  // Row 1 order: Mods -> Menu -> Optimize -> Report/Notes -> Hotkeys -> QoL & Visuals -> HUD & Meters -> Saves (no Home, no separate Notes tab)
  CHECK(CurrentIs("[Mods]")&&Find(" Home ")<0&&Find("[Home]")<0&&Find(" Notes ")<0&&Find(" Menu ")>=0&&Find(" Optimize ")>=0&&Find(" Report/Notes ")>=0&&Find(" Hotkeys ")>=0&&Find(" QoL & Visuals ")>=0);
  CHECK((osd::drawnTextColor[Find(" Menu ")]&0xFFFFFFu)==(cGray&0xFFFFFFu));
- CHECK(osd::drawnTextX[Find("[Mods]")]<osd::drawnTextX[Find(" Menu ")]&&osd::drawnTextX[Find(" Menu ")]<osd::drawnTextX[Find(" Optimize ")]&&osd::drawnTextX[Find(" Optimize ")]<osd::drawnTextX[Find(" Report/Notes ")]);
- CHECK(osd::drawnTextY[Find("[Mods]")]>osd::drawnTextY[0]);
+ CHECK(osd::drawnTextX[FindTab("[Mods]")]<osd::drawnTextX[Find(" Menu ")]&&osd::drawnTextX[Find(" Menu ")]<osd::drawnTextX[Find(" Optimize ")]&&osd::drawnTextX[Find(" Optimize ")]<osd::drawnTextX[Find(" Report/Notes ")]);
+ CHECK(osd::drawnTextY[FindTab("[Mods]")]>osd::drawnTextY[0]);
  // RB -> Menu (1-level)
  g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(CurrentTab()==kMenuLayoutTabRow&&g_pages.page==pMenuLayout&&!HasSubTabs());
  osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);CHECK(CurrentIs("[Menu]")&&FindSub("Menu side / dock")>=0&&FindSub("84 cols")>=0);
@@ -32,7 +37,7 @@ int main() {
  g_pressed=N_TAB_NEXT;OnPresentImpl();CHECK(g_pages.page==pSettings&&HasSubTabs());
  osd::drawnTexts.clear();osd::drawnTextColor.clear();osd::drawnTextX.clear();osd::drawnTextY.clear();DrawImpl(1920,1080);
  CHECK(CurrentIs("[Optimize]")&&SubIs("[Presets]")&&Find(" CPU ")>=0&&Find(" GPU ")>=0&&Find(" Game ")>=0&&Find(" Frame Gen ")>=0);
- CHECK(osd::drawnTextY[Find("[Presets]")]>osd::drawnTextY[Find("[Optimize]")]);
+ CHECK(osd::drawnTextY[FindTab("[Presets]")]>osd::drawnTextY[FindTab("[Optimize]")]);
  g_pressed=N_SUB_NEXT;OnPresentImpl();CHECK(g_pages.page==pSCpu);
  osd::drawnTexts.clear();osd::drawnTextColor.clear();DrawImpl(1920,1080);CHECK(CurrentIs("[Optimize]")&&SubIs("[CPU]")&&Find(" Presets ")>=0);
  g_pressed=N_SUB_PREV;OnPresentImpl();CHECK(g_pages.page==pSettings);
@@ -82,8 +87,8 @@ int main() {
  CHECK(DrawImpl(1920,1080)>0);
  CHECK(CurrentIs("[Optimize]")&&Find(" Mods ")>=0&&Find(" Menu ")>=0&&Find(" Report/Notes ")>=0&&Find(" Hotkeys ")>=0&&Find(" QoL & Visuals ")>=0);
  // Row 1 has [LB]..[RB] badges reserving 4 cols on left, so first tab is shifted right of tx; both flat and hosted match identically!
- const float flatTabX=osd::drawnTextX[Find(" Mods ")], flatTabY=osd::drawnTextY[Find("[Optimize]")];
- const float flatSubX=osd::drawnTextX[Find("[Presets]")], flatSubY=osd::drawnTextY[Find("[Presets]")];
+ const float flatTabX=osd::drawnTextX[Find(" Mods ")], flatTabY=osd::drawnTextY[FindTab("[Optimize]")];
+ const float flatSubX=osd::drawnTextX[FindTab("[Presets]")], flatSubY=osd::drawnTextY[FindTab("[Presets]")];
  CHECK(flatTabX==flatSubX);  // Row 1 [LB] and Row 2 [LT] align both strips on the exact same inner column!
  const float flatTitleY=osd::drawnTextY[0], flatFooterY=osd::drawnTextY[Find("Switch tab")];
  Change(kPracticeRow,0);
@@ -92,13 +97,13 @@ int main() {
  CHECK(DrawRematchHost(1920,1080)>0);
  const int waitLead = Find("<") >= 0 ? Find("<") : Find(" Mods ");
  CHECK(CurrentIs("[Combat & Practice]")&&SubIs("[Training]")&&Find(" Boss Matches ")>=0&&Find(" Boss ")<0&&Find(" Player ")>=0);
- CHECK(waitLead>=0&&osd::drawnTextX[waitLead]==flatTabX&&osd::drawnTextY[waitLead]==flatTabY&&osd::drawnTextY[Find("[Training]")]==flatSubY&&osd::drawnTextY[Find("Switch tab")]==flatFooterY);
+ CHECK(waitLead>=0&&osd::drawnTextX[waitLead]==flatTabX&&osd::drawnTextY[waitLead]==flatTabY&&osd::drawnTextY[FindTab("[Training]")]==flatSubY&&osd::drawnTextY[Find("Switch tab")]==flatFooterY);
  hf::Complete(true);CHECK(RefreshRematchHost(Now())&&g_rematchPage);
  osd::drawnTexts.clear();osd::drawnTextColor.clear();osd::drawnTextX.clear();osd::drawnTextY.clear();osd::drawnRects.clear();
  CHECK(DrawRematchHost(1920,1080)>0);
  CHECK(CurrentIs("[Combat & Practice]")&&SubIs("[Training]")&&Find(" Boss Matches ")>=0&&Find(" Player ")>=0);
  const int hostLead = Find("<") >= 0 ? Find("<") : Find(" Mods ");
- CHECK(hostLead>=0&&osd::drawnTextX[hostLead]==flatTabX&&osd::drawnTextY[hostLead]==flatTabY&&osd::drawnTextY[Find("[Training]")]==flatSubY);
+ CHECK(hostLead>=0&&osd::drawnTextX[hostLead]==flatTabX&&osd::drawnTextY[hostLead]==flatTabY&&osd::drawnTextY[FindTab("[Training]")]==flatSubY);
  CHECK(osd::drawnTextY[0]==flatTitleY&&osd::drawnTextY[Find("Switch tab")]==flatFooterY);
  // LT inside hosted Combat & Practice switches Training -> Boss Matches in place!
  g_pressed=N_SUB_PREV;OnPresentImpl();CHECK(g_rematchPage&&g_hostTab==kRematchRow);
@@ -116,7 +121,7 @@ int main() {
  g_rematchPage=false;EnterFirstTab();
  osd::drawnTexts.clear();osd::drawnTextColor.clear();osd::drawnTextX.clear();osd::drawnTextY.clear();
  CHECK(DrawImpl(1920,1080)>0);
- CHECK(osd::drawnTextX[Find("[Mods]")]==leftHostX&&osd::drawnTextY[Find("[Mods]")]==leftHostY);
+ CHECK(osd::drawnTextX[FindTab("[Mods]")]==leftHostX&&osd::drawnTextY[FindTab("[Mods]")]==leftHostY);
  Change(kMenuResetRow,0);CHECK(g_cfg.panelDock==0&&g_cfg.panelCols==84&&g_cfg.panelPosX==0&&g_cfg.panelPosY==0&&g_cfg.panelHeightPct==66);
  g_rematchPage=true;
  osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawRematchHost(1280,720)>0&&CurrentIs("[Combat & Practice]")&&SubIs("[Boss Matches]"));
@@ -143,7 +148,7 @@ int main() {
   int rows[kMenuRowCap];const int rn=PageRows(rows,true);bool r0=false,r1=false;for(int i=0;i<rn;++i){r0|=rows[i]==kModItemFirst;r1|=rows[i]==kModItemFirst+1;}
   CHECK(r0&&r1);
   osd::drawnTexts.clear();osd::drawnTextColor.clear();CHECK(DrawImpl(1920,1080)>0);
-  CHECK(CurrentIs("[My Foo]")&&FindSub("Foo size")>=0&&FindSub("< 50 >")>=0&&FindSub("[ON]")>=0);
+  CHECK(CurrentIs("[My Foo]")&&FindSub("Foo size")>=0&&FindSub("< 50 >")>=0&&Find("ON")>=0);
   Change(kModItemFirst+1,1);Change(kModItemFirst+1,1);CHECK(GetPrivateProfileIntW(L"Foo",L"Size",-1,(d+L"Mods\\Foo\\Foo.ini").c_str())==60);
   Change(kModItemFirst,0);CHECK(GetPrivateProfileIntW(L"Foo",L"On",-1,(d+L"Mods\\Foo\\Foo.ini").c_str())==0);
   Change(kModItemFirst+1,0);CHECK(GetPrivateProfileIntW(L"Foo",L"Size",-1,(d+L"Mods\\Foo\\Foo.ini").c_str())==50);  // A = default

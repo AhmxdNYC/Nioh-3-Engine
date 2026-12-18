@@ -231,38 +231,21 @@ namespace Shrine {
                     Foreground = Brush("#E5B567"), FontWeight = FontWeights.SemiBold, FontSize = 12.5,
                     Margin = new Thickness(0, 0, 0, 6)
                 });
+                int conflictIdx = 0;
                 foreach (var c in keybindStore.Conflicts) {
-                    var cBox = new Border {
-                        Background = Brush("#1C1A18"),
-                        BorderBrush = Brush("#4F3D23"),
-                        BorderThickness = new Thickness(1),
-                        CornerRadius = new CornerRadius(6),
-                        Padding = new Thickness(10, 8, 10, 8),
-                        Margin = new Thickness(0, 0, 0, 6)
-                    };
-                    var cStack = new StackPanel();
-                    var cHead = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-                    var cKey = Keycap(c.DisplayKey);
-                    cKey.Margin = new Thickness(0, 0, 8, 0);
-                    cHead.Children.Add(cKey);
-                    string members = string.Join("  ·  ", c.Entries.Select(e => e.ModDisplayName + " (" + e.Label + ")").ToArray());
-                    cHead.Children.Add(new TextBlock {
-                        Text = members,
-                        Foreground = Brush("#EFE9DE"), FontSize = 12.5, FontWeight = FontWeights.SemiBold,
-                        VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap
-                    });
-                    cStack.Children.Add(cHead);
-                    var pickRow = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 0) };
+                    var cDock = new DockPanel { LastChildFill = true };
+                    var pickRow = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+                    DockPanel.SetDock(pickRow, Dock.Right);
                     foreach (var ce in c.Entries) {
                         var capturedEntry = ce;
                         bool isThisCap = ReferenceEquals(capturingKeybind, capturedEntry);
                         var pickBtn = new Button {
                             Content = isThisCap
                                 ? ("Listening: " + capturedEntry.ModDisplayName + "...")
-                                : ("Rebind " + capturedEntry.ModDisplayName + " (" + capturedEntry.Label + ")"),
+                                : ("Rebind " + capturedEntry.ModDisplayName),
                             Padding = new Thickness(10, 4, 10, 4),
                             FontSize = 11.5,
-                            Margin = new Thickness(0, 0, 6, 3),
+                            Margin = new Thickness(6, 0, 0, 0),
                             IsEnabled = capturedEntry.Editable,
                             Background = Brush(isThisCap ? "#2C2925" : "#24221F"),
                             BorderBrush = Brush(isThisCap ? "#D4A553" : "#3A3630"),
@@ -275,9 +258,25 @@ namespace Shrine {
                         pickBtn.Click += delegate { StartCapturingKeybind(capturedEntry); };
                         pickRow.Children.Add(pickBtn);
                     }
-                    cStack.Children.Add(pickRow);
-                    cBox.Child = cStack;
-                    bannerList.Children.Add(cBox);
+                    cDock.Children.Add(pickRow);
+                    var cHead = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                    var cKey = Keycap(c.DisplayKey);
+                    cKey.Margin = new Thickness(0, 0, 8, 0);
+                    cHead.Children.Add(cKey);
+                    string members = string.Join("  ·  ", c.Entries.Select(e => e.ModDisplayName + " (" + e.Label + ")").ToArray());
+                    cHead.Children.Add(new TextBlock {
+                        Text = members,
+                        Foreground = Brush("#EFE9DE"), FontSize = 12.5, FontWeight = FontWeights.SemiBold,
+                        VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap
+                    });
+                    cDock.Children.Add(cHead);
+                    bannerList.Children.Add(new Border {
+                        Child = cDock,
+                        BorderBrush = Brush("#3B2E1B"),
+                        BorderThickness = new Thickness(0, conflictIdx == 0 ? 0 : 1, 0, 0),
+                        Padding = new Thickness(0, conflictIdx == 0 ? 2 : 7, 0, 4)
+                    });
+                    conflictIdx++;
                 }
             } else {
                 banner.Visibility = Visibility.Collapsed;
@@ -335,10 +334,22 @@ namespace Shrine {
                         };
                         modHeader.Children.Add(resetModBtn);
                     }
+                    if (!string.IsNullOrWhiteSpace(entry.IniDisplay)) {
+                        var iniMeta = new TextBlock {
+                            Text = entry.IniDisplay,
+                            Foreground = Brush("#8A847A"),
+                            FontFamily = new FontFamily("Consolas"),
+                            FontSize = 11.5,
+                            Margin = new Thickness(8, 0, modHasModified ? 10 : 0, 0),
+                            VerticalAlignment = VerticalAlignment.Center
+                        };
+                        DockPanel.SetDock(iniMeta, Dock.Right);
+                        modHeader.Children.Add(iniMeta);
+                    }
                     var modLeft = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
                     modLeft.Children.Add(new TextBlock {
                         Text = entry.ModDisplayName,
-                        Foreground = Brush(entry.IsModEnabled ? "#AAA398" : "#6E6A63"),
+                        Foreground = Brush(entry.IsModEnabled ? "#AAA398" : "#8A847A"),
                         FontSize = 12.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center
                     });
                     if (string.Equals(entry.ModKey, "ReShade", StringComparison.OrdinalIgnoreCase)
@@ -470,7 +481,7 @@ namespace Shrine {
                     controls.Children.Add(resetBtn);
                 }
             } else {
-                // Physical keycap badge
+                // Physical keycap badge (clickable to rebind when editable!)
                 var keycap = new Border {
                     Background = Brush(highlighted ? "#18241E" : conflict ? "#2B2217" : "#24221F"),
                     BorderBrush = Brush(isCapturing ? "#D4A553" : highlighted ? "#2D4A3B" : conflict ? "#6B522D" : "#3A3630"),
@@ -478,16 +489,31 @@ namespace Shrine {
                     CornerRadius = new CornerRadius(5),
                     Padding = new Thickness(10, 4, 10, 4),
                     MinWidth = 76,
-                    VerticalAlignment = VerticalAlignment.Center
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Cursor = entry.Editable ? Cursors.Hand : Cursors.Arrow,
+                    ToolTip = entry.Editable ? "Click to rebind shortcut" : "Read-only shortcut"
                 };
                 keycap.Child = new TextBlock {
                     Text = isCapturing ? "Press key…" : entry.DisplayKey,
-                    Foreground = Brush(isCapturing ? "#D4A553" : highlighted ? "#8AD9B0" : conflict ? "#E5B567" : active ? "#EFE9DE" : "#746E65"),
+                    Foreground = Brush(isCapturing ? "#D4A553" : highlighted ? "#8AD9B0" : conflict ? "#E5B567" : active ? "#EFE9DE" : "#8A847A"),
                     FontFamily = new FontFamily("Consolas"),
                     FontWeight = FontWeights.SemiBold,
                     FontSize = 12.5,
                     HorizontalAlignment = HorizontalAlignment.Center
                 };
+                if (entry.Editable) {
+                    var capKeyEntry = entry;
+                    keycap.MouseLeftButtonUp += delegate {
+                        if (ReferenceEquals(capturingKeybind, capKeyEntry)) {
+                            capturingKeybind = null;
+                            ForgeAudio.Play(ForgeSound.ToggleOff);
+                            RefreshKeybinds();
+                            Say("Keybind change cancelled.");
+                        } else {
+                            StartCapturingKeybind(capKeyEntry);
+                        }
+                    };
+                }
                 controls.Children.Add(keycap);
 
                 if (entry.Editable) {
@@ -513,29 +539,31 @@ namespace Shrine {
                     };
                     controls.Children.Add(rebindBtn);
 
-                    if (active) {
-                        var offBtn = new Button {
-                            Content = "Off",
-                            Padding = new Thickness(9, 4, 9, 4),
-                            FontSize = 12,
-                            Margin = new Thickness(6, 0, 0, 0),
-                            Foreground = Brush("#AAA398"),
-                            ToolTip = "Turn off / unbind this shortcut"
-                        };
-                        offBtn.Click += delegate {
-                            Run(delegate {
-                                capturingKeybind = null;
-                                var res = keybindStore.DisableEntry(captured);
-                                ForgeAudio.Play(ForgeSound.ToggleOff);
-                                ActivityLog.Record(library != null ? library.Root : null, "KEYBIND_OFF", captured.Id);
-                                if (settingsStore != null) settingsStore.Reload();
-                                RefreshKeybinds();
-                                UpdateLiveBadge();
-                                Say(res.Message);
-                            });
-                        };
-                        controls.Children.Add(offBtn);
-                    }
+                    // Fixed-width Off slot keeps keycaps aligned vertically across bound & unbound rows
+                    var offBtn = new Button {
+                        Content = "Off",
+                        Width = 42,
+                        Padding = new Thickness(0, 4, 0, 4),
+                        FontSize = 12,
+                        Margin = new Thickness(6, 0, 0, 0),
+                        Foreground = Brush("#AAA398"),
+                        Visibility = active ? Visibility.Visible : Visibility.Hidden,
+                        IsEnabled = active,
+                        ToolTip = "Turn off / unbind this shortcut"
+                    };
+                    offBtn.Click += delegate {
+                        Run(delegate {
+                            capturingKeybind = null;
+                            var res = keybindStore.DisableEntry(captured);
+                            ForgeAudio.Play(ForgeSound.ToggleOff);
+                            ActivityLog.Record(library != null ? library.Root : null, "KEYBIND_OFF", captured.Id);
+                            if (settingsStore != null) settingsStore.Reload();
+                            RefreshKeybinds();
+                            UpdateLiveBadge();
+                            Say(res.Message);
+                        });
+                    };
+                    controls.Children.Add(offBtn);
 
                     if (entry.IsModified) {
                         var resetBtn = new Button {
@@ -593,16 +621,20 @@ namespace Shrine {
             }
             text.Children.Add(head);
 
-            string sub = entry.IniDisplay + "  [" + entry.Section + "] " + entry.Key;
-            if (conflict) sub += "  ·  Clashes with " + string.Join(", ", entry.ConflictsWith.ToArray());
-            else if (!string.IsNullOrWhiteSpace(entry.Help)) sub += "  —  " + entry.Help;
-            text.Children.Add(new TextBlock {
-                Text = sub,
-                Foreground = Brush(conflict ? "#E5B567" : "#8A847A"),
-                FontSize = 12,
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 2, 0, 0)
-            });
+            string techInfo = entry.IniDisplay + "  [" + entry.Section + "] " + entry.Key;
+            card.ToolTip = techInfo + (string.IsNullOrWhiteSpace(entry.Help) ? "" : (" — " + entry.Help));
+            string sub = conflict
+                ? ("Clashes with " + string.Join(", ", entry.ConflictsWith.ToArray()))
+                : (entry.Help ?? "");
+            if (!string.IsNullOrWhiteSpace(sub)) {
+                text.Children.Add(new TextBlock {
+                    Text = sub,
+                    Foreground = Brush(conflict ? "#E5B567" : "#8A847A"),
+                    FontSize = 12,
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 2, 0, 0)
+                });
+            }
             row.Children.Add(text);
             return card;
         }

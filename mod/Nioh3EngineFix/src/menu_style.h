@@ -23,7 +23,7 @@ constexpr uint32_t kRowBorder   = 0xE6383F44;  // #443F38 crisp 1 px selected ro
 constexpr uint32_t kHoverBg     = 0xC41D2022;  // #22201D quiet mouse hover surface
 constexpr uint32_t kDivider     = 0xD8272B2E;  // #2E2B27 subtle warm hairline
 constexpr uint32_t kTitleText   = 0xFFDEE9EF;  // #EFE9DE primary warm off-white title
-constexpr uint32_t kText        = 0xFFDEE9EF, kTextDim = 0xFF7E888E, kTextMuted = 0xFFA2ACA8;
+constexpr uint32_t kText        = 0xFFDEE9EF, kTextDim = 0xFF7E888E, kTextMuted = 0xFF98A3AA;
 constexpr uint32_t kOnBg  = 0xF51E281B, kOnBorder  = 0xFF4C613A, kOnText  = 0xFFB8E294;  // #1B281E / #3A614C / #94E2B8 crisp sage [ON]
 constexpr uint32_t kOffBg = 0xEE1A1C1E, kOffBorder = 0xEC32363A, kOffText = 0xFF828C92;  // #1E1C1A / #3A3632 / #928C82 quiet [OFF]
 constexpr uint32_t kRptBg = 0xF5161E26, kRptBorder = 0xFF2E4D66, kRptText = 0xFF6EC0F0;  // #261E16 / #664D2E / #F0C06E warm amber [REPEAT]
@@ -73,8 +73,15 @@ inline void Divider(float x, float y, float w, float s, float a) {
     osd::DrawRect(x, y, w, s < 2.0f ? 1.0f : (float)(int)(s / 2), Fade(kDivider, a));
 }
 
-// rounded bordered pill around a short value ([ON] / [OFF] / [REPEAT] ...) matching Mod Forge toggle pills
+// rounded bordered pill around a short value (ON / OFF / REPEAT ...) matching Mod Forge toggle pills
 inline void Pill(float tx, float y, const char* t, uint32_t bg, uint32_t fg, float cw, float lh, float s, float a) {
+    char clean[32];
+    const size_t n = strlen(t);
+    if (n >= 3 && n < sizeof(clean) && t[0] == '[' && t[n - 1] == ']') {
+        memcpy(clean, t + 1, n - 2);
+        clean[n - 2] = 0;
+        t = clean;
+    }
     const float w = (float)strlen(t) * cw;
     const float rx = std::floor(tx - cw * 0.5f + 0.5f);
     const float ry = std::floor(y - s + 0.5f);

@@ -23,11 +23,12 @@ struct Item {
     std::string help;   // comment text near the key
     std::string value;  // value bytes as written (no inline comment, no trailing spaces)
     std::vector<std::string> options;  // kEnum: the words its comment lists
+    std::vector<std::string> optionLabels;  // optional display names parallel to options (e.g. hex skill catalog)
     size_t vpos = 0, vlen = 0;          // value bytes in the file text
     int nth = 0;                        // nth item with the same group+key (duplicate keys stay apart)
 };
 
-constexpr size_t kMaxItems = 160;
+constexpr size_t kMaxItems = 512;
 constexpr size_t kMaxLabel = 44;
 constexpr size_t kMaxHelp = 300;
 
@@ -154,6 +155,111 @@ inline void Classify(Item& it) {
     else it.kind = kText;
     if (it.kind != kEnum) it.options.clear();
 }
+inline bool IsHex4(const std::string& v) {
+    if (v.size() != 4) return false;
+    for (char c : v) if (!std::isxdigit((unsigned char)c)) return false;
+    return true;
+}
+inline std::string ReplaceUtf8Arrows(const std::string& s) {
+    std::string out;
+    out.reserve(s.size() + 8);
+    for (size_t i = 0; i < s.size();) {
+        if (i + 2 < s.size() && (unsigned char)s[i] == 0xE2 && (unsigned char)s[i + 1] == 0x86) {
+            const unsigned char b2 = (unsigned char)s[i + 2];
+            if (b2 == 0x91) { out += "Up+"; i += 3; continue; }
+            if (b2 == 0x93) { out += "Down+"; i += 3; continue; }
+            if (b2 == 0x90) { out += "Left+"; i += 3; continue; }
+            if (b2 == 0x92) { out += "Right+"; i += 3; continue; }
+            if (b2 == 0x94) { out += "Side+"; i += 3; continue; }
+        }
+        out.push_back(s[i++]);
+    }
+    return out;
+}
+// Parses a commented catalog line like "62BE  Sword Ki   anim 139C  G+J, L2" -> ("62BE", "Sword Ki")
+inline bool ParseCatalogLine(const std::string& comment, std::string& idOut, std::string& nameOut) {
+    const std::string c = Trim(comment);
+    if (c.size() < 7 || !IsHex4(c.substr(0, 4)) || c[4] != ' ' || c[5] != ' ') return false;
+    size_t a = 4;
+    while (a < c.size() && c[a] == ' ') ++a;
+    if (a >= c.size()) return false;
+    size_t end = c.find("  ", a);
+    if (end == std::string::npos) end = c.size();
+    std::string nm = Trim(c.substr(a, end - a));
+    if (nm.empty()) return false;
+    if (nm == "?") nm = "Move " + c.substr(0, 4);
+    idOut = c.substr(0, 4);
+    nameOut = nm;
+    return true;
+}
+// Extracts "default: <HEX4> <Name>" and "also: <HEX4> <Name>" pairs from an inline YAML comment.
+inline void ParseInlineHexPairs(const std::string& comment, std::vector<std::pair<std::string, std::string>>& out) {
+    const std::string l = Lower(comment);
+    for (const char* tag : {"default:", "also:"}) {
+        const size_t tlen = std::char_traits<char>::length(tag);
+        size_t p = 0;
+        while ((p = l.find(tag, p)) != std::string::npos) {
+            size_t a = p + tlen;
+            while (a < comment.size() && comment[a] == ' ') ++a;
+            if (a + 4 <= comment.size() && IsHex4(comment.substr(a, 4)) &&
+                (a + 4 == comment.size() || comment[a + 4] == ' ')) {
+                const std::string id = comment.substr(a, 4);
+                size_t na = a + 4;
+                while (na < comment.size() && comment[na] == ' ') ++na;
+                size_t ne = comment.size();
+                for (const char* stop : {"   ", "  also:", "  default:", " [L2_RENAME"}) {
+                    const size_t sp = comment.find(stop, na);
+                    if (sp != std::string::npos && sp < ne) ne = sp;
+                }
+                std::string nm = Trim(comment.substr(na, ne - na));
+                // Strip trailing parenthetical tag like "(Hayabusa item)" to keep labels crisp in value column
+                const size_t par = nm.find(" (");
+                if (par != std::string::npos && par >= 3) nm = Trim(nm.substr(0, par));
+                if (!nm.empty()) out.push_back({id, nm});
+            }
+            p = a;
+        }
+    }
+}
+// Extracts the leading slot label before "default:", "also:", or "[L2_RENAME" from a catalog-style inline comment.
+inline std::string SlotLabelFromComment(const std::string& comment) {
+    if (comment.empty()) return "";
+    size_t cut = comment.size();
+    for (const char* stop : {"   ", " default:", " also:", " [L2_RENAME"}) {
+        const size_t sp = comment.find(stop);
+        if (sp != std::string::npos && sp < cut) cut = sp;
+    }
+    std::string s = Trim(ReplaceUtf8Arrows(comment.substr(0, cut)));
+    if (s.size() > kMaxLabel) s.resize(kMaxLabel);
+    return s;
+}
+inline bool TryClassifyHexCatalog(Item& it, const std::string& inl,
+                                  const std::vector<std::pair<std::string, std::string>>& groupCatalog) {
+    if (!(it.value == "0" || IsHex4(it.value))) return false;
+    std::vector<std::pair<std::string, std::string>> inlPairs;
+    ParseInlineHexPairs(inl, inlPairs);
+    if (groupCatalog.empty() && inlPairs.empty()) return false;
+    auto addOpt = [&](const std::string& id, const std::string& label) {
+        const std::string lid = Lower(id);
+        for (size_t i = 0; i < it.options.size(); ++i) {
+            if (Lower(it.options[i]) == lid) {
+                if (it.optionLabels[i] == it.options[i] && !label.empty()) it.optionLabels[i] = label;
+                return;
+            }
+        }
+        it.options.push_back(id);
+        it.optionLabels.push_back(label.empty() ? id : label);
+    };
+    addOpt("0", "Off");
+    for (const auto& p : inlPairs) addOpt(p.first, p.second);
+    for (const auto& p : groupCatalog) addOpt(p.first, p.second);
+    if (it.value != "0") addOpt(it.value, it.value);
+    if (it.options.size() < 2) { it.options.clear(); it.optionLabels.clear(); return false; }
+    it.kind = kEnum;
+    const std::string sl = SlotLabelFromComment(inl);
+    if (!sl.empty()) it.label = sl;
+    return true;
+}
 inline void AddHelp(std::string& block, const std::string& line) {
     if (block.size() >= kMaxHelp) return;
     if (!block.empty()) block.push_back(' ');
@@ -165,6 +271,26 @@ inline void Finish(std::vector<Item>& out) {
         int n = 0;
         for (size_t j = 0; j < i; ++j) n += out[j].kind != kHeader && out[j].group == out[i].group && out[j].key == out[i].key;
         out[i].nth = n;
+    }
+    // Enrich hex-catalog optionLabels across sibling items in the same group (e.g. L2Q_mid: 6610 named on Q_up_mid's default:)
+    for (size_t i = 0; i < out.size(); ++i) {
+        if (out[i].kind != kEnum || out[i].optionLabels.size() != out[i].options.size()) continue;
+        for (size_t oi = 0; oi < out[i].options.size(); ++oi) {
+            if (out[i].optionLabels[oi] != out[i].options[oi]) continue;
+            const std::string lid = Lower(out[i].options[oi]);
+            for (size_t j = 0; j < out.size(); ++j) {
+                if (out[j].group != out[i].group || out[j].kind != kEnum || out[j].optionLabels.size() != out[j].options.size()) continue;
+                bool found = false;
+                for (size_t oj = 0; oj < out[j].options.size(); ++oj) {
+                    if (Lower(out[j].options[oj]) == lid && out[j].optionLabels[oj] != out[j].options[oj]) {
+                        out[i].optionLabels[oi] = out[j].optionLabels[oj];
+                        found = true;
+                        break;
+                    }
+                }
+                if (found) break;
+            }
+        }
     }
 }
 // value end: before an inline comment (whitespace then ';' or '#') and trailing spaces
@@ -247,6 +373,7 @@ inline std::vector<Item> ParseYaml(const std::string& t) {
     using namespace detail;
     std::vector<Item> out;
     std::vector<std::pair<size_t, std::string>> stack;  // indent, key
+    std::vector<std::pair<std::string, std::string>> groupCatalog;  // per-group hex ID -> display name
     std::string block;
     size_t pos = (t.size() >= 3 && (unsigned char)t[0] == 0xEF && (unsigned char)t[1] == 0xBB && (unsigned char)t[2] == 0xBF) ? 3 : 0;
     auto path = [&]() {
@@ -264,7 +391,16 @@ inline std::vector<Item> ParseYaml(const std::string& t) {
         const size_t ind = a - pos;
         pos = eol + 1;
         if (a == e) { block.clear(); continue; }
-        if (t[a] == '#') { AddHelp(block, Trim(t.substr(a + 1, e - a - 1))); continue; }
+        if (t[a] == '#') {
+            const std::string ctext = Trim(t.substr(a + 1, e - a - 1));
+            std::string cid, cname;
+            if (!stack.empty() && ParseCatalogLine(ctext, cid, cname)) {
+                groupCatalog.push_back({cid, cname});
+            } else {
+                AddHelp(block, ctext);
+            }
+            continue;
+        }
         if (t[a] == '-' || t[a] == '\t' || t[a] == '{' || t[a] == '[' || t[a] == '%') { block.clear(); continue; }
         // key: find ':' followed by space or line end, outside quotes
         size_t colon = std::string::npos;
@@ -273,7 +409,9 @@ inline std::vector<Item> ParseYaml(const std::string& t) {
             if (t[i] == ':' && (i + 1 == e || t[i + 1] == ' ')) { colon = i; break; }
         }
         if (colon == std::string::npos) { block.clear(); continue; }
+        const size_t prevDepth = stack.size();
         while (!stack.empty() && stack.back().first >= ind) stack.pop_back();
+        if (stack.size() < prevDepth && stack.empty()) groupCatalog.clear();
         const std::string key = Trim(t.substr(a, colon - a));
         size_t va = colon + 1;
         while (va < e && t[va] == ' ') ++va;
@@ -281,6 +419,7 @@ inline std::vector<Item> ParseYaml(const std::string& t) {
         const size_t ve = (va < e && t[va] == '#') ? va : ValueEnd(t, va, e, true, inl);
         if (va < e && t[va] == '#') inl = Trim(t.substr(va + 1, e - va - 1));
         if (ve == va) {  // a map: group header
+            if (stack.empty()) groupCatalog.clear();
             stack.push_back({ind, key});
             Item h;
             h.kind = kHeader;
@@ -304,7 +443,7 @@ inline std::vector<Item> ParseYaml(const std::string& t) {
         it.label = !named.empty() ? (key == "enabled" ? named.substr(0, kMaxLabel - 6) + " (all)" : named)
                                   : Humanize(key == "enabled" && !stack.empty() ? stack.back().second + " (all)" : key);
         if (it.value == "|" || it.value == ">" || it.value[0] == '&' || it.value[0] == '*' || it.value[0] == '{' || it.value[0] == '[') { block.clear(); continue; }
-        Classify(it);
+        if (!TryClassifyHexCatalog(it, inl, groupCatalog)) Classify(it);
         out.push_back(it);
         block.clear();
     }
@@ -373,7 +512,8 @@ inline std::string Next(const Item& it, int dir) {
         case kEnum: {
             if (it.options.empty()) return "";
             size_t i = 0;
-            while (i < it.options.size() && it.options[i] != v) ++i;
+            const std::string lv = Lower(v);
+            while (i < it.options.size() && Lower(it.options[i]) != lv) ++i;
             const size_t n = it.options.size();
             const size_t ni = i >= n ? 0 : dir < 0 ? (i + n - 1) % n : (i + 1) % n;
             return it.options[ni] == v ? "" : it.options[ni];
@@ -402,7 +542,18 @@ inline std::string Shown(const Item& it) {
             const std::string l = detail::Lower(it.value);
             return (l == "1" || l == "true" || l == "on" || l == "yes") ? "[ON]" : "[OFF]";
         }
-        case kInt: case kFloat: case kEnum: return "< " + it.value + " >";
+        case kInt: case kFloat: return "< " + it.value + " >";
+        case kEnum: {
+            std::string shown = it.value;
+            if (it.optionLabels.size() == it.options.size()) {
+                const std::string lv = detail::Lower(it.value);
+                for (size_t i = 0; i < it.options.size(); ++i) {
+                    if (detail::Lower(it.options[i]) == lv) { shown = it.optionLabels[i]; break; }
+                }
+            }
+            if (shown.size() > 28) shown = shown.substr(0, 27) + "~";
+            return "< " + shown + " >";
+        }
         default: {
             std::string s = it.value;
             if (s.size() > 20) s = s.substr(0, 19) + "~";
