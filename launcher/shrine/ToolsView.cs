@@ -742,51 +742,104 @@ namespace Shrine {
             ShowCrashBanner(null, false);
         }
 
+        // Report window = the in-game Report box: type the problem, Send, see "Sent. Thank you! Reference X" or "Not sent: ...".
+        // Same endpoint / JSON / install id as the game (ReportSender), so it lands in the same inbox.
         void ReportIssueOrCrash(CrashRecord crash) {
-            bool isCrash = crash != null;
-            string issueTitle = isCrash
-                ? "[Nioh 3 Mod Forge] Crash: " + (crash.ExceptionType ?? "Unhandled Exception").Split('.').Last()
-                : "[Nioh 3 Mod Forge] Mod / Launcher Issue";
+            string root = library != null ? library.Root : null;
+            var lib = library;
+            var keys = keybindStore;
+            var dlg = new Window {
+                Title = "Report a problem", Owner = Window, WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                Width = 520, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,
+                Background = Brush("#161513"), Foreground = Brush("#EFE9DE")
+            };
+            var stack = new StackPanel { Margin = new Thickness(18) };
+            stack.Children.Add(new TextBlock { Text = crash != null ? "Report this Mod Forge crash" : "Report a problem", FontSize = 15.5, FontWeight = FontWeights.SemiBold });
+            stack.Children.Add(new TextBlock {
+                Text = "Goes straight to the mod team, the same way as the Report box in the game's mod menu.",
+                FontSize = 12, Foreground = Brush("#8A847A"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 12)
+            });
+            Func<string, TextBlock> label = t => new TextBlock { Text = t, FontSize = 12, Foreground = Brush("#AAA398"), Margin = new Thickness(0, 0, 0, 4) };
+            stack.Children.Add(label("What is it about?"));
+            var cat = new ComboBox { FontSize = 12.5, Margin = new Thickness(0, 0, 0, 10) };
+            foreach (string c in ReportSender.Categories) cat.Items.Add(c);
+            cat.SelectedIndex = crash != null ? Array.IndexOf(ReportSender.Categories, "Mod Forge app") : 0;
+            stack.Children.Add(cat);
+            stack.Children.Add(label("What went wrong? (what you did, what you expected, what happened)"));
+            var box = new TextBox {
+                AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MaxLength = 900, Height = 130, Padding = new Thickness(8, 6, 8, 6), FontSize = 12.5,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Background = Brush("#1C1A18"), Foreground = Brush("#EFE9DE"), BorderBrush = Brush("#302D28"), CaretBrush = Brush("#D4A553")
+            };
+            stack.Children.Add(box);
+            var count = new TextBlock { Text = "0 / 900", FontSize = 11, Foreground = Brush("#6F6A62"), HorizontalAlignment = HorizontalAlignment.Right };
+            stack.Children.Add(count);
+            stack.Children.Add(label("Contact (optional, only if you want a reply: Discord or Nexus name)"));
+            var contact = new TextBox {
+                MaxLength = 80, Padding = new Thickness(8, 5, 8, 5), FontSize = 12.5, Margin = new Thickness(0, 0, 0, 10),
+                Background = Brush("#1C1A18"), Foreground = Brush("#EFE9DE"), BorderBrush = Brush("#302D28"), CaretBrush = Brush("#D4A553")
+            };
+            stack.Children.Add(contact);
+            var share = new CheckBox {
+                IsChecked = prefs.ShareDiagnosticData, Foreground = Brush("#EFE9DE"), FontSize = 12,
+                Content = new TextBlock { Text = "Attach logs and diagnostics (needed to send). Your Windows user name, PC name and Steam id are removed.", TextWrapping = TextWrapping.Wrap, Width = 450 }
+            };
+            stack.Children.Add(share);
+            var status = new TextBlock { FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0), Foreground = Brush("#AAA398") };
+            stack.Children.Add(status);
+            var btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
+            var closeB = new Button { Content = "Close", Padding = new Thickness(12, 6, 12, 6), FontSize = 12.5, Margin = new Thickness(0, 0, 8, 0) };
+            var sendB = new Button {
+                Content = "Send", Padding = new Thickness(18, 6, 18, 6), FontSize = 12.5, FontWeight = FontWeights.SemiBold,
+                Background = Brush("#EFE9DE"), BorderBrush = Brush("#EFE9DE"), Foreground = Brush("#12110F")
+            };
+            btns.Children.Add(closeB);
+            btns.Children.Add(sendB);
+            stack.Children.Add(btns);
+            dlg.Content = stack;
 
-            if (!prefs.ShareDiagnosticData) {
-                string blankBody = isCrash
-                    ? "### Crash Summary\n*(Diagnostic data sharing is Off — paste details or enable Share Diagnostic Data in Tools -> Forge Preferences to auto-attach scrubbed crash logs.)*\n"
-                    : "### Issue Description\n*(Diagnostic data sharing is Off — no local logs or mod files were collected.)*\n";
-                try { Clipboard.SetText(blankBody); } catch { }
-                string blankUrl = "https://github.com/AhmxdNYC/Nioh-3-Engine/issues/new?title="
-                    + Uri.EscapeDataString(issueTitle) + "&body=" + Uri.EscapeDataString(blankBody);
-                try { Process.Start(new ProcessStartInfo(blankUrl) { UseShellExecute = true }); } catch { }
-                Say("Diagnostic data sharing is Off — opened a blank issue report with no local logs attached.");
-                return;
-            }
-
-            string zipPath = null;
-            string md;
-            if (library != null) {
-                ActivityLog.Record(library.Root, isCrash ? "REPORT_CRASH" : "REPORT_ISSUE", "Building scrubbed report + support bundle");
-                var res = DiagnosticsBundle.CreateSupportZip(library.Root, library, keybindStore, null);
-                zipPath = res.ZipPath;
-                md = DiagnosticsBundle.BuildIssueMarkdown(library.Root, library, keybindStore, Path.GetFileName(zipPath));
-            } else {
-                md = "### Environment\n- **OS:** " + Environment.OSVersion + "\n- **Game Folder:** Not connected yet\n";
-            }
-            if (isCrash) {
-                md += "\n### Mod Forge Crash Report (" + crash.TimestampUtc + " UTC)\n"
-                    + "- **Active Tab:** " + (crash.ActiveTab ?? "unknown") + "\n"
-                    + "- **Exception:** `" + crash.ExceptionType + ": " + crash.Message + "`\n"
-                    + "```\n" + (crash.StackTrace ?? "") + "\n```\n";
-            }
-            try { Clipboard.SetText(md); } catch { }
-            string bodyArg = Uri.EscapeDataString(md.Length > 1800 ? md.Substring(0, 1800) + "\n..." : md);
-            string url = "https://github.com/AhmxdNYC/Nioh-3-Engine/issues/new?title="
-                + Uri.EscapeDataString(issueTitle) + "&body=" + bodyArg;
-            try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
-            if (!string.IsNullOrEmpty(zipPath)) {
-                try { Process.Start("explorer.exe", "/select,\"" + zipPath + "\""); } catch { }
-                Say("Scrubbed report copied, Support Zip revealed (" + Path.GetFileName(zipPath) + "), and GitHub issue page opened.");
-            } else {
-                Say("Scrubbed crash report copied and GitHub issue page opened.");
-            }
+            bool sending = false, sent = false;
+            Action refresh = delegate {
+                count.Text = box.Text.Length + " / 900";
+                sendB.IsEnabled = !sending && !sent && box.Text.Trim().Length > 0 && share.IsChecked == true;
+                if (!sending && !sent && status.Tag == null)
+                    status.Text = share.IsChecked != true ? "Tick 'Attach logs and diagnostics' to send (like 'Share data' in the game menu)."
+                        : box.Text.Trim().Length == 0 ? "Type what went wrong first." : "";
+            };
+            box.TextChanged += delegate { status.Tag = null; refresh(); };
+            share.Checked += delegate { status.Tag = null; refresh(); };
+            share.Unchecked += delegate { status.Tag = null; refresh(); };
+            closeB.Click += delegate { dlg.Close(); };
+            dlg.Closing += delegate(object o, System.ComponentModel.CancelEventArgs e) { if (sending) e.Cancel = true; };
+            sendB.Click += delegate {
+                if (sending || sent) return;
+                sending = true;
+                status.Tag = 1;
+                status.Text = "Sending...";
+                status.Foreground = Brush("#AAA398");
+                refresh();
+                closeB.IsEnabled = false;
+                string c = Convert.ToString(cat.SelectedItem), t = box.Text, who = contact.Text;
+                bool sh = share.IsChecked == true;
+                System.Threading.ThreadPool.QueueUserWorkItem(delegate {
+                    ReportSender.Result r;
+                    try { r = ReportSender.Send(root, lib, keys, c, t, who, crash, sh); }
+                    catch (Exception ex) { r = new ReportSender.Result { Status = "Not sent: " + ex.Message }; }
+                    dlg.Dispatcher.BeginInvoke(new Action(delegate {
+                        sending = false;
+                        sent = r.Ok;
+                        closeB.IsEnabled = true;
+                        status.Text = r.Status;
+                        status.Foreground = Brush(r.Ok ? "#8FC08A" : "#E08A7A");
+                        refresh();
+                        if (r.Ok) sendB.Content = "Sent";
+                        Say(r.Status);
+                    }));
+                });
+            };
+            refresh();
+            box.Focus();
+            dlg.ShowDialog();
         }
 
         bool emergencyCaptureRunning;

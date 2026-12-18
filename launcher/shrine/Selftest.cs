@@ -2252,6 +2252,7 @@ namespace Shrine {
 
             BodyMaskChecks(temp);
             SkinFeatureChecks(temp);
+            ReportChecks(temp);
         }
 
         static byte[] BuildFakeRdx(Tuple<ushort, uint>[] entries) {
@@ -2642,6 +2643,110 @@ namespace Shrine {
                 "Two outfits replacing the same model: the one turned On last is baked last and wins (Overlaps badge says which)");
             foreach (var m in lib.Read()) if (m.IsSkin && m.Enabled) lib.Toggle(m);
             File.Delete(order31);
+        }
+
+        // Local stand-in for the report site (/api/report): answers queued (status, json) replies, records each request.
+        sealed class MockReportSite {
+            public readonly System.Net.Sockets.TcpListener L = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            public readonly List<Tuple<string, Dictionary<string, string>, string>> Got = new List<Tuple<string, Dictionary<string, string>, string>>();
+            public readonly Queue<Tuple<int, string>> Replies = new Queue<Tuple<int, string>>();
+            public int Port { get { return ((System.Net.IPEndPoint)L.LocalEndpoint).Port; } }
+            public MockReportSite() {
+                L.Start();
+                var t = new System.Threading.Thread(Serve) { IsBackground = true };
+                t.Start();
+            }
+            void Serve() {
+                while (true) {
+                    System.Net.Sockets.TcpClient c;
+                    try { c = L.AcceptTcpClient(); } catch { return; }
+                    using (c) {
+                        try {
+                            var ns = c.GetStream();
+                            var head = new List<byte>();
+                            while (head.Count < 4 || !(head[head.Count - 4] == 13 && head[head.Count - 3] == 10 && head[head.Count - 2] == 13 && head[head.Count - 1] == 10)) {
+                                int b = ns.ReadByte();
+                                if (b < 0) break;
+                                head.Add((byte)b);
+                            }
+                            string[] lines = Encoding.ASCII.GetString(head.ToArray()).Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries);
+                            var hdr = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                            foreach (string l in lines.Skip(1)) { int i = l.IndexOf(':'); if (i > 0) hdr[l.Substring(0, i).Trim()] = l.Substring(i + 1).Trim(); }
+                            int len = hdr.ContainsKey("Content-Length") ? int.Parse(hdr["Content-Length"]) : 0;
+                            var body = new byte[len];
+                            for (int got = 0; got < len;) { int n = ns.Read(body, got, len - got); if (n <= 0) break; got += n; }
+                            Tuple<int, string> rep;
+                            lock (this) { Got.Add(Tuple.Create(lines.Length > 0 ? lines[0] : "", hdr, Encoding.UTF8.GetString(body))); rep = Replies.Count > 0 ? Replies.Dequeue() : Tuple.Create(500, "{}"); }
+                            byte[] rb = Encoding.UTF8.GetBytes(rep.Item2);
+                            byte[] rh = Encoding.ASCII.GetBytes("HTTP/1.1 " + rep.Item1 + " X\r\nContent-Type: application/json\r\nContent-Length: " + rb.Length + "\r\nConnection: close\r\n\r\n");
+                            ns.Write(rh, 0, rh.Length);
+                            ns.Write(rb, 0, rb.Length);
+                        } catch { }
+                    }
+                }
+            }
+        }
+
+        // Mod Forge Report window backend: same body / endpoint / headers / status lines as the in-game Report box. Local mock only.
+        static void ReportChecks(string temp) {
+            string g = Path.Combine(temp, "ReportGame");
+            string efDir = Path.Combine(g, "Performance", "EngineFix");
+            Directory.CreateDirectory(efDir);
+            File.WriteAllBytes(Path.Combine(g, "Nioh3.exe"), Encoding.ASCII.GetBytes("EXE"));
+            var site = new MockReportSite();
+            string ini = Path.Combine(efDir, "Nioh3EngineFix.ini");
+            File.WriteAllText(ini, "[Report]\r\nShareData=1\r\nReportUrl=http://127.0.0.1:" + site.Port + "/api/report\r\nReportBypass=testbypass\r\n");
+            string user = Environment.UserName, pc = Environment.MachineName;
+            File.WriteAllText(Path.Combine(g, "Nioh3EngineFix.log"), "loaded from C:\\Users\\" + user + "\\AppData\\x.dll on " + pc + " steam 76561198012345678\r\nok\r\n");
+            var lib = new Library(g);
+
+            var none = ReportSender.Send(g, lib, null, "Something else", "it broke", "", null, false);
+            var empty = ReportSender.Send(g, lib, null, "Something else", "   ", "", null, true);
+            Check(!none.Ok && none.Status.StartsWith("Not sent: tick") && empty.Status == "Type what went wrong first." && site.Got.Count == 0
+                && !File.ReadAllText(ini).Contains("InstallId"),
+                "Report refuses to send without text or without the attach-logs consent (nothing leaves the PC, no install id made)");
+
+            site.Replies.Enqueue(Tuple.Create(202, "{\"ok\":true,\"stored\":1,\"ref\":\"mf-ref-1\"}"));
+            var ok = ReportSender.Send(g, lib, null, "Outfit / skin mod", "Outfit shows the body through the coat", "kai#1234", null, true);
+            var req = site.Got.Count > 0 ? site.Got[0] : null;
+            var body = req != null ? new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = 1 << 22 }.DeserializeObject(req.Item3) as Dictionary<string, object> : null;
+            var allowed = new HashSet<string> { "kind", "id", "ver", "via", "t", "player_text", "snapshot", "event_count", "events", "input_count", "input", "perf" };
+            string id = ReportSender.ReadConfig(g).InstallId;
+            string snap = body != null ? Convert.ToString(body["snapshot"]) : "";
+            Check(ok.Ok && ok.Status == "Sent. Thank you! Reference mf-ref-1" && req.Item1.StartsWith("POST /api/report ")
+                && body != null && body.Keys.All(allowed.Contains) && (string)body["kind"] == "player" && (string)body["via"] == "modforge"
+                && id != null && (string)body["id"] == id && req.Item2["X-Nioh3-Install"] == id && req.Item2["x-vercel-protection-bypass"] == "testbypass"
+                && (string)body["player_text"] == "[Outfit / skin mod] Outfit shows the body through the coat\nContact: kai#1234"
+                && System.Text.RegularExpressions.Regex.IsMatch((string)body["t"], @"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$"),
+                "Report sends the in-game JSON (kind player, via modforge, install id stored in the EngineFix ini + X-Nioh3-Install, bypass header) and shows the reference");
+            Check(snap.Contains("Nioh3EngineFix.log") && snap.Contains("<user>") && snap.Contains("<steamid>")
+                && (user.Length < 3 || snap.IndexOf(user, StringComparison.OrdinalIgnoreCase) < 0) && (pc.Length < 3 || snap.IndexOf(pc, StringComparison.OrdinalIgnoreCase) < 0)
+                && !snap.Contains("testbypass") && !snap.Contains(id) && snap.Contains("ShareData=1"),
+                "Report snapshot carries the logs + active settings with user/PC names and Steam ids removed (never the install id or bypass)");
+            Check(ok.LocalCopy != null && File.Exists(Path.Combine(g, ok.LocalCopy)) && ok.LocalCopy.StartsWith("Performance\\EngineFix\\Nioh3Reports\\report-")
+                && File.ReadAllText(Path.Combine(g, ok.LocalCopy)) == req.Item3,
+                "Report keeps a local copy next to the game's own (Nioh3Reports\\report-*.json)");
+
+            site.Replies.Enqueue(Tuple.Create(429, "{\"ok\":false,\"error\":\"too many reports from this address, try again in a few minutes\"}"));
+            var busy = ReportSender.Send(g, lib, null, "Something else", "again", "", null, true);
+            site.Replies.Enqueue(Tuple.Create(400, "{\"ok\":false,\"error\":\"bad json\"}"));
+            var bad = ReportSender.Send(g, lib, null, "Something else", "again", "", null, true);
+            Check(!busy.Ok && busy.Status.StartsWith("Not sent: too many reports, try again in a few minutes. Saved a copy: Performance\\EngineFix\\Nioh3Reports\\")
+                && !bad.Ok && bad.Status.StartsWith("Not sent: site answered 400: bad json.") && site.Got.Count == 3
+                && site.Got.All(x => x.Item2["X-Nioh3-Install"] == id),
+                "Report failures say why like the game does (rate limit, site error) and keep the same install id");
+
+            site.L.Stop();
+            var off = ReportSender.Send(g, lib, null, "Something else", "offline", "", null, true);
+            Check(!off.Ok && off.Status.StartsWith("Not sent: no connection to the report site."), "Report with the site unreachable says 'no connection'");
+
+            File.WriteAllText(ini, "[Report]\r\nUrl=https://example.invalid/\r\n");
+            string u1 = ReportSender.ReadConfig(g).Url;
+            File.Delete(ini);
+            string u2 = ReportSender.ReadConfig(g).Url;
+            Check(u1 == "https://example.invalid/api/report" && u2 == "https://nioh3-mod-feedback.vercel.app/api/report"
+                && ReportSender.ComposeText("Something else", new string('x', 1500), "").Length == 1000,
+                "Report endpoint follows [Report] ReportUrl / Url like the game (default nioh3-mod-feedback); text capped at 1000");
         }
 
         // nioh3modmanifest.json features (one option folder per feature) + .g1ts streaming textures + skip notices
