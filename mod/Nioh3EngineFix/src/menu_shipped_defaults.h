@@ -391,6 +391,7 @@ inline constexpr Entry kEntries[] = {
     {"Debug", "CrashDump", "0"},
     {"Debug", "CrashTest", "0"},
     {"Debug", "CrashTestDelaySec", "30"},
+    {"Debug", "AssetLog", "1"},
     {"Debug", "ForceCrashTest", "0"},
     {"Debug", "DxgiDiag", "0"},
     {"Debug", "DxgiDiagPresentPassthrough", "0"},
