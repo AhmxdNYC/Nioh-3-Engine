@@ -165,7 +165,7 @@ struct Field {
 };
 enum FieldId { fCloudMax, fCloudMin, fFogX, fFogZ, fFogScatter, fEraseEnd, fEraseStart, fShadowTaps, fTessDist, fTessRate,
                fAoRays, fAoSteps, fAoContrast, fMb, fDof, fBloom, fSsrSteps, fSharp, fRnNoise, fRnHighPass,
-               fFxColR, fFxColG, fFxColB, fFxColA, kNumFields };
+               fFxColR, fFxColG, fFxColB, fFxColA, fRadialBlur, kNumFields };
 Field g_f[kNumFields] = {{0x410, "VolumetricCloudMaxRaySampleNum", false}, {0x40C, "VolumetricCloudMinRaySampleNum", false},
                          {0x13DC, "VolumetricFogResolutionX", false}, {0x13E0, "VolumetricFogResolutionZ", false},
                          {0x1398, "VolumetricFogScatterScale", true}, {0xAF4, "ShadowEraseFarEnd", true},
@@ -178,7 +178,10 @@ Field g_f[kNumFields] = {{0x410, "VolumetricCloudMaxRaySampleNum", false}, {0x40
                          // ParticleVisibility: EffectColorScaler float4 (scene parameter registered at S+0x19AC on 3.00.01 and
                          // 3.00.02; engine default 1,1,1,1; blended per component like every other float field)
                          {0x19AC, "EffectColorScaler.r", true}, {0x19B0, "EffectColorScaler.g", true},
-                         {0x19B4, "EffectColorScaler.b", true}, {0x19B8, "EffectColorScaler.a", true}};
+                         {0x19B4, "EffectColorScaler.b", true}, {0x19B8, "EffectColorScaler.a", true},
+                         // test4: RadialBlurAmount (scene parameter at S+0x16C0) scaled with ParticleVisibility - a cheap extra
+                         // for screen-wide flash blur (Ki Pulse is a guess, not verified)
+                         {0x16C0, "RadialBlurAmount", true}};
 
 // "S+410 VolumetricCloudMaxRaySampleNum 256" (value as the field's type)
 void FieldText(const Field& f, uint32_t bits, char* buf, size_t n) {
@@ -657,8 +660,10 @@ void ApplyS(uint8_t* S) {
     // ParticleVisibility: EffectColorScaler r, g, b, a x pct (each from the engine's own value, never compounding)
     if (const int pv = (int)g_pvisPct; pv < 100) {
         for (int i = fFxColR; i <= fFxColA; ++i) PutMulFloat(S, g_f[i], (float)pv / 100.0f);
+        PutMulFloat(S, g_f[fRadialBlur], (float)pv / 100.0f);
     } else {
         for (int i = fFxColR; i <= fFxColA; ++i) Off(S, g_f[i]);
+        Off(S, g_f[fRadialBlur]);
     }
     if (g_skipRenewFilter) {
         PutConst(S, g_f[fRnNoise], 0);
