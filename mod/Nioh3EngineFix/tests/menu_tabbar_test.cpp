@@ -130,6 +130,9 @@ int main() {
  {wchar_t tmp[MAX_PATH];GetTempPathW(MAX_PATH,tmp);std::wstring d=std::wstring(tmp)+L"n3modtabs_test\\";
   CreateDirectoryW(d.c_str(),nullptr);CreateDirectoryW((d+L"Mods").c_str(),nullptr);CreateDirectoryW((d+L"Mods\\Foo").c_str(),nullptr);CreateDirectoryW((d+L"Mods\\Bad").c_str(),nullptr);CreateDirectoryW((d+L"Mods\\StyleMeter").c_str(),nullptr);
   DeleteFileW((d+L"Mods\\Foo\\Foo.ini").c_str());DeleteFileW((d+L"Nioh3Engine.ini").c_str());
+  // GH #324 block below leaves loader-folder files; an interrupted earlier run must not add tabs to this check
+  for(const wchar_t* f:{L"update/Nioh3SkillMod.asi",L"scripts/Nioh3SkillMod.asi",L"Nioh3SkillMod/SkillMod.yaml",L"scripts/Other.asi",L"scripts/Other.ini",L"update/Nioh3EngineFix.asi"})DeleteFileW((d+f).c_str());
+  RemoveDirectoryW((d+L"update").c_str());RemoveDirectoryW((d+L"scripts").c_str());RemoveDirectoryW((d+L"Nioh3SkillMod").c_str());
   auto put=[](const std::wstring& p,const char* s){FILE* f=nullptr;if(_wfopen_s(&f,p.c_str(),L"wb")||!f)return false;fputs(s,f);fclose(f);return true;};
   CHECK(put(d+L"Mods\\Foo\\manifest.ini","[Mod]\nName=Foo\nVersion=0.3\nDll=Foo.dll\nDisplayName=Foo Mod\nTab=Foo Tab\n[Row]\nType=toggle\nLabel=Foo on\nSection=Foo\nKey=On\nDefault=1\n"
             "[Row]\nType=slider\nLabel=Foo size\nSection=Foo\nKey=Size\nDefault=50\nMin=0\nMax=100\nStep=5\nHelp=How big Foo is.\n"));
