@@ -119,7 +119,9 @@ untested. Reports from other hardware are welcome; please attach `Nioh3EngineFix
 
 | folder | what it is |
 |---|---|
-| [`mod/`](mod/) | all mod source and offline tests: `Nioh3EngineFix`, `Nioh3BossRematch`, `Nioh3Training`, `Nioh3CamKiProbe` (diagnostic), plus shared menu/settings code |
+| [`mod/`](mod/) | all mod source and offline tests: Layout-2 `Nioh3Engine` loader + `Common/Core.dll`, `Nioh3EngineFix`, `Nioh3BossRematch`, `Nioh3Training`, `Nioh3CamKiProbe`, and modular sub-DLLs |
+| [`launcher/shrine/`](launcher/shrine/) | **Nioh 3 Mod Forge** — Windows + Linux/SteamOS mod manager (drag-and-drop ASI/DLL/Skins, unified Settings & Keybinds, DLC2 compat & conflict auto-fix) |
+| [`tools/modder/`](tools/modder/) | **For other modders:** standalone Address Matcher & AOB Generator (`nioh3_address_matcher.py`) — port code + global RVAs across patches, generate unique AOBs, audit broken patterns, and diff struct offsets (zero dependencies) |
 | [`release/`](release/) | installer, uninstall/restore scripts, packaging and release checks, player guide |
 | [`tools/saves/`](tools/saves/) | the save-file helpers the engine fix's Saves page uses (built into the package by `build.bat`) |
 | [`symbols/`](symbols/) | symbol database: about 16,000 named functions, globals and structs in `Nioh3.exe` v2.02 (RVAs only), with x64dbg / IDA / Ghidra scripts |
