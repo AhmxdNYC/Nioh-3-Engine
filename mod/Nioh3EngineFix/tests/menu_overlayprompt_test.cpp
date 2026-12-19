@@ -263,17 +263,50 @@ int main() {
         DrawP(); CHECK(Has("Show/hide this note: hold View + D-pad Down (controller)"));
         PromptRelease(); g_op.phase = overlayprompt::Phase::Done;
     }
-    // ---- in the field (player loaded, in control, not paused): never while the player is pressing buttons; never with no player info
+    // ---- v2.0.16 review: in the field (player loaded, in control, time running) it never shows, idle or not, and the game
+    // keeps every button and key; it shows at the first pause instead
     {
         Session(ini); g_stopPaused = false; g_paused = false; g_pauseReason = 0;
         g_host.playerNow = [] { return 1; };
-        PadRead(XINPUT_GAMEPAD_A); PadRead(0);  // the player is active (pad input just now)
-        for (ULONGLONG u = 950000; u < 956000; u += 16) { g_opPadInputAt = (LONG64)Now(); PromptTick(u); }
+        for (ULONGLONG u = 950000; u < 960000; u += 16) PromptTick(u);  // 10 s idle in the field (a boss waiting)
         CHECK(!g_promptOn && g_op.phase == overlayprompt::Phase::Pending && g_opPlayer == 1);
+        CHECK(PadRead(XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_DPAD_DOWN) == (XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_DPAD_DOWN)); PadRead(0);
+        uint8_t seen[256];
+        KeyRead({0x11, 0x1C, 0xC8}, seen); CHECK(seen[0x11] == 0x80 && seen[0x1C] == 0x80 && seen[0xC8] == 0x80); KeyRead({});  // W, Enter, Up
+        g_stopPaused = true; g_paused = true;  // the player pauses
+        const ULONGLONG s = Show(961000);
+        CHECK(s != 0 && g_op.ctx == overlayprompt::Ctx::Paused);
+        // unpaused while the player holds A: hidden without an answer, and the held A is NOT latched away from the game
+        PadRead(XINPUT_GAMEPAD_A);
+        g_stopPaused = false; g_paused = false;
+        PromptTick(s + 400);
+        CHECK(!g_promptOn && g_op.phase == overlayprompt::Phase::Pending);
+        CHECK(PadRead(XINPUT_GAMEPAD_A) == XINPUT_GAMEPAD_A); PadRead(0);
         g_host.playerNow = nullptr;
-        for (ULONGLONG u = 960000; u < 966000; u += 16) PromptTick(u);
-        CHECK(!g_promptOn && g_opPlayer == -1);
         PromptRelease(); g_op.phase = overlayprompt::Phase::Done;
+    }
+    // ---- v2.0.16 review: the overlay stalls while it is up (ForceCloseIfDead drops g_promptOn): back to Pending, shows again
+    {
+        Session(ini);
+        const ULONGLONG s = Show(970000);
+        CHECK(s != 0 && g_op.phase == overlayprompt::Phase::Showing);
+        g_promptOn = 0;  // what ForceCloseIfDead does after 1.5 s without a Present
+        PromptTick(s + 2000);
+        CHECK(g_op.phase == overlayprompt::Phase::Pending && !g_promptOn);
+        const ULONGLONG s2 = Show(s + 2016);
+        CHECK(s2 != 0 && g_promptOn && g_op.shows == 2);
+        PromptRelease(); g_op.phase = overlayprompt::Phase::Done;
+    }
+    // ---- v2.0.16 review: rapid F11 toggles: one writer, the ini ends on the session's final value
+    {
+        Session(ini);
+        g_op.phase = overlayprompt::Phase::Done;
+        for (int i = 0; i < 25; ++i) { g_ovKeyReq = 1; OverlayKeyTick(Now()); }  // 25 flips: 2 -> 0 -> 2 ... ends 0
+        CHECK(g_cfg.pauseHint == 0);
+        CHECK(WaitSave() && IniGet(ini, L"PauseHint") == L"0" && IniGet(ini, L"OverlayPromptShown") == L"1");
+        g_ovKeyReq = 1; OverlayKeyTick(Now());
+        CHECK(g_cfg.pauseHint == 2 && WaitSave() && IniGet(ini, L"PauseHint") == L"2");
+        g_coverNoticeUntil = 0;
     }
     // ---- the Active Hotkeys tab lists the key
     {
