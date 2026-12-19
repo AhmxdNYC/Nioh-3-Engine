@@ -372,18 +372,38 @@ int main(void) {
             assert(EaGateStep(&g, 1, 0x10, 30, 0, 0) == 0 && g.s[0].attacks == 1 && g.s[0].rolledNo == 1);
             g.chance = 100; g.cdMs = 1000;
             assert(EaGateStep(&g, 1, 0x10, 30, 0, 0) == 0 && g.s[0].attacks == 1);   // a known row keeps its decision
-            assert(EaGateStep(&g, 1, 0x20, 60, 100, 0) == 1 && g.s[0].cdUntil == 100 + 1000 + 1000);  // early at 60 frames = 1 s, then 1 s
+            assert(EaGateStep(&g, 1, 0x20, 60, 100, 0) == 1 && g.s[0].cdUntil >= 100 + 1000 + 750 && g.s[0].cdUntil <= 100 + 1000 + 1250);  // early at 60 frames = 1 s, then 1 s +-25 % (test10)
+            const uint64_t cd1 = g.s[0].cdUntil;
             assert(EaGateStep(&g, 1, 0x10, 30, 200, 0) == 0);                        // main / sub rows alternate: no new roll
             assert(EaGateStep(&g, 1, 0x20, 60, 200, 0) == 1);
-            assert(EaGateStep(&g, 1, 0x30, 60, 2099, 0) == 0 && g.s[0].held == 1);  // inside the cooldown: stock
-            assert(EaGateStep(&g, 1, 0x40, 60, 2100, 0) == 1 && g.s[0].early == 2); // over: early again
+            assert(EaGateStep(&g, 1, 0x30, 60, cd1 - 1, 0) == 0 && g.s[0].held == 1);  // inside the cooldown: stock
+            assert(EaGateStep(&g, 1, 0x40, 60, cd1, 0) == 1 && g.s[0].early == 2); // over: early again
             assert(EaGateStep(&g, 2, 0x30, 60, 2100, 0) == 1 && g.s[1].actor == 2); // another boss has its own cooldown
             for (int i = 3; i < 3 + EA_GATE_MAX; ++i) EaGateStep(&g, (uint64_t)i, 0x50, 1, 0, 0);
             assert(EaGateStep(&g, 99, 0x60, 1, 99999, 0) == 0);                     // a full table = stock
             EaGateClear(&g); assert(!g.s[0].actor);
             g.chance = 40; g.cdMs = 0; int yes = 0;
             for (int i = 0; i < 4000; ++i) { yes += EaGateStep(&g, 5, (uint64_t)(0x1000 + i), 0, (uint64_t)i * 10, 0); }
-            assert(yes > 1400 && yes < 1800);                                        // ~40 % of the attacks
+            assert(yes > 2050 && yes < 2450);  // test10 ramp: 40 %, then 70 %, then 100 % -> one cancel per 1.78 attacks (~56 %)
+            assert(EaGateRampPct(40, 0) == 40 && EaGateRampPct(40, 1) == 70 && EaGateRampPct(40, 2) == 100 && EaGateRampPct(40, 9) == 100 && EaGateRampPct(0, 5) == 0);
+            {   // test10 rhythm: 6 h of attacks 1.2 .. 4 s apart per tier (chance / cooldown 15 / 12000, 25 / 9000, 35 / 7000), early frame 60
+                // (1 s). Every gap between two cancels is >= the jittered cooldown's low end and <= its high end + 3 attacks: no clumps, no droughts.
+                static const int tc[3][2] = {{15, 12000}, {25, 9000}, {35, 7000}};
+                for (int k = 0; k < 3; ++k) {
+                    EaGate h; memset(&h, 0, sizeof h); h.chance = tc[k][0]; h.cdMs = tc[k][1]; h.rnd = 0x1234u + (uint32_t)k;
+                    uint32_t ar = 99u + (uint32_t)k; uint64_t t = 0, last = 0, gmin = ~0ull, gmax = 0; int n = 0;
+                    for (int i = 0; i < 20000; ++i) {
+                        t += 1200 + EaGateRand(&ar) % 2801u;
+                        if (EaGateStep(&h, 7, (uint64_t)(0x100000 + i), 60, t, 0)) {
+                            if (n++) { const uint64_t d = t - last; gmin = d < gmin ? d : gmin; gmax = d > gmax ? d : gmax; }
+                            last = t;
+                        }
+                    }
+                    const uint64_t lo = 1000 + (uint64_t)tc[k][1] * 75 / 100, hi = 1000 + (uint64_t)tc[k][1] * 125 / 100 + 3 * 4000;
+                    printf("cancel rhythm %d %% / %d ms: %d cancels, gaps %llu .. %llu ms (bounds %llu .. %llu)\n", tc[k][0], tc[k][1], n, gmin, gmax, lo, hi);
+                    assert(n > 100 && gmin >= lo && gmax <= hi);
+                }
+            }
             // through the hook: boss row 200, pct 50 -> 100 early / 200 stock (+ live ecx 77); the bit-19 site too
             AcdPublish(&eb, 1); InterlockedExchange(&g_ea_pct, 50);
             static uint8_t rowB[sizeof row];

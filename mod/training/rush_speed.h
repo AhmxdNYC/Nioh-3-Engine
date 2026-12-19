@@ -6,7 +6,7 @@
 #include "../shared/rush_abi.h"
 
 typedef struct N3RushState {
-    int kind, pct;
+    int kind, pct, last;                            // last = the previous event's kind (never twice in a row)
     uint64_t next, until, tempoAt, odCoolUntil;     // next check, event end, tempo fast part start, overdrive cooldown end
     uint32_t rng;
     int inited;
@@ -23,7 +23,7 @@ static inline uint32_t N3RushRand(N3RushState* s) {  // xorshift32
 }
 static inline int N3RushRange(N3RushState* s, int lo, int hi) { return hi <= lo ? lo : lo + (int)(N3RushRand(s) % (uint32_t)(hi - lo + 1)); }
 static inline void N3RushReset(N3RushState* s, uint32_t seed) {
-    s->kind = N3R_NONE; s->pct = 100; s->next = s->until = s->tempoAt = s->odCoolUntil = 0; s->rng = seed ? seed : 0x9E3779B9u; s->inited = 0;
+    s->kind = N3R_NONE; s->last = N3R_NONE; s->pct = 100; s->next = s->until = s->tempoAt = s->odCoolUntil = 0; s->rng = seed ? seed : 0x9E3779B9u; s->inited = 0;
 }
 // Chance of the next check (enrage included). hpPct < 0 = boss HP unknown (no enrage).
 static inline int N3RushChance(const N3RushCfg* c, int hpPct) {
@@ -41,27 +41,48 @@ static inline int N3RushPick(const N3RushCfg* c, uint32_t r, int odReady) {
     for (int i = 0; i < 4; ++i) { if (x < w[i]) return i + 1; x -= w[i]; }
     return N3R_NONE;
 }
+// 2.0.16-test10 rhythm (user 01:39 'random rhythm ... not full randomness'): no per-check dice. A normal-speed window, then an event,
+// then a normal window, ... Each normal window is the tier's beat (the mean wait the old per-check roll had: the mean check gap x
+// 100 / chance, enrage included) with +-N3RUSH_BEAT_JITTER %, so events never come back to back (>= 70 % of the beat at normal speed)
+// and never go missing for long (<= 130 %). The kind is picked by weight but never the same as the previous event.
+#define N3RUSH_BEAT_JITTER 30
+static inline int N3RushBeatMs(const N3RushCfg* c, int hpPct) {
+    const int ch = N3RushChance(c, hpPct);
+    if (ch <= 0) return 0;
+    const int b = (N3RUSH_CHECK_MIN_MS + N3RUSH_CHECK_MAX_MS) / 2 * 100 / ch;
+    return b < N3RUSH_CHECK_MIN_MS ? N3RUSH_CHECK_MIN_MS : b;
+}
+static inline uint64_t N3RushNormalMs(const N3RushCfg* c, N3RushState* s, int hpPct) {
+    const int b = N3RushBeatMs(c, hpPct);
+    if (!b) return (uint64_t)N3RUSH_CHECK_MAX_MS;  // chance 0: look again later, no event
+    return (uint64_t)N3RushRange(s, b * (100 - N3RUSH_BEAT_JITTER) / 100, b * (100 + N3RUSH_BEAT_JITTER) / 100);
+}
+// N3RushPick without the previous kind (unless it is the only one with a weight)
+static inline int N3RushPickNot(const N3RushCfg* c, uint32_t r, int odReady, int last) {
+    N3RushCfg x = *c;
+    if (last == N3R_FAST) x.fastW = 0; else if (last == N3R_SLOW) x.slowW = 0; else if (last == N3R_OD) x.odW = 0; else if (last == N3R_TEMPO) x.tempoW = 0;
+    const int k = N3RushPick(&x, r, odReady);
+    return k != N3R_NONE ? k : N3RushPick(c, r, odReady);
+}
 // Speed of an event (relative to normal speed), then scaled by basePct and clamped.
 static inline int N3RushScaled(const N3RushCfg* c, int evPct) { return N3RushClampSpeed((int)((long long)c->basePct * evPct / 100)); }
 // One step (game thread, ~20 Hz). Returns the boss speed % to apply now. c must be sanitized; hpPct = lowest live rush boss HP % or -1.
 static inline int N3RushStep(const N3RushCfg* c, N3RushState* s, uint64_t now, int hpPct) {
-    if (!s->inited) { s->inited = 1; s->kind = N3R_NONE; s->next = now + (uint64_t)N3RushRange(s, N3RUSH_CHECK_MIN_MS, N3RUSH_CHECK_MAX_MS); }
-    if (s->kind != N3R_NONE && now >= s->until) {  // the event is over: normal speed, the next check after a fresh gap
+    if (!s->inited) { s->inited = 1; s->kind = N3R_NONE; s->last = N3R_NONE; s->next = now + N3RushNormalMs(c, s, hpPct); }
+    if (s->kind != N3R_NONE && now >= s->until) {  // the event is over: a normal-speed window of one jittered beat
         if (s->kind == N3R_OD) s->odCoolUntil = now + (uint64_t)c->odCoolMs;
-        s->kind = N3R_NONE;
-        s->next = now + (uint64_t)N3RushRange(s, N3RUSH_CHECK_MIN_MS, N3RUSH_CHECK_MAX_MS);
+        s->last = s->kind; s->kind = N3R_NONE;
+        s->next = now + N3RushNormalMs(c, s, hpPct);
     }
     if (s->kind == N3R_NONE && now >= s->next) {
-        s->next = now + (uint64_t)N3RushRange(s, N3RUSH_CHECK_MIN_MS, N3RUSH_CHECK_MAX_MS);
-        if ((int)(N3RushRand(s) % 100u) < N3RushChance(c, hpPct)) {
-            const int k = N3RushPick(c, N3RushRand(s), now >= s->odCoolUntil);
-            int ms = 0;
-            if (k == N3R_FAST) ms = N3RushRange(s, c->fastMinMs, c->fastMaxMs);
-            else if (k == N3R_SLOW) ms = N3RushRange(s, c->slowMinMs, c->slowMaxMs);
-            else if (k == N3R_OD) ms = N3RushRange(s, c->odMinMs, c->odMaxMs);
-            else if (k == N3R_TEMPO) { ms = c->tempoSlowMs + c->tempoFastMs; s->tempoAt = now + (uint64_t)c->tempoSlowMs; }
-            if (k != N3R_NONE) { s->kind = k; s->until = now + (uint64_t)ms; }
-        }
+        const int k = N3RushChance(c, hpPct) > 0 ? N3RushPickNot(c, N3RushRand(s), now >= s->odCoolUntil, s->last) : N3R_NONE;
+        int ms = 0;
+        if (k == N3R_FAST) ms = N3RushRange(s, c->fastMinMs, c->fastMaxMs);
+        else if (k == N3R_SLOW) ms = N3RushRange(s, c->slowMinMs, c->slowMaxMs);
+        else if (k == N3R_OD) ms = N3RushRange(s, c->odMinMs, c->odMaxMs);
+        else if (k == N3R_TEMPO) { ms = c->tempoSlowMs + c->tempoFastMs; s->tempoAt = now + (uint64_t)c->tempoSlowMs; }
+        if (k != N3R_NONE) { s->kind = k; s->until = now + (uint64_t)ms; }
+        else s->next = now + N3RushNormalMs(c, s, hpPct);
     }
     int ev = 100;
     if (s->kind == N3R_FAST) ev = c->fastPct;

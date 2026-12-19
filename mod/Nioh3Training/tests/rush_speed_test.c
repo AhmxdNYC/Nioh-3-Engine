@@ -116,6 +116,47 @@ int main(void) {
             }
         }
     }
+    {   // 2.0.16-test10 rhythm: the test10 tiers (Veteran / Demon / Nightmare: chance, enrage +% under HP %, weights fast / slow / od / tempo),
+        // 8 seeds x 1 h each with the boss HP falling 100 -> 0 every 10 min. Every normal-speed window between two events is within one
+        // jittered beat (beat = 2500 ms x 100 / chance; enraged chance for the low bound), no event follows another at once, and the same
+        // kind never comes twice in a row.
+        static const int tier[3][8] = {{30, 10, 45, 24, 10, 18}, {45, 20, 40, 18, 18, 22}, {55, 25, 35, 12, 22, 27}};
+        static const int enrageHp[3] = {20, 30, 40};
+        for (int ti = 0; ti < 3; ++ti) {
+            N3RushCfg c; memset(&c, 0, sizeof c);
+            c.size = (int)sizeof c; c.version = N3RUSH_VERSION; c.on = 1; c.basePct = 100; c.hpPct = 100; c.dmgPct = 100; c.recoveryPct = 100;
+            c.chancePct = tier[ti][0]; c.enrageAddPct = tier[ti][1]; c.enrageHpPct = enrageHp[ti];
+            c.fastW = tier[ti][2]; c.slowW = tier[ti][3]; c.odW = tier[ti][4]; c.tempoW = tier[ti][5];
+            c.fastPct = 150; c.slowPct = 70; c.odPct = 170; c.tempoSlowPct = 70; c.tempoFastPct = 140;
+            c.fastMinMs = 1500; c.fastMaxMs = 3000; c.slowMinMs = 1800; c.slowMaxMs = 3600; c.odMinMs = 6000; c.odMaxMs = 9000; c.odCoolMs = 20000;
+            c.tempoSlowMs = 1200; c.tempoFastMs = 1800;
+            CHECK(N3RushSanitize(&c));
+            const int bLo = N3RushBeatMs(&c, 0), bHi = N3RushBeatMs(&c, 100);
+            CHECK(bLo > 0 && bHi >= bLo && bHi == 2500 * 100 / c.chancePct);
+            const uint64_t minGap = (uint64_t)bLo * (100 - N3RUSH_BEAT_JITTER) / 100, maxGap = (uint64_t)bHi * (100 + N3RUSH_BEAT_JITTER) / 100 + 50;
+            uint64_t gMin = ~0ull, gMax = 0; int repeats = 0, events = 0;
+            for (uint32_t seed = 1; seed <= 8; ++seed) {
+                N3RushState st; N3RushReset(&st, seed * 7919u);
+                int prevKind = N3R_NONE, lastEv = N3R_NONE; uint64_t endAt = 0;
+                for (uint64_t t = 0; t < 3600000; t += 50) {
+                    N3RushStep(&c, &st, t, 100 - (int)(t / 6000 % 100));
+                    if (st.kind != prevKind) {
+                        if (st.kind == N3R_NONE) endAt = t;
+                        else {
+                            ++events;
+                            if (prevKind != N3R_NONE) ++repeats;  // an event straight after another (no normal window)
+                            if (lastEv != N3R_NONE) { const uint64_t g = t - endAt; gMin = g < gMin ? g : gMin; gMax = g > gMax ? g : gMax; }
+                            if (st.kind == lastEv) ++repeats;
+                            lastEv = st.kind;
+                        }
+                        prevKind = st.kind;
+                    }
+                }
+            }
+            printf("rhythm tier %d: %d events, normal window %llu .. %llu ms (bounds %llu .. %llu)\n", ti, events, gMin, gMax, minGap, maxGap);
+            CHECK(events > 400 && repeats == 0 && gMin + 50 >= minGap && gMax <= maxGap);
+        }
+    }
     printf("rush_speed_test: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }
