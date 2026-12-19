@@ -60,7 +60,7 @@ static void DpsHpEvent(uint64_t hp, int raw, uint64_t hit) {
     const uint64_t me = PlayerChar(); uint64_t st = 0;
     if (!me) return;
     if (Rd64(me + 0x3A0, &st) && st && st + 0x38 == hp) return;  // the player's own HP: a hit taken
-    uint64_t atk = 0; __try { atk = ((uint64_t (*)(uint64_t))(B + Grva(0x325F40)))(hit); } __except (EXCEPTION_EXECUTE_HANDLER) { atk = 0; }
+    uint64_t atk = 0; __try { atk = ((uint64_t (*)(uint64_t))GrFn(0x325F40))(hit); } __except (EXCEPTION_EXECUTE_HANDLER) { atk = 0; }
     if (atk != me) return;  // the player's hits only (not a guardian spirit / ally)
     AcquireSRWLockExclusive(&g_dps_lock);
     const int r = DpsHit(&g_dps, g_dps_clock, raw, g_cfg_dps_win_ms);
@@ -75,7 +75,7 @@ static void DpsKiEvent(uint64_t K, float amt, uint64_t hit) {
     const uint64_t me = PlayerChar(); uint64_t st = 0;
     if (!me) return;
     if (Rd64(me + 0x3A0, &st) && st && st + 0x98 == K) return;  // Ki the player lost
-    if (((uint64_t (*)(uint64_t))(B + Grva(0x325F40)))(hit) != me) return;
+    if (((uint64_t (*)(uint64_t))GrFn(0x325F40))(hit) != me) return;
     AcquireSRWLockExclusive(&g_dps_lock);
     const int r = DpsKi(&g_dps, g_dps_clock, amt);
     ReleaseSRWLockExclusive(&g_dps_lock);

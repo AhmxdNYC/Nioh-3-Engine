@@ -530,16 +530,16 @@ static void EnterTick(void) {
 static __attribute__((noinline)) int LoadGates(void) {  // bit set = that LoadIsLoadEnd gate currently blocks (read-only predicates, game thread): 1 G2 area list, 2 G3 request queue, 4 G5 resource list, 8 G7 blocker list, 16 G8 area objects
     uint64_t s = StageMgr(), rm = 0; int g = 0; if (!s) return -1;
     __try {
-        if (((uint8_t (*)(uint64_t))(B + Grva(0x8B3868)))(s + 0x540)) g |= 1;
-        if (((uint8_t (*)(uint64_t))(B + Grva(0x3B3974)))(s + 0x450)) g |= 2;
-        if (GrRd64(Grva(0x45B9E60), &rm) && rm && ((uint8_t (*)(uint64_t))(B + Grva(0x13335C)))(rm)) g |= 4;
-        uint32_t a = 0, b = 0; if (!((uint8_t (*)(uint32_t*, uint32_t*))(B + Grva(0x2BE284)))(&a, &b)) g |= 8;
-        if (!((uint8_t (*)(uint64_t, uint8_t, int32_t))(B + Grva(0x3B3A28)))(s, 0, -1)) g |= 16;
+        if (((uint8_t (*)(uint64_t))GrFn(0x8B3868))(s + 0x540)) g |= 1;
+        if (((uint8_t (*)(uint64_t))GrFn(0x3B3974))(s + 0x450)) g |= 2;
+        if (GrRd64(Grva(0x45B9E60), &rm) && rm && ((uint8_t (*)(uint64_t))GrFn(0x13335C))(rm)) g |= 4;
+        uint32_t a = 0, b = 0; if (!((uint8_t (*)(uint32_t*, uint32_t*))GrFn(0x2BE284))(&a, &b)) g |= 8;
+        if (!((uint8_t (*)(uint64_t, uint8_t, int32_t))GrFn(0x3B3A28))(s, 0, -1)) g |= 16;
         // pc2 #6801 extra predicates of 3B3424 / 223AF50 (read-only): 32 G1 3B35B4 not ready, 64 G4 UI pair 3B3934, 128 G6 D3958(stage+0x540,[stage+0x504]) null, 256 G9 3B2970, 512 1FC6674 (state 5 own gate)
-        if (*(volatile uint8_t*)(B + Grva(0x45C6F2C)) && !((uint8_t (*)(void))(B + Grva(0x3B3934)))()) g |= 64;
-        if (*(volatile int32_t*)(s + 0x504) != -1 && !((uint64_t (*)(uint64_t, uint32_t))(B + Grva(0xD3958)))(s + 0x540, *(volatile uint32_t*)(s + 0x504))) g |= 128;
-        if (((int (*)(void))(B + Grva(0x46518)))() && ((uint8_t (*)(void))(B + Grva(0x3B2970)))()) g |= 256;
-        if (!((uint8_t (*)(uint64_t))(B + Grva(0x1FC6674)))(s + 0x500)) g |= 512;
+        if (*(volatile uint8_t*)(B + Grva(0x45C6F2C)) && !((uint8_t (*)(void))GrFn(0x3B3934))()) g |= 64;
+        if (*(volatile int32_t*)(s + 0x504) != -1 && !((uint64_t (*)(uint64_t, uint32_t))GrFn(0xD3958))(s + 0x540, *(volatile uint32_t*)(s + 0x504))) g |= 128;
+        if (((int (*)(void))GrFn(0x46518))() && ((uint8_t (*)(void))GrFn(0x3B2970))()) g |= 256;
+        if (!((uint8_t (*)(uint64_t))GrFn(0x1FC6674))(s + 0x500)) g |= 512;
     } __except (EXCEPTION_EXECUTE_HANDLER) { return -2; }
     return g;
 }

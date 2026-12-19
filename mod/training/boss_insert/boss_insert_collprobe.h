@@ -80,8 +80,8 @@ static uint64_t BiCpBox(uint64_t mgr, uint64_t box, uint64_t en) {
     if (!g_cfg_bi_cp) return r;  // #155915: probe log only (hook is installed only with CollProbe=1; WallRelease does not use it)
     uint64_t ret = (uint64_t)__builtin_return_address(0), set = 0, rec = 0; float f[9] = {0};
     __try {
-        set = ((uint64_t (*)(uint32_t))(B + Grva(0x1363D4)))((uint32_t)box);
-        if (set) rec = ((uint64_t (*)(uint64_t, uint32_t))(B + Grva(0x137C1C)))(set, (uint32_t)box);
+        set = ((uint64_t (*)(uint32_t))GrFn(0x1363D4))((uint32_t)box);
+        if (set) rec = ((uint64_t (*)(uint64_t, uint32_t))GrFn(0x137C1C))(set, (uint32_t)box);
     } __except (EXCEPTION_EXECUTE_HANDLER) { rec = 0; }
     const int ok = BiCpBoxRec(BiRdMem, rec, f);
     if (BiCpLogOk()) Log("BOSSINSERT COLLPROBE box %u %s at tick %lu, caller RVA %llX: set %p record %p%s centre %.1f %.1f %.1f rot %.1f %.1f %.1f size %.1f %.1f %.1f",

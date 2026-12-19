@@ -34,8 +34,8 @@ static __attribute__((noinline)) int BiGpCheck(void) {
 static __attribute__((noinline)) uint64_t BiGpRow(uint32_t id, uint64_t* setOut) {
     uint64_t row = 0, set = 0;
     __try {
-        set = ((uint64_t (*)(uint32_t))(B + Grva(0x7D4480)))(id);
-        if (set) row = ((uint64_t (*)(uint64_t, uint32_t))(B + Grva(0x7D41E0)))(set, id);
+        set = ((uint64_t (*)(uint32_t))GrFn(0x7D4480))(id);
+        if (set) row = ((uint64_t (*)(uint64_t, uint32_t))GrFn(0x7D41E0))(set, id);
     } __except (EXCEPTION_EXECUTE_HANDLER) { row = 0; }
     if (setOut) *setOut = set;
     return row;

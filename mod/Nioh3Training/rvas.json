@@ -1853,7 +1853,7 @@
   {
    "rva": "0xE43BF7",
    "kind": "code",
-   "pattern": "84 C0 74 ?? 48 8B 8E A0 03 00 00 ?? ?? ?? ?? ?? ?? ?? E8 ?? ?? ?? ?? ?? 8B ?? 08 48 85 D2 74 36 48 8B CE E8 ?? ?? ?? ?? 48 85 C0",
+   "pattern": "84 C0 74 ?? 48 8B 8E A0 03 00 00 49 8B D5 48 83 C1 38 E8 ?? ?? ?? ?? 48 8B 57 08 48 85 D2 74 36 48 8B CE E8 ?? ?? ?? ?? 48 85 C0",
    "offset": 0,
    "used_in": [
     "training.c"
@@ -2258,7 +2258,7 @@
   {
    "rva": "0x2169D30",
    "kind": "code",
-   "pattern": "40 53 48 83 EC 20 48 8B 19 E8 ?? ?? ?? ?? B9 ?? 69 00 00 83 F8 02 8D 51 50 0F 44 CA 48 8D 04 0B 48 83 C4 20 5B C3 CC CC 48 8D 41 08 C3",
+   "pattern": "40 53 48 83 EC 20 48 8B 19 E8 ?? ?? ?? ?? B9 C0 69 00 00 83 F8 02 8D 51 50 0F 44 CA 48 8D 04 0B 48 83 C4 20 5B C3 CC CC 48 8D 41 08 C3",
    "offset": 0,
    "used_in": [
     "player_recovery_game.h"

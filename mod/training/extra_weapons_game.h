@@ -184,7 +184,7 @@ static __attribute__((noinline)) int EwNameGame(uint16_t id, char* out, int cap)
     const uint64_t row = EwRow(id); if (!row) return 0;
     __try {
         const uint32_t nid = ((uint32_t (*)(uint64_t))g_ew_fnName)(row);
-        const uint16_t* w = nid ? (const uint16_t*)((const wchar_t* (*)(uint32_t))(B + Grva(0x5A4B04)))(nid) : 0;
+        const uint16_t* w = nid ? (const uint16_t*)((const wchar_t* (*)(uint32_t))GrFn(0x5A4B04))(nid) : 0;
         if (!w) return 0;
         int o = 0;
         for (int i = 0; w[i] && o < cap - 1 && i < 200; ++i) { const uint16_t c = w[i]; out[o++] = c >= 32 && c < 127 ? (char)c : c == 0x2019 ? '\'' : '?'; }
@@ -319,7 +319,7 @@ static int EwHitAct(uint32_t a) { return (a >= 1470 && a <= 1480) || (a >= 4000 
 // its swap frame (2F956C, frame flag bit 20 -> 845970). The mod posts that same request (it refuses by itself once the slot is in hand).
 static int EwSwapRequest(uint64_t ctrl, int slot) {
     if (!EwBytes(B + Grva(0x846FBC), "83 FA 03 77 4C 48 8B 81 E0 00 00 00 4C 8B 90 A0 03 00 00")) return -1;
-    int r = 0; __try { r = ((uint8_t (*)(uint64_t, int, float, uint8_t))(B + Grva(0x846FBC)))(ctrl, slot, 1.0f, 0) != 0; } __except (EXCEPTION_EXECUTE_HANDLER) { r = -1; }
+    int r = 0; __try { r = ((uint8_t (*)(uint64_t, int, float, uint8_t))GrFn(0x846FBC))(ctrl, slot, 1.0f, 0) != 0; } __except (EXCEPTION_EXECUTE_HANDLER) { r = -1; }
     return r;
 }
 // Test 3 (2026-12-06): the request posted every frame was cleared every frame without a swap (60-80 re-posts per press). So the mod
@@ -336,8 +336,8 @@ static int EwSwapNow(uint64_t ctrl, int slot) {
     const int rd = pc && EwRd(pc + 0x2470, &st, 4) && (st == 0 || st == 1) && EwRd(pc + (uint64_t)st * 0xF70 + 0x14F8, &b0, 1);
     __try {
         *(volatile uint64_t*)(ctrl + 0xA8) |= 1ull << 27;
-        ((void (*)(uint64_t, uint8_t))(B + Grva(0x845970)))(ctrl, 0);
-        if (((uint8_t (*)(uint64_t, uint8_t))(B + Grva(0x74C1DC)))(ctrl, 0)) ((void (*)(uint64_t, uint8_t))(B + Grva(0x4F3B20)))(ctrl, 0);
+        ((void (*)(uint64_t, uint8_t))GrFn(0x845970))(ctrl, 0);
+        if (((uint8_t (*)(uint64_t, uint8_t))GrFn(0x74C1DC))(ctrl, 0)) ((void (*)(uint64_t, uint8_t))GrFn(0x4F3B20))(ctrl, 0);
     } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
     return rd && EwRd(pc + (uint64_t)st * 0xF70 + 0x14F8, &b1, 1) && b1 != b0;
 }
@@ -354,7 +354,7 @@ static const char* EwStartSwap(int style, int slot, uint64_t* ctrlOut, uint32_t*
     if (EwHitAct(cur)) return "you are being hit / knocked down";
     uint32_t f1068 = 0; if (!EwRd(ctrl + 0x1068, &f1068, 4)) return "flags unreadable";
     if (f1068 & (1u << 12)) return "the game blocks weapon swaps now";
-    int can = 0; __try { can = ((uint8_t (*)(uint64_t))(B + Grva(0x8458EC)))(ctrl) != 0; } __except (EXCEPTION_EXECUTE_HANDLER) { can = 0; }
+    int can = 0; __try { can = ((uint8_t (*)(uint64_t))GrFn(0x8458EC))(ctrl) != 0; } __except (EXCEPTION_EXECUTE_HANDLER) { can = 0; }
     if (!can) return "the game's swap check says no right now";
     const uint32_t id = kEwSwapAct[style & 1][g_ew_swCand[style & 1] & 1];
     *idOut = id;

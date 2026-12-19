@@ -1,7 +1,7 @@
 static float CamYawDeg(void) {
-    void* cam = ((void* (*)(int))(B + Grva(0x20A914)))(0);
+    void* cam = ((void* (*)(int))GrFn(0x20A914))(0);
     if (!cam) return 0.0f;
-    return ((float (*)(void*))(B + Grva(0x356018)))(cam) * 57.2957764f;
+    return ((float (*)(void*))GrFn(0x356018))(cam) * 57.2957764f;
 }
 static int g_fwdmode = 0, g_autogauge = 1;
 static void FwdVec(float yawDeg, float* dx, float* dz) {
@@ -82,7 +82,7 @@ static uint64_t PercOf(uint64_t actor, uint64_t* comp, uint64_t* ai) {
     if (!actor || !Rd64(actor + 0x3B0, &c) || !c || !Rd64(c + 0x50, &a) || !a || !Rd64(a + 0x10, &p)) return 0;
     if (comp) *comp = c; if (ai) *ai = a; return p;
 }
-static uint64_t PercEntry(uint64_t perc, int i) { return ((uint64_t (*)(uint64_t, int))(B + Grva(0x20A6F0)))(perc, i); }
+static uint64_t PercEntry(uint64_t perc, int i) { return ((uint64_t (*)(uint64_t, int))GrFn(0x20A6F0))(perc, i); }
 static int PercFind(uint64_t perc, uint64_t who) { for (int i = 0; i < 8; ++i) if (who && PercEntry(perc, i) == who) return i; return -1; }
 static __attribute__((noinline)) int PercDiag(uint64_t actor, const char* tag) {  // log-only; returns the player's entry index or -1
     uint64_t comp = 0, ai = 0, perc = PercOf(actor, &comp, &ai), me = PlayerChar();
@@ -95,7 +95,7 @@ static __attribute__((noinline)) int PercDiag(uint64_t actor, const char* tag) {
             if (e && e == me) hit = i;
             if (key != 0xF) k += snprintf(row + k, sizeof row - k, "[%d %s%p id %08X team %d aw %u] ", i, e == me ? "PLAYER " : "", (void*)e, e ? *(uint32_t*)(e + 4) : 0, e ? ActorTeam(e) : -999, *(uint8_t*)(perc + 0x10 + i * 0x58));
         }
-        uint64_t mt = ((uint64_t (*)(uint64_t))(B + Grva(0xA8520)))(actor);
+        uint64_t mt = ((uint64_t (*)(uint64_t))GrFn(0xA8520))(actor);
         const int dlc2 = TrIsDlc2();
         Log("PERC %s %p id %08X team %d: ai+1574=%u ai+1AA8=%u perc+2D0=%d +2DC=%d +558=%d +378=%d actor+8A4=%d player+8A4=%d actor+ACCA=%u player-entry %d used %d main-target %s%p | %s",
             tag, (void*)actor, *(uint32_t*)(actor + 4), ActorTeam(actor), *(uint8_t*)(ai + (dlc2 ? 0x15A4u : 0x1574u)), *(uint32_t*)(ai + (dlc2 ? 0x1AE8u : 0x1AA8u)), *(int32_t*)(perc + 0x2D0), *(int32_t*)(perc + 0x2DC),
@@ -121,9 +121,9 @@ static int PercInject(uint64_t actor, const char* why) {
         *(int32_t*)(perc + 0x2DC) = 0;
         Log("PERCFIX %s: player written into entry %d (resolves to %p)", why, idx, (void*)PercEntry(perc, idx));
     }
-    if (g_cfg_percfix >= 2) ((void (*)(uint64_t))(B + Grva(0x66982C)))(actor);
-    ((void (*)(uint64_t, int))(B + Grva(0x2BE2E8)))(perc, idx);
-    ((void (*)(uint64_t, uint8_t, int))(B + Grva(0x1FF1FA0)))(comp, 1, 0);
+    if (g_cfg_percfix >= 2) ((void (*)(uint64_t))GrFn(0x66982C))(actor);
+    ((void (*)(uint64_t, int))GrFn(0x2BE2E8))(perc, idx);
+    ((void (*)(uint64_t, uint8_t, int))GrFn(0x1FF1FA0))(comp, 1, 0);
     return idx;
 }
 static void AwareDiag(const char* tag) { PercDiag(g_mon.a, tag); }
@@ -131,9 +131,9 @@ static __attribute__((noinline)) void AwareApply(void) {
     uint64_t comp = 0, me = PlayerChar(); if (!g_cfg_awarefix || !Rd64(g_mon.a + 0x3B0, &comp) || !comp) return;
     __try {
         AwareDiag("before");
-        if (g_cfg_awarefix >= 2) ((void (*)(uint64_t))(B + Grva(0x66982C)))(g_mon.a);
-        if (g_cfg_awarefix >= 3 && me) ((void (*)(uint64_t, uint64_t))(B + Grva(0x68210C)))(comp, me);
-        ((void (*)(uint64_t, uint8_t, int))(B + Grva(0x1FF1FA0)))(comp, 1, 0);
+        if (g_cfg_awarefix >= 2) ((void (*)(uint64_t))GrFn(0x66982C))(g_mon.a);
+        if (g_cfg_awarefix >= 3 && me) ((void (*)(uint64_t, uint64_t))GrFn(0x68210C))(comp, me);
+        ((void (*)(uint64_t, uint8_t, int))GrFn(0x1FF1FA0))(comp, 1, 0);
         AwareDiag("after");
     } __except (EXCEPTION_EXECUTE_HANDLER) { Log("AWARE: native call faulted"); }
 }
@@ -163,7 +163,7 @@ static int g_cfg_aware = 1, g_cfg_aware_ms = 400;
 static struct { uint64_t a; DWORD t; int n; } g_aw;
 static __attribute__((noinline)) int SetAware(uint64_t actor, const char* why) {
     uint64_t ai = 0; if (!actor || !Rd64(actor + 0x3B0, &ai) || !ai) { Log("AWARE %s: no AI object on %p", why, (void*)actor); return 0; }
-    __try { ((void (*)(uint64_t, uint8_t, uint32_t))(B + Grva(0x1FF1FA0)))(ai, 1, 0); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("AWARE %s: exception %08lX", why, GetExceptionCode()); return 0; }
+    __try { ((void (*)(uint64_t, uint8_t, uint32_t))GrFn(0x1FF1FA0))(ai, 1, 0); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("AWARE %s: exception %08lX", why, GetExceptionCode()); return 0; }
     Log("AWARE %s: SetAwareFlg applied to actor %p (ai %p)", why, (void*)actor, (void*)ai); return 1;
 }
 static void AwareTick(void) {
@@ -220,10 +220,10 @@ static __attribute__((noinline)) void WatchTick(void) {  // after CreateDynamic:
         if (g_cfg_sidefix) {  // bridge 5030 FIX 1 (pc RE): runtime side change + AI retarget; fallback SetSideEnemy 669510
             int t0 = ActorTeam(cur[i]), pt = ActorTeam(PlayerChar());
             if (1) {  // pc 5033: team already 1 yet the boss stayed passive, so always run the retarget call, not only when the team is wrong
-                __try { ((void (*)(uint64_t, int))(B + Grva(0x1C272F0)))(cur[i], 1); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SIDEFIX: 1C272F0 faulted"); }
+                __try { ((void (*)(uint64_t, int))GrFn(0x1C272F0))(cur[i], 1); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SIDEFIX: 1C272F0 faulted"); }
                 int t1 = ActorTeam(cur[i]);
                 Log("SIDEFIX: 1C272F0(actor,1) team %d -> %d", t0, t1);
-                if (t1 == t0 && (t0 == pt || t0 == 0)) { __try { ((void (*)(uint64_t))(B + Grva(0x669510)))(cur[i]); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SIDEFIX: 669510 faulted"); }
+                if (t1 == t0 && (t0 == pt || t0 == 0)) { __try { ((void (*)(uint64_t))GrFn(0x669510))(cur[i]); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SIDEFIX: 669510 faulted"); }
                     Log("SIDEFIX: fallback 669510 team %d -> %d", t1, ActorTeam(cur[i])); }
             } else Log("SIDEFIX: skipped, team %d already differs from player's %d", t0, pt);
         }
@@ -244,7 +244,7 @@ static int Despawn2(int idx, int deferDead) {
     for (int i = 0; i < n; ++i) if (cur[i] == a) found = 1;
     if (!found) { Log("DESPAWN #%d %p: not in actor table any more (already gone)", idx, (void*)a); SlotForget(g_sp_actor[idx]); g_sp_actor[idx] = 0; g_sp_handle[idx] = 0; return 0; }
     if (deferDead && DespawnDeadDefer(idx)) return 1;
-    ((void (*)(uint64_t))(B + Grva(0x2BF7E8)))(a);
+    ((void (*)(uint64_t))GrFn(0x2BF7E8))(a);
     Log("DESPAWN #%d %p: native delete 2BF7E8 called", idx, (void*)a);
     SlotForget(g_sp_actor[idx]); g_sp_actor[idx] = 0; g_sp_handle[idx] = 0;
     return 1;
@@ -258,7 +258,7 @@ static __attribute__((noinline)) int FadeOutActor(int idx, float frames) {
     for (int i = 0; i < n; ++i) if (cur[i] == a) found = 1;
     if (!found) { Log("FADEOUT #%d %p: not in actor table any more", idx, (void*)a); return 0; }
     if (!Rd64(a + 0x20, &c) || !c) { Log("FADEOUT #%d %p: no fade component at +0x20", idx, (void*)a); return 0; }
-    __try { ((void (*)(uint64_t, float, float))(B + Grva(0x2BC5DC)))(c + 0x240, 0.0f, frames); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("FADEOUT #%d: exception %08lX", idx, GetExceptionCode()); return 0; }
+    __try { ((void (*)(uint64_t, float, float))GrFn(0x2BC5DC))(c + 0x240, 0.0f, frames); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("FADEOUT #%d: exception %08lX", idx, GetExceptionCode()); return 0; }
     Log("FADEOUT #%d %p: native fade 2BC5DC(%p+0x240, 0, %.0f) started", idx, (void*)a, (void*)c, frames);
     return 1;
 }
@@ -373,7 +373,7 @@ static __attribute__((noinline)) uint8_t h_cond(uint64_t comp, uint32_t cond) {
         if (Rd64(comp, &a) && a && a != g_kill_act) for (int i = 0; i < 4; ++i) if (g_nf_act[i] == a) {
             if (!g_nf_stagger || !g_db_stub3) return 1;  // native revive branch (HP 1 + death-blow pending + HP-floor motion)
             uint64_t st = 0; if (!Rd64(a + 0x3A0, &st) || !st) return 1;
-            __try { ((void (*)(uint64_t, uint64_t))(B + Grva(0x66C188)))(st + 0x38, 1); } __except (EXCEPTION_EXECUTE_HANDLER) { return 1; }  // = 787010..787020
+            __try { ((void (*)(uint64_t, uint64_t))GrFn(0x66C188))(st + 0x38, 1); } __except (EXCEPTION_EXECUTE_HANDLER) { return 1; }  // = 787010..787020
             { LONG k = InterlockedIncrement(&g_nf_n_stag); if (k <= 10 || k % 50 == 0) Log("NOFIN boss %p lethal hit at HP floor #%ld: HP 1, death-blow pending + HP-floor motion 0x308 skipped (KiBreakHp0Stagger)", (void*)a, k); }
             return 3;  // stub: skip to 78714B (after the 0x308 request)
         }
@@ -449,7 +449,7 @@ static __attribute__((noinline)) int ForceKillActorEx(uint64_t live, int drop, c
     int cleared = 0;
     if (unblock) { __try { if (c8 && eb2 && eb2 != 0xFF) { *(uint8_t*)(c8 + 0xEB2u + cd) = 0; cleared |= 1; } if (f894 && f894 != 0xFF) { *(uint8_t*)(live + 0x894u + ad) = 0; cleared |= 2; } } __except (EXCEPTION_EXECUTE_HANDLER) { } }
     g_kill_act = live;  // h_cond: a force kill really kills (no death-blow revive to HP 1)
-    __try { ((void (*)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t))(B + Grva(0x786C84)))(comp, 0, 0, 0xFFFFFFFFull, drop ? 1 : 0, 1, 0, 0, 1); }
+    __try { ((void (*)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t))GrFn(0x786C84))(comp, 0, 0, 0xFFFFFFFFull, drop ? 1 : 0, 1, 0, 0, 1); }
     __except (EXCEPTION_EXECUTE_HANDLER) { g_kill_act = 0; Log("KILL %s: exception %08lX", why, GetExceptionCode()); return 0; }
     g_kill_act = 0;
     { uint64_t c = 1, m = 0; int dd = 0; int ok = ActorDeadNow(live, &dd, &c, &m);

@@ -219,7 +219,7 @@ static const GrDef k_grdefs[] = {
     {0xA4F098, GRV_CODE, "40 53 48 83 EC 20 48 8B D9 48 B8 00", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0xA5F7F8, GRV_CODE, "48 89 5C 24 08 57 48 83 EC 20 48 8B DA 48 8B F9 48 85 D2 74 40 48 8B 8A B0 03 00 00 48 85 C9 74 34 BA 23 00 00 00 E8 ??", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0xE33410, GRV_CODE, "53 08 E8 7D 4D 01 00 48 8B C3 48 83 C4 30 5B C3 40 53 48 83 EC 30 48 8B D9 4C 8B C2 48 8D 4C 24", 16, 0x0, 0, 0, 0, ""},  // training.c
-    {0xE43BF7, GRV_CODE, "84 C0 74 ?? 48 8B 8E A0 03 00 00 ?? ?? ?? ?? ?? ?? ?? E8 ?? ?? ?? ?? ?? 8B ?? 08 48 85 D2 74 36 48 8B CE E8 ?? ?? ?? ?? 48 85 C0", 0, 0x0, 0, 0, 0, ""},  // training.c
+    {0xE43BF7, GRV_CODE, "84 C0 74 ?? 48 8B 8E A0 03 00 00 49 8B D5 48 83 C1 38 E8 ?? ?? ?? ?? 48 8B 57 08 48 85 D2 74 36 48 8B CE E8 ?? ?? ?? ?? 48 85 C0", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0xFC1A20, GRV_CODE, "48 83 EC 28 45 8A D0 4C 8B C9 48 81 FA 81 00 00", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x117A6D0, GRV_CODE, "4C 8B DC 55 56 41 56 41 57 49 8D AB 08 FE FF FF", 0, 0x0, 0, 0, 0, ""},  // frame_meter_game.h
     {0x117A9AC, GRV_CODE, "84 C0 79 74 48 8B 87 B0 03 00 00 48 85 C0 74 68", 0, 0x0, 0, 0, 0, ""},  // training.c
@@ -264,7 +264,7 @@ static const GrDef k_grdefs[] = {
     {0x215BE10, GRV_CODE, "48 89 5C 24 08 57 48 83 EC 40 E8 ?? ?? ?? ?? 44 8A 4C 24 78", 0, 0x0, 0, 0, 0, ""},  // extra_weapons_game.h
     {0x215F85C, GRV_CODE, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 48 8B F1 33 DB 33 FF 44", 0, 0x0, 0, 0, 0, ""},  // soul_core_swap_game.h
     {0x21607A4, GRV_CODE, "48 89 5C 24 08 57 48 83 EC 20 48 8B F9 E8 ?? ?? ?? ?? 8A D8 3C 08 74 0D 41 B0 01 8A", 0, 0x0, 0, 0, 0, ""},  // soul_core_swap_game.h
-    {0x2169D30, GRV_CODE, "40 53 48 83 EC 20 48 8B 19 E8 ?? ?? ?? ?? B9 ?? 69 00 00 83 F8 02 8D 51 50 0F 44 CA 48 8D 04 0B 48 83 C4 20 5B C3 CC CC 48 8D 41 08 C3", 0, 0x0, 0, 0, 0, ""},  // player_recovery_game.h
+    {0x2169D30, GRV_CODE, "40 53 48 83 EC 20 48 8B 19 E8 ?? ?? ?? ?? B9 C0 69 00 00 83 F8 02 8D 51 50 0F 44 CA 48 8D 04 0B 48 83 C4 20 5B C3 CC CC 48 8D 41 08 C3", 0, 0x0, 0, 0, 0, ""},  // player_recovery_game.h
     {0x216B9D0, GRV_CODE, "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 56 48 83 EC 20 48 8B E9 40 8A F2 33 C9 E8 ?? ?? ?? ?? 33 DB 4C 8B F0 48 85 C0 74 62 40 8A D6 48", 0, 0x0, 0, 0, 0, ""},  // soul_core_swap_game.h
     {0x2182968, GRV_CODE, "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 56 48 83 EC 20 48 8B F1 41 8A F8 33 C9 44 8B F2", 0, 0x0, 0, 0, 0, ""},  // soul_core_swap_game.h
     {0x2183744, GRV_CODE, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 48 8B 29 8A DA 48 8B F9", 0, 0x0, 0, 0, 0, ""},  // soul_core_swap_game.h

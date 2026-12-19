@@ -45,7 +45,7 @@ static int CellStarOf(uint32_t id) {
     // StageLog walks sub+0x40 (stage+0x540). The count StageLog prints is sub+0x60 (stage+0x560).
     for (uint64_t i = 0; i < n && i < 256; ++i) {
         uint64_t e = 0;
-        __try { e = ((uint64_t (*)(uint64_t, uint64_t))(B + Grva(0xD3B9C)))(s + 0x540, i); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+        __try { e = ((uint64_t (*)(uint64_t, uint64_t))GrFn(0xD3B9C))(s + 0x540, i); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
         if (!e || (*(uint32_t*)e >> 4) != id) continue;
         __try { return *(uint8_t*)(e + 0xE8) ? 1 : 0; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
     }
@@ -68,7 +68,7 @@ static void FieldArriveTick(void) {
         g_fa.homeOk = PlayerPos(g_fa.home); g_fa.cell0 = MainCellId();
         InterlockedExchange(&g_field_hold, 1);
         uint64_t e = ResEntry(g_fa.chr);
-        if (!e || !*(uint8_t*)(e + 0x2c8)) { ((void (*)(uint32_t, uint32_t, uint32_t))(B + Grva(0x3F9E58)))(g_fa.chr, 2, 0); PoolAdd(g_fa.chr); }
+        if (!e || !*(uint8_t*)(e + 0x2c8)) { ((void (*)(uint32_t, uint32_t, uint32_t))GrFn(0x3F9E58))(g_fa.chr, 2, 0); PoolAdd(g_fa.chr); }
         int w = Warp(g_fa.x, g_fa.y, g_fa.z, g_fa.yaw, 1);
         Log("FIELD warp %.0f %.0f %.0f yaw %.1f chr %u from cell %u -> %d", g_fa.x, g_fa.y, g_fa.z, g_fa.yaw, g_fa.chr, g_fa.cell0, w);
         StageLog("FIELD warp");

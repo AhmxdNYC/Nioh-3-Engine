@@ -13,6 +13,7 @@ static DWORD clock_ms = 100;
 #define GetTickCount() clock_ms
 static uintptr_t B;
 static uintptr_t Grva(uintptr_t rva) { return rva; }  // AOB build: identity in the fixture
+#define GrFn(rva) (B + Grva(rva))  // common/gamerva.h: the function on this build (a stub when not found)
 static char g_dir[MAX_PATH];
 static struct { int active, round, practice, hasStart; uint32_t chr; DWORD tCmd; float bp[3], face; } g_tr;
 static struct { int active; uint32_t id; uint64_t actor; } g_bm;

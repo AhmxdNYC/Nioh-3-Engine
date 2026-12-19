@@ -84,7 +84,7 @@ static __attribute__((noinline)) uint64_t WxEnvObj(void) {
 static __attribute__((noinline)) int WxEnvEvent(void) {
     __try {
         if (g_wx_evOk != 1) return 1;  // checked in WxHookInstall; unknown event state never allows an override
-        return ((uint8_t (*)(void))(B + Grva(0xDA7C0)))() != 0;
+        return ((uint8_t (*)(void))GrFn(0xDA7C0))() != 0;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return 1;
     }
@@ -143,7 +143,7 @@ static __attribute__((noinline)) void WxApplyAll(uint64_t S) {
 }
 
 static void WxEnvDetour(uint64_t S) {
-    ((WxEnvFn)(B + Grva(0x39BEA4)))(S);
+    ((WxEnvFn)GrFn(0x39BEA4))(S);
     __try { WxApplyAll(S); } __except (EXCEPTION_EXECUTE_HANDLER) { }
 }
 

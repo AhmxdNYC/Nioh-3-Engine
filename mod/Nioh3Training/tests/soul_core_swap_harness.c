@@ -78,6 +78,7 @@ static uintptr_t Grva(uint32_t rva) {
     }
     return 0;
 }
+#define GrFn(rva) (B + Grva(rva))  // common/gamerva.h: the function on this build (a stub when not found)
 #include "../../soul_cores/soul_core_swap_game.h"
 static int g_fail;
 static void expect(int c, const char* m) { if (!c) { fprintf(stderr, "FAIL %s\n", m); g_fail = 1; } }

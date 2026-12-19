@@ -106,7 +106,7 @@ static __attribute__((noinline)) void h_dlgopen(void* mgr, void* text, void* a3,
         const wchar_t* s = 0; int endm = 0;
         __try { s = WsData((const uint8_t*)text);
             static const uint32_t ids[3] = {0x3E0C230, 0x3C96C71, 0x26AC231};
-            for (int i = 0; i < 3 && !endm; ++i) { const wchar_t* t = ((const wchar_t* (*)(uint32_t))(B + Grva(0x5A4B04)))(ids[i]); endm = WsPrefix(s, t); }
+            for (int i = 0; i < 3 && !endm; ++i) { const wchar_t* t = ((const wchar_t* (*)(uint32_t))GrFn(0x5A4B04))(ids[i]); endm = WsPrefix(s, t); }
             if (!endm) endm = WsHasA(s, "end the mission") || WsHasA(s, "abandon the mission");
         } __except (EXCEPTION_EXECUTE_HANDLER) { s = 0; endm = 0; }
         DWORD now = GetTickCount(); float q[4], d = -1.0f; if (PlayerPos(q)) { float mx = q[0] - g_gate.pos[0], mz = q[2] - g_gate.pos[2]; d = sqrtf(mx * mx + mz * mz); }
@@ -121,7 +121,7 @@ static __attribute__((noinline)) void h_dlgopen(void* mgr, void* text, void* a3,
             if (!boss && !page && !recent) { g_gate.tIn = 0; g_gate.left = 0; r = GateUse(); }
             if (nb <= 60) Log("GATE: native end-mission box at DialogOpen 348274 BLOCKED #%ld ('%s', player %.0f u from the gate, page %d, page requested %lu ms ago, stack %s): %s", nb, tx, d, page,
                 g_gate_tUse ? now - g_gate_tUse : 0, st, boss ? "boss alive, nothing opened" : page || recent ? "our gate page already open/opening" : r >= 0 ? "our gate page opened instead" : "?");
-            __try { ((void (*)(void*))(B + Grva(0x310C18)))(text); ((void (*)(void*))(B + Grva(0x705218)))(a3); ((void (*)(void*))(B + Grva(0x7073FC)))(a4); }
+            __try { ((void (*)(void*))GrFn(0x310C18))(text); ((void (*)(void*))GrFn(0x705218))(a3); ((void (*)(void*))GrFn(0x7073FC))(a4); }
             __except (EXCEPTION_EXECUTE_HANDLER) { Log("GATE: DialogOpen drop: arg destructor faulted %08lX", GetExceptionCode()); }
             return;
         }
@@ -146,7 +146,7 @@ static Cw2Fn o_cw2; static int g_cfg_gate_cw2 = 1; static volatile LONG g_cw2_n;
 // back; only the blocked path consumes the args once (Cw2Pop), exactly like the native would.
 static uint64_t* Cw2Top(void* ctx) { uint64_t vm = *(uint64_t*)((uint8_t*)ctx + 8); return vm ? *(uint64_t**)(vm + 0x20) : 0; }
 static void Cw2Pop(void* ctx) {
-    __try { __attribute__((aligned(16))) uint8_t rd[0x140]; memset(rd, 0, sizeof rd); ((void* (*)(void*, void*))(B + Grva(0x1399B0)))(rd, ctx); }
+    __try { __attribute__((aligned(16))) uint8_t rd[0x140]; memset(rd, 0, sizeof rd); ((void* (*)(void*, void*))GrFn(0x1399B0))(rd, ctx); }
     __except (EXCEPTION_EXECUTE_HANDLER) {}
 }
 static __attribute__((noinline)) int Cw2Peek(void* ctx, uint32_t* text, uint32_t* sub, uint64_t* cur, uint16_t* nret) {
@@ -156,11 +156,11 @@ static __attribute__((noinline)) int Cw2Peek(void* ctx, uint32_t* text, uint32_t
     int ok = 0;
     __try {
         __attribute__((aligned(16))) uint8_t rd[0x140]; memset(rd, 0, sizeof rd);
-        ((void* (*)(void*, void*))(B + Grva(0x1399B0)))(rd, ctx);
-        uint32_t i0 = 0; *text = ((uint32_t (*)(void*, uint32_t*))(B + Grva(0x139904)))(rd, &i0);
+        ((void* (*)(void*, void*))GrFn(0x1399B0))(rd, ctx);
+        uint32_t i0 = 0; *text = ((uint32_t (*)(void*, uint32_t*))GrFn(0x139904))(rd, &i0);
         *nret = *(uint16_t*)(rd + 0x10C);
         *cur = *(uint64_t*)(B + Grva(0x45BA228));
-        uint64_t g = ((uint64_t (*)(uint64_t))(B + Grva(0x3624D4)))(*cur);
+        uint64_t g = ((uint64_t (*)(uint64_t))GrFn(0x3624D4))(*cur);
         *sub = g ? *(uint32_t*)(g + 0x110) : 0xFFFFFFFFu;
         ok = 1;
     } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; }
