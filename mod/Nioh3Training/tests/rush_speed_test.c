@@ -24,11 +24,11 @@ int main(void) {
         N3RushReset(&st, 99);
         uint64_t t = 0, start = 0, end = 0, next = 0;
         for (t = 0; t < 20000 && !start; t += 50) if (N3RushStep(&c, &st, t, -1) == 130) start = t;
-        CHECK(start >= (uint64_t)N3RUSH_BEAT_BASE_MS * 70 / 100 && start <= (uint64_t)N3RUSH_BEAT_BASE_MS * 130 / 100 + 50 && st.kind == N3R_FAST);  // one jittered beat
+        CHECK(start >= N3RUSH_PHASE_MIN_MS && start <= N3RUSH_PHASE_MAX_MS + 50 && st.kind == N3R_FAST);  // one normal phase (6 .. 12 s)
         for (; t < 30000 && !end; t += 50) if (N3RushStep(&c, &st, t, -1) == 100) end = t;
         CHECK(end - start >= 1500 && end - start <= 3050 && st.kind == N3R_NONE);
         for (; t < 40000 && !next; t += 50) if (N3RushStep(&c, &st, t, -1) != 100) next = t;
-        CHECK(next - end >= (uint64_t)N3RUSH_BEAT_BASE_MS * 70 / 100 - 50 && next - end <= (uint64_t)N3RUSH_BEAT_BASE_MS * 130 / 100 + 50);  // no check during the event, a fresh gap after it
+        CHECK(next - end >= N3RUSH_PHASE_MIN_MS - 50 && next - end <= N3RUSH_PHASE_MAX_MS + 50);  // no check during the event, a fresh gap after it
         // tempo shift: 0.4 s at 70 %, then 0.8 s at 140 %, then normal
         N3RushCfg tc = c; tc.fastW = 0; tc.tempoW = 1; tc.tempoSlowPct = 70; tc.tempoSlowMs = 400; tc.tempoFastPct = 140; tc.tempoFastMs = 800;
         CHECK(N3RushSanitize(&tc));
@@ -62,9 +62,9 @@ int main(void) {
         CHECK(N3RushPick(&wc, 2, 0) == N3R_FAST && N3RushPick(&wc, 3, 0) == N3R_SLOW);
         N3RushCfg zc = c; zc.fastW = zc.slowW = zc.odW = zc.tempoW = 0;
         CHECK(N3RushPick(&zc, 5, 1) == N3R_NONE);
-        // clamps: speeds 50 .. 170, health 30 .. 200 (test11: a share of stock allowed), bad size / version / off refused
+        // clamps: speeds 50 .. 170, health 100 .. 200 (base-game max HP x this), bad size / version / off refused
         N3RushCfg k = c; k.fastPct = 400; k.slowPct = 5; k.basePct = 180; k.hpPct = 10; k.dmgPct = 900; k.chancePct = 300; k.recoveryPct = 1;
-        CHECK(N3RushSanitize(&k) && k.fastPct == 170 && k.slowPct == 50 && k.basePct == 170 && k.hpPct == 30 && k.dmgPct == 300 && k.chancePct == 100 && k.recoveryPct == 10);
+        CHECK(N3RushSanitize(&k) && k.fastPct == 170 && k.slowPct == 50 && k.basePct == 170 && k.hpPct == 100 && k.dmgPct == 300 && k.chancePct == 100 && k.recoveryPct == 10);
         CHECK(N3RushScaled(&k, 140) == 170 && N3RushClampSpeed(10) == 50 && N3RushClampSpeed(165) == 165);
         { N3RushCfg b = c; b.basePct = 115; CHECK(N3RushSanitize(&b) && N3RushScaled(&b, 160) == 170 && N3RushScaled(&b, 70) == 80 && N3RushScaled(&b, 100) == 115); }
         N3RushCfg bad = c; bad.size = 8; CHECK(!N3RushSanitize(&bad));
@@ -99,14 +99,14 @@ int main(void) {
         // reset (run end): normal speed, no event, a fresh first gap
         N3RushReset(&st, 3);
         CHECK(st.kind == N3R_NONE && st.pct == 100 && !st.inited && N3RushStep(&c, &st, 500000, -1) == 100);
-        CHECK(N3RushDmgToBossPct(&k) == 333);  // test11: 30 % health = hits x3.33
+        CHECK(N3RushDmgToBossPct(&k) == 100);
         N3RushCfg h = c; h.hpPct = 110; CHECK(N3RushSanitize(&h) && N3RushDmgToBossPct(&h) == 90);
         // 2.0.16-test8 no stacking: a rush hit takes the rush % alone, not x the Practice 'Damage I deal' / 'Damage boss deals' %
         CHECK(N3RushHitPct(150, 1, 90) == 90 && N3RushHitPct(150, 1, 100) == 100 && N3RushHitPct(150, 0, 90) == 150 && N3RushHitPct(100, 1, 260) == 260);
         {   // test10 regression (test8 log 01:25-01:31, Nightmare): the boss kept its stock max HP (Ibaraki Doji 44387 = Practice 22:08:33),
             // the player's hits were x0.90 only ('PRACTICE damage x0.90' 57 -> 51, 385 -> 347) and the boss's HP drop matched those hits
             // (3428 by 01:26:07). Every tier's real health is the menu value (+ rounding <= 1 %), whatever the Practice % was.
-            static const int tiers[] = {60, 65, 70, 75};  // test11 tiers
+            static const int tiers[] = {100, 102, 104, 106};  // test11 tiers
             for (int t = 0; t < 4; ++t) {
                 N3RushCfg x = c; x.hpPct = tiers[t];
                 CHECK(N3RushSanitize(&x));
@@ -133,7 +133,8 @@ int main(void) {
             CHECK(N3RushSanitize(&c));
             const int bLo = N3RushBeatMs(&c, 0), bHi = N3RushBeatMs(&c, 100);
             CHECK(bLo > 0 && bHi >= bLo && bHi == N3RUSH_BEAT_BASE_MS * 100 / c.chancePct);
-            const uint64_t minGap = (uint64_t)bLo * (100 - N3RUSH_BEAT_JITTER) / 100, maxGap = (uint64_t)bHi * (100 + N3RUSH_BEAT_JITTER) / 100 + 50;
+            uint64_t minGap = (uint64_t)bLo * (100 - N3RUSH_BEAT_JITTER) / 100, maxGap = (uint64_t)bHi * (100 + N3RUSH_BEAT_JITTER) / 100;
+            if (minGap < N3RUSH_PHASE_MIN_MS) minGap = N3RUSH_PHASE_MIN_MS; if (maxGap > N3RUSH_PHASE_MAX_MS) maxGap = N3RUSH_PHASE_MAX_MS; maxGap += 50;  // test11: a 6-12 s phase
             uint64_t gMin = ~0ull, gMax = 0; int repeats = 0, events = 0;
             for (uint32_t seed = 1; seed <= 8; ++seed) {
                 N3RushState st; N3RushReset(&st, seed * 7919u);

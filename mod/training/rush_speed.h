@@ -50,8 +50,10 @@ static inline int N3RushPick(const N3RushCfg* c, uint32_t r, int odReady) {
 // inside the beat; the beat never restarts on attacks: no attack input here). Now held events of 3-5 s (Boss Rematch BuildRushCfg) and a
 // longer beat (3500 ms x 100 / chance) so the time above / below the base speed stays the same (sim: Nightmare 36.6 % / 7.6 % -> 36.6 % / 9.0 %).
 #define N3RUSH_BEAT_JITTER 30
+#define N3RUSH_PHASE_MIN_MS 6000   /* test11 (user 02:11 'were fast for a bit / were slower for a bit'): held phases 6 .. 12 s */
+#define N3RUSH_PHASE_MAX_MS 12000
 #ifndef N3RUSH_BEAT_BASE_MS
-#define N3RUSH_BEAT_BASE_MS 3500  /* beat at chance 100 % (test10: 2500 = the old mean check gap; test11: 3500, see below) */
+#define N3RUSH_BEAT_BASE_MS 3000  /* beat at chance 100 % (test10: 2500 = the old mean check gap; test11: 3000, clamped to a 6-12 s phase) */
 #endif
 static inline int N3RushBeatMs(const N3RushCfg* c, int hpPct) {
     const int ch = N3RushChance(c, hpPct);
@@ -62,7 +64,11 @@ static inline int N3RushBeatMs(const N3RushCfg* c, int hpPct) {
 static inline uint64_t N3RushNormalMs(const N3RushCfg* c, N3RushState* s, int hpPct) {
     const int b = N3RushBeatMs(c, hpPct);
     if (!b) return (uint64_t)N3RUSH_CHECK_MAX_MS;  // chance 0: look again later, no event
-    return (uint64_t)N3RushRange(s, b * (100 - N3RUSH_BEAT_JITTER) / 100, b * (100 + N3RUSH_BEAT_JITTER) / 100);
+    int lo = b * (100 - N3RUSH_BEAT_JITTER) / 100, hi = b * (100 + N3RUSH_BEAT_JITTER) / 100;
+    if (lo < N3RUSH_PHASE_MIN_MS) lo = N3RUSH_PHASE_MIN_MS;  // test11 phases: a normal stretch is a held phase too (6 .. 12 s)
+    if (hi > N3RUSH_PHASE_MAX_MS) hi = N3RUSH_PHASE_MAX_MS;
+    if (hi < lo) hi = lo;
+    return (uint64_t)N3RushRange(s, lo, hi);
 }
 // N3RushPick without the previous kind (unless it is the only one with a weight)
 static inline int N3RushPickNot(const N3RushCfg* c, uint32_t r, int odReady, int last) {
@@ -112,4 +118,23 @@ static inline uint64_t N3RushClockStep(N3RushClock* k, uint64_t now, int paused)
 // 'Damage I deal' / 'Damage boss deals' % (incoming pct, live whenever a Training boss is alive: g_pst_live) is not multiplied on top.
 static inline int N3RushHitPct(int pct, int rushPair, int rushPct) { return rushPair ? rushPct : pct; }
 static inline int N3RushDmgToBossPct(const N3RushCfg* c) { return (int)(10000 / (c->hpPct > 0 ? c->hpPct : 100)); }
+// 2.0.16-test11 boss health as REAL max HP (user 02:09 'only very lightly go up ... from base game'). A boss spawned in an arena gets that
+// arena's level: Yamagata had 13515 max HP in his own mission (R1CBC, 19:52:09 / 21:15:10, journey 1) but 39165 in Ibaraki Doji's arena
+// REA75 (22:08:43 and every rush since): x2.90. The rush sets each boss's max HP to its base-game value (homeMax: learned in its own
+// mission, 0 = not known yet -> the spawned value) x hpPct. The player's hits are not scaled any more (the old x100/hpPct path is gone),
+// unless the game undoes the max-HP write: then N3RushHpFallbackPct scales the hits so the fight still lasts as long as the target HP.
+static inline uint64_t N3RushHpTarget(uint64_t spawnMax, uint64_t homeMax, int hpPct) {
+    const uint64_t base = homeMax ? homeMax : spawnMax;
+    const uint64_t t = base * (uint64_t)(hpPct > 0 ? hpPct : 100) / 100;
+    return t ? t : 1;
+}
+static inline int N3RushHpFallbackPct(uint64_t actualMax, uint64_t target) {
+    if (!target || !actualMax || actualMax == target) return 100;
+    uint64_t p = actualMax * 100 / target;
+    return p < 10 ? 10 : p > 1000 ? 1000 : (int)p;
+}
+// home max HP seen in the boss's own mission: learn only a fresh boss (full HP) outside a rush, in its own world
+static inline int N3RushHomeLearnOk(int rushSession, int bossWorld, int curWorld, uint64_t cur, uint64_t max) {
+    return !rushSession && bossWorld && bossWorld == curWorld && max && cur == max;
+}
 #endif

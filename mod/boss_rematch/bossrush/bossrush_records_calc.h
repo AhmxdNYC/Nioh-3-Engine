@@ -93,7 +93,7 @@ inline std::string RecRushPart(int preset, const std::vector<std::string>& ids) 
     if (PresetRandom(preset)) return std::string(PresetKey(preset)) + "-n" + std::to_string(ids.size());
     return std::string(preset == kCustom ? "custom" : PresetKey(preset)) + "-" + RecHex(RecHash(JoinList(ids)));
 }
-// 2.0.16-test11: boss health became a share of stock (tiers 60 / 65 / 70 / 75 %, Custom 30 .. 150 %), events held 3-5 s: a run is not the
+// 2.0.16-test11: boss health became the base game's real max HP (x 100 / 102 / 104 / 106 %), speed in held phases: a run is not the
 // same as before, so both parts carry the 'h2' rules tag (older records keep their old keys and stay in the file, unmatched).
 #define N3_RUSH_REC_RULES "h2"
 inline std::string RecDiffPart(int diff, const Mods& m) {
