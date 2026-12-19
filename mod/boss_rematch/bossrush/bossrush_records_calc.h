@@ -94,8 +94,9 @@ inline std::string RecRushPart(int preset, const std::vector<std::string>& ids) 
     return std::string(preset == kCustom ? "custom" : PresetKey(preset)) + "-" + RecHex(RecHash(JoinList(ids)));
 }
 // 2.0.16-test11: boss health became the base game's real max HP (x 100 / 102 / 104 / 106 %), speed in held phases: a run is not the
-// same as before, so both parts carry the 'h2' rules tag (older records keep their old keys and stay in the file, unmatched).
-#define N3_RUSH_REC_RULES "h2"
+// same as before, so both parts carry the rules tag (older records keep their old keys and stay in the file, unmatched). 'h3': boss damage
+// 105 / 110 / 115 % and no momentum damage (user 02:20).
+#define N3_RUSH_REC_RULES "h3"
 inline std::string RecDiffPart(int diff, const Mods& m) {
     if (diff == kDiffCustom) return "custom" N3_RUSH_REC_RULES "-" + RecHex(RecHash(ModsText(m)));
     return DiffKey(diff) + std::string("-" N3_RUSH_REC_RULES);
