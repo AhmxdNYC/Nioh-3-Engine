@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <cstring>
 #include "../shared/rush_hud_abi.h"
+#include "../shared/hud_place.h"  // 2.0.16-test11: Style Meter's place rule (user 02:28: the HUD movable like the Style Meter display)
 
 namespace rushhud {
 
@@ -38,6 +39,18 @@ constexpr uint32_t kGoldPop = 0xFFD27Au, kSilver = 0xE6EAF0u, kGold = 0xC9B37Eu,
                    kRimHi = 0xC4B482u, kDied = 0xE0303Au;
 
 inline float Unit(unsigned H) { return (float)H / 1080.0f; }
+// ---- 2.0.16-test11 the mid-run HUD's place and size (Boss Rematch: [BossRush] HudX / HudY / HudScale, the Style Meter rows' rule) ----
+struct RunPlace { int x = -1, y = -1, scale = 100; };  // per mille (-1 = default top-right), size %
+inline RunPlace PlaceOf(const N3RushHud& h) {
+    RunPlace p;
+    if (h.version < 3) return p;
+    p.x = h.placeX < -1 ? -1 : h.placeX > 1000 ? 1000 : h.placeX;
+    p.y = h.placeY < -1 ? -1 : h.placeY > 1000 ? 1000 : h.placeY;
+    p.scale = h.scalePct <= 0 ? 100 : h.scalePct < 25 ? 25 : h.scalePct > 400 ? 400 : h.scalePct;
+    return p;
+}
+// the mid-run HUD's unit: H / 1080 x its size (the Style Meter scales the same way: height / 1080 x StyleMeterScale)
+inline float RunUnit(unsigned H, const RunPlace& p) { return Unit(H) * (float)p.scale / 100.0f; }
 inline int Px(float v, float u) { const float p = v * u; return (int)(p + (p >= 0 ? 0.5f : -0.5f)); }
 inline int FontPx(int px, float u) { const int p = Px((float)px, u); return p < 8 ? 8 : p; }
 inline int ShadowPx(float u) { const int p = Px((float)kShadowPx, u); return p < 1 ? 1 : p; }
@@ -92,18 +105,21 @@ struct RunLayout {
     float u = 1;
 };
 // how wide the name may be: from the count's left gap to the middle of the screen
-inline int NameMaxW(unsigned W, unsigned H, int numW) {
-    const float u = Unit(H);
-    const int right = (int)W - Px(kRightGap, u) - numW - (numW ? Px(kNumGap, u) : 0);
-    const int w = right - (int)W / 2;
+// the HUD's right edge and top (screen px): the default top-right place, or the player's (N3PlaceAnchor, as the Style Meter)
+inline int RunRight(unsigned W, unsigned H, const RunPlace& p) { const float u = RunUnit(H, p); return N3PlaceAnchor((int)W, p.x, (int)W - Px(kRightGap, u)); }
+inline int RunTop(unsigned H, const RunPlace& p) { return N3PlaceAnchor((int)H, p.y, Px(kTop, RunUnit(H, p))); }
+inline int NameMaxW(unsigned W, unsigned H, int numW, const RunPlace& p = RunPlace{}) {
+    const float u = RunUnit(H, p);
+    const int right = RunRight(W, H, p) - numW - (numW ? Px(kNumGap, u) : 0);
+    const int w = right >= (int)W / 2 + 40 ? right - (int)W / 2 : right - Px(kRightGap, u);  // left of the middle: room to the left edge
     return w < 40 ? 40 : w;
 }
 // m[kTag..kLabelE]: the measured texts (w = 0: that piece is not shown)
-inline RunLayout PlaceRun(unsigned W, unsigned H, const Meas* m) {
+inline RunLayout PlaceRun(unsigned W, unsigned H, const Meas* m, const RunPlace& p = RunPlace{}) {
     RunLayout L;
-    const float u = L.u = Unit(H);
+    const float u = L.u = RunUnit(H, p);
     L.shadow = ShadowPx(u);
-    const int rx = (int)W - Px(kRightGap, u), top = Px(kTop, u), base = top + Px(kBaseDy, u);
+    const int rx = RunRight(W, H, p), top = RunTop(H, p), base = top + Px(kBaseDy, u);
     int x = rx;
     if (m[kNum].w > 0) {
         Elem& n = L.e[kNum];
@@ -219,6 +235,7 @@ inline uint64_t Key(const N3RushHud& h, unsigned W, unsigned H) {
     auto mix = [&](const void* p, size_t n) { const uint8_t* b = (const uint8_t*)p; for (size_t i = 0; i < n; ++i) { k ^= b[i]; k *= 1099511628211ull; } };
     if (h.mode == N3HUD_RUN) {
         RunText t; BuildRunText(h, t);
+        const RunPlace p = PlaceOf(h); mix(&p, sizeof p);
         mix(t.tag, sizeof t.tag); mix(t.name, sizeof t.name); mix(t.num, sizeof t.num); mix(t.label, sizeof t.label); const uint8_t r = t.ramp; mix(&r, 1);
     } else if (h.mode == N3HUD_SUMMARY) {
         EndText t; BuildEndText(h, t);

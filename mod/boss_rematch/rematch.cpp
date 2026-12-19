@@ -57,6 +57,7 @@
 #include <string>
 #include <vector>
 #include "../controller_features.h"  // human 2026-12-13 [General] ControllerFeatures
+#include "../shared/hud_place.h"     // 2.0.16-test11: Style Meter's place / size rule (its menu rows and the Boss Rush HUD)
 #include "../common/card_confirm.h"  // 2.0.16-test11: Boss Rush end card's confirm (A / Enter), the same read as Style Meter's result card
 
 namespace addon {

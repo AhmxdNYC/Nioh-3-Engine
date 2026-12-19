@@ -174,12 +174,37 @@ int main() {
         N3RushHud c = a; c.mode = N3HUD_SUMMARY; CHECK(Key(a, 1920, 1080) != Key(c, 1920, 1080));
         N3RushHud d = c; std::snprintf(d.note, sizeof d.note, "New best!"); CHECK(Key(c, 1920, 1080) != Key(d, 1920, 1080));  // the line appears: redraw
     }
-    std::printf("rushhud: %d checks, %d failed\n", g_checks, g_fail);
+    {   // 2.0.16-test11 (user 02:28): the HUD's place / size, Style Meter's rule (shared/hud_place.h): per mille of the window, -1 = default
+        Meas m[kRunElems]; RunMeas(1080, 206, m);
+        const RunLayout D = PlaceRun(1920, 1080, m), D2 = PlaceRun(1920, 1080, m, RunPlace{});
+        CHECK(D.bx == D2.bx && D.by == D2.by && D.bw == D2.bw && D.e[kNum].x + D.e[kNum].w == 1890);  // default = the old top-right place
+        RunPlace p; p.x = 500; p.y = 500;
+        const RunLayout C = PlaceRun(1920, 1080, m, p);
+        CHECK(C.e[kNum].x + C.e[kNum].w == 960 && C.e[kTag].y == 540 + 2 && C.e[kNum].y + m[kNum].asc == 540 + 30);  // right edge at 50 %, top at 50 %
+        CHECK(N3PlaceAnchor(1920, 500, 7) == 960 && N3PlaceAnchor(1080, -1, 186) == 186 && N3PlaceAnchor(2560, 1000, 0) == 2560);
+        p.x = 200; p.y = 100; const RunLayout Lf = PlaceRun(2560, 1440, m, p);
+        CHECK(Lf.e[kNum].x + Lf.e[kNum].w == 512 && Lf.e[kTag].y == 144 + Px(2, Unit(1440)) && Lf.bx >= 0);
+        CHECK(NameMaxW(1920, 1080, 17, p) >= 40 && NameMaxW(1920, 1080, 17, p) <= 384);  // left of the middle: the room runs to the left edge
+        // size: Style Meter's size steps scale the unit (fonts, gaps, the default place's offsets) like StyleMeterScale
+        RunPlace big; big.scale = 200;
+        CHECK(RunUnit(1080, big) == 2.0f && RunTop(1080, big) == 372 && RunRight(1920, 1080, big) == 1920 - 60);
+        RunPlace bs; bs.x = 900; bs.y = 300; bs.scale = 50;
+        CHECK(RunUnit(1080, bs) == 0.5f && RunRight(1920, 1080, bs) == 1728 && RunTop(1080, bs) == 324);
+        // the snapshot: an older sender (version < 3) or zero size = the default place at 100 %; out-of-range values clamped
+        N3RushHud h = Base(N3HUD_RUN); h.placeX = 300; h.placeY = 400; h.scalePct = 150;
+        RunPlace q = PlaceOf(h); CHECK(q.x == 300 && q.y == 400 && q.scale == 150);
+        h.version = 2; q = PlaceOf(h); CHECK(q.x == -1 && q.y == -1 && q.scale == 100);
+        h.version = 3; h.placeX = 5000; h.placeY = -9; h.scalePct = 0; q = PlaceOf(h); CHECK(q.x == 1000 && q.y == -1 && q.scale == 100);
+        // a moved HUD redraws (the key changes)
+        N3RushHud k1 = Base(N3HUD_RUN), k2 = k1; k1.placeX = -1; k2.placeX = 400; CHECK(Key(k1, 1920, 1080) != Key(k2, 1920, 1080));
+        k2 = k1; k2.scalePct = 150; CHECK(Key(k1, 1920, 1080) != Key(k2, 1920, 1080));
+    }
     {   // 2.0.16-test11: the end card's fade (alphaPermille, version 3); the run HUD and an older sender at full opacity
         N3RushHud e = Base(N3HUD_SUMMARY); e.alphaPermille = 250; CHECK(LayerAlpha(e) == 0.25f);
         e.alphaPermille = 5000; CHECK(LayerAlpha(e) == 1.0f); e.alphaPermille = -3; CHECK(LayerAlpha(e) == 0.0f);
         e.version = 2; e.alphaPermille = 0; CHECK(LayerAlpha(e) == 1.0f);
         N3RushHud r = Base(N3HUD_RUN); r.alphaPermille = 0; CHECK(LayerAlpha(r) == 1.0f);
     }
+    std::printf("rushhud: %d checks, %d failed\n", g_checks, g_fail);
     return g_fail ? 1 : 0;
 }

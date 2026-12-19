@@ -8,6 +8,7 @@
 #include "bossrush_run_calc.h"
 #include "../../shared/rush_hud_abi.h"
 #include "../../shared/result_card.h"  // 2.0.16-test11: Style Meter's result card timing and dismiss rule (the same code)
+#include "../../shared/hud_place.h"    // 2.0.16-test11: Style Meter's place / size rule (its menu rows' steps, the meter's anchor)
 
 namespace brush {
 
@@ -58,6 +59,24 @@ inline int EndCardAlphaPermille(const EndCard& e, uint64_t now) {
     return (int)(N3CardAlphaNow(&e.st, (double)now, show) * 1000.f + 0.5f);
 }
 
+// ---- 2.0.16-test11 the mid-run HUD's place and size (user 02:28: movable like the Style Meter display, the same system) ----
+// Nioh3BossRematch.ini [BossRush] HudX / HudY (per mille of the game window: the HUD's right edge / top, -1 = the default top-right
+// place, as StyleMeterX / Y = -1) and HudScale (%, the 'Style meter size' steps). The menu rows step them exactly as the Style meter
+// left/right, up/down and size rows (N3PlaceStep / N3StepList); EngineFix places the HUD with N3PlaceAnchor (overlay/rushhud_calc.h).
+constexpr int kHudDefX = 984, kHudDefY = 172;  // the default place in per mille at 16:9 (right edge 1890 / 1920, top 186 / 1080): where a step from 'default' starts
+struct HudPlace { int x = -1, y = -1, scale = 100; };
+inline int HudPlaceClamp(int v) { return v < -1 ? -1 : v > 1000 ? 1000 : v; }
+inline int HudScaleClamp(int v) { static const int st[] = N3_SIZE_STEPS; return v < st[0] ? st[0] : v > 200 ? 200 : v; }
+// one Left / Right step of HudX (axis 0) / HudY (axis 1) / HudScale (axis 2); A (dir 0) on a place row = back to the default place
+inline HudPlace HudPlaceStep(HudPlace p, int axis, int dir) {
+    static const int sizes[] = N3_SIZE_STEPS;
+    if (axis == 2) { p.scale = dir ? N3StepList(sizes, p.scale, dir) : 100; return p; }
+    int& v = axis ? p.y : p.x;
+    v = !dir ? -1 : N3PlaceStep(v < 0 ? (axis ? kHudDefY : kHudDefX) : v, dir);
+    return p;
+}
+inline void HudPlaceText(int v, char* b, size_t n) { if (v < 0) snprintf(b, n, "default"); else N3PlaceText(v, b, n); }
+
 // ---- position (settings hud_pos=left|right|top) ----
 inline const char* HudPosKey(int p) { return p == N3HUD_POS_RIGHT ? "right" : p == N3HUD_POS_TOP ? "top" : "left"; }
 inline const char* HudPosName(int p) { return p == N3HUD_POS_RIGHT ? "Right" : p == N3HUD_POS_TOP ? "Top centre" : "Left"; }
@@ -77,6 +96,7 @@ struct HudInputs {
     const char* speedEvent = ""; // its event name ("" = none)
     const char* note = "";       // the end card's small line ("New best!", bossrush_records.h; "" = none)
     int alphaPermille = 1000;    // the end card's opacity (EndCardAlphaPermille)
+    HudPlace place;              // test11: the mid-run HUD's place / size ([BossRush] HudX / HudY / HudScale)
 };
 inline int HudSplitState(const Run& r, int i) {
     const Entry& x = r.e[(size_t)i];
@@ -95,6 +115,7 @@ inline bool FillHud(const Run& r, uint64_t now, const HudInputs& in, N3RushHud& 
     memset(&h, 0, sizeof h);
     h.size = sizeof h; h.version = N3RUSHHUD_VERSION; h.mode = N3HUD_HIDE;
     h.pos = in.pos >= 0 && in.pos < N3HUD_POS_COUNT ? in.pos : N3HUD_POS_LEFT;
+    h.placeX = HudPlaceClamp(in.place.x); h.placeY = HudPlaceClamp(in.place.y); h.scalePct = HudScaleClamp(in.place.scale);
     const bool summary = r.phase == kDone && now < in.summaryUntil && r.Total() > 0;
     if (!in.on || (!r.Active() && !summary)) return false;
     h.mode = summary ? N3HUD_SUMMARY : N3HUD_RUN;

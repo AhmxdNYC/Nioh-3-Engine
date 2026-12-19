@@ -9,7 +9,8 @@ constexpr int uRush = 980, uRushEdit = 981, uRushAdd = 982, uRushMods = 983, uRu
 constexpr int kItRushStart = 0xF5000, kItRushPreset = 0xF5001, kItRushHudPos = 0xF5002, kItRushHud = 0xF5003, kItRushEnd = 0xF5004,
               kItRushEdit = 0xF5005, kItRushNow = 0xF5006, kItRushSummary = 0xF5007, kItRushClear = 0xF5008, kItRushAddOpen = 0xF5009,
               kItRushCopy = 0xF500A, kItRushClearList = 0xF500B, kItRushRoot = 0xF500C,
-              kItRushDiff = 0xF500D, kItRushModsOpen = 0xF500E, kItRushArenaBoss = 0xF5010, kItRushRecord = 0xF5011, kItRushMode = 0xF5012;  // 0xF500F: the removed Arena mode row  // kItRushRoot: the standalone (F7) menu's first page
+              kItRushDiff = 0xF500D, kItRushModsOpen = 0xF500E, kItRushArenaBoss = 0xF5010, kItRushRecord = 0xF5011, kItRushMode = 0xF5012,
+              kItRushHudX = 0xF5013, kItRushHudY = 0xF5014, kItRushHudScale = 0xF5015;  // test11: the HUD place / size (Style Meter's rows)  // 0xF500F: the removed Arena mode row  // kItRushRoot: the standalone (F7) menu's first page
 constexpr int kItRushEntry = 0xF5100;   // + list index (the run's bosses before a start)
 constexpr int kItRushEdEntry = 0xF5200; // + custom list index (editor)
 constexpr int kItRushSplit = 0xF5300;   // + run entry index (running / last result)
@@ -51,6 +52,7 @@ bool RushItems(ItemAdd& add) {
             add(kItRushRecord);
             add(kItRushArenaBoss);
             add(kItRushHud);
+            add(kItRushHudX); add(kItRushHudY); add(kItRushHudScale);  // test11 (user 02:28): movable / sizable like the Style Meter display
             if (TrainingExport("Nioh3Training_SetPlayerCantDie")) add(kItCantDie);  // 2.0.16-test6: the player's Infinite health, here too
             add(kItRushDiff);
             add(kItRushMode);  // test11 Modifiers (user 02:22)
@@ -63,6 +65,7 @@ bool RushItems(ItemAdd& add) {
             add(kItRushPreset);
             add(kItRushArenaBoss);
             add(kItRushHud);
+            add(kItRushHudX); add(kItRushHudY); add(kItRushHudScale);  // test11 (user 02:28): movable / sizable like the Style Meter display
             if (TrainingExport("Nioh3Training_SetPlayerCantDie")) add(kItCantDie);  // 2.0.16-test6: the player's Infinite health, here too
             add(kItRushEdit);
             add(kItRushDiff);
@@ -126,7 +129,7 @@ const char* RushGroup(int item) {
     }
     if (p == uRush) {
         if (item == kItRushNow || item == kItRushEnd || item == kItRushStart || item == kItRushRecord) return g_rush.Active() ? "Run in progress" : "Run";
-        if (item == kItRushPreset || item == kItRushArenaBoss || item == kItRushHud || item == kItRushHudPos || item == kItRushEdit || item == kItCantDie) return "Settings";
+        if (item == kItRushPreset || item == kItRushArenaBoss || item == kItRushHud || item == kItRushHudPos || item == kItRushHudX || item == kItRushHudY || item == kItRushHudScale || item == kItRushEdit || item == kItCantDie) return "Settings";
         if (item >= kItRushEntry && item < kItRushEntry + brush::kMaxEntries) return "Bosses in this run";
         if (item == kItRushSummary || item == kItRushClear || (item >= kItRushSplit && item < kItRushSplit + brush::kMaxEntries))
             return g_rush.Active() ? "Bosses" : "Last run";
@@ -210,6 +213,10 @@ bool RushRowText(int item, bool sel, const char* mk, char* out, size_t n, uint32
     else if (item == kItRushRoot) snprintf(out, n, "%s Boss Rush%s   A: open", mk, g_rush.Active() ? " (running)" : "");
     else if (item == kItRushHud) snprintf(out, n, "%s Boss Rush HUD: %s", mk, g_rushCfg.hud ? "ON" : "OFF");
     else if (item == kItRushHudPos) snprintf(out, n, "%s HUD position: < %s >", mk, brush::HudPosName(g_rushCfg.hudPos));
+    else if (item == kItRushHudX || item == kItRushHudY) {
+        char v[24]; brush::HudPlaceText(item == kItRushHudX ? RushPlace().x : RushPlace().y, v, sizeof v);
+        snprintf(out, n, "%s HUD %s: < %s >   A: default", mk, item == kItRushHudX ? "left/right" : "up/down", v);
+    } else if (item == kItRushHudScale) snprintf(out, n, "%s HUD size: < %d %% >", mk, RushPlace().scale);
     else if (item == kItRushEdit) snprintf(out, n, "%s Edit custom run (%d boss%s)   A: open", mk, (int)g_rushCfg.custom.size(), g_rushCfg.custom.size() == 1 ? "" : "es");
     else if (item == kItRushNow) {
         const brush::Entry* e = r.Current();
@@ -296,6 +303,9 @@ const char* RushFooter(int item) {
         return f;
     }
     if (item == kItRushHud) return "The run's own HUD, drawn in the game's frame: run timer, boss k/N and name, the boss's timer, difficulty, the live speed event, 'Next: <boss> in N', the last splits, and an end-of-run card with every split. Saved.";
+    if (item == kItRushHudX) return "Where the Boss Rush HUD sits across the screen (its right edge): 0% = left edge, 100% = right edge. 1% steps, as the Style meter's row. A: back to the default top-right place. Applies at once. Saved ([BossRush] HudX).";
+    if (item == kItRushHudY) return "Where the Boss Rush HUD sits down the screen (its top): 0% = top, 100% = bottom. 1% steps, as the Style meter's row. A: back to the default place. Applies at once. Saved ([BossRush] HudY).";
+    if (item == kItRushHudScale) return "Size of the Boss Rush HUD during a run, the Style meter size steps (50 - 200 %). A: 100 %. Applies at once. Saved ([BossRush] HudScale).";
     if (item == kItRushHudPos) return "Where the HUD sits: Left (under the health bars), Right (under the corner note) or Top centre. Never over the game's bottom HUD. Saved.";
     if (item == kItRushEdit) return "Pick your own bosses and their order (up to 96). Saved beside the mod (Nioh3BossRematch_bossrush.txt).";
     if (item == kItRushNow) return "Run timer: from the start of the run. Each boss's time runs from the previous kill (loading included).";
@@ -468,6 +478,7 @@ int RushAct(int item) {
         g_uiPages.Back(g_sel);
         return 1;
     }
+    if (item == kItRushHudX || item == kItRushHudY || item == kItRushHudScale) { g_confirm = -9; RushChange(item, 0); return 1; }  // A: the default
     if (item == kItRushHud || item == kItRushHudPos || item == kItRushCopy) {
         if (item != kItRushCopy) { g_confirm = -9; RushChange(item, 0); return 1; }
         const auto src = RushListIds(g_rushCopySrc);
@@ -614,6 +625,17 @@ bool RushChange(int item, int dir) {
         char w[64];
         snprintf(w, sizeof w, "Boss Rush HUD: %s.", brush::HudPosName(g_rushCfg.hudPos));
         RushSetMsgSaved(w);
+        return true;
+    }
+    if (item == kItRushHudX || item == kItRushHudY || item == kItRushHudScale) {  // test11 (user 02:28): Style Meter's place / size steps
+        RushPlace();
+        g_rushPlace = brush::HudPlaceStep(g_rushPlace, item == kItRushHudX ? 0 : item == kItRushHudY ? 1 : 2, dir);
+        RushPlaceSave();
+        char v[24], w[96];
+        if (item == kItRushHudScale) snprintf(w, sizeof w, "HUD size %d %%. Saved.", g_rushPlace.scale);
+        else { brush::HudPlaceText(item == kItRushHudX ? g_rushPlace.x : g_rushPlace.y, v, sizeof v); snprintf(w, sizeof w, "HUD %s %s. Saved.", item == kItRushHudX ? "left/right" : "up/down", v); }
+        snprintf(g_msg, sizeof g_msg, "%s", w);
+        Log("BossRush: HUD place x %d y %d size %d %% (menu)", g_rushPlace.x, g_rushPlace.y, g_rushPlace.scale);
         return true;
     }
     if (item == kItRushCopy) {

@@ -3,6 +3,7 @@
 #include "../common/xinput_raw.h"
 #include "../common/card_confirm.h"  // 2.0.16-test11: the result card's confirm read, shared with Boss Rush's end card
 #include "../shared/result_card.h"   // 2.0.16-test11: the card's pop-up timing and dismiss rule, shared with Boss Rush's end card
+#include "../shared/hud_place.h"     // 2.0.16-test11: the meter's place rule, shared with the Boss Rush HUD
 #include "../shared/bm_api.h"  // Nioh3BossRematch_BossMatch. Missing export: scoring stays, no result card (TASK #196044).
 // human #126496 / #126502: style meter, game side. Included by training.c after frame_meter_game.h. Scoring: style_meter.h (tests/style_meter_test.c).
 // Runs from the FRAMEPROBE pump (FpTick, game thread, FpLock held): SmCapture before FmFeed, SmFeed after it. Not tied to Training / Practice:
@@ -2167,8 +2168,8 @@ static DWORD WINAPI SmThread(LPVOID p) {
         const SmCanvas cv = SmCanvasGeom(cr.bottom, g_cfg_sm_pops); const SmGeo g = cv.g;
         // human: default place top left, below the game's health / Ki bars and the FPS counter, away from the fight: box right edge at 200/1000
         // of the width (room for the widest pop-ups), letter centre at 270/1000 of the height
-        const int rx = g_cfg_sm_x >= 0 ? cr.right * g_cfg_sm_x / 1000 : cr.right * SM_DEF_X / 1000;
-        const int cy = g_cfg_sm_y >= 0 ? cr.bottom * g_cfg_sm_y / 1000 : cr.bottom * SM_DEF_Y / 1000;
+        const int rx = N3PlaceAnchor(cr.right, g_cfg_sm_x, cr.right * SM_DEF_X / 1000);  // shared/hud_place.h (the Boss Rush HUD uses the same)
+        const int cy = N3PlaceAnchor(cr.bottom, g_cfg_sm_y, cr.bottom * SM_DEF_Y / 1000);
         const int left = o.x + rx - g.w, top = o.y + cy - (int)(SM_LETTER_H_1080P * SM_LK * SM_SIZE_K * (float)cr.bottom / 1080.f * (float)g_cfg_sm_scale / 100.f) / 2 - g.pad;
         RECT want_r = {left - cv.mx, top - cv.my, left - cv.mx + cv.w, top - cv.my + cv.h};  // same meter position, margin around it
         const int rank = (int)g_sm_rank, gauge = (int)g_sm_gauge;
