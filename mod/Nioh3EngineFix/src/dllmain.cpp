@@ -2077,7 +2077,7 @@ DWORD WINAPI Worker(LPVOID) {
     static_assert(N3KB_STAMP == gen::kBuildTimestamp && N3KB_SIZE_STEAM == gen::kBuildSizeOfImage, "known_build.h vs patches.json");
     if (buildKind == N3KB_STRIPPED) Log("known-stripped: v2.02 code without the Steam DRM wrapper (SizeOfImage %zX, 7 sections at the Steam RVAs, .text sha matches)", (size_t)nt->OptionalHeader.SizeOfImage);
     Log("Nioh3.exe at %p: TimeDateStamp %08lX SizeOfImage %zX -> %s", g_base, nt->FileHeader.TimeDateStamp, g_imageSize,
-        known ? "known build (DLC2)" : "UNKNOWN BUILD");
+        known ? "known build (3.00.02)" : nt->FileHeader.TimeDateStamp >= 0x6B1FC343ul ? "OTHER BUILD (DLC2 layout: game addresses by pattern)" : "UNKNOWN BUILD (older than 3.00.01)");
     // every fixed game address goes through Grva() (gamerva.h): identity here on v2.02, pattern lookup on another build
     gamerva::Init((uintptr_t)g_base, known, &Log);
     updatecheck::SetGameBuild(nt->FileHeader.TimeDateStamp, N3KB_STAMP, known);  // #330: menu note when Nioh 3 is older/newer than the fixes target
@@ -2627,7 +2627,8 @@ DWORD WINAPI Worker(LPVOID) {
         wkDone = run("WK", v, ok);
     }
 
-    // ---- EXPERIMENTAL CPU-power patches (ini default 0). Known build only: the caves use v2.02 engine offsets.
+    // ---- EXPERIMENTAL CPU-power patches (ini default 0). The caves use the DLC2 engine offsets (3.00.01 = 3.00.02 layout);
+    // on another build a group runs only when its sites and deps are found by pattern (patcher::Resolve / DepsOk).
     // Each group: every site found + original bytes + its patches.json deps, then one frozen write (ApplyBatch).
     bool exDone[menu::kNumExp] = {};
     auto findItem = [&](const char* id) -> Item* {
@@ -2807,6 +2808,18 @@ DWORD WINAPI Worker(LPVOID) {
         auto wake = kb ? GetProcAddress(kb, "WakeByAddressAll") : nullptr;
         if (!wait || !wake) Log("W6: WaitOnAddress/WakeByAddressAll not available - skipped");
         exDone[menu::kExpW6] = expGroup("W6", wait && wake, [&]() {
+            if (!known) {  // #anybuild: the replaced call (xor ecx,ecx ; call [rip+x]) must still be Sleep(0) on another build
+                Item* w = findItem("W6");
+                const uint8_t* c = w ? w->addr + 2 : nullptr;  // FF 15 disp32
+                void* const* slot = c && c[0] == 0xFF && c[1] == 0x15 ? reinterpret_cast<void* const*>(c + 6 + *(const int32_t*)(c + 2)) : nullptr;
+                HMODULE k32 = GetModuleHandleW(L"kernel32.dll");
+                void* sleepFn = k32 ? reinterpret_cast<void*>(GetProcAddress(k32, "Sleep")) : nullptr;
+                if (!slot || !InModule((uintptr_t)slot) || !sleepFn || *slot != sleepFn) {
+                    Log("W6: the replaced call is not KERNEL32 Sleep on this game build - skipped");
+                    PSkip_Off("EngineFix", "W6", "W6");
+                    return false;
+                }
+            }
             g_waitOnAddress = wait;
             w6_wakeAll = (uint64_t)(uintptr_t)wake;
             g_w6SpinTicks = (int64_t)cfg.w6SpinUs * qf.QuadPart / 1000000;

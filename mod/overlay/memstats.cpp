@@ -618,7 +618,9 @@ char g_iatMod[64] = "?";
 bool HookCreateDeviceIat() {
     if (g_iatDone) return true;
     if (!g_iat || !g_base) return false;
-    void** slot = reinterpret_cast<void**>(g_base + Grva(kRvaIatCreateDevice));
+    const uint32_t slotRva = Grva(kRvaIatCreateDevice);  // import directory by name: safe before decryption
+    if (!slotRva) return false;  // import not in this exe: never read / hook the PE header
+    void** slot = reinterpret_cast<void**>(g_base + slotRva);
     void* cur = nullptr;
     __try {
         cur = *slot;

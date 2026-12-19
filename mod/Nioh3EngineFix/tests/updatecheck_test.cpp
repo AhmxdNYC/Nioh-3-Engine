@@ -175,6 +175,7 @@ int main(){
  CHECK(std::string(GameBuildNotice(0x6B223E95ul,0x6B223E95ul,true))=="");
  CHECK(std::string(GameBuildNotice(0x6B1FC343ul,0x6B223E95ul,false))=="Nioh 3 is out of date (3.00.01): fixes run where this version supports them");
  CHECK(std::string(GameBuildNotice(0x6A000000ul,0x6B223E95ul,false))=="Nioh 3 is out of date: update it in Steam to turn on all fixes");
+ CHECK(std::string(GameBuildNotice(0x6B200000ul,0x6B223E95ul,false))=="Nioh 3 is out of date: fixes run where this version supports them");  // #anybuild: a DLC2 build between 3.00.01 and 3.00.02
  CHECK(std::string(GameBuildNotice(0x6C000000ul,0x6B223E95ul,false))=="Nioh 3 is newer than this mod: fixes run where this version supports them");
  CHECK(std::string(GameBuildNotice(0x6B223E95ul,0x6B223E95ul,false))=="");  // same stamp, other size: a repack, no version claim
  CHECK(GameBuildNoticeMissing(0x6B1FC343ul,0x6B223E95ul,false,"")=="Nioh 3 is out of date (3.00.01): all fixes run, but update it in Steam when you can");
