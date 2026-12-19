@@ -192,12 +192,14 @@ bool RushDrawEnd(const N3RushHud& hd, unsigned W, unsigned H) {
     const int blur = rushhud::Px((float)rushhud::kTitleBlur, u) < 1 ? 1 : rushhud::Px((float)rushhud::kTitleBlur, u);
     HFONT fTag = RushFont(rushhud::FontPx(rushhud::kEndTagPx, u), FW_BOLD, false, L"Georgia");
     HFONT fStats = RushFont(rushhud::FontPx(rushhud::kEndStatsPx, u), FW_NORMAL, true, L"Georgia");
+    HFONT fNote = t.note[0] ? RushFont(rushhud::FontPx(rushhud::kEndNotePx, u), FW_NORMAL, true, L"Georgia") : nullptr;
     int titlePx = rushhud::FontPx(rushhud::kEndTitlePx, u);
     HFONT fTitle = RushFont(titlePx, FW_BOLD, true, L"Palatino Linotype");
     RushMask mk[rushhud::kEndElems];
     wchar_t ws[160];
     int n = RushWide(t.tag, ws, 160); RushRender(dc, fTag, ws, n, rushhud::Px((float)rushhud::kEndTagTrack, u), 0, mk[rushhud::kETag]);
     n = RushWide(t.stats, ws, 160); RushRender(dc, fStats, ws, n, 0, 0, mk[rushhud::kEStats]);
+    if (fNote) { n = RushWide(t.note, ws, 160); RushRender(dc, fNote, ws, n, 0, 0, mk[rushhud::kENote]); }
     n = RushWide(t.title, ws, 160);
     {
         HGDIOBJ of = SelectObject(dc, fTitle);
@@ -232,6 +234,8 @@ bool RushDrawEnd(const N3RushHud& hd, unsigned W, unsigned H) {
         }
         if (const RushMask& k = mk[rushhud::kEStats]; k.px && L.e[rushhud::kEStats].on)
             SmPopOver(px, L.bw, L.bh, k.px, k.w, k.h, L.e[rushhud::kEStats].x - L.bx - k.mx, L.e[rushhud::kEStats].y - L.by - k.my, L.shadow, rushhud::kValue, nullptr, 1.0f);
+        if (const RushMask& k = mk[rushhud::kENote]; k.px && L.e[rushhud::kENote].on)  // "New best!" (Boss Rush records)
+            SmPopOver(px, L.bw, L.bh, k.px, k.w, k.h, L.e[rushhud::kENote].x - L.bx - k.mx, L.e[rushhud::kENote].y - L.by - k.my, L.shadow, rushhud::kGoldPop, nullptr, 1.0f);
         if (t.segs > 0) {  // the segmented bar: one segment per boss, cleared gold, died red, the rest a dark track
             const int bx = L.barX - L.bx, by = L.barY - L.by, one = L.barW / t.segs > 1 ? 1 : 0;
             RushRect(px, L.bw, L.bh, bx - 1, by - 1, L.barW + 2, L.barH + 2, 0x0A0606u, 235);
@@ -247,7 +251,7 @@ bool RushDrawEnd(const N3RushHud& hd, unsigned W, unsigned H) {
         }
         g_rushDrawn = {0, L.bx, L.by, L.bw, L.bh, (int)W, (int)H, true};
     }
-    DeleteObject(fTag); DeleteObject(fStats); DeleteObject(fTitle);
+    DeleteObject(fTag); DeleteObject(fStats); DeleteObject(fTitle); if (fNote) DeleteObject(fNote);
     DeleteDC(dc);
     return ok;
 }
@@ -271,7 +275,14 @@ void RushHudPublish(const N3RushHud* h) {
 }
 
 int RushHudSet(const N3RushHud* h) {
-    if (h && (h->size < sizeof(N3RushHud) || h->version < 1)) return 0;
+    if (h && (h->size < N3RUSHHUD_V1_SIZE || h->version < 1)) return 0;
+    static N3RushHud full;  // an older sender's snapshot, its newer fields zero (one publisher thread)
+    if (h && h->size < sizeof(N3RushHud)) {
+        memset(&full, 0, sizeof full);
+        memcpy(&full, h, h->size);
+        full.size = sizeof full;
+        h = &full;
+    }
     AcquireSRWLockExclusive(&g_rushHudLock);
     if (h && h->mode != N3HUD_HIDE) { g_rushHud = *h; g_rushHudStamp = GetTickCount64(); }
     else { g_rushHud.mode = N3HUD_HIDE; g_rushHudStamp = 0; }

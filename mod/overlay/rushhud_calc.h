@@ -7,7 +7,8 @@
 //   left the boss name ("Next: <boss>" between bosses) in the Style Meter's pop-up text (21 px Georgia heavy italic, warm gold, black
 //   +2,+2 shadow) and above the name a small tracked gold "BOSS RUSH".
 //   End screen (Design B): centred across the screen on a soft dark band, small tracked "BOSS RUSH", a large orange-red "Cleared!"
-//   ("Defeated" / the end reason otherwise), "x/y bosses · time · deaths" under it and a segmented bar (one segment per boss).
+//   ("Defeated" / the end reason otherwise), "x/y bosses · time · deaths" under it and a segmented bar (one segment per boss); under the
+//   bar, only when a Boss Rush record was beaten, a small "New best!" (N3RushHud.note, 14 px italic, the pop-up gold).
 #pragma once
 #include <cstdint>
 #include <cstdio>
@@ -24,6 +25,8 @@ constexpr int kNamePx = 21, kNumPx = 32, kLabelPx = 12, kTagPx = 11, kTagTrack =
 constexpr float kEndCy = 380.0f;                               // end screen centre line
 constexpr int kEndTagPx = 14, kEndTagTrack = 6, kEndTitlePx = 84, kEndStatsPx = 18;
 constexpr float kEndTagDy = -104.0f, kEndTitleBaseDy = 1.0f, kEndStatsDy = 46.0f, kEndBarDy = 82.0f, kEndBarW = 280.0f, kEndBarH = 5.0f;
+constexpr int kEndNotePx = 14;
+constexpr float kEndNoteDy = 92.0f;                            // "New best!": its cell top, just under the bar, inside the band
 // the title's baseline: the mock draws it 'mm' at cy - 18 with Palatino Linotype BI 84 px (FreeType ascent 62, descent 24) -> baseline
 // cy - 18 + (62 - 24) / 2 = cy + 1. Placed by baseline because GDI's cell metrics for Palatino differ (cell-centred sat 14 px low).
 constexpr float kBandUp = 120.0f, kBandDown = 110.0f;          // the soft band: centre line -120 .. +110
@@ -124,12 +127,13 @@ inline RunLayout PlaceRun(unsigned W, unsigned H, const Meas* m) {
 }
 
 // ---- end screen (Design B) ----
-enum { kETag = 0, kETitle, kEStats, kEndElems };
+enum { kETag = 0, kETitle, kEStats, kENote, kEndElems };
 enum { kSegPending = 0, kSegCleared = 1, kSegDied = 2 };
 struct EndText {
     char tag[16] = "BOSS RUSH";
     char title[32] = "";
     char stats[128] = "";
+    char note[32] = "";      // "" = no line
     int segs = 0;
     int seg[kMaxSegs] = {};
 };
@@ -150,6 +154,7 @@ inline bool BuildEndText(const N3RushHud& h, EndText& t) {
     // 2.0.16-test6: a run played with the player's Infinite health / Can't die on says so (h.infHp, N3HUD_INFHP_* bits)
     const char* inf = (h.infHp & N3HUD_INFHP_ON) ? "   \xC2\xB7   infinite health" : (h.infHp & N3HUD_INFHP_CANTDIE) ? "   \xC2\xB7   can't die" : "";
     snprintf(t.stats, sizeof t.stats, "%d/%d bosses   \xC2\xB7   %s   \xC2\xB7   %s%s", h.cleared, h.total, tm, d, inf);
+    snprintf(t.note, sizeof t.note, "%.*s", (int)sizeof h.note - 1, h.note);  // an older sender's snapshot reaches here with it zeroed (RushHudSet)
     t.segs = h.total < 0 ? 0 : h.total > kMaxSegs ? kMaxSegs : h.total;
     for (int i = 0; i < t.segs; ++i)
         t.seg[i] = i < n && h.split[i].state == N3HUD_SPLIT_CLEARED ? kSegCleared : i < n && h.split[i].state == N3HUD_SPLIT_DIED ? kSegDied : kSegPending;
@@ -180,6 +185,7 @@ inline EndLayout PlaceEnd(unsigned W, unsigned H, const Meas* m) {
     if (m[kETag].w > 0) L.e[kETag] = {cx - m[kETag].w / 2, cy + Px(kEndTagDy, u), m[kETag].w, m[kETag].h, true};
     if (m[kETitle].w > 0) L.e[kETitle] = {cx - m[kETitle].w / 2, cy + Px(kEndTitleBaseDy, u) - m[kETitle].asc, m[kETitle].w, m[kETitle].h, true};
     if (m[kEStats].w > 0) L.e[kEStats] = {cx - m[kEStats].w / 2, cy + Px(kEndStatsDy, u), m[kEStats].w, m[kEStats].h, true};
+    if (m[kENote].w > 0) L.e[kENote] = {cx - m[kENote].w / 2, cy + Px(kEndNoteDy, u), m[kENote].w, m[kENote].h, true};
     L.barW = Px(kEndBarW, u); L.barH = Px(kEndBarH, u); if (L.barH < 2) L.barH = 2;
     L.barX = cx - L.barW / 2; L.barY = cy + Px(kEndBarDy, u);
     L.bandY0 = cy - Px(kBandUp, u); L.bandY1 = cy + Px(kBandDown, u);
@@ -209,7 +215,7 @@ inline uint64_t Key(const N3RushHud& h, unsigned W, unsigned H) {
         mix(t.tag, sizeof t.tag); mix(t.name, sizeof t.name); mix(t.num, sizeof t.num); mix(t.label, sizeof t.label); const uint8_t r = t.ramp; mix(&r, 1);
     } else if (h.mode == N3HUD_SUMMARY) {
         EndText t; BuildEndText(h, t);
-        mix(t.tag, sizeof t.tag); mix(t.title, sizeof t.title); mix(t.stats, sizeof t.stats); mix(&t.segs, sizeof t.segs); mix(t.seg, sizeof t.seg);
+        mix(t.tag, sizeof t.tag); mix(t.title, sizeof t.title); mix(t.stats, sizeof t.stats); mix(t.note, sizeof t.note); mix(&t.segs, sizeof t.segs); mix(t.seg, sizeof t.seg);
     }
     mix(&h.mode, sizeof h.mode); mix(&W, sizeof W); mix(&H, sizeof H);
     return k;

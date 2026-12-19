@@ -129,6 +129,9 @@ int main() {
         h.outcomeText[0] = 0; CHECK(BuildEndText(h, t) && !std::strcmp(t.title, "Run ended"));
         h.runMs = 3723000; CHECK(BuildEndText(h, t) && std::strstr(t.stats, "1:02:03"));
         h.total = 200; h.nSplits = 96; CHECK(BuildEndText(h, t) && t.segs == kMaxSegs);
+        CHECK(!t.note[0]);  // no record beaten: no line
+        std::snprintf(h.note, sizeof h.note, "New best!"); CHECK(BuildEndText(h, t) && !std::strcmp(t.note, "New best!"));
+        std::memset(h.note, 'x', sizeof h.note); CHECK(BuildEndText(h, t) && std::strlen(t.note) == sizeof h.note - 1);  // not terminated: cut
         h.mode = N3HUD_RUN; CHECK(!BuildEndText(h, t));
     }
     // ---- end places: 1920x1080 = the mock ----
@@ -142,6 +145,12 @@ int main() {
         CHECK(!Overlap(L.e[kETag], L.e[kETitle]) && !Overlap(L.e[kETitle], L.e[kEStats]) && L.e[kEStats].y + L.e[kEStats].h <= L.barY);
         CHECK(L.bx == 0 && L.bw == 1920 && L.by <= L.bandY0 && L.by + L.bh >= L.barY + L.barH && L.by + L.bh <= 1080);
         CHECK(BandAlpha(0, 1920) == 0 && BandAlpha(960, 1920) == 150 && BandAlpha(480, 1920) == 75 && BandAlpha(1919, 1920) == 0);
+        CHECK(!L.e[kENote].on);  // no "New best!": nothing placed
+        m[kENote] = {86, 17, 13};  // "New best!" 14 px Georgia italic
+        const EndLayout N = PlaceEnd(1920, 1080, m);
+        CHECK(N.e[kENote].on && N.e[kENote].y == 472 && N.e[kENote].x + N.e[kENote].w / 2 == 960);
+        CHECK(N.e[kENote].y >= N.barY + N.barH && N.e[kENote].y + N.e[kENote].h <= N.bandY1);  // under the bar, inside the band
+        CHECK(N.by + N.bh >= N.e[kENote].y + N.e[kENote].h && N.e[kETag].y == L.e[kETag].y && N.barY == L.barY);  // nothing else moves
     }
     {
         const unsigned sz[][2] = {{1280, 720}, {1920, 1080}, {2560, 1440}, {3840, 2160}, {5120, 1440}, {7680, 2160}};
@@ -163,6 +172,7 @@ int main() {
         b.cleared = 6; CHECK(Key(a, 1920, 1080) != Key(b, 1920, 1080));
         CHECK(Key(a, 1920, 1080) != Key(a, 2560, 1440));
         N3RushHud c = a; c.mode = N3HUD_SUMMARY; CHECK(Key(a, 1920, 1080) != Key(c, 1920, 1080));
+        N3RushHud d = c; std::snprintf(d.note, sizeof d.note, "New best!"); CHECK(Key(c, 1920, 1080) != Key(d, 1920, 1080));  // the line appears: redraw
     }
     std::printf("rushhud: %d checks, %d failed\n", g_checks, g_fail);
     return g_fail ? 1 : 0;
