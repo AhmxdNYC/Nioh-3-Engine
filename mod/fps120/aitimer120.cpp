@@ -12,6 +12,7 @@
 #include "aitimer120_thunk.h"
 #include "../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
 #include "aistepreal_calc.h"
+#include "aisteptime_calc.h"
 #include "aiclock120_calc.h"
 #include "../Nioh3EngineFix/src/ailog_calc.h"
 
@@ -97,7 +98,24 @@ RUNTIME_FUNCTION g_realFn{};    // unwind entry of the Real thunk
 bool g_realOn = false;          // AiStepReal installed (the step-int slot is read by the three truncation sites)
 
 bool g_aiLog = false;  // AiLog installed (ailog_calc.h)
-void AiLogObserve(void* chr, float stock, float real, int n);
+void AiLogObserve(void* chr, float stock, float real, int n, const aisteptime::Out* st = nullptr);
+
+// ---- AiStepTime (GH #290, aisteptime_calc.h): the approach-rate divide uses the measured time since the character's
+// previous AI step instead of 2 x the current frame's time ----
+bool g_stepTime = false;                     // [General] AiStepTime (default 1) and the Rate site installed
+int64_t g_qpf = 0;
+aisteptime::Ent g_stTab[aisteptime::kTab];
+aisteptime::ClassSite g_cls;                 // the class code after the divide (thresholds / mode / value-6 fields), decoded
+volatile long g_stN[8] = {};                 // steps per aisteptime::Src
+volatile LONG64 g_stRaw = 0, g_stEst = 0, g_stDiff = 0;  // measured steps: sums of raw / estimate / |raw - est| in 1/1000 units
+void StepTimeCount(const aisteptime::Out& o, float est) {
+    InterlockedIncrement(&g_stN[o.src & 7]);
+    if (o.src != aisteptime::kMeasured) return;
+    const float d = o.raw > est ? o.raw - est : est - o.raw;
+    InterlockedExchangeAdd64(&g_stRaw, (LONG64)(o.raw * 1000.0f));
+    InterlockedExchangeAdd64(&g_stEst, (LONG64)(est * 1000.0f));
+    InterlockedExchangeAdd64(&g_stDiff, (LONG64)(d * 1000.0f));
+}
 
 // ---- AiClock120 (GH #333, aitimer120_thunk.h BuildClock) ----
 bool g_clockOn = false;             // the Clock thunk is patched in: every AI step writes the clock slot
@@ -129,12 +147,21 @@ float AiStepReal(void* chr) {
     const uintptr_t interval = (uintptr_t)t_ai.interval;
     const float perFrame = *(const float*)((const uint8_t*)chr + 0x8FC);
     const float s = aistepreal::RealStep(stock, perFrame, interval);
-    const int n = aistepreal::Whole(g_tab, chr, s, GetTickCount());
+    const uint32_t ms = GetTickCount();
+    const int n = aistepreal::Whole(g_tab, chr, s, ms);
+    aisteptime::Out o;
+    o.len = s;
+    if (g_stepTime) {  // GH #290: every step stamps the character's time; a half-rate step divides by the measured length
+        LARGE_INTEGER q;
+        QueryPerformanceCounter(&q);
+        o = aisteptime::Step(g_stTab, chr, s, stock, interval, q.QuadPart, g_qpf, ms);
+        if (interval == 2) StepTimeCount(o, s);
+    }
     t_ai.stepInt = (1ull << 32) | (uint32_t)n;
-    t_ai.stepReal = RealBits(s);
+    t_ai.stepReal = RealBits(o.len);
     if (n != (int)stock) InterlockedIncrement(&g_realSteps);
     SetClock(chr, stock, n);
-    if (g_aiLog) AiLogObserve(chr, stock, s, n);
+    if (g_aiLog) AiLogObserve(chr, stock, s, n, &o);
     return s;
 }
 
@@ -249,13 +276,17 @@ ailog::Snap ReadSnap(uintptr_t chr, uintptr_t player) {
         int clk = 0;
         if (Rd(C + g_clockField, clk)) s.clk = clk;
     }
+    if (g_cls.ok)  // GH #290: the class thresholds + approach mode, at the offsets the class code itself uses
+        s.thrOk = Rd(C + g_cls.thrFast, s.thr0) && Rd(C + g_cls.thrClose, s.thr1) && Rd(C + g_cls.thrLeave, s.thr2) &&
+                  Rd(C + g_cls.mode, s.am);
     float a[3], b[3];
     if (player && ReadPos(chr, a) && ReadPos(player, b)) s.dist = ailog::Dist(a, b);
     s.ok = true;
     return s;
 }
 // Called on the AI thread for every AI step with the step values; cheap when the character was sampled < 100 ms ago.
-void AiLogObserve(void* chr, float stock, float real, int n) {
+// st = AiStepReal's divide length for this step (GH #290; null = AiStepLog: no AiStepReal).
+void AiLogObserve(void* chr, float stock, float real, int n, const aisteptime::Out* st0) {
     if (g_logCapped) return;
     const uint32_t ms = GetTickCount();
     if (!TryAcquireSRWLockExclusive(&g_aiLogLock)) return;  // another AI thread is logging: skip this sample
@@ -272,6 +303,12 @@ void AiLogObserve(void* chr, float stock, float real, int n) {
         sl = freeSl;
     }
     if (sl) sl->steps.Add(stock);
+    if (sl && st0 && g_cls.ok) {  // GH #290: the previous step's approach speed, from value 6 the game stored ([C+1018h])
+        uintptr_t ai = 0, C = 0;
+        int pd6 = 0;
+        if (Rd((uintptr_t)chr + 0x3B0, ai) && Rd(ai + 0x50, C) && Rd(C + g_cls.pd6, pd6))
+            sl->rate.Add(pd6, n, st0->len, real, g_rateOn, &aistepreal::RealRate, &aistepreal::StockRate);
+    }
     if (sl && (!sl->seen || ms - sl->lastRead >= ailog::kSampleMs)) {
         sl->lastRead = ms;
         const uintptr_t player = PlayerChr();
@@ -295,6 +332,15 @@ void AiLogObserve(void* chr, float stock, float real, int n) {
                 st.frames = (int)t_ai.interval;
                 sl->steps.Fill(st);
                 sl->steps = ailog::StepStats{};
+                if (st0 && g_cls.ok) {  // GH #290
+                    st.rate = true;
+                    st.len = st0->len;
+                    st.raw = st0->raw;
+                    st.src = st0->src;
+                    st.est = real;
+                    sl->rate.Fill(st);
+                    sl->rate.Reset();
+                }
                 ailog::Rates r;
                 uintptr_t fo = 0;
                 int fps = 0;
@@ -304,7 +350,7 @@ void AiLogObserve(void* chr, float stock, float real, int n) {
                 if (g_info.tgCap) r.tgCap = *g_info.tgCap;
                 if (g_info.tgState) r.tgState = *g_info.tgState;
                 const float dd = sl->lastDist >= 0.0f && now.dist >= 0.0f ? now.dist - sl->lastDist : 0.0f;
-                char line[640];  // #196781: + the sp tail
+                char line[900];  // #196781: + the sp tail; GH #290: + the rate segment (tests/ailog_test.cpp worst case)
                 int len = ailog::Format(line, sizeof line, why, (uintptr_t)chr, now, dd, st, r, g_logBudget.dropped, sl->flips);
                 if (len < 0) len = 0;
                 if ((size_t)len >= sizeof line) len = (int)sizeof line - 1;
@@ -390,12 +436,40 @@ DWORD WINAPI Watch(void*) {
     }
 }
 
+// GH #290: once a minute while half-rate steps run, how their divide length was chosen (AISTEPREAL key line)
+void StepTimeLine() {
+    static long last[8] = {};
+    static LONG64 lr = 0, le = 0, ld = 0;
+    long d[8];
+    long all = 0;
+    for (int i = 0; i < 8; ++i) {
+        const long v = g_stN[i];
+        d[i] = v - last[i];
+        last[i] = v;
+        all += d[i];
+    }
+    const LONG64 r = g_stRaw, e = g_stEst, df = g_stDiff;
+    const double m = d[aisteptime::kMeasured] > 0 ? 1000.0 * d[aisteptime::kMeasured] : 1.0;
+    const double raw = (double)(r - lr) / m, est = (double)(e - le) / m, diff = (double)(df - ld) / m;
+    lr = r, le = e, ld = df;
+    if (!all) return;
+    g_log("AISTEPREAL: step time 60 s: %ld half-rate AI steps; %ld divided by the measured time since the character's previous "
+          "step (mean %.3f units, old 2-frame estimate %.3f, mean |measured - estimate| %.3f = %.0f%%); kept the estimate: %ld "
+          "first step, %ld out of range, %ld time scale, %ld stock cadence, %ld no slot",
+          all, d[aisteptime::kMeasured], raw, est, diff, est > 0 ? 100.0 * diff / est : 0.0, d[aisteptime::kFirst],
+          d[aisteptime::kRange], d[aisteptime::kScale], d[aisteptime::kSnapped], d[aisteptime::kNoSlot]);
+}
+
 DWORD WINAPI WatchReal(void*) {
     long last = 0;
     bool armed = false;
-    ULONGLONG lastLine = 0;
+    ULONGLONG lastLine = 0, lastStep = GetTickCount64();
     for (;;) {
         Sleep(1000);
+        if (g_stepTime && GetTickCount64() - lastStep >= 60000) {
+            lastStep = GetTickCount64();
+            StepTimeLine();
+        }
         const long n = g_realSteps;
         if (n == last) continue;
         const ULONGLONG now = GetTickCount64();
@@ -575,9 +649,31 @@ void InstallReal(uintptr_t b, const aitimer120_thunk::Layout& L, int real, int r
             rateOk = d >= INT32_MIN && d <= INT32_MAX && codepatch::PatchOrFreeze(site, nb, 8);
         }
         g_rateOn = rateOk;
+        // GH #290: the class code after the divide (thresholds / approach mode / value-6 fields for AiLog), by its own bytes
+        if (rateAt) g_cls = aisteptime::ParseClass((const uint8_t*)rateAt - aisteptime::kClassBack);
+        // GH #290: [General] AiStepTime (default 1; 0 = the 2 x current-frame estimate of 2.0.18 and before, for A/B)
+        const int stIni = (int)GetPrivateProfileIntW(L"General", L"AiStepTime", 1, iniPath);
+        LARGE_INTEGER qf{};
+        QueryPerformanceFrequency(&qf);
+        g_qpf = qf.QuadPart;
+        g_stepTime = rateOk && stIni != 0 && g_qpf > 0;
         if (rateOk) {
             g_log("AISTEPREAL: approach rate +%X installed - [General] AiApproachReal = 1: divides by the step's real length (GH #219)",
                   kRateCheck + 5);
+            if (g_stepTime)
+                g_log("AISTEPREAL: step time on - [General] AiStepTime = %d: a half-rate step's length = the QPC time since that "
+                      "character's previous AI step x its time scale (GH #290), not 2 x the current frame; first step / pause / "
+                      "hitch over 3x / steady 60-120 cadence keep the old estimate; one 'step time 60 s' line a minute", stIni);
+            else
+                g_log("AISTEPREAL: step time off - [General] AiStepTime = 0: a half-rate step's length = 2 x the current frame's "
+                      "time (2.0.18 and before)");
+            if (g_cls.ok)
+                g_log("AISTEPREAL: class site +%X found by pattern: value 6 C+%X, thresholds closing-fast C+%X / closing C+%X / "
+                      "leaving C+%X, approach mode C+%X, class C+%X (AILOG 'rate' fields)",
+                      (unsigned)(rateAt - b - aisteptime::kClassBack), g_cls.pd6, g_cls.thrFast, g_cls.thrClose, g_cls.thrLeave,
+                      g_cls.mode, g_cls.cls);
+            else
+                g_log("AISTEPREAL: class site after +%X not recognised - AILOG lines carry no 'rate' fields", kRateCheck + 5);
         } else if (gate == 1) {
             g_log("AISTEPREAL: approach rate +%X skipped - [General] AiApproachReal = 0: its divide stays stock (A/B, GH #248); "
                   "the 3 timer sites are unchanged", kRateCheck + 5);

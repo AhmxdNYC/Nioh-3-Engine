@@ -266,7 +266,10 @@ extern std::atomic<int> g_plDone;  // 1 = closed (and saved when needed)
 extern std::atomic<int> g_plPhase;  // 0 not ready, 1 open (boot creates are loaded / stored), 2 closed, -1 off
 extern std::atomic<uint64_t> g_plEarly;  // boot creates before the library was ready (not looked up, not stored)
 bool PlTryLoad(int kind, ID3D12Device* self, const void* d, const Key& id, REFIID riid, void** pp);
-void PlStore(int kind, const Key& id, IUnknown* obj);
+void PlStore(int kind, ID3D12Device* self, const Key& id, IUnknown* obj);
+// GH #291: boot creates the library passed over, by reason (psojournal_plskip_calc.h); counted in psojournal.cpp / _pl.cpp
+extern std::atomic<uint64_t> g_plSkipPrep, g_plSkipHr, g_plSkipPhase, g_plSkipLib1, g_plSkipQi, g_plSkipOwner, g_plSkipNewLib,
+    g_plSkipDev;
 DWORD WINAPI PlInitMain(LPVOID p);
 void LogBoot();
 void OnBootDone();

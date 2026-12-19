@@ -14,6 +14,9 @@
 //   atk   = AI attack timer [C+F9Ch] (integer, counts down to the next attack pick)
 //   dist  = distance character -> player (pos +110h), dd = change since this character's previous line
 //   step  = the AI step in 1/60 s units: stock (27EC38), real (AiStepReal), n (whole units) and frames (1 / 2)
+//   rate  = GH #290: the approach-rate divide of the previous step: v = the per-step speed the class code compared, was = the
+//           same distance change over the old per-frame estimate, the class thresholds [C+194h/198h/19Ch] + approach mode
+//           [C+1AECh], len = the length divided by (src qpc = measured, else the fallback), raw = measured, est = 2 x [char+8FCh]
 //   fps / TG ticks / TG cap: the measured fps and the engine's logic ticks/s at that moment.
 // One line per character when its action, request, plan or class changes, and one per kBeatMs while it stays within
 // kNearDist of the player. Global budget kLinesPerMin; the lines dropped are counted on the next line.
@@ -81,6 +84,11 @@ struct Snap {
     // (reset on every behaviour change; move / strafe / wait behaviours end when it passes data constants). -1 = not read.
     // AiClock120 makes it count real time at the 120 fps cap; stock it gains fps / 2 per second there.
     int clk = -1;
+    // GH #290: the class thresholds the approach-rate speed is compared with and the approach mode, at the field offsets
+    // decoded from the class code (aisteptime_calc.h ClassSite): closing-fast above thr0 [C+194h], closing above thr1
+    // [C+198h], leaving below thr2 [C+19Ch]; am = [C+1AECh] (0x12 / 0x13 / 0x18: below thr1 is already "leaving").
+    bool thrOk = false;
+    int thr0 = 0, thr1 = 0, thr2 = 0, am = 0;
 };
 
 struct Step {
@@ -89,6 +97,15 @@ struct Step {
     // the stock step of every AI step this character ran since its previous line (#188858: does it alternate?)
     float min = 0, max = 0, mean = 0;
     uint32_t count = 0;
+    // GH #290: the approach-rate divide of this character's last AI step (AiStepReal / AiStepTime): len = the length the
+    // divide used (1/60 s units), est = the old per-frame estimate 2 x [char+8FCh], raw = the QPC-measured length (0 = none),
+    // src = aisteptime::Src of len; v = the per-step speed the class code compared (trunc(d / len) or the game's d / n), was =
+    // the same d over the old estimate; vmin / vmax over vn steps since the previous line. rate = false: none of this.
+    bool rate = false;
+    float len = 0, est = 0, raw = 0;
+    int src = 0;
+    int v = 0, was = 0, vmin = 0, vmax = 0;
+    uint32_t vn = 0;
 };
 
 // Running min / max / sum of a character's stock AI step between two lines.
@@ -110,6 +127,46 @@ struct StepStats {
     }
 };
 
+// GH #290: per-step approach speed of one character. The AI step k reads [C+1018h] = value 6 stored at the end of step k-1,
+// so at step k the previous step's d = pd6(k-1) - pd6(k) and its length / whole units are the ones that step used.
+// (Approximate when the class code was skipped for a step: the same field then just repeats.)
+struct RateTrack {
+    bool have = false;
+    int pd6 = 0, n = 0;
+    float len = 0, est = 0;
+    int v = 0, was = 0, vmin = 0, vmax = 0;
+    uint32_t vn = 0;
+    // pd6 = this step's [C+1018h]; n / len / est = this step's whole units, divide length and old estimate. divide = the
+    // approach-rate site is patched (else the game's own d / n). Returns true when a speed was added.
+    template <class RateFn, class StockFn>
+    bool Add(int nowPd6, int nowN, float nowLen, float nowEst, bool divide, RateFn realRate, StockFn stockRate) {
+        bool got = false;
+        if (have) {
+            const int d = pd6 - nowPd6;
+            v = divide ? realRate(d, n, len) : stockRate(d, n);
+            was = divide ? realRate(d, n, est) : v;
+            if (!vn || v < vmin) vmin = v;
+            if (!vn || v > vmax) vmax = v;
+            ++vn;
+            got = true;
+        }
+        have = true;
+        pd6 = nowPd6;
+        n = nowN;
+        len = nowLen;
+        est = nowEst;
+        return got;
+    }
+    void Fill(Step& st) const {
+        st.v = v;
+        st.was = was;
+        st.vmin = vmin;
+        st.vmax = vmax;
+        st.vn = vn;
+    }
+    void Reset() { vn = 0; }
+};
+
 struct Rates {
     double fps = 0, tgTicks = 0, tgRendered = 0;
     uint32_t tgCap = 0;
@@ -125,7 +182,14 @@ struct Slot {
     float lastDist = -1.0f;
     uint32_t flips = 0;  // steady <-> leaving flips not logged since this character's previous line
     StepStats steps;
+    RateTrack rate;      // GH #290
 };
+
+// aisteptime::Src names (fps120/aisteptime_calc.h; the same order)
+inline const char* SrcName(int s) {
+    static const char* const n[] = {"game", "qpc", "first", "range", "scale", "cadence", "noslot"};
+    return s >= 0 && s < (int)(sizeof n / sizeof n[0]) ? n[s] : "?";
+}
 
 inline const char* ClsName(uint32_t c) {
     switch (c) {
@@ -189,7 +253,7 @@ struct Budget {
 
 inline int Format(char* out, size_t cap, int why, uintptr_t chr, const Snap& s, float dd, const Step& st, const Rates& r,
                   uint32_t dropped, uint32_t flips = 0) {
-    char act[16], req[16], plan[16], step[128], drop[32] = "", flip[24] = "", tmr[340] = "";
+    char act[16], req[16], plan[16], step[288], drop[32] = "", flip[24] = "", tmr[340] = "";
     if (s.act != 0xFFFFFFFF) snprintf(act, sizeof act, "0x%X", s.act); else snprintf(act, sizeof act, "none");
     if (s.req >= 0) snprintf(req, sizeof req, "%d", s.req); else snprintf(req, sizeof req, "none");
     if (s.plan >= 0) snprintf(plan, sizeof plan, "%d", s.plan); else snprintf(plan, sizeof plan, "none");
@@ -197,6 +261,17 @@ inline int Format(char* out, size_t cap, int why, uintptr_t chr, const Snap& s, 
                           : snprintf(step, sizeof step, "%.3f real %.3f n %d", st.stock, st.real, st.n);
     if (st.count && k > 0 && (size_t)k < sizeof step)
         snprintf(step + k, sizeof step - k, " (%u steps min %.3f max %.3f mean %.3f)", st.count, st.min, st.max, st.mean);
+    if (st.rate && k > 0) {  // GH #290: the approach-rate divide, right after the step so the report's line cut keeps it
+        const size_t sk = strlen(step);
+        char thr[48] = "";
+        if (s.thrOk) snprintf(thr, sizeof thr, " thr %d/%d/%d am 0x%X", s.thr0, s.thr1, s.thr2, s.am);
+        if (st.vn)
+            snprintf(step + sk, sizeof step - sk, " | rate v %d was %d (%u steps %d..%d)%s len %.3f %s raw %.3f est %.3f", st.v, st.was,
+                     st.vn, st.vmin, st.vmax, thr, st.len, SrcName(st.src), st.raw, st.est);
+        else
+            snprintf(step + sk, sizeof step - sk, " | rate%s len %.3f %s raw %.3f est %.3f", thr, st.len, SrcName(st.src), st.raw,
+                     st.est);
+    }
     if (dropped) snprintf(drop, sizeof drop, " (+%u lines dropped)", dropped);
     if (flips) snprintf(flip, sizeof flip, " flips %u", flips);
     if (s.tm)  // GH #244: attack-timer holds, appended so the existing fields keep their places

@@ -1,6 +1,9 @@
 // heartbeat.cpp - see heartbeat.h (#192866).
 #include "heartbeat.h"
 
+#ifndef NOMINMAX
+#define NOMINMAX  // osd.h uses std::min / std::max
+#endif
 #include <windows.h>
 #include <psapi.h>
 #include <tlhelp32.h>
@@ -9,8 +12,13 @@
 #include <cstring>
 
 #include "heartbeat_core.h"
+#include "stall_calc.h"
+#include "menu.h"
 #include "../../overlay/perfsnap.h"
+#include "../../overlay/osd.h"
 #include "../../common/ownthreads.h"
+#include "../../loading/loadstats.h"
+#include "../../perf/psojournal.h"
 
 namespace heartbeat {
 namespace {
@@ -89,6 +97,137 @@ void Refresh() {
     g_nThr = n;
 }
 
+// ---- GH #291 STALL lines (stall_calc.h): thread states + load state while no game frame comes for 30 s+ ----
+// SYSTEM_PROCESS_INFORMATION / SYSTEM_THREAD_INFORMATION (x64), only the fields read here
+constexpr ULONG kSpiNext = 0x00, kSpiThreads = 0x04, kSpiHardFaults = 0x10, kSpiPid = 0x50, kSpiSize = 0x100;
+constexpr ULONG kStiSize = 0x50, kStiTid = 0x30, kStiState = 0x44, kStiWait = 0x48;
+using NtQsiFn = LONG(NTAPI*)(ULONG, PVOID, ULONG, PULONG);
+struct Io {
+    ULONGLONG rd = 0, rdOps = 0, proc = 0, wall = 0;  // bytes, ops, process CPU (100 ns), GetTickCount64
+    DWORD faults = 0;
+};
+Io g_io[32];                // one per heartbeat second (ring), for the 30 s before a stall line
+uint32_t g_ioN = 0;
+stall::Watch g_watch;
+ULONGLONG g_upStart = 0;
+Io g_ioRound;               // at the previous stall round
+ULONG g_hardRound = 0;      // process hard faults at the previous round
+stall::Thr g_st[kMaxThreads];
+void* g_spi = nullptr;      // SystemProcessInformation buffer (heartbeat thread only)
+ULONG g_spiCap = 0;
+
+Io ReadIo() {
+    Io o;
+    IO_COUNTERS ic{};
+    if (GetProcessIoCounters(GetCurrentProcess(), &ic)) o.rd = ic.ReadTransferCount, o.rdOps = ic.ReadOperationCount;
+    FILETIME c, e, k, u;
+    if (GetProcessTimes(GetCurrentProcess(), &c, &e, &k, &u)) o.proc = U64(k) + U64(u);
+    PROCESS_MEMORY_COUNTERS pm{};
+    pm.cb = sizeof pm;
+    if (K32GetProcessMemoryInfo(GetCurrentProcess(), &pm, sizeof pm)) o.faults = pm.PageFaultCount;
+    o.wall = GetTickCount64();
+    return o;
+}
+
+// Fills g_st[i].state / .wait from one system snapshot; returns this process's hard faults (0 = unknown)
+ULONG ReadStates(int n) {
+    static NtQsiFn qsi = (NtQsiFn)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQuerySystemInformation");
+    if (!qsi) return 0;
+    for (int tries = 0; tries < 4; ++tries) {
+        ULONG need = 0;
+        if (g_spi) {
+            const LONG st = qsi(5, g_spi, g_spiCap, &need);  // SystemProcessInformation
+            if (st >= 0) break;
+            if (st != (LONG)0xC0000004) return 0;  // not STATUS_INFO_LENGTH_MISMATCH
+            VirtualFree(g_spi, 0, MEM_RELEASE);
+            g_spi = nullptr;
+        }
+        g_spiCap = (need > g_spiCap ? need : g_spiCap ? g_spiCap * 2 : (1u << 20)) + (256u << 10);
+        if (g_spiCap > (64u << 20)) return 0;
+        g_spi = VirtualAlloc(nullptr, g_spiCap, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+        if (!g_spi) return 0;
+        if (tries == 3) return 0;
+    }
+    if (!g_spi) return 0;
+    const uint8_t* p = (const uint8_t*)g_spi;
+    const uint8_t* end = p + g_spiCap;
+    const uintptr_t me = GetCurrentProcessId();
+    for (;;) {
+        if (p + kSpiSize > end) return 0;
+        uintptr_t pid;
+        memcpy(&pid, p + kSpiPid, sizeof pid);
+        ULONG next, nt, hard;
+        memcpy(&next, p + kSpiNext, 4);
+        memcpy(&nt, p + kSpiThreads, 4);
+        memcpy(&hard, p + kSpiHardFaults, 4);
+        if (pid == me) {
+            const uint8_t* t = p + kSpiSize;
+            for (ULONG j = 0; j < nt && t + kStiSize <= end; ++j, t += kStiSize) {
+                uintptr_t tid;
+                ULONG st, wr;
+                memcpy(&tid, t + kStiTid, sizeof tid);
+                memcpy(&st, t + kStiState, 4);
+                memcpy(&wr, t + kStiWait, 4);
+                for (int i = 0; i < n; ++i)
+                    if (g_st[i].tid == (unsigned long)tid) {
+                        g_st[i].state = (int)st;
+                        g_st[i].wait = (int)wr;
+                        break;
+                    }
+            }
+            return hard;
+        }
+        if (!next) return 0;
+        p += next;
+    }
+}
+
+// One round of STALL lines (kind 1 = first, 2 = still). pct = each tracked thread's CPU over the last heartbeat second.
+void StallRound(int kind, bool frameKnown, int ageMs, const float* pct) {
+    if (!g_log) return;
+    const int n = g_nThr;
+    for (int i = 0; i < n; ++i) {
+        g_st[i] = stall::Thr{};
+        g_st[i].tid = g_thr[i].tid;
+        memcpy(g_st[i].name, g_thr[i].name, stall::kNameLen < kNameLen ? stall::kNameLen : kNameLen);
+        g_st[i].name[stall::kNameLen - 1] = 0;
+        g_st[i].pct = pct[i];
+    }
+    const ULONG hard = ReadStates(n);
+    const Io now = ReadIo();
+    const Io from = kind == 1 ? g_io[g_ioN >= 32 ? g_ioN % 32 : 0] : g_ioRound;  // the oldest of the last 32 s, or the previous round
+    const ULONG hard0 = kind == 1 ? 0 : g_hardRound;
+    g_ioRound = now;
+    g_hardRound = hard;
+    const double wallS = from.wall && now.wall > from.wall ? (double)(now.wall - from.wall) / 1000.0 : 0.0;
+    // load state: the game's pause reason (3 = loading), the loader queues + inflates (LoadStats; - when off), the PSO boot list
+    char ld[96] = "loader -";
+    int act[2] = {-1, -1}, pend[2] = {-1, -1};
+    if (loadstats::LoaderQueues(act, pend))
+        snprintf(ld, sizeof ld, "loader A %d/%d B %d/%d infl %d", act[0], pend[0], act[1], pend[1], loadstats::InflatesNow());
+    pj::Stats ps;
+    pj::GetStats(ps);
+    char pso[96];
+    if (ps.mode || ps.pl)
+        snprintf(pso, sizeof pso, "pso boot %s %llu creates%s", ps.bootDone ? "done" : "running", (unsigned long long)ps.bootN,
+                 ps.listPhase == 1 ? " (list running)" : "");
+    else
+        snprintf(pso, sizeof pso, "pso -");
+    const int rnd = g_watch.rounds;
+    g_log("STALL: #%d no game frame for %.0f s (%s) | pause %d menu %d | %s | %s | %.0fs: rd %.1f MB %llu ops, faults %lu hard "
+          "%lu, cpu %.2f cores",
+          rnd, ageMs / 1000.0, frameKnown ? "since the last one" : "none yet since the mod started", menu::GamePauseReason(),
+          menu::IsOpen() ? 1 : 0, ld, pso, wallS, from.wall ? (double)(now.rd - from.rd) / 1048576.0 : 0.0,
+          (unsigned long long)(from.wall ? now.rdOps - from.rdOps : 0), (unsigned long)(from.wall ? now.faults - from.faults : 0),
+          (unsigned long)(hard >= hard0 ? hard - hard0 : 0),
+          wallS > 0 ? (double)(now.proc - from.proc) / 1e7 / wallS : 0.0);
+    char b[300];
+    stall::StateLine(b, 280, g_st, n);
+    g_log("STALL: #%d %s", rnd, b);
+    stall::BusyLine(b, 280, g_st, n, 5, 5);
+    g_log("STALL: #%d %s", rnd, b);
+}
+
 void WriteAt(long long off, const void* p, DWORD n) {
     if (g_file == INVALID_HANDLE_VALUE) return;
     OVERLAPPED ov{};
@@ -123,6 +262,8 @@ DWORD WINAPI Loop(LPVOID) {
     if (GetSystemTimes(&si0, &sk0, &su0)) sIdle0 = U64(si0), sBusy0 = U64(sk0) + U64(su0);
     Refresh();
     ULONGLONG lastRefresh = GetTickCount64(), next = lastRefresh + 1000;
+    g_upStart = lastRefresh;
+    static float pct1[kMaxThreads];  // each tracked thread's CPU over the last second (STALL lines)
     for (;;) {
         const ULONGLONG nowT = GetTickCount64();
         if (nowT < next) { Sleep((DWORD)(next - nowT)); continue; }
@@ -158,6 +299,7 @@ DWORD WINAPI Loop(LPVOID) {
             const ULONGLONG d = t > g_thr[i].last ? t - g_thr[i].last : 0;
             g_thr[i].last = t;
             const float pct = (float)(100.0 * (double)d / (double)dWall);
+            pct1[i] = pct;
             int at = s.nTop < kTop ? s.nTop : kTop;  // insertion into the top-3, highest first
             while (at > 0 && s.top[at - 1].pct < pct) --at;
             if (at >= kTop) continue;
@@ -179,6 +321,29 @@ DWORD WINAPI Loop(LPVOID) {
             s.commitMB = (ms.ullTotalPageFile - ms.ullAvailPageFile) >> 20;
         }
         s.frame = perfsnap::LastFrame(s.frameMs, s.frameAgeMs);
+        // GH #291: a stretch without a game frame -> STALL lines (thread states, load state), and one when frames resume
+        g_io[g_ioN++ % 32] = ReadIo();
+        {
+            // the game's frames (perfsnap, Diagnostics), else the newest hooked Present (osd). Neither seen yet: no STALL lines
+            // (perfsnap / the osd hook may simply be off, and a stall before the first frame is the boot itself).
+            bool fk = s.frame;
+            int age = s.frameAgeMs;
+            if (!fk) {
+                const int64_t lp = osd::LastPresentQpc();
+                if (lp) {
+                    LARGE_INTEGER qn;
+                    QueryPerformanceCounter(&qn);
+                    const double a = (double)(qn.QuadPart - lp) * 1000.0 / (double)(qf.QuadPart > 0 ? qf.QuadPart : 1);
+                    fk = true;
+                    age = a < 0 ? 0 : a > 2e9 ? 2000000000 : (int)a;
+                }
+            }
+            const int ev = fk ? g_watch.Tick(true, age, (uint32_t)(nowT - g_upStart)) : 0;
+            if (ev == 1 || ev == 2) StallRound(ev, true, age, pct1);
+            else if (ev == 3 && g_log)
+                g_log("STALL: frames back after %.0f s without one (%d round(s) of STALL lines)", g_watch.maxAge / 1000.0,
+                      g_watch.rounds);
+        }
 
         char line[kRec + 1];
         FormatRecord(s, line);

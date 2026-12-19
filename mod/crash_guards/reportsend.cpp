@@ -226,16 +226,18 @@ void TailLines(const wchar_t* name, const char* mod, int maxLines, std::vector<s
 // (install lines, max 16) and its newest 4 MB (newest maxLines). They go in the snapshot text as one "-- key log lines --"
 // section (before the settings sections, like the player log), not as events: events are capped at 200 by the site (#174910).
 const char* const kKeyTags[] = {"TOKOYAMI", "KIBREAK", "KIBRK", "KISTART", "KIFINISHER", "FIGHT", "FULLRATE120:", "AISTEPREAL:",
-                                "AITIMER120:", "AICLOCK120:", "PJ:", "GROUPTHINK120:", "GROUPTIMER120:", "TokoyamiLog",
+                                "AITIMER120:", "AICLOCK120:", "AILOG:", "PJ:", "GROUPTHINK120:", "GROUPTIMER120:", "TokoyamiLog",
                                 "POOLOPT:", "DXB:", "DXB", "GPUUP:", "RB:", "WF:", "J2:", "NS:", "PFG:",
-                                "MLM:", "TSQ:", "TSM:", "UTM:", "SFA:", "SFB:", "LRL:", "OPF:", "OBJN:", "VFX:"};
+                                "MLM:", "TSQ:", "TSM:", "UTM:", "SFA:", "SFB:", "LRL:", "OPF:", "OBJN:", "VFX:", "STALL:"};
+// "[time] " stamp skipped: where the tag starts, npos = no stamp end
+size_t TagAt(const std::string& ln) {
+    if (ln.empty() || ln[0] != '[') return 0;
+    const size_t a = ln.find("] ");
+    return a == std::string::npos ? std::string::npos : a + 2;
+}
 bool IsKeyLine(const std::string& ln) {
-    size_t a = 0;
-    if (!ln.empty() && ln[0] == '[') {
-        a = ln.find("] ");
-        if (a == std::string::npos) return false;
-        a += 2;
-    }
+    const size_t a = TagAt(ln);
+    if (a == std::string::npos) return false;
     for (const char* t : kKeyTags) {
         const size_t n = strlen(t);
         if (ln.compare(a, n, t) == 0 && (a + n == ln.size() || ln[a + n] == ' ' || t[n - 1] == ':')) return true;
@@ -246,20 +248,34 @@ bool IsKeyLine(const std::string& ln) {
 // the boot-list timing line, prewarm) come once per launch at boot, in the middle of the POOLOPT / GPUUP / TSQ install lines, so
 // the head/tail split below dropped them (a real 92-key-line log kept the first 15 + last 30; "boot PSO list" and every PL line
 // fell between). They get their own budget, outside maxLines: the first kPjHead + newest kPjTail of them, in log order.
+// GH #290 (v2.0.19): the same for the 120-cap AI lines (AITIMER120: / AISTEPREAL: / AICLOCK120: / AILOG:). Their install lines
+// sit between the POOLOPT boot lines and the DXB / VFX stats, and report #290 lost all of them except the newest AICLOCK120
+// minute lines: the first kAiInstHead (installs, step-time / class-site lines, first AILOG observation) + newest kAiInstTail.
 constexpr size_t kPjHead = 14, kPjTail = 4;
+constexpr size_t kAiInstHead = 12, kAiInstTail = 4;
+// GH #291 (v2.0.19): STALL: lines (heartbeat.cpp, no game frame for 30 s+: thread states + load state) - a long boot stall is
+// at the log head among the install lines, a later one among the stats: first kStallHead + newest kStallTail.
+constexpr size_t kStallHead = 6, kStallTail = 6;
 bool IsPjLine(const std::string& ln) {
-    size_t a = 0;
-    if (!ln.empty() && ln[0] == '[') {
-        a = ln.find("] ");
-        if (a == std::string::npos) return false;
-        a += 2;
-    }
-    return ln.compare(a, 3, "PJ:") == 0;
+    const size_t a = TagAt(ln);
+    return a != std::string::npos && ln.compare(a, 3, "PJ:") == 0;
 }
+bool IsAiInstallLine(const std::string& ln) {
+    const size_t a = TagAt(ln);
+    if (a == std::string::npos) return false;
+    for (const char* t : {"AITIMER120:", "AISTEPREAL:", "AICLOCK120:", "AILOG:"})
+        if (ln.compare(a, strlen(t), t) == 0) return true;
+    return false;
+}
+bool IsStallLine(const std::string& ln) {
+    const size_t a = TagAt(ln);
+    return a != std::string::npos && ln.compare(a, 6, "STALL:") == 0;
+}
+// 0 = the shared head/tail budget, 1 = PJ, 2 = 120-cap AI, 3 = STALL
+int ReservedClass(const std::string& ln) { return IsPjLine(ln) ? 1 : IsAiInstallLine(ln) ? 2 : IsStallLine(ln) ? 3 : 0; }
 void KeyLinesOf(const std::string& data, bool dropFirst, size_t maxLines, std::vector<std::string>& lines) {
-    std::vector<std::string> got;
-    std::vector<std::string> pj;  // PJ: / PL lines, own budget (v2.0.16)
-    std::vector<size_t> pjAt;     // where each PJ line sits among the other key lines (keeps log order)
+    std::vector<std::string> all;
+    std::vector<int> cls;
     size_t start = 0;
     if (dropFirst) {  // a tail read starts mid-line
         const size_t e = data.find('\n');
@@ -271,61 +287,34 @@ void KeyLinesOf(const std::string& data, bool dropFirst, size_t maxLines, std::v
         std::string ln = data.substr(start, e - start);
         while (!ln.empty() && (ln.back() == '\r' || ln.back() == ' ')) ln.pop_back();
         if (IsKeyLine(ln)) {
-            std::string kept = ln.size() > 300 ? ln.substr(0, 300) : ln;
-            if (IsPjLine(ln)) {
-                pj.push_back(std::move(kept));
-                pjAt.push_back(got.size());
-            } else {
-                got.push_back(std::move(kept));
-            }
+            cls.push_back(ReservedClass(ln));
+            all.push_back(ln.size() > 300 ? ln.substr(0, 300) : ln);
         }
         start = e + 1;
     }
-    if (!pj.empty()) {  // keep the first kPjHead + newest kPjTail PJ lines, then merge them back by position
-        std::vector<char> keepPj(pj.size(), 1);
-        if (pj.size() > kPjHead + kPjTail)
-            for (size_t i = kPjHead; i < pj.size() - kPjTail; ++i) keepPj[i] = 0;
-        std::vector<std::string> merged;
-        std::vector<char> isPj;
-        size_t j = 0;
-        for (size_t i = 0; i <= got.size(); ++i) {
-            for (; j < pj.size() && pjAt[j] == i; ++j)
-                if (keepPj[j]) {
-                    merged.push_back(std::move(pj[j]));
-                    isPj.push_back(1);
-                }
-            if (i < got.size()) {
-                merged.push_back(std::move(got[i]));
-                isPj.push_back(0);
-            }
+    // per class: which of its lines stay. Reserved classes: first head + newest tail. Class 0: the usual head/tail cut
+    // (boot install lines at the head so periodic stats never evict them; a tail read keeps only the newest).
+    size_t count[4] = {0, 0, 0, 0};
+    for (int c : cls) ++count[c];
+    const size_t head[4] = {0, kPjHead, kAiInstHead, kStallHead}, tail[4] = {0, kPjTail, kAiInstTail, kStallTail};
+    size_t h0 = count[0], t0 = 0;  // class 0: keep index < h0 or >= count - t0
+    if (count[0] > maxLines) {
+        if (!dropFirst && maxLines >= 12) {
+            h0 = maxLines / 3;
+            t0 = maxLines - h0;
+        } else {
+            h0 = 0;
+            t0 = maxLines;
         }
-        // the other lines get the usual head/tail cut; PJ lines stay wherever they sit
-        const size_t others = got.size();
-        std::vector<char> keepOther(others, 1);
-        if (others > maxLines) {
-            if (!dropFirst && maxLines >= 12) {
-                const size_t headKeep = maxLines / 3, tailKeep = maxLines - headKeep;
-                for (size_t i = headKeep; i < others - tailKeep; ++i) keepOther[i] = 0;
-            } else {
-                for (size_t i = 0; i < others - maxLines; ++i) keepOther[i] = 0;
-            }
-        }
-        size_t o = 0;
-        for (size_t i = 0; i < merged.size(); ++i) {
-            if (isPj[i] || keepOther[o]) lines.push_back(std::move(merged[i]));
-            if (!isPj[i]) ++o;
-        }
-        return;
     }
-    if (got.size() > maxLines && !dropFirst && maxLines >= 12) {
-        // Keep boot install/probe lines at the head so periodic stats (DXB stats / GPUUP) never evict them.
-        const size_t headKeep = maxLines / 3;
-        const size_t tailKeep = maxLines - headKeep;
-        lines.insert(lines.end(), got.begin(), got.begin() + (std::ptrdiff_t)headKeep);
-        lines.insert(lines.end(), got.end() - (std::ptrdiff_t)tailKeep, got.end());
-    } else {
-        const size_t from = got.size() > maxLines ? got.size() - maxLines : 0;
-        lines.insert(lines.end(), got.begin() + (std::ptrdiff_t)from, got.end());
+    size_t seen[4] = {0, 0, 0, 0};
+    for (size_t i = 0; i < all.size(); ++i) {
+        const int c = cls[i];
+        const size_t k = seen[c]++;
+        bool keep;
+        if (c == 0) keep = k < h0 || k >= count[0] - t0;
+        else keep = count[c] <= head[c] + tail[c] || k < head[c] || k >= count[c] - tail[c];
+        if (keep) lines.push_back(std::move(all[i]));
     }
 }
 void KeyLines(const wchar_t* name, const char* mod, int maxLines, std::string& out) {
@@ -374,9 +363,10 @@ std::string WithKeyLines(const std::string& snapshot) {
 // over the older part of the window (pc #192157: 220 newest lines covered only the last 21 s of a 3 min fight; AILOG writes up to
 // 600 lines/min). Lines after the menu opened are counted, not copied. No menu window (crash report, or no frozen perf window) = the newest lines up to now.
 // kAiLineChars: GH #244 (regression #193358) appends a ' | tmr ...' tail (~62 chars) to lines of 226-238, so 260 cut it off in
-// every report; 340 kept it whole. #193496 adds ' c1a .. prev a/b' (~36 chars): 380. Lines are cut, not padded: real lines (~300) make the section ~67 KB (was ~52 KB). A
+// every report; 340 kept it whole. #193496 adds ' c1a .. prev a/b' (~36 chars): 380. GH #290 (v2.0.19) adds the ' | rate v ..
+// thr .. len .. raw .. est ..' segment (~100 chars) right after the step, before fps: 460 keeps it and the tmr head. Lines are cut, not padded: real lines (~300) make the section ~67 KB (was ~52 KB). A
 // worst-case snapshot (full 64 KB player log) can pass kSnapshotCap; the cut trims the END (loaded modules), not these lines.
-constexpr size_t kAiLines = 220, kAiRecent = 120, kAiLineChars = 380;
+constexpr size_t kAiLines = 220, kAiRecent = 120, kAiLineChars = 460;
 constexpr int kAiWindowS = 180;
 constexpr size_t kAiTailBytes = 8 * 1024 * 1024;  // AILOG writes <= 600 lines/min (ailog_calc.h): 3 min ~ 0.5 MB, spam aside
 // "[hh:mm:ss.mmm] ..." -> ms of the day, -1 = no stamp.

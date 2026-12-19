@@ -326,14 +326,17 @@ static __forceinline void EngineBootLoad(const int& kind, ID3D12Device* const& s
     if (plOn && ok && pp) {
         if (g_plPhase.load(std::memory_order_acquire) == 1) loaded = PlTryLoad(kind, self, d, id, riid, pp);
         else if (g_plPhase.load(std::memory_order_relaxed) == 0) g_plEarly.fetch_add(1, std::memory_order_relaxed);
+    } else if (plOn && pp && d && !ok) {
+        g_plSkipPrep.fetch_add(1, std::memory_order_relaxed);  // GH #291: no serialized desc = no name to load / store under
     }
 }
 
 // EngineCreate: a boot create that succeeded: noted, stored in the pipeline library (PL) and/or recorded (PJ)
 static __forceinline void EngineBootStore(const int& kind, ID3D12Device* const& self, const void* const& d, void** const& pp, Ser& s, std::vector<uint8_t>& rec, Key& id, const HRESULT& hr, const bool& plOn, const bool& ok, const bool& loaded) {
+    if (plOn && ok && !loaded && hr != S_OK) g_plSkipHr.fetch_add(1, std::memory_order_relaxed);  // GH #291
     if (hr == S_OK && d && pp && *pp) {
         NoteCreate(self);
-        if (plOn && ok && !loaded) PlStore(kind, id, static_cast<IUnknown*>(*pp));
+        if (plOn && ok && !loaded) PlStore(kind, self, id, static_cast<IUnknown*>(*pp));
         if (g_cfg.mode) {
             if (ok) RecordPso(s, std::move(rec), id);
             else CountSkip(s);

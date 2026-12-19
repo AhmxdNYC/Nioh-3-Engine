@@ -260,6 +260,49 @@ int main() {
             for (size_t at = 0; (at = ekt.find("\r\n", at)) != std::string::npos; at += 2) ++n;
             CHECK(n == 45 + kPjHead + kPjTail);
         }
+        // GH #290 (v2.0.19): the 120-cap AI install lines sit between the POOLOPT boot lines and the DXB / VFX stats; report #290
+        // kept only the newest AICLOCK120 minute lines. They (and STALL lines) have their own budget now.
+        {
+            CHECK(IsKeyLine("[0] AILOG: on - x") && IsAiInstallLine("[0] AISTEPREAL: step time on") && IsAiInstallLine("[0] AILOG: on") &&
+                  !IsAiInstallLine("[0] AILOG chg chr 1") && !IsAiInstallLine("[0] PJ: x") && IsStallLine("[0] STALL: no frame") &&
+                  ReservedClass("[0] PJ: a") == 1 && ReservedClass("[0] AITIMER120: a") == 2 && ReservedClass("[0] STALL: a") == 3 &&
+                  ReservedClass("[0] DXB stats x") == 0);
+            std::string glog;
+            for (int i = 0; i < 20; ++i) glog += "[00:00:01.000] POOLOPT: hook installed Site" + std::to_string(i) + "\n";
+            glog += "[00:00:02.000] PJ: PL = 1 (boot pipeline library)\n";
+            glog += "[00:00:03.000] AITIMER120: installed - [General] AiTimer120 = 1, 6/6 AI timer sites\n"
+                    "[00:00:03.001] AISTEPREAL: approach rate +273EBE installed\n"
+                    "[00:00:03.002] AISTEPREAL: step time on - [General] AiStepTime = 1\n"
+                    "[00:00:03.003] AISTEPREAL: class site +5F41DD found by pattern\n"
+                    "[00:00:03.004] AISTEPREAL: installed - [General] AiStepReal = 1, 3/3\n"
+                    "[00:00:03.005] AICLOCK120: installed - [General] AiClock120 = 1\n"
+                    "[00:00:03.006] AILOG: on - [Report] AiLog = 1\n";
+            for (int i = 0; i < 20; ++i) glog += "[00:00:04.000] TSQ: applied site " + std::to_string(i) + "\n";
+            glog += "[00:00:30.000] STALL: no game frame for 30 s - boot\n";
+            for (int i = 0; i < 9; ++i) glog += "[00:00:31.000] STALL: still no frame #" + std::to_string(i) + "\n";
+            for (int i = 0; i < 40; ++i) {
+                glog += "[00:01:00.000] DXB stats (mask=0x1F): TotalBarriersSaved=" + std::to_string(i * 1000) + "\n";
+                glog += "[00:01:00.500] AICLOCK120: 60 s: " + std::to_string(i) + " half-rate AI steps\n";
+            }
+            HANDLE gf = CreateFileW((std::wstring(dir) + L"Nioh3EngineFix.log").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+            WriteFile(gf, glog.data(), (DWORD)glog.size(), &w, nullptr);
+            CloseHandle(gf);
+            std::string ekt;
+            KeyLines(L"Nioh3EngineFix.log", "EngineFix", 45, ekt);
+            const size_t a0 = ekt.find("AITIMER120: installed"), a1 = ekt.find("AISTEPREAL: step time on"),
+                         a2 = ekt.find("AISTEPREAL: installed"), a3 = ekt.find("AICLOCK120: installed"), a4 = ekt.find("AILOG: on"),
+                         a5 = ekt.find("AICLOCK120: 60 s: 39 half"), a6 = ekt.find("STALL: no game frame for 30 s"),
+                         a7 = ekt.find("STALL: still no frame #8"), a8 = ekt.find("TotalBarriersSaved=39000");
+            CHECK(a0 < a1 && a1 < a2 && a2 < a3 && a3 < a4 && a4 < a6 && a6 < a7 && a7 < a5 && a5 < a8 + 200 && a8 != std::string::npos &&
+                  a5 != std::string::npos);
+            CHECK(ekt.find("AICLOCK120: 60 s: 30 half") == std::string::npos);  // AI budget: first 12 + newest 4
+            CHECK(ekt.find("AICLOCK120: 60 s: 36 half") != std::string::npos);
+            CHECK(ekt.find("STALL: still no frame #4\r") != std::string::npos);  // 10 STALL lines fit 6 + 6
+            CHECK(ekt.find("POOLOPT: hook installed Site0\r") != std::string::npos);
+            size_t n = 0;
+            for (size_t at = 0; (at = ekt.find("\r\n", at)) != std::string::npos; at += 2) ++n;
+            CHECK(n == 45 + 1 + kAiInstHead + kAiInstTail + 10);
+        }
         std::string kt2;
         KeyLines(L"missing.log", "X", 60, kt2);
         CHECK(kt2.empty());

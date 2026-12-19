@@ -137,6 +137,15 @@ build\gametick_test.exe || exit /b 1
 build\aiclock120_test.exe || exit /b 1
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\aistepreal_sites_test.exe /Fobuild\ptsh\ tests\aistepreal_sites_test.cpp || exit /b 1
 build\aistepreal_sites_test.exe || exit /b 1
+rem GH #290 AiStepTime: measured half-rate step length (guards, 60/30/120 fps unchanged, #290 replay flips old vs new) + the class
+rem site after the approach-rate divide unique on the 3.00.01 / 3.00.02 dumps (skips without them)
+%INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\aisteptime_test.exe /Fobuild\ptsh\ tests\aisteptime_test.cpp || exit /b 1
+build\aisteptime_test.exe || exit /b 1
+rem GH #291: PL boot-library skip reasons (perf/psojournal_plskip_calc.h) and STALL lines (src/stall_calc.h), no game
+%INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\plskip_test.exe /Fobuild\ptsh\ tests\plskip_test.cpp || exit /b 1
+build\plskip_test.exe || exit /b 1
+%INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\stall_test.exe /Fobuild\ptsh\ tests\stall_test.cpp || exit /b 1
+build\stall_test.exe || exit /b 1
 rem CharHelpWait (#170620): help loop on a fake job pool (phase-6 jobs once each, shallower jobs never taken) + site bytes vs the dump when present.
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\charhelp_test.exe /Fobuild\ptsh\ tests\charhelp_test.cpp || exit /b 1
 build\charhelp_test.exe || exit /b 1

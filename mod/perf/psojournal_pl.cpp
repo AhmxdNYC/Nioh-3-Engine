@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "psojournal_internal.h"
+#include "psojournal_plskip_calc.h"
 
 namespace pj {
 namespace detail {
@@ -34,6 +35,45 @@ std::atomic<uint64_t> g_plLoaded{0}, g_plLoadTicks{0}, g_plMiss{0}, g_plLoadErr{
 std::atomic<bool> g_plInit{false}, g_plBroken{false};
 std::atomic<int> g_plDone{0};  // 1 = closed (and saved when needed)
 char g_plCache[160] = "";      // driver shader-cache support line
+// GH #291: why boot creates were passed over (psojournal_plskip_calc.h), + the first owner mismatch's device identities
+std::atomic<uint64_t> g_plSkipPrep{0}, g_plSkipHr{0}, g_plSkipPhase{0}, g_plSkipLib1{0}, g_plSkipQi{0}, g_plSkipOwner{0},
+    g_plSkipNewLib{0}, g_plSkipDev{0};
+std::atomic<int> g_plIdOnce{0};  // 0 none, 1 writing, 2 written
+char g_plIdOwner[160] = "", g_plIdSelf[160] = "", g_plIdLib[160] = "";
+
+// "<file>+0x<off>" of a code / data address (the module a vtable lives in names the object's implementer), "?" when none
+void ModOf(const void* a, char* out, size_t n) {
+    HMODULE m = nullptr;
+    wchar_t path[MAX_PATH];
+    if (!a || !GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                  static_cast<LPCWSTR>(a), &m) || !m ||
+        !GetModuleFileNameW(m, path, MAX_PATH)) {
+        snprintf(out, n, "?");
+        return;
+    }
+    const wchar_t* f = path;
+    for (const wchar_t* p = path; *p; ++p)
+        if (*p == L'\\' || *p == L'/') f = p + 1;
+    snprintf(out, n, "%ls+0x%llX", f, (unsigned long long)((uintptr_t)a - (uintptr_t)m));
+}
+// "<ptr> vt <vtable> (<module>+off), QI in <module>"
+void DevIdent(const void* obj, char* out, size_t n) {
+    if (!obj) {
+        snprintf(out, n, "none");
+        return;
+    }
+    void* vt = nullptr;
+    void* qi = nullptr;
+    __try {
+        vt = *static_cast<void* const*>(obj);
+        qi = vt ? *static_cast<void* const*>(vt) : nullptr;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+    char mv[72], mq[72];
+    ModOf(vt, mv, sizeof mv);
+    ModOf(qi, mq, sizeof mq);
+    snprintf(out, n, "%p vt %p (%s), QueryInterface in %s", obj, vt, mv, mq);
+}
 std::atomic<int> g_plPhase{0};  // 0 not ready, 1 open (boot creates are loaded / stored), 2 closed, -1 off
 std::atomic<uint64_t> g_plEarly{0};  // boot creates before the library was ready (not looked up, not stored)
 
@@ -59,7 +99,15 @@ HRESULT PlStoreRaw(ID3D12PipelineLibrary* lib, const wchar_t* name, ID3D12Pipeli
 }
 
 bool PlTryLoad(int kind, ID3D12Device* self, const void* d, const Key& id, REFIID riid, void** pp) {
-    if (!g_pl.fromFile || g_plBroken.load(std::memory_order_relaxed) || (self != g_pl.dev && self != g_pl.dev2)) return false;
+    if (g_plBroken.load(std::memory_order_relaxed)) return false;
+    if (!g_pl.fromFile) {  // GH #291: counted so the boot line says why nothing was loaded
+        g_plSkipNewLib.fetch_add(1, std::memory_order_relaxed);
+        return false;
+    }
+    if (self != g_pl.dev && self != g_pl.dev2) {
+        g_plSkipDev.fetch_add(1, std::memory_order_relaxed);
+        return false;
+    }
     wchar_t name[40];
     PlName(id, name, 40);
     bool got = false;
@@ -91,13 +139,32 @@ bool PlTryLoad(int kind, ID3D12Device* self, const void* d, const Key& id, REFII
     return got;
 }
 
-void PlStore(int kind, const Key& id, IUnknown* obj) {
-    if (g_plPhase.load(std::memory_order_acquire) != 1 || g_plBroken.load(std::memory_order_relaxed) || (kind == 3 && !g_pl.lib1))
+void PlStore(int kind, ID3D12Device* self, const Key& id, IUnknown* obj) {
+    if (g_plBroken.load(std::memory_order_relaxed)) return;
+    if (g_plPhase.load(std::memory_order_acquire) != 1) {
+        g_plSkipPhase.fetch_add(1, std::memory_order_relaxed);
         return;
+    }
+    if (kind == 3 && !g_pl.lib1) {
+        g_plSkipLib1.fetch_add(1, std::memory_order_relaxed);
+        return;
+    }
     ID3D12PipelineState* ps = nullptr;
-    if (FAILED(obj->QueryInterface(kIID_Pso, reinterpret_cast<void**>(&ps))) || !ps) return;
+    if (FAILED(obj->QueryInterface(kIID_Pso, reinterpret_cast<void**>(&ps))) || !ps) {
+        g_plSkipQi.fetch_add(1, std::memory_order_relaxed);
+        return;
+    }
     ID3D12Device* owner = nullptr;  // only PSOs of the library's device
     const bool mine = SUCCEEDED(ps->GetDevice(kIID_Device, reinterpret_cast<void**>(&owner))) && owner && owner == g_pl.dev;
+    if (!mine) {  // GH #291: count it, and name the three devices once (library / creating / PSO owner)
+        g_plSkipOwner.fetch_add(1, std::memory_order_relaxed);
+        int z = 0;
+        if (g_plIdOnce.compare_exchange_strong(z, 1)) {
+            DevIdent(owner, g_plIdOwner, sizeof g_plIdOwner);
+            DevIdent(self, g_plIdSelf, sizeof g_plIdSelf);
+            g_plIdOnce = 2;
+        }
+    }
     if (owner) owner->Release();
     if (mine) {
         wchar_t name[40];
@@ -277,6 +344,8 @@ static void PlPublish(ID3D12Device* dev, ID3D12PipelineLibrary* lib, ID3D12Pipel
 
 static void PlLogOpened(int64_t t0, const char* why, uint64_t blobBytes) {
     const double ms = (double)(Qpc() - t0) * g_qpcMs;
+    DevIdent(g_pl.dev, g_plIdLib, sizeof g_plIdLib);  // GH #291: compare with the hooked vtable line and the PSO owners
+    LOG("PL: library device %s", g_plIdLib);
     if (g_pl.fromFile)
         LOG("PL: library %ls: %u boot pipelines, %.1f MB, mapped + verified in %.0f ms (+%.1f s after process start)", g_pl.path.c_str(),
             g_pl.fileEntries, (double)blobBytes / 1048576.0, ms, (double)(Qpc() - g_qpcStart) * g_qpcMs / 1000.0);
@@ -482,6 +551,16 @@ void LogBoot() {
             (unsigned long long)g_plMiss.load(), (unsigned long long)g_plStored.load(), (unsigned long long)g_plEarly.load(),
             (unsigned long long)g_plLoadErr.load(), (unsigned long long)g_plStoreErr.load(),
             g_cfg.pl == 2 ? " (installed + off: timing only)" : g_plBroken ? " - stopped after an exception" : "");
+    if (g_cfg.pl == 1) {  // GH #291: why boot creates were passed over, and the devices when a PSO had another owner
+        plskip::Counts c;
+        c.prep = g_plSkipPrep.load(), c.hr = g_plSkipHr.load(), c.phase = g_plSkipPhase.load(), c.lib1 = g_plSkipLib1.load();
+        c.qi = g_plSkipQi.load(), c.owner = g_plSkipOwner.load(), c.newlib = g_plSkipNewLib.load(), c.dev = g_plSkipDev.load();
+        char t[400];
+        if (plskip::Text(t, sizeof t, c) > 0) LOG("%s", t);
+        if (const char* v = plskip::Verdict(n, g_plStored.load(), c)) LOG("PL: nothing stored: %s", v);
+        if (g_plIdOnce.load() == 2)
+            LOG("PL: devices - library %s | creating %s | PSO owner %s", g_plIdLib[0] ? g_plIdLib : "?", g_plIdSelf, g_plIdOwner);
+    }
 }
 
 // the boot gate passed: close the library (no more loads / stores), log the boot list, write the library when it grew
