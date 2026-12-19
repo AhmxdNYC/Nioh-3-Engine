@@ -20,6 +20,11 @@ py -m ziglang cc -target x86_64-windows-gnu tests/rush_kicolor_test.c -o build/r
 if errorlevel 1 (echo ERROR: rush_kicolor_test did not build & exit /b 1)
 build\rush_kicolor_test.exe
 if errorlevel 1 (echo ERROR: rush_kicolor_test failed & exit /b 1)
+rem the entry loading screen names the mode being loaded (Boss Rush / Boss Match / Training): mode -> lines, unknown names, long names
+py -m ziglang cc -target x86_64-windows-gnu tests/trip_label_test.c -o build/trip_label_test.exe
+if errorlevel 1 (echo ERROR: trip_label_test did not build & exit /b 1)
+build\trip_label_test.exe
+if errorlevel 1 (echo ERROR: trip_label_test failed & exit /b 1)
 py -m ziglang cc -target x86_64-windows-gnu -shared -O2 -fms-extensions -Xclang -fasync-exceptions -Wall src/training.c -o Nioh3Training.asi -lgdi32 -lmsimg32
 if errorlevel 1 exit /b 1
 rem #anybuild: every rvas.json pattern unique on game 3.00.02 + 3.00.01 with displacement-only wildcards, no call through B + Grva

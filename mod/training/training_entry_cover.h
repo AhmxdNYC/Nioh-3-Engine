@@ -27,8 +27,58 @@ static void RhLoadScreen(int on) { if (on && g_rh_quiet) { Log("RETURN loading s
 // [ArenaSwap] EntryLoadScreen = 1 (default) shows the same EngineFix screen as Return (title + moving bar + stage) until
 // the player can move: Return's end (FadeSettled for StableMs) after the swap has actually started. 0 = black fade only.
 static int g_cfg_entry_ls = 1, g_el_miss;
-static struct { int on, left; DWORD t0, tSwap, tStable; char stage[96]; } g_el;
+static struct { int on, left; DWORD t0, tSwap, tStable; char title[64], stage[96]; } g_el;  // title / stage: Nioh3EngineFix_LoadScreen's two lines
 #include "entry_cover.h"
+// user 2026-12-19: the screen names the mode being loaded (trip_label_calc.h): "Loading Boss Rush: <run>" / "Boss Match: <boss>" /
+// "Training: <name>", then "Arena: <arena>". Training's own view of the trip (the export that started it, names from the arena table)
+// plus, when it names this trip, the label Boss Rematch sent just before (Nioh3Training_TripLabel, ../shared/trip_label_abi.h: the
+// run's name, k/N, its display names). An older Boss Rematch sends none: Training's own view; neither: a generic line.
+#include "trip_label_calc.h"
+static SRWLOCK g_tl_lock = SRWLOCK_INIT;
+static N3TripLabel g_tl_sent; static DWORD g_tl_sentAt;  // the last label Boss Rematch sent (g_tl_lock)
+static N3TripLabel g_tl_own; static DWORD g_tl_ownAt;    // Training's own view of the trip started last (game thread)
+static void TripOwnSet(int mode, uint32_t bossMission, uint32_t arenaMission, const char* why) {
+    memset(&g_tl_own, 0, sizeof g_tl_own);
+    g_tl_own.size = sizeof g_tl_own; g_tl_own.version = N3TRIPLABEL_VERSION; g_tl_own.mode = mode;
+    g_tl_own.bossMission = bossMission; g_tl_own.arenaMission = arenaMission;
+    const ArenaRow* rb = bossMission ? FindRow(bossMission) : 0;
+    const ArenaRow* ra = arenaMission ? FindRow(arenaMission) : 0;
+    if (rb) N3TlCopyName(g_tl_own.boss, sizeof g_tl_own.boss, rb->name);
+    if (ra) N3TlCopyName(g_tl_own.arena, sizeof g_tl_own.arena, ra->name);
+    g_tl_ownAt = GetTickCount();
+    Log("TRIP %s: mode %d, boss 0x%X '%s', arena 0x%X '%s'", why, mode, bossMission, g_tl_own.boss, arenaMission, g_tl_own.arena);
+}
+// Boss Rematch (any thread): what the next trip is. null = forget the last one. 1 = kept.
+N3T_API int Nioh3Training_TripLabel(const N3TripLabel* l) {
+    if (!l) { AcquireSRWLockExclusive(&g_tl_lock); memset(&g_tl_sent, 0, sizeof g_tl_sent); ReleaseSRWLockExclusive(&g_tl_lock); return 1; }
+    if (!N3TlValid(l)) { Log("TRIP label refused (size %u, version %u, mode %d)", l->size, l->size >= 12 ? l->version : 0, l->size >= 12 ? l->mode : -1); return 0; }
+    N3TripLabel c; memcpy(&c, l, sizeof c);  // a newer sender's extra fields are not read
+    c.size = sizeof c; c.run[sizeof c.run - 1] = 0; c.boss[sizeof c.boss - 1] = 0; c.arena[sizeof c.arena - 1] = 0;
+    AcquireSRWLockExclusive(&g_tl_lock); g_tl_sent = c; g_tl_sentAt = GetTickCount(); ReleaseSRWLockExclusive(&g_tl_lock);
+    Log("TRIP label from Boss Rematch: mode %d, %d/%d, run '%s', boss 0x%X '%s', arena 0x%X '%s'", c.mode, c.index, c.total, c.run, c.bossMission, c.boss, c.arenaMission, c.arena);
+    return 1;
+}
+static void TripLabelForget(int mode) {
+    AcquireSRWLockExclusive(&g_tl_lock); if (!mode || g_tl_sent.mode == mode) memset(&g_tl_sent, 0, sizeof g_tl_sent); ReleaseSRWLockExclusive(&g_tl_lock);
+}
+// the screen's two lines for row r (the row EntryLsBegin was given)
+static void TripLines(const ArenaRow* r, char* title, size_t tn, char* stage, size_t sn) {
+    const DWORD now = GetTickCount();
+    const uint32_t rm = r ? r->mission : 0;
+    N3TripLabel L; memset(&L, 0, sizeof L);
+    if (g_tl_own.mode && now - g_tl_ownAt <= N3TRIPLABEL_LEASE_MS && (!rm || N3TlMissionOf(rm, g_tl_own.bossMission, g_tl_own.arenaMission, 0))) L = g_tl_own;
+    else {  // no trip of Training's own for this row (an older caller): the native entry is a Boss Match, else unknown
+        L.mode = g_en.confirmed && g_en.row == r ? N3TRIP_BOSS_MATCH : N3TRIP_UNKNOWN;
+        L.bossMission = L.arenaMission = rm;
+        if (r) { N3TlCopyName(L.boss, sizeof L.boss, r->name); N3TlCopyName(L.arena, sizeof L.arena, r->name); }
+    }
+    N3TripLabel sent; DWORD at;
+    AcquireSRWLockShared(&g_tl_lock); sent = g_tl_sent; at = g_tl_sentAt; ReleaseSRWLockShared(&g_tl_lock);
+    const int use = N3TlUsable(&sent, now - at, L.bossMission, L.arenaMission, rm);
+    if (use) N3TlMerge(&L, &sent);
+    N3TlLines(&L, title, tn, stage, sn);
+    Log("TRIP screen: '%s' / '%s' (mode %d, %s)", title, stage, L.mode, use ? "Boss Rematch's label" : sent.mode ? "Boss Rematch's label is for another trip" : "Training's own view");
+}
 #include "../shared/n3modules.h"  // N3ModA/W: module .dll first, then the layout-1 root .asi (TASK #197037)
 static EntryCover g_entryCover;
 static int g_entryPlayerHit; // a real hit on the player while this cover is up
@@ -43,16 +93,18 @@ static void EntryLs(int on, const char* why) {
     if (on == g_el.on) return;
     g_el.on = on; if (!on) g_el.left = 0;
     const char* stage = g_el.stage[0] ? g_el.stage : "Entering the arena...";
-    int r = p_osdLoad(on, g_entry_scroll ? "Loading Picture Scroll" : "Loading boss match", stage);
-    Log("ENTRY loading screen %s (%s) stage '%s' (EngineFix overlay %s)", on ? "on" : "off", why ? why : "", stage, r ? "drawing" : "menu off: black only");
+    const char* title = g_el.title[0] ? g_el.title : g_entry_scroll ? "Loading Picture Scroll" : "Loading the arena";
+    int r = p_osdLoad(on, title, stage);
+    Log("ENTRY loading screen %s (%s) title '%s' stage '%s' (EngineFix overlay %s)", on ? "on" : "off", why ? why : "", title, stage, r ? "drawing" : "menu off: black only");
     if (g_rf.traceOn) { RushCoverStep(&g_rf.traceCovers, on); RushTrace(on ? RT_COVER_ON : RT_COVER_OFF, "loading screen %s (%s), stage '%s', covers so far %d", on ? "on" : "off", why ? why : "", stage, g_rf.traceCovers.covers); }
 }
 static void EntryLsBegin(ArenaRow* r) {
     if (!g_cfg_entry_ls || g_rh.active) return;
-    g_el.stage[0] = 0;
-    if (g_entry_scroll && g_entry_scroll_name[0]) snprintf(g_el.stage, sizeof g_el.stage, "%s", g_entry_scroll_name);
-    else if (r && r->name[0]) snprintf(g_el.stage, sizeof g_el.stage, "%s", r->name);
-    else snprintf(g_el.stage, sizeof g_el.stage, "Entering the arena...");
+    g_el.title[0] = g_el.stage[0] = 0;
+    if (g_entry_scroll) {  // #78735: Boss Rematch's Picture Scroll trip keeps its own title
+        snprintf(g_el.title, sizeof g_el.title, "Loading Picture Scroll");
+        snprintf(g_el.stage, sizeof g_el.stage, "%s", g_entry_scroll_name[0] ? g_entry_scroll_name : r && r->name[0] ? r->name : "Entering the arena...");
+    } else TripLines(r, g_el.title, sizeof g_el.title, g_el.stage, sizeof g_el.stage);
     g_el.t0 = GetTickCount(); g_el.tSwap = 0; g_el.tStable = 0; g_el.left = 0; g_el.on = 0;
     EntryLs(1, "fight start");
 }
@@ -502,6 +554,8 @@ N3T_API int Nioh3Training_FightNow(uint32_t mission) {
     if (!FightResolved()) return 0;  // #194914
     if (TrDlcBlockMission(mission)) { g_arena_only_next = 0; g_practice_next = 0; Log("FIGHTNOW mission 0x%X: refused (Buy DLC support Team Ninja!)", mission); return 0; }
     g_pick = 0;
+    // the loading screen's mode (trip_label_calc.h): Train in this arena (no boss) and Training page picks are Training, the rest Boss Matches
+    TripOwnSet(g_arena_only_next || g_practice_next ? N3TRIP_TRAINING : N3TRIP_BOSS_MATCH, g_arena_only_next ? 0 : mission, mission, "Fight now");
     // #107514: an arena-only pick never takes the in-place swap (it spawns the boss); Boss Rematch then does the native load and its own warp
     if (g_arena_only_next && !NativeFirst(FindRow(mission))) { g_arena_only_next = 0; Log("FIGHTNOW mission 0x%X: Train in this arena: no native row here, in-place swap refused", mission); return 0; }
     // #121854: a Training page pick (Boss Rematch SetPracticeNext(1)) is a Practice session. Native-first would start a real Boss Match
@@ -534,6 +588,7 @@ N3T_API int Nioh3Training_FightNowChr(uint32_t chr) {
     if (!r) { Log("FIGHTNOW chr %u: no arena row", chr); return 0; }
     if (TrDlcBlockMission(r->mission)) { Log("FIGHTNOW chr %u mission 0x%X: refused (Buy DLC support Team Ninja!)", chr, r->mission); return 0; }
     g_pick = r; Log("FIGHTNOW chr %u -> %s (%s) kind %s, mission 0x%X world 0x%02X", chr, r->id, r->name, r->kind, r->mission, r->world);
+    TripOwnSet(N3TRIP_TRAINING, r->mission, r->mission, "Fight now chr");  // roster / Boss A-B pages
     int inside = g_fd.inside; g_fd.inside = 1; // explicit roster API has no native caller; keep its legacy swap synchronous
     g_native_roster = 1; int ok = FightNowEntry(r->mission); g_native_roster = 0; g_fd.inside = inside; return ok;
 }
