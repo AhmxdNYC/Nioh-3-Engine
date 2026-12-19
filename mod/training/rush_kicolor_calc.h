@@ -27,12 +27,11 @@ static inline int N3GoldLearnOn(int rushOwns) { return !rushOwns; }
 #define N3_RUSH_KICOLOR_CALC_H
 #include <stdint.h>
 #include "../shared/rush_abi.h"
+#include "../shared/rush_ki_rgb.h"  // test12: the colours (N3RK_*, N3RkColor, N3RkName), shared with Boss Rematch's menu
 
-enum { N3RK_STOCK = 0, N3RK_FAST = 1, N3RK_SLOW = 2, N3RK_OD = 3, N3RK_TEMPO = 4, N3RK_LAST = N3RK_TEMPO };
 enum { N3RK_WHY_EVENT = 0, N3RK_WHY_OFF, N3RK_WHY_NOT_LIVE, N3RK_WHY_NO_PLAYER, N3RK_WHY_DEAD, N3RK_WHY_NORMAL };
 #define N3RK_STALE_MS 1500u     // the game thread refreshes the decision at 20 Hz; older than this = stock (was 500: a hitch flashed stock)
 
-typedef struct N3RkRgb { uint8_t r, g, b; } N3RkRgb;
 
 // The colour group of a rush event (N3R_*); tempoFast = the tempo shift is in its fast part.
 static inline int N3RkVisual(int kind, int tempoFast) {
@@ -59,19 +58,6 @@ static inline int N3RkWant(int cfgOn, int rushLive, int playerOk, uint64_t playe
 static inline int N3RkPaint(int vis, uint32_t at, uint32_t now, int nofinGold) {
     if (nofinGold || vis <= N3RK_STOCK || vis > N3RK_LAST || !at) return N3RK_STOCK;
     return (uint32_t)(now - at) <= N3RK_STALE_MS ? vis : N3RK_STOCK;
-}
-// The tint colour (multiplied by the quad's own brightness by KiTintPaint). Steady: the same colour at every time ms (test11: no pulse).
-static inline N3RkRgb N3RkColor(int vis, uint32_t ms) {
-    N3RkRgb c = {255, 255, 255};
-    (void)ms;
-    if (vis == N3RK_FAST) { c.r = 255; c.g = 90; c.b = 0; }          // orange (test11)
-    else if (vis == N3RK_SLOW) { c.r = 60; c.g = 170; c.b = 255; }   // cool blue
-    else if (vis == N3RK_OD) { c.r = 230; c.g = 20; c.b = 40; }      // crimson
-    else if (vis == N3RK_TEMPO) { c.r = 190; c.g = 90; c.b = 255; }  // violet
-    return c;
-}
-static inline const char* N3RkName(int vis) {
-    return vis == N3RK_FAST ? "orange (faster)" : vis == N3RK_SLOW ? "blue (slower)" : vis == N3RK_OD ? "crimson (overdrive)" : vis == N3RK_TEMPO ? "violet (tempo shift)" : "stock";
 }
 static inline const char* N3RkWhyName(int why) {
     return why == N3RK_WHY_OFF ? "RushKiBarColors 0" : why == N3RK_WHY_NOT_LIVE ? "rush not live (run over / between bosses / loading)"
