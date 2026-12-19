@@ -1,127 +1,163 @@
-// rushhud_test.cpp - Boss Rush HUD rows and layout (overlay/rushhud_calc.h): every position fits 720p..4K (and ultrawide / 16:10)
-// inside its zone, clear of the game HUD and the top-right corner note, at a readable size; the rows say what the run is doing.
+// rushhud_test.cpp - Boss Rush HUD texts and places (overlay/rushhud_calc.h), the user's pick: mid-run V2 (mock_r4.py) and the
+// end screen Design B (mock_sm.py). Text sizes are what GDI measures for the mock's fonts at 1080p (scaled with the height here).
+// Checks: the 1920x1080 places match the mock (right edge 1890, top 186, baseline 216, BOSS RUSH over the name, the count's label
+// under it), every size 720p..4K / ultrawide / 16:10 scales by H / 1080 from the right edge, nothing overlaps, the bitmap holds every
+// piece + shadow and stays on screen and within the layer limit; the texts for a fight, the countdown, a waiting boss and every end.
 #include <cstdio>
 #include <cstring>
 #include "../../overlay/rushhud_calc.h"
 
 static int g_fail = 0, g_checks = 0;
 #define CHECK(c) do { ++g_checks; if (!(c)) { ++g_fail; std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); } } while (0)
+using namespace rushhud;
 
 static N3RushHud Base(int mode) {
     N3RushHud h{};
     h.size = sizeof h; h.version = N3RUSHHUD_VERSION; h.mode = mode;
-    h.cur = 2; h.total = 10; h.cleared = 2; h.runMs = 754300; h.bossMs = 63400; h.phase = N3HUD_FIGHTING;
-    h.speedPct = 130;
+    h.cur = 5; h.total = 8; h.cleared = 5; h.runMs = 1458600; h.bossMs = 63400; h.phase = N3HUD_FIGHTING;
     std::snprintf(h.diff, sizeof h.diff, "Nightmare");
-    std::snprintf(h.boss, sizeof h.boss, "Takeda Shingen, the Tiger of Kai (long)");
-    std::snprintf(h.speedEvent, sizeof h.speedEvent, "Overdrive");
-    std::snprintf(h.outcomeText, sizeof h.outcomeText, "Cleared");
-    h.nSplits = 10;
-    for (int i = 0; i < N3RUSHHUD_MAX_SPLITS; ++i) {
-        std::snprintf(h.split[i].name, sizeof h.split[i].name, "Boss number %d with a rather long name", i + 1);
-        h.split[i].ms = 60000u + (uint32_t)i * 1234u;
-        h.split[i].state = i < 2 ? N3HUD_SPLIT_CLEARED : i == 2 ? N3HUD_SPLIT_CURRENT : N3HUD_SPLIT_PENDING;
+    std::snprintf(h.boss, sizeof h.boss, "Yamagata Masakage");
+    h.nSplits = 8;
+    for (int i = 0; i < 8; ++i) {
+        std::snprintf(h.split[i].name, sizeof h.split[i].name, "Boss %d", i + 1);
+        h.split[i].state = i < 5 ? N3HUD_SPLIT_CLEARED : i == 5 ? N3HUD_SPLIT_CURRENT : N3HUD_SPLIT_PENDING;
     }
     return h;
 }
-static bool Has(const rushhud::Row* r, int n, const char* text) {
-    for (int i = 0; i < n; ++i) if (std::strstr(r[i].l, text) || std::strstr(r[i].r, text)) return true;
-    return false;
+// GDI sizes at 1080p (Georgia heavy italic 21 / 32 / 12, Georgia bold 11 tracked 3), scaled with the height
+static void RunMeas(unsigned H, int nameW1080, Meas* m) {
+    const float u = Unit(H);
+    auto s = [&](int v) { return Px((float)v, u); };
+    m[kTag] = {s(86), s(13), s(10)};
+    m[kName] = {s(nameW1080), s(24), s(19)};
+    m[kNum] = {s(17), s(37), s(29)};
+    m[kLabelE] = {s(17), s(14), s(11)};
 }
-
-static void Fits(unsigned W, unsigned H, int pos, const N3RushHud& h, const char* what) {
-    rushhud::Row rows[rushhud::kMaxRows];
-    const int cap = rushhud::Capacity(W, H, pos);
-    const int n = rushhud::BuildRows(h, rows, cap);
-    const rushhud::Layout L = rushhud::Place(W, H, pos, n, rushhud::Cols(rows, n));
-    const rushhud::Zone z = rushhud::ZoneFor(pos);
-    const bool ok = n > 0 && L.rows == n && L.x >= 0 && L.y >= 0 && L.x + L.w <= (float)W && L.y + L.h <= (float)H &&
-                    L.x >= z.x0 * W - 0.5f && L.x + L.w <= z.x1 * W + 0.5f && L.y >= z.y0 * H - 0.5f && L.y + L.h <= z.y1 * H + 0.5f &&
-                    L.scale >= 1.0f && L.cols >= 24;
-    CHECK(ok);
-    for (const rushhud::Zone& a : rushhud::kAvoid) CHECK(!rushhud::Overlaps(L, W, H, a));
-    for (int i = 0; i < L.rows; ++i) {  // every row's text stays inside the panel
-        const int rl = (int)std::strlen(rows[i].r), k = rushhud::ClipLeft(rows[i], L.cols);
-        CHECK(k + (rl ? rl + 2 : 0) <= L.cols || k == 0);
-        CHECK(L.pad + (float)L.cols * rushhud::kGlyphW * L.scale <= L.w - L.pad + 0.5f);
-    }
-    if (!ok) std::printf("  %ux%u pos %d %s: n %d rows %d x %.0f y %.0f w %.0f h %.0f s %.2f cols %d\n", W, H, pos, what, n, L.rows, L.x, L.y, L.w, L.h, L.scale, L.cols);
+static void EndMeas(unsigned H, Meas* m) {
+    const float u = Unit(H);
+    auto s = [&](int v) { return Px((float)v, u); };
+    m[kETag] = {s(138), s(16), s(13)};
+    m[kETitle] = {s(310), s(104), s(79)};
+    m[kEStats] = {s(290), s(21), s(16)};
+}
+static bool Inside(const Elem& e, int bx, int by, int bw, int bh, int pad) {
+    return !e.on || (e.x >= bx && e.y >= by && e.x + e.w + pad <= bx + bw && e.y + e.h + pad <= by + bh);
 }
 
 int main() {
-    const unsigned res[][2] = {{1280, 720}, {1366, 768}, {1600, 900}, {1920, 1080}, {1920, 1200}, {2560, 1080}, {2560, 1440}, {3440, 1440}, {3840, 1600}, {3840, 2160}, {1280, 800}};
-    for (auto& r : res)
-        for (int pos = 0; pos < N3HUD_POS_COUNT; ++pos) {
-            N3RushHud run = Base(N3HUD_RUN);
-            Fits(r[0], r[1], pos, run, "run fighting");
-            run.phase = N3HUD_QUEUED; run.nextSecs = -1;
-            std::snprintf(run.status, sizeof run.status, "Waiting: the player is in a game menu or a cutscene and cannot travel now (gate)");
-            run.cur = 9;
-            Fits(r[0], r[1], pos, run, "run queued + status + splits");
-            N3RushHud sum = Base(N3HUD_SUMMARY);
-            sum.nSplits = N3RUSHHUD_MAX_SPLITS;
-            std::snprintf(sum.status, sizeof sum.status, "Died to Boss number 7 with a rather long name after 1:02.3");
-            Fits(r[0], r[1], pos, sum, "summary 96");
-            sum.nSplits = 3; sum.status[0] = 0;
-            Fits(r[0], r[1], pos, sum, "summary 3");
+    // ---- texts: fight / countdown / waiting ----
+    {
+        RunText t;
+        N3RushHud h = Base(N3HUD_RUN);
+        CHECK(BuildRunText(h, t) && !std::strcmp(t.tag, "BOSS RUSH") && !std::strcmp(t.name, "Yamagata Masakage"));
+        CHECK(!std::strcmp(t.num, "3") && !std::strcmp(t.label, "left") && t.ramp);  // 8 bosses, 5 cleared: this one + 2 = 3 left
+        h.nextSecs = 3; h.phase = N3HUD_QUEUED; std::snprintf(h.boss, sizeof h.boss, "Tachibana Ginchiyo");
+        CHECK(BuildRunText(h, t) && !std::strcmp(t.name, "Next: Tachibana Ginchiyo") && !std::strcmp(t.num, "3") && !std::strcmp(t.label, "sec") && !t.ramp);
+        h.nextSecs = 250; CHECK(BuildRunText(h, t) && !std::strcmp(t.num, "99"));
+        h.nextSecs = -1; CHECK(BuildRunText(h, t) && !std::strcmp(t.name, "Next: Tachibana Ginchiyo") && !t.num[0] && !t.label[0]);  // waiting on a gate: no count
+        h.nextSecs = 0; h.phase = N3HUD_STARTING; CHECK(BuildRunText(h, t) && !std::strcmp(t.num, "3") && t.ramp);  // being placed: the fight's look
+        h.cleared = 8; h.phase = N3HUD_FIGHTING; CHECK(BuildRunText(h, t) && !t.num[0]);  // nothing left: no count
+        h.mode = N3HUD_SUMMARY; CHECK(!BuildRunText(h, t));
+        h.mode = N3HUD_RUN; h.cleared = 0; h.boss[0] = 0; CHECK(BuildRunText(h, t) && !std::strcmp(t.name, "?") && !std::strcmp(t.num, "8"));
+    }
+    // ---- mid-run places: 1920x1080 = the mock ----
+    {
+        Meas m[kRunElems]; RunMeas(1080, 206, m);
+        const RunLayout L = PlaceRun(1920, 1080, m);
+        const Elem &tag = L.e[kTag], &name = L.e[kName], &num = L.e[kNum], &lab = L.e[kLabelE];
+        CHECK(num.on && num.x + num.w == 1890 && num.y + m[kNum].asc == 216);           // right edge 1890, baseline 186 + 30
+        CHECK(name.on && name.x + name.w == num.x - 10 && name.y + m[kName].asc == 216);  // 10 px left of the count, same baseline
+        CHECK(tag.on && tag.x + tag.w == num.x - 10 && tag.y == 188);                    // BOSS RUSH right-aligned over the name, top 186 + 2
+        CHECK(lab.on && lab.y == 221 && lab.x + lab.w / 2 == num.x + num.w / 2);          // "left" centred under the count, 5 px below the baseline
+        // the cells touch by design (mock: BOSS RUSH's ascender at 188, the name's at ~197); the inks do not: the tag's baseline is
+        // above the name's cap tops (Georgia cap height ~0.69 em), the count's digits (no descent) end above the label
+        CHECK(!Overlap(name, num) && !Overlap(tag, num) && !Overlap(lab, name));
+        CHECK(tag.y + m[kTag].asc <= name.y + m[kName].asc - (int)(0.69f * kNamePx));
+        CHECK(lab.y >= num.y + m[kNum].asc);
+        CHECK(Inside(tag, L.bx, L.by, L.bw, L.bh, L.shadow) && Inside(name, L.bx, L.by, L.bw, L.bh, L.shadow) && Inside(num, L.bx, L.by, L.bw, L.bh, L.shadow) && Inside(lab, L.bx, L.by, L.bw, L.bh, L.shadow));
+        CHECK(L.bx + L.bw <= 1920 && L.by >= 150 && L.by + L.bh < 300 && L.shadow == 2);  // a small bitmap in the corner, nothing else
+        CHECK(NameMaxW(1920, 1080, m[kNum].w) == 1890 - 17 - 10 - 960);
+    }
+    // ---- every size: scaled by H / 1080 from the right edge ----
+    {
+        const unsigned sz[][2] = {{1280, 720}, {1600, 900}, {1920, 1080}, {1920, 1200}, {2560, 1080}, {2560, 1440}, {3440, 1440}, {3840, 2160}, {5120, 1440}, {7680, 2160}};
+        for (const auto& s : sz) {
+            const unsigned W = s[0], H = s[1];
+            const float u = Unit(H);
+            Meas m[kRunElems]; RunMeas(H, 206, m);
+            const RunLayout L = PlaceRun(W, H, m);
+            CHECK(L.e[kNum].x + L.e[kNum].w == (int)W - Px(30, u));
+            CHECK(L.e[kTag].y == Px(186, u) + Px(2, u));
+            CHECK(L.e[kNum].y + m[kNum].asc == Px(186, u) + Px(30, u));
+            CHECK(L.bx >= 0 && L.by >= 0 && L.bx + L.bw <= (int)W && L.by + L.bh <= (int)H && L.bw <= kLayerMaxSide && L.bh <= kLayerMaxSide);
+            CHECK(L.e[kName].x > (int)W / 2 && !Overlap(L.e[kName], L.e[kNum]) && !Overlap(L.e[kTag], L.e[kNum]));
+            CHECK(L.by > (int)(0.15f * H) && L.by + L.bh < (int)(0.30f * H));  // under the corner note, well above the bottom HUD
+            CHECK(FontPx(kNamePx, u) >= 14 && FontPx(kNumPx, u) >= 21);
         }
-    // readable: 1x (8x16 glyphs) at 720p, larger with the height
-    CHECK(rushhud::ScaleFor(720) == 1.0f && rushhud::ScaleFor(1080) == 1.25f && rushhud::ScaleFor(2160) == 2.5f);
-    CHECK(rushhud::Capacity(1280, 720, N3HUD_POS_LEFT) >= 12 && rushhud::Capacity(1280, 720, N3HUD_POS_TOP) >= 5);
-
-    // time text
-    char b[20];
-    CHECK(!std::strcmp(rushhud::Time(0, b, sizeof b), "0:00.0"));
-    CHECK(!std::strcmp(rushhud::Time(83400, b, sizeof b), "1:23.4"));
-    CHECK(!std::strcmp(rushhud::Time(723000, b, sizeof b), "12:03.0"));
-    CHECK(!std::strcmp(rushhud::Time(3723000, b, sizeof b), "1:02:03"));
-
-    // run rows: progress, run timer, difficulty, live speed event, current boss + its timer, last splits
-    rushhud::Row rows[rushhud::kMaxRows];
-    N3RushHud h = Base(N3HUD_RUN);
-    int n = rushhud::BuildRows(h, rows, rushhud::kMaxRows);
-    CHECK(n == 5);
-    CHECK(!std::strcmp(rows[0].l, "BOSS RUSH  3/10") && !std::strcmp(rows[0].r, "12:34.3"));
-    CHECK(!std::strcmp(rows[1].l, "Nightmare") && !std::strcmp(rows[1].r, "130% Overdrive") && rows[1].rc == rushhud::cRed);
-    CHECK(!std::strncmp(rows[2].l, "Takeda", 6) && !std::strcmp(rows[2].r, "1:03.4"));
-    CHECK(Has(rows, n, " 1. Boss number 1") && Has(rows, n, " 2. Boss number 2") && !Has(rows, n, " 3. Boss"));
-    h.speedEvent[0] = 0; h.speedPct = 100;
-    n = rushhud::BuildRows(h, rows, rushhud::kMaxRows);
-    CHECK(rows[1].r[0] == 0);
-    // Next: <boss> in N, now, waiting (+ why)
-    h.phase = N3HUD_QUEUED; h.nextSecs = 5;
-    n = rushhud::BuildRows(h, rows, rushhud::kMaxRows);
-    CHECK(!std::strncmp(rows[2].l, "Next: Takeda", 12) && !std::strcmp(rows[2].r, "in 5"));
-    h.nextSecs = 0;
-    rushhud::BuildRows(h, rows, rushhud::kMaxRows);
-    CHECK(!std::strcmp(rows[2].r, "now"));
-    h.nextSecs = -1; std::snprintf(h.status, sizeof h.status, "game menu open");
-    n = rushhud::BuildRows(h, rows, rushhud::kMaxRows);
-    CHECK(!std::strcmp(rows[2].r, "waiting") && !std::strcmp(rows[3].l, "game menu open") && n == 6);
-    h.phase = N3HUD_STARTING;
-    rushhud::BuildRows(h, rows, rushhud::kMaxRows);
-    CHECK(!std::strcmp(rows[2].r, "starting"));
-    // only the last kRunSplits splits
-    h.cur = 8; h.phase = N3HUD_FIGHTING;
-    for (int i = 0; i < 8; ++i) h.split[i].state = N3HUD_SPLIT_CLEARED;
-    n = rushhud::BuildRows(h, rows, rushhud::kMaxRows);
-    CHECK(n == 3 + rushhud::kRunSplits && Has(rows, n, " 6. ") && Has(rows, n, " 8. ") && !Has(rows, n, " 5. "));
-
-    // summary card: outcome, total time, k/N, every split (died / not reached), why; "+N more" when the zone is short
-    N3RushHud s = Base(N3HUD_SUMMARY);
-    s.outcome = N3HUD_OUT_DIED; std::snprintf(s.outcomeText, sizeof s.outcomeText, "Died");
-    s.split[2].state = N3HUD_SPLIT_DIED; s.nSplits = 4;
-    std::snprintf(s.status, sizeof s.status, "died to Boss number 3");
-    n = rushhud::BuildRows(s, rows, rushhud::kMaxRows);
-    CHECK(n == 2 + 4 + 1);
-    CHECK(!std::strcmp(rows[0].l, "BOSS RUSH  Died") && rows[0].lc == rushhud::cOrange && !std::strcmp(rows[1].r, "2/10 bosses"));
-    CHECK(!std::strcmp(rows[4].r, "died") && rows[4].rc == rushhud::cRed && !std::strcmp(rows[5].r, "-") && !std::strcmp(rows[6].l, "died to Boss number 3"));
-    s.nSplits = 40;
-    n = rushhud::BuildRows(s, rows, 8);
-    CHECK(n == 8 && Has(rows, n, "+36 more") && !std::strcmp(rows[7].l, "died to Boss number 3"));
-    s.mode = N3HUD_HIDE;
-    CHECK(rushhud::BuildRows(s, rows, rushhud::kMaxRows) == 0);
-
-    std::printf("rushhud_test: %d checks, %d failed\n", g_checks, g_fail);
+        CHECK(FontPx(kNamePx, Unit(1080)) == 21 && FontPx(kNumPx, Unit(1080)) == 32 && FontPx(kNamePx, Unit(2160)) == 42 && FontPx(kLabelPx, Unit(720)) == 8);
+    }
+    // ---- no count (waiting): the name and BOSS RUSH take the right edge ----
+    {
+        Meas m[kRunElems]; RunMeas(1080, 260, m); m[kNum] = {}; m[kLabelE] = {};
+        const RunLayout L = PlaceRun(1920, 1080, m);
+        CHECK(!L.e[kNum].on && !L.e[kLabelE].on && L.e[kName].x + L.e[kName].w == 1890 && L.e[kTag].x + L.e[kTag].w == 1890);
+        Meas z[kRunElems] = {};
+        const RunLayout E = PlaceRun(1920, 1080, z);
+        CHECK(E.bw == 0 && E.bh == 0);
+    }
+    // ---- end texts ----
+    {
+        EndText t;
+        N3RushHud h = Base(N3HUD_SUMMARY);
+        h.outcome = N3HUD_OUT_CLEARED; h.cleared = 8;
+        for (int i = 0; i < 8; ++i) h.split[i].state = N3HUD_SPLIT_CLEARED;
+        CHECK(BuildEndText(h, t) && !std::strcmp(t.title, "Cleared!") && !std::strcmp(t.tag, "BOSS RUSH"));
+        CHECK(!std::strcmp(t.stats, "8/8 bosses   \xC2\xB7   24:18.6   \xC2\xB7   no deaths"));
+        CHECK(t.segs == 8 && t.seg[0] == kSegCleared && t.seg[7] == kSegCleared);
+        h.outcome = N3HUD_OUT_DIED; h.cleared = 0; h.runMs = 23000;  // 2.0.16-test3 23:34:24: died to the first boss after 0:23.0
+        for (int i = 0; i < 8; ++i) h.split[i].state = i == 0 ? N3HUD_SPLIT_DIED : N3HUD_SPLIT_PENDING;
+        CHECK(BuildEndText(h, t) && !std::strcmp(t.title, "Defeated") && !std::strcmp(t.stats, "0/8 bosses   \xC2\xB7   0:23.0   \xC2\xB7   1 death"));
+        CHECK(t.seg[0] == kSegDied && t.seg[1] == kSegPending);
+        h.outcome = N3HUD_OUT_ENDED; std::snprintf(h.outcomeText, sizeof h.outcomeText, "Ended");
+        CHECK(BuildEndText(h, t) && !std::strcmp(t.title, "Ended"));
+        h.outcomeText[0] = 0; CHECK(BuildEndText(h, t) && !std::strcmp(t.title, "Run ended"));
+        h.runMs = 3723000; CHECK(BuildEndText(h, t) && std::strstr(t.stats, "1:02:03"));
+        h.total = 200; h.nSplits = 96; CHECK(BuildEndText(h, t) && t.segs == kMaxSegs);
+        h.mode = N3HUD_RUN; CHECK(!BuildEndText(h, t));
+    }
+    // ---- end places: 1920x1080 = the mock ----
+    {
+        Meas m[kEndElems]; EndMeas(1080, m);
+        const EndLayout L = PlaceEnd(1920, 1080, m);
+        CHECK(L.cx == 960 && L.e[kETag].y == 276 && L.e[kETag].x + L.e[kETag].w / 2 == 960);
+        CHECK(L.e[kETitle].y + m[kETitle].asc == 381 && L.e[kETitle].x + L.e[kETitle].w / 2 == 960);
+        CHECK(L.e[kEStats].y == 426 && L.barX == 820 && L.barW == 280 && L.barY == 462 && L.barH == 5);
+        CHECK(L.bandY0 == 260 && L.bandY1 == 490 && L.stroke == 3 && L.blur == 6);
+        CHECK(!Overlap(L.e[kETag], L.e[kETitle]) && !Overlap(L.e[kETitle], L.e[kEStats]) && L.e[kEStats].y + L.e[kEStats].h <= L.barY);
+        CHECK(L.bx == 0 && L.bw == 1920 && L.by <= L.bandY0 && L.by + L.bh >= L.barY + L.barH && L.by + L.bh <= 1080);
+        CHECK(BandAlpha(0, 1920) == 0 && BandAlpha(960, 1920) == 150 && BandAlpha(480, 1920) == 75 && BandAlpha(1919, 1920) == 0);
+    }
+    {
+        const unsigned sz[][2] = {{1280, 720}, {1920, 1080}, {2560, 1440}, {3840, 2160}, {5120, 1440}, {7680, 2160}};
+        for (const auto& s : sz) {
+            const unsigned W = s[0], H = s[1];
+            Meas m[kEndElems]; EndMeas(H, m);
+            const EndLayout L = PlaceEnd(W, H, m);
+            CHECK(L.bw <= kLayerMaxSide && L.bh <= kLayerMaxSide && L.bx >= 0 && L.bx + L.bw <= (int)W && L.by >= 0 && L.by + L.bh <= (int)H);
+            CHECK(L.bx <= L.e[kETitle].x && L.e[kETitle].x + L.e[kETitle].w <= L.bx + L.bw);  // the title is inside the (capped) bitmap
+            CHECK(L.e[kETitle].x + L.e[kETitle].w / 2 == (int)W / 2 || L.e[kETitle].x + L.e[kETitle].w / 2 == (int)W / 2 - 1);
+        }
+        CHECK(FitPx(84, 1000, 1920) == 84 && FitPx(84, 2000, 1920) == 84 * 1728 / 2000 && FitPx(84, 100000, 100) == 8);
+    }
+    // ---- the redraw key: same texts = same key, a new second / boss / size = a new key ----
+    {
+        N3RushHud a = Base(N3HUD_RUN), b = a;
+        b.runMs += 5000; b.bossMs += 5000;  // the timers are not on the V2 HUD: no redraw
+        CHECK(Key(a, 1920, 1080) == Key(b, 1920, 1080));
+        b.cleared = 6; CHECK(Key(a, 1920, 1080) != Key(b, 1920, 1080));
+        CHECK(Key(a, 1920, 1080) != Key(a, 2560, 1440));
+        N3RushHud c = a; c.mode = N3HUD_SUMMARY; CHECK(Key(a, 1920, 1080) != Key(c, 1920, 1080));
+    }
+    std::printf("rushhud: %d checks, %d failed\n", g_checks, g_fail);
     return g_fail ? 1 : 0;
 }
