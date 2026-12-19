@@ -59,6 +59,35 @@ N3T_API int Nioh3Training_RushInfo(int* pct, int* kind) {
     if (kind) *kind = live ? (int)g_rush_kind : 0;
     return live;
 }
+// [BossAI] RushKiBarColors (read at game start, default 1): the boss Ki bar shows the speed event while a Boss Rush fight is live
+// (rush_kicolor_calc.h: amber faster, blue slower, pulsing crimson overdrive, stock at normal speed). Painted by the gold Ki bar's vertex
+// tint (training_gold_ki.h KiFillTint; hooks HookGoldKi 1D220C1 + HookGoldQuad 1CD7CD, both found by rvas.json pattern on any build,
+// bytes checked before patching), installed at the first coloured event. A hook not found = no colours, one RUSHKI line.
+static int g_cfg_rushki = 1;
+static int g_rk_last = -1, g_rk_hookTried;
+static volatile LONG g_rk_logs;
+static void RushKiTick(int rushLive, int kind, int tempoFast, int pct) {
+    uint64_t pc = 0, pm = 0; int pok = 0, why = 0;
+    if (g_cfg_rushki && rushLive) pok = PlayerHp(&pc, &pm);
+    const int vis = N3RkWant(g_cfg_rushki, rushLive, pok, pc, kind, tempoFast, &why);
+    if (vis && !g_rk_hookTried) {
+        g_rk_hookTried = 1;
+        if (!g_gold_hooked) { HookGoldKi(); HookGoldQuad(); g_gold_hooked = 1; }
+        if (KiTintReady()) Log("RUSHKI: boss Ki bar colours on (amber faster, blue slower, crimson pulse overdrive; RushKiBarColors 1)");
+        else Log("RUSHKI: boss Ki bar colours skipped: %s%s%s not found / bytes differ on this game build (see the GOLDKI lines), the bar stays stock",
+                 g_gk_site_ok ? "" : "Ki row call site 1D220C1 ", g_gk_quad_ok ? "" : "UiQuadBuild 1CD7CD ", Grva(0x1CEA08) ? "" : "element widget getter 1CEA08");
+    }
+    const int paint = vis && KiTintReady() ? vis : N3RK_STOCK;
+    InterlockedExchange(&g_rk_at, (LONG)(GetTickCount() | 1u));
+    InterlockedExchange(&g_rk_vis, paint);
+    if (paint != g_rk_last) {
+        if ((g_rk_last > 0 || paint) && InterlockedIncrement(&g_rk_logs) <= 400) {
+            if (paint) Log("RUSHKI: boss Ki bar %s -> %s (event %s, boss speed %d %%)", N3RkName(g_rk_last > 0 ? g_rk_last : 0), N3RkName(paint), N3RushKindName(kind), pct);
+            else Log("RUSHKI: boss Ki bar %s -> stock (%s)", N3RkName(g_rk_last), vis ? "hook not in" : N3RkWhyName(why));
+        }
+        g_rk_last = paint;
+    }
+}
 // The game is paused: our mod menu's pause, the F9 freeze, the game's own pause bytes, or time scale 0.
 static int RushGamePaused(void) {
     if (g_menu_frozen || g_dbg_frozen) return 1;
@@ -96,9 +125,11 @@ static void RushTick(int live) {
         InterlockedExchange(&g_rush_live, 0); InterlockedExchange(&g_rush_pct, 100); InterlockedExchange(&g_rush_kind, 0);
         InterlockedExchange(&g_rush_toBoss, 100); InterlockedExchange(&g_rush_byBoss, 100);
         N3RushReset(&g_rush_st, c.seed ^ (uint32_t)now);
+        RushKiTick(0, N3R_NONE, 0, 100);  // the boss Ki bar back to stock at once
         return;
     }
     if (paused != g_rush_paused) { g_rush_paused = paused; Log("BOSS RUSH speed: %s (game %s)", paused ? "held" : "running", paused ? "paused" : "resumed"); }
+    if (paused) RushKiTick(1, g_rush_st.kind, now >= g_rush_st.tempoAt, (int)g_rush_pct);  // the Ki bar colour holds with the event
     if (paused) return;  // the event and its speed stay as they are; the clock above does not move
     int hp = -1;  // lowest live boss HP % (enrage); unknown = no enrage
     for (int s = 0; s < N3T_SLOTS; ++s)
@@ -106,6 +137,7 @@ static void RushTick(int live) {
     const int was = g_rush_st.kind;
     const int pct = N3RushStep(&c, &g_rush_st, now, hp);
     InterlockedExchange(&g_rush_pct, pct); InterlockedExchange(&g_rush_kind, g_rush_st.kind);
+    RushKiTick(1, g_rush_st.kind, now >= g_rush_st.tempoAt, pct);  // the boss Ki bar's colour follows the event (rush_kicolor_calc.h)
     InterlockedExchange(&g_rush_toBoss, N3RushDmgToBossPct(&c)); InterlockedExchange(&g_rush_byBoss, c.dmgPct);
     if (!g_rush_live) { InterlockedExchange(&g_rush_live, 1); Log("BOSS RUSH modifiers: live (boss HP %d %%)", hp);
         // 2.0.16-test8: the boss as spawned (stock max HP / Ki, the run's health % = the player's hits x 100 / hpPct; effective HP to chew

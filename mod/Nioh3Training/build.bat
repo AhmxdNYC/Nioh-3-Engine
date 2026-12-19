@@ -11,6 +11,15 @@ where py >nul 2>nul || goto :qgdone
 py -I "%UO_ROOT%\tools\harness\quiet.py" wait-lock
 if errorlevel 11 (echo ERROR: an fps measurement still holds the measuring lock - build not started & exit /b 11)
 :qgdone
+rem Boss Rush Ki bar colours / gold Ki bar tint: its 5 game addresses unique on 3.00.02 + 3.00.01, displacement-only wildcards,
+rem hook byte checks agree (skips the dump part when the dumps are absent); then the pure event -> colour mapping
+py -I tests\rushki_patterns_test.py
+if errorlevel 1 (echo ERROR: rushki_patterns_test failed & exit /b 1)
+if not exist build mkdir build
+py -m ziglang cc -target x86_64-windows-gnu tests/rush_kicolor_test.c -o build/rush_kicolor_test.exe
+if errorlevel 1 (echo ERROR: rush_kicolor_test did not build & exit /b 1)
+build\rush_kicolor_test.exe
+if errorlevel 1 (echo ERROR: rush_kicolor_test failed & exit /b 1)
 py -m ziglang cc -target x86_64-windows-gnu -shared -O2 -fms-extensions -Xclang -fasync-exceptions -Wall src/training.c -o Nioh3Training.asi -lgdi32 -lmsimg32
 if errorlevel 1 exit /b 1
 copy /y "..\..\data\boss-action-record.tsv" "Nioh3Training_action_records.tsv" >nul
