@@ -20,6 +20,7 @@
 #include "../../common/ownthreads.h"
 #include "../../loading/loadstats.h"
 #include "../../perf/psojournal.h"
+#include "assetlog.h"  // GH #299: the level load running now (long-load STALL rounds)
 
 namespace heartbeat {
 namespace {
@@ -110,6 +111,7 @@ struct Io {
 Io g_io[32];                // one per heartbeat second (ring), for the 30 s before a stall line
 uint32_t g_ioN = 0;
 stall::Watch g_watch;
+stall::LoadWatch g_lwatch;  // GH #299: STALL rounds during a long loading screen, frames or not
 ULONGLONG g_upStart = 0;
 Io g_ioRound;               // at the previous stall round
 ULONG g_hardRound = 0;      // process hard faults at the previous round
@@ -185,7 +187,9 @@ ULONG ReadStates(int n) {
 
 int SampleIps(DWORD tid, stallip::Hit* hits, int* tried);  // #292, below
 // One round of STALL lines (kind 1 = first, 2 = still). pct = each tracked thread's CPU over the last heartbeat second.
-void StallRound(int kind, bool frameKnown, int ageMs, const float* pct) {
+// loadNo > 0 (GH #299): a long-load round - the first line names the load and its age instead of the no-frame age, the round
+// tag is "L<n>"; ageMs is then the newest frame's age (-1 = unknown).
+void StallRound(int kind, bool frameKnown, int ageMs, const float* pct, uint32_t loadNo = 0, int loadAgeMs = 0) {
     if (!g_log) return;
     const int n = g_nThr;
     for (int i = 0; i < n; ++i) {
@@ -215,19 +219,26 @@ void StallRound(int kind, bool frameKnown, int ageMs, const float* pct) {
                  ps.listPhase == 1 ? " (list running)" : "");
     else
         snprintf(pso, sizeof pso, "pso -");
-    const int rnd = g_watch.rounds;
-    g_log("STALL: #%d no game frame for %.0f s (%s) | pause %d menu %d | %s | %s | %.0fs: rd %.1f MB %llu ops, faults %lu hard "
-          "%lu, cpu %.2f cores",
-          rnd, ageMs / 1000.0, frameKnown ? "since the last one" : "none yet since the mod started", menu::GamePauseReason(),
-          menu::IsOpen() ? 1 : 0, ld, pso, wallS, from.wall ? (double)(now.rd - from.rd) / 1048576.0 : 0.0,
+    char tag[16];
+    if (loadNo) snprintf(tag, sizeof tag, "L%d", g_lwatch.rounds);
+    else snprintf(tag, sizeof tag, "%d", g_watch.rounds);
+    char head[96];
+    if (loadNo)
+        snprintf(head, sizeof head, "load #%u running for %.0f s, newest frame %.1f s ago", (unsigned)loadNo, loadAgeMs / 1000.0,
+                 frameKnown && ageMs >= 0 ? ageMs / 1000.0 : -1.0);
+    else
+        snprintf(head, sizeof head, "no game frame for %.0f s (%s)", ageMs / 1000.0,
+                 frameKnown ? "since the last one" : "none yet since the mod started");
+    g_log("STALL: #%s %s | pause %d menu %d | %s | %s | %.0fs: rd %.1f MB %llu ops, faults %lu hard %lu, cpu %.2f cores", tag, head,
+          menu::GamePauseReason(), menu::IsOpen() ? 1 : 0, ld, pso, wallS, from.wall ? (double)(now.rd - from.rd) / 1048576.0 : 0.0,
           (unsigned long long)(from.wall ? now.rdOps - from.rdOps : 0), (unsigned long)(from.wall ? now.faults - from.faults : 0),
           (unsigned long)(hard >= hard0 ? hard - hard0 : 0),
           wallS > 0 ? (double)(now.proc - from.proc) / 1e7 / wallS : 0.0);
     char b[300];
     stall::StateLine(b, 280, g_st, n);
-    g_log("STALL: #%d %s", rnd, b);
+    g_log("STALL: #%s %s", tag, b);
     stall::BusyLine(b, 280, g_st, n, 5, 5);
-    g_log("STALL: #%d %s", rnd, b);
+    g_log("STALL: #%s %s", tag, b);
     // #292: where the busiest thread spins (a few ip samples, module+offset); only when one is busy enough
     const int ti = stallip::PickTarget(g_st, n, GetCurrentThreadId());
     if (ti >= 0) {
@@ -235,7 +246,7 @@ void StallRound(int kind, bool frameKnown, int ageMs, const float* pct) {
         int tried = 0;
         const int got = SampleIps(g_st[ti].tid, hits, &tried);
         stallip::Line(b, 280, g_st[ti], hits, got, tried);
-        g_log("STALL: #%d %s", rnd, b);
+        g_log("STALL: #%s %s", tag, b);
     }
 }
 
@@ -414,6 +425,14 @@ DWORD WINAPI Loop(LPVOID) {
             else if (ev == 3 && g_log)
                 g_log("STALL: frames back after %.0f s without one (%d round(s) of STALL lines)", g_watch.maxAge / 1000.0,
                       g_watch.rounds);
+            // GH #299: a loading screen past 60 s, frames flowing or not (the no-frame rounds above already sample a frozen one)
+            uint32_t ln = 0, lage = 0;
+            assetlog::CurrentLoad(&ln, &lage);
+            const int lev = g_lwatch.Tick(ln, (int)lage);
+            if ((lev == 1 || lev == 2) && !g_watch.on) StallRound(lev, fk, fk ? age : -1, pct1, ln, (int)lage);
+            else if (lev == 3 && g_log)
+                g_log("STALL: load #%u ended after %.0f s (%d round(s) of long-load STALL lines)", (unsigned)g_lwatch.endedLoad,
+                      g_lwatch.endedAge / 1000.0, g_lwatch.endedRounds);
         }
 
         char line[kRec + 1];

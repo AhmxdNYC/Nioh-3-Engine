@@ -60,6 +60,53 @@ struct Watch {
     }
 };
 
+// GH #299: a loading screen that runs long WITH frames still flowing (930 s in the report) never reached Watch (it needs 30 s
+// without a frame). LoadWatch fires on the level-load window itself (GameMain+58A / DLC2 +592h, the LOADTIME flag in
+// assetlog.cpp): the same STALL samples at kLoadFirstMs, then every kLoadEveryMs, at most kLoadMaxRounds per load, and one end
+// event when a load that got rounds is over. The lines carry the load number (the LOADTIME table's #).
+constexpr int kLoadFirstMs = 60000;
+constexpr int kLoadEveryMs = 30000;
+constexpr int kLoadMaxRounds = 10;
+
+// Tick(load #, ms since that load began): load 0 = no load running. 0 nothing, 1 first round, 2 another round, 3 a load with
+// rounds ended (or a new load began: the old one's end comes first; the new one starts counting from its own age).
+struct LoadWatch {
+    uint32_t load = 0;   // the load with rounds (0 = none)
+    int rounds = 0;
+    int lastAt = 0;      // load age at the last round
+    int maxAge = 0;      // that load's age at the last tick
+    uint32_t endedLoad = 0;
+    int endedRounds = 0, endedAge = 0;  // what an event 3 refers to
+    int Tick(uint32_t loadNo, int ageMs) {
+        if (load && loadNo != load) {  // the load with rounds is over
+            endedLoad = load;
+            endedRounds = rounds;
+            endedAge = maxAge;
+            load = 0;
+            rounds = 0;
+            return 3;
+        }
+        if (!loadNo) return 0;
+        if (load) {
+            if (ageMs > maxAge) maxAge = ageMs;
+            if (ageMs - lastAt >= kLoadEveryMs && rounds < kLoadMaxRounds) {
+                ++rounds;
+                lastAt = ageMs;
+                return 2;
+            }
+            return 0;
+        }
+        if (ageMs >= kLoadFirstMs) {
+            load = loadNo;
+            rounds = 1;
+            lastAt = ageMs;
+            maxAge = ageMs;
+            return 1;
+        }
+        return 0;
+    }
+};
+
 // KTHREAD_STATE / KWAIT_REASON (SYSTEM_THREAD_INFORMATION.ThreadState / WaitReason)
 inline const char* StateName(int s) {
     static const char* const n[] = {"Init", "Ready", "Running", "Standby", "Terminated", "Wait", "Transition", "DeferredReady",

@@ -34,6 +34,10 @@ void Start(const StartInfo& info);
 bool SetMode(int mode, char* reply, size_t n);
 int Mode();
 
+// GH #299: the level load running now (the LOADTIME window, GameMain+58A / DLC2 +592h, polled every 50 ms): its number (the
+// "-- loading times --" table's #) and ms since it began. false (number 0) = no load running or LOADTIME not started.
+bool CurrentLoad(uint32_t* number, uint32_t* ageMs);
+
 // crashreport sections. crash = true on the crash path (no locks waited on, static data only).
 size_t LoadTimesText(char* out, size_t cap, bool crash);
 size_t AssetText(char* out, size_t cap, bool crash);

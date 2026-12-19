@@ -7,6 +7,32 @@
 
 int main() {
     using namespace stall;
+    {  // GH #299: a 930 s loading screen with frames flowing: rounds at 60, 90 .. 330 s (10), then the end on the next tick
+        LoadWatch lw;
+        assert(lw.Tick(0, 0) == 0);
+        int got[4] = {};
+        for (int s = 0; s <= 930; ++s) ++got[lw.Tick(7, s * 1000)];
+        assert(got[1] == 1 && got[2] == kLoadMaxRounds - 1 && got[3] == 0);
+        assert(lw.load == 7 && lw.rounds == kLoadMaxRounds && lw.lastAt == 330000 && lw.maxAge == 930000);
+        assert(lw.Tick(0, 0) == 3 && lw.endedLoad == 7 && lw.endedRounds == kLoadMaxRounds && lw.endedAge == 930000);
+        assert(lw.Tick(0, 0) == 0 && lw.load == 0);
+        // a 59 s load: nothing, no end event
+        for (int s = 0; s < 60; ++s) assert(lw.Tick(8, s * 1000) == 0);
+        assert(lw.Tick(0, 0) == 0);
+        // a 75 s load: one round, then the end
+        int r1 = 0;
+        for (int s = 0; s <= 75; ++s) r1 += lw.Tick(9, s * 1000) == 1;
+        assert(r1 == 1 && lw.Tick(0, 0) == 3 && lw.endedLoad == 9 && lw.endedRounds == 1);
+        // the next load starts at once (no 0 tick between): the old one ends first, the new one counts from its own age
+        for (int s = 0; s <= 61; ++s) lw.Tick(10, s * 1000);
+        assert(lw.load == 10 && lw.rounds == 1);
+        assert(lw.Tick(11, 2000) == 3 && lw.endedLoad == 10);
+        assert(lw.Tick(11, 3000) == 0 && lw.load == 0);
+        assert(lw.Tick(11, 60000) == 1 && lw.load == 11);
+        // a late first tick (the watcher saw the load only at 200 s): first round right away, then every 30 s
+        LoadWatch late;
+        assert(late.Tick(3, 200000) == 1 && late.Tick(3, 229000) == 0 && late.Tick(3, 230000) == 2);
+    }
     {  // report #291: frames start, then 240 s without one; then frames again
         Watch w;
         int got[4] = {};

@@ -42,6 +42,7 @@ char g_drive[96] = "unknown";
 
 // current load (0 = none) and its live counters (reset at 58A set, copied into the record at clear)
 std::atomic<uint32_t> g_curLoad{0};
+std::atomic<uint64_t> g_curLoadQ0{0};  // QPC when the current load began (GH #299: heartbeat's long-load STALL rounds)
 struct LiveLoad {
     std::atomic<uint32_t> creates{0}, fails{0}, errs{0}, inflErrs{0}, misses{0}, slow{0}, modded{0}, maxMs{0}, maxHash{0};
 } g_live;
@@ -554,6 +555,7 @@ void OpenLoad(uint32_t now) {
     g_live.maxMs = 0; g_live.maxHash = 0;
     g_open = Open{};
     g_open.q0 = Qpc();
+    g_curLoadQ0.store(g_open.q0, std::memory_order_relaxed);
     g_open.io0 = IoRead();
     g_open.cpu0 = ProcCpu();
     g_curLoad.store(r.n, std::memory_order_relaxed);
@@ -752,6 +754,18 @@ bool SetMode(int mode, char* reply, size_t n) {
 }
 
 int Mode() { return g_mode.load(); }
+
+bool CurrentLoad(uint32_t* number, uint32_t* ageMs) {
+    const uint32_t n = g_curLoad.load(std::memory_order_relaxed);
+    const uint64_t q0 = g_curLoadQ0.load(std::memory_order_relaxed);
+    if (number) *number = n;
+    if (ageMs) *ageMs = 0;
+    if (!n || !q0 || !(g_qpcUs > 0)) return false;
+    const uint64_t q = Qpc();
+    const double ms = q > q0 ? (double)(q - q0) * g_qpcUs / 1000.0 : 0.0;
+    if (ageMs) *ageMs = ms > 2e9 ? 2000000000u : (uint32_t)ms;
+    return true;
+}
 
 // GH #297: "where create time went" - loading screens vs world, on-CPU vs waiting, the world's read rate and CPU, the last 60 s.
 size_t WorldText(char* out, size_t cap, bool crash) {
