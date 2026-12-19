@@ -23,7 +23,7 @@ inline const char* DiffKey(int d) {
 // The slider values (Custom shows every one; a preset fills them in). Speeds in %, weights relative, chance in % per check.
 enum ModField : int {
     kMChance = 0, kMEnrage, kMFastW, kMFastPct, kMSlowW, kMSlowPct, kMOdW, kMOdPct, kMOdSec, kMTempoW,
-    kMHpPct, kMDmgPct, kMMomDmg, kMMomSpd, kMRecovery, kModCount
+    kMHpPct, kMDmgPct, kMMomDmg, kMMomSpd, kMRecovery, kMBaseSpd, kModCount  // kMBaseSpd last: an older saved mods= line keeps its order
 };
 struct ModSpec { const char* key; const char* label; int lo, hi, step, def; const char* unit; };
 inline const ModSpec& ModInfo(int f) {
@@ -31,18 +31,19 @@ inline const ModSpec& ModInfo(int f) {
         {"chance", "Event chance per check", 0, 100, 5, 0, "%"},
         {"enrage", "Enrage under 40% HP: extra chance", 0, 50, 5, 0, "%"},
         {"fast_w", "Faster: weight", 0, 100, 5, 0, ""},
-        {"fast_pct", "Faster: speed", 100, 150, 5, 100, "%"},
+        {"fast_pct", "Faster: speed", 100, 170, 5, 100, "%"},
         {"slow_w", "Slower: weight", 0, 100, 5, 0, ""},
         {"slow_pct", "Slower: speed", 50, 100, 5, 100, "%"},
         {"od_w", "Overdrive: weight", 0, 100, 5, 0, ""},
-        {"od_pct", "Overdrive: speed", 100, 150, 5, 100, "%"},
+        {"od_pct", "Overdrive: speed", 100, 170, 5, 100, "%"},
         {"od_sec", "Overdrive: up to (s)", 2, 15, 1, 6, " s"},
         {"tempo_w", "Tempo shift: weight (slow dip, then fast)", 0, 100, 5, 0, ""},
         {"hp_pct", "Boss health", 100, 150, 5, 100, "%"},
-        {"dmg_pct", "Boss damage", 50, 250, 10, 100, "%"},
+        {"dmg_pct", "Boss damage", 50, 300, 10, 100, "%"},
         {"mom_dmg", "Momentum: boss damage per later boss", 0, 10, 1, 0, "%"},
         {"mom_spd", "Momentum: boss speed per later boss", 0, 5, 1, 0, "%"},
         {"recovery", "Move cancelling (decide frame; lower = sooner)", 30, 100, 5, 100, "%"},
+        {"base_spd", "Base boss speed (between events)", 100, 130, 5, 100, "%"},
     };
     return k[f >= 0 && f < kModCount ? f : 0];
 }
@@ -50,12 +51,14 @@ struct Mods { int v[kModCount]; };
 inline int ClampMod(int f, int x) { const ModSpec& m = ModInfo(f); return x < m.lo ? m.lo : x > m.hi ? m.hi : x; }
 inline Mods ClampMods(Mods m) { for (int f = 0; f < kModCount; ++f) m.v[f] = ClampMod(f, m.v[f]); return m; }
 inline Mods DiffMods(int d) {
-    //                       chance enrage fastW fast% slowW slow% odW od% odS tempoW  hp%  dmg% momD momS recov
+    // Harder through damage, speed, overdrive, tempo, move cancelling and momentum; health stays modest. Event speeds are relative to the
+    // base speed (Nightmare faster = 160 % x 115 % -> the 170 % cap).
+    //                       chance enrage fastW fast% slowW slow% odW od% odS tempoW  hp%  dmg% momD momS recov base
     static const int t[4][kModCount] = {
-        /* Default   */ {     0,     0,    0, 100,    0, 100,   0, 100,  6,     0,  100, 100,   0,   0, 100},
-        /* Veteran   */ {    15,     0,   50, 120,   35,  85,   0, 100,  6,    15,  105, 120,   0,   0,  85},
-        /* Demon     */ {    30,    15,   45, 130,   25,  75,  12, 125,  6,    18,  110, 140,   2,   0,  70},
-        /* Nightmare */ {    45,    15,   40, 135,   25,  70,  15, 135,  8,    20,  120, 160,   3,   1,  50},
+        /* Default   */ {     0,     0,    0, 100,    0, 100,   0, 100,  6,     0,  100, 100,   0,   0, 100, 100},
+        /* Veteran   */ {    35,    10,   50, 130,   20,  80,  10, 130,  6,    20,  105, 150,   3,   1,  70, 100},
+        /* Demon     */ {    50,    20,   45, 145,   15,  75,  20, 150,  8,    25,  110, 200,   5,   2,  50, 110},
+        /* Nightmare */ {    65,    25,   40, 160,   10,  70,  25, 170, 10,    30,  120, 260,   6,   2,  35, 115},
     };
     Mods m{};
     const int i = d >= 0 && d < 4 ? d : 0;
@@ -65,7 +68,7 @@ inline Mods DiffMods(int d) {
 inline bool ModsStock(const Mods& m) {
     const Mods d = DiffMods(kDiffDefault);
     return m.v[kMChance] == 0 && (m.v[kMEnrage] == 0) && m.v[kMHpPct] == 100 && m.v[kMDmgPct] == 100 && m.v[kMMomDmg] == 0 && m.v[kMMomSpd] == 0 &&
-           m.v[kMRecovery] == d.v[kMRecovery];
+           m.v[kMRecovery] == d.v[kMRecovery] && m.v[kMBaseSpd] == 100;
 }
 inline std::string ModsText(const Mods& m) {
     std::string t;
@@ -93,7 +96,7 @@ inline N3RushCfg BuildRushCfg(const Mods& in, int k, uint32_t seed) {
     N3RushCfg c;
     std::memset(&c, 0, sizeof c);
     c.size = (int)sizeof c; c.version = N3RUSH_VERSION;
-    c.basePct = N3RushClampSpeed(100 + k * m.v[kMMomSpd]);
+    c.basePct = N3RushClampSpeed(m.v[kMBaseSpd] + k * m.v[kMMomSpd]);
     c.chancePct = m.v[kMChance];
     c.enrageHpPct = m.v[kMEnrage] ? 40 : 0; c.enrageAddPct = m.v[kMEnrage];
     c.fastW = m.v[kMFastW]; c.fastPct = m.v[kMFastPct]; c.fastMinMs = 1500; c.fastMaxMs = 3000;

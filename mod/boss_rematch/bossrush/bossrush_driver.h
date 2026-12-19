@@ -1,6 +1,7 @@
-// bossrush_driver.h - Boss Rush driver (UI worker, GateReqTick ~33 ms): every boss in the run's one arena: the existing 'Train in this
-// arena' trip there (Post kReqFight + g_arenaOnlyRow), then Training's summon (Post kReqHere) once the player is verified in that arena
-// (the arena's own boss, player not there yet: its Fight now). A failure is retried once, then the run ends; no other arena. Only when the menu's own gates are clear; never writes game memory.
+// bossrush_driver.h - Boss Rush driver (UI worker, GateReqTick ~33 ms): every boss in the run's one arena: the trip there (Boss Matches'
+// 'Train in this arena', Post kReqFight + g_arenaOnlyRow; else Training's arena trip, Post kReqFight in Practice), then Training's
+// summon (Post kReqHere) once the player is verified in that arena (the arena's own boss, player not there yet: its Fight now). A failure
+// is retried once, then the run ends; no other arena. Only when the gates are clear (the summon: RushHereGate); never writes game memory.
 // Wins: BossBattleModeEnd (fight::g_ends) or Training's "boss defeated" bit; deaths: bossrush_game.h (game thread); a death ends the run.
 // Included by rematch.cpp inside its UI namespace (with the other bossrush_*.h, before menu/boss_rush_menu.h).
 // ---- the driver (UI worker) ----
@@ -11,6 +12,8 @@ int g_rushArenaFailIdx = -1, g_rushArenaFails = 0;  // failed attempts (trip / l
 char g_rushArenaWhy[120] = "";                      // the last failure
 uint32_t g_rushTripRefusals0 = 0;
 bool g_rushTripLeft = false;  // Fight now left its "in the arena" state after the trip was posted (so a stale pass is not the arrival)
+brush::TripKind g_rushTripKind = brush::kTripNone;  // the trip in flight
+uint32_t g_rushTripStarts0 = 0;                    // g_fightStarts when Training's trip was posted
 void RushPublish(uint64_t now) {
     char l[2][64] = {};
     uint32_t c[2] = {};
@@ -55,6 +58,8 @@ void RushEnd(brush::Outcome o, const char* why) {
     g_rushTrip.on = false;
     g_rushGate.Reset();
     g_rushArenaRow.store(-1);
+    g_rushArenaAnyMission.store(false);
+    g_rushRunArena = -1;
     g_rushWait[0] = 0;
     g_rushDoneShowUntil = now + 15000;
     char a[24];
@@ -89,6 +94,12 @@ bool RushArenaFail(brush::Run& r, uint64_t now, const char* why, uint64_t delayM
     r.readyAt = now + delayMs;
     return false;
 }
+// the next step for the current boss (no side effects): the driver picks its gate with it
+brush::ArenaStep RushNextStep() {
+    const int row = RushRowById(g_rush.e[(size_t)g_rush.cur].id), ar = RushRunArenaRow();
+    RushArenaFailsFor(g_rush.cur);
+    return brush::NextArenaStep(g_rushArenaFails, !RushHereWhy(row), row == ar, g_rushInArena.load() == 1, ar >= 0 && !RushArenaPickWhy(ar));
+}
 // Post the current boss in the run's arena: Training's summon with the player verified there, the arena's own boss by its Fight now
 // (it lands there), or first the trip there. 1 = the boss was requested, 2 = the trip was requested, 3 = blocked (why: one failed
 // attempt), 0 + why = the run cannot go on.
@@ -98,7 +109,7 @@ int RushPostCurrent(char* why, size_t n) {
     if (const char* w = RushRowWhy(row)) { snprintf(why, n, "%s: %s", e.name.c_str(), w); return 0; }
     e.row = row;
     const int ar = RushRunArenaRow();
-    if (ar < 0) { snprintf(why, n, "the run's arena (%s) is not in the boss catalogue", g_rushCfg.arenaBoss.c_str()); return 0; }
+    if (ar < 0) { snprintf(why, n, "the run's arena (%s) is not in the boss catalogue", RushArenaPickName(g_rushCfg.arenaBoss)); return 0; }
     RushArenaFailsFor(g_rush.cur);
     SetPracticeNext(0);
     g_arenaOnlyRow.store(-1);
@@ -106,7 +117,8 @@ int RushPostCurrent(char* why, size_t n) {
     g_rushStarts0 = g_fightStarts.load();
     g_rushFights0 = fight::g_fights;
     const char* sumWhy = RushHereWhy(row);
-    const char* tripWhy = RushArenaWhy(ar);
+    const brush::TripKind trip = RushTripKind(ar);
+    const char* tripWhy = trip != brush::kTripNone ? nullptr : RushTrainTripWhy(ar);
     const brush::ArenaStep step = brush::NextArenaStep(g_rushArenaFails, !sumWhy, row == ar, g_rushInArena.load() == 1, !tripWhy);
     if (step == brush::kStepFail) {
         snprintf(why, n, "%s", brush::SummonFailText(e.name, g_rows[(size_t)ar].name, g_rushArenaFails ? g_rushArenaWhy : tripWhy).c_str());
@@ -114,10 +126,22 @@ int RushPostCurrent(char* why, size_t n) {
     }
     if (step == brush::kStepBlocked) { snprintf(why, n, "%s", sumWhy ? sumWhy : "Training cannot summon it"); return 3; }
     if (step == brush::kStepTravel) {
-        g_arenaOnlyRow.store(ar);  // the menu's 'Train in this arena' trip: Fight now with no boss
-        if (!Post(kReqFight, ar, "Boss Rush (to the run's arena)")) { g_arenaOnlyRow.store(-1); snprintf(why, n, "%s: trip request refused", g_rows[(size_t)ar].name); return 0; }
-        g_rushTrip.Start(Ms());
+        g_rushTripKind = trip;
+        if (trip == brush::kTripNoBoss) {
+            g_arenaOnlyRow.store(ar);  // the menu's 'Train in this arena' trip: Fight now with no boss
+            g_rushArenaAnyMission.store(false);
+        } else {
+            SetPracticeNext(1);  // Training's arena trip, exactly the 'Training - Choose an arena' pick: the arena's boss waits in Idle
+            g_rushArenaAnyMission.store(true);  // an in-place swap keeps the running mission: the position decides
+        }
+        if (!Post(kReqFight, ar, trip == brush::kTripNoBoss ? "Boss Rush (to the run's arena, no boss)" : "Boss Rush (to the run's arena, Training's trip)")) {
+            g_arenaOnlyRow.store(-1); SetPracticeNext(0);
+            snprintf(why, n, "%s: trip request refused", g_rows[(size_t)ar].name);
+            return 0;
+        }
+        g_rushTrip.Start(Ms(), trip == brush::kTripNoBoss ? brush::kMismatchMs : brush::kTrainTripMismatchMs);
         g_rushTripRefusals0 = g_refusals.load();
+        g_rushTripStarts0 = g_fightStarts.load();
         g_rushTripLeft = false;
         return 2;
     }
@@ -131,7 +155,11 @@ int RushPostCurrent(char* why, size_t n) {
 void RushTripTick(brush::Run& r, uint64_t now) {
     const int fn = g_fn.load();
     if (fn != kFnPass) g_rushTripLeft = true;
-    const bool done = g_rushTripLeft && fn == kFnPass && g_fightArenaOnly;
+    // done = the trip finished (in the arena or not): Fight now's arena-only pass, or Training's Practice session started (not loading)
+    const Snap s = ReadSnap();
+    const bool done = g_rushTripKind == brush::kTripTraining
+                          ? g_fightStarts.load() != g_rushTripStarts0 && RushTrainingSessionMode() == 2 && s.player && !s.st[2]
+                          : g_rushTripLeft && fn == kFnPass && g_fightArenaOnly;
     const brush::TripResult t = g_rushTrip.Step(g_refusals.load() != g_rushTripRefusals0, g_rushInArena.load() == 1, done, now);
     if (t == brush::kTripWait) { snprintf(g_rushWait, sizeof g_rushWait, "travelling to %.60s's arena", RushArenaName()); return; }
     g_rushWait[0] = 0;
@@ -161,7 +189,8 @@ void RushTickImpl() {
     if (r.phase == brush::kQueued) {
         if (g_rushTrip.on) RushTripTick(r, now);
         else if (brush::WantPost(r, now)) {
-            const char* gate = g_req.load() ? "a request is pending" : Gates(s, false);
+            // the summon (Training's, in place) has its own gate: the run's arena is often inside a replay mission or holds Training's idle boss
+            const char* gate = g_req.load() ? "a request is pending" : RushNextStep() == brush::kStepSummon ? RushHereGate(s) : Gates(s, false);
             bool changed = false;
             if (g_rushGate.Step(gate, now, &changed, (s.st[3] | s.st[4]) != 0)) {
                 char why[200];

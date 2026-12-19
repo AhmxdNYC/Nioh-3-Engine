@@ -60,6 +60,7 @@
 namespace addon {
 namespace rematch {
 void SaveUiSettings(); // page-default dispatch is defined before the persistence worker
+const char* CanMatchArena(int row);  // the Training arena list's check; Boss Rush's arena picker (bossrush_state.h) uses it too
 namespace {
 
 using rcore::Row;
@@ -4264,7 +4265,7 @@ static void TickRequests(const Snap& s, ULONGLONG t) {
             TickExitRequest(kind, row, s, t);
         } else if (kind == kReqAbort) {
             TrAbort();
-        } else if (const char* why = Gates(s, false)) {
+        } else if (const char* why = kind == kReqHere ? RushHereGate(s) : Gates(s, false)) {  // Boss Rush summon: its own gate (bossrush_game.h)
             TrGated(why, t);
         } else {
             g_pend = 0;
@@ -4273,7 +4274,7 @@ static void TickRequests(const Snap& s, ULONGLONG t) {
             else if (kind == kReqShrine) ExecDirect(row, s, t, true, false);
             else if (kind == kReqTeleport) { g_noSwap = true; ExecDirect(row, s, t, true, true); g_noSwap = false; }
             else if (kind == kReqField) ExecField(row, s);
-            else if (kind == kReqHere) ExecHere(row, s);
+            else if (kind == kReqHere) ExecHere(row, s, t);
             else if (kind == kReqPractice) ExecPractice(row, s, t);
             else if (kind == kReqEmaki) ExecEmaki(row, t);
             else if (kind == kReqEmakiTrain) ExecEmaki(row, t, true);

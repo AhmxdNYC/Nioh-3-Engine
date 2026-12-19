@@ -7,6 +7,8 @@ brush::Run g_rush;
 brush::WinWatch g_rushWin;
 rcore::TitleWatch g_rushTitle;
 int g_rushCopySrc = brush::kStory;
+uint32_t g_rushShuffle = 0;  // the random presets' current draw (a new one after every start); 0 = not drawn yet
+int g_rushRunArena = -1;     // the running run's arena row (fixed at the start; the arena row may change it for the next boss)
 uint32_t g_rushDeathSeen = 0, g_rushRefusals0 = 0, g_rushStarts0 = 0;
 long g_rushFights0 = 0;
 int g_rushRetPrev = 0;
@@ -46,10 +48,12 @@ int RushRowById(const std::string& id) {
     return -1;
 }
 const char* RushNameOf(const std::string& id) { const int r = RushRowById(id); return r >= 0 ? g_rows[(size_t)r].name : id.c_str(); }
-// the ids of the selected run (preset from the live catalogue, or the custom list)
+// the ids of the selected run (preset from the live catalogue, or the custom list). The random presets show the draw the next start plays.
 std::vector<std::string> RushListIds(int preset) {
-    return preset == brush::kCustom ? g_rushCfg.custom : brush::PresetIds(preset, g_rows);
+    if (!g_rushShuffle) g_rushShuffle = (uint32_t)GetTickCount64() * 2654435761u | 1u;
+    return preset == brush::kCustom ? g_rushCfg.custom : brush::PresetIds(preset, g_rows, g_rushShuffle);
 }
+void RushReshuffle() { g_rushShuffle = ((uint32_t)GetTickCount64() ^ (g_rushShuffle * 2654435761u)) | 1u; }
 // nullptr = this boss can be requested now (the same checks as Boss Matches' arena Fight now), else the reason
 const char* RushRowWhy(int row) {
     if (row < 0 || (size_t)row >= g_rows.size()) return "not in the boss catalogue";
@@ -73,15 +77,47 @@ const char* RushArenaWhy(int row) {
     if (g_status[(size_t)row].load() != 2 && !g_clearGuardOk) return "progress protection unavailable";
     return nullptr;
 }
-// the run's arena row: the picked boss's arena, or the run's first boss's; -1 = unknown (the run cannot go on)
-int RushRunArenaRow() {
-    if (g_rush.e.empty()) return -1;
-    return g_rushCfg.arenaBoss.empty() ? RushRowById(g_rush.e[0].id) : RushRowById(g_rushCfg.arenaBoss);
+bool RushHereSupported();  // bossrush_training.h (CanMatchArena: rematch.cpp, declared before its anonymous namespace)
+// nullptr = Training's arena trip can take the player to this row's arena (the 'Training - Choose an arena' pick: Fight now in
+// Practice, the arena's boss waits in Idle until the run's summon replaces it), else the reason
+const char* RushTrainTripWhy(int row) {
+    if (row < 0 || (size_t)row >= g_rows.size()) return "not in the boss catalogue";
+    const Row& r = g_rows[(size_t)row];
+    if (!brush::ArenaListRow(r)) return "not in Training's arena list";
+    if (!RushHereSupported() || !TrainingExport("Nioh3Training_SetPracticeNext")) return "needs a newer Nioh3Training";
+    if (const char* dlc = DlcLockForRow(row)) return dlc;
+    return CanMatchArena(row);
 }
-// the boss arenas the Run arena picker offers (catalogue order): every row Boss Matches can travel to
-std::vector<int> RushArenaRows() {
-    std::vector<int> v;
-    for (size_t i = 0; i < g_rows.size(); ++i) if (!RushArenaWhy((int)i)) v.push_back((int)i);
+// how the run reaches this arena (no-boss trip first), and why not
+brush::TripKind RushTripKind(int row) { return brush::PickTrip(!RushArenaWhy(row), !RushTrainTripWhy(row)); }
+const char* RushArenaPickWhy(int row) { return RushTripKind(row) != brush::kTripNone ? nullptr : RushTrainTripWhy(row); }
+// the arena picker rows: Training's arena list, grouped by region, A-Z inside
+std::vector<int> RushArenaRows() { return brush::ArenaPickOrder(g_rows); }
+// the default arena: the first one (picker order) Boss Matches reaches with no boss, else the first Training's trip reaches; -1 = none
+int RushDefaultArenaRow() {
+    const auto rows = RushArenaRows();
+    for (int r : rows) if (!RushArenaWhy(r)) return r;
+    for (int r : rows) if (!RushTrainTripWhy(r)) return r;
+    return -1;
+}
+int RushDefaultArenaRowCached() {  // the menu rows (redrawn every frame)
+    static uint64_t at = 0;
+    static int v = -1;
+    const uint64_t t = GetTickCount64();
+    if (!at || t - at > 500) { at = t; v = RushDefaultArenaRow(); }
     return v;
 }
+// the arena a pick means for a run whose first boss is firstId
+int RushArenaRowFor(const std::string& pick, const std::string& firstId) {
+    if (pick == brush::kArenaFirstBoss) return RushRowById(firstId);
+    if (pick.empty()) return RushDefaultArenaRow();
+    return RushRowById(pick);
+}
+const char* RushArenaPickName(const std::string& pick) {
+    if (pick == brush::kArenaFirstBoss) return "First boss's arena";
+    if (pick.empty()) { const int r = RushDefaultArenaRowCached(); return r >= 0 ? g_rows[(size_t)r].name : "none available"; }
+    return RushNameOf(pick);
+}
+// the run's arena row (fixed at the start); -1 = unknown (the run cannot go on)
+int RushRunArenaRow() { return g_rush.e.empty() ? -1 : g_rushRunArena; }
 const char* RushIdWhy(const std::string& id) { return brush::ValidId(id) ? RushRowWhy(RushRowById(id)) : "bad boss id"; }

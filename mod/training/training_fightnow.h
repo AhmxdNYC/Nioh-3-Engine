@@ -47,6 +47,7 @@ static inline __attribute__((always_inline)) int FightNowArenaAt(ArenaRow* r, co
 static int FightNowImpl(uint32_t mission);
 #endif
 #if defined(N3_FN_BODY)
+static int FightNowPlace(ArenaRow* r);
 static int FightNowImpl(uint32_t mission) {
     WavesFightReset();
     ArenaRow* nativeRow = FindRow(mission);
@@ -95,6 +96,11 @@ static int FightNowImpl(uint32_t mission) {
         }
     }
     Log("FIGHTNOW %s (%s) mission 0x%X: arena swap in place (no mission load), world 0x%02X", r->id, r->name, mission, r->world);
+    return FightNowPlace(r);
+}
+// The in-place arena swap's placement: the player at the row's start pose, the boss at its spot (pulled in to BossDistance), then the
+// arena session. Fight now's same-world swap and Boss Rush's fight in the run's arena (RushSwapImpl) both place through here.
+static int FightNowPlace(ArenaRow* r) {
     float b[3] = {r->b[0], r->b[1], r->b[2]};
     float dx = b[0] - r->p[0], dz = b[2] - r->p[2], d = sqrtf(dx * dx + dz * dz);
     if (g_native_fallback && g_en.fell && g_en.safeOk) {
@@ -116,5 +122,27 @@ static int FightNowImpl(uint32_t mission) {
     int ok = StartArena(r->chr, r->p, b, r->p[3] + 180.0f, r->placement);
     if (ok && g_cfg_fn_arena) TrainAttachArena(r, r->p, b, r->p[3] + 180.0f);
     return ok;
+}
+// Boss Rush: the run's next boss in the run's arena, the same in-place arena swap as Fight now (FightNowPlace: player at the arena's
+// start pose, the boss at the arena's boss spot, arena session, retry in the arena), with the boss's own character, placement and music.
+// A boss Training has no single character for (a multi-boss roster) or no arena row: Training's summon where the player stands (TrainStart),
+// which the Boss Rush driver used for every boss before. Called under the same fade / entry loading screen as Fight now (RushFightEntry).
+static int RushSwapImpl(uint32_t bossMission, uint32_t arenaMission) {
+    WavesFightReset();
+    ArenaRow* rb = FindRow(bossMission);
+    ArenaRow* ra = FindRow(arenaMission);
+    const FallbackRoster* roster = rb ? FallbackRosterFind(rb->id) : 0;
+    if (!ra || !rb || !rb->chr || roster) {
+        Log("RUSH boss 0x%X in arena 0x%X: %s, Training's summon here", bossMission, arenaMission, !ra ? "no arena row" : !rb ? "no boss row" : "a multi-boss roster");
+        return Nioh3Training_Summon(bossMission);
+    }
+    if (SwapGate(ra)) { Log("RUSH %s in %s's arena: refused (%s)", rb->id, ra->id, SwapGate(ra)); return 0; }
+    memset(&g_fb, 0, sizeof g_fb);
+    memset(&g_np, 0, sizeof g_np);
+    static ArenaRow c;  // the arena's poses, the boss's identity
+    c = *ra; c.chr = rb->chr; c.placement = rb->placement; c.bgm = rb->bgm; c.mission = rb->mission;
+    snprintf(c.id, sizeof c.id, "%s", rb->id); snprintf(c.name, sizeof c.name, "%s", rb->name);
+    Log("RUSH %s (%s) in %s's arena (%s): arena swap in place (no mission load), world 0x%02X", rb->id, rb->name, ra->id, ra->name, ra->world);
+    return FightNowPlace(&c);
 }
 #endif

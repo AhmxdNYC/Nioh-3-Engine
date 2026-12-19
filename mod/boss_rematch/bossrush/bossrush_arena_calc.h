@@ -1,14 +1,18 @@
-// bossrush_arena_calc.h - Boss Rush arena: every boss of a run is fought in the ONE arena the player picks (the "Run arena" row; default
-// = the run's first boss's arena). Pure: Nioh3BossRematch/tests/boss_rush_test.cpp.
-//   The player is sent there with the existing 'Train in this arena' trip (Fight now with no boss), and every boss is summoned there with
-//   Training's summon (Nioh3Training_Summon), only once the player is verified in that arena (running mission + position). The arena's
-//   own boss, with the player not there yet, is its own Fight now (which lands in that same arena).
+// bossrush_arena_calc.h - Boss Rush arena: every boss of a run is fought in the ONE arena the player picks (the "Run arena" row: any arena
+// of Training's arena list; default = the first arena Boss Matches reaches with no boss). Pure: Nioh3BossRematch/tests/boss_rush_test.cpp.
+//   The player is sent there with the 'Train in this arena' trip (Fight now with no boss) where Boss Matches has one, else with Training's
+//   own arena trip (the 'Training - Choose an arena' pick: the arena's boss waits in Idle), and every boss is summoned there with
+//   Training's summon (Nioh3Training_Summon; it replaces a waiting Training boss), only once the player is verified in that arena (running
+//   mission + position; position only after Training's trip, which swaps in place without a mission load). The arena's own boss, with the
+//   player not there yet, is its own Fight now (which lands in that same arena).
 //   No fallback to a boss's own arena: a failed trip, a location mismatch or a refused summon is retried once (kArenaTries attempts per
 //   boss); then the run ends with "Couldn't summon <boss> in <arena>".
 #pragma once
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <string>
+#include <vector>
 #include "../rematch_core.h"
 
 namespace brush {
@@ -44,19 +48,49 @@ inline bool NearPoint(const float p[3], const float q[3]) {
     const float dx = p[0] - q[0], dz = p[2] - q[2];
     return dx * dx + dz * dz <= kArenaRadiusCm * kArenaRadiusCm && std::fabs(p[1] - q[1]) <= kArenaHeightCm;
 }
-inline bool InRunArena(const rcore::Row& r, bool missionOk, uint32_t mission, bool posOk, const float p[3]) {
-    if (!missionOk || !posOk || !r.missionId || mission != r.missionId) return false;
+// anyMission: Training's arena trip (an in-place swap keeps the old running mission): the position decides alone
+inline bool InRunArena(const rcore::Row& r, bool missionOk, uint32_t mission, bool posOk, const float p[3], bool anyMission = false) {
+    if (!posOk || !r.missionId) return false;
+    if (!anyMission && (!missionOk || mission != r.missionId)) return false;
     return rcore::InTriggerBox(r, p) || (r.arenaOk && NearPoint(p, r.arena)) || (r.bossOk && NearPoint(p, r.boss));
 }
+// ---- the arena picker: Training's arena list ('Training - Choose an arena': every boss with a Fight now start point; Picture Scrolls
+// left out, they have no boss arena), grouped by region in catalogue order, A-Z inside a region ----
+inline bool ArenaListRow(const rcore::Row& r) {
+    return r.route != rcore::kX && r.route != rcore::kE && r.missionId && r.fightStart && r.id[0];
+}
+inline std::vector<int> ArenaPickOrder(const std::vector<rcore::Row>& rows) {
+    std::vector<std::string> regions;
+    std::vector<int> v;
+    for (size_t i = 0; i < rows.size(); ++i) {
+        if (!ArenaListRow(rows[i])) continue;
+        bool seen = false;
+        for (const auto& g : regions) seen |= g == rows[i].region;
+        if (!seen) regions.push_back(rows[i].region);
+        v.push_back((int)i);
+    }
+    auto regionAt = [&](int i) { for (size_t k = 0; k < regions.size(); ++k) if (regions[k] == rows[(size_t)i].region) return (int)k; return (int)regions.size(); };
+    std::stable_sort(v.begin(), v.end(), [&](int a, int b) {
+        const int ra = regionAt(a), rb = regionAt(b);
+        return ra != rb ? ra < rb : rcore::CaseLess(rows[(size_t)a].name, rows[(size_t)b].name);
+    });
+    return v;
+}
+// the saved arena pick: "" = the default arena, kArenaFirstBoss = the run's first boss's arena, else a catalogue id
+constexpr const char* kArenaFirstBoss = "first";
+// How the player gets to the run's arena. kTripNoBoss: Boss Matches' 'Train in this arena' (no boss); kTripTraining: Training's arena
+// trip (its boss waits, the summon replaces it); kTripNone: no way there.
+enum TripKind : int { kTripNone = 0, kTripNoBoss = 1, kTripTraining = 2 };
+inline TripKind PickTrip(bool noBossOk, bool trainingOk) { return noBossOk ? kTripNoBoss : trainingOk ? kTripTraining : kTripNone; }
 
 // the trip to the run's arena (driver, UI worker): kTripWait until the player is verified there (kArrivedMs in a row), the trip was
 // refused, the trip finished somewhere else (kMismatchMs after Fight now's "in the arena"), or kTripTimeoutMs passed.
 enum TripResult : int { kTripWait = 0, kTripArrived = 1, kTripRefused = 2, kTripMismatch = 3, kTripTimeout = 4 };
-constexpr uint64_t kArrivedMs = 1500, kMismatchMs = 3000, kTripTimeoutMs = 120000;
+constexpr uint64_t kArrivedMs = 1500, kMismatchMs = 3000, kTrainTripMismatchMs = 8000, kTripTimeoutMs = 120000;
 struct Trip {
     bool on = false;
-    uint64_t at = 0, inSince = 0, doneSince = 0;
-    void Start(uint64_t now) { on = true; at = now; inSince = doneSince = 0; }
+    uint64_t at = 0, inSince = 0, doneSince = 0, mismatchMs = kMismatchMs;
+    void Start(uint64_t now, uint64_t mismatch = kMismatchMs) { on = true; at = now; inSince = doneSince = 0; mismatchMs = mismatch; }
     // refused: the request was refused; inArena: the verified location now; tripDone: Fight now reports the arena-only trip in the arena
     TripResult Step(bool refused, bool inArena, bool tripDone, uint64_t now) {
         if (!on) return kTripWait;
@@ -67,7 +101,7 @@ struct Trip {
             if (now - inSince >= kArrivedMs) res = kTripArrived;
         } else {
             inSince = 0;
-            if (tripDone) { if (!doneSince) doneSince = now; if (now - doneSince >= kMismatchMs) res = kTripMismatch; }
+            if (tripDone) { if (!doneSince) doneSince = now; if (now - doneSince >= mismatchMs) res = kTripMismatch; }
             else doneSince = 0;
         }
         if (res == kTripWait && now - at >= kTripTimeoutMs) res = kTripTimeout;
