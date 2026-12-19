@@ -355,9 +355,9 @@ int main(int argc, char** argv) {
         { const N3RushCfg dc = BuildRushCfg(d, 0, 1); CHECK(dc.on && BuildRushCfg(d, 7, 1).on && N3RushSpeedStock(&dc) && dc.hpPct == 100); }  // test11: Default on for the base-game HP, stock speed
         CHECK(v.v[kMChance] == 30 && m.v[kMChance] == 45 && n.v[kMChance] == 55);
         CHECK(v.v[kMEnrage] == 10 && m.v[kMEnrage] == 20 && n.v[kMEnrage] == 25);
-        CHECK(v.v[kMHpPct] == 102 && v.v[kMDmgPct] == 105 && m.v[kMHpPct] == 104 && m.v[kMDmgPct] == 110 && n.v[kMHpPct] == 106 && n.v[kMDmgPct] == 115);  // test11: very light (user 02:09 / 02:20)
+        CHECK(v.v[kMHpPct] == 102 && v.v[kMDmgPct] == 102 && m.v[kMHpPct] == 104 && m.v[kMDmgPct] == 104 && n.v[kMHpPct] == 106 && n.v[kMDmgPct] == 106);  // test11: very light (user 02:09 / 02:20)
         CHECK(d.v[kMDmgPct] == 100 && ModInfo(kMDmgPct).def == 100 && ModInfo(kMDmgPct).lo == 50 && ModInfo(kMDmgPct).hi == 300 && ModInfo(kMMomDmg).hi == 10);  // Custom range kept, default 100
-        for (int dd = 0; dd < kDiffCustom; ++dd) { const Mods x = DiffMods(dd); CHECK(x.v[kMMomDmg] == 0 && x.v[kMDmgPct] == 100 + 5 * dd); for (int k = 0; k < 40; ++k) CHECK(BuildRushCfg(x, k, 1).dmgPct == x.v[kMDmgPct]); }  // no momentum damage: no stacking
+        for (int dd = 0; dd < kDiffCustom; ++dd) { const Mods x = DiffMods(dd); CHECK(x.v[kMMomDmg] == 0 && x.v[kMDmgPct] == 100 + 2 * dd && x.v[kMDmgPct] == x.v[kMHpPct]); for (int k = 0; k < 40; ++k) CHECK(BuildRushCfg(x, k, 1).dmgPct == x.v[kMDmgPct]); }  // no momentum damage: no stacking
         // 2.0.16-test8 health rule (user: only modest HP increases): Default stock, each tier a small step (<= 5 points), none above +25 %,
         // and the bosses' health never grows along the run (momentum is damage / speed only): no stacking
         CHECK(d.v[kMHpPct] == 100 && n.v[kMHpPct] == 106 && ModInfo(kMHpPct).lo == 100 && ModInfo(kMHpPct).hi == 150);  // test11: base game, Custom 100 .. 150
@@ -381,7 +381,10 @@ int main(int argc, char** argv) {
         }
         // test11 real max HP (rush_speed.h): base-game (learned) x tier; unknown base = the spawned value; hits scaled only if the write is undone
         CHECK(N3RushHpTarget(39165, 13515, 106) == 14325 && N3RushHpTarget(39165, 0, 100) == 39165 && N3RushHpTarget(45692, 0, 102) == 46605);
-        CHECK(N3RushHpFallbackPct(39165, 14325) == 273 && N3RushHpFallbackPct(14325, 14325) == 100 && N3RushHpFallbackPct(0, 5) == 100 && N3RushHpFallbackPct(100000, 1) == 1000);
+        {   // user 02:24: no hit multiplier at all: the player's hits on a rush boss are 100 % whatever the tier (and the fallback is gone)
+            std::ifstream f("../training/rush_speed_game.h", std::ios::binary); std::stringstream ss; ss << f.rdbuf(); const std::string g = ss.str();
+            CHECK(!g.empty() && g.find("g_rush_hpFallback") == std::string::npos && g.find("InterlockedExchange(&g_rush_toBoss, 100); InterlockedExchange(&g_rush_byBoss, c.dmgPct);") != std::string::npos);
+        }
         CHECK(N3RushHomeLearnOk(0, 0x10, 0x10, 13515, 13515) && !N3RushHomeLearnOk(1, 0x10, 0x10, 13515, 13515) && !N3RushHomeLearnOk(0, 0x10, 0xB1, 39165, 39165)
               && !N3RushHomeLearnOk(0, 0x10, 0x10, 9000, 13515) && !N3RushHomeLearnOk(0, 0, 0, 1, 1));
         CHECK(BuildRushCfg(n, 7, 1).hpPct == 106 && BuildRushCfg(d, 0, 1).hpPct == 100);  // test11: real max HP x the tier (Training), hits unscaled
@@ -406,7 +409,7 @@ int main(int argc, char** argv) {
         for (int dd = 0; dd < kDiffCount; ++dd) { const Mods x = DiffMods(dd); for (int f = 0; f < kModCount; ++f) CHECK(x.v[f] == ClampMod(f, x.v[f])); }
         // momentum: boss k gets k steps
         const N3RushCfg c0 = BuildRushCfg(n, 0, 9), c4 = BuildRushCfg(n, 4, 9);
-        CHECK(c0.on && c0.size == (int)sizeof(N3RushCfg) && c0.version == N3RUSH_VERSION && c0.dmgPct == 115 && c4.dmgPct == 115 && c0.basePct == 108 && c4.basePct == 116);
+        CHECK(c0.on && c0.size == (int)sizeof(N3RushCfg) && c0.version == N3RUSH_VERSION && c0.dmgPct == 106 && c4.dmgPct == 106 && c0.basePct == 108 && c4.basePct == 116);
         CHECK(c0.chancePct == 55 && c0.enrageHpPct == 40 && c0.enrageAddPct == 25 && c0.hpPct == 106 && c0.recoveryPct == 35 && c0.odMaxMs == 6000 && c0.odMinMs == 4000 && c0.tempoW == 0 && c0.tempoSlowPct == 70 && c0.tempoFastPct == 140);
         CHECK(c0.fastPct == 160 && c0.odPct == 170 && N3RushClampSpeed(c0.basePct * c0.fastPct / 100) == 170 && N3RushClampSpeed(c0.basePct * c0.slowPct / 100) == 75 && c0.slowMinMs == 6000 && c0.slowMaxMs == 9000);
         CHECK(c0.fastMinMs == 6000 && c0.fastMaxMs == 10000 && c0.odW == DiffMods(kDiffNightmare).v[kMOdW] / 2);  // test11 phases: held 6-10 s, overdrive rarer
@@ -443,7 +446,7 @@ int main(int argc, char** argv) {
                 CHECK(mean > wasMean[t] - 3.5 && mean < wasMean[t] + 3.5);
             }
         }
-        CHECK(BuildRushCfg(n, 200, 9).basePct == 170 && BuildRushCfg(n, 200, 9).dmgPct == 115);  // clamps hold for a long run
+        CHECK(BuildRushCfg(n, 200, 9).basePct == 170 && BuildRushCfg(n, 200, 9).dmgPct == 106);  // clamps hold for a long run
         {   // test11 Modifiers (user 02:22 'slow mode only fast mode ... and cancel only'): the phase-picker filter on the real stepper, per tier.
             // Only the mode's phase kinds ever run; a phase-only mode has no move cancelling, Cancels only no phases at stock base speed,
             // None neither; health and damage stay the tier's; Mixed = the plain config.

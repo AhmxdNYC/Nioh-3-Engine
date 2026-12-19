@@ -75,15 +75,15 @@ inline Mods DiffMods(int d) {
     // mission (19:52:09.848), 39165 in Ibaraki Doji's arena REA75 (22:08:43). Health is now the boss's REAL max HP = its base-game HP (learned
     // in its own mission) x Default 100 / Veteran 102 / Demon 104 / Nightmare 106 % (Custom 100 .. 150); the player's hits are unscaled.
     // 2.0.16-test11 (user 02:20 'the damage bosses do shouldn't be increased by too much in difficulty options like health'): boss damage
-    // Default 100 / Veteran 105 / Demon 110 / Nightmare 115 % (was 150 / 200 / 260) and no momentum damage (momD 0, was +3 / +5 / +6 %
+    // Default 100 / Veteran 102 / Demon 104 / Nightmare 106 %, the same as health (user 02:24; was 150 / 200 / 260) and no momentum damage (momD 0, was +3 / +5 / +6 %
     // per later boss: Nightmare's 10th boss hit at 314 %). test10 Nightmare log: 'boss on the player 107 hits, x2.59' (02:00:56.765).
     // The tiers now differ mainly by the speed phases and move cancelling. Custom keeps 50 .. 300 % (default 100) and momD 0 .. 10.
     //                       chance enrage fastW fast% slowW slow% odW od% odS tempoW  hp%  dmg% momD momS recov base cancel% cancelCd
     static const int t[4][kModCount] = {
         /* Default   */ {     0,     0,    0, 100,    0, 100,   0, 100,  6,     0,  100, 100,   0,   0, 100, 100,    100,      0},
-        /* Veteran   */ {    30,    10,   45, 130,   24,  80,  10, 130,  6,    18,  102, 105,   0,   1,  70, 100,     15,  12000},
-        /* Demon     */ {    45,    20,   40, 145,   18,  75,  18, 150,  7,    22,  104, 110,   0,   2,  50, 105,     25,   9000},
-        /* Nightmare */ {    55,    25,   35, 160,   12,  70,  22, 170,  9,    27,  106, 115,   0,   2,  35, 108,     35,   7000},
+        /* Veteran   */ {    30,    10,   45, 130,   24,  80,  10, 130,  6,    18,  102, 102,   0,   1,  70, 100,     15,  12000},
+        /* Demon     */ {    45,    20,   40, 145,   18,  75,  18, 150,  7,    22,  104, 104,   0,   2,  50, 105,     25,   9000},
+        /* Nightmare */ {    55,    25,   35, 160,   12,  70,  22, 170,  9,    27,  106, 106,   0,   2,  35, 108,     35,   7000},
     };
     Mods m{};
     const int i = d >= 0 && d < 4 ? d : 0;

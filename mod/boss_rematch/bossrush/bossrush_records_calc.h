@@ -95,7 +95,7 @@ inline std::string RecRushPart(int preset, const std::vector<std::string>& ids) 
 }
 // 2.0.16-test11: boss health became the base game's real max HP (x 100 / 102 / 104 / 106 %), speed in held phases: a run is not the
 // same as before, so both parts carry the rules tag (older records keep their old keys and stay in the file, unmatched). 'h3': boss damage
-// 105 / 110 / 115 % and no momentum damage (user 02:20).
+// 102 / 104 / 106 % and no momentum damage (user 02:20 / 02:24).
 #define N3_RUSH_REC_RULES "h3"
 // test11 Modifiers (user 02:22): a mode other than Mixed is its own record ("-fast", "-cancels", ...); Mixed keeps the plain key.
 inline std::string RecDiffPart(int diff, const Mods& m, int mode = kModeMixed) {

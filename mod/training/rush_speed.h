@@ -121,17 +121,12 @@ static inline int N3RushDmgToBossPct(const N3RushCfg* c) { return (int)(10000 / 
 // 2.0.16-test11 boss health as REAL max HP (user 02:09 'only very lightly go up ... from base game'). A boss spawned in an arena gets that
 // arena's level: Yamagata had 13515 max HP in his own mission (R1CBC, 19:52:09 / 21:15:10, journey 1) but 39165 in Ibaraki Doji's arena
 // REA75 (22:08:43 and every rush since): x2.90. The rush sets each boss's max HP to its base-game value (homeMax: learned in its own
-// mission, 0 = not known yet -> the spawned value) x hpPct. The player's hits are not scaled any more (the old x100/hpPct path is gone),
-// unless the game undoes the max-HP write: then N3RushHpFallbackPct scales the hits so the fight still lasts as long as the target HP.
+// mission, 0 = not known yet -> the spawned value) x hpPct. The player's hits are never scaled (user 02:24: player damage 100 % on every
+// tier, no hit multiplier at all): if the game undoes the max-HP write, the boss keeps the game's HP and the log says so.
 static inline uint64_t N3RushHpTarget(uint64_t spawnMax, uint64_t homeMax, int hpPct) {
     const uint64_t base = homeMax ? homeMax : spawnMax;
     const uint64_t t = base * (uint64_t)(hpPct > 0 ? hpPct : 100) / 100;
     return t ? t : 1;
-}
-static inline int N3RushHpFallbackPct(uint64_t actualMax, uint64_t target) {
-    if (!target || !actualMax || actualMax == target) return 100;
-    uint64_t p = actualMax * 100 / target;
-    return p < 10 ? 10 : p > 1000 ? 1000 : (int)p;
 }
 // home max HP seen in the boss's own mission: learn only a fresh boss (full HP) outside a rush, in its own world
 static inline int N3RushHomeLearnOk(int rushSession, int bossWorld, int curWorld, uint64_t cur, uint64_t max) {
