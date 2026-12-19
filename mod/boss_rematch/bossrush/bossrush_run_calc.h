@@ -138,4 +138,22 @@ struct DeathEdge {
     }
 };
 
+// The queued boss waits on Boss Matches' own gates (the style meter result screen pauses the game, a Fight now attempt still open, a
+// load, ...). Each new reason is logged once; the same reason held for kGateWaitMaxMs ends the run (the boss could not be requested).
+// A paused game (result screen, pause menu) is the player's own time: it never times out.
+constexpr uint64_t kGateWaitMaxMs = 90000;
+struct GateWait {
+    std::string why;
+    uint64_t since = 0;
+    void Reset() { why.clear(); since = 0; }
+    // gate: the current reason (nullptr / "" = clear). changed: a new reason began (log it). true = held too long.
+    bool Step(const char* gate, uint64_t now, bool* changed, bool paused = false) {
+        *changed = false;
+        if (!gate || !*gate) { Reset(); return false; }
+        if (why != gate) { why = gate; since = now; *changed = true; return false; }
+        if (paused) { since = now; return false; }
+        return now - since >= kGateWaitMaxMs;
+    }
+};
+
 }  // namespace brush

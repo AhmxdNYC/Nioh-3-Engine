@@ -298,6 +298,7 @@ int RushStart(int item) {
     g_rushModsBoss = -1;
     g_rushLastHere = false;
     g_rushTrip.on = false;
+    g_rushGate.Reset();
     g_rushArenaFailIdx = -1;
     g_rushArenaFails = 0;
     Log("BossRush: every boss in %s's arena (%s)", g_rows[(size_t)arenaRow].name, g_rows[(size_t)arenaRow].id);

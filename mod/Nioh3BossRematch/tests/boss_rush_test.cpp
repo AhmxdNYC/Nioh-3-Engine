@@ -275,6 +275,20 @@ int main(int argc, char** argv) {
             rcore::Row none; const float z[3] = {0, 0, 0};
             CHECK(!InRunArena(none, true, 0, true, z));  // no mission id: never
         }
+        // gate waits: a new reason is reported once; the same one held kGateWaitMaxMs ends the run; a paused game (style meter result
+        // screen, pause menu) never times out; a clear gate resets
+        {
+            GateWait g; bool ch = false;
+            CHECK(!g.Step(nullptr, 0, &ch) && !ch);
+            CHECK(!g.Step("native replay/return still pending", 1000, &ch) && ch);
+            CHECK(!g.Step("native replay/return still pending", 1000 + kGateWaitMaxMs - 1, &ch) && !ch);
+            CHECK(g.Step("native replay/return still pending", 1000 + kGateWaitMaxMs, &ch) && !ch);
+            CHECK(!g.Step("game paused", 5000, &ch) && ch);
+            CHECK(!g.Step("game paused", 5000 + 10 * kGateWaitMaxMs, &ch, true) && !ch);    // the result screen: no limit
+            CHECK(!g.Step("game paused", 5000 + 11 * kGateWaitMaxMs - 1, &ch, false));
+            CHECK(!g.Step("", 9000, &ch) && !ch && g.why.empty());
+            CHECK(!g.Step("loading", 9000, &ch) && ch);
+        }
         // the trip: arrival needs kArrivedMs in the arena; a refusal / ending elsewhere / the timeout ends it without a summon
         {
             Trip t; CHECK(t.Step(false, true, false, 10) == kTripWait);  // not started
@@ -317,6 +331,17 @@ int main(int argc, char** argv) {
         CHECK(drv.find("RushArenaFail(r, now, brush::TripText(t), 0);") != std::string::npos);  // a failed trip / mismatch: the retry path
         CHECK(drv.find("own arena") == std::string::npos && drv.find("g_rushOwnOnly") == std::string::npos && game.find("where you stand") == std::string::npos);
         CHECK(menu.find("kItRushArena)") == std::string::npos && menu.find("add(kItRushArenaBoss);") != std::string::npos);  // only the picker
+        // live 2.0.15-test2: after the first boss (Fight now, Training-placed boss) the run never went on. Training's "boss defeated" is
+        // its own boss mode end, so the game's BossBattleModeEnd hook (NoteNativeWin) never ran, the won Fight now attempt never
+        // retired, and every later request waited on "native replay/return still pending". The rush hands that win to Boss Matches
+        // exactly as a native boss-mode end does (before the next boss is queued), and every gate wait is logged and bounded.
+        const size_t won = drv.find("brush::Won(r, now);");
+        CHECK(drv.find("if (retWon) { NoteNativeWin();") != std::string::npos && drv.find("if (retWon) { NoteNativeWin();") < won);
+        CHECK(drv.find("g_rushGate.Step(gate, now, &changed, (s.st[3] | s.st[4]) != 0)") != std::string::npos);
+        CHECK(drv.find("if (changed) Log(\"BossRush: %d/%d %s waits: %s\"") != std::string::npos);
+        CHECK(rem.find("if (g_attemptWonDone.exchange(false) && g_attemptPhase.load() == aActive) RetireWonAttempt();") != std::string::npos);
+        CHECK(rem.find("void NoteNativeWin() {  // any thread") != std::string::npos);
+        CHECK(menu.find("g_rushGate.Reset();") != std::string::npos);
     }
     std::printf("boss rush: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;

@@ -4,6 +4,7 @@
 // Wins: BossBattleModeEnd (fight::g_ends) or Training's "boss defeated" bit; deaths: bossrush_game.h (game thread); a death ends the run.
 // Included by rematch.cpp inside its UI namespace (with the other bossrush_*.h, before menu/boss_rush_menu.h).
 // ---- the driver (UI worker) ----
+brush::GateWait g_rushGate;  // the gate the queued boss waits on (logged once per reason; held too long = the run ends)
 // the trip to the run's arena
 brush::Trip g_rushTrip;
 int g_rushArenaFailIdx = -1, g_rushArenaFails = 0;  // failed attempts (trip / location / summon) for run index g_rushArenaFailIdx
@@ -52,6 +53,7 @@ void RushEnd(brush::Outcome o, const char* why) {
     g_rushWin.Disarm();
     g_rushWatch.store(false);
     g_rushTrip.on = false;
+    g_rushGate.Reset();
     g_rushArenaRow.store(-1);
     g_rushWait[0] = 0;
     g_rushDoneShowUntil = now + 15000;
@@ -160,6 +162,14 @@ void RushTickImpl() {
         if (g_rushTrip.on) RushTripTick(r, now);
         else if (brush::WantPost(r, now)) {
             const char* gate = g_req.load() ? "a request is pending" : Gates(s, false);
+            bool changed = false;
+            if (g_rushGate.Step(gate, now, &changed, (s.st[3] | s.st[4]) != 0)) {
+                char why[200];
+                snprintf(why, sizeof why, "%s", brush::SummonFailText(r.e[(size_t)r.cur].name, RushArenaName(), gate).c_str());
+                Log("BossRush: %s held for %llu s", gate, (unsigned long long)(brush::kGateWaitMaxMs / 1000));
+                RushEnd(brush::kFailed, why); RushPublish(now); return;
+            }
+            if (changed) Log("BossRush: %d/%d %s waits: %s", r.cur + 1, r.Total(), r.e[(size_t)r.cur].name.c_str(), gate);
             if (gate) snprintf(g_rushWait, sizeof g_rushWait, "%s", gate);
             else {
                 char why[160];
@@ -191,6 +201,10 @@ void RushTickImpl() {
             char a[24];
             const std::string name = r.e[(size_t)r.cur].name;
             g_rushWin.Disarm();
+            // Training's "boss defeated" (its own boss mode end; the game's BossBattleModeEnd hook never fires for a Training-placed
+            // boss): hand it to Boss Matches exactly as a native boss-mode end does, so the won Fight now attempt retires at the gate
+            // (after the style meter result screen closes: not paused) and the next request passes "native replay/return still pending".
+            if (retWon) { NoteNativeWin(); Log("BossRush: Training's win handed to Boss Matches (the won Fight now attempt retires once settled)"); }
             brush::Won(r, now);
             Log("BossRush: %s defeated (%s, split %s)", name.c_str(), retWon ? "Training: boss defeated" : "boss mode end", brush::TimeText(r.e[(size_t)(r.phase == brush::kDone ? r.cur : r.cur - 1)].splitMs, a, sizeof a));
             if (r.phase == brush::kDone) { RushEnd(brush::kCleared, "every boss defeated"); RushPublish(now); return; }
