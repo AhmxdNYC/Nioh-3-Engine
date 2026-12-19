@@ -131,6 +131,8 @@ where py >nul 2>nul && py -I tests\test_outfit_tables.py || exit /b 1
 build\gametick_test.exe || exit /b 1
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\aiclock120_test.exe /Fobuild\ptsh\ tests\aiclock120_test.cpp || exit /b 1
 build\aiclock120_test.exe || exit /b 1
+%INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\aistepreal_sites_test.exe /Fobuild\ptsh\ tests\aistepreal_sites_test.cpp || exit /b 1
+build\aistepreal_sites_test.exe || exit /b 1
 rem CharHelpWait (#170620): help loop on a fake job pool (phase-6 jobs once each, shallower jobs never taken) + site bytes vs the dump when present.
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\charhelp_test.exe /Fobuild\ptsh\ tests\charhelp_test.cpp || exit /b 1
 build\charhelp_test.exe || exit /b 1

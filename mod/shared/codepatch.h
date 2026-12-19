@@ -205,5 +205,12 @@ inline bool PatchSpin(uint8_t* p, const uint8_t* bytes, size_t len) {
 // and thrsched FpwPatch).
 inline bool Patch(uint8_t* p, const uint8_t* bytes, size_t len) { return PatchAtomic(p, bytes, len) || PatchSpin(p, bytes, len); }
 
+// Patch, else (a head whose first 2 bytes straddle every aligned window, so neither the whole write nor the `jmp $` park
+// fits one compare-exchange) the bytes with every other thread suspended outside them. DLC2 AiStepReal IntB +5F362F sits at
+// offset 15 of its 16-byte line: Patch alone refused there ("site +273317 write failed", 3.00.01 and 3.00.02).
+inline bool PatchOrFreeze(uint8_t* p, const uint8_t* bytes, size_t len) {
+    return Patch(p, bytes, len) || FrozenWriteBytes(p, bytes, len);
+}
+
 }  // namespace
 }  // namespace codepatch
