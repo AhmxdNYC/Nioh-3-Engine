@@ -13,6 +13,9 @@ void PadFeed(DWORD idx, XINPUT_STATE* st, bool own) {
     padcard::Feed(idx, g.wButtons, g.sThumbLX, g.sThumbLY, g.sThumbRX, g.sThumbRY, t);  // UO #8 status card, raw, read-only
     paddebug::Record(idx, st->dwPacketNumber, g.wButtons, g.sThumbLX, g.sThumbLY, g.sThumbRX, g.sThumbRY, g.bLeftTrigger, g.bRightTrigger, own, t);  // #97485 raw, read-only
     inputlog::ObservePad((int)idx, g.wButtons, g.bLeftTrigger, g.bRightTrigger, g.sThumbLX, g.sThumbLY, g.sThumbRX, g.sThumbRY);
+    if (g.wButtons || g.bLeftTrigger > 30 || g.bRightTrigger > 30 || g.sThumbLX > 8000 || g.sThumbLX < -8000 || g.sThumbLY > 8000 ||
+        g.sThumbLY < -8000 || g.sThumbRX > 8000 || g.sThumbRX < -8000 || g.sThumbRY > 8000 || g.sThumbRY < -8000)
+        InterlockedExchange64(&g_opPadInputAt, (LONG64)t);  // first-launch popup: "player idle" (menu/overlayprompt.h)
     const uint32_t prev = s.prev;
     uint32_t raw = g.wButtons;
     if (g.sThumbLY > ((prev & B_SU) ? 12000 : 20000)) raw |= B_SU;  // hysteresis: no edge flicker at the threshold
@@ -103,6 +106,13 @@ void PadFeed(DWORD idx, XINPUT_STATE* st, bool own) {
             s.holdFired = false;
         }
     }
+    // [Menu] OverlayPad: hold View (Back / Select / Create) + press D-pad Down = OverlayKey (show / hide the top-right reminder).
+    // The D-pad Down of the chord never reaches the game (hidden until released); View itself passes as usual.
+    if (s.ovEat && !(raw & XINPUT_GAMEPAD_DPAD_DOWN)) s.ovEat = false;
+    if (g_cfg.ovPad && !g_open && !g_rbOn && (raw & ~prev & XINPUT_GAMEPAD_DPAD_DOWN) && (raw & XINPUT_GAMEPAD_BACK)) {
+        s.ovEat = true;
+        if (alive) { InterlockedExchange(&g_ovKeySrc, 2); InterlockedExchange(&g_ovKeyReq, 1); }
+    }
     if(!own && t<g_coverCancelUntil.load())g.wButtons&=~XINPUT_GAMEPAD_B;
     if (g_open) { InterlockedOr(&g_pressed, (LONG)PadNav(pressed)); InterlockedOr(&g_padPressed, (LONG)PadNav(pressed)); }
     else if (g_promptOn) InterlockedOr(&g_promptPressed, (LONG)PadNav(pressed));  // first-launch popup (menu/overlayprompt.h)
@@ -153,6 +163,7 @@ void PadFeed(DWORD idx, XINPUT_STATE* st, bool own) {
             dbgBlock |= paddebug::kGameMenuStick;
         }
     }
+    if (s.ovEat && (g.wButtons & XINPUT_GAMEPAD_DPAD_DOWN)) { g.wButtons &= (WORD)~XINPUT_GAMEPAD_DPAD_DOWN; st->dwPacketNumber += 0x40000000u; }
     bool blank = g_open != 0 || (g_promptOn != 0 && alive);  // the popup holds the pad like the menu (only while the overlay presents)
     if (blank) dbgBlock |= paddebug::kMenuOpen;
     if (s.latch) {

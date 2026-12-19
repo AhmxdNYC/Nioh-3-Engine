@@ -294,6 +294,7 @@ void Configure(const Host& h) {
         }
         if (!ok) MLOG("[Menu] OverlayKey=%ls is not one of F1..F12, Insert, Home, End, PageUp, PageDown, Pause, ScrollLock, None - overlay key off", b);
     }
+    g_cfg.ovPad = GetPrivateProfileIntW(L"Menu", L"OverlayPad", 1, f) ? 1 : 0;  // controller twin of OverlayKey: View + D-pad Down
     g_cfg.freezeGame = GetPrivateProfileIntW(L"Menu", L"FreezeGame", 1, f) != 0;
     g_cfg.gmRepeat = GetPrivateProfileIntW(L"Menu", L"GameMenuRepeat", 1, f) ? 1 : 0;  // #137071
     g_cfg.ovMenuHide = GetPrivateProfileIntW(L"Menu", L"HideOverlaysInGameMenus", 1, f) ? 1 : 0;  // human #156704

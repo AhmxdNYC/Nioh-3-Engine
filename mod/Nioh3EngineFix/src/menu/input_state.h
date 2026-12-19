@@ -142,6 +142,8 @@ volatile LONG g_promptPressed = 0;
 // (top-right)') and saves it. KeyFeed sets g_ovKeyReq on the press; the Present thread flips the setting.
 volatile LONG g_ovKeyReq = 0;
 bool g_ovKeyPrev = false;
+volatile LONG g_ovKeySrc = 0;         // who asked for the flip: 1 OverlayKey, 2 the pad chord ([Menu] OverlayPad: View + D-pad Down)
+volatile LONG64 g_opPadInputAt = 0;   // last pad input of any kind (buttons, sticks, triggers; PadFeed): the popup's "player idle" rule
 
 struct PadSlot {
     uint32_t prev = 0;
@@ -152,6 +154,7 @@ struct PadSlot {
     ULONGLONG tap0 = 0, lastTap = 0, synthUntil = 0;
     bool passHold = false;  // the press turned out to be a hold: the game sees it from now on
     volatile bool latch = false;  // keep the pad neutral for the game until every button is released
+    bool ovEat = false;           // [Menu] OverlayPad: the chord's D-pad Down stays hidden from the game until released
     WORD maskHeld = 0;            // #9909: buttons masked by MaskGameButtons that are still held: stay hidden after the lease until released
     uint32_t modalSnap = 0;       // UO #14: bits held when the input modality switched to keyboard; inert for the menu until released
 };

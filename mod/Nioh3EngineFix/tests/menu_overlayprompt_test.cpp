@@ -48,11 +48,13 @@ static WORD PadRead(WORD buttons) {  // one XInputGetState by the game; returns 
 static void Session(const std::wstring& ini, int pauseHint = 2) {
     using namespace menu;
     g_op = {};
+    g_opPolled = 0; g_opPlayer = -1; g_opWasLoading = false; g_opLoadEndAt = 0; g_opPlayerSince = 0; g_opPadInputAt = 0;
+    g_host.playerNow = nullptr; g_gameMenuOpen = 0; g_ctlOff = 0; g_ovKeySrc = 0;
     g_promptOn = 0; g_promptPressed = 0; g_keyLatch = 0; g_keyPrev = 0; g_ovKeyReq = 0; g_ovKeyPrev = false;
     for (auto& s : g_pad) s = {};
     g_open = 0; g_disabled = 0; g_rbOn = 0; g_coverNoticeUntil = 0; g_holdSince = 0; g_lsOn = 0; g_pauseReason = 2;
     g_cfg.promptShown = 0; g_cfg.pauseHint = pauseHint; g_cfg.pauseHintOn = pauseHint ? pauseHint : 2;
-    g_cfg.ovVk = VK_F11; g_cfg.ovDik = 0x57; snprintf(g_cfg.ovKeyName, sizeof g_cfg.ovKeyName, "F11");
+    g_cfg.ovVk = VK_F11; g_cfg.ovDik = 0x57; snprintf(g_cfg.ovKeyName, sizeof g_cfg.ovKeyName, "F11"); g_cfg.ovPad = 1;
     g_paused = true; g_stopPaused = true;
     g_ini = ini;
     DeleteFileW(ini.c_str());
@@ -86,7 +88,7 @@ int main() {
         CHECK(sc > 0);
         CHECK(HasPrefix("Mod menu: "));  // the reminder it points at
         CHECK(Has(overlayprompt::kLine1) && Has(overlayprompt::kLine2) && Has("Keep") && Has("Hide"));
-        CHECK(Has(overlayprompt::kWhere) && Has("F11 shows / hides them anytime."));
+        CHECK(Has(overlayprompt::kWhere) && Has("F11 or View+Down toggles them anytime."));
         CHECK(Has("Choose") && Has("Select") && Has("A") && Has("B"));  // pad prompts
         CHECK(!osd::drawnRects.empty() && osd::drawnRects[0].w == 1920 && osd::drawnRects[0].h == 1080);  // dim backdrop first
         CHECK(g_cornerW > 0 && g_cornerX + g_cornerW <= 1920 && g_cornerY < 100);  // top-right note rect recorded
@@ -182,7 +184,7 @@ int main() {
         KeyRead({0x57}); KeyRead({});  // held, then released: one toggle
         OverlayKeyTick(Now());  // real clock: the corner note is timed against it
         CHECK(g_cfg.pauseHint == 0 && WaitSave() && IniGet(ini, L"PauseHint") == L"0" && IniGet(ini, L"OverlayPromptShown") == L"1");
-        DrawP(); CHECK(Has("Shortcuts hidden (F11 shows them)"));
+        DrawP(); CHECK(Has("Shortcuts hidden (F11 or View+Down shows them)"));
         g_coverNoticeUntil = 0;
         KeyRead({0x57}); KeyRead({});
         OverlayKeyTick(700100);
@@ -203,15 +205,61 @@ int main() {
         g_cfg.ovVk = 0; g_cfg.ovDik = 0;
         KeyRead({0x57}, seen); CHECK(seen[0x57] == 0x80 && g_ovKeyReq == 0); KeyRead({});
     }
+    // ---- [Menu] OverlayPad: hold View + press D-pad Down = the overlay key; the chord's D-pad Down never reaches the game
+    {
+        Session(ini);
+        g_op.phase = overlayprompt::Phase::Done;
+        g_coverNoticeUntil = 0;
+        CHECK(PadRead(XINPUT_GAMEPAD_DPAD_DOWN) == XINPUT_GAMEPAD_DPAD_DOWN && g_ovKeyReq == 0); PadRead(0);  // a bare D-Down is the game's
+        CHECK(PadRead(XINPUT_GAMEPAD_BACK) == XINPUT_GAMEPAD_BACK);  // View alone passes
+        CHECK(PadRead(XINPUT_GAMEPAD_BACK | XINPUT_GAMEPAD_DPAD_DOWN) == XINPUT_GAMEPAD_BACK && g_ovKeyReq == 1 && g_ovKeySrc == 2);
+        CHECK(PadRead(XINPUT_GAMEPAD_DPAD_DOWN) == 0);  // View let go first: D-Down stays hidden until released
+        PadRead(0);
+        OverlayKeyTick(Now());
+        CHECK(g_cfg.pauseHint == 0 && WaitSave() && IniGet(ini, L"PauseHint") == L"0" && IniGet(ini, L"OverlayPromptShown") == L"1");
+        DrawP(); CHECK(Has("Shortcuts hidden (F11 or View+Down shows them)"));
+        g_coverNoticeUntil = 0;
+        PadRead(XINPUT_GAMEPAD_BACK); PadRead(XINPUT_GAMEPAD_BACK | XINPUT_GAMEPAD_DPAD_DOWN); PadRead(0);
+        OverlayKeyTick(Now());
+        CHECK(g_cfg.pauseHint == 2 && WaitSave() && IniGet(ini, L"PauseHint") == L"2");
+        g_coverNoticeUntil = 0;
+        // OverlayPad = 0: the chord is the game's
+        g_cfg.ovPad = 0;
+        PadRead(XINPUT_GAMEPAD_BACK);
+        CHECK(PadRead(XINPUT_GAMEPAD_BACK | XINPUT_GAMEPAD_DPAD_DOWN) == (XINPUT_GAMEPAD_BACK | XINPUT_GAMEPAD_DPAD_DOWN) && g_ovKeyReq == 0);
+        PadRead(0);
+        g_cfg.ovPad = 1;
+        // with only the pad chord (OverlayKey None) the popup names it alone
+        Session(ini); g_cfg.ovVk = 0; g_cfg.ovDik = 0;
+        CHECK(Show(900000) != 0);
+        DrawP(); CHECK(Has("View+Down toggles them anytime."));
+        PromptRelease(); g_op.phase = overlayprompt::Phase::Done;
+    }
+    // ---- in the field (player loaded, in control, not paused): never while the player is pressing buttons; never with no player info
+    {
+        Session(ini); g_stopPaused = false; g_paused = false; g_pauseReason = 0;
+        g_host.playerNow = [] { return 1; };
+        PadRead(XINPUT_GAMEPAD_A); PadRead(0);  // the player is active (pad input just now)
+        for (ULONGLONG u = 950000; u < 956000; u += 16) { g_opPadInputAt = (LONG64)Now(); PromptTick(u); }
+        CHECK(!g_promptOn && g_op.phase == overlayprompt::Phase::Pending && g_opPlayer == 1);
+        g_host.playerNow = nullptr;
+        for (ULONGLONG u = 960000; u < 966000; u += 16) PromptTick(u);
+        CHECK(!g_promptOn && g_opPlayer == -1);
+        PromptRelease(); g_op.phase = overlayprompt::Phase::Done;
+    }
     // ---- the Active Hotkeys tab lists the key
     {
         g_cfg.ovVk = VK_F11; g_cfg.ovDik = 0x57;
         hotkeys::Refresh();
         bool listed = false;
-        for (auto& e : hotkeys::g_entries) listed |= e.action == "Show / hide top-right shortcuts" && e.key == "F11";
-        CHECK(listed);
+        bool padListed = false;
+        for (auto& e : hotkeys::g_entries) {
+            listed |= e.action == "Show / hide top-right shortcuts" && e.key == "F11";
+            padListed |= e.action == "Show / hide top-right shortcuts (controller)" && e.key == "Back + D-Down";
+        }
+        CHECK(listed && padListed);
     }
     DeleteFileW(ini.c_str());
-    puts("PASS: overlay prompt (safe-moment show, reminder + popup drawn, Right+Enter = Hide saved, A = Keep, B = Keep, input only while up + release latch, hides when unsafe, never re-asks, OverlayKey F11 toggles + saves, hotkeys tab)");
+    puts("PASS: overlay prompt (safe-moment show, reminder + popup drawn, Right+Enter = Hide saved, A = Keep, B = Keep, input only while up + release latch, hides when unsafe, never re-asks, OverlayKey F11 + OverlayPad View+Down toggle + save, field waits for an idle player, hotkeys tab)");
     return 0;
 }
