@@ -15,7 +15,7 @@ int main(void) {
     // event -> colour group
     CHECK(N3RkVisual(N3R_NONE, 0) == N3RK_STOCK && N3RkVisual(N3R_NONE, 1) == N3RK_STOCK);
     CHECK(N3RkVisual(N3R_FAST, 0) == N3RK_FAST && N3RkVisual(N3R_SLOW, 1) == N3RK_SLOW && N3RkVisual(N3R_OD, 0) == N3RK_OD);
-    CHECK(N3RkVisual(N3R_TEMPO, 0) == N3RK_SLOW && N3RkVisual(N3R_TEMPO, 1) == N3RK_FAST);  // tempo: blue dip, amber burst
+    CHECK(N3RkVisual(N3R_TEMPO, 0) == N3RK_TEMPO && N3RkVisual(N3R_TEMPO, 1) == N3RK_TEMPO);  // test11: one colour for the whole shift
     CHECK(N3RkVisual(99, 0) == N3RK_STOCK && N3RkVisual(-1, 0) == N3RK_STOCK);               // unknown kinds = stock
     // restore rules (and their order)
     int why = -1;
@@ -26,30 +26,25 @@ int main(void) {
     CHECK(N3RkWant(1, 1, 1, 0, N3R_SLOW, 0, &why) == N3RK_STOCK && why == N3RK_WHY_DEAD);       // dead
     CHECK(N3RkWant(1, 1, 1, 500, N3R_NONE, 0, &why) == N3RK_STOCK && why == N3RK_WHY_NORMAL);   // event over
     CHECK(N3RkWant(0, 0, 0, 0, N3R_OD, 0, &why) == N3RK_STOCK && why == N3RK_WHY_OFF);          // off wins
-    CHECK(N3RkWant(1, 1, 1, 1, N3R_TEMPO, 1, 0) == N3RK_FAST);                                   // why may be NULL
+    CHECK(N3RkWant(1, 1, 1, 1, N3R_TEMPO, 1, 0) == N3RK_TEMPO);                                   // why may be NULL
     // render side: fresh only, Ki-break gold first, bad values stock
     CHECK(N3RkPaint(N3RK_OD, 1000, 1000, 0) == N3RK_OD && N3RkPaint(N3RK_OD, 1000, 1000 + N3RK_STALE_MS, 0) == N3RK_OD);
     CHECK(N3RkPaint(N3RK_OD, 1000, 1001 + N3RK_STALE_MS, 0) == N3RK_STOCK);  // the tick stopped: stock
+    CHECK(N3RK_STALE_MS >= 1000 && N3RkPaint(N3RK_FAST, 1000, 1000 + 900, 0) == N3RK_FAST);  // test11: a 0.5-0.9 s pump hitch keeps the colour
     CHECK(N3RkPaint(N3RK_FAST, 1000, 1010, 1) == N3RK_STOCK);               // the Ki-break gold owns the bar
-    CHECK(N3RkPaint(N3RK_FAST, 0, 10, 0) == N3RK_STOCK && N3RkPaint(7, 1000, 1000, 0) == N3RK_STOCK && N3RkPaint(N3RK_STOCK, 1000, 1000, 0) == N3RK_STOCK);
+    CHECK(N3RkPaint(N3RK_FAST, 0, 10, 0) == N3RK_STOCK && N3RkPaint(7, 1000, 1000, 0) == N3RK_STOCK && N3RkPaint(N3RK_TEMPO, 1000, 1000, 0) == N3RK_TEMPO && N3RkPaint(N3RK_STOCK, 1000, 1000, 0) == N3RK_STOCK);
     CHECK(N3RkPaint(N3RK_SLOW, 0xFFFFFF00u, 0x40u, 0) == N3RK_SLOW);         // GetTickCount wrap
     // colours: distinct, readable (no channel set too dark to show), overdrive pulses inside its range
-    const N3RkRgb fa = N3RkColor(N3RK_FAST, 0), sl = N3RkColor(N3RK_SLOW, 0), od = N3RkColor(N3RK_OD, N3RK_PULSE_MS / 2), st = N3RkColor(N3RK_STOCK, 0);
+    const N3RkRgb fa = N3RkColor(N3RK_FAST, 0), sl = N3RkColor(N3RK_SLOW, 0), od = N3RkColor(N3RK_OD, 0), tp = N3RkColor(N3RK_TEMPO, 0), st = N3RkColor(N3RK_STOCK, 0);
+    CHECK(Dist(tp, fa) > 120 && Dist(tp, sl) > 120 && Dist(tp, od) > 120 && Dist(tp, st) > 120);
     CHECK(Dist(fa, sl) > 200 && Dist(fa, od) > 120 && Dist(sl, od) > 200 && Dist(fa, st) > 120 && Dist(sl, st) > 120 && Dist(od, st) > 120);
     CHECK(fa.r > fa.g && fa.g > fa.b);  // amber
     CHECK(sl.b > sl.g && sl.g > sl.r);  // blue
     CHECK(od.r == 230 && od.g < 40 && od.b < 60);  // crimson at full brightness
-    {
-        int lo = 255, hi = 0, mono = 1, prev = -1;
-        for (uint32_t t = 0; t < N3RK_PULSE_MS; t += 10) {
-            const N3RkRgb c = N3RkColor(N3RK_OD, t);
-            if (c.r < lo) lo = c.r; if (c.r > hi) hi = c.r;
-            if (t <= N3RK_PULSE_MS / 2 && prev >= 0 && c.r < prev) mono = 0;  // rising half
-            prev = c.r;
-        }
-        CHECK(lo >= 230 * N3RK_PULSE_LO / 100 - 1 && lo <= 230 * N3RK_PULSE_LO / 100 + 2 && hi == 230 && mono);
-        CHECK(Same(N3RkColor(N3RK_OD, 123), N3RkColor(N3RK_OD, 123 + N3RK_PULSE_MS)));  // periodic
-        CHECK(Same(N3RkColor(N3RK_FAST, 0), N3RkColor(N3RK_FAST, 777)));                // only overdrive pulses
+    {   // test11: steady - every colour is the same at every millisecond (the overdrive pulse is gone)
+        int steady = 1;
+        for (int v = N3RK_FAST; v <= N3RK_LAST; ++v) for (uint32_t t = 0; t < 5000; t += 7) steady &= Same(N3RkColor(v, t), N3RkColor(v, 0));
+        CHECK(steady);
     }
     CHECK(!strcmp(N3RkName(N3RK_STOCK), "stock") && strstr(N3RkName(N3RK_OD), "overdrive") && strstr(N3RkWhyName(N3RK_WHY_DEAD), "dead"));
     // a whole run on the real timer: the colour is exactly the event's group, stock whenever there is no event, at every step
@@ -62,17 +57,20 @@ int main(void) {
         c.tempoW = 2; c.tempoSlowPct = 70; c.tempoSlowMs = 500; c.tempoFastPct = 150; c.tempoFastMs = 900;
         CHECK(N3RushSanitize(&c));
         N3RushState s; N3RushReset(&s, 1234);
-        int seen[4] = {0, 0, 0, 0}, ok = 1;
+        int seen[5] = {0, 0, 0, 0, 0}, ok = 1, changes = 0, prevV = 0; uint64_t prevKindStart = 0; int prevKind = -1, kindChangesInEvent = 0;
         for (uint64_t t = 0; t < 600000; t += 50) {
             const int pct = N3RushStep(&c, &s, t, 80);
             const int v = N3RkWant(1, 1, 1, 100, s.kind, t >= s.tempoAt, 0);
             seen[v] = 1;
             if (s.kind == N3R_NONE) ok &= v == N3RK_STOCK && pct == 105;
-            else if (s.kind == N3R_TEMPO) ok &= v == (pct == N3RushScaled(&c, 70) ? N3RK_SLOW : N3RK_FAST);
+            else if (s.kind == N3R_TEMPO) ok &= v == N3RK_TEMPO;
             else ok &= v == N3RkVisual(s.kind, 0);
+            if (s.kind != prevKind) { prevKind = s.kind; prevKindStart = t; } else if (v != prevV) ++kindChangesInEvent;  // the colour never changes inside one event
+            if (v != prevV) ++changes;
+            prevV = v; (void)prevKindStart;
             ok &= N3RkWant(1, 0, 1, 100, s.kind, 0, 0) == N3RK_STOCK && N3RkWant(1, 1, 1, 0, s.kind, 0, 0) == N3RK_STOCK;
         }
-        CHECK(ok && seen[N3RK_STOCK] && seen[N3RK_FAST] && seen[N3RK_SLOW] && seen[N3RK_OD]);
+        CHECK(ok && seen[N3RK_STOCK] && seen[N3RK_FAST] && seen[N3RK_SLOW] && seen[N3RK_OD] && seen[N3RK_TEMPO] && changes > 50 && kindChangesInEvent == 0);
     }
     printf("rush_kicolor_test: %d checks, %d failed\n", checks, fails);
     return fails != 0;

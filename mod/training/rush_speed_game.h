@@ -87,7 +87,7 @@ static void RushKiTick(int rushLive, int kind, int tempoFast, int pct) {
     if (vis && !g_rk_hookTried) {
         g_rk_hookTried = 1;
         if (!g_gold_hooked) { HookGoldKi(); HookGoldQuad(); g_gold_hooked = 1; }
-        if (KiTintReady()) Log("RUSHKI: boss Ki bar colours on (amber faster, blue slower, crimson pulse overdrive; RushKiBarColors 1)");
+        if (KiTintReady()) Log("RUSHKI: boss Ki bar colours on (amber faster, blue slower, crimson overdrive, violet tempo shift, steady; RushKiBarColors 1)");
         else Log("RUSHKI: boss Ki bar colours skipped: %s%s%s not found / bytes differ on this game build (see the GOLDKI lines), the bar stays stock",
                  g_gk_site_ok ? "" : "Ki row call site 1D220C1 ", g_gk_quad_ok ? "" : "UiQuadBuild 1CD7CD ", Grva(0x1CEA08) ? "" : "element widget getter 1CEA08");
     }
