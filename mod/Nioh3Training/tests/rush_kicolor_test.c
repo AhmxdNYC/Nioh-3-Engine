@@ -34,6 +34,34 @@ int main(void) {
     CHECK(N3RkPaint(N3RK_FAST, 1000, 1010, 1) == N3RK_STOCK);               // the Ki-break gold owns the bar
     CHECK(N3RkPaint(N3RK_FAST, 0, 10, 0) == N3RK_STOCK && N3RkPaint(7, 1000, 1000, 0) == N3RK_STOCK && N3RkPaint(N3RK_TEMPO, 1000, 1000, 0) == N3RK_TEMPO && N3RkPaint(N3RK_STOCK, 1000, 1000, 0) == N3RK_STOCK);
     CHECK(N3RkPaint(N3RK_SLOW, 0xFFFFFF00u, 0x40u, 0) == N3RK_SLOW);         // GetTickCount wrap
+    {   // test12 flicker: the game thread's stamp is GetTickCount() | 1, the render thread may read the same (even) tick or an older one
+        CHECK(N3RkPaint(N3RK_FAST, 1000u | 1u, 1000u, 0) == N3RK_FAST);       // even tick T: at = T + 1 > now = T (was stock: 0xFFFFFFFF old)
+        CHECK(N3RkPaint(N3RK_OD, 1016u | 1u, 1000u, 0) == N3RK_OD);           // stamped in the next tick after the reader took now
+        CHECK(N3RkPaint(N3RK_SLOW, 0x00000001u, 0xFFFFFFF0u, 0) == N3RK_SLOW); // the same across the GetTickCount wrap
+        CHECK(N3RkPaint(N3RK_FAST, 1000u + 1u + N3RK_AHEAD_MS, 1000u, 0) == N3RK_STOCK);  // a stamp far in the future = garbage = stock
+        CHECK(N3RkFresh(1001u, 1000u) && !N3RkFresh(0, 1000u) && N3RkFresh(1000u, 1000u + N3RK_STALE_MS) && !N3RkFresh(1000u, 1001u + N3RK_STALE_MS));
+        CHECK(N3TickWithin(1000u, 1016u, 250) && N3TickWithin(1250u, 1000u, 250) && !N3TickWithin(1251u, 1000u, 250) && !N3TickWithin(0u, 0x80000000u, 250));
+        // the walk buckets, in order
+        CHECK(N3RkWalkWhy(1, 0, 1, 1) == N3RK_WALK_PAINTED && N3RkWalkWhy(0, 1, 0, 0) == N3RK_WALK_STALE && N3RkWalkWhy(1, 1, 0, 0) == N3RK_WALK_GOLD
+              && N3RkWalkWhy(1, 0, 0, 0) == N3RK_WALK_NO_ROW && N3RkWalkWhy(1, 0, 1, 0) == N3RK_WALK_NO_FILL);
+        // A live-like run: GetTickCount in 15.625 ms steps, the game thread stamps at 20 Hz (game ticks at 120 Hz), the UI walks at
+        // ~97 fps with jitter. Every frame inside a coloured event must paint. The old unsigned age left ~8-9 % of them stock
+        // (measured live 02:54-03:08: 9.3 % of rendered frames never counted as colour walks).
+        uint32_t at = 0; int frames = 0, stockNew = 0, stockOld = 0; uint64_t nextGame = 0, nextFrame = 0; uint32_t seed = 12345;
+        for (uint64_t us = 0; us < 60000000ull; us += 100) {  // 60 s in 0.1 ms steps
+            const uint32_t tick = (uint32_t)(us / 15625ull * 15625ull / 1000ull) + 0x7FFFF000u;  // GetTickCount: 15.6 ms steps, wraps nearby
+            if (us >= nextGame) { at = tick | 1u; seed = seed * 1103515245u + 12345u; nextGame = us + 46000 + (seed >> 16) % 8000; }  // RushKiTick (game thread, ~20 Hz)
+            if (us >= nextFrame) {                                          // GoldWalk (render thread)
+                seed = seed * 1103515245u + 12345u; nextFrame = us + 9000 + (seed >> 16) % 3500;  // 9.0-12.5 ms frames
+                ++frames;
+                if (N3RkPaint(N3RK_FAST, at, tick, 0) != N3RK_FAST) ++stockNew;
+                if (!(at && (uint32_t)(tick - at) <= N3RK_STALE_MS)) ++stockOld;  // the test11 rule
+            }
+        }
+        CHECK(frames > 5000 && stockNew == 0);
+        CHECK(stockOld * 100 > frames * 4 && stockOld * 100 < frames * 15);  // the old rule reproduces the live miss rate (4-15 %)
+        printf("flicker sim: %d frames, stock frames new rule %d, old rule %d (%.1f %%)\n", frames, stockNew, stockOld, 100.0 * stockOld / frames);
+    }
     // colours: distinct, readable (no channel set too dark to show), overdrive pulses inside its range
     const N3RkRgb fa = N3RkColor(N3RK_FAST, 0), sl = N3RkColor(N3RK_SLOW, 0), od = N3RkColor(N3RK_OD, 0), tp = N3RkColor(N3RK_TEMPO, 0), st = N3RkColor(N3RK_STOCK, 0);
     CHECK(Dist(tp, fa) > 120 && Dist(tp, sl) > 120 && Dist(tp, od) > 120 && Dist(tp, st) > 120);

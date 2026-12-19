@@ -250,9 +250,13 @@ static void RushTick(int live) {
     InterlockedExchange(&g_rush_toBoss, 100); InterlockedExchange(&g_rush_byBoss, c.dmgPct);  // user 02:24: the player's hits always 100 %
     if (!g_rush_live) { for (int w = 0; w < 2; ++w) { g_rush_tally_n[w] = 0; g_rush_tally_raw[w] = 0; g_rush_tally_out[w] = 0; }
         InterlockedExchange(&g_rush_live, 1); Log("BOSS RUSH modifiers: live (boss HP %d %%)", hp);
+        Log("BOSS RUSH player damage multiplier 1.00: the player's hits on the boss are not scaled (to boss %d %%, Practice DamageDealtPct untouched); boss damage %d %% (%s)",
+            (int)g_rush_toBoss, c.dmgPct, c.dmgPct != 100 || g_hpdmg_hooked ? "hit hook on, player hits tallied every 30 s" : "no hit hook, nothing changes a hit");
     }
     if (!N3RushSpeedStock(&c)) PstSpdHookInstall();
     if (c.dmgPct != 100 && !g_hpdmg_hooked) HpDmgHookInstall("Boss Rush health / damage");
+    static ULONGLONG s_tallyAt; if (!s_tallyAt || s_tallyAt > now + 30000) s_tallyAt = now + 30000;  // first tick / clock restarted
+    if (now >= s_tallyAt) { s_tallyAt = now + 30000; RushTallyLog("last 30 s"); }  // test13: raw vs applied while the fight runs, not only at its end
     if (g_rush_st.kind != was && InterlockedIncrement(&g_rush_logs) <= 200)
         Log("BOSS RUSH speed: %s -> %s, boss speed %d %% (boss HP %d %%)", N3RushKindName(was), N3RushKindName(g_rush_st.kind), pct, hp);
 }

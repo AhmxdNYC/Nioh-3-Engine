@@ -54,10 +54,33 @@ static inline int N3RkWant(int cfgOn, int rushLive, int playerOk, uint64_t playe
     if (why) *why = w;
     return v;
 }
+// 2.0.16-test12 flicker (user 'still flickers sometimes while a colour shows', test12 log 02:54-03:08): the game thread stores
+// at = GetTickCount() | 1 (rush_speed_game.h RushKiTick, 20 Hz); the render thread compared (uint32_t)(now - at) <= N3RK_STALE_MS.
+// GetTickCount moves in 15.6 ms steps, so on an even tick T the stored 'at' is T + 1 and every frame drawn in the rest of that tick
+// reads now = T: now - at = 0xFFFFFFFF = 'stale' = a stock frame (the same when the game thread stores a tick the render thread has
+// not read yet). Expected ~20 x 1/2 x 7.8 ms = 7.8 % of frames; measured 9.3 % (20874 colour walks vs 23016 frames rendered in 49
+// full 5 s paint windows, EngineFix AILOG 'rendered'), and those frames never reached the 'RUSHKI paint' count (the walk's own
+// verdict was stock), which is why the test11 paint log looked clean. Now the age is signed: a decision stamped up to N3RK_AHEAD_MS
+// in the reader's future is fresh.
+#define N3RK_AHEAD_MS 1000      // 'at' newer than the reader's now by up to this much = fresh (a tick step + the |1 mark)
+// GetTickCount 'then' is within 'ms' of 'now' (then may be up to N3RK_AHEAD_MS ahead of now: written by another thread after now was read).
+static inline int N3TickWithin(uint32_t now, uint32_t then, uint32_t ms) {
+    const int32_t age = (int32_t)(now - then);
+    return age >= -(int32_t)N3RK_AHEAD_MS && age <= (int32_t)ms;
+}
+// The decision stamp 'at' (0 = never) is fresh at 'now'.
+static inline int N3RkFresh(uint32_t at, uint32_t now) { return at && N3TickWithin(now, at, N3RK_STALE_MS); }
 // The render side: the decision (vis, made at time 'at', ms) if it is fresh, else stock. nofinGold = the Ki-break gold is on or fading.
 static inline int N3RkPaint(int vis, uint32_t at, uint32_t now, int nofinGold) {
-    if (nofinGold || vis <= N3RK_STOCK || vis > N3RK_LAST || !at) return N3RK_STOCK;
-    return (uint32_t)(now - at) <= N3RK_STALE_MS ? vis : N3RK_STOCK;
+    if (nofinGold || vis <= N3RK_STOCK || vis > N3RK_LAST) return N3RK_STOCK;
+    return N3RkFresh(at, now) ? vis : N3RK_STOCK;
+}
+// test12 paint log: why one UI walk (one rendered frame) left the bar stock while the rush wants a colour (training_gold_ki.h GoldWalk).
+// Checked in this order: the decision stale, the Ki-break gold owns the bar, the boss Ki row not drawn (no bar on screen), no Ki fill
+// quad matched (NfIsKiFill), else painted.
+enum { N3RK_WALK_PAINTED = 0, N3RK_WALK_STALE, N3RK_WALK_GOLD, N3RK_WALK_NO_ROW, N3RK_WALK_NO_FILL, N3RK_WALK_N };
+static inline int N3RkWalkWhy(int fresh, int nofinGold, int kiRowSeen, int paintedQuads) {
+    return !fresh ? N3RK_WALK_STALE : nofinGold ? N3RK_WALK_GOLD : !kiRowSeen ? N3RK_WALK_NO_ROW : paintedQuads <= 0 ? N3RK_WALK_NO_FILL : N3RK_WALK_PAINTED;
 }
 static inline const char* N3RkWhyName(int why) {
     return why == N3RK_WHY_OFF ? "RushKiBarColors 0" : why == N3RK_WHY_NOT_LIVE ? "rush not live (run over / between bosses / loading)"
