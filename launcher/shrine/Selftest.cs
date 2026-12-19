@@ -37,6 +37,7 @@ namespace Shrine {
                 if (fails == 0) ForgeFoldersTests(temp);
                 if (fails == 0) CancelModScalingTests(temp);
                 if (fails == 0) ThirdPartySettingsTests(temp);
+                if (fails == 0) SkillModVersionedFileTests(temp);
                 if (fails == 0) ForgePrefsAndAutoFixTests(temp);
                 if (fails == 0) LaunchWithTests(temp);
                 if (fails == 0) ScenarioBCoexistenceTests(temp);
@@ -1821,6 +1822,68 @@ namespace Shrine {
             string resetText = File.ReadAllText(skillYamlPath, Encoding.UTF8);
             Check(resetText.Contains("faster_dashq_q_q: on") && resetText.Contains("spirit_hold: no"),
                 "ResetCategory restores SkillMod.yaml back to SkillMod.default.yaml values");
+        }
+
+        // Skill Mod v2.2+ keeps its options in SkillMod_<ver>.yaml (runtime.lua: "SkillMod_" .. fileVer(packVersion()) .. ".yaml",
+        // packVersion from scripts\manifest.lua entry id 1). Settings and Keybinds must read / write that file, not SkillMod.yaml.
+        static void SkillModVersionedFileTests(string temp) {
+            var utf = new UTF8Encoding(false);
+            string defBody = "general:\n  menu_key: F5  # opens options\n  spirit_hold: no\nitems:\n  sample: on    # CT 50 Sample\n";
+
+            // A. v2.2 layout: manifest says v2.2, only SkillMod.default.yaml + a stale v1.9-era SkillMod.yaml on disk
+            string g = Path.Combine(temp, "skillmod-v22");
+            string sd = Path.Combine(g, "Nioh3SkillMod");
+            Directory.CreateDirectory(Path.Combine(sd, "scripts"));
+            File.WriteAllBytes(Path.Combine(g, "Nioh3.exe"), new byte[] { 0x4D, 0x5A });
+            File.WriteAllBytes(Path.Combine(g, "Nioh3SkillMod.asi"), Encoding.ASCII.GetBytes("SKILLMOD"));
+            File.WriteAllText(Path.Combine(sd, "scripts", "manifest.lua"),
+                "return {\n  source = \"Nioh3_Skill_Mod_v2.2.ct\",\n  entries = {\n    {id = 1, description = \"Nioh 3 Skill Mod v2.2\", parent = nil},\n  }\n}\n", utf);
+            File.WriteAllText(Path.Combine(sd, "SkillMod.default.yaml"), defBody, utf);
+            File.WriteAllText(Path.Combine(sd, "SkillMod.yaml"), "general:\n  menu_key: F7\n  spirit_hold: yes\nitems:\n  sample: off\n", utf);
+            File.WriteAllText(Path.Combine(sd, "SkillMod_v2.10.yaml"), "general:\n  menu_key: F8\n", utf);   // not this pack's version
+            string v22 = Path.Combine(sd, "SkillMod_v2.2.yaml");
+            Check(SkillModFiles.ActiveSettingsYaml(sd) == v22,
+                "Skill Mod file = SkillMod_<manifest version>.yaml (v2.2), the exact rule of the mod's runtime.lua");
+
+            var st = new SettingsStore(g);
+            var cat = st.Categories.FirstOrDefault(c => c.Id == "SkillMod:SkillMod.yaml");
+            var hold = cat == null ? null : cat.Items.FirstOrDefault(i => i.YamlPathKey == "general.spirit_hold");
+            Check(cat != null && cat.IniPath == v22 && hold != null && hold.Value == "no"
+                && !st.Categories.Any(c => c.IniPath != null && (Path.GetFileName(c.IniPath).Equals("SkillMod.yaml", StringComparison.OrdinalIgnoreCase)
+                    || Path.GetFileName(c.IniPath).Equals("SkillMod_v2.10.yaml", StringComparison.OrdinalIgnoreCase))),
+                "Settings reads SkillMod_v2.2.yaml (defaults until the mod makes it) and hides the stale SkillMod.yaml / other versions");
+            st.SetValue(hold, "yes");
+            Check(File.Exists(v22) && File.ReadAllText(v22).Contains("spirit_hold: yes") && File.ReadAllText(v22).Contains("# CT 50 Sample")
+                && File.ReadAllText(Path.Combine(sd, "SkillMod.yaml")).Contains("menu_key: F7"),
+                "Settings writes SkillMod_v2.2.yaml from the defaults; the old SkillMod.yaml is left alone");
+
+            var kb = new KeybindStore(g);
+            kb.Reload(new Library(g), new SettingsStore(g));
+            var ke = kb.Entries.FirstOrDefault(e => e.Id == "Nioh3SkillMod:general.menu_key");
+            Check(ke != null && ke.IniPath == v22 && ke.DisplayKey == "F5" && ke.IniDisplay == "Nioh3SkillMod/SkillMod_v2.2.yaml",
+                "Keybinds reads menu_key from SkillMod_v2.2.yaml, not SkillMod.yaml (F7)");
+            kb.RebindKeyboard(ke, 0x75, false, false, false);
+            Check(File.ReadAllText(v22).Contains("menu_key: F6") && File.ReadAllText(Path.Combine(sd, "SkillMod.yaml")).Contains("menu_key: F7"),
+                "Keybinds rebind writes F6 into SkillMod_v2.2.yaml");
+
+            // B. dev pack dv1.9.10 -> SkillMod_dv1.9.yaml (fileVer)
+            string gd = Path.Combine(temp, "skillmod-dev");
+            Directory.CreateDirectory(Path.Combine(gd, "scripts"));
+            File.WriteAllText(Path.Combine(gd, "scripts", "manifest.lua"), "{id = 1, description = \"Nioh 3 Skill Mod dv1.9.10\", parent = nil}", utf);
+            Check(Path.GetFileName(SkillModFiles.ActiveSettingsYaml(gd)) == "SkillMod_dv1.9.yaml",
+                "a dev pack dv1.9.10 shares SkillMod_dv1.9.yaml like the mod's fileVer");
+
+            // C. no manifest: newest SkillMod_v*.yaml by version number (v2.10 > v2.9), else SkillMod.yaml; never invents a versioned name
+            string gn = Path.Combine(temp, "skillmod-nomanifest");
+            Directory.CreateDirectory(gn);
+            Check(Path.GetFileName(SkillModFiles.ActiveSettingsYaml(gn)) == "SkillMod.yaml",
+                "no manifest and no versioned file: SkillMod.yaml (no new versioned file)");
+            File.WriteAllText(Path.Combine(gn, "SkillMod.yaml"), "general:\n", utf);
+            File.WriteAllText(Path.Combine(gn, "SkillMod_v2.9.yaml"), "general:\n", utf);
+            File.WriteAllText(Path.Combine(gn, "SkillMod_v2.10.yaml"), "general:\n", utf);
+            File.WriteAllText(Path.Combine(gn, "SkillMod_vX.yaml"), "general:\n", utf);
+            Check(Path.GetFileName(SkillModFiles.ActiveSettingsYaml(gn)) == "SkillMod_v2.10.yaml",
+                "no manifest: newest SkillMod_v*.yaml by version number (v2.10 over v2.9)");
         }
 
         // "Launch with": setting parse/persist, validation, and the exact ProcessStartInfo each method builds.

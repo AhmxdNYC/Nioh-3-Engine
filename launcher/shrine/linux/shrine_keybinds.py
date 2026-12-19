@@ -1022,11 +1022,12 @@ class KeybindStore:
         except Exception:
             pass
 
-        # 7a. Nioh3SkillMod (Nioh3SkillMod/SkillMod.yaml, fallback SkillMod.default.yaml)
+        # 7a. Nioh3SkillMod (the mod's settings file: SkillMod_<ver>.yaml / SkillMod.yaml, fallback SkillMod.default.yaml)
         try:
             skill_mod_installed = any(m.name.lower() == "nioh3skillmod.asi" for m in mods)
             skill_dir = lib._named(self.root, "Nioh3SkillMod") or os.path.join(self.root, "Nioh3SkillMod")
-            skill_yaml = _find_regular_file(skill_dir, "SkillMod.yaml") or os.path.join(skill_dir, "SkillMod.yaml")
+            skill_yaml = lib.skill_mod_settings_yaml(skill_dir)
+            skill_yaml_display = "Nioh3SkillMod/" + os.path.basename(skill_yaml)
             skill_default_yaml = _find_regular_file(skill_dir, "SkillMod.default.yaml")
             if skill_mod_installed or os.path.isfile(skill_yaml) or (skill_default_yaml is not None):
                 skill_on = is_mod_on("Nioh3SkillMod", "Nioh3SkillMod.asi")
@@ -1037,8 +1038,8 @@ class KeybindStore:
                     mod_display_name="Nioh 3 Skill Mod",
                     is_mod_enabled=skill_on, is_feature_enabled=True, priority=4,
                     label="Open Skill Mod options window",
-                    help="Configured in Nioh3SkillMod/SkillMod.yaml under general.menu_key (F1..F12, ctrl+F5, shift+F9).",
-                    ini_path=skill_yaml, ini_display="Nioh3SkillMod/SkillMod.yaml",
+                    help="Configured in " + skill_yaml_display + " under general.menu_key (F1..F12, ctrl+F5, shift+F9).",
+                    ini_path=skill_yaml, ini_display=skill_yaml_display,
                     section="general", key="menu_key",
                     default_value="F5", raw_value=raw_menu_key,
                     format=KeybindFormat.SKILL_MOD_YAML, supports_modifiers=True, editable=True,
