@@ -117,7 +117,7 @@ BUILTIN_MODULE_DESCS = {
     "fpsshaders": "Variable Rate Shading (VRS) & shader performance swaps",
     "diagnostics": "Telemetry, crash diagnostics & 30s freeze capture",
     "weather": "Live time-of-day & weather control (Clear, Overcast, Rain, Storm, Snow) anywhere in-game",
-    "bossrematch": "Replay any boss, custom arenas & encounter presets",
+    "bossrematch": "Boss Rush (back-to-back boss runs with difficulty tiers, speed events & best times) + replay any boss, custom arenas & encounter presets",
     "training": "Practice lab, boss tools, Beyond Infinity timing trainer & Arts Proficiency HUD",
     "colorfilters": "Custom color grading, tone, warmth & sharpening presets",
     "soulcores": "Soul Core form transformations & crouch-cancel mechanics",

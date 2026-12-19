@@ -327,7 +327,7 @@ const char* RushFooter(int item) {
     }
     if (!IsRushItem(item)) return nullptr;
     if (g_msg[0]) return g_msg;
-    if (item == kItRushStart) return "Fights every boss of the run in order, all in the Run arena (you are sent there; each boss is summoned there). A kill moves on to the next boss after 4 s; a death ends the run. Solo, beaten bosses only.";
+    if (item == kItRushStart) return "Fights every boss of the run in order, all in the Run arena (you are sent there; each boss is summoned there). A kill moves on to the next boss after 4 s; a death ends the run. Solo; bosses of a DLC you do not own are left out.";
     if (item == kItRushPreset) return "Left / Right: the next / previous run. A: every run, grouped (story, short runs, random, game part, era, kind, your own). Saved.";
     if (item >= kItRushPresetPick && item < kItRushPresetPick + brush::kPresetCount) {
         snprintf(f, sizeof f, "%s A: pick it.", brush::PresetHelp(item - kItRushPresetPick));

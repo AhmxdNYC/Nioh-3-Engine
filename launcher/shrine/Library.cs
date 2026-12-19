@@ -210,7 +210,7 @@ namespace Shrine {
             { "FpsShaders", "Variable Rate Shading (VRS) & shader performance swaps" },
             { "Diagnostics", "Telemetry, crash diagnostics & 30s freeze capture" },
             { "Weather", "Live time-of-day & weather control (Clear, Overcast, Rain, Storm, Snow) anywhere in-game" },
-            { "BossRematch", "Replay any boss, custom arenas & encounter presets" },
+            { "BossRematch", "Boss Rush (back-to-back boss runs with difficulty tiers, speed events & best times) + replay any boss, custom arenas & encounter presets" },
             { "Training", "Practice lab, boss tools, Beyond Infinity timing trainer & Arts Proficiency HUD" },
             { "ColorFilters", "Custom color grading, tone, warmth & sharpening presets" },
             { "SoulCores", "Soul Core form transformations & crouch-cancel mechanics" },
