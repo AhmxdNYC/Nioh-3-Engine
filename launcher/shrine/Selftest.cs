@@ -3005,6 +3005,67 @@ namespace Shrine {
                 && !File.Exists(Path.Combine(adir, BodyPartMasks.StateFileName)) && Lfm.Read(adir, BodyPartMasks.TablePath, 32).SequenceEqual(table),
                 "Turning the outfits off deletes layer 31: the game reads the shipped table again");
 
+            {   // BodyPartMask v1.1 (Nexus 178): "Keys" = the row key; the plugin's own files ship next to it (layout only, fake bytes)
+                const string templIni = "[BodyPartMask]\r\n\r\n\r\n; your mod - equipment key (preferred; F9 prints `key 0x...`)\r\n; Keys = AD3BEE82,54E3FB4F\r\nKeys = A1855FA1\r\n\r\n"
+                    + "; your mod - equipment index (legacy; changes when container order changes)\r\n; Indices = 3C9,3C8\r\n; Indices = 3C9\r\n\r\n"
+                    + "; hide all body meshes, remove ;\r\nHideRows = 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30\r\n\r\n"
+                    + "; show all body meshes, remove ;\r\n; ShowRows = 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30\r\n\r\n; chest = 5\r\n; ShowRows = 5\r\n; HideRows = 5\r\n";
+                const string plugIni = "[BodyPartMask]\r\n; Master switch.\r\nEnabled = 1\r\nLogIndices = 0\r\nToggleKey = F8\r\nCaptureKey = F9\r\n";
+                var tr = BodyPartMasks.ParseIni(templIni);
+                var kr = BodyPartMasks.ParseIni("[BodyPartMask]\nKeys = 0xAD3BEE82, 54e3fb4f ; two pieces\nKey=zz\nShowRows=5\n");
+                Check(tr.Count == 1 && tr[0].Keys.SequenceEqual(new[] { 0xA1855FA1u }) && tr[0].Indices.Count == 0 && tr[0].Hide == 0x7FFFFFFFu
+                      && kr.Count == 1 && kr[0].Keys.SequenceEqual(new[] { 0xAD3BEE82u, 0x54E3FB4Fu }) && kr[0].Show == 0x20u
+                      && BodyPartMasks.ParseIni(plugIni).Count == 0,
+                      "BodyPartMask v1.1: ParseIni reads Keys (hex, 0x, lower case, comments) without Indices; the plugin's settings ini has no rules");
+
+                string[] plugNames = { "body.png", "BodyPartMask.dll", "BodyPartMask.ini", "Your-Mod-BodyPartMask.ini" };
+                byte[][] plugData = { Encoding.ASCII.GetBytes("PNG"), Encoding.ASCII.GetBytes("MZ fake nioh3_plugin_initialize"), Encoding.UTF8.GetBytes(plugIni), Encoding.UTF8.GetBytes(templIni) };
+                string plugZip = Path.Combine(temp, "BodyPartMask-v1.1 178 1.1 2026-12-16T14-26Z NFiWlYZOo.zip");
+                WriteZipDated(plugZip, plugNames, plugData, new DateTime(2026, 12, 16, 14, 26, 0));
+                string plugDir = Path.Combine(temp, "bpm-plugin-folder");
+                Directory.CreateDirectory(plugDir);
+                for (int i = 0; i < plugNames.Length; i++) File.WriteAllBytes(Path.Combine(plugDir, plugNames[i]), plugData[i]);
+                bool plugIsPlug = BodyPartMasks.LooksLikePluginDrop(plugZip) && BodyPartMasks.LooksLikePluginDrop(plugDir)
+                    && BodyPartMasks.LooksLikePluginDrop(Path.Combine(plugDir, "BodyPartMask.dll"));
+                bool plugNotSkin = !lib.LooksLikeSkinPack(plugZip) && !lib.LooksLikeSkinPack(plugDir);
+                string plugRefused = null;
+                try { lib.ImportPluginPack(plugZip); } catch (IOException ex) { plugRefused = ex.Message; }
+                Check(lib.LooksLikePluginPack(plugZip) && plugRefused == BodyPartMasks.PluginNotNeeded
+                      && !File.Exists(Path.Combine(g, "plugins", "BodyPartMask.dll" + Library.Parked)) && !File.Exists(Path.Combine(g, "plugins", "BodyPartMask.dll"))
+                      && !File.Exists(Path.Combine(g, "plugins", "Your-Mod-BodyPartMask.ini")),
+                      "Dropping the BodyPartMask v1.1 plugin installs nothing and says Mod Forge applies masks itself");
+
+                // An outfit using v1.1 Keys, shipping the plugin's files next to its own mask (the layout players copy)
+                string kZip = Path.Combine(temp, "mask-keys.zip");
+                WriteZipDated(kZip, new[] { "nioh3modmanifest.json", "common/0x0BADF00D.g1m", "common/Keyed-BodyPartMask.ini",
+                                            "BodyPartMask.dll", "BodyPartMask.ini", "Your-Mod-BodyPartMask.ini", "body.png" },
+                    new[] { Encoding.UTF8.GetBytes("{\"mod_name\":\"Keyed Outfit\"}"), Encoding.ASCII.GetBytes("KEYED"),
+                            Encoding.UTF8.GetBytes("[BodyPartMask]\r\nKeys = AD3BEE82,DEADBEEF\r\n; Indices = 3C9\r\nHideRows = 5,6\r\n"),
+                            plugData[1], plugData[2], plugData[3], plugData[0] },
+                    new DateTime(2026, 12, 17, 9, 0, 0));
+                bool kSkin = lib.LooksLikeSkinPack(kZip) && !BodyPartMasks.LooksLikePluginDrop(kZip);
+                var kr2 = lib.ImportSkinPack(kZip);
+                var krec = RdbSkins.ReadAll(g).First(r => r.Slug == kr2.Slug);
+                Check(plugIsPlug && plugNotSkin && kSkin && krec.BodyPartMasks.SequenceEqual(new[] { "Keyed-BodyPartMask.ini" })
+                      && kr2.Message.Contains("BodyPartMask.dll (BodyPartMask plugin file") && !kr2.Message.Contains("unknown file type"),
+                      "BodyPartMask v1.1 drop: the plugin alone is recognized (zip, folder, dll) and not a skin; an outfit bundling it imports with only its own mask");
+
+                lib.Toggle(lib.Read().First(m => m.Name == kr2.ModName));
+                over = Lfm.Read(adir, BodyPartMasks.TablePath, 32);
+                int keyRow = 0x3C9 + shift, templRow = 0x3D3 + shift;
+                bool restSame = over != null && over.Length == table.Length;
+                if (restSame)
+                    for (int i = 0; i < rows; i++)
+                        if (i != keyRow && BodyPartMasks.RowMask(over, i) != BodyPartMasks.RowMask(table, i)) { restSame = false; break; }
+                Check(restSame && BodyPartMasks.RowKey(over, keyRow) == 0xAD3BEE82u && BodyPartMasks.RowMask(over, keyRow) == (BodyPartMasks.RowMask(table, keyRow) | 0x60u)
+                      && BodyPartMasks.RowMask(over, templRow) == BodyPartMasks.RowMask(table, templRow) && RdbSkins.LastMaskSync.RowsChanged == 1
+                      && RdbSkins.LastMaskSync.Notes.Any(x => x.Contains("key 0xDEADBEEF is not in this game version")),
+                      "BodyPartMask v1.1 Keys bake into layer 31 on the keyed row whatever the numbering; the template's Keys=A1855FA1 never applies");
+                lib.Toggle(lib.Read().First(m => m.Name == kr2.ModName));
+                RdbSkins.DeleteSkin(g, kr2.Slug);
+                Check(!File.Exists(order31), "Turning the keyed outfit off removes layer 31 again");
+            }
+
             File.WriteAllBytes(order31, Encoding.ASCII.GetBytes("someone else's layer"));
             lib.Toggle(lib.Read().First(m => m.Name == a.ModName));
             Check(File.ReadAllText(order31) == "someone else's layer" && RdbSkins.LastMaskSync.Notes.Any(x => x.Contains("belongs to something else")),

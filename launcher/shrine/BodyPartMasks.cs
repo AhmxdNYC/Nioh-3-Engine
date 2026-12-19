@@ -15,7 +15,7 @@ namespace Shrine {
     // Where the game keeps it: the LFM table /6A/01BF238E... (archive_03): "00 22 04 20", u32 count, then count rows of
     // 5 x u32 {key, flags, hideMask, ?, ?}. hideMask bit N hides body mesh row N (0/2 hands, 1/3 forearms, 4 neck, 5 chest,
     // 6 back waist, 10-13 arms, 14-19 feet/ankles/calves, 20-27 hips/thighs/knees). The row index is the "Indices" value
-    // of the ini (hex). Equipment pieces reach their row through the equip-model table (archive_03 /E0/72A5..., col 15).
+    // of the ini (hex), or since BodyPartMask v1.1 the row's key ("Keys", hex u32, survives renumbering). Equipment pieces reach their row through the equip-model table (archive_03 /E0/72A5..., col 15).
     //
     // How it is applied: the game's LFM manager mounts archive\lfm_order_NN.bin + archive_NN.bin + load_inf_NN.bin for
     // NN = 0..31 and searches the highest layer first, so a one-entry layer 31 holding the patched table overrides the
@@ -35,6 +35,7 @@ namespace Shrine {
 
         public sealed class MaskRule {
             public List<int> Indices = new List<int>();
+            public List<uint> Keys = new List<uint>();   // BodyPartMask v1.1 "Keys": the row key itself, same in every game version
             public uint Hide;
             public uint Show;
         }
@@ -58,7 +59,7 @@ namespace Shrine {
             var rules = new List<MaskRule>();
             MaskRule cur = null;
             bool any = false;
-            Action flush = () => { if (cur != null && any && cur.Indices.Count > 0 && (cur.Hide | cur.Show) != 0) rules.Add(cur); };
+            Action flush = () => { if (cur != null && any && (cur.Indices.Count > 0 || cur.Keys.Count > 0) && (cur.Hide | cur.Show) != 0) rules.Add(cur); };
             foreach (string raw in (text ?? "").Replace("\r", "").Split('\n')) {
                 string line = raw.Trim();
                 if (line.Length == 0 || line[0] == ';' || line[0] == '#' || line[0] == ':') continue;
@@ -78,6 +79,14 @@ namespace Shrine {
                             && !cur.Indices.Contains(v)) cur.Indices.Add(v);
                     }
                     any = true;
+                } else if (key.Equals("Keys", StringComparison.OrdinalIgnoreCase) || key.Equals("Key", StringComparison.OrdinalIgnoreCase)) {
+                    foreach (string t in Tokens(val)) {
+                        string h = t.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? t.Substring(2) : t;
+                        uint v;
+                        if (h.Length <= 8 && uint.TryParse(h, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out v) && v != 0
+                            && !cur.Keys.Contains(v)) cur.Keys.Add(v);
+                    }
+                    any = true;
                 } else if (key.Equals("HideRows", StringComparison.OrdinalIgnoreCase)) {
                     cur.Hide |= RowBits(val); any = true;
                 } else if (key.Equals("ShowRows", StringComparison.OrdinalIgnoreCase)) {
@@ -87,6 +96,48 @@ namespace Shrine {
             flush();
             return rules;
         }
+
+        // The BodyPartMask runtime plugin's own files (v1.1: BodyPartMask.dll, its BodyPartMask.ini settings and the
+        // Your-Mod-BodyPartMask.ini example, whose Keys=A1855FA1 would hide the whole body under one cuirass). Mod Forge
+        // applies outfit masks itself and the plugin never sees shrine-skins, so these are not imported or installed.
+        public static bool IsPluginFile(string path) {
+            string fn = Path.GetFileName(path ?? "");
+            return fn.Equals("BodyPartMask.dll", StringComparison.OrdinalIgnoreCase) || fn.Equals("BodyPartMask.ini", StringComparison.OrdinalIgnoreCase)
+                || fn.Equals("Your-Mod-BodyPartMask.ini", StringComparison.OrdinalIgnoreCase);
+        }
+
+        static readonly HashSet<string> PluginDropExtras = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".png", ".jpg", ".jpeg", ".webp", ".txt", ".md", ".pdf", ".url" };
+
+        // A drop that is just the plugin (its files plus pictures/readmes), not an outfit that happens to bundle it.
+        public static bool LooksLikePluginDrop(string path) {
+            string owned = null;
+            try {
+                if (string.IsNullOrWhiteSpace(path)) return false;
+                path = Path.GetFullPath(path);
+                if (AtomicIo.IsLink(path)) return false;
+                var names = new List<string>();
+                if (File.Exists(path)) {
+                    if (path.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) {
+                        using (var zip = ZipFile.OpenRead(path)) names.AddRange(zip.Entries.Where(e => e.Name.Length > 0).Select(e => e.Name));
+                    } else if (RdbSkins.IsSupportedArchive(path)) {
+                        owned = Path.Combine(Path.GetTempPath(), "shrine-bpm-" + Guid.NewGuid().ToString("N"));
+                        RdbSkins.ExtractArchiveSafe(path, owned);
+                        names.AddRange(Directory.EnumerateFiles(owned, "*", SearchOption.AllDirectories).Select(Path.GetFileName));
+                    } else names.Add(Path.GetFileName(path));
+                } else if (Directory.Exists(path)) {
+                    names.AddRange(Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Select(Path.GetFileName));
+                } else return false;
+                return names.Any(n => n.Equals("BodyPartMask.dll", StringComparison.OrdinalIgnoreCase))
+                    && names.All(n => IsPluginFile(n) || PluginDropExtras.Contains(Path.GetExtension(n)));
+            } catch {
+                return false;
+            } finally {
+                if (owned != null) try { Directory.Delete(owned, true); } catch { }
+            }
+        }
+
+        public const string PluginNotNeeded = "BodyPartMask plugin: not needed. Mod Forge applies every outfit's *-BodyPartMask.ini itself "
+            + "(Indices, Keys, HideRows, ShowRows) when you turn the outfit On. Nothing was installed.";
 
         static IEnumerable<string> Tokens(string val) {
             return val.Split(new[] { ',', ' ', '\t', '|' }, StringSplitOptions.RemoveEmptyEntries).Select(t => t.Trim()).Where(t => t.Length > 0);
@@ -182,6 +233,7 @@ namespace Shrine {
         // Applies every rule in order (later skins win on the same row). Returns the number of rows that differ from base.
         public static int Apply(byte[] table, IEnumerable<SkinMasks> skins, List<string> notes) {
             var baseMask = new Dictionary<int, uint>();
+            int n = RowCount(table);
             foreach (var sk in skins) {
                 foreach (var r in sk.Rules) {
                     foreach (int idx in r.Indices) {
@@ -193,6 +245,18 @@ namespace Shrine {
                         uint m = RowMask(table, row);
                         if (!baseMask.ContainsKey(row)) baseMask[row] = m;
                         SetRowMask(table, row, (m | r.Hide) & ~r.Show);
+                    }
+                    // "Keys" name the row directly (no numbering guesswork); a key on several rows sets all of them
+                    foreach (uint key in r.Keys) {
+                        bool hit = false;
+                        for (int row = 0; row < n; row++) {
+                            if (RowKey(table, row) != key) continue;
+                            hit = true;
+                            uint m = RowMask(table, row);
+                            if (!baseMask.ContainsKey(row)) baseMask[row] = m;
+                            SetRowMask(table, row, (m | r.Hide) & ~r.Show);
+                        }
+                        if (!hit && notes != null) notes.Add(sk.Name + ": body mask key 0x" + key.ToString("X8", CultureInfo.InvariantCulture) + " is not in this game version");
                     }
                 }
             }
