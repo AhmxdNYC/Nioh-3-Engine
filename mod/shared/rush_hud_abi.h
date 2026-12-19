@@ -7,7 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define N3RUSHHUD_VERSION 2  // 2: note (the end card's "New best!")
+#define N3RUSHHUD_VERSION 3  // 2: note (the end card's "New best!"); 3: alphaPermille (the end card's pop-up / dismiss fade)
 #define N3RUSHHUD_MAX_SPLITS 96
 #define N3RUSHHUD_STALE_MS 1000
 #define N3RUSHHUD_DBG_LINES 8
@@ -46,6 +46,8 @@ typedef struct N3RushHud {
     char dbg[N3RUSHHUD_DBG_LINES][112];
     // version 2
     char note[32];                // SUMMARY: a small line under the bar ("New best!", Boss Rush records); "" = none
+    // version 3 (2.0.16-test11: the end card pops up and is dismissed like Style Meter's result card, shared/result_card.h)
+    int32_t alphaPermille;        // SUMMARY: the card's opacity 0 .. 1000 (a version < 3 sender: drawn at 1000)
 } N3RushHud;
 #define N3RUSHHUD_V1_SIZE ((uint32_t)offsetof(N3RushHud, note))  // version 1 ended with dbg
 

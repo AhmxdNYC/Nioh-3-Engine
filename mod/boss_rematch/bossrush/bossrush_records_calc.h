@@ -94,11 +94,14 @@ inline std::string RecRushPart(int preset, const std::vector<std::string>& ids) 
     return std::string(preset == kCustom ? "custom" : PresetKey(preset)) + "-" + RecHex(RecHash(JoinList(ids)));
 }
 // 2.0.16-test11: boss health became the base game's real max HP (x 100 / 102 / 104 / 106 %), speed in held phases: a run is not the
-// same as before, so both parts carry the 'h2' rules tag (older records keep their old keys and stay in the file, unmatched).
-#define N3_RUSH_REC_RULES "h2"
-inline std::string RecDiffPart(int diff, const Mods& m) {
-    if (diff == kDiffCustom) return "custom" N3_RUSH_REC_RULES "-" + RecHex(RecHash(ModsText(m)));
-    return DiffKey(diff) + std::string("-" N3_RUSH_REC_RULES);
+// same as before, so both parts carry the rules tag (older records keep their old keys and stay in the file, unmatched). 'h3': boss damage
+// 102 / 104 / 106 % and no momentum damage (user 02:20 / 02:24).
+#define N3_RUSH_REC_RULES "h3"
+// test11 Modifiers (user 02:22): a mode other than Mixed is its own record ("-fast", "-cancels", ...); Mixed keeps the plain key.
+inline std::string RecDiffPart(int diff, const Mods& m, int mode = kModeMixed) {
+    const std::string mk = mode > kModeMixed && mode < kModeCount ? std::string("-") + ModeKey(mode) : std::string();
+    if (diff == kDiffCustom) return "custom" N3_RUSH_REC_RULES "-" + RecHex(RecHash(ModsText(m))) + mk;
+    return DiffKey(diff) + std::string("-" N3_RUSH_REC_RULES) + mk;
 }
 inline std::string RecKey(const std::string& rush, const std::string& diff, const std::string& arenaId) {
     return rush + "|" + diff + "|" + (ValidId(arenaId) ? arenaId : std::string("-"));

@@ -84,7 +84,7 @@ int RushRecPresetOf(const std::string& label) {  // the run's preset (Begin's la
 std::string RushRecKeyFor(int preset, const std::vector<std::string>& ids, int arenaRow, std::string* name) {
     const bool arenaOk = arenaRow >= 0 && (size_t)arenaRow < g_rows.size();
     if (name) *name = brush::RecName(preset, (int)ids.size(), g_rushCfg.difficulty, arenaOk ? g_rows[(size_t)arenaRow].name : "");
-    return brush::RecKey(brush::RecRushPart(preset, ids), brush::RecDiffPart(g_rushCfg.difficulty, g_rushCfg.mods), arenaOk ? g_rows[(size_t)arenaRow].id : "");
+    return brush::RecKey(brush::RecRushPart(preset, ids), brush::RecDiffPart(g_rushCfg.difficulty, g_rushCfg.mods, g_rushCfg.mode), arenaOk ? g_rows[(size_t)arenaRow].id : "");
 }
 // the record the menu's current choice would play (the bosses Start would keep, the arena it would use); the running run's own key while
 // a run is on. "" = no bosses. Cached for 500 ms (the menu rows are redrawn every frame).
@@ -116,7 +116,7 @@ void RushRecSample(uint64_t now, bool live) {
     const int fz = PfzCall(3);  // -1 = no export, -2 = not live, else bit 0 = frozen
     a.frozen = fz >= 0 ? (fz & 1) : -1;
     uint32_t m = brush::AssistMask(a);
-    if (live && (brush::RecDiffPart(g_rushCfg.difficulty, g_rushCfg.mods) != g_rushRecDiff0 || g_rushRunArena != g_rushRecArena0)) m |= brush::kAsChanged;
+    if (live && (brush::RecDiffPart(g_rushCfg.difficulty, g_rushCfg.mods, g_rushCfg.mode) != g_rushRecDiff0 || g_rushRunArena != g_rushRecArena0)) m |= brush::kAsChanged;
     if (m & ~g_rushRecAssist) Log("BossRush: this run is assisted from here on (%s): its record is kept apart", brush::AssistText(m & ~g_rushRecAssist).c_str());
     g_rushRecAssist |= m;
 }
@@ -128,7 +128,7 @@ void RushRecBegin(uint64_t now) {
     std::vector<std::string> ids;
     for (const auto& e : g_rush.e) ids.push_back(e.id);
     g_rushRecKey = RushRecKeyFor(RushRecPresetOf(g_rush.label), ids, g_rushRunArena, &g_rushRecName);
-    g_rushRecDiff0 = brush::RecDiffPart(g_rushCfg.difficulty, g_rushCfg.mods);
+    g_rushRecDiff0 = brush::RecDiffPart(g_rushCfg.difficulty, g_rushCfg.mods, g_rushCfg.mode);
     g_rushRecArena0 = g_rushRunArena;
     RushRecSample(now, g_rush.Active());
     Log("BossRush: record key %s (%s)", g_rushRecKey.c_str(), g_rushRecName.c_str());

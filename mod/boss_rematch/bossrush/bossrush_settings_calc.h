@@ -20,6 +20,7 @@ struct Settings {
     Mods mods = DiffMods(kDiffDefault);  // the slider values (a preset's own values unless Custom)
     bool hud = true;              // the Boss Rush HUD (EngineFix, bossrush_hud_calc.h); v1/v2 files: overlay=
     int hudPos = N3HUD_POS_LEFT;  // hud_pos=left|right|top
+    int mode = kModeMixed;        // test11 Modifiers: mode=mixed|fast|slow|od|cancels|none
 };
 inline std::string SaveText(const Settings& s) {
     std::string t = "# Nioh3BossRematch Boss Rush (written by the mod menu)\n";
@@ -29,6 +30,7 @@ inline std::string SaveText(const Settings& s) {
     t += "difficulty="; t += DiffKey(s.difficulty); t += "\n";
     t += "arena_boss="; t += s.arenaBoss; t += "\n";
     t += "mods="; t += ModsText(s.mods); t += "\n";
+    t += "mode="; t += ModeKey(s.mode); t += "\n";
     t += "custom="; t += JoinList(s.custom); t += "\n";
     return t;
 }
@@ -55,6 +57,8 @@ inline bool LoadText(const std::string& text, Settings& s) {
             any = true;  // v2 arena=own|here|first|one: there is only the picked arena now (arena_boss)
         } else if (k == "arena_boss") {
             if (v.empty() || ValidId(v)) { s.arenaBoss = v; any = true; }
+        } else if (k == "mode") {
+            s.mode = ModeParse(v, s.mode); any = true;
         } else if (k == "mods") {
             s.mods = ModsParse(v, s.mods); any = true;
         }

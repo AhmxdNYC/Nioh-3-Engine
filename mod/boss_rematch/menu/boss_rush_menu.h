@@ -9,7 +9,7 @@ constexpr int uRush = 980, uRushEdit = 981, uRushAdd = 982, uRushMods = 983, uRu
 constexpr int kItRushStart = 0xF5000, kItRushPreset = 0xF5001, kItRushHudPos = 0xF5002, kItRushHud = 0xF5003, kItRushEnd = 0xF5004,
               kItRushEdit = 0xF5005, kItRushNow = 0xF5006, kItRushSummary = 0xF5007, kItRushClear = 0xF5008, kItRushAddOpen = 0xF5009,
               kItRushCopy = 0xF500A, kItRushClearList = 0xF500B, kItRushRoot = 0xF500C,
-              kItRushDiff = 0xF500D, kItRushModsOpen = 0xF500E, kItRushArenaBoss = 0xF5010, kItRushRecord = 0xF5011;  // 0xF500F: the removed Arena mode row  // kItRushRoot: the standalone (F7) menu's first page
+              kItRushDiff = 0xF500D, kItRushModsOpen = 0xF500E, kItRushArenaBoss = 0xF5010, kItRushRecord = 0xF5011, kItRushMode = 0xF5012;  // 0xF500F: the removed Arena mode row  // kItRushRoot: the standalone (F7) menu's first page
 constexpr int kItRushEntry = 0xF5100;   // + list index (the run's bosses before a start)
 constexpr int kItRushEdEntry = 0xF5200; // + custom list index (editor)
 constexpr int kItRushSplit = 0xF5300;   // + run entry index (running / last result)
@@ -53,6 +53,7 @@ bool RushItems(ItemAdd& add) {
             add(kItRushHud);
             if (TrainingExport("Nioh3Training_SetPlayerCantDie")) add(kItCantDie);  // 2.0.16-test6: the player's Infinite health, here too
             add(kItRushDiff);
+            add(kItRushMode);  // test11 Modifiers (user 02:22)
             add(kItRushModsOpen);
             AddBossFightItems(add);  // Rush modifiers (the Boss Matches rows): change between bosses, the next boss loads with them
             for (int i = 0; i < g_rush.Total(); ++i) add(kItRushSplit + i);
@@ -65,6 +66,7 @@ bool RushItems(ItemAdd& add) {
             if (TrainingExport("Nioh3Training_SetPlayerCantDie")) add(kItCantDie);  // 2.0.16-test6: the player's Infinite health, here too
             add(kItRushEdit);
             add(kItRushDiff);
+            add(kItRushMode);  // test11 Modifiers (user 02:22)
             add(kItRushModsOpen);
             AddBossFightItems(add);  // Rush modifiers (the Boss Matches rows)
             const auto ids = RushListIds(g_rushCfg.preset);
@@ -86,6 +88,7 @@ bool RushItems(ItemAdd& add) {
         add(kItRushArenaFirst);
     } else if (p == uRushMods) {
         add(kItRushDiff);
+        add(kItRushMode);
         add(kItRushMod + brush::kMBaseSpd);  // the base speed heads the speed rows
         for (int f = 0; f < brush::kModCount; ++f) if (f != brush::kMBaseSpd) add(kItRushMod + f);
     } else if (p == uRushEdit) {
@@ -108,11 +111,11 @@ const char* RushTitle(int p) {
 }
 const char* RushGroup(int item) {
     const int p = g_uiPages.page;
-    if (p == uRush && (item == kItRushDiff || item == kItRushModsOpen)) return "Rush modifiers";
+    if (p == uRush && (item == kItRushDiff || item == kItRushMode || item == kItRushModsOpen)) return "Rush modifiers";
     if (p == uRush && IsRushModifier(item)) return "Rush modifiers: Boss Matches settings (shared with them)";
     if (p == uRushMods) {
         const int f = item - kItRushMod;
-        return item == kItRushDiff ? "Difficulty (a preset fills the values in; changing one makes it Custom)"
+        return item == kItRushDiff || item == kItRushMode ? "Difficulty (a preset fills the values in; changing one makes it Custom)"
              : (f >= brush::kMChance && f <= brush::kMTempoW) || f == brush::kMBaseSpd ? "Boss speed and speed events (a check every 1.5 - 3.5 s, none during an event; held while paused)"
              : f == brush::kMHpPct || f == brush::kMDmgPct ? "Boss health and damage"
              : f == brush::kMMomDmg || f == brush::kMMomSpd ? "Momentum (each later boss of the run)" : "Move cancelling";
@@ -183,6 +186,9 @@ bool RushRowText(int item, bool sel, const char* mk, char* out, size_t n, uint32
     else if (item == kItRushDiff) {
         snprintf(out, n, "%s Difficulty: < %s >%s", mk, brush::DiffName(g_rushCfg.difficulty), RushModsSupported() || g_rushCfg.difficulty == brush::kDiffDefault ? "" : "   (needs a newer Nioh3Training: runs stock)");
         c = sel ? cWhite : g_rushCfg.difficulty == brush::kDiffDefault ? cGray : cOrange;
+    } else if (item == kItRushMode) {
+        snprintf(out, n, "%s Modifiers: < %s >", mk, brush::ModeName(g_rushCfg.mode));
+        c = sel ? cWhite : g_rushCfg.mode == brush::kModeMixed ? cGray : cOrange;
     } else if (item == kItRushModsOpen) snprintf(out, n, "%s Difficulty values (%s)   A: open", mk, brush::DiffName(g_rushCfg.difficulty));
     else if (item >= kItRushMod && item < kItRushMod + brush::kModCount) {
         const int f = item - kItRushMod;
@@ -255,6 +261,11 @@ bool RushRowText(int item, bool sel, const char* mk, char* out, size_t n, uint32
         if (row < 0 || (size_t)row >= g_rows.size()) snprintf(out, n, "%s ?", mk);
         else {
             const int at = brush::IndexOf(g_rushCfg.custom, g_rows[(size_t)row].id);
+            if (DlcLockForRow(row)) {  // test11 (user 2:18): blocked exactly as the Boss Matches / Training lists show it (rematch.cpp UiFillRowList)
+                snprintf(out, n, "%s X %s", mk, rcore::DlcLockRowName());
+                if (color) *color = sel ? cWhite : cDim;
+                return true;
+            }
             const char* why = RushRowWhy(row);
             char tag[24] = "";
             if (at >= 0) snprintf(tag, sizeof tag, "in list #%d", at + 1);
@@ -290,21 +301,22 @@ const char* RushFooter(int item) {
     if (item == kItRushNow) return "Run timer: from the start of the run. Each boss's time runs from the previous kill (loading included).";
     if (item == kItRushEnd) return "Stops the run here and shows the summary. You stay where you are (a boss already requested still loads).";
     if (item == kItRushArenaBoss) return "Every boss of the run is fought here. A: every arena of Training's list, by era (Left / Right steps through them). You are sent there, then each boss is summoned once you are in it. A failed trip or summon is tried once more, then the run ends. Saved.";
-    if (item == kItRushDiff) return "Boss health is the base game's, very lightly raised: Default 100 %, Veteran 102 %, Demon 104 %, Nightmare 106 % (Custom 100 - 150 %). Veteran / Demon / Nightmare add speed phases, more damage and move cancelling (see Difficulty values). Saved.";
+    if (item == kItRushMode) return "Which modifiers the run uses (the difficulty sets their values): Mixed = every speed phase and move cancelling; Fast / Slow / Overdrive only = that phase only, no move cancelling; Cancels only = move cancelling only, no speed phases; None = neither. Health and damage stay the difficulty's. Saved.";
+    if (item == kItRushDiff) return "Boss health and damage are the base game's, very lightly raised: health 100 / 102 / 104 / 106 %, damage 100 / 102 / 104 / 106 % (Default / Veteran / Demon / Nightmare; Custom health 100 - 150 %, damage 50 - 300 %). The harder tiers mainly add speed phases and move cancelling (see Difficulty values). Saved.";
     if (item == kItRushModsOpen) return "Every Rush modifier value. Changing one makes the difficulty Custom. Only while a Boss Rush runs; stock again when it ends.";
     if (item >= kItRushMod && item < kItRushMod + brush::kModCount) {
         static const char* const h[brush::kModCount] = {
-            "Every 1.5 - 3.5 s (random) a check may start a speed event; this is its chance. None during an event. Boss speed stays 50 - 170 %.",
+            "How busy the speed phases are: a higher chance = shorter normal phases between them (6 - 12 s). Boss speed stays 50 - 170 %.",
             "Below 40 % boss HP the chance per check gets this much more.",
-            "How often a faster stretch (1.5 - 3 s) is picked, relative to the other weights.",
-            "Boss animation speed during a faster stretch.",
-            "How often a slower stretch (1.5 - 3 s) is picked.",
-            "Boss animation speed during a slower stretch.",
-            "How often overdrive is picked: a long fast stretch, then no overdrive for 10 s.",
+            "How often a faster phase (6 - 10 s) is picked, relative to the other weights.",
+            "Boss animation speed during a faster phase.",
+            "How often a slower phase (6 - 9 s) is picked.",
+            "Boss animation speed during a slower phase.",
+            "How often overdrive is picked (half this weight): a short 4 - 6 s peak, then no overdrive for 20 s.",
             "Boss animation speed during overdrive.",
-            "Overdrive lasts 2/3 of this up to this many seconds.",
-            "How often a tempo shift is picked: 0.4 s at 70 % then 0.8 s at 140 % of the base speed (punishes early dodges).",
-            "Your damage to the boss is divided by this (110 % = the boss lasts 10 % longer). Never below stock.",
+            "Not used since test11 (overdrive is 4 - 6 s).",
+            "Added to the faster weight (the tempo flip is gone since test11).",
+            "The boss's max health: its base-game health (learned in its own mission) x this. Never below 100 %.",
             "The boss's HP damage to you.",
             "Each later boss of the run deals this much more damage (boss 3 = +2 steps).",
             "Each later boss of the run plays this much faster between events.",
@@ -363,10 +375,12 @@ int RushStart(int item) {
     std::vector<brush::Entry> entries;
     int skipped = 0;
     std::string firstWhy;
+    std::vector<std::string> skipLog;  // test11: every skipped boss and why (technical only: DLC not owned, no summon / arena route)
     for (const auto& id : ids) {
         const int row = brush::ValidId(id) ? RushRowById(id) : -1;
         if (const char* why = RushRowWhy(row)) {
             if (!skipped++) firstWhy = std::string(RushNameOf(id)) + ": " + why;
+            skipLog.push_back(std::string(RushNameOf(id)) + " (" + id + "): " + why);
             continue;
         }
         brush::Entry e;
@@ -378,7 +392,7 @@ int RushStart(int item) {
     const int arenaRow = RushArenaRowFor(g_rushCfg.arenaBoss, entries[0].id);
     const char* arenaWhy = !RushHereSupported() ? "Training's summon needs a newer Nioh3Training"
                          : arenaRow < 0 ? (g_rushCfg.arenaBoss.empty() ? "no arena can be reached now (pick one: Run arena > A)" : "the run's arena is not in the boss catalogue")
-                         : arenaRow != entries[0].row ? RushArenaPickWhy(arenaRow) : nullptr;
+                         : arenaRow != entries[0].row || CanMatchArena(arenaRow) ? RushArenaPickWhy(arenaRow) : nullptr;  // test11: the first boss's own Fight now only when Boss Matches can start it
     if (arenaWhy) { snprintf(g_msg, sizeof g_msg, "Run arena %.60s: %.150s.", RushArenaPickName(g_rushCfg.arenaBoss), arenaWhy); g_confirm = -9; return 1; }
     if (g_confirm != item) {
         g_confirm = item;
@@ -391,6 +405,7 @@ int RushStart(int item) {
     }
     g_confirm = -9;
     if (!brush::Begin(g_rush, entries, brush::PresetName(g_rushCfg.preset), Ms())) { snprintf(g_msg, sizeof g_msg, "The run could not start."); return 1; }
+    g_rushEndCard = brush::EndCard{}; g_rushSummaryUntil = 0;  // a new run: the last run's end card is gone
     g_rushWin.Disarm();
     g_rushTitle = rcore::TitleWatch{};
     g_rush.diff = brush::DiffName(g_rushCfg.difficulty);
@@ -412,7 +427,8 @@ int RushStart(int item) {
     { const int ri = ReturnInfo(); g_rushRetPrev = ri > 0 ? ri : 0; }  // a defeated bit left from an earlier swap is not this run's win
     g_rushWait[0] = 0;
     g_msg[0] = 0;
-    Log("BossRush: start %s, difficulty %s (%s), %d bosses (%d skipped%s%s), a death ends the run; player Infinite health %s", g_rush.label.c_str(), g_rush.diff.c_str(), brush::ModsText(g_rushCfg.mods).c_str(), g_rush.Total(), skipped, skipped ? ": " : "", skipped ? firstWhy.c_str() : "", [] { const int v = CantDieGet(); return v < 0 ? "? (no Nioh3Training)" : v == 2 ? "CAN'T DIE" : v ? "ON" : "OFF"; }());
+    for (const auto& w : skipLog) Log("BossRush: skipped %s", w.c_str());
+    Log("BossRush: start %s, difficulty %s, modifiers %s (%s), %d bosses (%d skipped%s%s), a death ends the run; player Infinite health %s", g_rush.label.c_str(), g_rush.diff.c_str(), brush::ModeName(g_rushCfg.mode), brush::ModsText(g_rushCfg.mods).c_str(), g_rush.Total(), skipped, skipped ? ": " : "", skipped ? firstWhy.c_str() : "", [] { const int v = CantDieGet(); return v < 0 ? "? (no Nioh3Training)" : v == 2 ? "CAN'T DIE" : v ? "ON" : "OFF"; }());
     ToastF(cGreen, 6000, "Boss Rush: %s, %d bosses. First: %s", g_rush.label.c_str(), g_rush.Total(), g_rush.e[0].name.c_str());
     return 2;  // the menu closes so the game runs and the first request passes its gates
 }
@@ -469,7 +485,7 @@ int RushAct(int item) {
         return 1;
     }
     if (item == kItRushModsOpen) { g_uiPages.Enter(uRushMods, g_sel); g_sel = 0; g_confirm = -9; g_msg[0] = 0; return 1; }
-    if (item == kItRushDiff || (item >= kItRushMod && item < kItRushMod + brush::kModCount)) { g_confirm = -9; RushChange(item, item == kItRushDiff ? 1 : 0); return 1; }
+    if (item == kItRushDiff || item == kItRushMode || (item >= kItRushMod && item < kItRushMod + brush::kModCount)) { g_confirm = -9; RushChange(item, item == kItRushDiff || item == kItRushMode ? 1 : 0); return 1; }
     if (item == kItRushRoot) { g_uiPages.Enter(uRush, g_sel); g_sel = 0; g_confirm = -9; g_msg[0] = 0; return 1; }
     if (item == kItRushRecord) {
         g_uiPages.Enter(uRushRecords, g_sel); g_sel = 0; g_confirm = -9; g_msg[0] = 0;
@@ -516,6 +532,7 @@ int RushAct(int item) {
         const int at = brush::IndexOf(g_rushCfg.custom, id);
         char w[120];
         if (at >= 0) { brush::RemoveAt(g_rushCfg.custom, at); snprintf(w, sizeof w, "%.80s removed.", g_rows[(size_t)row].name); RushSetMsgSaved(w); return 1; }
+        if (const char* dlc = DlcLockForRow(row)) { snprintf(g_msg, sizeof g_msg, "%s", dlc); return 1; }  // test11: as Boss Matches' SummonAnother (rematch.cpp)
         const int rc = brush::AddEntry(g_rushCfg.custom, id);
         if (rc == brush::kAddFull) { snprintf(g_msg, sizeof g_msg, "The custom run is full (%d bosses).", brush::kMaxEntries); return 1; }
         if (rc != brush::kAdded) { snprintf(g_msg, sizeof g_msg, "This boss cannot be added (bad id)."); return 1; }
@@ -563,6 +580,15 @@ bool RushChange(int item, int dir) {
         char w[96];
         if (g_rush.Active()) g_rush.diff = brush::DiffName(g_rushCfg.difficulty);
         snprintf(w, sizeof w, "Difficulty: %s%s.", brush::DiffName(g_rushCfg.difficulty), g_rush.Active() ? " (applies now)" : "");
+        RushSetMsgSaved(w);
+        return true;
+    }
+    if (item == kItRushMode) {  // test11 Modifiers (user 02:22)
+        g_rushCfg.mode = (g_rushCfg.mode + (dir < 0 ? brush::kModeCount - 1 : 1)) % brush::kModeCount;
+        g_confirm = -9;
+        char w[96];
+        snprintf(w, sizeof w, "Modifiers: %s%s.", brush::ModeName(g_rushCfg.mode), g_rush.Active() ? " (applies now)" : "");
+        if (g_rush.Active()) Log("BossRush: modifiers mode -> %s during the run", brush::ModeName(g_rushCfg.mode));
         RushSetMsgSaved(w);
         return true;
     }

@@ -1,6 +1,8 @@
 #include "../common/gdi_dib.h"
 #include "../common/overlay_wnd.h"
 #include "../common/xinput_raw.h"
+#include "../common/card_confirm.h"  // 2.0.16-test11: the result card's confirm read, shared with Boss Rush's end card
+#include "../shared/result_card.h"   // 2.0.16-test11: the card's pop-up timing and dismiss rule, shared with Boss Rush's end card
 #include "../shared/bm_api.h"  // Nioh3BossRematch_BossMatch. Missing export: scoring stays, no result card (TASK #196044).
 // human #126496 / #126502: style meter, game side. Included by training.c after frame_meter_game.h. Scoring: style_meter.h (tests/style_meter_test.c).
 // Runs from the FRAMEPROBE pump (FpTick, game thread, FpLock held): SmCapture before FmFeed, SmFeed after it. Not tied to Training / Practice:
@@ -341,7 +343,7 @@ static inline __attribute__((always_inline)) void SmReadIniHud(const char* ini) 
     g_cfg_sr_hold_mid = SmIniIn(ini, "ResultHoldPctMid", SR_HOLD_MID_PCT, 0, 100);  // human 2026-11-29: B..SS
     g_sr_s_min_sec = (int)GetPrivateProfileIntA("StyleMeter", "ResultSMinSec", SR_S_MIN_SEC, ini); if (g_sr_s_min_sec < 0 || g_sr_s_min_sec > 3600) g_sr_s_min_sec = SR_S_MIN_SEC;  // human 2026-12-01
     g_cfg_sr_delay = SmIniIn(ini, "ResultEndDelayMs", SR_END_DELAY_MS, 0, 20000);
-    g_cfg_sr_show = SmIni(ini, "ResultShowMs", SR_SHOW_MS); if (g_cfg_sr_show != 0 && (g_cfg_sr_show < 2000 || g_cfg_sr_show > 600000)) g_cfg_sr_show = SR_SHOW_MS;  // 0 = until confirm
+    g_cfg_sr_show = N3CardShowMsClamp(SmIni(ini, "ResultShowMs", SR_SHOW_MS));  // 0 = until confirm (shared/result_card.h; Boss Rush's end card reads the same key)
 }
 // SmReadIni part: base points, repeat / multi-hit / loop penalty, zero-Ki loop free.
 static inline __attribute__((always_inline)) void SmReadIniPoints(const char* ini, SmCfg* c) {
@@ -2040,12 +2042,7 @@ static void SmRender(HWND wnd, const SmCanvas* c, const SmDrawSt* st, int lay, i
 }
 // Confirm for the result card: XInput A on any pad (xinput1_4 directly, like SmPadNow; Steam Input presents PlayStation pads as XInput, so
 // Cross works through it), or Enter on the keyboard. Polled from the draw thread only while the game window is in front.
-static int SrConfirmDown(void) {
-    const N3XInputGetStateFn xgs = N3XInputRaw();
-    if (GetAsyncKeyState(VK_RETURN) & 0x8000) return 1;
-    if (xgs) for (DWORD i = 0; i < 4; ++i) { uint8_t st[16] = {0}; if (xgs(i, st) == 0 && (*(uint16_t*)(st + 4) & 0x1000)) return 1; }  // XINPUT_GAMEPAD_A
-    return 0;
-}
+static int SrConfirmDown(void) { return N3CardConfirmDown(); }  // common/card_confirm.h
 // human 2026-11-26: card page switch: D-pad left / right on any pad or the arrow keys. Returns 1 on a fresh press (edge), else 0.
 static int SrPageEdge(void) {
     static int was = 1; const N3XInputGetStateFn xgs = N3XInputRaw();
@@ -2057,16 +2054,16 @@ static int SrPageEdge(void) {
 // out), centred near the top of the game window. While the game is unfocused, loading or in a menu the card hides and comes back after.
 // The panel is composed once per card / size; only the grade letter's motion is redrawn, then just the fade.
 static void SrCardTick(int ok, int lay) {
-    static LONG gen; static SrResult r; static double t0 = -1e18, closeT = -1e18; static int shown, w, h, settled, closed = 1, wasDown = 1, sawUp, wasLay = -1, dirty, page;
+    static LONG gen; static SrResult r; static N3CardState cs = {-1e18, -1e18, 1, 1, 0}; static int shown, w, h, settled, wasLay = -1, dirty, page;
     static HDC mem; static HBITMAP bmp; static uint32_t* px; static uint32_t* base; static RECT last;
     AcquireSRWLockShared(&g_smfx_lock);
-    if (g_sr_cardGen != gen) { gen = g_sr_cardGen; r = g_sr_card; t0 = g_sr_cardT; w = 0; closed = 0; wasDown = 1; sawUp = 0; page = 0; }
+    if (g_sr_cardGen != gen) { gen = g_sr_cardGen; r = g_sr_card; N3CardOpen(&cs, g_sr_cardT); w = 0; page = 0; }
     ReleaseSRWLockShared(&g_smfx_lock);
-    const double now = SmWallMs(), age = now - t0;
-    if (!closed && ok && shown && age >= SR_ARM_MS) {
-        if (SrConfirmEdge(SrConfirmDown(), &wasDown, &sawUp)) { closed = 1; closeT = now; Log("STYLE RESULT: card closed by the player (confirm)"); }
-    } else if (!closed) wasDown = 1;  // a press must start while the card is up and armed
-    const float a = SrCardAlpha(age, g_cfg_sr_show, closed ? now - closeT : -1.0);
+    const double now = SmWallMs(), age = now - cs.t0;
+    const int armed = !cs.closed && ok && shown && age >= SR_ARM_MS;  // shared/result_card.h N3CardPoll (Boss Rush's end card uses the same)
+    if (N3CardPoll(&cs, now, ok && shown, armed ? SrConfirmDown() : 0)) Log("STYLE RESULT: card closed by the player (confirm)");
+    const int closed = cs.closed;
+    const float a = N3CardAlphaNow(&cs, now, g_cfg_sr_show);
     if (lay != wasLay) { if (shown) { if (wasLay == 1) SmLayerHide(SM_LAYER_CARD); else if (g_sr_wnd) ShowWindow(g_sr_wnd, SW_HIDE); } shown = 0; dirty = 1; wasLay = lay; }
     if (!ok || a <= 0.f || !SmCardOn() || !g_sm_game) { if (shown) { if (lay) SmLayerHide(SM_LAYER_CARD); else ShowWindow(g_sr_wnd, SW_HIDE); shown = 0; } return; }
     if (!g_sr_wnd) {

@@ -104,7 +104,6 @@ static void RushHomeLearnTick(void) {  // outside a rush: a Training / Boss Matc
     }
 }
 static struct { uint64_t act, want, spawn; uint32_t chr; DWORD at; int checks; } g_rhp;
-static volatile LONG g_rush_hpFallback = 100;  // the hits' scale when the game undid the max-HP write (100 = none)
 static int RushHpWrite(uint64_t a, uint64_t v) {  // max and current HP = v; 1 = read back
     uint64_t st = 0, m = 0, c = 0; if (!Rd64(a + 0x3A0, &st) || !st) return 0;
     __try { *(volatile uint64_t*)(st + 0x50) = v; *(volatile uint64_t*)(st + 0x58) = v; m = *(volatile uint64_t*)(st + 0x50); c = *(volatile uint64_t*)(st + 0x58); }
@@ -120,21 +119,19 @@ static void RushHpTick(const N3RushCfg* c, DWORD now) {  // rush live: each new 
             uint32_t mis = 0, mode = 0; uint8_t jr = 0; const int msOk = MsRead(&mis, &jr, &mode);
             const uint64_t home = msOk ? RushHomeHp(g_bv_live[s].chr, jr) : 0, spawn = g_bv_live[s].hm;
             const uint64_t want = N3RushHpTarget(spawn, home, c->hpPct);
-            g_rhp.act = a; g_rhp.chr = g_bv_live[s].chr; g_rhp.spawn = spawn; g_rhp.want = want; g_rhp.at = now; g_rhp.checks = 0; InterlockedExchange(&g_rush_hpFallback, 100);
+            g_rhp.act = a; g_rhp.chr = g_bv_live[s].chr; g_rhp.spawn = spawn; g_rhp.want = want; g_rhp.at = now; g_rhp.checks = 0;
             const int ok = want == spawn ? 1 : RushHpWrite(a, want);
             Log("BOSS RUSH boss spawned: slot %c chr %u max HP %llu as spawned (this arena's level), base-game %llu (%s, journey %u), health %d %% -> max HP %llu %s",
                 'A' + s, g_bv_live[s].chr, (unsigned long long)spawn, (unsigned long long)(home ? home : spawn), home ? "learned in its own mission" : "NOT known yet: fight it once in its own mission",
-                (unsigned)jr, c->hpPct, (unsigned long long)want, want == spawn ? "(unchanged)" : ok ? "(written)" : "(write FAILED: the hits are scaled instead)");
-            if (!ok) InterlockedExchange(&g_rush_hpFallback, N3RushHpFallbackPct(spawn, want));
+                (unsigned)jr, c->hpPct, (unsigned long long)want, want == spawn ? "(unchanged)" : ok ? "(written)" : "(write FAILED: it keeps the game's HP; the player's hits are never scaled)");
             return;
         }
         if (a == g_rhp.act && g_rhp.want != g_rhp.spawn && g_rhp.checks < 2 && now - g_rhp.at >= (g_rhp.checks ? 5000u : 1000u)) {
             ++g_rhp.checks;
             const uint64_t m = g_bv_live[s].hm;
-            if (m != g_rhp.want) {
-                InterlockedExchange(&g_rush_hpFallback, N3RushHpFallbackPct(m, g_rhp.want));
-                Log("BOSS RUSH max HP check +%lu ms: the game has %llu, not %llu: the player's hits x%d %% instead", now - g_rhp.at, (unsigned long long)m, (unsigned long long)g_rhp.want, (int)g_rush_hpFallback);
-            } else Log("BOSS RUSH max HP check +%lu ms: %llu holds", now - g_rhp.at, (unsigned long long)m);
+            if (m != g_rhp.want)
+                Log("BOSS RUSH max HP check +%lu ms: the game has %llu, not %llu: left as the game has it (the player's hits are never scaled)", now - g_rhp.at, (unsigned long long)m, (unsigned long long)g_rhp.want);
+            else Log("BOSS RUSH max HP check +%lu ms: %llu holds", now - g_rhp.at, (unsigned long long)m);
         }
         return;
     }
@@ -222,13 +219,13 @@ static void RushTick(int live) {
     const int pct = N3RushStep(&c, &g_rush_st, now, hp);
     InterlockedExchange(&g_rush_pct, pct); InterlockedExchange(&g_rush_kind, g_rush_st.kind);
     RushKiTick(1, g_rush_st.kind, now >= g_rush_st.tempoAt, pct);  // the boss Ki bar's colour follows the event (rush_kicolor_calc.h)
-    RushHpTick(&c, (DWORD)real);  // test11: real max HP (base-game x tier); the hits are only scaled if the game undid it
-    InterlockedExchange(&g_rush_toBoss, (LONG)g_rush_hpFallback); InterlockedExchange(&g_rush_byBoss, c.dmgPct);
+    RushHpTick(&c, (DWORD)real);  // test11: real max HP (base-game x tier)
+    InterlockedExchange(&g_rush_toBoss, 100); InterlockedExchange(&g_rush_byBoss, c.dmgPct);  // user 02:24: the player's hits always 100 %
     if (!g_rush_live) { for (int w = 0; w < 2; ++w) { g_rush_tally_n[w] = 0; g_rush_tally_raw[w] = 0; g_rush_tally_out[w] = 0; }
         InterlockedExchange(&g_rush_live, 1); Log("BOSS RUSH modifiers: live (boss HP %d %%)", hp);
     }
     if (!N3RushSpeedStock(&c)) PstSpdHookInstall();
-    if ((g_rush_hpFallback != 100 || c.dmgPct != 100) && !g_hpdmg_hooked) HpDmgHookInstall("Boss Rush health / damage");
+    if (c.dmgPct != 100 && !g_hpdmg_hooked) HpDmgHookInstall("Boss Rush health / damage");
     if (g_rush_st.kind != was && InterlockedIncrement(&g_rush_logs) <= 200)
         Log("BOSS RUSH speed: %s -> %s, boss speed %d %% (boss HP %d %%)", N3RushKindName(was), N3RushKindName(g_rush_st.kind), pct, hp);
 }

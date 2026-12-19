@@ -45,22 +45,40 @@ int RushRowById(const std::string& id) {
 }
 const char* RushNameOf(const std::string& id) { const int r = RushRowById(id); return r >= 0 ? g_rows[(size_t)r].name : id.c_str(); }
 // the ids of the selected run (preset from the live catalogue, or the custom list). The random presets show the draw the next start plays.
+// test11 (user 2:18): the rows of a DLC the player does not own (DlcLockForRow, rematch.cpp:1188, the check every Boss Matches / Training
+// row uses). Cached for 1 s (the menu rows are redrawn every frame).
+const std::vector<char>& RushDlcLocked() {
+    static std::vector<char> v;
+    static uint64_t at = 0;
+    const uint64_t t = GetTickCount64();
+    if (!at || t - at > 1000 || v.size() != g_rows.size()) {
+        at = t;
+        v.assign(g_rows.size(), 0);
+        for (size_t i = 0; i < g_rows.size(); ++i) v[i] = DlcLockForRow((int)i) ? 1 : 0;
+    }
+    return v;
+}
 std::vector<std::string> RushListIds(int preset) {
     if (!g_rushShuffle) g_rushShuffle = (uint32_t)GetTickCount64() * 2654435761u | 1u;
-    return preset == brush::kCustom ? g_rushCfg.custom : brush::PresetIds(preset, g_rows, g_rushShuffle);
+    return preset == brush::kCustom ? g_rushCfg.custom : brush::PresetIds(preset, g_rows, g_rushShuffle, &RushDlcLocked());
 }
 void RushReshuffle() { g_rushShuffle = ((uint32_t)GetTickCount64() ^ (g_rushShuffle * 2654435761u)) | 1u; }
-// nullptr = this boss can be requested now (the same checks as Boss Matches' arena Fight now), else the reason
+const char* RushHereWhy(int row);  // bossrush_training.h
+// nullptr = this boss can be in a run, else the reason (brush::RowWhy). test11 (user 2:17): no save progress: the run summons every boss
+// with Training's summon in the run's arena, as Training does on any save; the DLC check is Boss Matches' own (DlcLockForRow).
 const char* RushRowWhy(int row) {
-    if (row < 0 || (size_t)row >= g_rows.size()) return "not in the boss catalogue";
-    const Row& r = g_rows[(size_t)row];
-    if (r.route == rcore::kE) return "a Picture Scroll has no boss arena";
-    if ((r.route != rcore::kR && r.route != rcore::kH && r.route != rcore::kD) || !r.missionId) return "no Fight now route";
-    if (const char* dlc = DlcLockForRow(row)) return dlc;
-    const uint8_t st = g_status[(size_t)row].load();
-    if (st == 0) return "progress not read yet (open Boss Matches once)";
-    if (st != 2) return "not beaten yet on this save";
-    return CanArena(row);  // Boss Matches' arena Fight now checks (CanMatchArena without its progress fallback: beaten bosses only)
+    brush::RowCan c;
+    c.inCatalogue = row >= 0 && (size_t)row < g_rows.size();
+    if (c.inCatalogue) {
+        const Row& r = g_rows[(size_t)row];
+        c.pictureScroll = r.route == rcore::kE;
+        c.bossRoute = (r.route == rcore::kR || r.route == rcore::kH || r.route == rcore::kD) && r.missionId;
+        if (c.bossRoute && !c.pictureScroll) {
+            c.dlc = DlcLockForRow(row);
+            if (!c.dlc) { c.summon = RushHereWhy(row); if (c.summon) c.ownArena = CanArena(row); }
+        }
+    }
+    return brush::RowWhy(c);
 }
 // nullptr = Boss Matches can send the player to this row's arena with no boss ('Train in this arena': the same route and checks as
 // ArenaTrainWhy, native arenas only; a Picture Scroll has no arena to summon in), else the reason

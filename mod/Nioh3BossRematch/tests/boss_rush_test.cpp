@@ -111,6 +111,45 @@ int main(int argc, char** argv) {
         // 2.0.16-test8: Style Meter's cards wait for the run and its end card (through the return home)
         CHECK(!RushCardHold(Run{}, 5000, 0) && RushCardHold(q2, 2000, 0));
         Posted(q2, 2500); Started(q2); CHECK(Died(q2, 3000) && RushCardHold(q2, 4000, 3000 + kSummaryShowMs) && !RushCardHold(q2, 3000 + kSummaryShowMs, 3000 + kSummaryShowMs));
+        // 2.0.16-test11 end card (user 02:14): Style Meter's result card rule, the same code (shared/result_card.h): fades in over 250 ms,
+        // A armed after 800 ms closes it at once (350 ms fade), no fixed timer (ResultShowMs 0 = until confirm), Style Meter's card after it
+        {
+            EndCard e; EndCardOpen(e, 10000, 0);
+            CHECK(e.open && EndCardUntil(e) == kNoDeadline && EndCardAlphaPermille(e, 10000) == 0 && EndCardAlphaPermille(e, 10125) == 500 && EndCardAlphaPermille(e, 10250) == 1000);
+            CHECK(N3CARD_FADE_IN_MS == 250 && N3CARD_FADE_OUT_MS == 350 && N3CARD_ARM_MS == 800);
+            // the button held from the kill does nothing; a press before the arm time does nothing; the card stays (no fixed timer)
+            for (uint64_t t = 10000; t < 10800; t += 33) CHECK(!EndCardTick(e, t, true, true, false));
+            CHECK(!EndCardTick(e, 10833, true, true, false));   // still held since the kill: must be released first
+            CHECK(!EndCardTick(e, 10866, true, false, false));  // released
+            CHECK(!EndCardTick(e, 600000, true, false, false) && e.open && EndCardAlphaPermille(e, 600000) == 1000);  // 10 minutes later: still up
+            CHECK(!EndCardTick(e, 600033, false, true, false)); // a press while the menu is open / the game is not in front: ignored
+            CHECK(!EndCardTick(e, 600066, true, false, false));
+            CHECK(EndCardTick(e, 600100, true, true, false) && e.st.closed);  // A: closes now
+            CHECK(EndCardUntil(e) == 600100 + N3CARD_FADE_OUT_MS && EndCardAlphaPermille(e, 600275) == 500);
+            CHECK(RushCardHold(q2, 600300, EndCardUntil(e)));  // Style Meter's card waits for the fade out: no overlap
+            CHECK(!EndCardTick(e, 600450, true, true, false) && !e.open && EndCardAlphaPermille(e, 600450) == 0 && !RushCardHold(q2, 600450, EndCardUntil(e)));
+            Run dn = q2; N3RushHud hs; HudInputs hi; hi.summaryUntil = EndCardUntil(e);
+            CHECK(!FillHud(dn, 600450, hi, hs));  // gone from the HUD too
+            // a press during the arm time that is still held when armed does not count (a fresh press is needed), as Style Meter's
+            EndCard f; EndCardOpen(f, 0, 0);
+            CHECK(!EndCardTick(f, 100, true, false, false) && !EndCardTick(f, 500, true, true, false) && !EndCardTick(f, 900, true, true, false) && !EndCardTick(f, 950, true, false, false) && EndCardTick(f, 1000, true, true, false));
+            // ResultShowMs > 0: it also times out like Style Meter's (fade out at the end), kept through the return home (SummaryHold)
+            EndCard g; EndCardOpen(g, 0, 5000);
+            CHECK(EndCardUntil(g) == 5000 && EndCardAlphaPermille(g, 4825) == 500 && !EndCardTick(g, 4000, true, false, false));
+            CHECK(!EndCardTick(g, 4500, true, false, true) && EndCardUntil(g) == 4500 + kSummaryAfterReturnMs);  // returning: extended
+            CHECK(!EndCardTick(g, 4500 + kSummaryAfterReturnMs, true, false, false) && !g.open);
+            EndCard bad; EndCardOpen(bad, 0, 900); CHECK(bad.showMs == 0 && EndCardUntil(bad) == kNoDeadline);  // Style Meter's range: 0 or 2000 .. 600000
+            // FillHud carries the card's opacity
+            HudInputs ha; ha.summaryUntil = kNoDeadline; ha.alphaPermille = 640; N3RushHud hh;
+            CHECK(FillHud(dn, 700000, ha, hh) && hh.mode == N3HUD_SUMMARY && hh.alphaPermille == 640 && hh.version >= 3);
+            // the source: Style Meter and the end card call the same shared functions (no copy of the rule)
+            auto rd = [](const char* path) { std::ifstream f(path, std::ios::binary); std::stringstream ss; ss << f.rdbuf(); return ss.str(); };
+            const std::string sm = rd("../style_meter/style_meter_game.h"), sd = rd("../style_meter/style_result_draw.h"), dr = rd("../boss_rematch/bossrush/bossrush_driver.h");
+            CHECK(sm.find("N3CardPoll(&cs, now, ok && shown,") != std::string::npos && sm.find("N3CardAlphaNow(&cs, now, g_cfg_sr_show)") != std::string::npos);
+            CHECK(sm.find("return N3CardConfirmDown();") != std::string::npos && sm.find("N3CardShowMsClamp(SmIni(ini, \"ResultShowMs\"") != std::string::npos);
+            CHECK(sd.find("#define SR_ARM_MS N3CARD_ARM_MS") != std::string::npos && sd.find("return N3CardAlpha(ageMs, showMs, closeMs);") != std::string::npos);
+            CHECK(dr.find("N3CardConfirmDown()") != std::string::npos && dr.find("brush::EndCardTick(") != std::string::npos && dr.find("kSummaryShowMs") == std::string::npos);
+        }
     }
     // ---- presets from a synthetic catalogue ----
     {
@@ -155,6 +194,32 @@ int main(int argc, char** argv) {
             for (const auto& id : PresetIds(kRandom10, rows, 3)) CHECK(IndexOf(PresetIds(kEverything, rows), id) >= 0);
             CHECK(PresetIds(kRandom10, rows, 3).size() == 8);  // the pool is smaller than ten
             CHECK(PresetRandom(kQuick3) && PresetRandom(kRandom10) && !PresetRandom(kStory));
+        }
+        // test11 (user 2:17 / 2:18): presets never depend on the save; DLC rows the player does not own (locked) are left out of every
+        // preset and every random draw, the rest unchanged
+        {
+            std::vector<char> lock(rows.size(), 0); lock[6] = lock[7] = 1;  // R0007 / R0008: Keian DLC, not owned
+            const std::vector<char> none(rows.size(), 0);
+            for (int p = 0; p < kPresetCount; ++p) {
+                CHECK(PresetIds(p, rows, 5, &none) == PresetIds(p, rows, 5));
+                for (const auto& id : PresetIds(p, rows, 5, &lock)) CHECK(id != "R0007" && id != "R0008");
+            }
+            CHECK(PresetIds(kDlc, rows, 0, &lock).empty() && PresetIds(kKeian, rows, 0, &lock).empty());
+            CHECK(PresetIds(kFinales, rows, 0, &lock) == (V{"R0003", "R0005"}));
+            CHECK(PresetIds(kStory, rows, 0, &lock) == PresetIds(kStory, rows));
+            for (uint32_t sd = 1; sd < 40; ++sd) {
+                const V d = PresetIds(kRandom10, rows, sd, &lock);
+                CHECK(d.size() == 6 && IndexOf(d, "R0007") < 0 && IndexOf(d, "R0008") < 0);  // 8 candidates - 2 locked: all the others drawn
+            }
+            // a row's readiness: technical facts only (RowCan has no save-progress field); summon or own arena is enough
+            RowCan c; CHECK(!strcmp(RowWhy(c), "not in the boss catalogue"));
+            c.inCatalogue = true; c.pictureScroll = true; CHECK(!strcmp(RowWhy(c), "a Picture Scroll has no boss arena"));
+            c.pictureScroll = false; CHECK(!strcmp(RowWhy(c), "no Fight now route"));
+            c.bossRoute = true; CHECK(RowWhy(c) == nullptr);
+            c.dlc = "Buy DLC support Team Ninja!"; c.summon = nullptr; CHECK(!strcmp(RowWhy(c), "Buy DLC support Team Ninja!"));
+            c.dlc = nullptr; c.summon = "Training cannot summon it outside its arena"; c.ownArena = nullptr; CHECK(RowWhy(c) == nullptr);
+            c.ownArena = "arena warp off"; CHECK(!strcmp(RowWhy(c), "Training cannot summon it outside its arena"));
+            c.summon = nullptr; CHECK(RowWhy(c) == nullptr);
         }
         // yokai / human by name; a mixed or unknown fight is in neither
         CHECK(BossKind("Gozuki") == kKindYokai && BossKind("Takeda Shingen") == kKindHuman && BossKind("Alpha") == kKindUnknown);
@@ -303,6 +368,19 @@ int main(int argc, char** argv) {
         const size_t pg = rem.find("static void ItemsPageRematch(ItemAdd& add) {");
         CHECK(pg != std::string::npos && rem.find("AddBossFightItems(add);", pg) < rem.find("add.BossList()", pg));  // Boss Matches: the same rows, before the boss list
         CHECK(menu.find("bool IsRushItem(int item) { return item >= kItRushStart && item < kItRushLast; }") != std::string::npos);  // rush handlers never take a modifier row
+        {   // test11 (user 2:17): no Boss Rush boss pick reads save progress (g_status = Boss Matches' beaten-on-this-save state); the only
+            // g_status read left is RushArenaWhy's copy of CanMatchArena's clear-guard check (rematch.cpp), not a boss filter
+            const std::string st = slurp("../boss_rematch/bossrush/bossrush_state.h"), drv = slurp("../boss_rematch/bossrush/bossrush_driver.h"),
+                              rec = slurp("../boss_rematch/bossrush/bossrush_records.h"), lst = slurp("../boss_rematch/bossrush/bossrush_list_calc.h");
+            const size_t a = st.find("const char* RushRowWhy(int row) {"), b = st.find("\n}", a);
+            CHECK(a != std::string::npos && b != std::string::npos);
+            const std::string body = a != std::string::npos && b != std::string::npos ? st.substr(a, b - a) : std::string("g_status");
+            CHECK(body.find("g_status") == std::string::npos && body.find("beaten") == std::string::npos && body.find("DlcLockForRow(row)") != std::string::npos);
+            CHECK(count(st, "g_status") == 1 && st.find("g_status[(size_t)row].load() != 2 && !g_clearGuardOk") != std::string::npos);
+            CHECK(drv.find("g_status") == std::string::npos && rec.find("g_status") == std::string::npos && menu.find("g_status") == std::string::npos && lst.find("g_status") == std::string::npos);
+            CHECK(st.find("brush::PresetIds(preset, g_rows, g_rushShuffle, &RushDlcLocked())") != std::string::npos);
+            CHECK(menu.find("rcore::DlcLockRowName()") != std::string::npos);  // the pick list blocks a DLC row as Boss Matches' lists do
+        }
         for (const char* w : {"DeathCfgToggle", "LvSyncToggle", "NoFinToggle", "TuneStep", "Nioh3Training_SetDeathCfg", "Nioh3Training_SetNoFinisher", "Nioh3Training_SetTuning"})
             CHECK(menu.find(w) == std::string::npos);  // no second copy of their logic
         CHECK(menu.find("kItRushDeath") == std::string::npos && menu.find("onDeath") == std::string::npos);
@@ -316,7 +394,9 @@ int main(int argc, char** argv) {
         { const N3RushCfg dc = BuildRushCfg(d, 0, 1); CHECK(dc.on && BuildRushCfg(d, 7, 1).on && N3RushSpeedStock(&dc) && dc.hpPct == 100); }  // test11: Default on for the base-game HP, stock speed
         CHECK(v.v[kMChance] == 30 && m.v[kMChance] == 45 && n.v[kMChance] == 55);
         CHECK(v.v[kMEnrage] == 10 && m.v[kMEnrage] == 20 && n.v[kMEnrage] == 25);
-        CHECK(v.v[kMHpPct] == 102 && v.v[kMDmgPct] == 150 && m.v[kMHpPct] == 104 && m.v[kMDmgPct] == 200 && n.v[kMHpPct] == 106 && n.v[kMDmgPct] == 260);  // test11: very light
+        CHECK(v.v[kMHpPct] == 102 && v.v[kMDmgPct] == 102 && m.v[kMHpPct] == 104 && m.v[kMDmgPct] == 104 && n.v[kMHpPct] == 106 && n.v[kMDmgPct] == 106);  // test11: very light (user 02:09 / 02:20)
+        CHECK(d.v[kMDmgPct] == 100 && ModInfo(kMDmgPct).def == 100 && ModInfo(kMDmgPct).lo == 50 && ModInfo(kMDmgPct).hi == 300 && ModInfo(kMMomDmg).hi == 10);  // Custom range kept, default 100
+        for (int dd = 0; dd < kDiffCustom; ++dd) { const Mods x = DiffMods(dd); CHECK(x.v[kMMomDmg] == 0 && x.v[kMDmgPct] == 100 + 2 * dd && x.v[kMDmgPct] == x.v[kMHpPct]); for (int k = 0; k < 40; ++k) CHECK(BuildRushCfg(x, k, 1).dmgPct == x.v[kMDmgPct]); }  // no momentum damage: no stacking
         // 2.0.16-test8 health rule (user: only modest HP increases): Default stock, each tier a small step (<= 5 points), none above +25 %,
         // and the bosses' health never grows along the run (momentum is damage / speed only): no stacking
         CHECK(d.v[kMHpPct] == 100 && n.v[kMHpPct] == 106 && ModInfo(kMHpPct).lo == 100 && ModInfo(kMHpPct).hi == 150);  // test11: base game, Custom 100 .. 150
@@ -327,7 +407,7 @@ int main(int argc, char** argv) {
                 {65, 25, 40, 160, 10, 70, 25, 170, 10, 30, 110, 260, 6, 2, 35, 115, 40, 3500}};
             for (int t = 0; t < 3; ++t) {
                 const Mods x = DiffMods(kDiffVeteran + t);
-                for (int f = 0; f < kMCancelChance; ++f) CHECK(std::abs(x.v[f] - old[t][f]) * 100 <= 20 * old[t][f]);
+                for (int f = 0; f < kMCancelChance; ++f) if (f != kMDmgPct && f != kMMomDmg) CHECK(std::abs(x.v[f] - old[t][f]) * 100 <= 20 * old[t][f]);
                 const int sumNew = x.v[kMFastW] + x.v[kMSlowW] + x.v[kMOdW] + x.v[kMTempoW], sumOld = old[t][kMFastW] + old[t][kMSlowW] + old[t][kMOdW] + old[t][kMTempoW];
                 CHECK(x.v[kMSlowW] * sumOld > old[t][kMSlowW] * sumNew);  // slower: a bigger share of the events
                 CHECK(x.v[kMChance] < old[t][kMChance] && x.v[kMBaseSpd] <= old[t][kMBaseSpd]);  // more time at the base, base not higher
@@ -340,14 +420,17 @@ int main(int argc, char** argv) {
         }
         // test11 real max HP (rush_speed.h): base-game (learned) x tier; unknown base = the spawned value; hits scaled only if the write is undone
         CHECK(N3RushHpTarget(39165, 13515, 106) == 14325 && N3RushHpTarget(39165, 0, 100) == 39165 && N3RushHpTarget(45692, 0, 102) == 46605);
-        CHECK(N3RushHpFallbackPct(39165, 14325) == 273 && N3RushHpFallbackPct(14325, 14325) == 100 && N3RushHpFallbackPct(0, 5) == 100 && N3RushHpFallbackPct(100000, 1) == 1000);
+        {   // user 02:24: no hit multiplier at all: the player's hits on a rush boss are 100 % whatever the tier (and the fallback is gone)
+            std::ifstream f("../training/rush_speed_game.h", std::ios::binary); std::stringstream ss; ss << f.rdbuf(); const std::string g = ss.str();
+            CHECK(!g.empty() && g.find("g_rush_hpFallback") == std::string::npos && g.find("InterlockedExchange(&g_rush_toBoss, 100); InterlockedExchange(&g_rush_byBoss, c.dmgPct);") != std::string::npos);
+        }
         CHECK(N3RushHomeLearnOk(0, 0x10, 0x10, 13515, 13515) && !N3RushHomeLearnOk(1, 0x10, 0x10, 13515, 13515) && !N3RushHomeLearnOk(0, 0x10, 0xB1, 39165, 39165)
               && !N3RushHomeLearnOk(0, 0x10, 0x10, 9000, 13515) && !N3RushHomeLearnOk(0, 0, 0, 1, 1));
         CHECK(BuildRushCfg(n, 7, 1).hpPct == 106 && BuildRushCfg(d, 0, 1).hpPct == 100);  // test11: real max HP x the tier (Training), hits unscaled
         CHECK(BuildRushCfg(d, 0, 1).on == 1 && ModsStock(d));  // Default is stock but still on: every boss gets its base-game max HP
         { Mods lo = d; lo.v[kMHpPct] = 30; CHECK(ClampMods(lo).v[kMHpPct] == 100); }
         CHECK(v.v[kMOdW] > 0 && m.v[kMOdW] > v.v[kMOdW] && n.v[kMOdSec] == 9 && n.v[kMOdPct] == 170 && n.v[kMFastPct] == 160);
-        CHECK(m.v[kMMomDmg] == 5 && n.v[kMMomDmg] == 6 && n.v[kMMomSpd] == 2 && v.v[kMRecovery] == 70 && m.v[kMRecovery] == 50 && n.v[kMRecovery] == 35);
+        CHECK(m.v[kMMomDmg] == 0 && n.v[kMMomDmg] == 0 && n.v[kMMomSpd] == 2 && v.v[kMRecovery] == 70 && m.v[kMRecovery] == 50 && n.v[kMRecovery] == 35);
         CHECK(d.v[kMBaseSpd] == 100 && v.v[kMBaseSpd] == 100 && m.v[kMBaseSpd] == 105 && n.v[kMBaseSpd] == 108);
         for (int f : {kMChance, kMEnrage, kMFastPct, kMOdW, kMOdPct, kMOdSec, kMTempoW, kMHpPct, kMDmgPct, kMMomDmg, kMMomSpd, kMBaseSpd})
             CHECK(d.v[f] <= v.v[f] && v.v[f] <= m.v[f] && m.v[f] <= n.v[f]);  // each tier at least as hard
@@ -365,7 +448,7 @@ int main(int argc, char** argv) {
         for (int dd = 0; dd < kDiffCount; ++dd) { const Mods x = DiffMods(dd); for (int f = 0; f < kModCount; ++f) CHECK(x.v[f] == ClampMod(f, x.v[f])); }
         // momentum: boss k gets k steps
         const N3RushCfg c0 = BuildRushCfg(n, 0, 9), c4 = BuildRushCfg(n, 4, 9);
-        CHECK(c0.on && c0.size == (int)sizeof(N3RushCfg) && c0.version == N3RUSH_VERSION && c0.dmgPct == 260 && c4.dmgPct == 284 && c0.basePct == 108 && c4.basePct == 116);
+        CHECK(c0.on && c0.size == (int)sizeof(N3RushCfg) && c0.version == N3RUSH_VERSION && c0.dmgPct == 106 && c4.dmgPct == 106 && c0.basePct == 108 && c4.basePct == 116);
         CHECK(c0.chancePct == 55 && c0.enrageHpPct == 40 && c0.enrageAddPct == 25 && c0.hpPct == 106 && c0.recoveryPct == 35 && c0.odMaxMs == 6000 && c0.odMinMs == 4000 && c0.tempoW == 0 && c0.tempoSlowPct == 70 && c0.tempoFastPct == 140);
         CHECK(c0.fastPct == 160 && c0.odPct == 170 && N3RushClampSpeed(c0.basePct * c0.fastPct / 100) == 170 && N3RushClampSpeed(c0.basePct * c0.slowPct / 100) == 75 && c0.slowMinMs == 6000 && c0.slowMaxMs == 9000);
         CHECK(c0.fastMinMs == 6000 && c0.fastMaxMs == 10000 && c0.odW == DiffMods(kDiffNightmare).v[kMOdW] / 2);  // test11 phases: held 6-10 s, overdrive rarer
@@ -402,7 +485,46 @@ int main(int argc, char** argv) {
                 CHECK(mean > wasMean[t] - 3.5 && mean < wasMean[t] + 3.5);
             }
         }
-        CHECK(BuildRushCfg(n, 200, 9).basePct == 170 && BuildRushCfg(n, 200, 9).dmgPct == 300);  // clamps hold for a long run
+        CHECK(BuildRushCfg(n, 200, 9).basePct == 170 && BuildRushCfg(n, 200, 9).dmgPct == 106);  // clamps hold for a long run
+        {   // test11 Modifiers (user 02:22 'slow mode only fast mode ... and cancel only'): the phase-picker filter on the real stepper, per tier.
+            // Only the mode's phase kinds ever run; a phase-only mode has no move cancelling, Cancels only no phases at stock base speed,
+            // None neither; health and damage stay the tier's; Mixed = the plain config.
+            for (int t = kDiffVeteran; t <= kDiffNightmare; ++t) {
+                const Mods x = DiffMods(t);
+                for (int mode = 0; mode < kModeCount; ++mode) {
+                    const N3RushCfg c = BuildRushCfgMode(x, 2, 11, mode), plain = BuildRushCfg(x, 2, 11);
+                    CHECK(c.on == 1 && c.hpPct == plain.hpPct && c.dmgPct == plain.dmgPct && c.tempoW == 0);
+                    if (mode == kModeMixed) CHECK(!memcmp(&c, &plain, sizeof c));
+                    const bool cancels = mode == kModeMixed || mode == kModeCancels;
+                    CHECK(cancels ? (c.cancelChancePct == x.v[kMCancelChance] && c.cancelCdMs == x.v[kMCancelCd] && c.recoveryPct == x.v[kMRecovery])
+                                  : (c.cancelChancePct == 100 && c.cancelCdMs == 0 && c.recoveryPct == 100));
+                    if (mode == kModeCancels || mode == kModeNone) CHECK(c.chancePct == 0 && c.enrageAddPct == 0 && c.basePct == 100 && c.fastW == 0 && c.slowW == 0 && c.odW == 0);
+                    int seen[8] = {0}, prev = N3R_NONE, b2b = 0;
+                    for (uint32_t seed = 1; seed <= 40; ++seed) {
+                        N3RushState st; N3RushReset(&st, seed * 104729u); prev = N3R_NONE;
+                        for (uint64_t ms = 0; ms < 400000; ms += 50) {
+                            const int p = N3RushStep(&c, &st, ms, 100); (void)p;
+                            if (st.kind >= 0 && st.kind < 8) ++seen[st.kind];
+                            if (st.kind != N3R_NONE && prev != N3R_NONE && prev != st.kind) ++b2b;  // a normal phase between any two
+                            prev = st.kind;
+                        }
+                    }
+                    CHECK(b2b == 0 && seen[N3R_TEMPO] == 0);
+                    CHECK((seen[N3R_FAST] > 0) == (mode == kModeMixed || mode == kModeFast));
+                    CHECK((seen[N3R_SLOW] > 0) == (mode == kModeMixed || mode == kModeSlow));
+                    CHECK((seen[N3R_OD] > 0) == (mode == kModeMixed || mode == kModeOd));
+                    if (t == kDiffNightmare) std::printf("mode %-14s nightmare: fast %d slow %d od %d normal %d steps, cancel %d%%/%dms, base %d%%\n", ModeName(mode),
+                                                         seen[N3R_FAST], seen[N3R_SLOW], seen[N3R_OD], seen[N3R_NONE], c.cancelChancePct, c.cancelCdMs, c.basePct);
+                }
+            }
+            for (int mode = 0; mode < kModeCount; ++mode) { CHECK(ModeParse(ModeKey(mode), -1) == mode); Settings s; s.mode = mode; Settings u; CHECK(LoadText(SaveText(s), u) && u.mode == mode); }
+            CHECK(ModeParse("bogus", kModeMixed) == kModeMixed && !strcmp(ModeName(99), "Mixed"));
+            { Settings u; CHECK(LoadText("preset=story\n", u) && u.mode == kModeMixed); }  // an older file: Mixed
+            CHECK(RecDiffPart(kDiffDemon, DiffMods(kDiffDemon)) == RecDiffPart(kDiffDemon, DiffMods(kDiffDemon), kModeMixed));
+            CHECK(RecDiffPart(kDiffDemon, DiffMods(kDiffDemon), kModeFast) == "demon-" N3_RUSH_REC_RULES "-fast");
+            CHECK(RecDiffPart(kDiffCustom, DiffMods(kDiffDemon), kModeCancels).find("-cancels") != std::string::npos);
+            for (int a2 = 0; a2 < kModeCount; ++a2) for (int b2 = a2 + 1; b2 < kModeCount; ++b2) CHECK(RecDiffPart(kDiffNightmare, n, a2) != RecDiffPart(kDiffNightmare, n, b2));
+        }
         { Mods b = d; b.v[kMBaseSpd] = 110; CHECK(!ModsStock(b) && BuildRushCfg(b, 0, 1).on && BuildRushCfg(b, 0, 1).basePct == 110); }
         { const Mods old = ModsParse("10,0,0,100,0,100,0,100,6,0,100,100,0,0,100", d); CHECK(old.v[kMChance] == 10 && old.v[kMBaseSpd] == 100); }  // a pre-base-speed mods= line
         Mods only = d; only.v[kMMomSpd] = 2;

@@ -206,6 +206,13 @@ inline unsigned BandAlpha(int x, unsigned W) {
     const float a = 150.0f * (t < 0 ? 0 : t > 1 ? 1 : t);
     return (unsigned)(a + 0.5f);
 }
+// 2.0.16-test11: the layer's opacity: the end card's pop-up / dismiss fade (Boss Rematch sends Style Meter's rule, shared/result_card.h);
+// the run HUD and an older sender (version < 3) are drawn at full opacity
+inline float LayerAlpha(const N3RushHud& h) {
+    if (h.mode != N3HUD_SUMMARY || h.version < 3) return 1.0f;
+    const int a = h.alphaPermille < 0 ? 0 : h.alphaPermille > 1000 ? 1000 : h.alphaPermille;
+    return (float)a / 1000.0f;
+}
 // what changed since the last render (the drawing re-renders only then): mode, texts, sizes, the bar
 inline uint64_t Key(const N3RushHud& h, unsigned W, unsigned H) {
     uint64_t k = 1469598103934665603ull;

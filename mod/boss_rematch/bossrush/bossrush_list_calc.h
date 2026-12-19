@@ -171,16 +171,20 @@ inline uint32_t PresetRand(uint32_t& x) { if (!x) x = 0x9E3779B9u; x ^= x << 13;
 // The ids of a preset (Custom: empty; the caller has the custom list). seed: the random presets' draw.
 // Main story: the prologue, then every base-game 'main' mission in catalogue order (tools/rematch_catalog.py sorts by its era list).
 // Gauntlet: the last single-boss 'main' fight of each base-game era. Era finales: the last 'main' fight of every region (DLC too).
-inline std::vector<std::string> PresetIds(int preset, const std::vector<rcore::Row>& rows, uint32_t seed = 0) {
+// test11 (user 2:17 "boss rush should not depend on ur save file to pick bosses just like how boss match training work"; 2:18 "if u don't
+// got dlc u cant use those bosses"): the presets come from the full catalogue, never from save progress. locked (optional, by row index):
+// the rows of a DLC the player does not own (Boss Matches' DlcLockForRow, rematch.cpp:1188); they are left out of every preset and draw.
+inline std::vector<std::string> PresetIds(int preset, const std::vector<rcore::Row>& rows, uint32_t seed = 0, const std::vector<char>* locked = nullptr) {
     std::vector<std::string> out;
+    auto open = [&](size_t i) { return !locked || i >= locked->size() || !(*locked)[i]; };
     auto push = [&](const rcore::Row& r) { if ((int)out.size() < kMaxEntries && IndexOf(out, r.id) < 0) out.push_back(r.id); };
-    auto all = [&](auto pred) { for (const auto& r : rows) if (PresetCandidate(r) && pred(r)) push(r); };
+    auto all = [&](auto pred) { for (size_t i = 0; i < rows.size(); ++i) if (open(i) && PresetCandidate(rows[i]) && pred(rows[i])) push(rows[i]); };
     auto lastPerRegion = [&](auto pred) {
         std::vector<std::string> regions;
         std::vector<int> last;
         for (size_t i = 0; i < rows.size(); ++i) {
             const auto& r = rows[i];
-            if (!PresetCandidate(r) || !pred(r)) continue;
+            if (!open(i) || !PresetCandidate(r) || !pred(r)) continue;
             const int k = IndexOf(regions, r.region);
             if (k < 0) { regions.push_back(r.region); last.push_back((int)i); }
             else last[(size_t)k] = (int)i;
@@ -207,7 +211,7 @@ inline std::vector<std::string> PresetIds(int preset, const std::vector<rcore::R
     case kRandom10: {
         std::vector<int> pool;
         for (size_t i = 0; i < rows.size(); ++i)
-            if (PresetCandidate(rows[i]) && !ClassIs(rows[i], "dojo-way") && (preset != kQuick3 || SingleBoss(rows[i]))) pool.push_back((int)i);
+            if (open(i) && PresetCandidate(rows[i]) && !ClassIs(rows[i], "dojo-way") && (preset != kQuick3 || SingleBoss(rows[i]))) pool.push_back((int)i);
         uint32_t x = seed ? seed : 1u;
         for (size_t i = pool.size(); i > 1; --i) std::swap(pool[i - 1], pool[PresetRand(x) % i]);
         const size_t n = preset == kQuick3 ? 3 : preset == kRandom5 ? 5 : 10;
@@ -230,6 +234,27 @@ inline std::vector<std::string> PresetIds(int preset, const std::vector<rcore::R
     default: break;
     }
     return out;
+}
+// test11 (user 2:17 / 2:18): can this catalogue row be in a run? Technical facts only, the same any save: in the catalogue, a boss route
+// with a mission id (not a Picture Scroll), the DLC check Boss Matches / Training use (dlc: DlcLockForRow's message, nullptr = owned or
+// base game), and a way to put it in the run's arena: Training's summon (summon: RushHereWhy, Nioh3Training_CanSummon, the same summon as
+// Training's "Summon a boss here") or else its own arena's Fight now (ownArena: CanArena). There is deliberately no save-progress input
+// (test10 and earlier skipped every boss "not beaten yet on this save"). nullptr = it can.
+struct RowCan {
+    bool inCatalogue = false;
+    bool pictureScroll = false;
+    bool bossRoute = false;        // route R / H / D with a mission id
+    const char* dlc = nullptr;
+    const char* summon = nullptr;
+    const char* ownArena = nullptr;
+};
+inline const char* RowWhy(const RowCan& c) {
+    if (!c.inCatalogue) return "not in the boss catalogue";
+    if (c.pictureScroll) return "a Picture Scroll has no boss arena";
+    if (!c.bossRoute) return "no Fight now route";
+    if (c.dlc) return c.dlc;
+    if (!c.summon || !c.ownArena) return nullptr;
+    return c.summon;
 }
 
 }  // namespace brush

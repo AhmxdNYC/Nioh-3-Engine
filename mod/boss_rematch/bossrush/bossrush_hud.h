@@ -1,7 +1,23 @@
 // bossrush_hud.h - Boss Rush HUD, Boss Rematch side: the run -> N3RushHud (bossrush_hud_calc.h) -> Nioh3EngineFix_RushHud (looked up by
 // name; EngineFix draws it into the game's frame, overlay/osd/rushhud.h). UI worker, every driver tick; nothing else draws the rush.
 // Included by rematch.cpp inside its UI namespace (after bossrush_training.h, before bossrush_driver.h).
-uint64_t g_rushSummaryUntil = 0;  // the end-of-run card shows until then (RushEnd)
+uint64_t g_rushSummaryUntil = 0;  // the end-of-run card shows until then (brush::EndCardUntil of g_rushEndCard)
+brush::EndCard g_rushEndCard;     // 2.0.16-test11: the Cleared / Defeated card's pop-up / dismiss state (Style Meter's rule, shared/result_card.h)
+bool g_rushMenuOpen = false;      // the mod menu is open (ui.cpp GateReqTick: RushSetMenuOpen): A is the menu's then, not the card's
+// Style Meter's timeout for its result card ([StyleMeter] ResultShowMs in Nioh3Training.ini, 0 = until confirm): the end card uses the same
+int RushCardShowMs() {
+    const std::wstring tini = SiblingPath(L"Nioh3Training", L"Nioh3Training.ini");
+    return N3CardShowMsClamp((int)GetPrivateProfileIntW(L"StyleMeter", L"ResultShowMs", N3CARD_SHOW_MS_DEF, tini.c_str()));
+}
+// the game takes the confirm press: this process's window is in front, no mod menu, no game menu over the HUD (EngineFix hides it then)
+bool RushCardCanPress() {
+    if (g_rushMenuOpen) return false;
+    const HWND fg = GetForegroundWindow(); DWORD pid = 0;
+    if (!fg || (GetWindowThreadProcessId(fg, &pid), pid != GetCurrentProcessId()) || IsIconic(fg)) return false;
+    static int (*efHide)() = nullptr; static bool tried = false;
+    if (!tried) { tried = true; if (HMODULE ef = N3ModW(L"Nioh3EngineFix")) efHide = reinterpret_cast<int (*)()>(GetProcAddress(ef, "Nioh3EngineFix_OverlayHide")); }
+    return !(efHide && efHide());
+}
 std::atomic<int> g_rushCardHold{0};  // 2.0.16-test8: 1 while a run or its end card is up (Style Meter keeps its result cards: Nioh3BossRematch_RushResultHold)
 
 N3RushHudSetFn RushHudExport() {
@@ -31,7 +47,7 @@ void RushDebugFill(N3RushHud& h, uint64_t now) {
     line("RUSH DEBUG %.28s | %s | arena %.24s | %s | %llus", r.label.c_str(), r.diff.c_str(), RushArenaName(), brush::PhaseName(r.phase),
          (unsigned long long)(r.Elapsed(now) / 1000));
     line("boss %d/%d %.40s", r.cur + 1, r.Total(), e ? e->name.c_str() : "-");
-    line("tier: health %d%% dmg %d%% (+%d/boss) base spd %d%% (+%d/boss) cancel %d%%/%dms", m.v[brush::kMHpPct], m.v[brush::kMDmgPct], m.v[brush::kMMomDmg],
+    line("tier: %s | health %d%% dmg %d%% (+%d/boss) base spd %d%% (+%d/boss) cancel %d%%/%dms", brush::ModeName(g_rushCfg.mode), m.v[brush::kMHpPct], m.v[brush::kMDmgPct], m.v[brush::kMMomDmg],
          m.v[brush::kMBaseSpd], m.v[brush::kMMomSpd], m.v[brush::kMCancelChance], m.v[brush::kMCancelCd]);
     using Fn = int (*)(char*, int);
     static Fn f = nullptr; static bool tried = false;
@@ -51,6 +67,7 @@ void RushPublish(uint64_t now) {
     in.summaryUntil = g_rushSummaryUntil;
     in.wait = g_rushWait;
     in.note = RushRecNote();
+    in.alphaPermille = brush::EndCardAlphaPermille(g_rushEndCard, now);
     int kind = 0;
     if (g_rush.phase == brush::kFighting) {
         in.speedPct = RushSpeedNow(&kind);
