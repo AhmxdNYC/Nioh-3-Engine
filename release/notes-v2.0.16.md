@@ -1,7 +1,7 @@
 ## v2.0.16 — Faster starts, 120 FPS enemy fixes, shortcuts popup
 
 ### New
-- **Shortcuts popup on first launch.** A small popup asks whether to keep the shortcuts note in the top-right corner: **Keep** or **Hide**. Press **F11**, or hold **View + D-pad Down** on a controller, to show or hide it at any time.
+- **Shortcuts popup.** After updating, you'll be asked once whether to show the shortcuts note in the top-right corner: **Keep** or **Hide**. This includes players who had turned the note off before. Press **F11**, or hold **View + D-pad Down** on a controller, to show or hide it at any time.
 - **Faster game starts.** The saved shader pipeline library (PL) is now on by default. The first start after a graphics driver or game update builds it again, so that one start is not faster.
 
 ### Fixes

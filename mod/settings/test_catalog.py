@@ -37,7 +37,7 @@ RELEASE = 'd2baafd6'
 # Drop this pin (use RELEASE) at the first release cut from the rewrite.
 REWRITE_BASE = '8359ad28'  # verified Layout-2 rewrite tip (20 split modules + N3ModW #197037) before v1.9.15-v1.9.19 unification
 # v1.8.22 loading fix ON by default (PC2 #109923, Ally #110220; LoadFixDefaultV migration in EF dllmain)
-INTENDED_FLIPS = {'Nioh3EngineFix': {('General', 'HoldKeyGap'): ('0', '3'), ('Tuning', 'FileLoadPoll_MaxCpus'): ('6', '8'), ('Patches', 'PJ'): ('0', '1'), ('Patches', 'PJH'): ('0', '1'), ('Patches', 'R1'): ('0', '-1'), ('Patches', 'L1OnWine'): ('0', '-1'), ('Patches', 'FGOnWine'): ('0', '-1'), ('Patches', 'AS'): ('0', '1'), ('Patches', 'FgQueue'): ('0', '1'), ('General', 'FullRate120'): ('1', '0'), ('General', 'AiStepReal'): ('1', '0'), ('Patches', 'MW'): ('0', '1'), ('Patches', 'AW'): ('0', '1'), ('Patches', 'LW'): ('1', '2'), ('Debug', 'Dred'): ('0', '1'), ('GpuOpt', 'Barriers'): ('2', '0'), ('Patches', 'RD'): ('0', '-1'), ('Patches', 'PoolConsolidate'): ('0', '-1'), ('Patches', 'PrioFix'): ('0', '-1')}, 'Nioh3BossRematch': {('Spirit', 'SealExitEndPct'): ('80', '100'), ('Spirit', 'SealBodyOpacity'): ('60', '80')}}  # #159261: PJ + PJH prewarm default on (#159156);  # #150427: 4c/8t stream prio default on (FileLoadPoll_MaxCpus 6->8);  # human #143448: his soul core values are the defaults;  # human #143300: held attack fix on by default (clear at the next RELEASE bump); cleared at v1.8.50 (SealExitAfterShotMs 700->0 f939ac13 now baseline). Earlier: RC 0->2 flip shipped in v1.8.22;  # human #172592: FgQueue on by default in 1.8.72; AS 0->1 #172164 (fea9bb27);  # human #177828: FullRate120 and AiStepReal off by default (was on in 1.8.75, #173706)  # #180459: GpuOpt Barriers 2->0 (no idle command-list hooks on the replay thread; menu row installs live)
+INTENDED_FLIPS = {'Nioh3EngineFix': {('General', 'HoldKeyGap'): ('0', '3'), ('Tuning', 'FileLoadPoll_MaxCpus'): ('6', '8'), ('Patches', 'PJ'): ('0', '1'), ('Patches', 'PJH'): ('0', '1'), ('Patches', 'R1'): ('0', '-1'), ('Patches', 'L1OnWine'): ('0', '-1'), ('Patches', 'FGOnWine'): ('0', '-1'), ('Patches', 'AS'): ('0', '1'), ('Patches', 'FgQueue'): ('0', '1'), ('General', 'FullRate120'): ('1', '0'), ('General', 'AiStepReal'): ('1', '0'), ('Patches', 'MW'): ('0', '1'), ('Patches', 'AW'): ('0', '1'), ('Patches', 'LW'): ('1', '2'), ('Debug', 'Dred'): ('0', '1'), ('GpuOpt', 'Barriers'): ('2', '0'), ('Patches', 'RD'): ('0', '-1'), ('Patches', 'PoolConsolidate'): ('0', '-1'), ('Patches', 'PrioFix'): ('0', '-1'), ('Patches', 'PL'): ('0', '1')}, 'Nioh3BossRematch': {('Spirit', 'SealExitEndPct'): ('80', '100'), ('Spirit', 'SealBodyOpacity'): ('60', '80')}}  # #159261: PJ + PJH prewarm default on (#159156);  # #150427: 4c/8t stream prio default on (FileLoadPoll_MaxCpus 6->8);  # human #143448: his soul core values are the defaults;  # human #143300: held attack fix on by default (clear at the next RELEASE bump); cleared at v1.8.50 (SealExitAfterShotMs 700->0 f939ac13 now baseline). Earlier: RC 0->2 flip shipped in v1.8.22;  # human #172592: FgQueue on by default in 1.8.72; AS 0->1 #172164 (fea9bb27);  # human #177828: FullRate120 and AiStepReal off by default (was on in 1.8.75, #173706)  # #180459: GpuOpt Barriers 2->0 (no idle command-list hooks on the replay thread; menu row installs live);  # v2.0.16: PL boot pipeline library 0->1
 
 # INTENDED_REMOVALS: shipped ini keys deliberately dropped since RELEASE; clear when RELEASE is bumped
 INTENDED_REMOVALS = {'Nioh3EngineFix': {('Patches', 'FWP')}}  # human #188110: no-gain FWP switch out of the ini/menu for v1.8.99
@@ -259,8 +259,24 @@ def pp_p1e7_default_on():
     assert re.search(r'\bpf = Key\(L"Patches", L"P1E7", 1, \w+(\.\w+)?\)', dp), 'P1E7 fallback is not 1'  # rewrite: k.pf = Key(..., 1, ini)
     print('PASS: EF PP/P1E7 default 1 in shipped ini and code fallback')
 
+def pl_default_on():
+    # v2.0.16: [Patches] PL (boot pipeline library) ships on: shipped ini, code fallback, menu shipped defaults and both
+    # catalogs agree; Proton/Wine keeps it fully off (psojournal Start + Wanted(ini, wine)).
+    ini = tree('mod/Nioh3EngineFix/Nioh3EngineFix.ini')
+    assert re.search(r'^PL\s*=\s*1\s*$', ini, re.M), 'shipped Nioh3EngineFix.ini lacks PL = 1'
+    pj = tree('mod/perf/psojournal.cpp')
+    assert pj.count('patchdef::PatchIniInt(L"PL", 1, ') == 2 and 'PatchIniInt(L"PL", 0, ' not in pj, 'PL code fallback is not 1'
+    assert 'if (plWhy) pl = info.wine ? 0 : 2;' in pj and 'return wine ? pl == 2 : pl != 0;' in pj, 'PL not fully off on Wine'
+    assert 'pj::Wanted(psoIni.c_str(), g_wineEarly)' in tree('mod/Nioh3EngineFix/src/dllmain.cpp'), 'Wanted() lacks the Wine flag'
+    assert '{"Patches", "PL", "1"},' in tree('mod/Nioh3EngineFix/src/menu_shipped_defaults.h'), 'menu shipped default PL is not 1'
+    for cat in ('mod/settings/catalog.json', 'launcher/shrine/catalog.json'):
+        rows = [r for r in json.loads(tree(cat))['Nioh3EngineFix']['settings'] if (r['section'], r['key']) == ('Patches', 'PL')]
+        assert len(rows) == 1 and rows[0]['default'] == '1', (cat, 'PL default is not 1')
+    print('PASS: EF PL default 1 in shipped ini, code fallback, menu defaults and catalogs; off on Wine')
+
 if __name__ == '__main__':
     main()
     merged_1201_present()
     padfast_keyfast_present()
     pp_p1e7_default_on()
+    pl_default_on()

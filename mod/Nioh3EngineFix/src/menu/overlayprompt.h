@@ -85,7 +85,7 @@ void PromptTick(ULONGLONG t) {
     op::Inputs in;
     in.shown = g_cfg.promptShown != 0;
     in.pauseHint = g_cfg.pauseHint;
-    if (!in.shown && in.pauseHint > 0) {
+    if (!in.shown) {
         PromptPoll(t);
         const titlegate::Sample& smp = g_opSample;
         in.loading = g_pauseReason == 3 || g_lsOn != 0 || (smp.readable && smp.loading);
@@ -139,8 +139,9 @@ void PromptTick(ULONGLONG t) {
              in.busy ? "mod menu / cover" : in.loading ? "loading" : "the game took control");
     PromptRelease();
     if (a == op::Answer::Keep) {
+        if (g_cfg.pauseHint <= 0) g_cfg.pauseHint = std::clamp(g_cfg.pauseHintOn, 1, 2);  // Keep = show them (it was off)
         MLOG("overlay prompt: Keep - the top-right reminder stays (PauseHint %d)", g_cfg.pauseHint);
-        PromptSave(-1);
+        PromptSave(g_cfg.pauseHint);  // also saves a migrated PauseHint (v2.0.16: the ini may still say 0)
     } else if (a == op::Answer::Hide) {
         if (g_cfg.pauseHint > 0) g_cfg.pauseHintOn = g_cfg.pauseHint;
         g_cfg.pauseHint = 0;  // = the menu row's OFF

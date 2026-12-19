@@ -8,9 +8,10 @@
 // session said title=0), and the title never raises the 58B / 58C stop flags, so neither safe signal ever came on.
 //
 // When it shows (the moment must hold kSettleMs in a row, so it never flashes up during a transition):
-//   - not answered yet ([Menu] OverlayPromptShown = 0) and the reminder is not off (PauseHint 1 or 2; a player who already
-//     turned it off is never asked, and seen once at 0 this session = never asked this session). The popup draws the reminder
-//     itself while it is up, so PauseHint 1 (game menus only) is asked too;
+//   - not answered yet ([Menu] OverlayPromptShown = 0). v2.0.16: everyone is asked once, also a player who had turned the
+//     reminder off: MigratePauseHint (menu.cpp config load) turns an unanswered PauseHint 0 back to the shipped 2, and the
+//     reminder being off (now or later this session) no longer skips the popup. The popup draws the reminder itself while it
+//     is up, so PauseHint 0 / 1 (game menus only) are asked too; Keep then saves the reminder on, Hide saves it off;
 //   - a safe moment, the first of:
 //       Title  - the title screen: no local player loaded, the game's mode stack is up (readable) with no mode change queued,
 //                not loading. Boot title and a return to title alike; ~1 s after it is up;
@@ -43,6 +44,12 @@ constexpr const char* kHide = "Hide";
 constexpr const char* kWhere = "You can change this anytime in the mod menu > Menu > Mod menu reminder (top-right).";
 // controller toggle ([Menu] OverlayPad): hold View / Back / Select and press D-pad Down (View + D-pad Up is Boss Rematch's)
 constexpr const char* kPadChord = "View+Down";
+constexpr int kPauseHintDefault = 2;     // [Menu] PauseHint shipped default (always)
+
+// v2.0.16 one-time migration (config load): not answered yet ([Menu] OverlayPromptShown missing / 0) and the reminder off ->
+// the shipped default, so the reminder is visible and the popup asks. The answer then decides; OverlayPromptShown = 1 after
+// it, so this runs once.
+inline int MigratePauseHint(bool shown, int pauseHint) { return !shown && pauseHint <= 0 ? kPauseHintDefault : pauseHint; }
 
 enum class Phase : uint8_t { Pending, Showing, Done };
 enum class Answer : uint8_t { None, Keep, Hide };
@@ -100,7 +107,7 @@ inline void WaitReason(const Inputs& in, char* out, size_t n) {
 // One Present tick. Returns the player's answer on the tick it is given (then the phase is Done), else Answer::None.
 inline Answer Step(State& s, const Inputs& in, const Press& p, uint64_t now) {
     if (s.phase == Phase::Done) return Answer::None;
-    if (in.shown || in.pauseHint <= 0) {  // answered before, or the player turned the reminder off: never ask (this session)
+    if (in.shown) {  // answered before: never ask (v2.0.16: the reminder being off no longer skips it)
         s.phase = Phase::Done;
         return Answer::None;
     }

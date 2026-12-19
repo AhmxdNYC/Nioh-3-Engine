@@ -275,8 +275,13 @@ void Configure(const Host& h) {
         g_cfg.tabHidden = taborder::Toggle(taborder::Toggle(nb, taborder::kLocked), taborder::kLocked);  // drops a hand-written "Menu"
     }
     g_cfg.pauseHint = (int)GetPrivateProfileIntW(L"Menu", L"PauseHint", 2, f);
-    if (g_cfg.pauseHint > 0) g_cfg.pauseHintOn = std::clamp(g_cfg.pauseHint, 1, 2);
     g_cfg.promptShown = GetPrivateProfileIntW(L"Menu", L"OverlayPromptShown", 0, f) != 0;  // missing key = not asked yet
+    {   // v2.0.16: everyone is asked once, also a player who had turned the reminder off (overlayprompt_calc.h)
+        const int ph = overlayprompt::MigratePauseHint(g_cfg.promptShown != 0, g_cfg.pauseHint);
+        if (ph != g_cfg.pauseHint) MLOG("overlay prompt: PauseHint %d -> %d once, so the shortcuts popup asks (OverlayPromptShown 0)", g_cfg.pauseHint, ph);
+        g_cfg.pauseHint = ph;
+    }
+    if (g_cfg.pauseHint > 0) g_cfg.pauseHintOn = std::clamp(g_cfg.pauseHint, 1, 2);
     {   // [Menu] OverlayKey: same key names as [Menu] Key; None = off; never the menu key itself
         GetPrivateProfileStringW(L"Menu", L"OverlayKey", L"F11", b, 96, f);
         g_cfg.ovVk = 0; g_cfg.ovDik = 0;

@@ -183,10 +183,23 @@ int main() {
         CHECK(Show(s + 10000) != 0);  // back at the next safe moment
         PromptRelease(); g_op.phase = overlayprompt::Phase::Done;
     }
-    // ---- the reminder already off: never asked
+    // ---- v2.0.16: the reminder already off (ini PauseHint 0, not asked yet) is asked anyway; Keep saves the reminder ON
     {
         Session(ini, 0);
-        CHECK(Show(500000) == 0 && g_op.phase == overlayprompt::Phase::Done && g_opSaveState == 0);
+        const ULONGLONG s = Show(500000);
+        CHECK(s != 0 && g_promptOn);
+        DrawP(); CHECK(HasPrefix("Mod menu: ") && Has("Keep"));  // the popup draws the reminder it asks about
+        PadRead(XINPUT_GAMEPAD_A); PadRead(0);
+        PromptTick(s + overlayprompt::kGraceMs);
+        CHECK(!g_promptOn && g_cfg.pauseHint == 2 && g_cfg.promptShown == 1);
+        CHECK(WaitSave() && IniGet(ini, L"PauseHint") == L"2" && IniGet(ini, L"OverlayPromptShown") == L"1");
+        // the same, answered Hide: off again, and answered
+        Session(ini, 0);
+        const ULONGLONG s2 = Show(550000);
+        CHECK(s2 != 0);
+        PadRead(XINPUT_GAMEPAD_DPAD_RIGHT); PadRead(0); PromptTick(s2 + overlayprompt::kGraceMs);
+        PadRead(XINPUT_GAMEPAD_A); PadRead(0); PromptTick(s2 + overlayprompt::kGraceMs + 16);
+        CHECK(!g_promptOn && g_cfg.pauseHint == 0 && WaitSave() && IniGet(ini, L"PauseHint") == L"0" && IniGet(ini, L"OverlayPromptShown") == L"1");
         Session(ini); g_cfg.promptShown = 1;  // answered in an earlier session
         CHECK(Show(600000) == 0);
     }
