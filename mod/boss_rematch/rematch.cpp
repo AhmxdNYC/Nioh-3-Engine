@@ -4276,7 +4276,7 @@ static void TickRequests(const Snap& s, ULONGLONG t) {
             else if (kind == kReqTeleport) { g_noSwap = true; ExecDirect(row, s, t, true, true); g_noSwap = false; }
             else if (kind == kReqField) ExecField(row, s);
             else if (kind == kReqHere) ExecHere(row, s, t);
-            else if (kind == kReqRushTravel) ExecRushTravel(row);
+            else if (kind == kReqRushTravel) ExecRushTravel(row, s, t);
             else if (kind == kReqPractice) ExecPractice(row, s, t);
             else if (kind == kReqEmaki) ExecEmaki(row, t);
             else if (kind == kReqEmakiTrain) ExecEmaki(row, t, true);
@@ -4303,7 +4303,12 @@ void Tick() {
     SpawnTick(s, t, loadEnded);
     TickMissionChange(s, t);
     if (s.queueOk && s.qHash != g_qHash) {
-        if (g_qHash) g_qChangedAt.store(t);
+        if (g_qHash) {
+            g_qChangedAt.store(t);
+            // 2.0.16-test2: Boss Rush waited 23:06:49.265 -> 58.081 on 'mission queue busy' (this 10 s cooldown); the change itself was not logged
+            if (g_rushArenaRow.load() >= 0) Log("BossRush TRACE: mission queue changed (hash %016llX -> %016llX, GAMESTATE[2] %u): requests wait 10 s ('mission queue busy')",
+                                                (unsigned long long)g_qHash, (unsigned long long)s.qHash, (unsigned)s.st[2]);
+        }
         g_qHash = s.qHash;
     }
     if (g_wantScan.exchange(false)) DoScan(s);

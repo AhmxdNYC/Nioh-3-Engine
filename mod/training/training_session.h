@@ -436,12 +436,14 @@ static void TrainTick(void) {
     else if (ph == PH_BEATEN) {
         if (!g_tr.beaten) FightFinish(FL_LOSS);
         g_tr.beaten = 1; g_tr.tBeat = now; Log("TRAIN round %d: player beaten (HP %llu / %llu), %s in %d ms", g_tr.round, c, m, g_rf.session ? "ending the Boss Rush fight (no retry)" : g_tr.practice ? "resetting the round in place (Practice session)" : g_cfg_autoretry ? "resetting the round (AutoRetryOnDeath 1)" : "removing the boss for the Return gate (AutoRetryOnDeath 0)", g_cfg_beat_ms);
+        RushTrace(RT_LOST, "death input: PhDecide = beaten, player HP %llu / %llu (CantDie %d, NoDeath %d, native-death actor %d), last player HP change %lu ms ago", c, m, g_cfg_cantdie, TrNoDeath(), g_ph_native_death_actor != 0, g_rf.traceHitAt ? now - g_rf.traceHitAt : 0UL);
     }
     TrainBeatenTick(now);
     KillFadeDue();
     if (!g_tr.tWin && !g_tr.tRespawn && !g_sp.active && g_nsp > 0 && !g_bm.active && g_tr.tReport == 0 && now - g_tr.tCmd > 3000 && g_dead_at && g_dead_at >= g_tr.tCmd && g_dead_id) {
         if (FallbackNext(now)) return;
-        g_tr.tWin = now; FightFinish(FL_WIN); { uint64_t hc = 0, hm = 0; ActorHp(g_sp_actor[g_nsp - 1], &hc, &hm); Log("TRAIN round %d: boss defeated%s (death seen for handle 0x%X at +%lu ms, boss HP %llu / %llu, nsp %d)", g_tr.round, g_cfg_tr_win > 0 ? ", respawning" : " ('retry' for another round)", g_dead_id, now - g_tr.tCmd, hc, hm, g_nsp); }
+        g_tr.tWin = now; FightFinish(FL_WIN); { uint64_t hc = 0, hm = 0; ActorHp(g_sp_actor[g_nsp - 1], &hc, &hm); Log("TRAIN round %d: boss defeated%s (death seen for handle 0x%X at +%lu ms, boss HP %llu / %llu, nsp %d)", g_tr.round, g_cfg_tr_win > 0 ? ", respawning" : " ('retry' for another round)", g_dead_id, now - g_tr.tCmd, hc, hm, g_nsp);
+          RushTrace(RT_WON, "win input: death seen for boss handle 0x%X at +%lu ms, boss HP %llu / %llu", g_dead_id, now - g_tr.tCmd, hc, hm); }
     }
     if (g_tr.tWin && g_cfg_tr_win > 0 && !g_rf.session && now - g_tr.tWin >= (DWORD)g_cfg_tr_win) TrainRetry("respawn on win");
     TrainBodyFadeTick(now);

@@ -5,15 +5,35 @@
 // player ends the rush fight: RushLost), the Return gate and respawn-on-win. The arena's own native boss is deleted while the run uses it.
 // Included by Nioh3Training/src/training.c after training_pipes.h.
 
+// RUSHTRACE: one line per Boss Rush state transition (travel, covers, world switch, arrival, hold, placement, spawn, release, fight,
+// every player HP change in a rush fight with both positions, death / win inputs, the end), numbered with the time since the trace began.
+// On from a Boss Rush entry (RushTravel / RushFight) until the flow ends (RushFlowClear).
+static uint32_t RushBossAction(uint64_t a);  // training_ki_break.h (the ACTLOG record)
+static void RushTraceBegin(const char* what) {
+    g_rf.traceOn = 1; g_rf.traceN = 0; g_rf.traceT0 = GetTickCount(); g_rf.tracePhase = RT_IDLE; g_rf.traceCovers.on = 0; g_rf.traceCovers.covers = 0;
+    RushTrace(RT_TRAVEL_POSTED, "%s", what);
+}
+static void RushTrace(int phase, const char* fmt, ...) {
+    if (!g_rf.traceOn) return;
+    char m[400]; va_list ap; va_start(ap, fmt); vsnprintf(m, sizeof m, fmt, ap); va_end(ap);
+    const int from = g_rf.tracePhase; g_rf.tracePhase = phase;
+    Log("RUSHTRACE #%d +%lu ms [%s%s%s] %s", ++g_rf.traceN, GetTickCount() - g_rf.traceT0, from != phase ? RushTracePhaseName(from) : "", from != phase ? " -> " : "",
+        RushTracePhaseName(phase), m);
+}
 // a session started while sessionNext is set is a rush fight (TrainAttachArena / TrainStart)
 static void RushSessionTake(void) {
     g_rf.session = g_rf.sessionNext; g_rf.sessionNext = 0;
-    if (g_rf.session) { g_tr.practice = 0; Log("RUSH session %s: Boss Rush fight (no Practice, no retry, no round-1 warp, no Return gate)", g_tr.tok); }
+    if (g_rf.session) {
+        g_tr.practice = 0; InterlockedIncrement(&g_rf.sessions); Log("RUSH session %s: Boss Rush fight (no Practice, no retry, no round-1 warp, no Return gate)", g_tr.tok);
+        uint64_t c = 0, m = 0; PlayerHp(&c, &m); g_rf.traceHp = c; g_rf.traceHitAt = 0; g_rf.traceNextPoll = 0;
+        RushTrace(RT_FIGHT, "rush session %s started (session #%ld), player HP %llu / %llu, covers shown for this trip / fight: %d", g_tr.tok, (long)g_rf.sessions, c, m, g_rf.traceCovers.covers);
+    }
 }
 // the player was beaten in a rush fight: Boss Rematch ends the run (Nioh3Training_RushLosses); the fight stops where it is
 static void RushLost(void) {
     const LONG n = InterlockedIncrement(&g_rf.losses);
     Log("RUSH: player beaten in %s (round %d): the Boss Rush fight ends here, no retry and no warp (loss #%ld)", g_tr.tok, g_tr.round, n);
+    RushTrace(RT_ENDED, "run end input: loss #%ld reported to Boss Rematch (Nioh3Training_RushLosses)", n);
     PlayerRecoverFull();
     TrainStop("Boss Rush: player beaten");
 }
@@ -25,15 +45,38 @@ static void RushSuppressSet(const ArenaRow* ra) {
 }
 static void RushFlowClear(const char* why) {
     if (g_rf.suppressPl || g_rf.travel) Log("RUSH flow over (%s): arena %s released", why, g_rf.suppressId[0] ? g_rf.suppressId : "-");
-    g_rf.travel = 0; g_rf.sessionNext = 0; g_rf.suppressPl = g_rf.suppressChr = 0; g_rf.suppressWorld = 0; g_rf.suppressId[0] = 0;
+    RushTrace(RT_ENDED, "flow over: %s", why);
+    g_rf.traceOn = 0;
+    g_rf.travel = 0; g_rf.travelBoss = 0; g_rf.sessionNext = 0; g_rf.suppressPl = g_rf.suppressChr = 0; g_rf.suppressWorld = 0; g_rf.suppressId[0] = 0;
 }
 // game thread: the run's arena keeps its native boss deleted (the same exact-placement delete as the arena swap's dedupe)
+// The rush fight's live inputs for the trace: every player HP change (a hit) with the player and boss positions, distance, boss action
+// and HP; and a position line every 250 ms for the first 10 s after the session starts (where the player and boss are, whether the
+// player moves). 2.0.16-test2: the 'shove' was a 1349-damage hit (23:07:03.021) that moved the player 2.5 m; only 500 ms samples showed it.
+static void RushTraceFightTick(DWORD now) {
+    if (!g_rf.traceOn || !g_rf.session || !g_tr.active) return;
+    uint64_t c = 0, m = 0; if (!PlayerHp(&c, &m)) return;
+    const int hit = c != g_rf.traceHp, poll = g_tr.tCmd && now - g_tr.tCmd < 10000 && (int)(now - g_rf.traceNextPoll) >= 0;
+    if (!hit && !poll) return;
+    if (poll) g_rf.traceNextPoll = now + 250;
+    float p[4] = {0}, b[4] = {0}; PlayerPos(p);
+    const uint64_t a = g_nsp > 0 ? g_sp_actor[g_nsp - 1] : 0; uint64_t bc = 0, bm = 0; uint32_t act = 0xFFFFFFFF; int bok = 0;
+    if (a) { bok = GameRead(a + 0x110, b, 16); ActorHp(a, &bc, &bm); act = RushBossAction(a); }
+    const float dx = b[0] - p[0], dy = b[1] - p[1], dz = b[2] - p[2], d = bok ? sqrtf(dx * dx + dy * dy + dz * dz) / 100.0f : -1.0f;
+    if (hit) {
+        RushTrace(RT_FIGHT, "player HP %llu -> %llu / %llu (%+lld) at +%lu ms of the fight; player %.0f %.0f %.0f, boss %.0f %.0f %.0f, %.1f m, boss action 0x%X, boss HP %llu / %llu",
+                  g_rf.traceHp, c, m, (long long)c - (long long)g_rf.traceHp, now - g_tr.tCmd, p[0], p[1], p[2], b[0], b[1], b[2], d, act, bc, bm);
+        g_rf.traceHp = c; g_rf.traceHitAt = now;
+    } else
+        RushTrace(RT_FIGHT, "+%lu ms: player %.0f %.0f %.0f HP %llu / %llu, boss %.0f %.0f %.0f action 0x%X, %.1f m", now - g_tr.tCmd, p[0], p[1], p[2], c, m, b[0], b[1], b[2], act, d);
+}
 static void RushFlowTick(void) {
     if (g_rf.suppressPl) ArenaNativeDuplicateOf(g_rf.suppressPl, g_rf.suppressChr, g_rf.suppressWorld, "RUSH arena boss");
+    RushTraceFightTick(GetTickCount());
 }
 // Boss Rush: the player to the run's arena with no boss: Fight now's entry (loading screen, fade, same-world warp or cross-world switch),
 // then the arena warp + hold + settle with no boss (FightNowImpl -> RushTravelPlace). 1 = started / pending.
-N3T_API int Nioh3Training_RushTravel(uint32_t arenaMission) {
+static int RushTravelImpl(uint32_t arenaMission, uint32_t bossMission) {
     if (!FightResolved()) return 0;
     if (TrDlcBlockMission(arenaMission)) { Log("RUSH travel 0x%X: refused (Buy DLC support Team Ninja!)", arenaMission); return 0; }
     ArenaRow* ra = FindRow(arenaMission);
@@ -42,13 +85,30 @@ N3T_API int Nioh3Training_RushTravel(uint32_t arenaMission) {
     if (g_fd.pend || g_xw.active) { Log("RUSH travel %s: a switch is already running", ra->id); return 0; }
     g_practice_next = 0; g_arena_only_next = 0; g_practice_arena_mission = 0;
     RushSuppressSet(ra);
+    {   float p[4] = {0}; PlayerPos(p); char w[200];
+        snprintf(w, sizeof w, "travel to %s (%s) %s, first boss 0x%X, from world 0x%02X at %.0f %.0f %.0f to world 0x%02X", ra->id, ra->name, CurWorld() == ra->world ? "same world" : "cross-world",
+                 bossMission, CurWorld(), p[0], p[1], p[2], ra->world);
+        RushTraceBegin(w); }
     g_rf.travel = ra->mission;
+    g_rf.travelBoss = bossMission;
     g_pick = ra;
     const int ok = FightNowEntry(ra->mission);
-    if (!ok) g_rf.travel = 0;
-    Log("RUSH travel %s (%s): %s -> %d", ra->id, ra->name, CurWorld() == ra->world ? "same world" : "cross-world switch", ok);
+    if (!ok) { g_rf.travel = 0; g_rf.travelBoss = 0; }
+    Log("RUSH travel %s (%s): %s%s -> %d", ra->id, ra->name, CurWorld() == ra->world ? "same world" : "cross-world switch", bossMission ? ", the first boss placed on arrival under the same cover" : "", ok);
+    RushTrace(ok ? RT_WORLD_SWITCH : RT_ENDED, "Fight now entry -> %d", ok);
     return ok;
 }
+// Boss Rush, old entry (arena only, no boss): kept for an older Boss Rematch
+N3T_API int Nioh3Training_RushTravel(uint32_t arenaMission) { return RushTravelImpl(arenaMission, 0); }
+// Boss Rush: the run's arena travel with its first boss placed there on arrival, under the travel's own loading screen + fade (one load,
+// as Boss Matches' cross-world Fight now): RushTravelArrive -> RushSwapImpl. 1 = started / pending.
+N3T_API int Nioh3Training_RushTravelFight(uint32_t arenaMission, uint32_t bossMission) {
+    if (bossMission && TrDlcBlockMission(bossMission)) { Log("RUSH boss 0x%X: refused (Buy DLC support Team Ninja!)", bossMission); return 0; }
+    return RushTravelImpl(arenaMission, bossMission);
+}
+// Boss Rush: rush sessions started so far (Boss Rematch: the boss of a travel-with-boss started) and first bosses refused on arrival
+N3T_API int Nioh3Training_RushSessions(void) { return (int)g_rf.sessions; }
+N3T_API int Nioh3Training_RushTravelRefused(void) { return (int)g_rf.travelRefused; }
 // Boss Rush: player losses in rush fights so far (Boss Rematch watches it change: the run ends with a death)
 N3T_API int Nioh3Training_RushLosses(void) { return (int)g_rf.losses; }
 // Boss Rush: the run ended: no pending travel, the arena's native boss is not held any more

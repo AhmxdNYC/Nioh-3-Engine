@@ -314,9 +314,15 @@ static int g_cfg_autoretry = 1;  // [Summon] AutoRetryOnDeath (merged with jumpf
 static uint32_t g_practice_arena_mission;  // human #121995, see NativeFirst
 // Boss Rush flow (Boss Rematch, training_rush_flow.h): sessionNext = the next session is a rush fight (no Practice, no retry, no round-1
 // warp, no Return gate: a beaten player ends it and counts in losses); travel = the arena row (mission) the pending Boss Rush trip goes to
-// (no boss: StartArenaEx noBoss); the run's arena keeps its own native boss deleted (suppress*).
-static struct { int sessionNext, session; volatile LONG losses; uint32_t travel, suppressPl, suppressChr; int suppressWorld; char suppressId[16]; } g_rf;
+// (no boss: StartArenaEx noBoss); travelBoss = the boss mission placed in that arena on arrival under the travel's own cover (one load,
+// RushTravelArrive); sessions = rush sessions started (Boss Rematch: the boss started); the run's arena keeps its own native boss deleted
+// (suppress*). trace* = the RUSHTRACE timeline of the current trip / fight (training_rush_flow.h RushTrace).
+#include "rush_flow_calc.h"
+static struct { int sessionNext, session; volatile LONG losses, sessions, travelRefused; uint32_t travel, travelBoss, suppressPl, suppressChr; int suppressWorld; char suppressId[16];
+                int traceOn, tracePhase, traceN; DWORD traceT0, traceHitAt, traceNextPoll; uint64_t traceHp; RushCoverCount traceCovers; } g_rf;
 static void RushSessionTake(void);  // training_rush_flow.h
+static void RushTrace(int phase, const char* fmt, ...);
+static void RushTraceBegin(const char* what);
 static void RushLost(void);
 static void RushSuppressSet(const ArenaRow* ra);
 static int g_practice_next;  // user #13223: set by Boss Rematch's Practice pages before the session starts; consumed into g_tr.practice

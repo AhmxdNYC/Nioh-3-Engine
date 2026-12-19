@@ -104,13 +104,15 @@ static inline __attribute__((always_inline)) void ArenaSpawn(float* b, const uin
     g_watch = r != 0; g_watch_id = r; g_watch_t0 = now; g_ar.spawned = 1; g_ar.tSpawn = now;
     g_watch_chr = g_ar.chr; g_watch_slot = -1; g_watch_session = r && g_tr.active;  // ally #89: arena boss = Boss A (WatchTick); g_watch_chr was stale here
     Log("ARENA +%lu ms CreateDynamic(%u owner %u) at %.0f %.0f %.0f yaw %.1f -> 0x%X", dt, g_ar.chr, owner, b[0], b[1], b[2], g_ar.byaw, r);
+    { float pp[4] = {0}; PlayerPos(pp); const float dx = b[0] - pp[0], dy = b[1] - pp[1], dz = b[2] - pp[2];
+      RushTrace(RT_SPAWNED, "boss chr %u -> 0x%X at %.0f %.0f %.0f yaw %.1f, player at %.0f %.0f %.0f, distance %.1f m", g_ar.chr, r, b[0], b[1], b[2], g_ar.byaw, pp[0], pp[1], pp[2], sqrtf(dx * dx + dy * dy + dz * dz) / 100.0f); }
     if (r && g_autogauge) FakeGaugeRequest(r, owner);
     if (r && g_cfg_bossmode) BossModeBegin(r, g_cfg_notify);
     if (r && g_cfg_bgm && g_ar_bgm) BgmStart(g_ar_bgm);
     if (r) BhStart(r);  // #9133 boss AI held until the screen is visible + BossGraceAfterCoverMs
 }
 static void ArenaTick(void) {
-    int duplicate = 0;
+    int duplicate = 0, holding = 0;
     if (g_ar.active || (g_tr.active && g_tr.arena)) duplicate = FallbackDedupe();
     if (!g_ar.active) return;
     DWORD now = GetTickCount(), dt = now - g_ar.t0;
@@ -131,10 +133,11 @@ static void ArenaTick(void) {
                 int clear = XArenaClear(&cb, &cp);
                 if (!clear && now - g_ar.tReady < (DWORD)g_cfg_fade_areawait_x) {
                     { static DWORD tDet; if (!g_ar.xHeld || now - tDet >= 1000) { tDet = now; AreaObjDetail("ARENA hold"); } }
-                    if (!g_ar.xHeld) { g_ar.xHeld = 1; Log("ARENA +%lu ms cross-world: holding boss spawn + control until the arena cells are in (%d cells blocking, %d placeable loads, GAMESTATE[2] %u; AreaWaitCrossMs %d)", dt, cb, cp, gs ? gs[2] : 0xFF, g_cfg_fade_areawait_x); }
+                    if (!g_ar.xHeld) { g_ar.xHeld = 1; Log("ARENA +%lu ms cross-world: holding boss spawn + control until the arena cells are in (%d cells blocking, %d placeable loads, GAMESTATE[2] %u; AreaWaitCrossMs %d)", dt, cb, cp, gs ? gs[2] : 0xFF, g_cfg_fade_areawait_x); RushTrace(RT_HOLD, "cross-world hold: %d cells blocking, %d placeable loads, GAMESTATE[2] %u", cb, cp, gs ? gs[2] : 0xFF); }
+                    holding = 1;  // 2.0.16-test2 23:06:39.972: the no-boss release below ran in this same tick (rush_flow_calc.h RushArenaRelease)
                     goto owner_wait;
                 }
-                if (g_ar.xHeld == 1) { g_ar.xHeld = 2; Log("ARENA +%lu ms cross-world hold over after %lu ms: %s (%d cells blocking, %d placeable loads, GAMESTATE[2] %u)", dt, now - g_ar.tReady, clear ? "arena cells in" : "TIMEOUT", cb, cp, gs ? gs[2] : 0xFF); }
+                if (g_ar.xHeld == 1) { g_ar.xHeld = 2; Log("ARENA +%lu ms cross-world hold over after %lu ms: %s (%d cells blocking, %d placeable loads, GAMESTATE[2] %u)", dt, now - g_ar.tReady, clear ? "arena cells in" : "TIMEOUT", cb, cp, gs ? gs[2] : 0xFF); RushTrace(RT_HOLD, "cross-world hold over after %lu ms: %s", now - g_ar.tReady, clear ? "arena cells in" : "TIMEOUT"); }
                 else if (!g_ar.xHeld) { g_ar.xHeld = 2; Log("ARENA +%lu ms cross-world: arena already clear at ready, no hold", dt); }
             }
             if (!g_ar.spawned && !g_ar.noBoss) {
@@ -152,8 +155,12 @@ static void ArenaTick(void) {
                 ArenaSpawn(b, owner, now, dt);
             }
             owner_wait:
-            if (g_ar.noBoss && !duplicate) { g_ar.released = 1; Log("ARENA +%lu ms CONTROL: player released at %.0f %.0f %.0f, no boss (Boss Rush arena travel)", dt, pos[0], pos[1], pos[2]); }
-            else if (g_ar.spawned && now - g_ar.tSpawn >= 200) { g_ar.released = 1; Log("ARENA +%lu ms CONTROL: player released at %.0f %.0f %.0f (command -> control %.2f s)", dt, pos[0], pos[1], pos[2], dt / 1000.0); }
+            if (RushArenaRelease(g_ar.noBoss, duplicate, holding, g_ar.spawned, now - g_ar.tSpawn)) {
+                g_ar.released = 1;
+                if (g_ar.noBoss) Log("ARENA +%lu ms CONTROL: player released at %.0f %.0f %.0f, no boss (Boss Rush arena travel)", dt, pos[0], pos[1], pos[2]);
+                else Log("ARENA +%lu ms CONTROL: player released at %.0f %.0f %.0f (command -> control %.2f s)", dt, pos[0], pos[1], pos[2], dt / 1000.0);
+                RushTrace(RT_RELEASED, "control released, player %.0f %.0f %.0f%s", pos[0], pos[1], pos[2], g_ar.noBoss ? " (no boss)" : "");
+            }
         } else if (dt > 30000) { Log("ARENA +%lu ms timeout: state %d res %d - releasing", dt, st, res); g_ar.released = 1; }
     }
     if (now - g_ar.lastLog >= 500) { g_ar.lastLog = now; Log("ARENA +%lu ms player %.0f %.0f %.0f state %d", dt, pos[0], pos[1], pos[2], st); }
@@ -177,6 +184,9 @@ static int StartArenaEx(uint32_t chr, const float* p, const float* b, float byaw
     int r = Warp(g_ar.p[0], g_ar.p[1], g_ar.p[2], g_ar.yaw, 1);
     Log("ARENA start chr %u player -> %.0f %.0f %.0f yaw %.1f boss -> %.0f %.0f %.0f: warp %d (+%lu ms), resources %s", chr, g_ar.p[0], g_ar.p[1], g_ar.p[2], g_ar.yaw, g_ar.b[0], g_ar.b[1], g_ar.b[2], r, GetTickCount() - g_ar.t0,
         noBoss ? "none (no boss)" : e && *(uint8_t*)(e + 0x2c8) ? "preloaded" : "loading");
+    { const float dx = g_ar.b[0] - g_ar.p[0], dy = g_ar.b[1] - g_ar.p[1], dz = g_ar.b[2] - g_ar.p[2];
+      RushTrace(RT_PLACED, "%s: player pose %.0f %.0f %.0f yaw %.1f, boss pose %.0f %.0f %.0f (%.1f m apart), world 0x%02X, cross-world %d, warp %d", noBoss ? "arena only (no boss)" : "arena + boss",
+                g_ar.p[0], g_ar.p[1], g_ar.p[2], g_ar.yaw, g_ar.b[0], g_ar.b[1], g_ar.b[2], sqrtf(dx * dx + dy * dy + dz * dz) / 100.0f, g_ar.world, g_ar.cross, r); }
     g_ar.active = r == 1;
     return r == 1;
 }

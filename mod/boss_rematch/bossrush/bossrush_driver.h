@@ -15,6 +15,8 @@ uint32_t g_rushTripRefusals0 = 0;
 bool g_rushTripLeft = false;  // Fight now left its "in the arena" state after the trip was posted (so a stale pass is not the arrival)
 brush::TripKind g_rushTripKind = brush::kTripNone;  // the trip in flight
 uint32_t g_rushTripStarts0 = 0;                    // g_rushTravelPosted when Training's rush travel was posted
+bool g_rushTravelFight = false;                     // the current boss was posted as Training's trip with its boss (one load)
+int g_rushSessions0 = 0, g_rushTravelRefused0 = 0;  // Training's rush sessions / refused first bosses when that trip was posted
 void RushEnd(brush::Outcome o, const char* why) {
     const uint64_t now = Ms();
     brush::Finish(g_rush, o, now, why);
@@ -22,6 +24,8 @@ void RushEnd(brush::Outcome o, const char* why) {
     g_rushWin.Disarm();
     g_rushWatch.store(false);
     g_rushTrip.on = false;
+    g_rushTravelFight = false;
+    g_rushTravelBossRow.store(-1);
     g_rushGate.Reset();
     g_rushArenaRow.store(-1);
     g_rushArenaAnyMission.store(false);
@@ -51,6 +55,7 @@ bool RushArenaFail(brush::Run& r, uint64_t now, const char* why, uint64_t delayM
     const std::string& boss = r.e[(size_t)r.cur].name;
     Log("BossRush: %s in %s's arena failed (attempt %d/%d): %s", boss.c_str(), RushArenaName(), g_rushArenaFails, brush::kArenaTries, g_rushArenaWhy);
     g_rushLastHere = false;
+    g_rushTravelFight = false;
     r.phase = brush::kQueued;
     if (g_rushArenaFails >= brush::kArenaTries) {
         const std::string msg = brush::SummonFailText(boss, RushArenaName(), g_rushArenaWhy);
@@ -84,7 +89,9 @@ int RushPostCurrent(char* why, size_t n) {
     g_rushStarts0 = g_fightStarts.load();
     g_rushFights0 = fight::g_fights;
     const char* sumWhy = RushHereWhy(row);
-    const brush::TripKind trip = RushTripKind(ar);
+    // one load: Training's trip places this boss on arrival when it can (brush::PickTripEx); else the arena-only trip, then the summon
+    const bool carries = row != ar && !sumWhy && RushTravelFightSupported();
+    const brush::TripKind trip = brush::PickTripEx(!RushArenaWhy(ar), !RushTrainTripWhy(ar), carries);
     const char* tripWhy = trip != brush::kTripNone ? nullptr : RushTrainTripWhy(ar);
     const brush::ArenaStep step = brush::NextArenaStep(g_rushArenaFails, !sumWhy, row == ar, g_rushInArena.load() == 1, !tripWhy);
     if (step == brush::kStepFail) {
@@ -92,6 +99,23 @@ int RushPostCurrent(char* why, size_t n) {
         return 0;
     }
     if (step == brush::kStepBlocked) { snprintf(why, n, "%s", sumWhy ? sumWhy : "Training cannot summon it"); return 3; }
+    if (step == brush::kStepTravel && brush::TripWithBoss(trip, carries)) {
+        g_rushArenaAnyMission.store(true);  // Training's travel keeps the running mission: the position decides
+        g_rushTravelBossRow.store(row);
+        g_rushSessions0 = RushTrainingSessions();
+        g_rushTravelRefused0 = RushTrainingTravelRefused();
+        if (!Post(kReqRushTravel, ar, "Boss Rush (to the run's arena with its boss, Training's rush travel)")) {
+            g_rushTravelBossRow.store(-1);
+            snprintf(why, n, "%s: trip request refused", g_rows[(size_t)ar].name);
+            return 0;
+        }
+        g_rushTravelFight = true;
+        g_rushLastHere = true;
+        g_rushWin.Arm(fight::g_ends);
+        Log("BossRush TRACE: %s posted as the trip to %s's arena with the boss placed on arrival (one load; sessions %d, refused %d)", e.name.c_str(),
+            g_rows[(size_t)ar].name, g_rushSessions0, g_rushTravelRefused0);
+        return 4;
+    }
     if (step == brush::kStepTravel) {
         g_rushTripKind = trip;
         if (trip == brush::kTripNoBoss) {
@@ -143,6 +167,14 @@ void RushTickImpl() {
     const uint64_t now = Ms();
     RushLoad();
     brush::Run& r = g_rush;
+    {   // trace: every run phase / boss change (logged on the tick after it happened, <= 33 ms)
+        static int pPhase = -1, pCur = -1;
+        if ((int)r.phase != pPhase || r.cur != pCur) {
+            Log("BossRush TRACE: phase %s -> %s, boss %d/%d %s, ReturnInfo %d, in the run's arena %d, wait '%s'", brush::PhaseName(pPhase), brush::PhaseName(r.phase), r.cur + 1, r.Total(),
+                r.cur >= 0 && r.cur < r.Total() ? r.e[(size_t)r.cur].name.c_str() : "-", ReturnInfo(), g_rushInArena.load(), g_rushWait);
+            pPhase = (int)r.phase; pCur = r.cur;
+        }
+    }
     if (!r.Active()) { g_rushWatch.store(false); g_rushArenaRow.store(-1); RushModsSend(false, now); RushPublish(now); return; }
     g_rushArenaRow.store(RushRunArenaRow());  // the game thread samples "in the run's arena" for it
     RushModsSend(true, now);  // the current boss's modifiers (momentum by index), refreshed every second
@@ -160,6 +192,7 @@ void RushTickImpl() {
     g_rushLossSeen = losses;
     if (lost) Log("BossRush: Training reports the player beaten in the rush fight (loss #%d)", losses);
     if (const uint32_t d = g_rushDeathCount.load(); g_rushDeathSeen != d || lost) {
+        Log("BossRush TRACE: death inputs: Training rush losses %d (%s), native DEAD edges %u (seen %u), phase %s", losses, lost ? "new" : "unchanged", d, g_rushDeathSeen, brush::PhaseName(r.phase));
         g_rushDeathSeen = d;
         if (brush::Died(r, now)) { g_rushWatch.store(false); RushEnd(brush::kDiedEnd, r.why); RushPublish(now); return; }
     }
@@ -184,6 +217,10 @@ void RushTickImpl() {
                 if (!rc) { RushEnd(brush::kFailed, why); RushPublish(now); return; }
                 if (rc == 3) { if (RushArenaFail(r, now, why, 3000)) { RushPublish(now); return; } }
                 else if (rc == 2) Log("BossRush: %d/%d %s: travelling to the run's arena first", r.cur + 1, r.Total(), r.e[(size_t)r.cur].name.c_str());
+                else if (rc == 4) {
+                    brush::Posted(r, now);
+                    Log("BossRush: %d/%d %s requested (trip to the run's arena, the boss placed there on arrival: one load)", r.cur + 1, r.Total(), r.e[(size_t)r.cur].name.c_str());
+                }
                 else {
                     brush::Posted(r, now);
                     Log("BossRush: %d/%d %s requested (%s)", r.cur + 1, r.Total(), r.e[(size_t)r.cur].name.c_str(), g_rushLastHere ? "summon in the run's arena" : "Fight now");
@@ -198,12 +235,25 @@ void RushTickImpl() {
             ReleaseSRWLockShared(&g_lock);
             if (RushArenaFail(r, now, why, 2000)) { RushPublish(now); return; }
         }
-        if (g_fightStarts.load() != g_rushStarts0 || fight::g_fights != g_rushFights0) { brush::Started(r); Log("BossRush: %s started", r.e[(size_t)r.cur].name.c_str()); }
+        const bool began = g_fightStarts.load() != g_rushStarts0 || fight::g_fights != g_rushFights0;
+        const brush::TravelFightState tf = g_rushTravelFight ? brush::TravelFightStep(g_rushSessions0, RushTrainingSessions(), g_rushTravelRefused0, RushTrainingTravelRefused(), began)
+                                                             : began ? brush::kTfStarted : brush::kTfWait;
+        if (tf == brush::kTfRefused) {
+            g_rushTravelFight = false;
+            Log("BossRush TRACE: Training placed the arena only (the boss was refused on arrival): one failed attempt, the retry summons in place");
+            if (RushArenaFail(r, now, "the boss was refused on arrival in the run's arena", 2000)) { RushPublish(now); return; }
+        } else if (tf == brush::kTfStarted) {
+            brush::Started(r);
+            Log("BossRush: %s started%s", r.e[(size_t)r.cur].name.c_str(), g_rushTravelFight ? " (placed on the trip's arrival, Training rush session)" : "");
+            g_rushTravelFight = false;
+        }
         else if (brush::StartTimedOut(r, now)) { RushEnd(brush::kFailed, "the boss did not start within 2 minutes"); RushPublish(now); return; }
     }
     if (r.phase == brush::kFighting) {
         const bool hold = RosterStillPending();  // Training still owns a multi-boss roster: an intermediate end is not the win
-        if (g_rushWin.Step(fight::g_ends, fight::g_fights, fight::g_active != 0, now, brush::kWinSettleMs, hold) || retWon) {
+        const bool winStep = g_rushWin.Step(fight::g_ends, fight::g_fights, fight::g_active != 0, now, brush::kWinSettleMs, hold);
+        if (winStep || retWon) {
+            Log("BossRush TRACE: win inputs: boss-mode end settled %d, Training 'boss defeated' bit %d (ReturnInfo %d), roster pending %d", winStep, retWon, ri, hold);
             char a[24];
             const std::string name = r.e[(size_t)r.cur].name;
             g_rushWin.Disarm();

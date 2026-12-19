@@ -82,6 +82,20 @@ constexpr const char* kArenaFirstBoss = "first";
 // trip (its boss waits, the summon replaces it); kTripNone: no way there.
 enum TripKind : int { kTripNone = 0, kTripNoBoss = 1, kTripTraining = 2 };
 inline TripKind PickTrip(bool noBossOk, bool trainingOk) { return noBossOk ? kTripNoBoss : trainingOk ? kTripTraining : kTripNone; }
+// 2.0.16-test2 (23:06:34 - 23:06:59): Training's trip placed no boss, Boss Rush waited 9 s on its own 10 s queue cooldown, then the first
+// boss came with a second loading screen + fade (two loads before the fight). carriesBoss = Training's travel can place this run's
+// boss on arrival under the trip's own cover (Nioh3Training_RushTravelFight + CanSummon): one load, as Boss Matches' cross-world Fight
+// now. It is then preferred over Boss Matches' no-boss mission trip too (that one is a mission load + a separate fight as well).
+inline TripKind PickTripEx(bool noBossOk, bool trainingOk, bool carriesBoss) { return trainingOk && carriesBoss ? kTripTraining : PickTrip(noBossOk, trainingOk); }
+inline bool TripWithBoss(TripKind k, bool carriesBoss) { return k == kTripTraining && carriesBoss; }
+// The boss of a trip-with-boss started: Training started a rush session (its counter moved) or a fight began; refused on arrival =
+// Training placed the arena only (its refusal counter moved): one failed attempt, the retry summons in place (the player is there).
+enum TravelFightState : int { kTfWait = 0, kTfStarted = 1, kTfRefused = 2 };
+inline TravelFightState TravelFightStep(int sessions0, int sessions, int refused0, int refused, bool fightBegan) {
+    if (refused != refused0) return kTfRefused;
+    if (sessions != sessions0 || fightBegan) return kTfStarted;
+    return kTfWait;
+}
 
 // the trip to the run's arena (driver, UI worker): kTripWait until the player is verified there (kArrivedMs in a row), the trip was
 // refused, the trip finished somewhere else (kMismatchMs after Fight now's "in the arena"), or kTripTimeoutMs passed.
