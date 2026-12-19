@@ -241,6 +241,7 @@ namespace Shrine {
                     Tuple.Create(Path.Combine(root, ActivityLog.LogFileName), 16000),
                     Tuple.Create(Path.Combine(root, "Nioh3Engine.log"), 24000),
                     Tuple.Create(Path.Combine(root, "Nioh3EngineFix.log"), 40000),
+                    Tuple.Create(Path.Combine(root, "Nioh3EngineFix-prev.log"), 20000),  // #292: the session before (hang + Alt+F4 kept)
                     Tuple.Create(Path.Combine(root, "Nioh3EngineFix-report-latest.txt"), 30000),
                     Tuple.Create(Path.Combine(root, "Nioh3EngineFix-crash-latest.txt"), 18000),
                     Tuple.Create(Path.Combine(root, CrashGuard.GameCrashLogFile), 12000),
@@ -249,6 +250,7 @@ namespace Shrine {
                     string d = Path.GetDirectoryName(ini);
                     if (!string.Equals(d.TrimEnd('\\'), root.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) {
                         files.Add(Tuple.Create(Path.Combine(d, "Nioh3EngineFix.log"), 40000));
+                        files.Add(Tuple.Create(Path.Combine(d, "Nioh3EngineFix-prev.log"), 20000));  // #292
                         files.Add(Tuple.Create(Path.Combine(d, "Nioh3EngineFix-report-latest.txt"), 30000));
                     }
                 }

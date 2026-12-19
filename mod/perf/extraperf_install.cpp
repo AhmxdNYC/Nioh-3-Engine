@@ -49,7 +49,7 @@ void InstallSites(const InstallHost& h) {
         const char* ids[4] = {"GIS1", "GIS2", "GIS3", "GIS4"};
         for (const char* id : ids) {
             Item* it = h.item(id);
-            if (CalleeOf(it->addr) != (h.base + it->s->expectRva)) {
+            if (CalleeOf(it->addr) != it->expect) {
                 h.log("XGI: %s callee differs from v2.02", id);
                 PSkip_Off("EngineFix", "XGI", "XGI");  // #163749
                 return false;
@@ -62,7 +62,7 @@ void InstallSites(const InstallHost& h) {
     const bool lod = h.group("EPL", true, [&]() {
         Item* it = h.item("EPL1");
         const uintptr_t t = CalleeOf(it->addr);
-        if (t != (h.base + it->s->expectRva)) {
+        if (t != it->expect) {
             h.log("XLOD: EPL1 callee differs from v2.02");
             PSkip_Off("EngineFix", "XLOD", "XLOD");  // #163749
             return false;
@@ -96,7 +96,7 @@ void InstallSites(const InstallHost& h) {
             const char* ids[4] = {"XRS1", "XRS2", "XRS3", "XRS4"};
             for (const char* id : ids) {
                 Item* it = h.item(id);
-                if (CalleeOf(it->addr) != (h.base + it->s->expectRva)) {
+                if (CalleeOf(it->addr) != it->expect) {
                     h.log("XRES: %s callee differs from v2.02", id);
                     PSkip_Off("EngineFix", "XRES", "XRES");  // #163749
                     return false;
@@ -126,7 +126,7 @@ void InstallSites(const InstallHost& h) {
                 PSkip_Off("EngineFix", tag, "RenderDistance");  // #163749
                 return false;
             }
-            if (h.known && c != (h.base + it->s->expectRva)) {
+            if (h.known && c != it->expect) {
                 h.log("%s: %s callee differs from v2.02", tag, ids[i]);
                 PSkip_Off("EngineFix", tag, "RenderDistance");  // #163749
                 return false;
@@ -197,7 +197,7 @@ void InstallSites(const InstallHost& h) {
             PSkip_Off("EngineFix", "RDF", "RenderDistance");  // #163749
             return false;
         }
-        if (h.known && c != (h.base + it->s->expectRva)) {
+        if (h.known && c != it->expect) {
             h.log("RDF: callee differs from v2.02");
             PSkip_Off("EngineFix", "RDF", "RenderDistance");  // #163749
             return false;

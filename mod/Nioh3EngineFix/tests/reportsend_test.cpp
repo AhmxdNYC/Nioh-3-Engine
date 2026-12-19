@@ -307,6 +307,26 @@ int main() {
         KeyLines(L"missing.log", "X", 60, kt2);
         CHECK(kt2.empty());
         // #174910: the key lines ride in the report text (before the settings), the events stay within the site's 200
+        // #292: the previous session's STALL / key lines (Nioh3EngineFix-prev.log) get their own section, after this session's
+        {
+            std::string plog = "[18:01:00.000] Nioh3EngineFix 2.0.20 - native port\n";
+            for (int i = 0; i < 50; ++i) plog += "[18:02:00.000] HOLDPRESS spam " + std::to_string(i) + "\n";
+            plog += "[18:40:00.000] STALL: #1 no game frame for 30 s (gameplay) | KIDSTaskScheduler0 99%\n"
+                    "[18:40:00.001] STALL: #1 KIDSTaskScheduler0 ip Nioh3+1A2B3C x3\n"
+                    "[18:40:30.000] STALL: #2 still no frame for 60 s\n";
+            HANDLE pf = CreateFileW((std::wstring(dir) + L"Nioh3EngineFix-prev.log").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+            WriteFile(pf, plog.data(), (DWORD)plog.size(), &w, nullptr);
+            CloseHandle(pf);
+            const std::string ps = WithKeyLines("head\r\n-- mod settings (x) --\r\nA=1\r\n");
+            const size_t pk = ps.find("-- key log lines"), pp = ps.find("-- previous session key log lines (Nioh3EngineFix-prev.log, last written "),
+                         pm = ps.find("-- mod settings (");
+            CHECK(pk != std::string::npos && pp != std::string::npos && pk < pp && pp < pm);
+            CHECK(ps.find("[EngineFix-prev] [18:40:00.001] STALL: #1 KIDSTaskScheduler0 ip Nioh3+1A2B3C x3") > pp);
+            CHECK(ps.find("STALL: #2 still no frame") != std::string::npos && ps.find("HOLDPRESS spam") == std::string::npos);
+            CHECK(AttachPrevKeyLines("a\r\n-- mod settings (y) --\r\n", "", "t") == "a\r\n-- mod settings (y) --\r\n");
+            DeleteFileW((std::wstring(dir) + L"Nioh3EngineFix-prev.log").c_str());
+            CHECK(WithKeyLines("x").find("previous session") == std::string::npos);  // no -prev file: no section
+        }
         const std::string snap = Scrub(WithKeyLines("head\r\n-- mod settings (x) --\r\nA=1\r\n"));
         CHECK(snap.find("-- key log lines") != std::string::npos && snap.find("-- key log lines") < snap.find("-- mod settings ("));
         CHECK(snap.find("TOKOYAMI enter boss=Yasha") != std::string::npos && snap.find("Jane") == std::string::npos);

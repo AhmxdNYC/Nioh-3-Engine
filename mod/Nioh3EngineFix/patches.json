@@ -454,7 +454,8 @@
       "call_at": 0,
       "callee": "0x716D24",
       "pattern": "66 89 BB E0 20 00 00 E8 ?? ?? ?? ?? 84 C0 75 0C E8 ?? ?? ?? ?? 41 8A F7 84 C0 74 03 40 8A F7",
-      "offset": 7
+      "offset": 7,
+      "callee_pattern": "40 53 48 83 EC 20 48 8B 05 ?? ?? ?? ?? 48 8B 98 90 01 00 00 48 85 DB 74 1D 48 8B 03 48 8B CB FF 90 00 01 00 00 84 C0 74 0D 48 8B 03 48 8B CB FF"
     },
     {
       "id": "P12",
@@ -748,7 +749,8 @@
       "call_at": 0,
       "callee": "0x79B430",
       "pattern": "4D 8B C5 41 8B D6 E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? 41 8D 46 01",
-      "offset": 6
+      "offset": 6,
+      "callee_pattern": "48 8B C4 48 89 58 08 57 48 83 EC 50 48 83 60 D0"
     },
     {
       "id": "MWR",
@@ -815,7 +817,8 @@
       "call_at": 0,
       "callee": "0x9D0A0",
       "pattern": "FF 53 10 45 33 C0 48 8B CB 41 8D 50 01 E8 ?? ?? ?? ?? 33 C0 F0 0F B1 2B",
-      "offset": 13
+      "offset": 13,
+      "callee_pattern": "44 8B CA 45 8B D8 33 D2 33 C0 F0 0F B1 11 45 8B"
     },
     {
       "id": "AJK",
@@ -949,7 +952,8 @@
       "call_at": 0,
       "callee": "0x9BF914",
       "pattern": "48 8B 0D ?? ?? ?? ?? 48 8D 56 08 E8 ?? ?? ?? ?? 48 89 86 88 00 00 00 48 85 C0 74",
-      "offset": 11
+      "offset": 11,
+      "callee_pattern": "48 89 5C 24 18 48 89 74 24 20 55 57 41 54 41 56 41 57 48 8D AC 24 50 FD"
     },
     {
       "id": "SPu",
@@ -962,7 +966,8 @@
       "call_at": 0,
       "callee": "0x70732C",
       "pattern": "4D 8B CC 44 8A C7 49 8B D7 48 8B CE E8 ?? ?? ?? ?? EB BF CC CC",
-      "offset": 12
+      "offset": 12,
+      "callee_pattern": "40 55 53 56 57 41 54 41 56 41 57 48 8D 6C 24 C0 48 81 EC 40 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 38 48 8B F1"
     },
     {
       "id": "IK",
@@ -975,7 +980,8 @@
       "call_at": 0,
       "callee": "0x5A90E0",
       "pattern": "48 8B CF E8 ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? 48 8B D7 E8 ?? ?? ?? ??",
-      "offset": 8
+      "offset": 8,
+      "callee_pattern": "48 83 EC 28 E8 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? C6 05 ?? ?? ?? ?? 01"
     },
     {
       "id": "IKc",
@@ -1013,7 +1019,8 @@
       "call_at": 0,
       "callee": "0x1A0B60",
       "pattern": "48 8B D9 E8 ?? ?? ?? ?? 45 33 FF 48 89 44 24 30",
-      "offset": 3
+      "offset": 3,
+      "callee_pattern": "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 80 78 12 00 0F 84 ?? ?? ?? ?? 48 8D 4C 24 30 FF 15 ?? ?? ?? ?? 48 8B 44 24 30 48 83 C4"
     },
     {
       "id": "TSb",
@@ -1026,7 +1033,8 @@
       "call_at": 0,
       "callee": "0x4273E0",
       "pattern": "85 C0 75 ?? 48 8D 54 24 40 E8 ?? ?? ?? ?? E8 ?? ?? ?? ?? E8 ?? ?? ?? ?? E8 ?? ?? ?? ??",
-      "offset": 9
+      "offset": 9,
+      "callee_pattern": "48 89 5C 24 08 55 48 8D 6C 24 A9 48 81 EC A0 00 00 00 48 8B 05 ?? ?? ??"
     },
     {
       "id": "TSp",
@@ -1137,7 +1145,8 @@
       "call_at": 0,
       "callee": "0x21248C",
       "pattern": "48 69 D0 A8 01 00 00 48 03 CA E8 ?? ?? ?? ?? FF C3 3B 9F 00 70 00 00 7C E0",
-      "offset": 10
+      "offset": 10,
+      "callee_pattern": "40 53 48 83 EC 20 48 8B D9 E8 ?? ?? ?? ?? 85 C0 75 1D 48 8D 4B 50 C6 83"
     },
     {
       "id": "EDj",
@@ -1150,7 +1159,8 @@
       "call_at": 0,
       "callee": "0x21840C",
       "pattern": "48 69 D0 A8 01 00 00 48 03 CA E8 ?? ?? ?? ?? FF C3 3B 9F 00 70 00 00 7C DD",
-      "offset": 10
+      "offset": 10,
+      "callee_pattern": "48 89 5C 24 08 57 48 83 EC 20 48 8B D9 E8 ?? ?? ?? ?? 85 C0 75 38 80 BB"
     },
     {
       "id": "GF1",
@@ -3322,7 +3332,8 @@
       "callee": "0x41D8A4",
       "pattern": "48 8D 95 80 50 00 00 E8 ?? ?? ?? ?? 8B 83 40 00 04 00",
       "offset": 7,
-      "what": "1.7.49 VSMA: SceneRenderView 535188 -> VsmClipmapRender 1F8340 (2 args): per-call reset of the batch-loop state, owner thread (samelook.cpp)"
+      "what": "1.7.49 VSMA: SceneRenderView 535188 -> VsmClipmapRender 1F8340 (2 args): per-call reset of the batch-loop state, owner thread (samelook.cpp)",
+      "callee_pattern": "48 8B C4 48 89 58 18 55 56 57 41 54 41 55 41 56 41 57 48 8D A8 28 F8 FF"
     },
     {
       "id": "VSMA2",
@@ -3336,7 +3347,8 @@
       "callee": "0x41F6F8",
       "pattern": "49 8B 8A 30 3D 00 00 E8 ?? ?? ?? ?? 4C 8B C3 49 8B D5 49 8B CE 8B F8",
       "offset": 7,
-      "what": "1.7.49 VSMA: batch loop VsmTilesPerFrameBudget(view+3D30 param table): passes the budget through; the first call of a visit also reads node param 37B3FAE9 via 8F041C (>= 0 = sub-light throttle on -> VSMA stays out of this call)"
+      "what": "1.7.49 VSMA: batch loop VsmTilesPerFrameBudget(view+3D30 param table): passes the budget through; the first call of a visit also reads node param 37B3FAE9 via 8F041C (>= 0 = sub-light throttle on -> VSMA stays out of this call)",
+      "callee_pattern": "48 85 C9 74 27 44 8B 01 33 D2 45 85 C0 74 1D 4C 8B 49 08 8B CA 48 C1 E1 05 49 03 C9 81 79 04 C1"
     },
     {
       "id": "VSMA3",
@@ -3350,7 +3362,8 @@
       "callee": "0x41EC44",
       "pattern": "85 FF 0F 84 ?? ?? ?? ?? 49 8B D7 48 8B CE E8 ?? ?? ?? ?? 45 33 DB 84 C0 74 5F",
       "offset": 14,
-      "what": "1.7.49 VSMA: batch loop VsmTileBindViewport(clip rsi, ctx r15); samelook.asm passes rbx = tile, r14 = page manager, edi = budget to VsmaBindC: a waiting tile past the marked + front tiles off its phase is not bound (engine bind-failed path)"
+      "what": "1.7.49 VSMA: batch loop VsmTileBindViewport(clip rsi, ctx r15); samelook.asm passes rbx = tile, r14 = page manager, edi = budget to VsmaBindC: a waiting tile past the marked + front tiles off its phase is not bound (engine bind-failed path)",
+      "callee_pattern": "48 89 5C 24 18 55 56 57 41 56 41 57 48 8B EC 48 83 EC 60 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 F8 45 33 FF 48 8B F2 48"
     },
     {
       "id": "RCO1",
@@ -3489,7 +3502,8 @@
       "callee": "0x2FCA38",
       "pattern": "48 8B 4F 18 48 8B D6 E8 ?? ?? ?? ?? 48 8B D6 48 8B CF E8",
       "offset": 7,
-      "what": "1.7.59 XLOD: GameUpdateTick 2338B0 -> ApplyMeshletLodScales(obj = [rdi+18h], rsi); caveMeshLod calls it, then ExtraPerfLodC scales obj+A108..A124"
+      "what": "1.7.59 XLOD: GameUpdateTick 2338B0 -> ApplyMeshletLodScales(obj = [rdi+18h], rsi); caveMeshLod calls it, then ExtraPerfLodC scales obj+A108..A124",
+      "callee_pattern": "48 89 5C 24 08 48 89 6C 24 18 48 89 74 24 20 57 48 83 EC 30 48 8B F9 41"
     },
     {
       "id": "EPF1",
@@ -3640,7 +3654,8 @@
       "callee": "0x683DC",
       "pattern": "10 B5 C0 00 00 00 E8 ?? ?? ?? ?? 0F 2F F0 48",
       "offset": 6,
-      "what": "#67225 RenderDistance: CullEntities caller of GetDrawDistanceLimit 177274. xmm0 is the distance; caveDrawLimit multiplies it by ep_rdMul (1.0 = stock)."
+      "what": "#67225 RenderDistance: CullEntities caller of GetDrawDistanceLimit 177274. xmm0 is the distance; caveDrawLimit multiplies it by ep_rdMul (1.0 = stock).",
+      "callee_pattern": "48 85 D2 74 11 F3 0F 10 82 18 01 00 00 0F 2F 05"
     },
     {
       "id": "RDD2",
@@ -3654,7 +3669,8 @@
       "callee": "0x683DC",
       "pattern": "87 D8 00 00 00 00 E8 ?? ?? ?? ?? 0F 2F F0 76",
       "offset": 6,
-      "what": "#67225 RenderDistance: GetDrawDistanceLimit caller, comiss after the call"
+      "what": "#67225 RenderDistance: GetDrawDistanceLimit caller, comiss after the call",
+      "callee_pattern": "48 85 D2 74 11 F3 0F 10 82 18 01 00 00 0F 2F 05"
     },
     {
       "id": "RDD3",
@@ -3668,7 +3684,8 @@
       "callee": "0x683DC",
       "pattern": "88 A7 D8 00 00 00 E8 ?? ?? ?? ?? 0F 2F F0 76",
       "offset": 6,
-      "what": "#67225 RenderDistance: GetDrawDistanceLimit caller, comiss after the call"
+      "what": "#67225 RenderDistance: GetDrawDistanceLimit caller, comiss after the call",
+      "callee_pattern": "48 85 D2 74 11 F3 0F 10 82 18 01 00 00 0F 2F 05"
     },
     {
       "id": "RDD4",
@@ -3682,7 +3699,8 @@
       "callee": "0x683DC",
       "pattern": "D3 48 8B CF 76 15 E8 ?? ?? ?? ?? 0F 2F F0 72",
       "offset": 6,
-      "what": "#67225 RenderDistance: GetDrawDistanceLimit caller"
+      "what": "#67225 RenderDistance: GetDrawDistanceLimit caller",
+      "callee_pattern": "48 85 D2 74 11 F3 0F 10 82 18 01 00 00 0F 2F 05"
     },
     {
       "id": "RDD5",
@@ -3696,7 +3714,8 @@
       "callee": "0x683DC",
       "pattern": "00 01 32 C0 EB 0C E8 ?? ?? ?? ?? 0F 2F F0 77",
       "offset": 6,
-      "what": "#67225 RenderDistance: GetDrawDistanceLimit caller"
+      "what": "#67225 RenderDistance: GetDrawDistanceLimit caller",
+      "callee_pattern": "48 85 D2 74 11 F3 0F 10 82 18 01 00 00 0F 2F 05"
     },
     {
       "id": "RDP1",
@@ -3710,7 +3729,8 @@
       "callee": "0x1A23D4",
       "pattern": "88 87 B1 02 00 00 E8 ?? ?? ?? ??",
       "offset": 6,
-      "what": "#67225 RenderDistance: GetPlaceableDrawDistance 209EB0 caller"
+      "what": "#67225 RenderDistance: GetPlaceableDrawDistance 209EB0 caller",
+      "callee_pattern": "40 53 48 83 EC 20 80 B9 08 03 00 00 00 48 8B D9 75 57 48 8B 8B 10 03 00 00 48 85 C9 75 26 48 8B 05 ?? ?? ?? ?? 48 85 C0 74 0C 38 88 74 17 00 00 0F 85 ?? ?? ?? ?? F3 0F 10 83 9C 02 00 00 48 83"
     },
     {
       "id": "RDP2",
@@ -3724,7 +3744,8 @@
       "callee": "0x1A23D4",
       "pattern": "E8 ?? ?? ?? ?? 0F 28 E0 F3 0F 10 05 ?? ?? ?? ??",
       "offset": 0,
-      "what": "#67225 RenderDistance: placeable caller; minss uses the scaled xmm0"
+      "what": "#67225 RenderDistance: placeable caller; minss uses the scaled xmm0",
+      "callee_pattern": "40 53 48 83 EC 20 80 B9 08 03 00 00 00 48 8B D9 75 57 48 8B 8B 10 03 00 00 48 85 C9 75 26 48 8B 05 ?? ?? ?? ?? 48 85 C0 74 0C 38 88 74 17 00 00 0F 85 ?? ?? ?? ?? F3 0F 10 83 9C 02 00 00 48 83"
     },
     {
       "id": "RDP3",
@@ -3738,7 +3759,8 @@
       "callee": "0x1A23D4",
       "pattern": "01 00 00 49 8B C8 E8 ?? ?? ?? ?? F3 44 0F 10",
       "offset": 6,
-      "what": "#67225 RenderDistance: placeable caller; maxss xmm8, xmm0"
+      "what": "#67225 RenderDistance: placeable caller; maxss xmm8, xmm0",
+      "callee_pattern": "40 53 48 83 EC 20 80 B9 08 03 00 00 00 48 8B D9 75 57 48 8B 8B 10 03 00 00 48 85 C9 75 26 48 8B 05 ?? ?? ?? ?? 48 85 C0 74 0C 38 88 74 17 00 00 0F 85 ?? ?? ?? ?? F3 0F 10 83 9C 02 00 00 48 83"
     },
     {
       "id": "RDP4",
@@ -3752,7 +3774,8 @@
       "callee": "0x1A23D4",
       "pattern": "88 A8 38 09 00 00 E8 ?? ?? ?? ?? 0F 28 D0 E8",
       "offset": 6,
-      "what": "#67225 RenderDistance: GetPlaceableDrawDistance caller"
+      "what": "#67225 RenderDistance: GetPlaceableDrawDistance caller",
+      "callee_pattern": "40 53 48 83 EC 20 80 B9 08 03 00 00 00 48 8B D9 75 57 48 8B 8B 10 03 00 00 48 85 C9 75 26 48 8B 05 ?? ?? ?? ?? 48 85 C0 74 0C 38 88 74 17 00 00 0F 85 ?? ?? ?? ?? F3 0F 10 83 9C 02 00 00 48 83"
     },
     {
       "id": "RDP5",
@@ -3766,7 +3789,8 @@
       "callee": "0x1A23D4",
       "pattern": "8B 99 C4 02 00 00 E8 ?? ?? ?? ?? 48 8D 8E 20",
       "offset": 6,
-      "what": "#67225 RenderDistance: placeable caller; movaps xmm1, xmm0 then another call"
+      "what": "#67225 RenderDistance: placeable caller; movaps xmm1, xmm0 then another call",
+      "callee_pattern": "40 53 48 83 EC 20 80 B9 08 03 00 00 00 48 8B D9 75 57 48 8B 8B 10 03 00 00 48 85 C9 75 26 48 8B 05 ?? ?? ?? ?? 48 85 C0 74 0C 38 88 74 17 00 00 0F 85 ?? ?? ?? ?? F3 0F 10 83 9C 02 00 00 48 83"
     },
     {
       "id": "RDP6",
@@ -3780,7 +3804,8 @@
       "callee": "0x1A23D4",
       "pattern": "E8 ?? ?? ?? ?? 41 0F 2F C5 76 18",
       "offset": 0,
-      "what": "#67225 RenderDistance: GetPlaceableDrawDistance caller"
+      "what": "#67225 RenderDistance: GetPlaceableDrawDistance caller",
+      "callee_pattern": "40 53 48 83 EC 20 80 B9 08 03 00 00 00 48 8B D9 75 57 48 8B 8B 10 03 00 00 48 85 C9 75 26 48 8B 05 ?? ?? ?? ?? 48 85 C0 74 0C 38 88 74 17 00 00 0F 85 ?? ?? ?? ?? F3 0F 10 83 9C 02 00 00 48 83"
     },
     {
       "id": "RDP7",
@@ -3794,7 +3819,8 @@
       "callee": "0x1A23D4",
       "pattern": "C0 75 38 49 8B CF E8 ?? ?? ?? ?? 44 0F 2F E8",
       "offset": 6,
-      "what": "#67225 RenderDistance: GetPlaceableDrawDistance caller"
+      "what": "#67225 RenderDistance: GetPlaceableDrawDistance caller",
+      "callee_pattern": "40 53 48 83 EC 20 80 B9 08 03 00 00 00 48 8B D9 75 57 48 8B 8B 10 03 00 00 48 85 C9 75 26 48 8B 05 ?? ?? ?? ?? 48 85 C0 74 0C 38 88 74 17 00 00 0F 85 ?? ?? ?? ?? F3 0F 10 83 9C 02 00 00 48 83"
     },
     {
       "id": "RDP8",
@@ -3808,7 +3834,8 @@
       "callee": "0x1A23D4",
       "pattern": "E8 ?? ?? ?? ?? 8A 87 CD AD 00 00",
       "offset": 0,
-      "what": "#67225 RenderDistance: placeable caller; cvttss2si of xmm0"
+      "what": "#67225 RenderDistance: placeable caller; cvttss2si of xmm0",
+      "callee_pattern": "40 53 48 83 EC 20 80 B9 08 03 00 00 00 48 8B D9 75 57 48 8B 8B 10 03 00 00 48 85 C9 75 26 48 8B 05 ?? ?? ?? ?? 48 85 C0 74 0C 38 88 74 17 00 00 0F 85 ?? ?? ?? ?? F3 0F 10 83 9C 02 00 00 48 83"
     },
     {
       "id": "RDP9",
@@ -3822,7 +3849,8 @@
       "callee": "0x1A23D4",
       "pattern": "8B 53 1C E8 ?? ?? ?? ?? 48 85 C0 74 52 F3 0F 10 98 20 01 00 00 48 8B C8 F3 0F 10 A0 24 01 00 00 F3 0F 10 90 28 01 00 00 F3 0F 5C 5F 30 F3 0F 5C 67 34 F3 0F 5C 57 38 E8 ?? ?? ?? ??",
       "offset": 55,
-      "what": "#67225 RenderDistance: placeable twin of RDP10 (distinguished by the following call's E0). movaps xmm6, xmm0"
+      "what": "#67225 RenderDistance: placeable twin of RDP10 (distinguished by the following call's E0). movaps xmm6, xmm0",
+      "callee_pattern": "40 53 48 83 EC 20 80 B9 08 03 00 00 00 48 8B D9 75 57 48 8B 8B 10 03 00 00 48 85 C9 75 26 48 8B 05 ?? ?? ?? ?? 48 85 C0 74 0C 38 88 74 17 00 00 0F 85 ?? ?? ?? ?? F3 0F 10 83 9C 02 00 00 48 83"
     },
     {
       "id": "RDP10",
@@ -3836,7 +3864,8 @@
       "callee": "0x1A23D4",
       "pattern": "0F 57 F6 E8 ?? ?? ?? ?? 48 85 C0 74 52 F3 0F 10 98 20 01 00 00 48 8B C8 F3 0F 10 A0 24 01 00 00 F3 0F 10 90 28 01 00 00 F3 0F 5C 5F 30 F3 0F 5C 67 34 F3 0F 5C 57 38 E8 ?? ?? ?? ??",
       "offset": 55,
-      "what": "#67225 RenderDistance: placeable twin of RDP9 (the following call ends 3E, not E0)"
+      "what": "#67225 RenderDistance: placeable twin of RDP9 (the following call ends 3E, not E0)",
+      "callee_pattern": "40 53 48 83 EC 20 80 B9 08 03 00 00 00 48 8B D9 75 57 48 8B 8B 10 03 00 00 48 85 C9 75 26 48 8B 05 ?? ?? ?? ?? 48 85 C0 74 0C 38 88 74 17 00 00 0F 85 ?? ?? ?? ?? F3 0F 10 83 9C 02 00 00 48 83"
     },
     {
       "id": "RDC1",
@@ -3862,7 +3891,8 @@
       "callee": "0xC41680",
       "pattern": "8B 42 04 39 06 75 EF 48 85 D2 74 11 48 8B 52 18 4D 8B C1 49 8B CA E8 ?? ?? ?? ?? FF C3 41 FF C6 48",
       "offset": 22,
-      "what": "#67225 RenderDistance: PropTableReadParamsBatch16 property memcpy. [rsi] is the key hash (cmp [rsi], eax). cavePropDist copies, then scales ViewDistance, ShadowAbsolutelyRenderDistanceH, ModelViewDistanceArray and LODDistanceArray in the destination only."
+      "what": "#67225 RenderDistance: PropTableReadParamsBatch16 property memcpy. [rsi] is the key hash (cmp [rsi], eax). cavePropDist copies, then scales ViewDistance, ShadowAbsolutelyRenderDistanceH, ModelViewDistanceArray and LODDistanceArray in the destination only.",
+      "callee_pattern": "48 8B C1 4C 8D 15 ?? ?? ?? ?? 49 83 F8 0F 0F 87"
     },
     {
       "id": "FWP",
@@ -4214,7 +4244,8 @@
       "callee": "0x4A5F80",
       "pattern": "48 8D 97 08 06 00 00 48 8D 8F A8 06 00 00 E8 ?? ?? ?? ?? 0F B6 87 C8 0C 00 00 48 8D 8F C0 0C 00 00",
       "offset": 14,
-      "what": "UTM: KTGLGraph.Cache.UpdateTileMapping (0x126630) call to 0x290900; caveUtm snapshots [rdi+0x6b8], releases [rdi+0xcc0] SRWLock, and calls Sleep(1) if ring-full (zero progress)"
+      "what": "UTM: KTGLGraph.Cache.UpdateTileMapping (0x126630) call to 0x290900; caveUtm snapshots [rdi+0x6b8], releases [rdi+0xcc0] SRWLock, and calls Sleep(1) if ring-full (zero progress)",
+      "callee_pattern": "4C 89 4C 24 20 48 89 54 24 10 48 89 4C 24 08 53 56 57 41 56 48 83 EC 78"
     },
     {
       "id": "SFA1",
@@ -4679,7 +4710,9 @@
       "group": "PD",
       "rva": "0x426470",
       "bytes": "66 90 8B 41 30 39 41 2C 0F 95 05 61 3F 5E 04 0F B6 05 5A 3F 5E 04 84 C0 75 E8 C3",
-      "what": "present-queue drain leaf: rcx=q, push [q+2Ch] vs pop [q+30h]; native re-check at 252732 = PDS site - 14h"
+      "what": "present-queue drain leaf: rcx=q, push [q+2Ch] vs pop [q+30h]; native re-check at 252732 = PDS site - 14h",
+      "pattern": "66 90 8B 41 30 39 41 2C 0F 95 05 ?? ?? ?? ?? 0F B6 05 ?? ?? ?? ?? 84 C0 75 E8 C3",
+      "poff": 0
     },
     {
       "group": "W6",
@@ -5426,8 +5459,8 @@
       "rva": "0xF72E6",
       "bytes": "3B 87 98 13 00 00 0F 85 C5 00 00 00 41 38 BF AC 13 00 00 0F 84 B8 00 00 00",
       "what": "AS: slot-0 join in EffectViewPrepare only when RS+13ACh != 0",
-      "pattern": "3B 87 98 13 00 00 0F 85 ?? ?? ?? ?? 41 38 BF AC 13 00 00 0F 84 ?? ?? ?? ??",
-      "poff": 0
+      "pattern": "41 3B 87 98 13 00 00 0F 85 ?? ?? ?? ?? 41 38 BF AC 13 00 00 0F 84 ?? ?? ?? ??",
+      "poff": 1
     },
     {
       "group": "AS",
@@ -5681,7 +5714,9 @@
       "group": "RD",
       "rva": "0xE82CC",
       "bytes": "E8 8B 87 08 3C 00 00 03 87 00 3C 00 00 66 44 89 65 FD 44 88 65 FF 48 89 4D F0 40 88 75 F8 39 87 04 3C 00 00 0F 84 E4 2A 9F 01 B8 01 00 00 00 F0 0F C1 87 04 3C 00 00 0F 10 45 E0 33 D2 F7 B7 00 3C 00 00 48 8B 87 F8 3B 00 00 0F 10 4D F0 8B CA 48 C1 E1 05 0F 11 04 01 0F 11 4C 01 10 F0 FF 87 10 3C 00 00 48 8B 8F F0 3B 00 00 45 33 C0 41 8D",
-      "what": "inline producer publication"
+      "what": "inline producer publication",
+      "pattern": "48 89 45 E8 8B 87 08 3C 00 00 03 87 00 3C 00 00 66 44 89 65 FD 44 88 65 FF 48 89 4D F0 40 88 75 F8 39 87 04 3C 00 00 0F 84 ?? ?? ?? ?? B8 01 00 00 00 F0 0F C1 87 04 3C 00 00 0F 10 45 E0 33 D2 F7 B7 00 3C 00 00 48 8B 87 F8 3B 00 00 0F 10 4D F0 8B CA 48 C1 E1 05 0F 11 04 01 0F 11 4C 01 10 F0 FF 87 10 3C 00 00 48 8B 8F F0 3B 00 00 45 33 C0 41 8D",
+      "poff": 3
     },
     {
       "group": "RD",

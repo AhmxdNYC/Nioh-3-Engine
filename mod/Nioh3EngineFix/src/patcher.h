@@ -59,11 +59,25 @@ struct Item {
     uint8_t* addr = nullptr;
     bool found = false;
     std::vector<uint8_t> repl;
+    // #292: the original callee (E8/E9 sites with "callee") / pointer target (VPtr) on THIS build; 0 = not known here.
+    // Known build: base + expectRva. Other build: the group's dep at expectRva or the site's calleePattern (E8/E9), the
+    // function found by pattern (VPtr). Callers compare the live callee with this, never with base + expectRva.
+    uintptr_t expect = 0;
 };
 
 // Finds site s in the image at base (unique pattern; on the known build also the expected RVA and exact original bytes;
 // VPtr slots: known build only, verified by value). Logs why a site is skipped.
 bool Resolve(uint8_t* base, const gen::Site& s, const std::vector<Range>& ranges, bool known, Item& it, LogFn log);
+
+// #292: KERNEL32.dll!Sleep-style import slot of the image at base, found by name in its import directory (nullptr = not
+// imported). Identifies a call [rip+x] by WHICH import it reads, not by the pointer it currently holds (an ASI loader or
+// another mod may have re-pointed the slot).
+void* const* ImportSlot(uint8_t* base, const char* dll, const char* fn);
+
+// #292: precheck: DepsOk for every group the caller wants, run once before the mod writes its first byte, so a dep pattern
+// that spans another group's site (WL 385800 vs R1 385802) is matched on the original code. Results are cached; DepsOk
+// then answers from the cache for those groups.
+void PrecheckDeps(uint8_t* base, bool known, bool (*wanted)(const char* group, void* ctx), void* ctx, LogFn log);
 
 // original code a group's caves reproduce or rely on (patches.json "deps"): known build = fixed RVA + exact bytes / hash
 // (unchanged); other builds (#330) = the dep's unique pattern (or its anchor + exact bytes for a data dep)

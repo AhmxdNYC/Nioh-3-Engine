@@ -93,6 +93,9 @@ def render(doc):
     w("    Data data;            // Kind::RipLoad: near data slot")
     w("    Reads reads;          // value taken from the original bytes before patching")
     w("    uint32_t expectRva;   // Kind::VPtr: original pointer target RVA; E8 sites with \"callee\": expected callee RVA; else 0")
+    w("    // #292: the expected callee on another game build: its own unique pattern (verified on 3.00.01 + 3.00.02 by")
+    w("    // tools/gen_dep_patterns.py); nullptr = found through the group's dep at expectRva (or not relocatable)")
+    w("    const char* calleePattern;")
     w("};")
     w("")
     w("// original code the caves depend on beyond their own site (checked on the known build before a group is written)")
@@ -132,9 +135,10 @@ def render(doc):
         expect = s.get("vtarget", s.get("callee", "0x0"))
         assert target in TARGETS and data in DATAS
         orig = "nullptr" if s["kind"] == "vptr" else "orig_%s" % s["id"]
-        w('    { "%s", "%s", %s, %d, %s, "%s", %d, Kind::%s, %s, Target::%s, %d, { 0x%02X, 0x%02X }, Data::%s, Reads::%s, %s },'
+        cpat = '"%s"' % s["callee_pattern"] if s.get("callee_pattern") else "nullptr"
+        w('    { "%s", "%s", %s, %d, %s, "%s", %d, Kind::%s, %s, Target::%s, %d, { 0x%02X, 0x%02X }, Data::%s, Reads::%s, %s, %s },'
           % (s["id"], s["group"], s["rva"], s["len"], orig, s.get("pattern", ""), s.get("offset", 0), kind, repl, target,
-             call_at, op[0], op[1], data, reads, expect))
+             call_at, op[0], op[1], data, reads, expect, cpat))
     w("};")
     w("constexpr int kNumSites = sizeof(kSites) / sizeof(kSites[0]);")
     w("")

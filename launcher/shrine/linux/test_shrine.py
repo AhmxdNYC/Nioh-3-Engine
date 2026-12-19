@@ -2665,6 +2665,7 @@ class ForgeReportTests(Base):
         os.makedirs(self.g("Performance/EngineFix"), exist_ok=True)
         write(self.g("Performance/EngineFix/Nioh3EngineFix.ini"), b"[Report]\nInstallId=0123456789abcdef0123456789abcdef\nShareData=1\n")
         write(self.g("Nioh3EngineFix.log"), b"started\n")
+        write(self.g("Nioh3EngineFix-prev.log"), b"[10:30:00.000] STALL: #1 no game frame for 30 s\n")  # #292
 
     def test_bundle_tree_hashes_configs_logs_dumps(self):
         self._bundle_fixture()
@@ -2683,6 +2684,8 @@ class ForgeReportTests(Base):
         self.assertNotIn("0123456789abcdef0123456789abcdef", ini)
         self.assertIn("ShareData=1", ini)
         self.assertIn("logs/Nioh3EngineFix.log", names)
+        self.assertIn("logs/Nioh3EngineFix-prev.log", names)  # #292: the previous session's log rides along
+        self.assertIn("STALL: #1", z.read("logs/Nioh3EngineFix-prev.log").decode())
         self.assertIn("manifest.txt", names)
         self.assertTrue(b["preview"].startswith("Included: system + game build, 3 mods (versions), last launch"))
         self.assertLessEqual(len(b["zip"]), self.rep.MAX_ZIP)

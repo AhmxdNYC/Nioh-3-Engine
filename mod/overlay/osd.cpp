@@ -38,6 +38,7 @@
 #include <intrin.h>
 #pragma intrinsic(_ReturnAddress)
 #include "../perf/gimerge.h"
+#include "hitchfeed_calc.h"  // #292: hitchlog fed from the FG proxy present too, once per frame
 #include "../loading/vtdisk.h"
 #include "../crash_guards/loop_breaker.h"
 #include "../perf/gpuopt.h"

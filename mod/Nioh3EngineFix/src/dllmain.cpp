@@ -60,6 +60,8 @@
 #include "../../perf/mlprobe.h"
 #include "../../perf/dsubcount.h"
 #include "iatshim.h"
+#include "pts_seed.h"  // #292: 1A82298 from its PTS-hooked form
+#include "../../common/logprev_calc.h"  // #292: previous session log -> -prev
 #include "../../perf/fgpace.h"  // #189943 FgSpinTrim
 #include "../../perf/fewcores.h"  // #185936 few-cores gate for AX/PD/LW2 (+AW); LW2 re-gated #191526 (1% lows -14% at 12 CPUs, GH #225)
 #include "../../input/padlat.h"
@@ -2024,11 +2026,21 @@ DWORD WINAPI Worker(LPVOID) {
         ep.iniPath = slIni.c_str();
         extraperf::Configure(ep);
     }
+    const char* prevNote = nullptr;  // #292: what happened to the previous session's log (logged right after the banner)
     if (cfg.log) {
         std::wstring lp = SelfPathWithExt(L".log");
+        // #292: keep the previous session's log as <name>-prev.log (like the heartbeat's -prev file). "w" alone wiped it, so a
+        // hang + Alt+F4 left the next report without that session's STALL lines.
+        if (GetFileAttributesW(lp.c_str()) != INVALID_FILE_ATTRIBUTES) {
+            const std::wstring prev = logprev::PrevPath(lp);
+            if (MoveFileExW(lp.c_str(), prev.c_str(), MOVEFILE_REPLACE_EXISTING)) prevNote = "kept as Nioh3EngineFix-prev.log";
+            else if (CopyFileW(lp.c_str(), prev.c_str(), FALSE)) prevNote = "copied to Nioh3EngineFix-prev.log (the old file was busy)";
+            else prevNote = "could not be kept (file busy) - overwritten";
+        }
         g_log = _wfsopen(lp.c_str(), L"w", _SH_DENYWR);
     }
     Log(MOD_NAME " " MOD_VERSION " (built " __DATE__ ") - native port of the live-tested Nioh 3 engine patches");
+    if (prevNote) Log("LOG: previous session's log %s", prevNote);
     if (!st::Loaded()) {
         // LoadConfig already forced GF and W6 on and RWb off when LoadOnlyCpuFixes is set.
         // The gate thread lives in the streaming DLL. Without it, put the user's values back.
@@ -2364,6 +2376,10 @@ DWORD WINAPI Worker(LPVOID) {
     if (ready) Sleep(200);  // let the unpacker finish whatever it does after the last byte
     Log(ready ? "code is decrypted (%lu ms after start)" : "code did not reach the expected state within %lu ms - scanning anyway, each site is still verified",
         GetTickCount() - t0);
+    // #292: PTS has just written inside the 1A82298 pattern (entry+9); on another build resolve that entry from the hooked form
+    // first, or Verify reports it missing ("game address +1A82298 not found") although PTS found and patched it.
+    if (!known && ptstart::Applied() && !gamerva::ResolveAs(pts_seed::kEntryRva, pts_seed::kHookedEntryPattern))
+        Log("PTS: present thread entry not found again in its patched form (1A82298 stays unresolved)");
     gamerva::Verify();  // log: every rvas.json entry at its v2.02 place (known build) / resolved by pattern (other build)
     InterlockedExchange(&s_rvaReady, 1);  // #anybuild: game-address lookups are safe from here on (TITLEGATE waits for it)
     if (!known) s_asyncKnown = Grva(0x45C0460) != 0;  // the stats thread's async slot-table line
@@ -2397,6 +2413,11 @@ DWORD WINAPI Worker(LPVOID) {
         if (!groupOn(s.group)) continue;
         if (Resolve(s, ranges, known, items[i])) Log("  %-4s OK at RVA %X", s.id, (unsigned)(items[i].addr - g_base));
     }
+    // #292: every enabled group's deps are located NOW, before the first site write below. A dep pattern may span another
+    // group's site (WL's 385808 pattern starts at 385800, R1 writes 385802..385807): checked after R1 it never matched again,
+    // so WL was refused on every build but the known one. DepsOk(g) answers from this precheck from here on.
+    patcher::PrecheckDeps(
+        g_base, known, [](const char* g, void* c) { return (*static_cast<decltype(groupOn)*>(c))(g); }, &groupOn, &Log);
     auto collect = [&](const char* g) {
         std::vector<Item*> v;
         for (Item& it : items)
@@ -2789,7 +2810,7 @@ DWORD WINAPI Worker(LPVOID) {
         g_fgcOn = expGroup("FGC", true, [&]() {
             Item* i1 = findItem("FGC1");
             Item* i2 = findItem("FGC2");
-            const uintptr_t t = (uintptr_t)(g_base + i1->s->expectRva);
+            const uintptr_t t = i1->expect;
             if (calleeOf(i1->addr) != t || calleeOf(i2->addr) != t) { PSkip_Off("EngineFix", "FGC", "FGC"); return false; }  // #163749
             fgc_target = t;
             return true;
@@ -2811,9 +2832,11 @@ DWORD WINAPI Worker(LPVOID) {
                 Item* w = findItem("W6");
                 const uint8_t* c = w ? w->addr + 2 : nullptr;  // FF 15 disp32
                 void* const* slot = c && c[0] == 0xFF && c[1] == 0x15 ? reinterpret_cast<void* const*>(c + 6 + *(const int32_t*)(c + 2)) : nullptr;
-                HMODULE k32 = GetModuleHandleW(L"kernel32.dll");
-                void* sleepFn = k32 ? reinterpret_cast<void*>(GetProcAddress(k32, "Sleep")) : nullptr;
-                if (!slot || !InModule((uintptr_t)slot) || !sleepFn || *slot != sleepFn) {
+                // #292: by WHICH import slot the call reads (the import directory's KERNEL32.dll!Sleep), not by the pointer the slot
+                // holds right now: the ASI loader shims that slot until IATS undoes it (later in this function), so the old
+                // "*slot == kernel32!Sleep" test refused W6 on every other build that runs behind Ultimate ASI Loader.
+                void* const* sleepSlot = patcher::ImportSlot(g_base, "KERNEL32.dll", "Sleep");
+                if (!slot || !InModule((uintptr_t)slot) || slot != sleepSlot) {
                     Log("W6: the replaced call is not KERNEL32 Sleep on this game build - skipped");
                     PSkip_Off("EngineFix", "W6", "W6");
                     return false;
@@ -2841,7 +2864,7 @@ DWORD WINAPI Worker(LPVOID) {
     });
     exDone[menu::kExpPP] = expOn("PP", [&]() {
         const uintptr_t t = calleeOf(findItem("PP")->addr);
-        if (t != (uintptr_t)(g_base + findItem("PP")->s->expectRva)) { PSkip_Off("EngineFix", "PP", "PP"); return false; }  // #163749
+        if (t != findItem("PP")->expect) { PSkip_Off("EngineFix", "PP", "PP"); return false; }  // #163749
         pp_target = t;
         pp_mask = (uint32_t)(cfg.ppPeriod - 1);
         pp_enable = 1;
@@ -2857,7 +2880,7 @@ DWORD WINAPI Worker(LPVOID) {
             }
         if (!fpc_rlo) { Log("FPC: no .rdata section - skipped"); return false; }
         if (!GameAddr(kRvaGfxGlobal, fpc_gaddr, "FPC")) return false;
-        fpc_orig = (uint64_t)(uintptr_t)(g_base + findItem("FPC")->s->expectRva);
+        fpc_orig = (uint64_t)findItem("FPC")->expect;
         fpc_tid = 0;  // filled in by the stats thread once [App]Game exists and frames advance
         fpc_enable = 1;
         return true;
@@ -2902,7 +2925,7 @@ DWORD WINAPI Worker(LPVOID) {
     });
     exDone[menu::kExpE1] = expOn("E1", [&]() {
         const uintptr_t enq = calleeOf(findItem("E1B")->addr);
-        if (enq != (uintptr_t)(g_base + findItem("E1B")->s->expectRva)) { PSkip_Off("EngineFix", "E1", "E1"); return false; }  // #163749
+        if (enq != findItem("E1B")->expect) { PSkip_Off("EngineFix", "E1", "E1"); return false; }  // #163749
         e1_enq = enq;
         e1_aback = (uint64_t)(uintptr_t)(findItem("E1A")->addr + 5);  // 7E82B9
         e1_mask = (uint32_t)(cfg.e1N - 1);
@@ -3071,7 +3094,7 @@ DWORD WINAPI Worker(LPVOID) {
             Item* it = findItem("UTM1");
             uint8_t* au = it->addr;  // 126689: E8 rel32 -> 0x290900
             const uintptr_t fn = calleeOf(au);
-            if (!ps || fn != (uintptr_t)(g_base + it->s->expectRva)) { PSkip_Off("EngineFix", "UTM", "UTM"); return false; }
+            if (!ps || fn != it->expect) { PSkip_Off("EngineFix", "UTM", "UTM"); return false; }
             if (au[0x17] != 0xFF || au[0x18] != 0x15 || au[0x29] != 0x75) { PSkip_Off("EngineFix", "UTM", "UTM"); return false; }
             uint8_t* relSlot = au + 0x1D + *reinterpret_cast<const int32_t*>(au + 0x19);  // 1266A0 ReleaseSRWLockExclusive IAT slot
             if (!InModule((uintptr_t)relSlot) || !*reinterpret_cast<void**>(relSlot)) { PSkip_Off("EngineFix", "UTM", "UTM"); return false; }
@@ -3151,7 +3174,7 @@ DWORD WINAPI Worker(LPVOID) {
         Item* g = findItem("SPg");
         Item* u = findItem("SPu");
         const uintptr_t gf = calleeOf(g->addr), uf = calleeOf(u->addr);
-        if (gf != (uintptr_t)(g_base + g->s->expectRva) || uf != (uintptr_t)(g_base + u->s->expectRva)) {
+        if (gf != g->expect || uf != u->expect) {
             PSkip_Off("EngineFix", "SPR", "SPR");  // #163749
             return false;
         }
@@ -3178,7 +3201,7 @@ DWORD WINAPI Worker(LPVOID) {
         Item* k = findItem("IK");
         Item* c = findItem("IKc");
         const uintptr_t kick = calleeOf(k->addr), wait1 = calleeOf(c->addr);
-        if (kick != (uintptr_t)(g_base + k->s->expectRva) || wait1 != (uintptr_t)(g_base + c->s->expectRva)) {
+        if (kick != k->expect || wait1 != c->expect) {
             PSkip_Off("EngineFix", "IK", cfg.ik ? "IK" : "TS");  // #163749
             return false;
         }
@@ -3205,7 +3228,7 @@ DWORD WINAPI Worker(LPVOID) {
             Item* b = findItem("TSb");
             Item* p = findItem("TSp");
             const uintptr_t marker = calleeOf(b->addr);
-            if (marker != (uintptr_t)(g_base + b->s->expectRva)) { PSkip_Off("EngineFix", "TS", "TS"); return false; }  // #163749
+            if (marker != b->expect) { PSkip_Off("EngineFix", "TS", "TS"); return false; }  // #163749
             uint8_t* slot = p->addr + 6 + *(int32_t*)(p->addr + 2);  // FF 15 disp32 -> SetEvent IAT slot
             if (!InModule((uintptr_t)slot) || !*(void**)slot) {
                 Log("TS: SetEvent IAT slot looks wrong");
@@ -3283,7 +3306,7 @@ DWORD WINAPI Worker(LPVOID) {
         Item* k = findItem("EDk");
         Item* j = findItem("EDj");
         const uintptr_t kick = calleeOf(k->addr), join = calleeOf(j->addr);
-        if (kick != (uintptr_t)(g_base + k->s->expectRva) || join != (uintptr_t)(g_base + j->s->expectRva)) {
+        if (kick != k->expect || join != j->expect) {
             PSkip_Off("EngineFix", "ED", "ED");  // #163749
             return false;
         }
@@ -3384,7 +3407,7 @@ DWORD WINAPI Worker(LPVOID) {
         if (!IsProcessorFeaturePresent(37 /*PF_SSE4_1_INSTRUCTIONS_AVAILABLE*/)) { Log("BPO: needs SSE4.1"); return false; }
         // V: the six 71C60 call sites must call Vec4CopyW0 174610 (the cave falls back to it)
         const uintptr_t v = calleeOf(findItem("BPOV1")->addr);
-        if (v != (uintptr_t)(g_base + findItem("BPOV1")->s->expectRva)) {
+        if (v != findItem("BPOV1")->expect) {
             Log("BPO: 72310 does not call 174610");
             PSkip_Off("EngineFix", "BPO", "BPO");  // #163749
             return false;
@@ -3483,8 +3506,8 @@ DWORD WINAPI Worker(LPVOID) {
             Item* b = findItem("VSMA2");
             Item* c = findItem("VSMA3");
             const uintptr_t ta = calleeOf(a->addr), tb = calleeOf(b->addr), tc = calleeOf(c->addr);
-            if (ta != (uintptr_t)(g_base + a->s->expectRva) || tb != (uintptr_t)(g_base + b->s->expectRva) ||
-                tc != (uintptr_t)(g_base + c->s->expectRva)) {
+            if (ta != a->expect || tb != b->expect ||
+                tc != c->expect) {
                 Log("VSMA: call targets differ from v2.02");
                 PSkip_Off("EngineFix", "VSMA", "VSMA");  // #163749
                 return false;
@@ -3597,8 +3620,8 @@ DWORD WINAPI Worker(LPVOID) {
             Item* it = findItem("RS1");
             if (!it || !it->addr) return false;
             const uintptr_t t = calleeOf(it->addr);
-            if (t != (uintptr_t)(g_base + it->s->expectRva)) {
-                Log("RS: reset call target differs from 226D140 - not installed");
+            if (t != it->expect) {
+                Log("RS: reset call target differs from DisplayResetRebuildSwapchain (226D140 on v2.02; found by pattern on other builds) - not installed");
                 PSkip_Off("EngineFix", "RS reset log", "RS");
                 return false;
             }

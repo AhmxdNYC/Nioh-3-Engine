@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <functional>
+#include <utility>
 
 namespace patcher {
 
@@ -181,6 +182,9 @@ static int FindVPtrSlot(uint8_t* base, const gen::Site& s, const std::vector<Ran
     return n;
 }
 
+static uintptr_t ExpectedCallee(uint8_t* base, const gen::Site& s, const std::vector<Range>& ranges, LogFn log);
+static uintptr_t ExpectedCalleeScan(uint8_t* base, const gen::Site& s, const std::vector<Range>& ranges, LogFn log);
+
 bool Resolve(uint8_t* base, const gen::Site& s, const std::vector<Range>& ranges, bool known, Item& it, LogFn log) {
     it.s = &s;
     if (s.kind == gen::Kind::VPtr) {  // .rdata pointer slot, verified by value
@@ -195,6 +199,7 @@ bool Resolve(uint8_t* base, const gen::Site& s, const std::vector<Range>& ranges
             log("  %-4s data slot found at RVA %X", s.id, (unsigned)(slot - base));
             it.addr = slot;
             it.found = true;
+            it.expect = (uintptr_t)*reinterpret_cast<const volatile uint64_t*>(slot);  // #292: FindVPtrSlot matched this value
             return true;
         }
         uint64_t cur = *reinterpret_cast<const volatile uint64_t*>(base + s.rva);
@@ -205,6 +210,7 @@ bool Resolve(uint8_t* base, const gen::Site& s, const std::vector<Range>& ranges
         }
         it.addr = base + s.rva;
         it.found = true;
+        it.expect = (uintptr_t)(base + s.expectRva);
         return true;
     }
     Pattern p;
@@ -225,6 +231,7 @@ bool Resolve(uint8_t* base, const gen::Site& s, const std::vector<Range>& ranges
                                (size_t)s.len, s.orig)) {
             it.addr = base + s.rva;
             it.found = true;
+            if (s.expectRva) it.expect = (uintptr_t)(base + s.expectRva);
             return true;
         }
     }
@@ -259,6 +266,10 @@ bool Resolve(uint8_t* base, const gen::Site& s, const std::vector<Range>& ranges
     }
     it.addr = a;
     it.found = true;
+    if (s.expectRva) {
+        if (known) it.expect = (uintptr_t)(base + s.expectRva);
+        else if (s.kind == gen::Kind::Call || s.kind == gen::Kind::Jmp) it.expect = ExpectedCallee(base, s, ranges, log);
+    }
     return true;
 }
 
@@ -287,9 +298,82 @@ const uint8_t* LocateDep(uint8_t* base, const gen::Dep& d, const std::vector<Ran
     }
     return nullptr;
 }
+
+// #292: DepsOk results of the precheck (group name -> ok), filled before the first write
+struct DepsMemo {
+    const char* group;
+    bool ok;
+};
+std::vector<DepsMemo> g_depsMemo;
+bool g_depsPrechecked = false;
 }  // namespace
 
+// #292: the original callee of an E8/E9 site on another build. The group's own dep at expectRva (found by its verified
+// pattern) or, when the group has none there, the site's calleePattern. 0 = not relocatable (the caller's compare fails and
+// the feature stays off with its own log line, as before).
+static uintptr_t ExpectedCallee(uint8_t* base, const gen::Site& s, const std::vector<Range>& ranges, LogFn log) {
+    static std::vector<std::pair<uint32_t, uintptr_t>> memo;  // expectRva -> found (sites sharing a callee scan once)
+    for (const auto& m : memo)
+        if (m.first == s.expectRva) return m.second;
+    const uintptr_t r = ExpectedCalleeScan(base, s, ranges, log);
+    memo.push_back({s.expectRva, r});
+    return r;
+}
+
+static uintptr_t ExpectedCalleeScan(uint8_t* base, const gen::Site& s, const std::vector<Range>& ranges, LogFn log) {
+    for (int i = 0; i < gen::kNumDeps; ++i) {
+        const gen::Dep& d = gen::kDeps[i];
+        if (d.rva != s.expectRva || strcmp(d.group, s.group) != 0 || !d.pattern) continue;
+        if (const uint8_t* a = LocateDep(base, d, ranges)) return (uintptr_t)a;
+    }
+    if (s.calleePattern) {
+        Pattern p;
+        uint8_t* hit = nullptr;
+        if (ParsePattern(s.calleePattern, p) && FindPattern(p, ranges, &hit) == 1) return (uintptr_t)hit;
+    }
+    if (log) log("  %-4s expected callee (%X on the known build) not found by pattern on this build", s.id, s.expectRva);
+    return 0;
+}
+
+void* const* ImportSlot(uint8_t* base, const char* dll, const char* fn) {
+    auto nt = Nt(base);
+    const auto& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+    if (!dir.VirtualAddress || !dll || !fn) return nullptr;
+    for (auto d = reinterpret_cast<const IMAGE_IMPORT_DESCRIPTOR*>(base + dir.VirtualAddress); d->Name; ++d) {
+        if (_stricmp(reinterpret_cast<const char*>(base + d->Name), dll) != 0) continue;
+        auto ilt = reinterpret_cast<const IMAGE_THUNK_DATA64*>(base + (d->OriginalFirstThunk ? d->OriginalFirstThunk : d->FirstThunk));
+        for (uint32_t k = 0; ilt[k].u1.AddressOfData; ++k) {
+            if (IMAGE_SNAP_BY_ORDINAL64(ilt[k].u1.Ordinal)) continue;
+            auto ibn = reinterpret_cast<const IMAGE_IMPORT_BY_NAME*>(base + (uint32_t)ilt[k].u1.AddressOfData);
+            if (!strcmp(reinterpret_cast<const char*>(ibn->Name), fn))
+                return reinterpret_cast<void* const*>(base + d->FirstThunk + 8 * k);
+        }
+    }
+    return nullptr;
+}
+
+static bool DepsOkLive(uint8_t* base, const char* group, bool known, LogFn log);
+
 bool DepsOk(uint8_t* base, const char* group, bool known, LogFn log) {
+    for (const DepsMemo& m : g_depsMemo)
+        if (!strcmp(m.group, group)) return m.ok;
+    return DepsOkLive(base, group, known, log);
+}
+
+void PrecheckDeps(uint8_t* base, bool known, bool (*wanted)(const char* group, void* ctx), void* ctx, LogFn log) {
+    if (g_depsPrechecked) return;
+    g_depsPrechecked = true;
+    for (int i = 0; i < gen::kNumDeps; ++i) {
+        const char* g = gen::kDeps[i].group;
+        bool seen = false;
+        for (const DepsMemo& m : g_depsMemo)
+            if (!strcmp(m.group, g)) { seen = true; break; }
+        if (seen || (wanted && !wanted(g, ctx))) continue;
+        g_depsMemo.push_back({g, DepsOkLive(base, g, known, log)});
+    }
+}
+
+static bool DepsOkLive(uint8_t* base, const char* group, bool known, LogFn log) {
     std::vector<Range> ranges;
     for (int i = 0; i < gen::kNumDeps; ++i) {
         const gen::Dep& d = gen::kDeps[i];

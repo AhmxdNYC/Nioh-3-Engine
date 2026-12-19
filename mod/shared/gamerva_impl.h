@@ -311,6 +311,18 @@ void Init(uintptr_t base, bool known, void (*log)(const char*, ...)) {
     (void)g_lo;
 }
 
+bool ResolveAs(uint32_t rva, const char* pattern) {
+    if (!g_base || g_known || !pattern) return false;
+    const int i = Index(rva);
+    if (i < 0 || rvas::kDefs[i].kind != rvas::kCode) return false;
+    if (g_cache[i].load(std::memory_order_acquire) > 1) return true;  // already resolved (before the hook went in)
+    Pat p;
+    const uint8_t* hit = nullptr;
+    if (!Parse(pattern, p) || Scan(p, &hit) != 1) return false;
+    g_cache[i].store((uint32_t)((uintptr_t)hit + rvas::kDefs[i].offset - g_base) + 1, std::memory_order_release);
+    return true;
+}
+
 int Verify() {
     if (!g_base) return -1;
     const DWORD t0 = GetTickCount();

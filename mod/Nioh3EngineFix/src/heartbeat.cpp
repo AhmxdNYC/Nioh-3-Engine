@@ -13,6 +13,7 @@
 
 #include "heartbeat_core.h"
 #include "stall_calc.h"
+#include "stallip_calc.h"  // #292: where the busiest thread spins during a STALL
 #include "menu.h"
 #include "../../overlay/perfsnap.h"
 #include "../../overlay/osd.h"
@@ -182,6 +183,7 @@ ULONG ReadStates(int n) {
     }
 }
 
+int SampleIps(DWORD tid, stallip::Hit* hits, int* tried);  // #292, below
 // One round of STALL lines (kind 1 = first, 2 = still). pct = each tracked thread's CPU over the last heartbeat second.
 void StallRound(int kind, bool frameKnown, int ageMs, const float* pct) {
     if (!g_log) return;
@@ -226,6 +228,75 @@ void StallRound(int kind, bool frameKnown, int ageMs, const float* pct) {
     g_log("STALL: #%d %s", rnd, b);
     stall::BusyLine(b, 280, g_st, n, 5, 5);
     g_log("STALL: #%d %s", rnd, b);
+    // #292: where the busiest thread spins (a few ip samples, module+offset); only when one is busy enough
+    const int ti = stallip::PickTarget(g_st, n, GetCurrentThreadId());
+    if (ti >= 0) {
+        stallip::Hit hits[stallip::kSamples];
+        int tried = 0;
+        const int got = SampleIps(g_st[ti].tid, hits, &tried);
+        stallip::Line(b, 280, g_st[ti], hits, got, tried);
+        g_log("STALL: #%d %s", rnd, b);
+    }
+}
+
+// #292: kSamples instruction pointers of thread `tid`, each resolved to module+offset (+ the first Nioh3 return address on the
+// stack when the ip is outside the game). Guards: never this thread; SuspendThread .. ResumeThread holds ONLY kernel calls
+// (GetThreadContext, ReadProcessMemory into a buffer allocated before) - no heap, no loader lock while the target is stopped -
+// and ResumeThread always follows a successful SuspendThread. Resolution (module lookups, .pdata) runs after the resume.
+int SampleIps(DWORD tid, stallip::Hit* hits, int* tried) {
+    *tried = 0;
+    if (!tid || tid == GetCurrentThreadId()) return 0;
+    HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_LIMITED_INFORMATION, FALSE, tid);
+    if (!h) return 0;
+    static uint8_t stack[stallip::kStackCopy];  // heartbeat thread only
+    const uintptr_t game = (uintptr_t)GetModuleHandleW(nullptr);
+    const uintptr_t gameEnd = game + ((const IMAGE_NT_HEADERS64*)(game + ((const IMAGE_DOS_HEADER*)game)->e_lfanew))->OptionalHeader.SizeOfImage;
+    int n = 0;
+    for (int s = 0; s < stallip::kSamples; ++s) {
+        if (s) Sleep(stallip::kGapMs);
+        ++*tried;
+        alignas(16) CONTEXT ctx{};
+        ctx.ContextFlags = CONTEXT_CONTROL;
+        SIZE_T got = 0;
+        if (SuspendThread(h) == (DWORD)-1) continue;
+        const BOOL ok = GetThreadContext(h, &ctx);
+        if (ok && !ReadProcessMemory(GetCurrentProcess(), (LPCVOID)ctx.Rsp, stack, sizeof stack, &got)) got = 0;
+        ResumeThread(h);
+        if (!ok) continue;
+        stallip::Hit& o = hits[n++];
+        o = stallip::Hit{};
+        const uintptr_t ip = (uintptr_t)ctx.Rip;
+        HMODULE m = nullptr;
+        if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)ip, &m) && m) {
+            wchar_t wp[MAX_PATH];
+            char ap[MAX_PATH * 2];
+            const DWORD l = GetModuleFileNameW(m, wp, MAX_PATH);
+            if (l && l < MAX_PATH && WideCharToMultiByte(CP_UTF8, 0, wp, -1, ap, (int)sizeof ap, nullptr, nullptr) > 0)
+                stallip::BaseName(ap, o.mod, sizeof o.mod);
+            o.off = (uint32_t)(ip - (uintptr_t)m);
+        } else {
+            snprintf(o.mod, sizeof o.mod, "?");
+            o.off = (uint32_t)(ip & 0xFFFFFFFFu);
+        }
+        DWORD64 imgBase = 0;
+        if (ip >= game && ip < gameEnd) {
+            if (const PRUNTIME_FUNCTION f = RtlLookupFunctionEntry((DWORD64)ip, &imgBase, nullptr)) o.fn = f->BeginAddress;
+            continue;
+        }
+        for (SIZE_T at = 0; at + 8 <= got; at += 8) {  // first game return address on the copied stack
+            uintptr_t v;
+            memcpy(&v, stack + at, 8);
+            if (v < game + 6 || v >= gameEnd) continue;
+            uint8_t pre[6];
+            SIZE_T r = 0;
+            if (ReadProcessMemory(GetCurrentProcess(), (LPCVOID)(v - 6), pre, 6, &r) && r == 6 && stallip::EndsInCall(pre)) {
+                o.caller = (uint32_t)(v - game);
+                break;
+            }
+        }
+    }
+    CloseHandle(h);
+    return n;
 }
 
 void WriteAt(long long off, const void* p, DWORD n) {

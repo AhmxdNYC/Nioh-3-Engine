@@ -94,6 +94,8 @@ rem 3.00.02 / 3.00.01 dumps (unit checks always; the dump checks skip without th
 build\psojournal_gate_test.exe || exit /b 1
 rem GH #330: every feature of the 3.00.01 report finds its code by pattern on 3.00.01 and 3.00.02 (skips without the dumps)
 where py >nul 2>nul && py -I tests\test_r330_relocation.py || exit /b 1
+rem #292: RD/PD/W6/WL/RS + every expected callee by pattern on 3.00.01 + 3.00.02; W6 Sleep slot by import name; no pattern spans a boot-time write
+where py >nul 2>nul && py -I tests\test_anybuild_r292.py || exit /b 1
 rem Outfits tab: the two signatures are unique on 3.00.02 and 3.00.01 and decode to the hand-found sites (skips without the dumps)
 where py >nul 2>nul && py -I tests\test_outfit_patterns.py || exit /b 1
 rem XPRT even thinning: EPK1-4 sites + the cave return deltas on the saved 3.00.02 / 3.00.01 dumps (skips without dumps)
@@ -146,6 +148,9 @@ rem GH #291: PL boot-library skip reasons (perf/psojournal_plskip_calc.h) and ST
 build\plskip_test.exe || exit /b 1
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\stall_test.exe /Fobuild\ptsh\ tests\stall_test.cpp || exit /b 1
 build\stall_test.exe || exit /b 1
+rem #292 STALL spin line: sampled thread choice, return-address check, module+offset labels (stallip_calc.h)
+%INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\stallip_test.exe /Fobuild\ptsh\ tests\stallip_test.cpp || exit /b 1
+build\stallip_test.exe || exit /b 1
 rem CharHelpWait (#170620): help loop on a fake job pool (phase-6 jobs once each, shallower jobs never taken) + site bytes vs the dump when present.
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\charhelp_test.exe /Fobuild\ptsh\ tests\charhelp_test.cpp || exit /b 1
 build\charhelp_test.exe || exit /b 1
@@ -465,6 +470,12 @@ rem #192866 freeze heartbeat (heartbeat.cpp; [Debug] Heartbeat = 1): ring/format
 if not exist build\hbt mkdir build\hbt
 %INC% cl /nologo /Od /EHsc /std:c++17 /W4 /UNDEBUG /Febuild\heartbeat_test.exe /Fobuild\hbt\ tests\heartbeat_test.cpp || exit /b 1
 build\heartbeat_test.exe || exit /b 1
+rem #292 previous-session log name + report section header (common/logprev_calc.h)
+%INC% cl /nologo /Od /EHsc /std:c++17 /W4 /UNDEBUG /Febuild\logprev_test.exe /Fobuild\hbt\ tests\logprev_test.cpp || exit /b 1
+build\logprev_test.exe || exit /b 1
+rem #292 hitchlog fed from the FG proxy present and the bottom present, once per frame (hitchfeed_calc.h)
+%INC% cl /nologo /Od /EHsc /std:c++17 /W4 /UNDEBUG /Febuild\hitchfeed_test.exe /Fobuild\hbt\ tests\hitchfeed_test.cpp || exit /b 1
+build\hitchfeed_test.exe || exit /b 1
 rem #913 own-process thread walk (ownthreads.h, used by perfsnap + heartbeat + FLP): same set as Toolhelp, exits seen
 if not exist build\owt mkdir build\owt
 %INC% cl /nologo /O2 /EHsc /std:c++17 /W4 /DUNICODE /D_UNICODE /Febuild\ownthreads_test.exe /Fobuild\owt\ tests\ownthreads_test.cpp || exit /b 1

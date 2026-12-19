@@ -3710,6 +3710,7 @@ namespace Shrine {
             File.WriteAllBytes(Path.Combine(g, "Nioh3CrashDump.dmp"), new byte[2048]);
             File.WriteAllText(Path.Combine(g, "Mods", "Weather", "Weather.yaml"), "path: C:\\Users\\" + Environment.UserName + "\\x\nrain: 1\n");
             File.WriteAllText(Path.Combine(g, "Performance", "EngineFix", "Nioh3EngineFix.ini"), "[Report]\r\nInstallId=0123456789abcdef0123456789abcdef\r\nShareData=1\r\n");
+            File.WriteAllText(Path.Combine(g, "Performance", "EngineFix", "Nioh3EngineFix-prev.log"), "[10:30:00.000] STALL: #1 no game frame for 30 s\n");  // #292
             var bundle = ReportBundleBuilder.Build(g, settings, "report text " + Environment.MachineName, 3);
             var entries = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             using (var zr = new System.IO.Compression.ZipArchive(new MemoryStream(bundle.Zip)))
@@ -3725,6 +3726,7 @@ namespace Shrine {
                 && entries.ContainsKey("configs/Mods/Weather/Weather.yaml") && entries["configs/Mods/Weather/Weather.yaml"].Contains("rain: 1")
                 && engIni != null && !entries[engIni].Contains("0123456789abcdef0123456789abcdef") && entries[engIni].Contains("ShareData=1")
                 && entries.ContainsKey("logs/Nioh3EngineFix.log") && entries.Keys.Any(k => k.StartsWith("activity/"))
+                && entries.Keys.Any(k => k.EndsWith("Nioh3EngineFix-prev.log", StringComparison.OrdinalIgnoreCase) && entries[k].Contains("STALL: #1"))  // #292
                 && entries.Values.All(v => (Environment.UserName.Length < 3 || !System.Text.RegularExpressions.Regex.IsMatch(v, @"(?i)(?<![A-Za-z0-9_])" + System.Text.RegularExpressions.Regex.Escape(Environment.UserName) + @"(?![A-Za-z0-9_])"))
                     && (Environment.MachineName.Length < 3 || v.IndexOf(Environment.MachineName, StringComparison.OrdinalIgnoreCase) < 0))
                 && bundle.Preview.StartsWith("Included: system + game build, 3 mods (versions), last launch") && bundle.Preview.Contains("hashed")

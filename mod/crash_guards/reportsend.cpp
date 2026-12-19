@@ -19,6 +19,7 @@
 #include "../input/inputlog.h"
 #include "../shared/pattern_skip.h"  // #159253
 #include "../shared/n3modules.h"  // N3ModW: .dll first, then the root .asi (TASK #195988)
+#include "../common/logprev_calc.h"  // #292: previous session section header
 #ifndef REPORTSEND_NO_CRASHREPORT
 #include "crashreport.h"
 #endif
@@ -349,11 +350,32 @@ std::string AttachKeyLines(const std::string& snapshot, const std::string& keyTe
     if (at == std::string::npos) return snapshot + sec;
     return snapshot.substr(0, at) + sec + snapshot.substr(at);
 }
+// #292: the previous session's key + STALL lines (Nioh3EngineFix-prev.log, kept at start by dllmain). A hang ended with Alt+F4
+// is reported from the NEXT session, and its STALL lines live only in that file. Own section, before the settings sections.
+std::string AttachPrevKeyLines(const std::string& snapshot, const std::string& prevText, const std::string& fileTime) {
+    if (prevText.empty()) return snapshot;
+    const std::string sec = logprev::SectionHeader(fileTime) + prevText;
+    const size_t at = snapshot.find("\r\n-- mod settings (");
+    if (at == std::string::npos) return snapshot + sec;
+    return snapshot.substr(0, at) + sec + snapshot.substr(at);
+}
+std::string FileTimeText(const wchar_t* name) {
+    WIN32_FILE_ATTRIBUTE_DATA fa{};
+    if (!GetFileAttributesExW((std::wstring(g_dir) + name).c_str(), GetFileExInfoStandard, &fa)) return "";
+    FILETIME lft;
+    SYSTEMTIME st;
+    if (!FileTimeToLocalFileTime(&fa.ftLastWriteTime, &lft) || !FileTimeToSystemTime(&lft, &st)) return "";
+    char b[32];
+    snprintf(b, sizeof b, "%04u-%02u-%02u %02u:%02u:%02u", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
+    return b;
+}
 std::string WithKeyLines(const std::string& snapshot) {
     std::string keyText;
     KeyLines(L"Nioh3Training.log", "Training", 60, keyText);
     KeyLines(L"Nioh3EngineFix.log", "EngineFix", 45, keyText);
-    return AttachKeyLines(snapshot, keyText);
+    std::string prevText;
+    KeyLines(L"Nioh3EngineFix-prev.log", "EngineFix-prev", 30, prevText);
+    return AttachPrevKeyLines(AttachKeyLines(snapshot, keyText), prevText, FileTimeText(L"Nioh3EngineFix-prev.log"));
 }
 
 // GH #228: enemy AI decision lines (AILOG, [Report] AiLog, aitimer120.cpp) from the minutes BEFORE the mod menu opened.

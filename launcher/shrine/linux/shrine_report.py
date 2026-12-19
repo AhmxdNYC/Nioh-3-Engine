@@ -699,10 +699,12 @@ def build_snapshot(root: Optional[str], library=None, category: str = "", origin
     if have_root:
         ini = engine_fix_ini(root)
         files = [(os.path.join(root, lib.ACTIVITY_LOG), 16000), (_ci(root, "Nioh3Engine.log"), 24000), (_ci(root, "Nioh3EngineFix.log"), 40000),
+                 (_ci(root, "Nioh3EngineFix-prev.log"), 20000),  # #292: the session before (a hang + Alt+F4 no longer loses it)
                  (_ci(root, "Nioh3EngineFix-report-latest.txt"), 30000), (_ci(root, "Nioh3EngineFix-crash-latest.txt"), 18000)]
         if ini and os.path.dirname(ini) != root:
             d = os.path.dirname(ini)
-            files += [(os.path.join(d, "Nioh3EngineFix.log"), 40000), (os.path.join(d, "Nioh3EngineFix-report-latest.txt"), 30000)]
+            files += [(os.path.join(d, "Nioh3EngineFix.log"), 40000), (os.path.join(d, "Nioh3EngineFix-prev.log"), 20000),
+                      (os.path.join(d, "Nioh3EngineFix-report-latest.txt"), 30000)]
         for p, cap in files:
             if not os.path.isfile(p) or os.path.islink(p):
                 continue

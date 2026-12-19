@@ -56,6 +56,10 @@ inline const char* SitesWhy(bool knownBuild, uint32_t missing, int nMissing) {
 // unknown build, resolves every entry so later lookups are a table read).
 void Init(uintptr_t base, bool known, void (*log)(const char*, ...));
 int Verify();  // number of entries NOT found at their expected place (known) / not resolved (unknown)
+// #292: unknown build only - an entry whose bytes now carry one of this mod's OWN boot-time hooks (PTS writes inside the
+// 1A82298 pattern before Verify runs) is resolved once from the hooked form `pattern` (the rvas.json pattern with the
+// hook's bytes in place, wildcards only on its rel32). Unique match required; true when the entry is resolved afterwards.
+bool ResolveAs(uint32_t rva, const char* pattern);
 #endif
 }  // namespace gamerva
 using gamerva::Grva;

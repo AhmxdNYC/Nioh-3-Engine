@@ -49,6 +49,39 @@ class Img:
     def sec(self, a):
         return next((nm for nm, va, vs in self.named if va <= a < va + vs), None)
 
+    def func_of(self, a):
+        """(begin, end) of the .pdata RUNTIME_FUNCTION that contains a, or None"""
+        if not hasattr(self, "_pdata"):
+            pe = struct.unpack_from("<I", self.b, 0x3C)[0]
+            va, size = struct.unpack_from("<II", self.b, pe + 24 + 112 + 3 * 8)  # IMAGE_DIRECTORY_ENTRY_EXCEPTION
+            self._pdata = [struct.unpack_from("<II", self.b, va + 12 * i) for i in range(size // 12)]
+        lo, hi = 0, len(self._pdata) - 1
+        while lo <= hi:
+            m = (lo + hi) // 2
+            b, e = self._pdata[m]
+            if a < b:
+                hi = m - 1
+            elif a >= e:
+                lo = m + 1
+            else:
+                return b, e
+        return None
+
+    def insn_start(self, a):
+        """#292: start of the instruction that contains a (linear decode from its function's .pdata start); a when unknown"""
+        f = self.func_of(a)
+        if not f:
+            return a
+        p = f[0]
+        while p <= a:
+            i = next(md.disasm(self.b[p:p + 15], p), None)
+            if i is None:
+                return a
+            if p <= a < p + i.size:
+                return p
+            p += i.size
+        return a
+
     def is_exec(self, a):
         return any(va <= a < va + vs for va, vs in self.secs)
 
@@ -138,6 +171,23 @@ class Rel:
             return q + 4 + struct.unpack_from("<i", self.O.b, q)[0]
         return None
 
+    def private_global(self, t, ot, rva, n, orva):
+        """#292 (PD 426470): a writable global that only this code reads and writes has no outside reference to compare.
+        Same meaning when, in BOTH builds, every rip-relative reference to it lies inside the dep's span, every data field of
+        the dep that points at t (NEW) points at the one same address ot (OLD), and both sit in a writable section."""
+        if self.N.sec(t) != ".data" or self.O.sec(ot) != ".data":
+            return False
+        if any(not rva <= p < rva + n for p in ds.find_refs(self.N.b, self.N.secs, t)):
+            return False
+        if any(not orva <= p < orva + n for p in ds.find_refs(self.O.b, self.O.secs, ot)):
+            return False
+        for ins, fo, kind, tt in fields(self.N.b, rva, rva + n):
+            if kind == "data" and tt == t:
+                q = orva + (fo - rva)
+                if orva + (ins.address + ins.size - rva) + struct.unpack_from("<i", self.O.b, q)[0] != ot:
+                    return False
+        return True
+
     def same_meaning(self, rva, n, orva):
         bad = []
         for ins, fo, kind, t in fields(self.N.b, rva, rva + n):
@@ -150,6 +200,8 @@ class Rel:
             else:
                 peer = self.data_peer(t, rva, rva + n)
                 if peer is None and self.N.sec(t) == ".rdata" and self.O.sec(ot) == ".rdata" and self.N.b[t:t + 16] == self.O.b[ot:ot + 16]:
+                    peer = ot
+                if peer is None and self.private_global(t, ot, rva, n, orva):
                     peer = ot
             if peer != ot:
                 bad.append("%s %X -> %X (expected %s)" % (kind, t, ot, "?" if peer is None else "%X" % peer))
@@ -176,16 +228,20 @@ def derive(rel, deps, d):
                 if kind == "data" and t == rva:
                     return {"anchor": "0x%X" % ins.address, "disp_off": ins.disp_offset, "insn_len": ins.size}, None
         return None, "data dep without a code dep that references it"
-    if insns(rel.N.b, rva, rva + len(b)) is None:
+    # #292 (RD E82CC): a dep may start inside an instruction (its first byte is the tail of the one before); decode, mask
+    # and compare from that instruction's start so its operand fields are seen for what they are
+    s = rel.N.insn_start(rva)
+    lead = rva - s
+    if insns(rel.N.b, s, rva + len(b)) is None:
         return None, "not decodable"
-    got = rel.pattern(rva, len(b))
+    got = rel.pattern(s, lead + len(b))
     if not got:
         return None, "no pattern unique in both builds"
     pat, poff, orva = got
-    bad = rel.same_meaning(rva, len(b), orva)
+    bad = rel.same_meaning(s, lead + len(b), orva)
     if bad:
         return None, "meaning differs on the other build: " + "; ".join(bad)
-    return {"pattern": ds.to_str(pat), "poff": poff}, None
+    return {"pattern": ds.to_str(pat), "poff": poff + lead}, None
 
 
 def image_base(img):
@@ -219,6 +275,44 @@ def derive_vptr(rel, s):
             return None, "slot is not the only pointer to the function"
         return {"pattern": ds.to_str(pat), "offset": 0}, None
     return None, "no unique function pattern"
+
+
+def site_hit(img, s):
+    """match start of site s's pattern in img (unique) or None"""
+    h = img.count(ds_pat(s["pattern"]))
+    return h[0] if len(h) == 1 else None
+
+
+def ds_pat(p):
+    return [None if t.startswith("?") else int(t, 16) for t in p.split()]
+
+
+def derive_callee(rel, deps, s):
+    """#292: a call / jmp site whose cave checks the original callee ("callee") gets that function's own pattern when no
+    pattern-backed dep of the group sits at it. Written only when the function pattern is unique in both builds AND the
+    site's rel32 on the other build reaches exactly that match. (fields, None) / (None, why) / ({}, None) = not needed"""
+    t = int(s["callee"], 16)
+    if any(d["group"] == s["group"] and int(d["rva"], 16) == t and "pattern" in d for d in deps):
+        return {}, None  # the mod finds it through the dep (patcher::ExpectedCallee)
+    hn, ho = site_hit(rel.N, s), site_hit(rel.O, s)
+    if hn is None or ho is None:
+        return None, "site pattern not unique"
+    at = int(s.get("call_at", 0)) + int(s["offset"])
+    def tgt(img, h):
+        a = h + at
+        return a + 5 + struct.unpack_from("<i", img.b, a + 1)[0] if img.b[a] in (0xE8, 0xE9) else None
+    if tgt(rel.N, hn) != t:
+        return None, "site does not reach the callee on 3.00.02"
+    ot = tgt(rel.O, ho)
+    for n in range(16, 161, 8):
+        pat = ds.wild_mask(rel.N.b, t, n)
+        if not pat or sum(b is not None for b in pat) < 12 or rel.N.count(pat) != [t]:
+            continue
+        got = rel.O.count(pat)
+        if got != [ot]:
+            return None, "callee pattern does not match the other build's call target (%s vs %X)" % (got, ot or 0)
+        return {"callee_pattern": ds.to_str(pat)}, None
+    return None, "no unique callee pattern"
 
 
 def main(argv):
@@ -258,6 +352,14 @@ def main(argv):
         if add:
             st.update(add)
         print("vptr %-6s %9s %s" % (st["id"], st["rva"], "OK" if add else "SKIP " + why))
+    for st in doc["sites"]:  # #292: expected callees by their own pattern on other builds
+        if st["kind"] not in ("call", "jmp") or "callee" not in st or (groups and st["group"] not in groups):
+            continue
+        st.pop("callee_pattern", None)
+        add, why = derive_callee(rel, deps, st)
+        if add:
+            st.update(add)
+        print("callee %-6s %9s %s" % (st["id"], st["callee"], "OK" if add else "via dep" if add == {} else "SKIP " + why))
     if "--write" in argv:
         path.write_text(json.dumps(doc, indent=2, ensure_ascii=False), encoding="utf-8", newline="\n")
         print("patches.json updated")
