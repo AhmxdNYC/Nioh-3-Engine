@@ -285,7 +285,7 @@ int main() {
   // Mods tab: user-facing packs grouped cleanly (internal helpers hidden); Foo listed with version; Left writes [Mods] Foo=0
   g_pages.Reset();g_sel=kModsTabRow;Change(kModsTabRow,0);CHECK(g_pages.page==pModsList&&CurrentTab()==kModsTabRow);
   int fi=-1;for(int i=0;i<(int)modtabs::g_names.size();++i)if(modtabs::g_names[i]=="Foo")fi=i;
-  CHECK(fi>=0&&modtabs::g_names.size()==16&&modtabs::g_vers[fi]=="0.3"&&modtabs::g_disp[fi]=="Foo Mod");
+  CHECK(fi>=0&&modtabs::g_names.size()==17&&modtabs::g_vers[fi]=="0.3"&&modtabs::g_disp[fi]=="Foo Mod");
   {int si=-1,ci=-1,hi=-1;for(int i=0;i<(int)modtabs::g_names.size();++i){if(modtabs::g_names[i]=="StyleMeter")si=i;if(modtabs::g_names[i]=="CamKi")ci=i;if(modtabs::g_names[i]=="DarkRealm")hi=i;}
    CHECK(si>=0&&std::string(modtabs::Disp(si))=="Style Meter"&&ci>=0&&std::string(modtabs::Disp(ci))=="Camera Customization"&&hi<0);}
   Change(kModsOnFirst+fi,-1);CHECK(GetPrivateProfileIntW(L"Mods",L"Foo",-1,(d+L"Nioh3Engine.ini").c_str())==0&&modtabs::g_on[fi]==0);
