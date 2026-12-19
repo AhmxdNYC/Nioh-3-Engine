@@ -32,6 +32,7 @@ import shrine_lib as lib  # noqa: E402
 import shrine_settings as settings_mod  # noqa: E402
 import shrine_keybinds as keybinds_mod  # noqa: E402
 import shrine_launch as launch_mod  # noqa: E402
+import shrine_report as report_mod  # noqa: E402
 
 
 def steam_launch() -> None:
@@ -49,6 +50,7 @@ def steam_launch() -> None:
 class ForgeState:
     def __init__(self, settings_file: str, initial_root: Optional[str] = None, discover: bool = True):
         self.settings_file = settings_file
+        self.last_launch: Optional[Dict[str, Any]] = report_mod.load_state(settings_file)
         self.library: Optional[lib.Library] = None
         self.settings_store: Optional[settings_mod.SettingsStore] = None
         self.keybind_store: Optional[keybinds_mod.KeybindStore] = None
@@ -97,7 +99,31 @@ class ForgeState:
         return (f"Fixed: two ASI loaders. Kept {kept}, parked {', '.join(parked)} as *.shrine-off "
                 "(rename it back to undo).")
 
+    def launch_summary(self) -> str:
+        st = self.last_launch
+        if not st:
+            return ""
+        if self.library and (not report_mod.is_final(st) or not st.get("result_logged")
+                             or len(st.get("crashes_logged", [])) < len(st.get("crashes", []))
+                             or __import__("time").time() - report_mod._parse_iso(st.get("started_utc", "")) < report_mod.CRASH_WATCH):  # noqa: SLF001
+            try:
+                report_mod.tick(self.settings_file, self.library.root, st)
+            except Exception:  # noqa: BLE001
+                pass
+        return st.get("summary", "")
+
+    def log(self, action: str, detail: str) -> None:
+        report_mod.log(self.library.root if self.library else None, action, detail)
+
     def snapshot(self) -> Dict[str, Any]:
+        snap = self._snapshot_plain()
+        try:
+            snap["last_launch"] = self.launch_summary()
+        except Exception:  # noqa: BLE001
+            snap["last_launch"] = ""
+        return snap
+
+    def _snapshot_plain(self) -> Dict[str, Any]:
         with self.lock:
             notice = ""
             if self.library and self.auto_fix_loader and not settings_mod.is_game_running():
@@ -290,8 +316,12 @@ footer{position:fixed;bottom:0;left:0;right:0;background:var(--header);border-to
   </div>
 </div>
 <footer>
-  <div id="status" class="muted">Ready.</div>
+  <div style="min-width:0;flex:1">
+    <div id="status" class="muted">Ready.</div>
+    <div id="lastLaunchRow" class="muted hidden" style="font-size:12px;margin-top:3px"><span id="lastLaunch"></span> <a href="#" onclick="showLastLaunch();return false" style="color:var(--accent)">what loaded</a></div>
+  </div>
   <div style="display:flex;gap:8px;">
+    <button onclick="openReport('footer Report issue button')">Report issue</button>
     <button id="toggleAllBtn" onclick="toggleAll()">Disable all mods</button>
     <button onclick="openLaunchWith()" title="How Launch Nioh 3 starts the game">Launch with…</button>
     <button class="primary" onclick="launchGame()">Launch Nioh 3</button>
@@ -316,8 +346,51 @@ footer{position:fixed;bottom:0;left:0;right:0;background:var(--header);border-to
     <button class="primary" onclick="saveLaunchWith()">Save</button>
   </div>
 </div>
+<div id="reportPanel" class="hidden" style="position:fixed;left:50%;top:6vh;transform:translateX(-50%);width:min(640px,94vw);background:var(--panel);border:1px solid var(--edge-hi);border-radius:8px;padding:14px;z-index:30">
+  <div style="margin-bottom:6px"><strong style="color:var(--fg)">Report a problem</strong> <span class="muted">— goes straight to the mod team, like the Report box in the game's mod menu</span></div>
+  <select id="repCat"></select>
+  <div class="muted" style="margin-top:8px">What went wrong? (what you did, what you expected, what happened)</div>
+  <textarea id="repText" maxlength="900" style="width:100%;height:120px"></textarea>
+  <div class="muted" style="margin-top:6px">Contact (optional: Discord or Nexus name)</div>
+  <input id="repContact" maxlength="80" style="width:100%">
+  <label style="display:block;margin-top:8px"><input type="checkbox" id="repShare" checked> Attach logs and diagnostics (needed to send). Your user name, PC name and Steam id are removed.</label>
+  <div id="repIncluded" class="muted" style="margin-top:8px;font-size:12px"></div>
+  <div id="repStatus" class="muted" style="margin-top:8px"></div>
+  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">
+    <button onclick="document.getElementById('reportPanel').classList.add('hidden')">Close</button>
+    <button class="primary" id="repSend" onclick="sendReport()">Send</button>
+  </div>
+</div>
+<div id="launchPanel" class="hidden" style="position:fixed;left:50%;top:6vh;transform:translateX(-50%);width:min(820px,96vw);background:var(--panel);border:1px solid var(--edge-hi);border-radius:8px;padding:14px;z-index:30">
+  <pre id="launchDetails" style="max-height:70vh;overflow:auto;white-space:pre;font-size:12px"></pre>
+  <div style="display:flex;justify-content:flex-end"><button onclick="document.getElementById('launchPanel').classList.add('hidden')">Close</button></div>
+</div>
 <script>
 const TOKEN = __TOKEN__;
+let REP_ORIGIN = '';
+async function openReport(button){
+  REP_ORIGIN = button;
+  const sel = document.getElementById('repCat');
+  const d = await api('/api/report_open', {button});
+  sel.innerHTML=''; (d.categories||[]).forEach(c=>{const o=document.createElement('option'); o.textContent=c; sel.appendChild(o);});
+  document.getElementById('repStatus').textContent=''; document.getElementById('repSend').disabled=false;
+  document.getElementById('repIncluded').textContent = d.preview || '';
+  document.getElementById('reportPanel').classList.remove('hidden');
+}
+async function sendReport(){
+  const b = document.getElementById('repSend'); b.disabled = true;
+  document.getElementById('repStatus').textContent = 'Sending (report, then the logs bundle)...';
+  const d = await api('/api/report', {button: REP_ORIGIN, category: document.getElementById('repCat').value, text: document.getElementById('repText').value,
+    contact: document.getElementById('repContact').value, share: document.getElementById('repShare').checked,
+    preview: document.getElementById('repIncluded').textContent});
+  document.getElementById('repStatus').textContent = d.report_status || d.error || '';
+  if (!d.report_ok) b.disabled = false;
+}
+async function showLastLaunch(){
+  const d = await api('/api/last_launch', {});
+  document.getElementById('launchDetails').textContent = d.details || 'No launch from Mod Forge recorded yet.';
+  document.getElementById('launchPanel').classList.remove('hidden');
+}
 let STATE = null, CUR_TAB = 'mods', SHOWN_NOTICE = '';
 async function api(path, body) {
   const r = await fetch(path, {method: body ? 'POST' : 'GET', headers: {'X-Forge-Token': TOKEN, 'Content-Type': 'application/json'}, body: body ? JSON.stringify(body) : undefined});
@@ -337,6 +410,9 @@ function showTab(t){
 }
 function render(){
   if (!STATE) return;
+  const ll = STATE.last_launch || '';
+  document.getElementById('lastLaunchRow').classList.toggle('hidden', !ll);
+  document.getElementById('lastLaunch').textContent = ll;
   document.getElementById('rootLbl').textContent = STATE.root || 'No Nioh 3 folder selected';
   document.getElementById('rootInput').value = STATE.root || '';
   document.getElementById('autoFixBtn').textContent = 'Auto-fix ASI / dinput8: ' + (STATE.auto_fix_loader ? 'On' : 'Off');
@@ -680,6 +756,7 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
                     if not mod:
                         raise lib.ShrineError("Mod not found.")
                     now = state.library.toggle(mod)
+                    state.log("FEATURE_TOGGLE" if mod.is_feature else "MOD_TOGGLE", mod.name + " -> " + ("ON" if now else "OFF"))
                     msg = f"{mod.shown_name} turned {'On' if now else 'Off'}."
                 elif path == "/api/enable_at_start":
                     assert state.library is not None
@@ -702,6 +779,7 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
                     if not mod:
                         raise lib.ShrineError("Mod not found.")
                     removed = state.library.delete(mod, delete_config=del_cfg)
+                    state.log("MOD_DELETE", mod.name + " removed=" + ",".join(removed))
                     msg = f"Deleted {mod.shown_name} ({', '.join(removed)})."
                 elif path == "/api/toggle_all":
                     assert state.library is not None
@@ -712,6 +790,7 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
                         if (any_on and m.enabled) or (not any_on and not m.enabled):
                             state.library.toggle(m)
                             changed += 1
+                    state.log("TOGGLE_ALL_MODS", ("ALL_OFF" if any_on else "ALL_ON") + " count=" + str(changed))
                     msg = f"{'Disabled' if any_on else 'Enabled'} {changed} mod(s)."
                 elif path == "/api/toggle_pack":
                     assert state.library is not None
@@ -745,6 +824,7 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
                     if not item:
                         raise lib.ShrineError("Setting not found.")
                     res = state.settings_store.set_value(item, val)
+                    state.log("SETTING_CHANGE", sid + "=" + val + " -> " + str(res.message))
                     msg = res.message
                 elif path == "/api/keybinds/resolve":
                     assert state.keybind_store is not None
@@ -764,7 +844,14 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
                             p = os.path.join(td, fn)
                             Path(p).write_bytes(raw)
                             paths.append(p)
+                        state.log("DROP", str(len(paths)) + " item(s) (upload): " + ", ".join(
+                            os.path.basename(p) + " (%d KB)" % (os.path.getsize(p) // 1024) for p in paths[:20]))
                         ok, errs = state.library.import_paths(paths, auto_fix_loader=state.auto_fix_loader)
+                        for e in errs[:30]:
+                            state.log("IMPORT_REJECT", e)
+                        for n in (getattr(state.library, "soft_notes", None) or [])[:30]:
+                            state.log("IMPORT_SKIP", n)
+                        state.log("IMPORT_RESULT", "ok=" + str(len(ok)) + " errors=" + str(len(errs)) + (" imported=" + ",".join(ok[:10]) if ok else ""))
                         notes = getattr(state.library, "pack_notes", None) or []
                         msg = (notes[0] if (notes and not errs) else (f"Imported {len(ok)} mod(s)." + (f" Skipped: {errs[0]}" if errs else ""))) \
                             + lib.soft_note_suffix(state.library)
@@ -785,8 +872,36 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
                         raise lib.ShrineError("The folder list changed. Refresh it and try again.")
                     msg = lib.open_location(locs[idx])
                 elif path == "/api/launch":
-                    msg = launch_mod.launch(launch_mod.load(state.settings_file), steam_launch,
-                                            is_running=settings_mod.is_game_running)
+                    cfg = launch_mod.load(state.settings_file)
+                    try:
+                        msg = launch_mod.launch(cfg, steam_launch, is_running=settings_mod.is_game_running)
+                    except Exception as e:  # noqa: BLE001
+                        state.log("LAUNCH_FAILED", str(e))
+                        raise
+                    if state.library:
+                        state.last_launch = report_mod.begin_launch(
+                            state.settings_file, state.library.root, {"steam": "Steam", "custom": "Custom command"}.get(cfg.method, cfg.method), False,
+                            [m.name for m in state.library.read() if m.enabled])
+                elif path == "/api/last_launch":
+                    st = state.last_launch
+                    if st and state.library:
+                        report_mod.evaluate(state.library.root, st)
+                    extra["details"] = report_mod.scrub(st.get("summary", "") + "\n\n" + "\n".join(st.get("details", []))) if st else ""
+                    state.log("LAUNCH_DETAILS_OPEN", st.get("summary", "") if st else "none")
+                elif path == "/api/report_open":
+                    origin = "Report a problem window (" + str(body.get("button", "Report issue button"))[:60] + ")"
+                    state.log("REPORT_OPEN", origin)
+                    extra["categories"] = report_mod.CATEGORIES
+                    extra["preview"] = report_mod.prepare(state.library.root if state.library else None, state.library, "", origin,
+                                                          state.settings_file)["preview"]
+                elif path == "/api/report":
+                    origin = "Report a problem window (" + str(body.get("button", "Report issue button"))[:60] + ")"
+                    res = report_mod.send(state.library.root if state.library else None, state.library, str(body.get("category", "")),
+                                          str(body.get("text", "")), str(body.get("contact", "")), bool(body.get("share")), origin,
+                                          str(body.get("preview", "")) or None, state.settings_file)
+                    extra["report_ok"] = bool(res.get("ok"))
+                    extra["report_status"] = res.get("status", "")
+                    msg = res.get("status", "")
                 elif path == "/api/launch_with":
                     # {"preview": true, ...fields} only works out the status/hint lines; nothing is saved.
                     preview = bool(body.get("preview"))
@@ -804,6 +919,7 @@ def create_server(state: ForgeState, port: int = 0) -> tuple[ThreadingHTTPServer
                     return
                 self._send_json(200, dict({"ok": True, "message": msg, "state": state.snapshot()}, **extra))
             except Exception as exc:
+                state.log("ERROR", path + ": " + type(exc).__name__ + ": " + str(exc))
                 self._send_json(400, {"error": str(exc), "state": state.snapshot()})
 
     srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)

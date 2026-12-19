@@ -19,6 +19,7 @@ import re
 import stat
 import struct
 import sys
+import threading
 import time
 import uuid
 import zipfile
@@ -3035,20 +3036,69 @@ def inspect_mod_compat(root: str, mods: List[Mod]) -> CompatReport:
     return report
 
 
+ACTIVITY_LOG = "shrine-activity.log"
+ACTIVITY_MAX_BYTES = 512 * 1024
+ACTIVITY_SAME_PER_MIN = 3      # the same ACTION + detail at most 3 times a minute
+ACTIVITY_LINES_PER_MIN = 120   # and at most 120 lines a minute in all
+_activity_clock = time.monotonic
+_activity_recent: List[tuple] = []        # (t, key) of the lines written in the last minute
+_activity_dropped = [0]
+_activity_lock = threading.Lock()
+
+
+def _activity_allowed(key: str) -> bool:
+    now = _activity_clock()
+    while _activity_recent and now - _activity_recent[0][0] >= 60.0:
+        _activity_recent.pop(0)
+    if len(_activity_recent) >= ACTIVITY_LINES_PER_MIN:
+        return False
+    if sum(1 for _t, k in _activity_recent if k == key) >= ACTIVITY_SAME_PER_MIN:
+        return False
+    _activity_recent.append((now, key))
+    return True
+
+
 def log_activity(root: str, action: str, detail: str) -> None:
-    """Append one line to <game>/shrine-activity.log (same file and format as the Windows Mod Forge). Fail-soft."""
+    """Append one line to <game>/shrine-activity.log (same file and format as the Windows Mod Forge: UTC time, [ACTION],
+    scrubbed one-line detail). Size-capped (512 KB, then .old) and rate-limited; dropped lines are counted in one
+    [LOG_THROTTLED] line. Fail-soft."""
     try:
-        path = os.path.join(root, "shrine-activity.log")
-        if not os.path.isdir(root) or _is_link(path):
+        if not root or not os.path.isdir(root):
             return
-        if os.path.isfile(path) and os.path.getsize(path) >= 512 * 1024:
-            os.replace(path, path + ".old")
-        line = (time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime()) + " [" + (action or "EVENT").strip().upper() + "] "
-                + " ".join((detail or "").split())[:500] + "\n")
-        with open(path, "a", encoding="utf-8") as fh:
-            fh.write(line)
+        path = os.path.join(root, ACTIVITY_LOG)
+        if _is_link(path) or _is_link(root):
+            return
+        act = (action or "EVENT").strip().upper() or "EVENT"
+        text = " ".join(_scrub_line(detail or "").split())
+        if len(text) > 500:
+            text = text[:500] + "..."
+        with _activity_lock:
+            if not _activity_allowed(act + "|" + text):
+                _activity_dropped[0] += 1
+                return
+            stamp = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime())
+            lines = ""
+            if _activity_dropped[0]:
+                lines += stamp + " [LOG_THROTTLED] " + str(_activity_dropped[0]) + " lines dropped\n"
+                _activity_dropped[0] = 0
+            lines += stamp + " [" + act + "] " + text + "\n"
+            if os.path.isfile(path) and os.path.getsize(path) >= ACTIVITY_MAX_BYTES:
+                old = path + ".old"
+                if not _is_link(old):
+                    os.replace(path, old)
+            with open(path, "a", encoding="utf-8") as fh:
+                fh.write(lines)
     except OSError:
         pass
+
+
+def _scrub_line(text: str) -> str:
+    """Activity-log scrub (shrine_report.scrub when importable; it removes user and PC names and home paths)."""
+    try:
+        import shrine_report  # noqa: WPS433 (late import: shrine_report imports this module)
+        return shrine_report.scrub(text)
+    except Exception:  # noqa: BLE001
+        return text
 
 
 def fix_duplicate_loaders(root: str) -> tuple:

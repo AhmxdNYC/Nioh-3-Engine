@@ -893,6 +893,10 @@
               <TextBlock Name="DetailsToggle" Text="Details" Foreground="#969086" FontSize="12" Cursor="Hand" Margin="12,0,0,0" VerticalAlignment="Center"/>
             </WrapPanel>
           </DockPanel>
+          <WrapPanel Name="LastLaunchRow" Orientation="Horizontal" Visibility="Collapsed" Margin="0,6,0,0">
+            <TextBlock Name="LastLaunchText" Foreground="#8A847A" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" ToolTip="What the mod loader, the mods' own logs and the crash folders said after the last launch from Mod Forge"/>
+            <TextBlock Name="LastLaunchDetails" Text="What loaded" Foreground="#969086" FontSize="12" Cursor="Hand" Margin="12,0,0,0" VerticalAlignment="Center" TextDecorations="Underline"/>
+          </WrapPanel>
           <StackPanel Name="DetailsBody" Visibility="Collapsed" Margin="0,8,0,0">
             <TextBlock Name="Folder" FontFamily="Consolas" FontSize="12" TextWrapping="Wrap" Foreground="#8A847A" Text="No folder yet"/>
             <Button Name="Refresh" Content="Refresh" HorizontalAlignment="Left" Margin="0,6,0,0" Padding="12,5" FontSize="12.5"/>

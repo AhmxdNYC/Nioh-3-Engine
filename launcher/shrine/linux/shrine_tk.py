@@ -36,6 +36,7 @@ import shrine_lib as lib  # noqa: E402
 import shrine_settings as settings_mod  # noqa: E402
 import shrine_keybinds as keybinds_mod  # noqa: E402
 import shrine_launch as launch_mod  # noqa: E402
+import shrine_report as report_mod  # noqa: E402
 
 try:  # optional native drag and drop
     from tkinterdnd2 import DND_FILES, TkinterDnD  # type: ignore
@@ -82,6 +83,17 @@ def pick_font(root: tk.Misc, wanted: List[str], fallback: str) -> str:
     return fallback
 
 
+CLICK_HOOK: Optional[Callable[[object], None]] = None   # ShrineApp logs every InkButton click (UI_CLICK)
+
+
+def _item_name(obj) -> str:
+    for attr in ("label", "title", "name", "key", "id"):
+        v = getattr(obj, attr, None)
+        if v:
+            return str(v)
+    return str(obj)[:80]
+
+
 class InkButton(tk.Label if HAS_TK else object):
     """Flat lacquer button with a gold hairline; a real control (keyboard + mouse)."""
 
@@ -115,6 +127,11 @@ class InkButton(tk.Label if HAS_TK else object):
 
     def invoke(self):
         if self.enabled and self.command:
+            if CLICK_HOOK is not None:
+                try:
+                    CLICK_HOOK(self)
+                except Exception:  # noqa: BLE001 (logging never blocks a click)
+                    pass
             return self.command()
 
 
@@ -172,6 +189,10 @@ class ShrineApp:
         self.keybinds_search_var = tk.StringVar(value="")
         self.keybind_rows: List[dict] = []
         self._live_poll_id: Optional[str] = None
+        self.last_launch: Optional[dict] = report_mod.load_state(settings)
+        self._launch_poll_id: Optional[str] = None
+        global CLICK_HOOK
+        CLICK_HOOK = self._log_click
 
         root.title("Nioh 3 Mod Forge")
         root.configure(bg=INK)
@@ -189,10 +210,13 @@ class ShrineApp:
         self._build()
         self._enable_dnd()
         self.refresh()
+        self._show_launch_line()
         if initial_root:
             self._run(lambda: self.select(initial_root, persist=False))
         elif discover:
             self._run(self._discover)
+        if self.last_launch and (not report_mod.is_final(self.last_launch) or not self.last_launch.get("result_logged")):
+            self._launch_poll()
 
     # ---- layout ------------------------------------------------------------
     def _build(self):
@@ -399,11 +423,20 @@ class ShrineApp:
         self.toggle_all_btn = InkButton(foot_inner, "Disable all mods", self.toggle_all_mods,
                                         font=self.f_small, padx=12, pady=8)
         self.toggle_all_btn.pack(side="right", padx=(6, 0), pady=12)
+        self.report_btn = InkButton(foot_inner, "Report issue", lambda: self.open_report("footer Report issue button"),
+                                    font=self.f_small, padx=12, pady=8)
+        self.report_btn.pack(side="right", padx=(6, 0), pady=12)
         self.clash_seal = tk.Label(foot_inner, text="", bg=BAR, fg=PAPER, font=self.f_tag, padx=10, pady=6,
                                    highlightthickness=1, highlightbackground=GOLD, wraplength=360, justify="left")
         self.status = tk.Label(foot_inner, text="Toggles apply the next time the game starts.", bg=LACQUER,
                                fg=ASH, font=self.f_body, anchor="w", justify="left", wraplength=480)
         self.status.pack(side="left", padx=(14, 0), fill="x", expand=True)
+        self.launch_line = tk.Frame(body, bg=LACQUER)
+        self.launch_text = tk.Label(self.launch_line, text="", bg=LACQUER, fg=ASH, font=self.f_small, anchor="w", justify="left", wraplength=760)
+        self.launch_text.pack(side="left", padx=(14, 0))
+        self.launch_link = tk.Label(self.launch_line, text="what loaded ▸", bg=LACQUER, fg=GOLD_DIM, font=self.f_small, cursor="hand2")
+        self.launch_link.pack(side="left", padx=(10, 0))
+        self.launch_link.bind("<Button-1>", lambda e: self._run(self.show_launch_details))
 
     def _draw_rail(self, c: tk.Canvas):
         c.delete("all")
@@ -442,6 +475,7 @@ class ShrineApp:
         try:
             fn()
         except Exception as e:  # every refusal ends up in the status line
+            self._log("ERROR", type(e).__name__ + ": " + str(e))
             self._say(str(e))
 
     def _discover(self):
@@ -473,6 +507,7 @@ class ShrineApp:
         self.refresh_settings()
         self._reload_keybinds_safe()
         self.update_live_badge()
+        self._log("SELECT_FOLDER", "mods=" + str(len(cand.read())) + " persist=" + str(persist))
         self._say("Changes apply the next time the game starts.")
 
     def _style_tabs(self):
@@ -642,6 +677,7 @@ class ShrineApp:
     def _apply_setting(self, item: settings_mod.SettingItem, new_value: str):
         def go():
             res = self.settings_store.set_value(item, new_value)
+            self._log("SETTING_CHANGE", _item_name(item) + "=" + str(new_value) + " -> " + str(getattr(res, "message", "")))
             self.refresh_settings()
             self._reload_keybinds_safe()
             self.update_live_badge()
@@ -896,6 +932,8 @@ class ShrineApp:
 
         def go():
             res = self.keybind_store.rebind_keyboard(entry, vk, ctrl, shift, alt)
+            self._log("KEYBIND_CHANGE", _item_name(entry) + " -> vk " + str(vk) + (" ctrl" if ctrl else "") + (" shift" if shift else "") + (" alt" if alt else "")
+                      + "; " + str(getattr(res, "message", "")))
             self.refresh_keybinds()
             self.update_live_badge()
             self._say(res.message)
@@ -909,6 +947,7 @@ class ShrineApp:
 
         def go():
             res = self.keybind_store.rebind_gamepad(entry, raw_value)
+            self._log("KEYBIND_CHANGE", _item_name(entry) + " -> pad " + str(raw_value) + "; " + str(getattr(res, "message", "")))
             self.refresh_keybinds()
             self._say(res.message)
         self._run(go)
@@ -919,6 +958,7 @@ class ShrineApp:
 
         def go():
             res = self.keybind_store.reset_entry(entry)
+            self._log("KEYBIND_RESET", _item_name(entry))
             self.refresh_keybinds()
             self.update_live_badge()
             self._say(res.message)
@@ -930,6 +970,7 @@ class ShrineApp:
 
         def go():
             res = self.keybind_store.auto_resolve_conflicts()
+            self._log("KEYBIND_AUTORESOLVE", str(getattr(res, "message", "")))
             self.refresh_keybinds()
             self.update_live_badge()
             self._say(res.message)
@@ -1029,7 +1070,22 @@ class ShrineApp:
         if not self.library:
             self._say("Choose the game folder before importing mods.")
             return
-        ok, errors = self.library.import_paths(paths, auto_fix_loader=self.auto_fix_loader)
+        self._log("DROP", str(len(paths)) + " item(s): " + ", ".join(
+            (os.path.basename(p.rstrip("/\\")) + ("/" if os.path.isdir(p) else " (%d KB)" % (os.path.getsize(p) // 1024) if os.path.isfile(p) else " (missing)"))
+            for p in paths[:20]) + (", ..." if len(paths) > 20 else "") + "; auto-fix " + ("on" if self.auto_fix_loader else "off"))
+        try:
+            ok, errors = self.library.import_paths(paths, auto_fix_loader=self.auto_fix_loader)
+        except Exception as e:  # noqa: BLE001
+            self._log("IMPORT_REJECT", type(e).__name__ + ": " + str(e))
+            raise
+        for e in errors[:30]:
+            self._log("IMPORT_REJECT", e)
+        for n in (getattr(self.library, "soft_notes", None) or [])[:30]:
+            self._log("IMPORT_SKIP", n)
+        for n in (getattr(self.library, "pack_notes", None) or [])[:10]:
+            self._log("IMPORT_NOTE", n)
+        self._log("IMPORT_RESULT", "ok=" + str(len(ok)) + " errors=" + str(len(errors)) + " skipped/notes="
+                  + str(len(getattr(self.library, "soft_notes", None) or [])) + (" imported=" + ",".join(ok[:10]) if ok else ""))
         self._run(self.refresh)
         self._reload_keybinds_safe()
         notes = getattr(self.library, "pack_notes", None) or []
@@ -1074,6 +1130,7 @@ class ShrineApp:
     def toggle(self, mod: lib.Mod):
         def go():
             now = self.library.toggle(mod)
+            self._log("FEATURE_TOGGLE" if mod.is_feature else "MOD_TOGGLE", mod.name + " -> " + ("ON" if now else "OFF"))
             self.refresh()
             self._reload_keybinds_safe()
             label = mod.shown_name
@@ -1122,6 +1179,7 @@ class ShrineApp:
 
         def go():
             removed = self.library.delete(mod, delete_config=delete_config)
+            self._log("MOD_DELETE", mod.name + " removed=" + ",".join(removed))
             self.refresh()
             self._reload_keybinds_safe(reload_settings=True)
             self._say(f"Deleted {mod.shown_name} ({', '.join(removed)}).")
@@ -1135,6 +1193,7 @@ class ShrineApp:
 
         def go():
             self.library.set_title(mod.name, title)
+            self._log("MOD_RENAME", mod.name + " -> " + title.strip())
             self.refresh()
             self._say(("Named " + title.strip() + ". ") if title.strip() else "Name cleared. ")
         self._run(go)
@@ -1289,6 +1348,7 @@ class ShrineApp:
                     changed += 1
             self.refresh()
             self._reload_keybinds_safe()
+            self._log("TOGGLE_ALL_MODS", ("ALL_OFF" if any_on else "ALL_ON") + " count=" + str(changed))
             self._say(f"Disabled {changed} mod(s)." if any_on else f"Enabled {changed} mod(s).")
         self._run(go)
 
@@ -1300,12 +1360,180 @@ class ShrineApp:
     def launch(self):
         def go():
             clashes = self.library.clashes() if self.library else []
-            said = self.launcher()
+            try:
+                said = self.launcher()
+            except Exception as e:  # noqa: BLE001
+                self._log("LAUNCH_FAILED", str(e))
+                raise
+            self._begin_launch_watch()
             if clashes:
                 self._say("Launching anyway. Clashing mods: " + "; ".join(m.clash_text for m in clashes))
             else:
                 self._say((said or "Launch requested through Steam.") + " The crests that are lit now are what this start loads.")
         self._run(go)
+
+    # ---- activity log, last launch, report ----------------------------------
+    def _log(self, action: str, detail: str) -> None:
+        report_mod.log(self.library.root if self.library else None, action, detail)
+
+    def _log_click(self, btn) -> None:
+        try:
+            win = btn.winfo_toplevel()
+            where = "main" if win is self.root else (win.title() or "dialog")
+            label = str(btn.cget("text"))
+        except Exception:  # noqa: BLE001
+            where, label = "?", "?"
+        self._log("UI_CLICK", where + ": " + label)
+
+    def _begin_launch_watch(self) -> None:
+        if not self.library:
+            return
+        cfg = launch_mod.load(self.settings)
+        method = str(getattr(cfg, "method", "") or (cfg.get("method", "") if isinstance(cfg, dict) else "") or "steam")
+        method = {"steam": "Steam", "custom": "Custom command"}.get(method.lower(), method)
+        enabled = [m.name for m in self.library.read() if m.enabled]
+        self.last_launch = report_mod.begin_launch(self.settings, self.library.root, method, False, enabled)
+        self._show_launch_line()
+        self._launch_poll()
+
+    def _launch_poll(self) -> None:
+        if self._launch_poll_id:
+            try:
+                self.root.after_cancel(self._launch_poll_id)
+            except Exception:  # noqa: BLE001
+                pass
+            self._launch_poll_id = None
+        if not self.last_launch or not self.library:
+            return
+        keep = True
+        try:
+            keep = report_mod.tick(self.settings, self.library.root, self.last_launch)
+        except Exception:  # noqa: BLE001
+            pass
+        self._show_launch_line()
+        if keep:
+            self._launch_poll_id = self.root.after(3000, self._launch_poll)
+
+    def _show_launch_line(self) -> None:
+        st = self.last_launch
+        if not st or not st.get("summary"):
+            self.launch_line.pack_forget()
+            return
+        bad = bool(st.get("failed") or st.get("crashes")) or st.get("status") in ("no-loader-log", "incomplete")
+        self.launch_text.configure(text=st["summary"], fg=AMBER if bad else ASH)
+        if not self.launch_line.winfo_ismapped():
+            self.launch_line.pack(side="bottom", fill="x", after=self.footer)
+
+    def launch_details_text(self) -> str:
+        st = self.last_launch
+        if not st:
+            return "No launch from Mod Forge recorded yet."
+        if self.library:
+            report_mod.evaluate(self.library.root, st)
+        return report_mod.scrub(st.get("summary", "") + "\n\n" + "\n".join(st.get("details", [])))
+
+    def show_launch_details(self) -> None:
+        text = self.launch_details_text()
+        self._log("LAUNCH_DETAILS_OPEN", (self.last_launch or {}).get("summary", ""))
+        top = tk.Toplevel(self.root, bg=PANEL)
+        top.title("Last launch - what loaded")
+        top.transient(self.root)
+        box = tk.Text(top, bg=INK, fg=PAPER, font=("DejaVu Sans Mono", 10), wrap="none", width=110, height=30, highlightthickness=0)
+        box.insert("1.0", text)
+        box.configure(state="disabled")
+        box.pack(fill="both", expand=True, padx=12, pady=(12, 6))
+        bar = tk.Frame(top, bg=PANEL)
+        bar.pack(fill="x", padx=12, pady=(0, 12))
+
+        def copy():
+            self.root.clipboard_clear()
+            self.root.clipboard_append(text)
+        InkButton(bar, "Close", top.destroy, font=self.f_body).pack(side="right")
+        InkButton(bar, "Copy", copy, font=self.f_body).pack(side="right", padx=8)
+        top.bind("<Escape>", lambda e: top.destroy())
+
+    def open_report(self, button: str = "Report issue button") -> None:
+        """Report window (same flow as Windows ToolsView.ReportIssueOrCrash): text, category, contact, consent, preview, Send."""
+        import threading
+        root_dir = self.library.root if self.library else None
+        origin = "Report a problem window (" + button + ")"
+        self._log("REPORT_OPEN", origin)
+        top = tk.Toplevel(self.root, bg=PANEL)
+        top.title("Report a problem")
+        top.transient(self.root)
+        tk.Label(top, text="Report a problem", bg=PANEL, fg=PAPER, font=self.f_head).pack(anchor="w", padx=18, pady=(14, 2))
+        tk.Label(top, text="Goes straight to the mod team, the same way as the Report box in the game's mod menu.", bg=PANEL, fg=ASH,
+                 font=self.f_small).pack(anchor="w", padx=18)
+        cat = tk.StringVar(value=report_mod.CATEGORIES[0])
+        tk.OptionMenu(top, cat, *report_mod.CATEGORIES).pack(anchor="w", padx=18, pady=(10, 4))
+        tk.Label(top, text="What went wrong? (what you did, what you expected, what happened)", bg=PANEL, fg=ASH, font=self.f_small).pack(anchor="w", padx=18)
+        box = tk.Text(top, width=70, height=8, bg=INK, fg=PAPER, insertbackground=GOLD, wrap="word", font=self.f_body)
+        box.pack(fill="x", padx=18, pady=(2, 8))
+        tk.Label(top, text="Contact (optional: Discord or Nexus name)", bg=PANEL, fg=ASH, font=self.f_small).pack(anchor="w", padx=18)
+        contact = tk.Entry(top, bg=INK, fg=PAPER, insertbackground=GOLD, font=self.f_body)
+        contact.pack(fill="x", padx=18, pady=(2, 8))
+        share = tk.BooleanVar(value=True)
+        tk.Checkbutton(top, text="Attach logs and diagnostics (needed to send). Your user name, PC name and Steam id are removed.", variable=share,
+                       bg=PANEL, fg=ASH, selectcolor=INK, activebackground=PANEL, activeforeground=PAPER, font=self.f_small,
+                       wraplength=520, justify="left").pack(anchor="w", padx=18)
+        included = tk.Label(top, text="Included: preparing the list of what will be sent...", bg=PANEL, fg=ASH, font=self.f_small, wraplength=560, justify="left")
+        included.pack(anchor="w", padx=18, pady=(8, 0))
+        status = tk.Label(top, text="", bg=PANEL, fg=ASH, font=self.f_body, wraplength=560, justify="left")
+        status.pack(anchor="w", padx=18, pady=(8, 0))
+        bar = tk.Frame(top, bg=PANEL)
+        bar.pack(fill="x", padx=18, pady=(8, 14))
+        state = {"preview": None, "busy": False, "sent": False}
+
+        def prepared(text: str) -> None:
+            state["preview"] = text
+            try:
+                included.configure(text=text)
+            except Exception:  # noqa: BLE001 (window closed)
+                pass
+
+        def prep() -> None:
+            try:
+                pv = report_mod.prepare(root_dir, self.library, "", origin, self.settings)["preview"]
+            except Exception as e:  # noqa: BLE001
+                pv = "Included: system + game build, mods, last launch, activity log, crash logs, file list, configs and logs (preview failed: " + str(e) + ")"
+            self.root.after(0, lambda: prepared(pv))
+        threading.Thread(target=prep, daemon=True).start()
+
+        def done(res: dict) -> None:
+            state["busy"] = False
+            state["sent"] = bool(res.get("ok"))
+            try:
+                status.configure(text=res.get("status", ""), fg=GOLD if res.get("ok") else AMBER)
+            except Exception:  # noqa: BLE001
+                pass
+            self._say(res.get("status", ""))
+
+        def send() -> None:
+            if state["busy"] or state["sent"]:
+                return
+            text = box.get("1.0", "end").strip()
+            if not text:
+                status.configure(text="Type what went wrong first.")
+                return
+            if not share.get():
+                status.configure(text="Tick 'Attach logs and diagnostics' to send (like 'Share data' in the game menu).")
+                return
+            state["busy"] = True
+            status.configure(text="Sending (report, then the logs bundle)...")
+            args = (root_dir, self.library, cat.get(), text, contact.get(), True, origin, state["preview"], self.settings)
+
+            def work():
+                try:
+                    res = report_mod.send(*args)
+                except Exception as e:  # noqa: BLE001
+                    res = {"ok": False, "status": "Not sent: " + str(e)}
+                self.root.after(0, lambda: done(res))
+            threading.Thread(target=work, daemon=True).start()
+        InkButton(bar, "Send", send, primary=True, font=self.f_body).pack(side="right")
+        InkButton(bar, "Close", top.destroy, font=self.f_body).pack(side="right", padx=8)
+        top.bind("<Escape>", lambda e: top.destroy())
+        self.report_window = {"top": top, "box": box, "contact": contact, "share": share, "category": cat, "status": status,
+                              "included": included, "send": send, "state": state}
 
     # ---- launch with -------------------------------------------------------
     def _configured_launch(self) -> str:

@@ -372,6 +372,7 @@ namespace Shrine {
             WireSavesTab();
             WireToolsAndUpdates();
             WireLaunchWith();
+            WireLaunchWatch();
             Window.PreviewKeyDown += HandleKeybindCapture;
             Find<TextBox>("SettingsSearchBox").TextChanged += delegate {
                 Find<TextBlock>("SettingsSearchHint").Visibility = Find<TextBox>("SettingsSearchBox").Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -716,7 +717,8 @@ namespace Shrine {
         void Run(Action action) {
             try { action(); }
             catch (Exception error) {
-                ActivityLog.Record(library != null ? library.Root : null, "ERROR", error.GetType().Name + ": " + error.Message);
+                ActivityLog.Record(library != null ? library.Root : null, "ERROR", error.GetType().Name + ": " + error.Message
+                    + (error.TargetSite != null ? " at " + error.TargetSite.DeclaringType + "." + error.TargetSite.Name : ""));
                 Say(error.Message);
             }
         }

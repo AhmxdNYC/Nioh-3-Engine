@@ -2389,5 +2389,244 @@ class LaunchWithTests(Base):
             root.destroy()
 
 
+class ForgeReportTests(Base):
+    """Complete Mod Forge reports on Linux: scrub, activity rate limit, last launch, bundle, upload, Tk + web wiring."""
+
+    def setUp(self):
+        super().setUp()
+        import shrine_report
+        self.rep = shrine_report
+        self.settings = os.path.join(self.tmp, "cfg", "game-folder.txt")
+        with lib._activity_lock:
+            lib._activity_recent.clear()
+            lib._activity_dropped[0] = 0
+
+    def tearDown(self):
+        self.rep.USER_OVERRIDE = self.rep.PC_OVERRIDE = self.rep.HOME_OVERRIDE = None
+        self.rep.HTTP = self.rep._http
+        lib._activity_clock = __import__("time").monotonic
+        super().tearDown()
+
+    def act(self):
+        p = self.g("shrine-activity.log")
+        return Path(p).read_text(encoding="utf-8") if os.path.isfile(p) else ""
+
+    def test_scrub_whole_words_home_and_steam_ids(self):
+        r = self.rep
+        r.USER_OVERRIDE, r.PC_OVERRIDE, r.HOME_OVERRIDE = "aus", "steamdeck", "/home/aus"
+        out = r.scrub("paused at /home/aus/.steam/x.log on steamdeck by aus, Z:\\home\\bob\\m.dll C:\\Users\\kai\\x id 76561198012345678")
+        self.assertEqual(out, "paused at $HOME/.steam/x.log on <pc> by <user>, Z:\\home\\<user>\\m.dll C:\\Users\\<user>\\x id <steamid>")
+        self.assertNotIn("abc123", r.drop_secrets("[Report]\nInstallId=abc123\nShareData=1"))
+        self.assertIn("ShareData=1", r.drop_secrets("[Report]\nInstallId=abc123\nShareData=1"))
+
+    def test_activity_log_rate_limit_and_throttle_line(self):
+        t = [1000.0]
+        lib._activity_clock = lambda: t[0]
+        for _ in range(5):
+            lib.log_activity(self.game, "UI_CLICK", "main: Launch Nioh 3")
+        for i in range(130):
+            lib.log_activity(self.game, "MOD_TOGGLE", "mod%d -> ON" % i)
+        t[0] += 61
+        lib.log_activity(self.game, "UI_CLICK", "main: Launch Nioh 3")
+        lines = self.act().splitlines()
+        self.assertEqual(sum("[UI_CLICK]" in l for l in lines), 4)
+        self.assertEqual(sum("[MOD_TOGGLE]" in l for l in lines), 117)
+        dropped = sum(int(l.rsplit("] ", 1)[1].split()[0]) for l in lines if "[LOG_THROTTLED]" in l)
+        self.assertEqual(dropped, 15)
+
+    def _launch_fixture(self):
+        import time as _t
+        ef = os.path.join(self.game, "Performance", "EngineFix")
+        os.makedirs(ef)
+        write(self.g("Nioh3Engine.log"), b"10:00:00.000 [INF] Loader: Nioh3Engine loader, Core API v3\n10:00:00.100 [INF] Loader: done: 5 of 9 modules loaded (0 from manifests)\n")
+        t0 = _t.time() - 2
+        st = self.rep.begin_launch(self.settings, self.game, "Steam", False, ["Mods/Weather", "Performance/EngineFix"], t0)
+        with open(self.g("Nioh3Engine.log"), "a", encoding="utf-8") as fh:
+            fh.write("11:00:00.000 [INF] Loader: Nioh3Engine loader, Core API v3\n"
+                     "11:00:00.010 [INF] Loader: plugins: 1 of 2 loaded\n"
+                     "11:00:00.011 [WRN] Loader: plugins\\Bad.dll: nioh3_plugin_initialize false, unloaded (game 3.0.2.0)\n"
+                     "11:00:00.020 [INF] Loader: EngineFix loaded (0)\n"
+                     "11:00:00.030 [INF] Loader: ColorFilters loaded + init (7)\n"
+                     "11:00:00.040 [ERR] Loader: Weather load failed, error 126\n"
+                     "11:00:00.050 [INF] Loader: DpsMeter off ([Mods] DpsMeter=0)\n"
+                     "11:00:00.060 [INF] Loader: done: 20 of 21 modules loaded (0 from manifests)\n")
+        write(os.path.join(ef, "Nioh3EngineFix.log"), b"[11:00:00.001] Nioh3EngineFix 2.0.16 (built Dec 18 2026) - native port\n"
+              b"[11:00:00.002] CBU: SynFlushCbvTables differ - not installed\n[11:00:00.003] PCM: installed\n")
+        write(os.path.join(ef, "Nioh3EngineFix.skipped.txt"), b"pid=1234\nskipped, pattern not found: EngineFix P1E7 (unknown game build) ([Patches] P1E7)\n")
+        write(self.g("Nioh3EngineFix-crash-20261218-120000.txt"), b"crash")
+        write(self.g("Nioh3EngineFix-crash-20200101-000000.txt"), b"old")
+        os.utime(self.g("Nioh3EngineFix-crash-20200101-000000.txt"), (t0 - 10800, t0 - 10800))
+        return st, t0
+
+    def test_last_launch_reads_loader_mod_logs_skips_and_crashes(self):
+        st, t0 = self._launch_fixture()
+        self.assertTrue(self.rep.evaluate(self.game, st, t0 + 5))
+        self.assertEqual(st["status"], "waiting")
+        self.rep.tick(self.settings, self.game, st, t0 + 30)
+        self.assertEqual(st["status"], "done")
+        self.assertEqual(st["summary"], "Last launch: 20/21 loaded (2 failed: plugins\\Bad.dll, Weather) · 2 features skipped (P1E7, CBU) · 1 crash")
+        det = "\n".join(st["details"])
+        self.assertIn("FAILED  Weather - load failed, error 126", det)
+        self.assertIn("OFF     DpsMeter", det)
+        self.assertIn("OK      ColorFilters", det)
+        self.assertIn("Nioh3EngineFix 2.0.16 (built Dec 18 2026)", det)
+        back = self.rep.load_state(self.settings)
+        self.assertEqual(back["summary"], st["summary"])
+        self.assertTrue(back["result_logged"])
+        act = self.act()
+        self.assertIn("[LAUNCH] Steam; enabled 2: Mods/Weather, Performance/EngineFix", act)
+        self.assertIn("[LAUNCH_RESULT] Last launch: 20/21 loaded", act)
+        self.assertIn("[LAUNCH_CRASH] Nioh3EngineFix-crash-20261218-120000.txt", act)
+        self.assertNotIn("20200101", act)
+        none = self.rep.begin_launch(self.settings, self.game, "Custom command", False, [], __import__("time").time() - 300)
+        self.rep.evaluate(self.game, none)
+        self.assertEqual(none["status"], "no-loader-log")
+        self.assertIn("the mod loader did not write its log - mods did not load", none["summary"])
+
+    def _bundle_fixture(self):
+        os.makedirs(self.g("Mods/Weather"))
+        write(self.g("Mods/Weather/Weather.dll"), b"MZ-weather")
+        write(self.g("Mods/Weather/Weather.yaml"), ("path: " + os.path.expanduser("~") + "/x\nrain: 1\n").encode())
+        os.makedirs(self.g("archive"))
+        write(self.g("archive/archive_00.bin"), b"\0" * 4096)
+        write(self.g("Nioh3CrashDump.dmp"), b"\0" * 2048)
+        os.makedirs(self.g("Performance/EngineFix"), exist_ok=True)
+        write(self.g("Performance/EngineFix/Nioh3EngineFix.ini"), b"[Report]\nInstallId=0123456789abcdef0123456789abcdef\nShareData=1\n")
+        write(self.g("Nioh3EngineFix.log"), b"started\n")
+
+    def test_bundle_tree_hashes_configs_logs_dumps(self):
+        self._bundle_fixture()
+        b = self.rep.build_bundle(self.game, self.settings, "report text", 3)
+        z = zipfile.ZipFile(__import__("io").BytesIO(b["zip"]))
+        names = set(z.namelist())
+        tree = z.read("tree.tsv").decode()
+        self.assertIn("Mods/Weather/Weather.dll\t10\t", tree.replace("\\", "/"))
+        self.assertIn(hashlib.sha256(b"MZ-weather").hexdigest(), tree)
+        self.assertRegex(tree.replace("\\", "/"), r"archive/archive_00\.bin\t4096\t[^\t]+\t\n")
+        self.assertIn("Nioh3CrashDump.dmp\t2048", z.read("dumps.tsv").decode())
+        self.assertFalse(any(n.endswith(".dmp") for n in names))
+        self.assertIn("rain: 1", z.read("configs/Mods/Weather/Weather.yaml").decode())
+        self.assertNotIn(os.path.expanduser("~"), z.read("configs/Mods/Weather/Weather.yaml").decode())
+        ini = z.read("configs/Performance/EngineFix/Nioh3EngineFix.ini").decode()
+        self.assertNotIn("0123456789abcdef0123456789abcdef", ini)
+        self.assertIn("ShareData=1", ini)
+        self.assertIn("logs/Nioh3EngineFix.log", names)
+        self.assertIn("manifest.txt", names)
+        self.assertTrue(b["preview"].startswith("Included: system + game build, 3 mods (versions), last launch"))
+        self.assertLessEqual(len(b["zip"]), self.rep.MAX_ZIP)
+
+    def test_send_uploads_bundle_in_parts_and_keeps_local_copy_on_old_site(self):
+        self._bundle_fixture()
+        write(self.g("Performance/EngineFix/Nioh3EngineFix.ini"), b"[Report]\nShareData=1\nReportUrl=http://127.0.0.1:9/api/report\n")
+        got = []
+
+        def fake(req, timeout=60):
+            got.append((req.full_url, dict(req.header_items()), req.data))
+            if req.full_url.endswith("/api/report"):
+                return 202, json.dumps({"ok": True, "ref": "#901", "attach": {"url": "/api/report-attach", "token": "#901.1.abc",
+                                                                             "max_bytes": 10485760, "part_bytes": 65536}})
+            return 200, '{"ok":true}'
+        self.rep.HTTP = fake
+        lib.log_activity(self.game, "IMPORT_REJECT", "bad.zip - Drop the mod from outside the game folder.")
+        res = self.rep.send(self.game, self.lib, "Something else", "game froze", "", True, "Report a problem window (footer Report issue button)",
+                            "Included: test preview", self.settings)
+        self.assertTrue(res["ok"])
+        self.assertTrue(res["bundle_sent"], res)
+        self.assertTrue(res["status"].startswith("Sent. Thank you! Reference #901 (+ logs bundle "))
+        body = json.loads(got[0][2].decode())
+        self.assertEqual(body["via"], "modforge-linux")
+        self.assertEqual(set(body), {"kind", "id", "ver", "via", "t", "player_text", "snapshot", "event_count", "events", "input_count", "input"})
+        snap = body["snapshot"]
+        for want in ("Source: Mod Forge Linux - Report a problem window (footer Report issue button)", "Game build: Nioh3.exe",
+                     "-- included (what the player saw before sending) --\nIncluded: test preview", "-- last launch --",
+                     "-- clash / loader state --", "-- last import attempts (UTC) --", "[IMPORT_REJECT] bad.zip",
+                     "[REPORT_SEND_START] Report a problem window (footer Report issue button)", "-- installed mods --"):
+            self.assertIn(want, snap)
+        parts = got[1:]
+        self.assertGreaterEqual(len(parts), 1)
+        joined = b"".join(p[2] for p in parts)
+        self.assertEqual(len(joined), res["bundle_bytes"])
+        self.assertTrue(joined.startswith(b"PK"))
+        for url, hdr, data in parts:
+            self.assertTrue(url.endswith("/api/report-attach"))
+            h = {k.lower(): v for k, v in hdr.items()}
+            self.assertEqual(h["x-attach-token"], "#901.1.abc")
+            self.assertEqual(h["x-attach-sha256"], hashlib.sha256(joined).hexdigest())
+            self.assertTrue(h["x-attach-part"].endswith("/" + str(len(parts))))
+            self.assertLessEqual(len(data), 65536)
+        # an old site (no "attach" in the reply): the zip stays beside the local report copy
+        got.clear()
+        self.rep.HTTP = lambda req, timeout=60: (got.append(req.full_url), (202, '{"ok":true,"ref":"#902"}'))[1]
+        old = self.rep.send(self.game, self.lib, "Something else", "again", "", True, "Report a problem window (x)", None, self.settings)
+        self.assertIn("logs bundle saved locally", old["status"])
+        self.assertTrue(os.path.isfile(os.path.join(self.game, old["bundle_copy"])))
+        self.assertEqual(len(got), 1)
+        no = self.rep.send(self.game, self.lib, "Something else", "x", "", False)
+        self.assertTrue(no["status"].startswith("Not sent: tick"))
+
+    def test_tk_report_window_launch_line_and_logging(self):
+        try:
+            import tkinter as tk
+            root = tk.Tk()
+        except Exception as e:  # noqa: BLE001
+            self.skipTest("tkinter/display unavailable: " + str(e))
+        root.withdraw()
+        import shrine_tk
+        try:
+            app = shrine_tk.ShrineApp(root, settings=self.settings, initial_root=self.game, discover=False, launcher=lambda: "Launch requested.")
+            app.report_btn.invoke()
+            self.assertIn("[REPORT_OPEN] Report a problem window (footer Report issue button)", self.act())
+            self.assertIn("[UI_CLICK] main: Report issue", self.act())
+            app.report_window["top"].destroy()
+            mod = next(m for m in app.library.read() if m.name == "Nioh3EngineFix.asi")
+            app.toggle(mod)
+            self.assertIn("[MOD_TOGGLE] Nioh3EngineFix.asi -> OFF", self.act())
+            app.launch_btn.invoke()
+            self.assertIn("[LAUNCH] Steam; enabled", self.act())
+            self.assertIn("waiting for the mod loader", app.launch_text.cget("text"))
+            self.assertIn("Launched", app.launch_details_text())
+            p = self.src("Thing.asi", b"X")
+            app.import_paths([p])
+            act = self.act()
+            self.assertIn("[DROP] 1 item(s): Thing.asi", act)
+            self.assertIn("[IMPORT_RESULT] ok=1 errors=0", act)
+        finally:
+            root.destroy()
+
+    def test_web_report_preview_last_launch_and_send(self):
+        import threading
+        import urllib.request
+        import shrine_web
+        state = shrine_web.ForgeState(self.settings, initial_root=self.game, discover=False)
+        srv, tok = shrine_web.create_server(state, port=0)
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        base = "http://127.0.0.1:%d" % srv.server_address[1]
+
+        def post(path, payload):
+            req = urllib.request.Request(base + path, data=json.dumps(payload).encode(), method="POST",
+                                         headers={"X-Forge-Token": tok, "Content-Type": "application/json"})
+            return json.loads(urllib.request.urlopen(req, timeout=30).read().decode())
+        try:
+            with mock.patch("shrine_web.steam_launch", lambda: None), mock.patch("shrine_web.settings_mod.is_game_running", lambda: False):
+                post("/api/launch", {})
+            st = post("/api/last_launch", {})
+            self.assertIn("Launched", st["details"])
+            self.assertIn("waiting for the mod loader", st["state"]["last_launch"])
+            o = post("/api/report_open", {"button": "footer Report issue button"})
+            self.assertTrue(o["preview"].startswith("Included: system + game build"))
+            self.assertIn("Something else", o["categories"])
+            self.rep.HTTP = lambda req, timeout=60: (202, '{"ok":true,"ref":"#903"}')
+            r = post("/api/report", {"button": "footer Report issue button", "category": "Something else", "text": "web report", "share": True})
+            self.assertTrue(r["report_ok"])
+            self.assertIn("Reference #903", r["report_status"])
+            act = self.act()
+            for want in ("[LAUNCH] Steam", "[REPORT_OPEN] Report a problem window (footer Report issue button)", "[REPORT_SEND] http=202 ref=#903"):
+                self.assertIn(want, act)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

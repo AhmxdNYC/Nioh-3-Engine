@@ -19,6 +19,7 @@ namespace Shrine {
         public static int Run(Application app, string shot, string log) {
             fails = 0;
             lines.Clear();
+            ActivityLog.RateLimitOn = false;   // ForgeReportChecks turns it on for its own rate-limit check
             string temp = Path.Combine(Path.GetTempPath(), "shrine-" + Guid.NewGuid().ToString("N"));
             try {
                 if (string.IsNullOrEmpty(shot)) Fail("shot path");
@@ -2794,6 +2795,7 @@ namespace Shrine {
             BodyMaskChecks(temp);
             SkinFeatureChecks(temp);
             ReportChecks(temp);
+            ForgeReportChecks(temp);
         }
 
         static byte[] BuildFakeRdx(Tuple<ushort, uint>[] entries) {
@@ -3363,6 +3365,7 @@ namespace Shrine {
             public readonly System.Net.Sockets.TcpListener L = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
             public readonly List<Tuple<string, Dictionary<string, string>, string>> Got = new List<Tuple<string, Dictionary<string, string>, string>>();
             public readonly Queue<Tuple<int, string>> Replies = new Queue<Tuple<int, string>>();
+            public readonly List<byte[]> Raw = new List<byte[]>();
             public int Port { get { return ((System.Net.IPEndPoint)L.LocalEndpoint).Port; } }
             public MockReportSite() {
                 L.Start();
@@ -3389,7 +3392,7 @@ namespace Shrine {
                             var body = new byte[len];
                             for (int got = 0; got < len;) { int n = ns.Read(body, got, len - got); if (n <= 0) break; got += n; }
                             Tuple<int, string> rep;
-                            lock (this) { Got.Add(Tuple.Create(lines.Length > 0 ? lines[0] : "", hdr, Encoding.UTF8.GetString(body))); rep = Replies.Count > 0 ? Replies.Dequeue() : Tuple.Create(500, "{}"); }
+                            lock (this) { Raw.Add(body); Got.Add(Tuple.Create(lines.Length > 0 ? lines[0] : "", hdr, Encoding.UTF8.GetString(body))); rep = Replies.Count > 0 ? Replies.Dequeue() : Tuple.Create(500, "{}"); }
                             byte[] rb = Encoding.UTF8.GetBytes(rep.Item2);
                             byte[] rh = Encoding.ASCII.GetBytes("HTTP/1.1 " + rep.Item1 + " X\r\nContent-Type: application/json\r\nContent-Length: " + rb.Length + "\r\nConnection: close\r\n\r\n");
                             ns.Write(rh, 0, rh.Length);
@@ -3426,13 +3429,14 @@ namespace Shrine {
             var allowed = new HashSet<string> { "kind", "id", "ver", "via", "t", "player_text", "snapshot", "event_count", "events", "input_count", "input", "perf" };
             string id = ReportSender.ReadConfig(g).InstallId;
             string snap = body != null ? Convert.ToString(body["snapshot"]) : "";
-            Check(ok.Ok && ok.Status == "Sent. Thank you! Reference mf-ref-1" && req.Item1.StartsWith("POST /api/report ")
+            Check(ok.Ok && ok.Status.StartsWith("Sent. Thank you! Reference mf-ref-1 (logs bundle saved locally: Performance\\EngineFix\\Nioh3Reports\\report-")
+                && ok.Status.Contains("does not take attachments yet") && ok.BundleCopy != null && File.Exists(Path.Combine(g, ok.BundleCopy)) && req.Item1.StartsWith("POST /api/report ")
                 && body != null && body.Keys.All(allowed.Contains) && (string)body["kind"] == "player" && (string)body["via"] == "modforge"
                 && id != null && (string)body["id"] == id && req.Item2["X-Nioh3-Install"] == id && req.Item2["x-vercel-protection-bypass"] == "testbypass"
                 && (string)body["player_text"] == "[Outfit / skin mod] Outfit shows the body through the coat\nContact: kai#1234"
                 && System.Text.RegularExpressions.Regex.IsMatch((string)body["t"], @"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$"),
                 "Report sends the in-game JSON (kind player, via modforge, install id stored in the EngineFix ini + X-Nioh3-Install, bypass header) and shows the reference");
-            Check(snap.Contains("Nioh3EngineFix.log") && snap.Contains("<user>") && snap.Contains("<steamid>")
+            Check(snap.Contains("Nioh3EngineFix.log") && (snap.Contains("<user>") || snap.Contains("%USERPROFILE%")) && snap.Contains("<steamid>")
                 && (user.Length < 3 || snap.IndexOf(user, StringComparison.OrdinalIgnoreCase) < 0) && (pc.Length < 3 || snap.IndexOf(pc, StringComparison.OrdinalIgnoreCase) < 0)
                 && !snap.Contains("testbypass") && !snap.Contains(id) && snap.Contains("ShareData=1"),
                 "Report snapshot carries the logs + active settings with user/PC names and Steam ids removed (never the install id or bypass)");
@@ -3460,6 +3464,147 @@ namespace Shrine {
             Check(u1 == "https://example.invalid/api/report" && u2 == "https://nioh3-mod-feedback.vercel.app/api/report"
                 && ReportSender.ComposeText("Something else", new string('x', 1500), "").Length == 1000,
                 "Report endpoint follows [Report] ReportUrl / Url like the game (default nioh3-mod-feedback); text capped at 1000");
+        }
+
+        // Complete Mod Forge reports: scrub, activity rate limit, import lines, last-launch results, the zip bundle and its upload.
+        static void ForgeReportChecks(string temp) {
+            // scrub: whole words only, profile -> %USERPROFILE%
+            ForgeScrub.UserOverride = "aus"; ForgeScrub.PcOverride = "GAMERPC"; ForgeScrub.ProfileOverride = "C:\\Users\\aus";
+            string sc = ForgeScrub.Text("paused at C:\\Users\\aus\\AppData\\Local\\x.log on GAMERPC by aus, D:\\Users\\Bob\\m.dll /home/deck/.steam id 76561198012345678");
+            ForgeScrub.UserOverride = ForgeScrub.PcOverride = ForgeScrub.ProfileOverride = null;
+            Check(sc == "paused at %USERPROFILE%\\AppData\\Local\\x.log on <pc> by <user>, D:\\Users\\<user>\\m.dll /home/<user>/.steam id <steamid>",
+                "Report scrub: profile path -> %USERPROFILE%, user/PC names only as whole words ('paused' stays 'paused'), other user folders and Steam ids removed (" + sc + ")");
+            Check(ForgeScrub.DropSecrets("[Report]\r\nInstallId=abc\r\nShareData=1\r\n\"ReportBypass\": \"x\"").Contains("ShareData=1")
+                && !ForgeScrub.DropSecrets("InstallId=abc123").Contains("abc123") && !ForgeScrub.DropSecrets("\"ReportBypass\": \"zz9\"").Contains("zz9"),
+                "Report bundle configs drop InstallId / ReportBypass / CrashBypass values");
+
+            // activity log rate limit
+            string rl = Path.Combine(temp, "RateGame");
+            Directory.CreateDirectory(rl);
+            DateTime clock = new DateTime(2026, 12, 18, 12, 0, 0, DateTimeKind.Utc);
+            ActivityLog.Clock = () => clock;
+            ActivityLog.ResetRateLimitForTest();
+            ActivityLog.RateLimitOn = true;
+            for (int i = 0; i < 5; i++) ActivityLog.Record(rl, "UI_CLICK", "main: Launch Nioh 3 [Play]");
+            for (int i = 0; i < 130; i++) ActivityLog.Record(rl, "MOD_TOGGLE", "mod" + i + " -> ON");
+            clock = clock.AddSeconds(61);
+            ActivityLog.Record(rl, "UI_CLICK", "main: Launch Nioh 3 [Play]");
+            ActivityLog.RateLimitOn = false;
+            ActivityLog.Clock = () => DateTime.UtcNow;
+            ActivityLog.ResetRateLimitForTest();
+            var rlLines = File.ReadAllLines(Path.Combine(rl, ActivityLog.LogFileName));
+            int rlClicks = rlLines.Count(l => l.Contains("[UI_CLICK]")), rlToggles = rlLines.Count(l => l.Contains("[MOD_TOGGLE]"));
+            int rlDropped = rlLines.Select(l => System.Text.RegularExpressions.Regex.Match(l, @"\[LOG_THROTTLED\] (\d+) lines dropped$")).Where(m => m.Success).Sum(m => int.Parse(m.Groups[1].Value));
+            string rlThrottle = rlDropped.ToString();
+            Check(rlClicks == 4 && rlToggles >= 100 && rlToggles <= 117 && rlDropped == 135 - 3 - rlToggles,
+                "Activity log is rate-limited (same line 3x a minute, 120 lines a minute) and says how many lines it dropped (" + rlClicks + " clicks, " + rlToggles + " toggles, '" + rlThrottle + "')");
+
+            // drop import result lines
+            string g = Path.Combine(temp, "ReportGame");
+            var lib = new Library(g);
+            string inside = Path.Combine(g, "inside-mod");
+            Directory.CreateDirectory(inside);
+            File.WriteAllText(Path.Combine(inside, "a.txt"), "x");
+            lib.ImportDrop(new[] { inside }, true);
+            string act = File.ReadAllText(Path.Combine(g, ActivityLog.LogFileName));
+            Check(act.Contains("[DROP] 1 item(s): inside-mod\\") && act.Contains("[IMPORT_REJECT] inside-mod") && act.Contains("[IMPORT_RESULT] ok=0 errors=1"),
+                "Drops log what was dropped, each refusal with its reason, and the totals");
+
+            // last launch: loader log + mod log + skipped.txt + crash file written after the launch
+            string lg = Path.Combine(temp, "LaunchGame");
+            string ef = Path.Combine(lg, "Performance", "EngineFix");
+            Directory.CreateDirectory(ef);
+            File.WriteAllBytes(Path.Combine(lg, "Nioh3.exe"), Encoding.ASCII.GetBytes("EXE"));
+            File.WriteAllText(Path.Combine(lg, "Nioh3Engine.log"), "10:00:00.000 [INF] Loader: Nioh3Engine loader, Core API v3\n10:00:00.100 [INF] Loader: done: 5 of 9 modules loaded (0 from manifests)\n");
+            string settings = Path.Combine(temp, "LaunchState", "settings.txt");
+            DateTime t0 = DateTime.UtcNow.AddSeconds(-2);
+            var st = LaunchTracker.Begin(settings, lg, "Steam", false, new[] { "Mods/Weather", "Performance/EngineFix" }, t0);
+            File.AppendAllText(Path.Combine(lg, "Nioh3Engine.log"),
+                "11:00:00.000 [INF] Loader: Nioh3Engine loader, Core API v3\n"
+                + "11:00:00.010 [INF] Loader: plugins: 1 of 2 loaded\n"
+                + "11:00:00.011 [WRN] Loader: plugins\\Bad.dll: nioh3_plugin_initialize false, unloaded (game 3.0.2.0)\n"
+                + "11:00:00.020 [INF] Loader: EngineFix loaded (0)\n"
+                + "11:00:00.030 [INF] Loader: ColorFilters loaded + init (7)\n"
+                + "11:00:00.040 [ERR] Loader: Weather load failed, error 126\n"
+                + "11:00:00.050 [INF] Loader: DpsMeter off ([Mods] DpsMeter=0)\n"
+                + "11:00:00.060 [INF] Loader: done: 20 of 21 modules loaded (0 from manifests)\n");
+            File.WriteAllText(Path.Combine(ef, "Nioh3EngineFix.log"), "[11:00:00.001] Nioh3EngineFix 2.0.16 (built Dec 18 2026) - native port\n[11:00:00.002] CBU: SynFlushCbvTables differ - not installed\n[11:00:00.003] PCM: installed\n");
+            File.WriteAllText(Path.Combine(ef, "Nioh3EngineFix.skipped.txt"), "pid=1234\nskipped, pattern not found: EngineFix P1E7 (unknown game build) ([Patches] P1E7)\n");
+            File.WriteAllText(Path.Combine(lg, "Nioh3EngineFix-crash-20261218-120000.txt"), "crash");
+            File.WriteAllText(Path.Combine(lg, "Nioh3EngineFix-crash-20200101-000000.txt"), "old crash");
+            File.SetLastWriteTimeUtc(Path.Combine(lg, "Nioh3EngineFix-crash-20200101-000000.txt"), t0.AddHours(-3));
+            bool waiting = LaunchTracker.Evaluate(lg, st, t0.AddSeconds(5)) && st.Status == "waiting";
+            LaunchTracker.Tick(settings, lg, st, t0.AddSeconds(30));
+            var back = LaunchTracker.Load(settings);
+            string lgAct = File.ReadAllText(Path.Combine(lg, ActivityLog.LogFileName));
+            Check(waiting && st.Status == "done" && st.Loaded == 20 && st.Total == 21
+                && st.Summary == "Last launch: 20/21 loaded (2 failed: plugins\\Bad.dll, Weather) · 2 features skipped (P1E7, CBU) · 1 crash"
+                && st.Details.Any(d => d.Contains("FAILED  Weather - load failed, error 126")) && st.Details.Any(d => d.Contains("OFF     DpsMeter"))
+                && st.Details.Any(d => d.Contains("OK      ColorFilters")) && st.Details.Any(d => d.Contains("Nioh3EngineFix 2.0.16 (built Dec 18 2026)"))
+                && back != null && back.Summary == st.Summary && back.ResultLogged
+                && lgAct.Contains("[LAUNCH] Steam; enabled 2: Mods/Weather, Performance/EngineFix") && lgAct.Contains("[LAUNCH_RESULT] Last launch: 20/21 loaded")
+                && lgAct.Contains("[LAUNCH_CRASH] Nioh3EngineFix-crash-20261218-120000.txt") && !lgAct.Contains("20200101"),
+                "Last launch reads the loader log (only lines after the launch), mod log headers, *.skipped.txt and new crash files into '" + st.Summary + "'");
+            var none = LaunchTracker.Begin(settings, lg, "Nioh3.exe directly", false, new string[0], DateTime.UtcNow.AddMinutes(-5));
+            LaunchTracker.Evaluate(lg, none, DateTime.UtcNow);
+            Check(none.Status == "no-loader-log" && none.Summary.Contains("the mod loader did not write its log - mods did not load")
+                && none.Details.Any(d => d.Contains("Nioh3Engine.log got no new lines")),
+                "Last launch with no new loader lines after 4 minutes says the mod loader did not run");
+
+            // bundle: file tree with hashes (not for game package files), configs without secrets, dumps by name only, no user name
+            Directory.CreateDirectory(Path.Combine(g, "Mods", "Weather"));
+            File.WriteAllBytes(Path.Combine(g, "Mods", "Weather", "Weather.dll"), Encoding.ASCII.GetBytes("MZ-weather"));
+            Directory.CreateDirectory(Path.Combine(g, "archive"));
+            File.WriteAllBytes(Path.Combine(g, "archive", "archive_00.bin"), new byte[4096]);
+            File.WriteAllBytes(Path.Combine(g, "Nioh3CrashDump.dmp"), new byte[2048]);
+            File.WriteAllText(Path.Combine(g, "Mods", "Weather", "Weather.yaml"), "path: C:\\Users\\" + Environment.UserName + "\\x\nrain: 1\n");
+            File.WriteAllText(Path.Combine(g, "Performance", "EngineFix", "Nioh3EngineFix.ini"), "[Report]\r\nInstallId=0123456789abcdef0123456789abcdef\r\nShareData=1\r\n");
+            var bundle = ReportBundleBuilder.Build(g, settings, "report text " + Environment.MachineName, 3);
+            var entries = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            using (var zr = new System.IO.Compression.ZipArchive(new MemoryStream(bundle.Zip)))
+                foreach (var e in zr.Entries) using (var rd = new StreamReader(e.Open())) entries[e.FullName] = rd.ReadToEnd();
+            string tree = entries.ContainsKey("tree.tsv") ? entries["tree.tsv"] : "";
+            string weatherHash;
+            using (var sha = System.Security.Cryptography.SHA256.Create()) weatherHash = BitConverter.ToString(sha.ComputeHash(Encoding.ASCII.GetBytes("MZ-weather"))).Replace("-", "").ToLowerInvariant();
+            string engIni = entries.Keys.FirstOrDefault(k => k.EndsWith("Nioh3EngineFix.ini", StringComparison.OrdinalIgnoreCase));
+            Check(entries.ContainsKey("manifest.txt") && entries.ContainsKey("report.txt") && entries.ContainsKey("dumps.tsv")
+                && tree.Contains("Mods\\Weather\\Weather.dll\t10\t") && tree.Contains(weatherHash)
+                && System.Text.RegularExpressions.Regex.IsMatch(tree, @"archive\\archive_00\.bin\t4096\t[^\t]+\t\r\n")
+                && entries["dumps.tsv"].Contains("Nioh3CrashDump.dmp\t2048") && !entries.Keys.Any(k => k.EndsWith(".dmp"))
+                && entries.ContainsKey("configs/Mods/Weather/Weather.yaml") && entries["configs/Mods/Weather/Weather.yaml"].Contains("rain: 1")
+                && engIni != null && !entries[engIni].Contains("0123456789abcdef0123456789abcdef") && entries[engIni].Contains("ShareData=1")
+                && entries.ContainsKey("logs/Nioh3EngineFix.log") && entries.Keys.Any(k => k.StartsWith("activity/"))
+                && entries.Values.All(v => (Environment.UserName.Length < 3 || !System.Text.RegularExpressions.Regex.IsMatch(v, @"(?i)(?<![A-Za-z0-9_])" + System.Text.RegularExpressions.Regex.Escape(Environment.UserName) + @"(?![A-Za-z0-9_])"))
+                    && (Environment.MachineName.Length < 3 || v.IndexOf(Environment.MachineName, StringComparison.OrdinalIgnoreCase) < 0))
+                && bundle.Preview.StartsWith("Included: system + game build, 3 mods (versions), last launch") && bundle.Preview.Contains("hashed")
+                && bundle.Zip.LongLength <= ReportBundleBuilder.MaxZipBytes,
+                "Report bundle: whole file tree with size/date and sha256 for mod files (none for game packages), configs without secrets, logs, dump names only, scrubbed, preview line");
+
+            // send with a site that takes attachments: report json, then the zip in parts with token + sha headers
+            var site = new MockReportSite();
+            string ini = Path.Combine(g, "Performance", "EngineFix", "Nioh3EngineFix.ini");
+            File.WriteAllText(ini, "[Report]\r\nShareData=1\r\nReportUrl=http://127.0.0.1:" + site.Port + "/api/report\r\n");
+            site.Replies.Enqueue(Tuple.Create(202, "{\"ok\":true,\"stored\":1,\"ref\":\"#900\",\"attach\":{\"url\":\"/api/report-attach\",\"token\":\"#900.1.abc\",\"max_bytes\":10485760,\"part_bytes\":65536}}"));
+            for (int i = 0; i < 200; i++) site.Replies.Enqueue(Tuple.Create(200, "{\"ok\":true}"));
+            var origin = new ReportSender.Origin { Window = "Report a problem window", Button = "header Report issue button", Settings = settings };
+            var sent = ReportSender.Send(g, lib, null, "Something else", "game froze", "", null, true, origin, "Included: test preview");
+            site.L.Stop();
+            var parts = site.Got.Skip(1).ToList();
+            var rawParts = site.Raw.Skip(1).ToList();
+            byte[] joined = rawParts.SelectMany(x => x).ToArray();
+            var body0 = new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = 1 << 22 }.DeserializeObject(site.Got[0].Item3) as Dictionary<string, object>;
+            string snap = body0 != null ? Convert.ToString(body0["snapshot"]) : "";
+            Check(sent.Ok && sent.BundleSent && sent.Status.StartsWith("Sent. Thank you! Reference #900 (+ logs bundle ") && parts.Count >= 1
+                && parts.All(x => x.Item1.StartsWith("POST /api/report-attach ") && x.Item2["X-Attach-Token"] == "#900.1.abc" && x.Item2["X-Attach-Part"].EndsWith("/" + parts.Count)
+                    && x.Item2["X-Nioh3-Install"] == site.Got[0].Item2["X-Nioh3-Install"] && x.Item2["Content-Type"] == "application/zip")
+                && rawParts.All(x => x.Length <= 65536) && joined.Length == sent.BundleBytes && joined.Length > 4 && joined[0] == (byte)'P' && joined[1] == (byte)'K',
+                "Report uploads the logs bundle in parts to /api/report-attach with the token, part and sha256 headers (" + parts.Count + " parts)");
+            Check(snap.Contains("Source: Mod Forge Windows - Report a problem window (header Report issue button)") && snap.Contains("Game build: Nioh3.exe")
+                && snap.Contains("Folder layout: layout 2") && snap.Contains("-- included (what the player saw before sending) --\r\nIncluded: test preview")
+                && snap.Contains("-- last launch --") && snap.Contains("-- clash / loader state --") && snap.Contains("-- last import attempts (UTC) --")
+                && snap.Contains("[IMPORT_REJECT] inside-mod") && snap.Contains("[REPORT_SEND_START] Report a problem window (header Report issue button)")
+                && snap.Contains("-- Mod Forge crash logs"),
+                "Report text says where it was filed from and carries build, layout, last launch, clash/loader state, import attempts and the report's own filing");
         }
 
         // nioh3modmanifest.json features (one option folder per feature) + .g1ts streaming textures + skip notices

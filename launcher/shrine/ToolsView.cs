@@ -50,8 +50,8 @@ namespace Shrine {
                 ForgeAudio.Play(ForgeSound.ForgeImport);
                 Say("Copied Steam Launch Option! Paste into Steam → Nioh 3 → Properties → Launch Options.");
             };
-            Find<Button>("HeaderReportBtn").Click += delegate { Run(ReportIssue); };
-            Find<Button>("ToolsReportBtn").Click += delegate { Run(ReportIssue); };
+            Find<Button>("HeaderReportBtn").Click += delegate { Run(delegate { ReportIssueOrCrash(null, "header Report issue button"); }); };
+            Find<Button>("ToolsReportBtn").Click += delegate { Run(delegate { ReportIssueOrCrash(null, "Tools tab Report issue button"); }); };
             Find<Button>("SaveProfileBtn").Click += delegate { Run(SaveCustomProfile); };
             var profBox = Find<TextBox>("ProfileNameBox");
             if (profBox != null) profBox.TextChanged += delegate {
@@ -819,20 +819,22 @@ namespace Shrine {
         }
 
         void ReportIssue() {
-            ReportIssueOrCrash(null);
+            ReportIssueOrCrash(null, "Report issue");
         }
 
         void ReportCrash() {
             var crash = pendingCrash;
-            ReportIssueOrCrash(crash);
+            ReportIssueOrCrash(crash, "crash banner Report button");
             CrashGuard.ClearPendingCrash(settingsPath);
             ShowCrashBanner(null, false);
         }
 
         // Report window = the in-game Report box: type the problem, Send, see "Sent. Thank you! Reference X" or "Not sent: ...".
         // Same endpoint / JSON / install id as the game (ReportSender), so it lands in the same inbox.
-        void ReportIssueOrCrash(CrashRecord crash) {
+        void ReportIssueOrCrash(CrashRecord crash, string button) {
             string root = library != null ? library.Root : null;
+            var origin = new ReportSender.Origin { Window = crash != null ? "Report this Mod Forge crash window" : "Report a problem window", Button = button, Settings = settingsPath };
+            ActivityLog.Record(root, "REPORT_OPEN", origin.ToString());
             var lib = library;
             var keys = keybindStore;
             var dlg = new Window {
@@ -872,6 +874,17 @@ namespace Shrine {
                 Content = new TextBlock { Text = "Attach logs and diagnostics (needed to send). Your Windows user name, PC name and Steam id are removed.", TextWrapping = TextWrapping.Wrap, Width = 450 }
             };
             stack.Children.Add(share);
+            var included = new TextBlock {
+                Text = "Included: preparing the list of what will be sent...", FontSize = 11.5, Foreground = Brush("#8A847A"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0)
+            };
+            stack.Children.Add(included);
+            string previewText = null;
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate {
+                string pv;
+                try { pv = ReportSender.Prepare(root, lib, keys, crash, null, origin).Preview; }
+                catch (Exception ex) { pv = "Included: system + game build, mods, last launch, activity log, crash logs, file list, configs and logs (preview failed: " + ex.Message + ")"; }
+                dlg.Dispatcher.BeginInvoke(new Action(delegate { previewText = pv; included.Text = pv; }));
+            });
             var status = new TextBlock { FontSize = 12.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0), Foreground = Brush("#AAA398") };
             stack.Children.Add(status);
             var btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
@@ -902,7 +915,7 @@ namespace Shrine {
                 if (sending || sent) return;
                 sending = true;
                 status.Tag = 1;
-                status.Text = "Sending...";
+                status.Text = "Sending (report, then the logs bundle)...";
                 status.Foreground = Brush("#AAA398");
                 refresh();
                 closeB.IsEnabled = false;
@@ -910,7 +923,7 @@ namespace Shrine {
                 bool sh = share.IsChecked == true;
                 System.Threading.ThreadPool.QueueUserWorkItem(delegate {
                     ReportSender.Result r;
-                    try { r = ReportSender.Send(root, lib, keys, c, t, who, crash, sh); }
+                    try { r = ReportSender.Send(root, lib, keys, c, t, who, crash, sh, origin, previewText); }
                     catch (Exception ex) { r = new ReportSender.Result { Status = "Not sent: " + ex.Message }; }
                     dlg.Dispatcher.BeginInvoke(new Action(delegate {
                         sending = false;

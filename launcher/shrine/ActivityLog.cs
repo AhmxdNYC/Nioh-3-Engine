@@ -31,12 +31,17 @@ namespace Shrine {
                 if (File.Exists(path) && AtomicIo.IsLink(path)) return;
 
                 string cleanAction = string.IsNullOrWhiteSpace(action) ? "EVENT" : action.Trim().ToUpperInvariant();
-                string cleanDetail = DiagnosticsBundle.ScrubSensitiveText((detail ?? "").Replace("\r", " ").Replace("\n", " ").Trim());
+                string cleanDetail = ForgeScrub.Text(DiagnosticsBundle.ScrubSensitiveText((detail ?? "").Replace("\r", " ").Replace("\n", " ").Trim()));
                 if (cleanDetail.Length > 500) cleanDetail = cleanDetail.Substring(0, 500) + "...";
-                string line = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)
-                    + " [" + cleanAction + "] " + cleanDetail + Environment.NewLine;
+                string stamp = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+                string line = stamp + " [" + cleanAction + "] " + cleanDetail + Environment.NewLine;
 
                 lock (Gate) {
+                    if (RateLimitOn && !Allowed(cleanAction + "|" + cleanDetail)) { dropped++; return; }
+                    if (dropped > 0) {
+                        line = stamp + " [LOG_THROTTLED] " + dropped + " lines dropped" + Environment.NewLine + line;
+                        dropped = 0;
+                    }
                     if (File.Exists(path) && new FileInfo(path).Length >= MaxBytes) {
                         string old = path + ".old";
                         if (File.Exists(old) && !AtomicIo.IsLink(old)) File.Delete(old);
@@ -47,6 +52,40 @@ namespace Shrine {
             } catch {
                 // Logging is strictly fail-soft and never interrupts user actions.
             }
+        }
+
+        // Rate limit: the same ACTION + detail at most SamePerMinute times a minute, at most LinesPerMinute lines a minute in all.
+        public const int SamePerMinute = 3, LinesPerMinute = 120;
+        public static bool RateLimitOn = true;                         // the selftest turns it off except for its own check
+        public static Func<DateTime> Clock = () => DateTime.UtcNow;   // selftest
+        static readonly Queue<KeyValuePair<DateTime, string>> recent = new Queue<KeyValuePair<DateTime, string>>();
+        static int dropped;
+
+        static bool Allowed(string key) {
+            DateTime now = Clock();
+            while (recent.Count > 0 && (now - recent.Peek().Key).TotalSeconds >= 60) recent.Dequeue();
+            if (recent.Count >= LinesPerMinute) return false;
+            if (recent.Count(kv => kv.Value == key) >= SamePerMinute) return false;
+            recent.Enqueue(new KeyValuePair<DateTime, string>(now, key));
+            return true;
+        }
+
+        public static void ResetRateLimitForTest() { lock (Gate) { recent.Clear(); dropped = 0; } }
+
+        // Lines (current file + .old) whose text matches, newest last.
+        public static List<string> ReadMatching(string root, Func<string, bool> match, int maxLines) {
+            var res = new List<string>();
+            try {
+                string path = LogPath(root);
+                foreach (string p in new[] { path + ".old", path }) {
+                    if (!File.Exists(p) || AtomicIo.IsLink(p)) continue;
+                    string text;
+                    using (var fs = new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                    using (var sr = new StreamReader(fs, Encoding.UTF8)) text = sr.ReadToEnd();
+                    foreach (string l in text.Replace("\r", "").Split('\n')) if (l.Length > 0 && match(l)) res.Add(l);
+                }
+            } catch { }
+            return res.Count > maxLines ? res.GetRange(res.Count - maxLines, maxLines) : res;
         }
 
         public static List<string> ReadRecent(string root, int maxLines) {

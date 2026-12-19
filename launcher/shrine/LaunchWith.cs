@@ -241,7 +241,8 @@ namespace Shrine {
             }
             ActivityLog.Record(root, logTag, logDetail + " via " + GameLauncher.MethodLabel(s.Method));
             string err = GameLauncher.Start(plan);
-            if (err != null) { Say(err); return false; }
+            if (err != null) { Say(err); ActivityLog.Record(root, "LAUNCH_FAILED", err); return false; }
+            OnGameLaunched(GameLauncher.MethodLabel(s.Method), VanillaLaunch.IsVanillaMode(root));
             return true;
         }
 
