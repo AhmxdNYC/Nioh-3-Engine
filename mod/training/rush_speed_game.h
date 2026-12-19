@@ -87,13 +87,14 @@ static void RushKiTick(int rushLive, int kind, int tempoFast, int pct) {
     if (vis && !g_rk_hookTried) {
         g_rk_hookTried = 1;
         if (!g_gold_hooked) { HookGoldKi(); HookGoldQuad(); g_gold_hooked = 1; }
-        if (KiTintReady()) Log("RUSHKI: boss Ki bar colours on (amber faster, blue slower, crimson overdrive, violet tempo shift, steady; RushKiBarColors 1)");
+        if (KiTintReady()) Log("RUSHKI: boss Ki bar colours on (orange faster, blue slower, crimson overdrive, violet tempo shift, steady; RushKiBarColors 1)");
         else Log("RUSHKI: boss Ki bar colours skipped: %s%s%s not found / bytes differ on this game build (see the GOLDKI lines), the bar stays stock",
                  g_gk_site_ok ? "" : "Ki row call site 1D220C1 ", g_gk_quad_ok ? "" : "UiQuadBuild 1CD7CD ", Grva(0x1CEA08) ? "" : "element widget getter 1CEA08");
     }
     const int paint = vis && KiTintReady() ? vis : N3RK_STOCK;
     InterlockedExchange(&g_rk_at, (LONG)(GetTickCount() | 1u));
     InterlockedExchange(&g_rk_vis, paint);
+    InterlockedExchange(&g_rk_live, g_cfg_rushki && rushLive);  // test11: the rush owns the boss Ki bar colour (GoldKiBar's learner stands down)
     if (paint != g_rk_last) {
         if ((g_rk_last > 0 || paint) && InterlockedIncrement(&g_rk_logs) <= 400) {
             if (paint) Log("RUSHKI: boss Ki bar %s -> %s (event %s, boss speed %d %%)", N3RkName(g_rk_last > 0 ? g_rk_last : 0), N3RkName(paint), N3RushKindName(kind), pct);

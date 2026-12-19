@@ -100,7 +100,8 @@ static int KiFillTint(uint8_t* q, uint8_t r, uint8_t g, uint8_t b) {
 #include "rush_kicolor_calc.h"  // Boss Rush speed-event Ki bar colours (pure)
 // Boss Rush speed-event colour (rush_kicolor_calc.h): RushKiTick (game thread, rush_speed_game.h) stores the decision + its time; the
 // render thread paints it only while it is fresh and the Ki-break gold is not on.
-static volatile LONG g_rk_vis, g_rk_at;
+static volatile LONG g_rk_vis, g_rk_at, g_rk_live;
+static inline int RushKiOwns(void) { return g_rk_live && g_rk_at && (uint32_t)(GetTickCount() - (uint32_t)g_rk_at) <= N3RK_STALE_MS; }
 // test11 paint log: per walk, how many boss Ki fill quads took the rush colour; every 5 s while a colour is wanted one RUSHKI paint line
 // (walks, painted walks, the longest gap between two painted walks): a gap of several frames is a frame left stock (visible flicker).
 static volatile LONG g_rk_walkQuads, g_rk_walksN, g_rk_paintedN, g_rk_gapMax; static volatile DWORD g_rk_lastPaint, g_rk_logAt;
@@ -142,6 +143,7 @@ static inline __attribute__((always_inline)) void GqLearn(uint64_t el, float w, 
     if (k < 0) return;
     if (w > g_gk[k].maxW) g_gk[k].maxW = w;
     if (g_gk[k].maxW < 8.0f || fabsf(ki - g_gk[k].lastKi) < 0.04f) return;  // judge once per Ki change of >= 4 %
+    if (!N3GoldBarShape(g_gk[k].maxW, y1 - y0)) return;  // test11: only bar-shaped elements (the boss Ki bar is 881 x 12); icons were mis-picked
     g_gk[k].lastKi = ki;
     if (ki > 0.95f || (hp >= 0 && fabsf(ki - hp) < 0.1f)) return;  // full Ki = every full-width quad matches; Ki near HP = the HP bar would match
     float r = w / g_gk[k].maxW;
@@ -161,7 +163,7 @@ static void GoldQuad(uint8_t* q, uint64_t el) {
         return;
     }
     if (GqGold(q)) return;
-    if (!g_cfg_goldki) return;
+    if (!g_cfg_goldki || !N3GoldLearnOn(RushKiOwns())) return;  // test11: during a rush the rush colours own the bar: no GoldKiBar learn / paint
     for (LONG i = 0; i < g_ngold; ++i) if (g_gold_el[i] == el) { GoldPaint(q); return; }
     uint32_t rgba = *(uint32_t*)(q + 0x24);
     for (int i = 0; i < g_goldki_ncols; ++i) if ((g_goldki_cols[i] & 0x00FFFFFF) == (rgba & 0x00FFFFFF)) { GoldPaint(q); return; }

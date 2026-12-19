@@ -38,7 +38,15 @@ int main(void) {
     const N3RkRgb fa = N3RkColor(N3RK_FAST, 0), sl = N3RkColor(N3RK_SLOW, 0), od = N3RkColor(N3RK_OD, 0), tp = N3RkColor(N3RK_TEMPO, 0), st = N3RkColor(N3RK_STOCK, 0);
     CHECK(Dist(tp, fa) > 120 && Dist(tp, sl) > 120 && Dist(tp, od) > 120 && Dist(tp, st) > 120);
     CHECK(Dist(fa, sl) > 200 && Dist(fa, od) > 120 && Dist(sl, od) > 200 && Dist(fa, st) > 120 && Dist(sl, st) > 120 && Dist(od, st) > 120);
-    CHECK(fa.r > fa.g && fa.g > fa.b);  // amber
+    CHECK(fa.r > fa.g && fa.g > fa.b);  // orange
+    {   // test11 (user 02:03 'one yellow'): faster is a clear orange, far from the gold (GoldKiRGB 255,200,50) and from yellow
+        const N3RkRgb gold = {255, 200, 50}, yellow = {255, 255, 0};
+        CHECK(fa.r == 255 && fa.g <= 100 && fa.b <= 20 && Dist(fa, gold) >= 140 && Dist(fa, yellow) >= 160);
+        // the yellow seen was GoldKiBar's learner on icon-shaped HUD elements: those never qualify now; the boss Ki bar (881 x 12) does
+        CHECK(!N3GoldBarShape(547.0f, 85.0f) && !N3GoldBarShape(699.0f, 20.0f) && !N3GoldBarShape(881.0f, 93.0f) && !N3GoldBarShape(440.0f, 32.0f)
+              && !N3GoldBarShape(275.0f, 61.0f) && !N3GoldBarShape(440.0f, 48.0f) && N3GoldBarShape(881.0f, 12.0f) && !N3GoldBarShape(881.0f, 0.0f));
+        CHECK(!N3GoldLearnOn(1) && N3GoldLearnOn(0));  // a live rush owns the bar: GoldKiBar neither learns nor paints
+    }
     CHECK(sl.b > sl.g && sl.g > sl.r);  // blue
     CHECK(od.r == 230 && od.g < 40 && od.b < 60);  // crimson at full brightness
     {   // test11: steady - every colour is the same at every millisecond (the overdrive pulse is gone)

@@ -58,11 +58,11 @@ int main() {
         CHECK(a == RecRushPart(kStory, ids));                               // same every time
         CHECK(RecRushPart(kRandom5, ids) == "random5-n3" && RecRushPart(kRandom5, ids2) == "random5-n3");  // a random draw: the preset's record
         CHECK(RecRushPart(kCustom, ids).rfind("custom-", 0) == 0);
-        CHECK(RecDiffPart(kDiffDemon, DiffMods(kDiffDemon)) == "demon");
+        CHECK(RecDiffPart(kDiffDemon, DiffMods(kDiffDemon)) == "demon-h2");  // test11 rules tag (health a share of stock)
         Mods m = DiffMods(kDiffDemon);
         const std::string c1 = RecDiffPart(kDiffCustom, m);
         m.v[kMHpPct] += 10;
-        CHECK(c1.rfind("custom-", 0) == 0 && c1 != RecDiffPart(kDiffCustom, m));  // other slider values = another record
+        CHECK(c1.rfind("customh2-", 0) == 0 && c1 != RecDiffPart(kDiffCustom, m));  // other slider values = another record
         const std::string k = RecKey(a, "demon", "R15FF");
         CHECK(k == a + "|demon|R15FF" && RecKeyOk(k.c_str()));
         CHECK(RecKey(a, "demon", "bad id") == a + "|demon|-" && RecKeyOk(RecKey(a, "demon", "").c_str()));

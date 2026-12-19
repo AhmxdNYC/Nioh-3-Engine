@@ -38,7 +38,7 @@ inline const ModSpec& ModInfo(int f) {
         {"od_pct", "Overdrive: speed", 100, 170, 5, 100, "%"},
         {"od_sec", "Overdrive: up to (s)", 2, 15, 1, 6, " s"},
         {"tempo_w", "Tempo shift: weight (slow dip, then fast)", 0, 100, 5, 0, ""},
-        {"hp_pct", "Boss health", 100, 150, 5, 100, "%"},
+        {"hp_pct", "Boss health (% of stock)", 30, 150, 5, 60, "%"},  // test11: 30 .. 150 (was 100 .. 150)
         {"dmg_pct", "Boss damage", 50, 300, 10, 100, "%"},
         {"mom_dmg", "Momentum: boss damage per later boss", 0, 10, 1, 0, "%"},
         {"mom_spd", "Momentum: boss speed per later boss", 0, 5, 1, 0, "%"},
@@ -70,12 +70,16 @@ inline Mods DiffMods(int d) {
     // Yoritomo 01:25:34-01:31:27: 27 real early decide frames in 353 s, gaps min 4.9 s, median 12.9 s; Ibaraki Doji 01:31:44-01:33:14:
     // 14 in 91 s, gaps min 4.2 s, median 7.5 s ('AGGREA: ... decide frame A -> B' lines). Cooldown doubled (6000 / 4500 / 3500 ->
     // 12000 / 9000 / 7000 ms) and the chance trimmed by 5 (20 / 30 / 40 -> 15 / 25 / 35 %).
+    // 2.0.16-test11 (user 02:05 'boss health ... sooo high'): nothing was multiplied - test10 Yoritomo, max HP 45692 at spawn (01:55:16.123),
+    // every player hit x0.90 ('BOSS RUSH damage ...: player on the boss 242 hits, raw 50792 -> applied 45713 (x0.90 overall)' 02:00:56.765):
+    // stock HP takes ~240 hits of this player. Boss health is now a real share of stock: Default 60 / Veteran 65 / Demon 70 / Nightmare
+    // 75 %, Custom 30 .. 150 %. Applied as the player's hit multiplier (x 100 / hp%: 60 % = x1.66), not a max-HP write (no RE'd safe field).
     //                       chance enrage fastW fast% slowW slow% odW od% odS tempoW  hp%  dmg% momD momS recov base cancel% cancelCd
     static const int t[4][kModCount] = {
-        /* Default   */ {     0,     0,    0, 100,    0, 100,   0, 100,  6,     0,  100, 100,   0,   0, 100, 100,    100,      0},
-        /* Veteran   */ {    30,    10,   45, 130,   24,  80,  10, 130,  6,    18,  103, 150,   3,   1,  70, 100,     15,  12000},
-        /* Demon     */ {    45,    20,   40, 145,   18,  75,  18, 150,  7,    22,  106, 200,   5,   2,  50, 105,     25,   9000},
-        /* Nightmare */ {    55,    25,   35, 160,   12,  70,  22, 170,  9,    27,  110, 260,   6,   2,  35, 108,     35,   7000},
+        /* Default   */ {     0,     0,    0, 100,    0, 100,   0, 100,  6,     0,   60, 100,   0,   0, 100, 100,    100,      0},
+        /* Veteran   */ {    30,    10,   45, 130,   24,  80,  10, 130,  6,    18,   65, 150,   3,   1,  70, 100,     15,  12000},
+        /* Demon     */ {    45,    20,   40, 145,   18,  75,  18, 150,  7,    22,   70, 200,   5,   2,  50, 105,     25,   9000},
+        /* Nightmare */ {    55,    25,   35, 160,   12,  70,  22, 170,  9,    27,   75, 260,   6,   2,  35, 108,     35,   7000},
     };
     Mods m{};
     const int i = d >= 0 && d < 4 ? d : 0;
@@ -116,10 +120,10 @@ inline N3RushCfg BuildRushCfg(const Mods& in, int k, uint32_t seed) {
     c.basePct = N3RushClampSpeed(m.v[kMBaseSpd] + k * m.v[kMMomSpd]);
     c.chancePct = m.v[kMChance];
     c.enrageHpPct = m.v[kMEnrage] ? 40 : 0; c.enrageAddPct = m.v[kMEnrage];
-    c.fastW = m.v[kMFastW]; c.fastPct = m.v[kMFastPct]; c.fastMinMs = 1500; c.fastMaxMs = 3000;
-    c.slowW = m.v[kMSlowW]; c.slowPct = m.v[kMSlowPct]; c.slowMinMs = 1800; c.slowMaxMs = 3600;  // test8: was 1500 - 3000
+    c.fastW = m.v[kMFastW]; c.fastPct = m.v[kMFastPct]; c.fastMinMs = 3000; c.fastMaxMs = 5000;  // test11: held 3-5 s (was 1.5-3 s)
+    c.slowW = m.v[kMSlowW]; c.slowPct = m.v[kMSlowPct]; c.slowMinMs = 3000; c.slowMaxMs = 4500;  // test11: held 3-4.5 s (test8 1.8-3.6, before 1.5-3)
     c.odW = m.v[kMOdW]; c.odPct = m.v[kMOdPct]; c.odMaxMs = m.v[kMOdSec] * 1000; c.odMinMs = c.odMaxMs * 2 / 3; c.odCoolMs = 10000;
-    c.tempoW = m.v[kMTempoW]; c.tempoSlowPct = 70; c.tempoSlowMs = 400; c.tempoFastPct = 140; c.tempoFastMs = 800;
+    c.tempoW = m.v[kMTempoW]; c.tempoSlowPct = 70; c.tempoSlowMs = 1200; c.tempoFastPct = 140; c.tempoFastMs = 2400;  // test11: 3.6 s (was 0.4 + 0.8 = 1.2 s)
     c.hpPct = m.v[kMHpPct];
     c.dmgPct = m.v[kMDmgPct] + k * m.v[kMMomDmg];
     c.recoveryPct = m.v[kMRecovery];

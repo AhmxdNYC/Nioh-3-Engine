@@ -3,7 +3,7 @@
 // gold Ki bar's vertex tint (training_gold_ki.h: KiFillTint on the boss Ki fill quads in UiQuadBuild), so the bar is the stock bar again
 // on the very next frame once nothing asks for a colour.
 //   normal speed (no event) : stock colour (nothing painted)
-//   faster                  : amber
+//   faster                  : orange (test11: was amber 255,140,20, too close to the gold / yellow)
 //   slower                  : cool blue
 //   overdrive               : crimson, steady
 //   tempo shift             : violet, steady for the whole shift (its dip and burst)
@@ -13,6 +13,16 @@
 // Restore rules (stock = nothing painted): RushKiBarColors 0, the rush modifiers not live (run over, between bosses, no live rush boss,
 // loading), no player readable (left the fight / loading), the player at 0 HP (dead), no event, or the decision older than
 // N3RK_STALE_MS (the game-thread tick stopped). The Ki-break "no finisher" gold (KiBreakNoFinisher) always wins over a rush colour.
+// 2.0.16-test11 (user 02:03 'red and blue and one yellow we not suppose to have a yellow'): the yellow was GoldKiBar's passive learner
+// (training_gold_ki.h GqLearn), not a rush colour: it locked onto two non-Ki-bar HUD elements and painted them gold (255,200,50) for the
+// rest of the session ('GOLDKI: element ... follows the boss Ki ratio (width 85.0 of 547.0, ... box y -42.5-42.5) ... tinted gold'
+// 01:56:00.085 and '(width 440.0 of 699.0, ... box y -10.0-10.0)' 01:56:35.889; four more such picks in earlier sessions, all 4.5:1 to
+// 35:1, the boss Ki bar is 881 x 12 = 73:1). KiBreakNoFinisher was 0 ('KiBreakNoFinisher 0 -> 0' 01:55:10.569): its gold never ran.
+// Now: the learner only takes bar-shaped elements (N3GoldBarShape), and while a rush owns the bar it neither learns nor paints.
+// Ki-break gold (KiBreakNoFinisher 1 only, a rule the player turns on): kept first for its 1-3 s break, it marks 'broken, no finisher'.
+#define N3GOLD_MIN_ASPECT 40   // max width / height of a learned Ki bar element (the boss Ki bar: 73:1)
+static inline int N3GoldBarShape(float maxW, float h) { return h > 0.0f && maxW >= (float)N3GOLD_MIN_ASPECT * h; }
+static inline int N3GoldLearnOn(int rushOwns) { return !rushOwns; }
 #ifndef N3_RUSH_KICOLOR_CALC_H
 #define N3_RUSH_KICOLOR_CALC_H
 #include <stdint.h>
@@ -54,14 +64,14 @@ static inline int N3RkPaint(int vis, uint32_t at, uint32_t now, int nofinGold) {
 static inline N3RkRgb N3RkColor(int vis, uint32_t ms) {
     N3RkRgb c = {255, 255, 255};
     (void)ms;
-    if (vis == N3RK_FAST) { c.r = 255; c.g = 140; c.b = 20; }        // amber
+    if (vis == N3RK_FAST) { c.r = 255; c.g = 90; c.b = 0; }          // orange (test11)
     else if (vis == N3RK_SLOW) { c.r = 60; c.g = 170; c.b = 255; }   // cool blue
     else if (vis == N3RK_OD) { c.r = 230; c.g = 20; c.b = 40; }      // crimson
     else if (vis == N3RK_TEMPO) { c.r = 190; c.g = 90; c.b = 255; }  // violet
     return c;
 }
 static inline const char* N3RkName(int vis) {
-    return vis == N3RK_FAST ? "amber (faster)" : vis == N3RK_SLOW ? "blue (slower)" : vis == N3RK_OD ? "crimson (overdrive)" : vis == N3RK_TEMPO ? "violet (tempo shift)" : "stock";
+    return vis == N3RK_FAST ? "orange (faster)" : vis == N3RK_SLOW ? "blue (slower)" : vis == N3RK_OD ? "crimson (overdrive)" : vis == N3RK_TEMPO ? "violet (tempo shift)" : "stock";
 }
 static inline const char* N3RkWhyName(int why) {
     return why == N3RK_WHY_OFF ? "RushKiBarColors 0" : why == N3RK_WHY_NOT_LIVE ? "rush not live (run over / between bosses / loading)"
