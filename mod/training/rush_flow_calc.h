@@ -67,3 +67,13 @@ static inline int RushDefeatStep(RushDefeat* d, uint32_t now, int fadeOk, long a
 // shows on black. RDB_STAY = no spot: heal + fade back in, as before.
 enum { RDB_STAY = 0, RDB_RETURN = 1 };
 static inline int RushDefeatAfterBlack(int homeValid, int returnBusy) { return homeValid && !returnBusy ? RDB_RETURN : RDB_STAY; }
+// A cleared run (2.0.16-test7): Boss Rematch ends it (Nioh3Training_RushFlowEnd "Cleared") on the last boss's death; the kill and the
+// 'Cleared!' card show for RUSH_CLEAR_SHOW_MS, then the same quiet Return to where I was as a defeat (the card is drawn over its fade).
+// at = when the run was cleared (0 = none). RCR_WAIT = not yet, RCR_RETURN = start the return now, RCR_DROP = no stored spot / a return
+// already running: nothing to do (the player stays, as before).
+enum { RUSH_CLEAR_SHOW_MS = 4000 };
+enum { RCR_WAIT = 0, RCR_RETURN = 1, RCR_DROP = 2 };
+static inline int RushClearStep(uint32_t at, uint32_t now, int homeValid, int returnBusy) {
+    if (!at || now - at < RUSH_CLEAR_SHOW_MS) return RCR_WAIT;
+    return homeValid && !returnBusy ? RCR_RETURN : RCR_DROP;
+}

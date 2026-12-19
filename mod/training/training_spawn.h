@@ -319,7 +319,7 @@ static uint32_t g_practice_arena_mission;  // human #121995, see NativeFirst
 // (suppress*). trace* = the RUSHTRACE timeline of the current trip / fight (training_rush_flow.h RushTrace).
 #include "rush_flow_calc.h"
 static struct { int sessionNext, session; volatile LONG losses, sessions, travelRefused; uint32_t travel, travelBoss, suppressPl, suppressChr; int suppressWorld; char suppressId[16];
-                int traceOn, tracePhase, traceN; DWORD traceT0, traceHitAt, traceNextPoll; uint64_t traceHp; RushCoverCount traceCovers; RushDefeat defeat; uint64_t defeatBoss; DWORD defeatAiAt; } g_rf;
+                int traceOn, tracePhase, traceN; DWORD traceT0, traceHitAt, traceNextPoll; uint64_t traceHp; RushCoverCount traceCovers; RushDefeat defeat; uint64_t defeatBoss; DWORD defeatAiAt; DWORD clearAt; } g_rf;
 static void RushSessionTake(void);  // training_rush_flow.h
 static void RushTrace(int phase, const char* fmt, ...);
 static void RushTraceBegin(const char* what);
