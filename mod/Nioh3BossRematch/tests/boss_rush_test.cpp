@@ -111,6 +111,45 @@ int main(int argc, char** argv) {
         // 2.0.16-test8: Style Meter's cards wait for the run and its end card (through the return home)
         CHECK(!RushCardHold(Run{}, 5000, 0) && RushCardHold(q2, 2000, 0));
         Posted(q2, 2500); Started(q2); CHECK(Died(q2, 3000) && RushCardHold(q2, 4000, 3000 + kSummaryShowMs) && !RushCardHold(q2, 3000 + kSummaryShowMs, 3000 + kSummaryShowMs));
+        // 2.0.16-test11 end card (user 02:14): Style Meter's result card rule, the same code (shared/result_card.h): fades in over 250 ms,
+        // A armed after 800 ms closes it at once (350 ms fade), no fixed timer (ResultShowMs 0 = until confirm), Style Meter's card after it
+        {
+            EndCard e; EndCardOpen(e, 10000, 0);
+            CHECK(e.open && EndCardUntil(e) == kNoDeadline && EndCardAlphaPermille(e, 10000) == 0 && EndCardAlphaPermille(e, 10125) == 500 && EndCardAlphaPermille(e, 10250) == 1000);
+            CHECK(N3CARD_FADE_IN_MS == 250 && N3CARD_FADE_OUT_MS == 350 && N3CARD_ARM_MS == 800);
+            // the button held from the kill does nothing; a press before the arm time does nothing; the card stays (no fixed timer)
+            for (uint64_t t = 10000; t < 10800; t += 33) CHECK(!EndCardTick(e, t, true, true, false));
+            CHECK(!EndCardTick(e, 10833, true, true, false));   // still held since the kill: must be released first
+            CHECK(!EndCardTick(e, 10866, true, false, false));  // released
+            CHECK(!EndCardTick(e, 600000, true, false, false) && e.open && EndCardAlphaPermille(e, 600000) == 1000);  // 10 minutes later: still up
+            CHECK(!EndCardTick(e, 600033, false, true, false)); // a press while the menu is open / the game is not in front: ignored
+            CHECK(!EndCardTick(e, 600066, true, false, false));
+            CHECK(EndCardTick(e, 600100, true, true, false) && e.st.closed);  // A: closes now
+            CHECK(EndCardUntil(e) == 600100 + N3CARD_FADE_OUT_MS && EndCardAlphaPermille(e, 600275) == 500);
+            CHECK(RushCardHold(q2, 600300, EndCardUntil(e)));  // Style Meter's card waits for the fade out: no overlap
+            CHECK(!EndCardTick(e, 600450, true, true, false) && !e.open && EndCardAlphaPermille(e, 600450) == 0 && !RushCardHold(q2, 600450, EndCardUntil(e)));
+            Run dn = q2; N3RushHud hs; HudInputs hi; hi.summaryUntil = EndCardUntil(e);
+            CHECK(!FillHud(dn, 600450, hi, hs));  // gone from the HUD too
+            // a press during the arm time that is still held when armed does not count (a fresh press is needed), as Style Meter's
+            EndCard f; EndCardOpen(f, 0, 0);
+            CHECK(!EndCardTick(f, 100, true, false, false) && !EndCardTick(f, 500, true, true, false) && !EndCardTick(f, 900, true, true, false) && !EndCardTick(f, 950, true, false, false) && EndCardTick(f, 1000, true, true, false));
+            // ResultShowMs > 0: it also times out like Style Meter's (fade out at the end), kept through the return home (SummaryHold)
+            EndCard g; EndCardOpen(g, 0, 5000);
+            CHECK(EndCardUntil(g) == 5000 && EndCardAlphaPermille(g, 4825) == 500 && !EndCardTick(g, 4000, true, false, false));
+            CHECK(!EndCardTick(g, 4500, true, false, true) && EndCardUntil(g) == 4500 + kSummaryAfterReturnMs);  // returning: extended
+            CHECK(!EndCardTick(g, 4500 + kSummaryAfterReturnMs, true, false, false) && !g.open);
+            EndCard bad; EndCardOpen(bad, 0, 900); CHECK(bad.showMs == 0 && EndCardUntil(bad) == kNoDeadline);  // Style Meter's range: 0 or 2000 .. 600000
+            // FillHud carries the card's opacity
+            HudInputs ha; ha.summaryUntil = kNoDeadline; ha.alphaPermille = 640; N3RushHud hh;
+            CHECK(FillHud(dn, 700000, ha, hh) && hh.mode == N3HUD_SUMMARY && hh.alphaPermille == 640 && hh.version >= 3);
+            // the source: Style Meter and the end card call the same shared functions (no copy of the rule)
+            auto rd = [](const char* path) { std::ifstream f(path, std::ios::binary); std::stringstream ss; ss << f.rdbuf(); return ss.str(); };
+            const std::string sm = rd("../style_meter/style_meter_game.h"), sd = rd("../style_meter/style_result_draw.h"), dr = rd("../boss_rematch/bossrush/bossrush_driver.h");
+            CHECK(sm.find("N3CardPoll(&cs, now, ok && shown,") != std::string::npos && sm.find("N3CardAlphaNow(&cs, now, g_cfg_sr_show)") != std::string::npos);
+            CHECK(sm.find("return N3CardConfirmDown();") != std::string::npos && sm.find("N3CardShowMsClamp(SmIni(ini, \"ResultShowMs\"") != std::string::npos);
+            CHECK(sd.find("#define SR_ARM_MS N3CARD_ARM_MS") != std::string::npos && sd.find("return N3CardAlpha(ageMs, showMs, closeMs);") != std::string::npos);
+            CHECK(dr.find("N3CardConfirmDown()") != std::string::npos && dr.find("brush::EndCardTick(") != std::string::npos && dr.find("kSummaryShowMs") == std::string::npos);
+        }
     }
     // ---- presets from a synthetic catalogue ----
     {

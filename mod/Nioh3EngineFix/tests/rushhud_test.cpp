@@ -175,5 +175,11 @@ int main() {
         N3RushHud d = c; std::snprintf(d.note, sizeof d.note, "New best!"); CHECK(Key(c, 1920, 1080) != Key(d, 1920, 1080));  // the line appears: redraw
     }
     std::printf("rushhud: %d checks, %d failed\n", g_checks, g_fail);
+    {   // 2.0.16-test11: the end card's fade (alphaPermille, version 3); the run HUD and an older sender at full opacity
+        N3RushHud e = Base(N3HUD_SUMMARY); e.alphaPermille = 250; CHECK(LayerAlpha(e) == 0.25f);
+        e.alphaPermille = 5000; CHECK(LayerAlpha(e) == 1.0f); e.alphaPermille = -3; CHECK(LayerAlpha(e) == 0.0f);
+        e.version = 2; e.alphaPermille = 0; CHECK(LayerAlpha(e) == 1.0f);
+        N3RushHud r = Base(N3HUD_RUN); r.alphaPermille = 0; CHECK(LayerAlpha(r) == 1.0f);
+    }
     return g_fail ? 1 : 0;
 }

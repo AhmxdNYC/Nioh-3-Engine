@@ -7,16 +7,55 @@
 #include <string>
 #include "bossrush_run_calc.h"
 #include "../../shared/rush_hud_abi.h"
+#include "../../shared/result_card.h"  // 2.0.16-test11: Style Meter's result card timing and dismiss rule (the same code)
 
 namespace brush {
 
-constexpr uint64_t kSummaryShowMs = 15000;  // the end-of-run card stays this long
+constexpr uint64_t kSummaryShowMs = 15000;  // test10 and earlier: the card's fixed time (test11: EndCard, no fixed time; kept for SummaryHold tests)
 constexpr uint64_t kSummaryAfterReturnMs = 6000;  // and at least this long after the return home (2.0.16-test6: a defeat sends the player back)
 // while Training's return home runs (ReturnInfo bit 16) a live card is kept: it ends kSummaryAfterReturnMs after the player is back,
 // never before its own kSummaryShowMs. A card already over stays over.
 inline uint64_t SummaryHold(uint64_t until, uint64_t now, bool returning) {
     if (!returning || !until || now >= until) return until;
     return until - now < kSummaryAfterReturnMs ? now + kSummaryAfterReturnMs : until;
+}
+
+// ---- 2.0.16-test11 end card (user 02:14: the Cleared / Defeated card pops up and is dismissed like the Style Meter results page) ----
+// Style Meter's own rule (shared/result_card.h): a 250 ms fade in, a confirm press (A / Enter, common/card_confirm.h) armed after 800 ms
+// closes it with a 350 ms fade out, and it times out only when [StyleMeter] ResultShowMs > 0 (0, the default, = until confirm). No fixed
+// timer of its own any more (test10: kSummaryShowMs 15 s, A did nothing). With a timeout, SummaryHold still keeps it through the return home.
+struct EndCard {
+    N3CardState st{};
+    bool open = false;
+    int showMs = 0;          // ResultShowMs (0 = until confirm)
+    uint64_t deadline = 0;   // the timeout (SummaryHold-extended); ~0 = none
+};
+constexpr uint64_t kNoDeadline = ~0ull;
+inline void EndCardOpen(EndCard& e, uint64_t now, int showMs) {
+    N3CardOpen(&e.st, (double)now);
+    e.open = true; e.showMs = N3CardShowMsClamp(showMs);
+    e.deadline = e.showMs > 0 ? now + (uint64_t)e.showMs : kNoDeadline;
+}
+// the card is up until then (the HUD's summaryUntil, RushCardHold): the deadline, or the end of the fade after a confirm
+inline uint64_t EndCardUntil(const EndCard& e) {
+    if (!e.open) return 0;
+    if (e.st.closed) { const uint64_t f = (uint64_t)e.st.closeT + N3CARD_FADE_OUT_MS; return f < e.deadline ? f : e.deadline; }
+    return e.deadline;
+}
+// one tick: canPress = the card is on screen and the game takes input; down = confirm held; returning = Training's return home runs.
+// true = this press closed the card.
+inline bool EndCardTick(EndCard& e, uint64_t now, bool canPress, bool down, bool returning) {
+    if (!e.open) return false;
+    if (e.deadline != kNoDeadline && !e.st.closed) e.deadline = SummaryHold(e.deadline, now, returning);
+    const bool hit = N3CardPoll(&e.st, (double)now, canPress ? 1 : 0, down ? 1 : 0) != 0;
+    if (now >= EndCardUntil(e)) e.open = false;
+    return hit;
+}
+// its opacity now, 0 .. 1000 (the timeout's fade uses the SummaryHold-extended deadline)
+inline int EndCardAlphaPermille(const EndCard& e, uint64_t now) {
+    if (!e.open || now >= EndCardUntil(e)) return 0;
+    const int show = e.deadline == kNoDeadline ? 0 : (int)(e.deadline - (uint64_t)e.st.t0);
+    return (int)(N3CardAlphaNow(&e.st, (double)now, show) * 1000.f + 0.5f);
 }
 
 // ---- position (settings hud_pos=left|right|top) ----
@@ -37,6 +76,7 @@ struct HudInputs {
     int speedPct = 0;            // Training's live boss speed (0 = unknown)
     const char* speedEvent = ""; // its event name ("" = none)
     const char* note = "";       // the end card's small line ("New best!", bossrush_records.h; "" = none)
+    int alphaPermille = 1000;    // the end card's opacity (EndCardAlphaPermille)
 };
 inline int HudSplitState(const Run& r, int i) {
     const Entry& x = r.e[(size_t)i];
@@ -74,6 +114,7 @@ inline bool FillHud(const Run& r, uint64_t now, const HudInputs& in, N3RushHud& 
         snprintf(h.outcomeText, sizeof h.outcomeText, "%s", OutcomeText(r.outcome));
         if (r.outcome != kCleared) snprintf(h.status, sizeof h.status, "%s", r.why);
         snprintf(h.note, sizeof h.note, "%s", in.note ? in.note : "");
+        h.alphaPermille = in.alphaPermille < 0 ? 0 : in.alphaPermille > 1000 ? 1000 : in.alphaPermille;
         return true;
     }
     h.phase = HudPhase(r.phase);

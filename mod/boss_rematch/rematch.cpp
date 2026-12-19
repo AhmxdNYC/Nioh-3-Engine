@@ -57,6 +57,7 @@
 #include <string>
 #include <vector>
 #include "../controller_features.h"  // human 2026-12-13 [General] ControllerFeatures
+#include "../common/card_confirm.h"  // 2.0.16-test11: Boss Rush end card's confirm (A / Enter), the same read as Style Meter's result card
 
 namespace addon {
 namespace rematch {
@@ -5653,6 +5654,7 @@ void SoulPairTick(bool next, bool prev, bool flag) {
 
 // Boss Rush: the run driver (UI worker, every ~33 ms beside TitleWatchdog); its HUD is EngineFix's (bossrush_hud.h)
 void RushTick() { RushTickImpl(); }
+void RushSetMenuOpen(bool open) { g_rushMenuOpen = open; }
 // #79955: called by the UI worker every ~33 ms, outside the game's frame pump (which may not run at the title).
 void TitleWatchdog() {
     static rcore::TitleWatch w;

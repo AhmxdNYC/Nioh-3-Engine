@@ -32,7 +32,12 @@ void RushEnd(brush::Outcome o, const char* why) {
     g_rushRunArena = -1;
     RushTrainingFlowEnd(brush::OutcomeText(o));  // Training: no pending travel, the arena's native boss is not held any more
     g_rushWait[0] = 0;
-    g_rushSummaryUntil = now + brush::kSummaryShowMs;  // the HUD's end-of-run card (bossrush_hud.h)
+    // the HUD's end-of-run card (bossrush_hud.h): up until A / Enter (Style Meter's result card rule), or Style Meter's ResultShowMs
+    const int showMs = RushCardShowMs();
+    brush::EndCardOpen(g_rushEndCard, now, showMs);
+    g_rushSummaryUntil = brush::EndCardUntil(g_rushEndCard);
+    Log("BossRush: end card up until %s (Style Meter's result card rule: A / Enter after %d ms%s)", showMs > 0 ? "confirm or timeout" : "confirm",
+        N3CARD_ARM_MS, showMs > 0 ? ", [StyleMeter] ResultShowMs" : "; [StyleMeter] ResultShowMs 0 = no timeout");
     char a[24];
     Log("BossRush: %s - %s after %s, %d/%d bosses, difficulty %s", brush::OutcomeText(o), why ? why : "", brush::TimeText(g_rush.Elapsed(now), a, sizeof a),
         g_rush.Cleared(), g_rush.Total(), g_rush.diff.c_str());
@@ -177,14 +182,22 @@ void RushTickImpl() {
     }
     if (!r.Active()) {
         g_rushWatch.store(false); g_rushArenaRow.store(-1); RushModsSend(false, now);
-        if (r.phase == brush::kDone && now < g_rushSummaryUntil) {  // 2.0.16-test6: the end card stays up through Training's return home
+        if (r.phase == brush::kDone && g_rushEndCard.open) {  // 2.0.16-test11: Style Meter's result card rule (shared/result_card.h)
             const int ri = ReturnInfo();
-            const uint64_t was = g_rushSummaryUntil;
-            g_rushSummaryUntil = brush::SummaryHold(was, now, ri > 0 && (ri & 16));
-            const bool held = g_rushSummaryUntil != was;
+            const uint64_t was = g_rushEndCard.deadline;
+            // the card is drawn only with the HUD on and EngineFix there: otherwise it is not up and must not hold Style Meter's card
+            const bool drawn = g_rushCfg.hud && RushHudExport();
+            const bool canPress = drawn && RushCardCanPress();
+            const bool armed = canPress && !g_rushEndCard.st.closed && (double)now - g_rushEndCard.st.t0 >= N3CARD_ARM_MS;
+            if (brush::EndCardTick(g_rushEndCard, now, canPress, armed && N3CardConfirmDown(), ri > 0 && (ri & 16)))
+                Log("BossRush: end card closed by the player (confirm) after %llu ms", (unsigned long long)(now - (uint64_t)g_rushEndCard.st.t0));
+            if (!drawn && g_rushEndCard.open) { g_rushEndCard.open = false; Log("BossRush: end card not drawn (HUD %s, EngineFix %s): closed", g_rushCfg.hud ? "on" : "off", RushHudExport() ? "there" : "missing"); }
             static bool heldLogged = false;
-            if (held && !heldLogged) Log("BossRush TRACE: end card kept while Training returns the player home (ReturnInfo %d): until +%llu ms", ri, (unsigned long long)(g_rushSummaryUntil - now));
+            const bool held = g_rushEndCard.deadline != was;
+            if (held && !heldLogged) Log("BossRush TRACE: end card kept while Training returns the player home (ReturnInfo %d): until +%llu ms", ri, (unsigned long long)(g_rushEndCard.deadline - now));
             heldLogged = held;
+            g_rushSummaryUntil = brush::EndCardUntil(g_rushEndCard);
+            if (!g_rushEndCard.open) Log("BossRush: end card gone (%s): Style Meter's held result card may show now", g_rushEndCard.st.closed ? "confirmed" : drawn ? "timed out" : "not drawn");
         }
         RushPublish(now); return;
     }

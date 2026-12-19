@@ -265,13 +265,13 @@ void RushHudPublish(const N3RushHud* h) {
     }
     const uint64_t key = rushhud::Key(*h, W, H);
     if (g_rushDrawn.on && key == g_rushDrawn.key) {
-        LayerSetImpl(kRushLayer, g_rushDrawn.x, g_rushDrawn.y, g_rushDrawn.w, g_rushDrawn.h, g_rushDrawn.refW, g_rushDrawn.refH, nullptr, 0, 1.0f);
+        LayerSetImpl(kRushLayer, g_rushDrawn.x, g_rushDrawn.y, g_rushDrawn.w, g_rushDrawn.h, g_rushDrawn.refW, g_rushDrawn.refH, nullptr, 0, rushhud::LayerAlpha(*h));
         return;
     }
     const bool ok = h->mode == N3HUD_RUN ? RushDrawRun(*h, W, H) : RushDrawEnd(*h, W, H);
     if (!ok) { if (g_rushDrawn.on) LayerHideImpl(kRushLayer); g_rushDrawn = RushDrawn{}; return; }
     g_rushDrawn.key = key;
-    LayerSetImpl(kRushLayer, g_rushDrawn.x, g_rushDrawn.y, g_rushDrawn.w, g_rushDrawn.h, g_rushDrawn.refW, g_rushDrawn.refH, g_rushPx.data(), g_rushDrawn.w * 4, 1.0f);
+    LayerSetImpl(kRushLayer, g_rushDrawn.x, g_rushDrawn.y, g_rushDrawn.w, g_rushDrawn.h, g_rushDrawn.refW, g_rushDrawn.refH, g_rushPx.data(), g_rushDrawn.w * 4, rushhud::LayerAlpha(*h));  // test11: the end card's fade
 }
 
 int RushHudSet(const N3RushHud* h) {

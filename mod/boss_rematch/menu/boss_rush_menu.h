@@ -405,6 +405,7 @@ int RushStart(int item) {
     }
     g_confirm = -9;
     if (!brush::Begin(g_rush, entries, brush::PresetName(g_rushCfg.preset), Ms())) { snprintf(g_msg, sizeof g_msg, "The run could not start."); return 1; }
+    g_rushEndCard = brush::EndCard{}; g_rushSummaryUntil = 0;  // a new run: the last run's end card is gone
     g_rushWin.Disarm();
     g_rushTitle = rcore::TitleWatch{};
     g_rush.diff = brush::DiffName(g_rushCfg.difficulty);

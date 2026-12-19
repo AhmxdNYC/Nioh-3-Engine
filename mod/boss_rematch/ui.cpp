@@ -251,6 +251,7 @@ void Toggle(bool open) {
 
 void GateReqTick() {  // UI worker only. user #6789: Return gate used in the arena -> 2-option page
     rematch::TitleWatchdog();
+    rematch::RushSetMenuOpen(g_open.load());  // the end card's A is the menu's while it is open
     rematch::RushTick();  // Boss Rush: posts the next boss / follows the running one (menu actions run on this thread too)
     if (!g_gateReq.exchange(false)) return;
     if (!g_open.load()) { g_owner.store(-1); Toggle(true); }
