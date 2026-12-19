@@ -172,6 +172,8 @@ void Configure(const Host& h) {
     g_host = h;
     g_log = h.log;
     g_ini = h.iniPath ? h.iniPath : L"";
+    // #anybuild: h.knownBuild is only the "exact 3.00.02" hint; savefiles::Configure runs gamerva::SitesOk on it (any DLC2 exe
+    // whose title-gate addresses are found by pattern is on, tests/savefiles_harness.cpp), then byte-checks the top-mode site.
     savefiles::Configure(h.base,h.knownBuild,g_ini.c_str(),h.log);
     g_host.iniPath = nullptr;  // not kept (g_ini owns the copy)
     {
