@@ -321,12 +321,12 @@ int main(int argc, char** argv) {
         CHECK(d.v[kMHpPct] == 100 && n.v[kMHpPct] <= 125);
         // 2.0.16-test8 light tempo retune (user 01:11): every changed value within 20 % of test7's table; slower weighs more, the rest less
         {   static const int old[3][kModCount] = {
-                {35, 10, 50, 130, 20, 80, 10, 130, 6, 20, 103, 150, 3, 1, 70, 100, 20, 6000},
+                {35, 10, 50, 130, 20, 80, 10, 130, 6, 20, 103, 150, 3, 1, 70, 100, 20, 6000},  // test7 table (the tempo retune's base)
                 {50, 20, 45, 145, 15, 75, 20, 150, 8, 25, 106, 200, 5, 2, 50, 110, 30, 4500},
                 {65, 25, 40, 160, 10, 70, 25, 170, 10, 30, 110, 260, 6, 2, 35, 115, 40, 3500}};
             for (int t = 0; t < 3; ++t) {
                 const Mods x = DiffMods(kDiffVeteran + t);
-                for (int f = 0; f < kModCount; ++f) CHECK(std::abs(x.v[f] - old[t][f]) * 100 <= 20 * old[t][f]);
+                for (int f = 0; f < kMCancelChance; ++f) CHECK(std::abs(x.v[f] - old[t][f]) * 100 <= 20 * old[t][f]);
                 const int sumNew = x.v[kMFastW] + x.v[kMSlowW] + x.v[kMOdW] + x.v[kMTempoW], sumOld = old[t][kMFastW] + old[t][kMSlowW] + old[t][kMOdW] + old[t][kMTempoW];
                 CHECK(x.v[kMSlowW] * sumOld > old[t][kMSlowW] * sumNew);  // slower: a bigger share of the events
                 CHECK(x.v[kMChance] < old[t][kMChance] && x.v[kMBaseSpd] <= old[t][kMBaseSpd]);  // more time at the base, base not higher
@@ -346,8 +346,11 @@ int main(int argc, char** argv) {
         CHECK(v.v[kMRecovery] > m.v[kMRecovery] && m.v[kMRecovery] > n.v[kMRecovery]);  // move cancelling: sooner each tier
         // move-cancel lockout: a chance per attack and a cooldown after a cancel; more and sooner each tier, Default = off (100 / 0)
         CHECK(d.v[kMCancelChance] == 100 && d.v[kMCancelCd] == 0);
-        CHECK(v.v[kMCancelChance] == 20 && v.v[kMCancelCd] == 6000 && m.v[kMCancelChance] == 30 && m.v[kMCancelCd] == 4500 && n.v[kMCancelChance] == 40 && n.v[kMCancelCd] == 3500);
-        CHECK(BuildRushCfg(n, 0, 1).cancelChancePct == 40 && BuildRushCfg(n, 0, 1).cancelCdMs == 3500 && BuildRushCfg(d, 0, 1).cancelChancePct == 100);
+        CHECK(v.v[kMCancelChance] == 15 && v.v[kMCancelCd] == 12000 && m.v[kMCancelChance] == 25 && m.v[kMCancelCd] == 9000 && n.v[kMCancelChance] == 35 && n.v[kMCancelCd] == 7000);
+        // test10: the lockout is at least twice test8's on every tier and the chance lower (user 01:33 'lock noticeably longer')
+        CHECK(v.v[kMCancelCd] >= 2 * 6000 && m.v[kMCancelCd] >= 2 * 4500 && n.v[kMCancelCd] >= 2 * 3500 && v.v[kMCancelChance] < 20 && m.v[kMCancelChance] < 30 && n.v[kMCancelChance] < 40);
+        CHECK(n.v[kMCancelCd] == ClampMod(kMCancelCd, n.v[kMCancelCd]) && v.v[kMCancelCd] == ClampMod(kMCancelCd, v.v[kMCancelCd]));  // inside the Custom editor's range
+        CHECK(BuildRushCfg(n, 0, 1).cancelChancePct == 35 && BuildRushCfg(n, 0, 1).cancelCdMs == 7000 && BuildRushCfg(d, 0, 1).cancelChancePct == 100);
         { const Mods old = ModsParse("0,0,0,100,0,100,0,100,6,0,100,100,0,0,50,100", d); CHECK(old.v[kMRecovery] == 50 && old.v[kMCancelChance] == 100 && old.v[kMCancelCd] == 0); }  // a v2 mods= line: no lockout
         { Mods c = d; c.v[kMCancelCd] = 99999; c.v[kMCancelChance] = -5; c = ClampMods(c); CHECK(c.v[kMCancelCd] == 15000 && c.v[kMCancelChance] == 0); }
         { N3RushCfg c = BuildRushCfg(n, 0, 1); c.cancelCdMs = 99999; c.cancelChancePct = 300; CHECK(N3RushSanitize(&c) && c.cancelCdMs == 30000 && c.cancelChancePct == 100); }

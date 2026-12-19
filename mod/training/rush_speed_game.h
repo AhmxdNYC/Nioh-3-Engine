@@ -19,6 +19,19 @@ static N3RushClock g_rush_clk;         // the event clock: stands still while th
 static int g_rush_paused;              // last pause state (log once per change)
 static int g_rush_rec_on;              // decide-frame pct set live by the rush (0 = the ini value; game thread)
 static volatile LONG g_rush_live, g_rush_pct = 100, g_rush_kind, g_rush_toBoss = 100, g_rush_byBoss = 100, g_rush_logs;
+// 2.0.16-test10: per boss, every rush-scaled hit (the PRACTICE damage lines stop after 30): [0] player hits on the boss, [1] boss hits on the player
+static volatile LONG64 g_rush_tally_raw[2], g_rush_tally_out[2]; static volatile LONG g_rush_tally_n[2];
+static void RushTallyNote(int who, int raw, int out) {
+    InterlockedExchangeAdd64(&g_rush_tally_raw[who], raw); InterlockedExchangeAdd64(&g_rush_tally_out[who], out); InterlockedIncrement(&g_rush_tally_n[who]);
+}
+static void RushTallyLog(const char* why) {
+    if (!g_rush_tally_n[0] && !g_rush_tally_n[1]) return;
+    for (int w = 0; w < 2; ++w) {
+        const LONG n = InterlockedExchange(&g_rush_tally_n[w], 0); const LONG64 raw = InterlockedExchange64(&g_rush_tally_raw[w], 0), out = InterlockedExchange64(&g_rush_tally_out[w], 0);
+        Log("BOSS RUSH damage (%s): %s %ld hits, raw %lld -> applied %lld (x%d.%02d overall)", why, w ? "boss on the player" : "player on the boss", (long)n,
+            (long long)raw, (long long)out, raw ? (int)(out * 100 / raw) / 100 : 1, raw ? (int)(out * 100 / raw) % 100 : 0);
+    }
+}
 
 static int RushBossSpeedPct(void) { return g_rush_live ? N3RushClampSpeed((int)g_rush_pct) : 0; }
 static int RushDmgOn(void) { return g_rush_live != 0; }  // 2.0.16-test8: whenever a rush boss is live (the rush owns its hits, even at 100 %)
@@ -31,8 +44,8 @@ static int RushVictimBoss(uint64_t hp) {
 static int RushDmgPct(int pct, int atkPlayer, int vicPlayer, int atkSoul, uint64_t atk, uint64_t hp) {
     if (atkSoul) return pct;
     const int toBoss = (int)g_rush_toBoss, byBoss = (int)g_rush_byBoss;
-    if (atkPlayer && !vicPlayer && RushVictimBoss(hp)) return N3RushHitPct(pct, 1, toBoss);  // rush_speed.h: no stacking with Practice %
-    if (vicPlayer && !atkPlayer && PstIsBossActor(atk)) return N3RushHitPct(pct, 1, byBoss);
+    if (atkPlayer && !vicPlayer && RushVictimBoss(hp)) { g_rush_hit_who = 1; return N3RushHitPct(pct, 1, toBoss); }  // rush_speed.h: no stacking with Practice %
+    if (vicPlayer && !atkPlayer && PstIsBossActor(atk)) { g_rush_hit_who = 2; return N3RushHitPct(pct, 1, byBoss); }
     return pct;
 }
 N3T_API int Nioh3Training_RushSet(const N3RushCfg* c) {
@@ -48,6 +61,7 @@ N3T_API int Nioh3Training_RushSet(const N3RushCfg* c) {
     g_rush_in = k;
     ReleaseSRWLockExclusive(&g_rush_lock);
     InterlockedExchange64(&g_rush_lease, (LONG64)GetTickCount64());
+    if (changed) RushTallyLog("next boss's modifiers");  // between bosses the modifiers stay live (test8: no 'stock' line), the new config marks the boss change
     if (changed) Log("BOSS RUSH modifiers: base %d %%, chance %d %% (+%d %% under %d %% HP), weights fast %d @%d %% / slow %d @%d %% / overdrive %d @%d %% %d-%d ms / tempo %d %d %%>%d %%, health %d %%, boss damage %d %%, decide frame %d %% (cancel chance %d %%, cooldown %d ms)",
                      k.basePct, k.chancePct, k.enrageAddPct, k.enrageHpPct, k.fastW, k.fastPct, k.slowW, k.slowPct, k.odW, k.odPct, k.odMinMs, k.odMaxMs, k.tempoW, k.tempoSlowPct, k.tempoFastPct, k.hpPct, k.dmgPct, k.recoveryPct, k.cancelChancePct, k.cancelCdMs);
     return 1;
@@ -121,6 +135,7 @@ static void RushTick(int live) {
         if (g_rush_live) {
             Log("BOSS RUSH modifiers: stock (%s)", !on ? "run over" : "no live boss");
             EaRecoveryGateReport(!on ? "run over" : "fight over");  // cancel counts per boss for this fight, then cleared
+            RushTallyLog(!on ? "run over" : "fight over");
         }
         InterlockedExchange(&g_rush_live, 0); InterlockedExchange(&g_rush_pct, 100); InterlockedExchange(&g_rush_kind, 0);
         InterlockedExchange(&g_rush_toBoss, 100); InterlockedExchange(&g_rush_byBoss, 100);
@@ -139,7 +154,8 @@ static void RushTick(int live) {
     InterlockedExchange(&g_rush_pct, pct); InterlockedExchange(&g_rush_kind, g_rush_st.kind);
     RushKiTick(1, g_rush_st.kind, now >= g_rush_st.tempoAt, pct);  // the boss Ki bar's colour follows the event (rush_kicolor_calc.h)
     InterlockedExchange(&g_rush_toBoss, N3RushDmgToBossPct(&c)); InterlockedExchange(&g_rush_byBoss, c.dmgPct);
-    if (!g_rush_live) { InterlockedExchange(&g_rush_live, 1); Log("BOSS RUSH modifiers: live (boss HP %d %%)", hp);
+    if (!g_rush_live) { for (int w = 0; w < 2; ++w) { g_rush_tally_n[w] = 0; g_rush_tally_raw[w] = 0; g_rush_tally_out[w] = 0; }
+        InterlockedExchange(&g_rush_live, 1); Log("BOSS RUSH modifiers: live (boss HP %d %%)", hp);
         // 2.0.16-test8: the boss as spawned (stock max HP / Ki, the run's health % = the player's hits x 100 / hpPct; effective HP to chew
         // through), and the save's journey (NG cycle). Boss level: no level field is reverse-engineered on the actor, so not logged.
         uint32_t mis = 0, mode = 0; uint8_t jr = 0; const int msOk = MsRead(&mis, &jr, &mode);

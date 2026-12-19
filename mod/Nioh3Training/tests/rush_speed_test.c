@@ -103,6 +103,18 @@ int main(void) {
         N3RushCfg h = c; h.hpPct = 110; CHECK(N3RushSanitize(&h) && N3RushDmgToBossPct(&h) == 90);
         // 2.0.16-test8 no stacking: a rush hit takes the rush % alone, not x the Practice 'Damage I deal' / 'Damage boss deals' %
         CHECK(N3RushHitPct(150, 1, 90) == 90 && N3RushHitPct(150, 1, 100) == 100 && N3RushHitPct(150, 0, 90) == 150 && N3RushHitPct(100, 1, 260) == 260);
+        {   // test10 regression (test8 log 01:25-01:31, Nightmare): the boss kept its stock max HP (Ibaraki Doji 44387 = Practice 22:08:33),
+            // the player's hits were x0.90 only ('PRACTICE damage x0.90' 57 -> 51, 385 -> 347) and the boss's HP drop matched those hits
+            // (3428 by 01:26:07). Every tier's real health is the menu value (+ rounding <= 1 %), whatever the Practice % was.
+            static const int tiers[] = {100, 103, 106, 110};
+            for (int t = 0; t < 4; ++t) {
+                N3RushCfg x = c; x.hpPct = tiers[t];
+                CHECK(N3RushSanitize(&x));
+                const int hit = N3RushDmgToBossPct(&x);
+                CHECK(hit * tiers[t] <= 10000 && (hit + 1) * tiers[t] > 10000);                // effective HP = max HP x hpPct / 100 (+ < 1 hit %)
+                for (int pr = 50; pr <= 300; pr += 25) CHECK(N3RushHitPct(pr, 1, hit) == hit);  // a Practice 'Damage I deal' never stacks
+            }
+        }
     }
     printf("rush_speed_test: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
