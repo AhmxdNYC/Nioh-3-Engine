@@ -172,6 +172,20 @@ int main(void) {
                     CHECK(f1 - f0 < 1.0 / (double)nm + 1e-9 && f0 - f1 < 1.0 / (double)nm + 1e-9);  /* the same fraction, within one HP */
                 }
     }
+    {   /* test13 arena level compensation (N3RushArenaCompPct) */
+        CHECK(N3RushArenaCompPct(39165, 13515, 100) == 290 && N3RushArenaCompPct(39165, 13515, 106) == 273);
+        CHECK(N3RushArenaCompPct(39165, 0, 106) == 100 && N3RushArenaCompPct(0, 13515, 100) == 100);
+        CHECK(N3RushArenaCompPct(13515, 13515, 100) == 100 && N3RushArenaCompPct(13515, 13515, 106) == 100);  /* never a player cut */
+        CHECK(N3RushArenaCompPct(1000000, 10, 100) == 1000);
+        for (uint64_t h = 1000; h <= 60000; h += 3911)
+            for (uint64_t sp = h; sp <= h * 4; sp += h / 3 + 1)
+                for (int p = 100; p <= 106; p += 2) {
+                    const int c = N3RushArenaCompPct(sp, h, p);
+                    const double eff = (double)sp * 100.0 / c, want = (double)N3RushHpTarget(sp, h, p);
+                    CHECK(c >= 100 && c <= 1000);
+                    if (c > 100) CHECK(eff / want > 0.995 && eff / want < 1.005);  /* effective HP = base x tier within 0.5 % */
+                }
+    }
     printf("rush_speed_test: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
 }

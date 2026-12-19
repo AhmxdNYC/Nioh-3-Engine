@@ -455,7 +455,7 @@ int main(int argc, char** argv) {
         CHECK(N3RushHpTarget(39165, 13515, 106) == 14325 && N3RushHpTarget(39165, 0, 100) == 39165 && N3RushHpTarget(45692, 0, 102) == 46605);
         {   // user 02:24: no hit multiplier at all: the player's hits on a rush boss are 100 % whatever the tier (and the fallback is gone)
             std::ifstream f("../training/rush_speed_game.h", std::ios::binary); std::stringstream ss; ss << f.rdbuf(); const std::string g = ss.str();
-            CHECK(!g.empty() && g.find("g_rush_hpFallback") == std::string::npos && g.find("InterlockedExchange(&g_rush_toBoss, 100); InterlockedExchange(&g_rush_byBoss, c.dmgPct);") != std::string::npos);
+            CHECK(!g.empty() && g.find("g_rush_hpFallback") == std::string::npos && g.find("InterlockedExchange(&g_rush_toBoss, g_rhp.act && g_rhp.comp > 100 ? g_rhp.comp : 100); InterlockedExchange(&g_rush_byBoss, c.dmgPct);") != std::string::npos);  // test13: >= 100 always (arena level compensation only raises)
         }
         CHECK(N3RushHomeLearnOk(0, 0x10, 0x10, 13515, 13515) && !N3RushHomeLearnOk(1, 0x10, 0x10, 13515, 13515) && !N3RushHomeLearnOk(0, 0x10, 0xB1, 39165, 39165)
               && !N3RushHomeLearnOk(0, 0x10, 0x10, 9000, 13515) && !N3RushHomeLearnOk(0, 0, 0, 1, 1));

@@ -137,6 +137,16 @@ static inline uint64_t N3RushHpRescale(uint64_t cur, uint64_t oldMax, uint64_t n
     const uint64_t v = (cur * newMax + oldMax / 2) / oldMax;
     return v < 1 ? 1 : v > newMax ? newMax : v;
 }
+// test13 arena level compensation (user 3:14 AM: the HP fix, never a cut to the player): the game puts the spawned max HP back at the first
+// hit (test11 02:38:41.590 -> 02:38:43.619), so the boss takes proportionally more damage instead: its effective HP = base-game max x
+// hpPct. pct = spawnMax / (homeMax x hpPct) in %, rounded; 100 when the base-game HP is not known; never below 100 (no player cut), at
+// most 1000. Yamagata 39165 in REA75 vs 13515 at home: 290 % at health 100 %, 273 % at 106 %.
+static inline int N3RushArenaCompPct(uint64_t spawnMax, uint64_t homeMax, int hpPct) {
+    if (!homeMax || !spawnMax) return 100;
+    const uint64_t want = N3RushHpTarget(spawnMax, homeMax, hpPct);
+    const uint64_t c = (spawnMax * 100 + want / 2) / want;
+    return c < 100 ? 100 : c > 1000 ? 1000 : (int)c;
+}
 // home max HP seen in the boss's own mission: learn only a fresh boss (full HP) outside a rush, in its own world
 static inline int N3RushHomeLearnOk(int rushSession, int bossWorld, int curWorld, uint64_t cur, uint64_t max) {
     return !rushSession && bossWorld && bossWorld == curWorld && max && cur == max;

@@ -166,33 +166,38 @@ static __attribute__((noinline)) int TrRdBytes(void* dst, uintptr_t src, size_t 
     if (src < 0x10000ull) return 0;
     __try { memcpy(dst, (const void*)src, n); return 1; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
-static int TrMissionEra(uint32_t id) {
-    if (!id || id > 0xFFFFu) return -1;
+// the mission's 0x198-byte record (DataMgr 45B9E30 table), 0 = not found. test13: +0x15A type (2 = field), +0x15C level key, +0x160 era.
+static uint64_t TrMissionRec(uint32_t id) {
+    if (!id || id > 0xFFFFu) return 0;
     uint64_t root = 0, dm = 0, tab = 0, map = 0, begin = 0, end = 0;
     uint32_t count = 0, empty = 0;
-    if (!GrRd64(Grva(0x45B9E30), &root) || !root || !Rd64(root, &dm) || !dm || !Rd64(dm, &tab) || !tab) return -1;
-    if (!TrRdBytes(&count, tab + 4, 4) || count == 0 || count > 4096) return -1;
-    if (!Rd64(dm + 0x20, &map) || !map || !TrRdBytes(&empty, map + 4, 4) || !Rd64(map + 8, &begin) || !Rd64(map + 0x10, &end) || end <= begin) return -1;
+    if (!GrRd64(Grva(0x45B9E30), &root) || !root || !Rd64(root, &dm) || !dm || !Rd64(dm, &tab) || !tab) return 0;
+    if (!TrRdBytes(&count, tab + 4, 4) || count == 0 || count > 4096) return 0;
+    if (!Rd64(dm + 0x20, &map) || !map || !TrRdBytes(&empty, map + 4, 4) || !Rd64(map + 8, &begin) || !Rd64(map + 0x10, &end) || end <= begin) return 0;
     const uint64_t bytes = end - begin;
-    if (bytes < 8 || (bytes & 7)) return -1;
+    if (bytes < 8 || (bytes & 7)) return 0;
     const uint64_t cap = bytes >> 3;
-    if (!cap || cap > 200000) return -1;
+    if (!cap || cap > 200000) return 0;
     const uint32_t h = (id * 9u) & 0x7FFFFFFFu;
     const uint32_t c = h ^ (h >> 11);
     const uint32_t hash = ((c << 15) + c + (id >> 16)) & 0x7FFFFFFFu;
     uint64_t slot = hash % cap;
     for (uint64_t step = 0; step < cap; ++step) {
         uint32_t pair[2] = {0, 0};
-        if (!TrRdBytes(pair, (uintptr_t)(begin + slot * 8), 8)) return -1;
+        if (!TrRdBytes(pair, (uintptr_t)(begin + slot * 8), 8)) return 0;
         if (pair[0] == id) {
-            if (pair[0] == empty || pair[1] >= count) return -1;
-            uint8_t era = 0;
-            return TrRdBytes(&era, (uintptr_t)(tab + 8 + (uint64_t)pair[1] * 0x198 + 0x160), 1) ? (int)era : -1;
+            if (pair[0] == empty || pair[1] >= count) return 0;
+            return tab + 8 + (uint64_t)pair[1] * 0x198;
         }
-        if (pair[0] == empty) return -1;
+        if (pair[0] == empty) return 0;
         if (++slot >= cap) slot = 0;
     }
-    return -1;
+    return 0;
+}
+static int TrMissionEra(uint32_t id) {
+    const uint64_t rec = TrMissionRec(id);
+    uint8_t era = 0;
+    return rec && TrRdBytes(&era, (uintptr_t)(rec + 0x160), 1) ? (int)era : -1;
 }
 // System::HasDLC1 (bit 8, Keian / era 8) and System::HasDLC2 (bit 9, Shimabara / era 9) share one bitset reader (0x605300 on v2.02, 0x58129C on DLC2).
 static int TrOwnsDlcBit(int bit) {
