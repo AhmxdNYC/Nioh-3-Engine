@@ -44,6 +44,8 @@ static int g_cfg_actlog = 1;
 #define AL_MAX 768
 static struct { uint32_t chr, id; uint32_t entries, samples; DWORD ms; } g_al[AL_MAX]; static int g_al_n;
 static struct { uint64_t a; uint32_t who, id, chr; DWORD t, seen; int valid; } g_alw[KB_MAX];
+// Boss Rush trace (training_rush_flow.h): the boss actor's current action as ACTLOG recorded it; 0xFFFFFFFF = none recorded
+static uint32_t RushBossAction(uint64_t a) { for (int i = 0; i < KB_MAX; ++i) if (g_alw[i].a == a && g_alw[i].valid) return g_alw[i].id; return 0xFFFFFFFFu; }
 static DWORD g_al_lastDump, g_al_lastTick; static int g_al_dirty; static volatile LONG g_al_lines;
 static int AlSlot(uint32_t chr, uint32_t id) { for (int i = 0; i < g_al_n; ++i) if (g_al[i].chr == chr && g_al[i].id == id) return i; if (g_al_n >= AL_MAX) return -1; g_al[g_al_n].chr = chr; g_al[g_al_n].id = id; return g_al_n++; }
 static void AlDump(void) {

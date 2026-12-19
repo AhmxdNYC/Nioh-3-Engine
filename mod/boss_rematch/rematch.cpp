@@ -34,6 +34,9 @@
 #include "boss_realm_gen.h"  // TASK #163556: catalogue row -> a boss of it has a Dark Realm (tools/bossai/gen_boss_realm.py)
 #include "staged_start.h"
 #include "rematch_core.h"
+#include "arena_pick_calc.h"  // the arena pick list: Training - Choose an arena and Boss Rush - Choose the run's arena
+#include "bossrush/bossrush_calc.h"  // Boss Rush: lists / presets, difficulty / arena, settings, run state (pure)
+#include "../shared/tsv_file.h"     // Boss Rush records file (bossrush/bossrush_records.h): read / atomic save
 #include "transition_cover.h"
 #include "transition_native_read.h"
 #include "../menu_navigation.h"
@@ -55,10 +58,14 @@
 #include <string>
 #include <vector>
 #include "../controller_features.h"  // human 2026-12-13 [General] ControllerFeatures
+#include "../shared/rush_ki_rgb.h"  // test12: the boss Ki bar colours (N3RkColor), shown next to the Boss Rush speed rows
+#include "../shared/hud_place.h"     // 2.0.16-test11: Style Meter's place / size rule (its menu rows and the Boss Rush HUD)
+#include "../common/card_confirm.h"  // 2.0.16-test11: Boss Rush end card's confirm (A / Enter), the same read as Style Meter's result card
 
 namespace addon {
 namespace rematch {
 void SaveUiSettings(); // page-default dispatch is defined before the persistence worker
+const char* CanMatchArena(int row);  // the Training arena list's check; Boss Rush's arena picker (bossrush_state.h) uses it too
 namespace {
 
 using rcore::Row;
@@ -230,7 +237,7 @@ int ReturnInfo() {  // Nioh3Training_ReturnInfo bits: 1 spot stored, 2 boss defe
 std::atomic<bool> g_swappedInPlace{false};
 
 // ---- requests ----
-enum ReqKind : uint32_t { kReqNone = 0, kReqOpen = 1, kReqDirect = 2, kReqAbort = 3, kReqEmaki = 4, kReqScroll = 5, kReqFight = 6, kReqShrine = 7, kReqExit = 8, kReqPractice = 9, kReqPracticeExit = 10, kReqTeleport = 11, kReqNativeAgain = 12, kReqEmakiTrain = 13, kReqField = 14, kReqCount };
+enum ReqKind : uint32_t { kReqNone = 0, kReqOpen = 1, kReqDirect = 2, kReqAbort = 3, kReqEmaki = 4, kReqScroll = 5, kReqFight = 6, kReqShrine = 7, kReqExit = 8, kReqPractice = 9, kReqPracticeExit = 10, kReqTeleport = 11, kReqNativeAgain = 12, kReqEmakiTrain = 13, kReqField = 14, kReqHere = 15, kReqRushTravel = 16, kReqCount };
 // Native gate retry returns through the owned transaction, then starts a fresh guarded request.
 int g_nativeAgainRow = -1;
 ULONGLONG g_nativeAgainAt = 0;
@@ -261,12 +268,13 @@ const char* DlcLockForRow(int row);
 
 bool DlcStartKind(uint32_t kind) {
     return kind == kReqDirect || kind == kReqEmaki || kind == kReqFight || kind == kReqShrine || kind == kReqTeleport ||
-           kind == kReqNativeAgain || kind == kReqEmakiTrain || kind == kReqField;
+           kind == kReqNativeAgain || kind == kReqEmakiTrain || kind == kReqField || kind == kReqHere || kind == kReqRushTravel;
 }
 bool Post(uint32_t kind, int row, const char* via) {
     static const char* const kn[] = {"", "R-a open the replay menu", "R-b direct start", "abort", "Picture Scroll (E1 redirect)", "Picture Scroll (game's pick)",
                                      "Fight now (in the arena)", "Shrine before the boss", "leave the mission (return)", "Practice Yamagata (native shrine)", "return from practice", "Teleport to arena (fast load)", "return and fight the same native boss again",
-                                     "Training at a Picture Scroll (no waves)", "Open world (teleport and summon)"};
+                                     "Training at a Picture Scroll (no waves)", "Open world (teleport and summon)", "Boss Rush: the boss where you stand (Training session)",
+                                     "Boss Rush: to the run's arena (no boss)"};
     static_assert(sizeof(kn) / sizeof(kn[0]) == kReqCount, "every ReqKind needs a name: #79507 crashed reading past this table");
     if (row >= 0 && DlcStartKind(kind)) {
         const char* why = DlcLockForRow(row);
@@ -1504,7 +1512,10 @@ const char* FnName(int v) {
 }
 uint64_t g_qHashAtOpen = 0;
 
+// Boss Rush (menu/boss_rush_menu.h) reads these to follow its own requests: a refusal, and a Fight now that started (native or in place)
+std::atomic<uint32_t> g_refusals{0}, g_fightStarts{0};
 void Refuse(const char* why) {
+    g_refusals.fetch_add(1);
     // #107514/#107642: a refused request never leaves a 'Train in this arena' pick (BR row or Training arena-only) for a later Fight now
     rcore::ArenaOnlyRefuseClear(g_arenaOnlyRow, (void (*)(int))TrainingExport("Nioh3Training_SetArenaOnlyNext"));
     Log("Rematch: refused: %s", why);
@@ -2155,6 +2166,7 @@ void ExecDirect(int row, const Snap& s, ULONGLONG t, bool fight, bool warp) {
             else Log("Rematch: level sync unchanged (arena swap, no mission load)");
             ResumeArm(s.ms28, s.ms28, t, true);
             g_swappedInPlace.store(true);
+            g_fightStarts.fetch_add(1);
             Result("started %s (fight now, in place)", r.id);
             ToastF(cGreen, 6000, "Boss Matches: into the fight with %s...", r.name);
             return;
@@ -2201,6 +2213,7 @@ void ExecDirect(int row, const Snap& s, ULONGLONG t, bool fight, bool warp) {
         ExecDirectArmFight(row, r, start, warp, arenaOnly, freeSlot, q, t, entryAdmission);
     }
     g_state.store(kInReplay);
+    if (fight) g_fightStarts.fetch_add(1);
     g_activeRow.store(row);
     g_openAt = g_replayAt = t;
     g_msAtOpen = s.ms14;
@@ -4260,6 +4273,7 @@ static __forceinline void TrGated(const char* const& why, const ULONGLONG& t) {
         Refuse(why);
     }
 }
+#include "bossrush/bossrush_game.h"  // Boss Rush, game thread: summon in the run's arena (kReqHere), arena location, death observer
 // Tick: take a menu / pipe request and run it once its gates pass
 static void TickRequests(const Snap& s, ULONGLONG t) {
     TrTake(t);
@@ -4270,7 +4284,7 @@ static void TickRequests(const Snap& s, ULONGLONG t) {
             TickExitRequest(kind, row, s, t);
         } else if (kind == kReqAbort) {
             TrAbort();
-        } else if (const char* why = Gates(s, false)) {
+        } else if (const char* why = kind == kReqHere || kind == kReqRushTravel ? RushHereGate(s) : Gates(s, false)) {  // Boss Rush: its own gate (bossrush_game.h)
             TrGated(why, t);
         } else {
             g_pend = 0;
@@ -4279,6 +4293,8 @@ static void TickRequests(const Snap& s, ULONGLONG t) {
             else if (kind == kReqShrine) ExecDirect(row, s, t, true, false);
             else if (kind == kReqTeleport) { g_noSwap = true; ExecDirect(row, s, t, true, true); g_noSwap = false; }
             else if (kind == kReqField) ExecField(row, s);
+            else if (kind == kReqHere) ExecHere(row, s, t);
+            else if (kind == kReqRushTravel) ExecRushTravel(row, s, t);
             else if (kind == kReqPractice) ExecPractice(row, s, t);
             else if (kind == kReqEmaki) ExecEmaki(row, t);
             else if (kind == kReqEmakiTrain) ExecEmaki(row, t, true);
@@ -4305,7 +4321,12 @@ void Tick() {
     SpawnTick(s, t, loadEnded);
     TickMissionChange(s, t);
     if (s.queueOk && s.qHash != g_qHash) {
-        if (g_qHash) g_qChangedAt.store(t);
+        if (g_qHash) {
+            g_qChangedAt.store(t);
+            // 2.0.16-test2: Boss Rush waited 23:06:49.265 -> 58.081 on 'mission queue busy' (this 10 s cooldown); the change itself was not logged
+            if (g_rushArenaRow.load() >= 0) Log("BossRush TRACE: mission queue changed (hash %016llX -> %016llX, GAMESTATE[2] %u): requests wait 10 s ('mission queue busy')",
+                                                (unsigned long long)g_qHash, (unsigned long long)s.qHash, (unsigned)s.st[2]);
+        }
         g_qHash = s.qHash;
     }
     if (g_wantScan.exchange(false)) DoScan(s);
@@ -4327,6 +4348,7 @@ void Tick() {
     TrackEmaki(s, t);
     NativeGateRetryTick(s, t);
     CoverTick(s,t);
+    RushObserveTick(t);
 }
 
 // ---- catalogue ----
@@ -5280,7 +5302,9 @@ bool FavSet(char list, const char* id, bool on) {
     Log("Rematch: favorite %c %s %s (%s)", list, id, on ? "on" : "off", saved ? "saved" : "SAVE FAILED");
     return saved;
 }
-bool IsTrainListPage() { return g_uiPages.page == uTrainHere || g_uiPages.page == uTraining; }
+bool RushArenaListPage();          // menu/boss_rush_menu.h: the Boss Rush arena picker (Training's arena list, filter and favorites)
+int RushArenaRowOfItem(int item);  // menu/boss_rush_menu.h: its catalogue row, -1 = not one of its rows
+bool IsTrainListPage() { return g_uiPages.page == uTrainHere || g_uiPages.page == uTraining || RushArenaListPage(); }
 int& ListStopRef() { return IsTrainListPage() ? g_trainStop : g_listStop; }
 char ListFavKind() { return IsTrainListPage() ? kFavTrain : kFavBoss; }
 void EnsureListCycle() {
@@ -5302,7 +5326,7 @@ int FavRowOfItem(int item) {
     const int p = g_uiPages.page;
     const int row = (p == uRematch || p == uBosses) && item >= 0 && item < kItFight ? item
                   : p == uTrainHere && item >= kItTrainHere && item < kItTrainHere + kMaxRows ? item - kItTrainHere
-                  : p == uTraining && item >= kItTeleport && item < kItTeleport + kMaxRows ? item - kItTeleport : -1;
+                  : p == uTraining && item >= kItTeleport && item < kItTeleport + kMaxRows ? item - kItTeleport : RushArenaRowOfItem(item);
     return row >= 0 && (size_t)row < g_rows.size() ? row : -1;
 }
 const char* FavMark(int row) { return row >= 0 && (size_t)row < g_rows.size() && FavHas(ListFavKind(), g_rows[(size_t)row].id) ? "* " : ""; }
@@ -5407,17 +5431,10 @@ static void ItemsPageTraining(ItemAdd& add) {
     // the arenas: every boss with a start point next to it (beaten first); A = Teleport to arena (fast load)
     if (g_live.load()) {
         EnsureListCycle();
-        std::vector<int> rows;
         add(kItListFilter);  // #79069
-        for (size_t i = 0; i < g_rows.size(); ++i) {  // human #95418: one alphabetical run
-            const Row& r = g_rows[i];
-            if (!RowInCurrentList(r)) continue;
-            if (rcore::WavesRow(r)) { rows.push_back(kItTeleport + (int)i); continue; }
-            if (r.route == rcore::kX || r.route == rcore::kE || !r.fightStart) continue;
-            rows.push_back(kItTeleport + (int)i);
-        }
-        rcore::SortItemsByName(rows, 0, kItTeleport, g_rows);
-        add.FavoritesFirst(rows);
+        // human #95418: one alphabetical run, favorites first (arena_pick_calc.h, shared with the Boss Rush arena picker)
+        for (int item : rcore::ArenaPickItems(g_rows, g_listCycle, ListStopRef(), kItTeleport, rcore::TrainingArenaRow,
+                                              [](size_t i) { return FavHas(ListFavKind(), g_rows[i].id); })) add(item);
     }
     add(kItBack);
 }
@@ -5511,14 +5528,22 @@ static void ItemsPageGate(ItemAdd& add) {
     add(kItBack);  // user #13529: every page has a Back row (here: back to the mod menu's first page)
     add(kItClose);
 }
+#include "bossrush/bossrush_state.h"     // Boss Rush: settings, run, readiness checks
+#include "bossrush/bossrush_training.h"  // Boss Rush -> Nioh3Training (Rush modifiers, summon here)
+#include "bossrush/bossrush_records.h"   // Boss Rush best records (Nioh3BossRematch_rush_records.tsv)
+#include "bossrush/bossrush_hud.h"       // Boss Rush HUD -> Nioh3EngineFix_RushHud (EngineFix draws it)
+#include "bossrush/bossrush_driver.h"    // Boss Rush driver (UI worker)
+#include "menu/boss_rush_menu.h"         // Boss Rush tab (pages uRush / uRushEdit / uRushAdd / uRushMods)
 int ItemsBase(int* out, int cap) {
     ItemAdd add{out, cap, 0};
     int& n = add.n;
+    if (RushItems(add)) return n;
     if (g_uiPages.page == uRoot) {  // user #13197: Settings / Boss Rematch / Practice / Summon Boss (+ Practice tools while a session is live)
         add(kItSettings);  // user #13223: Settings / Boss Rematch / Practice (Summon Boss and the tools live inside Practice)
         add(kItRootRematch);
         add(kItRootTraining);
         add(kItPlayerOpen);
+        add(kItRushRoot);  // Boss Rush (the Engine Fix menu has it as its own top tab)
         add(kItClose);
         return n;
     }
@@ -5638,6 +5663,9 @@ void SoulPairTick(bool next, bool prev, bool flag) {
 #endif
 }
 
+// Boss Rush: the run driver (UI worker, every ~33 ms beside TitleWatchdog); its HUD is EngineFix's (bossrush_hud.h)
+void RushTick() { RushTickImpl(); }
+void RushSetMenuOpen(bool open) { g_rushMenuOpen = open; }
 // #79955: called by the UI worker every ~33 ms, outside the game's frame pump (which may not run at the title).
 void TitleWatchdog() {
     static rcore::TitleWatch w;
@@ -6033,6 +6061,7 @@ void CycleListFilter(int dir) {
 uint64_t NavNowMs() { return GetTickCount64(); }
 // UiChange helpers (split #161686)
 static __forceinline bool UiChangeToggles(int item, int dir) {
+    if (RushChange(item, dir)) return true;  // Boss Rush
     if (item == kItDeathCut || item == kItDeathBlow || item == kItDeathLoot) { DeathCfgToggle(item, dir); return true; }
     if (item == kItAutoRetry) { AutoRetryToggle(dir); return true; }
     if (item == kItLevelSync) { LvSyncToggle(dir); return true; }
@@ -6114,10 +6143,10 @@ void UiChange(int dir) {
 // #79226: what each hosted tab (1=Boss Matches, 2=Practice, 3=Player, 4=Style Meter, 5=Soul Cores, 6=Extra Weapons) looked like when it was left,
 // so LB / RB back to it restores the page trail, the row, the boss and the list filters. Saved at the top of every UiOpen.
 struct TabMemo { bool valid = false; menu_nav::Trail<> pages; int sel = 0, uiBoss = -1, bossSlot = -1, listStop = 0, trainStop = 0; };
-TabMemo g_tabMemo[7];
+TabMemo g_tabMemo[8];
 int TabOfPages(const menu_nav::Trail<>& t) {
     const int base = t.depth ? t.pages[0] : t.page;
-    return base == uRematch ? 1 : base == uPracticeHub ? 2 : base == uPlayer ? 3 : base == uStyle ? 4 : base == uSoulCores ? 5 : base == uWeapons ? 6 : 0;
+    return base == uRematch ? 1 : base == uPracticeHub ? 2 : base == uPlayer ? 3 : base == uStyle ? 4 : base == uSoulCores ? 5 : base == uWeapons ? 6 : base == uRush ? 7 : 0;
 }
 void RememberTab() {
     const int tab = TabOfPages(g_uiPages);
@@ -6143,13 +6172,13 @@ void UiGatePage() {  // user #13529: the gate page is a base page (no add-on roo
     g_uiPages.page = uGate;
     g_sel = 0;
 }
-void UiOpenAt(int which, bool resume) {  // host first page -> Boss (1) / Practice (2) / Player (3) / Style (4) / Soul Cores (5) / Weapons (6)
+void UiOpenAt(int which, bool resume) {  // host first page -> Boss (1) / Practice (2) / Player (3) / Style (4) / Soul Cores (5) / Weapons (6) / Boss Rush (7)
     const int keep = g_listStop;
     const int page = g_uiPages.page;
     UiOpen();
     if (page != 0) g_listStop = keep;  // leaving and returning to the Boss tab keeps All / Multi / era / Scrolls
-    g_uiPages.page = which == 1 ? uRematch : which == 3 ? uPlayer : which == 4 ? uStyle : which == 5 ? uSoulCores : which == 6 ? uWeapons : uPracticeHub;
-    if (resume && which >= 1 && which <= 6 && g_tabMemo[which].valid) {
+    g_uiPages.page = which == 1 ? uRematch : which == 3 ? uPlayer : which == 4 ? uStyle : which == 5 ? uSoulCores : which == 6 ? uWeapons : which == 7 ? uRush : uPracticeHub;
+    if (resume && which >= 1 && which <= 7 && g_tabMemo[which].valid) {
         const TabMemo& m = g_tabMemo[which];
         g_uiPages = m.pages; g_sel = m.sel; g_uiBoss = m.uiBoss; g_bossSlot = m.bossSlot;
         g_listStop = m.listStop; g_trainStop = m.trainStop;
@@ -6569,6 +6598,7 @@ bool UiAct() {
     if (BvAct(item)) return false;  // user #14320
     if (SubOpenChange(item, 0)) return false;  // TASK #137249: opens the page
     if (EwChange(item, 0)) return false;  // extra-weapons branch: A = on / off, set the picked weapon
+    if (const int ra = RushAct(item)) return ra == 2;  // Boss Rush: Start closes the menu
     if (const int sa = ScoresAct(item, 0)) return sa == 2;  // human 2026-11-26: open / view the card (closes the menu) / delete all (twice)
     if (PstChange(item, 0)) return false;  // user #22389
 #if BR_SOULCORE
@@ -6678,6 +6708,7 @@ const char* PageTitle(const char* movesTitle) {
     if (p >= uSettingFirst && p < uSettingFirst + kConfigGroupN) return kConfigGroupLabels[p - uSettingFirst];
     if (const char* st = SubPageTitle(p)) return st;  // TASK #137249
     if (const char* sct = ScoresTitle(p)) return sct;  // human 2026-11-26
+    if (const char* rt = RushTitle(p)) return rt;  // Boss Rush
     return p == uRoot ? "Mod menu" : p == uRematch ? "Boss Matches" : p == uTraining ? "Training - Choose an arena" : p == uPracticeHub ? "Training"
          : p == uTrainHere ? "Training - Choose a boss" : p == uSummon ? "Training - Add a boss" : p == uTools ? "Training - Active bosses"
          : p == uBoss ? movesTitle
@@ -6696,6 +6727,7 @@ const char* ItemGroup(int item) {
     if (item == kItPageDefaults) return "Page defaults";
     const int p = g_uiPages.page;
     if (item == kItBack || item == kItClose) return nullptr;
+    if (IsRushPage(p)) return RushGroup(item);
     if (p == uRematch) return item == kItLevelSync ? "Boss Match rules" : IsFightRule(item) ? "Death and loot (Training / Boss Matches)" : item == kItReturnHome ? "Leave" : item >= 0 && item < kItFight ? "Bosses you can fight again" : "More";
     if (p == uGate) return item == kItFightAgain || item == kItFightAgainNow ? "This fight" : item == kItPlayerOpen ? "Player" : IsFightRule(item) || item == kItFightOpts ? "Boss Match rules" : item == kItReturnHome || item == kItLeaveArena ? "Leave" : "Active bosses";
     if (p == uBossVitals) return IsSubOpenItem(item) ? "Boss settings (see each setting for mode)" : BvGroup(item);  // user #14320 / #22389, TASK #137249
@@ -7135,6 +7167,7 @@ static void UiFillRow(UiAdd& add, const int* it, int i, bool sel, const char* mk
 #if BR_SOULCORE
         || SctRowText(it[i], sel, mk, bvText, sizeof bvText, &bvColor)
 #endif  // BR_SOULCORE
+        || RushRowText(it[i], sel, mk, bvText, sizeof bvText, &bvColor)
         ) { add(bvColor, sel, "%s", bvText); return; }  // + #22389, human #58117
     if (UiFillRowBoss(add, it, i, sel, mk)) return;
     if (UiFillRowRules(add, it, i, sel, mk)) return;
@@ -7364,6 +7397,7 @@ static __forceinline void UiFillFooter(char* footer, size_t nf, const int (&it)[
     const int item = g_sel < 0 ? kItClose : n ? it[g_sel] : kItOpen;
     const char* dlcFoot = DlcLockForItem(item);
     if (dlcFoot) snprintf(footer, nf, "%s", dlcFoot);
+    else if (const char* rf = RushFooter(item)) snprintf(footer, nf, "%s", rf);  // Boss Rush (g_msg first)
     else if (item == kItPageDefaults) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Restore this page to shipped defaults. Other pages stay unchanged; startup settings apply after restart.");
     else if (item == kItStagedStart) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Full climb plays every staged wave in order. Final wave requests only the last one and sets that boss's health to the script's pre-final fraction for this session. Nothing is written to the save.");
     else if (const char* bvf = BvFooter(item)) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : bvf);  // user #14320
@@ -8428,6 +8462,8 @@ extern "C" __declspec(dllexport) int Nioh3BossRematch_InMatch() {
     return r::g_replayIn.load() || r::g_fight.load() || r::g_practiceOwned.load() ? 1 : 0;
 }
 
+// 2.0.16-test8: Style Meter keeps its result cards while a Boss Rush runs or its end card is up (bossrush_hud.h g_rushCardHold)
+extern "C" __declspec(dllexport) int Nioh3BossRematch_RushResultHold(void) { return addon::rematch::g_rushCardHold.load(); }
 // Style Meter reads match start/end, the Boss X page, and the soul-form tick through this one entry (TASK #196044).
 extern "C" unsigned Nioh3BossRematch_FormUseTick(void);
 extern "C" __declspec(dllexport) int Nioh3BossRematch_BossMatch(N3BossMatch* out) {

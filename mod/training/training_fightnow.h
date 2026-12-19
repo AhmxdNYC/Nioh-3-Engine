@@ -47,6 +47,18 @@ static inline __attribute__((always_inline)) int FightNowArenaAt(ArenaRow* r, co
 static int FightNowImpl(uint32_t mission);
 #endif
 #if defined(N3_FN_BODY)
+static int FightNowPlace(ArenaRow* r);
+static int RushSwapImpl(uint32_t bossMission, uint32_t arenaMission);
+// Boss Rush arena travel: Fight now's arena warp + hold + settle (StartArenaEx), with no boss: no boss resources, no CreateDynamic, no
+// arena session (no Practice, NoDeath, retry or Return gate). The arena's own native placement is deleted if its trigger makes it.
+static int RushTravelPlace(ArenaRow* ra) {
+    if (g_tr.active) TrainStop("Boss Rush: travel to the run's arena");
+    memset(&g_fb, 0, sizeof g_fb);
+    memset(&g_np, 0, sizeof g_np);
+    g_ar_bgm = 0;
+    Log("RUSH travel %s (%s): player to the arena start %.0f %.0f %.0f, no boss (Boss Rush)", ra->id, ra->name, ra->p[0], ra->p[1], ra->p[2]);
+    return StartArenaEx(ra->chr, ra->p, ra->b, ra->p[3] + 180.0f, ra->placement, 1);
+}
 static int FightNowImpl(uint32_t mission) {
     WavesFightReset();
     ArenaRow* nativeRow = FindRow(mission);
@@ -73,6 +85,25 @@ static int FightNowImpl(uint32_t mission) {
             }
         }
     }
+    {   // Boss Rush arena travel, in the arena's world now (directly, at black, or on the cross-world arrival): the player only, no boss
+        ArenaRow* tr = FindRow(mission);
+        const int arrive = tr ? RushTravelArrive(g_rf.travel, g_rf.travelBoss, tr->mission, CurWorld(), tr->world) : RUSH_ARRIVE_NONE;
+        if (arrive != RUSH_ARRIVE_NONE) {
+            const uint32_t boss = g_rf.travelBoss;
+            float pp[4] = {0}; PlayerPos(pp);
+            g_rf.travel = 0; g_rf.travelBoss = 0;
+            RushTrace(RT_ARRIVED, "in %s's world 0x%02X, player at %.0f %.0f %.0f: %s", tr->id, tr->world, pp[0], pp[1], pp[2],
+                      arrive == RUSH_ARRIVE_WITH_BOSS ? "placing the arena + first boss under this cover (one load)" : "placing the arena only");
+            // 2.0.16-test2: the travel placed no boss, the first boss came 18 s later with its own loading screen + fade (a second load).
+            // Now the first boss is placed here, under the travel's cover, exactly as Boss Matches' cross-world Fight now.
+            if (arrive == RUSH_ARRIVE_WITH_BOSS) {
+                if (RushSwapImpl(boss, tr->mission)) return 1;
+                InterlockedIncrement(&g_rf.travelRefused);  // Boss Rematch: the boss did not start, one failed attempt (it summons in place next)
+                RushTrace(RT_ARRIVED, "the first boss 0x%X was refused in %s's arena: arena only, Boss Rematch retries the boss in place", boss, tr->id);
+            }
+            return RushTravelPlace(tr);
+        }
+    }
     ArenaRow* r = g_cfg_enable ? FindRow(mission) : 0;
     int arenaFirst = g_cfg_fn_summon && g_cfg_fn_arena && r && !SwapGate(r);  // bridge 5338: the boss's own arena when we stand in its world
     if (g_cfg_fn_summon && !arenaFirst) { Log("FIGHTNOW mission 0x%X: no-load summon here (FightNowSummon=1, bridge 4942)", mission); return Nioh3Training_Summon(mission); }
@@ -95,6 +126,11 @@ static int FightNowImpl(uint32_t mission) {
         }
     }
     Log("FIGHTNOW %s (%s) mission 0x%X: arena swap in place (no mission load), world 0x%02X", r->id, r->name, mission, r->world);
+    return FightNowPlace(r);
+}
+// The in-place arena swap's placement: the player at the row's start pose, the boss at its spot (pulled in to BossDistance), then the
+// arena session. Fight now's same-world swap and Boss Rush's fight in the run's arena (RushSwapImpl) both place through here.
+static int FightNowPlace(ArenaRow* r) {
     float b[3] = {r->b[0], r->b[1], r->b[2]};
     float dx = b[0] - r->p[0], dz = b[2] - r->p[2], d = sqrtf(dx * dx + dz * dz);
     if (g_native_fallback && g_en.fell && g_en.safeOk) {
@@ -115,6 +151,34 @@ static int FightNowImpl(uint32_t mission) {
     g_ar_bgm = r->bgm;
     int ok = StartArena(r->chr, r->p, b, r->p[3] + 180.0f, r->placement);
     if (ok && g_cfg_fn_arena) TrainAttachArena(r, r->p, b, r->p[3] + 180.0f);
+    return ok;
+}
+// Boss Rush: the run's next boss in the run's arena, the same in-place arena swap as Fight now (FightNowPlace: player at the arena's
+// start pose, the boss at the arena's boss spot, arena session, retry in the arena), with the boss's own character, placement and music.
+// A boss Training has no single character for (a multi-boss roster) or no arena row: Training's summon where the player stands (TrainStart),
+// which the Boss Rush driver used for every boss before. Called under the same fade / entry loading screen as Fight now (RushFightEntry).
+static int RushSwapImpl(uint32_t bossMission, uint32_t arenaMission) {
+    WavesFightReset();
+    ArenaRow* rb = FindRow(bossMission);
+    ArenaRow* ra = FindRow(arenaMission);
+    const FallbackRoster* roster = rb ? FallbackRosterFind(rb->id) : 0;
+    if (!ra || !rb || !rb->chr || roster) {
+        Log("RUSH boss 0x%X in arena 0x%X: %s, Training's summon here", bossMission, arenaMission, !ra ? "no arena row" : !rb ? "no boss row" : "a multi-boss roster");
+        g_rf.sessionNext = 1;  // a rush session: no retry / warp / Return gate
+        const int ok = Nioh3Training_Summon(bossMission);
+        g_rf.sessionNext = 0;
+        return ok;
+    }
+    if (SwapGate(ra)) { Log("RUSH %s in %s's arena: refused (%s)", rb->id, ra->id, SwapGate(ra)); return 0; }
+    memset(&g_fb, 0, sizeof g_fb);
+    memset(&g_np, 0, sizeof g_np);
+    static ArenaRow c;  // the arena's poses, the boss's identity
+    c = *ra; c.chr = rb->chr; c.placement = rb->placement; c.bgm = rb->bgm; c.mission = rb->mission;
+    snprintf(c.id, sizeof c.id, "%s", rb->id); snprintf(c.name, sizeof c.name, "%s", rb->name);
+    Log("RUSH %s (%s) in %s's arena (%s): arena swap in place (no mission load), world 0x%02X; rush session (no Practice, retry, warp or gate)", rb->id, rb->name, ra->id, ra->name, ra->world);
+    g_rf.sessionNext = 1;
+    const int ok = FightNowPlace(&c);
+    g_rf.sessionNext = 0;
     return ok;
 }
 #endif

@@ -1255,7 +1255,7 @@ static const char* RootGroupHeader(int id) {
     if (id == kPageRow + pSettings || id == kPageRow + pDisplay) return "Nioh 3 Engine Fix";
     if (id == kPageRow + pCamera) return "QoL & Visuals";
     if (id == kStyleRow) return "HUD & Meters";
-    if (id == kRematchRow || id == kPracticeRow || id == kPlayerRow || id == kSoulCoresRow || id == kWeaponsRow) return "Combat & Practice";
+    if (id == kRematchRow || id == kPracticeRow || id == kPlayerRow || id == kSoulCoresRow || id == kWeaponsRow || id == kBossRushRow) return "Combat & Practice";
     if (id >= kModTabFirst && id < kModTabFirst + kModTabMax) return modtabs::TabGroupName(id - kModTabFirst);
     if (id == kModsTabRow || id == kSaveFilesRow || id == kMenuLayoutTabRow || id == kReportTabRow || id == kHotkeysTabRow || id == kUpdatePageRow ||
         id == kPatchNotesRow || id == kReverseModsRow || id == kClose) return "Tools & Menu";
@@ -1333,6 +1333,9 @@ static bool ExplainNavRows(char (&what)[320], char (&effect)[320]) {
     } else if (g_sel == kSoulCoresRow) {
         snprintf(what, sizeof(what), "Soul Cores: transformations ON/OFF, per-core switches, equip core, overlay & look, tuning and crouch cancel trainer.");
         snprintf(effect, sizeof(effect), "Applies live and saves automatically. Dedicated tab for Nioh3SoulCores.");
+    } else if (g_sel == kBossRushRow) {
+        snprintf(what, sizeof(what), "Boss Rush: fight a run of beaten bosses back to back - Main story, DLC bosses, a short Gauntlet or your own custom run.");
+        snprintf(effect, sizeof(effect), "Each boss starts with Boss Matches' Fight now; a kill moves on. Shows k/N, the run timer and each boss's split. Solo only.");
     } else if (g_sel == kWeaponsRow) {
         snprintf(what, sizeof(what), "Extra Weapons: enable a third weapon per style, swap control (cycle or RB+Up) and pick Samurai/Ninja extra weapons.");
         snprintf(effect, sizeof(effect), "Applies live and saves automatically. Dedicated tab for Nioh3ExtraWeapons.");

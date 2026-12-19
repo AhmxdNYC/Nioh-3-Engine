@@ -899,6 +899,7 @@ int PageRowsBody(int* out, bool selectable) {
         if (g_rematchSession.load()) { add(kRematchRow); add(kPracticeRow); add(kPlayerRow); }
         if (HostedModLoaded(kSoulCoresRow)) add(kSoulCoresRow);
         if (HostedModLoaded(kWeaponsRow)) add(kWeaponsRow);
+        if (g_rematchSession.load()) add(kBossRushRow);
         addTabsInRank(3);
         for (int i = 0; i < modtabs::TabCount() && i < kModTabMax; ++i)
             if (modtabs::TabGroupRank(i) >= 4 && !ModTabSupersededByHosted(i)) add(kModTabFirst + i);

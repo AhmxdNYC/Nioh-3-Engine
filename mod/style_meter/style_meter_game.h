@@ -1,6 +1,9 @@
 #include "../common/gdi_dib.h"
 #include "../common/overlay_wnd.h"
 #include "../common/xinput_raw.h"
+#include "../common/card_confirm.h"  // 2.0.16-test11: the result card's confirm read, shared with Boss Rush's end card
+#include "../shared/result_card.h"   // 2.0.16-test11: the card's pop-up timing and dismiss rule, shared with Boss Rush's end card
+#include "../shared/hud_place.h"     // 2.0.16-test11: the meter's place rule, shared with the Boss Rush HUD
 #include "../shared/bm_api.h"  // Nioh3BossRematch_BossMatch. Missing export: scoring stays, no result card (TASK #196044).
 // human #126496 / #126502: style meter, game side. Included by training.c after frame_meter_game.h. Scoring: style_meter.h (tests/style_meter_test.c).
 // Runs from the FRAMEPROBE pump (FpTick, game thread, FpLock held): SmCapture before FmFeed, SmFeed after it. Not tied to Training / Practice:
@@ -141,6 +144,12 @@ static int g_sm_br_ok, g_sm_br_tried, g_sm_br_badver;
 static unsigned g_sm_br_tick;
 static int g_sm_br_phase = -1, g_sm_br_in = -1, g_sm_br_slot = -2;
 static int SmCardOn(void) { return g_cfg_sr && g_sm_br_ok; }
+// 2.0.16-test8: Boss Rematch's Boss Rush hold (Nioh3BossRematch_RushResultHold: 1 while a run or its end card is up). Missing export = 0.
+static int SmRushHold(void) {
+    static int (*f)(void); static int tried;
+    if (!f && !tried) { tried = 1; HMODULE rm = GetModuleHandleA("Nioh3BossRematch.dll"); if (!rm) rm = N3ModA("Nioh3BossRematch"); f = rm ? (int (*)(void))GetProcAddress(rm, "Nioh3BossRematch_RushResultHold") : 0; }
+    return f ? f() != 0 : 0;
+}
 static void SmBrPull(void) {
     if (!g_sm_br_tried) {
         g_sm_br_tried = 1;
@@ -167,26 +176,30 @@ static void SmBrPull(void) {
 // human 2026-11-26: boss names on the result card and the best scores per boss (style_scores.h). g_sc: g_sc_lock (game thread writes when a
 // card is made, the mod menu reads / deletes through the Nioh3Training_Score* exports). The file is read on first use, rewritten on a change.
 #include "style_scores.h"
+#include "../shared/tsv_file.h"  // the scores file: read / atomic save (shared with Boss Rush records)
 static ScTable g_sc; static SRWLOCK g_sc_lock = SRWLOCK_INIT; static int g_sc_loaded;
 static void ScPath(char* p, int n) { snprintf(p, (size_t)n, "%s\\Nioh3Training_scores.tsv", g_dir); }
+static int ScLoadLine(const char* line, void* ctx) { (void)ctx; return ScParseLine(&g_sc, line); }
 static void ScLoadLocked(void) {
     if (g_sc_loaded) return;
     g_sc_loaded = 1; memset(&g_sc, 0, sizeof g_sc);
     char p[MAX_PATH]; ScPath(p, sizeof p);
-    FILE* f = fopen(p, "rb"); if (!f) return;
-    static char line[SC_LINE]; int n = 0;
-    while (fgets(line, sizeof line, f)) n += ScParseLine(&g_sc, line);
-    fclose(f);
-    Log("STYLE SCORES: %d best scores of %d bosses loaded (%s)", n, g_sc.n, p);
+    static char line[SC_LINE]; int bad = 0;
+    const int n = N3TsvReadA(p, line, (int)sizeof line, ScLoadLine, 0, &bad);  // shared/tsv_store.h
+    if (n < 0) return;
+    Log("STYLE SCORES: %d best scores of %d bosses loaded (%s)%s", n, g_sc.n, p, bad ? " (unreadable lines skipped)" : "");
 }
-static int ScSaveLocked(void) {
-    char p[MAX_PATH], tmp[MAX_PATH + 8]; ScPath(p, sizeof p); snprintf(tmp, sizeof tmp, "%s.tmp", p);
-    FILE* f = fopen(tmp, "wb"); if (!f) { Log("STYLE SCORES: could not write %s (%lu)", tmp, GetLastError()); return 0; }
+static int ScWriteAll(FILE* f, void* ctx) {
+    (void)ctx;
     fputs("# Nioh3Training best style scores per boss (local only; the mod menu Style meter > Best scores shows and deletes them).\n"
           "# key\tname\tscore\tgrade (0 D .. 6 SSS)\tfight ms\thits taken\tmod version\tdate\n", f);
     static char line[SC_LINE];
     for (int i = 0; i < g_sc.n; ++i) for (int j = 0; j < g_sc.b[i].n; ++j) { ScFmtLine(line, sizeof line, &g_sc.b[i], &g_sc.b[i].r[j]); fputs(line, f); }
-    const int ok = fclose(f) == 0 && MoveFileExA(tmp, p, MOVEFILE_REPLACE_EXISTING);
+    return !ferror(f);
+}
+static int ScSaveLocked(void) {  // the complete file or the old one: <file>.tmp, then an atomic replace (shared/tsv_store.h)
+    char p[MAX_PATH]; ScPath(p, sizeof p);
+    const int ok = N3TsvSaveA(p, ScWriteAll, 0);
     if (!ok) Log("STYLE SCORES: could not save %s (%lu)", p, GetLastError());
     return ok;
 }
@@ -331,7 +344,7 @@ static inline __attribute__((always_inline)) void SmReadIniHud(const char* ini) 
     g_cfg_sr_hold_mid = SmIniIn(ini, "ResultHoldPctMid", SR_HOLD_MID_PCT, 0, 100);  // human 2026-11-29: B..SS
     g_sr_s_min_sec = (int)GetPrivateProfileIntA("StyleMeter", "ResultSMinSec", SR_S_MIN_SEC, ini); if (g_sr_s_min_sec < 0 || g_sr_s_min_sec > 3600) g_sr_s_min_sec = SR_S_MIN_SEC;  // human 2026-12-01
     g_cfg_sr_delay = SmIniIn(ini, "ResultEndDelayMs", SR_END_DELAY_MS, 0, 20000);
-    g_cfg_sr_show = SmIni(ini, "ResultShowMs", SR_SHOW_MS); if (g_cfg_sr_show != 0 && (g_cfg_sr_show < 2000 || g_cfg_sr_show > 600000)) g_cfg_sr_show = SR_SHOW_MS;  // 0 = until confirm
+    g_cfg_sr_show = N3CardShowMsClamp(SmIni(ini, "ResultShowMs", SR_SHOW_MS));  // 0 = until confirm (shared/result_card.h; Boss Rush's end card reads the same key)
 }
 // SmReadIni part: base points, repeat / multi-hit / loop penalty, zero-Ki loop free.
 static inline __attribute__((always_inline)) void SmReadIniPoints(const char* ini, SmCfg* c) {
@@ -1842,11 +1855,21 @@ static void SmFeed(double gdt) {
     }
     ReleaseSRWLockExclusive(&g_sm_lock);
     if (!srWas && g_sr.on) { Log("STYLE RESULT: fight started (first hit on a boss, meter %s%s)", sm_rank_name[g_sm.rank], g_sm.active ? "" : " idle"); SrSopStart("first hit on a boss"); }
+    static SrRushHold srHold; static SrResult srHeld; static int srHeldN;  // 2.0.16-test8: Boss Rush keeps the cards until the run is over
+    const int rushHold = SmRushHold();
+    const int showNow = SrRushHoldStep(&srHold, rushHold, srDone > 0);
     for (int i = 0; i < srDone; ++i) {
         ScRecordResult(&srRes[i]);  // human 2026-11-26: the boss name (card title) and the best scores per boss
         char b[900]; SrFmt(b, sizeof b, &srRes[i]); Log("STYLE RESULT: %s", b);
         SrFmtPts(b, sizeof b, &srRes[i]); Log("STYLE RESULT POINTS: %s", b);  // human 2026-11-26: card page 2
+        if (!showNow) { srHeld = srRes[i]; ++srHeldN; Log("STYLE RESULT: Boss Rush running: card held until the run is over (fight %d of the run)", srHeldN); continue; }
+        srHeldN = 0;
         AcquireSRWLockExclusive(&g_smfx_lock); g_sr_card = srRes[i]; g_sr_cardT = SmWallMs(); g_sr_cardGen++; ReleaseSRWLockExclusive(&g_smfx_lock);
+    }
+    if (showNow && !srDone) {  // the run (and its end card) is over: the last fight's card, once
+        Log("STYLE RESULT: Boss Rush over: showing the run's last fight card now (%d fight card(s) held; cards are per fight, not combined)", srHeldN);
+        srHeldN = 0;
+        AcquireSRWLockExclusive(&g_smfx_lock); g_sr_card = srHeld; g_sr_cardT = SmWallMs(); g_sr_cardGen++; ReleaseSRWLockExclusive(&g_smfx_lock);
     }
     {   static int bbl;  // human: Burst Break log (the live test reads these: burst run seen / hit in its wind-up / its end)
         for (int s = 0; s < N3T_SLOTS && bbl < 3000; ++s) {
@@ -2020,12 +2043,7 @@ static void SmRender(HWND wnd, const SmCanvas* c, const SmDrawSt* st, int lay, i
 }
 // Confirm for the result card: XInput A on any pad (xinput1_4 directly, like SmPadNow; Steam Input presents PlayStation pads as XInput, so
 // Cross works through it), or Enter on the keyboard. Polled from the draw thread only while the game window is in front.
-static int SrConfirmDown(void) {
-    const N3XInputGetStateFn xgs = N3XInputRaw();
-    if (GetAsyncKeyState(VK_RETURN) & 0x8000) return 1;
-    if (xgs) for (DWORD i = 0; i < 4; ++i) { uint8_t st[16] = {0}; if (xgs(i, st) == 0 && (*(uint16_t*)(st + 4) & 0x1000)) return 1; }  // XINPUT_GAMEPAD_A
-    return 0;
-}
+static int SrConfirmDown(void) { return N3CardConfirmDown(); }  // common/card_confirm.h
 // human 2026-11-26: card page switch: D-pad left / right on any pad or the arrow keys. Returns 1 on a fresh press (edge), else 0.
 static int SrPageEdge(void) {
     static int was = 1; const N3XInputGetStateFn xgs = N3XInputRaw();
@@ -2037,16 +2055,16 @@ static int SrPageEdge(void) {
 // out), centred near the top of the game window. While the game is unfocused, loading or in a menu the card hides and comes back after.
 // The panel is composed once per card / size; only the grade letter's motion is redrawn, then just the fade.
 static void SrCardTick(int ok, int lay) {
-    static LONG gen; static SrResult r; static double t0 = -1e18, closeT = -1e18; static int shown, w, h, settled, closed = 1, wasDown = 1, sawUp, wasLay = -1, dirty, page;
+    static LONG gen; static SrResult r; static N3CardState cs = {-1e18, -1e18, 1, 1, 0}; static int shown, w, h, settled, wasLay = -1, dirty, page;
     static HDC mem; static HBITMAP bmp; static uint32_t* px; static uint32_t* base; static RECT last;
     AcquireSRWLockShared(&g_smfx_lock);
-    if (g_sr_cardGen != gen) { gen = g_sr_cardGen; r = g_sr_card; t0 = g_sr_cardT; w = 0; closed = 0; wasDown = 1; sawUp = 0; page = 0; }
+    if (g_sr_cardGen != gen) { gen = g_sr_cardGen; r = g_sr_card; N3CardOpen(&cs, g_sr_cardT); w = 0; page = 0; }
     ReleaseSRWLockShared(&g_smfx_lock);
-    const double now = SmWallMs(), age = now - t0;
-    if (!closed && ok && shown && age >= SR_ARM_MS) {
-        if (SrConfirmEdge(SrConfirmDown(), &wasDown, &sawUp)) { closed = 1; closeT = now; Log("STYLE RESULT: card closed by the player (confirm)"); }
-    } else if (!closed) wasDown = 1;  // a press must start while the card is up and armed
-    const float a = SrCardAlpha(age, g_cfg_sr_show, closed ? now - closeT : -1.0);
+    const double now = SmWallMs(), age = now - cs.t0;
+    const int armed = !cs.closed && ok && shown && age >= SR_ARM_MS;  // shared/result_card.h N3CardPoll (Boss Rush's end card uses the same)
+    if (N3CardPoll(&cs, now, ok && shown, armed ? SrConfirmDown() : 0)) Log("STYLE RESULT: card closed by the player (confirm)");
+    const int closed = cs.closed;
+    const float a = N3CardAlphaNow(&cs, now, g_cfg_sr_show);
     if (lay != wasLay) { if (shown) { if (wasLay == 1) SmLayerHide(SM_LAYER_CARD); else if (g_sr_wnd) ShowWindow(g_sr_wnd, SW_HIDE); } shown = 0; dirty = 1; wasLay = lay; }
     if (!ok || a <= 0.f || !SmCardOn() || !g_sm_game) { if (shown) { if (lay) SmLayerHide(SM_LAYER_CARD); else ShowWindow(g_sr_wnd, SW_HIDE); shown = 0; } return; }
     if (!g_sr_wnd) {
@@ -2150,8 +2168,8 @@ static DWORD WINAPI SmThread(LPVOID p) {
         const SmCanvas cv = SmCanvasGeom(cr.bottom, g_cfg_sm_pops); const SmGeo g = cv.g;
         // human: default place top left, below the game's health / Ki bars and the FPS counter, away from the fight: box right edge at 200/1000
         // of the width (room for the widest pop-ups), letter centre at 270/1000 of the height
-        const int rx = g_cfg_sm_x >= 0 ? cr.right * g_cfg_sm_x / 1000 : cr.right * SM_DEF_X / 1000;
-        const int cy = g_cfg_sm_y >= 0 ? cr.bottom * g_cfg_sm_y / 1000 : cr.bottom * SM_DEF_Y / 1000;
+        const int rx = N3PlaceAnchor(cr.right, g_cfg_sm_x, cr.right * SM_DEF_X / 1000);  // shared/hud_place.h (the Boss Rush HUD uses the same)
+        const int cy = N3PlaceAnchor(cr.bottom, g_cfg_sm_y, cr.bottom * SM_DEF_Y / 1000);
         const int left = o.x + rx - g.w, top = o.y + cy - (int)(SM_LETTER_H_1080P * SM_LK * SM_SIZE_K * (float)cr.bottom / 1080.f * (float)g_cfg_sm_scale / 100.f) / 2 - g.pad;
         RECT want_r = {left - cv.mx, top - cv.my, left - cv.mx + cv.w, top - cv.my + cv.h};  // same meter position, margin around it
         const int rank = (int)g_sm_rank, gauge = (int)g_sm_gauge;

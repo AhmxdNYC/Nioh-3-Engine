@@ -139,6 +139,7 @@ static DWORD WINAPI MenuPauseThread(LPVOID p) {
 #include "repeat_probe_game.h"  // human 2026-12-10 [Debug] RepeatProbe: boss repeat timeline (log only)
 #include "ap_info_game.h"  // human 2026-12-07 Arts Proficiency tracking (always, read-only) + info panel ([ArtsProficiency] Info, default 0)
 #include "../practice/practice_stats_game.h"  // user #22389: player infinite Ki, damage multipliers, boss Ki drain
+#include "rush_speed_game.h"  // Boss Rush modifiers: speed events, health / damage, move cancelling (after practice_stats_game.h: its hooks)
 #include "dps_access.h"  // human 2026-12-08 DPS meter lives in Nioh3DpsMeter.dll (TASK #197455); after practice_stats_game.h (Ki hook)
 #include "fm_access.h"  // frame probe, frame meter and negative Ki meter live in Nioh3FrameMeter.dll (TASK #196146)
 #include "sm_access.h"  // #126502 style meter lives in Nioh3StyleMeter.dll. Training calls the table (TASK #196044).

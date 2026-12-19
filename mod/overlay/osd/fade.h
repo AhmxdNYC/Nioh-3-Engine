@@ -187,6 +187,8 @@ void BuildOverlay(UINT W, UINT H, int64_t now) {
     g_nPad = 0;
     g_padScale = 0;
     g_padSkin = -1;
+    g_nRush = 0;
+    g_rushScale = 0;
     const float sc = CounterScaleImpl(W, H);
     const float k1080 = (float)H / 1080.0f;
     const float margin = kCornerPx;  // #corners: flush with the screen corner (was 8 * sc)
@@ -229,6 +231,7 @@ void BuildOverlay(UINT W, UINT H, int64_t now) {
     if (counter.n) place(&counter, 1, 1.0f);
     if (np && popAlpha > 0) place(pop, np, popAlpha);
     if (nn && noteAlpha > 0) place(note, nn, noteAlpha);
+    if (!ovHide && !menu::IsOpen()) RushDebugBlock(H, sc, margin + offX);  // Boss Rush dev-test text (osd/rushhud.h), only with RushDebugHud = 1
     g_nMain = g_n;
     // controller display (padviz.h): top-left below the game's HUD bars (DefaultOffsetY) and below the counter when that sits there;
     // its own quad group: textured sprites from the skin's atlas (bound for this group only)
@@ -238,7 +241,11 @@ void BuildOverlay(UINT W, UINT H, int64_t now) {
     // top-left, below that; right: the top-right corner. Stays visible while the mod menu is open (#38920).
     if (inputhist::g_on && !ovHide) PlaceInputHist(W, H, k1080, margin, offX, offY, sc);
     g_nPad = g_n;
+    // Boss Rush HUD (osd/rushhud.h): an external layer drawn by its publisher's thread; this frame gives it the back buffer size and
+    // hides it while a game menu or the mod menu is open. Its old text-panel quad group stays empty.
+    RushHudFrame(W, H, ovHide || menu::IsOpen());
+    g_nRush = g_n;
     g_cap = kMaxInst;  // the menu may use the reserve
     g_menuScale = menu::Draw(W, H);  // mod menu / pause hint / hold indicator (menu.cpp), drawn at its own scale
-    if (g_menuScale <= 0) g_n = g_nPad;
+    if (g_menuScale <= 0) g_n = g_nRush;
 }

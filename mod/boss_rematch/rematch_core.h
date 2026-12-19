@@ -98,6 +98,7 @@ struct Row {
     // Filled by tools/rematch_catalog.py from the script, not from a row list. The menu reads it before that script runs.
     bool lesson = false;
     bool dojo = false;         // catalogue mission_class == dojo-way (the game's mission record class; human #95155 Dojos filter)
+    char missionClass[28] = "";  // catalogue mission_class as written (main / prologue / dojo-way ...): Boss Rush presets (boss_rush_core.h)
     bool confirmed = false;    // catalogue confirmed = date of recorded live entry evidence on the current fight path (human #84670)
     // Script kind from the catalogue scan. "waves" = IsDeathGroupEnemy and no BossBattleMode. Not a row list.
     char fightSignal[8] = "";
@@ -264,6 +265,7 @@ inline int ParseCatalogue(const std::string& text, std::vector<Row>& rows, size_
         r.emakiIndex = col(cEi).empty() ? -1 : atoi(col(cEi).c_str());
         Ascii(r.warning, sizeof(r.warning), col(cWarn));
         r.dojo = col(cMcls) == "dojo-way";
+        Ascii(r.missionClass, sizeof(r.missionClass), col(cMcls));
         r.confirmed = !col(cConf).empty();
         r.wakeStep = col(cWake).empty() ? 0 : atoi(col(cWake).c_str());  // out of range is clamped where it is used (WaveNudgeAt)
         r.placement = (uint32_t)strtoul(col(cPl).c_str(), nullptr, 0);

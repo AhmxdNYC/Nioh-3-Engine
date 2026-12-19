@@ -453,6 +453,7 @@ void RowLabel(int id, char* out, int cap) {
     else if (id == kCloseTopRow) snprintf(out, (size_t)cap, "Close");
     else if (id == kReportRow) snprintf(out, (size_t)cap, "Report");
     else if (id == kRematchRow) snprintf(out, (size_t)cap, "Boss Matches");
+    else if (id == kBossRushRow) snprintf(out, (size_t)cap, "Boss Rush");
     else if (id == kPracticeRow) snprintf(out, (size_t)cap, "Training");
     else if (id == kPlayerRow) snprintf(out, (size_t)cap, "Player");
     else if (id == kQolTabRow) snprintf(out, (size_t)cap, "QoL Settings");

@@ -161,6 +161,9 @@ build\fgpace_test.exe || exit /b 1
 rem InputHistCache (#189943): input history panel quads replayed only while the Layout key is unchanged
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Isrc /Febuild\inputhist_cache_test.exe /Fobuild\ptsh\ tests\inputhist_cache_test.cpp || exit /b 1
 build\inputhist_cache_test.exe || exit /b 1
+rem Boss Rush HUD (overlay/rushhud_calc.h): rows + layout fit 720p..4K clear of the game HUD and the corner note
+%INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\rushhud_test.exe /Fobuild\ptsh\ tests\rushhud_test.cpp || exit /b 1
+build\rushhud_test.exe || exit /b 1
 rem GridProbe/GridFast hook choice (#160086): GridFast = 1 hooks 0x4A2E00 without GridProbe.
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\gridplan_test.exe /Fobuild\ptsh\ tests\gridplan_test.cpp || exit /b 1
 build\gridplan_test.exe || exit /b 1

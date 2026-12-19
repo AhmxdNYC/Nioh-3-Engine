@@ -312,6 +312,19 @@ static __attribute__((noinline)) void Bar2Tick(void) {
 static int g_cfg_gate;  // [Return] ReturnGate (defined with the gate code)
 static int g_cfg_autoretry = 1;  // [Summon] AutoRetryOnDeath (merged with jumpfix InstantRespawn #7118). user #13229/#13230: ALWAYS 1 in Training/Rematch (ini and API cannot turn it off); see TrainTick / TrainLost
 static uint32_t g_practice_arena_mission;  // human #121995, see NativeFirst
+// Boss Rush flow (Boss Rematch, training_rush_flow.h): sessionNext = the next session is a rush fight (no Practice, no retry, no round-1
+// warp, no Return gate: a beaten player ends it and counts in losses); travel = the arena row (mission) the pending Boss Rush trip goes to
+// (no boss: StartArenaEx noBoss); travelBoss = the boss mission placed in that arena on arrival under the travel's own cover (one load,
+// RushTravelArrive); sessions = rush sessions started (Boss Rematch: the boss started); the run's arena keeps its own native boss deleted
+// (suppress*). trace* = the RUSHTRACE timeline of the current trip / fight (training_rush_flow.h RushTrace).
+#include "rush_flow_calc.h"
+static struct { int sessionNext, session; volatile LONG losses, sessions, travelRefused; uint32_t travel, travelBoss, suppressPl, suppressChr; int suppressWorld; char suppressId[16];
+                int traceOn, tracePhase, traceN; DWORD traceT0, traceHitAt, traceNextPoll; uint64_t traceHp; RushCoverCount traceCovers; RushDefeat defeat; uint64_t defeatBoss; DWORD defeatAiAt; DWORD clearAt; int gateWorld; float gatePos[3]; } g_rf;
+static void RushSessionTake(void);  // training_rush_flow.h
+static void RushTrace(int phase, const char* fmt, ...);
+static void RushTraceBegin(const char* what);
+static void RushLost(void);
+static void RushSuppressSet(const ArenaRow* ra);
 static int g_practice_next;  // user #13223: set by Boss Rematch's Practice pages before the session starts; consumed into g_tr.practice
 static struct { int active, round, nodeath, beaten, hasStart, bodyGone, lost, practice, arena; uint32_t chr, bgm; char tok[32]; DWORD tCmd, tWin, tBeat, tRespawn, tReport, tFade, tFadeAt; uint64_t fadeAct; float pp[4], bp[3], face; } g_tr;  // pp/bp/face: round-1 player and boss spawn pose (bridge 5310)
 // bridge 5467: spawn placement. No native raycast/collision query is known (see TECH_DEBT), so walkability is proven two other ways:

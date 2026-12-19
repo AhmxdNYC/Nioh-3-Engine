@@ -83,7 +83,8 @@ static int g_native_fallback, g_native_roster;
 static int NativeMissionRow(const ArenaRow* r) { return r && r->mission && r->id[0] != 'S' && !g_native_roster; }
 // human #121995: a Training page 'Train in a boss arena' pick goes to the boss's arena (arena swap in place / cross-world switch) as a Practice
 // session. That mission skips native-first until the session attaches or the next pick, so the async swap / switch arrival keeps the arena route.
-static int NativeFirst(const ArenaRow* r) { return g_cfg_enable && NativeMissionRow(r) && !g_native_fallback && !(r && g_practice_arena_mission && r->mission == g_practice_arena_mission); }
+// Boss Rush arena travel (g_rf.travel): never a native mission load, Training's in-place / cross-world arena route
+static int NativeFirst(const ArenaRow* r) { return g_cfg_enable && NativeMissionRow(r) && !g_native_fallback && !(r && g_practice_arena_mission && r->mission == g_practice_arena_mission) && !(r && g_rf.travel && r->mission == g_rf.travel); }
 static __attribute__((noinline)) int MsRead(uint32_t* mission, uint8_t* journey, uint32_t* mode);
 static int FightNowImpl(uint32_t mission);
 // human #107514 'Train in this arena': set by Boss Rematch right before its Fight now request; consumed by that entry only.

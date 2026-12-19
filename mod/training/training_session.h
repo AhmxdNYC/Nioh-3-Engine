@@ -166,33 +166,38 @@ static __attribute__((noinline)) int TrRdBytes(void* dst, uintptr_t src, size_t 
     if (src < 0x10000ull) return 0;
     __try { memcpy(dst, (const void*)src, n); return 1; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
-static int TrMissionEra(uint32_t id) {
-    if (!id || id > 0xFFFFu) return -1;
+// the mission's 0x198-byte record (DataMgr 45B9E30 table), 0 = not found. test13: +0x15A type (2 = field), +0x15C level key, +0x160 era.
+static uint64_t TrMissionRec(uint32_t id) {
+    if (!id || id > 0xFFFFu) return 0;
     uint64_t root = 0, dm = 0, tab = 0, map = 0, begin = 0, end = 0;
     uint32_t count = 0, empty = 0;
-    if (!GrRd64(Grva(0x45B9E30), &root) || !root || !Rd64(root, &dm) || !dm || !Rd64(dm, &tab) || !tab) return -1;
-    if (!TrRdBytes(&count, tab + 4, 4) || count == 0 || count > 4096) return -1;
-    if (!Rd64(dm + 0x20, &map) || !map || !TrRdBytes(&empty, map + 4, 4) || !Rd64(map + 8, &begin) || !Rd64(map + 0x10, &end) || end <= begin) return -1;
+    if (!GrRd64(Grva(0x45B9E30), &root) || !root || !Rd64(root, &dm) || !dm || !Rd64(dm, &tab) || !tab) return 0;
+    if (!TrRdBytes(&count, tab + 4, 4) || count == 0 || count > 4096) return 0;
+    if (!Rd64(dm + 0x20, &map) || !map || !TrRdBytes(&empty, map + 4, 4) || !Rd64(map + 8, &begin) || !Rd64(map + 0x10, &end) || end <= begin) return 0;
     const uint64_t bytes = end - begin;
-    if (bytes < 8 || (bytes & 7)) return -1;
+    if (bytes < 8 || (bytes & 7)) return 0;
     const uint64_t cap = bytes >> 3;
-    if (!cap || cap > 200000) return -1;
+    if (!cap || cap > 200000) return 0;
     const uint32_t h = (id * 9u) & 0x7FFFFFFFu;
     const uint32_t c = h ^ (h >> 11);
     const uint32_t hash = ((c << 15) + c + (id >> 16)) & 0x7FFFFFFFu;
     uint64_t slot = hash % cap;
     for (uint64_t step = 0; step < cap; ++step) {
         uint32_t pair[2] = {0, 0};
-        if (!TrRdBytes(pair, (uintptr_t)(begin + slot * 8), 8)) return -1;
+        if (!TrRdBytes(pair, (uintptr_t)(begin + slot * 8), 8)) return 0;
         if (pair[0] == id) {
-            if (pair[0] == empty || pair[1] >= count) return -1;
-            uint8_t era = 0;
-            return TrRdBytes(&era, (uintptr_t)(tab + 8 + (uint64_t)pair[1] * 0x198 + 0x160), 1) ? (int)era : -1;
+            if (pair[0] == empty || pair[1] >= count) return 0;
+            return tab + 8 + (uint64_t)pair[1] * 0x198;
         }
-        if (pair[0] == empty) return -1;
+        if (pair[0] == empty) return 0;
         if (++slot >= cap) slot = 0;
     }
-    return -1;
+    return 0;
+}
+static int TrMissionEra(uint32_t id) {
+    const uint64_t rec = TrMissionRec(id);
+    uint8_t era = 0;
+    return rec && TrRdBytes(&era, (uintptr_t)(rec + 0x160), 1) ? (int)era : -1;
 }
 // System::HasDLC1 (bit 8, Keian / era 8) and System::HasDLC2 (bit 9, Shimabara / era 9) share one bitset reader (0x605300 on v2.02, 0x58129C on DLC2).
 static int TrOwnsDlcBit(int bit) {
@@ -271,6 +276,7 @@ static int TrainStart(const char* tok, float d) {
     // Idle hold, the drill, MvBossChr and aggro saw boss character 0: no drill, Stand-still picks unfiltered, aggro skipped the held boss.
     g_tr.chr = TokChr(tok, 0);
     g_tr.practice = g_practice_next; g_practice_next = 0;  // user #13223
+    RushSessionTake();  // Boss Rush: a rush fight (no Practice, no retry / warp / gate)
     if (TrNoDeath()) PlayerSetNoDeath(1);
     g_tr.tRespawn = GetTickCount() + 300;  // the native delete of the previous boss is applied on a later frame: spawn shortly after
     g_tr.active = 1; IhDefaultSession(); BossMatchDefaults(); Log("TRAIN start %s dist %.0f (round 1)", tok, d); g_cfg_tr_dist = (int)d;
@@ -324,7 +330,7 @@ static void TrainStop(const char* why) {
     memset(&g_fb, 0, sizeof g_fb);
     g_sum_nodeath = 0;
     g_ar.active = 0; g_ar.placement = g_arena_placement = 0;
-    g_tr.active = 0; BossMatchRestore(why); Log("TRAIN stop (%s)", why);
+    g_tr.active = 0; g_rf.session = 0; BossMatchRestore(why); Log("TRAIN stop (%s)", why);
 }// human #121968 (live 23:19: Hanzo killed in a Training-here session, the menu stayed on Active bosses and 'Train here' / 'Train in a boss
 // arena' stayed hidden): an in-place Training session (no arena, no native Boss Match) whose won boss body is gone has nothing left to run,
 // so it ends like Despawn all (#121923). Fight again = the Training page pick / Repeat last. Arena sessions keep their Return gate.
@@ -344,6 +350,7 @@ static void TrainAttachArena(const ArenaRow* r, const float* pp, const float* bp
     memset(&g_tr, 0, sizeof g_tr); snprintf(g_tr.tok, sizeof g_tr.tok, "%s", r->id); g_tr.tCmd = GetTickCount(); g_tr.round = 1; g_tr.chr = r->chr; g_tr.arena = 1;
     memcpy(g_tr.pp, pp, 4 * sizeof(float)); memcpy(g_tr.bp, bp, 3 * sizeof(float)); g_tr.face = face; g_tr.hasStart = 1;
     g_tr.practice = g_practice_next; g_practice_next = 0;  // user #13223
+    RushSessionTake();  // Boss Rush: a rush fight (no Practice, no retry / warp / gate)
     g_practice_arena_mission = 0;  // human #121995: the arena Practice session is attached
     if (TrNoDeath()) PlayerSetNoDeath(1);
     g_tr.active = 1; IhDefaultSession(); BossMatchDefaults(); Log("TRAIN arena session %s: round 1 pose player %.0f %.0f %.0f boss %.0f %.0f %.0f (retry stays in the arena)", r->id, pp[0], pp[1], pp[2], bp[0], bp[1], bp[2]);
@@ -409,6 +416,7 @@ static inline __attribute__((always_inline)) void TrainBeatenTick(DWORD now) {
     // ends on a defeat (only the player's own Return). AutoRetryOnDeath keeps applying to Boss Rematch Fight now sessions.
     // user #14150: the retry keeps the chosen stance (TrainRetry -> IhDefault(0): Stand still stays Stand still, Fight normally stays CPU); repeat
     // moves and aggro are global and untouched. Was IhDefault(1) here = always back to Stand still.
+    if (g_tr.beaten && g_rf.session) { RushLost(); return; }  // Boss Rush: the run ends; no retry, no warp back, no Return gate
     if (g_tr.beaten && g_tr.practice && now - g_tr.tBeat >= (DWORD)g_cfg_beat_ms) TrainRetry("player beaten (Practice: retry in place)");
     else if (g_tr.beaten && now - g_tr.tBeat >= (DWORD)g_cfg_beat_ms) {  // #14267: BeatenRespawnMs (default 0 = instant)
         if (g_cfg_autoretry || !g_cfg_gate) TrainRetry(g_cfg_autoretry ? "player beaten" : "player beaten, ReturnGate 0"); else TrainLost(); }
@@ -432,15 +440,17 @@ static void TrainTick(void) {
     if (ph == PH_REFILL) PlayerRefill(c, m);  // user #14267 Infinite health ON: never lose HP
     else if (ph == PH_BEATEN) {
         if (!g_tr.beaten) FightFinish(FL_LOSS);
-        g_tr.beaten = 1; g_tr.tBeat = now; Log("TRAIN round %d: player beaten (HP %llu / %llu), %s in %d ms", g_tr.round, c, m, g_tr.practice ? "resetting the round in place (Practice session)" : g_cfg_autoretry ? "resetting the round (AutoRetryOnDeath 1)" : "removing the boss for the Return gate (AutoRetryOnDeath 0)", g_cfg_beat_ms);
+        g_tr.beaten = 1; g_tr.tBeat = now; Log("TRAIN round %d: player beaten (HP %llu / %llu), %s in %d ms", g_tr.round, c, m, g_rf.session ? "ending the Boss Rush fight (no retry)" : g_tr.practice ? "resetting the round in place (Practice session)" : g_cfg_autoretry ? "resetting the round (AutoRetryOnDeath 1)" : "removing the boss for the Return gate (AutoRetryOnDeath 0)", g_cfg_beat_ms);
+        RushTrace(RT_LOST, "death input: PhDecide = beaten, player HP %llu / %llu (CantDie %d, NoDeath %d, native-death actor %d), last player HP change %lu ms ago", c, m, g_cfg_cantdie, TrNoDeath(), g_ph_native_death_actor != 0, g_rf.traceHitAt ? now - g_rf.traceHitAt : 0UL);
     }
     TrainBeatenTick(now);
     KillFadeDue();
     if (!g_tr.tWin && !g_tr.tRespawn && !g_sp.active && g_nsp > 0 && !g_bm.active && g_tr.tReport == 0 && now - g_tr.tCmd > 3000 && g_dead_at && g_dead_at >= g_tr.tCmd && g_dead_id) {
         if (FallbackNext(now)) return;
-        g_tr.tWin = now; FightFinish(FL_WIN); { uint64_t hc = 0, hm = 0; ActorHp(g_sp_actor[g_nsp - 1], &hc, &hm); Log("TRAIN round %d: boss defeated%s (death seen for handle 0x%X at +%lu ms, boss HP %llu / %llu, nsp %d)", g_tr.round, g_cfg_tr_win > 0 ? ", respawning" : " ('retry' for another round)", g_dead_id, now - g_tr.tCmd, hc, hm, g_nsp); }
+        g_tr.tWin = now; FightFinish(FL_WIN); { uint64_t hc = 0, hm = 0; ActorHp(g_sp_actor[g_nsp - 1], &hc, &hm); Log("TRAIN round %d: boss defeated%s (death seen for handle 0x%X at +%lu ms, boss HP %llu / %llu, nsp %d)", g_tr.round, g_cfg_tr_win > 0 ? ", respawning" : " ('retry' for another round)", g_dead_id, now - g_tr.tCmd, hc, hm, g_nsp);
+          RushTrace(RT_WON, "win input: death seen for boss handle 0x%X at +%lu ms, boss HP %llu / %llu", g_dead_id, now - g_tr.tCmd, hc, hm); }
     }
-    if (g_tr.tWin && g_cfg_tr_win > 0 && now - g_tr.tWin >= (DWORD)g_cfg_tr_win) TrainRetry("respawn on win");
+    if (g_tr.tWin && g_cfg_tr_win > 0 && !g_rf.session && now - g_tr.tWin >= (DWORD)g_cfg_tr_win) TrainRetry("respawn on win");
     TrainBodyFadeTick(now);
     if (g_tr.tFade && !g_tr.bodyGone && now - g_tr.tFade >= FadeDeleteMs()) { g_tr.bodyGone = 1; if (g_nsp > 0 && g_sp_actor[g_nsp - 1]) { Log("TRAIN round %d: deleting the faded boss body", g_tr.round); Despawn(g_nsp - 1); } TrainWonBodyGone(); }
 }

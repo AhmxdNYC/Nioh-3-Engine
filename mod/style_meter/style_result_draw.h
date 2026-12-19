@@ -9,9 +9,10 @@
 #define SR_STAT_ROWS 13  // human 2026-12-04 +1: Last-Second Dodges and Perfect Evades rows (Realms Purified moved to the left column); human 2026-11-29 +1 for Gap Closers; stats rows (2 columns): human 2026-11-26 +1 row for Displacements, +1 for Flux 1 / Flux 2; 2026-11-28 +1 for Block counters
 #define SR_AP_H 92               // human 2026-12-07: "Arts Proficiency" section under the stats (header + Longest Chain / Total Time rows)
 #define SR_CARD_H (692 + (SR_STAT_ROWS - 8) * 28 + SR_AP_H)  // human 2026-11-25: +28 for the APM / Inputs row
-#define SR_FADE_IN_MS 250
-#define SR_FADE_OUT_MS 350
-#define SR_ARM_MS 800           // a confirm press counts only after the card has been up this long (button mashing at the kill)
+#include "../shared/result_card.h"  // 2.0.16-test11: the timing and dismiss rule, shared with Boss Rush's end card
+#define SR_FADE_IN_MS N3CARD_FADE_IN_MS
+#define SR_FADE_OUT_MS N3CARD_FADE_OUT_MS
+#define SR_ARM_MS N3CARD_ARM_MS  // a confirm press counts only after the card has been up this long (button mashing at the kill)
 #define SR_GOLD 0xC9B37Eu
 #define SR_LABEL 0xB9BEC6u
 #define SR_VALUE 0xF2E6C8u
@@ -428,18 +429,6 @@ static void SrComposeFrame(HDC mem, uint32_t* px, const uint32_t* base, const Sr
         px[i] = (a > 255 ? 255u : a) << 24 | (rr > 255 ? 255u : rr) << 16 | (gg > 255 ? 255u : gg) << 8 | (bb > 255 ? 255u : bb);
     }
 }
-// Card opacity 0..1 at ageMs. showMs <= 0: no timeout. closeMs >= 0: ms since the player closed it (fades out).
-static float SrCardAlpha(double ageMs, int showMs, double closeMs) {
-    if (ageMs < 0) return 0.f;
-    float a = ageMs < SR_FADE_IN_MS ? (float)(ageMs / SR_FADE_IN_MS) : 1.f;
-    if (showMs > 0) { if (ageMs >= showMs) return 0.f; if (ageMs > showMs - SR_FADE_OUT_MS) { const float b = (float)((showMs - ageMs) / SR_FADE_OUT_MS); if (b < a) a = b; } }
-    if (closeMs >= 0) { if (closeMs >= SR_FADE_OUT_MS) return 0.f; const float b = 1.f - (float)(closeMs / SR_FADE_OUT_MS); if (b < a) a = b; }
-    return a;
-}
-// Confirm press edge: down now, up on the previous poll. armed = the card has been up SR_ARM_MS and the button was seen released since.
-static int SrConfirmEdge(int down, int* wasDown, int* sawUp) {
-    const int edge = down && !*wasDown && *sawUp;
-    if (!down) *sawUp = 1;
-    *wasDown = down; return edge;
-}
+// Card opacity / confirm edge: shared/result_card.h (the Boss Rush end card uses the same)
+static float SrCardAlpha(double ageMs, int showMs, double closeMs) { return N3CardAlpha(ageMs, showMs, closeMs); }
 #endif

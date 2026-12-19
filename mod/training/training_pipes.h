@@ -20,7 +20,29 @@ static int FightNowEntry(uint32_t mission) {
     }
     if (!FadeInPlaceOk(mission, r)) { EntryLsBegin(r); int ok = FightNowImpl(mission); if (!ok) EntryLs(0, "refused"); else g_el.tSwap = GetTickCount(); return ok; }
     EntryLsBegin(r);
-    g_fd.pend = 1; g_fd.cross = 0; g_fd.mission = mission; g_fd.tPend = GetTickCount(); g_fd.phase = 0; FadeWant(1, "same-world switch");
+    g_fd.pend = 1; g_fd.cross = 0; g_fd.mission = mission; g_fd.rushArena = 0; g_fd.tPend = GetTickCount(); g_fd.phase = 0; FadeWant(1, "same-world switch");
+    return 1;
+}
+// Boss Rush (Boss Rematch): the run's next boss in the run's arena with Fight now's own same-world transition: the entry loading screen
+// (EntryLsBegin), fade to black, the in-place arena swap at black (RushSwapImpl -> FightNowPlace), hold until the arena settled, fade in.
+// Without the fade overlay: the entry loading screen and the swap at once (FightNowEntry's own fallback). 1 = started / pending.
+N3T_API int Nioh3Training_RushFight(uint32_t bossMission, uint32_t arenaMission) {
+    if (!FightResolved()) return 0;
+    if (TrDlcBlockMission(bossMission)) { Log("RUSH boss 0x%X: refused (Buy DLC support Team Ninja!)", bossMission); return 0; }
+    ArenaRow* rb = FindRow(bossMission);
+    ArenaRow* ra = FindRow(arenaMission);
+    if (ra && SwapGate(ra)) { Log("RUSH boss 0x%X in %s's arena: refused (%s)", bossMission, ra->id, SwapGate(ra)); return 0; }
+    g_en.active = 0;  // as Fight now: a new pick supersedes any pending warp / fallback
+    RushSuppressSet(ra);  // training_rush_flow.h: the arena's native boss stays deleted while the run uses it
+    {   float p[4] = {0}; PlayerPos(p); char w[200];
+        snprintf(w, sizeof w, "fight: boss 0x%X (%s) in arena 0x%X (%s), same-world swap, player at %.0f %.0f %.0f", bossMission, rb ? rb->name : "?", arenaMission, ra ? ra->id : "?", p[0], p[1], p[2]);
+        RushTraceBegin(w); }
+    if (!g_cfg_fade || !g_fd_ok || g_xw_busy || g_fd.inside || !g_cfg_enable) {
+        EntryLsBegin(rb ? rb : ra); int ok = RushSwapImpl(bossMission, arenaMission); if (!ok) EntryLs(0, "refused"); else g_el.tSwap = GetTickCount(); return ok;
+    }
+    if (g_fd.pend) return 0;  // a switch is already waiting for black
+    EntryLsBegin(rb ? rb : ra);
+    g_fd.pend = 1; g_fd.cross = 0; g_fd.mission = bossMission; g_fd.rushArena = arenaMission; g_fd.tPend = GetTickCount(); g_fd.phase = 0; FadeWant(1, "same-world switch (Boss Rush)");
     return 1;
 }
 // bridge 6473: 1 while a prewarm world request is running or landed and not claimed yet (GAMESTATE[2] is 1 then, Boss Rematch must not refuse 'loading')
@@ -113,7 +135,7 @@ N3T_API void Nioh3Training_SetInstantRespawn(int on, int persist) { Nioh3Trainin
 // with no boss or mid-swap. A running cross-world swap / prewarm is cancelled through the bridge 6541/6550 abort path (XwCancel -> XwCancelTick WarpOtherWorld back
 // -> XrTick puts the player on the spot), aimed at g_home; another world without a swap running uses the same WarpOtherWorld trip; the same world is a plain warp.
 // Fade to black around it like Fight now. Game thread (pump); the export only queues.
-static void RhDone(const char* why) { g_kg.mission = 0; Log("RETURN done (%s) +%lu ms", why, GetTickCount() - g_rh.t0); g_rh.active = 0; g_rh.phase = 0; RhLoadScreen(0); FadeWant(0, "return to where I was"); }
+static void RhDone(const char* why) { g_rh_quiet = 0; g_kg.mission = 0; Log("RETURN done (%s) +%lu ms", why, GetTickCount() - g_rh.t0); g_rh.active = 0; g_rh.phase = 0; RhLoadScreen(0); FadeWant(0, "return to where I was"); }
 static inline __attribute__((always_inline, nodebug)) void RhStart(const DWORD now) {
     g_rh.active = 1; g_rh.phase = 1; g_rh.t0 = g_rh.tPh = now; g_rh.tStable = 0; g_rh.arena = g_tr.active && g_tr.arena;  // phase 1 ends the session, so remember an arena session here
     Log("RETURN requested (Boss Rematch menu, #6779): home world 0x%02X %.0f %.0f %.0f mission 0x%X; now world 0x%02X, swap %d (claimed %d), switch pending %d, session %d (round %d, beaten boss %d)",

@@ -217,6 +217,7 @@ int main(void) {
         AcdBoss eb; memset(&eb, 0, sizeof eb); eb.ai = 0x1111; eb.actor = (uint64_t)actor; eb.chr = 0xB35; strcpy(eb.name, "Yoritomo");
         AcdPublish(&eb, 1); InterlockedExchange(&g_acd_scope, ACD_SCOPE_BOSS);
         assert(EaInstall(100) == 0 && g_ea_state == 0);                       // 100 = not installed
+        assert(EaSetLive(70) == 0 && g_ea_pct == 100);                       // Boss Rush: no live pct before the hook is in (never patched mid-fight)
         assert(EaInstall(50) == 1 && g_ea_state == 1 && img[0x48008D] == 0xE8 && img[0x48008D + 5] == 0x90 && img[0x4801CC] == 0xE8);
         for (int k = 0; k < 3; ++k) {
             const int r = ((SiteFn)fn[k])((uint64_t)state, (uint64_t)row);
@@ -355,6 +356,111 @@ int main(void) {
         // TASK #153902: a bit-19 test that does not match (here: 480105 still patched from the first install) fails closed too
         memcpy(img + 0x4801CC, kEaLoad[2], 7); g_ea_state = 0;
         assert(EaInstall(50) == 0 && g_ea_state == -1 && img[0x48008D] == 0x0F && strstr(g_last, "bit-19 test 480105 mismatch"));
+        // Boss Rush move cancelling: armed at stock (pct 100 = the game's own values), then set live and back; an armed hook is kept
+        memcpy(img + 0x480105, kEaBit[0], 8); memcpy(img + 0x4801C2, kEaBit[1], 8); g_ea_state = 0;
+        assert(EaArmStock() == 1 && g_ea_state == 1 && g_ea_pct == 100 && img[0x48008D] == 0xE8 && strstr(g_last, "AGGREA: installed pct=100"));
+        assert(EaSetLive(60) == 1 && g_ea_pct == 60 && EaSetLive(5) == 1 && g_ea_pct == 10 && EaSetLive(100) == 1 && g_ea_pct == 100);
+        InterlockedExchange(&g_ea_pct, 80); assert(EaArmStock() == 1 && g_ea_pct == 80);  // an ini pct already installed is not reset
+        InterlockedExchange(&g_ea_pct, 100);
+        printf("decide frame live (Boss Rush): ok\n");
+        {   // Boss Rush move-cancel lockout (ea_gate_calc.h): per boss each new attack row rolls the chance; after an early one, stock for
+            // the early frame's time + the cooldown. Off (100 / 0) = AttackRecoveryPct alone; at pct 100 the gate is never reached.
+            EaGate g; memset(&g, 0, sizeof g); g.chance = 100; g.cdMs = 0; g.rnd = 7;
+            assert(EaGateOff(100, 0) && !EaGateOff(99, 0) && !EaGateOff(100, 1));
+            assert(EaGateStep(&g, 1, 0x10, 30, 0, 0) == 1 && !g.s[0].actor);        // off: always, no table
+            g.chance = 0; g.cdMs = 0;
+            assert(EaGateStep(&g, 1, 0x10, 30, 0, 0) == 0 && g.s[0].attacks == 1 && g.s[0].rolledNo == 1);
+            g.chance = 100; g.cdMs = 1000;
+            assert(EaGateStep(&g, 1, 0x10, 30, 0, 0) == 0 && g.s[0].attacks == 1);   // a known row keeps its decision
+            assert(EaGateStep(&g, 1, 0x20, 60, 100, 0) == 1 && g.s[0].cdUntil >= 100 + 1000 + 750 && g.s[0].cdUntil <= 100 + 1000 + 1250);  // early at 60 frames = 1 s, then 1 s +-25 % (test10)
+            const uint64_t cd1 = g.s[0].cdUntil;
+            assert(EaGateStep(&g, 1, 0x10, 30, 200, 0) == 0);                        // main / sub rows alternate: no new roll
+            assert(EaGateStep(&g, 1, 0x20, 60, 200, 0) == 1);
+            assert(EaGateStep(&g, 1, 0x30, 60, cd1 - 1, 0) == 0 && g.s[0].held == 1);  // inside the cooldown: stock
+            assert(EaGateStep(&g, 1, 0x40, 60, cd1, 0) == 1 && g.s[0].early == 2); // over: early again
+            assert(EaGateStep(&g, 2, 0x30, 60, 2100, 0) == 1 && g.s[1].actor == 2); // another boss has its own cooldown
+            for (int i = 3; i < 3 + EA_GATE_MAX; ++i) EaGateStep(&g, (uint64_t)i, 0x50, 1, 0, 0);
+            assert(EaGateStep(&g, 99, 0x60, 1, 99999, 0) == 0);                     // a full table = stock
+            EaGateClear(&g); assert(!g.s[0].actor);
+            g.chance = 40; g.cdMs = 0; int yes = 0;
+            for (int i = 0; i < 4000; ++i) { yes += EaGateStep(&g, 5, (uint64_t)(0x1000 + i), 0, (uint64_t)i * 10, 0); }
+            assert(yes > 2050 && yes < 2450);  // test10 ramp: 40 %, then 70 %, then 100 % -> one cancel per 1.78 attacks (~56 %)
+            assert(EaGateRampPct(40, 0) == 40 && EaGateRampPct(40, 1) == 70 && EaGateRampPct(40, 2) == 100 && EaGateRampPct(40, 9) == 100 && EaGateRampPct(0, 5) == 0);
+            {   // test10 rhythm: 6 h of attacks 1.2 .. 4 s apart per tier (chance / cooldown 15 / 12000, 25 / 9000, 35 / 7000), early frame 60
+                // (1 s). Every gap between two cancels is >= the jittered cooldown's low end and <= its high end + 3 attacks: no clumps, no droughts.
+                static const int tc[3][2] = {{15, 12000}, {25, 9000}, {35, 7000}};
+                for (int k = 0; k < 3; ++k) {
+                    EaGate h; memset(&h, 0, sizeof h); h.chance = tc[k][0]; h.cdMs = tc[k][1]; h.rnd = 0x1234u + (uint32_t)k;
+                    uint32_t ar = 99u + (uint32_t)k; uint64_t t = 0, last = 0, gmin = ~0ull, gmax = 0; int n = 0;
+                    for (int i = 0; i < 20000; ++i) {
+                        t += 1200 + EaGateRand(&ar) % 2801u;
+                        if (EaGateStep(&h, 7, (uint64_t)(0x100000 + i), 60, t, 0)) {
+                            if (n++) { const uint64_t d = t - last; gmin = d < gmin ? d : gmin; gmax = d > gmax ? d : gmax; }
+                            last = t;
+                        }
+                    }
+                    const uint64_t lo = 1000 + (uint64_t)tc[k][1] * 75 / 100, hi = 1000 + (uint64_t)tc[k][1] * 125 / 100 + 3 * 4000;
+                    printf("cancel rhythm %d %% / %d ms: %d cancels, gaps %llu .. %llu ms (bounds %llu .. %llu)\n", tc[k][0], tc[k][1], n, gmin, gmax, lo, hi);
+                    assert(n > 100 && gmin >= lo && gmax <= hi);
+                }
+            }
+            // through the hook: boss row 200, pct 50 -> 100 early / 200 stock (+ live ecx 77); the bit-19 site too
+            AcdPublish(&eb, 1); InterlockedExchange(&g_ea_pct, 50);
+            static uint8_t rowB[sizeof row];
+            ea = 200; memcpy(row + 0xEA, &ea, 2); f18 = EA_BIT19; memcpy(row + 0x18, &f18, 4); ap = (uint64_t)actor; memcpy(state + 0xE0, &ap, 8);
+            memcpy(rowB, row, sizeof row);
+            assert(((SiteFn)fn[0])((uint64_t)state, (uint64_t)row) == 177);                       // lockout off: as before
+            assert(EaSetGate(0, 0) == 1 && strstr(g_last, "cancel lockout 100 % / 0 ms -> 0 % / 0 ms"));
+            assert(((SiteFn)fn[0])((uint64_t)state, (uint64_t)row) == 277 && ((SiteFn)fn[1])((uint64_t)state, (uint64_t)row) == 277);  // chance 0: stock
+            assert(EaSetGate(100, 15000) == 1);
+            assert(((SiteFn)fn[0])((uint64_t)state, (uint64_t)row) == 177);                       // rolled early
+            assert(((SiteFn)fn[1])((uint64_t)state, (uint64_t)rowB) == 277);                      // next attack inside the cooldown: stock
+            assert(((SiteFn)fn[0])((uint64_t)state, (uint64_t)row) == 177);                       // the early row stays early
+            ap = (uint64_t)other; memcpy(state + 0xE0, &ap, 8);
+            assert(((SiteFn)fn[0])((uint64_t)state, (uint64_t)row) == 277);                       // not a boss: stock, no slot
+            ap = (uint64_t)actor; memcpy(state + 0xE0, &ap, 8);
+            assert(EaGateReport("test fight") == 1 && strstr(g_last, "AGGREA cancels: Yoritomo (chr 2869): 2 attacks, 1 early (50 %)") && strstr(g_last, "1 held by the 15000 ms cooldown"));
+            assert(!g_ea_gate.s[0].actor);                                                       // cleared after the report
+            assert(EaSetGate(100, 0) == 1 && strstr(g_last, "off: every attack may cancel"));
+            assert(((SiteFn)fn[0])((uint64_t)state, (uint64_t)rowB) == 177 && !g_ea_gate.s[0].actor);  // off again: no table
+            InterlockedExchange(&g_ea_pct, 100); AcdPublish(0, 0);
+            printf("move-cancel lockout: ok\n");
+        }
+        {   // [BossAI] RushMoveCancel = 1 (default): the hook armed at AttackRecoveryPct 100 is the stock game. All five patched sites return
+            // exactly what the native instructions give (movsx of row+0xEA; the bit-19 test of row+0x18), for bosses and everyone else,
+            // both scopes, every sign / bit pattern; the live rcx survives; nothing is logged.
+            AcdPublish(&eb, 1);
+            static const int16_t eas[] = {-32768, -101, -3, -1, 0, 1, 80, 200, 32767};
+            static const uint32_t f18s[] = {0, EA_BIT19, 0xFFFFFFFFu, EA_BIT19 | 0x123u, ~EA_BIT19};
+            const uint64_t who[2] = {(uint64_t)actor, (uint64_t)other};
+            const int logs0 = g_nlog;
+            int n = 0;
+            for (int sc = 0; sc < 2; ++sc) {
+                InterlockedExchange(&g_acd_scope, sc ? ACD_SCOPE_ALL : ACD_SCOPE_BOSS);
+                for (int w = 0; w < 2; ++w)
+                    for (size_t i = 0; i < sizeof eas / sizeof eas[0]; ++i)
+                        for (size_t j = 0; j < sizeof f18s / sizeof f18s[0]; ++j) {
+                            memcpy(row + 0xEA, &eas[i], 2); memcpy(row + 0x18, &f18s[j], 4); memcpy(state + 0xE0, &who[w], 8);
+                            const int native = (int)eas[i] + 77, bit = (f18s[j] & EA_BIT19) != 0;
+                            assert(((SiteFn)fn[0])((uint64_t)state, (uint64_t)row) == native);                 // 48008D
+                            assert(((SiteFn)fn[1])((uint64_t)state, (uint64_t)row) == native);                 // 4800D4
+                            assert(((SiteFn)fn[2])((uint64_t)state, (uint64_t)row) == (bit ? native : -1));   // 4801C2 + 4801CC
+                            assert(((SiteFn)fbit)((uint64_t)state, (uint64_t)row) == (bit ? 1000 : 0) + 77);   // 480105
+                            n += 4;
+                        }
+            }
+            assert(g_nlog == logs0);
+            InterlockedExchange(&g_acd_scope, ACD_SCOPE_BOSS); AcdPublish(0, 0);
+            ea = 200; memcpy(row + 0xEA, &ea, 2); f18 = EA_BIT19; memcpy(row + 0x18, &f18, 4); ap = (uint64_t)actor; memcpy(state + 0xE0, &ap, 8);
+            printf("decide frame stock at 100 (RushMoveCancel arm): %d site checks ok\n", n);
+        }
+        {   // the arm at 100 on a build whose sites do not match: nothing patched, one AGGREA log line, no pattern-skip report
+            g_ea_state = 0; memcpy(img + 0x48008D, kEaLoad[0], 7);                // 4800D4 is still our call: not the game's bytes
+            const int ps0 = g_pskip.count[0] + g_pskip.count[1] + g_pskip.dropped[0] + g_pskip.dropped[1];
+            assert(EaArmStock() == 0 && g_ea_state == -1 && img[0x48008D] == 0x0F && strstr(g_last, "4800D4 mismatch"));
+            assert(g_pskip.count[0] + g_pskip.count[1] + g_pskip.dropped[0] + g_pskip.dropped[1] == ps0);
+            printf("decide frame arm skipped on a mismatching build: ok\n");
+        }
         printf("decide frame hook: ok\n");
     }
     {   // (9) AI timers (TASK #153194)

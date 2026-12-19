@@ -104,6 +104,14 @@ static __attribute__((noinline)) int GateSpawn(const char* why) {
     Log("GATE (%s): clear gadget id %u spawned at %.0f %.0f %.0f (mission 0x%X, record %p): interact (or stand on it %d ms) = Return to where I was", why, id, pos[0], pos[1], pos[2], mis, (void*)rec, g_cfg_gate_touch);
     return 1;
 }
+// 2.0.16-test10: a cleared Boss Rush (training_rush_flow.h RushClearTick) gets this session's Return object, the same GateSpawn a Boss
+// Match / Training session uses (GateTick below); GateTick then runs its zone / page / diversion as after a Boss Match win. 1 = placed.
+static int GateRushCleared(DWORD now) {
+    g_gate.session = 1; g_gate.up = 0; g_gate.tried = 3; g_gate.tTry = now;  // this session's gate: no extra spawn tries
+    const int ok = GateSpawn("Boss Rush cleared");
+    if (ok) { g_rf.gateWorld = CurWorld(); memcpy(g_rf.gatePos, g_gate.pos, sizeof g_rf.gatePos); }
+    return ok;
+}
 static int GateBossAlive(void) { int f = Nioh3Training_ReturnInfo(); return !(f & 2) && !(f & 4); }
 N3T_API int Nioh3Training_GetIdleHold(void);  // idle_hold.h (included further down)
 // gate used: Boss Rematch opens its 2-option page (Return to where I was / Fight again); without it (old Rematch, no menu) return directly. 2 = choice shown.
@@ -381,6 +389,7 @@ static void GateTick(void) {
     if (InterlockedExchange(&g_gate_again, 0) && g_tr.active && !g_rh.active) { Log("GATE: Fight again (Boss Rematch gate page)"); TrainRetry("gate: fight again"); }
     if (!g_cfg_gate) return;
     static DWORD tBossSeen;  // #13255: when the boss was first seen alive this session (0 = not alive)
+    if (g_tr.active && g_rf.session) return;  // Boss Rush fights have no Return gate (the run moves on or ends)
     if (!g_tr.active) { if (g_gate.session) { g_gate.session = 0; g_gate.up = 0; g_gate.tried = 0; } tBossSeen = 0; return; }
     if (!g_gate.session) { g_gate.session = 1; g_gate.up = 0; g_gate.tried = 0; g_gate.tTry = 0; tBossSeen = 0; }
     if (g_rh.active || g_xw.active || g_fd.pend) return;

@@ -132,9 +132,12 @@ static __attribute__((noinline)) int PstIsBossActor(uint64_t a) {
     for (int s = 0; s < N3T_SLOTS; ++s) if (BvActor(s) == a) return 1;
     return 0;
 }
+static int RushBossSpeedPct(void);  // rush_speed_game.h
+static void RushTick(int live);      // rush_speed_game.h
 static float PstSpdDetour(uint64_t ctrl, uint8_t layer, uint8_t flag) {
     const float r = o_pstspd(ctrl, layer, flag);
-    const int bp = PstBossMatchEffective(PS_BOSS_SPEED, g_pst.v[PS_BOSS_SPEED], PstBossMatchOn()), pp = g_pst.v[PS_PLAYER_SPEED];
+    const int rush = RushBossSpeedPct();  // Boss Rush (rush_speed_game.h): 50..150 % while a rush runs, replacing the Boss Match 100 % gate; 0 = off
+    const int bp = rush ? rush : PstBossMatchEffective(PS_BOSS_SPEED, g_pst.v[PS_BOSS_SPEED], PstBossMatchOn()), pp = g_pst.v[PS_PLAYER_SPEED];
     if ((bp == 100 && pp == 100) || !g_pst_live) return r;
     uint64_t a = 0;
     if (!Rd64(ctrl + 0xE0, &a) || !a) return r;
@@ -587,12 +590,13 @@ static void PstTick(void) {
     const DWORD now = GetTickCount();
     if (now - g_pst_t < 50) return;
     const int dt = g_pst_t ? (int)(now - g_pst_t) : 50; g_pst_t = now;
-    if (GameState() && GameState()[2]) { __try { NkmTick(0); BnTick(0); } __except (EXCEPTION_EXECUTE_HANDLER) { } return; }  // loading (#23400: no stale negative Ki meter over a load)
+    if (GameState() && GameState()[2]) { __try { NkmTick(0); BnTick(0); } __except (EXCEPTION_EXECUTE_HANDLER) { } RushTick(0); return; }  // loading (#23400: no stale negative Ki meter over a load); Boss Rush: stock while loading
     PstIniPoll();
     PstResetFightTick();
     int live = g_tr.active != 0;
     for (int s = 0; s < N3T_SLOTS && !live; ++s) if (BvActor(s)) live = 1;
     if (live != g_pst_live) { InterlockedExchange(&g_pst_live, live); InterlockedExchange(&g_pst_logs, 0); g_pst_kiSeen = 0; InterlockedExchange(&g_kl_lines, 0); InterlockedExchange(&g_kf_logs, 0); }
+    RushTick(live);  // Boss Rush modifiers (rush_speed_game.h; a live boss slot needed, stock otherwise)
     KfRefresh(live);  // user #23013: Training boss Ki structs for the floor hook / KiLog
     __try { NkmTick(live); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // user #23400 negative Ki meter (read only; clears itself when not live)
     __try { BnTick(live); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // human 2026-12-03 boss HP / Ki numbers (read only)

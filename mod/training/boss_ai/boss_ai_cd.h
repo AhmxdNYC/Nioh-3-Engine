@@ -555,6 +555,52 @@ static int AtkInstall(int pct_ini) {
 static volatile LONG g_ea_pct = 100, g_ea_state, g_ea_logs;
 static DWORD g_ea_log_t;
 static uint64_t g_ea_last_row[ACD_BOSS_MAX];
+// Boss Rush move-cancel lockout (ea_gate_calc.h): per boss, each attack rolls g_ea_gate.chance; after an early one, stock for cdMs.
+// Off (chance 100, cooldown 0) = every row may, as AttackRecoveryPct alone. Set live by EaSetGate, counts logged and cleared by EaGateReport.
+#include "ea_gate_calc.h"
+static EaGate g_ea_gate = {100, 0, 0x2545F491u, {{0}}};
+static volatile LONG g_ea_gate_lock;
+static void EaGateLock(void) { while (InterlockedCompareExchange(&g_ea_gate_lock, 1, 0)) YieldProcessor(); }
+static void EaGateUnlock(void) { InterlockedExchange(&g_ea_gate_lock, 0); }
+static int EaGateOk(uint64_t actor, uint64_t row, int frame, const AcdBoss* b) {
+    if (EaGateOff(*(volatile int*)&g_ea_gate.chance, *(volatile int*)&g_ea_gate.cdMs)) return 1;  // no lock: the common case stays free
+    EaGateLock();
+    EaGateSlot* s;
+    const int ok = EaGateStep(&g_ea_gate, actor, row, frame, GetTickCount64(), &s);
+    if (s && !s->chr && b) { s->chr = b->chr; memcpy(s->name, b->name, sizeof s->name < sizeof b->name ? sizeof s->name : sizeof b->name); s->name[sizeof s->name - 1] = 0; }
+    EaGateUnlock();
+    return ok;
+}
+// one line per boss: attacks seen, early decide frames (cancels), refused by the roll / by the cooldown; then the table is empty
+static int EaGateReport(const char* why) {
+    EaGateLock();
+    int n = 0;
+    for (int i = 0; i < EA_GATE_MAX; ++i) {
+        const EaGateSlot* s = &g_ea_gate.s[i];
+        if (!s->actor || !s->attacks) continue;
+        ++n;
+        Log("AGGREA cancels: %s (chr %u): %d attacks, %d early (%d %%), %d refused by the %d %% roll, %d held by the %d ms cooldown (%s)",
+            s->name[0] ? s->name : "boss", s->chr, s->attacks, s->early, s->early * 100 / s->attacks, s->rolledNo, g_ea_gate.chance, s->held,
+            g_ea_gate.cdMs, why ? why : "");
+    }
+    EaGateClear(&g_ea_gate);
+    EaGateUnlock();
+    return n;
+}
+// Boss Rush: chance % per attack and the cooldown after a cancel (100 / 0 = off). The table is cleared on a change.
+static int EaSetGate(int chance, int cdMs) {
+    chance = chance < 0 ? 0 : chance > 100 ? 100 : chance;
+    cdMs = cdMs < 0 ? 0 : cdMs > 30000 ? 30000 : cdMs;
+    if (chance == g_ea_gate.chance && cdMs == g_ea_gate.cdMs) return 1;
+    EaGateReport("lockout changed");
+    EaGateLock();
+    const int wasC = g_ea_gate.chance, wasD = g_ea_gate.cdMs;
+    g_ea_gate.chance = chance; g_ea_gate.cdMs = cdMs;
+    g_ea_gate.rnd ^= (uint32_t)GetTickCount64();
+    EaGateUnlock();
+    Log("AGGREA: cancel lockout %d %% / %d ms -> %d %% / %d ms%s", wasC, wasD, chance, cdMs, EaGateOff(chance, cdMs) ? " (off: every attack may cancel)" : "");
+    return 1;
+}
 static int AcdFindActor(uint64_t actor, AcdBoss* out) {
     AcquireSRWLockShared(&g_acd_lock); const int r = AcdFindActorIn(g_acd_boss, g_acd_nboss, actor, out); ReleaseSRWLockShared(&g_acd_lock); return r;
 }
@@ -596,13 +642,15 @@ static int EaDecide(uint64_t state, uint64_t row, int* fb, int* isBoss, AcdBoss*
     const uint64_t actor = *(volatile uint64_t*)(state + EA_OFF_ACTOR);
     *isBoss = AcdFindActor(actor, b);
     if (!AcdWants((int)g_acd_scope, *isBoss)) return ea;
-    if (EaNative(f18, ea)) return EaScale(ea, pct);
+    if (EaNative(f18, ea)) { const int v = EaScale(ea, pct); return EaGateOk(actor, row, v, b) ? v : ea; }  // Boss Rush lockout: stock
     if (!EaFallbackOn(pct)) return ea;
     int src;
     const int f = EaFallbackSafe(state, row, &src);
     if (f <= 0) return ea;
+    const int v = src == EA_SRC_HIT ? f : EaScale(f, pct);   // last hit end: never earlier than the last hit (TASK #160312)
+    if (!EaGateOk(actor, row, v, b)) return ea;               // Boss Rush lockout: the row keeps its stock frame (no bit 19 either)
     *fb = src;
-    return src == EA_SRC_HIT ? f : EaScale(f, pct);   // last hit end: never earlier than the last hit (TASK #160312)
+    return v;
 }
 static void EaLogRow(uint64_t state, uint64_t row, const AcdBoss* b, int ea, int v, int fb) {
     const uint64_t actor = *(volatile uint64_t*)(state + EA_OFF_ACTOR);
@@ -648,22 +696,26 @@ static inline __attribute__((always_inline)) void EaPatchOne(uint8_t* s, int len
     memcpy(s, patch, len); VirtualProtect(s, len, old, &old); FlushInstructionCache(GetCurrentProcess(), s, len);
 }
 // Fail closed: only when pct != 100 and all three load sites match v2.02 exactly (one near stub page; all or nothing).
-static int EaInstall(int pct_ini) {
+// arm = 1 (Boss Rush move cancelling): install at pct 100 too. At 100 every hooked load returns the game's own value (EaDecide returns
+// at once, EaBits keeps the row bits), so the hook is neutral until a rush sets another pct live (EaSetLive), and back to 100 after.
+static int EaInstallEx(int pct_ini, int arm) {
     const int pct = AcdClampPct(pct_ini);
     InterlockedExchange(&g_ea_pct, pct);
     if (g_ea_state) return g_ea_state == 1;
-    if (pct == 100) { Log("AGGREA: off (AttackRecoveryPct 100 = stock decide frame row+0xEA)"); return 0; }
+    if (pct == 100 && !arm) { Log("AGGREA: off (AttackRecoveryPct 100 = stock decide frame row+0xEA)"); return 0; }
+    // Boss Rush arm at 100: a site that does not match this build skips it with the AGGREA log line only (no pattern-skip report)
+    const int stockArm = arm && pct == 100;
     static const uintptr_t kRva[3] = {0x48008D, 0x4800D4, 0x4801CC};
     uint8_t* site[3];
     for (int i = 0; i < 3; ++i) {
         site[i] = i == 0 ? (uint8_t*)(B + Grva(0x48008D)) : i == 1 ? (uint8_t*)(B + Grva(0x4800D4)) : (uint8_t*)(B + Grva(0x4801CC));
-        if (site[i] == (uint8_t*)B || memcmp(site[i], kEaLoad[i], 7)) { g_ea_state = -1; Log("AGGREA: load %zX mismatch, decide frame not scaled (pct=%d ignored)", (size_t)kRva[i], pct); PSkip_Off("Training", "AGGREA decide frame", "AttackRecoveryPct");  /* #163749 */ return 0; }
+        if (site[i] == (uint8_t*)B || memcmp(site[i], kEaLoad[i], 7)) { g_ea_state = -1; Log("AGGREA: load %zX mismatch, decide frame not scaled (pct=%d ignored)", (size_t)kRva[i], pct); if (!stockArm) PSkip_Off("Training", "AGGREA decide frame", "AttackRecoveryPct");  /* #163749 */ return 0; }
     }
     // TASK #153902: the two bit-19 tests (main row rdi, sub row rsi) report bit 19 for a fallback row; all five sites or nothing.
     uint8_t* bit[2] = {(uint8_t*)(B + Grva(0x480105)), (uint8_t*)(B + Grva(0x4801C2))};
     for (int i = 0; i < 2; ++i)
         if (bit[i] == (uint8_t*)B || memcmp(bit[i], kEaBit[i], 8)) {
-            g_ea_state = -1; Log("AGGREA: bit-19 test %s mismatch, decide frame not scaled (pct=%d ignored)", i ? "4801C2" : "480105", pct); PSkip_Off("Training", "AGGREA decide frame", "AttackRecoveryPct");  /* #163749 */ return 0;
+            g_ea_state = -1; Log("AGGREA: bit-19 test %s mismatch, decide frame not scaled (pct=%d ignored)", i ? "4801C2" : "480105", pct); if (!stockArm) PSkip_Off("Training", "AGGREA decide frame", "AttackRecoveryPct");  /* #163749 */ return 0;
         }
     uint8_t* st = 0;
     for (uintptr_t a = ((uintptr_t)site[0] - 0x70000000) & ~0xFFFFull; a < (uintptr_t)site[0] + 0x70000000 && !st; a += 0x10000)
@@ -676,8 +728,19 @@ static int EaInstall(int pct_ini) {
         EaPatchOne(s, len, st, i);
     }
     g_ea_state = 1;
+    if (arm && pct == 100) Log("AGGREA: armed at stock for Boss Rush move cancelling (pct 100 = the game's own decide frame until a rush sets it)");
     Log("AGGREA: installed pct=%d scope=%s (decide frame row+0xEA x%.2f at 48008D / 4800D4 / 4801CC; EA -1 / no bit 19 attack rows use the own "
         "record end fallback via 480105 / 4801C2)", pct, AcdScopeName((int)g_acd_scope), pct / 100.0);
+    return 1;
+}
+static int EaInstall(int pct_ini) { return EaInstallEx(pct_ini, 0); }
+// Boss Rush: arm the hook at stock when [BossAI] AttackRecoveryPct left it off (never touches an installed pct).
+static int EaArmStock(void) { return g_ea_state ? g_ea_state == 1 : EaInstallEx(100, 1); }
+// Boss Rush: the decide-frame pct live (only when the hook is in; patching code mid-fight is never done). 0 = not installed.
+static int EaSetLive(int pct) {
+    if (g_ea_state != 1) return 0;
+    const int v = AcdClampPct(pct), was = (int)InterlockedExchange(&g_ea_pct, v);
+    if (was != v) Log("AGGREA: decide frame pct %d -> %d (Boss Rush)", was, v);
     return 1;
 }
 // ---- AI timer leaves (TASK #153194) ----

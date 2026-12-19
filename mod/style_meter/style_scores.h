@@ -16,6 +16,7 @@
 #include <string.h>
 #include <stddef.h>
 #include "style_result.h"
+#include "../shared/tsv_store.h"  // the line split / field clean / name order, shared with Boss Rush records
 
 #define SC_KEEP 3
 #define SC_BOSSES 256
@@ -83,14 +84,8 @@ static inline int ScKeyOf(const uint32_t* chr, int n, char* key, int cap) {
     return 1;
 }
 static inline int ScFind(const ScTable* t, const char* key) { for (int i = 0; i < t->n; ++i) if (!strcmp(t->b[i].key, key)) return i; return -1; }
-static inline int ScNameCmp(const char* a, const char* b) {
-    for (;; ++a, ++b) {
-        int x = (unsigned char)*a, y = (unsigned char)*b;
-        if (x >= 'A' && x <= 'Z') x += 32; if (y >= 'A' && y <= 'Z') y += 32;
-        if (x != y || !x) return x - y;
-    }
-}
-static inline void ScCopy(char* d, int cap, const char* s) { int i = 0; for (; s && s[i] && i < cap - 1; ++i) d[i] = s[i] == '\t' || s[i] == '\n' || s[i] == '\r' ? ' ' : s[i]; d[i] = 0; }
+static inline int ScNameCmp(const char* a, const char* b) { return N3TsvNameCmp(a, b); }
+static inline void ScCopy(char* d, int cap, const char* s) { N3TsvClean(d, cap, s); }
 // The boss entry for key (made, in name order, if new). -1 = the table is full.
 static inline int ScEntry(ScTable* t, const char* key, const char* name) {
     int i = ScFind(t, key);
@@ -123,11 +118,8 @@ static inline int ScDelete(ScTable* t, int i, int j) {
 }
 // One file line -> table (bad lines are skipped). Returns 1 when the line held a score.
 static inline int ScParseLine(ScTable* t, const char* line) {
-    if (!line || !line[0] || line[0] == '#') return 0;
     static char buf[SC_LINE];
-    { int i = 0; for (; line[i] && line[i] != '\n' && line[i] != '\r' && i < (int)sizeof buf - 1; ++i) buf[i] = line[i]; buf[i] = 0; }
-    char* f[9]; int n = 0; char* p = buf;
-    while (n < 9) { f[n++] = p; char* tab = strchr(p, '\t'); if (!tab) break; *tab = 0; p = tab + 1; }
+    char* f[9]; const int n = N3TsvSplit(line, buf, (int)sizeof buf, f, 9);
     if (n < 8 || strncmp(f[0], "c:", 2) || !f[0][2]) return 0;
     ScRec r; memset(&r, 0, sizeof r);
     r.score = (float)atof(f[2]); r.grade = atoi(f[3]); r.ms = atof(f[4]); r.hits = (uint32_t)strtoul(f[5], 0, 10);

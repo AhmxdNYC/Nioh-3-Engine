@@ -7,7 +7,8 @@ static int g_cfg_fade = 1, g_cfg_fade_out = 250, g_cfg_fade_in = 400, g_cfg_fade
 // most this long for the area objects, then fade in anyway (streaming pop-in at the edges is visible, the fight is not hidden). 0 = old behaviour (wait for all).
 static int g_cfg_fade_areawait = 500;  // pc 05:29: 1500 left the boss live 2.2 s under black; 500 + the stable window counted from ready -> ~0.5 s
 static volatile LONG g_fd_want, g_fd_alpha;   // want: overlay target (1 = black); alpha 0..255 as drawn
-static struct { int pend, phase, inside, areaSkip, cross; uint32_t mission; DWORD tPend, tSwap, tStable, tWant, tBase; } g_fd;  // phase 2 = waiting for the world/swap then the settle check
+static struct { int pend, phase, inside, areaSkip, cross; uint32_t mission, rushArena; DWORD tPend, tSwap, tStable, tWant, tBase; } g_fd;  // phase 2 = waiting for the world/swap then the settle check; rushArena: Boss Rush swap into this arena (RushSwapImpl)
+static int RushSwapImpl(uint32_t bossMission, uint32_t arenaMission);  // training_fightnow.h
 static HWND g_fd_wnd, g_fd_game;
 static HWND g_sm_wnd; static int g_cfg_sm; static volatile LONG g_cc_on, g_bif_on, g_kpt_on;  /* human 2026-12-15 g_bif_on: Beyond Infinity timing overlay (beyond_inf_game.h); human 2026-12-10 crouch cancel trainer (crouch_cancel_game.h): runs the probe pump + player entry */  // #126502 style meter overlay window / [StyleMeter] StyleMeter (style_meter_game.h)
 static DWORD g_fd_tPl;
@@ -18,7 +19,9 @@ static int (*p_osdFade)(int, int), (*p_osdAlpha)(void);
 static int (*p_osdMask)(int, int); static int (*p_entryTip)(int); static int g_cfg_gate_mask_r = 400, g_cfg_gate_mask_btn = 0xF000;  // #9324 [Return] ReturnGateMaskRadius / ReturnGateMaskButtons
 static int (*p_lessonNote)(void); static int g_lessonNoteTried;
 static int (*p_osdLoad)(int, const char*, const char*); static int (*p_osdNote)(const char*); static int g_cfg_rh_ls = 1, g_rh_ls_on;
-static void RhLoadScreen(int on) { if (!p_osdLoad || !g_cfg_rh_ls || on == g_rh_ls_on) return; g_rh_ls_on = on; int r = p_osdLoad(on, "Return", "Returning to where you were..."); Log("RETURN loading screen %s (EngineFix overlay %s)", on ? "on" : "off", r ? "drawing" : "menu off: black only"); }
+static int g_rh_quiet;  // 2.0.16-test6: this return shows no 'Return' loading screen (Boss Rush defeat: its 'Defeated' card shows on black); RhDone clears it
+static void RhLoadScreen(int on) { if (on && g_rh_quiet) { Log("RETURN loading screen skipped (Boss Rush defeat: the 'Defeated' card shows on black)"); return; }
+    if (!p_osdLoad || !g_cfg_rh_ls || on == g_rh_ls_on) return; g_rh_ls_on = on; int r = p_osdLoad(on, "Return", "Returning to where you were..."); Log("RETURN loading screen %s (EngineFix overlay %s)", on ? "on" : "off", r ? "drawing" : "menu off: black only"); }
 // #64994: Fight now / Boss Match used to show the hosted transition cover. ac0f933f (2026-10-15) stopped that whenever
 // Nioh3Training_FightNow is present, because the cover waits for a native mission load the in-place swap never does.
 // [ArenaSwap] EntryLoadScreen = 1 (default) shows the same EngineFix screen as Return (title + moving bar + stage) until
@@ -42,6 +45,7 @@ static void EntryLs(int on, const char* why) {
     const char* stage = g_el.stage[0] ? g_el.stage : "Entering the arena...";
     int r = p_osdLoad(on, g_entry_scroll ? "Loading Picture Scroll" : "Loading boss match", stage);
     Log("ENTRY loading screen %s (%s) stage '%s' (EngineFix overlay %s)", on ? "on" : "off", why ? why : "", stage, r ? "drawing" : "menu off: black only");
+    if (g_rf.traceOn) { RushCoverStep(&g_rf.traceCovers, on); RushTrace(on ? RT_COVER_ON : RT_COVER_OFF, "loading screen %s (%s), stage '%s', covers so far %d", on ? "on" : "off", why ? why : "", stage, g_rf.traceCovers.covers); }
 }
 static void EntryLsBegin(ArenaRow* r) {
     if (!g_cfg_entry_ls || g_rh.active) return;
@@ -212,7 +216,8 @@ static DWORD WINAPI FadeThread(LPVOID x) {
 }
 static void FadeWant(int on, const char* why) {
     if (!g_cfg_fade || !g_fd_ok) return;
-    if (g_fd_want != on) { g_fd_want = on; if (on) g_fd_tPl = 0; g_fd.tWant = GetTickCount(); Log("FADE %s (%s), alpha %ld", on ? "to black" : "back in", why, FdAlpha()); if (p_osdFade) p_osdFade(on, on ? g_cfg_fade_out : g_cfg_fade_in); }
+    if (g_fd_want != on) { g_fd_want = on; if (on) g_fd_tPl = 0; g_fd.tWant = GetTickCount(); Log("FADE %s (%s), alpha %ld", on ? "to black" : "back in", why, FdAlpha()); if (p_osdFade) p_osdFade(on, on ? g_cfg_fade_out : g_cfg_fade_in);
+        if (g_rf.traceOn) { const uint8_t* gs = GameState(); RushTrace(on ? RT_COVER_ON : RT_COVER_OFF, "fade %s (%s), GAMESTATE[2] %u", on ? "to black" : "back in", why, gs ? gs[2] : 0xFF); } }
 }
 static int g_cfg_fade_pwait = -1;  // [Fade] PlaceableWaitMs (pc2 #6801): -1 = hold the cover until every placeable load finished (old); N >= 0 = give up waiting for them N ms after everything else is ready
 static int FadeBaseReady(void) { return !(g_sp.active || g_vf.respawnAt || (g_ar.active && !g_ar.released) || StageState() != 5 || !PlayerChar()); }
@@ -388,9 +393,9 @@ static void FadeTick(void) {
     DWORD now = GetTickCount();
     if (g_fd.pend) {  // same-world swap waits for black (or 400 ms over the ramp if the overlay cannot draw)
         if (FdAlpha() < 255 && now - g_fd.tPend < (DWORD)g_cfg_fade_out + 400) return;
-        uint32_t m = g_fd.mission; g_fd.pend = 0; g_fd.inside = 1;
-        Log("FADE black (alpha %ld, %lu ms): swapping mission 0x%X", FdAlpha(), now - g_fd.tPend, m);
-        int ok = FightNowImpl(m); g_fd.inside = 0;
+        uint32_t m = g_fd.mission, ra = g_fd.rushArena; g_fd.pend = 0; g_fd.inside = 1; g_fd.rushArena = 0;
+        Log("FADE black (alpha %ld, %lu ms): swapping mission 0x%X%s", FdAlpha(), now - g_fd.tPend, m, ra ? " (Boss Rush, the run's arena)" : "");
+        int ok = ra ? RushSwapImpl(m, ra) : FightNowImpl(m); g_fd.inside = 0;
         if (!ok) { g_en.active = 0; Log("FADE: swap refused; no unguarded native request"); FadeWant(0, "swap refused"); EntryLs(0, "swap refused"); return; }
         g_fd.tBase = 0; g_fd.areaSkip = 0; g_fd.phase = 2; g_fd.tSwap = now; g_fd.tStable = 0; return;
     }

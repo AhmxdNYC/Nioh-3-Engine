@@ -11,16 +11,18 @@ static __attribute__((noinline)) uint8_t KiStyleHook(uint64_t charParam) {
     g_ki_seen = GetTickCount();  // the boss Ki row is being drawn: enables the vertex tint (GoldQuad)
     return s;
 }
-static void HookGoldKi(void) {
+static int g_gk_site_ok, g_gk_quad_ok;  // HookGoldKi / HookGoldQuad went in (both needed to paint the boss Ki bar)
+static int HookGoldKi(void) {  // 1 = the call site is hooked (Boss Rush Ki colours need it too)
     uint8_t* site = (uint8_t*)(B + Grva(0x1D220C1));
-    if (site[0] != 0xE8 || (uintptr_t)(site + 5) + *(int32_t*)(site + 1) != B + Grva(0x5D4434)) { Log("GOLDKI: call site 1D220C1 is not 'call 5D4434', not hooked"); PSkip_Off("Training", "GOLDKI call site 1D220C1", "GoldKiBar");  /* #163749 */ return; }
+    if (site[0] != 0xE8 || (uintptr_t)(site + 5) + *(int32_t*)(site + 1) != B + Grva(0x5D4434)) { Log("GOLDKI: call site 1D220C1 is not 'call 5D4434', not hooked"); PSkip_Off("Training", "GOLDKI call site 1D220C1", "GoldKiBar");  /* #163749 */ return 0; }
     uint8_t* stub = 0;
     for (uintptr_t a = ((uintptr_t)site - 0x70000000) & ~0xFFFFull; a < (uintptr_t)site + 0x70000000 && !stub; a += 0x10000) stub = (uint8_t*)VirtualAlloc((void*)a, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
-    if (!stub) { Log("GOLDKI: no near stub"); return; }
+    if (!stub) { Log("GOLDKI: no near stub"); return 0; }
     stub[0] = 0x48; stub[1] = 0xB8; *(uint64_t*)(stub + 2) = (uint64_t)KiStyleHook; stub[10] = 0xFF; stub[11] = 0xE0;
     int32_t rel = (int32_t)((intptr_t)stub - (intptr_t)(site + 5)); DWORD old; VirtualProtect(site, 5, PAGE_EXECUTE_READWRITE, &old);
     InterlockedExchange((volatile LONG*)(site + 1), rel); VirtualProtect(site, 5, old, &old); FlushInstructionCache(GetCurrentProcess(), site, 5);
     Log("GOLDKI: boss Ki bar style hook at 1D220C1 on (GoldKiBar %d)", g_cfg_goldki);
+    g_gk_site_ok = 1; return 1;
 }
 // ---- user #6781 gold Ki bar, real tint (round 3). The colour lives in the HUD layout's VertexColor FCurves (no static field), so it is overridden in the
 // UI vertex buffer: hook UiQuadBuild 1CD690 at 1CD7CD (after every element wrote its vertices, before the alpha pass / unmap). GoldWalk replays the alpha
@@ -53,9 +55,12 @@ static __attribute__((noinline)) void GoldKiRatios(void) {  // pump: READ-ONLY K
         tDiag = now; Log("GOLDKI diag (learning, boss Ki read only): Ki %.2f HP %.2f, quads tracked %d, walks %ld, best score %d (%p), gold elements %ld", g_ki_ratio, g_hp_ratio, g_ngk, g_gk_walks, g_gk_best, (void*)g_gk_bestEl, g_ngold);
     }
 }
-static void GoldPaint(uint8_t* q) {
-    for (int v = 0; v < 4; ++v) { uint8_t* c = q + v * 0x2C + 0x24; int l = c[0] > c[1] ? c[0] : c[1]; if (c[2] > l) l = c[2]; if (l < 110) l = 110; c[0] = (uint8_t)(g_gold_r * l / 255); c[1] = (uint8_t)(g_gold_g * l / 255); c[2] = (uint8_t)(g_gold_b * l / 255); }
+// The boss Ki bar tint: every vertex of quad q takes colour (r, g, b) at the quad's own brightness (floor 110). Shared by the gold bar
+// (GoldKiBar / the Ki-break gold) and the Boss Rush speed-event colours (rush_kicolor_calc.h).
+static void KiTintPaint(uint8_t* q, uint8_t r, uint8_t g, uint8_t b) {
+    for (int v = 0; v < 4; ++v) { uint8_t* c = q + v * 0x2C + 0x24; int l = c[0] > c[1] ? c[0] : c[1]; if (c[2] > l) l = c[2]; if (l < 110) l = 110; c[0] = (uint8_t)(r * l / 255); c[1] = (uint8_t)(g * l / 255); c[2] = (uint8_t)(b * l / 255); }
 }
+static void GoldPaint(uint8_t* q) { KiTintPaint(q, g_gold_r, g_gold_g, g_gold_b); }
 // #7465 KiBreakNoFinisher gold: the boss Ki fill quad, identified by its geometry + atlas strip (live dump 23:30 log 'GOLDKI vtx', pc/jumpfix2 GoldKiTest=5
 // screenshot captures/goldki/k5_crop.png: only the Ki bar gold, HP bar untouched). Boss-bar quads are local-space x -440.5..440.5, y -6..6 (881 x 12);
 // the bar width does not follow Ki (the fill is shader/UV driven, why the width learner never matched). Ki fill = atlas v 0.688..0.746 (u 0..0.645);
@@ -85,6 +90,27 @@ static void NfGoldUv(uint8_t* q) {
     float u0 = ((float*)q)[3], v0 = ((float*)q)[4], base = (float)(int)(v0 / 0.0625f + 0.5f) * 0.0625f, du = u0 < 0.1f ? 0.212f : 0.0f;  // column 0 -> HP column
     for (int v = 0; v < 4; ++v) { float* f = (float*)(q + v * 0x2C); f[3] += du; f[4] = f[4] - base + 0.0625f; }
 }
+// q is a boss Ki fill quad: sample the white strip (g_nf_uv) and paint it (r, g, b); 1 = painted. The gold path and the rush colours.
+static int KiFillTint(uint8_t* q, uint8_t r, uint8_t g, uint8_t b) {
+    if (!NfIsKiFill(q)) return 0;
+    if (g_nf_uv) NfGoldUv(q);
+    KiTintPaint(q, r, g, b);
+    return 1;
+}
+#include "rush_kicolor_calc.h"  // Boss Rush speed-event Ki bar colours (pure)
+// Boss Rush speed-event colour (rush_kicolor_calc.h): RushKiTick (game thread, rush_speed_game.h) stores the decision + its time; the
+// render thread paints it only while it is fresh and the Ki-break gold is not on.
+static volatile LONG g_rk_vis, g_rk_at, g_rk_live;
+// test12 flicker fix: the rush verdict is taken ONCE per UI walk (GoldWalk, render thread) with the signed freshness test
+// (rush_kicolor_calc.h N3RkFresh: the game thread's GetTickCount()|1 stamp may be ahead of the render thread's now) and every quad of
+// that walk uses it; before, each quad re-read GetTickCount and the unsigned age flashed ~9 % of frames stock.
+static int g_rk_walkVis, g_rk_walkOwns; static N3RkRgb g_rk_walkRgb;
+// test11/12 paint log: per walk, how many boss Ki fill quads took the rush colour. Every walk while the rush wants a colour is counted
+// in one bucket (N3RK_WALK_*: painted / stale / Ki-break gold / Ki row not drawn / Ki fill not matched); one RUSHKI paint line per 5 s
+// with the buckets and the longest gap between two painted walks (a gap of several frames is a frame left stock = visible flicker).
+static volatile LONG g_rk_walkQuads, g_rk_walksN, g_rk_gapMax, g_rk_whyN[N3RK_WALK_N]; static volatile DWORD g_rk_lastPaint, g_rk_logAt;
+// Ki fill not matched on a walk that wanted a colour: the bar-shaped quads of that walk (first 8 such walks per session are logged).
+static struct { float w, h, u0, v0, dv; uint32_t rgba; } g_rk_barQ[6]; static int g_rk_nBarQ, g_rk_barLogs;
 static inline __attribute__((always_inline)) void GqDump(uint8_t* q) {  // test aid 'nofindump [n]': log the next n boss-bar-sized quads (geometry, u range of the top edge, v strip, colour, matcher verdict)
     const float* f = (const float*)q; float w = f[11] - f[0], hh = f[1] - f[23]; if (hh < 0) hh = -hh;
     // #8827: only bar-shaped quads (width > 100, w/h 20..150): the 16:09 auto dump spent its 36 lines on icons / squares before the boss bar rows
@@ -100,13 +126,22 @@ static inline __attribute__((always_inline)) void GqTest(uint8_t* q) {  // test 
 static inline __attribute__((always_inline)) int GqGold(uint8_t* q) {
     if (g_nf_gold) {
         if (g_nf_hide > 0 && NfStrip(q, g_nf_hide)) { for (int v = 0; v < 4; ++v) q[v * 0x2C + 0x24 + 3] = 0; return 1; }  // pink broken flash layer: alpha 0
-        if (NfIsKiFill(q)) { if (g_nf_uv) NfGoldUv(q); GoldPaint(q); return 1; }
+        if (KiFillTint(q, g_gold_r, g_gold_g, g_gold_b)) return 1;
     } else if (g_nf_goldw > 0.0f) {  // #9133 blend back: native strip / UVs, vertex colour native -> gold by the weight, pink flash layer faded in
         float w = g_nf_goldw; if (w > 1.0f) w = 1.0f;
         if (g_nf_hide > 0 && NfStrip(q, g_nf_hide)) { for (int v = 0; v < 4; ++v) { uint8_t* c = q + v * 0x2C + 0x24; c[3] = (uint8_t)(c[3] * (1.0f - w)); } return 1; }
         if (NfIsKiFill(q)) { uint8_t org[16]; for (int v = 0; v < 4; ++v) memcpy(org + v * 4, q + v * 0x2C + 0x24, 4);
             GoldPaint(q); for (int v = 0; v < 4; ++v) { uint8_t* c = q + v * 0x2C + 0x24; for (int k = 0; k < 3; ++k) c[k] = (uint8_t)(org[v * 4 + k] + (c[k] - org[v * 4 + k]) * w); }
             return 1; }
+    } else {  // Boss Rush speed event: the Ki fill in the event's colour (stock = nothing painted, the native bar this frame)
+        if (g_rk_walkVis) {  // latched for the whole walk (GoldWalk)
+            if (KiFillTint(q, g_rk_walkRgb.r, g_rk_walkRgb.g, g_rk_walkRgb.b)) { InterlockedIncrement(&g_rk_walkQuads); return 1; }
+            const float* f = (const float*)q; float w = f[11] - f[0], h = f[1] - f[23]; if (w < 0) w = -w; if (h < 0) h = -h;
+            if (g_rk_barLogs < 8 && g_rk_nBarQ < 6 && w > 100.0f && h > 0.5f && w / h > 20.0f && w / h < 150.0f) {  // diag only
+                g_rk_barQ[g_rk_nBarQ].w = w; g_rk_barQ[g_rk_nBarQ].h = h; g_rk_barQ[g_rk_nBarQ].u0 = f[3]; g_rk_barQ[g_rk_nBarQ].v0 = f[4];
+                g_rk_barQ[g_rk_nBarQ].dv = f[22 + 4] - f[4]; g_rk_barQ[g_rk_nBarQ].rgba = *(uint32_t*)(q + 0x24); ++g_rk_nBarQ;
+            }
+        }
     }
     return 0;
 }
@@ -119,6 +154,7 @@ static inline __attribute__((always_inline)) void GqLearn(uint64_t el, float w, 
     if (k < 0) return;
     if (w > g_gk[k].maxW) g_gk[k].maxW = w;
     if (g_gk[k].maxW < 8.0f || fabsf(ki - g_gk[k].lastKi) < 0.04f) return;  // judge once per Ki change of >= 4 %
+    if (!N3GoldBarShape(g_gk[k].maxW, y1 - y0)) return;  // test11: only bar-shaped elements (the boss Ki bar is 881 x 12); icons were mis-picked
     g_gk[k].lastKi = ki;
     if (ki > 0.95f || (hp >= 0 && fabsf(ki - hp) < 0.1f)) return;  // full Ki = every full-width quad matches; Ki near HP = the HP bar would match
     float r = w / g_gk[k].maxW;
@@ -138,7 +174,7 @@ static void GoldQuad(uint8_t* q, uint64_t el) {
         return;
     }
     if (GqGold(q)) return;
-    if (!g_cfg_goldki) return;
+    if (!g_cfg_goldki || !N3GoldLearnOn(g_rk_walkOwns)) return;  // test11: during a rush the rush colours own the bar: no GoldKiBar learn / paint
     for (LONG i = 0; i < g_ngold; ++i) if (g_gold_el[i] == el) { GoldPaint(q); return; }
     uint32_t rgba = *(uint32_t*)(q + 0x24);
     for (int i = 0; i < g_goldki_ncols; ++i) if ((g_goldki_cols[i] & 0x00FFFFFF) == (rgba & 0x00FFFFFF)) { GoldPaint(q); return; }
@@ -152,9 +188,9 @@ static void GoldQuad(uint8_t* q, uint64_t el) {
     if (!g_cfg_goldki_learn || g_ngold >= 2 || ki < 0 || !alpha || !(w >= 0.0f) || w > 1e5f || y1 - y0 < 2.0f) return;  // invisible / degenerate quads (the b61d665 mis-pick) never qualify
     GqLearn(el, w, ki, hp, rgba, y0, y1);
 }
-static __attribute__((noinline)) void __cdecl GoldWalk(uint8_t* obj, uint8_t* base) {
-    if ((!g_cfg_goldki && !g_nf_gold && g_nf_goldw <= 0.0f && g_nf_dumpN <= 0 && !g_nf_test) || GetTickCount() - g_ki_seen > 250) return;
-    if (!g_nf_gold && g_nf_goldw <= 0.0f && g_nf_dumpN <= 0 && !g_nf_test && !g_ngold && !g_goldki_ncols && !(g_cfg_goldki_learn && g_ki_ratio >= 0) && !(g_cfg_goldki_dump && g_goldki_dumped < 120)) return;
+static void GoldWalkQuads(uint8_t* obj, uint8_t* base, int rk) {
+    if (!g_cfg_goldki && !g_nf_gold && g_nf_goldw <= 0.0f && g_nf_dumpN <= 0 && !g_nf_test && !rk) return;
+    if (!rk && !g_nf_gold && g_nf_goldw <= 0.0f && g_nf_dumpN <= 0 && !g_nf_test && !g_ngold && !g_goldki_ncols && !(g_cfg_goldki_learn && g_ki_ratio >= 0) && !(g_cfg_goldki_dump && g_goldki_dumped < 120)) return;
     __try {
         // pc/jumpfix2 d86350e: walk from the alpha pass's real vertex base (rbp at 1CD7CD; obj+358h is only the map out-param = misaligned walk) and skip
         // non-quad nodes only at the START of a group, then cnt consecutive quads, as the native alpha pass does.
@@ -184,12 +220,42 @@ static __attribute__((noinline)) void __cdecl GoldWalk(uint8_t* obj, uint8_t* ba
         InterlockedIncrement(&g_gk_walks);
     } __except (EXCEPTION_EXECUTE_HANDLER) { static int once; if (!once++) Log("GOLDKI: quad walk faulted %08lX", GetExceptionCode()); }
 }
-static void HookGoldQuad(void) {
+static __attribute__((noinline)) void __cdecl GoldWalk(uint8_t* obj, uint8_t* base) {
+    // test12: one rush verdict per walk (see g_rk_walkVis); signed tick ages (the stamps come from other threads)
+    const DWORD now = GetTickCount();
+    const int want = (int)g_rk_vis, live = (int)g_rk_live; const uint32_t at = (uint32_t)g_rk_at;
+    const int nofin = g_nf_gold || g_nf_goldw > 0.0f, fresh = N3RkFresh(at, now);
+    const int rk = N3RkPaint(want, at, now, nofin);
+    const int kiRow = N3TickWithin(now, g_ki_seen, 250);
+    g_rk_walkVis = rk; g_rk_walkRgb = N3RkColor(rk, now); g_rk_walkOwns = live && fresh;
+    InterlockedExchange(&g_rk_walkQuads, 0); g_rk_nBarQ = 0;
+    if (kiRow) GoldWalkQuads(obj, base, rk);
+    if (!(live && want > N3RK_STOCK)) { g_rk_lastPaint = 0; g_rk_logAt = 0; return; }
+    // test12 paint log: every walk while the rush wants a colour, in its bucket (rush_kicolor_calc.h N3RkWalkWhy)
+    const LONG nq = InterlockedExchange(&g_rk_walkQuads, 0);
+    const int why = N3RkWalkWhy(fresh, nofin, kiRow, (int)nq);
+    InterlockedIncrement(&g_rk_walksN); InterlockedIncrement(&g_rk_whyN[why]);
+    if (why == N3RK_WALK_PAINTED) { if (g_rk_lastPaint) { const LONG gap = (LONG)(now - g_rk_lastPaint); if (gap > g_rk_gapMax) g_rk_gapMax = gap; } g_rk_lastPaint = now; }
+    else if (why == N3RK_WALK_NO_FILL && g_rk_barLogs < 8) {
+        ++g_rk_barLogs;
+        Log("RUSHKI paint miss (%s): Ki row drawn, no Ki fill quad matched in UI object %p; %d bar-shaped quads:", N3RkName(want), (void*)obj, g_rk_nBarQ);
+        for (int i = 0; i < g_rk_nBarQ; ++i)
+            Log("RUSHKI paint miss  quad %d: %.1f x %.1f, u0 %.3f v0 %.3f dv %.3f rgba %08X", i, g_rk_barQ[i].w, g_rk_barQ[i].h, g_rk_barQ[i].u0, g_rk_barQ[i].v0, g_rk_barQ[i].dv, g_rk_barQ[i].rgba);
+    }
+    if (!g_rk_logAt) g_rk_logAt = now;
+    if (now - g_rk_logAt >= 5000) {
+        static LONG n; if (InterlockedIncrement(&n) <= 200)
+            Log("RUSHKI paint (%s): %ld walks: %ld painted, %ld stale, %ld Ki-break gold, %ld Ki row not drawn, %ld Ki fill not matched; longest gap between painted walks %ld ms",
+                N3RkName(want), g_rk_walksN, g_rk_whyN[N3RK_WALK_PAINTED], g_rk_whyN[N3RK_WALK_STALE], g_rk_whyN[N3RK_WALK_GOLD], g_rk_whyN[N3RK_WALK_NO_ROW], g_rk_whyN[N3RK_WALK_NO_FILL], g_rk_gapMax);
+        g_rk_logAt = now; g_rk_walksN = 0; g_rk_gapMax = 0; for (int i = 0; i < N3RK_WALK_N; ++i) g_rk_whyN[i] = 0;
+    }
+}
+static int HookGoldQuad(void) {  // 1 = the UiQuadBuild vertex tint is hooked
     uint8_t* site = (uint8_t*)(B + Grva(0x1CD7CD));  // mov rax, [rip+X] (g_UiSettings 4BD0AC0); cmp byte [rax+368h], r12b
-    if (site[0] != 0x48 || site[1] != 0x8B || site[2] != 0x05 || (uintptr_t)(site + 7) + *(int32_t*)(site + 3) != B + Grva(0x4BD0AC0)) { Log("GOLDKI: UiQuadBuild 1CD7CD bytes differ, vertex tint off"); PSkip_Off("Training", "GOLDKI UiQuadBuild 1CD7CD", "GoldKiBar");  /* #163749 */ return; }
+    if (site[0] != 0x48 || site[1] != 0x8B || site[2] != 0x05 || (uintptr_t)(site + 7) + *(int32_t*)(site + 3) != B + Grva(0x4BD0AC0)) { Log("GOLDKI: UiQuadBuild 1CD7CD bytes differ, vertex tint off"); PSkip_Off("Training", "GOLDKI UiQuadBuild 1CD7CD", "GoldKiBar");  /* #163749 */ return 0; }
     uint8_t* s = 0;
     for (uintptr_t a = ((uintptr_t)site - 0x70000000) & ~0xFFFFull; a < (uintptr_t)site + 0x70000000 && !s; a += 0x10000) s = (uint8_t*)VirtualAlloc((void*)a, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
-    if (!s) { Log("GOLDKI: no near stub for 1CD7CD"); return; }
+    if (!s) { Log("GOLDKI: no near stub for 1CD7CD"); return 0; }
     uint8_t* p = s;
     static const uint8_t pre[] = {0x50, 0x51, 0x52, 0x41, 0x50, 0x41, 0x51, 0x41, 0x52, 0x41, 0x53,  // push rax rcx rdx r8 r9 r10 r11 (rsp 16-aligned at the site)
                                   0x48, 0x83, 0xEC, 0x28,                                          // sub rsp, 28h
@@ -208,7 +274,10 @@ static void HookGoldQuad(void) {
     VirtualProtect(site, 16, old, &old); FlushInstructionCache(GetCurrentProcess(), site, 16);
     uint64_t us = 0; uint8_t f368 = 0xFF; if (GrRd64(Grva(0x4BD0AC0), &us) && us) f368 = *(uint8_t*)(us + 0x368);
     Log("GOLDKI: vertex tint hook at UiQuadBuild 1CD7CD on (gold %u %u %u, passive learn %d (boss Ki read only), colours %d, dump %d; alpha pass flag %u)", g_gold_r, g_gold_g, g_gold_b, g_cfg_goldki_learn, g_goldki_ncols, g_cfg_goldki_dump, f368);
+    g_gk_quad_ok = 1; return 1;
 }
+// Both tint hooks are in and GoldWalk's element-widget getter 1CEA08 is found on this build: a boss Ki bar colour can be painted.
+static int KiTintReady(void) { return g_gk_site_ok && g_gk_quad_ok && Grva(0x1CEA08) != 0; }
 static volatile LONG g_ticks;
 static DWORD g_phase_ms = 500, g_lastTickT;
 static struct { DWORD t0, last, lastTick, lastBeat, window; LONG ticks0, lastTicks; int hadPlayer, active; uint32_t id, lastReg; float lastPos[4]; } g_ms;

@@ -7,6 +7,7 @@
 //   Ki break log, (user #23400) Negative Ki meter, Boss speed (notes/boss-speed-lever-22389.md). These apply to all Training bosses.
 //   Time of day / Weather are global settings in EngineFix Display Overlays (#38871), not Practice hub rows.
 #include "practice_stats.h"
+#include "../shared/hud_place.h"  // 2.0.16-test11: the place / size steps, shared with the Boss Rush HUD
 constexpr int kItPstBase = 0xD0000;  // kItPstBase + PS_* (positive ids like kItBvOpenBase; no other range uses 0xD0000)
 constexpr int kItPstResetFight = kItPstBase + 0x80;  // user #22592: 'Reset fight' action row on the Practice hub (not a PS_* setting)
 constexpr int kItPstFreeze = kItPstBase + 0x81;  // user #22589: 'Freeze fight' toggle (Nioh3Training practice_freeze_game.h, not saved)
@@ -55,7 +56,7 @@ const StyRow kSty[kStyN] = {
     {"Perfect Ki bonus:", 15, 3, {0, 5, 10, 15, 20, 30, 40, 50, 75, 100, -1}, "Extra style points when your Ki pulse is perfect (the teal check), on top of the Ki pulse points. Saved."},
     {"Style pop-ups:", 1, 0, {}, "The '<Bonus> +X' lines under the meter. OFF hides them; scoring is unchanged. Saved."},
     {"Style effects:", 1, 0, {}, "Rank-up effects, shake, glow and smooth bar fill. OFF = a still meter. Saved."},
-    {"Style meter size:", 100, 1, {50, 60, 75, 85, 100, 115, 130, 150, 175, 200, -1}, "Size of the whole style meter on screen. Saved."},
+    {"Style meter size:", 100, 1, N3_SIZE_STEPS, "Size of the whole style meter on screen. Saved."},
     {"Style pop-up time:", 1200, 2, {600, 800, 1000, 1200, 1500, 2000, 2500, 3000, 4000, -1}, "How long each pop-up stays before it fades. Saved."},
     {"Style hit points:", 20, 3, {0, 2, 5, 8, 10, 12, 15, 20, 30, 50, -1}, "Points for each landed hit (before the repeat penalty). Saved."},
     {"Style dodge points:", 45, 3, {0, 10, 15, 20, 30, 40, 45, 50, 75, 100, -1}, "Points for a clean dodge through an attack (i-frames). Saved."},
@@ -84,16 +85,13 @@ void StyValueText(int what, int v, char* b, size_t n) {
     else if (k == 0) snprintf(b, n, "%s", v ? "ON" : "OFF");
     else if (k == 2) snprintf(b, n, "%d.%d s", v / 1000, (v % 1000) / 100);
     else if (k == 3) snprintf(b, n, "+%d", v);
-    else if (k == 4) snprintf(b, n, "%d.%d %%", v / 10, v % 10);  // per-mille position
+    else if (k == 4) N3PlaceText(v, b, n);  // per-mille position (shared/hud_place.h; the Boss Rush HUD uses the same)
     else snprintf(b, n, "%d %%", v);
 }
 int StyStep(int what, int v, int dir) {
     if (kSty[what].kind == 0) return dir > 0 ? 1 : dir < 0 ? 0 : !v;
-    if (kSty[what].kind == 4) { const int w = (v + 5) / 10 * 10 + dir * 10; return w < 0 ? 0 : w > 1000 ? 1000 : w; }  // human #128855 1% steps
-    const int* st = kSty[what].steps; int cnt = 0; while (cnt < 12 && st[cnt] >= 0) ++cnt;
-    if (dir > 0) { for (int i = 0; i < cnt; ++i) if (st[i] > v) return st[i]; return st[cnt - 1]; }
-    if (dir < 0) { for (int i = cnt - 1; i >= 0; --i) if (st[i] < v) return st[i]; return st[0]; }
-    return v;
+    if (kSty[what].kind == 4) return N3PlaceStep(v, dir);  // human #128855 1% steps (shared/hud_place.h)
+    return N3StepList(kSty[what].steps, v, dir);
 }
 bool StyChange(int item, int dir) {
     if (!IsStyItem(item)) return false;

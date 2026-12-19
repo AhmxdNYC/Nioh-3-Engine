@@ -68,6 +68,7 @@
 #include "../../training/training_crossworld.h"  // player stream hold, cross-world warp (Xw/Xr), home capture, FightNowImpl
 #include "../../training/training_entry_cover.h"  // entry load screen + cover, fade thread, bystanders, boss bar on entry
 #include "../../training/training_pipes.h"  // Fight now entry, prewarm, BR pipe thread, ini save threads, RhTick, LeaveTick
+#include "../../training/training_rush_flow.h"  // Boss Rush: arena travel (no boss), rush sessions (no retry / warp / gate), arena boss held
 #include "../../training/training_gate.h"  // spawn gates (scan, spawn, use), native modal checks, slot hold, GateTick
 #include "../../training/training_dialogs.h"  // return request, end-confirm, dialog open and CW2 hooks
 #include "../../training/training_gold_ki.h"  // gold Ki style hook and gold quad painting
@@ -77,3 +78,4 @@
 #include "../../training/training_debug.h"  // debug shots + freeze thread, menu pause thread
 #include "../../training/training_field.h"  // catalog merge, field arrive, slots, AI cooldown boss list
 #include "../../training/training_pump.h"  // game-thread pump hook, Worker thread (ini + hook install), DllMain
+#include "../../training/rush_debug.h"  // Boss Rush dev-test text (RushDebugHud): Nioh3Training_RushDebug, read only

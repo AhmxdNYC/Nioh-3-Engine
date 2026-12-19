@@ -13,6 +13,14 @@ static void h_reqret(const uint32_t* p, uint8_t f) {
         o_reqret(p, f);
         return;
     }
+    {   // 2.0.16-test10: a post-clear Return object left standing in a rush arena reused in place (no load): not a mission end mid-rush
+        float q[4]; float d = -1.0f;
+        if (g_rf.gateWorld && PlayerPos(q)) { const float mx = q[0] - g_rf.gatePos[0], mz = q[2] - g_rf.gatePos[2]; d = sqrtf(mx * mx + mz * mz); }
+        if (RushGateSwallow(g_tr.active && g_rf.session, g_rf.gateWorld, CurWorld(), d)) {
+            Log("GATE: MissionRequestReturn (caller +%llX) at the post-clear Return object during a Boss Rush fight: ignored", (unsigned long long)((uintptr_t)ra - B));
+            return;
+        }
+    }
     if (!g_en.confirmed && g_cfg_gate && g_gate.up && g_tr.active && !g_rh.active) {
         if (GateBossAlive() && !g_cfg_gate_always) { Log("GATE: MissionRequestReturn from %p while the boss is alive: ignored (gate is inactive during a fight)", (void*)((uintptr_t)ra - B)); return; }        int r = GateUse(); Log("GATE: MissionRequestReturn (caller +%llX) diverted to the gate choice -> %d", (unsigned long long)((uintptr_t)ra - B), r); return;
     }
