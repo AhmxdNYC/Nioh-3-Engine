@@ -14,6 +14,8 @@
 //   pj_harness handoff <dir> PJH = 2 (installed, switch off): kept but not handed; the engine's own creates run.
 //   pj_harness pjoff|pj2h|pjdef <dir>  ini only (#159687): PJ = 0 + PJH = 1 is off, PJ = 2 + PJH = 1 has no hand-over,
 //                           no keys = PJ 1 + PJH 1.
+//   pj_harness pjpldef|pjplwine <dir>  ini only (v2.0.16): PJ = 0 and no PL key = PL 1 (shipped default) on Windows; on
+//                           Proton/Wine the same ini keeps PL fully off (no device hooks asked for, no PL start line).
 // Journal v2: every launch first creates a "boot list" PSO (made in every launch, never journaled) and a boot-only PSO
 // before the boot gate (quiet 200 ms); only creates after the gate are journaled.
 #define WIN32_LEAN_AND_MEAN
@@ -541,12 +543,40 @@ static int IniMain(const std::string& mode, const std::wstring& dir) {
     return g_fail ? 1 : 0;
 }
 
+// v2.0.16: PL ships on (no key = 1); Proton/Wine keeps it fully off
+static int PlDefaultMain(const std::string& mode, const std::wstring& dir) {
+    const std::wstring ini = dir + L"\\test.ini";
+    WritePrivateProfileStringW(L"Patches", L"PJ", L"0", ini.c_str());
+    const bool wine = mode == "pjplwine";
+    pj::StartInfo si;
+    si.log = &Log;
+    si.iniPath = ini.c_str();
+    si.folder = dir.c_str();
+    si.quietMs = 200;
+    si.wine = wine;
+    pj::Start(si);
+    Sleep(300);
+    pj::Stats st;
+    pj::GetStats(st);
+    CHECK(st.mode == 0, "%s: PJ mode %d (want 0)", mode.c_str(), st.mode);
+    CHECK(st.pl == (wine ? 0 : 1), "%s: PL %d (want %d)", mode.c_str(), st.pl, wine ? 0 : 1);
+    CHECK(pj::Wanted(ini.c_str(), wine) == !wine, "%s: Wanted = %d", mode.c_str(), (int)pj::Wanted(ini.c_str(), wine));
+    CHECK(pj::Wanted(ini.c_str()), "%s: Wanted (Windows) = 0", mode.c_str());
+    if (wine) CHECK(g_logText.find("PL = ") == std::string::npos, "pjplwine: PL logged nothing (did not start)");
+    else CHECK(g_logText.find("PL = 1 (boot pipeline library)") != std::string::npos, "pjpldef: PL start line");
+    WritePrivateProfileStringW(L"Patches", L"PL", L"2", ini.c_str());
+    CHECK(pj::Wanted(ini.c_str(), true), "%s: PL = 2 on Wine is still wanted (timing only)", mode.c_str());
+    printf("%s: %s\n", mode.c_str(), g_fail ? "FAIL" : "OK");
+    return g_fail ? 1 : 0;
+}
+
 int main(int argc, char** argv) {
     if (argc < 3) return 2;
     const std::string mode = argv[1];
     const std::wstring dir = W(argv[2]);
     if (mode.compare(0, 2, "pl") == 0) return PlMain(mode, dir);
     if (mode == "pjoff" || mode == "pj2h" || mode == "pjdef") return IniMain(mode, dir);
+    if (mode == "pjpldef" || mode == "pjplwine") return PlDefaultMain(mode, dir);
     const std::wstring ini = dir + L"\\test.ini";
     WritePrivateProfileStringW(L"Patches", L"PJ", L"1", ini.c_str());
     WritePrivateProfileStringW(L"Patches", L"PJ_MaxMB", L"8", ini.c_str());

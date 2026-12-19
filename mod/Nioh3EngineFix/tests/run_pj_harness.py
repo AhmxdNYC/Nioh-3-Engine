@@ -225,7 +225,7 @@ shutil.rmtree(d2, ignore_errors=True)
 d2.mkdir()
 run("pl2", d2)
 # #159687: PJ decides; PJH applies only on top of PJ = 1 (PJ = 0 + PJH = 1 = no prewarm, no hand-over)
-for m in ("pjoff", "pj2h", "pjdef"):
+for m in ("pjoff", "pj2h", "pjdef", "pjpldef", "pjplwine"):  # v2.0.16: PL default 1, off on Wine
     di = OUT / ("ini_" + m)
     shutil.rmtree(di, ignore_errors=True)
     di.mkdir()

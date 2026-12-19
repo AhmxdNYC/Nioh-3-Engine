@@ -1791,9 +1791,13 @@ DWORD WINAPI PrewarmMain(LPVOID) {
 }  // namespace
 
 // ---- API ---------------------------------------------------------------------------------------------------------------------
-bool Wanted(const wchar_t* iniPath) {
-    // PJH alone never turns PJ on (#159687): with PJH = 1 the shipped default, PJ = 0 must still mean off
-    return iniPath && (patchdef::PatchIniInt(L"PJ", 1, iniPath) != 0 || patchdef::PatchIniInt(L"PL", 0, iniPath) != 0);
+bool Wanted(const wchar_t* iniPath, bool wine) {
+    // PJH alone never turns PJ on (#159687): with PJH = 1 the shipped default, PJ = 0 must still mean off.
+    // v2.0.16: PL = 1 ships on, but stays off on Proton/Wine (Start below), so there it does not ask for the device hooks.
+    if (!iniPath) return false;
+    if (patchdef::PatchIniInt(L"PJ", 1, iniPath) != 0) return true;
+    const int pl = (int)patchdef::PatchIniInt(L"PL", 1, iniPath);
+    return wine ? pl == 2 : pl != 0;
 }
 
 void Start(const StartInfo& info) {
@@ -1809,18 +1813,21 @@ void Start(const StartInfo& info) {
     g_cfg.mode = mode;
     g_cfg.handover = pjh;
     g_pjhSwitch = pjh == 1 ? 1u : 0u;
-    int pl = (int)patchdef::PatchIniInt(L"PL", 0, ini);
+    int pl = (int)patchdef::PatchIniInt(L"PL", 1, ini);  // v2.0.16: on by default
     if (pl < 0 || pl > 2) pl = 0;
     const char* plWhy = nullptr;  // PL = 1 refused: another hook below would see different creates, or not Windows
     if (pl == 1) {
-        if (info.wine) plWhy = "Proton/Wine (vkd3d-proton keeps its own pipeline cache)";
+        if (info.wine) plWhy = "Proton/Wine (vkd3d-proton keeps its own pipeline cache)";  // v2.0.16: fully off, below
         else if (GetPrivateProfileIntW(L"ShaderSwap", L"Enabled", 0, ini) || GetPrivateProfileIntW(L"Profiler", L"GPUProf", 0, ini) >= 2)
             plWhy = "[ShaderSwap] Enabled or [Profiler] GPUProf >= 2 hooks PSO creation (library loads would bypass it)";
         else if (GetPrivateProfileIntW(L"Debug", L"GIProbe", 0, ini) || patchdef::PatchIniInt(L"GIMerge", 0, ini))
             plWhy = "GIProbe / GIMerge hook PSO creation";
-        if (plWhy) pl = 2;
+        // v2.0.16 (PL = 1 shipped): on Proton/Wine PL stays fully off as before (no timing hooks, no file); elsewhere a
+        // refused PL = 1 keeps the boot-list timing line (2)
+        if (plWhy) pl = info.wine ? 0 : 2;
     }
     g_cfg.pl = pl;
+    if (pl == 0 && plWhy && mode) LOG("PL = 1 off: %s", plWhy);
     int plMb = (int)patchdef::PatchIniInt(L"PL_MaxMB", 1024, ini);
     plMb = plMb < 16 ? 16 : plMb > 4000 ? 4000 : plMb;
     g_cfg.plMaxBytes = (uint64_t)plMb << 20;

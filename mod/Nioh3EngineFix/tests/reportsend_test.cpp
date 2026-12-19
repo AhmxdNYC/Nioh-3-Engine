@@ -228,6 +228,38 @@ int main() {
             CHECK(ekt.find("RB: RTX 4060") != std::string::npos);
             CHECK(ekt.find("TotalBarriersSaved=79000") != std::string::npos);
         }
+        // v2.0.16: PJ / PL boot lines (library loaded / rejected and why, size, boot-list timing) sit between the install
+        // lines and the periodic stats; the head/tail cut used to drop all of them. They have their own budget now.
+        {
+            CHECK(IsKeyLine("[0] PJ: PL: library C:\\x\\pl_a.bin: 17000 boot pipelines, 812.5 MB") && IsPjLine("[0] PJ: boot PSO list: 1") &&
+                  !IsPjLine("[0] POOLOPT: x") && !IsPjLine("[0] PJX: y"));
+            std::string glog;
+            for (int i = 0; i < 20; ++i) glog += "[00:00:01.000] POOLOPT: hook installed Site" + std::to_string(i) + "\n";
+            glog += "[00:00:02.000] PJ: PJ = 1 (journal + title-screen prewarm), journal folder C:\\Users\\Jane Doe\\g\n"
+                    "[00:00:02.001] PJ: PL = 1 (boot pipeline library), folder C:\\g, max 1024 MB\n";
+            for (int i = 0; i < 20; ++i) glog += "[00:00:03.000] TSQ: applied site " + std::to_string(i) + "\n";
+            glog += "[00:00:04.000] PJ: PL: new library (driver version changed); boot pipelines are stored and written at the title\n"
+                    "[00:00:09.000] PJ: boot PSO list: 17000 engine creates on 8 thread(s), first +5.33 s, last +12.10 s\n"
+                    "[00:00:09.001] PJ: PL = 1: 0 loaded from the library (avg 0.000 ms), 17000 not in it, 17000 stored\n"
+                    "[00:00:11.000] PJ: PL: library written: 17000 boot pipelines, 812.5 MB in 900 ms -> C:\\g\\pl_a.bin\n";
+            for (int i = 0; i < 30; ++i) glog += "[00:00:12.000] PJ: PL: storing a boot PSO failed (hr 8007000E) #" + std::to_string(i) + "\n";
+            for (int i = 0; i < 80; ++i) glog += "[00:01:00.000] DXB stats (mask=0x1F): TotalBarriersSaved=" + std::to_string(i * 1000) + "\n";
+            HANDLE gf = CreateFileW((std::wstring(dir) + L"Nioh3EngineFix.log").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+            WriteFile(gf, glog.data(), (DWORD)glog.size(), &w, nullptr);
+            CloseHandle(gf);
+            std::string ekt;
+            KeyLines(L"Nioh3EngineFix.log", "EngineFix", 45, ekt);
+            const size_t q0 = ekt.find("POOLOPT: hook installed Site0\r"), q1 = ekt.find("PJ: PL = 1 (boot pipeline library)"),
+                         q2 = ekt.find("PL: new library (driver version changed)"), q3 = ekt.find("PJ: boot PSO list: 17000"),
+                         q4 = ekt.find("PJ: PL = 1: 0 loaded"), q5 = ekt.find("PL: library written: 17000"),
+                         q6 = ekt.find("storing a boot PSO failed (hr 8007000E) #29"), q7 = ekt.find("TotalBarriersSaved=79000");
+            CHECK(q0 < q1 && q1 < q2 && q2 < q3 && q3 < q4 && q4 < q5 && q5 < q6 && q6 < q7 && q7 != std::string::npos);
+            CHECK(ekt.find("#20\r") == std::string::npos);                              // PJ budget: first 14 + newest 4
+            CHECK(ekt.find("TotalBarriersSaved=49000\r") == std::string::npos);         // the other lines keep their head/tail cut
+            size_t n = 0;
+            for (size_t at = 0; (at = ekt.find("\r\n", at)) != std::string::npos; at += 2) ++n;
+            CHECK(n == 45 + kPjHead + kPjTail);
+        }
         std::string kt2;
         KeyLines(L"missing.log", "X", 60, kt2);
         CHECK(kt2.empty());
