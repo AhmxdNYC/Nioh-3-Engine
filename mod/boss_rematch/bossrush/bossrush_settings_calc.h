@@ -5,6 +5,7 @@
 #include <vector>
 #include "bossrush_list_calc.h"
 #include "bossrush_difficulty_calc.h"
+#include "bossrush_arena_calc.h"
 
 namespace brush {
 
@@ -15,6 +16,7 @@ struct Settings {
     int preset = kStory;
     int difficulty = kDiffDefault;
     int arena = kArenaOwn;
+    std::string arenaBoss;  // One arena: the boss id whose arena the run uses; empty = the run's first boss
     Mods mods = DiffMods(kDiffDefault);  // the slider values (a preset's own values unless Custom)
     bool overlay = true;
 };
@@ -24,6 +26,7 @@ inline std::string SaveText(const Settings& s) {
     t += "overlay="; t += s.overlay ? "1" : "0"; t += "\n";
     t += "difficulty="; t += DiffKey(s.difficulty); t += "\n";
     t += "arena="; t += ArenaKey(s.arena); t += "\n";
+    t += "arena_boss="; t += s.arenaBoss; t += "\n";
     t += "mods="; t += ModsText(s.mods); t += "\n";
     t += "custom="; t += JoinList(s.custom); t += "\n";
     return t;
@@ -46,7 +49,9 @@ inline bool LoadText(const std::string& text, Settings& s) {
         } else if (k == "difficulty") {
             for (int d = 0; d < kDiffCount; ++d) if (v == DiffKey(d)) { s.difficulty = d; any = true; }
         } else if (k == "arena") {
-            for (int a = 0; a < kArenaCount; ++a) if (v == ArenaKey(a)) { s.arena = a; any = true; }
+            if (const int a = ArenaParse(v); a >= 0) { s.arena = a; any = true; }
+        } else if (k == "arena_boss") {
+            if (v.empty() || ValidId(v)) { s.arenaBoss = v; any = true; }
         } else if (k == "mods") {
             s.mods = ModsParse(v, s.mods); any = true;
         }

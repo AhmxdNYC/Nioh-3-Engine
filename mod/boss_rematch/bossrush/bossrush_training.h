@@ -1,5 +1,5 @@
 // bossrush_training.h - Boss Rush -> Nioh3Training: the Rush modifiers config (Nioh3Training_RushSet / RushInfo, ../shared/rush_abi.h)
-// and the arena "Where I'm standing" check (Nioh3Training_Summon / CanSummon). Every export by name: an older Training = stock / own arena.
+// and the One arena summon check (Nioh3Training_Summon / CanSummon). Every export by name: an older Training = stock / own arena.
 // Included by rematch.cpp inside its UI namespace (with the other bossrush_*.h, before menu/boss_rush_menu.h).
 // ---- Rush modifiers -> Nioh3Training (speed events, health, damage, momentum, move cancelling) ----
 // The config of the current boss is sent at once and then every second while a run is on (Training drops it after N3RUSH_LEASE_MS
@@ -49,5 +49,5 @@ const char* RushHereWhy(int row) {
     if (!((CanFn)TrainingExport("Nioh3Training_CanSummon"))(g_rows[(size_t)row].missionId)) return "Training cannot summon it outside its arena";
     return nullptr;
 }
-bool g_rushLastHere = false;  // the current boss was requested with summon-here (a refusal then falls back to its own arena)
-int g_rushOwnOnly = -1;       // run index that must use its own arena (summon-here was refused for it)
+bool g_rushLastHere = false;  // the current boss was requested with Training's summon (a refusal then falls back to its own arena)
+int g_rushOwnOnly = -1;       // run index that must use its own arena (its summon was refused)

@@ -4253,7 +4253,7 @@ static __forceinline void TrGated(const char* const& why, const ULONGLONG& t) {
         Refuse(why);
     }
 }
-#include "bossrush/bossrush_game.h"  // Boss Rush, game thread: summon-here request (kReqHere), death observer
+#include "bossrush/bossrush_game.h"  // Boss Rush, game thread: summon in the run's arena (kReqHere), arena location, death observer
 // Tick: take a menu / pipe request and run it once its gates pass
 static void TickRequests(const Snap& s, ULONGLONG t) {
     TrTake(t);

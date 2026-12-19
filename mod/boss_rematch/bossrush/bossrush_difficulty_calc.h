@@ -1,5 +1,5 @@
-// bossrush_difficulty_calc.h - Boss Rush difficulty (Rush modifiers) and arena: the preset table, the Custom slider values, the per-boss
-// Nioh3Training config (momentum by run index) and where each boss is fought. Pure: Nioh3BossRematch/tests/boss_rush_test.cpp.
+// bossrush_difficulty_calc.h - Boss Rush difficulty (Rush modifiers): the preset table, the Custom slider values and the per-boss
+// Nioh3Training config (momentum by run index). Pure: Nioh3BossRematch/tests/boss_rush_test.cpp.
 // The Training side (speed event timer, hooks): training/rush_speed.h / rush_speed_game.h; the ABI: shared/rush_abi.h.
 #pragma once
 #include <cstdint>
@@ -109,20 +109,5 @@ inline N3RushCfg BuildRushCfg(const Mods& in, int k, uint32_t seed) {
     c.on = !(ModsStock(m) && c.basePct == 100) ? 1 : 0;
     return c;
 }
-
-// ---- arena: where each boss is fought ----
-// Own = the Boss Matches Fight now (the boss's own arena). Here = Training's summon-here session where the player stands (the path
-// 'Training here' uses, as a Boss Match). First = the first boss in its own arena, every later one summoned where the player then stands.
-enum ArenaMode : int { kArenaOwn = 0, kArenaHere = 1, kArenaFirst = 2, kArenaCount = 3 };
-inline const char* ArenaName(int a) {
-    static const char* const n[kArenaCount] = {"Boss's own arena", "Where I'm standing", "First boss's arena"};
-    return a >= 0 && a < kArenaCount ? n[a] : "?";
-}
-inline const char* ArenaKey(int a) {
-    static const char* const n[kArenaCount] = {"own", "here", "first"};
-    return a >= 0 && a < kArenaCount ? n[a] : "own";
-}
-// true = summon the index-th boss of the run where the player stands (unless that is refused: then its own arena)
-inline bool UseHere(int mode, int index) { return mode == kArenaHere || (mode == kArenaFirst && index > 0); }
 
 }  // namespace brush

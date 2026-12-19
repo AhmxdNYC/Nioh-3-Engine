@@ -241,13 +241,51 @@ int main(int argc, char** argv) {
         CHECK(LoadText("difficulty=impossible\n", junk) == false && junk.difficulty == kDiffDefault);
         CHECK(!strcmp(DiffName(kDiffNightmare), "Nightmare") && !strcmp(DiffKey(kDiffCustom), "custom"));
         Run rr; CHECK(rr.diff == "Default");
-        // arena: own (Fight now), here (every boss summoned where you stand), first (boss 1 in its arena, the rest summoned there)
-        CHECK(!UseHere(kArenaOwn, 0) && !UseHere(kArenaOwn, 5) && UseHere(kArenaHere, 0) && UseHere(kArenaHere, 3) && !UseHere(kArenaFirst, 0) && UseHere(kArenaFirst, 1));
-        CHECK(!strcmp(ArenaName(kArenaOwn), "Boss's own arena") && !strcmp(ArenaKey(kArenaHere), "here") && !strcmp(ArenaKey(99), "own"));
-        Settings sa; CHECK(sa.arena == kArenaOwn);
-        sa.arena = kArenaFirst; Settings sb;
-        CHECK(LoadText(SaveText(sa), sb) && sb.arena == kArenaFirst);
+        // arena: own (Fight now) or one arena for the whole run (trip there, then every boss summoned there); never where the player stands
+        CHECK(kArenaCount == 2 && !strcmp(ArenaName(kArenaOwn), "Boss's own arena") && !strcmp(ArenaName(kArenaOne), "One arena for the whole run"));
+        CHECK(!strcmp(ArenaKey(kArenaOne), "one") && !strcmp(ArenaKey(99), "own"));
+        CHECK(ArenaParse("own") == kArenaOwn && ArenaParse("one") == kArenaOne && ArenaParse("first") == kArenaOne && ArenaParse("here") == kArenaOwn && ArenaParse("moon") == -1);
+        Settings sa; CHECK(sa.arena == kArenaOwn && sa.arenaBoss.empty());
+        sa.arena = kArenaOne; sa.arenaBoss = "R1CBC"; Settings sb;
+        CHECK(LoadText(SaveText(sa), sb) && sb.arena == kArenaOne && sb.arenaBoss == "R1CBC");
         Settings sc2; CHECK(LoadText("arena=moon\npreset=dlc\n", sc2) && sc2.arena == kArenaOwn);
+        Settings sh; CHECK(LoadText("arena=here\n", sh) && sh.arena == kArenaOwn);          // v2 "where I'm standing" was removed: own arena
+        Settings sf; CHECK(LoadText("arena=first\n", sf) && sf.arena == kArenaOne && sf.arenaBoss.empty());  // first boss's arena = one, default pick
+        Settings sx; CHECK(LoadText("arena=one\narena_boss=bad id\n", sx) && sx.arena == kArenaOne && sx.arenaBoss.empty());
+        // the step per boss: NextArenaStep(oneArena, ownOnly, summonOk, bossIsArena, inArena, travelTried, canTravel)
+        CHECK(NextArenaStep(false, false, true, false, true, false, true) == kStepOwn);    // own mode: never a summon, even in an arena
+        CHECK(NextArenaStep(true, false, true, false, false, false, true) == kStepTravel); // not there yet: the trip first
+        CHECK(NextArenaStep(true, false, true, false, true, false, true) == kStepSummon);  // verified in the arena: summon
+        CHECK(NextArenaStep(true, false, true, false, false, true, true) == kStepOwn);     // trip done but not there: own arena
+        CHECK(NextArenaStep(true, false, true, false, false, false, false) == kStepOwn);   // no trip possible: own arena
+        CHECK(NextArenaStep(true, false, true, true, false, false, true) == kStepOwn);     // the arena's own boss: its Fight now goes there
+        CHECK(NextArenaStep(true, false, true, true, true, false, true) == kStepSummon);   // ... or summoned when already there
+        CHECK(NextArenaStep(true, true, true, false, true, false, true) == kStepOwn);      // a refused summon: own arena
+        CHECK(NextArenaStep(true, false, false, false, true, false, true) == kStepOwn);    // Training cannot summon it: own arena
+        // the location check: mission first, then trigger box / arena point / boss placement
+        {
+            rcore::Row ar; ar.missionId = 0x1234; ar.arenaOk = true; ar.arena[0] = 1000; ar.arena[1] = 0; ar.arena[2] = 1000;
+            const float in[3] = {3000, 100, 1000}, far[3] = {9000, 0, 1000}, high[3] = {1000, 2000, 1000};
+            CHECK(InRunArena(ar, true, 0x1234, true, in) && !InRunArena(ar, true, 0x1235, true, in) && !InRunArena(ar, false, 0x1234, true, in));
+            CHECK(!InRunArena(ar, true, 0x1234, false, in) && !InRunArena(ar, true, 0x1234, true, far) && !InRunArena(ar, true, 0x1234, true, high));
+            ar.bossOk = true; ar.boss[0] = 9000; ar.boss[1] = 0; ar.boss[2] = 1000;
+            CHECK(InRunArena(ar, true, 0x1234, true, far));  // near the boss placement
+            rcore::Row none; const float z[3] = {0, 0, 0};
+            CHECK(!InRunArena(none, true, 0, true, z));  // no mission id: never
+        }
+        // the trip: arrival needs kArrivedMs in the arena; a refusal / ending elsewhere / the timeout ends it without a summon
+        {
+            Trip t; CHECK(t.Step(false, true, false, 10) == kTripWait);  // not started
+            t.Start(1000);
+            CHECK(t.Step(false, true, false, 1100) == kTripWait && t.Step(false, true, false, 1100 + kArrivedMs) == kTripArrived && !t.on);
+            t.Start(1000);
+            CHECK(t.Step(false, true, false, 1100) == kTripWait && t.Step(false, false, false, 1200) == kTripWait && t.Step(false, true, false, 1300) == kTripWait
+                  && t.Step(false, true, false, 1300 + kArrivedMs - 1) == kTripWait);  // left the arena: the count restarts
+            t.Start(1000); CHECK(t.Step(true, true, false, 1001) == kTripRefused);
+            t.Start(1000); CHECK(t.Step(false, false, true, 2000) == kTripWait && t.Step(false, false, true, 2000 + kMismatchMs) == kTripMismatch);
+            t.Start(1000); CHECK(t.Step(false, false, false, 1000 + kTripTimeoutMs) == kTripTimeout);
+            CHECK(!strcmp(TripText(kTripMismatch), "the trip ended outside that arena"));
+        }
     }
     // ---- Rush modifiers: driver contract (the run's end always turns them off) ----
     {
@@ -255,18 +293,22 @@ int main(int argc, char** argv) {
         const std::string drv = slurp("../boss_rematch/bossrush/bossrush_driver.h");
         const size_t end = drv.find("void RushEnd(brush::Outcome o, const char* why) {");
         CHECK(end != std::string::npos && drv.find("RushModsSend(false, now);", end) < drv.find("\n}", end));
-        CHECK(drv.find("if (!r.Active()) { g_rushWatch.store(false); RushModsSend(false, now);") != std::string::npos);
+        CHECK(drv.find("if (!r.Active()) { g_rushWatch.store(false); g_rushArenaRow.store(-1); RushModsSend(false, now);") != std::string::npos);
         const std::string tr = slurp("../training/rush_speed_game.h"), pst = slurp("../practice/practice_stats_game.h");
         CHECK(tr.find("const int on = lease && c.on && now - (ULONGLONG)lease < N3RUSH_LEASE_MS;") != std::string::npos);  // a lapsed lease = stock
         CHECK(pst.find("RushTick(0); return; }  // loading") != std::string::npos);  // loading = stock
         CHECK(tr.find("static int RushBossSpeedPct(void) { return g_rush_live ? N3RushClampSpeed((int)g_rush_pct) : 0; }") != std::string::npos);  // the hook clamps again
         CHECK(pst.find("const int rush = RushBossSpeedPct();") != std::string::npos);
-        // arena "Where I'm standing": Training's own summon-here session as a Boss Match, checked first, own arena on a refusal
+        // One arena: Training's own summon as a Boss Match, only with the player verified in the run's arena (also on the game thread right
+        // before the summon); the trip is the menu's 'Train in this arena' (g_arenaOnlyRow + Fight now); own arena on any refusal / mismatch
         const std::string game = slurp("../boss_rematch/bossrush/bossrush_game.h"), rem = slurp("../boss_rematch/rematch.cpp");
         CHECK(game.find("TrainingExport(\"Nioh3Training_Summon\")") != std::string::npos && game.find("SetPracticeNext(0);") < game.find("const int rc = sum(m);"));
+        CHECK(game.find("if (!RushInArenaNow(ar, s)) { Refuse(") != std::string::npos && game.find("if (!RushInArenaNow(ar, s))") < game.find("const int rc = sum(m);"));
         CHECK(rem.find("else if (kind == kReqHere) ExecHere(row, s);") != std::string::npos);
         CHECK(rem.find("kind == kReqField || kind == kReqHere;") != std::string::npos);  // DLC lock applies to it too
-        CHECK(drv.find("if (const char* w = RushHereWhy(row))") != std::string::npos && drv.find("g_rushOwnOnly = r.cur;") != std::string::npos);
+        CHECK(drv.find("g_arenaOnlyRow.store(ar);  // the menu's 'Train in this arena' trip") < drv.find("Post(kReqFight, ar,"));
+        CHECK(drv.find("g_rushInArena.load() == 1, tried, !tripWhy)") != std::string::npos && drv.find("g_rushOwnOnly = r.cur;") != std::string::npos);
+        CHECK(drv.find("Where I") == std::string::npos && game.find("where you stand") == std::string::npos);
     }
     std::printf("boss rush: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;

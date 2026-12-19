@@ -62,4 +62,26 @@ const char* RushRowWhy(int row) {
     if (st != 2) return "not beaten yet on this save";
     return CanArena(row);  // Boss Matches' arena Fight now checks (CanMatchArena without its progress fallback: beaten bosses only)
 }
+// nullptr = Boss Matches can send the player to this row's arena with no boss ('Train in this arena': the same route and checks as
+// ArenaTrainWhy, native arenas only; a Picture Scroll has no arena to summon in), else the reason
+const char* RushArenaWhy(int row) {
+    if (row < 0 || (size_t)row >= g_rows.size()) return "not in the boss catalogue";
+    const Row& r = g_rows[(size_t)row];
+    if (rcore::ArenaTrainRouteFor(r, NativeEntryGateFind(r.missionId, r.placement) != 0) != rcore::kAtNative) return "Boss Matches cannot travel to this arena without its boss";
+    if (const char* dlc = DlcLockForRow(row)) return dlc;
+    if (const char* w = CanArena(row)) return w;
+    if (g_status[(size_t)row].load() != 2 && !g_clearGuardOk) return "progress protection unavailable";
+    return nullptr;
+}
+// the run's arena row (One arena mode): the picked boss's arena, or the run's first boss's; -1 = own arenas
+int RushRunArenaRow() {
+    if (g_rushCfg.arena != brush::kArenaOne || g_rush.e.empty()) return -1;
+    return g_rushCfg.arenaBoss.empty() ? RushRowById(g_rush.e[0].id) : RushRowById(g_rushCfg.arenaBoss);
+}
+// the boss arenas the One arena picker offers (catalogue order): every row Boss Matches can travel to
+std::vector<int> RushArenaRows() {
+    std::vector<int> v;
+    for (size_t i = 0; i < g_rows.size(); ++i) if (!RushArenaWhy((int)i)) v.push_back((int)i);
+    return v;
+}
 const char* RushIdWhy(const std::string& id) { return brush::ValidId(id) ? RushRowWhy(RushRowById(id)) : "bad boss id"; }
