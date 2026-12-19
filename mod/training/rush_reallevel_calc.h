@@ -19,7 +19,7 @@ enum {
     N3RL_SAME,           // already at its own level: nothing to do
     N3RL_NO_CURVE,       // a curve value or the spawned max HP missing
     N3RL_RAISE,          // its own level gives MORE HP than this arena: not written (the rule: never above the arena's HP)
-    N3RL_RANGE,          // the prediction is under 0.1x the arena's HP: implausible, not written
+    N3RL_RANGE,          // the prediction is under 0.1x or over 10x the arena's HP: implausible, not written
     N3RL_READBACK,       // after the recompute the level reads back different
     N3RL_NOT_FULL,       // after the HP fill current HP != max HP
     N3RL_ABOVE_ARENA,    // max HP above the arena's
@@ -28,7 +28,7 @@ enum {
 };
 static inline const char* N3RlWhyName(int w) {
     static const char* const k[N3RL_N] = {"ok", "own mission level not read", "already at its own level", "curve value missing",
-                                          "its own level has more HP than this arena (never raised)", "prediction under 0.1x this arena's HP",
+                                          "its own level has more HP than this arena (never raised)", "prediction outside 0.1x .. 10x this arena's HP",
                                           "level did not read back", "HP not full after the fill", "max HP above this arena's",
                                           "max HP off the curve prediction by more than 10 %"};
     return w >= 0 && w < N3RL_N ? k[w] : "?";
@@ -39,7 +39,10 @@ static inline uint64_t N3RlPredict(uint64_t arenaMax, uint64_t curveOwn, uint64_
     if (!arenaMax || !curveOwn || !curveArena) return 0;
     return (uint64_t)((double)arenaMax * (double)curveOwn / (double)curveArena + 0.5);
 }
-// Before anything is written. allowRaise = 0 in the mod (rule: a level that raises max HP above the arena's is never written).
+// Before anything is written. The mod passes allowRaise = N3RL_ALLOW_RAISE = 1 (coordinator 2026-12-19: base-game HP for EVERY boss, also
+// above this arena's, e.g. Yoritomo 51712 vs 45692 in REA75; the old 'never raise' rule rested on test13's log bug). Either way the
+// prediction must stay within 0.1x .. 10x of the arena's HP (a wilder curve ratio is not trusted).
+#define N3RL_ALLOW_RAISE 1
 static inline int N3RlPlan(uint32_t arenaL, uint32_t ownL, uint64_t curveArena, uint64_t curveOwn, uint64_t arenaMax, int allowRaise, uint64_t* pred) {
     *pred = 0;
     if (ownL < 1 || ownL > 999) return N3RL_OWN_BAD;
@@ -48,7 +51,7 @@ static inline int N3RlPlan(uint32_t arenaL, uint32_t ownL, uint64_t curveArena, 
     if (!p) return N3RL_NO_CURVE;
     *pred = p;
     if (!allowRaise && (curveOwn > curveArena || p > arenaMax)) return N3RL_RAISE;
-    if (p * 10 < arenaMax) return N3RL_RANGE;
+    if (p * 10 < arenaMax || p > arenaMax * 10) return N3RL_RANGE;
     return N3RL_GO;
 }
 // After the re-level sequence: keep it only when everything reads back and the HP is the curve's (within 10 %).

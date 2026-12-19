@@ -113,9 +113,9 @@ static void RushHomeLearnTick(void) {  // outside a rush: a Training / Boss Matc
 // the boss's own mission level (MissionLevel 0x72CB08(missionId, rec+0x15C, pos), the call Character::CreateDirect makes).
 // test13 already did this (without the Ki regen step) and it WORKED: Yoritomo 45692 -> 51712 at level 77 -> 91, held through every hit for
 // 5 minutes (HB 03:21:58.888 .. 03:26:54.904). Its log said 517120 only because of a format bug ('%llu%s%llu%s' printed the unknown
-// learned HP '0' right after 51712), which test14 took for an 11x blow-up. rush_reallevel_calc.h decides: only a level whose curve value
-// LOWERS max HP is written (never above the arena's HP), and the result must equal the curve prediction (test14's, verified on Yamagata)
-// within 10 %. Anything missing, faulting, not reading back or off the curve: the arena level is put back and test14's compensation runs.
+// learned HP '0' right after 51712), which test14 took for an 11x blow-up. rush_reallevel_calc.h decides: every boss gets its own level,
+// also when that RAISES its HP above this arena's (N3RL_ALLOW_RAISE 1: Yoritomo 51712 in REA75), as long as the curve prediction (test14's,
+// verified on Yamagata) is within 0.1x .. 10x of the arena's HP, and the result must equal that prediction within 10 %. Anything missing, faulting, not reading back or off the curve: the arena level is put back and test14's compensation runs.
 #include "rush_reallevel_calc.h"
 static struct { int tried, ok, wtried, wok; uintptr_t lvl, curve, ctor, recomp, dtor, hp, ki, kiRegen; } g_rl;
 static uintptr_t RlFind(const char* name, const char* pat, const char* without) {
@@ -219,7 +219,7 @@ static int RushRealLevel(char slot, uint32_t chr, uint64_t a, uint32_t arenaL, u
     if (!RlRead(a, &s0) || s0.lvl != arenaL || s0.mx != arenaMax) return N3RL_READBACK;  // changed since the plan: leave it alone
     const int ran = RlApply(s0.st, ownL);
     const int rd = RlRead(a, &s1);
-    const int why = !ran ? RL_FAULT : !rd ? N3RL_READBACK : N3RlCheck(ownL, s1.lvl, pred, arenaMax, s1.mx, s1.cur, 0);
+    const int why = !ran ? RL_FAULT : !rd ? N3RL_READBACK : N3RlCheck(ownL, s1.lvl, pred, arenaMax, s1.mx, s1.cur, N3RL_ALLOW_RAISE);
     if (why == N3RL_GO) {
         *realMax = s1.mx; *realKi = s1.ki;
         Log("BOSS RUSH real level: slot %c chr %u level %u -> %u (its own mission), max HP %llu -> %llu (curve prediction %llu), max Ki %.0f -> %.0f; base-game stats, the player's hits x1.00",
@@ -254,7 +254,7 @@ static void RushHpTick(const N3RushCfg* c, DWORD now) {  // rush live: each new 
                 ver = ok;
             }
             uint64_t rlPred = 0, realMax = 0, backMax = spawn; float realKi = 0;
-            int rl = N3RlPlan((uint32_t)aL, (uint32_t)oL, cA, cO, spawn, 0, &rlPred);
+            int rl = N3RlPlan((uint32_t)aL, (uint32_t)oL, cA, cO, spawn, N3RL_ALLOW_RAISE, &rlPred);
             if (rl == N3RL_GO) rl = RushRealLevel((char)('A' + s), g_bv_live[s].chr, a, (uint32_t)aL, (uint32_t)oL, rlPred, spawn, &realMax, &realKi, &backMax);
             else if (oL) Log("BOSS RUSH real level skipped: slot %c chr %u own level %d, this arena %d (curve %llu / %llu, prediction %llu vs %llu here): %s",
                              'A' + s, g_bv_live[s].chr, oL, aL, (unsigned long long)cO, (unsigned long long)cA, (unsigned long long)rlPred, (unsigned long long)spawn, N3RlWhyName(rl));

@@ -18,7 +18,12 @@ int main(void) {
     {   /* the plan */
         CHECK(N3RlPlan(77, 1, 2611, 901, 39165, 0, &p) == N3RL_GO && p == 13515);              /* Yamagata: lowered, re-level */
         CHECK(N3RlPlan(77, 91, 2611, 2955, 45692, 0, &p) == N3RL_RAISE && p == 51712);        /* Yoritomo: its own level has more HP: never raised */
-        CHECK(N3RlPlan(77, 91, 2611, 2955, 45692, 1, &p) == N3RL_GO && p == 51712);           /* (raising allowed: re-level) */
+        CHECK(N3RlPlan(77, 91, 2611, 2955, 45692, 1, &p) == N3RL_GO && p == 51712);           /* raising allowed: re-level */
+        CHECK(N3RL_ALLOW_RAISE == 1);                                                          /* the mod: base-game HP for every boss */
+        CHECK(N3RlPlan(77, 91, 2611, 2955, 45692, N3RL_ALLOW_RAISE, &p) == N3RL_GO && p == 51712);  /* Yoritomo in REA75 gets his 51712 */
+        CHECK(N3RlPlan(77, 1, 2611, 901, 39165, N3RL_ALLOW_RAISE, &p) == N3RL_GO && p == 13515);    /* Yamagata still lowered */
+        CHECK(N3RlPlan(10, 900, 1000, 10001, 5000, 1, &p) == N3RL_RANGE && p == 50005);       /* over 10x: implausible even when raising */
+        CHECK(N3RlPlan(10, 900, 1000, 10000, 5000, 1, &p) == N3RL_GO && p == 50000);          /* exactly 10x: allowed */
         CHECK(N3RlPlan(77, 77, 2611, 2611, 45692, 0, &p) == N3RL_SAME && p == 0);
         CHECK(N3RlPlan(77, 0, 2611, 901, 39165, 0, &p) == N3RL_OWN_BAD && N3RlPlan(77, 1000, 2611, 901, 39165, 0, &p) == N3RL_OWN_BAD);
         CHECK(N3RlPlan(77, 1, 0, 901, 39165, 0, &p) == N3RL_NO_CURVE && N3RlPlan(77, 1, 2611, 0, 39165, 0, &p) == N3RL_NO_CURVE);
@@ -36,7 +41,9 @@ int main(void) {
         CHECK(N3RlCheck(1, 1, 13515, 39165, 13515, 10000, 0) == N3RL_NOT_FULL && N3RlCheck(1, 1, 13515, 39165, 0, 0, 0) == N3RL_NOT_FULL);
         CHECK(N3RlCheck(1, 1, 13515, 39165, 39166, 39166, 0) == N3RL_ABOVE_ARENA);
         CHECK(N3RlCheck(91, 91, 51712, 45692, 51712, 51712, 0) == N3RL_ABOVE_ARENA);          /* test13's real result: above the arena */
-        CHECK(N3RlCheck(91, 91, 51712, 45692, 51712, 51712, 1) == N3RL_GO);
+        CHECK(N3RlCheck(91, 91, 51712, 45692, 51712, 51712, 1) == N3RL_GO);                    /* test13's real result, kept with raising */
+        CHECK(N3RlCheck(91, 91, 51712, 45692, 56883, 56883, 1) == N3RL_GO && N3RlCheck(91, 91, 51712, 45692, 56884, 56884, 1) == N3RL_OFF_CURVE);
+        CHECK(N3RlCheck(91, 77, 51712, 45692, 45692, 45692, 1) == N3RL_READBACK);
         CHECK(N3RlCheck(91, 91, 51712, 45692, 517120, 517120, 1) == N3RL_OFF_CURVE);          /* a real 10x would be caught */
         CHECK(N3RlCheck(1, 1, 0, 39165, 13515, 13515, 0) == N3RL_OFF_CURVE);
     }
@@ -50,6 +57,19 @@ int main(void) {
                     if (q > m || q * 10 < m || N3RlCheck(10, 10, q, m, q, q, 0) != N3RL_GO) ++bad;
                 }
         CHECK(bad == 0);
+    }
+    {   /* with raising (the mod): a GO plan stays within 0.1x .. 10x, and a result equal to the prediction passes; one 10 % off fails */
+        int bad = 0, gos = 0;
+        for (uint64_t ca = 1; ca <= 4000; ca += 37)
+            for (uint64_t co = 1; co <= 40000; co += 211)
+                for (uint64_t m = 1000; m <= 600000; m = m * 3 + 7) {
+                    uint64_t q = 0;
+                    if (N3RlPlan(50, 10, ca, co, m, N3RL_ALLOW_RAISE, &q) != N3RL_GO) continue;
+                    ++gos;
+                    if (q * 10 < m || q > m * 10 || N3RlCheck(10, 10, q, m, q, q, N3RL_ALLOW_RAISE) != N3RL_GO) ++bad;
+                    if (q >= 100 && N3RlCheck(10, 10, q, m, q + q / 10 + 1, q + q / 10 + 1, N3RL_ALLOW_RAISE) != N3RL_OFF_CURVE) ++bad;
+                }
+        CHECK(bad == 0 && gos > 1000);
     }
     {   /* hold watch, home match, names */
         CHECK(N3RlHolds(13515, 13515) && !N3RlHolds(13515, 39165) && !N3RlHolds(0, 0));
