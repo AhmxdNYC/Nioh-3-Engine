@@ -179,15 +179,44 @@ void OverlayKeyTick(ULONGLONG t) {
     PromptSave(g_cfg.pauseHint);  // the player found the switch: the first-launch popup is not needed any more
 }
 
+// The popup's two shortcut lines, built from the configured keys ([Menu] Key, KeyTripleTap, HoldButton / PadGesture, OverlayKey,
+// OverlayPad), both devices always listed (the font is ASCII: " | " separates them). A side with nothing bound is left out;
+// a line with nothing bound at all is empty.
+//   "Open the mod menu: F10 or Esc x3 (keyboard) | Start x3 (controller)"
+//   "Show/hide this note: F11 (keyboard) | hold View + D-pad Down (controller)"
+void PromptShortcutLines(char* menuLine, size_t mn, char* noteLine, size_t nn) {
+    std::string kb, pad;
+    if (g_cfg.vk) kb = g_cfg.keyName;
+    if (g_cfg.escDik) kb += kb.empty() ? "Esc x3" : " or Esc x3";
+    if (g_cfg.holdMask && g_cfg.holdName[0]) {
+        char b[96];
+        if (g_cfg.gesture == 1) snprintf(b, sizeof b, "%s x3", g_cfg.holdName);
+        else if (g_cfg.holdMs > 0) snprintf(b, sizeof b, "hold %s %gs", g_cfg.holdName, g_cfg.holdMs / 1000.0);
+        else snprintf(b, sizeof b, "%s", g_cfg.holdName);
+        pad = b;
+    }
+    auto join = [](const char* head, const std::string& k, const std::string& p, char* out, size_t n) {
+        if (k.empty() && p.empty()) { if (n) out[0] = 0; return; }
+        std::string s = head;
+        if (!k.empty()) s += k + " (keyboard)";
+        if (!k.empty() && !p.empty()) s += " | ";
+        if (!p.empty()) s += p + " (controller)";
+        snprintf(out, n, "%s", s.c_str());
+    };
+    join("Open the mod menu: ", kb, pad, menuLine, mn);
+    join("Show/hide this note: ", g_cfg.ovVk ? std::string(g_cfg.ovKeyName) : std::string(),
+         g_cfg.ovPad ? std::string("hold View + D-pad Down") : std::string(), noteLine, nn);
+}
+
 // The popup: centred panel (question, Keep / Hide, the overlay key, where the setting lives, button prompts) and a pulsing amber
 // outline + arrow on the top-right reminder (DrawCornerNote ran just before and left its rectangle in g_corner*).
 void DrawOverlayPrompt(unsigned W, unsigned H, ULONGLONG t) {
     namespace ms = menu_style;
     namespace op = overlayprompt;
-    char keyLine[96] = "", nm[48];
-    OverlayToggleName(nm, sizeof nm);
-    if (nm[0]) snprintf(keyLine, sizeof keyLine, "%s toggles them anytime.", nm);
-    const char* lines[] = {op::kLine1, op::kLine2, keyLine, op::kWhere};
+    // both shortcuts, keyboard AND controller, whatever device is in use (from the configured keys)
+    char menuLine[160] = "", noteLine[160] = "";
+    PromptShortcutLines(menuLine, sizeof menuLine, noteLine, sizeof noteLine);
+    const char* lines[] = {op::kLine1, op::kLine2, menuLine, noteLine, op::kWhere};
     size_t cols = 0;
     for (const char* l : lines) cols = std::max(cols, strlen(l));
     cols += 4;
@@ -195,7 +224,7 @@ void DrawOverlayPrompt(unsigned W, unsigned H, ULONGLONG t) {
     sc = std::max(0.5f, std::min(sc, (float)W * 0.92f / ((float)cols * osd::kGlyphW)));
     const float cw = osd::kGlyphW * sc, lineH = (osd::kGlyphH + 4.f) * sc, pad = 2.f * cw;
     const float w = std::floor((float)cols * cw), btnH = lineH + 6.f * sc;
-    const float h = std::floor(pad + lineH * 2.f + lineH * 0.6f + btnH + lineH * 0.6f + (keyLine[0] ? lineH : 0.f) + lineH * 1.4f + lineH * 1.6f + pad * 0.5f);
+    const float h = std::floor(pad + lineH * 2.f + lineH * 0.6f + btnH + lineH * 0.6f + (menuLine[0] ? lineH : 0.f) + (noteLine[0] ? lineH : 0.f) + lineH * 1.4f + lineH * 1.6f + pad * 0.5f);
     const float x0 = std::floor(((float)W - w) * 0.5f), y0 = std::floor(((float)H - h) * 0.5f);
     const float p = op::Pulse(t - g_op.shownAt);
     // highlight on the reminder: pulsing outline that breathes outwards + an arrow from below-left pointing at it
@@ -230,7 +259,8 @@ void DrawOverlayPrompt(unsigned W, unsigned H, ULONGLONG t) {
                       sel ? ms::kCapText : ms::kText, sc);
     }
     y += btnH + lineH * 0.6f;
-    if (keyLine[0]) { centred(keyLine, y, ms::kTextMuted); y += lineH; }
+    if (menuLine[0]) { centred(menuLine, y, ms::kTextMuted); y += lineH; }
+    if (noteLine[0]) { centred(noteLine, y, ms::kTextMuted); y += lineH; }
     y += lineH * 0.4f;
     centred(op::kWhere, y, ms::kTextDim);
     y += lineH * 1.4f;
