@@ -64,6 +64,32 @@ int main(void) {
         RushCoverStep(&t3, 1); RushCoverStep(&t3, 1); RushCoverStep(&t3, 0);   // trip on, arrival re-arm, off after the boss is placed
         CHECK(t3.covers == 1);
     }
+    // ---- 2.0.16-test3 23:34:24: the defeat. Log: 24.585 'INFHP ... lethal hit floor ... (HP 999)', 24.588 'player beaten (HP 1 / 2658)',
+    // 24.589 'RecoverFull: HP 2658 / 2658' + 'DESPAWN #0 ... native delete' (boss HP 39119 / 39165): the boss vanished 1 ms after the
+    // hit, with the player at full HP on screen = "the boss died by itself". Replay with 16 ms ticks from the loss at t = 24588. ----
+    {
+        const uint32_t loss = 24588;
+        RushDefeat d; RushDefeatBegin(&d, loss);
+        uint32_t fadeAt = 0, cleanAt = 0; long alpha = 0;
+        for (uint32_t t = loss; t < loss + 6000 && !cleanAt; t += 16) {
+            if (fadeAt) alpha = (long)((t - fadeAt) * 255 / 250 > 255 ? 255 : (t - fadeAt) * 255 / 250);  // FadeOutMs 250 (Training ini)
+            const int a = RushDefeatStep(&d, t, 1, alpha);
+            if (a == RDA_FADE_OUT) fadeAt = t;
+            if (a == RDA_CLEANUP) cleanAt = t;
+        }
+        CHECK(fadeAt >= loss + RUSH_DEFEAT_SHOW_MS && fadeAt < loss + RUSH_DEFEAT_SHOW_MS + 16);  // the boss stays, the player at 1 HP, 1.5 s
+        CHECK(cleanAt >= fadeAt + 250 && cleanAt < fadeAt + 250 + 32);                           // removed + healed only at black
+        CHECK(cleanAt - loss > 1);                                                               // test3: 1 ms after the hit, on screen
+        CHECK(d.phase == RD_NONE && RushDefeatStep(&d, cleanAt + 5000, 1, 255) == RDA_NONE);     // once
+        // no fade overlay: removed after the show time, no fade step
+        RushDefeat n; RushDefeatBegin(&n, 0);
+        CHECK(RushDefeatStep(&n, 1499, 0, 0) == RDA_NONE && RushDefeatStep(&n, 1500, 0, 0) == RDA_CLEANUP && n.phase == RD_NONE);
+        // the fade never reaches black: cleaned up after RUSH_DEFEAT_FADE_WAIT_MS anyway
+        RushDefeat w; RushDefeatBegin(&w, 0);
+        CHECK(RushDefeatStep(&w, 1500, 1, 0) == RDA_FADE_OUT && RushDefeatStep(&w, 1500 + 899, 1, 10) == RDA_NONE && RushDefeatStep(&w, 1500 + 900, 1, 10) == RDA_CLEANUP);
+        RushDefeat z = {0, 0, 0};
+        CHECK(RushDefeatStep(&z, 99999, 1, 255) == RDA_NONE);  // no defeat: nothing
+    }
     // ---- trace phase names ----
     CHECK(RushTracePhaseName(RT_HOLD)[0] == 'h' && RushTracePhaseName(RT_RELEASED)[0] == 'c' && RushTracePhaseName(RT_COUNT)[0] == '?' && RushTracePhaseName(-1)[0] == '?');
     printf("rush flow: %d checks, %d failed\n", checks, fails);

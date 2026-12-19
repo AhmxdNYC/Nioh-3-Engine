@@ -36,3 +36,27 @@ static inline void RushCoverStep(RushCoverCount* c, int on) {
     if (on && !c->on) ++c->covers;
     c->on = on != 0;
 }
+
+// A lost rush fight, shown as the player's defeat (2.0.16-test3 23:34:24): the lethal hit was floored to 1 HP (INFHP 24.585), and in the
+// same 1 ms RushLost healed the player to full (24.589 'RecoverFull') and deleted the boss (24.589 'DESPAWN #0'), on screen: the boss
+// vanished at 39119 / 39165 HP with the player standing at full health - it looked like the boss died by itself. Now: the boss stops
+// (AI off) and stays, the player stays at the floor HP for RUSH_DEFEAT_SHOW_MS, the screen fades to black, and only at black the boss
+// is removed and the player healed, then the screen fades back in.
+enum { RUSH_DEFEAT_SHOW_MS = 1500, RUSH_DEFEAT_FADE_WAIT_MS = 900 };
+enum { RD_NONE = 0, RD_SHOW = 1, RD_FADE = 2 };
+enum { RDA_NONE = 0, RDA_FADE_OUT = 1, RDA_CLEANUP = 2 };
+typedef struct { int phase; uint32_t at, fadeAt; } RushDefeat;
+static inline void RushDefeatBegin(RushDefeat* d, uint32_t now) { d->phase = RD_SHOW; d->at = now; d->fadeAt = 0; }
+// fadeOk = the fade overlay can draw; alpha = its alpha now (255 = black). RDA_CLEANUP = remove the boss + heal the player now.
+static inline int RushDefeatStep(RushDefeat* d, uint32_t now, int fadeOk, long alpha) {
+    if (d->phase == RD_SHOW) {
+        if (now - d->at < RUSH_DEFEAT_SHOW_MS) return RDA_NONE;
+        if (!fadeOk) { d->phase = RD_NONE; return RDA_CLEANUP; }
+        d->phase = RD_FADE; d->fadeAt = now; return RDA_FADE_OUT;
+    }
+    if (d->phase == RD_FADE) {
+        if (alpha < 255 && now - d->fadeAt < RUSH_DEFEAT_FADE_WAIT_MS) return RDA_NONE;
+        d->phase = RD_NONE; return RDA_CLEANUP;
+    }
+    return RDA_NONE;
+}
