@@ -15,15 +15,14 @@
 //   - a safe moment, the first of:
 //       Title  - the title screen: no local player loaded, the game's mode stack is up (readable) with no mode change queued,
 //                not loading. Boot title and a return to title alike; ~1 s after it is up;
-//       Paused - game time stopped (the pause menu's 58B / 58C stop flags);
-//       Field  - in the field and quiet: the player is loaded and in control (no game menu, no control-off: cutscenes, shrine,
-//                dialogs), the last load ended >= kAfterLoadMs ago and the player has not touched the pad / keyboard / mouse
-//                for kFieldIdleMs (the "not in combat" stand-in: a player in a fight is pressing buttons);
+//       Paused - game time stopped (the pause menu's 58B / 58C stop flags).
+//     v2.0.16 review: never in live gameplay. The old "Field" moment (player idle 2 s in the field) could open it in a boss
+//     fight with time running and the pad / keys taken; it is gone. A player who skips the title is asked at the first pause;
 //   - nothing else owns the screen or the input (mod menu, Report box, load / transition covers, a corner notice), never loading.
 // While it shows it is modal: it takes the menu buttons (A / B / D-pad / Enter / Esc / arrows) from the game (the right stick
-// stays live). It stays up while any safe context still holds (Title / Paused / Field without the idle rule: the input is ours
-// now); it hides without an answer only when a load starts, the mod menu / a cover opens, or the game takes control
-// (a game menu / cutscene in the field), and comes back at the next safe moment.
+// stays live). Presses in the first kGraceMs are ignored: they reach neither the game nor the popup (the game is at its title or
+// paused then). It stays up while Title or Paused still holds; it hides without an answer when a load starts, the mod menu /
+// a cover opens, or the game leaves the title / unpauses, and comes back at the next safe moment.
 #pragma once
 #include <cstdint>
 #include <cstdio>
@@ -31,8 +30,6 @@
 namespace overlayprompt {
 
 constexpr uint64_t kSettleMs = 1000;     // the safe moment must last this long before the popup appears
-constexpr uint64_t kFieldIdleMs = 2000;  // Field: no player input for this long (not fighting)
-constexpr uint64_t kAfterLoadMs = 3000;  // Field: this long after the last load ended (the level is up, the cover gone)
 constexpr uint64_t kGraceMs = 250;       // presses in the first 250 ms after it appears are ignored (a press meant for the game)
 constexpr uint64_t kPulseMs = 1200;      // highlight pulse period
 
@@ -53,16 +50,13 @@ inline int MigratePauseHint(bool shown, int pauseHint) { return !shown && pauseH
 
 enum class Phase : uint8_t { Pending, Showing, Done };
 enum class Answer : uint8_t { None, Keep, Hide };
-enum class Ctx : uint8_t { None, Title, Paused, Field };
+enum class Ctx : uint8_t { None, Title, Paused };  // v2.0.16 review: no Field (live gameplay)
 
 struct Inputs {
     bool shown = true;          // [Menu] OverlayPromptShown (true = never ask)
     int pauseHint = 2;          // [Menu] PauseHint: 0 off, 1 in game menus, 2 always
     bool titleScreen = false;   // no local player, mode stack readable, no mode change queued, not loading
     bool timeStopped = false;   // game time stopped (engine stop flags 58B / 58C held >= 250 ms)
-    bool field = false;         // local player loaded and in control (no game menu, no control-off)
-    uint64_t idleMs = 0;        // ms since the last player input (pad, keyboard, mouse)
-    uint64_t sinceLoadMs = ~0ull;  // ms since the last load ended (~0 = none this session)
     bool loading = false;       // a load is running (58A / GameMain load byte, or a mod load screen)
     bool busy = false;          // the mod menu, the Report box, a transition / loading cover or a corner notice owns the screen
 };
@@ -84,24 +78,18 @@ inline Ctx OpenCtx(const Inputs& in) {
     if (in.busy || in.loading) return Ctx::None;
     if (in.titleScreen) return Ctx::Title;
     if (in.timeStopped) return Ctx::Paused;
-    if (in.field && in.idleMs >= kFieldIdleMs && in.sinceLoadMs >= kAfterLoadMs) return Ctx::Field;
     return Ctx::None;
 }
-// it may stay up (the input is ours while it shows: the idle rule no longer applies)
-inline bool Holds(const Inputs& in) { return !in.busy && !in.loading && (in.titleScreen || in.timeStopped || in.field); }
-inline const char* CtxName(Ctx c) {
-    return c == Ctx::Title ? "title screen" : c == Ctx::Paused ? "game paused" : c == Ctx::Field ? "in the field, player idle" : "none";
-}
+// it may stay up: only at the title screen or while paused (never in live gameplay)
+inline bool Holds(const Inputs& in) { return !in.busy && !in.loading && (in.titleScreen || in.timeStopped); }
+inline const char* CtxName(Ctx c) { return c == Ctx::Title ? "title screen" : c == Ctx::Paused ? "game paused" : "none"; }
 
 // why it is not up yet (log text; empty when it may open)
 inline void WaitReason(const Inputs& in, char* out, size_t n) {
     if (in.busy) snprintf(out, n, "the mod menu / a cover / a corner notice owns the screen");
     else if (in.loading) snprintf(out, n, "loading");
     else if (in.titleScreen || in.timeStopped) snprintf(out, n, "settling");
-    else if (!in.field) snprintf(out, n, "no safe moment: not the title screen (a player is loaded or the mode stack is not up), not paused, and the player is not in control (game menu / cutscene / dialog)");
-    else if (in.sinceLoadMs < kAfterLoadMs) snprintf(out, n, "in the field: load ended %.1f s ago (needs %.0f s)", in.sinceLoadMs / 1000.0, kAfterLoadMs / 1000.0);
-    else if (in.idleMs < kFieldIdleMs) snprintf(out, n, "in the field: player input %.1f s ago (needs %.0f s idle)", in.idleMs / 1000.0, kFieldIdleMs / 1000.0);
-    else snprintf(out, n, "settling");
+    else snprintf(out, n, "no safe moment: not the title screen (a player is loaded or the mode stack is not up) and not paused - waits for the title or the first pause");
 }
 
 // One Present tick. Returns the player's answer on the tick it is given (then the phase is Done), else Answer::None.

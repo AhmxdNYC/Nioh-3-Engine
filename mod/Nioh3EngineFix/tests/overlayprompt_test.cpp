@@ -19,13 +19,10 @@ static Inputs Fresh() {  // not asked yet, reminder always on, title screen
     in.titleScreen = true;
     return in;
 }
-static Inputs Field(uint64_t idle = 5000, uint64_t sinceLoad = 60000) {  // in the field, player in control
+static Inputs Gameplay() {  // in the field, time running (v2.0.16 review: never a safe moment)
     Inputs in;
     in.shown = false;
     in.pauseHint = 2;
-    in.field = true;
-    in.idleMs = idle;
-    in.sinceLoadMs = sinceLoad;
     return in;
 }
 static Press P(const char* k) {
@@ -44,7 +41,7 @@ static uint64_t ShowAt(State& s, const Inputs& in, uint64_t t, uint64_t limit = 
 }
 
 int main() {
-    // safe moments: the title screen (test1 bug: the boot title never counted), a pause, or the field when quiet
+    // safe moments: the title screen (test1 bug: the boot title never counted), or a pause (never live gameplay)
     {
         Inputs in = Fresh();
         CHECK(OpenCtx(in) == Ctx::Title);
@@ -52,21 +49,16 @@ int main() {
         in.timeStopped = true; CHECK(OpenCtx(in) == Ctx::Paused);
         in.loading = true; CHECK(OpenCtx(in) == Ctx::None && !Holds(in));  // never while loading
         in.loading = false; in.busy = true; CHECK(OpenCtx(in) == Ctx::None && !Holds(in));
-        CHECK(OpenCtx(Field()) == Ctx::Field);
-        CHECK(OpenCtx(Field(kFieldIdleMs - 1)) == Ctx::None);         // player active (fighting): wait
-        CHECK(OpenCtx(Field(5000, kAfterLoadMs - 1)) == Ctx::None);   // the level just came up: wait
-        Inputs menu = Field(); menu.field = false;                     // a game menu / cutscene has control
-        CHECK(OpenCtx(menu) == Ctx::None && !Holds(menu));
-        CHECK(Holds(Field(0)));  // up already: the idle rule no longer applies (the input is the popup's)
-        Inputs ld = Field(); ld.loading = true; CHECK(OpenCtx(ld) == Ctx::None);
+        // v2.0.16 review: live gameplay (time running, idle or not) is never a safe moment and never holds it up
+        CHECK(OpenCtx(Gameplay()) == Ctx::None && !Holds(Gameplay()));
+        Inputs ld = Gameplay(); ld.loading = true; CHECK(OpenCtx(ld) == Ctx::None);
         // PauseHint 1 (game menus only) is asked too: the popup draws the reminder itself
         Inputs one = Fresh(); one.pauseHint = 1; CHECK(OpenCtx(one) == Ctx::Title);
     }
     // waiting reasons (the log line)
     {
         char b[200];
-        WaitReason(Field(500), b, sizeof b); CHECK(strstr(b, "player input 0.5 s ago") != nullptr);
-        WaitReason(Field(5000, 1000), b, sizeof b); CHECK(strstr(b, "load ended 1.0 s ago") != nullptr);
+        WaitReason(Gameplay(), b, sizeof b); CHECK(strstr(b, "first pause") != nullptr);
         Inputs ld = Fresh(); ld.loading = true; WaitReason(ld, b, sizeof b); CHECK(!strcmp(b, "loading"));
         Inputs none; none.shown = false; WaitReason(none, b, sizeof b); CHECK(strstr(b, "no safe moment") != nullptr);
     }
@@ -78,16 +70,22 @@ int main() {
         // stays up while the title holds even if a game menu signal flickers (nothing in Inputs for it: modal)
         Step(s, Fresh(), Press{}, at + 3000); CHECK(s.phase == Phase::Showing);
     }
-    // skipped the title fast: first quiet moment in the field
+    // skipped the title fast: never in gameplay (a boss fight, idle or not), shows at the first pause; unpause hides it
     {
         State s; uint64_t t = 1000;
-        for (; t < 9000; t += 16) Step(s, Field(500), Press{}, t);  // fighting / running around
-        CHECK(s.phase == Phase::Pending);
-        const uint64_t at = ShowAt(s, Field(), t);
-        CHECK(at >= t + kSettleMs && s.ctx == Ctx::Field);
-        Step(s, Field(0), Press{}, at + 100); CHECK(s.phase == Phase::Showing);  // modal: our own input keeps it up
-        Inputs cut = Field(); cut.field = false;  // the game took control (cutscene, invasion, menu)
-        Step(s, cut, Press{}, at + 200); CHECK(s.phase == Phase::Pending);
+        for (; t < 60000; t += 16) Step(s, Gameplay(), Press{}, t);
+        CHECK(s.phase == Phase::Pending && s.shows == 0);
+        Inputs pause = Gameplay(); pause.timeStopped = true;
+        const uint64_t at = ShowAt(s, pause, t);
+        CHECK(at >= t + kSettleMs && s.ctx == Ctx::Paused);
+        Step(s, Gameplay(), Press{}, at + 100); CHECK(s.phase == Phase::Pending);  // unpaused: hidden at once, no answer
+    }
+    // grace: an OK pressed in the first kGraceMs never answers (the menu side keeps it from the game too)
+    {
+        State s; const uint64_t at = ShowAt(s, Fresh(), 16);
+        Press ok; ok.ok = true;
+        CHECK(Step(s, Fresh(), ok, at + kGraceMs - 1) == Answer::None && s.phase == Phase::Showing);
+        CHECK(Step(s, Fresh(), ok, at + kGraceMs) == Answer::Keep && s.phase == Phase::Done);
     }
     // settles kSettleMs before showing, starts on Keep
     {
@@ -167,6 +165,6 @@ int main() {
     CHECK(strlen(kLine1) + 1 + strlen(kLine2) == strlen("See the shortcuts in the top-right corner? Keep showing them?"));
 
     if (g_fail) { printf("overlayprompt_test: %d FAILED\n", g_fail); return 1; }
-    puts("PASS: overlay prompt logic (title ~1 s, pause, quiet field fallback, never while loading, wait reasons, never re-ask, Keep/Hide/B, hide on unsafe, pulse)");
+    puts("PASS: overlay prompt logic (title ~1 s, pause, never in gameplay, grace, never while loading, wait reasons, never re-ask, Keep/Hide/B, hide on unsafe, pulse)");
     return 0;
 }
