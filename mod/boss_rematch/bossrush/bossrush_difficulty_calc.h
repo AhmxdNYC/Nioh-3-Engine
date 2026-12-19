@@ -57,16 +57,21 @@ inline Mods DiffMods(int d) {
     // 2.0.16-test8 (user 01:00 'health ... scaled way too high, a drag'): boss health 100 / 103 / 106 / 110 % (was 100 / 105 / 110 / 120).
     // test6 log: Yamagata's max HP was stock in the rush (39165, as in a normal Boss Match 22:08:44); Nightmare's 120 % was the player's
     // hits x0.83 ('PRACTICE damage x0.83: player deals' 00:52:38) and its 4:48.9 split (00:58:34.625). Health is the 'hp_pct' column;
-    // momentum never adds health (BuildRushCfg: hpPct is the same for every boss of the run). No tier above +25 % (tests). Event speeds are relative to the
+    // momentum never adds health (BuildRushCfg: hpPct is the same for every boss of the run). No tier above +25 % (tests).
+    // 2.0.16-test8 tempo retune (user 01:11 'tempo is mostly quick, not changing across the fight'; light, each value <= ~20 %): test6
+    // Nightmare, Yamagata 276 s: base 115 % 59.6 %, overdrive 15.3 %, faster 11.8 %, slower 7.0 %, tempo 6.3 % of the fight (never 100 %).
+    // Now fewer checks fire (chance 65 -> 55 / 50 -> 45 / 35 -> 30), slower weighs more (10 -> 12 / 15 -> 18 / 20 -> 24) and lasts longer
+    // (1.5-3 s -> 1.8-3.6 s), fast / overdrive / tempo weigh a little less, overdrive is 1 s shorter on Demon / Nightmare, and the base speed
+    // is lower on Demon (110 -> 105) and Nightmare (115 -> 108). Event speeds are relative to the
     // base speed (Nightmare faster = 160 % x 115 % -> the 170 % cap).
     // Move cancelling: an attack cancels early only on its roll (cancel%), then that boss waits cancelCd ms (live 22:08: every attack
     // of a 35 % rush cancelled early, decide frame 118 -> 42 frames on average, ~36 cancels a minute).
     //                       chance enrage fastW fast% slowW slow% odW od% odS tempoW  hp%  dmg% momD momS recov base cancel% cancelCd
     static const int t[4][kModCount] = {
         /* Default   */ {     0,     0,    0, 100,    0, 100,   0, 100,  6,     0,  100, 100,   0,   0, 100, 100,    100,      0},
-        /* Veteran   */ {    35,    10,   50, 130,   20,  80,  10, 130,  6,    20,  103, 150,   3,   1,  70, 100,     20,   6000},
-        /* Demon     */ {    50,    20,   45, 145,   15,  75,  20, 150,  8,    25,  106, 200,   5,   2,  50, 110,     30,   4500},
-        /* Nightmare */ {    65,    25,   40, 160,   10,  70,  25, 170, 10,    30,  110, 260,   6,   2,  35, 115,     40,   3500},
+        /* Veteran   */ {    30,    10,   45, 130,   24,  80,  10, 130,  6,    18,  103, 150,   3,   1,  70, 100,     20,   6000},
+        /* Demon     */ {    45,    20,   40, 145,   18,  75,  18, 150,  7,    22,  106, 200,   5,   2,  50, 105,     30,   4500},
+        /* Nightmare */ {    55,    25,   35, 160,   12,  70,  22, 170,  9,    27,  110, 260,   6,   2,  35, 108,     40,   3500},
     };
     Mods m{};
     const int i = d >= 0 && d < 4 ? d : 0;
@@ -108,7 +113,7 @@ inline N3RushCfg BuildRushCfg(const Mods& in, int k, uint32_t seed) {
     c.chancePct = m.v[kMChance];
     c.enrageHpPct = m.v[kMEnrage] ? 40 : 0; c.enrageAddPct = m.v[kMEnrage];
     c.fastW = m.v[kMFastW]; c.fastPct = m.v[kMFastPct]; c.fastMinMs = 1500; c.fastMaxMs = 3000;
-    c.slowW = m.v[kMSlowW]; c.slowPct = m.v[kMSlowPct]; c.slowMinMs = 1500; c.slowMaxMs = 3000;
+    c.slowW = m.v[kMSlowW]; c.slowPct = m.v[kMSlowPct]; c.slowMinMs = 1800; c.slowMaxMs = 3600;  // test8: was 1500 - 3000
     c.odW = m.v[kMOdW]; c.odPct = m.v[kMOdPct]; c.odMaxMs = m.v[kMOdSec] * 1000; c.odMinMs = c.odMaxMs * 2 / 3; c.odCoolMs = 10000;
     c.tempoW = m.v[kMTempoW]; c.tempoSlowPct = 70; c.tempoSlowMs = 400; c.tempoFastPct = 140; c.tempoFastMs = 800;
     c.hpPct = m.v[kMHpPct];

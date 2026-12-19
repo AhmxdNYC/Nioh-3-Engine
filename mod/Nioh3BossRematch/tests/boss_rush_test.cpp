@@ -313,21 +313,34 @@ int main(int argc, char** argv) {
         const Mods d = DiffMods(kDiffDefault), v = DiffMods(kDiffVeteran), m = DiffMods(kDiffDemon), n = DiffMods(kDiffNightmare);
         CHECK(ModsStock(d) && !ModsStock(v) && !ModsStock(m) && !ModsStock(n));
         CHECK(!BuildRushCfg(d, 0, 1).on && !BuildRushCfg(d, 7, 1).on);  // Default = stock: nothing is sent
-        CHECK(v.v[kMChance] == 35 && m.v[kMChance] == 50 && n.v[kMChance] == 65);
+        CHECK(v.v[kMChance] == 30 && m.v[kMChance] == 45 && n.v[kMChance] == 55);
         CHECK(v.v[kMEnrage] == 10 && m.v[kMEnrage] == 20 && n.v[kMEnrage] == 25);
         CHECK(v.v[kMHpPct] == 103 && v.v[kMDmgPct] == 150 && m.v[kMHpPct] == 106 && m.v[kMDmgPct] == 200 && n.v[kMHpPct] == 110 && n.v[kMDmgPct] == 260);
         // 2.0.16-test8 health rule (user: only modest HP increases): Default stock, each tier a small step (<= 5 points), none above +25 %,
         // and the bosses' health never grows along the run (momentum is damage / speed only): no stacking
         CHECK(d.v[kMHpPct] == 100 && n.v[kMHpPct] <= 125);
+        // 2.0.16-test8 light tempo retune (user 01:11): every changed value within 20 % of test7's table; slower weighs more, the rest less
+        {   static const int old[3][kModCount] = {
+                {35, 10, 50, 130, 20, 80, 10, 130, 6, 20, 103, 150, 3, 1, 70, 100, 20, 6000},
+                {50, 20, 45, 145, 15, 75, 20, 150, 8, 25, 106, 200, 5, 2, 50, 110, 30, 4500},
+                {65, 25, 40, 160, 10, 70, 25, 170, 10, 30, 110, 260, 6, 2, 35, 115, 40, 3500}};
+            for (int t = 0; t < 3; ++t) {
+                const Mods x = DiffMods(kDiffVeteran + t);
+                for (int f = 0; f < kModCount; ++f) CHECK(std::abs(x.v[f] - old[t][f]) * 100 <= 20 * old[t][f]);
+                const int sumNew = x.v[kMFastW] + x.v[kMSlowW] + x.v[kMOdW] + x.v[kMTempoW], sumOld = old[t][kMFastW] + old[t][kMSlowW] + old[t][kMOdW] + old[t][kMTempoW];
+                CHECK(x.v[kMSlowW] * sumOld > old[t][kMSlowW] * sumNew);  // slower: a bigger share of the events
+                CHECK(x.v[kMChance] < old[t][kMChance] && x.v[kMBaseSpd] <= old[t][kMBaseSpd]);  // more time at the base, base not higher
+            }
+        }
         for (int dd = 0; dd < kDiffCustom; ++dd) {
             const Mods x = DiffMods(dd);
             CHECK(x.v[kMHpPct] >= 100 && x.v[kMHpPct] <= 125 && (dd == 0 || x.v[kMHpPct] - DiffMods(dd - 1).v[kMHpPct] <= 5));
             for (int k = 0; k < 40; ++k) CHECK(BuildRushCfg(x, k, 1).hpPct == x.v[kMHpPct]);
         }
         CHECK(10000 / BuildRushCfg(n, 7, 1).hpPct == 90);  // Nightmare: the player's hits x0.90 (was x0.83)
-        CHECK(v.v[kMOdW] > 0 && m.v[kMOdW] > v.v[kMOdW] && n.v[kMOdSec] == 10 && n.v[kMOdPct] == 170 && n.v[kMFastPct] == 160);
+        CHECK(v.v[kMOdW] > 0 && m.v[kMOdW] > v.v[kMOdW] && n.v[kMOdSec] == 9 && n.v[kMOdPct] == 170 && n.v[kMFastPct] == 160);
         CHECK(m.v[kMMomDmg] == 5 && n.v[kMMomDmg] == 6 && n.v[kMMomSpd] == 2 && v.v[kMRecovery] == 70 && m.v[kMRecovery] == 50 && n.v[kMRecovery] == 35);
-        CHECK(d.v[kMBaseSpd] == 100 && v.v[kMBaseSpd] == 100 && m.v[kMBaseSpd] == 110 && n.v[kMBaseSpd] == 115);
+        CHECK(d.v[kMBaseSpd] == 100 && v.v[kMBaseSpd] == 100 && m.v[kMBaseSpd] == 105 && n.v[kMBaseSpd] == 108);
         for (int f : {kMChance, kMEnrage, kMFastPct, kMOdW, kMOdPct, kMOdSec, kMTempoW, kMHpPct, kMDmgPct, kMMomDmg, kMMomSpd, kMBaseSpd})
             CHECK(d.v[f] <= v.v[f] && v.v[f] <= m.v[f] && m.v[f] <= n.v[f]);  // each tier at least as hard
         CHECK(v.v[kMRecovery] > m.v[kMRecovery] && m.v[kMRecovery] > n.v[kMRecovery]);  // move cancelling: sooner each tier
@@ -341,9 +354,9 @@ int main(int argc, char** argv) {
         for (int dd = 0; dd < kDiffCount; ++dd) { const Mods x = DiffMods(dd); for (int f = 0; f < kModCount; ++f) CHECK(x.v[f] == ClampMod(f, x.v[f])); }
         // momentum: boss k gets k steps
         const N3RushCfg c0 = BuildRushCfg(n, 0, 9), c4 = BuildRushCfg(n, 4, 9);
-        CHECK(c0.on && c0.size == (int)sizeof(N3RushCfg) && c0.version == N3RUSH_VERSION && c0.dmgPct == 260 && c4.dmgPct == 284 && c0.basePct == 115 && c4.basePct == 123);
-        CHECK(c0.chancePct == 65 && c0.enrageHpPct == 40 && c0.enrageAddPct == 25 && c0.hpPct == 110 && c0.recoveryPct == 35 && c0.odMaxMs == 10000 && c0.tempoSlowPct == 70 && c0.tempoFastPct == 140);
-        CHECK(c0.fastPct == 160 && c0.odPct == 170 && N3RushClampSpeed(c0.basePct * c0.fastPct / 100) == 170 && N3RushClampSpeed(c0.basePct * c0.slowPct / 100) == 80);
+        CHECK(c0.on && c0.size == (int)sizeof(N3RushCfg) && c0.version == N3RUSH_VERSION && c0.dmgPct == 260 && c4.dmgPct == 284 && c0.basePct == 108 && c4.basePct == 116);
+        CHECK(c0.chancePct == 55 && c0.enrageHpPct == 40 && c0.enrageAddPct == 25 && c0.hpPct == 110 && c0.recoveryPct == 35 && c0.odMaxMs == 9000 && c0.tempoSlowPct == 70 && c0.tempoFastPct == 140);
+        CHECK(c0.fastPct == 160 && c0.odPct == 170 && N3RushClampSpeed(c0.basePct * c0.fastPct / 100) == 170 && N3RushClampSpeed(c0.basePct * c0.slowPct / 100) == 75 && c0.slowMinMs == 1800 && c0.slowMaxMs == 3600);
         CHECK(BuildRushCfg(n, 200, 9).basePct == 170 && BuildRushCfg(n, 200, 9).dmgPct == 300);  // clamps hold for a long run
         { Mods b = d; b.v[kMBaseSpd] = 110; CHECK(!ModsStock(b) && BuildRushCfg(b, 0, 1).on && BuildRushCfg(b, 0, 1).basePct == 110); }
         { const Mods old = ModsParse("10,0,0,100,0,100,0,100,6,0,100,100,0,0,100", d); CHECK(old.v[kMChance] == 10 && old.v[kMBaseSpd] == 100); }  // a pre-base-speed mods= line
