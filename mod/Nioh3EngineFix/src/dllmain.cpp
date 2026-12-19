@@ -932,6 +932,8 @@ Config LoadConfig() {
     // #192866: [Debug] Dred shipped 0 and now ships 1 (DRED page-fault data, GH #237); an upgraded ini's explicit 0 flips once
     // (DredDefaultV stamp), a later manual 0 sticks. Runs before crashreport::Start -> devremoved::Start reads it.
     g_migrateNote += patchdef::MigrateDiagDefaults(f);
+    // v2.0.16: PL ships 1; an upgraded ini's explicit PL = 0 flips once (PLDefaultV stamp; not on Proton). Before pj::Start.
+    g_migrateNote += patchdef::MigratePLDefault(f, platform::IsWine());
     // 1.8.72 (#172164): AS, C419 and FgUiWait shipped 0 and now ship 1 (PC2 AS +2.4% #172002, C419 #172019, Ally FG
     // FgUiWait #172075). An ini already stamped CpuFixDefaultV = 1 never re-runs that list, so an upgraded install keeps the
     // stale shipped 0. Flip those explicit 0s once and stamp PerfDefaultV = 1, so a later manual 0 sticks.

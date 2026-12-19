@@ -196,6 +196,28 @@ int main(int argc, char** argv) {
         DeleteFileW(rfi.c_str());
     }
 
+    // v2.0.16: PL ships 1 (shipped ini + table); an upgraded ini already stamped CpuFixDefaultV = 1 with an explicit PL = 0
+    // flips once (PLDefaultV), a later manual 0 sticks, a missing key reads 1, Proton / Wine is not flipped
+    {
+        CHECK(patchdef::Shipped(L"PL", 0) == 1 && (int)GetPrivateProfileIntW(L"Patches", L"PL", -7, shipped.c_str()) == 1);
+        const std::wstring pl = Temp(L"pl_default_v.ini");
+        DeleteFileW(pl.c_str());
+        WritePrivateProfileStringW(L"Patches", L"CpuFixDefaultV", L"1", pl.c_str());
+        WritePrivateProfileStringW(L"Patches", L"PL", L"0", pl.c_str());
+        CHECK(patchdef::MigrateCpuFixDefaults(pl.c_str()).empty() && Raw(L"PL", pl) == 0);  // the pitfall: stamped, never re-runs
+        CHECK(patchdef::MigratePLDefault(pl.c_str(), false) == "ini migrate: PL 0->1\n");
+        CHECK(Raw(L"PL", pl) == 1 && Raw(L"PLDefaultV", pl) == 1);
+        WritePrivateProfileStringW(L"Patches", L"PL", L"0", pl.c_str());  // the player's later choice
+        CHECK(patchdef::MigratePLDefault(pl.c_str(), false).empty() && Raw(L"PL", pl) == 0);
+        DeleteFileW(pl.c_str());
+        WritePrivateProfileStringW(L"Patches", L"PL", L"0", pl.c_str());  // Proton: not flipped, stamped
+        CHECK(patchdef::MigratePLDefault(pl.c_str(), true).empty() && Raw(L"PL", pl) == 0 && Raw(L"PLDefaultV", pl) == 1);
+        DeleteFileW(pl.c_str());
+        WritePrivateProfileStringW(L"Patches", L"Other", L"5", pl.c_str());  // no PL key: nothing written, reads the shipped 1
+        CHECK(patchdef::MigratePLDefault(pl.c_str(), false).empty() && Raw(L"PL", pl) == -99999 && Eff(L"PL", pl) == 1);
+        DeleteFileW(pl.c_str());
+    }
+
     DeleteFileW(a.c_str()); DeleteFileW(b.c_str()); DeleteFileW(c.c_str()); DeleteFileW(d.c_str());
     printf(g_fail ? "stale_ini_migrate_test: %d FAIL\n" : "PASS stale_ini_migrate_test%.0d\n", g_fail);
     return g_fail ? 1 : 0;
