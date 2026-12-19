@@ -159,6 +159,8 @@ static PstCfg g_pst = {{0, 100, 100, 0, 100, 0, 100, 0, 100, 0, 0, 0, 0, 0, 0, 0
 static volatile LONG g_pst_dmg_logs, g_pst_live;  // g_pst_live: PsTick (a Practice session or a Training boss is alive)
 static int RushDmgPct(int pct, int atkPlayer, int vicPlayer, int atkSoul, uint64_t atk, uint64_t hp);  // rush_speed_game.h (Boss Rush health / damage)
 static int RushDmgOn(void);  // rush_speed_game.h
+static int g_rush_hit_who;  // set by RushDmgPct: 1 = a player hit on the rush boss was scaled, 2 = a boss hit on the player, 0 = not a rush hit
+static void RushTallyNote(int who, int raw, int out);  // rush_speed_game.h: per-boss damage totals
 // user #22389 damage multipliers, by ATTACKER side. The hit apply 327DEC(hit = r13 for the whole function, set at 327E87) calls HP damage
 // 787268(hp, edx = cvttss2si xmm15 = the final HP damage, r8b = hit+0x28D keepAlive, r9 = 0) at 329890 (proven on bosses: NOFIN 'HP damage boss slot').
 // Static RE (re/Nioh3.dump.exe): hp = [[hit+0x1C8]+0x3A0]+0x38 (328399..328422, kept at rbp-0x10 -> r12 -> rcx) = the VICTIM; 327DEC also compares
@@ -195,8 +197,10 @@ static __attribute__((noinline)) int PstDmgScale(uint64_t hp, int dmg, uint64_t 
         if (atkSoul) pct = PstSoulDmgPct(1, vicPlayer, atkSoul == 2 ? soulTf : soul);
         else if (tm != -999 && ActorTeam(atk) == tm && InterlockedIncrement(&g_pst_dmg_logs) <= 30) Log("SOULDMG: ally hit %d by %p is not a soul-core yokai (Boss Rematch list): unscaled", dmg, (void*)atk);
     }
+    g_rush_hit_who = 0;
     if (rush) pct = RushDmgPct(pct, atkPlayer, vicPlayer, atkSoul, atk, hp);
     const int r = PstScaleDmg(dmg, pct);
+    if (g_rush_hit_who) RushTallyNote(g_rush_hit_who - 1, dmg, r);  // per-boss totals (rush_speed_game.h)
     if (r != dmg && InterlockedIncrement(&g_pst_dmg_logs) <= 30) Log("PRACTICE damage x%d.%02d: %s hit %d -> %d (attacker %p)", pct / 100, pct % 100, atkSoul == 2 ? "soul core transformation deals" : atkSoul ? "soul core summon deals" : atkPlayer ? "player deals" : "boss deals", dmg, r, (void*)atk);
     return r;
 }

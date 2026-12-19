@@ -66,12 +66,16 @@ inline Mods DiffMods(int d) {
     // base speed (Nightmare faster = 160 % x 115 % -> the 170 % cap).
     // Move cancelling: an attack cancels early only on its roll (cancel%), then that boss waits cancelCd ms (live 22:08: every attack
     // of a 35 % rush cancelled early, decide frame 118 -> 42 frames on average, ~36 cancels a minute).
+    // 2.0.16-test10 (user 01:33 'cancelling lock across the board needs to lock noticeably longer'): test8 Nightmare (40 % / 3500 ms),
+    // Yoritomo 01:25:34-01:31:27: 27 real early decide frames in 353 s, gaps min 4.9 s, median 12.9 s; Ibaraki Doji 01:31:44-01:33:14:
+    // 14 in 91 s, gaps min 4.2 s, median 7.5 s ('AGGREA: ... decide frame A -> B' lines). Cooldown doubled (6000 / 4500 / 3500 ->
+    // 12000 / 9000 / 7000 ms) and the chance trimmed by 5 (20 / 30 / 40 -> 15 / 25 / 35 %).
     //                       chance enrage fastW fast% slowW slow% odW od% odS tempoW  hp%  dmg% momD momS recov base cancel% cancelCd
     static const int t[4][kModCount] = {
         /* Default   */ {     0,     0,    0, 100,    0, 100,   0, 100,  6,     0,  100, 100,   0,   0, 100, 100,    100,      0},
-        /* Veteran   */ {    30,    10,   45, 130,   24,  80,  10, 130,  6,    18,  103, 150,   3,   1,  70, 100,     20,   6000},
-        /* Demon     */ {    45,    20,   40, 145,   18,  75,  18, 150,  7,    22,  106, 200,   5,   2,  50, 105,     30,   4500},
-        /* Nightmare */ {    55,    25,   35, 160,   12,  70,  22, 170,  9,    27,  110, 260,   6,   2,  35, 108,     40,   3500},
+        /* Veteran   */ {    30,    10,   45, 130,   24,  80,  10, 130,  6,    18,  103, 150,   3,   1,  70, 100,     15,  12000},
+        /* Demon     */ {    45,    20,   40, 145,   18,  75,  18, 150,  7,    22,  106, 200,   5,   2,  50, 105,     25,   9000},
+        /* Nightmare */ {    55,    25,   35, 160,   12,  70,  22, 170,  9,    27,  110, 260,   6,   2,  35, 108,     35,   7000},
     };
     Mods m{};
     const int i = d >= 0 && d < 4 ? d : 0;
