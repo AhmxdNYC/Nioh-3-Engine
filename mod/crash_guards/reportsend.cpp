@@ -226,7 +226,7 @@ void TailLines(const wchar_t* name, const char* mod, int maxLines, std::vector<s
 // (install lines, max 16) and its newest 4 MB (newest maxLines). They go in the snapshot text as one "-- key log lines --"
 // section (before the settings sections, like the player log), not as events: events are capped at 200 by the site (#174910).
 const char* const kKeyTags[] = {"TOKOYAMI", "KIBREAK", "KIBRK", "KISTART", "KIFINISHER", "FIGHT", "FULLRATE120:", "AISTEPREAL:",
-                                "AITIMER120:", "AICLOCK120:", "GROUPTHINK120:", "GROUPTIMER120:", "TokoyamiLog",
+                                "AITIMER120:", "AICLOCK120:", "PJ:", "GROUPTHINK120:", "GROUPTIMER120:", "TokoyamiLog",
                                 "POOLOPT:", "DXB:", "DXB", "GPUUP:", "RB:", "WF:", "J2:", "NS:", "PFG:",
                                 "MLM:", "TSQ:", "TSM:", "UTM:", "SFA:", "SFB:", "LRL:", "OPF:", "OBJN:", "VFX:"};
 bool IsKeyLine(const std::string& ln) {

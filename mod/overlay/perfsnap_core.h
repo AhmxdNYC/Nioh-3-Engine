@@ -196,7 +196,7 @@ struct Buf {
 //   (the engine's loading flag -> loading)
 //   gpu_wait           the game thread waited on the GPU fence (GF) for half the gap or more
 //   present_wait       ... on the present / display (W6) for half the gap or more
-//   shader_compile     the engine created a pipeline (PSO) during the gap
+//   shader_compile     the engine created a pipeline (PSO) during the gap, at most kShaderMsPerPso of gap per PSO
 //   game_thread_cpu    the game thread itself ran (CPU) 60 % of the gap or more
 //   loading            reads of 2 MB or more, or the loader had work queued / inflating (game thread waited on the disk)
 //   memory_paging      25000+ page faults in the gap or RAM 95 % full
@@ -221,13 +221,16 @@ struct HitchIn {
     int pause = 0;                         // menu::GamePauseReason: 1 game menu, 2 time stopped, 3 loading
     int ramLoad = -1;  // % of RAM in use
 };
+// GH #333 report #284: a 28.8 s gap after a level load (4 GB read, game thread busy) held 2 PSO creates and was called
+// shader_compile. No PSO compile takes seconds; a gap longer than this per PSO has another main cause.
+constexpr double kShaderMsPerPso = 1000.0;
 inline int ClassifyHitch(const HitchIn& h, int logicalCores) {
     const double g = h.gapMs > 0 ? h.gapMs : 1;
     if (h.menu || h.pause == 1 || h.pause == 2) return kHMenu;
     if (h.pause == 3) return kHLoading;  // the engine's own loading flag (menu::GamePauseReason 3)
     if (h.gfMs >= 0.5 * g) return kHGpu;
     if (h.w6Ms >= 0.5 * g) return kHPresent;
-    if (h.pso > 0) return kHShader;
+    if (h.pso > 0 && g <= h.pso * kShaderMsPerPso) return kHShader;
     if (h.gtCpuMs >= 0.6 * g) return kHGameCpu;
     if (h.rdMb >= 2.0 || h.ldAct > 0 || h.ldPend > 0 || h.infl > 0) return kHLoading;
     if (h.pf >= 25000 || h.ramLoad >= 95) return kHMemory;
