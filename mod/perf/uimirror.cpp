@@ -149,6 +149,9 @@ uint8_t* AllocNear(uintptr_t lo, uintptr_t hi) {
 }
 
 // 5-byte call retarget in one atomic 8- or 16-byte compare-exchange (a thread may execute the site meanwhile)
+bool FitsAtomic(uintptr_t a, size_t len) {  // inside one aligned 8- or 16-byte window
+    return a + len <= (a & ~uintptr_t(7)) + 8 || a + len <= (a & ~uintptr_t(15)) + 16;
+}
 bool PatchAtomic(uint8_t* p, const uint8_t* bytes, size_t len) {
     const uintptr_t a = (uintptr_t)p, w8 = a & ~uintptr_t(7), w16 = a & ~uintptr_t(15);
     const bool fit8 = a + len <= w8 + 8, fit16 = a + len <= w16 + 16;
@@ -190,15 +193,27 @@ bool Start(const StartInfo& info) {
     g_base = info.base;
     if (!g_log || !g_base || !info.iniPath) return false;
     if (GetPrivateProfileIntW(L"Debug", L"UiQuadMirror", 0, info.iniPath) != 1) return false;
-    if (!info.knownBuild) {
-        g_log("UQ UiQuadMirror: refused (unknown build; RVAs are v2.02)");
+    uint32_t miss = 0;
+    int nMiss = 0;
+    if (!gamerva::SitesOk(info.knownBuild, "uimirror.cpp", &miss, &nMiss)) {  // #anybuild
+        g_log("UQ UiQuadMirror: not started on this game build - %s", gamerva::SitesWhy(info.knownBuild, miss, nMiss));
         PSkip_UnknownBuild("EngineFix", "UQ UiQuadMirror", "UiQuadMirror");
         return false;
     }
+    if (!info.knownBuild) g_log("UQ UiQuadMirror: other game build - call sites found by pattern, each checked before it is retargeted");
     bool ok = CallsTo(kMapSite, kMap);
     for (uint32_t s : kUnmapSites) ok = ok && CallsTo(s, kUnmap);
     if (!ok) {
         g_log("UQ UiQuadMirror: call sites differ (another patch or another build) - off");
+        PSkip_Off("EngineFix", "UQ UiQuadMirror", "UiQuadMirror");
+        return false;
+    }
+    // #anybuild: every call is retargeted in one atomic 8/16-byte write; a site that straddles a 16-byte line on this build
+    // cannot be, so nothing is patched (checked before the first write: no half-hooked map / unmap pair)
+    ok = FitsAtomic(g_base + Grva(kMapSite), 5);
+    for (uint32_t s : kUnmapSites) ok = ok && FitsAtomic(g_base + Grva(s), 5);
+    if (!ok) {
+        g_log("UQ UiQuadMirror: a call site straddles a 16-byte line on this build (no atomic retarget) - off");
         PSkip_Off("EngineFix", "UQ UiQuadMirror", "UiQuadMirror");
         return false;
     }

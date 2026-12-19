@@ -168,6 +168,13 @@ DWORD WINAPI Reporter(LPVOID) {
 }
 // AllocIn / AllocNear: mod/shared/codepatch.h (rewrite M6 F1).
 
+// #anybuild: kBlockBytes with the call's rel32 (bytes 4..7) masked; the caller checks the call target itself.
+bool BlockMatches(const uint8_t* live) {
+    for (int i = 0; i < 16; ++i)
+        if ((i < 4 || i > 7) && live[i] != kBlockBytes[i]) return false;
+    return true;
+}
+
 }  // namespace
 
 void Start(const StartInfo& info) {
@@ -175,11 +182,14 @@ void Start(const StartInfo& info) {
     g_log = info.log;
     const int want = (int)patchdef::PatchIniInt(L"FileLinger", 0, info.iniPath);
     if (want != 1) return;
-    if (!info.knownBuild) {
-        g_log("FileLinger: not installed (unknown game build)");
+    uint32_t miss = 0;
+    int nMiss = 0;
+    if (!gamerva::SitesOk(info.knownBuild, "fhlinger.cpp", &miss, &nMiss)) {  // #anybuild
+        g_log("FileLinger: not installed on this game build - %s", gamerva::SitesWhy(info.knownBuild, miss, nMiss));
         PSkip_UnknownBuild("EngineFix", "FileLinger", "FileLinger");  // #169438
         return;
     }
+    if (!info.knownBuild) g_log("FileLinger: other game build - game addresses found by pattern, checked byte by byte");
     g_max = (int)patchdef::PatchIniInt(L"FileLingerMax", 32, info.iniPath);
     g_free = (int)patchdef::PatchIniInt(L"FileLingerFree", 24, info.iniPath);
     if (g_max < 1) g_max = 1;
@@ -192,7 +202,14 @@ void Start(const StartInfo& info) {
     uint8_t* blk = (uint8_t*)(b + rBlk);
     uintptr_t* slotAcq = (uintptr_t*)(b + Grva(kVtable) + 0x10);
     const uintptr_t* slotRel = (const uintptr_t*)(b + Grva(kVtable) + 0x28);
-    if (!rBlk || !rSite || siteOff > 11 || memcmp(blk, kBlockBytes, 16) != 0 ||
+    // #anybuild: the block is compared byte by byte except the call's rel32 (kBlockBytes + 4..7), whose target must be kClose
+    // as found on this build; the cmpxchg below then compares the live 16 bytes.
+    alignas(16) uint8_t live[16] = {};
+    const bool addrs = rBlk && rSite && Grva(kClose) && Grva(kAcquire) && Grva(kRelease) && Grva(kVtable) && siteOff == 3;
+    if (addrs) memcpy(live, blk, 16);
+    int32_t callRel = 0;
+    memcpy(&callRel, live + 4, 4);
+    if (!addrs || !BlockMatches(live) || (uintptr_t)(b + rSite + 5 + (intptr_t)callRel) != b + Grva(kClose) ||
         memcmp((void*)(b + Grva(kClose)), kCloseBytes, 16) != 0 ||
         memcmp((void*)(b + Grva(kAcquire)), kAcqBytes, 16) != 0 || memcmp((void*)(b + Grva(kRelease)), kRelBytes, 16) != 0 ||
         *slotAcq != b + Grva(kAcquire) || *slotRel != b + Grva(kRelease) || ((uintptr_t)blk & 15) != 0 ||
@@ -234,8 +251,8 @@ void Start(const StartInfo& info) {
     VirtualProtect(slotAcq, 8, old, &old);
     // 2) the E8 rel32 at kSite, inside one aligned 16-byte cmpxchg
     alignas(16) LONG64 cmp[2], nw[2];
-    memcpy(cmp, kBlockBytes, 16);
-    memcpy(nw, kBlockBytes, 16);
+    memcpy(cmp, live, 16);
+    memcpy(nw, live, 16);
     const int32_t r32 = (int32_t)rel;
     memcpy((uint8_t*)nw + siteOff + 1, &r32, 4);
     bool ok = false;

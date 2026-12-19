@@ -1001,11 +1001,20 @@ void Start(const StartInfo& info) {
     g_cfg.topApi = std::clamp(I(L"ReplayProfTopApi", 25), 0, 100);
     g_cfg.api = I(L"ReplayProfApi", 1) ? 1 : 0;
     g_want = g_cfg.mode == 1 ? 1 : 0;
-    if (!g_known) {
-        g_log("RPF: unknown game build - replay profiler off");
+    uint32_t miss = 0;
+    int nMiss = 0;
+    // #anybuild: kTokNames (replayprof_names.h) only labels the table rows; RpfTable counts a row that is not the v2.02 handler
+    // but lies in Nioh3.exe .text as the engine's, so the table check holds on any build.
+    const bool sites = Grva(kRvaTable) && Grva(kRvaLoopLea) && Grva(kRvaLoopRet) && Grva(kRvaWaitCall) && Grva(kRvaWaitRet) &&
+                       Grva(kRvaSubLea) && Grva(kRvaRepLea) && Grva(kRvaGfx);
+    const bool sitesOk = gamerva::SitesOk(g_known, "replayprof.cpp", &miss, &nMiss);
+    if (!sitesOk || !sites) {
+        g_log("RPF: replay profiler not started on this game build - %s",
+              !sitesOk ? gamerva::SitesWhy(g_known, miss, nMiss) : "a dispatcher address was not found by byte pattern");
         PSkip_UnknownBuild("EngineFix", "ReplayProf", "ReplayProf");  // #169438
         return;
     }
+    if (!g_known) g_log("RPF: other game build - dispatcher, table and sub-replay sites found by pattern, layout checked before install");
     InitializeCriticalSection(&g_cs);
     ModRange((const void*)&RpTok, g_selfLo, g_selfHi);
     if (HANDLE h = CreateThread(nullptr, 0, Thread, nullptr, 0, nullptr)) {

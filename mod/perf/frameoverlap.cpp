@@ -1364,11 +1364,14 @@ void Start(const StartInfo& info) {
     // B6 (7D9C24 PagePool page ops) waits for TAIL N by default: overlapping it with frame N's replay corrupted / freed data frame N
     // still replays (fo8 lag tests); 0 = unsafe overlap (diagnosis only), 1 = B4 + B6 wait
     g_ppWaitTail = std::clamp((int)GetPrivateProfileIntW(L"Tuning", L"FO_PPWait", 2, info.iniPath), 0, 2);
-    if (!info.knownBuild) {
-        FLOG("FO: not installed (unknown build; the sites are v2.02)");
+    uint32_t miss = 0;
+    int nMiss = 0;
+    if (!gamerva::SitesOk(info.knownBuild, "frameoverlap.cpp", &miss, &nMiss)) {  // #anybuild
+        FLOG("FO: not installed on this game build - %s", gamerva::SitesWhy(info.knownBuild, miss, nMiss));
         PSkip_UnknownBuild("EngineFix", "FO frame overlap", "FrameOverlap");  // #169438
         return;
     }
+    if (!info.knownBuild) FLOG("FO: other game build - sites, token handlers and vtable slots found by pattern, all checked before install");
     const uintptr_t b = info.base;
     g_base = b;
     bool ok = true;

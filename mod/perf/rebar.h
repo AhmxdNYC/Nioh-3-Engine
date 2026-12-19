@@ -30,7 +30,7 @@ struct StartInfo {
     const wchar_t* iniPath = nullptr;     // [General] ReBarNotice, [Debug] Tour / VirtualPad, [Profiler] MemStats / VSForceSysUpload
     const wchar_t* markerPath = nullptr;  // Nioh3EngineFix.rebarnotice (written after the toast was shown)
     uintptr_t base = 0;                   // Nioh3.exe image base
-    bool knownBuild = false;              // v2.02: the engine's D3D12 device is read for the adapter LUID
+    bool knownBuild = false;              // 3.00.02 or (gamerva::SitesOk) any DLC2 build: the engine's D3D12 device is read for the adapter LUID
     const char* wine = nullptr;           // wine_get_version() or nullptr
 };
 

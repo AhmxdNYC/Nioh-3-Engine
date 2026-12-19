@@ -247,18 +247,26 @@ bool Start(const StartInfo& info) {
     g_log = info.log;
     if (!g_log || !info.iniPath || !info.base) return false;
     if (GetPrivateProfileIntW(L"Profiler", L"DrawSubmitCount", 0, info.iniPath) != 1) return false;
-    if (!info.knownBuild) {
-        g_log("DSC: v2.02 only - not installed");
+    uint32_t miss = 0;
+    int nMiss = 0;
+    if (!gamerva::SitesOk(info.knownBuild, "dsubcount.cpp", &miss, &nMiss)) {  // #anybuild
+        g_log("DSC: not installed on this game build - %s", gamerva::SitesWhy(info.knownBuild, miss, nMiss));
         PSkip_UnknownBuild("EngineFix", "DSC DrawSubmit counter", "DrawSubmitCount");  // #169782
         return false;
     }
+    if (!info.knownBuild) g_log("DSC: other game build - DrawEmit / DrawSubmit found by pattern, checked byte by byte");
     const uintptr_t b = info.base;
+    if (!Grva(kSite) || !Grva(kSubmit)) {
+        g_log("DSC: DrawEmit -> DrawSubmit call or DrawSubmit not found on this build - not installed");
+        PSkip_Note("DSC", "DrawSubmitCount");
+        return false;
+    }
     const uint8_t* site = (const uint8_t*)(b + Grva(kSite));
     int32_t rel;
     memcpy(&rel, site + 1, 4);
     const bool siteOk = site[0] == 0xE8 && (uintptr_t)site + 5 + (intptr_t)rel == b + Grva(kSubmit);
     if (!siteOk || memcmp((const void*)(b + Grva(kSubmit)), kSubmitHead, sizeof kSubmitHead) != 0) {
-        g_log("DSC: DrawEmit -> DrawSubmit call 1EAA5C or DrawSubmit 1D2F60 differ from v2.02 (another mod?) - not installed");
+        g_log("DSC: DrawEmit -> DrawSubmit call 1EAA5C or DrawSubmit 1D2F60 differ from the expected bytes (another mod?) - not installed");
         PSkip_Note("DSC", "DrawSubmitCount");
         return false;
     }

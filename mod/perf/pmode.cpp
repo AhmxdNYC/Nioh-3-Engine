@@ -52,7 +52,7 @@ constexpr int kMaxLines = 200;
 
 void (*g_log)(const char*, ...) = nullptr;
 uint8_t* g_base = nullptr;
-bool g_known = false, g_wine = false, g_started = false;
+bool g_known = false, g_wine = false, g_started = false;  // g_known: #anybuild - the engine fields are readable on this build (Start)
 int g_logMode = 1;  // [Debug] PresentModeLog
 int g_vrr = 0;      // [Latency] VrrPresent, effective: -1 auto, 0 off, 1 on
 bool g_probes = false;
@@ -106,7 +106,8 @@ bool RdP(uintptr_t a, uintptr_t& v) {
 
 int Slot(uint32_t rva) {
     int v = -1;
-    if (g_known && g_base) RdI((uintptr_t)g_base + Grva(rva), v);
+    const uint32_t r = Grva(rva);
+    if (g_known && g_base && r) RdI((uintptr_t)g_base + r, v);
     return v;
 }
 const char* OnOff(int v) { return v == 0 ? "OFF" : v == 1 ? "ON" : "?"; }
@@ -137,7 +138,7 @@ struct Engine {
 // "engine SI 1, present-thread request 1, VSync ON, FG 2" (for the caller lines)
 void EngineText(char* out, size_t n) {
     if (!g_known) {
-        snprintf(out, n, "engine fields n/a (unknown build)");
+        snprintf(out, n, "engine fields n/a (not found on this build)");
         return;
     }
     int pt = 0;
@@ -209,7 +210,7 @@ void CheckMismatch(int64_t now, int si, int vs) {
 }
 
 void EngineSample(int64_t now) {
-    if (!g_known || !g_base) return;
+    if (!g_known || !g_base || !Grva(kRvaGfxDevice)) return;
     uintptr_t dev = 0;
     if (!RdP((uintptr_t)g_base + Grva(kRvaGfxDevice), dev) || dev < 0x10000) return;
     int si = 0;
@@ -403,7 +404,17 @@ bool Wanted() {
 void Start(const StartInfo& si) {
     g_log = si.log;
     g_base = si.base;
-    g_known = si.knownBuild;
+    // #anybuild: the engine fields (GfxDevice, VSync / FG slots; DLC2 layout) on any DLC2 build where they are found by pattern
+    uint32_t miss = 0;
+    int nMiss = 0;
+    g_known = gamerva::SitesOk(si.knownBuild, "pmode.cpp", &miss, &nMiss) && Grva(kRvaGfxDevice) && Grva(kRvaVsync) &&
+              Grva(kRvaFrameGen);
+    if (!g_known)
+        PLOG("PresentMode: engine fields not read on this game build - %s",
+             nMiss || (!si.knownBuild && !gamerva::IsDlc2()) ? gamerva::SitesWhy(si.knownBuild, miss, nMiss)
+                                                             : "an engine field address was not found by byte pattern");
+    else if (!si.knownBuild)
+        PLOG("PresentMode: other game build - engine fields found by pattern");
     g_wine = si.wine != nullptr;
     QueryPerformanceFrequency(&g_freq);
     if (si.iniPath) {
@@ -417,7 +428,7 @@ void Start(const StartInfo& si) {
              "IMMEDIATE/MAILBOX Vulkan present and gamescope composites anyway; notes\\vrr-present.md)", ini, si.wine);
     } else if (g_vrr == -1 && !g_known) {
         g_vrr = 0;
-        PLOG("VrrPresent = -1 (auto) needs the v2.02 VSync slot - off on this build");
+        PLOG("VrrPresent = -1 (auto) needs the game's VSync slot, not found on this build - off");
     } else {
         PLOG("VrrPresent = %d (%s)", ini,
              g_vrr == 1 ? "on: SyncInterval 0 + ALLOW_TEARING on tearing-capable windowed swapchains"

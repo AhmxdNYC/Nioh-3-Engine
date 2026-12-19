@@ -2,11 +2,13 @@
 // Built and run by tests/run_dsubcount_harness.py. Prints ALL OK on success.
 #include <windows.h>
 
+#include <cstdarg>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 
 #include "../../perf/dsubcount.h"
+#include "../../shared/gamerva.h"
 
 static int g_fail = 0;
 #define CHECK(c)                                                    \
@@ -25,7 +27,19 @@ static void Tok3C(uint8_t* p, uint32_t slot, uint32_t stride, uint64_t buf) {
 }
 
 static int g_logs = 0;
-static void Log(const char*, ...) { ++g_logs; }
+static char g_last[256] = "";
+static void Log(const char* f, ...) {
+    ++g_logs;
+    va_list a;
+    va_start(a, f);
+    vsnprintf(g_last, sizeof g_last, f, a);
+    va_end(a);
+}
+static int MissingOne(const char* file, uint32_t* first) {  // #anybuild: one of dsubcount.cpp's addresses not found
+    if (strcmp(file, "dsubcount.cpp") != 0) return 0;
+    if (first) *first = 0x1D2F60;
+    return 1;
+}
 
 int main() {
     alignas(16) uint8_t s[256] = {};
@@ -67,13 +81,32 @@ int main() {
     CHECK(!dsubcount::Start(si));
     CHECK(!dsubcount::Active());
     CHECK(g_logs == 1);
-    // unknown build -> refused
+    CHECK(strstr(g_last, "differ") != nullptr);
+    // pre-DLC2 exe (not 3.00.02, not the DLC2 layout) -> refused by the any-build gate
     si.knownBuild = false;
+    gamerva::g_isDlc2 = false;
     CHECK(!dsubcount::Start(si));
     CHECK(g_logs == 2);
+    CHECK(strstr(g_last, "not installed on this game build") != nullptr && strstr(g_last, "older than 3.00.01") != nullptr);
+    // #anybuild: another DLC2 build (3.00.01) -> past the gate to the byte check (the zeroed fake image then refuses it)
+    gamerva::g_isDlc2 = true;
+    CHECK(!dsubcount::Start(si));
+    CHECK(g_logs == 4);  // "other game build" + "differ"
+    CHECK(strstr(g_last, "differ") != nullptr);
+    // #anybuild: another DLC2 build where an address of dsubcount.cpp is not found by pattern -> skipped with the reason
+    gamerva::g_sitesMissing = &MissingOne;
+    CHECK(!dsubcount::Start(si));
+    CHECK(g_logs == 5);
+    CHECK(strstr(g_last, "not installed on this game build") != nullptr && strstr(g_last, "1D2F60") != nullptr);
+    // the known build ignores IsDlc2 but still checks the per-file table
+    si.knownBuild = true;
+    gamerva::g_isDlc2 = false;
+    CHECK(!dsubcount::Start(si));
+    CHECK(g_logs == 6 && strstr(g_last, "1D2F60") != nullptr);
+    gamerva::g_sitesMissing = nullptr;
     DeleteFileW(ini);
     dsubcount::LogLine();  // not installed: no-op
-    CHECK(g_logs == 2);
+    CHECK(g_logs == 6);
 
     if (g_fail) {
         printf("%d FAILED\n", g_fail);

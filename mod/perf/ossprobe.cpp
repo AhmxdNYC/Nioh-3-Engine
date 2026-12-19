@@ -532,11 +532,14 @@ bool Start(const StartInfo& info) {
     const bool gridHook = gp.hook != gridplan::Hook::None;  // GridFast = 1 hooks 0x4A2E00 on its own (#160086)
     any |= gridHook;
     if (!any) return false;
-    if (!info.knownBuild) {
-        g_log("OSS probe: refused (unknown build; RVAs are v2.02)");
+    uint32_t miss = 0;
+    int nMiss = 0;
+    if (!gamerva::SitesOk(info.knownBuild, "ossprobe.cpp", &miss, &nMiss)) {  // #anybuild
+        g_log("OSS probe: not started on this game build - %s", gamerva::SitesWhy(info.knownBuild, miss, nMiss));
         PSkip_UnknownBuild("EngineFix", "OSS probe", gridHook ? "GridProbe" : nullptr);  // #169438
         return false;
     }
+    if (!info.knownBuild) g_log("OSS probe: other game build - call sites / vtable slots found by pattern, each checked before it is hooked");
     QueryPerformanceFrequency(&g_freq);
     g_qpc0 = Qpc();
     const auto* dos = (const IMAGE_DOS_HEADER*)g_base;

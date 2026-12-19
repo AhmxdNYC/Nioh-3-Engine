@@ -370,11 +370,11 @@ void StartImpl(const StartInfo& info) {
     size_t bytes = (g_end > (uintptr_t)g_base) ? (size_t)(g_end - (uintptr_t)g_base) : 0;
     g_bytesOk = bytes && BytesMatch(g_base, bytes);
     if (!g_bytesOk) {
-        RLOG("%s", "off, render-graph bytes are not v2.02");
+        RLOG("%s", "off, render-graph code not found by pattern or its bytes differ on this build");
         PSkip_Off("EngineFix", "RNT", "NodeTimer");  // #163749
         return;
     }
-    if (!info.knownBuild) RLOG("%s", "bytes match; build flag was off");
+    if (!info.knownBuild) RLOG("%s", "other game build - render-graph code found by pattern, bytes match");
     RLOG("%s", "armed key F11. Set nothing until then. Writes entry+40h only, no code patch.");
     HANDLE th = CreateThread(nullptr, 0, Thread, nullptr, 0, nullptr);
     if (th) CloseHandle(th);

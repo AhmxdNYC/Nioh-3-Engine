@@ -17,7 +17,7 @@ namespace poolopt {
 
 using LogFn = void (*)(const char* fmt, ...);
 
-// Reads INI keys and initializes boot-hook state. Returns true if at least one feature is enabled on a known build
+// Reads INI keys and initializes boot-hook state. Returns true if at least one feature is enabled (any build: hook targets by pattern)
 // and BootTry() should be polled during the decrypt-wait loop.
 bool BootInit(uintptr_t base, const wchar_t* iniPath, bool knownBuild, LogFn log);
 

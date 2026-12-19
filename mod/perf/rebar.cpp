@@ -26,7 +26,7 @@ void (*g_log)(const char*, ...) = nullptr;
 
 std::wstring g_ini, g_marker;
 uintptr_t g_base = 0;
-bool g_known = false;
+bool g_known = false;  // #anybuild: the engine GfxDevice global is readable on this build (Start)
 std::string g_wine;
 int g_notice = 1;         // [General] ReBarNotice
 bool g_testSession = false;   // [Debug] Tour / VirtualPad: hands-free runs, no toast
@@ -248,7 +248,8 @@ DWORD WINAPI Thread(void*) {
 void Start(const StartInfo& info) {
     g_log = info.log;
     g_base = info.base;
-    g_known = info.knownBuild;
+    // #anybuild: the engine device is read on any DLC2 build where GfxDevice is found by pattern (else the DXGI adapter only)
+    g_known = gamerva::SitesOk(info.knownBuild, "rebar.cpp") && Grva(kRvaGfxDevice) != 0;
     if (info.wine) g_wine = info.wine;
     if (!info.iniPath) return;
     g_ini = info.iniPath;
