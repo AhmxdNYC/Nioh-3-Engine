@@ -147,6 +147,21 @@ static inline int N3RushArenaCompPct(uint64_t spawnMax, uint64_t homeMax, int hp
     const uint64_t c = (spawnMax * 100 + want / 2) / want;
     return c < 100 ? 100 : c > 1000 ? 1000 : (int)c;
 }
+// test14 (test13 re-level gave Yoritomo 45692 -> 517120 HP at level 77 -> 91, 03:21:58.864: never write the level again). The base-game HP
+// is predicted from the game's level curve (LevelCurve 0x31428C, the HP formula's only level-dependent term): base = spawned max x
+// curve(own mission level) / curve(this arena's level). 0 = no prediction: a curve value missing, or the base outside 0.1x .. 1.0x of the
+// spawned max (it may only lower the effective HP, at most 10x).
+static inline uint64_t N3RushBaseFromCurve(uint64_t spawnMax, uint64_t curveHome, uint64_t curveArena) {
+    if (!spawnMax || !curveHome || !curveArena || curveHome > curveArena) return 0;
+    const uint64_t b = (uint64_t)((double)spawnMax * (double)curveHome / (double)curveArena + 0.5);
+    return b * 10 < spawnMax || b > spawnMax ? 0 : b;
+}
+// the curve prediction against a base-game HP learned in the boss's own mission: within 10 % = the mapping holds
+static inline int N3RushCurveMatches(uint64_t predicted, uint64_t learned) {
+    if (!predicted || !learned) return 0;
+    const uint64_t d = predicted > learned ? predicted - learned : learned - predicted;
+    return d * 10 <= learned;
+}
 // home max HP seen in the boss's own mission: learn only a fresh boss (full HP) outside a rush, in its own world
 static inline int N3RushHomeLearnOk(int rushSession, int bossWorld, int curWorld, uint64_t cur, uint64_t max) {
     return !rushSession && bossWorld && bossWorld == curWorld && max && cur == max;

@@ -16,11 +16,11 @@ N3T_API int Nioh3Training_RushDebug(char* out, int n) {
     const int toBoss = live ? (int)g_rush_toBoss : 100;
     const int cd = g_cfg_cantdie;
     int k = snprintf(out, (size_t)n,
-        "boss chr %u lvl %d->%d HP %llu/%llu (%d%%) Ki %.0f/%.0f | max HP %llu (own level %s), learned base %llu, health %d%%, hits x%d.%02d\n"
+        "boss chr %u lvl %d->%d HP %llu/%llu (%d%%) Ki %.0f/%.0f | max HP %llu, base-game %llu (%s), health %d%%, hits x%d.%02d\n"
         "boss dmg %d%% | speed %d%% (%s) base %d%% | modifiers %s\n"
         "cancel %d%% cd %dms (%s) | counts: EnemyAI log gate report\n"
         "player HP %llu/%llu | inf health %s | NoDeath %d (now %d) | %s",
-        chr, g_rhp.lvlFrom, g_rhp.lvlTo, hc, hm, hm ? (int)(hc * 100 / hm) : 0, kc, km, (unsigned long long)g_rhp.spawn, g_rhp.own ? "yes" : "NO", (unsigned long long)g_rhp.home,
+        chr, g_rhp.lvlFrom, g_rhp.lvlTo, hc, hm, hm ? (int)(hc * 100 / hm) : 0, kc, km, (unsigned long long)g_rhp.spawn, (unsigned long long)g_rhp.base, g_rhp.src ? g_rhp.src : "-",
         c.hpPct ? c.hpPct : 100, toBoss / 100, toBoss % 100,
         live ? (int)g_rush_byBoss : 100, live ? (int)g_rush_pct : 100, live ? N3RushKindName((int)g_rush_kind) : "-", c.basePct ? c.basePct : 100, live ? "live" : "off",
         gChance, gCd, gOk ? "EnemyAI took it" : "not sent / EnemyAI old",
