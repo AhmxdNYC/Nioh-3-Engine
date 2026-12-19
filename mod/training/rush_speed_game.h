@@ -4,7 +4,8 @@
 //   speed  : PstSpdDetour (ComputeMotionSpeed 134E68) asks RushBossSpeedPct() for the boss slots; 0 = off (the Boss Match 100 % gate).
 //   damage : PstDmgScale (HP damage 329890) asks RushDmgOn() / RushDmgPct(): the player's hits on a rush boss x 100 / health %,
 //            a rush boss's hits on the player x damage %.
-//   cancel : EnemyAI's decide-frame hook armed at stock (ea_access.h EaRushArm), set live with EaRecoveryLive while a rush runs.
+//   cancel : the existing [BossAI] AttackRecoveryPct decide-frame hook (EnemyAI), set live with EaRecoveryLive while a rush runs and
+//            back to the ini value after. Only when that hook is in (AttackRecoveryPct != 100, or RushMoveCancel = 1); else stock.
 // Boss Rematch sends the rush boss's config (Nioh3Training_RushSet) at the run start, per boss and every second; it lapses after
 // N3RUSH_LEASE_MS without a refresh. RushTick (game thread, PstTick 20 Hz) runs the event timer. Not live (no rush, no live boss slot,
 // loading) = stock: speed 100, damage 100, timer reset, decide frame back to the ini value.
@@ -63,7 +64,12 @@ static void RushTick(int live) {
     const int on = lease && c.on && now - (ULONGLONG)lease < N3RUSH_LEASE_MS;
     {   // move cancelling while the run is on (between bosses too; bosses only); want 0 = back to the ini value (AttackRecoveryPct)
         const int want = on && c.recoveryPct != 100 ? c.recoveryPct : 0;
+        static int s_rec_warned;
         if (want != g_rush_rec_on && (EaRecoveryLive(want) || !want)) g_rush_rec_on = want;
+        else if (want && want != g_rush_rec_on && !s_rec_warned) {
+            s_rec_warned = 1;
+            Log("BOSS RUSH move cancelling %d %%: not applied ([BossAI] AttackRecoveryPct hook not installed: set AttackRecoveryPct != 100 or RushMoveCancel = 1)", want);
+        }
     }
     if (!on || !live) {
         if (g_rush_live) Log("BOSS RUSH modifiers: stock (%s)", !on ? "run over" : "no live boss");

@@ -21,8 +21,9 @@ static int g_ea_tmr_set, g_ea_tmr_pct;
 static int g_ea_gt_log_set, g_ea_gt_log;
 static int g_ea_gt_all_set, g_ea_gt_all;
 static int g_ea_gt_inst_set;
-// Boss Rush move cancelling: [BossAI] RushMoveCancel (default 1) arms EnemyAI's decide-frame hook at stock at game start (neutral at
-// 100 %), so a rush can set AttackRecoveryPct live and put it back after. Exports by name: an older EnemyAI simply has none.
+// Boss Rush move cancelling drives the existing [BossAI] AttackRecoveryPct decide-frame hook live and puts the ini value back after.
+// No new patch at game start: the hook is only in when AttackRecoveryPct != 100 already installed it (its own path, EaInstall), or
+// when the player opts in with [BossAI] RushMoveCancel = 1 (default 0: arm at stock). Exports by name: an older EnemyAI has none.
 static int g_ea_rush_arm_set, g_ea_rush_arm;
 static int (*g_ea_rec_live)(int);
 static void EaRushArmNow(void) {
@@ -30,13 +31,15 @@ static void EaRushArmNow(void) {
     if (!m) return;
     int (*arm)(void) = (int (*)(void))GetProcAddress(m, "Nioh3EnemyAI_RecoveryArm");
     g_ea_rec_live = (int (*)(int))GetProcAddress(m, "Nioh3EnemyAI_RecoverySetLive");
-    if (!g_ea_rush_arm) { Log("Boss Rush move cancelling: off ([BossAI] RushMoveCancel = 0)"); return; }
-    if (!arm || !g_ea_rec_live) { Log("Boss Rush move cancelling: EnemyAI.dll too old (no live decide frame)"); return; }
-    Log("Boss Rush move cancelling: decide-frame hook %s", arm() ? "ready (stock until a rush runs)" : "not available (pattern mismatch, see AGGREA)");
+    if (!arm || !g_ea_rec_live) { g_ea_rec_live = 0; Log("Boss Rush move cancelling: EnemyAI.dll too old (no live decide frame)"); return; }
+    const int pct = g_ea_rec_set ? g_ea_rec_pct : 100;
+    if (pct != 100) { Log("Boss Rush move cancelling: drives [BossAI] AttackRecoveryPct (hook installed by it at %d %%)", pct); return; }
+    if (!g_ea_rush_arm) { Log("Boss Rush move cancelling: off (AttackRecoveryPct 100 = hook not installed; [BossAI] RushMoveCancel = 1 arms it at stock)"); return; }
+    Log("Boss Rush move cancelling: AttackRecoveryPct hook %s", arm() ? "armed at stock by RushMoveCancel = 1 (stock until a rush runs)" : "not available (pattern mismatch, see AGGREA)");
 }
 // Boss Rush: the decide-frame pct while a rush runs, or the ini value (AttackRecoveryPct, 100 = stock) after it. 0 = not available.
 static int EaRecoveryLive(int pct) {
-    if (!g_ea_ready || !g_ea_rec_live || !g_ea_rush_arm) return 0;
+    if (!g_ea_ready || !g_ea_rec_live) return 0;  // EaSetLive answers 0 when the AttackRecoveryPct hook is not in
     if (pct <= 0) pct = g_ea_rec_set ? g_ea_rec_pct : 100;
     return g_ea_rec_live(pct);
 }
