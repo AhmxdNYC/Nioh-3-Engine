@@ -7,7 +7,8 @@ found on every DLC2 build by its rvas.json byte pattern. For each of them this c
   3. every ?? is a displacement (memory disp / rel branch target / the global's disp32), checked by disassembly (capstone);
   4. the resolved addresses agree with the byte checks the hooks make before patching: the Ki row call site is 'call KiBarStyle', and the
      UiQuadBuild site is 'mov rax, [rip + g_UiSettings]' (the same global the hook stub reloads);
-  5. the inline RlFind("name", "pattern") scans in rush_speed_game.h (Boss Rush own-level HP: MissionLevel, LevelCurve) are UNIQUE in
+  5. the inline RlFind("name", "pattern"[, why]) scans in rush_speed_game.h (Boss Rush own level: MissionLevel, LevelCurve, and the
+     real-level re-level sequence StatusCtxCtor .. KiRegenRate) are UNIQUE in
      the executable sections of both builds, with displacement-only wildcards (read from the source, so a new one is covered).
 
     py -I tests/rushki_patterns_test.py [DUMP_30002] [DUMP_30001]
@@ -124,7 +125,7 @@ def main():
     for r in SITES:
         check(r in RVAS, "%s %X not in rvas.json" % (SITES[r], r))
     global INLINE
-    INLINE = re.findall(r'RlFind\s*\(\s*"(\w+)"\s*,\s*"([0-9A-Fa-f? ]+)"\s*\)', src)
+    INLINE = re.findall(r'RlFind\s*\(\s*"(\w+)"\s*,\s*"([0-9A-Fa-f? ]+)"\s*(?:,[^)]*)?\)', src)
     check(len(INLINE) >= 2, "rush_speed_game.h: expected the RlFind MissionLevel / LevelCurve patterns, found %d" % len(INLINE))
     if bad:
         return
