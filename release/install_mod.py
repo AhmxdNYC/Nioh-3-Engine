@@ -40,6 +40,7 @@ MODULES = (
     ("TokoyamiWatch", "Mods/TokoyamiWatch/Nioh3TokoyamiWatch.dll"),
     ("Training", "Mods/Training/Nioh3Training.dll"),
     ("CamKi", "Mods/CamKi/Nioh3CamKiProbe.dll"),
+    ("Jumpscare", "Mods/Jumpscare/Nioh3Jumpscare.dll"),
 )
 MODULE_DLL = dict(MODULES)
 # Shipped data beside a module DLL (the module reads it from its own folder).
@@ -57,6 +58,7 @@ MODULE_DATA = {
     "Training": ("Nioh3Training.ini", "Nioh3Training_action_records.tsv", "Nioh3Training_actionsets.tsv",
                  "Nioh3Training_arenas.tsv", "Nioh3Training_bgm.tsv"),
     "CamKi": ("Nioh3CamKiProbe.ini", "manifest.ini"),
+    "Jumpscare": ("manifest.ini",),
 }
 _UAL_SIGS = (b"Ultimate-ASI-Loader", b"IsUltimateASILoader", b"ThirteenAG", "Ultimate ASI Loader".encode("utf-16-le"))
 _GFX_SIGS = (b"OptiScaler", b"reshade.me", b"crosire", b"ReShade64", "ReShade".encode("utf-16-le"), b"SpecialK", b"Special K", b"dxvk", b"vkd3d")

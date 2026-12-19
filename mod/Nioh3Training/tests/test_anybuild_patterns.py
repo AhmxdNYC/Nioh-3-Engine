@@ -30,7 +30,7 @@ ROOTS = [MOD / "src" / "training.c"] + [SRC / d / f for d, f in (
     ("artsproficiency", "artsproficiency.c"), ("bossinsert", "bossinsert.c"), ("darkrealm", "darkrealm.c"),
     ("dpsmeter", "dpsmeter.c"), ("enemyai", "enemyai.c"), ("extraweapons", "extraweapons.c"), ("framemeter", "framemeter.c"),
     ("playerlog", "playerlog.c"), ("soulcores", "crouchcancel.c"), ("soulcores", "soulcores.cpp"), ("stylemeter", "stylemeter.c"),
-    ("tokoyamiwatch", "tokoyamiwatch.c"), ("weather", "weather.c"))]
+    ("tokoyamiwatch", "tokoyamiwatch.c"), ("weather", "weather.c"), ("jumpscare", "jumpscare.c"))]
 RVAS = {int(e["rva"], 16): e for e in json.loads((MOD / "rvas.json").read_text(encoding="utf-8"))["rvas"]}
 a = sys.argv[1:]
 DUMPS = {

@@ -44,6 +44,7 @@ static const GrDef k_grdefs[] = {
     {0x139904, GRV_CODE, "48 83 EC 28 8B 02 48 83 C1 08 48 C1 E0 04 48 8D 54 24 30 48 03 C8 E8 ?? ?? ?? ?? 8B 44 24 30 48 83 C4 28 C3 83 39 01 75 08 8B 49 08", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x1399B0, GRV_CODE, "40 53 48 83 EC 20 83 A1 08 01 00 00", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x1613D8, GRV_CODE, "02 0F 92 C0 C3 CC CC CC 48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 48 8B 59 20 8B F2 48 8B F9 4C 8B 5B", 8, 0x0, 0, 0, 0, ""},  // frame_meter_game.h
+    {0x19BB08, GRV_CODE, "48 8B C4 48 89 58 08 48 89 70 10 48 89 78 18 4C 89 60 20 55 41 56 41 57 48 8D 68 C1 48 81 EC C0 00 00 00 4C", 0, 0x0, 0, 0, 0, ""},  // jumpscare_game.h
     {0x1CD7CD, GRV_CODE, "48 8B 05 ?? ?? ?? ?? 44 38 A0 68 03 00 00 0F 84 ?? ?? ?? ??", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x1CEA08, GRV_CODE, "40 53 48 83 EC 20 48 8B D9 48 85 C9 74 36 48 8B 01 48 8B 50", 0, 0x0, 0, 0, 0, ""},  // training.c
     {0x2086D4, GRV_CODE, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 07 8A 80 DC 01 00 00 C3 C3", 0, 0x0, 0, 0, 0, ""},  // training.c
@@ -291,6 +292,7 @@ static const GrDef k_grdefs[] = {
     {0x44BAE44, GRV_GLOBAL, "89 0D ?? ?? ?? ?? C3 CC CC CC CC CC CC CC CC CC 89 0D ?? ??", 0, 0x118FB60, 2, 6, 0, ""},  // training.c
     {0x45B9E30, GRV_GLOBAL, "48 8B 05 ?? ?? ?? ?? 48 8B 80 58 02 00 00 C3 CC 48 8B C1 C3", 0, 0x465AC, 3, 7, 0, ""},  // frame_meter_game.h, soul_core_swap_game.h, training.c
     {0x45B9E40, GRV_GLOBAL, "48 8B 05 ?? ?? ?? ?? 8B DA 8B F1 49 8B F8 48 8B 0D ?? ?? ?? ?? 48 8B 10 48 8B 09 8B 52 64 E8 ?? ?? ?? ?? 45 33 F6 48 85 C0 74 0D F7 40 40 00 10 00 00 0F 85 ?? ?? ?? ?? 44 8A 47 4A", 0, 0x8FD27, 3, 7, 0, ""},  // training.c
+    {0x45B9E50, GRV_GLOBAL, "4C 8B 3D ?? ?? ?? ?? 48 8B CF F3 44", 0, 0x84A09, 3, 7, 0, ""},  // jumpscare_game.h
     {0x45B9E58, GRV_GLOBAL, "4C 8B 3D ?? ?? ?? ?? 48 8B F9 0F 29", 0, 0x43D09, 3, 7, 0, ""},  // training.c
     {0x45B9E60, GRV_GLOBAL, "48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 85 C0 74 73 44 38 A0", 0, 0xA030E, 3, 7, 0, ""},  // training.c
     {0x45BA21C, GRV_GLOBAL, "8B 15 ?? ?? ?? ?? 83 FA 0A 75 1A 48 8B 03 83 88", 0, 0x227B79, 2, 6, 0, ""},  // training.c

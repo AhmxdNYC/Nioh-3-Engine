@@ -53,6 +53,8 @@
 #include "../../common/site_hooks.h"  // step 4a: Common owns 3B3A28 and the 56529C chain (TASK #195642)
 #include "../../common/game_read.h"  // ActorCtrl / GameRead for every header below (rewrite M8 follow-up #158766)
 #include "../../common/game_readers.h"  // gap-2 readers: PlayerChar, stage, GameState, SeqState, ActorByHandle (section 3.5 step 1)
+#include "../../common/boss_spawn.h"  // shared with Nioh3Jumpscare: resources, CreateDynamic + team fix, owner pick, delete / fade, actor HP
+#include "../../common/scene_read.h"  // shared with Weather / Nioh3Jumpscare: online / co-op and event-scene checks
 #include "../../training/dr_access.h"  // step 4c: DarkRealm objects live in Nioh3DarkRealm.dll
 #include "../../training/bi_access.h"  // TASK #195783: boss insert lives in Nioh3BossInsert.dll
 #include "../../training/sc_access.h"  // TASK #195806: soul-core swap lives in Nioh3SoulCores.dll

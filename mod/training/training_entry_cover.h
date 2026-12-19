@@ -347,7 +347,7 @@ static void ByTick(void) {
         if (!ByNear(pos, g_tr.bp, g_cfg_by_radius)) continue;
         { int d = 0; while (d < g_by_ndel && g_by_del[d] != a) ++d; if (d < g_by_ndel) continue; }
         if (g_cfg_by_remove && g_by_ndel < BY_MAX) {
-            int ok = 1; __try { ((void (*)(uint64_t))GrFn(0x2BF7E8))(a); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; g_cfg_by_remove = 0; }
+            int ok = 1; __try { ActorDelete(a); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; g_cfg_by_remove = 0; }
             if (ok) { g_by_removed++; g_by_del[g_by_ndel++] = a; Log("BYSTANDER removed actor %p handle %08X pos %.0f %.0f %.0f: native delete 2BF7E8 for the Practice arena session", (void*)a, *(uint32_t*)a, pos[0], pos[1], pos[2]); continue; }
             Log("BYSTANDER delete faulted, PracticeBystanderRemove off: holding instead");
         }

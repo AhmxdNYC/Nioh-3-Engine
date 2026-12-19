@@ -1,5 +1,5 @@
 // Offline loader smoke (#162900). Run from a staged fake game root holding this exe, Nioh3Engine.asi, Common/Core.dll,
-// stub dlls for ColorFilters/Diagnostics/FramePacing/Streaming/FpsShaders/EngineFix/DarkRealm/BossInsert/SoulCores/EnemyAI/StyleMeter/FrameMeter/ExtraWeapons/ArtsProficiency/PlayerLog/TokoyamiWatch/Training/CamKi (BossRematch missing on purpose).
+// stub dlls for ColorFilters/Diagnostics/FramePacing/Streaming/FpsShaders/EngineFix/DarkRealm/BossInsert/SoulCores/EnemyAI/StyleMeter/FrameMeter/ExtraWeapons/ArtsProficiency/PlayerLog/TokoyamiWatch/Training/CamKi/Jumpscare (BossRematch missing on purpose).
 // Expects in Nioh3Engine.log: those modules loaded with init 7, BossRematch missing.
 // "dbl": leftover root Nioh3ColorFilters.asi, Nioh3Diagnostics.asi, Nioh3FramePacing.asi, Nioh3Streaming.asi, Nioh3FpsShaders.asi, Nioh3Training.asi, Nioh3StyleMeter.asi, Nioh3FrameMeter.asi and Nioh3CamKiProbe.asi are skipped once each (TASK #196308).
 #undef NDEBUG
@@ -184,7 +184,7 @@ int main(int argc, char** argv) {
                           "SoulCores loaded + init (7)", "EnemyAI loaded + init (7)", "StyleMeter loaded + init (7)",
                           "FrameMeter loaded + init (7)", "DpsMeter loaded + init (7)", "ExtraWeapons loaded + init (7)",
                           "ArtsProficiency loaded + init (7)", "PlayerLog loaded + init (7)", "TokoyamiWatch loaded + init (7)",
-                          "Training loaded + init (7)", "CamKi loaded + init (7)", "done: 20 of 21 modules loaded"};
+                          "Training loaded + init (7)", "CamKi loaded + init (7)", "Jumpscare loaded + init (7)", "done: 21 of 22 modules loaded"};
     const char* want_dbl[] = {"Core API v2", "EngineFix loaded + init (7)", "BossRematch missing",
                               "DarkRealm loaded + init (7)", "BossInsert loaded + init (7)",
                               "SoulCores loaded + init (7)", "EnemyAI loaded + init (7)",
@@ -200,7 +200,7 @@ int main(int argc, char** argv) {
                               "Weather loaded + init (7)",
                               "DpsMeter loaded + init (7)", "ExtraWeapons loaded + init (7)", "ArtsProficiency loaded + init (7)",
                               "PlayerLog loaded + init (7)", "TokoyamiWatch loaded + init (7)",
-                              "done: 11 of 21 modules loaded"};
+                              "Jumpscare loaded + init (7)", "done: 12 of 22 modules loaded"};
     int bad = 0;
     if (mmode) {
         const bool kept = GetFileAttributesW(order31.c_str()) != INVALID_FILE_ATTRIBUTES;
@@ -252,7 +252,7 @@ int main(int argc, char** argv) {
                                  "Delta missing (Mods\\Delta\\Delta.dll), skipped", "Eps off ([Mods] Eps=0)",
                                  "FaultMod Nioh3Mod_Init faulted (0xC0000005), left loaded",
                                  "Zeta loaded from manifest + init (7)", "CamKi loaded + init (7)",
-                                 "done: 23 of 26 modules loaded (3 from manifests)"};
+                                 "done: 24 of 27 modules loaded (3 from manifests)"};
         for (auto w : want_mf)
             if (s.find(w) == std::string::npos) { printf("FAIL missing '%s'\n", w); ++bad; }
         if (s.find("CamKi loaded") > s.find("Twin loaded")) { puts("FAIL manifest mods must load after the built-ins"); ++bad; }

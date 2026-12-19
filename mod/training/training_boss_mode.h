@@ -63,7 +63,7 @@ static uint64_t FindWrapper(uint32_t id) { uint64_t cm = CharMgr(); return cm ? 
 static struct { int active; uint32_t id; int v0, diff, await; uint32_t seq; uint64_t actor; DWORD t0, last, since; } g_bm;
 // ActorByHandle lives in common/game_readers.h (gap 2).
 // live-object death predicate 4892A8 (the tail of 7E11F0 / Duel::IsAliveBoss); a dynamic boss (CreateDynamic handle) has no registered wrapper, so use the actor table
-static int ActorInTable(uint64_t x) { uint64_t cur[1024]; int n = Actors(cur, 1024); for (int i = 0; i < n; ++i) if (cur[i] == x) return 1; return 0; }
+// ActorInTable / ActorHp live in common/boss_spawn.h.
 static int BossAliveSensor(uint32_t id) { uint64_t a;
     if (g_bm.await) { if (!g_bm.actor && g_newSeq != g_bm.seq && g_newH == id) g_bm.actor = g_newActor; if (!g_bm.actor) return -1; a = ActorInTable(g_bm.actor) ? g_bm.actor : 0;
         if (!a) { a = ActorByHandle(id); if (a) { g_bm.actor = a; Log("BBM form kept: handle %u actor %p", id, (void*)a); } else return -1; } }
@@ -123,10 +123,6 @@ static void BossKilledNow(uint64_t a, const char* why) {
     }
     GaugeHideOnKill(a, why);
     if (ended) FakeGaugeHide("boss mode end");  // no-op when the kill-hide above already took the bar down
-}
-static __attribute__((noinline)) int ActorHp(uint64_t a, uint64_t* cur, uint64_t* max) {  // Character::GetHpRate parts: [[actor+0x3A0]+0x58] / [+0x50]
-    uint64_t h = 0; *cur = *max = 0; if (!a) return 0;
-    __try { if (!Rd64(a + 0x3A0, &h) || !h) return 0; return Rd64(h + 0x58, cur) && Rd64(h + 0x50, max); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
 static __attribute__((noinline)) void BossTick(void) {
     if (!g_bm.active) { g_db_act = 0; g_fin_live = 0; return; }

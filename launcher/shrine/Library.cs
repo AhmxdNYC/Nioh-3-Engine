@@ -160,7 +160,7 @@ namespace Shrine {
         static readonly HashSet<string> FirstPartySideMods = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
             "Weather", "ColorFilters", "CamKi",
             "StyleMeter", "DpsMeter", "FrameMeter",
-            "BossRematch", "Training", "SoulCores", "ExtraWeapons"
+            "BossRematch", "Training", "SoulCores", "ExtraWeapons", "Jumpscare"
         };
 
         static readonly Dictionary<string, string[]> FirstPartySubPacks = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase) {
@@ -173,7 +173,8 @@ namespace Shrine {
             { "BossRematch",  new[] { "subpack:combat", "Combat & Practice" } },
             { "Training",     new[] { "subpack:combat", "Combat & Practice" } },
             { "SoulCores",    new[] { "subpack:combat", "Combat & Practice" } },
-            { "ExtraWeapons", new[] { "subpack:combat", "Combat & Practice" } }
+            { "ExtraWeapons", new[] { "subpack:combat", "Combat & Practice" } },
+            { "Jumpscare",    new[] { "subpack:combat", "Combat & Practice" } }
         };
 
         // Human-readable display names & descriptions for built-in Layout-2 modules that do not ship a manifest.ini.
@@ -192,7 +193,8 @@ namespace Shrine {
             { "StyleMeter", "Style Meter" },
             { "DpsMeter", "DPS Meter" },
             { "ExtraWeapons", "Extra Weapons" },
-            { "CamKi", "Camera Customization" }
+            { "CamKi", "Camera Customization" },
+            { "Jumpscare", "Jumpscare" }
         };
 
         // Display name of a first-party module folder (EngineFix -> "Nioh 3 Engine Fix"), or null.
@@ -216,7 +218,8 @@ namespace Shrine {
             { "StyleMeter", "Live combat style rank & combo grade HUD" },
             { "DpsMeter", "Real-time damage per second & fight breakdown overlay" },
             { "ExtraWeapons", "Additional weapon equip slots & quick-swap support" },
-            { "CamKi", "Camera distance, FOV/lens, angle, floor margin & lock-on speed" }
+            { "CamKi", "Camera distance, FOV/lens, angle, floor margin & lock-on speed" },
+            { "Jumpscare", "Off by default. Rare surprise: a pack of random bosses appears around you during normal play" }
         };
 
         static string PackSlug(string name) {

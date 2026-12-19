@@ -59,6 +59,7 @@ BUILTIN_INI_FOLDERS = {
     "nioh3artsproficiency": os.path.join("Mods", "ArtsProficiency"),
     "nioh3playerlog": os.path.join("Mods", "PlayerLog"),
     "nioh3tokoyamiwatch": os.path.join("Mods", "TokoyamiWatch"),
+    "nioh3jumpscare": os.path.join("Mods", "Jumpscare"),
 }
 
 MANIFEST_KEYS = [
