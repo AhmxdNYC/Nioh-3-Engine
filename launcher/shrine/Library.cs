@@ -1554,6 +1554,8 @@ namespace Shrine {
         // Auto-import NIOH3-Plugin-Loader packs (e.g. Nioh3_ModSuite_v1.0.0-beta1.zip payload/plugins/ or extracted plugins folder)
         // into plugins\ with DLLs parked .shrine-off and companion .ini/.json/assets copied safely!
         public string ImportPluginPack(string path) {
+            // BodyPartMask v1.1 plugin alone: Mod Forge applies outfit masks itself, the plugin is not installed
+            if (BodyPartMasks.LooksLikePluginDrop(path)) throw new IOException(BodyPartMasks.PluginNotNeeded);
             string owned = null;
             string plugDirSrc = PluginPackRoot(path, out owned);
             try {

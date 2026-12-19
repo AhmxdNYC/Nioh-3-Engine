@@ -3028,6 +3028,12 @@ namespace Shrine {
                 bool plugIsPlug = BodyPartMasks.LooksLikePluginDrop(plugZip) && BodyPartMasks.LooksLikePluginDrop(plugDir)
                     && BodyPartMasks.LooksLikePluginDrop(Path.Combine(plugDir, "BodyPartMask.dll"));
                 bool plugNotSkin = !lib.LooksLikeSkinPack(plugZip) && !lib.LooksLikeSkinPack(plugDir);
+                string plugRefused = null;
+                try { lib.ImportPluginPack(plugZip); } catch (IOException ex) { plugRefused = ex.Message; }
+                Check(lib.LooksLikePluginPack(plugZip) && plugRefused == BodyPartMasks.PluginNotNeeded
+                      && !File.Exists(Path.Combine(g, "plugins", "BodyPartMask.dll" + Library.Parked)) && !File.Exists(Path.Combine(g, "plugins", "BodyPartMask.dll"))
+                      && !File.Exists(Path.Combine(g, "plugins", "Your-Mod-BodyPartMask.ini")),
+                      "Dropping the BodyPartMask v1.1 plugin installs nothing and says Mod Forge applies masks itself");
 
                 // An outfit using v1.1 Keys, shipping the plugin's files next to its own mask (the layout players copy)
                 string kZip = Path.Combine(temp, "mask-keys.zip");
