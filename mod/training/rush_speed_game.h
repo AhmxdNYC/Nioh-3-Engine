@@ -410,15 +410,16 @@ static void RushTick(int live) {
         return;
     }
     if (paused != g_rush_paused) { g_rush_paused = paused; Log("BOSS RUSH speed: %s (game %s)", paused ? "held" : "running", paused ? "paused" : "resumed"); }
-    if (paused) RushKiTick(1, g_rush_st.kind, now >= g_rush_st.tempoAt, (int)g_rush_pct);  // the Ki bar colour holds with the event
+    if (paused) RushKiTick(1, N3RushShownKind(&g_rush_st, now), now >= g_rush_st.tempoAt, (int)g_rush_pct);  // the Ki bar colour holds with the event
     if (paused) return;  // the event and its speed stay as they are; the clock above does not move
     int hp = -1;  // lowest live boss HP % (enrage); unknown = no enrage
     for (int s = 0; s < N3T_SLOTS; ++s)
         if (g_bv_live[s].live && g_bv_live[s].hm) { const int p = (int)(g_bv_live[s].hc * 100 / g_bv_live[s].hm); if (hp < 0 || p < hp) hp = p; }
     const int was = g_rush_st.kind;
     const int pct = N3RushStep(&c, &g_rush_st, now, hp);
-    InterlockedExchange(&g_rush_pct, pct); InterlockedExchange(&g_rush_kind, g_rush_st.kind);
-    RushKiTick(1, g_rush_st.kind, now >= g_rush_st.tempoAt, pct);  // the boss Ki bar's colour follows the event (rush_kicolor_calc.h)
+    const int shown = N3RushShownKind(&g_rush_st, now);  // ramp: the colour switches at the start of a ramp (in and out)
+    InterlockedExchange(&g_rush_pct, pct); InterlockedExchange(&g_rush_kind, shown);
+    RushKiTick(1, shown, now >= g_rush_st.tempoAt, pct);  // the boss Ki bar's colour follows the event (rush_kicolor_calc.h)
     RushHpTick(&c, (DWORD)real);  // test11: real max HP (base-game x tier)
     InterlockedExchange(&g_rush_toBoss, g_rhp.act && g_rhp.comp > 100 ? g_rhp.comp : 100); InterlockedExchange(&g_rush_byBoss, c.dmgPct);  // user 02:24: the player's hits never cut; test13: x comp on an arena-levelled boss
     if (!g_rush_live) { for (int w = 0; w < 2; ++w) { g_rush_tally_n[w] = 0; g_rush_tally_raw[w] = 0; g_rush_tally_out[w] = 0; }
@@ -431,5 +432,7 @@ static void RushTick(int live) {
     static ULONGLONG s_tallyAt; if (!s_tallyAt || s_tallyAt > now + 30000) s_tallyAt = now + 30000;  // first tick / clock restarted
     if (now >= s_tallyAt) { s_tallyAt = now + 30000; RushTallyLog("last 30 s"); }  // test13: raw vs applied while the fight runs, not only at its end
     if (g_rush_st.kind != was && InterlockedIncrement(&g_rush_logs) <= 200)
-        Log("BOSS RUSH speed: %s -> %s, boss speed %d %% (boss HP %d %%)", N3RushKindName(was), N3RushKindName(g_rush_st.kind), pct, hp);
+        Log("BOSS RUSH speed: %s -> %s, boss speed %d %% now, target %d %%, ramp %d ms in / %d ms out inside a %llu ms phase (boss HP %d %%)", N3RushKindName(was),
+            N3RushKindName(g_rush_st.kind), pct, g_rush_st.kind ? g_rush_st.target : N3RushScaled(&c, 100), g_rush_st.kind ? g_rush_st.rampMs : 0, g_rush_st.kind ? g_rush_st.rampMs : 0,
+            g_rush_st.kind ? (unsigned long long)(g_rush_st.until - g_rush_st.start) : 0ull, hp);
 }

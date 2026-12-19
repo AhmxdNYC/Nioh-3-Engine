@@ -11,6 +11,8 @@ typedef struct N3RushState {
     uint32_t rng;
     int inited;
     int bag[5];                                     // rhythm2: events left in this round's bag, by kind (N3R_FAST .. N3R_TEMPO)
+    uint64_t start;                                 // ramp: the event's start
+    int rampMs, target;                             // ramp: in / out length (inside the phase), the event's held speed %
 } N3RushState;
 
 // True when the config changes nothing about speed (the hook is then not needed).
@@ -26,6 +28,7 @@ static inline int N3RushRange(N3RushState* s, int lo, int hi) { return hi <= lo 
 static inline void N3RushReset(N3RushState* s, uint32_t seed) {
     s->kind = N3R_NONE; s->last = N3R_NONE; s->pct = 100; s->next = s->until = s->tempoAt = s->odCoolUntil = 0; s->rng = seed ? seed : 0x9E3779B9u; s->inited = 0;
     for (int i = 0; i < 5; ++i) s->bag[i] = 0;
+    s->start = 0; s->rampMs = 0; s->target = 100;
 }
 // Chance of the next check (enrage included). hpPct < 0 = boss HP unknown (no enrage).
 static inline int N3RushChance(const N3RushCfg* c, int hpPct) {
@@ -129,6 +132,42 @@ static inline int N3RushPickNot(const N3RushCfg* c, uint32_t r, int odReady, int
     const int k = N3RushPick(&x, r, odReady);
     return k != N3R_NONE ? k : N3RushPick(c, r, odReady);
 }
+// ramp (user 11:40 AM 'speed changes snap instantly'): every faster / slower / overdrive phase eases in from normal speed and back out to
+// it INSIDE its own length (the phase durations stay): 600 .. 1000 ms each way, overdrive 400 ms (still sudden), at most half the phase.
+// Ease-in-out = smoothstep (3x^2 - 2x^3): monotonic, ends exactly on the target, never past it. The tempo shift keeps its instant flip.
+#define N3RUSH_RAMP_MIN_MS 600
+#define N3RUSH_RAMP_MAX_MS 1000
+#define N3RUSH_RAMP_OD_MS 400
+// smoothstep from a to b at x / len (x clamped to 0 .. len); integer, rounded; always between a and b
+static inline int N3RushEase(int a, int b, int64_t x, int64_t len) {
+    if (len <= 0 || x >= len) return b;
+    if (x <= 0) return a;
+    const int64_t P = 1000000;                       // fixed point
+    const int64_t u = x * P / len;                   // 0 .. P
+    const int64_t e = u * u / P * (3 * P - 2 * u) / P;  // smoothstep, 0 .. P
+    const int64_t v = (int64_t)a * P + (int64_t)(b - a) * e;
+    const int r = (int)((v >= 0 ? v + P / 2 : v - P / 2) / P);
+    const int lo = a < b ? a : b, hi = a < b ? b : a;
+    return r < lo ? lo : r > hi ? hi : r;
+}
+// the ramp length for an event of ms: overdrive 400, else 600 .. 1000 (rand), at most ms / 2
+static inline int N3RushRampLen(int kind, int ms, uint32_t r) {
+    int len = kind == N3R_OD ? N3RUSH_RAMP_OD_MS : N3RUSH_RAMP_MIN_MS + (int)(r % (uint32_t)(N3RUSH_RAMP_MAX_MS - N3RUSH_RAMP_MIN_MS + 1));
+    if (kind == N3R_TEMPO || ms <= 0) return 0;
+    return len > ms / 2 ? ms / 2 : len;
+}
+// speed at time now inside an event [start, until) that holds target, from / back to normal (all already scaled and clamped)
+static inline int N3RushRampPct(int normal, int target, uint64_t start, uint64_t until, int rampMs, uint64_t now) {
+    if (rampMs <= 0 || now >= until || now < start) return now >= until ? normal : target;
+    if (now < start + (uint64_t)rampMs) return N3RushEase(normal, target, (int64_t)(now - start), rampMs);
+    if (now + (uint64_t)rampMs > until) return N3RushEase(normal, target, (int64_t)(until - now), rampMs);
+    return target;
+}
+// the kind the Ki bar / HUD show: the event from the start of its ramp in, normal from the start of its ramp out
+static inline int N3RushShownKind(const N3RushState* s, uint64_t now) {
+    if (s->kind == N3R_NONE || s->rampMs <= 0) return s->kind;
+    return now + (uint64_t)s->rampMs > s->until ? N3R_NONE : s->kind;
+}
 // Speed of an event (relative to normal speed), then scaled by basePct and clamped.
 static inline int N3RushScaled(const N3RushCfg* c, int evPct) { return N3RushClampSpeed((int)((long long)c->basePct * evPct / 100)); }
 // One step (game thread, ~20 Hz). Returns the boss speed % to apply now. c must be sanitized; hpPct = lowest live rush boss HP % or -1.
@@ -147,7 +186,7 @@ static inline int N3RushStep(const N3RushCfg* c, N3RushState* s, uint64_t now, i
         else if (k == N3R_SLOW) ms = N3RushRange(s, c->slowMinMs, c->slowMaxMs);
         else if (k == N3R_OD) ms = N3RushRange(s, c->odMinMs, c->odMaxMs);
         else if (k == N3R_TEMPO) { ms = c->tempoSlowMs + c->tempoFastMs; s->tempoAt = now + (uint64_t)c->tempoSlowMs; }
-        if (k != N3R_NONE) { s->kind = k; s->until = now + (uint64_t)ms; }
+        if (k != N3R_NONE) { s->kind = k; s->until = now + (uint64_t)ms; s->start = now; s->rampMs = N3RushRampLen(k, ms, N3RushRand(s)); }
         else s->next = now + N3RushNormalMs(c, s, hpPct);
     }
     int ev = 100;
@@ -155,7 +194,9 @@ static inline int N3RushStep(const N3RushCfg* c, N3RushState* s, uint64_t now, i
     else if (s->kind == N3R_SLOW) ev = c->slowPct;
     else if (s->kind == N3R_OD) ev = c->odPct;
     else if (s->kind == N3R_TEMPO) ev = now < s->tempoAt ? c->tempoSlowPct : c->tempoFastPct;
-    return s->pct = N3RushScaled(c, ev);
+    s->target = N3RushScaled(c, ev);
+    if (s->kind == N3R_NONE || s->kind == N3R_TEMPO) return s->pct = s->target;
+    return s->pct = N3RushRampPct(N3RushScaled(c, 100), s->target, s->start, s->until, s->rampMs, now);
 }
 // The event clock: real time that stands still while the game is paused (the mod menu's pause, the F9 freeze, the game's own pause),
 // so no event starts, ends or runs down while nothing moves. A long gap (a hitch) counts as at most 1 s.

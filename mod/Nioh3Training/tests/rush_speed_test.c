@@ -24,9 +24,9 @@ int main(void) {
         CHECK(N3RushSanitize(&c) && !N3RushSpeedStock(&c));
         N3RushReset(&st, 99);
         uint64_t t = 0, start = 0, end = 0, next = 0;
-        for (t = 0; t < 20000 && !start; t += 50) if (N3RushStep(&c, &st, t, -1) == 130) start = t;
+        for (t = 0; t < 20000 && !start; t += 50) { N3RushStep(&c, &st, t, -1); if (st.kind != N3R_NONE) start = t; }  // ramp: the phase starts with its ramp
         CHECK(start >= N3RUSH_NORMAL_MIN_MS && start <= N3RUSH_BREATHER_MAX_MS + 50 && st.kind == N3R_FAST);  // rhythm2: one normal window (4.5 .. 10 s, breather <= 13 s) (6 .. 12 s)
-        for (; t < 30000 && !end; t += 50) if (N3RushStep(&c, &st, t, -1) == 100) end = t;
+        for (; t < 30000 && !end; t += 50) { N3RushStep(&c, &st, t, -1); if (st.kind == N3R_NONE) end = t; }
         CHECK(end - start >= 1500 && end - start <= 3050 && st.kind == N3R_NONE);
         for (; t < 40000 && !next; t += 50) if (N3RushStep(&c, &st, t, -1) != 100) next = t;
         CHECK(next - end >= N3RUSH_NORMAL_MIN_MS - 50 && next - end <= N3RUSH_BREATHER_MAX_MS + 50);  // no check during the event, a fresh gap after it
@@ -251,6 +251,62 @@ int main(void) {
             CHECK(ev[2] * 100 >= 10 * tot && ev[3] * 100 >= 10 * tot && alt * 100 <= 90 * pairs);
             CHECK(winsAll * 100 >= 75 * wins);                          /* each kind turns up within about a bag */
         }
+    }
+    {   /* ramp (user 11:40 AM): eases inside the phase, monotonic, reaches the target, never overshoots, the cap holds */
+        CHECK(N3RushEase(100, 160, 0, 800) == 100 && N3RushEase(100, 160, 800, 800) == 160 && N3RushEase(100, 160, 400, 800) == 130);
+        CHECK(N3RushEase(108, 76, 0, 700) == 108 && N3RushEase(108, 76, 700, 700) == 76 && N3RushEase(100, 160, 5, 0) == 160);
+        for (int a = 50; a <= 170; a += 17)
+            for (int b = 50; b <= 170; b += 13)
+                for (int len = 1; len <= 1000; len += 111) {
+                    int prev = a, mono = 1, inside = 1;
+                    for (int x = 0; x <= len; ++x) {
+                        const int v = N3RushEase(a, b, x, len);
+                        if (b >= a ? v < prev : v > prev) mono = 0;
+                        if (v < (a < b ? a : b) || v > (a < b ? b : a)) inside = 0;
+                        prev = v;
+                    }
+                    CHECK(mono && inside && prev == b);
+                }
+        CHECK(N3RushRampLen(N3R_OD, 5000, 7) == N3RUSH_RAMP_OD_MS && N3RushRampLen(N3R_TEMPO, 3600, 7) == 0 && N3RushRampLen(N3R_FAST, 1000, 7) <= 500);
+        for (uint32_t r = 0; r < 2000; r += 7) { const int l = N3RushRampLen(N3R_SLOW, 9000, r); CHECK(l >= N3RUSH_RAMP_MIN_MS && l <= N3RUSH_RAMP_MAX_MS); }
+        /* the real stepper, Nightmare-like: every event keeps its length, ramps in and out inside it, monotonic in each ramp, never past the
+           target or the 170 % cap, the target held between the ramps, and the Ki bar kind switches at the start of each ramp */
+        N3RushCfg c; memset(&c, 0, sizeof c);
+        c.size = (int)sizeof c; c.version = N3RUSH_VERSION; c.on = 1; c.hpPct = 100; c.dmgPct = 100; c.recoveryPct = 100;
+        c.chancePct = 55; c.enrageAddPct = 25; c.enrageHpPct = 40; c.basePct = 116;
+        c.fastW = 62; c.fastPct = 150; c.fastMinMs = 6000; c.fastMaxMs = 10000; c.slowW = 12; c.slowPct = 70; c.slowMinMs = 6000; c.slowMaxMs = 9000;
+        c.odW = 11; c.odPct = 170; c.odMinMs = 4000; c.odMaxMs = 6000; c.odCoolMs = 32000;
+        c.tempoSlowPct = 70; c.tempoSlowMs = 1200; c.tempoFastPct = 140; c.tempoFastMs = 2400;
+        CHECK(N3RushSanitize(&c));
+        int events = 0, bad = 0, overCap = 0, held = 0, shownOk = 1, lenOk = 1, odRamp = 0;
+        for (uint32_t seed = 1; seed <= 20; ++seed) {
+            N3RushState st; N3RushReset(&st, seed * 7717u);
+            int prevKind = N3R_NONE, prevPct = N3RushScaled(&c, 100); uint64_t es = 0;
+            for (uint64_t t = 0; t < 600000; t += 10) {
+                const int p = N3RushStep(&c, &st, t, 100 - (int)(t / 6000));
+                if (p > N3RUSH_SPEED_MAX || p < N3RUSH_SPEED_MIN) ++overCap;
+                if (st.kind != prevKind) {
+                    if (st.kind != N3R_NONE) { ++events; es = t; if (st.kind == N3R_OD && st.rampMs == N3RUSH_RAMP_OD_MS) ++odRamp; }
+                    else {
+                        const uint64_t d = t - es;
+                        if (prevKind == N3R_OD ? (d < 4000 || d > 6010) : (d < 6000 || d > 10010)) lenOk = 0;  /* phase lengths unchanged */
+                    }
+                    prevKind = st.kind; prevPct = p; continue;
+                }
+                if (st.kind == N3R_NONE) { prevPct = p; continue; }
+                const int normal = N3RushScaled(&c, 100), tgt = st.target;
+                const int lo = normal < tgt ? normal : tgt, hi = normal < tgt ? tgt : normal;
+                if (p < lo || p > hi) ++bad;                                         /* never past the target */
+                const uint64_t in = t - st.start, out = st.until - t;
+                if (in < (uint64_t)st.rampMs) { if (tgt >= normal ? p < prevPct : p > prevPct) ++bad; }       /* monotonic in */
+                else if (out < (uint64_t)st.rampMs) { if (tgt >= normal ? p > prevPct : p < prevPct) ++bad; } /* monotonic out */
+                else { if (p != tgt) ++bad; else ++held; }                           /* the target reached and held */
+                if (N3RushShownKind(&st, t) != (out < (uint64_t)st.rampMs ? N3R_NONE : st.kind)) shownOk = 0;
+                prevPct = p;
+            }
+        }
+        printf("ramp: %d events, %d held steps, %d bad, over cap %d, overdrive 400 ms ramps %d\n", events, held, bad, overCap, odRamp);
+        CHECK(events > 500 && bad == 0 && overCap == 0 && held > 0 && shownOk && lenOk && odRamp > 0);
     }
     printf("rush_speed_test: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
