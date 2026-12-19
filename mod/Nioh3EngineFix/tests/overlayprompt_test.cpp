@@ -110,7 +110,7 @@ int main() {
         State s; Inputs in = Fresh(); in.shown = true;
         CHECK(ShowAt(s, in, 0, 5000) == 0 && s.phase == Phase::Done);
         State s2; Inputs off = Fresh(); off.pauseHint = 0;
-        CHECK(ShowAt(s2, off, 0, 5000) != 0 && s2.phase == Phase::Showing);
+        CHECK(ShowAt(s2, off, 16, 5000) >= 16 + kSettleMs && s2.phase == Phase::Showing);
     }
     // v2.0.16 one-time migration: unanswered + PauseHint 0 -> shipped 2; answered or already on -> unchanged
     {
