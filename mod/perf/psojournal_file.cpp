@@ -167,6 +167,197 @@ void OpenJournal(ID3D12Device* dev) {
         (double)g_end / 1048576.0, (double)(Qpc() - t0) * g_qpcMs, g_full ? " - FULL, nothing new is journaled" : "");
 }
 
+// ---- migration at the boot gate (journal v2 files from the quiet gate that opened inside the boot list) --------------------
+std::atomic<int> g_migState{0};
+HANDLE g_migDoneEvent = nullptr;
+std::atomic<uint32_t> g_migRecs{0}, g_migShaders{0};
+namespace {
+std::atomic<bool> g_migWanted{false};
+std::unordered_set<Key, KeyHash> g_migShDrop;  // writer thread only: shader blobs the migration removed
+struct Pending {
+    Item it;
+    ULONGLONG since;
+};
+std::vector<Pending> g_pending;  // writer thread only: PSO records waiting for a removed shader to be journaled again
+constexpr ULONGLONG kPendingMs = 30000;
+
+Key ToKey(const gate::K& k) { return Key{k.a, k.b}; }
+
+void MigDone() {
+    g_migState = 2;
+    if (g_migDoneEvent) SetEvent(g_migDoneEvent);
+}
+
+// Rewrites the journal without the PSO records the engine created before the gate (kBoot: boot-list descs, made in every
+// launch) and without the shader blobs no kept record uses. Root signatures are kept. The new file is written next to the
+// old one and renamed over it; the index (g_fileSh / g_fileRs / g_fileRecIds), the hook-side known sets and the prewarm
+// list are rebuilt to match. Any failure keeps the old file (its boot-list records stay; the prewarm skips them anyway).
+void Migrate() {
+    if (g_file == INVALID_HANDLE_VALUE) return;
+    const int64_t t0 = Qpc();
+    std::unordered_set<Key, KeyHash> drop;
+    AcquireSRWLockShared(&g_lock);
+    for (const Key& id : g_fileRecIds) {
+        auto it = g_rec.find(id);
+        if (it != g_rec.end() && (it->second & kBoot)) drop.insert(id);
+    }
+    ReleaseSRWLockShared(&g_lock);
+    if (drop.empty()) {
+        LOG("journal: no boot-list records in it (nothing to migrate)");
+        return;
+    }
+    // index every chunk of the file
+    struct At {
+        uint64_t off;
+        uint32_t len;
+        uint64_t sum;
+    };
+    std::vector<gate::Chunk> ch;
+    std::vector<At> at;
+    std::vector<uint8_t> buf;
+    for (uint64_t off = kHeaderSize; off + 16 <= g_end;) {
+        uint32_t hd[4];
+        if (!ReadAt(g_file, off, hd, 16)) break;
+        uint64_t sum;
+        memcpy(&sum, hd + 2, 8);
+        gate::Chunk c;
+        c.tag = hd[0];
+        const uint32_t len = hd[1];
+        if (off + 16 + len > g_end || len < 16) break;
+        if (c.tag == kTagPso) {
+            buf.resize(len);
+            if (!ReadAt(g_file, off + 16, buf.data(), len)) break;
+            const Key id = Hash128(buf.data(), len);
+            c.key = {id.a, id.b};
+            c.drop = drop.count(id) != 0;
+            gate::RecordShaders(buf.data(), len, c.sh);
+        } else {
+            Key k;
+            if (!ReadAt(g_file, off + 16, &k, 16)) break;
+            c.key = {k.a, k.b};
+        }
+        ch.push_back(std::move(c));
+        at.push_back({off, len, sum});
+        off += 16 + len;
+    }
+    const size_t nDrop = gate::PlanCompact(ch);
+    // write the kept chunks to <journal>.tmp; the new index is built on the way
+    const std::wstring tmp = g_path + L".tmp";
+    HANDLE out = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (out == INVALID_HANDLE_VALUE) {
+        LOG("journal migration: cannot create %ls (error %lu) - boot-list records stay (the prewarm skips them)", tmp.c_str(),
+            GetLastError());
+        return;
+    }
+    LowIo(out);
+    std::unordered_map<Key, Loc, KeyHash> nSh, nRs;
+    std::unordered_set<Key, KeyHash> nRec;
+    std::vector<Key> shGone;
+    Header h{};
+    bool ok = ReadAt(g_file, 0, &h, sizeof h);
+    std::vector<uint8_t> wb;
+    wb.insert(wb.end(), reinterpret_cast<uint8_t*>(&h), reinterpret_cast<uint8_t*>(&h) + sizeof h);
+    uint64_t wOff = 0, nEnd = kHeaderSize;
+    for (size_t i = 0; ok && i < ch.size(); ++i) {
+        const Key k = ToKey(ch[i].key);
+        if (ch[i].drop) {
+            if (ch[i].tag == kTagShader) shGone.push_back(k);
+            continue;
+        }
+        const size_t o = wb.size();
+        wb.resize(o + 16 + at[i].len);
+        ok = ReadAt(g_file, at[i].off, wb.data() + o, 16 + at[i].len);
+        const Loc l{nEnd + 16, at[i].len, at[i].sum};
+        if (ch[i].tag == kTagShader) nSh.emplace(k, l);
+        else if (ch[i].tag == kTagRootSig) nRs.emplace(k, l);
+        else if (ch[i].tag == kTagPso) nRec.insert(k);
+        nEnd += 16 + at[i].len;
+        if (ok && wb.size() >= (1u << 20)) {
+            ok = WriteAll(out, wOff, wb.data(), wb.size());
+            wOff += wb.size();
+            wb.clear();
+        }
+    }
+    if (ok && !wb.empty()) ok = WriteAll(out, wOff, wb.data(), wb.size());
+    if (ok) ok = FlushFileBuffers(out) != 0;
+    CloseHandle(out);
+    if (!ok) {
+        LOG("journal migration: writing %ls failed (error %lu) - boot-list records stay (the prewarm skips them)", tmp.c_str(),
+            GetLastError());
+        DeleteFileW(tmp.c_str());
+        return;
+    }
+    const uint64_t before = g_end;
+    CloseHandle(g_file);
+    g_file = INVALID_HANDLE_VALUE;
+    const bool moved = MoveFileExW(tmp.c_str(), g_path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+    const DWORD moveErr = moved ? 0 : GetLastError();
+    if (!moved) DeleteFileW(tmp.c_str());
+    g_file = CreateFileW(g_path.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
+                         nullptr);
+    if (g_file == INVALID_HANDLE_VALUE) {
+        LOG("journal migration: cannot reopen %ls (error %lu) - journal off for this session", g_path.c_str(), GetLastError());
+        g_full = true;
+        return;
+    }
+    LowIo(g_file);
+    if (!moved) {
+        LOG("journal migration: renaming over %ls failed (error %lu) - boot-list records stay (the prewarm skips them)",
+            g_path.c_str(), moveErr);
+        return;
+    }
+    // the new file is in place: its index, the known sets and the prewarm list follow it
+    AcquireSRWLockExclusive(&g_idxLock);
+    g_fileSh.swap(nSh);
+    g_fileRs.swap(nRs);
+    g_fileRecIds.swap(nRec);
+    ReleaseSRWLockExclusive(&g_idxLock);
+    g_end = nEnd;
+    g_fileBytes = nEnd;
+    AcquireSRWLockExclusive(&g_lock);
+    for (const Key& k : shGone) g_shKnown.erase(k);  // a runtime PSO using one of them journals it again
+    for (const Key& id : drop) {
+        auto it = g_rec.find(id);
+        if (it != g_rec.end()) it->second &= (uint8_t)~kKnown;
+    }
+    ReleaseSRWLockExclusive(&g_lock);
+    g_migShDrop.insert(shGone.begin(), shGone.end());
+    size_t kept = 0;
+    for (auto& r : g_startRecs)
+        if (!drop.count(Hash128(r.data(), r.size()))) g_startRecs[kept++].swap(r);
+    g_startRecs.resize(kept);
+    g_fileRecs = (uint32_t)g_fileRecIds.size();
+    g_shaders = (uint32_t)g_fileSh.size();
+    g_rootSigs = (uint32_t)g_fileRs.size();
+    g_migRecs = (uint32_t)nDrop;
+    g_migShaders = (uint32_t)shGone.size();
+    g_full = g_fileRecIds.size() >= kMaxRecords || g_end >= g_cfg.maxBytes;
+    LOG("journal migrated (the boot gate came from the game's boot list): %zu boot-list PSO records and %zu shader blobs only "
+        "they used removed, %.1f -> %.1f MB, %zu runtime PSOs kept, in %.0f ms%s",
+        nDrop, shGone.size(), (double)before / 1048576.0, (double)nEnd / 1048576.0, g_fileRecIds.size(),
+        (double)(Qpc() - t0) * g_qpcMs, g_full ? " - still FULL" : "");
+}
+
+// a PSO record that uses a shader the migration removed, not journaled again yet: wait for it (another thread may be
+// copying it right now); true = write now
+bool ShadersReady(const Item& it) {
+    if (it.tag != kTagPso || g_migShDrop.empty()) return true;
+    std::vector<gate::K> sh;
+    if (!gate::RecordShaders(it.data.data(), it.data.size(), sh)) return true;
+    for (const gate::K& k : sh) {
+        const Key key = ToKey(k);
+        if (g_migShDrop.count(key) && !g_fileSh.count(key)) return false;
+    }
+    return true;
+}
+}  // namespace
+
+void RequestMigration() {
+    if (g_migState.exchange(1) != 0) return;
+    g_migWanted = true;
+    SetEvent(g_qEvent);
+}
+
 void WriteItem(const Item& it, std::vector<uint8_t>& wbuf) {
     if (g_file == INVALID_HANDLE_VALUE) return;
     AcquireSRWLockExclusive(&g_idxLock);
@@ -231,12 +422,54 @@ DWORD WINAPI WriterMain(LPVOID) {
     std::vector<Item> batch;
     for (;;) {
         WaitForSingleObject(g_qEvent, 500);
+        if (g_migWanted.exchange(false)) {  // the gate: before any runtime record is appended
+            Flush(wbuf);
+            try {
+                Migrate();
+            } catch (...) {
+                LOG("journal migration: out of memory - boot-list records stay (the prewarm skips them)");
+            }
+            MigDone();
+        }
         AcquireSRWLockExclusive(&g_qLock);
         batch.swap(g_q);
         g_qBytes = 0;
         ReleaseSRWLockExclusive(&g_qLock);
-        for (const Item& it : batch) {
+        // records held back for a removed shader first (retried every pass; given up after kPendingMs)
+        const ULONGLONG now = GetTickCount64();
+        uint64_t resolved = 0;
+        for (size_t i = 0; i < g_pending.size();) {
+            bool done = ShadersReady(g_pending[i].it);
+            if (done) {
+                try {
+                    WriteItem(g_pending[i].it, wbuf);
+                } catch (...) {
+                    g_dropped.fetch_add(1);
+                }
+            } else if (now - g_pending[i].since >= kPendingMs) {
+                done = true;
+                g_dropped.fetch_add(1);
+                AcquireSRWLockExclusive(&g_lock);
+                auto f = g_rec.find(g_pending[i].it.key);
+                if (f != g_rec.end()) f->second &= (uint8_t)~kKnown;
+                ReleaseSRWLockExclusive(&g_lock);
+            }
+            if (done) {
+                g_pending[i] = std::move(g_pending.back());
+                g_pending.pop_back();
+                ++resolved;
+            } else {
+                ++i;
+            }
+        }
+        uint64_t held = 0;
+        for (Item& it : batch) {
             try {
+                if (!ShadersReady(it)) {
+                    g_pending.push_back({std::move(it), now});
+                    ++held;
+                    continue;
+                }
                 WriteItem(it, wbuf);
             } catch (...) {
                 g_dropped.fetch_add(1);
@@ -244,7 +477,7 @@ DWORD WINAPI WriterMain(LPVOID) {
             if (wbuf.size() >= (1u << 20)) Flush(wbuf);
         }
         Flush(wbuf);
-        g_done.fetch_add(batch.size());
+        g_done.fetch_add(batch.size() - held + resolved);
         batch.clear();
         batch.shrink_to_fit();
     }

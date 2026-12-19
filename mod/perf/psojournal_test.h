@@ -12,5 +12,8 @@ bool WaitBootForTest(unsigned long ms);
 bool WaitPrewarmForTest(unsigned long ms);
 bool WaitPlReadyForTest(unsigned long ms);  // the PL library is open (or PL decided it is off)
 bool WaitPlDoneForTest(unsigned long ms);   // PL closed at the boot gate (library written when it grew)
+// hook this slot as the game's PreloadPSOLoadRequest::Execute (the boot-gate signal) instead of scanning the exe; call
+// before the device is reported
+bool BootListHookForTest(void** slot);
 
 }  // namespace pj

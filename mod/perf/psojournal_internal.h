@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "d3dpso.h"
+#include "psojournal_gate_calc.h"
 
 #define LOG(...)                                  \
     do {                                          \
@@ -43,7 +44,7 @@ constexpr size_t kMaxBlob = 16u << 20;         // a shader / root signature larg
 constexpr size_t kMaxRecord = 64u << 10;
 constexpr size_t kMaxStream = 64u << 10;
 constexpr size_t kMaxQueueBytes = 32u << 20;
-constexpr uint32_t kMaxRecords = 16384;
+constexpr uint32_t kMaxRecords = 32768;  // 2026-12-18: 16384 -> 32768 (runtime PSOs only now; the boot list is migrated out)
 constexpr size_t kMaxRsPtrs = 65536;
 constexpr size_t kMaxRecKeys = 200000;
 constexpr uint32_t kGameMainPtr = 0x4759910, kGm58A = 0x592;  // DLC2: GameMain*, level-load window byte (+8)
@@ -72,6 +73,7 @@ struct Cfg {
     uint32_t keepMax = 4096;    // PJ_KeepMax: prewarmed PSOs held for the hand-over
     int pl = 0;                 // PL: 0 off, 1 boot pipeline library, 2 installed + off (boot timing line only)
     uint64_t plMaxBytes = 1024ull << 20;  // PL_MaxMB: largest library written
+    gate::Cfg gate;             // boot gate (psojournal_gate_calc.h): quietMs mirrors quietMs above
 };
 extern Cfg g_cfg;
 extern volatile uint32_t g_pjhSwitch;  // PJH live switch (menu row): 1 = hand prewarmed PSOs to the engine's creates
@@ -107,7 +109,9 @@ struct KeyHash {
 };
 
 // hook-side knowledge (g_lock): what is in the journal or queued, what the engine created in this session
-constexpr uint8_t kKnown = 1, kCreated = 2, kEngine = 4;  // kCreated: by the engine or the prewarm; kEngine: by the engine
+// kCreated: by the engine or the prewarm; kEngine: by the engine; kBoot: by the engine before the boot gate (made in every
+// launch: never journaled, never prewarmed, and dropped from the journal when the gate came from the game's own list)
+constexpr uint8_t kKnown = 1, kCreated = 2, kEngine = 4, kBoot = 8;
 extern SRWLOCK g_lock;
 extern std::unordered_set<Key, KeyHash> g_shKnown, g_rsKnown;
 extern std::unordered_map<const void*, Key> g_rsPtr;
@@ -270,6 +274,29 @@ void OnBootDone();
 // ---- boot gate + prewarm (psojournal_prewarm.cpp) --------------------------------------------------------------------
 DWORD WINAPI GateMain(LPVOID);
 DWORD WINAPI PrewarmMain(LPVOID);
+extern std::atomic<int> g_gateReason;     // gate::Reason once the gate opened (0 before)
+extern std::atomic<int64_t> g_gateQpc;    // QPC of the gate
+extern std::atomic<uint32_t> g_pwBoot;    // prewarm: journal records the engine made before the gate (skipped)
+
+// ---- the game's boot-list request: the real end of the boot list (psojournal_bootlist.cpp) ---------------------------
+extern std::atomic<int> g_blPhase;        // 0 not seen (or not hooked), 1 Execute running, 2 returned with the done byte set
+extern std::atomic<bool> g_blHooked;      // Execute's vtable slot is hooked
+extern std::atomic<int64_t> g_blStartQpc, g_blEndQpc;
+extern std::atomic<uint64_t> g_blCreates;  // engine PSO creates while Execute ran
+struct BootListCounts {
+    bool ok = false;                       // read at Execute's return
+    uint32_t gfx = 0, cs = 0, gfxDone = 0, csDone = 0;
+};
+extern BootListCounts g_blCounts;          // written once before g_blPhase = 2
+extern char g_blWhy[160];                  // install result (log / status)
+void BootListInstall();                    // OnDevice, first device, synchronously (before the game queues the request)
+bool BootListInstallAt(void** slot);       // tests: hook this slot instead of the game's
+
+// ---- journal migration at the gate (psojournal_file.cpp, writer thread) ---------------------------------------------
+extern std::atomic<int> g_migState;       // 0 none, 1 requested, 2 done (or nothing to do / failed)
+extern HANDLE g_migDoneEvent;              // set when g_migState = 2 (the prewarm waits for it)
+extern std::atomic<uint32_t> g_migRecs, g_migShaders;  // records / shader blobs removed
+void RequestMigration();                   // the gate thread, gate from the game's list
 
 }  // namespace detail
 }  // namespace pj

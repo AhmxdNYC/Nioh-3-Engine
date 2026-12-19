@@ -7,7 +7,9 @@ PJ through psoswap's observe-only D3D12CreateDevice IAT hook, as in the mod; sam
 ..\..\tools\msvc\setup_x64.bat) into %TEMP%\nioh3_pjtest (PJ_TEST_OUT overrides) and runs six "launches" against one
 journal folder: rec (journal), warm (prewarm; descs below PJ equal the engine's), again (no growth), then on copies:
 trunc (cut tail), badsh (corrupt shader chunk), build (other exe stamp -> new journal), hand / handoff (PJH = 1 / 2:
-prewarmed PSOs handed to the engine's creates, or kept but not handed); the PL launches; then pjoff / pj2h / pjdef
+prewarmed PSOs handed to the engine's creates, or kept but not handed); blrec / blmig / plbl (the boot gate from the
+game's own boot list: gate at its return, old boot-list records migrated out, PL stores the whole list); the PL launches;
+then pjoff / pj2h / pjdef
 (#159687: PJ = 0 + PJH = 1 is off, PJ = 2 + PJH = 1 has no hand-over, no keys = PJ 1 + PJH 1).
 Must end "ALL PJ CHECKS OK".
 Scratch defaults to %TEMP% (PJ_TEST_OUT overrides; D: is the stress case). #160246 root cause of the random "writer idle" /
@@ -34,7 +36,7 @@ if not setup.exists():  # git worktree: the portable toolchain lives in the main
 pre = ('call "%s" >nul && ' % setup) if setup.exists() else ""
 cmd = pre + (
     'cl /nologo /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE '
-    '"{t}" "{s}\\..\\..\\perf\\psojournal.cpp" "{s}\\..\\..\\perf\\psojournal_ser.cpp" "{s}\\..\\..\\perf\\psojournal_file.cpp" "{s}\\..\\..\\perf\\psojournal_pl.cpp" "{s}\\..\\..\\perf\\psojournal_prewarm.cpp" "{s}\\..\\..\\perf\\psoswap.cpp" "{s}\\..\\..\\perf\\skipfx_ini.cpp" "{s}\\..\\..\\perf\\vrs_capture.cpp" /Fo"{o}\\\\" /Fe"{o}\\pj_harness.exe" '
+    '"{t}" "{s}\\..\\..\\perf\\psojournal.cpp" "{s}\\..\\..\\perf\\psojournal_ser.cpp" "{s}\\..\\..\\perf\\psojournal_file.cpp" "{s}\\..\\..\\perf\\psojournal_pl.cpp" "{s}\\..\\..\\perf\\psojournal_prewarm.cpp" "{s}\\..\\..\\perf\\psojournal_bootlist.cpp" "{s}\\..\\..\\perf\\psoswap.cpp" "{s}\\..\\..\\perf\\skipfx_ini.cpp" "{s}\\..\\..\\perf\\vrs_capture.cpp" /Fo"{o}\\\\" /Fe"{o}\\pj_harness.exe" '
     '/link d3d12.lib dxgi.lib d3dcompiler.lib kernel32.lib user32.lib'
 ).format(o=OUT, s=EfSrc(ROOT), t=ROOT / "tests" / "pj_harness.cpp")
 r = subprocess.run('cmd /s /c "' + cmd + '"', capture_output=True, text=True)
@@ -132,6 +134,28 @@ for m in ("hand", "handoff"):
     shutil.rmtree(d, ignore_errors=True)
     shutil.copytree(base, d)
     run(m, d)
+
+# ---- boot gate from the game's own boot list (2026-12-18, ../../perf/psojournal_gate_calc.h) ---------------------------------
+# blrec: fresh journal, gate only at the list's return; blmig: the rec journal (3 records) where the list now makes 2 of
+# them -> migrated out with the shader only they used; plbl: PL stores the whole list (quiet pause inside it).
+d = OUT / "blrec"
+shutil.rmtree(d, ignore_errors=True)
+d.mkdir()
+run("blrec", d)
+d = OUT / "blmig"
+shutil.rmtree(d, ignore_errors=True)
+shutil.copytree(base, d)
+run("blmig", d)
+jm = journal(d)
+mtags = [struct.pack("<I", t).decode() for _, t, _ in chunks(jm.read_bytes())] if jm else []
+print("  migrated chunks:", " ".join(mtags))
+if mtags.count("PSO1") != 2 or mtags.count("SHDR") != 3 or mtags.count("RSIG") != 2:
+    fails += 1
+    print("FAIL migrated journal: want 2 PSO1 (the runtime stream + the new compute), 3 SHDR, 2 RSIG")
+d = OUT / "plbl"
+shutil.rmtree(d, ignore_errors=True)
+d.mkdir()
+run("plbl", d)
 
 # ---- PL (boot pipeline library, 1.7.46) ------------------------------------------------------------------------------------
 M64 = (1 << 64) - 1
