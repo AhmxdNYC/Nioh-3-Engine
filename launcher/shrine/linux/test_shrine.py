@@ -1941,6 +1941,93 @@ class LaunchWithTests(Base):
         self.assertEqual(len(calls), 2)
         self.assertEqual(steam, [1])
 
+    def test_steam_style_words_become_env(self):
+        lm = self.lm
+        # The reported line: Faugus with a Steam-style env word and %command%.
+        cmd = lm.split_env(["faugus-launcher", "--game", "nioh-3", "WINEDLLOVERRIDES=dinput8=n,b", "%command%"])
+        self.assertEqual(cmd.argv, ["faugus-launcher", "--game", "nioh-3"])
+        self.assertEqual(cmd.env, {"WINEDLLOVERRIDES": "dinput8=n,b"})
+        self.assertEqual(cmd.notes, [lm.STEAM_TOKEN_NOTE])
+        # Leading words (also typed into the Program box), any case of %command%, words after it stay arguments.
+        cmd = lm.split_env(["DXVK_HUD=fps", "MANGOHUD=1", "lutris", "lutris:rungame/nioh-3", "%COMMAND%", "X=1", "-dx"])
+        self.assertEqual(cmd.argv, ["lutris", "lutris:rungame/nioh-3", "X=1", "-dx"])
+        self.assertEqual(cmd.env, {"DXVK_HUD": "fps", "MANGOHUD": "1"})
+        # Options, URLs, paths and bad names never count as env words; an empty value does.
+        words = ["heroic", "--opt=x", "heroic://launch?a=b", "/x=y", "1A=2", "A-B=1", "=v", "E="]
+        cmd = lm.split_env(words)
+        self.assertEqual(cmd.argv, words[:-1])
+        self.assertEqual((cmd.env, cmd.notes), ({"E": ""}, []))
+
+    def test_dll_override_merge(self):
+        lm = self.lm
+        m = lm.merge_dll_override
+        self.assertEqual(m(None), "dinput8=n,b")
+        self.assertEqual(m(""), "dinput8=n,b")
+        self.assertEqual(m("d3d11=n;"), "d3d11=n;dinput8=n,b")
+        self.assertEqual(m("winmm,version=n,b"), "winmm,version=n,b;dinput8=n,b")
+        for kept in ("dinput8=n,b", "dinput8=b", "d3d9,DInput8.dll=n", "dinput8=", "x=n; dinput8 =n"):
+            self.assertEqual(m(kept), kept)
+        C = lm.LaunchConfig
+        self.assertEqual(lm.env_changes(C()), {})
+        cfg = C(method="custom", argv=[self.prog])
+        self.assertEqual(lm.env_changes(cfg, {}), {"WINEDLLOVERRIDES": "dinput8=n,b"})
+        self.assertEqual(lm.env_changes(cfg, {"WINEDLLOVERRIDES": "d3d11=n"}), {"WINEDLLOVERRIDES": "d3d11=n;dinput8=n,b"})
+        self.assertEqual(lm.env_changes(cfg, {"WINEDLLOVERRIDES": "dinput8=b"}), {})
+        cfg = C(method="custom", argv=[self.prog, "WINEDLLOVERRIDES=dinput8=b", "FOO=bar"])
+        self.assertEqual(lm.env_changes(cfg, {"WINEDLLOVERRIDES": "x=n"}), {"WINEDLLOVERRIDES": "dinput8=b", "FOO": "bar"})
+        cfg = C(method="custom", argv=[self.prog, "WINEDLLOVERRIDES=winmm=n,b"])
+        self.assertEqual(lm.env_changes(cfg, {}), {"WINEDLLOVERRIDES": "winmm=n,b;dinput8=n,b"})
+
+    def test_reported_faugus_line_launches_with_env(self):
+        lm = self.lm
+        bindir = os.path.join(self.tmp, "bin")
+        os.makedirs(bindir)
+        fake = os.path.join(bindir, "faugus-launcher")
+        write(fake, b"#!/bin/sh\n")
+        os.chmod(fake, 0o755)
+        # Saved the way 2.0.15 saved it: the words are kept as typed and the rule applies at launch.
+        cfg = lm.from_fields("custom", fake, "--game nioh-3 WINEDLLOVERRIDES=dinput8=n,b %command%", "")
+        self.assertEqual(cfg.argv, [fake, "--game", "nioh-3", "WINEDLLOVERRIDES=dinput8=n,b", "%command%"])
+        lm.save(self.settings, cfg)
+        cfg = lm.load(self.settings)
+        calls = []
+        with mock.patch.dict(os.environ, {"KEEP_ME": "1"}):
+            os.environ.pop("WINEDLLOVERRIDES", None)
+            lm.launch(cfg, lambda: None, is_running=lambda: False, popen=lambda argv, **kw: calls.append((argv, kw)))
+            f = lm.to_fields(cfg)
+        argv, kw = calls[0]
+        self.assertEqual(argv, [fake, "--game", "nioh-3"])
+        self.assertIs(kw["shell"], False)
+        self.assertEqual(kw["env"]["WINEDLLOVERRIDES"], "dinput8=n,b")
+        self.assertEqual(kw["env"]["KEEP_ME"], "1")
+        self.assertTrue(f["ok"])
+        self.assertTrue(f["status"].startswith("env: WINEDLLOVERRIDES=dinput8=n,b / runs: " + shlex.quote(fake) + " --game nioh-3"))
+        self.assertIn("%command% is only for Steam launch options; removed.", f["status"])
+        self.assertIn("program faugus-launcher, arguments --game <id>", f["hint"])
+        # The arguments box shows what the player typed, not the rewritten line.
+        self.assertIn("%command%", f["args"])
+        # Without any player env, the override is still added; an env word typed in the Program box also works.
+        calls.clear()
+        with mock.patch.dict(os.environ, {"WINEDLLOVERRIDES": "d3d11=n"}):
+            cfg2 = lm.from_fields("custom", "MANGOHUD=1", shlex.quote(fake) + " --game nioh-3", "")
+            self.assertIsNone(lm.validate(cfg2))
+            lm.launch(cfg2, lambda: None, popen=lambda argv, **kw: calls.append((argv, kw)))
+            self.assertIn("env: MANGOHUD=1 WINEDLLOVERRIDES='d3d11=n;dinput8=n,b' / runs: ", lm.describe(cfg2))
+        self.assertEqual(calls[0][0], [fake, "--game", "nioh-3"])
+        self.assertEqual((calls[0][1]["env"]["WINEDLLOVERRIDES"], calls[0][1]["env"]["MANGOHUD"]),
+                         ("d3d11=n;dinput8=n,b", "1"))
+        self.assertIn("Pick the program", lm.validate(lm.from_fields("custom", "", "A=1 %command%", "")))
+
+    def test_launcher_hints(self):
+        lm = self.lm
+        hint = lambda *argv: lm.hint(lm.LaunchConfig(method="custom", argv=list(argv)))  # noqa: E731
+        self.assertIn("Faugus", hint("/usr/bin/faugus-launcher", "--game", "x"))
+        self.assertIn("Faugus", hint("flatpak", "run", "io.github.Faugus.faugus-launcher"))
+        self.assertIn("lutris:rungame/", hint("A=1", "lutris"))
+        self.assertIn("heroic://launch/", hint("flatpak", "run", "com.heroicgameslauncher.hgl"))
+        self.assertIn("Any launcher", hint("/opt/run.sh"))
+        self.assertIn("Any launcher", lm.to_fields(lm.LaunchConfig())["hint"])
+
     def test_web_launch_with_api(self):
         import threading
         import urllib.error
@@ -1971,6 +2058,12 @@ class LaunchWithTests(Base):
                 err = post("/api/launch", {})
                 self.assertIn("not found", err["error"])
                 popen.assert_not_called()
+                pv = post("/api/launch_with", {"preview": True, "method": "custom", "program": self.prog,
+                                               "args": "A=1 -c pass %command%", "cwd": ""})["launch_with"]
+                self.assertIn("env: A=1 ", pv["status"])
+                self.assertIn("removed", pv["status"])
+                self.assertIn("Any launcher", pv["hint"])
+                self.assertEqual(post("/api/launch_with", {})["launch_with"]["program"], os.path.join(self.tmp, "gone"))
                 good = post("/api/launch_with", {"method": "custom", "program": self.prog, "args": "-c 'pass'", "cwd": self.tmp})
                 self.assertTrue(good["launch_with"]["ok"])
                 res = post("/api/launch", {})
@@ -1979,6 +2072,7 @@ class LaunchWithTests(Base):
                 self.assertEqual(popen.call_args[0][0], [self.prog, "-c", "pass"])
                 self.assertIs(popen.call_args[1]["shell"], False)
                 self.assertEqual(popen.call_args[1]["cwd"], self.tmp)
+                self.assertIn("dinput8=n,b", popen.call_args[1]["env"]["WINEDLLOVERRIDES"])
         finally:
             srv.shutdown()
             srv.server_close()
@@ -2008,7 +2102,10 @@ class LaunchWithTests(Base):
                 app.launch()
                 popen.assert_called_once()
                 self.assertIn("not found", app.status.cget("text"))
+            app.apply_launch_with("custom", self.prog, "--game nioh-3 WINEDLLOVERRIDES=dinput8=n,b %command%", "")
             app.open_launch_with()
+            self.assertIn("removed", app.launch_with_status.cget("text"))
+            self.assertIn("Any launcher", app.launch_with_hint.cget("text"))
             app.launch_with_dialog.destroy()
         finally:
             root.destroy()
