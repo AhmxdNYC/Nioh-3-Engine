@@ -1,0 +1,116 @@
+// bossrush_difficulty_calc.h - Boss Rush difficulty (Rush modifiers): the preset table, the Custom slider values and the per-boss
+// Nioh3Training config (momentum by run index). Pure: Nioh3BossRematch/tests/boss_rush_test.cpp.
+// The Training side (speed event timer, hooks): training/rush_speed.h / rush_speed_game.h; the ABI: shared/rush_abi.h.
+#pragma once
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include "../../shared/rush_abi.h"
+
+namespace brush {
+
+// ---- difficulty (Rush modifiers: speed events, health, damage, momentum, move cancelling) ----
+enum Difficulty : int { kDiffDefault = 0, kDiffVeteran = 1, kDiffDemon = 2, kDiffNightmare = 3, kDiffCustom = 4, kDiffCount = 5 };
+inline const char* DiffName(int d) {
+    static const char* const n[kDiffCount] = {"Default", "Veteran", "Demon", "Nightmare", "Custom"};
+    return d >= 0 && d < kDiffCount ? n[d] : "?";
+}
+inline const char* DiffKey(int d) {
+    static const char* const n[kDiffCount] = {"default", "veteran", "demon", "nightmare", "custom"};
+    return d >= 0 && d < kDiffCount ? n[d] : "default";
+}
+// The slider values (Custom shows every one; a preset fills them in). Speeds in %, weights relative, chance in % per check.
+enum ModField : int {
+    kMChance = 0, kMEnrage, kMFastW, kMFastPct, kMSlowW, kMSlowPct, kMOdW, kMOdPct, kMOdSec, kMTempoW,
+    kMHpPct, kMDmgPct, kMMomDmg, kMMomSpd, kMRecovery, kMBaseSpd, kModCount  // kMBaseSpd last: an older saved mods= line keeps its order
+};
+struct ModSpec { const char* key; const char* label; int lo, hi, step, def; const char* unit; };
+inline const ModSpec& ModInfo(int f) {
+    static const ModSpec k[kModCount] = {
+        {"chance", "Event chance per check", 0, 100, 5, 0, "%"},
+        {"enrage", "Enrage under 40% HP: extra chance", 0, 50, 5, 0, "%"},
+        {"fast_w", "Faster: weight", 0, 100, 5, 0, ""},
+        {"fast_pct", "Faster: speed", 100, 170, 5, 100, "%"},
+        {"slow_w", "Slower: weight", 0, 100, 5, 0, ""},
+        {"slow_pct", "Slower: speed", 50, 100, 5, 100, "%"},
+        {"od_w", "Overdrive: weight", 0, 100, 5, 0, ""},
+        {"od_pct", "Overdrive: speed", 100, 170, 5, 100, "%"},
+        {"od_sec", "Overdrive: up to (s)", 2, 15, 1, 6, " s"},
+        {"tempo_w", "Tempo shift: weight (slow dip, then fast)", 0, 100, 5, 0, ""},
+        {"hp_pct", "Boss health", 100, 150, 5, 100, "%"},
+        {"dmg_pct", "Boss damage", 50, 300, 10, 100, "%"},
+        {"mom_dmg", "Momentum: boss damage per later boss", 0, 10, 1, 0, "%"},
+        {"mom_spd", "Momentum: boss speed per later boss", 0, 5, 1, 0, "%"},
+        {"recovery", "Move cancelling (decide frame; lower = sooner)", 30, 100, 5, 100, "%"},
+        {"base_spd", "Base boss speed (between events)", 100, 130, 5, 100, "%"},
+    };
+    return k[f >= 0 && f < kModCount ? f : 0];
+}
+struct Mods { int v[kModCount]; };
+inline int ClampMod(int f, int x) { const ModSpec& m = ModInfo(f); return x < m.lo ? m.lo : x > m.hi ? m.hi : x; }
+inline Mods ClampMods(Mods m) { for (int f = 0; f < kModCount; ++f) m.v[f] = ClampMod(f, m.v[f]); return m; }
+inline Mods DiffMods(int d) {
+    // Harder through damage, speed, overdrive, tempo, move cancelling and momentum; health stays modest. Event speeds are relative to the
+    // base speed (Nightmare faster = 160 % x 115 % -> the 170 % cap).
+    //                       chance enrage fastW fast% slowW slow% odW od% odS tempoW  hp%  dmg% momD momS recov base
+    static const int t[4][kModCount] = {
+        /* Default   */ {     0,     0,    0, 100,    0, 100,   0, 100,  6,     0,  100, 100,   0,   0, 100, 100},
+        /* Veteran   */ {    35,    10,   50, 130,   20,  80,  10, 130,  6,    20,  105, 150,   3,   1,  70, 100},
+        /* Demon     */ {    50,    20,   45, 145,   15,  75,  20, 150,  8,    25,  110, 200,   5,   2,  50, 110},
+        /* Nightmare */ {    65,    25,   40, 160,   10,  70,  25, 170, 10,    30,  120, 260,   6,   2,  35, 115},
+    };
+    Mods m{};
+    const int i = d >= 0 && d < 4 ? d : 0;
+    for (int f = 0; f < kModCount; ++f) m.v[f] = t[i][f];
+    return ClampMods(m);
+}
+inline bool ModsStock(const Mods& m) {
+    const Mods d = DiffMods(kDiffDefault);
+    return m.v[kMChance] == 0 && (m.v[kMEnrage] == 0) && m.v[kMHpPct] == 100 && m.v[kMDmgPct] == 100 && m.v[kMMomDmg] == 0 && m.v[kMMomSpd] == 0 &&
+           m.v[kMRecovery] == d.v[kMRecovery] && m.v[kMBaseSpd] == 100;
+}
+inline std::string ModsText(const Mods& m) {
+    std::string t;
+    for (int f = 0; f < kModCount; ++f) { if (f) t += ','; t += std::to_string(m.v[f]); }
+    return t;
+}
+// "a,b,c..." -> mods (missing / bad numbers keep the given defaults, every value clamped)
+inline Mods ModsParse(const std::string& text, Mods def) {
+    size_t at = 0;
+    for (int f = 0; f < kModCount && at <= text.size(); ++f) {
+        const size_t end = text.find(',', at);
+        const std::string tok = text.substr(at, end == std::string::npos ? std::string::npos : end - at);
+        char* stop = nullptr;
+        const long v = tok.empty() ? 0 : std::strtol(tok.c_str(), &stop, 10);
+        if (!tok.empty() && stop && *stop == 0) def.v[f] = (int)v;
+        if (end == std::string::npos) break;
+        at = end + 1;
+    }
+    return ClampMods(def);
+}
+// The Training config for the k-th boss of the run (0-based): momentum adds k steps of damage and speed. on = 0 when it changes nothing.
+inline N3RushCfg BuildRushCfg(const Mods& in, int k, uint32_t seed) {
+    const Mods m = ClampMods(in);
+    if (k < 0) k = 0;
+    N3RushCfg c;
+    std::memset(&c, 0, sizeof c);
+    c.size = (int)sizeof c; c.version = N3RUSH_VERSION;
+    c.basePct = N3RushClampSpeed(m.v[kMBaseSpd] + k * m.v[kMMomSpd]);
+    c.chancePct = m.v[kMChance];
+    c.enrageHpPct = m.v[kMEnrage] ? 40 : 0; c.enrageAddPct = m.v[kMEnrage];
+    c.fastW = m.v[kMFastW]; c.fastPct = m.v[kMFastPct]; c.fastMinMs = 1500; c.fastMaxMs = 3000;
+    c.slowW = m.v[kMSlowW]; c.slowPct = m.v[kMSlowPct]; c.slowMinMs = 1500; c.slowMaxMs = 3000;
+    c.odW = m.v[kMOdW]; c.odPct = m.v[kMOdPct]; c.odMaxMs = m.v[kMOdSec] * 1000; c.odMinMs = c.odMaxMs * 2 / 3; c.odCoolMs = 10000;
+    c.tempoW = m.v[kMTempoW]; c.tempoSlowPct = 70; c.tempoSlowMs = 400; c.tempoFastPct = 140; c.tempoFastMs = 800;
+    c.hpPct = m.v[kMHpPct];
+    c.dmgPct = m.v[kMDmgPct] + k * m.v[kMMomDmg];
+    c.recoveryPct = m.v[kMRecovery];
+    c.seed = seed;
+    c.on = 1;
+    N3RushSanitize(&c);
+    c.on = !(ModsStock(m) && c.basePct == 100) ? 1 : 0;
+    return c;
+}
+
+}  // namespace brush

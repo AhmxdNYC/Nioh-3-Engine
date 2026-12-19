@@ -1,0 +1,108 @@
+// rush_speed_game.h - Boss Rush modifiers, Training side (game glue; pure timer: rush_speed.h; ABI: ../shared/rush_abi.h).
+// Included once from training_debug.h right after practice_stats_game.h (needs BvActor / g_bv_live, PstSpdHookInstall,
+// HpDmgHookInstall, EaRecoveryLive). Hooks it rides on, all existing ones:
+//   speed  : PstSpdDetour (ComputeMotionSpeed 134E68) asks RushBossSpeedPct() for the boss slots; 0 = off (the Boss Match 100 % gate).
+//   damage : PstDmgScale (HP damage 329890) asks RushDmgOn() / RushDmgPct(): the player's hits on a rush boss x 100 / health %,
+//            a rush boss's hits on the player x damage %.
+//   cancel : the existing [BossAI] AttackRecoveryPct decide-frame hook (EnemyAI), set live with EaRecoveryLive while a rush runs and
+//            back to the ini value after. Only when that hook is in (AttackRecoveryPct != 100, or RushMoveCancel = 1 = default); else stock.
+// Boss Rematch sends the rush boss's config (Nioh3Training_RushSet) at the run start, per boss and every second; it lapses after
+// N3RUSH_LEASE_MS without a refresh. RushTick (game thread, PstTick 20 Hz) runs the event timer. Not live (no rush, no live boss slot,
+// loading) = stock: speed 100, damage 100, timer reset, decide frame back to the ini value. The event timer runs on N3RushClock: it holds
+// while the game is paused (mod menu pause, F9 freeze, the game's own pause / time scale 0), so events neither start nor run out then.
+#include "rush_speed.h"
+static SRWLOCK g_rush_lock = SRWLOCK_INIT;
+static N3RushCfg g_rush_in;
+static volatile LONG64 g_rush_lease;  // GetTickCount64 of the last accepted RushSet (0 = off)
+static N3RushState g_rush_st;          // game thread only
+static N3RushClock g_rush_clk;         // the event clock: stands still while the game is paused (game thread only)
+static int g_rush_paused;              // last pause state (log once per change)
+static int g_rush_rec_on;              // decide-frame pct set live by the rush (0 = the ini value; game thread)
+static volatile LONG g_rush_live, g_rush_pct = 100, g_rush_kind, g_rush_toBoss = 100, g_rush_byBoss = 100, g_rush_logs;
+
+static int RushBossSpeedPct(void) { return g_rush_live ? N3RushClampSpeed((int)g_rush_pct) : 0; }
+static int RushDmgOn(void) { return g_rush_live && (g_rush_toBoss != 100 || g_rush_byBoss != 100); }
+static int RushVictimBoss(uint64_t hp) {
+    if (!hp) return 0;
+    for (int s = 0; s < N3T_SLOTS; ++s) { const uint64_t a = BvActor(s); uint64_t st = 0; if (a && Rd64(a + 0x3A0, &st) && st && st + 0x38 == hp) return 1; }
+    return 0;
+}
+// pct = the hit's multiplier so far (Practice / soul core); soul-core hits are left alone
+static int RushDmgPct(int pct, int atkPlayer, int vicPlayer, int atkSoul, uint64_t atk, uint64_t hp) {
+    if (atkSoul) return pct;
+    const int toBoss = (int)g_rush_toBoss, byBoss = (int)g_rush_byBoss;
+    if (atkPlayer && !vicPlayer && toBoss != 100 && RushVictimBoss(hp)) return (int)((long long)pct * toBoss / 100);
+    if (vicPlayer && !atkPlayer && byBoss != 100 && PstIsBossActor(atk)) return (int)((long long)pct * byBoss / 100);
+    return pct;
+}
+N3T_API int Nioh3Training_RushSet(const N3RushCfg* c) {
+    N3RushCfg k; int ok = 0;
+    memset(&k, 0, sizeof k);
+    if (c) { __try { if (c->size >= (int)sizeof k) { memcpy(&k, c, sizeof k); ok = 1; } } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; } }
+    if (!ok || !N3RushSanitize(&k)) {
+        if (InterlockedExchange64(&g_rush_lease, 0)) Log("BOSS RUSH modifiers: off (%s)", !c ? "run ended" : !ok ? "bad config size" : k.on ? "bad config" : "run ended");
+        return 0;
+    }
+    AcquireSRWLockExclusive(&g_rush_lock);
+    const int changed = memcmp(&g_rush_in, &k, sizeof k) != 0;
+    g_rush_in = k;
+    ReleaseSRWLockExclusive(&g_rush_lock);
+    InterlockedExchange64(&g_rush_lease, (LONG64)GetTickCount64());
+    if (changed) Log("BOSS RUSH modifiers: base %d %%, chance %d %% (+%d %% under %d %% HP), weights fast %d @%d %% / slow %d @%d %% / overdrive %d @%d %% %d-%d ms / tempo %d %d %%>%d %%, health %d %%, boss damage %d %%, decide frame %d %%",
+                     k.basePct, k.chancePct, k.enrageAddPct, k.enrageHpPct, k.fastW, k.fastPct, k.slowW, k.slowPct, k.odW, k.odPct, k.odMinMs, k.odMaxMs, k.tempoW, k.tempoSlowPct, k.tempoFastPct, k.hpPct, k.dmgPct, k.recoveryPct);
+    return 1;
+}
+// Live state for Boss Rematch's overlay: the boss speed % now and the event (N3R_*); returns 1 while the rush modifiers are live.
+N3T_API int Nioh3Training_RushInfo(int* pct, int* kind) {
+    const int live = g_rush_live != 0;
+    if (pct) *pct = live ? (int)g_rush_pct : 100;
+    if (kind) *kind = live ? (int)g_rush_kind : 0;
+    return live;
+}
+// The game is paused: our mod menu's pause, the F9 freeze, the game's own pause bytes, or time scale 0.
+static int RushGamePaused(void) {
+    if (g_menu_frozen || g_dbg_frozen) return 1;
+    const uint8_t* gs = GameState();
+    if (gs && (gs[3] | gs[4])) return 1;
+    const float ts = DbgTimeScale();
+    return ts >= 0.0f && ts < 0.01f;
+}
+static void RushTick(int live) {
+    const ULONGLONG real = GetTickCount64();
+    const int paused = RushGamePaused();
+    const ULONGLONG now = N3RushClockStep(&g_rush_clk, real, paused);  // event time (holds while paused)
+    N3RushCfg c;
+    AcquireSRWLockShared(&g_rush_lock); c = g_rush_in; ReleaseSRWLockShared(&g_rush_lock);
+    const LONG64 lease = g_rush_lease;
+    const int on = lease && c.on && real - (ULONGLONG)lease < N3RUSH_LEASE_MS;
+    {   // move cancelling while the run is on (between bosses too; bosses only); want 0 = back to the ini value (AttackRecoveryPct)
+        const int want = on && c.recoveryPct != 100 ? c.recoveryPct : 0;
+        static int s_rec_warned;
+        if (want != g_rush_rec_on && (EaRecoveryLive(want) || !want)) g_rush_rec_on = want;
+        else if (want && want != g_rush_rec_on && !s_rec_warned) {
+            s_rec_warned = 1;
+            Log("BOSS RUSH move cancelling %d %%: not applied ([BossAI] AttackRecoveryPct hook not installed: set AttackRecoveryPct != 100 or RushMoveCancel = 1)", want);
+        }
+    }
+    if (!on || !live) {
+        if (g_rush_live) Log("BOSS RUSH modifiers: stock (%s)", !on ? "run over" : "no live boss");
+        InterlockedExchange(&g_rush_live, 0); InterlockedExchange(&g_rush_pct, 100); InterlockedExchange(&g_rush_kind, 0);
+        InterlockedExchange(&g_rush_toBoss, 100); InterlockedExchange(&g_rush_byBoss, 100);
+        N3RushReset(&g_rush_st, c.seed ^ (uint32_t)now);
+        return;
+    }
+    if (paused != g_rush_paused) { g_rush_paused = paused; Log("BOSS RUSH speed: %s (game %s)", paused ? "held" : "running", paused ? "paused" : "resumed"); }
+    if (paused) return;  // the event and its speed stay as they are; the clock above does not move
+    int hp = -1;  // lowest live boss HP % (enrage); unknown = no enrage
+    for (int s = 0; s < N3T_SLOTS; ++s)
+        if (g_bv_live[s].live && g_bv_live[s].hm) { const int p = (int)(g_bv_live[s].hc * 100 / g_bv_live[s].hm); if (hp < 0 || p < hp) hp = p; }
+    const int was = g_rush_st.kind;
+    const int pct = N3RushStep(&c, &g_rush_st, now, hp);
+    InterlockedExchange(&g_rush_pct, pct); InterlockedExchange(&g_rush_kind, g_rush_st.kind);
+    InterlockedExchange(&g_rush_toBoss, N3RushDmgToBossPct(&c)); InterlockedExchange(&g_rush_byBoss, c.dmgPct);
+    if (!g_rush_live) { InterlockedExchange(&g_rush_live, 1); Log("BOSS RUSH modifiers: live (boss HP %d %%)", hp); }
+    if (!N3RushSpeedStock(&c)) PstSpdHookInstall();
+    if ((c.hpPct != 100 || c.dmgPct != 100) && !g_hpdmg_hooked) HpDmgHookInstall("Boss Rush health / damage");
+    if (g_rush_st.kind != was && InterlockedIncrement(&g_rush_logs) <= 200)
+        Log("BOSS RUSH speed: %s -> %s, boss speed %d %% (boss HP %d %%)", N3RushKindName(was), N3RushKindName(g_rush_st.kind), pct, hp);
+}

@@ -78,7 +78,7 @@ int BridgePost(uint64_t session, uint64_t generation, uint32_t action) {
                            action == mb::ResumeRematch || action == mb::ResumePractice || action == mb::OpenPlayer ||
                            action == mb::ResumePlayer || action == mb::OpenStyle || action == mb::ResumeStyle ||
                            action == mb::OpenSoulCores || action == mb::ResumeSoulCores || action == mb::OpenWeapons ||
-                           action == mb::ResumeWeapons;
+                           action == mb::ResumeWeapons || action == mb::OpenBossRush || action == mb::ResumeBossRush;
     if (g_bridgeClose) {
         if (!isOpenAct) return mb::Busy;
         // Rapid RB/LB tab switch out of and back into a hosted tab before the prior CloseMenu ticked: supersede the close cleanly.
@@ -156,15 +156,15 @@ void HostedTick() {
     if (g_bridgeQueue.Pop(action) && action.session == g_bridgeSession && action.generation == g_bridgeSnapshot.generation) {
         if (action.action == mb::OpenMenu) { rematch::UiClearHostMenu(); g_bridgeHostMenu = false; Toggle(true); }
         else if (action.action == mb::OpenRematch || action.action == mb::OpenPractice || action.action == mb::OpenPlayer ||
-                 action.action == mb::OpenStyle || action.action == mb::OpenSoulCores || action.action == mb::OpenWeapons) {
+                 action.action == mb::OpenStyle || action.action == mb::OpenSoulCores || action.action == mb::OpenWeapons || action.action == mb::OpenBossRush) {
             const int w = action.action == mb::OpenRematch ? 1 : action.action == mb::OpenPractice ? 2 : action.action == mb::OpenPlayer ? 3
-                        : action.action == mb::OpenStyle ? 4 : action.action == mb::OpenSoulCores ? 5 : 6;
+                        : action.action == mb::OpenStyle ? 4 : action.action == mb::OpenSoulCores ? 5 : action.action == mb::OpenWeapons ? 6 : 7;
             rematch::UiClearHostMenu(); g_bridgeHostMenu = false; Toggle(true); rematch::UiOpenAt(w);
         }
         else if (action.action == mb::ResumeRematch || action.action == mb::ResumePractice || action.action == mb::ResumePlayer ||
-                 action.action == mb::ResumeStyle || action.action == mb::ResumeSoulCores || action.action == mb::ResumeWeapons) {
+                 action.action == mb::ResumeStyle || action.action == mb::ResumeSoulCores || action.action == mb::ResumeWeapons || action.action == mb::ResumeBossRush) {
             const int w = action.action == mb::ResumeRematch ? 1 : action.action == mb::ResumePractice ? 2 : action.action == mb::ResumePlayer ? 3
-                        : action.action == mb::ResumeStyle ? 4 : action.action == mb::ResumeSoulCores ? 5 : 6;
+                        : action.action == mb::ResumeStyle ? 4 : action.action == mb::ResumeSoulCores ? 5 : action.action == mb::ResumeWeapons ? 6 : 7;
             rematch::UiClearHostMenu(); g_bridgeHostMenu = false; Toggle(true); rematch::UiOpenAt(w, true);
         }
         else if (g_open.load()) {

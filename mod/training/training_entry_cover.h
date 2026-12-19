@@ -7,7 +7,8 @@ static int g_cfg_fade = 1, g_cfg_fade_out = 250, g_cfg_fade_in = 400, g_cfg_fade
 // most this long for the area objects, then fade in anyway (streaming pop-in at the edges is visible, the fight is not hidden). 0 = old behaviour (wait for all).
 static int g_cfg_fade_areawait = 500;  // pc 05:29: 1500 left the boss live 2.2 s under black; 500 + the stable window counted from ready -> ~0.5 s
 static volatile LONG g_fd_want, g_fd_alpha;   // want: overlay target (1 = black); alpha 0..255 as drawn
-static struct { int pend, phase, inside, areaSkip, cross; uint32_t mission; DWORD tPend, tSwap, tStable, tWant, tBase; } g_fd;  // phase 2 = waiting for the world/swap then the settle check
+static struct { int pend, phase, inside, areaSkip, cross; uint32_t mission, rushArena; DWORD tPend, tSwap, tStable, tWant, tBase; } g_fd;  // phase 2 = waiting for the world/swap then the settle check; rushArena: Boss Rush swap into this arena (RushSwapImpl)
+static int RushSwapImpl(uint32_t bossMission, uint32_t arenaMission);  // training_fightnow.h
 static HWND g_fd_wnd, g_fd_game;
 static HWND g_sm_wnd; static int g_cfg_sm; static volatile LONG g_cc_on, g_bif_on, g_kpt_on;  /* human 2026-12-15 g_bif_on: Beyond Infinity timing overlay (beyond_inf_game.h); human 2026-12-10 crouch cancel trainer (crouch_cancel_game.h): runs the probe pump + player entry */  // #126502 style meter overlay window / [StyleMeter] StyleMeter (style_meter_game.h)
 static DWORD g_fd_tPl;
@@ -388,9 +389,9 @@ static void FadeTick(void) {
     DWORD now = GetTickCount();
     if (g_fd.pend) {  // same-world swap waits for black (or 400 ms over the ramp if the overlay cannot draw)
         if (FdAlpha() < 255 && now - g_fd.tPend < (DWORD)g_cfg_fade_out + 400) return;
-        uint32_t m = g_fd.mission; g_fd.pend = 0; g_fd.inside = 1;
-        Log("FADE black (alpha %ld, %lu ms): swapping mission 0x%X", FdAlpha(), now - g_fd.tPend, m);
-        int ok = FightNowImpl(m); g_fd.inside = 0;
+        uint32_t m = g_fd.mission, ra = g_fd.rushArena; g_fd.pend = 0; g_fd.inside = 1; g_fd.rushArena = 0;
+        Log("FADE black (alpha %ld, %lu ms): swapping mission 0x%X%s", FdAlpha(), now - g_fd.tPend, m, ra ? " (Boss Rush, the run's arena)" : "");
+        int ok = ra ? RushSwapImpl(m, ra) : FightNowImpl(m); g_fd.inside = 0;
         if (!ok) { g_en.active = 0; Log("FADE: swap refused; no unguarded native request"); FadeWant(0, "swap refused"); EntryLs(0, "swap refused"); return; }
         g_fd.tBase = 0; g_fd.areaSkip = 0; g_fd.phase = 2; g_fd.tSwap = now; g_fd.tStable = 0; return;
     }

@@ -171,6 +171,7 @@ bool FormCoreMoved(uint32_t id);            // TASK #137000: this core's yokai h
 namespace fight {  // FIGHT group state (always registered when any feature needs it)
 extern volatile LONG g_fights;          // BossBattleMode starts this session
 extern volatile LONG g_active;          // inside BossBattleMode .. End
+extern volatile LONG g_ends;            // BossBattleModeEnd calls this session (the script's own end = the win; Boss Rush)
 // placements created in the 60 s before the last BossBattleMode start (" id id ..."), copied under a lock
 void LastFightPlacements(char* buf, size_t n);
 void ForceEnd(const char* why);
@@ -248,6 +249,8 @@ void UiOpen();
 void UiOpenAt(int which, bool resume = false);  // user #13223: 1 = Boss Rematch page, 2 = Practice page, as the base page (Back closes to the host menu)
 void SoulPairTick(bool next, bool prev, bool flag);  // human #135018: F2 next / Shift+F2 previous soul core pair, F6 flag
 void TitleWatchdog();  // #79955: UI worker poll, idles a stale rematch state at the title
+void RushTick();  // Boss Rush: UI worker poll (~33 ms), drives a running run (menu/boss_rush_menu.h)
+int RushOverlayLines(char (*lines)[64], uint32_t* colors, int max);  // Boss Rush progress lines for the overlay thread, 0 = none
 bool WavesGateLive();  // #78735: a Waves row is live, so our gate owns the scroll's end object
 void UiGatePage();  // user #6789: the arena Return gate's 2-option page (Return to where I was / Fight again)
 void UiChange(int dir);  // Left/Right: edit only a selected startup preference
