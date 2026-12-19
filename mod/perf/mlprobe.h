@@ -21,12 +21,12 @@ struct StartInfo {
     void (*log)(const char* fmt, ...) = nullptr;
     const wchar_t* iniPath = nullptr;
     uintptr_t base = 0;       // Nioh3.exe image base
-    bool knownBuild = false;  // v2.02 only (the RVAs and offsets above)
+    bool knownBuild = false;  // 3.00.02; other DLC2 builds: gamerva::SitesOk (RVAs by pattern, DLC2 offsets)
 };
 
 enum Fn : uint8_t { kLod = 0, kPre = 1, kMic = 2, kNumFn = 3 };
 
-// Reads [Profiler] MeshletProbe. When >= 1 and the build is known: installs the three entry thunks. Returns true when installed.
+// Reads [Profiler] MeshletProbe. When >= 1 and gamerva::SitesOk: installs the three entry thunks. Returns true when installed.
 bool Start(const StartInfo& info);
 bool Active();
 

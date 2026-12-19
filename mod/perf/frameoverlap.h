@@ -45,7 +45,7 @@ namespace frameoverlap {
 
 struct StartInfo : lever::Base {  // log, iniPath (lever.h)
     uintptr_t base = 0;       // Nioh3.exe image base
-    bool knownBuild = false;  // v2.02 only
+    bool knownBuild = false;  // 3.00.02; other DLC2 builds: gamerva::SitesOk (addresses by pattern)
 };
 void Start(const StartInfo& info);
 bool SetTuning(const char* key, const char* val, char* reply, size_t n);  // FO, FO_Pct

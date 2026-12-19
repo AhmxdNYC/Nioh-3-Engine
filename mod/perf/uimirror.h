@@ -1,5 +1,5 @@
 // uimirror.h - UQ: the UI quad builder works on a cached copy of its vertex buffer (#170805, human #170798).
-// Default OFF ([Debug] UiQuadMirror = 0). v2.02 only.
+// Default OFF ([Debug] UiQuadMirror = 0). 3.00.02 or any DLC2 build whose sites are found by pattern.
 //
 // UiQuadBuild 0x1CD690 maps the UI vertex buffer write-only (Map 0x4FD84, mode 3 = write-combined upload memory), lets the
 // UI producers write every quad into it, then (when [[0x4BD0AC0]+0x368] is set) walks the quads again and multiplies each

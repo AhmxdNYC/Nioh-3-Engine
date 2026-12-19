@@ -14,7 +14,7 @@
 //       every 600 frames: entries/frame, dirty branch share (mask +0x56 & 0x3FF -> 0x4C30B0), ms/frame (#152416).
 //   [Debug] PostPrepProbe = 1  vtable slot 0x40EC650 (0x40EC608 slot 9) -> post-effect node Prepare 0x346D49C: "OSS prep/min"
 //       calls + ms per minute, "OSS prep caller" first 8 distinct return addresses (#152610).
-// v2.02 only: each site's E8 target is byte-checked first; a mismatch leaves that site untouched.
+// 3.00.02 or any DLC2 build whose sites are found by pattern (gamerva::SitesOk): each site's E8 target is byte-checked first; a mismatch leaves that site untouched.
 #pragma once
 #include <cstdint>
 
