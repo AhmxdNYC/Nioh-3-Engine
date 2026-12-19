@@ -1,4 +1,4 @@
-// bossrush_settings_calc.h - Boss Rush saved settings: Nioh3BossRematch_bossrush.txt beside the ini (preset, overlay, custom list, difficulty,
+// bossrush_settings_calc.h - Boss Rush saved settings: Nioh3BossRematch_bossrush.txt beside the ini (preset, HUD, custom list, difficulty,
 // arena, slider values). Unknown keys and bad values keep the defaults; a v1 on_death line is ignored. Pure: tests/boss_rush_test.cpp.
 #pragma once
 #include <string>
@@ -6,6 +6,7 @@
 #include "bossrush_list_calc.h"
 #include "bossrush_difficulty_calc.h"
 #include "bossrush_arena_calc.h"
+#include "bossrush_hud_calc.h"
 
 namespace brush {
 
@@ -17,12 +18,14 @@ struct Settings {
     int difficulty = kDiffDefault;
     std::string arenaBoss;  // the run's arena: this boss's arena; "" = the default arena; kArenaFirstBoss = the run's first boss's
     Mods mods = DiffMods(kDiffDefault);  // the slider values (a preset's own values unless Custom)
-    bool overlay = true;
+    bool hud = true;              // the Boss Rush HUD (EngineFix, bossrush_hud_calc.h); v1/v2 files: overlay=
+    int hudPos = N3HUD_POS_LEFT;  // hud_pos=left|right|top
 };
 inline std::string SaveText(const Settings& s) {
     std::string t = "# Nioh3BossRematch Boss Rush (written by the mod menu)\n";
     t += "preset="; t += PresetKey(s.preset); t += "\n";
-    t += "overlay="; t += s.overlay ? "1" : "0"; t += "\n";
+    t += "hud="; t += s.hud ? "1" : "0"; t += "\n";
+    t += "hud_pos="; t += HudPosKey(s.hudPos); t += "\n";
     t += "difficulty="; t += DiffKey(s.difficulty); t += "\n";
     t += "arena_boss="; t += s.arenaBoss; t += "\n";
     t += "mods="; t += ModsText(s.mods); t += "\n";
@@ -40,8 +43,10 @@ inline bool LoadText(const std::string& text, Settings& s) {
         while (!v.empty() && (v[0] == ' ' || v[0] == '\t')) v.erase(0, 1);
         if (k == "preset") {
             for (int p = 0; p < kPresetCount; ++p) if (v == PresetKey(p)) { s.preset = p; any = true; }
-        } else if (k == "overlay") {
-            if (v == "0" || v == "1") { s.overlay = v == "1"; any = true; }
+        } else if (k == "hud" || k == "overlay") {  // overlay= : the v1/v2 progress overlay switch, now the HUD's
+            if (v == "0" || v == "1") { s.hud = v == "1"; any = true; }
+        } else if (k == "hud_pos") {
+            s.hudPos = HudPosParse(v, s.hudPos); any = true;
         } else if (k == "custom") {
             s.custom = ParseList(v); any = true;
         } else if (k == "difficulty") {

@@ -42,17 +42,55 @@ int main(int argc, char** argv) {
     }
     // ---- state file ----
     {
-        Settings s; s.custom = {"R15FF", "R7B35"}; s.preset = kGauntlet; s.overlay = false;
+        Settings s; s.custom = {"R15FF", "R7B35"}; s.preset = kGauntlet; s.hud = false; s.hudPos = N3HUD_POS_RIGHT;
         Settings t;
-        CHECK(LoadText(SaveText(s), t) && t.custom == s.custom && t.preset == kGauntlet && !t.overlay);
+        CHECK(LoadText(SaveText(s), t) && t.custom == s.custom && t.preset == kGauntlet && !t.hud && t.hudPos == N3HUD_POS_RIGHT);
         CHECK(SaveText(s).find("on_death") == std::string::npos);  // the death setting is gone
         Settings o;  // a v1 file with on_death: the line is ignored, the rest still loads
-        CHECK(LoadText("preset=dlc\non_death=retry\noverlay=0\n", o) && o.preset == kDlc && !o.overlay);
+        CHECK(LoadText("preset=dlc\non_death=retry\noverlay=0\n", o) && o.preset == kDlc && !o.hud);  // v1/v2 overlay= is the HUD switch
         Settings o2;
-        CHECK(!LoadText("on_death=end\n", o2) && o2.preset == kStory && o2.overlay);
+        CHECK(!LoadText("on_death=end\n", o2) && o2.preset == kStory && o2.hud && o2.hudPos == N3HUD_POS_LEFT);
         Settings d;
-        CHECK(!LoadText("junk\nfoo=bar\npreset=nope\non_death=maybe\n", d) && d.preset == kStory && d.overlay && d.custom.empty());
+        CHECK(!LoadText("junk\nfoo=bar\npreset=nope\non_death=maybe\n", d) && d.preset == kStory && d.hud && d.custom.empty());
         CHECK(LoadText("preset = custom\ncustom = A1 | B2 | A1\n", d) && d.preset == kCustom && d.custom == (V{"A1", "B2"}));
+    }
+    // ---- Boss Rush HUD snapshot (bossrush_hud_calc.h -> Nioh3EngineFix_RushHud) ----
+    {
+        Settings h;
+        CHECK(LoadText("hud=0\nhud_pos=top\n", h) && !h.hud && h.hudPos == N3HUD_POS_TOP);
+        CHECK(LoadText("hud_pos=nowhere\n", h) && h.hudPos == N3HUD_POS_TOP);  // a bad value keeps the old one
+        CHECK(SaveText(h).find("hud=0\n") != std::string::npos && SaveText(h).find("hud_pos=top\n") != std::string::npos && SaveText(h).find("overlay=") == std::string::npos);
+        CHECK(HudPosStep(N3HUD_POS_LEFT, 1) == N3HUD_POS_RIGHT && HudPosStep(N3HUD_POS_TOP, 1) == N3HUD_POS_LEFT && HudPosStep(N3HUD_POS_LEFT, -1) == N3HUD_POS_TOP);
+        CHECK(!strcmp(HudPosKey(HudPosParse("right", 0)), "right") && HudPosParse("x", 2) == 2);
+        static N3RushHud s;
+        Run r;
+        HudInputs in;
+        CHECK(!FillHud(r, 5000, in, s) && s.mode == N3HUD_HIDE && s.size == sizeof s && s.version == N3RUSHHUD_VERSION);  // no run
+        std::vector<Entry> es(3);
+        es[0].id = "A1"; es[0].name = "Alpha"; es[1].id = "B2"; es[1].name = "Beta"; es[2].id = "C3"; es[2].name = "Gamma";
+        CHECK(Begin(r, es, "Test", 1000));
+        r.diff = "Demon";
+        in.wait = "game menu open";
+        CHECK(FillHud(r, 1000, in, s) && s.mode == N3HUD_RUN && s.phase == N3HUD_QUEUED && s.nextSecs == -1 && !strcmp(s.status, "game menu open"));
+        CHECK(s.cur == 0 && s.total == 3 && !strcmp(s.boss, "Alpha") && !strcmp(s.diff, "Demon") && s.nSplits == 3 && s.split[0].state == N3HUD_SPLIT_CURRENT);
+        in.wait = "";
+        CHECK(FillHud(r, 1000, in, s) && s.nextSecs == 0 && !s.status[0]);
+        Posted(r, 2000); Started(r);
+        in.speedPct = 145; in.speedEvent = "Fast";
+        CHECK(FillHud(r, 9000, in, s) && s.phase == N3HUD_FIGHTING && s.runMs == 8000 && s.bossMs == 8000 && s.speedPct == 145 && !strcmp(s.speedEvent, "Fast"));
+        CHECK(Won(r, 10000) && FillHud(r, 10500, in, s));
+        CHECK(s.phase == N3HUD_QUEUED && s.nextSecs == 4 && !strcmp(s.boss, "Beta") && s.cleared == 1 && s.split[0].state == N3HUD_SPLIT_CLEARED && s.split[0].ms == 9000);
+        CHECK(s.speedPct == 0 && !s.speedEvent[0]);  // the speed event only while fighting
+        in.on = false;
+        CHECK(!FillHud(r, 10500, in, s) && s.mode == N3HUD_HIDE);  // HUD off
+        in.on = true; in.pos = 7;
+        CHECK(FillHud(r, 10500, in, s) && s.pos == N3HUD_POS_LEFT);  // a bad position draws left
+        Posted(r, 15000); Started(r);
+        CHECK(Died(r, 20000));
+        in.summaryUntil = 20000 + kSummaryShowMs;
+        CHECK(FillHud(r, 21000, in, s) && s.mode == N3HUD_SUMMARY && s.outcome == N3HUD_OUT_DIED && !strcmp(s.outcomeText, "Died"));
+        CHECK(s.runMs == 19000 && s.cleared == 1 && s.split[1].state == N3HUD_SPLIT_DIED && s.split[2].state == N3HUD_SPLIT_PENDING && strstr(s.status, "Died to Beta"));
+        CHECK(!FillHud(r, 20000 + kSummaryShowMs, in, s));  // the card's time is over
     }
     // ---- presets from a synthetic catalogue ----
     {

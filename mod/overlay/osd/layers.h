@@ -10,7 +10,7 @@ int g_n = 0;
 int g_cap = kMaxInst;      // AddQuad limit: kMaxInst - kMenuReserve while the groups before the menu are built
 int g_nMain = 0;          // quads [0, g_nMain) use the counter scale, [g_nMain, g_n) the menu scale
 float g_menuScale = 0;    // text scale of the menu quads (0 = none this frame)
-int g_nPad = 0;           // padviz.h controller display: quads [g_nMain, g_nPad) use g_padScale, [g_nPad, g_n) the menu scale
+int g_nPad = 0;           // padviz.h controller display: quads [g_nMain, g_nPad) use g_padScale; then the Boss Rush HUD (g_nRush), then the menu
 float g_padScale = 0;
 
 // ---- external image layers (C API at the end of this file): finished premultiplied BGRA bitmaps from Nioh3Training (style

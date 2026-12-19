@@ -1,11 +1,11 @@
 // Boss Rush menu: its own top tab in the Engine Fix menu (hosted pages uRush / uRushEdit / uRushAdd / uRushMods). Included by rematch.cpp
 // inside its UI namespace, after ItemAdd and before ItemsBase, after the bossrush/bossrush_*.h driver headers.
-// Pages: uRush (start / preset / arena / overlay / Rush modifiers: difficulty + the Boss Matches pre-pick rows / the run's bosses / running
+// Pages: uRush (start / preset / arena / HUD on + position / Rush modifiers: difficulty + the Boss Matches pre-pick rows / the run's bosses / running
 // splits / last result), uRushEdit (the custom list: Left / Right moves a boss, A removes it, add / copy a preset / clear), uRushAdd (every
 // Fight now boss of the catalogue, A adds or removes), uRushMods (the difficulty values; changing one makes it Custom), uRushPresets (every
 // preset, grouped: A picks it), uRushArenas (every arena of Training's arena list, grouped by era: A picks the run's arena).
 constexpr int uRush = 980, uRushEdit = 981, uRushAdd = 982, uRushMods = 983, uRushPresets = 984, uRushArenas = 985;
-constexpr int kItRushStart = 0xF5000, kItRushPreset = 0xF5001, kItRushOverlay = 0xF5003, kItRushEnd = 0xF5004,
+constexpr int kItRushStart = 0xF5000, kItRushPreset = 0xF5001, kItRushHudPos = 0xF5002, kItRushHud = 0xF5003, kItRushEnd = 0xF5004,
               kItRushEdit = 0xF5005, kItRushNow = 0xF5006, kItRushSummary = 0xF5007, kItRushClear = 0xF5008, kItRushAddOpen = 0xF5009,
               kItRushCopy = 0xF500A, kItRushClearList = 0xF500B, kItRushRoot = 0xF500C,
               kItRushDiff = 0xF500D, kItRushModsOpen = 0xF500E, kItRushArenaBoss = 0xF5010;  // 0xF500F: the removed Arena mode row  // kItRushRoot: the standalone (F7) menu's first page
@@ -46,7 +46,8 @@ bool RushItems(ItemAdd& add) {
             add(kItRushNow);
             add(kItRushEnd);
             add(kItRushArenaBoss);
-            add(kItRushOverlay);
+            add(kItRushHud);
+            add(kItRushHudPos);
             add(kItRushDiff);
             add(kItRushModsOpen);
             AddBossFightItems(add);  // Rush modifiers (the Boss Matches rows): change between bosses, the next boss loads with them
@@ -55,7 +56,8 @@ bool RushItems(ItemAdd& add) {
             add(kItRushStart);
             add(kItRushPreset);
             add(kItRushArenaBoss);
-            add(kItRushOverlay);
+            add(kItRushHud);
+            add(kItRushHudPos);
             add(kItRushEdit);
             add(kItRushDiff);
             add(kItRushModsOpen);
@@ -108,7 +110,7 @@ const char* RushGroup(int item) {
     }
     if (p == uRush) {
         if (item == kItRushNow || item == kItRushEnd || item == kItRushStart) return g_rush.Active() ? "Run in progress" : "Run";
-        if (item == kItRushPreset || item == kItRushArenaBoss || item == kItRushOverlay || item == kItRushEdit) return "Settings";
+        if (item == kItRushPreset || item == kItRushArenaBoss || item == kItRushHud || item == kItRushHudPos || item == kItRushEdit) return "Settings";
         if (item >= kItRushEntry && item < kItRushEntry + brush::kMaxEntries) return "Bosses in this run";
         if (item == kItRushSummary || item == kItRushClear || (item >= kItRushSplit && item < kItRushSplit + brush::kMaxEntries))
             return g_rush.Active() ? "Bosses" : "Last run";
@@ -175,7 +177,8 @@ bool RushRowText(int item, bool sel, const char* mk, char* out, size_t n, uint32
         snprintf(out, n, "%s %s: < %d%s >", mk, m.label, g_rushCfg.mods.v[f], m.unit);
     }
     else if (item == kItRushRoot) snprintf(out, n, "%s Boss Rush%s   A: open", mk, g_rush.Active() ? " (running)" : "");
-    else if (item == kItRushOverlay) snprintf(out, n, "%s Progress overlay: %s", mk, g_rushCfg.overlay ? "ON" : "OFF");
+    else if (item == kItRushHud) snprintf(out, n, "%s Boss Rush HUD: %s", mk, g_rushCfg.hud ? "ON" : "OFF");
+    else if (item == kItRushHudPos) snprintf(out, n, "%s HUD position: < %s >", mk, brush::HudPosName(g_rushCfg.hudPos));
     else if (item == kItRushEdit) snprintf(out, n, "%s Edit custom run (%d boss%s)   A: open", mk, (int)g_rushCfg.custom.size(), g_rushCfg.custom.size() == 1 ? "" : "es");
     else if (item == kItRushNow) {
         const brush::Entry* e = r.Current();
@@ -255,7 +258,8 @@ const char* RushFooter(int item) {
         snprintf(f, sizeof f, "No trip to this arena now: %.150s.", RushTrainTripWhy(row));
         return f;
     }
-    if (item == kItRushOverlay) return "Shows k/N, the run timer and the current boss's time under the left item HUD while a run is on. Saved.";
+    if (item == kItRushHud) return "The run's own HUD, drawn in the game's frame: run timer, boss k/N and name, the boss's timer, difficulty, the live speed event, 'Next: <boss> in N', the last splits, and an end-of-run card with every split. Saved.";
+    if (item == kItRushHudPos) return "Where the HUD sits: Left (under the health bars), Right (under the corner note) or Top centre. Never over the game's bottom HUD. Saved.";
     if (item == kItRushEdit) return "Pick your own bosses and their order (up to 96). Saved beside the mod (Nioh3BossRematch_bossrush.txt).";
     if (item == kItRushNow) return "Run timer: from the start of the run. Each boss's time runs from the previous kill (loading included).";
     if (item == kItRushEnd) return "Stops the run here and shows the summary. You stay where you are (a boss already requested still loads).";
@@ -407,7 +411,7 @@ int RushAct(int item) {
         g_uiPages.Back(g_sel);
         return 1;
     }
-    if (item == kItRushOverlay || item == kItRushCopy) {
+    if (item == kItRushHud || item == kItRushHudPos || item == kItRushCopy) {
         if (item != kItRushCopy) { g_confirm = -9; RushChange(item, 0); return 1; }
         const auto src = RushListIds(g_rushCopySrc);
         if (g_rushCopySrc == brush::kCustom) { snprintf(g_msg, sizeof g_msg, "Pick a preset to copy (Left / Right)."); return 1; }
@@ -528,9 +532,16 @@ bool RushChange(int item, int dir) {
         RushSetMsgSaved(w);
         return true;
     }
-    if (item == kItRushOverlay) {
-        g_rushCfg.overlay = dir == 0 ? !g_rushCfg.overlay : dir > 0;
-        RushSetMsgSaved(g_rushCfg.overlay ? "Progress overlay ON." : "Progress overlay OFF.");
+    if (item == kItRushHud) {
+        g_rushCfg.hud = dir == 0 ? !g_rushCfg.hud : dir > 0;
+        RushSetMsgSaved(g_rushCfg.hud ? "Boss Rush HUD ON." : "Boss Rush HUD OFF.");
+        return true;
+    }
+    if (item == kItRushHudPos) {
+        g_rushCfg.hudPos = brush::HudPosStep(g_rushCfg.hudPos, dir == 0 ? 1 : dir);
+        char w[64];
+        snprintf(w, sizeof w, "Boss Rush HUD: %s.", brush::HudPosName(g_rushCfg.hudPos));
+        RushSetMsgSaved(w);
         return true;
     }
     if (item == kItRushCopy) {

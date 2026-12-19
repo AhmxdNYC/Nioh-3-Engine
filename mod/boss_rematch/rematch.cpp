@@ -5510,6 +5510,7 @@ static void ItemsPageGate(ItemAdd& add) {
 }
 #include "bossrush/bossrush_state.h"     // Boss Rush: settings, run, readiness checks
 #include "bossrush/bossrush_training.h"  // Boss Rush -> Nioh3Training (Rush modifiers, summon here)
+#include "bossrush/bossrush_hud.h"       // Boss Rush HUD -> Nioh3EngineFix_RushHud (EngineFix draws it)
 #include "bossrush/bossrush_driver.h"    // Boss Rush driver (UI worker)
 #include "menu/boss_rush_menu.h"         // Boss Rush tab (pages uRush / uRushEdit / uRushAdd / uRushMods)
 int ItemsBase(int* out, int cap) {
@@ -5641,16 +5642,8 @@ void SoulPairTick(bool next, bool prev, bool flag) {
 #endif
 }
 
-// Boss Rush: the run driver (UI worker, every ~33 ms beside TitleWatchdog) and the overlay lines (overlay thread)
+// Boss Rush: the run driver (UI worker, every ~33 ms beside TitleWatchdog); its HUD is EngineFix's (bossrush_hud.h)
 void RushTick() { RushTickImpl(); }
-int RushOverlayLines(char (*lines)[64], uint32_t* colors, int max) {
-    if (!lines || !colors || max < 2) return 0;
-    AcquireSRWLockShared(&g_rushOvLock);
-    const int n = g_rushOvN;
-    for (int i = 0; i < n; ++i) { memcpy(lines[i], g_rushOv[i], 64); colors[i] = g_rushOvC[i]; }
-    ReleaseSRWLockShared(&g_rushOvLock);
-    return n;
-}
 // #79955: called by the UI worker every ~33 ms, outside the game's frame pump (which may not run at the title).
 void TitleWatchdog() {
     static rcore::TitleWatch w;

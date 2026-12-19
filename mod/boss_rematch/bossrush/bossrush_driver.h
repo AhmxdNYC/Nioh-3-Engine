@@ -14,41 +14,6 @@ uint32_t g_rushTripRefusals0 = 0;
 bool g_rushTripLeft = false;  // Fight now left its "in the arena" state after the trip was posted (so a stale pass is not the arrival)
 brush::TripKind g_rushTripKind = brush::kTripNone;  // the trip in flight
 uint32_t g_rushTripStarts0 = 0;                    // g_fightStarts when Training's trip was posted
-void RushPublish(uint64_t now) {
-    char l[2][64] = {};
-    uint32_t c[2] = {};
-    int n = 0;
-    char a[24], b[24];
-    const brush::Run& r = g_rush;
-    if (g_rushCfg.overlay && r.Active()) {
-        const brush::Entry* e = r.Current();
-        if (r.diff != "Default") snprintf(l[0], 64, "Boss Rush %d/%d | %.12s | %s", r.cur + 1, r.Total(), r.diff.c_str(), brush::TimeText(r.Elapsed(now), a, sizeof a));
-        else snprintf(l[0], 64, "Boss Rush %d/%d | %s", r.cur + 1, r.Total(), brush::TimeText(r.Elapsed(now), a, sizeof a));
-        c[0] = cCyan;
-        const int secs = brush::NextInSecs(r, now);
-        if (r.phase == brush::kQueued && secs > 0) snprintf(l[1], 64, "Next: %.40s in %d", e ? e->name.c_str() : "?", secs);
-        else if (r.phase == brush::kQueued) snprintf(l[1], 64, "Next: %.36s | %s", e ? e->name.c_str() : "?", g_rushWait[0] ? "waiting" : "now");
-        else if (r.phase == brush::kStarting) snprintf(l[1], 64, "%.36s | starting", e ? e->name.c_str() : "?");
-        else {
-            int kind = 0;
-            const int sp = RushSpeedNow(&kind);
-            if (kind) snprintf(l[1], 64, "%.24s | %s | %d%% %s", e ? e->name.c_str() : "?", brush::TimeText(r.Segment(now), b, sizeof b), sp, N3RushKindName(kind));
-            else snprintf(l[1], 64, "%.36s | %s", e ? e->name.c_str() : "?", brush::TimeText(r.Segment(now), b, sizeof b));
-        }
-        c[1] = r.phase == brush::kFighting ? cWhite : cGray;
-        n = 2;
-    } else if (g_rushCfg.overlay && r.phase == brush::kDone && now < g_rushDoneShowUntil) {
-        snprintf(l[0], 64, "Boss Rush %s | %.12s | %s", brush::OutcomeText(r.outcome), r.diff.c_str(), brush::TimeText(r.Elapsed(now), a, sizeof a));
-        if (r.outcome == brush::kDiedEnd) snprintf(l[1], 64, "%.63s", r.why);
-        else snprintf(l[1], 64, "%d/%d bosses", r.Cleared(), r.Total());
-        c[0] = r.outcome == brush::kCleared ? cGreen : cOrange;
-        c[1] = cWhite;
-        n = 2;
-    }
-    AcquireSRWLockExclusive(&g_rushOvLock);
-    memcpy(g_rushOv, l, sizeof l); memcpy(g_rushOvC, c, sizeof c); g_rushOvN = n;
-    ReleaseSRWLockExclusive(&g_rushOvLock);
-}
 void RushEnd(brush::Outcome o, const char* why) {
     const uint64_t now = Ms();
     brush::Finish(g_rush, o, now, why);
@@ -61,7 +26,7 @@ void RushEnd(brush::Outcome o, const char* why) {
     g_rushArenaAnyMission.store(false);
     g_rushRunArena = -1;
     g_rushWait[0] = 0;
-    g_rushDoneShowUntil = now + 15000;
+    g_rushSummaryUntil = now + brush::kSummaryShowMs;  // the HUD's end-of-run card (bossrush_hud.h)
     char a[24];
     Log("BossRush: %s - %s after %s, %d/%d bosses, difficulty %s", brush::OutcomeText(o), why ? why : "", brush::TimeText(g_rush.Elapsed(now), a, sizeof a),
         g_rush.Cleared(), g_rush.Total(), g_rush.diff.c_str());

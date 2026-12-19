@@ -1,5 +1,5 @@
 // bossrush_state.h - Boss Rush state: the saved settings (Nioh3BossRematch_bossrush.txt, temp + atomic replace like the favorites
-// file), the run, the overlay lines and the per-boss readiness checks (the same checks as Boss Matches' arena Fight now).
+// file), the run and the per-boss readiness checks (the same checks as Boss Matches' arena Fight now).
 // Included by rematch.cpp inside its UI namespace (with the other bossrush_*.h, before menu/boss_rush_menu.h).
 brush::Settings g_rushCfg;
 bool g_rushCfgLoaded = false;
@@ -12,12 +12,7 @@ int g_rushRunArena = -1;     // the running run's arena row (fixed at the start;
 uint32_t g_rushDeathSeen = 0, g_rushRefusals0 = 0, g_rushStarts0 = 0;
 long g_rushFights0 = 0;
 int g_rushRetPrev = 0;
-char g_rushWait[96] = "";  // gate the queued boss is waiting on (shown in the menu and the overlay)
-uint64_t g_rushDoneShowUntil = 0;
-SRWLOCK g_rushOvLock = SRWLOCK_INIT;
-char g_rushOv[2][64] = {};
-uint32_t g_rushOvC[2] = {};
-int g_rushOvN = 0;
+char g_rushWait[96] = "";  // gate the queued boss is waiting on (shown in the menu and the HUD)
 
 std::wstring RushPath() { return DataPath(L"Nioh3BossRematch_bossrush.txt"); }
 void RushLoad() {

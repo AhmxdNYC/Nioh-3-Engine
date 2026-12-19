@@ -1,0 +1,44 @@
+// rush_hud_abi.h - Boss Rush HUD snapshot: Nioh3BossRematch (UI worker, ~33 ms) -> Nioh3EngineFix_RushHud (EngineFix, any thread).
+// EngineFix draws it into the game's frame (overlay/osd/rushhud.h, layout overlay/rushhud_calc.h). Plain C, fixed size, no pointers.
+// A snapshot not refreshed for N3RUSHHUD_STALE_MS is hidden (the publisher stopped, or Boss Rematch unloaded).
+// Grow only by appending fields and raising N3RUSHHUD_VERSION; EngineFix accepts size >= its own sizeof.
+#pragma once
+#include <stdint.h>
+
+#define N3RUSHHUD_VERSION 1
+#define N3RUSHHUD_MAX_SPLITS 96
+#define N3RUSHHUD_STALE_MS 1000
+
+enum { N3HUD_HIDE = 0, N3HUD_RUN = 1, N3HUD_SUMMARY = 2 };                // mode
+enum { N3HUD_POS_LEFT = 0, N3HUD_POS_RIGHT = 1, N3HUD_POS_TOP = 2, N3HUD_POS_COUNT = 3 };  // pos (Boss Rush settings: hud_pos)
+enum { N3HUD_QUEUED = 0, N3HUD_STARTING = 1, N3HUD_FIGHTING = 2 };       // phase (mode RUN)
+enum { N3HUD_SPLIT_PENDING = 0, N3HUD_SPLIT_CLEARED = 1, N3HUD_SPLIT_DIED = 2, N3HUD_SPLIT_CURRENT = 3 };
+enum { N3HUD_OUT_CLEARED = 0, N3HUD_OUT_DIED = 1, N3HUD_OUT_ENDED = 2 };  // outcome (mode SUMMARY)
+
+typedef struct N3RushHudSplit {
+    char name[40];
+    uint32_t ms;    // split time (cleared)
+    int32_t state;  // N3HUD_SPLIT_*
+} N3RushHudSplit;
+
+typedef struct N3RushHud {
+    uint32_t size, version;
+    int32_t mode, pos;
+    int32_t cur, total, cleared;  // cur = 0-based index of the current boss
+    uint32_t runMs, bossMs;       // run timer, current boss's timer
+    int32_t phase;
+    int32_t nextSecs;             // RUN + QUEUED: > 0 "Next: <boss> in N", 0 = now, < 0 = waiting on a gate (status says why)
+    int32_t speedPct;             // live boss speed (100 = stock); 0 = unknown
+    int32_t outcome;              // SUMMARY
+    char diff[24];                // difficulty name
+    char boss[48];                // current (RUN) boss name
+    char speedEvent[16];          // live speed event ("Fast", "Overdrive", ...); "" = none
+    char status[96];              // RUN: the gate the next boss waits on; SUMMARY: why the run ended ("" = none)
+    char outcomeText[24];         // SUMMARY: "Cleared" / "Died" / "Ended"
+    int32_t nSplits;
+    N3RushHudSplit split[N3RUSHHUD_MAX_SPLITS];
+} N3RushHud;
+
+// EngineFix export: copies the snapshot (null or mode HIDE = hide now). Returns 1 when EngineFix will draw it (overlay live).
+typedef int (*N3RushHudSetFn)(const N3RushHud* hud);
+#define N3RUSHHUD_EXPORT "Nioh3EngineFix_RushHud"

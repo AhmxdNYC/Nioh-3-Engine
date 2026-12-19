@@ -250,7 +250,6 @@ void UiOpenAt(int which, bool resume = false);  // user #13223: 1 = Boss Rematch
 void SoulPairTick(bool next, bool prev, bool flag);  // human #135018: F2 next / Shift+F2 previous soul core pair, F6 flag
 void TitleWatchdog();  // #79955: UI worker poll, idles a stale rematch state at the title
 void RushTick();  // Boss Rush: UI worker poll (~33 ms), drives a running run (menu/boss_rush_menu.h)
-int RushOverlayLines(char (*lines)[64], uint32_t* colors, int max);  // Boss Rush progress lines for the overlay thread, 0 = none
 bool WavesGateLive();  // #78735: a Waves row is live, so our gate owns the scroll's end object
 void UiGatePage();  // user #6789: the arena Return gate's 2-option page (Return to where I was / Fight again)
 void UiChange(int dir);  // Left/Right: edit only a selected startup preference
