@@ -3,7 +3,8 @@
 // Pages: uRush (start / preset / arena / HUD on + position / Rush modifiers: difficulty + the Boss Matches pre-pick rows / the run's bosses / running
 // splits / last result), uRushEdit (the custom list: Left / Right moves a boss, A removes it, add / copy a preset / clear), uRushAdd (every
 // Fight now boss of the catalogue, A adds or removes), uRushMods (the difficulty values; changing one makes it Custom), uRushPresets (every
-// preset, grouped: A picks it), uRushArenas (every arena of Training's arena list, grouped by era: A picks the run's arena), uRushRecords
+// preset, grouped: A picks it), uRushArenas (every arena of Training's arena list, laid out as 'Training - Choose an arena': its list filter,
+// one A-Z run, favorites first, Right / Left marks a favorite (arena_pick_calc.h); A picks the run's arena), uRushRecords
 // (every saved record, bossrush/bossrush_records.h: normal ones, then the assisted ones apart).
 constexpr int uRush = 980, uRushEdit = 981, uRushAdd = 982, uRushMods = 983, uRushPresets = 984, uRushArenas = 985, uRushRecords = 986;
 constexpr int kItRushStart = 0xF5000, kItRushPreset = 0xF5001, kItRushHudPos = 0xF5002, kItRushHud = 0xF5003, kItRushEnd = 0xF5004,
@@ -29,6 +30,21 @@ static_assert(kItRushRecRow + brush::kRecMax <= kItRushArenaPick, "Boss Rush rec
 bool IsRushPage(int p) { return p == uRush || p == uRushEdit || p == uRushAdd || p == uRushMods || p == uRushPresets || p == uRushArenas || p == uRushRecords; }
 bool IsRushItem(int item) { return item >= kItRushStart && item < kItRushLast; }
 bool RushChange(int item, int dir);
+// The arena picker shares Training's arena list machinery (rematch.cpp IsTrainListPage / FavRowOfItem): the list filter stop and the
+// Training favorites ('T'), so a favorite arena is one in both lists.
+bool RushArenaListPage() { return g_uiPages.page == uRushArenas; }
+int RushArenaRowOfItem(int item) {
+    if (g_uiPages.page != uRushArenas || item < kItRushArenaPick || item >= kItRushArenaPick + kMaxRows) return -1;
+    const int row = item - kItRushArenaPick;
+    return (size_t)row < g_rows.size() ? row : -1;
+}
+// the picker's arena items (kItRushArenaPick + row), Training's list order (arena_pick_calc.h): A-Z, favorites first. filtered: the
+// list filter's current stop (the picker page); else every arena (the Run arena row's Left / Right).
+std::vector<int> RushArenaPickItems(bool filtered) {
+    if (filtered) EnsureListCycle();
+    return rcore::ArenaPickItems(g_rows, g_listCycle, filtered ? ListStopRef() : 0, kItRushArenaPick, brush::ArenaListRow,
+                                 [](size_t i) { return FavHas(kFavTrain, g_rows[i].id); });
+}
 // Rush modifiers = the Boss Matches page's own pre-pick rows (AddBossFightItems), the same item ids: the same row text, the same
 // Left / Right / A handlers and the same saved values (Training's death / no-finisher / tuning config, [Rematch] level sync). They are
 // not copies: every rush fight is a Boss Matches Fight now and reads them exactly as a normal Boss Match does.
@@ -86,8 +102,9 @@ bool RushItems(ItemAdd& add) {
             for (int i = 0; i < n && i < brush::kRecMax; ++i) { brush::RushRec r; if (RushRecAt(i, &r) && r.assisted == (pass == 1)) add(kItRushRecRow + i); }
     } else if (p == uRushPresets) {
         for (int q = 0; q < brush::kPresetCount; ++q) add(kItRushPresetPick + q);  // enum order = group order
-    } else if (p == uRushArenas) {
-        for (int r : RushArenaRows()) add(kItRushArenaPick + r);
+    } else if (p == uRushArenas) {  // as 'Training - Choose an arena' (rematch.cpp ItemsPageTraining)
+        add(kItListFilter);
+        for (int it : RushArenaPickItems(true)) add(it);
         add(kItRushArenaFirst);
     } else if (p == uRushMods) {
         add(kItRushDiff);
@@ -138,8 +155,8 @@ const char* RushGroup(int item) {
     if (p == uRushPresets && item >= kItRushPresetPick && item < kItRushPresetPick + brush::kPresetCount) return brush::PresetGroup(item - kItRushPresetPick);
     if (p == uRushArenas) {
         if (item == kItRushArenaFirst) return "Other";
-        const int row = item - kItRushArenaPick;
-        if (row >= 0 && (size_t)row < g_rows.size()) return g_rows[(size_t)row].region;
+        if (item >= kItRushArenaPick && item < kItRushArenaPick + kMaxRows) return "Arenas (A: fight the whole run here)";
+        return nullptr;  // the list filter row
     }
     if (p == uRushEdit) return item >= kItRushEdEntry && item < kItRushEdEntry + brush::kMaxEntries ? "Custom run (Left / Right: move, A: remove)" : "Edit";
     if (p == uRushAdd) return "Bosses with Fight now (A: add / remove)";
@@ -178,13 +195,15 @@ bool RushRowText(int item, bool sel, const char* mk, char* out, size_t n, uint32
     } else if (item >= kItRushArenaPick && item < kItRushArenaPick + kMaxRows) {
         const int row = item - kItRushArenaPick;
         if (row < 0 || (size_t)row >= g_rows.size()) snprintf(out, n, "%s ?", mk);
-        else {
-            const bool on = g_rushCfg.arenaBoss == g_rows[(size_t)row].id || (g_rushCfg.arenaBoss.empty() && row == RushDefaultArenaRowCached());
+        else if (DlcLockForRow(row)) { snprintf(out, n, "%s X %s", mk, rcore::DlcLockRowName()); c = sel ? cWhite : cDim; }  // as Training's list
+        else {  // Training's / Boss Matches' list row: favorite mark, name, region, status (rematch.cpp UiFillRowList)
+            const Row& ar = g_rows[(size_t)row];
+            const bool on = g_rushCfg.arenaBoss == ar.id || (g_rushCfg.arenaBoss.empty() && row == RushDefaultArenaRowCached());
             const brush::TripKind k = RushTripKind(row);
-            const char* how = k == brush::kTripNoBoss ? "no boss there" : k == brush::kTripTraining ? "Training's trip (its boss is replaced)" : nullptr;
+            const char* how = k == brush::kTripNoBoss ? "Arena ready (no boss there)" : k == brush::kTripTraining ? "Arena ready (Training's trip)" : nullptr;
             const char* why = how ? nullptr : RushTrainTripWhy(row);
-            snprintf(out, n, "%s %s %-42.42s %.50s", mk, on ? "(*)" : "   ", g_rows[(size_t)row].name, how ? how : why ? why : "");
-            c = sel ? cWhite : on ? cGreen : how ? cGray : cDim;
+            snprintf(out, n, "%s %s %s%-40.40s %-10.10s %.46s", mk, on ? "(*)" : "   ", FavMark(row), ar.name, ar.region, how ? how : why ? why : "");
+            c = sel ? cWhite : on ? cYellow : how ? cGreen : cDim;
         }
     }
     else if (item == kItRushDiff) {
@@ -299,11 +318,17 @@ bool RushRowText(int item, bool sel, const char* mk, char* out, size_t n, uint32
     return true;
 }
 const char* RushFooter(int item) {
+    static char f[320];
+    if (item == kItListFilter && g_uiPages.page == uRushArenas) {  // the arena picker's list filter (Training's own filter row)
+        if (g_msg[0]) return g_msg;
+        snprintf(f, sizeof f, "List: %s. A / Left / Right cycles All, Multi, each era, Dojos, Scrolls and Favorites, as Training - Choose an arena "
+                 "(Scrolls is empty here: a Picture Scroll has no boss arena). Right on a row marks a favorite, Left unmarks it.", ListFilterLabel());
+        return f;
+    }
     if (!IsRushItem(item)) return nullptr;
     if (g_msg[0]) return g_msg;
-    static char f[240];
     if (item == kItRushStart) return "Fights every boss of the run in order, all in the Run arena (you are sent there; each boss is summoned there). A kill moves on to the next boss after 4 s; a death ends the run. Solo, beaten bosses only.";
-    if (item == kItRushPreset) return "Left / Right: the next / previous run. A: every run, grouped (story, random, game part, era, kind, your own). Saved.";
+    if (item == kItRushPreset) return "Left / Right: the next / previous run. A: every run, grouped (story, short runs, random, game part, era, kind, your own). Saved.";
     if (item >= kItRushPresetPick && item < kItRushPresetPick + brush::kPresetCount) {
         snprintf(f, sizeof f, "%s A: pick it.", brush::PresetHelp(item - kItRushPresetPick));
         return f;
@@ -311,10 +336,11 @@ const char* RushFooter(int item) {
     if (item == kItRushArenaFirst) return "The run's first boss is fought by its own Fight now; every later boss is summoned in that arena. A: pick it.";
     if (item >= kItRushArenaPick && item < kItRushArenaPick + kMaxRows) {
         const int row = item - kItRushArenaPick;
+        if (const char* dlc = DlcLockForRow(row)) return dlc;
         const brush::TripKind k = RushTripKind(row);
-        if (k == brush::kTripNoBoss) return "Boss Matches' 'Train in this arena' takes you there with no boss; then each boss of the run is summoned there. A: pick it.";
-        if (k == brush::kTripTraining) return "Training's arena trip takes you there (like Training - Choose an arena; its boss waits), then the run's summon replaces that boss. A: pick it.";
-        snprintf(f, sizeof f, "No trip to this arena now: %.150s.", RushTrainTripWhy(row));
+        if (k == brush::kTripNoBoss) return "Boss Matches' 'Train in this arena' takes you there with no boss; then each boss of the run is summoned there. A: pick it / Right: favorite / Left: unfavorite / B: back.";
+        if (k == brush::kTripTraining) return "Training's arena trip takes you there (like Training - Choose an arena; its boss waits), then the run's summon replaces that boss. A: pick it / Right: favorite / Left: unfavorite / B: back.";
+        snprintf(f, sizeof f, "No trip to this arena now: %.150s. Right: favorite / Left: unfavorite / B: back.", RushTrainTripWhy(row));
         return f;
     }
     if (item == kItRushHud) return "The run's own HUD, drawn in the game's frame: run timer, boss k/N and name, the boss's timer, difficulty, the live speed event, 'Next: <boss> in N', the last splits, and an end-of-run card with every split. Saved.";
@@ -325,7 +351,7 @@ const char* RushFooter(int item) {
     if (item == kItRushEdit) return "Pick your own bosses and their order (up to 96). Saved beside the mod (Nioh3BossRematch_bossrush.txt).";
     if (item == kItRushNow) return "Run timer: from the start of the run. Each boss's time runs from the previous kill (loading included).";
     if (item == kItRushEnd) return "Stops the run here and shows the summary. You stay where you are (a boss already requested still loads).";
-    if (item == kItRushArenaBoss) return "Every boss of the run is fought here. A: every arena of Training's list, by era (Left / Right steps through them). You are sent there, then each boss is summoned once you are in it. A failed trip or summon is tried once more, then the run ends. Saved.";
+    if (item == kItRushArenaBoss) return "Every boss of the run is fought here. A: every arena of Training's list, laid out as Training - Choose an arena (its filter and favorites; Left / Right steps through them A-Z). You are sent there, then each boss is summoned once you are in it. A failed trip or summon is tried once more, then the run ends. Saved.";
     if (item == kItRushKiColors) return "During a Boss Rush fight the boss's Ki bar takes the colour of the speed phase: orange faster, blue slower, crimson overdrive, stock at normal speed (the speed rows below show theirs). A: on / off at once, no restart. Saved ([BossAI] RushKiBarColors, Nioh3Training.ini).";
     if (item == kItRushMode) return "Which modifiers the run uses (the difficulty sets their values): Mixed = every speed phase and move cancelling; Fast / Slow / Overdrive only = that phase only, no move cancelling; Cancels only = move cancelling only, no speed phases; None = neither. Health and damage stay the difficulty's. Saved.";
     if (item == kItRushDiff) return "Boss health and damage are the base game's, very lightly raised: health 100 / 102 / 104 / 106 %, damage 100 / 102 / 104 / 106 % (Default / Veteran / Demon / Nightmare; Custom health 100 - 150 %, damage 50 - 300 %). The harder tiers mainly add speed phases and move cancelling (see Difficulty values). Saved.";
@@ -464,11 +490,12 @@ int RushAct(int item) {
     if (item == kItRushStart) return RushStart(item);
     if (item == kItRushPreset) { g_uiPages.Enter(uRushPresets, g_sel); g_sel = g_rushCfg.preset; g_confirm = -9; g_msg[0] = 0; return 1; }
     if (item == kItRushArenaBoss) {
-        const auto rows = RushArenaRows();
-        int at = (int)rows.size();  // "First boss's arena" (last row)
         const int cur = g_rushCfg.arenaBoss == brush::kArenaFirstBoss ? -1 : g_rushCfg.arenaBoss.empty() ? RushDefaultArenaRow() : RushRowById(g_rushCfg.arenaBoss);
-        for (size_t i = 0; i < rows.size(); ++i) if (rows[i] == cur) at = (int)i;
-        g_uiPages.Enter(uRushArenas, g_sel); g_sel = at; g_confirm = -9; g_msg[0] = 0;
+        g_uiPages.Enter(uRushArenas, g_sel); g_confirm = -9; g_msg[0] = 0;
+        const auto items = RushArenaPickItems(true);  // the page: the list filter, the arenas, "First boss's arena"
+        int at = cur < 0 ? 1 + (int)items.size() : 0;  // the current arena filtered out: the filter row
+        for (size_t i = 0; i < items.size(); ++i) if (items[i] - kItRushArenaPick == cur) at = 1 + (int)i;
+        g_sel = at;
         return 1;
     }
     if (item >= kItRushPresetPick && item < kItRushPresetPick + brush::kPresetCount) {
@@ -583,10 +610,10 @@ bool RushChange(int item, int dir) {
         RushSetMsgSaved(w);
         return true;
     }
-    if (item == kItRushArenaBoss) {  // Left / Right: the reachable arenas in the picker's order, then "First boss's arena"
+    if (item == kItRushArenaBoss) {  // Left / Right: the reachable arenas in the picker's order (All, favorites first, A-Z), then "First boss's arena"
         if (!dir) return true;
         std::vector<std::string> ids;
-        for (int r : RushArenaRows()) if (!RushArenaPickWhy(r)) ids.push_back(g_rows[(size_t)r].id);
+        for (int it : RushArenaPickItems(false)) if (!RushArenaPickWhy(it - kItRushArenaPick)) ids.push_back(g_rows[(size_t)(it - kItRushArenaPick)].id);
         ids.push_back(brush::kArenaFirstBoss);
         std::string cur = g_rushCfg.arenaBoss;
         if (cur.empty()) { const int d = RushDefaultArenaRow(); cur = d >= 0 ? std::string(g_rows[(size_t)d].id) : std::string(); }

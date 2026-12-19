@@ -4,6 +4,7 @@
 #include <fstream>
 #include <sstream>
 #include "boss_rematch/bossrush/bossrush_calc.h"
+#include "boss_rematch/arena_pick_calc.h"
 #include "training/rush_speed.h"  // test11 pulse checks run the real stepper
 static int checks = 0, fails = 0;
 #define CHECK(c) do { ++checks; if (!(c)) { ++fails; std::printf("FAIL line %d: %s\n", __LINE__, #c); } } while (0)
@@ -217,6 +218,55 @@ int main(int argc, char** argv) {
         CHECK(PresetIds(kKeian, rows) == (V{"R0007", "R0008"}) && PresetIds(kShimabara, rows).empty());
         CHECK(PresetIds(kSengoku, rows) == (V{"R0001", "R0002", "R0003"}) && PresetIds(kHeian, rows) == (V{"R0005", "R0006"}));
         CHECK(PresetIds(kDuos, rows) == V{"R0002"});
+        // short runs (3 - 5 bosses on the shipped catalogue): rules over region / mission_class / names, never an id list
+        CHECK(PresetIds(kOpeners, rows) == (V{"R0001", "R0005"}));  // the first single-boss main fight of each base-game region
+        CHECK(PresetIds(kSengokuStory, rows) == (V{"R0001", "R0002", "R0003"}) && PresetIds(kHeianStory, rows) == V{"R0005"});
+        CHECK(PresetIds(kKeianSolos, rows) == (V{"R0007", "R0008"}) && PresetIds(kShimabaraSolos, rows).empty());
+        CHECK(PresetIds(kTagTeams, rows) == V{"R0002"} && PresetIds(kWarlords, rows).empty());  // Alpha / Delta: kind unknown
+        for (int p = 0; p < kPresetCount; ++p) {
+            CHECK(PresetShort(p) == (p >= kOpeners && p <= kDojoVeteran) && !(PresetShort(p) && PresetRandom(p)));
+            if (PresetShort(p)) CHECK(!strcmp(PresetGroup(p), "Short runs (3 - 5 bosses)") && (int)PresetIds(p, rows).size() <= kShortMax);
+        }
+        {
+            rcore::Row a; snprintf(a.name, sizeof a.name, "Alpha");
+            rcore::Row b; snprintf(b.name, sizeof b.name, "Alpha & Beta");
+            rcore::Row c; snprintf(c.name, sizeof c.name, "A & B & C");
+            rcore::Row t; snprintf(t.name, sizeof t.name, "A & B & Ca...");
+            CHECK(BossCount(a) == 1 && BossCount(b) == 2 && BossCount(c) == 3 && BossCount(t) == 0);
+        }
+        // names and keys are unique (the saved preset and every record key by them; RushRecPresetOf maps a run label back by name)
+        for (int p = 0; p < kPresetCount; ++p)
+            for (int q = p + 1; q < kPresetCount; ++q) CHECK(strcmp(PresetName(p), PresetName(q)) && strcmp(PresetKey(p), PresetKey(q)));
+        for (int p = 0; p < kPresetCount; ++p) CHECK(strlen(PresetName(p)) <= 26);  // the picker's name column
+        // the arena pick list (arena_pick_calc.h, shared by Training - Choose an arena and Boss Rush's arena picker): the filter stop,
+        // one A-Z run by name, favorites first; the page's own membership rule
+        {
+            rcore::ListCycle lc;
+            rcore::BuildListCycle(rows, lc);
+            auto noFav = [](size_t) { return false; };
+            const std::vector<int> all = rcore::ArenaPickItems(rows, lc, 0, 1000, ArenaListRow, noFav);
+            CHECK(all.size() == 10);  // R0001..R0009 (Eps too: a warning hides a row from presets, not from the arena list) and D000B; no R000A, no XNu
+            for (size_t i = 1; i < all.size(); ++i) CHECK(!rcore::CaseLess(rows[(size_t)(all[i] - 1000)].name, rows[(size_t)(all[i - 1] - 1000)].name));
+            for (int it : all) CHECK(it >= 1000 && ArenaListRow(rows[(size_t)(it - 1000)]));
+            auto fav = [](size_t i) { return i == 4 || i == 8; };  // Zeta, Kappa
+            const std::vector<int> f = rcore::ArenaPickItems(rows, lc, 0, 0, ArenaListRow, fav);
+            CHECK(f.size() == all.size() && f[0] == 8 && f[1] == 4 && f[2] == 0);  // favorites first (A-Z among them), then Alpha
+            int favStop = -1, heian = -1;
+            for (int st = 0; st < lc.Stops(); ++st) {
+                if (lc.Kind(st) == 4) favStop = st;
+                if (lc.Kind(st) == 2 && !strcmp(lc.Label(st), "Heian")) heian = st;
+            }
+            CHECK(favStop > 0 && rcore::ArenaPickItems(rows, lc, favStop, 0, ArenaListRow, fav) == (std::vector<int>{8, 4}));
+            CHECK(rcore::ArenaPickItems(rows, lc, favStop, 0, ArenaListRow, noFav).empty());
+            CHECK(heian > 0);
+            for (int it : rcore::ArenaPickItems(rows, lc, heian, 0, ArenaListRow, noFav)) CHECK(!strcmp(rows[(size_t)it].region, "Heian"));
+            CHECK(rcore::ArenaPickItems(rows, lc, heian, 0, ArenaListRow, noFav).size() == 4);  // Eps, Zeta, Eta, Mu
+            // Training's own membership: the same rows plus a Picture Scroll arena (Waves), never a scroll fight or an X row
+            rcore::Row w; snprintf(w.id, sizeof w.id, "E00"); snprintf(w.name, sizeof w.name, "Scroll"); snprintf(w.region, sizeof w.region, "Waves"); w.route = rcore::kE;
+            rcore::Row x; x.route = rcore::kX; x.fightStart = 5; snprintf(x.region, sizeof x.region, "Heian");
+            CHECK(rcore::TrainingArenaRow(w) && !ArenaListRow(w) && !rcore::TrainingArenaRow(x));
+            for (const auto& r : rows) if (ArenaListRow(r)) CHECK(rcore::TrainingArenaRow(r));
+        }
         // random: the same seed = the same draw, a different seed (usually) another; always distinct candidates, never a Dojo row
         {
             const V a = PresetIds(kRandom5, rows, 7), b = PresetIds(kRandom5, rows, 7), q = PresetIds(kQuick3, rows, 7);
@@ -300,6 +350,27 @@ int main(int argc, char** argv) {
         CHECK(PresetIds(kHardest5, rows) == (V{"R0C12", "RA4B4", "R1DEA", "RB3FE", "R4A21"}));
         CHECK(PresetIds(kQuick3, rows, 99).size() == 3 && PresetIds(kRandom10, rows, 99).size() == 10);
         for (const auto& id : PresetIds(kRandom10, rows, 99)) CHECK(IndexOf(dj, id) < 0);
+        // the short runs on the shipped catalogue: 3 - 5 bosses each, exactly these (a catalogue change shows up here)
+        for (int p = kOpeners; p <= kDojoVeteran; ++p) { const size_t k = PresetIds(p, rows).size(); CHECK(k >= 3 && k <= (size_t)kShortMax); }
+        CHECK(PresetIds(kOpeners, rows) == (V{"R1CBC", "R2EE9", "R3513", "R4D8E"}));
+        CHECK(PresetIds(kSengokuStory, rows) == (V{"R1CBC", "R0034", "R1C7C", "R0F7F", "R15FF"}));
+        CHECK(PresetIds(kHeianStory, rows) == (V{"RC72E", "R2EE9", "R9A25", "REA75", "R7B35"}));
+        CHECK(PresetIds(kEdoStory, rows) == (V{"R3513", "R0C12", "RA4B4"}));  // RB24D (A Sinister End) has a catalogue warning
+        CHECK(PresetIds(kBakumatsuStory, rows) == (V{"R4D8E", "R401E", "R1DEA"}));
+        CHECK(PresetIds(kKeianSolos, rows) == (V{"R1359", "RB3FE", "RDC12", "R3B58"}));
+        CHECK(PresetIds(kShimabaraSolos, rows) == (V{"RF8CE", "R7BAC", "R4419", "R9C20"}));
+        CHECK(PresetIds(kCrucibleYokai, rows) == (V{"R1352", "R23E5", "RCC53", "RDC12"}));
+        CHECK(PresetIds(kWarlords, rows) == (V{"R1CBC", "R15FF", "R7B35", "R4D8E"}));
+        CHECK(PresetIds(kDuellists, rows) == (V{"RC362", "R5CC4", "R3B58", "R4419"}));
+        CHECK(PresetIds(kTagTeams, rows) == (V{"R0034", "R1C7C", "R9A25", "R0C12", "RA4B4"}));
+        CHECK(PresetIds(kDojoVeteran, rows) == (V{"R1A5E", "R9BE4", "R2826"}));
+        {   // no DLC owned: the DLC rows leave every short run (the existing DLC check), the base-game ones stay
+            std::vector<char> lock(rows.size(), 0);
+            for (size_t i = 0; i < rows.size(); ++i) lock[i] = IsDlcRegion(rows[i].region) ? 1 : 0;
+            CHECK(PresetIds(kKeianSolos, rows, 0, &lock).empty() && PresetIds(kShimabaraSolos, rows, 0, &lock).empty());
+            CHECK(PresetIds(kCrucibleYokai, rows, 0, &lock) == (V{"R1352", "R23E5", "RCC53"}) && PresetIds(kDuellists, rows, 0, &lock) == (V{"RC362", "R5CC4"}));
+            CHECK(PresetIds(kOpeners, rows, 0, &lock) == PresetIds(kOpeners, rows) && PresetIds(kTagTeams, rows, 0, &lock) == PresetIds(kTagTeams, rows));
+        }
         // the arena picker: Training's arena list (no Picture Scrolls, no X rows), grouped by region in catalogue order, A-Z inside
         const std::vector<int> ap = ArenaPickOrder(rows);
         CHECK(ap.size() >= 60);
@@ -769,6 +840,15 @@ int main(int argc, char** argv) {
             CHECK(hg.find("NativeGate(s)") != std::string::npos);  // online / co-op / session mode still refused
         }
         CHECK(menu.find("g_uiPages.Enter(uRushPresets, g_sel)") != std::string::npos && menu.find("g_uiPages.Enter(uRushArenas, g_sel)") != std::string::npos);
+        // the arena picker is Training's arena list (arena_pick_calc.h): the same filter row, order, favorites; no copy of the sort
+        {
+            const std::string remc = slurp("../boss_rematch/rematch.cpp");
+            CHECK(menu.find("rcore::ArenaPickItems(g_rows, g_listCycle, filtered ? ListStopRef() : 0, kItRushArenaPick, brush::ArenaListRow,") != std::string::npos);
+            CHECK(menu.find("add(kItListFilter);") != std::string::npos && menu.find("FavHas(kFavTrain, g_rows[i].id)") != std::string::npos);
+            CHECK(remc.find("rcore::ArenaPickItems(g_rows, g_listCycle, ListStopRef(), kItTeleport, rcore::TrainingArenaRow,") != std::string::npos);
+            CHECK(remc.find("|| RushArenaListPage(); }") != std::string::npos && remc.find(": RushArenaRowOfItem(item);") != std::string::npos);
+            CHECK(menu.find("SortItemsByName") == std::string::npos && menu.find("ArenaPickOrder") == std::string::npos);
+        }
         CHECK(menu.find("if (brush::PresetRandom(g_rushCfg.preset)) RushReshuffle();") != std::string::npos);
         CHECK(drv.find("RushEnd(brush::kFailed, msg.c_str());") != std::string::npos && drv.find("brush::SummonFailText(boss, RushArenaName(), g_rushArenaWhy)") != std::string::npos);
         CHECK(drv.find("if (RushArenaFail(r, now, why, 2000))") != std::string::npos);    // a refused summon: the retry path

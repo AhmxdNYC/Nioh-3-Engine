@@ -34,6 +34,7 @@
 #include "boss_realm_gen.h"  // TASK #163556: catalogue row -> a boss of it has a Dark Realm (tools/bossai/gen_boss_realm.py)
 #include "staged_start.h"
 #include "rematch_core.h"
+#include "arena_pick_calc.h"  // the arena pick list: Training - Choose an arena and Boss Rush - Choose the run's arena
 #include "bossrush/bossrush_calc.h"  // Boss Rush: lists / presets, difficulty / arena, settings, run state (pure)
 #include "../shared/tsv_file.h"     // Boss Rush records file (bossrush/bossrush_records.h): read / atomic save
 #include "transition_cover.h"
@@ -5288,7 +5289,9 @@ bool FavSet(char list, const char* id, bool on) {
     Log("Rematch: favorite %c %s %s (%s)", list, id, on ? "on" : "off", saved ? "saved" : "SAVE FAILED");
     return saved;
 }
-bool IsTrainListPage() { return g_uiPages.page == uTrainHere || g_uiPages.page == uTraining; }
+bool RushArenaListPage();          // menu/boss_rush_menu.h: the Boss Rush arena picker (Training's arena list, filter and favorites)
+int RushArenaRowOfItem(int item);  // menu/boss_rush_menu.h: its catalogue row, -1 = not one of its rows
+bool IsTrainListPage() { return g_uiPages.page == uTrainHere || g_uiPages.page == uTraining || RushArenaListPage(); }
 int& ListStopRef() { return IsTrainListPage() ? g_trainStop : g_listStop; }
 char ListFavKind() { return IsTrainListPage() ? kFavTrain : kFavBoss; }
 void EnsureListCycle() {
@@ -5310,7 +5313,7 @@ int FavRowOfItem(int item) {
     const int p = g_uiPages.page;
     const int row = (p == uRematch || p == uBosses) && item >= 0 && item < kItFight ? item
                   : p == uTrainHere && item >= kItTrainHere && item < kItTrainHere + kMaxRows ? item - kItTrainHere
-                  : p == uTraining && item >= kItTeleport && item < kItTeleport + kMaxRows ? item - kItTeleport : -1;
+                  : p == uTraining && item >= kItTeleport && item < kItTeleport + kMaxRows ? item - kItTeleport : RushArenaRowOfItem(item);
     return row >= 0 && (size_t)row < g_rows.size() ? row : -1;
 }
 const char* FavMark(int row) { return row >= 0 && (size_t)row < g_rows.size() && FavHas(ListFavKind(), g_rows[(size_t)row].id) ? "* " : ""; }
@@ -5415,17 +5418,10 @@ static void ItemsPageTraining(ItemAdd& add) {
     // the arenas: every boss with a start point next to it (beaten first); A = Teleport to arena (fast load)
     if (g_live.load()) {
         EnsureListCycle();
-        std::vector<int> rows;
         add(kItListFilter);  // #79069
-        for (size_t i = 0; i < g_rows.size(); ++i) {  // human #95418: one alphabetical run
-            const Row& r = g_rows[i];
-            if (!RowInCurrentList(r)) continue;
-            if (rcore::WavesRow(r)) { rows.push_back(kItTeleport + (int)i); continue; }
-            if (r.route == rcore::kX || r.route == rcore::kE || !r.fightStart) continue;
-            rows.push_back(kItTeleport + (int)i);
-        }
-        rcore::SortItemsByName(rows, 0, kItTeleport, g_rows);
-        add.FavoritesFirst(rows);
+        // human #95418: one alphabetical run, favorites first (arena_pick_calc.h, shared with the Boss Rush arena picker)
+        for (int item : rcore::ArenaPickItems(g_rows, g_listCycle, ListStopRef(), kItTeleport, rcore::TrainingArenaRow,
+                                              [](size_t i) { return FavHas(ListFavKind(), g_rows[i].id); })) add(item);
     }
     add(kItBack);
 }

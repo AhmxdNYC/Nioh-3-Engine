@@ -13,6 +13,7 @@ arena=section('static void ItemsPageTraining(','static void ItemsPageSummon(')
 dispatch=section('    if (g_uiPages.page == uTrainHere) {','\n')+section('    if (g_uiPages.page == uTraining) {','\n')
 change=section('void UiChange(int dir)', '    if (UiChangeToggles(item, dir))')+'}\n'
 pre=r'''#include "boss_rematch/rematch_core.h"
+#include "boss_rematch/arena_pick_calc.h"
 #include <atomic>
 #include <cassert>
 #include <cstdio>
@@ -31,6 +32,7 @@ bool RowInCurrentList(const Row& r){return rcore::RowInListStop(r,cycle,stop,Fav
 constexpr int kItStagedStart=-70;bool g_stagedFinal=false;char g_msg[4]={};void Log(const char*,...){}
 void CycleListFilter(int){}
 uint64_t g_now=0,g_step=1000;uint64_t NavNowMs(){return g_now+=g_step;}
+int RushArenaRowOfItem(int){return -1;}  // the Boss Rush arena picker (menu/boss_rush_menu.h): not one of these pages
 '''
 mid=r'''
 bool FavChange(int item,int dir){int row=FavRowOfItem(item);if(row<0)return false;
@@ -73,7 +75,8 @@ int main(){
 }
 '''
 out=root/'build/favorites-test';out.mkdir(parents=True,exist_ok=True)
-unit=out/'test.cpp';unit.write_text(pre+maprow+mid+itemadd+train+arena+header+dispatch+'add.BossList();add(kItBack);return n;}\n'+change+post)
+unit=out/'test.cpp';rush='bool RushItems(ItemAdd&){return false;}  // ItemsBase asks the Boss Rush pages first (menu/boss_rush_menu.h): none here\n'
+unit.write_text(pre+maprow+mid+itemadd+train+arena+rush+header+dispatch+'add.BossList();add(kItBack);return n;}\n'+change+post)
 import os
 setup=next((Path(c) for c in [os.environ.get('MSVC_SETUP',''),'tools/msvc/setup_x64.bat','C:/Users/User/pmsvc/msvc/setup_x64.bat'] if c and Path(c).exists()),None);assert setup,'MSVC setup_x64.bat not found (set MSVC_SETUP)'
 exe=out/'test.exe'

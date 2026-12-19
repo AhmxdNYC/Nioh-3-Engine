@@ -54,8 +54,9 @@ inline bool InRunArena(const rcore::Row& r, bool missionOk, uint32_t mission, bo
     if (!anyMission && (!missionOk || mission != r.missionId)) return false;
     return rcore::InTriggerBox(r, p) || (r.arenaOk && NearPoint(p, r.arena)) || (r.bossOk && NearPoint(p, r.boss));
 }
-// ---- the arena picker: Training's arena list ('Training - Choose an arena': every boss with a Fight now start point; Picture Scrolls
-// left out, they have no boss arena), grouped by region in catalogue order, A-Z inside a region ----
+// ---- the run's arenas: Training's arena list ('Training - Choose an arena': every boss with a Fight now start point; Picture Scrolls
+// left out, they have no boss arena). ArenaPickOrder (by region in catalogue order, A-Z inside a region) is the default arena's search
+// order; the picker page lists them as Training does (arena_pick_calc.h: its filter, A-Z, favorites first) ----
 inline bool ArenaListRow(const rcore::Row& r) {
     return r.route != rcore::kX && r.route != rcore::kE && r.missionId && r.fightStart && r.id[0];
 }
