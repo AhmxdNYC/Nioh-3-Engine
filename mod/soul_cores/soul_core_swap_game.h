@@ -138,24 +138,37 @@ static int ScwGrant(uint64_t ctx, uint16_t itemId) {
     } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
     return 1;
 }
+// #anybuild: every game function / global the equip steps call or write, found on this build. One missing would leave a half-done
+// equip (or call B + 0), so the swap is refused with one log line instead.
+static int ScwGameOk(void) {
+    static const uint32_t k[] = {0x2285C48, 0x216B9D0, 0x21607A4, 0x2183744, 0x215F85C, 0x2182968, 0x34EDF8, 0x45C6F2F};
+    static volatile LONG logged;
+    for (unsigned i = 0; i < sizeof k / sizeof k[0]; ++i)
+        if (!Grva(k[i])) {
+            if (!InterlockedExchange(&logged, 1)) { Log("SOULCORE swap: game address %X not found on this build, swaps off", (unsigned)k[i]); }
+            return 0;
+        }
+    return 1;
+}
 static __attribute__((noinline)) int ScwApply(int slot, uint32_t idx, const uint32_t slots[SCW_NSLOT], int* stage) {
     uint64_t ctx = 0, inv = ScwInv(&ctx);
     if (!inv || !ctx) return SCW_NO_GAME;
+    if (!ScwGameOk()) return SCW_UNRESOLVED;
     const uint64_t rec = inv + SCW_REC_OFF + (uint64_t)idx * SCW_REC_STRIDE;
     const uint8_t s = (uint8_t)slot;
     __try {
         *stage = 1;
-        if (!((ScwOkFn)(B + Grva(0x2285C48)))(s, rec)) return SCW_REFUSED;
-        *stage = 2; int32_t sc = ((ScwScFn)(B + Grva(0x216B9D0)))(ctx, s);
+        if (!((ScwOkFn)GrFn(0x2285C48))(s, rec)) return SCW_REFUSED;
+        *stage = 2; int32_t sc = ((ScwScFn)GrFn(0x216B9D0))(ctx, s);
         // Live 04:18: the first swap returns shortcut 1 and the d-pad follows the new core. The next swap
         // returns -1, so the move was skipped and DOWN kept throwing the first yokai. Reuse the last real shortcut.
         if (sc != -1) { g_scw_sc[s] = sc; g_scw_sc_known[s] = 1; }
         else if (g_scw_sc_known[s]) sc = g_scw_sc[s];
-        *stage = 3; ((ScwRecFn)(B + Grva(0x21607A4)))(ctx, rec);
-        *stage = 4; ((ScwEqFn)(B + Grva(0x2183744)))(ctx, s, rec);
-        *stage = 5; ((ScwCtxFn)(B + Grva(0x215F85C)))(ctx);
-        *stage = 6; if (sc != -1) ((ScwShFn)(B + Grva(0x2182968)))(ctx, sc, s);
-        *stage = 7; ((ScwSndFn)(B + Grva(0x34EDF8)))(0xF53E7B0Cu, 0);
+        *stage = 3; ((ScwRecFn)GrFn(0x21607A4))(ctx, rec);
+        *stage = 4; ((ScwEqFn)GrFn(0x2183744))(ctx, s, rec);
+        *stage = 5; ((ScwCtxFn)GrFn(0x215F85C))(ctx);
+        *stage = 6; if (sc != -1) ((ScwShFn)GrFn(0x2182968))(ctx, sc, s);
+        *stage = 7; ((ScwSndFn)GrFn(0x34EDF8))(0xF53E7B0Cu, 0);
         *(volatile uint8_t*)(B + Grva(0x45C6F2F)) = 1;
         *stage = SCW_DONE;
         Log("SOULCORE swap: slot %d old idx %d -> idx %u (item %X %s), shortcut %d", slot, slots[slot] == SCW_EMPTY ? -1 : (int)slots[slot], idx,
@@ -186,16 +199,17 @@ static int ScwHasNewId(const uint16_t* now, int nn, const uint16_t* was, int nw)
 static __attribute__((noinline)) int ScwApplyAs(int target, uint32_t idx, int32_t sc, int* stage) {
     uint64_t ctx = 0, inv = ScwInv(&ctx);
     if (!inv || !ctx) return SCW_NO_GAME;
+    if (!ScwGameOk()) return SCW_UNRESOLVED;
     const uint64_t rec = inv + SCW_REC_OFF + (uint64_t)idx * SCW_REC_STRIDE;
     const uint8_t t = (uint8_t)target;
     __try {
         *stage = 21;
-        if (!((ScwOkFn)(B + Grva(0x2285C48)))(t, rec)) return SCW_REFUSED;
-        *stage = 23; ((ScwRecFn)(B + Grva(0x21607A4)))(ctx, rec);
-        *stage = 24; ((ScwEqFn)(B + Grva(0x2183744)))(ctx, t, rec);
-        *stage = 25; ((ScwCtxFn)(B + Grva(0x215F85C)))(ctx);
-        *stage = 26; ((ScwShFn)(B + Grva(0x2182968)))(ctx, sc, t);
-        *stage = 27; ((ScwSndFn)(B + Grva(0x34EDF8)))(0xF53E7B0Cu, 0);
+        if (!((ScwOkFn)GrFn(0x2285C48))(t, rec)) return SCW_REFUSED;
+        *stage = 23; ((ScwRecFn)GrFn(0x21607A4))(ctx, rec);
+        *stage = 24; ((ScwEqFn)GrFn(0x2183744))(ctx, t, rec);
+        *stage = 25; ((ScwCtxFn)GrFn(0x215F85C))(ctx);
+        *stage = 26; ((ScwShFn)GrFn(0x2182968))(ctx, sc, t);
+        *stage = 27; ((ScwSndFn)GrFn(0x34EDF8))(0xF53E7B0Cu, 0);
         *(volatile uint8_t*)(B + Grva(0x45C6F2F)) = 1;
         *stage = SCW_DONE;
     } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SOULCORE swap: fault %08lX at stage %d", GetExceptionCode(), *stage); return SCW_FAULT; }
@@ -227,16 +241,16 @@ static int ScwApplyUsable(int slot, uint32_t idx, const uint32_t slots[SCW_NSLOT
 // live 11-28 07:11 (83 run try2): the equip of 1515 (in Yang slot 1) into slot 0 also moved the d-pad shortcuts (slot 0: shortcut 3 -> 2),
 // so after the slot put-back DOWN no longer pointed at slot 0 and 19 cores never threw. The refusal also gives each slot its shortcut back.
 static int32_t ScwShortcutOf(int slot) {  // the game's own lookup (+216B9D0), -1 = none / unreadable
-    uint64_t ctx = 0; if (!ScwInv(&ctx) || !ctx) return -1;
+    uint64_t ctx = 0; if (!ScwInv(&ctx) || !ctx || !Grva(0x216B9D0)) return -1;
     int32_t sc = -1;
-    __try { sc = ((ScwScFn)(B + Grva(0x216B9D0)))(ctx, (uint8_t)slot); } __except (EXCEPTION_EXECUTE_HANDLER) { sc = -1; }
+    __try { sc = ((ScwScFn)GrFn(0x216B9D0))(ctx, (uint8_t)slot); } __except (EXCEPTION_EXECUTE_HANDLER) { sc = -1; }
     return sc;
 }
 static int ScwShortcutSet(int slot, int32_t sc) {  // the game's own shortcut move (+2182968), as ScwApply step 6
-    uint64_t ctx = 0; if (!ScwInv(&ctx) || !ctx || sc < 0) return 0;
+    uint64_t ctx = 0; if (!ScwInv(&ctx) || !ctx || sc < 0 || !ScwGameOk()) return 0;
     __try {
-        ((ScwCtxFn)(B + Grva(0x215F85C)))(ctx);
-        ((ScwShFn)(B + Grva(0x2182968)))(ctx, sc, (uint8_t)slot);
+        ((ScwCtxFn)GrFn(0x215F85C))(ctx);
+        ((ScwShFn)GrFn(0x2182968))(ctx, sc, (uint8_t)slot);
         *(volatile uint8_t*)(B + Grva(0x45C6F2F)) = 1;
     } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
     return 1;
@@ -333,8 +347,8 @@ static int ScwRunItem(int slot, uint16_t itemId, int* stage) {
 static void ScwCommitSave(void) {
     if (!Grva(0x5B635C)) { Log("SOULCORE swap: game autosave not found on this build; the equipped core stays for this session only"); return; }
     __try {
-        ((void (*)(void))(B + Grva(0x5B635C)))();
-        if (Grva(0x1C20634)) ((void (*)(void))(B + Grva(0x1C20634)))();
+        ((void (*)(void))GrFn(0x5B635C))();
+        if (Grva(0x1C20634)) ((void (*)(void))GrFn(0x1C20634))();
         Log("SOULCORE swap: asked the game to save the equipped core");
     } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SOULCORE swap: game autosave fault %08lX", GetExceptionCode()); }
 }

@@ -19,13 +19,13 @@ static int NfPatchCall(uint8_t* site, uintptr_t expect, uint8_t* stub, const cha
     return 1;
 }
 static __attribute__((noinline)) uint8_t NfLethalCond(uint64_t ai, uint32_t id) {  // 329C9F: 327DEC 'needs death blow' (cond 0x27) on a lethal hit
-    uint8_t r = ((uint8_t (*)(uint64_t, uint32_t))(B + Grva(0x4893B8)))(ai, id);
+    uint8_t r = ((uint8_t (*)(uint64_t, uint32_t))GrFn(0x4893B8))(ai, id);
     if (!g_cfg_nofin || !ai) return r;
     for (int i = 0; i < NF_N; ++i) if (g_nf_ai[i] == ai) {
         { static LONG nl; if (++nl <= 60) Log("NOFIN lethal hit on boss slot %d -> survive at HP 1 (hits counted by the hit probe 326E81)", i); }
         // the break: this check runs BEFORE the hit's KiDamage 844604 (327DEC); with the Ki primed to 0.5 the same hit's Ki damage crosses 0 = the native Ki break
         __try { uint64_t a = *(uint64_t*)ai, st = a ? *(uint64_t*)(a + 0x3A0) : 0;
-                if (st && !((uint8_t (*)(uint64_t))(B + Grva(0x844FE4)))(st + 0x98) && *(float*)(st + 0xAC) > 0.5f) ((void (*)(uint64_t, float))(B + Grva(0x2F88D0)))(st + 0x98, 0.5f); } __except (EXCEPTION_EXECUTE_HANDLER) { }
+                if (st && !((uint8_t (*)(uint64_t))GrFn(0x844FE4))(st + 0x98) && *(float*)(st + 0xAC) > 0.5f) ((void (*)(uint64_t, float))GrFn(0x2F88D0))(st + 0x98, 0.5f); } __except (EXCEPTION_EXECUTE_HANDLER) { }
         return 2;  // survive at HP 1 via the native no-death path 329D1A (the asm stub redirects). NOT the death-blow branch: live 03:22 that set
                    // bit 46 -> finisher-down state 2C, the boss was not Ki-broken and later hits never reached this check (window ran out unhit)
     }
@@ -50,19 +50,19 @@ static volatile uint64_t g_nf_goldact[4]; static volatile LONG g_nf_cnt_down;
 //      Detour on the StateTest default implementation 2E9948 (same hook as the nofintrace aid). [Summon] KiBreakBlockDeathBlow = 1 (default).
 static volatile uint64_t g_nf_goldctrl[4]; static volatile LONG g_nf_cnt_grab0, g_nf_cnt_st27; static int g_nf_st27 = 1;
 static uint64_t NfDownTarget(uint64_t ctrl, uint8_t flag) {
-    uint64_t t = ((uint64_t (*)(uint64_t, uint8_t))(B + Grva(0x8671D4)))(ctrl, flag);
+    uint64_t t = ((uint64_t (*)(uint64_t, uint8_t))GrFn(0x8671D4))(ctrl, flag);
     if (t && g_cfg_nofin) for (int i = 0; i < 4; ++i) if (g_nf_goldact[i] == t) { InterlockedIncrement(&g_nf_cnt_down); return 0; }
     return t;
 }
 static uint64_t NfGrappleTarget(uint64_t ctrl, uint8_t flag) {
-    uint64_t t = ((uint64_t (*)(uint64_t, uint8_t))(B + Grva(0x867258)))(ctrl, flag);
+    uint64_t t = ((uint64_t (*)(uint64_t, uint8_t))GrFn(0x867258))(ctrl, flag);
     if (t && g_cfg_nofin) for (int i = 0; i < NF_N; ++i) if (g_nf_act[i] == t) { InterlockedIncrement(&g_nf_cnt_tgt); return 0; }
     return t;
 }
 // 326E81: hit processing 326C94 tests the VICTIM's StateTest 0x23 once per landed hit (live trace 03:13: n = number of hits, incl. the zero-damage hits at
 // HP 1). Used as the HP-0 window's hit counter (the lethal-hit check 329C9F is no longer reached once the boss survives at HP 1, live 03:32).
 static uint8_t NfHitProbe(uint64_t ai, uint32_t id) {
-    uint8_t r = ((uint8_t (*)(uint64_t, uint32_t))(B + Grva(0x4893B8)))(ai, id);
+    uint8_t r = ((uint8_t (*)(uint64_t, uint32_t))GrFn(0x4893B8))(ai, id);
     if (g_cfg_nofin && ai) for (int i = 0; i < NF_N; ++i) if (g_nf_ai[i] == ai) { g_nf_hitT[i] = GetTickCount(); InterlockedIncrement(&g_nf_hits[i]); break; }
     return r;
 }
@@ -81,7 +81,7 @@ static __attribute__((noinline)) void NfKiRow(uint64_t w, uint64_t row28, uint64
                 break; }
         } __except (EXCEPTION_EXECUTE_HANDLER) { }
     }
-    ((void (*)(uint64_t, uint64_t, uint64_t, uint8_t, uint8_t))(B + Grva(0x235F9A4)))(w, row28, snap, broken, style);
+    ((void (*)(uint64_t, uint64_t, uint64_t, uint8_t, uint8_t))GrFn(0x235F9A4))(w, row28, snap, broken, style);
 }
 // user #9296/#9297 (play 22:12): at HP 0 the boss must play the normal Ki-break stagger, not the HP-floor / dying pose. Every lethal hit (all hits at HP 1)
 // requests motion 0x308 (HP floor / dying) in the hit apply (3F21A4(chr+0x2DC0, id) at 329C86, after 4B50D8(chr+0x2DC0, 0x308) says the boss has it) and
@@ -182,7 +182,7 @@ static __attribute__((noinline)) int PstDmgScale(uint64_t hp, int dmg, uint64_t 
     const int practice = g_pst_live && (dealt != 100 || boss != 100);  // 'Damage I deal' / 'Boss damage' stay Practice-only
     if ((!practice && soul == 100 && soulTf == 100) || dmg <= 0 || !hp || !hit || !g_pst_atk_ok) return dmg;
     uint64_t me = PlayerChar(), st = 0; if (me) Rd64(me + 0x3A0, &st);
-    const uint64_t atk = ((uint64_t (*)(uint64_t))(B + Grva(0x325F40)))(hit);
+    const uint64_t atk = ((uint64_t (*)(uint64_t))GrFn(0x325F40))(hit);
     const int atkPlayer = me && atk == me, vicPlayer = st && st + 0x38 == hp;
     const int atkBoss = practice && !atkPlayer && PstIsBossActor(atk);
     int pct = practice ? PstDmgPct(atkPlayer, atkBoss, vicPlayer, dealt, boss) : 100, atkSoul = 0;
@@ -211,7 +211,7 @@ static __attribute__((noinline)) uint64_t NfHpDamage(uint64_t hp, int dmg, uint8
     if (rawDmg > 0 && hp && hit && g_pst_atk_ok) { // a real hit on the player, even when infinite health is off
         uint64_t me = PlayerChar(), pst = 0;
         if (me && Rd64(me + 0x3A0, &pst) && pst && pst + 0x38 == hp) {
-            __try { uint64_t atk = ((uint64_t (*)(uint64_t))(B + Grva(0x325F40)))(hit); if (atk && atk != me) RosterNotePlayerHit(atk); }
+            __try { uint64_t atk = ((uint64_t (*)(uint64_t))GrFn(0x325F40))(hit); if (atk && atk != me) RosterNotePlayerHit(atk); }
             __except (EXCEPTION_EXECUTE_HANDLER) { }
         }
     }
@@ -239,13 +239,13 @@ static __attribute__((noinline)) uint64_t NfHpDamage(uint64_t hp, int dmg, uint8
             if (*(int32_t*)(hp + 0x10) != 1) {
                 if (off > 0) {
                     if (g_nf[i].win == 1) { g_nf_hitT[i] = GetTickCount(); InterlockedIncrement(&g_nf_hits[i]); }  // every hit in the window restarts it (the 326E81 probe misses some)
-                    if (cur - (int64_t)dmg < off && g_nf_prime && !((uint8_t (*)(uint64_t))(B + Grva(0x844FE4)))(st + 0x98) && !KbState(g_nf_ai[i], 0x23) && *(float*)(st + 0xAC) > 0.5f)
+                    if (cur - (int64_t)dmg < off && g_nf_prime && !((uint8_t (*)(uint64_t))GrFn(0x844FE4))(st + 0x98) && !KbState(g_nf_ai[i], 0x23) && *(float*)(st + 0xAC) > 0.5f)
                         *(float*)(st + 0xAC) = 0.5f;  // raw Ki write (not KiSetCur 2F88D0: after it the hit's Ki damage went to -133 with no break, tries 4/5)
-                    if (cur - (int64_t)dmg < off) { ((void (*)(uint64_t, uint64_t))(B + Grva(0x66C188)))(hp, (uint64_t)(off + dmg));
+                    if (cur - (int64_t)dmg < off) { ((void (*)(uint64_t, uint64_t))GrFn(0x66C188))(hp, (uint64_t)(off + dmg));
                         LONG k = InterlockedIncrement(&g_nf_n_nl); if (k <= 20 || k % 50 == 0) Log("NOFIN boss slot %d hit at the shown HP 0: real HP topped up to reserve %lld + dmg %d (non-lethal, normal hit) (#%ld)", i, (long long)off, dmg, k); }
                 } else if (cur - (int64_t)dmg < 2) {  // no reserve (KiBreakHp0Reserve 0 or not set yet): floor at HP 2
                     int nd = cur > 2 ? (int)(cur - 2) : 0; dmg = nd;
-                    if (g_nf_prime && !((uint8_t (*)(uint64_t))(B + Grva(0x844FE4)))(st + 0x98) && !KbState(g_nf_ai[i], 0x23)) { float kc = *(float*)(st + 0xAC); if (kc > 0.5f) ((void (*)(uint64_t, float))(B + Grva(0x2F88D0)))(st + 0x98, 0.5f); }
+                    if (g_nf_prime && !((uint8_t (*)(uint64_t))GrFn(0x844FE4))(st + 0x98) && !KbState(g_nf_ai[i], 0x23)) { float kc = *(float*)(st + 0xAC); if (kc > 0.5f) ((void (*)(uint64_t, float))GrFn(0x2F88D0))(st + 0x98, 0.5f); }
                     LONG k = InterlockedIncrement(&g_nf_n_nl); if (k <= 20 || k % 50 == 0) Log("NOFIN boss slot %d hit at HP floor (HP %lld): damage cut to %d (stays at HP 2) (#%ld)", i, (long long)cur, dmg, k);
                 }
             } } __except (EXCEPTION_EXECUTE_HANDLER) { }
@@ -254,14 +254,14 @@ static __attribute__((noinline)) uint64_t NfHpDamage(uint64_t hp, int dmg, uint8
     FmIfHpLog(hp, rawDmg, scaledDmg, dmg, hit);
     SmHpEvent(hp, rawDmg, hit);
     __try { DpsHpEvent(hp, rawDmg, hit); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // human 2026-12-08 DPS meter (only while on)
-    return ((uint64_t (*)(uint64_t, int, uint8_t, uint8_t))(B + Grva(0x787268)))(hp, dmg, keep, p4);
+    return ((uint64_t (*)(uint64_t, int, uint8_t, uint8_t))GrFn(0x787268))(hp, dmg, keep, p4);
 }
 static __attribute__((noinline)) void NfHpRow(uint64_t w, uint64_t row, uint64_t snap, float ratio, float x5) {  // 1D220B5: boss HP row widget 235F92C(w, row, HP snapshot copy, ...)
     if (g_cfg_nofin && row && snap) __try { uint32_t id = *(uint32_t*)(row - 0x0C);
         for (int i = 0; i < NF_N; ++i) if (g_nf_off[i] > 0 && g_nf[i].id == id) { int64_t cur = *(int64_t*)(snap + 0x20), d = cur - g_nf_off[i]; if (d < 0) d = 0;
-            ((void (*)(uint64_t, uint64_t))(B + Grva(0x66C188)))(snap, (uint64_t)d); break; }
+            ((void (*)(uint64_t, uint64_t))GrFn(0x66C188))(snap, (uint64_t)d); break; }
     } __except (EXCEPTION_EXECUTE_HANDLER) { }
-    ((void (*)(uint64_t, uint64_t, uint64_t, float, float))(B + Grva(0x235F92C)))(w, row, snap, ratio, x5);
+    ((void (*)(uint64_t, uint64_t, uint64_t, float, float))GrFn(0x235F92C))(w, row, snap, ratio, x5);
 }
 // #9319 live tries 4-6 (00:00:23, 00:03:29, 00:06:39): even at HP 2 with full Ki the boss entered a down action (KIFINISHER 35=1, bits1060 0x6000,
 // runtime bit 101) 2.25 s after the floor hit, AI on or off = the native HP-floor kneel: every kneel writer (script ForceKneelDown 238E1BC, AI 7CF878
@@ -502,7 +502,7 @@ static void NfClear(int s) { g_nf_off[s] = 0; g_nf_goldact[s] = 0; g_nf_goldctrl
 // Live 00:32:11: KiSetCur(K, -max) leaves the boss at Ki -1000 but NOT broken (no exhaustion, it kept attacking): the break is the hit-reaction when a hit's
 // Ki damage takes the Ki across 0 (327DEC). So 'break' = prime the Ki to 0.5: the next hit breaks the boss natively (NfLethalCond primes inside the lethal hit).
 static __attribute__((noinline)) void NfBreakNow(uint64_t st, const char* why, uint64_t a) {
-    __try { if (*(float*)(st + 0xAC) <= 0.5f) return; ((void (*)(uint64_t, float))(B + Grva(0x2F88D0)))(st + 0x98, 0.5f); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("NOFIN break: exception"); return; }
+    __try { if (*(float*)(st + 0xAC) <= 0.5f) return; ((void (*)(uint64_t, float))GrFn(0x2F88D0))(st + 0x98, 0.5f); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("NOFIN break: exception"); return; }
     float kc = 0; __try { kc = *(float*)(st + 0xAC); } __except (EXCEPTION_EXECUTE_HANDLER) { }
     NfLog("NOFIN Ki primed boss %p (%s): Ki -> %.1f (next hit breaks it)", (void*)a, why, kc);
 }
@@ -514,7 +514,7 @@ static __attribute__((noinline)) void NfTestPrime(void) {
     uint64_t a = g_kbt_a, st = 0, ai = 0; float kc = 0; int brk = 0;
     if ((int)(g_kbt_until - GetTickCount()) <= 0 || !Rd64(a + 0x3A0, &st) || !st || !Rd64(a + 0x3B0, &ai) || !ai) { g_kbt_a = 0; return; }
     __try { kc = *(float*)(st + 0xAC); brk = KbState(ai, 0x23) || *(float*)(st + 0x98 + 0x5C) > 0 || *(float*)(st + 0x98 + 0x74) > 0 || *(float*)(st + 0x98 + 0x7C) > 0 || *(uint8_t*)(st + 0x98 + 0x83);
-            if (brk) { g_kbt_a = 0; return; } if (kc > 0.5f) ((void (*)(uint64_t, float))(B + Grva(0x2F88D0)))(st + 0x98, 0.5f); } __except (EXCEPTION_EXECUTE_HANDLER) { g_kbt_a = 0; }
+            if (brk) { g_kbt_a = 0; return; } if (kc > 0.5f) ((void (*)(uint64_t, float))GrFn(0x2F88D0))(st + 0x98, 0.5f); } __except (EXCEPTION_EXECUTE_HANDLER) { g_kbt_a = 0; }
 }
 static inline __attribute__((always_inline, nodebug)) void NfTickGoldSet(int gold) {
 if (gold != g_nf_gold) { g_nf_gold = gold; NfLog("NOFIN gold Ki bar %s", gold ? "ON" : "off"); if (gold && g_nf_dumpN <= 0) g_nf_dumpN = 48; }
@@ -554,7 +554,7 @@ static __attribute__((noinline)) void NfTick(void) {
         g_nf[s].seen = now; if (ids[k]) g_nf[s].id = ids[k];
         if (g_nf_nonlethal && g_nf_reserve && g_nf_hprow_ok && !g_nf_off[s] && g_nf[s].win == 0 && hc > 0 && hc <= hm / 5 && g_nf[s].id) {  // #9319 hidden HP reserve
             int dead0 = 0; __try { dead0 = *(int32_t*)(st + 0x48) == 1; } __except (EXCEPTION_EXECUTE_HANDLER) { dead0 = 1; }
-            if (!dead0) { int64_t off = (int64_t)(hm / 5); __try { ((void (*)(uint64_t, uint64_t))(B + Grva(0x66C188)))(st + 0x38, hc + (uint64_t)off); g_nf_off[s] = off; } __except (EXCEPTION_EXECUTE_HANDLER) { }
+            if (!dead0) { int64_t off = (int64_t)(hm / 5); __try { ((void (*)(uint64_t, uint64_t))GrFn(0x66C188))(st + 0x38, hc + (uint64_t)off); g_nf_off[s] = off; } __except (EXCEPTION_EXECUTE_HANDLER) { }
                 NfLog("NOFIN boss %p HP %llu/%llu: hidden reserve %lld added (real HP %llu, HP bar shows real - reserve; no hit can be lethal now)", (void*)a, hc, hm, (long long)off, hc + (uint64_t)off); }
         }
         if (g_nf_off[s] > 0) { uint64_t real = hc; ActorHp(a, &real, &hm); hc = real > (uint64_t)g_nf_off[s] ? real - (uint64_t)g_nf_off[s] : 0; if (hc < 1) hc = 1; }
@@ -624,7 +624,7 @@ static __attribute__((noinline)) void NfTick(void) {
                 uint64_t w0 = 0; int ok = 1;
                 __try { w0 = *(volatile uint64_t*)(ctrl + 0x1060);
                     if (g_nf_actfix_mode == 1) *(volatile uint32_t*)(ctrl + 0x2E4) = good;
-                    else ((void (*)(uint64_t, uint64_t, uint64_t, float))(B + Grva(0x66C4A8)))(ctrl, (uint64_t)good, 0, 0.0f);
+                    else ((void (*)(uint64_t, uint64_t, uint64_t, float))GrFn(0x66C4A8))(ctrl, (uint64_t)good, 0, 0.0f);
                 } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; }
                 g_nf[s].nFix++; g_nf[s].tSwap = 0; g_nf[s].tFixLast = now ? now : 1; g_nf_fbId[s] = isAuto ? good : 0;
                 static int nfx; if (++nfx <= 60) NfLog("NOFIN boss %p HP %llu: bad Ki-break action 0x%X at +%lu ms while broken (start 0x%X, 23=1, bits1060 %016llX%s) -> %s action 0x%X requested (%s)%s, now 0x%X (#%d, KiBreakActFix)",
@@ -638,7 +638,7 @@ static __attribute__((noinline)) void NfTick(void) {
                 static int nr; if (++nr <= 60) NfLog("NOFIN boss %p KiBreakActFix result +%lu ms: action 0x%X, 23=%d, bits1060 %016llX (%s)", (void*)a, now - g_nf[s].tFixLast, ActIdOf(ctrl), s23, wr,
                     !s23 ? "break ENDED" : (wr & ((1ull << 62) | (1ull << 45) | (1ull << 33))) ? "real stagger" : "still bare"); } }
         // prime hold: the whole HP-0 window keeps the Ki at 0.5 while the boss is not broken, so the next hit's Ki damage breaks it natively
-        if (g_nf_prime && !broken && kc > 0.5f && g_nf[s].win == 1) { __try { if (g_nf_off[s] > 0) *(float*)(st + 0xAC) = 0.5f; else ((void (*)(uint64_t, float))(B + Grva(0x2F88D0)))(st + 0x98, 0.5f); } __except (EXCEPTION_EXECUTE_HANDLER) { } }
+        if (g_nf_prime && !broken && kc > 0.5f && g_nf[s].win == 1) { __try { if (g_nf_off[s] > 0) *(float*)(st + 0xAC) = 0.5f; else ((void (*)(uint64_t, float))GrFn(0x2F88D0))(st + 0x98, 0.5f); } __except (EXCEPTION_EXECUTE_HANDLER) { } }
         if (broken != g_nf[s].broken) { g_nf[s].broken = broken; if (!broken && g_nf[s].win == 1) g_nf[s].nRebreak++;
             NfLog("NOFIN boss %p Ki %s (23=%d exhausted %d ki0 %d, Ki %.1f, HP %llu/%llu); blocked so far: down target %ld, grapple target %ld, CanGrapple %ld, grab box %ld, plain grab box %ld, death-blow test %ld, bit-31 box %ld, bit-28 box %ld", (void*)a, broken ? "BROKEN -> gold Ki bar" : "recovered", s23, exh, ki0, kc, hc, hm,
                   g_nf_cnt_down, g_nf_cnt_tgt, g_nf_cnt_sel, g_nf_cnt_grab, g_nf_cnt_grab0, g_nf_cnt_st27, g_nf_cnt_b31, g_nf_cnt_b28); }
@@ -665,7 +665,7 @@ static __attribute__((noinline)) void NfTick(void) {
                 if (!g_nf[s].tBare) g_nf[s].tBare = now ? now : 1;
                 else if (now - g_nf[s].tBare >= (DWORD)g_nf_bare_ms) {
                     float k0 = kc; __try {
-                        ((void (*)(uint64_t, uint64_t, uint8_t))(B + Grva(0xFC1A20)))(ctrl + 0x1060, 0x3A, 0);
+                        ((void (*)(uint64_t, uint64_t, uint8_t))GrFn(0xFC1A20))(ctrl + 0x1060, 0x3A, 0);
                         InterlockedAnd64((volatile LONG64*)(ctrl + 0xA8), ~(LONG64)(1ull << 41));
                         *(volatile float*)(ctrl + 0x1014) = 0.0f;
                         if (*(float*)(st + 0xAC) < 0.5f) *(volatile float*)(st + 0xAC) = 0.5f;
@@ -682,9 +682,9 @@ static __attribute__((noinline)) void NfTick(void) {
             if (!exh && g_nf_prime && !g_nf_off[s]) { NfBreakNow(st, "HP 0", a); g_nf[s].tRebreak = now; }
         }
         if (g_nf[s].win == 1 && g_nf_hp0aihold) {  // #9542 boss AI held for the HP-0 window (no Ki-broken moves / dashes; hit reactions stay native)
-            if (!g_nf[s].aiHeld) { g_nf[s].aiHeld = 1; g_nf[s].tAi = now; int was = BhAiOn(a); ((void (*)(uint64_t))(B + Grva(0x668D74)))(a);
+            if (!g_nf[s].aiHeld) { g_nf[s].aiHeld = 1; g_nf[s].tAi = now; int was = BhAiOn(a); ((void (*)(uint64_t))GrFn(0x668D74))(a);
                 NfLog("NOFIN boss %p HP-0 window: boss AI held off (was %d, now %d, KiBreakHp0AiHold)", (void*)a, was, BhAiOn(a)); }
-            else if (now - g_nf[s].tAi >= 100) { g_nf[s].tAi = now; if (BhAiOn(a) == 1) { ((void (*)(uint64_t))(B + Grva(0x668D74)))(a); if (++g_nf[s].nAiRe <= 10) NfLog("NOFIN boss %p HP-0 window: AI switched back on by the game, off again (#%d)", (void*)a, g_nf[s].nAiRe); } }
+            else if (now - g_nf[s].tAi >= 100) { g_nf[s].tAi = now; if (BhAiOn(a) == 1) { ((void (*)(uint64_t))GrFn(0x668D74))(a); if (++g_nf[s].nAiRe <= 10) NfLog("NOFIN boss %p HP-0 window: AI switched back on by the game, off again (#%d)", (void*)a, g_nf[s].nAiRe); } }
         }
         if (g_nf[s].win == 1) {
             const uint32_t k91bOff = TrIsDlc2() ? 0x92Bu : 0x91Bu, ea0Off = TrIsDlc2() ? 0xEA4u : 0xEA0u;
@@ -703,14 +703,14 @@ static __attribute__((noinline)) void NfTick(void) {
             // break itself: A4F098(ctrl) = the native break-window start (runtime bit 0x3A = state 0x23 + per-character timer ctrl+0x1014), plus, once per window,
             // the native kneel-down action (script Character::ForceKneelDown 238E1BC: ctrl+0x994 = 0x27, 668D74(actor), actor+0x91B = 1) = the stagger.
             if (!g_nf_nonlethal && !s23 && now - g_nf[s].tSet >= 250) {  // #9319: not with KiBreakHp0NonLethal (the bare bit 0x3A = 'broken' without the stagger)
-                 g_nf[s].tSet = now; __try { ((void (*)(uint64_t))(B + Grva(0xA4F098)))(ctrl);
-                    if (g_nf_kneel && !g_nf[s].kneeled) { g_nf[s].kneeled = 1; *(volatile uint32_t*)(ctrl + 0x994) = 0x27; ((void (*)(uint64_t))(B + Grva(0x668D74)))(a); *(volatile uint8_t*)(a + k91bOff) = 1; }
+                 g_nf[s].tSet = now; __try { ((void (*)(uint64_t))GrFn(0xA4F098))(ctrl);
+                    if (g_nf_kneel && !g_nf[s].kneeled) { g_nf[s].kneeled = 1; *(volatile uint32_t*)(ctrl + 0x994) = 0x27; ((void (*)(uint64_t))GrFn(0x668D74))(a); *(volatile uint8_t*)(a + k91bOff) = 1; }
                 } __except (EXCEPTION_EXECUTE_HANDLER) { }
                 g_nf[s].nSet++; if (g_nf[s].nSet <= 10) NfLog("NOFIN boss %p at HP 0: Ki break set (A4F098%s), break #%d", (void*)a, g_nf_kneel && g_nf[s].kneeled == 1 ? " + kneel-down" : "", g_nf[s].nSet); if (g_nf[s].kneeled == 1) g_nf[s].kneeled = 2; }
             LONG h = g_nf_hits[s]; if (h != g_nf[s].hits0) { g_nf[s].nHits += (int)(h - g_nf[s].hits0); g_nf[s].hits0 = h; g_nf[s].tLast = now;
                 if (g_nf[s].nHits <= 30) NfLog("NOFIN hit at HP 0 boss %p: window restarted (+%lu ms since start, hit %d)", (void*)a, now - g_nf[s].tWin, g_nf[s].nHits); }
             { static DWORD tk; if (now - tk >= 250) { tk = now; NfLog("NOFIN window boss %p: +%lu ms, Ki %.1f, 23=%d exh %d, hits %d, since last hit %lu ms", (void*)a, now - g_nf[s].tWin, kc, s23, exh, g_nf[s].nHits, now - g_nf[s].tLast); } }
-            if (hc > NF_FLOOR) { g_nf[s].win = 0; if (g_nf[s].aiHeld) { g_nf[s].aiHeld = 0; ((void (*)(uint64_t))(B + Grva(0x66982C)))(a); } NfLog("NOFIN boss %p HP back to %llu: window off (AI back on)", (void*)a, hc); }
+            if (hc > NF_FLOOR) { g_nf[s].win = 0; if (g_nf[s].aiHeld) { g_nf[s].aiHeld = 0; ((void (*)(uint64_t))GrFn(0x66982C))(a); } NfLog("NOFIN boss %p HP back to %llu: window off (AI back on)", (void*)a, hc); }
             else if (now - g_nf[s].tLast >= (DWORD)g_cfg_nofin_ms) {
                 g_nf[s].win = 2; g_nf[s].tKill = now; g_nf[s].tries = 0;
                 NfLog("NOFIN boss %p: no hit for %d ms at HP 0 (window %lu ms, %d hits, break ends %d) -> native kill (BossLoot %d)", (void*)a, g_cfg_nofin_ms, now - g_nf[s].tWin, g_nf[s].nHits, g_nf[s].nRebreak, g_cfg_loot);

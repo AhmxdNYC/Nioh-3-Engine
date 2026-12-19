@@ -39,13 +39,13 @@ typedef void (*ReqRetFn)(const uint32_t*, uint8_t);
 static ReqRetFn o_reqret;
 static __attribute__((noinline)) int GateRecType(uint64_t rec) { __try { return rec ? *(int32_t*)(rec + 8) : -1; } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; } }
 static uint64_t GateRecord(uint32_t id) {
-    uint64_t set = ((uint64_t (*)(uint32_t))(B + Grva(0x7D4480)))(id); if (!set) return 0;
-    return ((uint64_t (*)(uint64_t, uint32_t))(B + Grva(0x7D41E0)))(set, id);
+    uint64_t set = ((uint64_t (*)(uint32_t))GrFn(0x7D4480))(id); if (!set) return 0;
+    return ((uint64_t (*)(uint64_t, uint32_t))GrFn(0x7D41E0))(set, id);
 }
 // scan the default gadget placement set for any 0x353 record: set G: [[G]+0x488]+0x418 = header (count +4, records +8, 0x6C B each), id map G[3] {+4 empty key, +8..+10 (id, idx) pairs}
 static __attribute__((noinline)) uint64_t GateScan(uint32_t* outId) {
     __try {
-        uint64_t g = ((uint64_t (*)(uint32_t))(B + Grva(0x7D4480)))(0x7FFFFFF1u); if (!g) return 0;
+        uint64_t g = ((uint64_t (*)(uint32_t))GrFn(0x7D4480))(0x7FFFFFF1u); if (!g) return 0;
         uint64_t d0 = *(uint64_t*)g; if (!d0) return 0; uint64_t res = *(uint64_t*)(d0 + 0x488); if (!res || !*(uint32_t*)(res + 0x460)) return 0;
         uint64_t hdr = *(uint64_t*)(res + 0x418); if (!hdr) return 0; uint32_t cnt = *(uint32_t*)(hdr + 4); if (cnt > 100000) return 0;
         uint64_t map = *(uint64_t*)(g + 0x18); if (!map) return 0; uint64_t mb = *(uint64_t*)(map + 8), me = *(uint64_t*)(map + 0x10); int32_t empty = *(int32_t*)(map + 4);
@@ -88,7 +88,7 @@ static __attribute__((noinline)) int GateSpawn(const char* why) {
     __attribute__((aligned(16))) float pos[4] = {base[0] + dx * g_cfg_gate_dist, base[1], base[2] + dz * g_cfg_gate_dist, 1.0f};
     if (g_cfg_gate_ground) { const char* src = "?"; float gy = GateGroundY(pos[0], pos[2], base[1], &src);
         Log("GATE ground (#9543): y %.0f -> %.0f (%s; %d trail samples, player now y %.0f)", base[1], gy, src, g_trN, pp[1]); pos[1] = gy; }
-    __attribute__((aligned(16))) float mat[16]; memcpy(mat, ((const float* (*)(void))(B + Grva(0x20F030)))(), sizeof mat);
+    __attribute__((aligned(16))) float mat[16]; memcpy(mat, ((const float* (*)(void))GrFn(0x20F030))(), sizeof mat);
     uint32_t mis = 0, mode = 0; uint8_t jr = 0; MsRead(&mis, &jr, &mode);
     uint64_t rec = 0; uint32_t id = 0; char ids[64]; snprintf(ids, sizeof ids, "%s", g_gate_ids);
     for (char* s = strtok(ids, ", "); s && !rec; s = strtok(0, ", ")) { uint32_t c = (uint32_t)strtoul(s, 0, 0); uint64_t r = 0; __try { r = GateRecord(c); } __except (EXCEPTION_EXECUTE_HANDLER) { r = 0; } int t = GateRecType(r); Log("GATE: candidate id %u -> record %p type 0x%X", c, (void*)r, t); if (t == 0x353) { rec = r; id = c; } }
@@ -98,7 +98,7 @@ static __attribute__((noinline)) int GateSpawn(const char* why) {
         Log("GATE: no clear gadget record in the loaded placement sets, using a synthesized 0x353 record (id 0x%X)", id);
     }
     if (!rec) { Log("GATE (%s): no clear gadget record, nothing spawned", why); return 0; }
-    __try { ((void (*)(uint64_t, uint32_t, uint32_t, float*, float*, uint8_t))(B + Grva(0x7D39E8)))(rec, id, mis, pos, mat, 1); }
+    __try { ((void (*)(uint64_t, uint32_t, uint32_t, float*, float*, uint8_t))GrFn(0x7D39E8))(rec, id, mis, pos, mat, 1); }
     __except (EXCEPTION_EXECUTE_HANDLER) { Log("GATE (%s): GadgetCreateFromRecord 7D39E8 faulted %08lX", why, GetExceptionCode()); return 0; }
     g_gate.up = 1; g_gate.id = id; g_gate.mission = mis; memcpy(g_gate.pos, pos, sizeof g_gate.pos); g_gate.left = 0; g_gate.tIn = 0;
     Log("GATE (%s): clear gadget id %u spawned at %.0f %.0f %.0f (mission 0x%X, record %p): interact (or stand on it %d ms) = Return to where I was", why, id, pos[0], pos[1], pos[2], mis, (void*)rec, g_cfg_gate_touch);
@@ -349,7 +349,7 @@ static __attribute__((noinline)) void SphTick(void) {
         const char* rel = SphReleaseWhy(g_sph[s].ms, now - g_sph[s].t0, g_sph[s].sess, g_tr.active, g_slot_fight[s] != 0);
         if (rel) {
             g_sph[s].chase = 0;
-            if (g_sph[s].nOff && BhAiOn(a) == 0) { __try { ((void (*)(uint64_t))(B + Grva(0x66982C)))(a); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SUMPASSIVE: 66982C faulted"); } }
+            if (g_sph[s].nOff && BhAiOn(a) == 0) { __try { ((void (*)(uint64_t))GrFn(0x66982C))(a); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SUMPASSIVE: 66982C faulted"); } }
             Log("SUMPASSIVE slot %c actor %p: AI on +%lu ms (%s, passive %d ms, held %d times)", 'A' + s, (void*)a, now - g_sph[s].t0, rel, g_sph[s].ms, g_sph[s].nOff);
             g_sph[s].phase = 0; continue;
         }
@@ -357,11 +357,11 @@ static __attribute__((noinline)) void SphTick(void) {
         const int act = SphAiAction(g_sph[s].ms == SPH_TRAINING && g_sph[s].chase, BhAiOn(a));  // #14462: AI on only for the aggro walk-up
         if (act == 1) {
             g_sph[s].tRe = now;
-            __try { ((void (*)(uint64_t))(B + Grva(0x66982C)))(a); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SUMPASSIVE: 66982C faulted, hold ends"); g_sph[s].phase = 0; continue; }
+            __try { ((void (*)(uint64_t))GrFn(0x66982C))(a); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SUMPASSIVE: 66982C faulted, hold ends"); g_sph[s].phase = 0; continue; }
             Log("SUMPASSIVE slot %c actor %p: AI on for the aggro walk-up (locomotion only, held again in range)", 'A' + s, (void*)a);
         } else if (act == 0) {
             g_sph[s].tRe = now;
-            __try { ((void (*)(uint64_t))(B + Grva(0x668D74)))(a); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SUMPASSIVE: 668D74 faulted, hold ends"); g_sph[s].phase = 0; continue; }
+            __try { ((void (*)(uint64_t))GrFn(0x668D74))(a); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SUMPASSIVE: 668D74 faulted, hold ends"); g_sph[s].phase = 0; continue; }
             if (++g_sph[s].nOff <= 10) Log("SUMPASSIVE slot %c actor %p: AI off (#%d, +%lu ms)", 'A' + s, (void*)a, g_sph[s].nOff, now - g_sph[s].t0);
         }
     }

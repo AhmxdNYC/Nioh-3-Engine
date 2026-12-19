@@ -20,7 +20,7 @@ static void HgInstall(void) {
     p=E_mov_rax(stub+16,(uint64_t)HgMovementKill);*p++=0xFF;*p++=0xE0;
     p=E_mov_rax(stub+32,(uint64_t)HgFallDamage);*p++=0xFF;*p++=0xE0;
     FlushInstructionCache(GetCurrentProcess(),stub,48);
-    g_hg_update=(HgUpdateFn)(B+Grva(0xAF910));g_hg_kill=(HgKillFn)(B+Grva(0x786C84));
+    g_hg_update=(HgUpdateFn)GrFn(0xAF910);g_hg_kill=(HgKillFn)GrFn(0x786C84);
     MemoryBarrier();
     int mask=0;
     for(int i=0;i<4;i++) {

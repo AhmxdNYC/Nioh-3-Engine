@@ -115,11 +115,11 @@ static __attribute__((noinline)) void PstBossDrain(int s, int dt) {
     __try {
         dead = PstStatusDead(st);
         kc = *(volatile float*)(st + 0xAC); km = *(volatile float*)(st + 0xB0);
-        broken = KbState(ai, 0x23) || ((uint8_t (*)(uint64_t))(B + Grva(0x844FE4)))(st + 0x98) || kc <= 0.0f;
+        broken = KbState(ai, 0x23) || ((uint8_t (*)(uint64_t))GrFn(0x844FE4))(st + 0x98) || kc <= 0.0f;
     } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
     const int nf = BvNfSlot(a), window = nf >= 0 && g_nf[nf].win == 1;
     if (!PstKiDrain(g_pst.v[PS_BOSS_KI_DRAIN], dt, dead, window, broken, g_bv[s].infKi, kc, km, &t)) return;
-    __try { ((void (*)(uint64_t, float))(B + Grva(0x2F88D0)))(st + 0x98, t); } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
+    __try { ((void (*)(uint64_t, float))GrFn(0x2F88D0))(st + 0x98, t); } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
     if (!g_pst_drainOn[s]) { g_pst_drainOn[s] = 1; PstLog("PRACTICE Ki drain Boss %c %p: %d Ki per second (Ki %.1f / %.1f -> %.1f)", 'A' + s, (void*)a, g_pst.v[PS_BOSS_KI_DRAIN], kc, km, t); }
 }
 // Boss speed (notes/boss-speed-lever-22389.md): entry hook on ComputeMotionSpeed 134E68(ctrl, dl layer, r8b flag) -> xmm0; [ctrl+0xE0] is the actor.
@@ -170,7 +170,7 @@ static __attribute__((noinline)) int KfFnOk(void) {  // KiFloor 2F89C8 is the fu
     if (g_kf_fnOk < 0) { __try { g_kf_fnOk = !memcmp((void*)(B + Grva(0x2F89C8)), "\x48\x83\xEC\x28\x48\x8B\x0D", 7) && !memcmp((void*)(B + Grva(0x2F89D3)), "\xBA\x3D\x7E\x00\x00\x48\x8B\x89\x30\x02\x00\x00\xE8", 13); } __except (EXCEPTION_EXECUTE_HANDLER) { g_kf_fnOk = 0; } }
     return g_kf_fnOk;
 }
-static __attribute__((noinline)) float KfStock(void) { float f = 0.0f; if (!KfFnOk()) return 0.0f; __try { f = ((float (*)(void))(B + Grva(0x2F89C8)))(); } __except (EXCEPTION_EXECUTE_HANDLER) { f = 0.0f; } return f; }
+static __attribute__((noinline)) float KfStock(void) { float f = 0.0f; if (!KfFnOk()) return 0.0f; __try { f = ((float (*)(void))GrFn(0x2F89C8))(); } __except (EXCEPTION_EXECUTE_HANDLER) { f = 0.0f; } return f; }
 static int KfBossSlot(uint64_t K) { if (!K) return -1; for (int s = 0; s < N3T_SLOTS; ++s) if (g_kf_K[s] == K) return s; return -1; }
 static void KfRefresh(int live) {
     for (int s = 0; s < N3T_SLOTS; ++s) { uint64_t a = live ? BvActor(s) : 0, st = 0; g_kf_K[s] = a && Rd64(a + 0x3A0, &st) && st ? st + 0x98 : 0; }
@@ -183,7 +183,7 @@ static __attribute__((noinline)) float KfEffective(uint64_t K, float stock) {
     return PstKiFloor(stock, mx, pct, 1);
 }
 static float KfFloor(uint64_t K) {  // called by the stub instead of KiFloor 2F89C8, K = the caller's rbx
-    const float stock = ((float (*)(void))(B + Grva(0x2F89C8)))();
+    const float stock = ((float (*)(void))GrFn(0x2F89C8))();
     if (PstBossMatchEffective(PS_KI_FLOOR, g_pst.v[PS_KI_FLOOR], PstBossMatchOn()) == 100 || !g_pst_live) return stock;
     const float r = KfEffective(K, stock);
     if (r != stock && InterlockedIncrement(&g_kf_logs) <= 10) Log("PRACTICE Ki floor depth %d %%: Training boss K %p floor %.1f -> %.1f", g_pst.v[PS_KI_FLOOR], (void*)K, stock, r);
@@ -251,7 +251,7 @@ static __attribute__((noinline)) void KlTick(int s) {
     uint64_t st = 0, ai = 0; float f[7]; uint8_t b[3]; int s23 = 0, exh = 0, dead = 0;
     if (!Rd64(a + 0x3A0, &st) || !st || !Rd64(a + 0x3B0, &ai) || !ai) return;
     const uint64_t K = st + 0x98;
-    __try { dead = PstStatusDead(st); if (!dead) { s23 = KbState(ai, 0x23); exh = ((uint8_t (*)(uint64_t))(B + Grva(0x844FE4)))(K) != 0; } } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
+    __try { dead = PstStatusDead(st); if (!dead) { s23 = KbState(ai, 0x23); exh = ((uint8_t (*)(uint64_t))GrFn(0x844FE4))(K) != 0; } } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
     if (!KlRead(K, f, b)) return;
     g_kl[s].a = a;
     const int broken = !dead && (s23 || exh || (f[1] > 0.0f && f[1] <= 100000.0f && f[0] <= 0.0f));
@@ -287,7 +287,7 @@ static __attribute__((noinline)) float PstKiScale(uint64_t K, float amt, uint64_
     const int kd = g_pst.v[PS_KI_DEALT], one = PstBossMatchEffective(PS_ONE_HIT_KI, g_pst.v[PS_ONE_HIT_KI], PstBossMatchOn()), dealt = g_pst.v[PS_DMG_DEALT], boss = g_pst.v[PS_DMG_TAKEN];
     if (!g_pst_live || (kd == 100 && !one && dealt == 100 && boss == 100) || !K || !hit || !g_pst_atk_ok) return amt;
     uint64_t me = PlayerChar(), pst = 0; if (me) Rd64(me + 0x3A0, &pst);
-    const uint64_t atk = ((uint64_t (*)(uint64_t))(B + Grva(0x325F40)))(hit);
+    const uint64_t atk = ((uint64_t (*)(uint64_t))GrFn(0x325F40))(hit);
     const int atkPlayer = me && atk == me, vicPlayer = pst && pst + 0x98 == K;
     // user #23924: a Training boss's hit on the player also scales the Ki damage (Damage boss deals); the boss's hit on anyone else is left alone
     if (!atkPlayer) {
@@ -304,7 +304,7 @@ static __attribute__((noinline)) float PstKiScale(uint64_t K, float amt, uint64_
     if (slot >= 0 && one) {
         uint64_t st = K - 0x98, ai = 0; const int nf = BvNfSlot(a);
         const int dead = PstStatusDead(st);
-        blocked = dead || g_bv[slot].infKi || (nf >= 0 && g_nf[nf].win == 1) || ((uint8_t (*)(uint64_t))(B + Grva(0x844FE4)))(K) || (Rd64(a + 0x3B0, &ai) && ai && KbState(ai, 0x23));
+        blocked = dead || g_bv[slot].infKi || (nf >= 0 && g_nf[nf].win == 1) || ((uint8_t (*)(uint64_t))GrFn(0x844FE4))(K) || (Rd64(a + 0x3B0, &ai) && ai && KbState(ai, 0x23));
     }
     const float r = PstKiDmg(atkPlayer, vicPlayer, slot >= 0, pct, one, blocked, cur, amt);
     if (r != amt && InterlockedIncrement(&g_pst_ki_logs) <= 30)
@@ -322,7 +322,7 @@ static uint8_t PstKiDamage(uint64_t K, float amt, uint64_t hit) {
     if (lg) { __try { c0 = *(volatile float*)(K + 0x14); s0 = *(volatile float*)(K + 0x60); } __except (EXCEPTION_EXECUTE_HANDLER) { } }
     float d0 = 0.0f, d1 = 0.0f; const int dps = g_dps_on != 0;  // human 2026-12-08 DPS meter: only a hit that really took Ki counts
     if (dps) { __try { d0 = *(volatile float*)(K + 0x14); } __except (EXCEPTION_EXECUTE_HANDLER) { } }
-    const uint8_t r = ((PstKiFn)(B + Grva(0x844604)))(K, amt);
+    const uint8_t r = ((PstKiFn)GrFn(0x844604))(K, amt);
     if (dps) { __try { d1 = *(volatile float*)(K + 0x14); if (d1 != d0) DpsKiEvent(K, amt0, hit); } __except (EXCEPTION_EXECUTE_HANDLER) { } }
     if (lg) { __try { KlHit(K, amt0, amt, c0, s0, r); } __except (EXCEPTION_EXECUTE_HANDLER) { } }
     return r;
@@ -493,7 +493,7 @@ static __attribute__((noinline)) void PstHbV2Restore(int s, int dead) {
     if (g_pst_kbc_ok < 0) { g_pst_kbc_ok = !memcmp((void*)(B + Grva(0x8455B4)), "\x33\xC0\x48\x89\x41\x5C\x89\x41\x64", 9); if (!g_pst_kbc_ok) PSkip_Off("Training", "PRACTICE hold Ki break v2 KiBreakClear 8455B4", "HoldKiBreakV2"); }  /* #163749 */
     __try {
         *(volatile uint8_t*)(K + 0x54) = g_pst_hb[s].sav54; *(volatile uint8_t*)(K + 0x85) = g_pst_hb[s].sav85;
-        if (!dead && g_pst_kbc_ok) { ((void (*)(uint64_t))(B + Grva(0x8455B4)))(K); clr = 1; }
+        if (!dead && g_pst_kbc_ok) { ((void (*)(uint64_t))GrFn(0x8455B4))(K); clr = 1; }
     } __except (EXCEPTION_EXECUTE_HANDLER) { }
     PstLog("PRACTICE hold Ki break v2 Boss %c %p: Ki regen K+54 = %u, K+85 = %u restored, KiBreakClear %s (%ld pool writes)", 'A' + s, (void*)a, g_pst_hb[s].sav54, g_pst_hb[s].sav85, clr ? "called" : dead ? "skipped (dead)" : "skipped (bytes differ)", g_pst_hb[s].nV2);
 }
@@ -501,7 +501,7 @@ static __attribute__((noinline)) void PstHbRelease(int s, int dead, const char* 
     const uint64_t a = g_pst_hb[s].a; int ai = -1, back = 0;
     if (a && g_pst_hb[s].v2) PstHbV2Restore(s, dead);
     if (a && !dead) ai = BhAiOn(a);
-    if (a && PstHoldAiRestore(g_pst_hb[s].aiOff, ai, dead)) { __try { ((void (*)(uint64_t))(B + Grva(0x66982C)))(a); back = 1; } __except (EXCEPTION_EXECUTE_HANDLER) { } }
+    if (a && PstHoldAiRestore(g_pst_hb[s].aiOff, ai, dead)) { __try { ((void (*)(uint64_t))GrFn(0x66982C))(a); back = 1; } __except (EXCEPTION_EXECUTE_HANDLER) { } }
     if (a) PstLog("PRACTICE hold Ki break Boss %c %p: released (%s) after %lu ms, %ld timer top-ups, AI %s", 'A' + s, (void*)a, why, GetTickCount() - g_pst_hb[s].t0, g_pst_hb[s].nTop, back ? "back on" : g_pst_hb[s].aiOff ? "left (already on / dead)" : "untouched");
     memset(&g_pst_hb[s], 0, sizeof g_pst_hb[s]);
 }
@@ -513,7 +513,7 @@ static __attribute__((noinline)) void PstHoldBreak(int s, int on) {
     if (!Rd64(a + 0x3A0, &st) || !st || !Rd64(a + 0x3B0, &ai) || !ai || !Rd64(ai + 8, &ctrl) || !ctrl) return;
     __try {
         dead = PstStatusDead(st);
-        if (!dead) { s23 = KbState(ai, 0x23); exh = ((uint8_t (*)(uint64_t))(B + Grva(0x844FE4)))(st + 0x98) != 0; kc = *(volatile float*)(st + 0xAC); km = *(volatile float*)(st + 0xB0); }
+        if (!dead) { s23 = KbState(ai, 0x23); exh = ((uint8_t (*)(uint64_t))GrFn(0x844FE4))(st + 0x98) != 0; kc = *(volatile float*)(st + 0xAC); km = *(volatile float*)(st + 0xB0); }
     } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
     const int nf = BvNfSlot(a), window = nf >= 0 && g_nf[nf].win == 1;
     const int v2 = g_pst.v[PS_HOLD_KI_V2] != 0;
@@ -535,7 +535,7 @@ static __attribute__((noinline)) void PstHoldBreak(int s, int on) {
         __try {
             c = *(volatile float*)(K + 0x14); k60 = *(volatile float*)(K + 0x60); k58 = *(volatile float*)(K + 0x58); k5c = *(volatile float*)(K + 0x5C);
             m = KfFnOk() ? PstHoldV2Writes(c, k60, k58, k5c, floorv) : 0;
-            if (m & 1) ((void (*)(uint64_t, float))(B + Grva(0x2F88D0)))(K, floorv);
+            if (m & 1) ((void (*)(uint64_t, float))GrFn(0x2F88D0))(K, floorv);
             if (m & 2) *(volatile float*)(K + 0x60) = floorv;
             if (m & 4) *(volatile float*)(K + 0x58) = 0.0f;
             if (m & 8) *(volatile float*)(K + 0x5C) = 0.0f;
@@ -552,14 +552,14 @@ static __attribute__((noinline)) void PstHoldBreak(int s, int on) {
     // Ki-zero break (the one-hit break on an idle boss is only this): the native regen lifts Ki above 0 within ~0.3 s = 'recovered'; write it back (user #22918)
     if (kc < g_pst_hb[s].kiLow) g_pst_hb[s].kiLow = kc;
     { float want = 0; if (PstHoldKi(kc, g_pst_hb[s].kiLow, &want)) {
-        __try { ((void (*)(uint64_t, float))(B + Grva(0x2F88D0)))(st + 0x98, want); } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
+        __try { ((void (*)(uint64_t, float))GrFn(0x2F88D0))(st + 0x98, want); } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
         if (++g_pst_hb[s].nKi <= 3) PstLog("PRACTICE hold Ki break Boss %c %p: Ki regen %.1f put back to %.1f (#%ld)", 'A' + s, (void*)a, kc, want, g_pst_hb[s].nKi); } }
     }
     // boss does not act: AI off while held
     if (!g_pst_hb[s].aiOff || now - g_pst_hb[s].tAi >= 100) {
         g_pst_hb[s].tAi = now;
         if (BhAiOn(a) == 1) {
-            __try { ((void (*)(uint64_t))(B + Grva(0x668D74)))(a); } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
+            __try { ((void (*)(uint64_t))GrFn(0x668D74))(a); } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
             if (!g_pst_hb[s].aiOff) { g_pst_hb[s].aiOff = 1; PstLog("PRACTICE hold Ki break Boss %c %p: AI off while held", 'A' + s, (void*)a); }
             else if (++g_pst_hb[s].nAi <= 10) PstLog("PRACTICE hold Ki break Boss %c %p: AI switched back on by the game, off again (#%d)", 'A' + s, (void*)a, g_pst_hb[s].nAi);
         }

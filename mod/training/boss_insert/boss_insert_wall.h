@@ -17,7 +17,7 @@ static void BiWallMission(uint32_t ms14) {
 static __attribute__((noinline)) int BiWallOff(uint32_t hash) {
     uint64_t g = 0, b = 0, e = 0; int n = 0;
     if (!g_bi_cp_stages || !BiRdMem(g_bi_cp_stages, &g, 8) || !g || !BiRdMem(g + 0x19D8, &b, 8) || !BiRdMem(g + 0x19E0, &e, 8) || e < b || e - b > 64 * 8) return -1;
-    const BiWallApplyFn apply = (BiWallApplyFn)(B + Grva(0x60A5FC));
+    const BiWallApplyFn apply = (BiWallApplyFn)GrFn(0x60A5FC);
     for (uint64_t p = b; p < e; p += 8) {
         uint64_t x = 0, holder = 0, base = 0, cnt = 0;
         if (!BiRdMem(p, &x, 8) || !x || !BiRdMem(x + 0x30, &holder, 8) || !holder) continue;

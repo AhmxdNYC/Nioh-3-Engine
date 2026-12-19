@@ -6,7 +6,7 @@ static __attribute__((noinline)) int AreaObjPending(int* blocking, int* pending)
     uint64_t s = StageMgr(), n = 0; *blocking = *pending = 0; if (!s || !Rd64(s + 0x560, &n)) return 0;
     __try {
         for (uint64_t i = 0; i < n && i < 256; ++i) {
-            uint64_t a = ((uint64_t (*)(uint64_t, uint64_t))(B + Grva(0xD3B9C)))(s + 0x540, i), o; if (!a) continue;
+            uint64_t a = ((uint64_t (*)(uint64_t, uint64_t))GrFn(0xD3B9C))(s + 0x540, i), o; if (!a) continue;
             o = *(uint64_t*)(a + 0x30); if (!o) continue;
             int32_t c = *(int32_t*)(o + 0x1EC);
             if (!*(uint8_t*)(o + 0x1F0) || c || *(int32_t*)(a + 0x1C0)) { ++*blocking; if (c > 0) *pending += c; }

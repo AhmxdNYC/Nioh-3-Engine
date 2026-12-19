@@ -145,7 +145,7 @@ static __attribute__((noinline)) void ActLogTick(void) {
     for (int k = 0; k < n; ++k) {
         uint64_t a = act[k], ai = 0, ctrl = 0; uint32_t id = 0xFFFFFFFF;
         if (!(ctrl = ActorCtrlAi(a, &ai))) continue;
-        __try { id = ((uint32_t (*)(uint64_t))(B + Grva(0x358528)))(ctrl); } __except (EXCEPTION_EXECUTE_HANDLER) { continue; }
+        __try { id = ((uint32_t (*)(uint64_t))GrFn(0x358528))(ctrl); } __except (EXCEPTION_EXECUTE_HANDLER) { continue; }
         uint64_t addrs[KB_MAX]; uint32_t whos[KB_MAX], seens[KB_MAX];
         for (int i = 0; i < KB_MAX; ++i) { addrs[i] = g_alw[i].a; whos[i] = g_alw[i].who; seens[i] = g_alw[i].seen; }
         int reset = 0, s = KbPickSlot(addrs, whos, seens, KB_MAX, a, who[k], now, 10000, &reset);
@@ -173,8 +173,8 @@ static __attribute__((noinline)) void ActLogTick(void) {
 static void AgSeqFace(uint64_t st);  // aggro.h, user #14546: a Stand-still sequence boss faces the player before its head is forced
 #define MV_PREFORCE(st) AgSeqFace(st)
 #include "moves/move_toggle.h"
-static void IhNativeAi(uint64_t actor, int on) { ((void (*)(uint64_t))(B + (on ? Grva(0x66982C) : Grva(0x668D74))))(actor); }
-static uint32_t IhReadAction(uint64_t ctrl) { return ((uint32_t (*)(uint64_t))(B + Grva(0x358528)))(ctrl); }
+static void IhNativeAi(uint64_t actor, int on) { ((void (*)(uint64_t))(on ? GrFn(0x66982C) : GrFn(0x668D74)))(actor); }
+static uint32_t IhReadAction(uint64_t ctrl) { return ((uint32_t (*)(uint64_t))GrFn(0x358528))(ctrl); }
 #include "ih_alive.h"
 static __attribute__((noinline)) int IhEligible(uint64_t actor, uint64_t ctrl) {
     (void)ctrl;
@@ -188,7 +188,7 @@ static __attribute__((noinline)) int IhEligible(uint64_t actor, uint64_t ctrl) {
     return 1;
 }
 #include "idle_hold.h"
-static void DrForceNative(uint64_t ctrl, uint32_t id) { ((void (*)(uint64_t, uint64_t, uint64_t, float))(B + Grva(0x66C4A8)))(ctrl, (uint64_t)id, 0, 0.0f); }  // SetActionID forced transition (MvRepTick)
+static void DrForceNative(uint64_t ctrl, uint32_t id) { ((void (*)(uint64_t, uint64_t, uint64_t, float))GrFn(0x66C4A8))(ctrl, (uint64_t)id, 0, 0.0f); }  // SetActionID forced transition (MvRepTick)
 static void AgDrillFace(uint64_t a);  // aggro.h, user #14147: Stand still + aggro: the boss turns to the player before each forced move
 #define DR_PREFORCE(a) AgDrillFace(a)
 #define DR_GAP(chr) MvGapEffChr(chr)  // user #14309: per-boss gap (human #68578: none between members of a Last 2 / 3 cycle)
@@ -304,7 +304,7 @@ static void StanceTimerTick(void) {
 static int MvForce(uint32_t id) {
     uint64_t act[KB_MAX]; int n = KbCollect(act, KB_MAX, 0); if (n < 1) { Log("MOVEFORCE: no boss"); return 0; }
     const uint64_t st = ActorCtrl(act[0]); if (!st) { Log("MOVEFORCE: no state"); return 0; }
-    uint32_t pend = *(uint32_t*)(st + 0x15C4); int32_t busy = *(int32_t*)(st + 0x788), cur = ((uint32_t (*)(uint64_t))(B + Grva(0x358528)))(st);
+    uint32_t pend = *(uint32_t*)(st + 0x15C4); int32_t busy = *(int32_t*)(st + 0x788), cur = ((uint32_t (*)(uint64_t))GrFn(0x358528))(st);
     if (pend != 0xFFFF || busy != -1) { Log("MOVEFORCE 0x%X refused: pending 0x%X, +788 %d, current 0x%X", id, pend, busy, cur); return 0; }
     *(uint32_t*)(st + 0x15C8) = 0; *(float*)(st + 0x15CC) = 0.0f; *(uint32_t*)(st + 0x15C4) = id;
     Log("MOVEFORCE 0x%X written (state %p, was current 0x%X)", id, (void*)st, cur); return 1;

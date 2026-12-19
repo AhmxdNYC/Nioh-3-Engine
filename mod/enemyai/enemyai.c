@@ -81,10 +81,10 @@ static uint64_t PercOf(uint64_t actor, uint64_t* comp, uint64_t* ai) {
     if (!actor || !Rd64(actor + 0x3B0, &c) || !c || !Rd64(c + 0x50, &a) || !a || !Rd64(a + 0x10, &p)) return 0;
     if (comp) *comp = c; if (ai) *ai = a; return p;
 }
-static uint64_t PercEntry(uint64_t perc, int i) { return ((uint64_t (*)(uint64_t, int))(B + Grva(0x20A6F0)))(perc, i); }
+static uint64_t PercEntry(uint64_t perc, int i) { return ((uint64_t (*)(uint64_t, int))GrFn(0x20A6F0))(perc, i); }
 static int PercFind(uint64_t perc, uint64_t who) { for (int i = 0; i < 8; ++i) if (who && PercEntry(perc, i) == who) return i; return -1; }
-static void IhNativeAi(uint64_t actor, int on) { ((void (*)(uint64_t))(B + (on ? Grva(0x66982C) : Grva(0x668D74))))(actor); }
-static uint32_t IhReadAction(uint64_t ctrl) { return ((uint32_t (*)(uint64_t))(B + Grva(0x358528)))(ctrl); }
+static void IhNativeAi(uint64_t actor, int on) { ((void (*)(uint64_t))(on ? GrFn(0x66982C) : GrFn(0x668D74)))(actor); }
+static uint32_t IhReadAction(uint64_t ctrl) { return ((uint32_t (*)(uint64_t))GrFn(0x358528))(ctrl); }
 static __attribute__((noinline)) int BhAiOn(uint64_t a) {
     uint64_t c = 0, ai = 0; uint32_t f = 0;
     if (!Rd64(a + 0x3B0, &c) || !c || !Rd64(c + 0x50, &ai) || !ai) return -1;

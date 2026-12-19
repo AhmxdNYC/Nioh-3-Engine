@@ -4,7 +4,7 @@ static __attribute__((noinline)) uint8_t KiStyleHook(uint64_t charParam) {
         return g_ki_last;
     }
     uint8_t s = g_ki_last; int ok = 0;
-    __try { s = ((uint8_t (*)(uint64_t))(B + Grva(0x5D4434)))(charParam); ok = 1; } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    __try { s = ((uint8_t (*)(uint64_t))GrFn(0x5D4434))(charParam); ok = 1; } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (!ok) { if (InterlockedIncrement(&g_ki_bad) <= 5) Log("GOLDKI: #31 guard: KiBarStyle faulted on charParam %p (style %d kept)", (void*)charParam, g_ki_last); return g_ki_last; }
     g_ki_last = s;
     static int logged; if (!logged) { logged = 1; int v = -1; __try { v = charParam ? *(int32_t*)(charParam + 0x80) : -1; } __except (EXCEPTION_EXECUTE_HANDLER) {} Log("GOLDKI: first boss Ki row: charParam+0x80 = %d, native style %d, GoldKiBar %d", v, s, g_cfg_goldki); }
@@ -171,7 +171,7 @@ static __attribute__((noinline)) void __cdecl GoldWalk(uint8_t* obj, uint8_t* ba
                 if (!node || node == sent || ++guard > 200000) return;
                 uint64_t el = *(uint64_t*)(node + 0x10); if (!el) return;
                 int type = ((int (*)(uint64_t))(*(uint64_t**)el)[1])(el);
-                uint64_t wdg = ((uint64_t (*)(uint64_t))(B + Grva(0x1CEA08)))(el);
+                uint64_t wdg = ((uint64_t (*)(uint64_t))GrFn(0x1CEA08))(el);
                 if (!(type & ~4) && (!wdg || ((int (*)(uint64_t))(*(uint64_t**)wdg)[0x90 / 8])(wdg) != 1)) break;
                 q += (uint64_t)*(uint32_t*)(node + 0x24) * 0x2C; node = *(uint64_t*)(node + 8);
             }

@@ -3,7 +3,7 @@ static void StageLog(const char* tag) {
     uint64_t sub = s + 0x500; uint64_t n = *(uint64_t*)(sub + 0x60);
     char buf[700]; int k = 0;
     for (uint64_t i = 0; i < n && i < 48 && k < 600; ++i) {
-        uint64_t e = ((uint64_t (*)(uint64_t, uint64_t))(B + Grva(0xD3B9C)))(sub + 0x40, i);
+        uint64_t e = ((uint64_t (*)(uint64_t, uint64_t))GrFn(0xD3B9C))(sub + 0x40, i);
         if (e) k += snprintf(buf + k, sizeof buf - k, "%u%s ", *(uint32_t*)e >> 4, *(uint8_t*)(e + 0xE8) ? "*" : "");
     }
     buf[k] = 0;
@@ -14,15 +14,15 @@ static void StageLog(const char* tag) {
 // native Player::SetPos (VM 23AB4DC) tail for the non-riding case
 // bridge 6514: the game's own loading screen widget (script UI::LoadStart / UI::LoadEnd: [45C84A8]+748h) = native fade to black + loading emblem.
 static __attribute__((noinline)) int LoadScreen(int on) {
-    __try { ((void (*)(void))(B + (on ? Grva(0x6372A0) : Grva(0x3B1B6C))))(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("LOADSCREEN %d: exception %08lX", on, GetExceptionCode()); return 0; }
+    __try { ((void (*)(void))(on ? GrFn(0x6372A0) : GrFn(0x3B1B6C)))(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("LOADSCREEN %d: exception %08lX", on, GetExceptionCode()); return 0; }
     Log("LOADSCREEN %s called", on ? "start" : "end"); return 1;
 }
 static int Warp(float x, float y, float z, float yaw, int full) {
-    uint64_t pl = ((uint64_t (*)(int))(B + Grva(0x20A914)))(0);
+    uint64_t pl = ((uint64_t (*)(int))GrFn(0x20A914))(0);
     if (!pl) return 0;
-    if (*(int32_t*)(pl + (TrIsDlc2() ? 0xAB94u : 0xAB84u)) != -1 && ((uint8_t (*)(void))(B + Grva(0x20CF24)))()) return -1;  // SetPos takes its attached/riding branch then
+    if (*(int32_t*)(pl + (TrIsDlc2() ? 0xAB94u : 0xAB84u)) != -1 && ((uint8_t (*)(void))GrFn(0x20CF24))()) return -1;  // SetPos takes its attached/riding branch then
     __attribute__((aligned(16))) float p[4] = {x, y, z, 1.0f};
-    ((void (*)(uint64_t, const float*, float))(B + Grva(0x1C27010)))(pl, p, yaw);
+    ((void (*)(uint64_t, const float*, float))GrFn(0x1C27010))(pl, p, yaw);
     uint64_t comp = *(uint64_t*)(pl + 0x3B0), ph = *(uint64_t*)(comp + 0x28); if (!ph) ph = *(uint64_t*)(comp + 0x18);
     ((void (*)(uint64_t))(*(uint64_t*)(*(uint64_t*)ph + 0xD0)))(ph);
     RpNoteWarp(GetTickCount());  // GH #158 / #128938: no floor proof from the settle window after a warp
@@ -30,11 +30,11 @@ static int Warp(float x, float y, float z, float yaw, int full) {
     uint64_t cm = 0, c0 = 0, am = 0;  // TASK #194914: every global read checked before the writes through it
     if (!GrRd64(Grva(0x45B9E40), &cm) || !cm || !Rd64(cm, &c0) || !c0 || !Rd64(c0 + 0x48, &am) || !am) { Log("WARP: character manager unreadable, stream centre not moved"); return 1; }
     memcpy((void*)(am + 0xD0), (void*)(pl + 0x110), 16);
-    ((void (*)(void))(B + Grva(0xA429B4)))();
-    ((void (*)(uint64_t))(B + Grva(0x1C2A3CC)))(pl + 0x110);
+    ((void (*)(void))GrFn(0xA429B4))();
+    ((void (*)(uint64_t))GrFn(0x1C2A3CC))(pl + 0x110);
     uint64_t s = StageMgr(); if (!s) { Log("WARP: stage manager unreadable, stream centre not moved"); return 1; }
     memcpy((void*)(s + 0x10B0), (void*)(pl + 0x110), 16); *(uint8_t*)(s + 0x10C0) = 1;
-    ((void (*)(uint64_t, uint64_t))(B + Grva(0x3A083C)))(s + 0x500, s + 0x10B0);  // bridge 6047: rdx = centre pointer, as the native SetPos tail (23AB6C1) and 39E58D pass it
+    ((void (*)(uint64_t, uint64_t))GrFn(0x3A083C))(s + 0x500, s + 0x10B0);  // bridge 6047: rdx = centre pointer, as the native SetPos tail (23AB6C1) and 39E58D pass it
     return 1;
 }
 
@@ -46,20 +46,20 @@ static int g_cfg_ownwait = 0, g_cfg_ownact = 0;
 // The field music is not touched, so StopBossBGM hands it back. Per-boss hash = first Sound::PlayBossBGM constant of the boss script (Nioh3Training_bgm.tsv); bosses without one keep the automatic boss music.
 static uint32_t g_ar_bgm; static DWORD g_bgm_stop_at; static int g_bgm_on;
 static void BgmStart(uint32_t h) {
-    ((void (*)(uint32_t, uint32_t))(B + Grva(0x29057EC)))(0, h); g_bgm_on = 1; g_bgm_stop_at = 0;
-    uint64_t S = ((uint64_t (*)(void))(B + Grva(0x5A16F8)))(); Log("BGM PlayBossBGM(0x%08X) called, state %p +B4=0x%08X", h, (void*)S, S ? *(uint32_t*)(S + 0xB4) : 0);
+    ((void (*)(uint32_t, uint32_t))GrFn(0x29057EC))(0, h); g_bgm_on = 1; g_bgm_stop_at = 0;
+    uint64_t S = ((uint64_t (*)(void))GrFn(0x5A16F8))(); Log("BGM PlayBossBGM(0x%08X) called, state %p +B4=0x%08X", h, (void*)S, S ? *(uint32_t*)(S + 0xB4) : 0);
 }
 static void BgmEnd(void) {  // boss died: native end state now, plain stop after the victory sting
     if (!g_bgm_on) return;
-    ((void (*)(void))(B + Grva(0x2906098)))(); g_bgm_stop_at = GetTickCount() + 6000; Log("BGM RequestBossBattleBgmEndState called, StopBossBGM in 6 s");
+    ((void (*)(void))GrFn(0x2906098))(); g_bgm_stop_at = GetTickCount() + 6000; Log("BGM RequestBossBattleBgmEndState called, StopBossBGM in 6 s");
 }
 static void BgmStop(const char* why) {
     if (!g_bgm_on) return;
-    ((void (*)(void))(B + Grva(0x59FFDC)))(); g_bgm_on = 0; g_bgm_stop_at = 0; Log("BGM StopBossBGM (%s): field music is back", why);
+    ((void (*)(void))GrFn(0x59FFDC))(); g_bgm_on = 0; g_bgm_stop_at = 0; Log("BGM StopBossBGM (%s): field music is back", why);
 }
 static void BgmTick(void) { if (g_bgm_on && g_bgm_stop_at && (int)(GetTickCount() - g_bgm_stop_at) >= 0) BgmStop("after boss end"); }
 static uint64_t CharMgr(void) { uint64_t cm = 0; GrRd64(Grva(0x45B9E40), &cm); return cm; }
-static uint64_t FindWrapper(uint32_t id) { uint64_t cm = CharMgr(); return cm ? ((uint64_t (*)(uint64_t, uint32_t))(B + Grva(0x135B78)))(cm, id) : 0; }
+static uint64_t FindWrapper(uint32_t id) { uint64_t cm = CharMgr(); return cm ? ((uint64_t (*)(uint64_t, uint32_t))GrFn(0x135B78))(cm, id) : 0; }
 static struct { int active; uint32_t id; int v0, diff, await; uint32_t seq; uint64_t actor; DWORD t0, last, since; } g_bm;
 // ActorByHandle lives in common/game_readers.h (gap 2).
 // live-object death predicate 4892A8 (the tail of 7E11F0 / Duel::IsAliveBoss); a dynamic boss (CreateDynamic handle) has no registered wrapper, so use the actor table
@@ -67,25 +67,25 @@ static int ActorInTable(uint64_t x) { uint64_t cur[1024]; int n = Actors(cur, 10
 static int BossAliveSensor(uint32_t id) { uint64_t a;
     if (g_bm.await) { if (!g_bm.actor && g_newSeq != g_bm.seq && g_newH == id) g_bm.actor = g_newActor; if (!g_bm.actor) return -1; a = ActorInTable(g_bm.actor) ? g_bm.actor : 0;
         if (!a) { a = ActorByHandle(id); if (a) { g_bm.actor = a; Log("BBM form kept: handle %u actor %p", id, (void*)a); } else return -1; } }
-    else a = ActorByHandle(id); if (!a) { uint64_t w = FindWrapper(id); return w ? (int)(((uint8_t (*)(uint64_t))(B + Grva(0x7E11F0)))(w) & 1) : -1; } return (int)(((uint8_t (*)(uint64_t))(B + Grva(0x4892A8)))(a) & 1); }
+    else a = ActorByHandle(id); if (!a) { uint64_t w = FindWrapper(id); return w ? (int)(((uint8_t (*)(uint64_t))GrFn(0x7E11F0))(w) & 1) : -1; } return (int)(((uint8_t (*)(uint64_t))GrFn(0x4892A8))(a) & 1); }
 static int BossModeBegin(uint32_t id, int notify) {
     uint64_t cm = CharMgr(), c0 = 0; if (!cm || !Rd64(cm, &c0) || !c0) { Log("BBM: no character manager"); return 0; }
     const int dlc2 = TrIsDlc2();
     *(uint8_t*)(c0 + (dlc2 ? 0x26C2u : 0x26AAu)) = 1;
     uint64_t w = FindWrapper(id);
     if (!w) { Log("BBM %u: no registered wrapper (dynamic boss): HUD/mode steps only, no listener message", id); notify = 0; }
-    if (!((uint8_t (*)(uint64_t))(B + Grva(0x1341F8)))(cm)) {
-        ((void (*)(uint64_t))(B + Grva(0x1C19E14)))(cm);
-        int keep = w && *(uint32_t*)(w + 0x28) == 0x4ACDF && ((uint8_t (*)(uint64_t, uint32_t))(B + Grva(0x374184)))(cm, 0xC12);
+    if (!((uint8_t (*)(uint64_t))GrFn(0x1341F8))(cm)) {
+        ((void (*)(uint64_t))GrFn(0x1C19E14))(cm);
+        int keep = w && *(uint32_t*)(w + 0x28) == 0x4ACDF && ((uint8_t (*)(uint64_t, uint32_t))GrFn(0x374184))(cm, 0xC12);
         if (!keep) { const uint32_t d = dlc2 ? 0x60u : 0u; *(uint8_t*)(c0 + 0x3036u + d) = 0; *(uint8_t*)(c0 + 0x3037u + d) = 0; }
-        ((void (*)(uint32_t))(B + Grva(0x1C20600)))(0);
-        if (((uint8_t (*)(void))(B + Grva(0x85948)))() && *(uint8_t*)(c0 + (dlc2 ? 0x30BAu : 0x305Au)) == 0) ((void (*)(uint8_t))(B + Grva(0x1CA885C)))(1);
+        ((void (*)(uint32_t))GrFn(0x1C20600))(0);
+        if (((uint8_t (*)(void))GrFn(0x85948))() && *(uint8_t*)(c0 + (dlc2 ? 0x30BAu : 0x305Au)) == 0) ((void (*)(uint8_t))GrFn(0x1CA885C))(1);
     } else Log("BBM %u: 1341F8 true (script lock set), HUD/mode steps skipped as the native does", id);
     if (notify && w) {  // listener message {wrapper+0x20}, as at 23A2EBD..F3B
         uint32_t v = *(uint32_t*)(w + 0x20); uint64_t out[2] = {0, 0};
-        ((void (*)(uint64_t*, uint32_t*))(B + Grva(0xE33410)))(out, &v);
+        ((void (*)(uint64_t*, uint32_t*))GrFn(0xE33410))(out, &v);
         uint64_t tmp[2] = {out[0], out[1]}; out[0] = out[1] = 0;
-        ((void (*)(uint64_t, uint64_t*))(B + Grva(0x66BBF4)))(w, tmp);
+        ((void (*)(uint64_t, uint64_t*))GrFn(0x66BBF4))(w, tmp);
         uint64_t obj = tmp[1];
         if (obj && InterlockedDecrement((volatile LONG*)(obj + 8)) == 0) {
             void** vt = *(void***)obj; ((void (*)(uint64_t))vt[0])(obj);
@@ -101,9 +101,9 @@ static void SummonFinish(uint32_t h, uint32_t bgm) { if (g_cfg_bossmode) BossMod
 static void BossModeEnd(const char* why) {
     IhStop(why, 0);
     uint64_t cm = CharMgr(); if (!cm) return;
-    if (((uint8_t (*)(uint64_t))(B + Grva(0x1C1AE20)))(cm)) ((void (*)(uint64_t))(B + Grva(0x1C0CFB4)))(cm);
-    ((void (*)(uint64_t))(B + Grva(0x1C0CEEC)))(cm); ((void (*)(uint64_t))(B + Grva(0x1C0D068)))(cm);
-    ((void (*)(uint64_t))(B + Grva(0x1C0E83C)))(cm); ((void (*)(uint64_t))(B + Grva(0x9DECF8)))(cm);
+    if (((uint8_t (*)(uint64_t))GrFn(0x1C1AE20))(cm)) ((void (*)(uint64_t))GrFn(0x1C0CFB4))(cm);
+    ((void (*)(uint64_t))GrFn(0x1C0CEEC))(cm); ((void (*)(uint64_t))GrFn(0x1C0D068))(cm);
+    ((void (*)(uint64_t))GrFn(0x1C0E83C))(cm); ((void (*)(uint64_t))GrFn(0x9DECF8))(cm);
     Log("BBM END (%s): BossBattleModeEnd steps done", why);
 }
 // #6774/#6777: native kill (old Boss Rematch-only build, captures/pc/oldest_kill_2050.log 20:53:30.555-.557): the boss script's Character::ForceDropItem +
@@ -135,7 +135,7 @@ static __attribute__((noinline)) void BossTick(void) {
         uint64_t fa = 0;
         if (g_cfg_deathblow && (g_cfg_cutscene || g_cfg_loot) && !g_db_done && g_db_act) {
             uint64_t c = 9, m = 0; int dd = 0;
-            if (ActorHp(g_db_act, &c, &m) && m && c <= 1 && ActorDeadNow(g_db_act, &dd, &c, &m) == 0) { __try { if (((uint8_t (*)(uint64_t))(B + Grva(0x4892A8)))(g_db_act) & 1) fa = g_db_act; } __except (EXCEPTION_EXECUTE_HANDLER) { fa = 0; } }
+            if (ActorHp(g_db_act, &c, &m) && m && c <= 1 && ActorDeadNow(g_db_act, &dd, &c, &m) == 0) { __try { if (((uint8_t (*)(uint64_t))GrFn(0x4892A8))(g_db_act) & 1) fa = g_db_act; } __except (EXCEPTION_EXECUTE_HANDLER) { fa = 0; } }
         }
         static int finLogs; if (fa != g_fin_live) { if (fa && ++finLogs <= 20) Log("DEATHBLOW finisher state: boss %p at HP 1 in the finisher/down state -> its next lethal hit kills (CutsceneOnKill)", (void*)fa); g_fin_live = fa; }
     }

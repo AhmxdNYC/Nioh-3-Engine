@@ -154,7 +154,7 @@ static void FpPlayerTick(double now, double gdt) {
     if (!a || !Rd64(a + 0x3B0, &ai) || !ai || !Rd64(ai + 8, &ctrl) || !ctrl) { if (g_fp[s].valid) FpRunEnd(s, 0xFFFFFFFF, now); g_fp[s].valid = 0; g_fp[s].a = g_fp[s].ai = g_fp[s].ctrl = 0; return; }
     if (g_fp[s].a != a) { if (g_fp[s].valid) FpRunEnd(s, 0xFFFFFFFF, now); g_fp[s].valid = 0; g_fp[s].a = a; g_fp[s].chr = 0; }
     g_fp[s].ai = ai; g_fp[s].ctrl = ctrl;
-    __try { id = ((uint32_t (*)(uint64_t))(B + Grva(0x358528)))(ctrl); } __except (EXCEPTION_EXECUTE_HANDLER) { if (!bad++) Log("FRAME METER player: action id read faulted (ctrl %p)", (void*)ctrl); return; }
+    __try { id = ((uint32_t (*)(uint64_t))GrFn(0x358528))(ctrl); } __except (EXCEPTION_EXECUTE_HANDLER) { if (!bad++) Log("FRAME METER player: action id read faulted (ctrl %p)", (void*)ctrl); return; }
     FpObserve(s, id, now, "pump");
     (void)gdt;
 }
@@ -180,7 +180,7 @@ static void FpTick(void) {
         if (g_fp[s].a != a) { if (g_fp[s].valid) FpRunEnd(s, 0xFFFFFFFF, now); g_fp[s].valid = 0; g_fp[s].a = a; g_fp[s].chr = g_slot_chr[s]; g_fp[s].nodmg = 0;
             InterlockedExchange(&g_fp_diag, 0); }  // new boss: fresh diag budget, so unmatched calls during this fight (projectiles, helpers) are logged too
         g_fp[s].ai = ai; g_fp[s].ctrl = ctrl;
-        __try { id = ((uint32_t (*)(uint64_t))(B + Grva(0x358528)))(ctrl); } __except (EXCEPTION_EXECUTE_HANDLER) { continue; }
+        __try { id = ((uint32_t (*)(uint64_t))GrFn(0x358528))(ctrl); } __except (EXCEPTION_EXECUTE_HANDLER) { continue; }
         FpObserve(s, id, now, "pump");
         { uint64_t mo = 0; float sp = 1.0f;  // boss main motion play rate [a+0x40]+0x324 (0 = hit-stop, notes/boss-speed-lever-22389.md): counted, not removed
           if (Rd64(a + 0x40, &mo) && mo) { __try { sp = *(volatile float*)(mo + 0x324); } __except (EXCEPTION_EXECUTE_HANDLER) { sp = 1.0f; } }

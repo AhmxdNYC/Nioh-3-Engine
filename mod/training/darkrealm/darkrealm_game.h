@@ -19,8 +19,8 @@ static int DrBossHasRealm(uint64_t actor, const char* name, uint32_t chr) {
     return r == 1;
 }
 static void DrFail(void) { if (InterlockedIncrement(&g_drk_lines) <= 20) Log("DARK REALM: exception in the tick (%08lX), skipped this tick", (unsigned long)GetLastError()); }
-static __attribute__((noinline)) int DrIsOn(uint64_t chr) { return ((uint8_t (*)(uint64_t))(B + Grva(0x9BB014)))(chr) != 0; }
-static __attribute__((noinline)) void DrSet(uint64_t chr, int on) { ((void (*)(uint64_t, uint8_t, uint8_t))(B + Grva(0x9BB02C)))(chr, (uint8_t)(on != 0), 0); }
+static __attribute__((noinline)) int DrIsOn(uint64_t chr) { return ((uint8_t (*)(uint64_t))GrFn(0x9BB014))(chr) != 0; }
+static __attribute__((noinline)) void DrSet(uint64_t chr, int on) { ((void (*)(uint64_t, uint8_t, uint8_t))GrFn(0x9BB02C))(chr, (uint8_t)(on != 0), 0); }
 static __attribute__((noinline)) int DrInRealm(void) {
     uint64_t mgr = 0; int in = 0;
     __try { mgr = *(volatile uint64_t*)(B + Grva(0x45BC1A8)); if (mgr) in = *(volatile uint8_t*)mgr != 0; } __except (EXCEPTION_EXECUTE_HANDLER) { in = 0; }

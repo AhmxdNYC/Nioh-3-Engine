@@ -126,6 +126,21 @@ static uint32_t Gr_Resolve(uint32_t rva) {
     return (uint32_t)c - 1;
 }
 static inline uint32_t Grva(uint32_t rva) { return g_gr_known ? rva : Gr_Resolve(rva); }
+// #anybuild: a game FUNCTION called through Grva. On a build where its pattern is missing Grva() is 0 and B + 0 is the PE header:
+// calling it would crash. GrFn(rva) (a macro: the module's B at the call site) gives the function's address on this build, or GrNoFn,
+// which touches nothing and returns 0 (rax and xmm0), with one log line per address - the call is skipped, never made to B + 0.
+// Every call through Grva is written ((T)GrFn(0x...))(args) (tests/test_anybuild_patterns.py checks no (B + Grva(..)) call is left).
+__attribute__((naked, used)) static void GrNoFn(void) { __asm__ volatile("xorl %eax, %eax\n\txorps %xmm0, %xmm0\n\tret"); }
+static volatile LONG g_gr_nofn_logged[GR_COUNT + 1];  // [GR_COUNT] = an rva that is not in rvas.json at all
+static __attribute__((unused)) uintptr_t GrFnAt(uintptr_t base, uint32_t rva) {
+    const uint32_t r = Grva(rva);
+    if (r >= 0x1000u) return base + r;
+    const int i = GrIndex(rva);
+    if (!InterlockedExchange(&g_gr_nofn_logged[i < 0 ? GR_COUNT : i], 1) && g_gr_log)
+        g_gr_log("game function %X not found on this build: every call to it is skipped (returns 0)", rva);
+    return (uintptr_t)&GrNoFn;
+}
+#define GrFn(rva) GrFnAt((uintptr_t)B, (rva))
 
 // DllMain: right after the image base is known (PE header only; .text may still be encrypted).
 static void GrInit(uintptr_t base, void (*log)(const char*, ...)) {

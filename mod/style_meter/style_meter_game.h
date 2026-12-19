@@ -758,11 +758,11 @@ static void SmKiEvent(uint64_t K, float amt, uint64_t hit) {
         const uint64_t me = PlayerChar(); uint64_t st = 0;
         if (!me) return;
         if (Rd64(me + 0x3A0, &st) && st && st + 0x98 == K) {  // Ki damage on the player: an enemy hit the player guarded (Block Counter!, SmFeed)
-            if (g_cfg_bc && ((uint64_t (*)(uint64_t))(B + Grva(0x325F40)))(hit) != me) InterlockedIncrement(&g_sm_plGuard);
+            if (g_cfg_bc && ((uint64_t (*)(uint64_t))GrFn(0x325F40))(hit) != me) InterlockedIncrement(&g_sm_plGuard);
             return;
         }
         if (g_smc.blockPct <= 0) return;
-        if (((uint64_t (*)(uint64_t))(B + Grva(0x325F40)))(hit) != me) return;
+        if (((uint64_t (*)(uint64_t))GrFn(0x325F40))(hit) != me) return;
         { uint64_t v = 0; SmBdMark(K - 0x98); if (Rd64(hit + 0x1C8, &v)) SmBdHit("ki", hit, v, 0, amt); }
         if (SmBlkVictim(hit, me, K - 0x98)) SmBlkAdd(hit, K - 0x98, SM_BLK_KI, amt);
     } __except (EXCEPTION_EXECUTE_HANDLER) { }
@@ -775,11 +775,11 @@ static void SmHpEvent(uint64_t hp, int raw, uint64_t hit) {
         if (!me) return;
         if (Rd64(me + 0x3A0, &st) && st && st + 0x38 == hp) {
             if (raw <= 0) return;
-            const uint64_t atk = ((uint64_t (*)(uint64_t))(B + Grva(0x325F40)))(hit);
+            const uint64_t atk = ((uint64_t (*)(uint64_t))GrFn(0x325F40))(hit);
             if (atk != me) InterlockedIncrement(&g_sm_taken);
             return;
         }
-        const uint64_t atk = ((uint64_t (*)(uint64_t))(B + Grva(0x325F40)))(hit);
+        const uint64_t atk = ((uint64_t (*)(uint64_t))GrFn(0x325F40))(hit);
         if (atk == me && g_smc.blockPct > 0) {  // blocked hits: a hit that took HP is never one; a 0 HP call on a live enemy may be
             { uint64_t v = 0; SmBdMark(hp - 0x38); if (Rd64(hit + 0x1C8, &v)) SmBdHit("hp", hit, v, raw, 0.f); }
             if (raw > 0) SmBlkAdd(hit, hp - 0x38, SM_BLK_HP, 0.f);
