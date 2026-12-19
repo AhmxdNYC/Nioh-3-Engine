@@ -80,6 +80,7 @@ int PatchJmp(const char* tag, uint8_t* site, size_t headLen, uint8_t* stub, size
 int InstallCallHook(CallHook& h, uint64_t base, uint32_t rva) {
     if (!base || h.stub || h.tried) return 0;
     h.tried = 1;
+    if (!Grva(rva)) { Log("%s: game address not found on this build - not hooked", h.tag); return 0; }  // #anybuild: never base + 0
     uint8_t* site = (uint8_t*)(base + Grva(rva));
     if (!HeadMatches(h.tag, h.differWhere, site, h.head, h.headLen)) return 0;
     if (h.verify && !h.verify(base)) return 0;

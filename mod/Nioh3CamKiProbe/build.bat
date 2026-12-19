@@ -29,5 +29,8 @@ cl /nologo /O2 /MT /EHa /W4 /permissive- /std:c++17 /D_CRT_SECURE_NO_WARNINGS /F
 build\probe_test.exe || exit /b 1
 cl /nologo /O2 /MT /EHa /W4 /permissive- /std:c++17 /D_CRT_SECURE_NO_WARNINGS /Fobuild\ /Febuild\hook_equiv_test.exe tests\hook_equiv_test.cpp ..\camki\hook.cpp ..\camki\rt.cpp kernel32.lib || exit /b 1
 build\hook_equiv_test.exe || exit /b 1
+rem #anybuild: every rvas.json pattern unique on 3.00.01 + 3.00.02, wildcards only on displacements / branch targets (skips without the dumps)
+where py >nul 2>nul && (py -I "%~dp0tools\gen_rvas.py" --check || exit /b 1)
+where py >nul 2>nul && (py -I "%~dp0..\..\tools\anybuild_patterns.py" --name CamKiProbe --rvas mod/Nioh3CamKiProbe/rvas.json || exit /b 1)
 echo built %~dp0bin\Mods\CamKi\Nioh3CamKiProbe.dll
 endlocal

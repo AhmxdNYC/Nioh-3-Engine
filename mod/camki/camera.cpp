@@ -640,7 +640,7 @@ static void LogBoom(uint64_t base) {
         Log("BOOM no player");
         return;
     }
-    if (!Rd(base + Grva(kCamMgr), &mgr, 8) || mgr < 0x10000) {
+    if (!Grva(kCamMgr) || !Rd(base + Grva(kCamMgr), &mgr, 8) || mgr < 0x10000) {
         Log("BOOM no manager");
         return;
     }
@@ -684,7 +684,7 @@ static __forceinline void ChainReadFields(uint64_t c, float& b0, float& c344, fl
 
 // the camera manager's output eye and target (#162594); mgr by reference, its address goes to Rd
 static __forceinline void ChainReadMgr(uint64_t base, uint64_t& mgr, float* me, float* mt) {
-    if (Rd(base + Grva(kCamMgr), &mgr, 8) && mgr > 0x10000) {
+    if (Grva(kCamMgr) && Rd(base + Grva(kCamMgr), &mgr, 8) && mgr > 0x10000) {
         Rd((uintptr_t)(mgr + 0x40), me, 12);
         Rd((uintptr_t)(mgr + 0x50), mt, 12);
     }
@@ -764,7 +764,7 @@ void CamRecSample(uint64_t base) {
         r.player = 1;
         memcpy(r.pos, pos, 12);
     }
-    if (base && Rd(base + Grva(kCamMgr), &mgr, 8) && mgr > 0x10000) {
+    if (base && Grva(kCamMgr) && Rd(base + Grva(kCamMgr), &mgr, 8) && mgr > 0x10000) {
         Rd((uintptr_t)(mgr + 0x40), r.eye, 12);
         Rd((uintptr_t)(mgr + 0x50), r.tgt, 12);
         if (Rd((uintptr_t)(mgr + 8), &begin, 8) && Rd((uintptr_t)(mgr + 0x10), &end, 8)
