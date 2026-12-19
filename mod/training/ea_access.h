@@ -29,6 +29,8 @@ static int g_ea_gt_inst_set;
 #define N3_RUSH_MOVE_CANCEL_DEFAULT 1  /* [BossAI] RushMoveCancel when the ini has no value (0 = never arm at 100) */
 static int g_ea_rush_arm_set, g_ea_rush_arm;
 static int (*g_ea_rec_live)(int);
+static int (*g_ea_rec_gate)(int, int);          // Boss Rush move-cancel lockout (older EnemyAI: none)
+static int (*g_ea_rec_report)(const char*);
 // Boss Rematch installed: loaded already, or its file in the layout-2 Mods folder / the game root (it may load after Training)
 static int EaBossRematchPresent(void) {
     if (GetModuleHandleA("Nioh3BossRematch.dll") || GetModuleHandleA("Nioh3BossRematch.asi")) return 1;
@@ -49,6 +51,8 @@ static void EaRushArmNow(void) {
     if (!m) return;
     int (*arm)(void) = (int (*)(void))GetProcAddress(m, "Nioh3EnemyAI_RecoveryArm");
     g_ea_rec_live = (int (*)(int))GetProcAddress(m, "Nioh3EnemyAI_RecoverySetLive");
+    g_ea_rec_gate = (int (*)(int, int))GetProcAddress(m, "Nioh3EnemyAI_RecoverySetGate");
+    g_ea_rec_report = (int (*)(const char*))GetProcAddress(m, "Nioh3EnemyAI_RecoveryGateReport");
     if (!arm || !g_ea_rec_live) { g_ea_rec_live = 0; Log("Boss Rush move cancelling: EnemyAI.dll too old (no live decide frame)"); return; }
     const int pct = g_ea_rec_set ? g_ea_rec_pct : 100;
     if (pct != 100) { Log("Boss Rush move cancelling: drives [BossAI] AttackRecoveryPct (hook installed by it at %d %%)", pct); return; }
@@ -62,6 +66,10 @@ static int EaRecoveryLive(int pct) {
     if (pct <= 0) pct = g_ea_rec_set ? g_ea_rec_pct : 100;
     return g_ea_rec_live(pct);
 }
+// Boss Rush: the cancel lockout (chance %, cooldown ms; 100 / 0 = off). 0 = not available (older EnemyAI).
+static int EaRecoveryGate(int chance, int cdMs) { return g_ea_ready && g_ea_rec_gate ? g_ea_rec_gate(chance, cdMs) : 0; }
+// Boss Rush: one fight is over: log the cancel counts per boss and clear them.
+static void EaRecoveryGateReport(const char* why) { if (g_ea_ready && g_ea_rec_report) g_ea_rec_report(why); }
 
 static int SlotOf(uint64_t a);
 static int SlotAlive(int s);

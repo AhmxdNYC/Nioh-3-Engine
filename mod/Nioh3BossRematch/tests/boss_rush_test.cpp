@@ -303,6 +303,13 @@ int main(int argc, char** argv) {
         for (int f : {kMChance, kMEnrage, kMFastPct, kMOdW, kMOdPct, kMOdSec, kMTempoW, kMHpPct, kMDmgPct, kMMomDmg, kMMomSpd, kMBaseSpd})
             CHECK(d.v[f] <= v.v[f] && v.v[f] <= m.v[f] && m.v[f] <= n.v[f]);  // each tier at least as hard
         CHECK(v.v[kMRecovery] > m.v[kMRecovery] && m.v[kMRecovery] > n.v[kMRecovery]);  // move cancelling: sooner each tier
+        // move-cancel lockout: a chance per attack and a cooldown after a cancel; more and sooner each tier, Default = off (100 / 0)
+        CHECK(d.v[kMCancelChance] == 100 && d.v[kMCancelCd] == 0);
+        CHECK(v.v[kMCancelChance] == 20 && v.v[kMCancelCd] == 6000 && m.v[kMCancelChance] == 30 && m.v[kMCancelCd] == 4500 && n.v[kMCancelChance] == 40 && n.v[kMCancelCd] == 3500);
+        CHECK(BuildRushCfg(n, 0, 1).cancelChancePct == 40 && BuildRushCfg(n, 0, 1).cancelCdMs == 3500 && BuildRushCfg(d, 0, 1).cancelChancePct == 100);
+        { const Mods old = ModsParse("0,0,0,100,0,100,0,100,6,0,100,100,0,0,50,100", d); CHECK(old.v[kMRecovery] == 50 && old.v[kMCancelChance] == 100 && old.v[kMCancelCd] == 0); }  // a v2 mods= line: no lockout
+        { Mods c = d; c.v[kMCancelCd] = 99999; c.v[kMCancelChance] = -5; c = ClampMods(c); CHECK(c.v[kMCancelCd] == 15000 && c.v[kMCancelChance] == 0); }
+        { N3RushCfg c = BuildRushCfg(n, 0, 1); c.cancelCdMs = 99999; c.cancelChancePct = 300; CHECK(N3RushSanitize(&c) && c.cancelCdMs == 30000 && c.cancelChancePct == 100); }
         for (int dd = 0; dd < kDiffCount; ++dd) { const Mods x = DiffMods(dd); for (int f = 0; f < kModCount; ++f) CHECK(x.v[f] == ClampMod(f, x.v[f])); }
         // momentum: boss k gets k steps
         const N3RushCfg c0 = BuildRushCfg(n, 0, 9), c4 = BuildRushCfg(n, 4, 9);

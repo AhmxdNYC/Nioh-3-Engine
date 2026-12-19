@@ -555,6 +555,52 @@ static int AtkInstall(int pct_ini) {
 static volatile LONG g_ea_pct = 100, g_ea_state, g_ea_logs;
 static DWORD g_ea_log_t;
 static uint64_t g_ea_last_row[ACD_BOSS_MAX];
+// Boss Rush move-cancel lockout (ea_gate_calc.h): per boss, each attack rolls g_ea_gate.chance; after an early one, stock for cdMs.
+// Off (chance 100, cooldown 0) = every row may, as AttackRecoveryPct alone. Set live by EaSetGate, counts logged and cleared by EaGateReport.
+#include "ea_gate_calc.h"
+static EaGate g_ea_gate = {100, 0, 0x2545F491u, {{0}}};
+static volatile LONG g_ea_gate_lock;
+static void EaGateLock(void) { while (InterlockedCompareExchange(&g_ea_gate_lock, 1, 0)) YieldProcessor(); }
+static void EaGateUnlock(void) { InterlockedExchange(&g_ea_gate_lock, 0); }
+static int EaGateOk(uint64_t actor, uint64_t row, int frame, const AcdBoss* b) {
+    if (EaGateOff(*(volatile int*)&g_ea_gate.chance, *(volatile int*)&g_ea_gate.cdMs)) return 1;  // no lock: the common case stays free
+    EaGateLock();
+    EaGateSlot* s;
+    const int ok = EaGateStep(&g_ea_gate, actor, row, frame, GetTickCount64(), &s);
+    if (s && !s->chr && b) { s->chr = b->chr; memcpy(s->name, b->name, sizeof s->name < sizeof b->name ? sizeof s->name : sizeof b->name); s->name[sizeof s->name - 1] = 0; }
+    EaGateUnlock();
+    return ok;
+}
+// one line per boss: attacks seen, early decide frames (cancels), refused by the roll / by the cooldown; then the table is empty
+static int EaGateReport(const char* why) {
+    EaGateLock();
+    int n = 0;
+    for (int i = 0; i < EA_GATE_MAX; ++i) {
+        const EaGateSlot* s = &g_ea_gate.s[i];
+        if (!s->actor || !s->attacks) continue;
+        ++n;
+        Log("AGGREA cancels: %s (chr %u): %d attacks, %d early (%d %%), %d refused by the %d %% roll, %d held by the %d ms cooldown (%s)",
+            s->name[0] ? s->name : "boss", s->chr, s->attacks, s->early, s->early * 100 / s->attacks, s->rolledNo, g_ea_gate.chance, s->held,
+            g_ea_gate.cdMs, why ? why : "");
+    }
+    EaGateClear(&g_ea_gate);
+    EaGateUnlock();
+    return n;
+}
+// Boss Rush: chance % per attack and the cooldown after a cancel (100 / 0 = off). The table is cleared on a change.
+static int EaSetGate(int chance, int cdMs) {
+    chance = chance < 0 ? 0 : chance > 100 ? 100 : chance;
+    cdMs = cdMs < 0 ? 0 : cdMs > 30000 ? 30000 : cdMs;
+    if (chance == g_ea_gate.chance && cdMs == g_ea_gate.cdMs) return 1;
+    EaGateReport("lockout changed");
+    EaGateLock();
+    const int wasC = g_ea_gate.chance, wasD = g_ea_gate.cdMs;
+    g_ea_gate.chance = chance; g_ea_gate.cdMs = cdMs;
+    g_ea_gate.rnd ^= (uint32_t)GetTickCount64();
+    EaGateUnlock();
+    Log("AGGREA: cancel lockout %d %% / %d ms -> %d %% / %d ms%s", wasC, wasD, chance, cdMs, EaGateOff(chance, cdMs) ? " (off: every attack may cancel)" : "");
+    return 1;
+}
 static int AcdFindActor(uint64_t actor, AcdBoss* out) {
     AcquireSRWLockShared(&g_acd_lock); const int r = AcdFindActorIn(g_acd_boss, g_acd_nboss, actor, out); ReleaseSRWLockShared(&g_acd_lock); return r;
 }
@@ -596,13 +642,15 @@ static int EaDecide(uint64_t state, uint64_t row, int* fb, int* isBoss, AcdBoss*
     const uint64_t actor = *(volatile uint64_t*)(state + EA_OFF_ACTOR);
     *isBoss = AcdFindActor(actor, b);
     if (!AcdWants((int)g_acd_scope, *isBoss)) return ea;
-    if (EaNative(f18, ea)) return EaScale(ea, pct);
+    if (EaNative(f18, ea)) { const int v = EaScale(ea, pct); return EaGateOk(actor, row, v, b) ? v : ea; }  // Boss Rush lockout: stock
     if (!EaFallbackOn(pct)) return ea;
     int src;
     const int f = EaFallbackSafe(state, row, &src);
     if (f <= 0) return ea;
+    const int v = src == EA_SRC_HIT ? f : EaScale(f, pct);   // last hit end: never earlier than the last hit (TASK #160312)
+    if (!EaGateOk(actor, row, v, b)) return ea;               // Boss Rush lockout: the row keeps its stock frame (no bit 19 either)
     *fb = src;
-    return src == EA_SRC_HIT ? f : EaScale(f, pct);   // last hit end: never earlier than the last hit (TASK #160312)
+    return v;
 }
 static void EaLogRow(uint64_t state, uint64_t row, const AcdBoss* b, int ea, int v, int fb) {
     const uint64_t actor = *(volatile uint64_t*)(state + EA_OFF_ACTOR);

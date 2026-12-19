@@ -48,8 +48,8 @@ N3T_API int Nioh3Training_RushSet(const N3RushCfg* c) {
     g_rush_in = k;
     ReleaseSRWLockExclusive(&g_rush_lock);
     InterlockedExchange64(&g_rush_lease, (LONG64)GetTickCount64());
-    if (changed) Log("BOSS RUSH modifiers: base %d %%, chance %d %% (+%d %% under %d %% HP), weights fast %d @%d %% / slow %d @%d %% / overdrive %d @%d %% %d-%d ms / tempo %d %d %%>%d %%, health %d %%, boss damage %d %%, decide frame %d %%",
-                     k.basePct, k.chancePct, k.enrageAddPct, k.enrageHpPct, k.fastW, k.fastPct, k.slowW, k.slowPct, k.odW, k.odPct, k.odMinMs, k.odMaxMs, k.tempoW, k.tempoSlowPct, k.tempoFastPct, k.hpPct, k.dmgPct, k.recoveryPct);
+    if (changed) Log("BOSS RUSH modifiers: base %d %%, chance %d %% (+%d %% under %d %% HP), weights fast %d @%d %% / slow %d @%d %% / overdrive %d @%d %% %d-%d ms / tempo %d %d %%>%d %%, health %d %%, boss damage %d %%, decide frame %d %% (cancel chance %d %%, cooldown %d ms)",
+                     k.basePct, k.chancePct, k.enrageAddPct, k.enrageHpPct, k.fastW, k.fastPct, k.slowW, k.slowPct, k.odW, k.odPct, k.odMinMs, k.odMaxMs, k.tempoW, k.tempoSlowPct, k.tempoFastPct, k.hpPct, k.dmgPct, k.recoveryPct, k.cancelChancePct, k.cancelCdMs);
     return 1;
 }
 // Live state for Boss Rematch's overlay: the boss speed % now and the event (N3R_*); returns 1 while the rush modifiers are live.
@@ -79,13 +79,20 @@ static void RushTick(int live) {
         const int want = on && c.recoveryPct != 100 ? c.recoveryPct : 0;
         static int s_rec_warned;
         if (want != g_rush_rec_on && (EaRecoveryLive(want) || !want)) g_rush_rec_on = want;
+        // the lockout on top: each attack rolls cancelChancePct, then cancelCdMs of stock after a cancel (off = 100 / 0, also after the run)
+        const int gc = want ? c.cancelChancePct : 100, gd = want ? c.cancelCdMs : 0;
+        static int s_gc = 100, s_gd = 0;
+        if ((gc != s_gc || gd != s_gd) && EaRecoveryGate(gc, gd)) { s_gc = gc; s_gd = gd; }
         else if (want && want != g_rush_rec_on && !s_rec_warned) {
             s_rec_warned = 1;
             Log("BOSS RUSH move cancelling %d %%: not applied ([BossAI] AttackRecoveryPct hook not installed: set AttackRecoveryPct != 100 or RushMoveCancel = 1)", want);
         }
     }
     if (!on || !live) {
-        if (g_rush_live) Log("BOSS RUSH modifiers: stock (%s)", !on ? "run over" : "no live boss");
+        if (g_rush_live) {
+            Log("BOSS RUSH modifiers: stock (%s)", !on ? "run over" : "no live boss");
+            EaRecoveryGateReport(!on ? "run over" : "fight over");  // cancel counts per boss for this fight, then cleared
+        }
         InterlockedExchange(&g_rush_live, 0); InterlockedExchange(&g_rush_pct, 100); InterlockedExchange(&g_rush_kind, 0);
         InterlockedExchange(&g_rush_toBoss, 100); InterlockedExchange(&g_rush_byBoss, 100);
         N3RushReset(&g_rush_st, c.seed ^ (uint32_t)now);

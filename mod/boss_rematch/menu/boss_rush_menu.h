@@ -284,6 +284,8 @@ const char* RushFooter(int item) {
             "Each later boss of the run plays this much faster between events.",
             "Drives [BossAI] AttackRecoveryPct (Nioh3Training.ini) live during the run, then restores it: lower = the boss cancels its recovery sooner. Needs that hook: AttackRecoveryPct not 100, or RushMoveCancel = 1.",
             "The boss's animation speed between events (momentum adds to it). Event speeds are relative to it; everything stays 50 - 170 %.",
+            "Each boss attack rolls this chance to cancel early (the move cancelling value above); otherwise it plays out like stock. 100 = every attack.",
+            "After an early cancel that boss plays every attack stock for this long, so cancels never chain. 0 = no wait.",
         };
         return h[item - kItRushMod];
     }

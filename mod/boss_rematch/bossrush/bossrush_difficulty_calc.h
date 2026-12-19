@@ -23,7 +23,7 @@ inline const char* DiffKey(int d) {
 // The slider values (Custom shows every one; a preset fills them in). Speeds in %, weights relative, chance in % per check.
 enum ModField : int {
     kMChance = 0, kMEnrage, kMFastW, kMFastPct, kMSlowW, kMSlowPct, kMOdW, kMOdPct, kMOdSec, kMTempoW,
-    kMHpPct, kMDmgPct, kMMomDmg, kMMomSpd, kMRecovery, kMBaseSpd, kModCount  // kMBaseSpd last: an older saved mods= line keeps its order
+    kMHpPct, kMDmgPct, kMMomDmg, kMMomSpd, kMRecovery, kMBaseSpd, kMCancelChance, kMCancelCd, kModCount  // new fields last: an older saved mods= line keeps its order
 };
 struct ModSpec { const char* key; const char* label; int lo, hi, step, def; const char* unit; };
 inline const ModSpec& ModInfo(int f) {
@@ -44,6 +44,8 @@ inline const ModSpec& ModInfo(int f) {
         {"mom_spd", "Momentum: boss speed per later boss", 0, 5, 1, 0, "%"},
         {"recovery", "Move cancelling (decide frame; lower = sooner)", 30, 100, 5, 100, "%"},
         {"base_spd", "Base boss speed (between events)", 100, 130, 5, 100, "%"},
+        {"cancel_chance", "Move cancelling: chance per attack", 0, 100, 5, 100, "%"},
+        {"cancel_cd", "Move cancelling: cooldown after a cancel", 0, 15000, 500, 0, " ms"},
     };
     return k[f >= 0 && f < kModCount ? f : 0];
 }
@@ -53,12 +55,14 @@ inline Mods ClampMods(Mods m) { for (int f = 0; f < kModCount; ++f) m.v[f] = Cla
 inline Mods DiffMods(int d) {
     // Harder through damage, speed, overdrive, tempo, move cancelling and momentum; health stays modest. Event speeds are relative to the
     // base speed (Nightmare faster = 160 % x 115 % -> the 170 % cap).
-    //                       chance enrage fastW fast% slowW slow% odW od% odS tempoW  hp%  dmg% momD momS recov base
+    // Move cancelling: an attack cancels early only on its roll (cancel%), then that boss waits cancelCd ms (live 22:08: every attack
+    // of a 35 % rush cancelled early, decide frame 118 -> 42 frames on average, ~36 cancels a minute).
+    //                       chance enrage fastW fast% slowW slow% odW od% odS tempoW  hp%  dmg% momD momS recov base cancel% cancelCd
     static const int t[4][kModCount] = {
-        /* Default   */ {     0,     0,    0, 100,    0, 100,   0, 100,  6,     0,  100, 100,   0,   0, 100, 100},
-        /* Veteran   */ {    35,    10,   50, 130,   20,  80,  10, 130,  6,    20,  105, 150,   3,   1,  70, 100},
-        /* Demon     */ {    50,    20,   45, 145,   15,  75,  20, 150,  8,    25,  110, 200,   5,   2,  50, 110},
-        /* Nightmare */ {    65,    25,   40, 160,   10,  70,  25, 170, 10,    30,  120, 260,   6,   2,  35, 115},
+        /* Default   */ {     0,     0,    0, 100,    0, 100,   0, 100,  6,     0,  100, 100,   0,   0, 100, 100,    100,      0},
+        /* Veteran   */ {    35,    10,   50, 130,   20,  80,  10, 130,  6,    20,  105, 150,   3,   1,  70, 100,     20,   6000},
+        /* Demon     */ {    50,    20,   45, 145,   15,  75,  20, 150,  8,    25,  110, 200,   5,   2,  50, 110,     30,   4500},
+        /* Nightmare */ {    65,    25,   40, 160,   10,  70,  25, 170, 10,    30,  120, 260,   6,   2,  35, 115,     40,   3500},
     };
     Mods m{};
     const int i = d >= 0 && d < 4 ? d : 0;
@@ -106,6 +110,8 @@ inline N3RushCfg BuildRushCfg(const Mods& in, int k, uint32_t seed) {
     c.hpPct = m.v[kMHpPct];
     c.dmgPct = m.v[kMDmgPct] + k * m.v[kMMomDmg];
     c.recoveryPct = m.v[kMRecovery];
+    c.cancelChancePct = m.v[kMCancelChance];
+    c.cancelCdMs = m.v[kMCancelCd];
     c.seed = seed;
     c.on = 1;
     N3RushSanitize(&c);
