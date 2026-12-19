@@ -2749,6 +2749,10 @@ namespace Shrine {
             Check(crepAfter.ForMod("Nioh3SkillMod.asi") == null && crepAfter.EnabledOutdated.Count == 0 && crepAfter.DuplicateLoaders.Count == 0,
                 "ModCompat clears SkillMod warning automatically once DLC2-updated binary and script are installed");
 
+            // Hermetic: the skin toggles below refuse while a real Nioh3.exe runs on this PC (release builds run beside the game).
+            var prevSkinRun = LiveBridge.GameRunningOverride;
+            LiveBridge.GameRunningOverride = () => false;
+
             // 11. Native RDB & Loose-File Outfit / Skin Mod Engine (Yumia .yumiamod.json + .fdata AND nioh3modmanifest.json + loose .g1m/.g1t)
             string skinGame = Path.Combine(temp, "SkinGame");
             string skinPkg = Path.Combine(skinGame, "package");
@@ -2866,6 +2870,7 @@ namespace Shrine {
             SkinFeatureChecks(temp);
             ReportChecks(temp);
             ForgeReportChecks(temp);
+            LiveBridge.GameRunningOverride = prevSkinRun;
         }
 
         static byte[] BuildFakeRdx(Tuple<ushort, uint>[] entries) {
