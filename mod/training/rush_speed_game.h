@@ -21,7 +21,7 @@ static int g_rush_rec_on;              // decide-frame pct set live by the rush 
 static volatile LONG g_rush_live, g_rush_pct = 100, g_rush_kind, g_rush_toBoss = 100, g_rush_byBoss = 100, g_rush_logs;
 
 static int RushBossSpeedPct(void) { return g_rush_live ? N3RushClampSpeed((int)g_rush_pct) : 0; }
-static int RushDmgOn(void) { return g_rush_live && (g_rush_toBoss != 100 || g_rush_byBoss != 100); }
+static int RushDmgOn(void) { return g_rush_live != 0; }  // 2.0.16-test8: whenever a rush boss is live (the rush owns its hits, even at 100 %)
 static int RushVictimBoss(uint64_t hp) {
     if (!hp) return 0;
     for (int s = 0; s < N3T_SLOTS; ++s) { const uint64_t a = BvActor(s); uint64_t st = 0; if (a && Rd64(a + 0x3A0, &st) && st && st + 0x38 == hp) return 1; }
@@ -31,8 +31,8 @@ static int RushVictimBoss(uint64_t hp) {
 static int RushDmgPct(int pct, int atkPlayer, int vicPlayer, int atkSoul, uint64_t atk, uint64_t hp) {
     if (atkSoul) return pct;
     const int toBoss = (int)g_rush_toBoss, byBoss = (int)g_rush_byBoss;
-    if (atkPlayer && !vicPlayer && toBoss != 100 && RushVictimBoss(hp)) return (int)((long long)pct * toBoss / 100);
-    if (vicPlayer && !atkPlayer && byBoss != 100 && PstIsBossActor(atk)) return (int)((long long)pct * byBoss / 100);
+    if (atkPlayer && !vicPlayer && RushVictimBoss(hp)) return N3RushHitPct(pct, 1, toBoss);  // rush_speed.h: no stacking with Practice %
+    if (vicPlayer && !atkPlayer && PstIsBossActor(atk)) return N3RushHitPct(pct, 1, byBoss);
     return pct;
 }
 N3T_API int Nioh3Training_RushSet(const N3RushCfg* c) {
@@ -107,7 +107,13 @@ static void RushTick(int live) {
     const int pct = N3RushStep(&c, &g_rush_st, now, hp);
     InterlockedExchange(&g_rush_pct, pct); InterlockedExchange(&g_rush_kind, g_rush_st.kind);
     InterlockedExchange(&g_rush_toBoss, N3RushDmgToBossPct(&c)); InterlockedExchange(&g_rush_byBoss, c.dmgPct);
-    if (!g_rush_live) { InterlockedExchange(&g_rush_live, 1); Log("BOSS RUSH modifiers: live (boss HP %d %%)", hp); }
+    if (!g_rush_live) { InterlockedExchange(&g_rush_live, 1); Log("BOSS RUSH modifiers: live (boss HP %d %%)", hp);
+        // 2.0.16-test8: the boss as spawned (stock max HP / Ki, the run's health % = the player's hits x 100 / hpPct; effective HP to chew
+        // through), and the save's journey (NG cycle). Boss level: no level field is reverse-engineered on the actor, so not logged.
+        uint32_t mis = 0, mode = 0; uint8_t jr = 0; const int msOk = MsRead(&mis, &jr, &mode);
+        for (int s = 0; s < N3T_SLOTS; ++s) if (g_bv_live[s].live && g_bv_live[s].hm)
+            Log("BOSS RUSH boss spawned: slot %c chr %u max HP %llu, Ki %.0f, health %d %% -> effective HP %llu; journey %s%u, boss level not readable",
+                'A' + s, g_bv_live[s].chr, (unsigned long long)g_bv_live[s].hm, g_bv_live[s].km, c.hpPct, (unsigned long long)(g_bv_live[s].hm * (uint64_t)c.hpPct / 100), msOk ? "" : "? ", (unsigned)jr); }
     if (!N3RushSpeedStock(&c)) PstSpdHookInstall();
     if ((c.hpPct != 100 || c.dmgPct != 100) && !g_hpdmg_hooked) HpDmgHookInstall("Boss Rush health / damage");
     if (g_rush_st.kind != was && InterlockedIncrement(&g_rush_logs) <= 200)

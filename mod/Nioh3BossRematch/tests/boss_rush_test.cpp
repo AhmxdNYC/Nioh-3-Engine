@@ -107,6 +107,9 @@ int main(int argc, char** argv) {
         CHECK(q.infHp == (N3HUD_INFHP_ON | N3HUD_INFHP_CANTDIE));
         CHECK(FillHud(q, 2000, in, s) && s.infHp == (N3HUD_INFHP_ON | N3HUD_INFHP_CANTDIE));
         Run q2; CHECK(Begin(q2, es, "Test", 1000) && FillHud(q2, 2000, in, s) && s.infHp == 0);  // a new run starts clean
+        // 2.0.16-test8: Style Meter's cards wait for the run and its end card (through the return home)
+        CHECK(!RushCardHold(Run{}, 5000, 0) && RushCardHold(q2, 2000, 0));
+        Posted(q2, 2500); Started(q2); CHECK(Died(q2, 3000) && RushCardHold(q2, 4000, 3000 + kSummaryShowMs) && !RushCardHold(q2, 3000 + kSummaryShowMs, 3000 + kSummaryShowMs));
     }
     // ---- presets from a synthetic catalogue ----
     {
@@ -312,7 +315,16 @@ int main(int argc, char** argv) {
         CHECK(!BuildRushCfg(d, 0, 1).on && !BuildRushCfg(d, 7, 1).on);  // Default = stock: nothing is sent
         CHECK(v.v[kMChance] == 35 && m.v[kMChance] == 50 && n.v[kMChance] == 65);
         CHECK(v.v[kMEnrage] == 10 && m.v[kMEnrage] == 20 && n.v[kMEnrage] == 25);
-        CHECK(v.v[kMHpPct] == 105 && v.v[kMDmgPct] == 150 && m.v[kMHpPct] == 110 && m.v[kMDmgPct] == 200 && n.v[kMHpPct] == 120 && n.v[kMDmgPct] == 260);
+        CHECK(v.v[kMHpPct] == 103 && v.v[kMDmgPct] == 150 && m.v[kMHpPct] == 106 && m.v[kMDmgPct] == 200 && n.v[kMHpPct] == 110 && n.v[kMDmgPct] == 260);
+        // 2.0.16-test8 health rule (user: only modest HP increases): Default stock, each tier a small step (<= 5 points), none above +25 %,
+        // and the bosses' health never grows along the run (momentum is damage / speed only): no stacking
+        CHECK(d.v[kMHpPct] == 100 && n.v[kMHpPct] <= 125);
+        for (int dd = 0; dd < kDiffCustom; ++dd) {
+            const Mods x = DiffMods(dd);
+            CHECK(x.v[kMHpPct] >= 100 && x.v[kMHpPct] <= 125 && (dd == 0 || x.v[kMHpPct] - DiffMods(dd - 1).v[kMHpPct] <= 5));
+            for (int k = 0; k < 40; ++k) CHECK(BuildRushCfg(x, k, 1).hpPct == x.v[kMHpPct]);
+        }
+        CHECK(10000 / BuildRushCfg(n, 7, 1).hpPct == 90);  // Nightmare: the player's hits x0.90 (was x0.83)
         CHECK(v.v[kMOdW] > 0 && m.v[kMOdW] > v.v[kMOdW] && n.v[kMOdSec] == 10 && n.v[kMOdPct] == 170 && n.v[kMFastPct] == 160);
         CHECK(m.v[kMMomDmg] == 5 && n.v[kMMomDmg] == 6 && n.v[kMMomSpd] == 2 && v.v[kMRecovery] == 70 && m.v[kMRecovery] == 50 && n.v[kMRecovery] == 35);
         CHECK(d.v[kMBaseSpd] == 100 && v.v[kMBaseSpd] == 100 && m.v[kMBaseSpd] == 110 && n.v[kMBaseSpd] == 115);
@@ -330,7 +342,7 @@ int main(int argc, char** argv) {
         // momentum: boss k gets k steps
         const N3RushCfg c0 = BuildRushCfg(n, 0, 9), c4 = BuildRushCfg(n, 4, 9);
         CHECK(c0.on && c0.size == (int)sizeof(N3RushCfg) && c0.version == N3RUSH_VERSION && c0.dmgPct == 260 && c4.dmgPct == 284 && c0.basePct == 115 && c4.basePct == 123);
-        CHECK(c0.chancePct == 65 && c0.enrageHpPct == 40 && c0.enrageAddPct == 25 && c0.hpPct == 120 && c0.recoveryPct == 35 && c0.odMaxMs == 10000 && c0.tempoSlowPct == 70 && c0.tempoFastPct == 140);
+        CHECK(c0.chancePct == 65 && c0.enrageHpPct == 40 && c0.enrageAddPct == 25 && c0.hpPct == 110 && c0.recoveryPct == 35 && c0.odMaxMs == 10000 && c0.tempoSlowPct == 70 && c0.tempoFastPct == 140);
         CHECK(c0.fastPct == 160 && c0.odPct == 170 && N3RushClampSpeed(c0.basePct * c0.fastPct / 100) == 170 && N3RushClampSpeed(c0.basePct * c0.slowPct / 100) == 80);
         CHECK(BuildRushCfg(n, 200, 9).basePct == 170 && BuildRushCfg(n, 200, 9).dmgPct == 300);  // clamps hold for a long run
         { Mods b = d; b.v[kMBaseSpd] = 110; CHECK(!ModsStock(b) && BuildRushCfg(b, 0, 1).on && BuildRushCfg(b, 0, 1).basePct == 110); }

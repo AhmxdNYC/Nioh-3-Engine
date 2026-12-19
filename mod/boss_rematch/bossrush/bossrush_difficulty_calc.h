@@ -53,16 +53,20 @@ struct Mods { int v[kModCount]; };
 inline int ClampMod(int f, int x) { const ModSpec& m = ModInfo(f); return x < m.lo ? m.lo : x > m.hi ? m.hi : x; }
 inline Mods ClampMods(Mods m) { for (int f = 0; f < kModCount; ++f) m.v[f] = ClampMod(f, m.v[f]); return m; }
 inline Mods DiffMods(int d) {
-    // Harder through damage, speed, overdrive, tempo, move cancelling and momentum; health stays modest. Event speeds are relative to the
+    // Harder through damage, speed, overdrive, tempo, move cancelling and momentum; health stays modest.
+    // 2.0.16-test8 (user 01:00 'health ... scaled way too high, a drag'): boss health 100 / 103 / 106 / 110 % (was 100 / 105 / 110 / 120).
+    // test6 log: Yamagata's max HP was stock in the rush (39165, as in a normal Boss Match 22:08:44); Nightmare's 120 % was the player's
+    // hits x0.83 ('PRACTICE damage x0.83: player deals' 00:52:38) and its 4:48.9 split (00:58:34.625). Health is the 'hp_pct' column;
+    // momentum never adds health (BuildRushCfg: hpPct is the same for every boss of the run). No tier above +25 % (tests). Event speeds are relative to the
     // base speed (Nightmare faster = 160 % x 115 % -> the 170 % cap).
     // Move cancelling: an attack cancels early only on its roll (cancel%), then that boss waits cancelCd ms (live 22:08: every attack
     // of a 35 % rush cancelled early, decide frame 118 -> 42 frames on average, ~36 cancels a minute).
     //                       chance enrage fastW fast% slowW slow% odW od% odS tempoW  hp%  dmg% momD momS recov base cancel% cancelCd
     static const int t[4][kModCount] = {
         /* Default   */ {     0,     0,    0, 100,    0, 100,   0, 100,  6,     0,  100, 100,   0,   0, 100, 100,    100,      0},
-        /* Veteran   */ {    35,    10,   50, 130,   20,  80,  10, 130,  6,    20,  105, 150,   3,   1,  70, 100,     20,   6000},
-        /* Demon     */ {    50,    20,   45, 145,   15,  75,  20, 150,  8,    25,  110, 200,   5,   2,  50, 110,     30,   4500},
-        /* Nightmare */ {    65,    25,   40, 160,   10,  70,  25, 170, 10,    30,  120, 260,   6,   2,  35, 115,     40,   3500},
+        /* Veteran   */ {    35,    10,   50, 130,   20,  80,  10, 130,  6,    20,  103, 150,   3,   1,  70, 100,     20,   6000},
+        /* Demon     */ {    50,    20,   45, 145,   15,  75,  20, 150,  8,    25,  106, 200,   5,   2,  50, 110,     30,   4500},
+        /* Nightmare */ {    65,    25,   40, 160,   10,  70,  25, 170, 10,    30,  110, 260,   6,   2,  35, 115,     40,   3500},
     };
     Mods m{};
     const int i = d >= 0 && d < 4 ? d : 0;

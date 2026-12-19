@@ -420,11 +420,24 @@ static void SopLabel(void) {
     SrResult a = SrFinishMid(&f, &s, SR_HOLD_PCT, SR_HOLD_MID_PCT, SR_HOLD_SSS_PCT, 12.5f), z = a; z.sopKind = 4; z.sopVal = 9;
     CHECK(a.sopKind == 0 && a.sopVal == 0 && z.grade == a.grade && z.score == a.score);
 }
+// 2.0.16-test8: a Boss Rush keeps the per-fight cards (test6 root Nioh3Training.log 00:58:34.616 'every boss of the fight is down ... card
+// in 3000 ms', card shown 00:58:37.626 after the run's FIRST boss) and shows the last one once the run and its end card are over
+static void RushHold(void) {
+    SrRushHold h = {0};
+    CHECK(SrRushHoldStep(&h, 0, 1) == 1);                  // no rush: a card shows at once, as before
+    CHECK(SrRushHoldStep(&h, 0, 0) == 0);                  // nothing pending
+    CHECK(SrRushHoldStep(&h, 1, 1) == 0 && h.pending);     // boss 1 of a rush: held
+    CHECK(SrRushHoldStep(&h, 1, 0) == 0);                  // still running (next boss, end card, return home)
+    CHECK(SrRushHoldStep(&h, 1, 1) == 0 && h.pending);     // boss 2: held (replaces)
+    CHECK(SrRushHoldStep(&h, 0, 0) == 1 && !h.pending);    // the run and its card are over: the held card once
+    CHECK(SrRushHoldStep(&h, 0, 0) == 0);                  // only once
+    CHECK(SrRushHoldStep(&h, 1, 0) == 0 && SrRushHoldStep(&h, 0, 0) == 0);  // a run with no card (died before any kill): nothing to show
+}
 int main(void) {
     STimeRule(); g_sr_s_min_sec = 0;  // the other tests use short fights for the share / hit rules
     NiohRank(); HitPenalty(); GradeScore();
     DodgeDeflectCounter(); HalfAndHalf(); ShortBurst(); HoldRule(); SssIsHard(); NoClearTime(); Lifecycle(); Counts();
-    Gauntlet(); Duo(); SecondForm(); Teardown(); PictureScroll(); Apm(); SopLabel();
+    RushHold(); Gauntlet(); Duo(); SecondForm(); Teardown(); PictureScroll(); Apm(); SopLabel();
     printf("style_result_test: all %d checks passed\n", g_checks);
     return 0;
 }

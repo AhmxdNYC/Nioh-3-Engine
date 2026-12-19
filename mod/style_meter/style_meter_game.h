@@ -141,6 +141,12 @@ static int g_sm_br_ok, g_sm_br_tried, g_sm_br_badver;
 static unsigned g_sm_br_tick;
 static int g_sm_br_phase = -1, g_sm_br_in = -1, g_sm_br_slot = -2;
 static int SmCardOn(void) { return g_cfg_sr && g_sm_br_ok; }
+// 2.0.16-test8: Boss Rematch's Boss Rush hold (Nioh3BossRematch_RushResultHold: 1 while a run or its end card is up). Missing export = 0.
+static int SmRushHold(void) {
+    static int (*f)(void); static int tried;
+    if (!f && !tried) { tried = 1; HMODULE rm = GetModuleHandleA("Nioh3BossRematch.dll"); if (!rm) rm = N3ModA("Nioh3BossRematch"); f = rm ? (int (*)(void))GetProcAddress(rm, "Nioh3BossRematch_RushResultHold") : 0; }
+    return f ? f() != 0 : 0;
+}
 static void SmBrPull(void) {
     if (!g_sm_br_tried) {
         g_sm_br_tried = 1;
@@ -1842,11 +1848,21 @@ static void SmFeed(double gdt) {
     }
     ReleaseSRWLockExclusive(&g_sm_lock);
     if (!srWas && g_sr.on) { Log("STYLE RESULT: fight started (first hit on a boss, meter %s%s)", sm_rank_name[g_sm.rank], g_sm.active ? "" : " idle"); SrSopStart("first hit on a boss"); }
+    static SrRushHold srHold; static SrResult srHeld; static int srHeldN;  // 2.0.16-test8: Boss Rush keeps the cards until the run is over
+    const int rushHold = SmRushHold();
+    const int showNow = SrRushHoldStep(&srHold, rushHold, srDone > 0);
     for (int i = 0; i < srDone; ++i) {
         ScRecordResult(&srRes[i]);  // human 2026-11-26: the boss name (card title) and the best scores per boss
         char b[900]; SrFmt(b, sizeof b, &srRes[i]); Log("STYLE RESULT: %s", b);
         SrFmtPts(b, sizeof b, &srRes[i]); Log("STYLE RESULT POINTS: %s", b);  // human 2026-11-26: card page 2
+        if (!showNow) { srHeld = srRes[i]; ++srHeldN; Log("STYLE RESULT: Boss Rush running: card held until the run is over (fight %d of the run)", srHeldN); continue; }
+        srHeldN = 0;
         AcquireSRWLockExclusive(&g_smfx_lock); g_sr_card = srRes[i]; g_sr_cardT = SmWallMs(); g_sr_cardGen++; ReleaseSRWLockExclusive(&g_smfx_lock);
+    }
+    if (showNow && !srDone) {  // the run (and its end card) is over: the last fight's card, once
+        Log("STYLE RESULT: Boss Rush over: showing the run's last fight card now (%d fight card(s) held; cards are per fight, not combined)", srHeldN);
+        srHeldN = 0;
+        AcquireSRWLockExclusive(&g_smfx_lock); g_sr_card = srHeld; g_sr_cardT = SmWallMs(); g_sr_cardGen++; ReleaseSRWLockExclusive(&g_smfx_lock);
     }
     {   static int bbl;  // human: Burst Break log (the live test reads these: burst run seen / hit in its wind-up / its end)
         for (int s = 0; s < N3T_SLOTS && bbl < 3000; ++s) {
