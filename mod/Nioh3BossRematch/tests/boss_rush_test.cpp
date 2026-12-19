@@ -170,6 +170,17 @@ int main(int argc, char** argv) {
             CHECK(ps.find("return N3PlaceStep(v, dir);") != std::string::npos && ps.find("return N3StepList(kSty[what].steps, v, dir);") != std::string::npos && ps.find("N3_SIZE_STEPS") != std::string::npos);
             CHECK(sm.find("N3PlaceAnchor(cr.right, g_cfg_sm_x,") != std::string::npos && sm.find("N3PlaceAnchor(cr.bottom, g_cfg_sm_y,") != std::string::npos);
             CHECK(hu.find("IniInt(L\"BossRush\", L\"HudX\", brush::kHudDefX)") != std::string::npos && hu.find("WritePrivateProfileStringW(L\"BossRush\", L\"HudScale\"") != std::string::npos);
+            // test12 (user 02:47): the cancel lock rows head the Difficulty values page (every row, every tier; editing makes it Custom
+            // from the tier's values, as the other sliders); each speed row names its Ki bar colour in that colour
+            { int seen[kModCount] = {0}; for (int i = 0; i < kModCount; ++i) ++seen[ModPageOrder(i)];
+              bool perm = true; for (int f = 0; f < kModCount; ++f) perm = perm && seen[f] == 1; CHECK(perm);
+              CHECK(ModPageOrder(0) == kMRecovery && ModPageOrder(1) == kMCancelChance && ModPageOrder(2) == kMCancelCd && ModPageOrder(3) == kMBaseSpd); }
+            CHECK(ModKiColour(kMFastPct) == 1 && ModKiColour(kMFastW) == 1 && ModKiColour(kMSlowPct) == 2 && ModKiColour(kMOdPct) == 3 && ModKiColour(kMBaseSpd) == 4 && ModKiColour(kMHpPct) == 0 && ModKiColour(kMCancelCd) == 0);
+            CHECK(!strncmp(ModInfo(kMCancelChance).label, "Cancel lock", 11) && !strncmp(ModInfo(kMCancelCd).label, "Cancel lock", 11));
+            { const std::string mn = rd("../boss_rematch/menu/boss_rush_menu.h"), tg = rd("../training/rush_speed_game.h");
+              CHECK(mn.find("add(kItRushMod + brush::ModPageOrder(i));") != std::string::npos && mn.find("N3RkColor(vis, 0)") != std::string::npos);
+              CHECK(mn.find("g_rushCfg.difficulty = brush::kDiffCustom;") != std::string::npos);  // a slider edit = Custom, the values kept
+              CHECK(tg.find("N3T_API int Nioh3Training_RushKiColors(int on)") != std::string::npos && tg.find("WritePrivateProfileStringA(\"BossAI\", \"RushKiBarColors\"") != std::string::npos); }
             CHECK(dr.find("N3CardConfirmDown()") != std::string::npos && dr.find("brush::EndCardTick(") != std::string::npos && dr.find("kSummaryShowMs") == std::string::npos);
         }
     }

@@ -265,6 +265,7 @@ static void WkMovesAiIni(char* ini) {
     BtInstall(ini);  // TASK #154225: [BossTree] edited boss behaviour trees + chr -> tree log probe, default off (not hooked)
         EaInstall(GetPrivateProfileIntA("BossAI", "AttackRecoveryPct", 100, ini));  // TASK #153400 lever 4: boss 'may decide' frame row+0xEA x pct/100 (48008D / 4800D4 / 4801CC)
         EaRushArm(GetPrivateProfileIntA("BossAI", "RushMoveCancel", N3_RUSH_MOVE_CANCEL_DEFAULT, ini));
+        snprintf(g_rk_ini, sizeof g_rk_ini, "%s", ini);  // test12: the menu row writes it back (Nioh3Training_RushKiColors)
         g_cfg_rushki = GetPrivateProfileIntA("BossAI", "RushKiBarColors", 1, ini) != 0; Log("RUSHKI: RushKiBarColors %d (Boss Rush only: boss Ki bar colour per speed event)", g_cfg_rushki);  // Boss Rush move cancelling drives AttackRecoveryPct live; 1 = arm its hook at 100 (stock) when Boss Rematch is installed
         TmrInstall(GetPrivateProfileIntA("BossAI", "AttackCooldownPct", 100, ini));  // TASK #153194: same knob scales the AI timers algo+0x1098[12] (SetTimer 8DCA20 / SetTimerRandom 35F158), bosses only
         g_cfg_actlog = GetPrivateProfileIntA("Summon", "ActionLog", 1, ini); Log("ActionLog %d (#9508 boss current-action id log + Nioh3Training_actions.tsv)", g_cfg_actlog);

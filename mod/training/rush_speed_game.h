@@ -157,6 +157,17 @@ static void RushHpTick(const N3RushCfg* c, DWORD now) {  // rush live: each new 
 // tint (training_gold_ki.h KiFillTint; hooks HookGoldKi 1D220C1 + HookGoldQuad 1CD7CD, both found by rvas.json pattern on any build,
 // bytes checked before patching), installed at the first coloured event. A hook not found = no colours, one RUSHKI line.
 static int g_cfg_rushki = 1;
+static char g_rk_ini[MAX_PATH];
+// test12 (user 02:47): Boss Rush page row 'Ki bar colours' (Boss Rematch): on = -1 asks, 0 / 1 sets now (no restart) and saves
+// [BossAI] RushKiBarColors. The next RushKiTick paints or restores (stock) at once. Returns the value now.
+N3T_API int Nioh3Training_RushKiColors(int on) {
+    if (on == 0 || on == 1) {
+        g_cfg_rushki = on;
+        if (g_rk_ini[0]) WritePrivateProfileStringA("BossAI", "RushKiBarColors", on ? "1" : "0", g_rk_ini);
+        Log("RUSHKI: RushKiBarColors %d (menu, saved)", on);
+    }
+    return g_cfg_rushki;
+}
 static int g_rk_last = -1, g_rk_hookTried;
 static volatile LONG g_rk_logs;
 static void RushKiTick(int rushLive, int kind, int tempoFast, int pct) {
