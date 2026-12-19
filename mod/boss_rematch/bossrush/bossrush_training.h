@@ -8,6 +8,9 @@ using RushSetFn = int (*)(const N3RushCfg*);
 using RushInfoFn = int (*)(int*, int*);
 RushSetFn RushSetExport() { static RushSetFn f; static int tries; if (!f && tries < 50) { ++tries; f = (RushSetFn)TrainingExport("Nioh3Training_RushSet"); } return f; }
 bool RushModsSupported() { return RushSetExport() != nullptr; }
+// test12 (user 02:47): [BossAI] RushKiBarColors on / off from the menu, at once (Nioh3Training_RushKiColors). -1 = older Training.
+int RushKiColorsGet() { using F = int (*)(int); const auto f = (F)TrainingExport("Nioh3Training_RushKiColors"); return f ? f(-1) : -1; }
+int RushKiColorsSet(int on) { using F = int (*)(int); const auto f = (F)TrainingExport("Nioh3Training_RushKiColors"); return f ? f(on ? 1 : 0) : -1; }
 bool g_rushModsSent = false;
 uint64_t g_rushModsAt = 0;
 int g_rushModsBoss = -1;

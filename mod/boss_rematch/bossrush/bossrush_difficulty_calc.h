@@ -44,13 +44,26 @@ inline const ModSpec& ModInfo(int f) {
         {"mom_spd", "Momentum: boss speed per later boss", 0, 5, 1, 0, "%"},
         {"recovery", "Move cancelling (decide frame; lower = sooner)", 30, 100, 5, 100, "%"},
         {"base_spd", "Base boss speed (between events)", 100, 130, 5, 100, "%"},
-        {"cancel_chance", "Move cancelling: chance per attack", 0, 100, 5, 100, "%"},
-        {"cancel_cd", "Move cancelling: cooldown after a cancel", 0, 15000, 500, 0, " ms"},
+        {"cancel_chance", "Cancel lock: chance an attack cancels early", 0, 100, 5, 100, "%"},
+        {"cancel_cd", "Cancel lock: lockout after a cancel", 0, 15000, 500, 0, " ms"},
     };
     return k[f >= 0 && f < kModCount ? f : 0];
 }
 struct Mods { int v[kModCount]; };
 inline int ClampMod(int f, int x) { const ModSpec& m = ModInfo(f); return x < m.lo ? m.lo : x > m.hi ? m.hi : x; }
+// test12 (user 02:47 'I don't see cancel lock adjusting in difficulty tab'): the Difficulty values page order: move cancelling (the
+// cancel lock) first, right under Difficulty / Modifiers, then the base speed and the speed phases, health / damage, momentum.
+inline int ModPageOrder(int i) {
+    static const int o[kModCount] = {kMRecovery, kMCancelChance, kMCancelCd, kMBaseSpd, kMChance, kMEnrage, kMFastW, kMFastPct, kMSlowW, kMSlowPct,
+                                     kMOdW, kMOdPct, kMOdSec, kMTempoW, kMHpPct, kMDmgPct, kMMomDmg, kMMomSpd};
+    return i >= 0 && i < kModCount ? o[i] : 0;
+}
+// test12 (user 02:47 'put expected ki colors next to the tempos in the menu'): the boss Ki bar colour a speed row shows during the run
+// (training/rush_kicolor_calc.h N3RkColor: the same colours): 1 faster = orange, 2 slower = blue, 3 overdrive = crimson, 4 normal speed =
+// stock; 0 = not a speed row.
+inline int ModKiColour(int f) {
+    return f == kMFastW || f == kMFastPct || f == kMTempoW ? 1 : f == kMSlowW || f == kMSlowPct ? 2 : f == kMOdW || f == kMOdPct || f == kMOdSec ? 3 : f == kMBaseSpd ? 4 : 0;
+}
 inline Mods ClampMods(Mods m) { for (int f = 0; f < kModCount; ++f) m.v[f] = ClampMod(f, m.v[f]); return m; }
 inline Mods DiffMods(int d) {
     // Harder through damage, speed, overdrive, tempo, move cancelling and momentum; health stays modest.

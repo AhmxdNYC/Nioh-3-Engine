@@ -10,7 +10,7 @@ constexpr int kItRushStart = 0xF5000, kItRushPreset = 0xF5001, kItRushHudPos = 0
               kItRushEdit = 0xF5005, kItRushNow = 0xF5006, kItRushSummary = 0xF5007, kItRushClear = 0xF5008, kItRushAddOpen = 0xF5009,
               kItRushCopy = 0xF500A, kItRushClearList = 0xF500B, kItRushRoot = 0xF500C,
               kItRushDiff = 0xF500D, kItRushModsOpen = 0xF500E, kItRushArenaBoss = 0xF5010, kItRushRecord = 0xF5011, kItRushMode = 0xF5012,
-              kItRushHudX = 0xF5013, kItRushHudY = 0xF5014, kItRushHudScale = 0xF5015;  // test11: the HUD place / size (Style Meter's rows)  // 0xF500F: the removed Arena mode row  // kItRushRoot: the standalone (F7) menu's first page
+              kItRushHudX = 0xF5013, kItRushHudY = 0xF5014, kItRushHudScale = 0xF5015, kItRushKiColors = 0xF5016;  // test11: the HUD place / size (Style Meter's rows)  // 0xF500F: the removed Arena mode row  // kItRushRoot: the standalone (F7) menu's first page
 constexpr int kItRushEntry = 0xF5100;   // + list index (the run's bosses before a start)
 constexpr int kItRushEdEntry = 0xF5200; // + custom list index (editor)
 constexpr int kItRushSplit = 0xF5300;   // + run entry index (running / last result)
@@ -92,8 +92,8 @@ bool RushItems(ItemAdd& add) {
     } else if (p == uRushMods) {
         add(kItRushDiff);
         add(kItRushMode);
-        add(kItRushMod + brush::kMBaseSpd);  // the base speed heads the speed rows
-        for (int f = 0; f < brush::kModCount; ++f) if (f != brush::kMBaseSpd) add(kItRushMod + f);
+        if (TrainingExport("Nioh3Training_RushKiColors")) add(kItRushKiColors);  // test12: the boss Ki bar colours on / off
+        for (int i = 0; i < brush::kModCount; ++i) add(kItRushMod + brush::ModPageOrder(i));  // test12: the cancel lock first
     } else if (p == uRushEdit) {
         for (int i = 0; i < (int)g_rushCfg.custom.size(); ++i) add(kItRushEdEntry + i);
         add(kItRushAddOpen);
@@ -121,7 +121,8 @@ const char* RushGroup(int item) {
         return item == kItRushDiff || item == kItRushMode ? "Difficulty (a preset fills the values in; changing one makes it Custom)"
              : (f >= brush::kMChance && f <= brush::kMTempoW) || f == brush::kMBaseSpd ? "Boss speed and speed events (a check every 1.5 - 3.5 s, none during an event; held while paused)"
              : f == brush::kMHpPct || f == brush::kMDmgPct ? "Boss health and damage"
-             : f == brush::kMMomDmg || f == brush::kMMomSpd ? "Momentum (each later boss of the run)" : "Move cancelling";
+             : f == brush::kMMomDmg || f == brush::kMMomSpd ? "Momentum (each later boss of the run)"
+             : item == kItRushKiColors ? "Difficulty (a preset fills the values in; changing one makes it Custom)" : "Move cancelling and the cancel lock (editing one makes it Custom from this tier's values)";
     }
     if (p == uRushRecords) {
         brush::RushRec r;
@@ -187,8 +188,15 @@ bool RushRowText(int item, bool sel, const char* mk, char* out, size_t n, uint32
         }
     }
     else if (item == kItRushDiff) {
-        snprintf(out, n, "%s Difficulty: < %s >%s", mk, brush::DiffName(g_rushCfg.difficulty), RushModsSupported() || g_rushCfg.difficulty == brush::kDiffDefault ? "" : "   (needs a newer Nioh3Training: runs stock)");
+        const brush::Mods& dm = g_rushCfg.mods;  // test12: the tier's cancel lock at a glance (Difficulty values page: editable, makes it Custom)
+        char lock[48] = "";
+        if (dm.v[brush::kMRecovery] != 100) snprintf(lock, sizeof lock, "   cancel lock %d %% / %d.%d s", dm.v[brush::kMCancelChance], dm.v[brush::kMCancelCd] / 1000, dm.v[brush::kMCancelCd] % 1000 / 100);
+        snprintf(out, n, "%s Difficulty: < %s >%s%s", mk, brush::DiffName(g_rushCfg.difficulty), lock, RushModsSupported() || g_rushCfg.difficulty == brush::kDiffDefault ? "" : "   (needs a newer Nioh3Training: runs stock)");
         c = sel ? cWhite : g_rushCfg.difficulty == brush::kDiffDefault ? cGray : cOrange;
+    } else if (item == kItRushKiColors) {
+        const int on = RushKiColorsGet();
+        snprintf(out, n, "%s Boss Ki bar colours: %s   (orange faster, blue slower, crimson overdrive, stock normal)", mk, on < 0 ? "?" : on ? "ON" : "OFF");
+        c = sel ? cWhite : on > 0 ? cGreen : cGray;
     } else if (item == kItRushMode) {
         snprintf(out, n, "%s Modifiers: < %s >", mk, brush::ModeName(g_rushCfg.mode));
         c = sel ? cWhite : g_rushCfg.mode == brush::kModeMixed ? cGray : cOrange;
@@ -197,6 +205,13 @@ bool RushRowText(int item, bool sel, const char* mk, char* out, size_t n, uint32
         const int f = item - kItRushMod;
         const brush::ModSpec& m = brush::ModInfo(f);
         snprintf(out, n, "%s %s: < %d%s >", mk, m.label, g_rushCfg.mods.v[f], m.unit);
+        if (const int k = brush::ModKiColour(f)) {  // test12: the Ki bar colour this speed row shows, in that colour (rush_kicolor_calc.h)
+            const size_t l = strlen(out);
+            snprintf(out + l, l < n ? n - l : 0, "   Ki bar: %s", k == 1 ? "orange" : k == 2 ? "blue" : k == 3 ? "crimson" : "stock");
+            const int vis = k == 1 ? N3RK_FAST : k == 2 ? N3RK_SLOW : k == 3 ? N3RK_OD : N3RK_STOCK;
+            const N3RkRgb rgb = N3RkColor(vis, 0);
+            if (!sel && vis != N3RK_STOCK) { if (color) *color = (uint32_t)rgb.b << 16 | (uint32_t)rgb.g << 8 | rgb.r; return true; }  // the menu's colours are 0xBBGGRR
+        }
     }
     else if (item == kItRushRecord) {
         brush::RushRec rec;
@@ -311,6 +326,7 @@ const char* RushFooter(int item) {
     if (item == kItRushNow) return "Run timer: from the start of the run. Each boss's time runs from the previous kill (loading included).";
     if (item == kItRushEnd) return "Stops the run here and shows the summary. You stay where you are (a boss already requested still loads).";
     if (item == kItRushArenaBoss) return "Every boss of the run is fought here. A: every arena of Training's list, by era (Left / Right steps through them). You are sent there, then each boss is summoned once you are in it. A failed trip or summon is tried once more, then the run ends. Saved.";
+    if (item == kItRushKiColors) return "During a Boss Rush fight the boss's Ki bar takes the colour of the speed phase: orange faster, blue slower, crimson overdrive, stock at normal speed (the speed rows below show theirs). A: on / off at once, no restart. Saved ([BossAI] RushKiBarColors, Nioh3Training.ini).";
     if (item == kItRushMode) return "Which modifiers the run uses (the difficulty sets their values): Mixed = every speed phase and move cancelling; Fast / Slow / Overdrive only = that phase only, no move cancelling; Cancels only = move cancelling only, no speed phases; None = neither. Health and damage stay the difficulty's. Saved.";
     if (item == kItRushDiff) return "Boss health and damage are the base game's, very lightly raised: health 100 / 102 / 104 / 106 %, damage 100 / 102 / 104 / 106 % (Default / Veteran / Demon / Nightmare; Custom health 100 - 150 %, damage 50 - 300 %). The harder tiers mainly add speed phases and move cancelling (see Difficulty values). Saved.";
     if (item == kItRushModsOpen) return "Every Rush modifier value. Changing one makes the difficulty Custom. Only while a Boss Rush runs; stock again when it ends.";
@@ -479,6 +495,7 @@ int RushAct(int item) {
         return 1;
     }
     if (item == kItRushHudX || item == kItRushHudY || item == kItRushHudScale) { g_confirm = -9; RushChange(item, 0); return 1; }  // A: the default
+    if (item == kItRushKiColors) { g_confirm = -9; RushChange(item, 0); return 1; }
     if (item == kItRushHud || item == kItRushHudPos || item == kItRushCopy) {
         if (item != kItRushCopy) { g_confirm = -9; RushChange(item, 0); return 1; }
         const auto src = RushListIds(g_rushCopySrc);
@@ -625,6 +642,14 @@ bool RushChange(int item, int dir) {
         char w[64];
         snprintf(w, sizeof w, "Boss Rush HUD: %s.", brush::HudPosName(g_rushCfg.hudPos));
         RushSetMsgSaved(w);
+        return true;
+    }
+    if (item == kItRushKiColors) {  // test12 (user 02:47): on / off at once (Nioh3Training_RushKiColors writes the ini)
+        const int cur = RushKiColorsGet();
+        if (cur < 0) { snprintf(g_msg, sizeof g_msg, "Needs a newer Nioh3Training."); return true; }
+        const int want = dir > 0 ? 1 : dir < 0 ? 0 : !cur;
+        const int v = RushKiColorsSet(want);
+        snprintf(g_msg, sizeof g_msg, "Boss Ki bar colours %s. Saved.", v ? "ON" : "OFF");
         return true;
     }
     if (item == kItRushHudX || item == kItRushHudY || item == kItRushHudScale) {  // test11 (user 02:28): Style Meter's place / size steps
