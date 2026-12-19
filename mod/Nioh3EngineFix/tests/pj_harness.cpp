@@ -43,6 +43,7 @@
 #include "../../perf/psojournal.h"
 #include "../../perf/psojournal_test.h"
 #include "../../perf/psoswap.h"
+#include "pl_proxy_device.h"
 // [Look] color filter (#194017): psoswap_look.inc routes PSO binds through gpuopt; the harness has no gpuopt.cpp
 namespace gpuopt { void SetLookBind(bool) {} }
 
@@ -238,6 +239,7 @@ static const char* kCs = "RWStructuredBuffer<uint> u:register(u0); [numthreads(6
 struct Engine {
     ID3D12Device* dev = nullptr;
     ID3D12Device2* dev2 = nullptr;
+    ID3D12Device* owner = nullptr;  // #296 plsl: the device under the wrapper (what a PSO's GetDevice names); null = dev
     ID3D12RootSignature* rs = nullptr;
     ID3DBlob *vs = nullptr, *ps = nullptr, *cs = nullptr;
     D3D12_INPUT_ELEMENT_DESC il[2] = {
@@ -306,7 +308,7 @@ struct Engine {
     // the returned PSO must be a working object of this device: SetPipelineState on a fresh list + Close
     void Use(ID3D12PipelineState* p, bool compute) {
         ID3D12Device* d = nullptr;
-        if (FAILED(p->GetDevice(__uuidof(ID3D12Device), (void**)&d)) || d != dev) ++useFail;
+        if (FAILED(p->GetDevice(__uuidof(ID3D12Device), (void**)&d)) || d != (owner ? owner : dev)) ++useFail;
         if (d) d->Release();
         const D3D12_COMMAND_LIST_TYPE t = compute ? D3D12_COMMAND_LIST_TYPE_COMPUTE : D3D12_COMMAND_LIST_TYPE_DIRECT;
         ID3D12CommandAllocator* a = nullptr;
@@ -429,6 +431,9 @@ static std::wstring W(const char* s) {
 //   plgarb    blob replaced by garbage with a matching checksum (runner): D3D12 refuses it -> new library, nothing crashes
 //   plpj      PJ = 1 + PL = 1: boot creates loaded; a create after the gate is journaled by PJ and not touched by PL
 //   pl2       PL = 2: timing only, no library, no file
+//   plsl      #296: the game's device is a wrapper (pl_proxy_device.h, the Streamline / ReShade shape: PSOs and libraries are the
+//             real device's): the library device is resolved through the PSO owner, the 3 boot creates are stored
+//   plsl2     same folder, wrapper again: the 3 are loaded from the library (none reaches the driver; each object works)
 static int PlMain(const std::string& mode, const std::wstring& dir) {
     const std::wstring ini = dir + L"\\test.ini";
     WritePrivateProfileStringW(L"Patches", L"PJ", mode == "plpj" ? L"1" : L"0", ini.c_str());
@@ -454,12 +459,22 @@ static int PlMain(const std::string& mode, const std::wstring& dir) {
     pi.onDevice = &pj::OnDevice;
     pi.observeOnly = pj::Wanted(ini.c_str());
     psoswap::Start(pi);
-    ID3D12Device* again = e.CreateAgain();
-    if (again) again->Release();
+    const bool proxy = mode == "plsl" || mode == "plsl2";
+    PlProxyDevice* px = nullptr;
+    if (proxy) {  // the engine only ever sees the wrapper (as with sl.interposer): hooks, library and creates go through it
+        px = new PlProxyDevice(e.dev2);
+        e.owner = e.dev;  // created or loaded, every PSO belongs to the real device (as the engine's do under sl.interposer)
+        e.dev = px;
+        e.dev2 = px;
+        pj::OnDevice(static_cast<ID3D12Device*>(px));
+    } else {
+        ID3D12Device* again = e.CreateAgain();
+        if (again) again->Release();
+    }
     CHECK(pj::WaitPlReadyForTest(10000), "PL ready");
     pj::Stats st;
     pj::GetStats(st);
-    const bool warm = mode == "plwarm" || mode == "plwarm2" || mode == "plpj";
+    const bool warm = mode == "plwarm" || mode == "plwarm2" || mode == "plpj" || mode == "plsl2";
     if (mode == "pl2") CHECK(st.pl == 2 && st.plPhase == -1, "PL %d phase %d (want 2/-1)", st.pl, st.plPhase);
     else CHECK(st.pl == 1 && st.plPhase == 1 && st.plFromFile == warm, "PL %d phase %d fromFile %d (want 1/1/%d)", st.pl, st.plPhase,
                st.plFromFile, warm);
@@ -522,6 +537,15 @@ static int PlMain(const std::string& mode, const std::wstring& dir) {
               (unsigned long long)st.plStored);
         CHECK(reached == 0 && after == 1, "driver creates boot %ld after gate %ld (want 0/1)", reached, after);
         CHECK(st.newRecs == 1 && st.bootCreates == 3, "PJ journaled %u boot %llu (want 1/3)", st.newRecs, (unsigned long long)st.bootCreates);
+    } else if (mode == "plsl" || mode == "plsl2") {
+        const bool rec = mode == "plsl";
+        CHECK(st.plLoaded == (rec ? 0u : 3u) && st.plStored == (rec ? 3u : 0u) && st.plMiss == 0, "loaded %llu stored %llu miss %llu (want %d/%d/0)",
+              (unsigned long long)st.plLoaded, (unsigned long long)st.plStored, (unsigned long long)st.plMiss, rec ? 0 : 3, rec ? 3 : 0);
+        CHECK(reached == (rec ? 3 : 0), "%ld creates reached the driver (want %d)", reached, rec ? 3 : 0);
+        CHECK(g_logText.find("PL: device match via PSO owner under a device wrapper") != std::string::npos, "wrapper resolved line");
+        CHECK(g_logText.find("owner check") == std::string::npos, "no owner-check skips");
+        CHECK(g_logText.find("loads off") == std::string::npos, "loads on");
+        if (rec) CHECK(exists(L"\\pl_*.bin"), "library written");
     } else if (mode == "pl2") {
         CHECK(st.plLoaded == 0 && st.plStored == 0 && reached == 3, "loaded %llu stored %llu reached %ld (want 0/0/3)",
               (unsigned long long)st.plLoaded, (unsigned long long)st.plStored, reached);
@@ -533,7 +557,7 @@ static int PlMain(const std::string& mode, const std::wstring& dir) {
     }
     if (mode == "plgarb") CHECK(g_logText.find("D3D12 refused the blob") != std::string::npos, "D3D12 refusal logged");
     if (mode == "plbad") CHECK(g_logText.find("checksum mismatch") != std::string::npos, "checksum refusal logged");
-    if (mode == "plstale") CHECK(g_logText.find("other GPU / driver version") != std::string::npos, "stale refusal logged");
+    if (mode == "plstale") CHECK(g_logText.find("other driver version (file ") != std::string::npos, "stale refusal logged");  // #296: names which
     char line[900];
     printf("  status: %s\n", pj::StatusLine(line, sizeof line));
     printf(g_fail ? "%s: %d FAILED\n" : "%s: OK\n", mode.c_str(), g_fail);

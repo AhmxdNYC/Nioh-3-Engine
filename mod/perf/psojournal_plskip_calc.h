@@ -12,6 +12,8 @@
 //             proxy) whose PSOs belong to the device it wraps, or a second device
 //   newlib  - lookups skipped because the library is new (nothing to load yet: expected on the first launch only)
 //   dev     - lookups skipped because the creating device is neither the library device nor its Device2
+//   noload  - lookups skipped because the library does not live on the device owning the game's PSOs (#296,
+//             psojournal_pldev_calc.h: a wrapper that could not be resolved, or a PSO of another device seen this session)
 // Only "newlib" is expected (once). The line names every non-zero reason; Verdict picks the one that explains 0 stored.
 #pragma once
 #include <cstdint>
@@ -21,7 +23,7 @@ namespace pj {
 namespace plskip {
 
 struct Counts {
-    uint64_t prep = 0, hr = 0, phase = 0, lib1 = 0, qi = 0, owner = 0, newlib = 0, dev = 0;
+    uint64_t prep = 0, hr = 0, phase = 0, lib1 = 0, qi = 0, owner = 0, newlib = 0, dev = 0, noload = 0;
 };
 
 // "PL: boot creates passed over: ..." ; 0 = nothing passed over (no line)
@@ -33,6 +35,7 @@ inline int Text(char* out, size_t cap, const Counts& c) {
         const char* what;
     } r[] = {{c.owner, "PSO of another device than the library's (owner check)"},
              {c.dev, "lookup from another device"},
+             {c.noload, "lookup skipped: library not on the PSO owner device"},
              {c.prep, "desc not serialized"},
              {c.qi, "not a pipeline state"},
              {c.lib1, "stream desc without PipelineLibrary1"},

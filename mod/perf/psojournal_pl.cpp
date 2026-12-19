@@ -19,6 +19,7 @@
 
 #include "psojournal_internal.h"
 #include "psojournal_plskip_calc.h"
+#include "psojournal_pldev_calc.h"
 
 namespace pj {
 namespace detail {
@@ -37,9 +38,10 @@ std::atomic<int> g_plDone{0};  // 1 = closed (and saved when needed)
 char g_plCache[160] = "";      // driver shader-cache support line
 // GH #291: why boot creates were passed over (psojournal_plskip_calc.h), + the first owner mismatch's device identities
 std::atomic<uint64_t> g_plSkipPrep{0}, g_plSkipHr{0}, g_plSkipPhase{0}, g_plSkipLib1{0}, g_plSkipQi{0}, g_plSkipOwner{0},
-    g_plSkipNewLib{0}, g_plSkipDev{0};
+    g_plSkipNewLib{0}, g_plSkipDev{0}, g_plSkipNoLoad{0};
 std::atomic<int> g_plIdOnce{0};  // 0 none, 1 writing, 2 written
-char g_plIdOwner[160] = "", g_plIdSelf[160] = "", g_plIdLib[160] = "";
+char g_plIdOwner[160] = "", g_plIdSelf[160] = "", g_plIdLib[160] = "", g_plIdGame[160] = "";
+std::atomic<int> g_plLoadsStopped{0};  // #296: a boot PSO of another device than the library's while loads were on
 
 // "<file>+0x<off>" of a code / data address (the module a vtable lives in names the object's implementer), "?" when none
 void ModOf(const void* a, char* out, size_t n) {
@@ -108,6 +110,10 @@ bool PlTryLoad(int kind, ID3D12Device* self, const void* d, const Key& id, REFII
         g_plSkipDev.fetch_add(1, std::memory_order_relaxed);
         return false;
     }
+    if (!g_pl.loadsOk.load(std::memory_order_acquire)) {  // #296: library not on the device owning the game's PSOs
+        g_plSkipNoLoad.fetch_add(1, std::memory_order_relaxed);
+        return false;
+    }
     wchar_t name[40];
     PlName(id, name, 40);
     bool got = false;
@@ -154,10 +160,16 @@ void PlStore(int kind, ID3D12Device* self, const Key& id, IUnknown* obj) {
         g_plSkipQi.fetch_add(1, std::memory_order_relaxed);
         return;
     }
-    ID3D12Device* owner = nullptr;  // only PSOs of the library's device
-    const bool mine = SUCCEEDED(ps->GetDevice(kIID_Device, reinterpret_cast<void**>(&owner))) && owner && owner == g_pl.dev;
-    if (!mine) {  // GH #291: count it, and name the three devices once (library / creating / PSO owner)
+    ID3D12Device* owner = nullptr;  // only PSOs of the library's own device (#296: its GetDevice, not the wrapper we created it on)
+    if (FAILED(ps->GetDevice(kIID_Device, reinterpret_cast<void**>(&owner)))) owner = nullptr;
+    pldev::Dev po, lo;
+    po.ptr = owner;
+    lo.ptr = g_pl.libOwner;
+    const bool mine = pldev::StoreOk(po, lo);
+    if (!mine) {  // GH #291: count it, and name the devices once (library owner / creating / PSO owner)
         g_plSkipOwner.fetch_add(1, std::memory_order_relaxed);
+        if (g_pl.loadsOk.exchange(false) && !g_plLoadsStopped.exchange(1))  // #296: never mix devices: no more loads
+            LOG("PL: a boot PSO belongs to another device than the library's - library loads stopped for this session");
         int z = 0;
         if (g_plIdOnce.compare_exchange_strong(z, 1)) {
             DevIdent(owner, g_plIdOwner, sizeof g_plIdOwner);
@@ -250,6 +262,101 @@ const char* HrName(HRESULT h) {
 }
 
 
+// ---- #296: which device owns the PSOs the game creates (psojournal_pldev_calc.h) -------------------------------------------
+// One trivial compute PSO created through the game's device, the engine's own path (our hooks pass it through: Depth). Its
+// GetDevice names the device every engine PSO will report: the game's device itself, or the device under a wrapper
+// (Streamline, ReShade, overlay / upscaler / frame-gen proxies of any vendor). Documented D3D12 + d3dcompiler_47 only.
+static HRESULT PlProbeRaw(ID3D12Device* dev, const void* cs, SIZE_T csN, const void* rs, SIZE_T rsN, void** owner) {
+    __try {
+        ID3D12RootSignature* r = nullptr;
+        HRESULT h = dev->CreateRootSignature(0, rs, rsN, kIID_RootSig, reinterpret_cast<void**>(&r));
+        if (FAILED(h) || !r) return FAILED(h) ? h : E_FAIL;
+        D3D12_COMPUTE_PIPELINE_STATE_DESC d{};
+        d.pRootSignature = r;
+        d.CS.pShaderBytecode = cs;
+        d.CS.BytecodeLength = csN;
+        ID3D12PipelineState* p = nullptr;
+        h = dev->CreateComputePipelineState(&d, kIID_Pso, reinterpret_cast<void**>(&p));
+        if (SUCCEEDED(h) && p) {
+            h = p->GetDevice(kIID_Device, owner);
+            p->Release();
+        } else if (SUCCEEDED(h)) {
+            h = E_FAIL;
+        }
+        r->Release();
+        return h;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return E_UNEXPECTED;
+    }
+}
+// the PSO owner (one reference) or nullptr; why = what failed
+static void* PlProbeOwner(ID3D12Device* dev, const char*& why) {
+    using Compile = HRESULT(WINAPI*)(LPCVOID, SIZE_T, LPCSTR, const D3D_SHADER_MACRO*, ID3DInclude*, LPCSTR, LPCSTR, UINT, UINT,
+                                     ID3DBlob**, ID3DBlob**);
+    wchar_t sys[MAX_PATH];
+    const UINT n = GetSystemDirectoryW(sys, MAX_PATH);
+    if (!n || n > MAX_PATH - 24) {
+        why = "no system folder";
+        return nullptr;
+    }
+    wcscat_s(sys, L"\\d3dcompiler_47.dll");
+    HMODULE mc = LoadLibraryW(sys);
+    const auto compile = mc ? reinterpret_cast<Compile>(GetProcAddress(mc, "D3DCompile")) : nullptr;
+    HMODULE m12 = GetModuleHandleW(L"d3d12.dll");
+    const auto ser = m12 ? reinterpret_cast<PFN_D3D12_SERIALIZE_ROOT_SIGNATURE>(GetProcAddress(m12, "D3D12SerializeRootSignature")) : nullptr;
+    if (!compile || !ser) {
+        why = !compile ? "no d3dcompiler_47.dll" : "no D3D12SerializeRootSignature";
+        return nullptr;
+    }
+    static const char kCs[] = "[numthreads(1,1,1)] void main() {}";
+    ID3DBlob* cs = nullptr;
+    ID3DBlob* rs = nullptr;
+    ID3DBlob* err = nullptr;
+    void* owner = nullptr;
+    HRESULT h = compile(kCs, sizeof kCs - 1, "n3pl_probe", nullptr, nullptr, "main", "cs_5_0", 0, 0, &cs, &err);
+    if (err) err->Release();
+    err = nullptr;
+    D3D12_ROOT_SIGNATURE_DESC rd{};
+    if (SUCCEEDED(h) && cs) h = ser(&rd, D3D_ROOT_SIGNATURE_VERSION_1, &rs, &err);
+    if (err) err->Release();
+    if (SUCCEEDED(h) && cs && rs) {
+        Depth g;  // our create hooks pass the probe straight through (no boot count, no journal, no library)
+        h = PlProbeRaw(dev, cs->GetBufferPointer(), cs->GetBufferSize(), rs->GetBufferPointer(), rs->GetBufferSize(), &owner);
+        if (FAILED(h) || !owner) {
+            owner = nullptr;
+            static char b[64];
+            snprintf(b, sizeof b, "probe PSO create failed (hr %08lX)", (unsigned long)h);
+            why = b;
+        }
+    } else {
+        why = "probe shader / root signature not built";
+    }
+    if (cs) cs->Release();
+    if (rs) rs->Release();
+    FreeLibrary(mc);
+    return owner;
+}
+static uint64_t PlLuid(void* dev) {
+    if (!dev) return 0;
+    __try {
+        const LUID l = static_cast<ID3D12Device*>(dev)->GetAdapterLuid();
+        return ((uint64_t)(uint32_t)l.HighPart << 32) | l.LowPart;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 0;
+    }
+}
+// the library's own device (no reference kept: the library holds one) or nullptr
+static void* PlLibOwner(ID3D12PipelineLibrary* lib) {
+    void* o = nullptr;
+    __try {
+        if (FAILED(lib->GetDevice(kIID_Device, &o))) o = nullptr;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        o = nullptr;
+    }
+    if (o) static_cast<IUnknown*>(o)->Release();
+    return o;
+}
+
 // PlOpen pieces (rewrite #161661)
 static void PlCacheLine(UINT f, const PlHeader& w) {
     snprintf(g_plCache, sizeof g_plCache, "driver shader cache flags %X (%s%s%s%s%s), adapter %04X:%04X rev %X, UMD %u.%u.%u.%u", f,
@@ -301,8 +408,15 @@ static void PlLoadFile(HANDLE fh, ID3D12Device1* d1, const PlHeader& w, ID3D12Pi
         why = "not a PL file / other PL version";
     } else if (have.exeStamp != w.exeStamp || have.exeSize != w.exeSize) {
         why = "other game build";
-    } else if (memcmp(&have, &w, kPlIdent) != 0) {
-        why = "other GPU / driver version / device class";
+    } else if (memcmp(&have, &w, kPlIdent) != 0) {  // adapter ids + driver version + device class: rebuilt, never loaded
+        pldev::Adapter ha{have.vendor, have.device, have.subsys, have.revision, have.umd},
+            wa{w.vendor, w.device, w.subsys, w.revision, w.umd};
+        const char* v = pldev::FileVerdict(ha, wa);
+        static char b[160];
+        snprintf(b, sizeof b, "%s (file %s %04X:%04X UMD %llX, now %s %04X:%04X UMD %llX)", v ? v : "other device class",
+                 pldev::VendorName(have.vendor), have.vendor, have.device, (unsigned long long)have.umd, pldev::VendorName(w.vendor),
+                 w.vendor, w.device, (unsigned long long)w.umd);
+        why = b;
     } else if ((uint64_t)sz.QuadPart != sizeof have + have.blobSize || !have.blobSize || have.blobSize > g_cfg.plMaxBytes) {
         why = "size mismatch (cut or over PL_MaxMB)";
     } else {
@@ -321,7 +435,7 @@ static void PlLoadFile(HANDLE fh, ID3D12Device1* d1, const PlHeader& w, ID3D12Pi
             } else {
                 lib = nullptr;
                 static char b[96];
-                snprintf(b, sizeof b, "D3D12 refused the blob: %s (hr %08lX)", HrName(h), (unsigned long)h);
+                snprintf(b, sizeof b, "D3D12 refused the blob: %s (hr %08lX), rebuilt", pldev::RefusalName((uint32_t)h), (unsigned long)h);
                 why = b;
             }
         }
@@ -344,8 +458,9 @@ static void PlPublish(ID3D12Device* dev, ID3D12PipelineLibrary* lib, ID3D12Pipel
 
 static void PlLogOpened(int64_t t0, const char* why, uint64_t blobBytes) {
     const double ms = (double)(Qpc() - t0) * g_qpcMs;
-    DevIdent(g_pl.dev, g_plIdLib, sizeof g_plIdLib);  // GH #291: compare with the hooked vtable line and the PSO owners
-    LOG("PL: library device %s", g_plIdLib);
+    DevIdent(g_pl.dev, g_plIdGame, sizeof g_plIdGame);  // GH #291: compare with the hooked vtable line and the PSO owners
+    DevIdent(g_pl.libOwner, g_plIdLib, sizeof g_plIdLib);  // #296: the device the library really belongs to
+    LOG("PL: library device %s | game's device %s", g_plIdLib, g_plIdGame);
     if (g_pl.fromFile)
         LOG("PL: library %ls: %u boot pipelines, %.1f MB, mapped + verified in %.0f ms (+%.1f s after process start)", g_pl.path.c_str(),
             g_pl.fileEntries, (double)blobBytes / 1048576.0, ms, (double)(Qpc() - g_qpcStart) * g_qpcMs / 1000.0);
@@ -397,6 +512,55 @@ static __forceinline bool PlOpenClaim(ID3D12PipelineLibrary* const& lib, ID3D12P
     return true;
 }
 
+// #296: decide which device the library must live on (psojournal_pldev_calc.h), re-create it on the device owning the game's
+// PSOs when the game's device (a wrapper) put it elsewhere, and set loadsOk. lib = nullptr: PL off (logged).
+static void PlRehome(ID3D12Device* dev, ID3D12PipelineLibrary*& lib, const char*& why) {
+    const char* pwhy = "";
+    void* owner = PlProbeOwner(dev, pwhy);  // one reference
+    pldev::Dev game, po, lo;
+    game.ptr = dev;
+    game.luid = PlLuid(dev);
+    po.ptr = owner;
+    po.luid = PlLuid(owner);
+    const pldev::Home home = pldev::Choose(game, po);
+    lo.ptr = PlLibOwner(lib);
+    lo.luid = PlLuid(const_cast<void*>(lo.ptr));
+    bool loads = pldev::LoadsOk(home, game, po, lo);
+    if (!loads && home.onOwner) {  // the wrapper keeps the library elsewhere: create it on the PSO owner itself
+        ID3D12Device1* o1 = nullptr;
+        ID3D12PipelineLibrary* lib2 = nullptr;
+        HRESULT h = E_NOINTERFACE;
+        if (SUCCEEDED(static_cast<IUnknown*>(owner)->QueryInterface(__uuidof(ID3D12Device1), reinterpret_cast<void**>(&o1))) && o1) {
+            const PlHeader* hd = g_pl.fromFile ? reinterpret_cast<const PlHeader*>(g_pl.view) : nullptr;
+            h = hd ? PlCreate(o1, g_pl.view + sizeof(PlHeader), (SIZE_T)hd->blobSize, &lib2) : PlCreate(o1, nullptr, 0, &lib2);
+            if ((FAILED(h) || !lib2) && hd) {  // the owner refused the blob: a new library there (written at the title)
+                lib2 = nullptr;
+                g_pl.fromFile = false;
+                g_pl.rebuilt = true;
+                why = "the PSO owner device refused the cached blob";
+                h = PlCreate(o1, nullptr, 0, &lib2);
+            }
+            o1->Release();
+        }
+        if (SUCCEEDED(h) && lib2) {
+            lib->Release();
+            lib = lib2;
+            lo.ptr = PlLibOwner(lib);
+            lo.luid = PlLuid(const_cast<void*>(lo.ptr));
+            loads = pldev::LoadsOk(home, game, po, lo);
+        } else {
+            if (lib2) lib2->Release();
+            LOG("PL: creating the library on the PSO owner device failed (hr %08lX) - it stays on the game's device", (unsigned long)h);
+        }
+    }
+    g_pl.libOwner = const_cast<void*>(lo.ptr);
+    g_pl.loadsOk = loads;
+    char t[400];
+    if (pldev::Line(t, sizeof t, home, game, po, lo, loads) > 0) LOG("%s%s%s", t, home.method == pldev::Method::Unverified ? " - " : "",
+                                                                     home.method == pldev::Method::Unverified ? pwhy : "");
+    if (owner) static_cast<IUnknown*>(owner)->Release();  // the library (and the wrapper) keep it alive
+}
+
 // Opens (validates, maps) or creates the library. PL init thread, once, for the first device.
 void PlOpen(ID3D12Device* dev) {
     const int64_t t0 = Qpc();
@@ -426,6 +590,8 @@ void PlOpen(ID3D12Device* dev) {
     }
     if (!PlOpenCreate(d1, lib)) return;
     d1->Release();
+    PlRehome(dev, lib, why);
+    if (!lib) return;
     ID3D12PipelineLibrary1* lib1 = nullptr;
     PlPublish(dev, lib, lib1);
     if (!PlOpenClaim(lib, lib1)) return;
@@ -555,11 +721,14 @@ void LogBoot() {
         plskip::Counts c;
         c.prep = g_plSkipPrep.load(), c.hr = g_plSkipHr.load(), c.phase = g_plSkipPhase.load(), c.lib1 = g_plSkipLib1.load();
         c.qi = g_plSkipQi.load(), c.owner = g_plSkipOwner.load(), c.newlib = g_plSkipNewLib.load(), c.dev = g_plSkipDev.load();
+        c.noload = g_plSkipNoLoad.load();
         char t[400];
         if (plskip::Text(t, sizeof t, c) > 0) LOG("%s", t);
-        if (const char* v = plskip::Verdict(n, g_plStored.load(), c)) LOG("PL: nothing stored: %s", v);
+        // creates answered from the library need no store: a launch that loaded everything is no "nothing stored" case
+        if (const char* v = plskip::Verdict(n > loaded ? n - loaded : 0, g_plStored.load(), c)) LOG("PL: nothing stored: %s", v);
         if (g_plIdOnce.load() == 2)
-            LOG("PL: devices - library %s | creating %s | PSO owner %s", g_plIdLib[0] ? g_plIdLib : "?", g_plIdSelf, g_plIdOwner);
+            LOG("PL: devices - library owner %s | game's device %s | creating %s | PSO owner %s", g_plIdLib[0] ? g_plIdLib : "?",
+                g_plIdGame[0] ? g_plIdGame : "?", g_plIdSelf, g_plIdOwner);
     }
 }
 

@@ -152,6 +152,9 @@ build\aisteptime_test.exe || exit /b 1
 rem GH #291: PL boot-library skip reasons (perf/psojournal_plskip_calc.h) and STALL lines (src/stall_calc.h), no game
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\plskip_test.exe /Fobuild\ptsh\ tests\plskip_test.cpp || exit /b 1
 build\plskip_test.exe || exit /b 1
+rem #296: PL library device under a wrapper (DLSS / frame gen / overlay proxy) + cache validity per GPU / driver (perf/psojournal_pldev_calc.h)
+%INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\pldev_test.exe /Fobuild\ptsh\ tests\pldev_test.cpp || exit /b 1
+build\pldev_test.exe || exit /b 1
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\stall_test.exe /Fobuild\ptsh\ tests\stall_test.cpp || exit /b 1
 build\stall_test.exe || exit /b 1
 rem #292 STALL spin line: sampled thread choice, return-address check, module+offset labels (stallip_calc.h)

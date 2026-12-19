@@ -249,6 +249,8 @@ struct PlState {
     ID3D12PipelineLibrary1* lib1 = nullptr;  // stream (mesh-shader) PSOs
     void* dev = nullptr;                     // the device the library belongs to (no reference) and its Device2 pointer
     void* dev2 = nullptr;
+    void* libOwner = nullptr;  // #296: the library's own GetDevice (no reference): boot PSOs are stored only when theirs equals it
+    std::atomic<bool> loadsOk{false};  // #296: library owner == the device owning the game's PSOs (psojournal_pldev_calc.h)
     bool fromFile = false;  // holds a previous session's pipelines: boot creates are looked up first
     bool rebuilt = false;   // a file existed but was refused: the new library is written at the gate
     uint32_t fileEntries = 0;
@@ -269,7 +271,7 @@ bool PlTryLoad(int kind, ID3D12Device* self, const void* d, const Key& id, REFII
 void PlStore(int kind, ID3D12Device* self, const Key& id, IUnknown* obj);
 // GH #291: boot creates the library passed over, by reason (psojournal_plskip_calc.h); counted in psojournal.cpp / _pl.cpp
 extern std::atomic<uint64_t> g_plSkipPrep, g_plSkipHr, g_plSkipPhase, g_plSkipLib1, g_plSkipQi, g_plSkipOwner, g_plSkipNewLib,
-    g_plSkipDev;
+    g_plSkipDev, g_plSkipNoLoad;
 DWORD WINAPI PlInitMain(LPVOID p);
 void LogBoot();
 void OnBootDone();

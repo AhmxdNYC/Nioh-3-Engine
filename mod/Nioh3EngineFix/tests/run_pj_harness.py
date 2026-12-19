@@ -240,6 +240,12 @@ def garbage(b):
     return h + blob
 
 
+# #296: a device wrapper (Streamline / ReShade shape): stored through the PSO owner, then loaded through the wrapper again
+dsl = OUT / "plsl"
+shutil.rmtree(dsl, ignore_errors=True)
+dsl.mkdir()
+for m in ("plsl", "plsl2"):
+    run(m, dsl)
 pl_variant("plbad", flip_blob)
 pl_variant("plstale", stale)
 pl_variant("plgarb", garbage)
