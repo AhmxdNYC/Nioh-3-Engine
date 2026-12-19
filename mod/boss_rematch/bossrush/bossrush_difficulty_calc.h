@@ -96,7 +96,7 @@ inline Mods DiffMods(int d) {
         /* Default   */ {     0,     0,    0, 100,    0, 100,   0, 100,  6,     0,  100, 100,   0,   0, 100, 100,    100,      0},
         /* Veteran   */ {    30,    10,   45, 130,   24,  80,  10, 130,  6,    18,  102, 102,   0,   1,  70, 100,     15,  12000},
         /* Demon     */ {    45,    20,   40, 145,   18,  75,  18, 150,  7,    22,  104, 104,   0,   2,  50, 105,     25,   9000},
-        /* Nightmare */ {    55,    25,   35, 160,   12,  70,  22, 170,  9,    27,  106, 106,   0,   2,  35, 108,     35,   7000},
+        /* Nightmare */ {    55,    25,   35, 150,   12,  70,  22, 170,  9,    27,  106, 106,   0,   2,  35, 108,     35,   7000},
     };
     Mods m{};
     const int i = d >= 0 && d < 4 ? d : 0;
@@ -143,7 +143,7 @@ inline N3RushCfg BuildRushCfg(const Mods& in, int k, uint32_t seed) {
     // Mean boss speed (sim, 200 x 400 s) test10 -> test11: Veteran 106.2 -> 105.5 %, Demon 118.8 -> 117.8 %, Nightmare 127.6 -> 124.5 %.
     c.fastW = m.v[kMFastW] + m.v[kMTempoW]; c.fastPct = m.v[kMFastPct]; c.fastMinMs = 6000; c.fastMaxMs = 10000;
     c.slowW = m.v[kMSlowW]; c.slowPct = m.v[kMSlowPct]; c.slowMinMs = 6000; c.slowMaxMs = 9000;
-    c.odW = m.v[kMOdW] / 2; c.odPct = m.v[kMOdPct]; c.odMinMs = 4000; c.odMaxMs = 6000; c.odCoolMs = 20000;
+    c.odW = m.v[kMOdW] / 2; c.odPct = m.v[kMOdPct]; c.odMinMs = 4000; c.odMaxMs = 6000; c.odCoolMs = 32000;  // rhythm2: 20 s never bound (overdrive as often as slower)
     c.tempoW = 0; c.tempoSlowPct = 70; c.tempoSlowMs = 1200; c.tempoFastPct = 140; c.tempoFastMs = 2400;  // no tempo shift phases (kept valid)
     c.hpPct = m.v[kMHpPct];
     c.dmgPct = m.v[kMDmgPct] + k * m.v[kMMomDmg];

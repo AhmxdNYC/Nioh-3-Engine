@@ -10,6 +10,7 @@ typedef struct N3RushState {
     uint64_t next, until, tempoAt, odCoolUntil;     // next check, event end, tempo fast part start, overdrive cooldown end
     uint32_t rng;
     int inited;
+    int bag[5];                                     // rhythm2: events left in this round's bag, by kind (N3R_FAST .. N3R_TEMPO)
 } N3RushState;
 
 // True when the config changes nothing about speed (the hook is then not needed).
@@ -24,6 +25,7 @@ static inline uint32_t N3RushRand(N3RushState* s) {  // xorshift32
 static inline int N3RushRange(N3RushState* s, int lo, int hi) { return hi <= lo ? lo : lo + (int)(N3RushRand(s) % (uint32_t)(hi - lo + 1)); }
 static inline void N3RushReset(N3RushState* s, uint32_t seed) {
     s->kind = N3R_NONE; s->last = N3R_NONE; s->pct = 100; s->next = s->until = s->tempoAt = s->odCoolUntil = 0; s->rng = seed ? seed : 0x9E3779B9u; s->inited = 0;
+    for (int i = 0; i < 5; ++i) s->bag[i] = 0;
 }
 // Chance of the next check (enrage included). hpPct < 0 = boss HP unknown (no enrage).
 static inline int N3RushChance(const N3RushCfg* c, int hpPct) {
@@ -49,11 +51,21 @@ static inline int N3RushPick(const N3RushCfg* c, uint32_t r, int odReady) {
 // 22 colour changes a minute; tempo shifts 1.25 s (23 of 67), faster 1.6-3.0 s (median 2.25), normal windows 2.4-5.9 s (median 4.1,
 // inside the beat; the beat never restarts on attacks: no attack input here). Now held events of 3-5 s (Boss Rematch BuildRushCfg) and a
 // longer beat (3500 ms x 100 / chance) so the time above / below the base speed stays the same (sim: Nightmare 36.6 % / 7.6 % -> 36.6 % / 9.0 %).
-#define N3RUSH_BEAT_JITTER 30
+// rhythm2 (user 4:07 AM 'this whole fast issue ... no balance but not too much balance'; 03:35-03:48 Nightmare log, D:\uo-scratch\rhythm\out.txt):
+// normal windows sat at 6.0-7.1 s (the beat 3000 x 100 / 55 = 5.45 s +-30 % was cut at the 6 s floor; flat 6.0 s under enrage) and
+// faster took every other slot (weight 62 / 85 with no repeats). Now: beat 3300 x 100 / chance +-40 %, normal 4.5 .. 10 s, and 1 in 6
+// normal windows is an 11 .. 13 s breather; the kind comes from a 7-event bag (N3RushBagFill) drawn without back-to-back repeats.
+#define N3RUSH_BEAT_JITTER 40
 #define N3RUSH_PHASE_MIN_MS 6000   /* test11 (user 02:11 'were fast for a bit / were slower for a bit'): held phases 6 .. 12 s */
 #define N3RUSH_PHASE_MAX_MS 12000
+#define N3RUSH_NORMAL_MIN_MS 4500  /* rhythm2: a normal window 4.5 .. 10 s */
+#define N3RUSH_NORMAL_MAX_MS 10000
+#define N3RUSH_BREATHER_ONE_IN 6   /* rhythm2: 1 normal window in 6 is a breather of 11 .. 13 s */
+#define N3RUSH_BREATHER_MIN_MS 11000
+#define N3RUSH_BREATHER_MAX_MS 13000
+#define N3RUSH_BAG 7               /* rhythm2: events per bag; no kind more than N3RUSH_BAG / 2 (3), every weighted kind at least once */
 #ifndef N3RUSH_BEAT_BASE_MS
-#define N3RUSH_BEAT_BASE_MS 3000  /* beat at chance 100 % (test10: 2500 = the old mean check gap; test11: 3000, clamped to a 6-12 s phase) */
+#define N3RUSH_BEAT_BASE_MS 3300  /* beat at chance 100 % (test10: 2500; test11: 3000; rhythm2: 3300, normal 4.5-10 s) */
 #endif
 static inline int N3RushBeatMs(const N3RushCfg* c, int hpPct) {
     const int ch = N3RushChance(c, hpPct);
@@ -64,11 +76,51 @@ static inline int N3RushBeatMs(const N3RushCfg* c, int hpPct) {
 static inline uint64_t N3RushNormalMs(const N3RushCfg* c, N3RushState* s, int hpPct) {
     const int b = N3RushBeatMs(c, hpPct);
     if (!b) return (uint64_t)N3RUSH_CHECK_MAX_MS;  // chance 0: look again later, no event
+    if (N3RushRand(s) % N3RUSH_BREATHER_ONE_IN == 0) return (uint64_t)N3RushRange(s, N3RUSH_BREATHER_MIN_MS, N3RUSH_BREATHER_MAX_MS);
     int lo = b * (100 - N3RUSH_BEAT_JITTER) / 100, hi = b * (100 + N3RUSH_BEAT_JITTER) / 100;
-    if (lo < N3RUSH_PHASE_MIN_MS) lo = N3RUSH_PHASE_MIN_MS;  // test11 phases: a normal stretch is a held phase too (6 .. 12 s)
-    if (hi > N3RUSH_PHASE_MAX_MS) hi = N3RUSH_PHASE_MAX_MS;
+    if (lo < N3RUSH_NORMAL_MIN_MS) lo = N3RUSH_NORMAL_MIN_MS;
+    if (hi > N3RUSH_NORMAL_MAX_MS) hi = N3RUSH_NORMAL_MAX_MS;
+    if (lo > hi - 1500) lo = hi - 1500 < N3RUSH_NORMAL_MIN_MS ? N3RUSH_NORMAL_MIN_MS : hi - 1500;  // always some spread
     if (hi < lo) hi = lo;
     return (uint64_t)N3RushRange(s, lo, hi);
+}
+// rhythm2 bag: N3RUSH_BAG events split by weight (largest remainder), every kind with a weight at least once, none above N3RUSH_BAG / 2
+// (so a draw without back-to-back repeats always fits). A capped kind's surplus goes to the others by their weights: Nightmare 62 / 12 / 11 -> fast 3, slow 2, overdrive 2; Demon 62 / 18 / 9 -> 3 / 3 / 1.
+static inline void N3RushBagCounts(const N3RushCfg* c, int out[5]) {
+    const int w[5] = {0, c->fastW, c->slowW, c->odW, c->tempoW};
+    int n = 0;
+    const int cap = N3RUSH_BAG / 2;
+    for (int k = 0; k <= 4; ++k) { out[k] = 0; if (k && w[k] > 0) ++n; }
+    if (!n) return;
+    if (n == 1) { for (int k = 1; k <= 4; ++k) if (w[k] > 0) out[k] = 1; return; }
+    int left = N3RUSH_BAG;
+    for (int k = 1; k <= 4; ++k) if (w[k] > 0) { out[k] = 1; --left; }
+    while (left > 0) {  // one at a time to the kind furthest below its share; a capped kind's surplus is split among the rest by weight
+        int eligW = 0, eligSlots = N3RUSH_BAG;
+        for (int k = 1; k <= 4; ++k) if (w[k] > 0) { if (out[k] < cap) eligW += w[k]; else eligSlots -= out[k]; }
+        int best = 0; double bestGap = -1e18;
+        for (int k = 1; k <= 4; ++k) {
+            if (w[k] <= 0 || out[k] >= cap) continue;
+            const double gap = (double)eligSlots * w[k] / eligW - out[k];
+            if (gap > bestGap) { bestGap = gap; best = k; }
+        }
+        if (!best) break;
+        ++out[best]; --left;
+    }
+}
+// draw one kind from the bag: never the previous kind, overdrive not while it cools down; an empty (or only-blocked) bag refills
+static inline int N3RushBagDraw(const N3RushCfg* c, N3RushState* s, int odReady, int last) {
+    for (int pass = 0; pass < 2; ++pass) {
+        int total = 0, ok[5] = {0, 0, 0, 0, 0};
+        for (int k = 1; k <= 4; ++k) { ok[k] = s->bag[k] > 0 && k != last && (k != N3R_OD || odReady); total += ok[k] ? s->bag[k] : 0; }
+        if (total > 0) {
+            int x = (int)(N3RushRand(s) % (uint32_t)total);
+            for (int k = 1; k <= 4; ++k) { if (!ok[k]) continue; if (x < s->bag[k]) { --s->bag[k]; return k; } x -= s->bag[k]; }
+        }
+        int add[5]; N3RushBagCounts(c, add);  // refill: the new round's events join what is left
+        for (int k = 1; k <= 4; ++k) s->bag[k] += add[k];
+    }
+    return N3R_NONE;
 }
 // N3RushPick without the previous kind (unless it is the only one with a weight)
 static inline int N3RushPickNot(const N3RushCfg* c, uint32_t r, int odReady, int last) {
@@ -88,7 +140,8 @@ static inline int N3RushStep(const N3RushCfg* c, N3RushState* s, uint64_t now, i
         s->next = now + N3RushNormalMs(c, s, hpPct);
     }
     if (s->kind == N3R_NONE && now >= s->next) {
-        const int k = N3RushChance(c, hpPct) > 0 ? N3RushPickNot(c, N3RushRand(s), now >= s->odCoolUntil, s->last) : N3R_NONE;
+        int k = N3RushChance(c, hpPct) > 0 ? N3RushBagDraw(c, s, now >= s->odCoolUntil, s->last) : N3R_NONE;
+        if (k == N3R_NONE && N3RushChance(c, hpPct) > 0) k = N3RushPickNot(c, N3RushRand(s), now >= s->odCoolUntil, s->last);  // one kind only
         int ms = 0;
         if (k == N3R_FAST) ms = N3RushRange(s, c->fastMinMs, c->fastMaxMs);
         else if (k == N3R_SLOW) ms = N3RushRange(s, c->slowMinMs, c->slowMaxMs);

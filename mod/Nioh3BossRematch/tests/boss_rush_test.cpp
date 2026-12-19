@@ -533,7 +533,7 @@ int main(int argc, char** argv) {
         CHECK(BuildRushCfg(n, 7, 1).hpPct == 106 && BuildRushCfg(d, 0, 1).hpPct == 100);  // test11: real max HP x the tier (Training), hits unscaled
         CHECK(BuildRushCfg(d, 0, 1).on == 1 && ModsStock(d));  // Default is stock but still on: every boss gets its base-game max HP
         { Mods lo = d; lo.v[kMHpPct] = 30; CHECK(ClampMods(lo).v[kMHpPct] == 100); }
-        CHECK(v.v[kMOdW] > 0 && m.v[kMOdW] > v.v[kMOdW] && n.v[kMOdSec] == 9 && n.v[kMOdPct] == 170 && n.v[kMFastPct] == 160);
+        CHECK(v.v[kMOdW] > 0 && m.v[kMOdW] > v.v[kMOdW] && n.v[kMOdSec] == 9 && n.v[kMOdPct] == 170 && n.v[kMFastPct] == 150);  // rhythm2: 160 x base 108 hit the 170 cap (= overdrive)
         CHECK(m.v[kMMomDmg] == 0 && n.v[kMMomDmg] == 0 && n.v[kMMomSpd] == 2 && v.v[kMRecovery] == 70 && m.v[kMRecovery] == 50 && n.v[kMRecovery] == 35);
         CHECK(d.v[kMBaseSpd] == 100 && v.v[kMBaseSpd] == 100 && m.v[kMBaseSpd] == 105 && n.v[kMBaseSpd] == 108);
         for (int f : {kMChance, kMEnrage, kMFastPct, kMOdW, kMOdPct, kMOdSec, kMTempoW, kMHpPct, kMDmgPct, kMMomDmg, kMMomSpd, kMBaseSpd})
@@ -554,12 +554,12 @@ int main(int argc, char** argv) {
         const N3RushCfg c0 = BuildRushCfg(n, 0, 9), c4 = BuildRushCfg(n, 4, 9);
         CHECK(c0.on && c0.size == (int)sizeof(N3RushCfg) && c0.version == N3RUSH_VERSION && c0.dmgPct == 106 && c4.dmgPct == 106 && c0.basePct == 108 && c4.basePct == 116);
         CHECK(c0.chancePct == 55 && c0.enrageHpPct == 40 && c0.enrageAddPct == 25 && c0.hpPct == 106 && c0.recoveryPct == 35 && c0.odMaxMs == 6000 && c0.odMinMs == 4000 && c0.tempoW == 0 && c0.tempoSlowPct == 70 && c0.tempoFastPct == 140);
-        CHECK(c0.fastPct == 160 && c0.odPct == 170 && N3RushClampSpeed(c0.basePct * c0.fastPct / 100) == 170 && N3RushClampSpeed(c0.basePct * c0.slowPct / 100) == 75 && c0.slowMinMs == 6000 && c0.slowMaxMs == 9000);
+        CHECK(c0.fastPct == 150 && c0.odPct == 170 && c0.odCoolMs == 32000 && N3RushClampSpeed(c0.basePct * c0.fastPct / 100) == 162 && N3RushClampSpeed(c0.basePct * c0.slowPct / 100) == 75 && c0.slowMinMs == 6000 && c0.slowMaxMs == 9000);
         CHECK(c0.fastMinMs == 6000 && c0.fastMaxMs == 10000 && c0.odW == DiffMods(kDiffNightmare).v[kMOdW] / 2);  // test11 phases: held 6-10 s, overdrive rarer
         {   // test11 phases (user 02:11 'were fast for a bit / were slower for a bit'): per tier, 200 x 400 s on the real stepper. Faster /
             // slower phases 6-10 s, overdrive 4-6 s, normal phases 6-12 s, never the same non-normal phase twice in a row (no normal between
             // two events never happens either), and the mean boss speed within 3.5 points of test10's (106.2 / 118.8 / 127.6 %, sim).
-            static const double wasMean[3] = {106.2, 118.8, 127.6};
+            static const double wasMean[3] = {103.8, 112.7, 121.4};  // rhythm2 (sim, D:\uo-scratch\rhythm2): was 104.0 / 115.4 / 124.7 before the bag, od cooldown 32 s, Nightmare fast 150 %
             for (int t = 0; t < 3; ++t) {
                 const N3RushCfg rc = BuildRushCfg(DiffMods(kDiffVeteran + t), 0, 1);
                 double sum = 0, tot = 0; uint64_t evMin = ~0ull, evMax = 0, odMin = ~0ull, odMax = 0, nMin = ~0ull, nMax = 0; int repeats = 0, b2b = 0;
@@ -582,9 +582,9 @@ int main(int argc, char** argv) {
                     }
                 }
                 const double mean = sum / tot;
-                std::printf("phases tier %d: mean speed %.1f %% (test10 %.1f), fast/slow %llu..%llu ms, overdrive %llu..%llu ms, normal %llu..%llu ms\n", t, mean, wasMean[t],
+                std::printf("phases tier %d: mean speed %.1f %% (rhythm2 %.1f), fast/slow %llu..%llu ms, overdrive %llu..%llu ms, normal %llu..%llu ms\n", t, mean, wasMean[t],
                             (unsigned long long)evMin, (unsigned long long)evMax, (unsigned long long)odMin, (unsigned long long)odMax, (unsigned long long)nMin, (unsigned long long)nMax);
-                CHECK(evMin >= 6000 && evMax <= 10050 && nMin >= 6000 && nMax <= 12050 && repeats == 0 && b2b == 0);
+                CHECK(evMin >= 6000 && evMax <= 10050 && nMin >= 4500 && nMax <= 13050 && repeats == 0 && b2b == 0);  // rhythm2: normal 4.5-10 s, breathers 11-13 s
                 CHECK(odMin == ~0ull || (odMin >= 4000 && odMax <= 6050));
                 CHECK(mean > wasMean[t] - 3.5 && mean < wasMean[t] + 3.5);
             }

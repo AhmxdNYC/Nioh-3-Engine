@@ -4,6 +4,7 @@
 // clamps (50 - 170 % speed, health 100 - 200 %), refused configs, reset, the pause-aware event clock.
 #include <stdint.h>
 #include <stdio.h>
+#include <math.h>
 #include <string.h>
 #include "../../training/rush_speed.h"
 static int checks, fails;
@@ -24,11 +25,11 @@ int main(void) {
         N3RushReset(&st, 99);
         uint64_t t = 0, start = 0, end = 0, next = 0;
         for (t = 0; t < 20000 && !start; t += 50) if (N3RushStep(&c, &st, t, -1) == 130) start = t;
-        CHECK(start >= N3RUSH_PHASE_MIN_MS && start <= N3RUSH_PHASE_MAX_MS + 50 && st.kind == N3R_FAST);  // one normal phase (6 .. 12 s)
+        CHECK(start >= N3RUSH_NORMAL_MIN_MS && start <= N3RUSH_BREATHER_MAX_MS + 50 && st.kind == N3R_FAST);  // rhythm2: one normal window (4.5 .. 10 s, breather <= 13 s) (6 .. 12 s)
         for (; t < 30000 && !end; t += 50) if (N3RushStep(&c, &st, t, -1) == 100) end = t;
         CHECK(end - start >= 1500 && end - start <= 3050 && st.kind == N3R_NONE);
         for (; t < 40000 && !next; t += 50) if (N3RushStep(&c, &st, t, -1) != 100) next = t;
-        CHECK(next - end >= N3RUSH_PHASE_MIN_MS - 50 && next - end <= N3RUSH_PHASE_MAX_MS + 50);  // no check during the event, a fresh gap after it
+        CHECK(next - end >= N3RUSH_NORMAL_MIN_MS - 50 && next - end <= N3RUSH_BREATHER_MAX_MS + 50);  // no check during the event, a fresh gap after it
         // tempo shift: 0.4 s at 70 %, then 0.8 s at 140 %, then normal
         N3RushCfg tc = c; tc.fastW = 0; tc.tempoW = 1; tc.tempoSlowPct = 70; tc.tempoSlowMs = 400; tc.tempoFastPct = 140; tc.tempoFastMs = 800;
         CHECK(N3RushSanitize(&tc));
@@ -133,8 +134,8 @@ int main(void) {
             CHECK(N3RushSanitize(&c));
             const int bLo = N3RushBeatMs(&c, 0), bHi = N3RushBeatMs(&c, 100);
             CHECK(bLo > 0 && bHi >= bLo && bHi == N3RUSH_BEAT_BASE_MS * 100 / c.chancePct);
-            uint64_t minGap = (uint64_t)bLo * (100 - N3RUSH_BEAT_JITTER) / 100, maxGap = (uint64_t)bHi * (100 + N3RUSH_BEAT_JITTER) / 100;
-            if (minGap < N3RUSH_PHASE_MIN_MS) minGap = N3RUSH_PHASE_MIN_MS; if (maxGap > N3RUSH_PHASE_MAX_MS) maxGap = N3RUSH_PHASE_MAX_MS; maxGap += 50;  // test11: a 6-12 s phase
+            uint64_t minGap = N3RUSH_NORMAL_MIN_MS, maxGap = N3RUSH_BREATHER_MAX_MS; (void)bLo;  // rhythm2: 4.5 .. 10 s, breathers 11 .. 13 s
+            maxGap += 50;
             uint64_t gMin = ~0ull, gMax = 0; int repeats = 0, events = 0;
             for (uint32_t seed = 1; seed <= 8; ++seed) {
                 N3RushState st; N3RushReset(&st, seed * 7919u);
@@ -199,6 +200,57 @@ int main(void) {
                 CHECK(b == 0 || (b <= sp && b * 10 >= sp));
                 if (b) CHECK(N3RushArenaCompPct(sp, b, 100) >= 100 && N3RushArenaCompPct(sp, b, 100) <= 1000);
             }
+    }
+    {   /* rhythm2 (user 4:07 AM): the real tiers (Boss Rematch BuildRushCfg values), 40 x 10-minute fights each, HP 100 -> 0 % */
+        static const int tier[3][9] = {  /* chance enrage fastW(+tempo) fast% slowW slow% odW(/2) od% base */
+            {30, 10, 63, 130, 24, 80, 5, 130, 100}, {45, 20, 62, 145, 18, 75, 9, 150, 105}, {55, 25, 62, 150, 12, 70, 11, 170, 108}};
+        static const int bagWant[3][4] = {{3, 3, 1, 0}, {3, 3, 1, 0}, {3, 2, 2, 0}};
+        for (int ti = 0; ti < 3; ++ti) {
+            N3RushCfg c; memset(&c, 0, sizeof c);
+            c.size = (int)sizeof c; c.version = N3RUSH_VERSION; c.on = 1; c.hpPct = 100; c.dmgPct = 100; c.recoveryPct = 100;
+            c.chancePct = tier[ti][0]; c.enrageAddPct = tier[ti][1]; c.enrageHpPct = 40; c.basePct = tier[ti][8];
+            c.fastW = tier[ti][2]; c.fastPct = tier[ti][3]; c.fastMinMs = 6000; c.fastMaxMs = 10000;
+            c.slowW = tier[ti][4]; c.slowPct = tier[ti][5]; c.slowMinMs = 6000; c.slowMaxMs = 9000;
+            c.odW = tier[ti][6]; c.odPct = tier[ti][7]; c.odMinMs = 4000; c.odMaxMs = 6000; c.odCoolMs = 32000;
+            c.tempoSlowPct = 70; c.tempoSlowMs = 1200; c.tempoFastPct = 140; c.tempoFastMs = 2400;
+            CHECK(N3RushSanitize(&c));
+            int bag[5]; N3RushBagCounts(&c, bag);
+            CHECK(bag[1] == bagWant[ti][0] && bag[2] == bagWant[ti][1] && bag[3] == bagWant[ti][2] && bag[4] == 0 && bag[1] + bag[2] + bag[3] == N3RUSH_BAG);
+            double n = 0, sum = 0, sq = 0, mn = 1e9, mx = 0, en = 0, esum = 0, esq = 0; int br = 0, ev[5] = {0, 0, 0, 0, 0}, b2b = 0, wins = 0, winsAll = 0, pairs = 0, alt = 0;
+            for (uint32_t seed = 1; seed <= 40; ++seed) {
+                N3RushState st; N3RushReset(&st, seed * 104729u);
+                int prev = N3R_NONE, last = N3R_NONE, seq[512], ns = 0; uint64_t endAt = 0;
+                for (uint64_t t = 0; t < 600000; t += 50) {
+                    const int hp = 100 - (int)(t * 100 / 600000);
+                    N3RushStep(&c, &st, t, hp);
+                    if (st.kind == prev) continue;
+                    if (st.kind == N3R_NONE) endAt = t;
+                    else {
+                        if (last != N3R_NONE) {
+                            const double g = (double)(t - endAt) / 1000.0;
+                            n += 1; sum += g; sq += g * g; mn = g < mn ? g : mn; mx = g > mx ? g : mx; if (g >= 10.95) ++br;
+                            if (hp < 40 && g < 10.95) { en += 1; esum += g; esq += g * g; }
+                            ++pairs; if ((st.kind == N3R_FAST) != (last == N3R_FAST)) ++alt;
+                        }
+                        ++ev[st.kind]; if (st.kind == last) ++b2b;
+                        last = st.kind; if (ns < 512) seq[ns++] = st.kind;
+                    }
+                    prev = st.kind;
+                }
+                for (int k = 0; k + 8 <= ns; ++k) { int h[5] = {0, 0, 0, 0, 0}; for (int j = k; j < k + 8; ++j) h[seq[j]] = 1; ++wins; winsAll += h[1] && h[2] && h[3]; }
+            }
+            const double mean = sum / n, sd = sqrt(sq / n - mean * mean), emean = esum / en, esd = sqrt(esq / en - emean * emean);
+            const int tot = ev[1] + ev[2] + ev[3];
+            printf("rhythm2 tier %d: normal %.1f .. %.1f s mean %.2f sd %.2f (enrage sd %.2f), breathers %.1f %%, fast %.0f %% slow %.0f %% od %.0f %%, alternation %.0f %%, 8-event windows with all kinds %.0f %%\n",
+                   ti, mn, mx, mean, sd, esd, 100.0 * br / n, 100.0 * ev[1] / tot, 100.0 * ev[2] / tot, 100.0 * ev[3] / tot, 100.0 * alt / pairs, 100.0 * winsAll / wins);
+            CHECK(mn >= 4.45 && mx <= 13.05 && sd >= 1.5);              /* normal windows truly vary (before: Nightmare 6.0 .. 7.1 s, sd 0.37) */
+            CHECK(esd >= 0.3);                                         /* not flat under enrage (before: exactly 6.0 s, sd 0) */
+            CHECK(br * 100 >= 10 * n && br * 100 <= 25 * n);            /* about 1 in 6 is an 11 .. 13 s breather */
+            CHECK(b2b == 0);                                           /* never the same kind back to back */
+            CHECK(ev[1] * 100 >= 35 * tot && ev[1] * 100 <= 48 * tot);  /* fast no longer every other slot (before 46-47 %, ~92 % alternation) */
+            CHECK(ev[2] * 100 >= 10 * tot && ev[3] * 100 >= 10 * tot && alt * 100 <= 90 * pairs);
+            CHECK(winsAll * 100 >= 75 * wins);                          /* each kind turns up within about a bag */
+        }
     }
     printf("rush_speed_test: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;
