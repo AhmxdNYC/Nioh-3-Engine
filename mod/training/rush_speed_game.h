@@ -73,6 +73,72 @@ N3T_API int Nioh3Training_RushInfo(int* pct, int* kind) {
     if (kind) *kind = live ? (int)g_rush_kind : 0;
     return live;
 }
+// ---- 2.0.16-test11 boss health = base-game max HP x the tier (rush_speed.h N3RushHpTarget) ----
+// Home HP: [BossHomeHp] '<chr>_j<journey>' in Nioh3Training_learned.ini, learned when a boss is fought in its own mission (its row's
+// world), seeded with the one measured value (Yamagata, journey 1: 13515, log 19:52:09 / 21:15:10).
+static const struct { uint32_t chr; int jr; uint64_t hp; } kRushHomeSeed[] = {{307259, 1, 13515}};
+static uint64_t RushHomeHp(uint32_t chr, int jr) {
+    char fp[MAX_PATH], key[32], v[32]; TrFilePath(fp, "Nioh3Training_learned.ini"); snprintf(key, sizeof key, "%u_j%d", chr, jr);
+    GetPrivateProfileStringA("BossHomeHp", key, "", v, sizeof v, fp);
+    if (v[0]) return strtoull(v, 0, 10);
+    for (size_t i = 0; i < sizeof kRushHomeSeed / sizeof kRushHomeSeed[0]; ++i) if (kRushHomeSeed[i].chr == chr && kRushHomeSeed[i].jr == jr) return kRushHomeSeed[i].hp;
+    return 0;
+}
+static void RushHomeLearnTick(void) {  // outside a rush: a Training / Boss Match boss in its own mission = its base-game max HP
+    static uint64_t s_act;
+    if (!g_tr.active || g_rf.session) { s_act = 0; return; }
+    for (int s = 0; s < N3T_SLOTS; ++s) {
+        if (!g_bv_live[s].live || !g_bv_live[s].hm || g_bv_live[s].chr != g_tr.chr) continue;
+        const uint64_t a = BvActor(s); if (!a || a == s_act) return;
+        const ArenaRow* r = FindRowChr(g_bv_live[s].chr);
+        if (!N3RushHomeLearnOk(g_rf.session != 0, r ? r->world : 0, CurWorld(), g_bv_live[s].hc, g_bv_live[s].hm)) return;
+        s_act = a;
+        uint32_t mis = 0, mode = 0; uint8_t jr = 0; if (!MsRead(&mis, &jr, &mode)) return;
+        const uint64_t was = RushHomeHp(g_bv_live[s].chr, jr);
+        if (was == g_bv_live[s].hm) return;
+        char fp[MAX_PATH], key[32], v[32]; TrFilePath(fp, "Nioh3Training_learned.ini"); snprintf(key, sizeof key, "%u_j%u", g_bv_live[s].chr, (unsigned)jr);
+        snprintf(v, sizeof v, "%llu", (unsigned long long)g_bv_live[s].hm); WritePrivateProfileStringA("BossHomeHp", key, v, fp);
+        Log("BOSS HOME HP learned: chr %u journey %u max HP %llu in its own mission (%s, world 0x%02X; was %llu): Boss Rush uses it as the base-game HP",
+            g_bv_live[s].chr, (unsigned)jr, (unsigned long long)g_bv_live[s].hm, r ? r->id : "?", CurWorld(), (unsigned long long)was);
+        return;
+    }
+}
+static struct { uint64_t act, want, spawn; uint32_t chr; DWORD at; int checks; } g_rhp;
+static volatile LONG g_rush_hpFallback = 100;  // the hits' scale when the game undid the max-HP write (100 = none)
+static int RushHpWrite(uint64_t a, uint64_t v) {  // max and current HP = v; 1 = read back
+    uint64_t st = 0, m = 0, c = 0; if (!Rd64(a + 0x3A0, &st) || !st) return 0;
+    __try { *(volatile uint64_t*)(st + 0x50) = v; *(volatile uint64_t*)(st + 0x58) = v; m = *(volatile uint64_t*)(st + 0x50); c = *(volatile uint64_t*)(st + 0x58); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    return m == v && c == v;
+}
+static void RushHpTick(const N3RushCfg* c, DWORD now) {  // rush live: each new boss gets its base-game HP x the tier, checked at +1 s / +5 s
+    for (int s = 0; s < N3T_SLOTS; ++s) {
+        if (!g_bv_live[s].live || !g_bv_live[s].hm) continue;
+        const uint64_t a = BvActor(s); if (!a) continue;
+        if (a != g_rhp.act || g_bv_live[s].chr != g_rhp.chr) {  // a new boss (test8: the next boss can reuse the actor address)
+            if (g_bv_live[s].hc != g_bv_live[s].hm) continue;  // only a fresh boss
+            uint32_t mis = 0, mode = 0; uint8_t jr = 0; const int msOk = MsRead(&mis, &jr, &mode);
+            const uint64_t home = msOk ? RushHomeHp(g_bv_live[s].chr, jr) : 0, spawn = g_bv_live[s].hm;
+            const uint64_t want = N3RushHpTarget(spawn, home, c->hpPct);
+            g_rhp.act = a; g_rhp.chr = g_bv_live[s].chr; g_rhp.spawn = spawn; g_rhp.want = want; g_rhp.at = now; g_rhp.checks = 0; InterlockedExchange(&g_rush_hpFallback, 100);
+            const int ok = want == spawn ? 1 : RushHpWrite(a, want);
+            Log("BOSS RUSH boss spawned: slot %c chr %u max HP %llu as spawned (this arena's level), base-game %llu (%s, journey %u), health %d %% -> max HP %llu %s",
+                'A' + s, g_bv_live[s].chr, (unsigned long long)spawn, (unsigned long long)(home ? home : spawn), home ? "learned in its own mission" : "NOT known yet: fight it once in its own mission",
+                (unsigned)jr, c->hpPct, (unsigned long long)want, want == spawn ? "(unchanged)" : ok ? "(written)" : "(write FAILED: the hits are scaled instead)");
+            if (!ok) InterlockedExchange(&g_rush_hpFallback, N3RushHpFallbackPct(spawn, want));
+            return;
+        }
+        if (a == g_rhp.act && g_rhp.want != g_rhp.spawn && g_rhp.checks < 2 && now - g_rhp.at >= (g_rhp.checks ? 5000u : 1000u)) {
+            ++g_rhp.checks;
+            const uint64_t m = g_bv_live[s].hm;
+            if (m != g_rhp.want) {
+                InterlockedExchange(&g_rush_hpFallback, N3RushHpFallbackPct(m, g_rhp.want));
+                Log("BOSS RUSH max HP check +%lu ms: the game has %llu, not %llu: the player's hits x%d %% instead", now - g_rhp.at, (unsigned long long)m, (unsigned long long)g_rhp.want, (int)g_rush_hpFallback);
+            } else Log("BOSS RUSH max HP check +%lu ms: %llu holds", now - g_rhp.at, (unsigned long long)m);
+        }
+        return;
+    }
+}
 // [BossAI] RushKiBarColors (read at game start, default 1): the boss Ki bar shows the speed event while a Boss Rush fight is live
 // (rush_kicolor_calc.h: amber faster, blue slower, pulsing crimson overdrive, stock at normal speed). Painted by the gold Ki bar's vertex
 // tint (training_gold_ki.h KiFillTint; hooks HookGoldKi 1D220C1 + HookGoldQuad 1CD7CD, both found by rvas.json pattern on any build,
@@ -133,6 +199,8 @@ static void RushTick(int live) {
         }
     }
     if (!on || !live) {
+        RushHomeLearnTick();  // test11: base-game HP of a boss fought in its own mission
+        g_rhp.act = 0;
         if (g_rush_live) {
             Log("BOSS RUSH modifiers: stock (%s)", !on ? "run over" : "no live boss");
             EaRecoveryGateReport(!on ? "run over" : "fight over");  // cancel counts per boss for this fight, then cleared
@@ -154,17 +222,13 @@ static void RushTick(int live) {
     const int pct = N3RushStep(&c, &g_rush_st, now, hp);
     InterlockedExchange(&g_rush_pct, pct); InterlockedExchange(&g_rush_kind, g_rush_st.kind);
     RushKiTick(1, g_rush_st.kind, now >= g_rush_st.tempoAt, pct);  // the boss Ki bar's colour follows the event (rush_kicolor_calc.h)
-    InterlockedExchange(&g_rush_toBoss, N3RushDmgToBossPct(&c)); InterlockedExchange(&g_rush_byBoss, c.dmgPct);
+    RushHpTick(&c, (DWORD)real);  // test11: real max HP (base-game x tier); the hits are only scaled if the game undid it
+    InterlockedExchange(&g_rush_toBoss, (LONG)g_rush_hpFallback); InterlockedExchange(&g_rush_byBoss, c.dmgPct);
     if (!g_rush_live) { for (int w = 0; w < 2; ++w) { g_rush_tally_n[w] = 0; g_rush_tally_raw[w] = 0; g_rush_tally_out[w] = 0; }
         InterlockedExchange(&g_rush_live, 1); Log("BOSS RUSH modifiers: live (boss HP %d %%)", hp);
-        // 2.0.16-test8: the boss as spawned (stock max HP / Ki, the run's health % = the player's hits x 100 / hpPct; effective HP to chew
-        // through), and the save's journey (NG cycle). Boss level: no level field is reverse-engineered on the actor, so not logged.
-        uint32_t mis = 0, mode = 0; uint8_t jr = 0; const int msOk = MsRead(&mis, &jr, &mode);
-        for (int s = 0; s < N3T_SLOTS; ++s) if (g_bv_live[s].live && g_bv_live[s].hm)
-            Log("BOSS RUSH boss spawned: slot %c chr %u max HP %llu, Ki %.0f, health %d %% -> effective HP %llu; journey %s%u, boss level not readable",
-                'A' + s, g_bv_live[s].chr, (unsigned long long)g_bv_live[s].hm, g_bv_live[s].km, c.hpPct, (unsigned long long)(g_bv_live[s].hm * (uint64_t)c.hpPct / 100), msOk ? "" : "? ", (unsigned)jr); }
+    }
     if (!N3RushSpeedStock(&c)) PstSpdHookInstall();
-    if ((c.hpPct != 100 || c.dmgPct != 100) && !g_hpdmg_hooked) HpDmgHookInstall("Boss Rush health / damage");
+    if ((g_rush_hpFallback != 100 || c.dmgPct != 100) && !g_hpdmg_hooked) HpDmgHookInstall("Boss Rush health / damage");
     if (g_rush_st.kind != was && InterlockedIncrement(&g_rush_logs) <= 200)
         Log("BOSS RUSH speed: %s -> %s, boss speed %d %% (boss HP %d %%)", N3RushKindName(was), N3RushKindName(g_rush_st.kind), pct, hp);
 }

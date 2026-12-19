@@ -59,7 +59,7 @@ static inline int N3RushSanitize(N3RushCfg* c) {
     c->odMinMs = N3RushClampI(c->odMinMs, 100, 30000); c->odMaxMs = N3RushClampI(c->odMaxMs, c->odMinMs, 30000);
     c->odCoolMs = N3RushClampI(c->odCoolMs, 0, 120000);
     c->tempoSlowMs = N3RushClampI(c->tempoSlowMs, 50, 5000); c->tempoFastMs = N3RushClampI(c->tempoFastMs, 50, 5000);
-    c->hpPct = N3RushClampI(c->hpPct, 30, 200);     // test11: 30 % (a third of stock) .. 200 % (was 100 .. 200)
+    c->hpPct = N3RushClampI(c->hpPct, 100, 200);    // boss max HP = base-game x this (test11: real max HP, never below the base game)
     c->dmgPct = N3RushClampI(c->dmgPct, 50, 300);
     c->recoveryPct = N3RushClampI(c->recoveryPct, 10, 100);
     c->cancelChancePct = N3RushClampI(c->cancelChancePct, 0, 100);
