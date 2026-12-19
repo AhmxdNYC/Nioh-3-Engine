@@ -53,6 +53,8 @@ static void HomeCapture(int world, const float* pos, const char* why) {
 #include "../training/dark_realm.h"
 #undef N3_DR_AREA
 
+// Load::Character request (common/boss_spawn.h ResRequest; that header is not included here because ResEntry is the host's, above)
+static void ResRequest(uint32_t chr) { ((void (*)(uint32_t, uint32_t, uint32_t))GrFn(0x3F9E58))(chr, 2, 0); }
 #include "../training/training_crossworld.h"
 
 #define N3_DR_TICKREG
