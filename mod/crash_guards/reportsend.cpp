@@ -20,6 +20,7 @@
 #include "../shared/pattern_skip.h"  // #159253
 #include "../shared/n3modules.h"  // N3ModW: .dll first, then the root .asi (TASK #195988)
 #include "../common/logprev_calc.h"  // #292: previous session section header
+#include "roster_dirs.h"  // GH #293: where a roster mod keeps its log in layout 2
 #ifndef REPORTSEND_NO_CRASHREPORT
 #include "crashreport.h"
 #endif
@@ -203,9 +204,22 @@ void ReplaceAllCI(std::string& s, const std::string& what, const char* with) {
 }
 
 // ---- tails of the mod logs ------------------------------------------------------------------------------------------------
+// GH #293: a roster mod's log is read where that mod writes it (layout 2: beside Mods\<Name>\<base>.dll; layout 1: the game root),
+// not from EngineFix's own folder - report #293 (soul core form hid the player) carried no Boss Rematch / Training line at all.
+// Any other file (EngineFix's own log, Nioh3ModEvents.jsonl) stays in g_dir.
+std::wstring LogPath(const wchar_t* name) {
+    for (const mod_roster::Mod& m : mod_roster::kMods) {
+        if (!m.log || _wcsicmp(m.log, name) != 0) continue;
+        roster_dirs::Seed();  // Report box only (never the crash path)
+        wchar_t p[MAX_PATH * 2];
+        if (roster_dirs::FilePath(m, name, g_dir, p, MAX_PATH * 2)) return p;
+        break;
+    }
+    return std::wstring(g_dir) + name;
+}
 void TailLines(const wchar_t* name, const char* mod, int maxLines, std::vector<std::string>& out) {
     std::string data;
-    if (!ReadAll((std::wstring(g_dir) + name).c_str(), data, 64 * 1024)) return;
+    if (!ReadAll(LogPath(name).c_str(), data, 64 * 1024)) return;
     std::vector<std::string> lines;
     size_t start = 0;
     while (start < data.size()) {
@@ -229,7 +243,10 @@ void TailLines(const wchar_t* name, const char* mod, int maxLines, std::vector<s
 const char* const kKeyTags[] = {"TOKOYAMI", "KIBREAK", "KIBRK", "KISTART", "KIFINISHER", "FIGHT", "FULLRATE120:", "AISTEPREAL:",
                                 "AITIMER120:", "AICLOCK120:", "AILOG:", "PJ:", "GROUPTHINK120:", "GROUPTIMER120:", "TokoyamiLog",
                                 "POOLOPT:", "DXB:", "DXB", "GPUUP:", "RB:", "WF:", "J2:", "NS:", "PFG:",
-                                "MLM:", "TSQ:", "TSM:", "UTM:", "SFA:", "SFB:", "LRL:", "OPF:", "OBJN:", "VFX:", "STALL:"};
+                                "MLM:", "TSQ:", "TSM:", "UTM:", "SFA:", "SFB:", "LRL:", "OPF:", "OBJN:", "VFX:", "STALL:",
+                                // GH #293: Boss Rematch soul core forms - each use, the player hide / restore, the menu switch
+                                "SoulCoreUse", "SoulCoreForms:", "SoulCoreForms=0", "SoulCoreForms=1", "FormHide", "FormHide=3",
+                                "FormHide=4", "FormHideUntilEnd"};
 // "[time] " stamp skipped: where the tag starts, npos = no stamp end
 size_t TagAt(const std::string& ln) {
     if (ln.empty() || ln[0] != '[') return 0;
@@ -319,7 +336,7 @@ void KeyLinesOf(const std::string& data, bool dropFirst, size_t maxLines, std::v
     }
 }
 void KeyLines(const wchar_t* name, const char* mod, int maxLines, std::string& out) {
-    const std::wstring path = std::wstring(g_dir) + name;
+    const std::wstring path = LogPath(name);
     constexpr size_t kKeyHeadBytes = 256 * 1024, kKeyTailBytes = 4 * 1024 * 1024;
     HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
     if (h == INVALID_HANDLE_VALUE) return;
@@ -373,6 +390,7 @@ std::string WithKeyLines(const std::string& snapshot) {
     std::string keyText;
     KeyLines(L"Nioh3Training.log", "Training", 60, keyText);
     KeyLines(L"Nioh3EngineFix.log", "EngineFix", 45, keyText);
+    KeyLines(L"Nioh3BossRematch.log", "BossRematch", 30, keyText);  // GH #293: soul core form / player hide lines
     std::string prevText;
     KeyLines(L"Nioh3EngineFix-prev.log", "EngineFix-prev", 30, prevText);
     return AttachPrevKeyLines(AttachKeyLines(snapshot, keyText), prevText, FileTimeText(L"Nioh3EngineFix-prev.log"));

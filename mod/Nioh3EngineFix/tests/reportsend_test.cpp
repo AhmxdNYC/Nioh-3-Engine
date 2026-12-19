@@ -181,6 +181,12 @@ int main() {
         CHECK(IsKeyLine("[01:04:42.827] TOKOYAMI enter boss=Yasha in 1 realm 2") && IsKeyLine("KIBRK boss x") &&
               IsKeyLine("[0] FULLRATE120: installed") && !IsKeyLine("[0] ACTLOG boss 1") && !IsKeyLine("[0] FIGHTER x") &&
               !IsKeyLine("[0] HOLDPRESS #7 TOKOYAMI"));
+        // GH #293: Boss Rematch soul core form lines (each use, the player hide / restore, the menu switch) are key lines
+        CHECK(IsKeyLine("[19:39:05.120] SoulCoreUse #3 press dir=L core 92E03 runs T | overlay") &&
+              IsKeyLine("[0] FormHide=4 begin player=1 seal=2 root=3 t=4.0") && IsKeyLine("[0] FormHide=4 restore owner=1 ok=1") &&
+              IsKeyLine("[0] FormHide A550E8(player 1, 1) ok=1") && IsKeyLine("[0] FormHideUntilEnd begin player=1") &&
+              IsKeyLine("[0] SoulCoreForms=1 (FormKey=1)") && IsKeyLine("[0] SoulCoreForms: OFF - game's own") &&
+              !IsKeyLine("[0] FormHideDelayMsX 1") && !IsKeyLine("[0] SoulCoreUseless x"));
         wchar_t dir[MAX_PATH];
         GetTempPathW(MAX_PATH, dir);
         wcscat_s(dir, L"n3keylines\\");

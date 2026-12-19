@@ -7,6 +7,7 @@
 #include "crashcapture.h"
 #include "crashredact.h"
 #include "../Nioh3EngineFix/src/mod_roster.h"
+#include "roster_dirs.h"  // GH #293: layout-2 module folders (filled by crashreport's module-load callback)
 #include "../input/inputlog.h"
 
 #include <windows.h>
@@ -435,10 +436,11 @@ void LoadInstallId(const wchar_t* ini) {
 
 // ---- reading log tails (crash path: fixed buffers) -------------------------------------------------------------------------
 // Fills lines[] (each NUL-terminated, max 200 chars) with the last maxLines lines of dir+name. Returns the count.
+// GH #293: a roster mod's log (row given) is read where that mod keeps it (layout 2: beside Mods\<Name>\<base>.dll).
 template<size_t Width>
-int TailLines(const wchar_t* name, char (*lines)[Width], int maxLines) {
+int TailLines(const wchar_t* name, char (*lines)[Width], int maxLines, const mod_roster::Mod* row = nullptr) {
     wchar_t p[MAX_PATH * 2];
-    swprintf(p, MAX_PATH * 2, L"%s%s", g_dir, name);
+    if (!row || !roster_dirs::FilePath(*row, name, g_dir, p, MAX_PATH * 2)) swprintf(p, MAX_PATH * 2, L"%s%s", g_dir, name);
     HANDLE f = CreateFileW(p, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
     if (f == INVALID_HANDLE_VALUE) return 0;
     static char buf[65536 + 1];
@@ -604,7 +606,8 @@ void CaptureSettings() {
     static char buf[65537];
     for (int i = 1; i < mod_roster::kIniN; ++i) {  // the other mods' inis (EngineFix's own is in g_settings' perf/state)
         const mod_roster::Mod& m = *mod_roster::ByIniOrder(i);
-        wchar_t path[MAX_PATH * 2]; swprintf(path, MAX_PATH * 2, L"%s%s", g_dir, m.ini);
+        wchar_t path[MAX_PATH * 2];  // GH #293: where that mod keeps its ini (layout 2: its own folder)
+        if (!roster_dirs::FilePath(m, m.ini, g_dir, path, MAX_PATH * 2)) swprintf(path, MAX_PATH * 2, L"%s%s", g_dir, m.ini);
         HANDLE f = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
         if (f == INVALID_HANDLE_VALUE) continue;
         DWORD got = 0; ReadFile(f, buf, 65536, &got, nullptr); CloseHandle(f); buf[got] = 0;
@@ -1017,13 +1020,13 @@ void OcCopyRing(const char* const* ring, int ringN, int& efN) {
     }
 }
 void OcCapture(const EXCEPTION_RECORD* er, const CONTEXT* ctx) {
-    for (int m = 0; m < mod_roster::kTailN; ++m) g_otherN[m] = TailLines(mod_roster::ByTailSlot(m)->log, g_other[m], kOtherLogLines);
+    for (int m = 0; m < mod_roster::kTailN; ++m) g_otherN[m] = TailLines(mod_roster::ByTailSlot(m)->log, g_other[m], kOtherLogLines, mod_roster::ByTailSlot(m));
     g_eventsN = TailLines(L"Nioh3ModEvents.jsonl", g_events, 32);
     g_blameN = crashblame::Analyze(er, ctx, nullptr, 0, g_blame, 4);
     g_memN = CaptureMem(er, ctx);
     for (int i = 0; i < g_memN; ++i) Logf("CRASHUPLOAD: %s", g_mem[i]);
     BuildModules();
-    g_trainingN = TailLines(mod_roster::Training().log, g_training, 20);
+    g_trainingN = TailLines(mod_roster::Training().log, g_training, 20, &mod_roster::Training());
     CaptureSettings();
     CapturePerf();
 }

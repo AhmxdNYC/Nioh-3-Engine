@@ -7,6 +7,7 @@
 #include "crashcapture.h"
 #include "crashredact.h"
 #include "../Nioh3EngineFix/src/mod_roster.h"
+#include "roster_dirs.h"  // GH #293: layout-2 module folders for the sha list / settings sections
 #include "devremoved.h"
 
 #include <windows.h>
@@ -220,6 +221,9 @@ struct LdrNotifData { ULONG Flags; const LdrUStr* FullDllName; const LdrUStr* Ba
 typedef VOID(CALLBACK* LdrNotifFn)(ULONG reason, const LdrNotifData* data, PVOID ctx);
 VOID CALLBACK OnModEvent(ULONG reason, const LdrNotifData* d, PVOID) {  // runs under the loader lock: no allocation, no locks
     if (!d || (reason != 1 && reason != 2)) return;
+    if (reason == 1 && d->FullDllName && d->FullDllName->Buffer && d->BaseDllName && d->BaseDllName->Buffer)  // GH #293
+        roster_dirs::Note(d->FullDllName->Buffer, d->FullDllName->Length / sizeof(wchar_t), d->BaseDllName->Buffer,
+                          d->BaseDllName->Length / sizeof(wchar_t));
     const LONG i = (InterlockedIncrement(&g_modHead) - 1) % kModEvts;
     ModEvt& e = g_modEvt[i];
     e.tick = GetTickCount();
@@ -262,12 +266,17 @@ DWORD WINAPI ExeShaThread(LPVOID) {
     return 0;
 }
 
-void ComputeShas() {  // Start-time, never from the crash path
+void ComputeShas() {  // Start-time and the menu Report snapshot, never from the crash path
     g_shaText[0] = 0;
     size_t used = 0;
+    roster_dirs::Seed();
     for (int i = 0; i < mod_roster::kIniN; ++i) {
-        const wchar_t* nm = mod_roster::ByIniOrder(i)->asi;
-        std::wstring p = std::wstring(g_dir) + nm;
+        const mod_roster::Mod& m = *mod_roster::ByIniOrder(i);
+        // GH #293: layout 2 hashes the loaded Mods\<Name>\<base>.dll (the root .asi only in layout 1)
+        const wchar_t* mf = roster_dirs::ModFile(m);
+        const std::wstring p = mf ? std::wstring(mf) : std::wstring(g_dir) + m.asi;
+        const wchar_t* nm = p.c_str();
+        for (const wchar_t* q = nm; *q; ++q) if (*q == L'\\' || *q == L'/') nm = q + 1;
         unsigned long long sz = 0;
         std::string sha = Sha256File(p.c_str(), &sz);
         if (sha.empty()) continue;
@@ -560,6 +569,7 @@ namespace {
 
 void WriteReport(const char* reason, const EXCEPTION_RECORD* er, const CONTEXT* ctx, DWORD faultTid, bool snapshot) {
     const wchar_t* kind = snapshot ? L"report" : L"crash";
+    if (snapshot) ComputeShas();  // GH #293: the Mods\<Name> modules load after Start; a crash keeps the Start-time list
     SYSTEMTIME st;
     GetLocalTime(&st);
     wchar_t path[MAX_PATH * 2], latest[MAX_PATH * 2];
@@ -765,7 +775,10 @@ void WriteReport(const char* reason, const EXCEPTION_RECORD* er, const CONTEXT* 
     {
         for (int i = 0; i < mod_roster::kIniN; ++i) {  // EngineFix reads the ini it was started with
             const mod_roster::Mod& m = *mod_roster::ByIniOrder(i);
-            const std::wstring file = &m == &mod_roster::EngineFix() && g_iniPath[0] ? std::wstring(g_iniPath) : std::wstring(g_dir) + m.ini;
+            wchar_t rp[MAX_PATH * 2];  // GH #293: layout 2 keeps it beside Mods\<Name>\<base>.dll, not in EngineFix's folder
+            const std::wstring file = &m == &mod_roster::EngineFix() && g_iniPath[0] ? std::wstring(g_iniPath)
+                                      : roster_dirs::FilePath(m, m.ini, g_dir, rp, MAX_PATH * 2) ? std::wstring(rp)
+                                                                                                : std::wstring(g_dir) + m.ini;
             o.P("\r\n-- %s, comments removed --\r\n", m.settingsTitle);
             const std::string t = SettingsText(file.c_str());
             o.W(t.data(), t.size());

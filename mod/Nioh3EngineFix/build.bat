@@ -133,6 +133,9 @@ build\outfits_test.exe || exit /b 1
 %INC% cl /nologo /O2 /EHsc /std:c++17 /W4 /Febuild\outfits_tables_test.exe /Fobuild\ptsh\ tests\outfits_tables_test.cpp || exit /b 1
 rem Outfits tab: every piece of the 7 installed outfits validates on the real game tables + fuzz (skips without the game)
 where py >nul 2>nul && py -I tests\test_outfit_tables.py || exit /b 1
+rem GH #293: Report box / crash report read the Boss Rematch / Training ini + log + sha from Mods\<Name>\ (roster_path_calc.h, roster_dirs.h)
+%INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\roster_path_test.exe /Fobuild\ptsh\ tests\roster_path_test.cpp || exit /b 1
+build\roster_path_test.exe || exit /b 1
 %INC% cl /nologo /O2 /EHsc /std:c++17 /W4 /Febuild\gametick_test.exe /Fobuild\ptsh\ tests\gametick_test.cpp || exit /b 1
 build\gametick_test.exe || exit /b 1
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\aiclock120_test.exe /Fobuild\ptsh\ tests\aiclock120_test.cpp || exit /b 1
