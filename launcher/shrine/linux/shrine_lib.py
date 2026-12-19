@@ -787,6 +787,94 @@ def scan_loader_clashes(root: str) -> List[tuple]:
     return clashes
 
 
+def _ensure_inside_root(root: str, path: str, message: str) -> None:
+    """Raise ShrineError(message) when path (links resolved) is not inside the game folder."""
+    full_root = os.path.realpath(root)
+    full = os.path.realpath(os.path.abspath(path))
+    if not (full == full_root or full.startswith(full_root.rstrip(os.sep) + os.sep)):
+        raise ShrineError(message)
+
+
+def _write_bytes_atomic(root: str, path: str, payload: bytes, link_message: str) -> None:
+    """Write payload to path inside the game folder: temp file in the same folder, fsync, one rename."""
+    _ensure_inside_root(root, path, "The path leaves the game folder.")
+    if _is_link(path) or os.path.isdir(path):
+        raise ShrineError(link_message)
+    parent = os.path.dirname(os.path.abspath(path))
+    if _is_link(parent):
+        raise ShrineError(link_message)
+    tmp = os.path.join(parent, TEMP_PREFIX + uuid.uuid4().hex + ".tmp")
+    try:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o644)
+        with os.fdopen(fd, "wb") as fout:
+            fout.write(payload)
+            fout.flush()
+            os.fsync(fout.fileno())
+        if _is_link(path):
+            raise ShrineError(link_message)
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+_SKILL_MANIFEST_VER = re.compile(r'\{\s*id\s*=\s*1\s*,\s*description\s*=\s*"Nioh 3 Skill Mod (\S+?)"')
+_SKILL_VERSIONED = re.compile(r"^SkillMod_v(\d+(?:\.\d+)*)\.yaml$", re.IGNORECASE)
+
+
+def skill_mod_pack_version(skill_dir: str) -> Optional[str]:
+    """The file version Nioh3SkillMod's runtime.lua uses for its settings file, read statically (never run):
+    YAML = dir .. "SkillMod_" .. fileVer(packVersion()) .. ".yaml"; packVersion = manifest entry id 1
+    "Nioh 3 Skill Mod <ver>"; fileVer strips a dev patch (dv1.9.10 -> dv1.9). Same rule as Settings.cs SkillModFiles."""
+    man = _named(os.path.join(skill_dir, "scripts"), "manifest.lua") if os.path.isdir(os.path.join(skill_dir, "scripts")) else None
+    try:
+        if not man or _is_link(man) or not os.path.isfile(man) or os.path.getsize(man) > 4 * 1024 * 1024:
+            return None
+        with open(man, "r", encoding="utf-8", errors="replace") as fh:
+            m = _SKILL_MANIFEST_VER.search(fh.read())
+    except OSError:
+        return None
+    if not m:
+        return None
+    fv = re.sub(r"^(dv\d+\.\d+)\.\d+$", r"\1", m.group(1))
+    return fv if re.match(r"^d?v\d+(?:\.\d+)*$", fv) else None
+
+
+def skill_mod_settings_yaml(skill_dir: str) -> str:
+    """Path of the Skill Mod settings file the mod reads: SkillMod_<pack version>.yaml when the manifest names one,
+    else the newest existing SkillMod_v*.yaml by version number, else SkillMod.yaml. Never a versioned name the mod won't read."""
+    pv = skill_mod_pack_version(skill_dir)
+    if pv:
+        return _named(skill_dir, "SkillMod_" + pv + ".yaml") or os.path.join(skill_dir, "SkillMod_" + pv + ".yaml")
+    best, best_ver = None, None
+    try:
+        names = os.listdir(skill_dir)
+    except OSError:
+        names = []
+    for fn in names:
+        m = _SKILL_VERSIONED.match(fn)
+        if not m:
+            continue
+        ver = tuple(int(x) for x in m.group(1).split("."))
+        if best_ver is None or _ver_key(ver) > _ver_key(best_ver):
+            best, best_ver = os.path.join(skill_dir, fn), ver
+    return best or _named(skill_dir, "SkillMod.yaml") or os.path.join(skill_dir, "SkillMod.yaml")
+
+
+def _ver_key(v: tuple) -> tuple:
+    v = list(v)
+    while v and v[-1] == 0:
+        v.pop()
+    return tuple(v)
+
+
+def is_stale_skill_mod_settings(path: str, active: str) -> bool:
+    """SkillMod.yaml / SkillMod_*.yaml that is not the file the mod reads now."""
+    fn = os.path.basename(path).lower()
+    named = fn == "skillmod.yaml" or (fn.startswith("skillmod_") and fn.endswith(".yaml"))
+    return named and os.path.normcase(os.path.abspath(path)) != os.path.normcase(os.path.abspath(active))
+
+
 def _named(directory: str, name: str) -> Optional[str]:
     low = name.lower()
     try:

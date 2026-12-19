@@ -1241,6 +1241,52 @@ class KeybindsTab(unittest.TestCase):
         self.assertEqual(entry2.raw_value, "shift+F9")
         self.assertEqual(entry2.canonical_key, "KB:SHIFT+F9")
 
+    def test_skillmod_v22_versioned_settings_file(self):
+        # Skill Mod v2.2 runtime.lua: YAML = dir .. "SkillMod_" .. fileVer(packVersion()) .. ".yaml" (manifest entry id 1)
+        write(os.path.join(self.game, "Nioh3SkillMod.asi"), b"SKILL")
+        sd = os.path.join(self.game, "Nioh3SkillMod")
+        os.makedirs(os.path.join(sd, "scripts"), exist_ok=True)
+        write(os.path.join(sd, "scripts/manifest.lua"),
+              b'return {\n  entries = {\n    {id = 1, description = "Nioh 3 Skill Mod v2.2", parent = nil},\n  }\n}\n')
+        write(os.path.join(sd, "SkillMod.default.yaml"),
+              b"general:\n  menu_key: F5  # opens options\n  spirit_hold: no\nitems:\n  sample: on    # CT 50 Sample\n")
+        write(os.path.join(sd, "SkillMod.yaml"), b"general:\n  menu_key: F7\n  spirit_hold: yes\n")
+        write(os.path.join(sd, "SkillMod_v2.10.yaml"), b"general:\n  menu_key: F8\n")
+        v22 = os.path.join(sd, "SkillMod_v2.2.yaml")
+        self.assertEqual(lib.skill_mod_settings_yaml(sd), v22)
+
+        L, S, K = self._load()
+        entry = next(e for e in K.entries if e.id == "Nioh3SkillMod:general.menu_key")
+        self.assertEqual(entry.ini_path, v22)
+        self.assertEqual(entry.ini_display, "Nioh3SkillMod/SkillMod_v2.2.yaml")
+        self.assertEqual(entry.raw_value, "F5")  # defaults, not the stale SkillMod.yaml F7
+        K.rebind_keyboard(entry, 0x75, ctrl=False, shift=False, alt=False)
+        with open(v22, encoding="utf-8") as f:
+            self.assertIn("menu_key: F6  # opens options", f.read())
+        with open(os.path.join(sd, "SkillMod.yaml"), encoding="utf-8") as f:
+            self.assertIn("menu_key: F7", f.read())
+
+        L, S, K = self._load()
+        paths = {os.path.basename(c.ini_path) for c in S.categories if c.ini_path and os.path.dirname(os.path.abspath(c.ini_path)) == os.path.abspath(sd)}
+        self.assertIn("SkillMod_v2.2.yaml", paths)
+        self.assertNotIn("SkillMod.yaml", paths)
+        self.assertNotIn("SkillMod_v2.10.yaml", paths)
+        hold = next(i for c in S.categories for i in c.items if i.ini_path == v22 and i.yaml_path_key == "general.spirit_hold")
+        S.set_value(hold, "yes")
+        with open(v22, encoding="utf-8") as f:
+            self.assertIn("spirit_hold: yes", f.read())
+
+    def test_skillmod_settings_file_without_manifest(self):
+        sd = os.path.join(self.game, "Nioh3SkillMod")
+        os.makedirs(sd, exist_ok=True)
+        self.assertEqual(os.path.basename(lib.skill_mod_settings_yaml(sd)), "SkillMod.yaml")
+        for fn in ("SkillMod.yaml", "SkillMod_v2.9.yaml", "SkillMod_v2.10.yaml", "SkillMod_vX.yaml"):
+            write(os.path.join(sd, fn), b"general:\n")
+        os.makedirs(os.path.join(sd, "scripts"), exist_ok=True)
+        self.assertEqual(os.path.basename(lib.skill_mod_settings_yaml(sd)), "SkillMod_v2.10.yaml")
+        write(os.path.join(sd, "scripts/manifest.lua"), b'{id = 1, description = "Nioh 3 Skill Mod dv1.9.10", parent = nil}')
+        self.assertEqual(os.path.basename(lib.skill_mod_settings_yaml(sd)), "SkillMod_dv1.9.yaml")
+
     def test_yokaimorphrevival_lalt_m4_letter_rebind(self):
         write(os.path.join(self.game, "plugins/YokaiMorphRevival.dll"), b"YOKAI")
         yokai_ini = os.path.join(self.game, "plugins/YokaiMorphRevival.ini")

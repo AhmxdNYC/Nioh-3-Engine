@@ -679,7 +679,8 @@ namespace Shrine {
             // 7. Known third-party mods tested with Shrine (Nioh3SkillMod, YokaiMorphRevival, Nioh3fps)
             bool skillModInstalled = mods.Any(m => m.Name.Equals("Nioh3SkillMod.asi", StringComparison.OrdinalIgnoreCase));
             string skillDir = Path.Combine(Root, "Nioh3SkillMod");
-            string skillYaml = Path.Combine(skillDir, "SkillMod.yaml");
+            string skillYaml = SkillModFiles.ActiveSettingsYaml(skillDir);
+            string skillYamlDisplay = "Nioh3SkillMod/" + Path.GetFileName(skillYaml);
             string skillDefaultYaml = Path.Combine(skillDir, "SkillMod.default.yaml");
             if (skillModInstalled || File.Exists(skillYaml) || File.Exists(skillDefaultYaml)) {
                 bool skillOn = isModOn("Nioh3SkillMod", "Nioh3SkillMod.asi");
@@ -689,8 +690,8 @@ namespace Shrine {
                     Id = "Nioh3SkillMod:general.menu_key", ModKey = "Nioh3SkillMod.asi", ModDisplayName = "Nioh 3 Skill Mod",
                     IsModEnabled = skillOn, IsFeatureEnabled = true, Priority = 4,
                     Label = "Open Skill Mod options window",
-                    Help = "Configured in Nioh3SkillMod/SkillMod.yaml under general.menu_key (F1..F12, ctrl+F5, shift+F9).",
-                    IniPath = skillYaml, IniDisplay = "Nioh3SkillMod/SkillMod.yaml",
+                    Help = "Configured in " + skillYamlDisplay + " under general.menu_key (F1..F12, ctrl+F5, shift+F9).",
+                    IniPath = skillYaml, IniDisplay = skillYamlDisplay,
                     Section = "general", Key = "menu_key",
                     DefaultValue = "F5", RawValue = rawMenuKey,
                     Format = KeybindFormat.SkillModYaml, SupportsModifiers = true, Editable = true
