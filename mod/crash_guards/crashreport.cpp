@@ -7,6 +7,7 @@
 #include "crashcapture.h"
 #include "crashredact.h"
 #include "../Nioh3EngineFix/src/mod_roster.h"
+#include "build_name_calc.h"  // GH #293: the build the exe base line names
 #include "roster_dirs.h"  // GH #293: layout-2 module folders for the sha list / settings sections
 #include "devremoved.h"
 
@@ -596,7 +597,14 @@ void WriteReport(const char* reason, const EXCEPTION_RECORD* er, const CONTEXT* 
     }
     o.P("uptime:    %lu s since mod start\r\n", (unsigned long)((GetTickCount() - g_startTick) / 1000));
     o.P("process:   pid %lu, crashing thread %lu\r\n", GetCurrentProcessId(), faultTid);
-    o.P("exe base:  0x%llx, known build (v2.02): %s\r\n", (unsigned long long)g_base, g_known ? "yes" : "NO");
+    {  // GH #293: name the detected build (the old "known build (v2.02)" label read as an old game on every supported exe)
+        char bn[64];
+        const IMAGE_NT_HEADERS* nh = nullptr;
+        if (g_base && ((const IMAGE_DOS_HEADER*)g_base)->e_magic == IMAGE_DOS_SIGNATURE)
+            nh = (const IMAGE_NT_HEADERS*)(g_base + ((const IMAGE_DOS_HEADER*)g_base)->e_lfanew);
+        build_name::Format(nh != nullptr, nh ? nh->FileHeader.TimeDateStamp : 0, nh ? nh->OptionalHeader.SizeOfImage : 0, bn, sizeof bn);
+        o.P("exe base:  0x%llx, game build %s, supported: %s\r\n", (unsigned long long)g_base, bn, g_known ? "yes" : "NO");
+    }
     o.P("\r\n-- mod build --\r\n%s", g_shaText[0] ? g_shaText : "  (no sha available)\r\n");
     {
         // #96825: why the GPU was removed (the game's own 0xE0000001 box only repeats 0x887A0005); #192866 DRED page fault /

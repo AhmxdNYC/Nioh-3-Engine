@@ -102,7 +102,7 @@ int wmain(int argc, wchar_t** argv) {
     std::string t;
     if (f) { char b[4096]; size_t n; while ((n = fread(b, 1, sizeof b, f)) > 0) t.append(b, n); fclose(f); }
     for (const char* need : {"-- system --", "CPU:", "RAM:", "GPU", "OS family:", "-- Training session / summoned bosses --",
-                             "Nioh3Training.asi: not loaded", "-- mod settings (Nioh3EngineFix.ini)", "[SaveFiles]", "Native=1",
+                             "Nioh3Training: not loaded", ", game build ", "-- mod settings (Nioh3EngineFix.ini)", "[SaveFiles]", "Native=1",
                              "-- Training settings (Nioh3Training.ini)", "-- Boss Rematch settings", "-- last mod state --",
                              "-- newest access violation in game code (first-chance, 1 seen", "access:    read of 0x38",
                              "stack (unwound at the fault):", "#01 0x"})

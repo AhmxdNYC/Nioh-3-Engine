@@ -136,6 +136,9 @@ where py >nul 2>nul && py -I tests\test_outfit_tables.py || exit /b 1
 rem GH #293: Report box / crash report read the Boss Rematch / Training ini + log + sha from Mods\<Name>\ (roster_path_calc.h, roster_dirs.h)
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\roster_path_test.exe /Fobuild\ptsh\ tests\roster_path_test.cpp || exit /b 1
 build\roster_path_test.exe || exit /b 1
+rem GH #293: the report names the game build from the exe stamp (crash_guards/build_name_calc.h; stamp == patches_gen.h kBuildTimestamp)
+%INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\build_name_test.exe /Fobuild\ptsh\ tests\build_name_test.cpp || exit /b 1
+build\build_name_test.exe || exit /b 1
 %INC% cl /nologo /O2 /EHsc /std:c++17 /W4 /Febuild\gametick_test.exe /Fobuild\ptsh\ tests\gametick_test.cpp || exit /b 1
 build\gametick_test.exe || exit /b 1
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\aiclock120_test.exe /Fobuild\ptsh\ tests\aiclock120_test.cpp || exit /b 1
