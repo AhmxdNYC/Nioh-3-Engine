@@ -15,6 +15,7 @@ every source file named in a SitesOk(...) gate or a kAnyBuild...[] file list:
 Raw offset == RVA in the dumps. Parts 2-4 skip (exit 0) without the dumps; part 3 skips without capstone.
 """
 import json
+import mmap
 import pathlib
 import re
 import struct
@@ -35,6 +36,14 @@ DUMPS = {
 V202 = pathlib.Path(a[2] if len(a) > 2 else r"D:\nioh3-re\exe-baseline-pre-dlc2-e22c4a63\Nioh3.dump.exe")
 
 bad = 0
+
+
+def map_dump(path):
+    """the dump mapped read-only (paged in on demand, not copied into memory)"""
+    f = open(path, "rb")
+    m = mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ)
+    f.close()
+    return m
 
 
 def check(ok, msg):
@@ -103,13 +112,13 @@ def iat_slots(img):
         ilt, _, _, name, iat = struct.unpack_from("<IIIII", img, imp)
         if not name:
             break
-        dll = img[name:img.index(b"\0", name)].decode("latin1")
+        dll = img[name:img.find(b"\0", name)].decode("latin1")
         src, k = ilt or iat, 0
         while True:
             e = struct.unpack_from("<Q", img, src + 8 * k)[0]
             if not e:
                 break
-            fn = "#%d" % (e & 0xFFFF) if e >> 63 else img[(e & 0x7FFFFFFF) + 2:img.index(b"\0", (e & 0x7FFFFFFF) + 2)].decode("latin1")
+            fn = "#%d" % (e & 0xFFFF) if e >> 63 else img[(e & 0x7FFFFFFF) + 2:img.find(b"\0", (e & 0x7FFFFFFF) + 2)].decode("latin1")
             out[("%s!%s" % (dll, fn)).lower()] = iat + 8 * k
             k += 1
         imp += 20
@@ -221,7 +230,7 @@ def main():
         cs = None
         print("test_anybuild_sites: capstone not installed - wildcard disassembly part skipped")
     for name, p in DUMPS.items():
-        img = p.read_bytes()
+        img = map_dump(p)
         secs, iat = exec_sections(img), iat_slots(img)
         found = 0
         for r in sorted(need):
@@ -236,7 +245,7 @@ def main():
                                  "does not start on an instruction)" % (name, r, w if w is not None else -1))
         print("  %s: %d/%d addresses of the gated features found by unique pattern" % (name, found, len(need)))
     if V202.exists():
-        img = V202.read_bytes()
+        img = map_dump(V202)
         secs, iat = exec_sections(img), iat_slots(img)
         miss = sorted(r for r in need if resolve(img, secs, iat, RVAS[r])[0] is None)
         print("  v2.02 (report only; SitesOk refuses pre-DLC2 exes): %d/%d found%s" % (
