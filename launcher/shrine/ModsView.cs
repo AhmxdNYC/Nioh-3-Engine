@@ -376,6 +376,12 @@ namespace Shrine {
                         anyAutoFix = true;
                         continue;
                     }
+                    if (BodyPartMasks.LooksLikePluginDrop(path)) {
+                        noticeLines.Add(dropName + " — " + BodyPartMasks.PluginNotNeeded);
+                        anyAutoFix = true;
+                        if (File.Exists(path)) handledDirs.Add(Path.GetDirectoryName(Path.GetFullPath(path)) ?? "");
+                        continue;
+                    }
                     if (library.LooksLikeSkinPack(path)) {
                         var skinRes = library.ImportSkinPack(path);
                         skillNote = skinRes.Message;
