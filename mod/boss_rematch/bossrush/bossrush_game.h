@@ -82,6 +82,35 @@ void ExecHere(int row, const Snap& s, ULONGLONG t) {
     Result("boss summoned in the run's arena");
 }
 
+// The run's arena trip (kReqRushTravel): Training's rush travel (Nioh3Training_RushTravel): Fight now's loading screen, fade, same-world
+// warp or cross-world switch, the arena hold and settle, with no boss and no Training session (no Practice / arena boss / retry). The
+// driver sees it end through ReturnInfo (no swap running) and the arena check.
+std::atomic<uint32_t> g_rushTravelPosted{0};
+bool RushTravelSupported() { return TrainingExport("Nioh3Training_RushTravel") != nullptr; }
+void ExecRushTravel(int row) {
+    if (row < 0 || (size_t)row >= g_rows.size() || !g_rows[(size_t)row].missionId) { Refuse("no arena row"); return; }
+    using Fn = int (*)(uint32_t);
+    const auto f = (Fn)TrainingExport("Nioh3Training_RushTravel");
+    if (!f) { Refuse("Training's rush travel is missing"); return; }
+    SetPracticeNext(0);
+    const int rc = f(g_rows[(size_t)row].missionId);
+    Log("Rematch: Boss Rush travel to %s (0x%X) -> %d", g_rows[(size_t)row].id, g_rows[(size_t)row].missionId, rc);
+    if (!rc) { Refuse("Training refused the trip"); return; }
+    g_rushTravelPosted.fetch_add(1);
+    Result("travelling to the run's arena");
+}
+// Training's rush-fight losses (a beaten player in a rush session: no retry, the fight ends): one more = one death of the run
+int RushTrainingLosses() {
+    using Fn = int (*)();
+    static Fn f = nullptr; static int tries = 0;
+    if (!f && tries < 50) { ++tries; f = (Fn)TrainingExport("Nioh3Training_RushLosses"); }
+    return f ? f() : 0;
+}
+void RushTrainingFlowEnd(const char* why) {
+    using Fn = void (*)(const char*);
+    if (const auto f = (Fn)TrainingExport("Nioh3Training_RushFlowEnd")) f(why);
+}
+
 // Boss Rush death observer (game thread, passive): while a run's boss is starting / fighting, the player's native DEAD status (the read the
 // hosted transition cover uses, only when its code anchors matched this build) is sampled every 100 ms; each alive -> dead edge is one death.
 std::atomic<bool> g_rushWatch{false};

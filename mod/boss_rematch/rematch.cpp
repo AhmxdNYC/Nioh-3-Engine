@@ -232,7 +232,7 @@ int ReturnInfo() {  // Nioh3Training_ReturnInfo bits: 1 spot stored, 2 boss defe
 std::atomic<bool> g_swappedInPlace{false};
 
 // ---- requests ----
-enum ReqKind : uint32_t { kReqNone = 0, kReqOpen = 1, kReqDirect = 2, kReqAbort = 3, kReqEmaki = 4, kReqScroll = 5, kReqFight = 6, kReqShrine = 7, kReqExit = 8, kReqPractice = 9, kReqPracticeExit = 10, kReqTeleport = 11, kReqNativeAgain = 12, kReqEmakiTrain = 13, kReqField = 14, kReqHere = 15, kReqCount };
+enum ReqKind : uint32_t { kReqNone = 0, kReqOpen = 1, kReqDirect = 2, kReqAbort = 3, kReqEmaki = 4, kReqScroll = 5, kReqFight = 6, kReqShrine = 7, kReqExit = 8, kReqPractice = 9, kReqPracticeExit = 10, kReqTeleport = 11, kReqNativeAgain = 12, kReqEmakiTrain = 13, kReqField = 14, kReqHere = 15, kReqRushTravel = 16, kReqCount };
 // Native gate retry returns through the owned transaction, then starts a fresh guarded request.
 int g_nativeAgainRow = -1;
 ULONGLONG g_nativeAgainAt = 0;
@@ -263,12 +263,13 @@ const char* DlcLockForRow(int row);
 
 bool DlcStartKind(uint32_t kind) {
     return kind == kReqDirect || kind == kReqEmaki || kind == kReqFight || kind == kReqShrine || kind == kReqTeleport ||
-           kind == kReqNativeAgain || kind == kReqEmakiTrain || kind == kReqField || kind == kReqHere;
+           kind == kReqNativeAgain || kind == kReqEmakiTrain || kind == kReqField || kind == kReqHere || kind == kReqRushTravel;
 }
 bool Post(uint32_t kind, int row, const char* via) {
     static const char* const kn[] = {"", "R-a open the replay menu", "R-b direct start", "abort", "Picture Scroll (E1 redirect)", "Picture Scroll (game's pick)",
                                      "Fight now (in the arena)", "Shrine before the boss", "leave the mission (return)", "Practice Yamagata (native shrine)", "return from practice", "Teleport to arena (fast load)", "return and fight the same native boss again",
-                                     "Training at a Picture Scroll (no waves)", "Open world (teleport and summon)", "Boss Rush: the boss where you stand (Training session)"};
+                                     "Training at a Picture Scroll (no waves)", "Open world (teleport and summon)", "Boss Rush: the boss where you stand (Training session)",
+                                     "Boss Rush: to the run's arena (no boss)"};
     static_assert(sizeof(kn) / sizeof(kn[0]) == kReqCount, "every ReqKind needs a name: #79507 crashed reading past this table");
     if (row >= 0 && DlcStartKind(kind)) {
         const char* why = DlcLockForRow(row);
@@ -4265,7 +4266,7 @@ static void TickRequests(const Snap& s, ULONGLONG t) {
             TickExitRequest(kind, row, s, t);
         } else if (kind == kReqAbort) {
             TrAbort();
-        } else if (const char* why = kind == kReqHere ? RushHereGate(s) : Gates(s, false)) {  // Boss Rush summon: its own gate (bossrush_game.h)
+        } else if (const char* why = kind == kReqHere || kind == kReqRushTravel ? RushHereGate(s) : Gates(s, false)) {  // Boss Rush: its own gate (bossrush_game.h)
             TrGated(why, t);
         } else {
             g_pend = 0;
@@ -4275,6 +4276,7 @@ static void TickRequests(const Snap& s, ULONGLONG t) {
             else if (kind == kReqTeleport) { g_noSwap = true; ExecDirect(row, s, t, true, true); g_noSwap = false; }
             else if (kind == kReqField) ExecField(row, s);
             else if (kind == kReqHere) ExecHere(row, s, t);
+            else if (kind == kReqRushTravel) ExecRushTravel(row);
             else if (kind == kReqPractice) ExecPractice(row, s, t);
             else if (kind == kReqEmaki) ExecEmaki(row, t);
             else if (kind == kReqEmakiTrain) ExecEmaki(row, t, true);

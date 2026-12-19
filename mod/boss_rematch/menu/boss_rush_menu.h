@@ -370,6 +370,7 @@ int RushStart(int item) {
     Log("BossRush: every boss in %s's arena (%s, %s)", g_rows[(size_t)arenaRow].name, g_rows[(size_t)arenaRow].id,
         arenaRow == entries[0].row ? "the first boss's Fight now" : RushTripKind(arenaRow) == brush::kTripNoBoss ? "no-boss trip" : "Training's arena trip");
     g_rushDeathSeen = g_rushDeathCount.load();
+    g_rushLossSeen = RushTrainingLosses();
     { const int ri = ReturnInfo(); g_rushRetPrev = ri > 0 ? ri : 0; }  // a defeated bit left from an earlier swap is not this run's win
     g_rushWait[0] = 0;
     g_msg[0] = 0;

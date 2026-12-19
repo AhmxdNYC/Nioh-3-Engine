@@ -10,6 +10,7 @@ int g_rushCopySrc = brush::kStory;
 uint32_t g_rushShuffle = 0;  // the random presets' current draw (a new one after every start); 0 = not drawn yet
 int g_rushRunArena = -1;     // the running run's arena row (fixed at the start; the arena row may change it for the next boss)
 uint32_t g_rushDeathSeen = 0, g_rushRefusals0 = 0, g_rushStarts0 = 0;
+int g_rushLossSeen = 0;  // Training's rush-fight losses already counted (a beaten player in a rush session)
 long g_rushFights0 = 0;
 int g_rushRetPrev = 0;
 char g_rushWait[96] = "";  // gate the queued boss is waiting on (shown in the menu and the HUD)
@@ -79,7 +80,7 @@ const char* RushTrainTripWhy(int row) {
     if (row < 0 || (size_t)row >= g_rows.size()) return "not in the boss catalogue";
     const Row& r = g_rows[(size_t)row];
     if (!brush::ArenaListRow(r)) return "not in Training's arena list";
-    if (!RushHereSupported() || !TrainingExport("Nioh3Training_SetPracticeNext")) return "needs a newer Nioh3Training";
+    if (!RushHereSupported() || !RushTravelSupported()) return "needs a newer Nioh3Training";  // its rush travel (no boss, no session)
     if (const char* dlc = DlcLockForRow(row)) return dlc;
     return CanMatchArena(row);
 }

@@ -48,6 +48,16 @@ static int FightNowImpl(uint32_t mission);
 #endif
 #if defined(N3_FN_BODY)
 static int FightNowPlace(ArenaRow* r);
+// Boss Rush arena travel: Fight now's arena warp + hold + settle (StartArenaEx), with no boss: no boss resources, no CreateDynamic, no
+// arena session (no Practice, NoDeath, retry or Return gate). The arena's own native placement is deleted if its trigger makes it.
+static int RushTravelPlace(ArenaRow* ra) {
+    if (g_tr.active) TrainStop("Boss Rush: travel to the run's arena");
+    memset(&g_fb, 0, sizeof g_fb);
+    memset(&g_np, 0, sizeof g_np);
+    g_ar_bgm = 0;
+    Log("RUSH travel %s (%s): player to the arena start %.0f %.0f %.0f, no boss (Boss Rush)", ra->id, ra->name, ra->p[0], ra->p[1], ra->p[2]);
+    return StartArenaEx(ra->chr, ra->p, ra->b, ra->p[3] + 180.0f, ra->placement, 1);
+}
 static int FightNowImpl(uint32_t mission) {
     WavesFightReset();
     ArenaRow* nativeRow = FindRow(mission);
@@ -73,6 +83,10 @@ static int FightNowImpl(uint32_t mission) {
                 return 0;
             }
         }
+    }
+    {   // Boss Rush arena travel, in the arena's world now (directly, at black, or on the cross-world arrival): the player only, no boss
+        ArenaRow* tr = FindRow(mission);
+        if (tr && g_rf.travel && tr->mission == g_rf.travel && CurWorld() == tr->world) { g_rf.travel = 0; return RushTravelPlace(tr); }
     }
     ArenaRow* r = g_cfg_enable ? FindRow(mission) : 0;
     int arenaFirst = g_cfg_fn_summon && g_cfg_fn_arena && r && !SwapGate(r);  // bridge 5338: the boss's own arena when we stand in its world
@@ -134,7 +148,10 @@ static int RushSwapImpl(uint32_t bossMission, uint32_t arenaMission) {
     const FallbackRoster* roster = rb ? FallbackRosterFind(rb->id) : 0;
     if (!ra || !rb || !rb->chr || roster) {
         Log("RUSH boss 0x%X in arena 0x%X: %s, Training's summon here", bossMission, arenaMission, !ra ? "no arena row" : !rb ? "no boss row" : "a multi-boss roster");
-        return Nioh3Training_Summon(bossMission);
+        g_rf.sessionNext = 1;  // a rush session: no retry / warp / Return gate
+        const int ok = Nioh3Training_Summon(bossMission);
+        g_rf.sessionNext = 0;
+        return ok;
     }
     if (SwapGate(ra)) { Log("RUSH %s in %s's arena: refused (%s)", rb->id, ra->id, SwapGate(ra)); return 0; }
     memset(&g_fb, 0, sizeof g_fb);
@@ -142,7 +159,10 @@ static int RushSwapImpl(uint32_t bossMission, uint32_t arenaMission) {
     static ArenaRow c;  // the arena's poses, the boss's identity
     c = *ra; c.chr = rb->chr; c.placement = rb->placement; c.bgm = rb->bgm; c.mission = rb->mission;
     snprintf(c.id, sizeof c.id, "%s", rb->id); snprintf(c.name, sizeof c.name, "%s", rb->name);
-    Log("RUSH %s (%s) in %s's arena (%s): arena swap in place (no mission load), world 0x%02X", rb->id, rb->name, ra->id, ra->name, ra->world);
-    return FightNowPlace(&c);
+    Log("RUSH %s (%s) in %s's arena (%s): arena swap in place (no mission load), world 0x%02X; rush session (no Practice, retry, warp or gate)", rb->id, rb->name, ra->id, ra->name, ra->world);
+    g_rf.sessionNext = 1;
+    const int ok = FightNowPlace(&c);
+    g_rf.sessionNext = 0;
+    return ok;
 }
 #endif

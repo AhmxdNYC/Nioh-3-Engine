@@ -47,6 +47,7 @@ static __attribute__((noinline)) uint64_t h_pump(uint64_t c, uint64_t d, uint64_
     __try { HgTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("HAZARD tick fault %08lX",GetExceptionCode()); }
     __try { BossTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("BBM tick exception %08lX", GetExceptionCode()); g_bm.active = 0; }
     __try { ArenaTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("ARENA tick exception %08lX", GetExceptionCode()); g_ar.active = 0; }
+    __try { RushFlowTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("RUSH flow tick exception %08lX", GetExceptionCode()); g_rf.suppressPl = 0; }
     __try { FieldArriveTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("FIELD tick exception %08lX", GetExceptionCode()); g_fa.on = 0; InterlockedExchange(&g_field_hold, 0); }
     __try { BossInsertTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("BOSSINSERT tick exception %08lX, off", GetExceptionCode()); if (g_bi_p && g_bi_p->Disarm) g_bi_p->Disarm(); }  // TASK #153750
     __try { AwareTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_aw.a = 0; }
