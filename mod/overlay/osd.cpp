@@ -253,8 +253,7 @@ void Start(const StartupInfo& si) {
     while (!g_info.skippedNames.empty() && g_info.skippedNames.back() == ' ') g_info.skippedNames.pop_back();
     g_info.base = si.base;
     // #330 / #anybuild: engine readouts on the known build and on any other DLC2 build whose overlay addresses (osd.cpp and its
-    // osd/*.h parts, rvas.json) are all found by pattern; every read is guarded (Rd)
-    static const char* const kAnyBuildOsd[] = {"osd.cpp", "addresses.h", "helpers.h", "stats.h", "fade.h", nullptr};
+    // osd/*.h parts, rvas.json; osd.h kAnyBuildOsd) are all found by pattern; every read is guarded (Rd)
     uint32_t miss = 0;
     int nMiss = 0;
     g_info.known = si.base && gamerva::SitesOk(si.knownBuild, kAnyBuildOsd, &miss, &nMiss);

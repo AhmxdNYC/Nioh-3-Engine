@@ -259,8 +259,7 @@ How a patch **self-locates on any game file**, in `Resolve()` in `mod/Nioh3Engin
 6. Groups are all-or-nothing where a partial install would be dangerous (for example the VRR group: a partial install would run the game at the wrong speed). Each group is gated by its own ini switch.
 
 On an unknown build, `mod/Nioh3EngineFix/src/dllmain.cpp` logs `unknown build: each patch is installed only when its own bytes match`. Early-boot patches that must be written before pools or the renderer are sized
-(`P12`, `AS0`, `AS`, readfix, worker cap) are skipped, because the code cannot be pattern-scanned in time. The `[General] AllowUnknownBuild` key in `Nioh3EngineFix.ini` is parsed,
-but we found no other use of it in the source (unverified at runtime).
+(`P12`, `AS0`, `AS`, readfix, worker cap) are skipped, because the code cannot be pattern-scanned in time. (The old `[General] AllowUnknownBuild` ini key was never used and has been removed.)
 
 `mod/Nioh3EngineFix/tests/test_patterns.py` verifies `patches.json` against a decrypted dump: build identity, each pattern unique and resolving to the expected RVA, dump bytes equal to `orig`,
 no overlapping sites, replacement shapes, values the mod reads from original bytes (the IAT slot of `PeekMessageA`, callee RVAs), `vptr` slots, `deps` ranges, and that `src/patches_gen.h` matches the JSON.
@@ -342,7 +341,6 @@ From source comments, the symbol README, the audit tooling and the research note
   and there is no tool yet that carries names across builds by pattern.
 - **Entries without a unique pattern.** Four EngineFix entries and one Training entry in `rvas.json` have kind `none` (with a `why`), so on an unknown build those features read nothing. One data slot has no rip-relative reference in the 0x400 bytes below it.
 - **Known-build-only patch groups.** Experimental CPU-power patches (`jmp`, `vptr`) and early-boot patches (`P12`, `AS0`, `AS`, readfix, worker cap) cannot be pattern-scanned in time and are skipped on a changed build.
-- **`AllowUnknownBuild`** is read from the ini but we found no other reference in the source (unverified). The ini text says the mod refuses unknown builds, while the log says it installs patches whose bytes match.
 - **Pattern buffers are fixed at 160 bytes** in the `Grva` lookup (`gamerva.cpp`; `gamerva.h` for Training). The longest current pattern is 97 tokens, so there is margin, but a longer generated pattern would be cut off (unverified; check the `gen_rvas.py` output if you extend it).
 - **Stale docs.** `docs/code-map.md` says itself that it was written from an older region map, and some region labels are known to be wrong (keyword rules also match substrings). This repository's `mod/` copy lags the current source.
 - **Source citations resolve imperfectly.** About 9 % of `source` citations do not map to a published note in `research/SOURCE_MAP.tsv`.

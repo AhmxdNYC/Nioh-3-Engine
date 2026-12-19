@@ -5,7 +5,6 @@ struct Entry { const char *section,*key,*value; };
 inline constexpr Entry kEntries[] = {
     {"General", "Enabled", "1"},
     {"General", "Log", "1"},
-    {"General", "AllowUnknownBuild", "0"},
     {"General", "DecryptWaitSeconds", "60"},
     {"General", "StartupPopup", "1"},
     {"General", "AutoContinueLoad", "0"},

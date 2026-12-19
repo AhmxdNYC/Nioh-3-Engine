@@ -136,6 +136,37 @@ float PanelScale(unsigned W, unsigned H) {
     return std::max(0.5f, std::min(AutoScale(H) * 0.75f, maxByW));
 }
 
+// #anybuild: the menu's own game-address check (g_anyb, menu/config.h). Configure runs after gamerva::Verify (dllmain), so a
+// lookup on another build resolves its pattern on decrypted code. One flag per feature; a failed check turns only that feature
+// off with a log line (and a skipped-features line). The source files named here are checked by tests/test_anybuild_sites.py:
+// their rvas.json addresses are unique on 3.00.02 and 3.00.01 with displacement-only wildcards.
+static const char* const kAnyBuildMenuFreeze[] = {"freeze.h", nullptr};           // the frame manager G (stop-request counter)
+static const char* const kAnyBuildMenuPause[] = {"present.h", nullptr};           // G stop flags, menu / control-off / input-block code
+static const char* const kAnyBuildMenuPrompt[] = {"titlegate.h", "titlegate_core.h", nullptr};  // the game's mode stack
+static const char* const kAnyBuildMenuXInput[] = {"hooks.h", nullptr};            // XInputGetState IAT slot
+void AnyBuildCheck(bool known, bool haveBase) {
+    struct One { bool* flag; const char* const* files; const char* what; const char* iniKey; };
+    const One all[] = {
+        {&g_anyb.engineSlots, osd::kAnyBuildOsd, "frame generation / upscaler rows", nullptr},
+        {&g_anyb.freeze, kAnyBuildMenuFreeze, "menu freeze (game paused while the menu is open)", "FreezeGame"},
+        {&g_anyb.pause, kAnyBuildMenuPause, "game pause / menu detection (pause hint, outfit signals)", "PauseHint"},
+        {&g_anyb.prompt, kAnyBuildMenuPrompt, "overlay prompt title / loading signal", nullptr},
+        {&g_anyb.xinputIat, kAnyBuildMenuXInput, "XInputGetState slot fallback", nullptr},
+    };
+    for (const One& o : all) {
+        uint32_t miss = 0;
+        int nMiss = 0;
+        *o.flag = haveBase && gamerva::SitesOk(known, o.files, &miss, &nMiss);
+        if (known || !haveBase) continue;
+        if (*o.flag) {
+            MLOG("other game build - %s: game addresses found by pattern", o.what);
+        } else {
+            MLOG("%s off on this game build - %s", o.what, gamerva::SitesWhy(known, miss, nMiss));
+            if (o.iniKey) PSkip_UnknownBuild("EngineFix", o.what, o.iniKey);
+        }
+    }
+}
+
 // ---- public ------------------------------------------------------------------------------------------------------------------
 void Configure(const Host& h) {
     g_host = h;
@@ -315,10 +346,11 @@ void Configure(const Host& h) {
     // GH #331: the disp32 inside each signature changes with every game build (3.00.02 moved every global), so it is checked by
     // where it points (the same global the reads use) instead of byte for byte; every other byte must still match.
     // #330: on any build - the code and its global come from Grva (pattern), every byte but the disp32 is checked
+    AnyBuildCheck(g_host.knownBuild, g_host.base != nullptr);
     g_menuSigOk = g_host.base && RipSigAt(kRvaMenuA, kMenuABytes, sizeof(kMenuABytes), kMenuADisp, kRvaMenuAGlobal) &&
                   RipSigAt(kRvaMenuB, kMenuBBytes, sizeof(kMenuBBytes), kMenuBDisp, 0);
     g_ctlSigOk = g_host.base && RipSigAt(kRvaCtlOffWrap, kCtlOffWrap, sizeof(kCtlOffWrap), kCtlOffDisp, kRvaCtlMgrPtr);
-    g_blkProbeOk = g_host.knownBuild && g_host.base && InitInputBlockProbe();
+    g_blkProbeOk = g_anyb.pause && g_host.base && InitInputBlockProbe();
     MLOG("game input-block list (3AA368 / 9EA884 / 438617): %s", g_blkProbeOk ? "bytes verified" : "not available");
     if (g_host.base) {  // #163749: the bytes differ -> that signal stays off
         if (!g_menuSigOk) PSkip_Off("EngineFix", "game menu signal", "PauseHintSource");
@@ -355,7 +387,7 @@ void Configure(const Host& h) {
     else snprintf(hold, sizeof(hold), "press %s", g_cfg.holdName);
     MLOG("enabled - key %s, controller %s, scale %s, pause hint %s (flags mask %02X%s)", g_cfg.keyName, hold,
          g_cfg.scale > 0 ? "fixed" : "auto", g_cfg.pauseHint ? "on" : "off", g_cfg.pauseMask,
-         g_host.knownBuild ? "" : ", unknown build: no pause detection");
+         g_anyb.pause ? "" : ", no pause detection on this game build");
     StartShrineWatch();
 }
 

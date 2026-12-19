@@ -32,8 +32,9 @@ All addresses are image-relative RVAs for v2.02 (PE timestamp `0x6AA7C106`). Nam
 ### 1.2 How a patch gets in
 
 - **Build gate.** `mod/shared/known_build.h` classifies the exe (Steam DRM-wrapped v2.02, v2.02 stripped, or unknown). On an
-  unknown build the mod refuses to run unless `[General] AllowUnknownBuild = 1`, which falls back to pattern matching
-  (`mod/Nioh3EngineFix/src/gamerva.cpp`, table `rvas.json` -> `rvas_gen.h`; entries with no unique pattern stay "known build only").
+  other DLC2-layout build (3.00.01 and later) every feature finds its game addresses by byte pattern
+  (`mod/Nioh3EngineFix/src/gamerva.cpp`, table `rvas.json` -> `rvas_gen.h`; `gamerva::SitesOk` per feature) and is skipped with a
+  log line when a site is not found or its original bytes differ. There is no ini switch for this.
 - **DRM wait.** The game code is encrypted until the Steam wrapper decrypts it; the mod polls up to `[General] DecryptWaitSeconds`
   (60) before scanning or writing.
 - **Site table.** `mod/Nioh3EngineFix/patches.json` is the single source of truth for byte-level sites. `tools/gen_header.py`

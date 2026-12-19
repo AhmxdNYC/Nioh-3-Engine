@@ -31,7 +31,7 @@ bool BossPauseAllowed() {
     return g_menuPauseAllowed && g_menuPauseAllowed() > 0;
 }
 void SyncFreezeLocked() {
-    const bool want = g_open && !g_disabled && g_cfg.freezeGame && g_host.knownBuild && g_host.base && BossPauseAllowed();
+    const bool want = g_open && !g_disabled && g_cfg.freezeGame && g_anyb.freeze && g_host.base && BossPauseAllowed();
     if (want == (g_freezeCounter != 0)) return;
     __try {
         if (want) {

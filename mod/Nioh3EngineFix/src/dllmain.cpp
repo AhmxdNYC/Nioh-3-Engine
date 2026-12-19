@@ -702,7 +702,7 @@ struct Config {
     int fga = 0;  // #167320 FSR frame generation: FgAsync (frame interpolation on the FI proxy's async compute queue, not after the game frame on the game queue). Opt-in
     int fgu = 0;  // #170894 FSR frame generation: FgUiWait (game queue waits for the composite one Present older). Opt-in diagnostic, needs FgAsync 0
     int fgq = 1;  // #165005 FSR frame generation: FgQueue (extra real frames the game may queue). Default 1 since 1.8.72 (human #172592; was opt-in per #165815; Ally boss A/B #165789)
-    int enabled = 1, log = 1, allowUnknownBuild = 0, decryptWaitSec = 60;
+    int enabled = 1, log = 1, decryptWaitSec = 60;
     int vrrOnline = -1, w1 = 1, w2 = 1, vrr = 1, w3 = 1, r1 = 1, l1 = 1, l1OnWine = 0, fg = 1, fgOnWine = 0, p12 = 0, w3WineSleep = 1, wk = 1, workerCap = 0, kidstsCapCpus = 0, as0 = 0;
     int arm[3] = {1, 1, 1};
     int minF[3] = {20, 24, 48};
@@ -785,7 +785,6 @@ Config LoadConfig() {
     };
     c.enabled = I(L"General", L"Enabled", c.enabled);
     c.log = I(L"General", L"Log", c.log);
-    c.allowUnknownBuild = I(L"General", L"AllowUnknownBuild", c.allowUnknownBuild);
     c.decryptWaitSec = std::clamp(I(L"General", L"DecryptWaitSeconds", c.decryptWaitSec), 1, 600);
     c.w1 = I(L"Patches", L"W1", c.w1);
     c.w2 = I(L"Patches", L"W2", c.w2);

@@ -13,6 +13,11 @@ namespace osd {
 
 enum class State : uint8_t { Off = 0, On, WineSkipped, Failed };
 
+// #anybuild: the source files whose game addresses (rvas.json used_in) the overlay's engine readouts use. osd::Start gates the
+// readouts on gamerva::SitesOk(knownBuild, kAnyBuildOsd); the mod menu's Frame Gen rows (frame generation / state / upscaler)
+// show those readouts and use the same list.
+inline const char* const kAnyBuildOsd[] = {"osd.cpp", "addresses.h", "helpers.h", "stats.h", "fade.h", nullptr};
+
 struct StartupInfo {
     const char* version = "";                     // MOD_VERSION
     void (*log)(const char* fmt, ...) = nullptr;  // dllmain's Log (thread-safe enough: one fputs + fflush per line)
