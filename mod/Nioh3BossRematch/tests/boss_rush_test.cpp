@@ -444,6 +444,45 @@ int main(int argc, char** argv) {
             }
         }
         CHECK(BuildRushCfg(n, 200, 9).basePct == 170 && BuildRushCfg(n, 200, 9).dmgPct == 115);  // clamps hold for a long run
+        {   // test11 Modifiers (user 02:22 'slow mode only fast mode ... and cancel only'): the phase-picker filter on the real stepper, per tier.
+            // Only the mode's phase kinds ever run; a phase-only mode has no move cancelling, Cancels only no phases at stock base speed,
+            // None neither; health and damage stay the tier's; Mixed = the plain config.
+            for (int t = kDiffVeteran; t <= kDiffNightmare; ++t) {
+                const Mods x = DiffMods(t);
+                for (int mode = 0; mode < kModeCount; ++mode) {
+                    const N3RushCfg c = BuildRushCfgMode(x, 2, 11, mode), plain = BuildRushCfg(x, 2, 11);
+                    CHECK(c.on == 1 && c.hpPct == plain.hpPct && c.dmgPct == plain.dmgPct && c.tempoW == 0);
+                    if (mode == kModeMixed) CHECK(!memcmp(&c, &plain, sizeof c));
+                    const bool cancels = mode == kModeMixed || mode == kModeCancels;
+                    CHECK(cancels ? (c.cancelChancePct == x.v[kMCancelChance] && c.cancelCdMs == x.v[kMCancelCd] && c.recoveryPct == x.v[kMRecovery])
+                                  : (c.cancelChancePct == 100 && c.cancelCdMs == 0 && c.recoveryPct == 100));
+                    if (mode == kModeCancels || mode == kModeNone) CHECK(c.chancePct == 0 && c.enrageAddPct == 0 && c.basePct == 100 && c.fastW == 0 && c.slowW == 0 && c.odW == 0);
+                    int seen[8] = {0}, prev = N3R_NONE, b2b = 0;
+                    for (uint32_t seed = 1; seed <= 40; ++seed) {
+                        N3RushState st; N3RushReset(&st, seed * 104729u); prev = N3R_NONE;
+                        for (uint64_t ms = 0; ms < 400000; ms += 50) {
+                            const int p = N3RushStep(&c, &st, ms, 100); (void)p;
+                            if (st.kind >= 0 && st.kind < 8) ++seen[st.kind];
+                            if (st.kind != N3R_NONE && prev != N3R_NONE && prev != st.kind) ++b2b;  // a normal phase between any two
+                            prev = st.kind;
+                        }
+                    }
+                    CHECK(b2b == 0 && seen[N3R_TEMPO] == 0);
+                    CHECK((seen[N3R_FAST] > 0) == (mode == kModeMixed || mode == kModeFast));
+                    CHECK((seen[N3R_SLOW] > 0) == (mode == kModeMixed || mode == kModeSlow));
+                    CHECK((seen[N3R_OD] > 0) == (mode == kModeMixed || mode == kModeOd));
+                    if (t == kDiffNightmare) std::printf("mode %-14s nightmare: fast %d slow %d od %d normal %d steps, cancel %d%%/%dms, base %d%%\n", ModeName(mode),
+                                                         seen[N3R_FAST], seen[N3R_SLOW], seen[N3R_OD], seen[N3R_NONE], c.cancelChancePct, c.cancelCdMs, c.basePct);
+                }
+            }
+            for (int mode = 0; mode < kModeCount; ++mode) { CHECK(ModeParse(ModeKey(mode), -1) == mode); Settings s; s.mode = mode; Settings u; CHECK(LoadText(SaveText(s), u) && u.mode == mode); }
+            CHECK(ModeParse("bogus", kModeMixed) == kModeMixed && !strcmp(ModeName(99), "Mixed"));
+            { Settings u; CHECK(LoadText("preset=story\n", u) && u.mode == kModeMixed); }  // an older file: Mixed
+            CHECK(RecDiffPart(kDiffDemon, DiffMods(kDiffDemon)) == RecDiffPart(kDiffDemon, DiffMods(kDiffDemon), kModeMixed));
+            CHECK(RecDiffPart(kDiffDemon, DiffMods(kDiffDemon), kModeFast) == "demon-" N3_RUSH_REC_RULES "-fast");
+            CHECK(RecDiffPart(kDiffCustom, DiffMods(kDiffDemon), kModeCancels).find("-cancels") != std::string::npos);
+            for (int a2 = 0; a2 < kModeCount; ++a2) for (int b2 = a2 + 1; b2 < kModeCount; ++b2) CHECK(RecDiffPart(kDiffNightmare, n, a2) != RecDiffPart(kDiffNightmare, n, b2));
+        }
         { Mods b = d; b.v[kMBaseSpd] = 110; CHECK(!ModsStock(b) && BuildRushCfg(b, 0, 1).on && BuildRushCfg(b, 0, 1).basePct == 110); }
         { const Mods old = ModsParse("10,0,0,100,0,100,0,100,6,0,100,100,0,0,100", d); CHECK(old.v[kMChance] == 10 && old.v[kMBaseSpd] == 100); }  // a pre-base-speed mods= line
         Mods only = d; only.v[kMMomSpd] = 2;

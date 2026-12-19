@@ -143,5 +143,38 @@ inline N3RushCfg BuildRushCfg(const Mods& in, int k, uint32_t seed) {
     c.on = 1;  // test11: always on in a rush (Default too): every boss gets its base-game max HP (Training's RushHpTick)
     return c;
 }
+// ---- 2.0.16-test11 Modifiers (user 02:22 'give options to do slow mode only fast mode ... so could look at each one and cancel only') ----
+// Which of the tier's modifiers a run uses. The tier (Default .. Nightmare / Custom) still sets every speed, rate, health and damage
+// value; the mode only switches parts off. A phase-only mode (Fast / Slow / Overdrive only) keeps the tier's rhythm and base speed with
+// only that phase kind and no move cancelling; Cancels only = the tier's move-cancel lockout with no speed phases at stock base speed;
+// None = no speed change and no cancelling. Health and damage stay the tier's in every mode.
+enum RushMode : int { kModeMixed = 0, kModeFast, kModeSlow, kModeOd, kModeCancels, kModeNone, kModeCount };
+inline const char* ModeName(int m) {
+    static const char* const n[kModeCount] = {"Mixed", "Fast only", "Slow only", "Overdrive only", "Cancels only", "None"};
+    return m >= 0 && m < kModeCount ? n[m] : n[0];
+}
+inline const char* ModeKey(int m) {
+    static const char* const n[kModeCount] = {"mixed", "fast", "slow", "od", "cancels", "none"};
+    return m >= 0 && m < kModeCount ? n[m] : n[0];
+}
+inline int ModeParse(const std::string& v, int def) { for (int m = 0; m < kModeCount; ++m) if (v == ModeKey(m)) return m; return def; }
+// the phase-picker filter: the kinds a mode leaves in (weights of the others 0), the cancel lockout off unless the mode keeps it
+inline void ApplyMode(N3RushCfg& c, int mode) {
+    if (mode <= kModeMixed || mode >= kModeCount) return;
+    const bool fast = mode == kModeFast, slow = mode == kModeSlow, od = mode == kModeOd, cancels = mode == kModeCancels;
+    if (!fast) c.fastW = 0;
+    if (!slow) c.slowW = 0;
+    if (!od) c.odW = 0;
+    c.tempoW = 0;
+    if (!fast && !slow && !od) { c.chancePct = 0; c.enrageHpPct = 0; c.enrageAddPct = 0; c.basePct = 100; }  // no speed phases: stock speed
+    if (!cancels) { c.recoveryPct = 100; c.cancelChancePct = 100; c.cancelCdMs = 0; }  // Default's values: no early cancel
+}
+inline N3RushCfg BuildRushCfgMode(const Mods& in, int k, uint32_t seed, int mode) {
+    N3RushCfg c = BuildRushCfg(in, k, seed);
+    ApplyMode(c, mode);
+    N3RushSanitize(&c);
+    c.on = 1;
+    return c;
+}
 
 }  // namespace brush

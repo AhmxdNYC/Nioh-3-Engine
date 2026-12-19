@@ -31,7 +31,7 @@ void RushDebugFill(N3RushHud& h, uint64_t now) {
     line("RUSH DEBUG %.28s | %s | arena %.24s | %s | %llus", r.label.c_str(), r.diff.c_str(), RushArenaName(), brush::PhaseName(r.phase),
          (unsigned long long)(r.Elapsed(now) / 1000));
     line("boss %d/%d %.40s", r.cur + 1, r.Total(), e ? e->name.c_str() : "-");
-    line("tier: health %d%% dmg %d%% (+%d/boss) base spd %d%% (+%d/boss) cancel %d%%/%dms", m.v[brush::kMHpPct], m.v[brush::kMDmgPct], m.v[brush::kMMomDmg],
+    line("tier: %s | health %d%% dmg %d%% (+%d/boss) base spd %d%% (+%d/boss) cancel %d%%/%dms", brush::ModeName(g_rushCfg.mode), m.v[brush::kMHpPct], m.v[brush::kMDmgPct], m.v[brush::kMMomDmg],
          m.v[brush::kMBaseSpd], m.v[brush::kMMomSpd], m.v[brush::kMCancelChance], m.v[brush::kMCancelCd]);
     using Fn = int (*)(char*, int);
     static Fn f = nullptr; static bool tried = false;
