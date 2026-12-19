@@ -175,7 +175,21 @@ void RushTickImpl() {
             pPhase = (int)r.phase; pCur = r.cur;
         }
     }
-    if (!r.Active()) { g_rushWatch.store(false); g_rushArenaRow.store(-1); RushModsSend(false, now); RushPublish(now); return; }
+    if (!r.Active()) {
+        g_rushWatch.store(false); g_rushArenaRow.store(-1); RushModsSend(false, now);
+        if (r.phase == brush::kDone && now < g_rushSummaryUntil) {  // 2.0.16-test6: the end card stays up through Training's return home
+            const int ri = ReturnInfo();
+            const uint64_t was = g_rushSummaryUntil;
+            g_rushSummaryUntil = brush::SummaryHold(was, now, ri > 0 && (ri & 16));
+            const bool held = g_rushSummaryUntil != was;
+            static bool heldLogged = false;
+            if (held && !heldLogged) Log("BossRush TRACE: end card kept while Training returns the player home (ReturnInfo %d): until +%llu ms", ri, (unsigned long long)(g_rushSummaryUntil - now));
+            heldLogged = held;
+        }
+        RushPublish(now); return;
+    }
+    if (const int cd = CantDieGet(); brush::NoteInfHp(r, cd))  // the end card says when the run had infinite health / can't die on
+        Log("BossRush: player %s during the run (Nioh3Training PlayerCantDie %d): a death cannot end it while on; the end card says so", cd == 1 ? "Infinite health ON" : "Can't die ON", cd);
     g_rushArenaRow.store(RushRunArenaRow());  // the game thread samples "in the run's arena" for it
     RushModsSend(true, now);  // the current boss's modifiers (momentum by index), refreshed every second
     const int ri = ReturnInfo();  // Nioh3Training in-place swap: bit 2 = the swapped-in boss is dead

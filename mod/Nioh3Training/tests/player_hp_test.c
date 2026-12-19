@@ -11,6 +11,25 @@ int main(void) {
     assert(PhDecide(1, 1, 0, 0, M - 1, M) == PH_REFILL);
     assert(PhDecide(1, 1, 0, 0, 1, M) == PH_REFILL);   // NoDeath clamp (HP 1) = refill, not a respawn
     assert(PhDecide(1, 1, 0, 0, 0, M) == PH_REFILL);
+    // 2.0.16-test5 Boss Rush replay (Mods/Training/Nioh3Training.log 00:36:51.762 .. 00:36:54.216): boss hits x2.60 = 866, 718, 671, 588 on
+    // HP 2658. Logged CantDie 0 (00:34:36.491 'PlayerCantDie 0', 00:36:54.216 'CantDie 0, NoDeath 1'): HP 2658 -> 1792 -> 1074 -> 403 -> 1
+    // (NoDeath floor) -> beaten. With Infinite health ON (1) every one of those hits is cut to 0 at the hit (329890) and at the HP-damage
+    // entry (787268), so HP never leaves 2658 and the run can never see 'beaten'; Can't die (2) lands them but never the last HP.
+    {
+        const int hits[4] = {866, 718, 671, 588};
+        int64_t hp = (int64_t)M, hp2 = (int64_t)M;
+        for (int i = 0; i < 4; ++i) {
+            assert(PhDamageCut(1, 1, 1, hits[i]) == 0 && PhDamageMode(1, hp, hits[i]) == 0);  // ON: nothing lands
+            hp -= PhDamageMode(1, hp, hits[i]);
+            assert(PhDecide(1, 1, 0, 0, (uint64_t)hp, M) == PH_NONE);
+            hp2 -= PhDamageMode(PH_CANTDIE, hp2, hits[i]);  // Can't die: 2658 -> 1792 -> 1074 -> 403 -> 1, never 0
+            assert(hp2 >= 1 && PhDecide(PH_CANTDIE, 1, 0, 0, (uint64_t)hp2, M) != PH_BEATEN);
+        }
+        assert(hp == (int64_t)M && hp2 == 1 && PhDecide(PH_CANTDIE, 1, 0, 0, 1, M) == PH_REFILL);
+        assert(PhDamageCut(0, 1, 1, 588) == 588 && PhDamageMode(0, 403, 588) == 588);  // OFF: stock damage, untouched
+        assert(PhDamageCut(1, 1, 0, 588) == 588);  // ON never touches a hit on someone else (the boss)
+        assert(PhDecide(0, 1, 0, 0, 1, M) == PH_BEATEN);  // OFF at the NoDeath floor: the test5 'beaten'
+    }
     // OFF: damage stays; the floor (NoDeath keeps 1 HP; <= 1 % of max) = beaten -> respawn in the arena
     assert(PhDecide(0, 1, 0, 0, M - 500, M) == PH_NONE);
     assert(PhDecide(0, 1, 0, 0, 27, M) == PH_NONE);     // 27 > 1 % of 2658

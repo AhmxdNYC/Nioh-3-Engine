@@ -118,6 +118,12 @@ int main() {
         for (int i = 0; i < 8; ++i) h.split[i].state = i == 0 ? N3HUD_SPLIT_DIED : N3HUD_SPLIT_PENDING;
         CHECK(BuildEndText(h, t) && !std::strcmp(t.title, "Defeated") && !std::strcmp(t.stats, "0/8 bosses   \xC2\xB7   0:23.0   \xC2\xB7   1 death"));
         CHECK(t.seg[0] == kSegDied && t.seg[1] == kSegPending);
+        h.infHp = N3HUD_INFHP_ON;   // 2.0.16-test6: a run with Infinite health on says so
+        CHECK(BuildEndText(h, t) && !std::strcmp(t.stats, "0/8 bosses   \xC2\xB7   0:23.0   \xC2\xB7   1 death   \xC2\xB7   infinite health"));
+        h.infHp = N3HUD_INFHP_CANTDIE; CHECK(BuildEndText(h, t) && std::strstr(t.stats, "can't die") && !std::strstr(t.stats, "infinite"));
+        h.infHp = N3HUD_INFHP_ON | N3HUD_INFHP_CANTDIE; CHECK(BuildEndText(h, t) && std::strstr(t.stats, "infinite health"));
+        { N3RushHud k = h; k.infHp = 0; CHECK(Key(h, 1920, 1080) != Key(k, 1920, 1080)); }  // the flag redraws the card
+        h.infHp = 0;
         h.outcome = N3HUD_OUT_ENDED; std::snprintf(h.outcomeText, sizeof h.outcomeText, "Ended");
         CHECK(BuildEndText(h, t) && !std::strcmp(t.title, "Ended"));
         h.outcomeText[0] = 0; CHECK(BuildEndText(h, t) && !std::strcmp(t.title, "Run ended"));

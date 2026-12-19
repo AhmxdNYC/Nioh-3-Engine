@@ -60,3 +60,10 @@ static inline int RushDefeatStep(RushDefeat* d, uint32_t now, int fadeOk, long a
     }
     return RDA_NONE;
 }
+// At black (RDA_CLEANUP), 2.0.16-test6: test5 00:36:55.963 healed the player and faded back in where they fell (arena REA75, world 0xB1;
+// 'RUSH: ... no retry and no warp' 00:36:54.216): the user saw no death screen and was not sent back. Now, with a stored spot (the
+// 'RETURN home stored' of the run's first trip) and no return already running, the player goes back there under the same black (the
+// Boss Match 'Return to where I was'), with no Return loading screen, so the Boss Rush 'Defeated' card (drawn over the fade) is what
+// shows on black. RDB_STAY = no spot: heal + fade back in, as before.
+enum { RDB_STAY = 0, RDB_RETURN = 1 };
+static inline int RushDefeatAfterBlack(int homeValid, int returnBusy) { return homeValid && !returnBusy ? RDB_RETURN : RDB_STAY; }

@@ -47,6 +47,7 @@ bool RushItems(ItemAdd& add) {
             add(kItRushEnd);
             add(kItRushArenaBoss);
             add(kItRushHud);
+            if (TrainingExport("Nioh3Training_SetPlayerCantDie")) add(kItCantDie);  // 2.0.16-test6: the player's Infinite health, here too
             add(kItRushDiff);
             add(kItRushModsOpen);
             AddBossFightItems(add);  // Rush modifiers (the Boss Matches rows): change between bosses, the next boss loads with them
@@ -56,6 +57,7 @@ bool RushItems(ItemAdd& add) {
             add(kItRushPreset);
             add(kItRushArenaBoss);
             add(kItRushHud);
+            if (TrainingExport("Nioh3Training_SetPlayerCantDie")) add(kItCantDie);  // 2.0.16-test6: the player's Infinite health, here too
             add(kItRushEdit);
             add(kItRushDiff);
             add(kItRushModsOpen);
@@ -108,7 +110,7 @@ const char* RushGroup(int item) {
     }
     if (p == uRush) {
         if (item == kItRushNow || item == kItRushEnd || item == kItRushStart) return g_rush.Active() ? "Run in progress" : "Run";
-        if (item == kItRushPreset || item == kItRushArenaBoss || item == kItRushHud || item == kItRushHudPos || item == kItRushEdit) return "Settings";
+        if (item == kItRushPreset || item == kItRushArenaBoss || item == kItRushHud || item == kItRushHudPos || item == kItRushEdit || item == kItCantDie) return "Settings";
         if (item >= kItRushEntry && item < kItRushEntry + brush::kMaxEntries) return "Bosses in this run";
         if (item == kItRushSummary || item == kItRushClear || (item >= kItRushSplit && item < kItRushSplit + brush::kMaxEntries))
             return g_rush.Active() ? "Bosses" : "Last run";
@@ -372,7 +374,7 @@ int RushStart(int item) {
     { const int ri = ReturnInfo(); g_rushRetPrev = ri > 0 ? ri : 0; }  // a defeated bit left from an earlier swap is not this run's win
     g_rushWait[0] = 0;
     g_msg[0] = 0;
-    Log("BossRush: start %s, difficulty %s (%s), %d bosses (%d skipped%s%s), a death ends the run", g_rush.label.c_str(), g_rush.diff.c_str(), brush::ModsText(g_rushCfg.mods).c_str(), g_rush.Total(), skipped, skipped ? ": " : "", skipped ? firstWhy.c_str() : "");
+    Log("BossRush: start %s, difficulty %s (%s), %d bosses (%d skipped%s%s), a death ends the run; player Infinite health %s", g_rush.label.c_str(), g_rush.diff.c_str(), brush::ModsText(g_rushCfg.mods).c_str(), g_rush.Total(), skipped, skipped ? ": " : "", skipped ? firstWhy.c_str() : "", [] { const int v = CantDieGet(); return v < 0 ? "? (no Nioh3Training)" : v == 2 ? "CAN'T DIE" : v ? "ON" : "OFF"; }());
     ToastF(cGreen, 6000, "Boss Rush: %s, %d bosses. First: %s", g_rush.label.c_str(), g_rush.Total(), g_rush.e[0].name.c_str());
     return 2;  // the menu closes so the game runs and the first request passes its gates
 }

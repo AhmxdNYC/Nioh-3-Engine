@@ -14,6 +14,7 @@ int g_nRush = 0;         // the old text-panel quad group: always empty now (dra
 float g_rushScale = 0;
 volatile LONG g_rushW = 0, g_rushH = 0;   // back buffer size (Present thread, BuildOverlay)
 volatile bool g_rushLayerHide = false;    // a game menu / the mod menu is open (Present thread)
+volatile bool g_rushAboveFade = false;    // 2.0.16-test6: the end-of-run card draws over the fade (draw_ctx.h), the run HUD under it
 
 // a text rendered white-on-black into its own coverage mask (R channel), with a margin for italic overhang, outline and blur
 struct RushMask {
@@ -274,6 +275,7 @@ int RushHudSet(const N3RushHud* h) {
     AcquireSRWLockExclusive(&g_rushHudLock);
     if (h && h->mode != N3HUD_HIDE) { g_rushHud = *h; g_rushHudStamp = GetTickCount64(); }
     else { g_rushHud.mode = N3HUD_HIDE; g_rushHudStamp = 0; }
+    g_rushAboveFade = h && h->mode == N3HUD_SUMMARY;
     ReleaseSRWLockExclusive(&g_rushHudLock);
     static SRWLOCK drawLock = SRWLOCK_INIT;  // one drawer at a time (the publisher is one thread; this keeps g_rushDrawn / g_rushPx safe)
     AcquireSRWLockExclusive(&drawLock);

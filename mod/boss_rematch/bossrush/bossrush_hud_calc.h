@@ -11,6 +11,13 @@
 namespace brush {
 
 constexpr uint64_t kSummaryShowMs = 15000;  // the end-of-run card stays this long
+constexpr uint64_t kSummaryAfterReturnMs = 6000;  // and at least this long after the return home (2.0.16-test6: a defeat sends the player back)
+// while Training's return home runs (ReturnInfo bit 16) a live card is kept: it ends kSummaryAfterReturnMs after the player is back,
+// never before its own kSummaryShowMs. A card already over stays over.
+inline uint64_t SummaryHold(uint64_t until, uint64_t now, bool returning) {
+    if (!returning || !until || now >= until) return until;
+    return until - now < kSummaryAfterReturnMs ? now + kSummaryAfterReturnMs : until;
+}
 
 // ---- position (settings hud_pos=left|right|top) ----
 inline const char* HudPosKey(int p) { return p == N3HUD_POS_RIGHT ? "right" : p == N3HUD_POS_TOP ? "top" : "left"; }
@@ -48,6 +55,7 @@ inline bool FillHud(const Run& r, uint64_t now, const HudInputs& in, N3RushHud& 
     if (!in.on || (!r.Active() && !summary)) return false;
     h.mode = summary ? N3HUD_SUMMARY : N3HUD_RUN;
     h.cur = r.cur; h.total = r.Total(); h.cleared = r.Cleared();
+    h.infHp = r.infHp;
     h.runMs = (uint32_t)r.Elapsed(now); h.bossMs = (uint32_t)r.Segment(now);
     snprintf(h.diff, sizeof h.diff, "%s", r.diff.c_str());
     if (const Entry* e = r.Current()) snprintf(h.boss, sizeof h.boss, "%s", e->name.c_str());

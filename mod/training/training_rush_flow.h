@@ -56,10 +56,17 @@ static void RushDefeatTick(DWORD now) {
     const int act = RushDefeatStep(&g_rf.defeat, now, g_cfg_fade && g_fd_ok, FdAlpha());
     if (act == RDA_FADE_OUT) { FadeWant(1, "Boss Rush: defeated"); RushTrace(RT_LOST, "defeat: fade to black"); }
     else if (act == RDA_CLEANUP) {
-        RushTrace(RT_ENDED, "defeat at black (alpha %ld): boss removed, player healed", FdAlpha());
         PlayerRecoverFull();
-        TrainStop("Boss Rush: player beaten");
-        FadeWant(0, "Boss Rush: defeat cleaned up");
+        if (RushDefeatAfterBlack(g_home.valid, g_rh.active || g_rh.want) == RDB_RETURN) {  // rush_flow_calc.h: back where the run started, under this black
+            RushTrace(RT_ENDED, "defeat at black (alpha %ld): player healed, sent back to where the run started (world 0x%02X %.0f %.0f %.0f) under the same black; "
+                      "the Return ends the session (boss removed), no Return loading screen (the Defeated card shows)", FdAlpha(), g_home.world, g_home.pos[0], g_home.pos[1], g_home.pos[2]);
+            g_rh_quiet = 1;
+            InterlockedExchange(&g_rh.want, 1);
+        } else {
+            RushTrace(RT_ENDED, "defeat at black (alpha %ld): boss removed, player healed, no stored spot (or a return already running): stays here", FdAlpha());
+            TrainStop("Boss Rush: player beaten");
+            FadeWant(0, "Boss Rush: defeat cleaned up");
+        }
     }
 }
 static void RushSuppressSet(const ArenaRow* ra) {

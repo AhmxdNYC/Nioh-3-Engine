@@ -13,6 +13,7 @@ enum { N3HUD_HIDE = 0, N3HUD_RUN = 1, N3HUD_SUMMARY = 2 };                // mod
 enum { N3HUD_POS_LEFT = 0, N3HUD_POS_RIGHT = 1, N3HUD_POS_TOP = 2, N3HUD_POS_COUNT = 3 };  // pos (Boss Rush settings: hud_pos)
 enum { N3HUD_QUEUED = 0, N3HUD_STARTING = 1, N3HUD_FIGHTING = 2 };       // phase (mode RUN)
 enum { N3HUD_SPLIT_PENDING = 0, N3HUD_SPLIT_CLEARED = 1, N3HUD_SPLIT_DIED = 2, N3HUD_SPLIT_CURRENT = 3 };
+enum { N3HUD_INFHP_ON = 1, N3HUD_INFHP_CANTDIE = 2 };  // infHp: Infinite health ON (no HP lost) / Can't die (hits land, never the last HP)
 enum { N3HUD_OUT_CLEARED = 0, N3HUD_OUT_DIED = 1, N3HUD_OUT_ENDED = 2 };  // outcome (mode SUMMARY)
 
 typedef struct N3RushHudSplit {
@@ -37,6 +38,7 @@ typedef struct N3RushHud {
     char outcomeText[24];         // SUMMARY: "Cleared" / "Died" / "Ended"
     int32_t nSplits;
     N3RushHudSplit split[N3RUSHHUD_MAX_SPLITS];
+    int32_t infHp;                // N3HUD_INFHP_* bits: the player's Infinite health mode(s) seen while the run was live (2.0.16-test6)
 } N3RushHud;
 
 // EngineFix export: copies the snapshot (null or mode HIDE = hide now). Returns 1 when EngineFix will draw it (overlay live).
