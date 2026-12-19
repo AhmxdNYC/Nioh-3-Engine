@@ -3,6 +3,27 @@
 // Included by rematch.cpp inside its UI namespace (after bossrush_training.h, before bossrush_driver.h).
 uint64_t g_rushSummaryUntil = 0;  // the end-of-run card shows until then (brush::EndCardUntil of g_rushEndCard)
 brush::EndCard g_rushEndCard;     // 2.0.16-test11: the Cleared / Defeated card's pop-up / dismiss state (Style Meter's rule, shared/result_card.h)
+// test11: the mid-run HUD's place / size, Nioh3BossRematch.ini [BossRush] HudX / HudY / HudScale (read once, written by the menu rows)
+brush::HudPlace g_rushPlace;
+bool g_rushPlaceRead = false;
+const brush::HudPlace& RushPlace() {
+    if (!g_rushPlaceRead) {
+        g_rushPlaceRead = true;
+        g_rushPlace.x = brush::HudPlaceClamp(IniInt(L"BossRush", L"HudX", -1));
+        g_rushPlace.y = brush::HudPlaceClamp(IniInt(L"BossRush", L"HudY", -1));
+        g_rushPlace.scale = brush::HudScaleClamp(IniInt(L"BossRush", L"HudScale", 100));
+        Log("BossRush: HUD place x %d y %d (per mille, -1 = default top-right), size %d %% ([BossRush] HudX / HudY / HudScale)", g_rushPlace.x, g_rushPlace.y, g_rushPlace.scale);
+    }
+    return g_rushPlace;
+}
+void RushPlaceSave() {
+    const wchar_t* ini = IniPath();
+    if (!ini || !ini[0]) return;
+    wchar_t b[16];
+    swprintf(b, 16, L"%d", g_rushPlace.x); WritePrivateProfileStringW(L"BossRush", L"HudX", b, ini);
+    swprintf(b, 16, L"%d", g_rushPlace.y); WritePrivateProfileStringW(L"BossRush", L"HudY", b, ini);
+    swprintf(b, 16, L"%d", g_rushPlace.scale); WritePrivateProfileStringW(L"BossRush", L"HudScale", b, ini);
+}
 bool g_rushMenuOpen = false;      // the mod menu is open (ui.cpp GateReqTick: RushSetMenuOpen): A is the menu's then, not the card's
 // Style Meter's timeout for its result card ([StyleMeter] ResultShowMs in Nioh3Training.ini, 0 = until confirm): the end card uses the same
 int RushCardShowMs() {
@@ -68,6 +89,7 @@ void RushPublish(uint64_t now) {
     in.wait = g_rushWait;
     in.note = RushRecNote();
     in.alphaPermille = brush::EndCardAlphaPermille(g_rushEndCard, now);
+    in.place = RushPlace();
     int kind = 0;
     if (g_rush.phase == brush::kFighting) {
         in.speedPct = RushSpeedNow(&kind);

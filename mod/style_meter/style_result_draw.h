@@ -431,5 +431,4 @@ static void SrComposeFrame(HDC mem, uint32_t* px, const uint32_t* base, const Sr
 }
 // Card opacity / confirm edge: shared/result_card.h (the Boss Rush end card uses the same)
 static float SrCardAlpha(double ageMs, int showMs, double closeMs) { return N3CardAlpha(ageMs, showMs, closeMs); }
-static int SrConfirmEdge(int down, int* wasDown, int* sawUp) { return N3CardConfirmEdge(down, wasDown, sawUp); }
 #endif

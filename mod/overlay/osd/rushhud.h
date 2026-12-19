@@ -133,7 +133,8 @@ std::vector<uint32_t> g_rushPx;
 bool RushDrawRun(const N3RushHud& hd, unsigned W, unsigned H) {
     rushhud::RunText t;
     if (!rushhud::BuildRunText(hd, t)) return false;
-    const float u = rushhud::Unit(H);
+    const rushhud::RunPlace pl = rushhud::PlaceOf(hd);  // test11: the player's place / size (Style Meter's rule)
+    const float u = rushhud::RunUnit(H, pl);
     HDC dc = CreateCompatibleDC(nullptr);
     if (!dc) return false;
     HFONT fTag = RushFont(rushhud::FontPx(rushhud::kTagPx, u), FW_BOLD, false, L"Georgia");
@@ -147,7 +148,7 @@ bool RushDrawRun(const N3RushHud& hd, unsigned W, unsigned H) {
     n = RushWide(t.label, ws, 128); if (n) RushRender(dc, fLabel, ws, n, 0, 0, mk[rushhud::kLabelE]);
     n = RushWide(t.name, ws, 128);
     if (n) {  // a name wider than its room loses letters at the end ("...")
-        const int maxW = rushhud::NameMaxW(W, H, mk[rushhud::kNum].adv);
+        const int maxW = rushhud::NameMaxW(W, H, mk[rushhud::kNum].adv, pl);
         HGDIOBJ of = SelectObject(dc, fName);
         if (RushAdvance(dc, ws, n, 0) > maxW) {
             wchar_t tmp[136] = L"";
@@ -163,7 +164,7 @@ bool RushDrawRun(const N3RushHud& hd, unsigned W, unsigned H) {
     }
     rushhud::Meas m[rushhud::kRunElems];
     for (int i = 0; i < rushhud::kRunElems; ++i) if (mk[i].px) m[i] = {mk[i].adv, mk[i].cellH, mk[i].asc};
-    const rushhud::RunLayout L = rushhud::PlaceRun(W, H, m);
+    const rushhud::RunLayout L = rushhud::PlaceRun(W, H, m, pl);
     bool ok = L.bw > 0 && L.bh > 0;
     if (ok) {
         g_rushPx.assign((size_t)L.bw * L.bh, 0);

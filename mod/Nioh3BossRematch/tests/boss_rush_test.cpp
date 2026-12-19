@@ -148,6 +148,25 @@ int main(int argc, char** argv) {
             CHECK(sm.find("N3CardPoll(&cs, now, ok && shown,") != std::string::npos && sm.find("N3CardAlphaNow(&cs, now, g_cfg_sr_show)") != std::string::npos);
             CHECK(sm.find("return N3CardConfirmDown();") != std::string::npos && sm.find("N3CardShowMsClamp(SmIni(ini, \"ResultShowMs\"") != std::string::npos);
             CHECK(sd.find("#define SR_ARM_MS N3CARD_ARM_MS") != std::string::npos && sd.find("return N3CardAlpha(ageMs, showMs, closeMs);") != std::string::npos);
+            // test11 (user 02:28): the HUD's place / size rows step like the Style meter's rows (shared/hud_place.h), saved in the ini
+            HudPlace pl; CHECK(pl.x == -1 && pl.y == -1 && pl.scale == 100);
+            pl = HudPlaceStep(pl, 0, -1); CHECK(pl.x == 970);  // from the default (984) one 1 % step left, whole percent
+            pl = HudPlaceStep(pl, 0, -1); CHECK(pl.x == 960);
+            pl = HudPlaceStep(pl, 1, 1); CHECK(pl.y == 180);
+            pl = HudPlaceStep(pl, 0, 0); CHECK(pl.x == -1 && pl.y == 180);  // A: the default place
+            for (int i = 0; i < 200; ++i) pl = HudPlaceStep(pl, 1, 1);
+            CHECK(pl.y == 1000);
+            pl = HudPlaceStep(pl, 2, 1); CHECK(pl.scale == 115); pl = HudPlaceStep(pl, 2, -1); pl = HudPlaceStep(pl, 2, -1); CHECK(pl.scale == 85);
+            for (int i = 0; i < 20; ++i) pl = HudPlaceStep(pl, 2, 1);
+            CHECK(pl.scale == 200); pl = HudPlaceStep(pl, 2, 0); CHECK(pl.scale == 100);
+            for (int v = 0; v <= 1000; v += 7) for (int d : {-1, 1}) CHECK(N3PlaceStep(v, d) == (((v + 5) / 10 * 10 + d * 10) < 0 ? 0 : ((v + 5) / 10 * 10 + d * 10) > 1000 ? 1000 : (v + 5) / 10 * 10 + d * 10));
+            { char tb[24]; HudPlaceText(-1, tb, sizeof tb); CHECK(!strcmp(tb, "default")); HudPlaceText(984, tb, sizeof tb); CHECK(!strcmp(tb, "98.4 %")); }
+            { HudInputs hp; hp.place.x = 300; hp.place.y = 5000; hp.place.scale = 10; Run rr; std::vector<Entry> e1(1); e1[0].id = "R0001"; e1[0].name = "A";
+              CHECK(Begin(rr, e1, "T", 0) && FillHud(rr, 100, hp, hh) && hh.placeX == 300 && hh.placeY == 1000 && hh.scalePct == 50); }
+            const std::string ps = rd("../practice/practice_stats_menu.h"), hu = rd("../boss_rematch/bossrush/bossrush_hud.h");
+            CHECK(ps.find("return N3PlaceStep(v, dir);") != std::string::npos && ps.find("return N3StepList(kSty[what].steps, v, dir);") != std::string::npos && ps.find("N3_SIZE_STEPS") != std::string::npos);
+            CHECK(sm.find("N3PlaceAnchor(cr.right, g_cfg_sm_x,") != std::string::npos && sm.find("N3PlaceAnchor(cr.bottom, g_cfg_sm_y,") != std::string::npos);
+            CHECK(hu.find("IniInt(L\"BossRush\", L\"HudX\", -1)") != std::string::npos && hu.find("WritePrivateProfileStringW(L\"BossRush\", L\"HudScale\"") != std::string::npos);
             CHECK(dr.find("N3CardConfirmDown()") != std::string::npos && dr.find("brush::EndCardTick(") != std::string::npos && dr.find("kSummaryShowMs") == std::string::npos);
         }
     }
