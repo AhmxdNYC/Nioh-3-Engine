@@ -136,6 +136,9 @@ rem CharHelpWait (#170620): help loop on a fake job pool (phase-6 jobs once each
 build\charhelp_test.exe || exit /b 1
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\help_wrap_test.exe /Fobuild\ptsh\ tests\help_wrap_test.cpp || exit /b 1
 build\help_wrap_test.exe || exit /b 1
+rem first-launch 'keep the top-right shortcuts?' popup: decision logic (overlayprompt_calc.h); the menu side is tests\run_menu_overlayprompt_test.py
+%INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\overlayprompt_test.exe /Fobuild\ptsh\ tests\overlayprompt_test.cpp || exit /b 1
+build\overlayprompt_test.exe || exit /b 1
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\fullrate120_test.exe /Fobuild\ptsh\ tests\fullrate120_test.cpp || exit /b 1
 build\fullrate120_test.exe || exit /b 1
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\fgvo_test.exe /Fobuild\ptsh\ tests\fgvo_test.cpp || exit /b 1

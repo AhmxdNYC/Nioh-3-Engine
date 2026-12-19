@@ -93,6 +93,9 @@ void PollUpdateHint(unsigned W, unsigned H, float x, float y, float w, float h) 
     TryUpdateHintClick(g_updateMouseEdge, true, p.x * (float)W / client.right,
         p.y * (float)H / client.bottom, x, y, w, h);
 }
+// last corner note drawn (render pixels): the overlay prompt's highlight points at it
+float g_cornerX = 0, g_cornerY = 0, g_cornerW = 0, g_cornerH = 0, g_cornerSc = 1;
+void DrawOverlayPrompt(unsigned W, unsigned H, ULONGLONG t);  // menu/overlayprompt.h
 // Top-right reminder with a single clickable, controller-friendly menu instruction.
 float DrawCornerNote(unsigned W, unsigned H, const char* text, uint32_t color) {
     char update[2048]{};
@@ -110,6 +113,7 @@ float DrawCornerNote(unsigned W, unsigned H, const char* text, uint32_t color) {
     }
     const float x = (float)W - margin - w;
     menu_style::Panel(x, y, w, h, sc, menu_style::kPanelBgSide, 1.0f, false);  // rounded, no gold edge (#38505)
+    g_cornerX = x; g_cornerY = y; g_cornerW = w; g_cornerH = h; g_cornerSc = sc;
     osd::DrawText(x + pad, y + pad, text, color, sc);
     if (hasUpdate) {
         osd::DrawText(x + pad, y + pad + lineH, update, cGold, sc);
@@ -1863,7 +1867,9 @@ float DrawImpl(unsigned W, unsigned H) {
         if (!g_open) return DrawCornerNote(W, H, holdNote, cGold);
     }
     if (!g_open) {
-        if (g_cfg.pauseHint == 2 || (g_cfg.pauseHint && g_paused)) {
+        const bool prompt = g_promptOn != 0;  // first-launch popup: it always shows the reminder it asks about
+        if (prompt) osd::DrawRect(0, 0, (float)W, (float)H, 0x8C000000);  // dim the game behind it (the reminder stays bright)
+        if (g_cfg.pauseHint == 2 || (g_cfg.pauseHint && g_paused) || prompt) {
             std::string s = "Mod menu: ";
             if (InputModality() == MOD_KEY && g_cfg.vk) s += g_cfg.keyName;
             else if (InputModality() != MOD_KEY && g_cfg.holdMask) {
@@ -1873,7 +1879,9 @@ float DrawImpl(unsigned W, unsigned H) {
                 else snprintf(b, sizeof(b), "%s", g_cfg.holdName);
                 s += b;
             } else s += GestureText();
-            return DrawCornerNote(W, H, s.c_str(), cWhite);
+            const float sc = DrawCornerNote(W, H, s.c_str(), cWhite);
+            if (prompt) DrawOverlayPrompt(W, H, t);
+            return sc;
         }
         return 0;
     }
