@@ -553,7 +553,7 @@ void Start(const StartInfo& info) {
         if (p) CloseHandle(p);
         LOG("PJ = %d (%s), journal folder %ls, max %d MB / %u PSOs, quiet %d ms, title gate %s; PJH = %d (%s, keep <= %u)", mode,
             mode == 1 ? "journal + title-screen prewarm" : "journal only", g_cfg.folder.c_str(), mb, kMaxRecords, g_cfg.quietMs,
-            g_cfg.known && g_cfg.base ? "G+58Ah" : "off (quiet time only)", pjh,
+            g_cfg.known && g_cfg.base ? "G+58Ah" : gamerva::IsDlc2() && g_cfg.base ? "G+58Ah once the device exists (by pattern)" : "off (quiet time only)", pjh,
             pjh == 1 ? "hand-over ON" : pjh == 2 ? "installed, switch OFF" : "off", g_cfg.keepMax);
     } else {
         HANDLE g = CreateThread(nullptr, 0, GateMain, nullptr, 0, nullptr);
@@ -563,7 +563,7 @@ void Start(const StartInfo& info) {
         LOG("PL = %d (%s), folder %ls, max %d MB, boot gate = the game's boot list returned (fallback quiet %d ms after >= %llu "
             "creates) + %s", pl,
             pl == 1 ? "boot pipeline library" : plWhy ? plWhy : "installed + off: boot-list timing only", g_cfg.folder.c_str(), plMb,
-            g_cfg.quietMs, (unsigned long long)g_cfg.gate.minCreates, g_cfg.known && g_cfg.base ? "G+58Ah clear" : "no title check");
+            g_cfg.quietMs, (unsigned long long)g_cfg.gate.minCreates, g_cfg.known && g_cfg.base ? "G+58Ah clear" : gamerva::IsDlc2() && g_cfg.base ? "G+58Ah clear once the device exists (by pattern)" : "no title check");
 }
 
 void OnDevice(void* device) {

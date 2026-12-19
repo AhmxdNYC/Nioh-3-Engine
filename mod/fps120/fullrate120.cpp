@@ -13,6 +13,8 @@
 
 namespace fullrate120 {
 namespace {
+// #anybuild: every source file whose fixed game addresses FullRate120 uses (gamerva::SitesOk)
+const char* const kAnyBuildFiles[] = {"fullrate120.cpp", "fullrate120.h", nullptr};
 bool g_installed = false;
 void (*g_logCadence)(const char* fmt, ...) = nullptr;
 
@@ -176,6 +178,7 @@ const char* StartCadence() {
     const uint8_t* const head[3] = {kHead86CC50, kHead27ECC0, kHead86CC38};
     const size_t headLen[3] = {sizeof kHead86CC50, sizeof kHead27ECC0, sizeof kHead86CC38};
     uintptr_t site[3];
+    if (!Grva(kModeGlobal) || !Grva(kFpsGlobal)) return "frame mode / frame timing global not found";  // ActiveNow reads both
     for (int i = 0; i < 3; ++i) {
         if (!Grva(kSiteCtx[i])) return "AI step site pattern not found";
         const uintptr_t c = g_base + Grva(kSiteCtx[i]);
@@ -231,11 +234,14 @@ void Start(const StartInfo& info) {
         info.log("FULLRATE120: off ([General] FullRate120 = 0) - the 120 fps cap keeps the game's half-rate mode");
         return;
     }
-    if (!info.knownBuild) {
-        info.log("FULLRATE120: not installed (v2.02 only)");
+    uint32_t miss = 0;
+    int nMiss = 0;
+    if (!gamerva::SitesOk(info.knownBuild, kAnyBuildFiles, &miss, &nMiss)) {  // #anybuild
+        info.log("FULLRATE120: not installed on this game build - %s", gamerva::SitesWhy(info.knownBuild, miss, nMiss));
         PSkip_UnknownBuild("EngineFix", "FullRate120", "FullRate120");  // #169438
         return;
     }
+    if (!info.knownBuild) info.log("FULLRATE120: other game build - SetFrameMode and the AI step found by pattern, checked byte by byte");
     if (!Grva(kSetFrameMode)) {
         info.log("FULLRATE120: not installed (SetFrameMode pattern not found)");
         PSkip_Off("EngineFix", "FULLRATE120", "FullRate120");  // #163749

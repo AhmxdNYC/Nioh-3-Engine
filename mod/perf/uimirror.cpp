@@ -190,11 +190,14 @@ bool Start(const StartInfo& info) {
     g_base = info.base;
     if (!g_log || !g_base || !info.iniPath) return false;
     if (GetPrivateProfileIntW(L"Debug", L"UiQuadMirror", 0, info.iniPath) != 1) return false;
-    if (!info.knownBuild) {
-        g_log("UQ UiQuadMirror: refused (unknown build; RVAs are v2.02)");
+    uint32_t miss = 0;
+    int nMiss = 0;
+    if (!gamerva::SitesOk(info.knownBuild, "uimirror.cpp", &miss, &nMiss)) {  // #anybuild
+        g_log("UQ UiQuadMirror: not started on this game build - %s", gamerva::SitesWhy(info.knownBuild, miss, nMiss));
         PSkip_UnknownBuild("EngineFix", "UQ UiQuadMirror", "UiQuadMirror");
         return false;
     }
+    if (!info.knownBuild) g_log("UQ UiQuadMirror: other game build - call sites found by pattern, each checked before it is retargeted");
     bool ok = CallsTo(kMapSite, kMap);
     for (uint32_t s : kUnmapSites) ok = ok && CallsTo(s, kUnmap);
     if (!ok) {
