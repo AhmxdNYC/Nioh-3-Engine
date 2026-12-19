@@ -7,7 +7,7 @@ constexpr int uRush = 980, uRushEdit = 981, uRushAdd = 982, uRushMods = 983;
 constexpr int kItRushStart = 0xF5000, kItRushPreset = 0xF5001, kItRushOverlay = 0xF5003, kItRushEnd = 0xF5004,
               kItRushEdit = 0xF5005, kItRushNow = 0xF5006, kItRushSummary = 0xF5007, kItRushClear = 0xF5008, kItRushAddOpen = 0xF5009,
               kItRushCopy = 0xF500A, kItRushClearList = 0xF500B, kItRushRoot = 0xF500C,
-              kItRushDiff = 0xF500D, kItRushModsOpen = 0xF500E, kItRushArena = 0xF500F, kItRushArenaBoss = 0xF5010;  // kItRushRoot: the standalone (F7) menu's first page
+              kItRushDiff = 0xF500D, kItRushModsOpen = 0xF500E, kItRushArenaBoss = 0xF5010;  // 0xF500F: the removed Arena mode row  // kItRushRoot: the standalone (F7) menu's first page
 constexpr int kItRushEntry = 0xF5100;   // + list index (the run's bosses before a start)
 constexpr int kItRushEdEntry = 0xF5200; // + custom list index (editor)
 constexpr int kItRushSplit = 0xF5300;   // + run entry index (running / last result)
@@ -38,8 +38,7 @@ bool RushItems(ItemAdd& add) {
         if (g_rush.Active()) {
             add(kItRushNow);
             add(kItRushEnd);
-            add(kItRushArena);
-            if (g_rushCfg.arena == brush::kArenaOne) add(kItRushArenaBoss);
+            add(kItRushArenaBoss);
             add(kItRushOverlay);
             add(kItRushDiff);
             add(kItRushModsOpen);
@@ -48,8 +47,7 @@ bool RushItems(ItemAdd& add) {
         } else {
             add(kItRushStart);
             add(kItRushPreset);
-            add(kItRushArena);
-            if (g_rushCfg.arena == brush::kArenaOne) add(kItRushArenaBoss);
+            add(kItRushArenaBoss);
             add(kItRushOverlay);
             add(kItRushEdit);
             add(kItRushDiff);
@@ -96,7 +94,7 @@ const char* RushGroup(int item) {
     }
     if (p == uRush) {
         if (item == kItRushNow || item == kItRushEnd || item == kItRushStart) return g_rush.Active() ? "Run in progress" : "Run";
-        if (item == kItRushPreset || item == kItRushArena || item == kItRushArenaBoss || item == kItRushOverlay || item == kItRushEdit) return "Settings";
+        if (item == kItRushPreset || item == kItRushArenaBoss || item == kItRushOverlay || item == kItRushEdit) return "Settings";
         if (item >= kItRushEntry && item < kItRushEntry + brush::kMaxEntries) return "Bosses in this run";
         if (item == kItRushSummary || item == kItRushClear || (item >= kItRushSplit && item < kItRushSplit + brush::kMaxEntries))
             return g_rush.Active() ? "Bosses" : "Last run";
@@ -117,13 +115,12 @@ bool RushRowText(int item, bool sel, const char* mk, char* out, size_t n, uint32
         snprintf(out, n, "%s Start: %s (%d boss%s)   A: start", mk, brush::PresetName(g_rushCfg.preset), (int)ids.size(), ids.size() == 1 ? "" : "es");
         c = sel ? cWhite : cGreen;
     } else if (item == kItRushPreset) snprintf(out, n, "%s Run: < %s >", mk, brush::PresetName(g_rushCfg.preset));
-    else if (item == kItRushArena)
-        snprintf(out, n, "%s Arena: < %s >%s", mk, brush::ArenaName(g_rushCfg.arena), g_rushCfg.arena != brush::kArenaOwn && !RushHereSupported() ? "   (needs a newer Nioh3Training: own arena)" : "");
     else if (item == kItRushArenaBoss) {
         const int ar = g_rushCfg.arenaBoss.empty() ? -1 : RushRowById(g_rushCfg.arenaBoss);
         const char* w = ar >= 0 ? RushArenaWhy(ar) : nullptr;
-        if (g_rushCfg.arenaBoss.empty()) snprintf(out, n, "%s   Run arena: < First boss's arena >", mk);
-        else snprintf(out, n, "%s   Run arena: < %s >%s", mk, RushNameOf(g_rushCfg.arenaBoss), ar < 0 ? "   (not in the catalogue: own arenas)" : w ? "   (no trip there now: own arenas)" : "");
+        const char* need = !RushHereSupported() ? "   (needs a newer Nioh3Training)" : "";
+        if (g_rushCfg.arenaBoss.empty()) snprintf(out, n, "%s Run arena: < First boss's arena >%s", mk, need);
+        else snprintf(out, n, "%s Run arena: < %s >%s", mk, RushNameOf(g_rushCfg.arenaBoss), *need ? need : ar < 0 ? "   (not in the catalogue)" : w ? "   (no trip there now)" : "");
     }
     else if (item == kItRushDiff) {
         snprintf(out, n, "%s Difficulty: < %s >%s", mk, brush::DiffName(g_rushCfg.difficulty), RushModsSupported() || g_rushCfg.difficulty == brush::kDiffDefault ? "" : "   (needs a newer Nioh3Training: runs stock)");
@@ -200,14 +197,13 @@ const char* RushFooter(int item) {
     if (!IsRushItem(item)) return nullptr;
     if (g_msg[0]) return g_msg;
     static char f[240];
-    if (item == kItRushStart) return "Fights every boss of the run in order, each with Boss Matches' Fight now. A kill moves on to the next boss after 4 s; a death ends the run. Solo, beaten bosses only.";
+    if (item == kItRushStart) return "Fights every boss of the run in order, all in the Run arena (you are sent there; each boss is summoned there). A kill moves on to the next boss after 4 s; a death ends the run. Solo, beaten bosses only.";
     if (item == kItRushPreset) return "Left / Right: Main story (prologue + story bosses), DLC bosses, Gauntlet (one per era), or your Custom run. Saved.";
     if (item == kItRushOverlay) return "Shows k/N, the run timer and the current boss's time under the left item HUD while a run is on. Saved.";
     if (item == kItRushEdit) return "Pick your own bosses and their order (up to 32). Saved beside the mod (Nioh3BossRematch_bossrush.txt).";
     if (item == kItRushNow) return "Run timer: from the start of the run. Each boss's time runs from the previous kill (loading included).";
     if (item == kItRushEnd) return "Stops the run here and shows the summary. You stay where you are (a boss already requested still loads).";
-    if (item == kItRushArena) return "Boss's own arena: each boss with Boss Matches' Fight now. One arena for the whole run: you are sent to the arena picked below, then every boss is summoned there (Training) once you are in it. A boss that cannot be summoned there fights in its own arena. Saved.";
-    if (item == kItRushArenaBoss) return "Left / Right: the arena for the whole run: the first boss's arena, or any boss arena Boss Matches can send you to without its boss ('Train in this arena'). Saved.";
+    if (item == kItRushArenaBoss) return "Every boss of the run is fought here. Left / Right: the first boss's arena, or any boss arena Boss Matches can send you to without its boss ('Train in this arena'). You are sent there, then each boss is summoned once you are in it. A failed trip or summon is tried once more, then the run ends. Saved.";
     if (item == kItRushDiff) return "Default = stock. Veteran / Demon / Nightmare: speed events, more health and damage, move cancelling (see Difficulty values). Saved.";
     if (item == kItRushModsOpen) return "Every Rush modifier value. Changing one makes the difficulty Custom. Only while a Boss Rush runs; stock again when it ends.";
     if (item >= kItRushMod && item < kItRushMod + brush::kModCount) {
@@ -277,12 +273,19 @@ int RushStart(int item) {
         entries.push_back(e);
     }
     if (entries.empty()) { snprintf(g_msg, sizeof g_msg, "None of the %d bosses can start now (%.150s).", (int)ids.size(), firstWhy.c_str()); g_confirm = -9; return 1; }
+    // the run's arena: every boss is fought there (the first boss's own Fight now reaches its arena; any other needs the trip)
+    const std::string arenaId = g_rushCfg.arenaBoss.empty() ? entries[0].id : g_rushCfg.arenaBoss;
+    const int arenaRow = RushRowById(arenaId);
+    const char* arenaWhy = !RushHereSupported() ? "Training's summon needs a newer Nioh3Training"
+                         : arenaRow < 0 ? "the run's arena is not in the boss catalogue"
+                         : arenaRow != entries[0].row ? RushArenaWhy(arenaRow) : nullptr;
+    if (arenaWhy) { snprintf(g_msg, sizeof g_msg, "Run arena %.60s: %.150s.", RushNameOf(arenaId), arenaWhy); g_confirm = -9; return 1; }
     if (g_confirm != item) {
         g_confirm = item;
         char skip[200] = "";
         if (skipped) snprintf(skip, sizeof skip, " %d skipped (%.120s%s).", skipped, firstWhy.c_str(), skipped > 1 ? ", ..." : "");
-        snprintf(g_msg, sizeof g_msg, "Start %s, %s, %s: %d boss%s.%s%s A death ends the run. A confirm / B back.", brush::PresetName(g_rushCfg.preset),
-                 brush::DiffName(g_rushCfg.difficulty), brush::ArenaName(g_rushCfg.arena), (int)entries.size(), entries.size() == 1 ? "" : "es", skip,
+        snprintf(g_msg, sizeof g_msg, "Start %s, %s, all in %.40s's arena: %d boss%s.%s%s A death ends the run. A confirm / B back.", brush::PresetName(g_rushCfg.preset),
+                 brush::DiffName(g_rushCfg.difficulty), g_rows[(size_t)arenaRow].name, (int)entries.size(), entries.size() == 1 ? "" : "es", skip,
                  g_rushCfg.difficulty != brush::kDiffDefault && !RushModsSupported() ? " Difficulty needs a newer Nioh3Training: stock." : "");
         return 1;
     }
@@ -293,15 +296,11 @@ int RushStart(int item) {
     g_rush.diff = brush::DiffName(g_rushCfg.difficulty);
     g_rushSeed = (uint32_t)Ms() * 2654435761u + 1;
     g_rushModsBoss = -1;
-    g_rushOwnOnly = -1;
     g_rushLastHere = false;
     g_rushTrip.on = false;
-    g_rushTripIdx = -1;
-    if (g_rushCfg.arena == brush::kArenaOne) {
-        const int ar = RushRunArenaRow();
-        const char* w = ar < 0 ? "not in the catalogue" : RushArenaWhy(ar);
-        Log("BossRush: one arena for the run: %s%s%s", ar >= 0 ? g_rows[(size_t)ar].id : g_rushCfg.arenaBoss.c_str(), w ? " - " : "", w ? w : "");
-    }
+    g_rushArenaFailIdx = -1;
+    g_rushArenaFails = 0;
+    Log("BossRush: every boss in %s's arena (%s)", g_rows[(size_t)arenaRow].name, g_rows[(size_t)arenaRow].id);
     g_rushDeathSeen = g_rushDeathCount.load();
     { const int ri = ReturnInfo(); g_rushRetPrev = ri > 0 ? ri : 0; }  // a defeated bit left from an earlier swap is not this run's win
     g_rushWait[0] = 0;
@@ -314,7 +313,7 @@ int RushAct(int item) {
     if (!IsRushItem(item)) return 0;
     RushLoad();
     if (item == kItRushStart) return RushStart(item);
-    if (item == kItRushPreset || item == kItRushArena || item == kItRushArenaBoss || item == kItRushOverlay || item == kItRushCopy) {
+    if (item == kItRushPreset || item == kItRushArenaBoss || item == kItRushOverlay || item == kItRushCopy) {
         if (item != kItRushCopy) { g_confirm = -9; RushChange(item, 0); return 1; }
         const auto src = brush::PresetIds(g_rushCopySrc, g_rows);
         if (g_rushCopySrc == brush::kCustom) { snprintf(g_msg, sizeof g_msg, "Pick a preset to copy (Left / Right)."); return 1; }
@@ -391,13 +390,6 @@ bool RushChange(int item, int dir) {
         g_confirm = -9;
         char w[64];
         snprintf(w, sizeof w, g_rush.Active() ? "Next run: %s (the running run keeps its bosses)." : "Run: %s.", brush::PresetName(g_rushCfg.preset));
-        RushSetMsgSaved(w);
-        return true;
-    }
-    if (item == kItRushArena) {
-        g_rushCfg.arena = (g_rushCfg.arena + (dir < 0 ? brush::kArenaCount - 1 : 1)) % brush::kArenaCount;
-        char w[96];
-        snprintf(w, sizeof w, "Arena: %s%s.", brush::ArenaName(g_rushCfg.arena), g_rush.Active() ? " (from the next boss)" : "");
         RushSetMsgSaved(w);
         return true;
     }

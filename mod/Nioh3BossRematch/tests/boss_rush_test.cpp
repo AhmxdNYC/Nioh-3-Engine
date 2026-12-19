@@ -241,27 +241,29 @@ int main(int argc, char** argv) {
         CHECK(LoadText("difficulty=impossible\n", junk) == false && junk.difficulty == kDiffDefault);
         CHECK(!strcmp(DiffName(kDiffNightmare), "Nightmare") && !strcmp(DiffKey(kDiffCustom), "custom"));
         Run rr; CHECK(rr.diff == "Default");
-        // arena: own (Fight now) or one arena for the whole run (trip there, then every boss summoned there); never where the player stands
-        CHECK(kArenaCount == 2 && !strcmp(ArenaName(kArenaOwn), "Boss's own arena") && !strcmp(ArenaName(kArenaOne), "One arena for the whole run"));
-        CHECK(!strcmp(ArenaKey(kArenaOne), "one") && !strcmp(ArenaKey(99), "own"));
-        CHECK(ArenaParse("own") == kArenaOwn && ArenaParse("one") == kArenaOne && ArenaParse("first") == kArenaOne && ArenaParse("here") == kArenaOwn && ArenaParse("moon") == -1);
-        Settings sa; CHECK(sa.arena == kArenaOwn && sa.arenaBoss.empty());
-        sa.arena = kArenaOne; sa.arenaBoss = "R1CBC"; Settings sb;
-        CHECK(LoadText(SaveText(sa), sb) && sb.arena == kArenaOne && sb.arenaBoss == "R1CBC");
-        Settings sc2; CHECK(LoadText("arena=moon\npreset=dlc\n", sc2) && sc2.arena == kArenaOwn);
-        Settings sh; CHECK(LoadText("arena=here\n", sh) && sh.arena == kArenaOwn);          // v2 "where I'm standing" was removed: own arena
-        Settings sf; CHECK(LoadText("arena=first\n", sf) && sf.arena == kArenaOne && sf.arenaBoss.empty());  // first boss's arena = one, default pick
-        Settings sx; CHECK(LoadText("arena=one\narena_boss=bad id\n", sx) && sx.arena == kArenaOne && sx.arenaBoss.empty());
-        // the step per boss: NextArenaStep(oneArena, ownOnly, summonOk, bossIsArena, inArena, travelTried, canTravel)
-        CHECK(NextArenaStep(false, false, true, false, true, false, true) == kStepOwn);    // own mode: never a summon, even in an arena
-        CHECK(NextArenaStep(true, false, true, false, false, false, true) == kStepTravel); // not there yet: the trip first
-        CHECK(NextArenaStep(true, false, true, false, true, false, true) == kStepSummon);  // verified in the arena: summon
-        CHECK(NextArenaStep(true, false, true, false, false, true, true) == kStepOwn);     // trip done but not there: own arena
-        CHECK(NextArenaStep(true, false, true, false, false, false, false) == kStepOwn);   // no trip possible: own arena
-        CHECK(NextArenaStep(true, false, true, true, false, false, true) == kStepOwn);     // the arena's own boss: its Fight now goes there
-        CHECK(NextArenaStep(true, false, true, true, true, false, true) == kStepSummon);   // ... or summoned when already there
-        CHECK(NextArenaStep(true, true, true, false, true, false, true) == kStepOwn);      // a refused summon: own arena
-        CHECK(NextArenaStep(true, false, false, false, true, false, true) == kStepOwn);    // Training cannot summon it: own arena
+        // arena: every boss in the one picked arena (no per-boss arena mode); old arena= values map to the picker
+        Settings sa; CHECK(sa.arenaBoss.empty());                                   // default: the first boss's arena
+        sa.arenaBoss = "R1CBC"; Settings sb;
+        CHECK(LoadText(SaveText(sa), sb) && sb.arenaBoss == "R1CBC" && SaveText(sa).find("\narena=") == std::string::npos);
+        for (const char* old : {"arena=own\n", "arena=here\n", "arena=first\n", "arena=one\n", "arena=moon\n"}) {
+            Settings so; CHECK(LoadText(old, so) && so.arenaBoss.empty());           // v2 modes: the picker's default (first boss's arena)
+        }
+        Settings sk; CHECK(LoadText("arena=own\narena_boss=R7B35\n", sk) && sk.arenaBoss == "R7B35");  // a v2 pick is kept
+        Settings sx; CHECK(LoadText("arena_boss=bad id\n", sx) == false && sx.arenaBoss.empty());
+        // the step per boss: NextArenaStep(fails, summonOk, bossIsArena, inArena, canTravel); never another arena
+        CHECK(kArenaTries == 2);
+        CHECK(NextArenaStep(0, true, false, false, true) == kStepTravel);    // not there yet: the trip first
+        CHECK(NextArenaStep(0, true, false, true, true) == kStepSummon);     // verified in the arena: summon
+        CHECK(NextArenaStep(1, true, false, false, true) == kStepTravel);    // one failed trip / mismatch: the retry
+        CHECK(NextArenaStep(2, true, false, false, true) == kStepFail);      // still failing: the run ends
+        CHECK(NextArenaStep(2, true, false, true, true) == kStepFail);
+        CHECK(NextArenaStep(0, true, false, false, false) == kStepFail);     // no way to reach the arena: ends (no own-arena fallback)
+        CHECK(NextArenaStep(0, true, true, false, false) == kStepFight);     // the arena's own boss: its Fight now lands there
+        CHECK(NextArenaStep(0, true, true, true, true) == kStepSummon);      // ... or summoned when already there
+        CHECK(NextArenaStep(0, false, false, true, true) == kStepBlocked);   // Training cannot summon it now: one failed attempt
+        CHECK(NextArenaStep(1, false, false, true, true) == kStepBlocked && NextArenaStep(2, false, false, true, true) == kStepFail);
+        CHECK(SummonFailText("Yamahime", "Takeda Shingen", "the trip was refused") == "Couldn't summon Yamahime in Takeda Shingen's arena (the trip was refused)");
+        CHECK(SummonFailText("A", "B", nullptr) == "Couldn't summon A in B's arena");
         // the location check: mission first, then trigger box / arena point / boss placement
         {
             rcore::Row ar; ar.missionId = 0x1234; ar.arenaOk = true; ar.arena[0] = 1000; ar.arena[1] = 0; ar.arena[2] = 1000;
@@ -299,16 +301,22 @@ int main(int argc, char** argv) {
         CHECK(pst.find("RushTick(0); return; }  // loading") != std::string::npos);  // loading = stock
         CHECK(tr.find("static int RushBossSpeedPct(void) { return g_rush_live ? N3RushClampSpeed((int)g_rush_pct) : 0; }") != std::string::npos);  // the hook clamps again
         CHECK(pst.find("const int rush = RushBossSpeedPct();") != std::string::npos);
-        // One arena: Training's own summon as a Boss Match, only with the player verified in the run's arena (also on the game thread right
-        // before the summon); the trip is the menu's 'Train in this arena' (g_arenaOnlyRow + Fight now); own arena on any refusal / mismatch
+        // the run's arena: Training's own summon as a Boss Match, only with the player verified there (also on the game thread right
+        // before the summon); the trip is the menu's 'Train in this arena' (g_arenaOnlyRow + Fight now); a failure is retried once, then
+        // the run ends with "Couldn't summon <boss> in <arena>" - never another arena
         const std::string game = slurp("../boss_rematch/bossrush/bossrush_game.h"), rem = slurp("../boss_rematch/rematch.cpp");
+        const std::string menu = slurp("../boss_rematch/menu/boss_rush_menu.h");
         CHECK(game.find("TrainingExport(\"Nioh3Training_Summon\")") != std::string::npos && game.find("SetPracticeNext(0);") < game.find("const int rc = sum(m);"));
         CHECK(game.find("if (!RushInArenaNow(ar, s)) { Refuse(") != std::string::npos && game.find("if (!RushInArenaNow(ar, s))") < game.find("const int rc = sum(m);"));
         CHECK(rem.find("else if (kind == kReqHere) ExecHere(row, s);") != std::string::npos);
         CHECK(rem.find("kind == kReqField || kind == kReqHere;") != std::string::npos);  // DLC lock applies to it too
         CHECK(drv.find("g_arenaOnlyRow.store(ar);  // the menu's 'Train in this arena' trip") < drv.find("Post(kReqFight, ar,"));
-        CHECK(drv.find("g_rushInArena.load() == 1, tried, !tripWhy)") != std::string::npos && drv.find("g_rushOwnOnly = r.cur;") != std::string::npos);
-        CHECK(drv.find("Where I") == std::string::npos && game.find("where you stand") == std::string::npos);
+        CHECK(drv.find("brush::NextArenaStep(g_rushArenaFails, !sumWhy, row == ar, g_rushInArena.load() == 1, !tripWhy)") != std::string::npos);
+        CHECK(drv.find("RushEnd(brush::kFailed, msg.c_str());") != std::string::npos && drv.find("brush::SummonFailText(boss, RushArenaName(), g_rushArenaWhy)") != std::string::npos);
+        CHECK(drv.find("if (RushArenaFail(r, now, why, 2000))") != std::string::npos);    // a refused summon: the retry path
+        CHECK(drv.find("RushArenaFail(r, now, brush::TripText(t), 0);") != std::string::npos);  // a failed trip / mismatch: the retry path
+        CHECK(drv.find("own arena") == std::string::npos && drv.find("g_rushOwnOnly") == std::string::npos && game.find("where you stand") == std::string::npos);
+        CHECK(menu.find("kItRushArena)") == std::string::npos && menu.find("add(kItRushArenaBoss);") != std::string::npos);  // only the picker
     }
     std::printf("boss rush: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;

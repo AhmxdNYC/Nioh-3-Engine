@@ -1,10 +1,10 @@
-// bossrush_arena_calc.h - Boss Rush arena: where each boss of a run is fought. A rush never runs where the player happens to stand: every
-// boss is fought in a boss arena Boss Matches travels to. Pure: Nioh3BossRematch/tests/boss_rush_test.cpp.
-//   Own (default): each boss in its own arena (Boss Matches' Fight now).
-//   One arena for the whole run: the player is sent to the picked arena with the existing 'Train in this arena' trip (Fight now with no
-//   boss), and every boss is summoned there with Training's summon (Nioh3Training_Summon), only once the player is verified in that
-//   arena (running mission + position). "First boss's arena" is this mode with the run's first boss's arena picked (the default pick).
-//   A failed trip, a location mismatch or a refused summon: that boss fights in its own arena.
+// bossrush_arena_calc.h - Boss Rush arena: every boss of a run is fought in the ONE arena the player picks (the "Run arena" row; default
+// = the run's first boss's arena). Pure: Nioh3BossRematch/tests/boss_rush_test.cpp.
+//   The player is sent there with the existing 'Train in this arena' trip (Fight now with no boss), and every boss is summoned there with
+//   Training's summon (Nioh3Training_Summon), only once the player is verified in that arena (running mission + position). The arena's
+//   own boss, with the player not there yet, is its own Fight now (which lands in that same arena).
+//   No fallback to a boss's own arena: a failed trip, a location mismatch or a refused summon is retried once (kArenaTries attempts per
+//   boss); then the run ends with "Couldn't summon <boss> in <arena>".
 #pragma once
 #include <cmath>
 #include <cstdint>
@@ -13,38 +13,27 @@
 
 namespace brush {
 
-enum ArenaMode : int { kArenaOwn = 0, kArenaOne = 1, kArenaCount = 2 };
-inline const char* ArenaName(int a) {
-    static const char* const n[kArenaCount] = {"Boss's own arena", "One arena for the whole run"};
-    return a >= 0 && a < kArenaCount ? n[a] : "?";
-}
-inline const char* ArenaKey(int a) {
-    static const char* const n[kArenaCount] = {"own", "one"};
-    return a >= 0 && a < kArenaCount ? n[a] : "own";
-}
-// the saved arena= value; v2 "first" = one arena (the first boss's), v2 "here" (where the player stands) was removed: own. -1 = unknown.
-inline int ArenaParse(const std::string& v) {
-    for (int a = 0; a < kArenaCount; ++a) if (v == ArenaKey(a)) return a;
-    if (v == "first") return kArenaOne;
-    if (v == "here") return kArenaOwn;
-    return -1;
-}
-
+constexpr int kArenaTries = 2;  // attempts per boss (the first + one retry)
 // What the driver does for the next boss of the run.
 enum ArenaStep : int {
-    kStepOwn = 0,     // Boss Matches' Fight now: the boss in its own arena
-    kStepSummon = 1,  // Training's summon: the player is verified in the run's arena
-    kStepTravel = 2,  // the 'Train in this arena' trip to the run's arena (no boss); the boss is summoned once the player is there
+    kStepFight = 0,    // the run arena's own boss, player not there yet: its Fight now (lands in the run's arena)
+    kStepSummon = 1,   // Training's summon: the player is verified in the run's arena
+    kStepTravel = 2,   // the 'Train in this arena' trip to the run's arena (no boss); the boss is summoned once the player is there
+    kStepBlocked = 3,  // in the arena but Training cannot summon this boss now: one failed attempt (the driver retries after a pause)
+    kStepFail = 4,     // out of attempts, or no way to reach the arena: the run ends
 };
-// oneArena: the mode is One and the run's arena resolved. ownOnly: this boss already fell back (refused summon). summonOk: Training's
-// summon exports are there and CanSummon accepts this boss. bossIsArena: the boss of the run's arena itself (its Fight now lands there).
-// inArena: the player is verified in the run's arena now. travelTried: the trip already ran for this boss. canTravel: Boss Matches can
-// make the trip to that arena.
-inline ArenaStep NextArenaStep(bool oneArena, bool ownOnly, bool summonOk, bool bossIsArena, bool inArena, bool travelTried, bool canTravel) {
-    if (!oneArena || ownOnly || !summonOk) return kStepOwn;
-    if (inArena) return kStepSummon;
-    if (bossIsArena || travelTried || !canTravel) return kStepOwn;  // its own Fight now goes there anyway / the trip failed / no trip
-    return kStepTravel;
+// fails: failed attempts for this boss. summonOk: Training's summon exports are there and CanSummon accepts this boss. bossIsArena:
+// the boss of the run's arena itself. inArena: the player is verified in the run's arena now. canTravel: Boss Matches can make the trip.
+inline ArenaStep NextArenaStep(int fails, bool summonOk, bool bossIsArena, bool inArena, bool canTravel) {
+    if (fails >= kArenaTries) return kStepFail;
+    if (!inArena) return bossIsArena ? kStepFight : canTravel ? kStepTravel : kStepFail;
+    return summonOk ? kStepSummon : kStepBlocked;
+}
+// the end-of-run message
+inline std::string SummonFailText(const std::string& boss, const std::string& arena, const char* why) {
+    std::string t = "Couldn't summon " + boss + " in " + arena + "'s arena";
+    if (why && *why) { t += " ("; t += why; t += ")"; }
+    return t;
 }
 
 // ---- is the player in this row's arena? (the running mission is the arena's mission, and the position is in its trigger box or

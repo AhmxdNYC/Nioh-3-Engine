@@ -22,10 +22,28 @@ static int g_ea_gt_log_set, g_ea_gt_log;
 static int g_ea_gt_all_set, g_ea_gt_all;
 static int g_ea_gt_inst_set;
 // Boss Rush move cancelling drives the existing [BossAI] AttackRecoveryPct decide-frame hook live and puts the ini value back after.
-// No new patch at game start: the hook is only in when AttackRecoveryPct != 100 already installed it (its own path, EaInstall), or
-// when the player opts in with [BossAI] RushMoveCancel = 1 (default 0: arm at stock). Exports by name: an older EnemyAI has none.
+// The hook is in when AttackRecoveryPct != 100 installed it (its own path, EaInstall), or [BossAI] RushMoveCancel = 1 (the default
+// below) arms the same hook at 100 at game start when Boss Rematch (Boss Rush) is installed. At 100 every patched load returns the
+// game's own value (boss_ai_cd_test "stock at 100"), and it only arms when all five sites match this build (3.00.01 / 3.00.02 checked);
+// otherwise one log line and nothing is patched. Exports by name: an older EnemyAI has none.
+#define N3_RUSH_MOVE_CANCEL_DEFAULT 1  /* [BossAI] RushMoveCancel when the ini has no value (0 = never arm at 100) */
 static int g_ea_rush_arm_set, g_ea_rush_arm;
 static int (*g_ea_rec_live)(int);
+// Boss Rematch installed: loaded already, or its file in the layout-2 Mods folder / the game root (it may load after Training)
+static int EaBossRematchPresent(void) {
+    if (GetModuleHandleA("Nioh3BossRematch.dll") || GetModuleHandleA("Nioh3BossRematch.asi")) return 1;
+    char root[MAX_PATH] = {0};
+    DWORD n = GetModuleFileNameA(NULL, root, MAX_PATH);
+    while (n && root[n - 1] != '\\') --n;
+    root[n] = 0;
+    static const char* const kRel[] = {"Mods\\BossRematch\\Nioh3BossRematch.dll", "Nioh3BossRematch.asi"};
+    for (int i = 0; i < 2; ++i) {
+        char f[MAX_PATH * 2];
+        snprintf(f, sizeof f, "%s%s", root, kRel[i]);
+        if (GetFileAttributesA(f) != INVALID_FILE_ATTRIBUTES) return 1;
+    }
+    return 0;
+}
 static void EaRushArmNow(void) {
     HMODULE m = GetModuleHandleW(L"Nioh3EnemyAI.dll");
     if (!m) return;
@@ -34,8 +52,9 @@ static void EaRushArmNow(void) {
     if (!arm || !g_ea_rec_live) { g_ea_rec_live = 0; Log("Boss Rush move cancelling: EnemyAI.dll too old (no live decide frame)"); return; }
     const int pct = g_ea_rec_set ? g_ea_rec_pct : 100;
     if (pct != 100) { Log("Boss Rush move cancelling: drives [BossAI] AttackRecoveryPct (hook installed by it at %d %%)", pct); return; }
-    if (!g_ea_rush_arm) { Log("Boss Rush move cancelling: off (AttackRecoveryPct 100 = hook not installed; [BossAI] RushMoveCancel = 1 arms it at stock)"); return; }
-    Log("Boss Rush move cancelling: AttackRecoveryPct hook %s", arm() ? "armed at stock by RushMoveCancel = 1 (stock until a rush runs)" : "not available (pattern mismatch, see AGGREA)");
+    if (!g_ea_rush_arm) { Log("Boss Rush move cancelling: off ([BossAI] RushMoveCancel = 0, AttackRecoveryPct 100 = hook not installed)"); return; }
+    if (!EaBossRematchPresent()) { Log("Boss Rush move cancelling: not armed (Boss Rematch is not installed)"); return; }
+    Log("Boss Rush move cancelling: AttackRecoveryPct hook %s", arm() ? "armed at 100 (stock: the game's own decide frame until a rush sets it)" : "not armed (sites do not match this build, see AGGREA; stock)");
 }
 // Boss Rush: the decide-frame pct while a rush runs, or the ini value (AttackRecoveryPct, 100 = stock) after it. 0 = not available.
 static int EaRecoveryLive(int pct) {

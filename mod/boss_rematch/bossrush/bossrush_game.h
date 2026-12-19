@@ -1,13 +1,12 @@
 // bossrush_game.h - Boss Rush, game-thread parts. Included by rematch.cpp just before TickRequests (it dispatches kReqHere).
-//   ExecHere        : arena "One arena for the whole run" = Training's own summon (Nioh3Training_Summon = TrainStart, the path
-//                     'Training here' uses) started as a Boss Match session (SetPracticeNext 0: no Practice dummy rules), only with the
-//                     player verified in the run's arena again right here (brush::InRunArena). Its win is Training's "boss defeated"
-//                     (ReturnInfo bit 2), which the driver already reads. The driver checks CanSummon and the location first and
-//                     falls back to the boss's own arena; a refusal here does the same (bossrush_driver.h).
+//   ExecHere        : the run's arena = Training's own summon (Nioh3Training_Summon = TrainStart, the path 'Training here' uses)
+//                     started as a Boss Match session (SetPracticeNext 0: no Practice dummy rules), only with the player verified in
+//                     the run's arena again right here (brush::InRunArena). Its win is Training's "boss defeated" (ReturnInfo bit 2),
+//                     which the driver already reads. A refusal is retried once by the driver, then the run ends (bossrush_driver.h).
 //   RushArenaTick   : samples "the player is in the run's arena" (running mission + position) every 250 ms for the driver.
 //   RushObserveTick : the death observer (passive player status read, the hosted transition cover's read; only when its anchors matched).
 void SetPracticeNext(int on);  // rematch.cpp (Nioh3Training_SetPracticeNext)
-std::atomic<int> g_rushArenaRow{-1};  // the run's arena (One arena mode, set by the driver); -1 = none
+std::atomic<int> g_rushArenaRow{-1};  // the run's arena (set by the driver while a run is on); -1 = none
 std::atomic<int> g_rushInArena{0};    // 1 = the player is in it (game thread, 250 ms)
 bool RushInArenaNow(int arenaRow, const Snap& s) {
     if (arenaRow < 0 || (size_t)arenaRow >= g_rows.size()) return false;

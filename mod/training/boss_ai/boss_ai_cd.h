@@ -655,17 +655,19 @@ static int EaInstallEx(int pct_ini, int arm) {
     InterlockedExchange(&g_ea_pct, pct);
     if (g_ea_state) return g_ea_state == 1;
     if (pct == 100 && !arm) { Log("AGGREA: off (AttackRecoveryPct 100 = stock decide frame row+0xEA)"); return 0; }
+    // Boss Rush arm at 100: a site that does not match this build skips it with the AGGREA log line only (no pattern-skip report)
+    const int stockArm = arm && pct == 100;
     static const uintptr_t kRva[3] = {0x48008D, 0x4800D4, 0x4801CC};
     uint8_t* site[3];
     for (int i = 0; i < 3; ++i) {
         site[i] = i == 0 ? (uint8_t*)(B + Grva(0x48008D)) : i == 1 ? (uint8_t*)(B + Grva(0x4800D4)) : (uint8_t*)(B + Grva(0x4801CC));
-        if (site[i] == (uint8_t*)B || memcmp(site[i], kEaLoad[i], 7)) { g_ea_state = -1; Log("AGGREA: load %zX mismatch, decide frame not scaled (pct=%d ignored)", (size_t)kRva[i], pct); PSkip_Off("Training", "AGGREA decide frame", "AttackRecoveryPct");  /* #163749 */ return 0; }
+        if (site[i] == (uint8_t*)B || memcmp(site[i], kEaLoad[i], 7)) { g_ea_state = -1; Log("AGGREA: load %zX mismatch, decide frame not scaled (pct=%d ignored)", (size_t)kRva[i], pct); if (!stockArm) PSkip_Off("Training", "AGGREA decide frame", "AttackRecoveryPct");  /* #163749 */ return 0; }
     }
     // TASK #153902: the two bit-19 tests (main row rdi, sub row rsi) report bit 19 for a fallback row; all five sites or nothing.
     uint8_t* bit[2] = {(uint8_t*)(B + Grva(0x480105)), (uint8_t*)(B + Grva(0x4801C2))};
     for (int i = 0; i < 2; ++i)
         if (bit[i] == (uint8_t*)B || memcmp(bit[i], kEaBit[i], 8)) {
-            g_ea_state = -1; Log("AGGREA: bit-19 test %s mismatch, decide frame not scaled (pct=%d ignored)", i ? "4801C2" : "480105", pct); PSkip_Off("Training", "AGGREA decide frame", "AttackRecoveryPct");  /* #163749 */ return 0;
+            g_ea_state = -1; Log("AGGREA: bit-19 test %s mismatch, decide frame not scaled (pct=%d ignored)", i ? "4801C2" : "480105", pct); if (!stockArm) PSkip_Off("Training", "AGGREA decide frame", "AttackRecoveryPct");  /* #163749 */ return 0;
         }
     uint8_t* st = 0;
     for (uintptr_t a = ((uintptr_t)site[0] - 0x70000000) & ~0xFFFFull; a < (uintptr_t)site[0] + 0x70000000 && !st; a += 0x10000)

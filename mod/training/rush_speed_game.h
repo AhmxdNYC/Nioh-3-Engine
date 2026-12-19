@@ -5,7 +5,7 @@
 //   damage : PstDmgScale (HP damage 329890) asks RushDmgOn() / RushDmgPct(): the player's hits on a rush boss x 100 / health %,
 //            a rush boss's hits on the player x damage %.
 //   cancel : the existing [BossAI] AttackRecoveryPct decide-frame hook (EnemyAI), set live with EaRecoveryLive while a rush runs and
-//            back to the ini value after. Only when that hook is in (AttackRecoveryPct != 100, or RushMoveCancel = 1); else stock.
+//            back to the ini value after. Only when that hook is in (AttackRecoveryPct != 100, or RushMoveCancel = 1 = default); else stock.
 // Boss Rematch sends the rush boss's config (Nioh3Training_RushSet) at the run start, per boss and every second; it lapses after
 // N3RUSH_LEASE_MS without a refresh. RushTick (game thread, PstTick 20 Hz) runs the event timer. Not live (no rush, no live boss slot,
 // loading) = stock: speed 100, damage 100, timer reset, decide frame back to the ini value.

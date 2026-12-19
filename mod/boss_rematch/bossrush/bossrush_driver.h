@@ -1,12 +1,13 @@
-// bossrush_driver.h - Boss Rush driver (UI worker, GateReqTick ~33 ms): requests each boss with the existing Boss Matches Fight now
-// (Post kReqFight), or for One arena: the existing 'Train in this arena' trip there (Post kReqFight + g_arenaOnlyRow), then Training's
-// summon (Post kReqHere) once the player is verified in that arena. Only when the menu's own gates are clear; never writes game memory.
+// bossrush_driver.h - Boss Rush driver (UI worker, GateReqTick ~33 ms): every boss in the run's one arena: the existing 'Train in this
+// arena' trip there (Post kReqFight + g_arenaOnlyRow), then Training's summon (Post kReqHere) once the player is verified in that arena
+// (the arena's own boss, player not there yet: its Fight now). A failure is retried once, then the run ends; no other arena. Only when the menu's own gates are clear; never writes game memory.
 // Wins: BossBattleModeEnd (fight::g_ends) or Training's "boss defeated" bit; deaths: bossrush_game.h (game thread); a death ends the run.
 // Included by rematch.cpp inside its UI namespace (with the other bossrush_*.h, before menu/boss_rush_menu.h).
 // ---- the driver (UI worker) ----
-// One arena: the trip to the run's arena (driver)
+// the trip to the run's arena
 brush::Trip g_rushTrip;
-int g_rushTripIdx = -1;       // run index the trip already ran for (a failed trip: that boss fights in its own arena)
+int g_rushArenaFailIdx = -1, g_rushArenaFails = 0;  // failed attempts (trip / location / summon) for run index g_rushArenaFailIdx
+char g_rushArenaWhy[120] = "";                      // the last failure
 uint32_t g_rushTripRefusals0 = 0;
 bool g_rushTripLeft = false;  // Fight now left its "in the arena" state after the trip was posted (so a stale pass is not the arrival)
 void RushPublish(uint64_t now) {
@@ -65,33 +66,55 @@ void RushEnd(brush::Outcome o, const char* why) {
     else ToastF(o == brush::kCleared ? cGreen : cOrange, 10000, "Boss Rush %s (%s): %d/%d in %s (%s)", brush::OutcomeText(o), g_rush.diff.c_str(), g_rush.Cleared(), g_rush.Total(),
            brush::TimeText(g_rush.Elapsed(now), a, sizeof a), why ? why : "");
 }
-// Post the current boss: in its own arena (Fight now), with Training's summon in the run's arena (One arena, the player verified there),
-// or first the trip to the run's arena. 1 = the boss was requested, 2 = the trip was requested, 0 + why = the run cannot go on.
+const char* RushArenaName() { const int ar = RushRunArenaRow(); return ar >= 0 ? g_rows[(size_t)ar].name : "?"; }
+void RushArenaFailsFor(int idx) { if (g_rushArenaFailIdx != idx) { g_rushArenaFailIdx = idx; g_rushArenaFails = 0; g_rushArenaWhy[0] = 0; } }
+// one failed attempt for the current boss (trip, location, refused summon): retried once after delayMs, then the run ends with
+// "Couldn't summon <boss> in <arena>'s arena (why)". true = the run ended.
+bool RushArenaFail(brush::Run& r, uint64_t now, const char* why, uint64_t delayMs) {
+    RushArenaFailsFor(r.cur);
+    ++g_rushArenaFails;
+    snprintf(g_rushArenaWhy, sizeof g_rushArenaWhy, "%s", why ? why : "?");
+    const std::string& boss = r.e[(size_t)r.cur].name;
+    Log("BossRush: %s in %s's arena failed (attempt %d/%d): %s", boss.c_str(), RushArenaName(), g_rushArenaFails, brush::kArenaTries, g_rushArenaWhy);
+    g_rushLastHere = false;
+    r.phase = brush::kQueued;
+    if (g_rushArenaFails >= brush::kArenaTries) {
+        const std::string msg = brush::SummonFailText(boss, RushArenaName(), g_rushArenaWhy);
+        RushEnd(brush::kFailed, msg.c_str());
+        return true;
+    }
+    ToastF(cOrange, 5000, "Boss Rush: %s in %s's arena: %s. Trying again.", boss.c_str(), RushArenaName(), g_rushArenaWhy);
+    r.readyAt = now + delayMs;
+    return false;
+}
+// Post the current boss in the run's arena: Training's summon with the player verified there, the arena's own boss by its Fight now
+// (it lands there), or first the trip there. 1 = the boss was requested, 2 = the trip was requested, 3 = blocked (why: one failed
+// attempt), 0 + why = the run cannot go on.
 int RushPostCurrent(char* why, size_t n) {
     brush::Entry& e = g_rush.e[(size_t)g_rush.cur];
     const int row = RushRowById(e.id);  // the catalogue is fixed for the session; the id is re-checked all the same
     if (const char* w = RushRowWhy(row)) { snprintf(why, n, "%s: %s", e.name.c_str(), w); return 0; }
     e.row = row;
+    const int ar = RushRunArenaRow();
+    if (ar < 0) { snprintf(why, n, "the run's arena (%s) is not in the boss catalogue", g_rushCfg.arenaBoss.c_str()); return 0; }
+    RushArenaFailsFor(g_rush.cur);
     SetPracticeNext(0);
     g_arenaOnlyRow.store(-1);
     g_rushRefusals0 = g_refusals.load();
     g_rushStarts0 = g_fightStarts.load();
     g_rushFights0 = fight::g_fights;
-    const int ar = RushRunArenaRow();
-    const bool one = ar >= 0, ownOnly = g_rushOwnOnly == g_rush.cur, tried = g_rushTripIdx == g_rush.cur;
-    const char* sumWhy = one ? RushHereWhy(row) : nullptr;
-    const char* tripWhy = one ? RushArenaWhy(ar) : nullptr;
-    const brush::ArenaStep step = brush::NextArenaStep(one, ownOnly, !sumWhy, row == ar, g_rushInArena.load() == 1, tried, !tripWhy);
-    if (one && step == brush::kStepOwn && !ownOnly && row != ar) {  // the run's arena cannot host this boss now: say why, own arena
-        const char* w = sumWhy ? sumWhy : tried ? "you are not in the run's arena" : tripWhy;
-        ToastF(cOrange, 5000, "Boss Rush arena: %s (%s). It fights in its own arena.", e.name.c_str(), w ? w : "?");
-        Log("BossRush: %s not in the run's arena %s (%s): own arena", e.name.c_str(), g_rows[(size_t)ar].id, w ? w : "?");
+    const char* sumWhy = RushHereWhy(row);
+    const char* tripWhy = RushArenaWhy(ar);
+    const brush::ArenaStep step = brush::NextArenaStep(g_rushArenaFails, !sumWhy, row == ar, g_rushInArena.load() == 1, !tripWhy);
+    if (step == brush::kStepFail) {
+        snprintf(why, n, "%s", brush::SummonFailText(e.name, g_rows[(size_t)ar].name, g_rushArenaFails ? g_rushArenaWhy : tripWhy).c_str());
+        return 0;
     }
+    if (step == brush::kStepBlocked) { snprintf(why, n, "%s", sumWhy ? sumWhy : "Training cannot summon it"); return 3; }
     if (step == brush::kStepTravel) {
         g_arenaOnlyRow.store(ar);  // the menu's 'Train in this arena' trip: Fight now with no boss
         if (!Post(kReqFight, ar, "Boss Rush (to the run's arena)")) { g_arenaOnlyRow.store(-1); snprintf(why, n, "%s: trip request refused", g_rows[(size_t)ar].name); return 0; }
         g_rushTrip.Start(Ms());
-        g_rushTripIdx = g_rush.cur;
         g_rushTripRefusals0 = g_refusals.load();
         g_rushTripLeft = false;
         return 2;
@@ -102,21 +125,17 @@ int RushPostCurrent(char* why, size_t n) {
     g_rushWin.Arm(fight::g_ends);
     return 1;
 }
-// One arena: follow the trip; when it ends (arrived, refused, ended elsewhere, timed out) the next post decides: the summon there only
-// with the player verified in the arena, else the boss's own arena.
+// follow the trip to the run's arena; arrived = the next post summons there; refused / ended elsewhere / timed out = one failed attempt
 void RushTripTick(brush::Run& r, uint64_t now) {
     const int fn = g_fn.load();
     if (fn != kFnPass) g_rushTripLeft = true;
     const bool done = g_rushTripLeft && fn == kFnPass && g_fightArenaOnly;
     const brush::TripResult t = g_rushTrip.Step(g_refusals.load() != g_rushTripRefusals0, g_rushInArena.load() == 1, done, now);
-    const int ar = RushRunArenaRow();
-    const char* an = ar >= 0 ? g_rows[(size_t)ar].name : "?";
-    if (t == brush::kTripWait) { snprintf(g_rushWait, sizeof g_rushWait, "travelling to %.60s's arena", an); return; }
+    if (t == brush::kTripWait) { snprintf(g_rushWait, sizeof g_rushWait, "travelling to %.60s's arena", RushArenaName()); return; }
     g_rushWait[0] = 0;
-    Log("BossRush: trip to %s's arena: %s", an, brush::TripText(t));
-    if (t != brush::kTripArrived)
-        ToastF(cOrange, 5000, "Boss Rush arena: %s's arena (%s). %s fights in its own arena.", an, brush::TripText(t), r.e[(size_t)r.cur].name.c_str());
-    r.readyAt = now;
+    Log("BossRush: trip to %s's arena: %s", RushArenaName(), brush::TripText(t));
+    if (t == brush::kTripArrived) { r.readyAt = now; return; }
+    RushArenaFail(r, now, brush::TripText(t), 0);
 }
 void RushTickImpl() {
     const uint64_t now = Ms();
@@ -147,7 +166,8 @@ void RushTickImpl() {
                 g_rushWait[0] = 0;
                 const int rc = RushPostCurrent(why, sizeof why);
                 if (!rc) { RushEnd(brush::kFailed, why); RushPublish(now); return; }
-                if (rc == 2) Log("BossRush: %d/%d %s: travelling to the run's arena first", r.cur + 1, r.Total(), r.e[(size_t)r.cur].name.c_str());
+                if (rc == 3) { if (RushArenaFail(r, now, why, 3000)) { RushPublish(now); return; } }
+                else if (rc == 2) Log("BossRush: %d/%d %s: travelling to the run's arena first", r.cur + 1, r.Total(), r.e[(size_t)r.cur].name.c_str());
                 else {
                     brush::Posted(r, now);
                     Log("BossRush: %d/%d %s requested (%s)", r.cur + 1, r.Total(), r.e[(size_t)r.cur].name.c_str(), g_rushLastHere ? "summon in the run's arena" : "Fight now");
@@ -155,23 +175,12 @@ void RushTickImpl() {
             }
         }
     } else if (r.phase == brush::kStarting) {
-        if (g_refusals.load() != g_rushRefusals0 && g_rushLastHere) {  // the summon was refused: the same boss again, in its own arena
+        if (g_refusals.load() != g_rushRefusals0) {  // the summon (or the arena boss's Fight now) was refused: retried once, then the run ends
+            char why[120];
             AcquireSRWLockShared(&g_lock);
-            Log("BossRush: summon in the run's arena refused for %s (%s): its own arena instead", r.e[(size_t)r.cur].name.c_str(), g_last);
+            snprintf(why, sizeof why, "%s", g_last);
             ReleaseSRWLockShared(&g_lock);
-            ToastF(cOrange, 5000, "Boss Rush arena: %s could not be summoned in the run's arena. It fights in its own arena.", r.e[(size_t)r.cur].name.c_str());
-            g_rushOwnOnly = r.cur;
-            g_rushLastHere = false;
-            r.phase = brush::kQueued;
-            r.readyAt = now;
-        } else if (g_refusals.load() != g_rushRefusals0) {
-            char why[200];
-            AcquireSRWLockShared(&g_lock);
-            snprintf(why, sizeof why, "%s: %s", r.e[(size_t)r.cur].name.c_str(), g_last);
-            ReleaseSRWLockShared(&g_lock);
-            RushEnd(brush::kFailed, why);
-            RushPublish(now);
-            return;
+            if (RushArenaFail(r, now, why, 2000)) { RushPublish(now); return; }
         }
         if (g_fightStarts.load() != g_rushStarts0 || fight::g_fights != g_rushFights0) { brush::Started(r); Log("BossRush: %s started", r.e[(size_t)r.cur].name.c_str()); }
         else if (brush::StartTimedOut(r, now)) { RushEnd(brush::kFailed, "the boss did not start within 2 minutes"); RushPublish(now); return; }

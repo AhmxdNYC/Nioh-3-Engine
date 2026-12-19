@@ -73,12 +73,12 @@ const char* RushArenaWhy(int row) {
     if (g_status[(size_t)row].load() != 2 && !g_clearGuardOk) return "progress protection unavailable";
     return nullptr;
 }
-// the run's arena row (One arena mode): the picked boss's arena, or the run's first boss's; -1 = own arenas
+// the run's arena row: the picked boss's arena, or the run's first boss's; -1 = unknown (the run cannot go on)
 int RushRunArenaRow() {
-    if (g_rushCfg.arena != brush::kArenaOne || g_rush.e.empty()) return -1;
+    if (g_rush.e.empty()) return -1;
     return g_rushCfg.arenaBoss.empty() ? RushRowById(g_rush.e[0].id) : RushRowById(g_rushCfg.arenaBoss);
 }
-// the boss arenas the One arena picker offers (catalogue order): every row Boss Matches can travel to
+// the boss arenas the Run arena picker offers (catalogue order): every row Boss Matches can travel to
 std::vector<int> RushArenaRows() {
     std::vector<int> v;
     for (size_t i = 0; i < g_rows.size(); ++i) if (!RushArenaWhy((int)i)) v.push_back((int)i);
