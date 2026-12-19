@@ -19,6 +19,7 @@
 
 #include <cstdarg>
 #include <cstdlib>
+#include <string>
 #include <vector>
 
 using namespace zinfl;
@@ -233,6 +234,12 @@ int main(int argc, char** argv) {
     }
     g_log = &Log;
     g_base = (uintptr_t)img;
+    {  // #load-opt: the verify line's us/chunk and the stats path need the QPC scale (Start sets it in the game)
+        LARGE_INTEGER fq3;
+        QueryPerformanceFrequency(&fq3);
+        g_qpcSec = 1.0 / (double)fq3.QuadPart;
+        g_stLastQpc.store(Qpc());
+    }
     g_mode = 1;
     g_repl[0] = g_repl[2] = true;
     CHECK(Replacement(1) == nullptr, "324D064 must never be replaced");
@@ -311,6 +318,112 @@ int main(int argc, char** argv) {
     }
     CHECK(badT == 0, "threads: %lu wrong results", badT);
     printf("4. 4 threads x 3 passes: %lu wrong\n", badT);
+
+    // 5. #load-opt DLC2 body check: displacement-masked bytes (any displacement passes, any other byte fails), the _C
+    //    checksum-call target, the stats line, and Start on another build with bytes that match nothing
+    {
+        uint32_t rs = 0x5EED;
+        auto rnd = [&rs]() { rs = rs * 1103515245u + 12345u; return (uint8_t)(rs >> 16); };
+        auto fill = [&](uint8_t* at, const Body& b, std::vector<int>* lits) {  // pattern bytes, random displacements
+            uint32_t i = 0;
+            for (const char* c = b.dlc2; *c;) {
+                if (*c == ' ') { ++c; continue; }
+                if (c[0] == '?') at[i] = rnd();
+                else { at[i] = (uint8_t)strtoul(std::string(c, 2).c_str(), nullptr, 16); if (lits) lits->push_back((int)i); }
+                ++i;
+                c += 2;
+            }
+            return i;
+        };
+        const Body* bodies[3] = {&kWrapA, &kWrapC, &kSumC};
+        int lenOk = 0, flipFail = 0, flips = 0;
+        for (const Body* b : bodies) {
+            std::vector<uint8_t> buf(b->len + 16);
+            std::vector<int> lits;
+            const uint32_t n = fill(buf.data(), *b, &lits);
+            lenOk += n == b->len;
+            CHECK(MaskedOk(buf.data(), b->len, b->dlc2), "masked body %X must match its own pattern", b->rva);
+            for (int k = 0; k < 4; ++k) {  // other displacement values still match
+                fill(buf.data(), *b, nullptr);
+                CHECK(MaskedOk(buf.data(), b->len, b->dlc2), "masked body %X with other displacements", b->rva);
+            }
+            for (int k = 0; k < 64; ++k) {  // any literal byte changed -> no match
+                const int at = lits[(size_t)rnd() * lits.size() / 256];
+                buf[at] ^= (uint8_t)(1 + (rnd() % 255));
+                ++flips;
+                flipFail += !MaskedOk(buf.data(), b->len, b->dlc2);
+                fill(buf.data(), *b, nullptr);
+            }
+            CHECK(!MaskedOk(buf.data(), b->len - 1, b->dlc2) && !MaskedOk(buf.data(), b->len + 1, b->dlc2),
+                  "masked body %X: a length other than the pattern's must fail", b->rva);
+        }
+        CHECK(lenOk == 3, "DLC2 patterns: %d/3 have exactly the body length", lenOk);
+        CHECK(flipFail == flips, "literal byte flips caught %d/%d", flipFail, flips);
+        CHECK(!MaskedOk((const uint8_t*)"\x40\x55", 2, "40 5") && !MaskedOk((const uint8_t*)"\x40\x55", 2, "40 G5") &&
+                  !MaskedOk((const uint8_t*)"\x40\x55", 2, nullptr),
+              "malformed patterns must fail");
+
+        // the bodies at their RVAs in a fake image (Grva is the identity in tests), _C's E8 at +B1h -> kSumC
+        const size_t span2 = 0xA34900;
+        uint8_t* im = (uint8_t*)VirtualAlloc(nullptr, span2, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+        CHECK(im != nullptr, "VirtualAlloc 2");
+        if (im) {
+            const uintptr_t saveBase = g_base;
+            g_base = (uintptr_t)im;
+            for (const Body* b : bodies) fill(im + b->rva, *b, nullptr);
+            int32_t rel = (int32_t)(kSumC.rva - (kWrapC.rva + kWrapCSumCall + 5));
+            memcpy(im + kWrapC.rva + kWrapCSumCall + 1, &rel, 4);
+            CHECK(im[kWrapC.rva + kWrapCSumCall] == 0xE8, "_C +B1h is an E8 in the pattern");
+            CHECK(BodyMatch(kWrapA) == 2 && BodyMatch(kWrapC) == 2 && BodyMatch(kSumC) == 2, "masked bodies -> BodyMatch 2");
+            CHECK(WrapCSumCallOk(), "_C checksum call reaches kSumC");
+            rel += 16;
+            memcpy(im + kWrapC.rva + kWrapCSumCall + 1, &rel, 4);
+            CHECK(!WrapCSumCallOk() && BodyMatch(kWrapC) == 2, "_C checksum call elsewhere: body still matches, call check fails");
+            im[kWrapA.rva + 1] ^= 0x10;  // push rbp -> another opcode
+            CHECK(BodyMatch(kWrapA) == 0, "a changed literal byte in 420654 -> BodyMatch 0");
+            // Start on another build: Inflate = 1 in a temp ini, bodies match nothing -> refused, nothing patched
+            memset(im + kWrapA.rva, 0xCC, kWrapA.len);
+            memset(im + kWrapC.rva, 0xCC, kWrapC.len);
+            wchar_t tmp[MAX_PATH], ini[MAX_PATH];
+            GetTempPathW(MAX_PATH, tmp);
+            swprintf(ini, MAX_PATH, L"%lszinflate_test_%lu.ini", tmp, GetCurrentProcessId());
+            WritePrivateProfileStringW(L"Patches", L"Inflate", L"1", ini);
+            ioctx::Ctx si;
+            si.log = &Log;
+            si.base = (uintptr_t)im;
+            si.knownBuild = false;
+            si.iniPath = ini;
+            const int before = g_logLines;
+            const bool started = Start(si, nullptr);
+            CHECK(!started && g_mode == 0 && !Replacement(0) && !Replacement(2) && g_logLines == before + 1,
+                  "other build with foreign wrapper bytes: Start must refuse with one line");
+            DeleteFileW(ini);
+            g_base = saveBase;
+            VirtualFree(im, 0, MEM_RELEASE);
+        }
+
+        // stats line: at most one per kStatsSec, only with >= kStatsMinChunks new chunks
+        LARGE_INTEGER fq2;
+        QueryPerformanceFrequency(&fq2);
+        g_qpcSec = 1.0 / (double)fq2.QuadPart;
+        g_log = &Log;
+        const uint64_t now = Qpc(), tick11 = (uint64_t)(11.0 / g_qpcSec);
+        g_stLastQpc.store(now - tick11);
+        g_stLogChunks.store(g_stChunks.load());
+        int l0 = g_logLines;
+        g_stChunks.fetch_add(kStatsMinChunks - 1);
+        StatsMaybeLog(now);
+        CHECK(g_logLines == l0, "stats: fewer than kStatsMinChunks new chunks -> no line");
+        g_stChunks.fetch_add(1);
+        g_stTicks.fetch_add((uint64_t)(0.5 / g_qpcSec));
+        StatsMaybeLog(now);
+        CHECK(g_logLines == l0 + 1, "stats: 11 s and kStatsMinChunks chunks -> one line");
+        g_stChunks.fetch_add(kStatsMinChunks * 4);
+        StatsMaybeLog(now + 1);
+        CHECK(g_logLines == l0 + 1, "stats: a second line inside kStatsSec must not come");
+        printf("5. DLC2 masked bodies: %d/3 lengths, %d/%d literal flips caught, _C call target checked, foreign bytes refused; stats line gated\n",
+               lenOk, flipFail, flips);
+    }
 
     printf(g_fail ? "ZINFLATE TEST: %d FAILED\n" : "ZINFLATE TEST: ALL PASSED\n", g_fail);
     return g_fail ? 1 : 0;

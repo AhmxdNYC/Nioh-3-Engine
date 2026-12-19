@@ -19,10 +19,10 @@ struct StartInfo {
     void (*log)(const char* fmt, ...) = nullptr;
     const wchar_t* iniPath = nullptr;
     uintptr_t base = 0;       // Nioh3.exe image base
-    bool knownBuild = false;  // v2.02 only
+    bool knownBuild = false;  // game 3.00.02; any other DLC2 build passes too (#anybuild, gamerva::SitesOk)
 };
 
-// Reads [Debug] FnProbe*. When FnProbe != 0 and the build is known: installs the hooks and starts the report thread.
+// Reads [Debug] FnProbe*. When FnProbe != 0 on a DLC2-layout build: installs the hooks and starts the report thread.
 bool Start(const StartInfo& info);
 
 }  // namespace fnprobe

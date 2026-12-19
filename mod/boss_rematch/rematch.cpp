@@ -653,6 +653,7 @@ int CallOpenReplay() {
     const int busy = ReplayMenuBusy();
     if (busy < 0) return -busy;
     if (busy) return 4;
+    if (!F_OPENREPLAY) return 5;  // #anybuild: site not resolved on this build - no call
     __try {
         ((void (*)(uint64_t, uint32_t, uint8_t))F_OPENREPLAY)(0, 0, 6);
         return 0;
@@ -661,6 +662,7 @@ int CallOpenReplay() {
     }
 }
 bool CallCleared(uint64_t db, uint32_t id, uint8_t& out) {
+    if (!F_CLEARED) return false;  // #anybuild: site not resolved on this build - no call
     __try {
         out = (uint8_t)(((uint64_t(*)(uint64_t, uint32_t))F_CLEARED)(db, id) & 0xFF);
         return true;
@@ -671,6 +673,7 @@ bool CallCleared(uint64_t db, uint32_t id, uint8_t& out) {
 // start = 0: the mission's default start point (the shrine replay); else the start point the request carries in +0xC (Fight now)
 int CallRequestById(uint16_t id, uint8_t slot, uint32_t start) {
     alignas(16) uint32_t p[8] = {0x101, 0x1000000, 0x10100, 0, 0, 0, 0, 0};  // movaps [r9] (2239660): 16-byte aligned
+    if (!F_REQBYID) return 1;  // #anybuild: site not resolved on this build - no call
     __try {
         ((void (*)(uint32_t, uint8_t, uint32_t, const uint32_t*))F_REQBYID)(id, slot, start, p);
         return 0;
@@ -708,7 +711,7 @@ bool LvSyncSiteOk() {
     const uint32_t clear = gamerva::g_resolve(kClearDbGlobal);
     uint8_t b[18] = {};
     if (!store || store != Grva(kLvSyncStore) || !clear || clear != Grva(kClearDbGlobal) ||
-        !Copy(b, g_img.base + Grva(kLvSyncStore), sizeof b) || b[0] != 0x48 || b[1] != 0x8B || b[2] != 0x05 ||
+        !Copy(b, GameAt(Grva(kLvSyncStore)), sizeof b) || b[0] != 0x48 || b[1] != 0x8B || b[2] != 0x05 ||
         b[7] != 0x48 || b[8] != 0x8B || b[9] != 0x48 || b[11] != 0x44 || b[12] != 0x88 || (b[13] & 0xC7) != 0x81) {
         LvSyncMiss();
         return false;
@@ -794,8 +797,8 @@ int CallLoadingScreenEnd() {
         return 3;
     }
     __try {
-        ((void (*)())(g_img.base + Grva(0x3B1B6C)))();
-        ((void (*)(uint32_t, float, float))(g_img.base + Grva(0x345508)))(0, 30.0f, 0.0f);
+        ((void (*)())(GameAt(Grva(0x3B1B6C))))();
+        ((void (*)(uint32_t, float, float))(GameAt(Grva(0x345508))))(0, 30.0f, 0.0f);
         return 0;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return 1;
@@ -804,7 +807,7 @@ int CallLoadingScreenEnd() {
 int StageWorld(int* stage) {  // StageMgr [45B9E58]: +0x500 current world, +0x889 streamer state (5 = ready), as Nioh3Training CurWorld/StageState
     uint64_t sm = 0;
     uint8_t w = 0, st = 0;
-    if (!g_img.base || !Rd(g_img.base + Grva(0x45B9E58), sm) || !sm || !Rd(sm + 0x500, w) || !Rd(sm + 0x889, st)) { *stage = -1; return -1; }
+    if (!g_img.base || !Rd(GameAt(Grva(0x45B9E58)), sm) || !sm || !Rd(sm + 0x500, w) || !Rd(sm + 0x889, st)) { *stage = -1; return -1; }
     *stage = st;
     return w;
 }
@@ -814,6 +817,7 @@ int CallEmakiRequest(uint64_t ref, const uint8_t* key12, uint32_t start) {
     alignas(16) uint32_t p[8] = {0x101, 0x1000000, 0x10100, 0, 0, 0, 0, 0};  // movaps [params] (10DC0CD): 16-byte aligned
     alignas(16) uint8_t k[16] = {};
     memcpy(k, key12, 12);
+    if (!F_EMAKIREQ) return 1;  // #anybuild: site not resolved on this build - no call
     __try {
         ((void (*)(uint64_t, const uint8_t*, uint32_t, const uint32_t*))F_EMAKIREQ)(ref, k, start, p);
         return 0;
@@ -840,6 +844,7 @@ int CallWarp(float x, float y, float z, float yawDeg) {
     if (!ch) return 1;
     alignas(16) float pos[4] = {x, y, z, 1.0f};
     g_warpStep = 0;
+    if (!F_SETPOSYAW || !F_ACTORSYNC || !F_POSNOTIFY || !F_SCENEPOS || !F_STAGEPATH || !G_CH || !G_SCENE) return 2;  // #anybuild: site not resolved on this build - no call
     __try {
         g_warpStep = 1;
         ((void (*)(uint64_t, const float*, float))F_SETPOSYAW)(ch, pos, yawDeg);
@@ -933,6 +938,7 @@ bool ResolveSpawn(const char** why) {
     return true;
 }
 uint64_t CallWpFind(uint32_t id) {  // WarpPointFind 137DCC: a pure lookup in the point-set registry, 0 when not loaded
+    if (!F_WPFIND) return 0;  // #anybuild: site not resolved on this build - no call
     __try {
         return ((uint64_t (*)(uint32_t))F_WPFIND)(id);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -2257,12 +2263,14 @@ void ExecScrollGive() {
     const uint16_t lv = (uint16_t)g_scGiveLevel.load();
     const uint8_t b0f = (uint8_t)g_scGiveB0f.load();
     int rc = 0;
+    const uint64_t descFn = GameAt(Grva(0x54CCD0)), addFn = GameAt(Grva(0x54D324));
+    if (!descFn || !addFn) { Log("Rematch: scrollctl give: the game's add path (54CCD0 / 54D324) was not found on this build"); return; }  // #anybuild
     __try {
-        ((void* (*)(void*, uint32_t, uint32_t))(g_img.base + Grva(0x54CCD0)))(desc, id, 1);
+        ((void* (*)(void*, uint32_t, uint32_t))descFn)(desc, id, 1);
         memcpy(desc + 0x20, &seed, 4);
         memcpy(desc + 0x12, &lv, 2);
         desc[0x0F] = b0f;
-        ((void* (*)(uint64_t, void*, void*, uint64_t, uint64_t))(g_img.base + Grva(0x54D324)))(inv, out, desc, 0, 1);
+        ((void* (*)(uint64_t, void*, void*, uint64_t, uint64_t))addFn)(inv, out, desc, 0, 1);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         rc = 1;
     }
@@ -2274,10 +2282,10 @@ void ExecScrollGive() {
 // #77374 DEV: the game's own key -> byte draw (10DBED0 calls these two with the key's first dword). No patch involved.
 int ScrollDrawByte(uint32_t seed) {
     // #158477: both draw functions are pattern-resolved (Grva), so no build-pinned check of F_EMAKIREQ is needed
-    const uint64_t tierFn = g_img.base + Grva(0x102BB60), byteFn = g_img.base + Grva(0x102B840);
+    const uint64_t tierFn = GameAt(Grva(0x102BB60)), byteFn = GameAt(Grva(0x102B840));
     static bool noted = false;  // #163749: called per seed - one note per process; release line below kept verbatim (test_catalog)
-    if ((!F_EMAKIREQ || tierFn == g_img.base || byteFn == g_img.base) && !noted) { noted = true; PSkip_Off("BossRematch", "Rematch scroll seed draw (emaki draw patterns)", nullptr); }
-    if (!F_EMAKIREQ || tierFn == g_img.base || byteFn == g_img.base) return -2;  // a pattern not found on this build: draw nothing
+    if ((!F_EMAKIREQ || !tierFn || !byteFn) && !noted) { noted = true; PSkip_Off("BossRematch", "Rematch scroll seed draw (emaki draw patterns)", nullptr); }
+    if (!F_EMAKIREQ || !tierFn || !byteFn) return -2;  // a pattern not found on this build: draw nothing
     __try {
         const uint8_t tier = ((uint8_t (*)(uint64_t, uint32_t))tierFn)(0, seed);
         return ((uint8_t (*)(uint64_t, uint32_t, uint32_t))byteFn)(0, seed, tier);
@@ -2651,10 +2659,13 @@ void GateTick(const Snap& s, ULONGLONG t) {
     char hb[64];
     Hex(hb, sizeof(hb), (uint64_t)key, 16);
     int rc = 0;
-    __try {
-        ((void (*)(uint32_t, const uint8_t*))F_RIGHTSREQ)((uint32_t)slot, key);
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        rc = 1;
+    if (!F_RIGHTSREQ) rc = 1;  // #anybuild: site not resolved on this build - no call
+    else {
+        __try {
+            ((void (*)(uint32_t, const uint8_t*))F_RIGHTSREQ)((uint32_t)slot, key);
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+            rc = 1;
+        }
     }
     Log("Rematch: F %s: requested the boss gate's exclusive right (slot %d, key %s) as the %s would -> %s", r.id, slot, hb,
         r.GateDoor() ? "boss door" : "arena box", rc ? "EXCEPTION" : "ok");
@@ -2678,6 +2689,7 @@ void GateTick(const Snap& s, ULONGLONG t) {
 // pipe 'exit' (the self-test): leave the mission the way the mission menu's leave does
 int CallReturn() {
     alignas(16) uint32_t p[8] = {0x101, 0x1000000, 0x10100, 0, 0, 0, 0, 0};  // 1BF7D68's defaults; movaps [rcx] at 2239757
+    if (!F_REQRETURN) return 1;  // #anybuild: site not resolved on this build - no call
     __try {
         ((void (*)(const uint32_t*, uint8_t))F_REQRETURN)(p, 1);
         return 0;
@@ -3005,7 +3017,7 @@ void LogEmakiWave() {
             uint64_t ms = 0;
             int32_t curm[3] = {};
             Rd(ch + ChEmakiOff(0x2BF8), lvA); Rd(ch + ChEmakiOff(0x2BFC), lvB);
-            if (Rd(g_img.base + Grva(kClearDbGlobal) + 8, ms) && ms) { Rd(ms, curm[0]); Rd(ms + 4, curm[1]); Rd(ms + 8, curm[2]); }
+            if (Rd(GameAt(Grva(kClearDbGlobal)) + 8, ms) && ms) { Rd(ms, curm[0]); Rd(ms + 4, curm[1]); Rd(ms + 8, curm[2]); }
             Log("Rematch: wave probe: state %d wave %u timer %.1f pause %u ready %u members %u, level %u/%u, current %X %X %X", st, waveNo, timer, pause, ready, members, lvA, lvB, curm[0], curm[1], curm[2]);
             for (uint32_t i = 0; i < members && i < 8; ++i) Log("Rematch: wave member %u: %s", i, ents[i]);
             static uint32_t listSig = 0;
@@ -3823,6 +3835,7 @@ void FreshMissionTick(const Snap& s) {  // game thread, at the start of the relo
     int set = -1, left = -1;
     const auto count = [&] { int n = 0; for (uint8_t b : row) n += b != 0xFF; return n; };
     if (Copy(row, ms + 0x130, sizeof(row))) set = count();
+    if (!F_FRESHMISSION) return;  // #anybuild: site not resolved on this build - no call
     __try {
         ((void (*)(uint64_t))F_FRESHMISSION)(g);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -5807,8 +5820,8 @@ static void PrepareResumeHold() {
     g_saveWrite = (SaveWriteFn)saveOrig;
     g_backupWrite = (BackupWriteFn)(backupOrig ? backupOrig : backupOrig2);
     uint8_t head[4] = {};
-    uint8_t* autosave = (uint8_t*)(g_img.base + Grva(0x5B635C));
-    if (autosave != (uint8_t*)g_img.base && Copy(head, (uint64_t)autosave, 4) && head[0] == 0x48 && head[1] == 0x83 && head[2] == 0xEC && head[3] == 0x28)
+    uint8_t* autosave = (uint8_t*)(GameAt(Grva(0x5B635C)));
+    if (autosave && Copy(head, (uint64_t)autosave, 4) && head[0] == 0x48 && head[1] == 0x83 && head[2] == 0xEC && head[3] == 0x28)
         g_autoSave = (AutosaveFn)autosave;
     else Log("Rematch: resume hold has no autosave (prologue mismatch at +5B635C)");
     if (!g_autoSave) PSkip_Off("BossRematch", "Rematch resume hold autosave (5B635C prologue)", nullptr);  // #163749
@@ -7491,12 +7504,16 @@ bool Toast(char* buf, size_t n, uint32_t& color) {
 #if BR_SOULCORE
 // ---- Tenshin probe calls (SEH needs a function without C++ objects) ----
 int TCall(int which, uint64_t base, uint64_t a, uint64_t b) {
+    // #anybuild: each callee by pattern (Grva); 0 = not found on this build -> no call (1 = failed)
+    const uint32_t r = which == 1 ? Grva(kBeginFn) : which == 2 ? Grva(0x842A64) : which == 3 ? Grva(kSetHideModelFn) : which == 4 ? Grva(0x1AB4C5C) : 0;
+    if (!r) return 1;
+    const uint64_t fn = base + r;
     __try {
         switch (which) {
-            case 1: ((void (*)(uint64_t))(base + Grva(kBeginFn)))(a); break;
-            case 2: ((void (*)(uint64_t))(base + Grva(0x842A64)))(a); break;
-            case 3: ((void (*)(uint64_t, int))(base + Grva(kSetHideModelFn)))(a, (int)b); break;
-            case 4: ((void (*)(uint64_t, int, int))(base + Grva(0x1AB4C5C)))(a, 1, -1); break;
+            case 1: ((void (*)(uint64_t))fn)(a); break;
+            case 2: ((void (*)(uint64_t))fn)(a); break;
+            case 3: ((void (*)(uint64_t, int))fn)(a, (int)b); break;
+            case 4: ((void (*)(uint64_t, int, int))fn)(a, 1, -1); break;
         }
         return 0;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -7571,8 +7588,10 @@ void SpiritSpawnNote(uint64_t state, uint32_t motion) {
             motion, d, g_spBody.load(), take);
 }
 int SpiritCall(uint64_t base, uint64_t mgr, const float* pos, float yaw) {
+    const uint64_t fn = Grva(0x2916C5C) ? base + Grva(0x2916C5C) : 0;  // #anybuild: 0 = not found on this build, no call
+    if (!fn) return 1;
     __try {
-        ((void (*)(uint64_t, const float*, float, int, int))(base + Grva(0x2916C5C)))(mgr, pos, yaw, 0, 0);
+        ((void (*)(uint64_t, const float*, float, int, int))(fn))(mgr, pos, yaw, 0, 0);
         return 0;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return 1;
@@ -7580,23 +7599,29 @@ int SpiritCall(uint64_t base, uint64_t mgr, const float* pos, float yaw) {
 }
 // ---- soul-core ids (ally #46829): DB=*(ctx+0x3F0); rec=fn 0x3748E0(DB,id), stride 0x100; yokai-summon cores have *(u32*)(rec+0x38)!=0 ----
 uint64_t SpiritRec(uint64_t base, uint64_t db, uint32_t id) {
+    const uint64_t fn = Grva(kSoulCoreRecFn) ? base + Grva(kSoulCoreRecFn) : 0;  // #anybuild: 0 = not found on this build, no call
+    if (!fn) return 0;
     __try {
-        return ((uint64_t(*)(uint64_t, uint32_t))(base + Grva(kSoulCoreRecFn)))(db, id);
+        return ((uint64_t(*)(uint64_t, uint32_t))(fn))(db, id);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return 0;
     }
 }
 int SpiritGaugeFill(uint64_t base, uint64_t G, float mx) {
+    const uint64_t fn = Grva(0x916FAC) ? base + Grva(0x916FAC) : 0;  // #anybuild: 0 = not found on this build, no call
+    if (!fn) return 1;
     __try {
-        ((void (*)(uint64_t, float))(base + Grva(0x916FAC)))(G, mx);
+        ((void (*)(uint64_t, float))(fn))(G, mx);
         return 0;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return 1;
     }
 }
 uint64_t SpiritGaugeEntry(uint64_t base, uint64_t G) {
+    const uint64_t fn = Grva(0x377D30) ? base + Grva(0x377D30) : 0;  // #anybuild: 0 = not found on this build, no call
+    if (!fn) return 0;
     __try {
-        return ((uint64_t(*)(uint64_t))(base + Grva(0x377D30)))(G);
+        return ((uint64_t(*)(uint64_t))(fn))(G);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return 0;
     }
@@ -7610,22 +7635,27 @@ int SpiritRawCall(uint64_t fn, uint64_t a, uint64_t b, uint64_t c, uint64_t d, u
     }
 }
 int SpiritAddCall(uint64_t base, uint64_t pd, uint32_t id) {
+    const uint64_t fn = Grva(0x2153E7C) ? base + Grva(0x2153E7C) : 0;  // #anybuild: 0 = not found on this build, no call
+    if (!fn) return 1;
     __try {
-        ((void (*)(uint64_t, uint32_t))(base + Grva(0x2153E7C)))(pd, id);
+        ((void (*)(uint64_t, uint32_t))(fn))(pd, id);
         return 0;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return 1;
     }
 }
 int SpiritEquipCall(uint64_t base, uint64_t pd, uint32_t slot, uint32_t id) {
+    const uint64_t fn = Grva(0x217D8B4) ? base + Grva(0x217D8B4) : 0;  // #anybuild: 0 = not found on this build, no call
+    if (!fn) return 1;
     __try {
-        ((void (*)(uint64_t, uint32_t, uint32_t))(base + Grva(0x217D8B4)))(pd, slot, id);
+        ((void (*)(uint64_t, uint32_t, uint32_t))(fn))(pd, slot, id);
         return 0;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return 1;
     }
 }
 int SpiritSetPos(uint64_t chr, const float* pos) {
+    if (!F_SETPOSYAW) return 1;  // #anybuild: site not resolved on this build - no call
     __try {
         ((void (*)(uint64_t, const float*, float))F_SETPOSYAW)(chr, pos, 0.f);
         return 0;
@@ -7637,7 +7667,7 @@ int SpiritSetPos(uint64_t chr, const float* pos) {
 // Falls back to the mgr captured by the 2916C5C hook (SpiritNoteMgr) when the chain is null.
 uint64_t SpiritMgr(uint64_t base, char* why, size_t n) {
     uint64_t G = 0, a = 0, holder = 0, mgr = 0;
-    Rd(base + Grva(0x45BA228), G);
+    Rd(Grva(0x45BA228) ? base + Grva(0x45BA228) : 0, G);  // #anybuild: 0 = not found on this build (Rd fails)
     if (G && Rd(G + 0x240, a) && a && Rd(a + 0x5E0, holder) && holder && Rd(holder + 8, mgr) && mgr) {
         snprintf(why, n, "G=%llX [G+240]=%llX holder=%llX mgr=%llX", (unsigned long long)G, (unsigned long long)a, (unsigned long long)holder, (unsigned long long)mgr);
         return mgr;
@@ -7722,10 +7752,9 @@ static void CmdTenshinEquip(const char* line, char* reply, size_t n) {
         snprintf(reply, n, "error tenshin equip <id> [slot]");
         return;
     }
-    const uint64_t base = (uint64_t)GetModuleHandleW(nullptr);
     uint64_t pd = 0, in = 0, ctx = 0;
     uint32_t sel = 0;
-    if (!Rd(base + Grva(kPlayerDataGlobal), pd) || !pd || !Rd(pd, in) || !in || !Rd(base + Grva(0x4751530), ctx) || !ctx) {
+    if (!Rd(GameAt(Grva(kPlayerDataGlobal)), pd) || !pd || !Rd(pd, in) || !in || !Rd(GameAt(Grva(0x4751530)), ctx) || !ctx) {
         snprintf(reply, n, "error player data not ready");
         return;
     }
@@ -7765,7 +7794,7 @@ static void CmdPeek(const char* line, char* reply, size_t n) {
 // spirit slots : dwords [P]+0xF0..0x130 ; spirit call <rva> [a1..a4] (P=playerdata E=ext C=char, else hex): blind SEH call
 static void CmdSpiritSlots(const char* line, const char* arg, char* reply, size_t n, uint64_t base) {
     uint64_t pd = 0, in = 0;
-    if (!Rd(base + Grva(kPlayerDataGlobal), pd) || !pd || !Rd(pd, in) || !in) {
+    if (!Rd(GameAt(Grva(kPlayerDataGlobal)), pd) || !pd || !Rd(pd, in) || !in) {
         snprintf(reply, n, "error player data not ready");
         return;
     }
@@ -7838,7 +7867,7 @@ static __forceinline void CmdSpiritScanAll(char* reply, size_t n, uint64_t base,
 // spirit scan | spirit add <id> | spirit equip <id> [slot] (add first if not owned)
 static void CmdSpiritScan(const char* line, const char* arg, char* reply, size_t n, uint64_t base) {
     uint64_t ctx = 0, db = 0, pd = 0, in = 0;
-    if (!Rd(base + Grva(kDataDbGlobal), ctx) || !ctx || !Rd(ctx + 0x3F0, db) || !db) {
+    if (!Rd(GameAt(Grva(kDataDbGlobal)), ctx) || !ctx || !Rd(ctx + 0x3F0, db) || !db) {
         snprintf(reply, n, "error no ctx/DB (ctx=%llX db=%llX)", (unsigned long long)ctx, (unsigned long long)db);
         return;
     }
@@ -7853,7 +7882,7 @@ static void CmdSpiritScan(const char* line, const char* arg, char* reply, size_t
         snprintf(reply, n, "error spirit add <id> | equip <id> [slot 0|1]");
         return;
     }
-    if (!Rd(base + Grva(kPlayerDataGlobal), pd) || !pd || !Rd(pd, in) || !in) {
+    if (!Rd(GameAt(Grva(kPlayerDataGlobal)), pd) || !pd || !Rd(pd, in) || !in) {
         snprintf(reply, n, "error player data not ready");
         return;
     }
@@ -8072,7 +8101,7 @@ static void CmdTenshin(const char* line, const char* arg, char* reply, size_t n)
     // the prologue of Begin (0x843010) must match the dump, else the RVA is wrong for this build
     static const uint8_t kBeginHead[8] = {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x08, 0x48};
     uint8_t head[8] = {};
-    if (!Copy(head, base + Grva(kBeginFn), 8) || memcmp(head, kBeginHead, 8)) {
+    if (!Copy(head, GameAt(Grva(kBeginFn)), 8) || memcmp(head, kBeginHead, 8)) {
         snprintf(reply, n, "error Begin prologue mismatch %02X%02X%02X%02X", head[0], head[1], head[2], head[3]);
         return;
     }

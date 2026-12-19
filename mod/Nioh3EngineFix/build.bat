@@ -145,6 +145,9 @@ build\help_wrap_test.exe || exit /b 1
 rem first-launch 'keep the top-right shortcuts?' popup: decision logic (overlayprompt_calc.h); the menu side is tests\run_menu_overlayprompt_test.py
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\overlayprompt_test.exe /Fobuild\ptsh\ tests\overlayprompt_test.cpp || exit /b 1
 build\overlayprompt_test.exe || exit /b 1
+rem #anybuild: the mod menu's own address check (Frame Gen rows, FreezeGame, pause detection / outfit signals, prompt sample) on the real menu code
+%INC% cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE /Febuild\menu_anybuild_test.exe /Fobuild\ptsh\ tests\menu_anybuild_test.cpp /link kernel32.lib user32.lib || exit /b 1
+build\menu_anybuild_test.exe || exit /b 1
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\fullrate120_test.exe /Fobuild\ptsh\ tests\fullrate120_test.cpp || exit /b 1
 build\fullrate120_test.exe || exit /b 1
 %INC% cl /nologo /EHsc /std:c++17 /W4 /Febuild\fgvo_test.exe /Fobuild\ptsh\ tests\fgvo_test.cpp || exit /b 1
@@ -437,6 +440,14 @@ if not exist build\alt mkdir build\alt
 build\assetlog_test.exe || exit /b 1
 rem ASSETS signatures: unique on 3.00.02 and 3.00.01, decode to the hand-found functions, caller counts (skips without the dumps)
 where py >nul 2>nul && py -I tests\test_assetlog_patterns.py || exit /b 1
+rem Inflate on 3.00.02 / 3.00.01 (#load-opt): masked wrapper bodies unique, displacement-only wildcards, call sites (skips without the dumps)
+where py >nul 2>nul && py -I tests\test_zinflate_patterns.py || exit /b 1
+rem #anybuild: every SitesOk-gated feature: its fixed addresses (rvas.json used_in) unique on 3.00.02 + 3.00.01, wildcards displacement-only (skips without the dumps)
+where py >nul 2>nul && py -I tests\test_anybuild_sites.py || exit /b 1
+rem #anybuild boot sites P12 / WC / AS0, groups W6 / W6W / M2S / GP, PTS context: unique on 3.00.02 + 3.00.01, original bytes, displacement-only wildcards
+where py >nul 2>nul && py -I tests\test_anybuild_boot_patterns.py || exit /b 1
+rem #anybuild menu: the menu's gate addresses resolve on 3.00.02 + 3.00.01 and its byte checks (game menu / control-off / input-block code, XInput slot) pass there
+where py >nul 2>nul && py -I tests\test_anybuild_menu_sites.py || exit /b 1
 rem #192866 freeze heartbeat (heartbeat.cpp; [Debug] Heartbeat = 1): ring/format test + [Debug] Dred 0 -> 1 migration (no game)
 %INC% cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild\heartbeat.obj src\heartbeat.cpp || exit /b 1
 if not exist build\hbt mkdir build\hbt

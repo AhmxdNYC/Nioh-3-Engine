@@ -97,7 +97,7 @@ static int MenuIdShown(uint64_t mgr, uint32_t id) {
 static int ShrineOpen(void) {
     uint64_t mgr = 0;
     int i, changed = 0, o = 0;
-    const int kMenuMax = gamerva::g_known ? 0xED : 0xF4;  // v2.02: 0xED slots; DLC2: 0xF4 slots (160 menus)
+    const int kMenuMax = gamerva::IsDlc2() ? 0xF4 : 0xED;  // DLC2 layout (stamp >= 3.00.01): 0xF4 slots (160 menus); v2.02: 0xED
     char line[0xF4 * 4 + 8];
     if (g_shrineSt != 1 || !Rd64(g_menuMgrG, &mgr) || mgr < 0x10000) return 0;
     for (i = 1; i < kMenuMax; ++i) {

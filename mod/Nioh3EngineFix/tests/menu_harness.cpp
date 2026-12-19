@@ -475,7 +475,9 @@ int main() {
         alignas(16) static uint8_t fakeG[0x700] = {};
         static uint64_t gSlot = 0; gSlot = (uint64_t)(uintptr_t)fakeG;
         const auto savedBase = g_host.base; const auto savedKnown = g_host.knownBuild; const bool savedMenuOk = g_menuSigOk, savedCtlOk = g_ctlSigOk;
+        const AnyBuildOk savedAnyb = g_anyb;
         g_host.base = reinterpret_cast<decltype(g_host.base)>(reinterpret_cast<uint8_t*>(&gSlot) - kRvaFrameMgrPtr); g_host.knownBuild = true;
+        g_anyb.pause = true;
         g_menuSigOk = false; g_ctlSigOk = false; g_cfg.ovMenuHide = 1; g_open = 0;
         ULONGLONG t = 1000000; uint32_t fc = 1;
         auto tick = [&](uint8_t flags, ULONGLONG dt) {
@@ -493,7 +495,7 @@ int main() {
         CHECK(g_ovMenuGate == 0 && !OverlaysHiddenForGameMenu());
         tick(0, 16); tick(0, 16);
         CHECK(!g_stopPaused && !g_gameMenuOpen && !g_ovMenuGate);
-        g_host.base = savedBase; g_host.knownBuild = savedKnown; g_menuSigOk = savedMenuOk; g_ctlSigOk = savedCtlOk;
+        g_host.base = savedBase; g_host.knownBuild = savedKnown; g_menuSigOk = savedMenuOk; g_ctlSigOk = savedCtlOk; g_anyb = savedAnyb;
         g_stopPaused = false; g_gameMenuOpen = 0; g_ovMenuGate = 0; g_pauseCandSince = 0;
     }
     // #79098 Variable rate shading page: reachable, one row per value, nothing moves until a row is touched, reset works.

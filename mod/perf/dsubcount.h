@@ -26,12 +26,12 @@ struct StartInfo {
     void (*log)(const char* fmt, ...) = nullptr;
     const wchar_t* iniPath = nullptr;
     uintptr_t base = 0;       // Nioh3.exe image base
-    bool knownBuild = false;  // v2.02 only
+    bool knownBuild = false;  // 3.00.02; other DLC2 builds: gamerva::SitesOk (addresses by pattern)
 };
 
 enum Cls : int { kNoApp = 0, kNew, kVbOnly, kNoTok, kOther, kUnk, kSpec, kNumCls };
 
-// Reads [Profiler] DrawSubmitCount. When 1 and the build is known: retargets the call site. Returns true when installed.
+// Reads [Profiler] DrawSubmitCount. When 1 and gamerva::SitesOk (3.00.02, or any DLC2 build whose addresses are found by pattern): retargets the call site. Returns true when installed.
 bool Start(const StartInfo& info);
 bool Active();
 // Present thread, once per presented frame (osd.cpp): frame clock of the per-frame numbers.

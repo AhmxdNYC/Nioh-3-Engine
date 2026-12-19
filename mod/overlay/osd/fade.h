@@ -50,7 +50,7 @@ static void PopupLines(Line* pop, int& np, float& popAlpha, int64_t now) {
         } else {
             h.add(kGreen, "Nioh 3 Engine Fix v%s - Active", g_info.version.c_str());
         }
-        if (!g_info.known) pop[np++].add(kYellow, "Unknown game build - engine readouts off");
+        if (!g_info.known) pop[np++].add(kYellow, "This game version: engine readouts off (addresses not found)");
         const FgStatus fs = FrameGen();
         const int renIdx = ReadCfg(kRvaRenFps);
         static const int kTiers[3] = {30, 60, 120};

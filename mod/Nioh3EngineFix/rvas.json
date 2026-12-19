@@ -11,7 +11,8 @@
    "pattern": "48 89 5C 24 08 48 89 6C 24 18 56 57 41 56 48 83 EC 20 48 8B 71 08 45 33 F6 41 8B FE",
    "offset": 0,
    "used_in": [
-    "charhelp.cpp"
+    "charhelp.cpp",
+    "charhelp_sites.h"
    ]
   },
   {
@@ -38,7 +39,8 @@
    "pattern": "40 53 56 41 55 41 57 48 83 EC 38 0F",
    "offset": 0,
    "used_in": [
-    "charhelp.cpp"
+    "charhelp.cpp",
+    "charhelp_sites.h"
    ]
   },
   {
@@ -182,7 +184,9 @@
    "pattern": "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 54 41 56 41 57 48 83 EC 20 44 8B 51 10 49 8B F9",
    "offset": 0,
    "used_in": [
-    "motionguard.cpp"
+    "dllmain.cpp",
+    "motionguard.cpp",
+    "motionguard.h"
    ]
   },
   {
@@ -200,7 +204,9 @@
    "pattern": "48 8B 0D ?? ?? ?? ?? 48 85 C9 74 07 48 8B 01 48 FF 60 08 32 C0 C3 CC CC 48 8B 0D ??",
    "offset": 0,
    "used_in": [
-    "menu/present.h"
+    "engine_stopflags.h",
+    "menu.cpp",
+    "present.h"
    ]
   },
   {
@@ -281,7 +287,8 @@
    "pattern": "48 83 EC 48 48 83 02 04 48 8B 02 83",
    "offset": 0,
    "used_in": [
-    "dxb_pack.cpp"
+    "dxb_pack.cpp",
+    "replayprof.cpp"
    ]
   },
   {
@@ -290,7 +297,8 @@
    "pattern": "40 53 48 83 EC 20 48 83 02 04 48 8B D9 80 B9 42 05 00 00 00",
    "offset": 0,
    "used_in": [
-    "dllmain.cpp"
+    "dllmain.cpp",
+    "replayprof.cpp"
    ]
   },
   {
@@ -299,7 +307,8 @@
    "pattern": "48 89 5C 24 18 55 56 57 48 81 EC 30 04 00 00 48 8B 05 ?? ??",
    "offset": 0,
    "used_in": [
-    "dllmain.cpp"
+    "dllmain.cpp",
+    "replayprof.cpp"
    ]
   },
   {
@@ -326,7 +335,7 @@
    "pattern": "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 41 54 41 55 41 56 41 57 48 83 EC 60 4C 8B 25 ?? ?? ?? ?? 4C",
    "offset": 0,
    "used_in": [
-    "thrsched.cpp"
+    "thrsched_fpw.cpp"
    ]
   },
   {
@@ -335,7 +344,7 @@
    "pattern": "FF 15 ?? ?? ?? ?? 8B 85 C4 06 00 00",
    "offset": 0,
    "used_in": [
-    "thrsched.cpp"
+    "thrsched_fpw.cpp"
    ]
   },
   {
@@ -344,7 +353,7 @@
    "pattern": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 54 41 56 41 57 48 83 EC 30 48 8B 05 ?? ?? ?? ?? 48 8D 99 D0 0C 00 00",
    "offset": 0,
    "used_in": [
-    "thrsched.cpp"
+    "thrsched_fpw.cpp"
    ]
   },
   {
@@ -353,7 +362,7 @@
    "pattern": "FF 15 ?? ?? ?? ?? 8B 46 1C 39 46 14",
    "offset": 0,
    "used_in": [
-    "thrsched.cpp"
+    "thrsched_fpw.cpp"
    ]
   },
   {
@@ -715,11 +724,12 @@
   {
    "rva": "0x1CD949",
    "kind": "code",
-   "pattern": "39 26 74 0F 48 8B 8F 78 03 00 00 E8 ?? ?? ?? ?? ?? 89 26 4D 39",
+   "pattern": "39 26 74 0F 48 8B 8F 78 03 00 00 E8 ?? ?? ?? ?? 4D 89 26 4D 39",
    "offset": 11,
    "used_in": [
     "uimirror.cpp"
-   ]
+   ],
+   "note": "#anybuild: REX byte fixed to the DLC2 code (4D: mov [r14],r12); v2.02 (4C) no longer matches - UQ refuses pre-DLC2 exes"
   },
   {
    "rva": "0x1D2F60",
@@ -752,10 +762,7 @@
    "rva": "0x1E72D1",
    "kind": "code",
    "pattern": "48 85 C0 74 42 48 8B 48 68 48 85 C9 74 39 4C 8B",
-   "offset": 0,
-   "used_in": [
-    "drawprep.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x1EAA5C",
@@ -808,7 +815,8 @@
    "pattern": "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 80 78 12 00 0F 84 ?? ?? ?? ?? 48 8D 4C 24 30 FF 15 ?? ?? ?? ?? 48 8B 44 24",
    "offset": 0,
    "used_in": [
-    "dllmain.cpp"
+    "dllmain.cpp",
+    "frameoverlap.cpp"
    ]
   },
   {
@@ -826,7 +834,9 @@
    "pattern": "48 8B C4 48 89 58 08 48 89 68 18 48 89 70 20 48 89 50 10 57 41 54 41 55 41 56 41 57 48 83 EC 60 33 FF 0F 29",
    "offset": 0,
    "used_in": [
-    "holdkeygap.cpp"
+    "dllmain.cpp",
+    "holdkeygap.cpp",
+    "holdkeygap.h"
    ]
   },
   {
@@ -916,7 +926,12 @@
    "pattern": "E8 ?? ?? ?? ?? 84 C0 0F 84 ?? ?? ?? ?? 8B 45 30 48 2B D8 48",
    "offset": 0,
    "used_in": [
-    "loadstats.cpp"
+    "dllmain.cpp",
+    "loadstats.cpp",
+    "st_forward.cpp",
+    "streaming.cpp",
+    "zinflate.cpp",
+    "zinflate.h"
    ]
   },
   {
@@ -1141,7 +1156,9 @@
    "pattern": "0F 85 ?? ?? ?? ?? B0 01 48 8B 4D F8",
    "offset": 0,
    "used_in": [
-    "resinfoguard.cpp"
+    "dllmain.cpp",
+    "resinfoguard.cpp",
+    "resinfoguard.h"
    ]
   },
   {
@@ -1150,7 +1167,9 @@
    "pattern": "41 5F 41 5E 5F C3 CC CC 48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 56 48 83 EC 20 48 8B 31",
    "offset": 8,
    "used_in": [
-    "aichainguard.cpp"
+    "aichainguard.cpp",
+    "aichainguard.h",
+    "dllmain.cpp"
    ]
   },
   {
@@ -1168,7 +1187,12 @@
    "pattern": "FF 15 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ?? 8B 44 24 40 48 89",
    "offset": 0,
    "used_in": [
-    "loadstats.cpp"
+    "loadstats.cpp",
+    "prefetch.cpp",
+    "read_sites.h",
+    "readfix.cpp",
+    "readhook.cpp",
+    "readprobe.cpp"
    ]
   },
   {
@@ -1231,7 +1255,12 @@
    "pattern": "FF 15 ?? ?? ?? ?? 85 C0 74 16 48 8B",
    "offset": 0,
    "used_in": [
-    "loadstats.cpp"
+    "loadstats.cpp",
+    "prefetch.cpp",
+    "read_sites.h",
+    "readfix.cpp",
+    "readhook.cpp",
+    "readprobe.cpp"
    ]
   },
   {
@@ -1240,7 +1269,12 @@
    "pattern": "FF 15 ?? ?? ?? ?? 85 C0 75 11 FF 15 ?? ?? ?? ?? 3D E5 03 00 00 0F 85 ?? ?? ?? ?? FF 47 1C 33 C0 48 89 6F 20",
    "offset": 0,
    "used_in": [
-    "loadstats.cpp"
+    "loadstats.cpp",
+    "prefetch.cpp",
+    "read_sites.h",
+    "readfix.cpp",
+    "readhook.cpp",
+    "readprobe.cpp"
    ]
   },
   {
@@ -1249,7 +1283,12 @@
    "pattern": "FF 15 ?? ?? ?? ?? 85 C0 75 0D FF 15",
    "offset": 0,
    "used_in": [
-    "loadstats.cpp"
+    "loadstats.cpp",
+    "prefetch.cpp",
+    "read_sites.h",
+    "readfix.cpp",
+    "readhook.cpp",
+    "readprobe.cpp"
    ]
   },
   {
@@ -1267,7 +1306,7 @@
    "pattern": "25 00 02 00 00 45 33 C9 C1 E0 15 0F",
    "offset": 0,
    "used_in": [
-    "readfix.cpp"
+    "bootio.cpp"
    ]
   },
   {
@@ -1312,7 +1351,8 @@
    "pattern": "40 53 48 83 EC 20 80 B9 30 14 00 00 00 48 8B C2 48 8B D9 74 16 48 85 C0 74 0A 33 D2 48 8B C8 E8 ?? ?? ?? ?? C6 83 30 14 00 00 00 83 25 ?? ?? ?? ?? 00 48 83 C4 20 5B C3 40 53 48 83 EC 20 41 0F",
    "offset": 0,
    "used_in": [
-    "charhelp.cpp"
+    "charhelp.cpp",
+    "charhelp_sites.h"
    ]
   },
   {
@@ -1321,7 +1361,7 @@
    "pattern": "48 8B 0D ?? ?? ?? ?? BA 9D 84 3D EF",
    "offset": 0,
    "used_in": [
-    "dllmain.cpp"
+    "extraperf_install.cpp"
    ]
   },
   {
@@ -1330,7 +1370,8 @@
    "pattern": "48 83 EC 28 48 8B D1 48 8B 0D ?? ?? ?? ?? 48 85 C9 74 09 48 8B 52 08 E8 ?? ?? ?? ?? 48 83 C4 28 C3 CC CC CC 48 8B 52 08 E9 ?? ?? ?? ?? CC CC CC 40 53 48 83 EC 20 80 B9",
    "offset": 0,
    "used_in": [
-    "charhelp.cpp"
+    "charhelp.cpp",
+    "charhelp_sites.h"
    ]
   },
   {
@@ -1339,7 +1380,9 @@
    "pattern": "E8 ?? ?? ?? ?? C7 87 C0 03 00 00 01 00 00 00 E9 ?? ?? ?? ?? 49 FF C0 E9",
    "offset": 0,
    "used_in": [
-    "bannerguard.cpp"
+    "bannerguard.cpp",
+    "bannerguard.h",
+    "dllmain.cpp"
    ]
   },
   {
@@ -1348,7 +1391,8 @@
    "pattern": "8B C1 44 8B C2 48 8B 0D ?? ?? ?? ?? 8B D0 48 81 C1 E0 04 00",
    "offset": 0,
    "used_in": [
-    "menu.cpp"
+    "menu.cpp",
+    "present.h"
    ]
   },
   {
@@ -1555,7 +1599,8 @@
    "pattern": "48 89 5C 24 08 57 48 83 EC 20 48 8B D9 E8 ?? ?? ?? ?? 85 C0 75 38 80 BB 99 00 00 00",
    "offset": 0,
    "used_in": [
-    "charhelp.cpp"
+    "charhelp.cpp",
+    "charhelp_sites.h"
    ]
   },
   {
@@ -1600,17 +1645,19 @@
    "pattern": "E8 ?? ?? ?? ?? 84 C0 74 35 8B 44 24",
    "offset": 0,
    "used_in": [
-    "loadstats.cpp"
+    "dllmain.cpp",
+    "loadstats.cpp",
+    "st_forward.cpp",
+    "streaming.cpp",
+    "zinflate.cpp",
+    "zinflate.h"
    ]
   },
   {
    "rva": "0x420605",
    "kind": "code",
    "pattern": "E8 ?? ?? ?? ?? 4C 39 74 24 50 75 2D",
-   "offset": 0,
-   "used_in": [
-    "loadstats.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0x420654",
@@ -1618,8 +1665,12 @@
    "pattern": "40 55 53 56 57 41 56 48 8D AC 24 50 08 FF FF B8 B0 F8 00 00",
    "offset": 0,
    "used_in": [
+    "dllmain.cpp",
     "loadstats.cpp",
-    "zinflate.cpp"
+    "st_forward.cpp",
+    "streaming.cpp",
+    "zinflate.cpp",
+    "zinflate.h"
    ]
   },
   {
@@ -1628,7 +1679,8 @@
    "pattern": "49 3B DE 74 73 8B 7B 10 8B D7 48 8B 0D ?? ?? ?? ?? 89 7D 67",
    "offset": 0,
    "used_in": [
-    "padguard.cpp"
+    "padguard.cpp",
+    "padguard_cave.h"
    ]
   },
   {
@@ -1637,7 +1689,8 @@
    "pattern": "48 3B D8 0F 84 ?? ?? ?? ?? 44 8B 7B 10 41 8B D7 48 8B 0D ?? ?? ?? ?? 44 89 7D 67 48",
    "offset": 0,
    "used_in": [
-    "padguard.cpp"
+    "padguard.cpp",
+    "padguard_cave.h"
    ]
   },
   {
@@ -1646,7 +1699,8 @@
    "pattern": "E8 ?? ?? ?? ?? 45 33 C0 48 8B F8 8A 48 02 88 08 8A 48 03 88 48 01 44 89 40 02 44 89 40 08 66 44 89 40 0C 44 8B 6B 28 8B 4B 30 8B 43",
    "offset": 0,
    "used_in": [
-    "padguard.cpp"
+    "padguard.cpp",
+    "padguard_cave.h"
    ]
   },
   {
@@ -1655,7 +1709,8 @@
    "pattern": "E8 ?? ?? ?? ?? 8A 40 03 88 45 67 EB",
    "offset": 0,
    "used_in": [
-    "padguard.cpp"
+    "padguard.cpp",
+    "padguard_cave.h"
    ]
   },
   {
@@ -1664,7 +1719,8 @@
    "pattern": "48 3B DF 0F 84 ?? ?? ?? ?? 44 8B 63",
    "offset": 0,
    "used_in": [
-    "padguard.cpp"
+    "padguard.cpp",
+    "padguard_cave.h"
    ]
   },
   {
@@ -1673,7 +1729,8 @@
    "pattern": "E8 ?? ?? ?? ?? 41 8B CC 4C 8B F0 E8 ?? ?? ?? ?? 45 33 C0 84",
    "offset": 0,
    "used_in": [
-    "padguard.cpp"
+    "padguard.cpp",
+    "padguard_cave.h"
    ]
   },
   {
@@ -1682,7 +1739,8 @@
    "pattern": "48 3B 7E 18 0F 84 ?? ?? ?? ?? 44 8B 7F 10 44 89 7D 77 45 3B",
    "offset": 0,
    "used_in": [
-    "padguard.cpp"
+    "padguard.cpp",
+    "padguard_cave.h"
    ]
   },
   {
@@ -1691,7 +1749,8 @@
    "pattern": "E8 ?? ?? ?? ?? 45 33 C0 44 38 40 02 75 0A 44 38 40 03 0F 84 ?? ?? ?? ?? 83 7D 7F FF",
    "offset": 0,
    "used_in": [
-    "padguard.cpp"
+    "padguard.cpp",
+    "padguard_cave.h"
    ]
   },
   {
@@ -1700,7 +1759,8 @@
    "pattern": "48 3B 7E 18 0F 84 ?? ?? ?? ?? 44 8B 6F 10 48 8D 4E 50 48 8D",
    "offset": 0,
    "used_in": [
-    "padguard.cpp"
+    "padguard.cpp",
+    "padguard_cave.h"
    ]
   },
   {
@@ -1709,7 +1769,8 @@
    "pattern": "E8 ?? ?? ?? ?? 45 33 C0 4C 8B E0 44",
    "offset": 0,
    "used_in": [
-    "padguard.cpp"
+    "padguard.cpp",
+    "padguard_cave.h"
    ]
   },
   {
@@ -1718,7 +1779,8 @@
    "pattern": "0F 84 D9 00 00 00 48 8B 5E 18 48 8B 1B 48 3B 5E 18 0F 84 C4 00 00 00 8B 53 10 89 55 67 41 3B D5",
    "offset": 13,
    "used_in": [
-    "padguard.cpp"
+    "padguard.cpp",
+    "padguard_cave.h"
    ]
   },
   {
@@ -1727,7 +1789,8 @@
    "pattern": "1D 4C 00 84 C0 75 DC 48 8D 55 67 48 8D 4E 50 E8 ?? ?? ?? ?? 45 33 C0 44 38 40 02 75 07 45 38",
    "offset": 15,
    "used_in": [
-    "padguard.cpp"
+    "padguard.cpp",
+    "padguard_cave.h"
    ]
   },
   {
@@ -1736,7 +1799,8 @@
    "pattern": "FF 0F 84 87 FE FF FF 41 83 FE FF 0F 84 ?? ?? ?? ?? 48 8B 5E 18 48 8B 1B 48 3B 5E 18 0F 84 ?? ?? ?? ?? 8B 53",
    "offset": 24,
    "used_in": [
-    "padguard.cpp"
+    "padguard.cpp",
+    "padguard_cave.h"
    ]
   },
   {
@@ -1745,7 +1809,8 @@
    "pattern": "1C 4C 00 84 C0 75 DC 48 8D 55 67 48 8D 4E 50 E8 ?? ?? ?? ?? 45 33 C0 44 38 40 02 75 07 45 38",
    "offset": 15,
    "used_in": [
-    "padguard.cpp"
+    "padguard.cpp",
+    "padguard_cave.h"
    ]
   },
   {
@@ -1754,7 +1819,8 @@
    "pattern": "48 3B 5E 58 74 6F 8B 53 10 48 8B 8D",
    "offset": 0,
    "used_in": [
-    "padguard.cpp"
+    "padguard.cpp",
+    "padguard_cave.h"
    ]
   },
   {
@@ -1763,7 +1829,8 @@
    "pattern": "49 3B DC 0F 84 ?? ?? ?? ?? 48 8B 05",
    "offset": 0,
    "used_in": [
-    "padguard.cpp"
+    "padguard.cpp",
+    "padguard_cave.h"
    ]
   },
   {
@@ -1772,7 +1839,8 @@
    "pattern": "48 3B D8 0F 84 ?? ?? ?? ?? 44 8B 6B 10 41 8B D5 48 8B 05 ??",
    "offset": 0,
    "used_in": [
-    "padguard.cpp"
+    "padguard.cpp",
+    "padguard_cave.h"
    ]
   },
   {
@@ -1781,7 +1849,8 @@
    "pattern": "49 3B 5E 18 0F 84 ?? ?? ?? ?? 44 8B 63 10 49 8D 4E 50 48 8D 55 BF 44 89",
    "offset": 0,
    "used_in": [
-    "padguard.cpp"
+    "padguard.cpp",
+    "padguard_cave.h"
    ]
   },
   {
@@ -1790,7 +1859,8 @@
    "pattern": "49 3B 7E 18 0F 84 ?? ?? ?? ?? 44 8B 7F 10 44 89 7D BB 45 3B FC 74 E6 41",
    "offset": 0,
    "used_in": [
-    "padguard.cpp"
+    "padguard.cpp",
+    "padguard_cave.h"
    ]
   },
   {
@@ -1799,7 +1869,8 @@
    "pattern": "E8 ?? ?? ?? ?? 45 33 C0 44 38 40 02 75 0A 44 38 40 03 0F 84 ?? ?? ?? ?? 83 7D C3 FF 74 39 45 38",
    "offset": 0,
    "used_in": [
-    "padguard.cpp"
+    "padguard.cpp",
+    "padguard_cave.h"
    ]
   },
   {
@@ -1808,7 +1879,8 @@
    "pattern": "00 00 C3 CC 48 8B C1 C3 48 83 EC 28 4C 8B D1 49 B8 25 23 22 84 E4 9C F2",
    "offset": 8,
    "used_in": [
-    "padguard.cpp"
+    "padguard.cpp",
+    "padguard_cave.h"
    ]
   },
   {
@@ -1817,7 +1889,8 @@
    "pattern": "48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? CC CC CC 48 8B 41 30 4C 8B 59 18 49 23 C1 4C 8B 51 08 48 03 C0 4D 8B 4C C3 08 4D 3B CA 74 1F 49 8B 0C C3 41 8B 00 41 3B 41 10 0F 85 ?? ?? ?? ?? 49 8B 01 48 89 02 4C 89 4A 08 48 8B C2 C3 4C 89 12 E9 ?? ?? ?? ?? CC 41",
    "offset": 0,
    "used_in": [
-    "padguard.cpp"
+    "padguard.cpp",
+    "padguard_cave.h"
    ]
   },
   {
@@ -1826,7 +1899,8 @@
    "pattern": "39 01 0F 94 C0 C3 CC CC 48 83 EC 28 4C 8B D1 49 B8 25 23 22 84 E4 9C F2 CB 45 33 C9 41 0F B6 04 11 48 B9 B3 01 00 00 00 01 00 00 4C 33 C0 49 FF C1 4C 0F AF C1 49 83 F9 04 72 E1 49 8B 4A 30 49 23 C8 4D 8B 42 18 48 03 C9 49 8B 44 C8 08 49 3B 42 08 74 1D 4D 8B 04 C8",
    "offset": 8,
    "used_in": [
-    "padguard.cpp"
+    "padguard.cpp",
+    "padguard_cave.h"
    ]
   },
   {
@@ -1835,7 +1909,8 @@
    "pattern": "48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? CC CC CC 48 8B 41 30 4C 8B 59 18 49 23 C1 4C 8B 51 08 48 03 C0 4D 8B 4C C3 08 4D 3B CA 74 1F 49 8B 0C C3 41 8B 00 41 3B 41 10 0F 85 ?? ?? ?? ?? 49 8B 01 48 89 02 4C 89 4A 08 48 8B C2 C3 4C 89 12 48 83 62 08 00 EB F2",
    "offset": 0,
    "used_in": [
-    "padguard.cpp"
+    "padguard.cpp",
+    "padguard_cave.h"
    ]
   },
   {
@@ -1844,7 +1919,8 @@
    "pattern": "48 3B D8 0F 84 ?? ?? ?? ?? 44 8B 7B 10 41 8B D7 48 8B 0D ?? ?? ?? ?? 44 89 BC 24 B0 00 00 00",
    "offset": 0,
    "used_in": [
-    "padguard.cpp"
+    "padguard.cpp",
+    "padguard_cave.h"
    ]
   },
   {
@@ -1853,7 +1929,8 @@
    "pattern": "E8 ?? ?? ?? ?? 48 8B F8 8A 48 02 66",
    "offset": 0,
    "used_in": [
-    "padguard.cpp"
+    "padguard.cpp",
+    "padguard_cave.h"
    ]
   },
   {
@@ -1862,7 +1939,8 @@
    "pattern": "49 3B DC 0F 84 ?? ?? ?? ?? 44 8B 73 10 48 8D 94 24",
    "offset": 0,
    "used_in": [
-    "padguard.cpp"
+    "padguard.cpp",
+    "padguard_cave.h"
    ]
   },
   {
@@ -1871,7 +1949,8 @@
    "pattern": "E8 ?? ?? ?? ?? 80 78 02 00 0F 84 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? 41 8B D6 48 8B 89",
    "offset": 0,
    "used_in": [
-    "padguard.cpp"
+    "padguard.cpp",
+    "padguard_cave.h"
    ]
   },
   {
@@ -1880,7 +1959,8 @@
    "pattern": "49 3B FF 74 26 48 8D 57 10 44 39 32 74 18 39 6A",
    "offset": 0,
    "used_in": [
-    "padguard.cpp"
+    "padguard.cpp",
+    "padguard_cave.h"
    ]
   },
   {
@@ -1889,7 +1969,8 @@
    "pattern": "E8 ?? ?? ?? ?? 33 C9 48 89 08 48 8B 3F EB D5 48 8B 1B E9 ??",
    "offset": 0,
    "used_in": [
-    "padguard.cpp"
+    "padguard.cpp",
+    "padguard_cave.h"
    ]
   },
   {
@@ -1907,7 +1988,8 @@
    "pattern": "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 80 B8 D0 0B 00 00 00 74 0B 48 83 39 00",
    "offset": 0,
    "used_in": [
-    "padmaplock.cpp"
+    "padmaplock.cpp",
+    "padmaplock_core.h"
    ]
   },
   {
@@ -1925,7 +2007,8 @@
    "pattern": "E8 ?? ?? ?? ?? 48 8D 8B E0 04 00 00 E8 ?? ?? ?? ?? 33 C0 48",
    "offset": 0,
    "used_in": [
-    "padmaplock.cpp"
+    "padmaplock.cpp",
+    "padmaplock_core.h"
    ]
   },
   {
@@ -1934,7 +2017,8 @@
    "pattern": "E8 ?? ?? ?? ?? 33 C0 48 8D 4D D8 0F",
    "offset": 0,
    "used_in": [
-    "padmaplock.cpp"
+    "padmaplock.cpp",
+    "padmaplock_core.h"
    ]
   },
   {
@@ -1961,7 +2045,8 @@
    "pattern": "40 53 48 83 EC 20 48 8B 05 ?? ?? ?? ?? 48 8B D9 33 C9 38 88 D0 0B 00 00 74 2B 48 39 0B 74 26 88",
    "offset": 0,
    "used_in": [
-    "padmaplock.cpp"
+    "padmaplock.cpp",
+    "padmaplock_core.h"
    ]
   },
   {
@@ -1970,7 +2055,8 @@
    "pattern": "48 8B 81 F8 00 00 00 4C 8B C1 48 39 81 F0 00 00",
    "offset": 0,
    "used_in": [
-    "menu.cpp"
+    "menu.cpp",
+    "present.h"
    ]
   },
   {
@@ -1979,7 +2065,8 @@
    "pattern": "48 3B C6 74 CF 44 8B 58 10 48 BA 25 23 22 84 E4",
    "offset": 0,
    "used_in": [
-    "padguard.cpp"
+    "padguard.cpp",
+    "padguard_cave.h"
    ]
   },
   {
@@ -1988,7 +2075,8 @@
    "pattern": "45 3B 59 10 0F 85 ?? ?? ?? ?? 4D 85 C9 0F 84 ??",
    "offset": 0,
    "used_in": [
-    "padguard.cpp"
+    "padguard.cpp",
+    "padguard_cave.h"
    ]
   },
   {
@@ -2015,7 +2103,9 @@
    "pattern": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 44 0F B7 59 08 45 33 C9",
    "offset": 0,
    "used_in": [
-    "motionguard.cpp"
+    "dllmain.cpp",
+    "motionguard.cpp",
+    "motionguard.h"
    ]
   },
   {
@@ -2132,7 +2222,9 @@
    "pattern": "48 8B 89 78 42 00 00 48 8B 01 FF 90 08 01 00 00 48 8B E8 48",
    "offset": 0,
    "used_in": [
-    "devresetguard.cpp"
+    "devresetguard.cpp",
+    "devresetguard.h",
+    "dllmain.cpp"
    ]
   },
   {
@@ -2150,7 +2242,9 @@
    "pattern": "48 8B 6B 70 48 85 ED 0F 84 ?? ?? ??",
    "offset": 0,
    "used_in": [
-    "devresetguard.cpp"
+    "devresetguard.cpp",
+    "devresetguard.h",
+    "dllmain.cpp"
    ]
   },
   {
@@ -2312,7 +2406,9 @@
    "pattern": "40 53 48 83 EC 20 48 8B 05 ?? ?? ?? ?? 48 8B 98 90 01 00 00 48 85 DB 74 1D 48 8B 03 48 8B CB FF 90 00 01 00 00 84 C0 74 0D 48 8B 03 48 8B CB FF",
    "offset": 0,
    "used_in": [
-    "menu/present.h"
+    "engine_stopflags.h",
+    "menu.cpp",
+    "present.h"
    ]
   },
   {
@@ -2375,6 +2471,11 @@
    "pattern": "FF 15 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ?? FF 15 ?? ?? ?? ?? 85 C0 0F 85 ?? ?? ?? ?? B0 01 48 8B 5C 24 40",
    "offset": 0,
    "used_in": [
+    "loadstats.cpp",
+    "prefetch.cpp",
+    "read_sites.h",
+    "readfix.cpp",
+    "readhook.cpp",
     "readprobe.cpp"
    ]
   },
@@ -2411,7 +2512,12 @@
    "pattern": "FF 15 ?? ?? ?? ?? 85 C0 75 11 FF 15 ?? ?? ?? ?? 3D E5 03 00 00 0F 85 ?? ?? ?? ?? FF 43 1C FF C5 49 83 C6 20",
    "offset": 0,
    "used_in": [
-    "loadstats.cpp"
+    "loadstats.cpp",
+    "prefetch.cpp",
+    "read_sites.h",
+    "readfix.cpp",
+    "readhook.cpp",
+    "readprobe.cpp"
    ]
   },
   {
@@ -2492,7 +2598,8 @@
    "pattern": "48 83 02 04 E9 ?? ?? ?? ?? CC CC CC 48 8B D1 45 33 C0 48 8B",
    "offset": 0,
    "used_in": [
-    "frameoverlap.cpp"
+    "frameoverlap.cpp",
+    "replayprof.cpp"
    ]
   },
   {
@@ -2519,7 +2626,8 @@
    "pattern": "48 8B 02 8B 08 48 83 C0 04 48 89 02 44 8B 08 44 8B 50 04 48",
    "offset": 0,
    "used_in": [
-    "frameoverlap.cpp"
+    "frameoverlap.cpp",
+    "replayprof.cpp"
    ]
   },
   {
@@ -2528,7 +2636,8 @@
    "pattern": "40 53 48 83 EC 20 48 83 02 04 48 8B D9 33 D2 E8 ?? ?? ?? ??",
    "offset": 0,
    "used_in": [
-    "dxb_pack.cpp"
+    "dxb_pack.cpp",
+    "replayprof.cpp"
    ]
   },
   {
@@ -2591,7 +2700,8 @@
    "pattern": "40 53 48 83 EC 20 80 B9 30 14 00 00 00 48 8B D9 74 18 48 85 D2 74 0C 48 81 C1 70 14 00 00 E8 ?? ?? ?? ?? C6 83 30 14 00 00 00 83 25 ?? ?? ?? ?? 00 48 83 C4 20 5B C3 CC CC CC CC CC CC CC CC CC",
    "offset": 0,
    "used_in": [
-    "charhelp.cpp"
+    "charhelp.cpp",
+    "charhelp_sites.h"
    ]
   },
   {
@@ -2609,7 +2719,8 @@
    "pattern": "40 53 48 83 EC 20 48 83 02 04 48 8B D9 E8 ?? ?? ?? ?? C6 83",
    "offset": 0,
    "used_in": [
-    "frameoverlap.cpp"
+    "frameoverlap.cpp",
+    "replayprof.cpp"
    ]
   },
   {
@@ -2618,7 +2729,8 @@
    "pattern": "48 83 02 04 66 C7 81 43 05 00 00 01",
    "offset": 0,
    "used_in": [
-    "frameoverlap.cpp"
+    "frameoverlap.cpp",
+    "replayprof.cpp"
    ]
   },
   {
@@ -2636,7 +2748,8 @@
    "pattern": "40 53 48 83 EC 20 4C 8D 91 F0 00 00",
    "offset": 0,
    "used_in": [
-    "menu.cpp"
+    "menu.cpp",
+    "present.h"
    ]
   },
   {
@@ -2645,7 +2758,12 @@
    "pattern": "E8 ?? ?? ?? ?? 84 C0 74 3B 8B 44 24 50 48 2B D8 48 01 06 48",
    "offset": 0,
    "used_in": [
-    "loadstats.cpp"
+    "dllmain.cpp",
+    "loadstats.cpp",
+    "st_forward.cpp",
+    "streaming.cpp",
+    "zinflate.cpp",
+    "zinflate.h"
    ]
   },
   {
@@ -2654,8 +2772,12 @@
    "pattern": "40 55 53 56 57 41 54 41 56 41 57 48 8D AC 24 50 08 FF FF B8",
    "offset": 0,
    "used_in": [
+    "dllmain.cpp",
     "loadstats.cpp",
-    "zinflate.cpp"
+    "st_forward.cpp",
+    "streaming.cpp",
+    "zinflate.cpp",
+    "zinflate.h"
    ]
   },
   {
@@ -2682,6 +2804,11 @@
    "pattern": "FF 15 ?? ?? ?? ?? 85 C0 75 4A FF 15 ?? ?? ?? ?? 3D E5 03 00 00 75 40 0F B6 B4 24 A0 00 00 00 4C 8D 44 24 30",
    "offset": 0,
    "used_in": [
+    "loadstats.cpp",
+    "prefetch.cpp",
+    "read_sites.h",
+    "readfix.cpp",
+    "readhook.cpp",
     "readprobe.cpp"
    ]
   },
@@ -2718,6 +2845,11 @@
    "pattern": "FF 15 ?? ?? ?? ?? 85 C0 74 74 45 33 C0 48 8B D6 41 8B CE E8 ?? ?? ?? ?? 48 85 C0 78 61 8B 44 24 30 48 3B E8",
    "offset": 0,
    "used_in": [
+    "loadstats.cpp",
+    "prefetch.cpp",
+    "read_sites.h",
+    "readfix.cpp",
+    "readhook.cpp",
     "readprobe.cpp"
    ]
   },
@@ -2727,6 +2859,11 @@
    "pattern": "FF 15 ?? ?? ?? ?? 85 C0 74 75 83 7C 24 78 00 74 6E 49 8B C5 4C 8D 1D ?? ?? ?? ?? 83 E0 3F",
    "offset": 0,
    "used_in": [
+    "loadstats.cpp",
+    "prefetch.cpp",
+    "read_sites.h",
+    "readfix.cpp",
+    "readhook.cpp",
     "readprobe.cpp"
    ]
   },
@@ -2736,6 +2873,11 @@
    "pattern": "FF 15 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ?? 83 BC 24 90 00 00 00 00 0F 84 ?? ?? ?? ?? 49 8B C5 4D 8B C5",
    "offset": 0,
    "used_in": [
+    "loadstats.cpp",
+    "prefetch.cpp",
+    "read_sites.h",
+    "readfix.cpp",
+    "readhook.cpp",
     "readprobe.cpp"
    ]
   },
@@ -2745,6 +2887,11 @@
    "pattern": "FF 15 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ?? 83 BC 24 88 00 00 00 00 0F 84 ?? ?? ?? ?? 49 8B C5",
    "offset": 0,
    "used_in": [
+    "loadstats.cpp",
+    "prefetch.cpp",
+    "read_sites.h",
+    "readfix.cpp",
+    "readhook.cpp",
     "readprobe.cpp"
    ]
   },
@@ -2754,6 +2901,11 @@
    "pattern": "FF 15 ?? ?? ?? ?? 85 C0 0F 84 ?? ?? ?? ?? 44 39 AC 24 B8 00 00 00 0F 87 ?? ?? ?? ?? 03 BC 24 B8 00 00 00",
    "offset": 0,
    "used_in": [
+    "loadstats.cpp",
+    "prefetch.cpp",
+    "read_sites.h",
+    "readfix.cpp",
+    "readhook.cpp",
     "readprobe.cpp"
    ]
   },
@@ -2761,19 +2913,13 @@
    "rva": "0xE266A4",
    "kind": "code",
    "pattern": "48 8B 5C 24 38 48 83 C4 20 5F C3 CC CC CC CC CC CC CC CC CC CC CC CC 48 89 5C 24 18 48 89 6C 24",
-   "offset": 0,
-   "used_in": [
-    "dllmain.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0xE2686F",
    "kind": "code",
    "pattern": "48 8B 7C 24 48 48 8B 5C 24 50 48 8B 6C 24 58 0F",
-   "offset": 0,
-   "used_in": [
-    "dllmain.cpp"
-   ]
+   "offset": 0
   },
   {
    "rva": "0xE6DA30",
@@ -2799,7 +2945,12 @@
    "pattern": "83 FA 1E 74 18 83 FA 3C 74 0C 83 FA",
    "offset": 0,
    "used_in": [
-    "fullrate120.cpp"
+    "dllmain.cpp",
+    "fp_forward.cpp",
+    "framepacing.cpp",
+    "fullrate120.cpp",
+    "fullrate120.h",
+    "groupthink120.cpp"
    ]
   },
   {
@@ -2808,7 +2959,8 @@
    "pattern": "48 89 5C 24 10 48 89 74 24 18 55 57 41 56 48 8D AC 24 10 EE",
    "offset": 0,
    "used_in": [
-    "padmaplock.cpp"
+    "padmaplock.cpp",
+    "padmaplock_core.h"
    ]
   },
   {
@@ -2817,7 +2969,8 @@
    "pattern": "48 89 5C 24 10 48 89 74 24 18 55 57 41 56 48 8D AC 24 20 EE",
    "offset": 0,
    "used_in": [
-    "padmaplock.cpp"
+    "padmaplock.cpp",
+    "padmaplock_core.h"
    ]
   },
   {
@@ -2826,7 +2979,9 @@
    "pattern": "48 89 5C 24 18 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 60 FF FF FF 48 81 EC A0 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 90 00 00 00 80 B9 39 01 00 00 00 4C",
    "offset": 0,
    "used_in": [
-    "devresetguard.cpp"
+    "devresetguard.cpp",
+    "devresetguard.h",
+    "dllmain.cpp"
    ]
   },
   {
@@ -2835,7 +2990,9 @@
    "pattern": "C7 83 40 01 00 00 05 00 00 00 C6 83 38 01 00 00",
    "offset": 0,
    "used_in": [
-    "devresetguard.cpp"
+    "devresetguard.cpp",
+    "devresetguard.h",
+    "dllmain.cpp"
    ]
   },
   {
@@ -2844,7 +3001,9 @@
    "pattern": "C6 83 38 01 00 00 00 48 85 D2 74 2B 48 8B 05 ??",
    "offset": 0,
    "used_in": [
-    "devresetguard.cpp"
+    "devresetguard.cpp",
+    "devresetguard.h",
+    "dllmain.cpp"
    ]
   },
   {
@@ -2871,7 +3030,9 @@
    "pattern": "48 8B C4 48 89 48 08 48 89 50 10 4C 89 40 18 4C 89 48 20 48 83 EC 48 BA 01 00 00 00",
    "offset": 0,
    "used_in": [
-    "assertguard.cpp"
+    "assertguard.cpp",
+    "assertguard.h",
+    "dllmain.cpp"
    ]
   },
   {
@@ -2895,11 +3056,12 @@
   {
    "rva": "0x19602E3",
    "kind": "code",
-   "pattern": "48 8B 8F 78 03 00 00 E8 ?? ?? ?? ?? 48 8B 8F 80 03 00 00 ?? 89 26 E8",
+   "pattern": "48 8B 8F 78 03 00 00 E8 ?? ?? ?? ?? 48 8B 8F 80 03 00 00 4D 89 26 E8",
    "offset": 7,
    "used_in": [
     "uimirror.cpp"
-   ]
+   ],
+   "note": "#anybuild: REX byte fixed to the DLC2 code (4D: mov [r14],r12); v2.02 (4C) no longer matches - UQ refuses pre-DLC2 exes"
   },
   {
    "rva": "0x198357C",
@@ -2916,7 +3078,8 @@
    "pattern": "E8 ?? ?? ?? ?? 33 C9 48 89 08 E9 ?? ?? ?? ?? 49",
    "offset": 0,
    "used_in": [
-    "padguard.cpp"
+    "padguard.cpp",
+    "padguard_cave.h"
    ]
   },
   {
@@ -2970,7 +3133,9 @@
    "pattern": "FF 90 00 01 00 00 33 D2 41 B8 87 A6 B6 E1 49 8B CD 44 8D 4A",
    "offset": 0,
    "used_in": [
-    "devresetguard.cpp"
+    "devresetguard.cpp",
+    "devresetguard.h",
+    "dllmain.cpp"
    ]
   },
   {
@@ -2979,7 +3144,9 @@
    "pattern": "E8 ?? ?? ?? ?? 84 C0 49 8B CF 49 8B",
    "offset": 0,
    "used_in": [
-    "devresetguard.cpp"
+    "devresetguard.cpp",
+    "devresetguard.h",
+    "dllmain.cpp"
    ]
   },
   {
@@ -2988,7 +3155,9 @@
    "pattern": "41 FF 90 88 00 00 00 EB 1F 41 FF 50",
    "offset": 0,
    "used_in": [
-    "devresetguard.cpp"
+    "devresetguard.cpp",
+    "devresetguard.h",
+    "dllmain.cpp"
    ]
   },
   {
@@ -2997,7 +3166,9 @@
    "pattern": "FF 90 88 00 00 00 49 8B 07 49 8B CF",
    "offset": 0,
    "used_in": [
-    "devresetguard.cpp"
+    "devresetguard.cpp",
+    "devresetguard.h",
+    "dllmain.cpp"
    ]
   },
   {
@@ -3106,7 +3277,11 @@
    "pattern": "40 53 48 83 EC 20 48 8B D9 48 8B 89 20 77 00 00 EB 52 48 8B",
    "offset": 0,
    "used_in": [
-    "ptstart.cpp"
+    "dllmain.cpp",
+    "ptstart.cpp",
+    "ptstart.h",
+    "st_forward.cpp",
+    "streaming.cpp"
    ]
   },
   {
@@ -3196,7 +3371,12 @@
    "pattern": "FF 15 ?? ?? ?? ?? 48 8B CE 8B D8 FF 15 ?? ?? ?? ?? 85 DB 74",
    "offset": 0,
    "used_in": [
-    "loadstats.cpp"
+    "loadstats.cpp",
+    "prefetch.cpp",
+    "read_sites.h",
+    "readfix.cpp",
+    "readhook.cpp",
+    "readprobe.cpp"
    ]
   },
   {
@@ -3268,6 +3448,7 @@
    "pattern": "48 8B 0D ?? ?? ?? ?? B2 0C 84 C0 74 07 E8 ?? ??",
    "offset": 0,
    "used_in": [
+    "engine_stopflags.h",
     "menu.cpp"
    ]
   },
@@ -3313,7 +3494,8 @@
    "pattern": "E8 ?? ?? ?? ?? 48 8B F0 8A 48 02 F3",
    "offset": 0,
    "used_in": [
-    "padguard.cpp"
+    "padguard.cpp",
+    "padguard_cave.h"
    ]
   },
   {
@@ -3322,7 +3504,8 @@
    "pattern": "E8 ?? ?? ?? ?? 80 78 02 00 0F 84 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? 41 8B D7 48 8B 89",
    "offset": 0,
    "used_in": [
-    "padguard.cpp"
+    "padguard.cpp",
+    "padguard_cave.h"
    ]
   },
   {
@@ -3331,7 +3514,8 @@
    "pattern": "E8 ?? ?? ?? ?? 33 C9 48 89 08 48 8B 45 40 48 8B 3F EB C3 48",
    "offset": 0,
    "used_in": [
-    "padguard.cpp"
+    "padguard.cpp",
+    "padguard_cave.h"
    ]
   },
   {
@@ -3439,7 +3623,9 @@
    "pattern": "48 8D 91 88 05 00 00 48 81 C1 A0 05 00 00 E9 ?? ?? ?? ?? CC CC CC 48 83 EC 28 4C 8B",
    "offset": 0,
    "used_in": [
-    "devresetguard.cpp"
+    "devresetguard.cpp",
+    "devresetguard.h",
+    "dllmain.cpp"
    ]
   },
   {
@@ -3448,7 +3634,8 @@
    "pattern": "48 89 5C 24 18 55 56 57 48 83 EC 70 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 44 24 60 48 83 02 04 48 8B DA 48 8B",
    "offset": 0,
    "used_in": [
-    "frameoverlap.cpp"
+    "frameoverlap.cpp",
+    "replayprof.cpp"
    ]
   },
   {
@@ -3457,7 +3644,8 @@
    "pattern": "48 83 02 04 4C 8B CA 48 8B 02 8B 10",
    "offset": 0,
    "used_in": [
-    "frameoverlap.cpp"
+    "frameoverlap.cpp",
+    "replayprof.cpp"
    ]
   },
   {
@@ -3466,7 +3654,8 @@
    "pattern": "48 89 5C 24 08 57 48 83 EC 30 48 83 02 04 4C 8B C2 48 8B 02",
    "offset": 0,
    "used_in": [
-    "frameoverlap.cpp"
+    "frameoverlap.cpp",
+    "replayprof.cpp"
    ]
   },
   {
@@ -3511,7 +3700,12 @@
    "pattern": "E8 ?? ?? ?? ?? 84 C0 74 24 8B 44 24",
    "offset": 0,
    "used_in": [
-    "loadstats.cpp"
+    "dllmain.cpp",
+    "loadstats.cpp",
+    "st_forward.cpp",
+    "streaming.cpp",
+    "zinflate.cpp",
+    "zinflate.h"
    ]
   },
   {
@@ -3520,7 +3714,12 @@
    "pattern": "E8 ?? ?? ?? ?? 4C 39 74 24 50 75 2D 0F B7 44 73",
    "offset": 0,
    "used_in": [
-    "loadstats.cpp"
+    "dllmain.cpp",
+    "loadstats.cpp",
+    "st_forward.cpp",
+    "streaming.cpp",
+    "zinflate.cpp",
+    "zinflate.h"
    ]
   },
   {
@@ -3529,7 +3728,12 @@
    "pattern": "E8 ?? ?? ?? ?? 4C 39 74 24 50 75 1A 48 63 44 B3 50 FF C7 4C 01 73 38 48 01 43 40 48 8B 4B 38 3B 7B 4C 72 C2 EB 12 44 8B 43 4C 48 8D 0D ?? ?? ?? ?? 8B D7 E8 ?? ?? ?? ?? 48 8B 5C 24 58 33 C0 48 8B 6C 24 60 48 83 C4 30 41 5E 5F 5E C3 CC CC 48 89 5C 24 10",
    "offset": 0,
    "used_in": [
-    "loadstats.cpp"
+    "dllmain.cpp",
+    "loadstats.cpp",
+    "st_forward.cpp",
+    "streaming.cpp",
+    "zinflate.cpp",
+    "zinflate.h"
    ]
   },
   {
@@ -3538,7 +3742,12 @@
    "pattern": "E8 ?? ?? ?? ?? 4C 39 74 24 50 75 1A 48 63 44 B3 50 FF C7 4C 01 73 38 48 01 43 40 48 8B 4B 38 3B 7B 4C 72 C2 EB 12 44 8B 43 4C 48 8D 0D ?? ?? ?? ?? 8B D7 E8 ?? ?? ?? ?? 48 8B 5C 24 58 33 C0 48 8B 6C 24 60 48 83 C4 30 41 5E 5F 5E C3 CC CC 48 89 5C 24 08",
    "offset": 0,
    "used_in": [
-    "loadstats.cpp"
+    "dllmain.cpp",
+    "loadstats.cpp",
+    "st_forward.cpp",
+    "streaming.cpp",
+    "zinflate.cpp",
+    "zinflate.h"
    ]
   },
   {
@@ -3547,8 +3756,12 @@
    "pattern": "40 55 53 56 57 41 56 41 57 48 8D AC 24 48 80 FF FF B8 B8 80",
    "offset": 0,
    "used_in": [
+    "dllmain.cpp",
     "loadstats.cpp",
-    "zinflate.cpp"
+    "st_forward.cpp",
+    "streaming.cpp",
+    "zinflate.cpp",
+    "zinflate.h"
    ]
   },
   {
@@ -3566,7 +3779,12 @@
    "pattern": "FF 15 ?? ?? ?? ?? 85 C0 75 3C FF 15",
    "offset": 0,
    "used_in": [
-    "loadstats.cpp"
+    "loadstats.cpp",
+    "prefetch.cpp",
+    "read_sites.h",
+    "readfix.cpp",
+    "readhook.cpp",
+    "readprobe.cpp"
    ]
   },
   {
@@ -3663,7 +3881,10 @@
    "iat": "KERNEL32.dll!ReadFile",
    "used_in": [
     "loadstats.cpp",
+    "prefetch.cpp",
+    "read_sites.h",
     "readfix.cpp",
+    "readhook.cpp",
     "readprobe.cpp"
    ]
   },
@@ -3704,6 +3925,11 @@
    "kind": "iat",
    "iat": "KERNEL32.dll!ReadFileEx",
    "used_in": [
+    "loadstats.cpp",
+    "prefetch.cpp",
+    "read_sites.h",
+    "readfix.cpp",
+    "readhook.cpp",
     "readprobe.cpp"
    ]
   },
@@ -3712,7 +3938,9 @@
    "kind": "iat",
    "iat": "XINPUT1_4.dll!#2",
    "used_in": [
-    "menu/hooks.h"
+    "engine_stopflags.h",
+    "hooks.h",
+    "menu.cpp"
    ]
   },
   {
@@ -3720,6 +3948,7 @@
    "kind": "iat",
    "iat": "sl.interposer.dll!D3D12CreateDevice",
    "used_in": [
+    "gpu_uploadheap.cpp",
     "memstats.cpp"
    ]
   },
@@ -3776,7 +4005,14 @@
    "addend": 0,
    "what": "lea rdi, [rip + 0x3aecabc]",
    "used_in": [
-    "dllmain.cpp"
+    "dg_forward.cpp",
+    "dg_stubs.cpp",
+    "dllmain.cpp",
+    "fp_forward.cpp",
+    "frameoverlap.cpp",
+    "framepacing.cpp",
+    "ktgl_tokens.h",
+    "replayprof.cpp"
    ]
   },
   {
@@ -3874,6 +4110,8 @@
    "addend": 0,
    "what": "lea rax, [rip + disp32]",
    "used_in": [
+    "savefiles.h",
+    "titlegate.h",
     "titlegate_core.h"
    ]
   },
@@ -3888,7 +4126,7 @@
    "addend": 0,
    "what": "movups xmm1, xmmword ptr [rip + 0x4195016]",
    "used_in": [
-    "dllmain.cpp"
+    "extraperf_install.cpp"
    ]
   },
   {
@@ -3902,7 +4140,7 @@
    "addend": 0,
    "what": "movups xmm1, xmmword ptr [rip + 0x418a9bf]",
    "used_in": [
-    "dllmain.cpp"
+    "extraperf_install.cpp"
    ]
   },
   {
@@ -3945,7 +4183,8 @@
    "what": "mov rax, qword ptr [rip + 0x452a112]",
    "used_in": [
     "loadstats.cpp",
-    "savefiles.cpp"
+    "savefiles.cpp",
+    "tour.cpp"
    ]
   },
   {
@@ -3959,7 +4198,9 @@
    "addend": 0,
    "what": "mov r15, qword ptr [rip + 0x4576148]",
    "used_in": [
-    "dllmain.cpp"
+    "assetlog.cpp",
+    "dllmain.cpp",
+    "loadstats.cpp"
    ]
   },
   {
@@ -4001,7 +4242,18 @@
    "addend": 0,
    "what": "mov rcx, qword ptr [rip + 0x48bb984]",
    "used_in": [
-    "dllmain.cpp"
+    "bkstats.cpp",
+    "dllmain.cpp",
+    "frameoverlap.cpp",
+    "fwarp.cpp",
+    "gpu_uploadheap.cpp",
+    "gpuprof.cpp",
+    "memstats.cpp",
+    "osd.cpp",
+    "pmode.cpp",
+    "rebar.cpp",
+    "replayprof.cpp",
+    "stats.h"
    ]
   },
   {
@@ -4015,7 +4267,9 @@
    "addend": 0,
    "what": "mov rax, qword ptr [rip + 0x4579b71]",
    "used_in": [
-    "dllmain.cpp"
+    "bkstats.cpp",
+    "dllmain.cpp",
+    "poolopt.cpp"
    ]
   },
   {
@@ -4043,6 +4297,7 @@
    "addend": 0,
    "what": "mov dword ptr [rip + 0x35a188c], edi",
    "used_in": [
+    "dllmain.cpp",
     "pmode.cpp"
    ]
   },
@@ -4057,6 +4312,8 @@
    "addend": 0,
    "what": "mov ecx, dword ptr [rip + 0x4011126]",
    "used_in": [
+    "addresses.h",
+    "fade.h",
     "osd.cpp"
    ]
   },
@@ -4071,6 +4328,8 @@
    "addend": 0,
    "what": "cmp dword ptr [rip + 0x400ba47], r11d",
    "used_in": [
+    "addresses.h",
+    "fade.h",
     "osd.cpp"
    ]
   },
@@ -4085,7 +4344,9 @@
    "addend": 0,
    "what": "mov esi, dword ptr [rip + 0x42206b3]",
    "used_in": [
-    "osd.cpp"
+    "addresses.h",
+    "osd.cpp",
+    "stats.h"
    ]
   },
   {
@@ -4099,9 +4360,12 @@
    "addend": 0,
    "what": "mov ecx, dword ptr [rip + 0x4622d82]",
    "used_in": [
+    "addresses.h",
+    "dllmain.cpp",
     "fwarp.cpp",
     "osd.cpp",
-    "pmode.cpp"
+    "pmode.cpp",
+    "stats.h"
    ]
   },
   {
@@ -4115,7 +4379,9 @@
    "addend": 0,
    "what": "mov rax, qword ptr [rip + 0x4341499]",
    "used_in": [
-    "menu/present.h"
+    "engine_stopflags.h",
+    "menu.cpp",
+    "present.h"
    ]
   },
   {
@@ -4157,6 +4423,7 @@
    "addend": 0,
    "what": "lea rcx, [rip + 0x459719d]",
    "used_in": [
+    "asyncslots.cpp",
     "dllmain.cpp"
    ]
   },
@@ -4185,6 +4452,7 @@
    "addend": 0,
    "what": "mov rcx, qword ptr [rip + 0x4799aa3]",
    "used_in": [
+    "bootnotice.cpp",
     "savefiles.cpp"
    ]
   },
@@ -4213,7 +4481,9 @@
    "addend": 0,
    "what": "mov rax, qword ptr [rip + 0x479d895]",
    "used_in": [
-    "loadstats.cpp"
+    "engine_stopflags.h",
+    "loadstats.cpp",
+    "menu.cpp"
    ]
   },
   {
@@ -4227,7 +4497,8 @@
    "addend": 0,
    "what": "mov rcx, qword ptr [rip + 0x4795d71]",
    "used_in": [
-    "dllmain.cpp"
+    "dllmain.cpp",
+    "tour.cpp"
    ]
   },
   {
@@ -4326,7 +4597,11 @@
    "addend": 0,
    "what": "mov rax, qword ptr [rip + 0x4684349]",
    "used_in": [
-    "dllmain.cpp"
+    "dllmain.cpp",
+    "savefiles.h",
+    "titlegate.h",
+    "titlegate_core.h",
+    "tour.cpp"
    ]
   },
   {
@@ -4341,6 +4616,8 @@
    "what": "mov rcx, qword ptr [rip + 0x469aa7e]",
    "used_in": [
     "aitimer120.cpp",
+    "dllmain.cpp",
+    "holdkeygap.cpp",
     "tour.cpp",
     "vpad.cpp"
    ]
@@ -4428,8 +4705,43 @@
    "addend": 0,
    "what": "mov rdx, qword ptr [rip + 0x4714761]",
    "used_in": [
-    "menu/freeze.h",
-    "menu/present.h"
+    "addresses.h",
+    "aitimer120.cpp",
+    "assetlog.cpp",
+    "bootio.cpp",
+    "engine_stopflags.h",
+    "freeze.h",
+    "fullrate120.cpp",
+    "fwarp.cpp",
+    "groupthink120.cpp",
+    "helpers.h",
+    "jt.cpp",
+    "loadonly.cpp",
+    "loadstats.cpp",
+    "loadwin.h",
+    "memstats.cpp",
+    "menu.cpp",
+    "osd.cpp",
+    "poolopt.cpp",
+    "prefetch.cpp",
+    "present.h",
+    "psojournal.cpp",
+    "psojournal_bootlist.cpp",
+    "psojournal_file.cpp",
+    "psojournal_internal.h",
+    "psojournal_pl.cpp",
+    "psojournal_prewarm.cpp",
+    "psojournal_ser.cpp",
+    "readfix.cpp",
+    "readhook.cpp",
+    "readprobe.cpp",
+    "rnt.cpp",
+    "savefiles.h",
+    "thrsched_flp.cpp",
+    "titlegate.h",
+    "titlegate_core.h",
+    "tour.cpp",
+    "vpad.cpp"
    ]
   },
   {
@@ -4473,7 +4785,7 @@
    "addend": 228,
    "what": "lea rax, [rip + 0x497472d] (+0xe4)",
    "used_in": [
-    "readfix.cpp"
+    "bootio.cpp"
    ]
   },
   {
@@ -4487,7 +4799,7 @@
    "addend": 120,
    "what": "movups xmm1, xmmword ptr [rip + 0x39df8b6] (+0x78)",
    "used_in": [
-    "readfix.cpp"
+    "bootio.cpp"
    ]
   },
   {
@@ -4501,8 +4813,8 @@
    "addend": 80,
    "what": "lea rcx, [rip + 0x3e63962] (+0x50)",
    "used_in": [
-    "poolopt.cpp",
-    "readfix.cpp"
+    "bootio.cpp",
+    "poolopt.cpp"
    ]
   },
   {

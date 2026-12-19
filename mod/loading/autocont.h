@@ -13,7 +13,7 @@
 // The persistent user switch still independently enables the existing behavior.
 // With it off, only a fresh, coherent Loading-phase cover permission can answer;
 // denial restores incoming registers and tail-jumps to the original confirm leaf.
-// v2.02 only; installed whenever the build is known (the menu row switches it live), bytes verified first.
+// Any build whose addresses are found and whose tip-page code bytes match (the menu row switches it live), bytes verified first.
 #pragma once
 #include <cstdint>
 
@@ -24,10 +24,10 @@ struct StartInfo {
     const wchar_t* iniPath = nullptr;  // [General] AutoContinueLoad (default 0)
     uintptr_t base = 0;                // Nioh3.exe image base
     bool (*coverPermission)() = nullptr; // try-only, checked at each native tip predicate
-    bool knownBuild = false;           // v2.02 only
+    bool knownBuild = false;           // informational; Start decides by the byte checks
 };
 
-// Verifies and installs the call-site thunk (known build only). Returns the live switch (one byte in the thunk page:
+// Verifies and installs the call-site thunk (any build: every address found + the code bytes match). Returns the live switch (one byte in the thunk page:
 // 0 = stock, 1 = auto-continue), or nullptr when not installed.
 volatile uint8_t* Start(const StartInfo& info);
 // Number of times the tip page's confirm check was answered "pressed" by the switch (0 when not installed).

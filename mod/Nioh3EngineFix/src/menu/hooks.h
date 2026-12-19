@@ -137,7 +137,8 @@ bool SwapPointer(void** slot, void* hook, void** orig) {
     return true;
 }
 
-// the game's IAT slot for XInputGetState (by import name / ordinal 2 of xinput1_x; known-build RVA as a fallback)
+// the game's IAT slot for XInputGetState (by import name / ordinal 2 of xinput1_x; the rvas.json slot as a fallback where its
+// address was found - #anybuild: g_anyb.xinputIat - and never base + 0)
 void** FindXInputSlotRaw(uint8_t* base, bool known) {
     __try {
         auto dos = reinterpret_cast<IMAGE_DOS_HEADER*>(base);
@@ -162,13 +163,14 @@ void** FindXInputSlotRaw(uint8_t* base, bool known) {
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) {
     }
-    return known ? reinterpret_cast<void**>(base + Grva(kRvaXInputIat)) : nullptr;
+    if (!known || !Grva(kRvaXInputIat)) return nullptr;
+    return reinterpret_cast<void**>(base + Grva(kRvaXInputIat));
 }
 
 bool InstallPadHook() {
     if (!ControllerFeaturesOn()) return false;
     if (!g_host.base) return false;
-    void** slot = FindXInputSlotRaw(g_host.base, g_host.knownBuild);
+    void** slot = FindXInputSlotRaw(g_host.base, g_anyb.xinputIat);
     if (!slot) {
         MLOG("no XInputGetState import found in Nioh3.exe");
         return false;

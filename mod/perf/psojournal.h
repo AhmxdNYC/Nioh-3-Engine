@@ -64,7 +64,7 @@ namespace pj {
 struct StartInfo : lever::Base {  // log, iniPath (lever.h)
     // iniPath: Nioh3EngineFix.ini ([Patches] PJ, PJ_MaxMB, PJ_QuietMs)
     uintptr_t base = 0;                           // Nioh3.exe image base (title gate reads [base+4759910]+58Ah)
-    bool knownBuild = false;                      // v2.02: title gate on; otherwise the quiet-time gate only
+    bool knownBuild = false;                      // title gate: 3.00.02, or any DLC2 build once GameMain is found by pattern; else quiet time only
     bool wine = false;                            // part of the journal's device-class name
     // tests only (tests\pj_harness.cpp): override the folder / quiet time, start the prewarm without the quiet gate
     const wchar_t* folder = nullptr;

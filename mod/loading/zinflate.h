@@ -46,9 +46,11 @@ constexpr int kNSites = 7;
 constexpr Site kSites[kNSites] = {{0x258A5A, 0}, {0x4201F5, 0}, {0x324BD61, 1},
                                   {0x324C409, 1}, {0xA099DD, 2}, {0x324C372, 2}, {0x324C4A1, 2}};
 
-// Reads [Patches] Inflate (0 off / 1 on / 2 verify first 2000 chunks, then on; v2.02 only), checks the wrapper bytes and
-// patches the call sites of every replaced wrapper, then logs one line ("Inflate: ON (libdeflate) N sites"). Call before
-// loadstats::Start (LoadStats leaves these sites alone).
+// Reads [Patches] Inflate (0 off / 1 on / 2 verify first 2000 chunks, then on), checks the wrapper bytes (v2.02 or 3.00.01
+// FNV, or the DLC2 bodies with only their displacements free: 3.00.01 and 3.00.02, also when the build is not the known one)
+// and patches the call sites of every replaced wrapper, then logs one line ("Inflate: ON (libdeflate) N sites"). While on it
+// logs "Inflate: N s since the last line: ... thread-s" (decode cost) at most every 10 s; verify mode also times the game's
+// zlib on the same 2000 chunks. Call before loadstats::Start (LoadStats leaves these sites alone).
 //   timer: LoadStats on (loadstats::InflateTimer): the hook a replaced wrapper's sites jump to, which calls `inner` (the
 //   replacement) and times it. nullptr: the sites jump straight to the replacement.
 bool Start(const ioctx::Ctx& ctx, const void* (*timer)(int w, InflFn inner));

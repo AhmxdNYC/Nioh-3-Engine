@@ -338,7 +338,7 @@ static void ReadAction(uint64_t actor, KiSample* s) {
 
 static int CamOk(uint64_t base) {
     uint64_t vt = 0, tag = 0;
-    if (!g_cam || !base) return 0;
+    if (!g_cam || !base || !Grva(kCamVt) || !Grva(kCamTag)) return 0;  // #anybuild: 0 = not found on this build
     if (!Rd(g_cam, &vt, 8) || !Rd(g_cam + 0x58, &tag, 8)) { g_cam = 0; return 0; }
     if (vt != base + Grva(kCamVt) || tag != base + Grva(kCamTag)) { g_cam = 0; return 0; }
     return 1;
@@ -460,6 +460,11 @@ static void LogSearchDone(void) {
 static void ScanCamSlice(uint64_t base, size_t step) {
     size_t got = 0;
     if (!base || g_scanDone || CamOk(base)) return;
+    if (!Grva(kCamVt) || !Grva(kCamTag) || !Grva(kGameVt) || !Grva(kGameTag) || !Grva(kCamOtherVt) || !Grva(kCamSibVt)) {
+        g_scanDone = 1;  // #anybuild: a vtable / tag the search compares against is not found on this build - no search
+        Log("CAM search off: a camera vtable / tag address is not found on this build");
+        return;
+    }
     if (!g_scanStarted) {
         uint64_t slot0 = 0;
         g_vtHits = 0;
@@ -1062,7 +1067,7 @@ static void MgrDiff(void) {
 static void LogOrbit(uint64_t base) {
     uint64_t mgr = 0, begin = 0, end = 0, cam = 0, tag = 0;
     float yaw = 0.f, pitch = 0.f, dist = 0.f, eye[3] = {0.f, 0.f, 0.f};
-    if (!Rd(base + Grva(kCamMgr), &mgr, 8) || mgr < 0x10000) {
+    if (!Grva(kCamMgr) || !Rd(base + Grva(kCamMgr), &mgr, 8) || mgr < 0x10000) {
         Log("ORBIT mgr null");
         return;
     }
@@ -1109,7 +1114,7 @@ static void MgrShot(uint64_t base, int phase, const float* player) {
     uint64_t mgr = 0, vt = 0;
     if (phase < 0 || phase > 2) return;
     MgrShotReset(phase, player);
-    if (!Rd(base + Grva(kCamMgr), &mgr, 8) || mgr < 0x10000) {
+    if (!Grva(kCamMgr) || !Rd(base + Grva(kCamMgr), &mgr, 8) || mgr < 0x10000) {
         Log("MGR null");
         return;
     }
@@ -1264,6 +1269,7 @@ static void EmitRipStore(uint8_t* stub, int* n, uint8_t modrm, int slot) {
 static int HookCtor(uint64_t base) {
     if (!base || g_ctorStub || g_ctorTries) return 0;
     g_ctorTries = 1;
+    if (!Grva(kCamCtor)) { Log("CAM ctor: game address not found on this build - not hooked"); return 0; }  // #anybuild
     uint8_t* site = (uint8_t*)(base + Grva(kCamCtor));
     if (!HeadMatches("CAM ctor", "", site, kCtorHead, sizeof kCtorHead)) return 0;
     uint8_t* stub = AllocStub("CAM ctor", kCtorStubSize);
@@ -1312,6 +1318,7 @@ static int HookView(uint64_t base) {
     int32_t rel;
     if (!base || g_viewStub || g_viewTries) return 0;
     g_viewTries = 1;
+    if (!Grva(kViewFn)) { Log("VIEW: game address not found on this build - not hooked"); return 0; }  // #anybuild
     site = (uint8_t*)(base + Grva(kViewFn));
     if (!HeadMatches("VIEW", "", site, kViewHead, sizeof kViewHead)) return 0;
     stub = AllocStub("VIEW", kViewStubSize);

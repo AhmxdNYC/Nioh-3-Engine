@@ -42,15 +42,17 @@
 
 namespace loadstats {
 
-// c.ini.loadStats = [Profiler] LoadStats (0 off / 1 summary / 2 summary + per-second ticks). When != 0 and the build is
-// known: verifies and installs the hooks and starts the sampler. Returns false (nothing installed) when off or refused.
+// c.ini.loadStats = [Profiler] LoadStats (0 off / 1 summary / 2 summary + per-second ticks). When != 0 on the known build or
+// any DLC2-layout exe whose LoadStats addresses are all found by pattern (#anybuild, gamerva::SitesOk): verifies and installs
+// the hooks and starts the sampler. Returns false (nothing installed) when off or refused.
 // Call once, after the game code is unpacked (next to loadmem::Start), before the first level load.
 //   loaderCap: resource-load in-flight cap actually in force (16 when the ASI patch LC is applied; <= 0 = 10).
 //   readsByProbe: 1.7.23: another read consumer is on (readhook::WantsReads): the dispatcher patches the 7 ReadFile sites
 //   in readhook::Start, after this (log: "left to ReadProbe"); else readhook::StartLoadStats patched them before this and
 //   Start counts them.
 bool Start(const ioctx::Ctx& c, int loaderCap, bool readsByProbe);
-// [Profiler] LoadStats > 0 in the ini (dllmain: whether zinflate's sites go through InflateTimer).
+// [Profiler] LoadStats > 0 in the ini and this build passes Start's address gate (dllmain: whether zinflate's sites go
+// through InflateTimer).
 bool Wants(const ioctx::Ctx& c);
 
 // #108787 (zinflate.cpp, M3 I-F1 part 2): zinflate patches the call sites of the wrappers it replaces itself; with LoadStats

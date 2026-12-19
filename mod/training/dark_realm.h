@@ -52,7 +52,7 @@ static __attribute__((noinline)) int CellStats(uint64_t* n, uint64_t* ready, uin
     Rd64(s + 0x1B48, m);
     for (uint64_t i = 0; i < *n && i < 256; ++i) {
         uint64_t e = 0;
-        __try { e = ((uint64_t (*)(uint64_t, uint64_t))(B + Grva(0xD3B9C)))(s + 0x500 + 0x40, i); if (e && *(uint8_t*)(e + 0xE8)) ++*ready; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+        __try { e = ((uint64_t (*)(uint64_t, uint64_t))GrFn(0xD3B9C))(s + 0x500 + 0x40, i); if (e && *(uint8_t*)(e + 0xE8)) ++*ready; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
     }
     return 1;
 }
@@ -113,7 +113,7 @@ static __attribute__((noinline)) void AreaObjDetail(const char* why) {
     char buf[640]; int k = 0, nb = 0;
     __try {
         for (uint64_t i = 0; i < n && i < 256; ++i) {
-            uint64_t a = ((uint64_t (*)(uint64_t, uint64_t))(B + Grva(0xD3B9C)))(s + 0x540, i), o, e = 0; if (!a) continue;
+            uint64_t a = ((uint64_t (*)(uint64_t, uint64_t))GrFn(0xD3B9C))(s + 0x540, i), o, e = 0; if (!a) continue;
             o = *(uint64_t*)(a + 0x30); if (!o) continue;
             uint8_t f = *(uint8_t*)(o + 0x1F0); int32_t c = *(int32_t*)(o + 0x1EC), x = *(int32_t*)(a + 0x1C0);
             if (f && !c && !x) continue;

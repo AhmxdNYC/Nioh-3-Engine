@@ -22,10 +22,10 @@ struct StartInfo {
     void (*log)(const char* fmt, ...) = nullptr;
     const wchar_t* iniPath = nullptr;
     uintptr_t base = 0;        // Nioh3.exe image base
-    bool knownBuild = false;   // v2.02 only; other builds refuse
+    bool knownBuild = false;   // informational; Start decides by the _Mtx_lock / _Mtx_unlock byte check
 };
 
-// Reads [Memory] LM. Returns false (and does nothing more) when it is 0 or the build is unknown.
+// Reads [Memory] LM. Returns false (and does nothing more) when it is 0 or the mutex code bytes differ.
 bool Start(const StartInfo& info);
 bool Enabled();
 

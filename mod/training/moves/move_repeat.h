@@ -108,7 +108,7 @@ static uint32_t g_rep_chain[MV_REP_MAX][MV_SEQ_MAX]; static int g_rep_nchain[MV_
 static int g_rep_phase[MV_REP_MAX];                  // sequence mode: 0 ended / gap, 1 head requested, 2 chain playing, 3 own follow-up
 static uint32_t g_rep_cur[MV_REP_MAX];               // last action seen while the sequence runs (log once per action)
 #ifndef MV_FORCE
-#define MV_FORCE(st, id) ((void (*)(uint64_t, uint64_t, uint64_t, float))(B + Grva(0x66C4A8)))((st), (uint64_t)(id), 0, 0.0f)
+#define MV_FORCE(st, id) ((void (*)(uint64_t, uint64_t, uint64_t, float))GrFn(0x66C4A8))((st), (uint64_t)(id), 0, 0.0f)
 #endif
 // user #14546: runs right before the sequence head is forced (training.c: aggro.h AgSeqFace, a Stand-still boss with aggro ON turns to the player)
 #ifndef MV_PREFORCE

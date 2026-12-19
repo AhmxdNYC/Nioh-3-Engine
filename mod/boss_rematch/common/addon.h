@@ -55,6 +55,10 @@ struct Image {
     bool dlc2 = false;
 };
 extern Image g_img;
+// #anybuild: the game address of rva = Grva(v2.02 rva) (rvas.json pattern on every build but v2.02), 0 when the pattern did not
+// resolve on this build (never g_img.base + 0 = the PE header). Rd / Copy reject 0, so a read through it fails cleanly; a call
+// or a write must check it for 0 first and skip its feature with a log line.
+inline uint64_t GameAt(uint32_t rva) { return rva ? g_img.base + rva : 0; }
 // Build-aware struct layout helpers (v2.02 vs DLC2 0x6B1FC343; verified via disassembly of both dumps):
 //   GameMain stop flags:     +0x588 (v2.02) -> +0x590 (DLC2, +0x8)
 //   MissionQueue slot size:  0x58 (v2.02)   -> 0x68 (DLC2, +0x10)

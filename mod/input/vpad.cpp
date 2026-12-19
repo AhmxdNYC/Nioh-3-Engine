@@ -49,6 +49,7 @@ void (*g_log)(const char* fmt, ...) = nullptr;
     } while (0)
 
 StartInfo g_info;
+bool g_sitesOk = false;  // #anybuild: game-state reads allowed (known build, or every vpad.cpp address found by pattern)
 int g_mode = 0;               // 0 off, 1 exclusive (real pads hidden), 2 merge
 volatile LONG g_armed = 0;    // 1 = virtual slot live (ini mode); 'disarm' -> plain pass-through
 volatile LONG g_realOff = 0;  // merge mode: 'realpads off' hides the real pads (exclusive mode always does)
@@ -311,6 +312,10 @@ bool CodeOk(uint8_t* base) {
         if (memcmp(ia, kIsActiveBytes, 3) != 0 || memcmp(ia + 7, kIsActiveBytes + 7, 7) != 0 ||
             (ia[14] != 0xAB && ia[14] != 0xB3) || memcmp(ia + 15, kIsActiveBytes + 15, 5) != 0)
             return false;
+        int32_t gDisp = 0;  // #anybuild: the masked disp32 must still load G (GameMain) - checked on every build
+        memcpy(&gDisp, ia + 3, 4);
+        const uint32_t gRva = Grva(kRvaGameMain);
+        if (!gRva || ia + 7 + gDisp != base + gRva) return false;
         for (const Site& s : kSites) {
             const uint32_t sr = Grva(s.rva);
             if (!sr) return false;
@@ -443,7 +448,7 @@ struct GameState {
 };
 GameState ReadGame() {
     GameState s = {};
-    if (!g_info.base || !g_info.knownBuild) return s;
+    if (!g_info.base || !g_sitesOk) return s;
     __try {
         const uint64_t g = *(const volatile uint64_t*)(g_info.base + Grva(kRvaGameMain));
         if (g < 0x10000) return s;
@@ -473,7 +478,7 @@ GameState ReadGame() {
 
 // game frame counter for InputRecord events (hook side: two reads, 0 when GameMain is not up or the build is unknown)
 uint32_t GameFrame() {
-    if (!g_info.base || !g_info.knownBuild) return 0;
+    if (!g_info.base || !g_sitesOk) return 0;
     __try {
         const uint64_t g = *(const volatile uint64_t*)(g_info.base + Grva(kRvaGameMain));
         const uint32_t offFrame = gamerva::IsDlc2() ? 0x618u : 0x610u;
@@ -884,10 +889,17 @@ void Start(const StartInfo& info) {
     const int vp = (int)GetPrivateProfileIntW(L"Debug", L"VirtualPad", 0, info.iniPath);
     const int kru = (int)GetPrivateProfileIntW(L"Debug", L"KeepRunningUnfocused", 0, info.iniPath);
     g_idleSec = (int)GetPrivateProfileIntW(L"Debug", L"VirtualPadIdleReleaseSec", 600, info.iniPath);
+    // #anybuild: the known build, or another DLC2 build whose vpad.cpp addresses are all found by pattern (KeepRunningUnfocused
+    // still byte-checks IsAppActive and its three call sites; the game-state reads are guarded)
+    uint32_t miss = 0;
+    int nMiss = 0;
+    g_sitesOk = gamerva::SitesOk(info.knownBuild, "vpad.cpp", &miss, &nMiss);
     if (kru) {
-        if (info.knownBuild) InstallUnfocused(info.base);
-        else {
-            VLOG("KeepRunningUnfocused: not installed (unknown build; addresses are v2.02)");
+        if (g_sitesOk) {
+            if (!info.knownBuild) VLOG("KeepRunningUnfocused: other game build - game addresses found by pattern");
+            InstallUnfocused(info.base);
+        } else {
+            VLOG("KeepRunningUnfocused: not installed on this game build (%s)", gamerva::SitesWhy(info.knownBuild, miss, nMiss));
             PSkip_UnknownBuild("EngineFix", "KeepRunningUnfocused", "KeepRunningUnfocused");  // #169438
         }
     }

@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "../../overlay/bkstats.h"
+#include "../../shared/gamerva.h"
 
 static std::mutex g_mx;
 static std::vector<std::string> g_lines;
@@ -67,6 +68,7 @@ int main() {
     F<uint32_t>(g + 0x5B0 + 0x98) = 40;    // ECL cap
     F<uint32_t>(g + 0x5B0 + 0xA8) = 9;     // ECL high-water
     const double tps = (double)qf.QuadPart / 1000.0;  // ticks per ms
+    char rep0[256];
 
     wchar_t ini[MAX_PATH];
     GetTempPathW(MAX_PATH, ini);
@@ -137,8 +139,28 @@ int main() {
     si.log = &Log;
     si.iniPath = ini;
     si.base = base;
-    si.knownBuild = true;
+    // #anybuild gate: a pre-DLC2 exe and a DLC2 exe with a missing address are refused (one log line each, nothing started);
+    // another DLC2 build (knownBuild false, every address found) runs like the known build
+    auto logged = [&](const char* what) {
+        std::lock_guard<std::mutex> l(g_mx);
+        for (auto& s : g_lines)
+            if (s.find(what) != std::string::npos) return true;
+        return false;
+    };
+    si.knownBuild = false;
+    gamerva::g_isDlc2 = false;
     bkstats::Start(si);
+    Check(logged("BKS: not started on this game build - game exe older than 3.00.01"), "pre-DLC2 exe refused with its reason");
+    gamerva::g_isDlc2 = true;
+    gamerva::g_sitesMissing = [](const char* f, uint32_t* first) { *first = 0x45CE8A0; return strcmp(f, "bkstats.cpp") ? 0 : 1; };
+    bkstats::Start(si);
+    Check(logged("not found by byte pattern on this build (first: v2.02 RVA 45CE8A0)"), "DLC2 exe with a missing address refused");
+    Check(bkstats::SetTuning("KL_Div", "4", rep0, sizeof rep0) && strstr(rep0, "not applied") && F<uint32_t>(g + 0x3C70) == 256,
+          "KL_Div refused while the gate is closed");
+    gamerva::g_sitesMissing = nullptr;
+    bkstats::Start(si);
+    Check(logged("BKS: other game build - game addresses found by pattern") && logged("back-end census armed"),
+          "another DLC2 build (addresses found) starts the census");
     char rep[256];
     Sleep(300);
     // KL: stock 256 -> /4 = 64; engine rewrite 300 -> 75 re-asserted; /64 -> clamp 16; 0 -> engine value back

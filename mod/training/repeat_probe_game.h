@@ -13,7 +13,7 @@ static void RpTick(void) {
         if (!a || i < 0 || !MvRepLive(i) || !g_rep_id[i]) { g_rp[s].a = 0; continue; }
         uint64_t ai = 0, ctrl = 0; uint32_t id = 0xFFFFFFFFu;
         if (!Rd64(a + 0x3B0, &ai) || !ai || !Rd64(ai + 8, &ctrl) || !ctrl) continue;
-        __try { id = ((uint32_t (*)(uint64_t))(B + Grva(0x358528)))(ctrl); } __except (EXCEPTION_EXECUTE_HANDLER) { continue; }
+        __try { id = ((uint32_t (*)(uint64_t))GrFn(0x358528))(ctrl); } __except (EXCEPTION_EXECUTE_HANDLER) { continue; }
         if (g_rp[s].a != a || g_rp[s].chr != chr) {
             memset(&g_rp[s], 0, sizeof g_rp[s]); g_rp[s].a = a; g_rp[s].chr = chr; g_rp[s].act = id; g_rp[s].t = now;
             if (RpOk()) Log("REPPROBE chr %u slot %c start: action 0x%X, member 0x%X, list %d (li %d) lastn %ld, gap %d ms (eff %d), Between moves %s, stance %s",

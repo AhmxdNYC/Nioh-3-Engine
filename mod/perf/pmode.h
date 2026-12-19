@@ -25,7 +25,7 @@ struct StartInfo {
     void (*log)(const char* fmt, ...) = nullptr;
     const wchar_t* iniPath = nullptr;
     uint8_t* base = nullptr;   // Nioh3.exe image base
-    bool knownBuild = false;   // v2.02: engine fields are read only then
+    bool knownBuild = false;   // engine fields: 3.00.02, or any DLC2 build where gamerva::SitesOk finds them
     const char* wine = nullptr;
 };
 

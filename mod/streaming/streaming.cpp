@@ -3,6 +3,7 @@
 // file's problem: EngineFix logs once and leaves loads stock.
 #include "../shared/st_abi.h"
 #include "../shared/gamerva.h"
+#include "../shared/gamerva_sites.h"
 #include "st_state.h"
 #include "../loading/bootio.h"
 #include "../loading/ptstart.h"
@@ -32,23 +33,7 @@ static void BindHost(const StHost* h) {
     // Copy. The caller's StHost can be a local. Hooks run after BindHost returns.
     g_hostStore = *h;
     g_stHost = g_hostStore;
-    gamerva::g_known = h->grvaKnown != 0;
-    gamerva::g_resolve = h->grvaResolve;
-    gamerva::g_isDlc2 = false;
-    gamerva::g_playerSlot0Off = 0xCDu * 0x18u;
-    if (!gamerva::g_known) {
-        const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
-        if (base) {
-            const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
-            if (dos->e_magic == IMAGE_DOS_SIGNATURE) {
-                const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
-                if (nt->Signature == IMAGE_NT_SIGNATURE && nt->FileHeader.TimeDateStamp >= 0x6B1FC343u) {
-                    gamerva::g_isDlc2 = true;
-                    gamerva::g_playerSlot0Off = 0x1360u;
-                }
-            }
-        }
-    }
+    gamerva::BindHosted(h->grvaKnown != 0, h->grvaResolve, reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)));
 }
 
 static bool BiBootWanted(const void* ctx, void* cfg) {

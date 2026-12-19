@@ -658,11 +658,16 @@ bool Start(const ioctx::Ctx& c) {
     if (!g_log || !g_base || !c.iniPath) return false;
     const int mode = Clamp(c.ini.pf, 0, 2);
     if (!mode) return false;
-    if (!c.knownBuild) {
-        g_log("Prefetch: refused (unknown build; read sites and G+58Ah are v2.02)");
+    // #anybuild: any DLC2-layout exe (G+58Ah) whose PF addresses (this file + read_sites.h + loadwin.h) are all found by byte
+    // pattern. PF only reads game memory (SafeCopy); the read sites it observes are byte-checked by readhook.cpp.
+    uint32_t miss = 0;
+    int nMiss = 0;
+    if (!gamerva::SitesOk(c.knownBuild, "prefetch.cpp", &miss, &nMiss)) {
+        g_log("Prefetch: not started on this game build - %s", gamerva::SitesWhy(c.knownBuild, miss, nMiss));
         PSkip_UnknownBuild("EngineFix", "Prefetch", "PF");  // #169438
         return false;
     }
+    if (!c.knownBuild) g_log("Prefetch: other game build - game addresses found by pattern");
     wchar_t dir[MAX_PATH];
     const DWORD dl = GetModuleFileNameW(nullptr, dir, MAX_PATH);
     if (!dl || dl >= MAX_PATH) return false;

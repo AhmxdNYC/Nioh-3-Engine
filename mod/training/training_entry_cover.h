@@ -282,7 +282,7 @@ static void RosterRequestBar(unsigned i) {
     __try { if (hud) { s2c = *(uint32_t*)(hud + 0x2C); s1f = *(uint8_t*)(hud + 0x1F); r0 = *(uint64_t*)(hud + 0x3C0); r1 = *(uint64_t*)(hud + 0x3C8); rows = r0 ? (long long)((r1 - r0) / 0x60) : 0; } } __except (EXCEPTION_EXECUTE_HANDLER) { }
     int reset = rows == 0 && (s2c || s1f);
     if (reset) { __try { *(uint32_t*)(hud + 0x2C) = 0; *(uint8_t*)(hud + 0x1F) = 0; } __except (EXCEPTION_EXECUTE_HANDLER) { reset = 0; } }
-    __try { ((void (*)(uint32_t, uint32_t, uint32_t))(B + Grva(0x1D115D4)))(id, 0, 0); }
+    __try { ((void (*)(uint32_t, uint32_t, uint32_t))GrFn(0x1D115D4))(id, 0, 0); }
     __except (EXCEPTION_EXECUTE_HANDLER) { Log("ROSTER %s: boss bar faulted for chr %u", g_fb.row->id, g_fb.row->chr[i]); return; }
     long long rows2 = -1; uint64_t w = FindWrapper(id);
     __try { if (hud) { r0 = *(uint64_t*)(hud + 0x3C0); r1 = *(uint64_t*)(hud + 0x3C8); rows2 = r0 ? (long long)((r1 - r0) / 0x60) : 0; } } __except (EXCEPTION_EXECUTE_HANDLER) { }
@@ -291,8 +291,8 @@ static void RosterRequestBar(unsigned i) {
 // There is no boss-move call (Warp is the player only). Turn AI and the bar on where the script already put the body.
 static void RosterWakeMember(unsigned i, uint64_t a) {
     if (!g_fb.row || i >= g_fb.row->count || !a) return;
-    if (BhAiOn(a) == 0) { __try { ((void (*)(uint64_t))(B + Grva(0x66982C)))(a); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("ROSTER %s: AI on faulted for chr %u", g_fb.row->id, g_fb.row->chr[i]); } }
-    __try { ((void (*)(uint32_t, uint32_t, uint32_t))(B + Grva(0x1D115D4)))(g_fb.row->placement[i], 0, 0); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("ROSTER %s: boss bar faulted for chr %u", g_fb.row->id, g_fb.row->chr[i]); }
+    if (BhAiOn(a) == 0) { __try { ((void (*)(uint64_t))GrFn(0x66982C))(a); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("ROSTER %s: AI on faulted for chr %u", g_fb.row->id, g_fb.row->chr[i]); } }
+    __try { ((void (*)(uint32_t, uint32_t, uint32_t))GrFn(0x1D115D4))(g_fb.row->placement[i], 0, 0); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("ROSTER %s: boss bar faulted for chr %u", g_fb.row->id, g_fb.row->chr[i]); }
     Log("ROSTER %s: chr %u had no bar, no HP change and no hit; AI and bar requested, body left in place, no second spawn", g_fb.row->id, g_fb.row->chr[i]);
 }
 static int BhScreenVisible(int* why) {  // 1 = no load cover (GAMESTATE[2]), no native mission-load sequencer state, our fade overlay clear
@@ -320,14 +320,14 @@ static int g_cfg_by_hide = 1;
 static int g_cfg_by_remove = 1; static int g_by_removed; static uint64_t g_by_del[BY_MAX]; static int g_by_ndel;  // removed pointers: never deleted twice (the table may keep a deleted actor a few frames)
 static int ByFade(uint64_t a, float target) {
     uint64_t c = 0; if (!Rd64(a + 0x20, &c) || !c) return 0;
-    __try { ((void (*)(uint64_t, float, float))(B + Grva(0x2BC5DC)))(c + 0x240, target, 15.0f); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    __try { ((void (*)(uint64_t, float, float))GrFn(0x2BC5DC))(c + 0x240, target, 15.0f); } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
     return 1;
 }
 static void ByRelease(const char* why, int callAi) {
     int back = 0;
     if (callAi && g_by.n) {
         uint64_t cur[1024]; const int n = Actors(cur, 1024);
-        for (int i = 0; i < g_by.n; ++i) for (int j = 0; j < n; ++j) if (cur[j] == g_by.a[i]) { ((void (*)(uint64_t))(B + Grva(0x66982C)))(g_by.a[i]); if (g_cfg_by_hide) ByFade(g_by.a[i], 1.0f); back++; break; }
+        for (int i = 0; i < g_by.n; ++i) for (int j = 0; j < n; ++j) if (cur[j] == g_by.a[i]) { ((void (*)(uint64_t))GrFn(0x66982C))(g_by.a[i]); if (g_cfg_by_hide) ByFade(g_by.a[i], 1.0f); back++; break; }
     }
     if (g_by.on) Log("BYSTANDER release (%s): %d held, %d AI back on", why, g_by.n, back);
     g_by.n = 0; g_by.on = 0; g_by.tNext = 0; g_by_ndel = 0;
@@ -347,23 +347,23 @@ static void ByTick(void) {
         if (!ByNear(pos, g_tr.bp, g_cfg_by_radius)) continue;
         { int d = 0; while (d < g_by_ndel && g_by_del[d] != a) ++d; if (d < g_by_ndel) continue; }
         if (g_cfg_by_remove && g_by_ndel < BY_MAX) {
-            int ok = 1; __try { ((void (*)(uint64_t))(B + Grva(0x2BF7E8)))(a); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; g_cfg_by_remove = 0; }
+            int ok = 1; __try { ((void (*)(uint64_t))GrFn(0x2BF7E8))(a); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; g_cfg_by_remove = 0; }
             if (ok) { g_by_removed++; g_by_del[g_by_ndel++] = a; Log("BYSTANDER removed actor %p handle %08X pos %.0f %.0f %.0f: native delete 2BF7E8 for the Practice arena session", (void*)a, *(uint32_t*)a, pos[0], pos[1], pos[2]); continue; }
             Log("BYSTANDER delete faulted, PracticeBystanderRemove off: holding instead");
         }
         int k = 0; while (k < g_by.n && g_by.a[k] != a) ++k;
         if (k == g_by.n) { if (g_by.n >= BY_MAX) continue; g_by.a[g_by.n++] = a; const int hid = g_cfg_by_hide ? ByFade(a, 0.0f) : 0; Log("BYSTANDER hold actor %p handle %08X pos %.0f %.0f %.0f: AI off%s for the Practice arena session", (void*)a, *(uint32_t*)a, pos[0], pos[1], pos[2], hid ? ", hidden" : ""); }
-        ((void (*)(uint64_t))(B + Grva(0x668D74)))(a);
+        ((void (*)(uint64_t))GrFn(0x668D74))(a);
     }
 }
 static void BhTick(void) {
     if (!g_bh.phase) return;
     DWORD now = GetTickCount();
-    if (g_cfg_bossgrace < 0) { if (g_bh.phase == 2 && g_bh.a) ((void (*)(uint64_t))(B + Grva(0x66982C)))(g_bh.a); Log("BOSSHOLD off (BossGraceAfterCoverMs < 0): boss AI back on"); g_bh.phase = 0; return; }
+    if (g_cfg_bossgrace < 0) { if (g_bh.phase == 2 && g_bh.a) ((void (*)(uint64_t))GrFn(0x66982C))(g_bh.a); Log("BOSSHOLD off (BossGraceAfterCoverMs < 0): boss AI back on"); g_bh.phase = 0; return; }
     if (g_bh.phase == 1) {
         uint64_t a = ActorByHandle(g_bh.h);
         if (!a) { if (now - g_bh.t0 > 5000) { Log("BOSSHOLD boss 0x%X: no actor after 5 s, nothing held", g_bh.h); g_bh.phase = 0; } return; }
-        g_bh.a = a; g_bh.phase = 2; ((void (*)(uint64_t))(B + Grva(0x668D74)))(a); g_bh.nOff = 1; g_bh.tReapply = now;
+        g_bh.a = a; g_bh.phase = 2; ((void (*)(uint64_t))GrFn(0x668D74))(a); g_bh.nOff = 1; g_bh.tReapply = now;
         Log("BOSSHOLD boss 0x%X actor %p: AI off (+%lu ms after spawn)", g_bh.h, (void*)a, now - g_bh.t0);
         return;
     }
@@ -376,12 +376,12 @@ static void BhTick(void) {
     if ((g_bh.tVis && now - g_bh.tVis >= (DWORD)g_cfg_bossgrace) || timeout) {
         g_bh.phase = 0;  // IhAdoptBossHold sees no foreign hold
         if (IhAdoptBossHold(g_bh.h, a)) { Log("BOSSHOLD boss 0x%X: +%lu ms grace over, AI stays off: Training Idle stance took the hold (#13167)", g_bh.h, now - g_bh.t0); return; }
-        ((void (*)(uint64_t))(B + Grva(0x66982C)))(a);
+        ((void (*)(uint64_t))GrFn(0x66982C))(a);
         Log("BOSSHOLD boss 0x%X: AI on +%lu ms after spawn (%s; AI re-held %d times)", g_bh.h, now - g_bh.t0, timeout ? "BossHoldMaxMs TIMEOUT" : "grace over", g_bh.nOff - 1);
         return;
     }
     { static DWORD tl; if (now - tl >= 2000) { tl = now; Log("BOSSHOLD boss 0x%X: +%lu ms, waiting (%s), seq %d", g_bh.h, now - g_bh.t0, why == 1 ? "GAMESTATE[2] load cover" : why == 2 ? "mission load sequencer" : why == 3 ? "fade overlay" : "grace", (int)SeqState()); } }
-    if (now - g_bh.tReapply >= 100 && BhAiOn(a) == 1) { g_bh.tReapply = now; ((void (*)(uint64_t))(B + Grva(0x668D74)))(a); if (++g_bh.nOff <= 10) Log("BOSSHOLD boss 0x%X: AI was switched back on by the game, off again (#%d)", g_bh.h, g_bh.nOff - 1); }
+    if (now - g_bh.tReapply >= 100 && BhAiOn(a) == 1) { g_bh.tReapply = now; ((void (*)(uint64_t))GrFn(0x668D74))(a); if (++g_bh.nOff <= 10) Log("BOSSHOLD boss 0x%X: AI was switched back on by the game, off again (#%d)", g_bh.h, g_bh.nOff - 1); }
 }
 static void FadeTick(void) {
     if (!g_cfg_fade || !g_fd_ok) return;

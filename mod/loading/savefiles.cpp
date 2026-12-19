@@ -15,6 +15,8 @@
 #include "../Nioh3EngineFix/src/shellopen.h"
 namespace savefiles {
 namespace {
+// #anybuild: the source files whose fixed addresses the title gate reads (gamerva::SitesOk)
+const char* const kAnyBuildSaveFiles[]={"savefiles.cpp","titlegate_core.h",nullptr};
 uint8_t* base=nullptr;bool known=false,enabled=false,probe=false,allowed=false,realRoot=false;
 void (*logfn)(const char*,...)=nullptr;Gate gate;uint64_t polled=0;
 std::wstring sandbox,helper,python,saveRoot;char note[200]="Copy-only test: choose a slot, then queue and quit normally.";
@@ -87,7 +89,7 @@ void Cancel(){if(native)savelib::RequestCancel();if(cancel.empty())return;HANDLE
  else {if(logfn)logfn("SaveFiles: cancel marker failed (%lu); terminating waiting helper",GetLastError());if(child&&!native)TerminateProcess(child,1);}}
 }
 void Configure(uint8_t* b,bool k,const wchar_t* ini,void (*log)(const char*,...)){
- base=b;known=k;logfn=log;enabled=GetPrivateProfileIntW(L"SaveFiles",L"Enabled",1,ini)!=0;
+ base=b;known=true;logfn=log;enabled=GetPrivateProfileIntW(L"SaveFiles",L"Enabled",1,ini)!=0;
  realRoot=GetPrivateProfileIntW(L"SaveFiles",L"RealRoot",1,ini)!=0;
  native=GetPrivateProfileIntW(L"SaveFiles",L"Native",1,ini)!=0;
  saveRoot=Value(L"SaveRoot",L"",ini);
@@ -109,6 +111,14 @@ void Configure(uint8_t* b,bool k,const wchar_t* ini,void (*log)(const char*,...)
  // Byte check the game's exact top-mode predicate (mask RIP disp32 at [3..6]); never invoke it or patch it.
  static const unsigned char bytes[]={0x48,0x8b,0x15,0xe9,0x41,0x68,0x04,0x33,0xc0,0x48,0x85,0xd2,0x74,0x1c,0x4c,0x8b,0x42,0x08,0x4c,0x39,0x02,0x74,0x13,0x49,0x8b,0x50,0xf8,0x48,0x85,0xd2,0x74,0x0a,0x48,0x8b,0x01,0x48,0x39,0x42,0x08,0x0f,0x94,0xc0,0xc3};
  unsigned char found[sizeof bytes]{};SIZE_T n=0;
+ // #anybuild: the known build or any DLC2-layout exe whose title-gate addresses (this file + titlegate_core.h) are all found by
+ // byte pattern; the reads below are SEH-guarded and the top-mode predicate is byte-checked. Else the gate stays closed.
+ if(base){uint32_t miss=0;int nMiss=0;
+  if(!gamerva::SitesOk(k,kAnyBuildSaveFiles,&miss,&nMiss)){
+   known=false;
+   if(enabled||probe){if(logfn)logfn("SaveFiles: title gate not started on this game build - %s",gamerva::SitesWhy(k,miss,nMiss));
+    PSkip_UnknownBuild("EngineFix","SaveFiles","SaveFiles");}  // #169438
+  }else if(!k&&logfn&&(enabled||probe))logfn("SaveFiles: other game build - title gate addresses found by pattern");}
  const bool wasKnown=known&&base;  // #163749
  const uint32_t topRva=Grva(0x85960);
  if(!known||!base||!topRva||!ReadProcessMemory(GetCurrentProcess(),base+topRva,found,sizeof found,&n)||n!=sizeof found||memcmp(found,bytes,3)||memcmp(found+7,bytes+7,sizeof bytes-7))known=false;

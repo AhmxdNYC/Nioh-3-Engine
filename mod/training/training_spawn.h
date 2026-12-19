@@ -1,7 +1,7 @@
 static uint64_t ResEntry(uint32_t id) {
-    uint64_t key = ((uint64_t (*)(uint64_t, uint32_t))(B + Grva(0x134314)))(0, id);
+    uint64_t key = ((uint64_t (*)(uint64_t, uint32_t))GrFn(0x134314))(0, id);
     uint64_t rm = 0; if (!GrRd64(Grva(0x45B9E60), &rm) || !rm) return 0;
-    return ((uint64_t (*)(uint64_t, uint64_t))(B + Grva(0x133440)))(rm, key);
+    return ((uint64_t (*)(uint64_t, uint64_t))GrFn(0x133440))(rm, key);
 }
 static uint32_t g_arena_placement; // never use the arena native duplicate as a dynamic-spawn owner
 static uint32_t g_force_owner;  // debug (bridge 4878): ForceOwner / 'forceowner N' makes PickOwner return N (1 = reproduce the no-live-owner case on any save)
@@ -45,7 +45,7 @@ static uint32_t CreateBoss(uint32_t chr, const float* p, float yaw, uint32_t own
     uint64_t me = PlayerChar(); int32_t* tp = (owner == 1 && g_cfg_teamfix) ? TeamPtr(me) : 0; int old = 0, et = -1; const char* src = "";
     if (tp) { old = *tp; et = EnemyTeam(&src); if (et == old) { Log("%s TEAM: enemy team %d (%s) equals the player's, no override", tag, et, src); tp = 0; } }
     if (tp) *tp = et;
-    uint32_t r = ((DynFn)(B + Grva(0x1C0C5E0)))(chr, p, yaw, 0, owner, 0);
+    uint32_t r = ((DynFn)GrFn(0x1C0C5E0))(chr, p, yaw, 0, owner, 0);
     if (tp) { *tp = old; Log("%s TEAM: owner = player, boss created on enemy team %d (%s) instead of the player's team %d (player team restored)", tag, et, src, old); }
     return r;
 }
@@ -119,18 +119,18 @@ static __attribute__((noinline)) void GaugeForceHide(const char* why) {
     __try {
         // TASK #194914: 1CEE8C8 has no unique pattern (rvas.json "none": v2.02 only). Elsewhere skip only the row-vector clear, the
         // element / HUD hide below still runs (was: a call to B + 0, caught here, and nothing hidden).
-        if (Grva(0x1CEE8C8)) ((void (*)(uint64_t))(B + Grva(0x1CEE8C8)))(hud + 0x3C0);
+        if (Grva(0x1CEE8C8)) ((void (*)(uint64_t))GrFn(0x1CEE8C8))(hud + 0x3C0);
         else { static volatile LONG once; if (!InterlockedExchange(&once, 1)) { Log("GAUGE force hide: row clear 1CEE8C8 is v2.02 only, skipped on this build (elements / HUD still hidden)"); PSkip_NoteAddr("Training", 0x1CEE8C8, NULL); } }
         typedef uint64_t (*ElemFn)(uint64_t, void*, uint32_t, uint64_t);
         for (int pass = 0; pass < 2; pass++) {
             uint32_t type = pass ? 0xF6 : 0xF5, cnt = pass ? 0x2A : 3;
             for (uint32_t i = 0; i < cnt; i++) {
                 uint8_t tmp[256] = {0};
-                uint64_t e = ((ElemFn)(B + Grva(0x300F44)))(hud + 0x140, tmp, type, i);
-                ((void (*)(void*, uint8_t))(B + Grva(0x5D1D8C)))(e ? (void*)e : (void*)tmp, 0);
+                uint64_t e = ((ElemFn)GrFn(0x300F44))(hud + 0x140, tmp, type, i);
+                ((void (*)(void*, uint8_t))GrFn(0x5D1D8C))(e ? (void*)e : (void*)tmp, 0);
             }
         }
-        ((void (*)(uint64_t, uint8_t))(B + Grva(0x1CEC2E0)))(hud, 0); g_hudHidden = 1; g_elemsHidden = 1;
+        ((void (*)(uint64_t, uint8_t))GrFn(0x1CEC2E0))(hud, 0); g_hudHidden = 1; g_elemsHidden = 1;
         Log("GAUGE force hide done (%s), hud %p", why, (void*)hud);
     } __except (EXCEPTION_EXECUTE_HANDLER) { Log("GAUGE force hide exception %08lX (%s)", GetExceptionCode(), why); }
 }
@@ -142,9 +142,9 @@ static __attribute__((noinline)) void GaugeElemVis(int rows, int details, uint8_
         for (int pass = 0; pass < 2; pass++) {
             if (!(pass ? details : rows)) continue;
             uint32_t type = pass ? 0xF6 : 0xF5, cnt = pass ? 0x2A : 3;
-            for (uint32_t i = 0; i < cnt; i++) { uint8_t tmp[256] = {0}; uint64_t e = ((ElemFn)(B + Grva(0x300F44)))(hud + 0x140, tmp, type, i); ((void (*)(void*, uint8_t))(B + Grva(0x5D1D8C)))(e ? (void*)e : (void*)tmp, on); }
+            for (uint32_t i = 0; i < cnt; i++) { uint8_t tmp[256] = {0}; uint64_t e = ((ElemFn)GrFn(0x300F44))(hud + 0x140, tmp, type, i); ((void (*)(void*, uint8_t))GrFn(0x5D1D8C))(e ? (void*)e : (void*)tmp, on); }
         }
-        ((void (*)(uint64_t, uint8_t))(B + Grva(0x1CEC2E0)))(hud, on); if (on) g_hudHidden = 0;
+        ((void (*)(uint64_t, uint8_t))GrFn(0x1CEC2E0))(hud, on); if (on) g_hudHidden = 0;
         Log("GAUGE elem vis rows %d details %d -> %d", rows, details, on);
     } __except (EXCEPTION_EXECUTE_HANDLER) { Log("GAUGE elem vis exception %08lX", GetExceptionCode()); }
 }
@@ -161,12 +161,12 @@ static void FakeGaugeHide(const char* why) {  // the native hide is a queued mes
     if (BiBarHideKind(1, Bar2Up()) == BH_REBUILD) {  // #154174: the insert bar stays; rebuild the rows without the fight bar (no HUD-wide hide)
         g_gg.shown = 0; g_gg.tHide = GetTickCount() | 1; Log("GAUGE fight bar 0x%X hidden (%s), insert bar 0x%X kept", g_fakeid_shown, why, g_b2.id); GaugeShowIds(why); return;
     }
-    ((void (*)(uint32_t, uint32_t, uint32_t))(B + Grva(0x1C208BC)))(g_fakeid_shown, 0, 0);
+    ((void (*)(uint32_t, uint32_t, uint32_t))GrFn(0x1C208BC))(g_fakeid_shown, 0, 0);
     g_gg.shown = 0; g_gg.tHide = GetTickCount() | 1; Log("GAUGE HideBossGauge(fake id) (%s)", why);
     GaugeForceHide(why); g_forceHideAt = GetTickCount() + 700; if (!g_forceHideAt) g_forceHideAt = 1;  // again after the queued native hide ran
 }
 static void FakeGaugeRequest(uint32_t handle, uint32_t owner) {  // the actor enters the table a few ms after CreateDynamic: GaugeTick finishes the job
-    if (!o_fw) { ((void (*)(uint32_t, uint32_t, uint32_t))(B + Grva(0x1D115D4)))(handle, 0, 0); Log("GAUGE FindWrapper hook missing: legacy ShowBossGauge(0x%X)", handle); return; }
+    if (!o_fw) { ((void (*)(uint32_t, uint32_t, uint32_t))GrFn(0x1D115D4))(handle, 0, 0); Log("GAUGE FindWrapper hook missing: legacy ShowBossGauge(0x%X)", handle); return; }
     FakeGaugeHide("new request"); FakeGaugeDrop(); g_gg.pending = 1; g_gg.handle = handle; g_gg.owner = owner; g_gg.t0 = GetTickCount(); g_gg.tVis = 0; g_gg.waitLog = 0; g_gg.seq = g_newSeq; g_gg.actor = 0; g_gg.bindNew = g_watch && g_watch_id == handle;
 }
 // #6711: hide the boss bar the instant its boss is killed (h_cond skip or ForceKillActor), not at boss-mode end (4.5 s later). Only the actor the shown
@@ -212,7 +212,7 @@ static __attribute__((noinline)) void GaugeTick(void) {
     g_fakew = (uint64_t)g_fwbuf;
     if (g_hudHidden) {  // bridge 4942: GaugeForceHide hid the gauge HUD (1CEC2E0(hud,0)): show it again before the new bar, else rounds 2+ have no boss bar
         uint64_t root = 0, hud = 0; GrRd64(Grva(0x45C84A8), &root);
-        if (root && Rd64(root + TrBossHudOff(), &hud) && hud) { __try { ((void (*)(uint64_t, uint8_t))(B + Grva(0x1CEC2E0)))(hud, 1); } __except (EXCEPTION_EXECUTE_HANDLER) { } }
+        if (root && Rd64(root + TrBossHudOff(), &hud) && hud) { __try { ((void (*)(uint64_t, uint8_t))GrFn(0x1CEC2E0))(hud, 1); } __except (EXCEPTION_EXECUTE_HANDLER) { } }
         g_hudHidden = 0;
     }
     g_forceHideAt = 0;  // bridge 4942: a retry hides the old bar and shows the new one 300 ms later: the delayed force-hide of the old bar must not hit the new one
@@ -227,12 +227,12 @@ static __attribute__((noinline)) void GaugeTick(void) {
             if (g_cfg_gaugereset) { *(uint32_t*)(hud + 0x2C) = 0; *(uint8_t*)(hud + 0x1F) = 0; }
         } } __except (EXCEPTION_EXECUTE_HANDLER) { }
     }
-    ((void (*)(uint32_t, uint32_t, uint32_t))(B + Grva(0x1D115D4)))(g_fakeid, Bar2Up() ? g_b2.id : 0, 0);  // #154174: insert bar kept in row 2
+    ((void (*)(uint32_t, uint32_t, uint32_t))GrFn(0x1D115D4))(g_fakeid, Bar2Up() ? g_b2.id : 0, 0);  // #154174: insert bar kept in row 2
     g_gg.pending = 0; g_gg.shown = 1;
     if (g_elemsHidden) { g_elemShowAt = GetTickCount() + 250; if (!g_elemShowAt) g_elemShowAt = 1; }  // bridge 12666: force hide left the row elements hidden: show them again after the native row exists
     {   // bridge 5437 diag: ShowBossGauge (1D05824) is synchronous; it needs hud vfunc +0x50 true, a FindWrapper hit and 4892A8(actor) false. rows = bars added.
         uint64_t root = 0, hud = 0, r0 = 0, r1 = 0; int v50 = -1, blk = -1; GrRd64(Grva(0x45C84A8), &root); if (root) Rd64(root + TrBossHudOff(), &hud);
-        __try { if (hud) { v50 = ((uint8_t (*)(uint64_t))(*(uint64_t*)(*(uint64_t*)hud + 0x50)))(hud); r0 = *(uint64_t*)(hud + 0x3C0); r1 = *(uint64_t*)(hud + 0x3C8); } blk = ((uint8_t (*)(uint64_t))(B + Grva(0x4892A8)))(a); } __except (EXCEPTION_EXECUTE_HANDLER) { }
+        __try { if (hud) { v50 = ((uint8_t (*)(uint64_t))(*(uint64_t*)(*(uint64_t*)hud + 0x50)))(hud); r0 = *(uint64_t*)(hud + 0x3C0); r1 = *(uint64_t*)(hud + 0x3C8); } blk = ((uint8_t (*)(uint64_t))GrFn(0x4892A8))(a); } __except (EXCEPTION_EXECUTE_HANDLER) { }
         Log("GAUGE diag #%u: hud %p vf50=%d rows=%lld actorBlocked(4892A8)=%d", g_gaugeN, (void*)hud, v50, r0 ? (long long)((r1 - r0) / 0x60) : -1LL, blk);
     }
     Log("GAUGE ShowBossGauge(fake id 0x%X, row 2 0x%X) for actor %p (handle 0x%X, wrapper template owner %u -> %p)", g_fakeid, Bar2Up() ? g_b2.id : 0, (void*)a, g_gg.handle, g_gg.owner, (void*)tmpl);
@@ -253,11 +253,11 @@ static __attribute__((noinline)) void GaugeShowIds(const char* why) {  // one Sh
     if (!ids[0]) return;
     uint64_t root = 0, hud = 0, r0 = 0, r1 = 0; GrRd64(Grva(0x45C84A8), &root); if (root) Rd64(root + TrBossHudOff(), &hud);
     __try {
-        if (hud && g_hudHidden) { ((void (*)(uint64_t, uint8_t))(B + Grva(0x1CEC2E0)))(hud, 1); g_hudHidden = 0; }
+        if (hud && g_hudHidden) { ((void (*)(uint64_t, uint8_t))GrFn(0x1CEC2E0))(hud, 1); g_hudHidden = 0; }
         if (hud && g_cfg_gaugereset) { *(uint32_t*)(hud + 0x2C) = 0; *(uint8_t*)(hud + 0x1F) = 0; }  // bridge 5479 idle state, as GaugeTick
     } __except (EXCEPTION_EXECUTE_HANDLER) { }
     g_forceHideAt = 0;
-    ((void (*)(uint32_t, uint32_t, uint32_t))(B + Grva(0x1D115D4)))(ids[0], ids[1], ids[2]);
+    ((void (*)(uint32_t, uint32_t, uint32_t))GrFn(0x1D115D4))(ids[0], ids[1], ids[2]);
     if (g_elemsHidden) { g_elemShowAt = GetTickCount() + 250; if (!g_elemShowAt) g_elemShowAt = 1; }
     __try { if (hud) { r0 = *(uint64_t*)(hud + 0x3C0); r1 = *(uint64_t*)(hud + 0x3C8); } } __except (EXCEPTION_EXECUTE_HANDLER) { }
     Log("GAUGE2 show (%s): ShowBossGauge(0x%X, 0x%X, 0x%X) rows=%lld", why, ids[0], ids[1], ids[2], r0 ? (long long)((r1 - r0) / 0x60) : -1LL);
@@ -267,7 +267,7 @@ static void Bar2Hide(const char* why) {
     int k = BiBarHideKind(1, g_gg.shown);
     g_b2.shown = 0; g_b2.tHide = GetTickCount() | 1;
     if (k == BH_REBUILD) { Log("GAUGE2 insert bar 0x%X hidden (%s), fight bar 0x%X kept", g_b2.id, why, g_fakeid_shown); GaugeShowIds(why); return; }
-    ((void (*)(uint32_t, uint32_t, uint32_t))(B + Grva(0x1C208BC)))(g_b2.id, 0, 0);
+    ((void (*)(uint32_t, uint32_t, uint32_t))GrFn(0x1C208BC))(g_b2.id, 0, 0);
     Log("GAUGE2 HideBossGauge(0x%X) (%s), last bar", g_b2.id, why);
     GaugeForceHide(why); g_forceHideAt = GetTickCount() + 700; if (!g_forceHideAt) g_forceHideAt = 1;
 }

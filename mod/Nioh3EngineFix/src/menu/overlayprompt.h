@@ -13,12 +13,13 @@ int g_opWaitLogs = 0;
 bool g_opArmedLogged = false;
 volatile LONG g_opSaveState = 0;  // 0 idle, 1 running, 2 written, 3 failed (tests wait on it)
 
-// The game's mode stack (the same read-only sample as TITLEGATE / Save files) and the local player, every 100 ms. Known build only.
+// The game's mode stack (the same read-only sample as TITLEGATE / Save files) and the local player, every 100 ms. #anybuild: on any
+// build whose mode-stack addresses were found (g_anyb.prompt); otherwise the sample stays empty (no title / loading signal).
 void PromptPoll(ULONGLONG t) {
     if (g_opPolled && t - g_opPolled < 100) return;
     g_opPolled = t;
     g_opPlayer = g_host.playerNow ? g_host.playerNow() : -1;
-    if (!g_host.knownBuild || !g_host.base) { g_opSample = {}; return; }
+    if (!g_anyb.prompt || !g_host.base) { g_opSample = {}; return; }
     titlegate::GuardedRead rd;
     g_opSample = titlegate::Read((uintptr_t)g_host.base, rd);
 }

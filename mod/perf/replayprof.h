@@ -27,7 +27,7 @@ namespace replayprof {
 
 struct StartInfo : lever::Base {  // log, iniPath (lever.h)
     uintptr_t base = 0;       // Nioh3.exe image base
-    bool knownBuild = false;  // v2.02 only
+    bool knownBuild = false;  // 3.00.02; other DLC2 builds: gamerva::SitesOk (addresses by pattern)
 };
 // Reads [Profiler] ReplayProf*; with ReplayProf = 1 / 2 starts the install + report thread.
 void Start(const StartInfo& info);

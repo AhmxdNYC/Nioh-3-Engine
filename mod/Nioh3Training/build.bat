@@ -13,6 +13,15 @@ if errorlevel 11 (echo ERROR: an fps measurement still holds the measuring lock 
 :qgdone
 py -m ziglang cc -target x86_64-windows-gnu -shared -O2 -fms-extensions -Xclang -fasync-exceptions -Wall src/training.c -o Nioh3Training.asi -lgdi32 -lmsimg32
 if errorlevel 1 exit /b 1
+rem #anybuild: every rvas.json pattern unique on game 3.00.02 + 3.00.01 with displacement-only wildcards, no call through B + Grva
+rem (skips the dump part when the dumps are absent)
+py -I tests\test_anybuild_patterns.py
+if errorlevel 1 (echo ERROR: test_anybuild_patterns failed & exit /b 1)
+rem #anybuild: GrFn never calls B + 0 (a game function not found on this build is skipped, returns 0)
+py -m ziglang cc -O2 -fms-extensions -Xclang -fasync-exceptions tests/grfn_test.c -o "%TEMP%\n3tr_grfn_test.exe" 2>nul
+if errorlevel 1 (echo ERROR: grfn_test did not build & exit /b 1)
+"%TEMP%\n3tr_grfn_test.exe"
+if errorlevel 1 (echo ERROR: grfn_test failed & exit /b 1)
 copy /y "..\..\data\boss-action-record.tsv" "Nioh3Training_action_records.tsv" >nul
 if errorlevel 1 exit /b 1
 echo built %~dp0Nioh3Training.asi

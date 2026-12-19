@@ -196,7 +196,7 @@ static __attribute__((noinline)) void FmCtInputs(uint64_t atk, uint64_t dmg, uin
             if (row) { r44 = *(volatile uint32_t*)(row + 0x44); r48 = *(volatile uint32_t*)(row + 0x48); r4c = *(volatile uint16_t*)(row + 0x4C); r21 = *(volatile int8_t*)(row + 0x21); r92 = *(volatile uint8_t*)(row + 0x92); }
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) { snprintf(o, n, " read-fault"); return; }
-    if (ai && H) { __try { hist = ((FmHistFn)(B + Grva(0x2B44C4)))(ai, atk) & 0xFF; } __except (EXCEPTION_EXECUTE_HANDLER) { hist = 0xEE; } }
+    if (ai && H) { __try { hist = ((FmHistFn)GrFn(0x2B44C4))(ai, atk) & 0xFF; } __except (EXCEPTION_EXECUTE_HANDLER) { hist = 0xEE; } }
     snprintf(o, n, " abc0 %u eb1 %u eb0 %u adb1 %u side %d/%d dtype %d d4 %X row %p r48 %X r44 %X r4c %X r21 %d r92 %u hcnt %d hist %u",
         abc0, eb1, eb0, adb1, side_d, side_a, dtype, d4, (void*)row, r48, r44, r4c, (int)r21, r92, hcnt, (unsigned)hist);
 }
@@ -988,7 +988,7 @@ static void KiDumpDef(uint32_t id) {
     name[0] = 0;
     for (i = 0; i < 4; ++i) tags[i] = 0;
     if (!GrRd64(Grva(0x45B9E30), &g) || g < 0x10000ull || !Rd64(g + 0x30, &table) || table < 0x10000ull) return;
-    __try { def = ((Fn)(B + Grva(0x1613D8)))(table, id); } __except (EXCEPTION_EXECUTE_HANDLER) { def = 0; }
+    __try { def = ((Fn)GrFn(0x1613D8))(table, id); } __except (EXCEPTION_EXECUTE_HANDLER) { def = 0; }
     g_nm_row_done[slot] = 1;
     if (def > 0x10000ull) {
         __try {
@@ -1028,7 +1028,7 @@ static void KiObjLog(uint64_t obj, uint64_t idreg, uint64_t r8, uint64_t r9) {
     t74 = KiNowT74();
     r1 = FmPadRB();
     perfect = r1 && FmKiPerfect(t74);
-    __try { row = ((Fn)(B + Grva(0x66101C)))(id); } __except (EXCEPTION_EXECUTE_HANDLER) { row = 0; }
+    __try { row = ((Fn)GrFn(0x66101C))(id); } __except (EXCEPTION_EXECUTE_HANDLER) { row = 0; }
     KiHex32(row, hex);
     if (lines >= 80) { if (!told) { told = 1; Log("KIOBJ cap 80"); } busy = 0; return; }
     lines++;

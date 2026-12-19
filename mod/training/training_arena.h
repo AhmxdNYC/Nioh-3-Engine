@@ -1,6 +1,6 @@
 static void SetFlag(uint32_t id, uint8_t val) {
     uint64_t mm = 0; GrRd64(Grva(0x47514D0), &mm);
-    ((void (*)(uint64_t, uint32_t, uint8_t, uint8_t))(B + Grva(0x70275C)))(mm, id, val, 0);
+    ((void (*)(uint64_t, uint32_t, uint8_t, uint8_t))GrFn(0x70275C))(mm, id, val, 0);
     Log("FLAG SetMissionFlag(%u, %u) called (mgr %p)", id, val, (void*)mm);
 }
 // ---- gadget door/fog control (bridge 4718). Gadget::SetDoorControl{Normal=0,AbsoluteClose=3,AbsoluteOpen=4,...} (VM wrappers 60C7E4 / 60A45C / A52C0C, same template): build a message {vtbl 38F5468, placement id +8, mode +0x10}
@@ -9,9 +9,9 @@ static int DoorCtl(uint32_t id, uint32_t mode) {
     uint64_t cm = CharMgr(), c0 = 0; if (!cm || !Rd64(cm, &c0) || !c0) { Log("DOOR: no character manager"); return 0; }
     uint64_t reg = 0; Rd64(c0 + 0x48, &reg); if (!reg) { Log("DOOR: no registry"); return 0; }
     uint64_t out[2] = {0, 0}; uint32_t m = mode;
-    uint64_t* r = ((uint64_t* (*)(uint64_t*, uint32_t*, uint32_t*))(B + Grva(0x60C924)))(out, &id, &m);
+    uint64_t* r = ((uint64_t* (*)(uint64_t*, uint32_t*, uint32_t*))GrFn(0x60C924))(out, &id, &m);
     uint64_t tmp[2] = {r[0], r[1]}; r[0] = r[1] = 0;
-    ((void (*)(uint64_t, uint64_t*))(B + Grva(0x60BE48)))(reg, tmp);
+    ((void (*)(uint64_t, uint64_t*))GrFn(0x60BE48))(reg, tmp);
     uint64_t obj = tmp[1];
     if (obj && InterlockedDecrement((volatile LONG*)(obj + 8)) == 0) {
         void** vt = *(void***)obj; ((void (*)(uint64_t))vt[0])(obj);
@@ -59,7 +59,7 @@ static int OwnerActivateOne(void) {  // next registered placement with an enemy 
         Rd64(w, &live); Rd64(w + 0x18, &rec);
         if (live || !rec) continue;
         ++g_ar.actIdx; ++g_ar.nact;
-        uint8_t r = ((uint8_t (*)(uint32_t, uint32_t, uint8_t, uint32_t))(B + Grva(0x1180740)))(id, 0, 0, 0);
+        uint8_t r = ((uint8_t (*)(uint32_t, uint32_t, uint8_t, uint32_t))GrFn(0x1180740))(id, 0, 0, 0);
         Log("ARENA owner-activate #%d: ActivatePlacement(%u) -> %u", g_ar.nact, id, r); return 1;
     }
     return 0;
@@ -80,7 +80,7 @@ static int ArenaNativeDuplicate(void) {
     DWORD now = GetTickCount();
     if (actor != last || now - at >= 500) {
         last = actor; at = now;
-        ((void (*)(uint64_t))(B + Grva(0x2BF7E8)))(actor);
+        ((void (*)(uint64_t))GrFn(0x2BF7E8))(actor);
         Log("ARENA dedupe: native placement %u chr %u actor %p removed (delete, not force-kill)", g_ar.placement, g_ar.chr, (void*)actor);
     }
     return 1; // deletion is deferred; do not create the dynamic boss until gone
@@ -88,10 +88,10 @@ static int ArenaNativeDuplicate(void) {
 static int FallbackDedupe(void);
 static inline __attribute__((always_inline, nodebug)) void ArenaLoadEnd(const DWORD now, const DWORD dt) {
     g_ar.lsend = 1;  // once per swap (g_ar is zeroed per swap); only while this cross-world swap is active
-    ((void (*)(void))(B + Grva(0x3B1B6C)))();
+    ((void (*)(void))GrFn(0x3B1B6C))();
     // notes/loadscreen-state-study.md: the widget closes but the game's black fader [4758BA0] stays faded out until seq 0x12 (223ACF5
     // BlackFadeIn(0, 30.0f, 0.0f)). Issue the same fade-in now and drop our own overlay; seq 0x12 re-issues both later (no-ops).
-    ((void (*)(uint32_t, float, float))(B + Grva(0x345508)))(0, 30.0f, 0.0f);
+    ((void (*)(uint32_t, float, float))GrFn(0x345508))(0, 30.0f, 0.0f);
     FadeWant(0, "lsend");
     EntryLs(0, "lsend");
     Log("LSEND +%lu ms: UiLoadingScreenEnd + BlackFadeIn(0, 30, 0) + overlay off, %lu ms after ready (LoadingScreenEndMs %d)", dt, now - g_ar.tReady, g_cfg_lsend);
@@ -167,7 +167,7 @@ static int StartArena(uint32_t chr, const float* p, const float* b, float byaw, 
     g_ar.t0 = GetTickCount(); g_ar.lastState = -9; g_ar.lastCell = -9; g_ar.cross = g_xw_busy;
     StageLog("ARENA before");
     uint64_t e = ResEntry(chr);
-    if (!e || !*(uint8_t*)(e + 0x2c8)) { ((void (*)(uint32_t, uint32_t, uint32_t))(B + Grva(0x3F9E58)))(chr, 2, 0); PoolAdd(chr); }
+    if (!e || !*(uint8_t*)(e + 0x2c8)) { ((void (*)(uint32_t, uint32_t, uint32_t))GrFn(0x3F9E58))(chr, 2, 0); PoolAdd(chr); }
     int r = Warp(g_ar.p[0], g_ar.p[1], g_ar.p[2], g_ar.yaw, 1);
     Log("ARENA start chr %u player -> %.0f %.0f %.0f yaw %.1f boss -> %.0f %.0f %.0f: warp %d (+%lu ms), resources %s", chr, g_ar.p[0], g_ar.p[1], g_ar.p[2], g_ar.yaw, g_ar.b[0], g_ar.b[1], g_ar.b[2], r, GetTickCount() - g_ar.t0,
         e && *(uint8_t*)(e + 0x2c8) ? "preloaded" : "loading");
@@ -419,7 +419,7 @@ static void DeadDelTick(void) {
         if (GameState() && GameState()[2]) { g_dd[k].due = now + 1000; continue; }  // never delete during a load
         uint64_t a = g_dd[k].a; g_dd[k].a = 0;
         if (!ActorInTable(a) || *(uint32_t*)a != g_dd[k].h0 || *(uint32_t*)(a + 4) != g_dd[k].h1) { Log("DESPAWN deferred %p: already gone, nothing to delete", (void*)a); continue; }
-        ((void (*)(uint64_t))(B + Grva(0x2BF7E8)))(a);
+        ((void (*)(uint64_t))GrFn(0x2BF7E8))(a);
         Log("DESPAWN deferred %p: native delete 2BF7E8 called (dead boss, GH #108)", (void*)a);
     }
 }
@@ -439,9 +439,9 @@ static uint64_t PlayerWrapper(void) {  // registry row whose live actor is the p
 static int PlayerSetNoDeath(int on) {  // Character::SetNoDeath (VM 239711C): msg = 2386460(&out, &flag), 66BBF4(wrapper, &msg), release
     uint64_t w = PlayerWrapper(); if (!w) { Log("TRAIN NoDeath %d: no player wrapper in the registry", on); return 0; }
     uint8_t flag = on ? 1 : 0; uint64_t out[2] = {0, 0};
-    ((uint64_t* (*)(uint64_t*, uint8_t*))(B + Grva(0x2386460)))(out, &flag);
+    ((uint64_t* (*)(uint64_t*, uint8_t*))GrFn(0x2386460))(out, &flag);
     uint64_t tmp[2] = {out[0], out[1]}; out[0] = out[1] = 0;
-    ((void (*)(uint64_t, uint64_t*))(B + Grva(0x66BBF4)))(w, tmp);
+    ((void (*)(uint64_t, uint64_t*))GrFn(0x66BBF4))(w, tmp);
     uint64_t obj = tmp[1];
     if (obj && InterlockedDecrement((volatile LONG*)(obj + 8)) == 0) {
         void** vt = *(void***)obj; ((void (*)(uint64_t))vt[0])(obj);
@@ -481,10 +481,10 @@ static int PlayerHp(uint64_t* cur, uint64_t* max) {  // Character::GetHpRate (32
     return *max && *max <= 100000000ull && *cur <= *max;  // human 2026-12-18: pointers read as HP (wrong layout) = no player HP, never act on them
 }
 static void PlayerRecoverFull(void) {  // Player::RecoverFull (VM 23AAB04)
-    uint64_t p = ((uint64_t (*)(uint32_t))(B + Grva(0x20A914)))(0);
-    if (p) ((void (*)(uint64_t, uint64_t, uint64_t))(B + Grva(0x54AFBC)))(CharMgr(), 0, 0);
-    p = ((uint64_t (*)(uint32_t))(B + Grva(0x20A914)))(0);
-    if (p) ((void (*)(uint64_t))(B + Grva(0x204E038)))(p);
+    uint64_t p = ((uint64_t (*)(uint32_t))GrFn(0x20A914))(0);
+    if (p) ((void (*)(uint64_t, uint64_t, uint64_t))GrFn(0x54AFBC))(CharMgr(), 0, 0);
+    p = ((uint64_t (*)(uint32_t))GrFn(0x20A914))(0);
+    if (p) ((void (*)(uint64_t))GrFn(0x204E038))(p);
     uint64_t c = 0, m = 0; PlayerHp(&c, &m); Log("TRAIN player RecoverFull: HP %llu / %llu", c, m);
 }
 static int NativeFightRecoverPos(float p[4]);

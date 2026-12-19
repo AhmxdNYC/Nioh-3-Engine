@@ -28,7 +28,7 @@ struct StartInfo {
     void (*log)(const char* fmt, ...) = nullptr;
     const wchar_t* iniPath = nullptr;
     uintptr_t base = 0;       // Nioh3.exe image base
-    bool knownBuild = false;  // v2.02 only
+    bool knownBuild = false;  // 3.00.02; another DLC2 build runs when this file's addresses are found by pattern (SitesOk)
 };
 void Start(const StartInfo& info);
 // LiveCtl 'Tuning.KL_Div = n' (dllmain LiveTuning): true = key handled (reply = new value text or the error)

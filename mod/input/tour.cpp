@@ -1241,11 +1241,17 @@ void Start(const StartInfo& info) {
     if (!g_log || !info.iniPath || !info.base) return;
     g_cfg.mode = Mode(info.iniPath);
     if (!g_cfg.mode) return;
-    if (!info.knownBuild) {
-        TLOG("Tour: not installed (unknown build; addresses are v2.02) - saves are NOT blocked, the tour does not run");
+    // #anybuild: the known build, or another DLC2 build whose tour.cpp addresses are all found by pattern; every head / call
+    // site below is still byte-checked before anything is written
+    uint32_t miss = 0;
+    int nMiss = 0;
+    if (!gamerva::SitesOk(info.knownBuild, "tour.cpp", &miss, &nMiss)) {
+        TLOG("Tour: not installed on this game build (%s) - saves are NOT blocked, the tour does not run",
+             gamerva::SitesWhy(info.knownBuild, miss, nMiss));
         PSkip_UnknownBuild("EngineFix", "Tour", "Tour");  // #169438
         return;
     }
+    if (!info.knownBuild) TLOG("Tour: other game build - game addresses found by pattern");
     auto I = [&](const wchar_t* k, int def, int lo, int hi) {
         const int v = (int)GetPrivateProfileIntW(L"Debug", k, def, info.iniPath);
         return v < lo ? lo : v > hi ? hi : v;

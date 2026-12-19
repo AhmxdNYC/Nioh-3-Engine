@@ -97,8 +97,8 @@ void Set(uintptr_t base, const Consumers& c) {
 }
 
 namespace {
-bool LoadStatsWanted(const ioctx::Ctx& c) {  // = loadstats::Wants (same key; no link dependency for the harnesses)
-    return c.iniPath && c.ini.loadStats > 0;
+bool LoadStatsWanted(const ioctx::Ctx& c) {  // = loadstats::Wants (same key + address gate; no link dependency for the harnesses)
+    return c.iniPath && c.ini.loadStats > 0 && gamerva::SitesOk(c.knownBuild, "loadstats.cpp");
 }
 }  // namespace
 
@@ -107,8 +107,11 @@ bool WantsReads(const ioctx::Ctx& c) {
 }
 
 bool StartLoadStats(const ioctx::Ctx& c) {
-    if (!c.log || !c.base || !c.iniPath || !c.knownBuild) return false;
+    if (!c.log || !c.base || !c.iniPath) return false;
     if (!LoadStatsWanted(c) || WantsReads(c)) return false;
+    // #anybuild: LoadStatsWanted already passed loadstats.cpp's gate (a superset); the read sites themselves explicitly too.
+    // loadstats::Start logs the refusal. Each site is byte-checked by HookIatCall before it is patched.
+    if (!gamerva::SitesOk(c.knownBuild, "readhook.cpp")) return false;
     const bool page = AllocPage(c.base);
     Consumers lc;
     lc.loadStats = true;
@@ -129,16 +132,27 @@ int SiteResult(uint32_t rva) {
     return -1;
 }
 
-// Start: a known build and an executable page within 2 GB of the image; false = read sites off
+// Start: the read-site addresses found on this build and an executable page within 2 GB of the image; false = read sites off.
+// #anybuild: the known build or any DLC2-layout exe whose 14 read sites + import slots are all found by byte pattern. #330:
+// with RC wanted the DLC2 layout is not required (RC only touches import call sites; ReadProbe / PF keep their own DLC2 gates
+// in readprobe::Start / prefetch::Start). Every site is byte-checked (hookpatch::HookIatCall) before it is patched.
 static __forceinline bool StartGate(const ioctx::Ctx& c, void (*const log)(const char*, ...), const bool probe, const bool fixWanted,
                                     const bool pfWanted) {
-    if (!c.knownBuild && !(c.otherBuildRc && fixWanted && !probe && !pfWanted)) {  // #330: RC alone on another build
-        log("ReadFix: refused (unknown build; addresses are v2.02)");
+    const bool layoutOk = c.knownBuild || (c.otherBuildRc && fixWanted);
+    uint32_t miss = 0;
+    int nMiss = 0;
+    if (!gamerva::SitesOk(layoutOk, "readhook.cpp", &miss, &nMiss)) {
+        log("ReadFix: read sites not hooked on this game build - %s", gamerva::SitesWhy(layoutOk, miss, nMiss));
         // #169438: readfix / prefetch Start are only reached past this check, so every wanted feature gets its line here
         if (fixWanted) PSkip_UnknownBuild("EngineFix", "ReadFix", "RC");
         if (pfWanted) PSkip_UnknownBuild("EngineFix", "Prefetch", "PF");
+        if (probe) {
+            PSkip_UnknownBuild("EngineFix", "ReadProbe", "ReadProbe");
+            readprobe::NoteReadSites(0, 0, " read sites (not found on this game build)");
+        }
         return false;
     }
+    if (!c.knownBuild) log("ReadFix: other game build - the read sites found by pattern");
     if (!AllocPage(c.base)) {
         log("ReadFix: no executable page within 2 GB of the image - read sites off");
         if (probe) readprobe::NoteReadSites(0, 0, "");
@@ -164,7 +178,9 @@ bool Start(const ioctx::Ctx& c, bool loadStatsOn) {
     const bool probe = readprobe::ProbeOn();
     const bool fixWanted = readfix::Wants(c);
     const bool pfWanted = prefetch::Wants(c);
-    if (!probe && !fixWanted && !pfWanted) return false;
+    // LoadStats left its 7 read sites here (WantsReads) - also when ReadProbe was the other consumer and then refused
+    const bool lsLeft = loadStatsOn && WantsReads(c);
+    if (!probe && !fixWanted && !pfWanted && !lsLeft) return false;
     if (!StartGate(c, log, probe, fixWanted, pfWanted)) return false;
     bool fixOn = false, pfOn = false;
     if (fixWanted) fixOn = readfix::Start(c);  // readfix: its own page for the open/close hooks, live before the read sites
@@ -173,7 +189,7 @@ bool Start(const ioctx::Ctx& c, bool loadStatsOn) {
     rc.probe = probe;
     rc.fix = fixOn;
     rc.prefetch = pfOn;
-    rc.loadStats = probe || ((fixWanted || pfWanted) && loadStatsOn);  // LoadStats left its read sites here (WantsReads)
+    rc.loadStats = probe || lsLeft;
     Set(c.base, rc);
     // #161252: LoadStats left its 7 read sites here (WantsReads, because PF / RC were wanted), so they are patched even when
     // prefetch refused and nothing else is on (before, its read counters then stayed 0 for the whole session)
@@ -181,7 +197,7 @@ bool Start(const ioctx::Ctx& c, bool loadStatsOn) {
     char bad[400] = {0};
     size_t bl = 0;
     // #163749: the ini key of the feature that wanted the hooked sites (ReadProbe / ReadFix / Prefetch)
-    const char* const readIni = probe ? "ReadProbe" : fixWanted ? "RC" : "PF";
+    const char* const readIni = probe ? "ReadProbe" : fixWanted ? "RC" : pfWanted ? "PF" : "LoadStats";
     int nRead = 0, nLs = 0;
     for (int s = 0; s < readsites::kN; ++s) {
         const uint32_t srva = Grva(kSites[s].rva), irva = Grva(kSites[s].Iat());

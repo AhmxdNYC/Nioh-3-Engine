@@ -51,6 +51,19 @@ struct Cfg {
 };
 Cfg g_cfg;
 Host g_host;
+// #anybuild: the menu's own game-address check, one flag per engine feature (AnyBuildCheck in Configure, which runs after
+// gamerva::Verify). A flag is on for 3.00.02 and for any other exe with the DLC2 layout whose fixed addresses for THAT feature
+// (rvas.json used_in of the named source files) were all found by byte pattern (gamerva::SitesOk); a failed check turns only that
+// feature off, with a log line. The game code the features call is byte-checked separately (RipSigAt / BytesAt, original bytes
+// with only the disp32 left free) and every read of game memory is guarded (Rd / __try / titlegate::GuardedRead).
+struct AnyBuildOk {
+    bool engineSlots = false;  // Frame Gen page rows: frame generation / frame-gen state / upscaler (the overlay's readouts)
+    bool freeze = false;       // [Menu] FreezeGame: the frame manager's stop-request counter (freeze.h)
+    bool pause = false;        // pause detection (present.h): game menu / stop flags / control-off; feeds the outfit signals
+    bool prompt = false;       // first-launch overlay prompt: the game's mode stack (titlegate.h / titlegate_core.h)
+    bool xinputIat = false;    // hooks.h: XInputGetState IAT slot when the import walk does not find it
+};
+AnyBuildOk g_anyb;
 std::wstring g_ini;
 bool g_configured = false;
 volatile LONG g_disabled = 0;

@@ -45,6 +45,10 @@ for %%f in (main sites hooks bosslog rematch training ui remote gamerva keepgear
 rem GH #332: shortcut-tab chord during soul core forms (pure logic, offline)
 cl /nologo /EHsc /std:c++17 /W4 /I.. /Fobuild\form_tab_chord_test.obj /Febuild\form_tab_chord_test.exe tests\form_tab_chord_test.cpp >build\form_tab_chord_test.txt 2>&1 || (type build\form_tab_chord_test.txt & exit /b 1)
 build\form_tab_chord_test.exe || exit /b 1
+rem #anybuild: every rvas.json / sites_gen.h pattern unique on 3.00.01 + 3.00.02, wildcards only on displacements / branch targets
+rem (capstone), native heads by name; skips without the dumps. fn:MissionFlagsFresh is v2.02-only code (Fight again direct falls back).
+%PYX% "%~dp0tools\gen_rvas.py" --check || exit /b 1
+%PYX% "%~dp0..\..\tools\anybuild_patterns.py" --name BossRematch --rvas mod/Nioh3BossRematch/rvas.json --sites mod/boss_rematch/common/sites_gen.h --absent "site fn:MissionFlagsFresh" || exit /b 1
 copy /y Nioh3BossRematch.ini bin\ >nul
 copy /y Nioh3BossRematch_bosses.tsv bin\ >nul
 echo built %~dp0bin\Nioh3BossRematch.asi

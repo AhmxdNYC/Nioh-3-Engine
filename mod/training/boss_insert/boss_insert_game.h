@@ -60,7 +60,7 @@ static __attribute__((noinline)) int BiCellLoaded(uint32_t id) {
     uint64_t s = StageMgr(), n = 0; if (!id || !s || !Rd64(s + 0x560, &n)) return 0;
     __try {
         for (uint64_t i = 0; i < n && i < 256; ++i) {
-            uint64_t e = ((uint64_t (*)(uint64_t, uint64_t))(B + Grva(0xD3B9C)))(s + 0x540, i);
+            uint64_t e = ((uint64_t (*)(uint64_t, uint64_t))GrFn(0xD3B9C))(s + 0x540, i);
             if (e && (*(uint32_t*)e >> 4) == id) return 1;
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
@@ -163,7 +163,7 @@ static void BossInsertTick(void) {
     g_bi_lastWhy = -1;
     switch (a) {
     case BI_LOAD:
-        ((void (*)(uint32_t, uint32_t, uint32_t))(B + Grva(0x3F9E58)))(g_bi_cfg.chr, 2, 0); PoolAdd(g_bi_cfg.chr);
+        ((void (*)(uint32_t, uint32_t, uint32_t))GrFn(0x3F9E58))(g_bi_cfg.chr, 2, 0); PoolAdd(g_bi_cfg.chr);
         Log("BOSSINSERT chr %u: resources requested (Load::Character)", g_bi_cfg.chr);
         break;
     case BI_GIVEUP:

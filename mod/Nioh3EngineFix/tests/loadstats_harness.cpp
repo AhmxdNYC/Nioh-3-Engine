@@ -63,6 +63,20 @@ static void Log(const char* fmt, ...) {
     printf("\n");
 }
 
+static char g_last[600];  // #anybuild gate checks: the last log line
+static void GateLog(const char* fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(g_last, sizeof g_last, fmt, ap);
+    va_end(ap);
+    printf("    log: %s\n", g_last);
+}
+static int StubMissing(const char* f, uint32_t* first) {
+    if (strcmp(f, "loadstats.cpp")) return 0;
+    *first = 0x3B34D0;
+    return 1;
+}
+
 using CallerFn = void (*)(uintptr_t mgr);
 static volatile LONG g_stop = 0;
 static CallerFn g_fnA = nullptr, g_fnB = nullptr;
@@ -145,6 +159,37 @@ int main() {
     CHECK(g_c.mgrSleep[2].load() == s2 + 1, "B counter");
     CHECK(g_fakeCalls == calls0 + 2, "original Sleep ran once per call");
     CHECK(InstallSite(sa) == 1, "re-install refuses changed bytes");
+
+    // #anybuild: LoadStats' gate (Wants = the key + the gate; Start logs the reason and installs nothing when refused)
+    {
+        wchar_t tmp[MAX_PATH], skip[MAX_PATH];
+        GetTempPathW(MAX_PATH, tmp);
+        GetTempFileNameW(tmp, L"n3k", 0, skip);
+        PSkip_SetPathForTest(skip);
+        ioctx::Ctx c;
+        c.log = &GateLog;
+        c.iniPath = skip;  // any path: Start reads only LoadGates from it before the gate
+        c.base = g_base;
+        c.qpf = fq.QuadPart;
+        c.ini.loadStats = 1;
+        c.knownBuild = true;
+        CHECK(Wants(c), "known build: Wants");
+        c.knownBuild = false;
+        CHECK(!Wants(c), "pre-DLC2 exe: not wanted");
+        g_last[0] = 0;
+        CHECK(!Start(c, 16, false) && strstr(g_last, "LoadStats: not started on this game build - game exe older than 3.00.01"),
+              "pre-DLC2 exe: Start refuses with the reason");
+        gamerva::g_isDlc2 = true;
+        CHECK(Wants(c), "other DLC2 build, every address found: Wants");
+        gamerva::g_sitesMissing = &StubMissing;
+        CHECK(!Wants(c), "other DLC2 build, one address missing: not wanted");
+        g_last[0] = 0;
+        CHECK(!Start(c, 16, false) && strstr(g_last, "1 game address(es) not found by byte pattern on this build (first: v2.02 RVA 3B34D0)"),
+              "other DLC2 build, one address missing: Start refuses with the reason");
+        gamerva::g_sitesMissing = nullptr;
+        gamerva::g_isDlc2 = false;
+        DeleteFileW(skip);
+    }
     printf("%s\n", g_fail ? "LOADSTATS HARNESS: FAILED" : "LOADSTATS HARNESS: ALL OK");
     return g_fail ? 1 : 0;
 }

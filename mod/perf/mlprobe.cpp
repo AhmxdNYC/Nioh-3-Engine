@@ -476,9 +476,11 @@ struct Plan {
 
 // one recorder: prologue check, thunk build, jmp rel32 to write (or the skip reason in pl.bad)
 void PlanSite(const Site& s, uint8_t* thunks, Plan& pl) {
-    uint8_t* p = (uint8_t*)(g_base + Grva(s.rva));
-    if (memcmp(p, kProl, 5) != 0) {
-        pl.bl += (size_t)_snprintf_s(pl.bad + pl.bl, sizeof pl.bad - pl.bl, _TRUNCATE, " %X(%s)", s.rva, p[0] == 0xE9 ? "already hooked" : "bytes");
+    const uint32_t r = Grva(s.rva);
+    uint8_t* p = (uint8_t*)(g_base + r);
+    if (!r || memcmp(p, kProl, 5) != 0) {
+        pl.bl += (size_t)_snprintf_s(pl.bad + pl.bl, sizeof pl.bad - pl.bl, _TRUNCATE, " %X(%s)", s.rva,
+                                     !r ? "not found" : p[0] == 0xE9 ? "already hooked" : "bytes");
         char f[48];  // #163749: this recorder prologue stays unhooked
         snprintf(f, sizeof f, "MLPC site %X", s.rva);
         PSkip_Off("EngineFix", f, "MeshletProbe");
@@ -520,11 +522,14 @@ bool Start(const StartInfo& info) {
     g_base = info.base;
     if (!g_log || !g_base || !info.iniPath) return false;
     if (GetPrivateProfileIntW(L"Profiler", L"MeshletProbe", 0, info.iniPath) == 0) return false;
-    if (!info.knownBuild) {
-        g_log("MLPC: refused (unknown build; the recorder RVAs and MeshletSys offsets are v2.02)");
+    uint32_t miss = 0;
+    int nMiss = 0;
+    if (!gamerva::SitesOk(info.knownBuild, "mlprobe.cpp", &miss, &nMiss)) {  // #anybuild
+        g_log("MLPC: not started on this game build - %s", gamerva::SitesWhy(info.knownBuild, miss, nMiss));
         PSkip_UnknownBuild("EngineFix", "MeshletProbe", "MeshletProbe");  // #169438
         return false;
     }
+    if (!info.knownBuild) g_log("MLPC: other game build - recorder entry points found by pattern, prologues checked byte by byte");
     uint8_t* thunks = AllocThunks();
     if (!thunks) {
         g_log("MLPC: no executable page within 2 GB of the image - off");

@@ -3,6 +3,7 @@
 #define N3_DIAGNOSTICS_INTERNAL 1
 #include "../shared/diag_abi.h"
 #include "../shared/gamerva.h"
+#include "../shared/gamerva_sites.h"
 #include "dg_state.h"
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -21,23 +22,7 @@ static DiagnosticsApi g_api;
 static void BindHost(const DiagHost* h) {
     if (!h || h->version != N3_DIAG_HOST_VERSION) return;
     g_diagHost = *h;
-    gamerva::g_known = h->grvaKnown != 0;
-    gamerva::g_resolve = h->grvaResolve;
-    gamerva::g_isDlc2 = false;
-    gamerva::g_playerSlot0Off = 0xCDu * 0x18u;
-    if (!gamerva::g_known) {
-        const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
-        if (base) {
-            const auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
-            if (dos->e_magic == IMAGE_DOS_SIGNATURE) {
-                const auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
-                if (nt->Signature == IMAGE_NT_SIGNATURE && nt->FileHeader.TimeDateStamp >= 0x6B1FC343u) {
-                    gamerva::g_isDlc2 = true;
-                    gamerva::g_playerSlot0Off = 0x1360u;
-                }
-            }
-        }
-    }
+    gamerva::BindHosted(h->grvaKnown != 0, h->grvaResolve, reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)));
 }
 
 extern "C" __declspec(dllexport) DiagnosticsApi* Nioh3Diagnostics_GetApi(void) {

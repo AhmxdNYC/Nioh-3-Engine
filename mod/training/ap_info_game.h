@@ -47,7 +47,7 @@ static void ApTick(void) {
     if (me && !(gs && gs[2])) {
         uint64_t c = 1, mx = 0; ActorDeadNow(me, &dead, &c, &mx);
         __try {
-            obj = ((uint64_t (*)(uint64_t, uint32_t))(B + Grva(0x357818)))(me, 0x36D8);
+            obj = ((uint64_t (*)(uint64_t, uint32_t))GrFn(0x357818))(me, 0x36D8);
             if (obj) { frames = *(volatile float*)(obj + 0x10); mas = *(volatile int*)(obj + 0xA0); }
         } __except (EXCEPTION_EXECUTE_HANDLER) { obj = 0; }
     }
