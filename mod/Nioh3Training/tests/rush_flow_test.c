@@ -104,8 +104,8 @@ int main(void) {
         CHECK(RushDefeatStep(&z, 99999, 1, 255) == RDA_NONE);  // no defeat: nothing
     }
     // ---- 2.0.16-test6: after the defeat's black, back where the run started (test5 00:36:55.963 faded back in inside the arena) ----
-    CHECK(RushDefeatAfterBlack(1, 0) == RDB_RETURN);   // the run's first trip stored the spot ('RETURN home stored' 00:36:36.265)
-    CHECK(RushDefeatAfterBlack(0, 0) == RDB_STAY);     // no spot: heal + fade back in here, as before
+    CHECK(RushDefeatAfterBlack(1, 0) == RDB_ARENA);    // test10: stays in the arena as a Boss Match loss, with the Return object
+    CHECK(RushDefeatAfterBlack(0, 0) == RDB_STAY);     // no spot: TrainStop + fade back in here, no object
     CHECK(RushDefeatAfterBlack(1, 1) == RDB_STAY);     // a return already running: not a second one
     // ---- 2.0.16-test7: a cleared run goes home the same way, after the kill + card show ----
     CHECK(RushClearStep(0, 99999, 1, 0) == RCR_WAIT);                              // not cleared
@@ -134,6 +134,16 @@ int main(void) {
         CHECK(strstr(gate, "GateSpawn(\"Boss Rush cleared\")") != 0 && strstr(gate, "g_gate.session = 1") != 0);  // Boss Match's own spawn, this session's gate
         CHECK(strstr(gt, "if (g_tr.active && g_rf.session) return;") != 0);  // GateTick: rush fights still have none
         CHECK(strstr(dl, "RushGateSwallow(g_tr.active && g_rf.session") != 0);
+        const char* dt = Body(fl, "static void RushDefeatTick(DWORD now) {");  // test10 (user 01:46): a death keeps the player in the arena
+        CHECK(strstr(dt, "&g_rh.want") == 0 && strstr(dt, "g_rh_quiet") == 0);                       // no return home
+        CHECK(strstr(dt, "TrainLost();") != 0 && strstr(dt, "GateRushCleared(now)") != 0);           // Boss Match's loss + the Return object
+        CHECK(strstr(dt, "PlayerRecoverFull();") != 0 && strstr(dt, "RDA_CLEANUP") != 0);             // healed and cleaned up at black
+        CHECK(strstr(dt, "g_rf.session = 0;") != 0 && strstr(dt, "FadeWant(0,") != 0);
+        char* ss = Slurp("../training/training_session.h");
+        const char* lost = Body(ss, "static void TrainLost(void) {");
+        CHECK(strstr(lost, "TrainClear(\"player beaten\")") != 0 && strstr(lost, "PlayerRecoverFull()") != 0 && strstr(lost, "g_tr.lost = 1") != 0);  // boss removed, healed
+        CHECK(strstr(lost, "TrainRetry") == 0 && strstr(lost, "FallbackSpawn") == 0);                // no respawn
+        free(ss);
         const char* end = Body(fl, "N3T_API void Nioh3Training_RushFlowEnd(const char* why) {");
         CHECK(strstr(end, "g_rf.clearAt = GetTickCount() | 1") != 0);
         free(fl); free(gt); free(dl);

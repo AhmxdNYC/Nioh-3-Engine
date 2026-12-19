@@ -30,8 +30,8 @@ static void RushSessionTake(void) {
     }
 }
 // the player was beaten in a rush fight: Boss Rematch ends the run (Nioh3Training_RushLosses); the fight stops where it is
-// The defeat is shown (rush_flow_calc.h RushDefeatStep): the boss stops and stays, fade to black, at black the boss is removed and the
-// player healed (TrainStop), fade in. TrainBeatenTick calls this every tick while beaten: the loss counts once.
+// The defeat is shown (rush_flow_calc.h RushDefeatStep): the boss stops and stays, fade to black, at black Boss Match's loss (TrainLost:
+// boss removed, player healed) and the Return object (test10), fade in. TrainBeatenTick calls this every tick while beaten: the loss counts once.
 static void RushLost(void) {
     if (g_rf.defeat.phase != RD_NONE) return;
     const LONG n = InterlockedIncrement(&g_rf.losses);
@@ -44,6 +44,8 @@ static void RushLost(void) {
       RushTrace(RT_LOST, "defeat shown: boss %p stops and stays (HP %llu / %llu), player stays at HP %llu / %llu for %d ms, then fade to black; the boss is removed and the player healed only at black",
                 (void*)g_rf.defeatBoss, bc, bm, c, m, RUSH_DEFEAT_SHOW_MS); }
 }
+static int GateRushCleared(DWORD now);  // training_gate.h: the Return object for the arena the run ended in (clear or defeat)
+static void TrainLost(void);              // training_session.h: Boss Match's loss
 // game thread (RushFlowTick): the defeat's steps
 static void RushDefeatTick(DWORD now) {
     if (g_rf.defeat.phase == RD_NONE) return;
@@ -57,13 +59,15 @@ static void RushDefeatTick(DWORD now) {
     if (act == RDA_FADE_OUT) { FadeWant(1, "Boss Rush: defeated"); RushTrace(RT_LOST, "defeat: fade to black"); }
     else if (act == RDA_CLEANUP) {
         PlayerRecoverFull();
-        if (RushDefeatAfterBlack(g_home.valid, g_rh.active || g_rh.want) == RDB_RETURN) {  // rush_flow_calc.h: back where the run started, under this black
-            RushTrace(RT_ENDED, "defeat at black (alpha %ld): player healed, sent back to where the run started (world 0x%02X %.0f %.0f %.0f) under the same black; "
-                      "the Return ends the session (boss removed), no Return loading screen (the Defeated card shows)", FdAlpha(), g_home.world, g_home.pos[0], g_home.pos[1], g_home.pos[2]);
-            g_rh_quiet = 1;
-            InterlockedExchange(&g_rh.want, 1);
+        if (RushDefeatAfterBlack(g_home.valid, g_rh.active || g_rh.want) == RDB_ARENA) {  // rush_flow_calc.h: stay, as a Boss Match loss
+            g_rf.session = 0;  // the run is over: from here a lost Boss Match session
+            TrainLost();       // training_session.h: Boss Match's loss (AutoRetryOnDeath 0): boss removed, player healed, back on the round-1 spot
+            const int ok = GateRushCleared(now);
+            RushTrace(RT_ENDED, "defeat at black (alpha %ld): Boss Match loss (boss removed, player healed, round-1 spot), the player stays in the arena; Return object %s",
+                      FdAlpha(), ok ? "placed" : "NOT placed (GateSpawn failed)");
+            FadeWant(0, "Boss Rush: defeat cleaned up");
         } else {
-            RushTrace(RT_ENDED, "defeat at black (alpha %ld): boss removed, player healed, no stored spot (or a return already running): stays here", FdAlpha());
+            RushTrace(RT_ENDED, "defeat at black (alpha %ld): boss removed, player healed, no stored spot (or a return already running): stays here, no Return object", FdAlpha());
             TrainStop("Boss Rush: player beaten");
             FadeWant(0, "Boss Rush: defeat cleaned up");
         }
@@ -107,7 +111,6 @@ static void RushTraceFightTick(DWORD now) {
 // session does. The rush session becomes a finished Boss Match session (g_rf.session = 0), so GateTick's zone, the gate page (Mod menu /
 // Return to where I was / Fight again) and the MissionRequestReturn diversion all run as after a Boss Match win. No practice state, no
 // boss, no teleport. Leaving (Return to where I was / a new run's travel) stops the session: GateTick clears the gate then.
-static int GateRushCleared(DWORD now);  // training_gate.h: the Return object for the arena the run was cleared in
 static void RushClearTick(DWORD now) {
     const int st = RushClearStep(g_rf.clearAt, now, g_home.valid, g_rh.active || g_rh.want);
     if (st == RCR_WAIT) return;

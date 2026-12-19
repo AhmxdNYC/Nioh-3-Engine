@@ -65,8 +65,13 @@ static inline int RushDefeatStep(RushDefeat* d, uint32_t now, int fadeOk, long a
 // 'RETURN home stored' of the run's first trip) and no return already running, the player goes back there under the same black (the
 // Boss Match 'Return to where I was'), with no Return loading screen, so the Boss Rush 'Defeated' card (drawn over the fade) is what
 // shows on black. RDB_STAY = no spot: heal + fade back in, as before.
-enum { RDB_STAY = 0, RDB_RETURN = 1 };
-static inline int RushDefeatAfterBlack(int homeValid, int returnBusy) { return homeValid && !returnBusy ? RDB_RETURN : RDB_STAY; }
+// 2.0.16-test10 (user 01:46 'for death show death screen but don't send them all way back keep it normal like boss matches so they could
+// run it back'): no return home any more. RDB_ARENA = at black, Boss Match's own loss (training_session.h TrainLost: boss removed, player
+// healed and put back on the round-1 spot, no respawn), the run is over, and the same Return object as a clear is placed (its page: Mod
+// menu / Fight again / Return to where I was), then fade in. RDB_STAY = no stored spot (that page's Return would have nowhere to go) or
+// a return already running: the old end (TrainStop + fade in, no object).
+enum { RDB_STAY = 0, RDB_ARENA = 1 };
+static inline int RushDefeatAfterBlack(int homeValid, int returnBusy) { return homeValid && !returnBusy ? RDB_ARENA : RDB_STAY; }
 // A cleared run: Boss Rematch ends it (Nioh3Training_RushFlowEnd "Cleared") on the last boss's death; the kill and the 'Cleared!' card
 // show for RUSH_CLEAR_SHOW_MS. 2.0.16-test10 (user 01:41 'After I clear it I should not get sent back ... that object spawns in the
 // arenas and I can use it to go in menus'): no return home any more (test7 did one); the player stays in the arena and the Boss Match /
