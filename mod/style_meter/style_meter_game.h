@@ -173,26 +173,30 @@ static void SmBrPull(void) {
 // human 2026-11-26: boss names on the result card and the best scores per boss (style_scores.h). g_sc: g_sc_lock (game thread writes when a
 // card is made, the mod menu reads / deletes through the Nioh3Training_Score* exports). The file is read on first use, rewritten on a change.
 #include "style_scores.h"
+#include "../shared/tsv_file.h"  // the scores file: read / atomic save (shared with Boss Rush records)
 static ScTable g_sc; static SRWLOCK g_sc_lock = SRWLOCK_INIT; static int g_sc_loaded;
 static void ScPath(char* p, int n) { snprintf(p, (size_t)n, "%s\\Nioh3Training_scores.tsv", g_dir); }
+static int ScLoadLine(const char* line, void* ctx) { (void)ctx; return ScParseLine(&g_sc, line); }
 static void ScLoadLocked(void) {
     if (g_sc_loaded) return;
     g_sc_loaded = 1; memset(&g_sc, 0, sizeof g_sc);
     char p[MAX_PATH]; ScPath(p, sizeof p);
-    FILE* f = fopen(p, "rb"); if (!f) return;
-    static char line[SC_LINE]; int n = 0;
-    while (fgets(line, sizeof line, f)) n += ScParseLine(&g_sc, line);
-    fclose(f);
-    Log("STYLE SCORES: %d best scores of %d bosses loaded (%s)", n, g_sc.n, p);
+    static char line[SC_LINE]; int bad = 0;
+    const int n = N3TsvReadA(p, line, (int)sizeof line, ScLoadLine, 0, &bad);  // shared/tsv_store.h
+    if (n < 0) return;
+    Log("STYLE SCORES: %d best scores of %d bosses loaded (%s)%s", n, g_sc.n, p, bad ? " (unreadable lines skipped)" : "");
 }
-static int ScSaveLocked(void) {
-    char p[MAX_PATH], tmp[MAX_PATH + 8]; ScPath(p, sizeof p); snprintf(tmp, sizeof tmp, "%s.tmp", p);
-    FILE* f = fopen(tmp, "wb"); if (!f) { Log("STYLE SCORES: could not write %s (%lu)", tmp, GetLastError()); return 0; }
+static int ScWriteAll(FILE* f, void* ctx) {
+    (void)ctx;
     fputs("# Nioh3Training best style scores per boss (local only; the mod menu Style meter > Best scores shows and deletes them).\n"
           "# key\tname\tscore\tgrade (0 D .. 6 SSS)\tfight ms\thits taken\tmod version\tdate\n", f);
     static char line[SC_LINE];
     for (int i = 0; i < g_sc.n; ++i) for (int j = 0; j < g_sc.b[i].n; ++j) { ScFmtLine(line, sizeof line, &g_sc.b[i], &g_sc.b[i].r[j]); fputs(line, f); }
-    const int ok = fclose(f) == 0 && MoveFileExA(tmp, p, MOVEFILE_REPLACE_EXISTING);
+    return !ferror(f);
+}
+static int ScSaveLocked(void) {  // the complete file or the old one: <file>.tmp, then an atomic replace (shared/tsv_store.h)
+    char p[MAX_PATH]; ScPath(p, sizeof p);
+    const int ok = N3TsvSaveA(p, ScWriteAll, 0);
     if (!ok) Log("STYLE SCORES: could not save %s (%lu)", p, GetLastError());
     return ok;
 }

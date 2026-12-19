@@ -36,6 +36,7 @@ struct HudInputs {
     const char* wait = "";       // the gate the queued boss waits on ("" = none)
     int speedPct = 0;            // Training's live boss speed (0 = unknown)
     const char* speedEvent = ""; // its event name ("" = none)
+    const char* note = "";       // the end card's small line ("New best!", bossrush_records.h; "" = none)
 };
 inline int HudSplitState(const Run& r, int i) {
     const Entry& x = r.e[(size_t)i];
@@ -72,6 +73,7 @@ inline bool FillHud(const Run& r, uint64_t now, const HudInputs& in, N3RushHud& 
         h.outcome = HudOutcome(r.outcome);
         snprintf(h.outcomeText, sizeof h.outcomeText, "%s", OutcomeText(r.outcome));
         if (r.outcome != kCleared) snprintf(h.status, sizeof h.status, "%s", r.why);
+        snprintf(h.note, sizeof h.note, "%s", in.note ? in.note : "");
         return true;
     }
     h.phase = HudPhase(r.phase);

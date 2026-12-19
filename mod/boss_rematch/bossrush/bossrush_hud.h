@@ -44,11 +44,13 @@ void RushDebugFill(N3RushHud& h, uint64_t now) {
 void RushPublish(uint64_t now) {
     static N3RushHud h;  // UI worker only (5 KB)
     static bool shown = false;
+    RushRecTick(now);  // Boss Rush records (bossrush_records.h): follow the run, record it once it is done
     brush::HudInputs in;
     in.on = g_rushCfg.hud;
     in.pos = g_rushCfg.hudPos;
     in.summaryUntil = g_rushSummaryUntil;
     in.wait = g_rushWait;
+    in.note = RushRecNote();
     int kind = 0;
     if (g_rush.phase == brush::kFighting) {
         in.speedPct = RushSpeedNow(&kind);
