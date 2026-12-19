@@ -2332,6 +2332,76 @@ namespace Shrine {
                 && !string.IsNullOrEmpty(instRes.BackupDir) && File.Exists(Path.Combine(instRes.BackupDir, "Nioh3EngineFix.asi"))
                 && UpdateChecker.DetectInstalledVersion(modUpdDir) == "2.0.0",
                 "ApplyModZipUpdate installs Layout-1/Layout-2 binaries, backs up old binaries, updates version, and preserves user INIs");
+            UpdaterLoopTests(temp);
+        }
+
+        // #287: Mod Forge launched Nioh3Updater.exe while running from the game folder; the updater could not replace the
+        // running Nioh3ModForge.exe, rolled back, left a "prepared" journal, and refused every later run. Mod Forge kept
+        // offering the update (it read the version from the Engine Fix log, which only the next game launch rewrites).
+        static void UpdaterLoopTests(string temp) {
+            string root = Path.Combine(temp, "updater-loop-287");
+            Directory.CreateDirectory(Path.Combine(root, "Performance", "EngineFix"));
+            File.WriteAllBytes(Path.Combine(root, "Nioh3.exe"), new byte[] { 0x4D, 0x5A });
+            string log = Path.Combine(root, "Performance", "EngineFix", "Nioh3EngineFix.log");
+            string dll = Path.Combine(root, "Performance", "EngineFix", "Nioh3EngineFix.dll");
+            File.WriteAllText(log, "[20:11:27.993] Nioh3EngineFix 2.0.15 (built Dec 18 2026) - native port\r\n");
+            Check(UpdateChecker.DetectInstalledVersion(root) == "2.0.15", "#287 without the binary the Engine Fix log still gives the version");
+            File.WriteAllBytes(dll, Encoding.ASCII.GetBytes("MZ\0\0junk Nioh3EngineFix 2.0.16 (built Dec 19 2026) - native port\0tail"));
+            File.SetLastWriteTimeUtc(dll, DateTime.UtcNow.AddMinutes(-5));
+            File.SetLastWriteTimeUtc(log, DateTime.UtcNow);  // the log is newer, as after any game run before the update
+            Check(UpdateChecker.DetectInstalledVersion(root) == "2.0.16" && UpdateChecker.DetectInstalledBinaryVersion(root) == "2.0.16",
+                "#287 installed Mod Suite version comes from the Engine Fix binary the updater replaced, not the stale log");
+            File.WriteAllBytes(Path.Combine(root, "Nioh3EngineFix.asi"), Encoding.ASCII.GetBytes("MZ Nioh3EngineFix 1.9.33 (built Dec 1 2026)"));
+            Check(UpdateChecker.DetectInstalledVersion(root) == "2.0.16", "#287 a stale root Nioh3EngineFix.asi does not lower the detected version");
+            File.Delete(Path.Combine(root, "Nioh3EngineFix.asi"));
+            var upd = UpdateChecker.ParseReleaseJson(UpdateChecker.DetectInstalledVersion(root),
+                "{\"tag_name\":\"v2.0.16\",\"html_url\":\"https://github.com/AhmxdNYC/Nioh-3-Engine/releases/tag/v2.0.16\",\"assets\":[]}");
+            Check(upd != null && !upd.UpdateAvailable, "#287 after the updater installed v2.0.16 Mod Forge no longer offers v2.0.16");
+
+            string backups = Path.Combine(root, "nioh3-update-backups");
+            string stuck = "3f0fbd0e83944024870ba685ec468712", done = "0a80e837b4fb4f0baa462dad3ba0494b";
+            Directory.CreateDirectory(Path.Combine(backups, stuck));
+            Directory.CreateDirectory(Path.Combine(backups, done));
+            Directory.CreateDirectory(Path.Combine(backups, "not-a-backup"));
+            File.WriteAllText(Path.Combine(backups, stuck, "journal.json"), "{\"state\": \"prepared\", \"version\": \"2.0.16\", \"entries\": []}");
+            File.WriteAllText(Path.Combine(backups, done, "journal.json"), "{\"state\": \"installed\", \"version\": \"2.0.16\", \"entries\": []}");
+            File.WriteAllText(Path.Combine(backups, "not-a-backup", "journal.json"), "{\"state\": \"prepared\"}");
+            var prepared = UpdaterRun.PreparedBackups(root);
+            Check(prepared.Count == 1 && prepared[0] == stuck, "#287 a stuck (prepared) updater journal is found, others are not");
+
+            string forgeExe = Path.Combine(root, "Nioh3ModForge.exe");
+            Check(UpdaterRun.RunsFromGameFolder(forgeExe, root + "\\") && !UpdaterRun.RunsFromGameFolder(Path.Combine(temp, "Nioh3ModForge.exe"), root),
+                "#287 Mod Forge knows when it runs from the game folder (its exe is in the updater's file list)");
+            string script = UpdaterRun.BuildScript(root, Path.Combine(root, "Nioh3Updater.exe"), forgeExe, 4242, prepared, 638700000000000000L);
+            int iWait = script.IndexOf("PID eq 4242", StringComparison.Ordinal);
+            int iRoll = script.IndexOf("--no-pause --rollback " + stuck, StringComparison.Ordinal);
+            int iRun = script.IndexOf("start \"Nioh 3 Mod Updater\" /wait \"" + Path.Combine(root, "Nioh3Updater.exe") + "\"", StringComparison.Ordinal);
+            int iExit = script.IndexOf(" echo %ERRORLEVEL%", StringComparison.Ordinal);
+            int iBack = script.IndexOf("\"" + forgeExe + "\" --root \"" + root + "\" --after-update 638700000000000000", StringComparison.Ordinal);
+            Check(iWait > 0 && iRoll > iWait && iRun > iRoll && iExit > iRun && iBack > iExit
+                && script.Contains(">\"" + Path.Combine(root, UpdaterRun.ExitFile) + "\" echo") && !script.Contains("not-a-backup"),
+                "#287 updater script: wait for Mod Forge to close, undo the stuck journal, run the updater, keep its exit code, reopen Mod Forge");
+
+            long since = DateTime.UtcNow.Ticks;
+            File.WriteAllText(Path.Combine(root, UpdaterRun.ResultFile),
+                "{\"ok\": true, \"version\": \"2.0.16\", \"changed\": 25, \"from\": \"2.0.15\", \"backup\": \"" + done + "\"}");
+            File.WriteAllText(Path.Combine(root, UpdaterRun.ExitFile), "0\r\n");
+            var outcome = UpdaterRun.Read(root, since, int.MinValue);
+            string msg = UpdaterRun.Describe(outcome, "2.0.16");
+            Check(outcome.Known && outcome.Ok && outcome.Changed == 25 && outcome.ExitCode == 0 && outcome.InstalledVersion == "2.0.16"
+                && msg.Contains("updated 25 files to v2.0.16") && msg.Contains("still waiting") && !File.Exists(Path.Combine(root, UpdaterRun.ExitFile)),
+                "#287 updater result file is read and described for the activity log");
+            File.WriteAllText(Path.Combine(root, UpdaterRun.ResultFile),
+                "{\"ok\": false, \"error\": \"[WinError 5] Access is denied: Nioh3ModForge.exe\"}");
+            msg = UpdaterRun.Describe(UpdaterRun.Read(root, since, 1), "2.0.16");
+            Check(msg.StartsWith("Nioh3Updater.exe stopped: [WinError 5] Access is denied", StringComparison.Ordinal), "#287 a failed updater run is logged with its error");
+            File.WriteAllText(Path.Combine(root, UpdaterRun.ResultFile), "{\"ok\": true, \"version\": \"2.0.15\", \"changed\": 0}");
+            msg = UpdaterRun.Describe(UpdaterRun.Read(root, since, 0), "2.0.17");
+            Check(msg.Contains("changed no files") && msg.Contains("does not list v2.0.17 yet"), "#287 a stale update server (cached manifest) is named, not reported as an update");
+            File.SetLastWriteTimeUtc(Path.Combine(root, UpdaterRun.ResultFile), DateTime.UtcNow.AddHours(-1));
+            var oldOnly = UpdaterRun.Read(root, since, 1);  // a shipped updater writes no result file: the exit code is used
+            Check(oldOnly.Known && !oldOnly.Ok && oldOnly.ExitCode == 1 && UpdaterRun.Describe(oldOnly, null).Contains("(exit 1)"),
+                "#287 an old result file is ignored and a shipped updater's exit code still gives a result");
         }
 
         static void ScenarioBCoexistenceTests(string temp) {

@@ -164,14 +164,11 @@ namespace Shrine {
                 if (modUp && !string.Equals(prefs.LastAutoUpdateTag, latestUpdate.LatestVersion, StringComparison.OrdinalIgnoreCase)) {
                     prefs.LastAutoUpdateTag = latestUpdate.LatestVersion;
                     prefs.Save(settingsPath);
-                    if (library != null) {
-                        string updater = Path.Combine(library.Root, "Nioh3Updater.exe");
-                        if (File.Exists(updater) && !AtomicIo.IsLink(updater)) {
-                            try {
-                                ActivityLog.Record(library.Root, "AUTO_UPDATE_LAUNCH", "Mod v" + latestUpdate.LatestVersion + " via Nioh3Updater.exe");
-                                Process.Start(new ProcessStartInfo(updater) { WorkingDirectory = library.Root, UseShellExecute = true });
-                                Say("Auto-update started: launched Nioh3Updater.exe for v" + latestUpdate.LatestVersion + ".");
-                            } catch { }
+                    if (library != null && UpdaterRun.UpdaterPath(library.Root) != null) {
+                        try {
+                            LaunchModUpdater("AUTO_UPDATE_LAUNCH", "Mod v" + latestUpdate.LatestVersion + " via Nioh3Updater.exe");
+                        } catch (Exception ex) {
+                            ActivityLog.Record(library.Root, "MOD_UPDATE_RESULT", "Nioh3Updater.exe was not started: " + ex.Message);
                         }
                     }
                 }
@@ -344,11 +341,8 @@ namespace Shrine {
                 return;
             }
             if (library != null) {
-                string updater = Path.Combine(library.Root, "Nioh3Updater.exe");
-                if (File.Exists(updater) && !AtomicIo.IsLink(updater)) {
-                    ActivityLog.Record(library.Root, "MOD_UPDATE_LAUNCH", "Nioh3Updater.exe");
-                    Process.Start(new ProcessStartInfo(updater) { WorkingDirectory = library.Root, UseShellExecute = true });
-                    Say("Launched Nioh3Updater.exe to update your mod suite.");
+                if (UpdaterRun.UpdaterPath(library.Root) != null) {
+                    LaunchModUpdater("MOD_UPDATE_LAUNCH", "Nioh3Updater.exe");
                     return;
                 }
                 if (latestUpdate != null && !string.IsNullOrEmpty(latestUpdate.ModZipAssetUrl)) {
@@ -392,6 +386,53 @@ namespace Shrine {
                 ? latestUpdate.ReleaseUrl : "https://github.com/AhmxdNYC/Nioh-3-Engine/releases/latest";
             Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
             Say("Opened Mod Suite release page.");
+        }
+
+        // #287: run Nioh3Updater.exe so it can finish and Mod Forge hears how it went. From the game folder Mod Forge
+        // closes first (the updater replaces Nioh3ModForge.exe, which Windows refuses while it runs) and is reopened
+        // with --after-update; from anywhere else it waits for the updater in the background. Either way the outcome
+        // goes to the activity log as MOD_UPDATE_RESULT.
+        void LaunchModUpdater(string action, string detail) {
+            string root = library.Root;
+            string exe = typeof(Desktop).Assembly.Location;
+            string latest = latestUpdate != null ? latestUpdate.LatestVersion : null;
+            if (!string.IsNullOrEmpty(latest) && !string.Equals(prefs.LastAutoUpdateTag, latest, StringComparison.OrdinalIgnoreCase)) {
+                prefs.LastAutoUpdateTag = latest;  // the re-check after the run must not start it again
+                prefs.Save(settingsPath);
+            }
+            ActivityLog.Record(root, action, detail);
+            if (UpdaterRun.RunsFromGameFolder(exe, root)) {
+                ActivityLog.Record(root, "MOD_UPDATE_RELAUNCH", "Mod Forge closes while Nioh3Updater.exe runs, then reopens");
+                if (UpdaterRun.StartForRelaunch(root, exe)) Window.Close();
+                return;
+            }
+            UpdaterRun.RunAndWait(root, outcome => Window.Dispatcher.BeginInvoke(new Action(delegate {
+                ReportUpdaterOutcome(root, outcome, latest);
+            })));
+            Say("Launched Nioh3Updater.exe to update your mod suite.");
+        }
+
+        public void ReportUpdaterOutcome(string root, UpdaterOutcome outcome, string latest) {
+            string msg = UpdaterRun.Describe(outcome, latest);
+            ActivityLog.Record(root, "MOD_UPDATE_RESULT", msg);
+            bool ok = outcome != null && outcome.Ok;
+            ForgeAudio.Play(ok ? ForgeSound.Resolve : ForgeSound.Warn);
+            if (library != null && string.Equals(library.Root, root, StringComparison.OrdinalIgnoreCase)) {
+                try {
+                    if (settingsStore != null) settingsStore.Reload();
+                    Refresh();
+                    RefreshTools();
+                } catch { }
+            }
+            Say(msg);
+            if (!ForgeAudio.HeadlessSilent) StartAsyncUpdateCheck(false, "both");
+        }
+
+        // Reopened by the updater script (--after-update <UTC ticks when it started>).
+        public void ReportUpdaterAfterRelaunch(string root, long sinceTicks) {
+            if (string.IsNullOrEmpty(root)) root = library != null ? library.Root : null;
+            if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return;
+            ReportUpdaterOutcome(root, UpdaterRun.Read(root, sinceTicks, int.MinValue), null);
         }
 
         void RunForgeUpdateAction() {

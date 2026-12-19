@@ -414,6 +414,11 @@ def restore(root, backup):
             ensure_stopped()
             target = root / e["name"]
             if e["existed"]:
+                # #287: a file that already holds the backed-up bytes is left alone. The update may have stopped
+                # before writing it, and it can be locked (Nioh3ModForge.exe while Mod Forge runs): replacing it
+                # anyway failed the rollback too and left the journal "prepared", so every later run refused.
+                if target.is_file() and digest(target.read_bytes()) == e["sha256"]:
+                    continue
                 staged = Path(td) / uuid.uuid4().hex
                 shutil.copy2(backup / e["name"], staged)
                 target.parent.mkdir(parents=True, exist_ok=True)
@@ -422,6 +427,48 @@ def restore(root, backup):
                 target.unlink(missing_ok=True)
     journal["state"] = "rolled-back"
     write_json(backup / "journal.json", journal)
+
+
+RESULT_FILE = "nioh3-update-result.json"  # #287: Mod Forge reads this after it ran the updater
+ASIDE_GLOB = ".*.exe.*.old"
+
+
+def write_result(root, result=None, error=None):
+    """Leave the outcome of this run in the game folder for Mod Forge's activity log. Never raises."""
+    try:
+        value = {"ok": error is None, "time": int(time.time())}
+        if result:
+            value.update({k: result.get(k) for k in ("version", "changed", "from", "backup", "already_newer")})
+        if error is not None:
+            value["error"] = str(error) or type(error).__name__
+        write_json(Path(root) / RESULT_FILE, value)
+    except Exception:
+        pass
+
+
+def replace_in_use(staged, target):
+    """os.replace, but an .exe that is running (Nioh3ModForge.exe opened from the game folder) is first renamed
+    aside: Windows refuses to overwrite a running image, yet allows renaming it (#287)."""
+    try:
+        os.replace(staged, target)
+        return None
+    except PermissionError:
+        if target.suffix.lower() != ".exe" or not target.is_file():
+            raise
+    aside = target.with_name(f".{target.name}.{uuid.uuid4().hex[:8]}.old")
+    os.replace(target, aside)
+    try:
+        os.replace(staged, target)
+    except Exception:
+        os.replace(aside, target)
+        raise
+    return aside
+
+
+def clean_aside(root):
+    for old in root.glob(ASIDE_GLOB):
+        with contextlib.suppress(OSError):
+            old.unlink()  # still running: removed on a later run
 
 
 def installed_version(root):
@@ -472,9 +519,15 @@ def update(root, manifest_url=MANIFEST_URL, progress=print):
     with locked(root):
         ensure_stopped()
         backups = backup_root(root)
+        clean_aside(root)
         for j in backups.glob("*/journal.json"):
             if json.loads(j.read_text(encoding="utf-8"))["state"] == "prepared":
-                raise RuntimeError(f"Interrupted update: roll back {j.parent.name} first")
+                # #287: roll an interrupted update back here instead of refusing every later run.
+                progress(f"Undoing an interrupted update (backup {j.parent.name})...")
+                try:
+                    restore(root, j.parent)
+                except Exception as e:
+                    raise RuntimeError(f"Interrupted update {j.parent.name} could not be rolled back: {e}") from e
         progress("Checking for updates...")
         m = validate(json.loads(fetch(manifest_url, 65536)))
         current = installed_version(root)
@@ -532,7 +585,7 @@ def update(root, manifest_url=MANIFEST_URL, progress=print):
                     ensure_stopped()
                     target = root / f["name"]
                     target.parent.mkdir(parents=True, exist_ok=True)
-                    os.replace(f["staged"], target)
+                    replace_in_use(f["staged"], target)
                 # Writes first, removals last: a stop in between never loses a player's settings.
                 for src, dst in moves:
                     ensure_stopped()
@@ -712,7 +765,12 @@ def main(argv=None):
             rollback(game, args.rollback)
             print("Rollback complete. You can launch Nioh 3.")
         else:
-            result = update(game, endpoint)
+            try:
+                result = update(game, endpoint)
+            except (Exception, KeyboardInterrupt) as e:
+                write_result(game, error=e or "Cancelled")
+                raise
+            write_result(game, result)
             print(f"Ready: version {result['version']}; {result['changed']} files updated. You can launch Nioh 3.")
             if result['backup']:
                 print(f"Backup ID: {result['backup']}")
