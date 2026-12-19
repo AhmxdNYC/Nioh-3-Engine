@@ -12,7 +12,7 @@
 
 namespace bootio {
 
-// Called from dllmain's decrypt-wait loop like P12/WC (known build only).
+// Called from dllmain's decrypt-wait loop like P12/WC (#330: any build; Grva pattern + value / byte checks).
 struct BootCfg {
     int tsy = 0;     // 0 off, else 3..8 TrySync threads
     bool sh = false; // synchronous archive handles (Wine only)

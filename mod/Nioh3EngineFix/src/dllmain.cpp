@@ -4154,9 +4154,10 @@ DWORD WINAPI Worker(LPVOID) {
         io.ini = ioctx::ReadIni(io.iniPath);
         // #108787 Inflate: libdeflate for the 16 KiB zlib chunks ([Patches] Inflate = 0; zinflate.cpp). Patches its own call
         // sites; before LoadStats, which then leaves them alone (with LoadStats on they go through its timing hook).
-        zinfl::Start(io, known && loadstats::Wants(io) ? &loadstats::InflateTimer : nullptr);
+        // #anybuild: loadstats::Wants includes LoadStats' own address gate (known build or any DLC2 exe with its sites found)
+        zinfl::Start(io, loadstats::Wants(io) ? &loadstats::InflateTimer : nullptr);
         {  // per-load measurement (loadstats.cpp, [Profiler] LoadStats = 0 by default; notes\loading.md)
-            const bool readsByProbe = known && readhook::WantsReads(io);
+            const bool readsByProbe = readhook::WantsReads(io);  // #anybuild: the modules gate on their own addresses
             // #161252: LoadStats alone - the dispatcher patches its 7 read sites first (loadstats::Start counts them)
             readhook::StartLoadStats(io);
             const bool lsOn = loadstats::Start(io, g_loaderCap, readsByProbe);
@@ -4174,9 +4175,8 @@ DWORD WINAPI Worker(LPVOID) {
             assetlog::Start(al);
             crashreport::SetLoadingText(&assetlog::LoadTimesText, &assetlog::AssetText);
         }
-        Log("LoadOnlyCpuFixes = %d (%s); user GF %d W6 %d RWb %d", cfg.loadOnly, cfg.loadOnly ? (known ? "gate thread starting" : "refused: unknown build") : "off, GF/W6/RWb follow their own keys", cfg.gfUser, cfg.w6User, cfg.rwbUser);
-        if (cfg.loadOnly && !known) PSkip_UnknownBuild("EngineFix", "LoadOnlyCpuFixes", "LoadOnlyCpuFixes");  // #169438 (loadonly::Start is not reached)
-        if (cfg.loadOnly && known) {  // 1.7.23 LO: GF/W6/RWb only inside the 58A load window (loadonly.cpp)
+        bool loOn = false;
+        if (cfg.loadOnly) {  // 1.7.23 LO: GF/W6/RWb only inside the 58A load window (loadonly.cpp; #anybuild: its own SitesOk gate)
             loadonly::StartInfo oi;
             oi.log = &Log;
             oi.base = reinterpret_cast<uintptr_t>(g_base);
@@ -4184,8 +4184,11 @@ DWORD WINAPI Worker(LPVOID) {
             oi.gf = exDone[menu::kExpGF] ? &g_gfEnable : nullptr;
             oi.w6 = exDone[menu::kExpW6] ? &g_w6Enable : nullptr;
             oi.rwbUser = (uint32_t)(cfg.rwbUser != 0);
-            loadonly::Start(oi);
+            loOn = loadonly::Start(oi);
         }
+        Log("LoadOnlyCpuFixes = %d (%s); user GF %d W6 %d RWb %d", cfg.loadOnly,
+            cfg.loadOnly ? (loOn ? "gate thread started" : "not started, see the LO: line") : "off, GF/W6/RWb follow their own keys", cfg.gfUser,
+            cfg.w6User, cfg.rwbUser);
         {  // 1.7.41: BossLog / RematchLog / InvLog and [Rematch] moved to Nioh3BossRematch.asi (its own ini); say so if the old keys are set
             const wchar_t* moved[][2] = {{L"Debug", L"BossLog"}, {L"Debug", L"RematchLog"}, {L"Debug", L"InvLog"}, {L"Rematch", L"Enable"}};
             for (auto& k : moved)

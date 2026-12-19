@@ -35,6 +35,20 @@ static void Check(bool c, const char* what) {
     printf("%s %s\n", c ? "OK  " : "FAIL", what);
     if (!c) ++g_fail;
 }
+static char g_last[600];  // #anybuild gate checks: every line since the last clear
+static void GateLog(const char* fmt, ...) {
+    va_list a;
+    va_start(a, fmt);
+    const size_t l = strlen(g_last);
+    vsnprintf(g_last + l, sizeof g_last - l, fmt, a);
+    va_end(a);
+    strncat_s(g_last, "\n", _TRUNCATE);
+}
+static int StubMissing(const char* f, uint32_t* first) {
+    if (strcmp(f, "prefetch.cpp")) return 0;
+    *first = 0x4759910;
+    return 1;
+}
 static void Log(const char* fmt, ...) {
     va_list a;
     va_start(a, fmt);
@@ -317,6 +331,41 @@ int main() {
     }
     RemoveDirectoryW(g_pkgDir);
     RemoveDirectoryW(g_root);
+    // #anybuild: PF's gate - known build and other DLC2 builds pass (the harness has no package folder, so Start stops at
+    // "no final path" right after the gate), a pre-DLC2 exe or a missing address is refused with the reason
+    {
+        wchar_t tmp[MAX_PATH], skip[MAX_PATH];
+        GetTempPathW(MAX_PATH, tmp);
+        GetTempFileNameW(tmp, L"n3k", 0, skip);
+        PSkip_SetPathForTest(skip);
+        ioctx::Ctx c;
+        c.log = &GateLog;
+        c.iniPath = skip;
+        c.base = (uintptr_t)GetModuleHandleW(nullptr);
+        c.ini.pf = 1;
+        struct Case { const char* name; bool known, dlc2, missing, pass; } cs[] = {
+            {"PF gate: 3.00.02 passes", true, false, false, true},
+            {"PF gate: other DLC2 build, addresses found, passes", false, true, false, true},
+            {"PF gate: other DLC2 build, one address missing, refused", false, true, true, false},
+            {"PF gate: pre-DLC2 exe refused", false, false, false, false},
+        };
+        for (const Case& k : cs) {
+            gamerva::g_isDlc2 = k.dlc2;
+            gamerva::g_sitesMissing = k.missing ? &StubMissing : nullptr;
+            c.knownBuild = k.known;
+            g_last[0] = 0;
+            const bool r = prefetch::Start(c);
+            const bool refused = strstr(g_last, "Prefetch: not started on this game build - ") != nullptr;
+            const bool other = strstr(g_last, "Prefetch: other game build") != nullptr;
+            printf("    log: %s", g_last);
+            Check(!r && refused == !k.pass && other == (k.pass && !k.known) &&
+                      (k.pass || strstr(g_last, k.missing ? "(first: v2.02 RVA 4759910)" : "older than 3.00.01")),
+                  k.name);
+        }
+        gamerva::g_isDlc2 = false;
+        gamerva::g_sitesMissing = nullptr;
+        DeleteFileW(skip);
+    }
     puts(g_fail ? "PREFETCH HARNESS: FAILED" : "PREFETCH HARNESS: ALL OK");
     return g_fail ? 1 : 0;
 }

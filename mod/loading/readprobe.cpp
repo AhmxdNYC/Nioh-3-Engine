@@ -889,13 +889,18 @@ bool Start(const ioctx::Ctx& c, bool loadStatsOn) {
         rp = false;
     }
     if (!rp && !ep) return false;
-    if (!c.knownBuild) {
-        g_log("ReadProbe/EP: refused (unknown build; addresses are v2.02)");
+    // #anybuild: any DLC2-layout exe whose ReadProbe / EP addresses (this file + read_sites.h + loadwin.h) are all found by
+    // byte pattern; every hook below is byte-checked (HookIatCall / IsCallTo, EP's argument bytes + call target) first.
+    uint32_t miss = 0;
+    int nMiss = 0;
+    if (!gamerva::SitesOk(c.knownBuild, "readprobe.cpp", &miss, &nMiss)) {
+        g_log("ReadProbe/EP: not started on this game build - %s", gamerva::SitesWhy(c.knownBuild, miss, nMiss));
         // #169438: every wanted feature gets its line (ReadFix / Prefetch: readhook::Start)
         if (rp) PSkip_UnknownBuild("EngineFix", "ReadProbe", "ReadProbe");
         if (ep) PSkip_UnknownBuild("EngineFix", "EP", "EP");
         return false;
     }
+    if (!c.knownBuild) g_log("ReadProbe/EP: other game build - game addresses found by pattern");
     g_qpcFreq = (uint64_t)c.qpf;
     g_usPerTick = 1e6 / (double)c.qpf;
     wcsncpy_s(g_iniDir, c.iniPath, _TRUNCATE);

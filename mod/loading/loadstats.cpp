@@ -642,6 +642,12 @@ void SamplerTick(const loadwin::Sample& smp) {
 
 }  // namespace
 
+// #anybuild: any DLC2-layout exe whose LoadStats / LoadGates addresses (this file and its local headers: loadwin.h,
+// read_sites.h, zinflate.h) are all found by byte pattern; every hooked site is byte-checked again in InstallSite.
+static bool SitesFound(const ioctx::Ctx& c, uint32_t* miss = nullptr, int* nMiss = nullptr) {
+    return gamerva::SitesOk(c.knownBuild, "loadstats.cpp", miss, nMiss);
+}
+
 bool Start(const ioctx::Ctx& c, int loaderCap, bool readsByProbe) {
     g_log = c.log;
     g_base = c.base;
@@ -649,11 +655,15 @@ bool Start(const ioctx::Ctx& c, int loaderCap, bool readsByProbe) {
     g_lg = g_mode >= 1 && GetPrivateProfileIntW(L"Profiler", L"LoadGates", 0, c.iniPath) != 0;
     g_loaderCap = loaderCap > 0 ? loaderCap : 10;
     if (g_mode <= 0 || !g_log || !g_base) return false;
-    if (!c.knownBuild) {
-        g_log("LoadStats: refused (unknown build; addresses are v2.02)");
+    uint32_t miss = 0;
+    int nMiss = 0;
+    if (!SitesFound(c, &miss, &nMiss)) {
+        g_log("LoadStats: not started on this game build - %s", gamerva::SitesWhy(c.knownBuild, miss, nMiss));
         PSkip_UnknownBuild("EngineFix", "LoadStats", "LoadStats");  // #169438
+        if (g_lg) PSkip_UnknownBuild("EngineFix", "LoadGates", "LoadGates");
         return false;
     }
+    if (!c.knownBuild) g_log("LoadStats: other game build - game addresses found by pattern");
     g_qpcMs = 1000.0 / (double)c.qpf;
     const auto* dos = (const IMAGE_DOS_HEADER*)g_base;
     const auto* nt = (const IMAGE_NT_HEADERS64*)(g_base + dos->e_lfanew);
@@ -713,7 +723,7 @@ bool Start(const ioctx::Ctx& c, int loaderCap, bool readsByProbe) {
     return g_on;
 }
 
-bool Wants(const ioctx::Ctx& c) { return c.iniPath && c.ini.loadStats > 0; }
+bool Wants(const ioctx::Ctx& c) { return c.iniPath && c.ini.loadStats > 0 && SitesFound(c); }
 
 const void* InflateTimer(int w, InflFn inner) {
     if (w < 0 || w > 2) return nullptr;

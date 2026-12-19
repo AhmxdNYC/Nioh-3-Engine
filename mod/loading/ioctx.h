@@ -25,7 +25,7 @@ struct Ctx {
     void (*log)(const char* fmt, ...) = nullptr;
     const wchar_t* iniPath = nullptr;
     uintptr_t base = 0;       // Nioh3.exe image base
-    bool knownBuild = false;  // v2.02 only; the modules refuse other builds
+    bool knownBuild = false;  // game 3.00.02; other DLC2 builds: each module's gamerva::SitesOk gate (#anybuild)
     bool otherBuildRc = false;  // #330: ReadFix (RC) also on another build (its sites by Grva pattern, each hook byte-checked)
     bool wine = false;        // platform::IsWine()
     int64_t qpf = 0;          // QueryPerformanceFrequency, ticks per second

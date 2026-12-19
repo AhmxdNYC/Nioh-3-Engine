@@ -710,8 +710,14 @@ bool Start(const ioctx::Ctx& c) {
     g_log = c.log;
     g_base = c.base;
     if (!g_log || !g_base || !c.iniPath || !Wants(c)) return false;
-    if (!c.knownBuild && !c.otherBuildRc) {
-        g_log("ReadFix: refused (unknown build; addresses are v2.02)");
+    // #anybuild / #330: the known build, or any build (otherBuildRc: RC reads no game structure, only import call sites) whose
+    // ReadFix addresses (this file + read_sites.h + loadwin.h) are all found by byte pattern; the open/close hooks below and
+    // the read sites (readhook.cpp) are byte-checked before they are patched.
+    const bool layoutOk = c.knownBuild || c.otherBuildRc;
+    uint32_t miss = 0;
+    int nMiss = 0;
+    if (!gamerva::SitesOk(layoutOk, "readfix.cpp", &miss, &nMiss)) {
+        g_log("ReadFix: not started on this game build - %s", gamerva::SitesWhy(layoutOk, miss, nMiss));
         PSkip_UnknownBuild("EngineFix", "ReadFix", "RC");  // #169438
         return false;
     }

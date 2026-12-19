@@ -1,5 +1,5 @@
 // bootio.cpp - boot-time IO patches TSY (TrySync pool threads) and SH (synchronous archive handles), called from
-// dllmain's decrypt-wait loop like P12/WC (known build only). Split from readfix.cpp (M3 I-F5): they share nothing with the
+// dllmain's decrypt-wait loop like P12/WC (#330: any build; addresses by Grva pattern + value / byte checks). Split from readfix.cpp (M3 I-F5): they share nothing with the
 // runtime read fixes. Contract in bootio.h, design in notes\loading-ally-fixed.md 8.7.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
