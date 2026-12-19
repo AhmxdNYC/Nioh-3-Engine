@@ -109,6 +109,7 @@ int RushPostCurrent(char* why, size_t n) {
         g_rushTravelBossRow.store(row);
         g_rushSessions0 = RushTrainingSessions();
         g_rushTravelRefused0 = RushTrainingTravelRefused();
+        TripLabelRush(row, ar, g_rush.label, g_rush.cur, g_rush.Total());  // the loading screen: "Loading Boss Rush: <run>", "Arena: <arena>"
         if (!Post(kReqRushTravel, ar, "Boss Rush (to the run's arena with its boss, Training's rush travel)")) {
             g_rushTravelBossRow.store(-1);
             snprintf(why, n, "%s: trip request refused", g_rows[(size_t)ar].name);
@@ -129,6 +130,7 @@ int RushPostCurrent(char* why, size_t n) {
         } else {
             g_rushArenaAnyMission.store(true);  // Training's rush travel keeps the running mission: the position decides
         }
+        TripLabelRush(-1, ar, g_rush.label, g_rush.cur, g_rush.Total());  // the trip's loading screen is the run's, not Training's
         // no boss either way: Boss Matches' 'Train in this arena' mission trip, or Training's rush travel (its loading screen, fade, warp or
         // world switch, arena hold and settle; no Training session, no arena boss, the arena's own boss held deleted)
         const bool posted = trip == brush::kTripNoBoss ? Post(kReqFight, ar, "Boss Rush (to the run's arena, no boss)")
@@ -146,6 +148,7 @@ int RushPostCurrent(char* why, size_t n) {
     }
     const uint32_t kind = step == brush::kStepSummon ? kReqHere : kReqFight;
     g_rushLastHere = kind == kReqHere;
+    TripLabelRush(row, ar, g_rush.label, g_rush.cur, g_rush.Total());  // boss k of N: "Boss Rush: <run> (k/N)", "<boss> - Arena: <arena>"
     if (!Post(kind, row, "Boss Rush")) { snprintf(why, n, "%s: request refused", e.name.c_str()); return 0; }
     g_rushWin.Arm(fight::g_ends);
     return 1;

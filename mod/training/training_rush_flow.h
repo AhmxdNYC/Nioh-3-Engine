@@ -149,6 +149,7 @@ static int RushTravelImpl(uint32_t arenaMission, uint32_t bossMission) {
     g_rf.travel = ra->mission;
     g_rf.travelBoss = bossMission;
     g_pick = ra;
+    TripOwnSet(N3TRIP_BOSS_RUSH, bossMission, ra->mission, "Boss Rush travel");
     const int ok = FightNowEntry(ra->mission);
     if (!ok) { g_rf.travel = 0; g_rf.travelBoss = 0; }
     Log("RUSH travel %s (%s): %s%s -> %d", ra->id, ra->name, CurWorld() == ra->world ? "same world" : "cross-world switch", bossMission ? ", the first boss placed on arrival under the same cover" : "", ok);
@@ -172,6 +173,7 @@ N3T_API int Nioh3Training_RushLosses(void) { return (int)g_rf.losses; }
 N3T_API void Nioh3Training_RushFlowEnd(const char* why) {
     char b[80]; snprintf(b, sizeof b, "%s", why ? why : "run ended");
     RushFlowClear(b);
+    TripLabelForget(N3TRIP_BOSS_RUSH);  // the run's loading-screen label (k/N) never reaches a later trip
     if (!strcmp(b, "Cleared")) {  // 2.0.16-test10: the player stays; the Return object is placed after the kill and the card (RushClearTick)
         g_rf.clearAt = GetTickCount() | 1;
         Log("RUSH cleared: Return object in %d ms (stored spot %d), the player stays in the arena", RUSH_CLEAR_SHOW_MS, g_home.valid);

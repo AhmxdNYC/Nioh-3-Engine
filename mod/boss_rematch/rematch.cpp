@@ -60,6 +60,7 @@
 #include "../controller_features.h"  // human 2026-12-13 [General] ControllerFeatures
 #include "../shared/rush_ki_rgb.h"  // test12: the boss Ki bar colours (N3RkColor), shown next to the Boss Rush speed rows
 #include "../shared/hud_place.h"     // 2.0.16-test11: Style Meter's place / size rule (its menu rows and the Boss Rush HUD)
+#include "../shared/trip_label_abi.h"  // the next trip's mode / names for Training's entry loading screen (trip_label_send.h)
 #include "../common/card_confirm.h"  // 2.0.16-test11: Boss Rush end card's confirm (A / Enter), the same read as Style Meter's result card
 
 namespace addon {
@@ -5515,6 +5516,7 @@ static void ItemsPageGate(ItemAdd& add) {
     add(kItBack);  // user #13529: every page has a Back row (here: back to the mod menu's first page)
     add(kItClose);
 }
+#include "trip_label_send.h"              // the next trip's loading-screen label -> Nioh3Training_TripLabel
 #include "bossrush/bossrush_state.h"     // Boss Rush: settings, run, readiness checks
 #include "bossrush/bossrush_training.h"  // Boss Rush -> Nioh3Training (Rush modifiers, summon here)
 #include "bossrush/bossrush_records.h"   // Boss Rush best records (Nioh3BossRematch_rush_records.tsv)
@@ -6267,6 +6269,7 @@ bool ActBossRoute(int item) {
     }
     if (arena) SetPracticeNext(tele ? 1 : 0);
     g_arenaOnlyRow.store(-1);
+    if (arena) TripLabelSend(tele ? N3TRIP_TRAINING : N3TRIP_BOSS_MATCH, row, row, true);  // the Training page's picks are Training
     Post(arena ? kReqFight : kReqShrine, row, "the menu");
     ToastF(cWhite, 6000, arena ? "Boss Matches: into the fight with %s..." : "Boss Matches: to the shrine before %s...", g_rows[(size_t)row].name);
     return true;
@@ -6306,6 +6309,7 @@ bool ActArenaTrain(int item) {
     g_confirm = -9;
     SetPracticeNext(0);
     g_arenaOnlyRow.store(row);
+    TripLabelSend(N3TRIP_TRAINING, -1, row, false);  // no boss: "Training: <arena>", "Arena: <arena> (no boss)"
     Post(kReqFight, row, "the menu (train in this arena)");
     ToastF(cWhite, 6000, "Training: to %s's arena, no boss...", g_rows[(size_t)row].name);
     return true;
